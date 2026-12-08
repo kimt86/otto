@@ -15,7 +15,7 @@ import { ConvMenu, convTitle } from "./threads.tsx";
 import { Button } from "./ui/button.tsx";
 import { Sheet } from "./ui/sheet.tsx";
 
-/** 입력칸에서 보낸 글을 앞 대화에 이어 쓰는 시간 — 이보다 오래 쉬었으면 새 대화(기본값, docs/open-items/U18.md) */
+/** 입력칸에서 보낸 글을 앞 대화에 이어 쓰는 시간 — 이보다 오래 쉬었으면 새 대화(기본값, docs/open-items.md U18) */
 export const CHAT_CONTINUE_MS = 30 * 60_000;
 /** 마지막으로 쓴 대화(localStorage) */
 export const CHAT_LAST_KEY = "otto.chatSheet";

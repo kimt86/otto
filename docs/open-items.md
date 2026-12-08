@@ -367,3 +367,104 @@
 - 「영상 글」 기록 앱은 저장 표가 없는 레지스트리 앱(app=`videos`, 글은 글 폴더). 쓰기는 `/api/videos` 로, `/api/records/videos` 는 표가 없어 목록·만들기를 주지 않는다(U38 화면은 /api/videos 를 쓴다).
 - 영상 감시(init·15초 tick)는 모듈 background — `OTTO_BACKGROUND=off` 면 안 돈다. 이때 jobs.json 은 읽히지 않아 `/api/videos` 의 jobs 가 비어 보인다(시험 모드 한정).
 - 감사 로그 actor: 글 만들기 `otto`(모모는 `momo`).
+
+## U15(2026-12-08) — G2 플러그인 옮김: 정해 둔 기본값
+
+- 서버 주소 wss://otto-api.akadia.app(app.json 화이트리스트·SERVER·shell BASE), 앱 이름 OTTO, package_id app.akadia.otto.
+- 플러그인과 core 의 약속 이름(머리 x-momo-device, 전역 __momoShell/__momoSdk, 저장 키 momo.*, 그림 칸 이름 momo)은 core g2-app.ts 와 맞추려 바꾸지 않았다. 사람이 보는 글의 "모모" 는 "OTTO" 로 바꿨다.
+- 화면·배치는 모모 그대로. 패키지(otto.ehpk)는 만들기만 하고 올리지 않는다(.gitignore). 허브 올리기(scripts/hub.mjs)는 운영 배포라 돌리지 않았다.
+- 모모 apps/g2/vitest 설정이 없어 vite.config.ts 의 define(__G2_BUILD__)을 쓴다 — 기존 vitest.config.ts 는 지웠다.
+
+## U18(2026-12-08) — 대화 시트·승인 카드·받아쓰기 단추
+- 입력칸 글이 갈 대화 · 마지막으로 쓴 대화(localStorage otto.chatSheet {threadId, at})가 30분(CHAT_CONTINUE_MS) 안이면 잇고, 넘었으면 새 대화를 만든다(POST /api/threads). 시트 머리 「새 대화」로 언제든 끊는다 · 모모는 홈 입력칸마다 새 대화였는데, 시트는 닫았다 여는 일이 잦아 한 생각이 대화 여럿으로 쪼개지지 않게. 기본 대화(momo:main — 보고·브리핑이 오는 곳)에는 보내지 않는다(소식은 U41b).
+- 맥락 · 시트를 연 탭·화면(ask-bar AskContext)을 그 시트에서 보내는 모든 글에 context {tab, screen} 으로 붙인다(api.ts sendMessage 여섯째 인자, core api/chat.ts ViewBody). 맥락이 없으면 몸통은 예전 모양 그대로 { text }.
+- 시트 모양 · ui Sheet size lg, 몸 안에서 대화만 굴러가고 입력창은 아래에 붙음(frame.css .chatsheet — 높이 min(72dvh, 720px), 폰은 화면 높이 − 120px). 발(footer)은 비워 숨김(.ui-sheet__foot:empty). 모모 넓은 화면 오른쪽 「이 대화」 칸(ConvSide·madeIn)은 시트 폭(760px)에 안 맞아 뺐다 — 결과물은 답 아래 카드로 보인다.
+- 대화 주소 없음 · 모모 #/c/<id>·#/t/<id> 를 쓰던 곳은 시트 열기로: 승인 카드 「이 요청이 나온 대화 보기」는 단추(ask-bar openThreadSheet — 맥락은 지금 주소), threads.tsx continueReport 는 onOpen(threadId) 콜백, ConvMenu 의 viewing·location.hash 는 onArchived 로(지우면 시트가 새 대화로).
+- 이름 바꾸기(U16 이 미룬 것) · api.ts 의 MomoAttachment·MomoWorking·MomoShift → OttoAttachment·OttoWorking·OttoShift, api.momo·momoOlder·momoShifts·momoSetWorking·momoShiftNow·momoBriefing·momoSendToSession → otto*. 화면 부품 MomoMessage → OttoMessage, planMomoAttach → planOttoAttach, momo-attach.ts → otto-attach.ts, momo.css → otto.css, momo-screens.css → otto-screens.css. 그대로 둔 것: CSS 클래스 이름(msg--momo·ccs-avatar--momo·mo-skel--momo — styles.css(U16)·tasks-view(U34)가 같이 씀), badges.ts momoMark(U17). 입력칸 남김 열쇠 머리는 otto:<threadId>(모모 momo:<id> — 출처가 달라 어차피 이어지지 않음).
+- 대화방 CSS · chat-parts.tsx 가 쓰는 ccs-req·ccs-reply·ccs-avatar·ccs-bubble·ccs-attach·ccs-tools·ccs-top·ccs-dock 규칙을 모모 cc-screen/cc-screen.css 에서 떼어 chat-parts.css 로(chat-parts.tsx 가 import). U41 이 cc-screen.css 를 옮길 때 겹치는 규칙은 그쪽에서 빼고 이 파일을 쓴다.
+- 받아쓰기 단추 · 대화 시트 입력창(Composer, 모모 그대로)과 모든 탭 아래 입력칸(AskBar)에 DictateButton. 소리는 U16 phone-mic.ts(MIC_RATE·Resampler), 서버는 U11 POST /api/dictate·WebSocket.
+- 구독 토큰 없음 띠 · App 이 /api/status 의 agentAuthConfigured 가 false 일 때만 켠다. 지금 OTTO core status 는 이 칸을 안 내므로 늘 꺼짐 — 칸을 내는 것은 core(agent 모듈 또는 U19) 몫.
+- 대화 이벤트 · App 이 chat.turn_started·chat.turn_completed·approval.created·approval.updated 를 받으면 시트 신호를 올려 열린 대화를 다시 읽고, chat.thread_created·thread_updated 면 ⌘K 대화 목록을 다시 읽는다. 이벤트 연결이 다시 붙어도(onReopen) 시트 신호를 올린다.
+- 시험 나누기 · momo-views.test 는 설정 「앱」 묶음(AppPanel)과 대화 시트 조각만 otto-views.test 로. 소식 「바로 해야 할 것」(news-waiting)은 U41b, 기억(memory-view)·설정 첫 화면(settings MomoPlaces)은 U19. trust-card.test 는 카드 그리기만 — 토스트(live-toasts)는 U43, 한눈에 줄(glance actParts·trustRow)은 U35a, 승인함 focusCardOf(cc-screen/approvals-pane)는 U41 이 되살린다. cc-screen/test-fixtures.ts(ses)는 시험이 써서 당김. link-text.test 는 U16 에 이미 있고, 승인 카드 글의 링크는 chat-sheet.test 에서 카드째 본다.
+- DOM 없는 시험 · apps/web 에 jsdom·happy-dom 이 없어(모모도 없음) 시트 흐름은 같은 함수(resolveOpen·runTurn·decideApproval)와 첫 그리기로 시험한다(chat-sheet.test). 가짜 SSE 는 fetch 를 갈아 끼운 ReadableStream. 눌러 보는 시험(클릭)이 필요해지면 그때 happy-dom 을 들인다.
+- frame.test 의 「시트 빈 틀」 시험(ChatSheetBody — U17 자리 표시)은 지웠고, 그 자리에 openThreadSheet 시험을 넣었다. ask-bar.tsx 의 ChatSheetHost·ChatSheetBody 는 chat-sheet.tsx 로 옮김.
+- 옮기지 않은 것 · approvals.tsx ApprovalsView(모모 #/approvals 화면)는 그대로 두었지만 쓰는 곳이 없다 — 승인함 자리는 U41(작업실)·U35a(오늘)가 정한다. O-14 결과 줄 되돌리기는 U44.
+
+## U26(2026-12-08) — 계획 core: 목표·인생·세는 법·셈·상한·프로젝트 목표 태그 권함
+- 마이그레이션 번호 · v32 goals·life_plan·life_areas·plan_tag_seen + 트리거(병렬 단위가 같은 번호를 쓰면 합칠 때 합친 순서로 다시 줄 세움 — db.test 의 migrateTo(db, 31/32) 숫자도 같이). migration.md §5 칸에 더한 것: goals.updated_at, 표 plan_tag_seen(이미 권한 프로젝트·목표 짝).
+- goals.id · TEXT(UUID) · v27 project_goal_tags.goal_id·v29 todos.goal_id 가 TEXT 라 표를 다시 만들지 않고 잇는다(정수로 하면 두 표를 다시 만들어야 함).
+- 「잇는다」의 모양 · 외래 키 대신 트리거: todos·project_goal_tags 에 없는 goal_id 를 넣거나 바꾸면 RAISE(goal_not_found), 목표를 지우면 할 일 goal_id 는 NULL·태그는 지움. 할 일·프로젝트 서비스는 트리거 전에 먼저 보고 400(「없는 목표」) · SQLite 는 있는 칸에 외래 키를 못 더함(표를 다시 만들어야 함).
+- v31 까지의 느슨한 goal_id · 마이그레이션이 비운다(todos.goal_id NULL, project_goal_tags 지움) · goals 표가 새로 생기므로 가리킬 목표가 없다. 모모 DB 이어받기에는 이 칸 값이 없다(모모에 목표가 없음).
+- 위 목표 묶기 · 바로 위 층만(주 → 월, 월 → 연), 기간이 하루라도 겹쳐야 함(월 경계에 걸친 주 때문에 「안에 듦」이 아니라 「겹침」), 하나만(parentId 배열은 400 「하나만」). 올해 목표는 위 묶음 없음. 위 목표를 지우면 묶음만 빠짐(FK SET NULL).
+- 층 정하기 · 준 level → 문장의 층 말(이번 주·이번 달·올해 등) → 주. 세는 기간(measure.period)은 늘 목표 층으로 맞춤 · 「주 목표인데 달로 센다」 같은 어긋남을 막음.
+- 기간 · 그 날(기본 오늘 KST)이 든 층 기간. 주 월~일(records/workout.ts weekRange 그대로), 달 1일~말일, 해 1/1~12/31.
+- 세는 법 모양 · {source, filter?, agg, field?, period, target, direction?} / 셀 수 없으면 {source:"check"}(measure_json 기본값도 이것). direction 은 계획표 밖으로 더함: atLeast(기본)·atMost(「지출 30만원 이하」) · 지출 목표는 대개 상한이라. atMost 는 기간을 마쳐야 achieved, 넘으면 over.
+- source 레지스트리 · workout(운동 기록 횟수 — 러닝·웨이트·운동 한 번, 몸 빼고, 거르기 kind) · expense(가계부 kind=expense 만, 통화 기본 KRW, 합 또는 건수, 거르기 category·method·currency) · diary(일기 편수) · reading(다 읽은 책 권수 — 완독일 finished 가 기간 안이고 상태가 done 이거나 비었음. 레지스트리 날짜 칸은 시작일이라 aggregate 대신 SQL) · videos(영상 글 편수 — videos.countPosts, 서비스 없으면 current null) · todos(할 일 완료 수 — done_at 의 한국 날짜, 거르기 goalId·projectId). 운동·가계부·일기는 RecordStore.aggregate 로.
+- 규칙 초안 · source 말(운동·러닝·웨이트·지출·식비·일기·책·영상 글·할 일…)과 숫자(4번·네 번·24권·30만원)를 둘 다 읽어야 세는 법, 아니면 light 모델(MeasureModel 인터페이스 — 이번에 붙인 모델 없음) → check. 모델이 틀린 모양을 주면 check · 「억지 숫자 금지」(O-04).
+- 한 줄 설명 · 「<무엇>, <기간 — 월~일·1일~말일·1월~12월>, <목표><이면|이하면> 달성」. 만원 단위는 「30만원」.
+- 만들기에서 measure 를 안 주면 · 초안을 그대로 저장(응답 draft 에 by). 확인 줄(「맞아요」)은 U36 화면이 draft API → 만들기(measure 포함) 순서로 한다.
+- 권장 상한 · kv plan.cap.week·month·year(기본 5·3·5), 그 층·같은 기간의 active·done 목표 수가 상한보다 크면 overCap(만들기는 막지 않음). 이어가기·줄이기·내려놓기로 끝난 목표는 세지 않음. PUT /api/plan/caps 로 바꿈(1~50).
+- 상태와 done_at · status 를 done 으로 바꾸면 done_at 을 찍고 다른 상태면 비움. 셀 수 있는 목표가 달성해도 상태를 저절로 done 으로 바꾸지 않음(progress.achieved 만) · 돌아보기(U32)가 상태를 정한다.
+- 인생 층 · life_plan 은 한 줄(id=1), PUT /api/plan/life 는 {direction, areas:[{name, vision}]} 만(strict — target 같은 칸은 400), 영역은 통째로 바꿈. 숫자가 든 글(「마흔에…」)까지 막지는 않음 · 「숫자 없음」은 숫자 목표 칸이 없다는 뜻으로 봄.
+- 프로젝트 목표 태그 권함 · 낱말 겹침은 할 일 권하기(todos/suggest.ts suggestByWords)를 그대로. 때: 목표를 만들 때·문장을 고칠 때(그 목표 × 보관 안 한 프로젝트), 버스 projects.updated 의 why create·session·rename(그 프로젝트 × 진행 중 목표). 권한 짝은 plan_tag_seen 에 남겨 사용자가 뗀 권함(POST /plan/tags/dismiss)을 다시 권하지 않음. 이미 있는 태그(확인한 것)는 권함으로 되돌리지 않음(ProjectsService.suggestGoalTag 는 ON CONFLICT DO NOTHING). 확인은 POST /plan/tags/confirm 또는 기존 PATCH /api/projects/:id goalTags. 코어를 켤 때 이미 있던 프로젝트는 다음 이벤트·다음 목표 만들기 때 권함.
+- 프로젝트 진척% · 계산하지 않음(frame 2차).
+- 할 일 권하기 목표 출처 · 계획 모듈이 TodoStore.setGoalSource(진행 중 목표)로 바꿔 끼움.
+- 비서 도구(목표 읽기·만들기) · 이번엔 없음(범위 밖 — U28·U33·U45).
+- 웹 · 이번엔 core 만(화면은 U36).
+
+## U27(2026-12-08) — 후보함 + 들은 것 개편 core(일상 기본·회의록 권함·프로젝트 붙임)
+
+- 마이그레이션 번호 · 이 브랜치에서는 MIGRATIONS 끝(v32 — v31 vault·photos 다음; W3 합침에서 U26 plan v32 뒤 v33 으로 줄 세움)에 candidates·listen_meetings 한 덩이 · 병렬 단위가 v32 를 쓰면 합칠 때 합친 순서로 다시 줄 세우고 되돌리기 줄의 user_version 을 그 앞 번호로 고친다.
+- candidates 칸 더함 · 계획 표(id, kind, text, talk_ref, project_id, status, todo_id, created_at, decided_at)에 due_date·due_time(정리가 준 날짜·시각)과 record_line_id(U28 이 채움)를 더함 · 약속의 날짜를 넣기 전까지 들고 있고, record 넣기 결과를 되돌리기(U28)와 잇는다.
+- talk_ref 모양 · 「talk:<묶음 첫 대화 번호>」(listen_talk_summaries.first_conversation_id, /api/insights/talks/:id 와 같은 번호). 같은 talk_ref·kind·text 는 부분 UNIQUE 로 한 줄 · 다시 정리(insights:regen)해도 후보가 늘지 않게. U46 이어받기(listen_suggestions → candidates)는 talk_ref 를 「suggestion:<id>」처럼 다른 머리로 쓰면 겹치지 않는다.
+- 정리 → 후보 짝 · todos(who=me) → todo, events(날짜 정한 앞일) → promise, nanalog(일기·가계부·메모 재료) → record. theirs(남이 하기로 한 것)는 넣지 않음 · 할 일·약속은 내 것만(frame 들은 것 회의 1), 나날로그 하루 정리를 후보함 record 로(계획 단계 open-items).
+- 후보 넣는 때 · 버스 g2.talk_summarized 를 setup 에서 구독(모델·타이머 없음 — 저장된 정리만 읽음) · 화면이 부른 정리·저절로 정리·다시 정리 모두 나오자마자 후보가 된다. OTTO_BACKGROUND=off 여도 화면 정리는 후보가 됨.
+- promise 날짜 · 정리가 준 날짜 → 후보 글의 날짜 말(g2/schedule.ts findWhen — 일정 확인 힌트와 같은 풀이, 기준은 그 대화 시작 시각, 대화가 없으면 지금) → 오늘. 지난 날짜로 풀리면 오늘 · 날짜 풀이를 한 곳에 두려고. 「오늘」만(시각 없음)은 findWhen 이 애매로 빼서 따로 오늘로 받음.
+- todo 넣기 날짜 · 정리가 준 날짜만 쓰고 글에서 날짜를 찾지 않음(없으면 날짜 없는 할 일) · 계획 문장이 promise 에만 「글의 날짜」를 말함. 써 보며 todo 도 글 날짜를 쓸지 정한다.
+- 넣기로 만든 할 일 · source candidate, source_ref 「candidate:<id>」, 메모에 「대화 「제목」 날짜 에서 나온 할 일/약속」 한 줄 · 같은 후보를 두 번 넣어도 할 일은 하나(U21 (source, source_ref) UNIQUE).
+- 프로젝트 물려받기 · 넣기 때 후보의 project_id → 없으면 그 묶음의 정리 줄 project_id → 회의 줄 project_id. 묶음에 프로젝트를 고르면 그 묶음의 pending 후보도 옮김(넣은·버린 것은 그대로) · 회의가 끝나 프로젝트를 고르기 전에 후보가 먼저 생겨도 물려받게.
+- record 넣기 · U28 이 CandidateStore.setRecordSink 로 단다. 그전에는 넣기 API 가 503 unavailable(후보는 pending 그대로) · 계획대로 연결은 U28.
+- 「할 일로 올리기」(/api/insights/talks/:id/todos/:n — Google 할 일 승인 카드) · 이 단위에서는 그대로 둠 · U14 시험이 지키는 경로이고 웹 화면이 아직 없음. 들은 것 화면(U44)이 후보함으로 바꾸면 그때 지운다.
+- 들은 것 기본 「일상」 · 회의록 쓰기(kv g2.liveNotes)는 이미 기본 끔(값이 "on" 일 때만) — 이 단위는 그 위에 권함·끝 처리를 더함. 요점·지금 상황·힌트·번역은 건드리지 않음 · frame 회의 2 「안경 화면 그대로」·「번역 늘 켬」, 무거운 처리 중 권함으로 바꾸는 것은 회의록만.
+- 회의 조건 · 이어지는 중(live — 열린 대화가 있는) 같은 기기 묶음(10분 틈)에서 첫 문장~마지막 문장이 10분 넘고 화자 2명 이상. 화자는 연결(stream)마다 센 것 중 큰 값 · Soniox 화자 번호는 연결마다 새로 매겨진다(모모 NOTES 50행).
+- 알아채는 때 · 자막 알림(g2.caption)마다 15초에 한 번 check, background 에서만 버스에 붙음 · 타이머를 더 만들지 않고 말이 들릴 때만 본다. OTTO_BACKGROUND=off 면 권하지 않음.
+- 권함 한 번 · listen_meetings 에 묶음 줄이 있으면(권함·거절·끝 모두) 다시 권하지 않음 · 「한 번만」. 회의록 쓰기가 이미 켜져 있으면 권하지 않고 받아들인 것으로 적되 끝날 때 끄지 않음(turned_on 0).
+- 회의 끝 · 받아들인 회의 묶음의 대화가 닫히면(g2.conversation_closed — 말이 2분 멎으면 닫힘) 끝. 우리가 켠 회의록 쓰기는 끔(일상으로) · 묶음이 done(10분+판단)이 되기를 기다리면 회의록이 쓸데없이 10분 더 돈다. 대가: 2분 넘게 쉬었다 이어지는 회의는 끝으로 보고 다시 권하지 않는다(같은 묶음) — 써 보며 고친다.
+- 프로젝트 권하기 · 낱말 겹침(todos/suggest.ts suggestByWords) — 대상 글은 프로젝트 이름 + 저장소 폴더 이름 + 워크스페이스 이름, 대화 글은 정리(제목·요약·핵심·결정·할 일) → 실시간 회의록 → 받아쓴 말 순, 3개까지. 정리가 끝나 저장되면 정리 글로 다시 권함 · U21 권하기와 같은 규칙.
+- 프로젝트는 사용자가 고름 · 권함만 하고 listen_talk_summaries.project_id 는 POST /api/talks/:id/project 로만 적음. 정리 줄이 아직 없으면 listen_meetings.project_id 에 두었다가 정리 저장 때 옮김(background 버스) · frame 「OTTO 가 프로젝트를 권하고」. 프로젝트 없는 대화는 아무것도 안 붙임.
+- 이벤트 이름 · meeting.suggest {groupId, deviceId, startedAt, minutes, speakers}, meeting.accepted {groupId}, meeting.ended {groupId, projects[{id,name}]}, talk.project {groupId, projectId}, candidates.changed {id, op, pending} · U44 화면이 받는다.
+- API 자리 · /api/candidates*, /api/talks/:id/candidates·project, /api/heard/mode·meetings* 를 한 라우터(api/candidates.ts)로 · 모모 api/talks 카드 경로 자리. 웹 화면은 U35b·U44.
+
+## U43(2026-12-08) — 들은 것 탭 1(화면 복사)
+
+- 들은 것 주소 · 첫 화면 `#/heard`(하루 대화 줄), 날 `#/heard/talks/day/<날짜>`, 상세 `#/heard/talks/<번호>`, 모든 대화 `#/heard/talks`, 원문 `#/heard/talks/raw`, 안 칸 `#/heard/hints|sounds|voices|device|live` · U17 nav.test 가 이미 `#/heard/talks/day/…` 꼴을 기대했고, 모모 `?all=1` 은 탭 경로가 query 를 안 받아 조각(`talks`)으로 바꿨다.
+- 모모 꼴 `#/g2…` · core 알림·북마크가 아직 이 꼴을 낸다 → nav.ts legacyG2Hash 가 `#/heard…` 로 옮겨 적는다(모르는 하위는 첫 화면). core 알림 주소를 바꾸는 것은 뒤 단위.
+- 홈 틀 css · 모모 home.css(1,021줄)는 오늘 화면(U35a) 몫이라 들은 것이 쓰는 규칙(hsec·hr·hband·home__col/date/say/foot·sp)만 heard-home.css 로 떼었다 · U35a 가 home.css 를 들여와도 같은 규칙이 겹칠 뿐 충돌은 없다(합칠 때 한쪽으로 모을 수 있다).
+- glance·today-model·home-lines 의 들은 것 함수 · talk-lines.ts 로 떼었다(talkWhen·talkLine·g2StateText·SayPart·sayText) · U35a 가 glance 를 다시 짜도 들은 것이 안 깨지게. insights.ts·insights-view.tsx·chat-parts.tsx·dictate*(받아쓰기 단추)는 모모 그대로 복사(이 화면이 import 해서).
+- App 과 이벤트 · 모모 App 의 talkKey·refreshKey 상태를 HeardScreen 안으로 옮기고, App 은 core 이벤트(talk.card_updated·g2.*)를 window `otto:heard` 로 알리기만 한다(heard-screen.tsx heardEvent) · App 이 들은 것 상태를 안 갖고, 이 화면이 열려 있을 때만 다시 읽는다.
+- 사용자에게 보이는 「모모」 글 · 안경 연결·위치·힌트 안내 문구의 「모모」를 「OTTO」로 바꿨다. 「모모 회의록」 Google 폴더 이름과 talks-view 의 「나날로그가 열릴 때 「모모에서 온 후보」」 안내는 그대로(나날로그 후보함 개편은 U44 에서 문구까지 정리).
+- cc-screen/test-fixtures.ts · live-toasts 시험이 쓰는 세션 만들기를 모모 그대로 복사(U40 이 같은 파일을 들여오면 내용이 같아 합쳐진다).
+
+## U47(2026-12-08) — Google 시트·문서 → OTTO 기록 가져오기
+
+- 스크립트 자리 · CLI 는 `scripts/cutover/import-google-records.mjs`(인자·Keychain 연결만), 본체는 TS `scripts/cutover/google-records/`(source·convert·run·target) · .mjs 는 typecheck 밖이라 짧게 두고 논리는 검사되는 TS 에. node 25 가 .ts 를 바로 읽어 빌드 없이 돈다.
+- 시험 자리 · `scripts/cutover` 를 워크스페이스 패키지 `@otto/cutover` 로(pnpm-workspace.yaml 에 한 줄, 의존 없음 — core·커넥터는 상대 경로로 import) · `pnpm test`·`pnpm typecheck` 가 그대로 돈다. U46·U48·U49 도 같은 패키지에 시험을 두면 된다(합칠 때 pnpm-workspace 줄이 겹치면 하나로).
+- nanalog-read 검사 · 복사본은 모모처럼 나날로그 원본 컴파일 설정(nanalog-read/tsconfig.json, composite)으로 따로 검사하고, 바깥(google-records)은 프로젝트 참조(`tsc -b`)로 그 선언만 본다 · OTTO 설정(noUncheckedIndexedAccess·exactOptionalPropertyTypes)으로 보면 원본을 고쳐야 해서.
+- nanalog-read 범위 · ledger/ledger·store/schema·doc/blocks·diary·calendar(spec·calendar)·workout(spec·workout)·meal·reading·travel·memo(spec·모듈)·custom(spec·evolve·aggregate·feeds·examples)과 그 시험 11개를 복사. 바꾼 것은 상대 import 끝 `.ts` 뿐(각 파일 첫 줄에 적음). doc/store.ts·shell/today.ts 는 타입 하나(DocHome·TodayLine)만 둔 어댑터 — 원본은 gapi·할 일을 import 해서 · 구글 부르는 쪽(google.ts·drive.ts·store/table.ts·cache)은 옮기지 않고 source.ts 가 같은 요청 모양(appProperties nanalog=…, batchGet UNFORMATTED_VALUE·SERIAL_NUMBER, documents.get body)으로 대신한다.
+- Google 입구 · `NanalogSource`(findByProp·batchGet·readJson·readDoc — 읽기만) 를 `googleSource(GoogleApi)` 로 만든다. main(argv, deps) 는 deps.api 를 주입받고, 없을 때만 Keychain(otto-google-oauth-client·grant)으로 GoogleApi 를 만든다(realDeps.api) · 시험은 가짜 auth·가짜 fetch 로 만든 진짜 GoogleApi 를 넣어 요청 모양까지 본다.
+- 문서 읽기 · documents.get 을 includeTabsContent 없이(옛 body 꼴) · 나날로그 parseDoc 이 body 를 읽는다. 커넥터 getDocument 는 탭 꼴(body 가 빔)이라 쓰지 않음.
+- dry-run · 기본. 원본 DB 를 읽기 전용으로 열어 `VACUUM INTO` 임시 사본을 만들고 사본에 실제로 써서 센다(끝나면 지움). DB 파일이 없으면 메모리 DB · 새로·고침·건너뜀 수가 --apply 와 같게 나오고 원본은 바이트까지 그대로(시험이 sha256 으로 봄).
+- --apply 와 DB · DB 파일이 없으면 거절(OTTO 를 한 번 띄워 만든 뒤). openDb 라 마이그레이션 끝까지 올림. 쓰는 동안 OTTO core 를 꺼 둘 필요는 없지만(WAL·busy_timeout) 바꿔치기 runbook(U49)은 core 를 끈 상태에서 돌리라고 적기를 권함.
+- ext_id 형식 · `nanalog:<앱>:<시트 행 ID>`, 운동은 `nanalog:workout:<run|body|weight>:<ID>`, 직접 만드는 앱 줄은 `nanalog:app:<나날로그 앱 id>:<탭 번호>:<ID>`, 직접 만드는 앱 자체(custom_apps.ext_id)는 `nanalog:app:<앱 id>:<탭 번호>` · U47b 가 사진을 붙일 기록을 이 열쇠로 찾는다(convert.ts extIdOf).
+- ID 없는 줄·ID 겹친 줄 · 값의 sha256 앞 16자를 붙여(`…:h:<해시>`, 겹친 것은 `…:<ID>:h:<해시>`) 넣는다 · 버리면 사람이 시트에 직접 적은 기록을 잃고, 줄 번호를 쓰면 정렬 뒤 다시 돌릴 때 중복. 대가: 값을 고친 뒤 다시 돌리면 그 줄은 한 줄 더 생긴다.
+- 다시 돌리기 · 있으면 모든 칸을 시트 값으로 덮음(빈 칸은 비움), 웨이트 세트는 통째로 바꿈 · 바꿔치기 날 가져오기는 나날로그가 원본이라. OTTO 에서 손으로 고친 값을 지키는 것은 바꿔치기 뒤 다시 돌릴 일이 생기면.
+- 가계부 복식 → 단식 · registry.ts 머리 규칙 그대로(어디로가 비용 → 지출, 어디서가 수입 → 수입, 나머지 이체). 비용 계정에서 나온 돈(지출 환불)과 계정 탭에 없는 이름은 이체로 넣고 「확인」에 적음 · 금액이 양수만이라 환불을 지출에서 뺄 수 없고, 수입으로 넣으면 수입이 부풀어서. 날짜·금액(0 이하 포함)을 못 읽는 줄은 건너뛰고 까닭을 보고.
+- 웨이트 본문 → 세트 · 줄마다: 단위 꼴(`스쿼트 60kg 5회 3세트` — kg·킬로 / 회·reps·개 / 세트·sets, 무게나 횟수 하나는 있어야), 곱하기 꼴(`60x5x3` = 무게×횟수×세트), 쉼표로 이은 조각(숫자로 시작하면 앞 종목), 글머리 뗌, 숫자 뒤 남은 글은 세트 메모. 단위 없는 숫자가 남거나 종목이 없으면 그 줄 전체를 못 읽은 줄로 → 운동 note 끝에 「본문에서 세트로 못 읽은 줄:」 아래 그대로, 수는 보고 끝줄 · 반만 읽어 틀린 세트를 넣느니 사람이 보게. 맨몸·시간 운동(`플랭크 3세트`)은 못 읽은 줄이 된다.
+- 본문 → 마크다운 · 제목 문단 #~######, 글머리 -, 문단 안 줄바꿈 그대로, 링크 문단 [글](주소), 표는 마크다운 표, 목차 등은 주석. 사진은 `![사진](drive:<드라이브 파일 id>)` 자리만 남기고 파일은 U47b 가 옮김(그때 이 자리를 rec_photos 로 바꿈) · 사진 수는 보고에.
+- select 값 · 레지스트리 앱(기분·날씨·끼니·상태·색·반복·장소)에 없는 값은 비우고 「확인」에 적음 · OTTO 는 목록 안 값만 받는다. 직접 만드는 앱은 반대로 시트에 적힌 값을 options 에 더함(30개까지) — 사용자가 정한 목록이라.
+- 별점 0 · 나날로그 0(안 매김) → OTTO NULL(1~5만 받음).
+- 직접 만드는 앱 · 나날로그 탭 하나 = OTTO 앱 하나(U23), 탭이 여럿이면 이름 「앱 · 탭」(20자 자름), 보관 안 한 앱과 이름이 겹치면 `(2)`… 사진(files) 칸은 정의에서 빼고(U47b), record 모양이 뺀 칸을 부르면 record 를 뺌. icon·hue·desc·그 탭의 views(tab 0 으로)·ai(첫 탭만)·nanalog{id,tab,revision}는 정의에 그대로 · 보기·힌트 검사는 U39. 시트 ID 열 자리가 정의서와 안 맞으면(나날로그에서 칸을 늘리다 끊김) 그 탭은 건너뜀. 다시 돌릴 때 나날로그에서 빠진 칸은 hidden 으로 남김(OTTO 는 칸을 못 지움).
+- 같은 표시 파일이 여럿 · 먼저 만든 것만(나날로그 findByProp 와 같은 규칙)하고 수를 보고에.
+- 건너뛰는 파일 · 할 일(todo — U48), 비밀 보관함(vault — U47b)은 있으면 「건너뜀」 한 줄만, 값은 읽지 않음(시험이 그 시트 요청 0 을 봄). 가계부 시험용 ledger-bench 는 아예 찾지 않음.
+- 감사 로그 actor · `import` · 가져오기로 만든 줄을 사람이 한 것과 가른다(값은 RecordStore 규칙대로 안 남김).
+- 실행 · 사용자 몫. runbook(U49 docs/cutover.md)에 넣을 줄: `node scripts/cutover/import-google-records.mjs` 로 dry-run 보고를 보고 → OTTO core 끔 → `--apply` → 같은 명령을 한 번 더 돌려 「새로 0」 확인. 옵션 --db·--only.

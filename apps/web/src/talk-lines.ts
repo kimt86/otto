@@ -1,5 +1,5 @@
 // 들은 것 화면이 쓰는 글 만들기 잎(순수 함수) — 모모 glance.ts·today-model.ts·home-lines.ts 에서 들은 것에 쓰이는 것만 떼어 왔다.
-// 오늘 화면(U35a)이 glance 를 다시 짜도 들은 것 쪽은 이 파일만 본다(docs/open-items/U43.md).
+// 오늘 화면(U35a)이 glance 를 다시 짜도 들은 것 쪽은 이 파일만 본다(docs/open-items.md U43).
 import type { GlanceTalk, Today } from "./api.ts";
 
 const KST = 9 * 3600_000;

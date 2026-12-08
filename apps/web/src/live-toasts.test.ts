@@ -14,7 +14,7 @@ describe("세션 상태 → 토스트", () => {
   it("끝남(done)·오류·세션 종료만, 바뀌었을 때만", () => {
     const s = ses("s1", "done", { name: "리디자인" });
     expect(sessionToast(ev("done"), s, nowhere)).toEqual({
-      title: "momo · 리디자인",
+      title: "otto · 리디자인",
       body: "mbp, 작업을 마치고 다음 지시를 기다립니다",
       tone: "success",
       href: "#/sessions/mbp/s1",
