@@ -14,11 +14,12 @@
 //  - 읽기: 「내일 일정 알려 줘」·「오늘 할 일 뭐야」 → 바로 읽기
 // 시각만 있고 오전·오후가 없으면 1~7시는 오후로 본다(약속 시각 관례 — 「3시 치과」 = 15:00).
 import { parseLineByRules } from "../records/line-parse.ts";
+import { formatRepeat, nextDate, type RepeatRule, type Weekday } from "../todos/repeat.ts";
 
 export type CommandIntent =
   | { kind: "undo" }
   | { kind: "calendar_add"; title: string; date: string; time: string | null; when: string }
-  | { kind: "todo_add"; title: string; date: string | null; time: string | null; when: string }
+  | { kind: "todo_add"; title: string; date: string | null; time: string | null; when: string; /** 반복 규칙 RRULE 글자(반복 말이 있을 때만 — H3-1) */ repeat?: string }
   | { kind: "record"; text: string }
   | { kind: "project_create"; name: string }
   /** 규칙으로 만들 수 없는 쓰기(메일 등) — 에이전트로 */
@@ -126,6 +127,47 @@ const RECORD_PLACE = /(?:일기|메모|가계부|식사\s*기록|독서\s*기록
 const RECORD_END = /(기록해|적어|저장해|메모해)\s*(줘|주라|줄래|주세요|둬|놔|놓아|봐)?\s*(요)?\s*$/;
 const TODO_WORD = /할\s*일|할일|투두/;
 
+// 반복 말(H3-1) — 할 일만. todos/repeat.ts 가 담는 것(매일·평일·매주 요일·매달 N일)만 규칙으로 읽고, 못 담는 것(격주·N주·N일마다·매년·분기…)은 unsupported.
+const DAY_CH = "월화수목금토일";
+const DAY_CODE: Record<string, Weekday> = { 월: "MO", 화: "TU", 수: "WE", 목: "TH", 금: "FR", 토: "SA", 일: "SU" };
+const DAY_ONE = `(?:[${DAY_CH}]요일|[${DAY_CH}]{2,7}(?:요일)?)`;
+const DAY_LIST = `${DAY_ONE}(?:\\s*[,·、]?\\s*${DAY_ONE})*`;
+const NH = "(?![가-힣])";
+const RE_MONTHLY = /(?<![가-힣])(?:매달|매월|달마다)\s*(\d{1,2})\s*일(?:\s*마다|에)?(?![가-힣])/;
+const RE_UNSUPPORTED = /(?<![가-힣])(?:격주|격월|매\s*년|해마다|(?:매\s*)?분기(?:마다)?|(?:\d+|[한두세네]|이)\s*(?:주|달|개월)\s*(?:마다|에\s*한\s*번)|\d+\s*일\s*(?:마다|간격)|이틀\s*마다|사흘\s*마다|(?:이틀|사흘)(?:에\s*한\s*번))(?![가-힣]|\s*후)/;
+const RE_WEEKDAYS = new RegExp(`(?<![가-힣])(?:주중\\s*매일|주중\\s*마다|평일(?:\\s*마다|\\s*매일)?)${NH}`);
+const RE_WEEKEND = new RegExp(`(?<![가-힣])(?:매\\s*주말|주말\\s*마다)(?:에|은|는)?${NH}`);
+const RE_WEEKLY_A = new RegExp(`(?<![가-힣])매\\s*(?:주\\s*)?(?:${DAY_LIST})(?:\\s*마다|에)?${NH}`);
+const RE_WEEKLY_B = new RegExp(`(?<![가-힣])(?:${DAY_LIST})\\s*마다${NH}`);
+const RE_WEEKLY_C = new RegExp(`(?<![가-힣])매\\s*주\\s*(?:에)?${NH}`);
+const RE_DAILY = new RegExp(`(?<![가-힣])(?:매일매일|매일|날마다)(?:\\s*마다)?${NH}`);
+
+type RepeatScan = { kind: "rule"; rule: RepeatRule; rest: string } | { kind: "unsupported" } | null;
+
+/** 한 줄에서 반복 말을 찾아 뗀다. 없으면 null */
+function scanRepeat(text: string): RepeatScan {
+  const c: Cut = { rest: text };
+  const mo = take(c, RE_MONTHLY);
+  if (mo) {
+    const day = Number(mo[1]);
+    return day >= 1 && day <= 31 ? { kind: "rule", rule: { freq: "monthly", day }, rest: c.rest } : { kind: "unsupported" };
+  }
+  if (RE_UNSUPPORTED.test(text)) return { kind: "unsupported" };
+  if (take(c, RE_WEEKDAYS)) return { kind: "rule", rule: { freq: "weekly", days: ["MO", "TU", "WE", "TH", "FR"] }, rest: c.rest };
+  if (take(c, RE_WEEKEND)) return { kind: "rule", rule: { freq: "weekly", days: ["SA", "SU"] }, rest: c.rest };
+  const wk = take(c, RE_WEEKLY_A) ?? take(c, RE_WEEKLY_B);
+  if (wk) {
+    const chars = [...wk[0].replace(/요일/g, "")].filter((ch) => DAY_CH.includes(ch));
+    const set = new Set(chars.map((ch) => DAY_CODE[ch]!));
+    const days = (["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as Weekday[]).filter((d) => set.has(d));
+    return days.length ? { kind: "rule", rule: { freq: "weekly", days }, rest: c.rest } : null;
+  }
+  if (take(c, RE_DAILY)) return { kind: "rule", rule: { freq: "daily" }, rest: c.rest };
+  // 요일 없는 「매주」 — 어느 요일인지 모르니 규칙으로 못 읽는다
+  if (RE_WEEKLY_C.test(text)) return { kind: "unsupported" };
+  return null;
+}
+
 /** 제목에서 떼어 낼 군말·조사 */
 function cleanTitle(s: string): string {
   return s
@@ -173,6 +215,21 @@ export function parseCommand(text: string, today: string): CommandIntent | null 
 
   const c: Cut = { rest: write ? t.replace(WRITE_END, "") : t };
   const body = c.rest.trim();
+
+  // 반복 말(H3-1): 할 일 길일 때만(일정·기록 길은 그대로). 못 담는 반복은 한 번짜리로 만들지 않고 null(에이전트)
+  const rep = write && !(RECORD_END.test(t) && !TODO_WORD.test(t)) && (TODO_WORD.test(body) || !CAL_WORD.test(body)) ? scanRepeat(body) : null;
+  if (rep?.kind === "unsupported") return null;
+  if (rep) {
+    const rc: Cut = { rest: rep.rest };
+    const rdate = takeDate(rc, today);
+    const rtime = takeTime(rc);
+    const rtitle = cleanTitle(rc.rest);
+    if (rtitle) {
+      // 따로 말한 날짜가 없으면 규칙에 맞는 첫날(오늘 포함)
+      const date = rdate?.date ?? nextDate(rep.rule, addDays(today, -1));
+      return { kind: "todo_add", title: rtitle, date, time: rtime, when: [rdate?.label, rtime].filter(Boolean).join(" "), repeat: formatRepeat(rep.rule) };
+    }
+  }
   const date = takeDate(c, today);
   const time = takeTime(c);
   const title = cleanTitle(c.rest);

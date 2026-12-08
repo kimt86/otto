@@ -19,6 +19,7 @@ import type { EventBus } from "../events/bus.ts";
 import { stripWake as stripWakeWord } from "../g2/otto-bridge.ts";
 import type { NotifyInput, NotifyResult } from "../notify/engine.ts";
 import { kstDay } from "../notify/policy.ts";
+import { describeRepeat } from "../todos/repeat.ts";
 import { parseCommand, type CommandIntent } from "./parse.ts";
 
 export type CommandVia = "glass" | "phone" | "input";
@@ -118,6 +119,9 @@ export interface CommandDeps {
 
 /** 규칙이 만드는 쓰기 intent(부름 없는 감지 명령에서 handle 을 부를 것) */
 const WRITE_KINDS: ReadonlySet<CommandIntent["kind"]> = new Set(["calendar_add", "todo_add", "record", "project_create"]);
+
+/** 반복 규칙 → 알림 글(「매주 월요일」) */
+const repeatLabel = (rule: string) => describeRepeat(rule).replace(/^매주 ([월화수목금토일])$/, "매주 $1요일");
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const textOf = (r: ToolResult) => r.content.map((c) => c.text).join("\n").trim();
@@ -268,11 +272,11 @@ export class CommandService {
         return w && { ...w, notice: `${intent.when} ${intent.title} 넣었어요` };
       }
       case "todo_add": {
-        const w = await viaTool(TODO_ADD_TOOL, { title: intent.title, ...(intent.date ? { due_date: intent.date } : {}), ...(intent.time && intent.date ? { due_time: intent.time } : {}) });
+        const w = await viaTool(TODO_ADD_TOOL, { title: intent.title, ...(intent.date ? { due_date: intent.date } : {}), ...(intent.time && intent.date ? { due_time: intent.time } : {}), ...(intent.repeat ? { repeat: intent.repeat } : {}) });
         if (!w) return null;
         // 출처 command(todos/tools.ts todoActions — payload.via 는 저장 칸이 아니라 출처 표시)
         const payload = { ...(w.proposal.payload as object), via: "command" };
-        return { action: w.action, proposal: { ...w.proposal, payload }, notice: `${intent.when ? `${intent.when} ` : ""}할 일 「${intent.title}」 넣었어요` };
+        return { action: w.action, proposal: { ...w.proposal, payload }, notice: `${intent.when ? `${intent.when} ` : ""}${intent.repeat ? `${repeatLabel(intent.repeat)} 반복 ` : ""}할 일 「${intent.title}」 넣었어요` };
       }
       case "record":
         if (!this.d.approvals.action(ACTION_RECORD_LINE)) return null;

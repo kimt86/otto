@@ -171,6 +171,27 @@ describe("「오토야」 + 되돌릴 수 있는 쓰기 → 바로 실행", () =
     expect((await t.commands.handle({ text: "취소", via: "glass", wake: false })).status).toBe("unknown");
   });
 
+  it("반복 말 할 일(H3-1): 「매주 월요일 분리수거 할 일 추가」 → 반복 할 일, 끝내면 다음 주 것, 「취소」로 되돌림", async () => {
+    const t = await make();
+    const todos = t.core.ctx.services.get("todos")!;
+    const r = await t.commands.handle({ text: "오토야 매주 월요일 분리수거 할 일 추가", via: "glass", wake: true });
+    expect(r.status).toBe("done");
+    expect(r.notice).toBe("매주 월요일 반복 할 일 「분리수거」 넣었어요");
+    const todo = todos.listOpen()[0]!;
+    expect(todo).toMatchObject({ title: "분리수거", dueDate: "2026-12-14", repeat: "FREQ=WEEKLY;BYDAY=MO", source: "command" });
+    const done = todos.complete(todo.id);
+    expect(done.next).toMatchObject({ title: "분리수거", dueDate: "2026-12-21", repeat: "FREQ=WEEKLY;BYDAY=MO" });
+    // 되돌리기는 방금 만든 할 일(아직 끝내지 않은 새 상태에서 시험)
+    const t2 = await make();
+    await t2.commands.handle({ text: "오토야 매주 월요일 분리수거 할 일 추가", via: "glass", wake: true });
+    expect(t2.core.ctx.services.get("todos")!.listOpen()).toHaveLength(1);
+    expect((await t2.commands.handle({ text: "오토야 취소", via: "glass", wake: true })).status).toBe("undone");
+    expect(t2.core.ctx.services.get("todos")!.listOpen()).toEqual([]);
+    // 못 담는 반복(격주)은 한 번짜리로 만들지 않는다
+    expect((await t2.commands.handle({ text: "오토야 격주 금요일 청소 할 일 추가", via: "glass", wake: true })).status).toBe("unknown");
+    expect(t2.core.ctx.services.get("todos")!.listOpen()).toEqual([]);
+  });
+
   it("기록 한 줄 → U28 갈라 넣기(via command), 되돌리기 = 그 줄 되돌리기", async () => {
     const t = await make();
     const r = await t.commands.handle({ text: "오토야 점심 김치찌개 12,000원", via: "glass", wake: true });
@@ -284,6 +305,16 @@ describe("확인 카드가 남는 경우", () => {
     expect(t.rows()[0]).toMatchObject({ status: "failed" });
     // 확인 카드는 엔진이 알리지 않는다 → 부른 쪽(g2 toOtto)이 한 줄
     expect((await t.commands.handle({ text: "내일 15:00 치과 넣어", via: "glass", wake: false })).told).toBeUndefined();
+  });
+
+  it("부름 없는 반복 할 일 말(H3-1) → 확인 카드에 반복이 보인다", async () => {
+    const t = await make();
+    const w = await t.commands.handle({ text: "매주 월요일 분리수거 할 일 추가", via: "glass", wake: false });
+    expect(w.status).toBe("asked");
+    const pending = t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 });
+    expect(pending).toHaveLength(1);
+    expect(JSON.stringify(pending[0])).toContain("반복 매주 월");
+    expect(t.core.ctx.services.get("todos")!.listOpen()).toEqual([]);
   });
 
   it("wake=false 쓰기 명령은 확인 카드, 읽기 명령은 바로", async () => {
