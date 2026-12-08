@@ -9,6 +9,7 @@
 //  - 저장: briefings 표(kind, date 한 줄). 정한 시각에 낸 것(compose)은 final=1, 시각 전 띠 미리 보기(draft)는 final=0 이라 잠깐마다 다시 만든다.
 //  - 보내는 곳: 알림 엔진(푸시 한 줄)과 오늘 띠뿐(BRIEFING_CHANNELS). 안경(g2)·목소리로는 보내지 않는다.
 //  - rhythm 스케줄러의 초안 제공자(DraftProvider)다: draft = 띠(모델 안 부름), compose = 정한 시각(모델).
+import { createHash } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
 import type { RhythmDraft, DraftProvider } from "../notify/drafts.ts";
 import { addDays, kstDay, readRhythm, rhythmAt, type RhythmKind } from "../notify/policy.ts";
@@ -91,6 +92,11 @@ export interface EveningMaterial {
 export type BriefingMaterial = MorningMaterial | EveningMaterial;
 
 export interface Suggestion {
+  /**
+   * 바뀌지 않는 열쇠(제목 해시 — s + 16진 8자). 다시 써서 자리(번호)가 밀려도 같은 제안은 같은 열쇠라
+   * 누르기·source_ref(briefing:<id>:<key>)는 번호가 아니라 이것으로 한다.
+   */
+  key: string;
   title: string;
   goalId: string | null;
   /** 누른 뒤 만든 할 일 번호(누르기 전 null) */
@@ -163,6 +169,10 @@ const settle = <T>(f: () => T, d: T): T => {
 };
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+/** 제안 열쇠 — 제목에서 만든다(같은 제목은 같은 제안: save·parse 가 같은 제목을 하나로 둔다) */
+export const suggestionKey = (title: string) => `s${createHash("sha1").update(title).digest("hex").slice(0, 8)}`;
+const suggestion = (title: string, goalId: string | null): Suggestion => ({ key: suggestionKey(title), title, goalId, todoId: null });
 
 /** 그 한국 날짜의 요일(0 일요일) */
 export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -285,8 +295,8 @@ export class BriefingService implements DraftProvider {
     const out = [`오늘 끝낸 일 ${m.reached.length + m.notReached.length}개 — 목표에 닿은 일 ${m.reached.length}개, 안 닿은 일 ${m.notReached.length}개예요.`];
     if (m.left) out.push(`남은 할 일 ${m.left}개예요.`);
     if (m.candidates.count) out.push(`남은 후보 ${m.candidates.count}개가 있어요.`);
-    if (m.gaps.length) out.push(`오늘 ${m.gaps.map((g) => g.label).join("·")}이 아직 비어 있어요.`);
-    if (m.review.slot) out.push(`${m.review.month ? "이번 달" : "이번 주"} 돌아보기 자리가 열려요.`);
+    if (m.gaps.length) out.push(`아직 빈 기록: ${m.gaps.map((g) => g.label).join("·")}.`);
+    if (m.review.slot) out.push(`${reviewLabel(m.review)} 돌아보기 자리가 열려요.`);
     return { body: out.join("\n"), suggestions: [] };
   }
 
@@ -296,7 +306,7 @@ export class BriefingService implements DraftProvider {
     return m.weekGoals
       .filter((g) => !g.done && !planned.has(g.id) && (g.remaining === null ? g.target === null : g.remaining > 0))
       .slice(0, MAX_SUGGESTIONS)
-      .map((g) => ({ title: g.remaining !== null ? `${g.text} — 오늘 한 번` : g.text, goalId: g.id, todoId: null }));
+      .map((g) => suggestion(g.remaining !== null ? `${g.text} — 오늘 한 번` : g.text, g.id));
   }
 
   /** 코치 턴에 줄 재료 글 + 쓰는 법 */
@@ -329,7 +339,7 @@ export class BriefingService implements DraftProvider {
       lines.push("", "## 미뤄 둔 권유");
       if (!m.deferred.length) lines.push("(없음)");
       for (const n of m.deferred) lines.push(`- ${n.title}`);
-      if (m.review.slot) lines.push("", `## 돌아보기 자리: ${[m.review.week && "이번 주", m.review.month && "이번 달"].filter(Boolean).join("·")}(초안은 따로 열림 — 한 줄로만 알린다)`);
+      if (m.review.slot) lines.push("", `## 돌아보기 자리: ${reviewLabel(m.review)}(초안은 따로 열림 — 한 줄로만 알린다)`);
     }
     const how =
       m.kind === "morning"
@@ -360,7 +370,7 @@ export class BriefingService implements DraftProvider {
       const title = cut((ref ? li[1]!.slice(0, ref.index) : li[1]!).replace(/\*\*/g, "").trim(), 200);
       if (!title || seen.has(title)) continue;
       seen.add(title);
-      suggestions.push({ title, goalId: ref ? (byRef.get(ref[1]!) ?? null) : null, todoId: null });
+      suggestions.push(suggestion(title, ref ? (byRef.get(ref[1]!) ?? null) : null));
       if (suggestions.length >= MAX_SUGGESTIONS) break;
     }
     return { body, suggestions };
@@ -384,17 +394,21 @@ export class BriefingService implements DraftProvider {
 
   private save(kind: BriefingKind, date: string, v: { body: string; suggestions: Suggestion[]; material: BriefingMaterial; by: "model" | "rules"; final: boolean }): Briefing {
     const prev = this.row(kind, date);
+    // 미리 보기(final=0)는 확정본(final=1)을 덮지 않는다 — 재료를 모으는 사이 compose 가 확정했을 수 있다
+    if (prev?.final && !v.final) return prev;
     // 이미 누른 제안은 남긴다(앞에) — 다시 써도 만든 할 일과 이어진 줄이 사라지지 않게
+    // (누르기는 번호가 아니라 열쇠로 하므로 자리가 밀려도 다른 제안이 들어가지 않는다)
     const kept = (prev?.suggestions ?? []).filter((s) => s.todoId !== null);
-    const titles = new Set(kept.map((s) => s.title));
-    const fresh = v.suggestions.filter((s) => !titles.has(s.title) && !kept.some((k) => k.goalId && k.goalId === s.goalId));
+    const keys = new Set(kept.map((s) => s.key));
+    const fresh = v.suggestions.filter((s) => !keys.has(s.key) && !kept.some((k) => k.goalId && k.goalId === s.goalId));
     const suggestions = [...kept, ...fresh].slice(0, Math.max(MAX_SUGGESTIONS, kept.length));
     const at = new Date(this.d.now()).toISOString();
     this.d.repo.db
       .prepare(
         `INSERT INTO briefings (kind, date, body_md, suggestions_json, material_json, by, final, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(kind, date) DO UPDATE SET body_md = excluded.body_md, suggestions_json = excluded.suggestions_json, material_json = excluded.material_json,
-           by = excluded.by, final = excluded.final, updated_at = excluded.updated_at`,
+           by = excluded.by, final = excluded.final, updated_at = excluded.updated_at
+         WHERE briefings.final = 0 OR excluded.final = 1`,
       )
       .run(kind, date, v.body, JSON.stringify(suggestions), JSON.stringify(v.material), v.by, v.final ? 1 : 0, at, at);
     return this.row(kind, date)!;
@@ -408,7 +422,13 @@ export class BriefingService implements DraftProvider {
   compose(kind: RhythmKind, day: string): Promise<RhythmDraft | null>;
   compose(kind: BriefingKind | RhythmKind, day: string): Promise<Briefing | RhythmDraft | null> {
     if (kind === "midweek") return Promise.resolve(null);
-    if (kind === "briefing" || kind === "wrap") return this.compose(kindOf(kind)!, day).then((b) => toDraft(b));
+    if (kind === "briefing" || kind === "wrap") {
+      // 스케줄러(정한 시각): 그날 코치 글 확정본이 이미 있으면(「바로 한 번」을 먼저 누름) 다시 쓰지 않고 알림만 — 대화에 보고가 둘 생기지 않게
+      const k = kindOf(kind)!;
+      const done = this.row(k, day);
+      if (done?.final && done.by === "model") return Promise.resolve(toDraft(done));
+      return this.compose(k, day).then((b) => toDraft(b));
+    }
     const key = `${kind}:${day}`;
     const going = this.composing.get(key);
     if (going) return going;
@@ -440,7 +460,15 @@ export class BriefingService implements DraftProvider {
   async preview(kind: BriefingKind, day: string): Promise<Briefing> {
     const b = this.row(kind, day);
     if (b && (b.final || this.d.now() - Date.parse(b.updatedAt) < PREVIEW_TTL_MS)) return b;
+    const key = `${kind}:${day}`;
+    // 확정 중(코치 턴이 도는 수십 초~몇 분)이면 있던 줄을 그대로 — 늦게 끝난 미리 보기가 확정본과 겹치지 않게
+    if (b && this.composing.has(key)) return b;
     const m = await this.material(kind, day);
+    if (this.composing.has(key)) {
+      const now = this.row(kind, day);
+      if (now) return now;
+    }
+    // save 도 확정본(final=1)은 덮지 않는다
     return this.save(kind, day, { ...this.rules(m), material: m, by: "rules", final: false });
   }
 
@@ -461,13 +489,14 @@ export class BriefingService implements DraftProvider {
   }
 
   /**
-   * 제안 하나 누르기 → 오늘 할 일(source=briefing, source_ref briefing:<id>:<번호>). 두 번 눌러도 하나.
+   * 제안 하나 누르기(열쇠로) → 오늘 할 일(source=briefing, source_ref briefing:<id>:<key>). 두 번 눌러도 하나.
+   * 번호가 아니라 열쇠라 다시 써서 자리가 밀려도, 화면이 옛 목록을 들고 있어도 다른 제안이 들어가지 않는다.
    * 묶은 목표가 그 사이 지워졌으면 묶지 않고 넣는다.
    */
-  accept(id: number, index: number, actor = "me"): { briefing: Briefing; todo: Todo; created: boolean } {
+  accept(id: number, key: string, actor = "me"): { briefing: Briefing; todo: Todo; created: boolean } {
     const b = this.get(id);
     if (!b) throw new BriefingError("not_found", "없는 브리핑이에요");
-    const s = b.suggestions[index];
+    const s = b.suggestions.find((x) => x.key === key);
     if (!s) throw new BriefingError("not_found", "없는 제안이에요");
     const todos = this.d.todos();
     if (!todos) throw new BriefingError("unavailable", "할 일이 연결되지 않았어요");
@@ -475,7 +504,7 @@ export class BriefingService implements DraftProvider {
       const t = todos.get(s.todoId);
       if (t) return { briefing: b, todo: t, created: false };
     }
-    const ref = `briefing:${id}:${index}`;
+    const ref = `briefing:${id}:${s.key}`;
     const base = { title: s.title, dueDate: b.date, notes: `${TITLE[b.kind]} ${b.date} 제안` };
     let r: { todo: Todo; created: boolean };
     try {
@@ -484,7 +513,7 @@ export class BriefingService implements DraftProvider {
       if (!s.goalId) throw e;
       r = todos.create(base, { actor, source: "briefing", sourceRef: ref });
     }
-    const next = b.suggestions.map((x, i) => (i === index ? { ...x, todoId: r.todo.id } : x));
+    const next = b.suggestions.map((x) => (x.key === s.key ? { ...x, todoId: r.todo.id } : x));
     this.d.repo.db.prepare("UPDATE briefings SET suggestions_json = ?, updated_at = updated_at WHERE id = ?").run(JSON.stringify(next), id);
     return { briefing: this.get(id)!, todo: r.todo, created: r.created };
   }
@@ -497,6 +526,9 @@ export class BriefingError extends Error {
     this.code = code;
   }
 }
+
+/** 돌아보기 자리 이름 — 일요일이면서 말일이면 둘 다 */
+const reviewLabel = (r: EveningMaterial["review"]) => [r.week && "이번 주", r.month && "이번 달"].filter(Boolean).join("·");
 
 interface Row {
   id: number;
@@ -526,7 +558,8 @@ function view(r: Row): Briefing {
     date: r.date,
     title: TITLE[r.kind],
     body: r.body_md,
-    suggestions: parseJson<Suggestion[]>(r.suggestions_json, []),
+    // 열쇠 없이 저장된 줄(열쇠 전)은 제목에서 채운다
+    suggestions: parseJson<Suggestion[]>(r.suggestions_json, []).map((s) => (s.key ? s : { ...s, key: suggestionKey(s.title) })),
     material: parseJson<BriefingMaterial>(r.material_json, { kind: r.kind } as BriefingMaterial),
     by: r.by,
     final: r.final === 1,

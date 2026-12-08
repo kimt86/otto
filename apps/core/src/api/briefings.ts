@@ -1,7 +1,7 @@
 // 아침 브리핑·저녁 정리 API(U31, web 리스너 /api 아래 — Access 뒤). 사용자가 앱에서 직접 하는 일이라 승인 없이.
 //   GET  /briefings/today?kind=morning|evening       오늘 것(확정 전이면 규칙 미리 보기) {briefing}
 //   GET  /briefings/:id                              {briefing}
-//   POST /briefings/:id/suggestions/:index/accept    아침 제안 하나 → 오늘 할 일(source=briefing) {briefing, todo, created}
+//   POST /briefings/:id/suggestions/:key/accept      아침 제안 하나(열쇠 — 번호 아님) → 오늘 할 일(source=briefing) {briefing, todo, created}
 // 후보 일괄 넣기·버리기는 /api/candidates/bulk(api/candidates.ts).
 import { Hono, type Context } from "hono";
 import { BriefingError, type BriefingKind, type BriefingService } from "../rhythm/briefing.ts";
@@ -26,12 +26,13 @@ export function briefingRoutes(svc: BriefingService): Hono {
     return b ? c.json({ briefing: b }) : c.json({ error: "not_found" }, 404);
   });
 
-  app.post("/briefings/:id/suggestions/:index/accept", (c) => {
+  app.post("/briefings/:id/suggestions/:key/accept", (c) => {
     const id = Number(c.req.param("id"));
-    const index = Number(c.req.param("index"));
-    if (!(Number.isInteger(id) && id > 0 && Number.isInteger(index) && index >= 0)) return c.json({ error: "not_found" }, 404);
+    const key = c.req.param("key");
+    // 열쇠만 받는다 — 번호로 받으면 다시 쓴 뒤 옛 목록의 번호가 다른 제안을 가리킨다
+    if (!(Number.isInteger(id) && id > 0 && /^s[0-9a-f]{8}$/.test(key))) return c.json({ error: "not_found" }, 404);
     try {
-      return c.json(svc.accept(id, index, "me"));
+      return c.json(svc.accept(id, key, "me"));
     } catch (e) {
       return fail(c, e);
     }

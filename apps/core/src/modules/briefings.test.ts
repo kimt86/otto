@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildCore, type Core } from "../core.ts";
-import { BRIEFING_CHANNELS, type BriefingKind, type EveningMaterial, type MorningMaterial } from "../rhythm/briefing.ts";
+import { BRIEFING_CHANNELS, suggestionKey, type BriefingKind, type EveningMaterial, type MorningMaterial } from "../rhythm/briefing.ts";
 import { MODULES } from "./index.ts";
 
 const KST = (s: string) => Date.parse(`${s}+09:00`);
@@ -84,9 +84,9 @@ describe("아침 브리핑", () => {
     expect(b.by).toBe("model");
     expect(b.suggestions).toHaveLength(3);
     expect(b.suggestions).toEqual([
-      { title: "점심 전 달리기 30분", goalId: goal.id, todoId: null },
-      { title: "회의 자료 훑기", goalId: null, todoId: null },
-      { title: "저녁 스트레칭", goalId: goal.id, todoId: null },
+      { key: suggestionKey("점심 전 달리기 30분"), title: "점심 전 달리기 30분", goalId: goal.id, todoId: null },
+      { key: suggestionKey("회의 자료 훑기"), title: "회의 자료 훑기", goalId: null, todoId: null },
+      { key: suggestionKey("저녁 스트레칭"), title: "저녁 스트레칭", goalId: goal.id, todoId: null },
     ]);
     expect(b.body).not.toContain("제안");
   });
@@ -99,20 +99,89 @@ describe("아침 브리핑", () => {
     expect(t.todoCount()).toBe(before);
     expect((await t.call("GET", `/briefings/${b.id}`)).body.briefing.suggestions).toHaveLength(3);
     expect(t.todoCount()).toBe(before);
-    const r = await t.call("POST", `/briefings/${b.id}/suggestions/0/accept`);
+    const k0 = b.suggestions[0]!.key;
+    const r = await t.call("POST", `/briefings/${b.id}/suggestions/${k0}/accept`);
     expect(r.status).toBe(200);
-    expect(r.body.todo).toMatchObject({ title: "점심 전 달리기 30분", source: "briefing", sourceRef: `briefing:${b.id}:0`, goalId: goal.id, dueDate: "2026-12-08" });
+    expect(r.body.todo).toMatchObject({ title: "점심 전 달리기 30분", source: "briefing", sourceRef: `briefing:${b.id}:${k0}`, goalId: goal.id, dueDate: "2026-12-08" });
     expect(r.body.briefing.suggestions[0].todoId).toBe(r.body.todo.id);
     expect(t.todoCount()).toBe(before + 1);
-    const again = await t.call("POST", `/briefings/${b.id}/suggestions/0/accept`);
+    const again = await t.call("POST", `/briefings/${b.id}/suggestions/${k0}/accept`);
     expect(again.body.created).toBe(false);
     expect(t.todoCount()).toBe(before + 1);
-    expect((await t.call("POST", `/briefings/${b.id}/suggestions/7/accept`)).status).toBe(404);
-    expect((await t.call("POST", `/briefings/99999/suggestions/0/accept`)).status).toBe(404);
+    // 번호로는 받지 않는다(옛 목록의 번호가 다른 제안을 가리킬 수 있어서), 없는 열쇠도 404
+    expect((await t.call("POST", `/briefings/${b.id}/suggestions/0/accept`)).status).toBe(404);
+    expect((await t.call("POST", `/briefings/${b.id}/suggestions/${suggestionKey("없는 제안")}/accept`)).status).toBe(404);
+    expect((await t.call("POST", `/briefings/99999/suggestions/${k0}/accept`)).status).toBe(404);
     // 다시 써도 누른 제안은 남는다
     const re = await t.svc.compose("morning", "2026-12-08");
     expect(re.suggestions[0]).toMatchObject({ title: "점심 전 달리기 30분", todoId: r.body.todo.id });
     expect(re.suggestions.length).toBeLessThanOrEqual(3);
+  });
+
+  it("0번이 아닌 제안을 누른 뒤 다시 쓰고(자리가 밀림) 남은 제안을 누르면 할 일이 둘", async () => {
+    const t = await make("2026-12-08T06:10:00");
+    t.svc.setWriter(null);
+    await weekGoal(t);
+    expect((await t.call("POST", "/plan/goals", { text: "가짜 책 정리", level: "week" })).status).toBe(201);
+    const before = t.todoCount();
+    const first = await t.svc.preview("morning", "2026-12-08");
+    expect(first.suggestions.map((s) => s.title).sort()).toEqual(["가짜 책 정리", "운동 4번 — 오늘 한 번"]);
+    const a = first.suggestions[0]!;
+    const b = first.suggestions[1]!;
+    // 1번(0번이 아닌 것)을 누른다
+    const r1 = await t.call("POST", `/briefings/${first.id}/suggestions/${b.key}/accept`);
+    expect(r1.body.todo).toMatchObject({ title: b.title, sourceRef: `briefing:${first.id}:${b.key}` });
+    // 3분 뒤 미리 보기가 다시 만들어지며 누른 제안이 앞으로 옮겨진다(자리가 밀림)
+    t.set("2026-12-08T06:13:00");
+    const second = await t.svc.preview("morning", "2026-12-08");
+    expect(second.suggestions.map((s) => s.title)).toEqual([b.title, a.title]);
+    // 화면이 옛 목록(첫 미리 보기)의 열쇠로 남은 제안을 눌러도 그 제안이 들어간다
+    const r2 = await t.call("POST", `/briefings/${first.id}/suggestions/${a.key}/accept`);
+    expect(r2.status).toBe(200);
+    expect(r2.body.created).toBe(true);
+    expect(r2.body.todo).toMatchObject({ title: a.title, source: "briefing", sourceRef: `briefing:${first.id}:${a.key}` });
+    expect(t.todoCount()).toBe(before + 2);
+    const after = t.svc.get(first.id)!.suggestions;
+    expect(Object.fromEntries(after.map((s) => [s.title, s.todoId]))).toEqual({ [b.title]: r1.body.todo.id, [a.title]: r2.body.todo.id });
+    // 07:30 확정 compose 도 누른 두 제안을 그대로 둔다
+    t.set("2026-12-08T07:30:00");
+    const fin = await t.svc.compose("morning", "2026-12-08");
+    expect(fin.suggestions.filter((s) => s.todoId !== null)).toHaveLength(2);
+    expect(t.todoCount()).toBe(before + 2);
+  });
+
+  it("늦게 끝난 미리 보기가 확정본을 덮지 않는다(확정 중이면 저장도 건너뜀)", async () => {
+    const t = await make("2026-12-08T07:29:00");
+    await weekGoal(t);
+    // 첫 캘린더 호출(미리 보기)만 멈춰 둔다
+    let release!: () => void;
+    let calls = 0;
+    t.svc.setEvents(async () => {
+      if (calls++ === 0) await new Promise<void>((r) => (release = r));
+      return [{ start: "10:00", end: "11:00", title: "팀 회의" }];
+    });
+    const late = t.svc.preview("morning", "2026-12-08");
+    const fin = await t.svc.compose("morning", "2026-12-08");
+    expect(fin).toMatchObject({ final: true, by: "model" });
+    release();
+    const p = await late;
+    expect(p).toMatchObject({ id: fin.id, final: true, by: "model", body: fin.body });
+    expect(t.svc.find("morning", "2026-12-08")).toMatchObject({ final: true, by: "model", body: fin.body });
+    // 2분 넘게 지나도 확정본 그대로
+    t.set("2026-12-08T07:40:00");
+    expect(await t.svc.preview("morning", "2026-12-08")).toMatchObject({ final: true, by: "model" });
+
+    // 코치 턴이 도는 중에 띠를 열면(묵은 미리 보기가 있음) 미리 보기를 다시 쓰지 않는다
+    t.set("2026-12-08T20:00:00");
+    const old = await t.svc.preview("evening", "2026-12-08");
+    let finish!: (s: string) => void;
+    t.svc.setWriter({ write: () => new Promise<string>((r) => (finish = r)) });
+    const going = t.svc.compose("evening", "2026-12-08");
+    t.set("2026-12-08T20:05:00");
+    expect(await t.svc.preview("evening", "2026-12-08")).toMatchObject({ id: old.id, updatedAt: old.updatedAt, final: false });
+    for (let i = 0; i < 20 && !finish; i++) await new Promise((r) => setTimeout(r, 5));
+    finish("코치 저녁 정리예요.");
+    expect(await going).toMatchObject({ final: true, by: "model", body: "코치 저녁 정리예요." });
   });
 
   it("모델이 실패하면 규칙 글 — 덜 찬 주 목표로 제안 하나, 모델 없이도 3개를 넘지 않는다", async () => {
@@ -164,6 +233,19 @@ describe("저녁 정리", () => {
     expect((await t.svc.material("evening", "2026-12-08")).review.slot).toBe(false);
     t.svc.setWriter(null);
     expect((await t.svc.compose("evening", "2026-12-13")).body).toContain("이번 주 돌아보기 자리가 열려요.");
+    // 일요일이면서 말일(2026-05-31)이면 둘 다
+    const both = await t.svc.material("evening", "2026-05-31");
+    expect(both.review).toEqual({ slot: true, week: true, month: true, draft: null });
+    expect(t.svc.rules(both).body).toContain("이번 주·이번 달 돌아보기 자리가 열려요.");
+  });
+
+  it("규칙 글의 빈 기록 줄은 조사 없이 「아직 빈 기록: …」", () => {
+    return make("2026-12-08T21:30:00").then(async (t) => {
+      const m = await t.svc.material("evening", "2026-12-08");
+      const body = t.svc.rules({ ...m, gaps: [{ app: "diary", label: "일기" }, { app: "ledger", label: "가계부" }] }).body;
+      expect(body).toContain("아직 빈 기록: 일기·가계부.");
+      expect(body).not.toMatch(/일기이|가계부이/);
+    });
   });
 
   it("미뤄진 권유가 재료에 들어간다", async () => {
@@ -222,7 +304,8 @@ describe("보내는 곳·오늘 띠·스케줄러", () => {
     expect(t.w.prompts).toHaveLength(0);
     // 미리 보기 제안도 누를 수 있다
     const id = r.body.briefing.draft.briefing.id as number;
-    expect((await t.call("POST", `/briefings/${id}/suggestions/0/accept`)).body.todo).toMatchObject({ source: "briefing" });
+    const key = r.body.briefing.draft.briefing.suggestions[0].key as string;
+    expect((await t.call("POST", `/briefings/${id}/suggestions/${key}/accept`)).body.todo).toMatchObject({ source: "briefing" });
     expect((await t.call("GET", "/briefings/today?kind=morning")).body.briefing.id).toBe(id);
   });
 
@@ -249,5 +332,18 @@ describe("보내는 곳·오늘 띠·스케줄러", () => {
     for (let i = 0; i < 20 && t.w.prompts.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
     expect(t.w.prompts.map((p) => p.kind)).toEqual(["morning", "morning"]);
     expect(t.sent).toHaveLength(1);
+  });
+
+  it("시각 전 「바로 한 번」으로 코치 글이 확정됐으면 정한 시각 스케줄러는 다시 쓰지 않고 알림만 낸다", async () => {
+    const t = await make("2026-12-08T07:00:00");
+    await weekGoal(t);
+    expect((await t.call("POST", "/otto/briefing", {})).status).toBe(200);
+    for (let i = 0; i < 20 && !t.svc.find("morning", "2026-12-08")?.final; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(t.w.prompts).toHaveLength(1);
+    t.set("2026-12-08T07:30:05");
+    await t.core.ctx.services.get("rhythm")!.scheduler.tick();
+    expect(t.w.prompts).toHaveLength(1);
+    expect(t.core.ctx.notify.byRef("rhythm:briefing:2026-12-08")).toMatchObject({ kind: "briefing", title: "아침 브리핑", status: "sent" });
+    expect(t.sent.map((s) => s.title)).toEqual(["아침 브리핑"]);
   });
 });

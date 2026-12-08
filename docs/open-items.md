@@ -694,16 +694,20 @@
 - 자리 · 코드는 `apps/core/src/rhythm/briefing.ts`(재료·규칙 글·코치 프롬프트·답 가르기·저장·제안 누르기)·`rhythm/coach-writer.ts`(코치 턴)·`modules/briefings.ts`(rhythm 뒤에 등록)·`api/briefings.ts` · 모모 momo/briefing.ts 의 시각·하루 한 번·밤 판단은 U30 스케줄러가 이미 맡아서 재료와 글만 다시 짰다.
 - 표 · v35 `briefings`(kind morning·evening, date, body_md, suggestions_json, material_json, by model·rules, final, created_at, updated_at), (kind, date) 한 줄 · 계획 표(§3)의 칸에 material_json·by·final·updated_at 을 더함 — 띠 화면(U35a)이 닿은/안 닿은 일·후보·빈 곳을 재료에서 그대로 읽고, 미리 보기와 확정본을 가르려고. 병렬 단위가 v35 를 쓰면 합칠 때 번호를 다시 줄 세운다(NOTES 함정).
 - 확정·미리 보기 · 정한 시각(스케줄러 fire)은 `compose` — 코치 턴으로 쓰고 final=1. 띠(/api/today/strip·GET /api/briefings/today)는 `draft`/`preview` — 확정본이 있으면 그것, 없으면 규칙 글(모델 없음)을 final=0 으로 저장하고 2분(PREVIEW_TTL_MS)마다 다시 만든다 · 띠를 열 때마다 모델·캘린더를 부르지 않게, 그리고 미리 보기 제안도 번호(id)가 있어야 누를 수 있어서.
+- 미리 보기는 확정본을 덮지 않는다 · save 는 final=0 인데 있던 줄이 final=1 이면 쓰지 않고 그 줄을 돌려주고, UPSERT 에도 `WHERE briefings.final = 0 OR excluded.final = 1`. 같은 (kind, date) 가 확정 중(composing)이면 preview 는 있던 줄을 그대로 돌려준다(재료를 모으고 나서도 한 번 더 봄) · 캘린더를 기다리는 사이 compose 가 확정하면 늦은 미리 보기가 코치 글을 규칙 글로 덮던 것(advisor 재현).
+- 「바로 한 번」 뒤 정한 시각 · 그날 코치 글 확정본(final=1, by=model)이 이미 있으면 스케줄러 compose 는 다시 쓰지 않고 그것으로 알림만 낸다 · 대화에 브리핑 보고가 둘 생기지 않게. 규칙 글 확정본(모델 실패)이면 정한 시각에 다시 써 본다. 「바로 한 번」 자체(request)는 언제나 다시 쓴다.
 - DraftProvider 에 `compose?` 를 더함(U30 notify/drafts.ts·scheduler.ts 한 줄) · 스케줄러만 모델을 부르고 띠는 draft 만 부르게.
 - 글쓴이 · agent 서비스와 열쇠(CLAUDE_CODE_OAUTH_TOKEN)가 있으면 소식 줄 대화에 코치 턴(kind briefing — 턴 머리 <coach>)을 연다. 저녁 정리도 코치 자리 「브리핑」으로 연다(COACH_SEATS 에 정리 자리가 없음 — 새 자리를 만들면 시스템 지시·교대 해시가 바뀐다). 답은 대화에 보고로 남는다(meta.briefing·coach).
 - 두 번 울림 막기 · 코치 턴의 otto.report 는 push:false(runtime SendOptions.push 새 칸) — 엔진이 그 보고로 알림을 만들지 않고, 푸시는 리듬 스케줄러의 rhythm:<종류>:<날짜> 한 번만. 「바로 한 번」(POST /api/otto/briefing)은 앱 안에서 누른 것이라 푸시 없음.
 - 모델 실패 · 코치 턴이 실패하면(401 등 — runtime 이 저장·보고 안 하고 감사 로그 otto.briefing.failed) 규칙 글로 확정하고 리듬 알림 하나는 낸다 · 모모는 그날 아무것도 안 냈다. OTTO 는 오늘 띠·저녁 정리가 할 일 화면의 바탕이라 비우지 않는다. 그날 다시 안 부르는 것(rhythm.fired kv)은 같다.
 - 사용자가 말하는 중 · 코치 턴은 소식 줄이 바쁘면 2분까지 기다리고, 넘으면 규칙 글 · 모모는 다음 차례로 미뤘지만 OTTO 스케줄러는 fired 를 먼저 적으므로 기다리는 편이 맞다.
 - 제안 형식 · 모델 답 끝 `## 제안` 아래 `- 할 일 [g1]`(g1 = 재료의 주 목표 표). 3개까지 자르고 같은 제목은 하나. 제안 칸이 없으면 제안 0개. 규칙 제안: 덜 찬 주 목표마다 「<목표> — 오늘 한 번」(셀 수 있는 이상 목표)·「<목표>」(체크), 오늘 그 목표에 묶인 열린 할 일이 있으면 뺌.
-- 제안 누르기 · POST /api/briefings/:id/suggestions/:index/accept → 할 일(source briefing, source_ref briefing:<id>:<번호>, 마감 = 그 브리핑 날짜, 목표 묶음 그대로 — 목표가 지워졌으면 안 묶고). 두 번 눌러도 하나(TodoStore (source, source_ref)). 다시 써도 누른 제안은 앞에 남는다.
+- 제안 열쇠 · 제안마다 key = 「s + 제목 sha1 앞 8자」(suggestions_json 에 저장, 열쇠 없이 저장된 줄은 읽을 때 제목에서 채움) · 다시 쓰면 누른 제안이 앞으로 옮겨져 번호가 밀린다 — 번호로 source_ref 를 쓰면 다른 제안이 (source, source_ref) 중복 막기에 걸려 영영 안 들어갔다(advisor 재현). 제목 해시라 같은 제목은 다시 써도 같은 열쇠(save·parse 가 같은 제목을 하나로 둠).
+- 제안 누르기 · POST /api/briefings/:id/suggestions/:key/accept(열쇠만 — 번호는 404) → 할 일(source briefing, source_ref briefing:<id>:<key>, 마감 = 그 브리핑 날짜, 목표 묶음 그대로 — 목표가 지워졌으면 안 묶고). 두 번 눌러도 하나(TodoStore (source, source_ref)). 다시 써도 누른 제안은 앞에 남는다 · 화면(U35a)은 제안의 key 로 누른다.
 - 바로 한 번 차례 · BriefingPort.request() 는 정리 시각 전이면 아침, 뒤면 저녁을 다시 쓴다.
 - 저녁 정리 나눔 · 「오늘 한 일」 = 그날(한국 날짜) done 이 된 할 일. 목표에 묶였으면 reached, 아니면 notReached(O-09). 버린 할 일은 넣지 않음 · 버림은 한 일이 아니라서.
-- 돌아보기 자리 · 일요일이면 review.week, 말일이면 review.month, 둘 중 하나면 slot. draft 칸은 null(U32 가 채움). 규칙 글에 「이번 주(달) 돌아보기 자리가 열려요.」 한 줄.
+- 돌아보기 자리 · 일요일이면 review.week, 말일이면 review.month, 둘 중 하나면 slot. draft 칸은 null(U32 가 채움). 규칙 글에 「이번 주(달) 돌아보기 자리가 열려요.」 한 줄, 일요일이면서 말일이면 「이번 주·이번 달 …」.
+- 빈 기록 규칙 글 · 「아직 빈 기록: 일기·가계부.」 — 조사(이/가)를 붙이지 않는 꼴 · 라벨 받침에 따라 「일기이」처럼 틀려서.
 - 후보 일괄 · POST /api/candidates/bulk {ids(1~100), action accept|drop} — 하나씩(한 트랜잭션으로 묶지 않음: 기록 후보 sink 가 BEGIN), 실패한 줄만 ok:false(conflict 등), 나머지는 함. 결과 {results, pending}.
 - 일정 재료 · Google 기본 캘린더 그날 0~24시(한국) 20개까지. 연결이 없거나 실패하면 events null + 「일정을 못 읽었어요.」 · 일정 전 준비(pre_event)는 U32.
 - 내 차례 · projects.myTurnByProject()(문서 안 읽음 — 빠르게) + cc 세션 이름. 진행 한 줄(doing)은 넣지 않았다 · 문서 읽기가 relay 를 부르므로. 써 보고 필요하면.
