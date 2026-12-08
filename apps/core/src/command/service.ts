@@ -23,6 +23,8 @@ import { parseCommand, type CommandIntent } from "./parse.ts";
 
 export type CommandVia = "glass" | "phone" | "input";
 export const COMMAND_VIAS: readonly CommandVia[] = ["glass", "phone", "input"];
+/** 말 「취소」(undoLast)가 거슬러 올라가는 한도 */
+export const UNDO_LAST_WINDOW_MS = 30 * 60 * 1000;
 export type RunStatus = "done" | "undone" | "asked" | "failed";
 
 /** 말 명령 서비스가 직접 등록하는 도메인 행동(승인 서비스 ID) */
@@ -430,11 +432,67 @@ export class CommandService {
     return { status: "undone", notice, run: after, told: true };
   }
 
-  /** 「오토야 취소」·「오토야 되돌려」: 가장 최근 done(되돌릴 수 있는 것) 하나 */
+  /**
+   * 「오토야 취소」·「오토야 되돌려」: 최근 30분 안의 done(되돌릴 수 있는 것) 중 가장 최근 하나.
+   * 알림 단추·API(id 지정 undo)는 시간 한도가 없다. 한도는 명령이 기록된 때(created_at) 기준.
+   */
   async undoLast(actor = "wake"): Promise<CommandOutcome> {
-    const r = this.d.repo.db.prepare("SELECT id FROM command_runs WHERE status = 'done' AND reversible = 1 ORDER BY created_at DESC, id DESC LIMIT 1").get() as { id: number } | undefined;
-    if (!r) return { status: "nothing", notice: "되돌릴 명령이 없어요" };
-    return this.undo(r.id, actor);
+    const since = new Date(this.now() - UNDO_LAST_WINDOW_MS).toISOString();
+    const r = this.d.repo.db.prepare("SELECT id FROM command_runs WHERE status = 'done' AND reversible = 1 AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1").get(since) as { id: number } | undefined;
+    if (r) return this.undo(r.id, actor);
+    const older = this.d.repo.db.prepare("SELECT 1 AS x FROM command_runs WHERE status = 'done' AND reversible = 1 LIMIT 1").get();
+    return { status: "nothing", notice: older ? "되돌릴 명령이 없어요 — 들은 것 화면에서 골라 주세요" : "되돌릴 명령이 없어요" };
+  }
+
+  /**
+   * 확인 카드로 간 명령(asked)의 결과를 되비친다 — 버스 approval.updated 를 받은 모듈이 부른다(approval_id 로 찾음).
+   * 승인 + 실행 성공 → done(decided_by me, result, reversible 그대로), 실행 실패 → failed, 거절·만료·철회 → failed + 「거절했어요」.
+   * 아직 실행 중이거나 결정 전이면 아무것도 안 한다. 같은 이벤트가 또 와도 한 번만(asked 일 때만 바꿈).
+   */
+  async reflectApproval(approvalId: string): Promise<CommandRun | null> {
+    const a = this.d.repo.getApproval(approvalId);
+    if (!a) return null;
+    let status: RunStatus;
+    let notice: string;
+    let result: ExecOutcome | null = null;
+    if (a.status === "denied" || a.status === "expired" || a.status === "withdrawn") {
+      status = "failed";
+      notice = "거절했어요";
+    } else if (a.execStatus === "succeeded") {
+      status = "done";
+      result = a.execResult;
+    } else if (a.execStatus === "failed") {
+      status = "failed";
+      result = a.execResult;
+    } else return null;
+    const row = this.d.repo.db.prepare("SELECT * FROM command_runs WHERE approval_id = ? AND status = 'asked'").get(approvalId) as Row | undefined;
+    if (!row) return null;
+    const run0 = this.view(row);
+    const reg = this.d.approvals.action(run0.action);
+    if (status === "done") notice = reg?.notice?.(run0.args, result!) ?? `${run0.summary} — 했어요`;
+    else if (a.execStatus) notice = `못 했어요 — ${cut(run0.summary, 40)}${result?.text ? `: ${cut(result.text, 80)}` : ""}`;
+    const decidedBy = status === "done" || a.execStatus ? "me" : null;
+    const claim = this.d.repo.db
+      .prepare("UPDATE command_runs SET status = ?, notice = ?, result_json = ?, decided_by = ? WHERE id = ? AND status = 'asked'")
+      .run(status, notice!, result ? JSON.stringify(result) : null, decidedBy, run0.id);
+    if (!claim.changes) return null;
+    const run = this.get(run0.id)!;
+    const actor = actorOf(run.wake, run.via);
+    if (status === "done") this.d.repo.audit("me", "command.executed", run.action, { runId: run.id, decided_by: "me", via: run.via, wake: run.wake, utterance: cut(run.utterance, 200), summary: run.summary, result: result!.text });
+    else this.d.repo.audit("me", "command.failed", run.action, { runId: run.id, decided_by: "me", via: run.via, summary: run.summary, ...(a.execStatus ? { error: cut(result?.text ?? "", 300) } : { reason: a.status }), asked_by: actor });
+    this.publish(run);
+    if (a.execStatus) {
+      await this.tell({
+        kind: "command",
+        title: notice!,
+        url: COMMAND_URL,
+        tag: `otto-command-${run.id}`,
+        ref: `command:${run.id}`,
+        ...(status === "done" && run.reversible ? { actions: [{ action: "undo", title: "되돌리기", post: `/api/commands/${run.id}/undo` }] } : {}),
+        glass: notice!,
+      });
+    }
+    return run;
   }
 
   /** 에이전트 쓰기 도구(「오토야」 턴) → 바로 실행 또는 확인 카드. 도구 결과 글로 돌려준다 */

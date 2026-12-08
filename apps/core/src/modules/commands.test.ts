@@ -325,3 +325,82 @@ describe("규칙", () => {
     expect(readdirSync(path.join(root, "command")).filter((f) => statSync(path.join(root, "command", f)).isFile()).sort()).toEqual(["parse.test.ts", "parse.ts", "service.ts"]);
   });
 });
+
+describe("확인 카드로 간 명령의 결과 되비치기(F1-5)", () => {
+  const events = (t: Awaited<ReturnType<typeof make>>) => t.core.ctx.repo.eventsAfter(0).filter((e) => e.type === "command.run");
+
+  it("wake 없는 쓰기 → asked → 카드 승인 → done·reversible, 되돌리기 API 로 되돌림, command.run 이벤트가 한 번 더", async () => {
+    const t = await make();
+    const w = await t.commands.handle({ text: "내일 15:00 치과 넣어", via: "glass", wake: false });
+    expect(w.status).toBe("asked");
+    expect(events(t)).toHaveLength(1);
+    const [card] = t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 });
+    await t.core.ctx.approvals.approve(card!.id);
+    expect(t.calendarPosts()).toHaveLength(1);
+    const [row] = t.rows();
+    expect(row).toMatchObject({ status: "done", reversible: 1, decided_by: "me", approval_id: card!.id });
+    expect(JSON.parse(String(row!.result_json))).toMatchObject({ ref: "ev1" });
+    expect(events(t)).toHaveLength(2);
+    expect((events(t)[1]!.data as { status: string }).status).toBe("done");
+    expect(t.core.ctx.repo.listAudit().find((e) => e.action === "command.executed")).toMatchObject({ actor: "me" });
+    // 결과 알림 + 되돌리기 단추
+    expect(t.notes().some((n) => String(n.kind) === "command")).toBe(true);
+    const u = await t.call("POST", `/commands/${w.run!.id}/undo`);
+    expect(u.status).toBe(200);
+    expect(t.rows()[0]).toMatchObject({ status: "undone" });
+    expect(t.requests.filter((x) => x.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("카드 거절 → failed + 「거절했어요」, 되돌리기 대상 아님", async () => {
+    const t = await make();
+    await t.commands.handle({ text: "내일 15:00 치과 넣어", via: "glass", wake: false });
+    const [card] = t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 });
+    t.core.ctx.approvals.deny(card!.id);
+    expect(t.rows()[0]).toMatchObject({ status: "failed", notice: "거절했어요" });
+    expect(events(t)).toHaveLength(2);
+    expect(t.calendarPosts()).toEqual([]);
+    expect(t.core.ctx.repo.listAudit().find((e) => e.action === "command.failed")).toMatchObject({ actor: "me" });
+    expect((await t.commands.handle({ text: "오토야 취소", via: "glass", wake: true })).status).toBe("nothing");
+  });
+
+  it("카드 만료 → failed + 「거절했어요」", async () => {
+    const t = await make();
+    await t.commands.handle({ text: "내일 15:00 치과 넣어", via: "glass", wake: false });
+    const [card] = t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 });
+    t.core.ctx.approvals.close(card!.id, "expired", "timeout", "시험");
+    expect(t.rows()[0]).toMatchObject({ status: "failed", notice: "거절했어요" });
+  });
+
+  it("승인했지만 실행 실패 → failed", async () => {
+    const t = await make();
+    await t.commands.handle({ text: "내일 15:00 고장 넣어", via: "glass", wake: false });
+    const [card] = t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 });
+    await t.core.ctx.approvals.approve(card!.id);
+    expect(t.rows()[0]).toMatchObject({ status: "failed", decided_by: "me" });
+    expect(String(t.rows()[0]!.notice)).toContain("못 했어요");
+    expect(events(t)).toHaveLength(2);
+  });
+
+  it("wake + 되돌릴 수 있는 쓰기는 카드 없이 실행되어 command.run 이 한 번만 나감", async () => {
+    const t = await make();
+    await t.commands.handle({ text: "오토야 내일 15:00 치과 넣어", via: "glass", wake: true });
+    expect(t.rows()[0]).toMatchObject({ status: "done" });
+    expect(events(t)).toHaveLength(1);
+  });
+});
+
+describe("「오토야 취소」 30분 한도(F1-5)", () => {
+  it("30분 넘은 done 은 말로 되돌리지 않고 안내, 알림 단추·API(id 지정)는 되돌림", async () => {
+    const t = await make();
+    const a = await t.commands.handle({ text: "오토야 내일 15:00 치과 넣어", via: "glass", wake: true });
+    t.set("2026-12-08T10:31:00");
+    const u = await t.commands.handle({ text: "오토야 취소", via: "glass", wake: true });
+    expect(u.status).toBe("nothing");
+    expect(u.notice).toBe("되돌릴 명령이 없어요 — 들은 것 화면에서 골라 주세요");
+    expect(t.commands.get(a.run!.id)!.status).toBe("done");
+    const api = await t.call("POST", `/commands/${a.run!.id}/undo`);
+    expect(api.status).toBe(200);
+    expect(t.commands.get(a.run!.id)!.status).toBe("undone");
+  });
+});
+
