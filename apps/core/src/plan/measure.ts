@@ -245,13 +245,17 @@ function countOf(text: string): number | null {
   return bare ? Number(bare[1]) : null;
 }
 
+const DAYS_OF_LEVEL: Record<Level, number> = { week: 7, month: 30, year: 365 };
 const WORKOUT_WORDS = /운동|헬스|러닝|달리기|달리|뛰기|조깅|웨이트|근력|수영|요가|필라테스|등산|자전거|홈트/;
 
 function sourceOf(text: string): { source: SourceId; filter?: Record<string, string> } | null {
   if (/영상\s*글|영상글|영상\s*요약/.test(text)) return { source: "videos" };
   if (/일기/.test(text)) return { source: "diary" };
   if (/독서|책|완독/.test(text)) return { source: "reading" };
-  if (/지출|소비|쓰기|쓰는\s*돈|용돈|생활비|식비|돈/.test(text) || moneyOf(text) !== null) {
+  // 「N편」+글·영상·블로그 낱말은 영상 글 편수(frame 「유튜브 → 글」, O-04). 일기·책이 먼저 이긴다
+  if (/글|영상|블로그/.test(text) && new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*편`).test(text)) return { source: "videos" };
+  // 지출은 금액·「원」·지출 낱말이 있을 때만(「쓰기」는 돈 쓰기가 아니다 — 글 쓰기·일기 쓰기)
+  if (/지출|소비|쓰는\s*돈|용돈|생활비|식비|아끼|절약|돈/.test(text) || moneyOf(text) !== null || EXPENSE_CATEGORIES.some((c) => text.includes(c))) {
     const category = EXPENSE_CATEGORIES.find((c) => text.includes(c));
     return { source: "expense", ...(category ? { filter: { category } } : {}) };
   }
@@ -283,6 +287,8 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
       target = money;
     } else target = countOf(t);
   } else target = countOf(t);
+  // 「일기 매일 쓰기」: 숫자가 없으면 층의 날수(주 7·달 30·해 365 — 달·해는 근사 기본값)
+  if (target === null && src.source === "diary" && /매일|하루도|날마다/.test(t)) target = DAYS_OF_LEVEL[period];
   if (target === null || target <= 0) return null;
   const atMost = /이하|아래|안\s*넘|넘지|미만|이내|까지만|줄이/.test(t);
   const measure: CountMeasure = { source: src.source, ...(src.filter ? { filter: src.filter } : {}), agg, period, target, ...(atMost ? { direction: "atMost" as const } : {}) };
