@@ -204,6 +204,7 @@
 - HUD 응답의 「세션 요약」 · HudService 는 모모처럼 시각(날씨 받은 시각)·날씨·비·다음 일정·승인 수만 담고 세션 수는 안 보낸다(모모 시험이 못 박음). 세션 요약 칸은 안경 서비스(U14b)가 HUD 메시지에 얹는다.
 - 요약 보관 기한 지우기(모모 glance.sweep) · glance 를 다시 짜는 U35a 에서.
 - leave·places·song·audd·kakao·hud 는 모듈에 아직 안 붙임(안경 서비스 U14b 가 만들어 쓴다) · 이 파일들은 g2/service 없이는 쓸 곳이 없다.
+- g2/voices.ts·situation.ts 는 U14 에서 옮김(situation 프롬프트의 사용자 이름은 「사용자」로) · 시험(voices.test·situation.test)은 G2Service·api/g2 를 import 하므로 U14b 에서 옮긴다. 둘 다 안경 서비스(U14b)가 만들어 쓴다.
 
 ## U16(2026-12-08) — 웹 바탕
 - 웹 잎 당기기 · prompt-file·prompt-image(api.ts 가 import)·hints·drafts.ts·sessions.tsx·usage.ts·home.ts·cc-screen/todo-model.ts(badges 가 import)·phone-mic.ts(통째로)를 U16 에서 옮김 · 뒤 단위 복사 파일이 import 하는 잎이라 typecheck 를 단위마다 닫으려고. phone-mic·phone-mic-busy 시험은 U43.
