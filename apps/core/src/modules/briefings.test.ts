@@ -196,6 +196,45 @@ describe("아침 브리핑", () => {
   });
 });
 
+describe("F3-1 합 목표 단위", () => {
+  it("거리 합 목표: 규칙 글은 「12.4km 남았어요」, 제안은 「오늘 한 번」 없이 목표 문장, 재료 글에 단위", async () => {
+    const t = await make("2026-12-08T07:30:00");
+    const g = await t.call("POST", "/plan/goals", { text: "이번 주 러닝 20km", level: "week" });
+    expect(g.status).toBe(201);
+    expect(g.body.goal.measure).toMatchObject({ source: "workout", agg: "sum", field: "distance", target: 20 });
+    expect((await t.call("POST", "/records/workout", { date: "2026-12-07", kind: "run", distanceM: 7600 })).status).toBe(201);
+    t.svc.setWriter(null);
+    const b = await t.svc.compose("morning", "2026-12-08");
+    expect(b.body).toContain("7.6/20km — 12.4km 남았어요.");
+    expect(b.body).not.toContain("번 남았어요");
+    expect(b.suggestions.map((x) => x.title)).toEqual(["이번 주 러닝 20km"]);
+    expect(JSON.stringify(b.suggestions)).not.toContain("오늘 한 번");
+    const m = (await t.svc.material("morning", "2026-12-08")) as MorningMaterial;
+    expect(m.weekGoals[0]).toMatchObject({ unit: "km", sum: true, remaining: 12.4 });
+    expect(t.svc.prompt(m)).toContain("[g1] 이번 주 러닝 20km — 7.6/20km, 남은 12.4km");
+  });
+
+  it("0.1+0.2 꼴 꼬리(12.4 기록, 20 목표)는 소수 한 자리로", async () => {
+    const t = await make("2026-12-08T07:30:00");
+    await t.call("POST", "/plan/goals", { text: "이번 주 러닝 20km", level: "week" });
+    await t.call("POST", "/records/workout", { date: "2026-12-07", kind: "run", distanceM: 6200 });
+    await t.call("POST", "/records/workout", { date: "2026-12-08", kind: "run", distanceM: 6200 });
+    t.svc.setWriter(null);
+    const b = await t.svc.compose("morning", "2026-12-08");
+    expect(b.body).toContain("12.4/20km — 7.6km 남았어요.");
+    expect(b.body).not.toMatch(/7\.6\d/);
+  });
+
+  it("횟수 목표(운동 4번 중 1번)는 예전 글 그대로", async () => {
+    const t = await make("2026-12-08T07:30:00");
+    await weekGoal(t);
+    t.svc.setWriter(null);
+    const b = await t.svc.compose("morning", "2026-12-08");
+    expect(b.body).toContain("1/4 — 3번 남았어요.");
+    expect(b.suggestions.map((x) => x.title)).toEqual(["운동 4번 — 오늘 한 번"]);
+  });
+});
+
 describe("저녁 정리", () => {
   it("목표 묶인 완료 할 일은 reached, 안 묶인 것은 notReached. 남은 후보 수와 빈 기록 앱 이름이 재료에 있다", async () => {
     const t = await make("2026-12-08T21:30:00");

@@ -228,6 +228,26 @@ describe("주 돌아보기", () => {
     expect(again.draft.missed.find((m) => m.id === g.id)?.decided?.choice).toBe("carry");
   });
 
+  it("F3-1 합 목표 글: 거리(km)·시간 합에 단위가 붙는다", async () => {
+    const t = await make(SUNDAY);
+    const run = await goal(t, { text: "이번 주 러닝 20km", level: "week", date: "2026-12-07" });
+    const hours = await goal(t, { text: "이번 주 운동 4시간", level: "week", date: "2026-12-07" });
+    expect((await t.call("POST", "/records/workout", { date: "2026-12-08", kind: "run", distanceM: 7600, durationS: 5400 })).status).toBe(201);
+    const r = await open(t);
+    expect(r.draft.missed.find((x) => x.id === run.id)).toMatchObject({ unit: "km", why: expect.stringContaining("20km는 버거웠어요. 15km로 줄여 이어가요.") });
+    expect(r.draft.missed.find((x) => x.id === hours.id)).toMatchObject({ unit: "시간", why: expect.stringContaining("4시간은 버거웠어요. 3시간으로 줄여 이어가요.") });
+    const texts = r.draft.learnings.map((l) => l.text).join("\n");
+    expect(texts).toContain("7.6km에 그쳤어요 — 지금 속도는 7.6km 안팎이에요.");
+  });
+
+  it("F3-1 시간 합 목표 돌아보기 글에 「시간」 단위", async () => {
+    const t = await make(SUNDAY);
+    await goal(t, { text: "이번 주 운동 4시간", level: "week", date: "2026-12-07" });
+    expect((await t.call("POST", "/records/workout", { date: "2026-12-08", kind: "run", durationS: 5400 })).status).toBe(201);
+    const r = await open(t);
+    expect(r.draft.learnings.map((l) => l.text).join("\n")).toContain("1.5시간에 그쳤어요 — 지금 속도는 1.5시간 안팎이에요.");
+  });
+
   it("'줄이기' 는 goals 상태 shrunk + 다음 주에 줄인 목표값(4→3)으로 생긴다", async () => {
     const t = await make(SUNDAY);
     const g = await goal(t, { text: "운동 4번", level: "week", date: "2026-12-07" });

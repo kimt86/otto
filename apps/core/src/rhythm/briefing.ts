@@ -14,6 +14,7 @@ import type { Repo } from "../db/repo.ts";
 import type { RhythmDraft, DraftProvider } from "../notify/drafts.ts";
 import { addDays, kstDay, readRhythm, rhythmAt, type RhythmKind } from "../notify/policy.ts";
 import type { Goal } from "../plan/store.ts";
+import { amountKind, withUnit } from "./amount.ts";
 import type { Todo, TodoSource } from "../todos/store.ts";
 
 export type BriefingKind = "morning" | "evening";
@@ -49,6 +50,10 @@ export interface GoalLine {
   target: number | null;
   /** 셀 수 있는(이상) 목표의 남은 양. 셀 수 없거나 이하 목표면 null */
   remaining: number | null;
+  /** 합(sum) 목표의 단위(km·시간·원) — 횟수 목표는 "" */
+  unit: string;
+  /** 합 목표 여부 — 글이 「번」·「오늘 한 번」을 쓰지 않는다 */
+  sum: boolean;
   done: boolean;
 }
 
@@ -182,10 +187,12 @@ export const isMonthEnd = (day: string) => addDays(day, 1).endsWith("-01");
 
 function goalLine(g: Goal, i: number): GoalLine {
   const ref = `g${i + 1}`;
-  if (g.progress.kind === "check") return { id: g.id, ref, text: g.text, progress: g.progress.done ? "끝냄" : "체크 전", current: null, target: null, remaining: null, done: g.progress.done };
+  if (g.progress.kind === "check") return { id: g.id, ref, text: g.text, progress: g.progress.done ? "끝냄" : "체크 전", current: null, target: null, remaining: null, unit: "", sum: false, done: g.progress.done };
   const p = g.progress;
-  const remaining = p.direction === "atLeast" && p.current !== null ? Math.max(0, p.target - p.current) : null;
-  return { id: g.id, ref, text: g.text, progress: p.text, current: p.current, target: p.target, remaining, done: p.achieved || g.status === "done" };
+  const { sum, unit } = amountKind(g.measure);
+  let remaining = p.direction === "atLeast" && p.current !== null ? Math.max(0, p.target - p.current) : null;
+  if (sum && remaining !== null) remaining = Math.round(remaining * 10) / 10;
+  return { id: g.id, ref, text: g.text, progress: p.text, current: p.current, target: p.target, remaining, unit, sum, done: p.achieved || g.status === "done" };
 }
 
 export class BriefingService implements DraftProvider {
@@ -290,7 +297,7 @@ export class BriefingService implements DraftProvider {
       const overdue = m.todos.filter((t) => t.overdue).length;
       out.push(m.todos.length ? `할 일 ${m.todos.length}개${overdue ? `(지난 것 ${overdue}개)` : ""}예요.` : "오늘 정한 할 일이 없어요.");
       for (const g of m.weekGoals.filter((x) => !x.done).slice(0, 3))
-        out.push(g.remaining !== null ? `주 목표 「${g.text}」 ${g.progress} — ${g.remaining}번 남았어요.` : `주 목표 「${g.text}」 ${g.progress}.`);
+        out.push(g.remaining !== null ? `주 목표 「${g.text}」 ${g.progress} — ${g.sum ? withUnit(g.remaining, g.unit) : `${g.remaining}번`} 남았어요.` : `주 목표 「${g.text}」 ${g.progress}.`);
       if (m.myTurn.length) out.push(`내 차례: ${m.myTurn.map((p) => `${p.name}(${p.sessions.length})`).join(" · ")}`);
       return { body: out.join("\n"), suggestions: this.ruleSuggestions(m) };
     }
@@ -308,7 +315,7 @@ export class BriefingService implements DraftProvider {
     return m.weekGoals
       .filter((g) => !g.done && !planned.has(g.id) && (g.remaining === null ? g.target === null : g.remaining > 0))
       .slice(0, MAX_SUGGESTIONS)
-      .map((g) => suggestion(g.remaining !== null ? `${g.text} — 오늘 한 번` : g.text, g.id));
+      .map((g) => suggestion(g.remaining !== null && !g.sum ? `${g.text} — 오늘 한 번` : g.text, g.id));
   }
 
   /** 코치 턴에 줄 재료 글 + 쓰는 법 */
@@ -324,7 +331,7 @@ export class BriefingService implements DraftProvider {
       for (const t of m.todos.slice(0, 20)) lines.push(`- ${t.title}${t.overdue ? " (마감 지남)" : ""}${t.dueTime ? ` ${t.dueTime}` : ""}`);
       lines.push("", "## 이번 주 목표(남은 양)");
       if (!m.weekGoals.length) lines.push("(없음)");
-      for (const g of m.weekGoals) lines.push(`- [${g.ref}] ${g.text} — ${g.progress}${g.remaining !== null ? `, 남은 ${g.remaining}` : ""}${g.done ? " (이룸)" : ""}`);
+      for (const g of m.weekGoals) lines.push(`- [${g.ref}] ${g.text} — ${g.progress}${g.remaining !== null ? `, 남은 ${g.sum ? withUnit(g.remaining, g.unit) : g.remaining}` : ""}${g.done ? " (이룸)" : ""}`);
       lines.push("", "## 프로젝트 내 차례");
       if (!m.myTurn.length) lines.push("(없음)");
       for (const p of m.myTurn) lines.push(`- ${p.name}: ${p.sessions.slice(0, 3).join(", ")}`);
