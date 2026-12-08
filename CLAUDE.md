@@ -3,8 +3,9 @@
 OTTO 는 개인 비서 PWA 「모모」(~/Projects/momo)를 다시 만드는 1인용 라이프앱이다. 앱과 비서 이름 모두 OTTO, 코드 이름은 otto.
 
 ## 지금 단계
-- 브레인스토밍 단계다. 사용자가 「만들자」라고 하기 전에는 코드를 쓰지 않는다.
-- 합의한 것은 `docs/vision.md`(무엇을), `docs/decisions.md`(정한 것과 까닭)에 쌓는다.
+- 구현 단계다(2026-12-08~). 계획은 `docs/migration.md` §7 단위 표(U01~)를 따라 단위마다 시험·typecheck 가 통과한 것만 커밋한다.
+- 합의한 것은 `docs/vision.md`(무엇을), `docs/decisions.md`(정한 것과 까닭)에 쌓는다. 정하지 않은 선택은 추천 기본값으로 정하고 `docs/open-items.md` 에 남긴다.
+- 모노레포: apps/(core·web·relay·g2)·packages/shared·connectors/(google·claude-code). `pnpm typecheck`, `pnpm test`, `pnpm check-secrets`.
 
 ## 모모와의 관계
 - 모모 코드는 참고 대상이다. 읽고 가져오되 모모 저장소·운영 프로세스·데이터는 건드리지 않는다.

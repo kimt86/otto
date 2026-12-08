@@ -34,3 +34,6 @@
 - [2026-12-08] 모모 크기(grep 셈): 소스 core 37,209·web 53,020·relay 6,172·g2 4,055·shared 4,150·google 3,492·claude-code 481줄, CSS 25,680줄, 시험 core 1185·web 1183·relay 265·g2 185·shared 152·google 95·claude-code 33 — docs/migration.md §2 잰 방법
 
 ## 함정
+- [2026-12-08] OTTO 운영 포트 web 8800·machine 8801·relay 8802, DB 는 data/otto.db, Keychain 이름은 otto- 머리(모모 8780~8790·momo-* 와 안 겹침) — apps/core/src/config.ts·config.test.ts
+- [2026-12-08] 함정: pnpm test 는 --workspace-concurrency=1 로(모모에서 병렬이면 무거운 시험이 시간 넘김) — 모모 NOTES 30행, package.json scripts.test
+- [2026-12-08] 함정: scripts/check-secrets.mjs 는 스테이징된 파일만 보고 한글 이름 파일은 못 읽는다 — 커밋 전 git add 뒤에 돌리고 한글 이름 파일은 직접 훑는다(모모 NOTES 39행)

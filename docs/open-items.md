@@ -57,3 +57,11 @@
 - 설정 리듬 칸 화면 · U30 에서 설정 화면(U19 자리)에 브리핑·정리 시각·조용 시간·하루 상한을 이어 화면 시험까지 · 값을 만드는 단위가 화면도 닫는 편이 빠짐이 없다.
 - 나날로그 settings-view·wipe·settings-nanalog · 안 옮김(§2.1) · 나날로그 Google 시트 설정·지우기라 기록 원본이 OTTO DB 인 OTTO 에는 할 일이 없다.
 - 모모 소스 대조 · U49 에 scripts/cutover/momo-coverage.mjs(모모는 읽기만) — 모든 모모 소스 파일이 OTTO 에 있거나 §2.1 안 옮김 목록에 있어야 통과 · O-02(모모 전부)를 사람 눈이 아니라 시험으로 확인.
+
+## U01 에서 정한 기본값(2026-12-08)
+- Keychain 키 이름 · otto-claude-oauth-token·otto-opencode-server·otto-openrouter·otto-soniox-api-key 로 정함(config.ts KEYCHAIN_NAMES) · 모모의 momo.*·momo-* 와 겹치지 않고 머리 otto- 로 한 번에 찾는다.
+- DB 파일 경로 · config 에 dbFile(기본 otto.db, OTTO_DB_FILE)을 두고 dbPath() 로 합침 · 모모는 main.ts 에 문자열로 박았음.
+- 모노레포 패키지 위치 · @otto/core·web·relay·g2 는 apps/, @otto/shared 는 packages/, 커넥터 둘은 connectors/ · 모모와 같은 배치.
+- 루트 test 스크립트 · pnpm -r --workspace-concurrency=1 --if-present test · 모모에서 병렬 시험이 시간을 넘긴 적 있어서.
+- 임시 retention·DEFAULT_MODEL · config.ts 안에 두고 환경 변수 이름만 OTTO_RETENTION_*·OTTO_OPENCODE_MODEL 로 바꿈 · U09·U12 에서 원래 모듈로 옮김.
+- ModelTier 타입 · packages/shared index 에 먼저 둠 · config 가 쓰고, U06 에서 shared 나머지가 들어옴.

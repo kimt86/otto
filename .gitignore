@@ -1,0 +1,26 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# 비밀값 — 절대 커밋 금지. .env.example 만 커밋한다.
+.env
+.env.*
+!.env.example
+
+# 런타임 데이터 (SQLite, 원본 수집물, 장기 메모리, OAuth 토큰)
+data/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+secrets/
+
+# 에이전트 worktree(Claude Code 가 만듦)
+.claude/worktrees/
+
+
+# 파이썬 바이트코드(vendor/claude-video — watch.ts 가 -B 로 불러 안 생기게 하지만 혹시)
+__pycache__/
+.claude/scheduled_tasks.lock
