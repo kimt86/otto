@@ -59,6 +59,17 @@ describe("기간", () => {
     expect(draftByRules("러닝 20km 달리기")).toBeNull();
   });
 
+  it("F1-2 범주 낱말(건강·생활·교통)만으로는 지출이 아니다 — 금액·지출 낱말이 있을 때 filter 로만", () => {
+    expect(draftByRules("건강을 위해 운동 4번")?.measure).toEqual({ source: "workout", agg: "count", period: "week", target: 4 });
+    expect(draftByRules("러닝 주 3번으로 건강 챙기기")?.measure).toMatchObject({ source: "workout", filter: { kind: "run" }, agg: "count", target: 3 });
+    expect(draftByRules("생활 습관 3개 만들기")).toBeNull();
+    expect(draftByRules("규칙적인 생활 운동 3번")?.measure).toMatchObject({ source: "workout", target: 3 });
+    expect(draftByRules("건강 검진 1번 받기")).toBeNull();
+    expect(draftByRules("대중교통 10번 타기")).toBeNull();
+    expect(draftByRules("교통비 5만원 이하")?.measure).toEqual({ source: "expense", filter: { category: "교통" }, agg: "sum", period: "week", target: 50_000, direction: "atMost" });
+    expect(draftByRules("이번 달 교통비 줄이기")).toBeNull(); // 숫자 없으면 규칙은 모름
+  });
+
   it("주는 월~일(KST), 달은 1일~말일(윤년 2월), 해는 1월 1일~12월 31일", () => {
     expect(periodOf("week", "2026-12-09")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
     expect(periodOf("week", "2026-12-13")).toEqual({ start: "2026-12-07", end: "2026-12-13" });

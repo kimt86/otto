@@ -254,8 +254,10 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
   if (/독서|책|완독/.test(text)) return { source: "reading" };
   // 「N편」+글·영상·블로그 낱말은 영상 글 편수(frame 「유튜브 → 글」, O-04). 일기·책이 먼저 이긴다
   if (/글|영상|블로그/.test(text) && new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*편`).test(text)) return { source: "videos" };
-  // 지출은 금액·「원」·지출 낱말이 있을 때만(「쓰기」는 돈 쓰기가 아니다 — 글 쓰기·일기 쓰기)
-  if (/지출|소비|쓰는\s*돈|용돈|생활비|식비|아끼|절약|돈/.test(text) || moneyOf(text) !== null || EXPENSE_CATEGORIES.some((c) => text.includes(c))) {
+  // 지출은 금액·「원」·지출 낱말이 있을 때만(「쓰기」는 돈 쓰기가 아니다 — 글 쓰기·일기 쓰기).
+  // 범주 낱말(건강·생활·교통…)만으로는 지출이 아니다 — 「건강을 위해 운동 4번」은 운동. 범주는 지출로 정해진 뒤 filter 로만,
+  // 다만 「교통비」처럼 「범주+비」 꼴은 지출 낱말로 본다
+  if (/지출|소비|쓰는\s*돈|용돈|생활비|식비|아끼|절약|돈/.test(text) || moneyOf(text) !== null || EXPENSE_CATEGORIES.some((c) => text.includes(`${c}비`))) {
     const category = EXPENSE_CATEGORIES.find((c) => text.includes(c));
     return { source: "expense", ...(category ? { filter: { category } } : {}) };
   }
