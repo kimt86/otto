@@ -1,14 +1,16 @@
 // 「오토야」 말 명령 모듈(U29, docs/decisions.md O-14·docs/migration.md §3.7): 서비스 "commands"(CommandService)와 /api/commands*.
-// - 도메인 행동 선언(승인 서비스): records.line(기록 한 줄 — 되돌리기 = U28 한 줄 되돌리기), projects.create(프로젝트 만들기 — 되돌리기 = 보관).
+// - 도메인 행동 선언(승인 서비스): records.line(기록 한 줄 — 되돌리기 = U28 한 줄 되돌리기), projects.create(프로젝트 만들기 — 되돌리기 = 보관),
+//   plan.goal_add(목표 만들기 — 되돌리기 = 그 목표 지우기, H4-1. 결과 알림에 세는 법 한 줄 — O-17 「한 줄로 확인」).
 //   일정·Google 할 일은 커넥터 선언(connectors/google actions.ts reversible·undo), OTTO 할 일은 todos/tools.ts todoActions 에 있다.
 //   메일 보내기 등 reversible 이 없는 행동은 되돌릴 수 없는 것으로 본다 — 「오토야」로 불러도 확인 카드.
 // - 결과 알림은 알림 엔진(ctx.notify, kind command)만 거친다. 안경 HUD 한 줄은 엔진의 안경 입구(setGlass) ← 안경 서비스 notice(U14b).
 // - 들은 것(g2 모듈 hint-command)·입력칸(대화 보내기 — api/chat.ts)·에이전트 「오토야」 턴(agent 모듈 wakeWrite)이 이 서비스를 부를 때 찾는다.
 // records·record-lines·projects·todos·google·g2·agent 뒤(modules/index.ts).
 import { commandRoutes } from "../api/commands.ts";
-import { ACTION_PROJECT_CREATE, ACTION_RECORD_LINE, CommandService } from "../command/service.ts";
+import { ACTION_GOAL_ADD, ACTION_PROJECT_CREATE, ACTION_RECORD_LINE, CommandService } from "../command/service.ts";
 import type { OttoModule } from "../core.ts";
 import type { ExecOutcome } from "../db/repo.ts";
+import { LEVELS, type Level } from "../plan/period.ts";
 import { recordItemsIn, type RecordCalItem } from "../records/calendar-items.ts";
 
 /** 그날(한국) 기록 캘린더 일정 — 기록 캘린더(앱)가 없으면 null. 서비스는 부를 때마다 찾는다(H3-2) */
@@ -60,7 +62,50 @@ export const commandsModule: OttoModule = {
         undo: async (_p, r) => `프로젝트를 보관했어요: ${projects.archive(String(r.ref), "agent").name}`,
       });
     }
-    const svc = new CommandService({ repo: ctx.repo, approvals, notify: ctx.notify, bus: ctx.bus, tools: () => services.get("agent")?.tools, recordsOn: (day) => recordsOnDay(services, day), now: ctx.now, log: ctx.log });
+    const plan = services.get("plan");
+    if (plan) {
+      approvals.register({
+        id: ACTION_GOAL_ADD,
+        kind: "write",
+        label: "목표 만들기",
+        execute: async (payload): Promise<ExecOutcome> => {
+          const p = payload as { text?: unknown; level?: unknown; date?: unknown; when?: unknown };
+          const level = LEVELS.includes(p.level as Level) ? (p.level as Level) : undefined;
+          // 세는 법은 계획 저장소의 초안 규칙 그대로(규칙 → 모델 → check). 감사 로그 plan.goal.create 는 actor command
+          const r = await plan.create({ text: String(p.text ?? ""), ...(level ? { level } : {}), ...(typeof p.date === "string" ? { date: p.date } : {}) }, "command");
+          const when = typeof p.when === "string" && p.when ? p.when : "";
+          const g = r.goal;
+          const cap = r.cap.overCap ? ` (권장 ${r.cap.cap}개를 넘었어요 — 지금 ${r.cap.count}개)` : "";
+          return { text: `${when ? `${when} ` : ""}목표 「${g.text}」 넣었어요 — ${g.explain}${cap}`, ref: g.id };
+        },
+        reversible: true,
+        undo: async (_p, r) => {
+          const g = plan.get(String(r.ref));
+          if (!g || !plan.remove(g.id, "command")) return "이미 지운 목표예요";
+          return `목표를 지웠어요: ${g.text}`;
+        },
+        notice: (_p, r) => r.text,
+      });
+    }
+    const todos = services.get("todos");
+    const svc = new CommandService({
+      repo: ctx.repo,
+      approvals,
+      notify: ctx.notify,
+      bus: ctx.bus,
+      tools: () => services.get("agent")?.tools,
+      recordsOn: (day) => recordsOnDay(services, day),
+      // 날짜 있는 할 일 읽기(H4-1): 그 날(기간)에 마감이 든 열린 할 일, 마감 순
+      todosDue: (start, end) =>
+        todos
+          ? todos
+              .listOpen({ limit: 500 })
+              .filter((t) => !!t.dueDate && t.dueDate >= start && t.dueDate <= end)
+              .sort((x, y) => `${x.dueDate} ${x.dueTime ?? ""}`.localeCompare(`${y.dueDate} ${y.dueTime ?? ""}`) || x.id - y.id)
+          : null,
+      now: ctx.now,
+      log: ctx.log,
+    });
     services.provide("commands", svc);
     // 확인 카드로 간 명령의 결과 되비치기: 승인·거절·만료·실행 결과가 나면 command_runs(asked)를 done/failed 로 옮긴다
     ctx.bus.subscribe((e) => {

@@ -20,6 +20,7 @@ import { stripWake as stripWakeWord } from "../g2/otto-bridge.ts";
 import type { NotifyInput, NotifyResult } from "../notify/engine.ts";
 import { kstDay } from "../notify/policy.ts";
 import type { RecordCalItem } from "../records/calendar-items.ts";
+import type { Todo } from "../todos/store.ts";
 import { describeRepeat } from "../todos/repeat.ts";
 import { parseCommand, type CommandIntent } from "./parse.ts";
 
@@ -32,6 +33,8 @@ export type RunStatus = "done" | "undone" | "asked" | "failed";
 /** 말 명령 서비스가 직접 등록하는 도메인 행동(승인 서비스 ID) */
 export const ACTION_RECORD_LINE = "records.line";
 export const ACTION_PROJECT_CREATE = "projects.create";
+/** 목표 만들기(H4-1 — 계획 저장소, 되돌리기 = 그 목표 지우기) */
+export const ACTION_GOAL_ADD = "plan.goal_add";
 /** 규칙 명령이 쓰는 도구(에이전트 레지스트리 — 카드 글·payload 는 그 도구의 propose 로 만든다) */
 export const CALENDAR_TOOL = { group: "google", name: "calendar_create_event" } as const;
 export const CALENDAR_READ_TOOL = { group: "google", name: "calendar_list_events" } as const;
@@ -119,23 +122,38 @@ export interface CommandDeps {
    * 없으면(시험·주입 안 함) 전처럼 Google 도구만 읽는다. DB 읽기만 — 바깥 호출 없음.
    */
   recordsOn?: (day: string) => RecordCalItem[] | null;
+  /**
+   * [start, end](한국 날짜, 양 끝 포함)에 마감이 든 열린 할 일(H4-1 — 「내일 할 일」「이번 주 할 일」). 할 일 저장소가 없으면 null.
+   * 없으면 날짜 있는 할 일 읽기는 unknown(에이전트로) — 「오늘」로 줄여 답하지 않는다.
+   */
+  todosDue?: (start: string, end: string) => Todo[] | null;
   now?: () => number;
   log?: (m: string) => void;
 }
 
 /** 규칙이 만드는 쓰기 intent(부름 없는 감지 명령에서 handle 을 부를 것) */
-const WRITE_KINDS: ReadonlySet<CommandIntent["kind"]> = new Set(["calendar_add", "todo_add", "record", "project_create"]);
+const WRITE_KINDS: ReadonlySet<CommandIntent["kind"]> = new Set(["calendar_add", "todo_add", "record", "project_create", "goal_add"]);
 
 /** 반복 규칙 → 알림 글(「매주 월요일」) */
 const repeatLabel = (rule: string) => describeRepeat(rule).replace(/^매주 ([월화수목금토일])$/, "매주 $1요일");
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-/** Google 도구 글의 한 덩이(첫 줄 + 들여쓴 줄들)가 시작하는 시각 "HH:MM". 종일·그날 앞서 시작·못 읽음은 "00:00" */
-function googleBlockStart(block: string, day: string): string {
-  const m = /^(?:\d+년 )?(\d+)월 (\d+)일 \([^)]\) (\d{2}:\d{2})/.exec(block);
-  if (!m) return "00:00";
-  const [, mo, d, hm] = m;
-  return day.endsWith(`-${mo!.padStart(2, "0")}-${d!.padStart(2, "0")}`) ? hm! : "00:00";
+/**
+ * Google 도구 글의 한 덩이(첫 줄 + 들여쓴 줄들)가 시작하는 때 "YYYY-MM-DD HH:MM"(정렬 열쇠). 종일은 그날 "00:00",
+ * 기간 앞서 시작했거나 못 읽으면 기간 첫날 "00:00".
+ */
+function googleBlockStart(block: string, range: { start: string; end: string }): string {
+  const m = /^(?:(\d+)년 )?(\d+)월 (\d+)일 \([^)]\)(?: (\d{2}:\d{2}))?/.exec(block);
+  const first = `${range.start} 00:00`;
+  if (!m) return first;
+  const [, y, mo, d, hm] = m;
+  const pad = (s: string) => s.padStart(2, "0");
+  // 해가 없으면 기간 첫날의 해(기간이 해를 넘고 달이 더 작으면 다음 해)
+  let year = y ? Number(y) : Number(range.start.slice(0, 4));
+  if (!y && Number(mo) < Number(range.start.slice(5, 7))) year += 1;
+  const date = `${year}-${pad(mo!)}-${pad(d!)}`;
+  if (date < range.start || date > range.end) return first;
+  return `${date} ${hm ?? "00:00"}`;
 }
 
 /** 기록 일정 한 줄 — Google 도구 글과 같은 첫 줄 꼴(「12월 8일 (화) 21:00 ~ 22:00  제목」), 줄 하나(시각·제목만) */
@@ -160,16 +178,23 @@ function recordBlock(it: RecordCalItem, day: string): { start: string; text: str
  * 합칠 수 없으면(Google 이 실패했고 기록 일정도 없는데 「연결 안 됨」이 아님) null → 부른 쪽이 Google 오류 그대로 failed.
  * Google 미연결·재연결 필요 + 기록 캘린더 있음 + 0개 → 「일정 없어요」 성공.
  */
-function mergeCalendarText(r: ToolResult | null, records: RecordCalItem[], day: string, when: string): string | null {
+function mergeCalendarText(r: ToolResult | null, records: { day: string; item: RecordCalItem }[], range: { start: string; end: string }, when: string): string | null {
   const gText = r ? textOf(r) : "";
   const gFail = !r || !!r.isError;
   const authLost = !r || gText.startsWith("Google 다시 연결 필요");
   if (gFail && !records.length) return authLost ? `${when} 일정 없어요` : null;
   const blocks: { start: string; text: string }[] = [];
   if (!gFail) {
-    for (const b of gText.split(/\n(?=\S)/)) if (b.trim() && !b.startsWith("(해당 기간에 일정 없음)")) blocks.push({ start: googleBlockStart(b, day), text: b });
+    for (const b of gText.split(/\n(?=\S)/)) if (b.trim() && !b.startsWith("(해당 기간에 일정 없음)")) blocks.push({ start: googleBlockStart(b, range), text: b });
   }
-  for (const it of records) blocks.push(recordBlock(it, day));
+  // 기록 일정은 날마다 펼친 것 — 여러 날 일정은 날마다 같은 줄이 나오니 한 번만(기간 읽기, H4-1)
+  const seen = new Set<string>();
+  for (const { day, item } of records) {
+    const rb = recordBlock(item, day);
+    if (seen.has(rb.text)) continue;
+    seen.add(rb.text);
+    blocks.push({ start: `${day} ${rb.start}`, text: rb.text });
+  }
   // 같은 시각이면 넣은 차례 그대로(Google 먼저)
   const sorted = blocks.map((b, i) => ({ b, i })).sort((a, c) => (a.b.start < c.b.start ? -1 : a.b.start > c.b.start ? 1 : a.i - c.i)).map((x) => x.b.text);
   if (!sorted.length) return "(해당 기간에 일정 없음)";
@@ -177,6 +202,19 @@ function mergeCalendarText(r: ToolResult | null, records: RecordCalItem[], day: 
 }
 
 const textOf = (r: ToolResult) => r.content.map((c) => c.text).join("\n").trim();
+
+/** 날짜 있는 할 일 읽기 한 줄(todos/tools.ts todo_list 줄과 같은 꼴) */
+function todoLine(t: Todo): string {
+  const bits = [[t.dueDate, t.dueTime].filter(Boolean).join(" ") ? `마감 ${[t.dueDate, t.dueTime].filter(Boolean).join(" ")}` : "", t.repeatText ? `반복 ${t.repeatText}` : "", t.projectName ? `프로젝트 ${t.projectName}` : ""].filter(Boolean);
+  return `- [${t.id}] ${t.title}${bits.length ? ` — ${bits.join(" · ")}` : ""}`;
+}
+
+/** 기간의 날들(양 끝 포함, 최대 62일) */
+function daysIn(start: string, end: string): string[] {
+  const out: string[] = [];
+  for (let d = start; d <= end && out.length < 62; d = new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) out.push(d);
+  return out;
+}
 
 /** 감사 로그 주체: 「오토야」면 wake, 입력칸은 me, 들은 것(부름 없음)은 listen */
 export const actorOf = (wake: boolean, via: CommandVia) => (wake ? "wake" : via === "input" ? "me" : "listen");
@@ -333,6 +371,13 @@ export class CommandService {
       case "record":
         if (!this.d.approvals.action(ACTION_RECORD_LINE)) return null;
         return { action: ACTION_RECORD_LINE, proposal: { summary: `기록 한 줄: ${cut(intent.text, 60)}`, detail: intent.text, payload: { text: intent.text } } };
+      case "goal_add":
+        if (!this.d.approvals.action(ACTION_GOAL_ADD)) return null;
+        // 알림 글은 실행 결과(세는 법 한 줄 — 초안은 실행 때 정해진다)로: notice 를 주지 않으면 행동 선언의 notice 가 쓰인다
+        return {
+          action: ACTION_GOAL_ADD,
+          proposal: { summary: `${intent.when} 목표 만들기: ${cut(intent.text, 60)}`, detail: "세는 법은 문장에서 정해요(못 세면 완료 체크)", payload: { text: intent.text, level: intent.level, date: intent.date, when: intent.when } },
+        };
       case "project_create":
         if (!this.d.approvals.action(ACTION_PROJECT_CREATE)) return null;
         return {
@@ -347,38 +392,69 @@ export class CommandService {
 
   /** 읽기는 바로(「오토야」든 아니든) — command_runs 에 done·reversible 0 으로 남긴다 */
   private async read(intent: Extract<CommandIntent, { kind: "calendar_read" | "todo_read" }>, spoken: string, i: { via: CommandVia; wake: boolean; threadId?: string | null }): Promise<CommandOutcome> {
+    if (intent.kind === "todo_read" && intent.date) return this.readTodosDue({ date: intent.date, ...(intent.end ? { end: intent.end } : {}), when: intent.when ?? intent.date }, spoken, i);
     const tools = this.d.tools();
     const ref = intent.kind === "calendar_read" ? CALENDAR_READ_TOOL : TODO_LIST_TOOL;
     const hasTool = !!tools?.tools(ref.group).some((t) => t.name === ref.name);
-    // 일정 읽기: 기록 캘린더(OTTO DB 가 원본, O-15·O-16)도 함께 — 기록 일정을 읽을 수 있으면 Google 도구가 없어도 간다
-    let records: RecordCalItem[] | null = null;
-    if (intent.kind === "calendar_read") {
+    const range = intent.kind === "calendar_read" ? { start: intent.date, end: intent.end ?? intent.date } : null;
+    // 일정 읽기: 기록 캘린더(OTTO DB 가 원본, O-15·O-16)도 함께 — 기록 일정을 읽을 수 있으면 Google 도구가 없어도 간다.
+    // 기간 읽기(이번 주 …)는 날마다 펼친다(H4-1)
+    let records: { day: string; item: RecordCalItem }[] | null = null;
+    if (range) {
       try {
-        records = this.d.recordsOn?.(intent.date) ?? null;
+        for (const day of daysIn(range.start, range.end)) {
+          const got = this.d.recordsOn?.(day) ?? null;
+          if (got === null) {
+            records = null;
+            break;
+          }
+          records = [...(records ?? []), ...got.map((item) => ({ day, item }))];
+        }
       } catch {
         records = null;
       }
     }
     if (!hasTool && records === null) return { status: "unknown", notice: "" };
-    const args = intent.kind === "calendar_read" ? { start: intent.date, end: intent.date } : { which: "today" };
+    const args = range ? { start: range.start, end: range.end } : { which: "today" };
     let r: ToolResult = { content: [{ type: "text", text: "" }], isError: true };
     if (hasTool) r = await tools!.invoke(ref.group, ref.name, args, { threadId: i.threadId ?? "" });
     let text = textOf(r);
     let failed = !!r.isError;
-    if (intent.kind === "calendar_read" && records !== null) {
-      const merged = mergeCalendarText(hasTool ? r : null, records, intent.date, intent.when);
+    if (range && records !== null) {
+      const merged = mergeCalendarText(hasTool ? r : null, records, range, (intent as { when: string }).when);
       if (merged !== null) {
         text = merged;
         failed = false;
       }
     }
-    const actor = actorOf(i.wake, i.via);
     const summary = intent.kind === "calendar_read" ? `${intent.when} 일정 보기` : "오늘 할 일 보기";
+    return this.saveRead({ spoken, i, action: `${ref.group}.${ref.name}`, summary, args, text, failed });
+  }
+
+  /** 날짜·기간 마감 할 일 읽기(「내일 할 일 뭐야」 — H4-1): 그 날(기간) 마감인 열린 할 일만, 머리 글도 그 날짜로 */
+  private async readTodosDue(intent: { date: string; end?: string; when: string }, spoken: string, i: { via: CommandVia; wake: boolean; threadId?: string | null }): Promise<CommandOutcome> {
+    const end = intent.end ?? intent.date;
+    let list: Todo[] | null;
+    try {
+      list = this.d.todosDue?.(intent.date, end) ?? null;
+    } catch {
+      list = null;
+    }
+    if (list === null) return { status: "unknown", notice: "" };
+    const span = end === intent.date ? intent.date : `${intent.date}~${end}`;
+    const text = [`${intent.when}(${span}) 할 일 ${list.length}개`, ...(list.length ? list.map(todoLine) : ["(없음)"])].join("\n");
+    return this.saveRead({ spoken, i, action: `${TODO_LIST_TOOL.group}.${TODO_LIST_TOOL.name}`, summary: `${intent.when} 할 일 보기`, args: { start: intent.date, end }, text, failed: false });
+  }
+
+  /** 읽기 결과를 command_runs(done·reversible 0)·감사 로그·버스에 남긴다 */
+  private saveRead(o: { spoken: string; i: { via: CommandVia; wake: boolean; threadId?: string | null }; action: string; summary: string; args: unknown; text: string; failed: boolean }): CommandOutcome {
+    const { spoken, i, summary, args, text, failed } = o;
+    const actor = actorOf(i.wake, i.via);
     const run = this.insert({
       utterance: spoken,
       via: i.via,
       wake: i.wake,
-      action: `${ref.group}.${ref.name}`,
+      action: o.action,
       kind: "read",
       summary,
       notice: cut(text.replace(/\s+/g, " "), 120),
@@ -498,7 +574,8 @@ export class CommandService {
       this.d.repo.audit(actor, "command.undo_failed", run.action, { runId: id, error: cut(msg, 300) });
       throw new CommandError("conflict", `되돌리지 못했어요: ${cut(msg, 120)}`);
     }
-    const notice = `되돌렸어요 — ${run.notice.replace(/\s*(넣었어요|만들었어요|했어요)$/, "") || run.summary}`;
+    // 「… 넣었어요 — 세는 법 한 줄」(목표 — H4-1)처럼 뒤에 덧붙은 설명도 뗀다
+    const notice = `되돌렸어요 — ${run.notice.replace(/\s*(넣었어요|만들었어요|했어요)(?:\s+—\s.*)?$/, "") || run.summary}`;
     this.d.repo.db.prepare("UPDATE command_runs SET undo_json = ? WHERE id = ?").run(JSON.stringify({ text: said || notice, at }), id);
     this.d.repo.audit(actor, "command.undone", run.action, { runId: id, decided_by: actor, summary: run.summary });
     const after = this.get(id)!;

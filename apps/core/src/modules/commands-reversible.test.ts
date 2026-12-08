@@ -339,6 +339,8 @@ describe("선언", () => {
         "google.tasks_complete_task",
         "google.tasks_create_task",
         "google.tasks_update_task",
+        // 목표 만들기(H4-1 — 되돌리기 = 그 목표 지우기)
+        "plan.goal_add",
         "projects.create",
         "records.line",
         "todos.add",
