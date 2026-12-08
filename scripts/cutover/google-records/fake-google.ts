@@ -1,5 +1,5 @@
 // 시험용 가짜 Google(U47) — 진짜 GoogleApi(connectors/google) 에 가짜 auth·가짜 fetch 를 넣는다.
-// 가짜 fetch 는 받은 요청을 모두 적어 두고(calls) 드라이브 찾기·시트 batchGet·드라이브 파일 내용·문서 읽기만 답한다. 그 밖은 404.
+// 가짜 fetch 는 받은 요청을 모두 적어 두고(calls) 드라이브 찾기·시트 batchGet·드라이브 파일 내용·파일 정보(U47b)·문서 읽기만 답한다. 그 밖은 404.
 // 시험 자료는 모두 가짜(실제 계정·사람·가게 이름 없음).
 import { GoogleApi } from "../../../connectors/google/src/http.ts";
 import { colLetter } from "../nanalog-read/store/schema.ts";
@@ -13,6 +13,13 @@ export interface FakeFile {
   ranges?: Record<string, Cell[][]>;
   /** 드라이브 파일 내용(JSON 정의서) */
   json?: unknown;
+  /** 드라이브 파일 바이트(사진 — U47b). 있으면 alt=media 가 이 바이트, 파일 정보(files.get)의 size 도 이 길이 */
+  bytes?: Uint8Array;
+  mimeType?: string;
+  /** 사진 메타의 찍은 때(EXIF 꼴 「2026:11:01 12:30:00」) */
+  imageTime?: string;
+  /** 파일 정보의 size 를 바이트 길이 대신 이 값으로(디스크 여유 시험) */
+  size?: number;
 }
 
 export interface FakeGoogle {
@@ -55,7 +62,22 @@ export function fakeGoogle(files: FakeFile[], docs: Record<string, unknown> = {}
     const media = /^\/drive\/v3\/files\/([^/]+)$/.exec(u.pathname);
     if (u.host === "www.googleapis.com" && media && u.searchParams.get("alt") === "media") {
       const f = files.find((x) => x.id === decodeURIComponent(media[1]!));
+      if (f?.bytes) return new Response(new Uint8Array(f.bytes), { status: 200, headers: { "content-type": f.mimeType ?? "application/octet-stream" } });
       return f?.json !== undefined ? new Response(JSON.stringify(f.json), { status: 200 }) : json(404, { error: { message: "없는 파일" } });
+    }
+    // 파일 정보(files.get, alt 없음) — 사진 크기·형식·찍은 때
+    if (u.host === "www.googleapis.com" && media && !u.searchParams.has("alt")) {
+      const f = files.find((x) => x.id === decodeURIComponent(media[1]!));
+      if (!f) return json(404, { error: { message: "없는 파일" } });
+      const size = f.size ?? f.bytes?.length;
+      return json(200, {
+        id: f.id,
+        name: f.name,
+        mimeType: f.mimeType ?? (f.json !== undefined ? "application/json" : "application/vnd.google-apps.spreadsheet"),
+        ...(size != null ? { size: String(size) } : {}),
+        createdTime: "2026-11-01T00:00:00.000Z",
+        ...(f.imageTime ? { imageMediaMetadata: { time: f.imageTime } } : {}),
+      });
     }
     const batch = /^\/v4\/spreadsheets\/([^/]+)\/values:batchGet$/.exec(u.pathname);
     if (u.host === "sheets.googleapis.com" && batch) {
