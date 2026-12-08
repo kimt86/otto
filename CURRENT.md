@@ -1,10 +1,10 @@
 # CURRENT
 
 ## 요약
-U13 들은 것 core 3(힌트 7종·명령 감지·제안·관련도·답 문구·기한·실시간 피드, 그리고 당겨 온 talk-insights·g2/schedule·heard/day-view)을 옮겼다(core 전체 시험 992개·typecheck 통과). 「오토야」로 시작한 말은 startsWithWake=true 로 표시되고 「모모」는 부름이 아니다. 다음은 U14. 사용자가 지금 답할 것은 0개다(기본값은 docs/open-items.md U13 칸).
+병렬 묶음 W1(U14 들은 것 core 4 · U16 웹 바탕 · U20 프로젝트 1급 core · U22 기록 core 1)을 master 에 합쳤다(전체 시험 1,968개·typecheck 통과). 겹친 마이그레이션은 v27 projects, v28 기록 표로 줄 세웠다. 사용자가 지금 답할 것은 0개다(기본값은 docs/open-items.md U14·U16·U20·U22 칸).
 
 ## 진행 중
 ### OTTO 구현 · 단위별 빌드
-- 지금: U13 완료(g2 hint-*·suggestions·relevance·deadline·live-feed·schedule, heard/day-view, 명령 부름 오토야)
-- 다음: U14 들은 것 core 4(docs/migration.md §7)
-- 자세히: docs/open-items.md U13 칸, apps/core/src/g2/hint-command.ts·heard/day-view.ts
+- 지금: W1 합침 완료(U14·U16·U20·U22). 합친 기본값은 docs/open-items.md, 함정은 NOTES.md 로 옮김
+- 다음: 다음 병렬 묶음(docs/migration.md §7 표 순서)
+- 자세히: docs/open-items.md U14·U16·U20·U22 칸, apps/core/src/db/db.ts(v27·v28), apps/core/src/modules/index.ts

@@ -194,3 +194,64 @@
 - heard/day-view.ts · glance.ts 의 묶음(groupTalks·TalkSummarizer·GROUP_GAP_MS·TALK_WINDOW_MS·TALKS_SHOWN·요약 상태 상수)과 kstDate(re-export)·GlanceTalk 만 뗌. 한눈에 일정·GlanceService·today 는 U35a. 시험은 모모 glance.test 의 묶음·요약 캐시·묻는 글 시험을 GlanceService 없이 옮김(heard/day-view.test.ts).
 - 모모 talk-insights 는 따로 시험 파일이 없어 「해당분」은 glance.test 의 묻는 글·답 읽기 시험(day-view.test 로 옮김). retention.test 의 KEEP_MS·KEEP_SCORED_MS 단언을 되돌리고 closure-u12 의 허용 목록에 ./suggestions.ts 추가.
 - 닫힘 시험 · heard/u13-closure.test.ts 가 옮긴 파일에 glance·today·hud·service import 가 없음을 확인.
+
+## U14(2026-12-08) — 들은 것 core 4
+- api/talks · 옮기지 않음 · 모모 api/talks.ts 는 전 경로(카드·days·day)가 talk-cards 를 써서 카드 없는 경로가 없다. U27 이 후보함 API 로 새로 만든다. 웹 talks 화면 연결도 U27·U43.
+- 안경 → 대화 보내기(g2/otto-bridge) · 부름은 hint-command 의 WAKE_LEAD(「오토야」·「오토,」)를 그대로 쓰고(export 추가), kv 키 g2.momo_thread 는 모모 이름 그대로 둔다 · 이어받은 「안경 대화」를 계속 쓰려고. 안경 서비스에 다는 일은 U14b.
+- 대화 정리 모델 · chat 등급, OTTO_TALK_MODEL 로 바꿈(모모 MOMO_TALK_MODEL) · 모모 측정에서 haiku 가 전화 묶음을 못 나눔.
+- listen 도구 · SDK 서버 대신 U04 레지스트리 읽기 도구 셋으로(묶음 이름 listen), 안내 글은 LISTEN_GUIDE.
+- 안경 둘레 글(surroundings) · TalksService.setSurroundings 로 U14b 안경 서비스가 단다 · talk-scene 의 G2Service 시험은 U14b 로.
+- HUD 응답의 「세션 요약」 · HudService 는 모모처럼 시각(날씨 받은 시각)·날씨·비·다음 일정·승인 수만 담고 세션 수는 안 보낸다(모모 시험이 못 박음). 세션 요약 칸은 안경 서비스(U14b)가 HUD 메시지에 얹는다.
+- 요약 보관 기한 지우기(모모 glance.sweep) · glance 를 다시 짜는 U35a 에서.
+- leave·places·song·audd·kakao·hud 는 모듈에 아직 안 붙임(안경 서비스 U14b 가 만들어 쓴다) · 이 파일들은 g2/service 없이는 쓸 곳이 없다.
+
+## U16(2026-12-08) — 웹 바탕
+- 웹 잎 당기기 · prompt-file·prompt-image(api.ts 가 import)·hints·drafts.ts·sessions.tsx·usage.ts·home.ts·cc-screen/todo-model.ts(badges 가 import)·phone-mic.ts(통째로)를 U16 에서 옮김 · 뒤 단위 복사 파일이 import 하는 잎이라 typecheck 를 단위마다 닫으려고. phone-mic·phone-mic-busy 시험은 U43.
+- api.ts 는 통째로 옮김(자르지 않음) · 뒤 단위가 쓰는 부분을 가려내면 U17~U44 가 매번 더 당겨야 한다. 바뀐 것은 주소 `/api/momo*` → `/api/otto*`(core U04 가 이 이름을 냄)와 화면에 보이는 글의 「모모」→「OTTO」뿐. 함수·타입 이름(api.momo·momoShifts·MomoAttachment·momoMark 등)과 자료 값(source "momo"·스레드 id `momo:main`)은 그대로 둠 · 이름 바꾸기는 그걸 쓰는 화면 단위(U18 otto-chat 등)가 한꺼번에 하도록. 나날로그·tasks 등 OTTO 에서 빠지거나 바뀌는 API 줄은 그 단위가 걷는다.
+- localStorage 열쇠 · momo.theme·momo.colorTheme·momo.updateMark·momo.drafts.v1 → otto.* (public/theme.js 와 같이), 청크 새로 받기 표지 momo-chunk-reload → otto-chunk-reload · 주소(출처)가 달라 모모 값이 이어지지 않으므로 이름을 맞춰도 잃을 것이 없다.
+- main.tsx 는 글꼴·styles·color-themes·ui.css 만 import · momo.css·talks·nanalog·videos css 는 U18·U43 등이 자기 단위에서 더함. 앱 틀 Root 는 U17 이 다시 짜므로 src/root.tsx 는 빌드가 되게 하는 자리 표시(OTTO 글자 하나)만 둠 → U17 병합 때 이 파일은 U17 것으로.
+- PWA · manifest name·short_name OTTO, 설명 「1인 전용 라이프 비서」, 바로가기는 모모의 나날로그 넷 대신 오늘·계획·기록·작업실(#/today·#/plan·#/records·#/workshop), 개발 서버 프록시 8800. 아이콘은 OTTO 글자 도형(SVG 에서 qlmanage·sips 로 PNG 3장)을 임시로, 주소 ?v=20261208 · 정식 로고는 정해지면 바꾼다. push-sw.js 알림 제목 기본값 OTTO.
+- 옮기지 않은 것 · cc-screen/update.tsx(Claude Code 버전 올리기 화면, model-sheet 를 import — 작업실 단위), vite.config 의 nanalog 컴파일 설정·mock/ 서버(모모 화면 미리보기 도구, 화면 단위가 필요할 때), color-theme 시험의 nanalog-space.css 줄(그 파일이 OTTO 에 없음 — 기록 화면 단위가 기록 색 기본값 시험을 다시 둔다).
+- SSE · 끊겼다 우리가 새로 열 때는 `?since=<마지막 번호>`(EventSource 는 머리를 못 단다), 브라우저가 스스로 다시 붙을 땐 Last-Event-ID 머리 · core api/events.ts 가 둘을 같게 받는다. 시험은 events-resume.test.ts.
+- 시험 빌드 · build.test.ts 가 vite build 를 임시 폴더(os.tmpdir)에 내고 지운다 — apps/web/dist 는 건드리지 않는다(모모 NOTES 34행). vitest.config.ts 가 __APP_BUILD__ 를 시험 값으로 정의(모모는 vite.config 를 그대로 읽었음).
+- 주석에 남은 사용자 이름(「사용자」)은 「사용자」로 바꿨다(CLAUDE.md: 실제 이름 금지).
+
+## U20(2026-12-08) — 프로젝트 1급 core
+- 마이그레이션 번호 · OTTO 첫 마이그레이션 v27(MIGRATIONS 배열 27번째, 작업 지시의 「26」은 0부터 센 자리) · NOTES 「모모 1~26 글자 그대로, OTTO 표는 27 부터」와 맞춘다. db.test 는 「26 까지 올리면 모모 고정본과 같다」로 바꿨다.
+- 프로젝트 id · randomUUID 문자열 · 이름은 바꿀 수 있어 키로 쓰지 않는다. API·도구는 id 또는 이름(대소문자 무시, 보관 안 한 것 먼저)으로 찾는다.
+- 저장소 한 곳 한 프로젝트 · project_repos 의 (host, path) 가 기본 키 · 「같은 저장소는 같은 프로젝트」. 다른 프로젝트에 붙은 저장소를 붙이면 옮기고, 비게 된 저절로 만든 프로젝트는 지우지 않고 보관(뒤 단위의 project_id 참조가 끊기지 않게).
+- 세션 → 프로젝트 고르기 · 워크스페이스 이름이 맞는 저장소 줄 먼저(호스트 무관 — 모모 묶기와 같음), 다음은 같은 호스트에서 세션 폴더가 그 아래에 드는 가장 깊은 저장소 폴더 · 직접 만든 프로젝트의 저장소에서 아래 폴더 세션을 띄워도 그 프로젝트로.
+- 저장소 폴더 다듬기 · 모모 /.momo-worktrees/ 꼬리에 더해 /.claude/worktrees/ 꼬리도 뗀다 · Claude Code worktree 세션이 따로 프로젝트를 만들지 않게.
+- 저장소로 먼저 만든 프로젝트가 워크스페이스 안에서 보이면 · 저절로 만든 repo 프로젝트면 kind=workspace·이름=워크스페이스로 바꾼다(직접 만든 것은 이름 그대로, 저장소 줄에 워크스페이스만 적음) · 새로 만들면 같은 저장소가 둘로 갈린다.
+- 폴더를 모르는 워크스페이스 세션 · 프로젝트를 만들지 않는다 · 묶을 저장소 줄이 없다(herdr 세션은 늘 폴더가 있다).
+- 되살리기 조건 · 보관 시각보다 뒤에 시작한(startedAt) 세션이 그 프로젝트로 오면 archived_at 을 비움 · 보관 전부터 돌던 세션의 상태 변화만으로는 되살리지 않는다.
+- 내 차례 · needs_attention·error, 또는 waiting_input·done 이면서 상황 줄 wait 가 마지막 답의 것(from = lastMessageAt) · 모모 홈 「내 차례」 규칙에서 승인 카드 수를 뺀 것(카드는 U30 알림·U35a 보고판이 더함).
+- 보고판 · 내 차례 수 → 최근 활동 순, 내 차례 없이 24시간 조용하면 folded, 30일 넘게 조용하면 projects 에서 빼 quietOver30d 로 · 조용함은 지금 세션 활동과 DB last_active_at 중 늦은 것, 둘 다 없으면 created_at.
+- 요약 · 대표 폴더(가장 최근 세션이 든 저장소, 없으면 첫 저장소)의 CURRENT.md(없으면 HANDOFF.md) 「## 요약」 칸 3줄을 projects.summary(줄바꿈으로 이음)·summary_at(문서 고친 때)에. 문서가 없거나 칸이 없으면 비우고, 못 읽으면 DB 값 그대로. haiku 대신 요약은 두지 않음(OTTO 한 줄은 U42a·U42b) · 작업 지시대로.
+- 상태 문서 읽는 길 · relay status.doc 먼저, 실패(끊김·옛 relay·없는 호스트)면 core 맥의 같은 폴더를 직접 읽음 · 직접 만든 프로젝트의 core 맥 저장소도 요약이 나오게. 가설: 다른 호스트 저장소가 core 맥의 같은 경로에도 있으면 그쪽 문서를 읽을 수 있다(relay 가 붙어 있으면 relay 답이 먼저라 드묾).
+- 도구 종류 · project_list·cc_projects 는 read, project_create 는 direct(승인 카드 없이, 감사 로그 actor agent) · OTTO DB 안 자료이고 바깥(세션·저장소)을 건드리지 않으며 사용자가 방에서 고치거나 보관할 수 있다. 같은 이름(보관 안 한 것)이 있으면 만들지 않는다.
+- cc_projects 붙이는 길 · ToolRegistry.addTools(묶음, 도구) 를 새로 두고 프로젝트 모듈이 setup 에서 cc 묶음(claude_code)에 붙임 · cc/tools.ts 가 프로젝트 서비스를 import 하지 않게(U09 grep 시험 유지). createClaudeCodeServer 에 extra 인자(시험용).
+- 세션 따라가기 · 버스 cc.session_updated 구독(setup) + 시작 때 한 번·목록 때마다 지금 세션 전부 · 타이머·바깥 호출이 아니라 OTTO_BACKGROUND=off 에서도 돈다. 구조가 바뀔 때만 projects.updated 이벤트(활동 시각만 바뀌면 안 냄 — 이벤트 표가 불지 않게).
+- API 모양 · GET /api/projects(?archived=1), GET /api/projects/:id, POST /api/projects, PATCH /api/projects/:id {name, goalTags}, POST·DELETE /api/projects/:id/repos, DELETE /api/projects/:id/goals/:goalId, POST /api/projects/:id/archive·unarchive, 모모 그대로 POST /api/projects/:key/route(+/log) · 키는 id 또는 이름.
+- 프로젝트 칸 셋(aside_chats·aside_scripts·listen_talk_summaries.project_id) · 외래 키 없는 TEXT · 칸만 두고 채우기는 U34·U27(모모 줄은 NULL 그대로).
+- goal_id · TEXT, 외래 키 없음 · U26 의 goals.id 꼴이 정해지면 그때 잇는다(정수 id 면 U26 이 바꿈).
+
+## U22(2026-12-08) — 기록 core 1
+- 마이그레이션 번호 · 이 브랜치에서는 MIGRATIONS 끝(27번째)에 한 덩이로 붙였고 db.ts 에 `MOMO_MIGRATIONS = 26` 을 두어 db.test 가 「1~26 = 모모 고정본」만 보게 바꿈 · 다른 단위(U20 projects 등)도 27 을 쓰므로 합칠 때 단위 순서대로 다시 줄 세운다(표끼리 의존 없음 — rec_* 는 record_lines 만 가리킴). · (합침 W1) U20 다음에 합쳐 rec_*·record_lines 는 v28, 되돌리기 user_version = 27
+- 가계부 종류 · kind 는 expense·income·transfer(지출·수입·이체) 셋 · 나날로그는 복식(어디로·어디서)이라 카드값 갚기·통장 사이 옮김이 있다. 계획표의 「지출·수입」 둘로는 그 줄을 같은 뜻으로 못 옮긴다. 이체는 월 합계 지출·수입에서 빠진다.
+- 가계부 범주·결제 수단 · 나날로그 DEFAULT_ACCOUNTS 이름 그대로(범주: 식비·교통·주거·통신·생활·문화·여가·건강·기타 지출 / 월급·기타 수입, 결제 수단: 현금·은행 통장·신용카드). 범주·결제 수단은 고르기 도움(suggestions)만이고 다른 값도 받는다 · 사용자가 나날로그에서 계정을 늘렸을 수 있어 가져오기(U47)가 막히지 않게. 복식 → 단식 바꾸는 규칙은 registry.ts 머리 주석(U47 가 따름).
+- 가계부 「내용」·「메모」 · 나날로그 내용 → memo, 메모 → note(칸 하나 더함) · 계획표 칸에는 memo 하나뿐인데 나날로그 두 칸을 합치면 뜻이 섞인다.
+- 금액 · REAL, 0보다 커야 함, currency 기본 KRW, 월 합계는 통화별(기본 KRW) · 외화 줄을 원화 합계에 섞지 않는다.
+- 값 코드 · select 값은 영어 코드(meal.slot breakfast·lunch·dinner·snack, reading.status reading·want·done·paused·dropped, calendar.repeat weekly·monthly·yearly, memo.color yellow… — 「기본」은 NULL, meal.nutri estimated·measured), 화면 글은 레지스트리 label(나날로그 말 그대로). 입력은 코드와 화면 글 둘 다 받는다(「점심」 → lunch) · 식별자는 영어 규칙. 한 줄 갈라 넣기(U28)·가져오기(U47)가 한국어 낱말을 그대로 넘겨도 된다. 일기 기분·날씨는 나날로그 이모지 그대로가 값.
+- 나날로그에서 더 옮긴 칸 · 계획표 칸 밖으로 나날로그 칸을 더함: 일기 weather·place·people·tags, 캘린더 start_time·end_time·place·repeat, 식사 kcal·protein_g·nutri·rating·note, 독서 link, 여행 tags·body_md, 메모 title·color·date · 「같은 뜻으로 옮긴다」를 지키려면 가져오기 때 버리는 칸이 없어야 한다. 식사 사진 칸은 rec_photos(U24)로.
+- 목록 칸 · people·tags 는 JSON 배열 글자(쉼표 글자도 받아 나눔, 겹침·빈 것 버림).
+- record_lines.status · pending 을 더해 pending·applied·undone·failed, 기본 pending · 줄을 받자마자 남기고 갈라 넣은 뒤 applied 로(U28 이 씀).
+- source_line_id · record_lines(id) 를 가리키는 FK, ON DELETE SET NULL. 만들 때 없는 줄 번호는 거절 · 되돌리기는 줄을 지우지 않고 status=undone 으로 남기므로 SET NULL 은 줄을 손으로 지울 때만.
+- ext_id · 칸은 NULL 허용, `CREATE UNIQUE INDEX … WHERE ext_id IS NOT NULL`, 저장소가 앞뒤 빈칸을 떼고 빈 글자는 NULL 로 · 「비어 있으면 제외」를 DB 와 코드 두 곳에서. 다시 돌리기는 upsertByExtId(있으면 준 칸만 고침, source_line_id 는 그대로).
+- 날짜 범위 기준 칸 · 가계부·일기·식사·메모 date, 캘린더 date~end_date·여행 start_date~end_date(기간이 겹치면 고름), 독서 started(시작일 없는 책은 범위 목록에서 빠짐, 범위 없이 부르면 나옴) · 메모 날짜는 비워 둘 수 있다(나날로그도 선택 칸).
+- 「기록 빈 곳」 대상 · 레지스트리 daily=true 인 가계부·일기 둘. 식사 등은 대상 아님 · 저녁 정리에서 매일 묻기 알맞은 것만. 뒤 단위가 daily 를 켜면 늘어난다.
+- 감사 로그 · records.created·updated·deleted(target `<app>:<id>`, detail 은 칸 이름·ext_id·source_line_id 만 — 값은 안 남김), records.line.added(글자 수만)·records.line.status. 이벤트 records.changed {app,id,op} · 일기 본문 같은 개인 글이 감사 로그에 쌓이지 않게.
+- API 모양 · /api/records/apps·gaps·ledger/summary·lines·:app(목록 ?from&to&line&limit&offset)·:app/:id·PUT :app/ext/:extId. 만들기 몸은 {fields, extId?, sourceLineId?} 또는 칸을 바로 담은 꼴 둘 다 · 웹은 짧게, 가져오기·갈라 넣기는 메타를 함께. 앱 이름에 apps·gaps·lines·summary 는 못 씀(레지스트리가 막음).
+- 레지스트리 넓히기 · 뒤 단위는 setup 에서 `ctx.services.get("records.registry").register(def)` — 표가 없는 앱(U25 영상 글)도 등록만 가능, 저장소 CRUD 는 표가 있는 앱만 · 등록 순서 = 화면 순서.
+- 계획 셈 함수 · RecordStore.aggregate(app, {from,to,agg:count|sum, field(summable), where}) 를 미리 둠 · U26 measure_json {source, filter, agg} 가 그대로 부를 수 있게.
+- 비서 도구·records_read(U45) · 이 단위에서는 붙이지 않음 · 계획표 범위 밖, 도구는 U28·U45 에서.
