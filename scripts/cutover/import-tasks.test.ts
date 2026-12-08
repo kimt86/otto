@@ -81,6 +81,18 @@ describe("--apply", () => {
     expect(rep2.sources.map((s) => [s.created, s.existing])).toEqual([[0, 4], [0, 2]]);
   });
 
+  it("가져온 할 일은 시각이 있어도 알림 시각(remind_at)이 null 그대로다(G3-3)", async () => {
+    await run(["--apply"]);
+    const db = new DatabaseSync(dbPath);
+    try {
+      const r = db.prepare("SELECT due_time, remind_at FROM todos").all() as { due_time: string | null; remind_at: string | null }[];
+      expect(r.some((x) => x.due_time === "09:30")).toBe(true);
+      expect(r.every((x) => x.remind_at === null)).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
   it("마감 날짜가 due_date 로, 시각이 due_time 으로, 목록 이름이 메모 앞머리로 옮겨진다", async () => {
     await run(["--apply"]);
     const by = (ref: string) => rows().find((x) => x.source_ref === ref)!;

@@ -260,6 +260,20 @@ describe("리듬 스케줄러", () => {
     expect(s.pushed).toEqual([expect.objectContaining({ title: "할 일 · 보고서 보내기", tag: `todo-${todo.id}` })]);
     expect(s.engine.listDay("2026-12-08").filter((n) => n.kind === "pre_event")).toHaveLength(1);
   });
+
+  it("시각 있는 할 일(말 명령 출처)은 알림 시각을 안 줘도 그 시각에 pre_event 알림 하나가 나간다(G3-3)", async () => {
+    const s = setup("2026-12-08T14:50:00");
+    s.repo.setKv(firedKey("briefing"), "2026-12-08");
+    await s.scheduler.tick();
+    const { todo } = s.todos.create({ title: "치과", dueDate: "2026-12-08", dueTime: "15:00" }, { source: "command" });
+    expect(todo.remindAt).toBe(new Date(KST("2026-12-08T15:00:00")).toISOString());
+    s.set("2026-12-08T15:00:00");
+    await s.scheduler.tick();
+    s.advance(30_000);
+    await s.scheduler.tick();
+    expect(s.pushed).toEqual([expect.objectContaining({ title: "할 일 · 치과", tag: `todo-${todo.id}` })]);
+    expect(s.engine.listDay("2026-12-08").filter((n) => n.kind === "pre_event")).toHaveLength(1);
+  });
 });
 
 describe("모든 알림은 엔진만 거쳐 push 를 부른다", () => {

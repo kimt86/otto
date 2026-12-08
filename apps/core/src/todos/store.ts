@@ -2,7 +2,7 @@
 // - 만들기·고치기·완료·되살리기·버리기·지우기. 반복 할 일을 완료하면 다음 것을 하나 만든다(repeat_from 으로 한 번만, 시각·알림 시각 간격 유지).
 // - 목표(선택, goal_id 느슨한 참조)·프로젝트(선택, 하나 — projects.id) 묶기. 출처 칸 source·source_ref((source, source_ref) 두 번 넣으면 한 줄).
 // - 오늘 목록 = 열린 것 중 날짜 없음 + 오늘 마감 + 지난 마감. 끝난 목록 = done(done_at 늦은 순).
-// - 알림 시각 remind_at(ISO UTC)은 알림 엔진(U30)이 reminders(from, to) 로 읽는다.
+// - 알림 시각 remind_at(ISO UTC)은 마감 날짜·시각이 있고 따로 안 주면 그 시각(정각)으로 잡힌다(G3-3). 알림 엔진(U30)이 reminders(from, to) 로 읽는다.
 // - 권하기(suggest)는 TodoSuggester 인터페이스 — 지금은 낱말 겹침, 모델 권하기는 setSuggester 로 바꿔 끼운다.
 // 날짜는 한국 날짜(Asia/Seoul) 기준. 감사 로그에는 제목·메모 글을 넣지 않고 칸 이름만 넣는다.
 import { z } from "zod";
@@ -52,6 +52,12 @@ export class TodoError extends Error {
 const KST = 9 * 3600_000;
 /** 한국 날짜(YYYY-MM-DD) */
 export const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+/** 한국 날짜·시각(YYYY-MM-DD, HH:MM)의 UTC ISO. 없는 값이면 null */
+const kstIso = (date: string | null, time: string | null): string | null => {
+  if (!date || !time) return null;
+  const ms = Date.parse(`${date}T${time}:00+09:00`);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+};
 
 const isoDate = z
   .string()
@@ -252,12 +258,18 @@ export class TodoStore {
     const today = this.today();
     const dueDate = f.dueDate ?? (repeat ? nextDate(repeat, addDays(today, -1)) : null);
     const at = new Date(this.now()).toISOString();
+    // 알림 시각을 안 줬고(undefined) 마감 날짜·시각이 있으면 그 시각(정각)으로 잡는다. 명시 null 은 「알림 없음」, 지난 시각은 안 잡는다
+    let remindAt: string | null = f.remindAt ? new Date(f.remindAt).toISOString() : null;
+    if (f.remindAt === undefined) {
+      const due = kstIso(dueDate, f.dueTime ?? null);
+      if (due && due > at) remindAt = due;
+    }
     const r = this.db
       .prepare(
         `INSERT INTO todos (title, notes, due_date, due_time, remind_at, repeat_rule, goal_id, project_id, status, source, source_ref, sort, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
       )
-      .run(f.title, f.notes ?? "", dueDate, f.dueTime ?? null, f.remindAt ? new Date(f.remindAt).toISOString() : null, repeat, f.goalId ?? null, f.projectId ?? null, source, sourceRef, f.sort ?? 0, at, at);
+      .run(f.title, f.notes ?? "", dueDate, f.dueTime ?? null, remindAt, repeat, f.goalId ?? null, f.projectId ?? null, source, sourceRef, f.sort ?? 0, at, at);
     const id = Number(r.lastInsertRowid);
     this.changed(o.actor ?? "me", "created", id, { source, fields: Object.keys(f).sort() });
     return { todo: this.get(id)!, created: true };
@@ -266,9 +278,15 @@ export class TodoStore {
   /** 고치기(준 칸만, null 은 비우기). 상태는 complete·reopen·drop 으로만 */
   update(id: number, patch: unknown, actor = "me"): Todo {
     const f = check(PatchSchema, patch);
-    this.must(id);
+    const old = this.must(id);
     this.checkProject(f.projectId);
     this.checkGoal(f.goalId);
+    // 알림 시각을 안 건드렸고 옛 알림이 옛 마감 시각과 같았으면(=기본으로 잡힌 값) 새 마감 시각으로 같이 옮긴다
+    let follow: string | null | undefined;
+    if (f.remindAt === undefined && (f.dueDate !== undefined || f.dueTime !== undefined) && old.remindAt !== null && old.remindAt === kstIso(old.dueDate, old.dueTime)) {
+      const due = kstIso(f.dueDate !== undefined ? f.dueDate : old.dueDate, f.dueTime !== undefined ? f.dueTime : old.dueTime);
+      follow = due && due > new Date(this.now()).toISOString() ? due : null;
+    }
     const sets: string[] = [];
     const vals: (string | number | null)[] = [];
     const put = (col: string, v: string | number | null) => {
@@ -280,6 +298,7 @@ export class TodoStore {
     if (f.dueDate !== undefined) put("due_date", f.dueDate);
     if (f.dueTime !== undefined) put("due_time", f.dueTime);
     if (f.remindAt !== undefined) put("remind_at", f.remindAt ? new Date(f.remindAt).toISOString() : null);
+    if (follow !== undefined) put("remind_at", follow);
     if (f.repeat !== undefined) put("repeat_rule", this.repeatOf(f.repeat));
     if (f.goalId !== undefined) put("goal_id", f.goalId);
     if (f.projectId !== undefined) put("project_id", f.projectId);

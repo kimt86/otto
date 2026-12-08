@@ -106,7 +106,7 @@ function write(store: TodoStore, db: DatabaseSync, source: TodoSource, items: It
       continue;
     }
     try {
-      const { todo, created } = store.create({ title: it.title, notes: it.notes, dueDate: it.dueDate, dueTime: it.dueTime }, { actor: ACTOR, source, sourceRef: it.ref });
+      const { todo, created } = store.create({ title: it.title, notes: it.notes, dueDate: it.dueDate, dueTime: it.dueTime, remindAt: null }, { actor: ACTOR, source, sourceRef: it.ref });
       if (!created) {
         rep.existing++;
         continue;

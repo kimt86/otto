@@ -119,7 +119,7 @@ export function todoTools(store: TodoStore, projects?: ProjectsService): OttoToo
         notes: z.string().max(2000).optional(),
         due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("마감 한국 날짜 YYYY-MM-DD"),
         due_time: z.string().regex(/^\d{2}:\d{2}$/).optional().describe("마감 시각 HH:MM(한국)"),
-        remind_at: z.string().optional().describe("알림 시각 ISO(시간대 포함, 예: 2026-12-08T09:00:00+09:00)"),
+        remind_at: z.string().optional().describe("알림 시각 ISO(시간대 포함, 예: 2026-12-08T09:00:00+09:00). 안 주면 마감 날짜·시각이 있을 때 그 시각 정각으로 잡힘"),
         repeat: z.string().max(200).optional(),
         goal_id: z.string().max(100).optional(),
         project: z.string().max(100).optional().describe("프로젝트 id 또는 이름(하나)"),
