@@ -12,7 +12,7 @@ import { CHAT_CONTINUE_MS, contextLabel, continueThreadId, parseLastThread, read
 import { parseHash } from "./nav.ts";
 import { newDraft, pendingFirst, type Draft } from "./otto-chat.ts";
 import { Composer, Conversation, DraftReply, OttoMessage } from "./otto-chat.tsx";
-import { runTurn } from "./side-conversation.tsx";
+import { runTurn, sendPendingFirst } from "./side-conversation.tsx";
 
 const route = (h: string) => parseHash(h).route;
 const NOW = Date.parse("2026-12-08T03:00:00.000Z");
@@ -101,6 +101,51 @@ describe("입력칸에서 보내면 시트가 열린다", () => {
     expect(sheetTitle({ kind: "new", context: { tab: "today", screen: "today" } }, null)).toBe("새 대화");
     expect(sheetTitle({ kind: "thread", threadId: "t", context: { tab: "today", screen: "today" }, nonce: 1 }, { id: "t", title: "  ", createdAt: "", updatedAt: "" })).toBe("새 대화");
     expect(sheetTitle({ kind: "thread", threadId: "t", context: { tab: "today", screen: "today" }, nonce: 1 }, { id: "t", title: "내일 일정", createdAt: "", updatedAt: "" })).toBe("내일 일정");
+  });
+});
+
+describe("입력칸에서 넘어온 첫 글 보내기(sendPendingFirst)", () => {
+  const thread = (busy: boolean) => ({ id: "t-old", title: "내일 일정", createdAt: "", updatedAt: "", busy });
+  const first = { text: "그리고 모레는?", attachments: [] };
+  it("30분 안 이어 쓰기: 앞 대화를 먼저 읽고(앞 글이 바로 보인다) 그 뒤에 보낸다", async () => {
+    const order: string[] = [];
+    let loaded = false;
+    const r = await sendPendingFirst(first, {
+      load: async () => {
+        await Promise.resolve();
+        order.push("load");
+        loaded = true;
+        return thread(false);
+      },
+      send: async (t) => {
+        order.push(`send:${t}:${loaded ? "앞 글 읽음" : "아직"}`);
+      },
+      fill: (t) => order.push(`fill:${t}`),
+      busy: () => order.push("busy"),
+    });
+    expect(r).toBe("sent");
+    expect(order).toEqual(["load", "send:그리고 모레는?:앞 글 읽음"]);
+  });
+  it("그 대화가 아직 답하는 중(시트를 닫아도 서버 턴은 계속)이면 보내지 않고 입력창에 글을 돌려준다", async () => {
+    const send = vi.fn(async () => {});
+    const fill = vi.fn();
+    const busy = vi.fn();
+    expect(await sendPendingFirst(first, { load: async () => thread(true), send, fill, busy })).toBe("busy");
+    expect(send).not.toHaveBeenCalled();
+    expect(fill).toHaveBeenCalledWith("그리고 모레는?");
+    expect(busy).toHaveBeenCalledTimes(1);
+  });
+  it("대화를 읽지 못하면(없는 대화·오류) 보내지 않고 글을 돌려준다", async () => {
+    const send = vi.fn(async () => {});
+    const fill = vi.fn();
+    expect(await sendPendingFirst(first, { load: async () => null, send, fill, busy: () => {} })).toBe("unloaded");
+    expect(send).not.toHaveBeenCalled();
+    expect(fill).toHaveBeenCalledWith("그리고 모레는?");
+  });
+  it("읽은 뒤 보냈는데 그 사이 턴이 시작돼 409 면 BusyError — 보내기 쪽(send)이 입력창에 돌려준다", () => {
+    const src = readFileSync(join(import.meta.dirname, "side-conversation.tsx"), "utf8");
+    const busyBranch = src.slice(src.indexOf("e instanceof BusyError"), src.indexOf("} else if (draftRef.current"));
+    expect(busyBranch).toContain("composer.current?.fill(text)");
   });
 });
 

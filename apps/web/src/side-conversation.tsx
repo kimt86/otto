@@ -36,6 +36,36 @@ export async function runTurn(
   );
 }
 
+/**
+ * 입력칸에서 넘어온 첫 글(pendingFirst)을 보낸다. 30분 안 이어 쓰기면 이 대화에 앞 글이 있으니 먼저 읽어 보이고(load) 보낸다 —
+ * 새 대화면 빈 목록이라 해가 없다. 읽은 대화가 아직 답하는 중(busy — 시트를 닫아도 서버 턴은 계속된다)이면 보내지 않고
+ * 입력창에 글을 돌려준다(입력칸은 이미 비웠다). 읽지 못했으면(없는 대화·오류) 역시 입력창에 돌려준다.
+ */
+export async function sendPendingFirst(
+  first: { text: string; attachments: OttoAttachment[] },
+  deps: {
+    load: () => Promise<Thread | null>;
+    send: (text: string, attachments: OttoAttachment[]) => Promise<void>;
+    fill: (text: string) => void;
+    busy: () => void;
+  },
+): Promise<"sent" | "busy" | "unloaded"> {
+  const t = await deps.load();
+  if (!t) {
+    deps.fill(first.text);
+    return "unloaded";
+  }
+  if (t.busy) {
+    deps.fill(first.text);
+    deps.busy();
+    return "busy";
+  }
+  await deps.send(first.text, first.attachments);
+  return "sent";
+}
+
+const busyToast = (body?: string) => toast("OTTO 가 아직 말하는 중입니다", { body: body ?? "답이 끝난 뒤 다시 보내 주세요. 글은 입력창에 남겨 두었습니다.", tone: "warn" });
+
 export function SideConversation({
   id,
   context,
@@ -80,7 +110,8 @@ export function SideConversation({
   draftRef.current = draft;
   const composer = useRef<ComposerHandle | null>(null);
 
-  const load = useCallback(async () => {
+  /** 대화를 다시 읽는다. 읽은 대화를 돌려준다(없거나 오류면 null) */
+  const load = useCallback(async (): Promise<Thread | null> => {
     try {
       const r = await api.thread(id);
       setMessages(r.messages);
@@ -91,16 +122,18 @@ export function SideConversation({
       // 끊겼던 응답이 서버에서 끝났으면 초안을 치운다
       const d = draftRef.current;
       if (d && d.phase === "lost" && !r.thread.busy) setDraft(null);
+      return r.thread;
     } catch (e) {
       if (e instanceof NotFoundError) {
         setMissing(true);
         onThread(null);
       } else onError(e);
+      return null;
     }
   }, [id, onThread, onError]);
 
   useEffect(() => {
-    // 보내는 중(스트림이 이어지는 동안)에는 끝난 뒤 send 가 다시 읽는다. 첫 글을 보낼 참이면 그 send 가 읽는다
+    // 보내는 중(스트림이 이어지는 동안)에는 끝난 뒤 send 가 다시 읽는다. 첫 글을 보낼 참이면 sendPendingFirst 가 먼저 읽는다
     const d = draftRef.current;
     if ((d && d.phase !== "lost") || pendingFirst.has(id)) return;
     void load();
@@ -119,8 +152,11 @@ export function SideConversation({
         setDraft(null);
         onError(e);
       } else if (e instanceof BusyError) {
+        // 보낸 글은 저장되지 않았다 — 입력창에 돌려준다(입력칸에서 넘어온 글이면 입력칸은 이미 비었다). 서버가 답하는 중이니 다시 읽어 그 표시를 띄운다
         setDraft(null);
-        toast("OTTO 가 아직 말하는 중입니다", { body: e.message, tone: "warn" });
+        composer.current?.fill(text);
+        busyToast();
+        void load();
       } else if (draftRef.current?.text || draftRef.current?.phase === "waiting") {
         // 스트림만 끊겼다. 응답은 서버에서 계속되니 완료 이벤트를 기다린다
         setDraft((d) => d && { ...d, phase: "lost" });
@@ -132,14 +168,21 @@ export function SideConversation({
     }
   };
 
-  // 입력칸에서 넘어온 첫 글: 열리자마자 보낸다(한 번만)
+  // 입력칸에서 넘어온 첫 글: 열리자마자 앞 대화를 읽고 보낸다(한 번만, sendPendingFirst)
   const sendRef = useRef(send);
   sendRef.current = send;
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useEffect(() => {
     const first = pendingFirst.get(id);
     if (first === undefined) return;
     pendingFirst.delete(id);
-    void sendRef.current(first.text, first.attachments);
+    void sendPendingFirst(first, {
+      load: () => loadRef.current(),
+      send: (t, a) => sendRef.current(t, a),
+      fill: (t) => composer.current?.fill(t),
+      busy: () => busyToast(),
+    });
   }, [id]);
 
   /** @ 로 고른 세션에 글을 그대로 보내고 이 대화에 남긴다. 실패면 입력칸에 보일 오류 글 */
