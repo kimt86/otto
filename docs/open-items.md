@@ -20,7 +20,7 @@
 - 할 일·목표·프로젝트 권하기 · 첫 판은 낱말 겹침 규칙, 모델은 인터페이스만 · 시험할 수 있고 비용이 없다. 써 보며 모델로 바꿀 수 있게.
 - 반복 할 일 규칙 · 매일·평일·매주 요일·매월 날짜 네 가지 · Google 할 일·나날로그에서 쓰던 범위.
 - 「프로젝트에 시키기」 고르기 · 코드 일(저장소가 붙은 프로젝트 + 고치기·시험·커밋 같은 낱말)이면 세션, 웹·앱 일(사이트·예약·주문 같은 낱말)이면 Aside, 확신 낮으면 후보 둘 · O-19 문장을 그대로 규칙으로.
-- 「오토야」 되돌릴 수 없는 행동 목록 · 메일 보내기, 바깥 메시지 보내기, Claude Code 세션에 명령 보내기(보낸 글은 못 거둠), 보관함 값 지우기 · 되돌리기 함수를 만들 수 없는 것만 묻는다(O-14).
+- 「오토야」 되돌릴 수 없는 행동 목록 · 메일·초안 보내기(gmail_send·gmail_send_draft), 바깥 메시지(참석자 있는 일정 만들기·고치기 — 초대·변경 메일), Drive 공유·공유 빼기, Claude Code 세션에 명령 보내기·새 세션 띄우기, Claude 계정 바꾸기, 지우기(일정·Google 할 일·Docs 탭), 덮어쓰기(Drive 파일·Docs 탭·Sheets 범위 고치기), 새 파일·문서·탭 만들기(Drive·Docs — alwaysAsk), Sheets 줄 붙이기, 메일 초안 만들기 · 되돌리기 함수를 만들 수 없는(또는 아직 안 만든) 것만 묻는다(O-14). 선언(reversible + undo)이 없으면 묻는 쪽이 기본(approvals/service.ts reversibleFor).
 - 기록 앱 종류 · 가계부·일기·캘린더·운동·식사·독서·여행·메모·비밀 보관함·사진·직접 만드는 앱·영상 글 · O-15·O-16·frame 기록 회의(할 일 앱은 뺌, 사진은 나날로그 media 를 따로 앱으로).
 - 나날로그 하루 정리(모모 momo/nanalog-daily — 전날 대화로 기록 초안) · 따로 두지 않고 대화 정리에서 나온 기록 후보를 후보함(kind=record)으로 넣고 저녁 정리에서 확인 · 후보함 하나로 모으면 확인하는 곳이 하나다(frame 들은 것 회의 1).
 - 모모 「소식」(reporter) · 알림 엔진(U30)으로 옮기고, 설정 안 소식 목록은 남긴다 · O-18 「받는 곳은 푸시 한 줄 + 오늘 띠」.
@@ -721,6 +721,25 @@
 - 결정자 wake 를 적는 곳 · approvals 표의 decided_by CHECK 는 바꾸지 않았다(표를 다시 만들어야 함). 「오토야」 바로 실행은 승인 줄을 만들지 않고 command_runs.decided_by='wake' + 감사 로그 actor wake·detail.decided_by='wake'(command.executed) · 승인 카드가 아닌 일을 승인 표에 섞지 않으려고. 카드로 간 것은 approvals 표 그대로(decided_by me/policy).
 - 행동 선언 · reversible·undo·notice 칸을 승인 서비스 register(approvals/service.ts Registered)와 Google 커넥터 WriteAction 에 더함. reversible 이 없으면 되돌릴 수 없는 행동으로 본다(gmail_send 는 reversible:false 로 적어 둠) · 새 쓰기 행동이 실수로 「오토야」 바로 실행되지 않게 기본을 안전 쪽으로.
 - 되돌릴 수 있는 행동(이번 단위) · google.calendar_create_event(→ 일정 지우기, 결과 ref = 일정 ID), google.tasks_create_task(→ Google 할 일 지우기), todos.add(→ OTTO 할 일 지우기), records.line(→ U28 한 줄 되돌리기), projects.create(→ 보관 — 지우지 않음: 그 사이 세션·할 일이 붙을 수 있어서). 그 밖 쓰기(일정 바꾸기·지우기, Drive, cc 보내기 등)는 되돌리기 함수를 아직 안 만들어 「오토야」여도 확인 카드 · 범위의 다섯 가지만.
+- (넓힘, G1-5) 되돌릴 수 있는 행동 · 다섯 → 열셋: 앞 다섯(calendar_create_event 참석자 없을 때·tasks_create_task·todos.add·records.line·projects.create)에 더해
+  - todos.done → 다시 열기(끝내기 전이 버림이면 다시 버림). 이번 완료로 새로 생긴 반복 다음 것은 아직 열려 있으면 지운다(TodoStore.complete 가 madeNext 를 돌려줌). 이미 끝낸 할 일을 또 끝낸 것은 되돌릴 것이 없어 그대로(되돌리기 성공 글만).
+  - todos.link → 바꾼 칸(goalId·projectId)의 앞 값으로 다시 묶음(앞이 없었으면 뗌). 앞 값은 실행 결과 ref(JSON)에.
+  - candidates.accept → 만든 할 일 지우기(이미 없으면 그대로) 또는 넣은 기록 줄 되돌리기(U28 LineService.undo — 이미 손으로 되돌린 줄이면 그대로), 후보는 pending(todo_id·record_line_id·decided_at 비움). 넣을 때 정한 project_id 는 그대로 둠(다시 넣으면 같은 프로젝트). 기록 후보는 record-lines 모듈이 줄 되돌리기를 달았을 때만 되돌릴 수 있음(setRecordSink 둘째 인자 — 없으면 카드).
+  - candidates.drop → pending.
+  - google.calendar_update_event → 바꾼 칸의 앞 값으로 다시 PATCH(sendUpdates none). 앞 값은 prepare 가 이미 읽은 일정에서 payload.before 로(없던 글 칸은 "" — 지움, 시간은 종일·시각 중 안 쓰는 쪽 null). 참석자 있으면(notify) false 유지 — 변경 알림 메일. before 없는 옛 payload 도 false.
+  - google.tasks_update_task → 앞 제목·메모·마감(없던 마감 null)으로 PATCH. google.tasks_complete_task → needsAction·completed null(완료 전이 needsAction 일 때만 — payload.wasStatus). 범위 글의 「적어도」 목록 밖이지만 Google 할 일 만들기와 같은 무게이고 함수가 쉬워서 함께.
+  - claude_code.rename_session → 앞 이름으로 다시 /rename(payload.prevName = 세션의 /rename 이름). 앞 이름이 없던(제목만 있던) 세션은 이름을 비울 수 없어 false → 카드.
+- (넓힘, G1-5) 묻는 것으로 남긴 것과 까닭
+  - gmail_send·gmail_send_draft: 보낸 메일은 거둘 수 없다.
+  - gmail_create_draft: 지우기 API 를 안 만들었고 바깥에 나가지 않아 급하지 않음 — 다음에 넣을 후보(drafts.delete).
+  - calendar_create_event·calendar_update_event 참석자 있음: 초대·변경 메일이 나간다.
+  - calendar_delete_event·tasks_delete_task: 지운 것을 같은 ID 로 되살릴 수 없다(새로 만들면 ID·반복·참석자 답이 달라짐).
+  - drive_share_file·drive_unshare: 공유 알림 메일·상대가 이미 본 것은 거둘 수 없다. 공유 빼기는 다시 넣으면 알림이 또 감.
+  - drive_create_file·drive_update_file·docs_create·docs_add_tab·docs_write_tab·docs_rename_tab·docs_delete_tab·sheets_update_range·sheets_append_rows: Drive·Docs·Sheets 는 alwaysAsk(사용자의 모든 파일에 닿음 — 앞 결정 그대로). 덮어쓰기는 앞 내용을 다 보관해야 하고(크기) Sheets 붙이기는 그 사이 다른 줄이 붙을 수 있다.
+  - claude_code.send_prompt·start_session: 세션이 받은 글로 이미 일을 시작한다.
+  - otto.account_switch: 떠 있는 세션이 다음 질문부터 따라가 「앞 계정으로」가 같은 상태가 아니다(alwaysAsk).
+  - 숨은 행동(claude_code.permission·trust·decide·cc.opencode_permission)은 「오토야」 길에 오지 않는다(propose 거절).
+- (넓힘, G1-5) 되돌리기 actor · 할 일·후보 저장소 쪽 되돌리기 감사 로그는 actor wake(todos.reopened·candidates.reopened — 앞 todos.add 되돌리기와 같게). 말 명령 쪽 감사 command.undone 은 부른 쪽(말 「취소」 wake, 알림 단추·API me) 그대로.
 - records.line·projects.create 승인 행동 · 둘 다 원래 direct 도구(record_line·project_create — 카드 없음)였다. 말 명령이 같은 판단(바로 실행·카드·되돌리기)을 쓰도록 commands 모듈이 승인 서비스에 write 행동으로 등록함(설정 화면 목록에도 보임) · wake 없는 감지 「쓰기」는 카드(모모 그대로)라 카드로 실행할 실행 함수가 필요.
 - 말 → 할 일 · 규칙 파서(command/parse.ts) 먼저, 못 읽으면 OTTO 대화 「오토야」 턴(에이전트 — 그 턴의 쓰기 도구는 ToolCtx.wake → CommandService.wakeWrite 로 바로 실행·되돌릴 수 없으면 카드) · 흔한 말(일정·할 일·기록·프로젝트·취소)은 모델 없이 빠르고, 나머지도 같은 판단을 받게.
 - 규칙 기본값 · 오전·오후 없는 1~7시는 오후(「3시 치과」=15:00), 날짜 없이 시각만이면 오늘, 지난 달·날은 내년, 요일은 다가오는 그날(오늘 포함), 「다음 주」는 월요일 시작 주. 시각이 있거나 「일정·약속·예약·미팅·회의」 낱말이면 일정, 「할 일」 낱말이면 할 일(OTTO 할 일 — Google Tasks 아님, O-07), 시각 없는 「넣어」는 할 일, 숫자 꼴(parseLineByRules 가 읽음)은 기록 · 써 보며 고친다.
@@ -746,9 +765,9 @@
 
 - 자리 · `apps/web/src/records/{ledger,diary,calendar,memo}/`(화면 + 셈 `*-model.ts` + css) · 공용 `app-flow.ts`(loadRows·saveForm·useAppRows·useAppDelete)·`preview.ts` · space.tsx APP_SCREENS 에 네 줄(React.lazy) · 시험 `records/screens.test.tsx`(test-fake-api 레지스트리에 앱 칸을 실제 core 모양으로 더함).
 - 읽기·저장 · 앱 기록 전부를 GET /api/records/:app?limit=5000 한 번에 읽고 달·찾기·고르기는 화면에서 거름(1인용 기록 양에 충분 — 가설, 느려지면 from/to 로 달만). 저장은 saveForm 한 곳: 꼭 채울 칸 검사 → 새 기록 POST(빈 칸 뺌), 있던 기록은 바뀐 칸만 PATCH(바뀐 게 없으면 안 보냄). 일기·메모 본문은 DocEntry(doc-save.ts)가 마크다운 `bodyMd` 로.
-- 가계부 단순화 · 모모는 복식 시트(거래·계정·잔액 수식·자산/부채 화면·계정 닫기)였다. OTTO 가계부는 한 줄 = 지출·수입·이체(U22)라 계정·잔액·자산 화면·그래프(assets-view·line-chart)는 옮기지 않음. 화면은 달 넘기기 · 지출/수입/차이 · 범주별 지출 막대 · 날짜별 거래 목록. 이체는 합에 넣지 않는다. 처음 열 달은 이번 달에 거래가 있으면 이번 달, 없으면 마지막 거래 달. 자산·잔액이 필요해지면 U22 에 계정 표를 먼저 더해야 한다(추천: 쓰다가 필요하면).
+- 가계부 단순화 · 모모는 복식 시트(거래·계정·잔액 수식·자산/부채 화면·계정 닫기)였다. OTTO 가계부는 한 줄 = 지출·수입·이체(U22)라 계정·잔액·자산 화면·그래프(assets-view·line-chart)는 옮기지 않음. 화면은 달 넘기기 · 지출/수입/차이 · 범주별 지출 막대 · 날짜별 거래 목록. 이체는 합에 넣지 않는다. 처음 열 달은 이번 달에 거래가 있으면 이번 달, 없으면 마지막 거래 달. 자산·잔액이 필요해지면 U22 에 계정 표를 먼저 더해야 한다(추천: 쓰다가 필요하면). → 자산·잔액·그래프는 G1-3 이 되살림(거래에서 계정 잔액을 셈 — 아래 G1-3).
 - 일기 단순화 · 달력(사이드)·기간 칩(오늘·이번 주 …)·직접 기간·드라이브 전문 검색·무한 스크롤을 뺌. 대신 찾기(제목·장소·사람·태그·날짜·본문 — 낱말 모두 맞아야, `#태그` 는 태그 칸만)·달 칩(편수, 최근 12달)·자주 쓴 태그·「더 보기」 20편씩. 본문 찾기는 목록 응답의 마크다운을 바로 봄(원본이 DB). 카드에 본문 사진 자리는 없음(미리보기는 글 문단 4줄).
-- 캘린더 단순화 · 모모는 일정 + 다른 앱 기록(할 일·일기·운동·식사·여행·독서·만든 앱)과 구글 캘린더를 한 달력에 얹고 종류 켜고 끄기가 있었다. OTTO 는 일정 기록(rec_calendar)만. 반복(매주·매달·매년)은 시작일 뒤로 펼쳐 보임(저장은 한 줄 — 예외·종료일 없음), 기간 일정(종료일)은 시작~종료 모든 날. 다른 앱 얹기·구글 캘린더 연동은 옮기지 않음(§2.1). 새 일정 시작일 처음 값은 고른 날.
+- 캘린더 · 일정 기록(rec_calendar) + 날짜 있는 다른 기록(일기·운동·식사·여행·완독·직접 만든 앱) + Google 캘린더 기본 캘린더 일정(읽기만)을 한 달력에, 종류 켜고 끄기(이 기기에만)는 G1-2 가 되살림(모모와 같음 — O-02). 반복(매주·매달·매년)은 시작일 뒤로 펼침(저장은 한 줄 — 예외·종료일 없음), 기간 일정(종료일)은 시작~종료 모든 날, 반복 기간 일정은 번마다 같은 길이. 새 일정 시작일 처음 값은 고른 날. 할 일 마감은 얹지 않음(아래 G1-2).
 - 메모 · 색은 레지스트리 영어 코드(yellow·green·blue·purple·red·gray, 기본 = 빈 값) → `--memo-<코드>`, 모르는 색은 표면색. 라벨 = tags 칸. 찾기는 제목·라벨·본문. 고정 먼저·최신순(날짜 → 번호).
 - 주소 · 일기·메모 `#/records/<앱>` 피드 · `/new` · `/e/<번호>`. 새로 저장하면 목록을 다시 읽고 그 번호 주소로 다시 열며 「저장했어요」. 없는 번호는 「찾을 수 없어요」 띠. 가계부·캘린더는 보기 판(시트)로 고침 — 주소 조각 없음.
 - 작업 사본 · 일기·메모 저장 안 한 글은 localStorage `otto-record-<앱>-draft:<번호|new>`(DocEntry — 모모 `momo-nanalog-…` 와 다름, 옮기지 않음).
@@ -847,7 +866,7 @@
 - 러닝 입력 · 거리 km(칸은 m 로 저장 — 거리×1000 반올림), 시간 글(`분:초`·`시:분:초`·분만 — core parseDuration 과 같은 뜻), 입력하는 동안 페이스(`6'05"/km`)를 바로 보임. 목록 페이스는 적힌 글 > 서버 `paceLabel`(derive) > 화면 셈 순. 장소(실내·외)·심박·케이던스·메모. 보폭·수직 비율·지면 접촉 같은 건강 앱 칸은 입력 판에 두지 않음(건강 입구가 채움).
 - 몸·그 밖 · 공통 ColForm(레지스트리 칸에서 만듦, 몸: 체중·골격근·체지방량·체지방률·내장지방·측정 기계·메모 / 그 밖: 제목·시간·거리·칼로리·메모). 종류(kind)는 탭이 정해 숨김 칸으로 보냄. 몸 목록은 한 줄 요약 + 지난번 체중 대비.
 - 이번 주 횟수 · 머리 부제 「이번 주 N번」은 화면이 읽은 줄로 셈(몸 뺌, 월~일 — core weekCount 와 같은 규칙, 이 단위는 `/api/workouts/week` 를 부르지 않음 · 목록을 이미 가졌고 하루 한 번 보는 숫자라 서버 왕복을 더하지 않으려고).
-- 옮기지 않은 것(모모 workout) · 구글 시트 찾기·만들기, 그래프(chart.tsx — 다음에 쓰다 필요하면), 몸 가져오기 흐름(body-flow — Apple 건강·Garmin 은 core `/ingest/health` 가 받는다). 모모 시험 중 이 셋의 시험도 뺌.
+- 옮기지 않은 것(모모 workout) · 구글 시트 찾기·만들기, 그래프(chart.tsx — 다음에 쓰다 필요하면), 몸 가져오기 흐름(body-flow — Apple 건강·Garmin 은 core `/ingest/health` 가 받는다). 모모 시험 중 이 셋의 시험도 뺌. → 그래프는 G1-4 가 되살림(아래 G1-4).
 - 식사 · 달 넘기기 + KPI(끼니·하루 평균 kcal·단백질, 적은 날로만 나눔 — 모모 규칙 그대로) + 날짜 묶음 카드. 끼니는 영어 코드(breakfast·lunch·dinner·snack), 새 끼니는 지금 시각으로 짐작(5~11시 아침·11~16 점심·17~22 저녁·그 밖 간식 — 16~17시는 간식으로 둠, 모모 규칙 그대로). 사진 칸 없음(U39 사진 화면).
 - 독서 · 상태 칩(개수) + 찾기 + 카드. 상태는 영어 코드(reading·want·done·paused·dropped). 정렬은 읽는 중 먼저 → 완독일 최근 → 시작일 최근 → 제목(모모 그대로). 상태를 완독으로 바꿀 때 완독일을 오늘로 채우는 `pickStatus` 는 셈 함수만 옮겼고 ColForm 에는 아직 걸지 않음(공통 양식에는 칸끼리 이어 주는 훅이 없음 — 쓰다 필요하면).
 - 여행 · 목록(연도 묶음·찾기·태그 칩) + 한 여행 화면(DocEntry — 메모·일기와 같은 틀, `#/records/travel/new`·`/e/<번호>`), 본문은 DB 마크다운 bodyMd. 칸은 레지스트리(startDate·endDate·place·tags·note·bodyMd). 목록 줄은 `<a href>` 라 URL 로 바로 열림.
@@ -867,7 +886,7 @@
 - 사진 · 여러 장 올리기(차례로, 실패는 장마다 알림), 썸네일은 원본 그대로 `<img loading=lazy>`(서버 썸네일 없음 — U24 「HEIC 변환·썸네일은 U39 에서 필요하면」 → 필요해지면 단위로. HEIC 는 브라우저가 못 그려 형식 이름 칸만). 붙이기는 보기 판에서 앱(표 있는 레지스트리 앱) → 최근 100개 기록 고르기 → PATCH recordKind·recordId, 떼기는 null 둘.
 - 사진 붙이기 · 직접 만드는 앱 줄(record_kind=custom)은 core photos 가 unknown_app 으로 거절(open-items U24) — 이 단위에서 core 를 안 건드려 화면 목록에서 뺐다. 필요하면 core 에 custom lookup 을 더하는 단위로. 기록 화면(가계부 등)에서 바로 사진 붙이기·기록 지울 때 사진 떼기도 이 단위 밖(사진 화면에서만 붙임).
 - 직접 만드는 앱 · 칸 정의 편집 판(이름·칸 추가·이름·고르기 값·숫자 단위·꼭 채우기·숨기기) · 있던 칸은 종류·key 못 바꿈, 뺄 수 없고 숨기기만(저장 때 화면 목록에서 빠진 있던 칸은 hidden 으로 남김) · 새 칸 key 는 c1·c2…(영어 key 는 사용자가 안 만지게, 안 겹치는 번호) · 줄 입력은 col-form(ColForm·ViewFirst)에 정의 칸을 model Col 로 바꿔 넣음(doc 칸은 입력 판에서 긴 글) · 줄 제목은 spec.record.title 의 `{칸}`(단위 붙여), 없으면 보이는 앞 세 칸 · 보관(archive)·지우기(앱과 줄 모두, 두 번 눌러야) 포함.
-- 직접 만드는 앱에서 뺀 것 · 보기(views — 모모 chart.tsx 도넛·막대)·AI 힌트(ai)·날짜 칸(spec.date)·줄 제목 모양(record) 편집 화면 · 정의의 그 밖 열쇠(icon·hue·desc·views·ai·date·record)는 편집해도 그대로 둔다(저장 때 spread). open-items U23 「보기·힌트 검사는 U39」 중 검사는 core 정의 검사(checkCustomSpec)에 맡기고 화면은 views·ai 를 다루지 않는다 — 필요해지면 단위로.
+- 직접 만드는 앱에서 뺀 것 · 보기(views — 모모 chart.tsx 도넛·막대)·AI 힌트(ai)·날짜 칸(spec.date)·줄 제목 모양(record) 편집 화면 · 정의의 그 밖 열쇠(icon·hue·desc·views·ai·date·record)는 편집해도 그대로 둔다(저장 때 spread). open-items U23 「보기·힌트 검사는 U39」 중 검사는 core 정의 검사(checkCustomSpec)에 맡기고 화면은 views·ai 를 다루지 않는다 — 필요해지면 단위로. → 보기(막대·선·도넛 그리기)는 G1-4 가 되살림(편집 화면은 여전히 없음 — 아래 G1-4).
 - 아이콘 · 모모 custom/icons.ts 를 그대로(정의서 icon 이름 → 웹 아이콘, 모르면 grid) 옮겨 apps.ts customApps 가 씀(U37a 「아이콘은 지금은 격자 하나」 해소). 아이콘 고르기 화면은 없음(가져온 정의서의 icon 만 보임).
 - 첨부 동영상·녹음 · 모모 media.tsx 를 옮김(records/media.tsx) — 눌러야 재생, 첫 장면은 poster.ts 캐시(otto-record-posters-v1). 드라이브 길이·크기 줄·「드라이브에서 보기」는 뺌(새 창에서 열기). viewer.tsx 가 이 카드를 씀. 모모 photo.tsx(드라이브 사진 지연 받기)는 같은 출처 `<img>` 로 이미 viewer 에 있어 옮기지 않음.
 - 모모에서 안 옮긴 것 · vault 의 시트 만들기(FileGate)·시트 열기·「확인 필요」 줄, custom 의 시트 탭 고르기·remove-app 의 시트 지우기 · app-file.tsx(구글 파일 찾기 훅 — 앱 화면 흐름은 U37b 의 app-flow.ts 가 대신).
@@ -1186,3 +1205,67 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 - **규칙 시험 넓힘**(apps/core/src/owner-name.test.ts): (a) 시험 아닌 소스를 주석까지 파일 전체로, (c) 글 파일에 .css·.md 추가, (d) 저장소 맨 위 .md(README·NOTES·CURRENT)를 새로 본다. 기본값: **docs/ 는 범위 밖**(결정·회의 기록은 이력이라 그대로). docs/ 에 남은 이름은 걷고 싶으면 별도 단위.
 - **죽은 css**: build.test.ts 가 보던 `.tk-item__guess`·`.tks-all` 을 지금 하루 대화 화면이 그리는 `.tkd-day`·`.tkd-sheet`(talks-day.tsx)로 바꾸고, talks.css 에서 두 규칙과 「build.test 가 보는 규칙」 주석을 걷었다.
 - **닫은 줄**: F2-1 「주석 이력 인용 남긴 곳」·「README 테스터 메일」, F2-3 「build.test 가 붙든 두 클래스 예외」(docs/open-items.md 의 해당 줄에 닫음 표시).
+
+## G1-2(2026-12-08) — 기록 캘린더에 Google 일정·다른 기록 얹기 되살림, 오늘 탭 일정에 기록 일정
+
+
+### 정한 기본값
+- 반복·기간 셈 한 곳 · `packages/shared/src/calendar-repeat.ts`(occurrences·spansIn·spanOn) — 웹 기록 캘린더와 core 오늘 탭이 같은 셈을 쓴다(달력에 보이는데 오늘 탭에 없는 일 막기). 모모 occurrences 처럼 반복 기간 일정은 번마다 같은 길이(전 OTTO 는 반복이면 시작 요일 하루만 — 넓힘, 기존 시험 그대로 통과).
+- Google 일정 읽기 길 · `GET /api/calendar/events?from&to`(api/google.ts, google 모듈 web 경로). 기본 캘린더(primary) 하나 — 오늘 탭·안경·브리핑과 같은 곳. 모모처럼 캘린더마다 켜고 끄기는 없음(OTTO 커넥터가 primary 만 읽음 — 여러 캘린더가 필요해지면 calendarList 를 더한다). 승인 없음(읽기).
+- 응답 · 늘 200 `{connected, events, truncated, error?}`. 미연결이면 Google 을 부르지 않고 `connected:false`(화면은 기록만 + 「설정 열기」 한 줄 — 오류 아님), Google 오류는 `error` 글(화면은 기록만 + 까닭 한 줄). 범위는 YYYY-MM-DD 양 끝 포함, 62일까지(달력 6주 + 여유), 잘못이면 400. 옛 core·Google 모듈 없음(404)도 화면은 미연결로 본다.
+- 날짜 자르기 · core 가 한국 시각(KST)으로 날짜·HH:MM 을 자른다(모모는 기기 시간대). 오늘 탭·브리핑이 모두 한국 날짜라 맞춤. 종일 end.date 는 하루 당김, 자정에 끝나는 일정은 다음 날로 안 넘김, 취소·내가 거절한 일정은 뺌(calendar-pick dropped). 링크는 https 만.
+- 받기 개수 · 2500(Google maxResults 상한) — 모모 NOTES 46행(시작 순이라 개수가 작으면 종일 일정이 칸을 채움). 꽉 차면 truncated → 화면 「이 달 뒤쪽 일부가 빠졌을 수 있어요」. 넘는 일이 생기면 pageToken 을 더한다(가설: 1인 기본 캘린더 6주에 2500 은 넉넉).
+- 얹는 기록 앱 · 일기(제목, #/records/diary/e/<번호>)·운동(러닝 거리 km·체중 kg·웨이트·그 밖 제목, #/records/workout)·식사(하루 하나로 「식사 N번 · kcal」)·여행(시작~종료, #/records/travel/e/<번호>)·독서(완독일 — 「완독 · 제목」)·직접 만든 앱(정의서 date 칸이 있는 앱만, 날마다 「이름」/「이름 N개」, 앱 색). 가계부·메모·영상 글은 얹지 않음(모모와 같음). 독서는 레지스트리 날짜 칸이 시작일이라 범위 없이 읽고 완독일로 고른다.
+- 할 일 마감 · 얹지 않음. 모모는 나날로그 할 일 시트·Google Tasks 를 얹었지만 OTTO 할 일은 기록 앱이 아니라 오늘 탭(O-15). 필요하면 /api/todos 를 같은 길로 더한다(추천: 써 보며).
+- 종류 켜고 끄기 · 이 기기 localStorage `otto-cal-hidden`(모모 nanalog-cal-hidden 자리), 일정 기록은 늘 보임. Google 단추는 연결돼 읽었을 때만.
+- 고치기 · 일정 기록만 보기 판(고치기·밀어 지우기). 다른 기록은 그 앱 화면으로, Google 일정은 새 창 Google 캘린더로. 새 일정은 기록 캘린더에만(Google 에 넣기는 「오토야 … 넣어」 승인 카드 — 화면에서 Google 로 바로 쓰는 길은 만들지 않음, 모모 saveEvent target 고르기는 옮기지 않음).
+- 오늘 탭 「오늘 일정」 · Google 오늘 일정 + rec_calendar 오늘 번(반복·기간 펼침)을 한데 시작 순. 줄마다 `source: "google" | "record"`, 기록이면 `recordId`. 기록 일정은 받아 두지 않고 부를 때마다 DB 에서(시작일 ≤ 오늘 최근 5000줄). Google 을 못 읽어도 기록 일정이 있으면 목록 + errors.events 까닭, 둘 다 없으면 전처럼 null. 웹은 기록 일정에 「기록」 표시(누르면 #/records/calendar)와 까닭 한 줄.
+- 시각: 기록 일정 시각은 +09:00 로 만든다(종료 시각이 시작보다 이르면 끝 없음, 종일은 다음 날 0시 끝 — Google 종일과 같은 꼴).
+
+### 남은 것(이 단위 밖)
+- 아침 브리핑·일정 전 준비(rhythm/briefing·pre-event)·안경 HUD 는 아직 Google 만 읽는다. 기록 캘린더 일정도 넣으려면 같은 recordCalItems(today/service.ts)를 그 입구에 더한다(추천: 다음 단위 — 브리핑 재료 모양이 달라 범위가 큼).
+- 화면에서 Google 일정 고치기·지우기 · 없음(읽기만). 모모도 화면에서는 만들기만 했다.
+
+
+## G1-3(2026-12-08) — 가계부 자산·잔액 화면과 추이 그래프(모모 기능 되살림, O-02)
+
+- 자리 · 웹 `apps/web/src/records/ledger/` — 셈은 `ledger-model.ts`(balanceEffects·accountBalances·nonAccountNames·splitBySign·monthlyBalances·netSeries·changeOver·deltaText·shortWon·monthlyFlows·niceTicks·monthTick), 화면 `assets-view.tsx`(자산 탭 AssetsBody), 그래프 `line-chart.tsx`(여러 선 SVG), css 는 `ledger.css` 에 더함(토큰만). 시험 `ledger-assets.test.tsx` + `scripts/cutover/google-records/convert.test.ts` 대조 한 줄. core 표·API 는 그대로.
+- 계정 = 이름 · 계정 표가 없어 거래에서 센다 — 수입은 결제 수단에 +, 지출은 결제 수단에서 −, 이체는 범주(받는 쪽) +·결제 수단(보내는 쪽) −. 가져오기 convert.ts ledgerOf 가 복식 거래를 이 모양으로 넣으므로 나날로그 자산·부채 계정 잔액이 그대로 나온다(convert.test 대조: 자산은 같고, 부채는 부호만 반대 — 갚을 돈이 −).
+- 계정이 아닌 이름 빼기(추천 기본값) · ① 지출·수입의 범주로 쓰인 이름(비용 환불 이체 「현금 ← 식비」의 식비) ② 자본 이름 `/기초\s*잔액|자본|이월|개시/`(나날로그 기본 계정 「기초 잔액」은 자본 — 넣으면 처음 잔액만큼 부채처럼 보이고 순자산이 0 으로 깎인다). 이름 규칙이라 다른 이름의 자본 계정(예: 「처음 돈」)은 부채처럼 보인다 — 한계. 화면 아래 알림 글에 뺀 자본 이름을 보인다.
+- 자산·부채 구분(한계) · 데이터에 계정 유형이 없어 **잔액 부호로** 나눈다(+ = 자산, − = 부채, 0 = 「0원 계정」 접힘). 그래서 잔액이 +가 된 카드(초과 결제)는 자산으로, 마이너스 통장은 부채로 보인다. 순자산 = 모든 계정 잔액 합(부호로 나누므로 자산 − 부채와 같음). 제대로 나누려면 U22 에 계정 표(이름·유형)를 더해야 한다 — 추천: 쓰다가 헷갈리면.
+- 처음 잔액 · OTTO 에서 처음 쓰는 계정은 처음 잔액 거래가 없으면 실제 잔액과 다르다(화면 알림 글). 가져온 나날로그 자료는 「기초 잔액 → 계정」 이체가 있어 맞는다.
+- 빠지는 줄 · 결제 수단이 빈 지출·수입은 어느 계정에도 안 들어간다(합 지출·수입에는 들어감). 통화 칸은 보지 않는다(다른 가계부 셈과 같이 모두 원). 지금 잔액은 날짜와 상관없이 모든 줄, 달 끝 잔액 그래프는 날짜 있는 줄만(모모와 같음).
+- 탭 · 가계부 머리 아래 「거래 · 자산」 고르기(kit Segmented). 거래 탭에만 달 넘기기. 탭은 주소에 남지 않는다(기본 거래) — 가설: 자산 탭을 자주 열면 #/records/ledger/assets 로.
+- 추이 그래프 · 거래 탭 KPI 아래 「달별 지출·수입」: 보고 있는 달까지 최근 12달(첫 거래 달 앞은 자름), 이체는 빠짐(totals 규칙 유지), 범위 안 거래가 없으면 안 그림. 자산 탭은 순자산 추이(최근 36달 — 모모 기본 기간 「3년」, 기간 고르기(1년·3년·전체)는 뺌), 계정 줄을 누르면 그 계정 달 끝 잔액으로(다시 누르거나 「순자산 보기」로 돌아감). KPI 순자산 아래 「3년 동안 / 처음부터 +n」.
+- 그래프 모양 · 모모 LineChart(한 선·마우스 따라 값)를 여러 선·점마다 `<title>`(대면 그 달 값)·범례로 바꿈. x 는 달 차례(같은 간격). 폭은 부모를 재고(ResizeObserver) 높이 고정. 선 색: 지출 --text-2 · 수입 --accent-ink · 순자산/계정 --nl-hue.
+- 모모에서 안 옮긴 것 · 계정 관리 창(닫기·다시 열기 — 계정 표가 없음), 닫은 계정 잔액 알림, 시트 잔액과 쌓은 잔액 차이 알림(원본이 거래 하나), 기간 고르기.
+- 되돌아볼 것 · 그래프 대기·계정 누르기 실제 동작은 DOM 이 없어 시험 못 함(정적 그림만) — 써 보며 확인.
+- migration.md §2.1 의 assets-view·line-chart 안 옮김 줄을 지우고 표 줄에 G1-3 를 적음(momo-coverage 시험 — 쓰이지 않는 패턴 0).
+
+
+## G1-4(2026-12-08) — 운동 그래프·직접 만드는 앱 보기(도넛·막대) 되살림
+
+O-02 와 어긋나던 빠짐(U38 「옮기지 않은 것 — 그래프」, U39 「직접 만드는 앱에서 뺀 것 — 보기」)을 메움. 사용자에게 묻지 않고 정한 기본값:
+
+- 자리 · 웹만 고침. `apps/web/src/records/workout/chart.tsx`(모모 workout/chart.tsx 의 LineChart·niceTicks), `apps/web/src/records/custom/views.ts`(모모 lib custom/aggregate.ts 의 bucketOf·lastBuckets·bucketLabel·measure·series·splitRows + 보기 읽기), `apps/web/src/records/custom/chart.tsx`(모모 custom/chart.tsx 의 막대·선 + 도넛), 시험 `apps/web/src/records/charts.test.tsx`. core·가계부·캘린더는 안 건드림. migration.md 「옮기지 않는 것」 줄에서 두 chart.tsx 를 뺌(합칠 때 확인).
+- 운동 러닝 탭 · 목록 위에 거리(km)·페이스 추이 두 그래프. 페이스는 거리·시간(distanceM·durationS)으로 셈 — 적힌 pace 글은 그래프에 안 씀(글이라 숫자로 못 읽음). 페이스는 빠를수록 위(invert), 값 글은 5'05". 눈금은 niceTicks 그대로라 25초 걸음도 나온다(가설: 보기에 어색하면 페이스 전용 눈금으로).
+- 운동 몸 탭 · 체중·골격근·체지방률 셋을 따로(한 눈금에 두면 납작). 체중은 늘 두고, 골격근·체지방률은 값이 하나라도 있을 때만. 모모의 「내장지방」 KPI·기간 고르기(3달·1년·전체)·월별 거리 막대(BarChart)·달 넘기기는 옮기지 않음 — OTTO 운동 화면은 달 넘기기가 없고 모든 줄을 그린다. 필요해지면 단위로.
+- 빈 안내 · 그 탭 줄이 1개면 그래프 대신 「두 번 이상 적으면 추이를 그려요」 한 줄, 0개면 아무것도 안 그림(목록의 빈 안내가 있음). 한 계열만 점이 1개 이하면 그 칸 안에 같은 안내.
+- 같은 날 여러 줄 · 점을 둘 다 그림(만든 순서). x 는 날짜 시각 비례, 모든 점이 같은 날이면 고르게 폄.
+- 직접 만드는 앱 보기 읽기 · 정의 검사는 core checkCustomSpec 그대로(views 는 모르는 열쇠로 보존). 화면은 views 를 너그럽게 읽어 그릴 수 있는 것만 앞에서 6개(모모 LIMITS.views)까지 — 모르는 종류·없는 칸·숫자가 아닌 칸의 합·날짜 칸 없는 막대·tab 이 0 이 아닌 보기는 조용히 뺌(문제 띠 없음). views 가 없거나 그릴 것이 없으면 화면은 전과 같다.
+- 막대·선 · 모모 모양 그대로 `{type:"chart", chart?:"bar"|"line", per:"day"|"week"|"month", value:{col?,op,where?}, goal?, by?, title?}`(기본 막대, 기간 수 day 14·week 12·month 12, 나눠 보기 by 면 값마다 선 + 범례). 시간(duration, 초) 칸은 분으로 그림.
+- 도넛(OTTO 가 더한 모양) · 모모 정의서에는 도넛 보기가 없었다(모모 VIEW_TYPES 에 없음). `{type:"chart", chart:"donut", by:<칸>, value?, title?}` 와 `{type:"donut", by, value?, title?}` 를 같은 뜻으로 읽음. value 기본은 줄 수(count), sum·avg·min·max 도 됨(last 는 뺌). by 칸은 select·check·list·rating·text — 여러 값(list) 칸은 값마다 한 번씩 셈, 빈 값은 「(비어 있음)」, 0 인 묶음은 뺌. 날짜 칸이 없어도 그림(전체 줄로). 범례에 이름·값·%(값마다 반올림 — 합이 100 이 아닐 수 있음).
+- 자리·색 · 목록(찾기·지우기) 위에 카드 격자로, 목록 찾기 글과 상관없이 지운 줄만 뺀 모든 줄로 셈. 색은 CSS 갈래 nlcu-c0~7(첫째 앱 색 --nl-hue, 나머지 --hue-c-orange·teal·purple·amber·pink·green·slate — 모모 SERIES 순서) — style 속성 대신 갈래라 tokens.test 직접 색 0.
+- 그리지 않는 보기 · 목록·통계·잔디·체크리스트·칸반·카드(모모 VIEW_TYPES 의 나머지)와 views 편집 화면은 이 단위 밖 — 필요해지면 단위로.
+
+
+## G1-5(2026-12-08) — 「오토야」 되돌릴 수 있는 쓰기 넓힘(O-14)
+
+- 정해 둔 기본값은 위 「「오토야」 되돌릴 수 없는 행동 목록」 줄(바꿈)과 U29 칸의 「(넓힘, G1-5)」 줄들에 옮겼다.
+
+
+## G1-6(2026-12-08) — 돌아보기 횟수 목표 글의 세는 말·조사
+
+- 할 일 목표의 세는 말은 plan/measure.ts SOURCES 의 기존 「개」를 그대로 쓴다(과제 글의 「번」 아님 — 한 곳 원칙, explain 글과 같게). 운동·번, 글·일기·영상·편, 책·권, 가계부 건수·건.
+- 합 목표가 아닌 횟수 목표도 amountKind().word 로 세는 말을 얻는다. unit(합 목표만)은 브리핑 호환 위해 그대로.
+- 목표 문장 뒤 은/는은 g2/schedule.ts topicMark 로 고른다.
