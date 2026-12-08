@@ -19,6 +19,7 @@ import type { EventBus } from "../events/bus.ts";
 import { stripWake as stripWakeWord } from "../g2/otto-bridge.ts";
 import type { NotifyInput, NotifyResult } from "../notify/engine.ts";
 import { kstDay } from "../notify/policy.ts";
+import type { RecordCalItem } from "../records/calendar-items.ts";
 import { parseCommand, type CommandIntent } from "./parse.ts";
 
 export type CommandVia = "glass" | "phone" | "input";
@@ -112,6 +113,11 @@ export interface CommandDeps {
   bus?: EventBus;
   /** 에이전트 도구 레지스트리(일정·할 일 카드 글·읽기) — 처음 쓸 때 찾는다 */
   tools: () => ToolRegistry | undefined;
+  /**
+   * 그날(한국 YYYY-MM-DD)의 기록 캘린더 일정(H3-2 — 반복·기간 펼침은 records/calendar-items.ts 한 곳). 기록 캘린더가 없으면 null.
+   * 없으면(시험·주입 안 함) 전처럼 Google 도구만 읽는다. DB 읽기만 — 바깥 호출 없음.
+   */
+  recordsOn?: (day: string) => RecordCalItem[] | null;
   now?: () => number;
   log?: (m: string) => void;
 }
@@ -120,6 +126,52 @@ export interface CommandDeps {
 const WRITE_KINDS: ReadonlySet<CommandIntent["kind"]> = new Set(["calendar_add", "todo_add", "record", "project_create"]);
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** Google 도구 글의 한 덩이(첫 줄 + 들여쓴 줄들)가 시작하는 시각 "HH:MM". 종일·그날 앞서 시작·못 읽음은 "00:00" */
+function googleBlockStart(block: string, day: string): string {
+  const m = /^(?:\d+년 )?(\d+)월 (\d+)일 \([^)]\) (\d{2}:\d{2})/.exec(block);
+  if (!m) return "00:00";
+  const [, mo, d, hm] = m;
+  return day.endsWith(`-${mo!.padStart(2, "0")}-${d!.padStart(2, "0")}`) ? hm! : "00:00";
+}
+
+/** 기록 일정 한 줄 — Google 도구 글과 같은 첫 줄 꼴(「12월 8일 (화) 21:00 ~ 22:00  제목」), 줄 하나(시각·제목만) */
+function recordBlock(it: RecordCalItem, day: string): { start: string; text: string } {
+  const [, mo, d] = day.split("-").map(Number);
+  const wd = "일월화수목금토"[new Date(`${day}T00:00:00Z`).getUTCDay()];
+  const head = `${mo}월 ${d}일 (${wd})`;
+  const title = it.summary ?? "(제목 없음)";
+  const hm = (iso: string | null | undefined) => (iso ? new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 16) : "");
+  const s = it.start?.dateTime;
+  if (!s) return { start: "00:00", text: `${head} 종일  ${title}` };
+  const startDay = new Date(Date.parse(s) + 9 * 3600_000).toISOString().slice(0, 10);
+  const e = it.end?.dateTime;
+  const range = e ? ` ~ ${hm(e)}` : "";
+  // 여러 날 일정은 그날 앞서 시작했을 수 있다 — 시작 날짜를 그대로 밝힌다
+  const h = startDay === day ? head : `${Number(startDay.slice(5, 7))}월 ${Number(startDay.slice(8, 10))}일`;
+  return { start: startDay === day ? hm(s) : "00:00", text: `${h} ${hm(s)}${range}  ${title}` };
+}
+
+/**
+ * 일정 답: Google 도구 결과(r — 없으면 null) + 기록 캘린더 일정을 시작 순 한 답으로(g2/hud-events.ts 규칙).
+ * 합칠 수 없으면(Google 이 실패했고 기록 일정도 없는데 「연결 안 됨」이 아님) null → 부른 쪽이 Google 오류 그대로 failed.
+ * Google 미연결·재연결 필요 + 기록 캘린더 있음 + 0개 → 「일정 없어요」 성공.
+ */
+function mergeCalendarText(r: ToolResult | null, records: RecordCalItem[], day: string, when: string): string | null {
+  const gText = r ? textOf(r) : "";
+  const gFail = !r || !!r.isError;
+  const authLost = !r || gText.startsWith("Google 다시 연결 필요");
+  if (gFail && !records.length) return authLost ? `${when} 일정 없어요` : null;
+  const blocks: { start: string; text: string }[] = [];
+  if (!gFail) {
+    for (const b of gText.split(/\n(?=\S)/)) if (b.trim() && !b.startsWith("(해당 기간에 일정 없음)")) blocks.push({ start: googleBlockStart(b, day), text: b });
+  }
+  for (const it of records) blocks.push(recordBlock(it, day));
+  // 같은 시각이면 넣은 차례 그대로(Google 먼저)
+  const sorted = blocks.map((b, i) => ({ b, i })).sort((a, c) => (a.b.start < c.b.start ? -1 : a.b.start > c.b.start ? 1 : a.i - c.i)).map((x) => x.b.text);
+  if (!sorted.length) return "(해당 기간에 일정 없음)";
+  return gFail && !authLost ? `${sorted.join("\n")}\n(Google 일정은 못 읽었어요)` : sorted.join("\n");
+}
+
 const textOf = (r: ToolResult) => r.content.map((c) => c.text).join("\n").trim();
 
 /** 감사 로그 주체: 「오토야」면 wake, 입력칸은 me, 들은 것(부름 없음)은 listen */
@@ -293,10 +345,29 @@ export class CommandService {
   private async read(intent: Extract<CommandIntent, { kind: "calendar_read" | "todo_read" }>, spoken: string, i: { via: CommandVia; wake: boolean; threadId?: string | null }): Promise<CommandOutcome> {
     const tools = this.d.tools();
     const ref = intent.kind === "calendar_read" ? CALENDAR_READ_TOOL : TODO_LIST_TOOL;
-    if (!tools?.tools(ref.group).some((t) => t.name === ref.name)) return { status: "unknown", notice: "" };
+    const hasTool = !!tools?.tools(ref.group).some((t) => t.name === ref.name);
+    // 일정 읽기: 기록 캘린더(OTTO DB 가 원본, O-15·O-16)도 함께 — 기록 일정을 읽을 수 있으면 Google 도구가 없어도 간다
+    let records: RecordCalItem[] | null = null;
+    if (intent.kind === "calendar_read") {
+      try {
+        records = this.d.recordsOn?.(intent.date) ?? null;
+      } catch {
+        records = null;
+      }
+    }
+    if (!hasTool && records === null) return { status: "unknown", notice: "" };
     const args = intent.kind === "calendar_read" ? { start: intent.date, end: intent.date } : { which: "today" };
-    const r = await tools.invoke(ref.group, ref.name, args, { threadId: i.threadId ?? "" });
-    const text = textOf(r);
+    let r: ToolResult = { content: [{ type: "text", text: "" }], isError: true };
+    if (hasTool) r = await tools!.invoke(ref.group, ref.name, args, { threadId: i.threadId ?? "" });
+    let text = textOf(r);
+    let failed = !!r.isError;
+    if (intent.kind === "calendar_read" && records !== null) {
+      const merged = mergeCalendarText(hasTool ? r : null, records, intent.date, intent.when);
+      if (merged !== null) {
+        text = merged;
+        failed = false;
+      }
+    }
     const actor = actorOf(i.wake, i.via);
     const summary = intent.kind === "calendar_read" ? `${intent.when} 일정 보기` : "오늘 할 일 보기";
     const run = this.insert({
@@ -310,13 +381,13 @@ export class CommandService {
       args,
       result: { text: cut(text, 2000) },
       reversible: false,
-      status: r.isError ? "failed" : "done",
+      status: failed ? "failed" : "done",
       decidedBy: null,
       threadId: i.threadId ?? null,
     });
-    this.d.repo.audit(actor, r.isError ? "command.failed" : "command.read", run.action, { runId: run.id, via: i.via, summary });
+    this.d.repo.audit(actor, failed ? "command.failed" : "command.read", run.action, { runId: run.id, via: i.via, summary });
     this.publish(run);
-    return { status: r.isError ? "failed" : "read", notice: run.notice, text, run };
+    return { status: failed ? "failed" : "read", notice: run.notice, text, run };
   }
 
   /**
