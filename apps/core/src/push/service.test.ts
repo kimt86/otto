@@ -69,9 +69,8 @@ describe("웹 푸시", () => {
     p.sessionDone = true;
     expect(p.messageFor(done)).toMatchObject({ title: "Claude Code 완료 · p · 오토", body: "테스트 49개 통과", url: "/#/sessions/mbp/s1" });
     expect(p.messageFor({ ...done, data: { host: "mbp", sessionId: "s1", state: "done", prevState: "done" } })).toBeNull();
-    // OTTO 알림은 소식 화면으로
-    expect(p.messageFor(ev("otto.report", { preview: "작업 #5 끝냈어요" }))).toMatchObject({ title: "OTTO", url: "/#/news" });
-    expect(p.messageFor(ev("otto.report", { preview: "조용히", push: false }))).toBeNull();
+    // OTTO 보고는 알림 엔진이 받는다(U30 — notify/engine.test.ts)
+    expect(p.messageFor(ev("otto.report", { preview: "작업 #5 끝냈어요" }))).toBeNull();
     // 일반 승인 요청은 「OTTO 승인 요청」
     const g = repo.createApproval({ source: "agent", threadId: null, action: "google.gmail_send", summary: "메일 보내기", detail: "", payload: {}, ttlMs: 60_000, auto: false });
     expect(p.messageFor(ev("approval.created", { approvalId: g.id, status: "pending" }))).toMatchObject({ title: "OTTO 승인 요청", url: "/#/approvals" });

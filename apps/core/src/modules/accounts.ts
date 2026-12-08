@@ -143,7 +143,7 @@ export class AccountsController {
 
   /** 정책대로 지금 계정을 바꾼다(A 99% → C, A 풀림 → A, B 는 손으로만). A 가 아닌 계정을 쓰는 동안엔 A 가 풀리는 때에 다시 읽도록 깨워 둔다 */
   autoSwitchAccount(): void {
-    const { repo, push, log } = this.ctx;
+    const { repo, notify, log } = this.ctx;
     const policy = this.policy;
     if (!policy || this.autoBusy) return;
     const now = this.now();
@@ -170,13 +170,13 @@ export class AccountsController {
             ? `${why} — ${name(to.email)} 로 바꿨어요.${move.until && Number.isFinite(move.until) ? ` ${kstShort(new Date(move.until).toISOString())} 에 ${name(a.email)} 로 돌아와요.` : ""}`
             : `${name(a.email)} 사용량이 풀려 ${name(from.email)} 에서 ${name(a.email)} 로 돌아왔어요.`;
         log(`계정 자동 전환: ${from.id} → ${move.to}(${why})`);
-        void push.notify({ title: "OTTO · Claude 계정 자동 전환", body, url: "/#/settings", tag: "account-auto" }).catch(() => {});
+        void notify.notify({ kind: "my_turn", live: true, title: "OTTO · Claude 계정 자동 전환", body, url: "/#/settings", tag: "account-auto" }).catch(() => {});
       })
       .catch((e: unknown) => {
         this.autoFailedAt = this.now();
         const message = e instanceof Error ? e.message : String(e);
         log(`계정 자동 전환 실패: ${from.id} → ${move.to}: ${message}`);
-        void push.notify({ title: "OTTO · Claude 계정 자동 전환 실패", body: `${name(to.email)} 로 바꾸지 못했어요(${why}): ${message.slice(0, 120)}. 10분 뒤 다시 해 볼게요.`, url: "/#/settings", tag: "account-auto" }).catch(() => {});
+        void notify.notify({ kind: "my_turn", live: true, title: "OTTO · Claude 계정 자동 전환 실패", body: `${name(to.email)} 로 바꾸지 못했어요(${why}): ${message.slice(0, 120)}. 10분 뒤 다시 해 볼게요.`, url: "/#/settings", tag: "account-auto" }).catch(() => {});
       })
       .finally(() => {
         this.autoBusy = false;
@@ -215,7 +215,7 @@ export class AccountsController {
   }
 
   private sendLimitPush(m: { title: string; body: string }): void {
-    void this.ctx.push.notify({ ...m, url: "/#/cc/usage", tag: "usage-limit" }).catch((e: unknown) => this.ctx.log(`구독 한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
+    void this.ctx.notify.notify({ kind: "my_turn", live: true, ...m, url: "/#/cc/usage", tag: "usage-limit" }).catch((e: unknown) => this.ctx.log(`구독 한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
   }
 
   /** 지금 계정의 5시간·7일이 한도(100%)에 닿았으면 푸시 — 같은 주기엔 한 번만. 한도에 닿은 상태면 true(이미 알렸어도) */
@@ -285,7 +285,7 @@ export class AccountsController {
 
   /** 모델 호출이 한도 글을 받았을 때(agent/ask.ts onModelLimit): 그 계정을 풀리는 때까지 「한도」로 적고 폰·안경에 알린다 */
   onModelLimit(text: string, token: string | undefined): void {
-    const { repo, push, services, log } = this.ctx;
+    const { repo, notify, services, log } = this.ctx;
     const svc = this.service;
     const now = this.now();
     const id = svc.accountOfToken(token) ?? svc.currentId();
@@ -297,7 +297,7 @@ export class AccountsController {
     const what = fallback ? `안경 힌트는 ${fallback} 계정으로 이어 가요` : "다른 계정도 한도라 안경 힌트가 멈춰요";
     log(`모델 한도: ${id}(${hhmm(until)}까지) — ${what} · ${text.replace(/\s+/g, " ").slice(0, 120)}`);
     repo.audit("core", "model.limit", id, { until: new Date(until).toISOString(), fallback, text: text.slice(0, 160) });
-    void push.notify({ title: "OTTO · 모델 한도", body: `${id} 계정 한도(${hhmm(until)}에 풀림). ${what}.`, url: "/#/g2", tag: "model-limit" }).catch((e: unknown) => log(`한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
+    void notify.notify({ kind: "my_turn", live: true, title: "OTTO · 모델 한도", body: `${id} 계정 한도(${hhmm(until)}에 풀림). ${what}.`, url: "/#/g2", tag: "model-limit" }).catch((e: unknown) => log(`한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
     try {
       services.get("g2.limitNotice")?.(fallback ? `모델 한도 · ${fallback} 계정으로 힌트` : `모델 한도 · ${hhmm(until)}까지 힌트 멈춤`, id, until);
     } catch {

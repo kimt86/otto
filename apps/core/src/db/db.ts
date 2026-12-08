@@ -1066,6 +1066,35 @@ export const MIGRATIONS: string[] = [
     project_id          TEXT REFERENCES projects(id) ON DELETE SET NULL
   );
   `,
+  // v34 — 알림(U30, notify/engine.ts, docs/migration.md §3.8). 모든 알림(푸시 한 줄 + 오늘 띠)은 이 표를 거친다.
+  //   kind: briefing·wrap(아침 브리핑·저녁 정리), midweek(주 중반 점검), pre_event(일정·할 일 전 알림), review(돌아보기),
+  //         my_turn(내 차례 — 승인 카드·맡은 세션 소식), command(「오토야」 명령 결과), suggest(권유).
+  //   day: 만든 한국 날짜. deliver_at: 보낼 때(조용 시간이면 끝나는 07:00), delivered_at: 실제로 보낸 때(NULL 이면 기다림).
+  //   capped 1: 하루 권유 상한을 넘어 푸시하지 않고 deferred_to(그 저녁 정리 날짜)로 미룸 — 저녁 정리가 folded_into(정리 알림 id)로 묶는다.
+  //   ref: 같은 알림 두 번 막기(예: todo:<id>:<remind_at>, rhythm:briefing:<날짜>), live 1: 지금 하는 일에 대한 알림(조용 시간에도 바로).
+  // 되돌리기: DROP TABLE notifications; PRAGMA user_version = 33; (옛 core 는 이 표를 모른 채 돈다 — 알림은 푸시로 바로 감)
+  `
+  CREATE TABLE notifications (
+    id           INTEGER PRIMARY KEY,
+    kind         TEXT NOT NULL CHECK (kind IN ('briefing', 'wrap', 'midweek', 'pre_event', 'review', 'my_turn', 'command', 'suggest')),
+    title        TEXT NOT NULL,
+    body         TEXT NOT NULL DEFAULT '',
+    url          TEXT,
+    tag          TEXT,
+    ref          TEXT,
+    live         INTEGER NOT NULL DEFAULT 0,
+    day          TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    deliver_at   TEXT NOT NULL,
+    delivered_at TEXT,
+    capped       INTEGER NOT NULL DEFAULT 0,
+    deferred_to  TEXT,
+    folded_into  INTEGER
+  );
+  CREATE INDEX notifications_due ON notifications(delivered_at, deliver_at);
+  CREATE INDEX notifications_day ON notifications(day, kind);
+  CREATE UNIQUE INDEX notifications_ref ON notifications(ref) WHERE ref IS NOT NULL;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

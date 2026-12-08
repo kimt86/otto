@@ -1,4 +1,4 @@
-// 설정 화면(U19): Google·MCP·기억·계정·사용량 묶음이 있고 나날로그 묶음은 없다, 기억에서 사실을 지우면 DELETE /api/memory/facts/:id, 리듬 칸 자리.
+// 설정 화면(U19): Google·MCP·기억·계정·사용량 묶음이 있고 나날로그 묶음은 없다, 기억에서 사실을 지우면 DELETE /api/memory/facts/:id, 리듬 칸(U30 이 이음).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -46,11 +46,10 @@ describe("설정 화면 묶음", () => {
     }
   });
 
-  it("리듬 칸 자리: 브리핑·정리 시각 안내만, 저장 입력은 아직 없다", () => {
+  it("리듬 칸(U30): 불러오기 전엔 자리 상자, 칸은 rhythm-settings.test 가 본다", () => {
     const h = renderToStaticMarkup(<RhythmCard />);
     expect(h).toContain("브리핑");
     expect(h).toContain('data-slot="rhythm"');
-    expect(h).not.toContain("<input");
   });
 
   it("기억 칸·펼칠 사실은 주소 query 에서", () => {

@@ -15,6 +15,7 @@ import { openDb } from "../db/db.ts";
 import { Repo, type StoredEvent } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
 import { MemoryStore } from "../memory/store.ts";
+import { Reporter } from "../notify/reporter.ts";
 import { OttoLine } from "./line.ts";
 
 const AUTH_FAIL = "Failed to authenticate. API Error: 401 OAuth access token is invalid.";
@@ -108,4 +109,30 @@ describe("실패한 브리핑·보고 턴은 보고로 저장하지 않는다", 
   });
 });
 
-// 모모의 「Briefing·Reporter 와 함께」 두 시험은 U30(알림 엔진 — reporter)·U31(브리핑)로 옮긴다(docs/migration.md §7 U04).
+// 모모의 「Briefing·Reporter 와 함께」 두 시험 중 Reporter 것은 여기(U30), Briefing 것은 U31 이 옮긴다(docs/migration.md §7 U04).
+describe("Reporter 와 함께(실제 런타임 + 가짜 SDK, U30)", () => {
+  it("소식 턴이 401 로 실패하면 저장·알림 없고, core 로그에 실패. 다음 소식은 다시 보고할 수 있다", async () => {
+    const s = setup("auth");
+    let now = Date.parse("2026-10-23T14:00:00+09:00");
+    const logs: string[] = [];
+    const r = new Reporter({ repo: s.repo, bus: s.bus, runtime: s.runtime, threadId: s.thread.id, now: () => now, log: (m) => logs.push(m) });
+    r.add({ key: "k1", urgent: true, at: now, text: "(Claude Code · otto) 오류로 멈춤" });
+    now += 11_000;
+    r.tick();
+    for (let i = 0; i < 20 && s.runtime.isBusy(s.thread.id); i++) await tickAll();
+    await tickAll();
+    expect(s.assistants()).toHaveLength(0);
+    expect(s.events.filter((e) => e.type === "otto.report")).toHaveLength(0);
+    expect(s.repo.listAudit(20).some((x) => x.action === "otto.report.failed")).toBe(true);
+    expect(logs.some((m) => m.includes("실패") && m.includes("401"))).toBe(true);
+    s.setMode("ok");
+    r.add({ key: "k2", urgent: true, at: now, text: "(Claude Code · otto) 응답 기다림" });
+    now += 11_000;
+    r.tick();
+    for (let i = 0; i < 20 && s.runtime.isBusy(s.thread.id); i++) await tickAll();
+    await tickAll();
+    expect(s.assistants()).toHaveLength(1);
+    expect(s.events.filter((e) => e.type === "otto.report")).toHaveLength(1);
+    s.runtime.shutdown();
+  });
+});

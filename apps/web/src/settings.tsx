@@ -7,7 +7,8 @@ import { AccountsPanel } from "./account-menu.tsx";
 import { AppPanel } from "./app-panel.tsx";
 import { Fold } from "./fold.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, AuthError, NotFoundError, type AuditEntry, type CcHost, type GoogleStatus, type PushState, type Settings } from "./api.ts";
+import { api, AuthError, NotFoundError, type AuditEntry, type CcHost, type GoogleStatus, type PushState, type RhythmState, type Settings } from "./api.ts";
+import { CAP_CHOICES, fieldValue, nextLine, RHYTHM_FIELDS, RHYTHM_GROUP_LABEL, saveRhythmField, type RhythmField } from "./rhythm.ts";
 import { fullTime, None } from "./mo-parts.tsx";
 import { SETTINGS_GROUPS, type MemoryPane, type SettingsGroup } from "./nav.ts";
 import { attention, GROUP_ORDER, groupSummaries, type Attention } from "./settings-groups.ts";
@@ -80,6 +81,7 @@ const AUDIT_ACTION: Record<string, string> = {
   "push.subscribed": "알림 켬",
   "push.unsubscribed": "알림 끔",
   "push.subscription_removed": "알림 구독 정리",
+  "settings.rhythm": "리듬 바꿈",
 };
 
 const fmt = (iso: string | null) =>
@@ -109,9 +111,33 @@ export const memoryFactId = (q: URLSearchParams): number | null => {
 };
 
 /**
- * OTTO 리듬 칸 자리(브리핑·정리 시각 — 값 저장·읽기는 U30 이 이 칸에 잇는다). 지금은 안내만, 저장하는 입력은 없다.
+ * OTTO 리듬 칸(U30): 평일·주말 아침 브리핑·저녁 정리 시각, 조용 시간, 하루 권유 상한. 칸을 고치면 그 칸만 PUT /api/settings/rhythm,
+ * 다시 열면 GET 으로 읽는다. 모델(칸 목록·조각·저장)은 rhythm.ts.
  */
 export function RhythmCard() {
+  const [state, setState] = useState<RhythmState | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api
+      .rhythm()
+      .then(setState)
+      .catch(() => setFailed(true));
+  }, []);
+  const onSave = async (f: RhythmField, raw: string) => {
+    if (!state) return;
+    const r = await saveRhythmField(api, state.settings, f, raw);
+    if (!r) return;
+    if (r.ok) {
+      setState(r.state);
+      ok("리듬을 저장했습니다", nextLine(r.state));
+    } else fail("리듬 저장 실패", r.error);
+  };
+  return <RhythmForm state={state} failed={failed} onSave={onSave} />;
+}
+
+/** 리듬 칸 그리기(상태는 부른 쪽) — 시험은 이것을 static 으로 그린다 */
+export function RhythmForm({ state, failed = false, onSave }: { state: RhythmState | null; failed?: boolean; onSave: (f: RhythmField, raw: string) => void | Promise<void> }) {
+  const groups = (["weekday", "weekend", "quiet", "cap"] as const).map((g) => ({ g, fields: RHYTHM_FIELDS.filter((f) => f.group === g) }));
   return (
     <section className="mo-sec" aria-labelledby="set-rhythm">
       <SectionTitle icon="clock" id="set-rhythm">
@@ -119,8 +145,48 @@ export function RhythmCard() {
       </SectionTitle>
       <div className="ui-card" data-slot="rhythm">
         <div className="ui-card__body mo-stack">
-          <p className="mo-lead">아침 브리핑과 저녁 정리 시각을 여기서 정합니다.</p>
-          <p className="hint">시각을 고르는 칸은 리듬 기능(U30)과 함께 열립니다. 그때까지는 기본 시각으로 돕니다.</p>
+          <p className="mo-lead">아침 브리핑·저녁 정리 시각과 알림을 줄이는 때를 정합니다.</p>
+          {!state ? (
+            failed ? (
+              <p className="hint">리듬 설정을 불러오지 못했습니다. 기본 시각(평일 07:30·21:30, 주말 09:00·21:30)으로 돕니다.</p>
+            ) : (
+              <Skeleton height={120} label="리듬 불러오는 중" />
+            )
+          ) : (
+            <>
+              {groups.map(({ g, fields }) => (
+                <fieldset key={g} className="mo-stack" data-rhythm-group={g}>
+                  <legend>
+                    <b>{RHYTHM_GROUP_LABEL[g]}</b>
+                  </legend>
+                  {fields.map((f) => (
+                    <label key={f.id} className="mo-field">
+                      <span>{f.label}</span>
+                      {f.kind === "time" ? (
+                        <input
+                          className="mo-input"
+                          type="time"
+                          name={f.id}
+                          value={fieldValue(state.settings, f.id)}
+                          onChange={(e) => void onSave(f.id, e.target.value)}
+                        />
+                      ) : (
+                        <select className="mo-input" name={f.id} value={fieldValue(state.settings, f.id)} onChange={(e) => void onSave(f.id, e.target.value)}>
+                          {CAP_CHOICES.map((n) => (
+                            <option key={n} value={String(n)}>
+                              {n}개
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+              <p className="hint">조용 시간에 생긴 알림은 모았다가 끝나는 때 한꺼번에 보냅니다. 권유가 하루 상한을 넘으면 저녁 정리로 미룹니다. 내 차례·명령 결과는 세지 않습니다.</p>
+              <p className="hint num">{nextLine(state)}</p>
+            </>
+          )}
         </div>
       </div>
     </section>
