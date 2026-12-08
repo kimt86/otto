@@ -171,11 +171,10 @@
   display: flex;
   flex-direction: column;
 }
+/* 할 일 줄(체크·제목 단추·권함 줄 — U35b todos.css) */
 .today-todo {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 10px;
+  flex-direction: column;
   font-size: var(--fs-3);
 }
 .today-todo--overdue .today-todo__title {
@@ -186,7 +185,6 @@
 }
 .today-cand {
   color: var(--accent-text);
-  cursor: default;
 }
 
 /* ── 보고판 ─────────────── */
