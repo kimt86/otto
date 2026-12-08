@@ -124,7 +124,7 @@
   text-decoration: none;
 }
 .plan-goal__proj:hover {
-  color: var(--accent-text);
+  color: var(--accent-ink);
 }
 
 /* OTTO 한 마디 */
@@ -135,7 +135,7 @@
 }
 .plan-otto__who {
   margin-right: 4px;
-  color: var(--accent-text);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 .plan-otto--warn {
@@ -202,7 +202,7 @@
   background: var(--accent-soft);
 }
 .plan-chip__tag {
-  color: var(--accent-text);
+  color: var(--accent-ink);
   font-size: var(--fs-5);
 }
 

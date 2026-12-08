@@ -149,3 +149,36 @@ describe("CSS 직접 값(토큰 밖)은 남긴 곳만", () => {
   });
 });
 
+
+// F3-2: --accent-text 는 「꽉 찬 강조 바탕 위 글자」 전용. 글자색으로 쓰려면 같은 규칙에 강조 바탕이 있어야 한다.
+function allCss(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    return statSync(p).isDirectory() ? allCss(p) : p.endsWith(".css") ? [p] : [];
+  });
+}
+
+describe("--accent-text 쓰임 (F3-2)", () => {
+  const FILL = /background[a-z-]*:\s*var\(--(accent|accent-hover)\)/;
+  it("color: var(--accent-text…) 규칙은 같은 규칙에 꽉 찬 강조 바탕이 있다", () => {
+    const bad: string[] = [];
+    for (const f of allCss(join(WEB, "src"))) {
+      const text = readFileSync(f, "utf8");
+      for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const body = m[2]!;
+        if (/(^|[;\s])color:\s*var\(--accent-text/.test(body) && !FILL.test(body)) bad.push(`${f.slice(WEB.length)} ${m[1]!.trim()}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+  it("밝은·어두운·별색 테마 모두 --accent-ink 가 정의돼 있다", () => {
+    expect(light.has("--accent-ink")).toBe(true);
+    expect(darkSystem.has("--accent-ink")).toBe(true);
+    expect(darkManual.has("--accent-ink")).toBe(true);
+    const themes = readFileSync(join(WEB, "src", "color-themes.css"), "utf8");
+    const inks = themes.match(/--accent-ink:\s*#[0-9a-f]{6};/gi) ?? [];
+    const texts = themes.match(/--accent-text:\s*#[0-9a-f]{6};/gi) ?? [];
+    expect(inks.length).toBe(texts.length);
+    expect(inks.length).toBeGreaterThan(0);
+  });
+});

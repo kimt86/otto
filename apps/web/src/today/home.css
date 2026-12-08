@@ -61,7 +61,7 @@
   flex: none;
 }
 .today-line--accent {
-  color: var(--accent-text);
+  color: var(--accent-ink);
 }
 
 /* ── 띠 ─────────────── */
@@ -190,7 +190,7 @@
   margin-left: auto;
 }
 .today-cand {
-  color: var(--accent-text);
+  color: var(--accent-ink);
 }
 
 /* ── 보고판 ─────────────── */
@@ -255,7 +255,7 @@
   padding: 1px 8px;
   border-radius: var(--r-pill);
   background: var(--accent-soft);
-  color: var(--accent-text);
+  color: var(--accent-ink);
   font-size: var(--fs-5);
   font-weight: 700;
 }
@@ -282,7 +282,7 @@
   color: var(--text-3);
 }
 .today-event--now .today-event__time {
-  color: var(--accent-text);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 

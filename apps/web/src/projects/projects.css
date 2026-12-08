@@ -158,7 +158,7 @@
   color: var(--text-2);
 }
 .ptag__by {
-  color: var(--accent-text);
+  color: var(--accent-ink);
 }
 .ptag__btn {
   border: 0;
@@ -174,7 +174,7 @@
   color: var(--text);
 }
 .ptag__btn--ok {
-  color: var(--accent-text);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 .ptags__add {
@@ -244,7 +244,7 @@ a.proj-line__in:hover {
   flex: none;
   font-size: var(--fs-5);
   font-weight: 700;
-  color: var(--accent-text);
+  color: var(--accent-ink);
 }
 .proj-line__title {
   font-size: var(--fs-3);
@@ -318,7 +318,7 @@ a.proj-line__in:hover {
 }
 .dsp__sec {
   font-weight: 700;
-  color: var(--accent-text);
+  color: var(--accent-ink);
 }
 .dsp__opts {
   display: flex;
