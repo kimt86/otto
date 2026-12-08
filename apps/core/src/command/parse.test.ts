@@ -110,3 +110,35 @@ describe("되돌리기·메일·읽기", () => {
     expect(takeTime({ rest: "25:00" })).toBeNull();
   });
 });
+
+describe("반복 말 (H3-1)", () => {
+  // 오늘 = 2026-12-08(화)
+  it("매일·평일마다·매주 월요일·월수금·주말마다·매달 25일 → repeat 와 반복 말이 빠진 제목", () => {
+    expect(p("매일 영양제 먹기 할 일 추가")).toEqual({ kind: "todo_add", title: "영양제 먹기", date: TODAY, time: null, when: "", repeat: "FREQ=DAILY" });
+    expect(p("평일마다 스트레칭 할 일 추가")).toEqual({ kind: "todo_add", title: "스트레칭", date: TODAY, time: null, when: "", repeat: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" });
+    expect(p("매주 월요일 분리수거 할 일 추가")).toEqual({ kind: "todo_add", title: "분리수거", date: "2026-12-14", time: null, when: "", repeat: "FREQ=WEEKLY;BYDAY=MO" });
+    expect(p("매주 월수금 운동 할 일 추가")).toMatchObject({ title: "운동", date: "2026-12-09", repeat: "FREQ=WEEKLY;BYDAY=MO,WE,FR" });
+    expect(p("매주 월요일 수요일 청소 할 일 추가")).toMatchObject({ title: "청소", repeat: "FREQ=WEEKLY;BYDAY=MO,WE" });
+    expect(p("금요일마다 쓰레기 버리기 할 일 추가")).toMatchObject({ title: "쓰레기 버리기", date: "2026-12-11", repeat: "FREQ=WEEKLY;BYDAY=FR" });
+    expect(p("주말마다 대청소 할 일 추가")).toMatchObject({ title: "대청소", date: "2026-12-12", repeat: "FREQ=WEEKLY;BYDAY=SA,SU" });
+    expect(p("매달 25일 월세 보내기 할 일 추가")).toMatchObject({ title: "월세 보내기", date: "2026-12-25", repeat: "FREQ=MONTHLY;BYMONTHDAY=25" });
+    expect(p("매달 5일 관리비 추가해")).toMatchObject({ title: "관리비", date: "2027-01-05", repeat: "FREQ=MONTHLY;BYMONTHDAY=5" });
+  });
+  it("시각 말은 dueTime", () => {
+    expect(p("매일 아침 9시 영양제 먹기 할 일 추가")).toMatchObject({ title: "영양제 먹기", time: "09:00", date: TODAY, repeat: "FREQ=DAILY" });
+  });
+  it("격주·매년·3일마다 같은 못 담는 반복은 null(에이전트로)", () => {
+    expect(p("격주 금요일 청소 할 일 추가")).toBeNull();
+    expect(p("매년 보험료 납부 할 일 추가")).toBeNull();
+    expect(p("3일마다 화분 물주기 할 일 추가")).toBeNull();
+    expect(p("2주마다 병원 할 일 추가")).toBeNull();
+    expect(p("분기마다 정산 할 일 추가")).toBeNull();
+  });
+  it("「매일유업」처럼 낱말 일부이면 반복이 아니다", () => {
+    expect(p("매일유업 주문 할 일 추가")).toEqual({ kind: "todo_add", title: "매일유업 주문", date: null, time: null, when: "" });
+  });
+  it("일정 길·기록 길은 그대로", () => {
+    expect(p("매주 월요일 10시 회의 일정 넣어")).toMatchObject({ kind: "calendar_add" });
+    expect(p("매일 일기 쓴 거 기록해")).toMatchObject({ kind: "record" });
+  });
+});
