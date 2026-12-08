@@ -131,6 +131,24 @@ describe("commandSource", () => {
     expect(to).toHaveLength(1);
   });
 
+  it("부르지 않은 부탁은 가르기 뒤 말 명령(command)을 먼저 — 쓰기면 확인 카드 한 줄을 힌트로, null 이면 답 찾기(U29)", async () => {
+    const answered: CommandInput[] = [];
+    const cmd: [string, string][] = [];
+    const src = commandSource({
+      ask: async () => '{"to_otto":true,"request":"내일 15:00 치과 넣어"}',
+      answer: async (i) => (answered.push(i), "읽은 답"),
+      command: async (d, r) => (cmd.push([d, r]), r.includes("넣어") ? "확인 카드를 올렸어요 — 일정 만들기: 치과" : null),
+    });
+    const d = await src.onSegment(ctx([seg(20, "내일 15:00 치과 넣어")]), seg(20, "내일 15:00 치과 넣어"));
+    expect(cmd).toEqual([["g2-a", "내일 15:00 치과 넣어"]]);
+    expect(d).toMatchObject({ title: "확인 카드를 올렸어요 — 일정 만들기: 치과", rule: "c1:card", key: "seg:20" });
+    expect(answered).toHaveLength(0);
+    // 「오토」를 부른 문장은 command 를 거치지 않는다(otto 가 없으면 답 찾기 — otto 가 있으면 g2 모듈이 말 명령 서비스로)
+    await src.onSegment(ctx([seg(21, "오토야 내일 일정 뭐야")]), seg(21, "오토야 내일 일정 뭐야"));
+    expect(cmd).toHaveLength(1);
+    expect(answered).toHaveLength(1);
+  });
+
   it("「오토야.」 부름만 있는 문장 뒤 8초 안 다음 문장을 오토 대화로 보낸다(일본어로 받아써도), 늦으면 버림(11-04)", async () => {
     const to: string[] = [];
     const src = commandSource({ ask: async () => "", answer: async () => "x", otto: (_d, t) => to.push(t) });

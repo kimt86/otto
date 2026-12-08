@@ -10,7 +10,7 @@
 //  - 받는 곳: 푸시 한 줄 + 오늘 띠(/api/today/strip 이 오늘 알림 목록을 읽는다).
 import type { Repo, StoredEvent } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
-import type { PushMessage } from "../push/service.ts";
+import type { PushAction, PushMessage } from "../push/service.ts";
 import { addDays, firedKey, isQuiet, kstDay, quietEnd, readRhythm } from "./policy.ts";
 
 export const NOTIFY_KINDS = ["briefing", "wrap", "midweek", "pre_event", "review", "my_turn", "command", "suggest"] as const;
@@ -33,6 +33,15 @@ export interface NotifyInput {
   ref?: string;
   /** 지금 하는 일이 기다리는 알림(승인 카드 등) — 조용 시간에도 바로 */
   live?: boolean;
+  /** 푸시 동작 단추(「오토야」 명령 결과의 「되돌리기」 — U29). 표 actions_json 에 남고 푸시 payload 에 실린다 */
+  actions?: PushAction[];
+  /** 안경 HUD 한 줄(U29 — kind command). 바로 보낼 때만 안경 알림 입구(setGlass)로 나간다 */
+  glass?: string;
+}
+
+/** 안경 알림 입구(U14b 안경 서비스 — U29 가 command 결과 한 줄을 보낸다) */
+export interface GlassPort {
+  notice(text: string, key: string): void;
 }
 
 export type NotifyStatus = "sent" | "held" | "capped" | "folded";
@@ -53,6 +62,7 @@ export interface Notification {
   capped: boolean;
   deferredTo: string | null;
   foldedInto: number | null;
+  actions: PushAction[];
   status: NotifyStatus;
 }
 
@@ -72,6 +82,7 @@ interface Row {
   capped: number;
   deferred_to: string | null;
   folded_into: number | null;
+  actions_json?: string | null;
 }
 
 export interface PushPort {
@@ -93,12 +104,18 @@ export class NotificationEngine {
   private readonly push: PushPort;
   readonly now: () => number;
   private readonly log: (m: string) => void;
+  private glass: GlassPort | null = null;
 
   constructor(d: { repo: Repo; push: PushPort; now?: () => number; log?: (m: string) => void }) {
     this.repo = d.repo;
     this.push = d.push;
     this.now = d.now ?? Date.now;
     this.log = d.log ?? (() => {});
+  }
+
+  /** 안경 알림 입구를 단다(U29 commands 모듈 — g2 서비스가 있을 때). null 이면 뗀다 */
+  setGlass(g: GlassPort | null): void {
+    this.glass = g;
   }
 
   private view(r: Row): Notification {
@@ -119,6 +136,7 @@ export class NotificationEngine {
       capped: r.capped === 1,
       deferredTo: r.deferred_to,
       foldedInto: r.folded_into,
+      actions: r.actions_json ? (JSON.parse(r.actions_json) as PushAction[]) : [],
       status,
     };
   }
@@ -169,10 +187,24 @@ export class NotificationEngine {
       id = Number(
         this.repo.db
           .prepare(
-            `INSERT INTO notifications (kind, title, body, url, tag, ref, live, day, created_at, deliver_at, delivered_at, capped, deferred_to)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+            `INSERT INTO notifications (kind, title, body, url, tag, ref, live, day, created_at, deliver_at, delivered_at, capped, deferred_to, actions_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
           )
-          .run(input.kind, input.title, input.body ?? "", input.url ?? null, input.tag ?? null, input.ref ?? null, input.live ? 1 : 0, day, iso, new Date(deliverAt).toISOString(), capped ? 1 : 0, deferredTo).lastInsertRowid,
+          .run(
+            input.kind,
+            input.title,
+            input.body ?? "",
+            input.url ?? null,
+            input.tag ?? null,
+            input.ref ?? null,
+            input.live ? 1 : 0,
+            day,
+            iso,
+            new Date(deliverAt).toISOString(),
+            capped ? 1 : 0,
+            deferredTo,
+            input.actions?.length ? JSON.stringify(input.actions) : null,
+          ).lastInsertRowid,
       );
     } catch (e) {
       // 같은 ref 를 동시에 넣은 경우(UNIQUE) — 앞 것을 돌려준다
@@ -183,6 +215,14 @@ export class NotificationEngine {
     if (capped) return { notification: this.get(id)!, status: "capped" };
     if (deliverAt > now) return { notification: this.get(id)!, status: "held" };
     await this.deliver([id]);
+    // 안경 HUD 한 줄(바로 나간 알림만 — 모아 둔 것을 나중에 안경에 띄우지 않는다)
+    if (input.glass && this.glass) {
+      try {
+        this.glass.notice(input.glass, input.ref ?? `notify:${id}`);
+      } catch (e) {
+        this.log(`안경 알림 실패: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     return { notification: this.get(id)!, status: "sent" };
   }
 
@@ -203,7 +243,13 @@ export class NotificationEngine {
     if (!items.length) return;
     const m: PushMessage =
       items.length === 1
-        ? { title: items[0]!.title, body: items[0]!.body, url: items[0]!.url ?? TODAY_URL, tag: items[0]!.tag ?? `otto-${items[0]!.kind}` }
+        ? {
+            title: items[0]!.title,
+            body: items[0]!.body,
+            url: items[0]!.url ?? TODAY_URL,
+            tag: items[0]!.tag ?? `otto-${items[0]!.kind}`,
+            ...(items[0]!.actions.length ? { actions: items[0]!.actions } : {}),
+          }
         : {
             title: `OTTO · 알림 ${items.length}개`,
             body: cut(items.map((n) => n.title).join(" · "), 180),

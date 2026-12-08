@@ -45,6 +45,13 @@ export interface WriteAction extends Base {
   alwaysAsk?: boolean;
   prepare(args: any): Promise<Proposal>;
   execute(payload: any): Promise<ExecResult>;
+  /**
+   * 되돌릴 수 있나(U29 「오토야」 바로 실행 — docs/migration.md §3.7). true 면 undo 가 있어야 한다.
+   * 없거나 false 면 되돌릴 수 없는 행동(메일 보내기 등) — 「오토야」로 불러도 실행 전에 확인 카드.
+   */
+  reversible?: boolean;
+  /** 실행을 되돌린다(execute 의 결과 ref 를 씀). 돌려주는 글은 사람이 읽는 한 줄 */
+  undo?(payload: any, result: ExecResult): Promise<string>;
 }
 
 export type GoogleAction = ReadAction | WriteAction;
@@ -136,7 +143,14 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
       },
       async execute(p) {
         const e = await cal.insertEvent(api, p.calendarId, p.body);
-        return { text: `일정을 만들었습니다: ${e.summary} (${formatEventRange(e.start, e.end)})`, ...(e.htmlLink ? { link: e.htmlLink } : {}) };
+        // ref = 일정 ID(되돌리기가 지울 때 씀 — U29)
+        return { text: `일정을 만들었습니다: ${e.summary} (${formatEventRange(e.start, e.end)})`, ...(e.htmlLink ? { link: e.htmlLink } : {}), ...(e.id ? { ref: e.id } : {}) };
+      },
+      reversible: true,
+      async undo(p, r) {
+        if (!r.ref) throw new Error("만든 일정 ID 가 없어 되돌릴 수 없음");
+        await cal.deleteEvent(api, p.calendarId, r.ref, false);
+        return `일정을 지웠습니다: ${p.body?.summary ?? ""}`.trim();
       },
     },
     {
@@ -253,7 +267,13 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
       },
       async execute(p) {
         const t = await tasks.insertTask(api, p.listId, p.body);
-        return { text: `할 일을 추가했습니다: ${t.title}`, ...(t.webViewLink ? { link: t.webViewLink } : {}) };
+        return { text: `할 일을 추가했습니다: ${t.title}`, ...(t.webViewLink ? { link: t.webViewLink } : {}), ...(t.id ? { ref: t.id } : {}) };
+      },
+      reversible: true,
+      async undo(p, r) {
+        if (!r.ref) throw new Error("만든 할 일 ID 가 없어 되돌릴 수 없음");
+        await tasks.deleteTask(api, p.listId, r.ref);
+        return `할 일을 지웠습니다: ${p.body?.title ?? ""}`.trim();
       },
     },
     {
@@ -380,6 +400,8 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
       kind: "write",
       name: "gmail_send",
       description: "메일을 보낸다(승인 후 실행). 답장이면 reply_to_message_id 를 넣는다.",
+      // 보낸 메일은 거둘 수 없다 — 「오토야」로 불러도 확인 카드(docs/open-items.md 「되돌릴 수 없는 행동 목록」)
+      reversible: false,
       input: mailInput(),
       async prepare(a) {
         const m = await composeMail(api, a);

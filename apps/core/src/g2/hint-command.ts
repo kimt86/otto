@@ -193,8 +193,13 @@ export function commandSource(deps: {
   ask: (system: string, prompt: string) => Promise<string>;
   recall?: (text: string) => string[];
   events?: () => string[];
-  /** 「오토야」 부른 문장을 오토 대화로(있으면 답 찾기 대신) */
+  /** 「오토야」 부른 문장을 오토 대화로(있으면 답 찾기 대신) — U29 부터 g2 모듈이 말 명령 서비스를 먼저 거친다 */
   otto?: (deviceId: string, text: string) => void;
+  /**
+   * 부름 없이 감지된 부탁(가르기 통과)을 말 명령 서비스에 먼저(U29 — 모모 그대로: 쓰기는 확인 카드).
+   * 안경에 띄울 한 줄을 돌려주면 그것을 힌트로, null 이면 아래 답 찾기(읽기)로.
+   */
+  command?: (deviceId: string, request: string) => Promise<string | null>;
   now?: () => number;
 }): HintSource {
   const busy = new Set<string>();
@@ -243,6 +248,13 @@ export function commandSource(deps: {
             ctx.log(`부탁 아님(문장 ${seg.id})`);
             return null;
           }
+        }
+        if (!hit.wake && deps.command) {
+          const said = await deps.command(ctx.deviceId, request).catch((e: unknown) => {
+            ctx.log(`말 명령 실패(문장 ${seg.id}): ${e instanceof Error ? e.message : String(e)}`);
+            return null;
+          });
+          if (said) return { title: said.slice(0, ANSWER_MAX), quote: seg.text.trim(), rule: `c${COMMAND_RULES_VERSION}:card`, kind: "answer", key: `seg:${seg.id}`, confidence: null };
         }
         const now = (deps.now ?? ctx.now)();
         const answer = await deps.answer({

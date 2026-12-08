@@ -19,6 +19,15 @@ export interface PushMessage {
   url: string;
   /** 같은 tag 의 알림은 새 것으로 바뀐다 */
   tag: string;
+  /** 동작 단추(U29 「되돌리기」). 서비스 워커 notificationclick 이 action 으로 가린다(받는 쪽은 U44) */
+  actions?: PushAction[];
+}
+
+/** 푸시 동작 단추 하나. post 가 있으면 그 동작을 누를 때 그 API 를 POST 로 부른다(예: /api/commands/12/undo) */
+export interface PushAction {
+  action: string;
+  title: string;
+  post?: string;
 }
 
 export type Sender = (sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string, opts: webpush.RequestOptions) => Promise<unknown>;

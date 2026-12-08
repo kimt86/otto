@@ -17,7 +17,22 @@ export type ToolKind = "read" | "direct" | "write";
 export interface ToolCtx {
   /** 이 도구를 부른 대화 */
   threadId: string;
+  /**
+   * 지금 턴이 「오토야」로 시작한 말 명령인가(U29 — O-14). 있으면 쓰기 도구는 승인 카드 대신 말 명령 서비스(InvokeDeps.wakeWrite)로:
+   * 되돌릴 수 있는 행동은 바로 실행, 되돌릴 수 없는 것만 확인 카드. 턴마다 바뀌므로 함수로 받는다.
+   */
+  wake?: () => WakeContext | null;
 }
+
+/** 「오토야」 말 명령 턴의 맥락 */
+export interface WakeContext {
+  /** 들은·쓴 말 그대로 */
+  utterance: string;
+  via: "glass" | "phone" | "input";
+}
+
+/** 「오토야」 턴의 쓰기(command/service.ts CommandService.wakeWrite). null 이면 보통 길(승인 카드) */
+export type WakeWriter = (action: string, p: ProposalText, c: { threadId: string; wake: WakeContext }) => Promise<ToolResult | null>;
 
 export interface ToolResult {
   [k: string]: unknown;
@@ -72,6 +87,8 @@ export const MCP_PREFIX = "mcp__";
 
 export interface InvokeDeps {
   approvals?: ApprovalService | undefined;
+  /** 「오토야」 턴의 쓰기(U29). ctx.wake 가 있을 때만 부른다 */
+  wakeWrite?: WakeWriter | undefined;
 }
 
 export class ToolRegistry {
@@ -144,6 +161,12 @@ export class ToolRegistry {
     if (!t) return fail(`등록되지 않은 도구: ${group}.${name}`);
     try {
       if (t.kind !== "write") return await t.run(args as never, ctx);
+      const wake = ctx.wake?.() ?? null;
+      if (wake && deps.wakeWrite) {
+        const p = await t.propose(args as never, ctx);
+        const r = await deps.wakeWrite(t.action, p, { threadId: ctx.threadId, wake });
+        if (r) return r;
+      }
       return await proposeWrite(t, args, ctx, deps.approvals);
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));

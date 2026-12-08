@@ -2,7 +2,7 @@
 // 쓰기 도구는 바로 실행하지 않고 승인 카드를 올린다. 실행 함수는 todoActions 를 승인 서비스에 등록한다(모듈 setup).
 // 「오토야」로 시작한 말 명령의 바로 실행(O-14)은 U29 가 이 행동 ID 를 command_runs 로 부른다 — 여기서는 정책을 거친다.
 import { z } from "zod";
-import type { ExecOutcome } from "../db/repo.ts";
+import type { Registered } from "../approvals/service.ts";
 import { ottoTool, text, type OttoTool } from "../agent/registry.ts";
 import type { ProjectsService } from "../projects/service.ts";
 import { describeRepeat, normalizeRepeat } from "./repeat.ts";
@@ -161,7 +161,7 @@ export function todoTools(store: TodoStore, projects?: ProjectsService): OttoToo
 }
 
 /** 승인 서비스에 등록할 행동들(실행은 승인 뒤 승인 서비스가 부른다 — 감사 로그 actor agent) */
-export function todoActions(store: TodoStore): { id: string; kind: "write"; label: string; execute: (payload: unknown) => Promise<ExecOutcome> }[] {
+export function todoActions(store: TodoStore): Registered[] {
   return [
     {
       id: ACTION_TODO_ADD,
@@ -169,8 +169,18 @@ export function todoActions(store: TodoStore): { id: string; kind: "write"; labe
       label: "할 일 만들기",
       execute: async (payload) => {
         const p = payload as TodoAddPayload;
-        const { todo } = store.create(p, { actor: "agent", source: "agent" });
-        return { text: `할 일을 만들었어요: [${todo.id}] ${todo.title}` };
+        // 「오토야」 말 명령(U29)이 실행하면 출처 command(payload.via — 저장 칸 아님)
+        const { via, ...fields } = p as TodoAddPayload & { via?: string };
+        const { todo } = store.create(fields, { actor: via === "command" ? "wake" : "agent", source: via === "command" ? "command" : "agent" });
+        return { text: `할 일을 만들었어요: [${todo.id}] ${todo.title}`, ref: String(todo.id) };
+      },
+      // 되돌리기(U29): 만든 할 일을 지운다(ref = 할 일 번호)
+      reversible: true,
+      undo: async (payload, r) => {
+        const id = Number(r.ref);
+        if (!Number.isInteger(id) || id <= 0) throw new Error("만든 할 일 번호가 없어 되돌릴 수 없음");
+        if (!store.remove(id, "wake")) throw new Error(`할 일 ${id}번이 이미 없어요`);
+        return `할 일을 지웠어요: ${(payload as TodoAddPayload).title}`;
       },
     },
     {

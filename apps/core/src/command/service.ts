@@ -1,0 +1,439 @@
+// 「오토야」 말 명령 서비스(U29, docs/decisions.md O-14, docs/migration.md §3.7·frame 4차 「오토야 안전장치」).
+//
+// 들어오는 곳: 들은 것(안경·폰 마이크 — g2 모듈이 hint-command 의 부름을 보고 부름), 입력칸(POST /api/commands·대화 보내기),
+// 에이전트 쓰기 도구(「오토야」로 연 턴 — agent/registry.ts WakeWriter).
+//
+// 판단(정책 decide 의 O-14 예외):
+//  - wake(「오토야」로 시작한 말) + 되돌릴 수 있는 쓰기(승인 행동 선언 reversible) → 승인 카드 없이 바로 실행. command_runs done,
+//    감사 로그 actor wake(decided_by wake), 결과 알림은 알림 엔진(kind command — 폰 푸시 + 안경 HUD 한 줄) + 「되돌리기」 동작.
+//  - wake 라도 되돌릴 수 없는 쓰기(메일 보내기 등) → 실행 전 확인 카드(승인 서비스 propose), command_runs asked.
+//  - wake 가 아닌 감지 명령: 읽기는 바로, 쓰기는 확인 카드(모모 그대로).
+//  - 「오토야 취소」·「오토야 되돌려」 → 가장 최근 done(되돌릴 수 있는 것) 하나만 되돌린다.
+// 푸시는 엔진만 거친다(push.notify 직접 부름 없음 — notify/engine.test grep).
+import type { ApprovalService, Registered } from "../approvals/service.ts";
+import { ApprovalError } from "../approvals/service.ts";
+import type { ProposalText, ToolRegistry, ToolResult, WakeContext } from "../agent/registry.ts";
+import type { ExecOutcome, Repo } from "../db/repo.ts";
+import type { EventBus } from "../events/bus.ts";
+// 말 앞의 부름(「오토야」·「오토,」)을 떼는 규칙은 hint-command 와 같은 것(otto-bridge stripWake)
+import { stripWake as stripWakeWord } from "../g2/otto-bridge.ts";
+import type { NotifyInput, NotifyResult } from "../notify/engine.ts";
+import { kstDay } from "../notify/policy.ts";
+import { parseCommand, type CommandIntent } from "./parse.ts";
+
+export type CommandVia = "glass" | "phone" | "input";
+export const COMMAND_VIAS: readonly CommandVia[] = ["glass", "phone", "input"];
+export type RunStatus = "done" | "undone" | "asked" | "failed";
+
+/** 말 명령 서비스가 직접 등록하는 도메인 행동(승인 서비스 ID) */
+export const ACTION_RECORD_LINE = "records.line";
+export const ACTION_PROJECT_CREATE = "projects.create";
+/** 규칙 명령이 쓰는 도구(에이전트 레지스트리 — 카드 글·payload 는 그 도구의 propose 로 만든다) */
+export const CALENDAR_TOOL = { group: "google", name: "calendar_create_event" } as const;
+export const CALENDAR_READ_TOOL = { group: "google", name: "calendar_list_events" } as const;
+export const TODO_ADD_TOOL = { group: "todos", name: "todo_add" } as const;
+export const TODO_LIST_TOOL = { group: "todos", name: "todo_list" } as const;
+
+/** 결과 알림이 여는 곳(들은 것 탭 — 명령 결과 줄과 되돌리기는 U44) */
+export const COMMAND_URL = "/#/heard";
+
+export interface CommandRun {
+  id: number;
+  utterance: string;
+  via: CommandVia;
+  wake: boolean;
+  action: string;
+  kind: "read" | "write";
+  summary: string;
+  notice: string;
+  args: unknown;
+  result: ExecOutcome | null;
+  undo: { text: string; at: string } | null;
+  reversible: boolean;
+  status: RunStatus;
+  decidedBy: string | null;
+  approvalId: string | null;
+  threadId: string | null;
+  createdAt: string;
+  undoneAt: string | null;
+}
+
+interface Row {
+  id: number;
+  utterance: string;
+  via: CommandVia;
+  wake: number;
+  action: string;
+  kind: "read" | "write";
+  summary: string;
+  notice: string;
+  args_json: string;
+  result_json: string | null;
+  undo_json: string | null;
+  reversible: number;
+  status: RunStatus;
+  decided_by: string | null;
+  approval_id: string | null;
+  thread_id: string | null;
+  created_at: string;
+  undone_at: string | null;
+}
+
+/**
+ * 처리 결과. unknown: 규칙으로 못 읽음(부른 쪽이 에이전트·답 찾기로 넘긴다), agent: 규칙으로 만들 수 없는 쓰기(메일 — 에이전트로),
+ * read: 바로 읽은 답(text), nothing: 되돌릴 것이 없음.
+ */
+export interface CommandOutcome {
+  status: RunStatus | "read" | "unknown" | "agent" | "nothing";
+  /** 사람이 읽는 한 줄(해요체) — 안경 힌트·API 응답 */
+  notice: string;
+  run?: CommandRun;
+  /** 읽기 답 */
+  text?: string;
+}
+
+export class CommandError extends Error {
+  readonly code: "not_found" | "conflict" | "bad_request";
+  constructor(code: CommandError["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export interface CommandDeps {
+  repo: Repo;
+  approvals: ApprovalService;
+  /** 알림 엔진(ctx.notify) — 결과 알림은 여기만 */
+  notify: { notify(i: NotifyInput): Promise<NotifyResult> };
+  bus?: EventBus;
+  /** 에이전트 도구 레지스트리(일정·할 일 카드 글·읽기) — 처음 쓸 때 찾는다 */
+  tools: () => ToolRegistry | undefined;
+  now?: () => number;
+  log?: (m: string) => void;
+}
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const textOf = (r: ToolResult) => r.content.map((c) => c.text).join("\n").trim();
+
+/** 감사 로그 주체: 「오토야」면 wake, 입력칸은 me, 들은 것(부름 없음)은 listen */
+export const actorOf = (wake: boolean, via: CommandVia) => (wake ? "wake" : via === "input" ? "me" : "listen");
+
+export class CommandService {
+  private readonly d: CommandDeps;
+
+  constructor(d: CommandDeps) {
+    this.d = d;
+  }
+
+  private now(): number {
+    return (this.d.now ?? Date.now)();
+  }
+
+  private iso(): string {
+    return new Date(this.now()).toISOString();
+  }
+
+  private view(r: Row): CommandRun {
+    return {
+      id: r.id,
+      utterance: r.utterance,
+      via: r.via,
+      wake: r.wake === 1,
+      action: r.action,
+      kind: r.kind,
+      summary: r.summary,
+      notice: r.notice,
+      args: JSON.parse(r.args_json) as unknown,
+      result: r.result_json ? (JSON.parse(r.result_json) as ExecOutcome) : null,
+      undo: r.undo_json ? (JSON.parse(r.undo_json) as CommandRun["undo"]) : null,
+      reversible: r.reversible === 1,
+      status: r.status,
+      decidedBy: r.decided_by,
+      approvalId: r.approval_id,
+      threadId: r.thread_id,
+      createdAt: r.created_at,
+      undoneAt: r.undone_at,
+    };
+  }
+
+  get(id: number): CommandRun | null {
+    const r = this.d.repo.db.prepare("SELECT * FROM command_runs WHERE id = ?").get(id) as Row | undefined;
+    return r ? this.view(r) : null;
+  }
+
+  /** 최근 것부터 */
+  list(limit = 50): CommandRun[] {
+    const rows = this.d.repo.db.prepare("SELECT * FROM command_runs ORDER BY created_at DESC, id DESC LIMIT ?").all(Math.max(1, Math.min(200, limit))) as unknown as Row[];
+    return rows.map((r) => this.view(r));
+  }
+
+  private insert(r: {
+    utterance: string;
+    via: CommandVia;
+    wake: boolean;
+    action: string;
+    kind: "read" | "write";
+    summary: string;
+    notice: string;
+    args: unknown;
+    result: unknown;
+    reversible: boolean;
+    status: RunStatus;
+    decidedBy: string | null;
+    approvalId?: string | null;
+    threadId?: string | null;
+  }): CommandRun {
+    const id = Number(
+      this.d.repo.db
+        .prepare(
+          `INSERT INTO command_runs (utterance, via, wake, action, kind, summary, notice, args_json, result_json, reversible, status, decided_by, approval_id, thread_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          r.utterance,
+          r.via,
+          r.wake ? 1 : 0,
+          r.action,
+          r.kind,
+          r.summary,
+          r.notice,
+          JSON.stringify(r.args ?? null),
+          r.result === undefined || r.result === null ? null : JSON.stringify(r.result),
+          r.reversible ? 1 : 0,
+          r.status,
+          r.decidedBy,
+          r.approvalId ?? null,
+          r.threadId ?? null,
+          this.iso(),
+        ).lastInsertRowid,
+    );
+    return this.get(id)!;
+  }
+
+  private publish(run: CommandRun): void {
+    this.d.bus?.publish("command.run", { id: run.id, status: run.status, action: run.action, notice: run.notice, reversible: run.reversible, via: run.via });
+  }
+
+  /**
+   * 말 한 줄 처리. wake = 「오토야」로 시작한 말(hint-command commandLike().startsWithWake). text 는 부름이 붙어 있어도 된다.
+   * 규칙으로 못 읽으면 status unknown(부른 쪽이 에이전트·답 찾기로).
+   */
+  async handle(i: { text: string; via: CommandVia; wake: boolean; threadId?: string | null }): Promise<CommandOutcome> {
+    const spoken = i.text.replace(/\s+/g, " ").trim();
+    const body = stripWakeWord(spoken);
+    const intent = parseCommand(body, kstDay(this.now()));
+    if (!intent) return { status: "unknown", notice: "" };
+    if (intent.kind === "undo") {
+      if (!i.wake) return { status: "unknown", notice: "" };
+      return this.undoLast(actorOf(true, i.via));
+    }
+    if (intent.kind === "agent") return { status: "agent", notice: "" };
+    if (intent.kind === "calendar_read" || intent.kind === "todo_read") return this.read(intent, spoken, i);
+    const w = await this.writeOf(intent);
+    if (!w) return { status: "unknown", notice: "" };
+    return this.runWrite({ utterance: spoken, via: i.via, wake: i.wake, action: w.action, proposal: w.proposal, ...(w.notice ? { notice: w.notice } : {}), threadId: i.threadId ?? null });
+  }
+
+  /** 규칙 intent → 승인 행동·카드 글 */
+  private async writeOf(intent: CommandIntent): Promise<{ action: string; proposal: ProposalText; notice?: string } | null> {
+    const tools = this.d.tools();
+    const viaTool = async (ref: { group: string; name: string }, args: unknown) => {
+      const t = tools?.tools(ref.group).find((x) => x.name === ref.name);
+      if (!t || t.kind !== "write") return null;
+      return { action: t.action, proposal: await t.propose(args as never, { threadId: "" }) };
+    };
+    switch (intent.kind) {
+      case "calendar_add": {
+        const w = await viaTool(CALENDAR_TOOL, { title: intent.title, start: intent.time ? `${intent.date}T${intent.time}` : intent.date });
+        return w && { ...w, notice: `${intent.when} ${intent.title} 넣었어요` };
+      }
+      case "todo_add": {
+        const w = await viaTool(TODO_ADD_TOOL, { title: intent.title, ...(intent.date ? { due_date: intent.date } : {}), ...(intent.time && intent.date ? { due_time: intent.time } : {}) });
+        if (!w) return null;
+        // 출처 command(todos/tools.ts todoActions — payload.via 는 저장 칸이 아니라 출처 표시)
+        const payload = { ...(w.proposal.payload as object), via: "command" };
+        return { action: w.action, proposal: { ...w.proposal, payload }, notice: `${intent.when ? `${intent.when} ` : ""}할 일 「${intent.title}」 넣었어요` };
+      }
+      case "record":
+        if (!this.d.approvals.action(ACTION_RECORD_LINE)) return null;
+        return { action: ACTION_RECORD_LINE, proposal: { summary: `기록 한 줄: ${cut(intent.text, 60)}`, detail: intent.text, payload: { text: intent.text } } };
+      case "project_create":
+        if (!this.d.approvals.action(ACTION_PROJECT_CREATE)) return null;
+        return {
+          action: ACTION_PROJECT_CREATE,
+          proposal: { summary: `프로젝트 만들기: ${intent.name}`, detail: "코드 없는 프로젝트(저장소는 나중에 붙일 수 있어요)", payload: { name: intent.name } },
+          notice: `프로젝트 「${intent.name}」 만들었어요`,
+        };
+      default:
+        return null;
+    }
+  }
+
+  /** 읽기는 바로(「오토야」든 아니든) — command_runs 에 done·reversible 0 으로 남긴다 */
+  private async read(intent: Extract<CommandIntent, { kind: "calendar_read" | "todo_read" }>, spoken: string, i: { via: CommandVia; wake: boolean; threadId?: string | null }): Promise<CommandOutcome> {
+    const tools = this.d.tools();
+    const ref = intent.kind === "calendar_read" ? CALENDAR_READ_TOOL : TODO_LIST_TOOL;
+    if (!tools?.tools(ref.group).some((t) => t.name === ref.name)) return { status: "unknown", notice: "" };
+    const args = intent.kind === "calendar_read" ? { start: intent.date, end: intent.date } : { which: "today" };
+    const r = await tools.invoke(ref.group, ref.name, args, { threadId: i.threadId ?? "" });
+    const text = textOf(r);
+    const actor = actorOf(i.wake, i.via);
+    const summary = intent.kind === "calendar_read" ? `${intent.when} 일정 보기` : "오늘 할 일 보기";
+    const run = this.insert({
+      utterance: spoken,
+      via: i.via,
+      wake: i.wake,
+      action: `${ref.group}.${ref.name}`,
+      kind: "read",
+      summary,
+      notice: cut(text.replace(/\s+/g, " "), 120),
+      args,
+      result: { text: cut(text, 2000) },
+      reversible: false,
+      status: r.isError ? "failed" : "done",
+      decidedBy: null,
+      threadId: i.threadId ?? null,
+    });
+    this.d.repo.audit(actor, r.isError ? "command.failed" : "command.read", run.action, { runId: run.id, via: i.via, summary });
+    this.publish(run);
+    return { status: r.isError ? "failed" : "read", notice: run.notice, text, run };
+  }
+
+  /**
+   * 쓰기 하나. wake 이고 행동이 되돌릴 수 있으면 바로 실행(decided_by wake), 아니면 확인 카드(승인 서비스 propose — 정책 그대로).
+   * 에이전트 쓰기 도구(「오토야」 턴)도 이 길로 온다(wakeWrite).
+   */
+  async runWrite(w: { utterance: string; via: CommandVia; wake: boolean; action: string; proposal: ProposalText; notice?: string; threadId?: string | null }): Promise<CommandOutcome> {
+    const reg = this.d.approvals.action(w.action);
+    if (!reg || reg.kind !== "write") throw new CommandError("bad_request", `선언되지 않은 쓰기 행동: ${w.action}`);
+    const actor = actorOf(w.wake, w.via);
+    const reversible = !!reg.reversible && !!reg.undo;
+    if (w.wake && reversible) return this.execNow(reg, w, actor);
+    return this.ask(reg, w, actor, reversible);
+  }
+
+  /** 「오토야」 + 되돌릴 수 있음: 카드 없이 실행 */
+  private async execNow(reg: Readonly<Registered>, w: Parameters<CommandService["runWrite"]>[0], actor: string): Promise<CommandOutcome> {
+    const { summary, payload } = w.proposal;
+    let out: ExecOutcome;
+    try {
+      out = await reg.execute!(payload);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const notice = `못 했어요 — ${cut(summary, 40)}: ${cut(msg, 80)}`;
+      const run = this.insert({ utterance: w.utterance, via: w.via, wake: true, action: reg.id, kind: "write", summary, notice, args: payload, result: { text: msg }, reversible: true, status: "failed", decidedBy: "wake", threadId: w.threadId ?? null });
+      this.d.repo.audit(actor, "command.failed", reg.id, { runId: run.id, decided_by: "wake", via: w.via, summary, error: cut(msg, 300) });
+      this.publish(run);
+      await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${run.id}`, ref: `command:${run.id}`, glass: notice });
+      return { status: "failed", notice, run };
+    }
+    const notice = w.notice ?? reg.notice?.(payload, out) ?? `${summary} — 했어요`;
+    const run = this.insert({ utterance: w.utterance, via: w.via, wake: true, action: reg.id, kind: "write", summary, notice, args: payload, result: out, reversible: true, status: "done", decidedBy: "wake", threadId: w.threadId ?? null });
+    this.d.repo.audit(actor, "command.executed", reg.id, { runId: run.id, decided_by: "wake", via: w.via, utterance: cut(w.utterance, 200), summary, result: out.text });
+    this.publish(run);
+    await this.tell({
+      kind: "command",
+      title: notice,
+      url: COMMAND_URL,
+      tag: `otto-command-${run.id}`,
+      ref: `command:${run.id}`,
+      actions: [{ action: "undo", title: "되돌리기", post: `/api/commands/${run.id}/undo` }],
+      glass: notice,
+    });
+    return { status: "done", notice, run };
+  }
+
+  /** 확인 카드(되돌릴 수 없는 일, 또는 「오토야」 없이 감지된 쓰기) */
+  private async ask(reg: Readonly<Registered>, w: Parameters<CommandService["runWrite"]>[0], actor: string, reversible: boolean): Promise<CommandOutcome> {
+    const { summary, detail, payload } = w.proposal;
+    let a;
+    try {
+      a = await this.d.approvals.propose({ source: "agent", threadId: w.threadId ?? null, action: reg.id, summary, detail, payload });
+    } catch (e) {
+      if (!(e instanceof ApprovalError)) throw e;
+      const notice = `못 했어요 — ${cut(e.message, 100)}`;
+      const run = this.insert({ utterance: w.utterance, via: w.via, wake: w.wake, action: reg.id, kind: "write", summary, notice, args: payload, result: { text: e.message }, reversible, status: "failed", decidedBy: null, threadId: w.threadId ?? null });
+      this.d.repo.audit(actor, "command.failed", reg.id, { runId: run.id, via: w.via, summary, error: e.message });
+      this.publish(run);
+      return { status: "failed", notice, run };
+    }
+    // 정책 auto_approve 면 승인 서비스가 실행까지 했다
+    const ran = a.status === "auto_approved";
+    const status: RunStatus = ran ? (a.execStatus === "succeeded" ? "done" : "failed") : "asked";
+    const notice = ran ? `${summary} — ${a.execStatus === "succeeded" ? "했어요" : "못 했어요"}` : `확인 카드를 올렸어요 — ${summary}`;
+    const run = this.insert({
+      utterance: w.utterance,
+      via: w.via,
+      wake: w.wake,
+      action: reg.id,
+      kind: "write",
+      summary,
+      notice,
+      args: payload,
+      result: ran ? a.execResult : null,
+      reversible,
+      status,
+      decidedBy: ran ? "policy" : null,
+      approvalId: a.id,
+      threadId: w.threadId ?? null,
+    });
+    this.d.repo.audit(actor, "command.asked", reg.id, { runId: run.id, approvalId: a.id, via: w.via, wake: w.wake, reversible, summary });
+    this.publish(run);
+    return { status, notice, run };
+  }
+
+  /** 되돌리기 하나(알림의 「되돌리기」·API). done 이고 되돌릴 수 있는 것만 */
+  async undo(id: number, actor = "me"): Promise<CommandOutcome> {
+    const run = this.get(id);
+    if (!run) throw new CommandError("not_found", `명령 ${id}번이 없어요`);
+    if (run.status !== "done" || !run.reversible) throw new CommandError("conflict", run.status === "undone" ? "이미 되돌렸어요" : "되돌릴 수 없는 명령이에요");
+    const reg = this.d.approvals.action(run.action);
+    if (!reg?.undo) throw new CommandError("conflict", "되돌리기 함수가 없는 행동이에요");
+    // 동시에 두 번 누르면 하나만(먼저 done → undone 으로 잡는다)
+    const at = this.iso();
+    const claim = this.d.repo.db.prepare("UPDATE command_runs SET status = 'undone', undone_at = ? WHERE id = ? AND status = 'done'").run(at, id);
+    if (!claim.changes) throw new CommandError("conflict", "이미 되돌렸어요");
+    let said: string;
+    try {
+      said = (await reg.undo(run.args, run.result ?? { text: "" })) || "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.d.repo.db.prepare("UPDATE command_runs SET status = 'done', undone_at = NULL WHERE id = ?").run(id);
+      this.d.repo.audit(actor, "command.undo_failed", run.action, { runId: id, error: cut(msg, 300) });
+      throw new CommandError("conflict", `되돌리지 못했어요: ${cut(msg, 120)}`);
+    }
+    const notice = `되돌렸어요 — ${run.notice.replace(/\s*(넣었어요|만들었어요|했어요)$/, "") || run.summary}`;
+    this.d.repo.db.prepare("UPDATE command_runs SET undo_json = ? WHERE id = ?").run(JSON.stringify({ text: said || notice, at }), id);
+    this.d.repo.audit(actor, "command.undone", run.action, { runId: id, decided_by: actor, summary: run.summary });
+    const after = this.get(id)!;
+    this.publish(after);
+    await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${id}`, ref: `command:${id}:undone`, glass: notice });
+    return { status: "undone", notice, run: after };
+  }
+
+  /** 「오토야 취소」·「오토야 되돌려」: 가장 최근 done(되돌릴 수 있는 것) 하나 */
+  async undoLast(actor = "wake"): Promise<CommandOutcome> {
+    const r = this.d.repo.db.prepare("SELECT id FROM command_runs WHERE status = 'done' AND reversible = 1 ORDER BY created_at DESC, id DESC LIMIT 1").get() as { id: number } | undefined;
+    if (!r) return { status: "nothing", notice: "되돌릴 명령이 없어요" };
+    return this.undo(r.id, actor);
+  }
+
+  /** 에이전트 쓰기 도구(「오토야」 턴) → 바로 실행 또는 확인 카드. 도구 결과 글로 돌려준다 */
+  async wakeWrite(action: string, p: ProposalText, c: { threadId: string; wake: WakeContext }): Promise<ToolResult | null> {
+    const reg = this.d.approvals.action(action);
+    if (!reg || reg.kind !== "write") return null;
+    const r = await this.runWrite({ utterance: c.wake.utterance, via: c.wake.via, wake: true, action, proposal: p, threadId: c.threadId });
+    const t = (s: string, isError = false) => ({ content: [{ type: "text" as const, text: s }], ...(isError ? { isError } : {}) });
+    if (r.status === "done") return t(`「오토야」 명령이라 바로 실행했어요(되돌리기는 결과 알림에): ${r.run?.result?.text ?? r.notice}`);
+    if (r.status === "asked") return t(`되돌릴 수 없는 일이라 확인 카드를 올렸어요(아직 실행 안 됨): ${p.summary}`);
+    return t(r.notice, r.status === "failed");
+  }
+
+  private async tell(i: NotifyInput): Promise<void> {
+    try {
+      await this.d.notify.notify(i);
+    } catch (e) {
+      this.d.log?.(`명령 결과 알림 실패: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+}

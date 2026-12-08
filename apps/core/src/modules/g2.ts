@@ -21,7 +21,7 @@ import { DICTATE_PATH } from "../dictate.ts";
 import { AudD } from "../g2/audd.ts";
 import { finalWithFallback } from "../g2/captions.ts";
 import { DEADLINE_SCENE, DeadlineReminder } from "../g2/deadline.ts";
-import { commandSource, kst, makeAnswerer } from "../g2/hint-command.ts";
+import { commandLike, commandSource, kst, makeAnswerer } from "../g2/hint-command.ts";
 import { GOOGLE_READS, infoSource, makeFinder } from "../g2/hint-info.ts";
 import { keypointSource } from "../g2/hint-keypoint.ts";
 import { personSource } from "../g2/hint-person.ts";
@@ -31,7 +31,7 @@ import { HudService, type CalItem } from "../g2/hud.ts";
 import { KakaoLocal } from "../g2/kakao.ts";
 import { LEAVE_SCENE, LeaveWatcher } from "../g2/leave.ts";
 import { G2OttoBridge } from "../g2/otto-bridge.ts";
-import { G2Service, WEB_MIC_PATH } from "../g2/service.ts";
+import { G2Service, WEB_MIC_ID, WEB_MIC_PATH } from "../g2/service.ts";
 import { SileroModel, SileroStream, type Region } from "../g2/silero.ts";
 import { SongFinder } from "../g2/song.ts";
 import { SonioxStream } from "../g2/soniox.ts";
@@ -130,12 +130,36 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         ? new G2OttoBridge({
             repo,
             bus,
-            runtime: { send: (t, text) => agent.core().runtime.send(t, text), isBusy: (id) => agent.core().runtime.isBusy(id) },
+            runtime: { send: (t, text, o) => agent.core().runtime.send(t, text, o?.wake ? { wake: o.wake } : {}), isBusy: (id) => agent.core().runtime.isBusy(id) },
             hint: (d, title, quote, key) => g2?.ottoHint(d, title, quote, key),
             ...(hasModel ? { ask: askG2 } : {}),
             log,
           })
         : null;
+      // 「오토야」 말 명령(U29): 「오토야」로 시작한 말은 말 명령 서비스(commands 모듈 — 이 뒤에 붙음, 부를 때 찾는다)가 먼저 —
+      // 규칙으로 읽으면 바로 실행(결과 HUD 는 알림 엔진이 안경 입구로)·되돌릴 수 없는 일은 확인 카드, 못 읽으면 OTTO 대화 「오토야」 턴(쓰기 바로 실행).
+      // 부름이 뒤에 있거나 맨 「오토,」로 연 말은 보통 OTTO 대화(쓰기는 승인 카드).
+      const viaOf = (d: string) => (d === WEB_MIC_ID ? ("phone" as const) : ("glass" as const));
+      const toOtto = async (d: string, text: string) => {
+        const commands = ctx.services.get("commands");
+        if (!commands || !commandLike(text)?.startsWithWake) return bridge?.send(d, text);
+        const via = viaOf(d);
+        try {
+          const r = await commands.handle({ text, via, wake: true });
+          if (r.status === "unknown" || r.status === "agent") return bridge?.send(d, text, { wake: { utterance: text, via } });
+          // done·undone 은 알림 엔진이 안경 HUD 로 보냈다. 그 밖(확인 카드·읽기·실패·되돌릴 것 없음)은 여기서 한 줄
+          if (r.status !== "done" && r.status !== "undone" && r.notice) g2?.ottoHint(d, r.notice, text, `cmd:${r.run?.id ?? Date.now()}:${r.status}`);
+        } catch (e) {
+          g2?.ottoHint(d, `못 했어요 — ${e instanceof Error ? e.message : String(e)}`.slice(0, 50), text, `cmd:fail:${Date.now()}`);
+        }
+      };
+      // 부름 없이 감지된 부탁: 쓰기면 확인 카드(모모 그대로) 한 줄, 읽기·못 읽음은 답 찾기로
+      const heardCommand = async (d: string, request: string): Promise<string | null> => {
+        const commands = ctx.services.get("commands");
+        if (!commands) return null;
+        const r = await commands.handle({ text: request, via: viaOf(d), wake: false });
+        return r.status === "asked" || r.status === "failed" ? r.notice : null;
+      };
       const mineLookup = (prefix: string) => async (question: string, context: string) => {
         const a = await answer!({ request: `${prefix} ${question}`, transcript: context, events: events(), facts: recall(question), now: kst(Date.now()) });
         return a && !/못\s*찾/.test(a) ? a : null;
@@ -162,7 +186,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
                 ? [questionSource({ ask: askG2, lookup: mineLookup("(대화 중 누가 물은 말 — 사용자의 일정·메일·문서·기억에서 찾아 답만 한 줄로, 못 찾으면 「못 찾음」)"), nowText: (ms: number) => kst(ms) })]
                 : []),
               ...(!off(env.OTTO_G2_COMMAND)
-                ? [commandSource({ ask: askG2, answer, recall, events, ...(bridge ? { otto: (d: string, text: string) => void bridge.send(d, text) } : {}) })]
+                ? [commandSource({ ask: askG2, answer, recall, events, command: heardCommand, ...(bridge ? { otto: (d: string, text: string) => void toOtto(d, text) } : {}) })]
                 : []),
             ]
           : [];

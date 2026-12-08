@@ -11,7 +11,7 @@ import { Hono } from "hono";
 import { askOnce } from "../agent/ask.ts";
 import { memoryTools, MEMORY_GROUP } from "../agent/memory-tools.ts";
 import { modelFor } from "../agent/models.ts";
-import { ToolRegistry } from "../agent/registry.ts";
+import { ToolRegistry, type WakeWriter } from "../agent/registry.ts";
 import { agentDirs, AgentRuntime, childEnv, promptHash } from "../agent/runtime.ts";
 import type { QueryFn } from "../agent/session.ts";
 import { chatRoutes } from "../api/chat.ts";
@@ -62,7 +62,9 @@ export class AgentService {
       ? (system: string, prompt: string) => askOnce({ model: modelFor(cfg, "working"), cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir), timeoutMs: 180_000 }, system, prompt)
       : null;
     const line = new OttoLine({ repo, bus, ask, promptHash: promptHash(cfg, this.tools), backupDir: path.join(cfg.dataDir, "backups"), log });
-    const runtime = new AgentRuntime({ cfg, repo, bus, memory: this.memory, queryFn: this.queryFn, tools: this.tools, approvals, line, facts: this.facts });
+    // 「오토야」 턴의 쓰기(U29): 말 명령 서비스(commands 모듈 — agent 뒤에 붙음)를 부를 때 찾는다. 없으면 보통 승인 카드
+    const wakeWrite: WakeWriter = async (action, p, c) => (await this.ctx.services.get("commands")?.wakeWrite(action, p, c)) ?? null;
+    const runtime = new AgentRuntime({ cfg, repo, bus, memory: this.memory, queryFn: this.queryFn, tools: this.tools, approvals, line, facts: this.facts, wakeWrite });
     const consolidator = new Consolidator({ repo, bus, facts: this.facts, line, ask, threadId: line.threadId, isBusy: () => runtime.isBusy(line.threadId), log });
     this.built = { runtime, line, consolidator };
     return this.built;
