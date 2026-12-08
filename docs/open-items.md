@@ -283,7 +283,7 @@
 - 탭 링크 기억 · 작업실 규칙(다른 탭에서 누르면 마지막 작업실 주소, 이미 작업실이면 #/workshop/projects)을 모모 「공간별 마지막 자리」처럼 다섯 탭 모두에 적용(localStorage otto.tabLast), 작업실만 첫 화면이 목록 · 모모에서 사용자가 요청해 쓰던 동작을 잃지 않으려고. 다른 탭도 「한 번 더 누르면 첫 화면」.
 - 작업실 첫 주소 · #/workshop 은 #/workshop/projects 로 옮겨 적는다(목록 = 깊이 0) · 「다시 누르면 목록」의 목록 주소를 하나로.
 - 세션 주소 · U16 sessions.tsx 꼴 #/sessions/<호스트>/<세션>(/docs/…) 를 그대로 받아 작업실 탭에 둔다(깊이 1) · path-links·sessions 가 이미 이 꼴을 쓴다. U35a 계획의 #/workshop/session/:id 로 바꿀지는 U41 이 세션 화면을 조립할 때 정한다(바꾸면 sessionHash·docsHash·nav 세 곳).
-- 모모 꼴 주소 옮겨 적기 · #/cc→#/workshop/projects, #/cc/usage·#/cc/drafts(/id)→작업실 같은 자리, #/g2…→#/heard, #/nanalog…→#/records, #/tasks…→작업실 목록, #/news·#/approvals·#/t/·#/c/·#/memory·#/youtube→#/today · core 가 아직 모모 꼴 알림 주소(/#/approvals·/#/cc/approvals·/#/g2/device·/#/news·/#/t/ 등)를 내서. core 쪽 주소를 OTTO 꼴로 바꾸는 것은 그 알림을 가진 단위(U30·U31·U43 등) 몫.
+- (닫음, F1-6) 모모 꼴 주소 옮겨 적기 · #/cc→#/workshop/projects, #/cc/usage·#/cc/drafts(/id)→작업실 같은 자리, #/g2…→#/heard, #/nanalog…→#/records, #/tasks…→작업실 목록, #/news·#/approvals·#/t/·#/c/·#/memory·#/youtube→#/today · core 가 아직 모모 꼴 알림 주소(/#/approvals·/#/cc/approvals·/#/g2/device·/#/news·/#/t/ 등)를 내서. core 쪽 주소를 OTTO 꼴로 바꾸는 것은 그 알림을 가진 단위(U30·U31·U43 등) 몫.
 - 입력칸이 붙는 화면 · 탭 화면 모두(깊이 1 포함), 설정·코드 세션 화면은 뺌 · 세션 화면은 코드 세션에 보내는 제 입력창이 있어 둘이면 헷갈린다. 설정은 탭이 아니다.
 - 시트 열림 약속 · window CustomEvent "otto:chat-sheet", detail {text?, threadId?, context: {tab, screen}} — ask-bar.tsx openChatSheet·onChatSheet·sendAsk. 화면 id 는 nav.ts screenOf(「탭/조각…」, 세션 「workshop/session/<호스트>/<세션>」, 「settings/<묶음>」) · U18 시트와 U42b 「#이름」 갈래가 기댈 한 곳.
 - ⌘K 지난 대화 · 주소가 아니라 시트로 연다(PaletteAction {type:"thread", id} → openChatSheet threadId) · OTTO 대화는 시트 안이라 따로 연 대화 주소(#/c/<id>)가 없다. 묶음 순서는 지난 대화 · 세션 · 화면 · 하기.
@@ -440,7 +440,7 @@
 ## U43(2026-12-08) — 들은 것 탭 1(화면 복사)
 
 - 들은 것 주소 · 첫 화면 `#/heard`(하루 대화 줄), 날 `#/heard/talks/day/<날짜>`, 상세 `#/heard/talks/<번호>`, 모든 대화 `#/heard/talks`, 원문 `#/heard/talks/raw`, 안 칸 `#/heard/hints|sounds|voices|device|live` · U17 nav.test 가 이미 `#/heard/talks/day/…` 꼴을 기대했고, 모모 `?all=1` 은 탭 경로가 query 를 안 받아 조각(`talks`)으로 바꿨다.
-- 모모 꼴 `#/g2…` · core 알림·북마크가 아직 이 꼴을 낸다 → nav.ts legacyG2Hash 가 `#/heard…` 로 옮겨 적는다(모르는 하위는 첫 화면). core 알림 주소를 바꾸는 것은 뒤 단위.
+- (닫음, F1-6) 모모 꼴 `#/g2…` · core 알림·북마크가 아직 이 꼴을 낸다 → nav.ts legacyG2Hash 가 `#/heard…` 로 옮겨 적는다(모르는 하위는 첫 화면). core 알림 주소를 바꾸는 것은 뒤 단위.
 - 홈 틀 css · 모모 home.css(1,021줄)는 오늘 화면(U35a) 몫이라 들은 것이 쓰는 규칙(hsec·hr·hband·home__col/date/say/foot·sp)만 heard-home.css 로 떼었다 · U35a 가 home.css 를 들여와도 같은 규칙이 겹칠 뿐 충돌은 없다(합칠 때 한쪽으로 모을 수 있다).
 - glance·today-model·home-lines 의 들은 것 함수 · talk-lines.ts 로 떼었다(talkWhen·talkLine·g2StateText·SayPart·sayText) · U35a 가 glance 를 다시 짜도 들은 것이 안 깨지게. insights.ts·insights-view.tsx·chat-parts.tsx·dictate*(받아쓰기 단추)는 모모 그대로 복사(이 화면이 import 해서).
 - App 과 이벤트 · 모모 App 의 talkKey·refreshKey 상태를 HeardScreen 안으로 옮기고, App 은 core 이벤트(talk.card_updated·g2.*)를 window `otto:heard` 로 알리기만 한다(heard-screen.tsx heardEvent) · App 이 들은 것 상태를 안 갖고, 이 화면이 열려 있을 때만 다시 읽는다.
@@ -449,7 +449,7 @@
 - (고침) 화면 css · talks.css·talks-day.css 를 모모는 main.tsx 에서 import 했는데 복사 때 빠졌다 → talks-day.tsx 가 talks.css·talks-day.css 를(모모 순서 그대로), talks-view.tsx 가 talks.css 를 import · 화면이 자기 css 를 들고 다니게(main.tsx 에 두지 않음 — U16 줄). build.test 가 묶음 css 에 .tkl-glass·.tkl-more__btn·.tk-item__guess·.tks-all·.glv-head·.hsec 이 있는지 본다.
 - (고침) 사용자 이름 · 시험 자료는 가짜 이름(「랙 정리는 길동」), 화면 글 「(이름) 것만」→「내 것만」, 주석 속 「(이름) …」 인용은 「사용자」로(U04·U16 과 같은 기준: 옮긴 파일의 주석·시험 이름·자료에 실제 이름을 두지 않는다. 남의 단위 파일은 그 단위가). 목소리 칸 기본 이름 BASE_NAMES 는 ["나", "모름"] · core g2/voices.ts 는 본인 이름을 정하지 않고 붙인 글을 labels.json 에 그대로 둔다 — talk-insights 프롬프트의 안경 주인("나")과 같은 말로. 이어받은 모모 labels.json 의 본인 이름은 data.names 로 그대로 보이고, 고르면 바뀐다(코드는 건드리지 않음).
 - (고침) 옛 주소 · talks-day 의 기기 링크를 `${HEARD_HASH}/device` 로, g2-*·g2-live.css·api.ts 머리 주석의 #/g2/… 를 #/heard/… 로 · legacyG2Hash 는 core 알림·북마크용으로만 남는다.
-- (열림 → U44) 대화 목록 API 없음 · 첫 화면·모든 대화·날 화면이 부르는 /api/talks/days·/api/talks/day/<날짜>·/api/talks/cards(/:id) 가 OTTO core 에 없다(U14 줄 199: 모모 api/talks 는 talk-cards 에 묶여 옮기지 않음, U27 은 /talks/:id/candidates·project 만). 첫 화면은 U44(첫 화면 개편 — 오늘 대화 목록)가 core 목록 API 와 함께 다시 짤 때까지 하루 대화 줄 자료가 없다. 그동안의 동작(정함) · 빈 안내를 따로 두지 않고 모모의 옛 core 물러남을 그대로 쓴다: days 404 → dayGate → 모든 대화(TalkRecord) → cards 404 → talkGate → 대화 정리 목록(insights-view TalksList, /api/insights/talks — U14 core 에 있음), 대화 상세도 cards/:id 404 → /api/insights/talks/:id · 오류 화면이 아니라 받아쓴 대화 정리가 보이고, 게이트가 404 를 기억해 다시 부르지 않는다. 안 칸(hints·sounds·voices·device·live)은 core 경로가 있다.
+- (닫음, F1-4) 대화 목록 API 없음 · 첫 화면·모든 대화·날 화면이 부르는 /api/talks/days·/api/talks/day/<날짜>·/api/talks/cards(/:id) 가 OTTO core 에 없다(U14 줄 199: 모모 api/talks 는 talk-cards 에 묶여 옮기지 않음, U27 은 /talks/:id/candidates·project 만). 첫 화면은 U44(첫 화면 개편 — 오늘 대화 목록)가 core 목록 API 와 함께 다시 짤 때까지 하루 대화 줄 자료가 없다. 그동안의 동작(정함) · 빈 안내를 따로 두지 않고 모모의 옛 core 물러남을 그대로 쓴다: days 404 → dayGate → 모든 대화(TalkRecord) → cards 404 → talkGate → 대화 정리 목록(insights-view TalksList, /api/insights/talks — U14 core 에 있음), 대화 상세도 cards/:id 404 → /api/insights/talks/:id · 오류 화면이 아니라 받아쓴 대화 정리가 보이고, 게이트가 404 를 기억해 다시 부르지 않는다. 안 칸(hints·sounds·voices·device·live)은 core 경로가 있다.
 - (열림 → U41) 화면 안 토스트 · live-toasts.ts(sessionToast·approvalToast)와 시험은 옮겼지만 부르는 곳이 아직 없다(모모는 App 이 SSE 의 세션·승인 이벤트에서 부름). 세션 화면을 조립하는 U41 이 App 이벤트 처리(session.*·approval.created)에 붙이고 href 를 작업실 주소로 맞춘다.
 
 ## U47(2026-12-08) — Google 시트·문서 → OTTO 기록 가져오기
@@ -643,7 +643,7 @@
 
 - 옮긴 것 · 모모 cc-screen 의 screen·session-view·session-header·composer·transcript·live·live-band·use-live·use-session·cc-list·cc-home-model·approvals-pane·model-sheet·mode-sheet·effort-sheet·session-sheets·session-strip·broadcast·ended·update·side-resizer·open-timing·use-commands·slash·slash-list·toolbar·cc-start·terminal-tab·cc-screen.css, 웹 cc.ts·new-session.tsx 와 시험(screen·composer·chat-room·ask-card·pending-reply·redo·situation·workspace·slash·effort-sheet·model-sheet·mode-sheet·live·cc-home-model·open-timing·update·cc) · turn·turns·list-model·project-icon·ask-sheet·term-keys·terminal-screen 은 U40 이 이미 옮겨 다시 복사하지 않음. cc-screen 시험 파일 30개(모모 28개).
 - 옮기지 않은 것 · 웹 session-detail.tsx·session-manage.tsx · 모모에서도 「한눈에」에서 연 세션만 쓰던 옛 상세 화면이고 OTTO 는 모든 세션을 작업실 세션 화면(CcScreen)으로 연다. 이름 바꾸기·종료는 session-sheets 가 맡는다. 시험도 없었다.
-- 세션 주소 · #/workshop/session/<호스트>/<세션>(/docs/<경로>) 가 정식 주소(nav.ts sessionHash·docsHash·SESSION_HASH_PREFIX). 모모 꼴 #/sessions/… 는 parseHash 가 같은 자리로 옮겨 적는다(canonical) · 작업실 탭 안 주소로 맞추고, core push(apps/core/src/push/service.ts sessionUrl)·옛 북마크가 아직 #/sessions/ 를 내도 열리게. core push 주소는 바꾸지 않았다(옮겨 적기로 충분 — 바꾸려면 push 시험과 같이).
+- (닫음, F1-6) 세션 주소 · #/workshop/session/<호스트>/<세션>(/docs/<경로>) 가 정식 주소(nav.ts sessionHash·docsHash·SESSION_HASH_PREFIX). 모모 꼴 #/sessions/… 는 parseHash 가 같은 자리로 옮겨 적는다(canonical) · 작업실 탭 안 주소로 맞추고, core push(apps/core/src/push/service.ts sessionUrl)·옛 북마크가 아직 #/sessions/ 를 내도 열리게. core push 주소는 바꾸지 않았다(옮겨 적기로 충분 — 바꾸려면 push 시험과 같이).
 - 작업실 칸 주소 · #/workshop/sessions = 모모 #/cc(넓은 화면은 가장 오래 밀린 일의 세션을 바로 연다 — cc-start, 폰은 세션 목록 화면 전체), #/workshop/approvals 승인함(?card=<id>), #/workshop/usage, #/workshop/drafts(/<id>), #/workshop/aside(…) 맡긴 일. 모모 #/cc → #/workshop/sessions, #/cc/approvals → #/workshop/approvals 로 옮겨 적음(U17 은 둘 다 프로젝트 목록으로 보냈음).
 - 작업실 첫 화면 #/workshop/projects · U42b(프로젝트 목록)가 오기 전까지 세션 목록(cc-list)을 화면 전체로 보인다 · 작업실 탭을 다시 누르면 오는 자리라 cc-start 처럼 세션으로 바로 넘기지 않게(넘기면 「한 번 더 누르면 목록」 규칙이 깨짐). U42b 가 이 칸을 프로젝트 목록으로 바꾼다(workshop.tsx WorkshopScreen 의 projects 갈래).
 - 조립 자리 · 작업실 화면은 workshop.tsx(workshopPane·WorkshopScreen·WorkshopList·workshopSideList·workshopBare), App 은 자료(세션·호스트·터미널·기다리는 승인)·새 세션 창·터미널 창(ShellDock)·이벤트만 든다. Frame 에 bare(앱 머리줄 빼기)를 더했다 — 세션 화면은 늘, 넓은 화면 코드 칸은 세션 머리가 맨 위(모모 12-01).
@@ -914,12 +914,12 @@
 - 안 옮긴 것 · 모모 news-feed.test 의 「대화 오른쪽 이 대화 칸(ConvSide·madeIn)」 시험 — OTTO 에는 대화 주소·오른쪽 칸이 없고 대화 시트(U18)가 맡는다.
 - 갈 곳 없는 승인 · 모모는 다른 대화의 승인이면 #/c/<id> 로 갔지만 OTTO 에는 대화 주소가 없어 가로 카드가 갈 곳 없음(누르면 아래 목록을 편다). 줄의 기본 갈 곳은 #/settings/news.
 - 「이걸로 대화」 · continueReport 로 새 대화를 만들고 대화 시트 열기 이벤트(openChatSheet {threadId})를 낸다.
-- 알림 주소 · core push 가 아직 내는 #/news 는 nav.ts 가 #/today 로 옮겨 적는다(바꾸지 않음). 소식 알림이 설정 안 소식으로 가야 하면 core 알림 주소와 nav 옮김을 함께 바꿀 것.
+- (닫음, F1-6) 알림 주소 · core push 가 아직 내는 #/news 는 nav.ts 가 #/today 로 옮겨 적는다(바꾸지 않음). 소식 알림이 설정 안 소식으로 가야 하면 core 알림 주소와 nav 옮김을 함께 바꿀 것.
 
 ## U44(2026-12-08) — 들은 것 탭 2: 첫 화면 개편·명령 결과 되돌리기·회의록 권함·후보함
 
 - 첫 화면 자리 · `#/heard`(날짜 없음)만 새 첫 화면(apps/web/src/heard/heard-home.tsx HeardHome). `#/heard/talks/day/<날짜>`는 U43 TalkDayView 그대로 · frame 「들은 것 탭 첫 화면」만 다시 짜는 범위라서. U43 의 「days 404 → 모든 대화로 물러남」은 첫 화면에서 쓰지 않는다(오늘 대화는 있는 API 로 읽음).
-- 오늘 대화 목록 API · 새 core 목록 API 를 만들지 않고 GET /api/insights/talks?from=<오늘>&to=<오늘>(U14 — 대화 묶음 정리 목록)을 쓴다. 줄은 talk-lines.ts talkWhen·talkLine, 누르면 #/heard/talks/<묶음 번호> · 대화 상세·후보함·회의록이 모두 같은 묶음 번호를 쓴다. /api/talks/days·cards(모모 talk-cards)는 계속 없음(U43 열림 줄 — 날짜 화면은 여전히 물러남 동작).
+- (닫음, F1-4) 오늘 대화 목록 API · 새 core 목록 API 를 만들지 않고 GET /api/insights/talks?from=<오늘>&to=<오늘>(U14 — 대화 묶음 정리 목록)을 쓴다. 줄은 talk-lines.ts talkWhen·talkLine, 누르면 #/heard/talks/<묶음 번호> · 대화 상세·후보함·회의록이 모두 같은 묶음 번호를 쓴다. /api/talks/days·cards(모모 talk-cards)는 계속 없음(U43 열림 줄 — 날짜 화면은 여전히 물러남 동작).
 - 듣는 중 판단 · ① 이 기기 폰 마이크 on·busy·starting ② /api/g2/live 기기의 micOn≠false 이고 마지막 소리가 30초 안 ③ /api/today g2.state=listening 가운데 하나 · core today.ts g2Brief·g2-live.ts micText 와 같은 30초 기준. 첫 화면은 /api/g2/live SSE 를 늘 붙인다(core 는 보는 사람이 있을 때만 내보냄 — 열려 있는 동안만).
 - 듣는 중 화면 · 「지금 듣는 중 — 실시간 전체 보기」 줄 · 폰 마이크 단추(켜져 있을 때 — 멈추기·대체) · 자막 끝 6줄(CAPTIONS_SHOWN)+말하는 중 · 요점(recap·지금 상황) · 힌트 끝 2개. 자막 전체·회의록 스위치·영어 답 표현은 #/heard/live(모모 그대로) · 첫 화면은 한눈에, 깊이는 실시간 보기에.
 - 켜기 단추 · 기기 고르기(안경·폰·바깥 마이크, 마지막 고른 것 localStorage otto.heard.mic, 처음은 안경) + 「켜기」. 폰은 이 기기 마이크를 바로 켜고(phoneMic.start), 안경·바깥 마이크는 웹에서 켤 길이 없어 기기 칸(#/heard/device — 연결·연결 번호 허용)으로 간다 · 안경 마이크는 플러그인이, 바깥 도구는 그 도구가 켠다(모모 docs/external-mic.md). 웹에서 기기에 「켜」를 보내는 규약은 없음 — 만들면 같은 단추가 그 API 를 부르게.
@@ -932,8 +932,8 @@
 - 입력칸·대화 시트의 「오토야 …」(U29 「어느 쪽을 입력칸이 쓸지는 U44」) · 시트가 열릴 때 글이 「오토야」로 시작하면(isWakeText — core WAKE_HEAD 의 한글 꼴: 오토야·오토 야·오토아·오토님, 앞 「어」 허용) 먼저 POST /api/commands {text, via:"input", wake:true}. 읽었으면(done·undone·asked·failed·read·nothing) 대화를 만들지 않고 결과 몸(보낸 글 · 결과 줄과 「되돌리기」 · 읽기 답 · 「대화로 이어 가기」 = 빈 새 대화). unknown·agent·API 실패면 그 글을 대화로(core api/chat.ts 가 wake 턴 — 쓰기 바로 실행) · 흔한 말은 모델 없이 빠르고, 나머지도 같은 판단. 대화 안 입력창에서 「오토야 …」를 보낸 것은 규칙을 거치지 않고 그대로 대화 턴(wake) — 그 턴에서 바로 실행된 명령은 command.run(threadId = 이 대화)으로 대화 위 결과 줄(최근 5개)에 붙는다.
 - 서비스 워커 · public/push-sw.js 가 payload actions(최대 2개)를 알림 단추로 달고 data.actions 에 post 를 남긴다. notificationclick 의 event.action 이 그 동작이면 post 를 POST(credentials same-origin)로 부르고, 성공하면 창을 열지 않음 · 실패(로그인 만료·서버 안 닿음)면 알림 주소(/#/heard)를 연다 — 거기 결과 줄에서 다시 누를 수 있다. 같은 출처 /api/ 아래 주소만 부른다. 되돌림 알림(「되돌렸어요 — …」)은 core 가 따로 보낸다(U29).
 - (가설) iOS 홈 화면 앱 · iOS Safari 웹 푸시는 알림 동작 단추를 그리지 않는 것으로 안다(확인 안 함) — 그때는 본문을 누르면 들은 것 첫 화면의 명령 결과 줄로 가서 되돌린다. 실기기에서 확인할 것.
-- (열림) 「할 일로 올리기」(/api/insights/talks/:id/todos/:n — Google 할 일 승인 카드) · U27 은 「U44 가 후보함으로 바꾸면 지운다」고 했으나 대화 상세는 아직 insights-view TalkInsightDetail(모모 그대로)이 그 단추를 그린다. 이번 단위는 상세 아래에 후보함을 더하는 데까지 — 단추와 경로를 지우는 것은 대화 상세를 다시 짤 때(후보함만 남기고 지움, U14 시험 함께 고침).
-- (열림) talks-view 의 「나날로그가 열릴 때 「모모에서 온 후보」」 문구 · 모모 talk-cards 카드 상세(TalkOpenCard)에서만 쓰이고 OTTO core 에는 cards API 가 없어 그려지지 않는다 — 카드 상세를 지울 때 함께.
+- (닫음, F1-4) 「할 일로 올리기」(/api/insights/talks/:id/todos/:n — Google 할 일 승인 카드) · U27 은 「U44 가 후보함으로 바꾸면 지운다」고 했으나 대화 상세는 아직 insights-view TalkInsightDetail(모모 그대로)이 그 단추를 그린다. 이번 단위는 상세 아래에 후보함을 더하는 데까지 — 단추와 경로를 지우는 것은 대화 상세를 다시 짤 때(후보함만 남기고 지움, U14 시험 함께 고침).
+- (닫음, F1-4) talks-view 의 「나날로그가 열릴 때 「모모에서 온 후보」」 문구 · 모모 talk-cards 카드 상세(TalkOpenCard)에서만 쓰이고 OTTO core 에는 cards API 가 없어 그려지지 않는다 — 카드 상세를 지울 때 함께.
 
 ## U36b(2026-12-08) — 계획 탭 2: 돌아보기 화면
 
@@ -968,3 +968,80 @@
 - 결과 칸 · migration.md §2·§6 표에 「결과(U49 확인)」 칸. §2 는 줄마다 대표 파일이 OTTO 에 있는지 보고(스크래치 스크립트) 옮김/다시 짬/안 옮김과 자리를 적음, §6 은 결정마다 시험·모듈 근거.
 - grep 시험 자리 · scripts/cutover/cutover-doc.test.ts(launchctl bootstrap/load·cloudflared tunnel route — .md 제외, 규칙 시험 두 파일 제외). 명령 이름은 시험 안에서 조각을 이어 만든다 · apps/core/src/repo-rules.test.ts 가 scripts/ 도 훑어 시험 글자에 걸리기 때문.
 - (열림) apps/g2/src/main.ts 의 `VITE_MOMO_G2_URL`·`__momoServer` 이름이 모모 그대로 · 기본 주소는 otto-api 라 바꿔치기에는 문제 없음. 이름 바꾸기는 안경 단위가 할 때.
+
+## F1-1(2026-12-08) — 계획 탭: 목표 고치기·지우기·내려놓기, 인생 손 고침, 다가오는 해 목표
+
+정해 둔 기본값(사용자에게 묻지 않고 정함 — advisor 검토에서 판단받는다).
+
+- 바로잡음 · U36 「인생 덩어리 … 손으로 고치는 칸은 두지 않음 — 인터뷰로만」은 vision 「사용자가 고친다」·frame 「틀리면 고친다」·O-17 과 어긋나 이 단위에서 뒤집었다. 인생 덩어리에 「손으로 고치기」(비었으면 「직접 쓰기」)를 두고 PUT /api/plan/life 로 통째 저장. 인터뷰 단추는 그대로 둔다.
+- 목표 고치기 자리 · 목표 줄 오른쪽 연필 단추(아이콘만, title 「<목표> 고치기」) → 줄 아래 고치기 칸. 한 번에 한 목표만 연다(화면 상태 edit 하나).
+- 고치기 칸 · 글(한 줄) · 세는 법 한 줄(지금 설명) · 목표 숫자(셀 수 있을 때) · 「셀 수 없음(체크로)」↔「다시 세기로」 · 위 목표 칩(바로 위 층의 진행 중 목표 + 지금 묶인 것, 누르면 묶기·다시 누르면 풀기) · 「저장」「그만」「내려놓기」「지우기」. source·거르기를 바꾸는 칸은 두지 않음(U36 더하기와 같은 규칙 — 글을 다시 쓰면 초안이 다시 잡는다).
+- 글을 고치면 · 「저장」 대신 「세는 법 보기」 → POST /plan/measure/draft(그 목표 층) → 확인 줄 「OTTO 글이 바뀌어 다시 잡았어요. 이렇게 셀게요: …」(숫자 고치기·체크로) → 「맞아요」 때만 PATCH {text, measure(바뀌었으면), parentId(바뀌었으면)}. 글이 바뀌면 옛 세는 법이 그 글과 안 맞을 수 있어 확인 없이 저장하지 않는다(완료 기준 「글이 바뀌면 세는 법 다시 확인」). 앞뒤 빈칸만 바뀐 것은 바뀐 것으로 보지 않음(core 도 trim).
+- 보내는 몸 · 바뀐 칸만(plan-model editPatch). 아무것도 안 바뀌었으면 API 를 부르지 않고 칸을 닫는다.
+- 내려놓기 · 확인 없이 바로 PATCH {status:"dropped"} — 지우는 것이 아니라 기록이 남고(돌아보기·목록 status=dropped), 한눈(active·done)에서만 빠진다. 되살리는 단추는 이번엔 없음(GET /plan/goals?status=dropped 로는 보임 — 써 보며 필요하면 더함).
+- 지우기 · 두 번 누름: 처음 누르면 「지우면 되돌릴 수 없어요. 묶인 할 일은 떼어져요. 한 번 더 누르면 지워요.」 + 단추 글 「정말 지우기」, 다시 누르면 DELETE. 글을 고치면 물음은 풀린다. 브라우저 confirm 창은 쓰지 않음(DOM 없는 시험·폰 앱 모양).
+- 실패 · 고치기·내려놓기·지우기 API 가 실패하면 칸을 그대로 두고(바쁨 풀기) 앱 오류 알림(onError).
+- 인생 손 고침 칸 · 방향(textarea) + 영역(이름·모습 입력, 빼기, 「영역 더하기」 — 12개까지, core 상한). 숫자 칸 없음(core LifeSchema strict 그대로). 저장 몸은 글을 다듬고 이름·모습이 모두 빈 줄은 뺀다. 모습만 있고 이름이 빈 줄이 있으면 「영역 이름을 적어 주세요」를 보이고 저장 단추를 막는다(core 400 을 미리).
+- 다가오는 해(core) · GET /api/plan 에 upcoming: { year?: {period, goals, cap, count, overCap} }. year 는 그 날(기본 오늘 KST)이 12월이거나, 다음 해 year 목표(active·done)가 이미 있을 때만 준다 · 연말 인터뷰(U33 — 12월이면 다음 해)가 만드는 목표가 「올해」에 안 보이던 빈 곳(O-08 「2027 계획」). 12월에는 비어 있어도 주어 화면이 다음 해 목표를 손으로 더할 자리가 된다. 다음 해 월·주 목표는 넣지 않음(인터뷰가 만들지 않고, 12월에 1월 목표를 미리 세우는 흐름은 아직 없음).
+- 다가오는 해(화면) · 덩어리 차례 이번 주 → 이번 달 → 올해 → 「2027년」(core 가 줄 때만) → 인생. 머리 글 「2027년」 + 작은 글 「다가오는 해」, 개수 없음, 돌아보기 단추 없음(돌아보기 API 가 주·달만). 처음 펼침은 주 + (다가오는 해에 목표가 있으면) 다가오는 해 — 인터뷰 확정 뒤 「계획 보기」로 오면 바로 보이게. 더하기는 층 year + date 그 해 1/1. 목표 고치기·내려놓기·지우기는 다른 덩어리와 같다.
+- 건드리지 않은 것 · plan/measure.ts·modules/plan.ts·plan/interview.ts(F1-2·F1-3 몫), 오늘 탭 사다리(levels 만 읽음 — upcoming 은 안 봄).
+
+## F1-2(2026-12-08) — 세는 법 규칙: 「쓰기」는 지출 아님·N편 글·일기 매일
+
+- 지출 source 는 금액·「원」·지출 낱말(지출·소비·식비 등 카테고리·아끼·절약·용돈·생활비·돈)이 있을 때만. 「쓰기」만으로는 지출이 아니다.
+- 「N편」+글·영상·블로그 낱말 → videos count. 일기·책 낱말이 먼저 이긴다.
+- 「일기 매일 쓰기」는 숫자가 없으면 층의 날수: 주 7 · 달 30 · 해 365 (달·해는 근사 기본값).
+- 러닝 거리 합(「20km」)은 workout source 가 count 만 받쳐(sum 없음) 규칙이 못 읽고 check 로 떨어진다. 거리 sum 은 workout source 에 field 를 더하는 별도 단위에서.
+
+## F1-3(2026-12-08) — 비서 도구: 목표·돌아보기·후보함·기록 읽기
+
+근거 코드: apps/core/src/plan/tools.ts, 시험: apps/core/src/modules/plan-tools.test.ts.
+
+- 묶음 자리: 목표는 새 묶음 `plan`(modules/plan.ts registerTools), 돌아보기 읽기 `review_read` 는 modules/reviews.ts 가 `plan` 묶음에 addTools, 후보함은 새 묶음 `candidates`(modules/candidates.ts), 기록 읽기 `records_read` 는 modules/record-lines.ts 가 `records` 묶음에 addTools. 모두 setup 에서 등록만(agent.core() 안 부름), runtime.ts 는 아무것도 새로 import 하지 않음.
+- 목표 쓰기(goal_add·goal_update·goal_drop) = **direct**(승인 카드 없음). 까닭: OTTO 자신의 DB(O-15)이고 records 묶음 record_line 과 같은 판단, 결과 글 + 되살리기가 안전장치. 감사 로그는 PlanStore 가 actor `agent` 로(plan.goal.create·plan.goal.update). 「사용자가 하자고 했을 때만 부름」은 안내 글로.
+- goal_drop 은 지우기가 아니라 status `dropped`(목록·상한에서 빠짐). goal_update status=active 로 되살린다. 지우기(remove) 도구는 두지 않음 — 지우기는 화면에서.
+- goal_update 가 바꾸는 칸: text·target(셀 수 있는 목표의 목표 수 — 세는 법 나머지는 그대로)·status(active·done 만)·parent_id(""= 떼기). 세는 법 통째 바꾸기·carried/shrunk 는 화면·돌아보기 몫.
+- goal_add 는 세는 법을 받지 않고 PlanStore 초안(규칙 → 모델 → check)을 그대로 쓴다. 결과에 세는 법 한 줄·상한 넘음을 알린다.
+- 돌아보기는 읽기만(review_read): 끝낸 돌아보기면 저장된 초안·남긴 말, 아니면 build(저장 안 함 — open 을 부르지 않아 plan_reviews 줄이 생기지 않음). 고르기·끝내기 도구는 두지 않음(화면 #/plan/review/<level>/<시작일>).
+- 후보함 넣기·버리기 = **write → 승인 카드**(행동 candidates.accept·candidates.drop, 정책 기본 ask). 까닭: 넣기는 할 일을 만든다(todos 묶음 todo_add 가 카드) / 버리기는 되돌리는 길이 없다. reversible 은 선언하지 않음 → 「오토야」로 불러도 확인 카드.
+- records_read(비서판)는 MCP records_read(mcp/otto-tools.ts)를 그대로 감싸 JSON 글로 돌려준다. 가계부를 from·to 로 읽으면 `spend`(통화별 지출 합계·범주별, kind=expense 만, 최대 5,000줄 — 넘으면 capped)를 붙인다(「이번 달 식비 얼마야?」).
+- 보관함: 레지스트리 앱이 아니라 records_read 로 읽히지 않는다(값은 vault_read 만 — 감사 vault.read 유지). 시험이 app=vault 오류·vault.read 0줄을 본다.
+- 계획 인터뷰는 도구 없이 안내 글에 주소 `#/plan/interview` 만.
+
+## F1-4(2026-12-08) — 들은 것 대화 화면 정리: 하루 대화 목록 API·「할 일로 올리기」 걷기·모모 카드 잔재 걷기
+
+U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards 계속 없음)·935(대화 상세 「할 일로 올리기」)·936(talks-view 「모모에서 온 후보」 문구)을 닫는다.
+
+정해 둔 기본값(사용자에게 묻지 않고 정함 — advisor 검토에서 판단받는다):
+- 새 경로 이름 · `GET /api/insights/days?limit=N`(대화가 있는 날, 새 날부터, 기본 30·많아야 60 — `{now, minDate, days:[{date,count}]}`) · `GET /api/insights/days/:date`(그날 시작한 묶음 전부, 새 것부터 — `{date, talks: InsightTalk[], prev, next}`, 날짜 꼴이 아니면 400, 보관 기한 밖·빈 날은 빈 목록) · 대화 정리 묶음(InsightsService) 위라서 `/api/insights/` 아래. 모모 `/api/talks/days·day·cards` 이름과 talk-cards 표는 만들지 않았다(`/api/talks/:id/candidates·project` 는 후보함 모듈 그대로).
+- 하루 묶음의 「날」 · 묶음이 **시작한** 한국 날짜(목록 /insights/talks 의 from~to 와 같은 기준). 자정을 넘긴 대화는 시작한 날에만 보인다.
+- days 는 요약을 부르지 않고(수만 셈), day 는 그날 묶음만 요약을 부른다(list 와 같이 「받은 쪽만」). 모모 카드의 종류(회의·전화·업무…)·제목은 대화 정리에 없어 웹 줄에서 뺐다 — 줄은 시각·길이·한 줄 요약(없으면 상태 글, 흐리게)·힌트 수. 첫 문장도 「오늘 대화 N개를 들었습니다.」까지(종류별 수 없음).
+- `#/heard/talks`(nav.ts TALKS_HASH 「모든 대화」) · 날짜별 모든 대화(talks-day.tsx TalkDayView date null — 오늘 또는 가장 최근 날 + 앞 날, 「앞 날 더 보기」·「날짜 고르기」) · 들은 것 첫 화면의 「지난 대화 모두」가 여기로 와서 frame 「하루 대화 기록」으로 읽힌다. 기간·찾기 목록(insights-view TalksList)은 같은 화면의 「찾기」 단추로 그 자리에 연다(nav.ts 를 안 건드리려고 새 주소 없이 — 「‹ 날짜별로 보기」로 돌아옴). TalksList 의 날짜 머리는 그날 화면 링크.
+- 날짜 화면의 「최근으로」 · `#/heard`(첫 화면) 대신 `#/heard/talks`(날짜별 모든 대화)로 · 날짜를 오가는 흐름 안에 머물게.
+- 대화 상세 `#/heard/talks/<번호>` · talks-view.tsx TalkPage = TalkInsightDetail(대화 정리 상세) + TalkCandidates(후보함)만. 상세의 할 일·약속은 보기만(근거 줄 포함) + 「할 일로 넣을지는 아래 후보함에서 고릅니다(넣기·버리기).」 한 줄. core `POST /api/insights/talks/:id/todos/:n`·InsightsService.proposeTodo·TalksService 의 proposeTask 연결·google connector proposeTask(부르는 곳이 이것뿐)를 지웠다. 상세 응답 todos 의 `approval` 칸도 뺐다(웹 todoAction 과 함께).
+- 옛 정리의 `approvalId`(talk-insights TodoItem) · 읽어 보존만 하고 새로 쓰지 않는다(옛 모모 요약을 이어받은 DB 호환 — insights.test 「v1 정리 이어받기」가 보존을 본다).
+- 걷은 것(웹) · talks-view 의 카드 상세·카드 목록(TalkOpenCard·TalkFolded·TalkRecord·TalkCardPage, 「나날로그가 열릴 때 「모모에서 온 후보」」·「Google 문서, 「모모 회의록」 폴더」 글) · talks-day 의 카드 편(TalkDayCard·TalkDayDetail·힌트 펴기·종류 딱지·점) · talks.ts 의 카드 계산(보내기·고르기·종류·옛 core 404 문 TalkApiGate/dayGate/talkGate) · talk-refs.tsx 의 RefBubbles·refTurns(카드 근거 말풍선 — SpeakerFace 는 실시간 자막이 써서 남김) · api.ts 의 TalkCard·CardItem·SendTarget·ItemEdit·NanalogHint·TalkKind·TalkHint·TalkDiary·TalkSendResult·talkCards·talkCard·talkSend·talkDismiss·talkUndismiss·proposeTodo, Today 의 talksOpen·talksToday(카드 시절 칸, 쓰는 곳 없음). 파일은 지우지 않아 momo-coverage 빠짐 0 그대로(§2.1·RENAMES 안 바꿈).
+- 글자 검사 · talks-view.test 가 apps/web/src·apps/core/src 의 시험 아닌 .ts·.tsx 에 「할 일로 올리기」·`/insights/talks/:id/todos`·`/todos/${n}`·`talks/cards`·「모모에서 온 후보」·「모모 회의록」이 없는지 본다.
+- 시험 서버(받은 칸 28830~28833, OTTO_BACKGROUND=off, OTTO_SECRETS=memory, 합성 DB — 가짜 대화 셋)에서 `/api/insights/days` 200(날 둘), `/api/insights/days/<오늘>`·`<어제>` 200(prev/next 맞음), `POST /api/insights/talks/1/todos/0`·`/api/talks/cards` 404, `/api/talks/1/candidates` 200 을 봤다. 끈 것은 lsof 로 찾은 PID 만.
+
+열림(다른 단위 몫 — 이 단위 파일 목록 밖이라 안 고침):
+- (열림) App.tsx 의 core 이벤트 `talk.card_updated` → heardEvent("talk") · OTTO core 는 이 이벤트를 내지 않는다(talk-cards 없음). 대화 정리가 저장될 때의 `g2.talk_summarized` 나 `candidates.changed` 에 heardEvent("talk") 를 붙이면 하루 대화 기록·상세가 저절로 다시 읽힌다 — App.tsx 를 맡는 단위가.
+- (열림) google connector `press`(「들은 대화」 카드 보내기 — TalkPress)와 그 시험 · 모모 talk-cards 보내기용으로 OTTO 에서 부르는 곳이 없다. google 커넥터를 정리하는 단위가 지울 것.
+- (닫음, F1-1 묶음 합침) modules/index.ts 의 talks 줄 주석 「할 일 올리기는 google 서비스를 쓰므로 둘 뒤」 · 이제 google 을 쓰지 않는다(순서는 agent 뒤면 된다). 모듈 목록은 여러 단위가 한 줄씩 더하는 파일이라 겹침을 피해 안 고침 — 합칠 때 주석만 고칠 것.
+- (열림) talks.css·talks-day.css 의 카드 규칙(.tk-acts·.tk-grp·.tkd-day__dots·.kdot 등) · 그리는 곳이 없어졌다. build.test 가 보는 규칙(.tkl-glass·.tkl-more__btn·.tks-all 등)과 섞여 있어 이번엔 css 를 안 걷음.
+
+## F1-5(2026-12-08) — 확인 카드로 간 명령의 결과 되비치기·「오토야 취소」 30분
+
+- 닫음(open-items 742) · commands 모듈이 버스 approval.updated 를 받아 CommandService.reflectApproval(approvalId)을 부른다. asked 인 run 만 한 번 바꾼다(UPDATE … WHERE status='asked').
+  승인 + 실행 성공 → done(decided_by me, result = execResult, reversible 그대로 → 되돌리기·「오토야 취소」 대상), 실행 실패 → failed, 거절·만료·철회 → failed + notice 「거절했어요」(새 상태 없음). 버스 command.run 을 다시 낸다. 감사 로그 actor me(command.executed / command.failed).
+  실행 결과가 나온 경우(done·실패)는 알림 엔진으로 결과 알림(done 이고 reversible 이면 「되돌리기」 단추)도 보낸다. 거절·만료는 알림 없음.
+- 닫음(open-items 743) · 말 「취소」(undoLast)만 명령 기록 시각(created_at) 기준 최근 30분 안의 done 으로 한정. 그보다 오래된 것만 있으면 「되돌릴 명령이 없어요 — 들은 것 화면에서 골라 주세요」. 알림 단추·API(id 지정)는 한도 없음.
+- 기본값 · 30분은 카드 만든 시각부터 센다(카드를 한참 뒤 승인하면 말 「취소」 한도가 이미 지났을 수 있음 — 그땐 알림 단추·들은 것 화면으로).
+
+## F1-6(2026-12-08) — core 알림 주소를 OTTO 꼴로·승인 푸시는 대화 시트로
+
+- 세션 알림 `/#/workshop/session/<호스트>/<세션>`, cc 승인·신뢰 질문 `/#/workshop/approvals`, 구독 한도 `/#/workshop/usage`, 글라스 끊김 `/#/heard/device`.
+- 모델 한도 푸시는 `/#/settings/usage`(설정 사용량 묶음) — 기본값, advisor 검토 대상.
+- 대화에서 난 OTTO 승인 푸시: `/#/today?thread=<id>`(nav.ts chatThreadHash). 웹 App 이 시작·hashchange 때 읽어 otto:chat-sheet 로 그 대화를 열고 주소를 `#/today` 로 바꿔 적는다(새로고침 때 다시 열리지 않게). 대화 없는 승인은 `/#/workshop/approvals`.
+- nav.ts LEGACY(#/approvals·#/t/<id>·#/news → #/today)는 옛 알림·북마크용으로 그대로.
+- open-items 286·443·646·917 의 「뒤 단위 몫」은 이 단위로 닫힘.

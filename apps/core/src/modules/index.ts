@@ -49,7 +49,7 @@ export const MODULES: OttoModule[] = [
   asrModule,
   // 들은 것 보관(U12) — 소리·자막·log.jsonl·DB 자막 보관 기한 정리. 타이머는 background(OTTO_BACKGROUND=off 면 안 돎), 기본 dry-run
   retentionModule,
-  // 들은 것 대화 정리(U14) — listen 도구를 agent 레지스트리에, 할 일 올리기는 google 서비스를 쓰므로 둘 뒤. 저절로 정리는 background(OTTO_BACKGROUND=off 면 모델을 안 부름)
+  // 들은 것 대화 정리(U14) — listen 도구를 agent 레지스트리에 붙이므로 agent 뒤(F1-4 부터 google 을 쓰지 않음). 저절로 정리는 background(OTTO_BACKGROUND=off 면 모델을 안 부름)
   talksModule,
   // 안경 서비스(U14b) — 받아쓰기(asr)·대화 정리(talks)·기억(agent)·일정(google)·계정 열쇠(accounts)를 받아 조립하므로 그 뒤.
   // machine /g2/stream·/g2/app/*, web /api/g2/*·폰 마이크. 타이머·음악 찾기·기한·떠남은 background(OTTO_BACKGROUND=off 면 안 돎)
