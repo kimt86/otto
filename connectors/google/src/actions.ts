@@ -487,8 +487,7 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
         };
       },
       async execute(p) {
-        // folderName: OTTO core 가 붙이는 것(들은 대화 회의록 → MINUTES_FOLDER, 옛 「모모 회의록」 폴더가 있으면 그것, 없으면 만듦). 모델 도구 입력에는 없다
-        const folderId = p.folderId ?? (p.folderName ? (await drive.findOrCreateMinutesFolder(api, p.folderName)).id : undefined);
+        const folderId = p.folderId;
         const f = await drive.createFile(api, { name: p.name, content: p.content, kind: p.kind, folderId });
         return { text: `파일을 만들었습니다: ${f.name}`, ref: `fileId: ${f.id}`, ...(f.webViewLink ? { link: f.webViewLink } : {}) };
       },

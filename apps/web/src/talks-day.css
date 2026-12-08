@@ -3,149 +3,9 @@
 
 /* 종류 점: 작은 크기에서도 갈리게 — 채운 점 넷(회의 파랑 · 업무 글자색 · 전화 초록 · 바깥 일 호박) + 빈 고리 둘(일상 남보라 · 그 밖 회색).
    빨강은 실패 표시에만 쓰고 종류에는 안 쓴다. 파랑과 남보라는 색이 가까워(라이트 ΔE 약 21) 남보라 쪽을 고리 모양으로 가른다. */
-.k-meeting {
-  --k: var(--blue);
-}
+
 .k-work {
   --k: var(--text);
-}
-.k-call {
-  --k: var(--green);
-}
-.k-errand {
-  --k: var(--amber);
-}
-.k-family {
-  --k: var(--accent);
-}
-.k-other {
-  --k: var(--gray);
-}
-.kdot {
-  flex: none;
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--k, var(--gray));
-}
-.kdot.k-family,
-.kdot.k-other {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--k);
-}
-
-/* ── 카드 머리 오른쪽: 힌트 수 · 나날로그 표시 ── */
-.tk__marks {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-}
-.tk__marks + .tk__fold {
-  margin-left: 0;
-}
-.tk__hints {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: var(--fs-xs);
-  font-weight: 650;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-.tk__hints > .ui-icon {
-  color: var(--amber);
-}
-
-@media (max-width: 899px) {
-  .tk__when,
-  .tk__hints {
-    font-size: var(--fs-4);
-  }
-}
-
-/* 안경에 띄운 힌트: 시각 · 장면 · 안경에 뜬 글(어두운 바탕 초록 글 — 안경 화면 흉내, 두 테마 같음) */
-.tk-hints {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.tk-hint {
-  display: grid;
-  grid-template-columns: 3em minmax(0, 1fr);
-  gap: 4px 10px;
-  align-items: start;
-}
-.tk-hint__at {
-  padding-top: 2px;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-}
-.tk-hint__main {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-.tk-hint__scene {
-  align-self: flex-start;
-}
-.tk-hint__scene > .ui-icon {
-  margin-left: -2px;
-}
-.tk-hint__said {
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-}
-.tk-hint__glass {
-  margin: 0;
-  padding: 7px 11px;
-  border-radius: var(--r);
-  background: var(--term-bg);
-  border: 1px solid var(--term-line);
-  color: var(--glass-ink);
-  font-size: var(--fs-sm);
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.tk-hint__glass span {
-  display: block;
-}
-.tk-hints__more {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  min-height: 36px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-@media (max-width: 899px) {
-  .tk-hint__glass,
-  .tk-hint__said {
-    font-size: var(--fs-3);
-  }
-  .tk-hints__more {
-    min-height: 44px;
-    min-width: 44px;
-  }
-}
-
-/* 맨 아래(카드 발 자리): 나날로그 기록 글 — 미리 보기 + 고치기 + 보내기. 치우기 없음 */
-.tk-grp__t {
-  white-space: nowrap;
 }
 
 /* ── 날짜 목록(폰: 아래 시트 / PC: 왼쪽 칸) ── */
@@ -200,29 +60,7 @@
   font-size: var(--fs-sm);
   font-weight: 650;
 }
-.tkd-day__dots {
-  grid-area: d;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-height: 14px;
-}
 
-.tkd-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 0;
-  padding: 0 6px;
-  font-size: var(--fs-xs);
-  color: var(--text-2);
-}
-.tkd-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
 .tkd-sheet {
   display: flex;
   flex-direction: column;
@@ -232,20 +70,7 @@
   .tkd-day__t {
     font-size: var(--fs-3);
   }
-  .tkd-legend {
-    font-size: var(--fs-4);
-  }
-}
-
-/* 폰 상세 위 막대: 「들은 대화 10/26(월)」 한 줄(세션 상세의 두 줄 머리와 달리) */
-.topbar--session .topbar__title.tkp-title {
-  display: block;
-}
-.topbar__sub {
-  margin-left: 6px;
-  font-size: var(--fs-sm);
-  font-weight: 400;
-  color: var(--text-2);
+  
 }
 
 .tkd-side__none {
@@ -313,25 +138,7 @@
 .tkl:hover .tkl__text b {
   color: var(--accent-ink);
 }
-/* 종류 딱지: 회색 바탕, 회의만 보라(시안) */
-.tkl__kind {
-  display: inline-block;
-  margin-right: 7px;
-  padding: 1px 7px;
-  border-radius: var(--r-sm);
-  /* 띠(--surface-2) 안에 놓여 바탕이 같아 칩이 안 보였다(12-04 4단위) → 카드 바탕 + 가는 테두리 */
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: var(--fs-6);
-  font-weight: 600;
-  vertical-align: 1px;
-}
-.tkl__kind.k-meeting {
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
+
 .tkl__hints {
   display: inline-flex;
   align-items: center;
