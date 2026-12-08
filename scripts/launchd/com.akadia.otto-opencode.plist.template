@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- OTTO opencode serve LaunchAgent 템플릿(U10). 파일만 둔다: 등록·로드는 바꿔치기 날 docs/cutover.md runbook 에서 사용자가 한다.
+     __REPO__·__HOME__ 은 그때 실제 경로로 바꾼다. 래퍼 scripts/opencode-serve.sh 가 Keychain(otto-openrouter·otto-opencode-server)에서 열쇠를 읽는다. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.akadia.otto-opencode</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>__REPO__/scripts/opencode-serve.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__HOME__</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/otto/opencode.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/otto/opencode.log</string>
+</dict>
+</plist>

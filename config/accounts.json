@@ -1,0 +1,25 @@
+{
+  "_설명": "OTTO Claude 계정 전환(claude-swap 으로 — apps/core/src/accounts.ts). 비밀값 없음 — keychain 은 OTTO 자신의 setup-token 항목 이름(otto-*, 값은 사용자가 Keychain 에 넣는다). 세션 로그인은 claude-swap 이 맡는다. 첫 계정이 기본. 아래 id·email 은 자리표시자 — 바꿔치기 날 사용자가 실제 계정으로 고친다(docs/open-items.md U10).",
+  "auto": {
+    "_설명": "계정 자동 전환(apps/core/src/account-auto.ts): 평소 primary(A), A 의 5시간·7일 중 하나라도 99% 면 fallback(C, 여유 있을 때만), A 가 풀리면(초기화 +1분) A. 다른 계정(B)은 손으로만. 이 칸을 지우면 자동 전환 안 함. 뒤 작업(OTTO_BACKGROUND=off 면 안 돎).",
+    "primary": "acct-a",
+    "fallback": "acct-c"
+  },
+  "accounts": [
+    {
+      "id": "acct-a",
+      "email": "acct-a@example.com",
+      "keychain": "otto-claude-oauth-token"
+    },
+    {
+      "id": "acct-b",
+      "email": "acct-b@example.com",
+      "keychain": "otto-claude-token-acct-b"
+    },
+    {
+      "id": "acct-c",
+      "email": "acct-c@example.com",
+      "keychain": "otto-claude-token-acct-c"
+    }
+  ]
+}

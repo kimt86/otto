@@ -1,6 +1,7 @@
 // 모듈 등록 목록. 뒤 단위는 제 모듈 파일(modules/<이름>.ts)을 만들고 여기에 한 줄만 더한다(docs/migration.md §7 머리).
 // 순서 = setup·routes·background 를 부르는 순서. 바탕(base)이 맨 앞.
 import type { OttoModule } from "../core.ts";
+import { accountsModule } from "./accounts.ts";
 import { agentModule } from "./agent.ts";
 import { baseModule } from "./base.ts";
 import { ccModule } from "./cc.ts";
@@ -14,4 +15,6 @@ export const MODULES: OttoModule[] = [
   googleModule,
   // 코드 세션(U09) — cc 도구를 agent 레지스트리에 넣으므로 agent 뒤
   ccModule,
+  // Claude 계정·사용량(U10) — cc 서비스·토큰 기록을 쓰므로 cc 뒤. 계정 자동 전환은 background(OTTO_BACKGROUND=off 면 안 돎)
+  accountsModule,
 ];

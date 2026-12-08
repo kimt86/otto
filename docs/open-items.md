@@ -148,6 +148,17 @@
 - 사용자에게 보이는 글 · 모모 글의 「사용자」→「사용자」, 「모모」→「OTTO」(예: 「OTTO 질문 카드」, 「OTTO에게 요약」), 로그 머리 [otto-core], 꺼짐 안내 OTTO_OPENCODE_URL, Keychain otto-opencode-server·otto-openrouter.
 - 가벼운 모델 · 요약·상황 줄·결정 낌새 가르기는 models.ts 의 light 등급, 열쇠(claudeOauthToken)가 없으면 붙이지 않음(대신 글만, 결정 카드는 칸 머리 있는 답만) · 모모는 결정 가르기를 늘 붙여 열쇠가 없을 때 실패 로그가 났다.
 - opencode 와 뒤 작업 스위치 · opencode.start()(켠 세션 살피기 1.5초)·OTTO 에이전트 토큰 읽기(1분)·토큰 지우기(6시간)는 background 에. OTTO_BACKGROUND=off 면 opencode serve 를 부르지 않는다. 사용자가 앱에서 opencode 모드로 직접 보낼 때만 부르며, OTTO_SECRETS=memory 면 Keychain 암호를 읽지 않아 그때도 부르기 전에 멈춘다 · 시험 core 가 운영 맥의 opencode serve(127.0.0.1:4096)에 닿지 않게.
-- 계정 쪽 연결(onStopFailure — 로그인 복구 카드·한도 알림) · 이번엔 붙이지 않음 · U10(계정 전환)이 같은 자리에 붙인다.
+- 계정 쪽 연결(onStopFailure — 로그인 복구 카드·한도 알림) · U09 에선 붙이지 않음 → U10 이 붙임(아래 U10 칸).
 - 시험 나누기 · cc.test 의 Reporter 확인 3줄(「(Claude Code · momo · main) 작업을 마침」)은 U30, route.test 의 POST /api/projects/:key/route 3개는 U20, momo-tab.test(→ api/otto-tab.test.ts)의 cc_projects 부분과 /api/projects(M1)는 U20, 「OTTO 가 맡은 세션」(Reporter.isManaged) 확인은 U30 — 여기서는 cc.managed 이벤트로 대신 확인. failed-turn.test 에는 cc 의존분이 없었다(U04 에서 넘어온 「Briefing·Reporter」 둘은 U30·U31 그대로).
 - 시험 자료 이름 · /Users/akadia → /Users/tkuser, akadiv → acmeco(U06·U07 과 같은 값), 다른 프로젝트 이름 soom → demo.
+
+## U10(2026-12-08)
+- 계정 목록 config/accounts.json · 모모의 실제 계정 id·이메일 대신 자리표시자 acct-a·acct-b·acct-c(@example.com), auto = a → c · 저장소에 실제 계정을 넣지 않으려고. 바꿔치기 날 사용자가 실제 id·이메일로 고친다(이메일은 cswap 이 아는 것과 같아야 함). Keychain 이름은 otto-claude-oauth-token(A, run-core.sh 가 읽는 것과 같음)·otto-claude-token-<id>(값은 사용자가 넣는다).
+- 모듈 자리 · 새 모듈 modules/accounts.ts(목록에서 cc 뒤). 모모 main.ts 의 계정 전환·자동 전환·바꿀지 묻기·한도 푸시·로그인 복구·모델 한도 부분을 AccountsController 로 옮김. cc 모듈은 CcService onStopFailure 를 ctx.services "accounts" 로 부르게만 고침(부를 때 찾으므로 순서와 상관없음).
+- 계정 자동 전환 스위치 · 자동 전환·바꿀지 묻기 카드·한도 푸시·로그인 복구 카드는 모듈 background 가 시작된 뒤에만 한다(OTTO_BACKGROUND=off 면 사용량을 읽어도 아무것도 안 바꾸고, 구독 사용률 표본만 DB 에 쌓임) · 시험·임시 실행이 계정·푸시를 건드리지 않게. 사용량 읽기 타이머(첫 20초·5분마다)와 구독 표본 지우기(90초 뒤·6시간)도 background.
+- 시험 core 경로 · OTTO_SECRETS=memory 면 계정 파일 dataDir/account, Keychain 은 「있음·값 없음」 가짜, cswap 은 dataDir/fake-cswap(없으면 「claude-swap 이 설치되어 있지 않습니다」). 운영은 ~/.otto-relay/account·~/.local/bin/cswap·macOS Keychain. 시험이 가짜 cswap 스크립트를 두고 부른 기록 0건을 본다.
+- 열쇠 읽는 때 · cfg.claudeOauthToken 을 「지금 계정 열쇠」 getter 로 바꿈(accounts setup). cc 모듈 setup 은 그보다 앞이라 요약 모델 연결 여부는 환경(run-core.sh 가 넣는 A 열쇠)으로 정해지고, 호출 때마다 쓰는 열쇠는 지금 계정 것.
+- 안경 모델 한도 · 모델 호출이 한도 글을 받으면(agent/ask.ts onModelLimit) 그 계정을 풀리는 때까지 「한도」로 적고 폰 알림 + ctx.services "g2.limitNotice"(U11~ g2 모듈이 내줌, 없으면 건너뜀). 안경 호출용 열쇠는 ctx.services "accounts".service.realtimeToken() — U11 이 childEnv 의 토큰 칸에 연결한다(askG2·한도면 다른 계정으로 한 번 더).
+- 사용자에게 보이는 글 · 푸시 제목 「OTTO · …」, 새로 쓰는 카드 글은 해요체(account-limit.ts 한도 푸시 본문은 모모 글 그대로 「…했습니다」 — 해요체 통일은 U31 알림 엔진 때), 행동 ID otto.account_switch(모모 momo.account_switch — 새 행동이라 이어받을 승인 기록 없음).
+- 옮긴 시험 · sub-usage·accounts·account-auto·account-limit·api/usage·api/tokens·cc-to-opencode(66개, 시험 자료의 실제 계정·프로젝트 이름은 가짜로) + 모듈 시험 14개(고정 시각 자동 전환: A 5시간 99% → C, A 7일 99% → C, C 도 막히면 그대로, A 풀림 → A, B 는 손으로만, 끔이면 안 돎, 가짜 실행기 기록 0건).
+- 더함 · scripts/launchd/com.akadia.otto-opencode.plist.template(파일만 — opencode-serve.sh 래퍼용, 등록은 사용자). scripts/claude-token.sh --primary 설명에서 모모 전용 예약 작업 이름을 뺌.

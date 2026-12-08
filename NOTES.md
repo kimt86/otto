@@ -12,7 +12,6 @@
 - [2026-12-07] 두 벌로 간다: OTTO 를 새 저장소에 만들고, 그동안 모모는 운영 그대로. 준비되면 OTTO 가 대체 — docs/vision.md
 - [2026-12-07] 앱 틀은 시안 A 「시간축」에서 출발, 탭은 「오늘 · 계획 · 기록 · 작업실 · 들은 것」으로 바꿈(O-12·O-13). 오늘 = 계획 사다리 + 프로젝트 보고판 + 일정 + 브리핑/정리 띠. 코드 세션·Aside 는 작업실, 들은 것·유튜브는 기록 안. 걸리는 점: 폰에서 코드 세션까지 길이 멀어짐 — ~/Projects/momo/research/2026-12-07-otto-시안/index.html
 - [2026-12-07] 회사일과 개인 일은 나누지 않고 한 흐름 — docs/vision.md
-- [2026-12-07] 동기부여 리듬: 아침 브리핑(오늘 할 일·목표), 저녁 정리(한 일·기록 빈 곳), 주·월 끝 돌아보기 — docs/vision.md
 - [2026-12-07] 모모에서 이어 가는 화면 규칙(모모 NOTES 23행): 묶음은 띠 하나+줄·띠 머리 개수 없음, 숫자 배지는 아이콘 줄·폰 아래 탭만, 아이콘 줄에 상자 없음, 메타는 쉼표, 별색 테마와 글자 여섯 단계 — ~/Projects/momo/NOTES.md
 - [2026-12-07] v1 = 모모 전부 + 계획 층·리듬(바꿔치기 한 번). 인생 계획은 OTTO 인터뷰로, 목표 진척은 셀 수 있으면 기록에서·아니면 체크 — docs/decisions.md O-02~O-04
 - [2026-12-07] 코드는 새 뼈대에 모듈을 하나씩(복사 또는 다시 짜기), 데이터는 바꿔치기 날 모모 DB·data/ 를 .backup 으로 이어받음 → 표 구조가 다르면 옮기기 스크립트 — docs/decisions.md O-05·O-06
@@ -48,3 +47,4 @@
 - [2026-12-08] Google OAuth: 리디렉트는 publicMachineUrl+/google/callback(machine 리스너, Access 없음 — state 일회용이 열쇠). GCP 콘솔 승인된 리디렉션 URI 를 otto-api 주소로 바꿔야 연결된다. Keychain 은 otto-google-oauth-client·grant — modules/google.test.ts
 - [2026-12-08] relay 규약(U06): zod 는 모르는 칸을 조용히 버리므로 새 칸은 hello caps 로 알린 때만 보낸다(모모 NOTES 17행). g2 그림 칸은 4개까지(MAX_IMAGES), 사용자 저장소 안 .momo/ 폴더 이름은 이어받기 위해 그대로 — packages/shared/src/relay.test.ts, g2-layout.test.ts, docs/open-items.md U06
 - [2026-12-08] relay(U07): 폴더 ~/.otto-relay(OTTO_RELAY_DIR)·hook 8810·core 8802, 토큰 Keychain otto-relay-token → OTTO_RELAY_TOKEN. install 은 대상 HOME(--home·OTTO_INSTALL_HOME)에 파일만, launchd 는 --load 때만. 함정: 모모 relay 와 같이 걸면 권한 hook 을 둘이 붙잡고 상태줄 중계가 꼬인다 → 바꿔치기 때 모모 relay 해제 먼저 — apps/relay/src/install.test.ts, docs/open-items.md U07
+- [2026-12-08] 계정(U10): 자동 전환 = A 5시간·7일 99% → C, A 풀림(초기화+1분, 옛 99% 값이 남아도) → A, B 는 손으로만(모모 NOTES 19행). 자동 전환·카드·한도 푸시는 modules/accounts.ts background 가 돈 뒤에만(끔이면 사용량을 읽어도 안 바꿈). 시험 core(memory)는 계정 파일·cswap 이 dataDir 안 가짜. 한도 시각 resets_at 은 시간 단위 반올림(모모 NOTES 46행). 계정 목록은 자리표시자 — config/accounts.json

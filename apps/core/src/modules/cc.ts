@@ -6,7 +6,7 @@
 // - attach: U03 이 연 relay 리스너(127.0.0.1 전용)에 /relay WebSocket upgrade 를 붙인다(hello 토큰 = DB 해시 비교).
 // - background(OTTO_BACKGROUND 가 켜졌을 때만): opencode serve 살피기(1.5초)·OTTO 에이전트 토큰 기록 읽기·토큰 기록 지우기.
 //   끔이면 opencode serve 를 부르지 않는다(사용자가 앱에서 opencode 모드로 직접 보낼 때만 부른다 — 그때도 암호가 없으면 부르기 전에 멈춤).
-// 계정 전환(onStopFailure — 로그인 복구·한도 알림)은 U10 이 붙인다.
+// 세션이 멈춘 글(onStopFailure — 로그인 복구·한도 알림)은 accounts 모듈(U10)이 ctx.services 의 "accounts" 로 받는다.
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { Hono } from "hono";
@@ -93,7 +93,8 @@ export function createCcModule(o: CcModuleOptions = {}): OttoModule {
       const hub = new RelayHub(repo, log);
       const tokens = new TokenStore(repo);
       hub.setTokenSink(tokens);
-      const cc = new CcService({ repo, bus, hub, approvals, policy });
+      // 서비스 이름표는 부를 때 찾는다 — accounts 모듈이 cc 뒤에 와도 된다(뒤 작업이 꺼져 있으면 accounts 쪽이 아무것도 안 함)
+      const cc = new CcService({ repo, bus, hub, approvals, policy, onStopFailure: (error) => services.get("accounts")?.onStopFailure(error) });
       // 코드 세션 머리의 지금 모델: 마지막 답의 모델(cc_tokens) — 앱에서 바꾼 것이 더 늦으면 그것
       cc.setModelSource(() => tokens.lastModels(), () => tokens.recentModelIds());
       const shells = new ShellService({ repo, hub, bus });
