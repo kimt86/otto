@@ -73,6 +73,9 @@ export interface CapState {
   overCap: boolean;
 }
 
+/** 한 층·한 기간의 목표와 상한(overview 의 칸) */
+export type LevelBlock = { period: Period; goals: Goal[] } & CapState;
+
 export interface LifeArea {
   id: number;
   name: string;
@@ -426,19 +429,28 @@ export class PlanStore {
     return n > 0;
   }
 
-  /** 계획 한눈: 그 날(기본 오늘)이 든 주·달·해의 목표와 상한, 인생 층 */
-  overview(date?: string): { date: string; levels: Record<Level, { period: Period; goals: Goal[] } & CapState>; life: LifePlan } {
+  /** 한 층·한 기간의 목표 묶음(진행 중·끝낸 것)과 상한 */
+  private levelBlock(level: Level, day: string): LevelBlock {
+    const period = periodOf(level, day);
+    const goals = (this.db.prepare("SELECT * FROM goals WHERE level = ? AND period_start = ? AND status IN ('active', 'done') ORDER BY sort, created_at, id").all(level, period.start) as unknown as Row[]).map((r) =>
+      this.view(r),
+    );
+    return { period, goals, ...this.capState(level, period.start) };
+  }
+
+  /**
+   * 계획 한눈: 그 날(기본 오늘)이 든 주·달·해의 목표와 상한, 인생 층.
+   * upcoming.year = 다음 해 목표 묶음 — 그 날이 12월이거나(연말 인터뷰가 다음 해 목표를 만든다 — O-08) 다음 해 목표가 이미 있으면 놓인다(F1-1).
+   */
+  overview(date?: string): { date: string; levels: Record<Level, LevelBlock>; upcoming: { year?: LevelBlock }; life: LifePlan } {
     const day = date ?? this.today();
     if (!isDay(day)) throw new PlanError("invalid", "date 는 YYYY-MM-DD");
-    const levels = {} as Record<Level, { period: Period; goals: Goal[] } & CapState>;
-    for (const l of LEVELS) {
-      const period = periodOf(l, day);
-      const goals = (this.db.prepare("SELECT * FROM goals WHERE level = ? AND period_start = ? AND status IN ('active', 'done') ORDER BY sort, created_at, id").all(l, period.start) as unknown as Row[]).map((r) =>
-        this.view(r),
-      );
-      levels[l] = { period, goals, ...this.capState(l, period.start) };
-    }
-    return { date: day, levels, life: this.life() };
+    const levels = {} as Record<Level, LevelBlock>;
+    for (const l of LEVELS) levels[l] = this.levelBlock(l, day);
+    const upcoming: { year?: LevelBlock } = {};
+    const next = this.levelBlock("year", `${Number(day.slice(0, 4)) + 1}-01-01`);
+    if (day.slice(5, 7) === "12" || next.goals.length) upcoming.year = next;
+    return { date: day, levels, upcoming, life: this.life() };
   }
 
   /** 할 일 권하기(U21)·브리핑이 쓰는 진행 중 목표 문장 */

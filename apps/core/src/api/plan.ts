@@ -1,5 +1,6 @@
 // 계획 API(U26) — web 리스너 /api/plan 아래(Access 뒤). 사용자가 앱에서 직접 하는 일이라 승인 없이, 쓰기는 모두 감사 로그(actor me).
 //   GET    /plan?date=                     한눈: 그 날이 든 주·달·해 목표(진척·상한)와 인생 층
+//                                            + upcoming.year: 다음 해 목표(그 날이 12월이거나 다음 해 목표가 있을 때 — F1-1)
 //   GET    /plan/goals?level=&date=&status=   목록(status live 기본 · all · 상태 하나)
 //   GET    /plan/goals/:id                 목표 하나 + 붙은 프로젝트(확인·권함)
 //   POST   /plan/goals                     만들기 {text, level?, date?, parentId?, measure?, sort?} → 201 {goal, cap{overCap…}, draft, suggested}

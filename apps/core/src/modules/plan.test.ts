@@ -15,12 +15,13 @@ afterEach(async () => {
   core = null;
 });
 
-async function make(): Promise<Core> {
+async function make(now?: () => number): Promise<Core> {
   const dir = mkdtempSync(path.join(tmpdir(), "otto-plan-"));
   core = await buildCore({
     env: { OTTO_DATA_DIR: dir, OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off", OTTO_POLICY_FILE: path.join(dir, "none.yaml") },
     modules: MODULES,
     log: () => {},
+    ...(now ? { now } : {}),
   });
   return core;
 }
@@ -103,6 +104,31 @@ describe("계획 API", () => {
     expect((await call(c, "POST", "/plan/tags/dismiss", { projectId: before.id, goalId: goal.goal.id })).status).toBe(200);
     expect((await call(c, "GET", `/projects/${before.id}`)).body.goalTags).toEqual([]);
     expect((await call(c, "GET", `/plan/goals/${goal.goal.id}`)).body.projects).toEqual([{ projectId: after.id, name: "otto", suggested: false }]);
+  });
+
+  it("고치기·내려놓기·지우기, 12월이면 다음 해 목표가 GET /plan upcoming.year 에(시계 2026-12-15 고정 — F1-1)", async () => {
+    const c = await make(() => Date.parse("2026-12-15T09:00:00+09:00"));
+    const y = (await call(c, "POST", "/plan/goals", { text: "올해 건강", level: "year" })).body.goal;
+    const next = await call(c, "POST", "/plan/goals", { text: "새해 책 읽기", level: "year", date: "2027-03-01" });
+    expect(next.status).toBe(201);
+    let o = (await call(c, "GET", "/plan")).body;
+    expect(o.date).toBe("2026-12-15");
+    expect(o.levels.year.goals.map((g: { id: string }) => g.id)).toEqual([y.id]);
+    expect(o.upcoming.year.period).toEqual({ start: "2027-01-01", end: "2027-12-31" });
+    expect(o.upcoming.year.goals.map((g: { text: string }) => g.text)).toEqual(["새해 책 읽기"]);
+    // 글·세는 법·위 목표 고치기
+    const m = (await call(c, "POST", "/plan/goals", { text: "이번 달 운동 12번", level: "month", measure: { source: "workout", agg: "count", period: "month", target: 12 } })).body.goal;
+    const fixed = await call(c, "PATCH", `/plan/goals/${m.id}`, { text: "이번 달 운동 10번", measure: { source: "workout", agg: "count", period: "month", target: 10 }, parentId: y.id });
+    expect(fixed.status).toBe(200);
+    expect(fixed.body.goal).toMatchObject({ text: "이번 달 운동 10번", parentId: y.id, measure: { target: 10 }, explain: "운동 기록 횟수, 1일~말일, 10번이면 달성" });
+    expect((await call(c, "PATCH", `/plan/goals/${m.id}`, { parentId: null })).body.goal.parentId).toBeNull();
+    // 내려놓기 → 한눈에서 빠짐, 지우기 → 404
+    expect((await call(c, "PATCH", `/plan/goals/${m.id}`, { status: "dropped" })).body.goal.status).toBe("dropped");
+    o = (await call(c, "GET", "/plan")).body;
+    expect(o.levels.month.goals).toEqual([]);
+    expect((await call(c, "DELETE", `/plan/goals/${next.body.goal.id}`)).status).toBe(200);
+    expect((await call(c, "GET", `/plan/goals/${next.body.goal.id}`)).status).toBe(404);
+    expect((await call(c, "GET", "/plan")).body.upcoming.year.goals).toEqual([]);
   });
 
   it("할 일: 계획 목표가 권하기 후보가 되고, goalId 로 묶으면 그 목표를 지울 때 묶음만 빠진다", async () => {
