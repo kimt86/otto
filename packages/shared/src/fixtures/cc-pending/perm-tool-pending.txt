@@ -1,0 +1,10 @@
+❯ 배포해 줘
+
+⏺ 배포 전에 운영 DB 를 백업합니다. 백업 파일은 data/backups/ 에 둡니다.
+
+⏺ Bash(sqlite3 -readonly data/momo.db ".backup data/backups/x.db")
+  ⎿  Waiting…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Do you want to proceed?
+ ❯ 1. Yes

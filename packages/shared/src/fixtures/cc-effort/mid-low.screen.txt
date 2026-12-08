@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.322
+▝▜██████▀  Fable 5.2 with low effort · Claude Ultra
+ ▝▝   ▝▝   ~/Projects/momo-effort
+
+⚠ Your login expires in 2 days · run /login to renew
+
+❯ /effort
+  ⎿  Set effort level to high (this session only): Comprehensive implementation with extensive testing and documentation
+
+❯ /effort
+  ⎿  Set effort level to high (this session only): Comprehensive implementation with extensive testing and documentation
+
+❯ 숫자 7 만 답해
+
+⏺ 7
+
+✻ Baked for 1s · done 오전 8:48
+
+❯ /effort
+  ⎿  Set effort level to low (this session only): Quick, straightforward implementation with minimal overhead
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                       ○ low · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  seopung-wol-ui-MacBookPro │ momo-effort │ ⎇ effort │ Fable 5.2/low
+  ctx █░░░░░░░░░ 7% │ 7d █░░░░░░░░░ 10% ↻6d14h │ $0.62
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents

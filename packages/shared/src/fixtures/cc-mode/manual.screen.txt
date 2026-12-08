@@ -1,0 +1,8 @@
+ ▝▝   ▝▝   ~/Projects/momo-modeltest
+                                                          tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "fix lint errors"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  seopung-wol-ui-MacBookPro │ momo-modeltest │ Opus 5.5/high
+  7d ██████░░░░ 60% ↻1d14h │ $0.00
+  ⏸ manual mode on · ← 2 agents

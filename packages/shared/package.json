@@ -5,11 +5,30 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./g2-layout": "./src/g2-layout.ts",
+    "./g2-edit": "./src/g2-edit.ts",
+    "./g2-draw": "./src/g2-draw.ts",
+    "./mulaw": "./src/mulaw.ts",
     "./workspace": "./src/workspace.ts",
-    "./report-summary": "./src/report-summary.ts"
+    "./report-summary": "./src/report-summary.ts",
+    "./cc-prompt": "./src/cc-prompt.ts",
+    "./cc-live": "./src/cc-live.ts",
+    "./cc-commands": "./src/cc-commands.ts",
+    "./cc-docs": "./src/cc-docs.ts",
+    "./cc-memo": "./src/cc-memo.ts",
+    "./cc-trust": "./src/cc-trust.ts",
+    "./cc-model": "./src/cc-model.ts",
+    "./cc-effort": "./src/cc-effort.ts",
+    "./cc-version": "./src/cc-version.ts",
+    "./cc-mode": "./src/cc-mode.ts",
+    "./cc-tokens": "./src/cc-tokens.ts",
+    "./cc-tokens-scan": "./src/cc-tokens-scan.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

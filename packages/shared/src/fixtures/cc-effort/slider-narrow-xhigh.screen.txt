@@ -1,0 +1,30 @@
+
+
+❯ /effort
+  ⎿  Set effort level to high (this session only):
+     Comprehensive implementation with extensive
+     testing and documentation
+
+❯ 숫자 7 만 답해
+
+⏺ 7
+
+✻ Baked for 1s · done 오전 8:48
+
+❯ /effort
+  ⎿  Set effort level to low (this session only):
+     Quick, straightforward implementation with
+     minimal overhead
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   Effort
+
+      Faster                             Smarter
+      ──────────────────────────────▲───────────
+      low     medium     high     xhigh      max
+
+
+                    Ultracode  off
+                    Tab to toggle
+
+   ←/→ to adjust · Enter to confirm · s for this
+   session only · Esc to cancel

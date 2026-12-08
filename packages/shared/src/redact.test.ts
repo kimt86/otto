@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clipText, redactSecrets } from "./redact.ts";
+import { CoreToRelay, HookEvent, RelayToCore } from "./relay.ts";
 
 describe("비밀값 가리기", () => {
   it("흔한 토큰 모양과 키=값을 가린다", () => {
@@ -26,4 +27,19 @@ describe("비밀값 가리기", () => {
   });
 });
 
-// 모모 redact.test 의 「S2a 프로토콜 섞임」(relay.ts 규약)은 U06 이 relay.ts 와 함께 이 파일을 모모 것으로 덮어쓸 때 돌아온다.
+describe("S2a 프로토콜 섞임", () => {
+  it("새 필드(branch·agentId·welcome caps)는 선택 — 없어도 지나고, 옛 쪽 스키마는 버린다", () => {
+    expect(HookEvent.safeParse({ hook: "Stop", sessionId: "s", pane: null, cwd: null }).success).toBe(true);
+    expect(HookEvent.parse({ hook: "SubagentStart", sessionId: "s", pane: null, cwd: null, agentId: "a1", branch: "main" })).toMatchObject({ agentId: "a1", branch: "main" });
+    expect(CoreToRelay.parse({ t: "welcome", lastSeq: 3 })).toEqual({ t: "welcome", lastSeq: 3 });
+    expect(CoreToRelay.parse({ t: "welcome", lastSeq: 3, caps: ["hooks.subagent"] })).toMatchObject({ caps: ["hooks.subagent"] });
+  });
+
+  it("status.doc 은 절대 경로만, 결과는 200KB 까지", () => {
+    expect(CoreToRelay.safeParse({ t: "status.doc", cmdId: "c", cwd: "상대" }).success).toBe(false);
+    expect(CoreToRelay.safeParse({ t: "refresh", cmdId: "c" }).success).toBe(true);
+    const doc = { path: "/p/CURRENT.md", text: "가", mtime: "2026-10-21T00:00:00.000Z" };
+    expect(RelayToCore.safeParse({ t: "status.doc.result", cmdId: "c", ok: true, doc }).success).toBe(true);
+    expect(RelayToCore.safeParse({ t: "status.doc.result", cmdId: "c", ok: true, doc: { ...doc, text: "a".repeat(200 * 1024 + 1) } }).success).toBe(false);
+  });
+});

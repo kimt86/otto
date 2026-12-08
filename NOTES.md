@@ -45,3 +45,4 @@
 - [2026-12-08] 함정: agent 모듈의 런타임·소식 줄은 처음 쓸 때 만든다 — 다른 모듈 setup 에서 agent.core() 를 부르면 그 뒤 등록한 도구 안내가 교대 해시에 빠진다. setup 에서는 tools.registerTools 만 — apps/core/src/modules/agent.ts
 - [2026-12-08] 함정: 모모 자료 값(kv momo.*·momo_shifts·data/momo-uploads·said_by 사용자 값)은 이어받기 때문에 이름을 바꾸지 않는다. 새로 쓰는 이벤트·감사 로그만 otto.* — docs/open-items.md U04
 - [2026-12-08] Google OAuth: 리디렉트는 publicMachineUrl+/google/callback(machine 리스너, Access 없음 — state 일회용이 열쇠). GCP 콘솔 승인된 리디렉션 URI 를 otto-api 주소로 바꿔야 연결된다. Keychain 은 otto-google-oauth-client·grant — modules/google.test.ts
+- [2026-12-08] relay 규약(U06): zod 는 모르는 칸을 조용히 버리므로 새 칸은 hello caps 로 알린 때만 보낸다(모모 NOTES 17행). g2 그림 칸은 4개까지(MAX_IMAGES), 사용자 저장소 안 .momo/ 폴더 이름은 이어받기 위해 그대로 — packages/shared/src/relay.test.ts, g2-layout.test.ts, docs/open-items.md U06

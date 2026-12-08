@@ -1,0 +1,815 @@
+// otto-relay ↔ core 프로토콜 (WebSocket, 메시지 하나 = JSON 하나). 양쪽 모두 이 스키마로 검사한다.
+//
+// 흐름:
+//   relay → hello(호스트 토큰) → core 가 확인 → welcome(lastSeq) → relay 가 lastSeq 다음 이벤트부터 재전송
+//   relay → event(seq) …  core → ack(seq)  : 세션 이벤트(hooks)는 relay 가 파일에 쌓았다가 ack 받은 것만 지운다
+//   relay → herdr / snapshot              : herdr 상태는 그때그때의 값이라 쌓지 않는다(재연결 때 snapshot 으로 다시 채움)
+//   relay → perm.request … core → perm.decision → relay → perm.delivered
+//   core → prompt(글·사진·PDF) → relay → prompt.result   (PDF 는 relay 가 hello caps 에 prompt.files 를 알린 때만)
+//   core → transcript → relay → transcript.result : 세션 대화 기록(~/.claude/projects/*/<세션>.jsonl)을 relay 가 읽어 준다
+//   core → session.folders → relay → session.folders.result : 새 세션을 띄울 수 있는 폴더(Claude Code 가 이미 신뢰한 폴더)
+//   relay → usage : 상태줄 JSON 에서 뽑은 세션 컨텍스트 사용률과 계정 사용량(5시간·7일). 그때그때의 값이라 쌓지 않는다.
+//   core → session.start → relay → session.start.result : herdr 새 탭에 Claude Code 를 띄운다(이름이 있으면 /rename, 첫 요청이 있으면 보냄)
+//   core → session.exit → relay → session.exit.result : 쉬고 있는 세션에 /exit(Claude Code 정상 종료) → 빠져나가면 빈 셸 탭 정리
+//   core → status.doc → relay → status.doc.result : 세션 폴더의 CURRENT.md(없으면 HANDOFF.md)를 읽기 전용으로(relay caps status.doc 일 때만)
+//   core → refresh → relay → prompt.result        : herdr 상태를 지금 다시 보냄(snapshot) (relay caps refresh 일 때만)
+//   core → live → relay → live.result             : 세션 pane 의 Claude Code 화면을 읽어 푼 진행 상태(LiveState, cc-live.ts). 화면 원문은 보내지 않는다(relay caps cc.live 일 때만)
+//   core → commands → relay → commands.result     : 세션 폴더 기준 장비의 슬래시 명령·스킬 목록(CmdItem, cc-commands.ts). 이름·설명·인자 안내만 — 본문은 보내지 않는다(relay caps cc.commands 일 때만)
+//   core → docs.write → relay → docs.write.result : 파일 탭 편집 — 읽기 범위와 같은 글 파일만, 불러온 때 sha256 이 같을 때만 덮어씀(relay caps files.write 일 때만, 11-12)
+//   core → docs.list / docs.read / docs.raw → relay → *.result : 세션 레포(cwd 의 저장소 최상위)의 문서 목록·글 읽기(256KB)·원본 조각(2MB)(DocItem, cc-docs.ts).
+//                                                  문서 범위 안 파일만, 읽기 전용(relay caps docs 일 때만)
+//   session.start 에서 신뢰 질문이 뜨면(relay caps cc.trust) relay 는 탭을 둔 채 session.start.result(ok=false + trust)로 알린다(cc-trust.ts).
+//   core → model.set → relay → model.result : 코드 세션 모델을 그 세션만 바꾼다(/model 선택 창에서 고르고 s — cc-model.ts, relay caps cc.model 일 때만, 11-10)
+//   core → effort.set → relay → effort.result : 코드 세션 effort 를 그 세션만 바꾼다(/effort 슬라이더에서 고르고 s — cc-effort.ts, relay caps cc.effort 일 때만, 11-12)
+//   core → session.restart → relay → session.restart.result : 쉬는 코드 세션을 /exit 로 끝내고 같은 칸에서 `claude --resume <세션>` 으로 새 판으로 다시 띄운다(권한 모드 다시 맞춤 — restart-session.ts, relay caps cc.restart 일 때만, 11-12)
+//   relay → cc.install : 호스트에 설치된 Claude Code 판·npm 최신판(시작 때·6시간마다·설치 뒤). core → cc.install.update → relay → cc.install.update.result : 설치 판 올리기(npm -g, 11-12)
+//   core → mode.set → relay → mode.result : 코드 세션 권한 모드 바꾸기(Shift+Tab 을 상태 줄이 그 모드가 될 때까지 — cc-mode.ts, relay caps cc.mode 일 때만, 11-10)
+//   core → session.trust → relay → session.trust.result : 사용자이 카드로 고른 답(수락이면 수락 키 하나, 거절이면 탭 닫기)
+//
+// 섞여 도는 옛/새 버전(2026-10-21 NOTES: zod 는 모르는 필드를 조용히 버리고, 모르는 메시지 종류는 통째로 버린다):
+//   relay → tokens(batch, records) → core 가 저장 → tokens.ack(batch) : 세션 기록 토큰 사용량(core caps cc.tokens 일 때만, 2026-10-31)
+//   - relay → core 새 기능은 relay 가 hello caps 로 알리고, core 는 그 caps 가 있을 때만 새 명령·새 필드를 보낸다.
+//   - core → relay 새 기능(서브 에이전트 hook 이벤트를 받을 수 있음 등)은 core 가 welcome caps 로 알린다. 옛 core 는 caps 가 없다.
+//   - 선택 필드(branch 등)는 옛 쪽이 버려도 그 기능만 빠질 뿐이라 caps 없이 보낸다.
+import { z } from "zod";
+import { AGENT_ID_RE, LIVE_SUBAGENTS_MAX, LiveState } from "./cc-live.ts";
+import { CMD_DESC_MAX, CMD_HINT_MAX, CMD_NAME_MAX, CMD_NAME_RE, MAX_CMD_ITEMS, type CmdItem } from "./cc-commands.ts";
+import { MODEL_FAMILIES } from "./cc-model.ts";
+import { EFFORT_LEVELS } from "./cc-effort.ts";
+import { PERMISSION_MODES, SETTABLE_MODES } from "./cc-mode.ts";
+import type { TokenRecord } from "./cc-tokens.ts";
+import { TRUST_COUNT_MAX, TRUST_ID_RE, TRUST_OUTCOMES, TRUST_SETTINGS_FILES, type TrustAsk, type TrustSpot } from "./cc-trust.ts";
+import { MEMO_LIST_MAX, MEMO_MAX, MemoItemSchema, MemoName } from "./cc-memo.ts";
+import { DOC_KINDS, DOC_MAX_ITEMS, DOC_PATH_MAX, DOC_RAW_CHUNK, DOC_RAW_MAX, DOC_READ_MAX, DOC_SUMMARY_MAX, DOC_TITLE_MAX, FILE_DIR_MAX, FILE_NAME_MAX, type DirEntry, type DocItem } from "./cc-docs.ts";
+
+export const RELAY_PROTOCOL = 1;
+
+/** 세션에 한 번에 보낼 수 있는 글 길이(herdr 로 3만 자 넘게 보내도 문제없음을 실측) */
+export const MAX_PROMPT_CHARS = 200_000;
+/** 한 번에 보낼 수 있는 사진 수와 한 장의 크기(base64 길이, 약 7.5MB) */
+export const MAX_PROMPT_IMAGES = 4;
+export const MAX_IMAGE_B64 = 10_000_000;
+/** Claude Code 세션 ID(파일 이름에 쓰이니 형식을 엄격히) */
+export const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** 새 세션 폴더: 절대 경로 */
+export const FolderPath = z.string().startsWith("/").max(1000);
+export const MAX_FOLDERS = 300;
+/** 새 세션을 띄울 폴더(직접 쓴 것): 절대 경로나 ~/… (relay 가 그 호스트의 홈으로 바꾼다) */
+export const StartCwd = z.string().regex(/^(\/|~(\/|$))/).max(1000);
+/** recent: 최근 세션이 돌던 폴더 */
+export const SessionFolder = z.object({ path: FolderPath, recent: z.boolean() });
+export type SessionFolder = z.infer<typeof SessionFolder>;
+
+const Pct = z.number().min(0).max(100);
+/** 사용량 한 칸: 쓴 비율(%)과 초기화 시각 */
+export const LimitWindow = z.object({ percent: Pct, resetsAt: z.iso.datetime().optional() });
+export type LimitWindow = z.infer<typeof LimitWindow>;
+/** 계정 사용량(Claude 구독의 5시간·7일 한도) */
+export const UsageLimits = z.object({ fiveHour: LimitWindow.optional(), sevenDay: LimitWindow.optional() });
+export type UsageLimits = z.infer<typeof UsageLimits>;
+/** 세션 컨텍스트: 쓴 비율, 지금 토큰 수, 창 크기 */
+export const ContextUsage = z.object({ percent: Pct, tokens: z.number().int().nonnegative().optional(), window: z.number().int().positive().optional() });
+export type ContextUsage = z.infer<typeof ContextUsage>;
+
+/** 호스트 이름: 웹앱·감사 로그에 보이는 짧은 이름 */
+export const HostName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/, "호스트 이름은 영문 소문자·숫자·- (32자 이내)");
+
+/** herdr agent_status */
+export const HerdrStatus = z.enum(["idle", "working", "blocked", "done", "unknown"]);
+export type HerdrStatus = z.infer<typeof HerdrStatus>;
+
+/** herdr 탭 제목 앞의 진행 표시(◐ ✳ 등)를 뗀다 */
+export function cleanHerdrTitle(t: string): string {
+  return t.replace(/^[^\p{L}\p{N}\s]{1,2}\s+/u, "").trim();
+}
+
+/** herdr pane 하나의 상태(필요한 것만). title 은 cleanHerdrTitle 을 거친 값. */
+export const HerdrPane = z.object({
+  pane: z.string(),
+  tabId: z.string().nullable(),
+  sessionId: z.string().nullable(),
+  status: HerdrStatus,
+  cwd: z.string().nullable(),
+  title: z.string(),
+  /** 세션 이름(Claude Code /rename). relay 가 대화 기록에서 읽어 붙인다. */
+  name: z.string().max(200).optional(),
+  /** cwd 의 git 브랜치(relay 가 .git/HEAD 에서 읽음). git 저장소가 아니거나 HEAD 가 브랜치가 아니면 없다. */
+  branch: z.string().max(200).optional(),
+  /**
+   * herdr 워크스페이스 이름(workspace.list 의 label, 앞뒤 공백 정리 — 빈 글이면 안 넣음). relay 가 workspace_id 로 묶어 붙인다.
+   * 선택 필드라 caps 없이 보낸다(옛 core 는 버리고 폴더 이름을 쓴다). 100자 넘으면 relay 가 자른다.
+   */
+  workspace: z.string().max(100).optional(),
+});
+export type HerdrPane = z.infer<typeof HerdrPane>;
+
+/** relay 가 모으는 hook 이벤트. PermissionRequest 는 별도 메시지(perm.request)로 간다. */
+/**
+ * SubagentStart·SubagentStop(서브 에이전트 시작·끝)은 core 가 welcome caps 에 hooks.subagent 를 알린 때만 보낸다 — 옛 core 는 이 이름을
+ * 몰라 이벤트 메시지를 통째로 버린다. 근거: Claude Code hooks 문서(code.claude.com/docs/en/hooks)와 설치된 2.1.306 의 hook 입력
+ * (SubagentStart: agent_id·agent_type, SubagentStop: + agent_transcript_path·last_assistant_message). http hook 을 못 받는 것은
+ * SessionStart·Setup 뿐이다(2.1.306 실행 파일).
+ */
+export const HookName = z.enum(["SessionStart", "SessionEnd", "UserPromptSubmit", "Notification", "Stop", "StopFailure", "SubagentStart", "SubagentStop"]);
+export const SUBAGENT_HOOKS: readonly string[] = ["SubagentStart", "SubagentStop"];
+export type HookName = z.infer<typeof HookName>;
+
+export const HookEvent = z.object({
+  hook: HookName,
+  sessionId: z.string(),
+  pane: z.string().nullable(),
+  cwd: z.string().nullable(),
+  /** UserPromptSubmit 의 요청(앞부분) */
+  prompt: z.string().optional(),
+  /** Stop 의 last_assistant_message(앞부분) */
+  lastMessage: z.string().optional(),
+  /** SessionStart 의 source / session_title */
+  source: z.string().optional(),
+  title: z.string().optional(),
+  /** Notification 의 notification_type / message */
+  notificationType: z.string().optional(),
+  message: z.string().optional(),
+  /** StopFailure 의 오류 설명 */
+  error: z.string().optional(),
+  /**
+   * Stop 의 background_tasks(메인 턴은 끝났지만 아직 도는 백그라운드 작업). 문서: "session is done" 과
+   * "background work 가 다시 깨울 때까지 쉬는 중"을 가르는 값. 종류·상태·설명만.
+   */
+  background: z
+    .array(z.object({ type: z.string().max(40), status: z.string().max(40), description: z.string().max(300).optional() }))
+    .max(50)
+    .optional(),
+  /** 세션 이름(/rename). hook 본문에는 없고 relay 가 대화 기록에서 읽어 붙인다. */
+  name: z.string().max(200).optional(),
+  /** cwd 의 git 브랜치(relay 가 읽어 붙임). 옛 core 는 버린다. */
+  branch: z.string().max(200).optional(),
+  /** SubagentStart·SubagentStop: 서브 에이전트 ID·종류(agent_type), 설명(relay 가 subagents/agent-<id>.meta.json 에서 읽음) */
+  agentId: z.string().max(100).optional(),
+  agentType: z.string().max(100).optional(),
+  agentDescription: z.string().max(300).optional(),
+});
+export type HookEvent = z.infer<typeof HookEvent>;
+
+/** Claude 가 묻는 선택지 질문(AskUserQuestion 도구 입력의 questions 한 칸) */
+export const AskQuestion = z.object({
+  question: z.string().max(20_000),
+  header: z.string().max(500).default(""),
+  options: z.array(z.object({ label: z.string().max(2000), description: z.string().max(20_000).default("") })).max(10),
+  multiSelect: z.boolean().default(false),
+});
+export type AskQuestion = z.infer<typeof AskQuestion>;
+/** 질문 답: 질문 글 → 고른 보기 label(여럿이면 ", " 로 이음) 또는 직접 쓴 글 */
+export const AskAnswers = z.record(z.string().max(20_000), z.string().min(1).max(20_000));
+export type AskAnswers = z.infer<typeof AskAnswers>;
+
+export const PermRequest = z.object({
+  t: z.literal("perm.request"),
+  reqId: z.string().min(8).max(64),
+  at: z.iso.datetime(),
+  sessionId: z.string(),
+  pane: z.string().nullable(),
+  cwd: z.string().nullable(),
+  permissionMode: z.string().nullable(),
+  toolName: z.string(),
+  toolInput: z.record(z.string(), z.unknown()),
+  /** AskUserQuestion 이면 질문 전체(toolInput 은 카드용으로 잘릴 수 있어 따로) */
+  questions: z.array(AskQuestion).max(10).optional(),
+  /** relay 가 이 시각까지 결정을 기다린다(hook 시간 초과 직전) */
+  deadline: z.iso.datetime(),
+});
+export type PermRequest = z.infer<typeof PermRequest>;
+
+/** 세션에 보낼 사진(웹앱이 줄여서 보낸 것). data 는 base64. */
+export const PromptImage = z.object({
+  mime: z.enum(["image/jpeg", "image/png", "image/gif", "image/webp"], { error: "사진은 JPEG·PNG·GIF·WebP 만 보낼 수 있습니다" }),
+  data: z.string().min(1, "빈 사진입니다").max(MAX_IMAGE_B64, "사진 한 장은 약 7.5MB 까지 보낼 수 있습니다"),
+});
+export type PromptImage = z.infer<typeof PromptImage>;
+
+/**
+ * 세션에 보낼 PDF(사용자의 설계서 등). 사진과 달리 붙여넣지 않고, relay 가 파일로 저장한 뒤 보낼 글 끝에
+ * `첨부 파일(PDF): <절대 경로>` 줄을 붙인다 — Claude Code 가 Read 로 읽는다.
+ * 한도: 한 번에 3개, 하나 25MB, 합계 30MB(모두 디코드한 바이트 기준). 사진 한도(4장)와 따로 센다.
+ */
+export const MAX_PROMPT_FILES = 3;
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_FILES_TOTAL_BYTES = 30 * 1024 * 1024;
+/** 25MB 를 base64 로 쓴 길이 */
+export const MAX_FILE_B64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
+export const MAX_FILE_NAME = 255;
+/** relay 가 이 능력을 hello 로 알려야 core 가 PDF 를 보낸다(옛 relay 는 모르는 files 필드를 조용히 버리므로) */
+export const CAP_PROMPT_FILES = "prompt.files";
+/**
+ * PDF 말고 아무 파일이나 받는 relay(2026-10-21 S2a). PDF 만 아는 relay(prompt.files)는 mime 이 application/pdf 가 아니면
+ * prompt 메시지를 통째로 버리므로(응답 없음), core 는 PDF 아닌 파일을 이 caps 가 있을 때만 보낸다.
+ */
+export const CAP_PROMPT_ANY_FILE = "prompt.anyfile";
+/** 상태 문서(CURRENT.md·HANDOFF.md) 읽기 명령을 아는 relay */
+export const CAP_STATUS_DOC = "status.doc";
+/** herdr 상태 다시 보내기(refresh) 명령을 아는 relay */
+export const CAP_REFRESH = "refresh";
+/** Claude Code 화면 진행 상태 읽기(live) 명령을 아는 relay(2026-10-26 1차 A+C) */
+export const CAP_LIVE = "cc.live";
+/** 슬래시 명령·스킬 목록(commands) 명령을 아는 relay(2026-10-26 2차 B) */
+export const CAP_COMMANDS = "cc.commands";
+/** 세션 레포 문서 목록·읽기·원본(docs.list·docs.read·docs.raw) 명령을 아는 relay(2026-10-26 3차 D) */
+export const CAP_DOCS = "docs";
+/**
+ * 파일 탭(2026-10-28): 폴더 목록(docs.dir)을 알고, docs.read·docs.raw 를 문서 범위 밖(레포 안 아무 파일 — cc-docs.ts filePathShape)에도 주는 relay.
+ * core 는 이 caps 가 없는 relay 에 docs.dir·문서 범위 밖 경로를 보내지 않는다.
+ */
+export const CAP_FILES = "files";
+/**
+ * 신뢰 질문을 카드로 넘기는 relay(2026-10-26 신뢰카드): 새 세션 전에 미리 신뢰를 확인해 거절하지 않고, 신뢰 질문이 뜨면 탭을 둔 채
+ * session.start.result 에 trust 를 실어 보낸다. core 는 이 caps 가 있을 때만 session.trust 를 보낸다.
+ */
+export const CAP_TRUST = "cc.trust";
+/**
+ * 파일 탭 편집(2026-11-12 사용자 「편집할 수 있는 파일 형식은 편집 가능하게」): docs.write 를 알고, docs.read.result 에 sha256(글 파일 전체일 때)을 싣는 relay.
+ * core 는 이 caps 가 있을 때만 docs.write 를 보내고 웹에 편집 단추(writable)를 보인다.
+ */
+export const CAP_FILES_WRITE = "files.write";
+/**
+ * 프로젝트 대표 이미지 찾기(docs.icon → docs.icon.result, 2026-12-03 리디자인 7 — 규칙은 cc-icon.ts)를 아는 relay.
+ * core 는 이 caps 가 있을 때만 docs.icon 을 보낸다(없으면 웹은 이미지 없이 그린다).
+ */
+export const CAP_ICON = "files.icon";
+/** 세션 메모 파일(memo → memo.result, 2026-11-26 cc-memo.ts)을 아는 relay. core 는 이 caps 가 있을 때만 memo 를 보낸다 */
+export const CAP_MEMO = "cc.memo";
+/** 코드 세션 모델 바꾸기(model.set → model.result)를 아는 relay(2026-11-10, cc-model.ts). core 는 이 caps 가 있을 때만 model.set 을 보낸다 */
+export const CAP_MODEL = "cc.model";
+/** 모델을 판 이름(「Fable 5.2」) 그대로 고르고 선택 창의 모든 판 줄(rows)을 돌려주는 relay(2026-11-12 — 종류만 보면 Fable 5.1 에서 Fable 5.2 로 못 감). core 는 이 caps 가 있을 때만 label 을 보낸다 */
+export const CAP_MODEL_LABEL = "cc.model.label";
+/** 코드 세션 effort 바꾸기(effort.set → effort.result)를 아는 relay(2026-11-12, cc-effort.ts). core 는 이 caps 가 있을 때만 effort.set 을 보낸다 */
+export const CAP_EFFORT = "cc.effort";
+/** 세션 업데이트(session.restart)·설치 판 올리기(cc.install.update)·cc.install 보고를 아는 relay(2026-11-12, cc-version.ts). core 는 이 caps 가 있을 때만 보낸다 */
+export const CAP_RESTART = "cc.restart";
+/** 코드 세션 권한 모드 바꾸기(mode.set → mode.result)를 아는 relay(2026-11-10, cc-mode.ts). core 는 이 caps 가 있을 때만 mode.set 을 보낸다 */
+export const CAP_MODE = "cc.mode";
+/** core 가 welcome 으로 알리는 것: SubagentStart·SubagentStop 이벤트를 받을 수 있음 */
+export const CORE_CAP_SUBAGENT_HOOKS = "hooks.subagent";
+/**
+ * core 가 welcome 으로 알리는 것: relay 가 세션 기록의 토큰 사용량(tokens)을 보내도 됨(2026-10-31 토큰 추적).
+ * 옛 core 는 tokens 메시지를 모르므로 relay 는 이 caps 가 있을 때만 보낸다. core 는 받으면 tokens.ack(batch)로 답하고, relay 는 그때 읽은 위치를 저장한다.
+ */
+export const CORE_CAP_TOKENS = "cc.tokens";
+/** 토큰 기록 한 묶음 상한 */
+export const TOKENS_BATCH_MAX = 2000;
+/** 토큰 기록 한 줄(cc-tokens.ts TokenRecord) 검사 */
+const tok = z.number().int().nonnegative().max(1e9);
+export const TokenRecordSchema = z.object({
+  id: z.string().min(1).max(120),
+  sessionId: z.string().min(1).max(120),
+  project: z.string().min(1).max(100),
+  model: z.string().min(1).max(60),
+  at: z.iso.datetime(),
+  input: tok,
+  cacheWrite: tok,
+  cacheRead: tok,
+  output: tok,
+  sub: z.boolean(),
+});
+/** 슬래시 명령 목록 한 줄(cc-commands.ts CmdItem) 검사 — 설명 300자·인자 안내 100자, 이름은 "/a:b" 꼴, 모르는 출처·종류는 받지 않는다 */
+export const CmdItemSchema = z.object({
+  name: z.string().max(CMD_NAME_MAX).regex(CMD_NAME_RE),
+  description: z.string().min(1).max(CMD_DESC_MAX).nullable(),
+  argumentHint: z.string().min(1).max(CMD_HINT_MAX).nullable(),
+  source: z.enum(["builtin", "user", "project"]),
+  kind: z.enum(["command", "skill"]),
+});
+export const CmdItems = z.array(CmdItemSchema).max(MAX_CMD_ITEMS);
+// 스키마와 계약 타입이 어긋나면 타입 검사에서 걸린다
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const cmdItemSame: Same<z.infer<typeof CmdItemSchema>, CmdItem> = true;
+void cmdItemSame;
+/** 문서 경로(레포 뿌리 기준 상대 경로 — 모양 검사는 cc-docs.ts docPathShape, 여기선 길이만) */
+export const DocPath = z.string().min(1).max(DOC_PATH_MAX);
+/** 파일 내용 sha256(hex 64자) */
+export const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+/** 문서 목록 한 줄(cc-docs.ts DocItem) 검사 */
+export const DocItemSchema = z.object({
+  path: DocPath,
+  kind: z.enum(DOC_KINDS as [DocItem["kind"], ...DocItem["kind"][]]),
+  size: z.number().int().nonnegative(),
+  mtime: z.string().max(40),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  title: z.string().min(1).max(DOC_TITLE_MAX).nullable(),
+  summary: z.string().min(1).max(DOC_SUMMARY_MAX).nullable(),
+  mime: z.string().min(1).max(100),
+  binary: z.boolean(),
+});
+export const DocItems = z.array(DocItemSchema).max(DOC_MAX_ITEMS);
+/** 폴더 목록 한 줄(cc-docs.ts DirEntry) 검사 */
+export const DirEntrySchema = z.object({
+  name: z.string().min(1).max(FILE_NAME_MAX),
+  dir: z.boolean(),
+  size: z.number().int().nonnegative(),
+  mtime: z.string().max(40),
+});
+const dirEntrySame: Same<z.infer<typeof DirEntrySchema>, DirEntry> = true;
+void dirEntrySame;
+const docItemSame: Same<z.infer<typeof DocItemSchema>, DocItem> = true;
+void docItemSame;
+/** 원본 조각(base64)의 길이 상한: 2MB 를 base64 로 */
+export const DOC_RAW_CHUNK_B64_MAX = Math.ceil(DOC_RAW_CHUNK / 3) * 4;
+/** 신뢰 질문 대기 ID */
+export const TrustId = z.string().regex(TRUST_ID_RE);
+/** 살펴본 것 한 곳(cc-trust.ts TrustSpot) 검사 — 본문 칸은 없다 */
+export const TrustSpotSchema = z.object({
+  dir: z.string().startsWith("/").max(1000),
+  settings: z.array(z.object({ name: z.enum(TRUST_SETTINGS_FILES), bytes: z.number().int().nonnegative() })).max(2),
+  hooks: z.array(z.enum(TRUST_SETTINGS_FILES)).max(2),
+  mcpServers: z.number().int().nonnegative().max(TRUST_COUNT_MAX).nullable(),
+  unreadable: z.array(z.string().max(100)).max(5),
+  commands: z.number().int().nonnegative().max(TRUST_COUNT_MAX),
+  agents: z.number().int().nonnegative().max(TRUST_COUNT_MAX),
+  skills: z.number().int().nonnegative().max(TRUST_COUNT_MAX),
+  claudeMd: z.number().int().nonnegative().nullable(),
+});
+/** 신뢰 질문 대기(cc-trust.ts TrustAsk) 검사 */
+export const TrustAskSchema = z.object({
+  id: TrustId,
+  cwd: z.string().startsWith("/").max(1000),
+  pane: z.string().min(1).max(100),
+  expiresAt: z.iso.datetime(),
+  spots: z.array(TrustSpotSchema).min(1).max(2),
+});
+const TrustOutcomeSchema = z.enum(TRUST_OUTCOMES);
+const tokenRecordSame: Same<z.infer<typeof TokenRecordSchema>, TokenRecord> = true;
+void tokenRecordSame;
+const trustSpotSame: Same<z.infer<typeof TrustSpotSchema>, TrustSpot> = true;
+const trustAskSame: Same<z.infer<typeof TrustAskSchema>, TrustAsk> = true;
+void trustSpotSame;
+void trustAskSame;
+/** 이 relay 가 hello 로 알리는 기능 전부 */
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON];
+/** 이 core 가 welcome 으로 알리는 기능 전부 */
+export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS];
+export const PDF_MIME = "application/pdf";
+
+/** base64 글이 디코드되면 몇 바이트인지(끝의 = 를 뺀다) */
+export function b64Bytes(data: string): number {
+  const pad = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((data.length * 3) / 4) - pad);
+}
+
+/** base64 내용이 PDF 머리(`%PDF-`)로 시작하는지 */
+export function isPdfData(data: string): boolean {
+  try {
+    return atob(data.slice(0, 8)).startsWith("%PDF-");
+  } catch {
+    return false;
+  }
+}
+
+/** 첨부 파일 하나. mime 은 브라우저가 준 형식 이름 그대로(브라우저가 형식을 모르면 빈 글 ""). */
+export const PromptFile = z.object({
+  mime: z
+    .string()
+    .max(200)
+    .regex(/^$|^[\w.+-]+\/[\w.+-]+(;.*)?$/, "파일 형식 이름이 맞지 않습니다"),
+  name: z.string().min(1, "파일 이름이 없습니다").max(MAX_FILE_NAME, "파일 이름이 너무 깁니다"),
+  data: z
+    .string()
+    .min(1, "빈 파일입니다")
+    .max(MAX_FILE_B64, "파일 하나는 25MB 까지 보낼 수 있습니다")
+    .refine((d) => b64Bytes(d) <= MAX_FILE_BYTES, "파일 하나는 25MB 까지 보낼 수 있습니다"),
+});
+export type PromptFile = z.infer<typeof PromptFile>;
+
+/** PDF 로 보는 파일: 형식 이름이 application/pdf 이거나 이름이 .pdf 로 끝남 — 내용이 %PDF- 로 시작해야 한다 */
+export function isPdfFile(f: Pick<PromptFile, "mime" | "name">): boolean {
+  return f.mime.split(";")[0]!.trim().toLowerCase() === PDF_MIME || /\.pdf$/i.test(f.name.trim());
+}
+
+/** 첨부 묶음: 개수·합계 한도 */
+export const PromptFiles = z
+  .array(PromptFile)
+  .max(MAX_PROMPT_FILES, `파일은 한 번에 ${MAX_PROMPT_FILES}개까지 보낼 수 있습니다`)
+  .refine((fs) => fs.reduce((n, f) => n + b64Bytes(f.data), 0) <= MAX_FILES_TOTAL_BYTES, "파일은 합쳐서 30MB 까지 보낼 수 있습니다");
+
+/** 상태 문서(설계서의 HANDOFF 패널): 세션 폴더의 CURRENT.md, 없으면 HANDOFF.md. 200KB 까지(넘으면 앞부분과 truncated) */
+export const STATUS_DOC_NAMES = ["CURRENT.md", "HANDOFF.md"] as const;
+export const MAX_STATUS_DOC_BYTES = 200 * 1024;
+export const StatusDoc = z.object({
+  path: z.string().max(2000),
+  text: z.string().max(MAX_STATUS_DOC_BYTES),
+  mtime: z.iso.datetime(),
+  truncated: z.boolean().optional(),
+});
+export type StatusDoc = z.infer<typeof StatusDoc>;
+
+/**
+ * 대화 기록 한 칸. relay 가 기록 파일 한 줄을 0~여러 칸으로 바꾼다.
+ * 도구 결과(result)는 도구 사용(tool)과 다른 줄에 있어서 따로 오고, 웹앱이 toolUseId 로 짝짓는다.
+ */
+export const TranscriptItem = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("user"),
+    id: z.string(),
+    at: z.string(),
+    text: z.string(),
+    /** data 가 없으면 응답 크기 때문에 뺀 것(자리만 표시) */
+    images: z.array(z.object({ mime: z.string(), data: z.string().optional() })),
+  }),
+  z.object({ kind: z.literal("assistant"), id: z.string(), at: z.string(), text: z.string() }),
+  z.object({ kind: z.literal("tool"), id: z.string(), at: z.string(), toolUseId: z.string(), name: z.string(), summary: z.string(), input: z.string() }),
+  z.object({
+    kind: z.literal("result"),
+    id: z.string(),
+    at: z.string(),
+    toolUseId: z.string(),
+    text: z.string(),
+    isError: z.boolean(),
+    truncated: z.number().int().optional(),
+    /** AskUserQuestion 의 답(질문 글 → 고른 것). 기록 줄의 toolUseResult.answers 에서 */
+    answers: z.record(z.string(), z.string()).optional(),
+  }),
+  /** 중단·대화 요약(compact) 같은 표시 */
+  z.object({ kind: z.literal("notice"), id: z.string(), at: z.string(), text: z.string() }),
+]);
+export type TranscriptItem = z.infer<typeof TranscriptItem>;
+
+export const TranscriptPage = z.object({
+  items: z.array(TranscriptItem),
+  /** 이 쪽 첫 줄의 파일 위치(바이트). 이전 쪽은 before=start 로 */
+  start: z.number().int().nonnegative(),
+  /** 마지막으로 읽은 완전한 줄 다음 위치. 새로 붙은 것은 after=end 로 */
+  end: z.number().int().nonnegative(),
+});
+export type TranscriptPage = z.infer<typeof TranscriptPage>;
+
+/** 한 번에 보내는 셸 키 입력(붙여넣기 포함) 한도 */
+export const MAX_SHELL_INPUT = 64 * 1024;
+
+/** OTTO 전용 셸 하나를 가리키는 ID(core 가 만든다) */
+export const ShellId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+/** 셸 출력 한 덩어리 한도(다시 붙을 때 보내는 지난 출력 포함) */
+export const MAX_SHELL_OUTPUT = 1024 * 1024;
+const ShellSize = { cols: z.number().int().min(10).max(500), rows: z.number().int().min(4).max(200) };
+export const ShellInfo = z.object({ shellId: ShellId, startedAt: z.iso.datetime(), attached: z.boolean(), ...ShellSize });
+export type ShellInfo = z.infer<typeof ShellInfo>;
+
+export const RelayToCore = z.discriminatedUnion("t", [
+  z.object({
+    t: z.literal("hello"),
+    protocol: z.number().int(),
+    host: HostName,
+    token: z.string().min(16).max(200),
+    version: z.string().max(40),
+    /** relay 버퍼를 새로 만들 때마다 바뀌는 값. 바뀌면 core 는 seq 를 처음부터 다시 센다. */
+    epoch: z.string().min(8).max(64),
+    /** 이 relay 가 아는 기능(예: prompt.files). 옛 relay 는 보내지 않고, 옛 core 는 이 필드를 버린다. */
+    caps: z.array(z.string().max(40)).max(20).optional(),
+  }),
+  z.object({ t: z.literal("event"), seq: z.number().int().positive(), at: z.iso.datetime(), ev: HookEvent }),
+  z.object({ t: z.literal("herdr"), at: z.iso.datetime(), pane: HerdrPane }),
+  z.object({ t: z.literal("herdr.closed"), at: z.iso.datetime(), pane: z.string() }),
+  /** herdr 에 붙어 있으면 전체 목록, 못 붙었으면 available=false (그때 세션을 끝난 것으로 치지 않는다) */
+  z.object({ t: z.literal("snapshot"), at: z.iso.datetime(), available: z.boolean(), panes: z.array(HerdrPane) }),
+  PermRequest,
+  /** terminal: Claude Code 가 hook 연결을 닫음(터미널에서 먼저 답함·세션 종료) / timeout: relay 가 기다리다 결정 없이 돌려줌 */
+  z.object({ t: z.literal("perm.closed"), reqId: z.string(), reason: z.enum(["terminal", "timeout"]) }),
+  z.object({ t: z.literal("perm.delivered"), reqId: z.string(), ok: z.boolean(), error: z.string().optional() }),
+  z.object({ t: z.literal("prompt.result"), cmdId: z.string(), ok: z.boolean(), error: z.string().optional() }),
+  /** effort.set 의 답: 바뀐 단계, 이미 그 단계였으면 changed false */
+  z.object({ t: z.literal("effort.result"), cmdId: z.string(), ok: z.boolean(), level: z.enum(EFFORT_LEVELS).optional(), changed: z.boolean().optional(), error: z.string().max(500).optional() }),
+  /** model.set 의 답: 바뀐 모델 화면 이름(「Sonnet 5.5」), 이미 그 모델이면 changed false */
+  z.object({ t: z.literal("model.result"), cmdId: z.string(), ok: z.boolean(), model: z.string().max(80).optional(), changed: z.boolean().optional(), error: z.string().max(500).optional(), labels: z.array(z.string().max(40)).max(12).optional(), /** 선택 창의 판 줄 전부(「Fable 5.2」·「Fable 5.1」… 창 순서, relay caps cc.model.label) */ rows: z.array(z.string().max(40)).max(24).optional() }),
+  /** mode.set 의 답: 바뀐 뒤 상태 줄의 모드, 이미 그 모드면 changed false */
+  z.object({ t: z.literal("mode.result"), cmdId: z.string(), ok: z.boolean(), mode: z.enum(PERMISSION_MODES).optional(), changed: z.boolean().optional(), error: z.string().max(500).optional() }),
+  z.object({ t: z.literal("transcript.result"), cmdId: z.string(), ok: z.boolean(), error: z.string().optional(), page: TranscriptPage.optional() }),
+  /** OTTO 전용 셸 출력. replay: 다시 붙었을 때의 지난 출력(웹은 지우고 다시 그린다) */
+  z.object({ t: z.literal("shell.output"), shellId: ShellId, data: z.string().max(MAX_SHELL_OUTPUT), replay: z.boolean() }),
+  z.object({ t: z.literal("shell.exit"), shellId: ShellId, code: z.number().int().nullable(), reason: z.string().max(300) }),
+  z.object({ t: z.literal("shell.list.result"), cmdId: z.string(), shells: z.array(ShellInfo) }),
+  z.object({
+    t: z.literal("usage"),
+    /** 상태줄이 그려진 시각(파일 수정 시각) */
+    at: z.iso.datetime(),
+    sessionId: z.string().regex(SESSION_ID_RE),
+    ctx: ContextUsage.optional(),
+    limits: UsageLimits.optional(),
+    /** 상태줄 effort.level(11-12) — 옛 core 는 버린다(그 칩만 빠짐) */
+    effort: z.enum(EFFORT_LEVELS).optional(),
+    /** 그 세션이 쓰는 Claude Code 판(상태줄 version, 「2.1.322」 — 11-12 세션 업데이트) */
+    version: z.string().max(40).optional(),
+  }),
+  /**
+   * 호스트에 설치된 Claude Code 판(cc-version.ts, 11-12): installed 는 `claude --version`, latest 는 npm 최신판(못 읽으면 없음), way 는 설치 방식(npm 전역 등 — 올릴 수 있을 때만).
+   * relay 시작 때·6시간마다·설치 뒤에 보낸다. 옛 core 는 이 메시지를 버린다
+   */
+  z.object({
+    t: z.literal("cc.install"),
+    at: z.iso.datetime(),
+    installed: z.string().max(40).nullable(),
+    latest: z.string().max(40).nullable(),
+    way: z.enum(["npm-global"]).nullable(),
+  }),
+  /** 세션 업데이트 결과: version 은 다시 뜬 뒤 상태줄에서 본 판(못 봤으면 없음), mode 는 다시 뜬 뒤 권한 모드, modeRestored 는 원래 모드로 되돌렸는지 */
+  z.object({
+    t: z.literal("session.restart.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    error: z.string().max(500).optional(),
+    version: z.string().max(40).optional(),
+    mode: z.enum(PERMISSION_MODES).optional(),
+    modeRestored: z.boolean().optional(),
+    note: z.string().max(300).optional(),
+  }),
+  /** 설치 판 올리기 결과: installed 는 올린 뒤 `claude --version` */
+  z.object({ t: z.literal("cc.install.update.result"), cmdId: z.string(), ok: z.boolean(), installed: z.string().max(40).optional(), error: z.string().max(500).optional() }),
+  z.object({ t: z.literal("session.folders.result"), cmdId: z.string(), folders: z.array(SessionFolder).max(MAX_FOLDERS) }),
+  /** 세션 기록의 토큰 사용량 한 묶음(core caps cc.tokens 일 때만). batch: 이 묶음 이름 — core 가 tokens.ack 로 돌려준다 */
+  z.object({ t: z.literal("tokens"), batch: z.string().min(1).max(60), records: z.array(TokenRecordSchema).max(TOKENS_BATCH_MAX) }),
+  z.object({
+    t: z.literal("session.start.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    error: z.string().max(500).optional(),
+    pane: z.string().optional(),
+    /** 세션은 떴지만 첫 요청을 못 보낸 경우 등 */
+    note: z.string().max(300).optional(),
+    /** worktree 로 띄웠으면 그 herdr 작업공간(치울 때 쓴다)과 작업 폴더 */
+    workspace: z.string().max(100).optional(),
+    worktreePath: z.string().max(1000).optional(),
+    /**
+     * 신뢰 질문이 떠서 사용자의 답을 기다림(ok=false 와 함께 — 옛 core 는 이 필드를 버리고 error 를 실패로 보인다).
+     * 화면 원문·파일 본문은 없다. 답이 expiresAt 까지 없으면 relay 가 탭을 닫는다.
+     */
+    trust: TrustAskSchema.optional(),
+  }),
+  /**
+   * 신뢰 답의 결과(caps cc.trust). ok=true 면 outcome: accepted(수락 키를 보냄 — pane·note·workspace·worktreePath 는 session.start.result 와 같은 뜻) /
+   * declined(탭을 닫음). ok=false 면 outcome mismatch(화면이 바뀌어 아무것도 안 함)·gone(모르는 대기) 또는 error
+   */
+  z.object({
+    t: z.literal("session.trust.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    outcome: TrustOutcomeSchema.optional(),
+    error: z.string().max(500).optional(),
+    pane: z.string().optional(),
+    note: z.string().max(300).optional(),
+    workspace: z.string().max(100).optional(),
+    worktreePath: z.string().max(1000).optional(),
+  }),
+  /** notFound: 두 파일 다 없음(404). error: 읽지 못함(폴더 밖을 가리키는 링크·폴더 없음 등) */
+  z.object({ t: z.literal("status.doc.result"), cmdId: z.string(), ok: z.boolean(), notFound: z.boolean().optional(), error: z.string().max(500).optional(), doc: StatusDoc.optional() }),
+  /** 화면 진행 상태(cc-live.ts parseLive 의 값만 — 화면 원문은 없다). ok=false 면 error(그 pane 이 Claude Code 가 아님·herdr 실패 등) */
+  z.object({ t: z.literal("live.result"), cmdId: z.string(), ok: z.boolean(), live: LiveState.optional(), error: z.string().max(500).optional() }),
+  /** 장비의 슬래시 명령·스킬(내장 제외, cc-commands.ts 순서). ok=false 면 error(세션 폴더가 없음 등) */
+  z.object({ t: z.literal("commands.result"), cmdId: z.string(), ok: z.boolean(), items: CmdItems.optional(), error: z.string().max(500).optional() }),
+  /** 세션 레포 문서 목록(cc-docs.ts 순서·상한). 문서가 없는 레포는 빈 목록(ok). ok=false 면 error(세션 폴더가 없음 등) */
+  z.object({ t: z.literal("docs.list.result"), cmdId: z.string(), ok: z.boolean(), items: DocItems.optional(), error: z.string().max(500).optional() }),
+  /**
+   * 문서 글 읽기: status ok(text — 256KB 넘으면 앞부분만 + truncated) / missing(없음) / denied(reason — 범위 밖·링크·글이 아님 등).
+   * ok=false 는 relay 가 읽기 자체를 못 함(세션 폴더 없음 등, error)
+   */
+  z.object({
+    t: z.literal("docs.read.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    status: z.enum(["ok", "missing", "denied"]).optional(),
+    reason: z.string().max(500).optional(),
+    text: z.string().max(DOC_READ_MAX).optional(),
+    truncated: z.boolean().optional(),
+    /** denied 인데 글이 아닌 파일이라서(파일 탭: 그때 size 를 함께 — 웹은 「글이 아닌 파일」 + 내려받기) */
+    binary: z.boolean().optional(),
+    size: z.number().int().nonnegative().optional(),
+    mtime: z.string().max(40).optional(),
+    /** 잘리지 않은 글 파일 전체 바이트의 sha256(hex, relay caps files.write) — 저장 때 그사이 바뀌었는지 볼 기준 */
+    sha256: Sha256.optional(),
+    error: z.string().max(500).optional(),
+  }),
+  /**
+   * 글 파일 저장(relay caps files.write): status ok(새 size·mtime·sha256) / conflict(디스크 파일이 base 와 다름 — 쓰지 않음, 지금 sha256)
+   * / missing / denied(reason — 범위 밖·비밀·잘린 크기·글 아님 등). ok=false 는 relay 가 쓰기 자체를 못 함(error)
+   */
+  /**
+   * 세션 메모(relay caps cc.memo): list 는 items, read 는 text·sha256·size·mtime, write·rename 은 새 sha256·size·mtime(rename 은 name 도), trash 는 status 만.
+   * status conflict(쓰려는데 디스크가 base 와 다름 — 지금 sha256), exists(새로 만들거나 바꾸려는 이름이 이미 있음), missing, denied(reason). ok=false 는 error
+   */
+  z.object({
+    t: z.literal("memo.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    status: z.enum(["ok", "missing", "conflict", "exists", "denied"]).optional(),
+    reason: z.string().max(500).optional(),
+    items: z.array(MemoItemSchema).max(MEMO_LIST_MAX).optional(),
+    name: z.string().max(200).optional(),
+    text: z.string().max(MEMO_MAX).optional(),
+    size: z.number().int().nonnegative().optional(),
+    mtime: z.string().max(40).optional(),
+    sha256: Sha256.optional(),
+    error: z.string().max(500).optional(),
+  }),
+  z.object({
+    t: z.literal("docs.write.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    status: z.enum(["ok", "conflict", "missing", "denied"]).optional(),
+    reason: z.string().max(500).optional(),
+    size: z.number().int().nonnegative().optional(),
+    mtime: z.string().max(40).optional(),
+    sha256: Sha256.optional(),
+    error: z.string().max(500).optional(),
+  }),
+  /**
+   * 원본 조각: chunk(base64, 2MB 까지)는 offset 부터. size·mtime 은 조각마다 지금 파일 값(core 는 조각 사이에 바뀌면 끊는다), done 은 마지막 조각.
+   * ok=false 면 status(missing·denied)·reason 또는 error. 20MB 넘는 파일은 denied(size 를 함께 준다)
+   */
+  z.object({
+    t: z.literal("docs.raw.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    chunk: z.string().max(DOC_RAW_CHUNK_B64_MAX).regex(/^[A-Za-z0-9+/]*={0,2}$/).optional(),
+    size: z.number().int().nonnegative().optional(),
+    mtime: z.string().max(40).optional(),
+    done: z.boolean().optional(),
+    status: z.enum(["missing", "denied"]).optional(),
+    reason: z.string().max(500).optional(),
+    error: z.string().max(500).optional(),
+  }),
+  /**
+   * 폴더 목록(파일 탭): entries 는 폴더 먼저·이름 순, FILE_DIR_MAX 넘으면 앞부분 + truncated. `.git`·비밀 파일 이름은 빠진다.
+   * status missing(없음)·denied(reason — 레포 밖 링크 등). ok=false 는 relay 가 읽기 자체를 못 함(error)
+   */
+  z.object({
+    t: z.literal("docs.dir.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    entries: z.array(DirEntrySchema).max(FILE_DIR_MAX).optional(),
+    truncated: z.boolean().optional(),
+    status: z.enum(["missing", "denied"]).optional(),
+    reason: z.string().max(500).optional(),
+    error: z.string().max(500).optional(),
+  }),
+  /** 프로젝트 대표 이미지: path 는 레포 뿌리 기준 상대 경로(없으면 뺌 — 대표 이미지 없음). ok=false 는 relay 가 찾기 자체를 못 함(error) */
+  z.object({ t: z.literal("docs.icon.result"), cmdId: z.string(), ok: z.boolean(), path: DocPath.optional(), error: z.string().max(500).optional() }),
+  /** tabClosed: Claude Code 가 빠져나간 뒤 남은 빈 셸 탭까지 닫음. note: 탭을 남긴 까닭 등 */
+  z.object({
+    t: z.literal("session.exit.result"),
+    cmdId: z.string(),
+    ok: z.boolean(),
+    error: z.string().max(500).optional(),
+    tabClosed: z.boolean().optional(),
+    note: z.string().max(300).optional(),
+  }),
+]);
+export type RelayToCore = z.infer<typeof RelayToCore>;
+
+/** worktree 브랜치 이름: 영문·숫자·-_/. 만, 1~80자 */
+export const WorktreeBranch = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$/).refine((b) => !b.includes(".."), "브랜치 이름이 맞지 않습니다");
+
+/**
+ * 세션 이름(Claude Code /rename 의 인자). 한 줄, 1~60자, / 로 시작하지 않게(다른 명령으로 읽히지 않게).
+ * 이름은 세션 목록·herdr 머리줄에 보인다.
+ */
+export const SESSION_NAME_MAX = 60;
+export const SessionName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(SESSION_NAME_MAX)
+  .refine((s) => !/[\r\n]/.test(s) && !s.startsWith("/"), "이름은 한 줄이고 / 로 시작하지 않아야 합니다");
+
+export const CoreToRelay = z.discriminatedUnion("t", [
+  /** caps: 이 core 가 아는 기능(예: hooks.subagent). 옛 core 는 보내지 않고, 옛 relay 는 이 필드를 버린다. */
+  z.object({ t: z.literal("welcome"), lastSeq: z.number().int().nonnegative(), caps: z.array(z.string().max(40)).max(20).optional() }),
+  z.object({ t: z.literal("ack"), seq: z.number().int().nonnegative() }),
+  /** tokens 묶음을 받아 저장했다(relay 는 그때 읽은 위치를 저장) */
+  z.object({ t: z.literal("tokens.ack"), batch: z.string().min(1).max(60) }),
+  z.object({
+    t: z.literal("perm.decision"),
+    reqId: z.string(),
+    behavior: z.enum(["allow", "deny"]),
+    message: z.string().max(500).optional(),
+    /** AskUserQuestion 의 답(allow 와 함께). relay 가 원래 입력에 answers 로 붙여 돌려준다. */
+    answers: AskAnswers.optional(),
+  }),
+  z.object({
+    t: z.literal("prompt"),
+    cmdId: z.string(),
+    pane: z.string(),
+    text: z.string().max(MAX_PROMPT_CHARS),
+    images: z.array(PromptImage).max(MAX_PROMPT_IMAGES).default([]),
+    /** PDF. 없으면 필드를 아예 뺀다(옛 relay 와 섞여 돌 때 PDF 없는 요청은 예전 모양 그대로) */
+    files: PromptFiles.optional(),
+  }),
+  /** 하던 일 멈추기: 세션 pane 에 Esc 한 번(Claude Code 가 지금 턴을 멈춘다). 답은 prompt.result */
+  z.object({ t: z.literal("interrupt"), cmdId: z.string(), pane: z.string() }),
+  /**
+   * 세션 업데이트(relay caps cc.restart 일 때만, 11-12): 쉬는 세션에 /exit → 같은 칸의 셸에 `claude --resume <sessionId>` → 입력칸이 뜨면 권한 모드를 원래대로.
+   * 일하는 중·답 기다림이면 하지 않는다. 답은 session.restart.result
+   */
+  z.object({ t: z.literal("session.restart"), cmdId: z.string(), pane: z.string(), sessionId: z.string().regex(SESSION_ID_RE) }),
+  /** 호스트의 Claude Code 설치 판 올리기(npm -g @anthropic-ai/claude-code@latest — relay 가 설치 방식을 알 때만). 답은 cc.install.update.result */
+  z.object({ t: z.literal("cc.install.update"), cmdId: z.string() }),
+  /** effort 를 그 세션만 바꾼다(cc-effort.ts — /effort 슬라이더에서 그 단계로 가서 s). 답은 effort.result. relay caps cc.effort 일 때만 */
+  z.object({ t: z.literal("effort.set"), cmdId: z.string(), pane: z.string(), level: z.enum(EFFORT_LEVELS) }),
+  /** 모델을 그 세션만 바꾼다(cc-model.ts — /model 선택 창에서 그 종류 줄로 가서 s, 확인 창이면 Yes). 답은 model.result. relay caps cc.model 일 때만 */
+  z.object({ t: z.literal("model.set"), cmdId: z.string(), pane: z.string(), family: z.enum(MODEL_FAMILIES), /** 그 종류 중 이 판 줄(「Fable 5.2」, relay caps cc.model.label). 없으면 그 종류의 첫 줄 */ label: z.string().max(40).optional() }),
+  /** 권한 모드 바꾸기(cc-mode.ts — Shift+Tab 을 상태 줄이 그 모드가 될 때까지). 답은 mode.result. relay caps cc.mode 일 때만 */
+  z.object({ t: z.literal("mode.set"), cmdId: z.string(), pane: z.string(), mode: z.enum(SETTABLE_MODES) }),
+  /** before·after 가 없으면 끝에서부터 limit 칸. after 는 그 위치부터 끝까지(새로 붙은 것). */
+  z.object({
+    t: z.literal("transcript"),
+    cmdId: z.string(),
+    sessionId: z.string().regex(SESSION_ID_RE),
+    before: z.number().int().nonnegative().optional(),
+    after: z.number().int().nonnegative().optional(),
+    limit: z.number().int().min(1).max(500),
+  }),
+  /** OTTO 전용 셸: 없는 ID 면 새로 띄우고(cwd 가 있으면 거기서), 있으면 다시 붙는다 */
+  z.object({ t: z.literal("shell.open"), shellId: ShellId, ...ShellSize, cwd: z.string().startsWith("/").max(1000).optional() }),
+  /** 키 입력(xterm 이 만든 바이트 그대로 — 화살표·Esc 같은 제어 문자 포함) */
+  z.object({ t: z.literal("shell.input"), shellId: ShellId, data: z.string().min(1).max(MAX_SHELL_INPUT) }),
+  z.object({ t: z.literal("shell.resize"), shellId: ShellId, ...ShellSize }),
+  /** 웹이 떠남(셸은 남는다) */
+  z.object({ t: z.literal("shell.detach"), shellId: ShellId }),
+  z.object({ t: z.literal("shell.kill"), shellId: ShellId }),
+  z.object({ t: z.literal("shell.list"), cmdId: z.string() }),
+  /** recent: core 가 아는 최근 세션 폴더(앞에 보이게). relay 가 신뢰한 폴더인지 다시 걸러 준다. */
+  z.object({ t: z.literal("session.folders"), cmdId: z.string(), recent: z.array(FolderPath).max(MAX_FOLDERS) }),
+  /** worktree: 그 저장소에 새 브랜치 작업 폴더(<cwd>/.momo-worktrees/<branch>)를 만들어 거기서 띄운다 — 팀원 세션이 같은 작업 폴더를 덮어쓰지 않게 */
+  z.object({
+    t: z.literal("session.start"),
+    cmdId: z.string(),
+    cwd: StartCwd,
+    prompt: z.string().max(MAX_PROMPT_CHARS).optional(),
+    name: SessionName.optional(),
+    worktree: z.object({ branch: WorktreeBranch, base: WorktreeBranch.optional() }).optional(),
+  }),
+  /**
+   * 신뢰 질문에 사용자이 카드로 고른 답(relay caps cc.trust 일 때만). accept: 그 pane 화면이 아직 같은 폴더의 신뢰 질문이면 수락 키 하나를 보내고
+   * 원래 흐름(이름·첫 요청)을 잇는다. 아니면(거절·만료) 키 없이 탭을 닫는다. 답은 session.trust.result
+   */
+  z.object({ t: z.literal("session.trust"), cmdId: z.string(), trustId: TrustId, accept: z.boolean() }),
+  /** worktree 작업 폴더 치우기(브랜치는 남긴다). 답은 prompt.result */
+  z.object({ t: z.literal("worktree.remove"), cmdId: z.string(), workspace: z.string().max(100) }),
+  /**
+   * 세션 닫기: herdr 가 쉬는 중(idle·done)으로 보는 Claude Code 에만 /exit 를 보내 스스로 끝나게 한다(SessionEnd hook·기록 저장, claude --resume 으로 이어 할 수 있음).
+   * 작업 중·응답 기다림이면 보내지 않는다. 프로세스를 죽이지 않는다(pane.close 는 안 씀). 답은 session.exit.result
+   */
+  z.object({ t: z.literal("session.exit"), cmdId: z.string(), pane: z.string() }),
+  /** 상태 문서 읽기: cwd 는 core 가 아는 세션 폴더(웹이 준 경로가 아님). relay 는 폴더 밖을 가리키는 파일(symlink)을 거절한다. 답은 status.doc.result */
+  z.object({ t: z.literal("status.doc"), cmdId: z.string(), cwd: FolderPath }),
+  /** herdr 상태를 지금 다시 보냄(snapshot). 답은 prompt.result */
+  z.object({ t: z.literal("refresh"), cmdId: z.string() }),
+  /** 세션 화면 진행 상태 읽기: relay 는 읽기 직전에 그 pane 의 agent 가 claude 인지 다시 확인하고, 아니면 읽지 않는다. 답은 live.result */
+  /**
+   * sessionId·agents(2026-11-01 G7, 선택 칸): 그 세션의 실행 중 서브 에이전트 id 들 — relay 가 기록 폴더 subagents/agent-<id>.jsonl 끝에서
+   * 마지막 도구를 읽어 live.subagents 로 붙인다. 옛 relay 는 이 칸을 버린다(그 줄만 빠짐).
+   */
+  z.object({
+    t: z.literal("live"),
+    cmdId: z.string(),
+    pane: z.string().min(1).max(100),
+    sessionId: z.string().min(1).max(100).optional(),
+    agents: z.array(z.string().regex(AGENT_ID_RE)).max(LIVE_SUBAGENTS_MAX).optional(),
+  }),
+  /** 슬래시 명령·스킬 목록: cwd 는 core 가 아는 세션 폴더(웹 값 아님). relay 는 ~/.claude 와 cwd→레포 뿌리의 .claude 를 읽기만 한다. 답은 commands.result */
+  z.object({ t: z.literal("commands"), cmdId: z.string(), cwd: FolderPath }),
+  /** 문서 목록: cwd 는 core 가 아는 세션 폴더(웹 값 아님). relay 는 cwd 의 저장소 최상위(아니면 cwd)를 레포 뿌리로 읽기만 한다. 답은 docs.list.result */
+  z.object({ t: z.literal("docs.list"), cmdId: z.string(), cwd: FolderPath }),
+  /** 문서 글 읽기(path 는 레포 뿌리 기준 상대 경로 — relay 가 모양·실제 경로를 다시 검사). 답은 docs.read.result */
+  z.object({ t: z.literal("docs.read"), cmdId: z.string(), cwd: FolderPath, path: DocPath }),
+  /** 원본 조각 하나(offset 부터 2MB). relay 는 조각마다 처음부터 다시 검사한다. 답은 docs.raw.result */
+  z.object({ t: z.literal("docs.raw"), cmdId: z.string(), cwd: FolderPath, path: DocPath, offset: z.number().int().nonnegative().max(DOC_RAW_MAX) }),
+  /** 폴더 목록(relay caps files 일 때만). path 는 레포 뿌리 기준 상대 경로, "" 는 레포 뿌리. 답은 docs.dir.result */
+  z.object({ t: z.literal("docs.dir"), cmdId: z.string(), cwd: FolderPath, path: z.string().max(DOC_PATH_MAX) }),
+  /** 프로젝트 대표 이미지 찾기(relay caps files.icon 일 때만 — 규칙은 cc-icon.ts). 답은 docs.icon.result */
+  z.object({ t: z.literal("docs.icon"), cmdId: z.string(), cwd: FolderPath }),
+  /**
+   * 글 파일 저장(relay caps files.write 일 때만): 읽기와 같은 경로 검사(docs.read 규칙 그대로)를 다시 하고, 있는 글 파일(256KB 이하)만 덮어쓴다(새 파일은 만들지 않음).
+   * base 는 불러온 때 sha256 — 디스크 파일이 다르면 쓰지 않고 conflict. text 는 UTF-8 로 256KB 까지(relay 가 바이트로 다시 잰다). 답은 docs.write.result
+   */
+  z.object({ t: z.literal("docs.write"), cmdId: z.string(), cwd: FolderPath, path: DocPath, text: z.string().max(DOC_READ_MAX), base: Sha256 }),
+  /**
+   * 세션 메모 파일(relay caps cc.memo 일 때만, cc-memo.ts): 세션 저장소 뿌리(아니면 세션 폴더)의 .momo/memos/ 안 .md 만.
+   * list · read(name) · write(name, text, base — null 이면 새로 만들기: 이미 있으면 exists) · rename(name → to) · trash(name → .trash/). 답은 memo.result
+   */
+  z.object({
+    t: z.literal("memo"),
+    cmdId: z.string(),
+    cwd: FolderPath,
+    op: z.enum(["list", "read", "write", "rename", "trash"]),
+    name: MemoName.optional(),
+    to: MemoName.optional(),
+    text: z.string().max(MEMO_MAX).optional(),
+    base: Sha256.nullable().optional(),
+  }),
+]);
+export type CoreToRelay = z.infer<typeof CoreToRelay>;
+
+/** WebSocket 종료 코드 */
+export const RelayClose = {
+  /** 토큰이 틀렸거나 해제된 호스트 — relay 는 재연결해도 소용없으니 길게 쉰다 */
+  unauthorized: 4001,
+  /** 프로토콜 버전이 맞지 않음 */
+  protocol: 4002,
+  /** 같은 호스트가 새로 붙어서 이전 연결을 닫음 */
+  replaced: 4003,
+} as const;

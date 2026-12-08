@@ -113,3 +113,11 @@
 - GoogleConnector · 승인 행동 등록은 모모처럼 생성자에서 직접(registerGoogleActions 대신). `execute(action,payload)`·`status()` 를 더해 GoogleApprovalPort 입구를 겸한다(서비스 google·google.approvals 둘 다 같은 객체). fetch 를 주입할 수 있어 시험은 가짜 Google.
 - 시험 나누기 · calendar-pick.test 의 「안경 상태 줄(pickNextEvent)과 같은 것을 맨 앞에」 한 시험만 g2/hud 의존이라 U14 로. connector.test·api 시험은 모듈 시험(modules/google.test.ts)으로 다시 짬.
 - api/approvals.test·core.test 는 U05 부터 MODULES 에 google 이 있어 가짜 Google 모듈과 겹치지 않게 google 을 뺀 목록을 쓴다.
+
+## U06(2026-12-08)
+- shared index.ts · 모모 것으로 덮어씀(zod 스키마 IngestSource·ModelTier·ApprovalStatus·CcSessionState·EventEnvelope + 모든 cc-*·relay 재수출). U01 때의 임시 타입(ModelTier·ApprovalStatus·CcSessionState·ContextUsage)은 같은 이름의 zod 타입으로 대체되어 core typecheck 가 그대로 통과 · 모모와 같은 모양을 유지해 뒤 단위가 그대로 import.
+- connector-claude-code index.ts · 임시 타입(CcSession·CcSituation)을 모모 index(permission-policy·session-state 재수출)로 덮어씀. CcSession·CcSituation 타입은 session-state.ts 에서 그대로 나옴.
+- 사용자 폴더 안 이름 `.momo/memos`·`.momo/icon`·`.momo-worktrees` · 바꾸지 않음 · 사용자 저장소에 이미 쌓인 메모·아이콘·작업 폴더를 바꿔치기 뒤에도 그대로 읽으려고(바꾸면 옮기기 필요). 나중에 `.otto` 도 함께 읽게 하는 것은 U07 relay 에서 정한다.
+- 시험 자료(fixtures) · 모모 화면 캡처에 든 실제 사용자 이름(akadia)을 같은 길이의 가짜 이름(tkuser)으로 바꿈(칸 폭이 어긋나지 않게). redact.test 의 「S2a 프로토콜 섞임」은 U04 에서 빼 둔 것을 되살림.
+- 시험 추가 · relay hello 모르는 칸 버림, 권한 정책 복합 명령은 사람에게(둘 다 모모 NOTES 17·38행). g2 그림 칸 4개 시험은 모모 g2-layout.test 에 이미 있음.
+- api/otto.ts MAX_SEND_CHARS · U04 의 임시 상수를 shared MAX_PROMPT_CHARS 로 바꿈.

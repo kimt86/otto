@@ -7,13 +7,14 @@ import type { CcSession } from "@otto/connector-claude-code";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AgentRuntime } from "../agent/runtime.ts";
+import { MAX_PROMPT_CHARS } from "@otto/shared";
 import type { Approval, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { CcSentMeta, OttoLine } from "../otto/line.ts";
 
 const PAGE = 60;
-/** 세션에 한 번에 보낼 수 있는 글 상한(모모 shared relay MAX_PROMPT_CHARS 와 같은 값 — U06 이 shared 로 옮기면 그것을 쓴다) */
-export const MAX_SEND_CHARS = 200_000;
+/** 세션에 한 번에 보낼 수 있는 글 상한 — relay 규약(shared MAX_PROMPT_CHARS)과 같은 값 */
+export const MAX_SEND_CHARS = MAX_PROMPT_CHARS;
 
 const SendToSession = z.object({
   host: z.string().min(1).max(100),

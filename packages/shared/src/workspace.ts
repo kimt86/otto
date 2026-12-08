@@ -2,7 +2,7 @@
 // 워크스페이스 이름 = herdr 워크스페이스 이름(label, relay 가 HerdrPane.workspace 로 알려 줌), 없으면 세션 폴더 이름.
 // zod 를 쓰지 않는다 — 웹은 "@otto/shared/workspace" 로 이 파일만 가져간다.
 
-/** 세션 폴더의 마지막 이름(/Users/akadia/Projects/momo → momo). 없으면 "" */
+/** 세션 폴더의 마지막 이름(/Users/me/Projects/otto → otto). 없으면 "" */
 export function folderName(cwd: string | null | undefined): string {
   return cwd?.split("/").filter(Boolean).pop() ?? "";
 }

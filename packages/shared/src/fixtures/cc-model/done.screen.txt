@@ -1,0 +1,17 @@
+ ▐▛███▛█   Claude Code v2.1.321
+▝▜██████▀  Opus 5.5 with high effort · Claude Ultra
+ ▝▝   ▝▝   ~/Projects/momo-modeltest
+
+  Fable 5.2 is here for your longest and toughest coding tasks. It draws down usage faster than Opus 5.5. Switch with /model.
+
+❯ /model sonnet
+  ⎿  Set model to Sonnet 5.5 and saved as your default for new sessions
+
+❯ /model
+  ⎿  Set model to Sonnet 5.5 for this session only
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  seopung-wol-ui-MacBookPro │ momo-modeltest │ Sonnet 5.5/medium
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents

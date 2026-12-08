@@ -1,0 +1,16 @@
+⏺ 이제 고치겠습니다.
+
+⏺ Bash(rm -rf dist && pnpm build)
+  ⎿  Running…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+
+   rm -rf dist && pnpm build
+   빌드 폴더를 지우고 다시 만듭니다
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ Esc to cancel
