@@ -48,8 +48,9 @@ export interface WriteAction extends Base {
   /**
    * 되돌릴 수 있나(U29 「오토야」 바로 실행 — docs/migration.md §3.7). true 면 undo 가 있어야 한다.
    * 없거나 false 면 되돌릴 수 없는 행동(메일 보내기 등) — 「오토야」로 불러도 실행 전에 확인 카드.
+   * 함수면 payload 를 보고 판단한다(일정 만들기: 참석자가 있으면 초대 메일이 바깥으로 나가므로 false).
    */
-  reversible?: boolean;
+  reversible?: boolean | ((payload: any) => boolean);
   /** 실행을 되돌린다(execute 의 결과 ref 를 씀). 돌려주는 글은 사람이 읽는 한 줄 */
   undo?(payload: any, result: ExecResult): Promise<string>;
 }
@@ -146,10 +147,12 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
         // ref = 일정 ID(되돌리기가 지울 때 씀 — U29)
         return { text: `일정을 만들었습니다: ${e.summary} (${formatEventRange(e.start, e.end)})`, ...(e.htmlLink ? { link: e.htmlLink } : {}), ...(e.id ? { ref: e.id } : {}) };
       },
-      reversible: true,
+      // 참석자가 있으면 초대 메일(sendUpdates=all)이 바깥으로 나간다 — 되돌릴 수 없는 일(O-14 · open-items 「바깥 메시지 보내기」)
+      reversible: (p) => !p?.body?.attendees?.length,
       async undo(p, r) {
         if (!r.ref) throw new Error("만든 일정 ID 가 없어 되돌릴 수 없음");
-        await cal.deleteEvent(api, p.calendarId, r.ref, false);
+        // 참석자가 있던 일정(승인 카드로 실행된 것)이면 받은 사람에게도 취소 알림이 가게 한다
+        await cal.deleteEvent(api, p.calendarId, r.ref, !!p?.body?.attendees?.length);
         return `일정을 지웠습니다: ${p.body?.summary ?? ""}`.trim();
       },
     },

@@ -55,6 +55,15 @@ describe("되돌리기·메일·읽기", () => {
     expect(p("내일 일정 알려 줘")).toEqual({ kind: "calendar_read", date: "2026-12-09", when: "내일" });
     expect(p("오늘 할 일 뭐야")).toEqual({ kind: "todo_read" });
   });
+  it("지우기·바꾸기 끝맺음은 숫자 꼴이 있어도 기록이 아니다(null → 에이전트)", () => {
+    for (const t of ["어제 5km 뛴 거 지워", "점심 12,000원 기록 삭제해", "내일 3시 치과 취소해 줘", "내일 15:00 치과 4시로 바꿔", "치과 다음 주로 미뤄 줘", "커피 4500원 빼"]) expect(p(t)).toBeNull();
+    // 넣기 끝맺음이면 그대로
+    expect(p("내일 회의 취소 일정 넣어")).toMatchObject({ kind: "calendar_add" });
+  });
+  it("이름 없는 「프로젝트 만들어」는 할 일 「프로젝트」가 아니라 null", () => {
+    expect(p("프로젝트 만들어")).toBeNull();
+    expect(p("새 프로젝트 하나 만들어 줘")).toBeNull();
+  });
   it("못 읽으면 null", () => {
     expect(p("날씨 어때")).toBeNull();
     expect(p("")).toBeNull();

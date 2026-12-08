@@ -30,8 +30,9 @@ export interface Registered {
   /**
    * 되돌릴 수 있나(U29 「오토야」 바로 실행 — O-14). true 면 undo 가 있어야 한다. 없으면 되돌릴 수 없는 행동으로 본다
    * — 「오토야」로 불러도 실행 전에 확인 카드(메일 보내기·세션에 명령 보내기 등).
+   * 함수면 payload 로 판단한다(일정 만들기는 참석자가 있으면 초대 메일이 나가 false). 판단은 reversibleFor 로.
    */
-  reversible?: boolean;
+  reversible?: boolean | ((payload: unknown) => boolean);
   undo?: Undoer;
   /** 바로 실행 뒤 결과 알림 한 줄(해요체). 없으면 말 명령 서비스가 카드 제목으로 만든다 */
   notice?: (payload: unknown, result: ExecOutcome) => string;
@@ -44,6 +45,17 @@ export interface Proposal {
   summary: string;
   detail: string;
   payload: unknown;
+}
+
+/** 이 payload 로 실행하면 되돌릴 수 있나(선언 reversible 이 함수면 payload 로 묻는다 — U29 고침 1). 판단이 던지면 되돌릴 수 없음으로 */
+export function reversibleFor(a: Readonly<Registered>, payload: unknown): boolean {
+  if (!a.undo || !a.reversible) return false;
+  if (typeof a.reversible !== "function") return true;
+  try {
+    return a.reversible(payload) === true;
+  } catch {
+    return false;
+  }
 }
 
 export class ApprovalError extends Error {

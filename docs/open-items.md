@@ -735,6 +735,12 @@
 - 되돌리기 겹침 · 먼저 status done → undone 으로 잡고(UPDATE … WHERE status='done') 되돌리기 함수를 부름, 실패하면 done 으로 되돌림 · 알림 단추와 말 「취소」가 동시에 와도 한 번만.
 - 가설(확인 필요) · 에이전트 「오토야」 턴에서 direct 도구(record_line·project_create)를 부르면 말 명령 서비스를 거치지 않아 command_runs 에 안 남고 「오토야 취소」 대상이 아니다(U28 record_line_undo 는 있음). 규칙 파서가 대부분을 먼저 받으므로 당장 문제는 작다고 봄 — 써 보며 direct 도구도 wake 길로 옮길지 정함.
 - 할 일 출처 · 말 명령으로 만든 할 일은 source command·actor wake(payload.via="command" 를 실행 함수가 떼어 냄 — 저장 칸 아님).
+- (고침, advisor) payload 로 정하는 되돌리기 · Registered·WriteAction 의 reversible 을 boolean | (payload) => boolean 으로. 판단은 approvals/service.ts reversibleFor 한 곳(함수가 던지면 되돌릴 수 없음). google.calendar_create_event 는 body.attendees 가 있으면 false — 참석자가 있으면 insertEvent 가 sendUpdates=all 로 초대 메일을 보내 「바깥 메시지 보내기」(23행)와 같음 → 「오토야」여도 확인 카드, command_runs asked·reversible 0. 카드로 실행된 참석자 일정을 나중에 지울 때는 취소 알림이 가게(deleteEvent notify=참석자 있음) · O-14 「되돌릴 수 없는 일만 실행 전에 묻는다」.
+- (고침, advisor) 규칙 파서의 반대말 · 「…지워·삭제·취소(해)·바꿔·변경·고쳐·수정·미뤄·당겨·옮겨·빼·없애·제거」로 끝나면 null(에이전트로) — 숫자 꼴이 있어도 기록이 아님(「어제 5km 뛴 거 지워」가 새 기록으로 들어가던 것). 맨 「취소」·「되돌려」(UNDO)는 먼저 걸러지므로 그대로. 이름 없는 「프로젝트 만들어」도 null(할 일 「프로젝트」로 읽지 않음 — 이름은 에이전트가 물음).
+- (고침, advisor) 부름 없는 감지 부탁 · g2 heardCommand 가 CommandService.heard 를 부름: 규칙으로 읽은 쓰기(일정·할 일·기록·프로젝트)만 handle, 읽기·못 읽음은 handle 을 부르지 않고 null(답 찾기만 Google 을 한 번 읽음 — command_runs·감사 로그에 화면에 안 쓰인 읽기 줄이 안 남음). 정책 auto_approve 로 실행된 것(done)은 그 결과 한 줄을 돌려줘 답 찾기가 또 돌지 않음.
+- (고침, advisor) 안경 실패 한 줄 · CommandOutcome.told — 엔진이 결과 알림(안경 한 줄 포함)을 이미 보낸 것(바로 실행 done·failed, 되돌리기 undone). g2 toOtto 는 told 가 아닐 때만 그 자리 힌트 → 바로 실행 실패가 안경에 두 번 뜨지 않음. 확인 카드 만들기 실패(ApprovalError)·읽기 실패는 엔진을 안 거치므로 그대로 힌트.
+- (열림 → U44 전) 카드로 간 명령의 결과 되비치기 · 확인 카드로 간 명령(asked)은 카드를 승인·거절해도 command_runs 가 asked 로 남는다 — 승인해서 실행된 되돌릴 수 있는 쓰기(wake 없는 「내일 15:00 치과 넣어」 등)는 「오토야 취소」·되돌리기 대상이 아님. 정한 것(추천): U44 화면(명령 결과 줄) 전에 commands 모듈이 버스 approval 결정 이벤트(approval_id 로 찾음)를 받아 승인·실행 성공 → done(decided_by me, result = execResult, reversible 은 그대로), 실행 실패 → failed, 거절·만료 → 새 상태 denied 를 두지 않고 failed + notice 「거절했어요」로 옮긴다. 그때 되돌리기 대상이 되는 것은 reversible 1 인 것뿐(참석자 일정은 0 이라 대상 아님). 이번 고침에서는 하지 않음 — 범위 밖 상태 전이를 시험 없이 넣지 않으려고.
+- (열림, 기록) 「오토야 취소」 시간 한도 · undoLast 는 시간 한도가 없어 며칠 전 명령도 한마디로 되돌린다. 지금은 「무엇을 되돌렸는지」 알림(「되돌렸어요 — 내일 15:00 치과」, 푸시 + 안경 한 줄)으로 충분하다고 봄 — 1인용이고 되돌리기 자체도 되돌릴 수 있는 일만이며, 결과가 늘 보인다. 추천 다음 값: 말 「취소」(undoLast)만 최근 30분 안의 done 으로 한정하고 그보다 오래된 것은 「되돌릴 명령이 없어요 — 들은 것 화면에서 골라 주세요」, 알림 단추·API(id 지정)는 한도 없음. 써 보며 잘못 되돌린 일이 생기면 넣는다.
 
 ## U37b(2026-12-08) — 기록 탭 2: 가계부·일기·캘린더·메모 화면
 

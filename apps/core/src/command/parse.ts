@@ -9,6 +9,7 @@
 //  - 할 일 넣기: 「할 일」 낱말 + 넣기 끝맺음, 또는 시각 없는 「내일 장보기 넣어」·「우유 사기 추가해」
 //  - 기록 한 줄: 금액·거리·세트 같은 숫자 꼴(records/line-parse.ts parseLineByRules 가 읽는 것) → U28 갈라 넣기
 //  - 프로젝트 만들기: 「이사 준비 프로젝트 만들어」
+//  - 지우기·바꾸기·미루기(「…지워」·「…취소해」·「…미뤄」): 규칙이 만들지 않음 → null(에이전트). 숫자 꼴이 있어도 기록 아님
 //  - 메일·메시지 보내기: 되돌릴 수 없는 일 — 받는 이·본문을 만들 수 없으니 kind "agent"(에이전트가 쓰기 도구로 카드를 올림)
 //  - 읽기: 「내일 일정 알려 줘」·「오늘 할 일 뭐야」 → 바로 읽기
 // 시각만 있고 오전·오후가 없으면 1~7시는 오후로 본다(약속 시각 관례 — 「3시 치과」 = 15:00).
@@ -106,6 +107,11 @@ const WRITE_END = /\s*(넣어|추가해|추가|등록해|등록|잡아|만들어
 /** 읽기 끝맺음 */
 const READ_END = /(알려\s*줘|알려\s*줄래|알려\s*주세요|알려|보여\s*줘|보여|뭐야|뭐\s*있어|뭐\s*있지|뭐지|있어|있나|확인해\s*줘|확인해|말해\s*줘)\s*(요)?\s*[?？]?\s*$/;
 const UNDO = /^(?:방금\s*(?:거|것|건|한\s*거)?\s*)?(?:취소|되돌려|되돌리기|무르기|없던\s*걸로)\s*(?:해)?\s*(?:줘|주세요)?\s*(?:요)?$/;
+/**
+ * 지우기·바꾸기 끝맺음 — 넣기의 반대. 규칙은 이런 쓰기를 만들지 않는다(null → 에이전트). 숫자 꼴이 있어도 기록으로 보지 않는다
+ * (「어제 5km 뛴 거 지워」가 새 기록 한 줄로 들어가던 것 — U29 고침 2).
+ */
+const CHANGE_END = /(지워|지우기|삭제|취소|바꿔|변경|고쳐|수정|미뤄|당겨|옮겨|빼|없애|제거)\s*(해|하자|할래|해\s*줘|해\s*줄래|해\s*주세요)?\s*(줘|주라|줄래|주세요|봐|버려)?\s*(요)?\s*$/;
 const MAIL = /(메일|이메일|문자|메시지|카톡|답장)/;
 const SEND = /(보내|전송|답장해)/;
 const CAL_WORD = /(일정|약속|예약|미팅|회의)/;
@@ -134,12 +140,15 @@ export function parseCommand(text: string, today: string): CommandIntent | null 
   if (!t) return null;
   if (UNDO.test(t)) return { kind: "undo" };
   if (MAIL.test(t) && SEND.test(t)) return { kind: "agent", why: "mail" };
+  if (CHANGE_END.test(t)) return null;
 
   const proj = t.match(/^(.+?)\s*(?:이라는|라는)?\s*프로젝트\s*(?:를|을|하나)?\s*(?:새로\s*)?(?:만들어|생성해|추가해|시작해)/);
   if (proj) {
     const name = proj[1]!.replace(/^["'「『]|["'」』]$/g, "").replace(/^새\s*/, "").trim();
     if (name) return { kind: "project_create", name };
   }
+  // 이름 없는 「프로젝트 만들어」 — 할 일 「프로젝트」로 읽지 않는다(이름을 물어야 하니 에이전트로)
+  if (/^(?:새\s*)?프로젝트\s*(?:를|을|하나)?\s*(?:새로\s*)?(?:만들어|생성해|추가해|시작해)/.test(t)) return null;
 
   const write = WRITE_END.test(t);
   const read = !write && READ_END.test(t);

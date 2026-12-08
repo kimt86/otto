@@ -147,18 +147,18 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         try {
           const r = await commands.handle({ text, via, wake: true });
           if (r.status === "unknown" || r.status === "agent") return bridge?.send(d, text, { wake: { utterance: text, via } });
-          // done·undone 은 알림 엔진이 안경 HUD 로 보냈다. 그 밖(확인 카드·읽기·실패·되돌릴 것 없음)은 여기서 한 줄
-          if (r.status !== "done" && r.status !== "undone" && r.notice) g2?.ottoHint(d, r.notice, text, `cmd:${r.run?.id ?? Date.now()}:${r.status}`);
+          // 바로 실행의 결과(done·undone·실행 실패)는 알림 엔진이 안경 HUD 로 보냈다(told). 그 밖(확인 카드·읽기·되돌릴 것 없음 등)은 여기서 한 줄
+          if (!r.told && r.notice) g2?.ottoHint(d, r.notice, text, `cmd:${r.run?.id ?? Date.now()}:${r.status}`);
         } catch (e) {
           g2?.ottoHint(d, `못 했어요 — ${e instanceof Error ? e.message : String(e)}`.slice(0, 50), text, `cmd:fail:${Date.now()}`);
         }
       };
-      // 부름 없이 감지된 부탁: 쓰기면 확인 카드(모모 그대로) 한 줄, 읽기·못 읽음은 답 찾기로
+      // 부름 없이 감지된 부탁: 쓰기면 확인 카드(모모 그대로)·정책 자동 실행 결과 한 줄, 읽기·못 읽음은 답 찾기로
       const heardCommand = async (d: string, request: string): Promise<string | null> => {
         const commands = ctx.services.get("commands");
         if (!commands) return null;
-        const r = await commands.handle({ text: request, via: viaOf(d), wake: false });
-        return r.status === "asked" || r.status === "failed" ? r.notice : null;
+        // 쓰기만 처리(읽기는 handle 을 부르지 않고 답 찾기로 — commands.heard)
+        return commands.heard(request, viaOf(d));
       };
       const mineLookup = (prefix: string) => async (question: string, context: string) => {
         const a = await answer!({ request: `${prefix} ${question}`, transcript: context, events: events(), facts: recall(question), now: kst(Date.now()) });

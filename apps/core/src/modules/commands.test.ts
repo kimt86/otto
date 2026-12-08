@@ -38,6 +38,7 @@ async function make(start = "2026-12-08T10:00:00") {
     requests.push({ method, url: u, body });
     if (u.includes("/calendar/v3/calendars/primary/events") && method === "POST") {
       const e = JSON.parse(body) as { summary: string; start: unknown; end: unknown };
+      if (e.summary === "고장") return Response.json({ error: { code: 500, message: "가짜 오류" } }, { status: 500 });
       return Response.json({ id: `ev${++evN}`, summary: e.summary, start: e.start, end: e.end });
     }
     if (u.includes("/calendar/v3/calendars/primary/events/") && method === "DELETE") return new Response(null, { status: 204 });
@@ -228,6 +229,50 @@ describe("확인 카드가 남는 경우", () => {
     await agent.tools.invoke("google", "calendar_create_event", { title: "가족 식사", start: "2026-12-11T19:00" }, { threadId: thread.id, wake: () => null }, { approvals: t.core.ctx.approvals, wakeWrite: (a, p, c) => t.commands.wakeWrite(a, p, c) });
     expect(t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 })).toHaveLength(1);
     expect(t.calendarPosts()).toHaveLength(1);
+  });
+
+  it("「오토야」 턴이라도 참석자 있는 일정 만들기는 초대 메일이 나가므로 확인 카드(되돌릴 수 없음)", async () => {
+    const t = await make();
+    const agent = t.core.ctx.services.get("agent")!;
+    const thread = t.core.ctx.repo.createThread("시험");
+    const wake = { utterance: "오토야 금요일 3시 회의 잡고 김 대리 초대해", via: "glass" as const };
+    const res = await agent.tools.invoke(
+      "google",
+      "calendar_create_event",
+      { title: "주간 회의", start: "2026-12-11T15:00", attendees: ["kim@example.com"] },
+      { threadId: thread.id, wake: () => wake },
+      { approvals: t.core.ctx.approvals, wakeWrite: (a, p, c) => t.commands.wakeWrite(a, p, c) },
+    );
+    expect(res.content[0]!.text).toContain("확인 카드");
+    expect(t.calendarPosts()).toEqual([]);
+    const pending = t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 });
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ action: "google.calendar_create_event" });
+    expect(t.rows()[0]).toMatchObject({ status: "asked", reversible: 0, wake: 1, approval_id: pending[0]!.id });
+    expect(t.notes().filter((n) => n.kind === "command")).toEqual([]);
+    // 「오토야 취소」 대상도 아니다
+    expect((await t.commands.handle({ text: "오토야 취소", via: "glass", wake: true })).status).toBe("nothing");
+  });
+
+  it("부름 없는 감지 부탁(heard): 읽기는 handle 을 부르지 않고 null(답 찾기 몫), 쓰기는 확인 카드 한 줄", async () => {
+    const t = await make();
+    expect(await t.commands.heard("내일 일정 알려 줘", "glass")).toBeNull();
+    expect(await t.commands.heard("날씨 어때", "glass")).toBeNull();
+    expect(t.requests).toEqual([]);
+    expect(t.rows()).toEqual([]);
+    expect(await t.commands.heard("내일 15:00 치과 넣어", "glass")).toBe("확인 카드를 올렸어요 — 일정 만들기: 치과");
+    expect(t.rows()).toHaveLength(1);
+    expect(t.calendarPosts()).toEqual([]);
+  });
+
+  it("바로 실행이 실패하면 엔진이 안경 한 줄을 보냈다고 told 로 알린다(안경에 두 번 안 뜨게)", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야 내일 15:00 고장 넣어", via: "glass", wake: true });
+    expect(r).toMatchObject({ status: "failed", told: true });
+    expect(t.hud).toHaveLength(1);
+    expect(t.rows()[0]).toMatchObject({ status: "failed" });
+    // 확인 카드는 엔진이 알리지 않는다 → 부른 쪽(g2 toOtto)이 한 줄
+    expect((await t.commands.handle({ text: "내일 15:00 치과 넣어", via: "glass", wake: false })).told).toBeUndefined();
   });
 
   it("wake=false 쓰기 명령은 확인 카드, 읽기 명령은 바로", async () => {

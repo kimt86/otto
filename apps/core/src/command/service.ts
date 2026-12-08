@@ -11,7 +11,7 @@
 //  - 「오토야 취소」·「오토야 되돌려」 → 가장 최근 done(되돌릴 수 있는 것) 하나만 되돌린다.
 // 푸시는 엔진만 거친다(push.notify 직접 부름 없음 — notify/engine.test grep).
 import type { ApprovalService, Registered } from "../approvals/service.ts";
-import { ApprovalError } from "../approvals/service.ts";
+import { ApprovalError, reversibleFor } from "../approvals/service.ts";
 import type { ProposalText, ToolRegistry, ToolResult, WakeContext } from "../agent/registry.ts";
 import type { ExecOutcome, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -90,6 +90,8 @@ export interface CommandOutcome {
   run?: CommandRun;
   /** 읽기 답 */
   text?: string;
+  /** 결과 알림을 알림 엔진이 이미 보냈다(안경 HUD 한 줄 포함) — 부른 쪽이 같은 글을 또 띄우지 않는다 */
+  told?: boolean;
 }
 
 export class CommandError extends Error {
@@ -111,6 +113,9 @@ export interface CommandDeps {
   now?: () => number;
   log?: (m: string) => void;
 }
+
+/** 규칙이 만드는 쓰기 intent(부름 없는 감지 명령에서 handle 을 부를 것) */
+const WRITE_KINDS: ReadonlySet<CommandIntent["kind"]> = new Set(["calendar_add", "todo_add", "record", "project_create"]);
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const textOf = (r: ToolResult) => r.content.map((c) => c.text).join("\n").trim();
@@ -234,6 +239,18 @@ export class CommandService {
     return this.runWrite({ utterance: spoken, via: i.via, wake: i.wake, action: w.action, proposal: w.proposal, ...(w.notice ? { notice: w.notice } : {}), threadId: i.threadId ?? null });
   }
 
+  /**
+   * 부름 없이 감지된 부탁(안경 hint-command) — 규칙으로 읽은 쓰기만 처리하고 안경에 띄울 한 줄을 돌려준다.
+   * 읽기·못 읽음은 handle 을 부르지 않고 null(답 찾기가 읽는다 — Google 두 번 읽기·화면에 안 쓰인 읽기 기록을 막는다, U29 고침 3).
+   * 정책 auto_approve 로 실행된 것(done)도 그 결과 한 줄을 돌려준다(답 찾기가 또 돌지 않게).
+   */
+  async heard(text: string, via: CommandVia): Promise<string | null> {
+    const intent = parseCommand(stripWakeWord(text.replace(/\s+/g, " ").trim()), kstDay(this.now()));
+    if (!intent || !WRITE_KINDS.has(intent.kind)) return null;
+    const r = await this.handle({ text, via, wake: false });
+    return r.status === "asked" || r.status === "failed" || r.status === "done" ? r.notice || null : null;
+  }
+
   /** 규칙 intent → 승인 행동·카드 글 */
   private async writeOf(intent: CommandIntent): Promise<{ action: string; proposal: ProposalText; notice?: string } | null> {
     const tools = this.d.tools();
@@ -307,7 +324,8 @@ export class CommandService {
     const reg = this.d.approvals.action(w.action);
     if (!reg || reg.kind !== "write") throw new CommandError("bad_request", `선언되지 않은 쓰기 행동: ${w.action}`);
     const actor = actorOf(w.wake, w.via);
-    const reversible = !!reg.reversible && !!reg.undo;
+    // 되돌릴 수 있나는 payload 로 본다(참석자 있는 일정 만들기 = 초대 메일 → 되돌릴 수 없음 → 확인 카드)
+    const reversible = reversibleFor(reg, w.proposal.payload);
     if (w.wake && reversible) return this.execNow(reg, w, actor);
     return this.ask(reg, w, actor, reversible);
   }
@@ -325,7 +343,7 @@ export class CommandService {
       this.d.repo.audit(actor, "command.failed", reg.id, { runId: run.id, decided_by: "wake", via: w.via, summary, error: cut(msg, 300) });
       this.publish(run);
       await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${run.id}`, ref: `command:${run.id}`, glass: notice });
-      return { status: "failed", notice, run };
+      return { status: "failed", notice, run, told: true };
     }
     const notice = w.notice ?? reg.notice?.(payload, out) ?? `${summary} — 했어요`;
     const run = this.insert({ utterance: w.utterance, via: w.via, wake: true, action: reg.id, kind: "write", summary, notice, args: payload, result: out, reversible: true, status: "done", decidedBy: "wake", threadId: w.threadId ?? null });
@@ -340,7 +358,7 @@ export class CommandService {
       actions: [{ action: "undo", title: "되돌리기", post: `/api/commands/${run.id}/undo` }],
       glass: notice,
     });
-    return { status: "done", notice, run };
+    return { status: "done", notice, run, told: true };
   }
 
   /** 확인 카드(되돌릴 수 없는 일, 또는 「오토야」 없이 감지된 쓰기) */
@@ -408,7 +426,7 @@ export class CommandService {
     const after = this.get(id)!;
     this.publish(after);
     await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${id}`, ref: `command:${id}:undone`, glass: notice });
-    return { status: "undone", notice, run: after };
+    return { status: "undone", notice, run: after, told: true };
   }
 
   /** 「오토야 취소」·「오토야 되돌려」: 가장 최근 done(되돌릴 수 있는 것) 하나 */
