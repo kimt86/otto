@@ -998,6 +998,17 @@ describe("띄우는 방식(0.3.14 — 말 틈에 띄우기·쌓아 둔 힌트 �
     clearInterval(talk);
   });
 
+  it("OTTO 를 불러 받은 답(scene \"otto\" — core U14b 이름)은 말하는 중에도 바로 뜬다", async () => {
+    const b = await ready();
+    let k = 0;
+    const talk = setInterval(() => caption(302, `말하는 중 ${k++}`, false), 200);
+    await run(b, 1000);
+    h.link.hooks.hint!({ id: 23, scene: "otto", kind: "answer", title: "내일 오전은 비어 있어요", due: null, time: null, showMs: 20_000 });
+    await run(b, 600);
+    expect(visible(b).mid).toContain("내일 오전은 비어 있어요");
+    clearInterval(talk);
+  });
+
   it("누름은 힌트를 꺼내지 않고(stash.next 없음 — 0.4.5) 배터리 뒤 「·N」도 없다", async () => {
     const b = await ready();
     click();

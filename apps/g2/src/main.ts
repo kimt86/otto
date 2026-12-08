@@ -276,7 +276,8 @@ let pendingHint: { h: Hint; since: number } | null = null;
 let lastPartialAt = 0;
 const GAP_QUIET_MS = 1500;
 const GAP_WAIT_MS = 6000;
-const PRIORITY_HINT_SCENES = new Set(["curious", "command", "momo", "deadline"]);
+/** "otto" 는 core U14b 가 OTTO 부름 답에 붙이는 장면, "momo" 는 옛 core 와 섞일 때를 위해 남김 */
+const PRIORITY_HINT_SCENES = new Set(["curious", "command", "otto", "momo", "deadline"]);
 /** 화면 꺼짐 막기 */
 const wake = new KeepAwake(navigator as never, () => refresh());
 /** 앱이 끝남(cleanup) — 그 뒤로는 마이크를 켜지 않고 소리도 보내지 않는다 */
