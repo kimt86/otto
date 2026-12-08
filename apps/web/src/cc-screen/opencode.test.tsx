@@ -4,8 +4,12 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ConflictError, NotFoundError, type OcMessage, type OcState } from "../api.ts";
+import { PromptComposer } from "./composer.tsx";
 import { OcBand, OcMessageView, ocToggleHint, OcTranscript, toggleOpencode } from "./opencode.tsx";
 import { handoffLine, OC_TEXT_ONLY, ocActive, ocCostText, ocLastTurn, ocModelShort, ocSentWatch, ocStatusView, ocTag, ocToggleShown, ocVendor } from "./opencode-model.ts";
+import { SessionHeader } from "./session-header.tsx";
+import { MoreSheet } from "./session-sheets.tsx";
+import { SessionView } from "./session-view.tsx";
 import { ses } from "./test-fixtures.ts";
 
 const MODEL = "openrouter/deepseek/deepseek-v4.1-flash";
@@ -24,7 +28,7 @@ const oc = (o: Partial<OcState> = {}): OcState => ({
 });
 
 const MESSAGES: OcMessage[] = [
-  { id: "h1", role: "handoff", at: at(1), text: "[이전 Claude Code 대화 — 마지막 압축 뒤]\n나: 시험 고쳐 줘\nClaude: 고쳤습니다" },
+  { id: "h1", role: "handoff", at: at(1), text: "[이전 Claude Code 대화 — 마지막 압축 뒤]\n사용자: 시험 고쳐 줘\nClaude: 고쳤습니다" },
   { id: "u1", role: "user", at: at(2), text: "git 상태 보고 남은 일 정리해 줘" },
   {
     id: "a1",
@@ -88,6 +92,76 @@ describe("모양 글(순수 함수)", () => {
   });
 });
 
+describe("켜기 전: 지금 화면 그대로(O8)", () => {
+  it("세션 화면(상태를 받기 전·옛 core): opencode 띠·단추 없음, 입력창 첨부·머리 「중단」 그대로", () => {
+    const html = renderToStaticMarkup(
+      <SessionView
+        host="mbp"
+        sessionId="a"
+        refreshKey={0}
+        layout="wide"
+        back={false}
+        showHost={false}
+        sessions={[ses("a", "working")]}
+        loaded
+        pendingBySession={new Map()}
+        onBack={() => {}}
+        onPopOutShell={() => {}}
+        onReload={() => {}}
+        onError={() => {}}
+      />,
+    );
+    expect(html).not.toContain("ccs-ocband");
+    expect(html).not.toContain("ccs-octoggle");
+    // 옆 칸 「opencode」 탭 이름(OTTO U41)만 있다 — 띠·단추·안내 글은 없다
+    expect(html.replace(/<button[^>]*role="tab"[^>]*>(?:<svg[^]*?<\/svg>)?opencode<\/button>/, "")).not.toMatch(/opencode/i);
+    expect(html).toContain('aria-label="중단"');
+    expect(html).toContain('title="첨부 (사진 4장, 파일 3개, 파일 하나 25MB)"');
+    expect(html).toContain('placeholder="작업 중 — 보내면 다음 차례로 쌓입니다"');
+  });
+
+  it("머리에는 opencode 단추가 없다(2026-11-12 — ⋯ 메뉴로), opencode 모드에선 「중단」을 숨긴다", () => {
+    const props = {
+      session: ses("a", "working"),
+      now: NOW,
+      layout: "wide" as const,
+      back: false,
+      showHost: false,
+      sendable: true,
+      infoOpen: false,
+      onBack: () => {},
+      onInfo: () => {},
+      onInterrupt: () => {},
+      onMore: () => {},
+    };
+    const plain = renderToStaticMarkup(<SessionHeader {...props} />);
+    expect(renderToStaticMarkup(<SessionHeader {...props} hideStop={false} />)).toBe(plain);
+    expect(plain).toContain('aria-label="중단"');
+    expect(plain).not.toMatch(/opencode/i);
+    // 켰을 때는 「중단」을 숨긴다(멈추기는 띠에)
+    expect(renderToStaticMarkup(<SessionHeader {...props} hideStop />)).not.toContain('aria-label="중단"');
+  });
+
+  it("⋯ 메뉴: oc 가 없으면 줄도 없다, 있으면 「opencode 로 이어 하기」·켰으면 「Claude Code 로 돌아가기」(설명 한 줄)", () => {
+    const menu = (o: Partial<Parameters<typeof MoreSheet>[0]> = {}) => renderToStaticMarkup(<MoreSheet open s={ses("a", "working")} canManage narrow={false} onPick={() => {}} onClose={() => {}} {...o} />);
+    expect(menu()).not.toMatch(/opencode/i);
+    const off = menu({ oc: { on: false, hint: ocToggleHint(oc()), busy: false, onToggle: () => {} } });
+    expect(off).toContain('ui-sheet-item__label">opencode 로 이어 하기<');
+    expect(off).toContain("opencode · DeepSeek — 첫 명령 때 이 세션 대화를 opencode 로 옮기고 이어 합니다");
+    const on = menu({ oc: { on: true, hint: ocToggleHint(ON), busy: false, onToggle: () => {} } });
+    expect(on).toContain('ui-sheet-item__label">Claude Code 로 돌아가기<');
+    expect(on).toContain("원래 Claude Code 세션으로 명령을 보냅니다");
+  });
+
+  it("입력창(oc 없음)은 첨부 단추·첨부 안내 그대로", () => {
+    const html = renderToStaticMarkup(<PromptComposer s={ses("a", "done")} onSent={() => {}} onError={() => {}} />);
+    expect(html).toContain("ccs-composer__hint-att");
+    expect(html).toContain("파일은 끌어다 놓거나 붙여넣어도 첨부됩니다");
+    expect(html).toContain('type="file"');
+    expect(html).not.toContain("opencode");
+  });
+});
+
 describe("켰을 때: 띠", () => {
   const band = (s: OcState, o: { showCc?: boolean; problem?: string } = {}) =>
     renderToStaticMarkup(<OcBand state={s} problem={o.problem ?? null} showCc={o.showCc ?? false} stopping={false} onShowCc={() => {}} onStop={() => {}} />);
@@ -139,7 +213,7 @@ describe("켰을 때: opencode 대화", () => {
     const html = log(ON);
     expect(html).toMatch(/<details class="ccs-ochandoff">[\s\S]*Claude Code 대화 12칸을 옮김[\s\S]*4,321자/);
     expect(html).not.toMatch(/<details class="ccs-ochandoff" open/);
-    expect(html).toContain("나: 시험 고쳐 줘");
+    expect(html).toContain("사용자: 시험 고쳐 줘");
     const order = ["Claude Code 대화 12칸을 옮김", "git 상태 보고 남은 일 정리해 줘", "~/Projects/momo/CURRENT.md", "git status --short", "pnpm -r test", "두 가지"].map((t) => html.indexOf(t));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -173,7 +247,19 @@ describe("켰을 때: opencode 대화", () => {
   });
 });
 
-describe("켰을 때: 입력창은 글만(입력창 화면 시험은 U41 — composer)", () => {
+describe("켰을 때: 입력창은 글만", () => {
+  const render = (busy: boolean) => renderToStaticMarkup(<PromptComposer s={ses("a", "done")} oc={{ busy }} onSent={() => {}} onError={() => {}} />);
+  it("첨부 단추·파일 칸 없음, 안내 「글만」, 자리 표시 글, 일하는 중이면 중지", () => {
+    const html = render(false);
+    expect(html).not.toContain('type="file"');
+    expect(html).not.toContain("첨부 (사진 4장");
+    expect(html).toContain("opencode 모드 — 글만 보냅니다(사진·파일 첨부 없음)");
+    expect(html).toContain('placeholder="opencode 에 지시하기…"');
+    expect(html).not.toContain("중지 — 지금 하는 일을 멈춥니다");
+    const busy = render(true);
+    expect(busy).toContain('placeholder="opencode 가 일하는 중 — 멈추려면 Esc"');
+    expect(busy).toContain('aria-label="중지 — 지금 하는 일을 멈춥니다 (Esc)"');
+  });
   it("파일을 붙일 때 까닭은 core 409 글과 같다", () => {
     expect(OC_TEXT_ONLY).toBe("opencode 모드에서는 글만 보냅니다");
   });

@@ -17,7 +17,7 @@ describe("세션 상태 → 토스트", () => {
       title: "otto · 리디자인",
       body: "mbp, 작업을 마치고 다음 지시를 기다립니다",
       tone: "success",
-      href: "#/sessions/mbp/s1",
+      href: "#/workshop/session/mbp/s1",
       key: "cc:mbp/s1",
     });
     expect(sessionToast(ev("error"), ses("s1", "error", { lastError: "API Error: 529" }), nowhere)).toMatchObject({ tone: "error", body: "mbp, 오류로 멈췄습니다 — API Error: 529" });
@@ -63,7 +63,7 @@ const ap = (o: Partial<Approval>): Approval => ({
 
 describe("새 승인 → 토스트", () => {
   it("Claude Code 권한·위험·질문, 누르면 그 세션", () => {
-    expect(approvalToast(ap({}), nowhere)).toEqual({ title: "Claude Code 권한 요청", body: "리디자인: Bash git push", tone: "warn", href: "#/sessions/mbp/s1", key: "ap:a1" });
+    expect(approvalToast(ap({}), nowhere)).toEqual({ title: "Claude Code 권한 요청", body: "리디자인: Bash git push", tone: "warn", href: "#/workshop/session/mbp/s1", key: "ap:a1" });
     expect(approvalToast(ap({ payload: { host: "mbp", sessionId: "s1", danger: true } }), nowhere)).toMatchObject({ title: "Claude Code 권한 요청, 주의", tone: "error" });
     expect(approvalToast(ap({ summary: "Claude Code 질문 · 설계: 몇 줄?", payload: { host: "mbp", sessionId: "s1", questions: [{}] } }), nowhere)).toMatchObject({ title: "Claude Code 질문", body: "설계: 몇 줄?" });
   });
@@ -77,7 +77,7 @@ describe("새 승인 → 토스트", () => {
     expect(approvalToast(momo, { session: null, momoChat: true, thread: "t1" })).toBeNull();
     expect(approvalToast(momo, { session: null, momoChat: true, thread: "main" })).toMatchObject({ href: "#/t/t1" });
     expect(approvalToast(ap({ status: "approved" }), nowhere)).toBeNull();
-    expect(approvalToast(ap({ source: "ingest", threadId: null, summary: "할 일" }), nowhere)?.href).toBe("#/now");
+    expect(approvalToast(ap({ source: "ingest", threadId: null, summary: "할 일" }), nowhere)?.href).toBe("#/today");
   });
 });
 

@@ -92,8 +92,8 @@ describe("Claude Code 사용량 칸(한 장)", () => {
 
   it("세션 탭: % 순 + 그 세션 토큰, 이름 있는 세션만 링크 / 모델 탭: Claude 아닌 모델은 0%", () => {
     const s = html(cycle, usage, "session");
-    has(s, ["많이 쓴 세션 10개", "sample · sample-client", 'href="#/sessions/mbp/s1"', "31.0M", "OTTO 앱 · m1234567", "0.1% 미만", "1.1M"]);
-    expect(s).not.toContain("#/sessions/OTTO");
+    has(s, ["많이 쓴 세션 10개", "sample · sample-client", 'href="#/workshop/session/mbp/s1"', "31.0M", "OTTO 앱 · m1234567", "0.1% 미만", "1.1M"]);
+    expect(s).not.toContain("#/workshop/session/OTTO");
     const m = html(cycle, usage, "model");
     has(m, ["opus-5-5", "90%", "deepseek/deepseek-v4-pro", "0%"]);
   });

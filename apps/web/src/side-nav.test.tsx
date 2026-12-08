@@ -9,7 +9,7 @@ const of = (h: string) => sideNavOf(parseHash(h).route);
 
 describe("옆 목록이 붙는 화면", () => {
   it("작업실: 세션·하위 화면에만(목록 화면 자체에는 없다)", () => {
-    expect(of("#/sessions/mbp/s1")).toBe("workshop");
+    expect(of("#/workshop/session/mbp/s1")).toBe("workshop");
     expect(of("#/workshop/usage")).toBe("workshop");
     expect(of("#/workshop/drafts/abcdef12")).toBe("workshop");
     expect(of("#/workshop/projects")).toBeNull();

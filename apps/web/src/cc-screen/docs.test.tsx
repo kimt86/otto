@@ -41,6 +41,8 @@ import {
 } from "./docs-model.ts";
 import { DocList, DocsTab, fsAncestors } from "./docs-tab.tsx";
 import { primeDirCache, resetDocsCache } from "./use-docs.ts";
+import { SessionHeader } from "./session-header.tsx";
+import { CcScreen } from "./screen.tsx";
 import { CurrentView, DocMarkdown, NotesView, TextDoc, WorklogView } from "./docs-views.tsx";
 import { currentView, SubagentsCard } from "./side-panel.tsx";
 import { askItems } from "./docs-model.ts";
@@ -315,16 +317,16 @@ describe("주소 바꾸기·안전한 마크다운", () => {
 
 describe("주소(해시)", () => {
   it("문서 탭 주소: 고른 문서가 주소에 남고, 한글·폴더 경로도 되돌려 읽는다", () => {
-    expect(sessionHash("mbp", "s1")).toBe("#/sessions/mbp/s1");
-    expect(docsHash("mbp", "s1")).toBe("#/sessions/mbp/s1/docs");
+    expect(sessionHash("mbp", "s1")).toBe("#/workshop/session/mbp/s1");
+    expect(docsHash("mbp", "s1")).toBe("#/workshop/session/mbp/s1/docs");
     const h = docsHash("mbp", "s1", "research/2026-10-26-cc-진행표시/M1-out/a b.json");
-    expect(h).toBe(`#/sessions/mbp/s1/docs/research/${encodeURIComponent("2026-10-26-cc-진행표시")}/M1-out/a%20b.json`);
+    expect(h).toBe(`#/workshop/session/mbp/s1/docs/research/${encodeURIComponent("2026-10-26-cc-진행표시")}/M1-out/a%20b.json`);
     expect(parseHash(h).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "research/2026-10-26-cc-진행표시/M1-out/a b.json" });
-    expect(parseHash("#/sessions/mbp/s1/docs").route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "" });
-    expect(parseHash("#/sessions/mbp/s1/docs/research/x/").route).toMatchObject({ doc: "research/x" });
-    expect(parseHash("#/sessions/mbp/s1").route).toEqual({ view: "session", host: "mbp", sessionId: "s1" });
+    expect(parseHash("#/workshop/session/mbp/s1/docs").route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "" });
+    expect(parseHash("#/workshop/session/mbp/s1/docs/research/x/").route).toMatchObject({ doc: "research/x" });
+    expect(parseHash("#/workshop/session/mbp/s1").route).toEqual({ view: "session", host: "mbp", sessionId: "s1" });
     // 깨진 % 는 문서 탭 첫 화면으로
-    expect(parseHash("#/sessions/mbp/s1/docs/%E0%A4%A")).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1", doc: "" }, canonical: "#/sessions/mbp/s1/docs" });
+    expect(parseHash("#/workshop/session/mbp/s1/docs/%E0%A4%A")).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1", doc: "" }, canonical: "#/workshop/session/mbp/s1/docs" });
   });
 });
 
@@ -519,6 +521,49 @@ describe("사이드바 A안", () => {
     expect(html).toContain('<span aria-current="location">계획.md</span>');
   });
 
+  it("넓은 화면 파일 탭(11-26 부터 오른쪽 패널 안): 앱 사이드바를 접지 않고 되펴기 단추도 없다. 머리 단추 부품은 그대로", () => {
+    const base = {
+      sessions: [ses("s1", "working")],
+      hosts: [],
+      shells: [],
+      pending: [],
+      pendingBySession: new Map<string, number>(),
+      wide: true,
+      layout: "wide" as const,
+      now: NOW,
+      refreshKey: 0,
+      dockShell: null,
+      onNewSession: () => {},
+      onOpenShell: () => {},
+      onKillShell: () => {},
+      onBack: () => {},
+      onError: () => {},
+    };
+    let hidden: boolean | null = null;
+    const docs = renderToStaticMarkup(<CcScreen {...base} onNavHidden={(h: boolean) => (hidden = h)} selected={{ host: "mbp", sessionId: "s1", doc: "" }} />);
+    expect(docs).not.toContain("ccs-head__list");
+    expect(docs).toContain("ccs-side--docs");
+    expect(hidden).toBeNull(); // 서버 렌더는 effect 를 돌리지 않는다 — 접으라는 값을 그리기 중에 주지 않는다
+    const chat = renderToStaticMarkup(<CcScreen {...base} selected={{ host: "mbp", sessionId: "s1" }} />);
+    expect(chat).not.toContain("ccs-head__list");
+    const head = renderToStaticMarkup(
+      <SessionHeader
+        session={ses("s1", "working")}
+        now={NOW}
+        layout="wide"
+        back={false}
+        showHost={false}
+        sendable
+        infoOpen={false}
+        onBack={() => {}}
+        listToggle={{ open: true, onToggle: () => {} }}
+        onInfo={() => {}}
+        onInterrupt={() => {}}
+        onMore={() => {}}
+      />,
+    );
+    expect(head).toContain('aria-label="사이드바 접기(문서 읽는 칸 넓히기)"');
+  });
 });
 
 describe("답해야 할 것 답하기", () => {

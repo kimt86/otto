@@ -315,7 +315,7 @@ describe("OTTO 탭(2026-10-23): 브리핑 카드·@ 보내기", () => {
     const m = msg({ role: "user", content: "시험 돌려 줘", meta: { ccSent: { host: "mbp", sessionId: "s1", name: "옛 이름" } } });
     const live = ses("s1", "working", { name: "main", workspace: "otto" });
     const h = html(<SentLine m={m} session={live} />);
-    expect(h).toContain('href="#/sessions/mbp/s1"');
+    expect(h).toContain('href="#/workshop/session/mbp/s1"');
     expect(h).toContain("→ otto · main 에 보냄");
     expect(h).toContain("시험 돌려 줘");
     expect(html(<SentLine m={m} session={null} />)).toContain("→ 옛 이름 에 보냄");

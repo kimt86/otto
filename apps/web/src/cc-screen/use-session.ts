@@ -1,0 +1,162 @@
+// 세션 화면의 자료(작업 #44): 세션 상태 · 대화 기록 쪽 · 이 세션이 기다리는 승인 카드.
+// 세션 상태는 App 이 이미 읽어 둔 목록(/api/cc/sessions)에서 찾는다 — 화면마다 목록을 다시 받으면 목록이 클 때 세션 화면이
+// 그만큼 늦게 떴다(2026-10-26 15MB, research/2026-10-26-세션열기-속도/S-조사.md). 기록은 relay 가 읽어 주는 /api/cc/…/transcript
+// (끝에서부터 한 쪽, 위로 올리면 이전 쪽, 작업 중이면 3초마다 새로 붙은 것), 카드는 기다리는 승인 중 이 세션 것.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, AuthError, type Approval, type CcSession, type TranscriptItem, type TranscriptPage } from "../api.ts";
+import { clearResources, currentTag, domCount, lagMeter, type OpenTiming, reportTiming, resourceFor } from "./open-timing.ts";
+
+function merge(a: TranscriptItem[], b: TranscriptItem[]): TranscriptItem[] {
+  const seen = new Set(a.map((i) => i.id));
+  return [...a, ...b.filter((i) => !seen.has(i.id))];
+}
+
+export interface SessionData {
+  /** undefined: 불러오는 중, null: 없는 세션 */
+  session: CcSession | null | undefined;
+  /** 없는 세션일 때: 이 화면에서 본 적 있으면 true(목록에서 빠짐), 처음부터 없으면 false */
+  vanished: boolean;
+  page: TranscriptPage | null;
+  problem: string | null;
+  cards: Approval[];
+  loadingOlder: boolean;
+  /** 이전 쪽을 앞에 붙였다(보던 자리를 지키라는 신호) — 붙이기 직전에 부른다 */
+  older: (beforePrepend: () => void) => Promise<void>;
+  /** 새로 붙은 것 읽기 */
+  poll: () => Promise<void>;
+  updateCard: (a: Approval) => void;
+}
+
+/** sessions·loaded: App 이 읽어 둔 세션 목록과, 한 번이라도 받았는지(받기 전엔 session 이 undefined) */
+export function useSession(
+  host: string,
+  sessionId: string,
+  sessions: CcSession[],
+  loaded: boolean,
+  refreshKey: number,
+  onError: (e: unknown) => void,
+): SessionData {
+  const session = useMemo(
+    () => (loaded ? (sessions.find((s) => s.host === host && s.sessionId === sessionId) ?? null) : undefined),
+    [sessions, loaded, host, sessionId],
+  );
+  const [page, setPage] = useState<TranscriptPage | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [cards, setCards] = useState<Approval[]>([]);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const seen = useRef(false);
+  if (session) seen.current = true;
+
+  const fail = useCallback(
+    (e: unknown) => {
+      if (e instanceof AuthError) onError(e);
+      else setProblem(e instanceof Error ? e.message : String(e));
+    },
+    [onError],
+  );
+
+  useEffect(() => {
+    api
+      .approvals("pending")
+      .then((list) =>
+        setCards(
+          list.filter((a) => {
+            const p = a.payload as { host?: string; sessionId?: string } | undefined;
+            // opencode 권한 카드(cc.opencode_permission, 2026-11-04)도 이 세션 것이면 같은 카드 칸에 — core 가 source 를 무엇으로 두든
+            return (a.source === "cc" || a.action === "cc.opencode_permission") && p?.host === host && p?.sessionId === sessionId;
+          }),
+        ),
+      )
+      .catch(onError);
+  }, [host, sessionId, refreshKey, onError]);
+  const updateCard = useCallback(
+    (a: Approval) => setCards((cs) => (a.status === "pending" ? cs.map((c) => (c.id === a.id ? a : c)) : cs.filter((c) => c.id !== a.id))),
+    [],
+  );
+
+  // 세션 열기 시간(임시 측정 — open-timing.ts): 첫 쪽을 받아 그린 뒤 한 번 core 로그로
+  const timing = useRef<(Omit<OpenTiming, "painted" | "res" | "upMin" | "dom" | "lag"> & { meter: { stop: () => number } }) | null>(null);
+  useEffect(() => {
+    setPage(null);
+    setProblem(null);
+    let alive = true;
+    clearResources();
+    const asked = performance.now();
+    const meter = lagMeter();
+    api
+      .ccTranscript(host, sessionId)
+      .then((p) => {
+        if (!alive) return void meter.stop();
+        timing.current = { tag: currentTag(), asked, got: performance.now(), items: p.items.length, meter };
+        setPage(p);
+      })
+      .catch((e: unknown) => {
+        meter.stop();
+        if (alive) fail(e);
+      });
+    return () => {
+      alive = false;
+      timing.current?.meter.stop();
+      timing.current = null;
+    };
+  }, [host, sessionId, fail]);
+  useEffect(() => {
+    const t = timing.current;
+    if (!page || !t) return;
+    timing.current = null;
+    const path = `/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/transcript`;
+    // 다음 그리기가 끝난 뒤(rAF 다음 차례)를 「그림」으로 본다
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        const { meter, ...rest } = t;
+        const painted = performance.now();
+        reportTiming({ ...rest, painted, upMin: Math.round(painted / 60_000), dom: domCount(), lag: meter.stop(), res: resourceFor(path) });
+      }, 0),
+    );
+  }, [page, host, sessionId]);
+
+  const poll = useCallback(async () => {
+    const p = pageRef.current;
+    if (!p) return;
+    try {
+      const n = await api.ccTranscript(host, sessionId, { after: p.end });
+      setProblem(null);
+      if (n.items.length === 0 && n.end === p.end) return;
+      setPage((cur) => (cur && cur.end === p.end ? { ...cur, items: merge(cur.items, n.items), end: n.end } : cur));
+    } catch (e) {
+      fail(e);
+    }
+  }, [host, sessionId, fail]);
+
+  useEffect(() => {
+    void poll();
+  }, [refreshKey, poll]);
+
+  const live = !!session && session.state !== "ended";
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") void poll();
+    }, 3000);
+    return () => clearInterval(t);
+  }, [live, poll]);
+
+  const older = async (beforePrepend: () => void) => {
+    const p = pageRef.current;
+    if (!p || p.start === 0 || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const o = await api.ccTranscript(host, sessionId, { before: p.start });
+      beforePrepend();
+      setPage((cur) => cur && { ...cur, items: merge(o.items, cur.items), start: o.start });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  return { session, vanished: seen.current, page, problem, cards, loadingOlder, older, poll, updateCard };
+}

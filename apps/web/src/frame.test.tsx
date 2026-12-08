@@ -133,7 +133,7 @@ describe("모든 탭 아래 입력칸 — 보내면 대화 시트 열림 이벤�
   });
   it("설정·코드 세션 화면에는 없다(세션은 제 입력창)", () => {
     expect(frame("#/settings")).not.toContain("askbar");
-    expect(frame("#/sessions/mbp/s1")).not.toContain("askbar");
+    expect(frame("#/workshop/session/mbp/s1")).not.toContain("askbar");
     expect(hasAskBar(route("#/heard/talks"))).toBe(true);
   });
   it("보내면 시트 열림 이벤트(otto:chat-sheet)가 글과 맥락 {tab, screen} 을 싣는다 — 다섯 탭 모두", () => {
@@ -189,8 +189,8 @@ describe("탭 화면 자리(빈 틀)와 머리", () => {
     expect(wide).not.toContain("tabbar");
   });
   it("넓은 화면 작업실·기록 안쪽은 옆 목록 칸 + 폭 손잡이, 그 밖은 없다", () => {
-    expect(frame("#/sessions/mbp/s1", { wide: true })).toContain('aria-label="작업실 목록"');
-    expect(frame("#/sessions/mbp/s1", { wide: true })).toContain('role="separator"');
+    expect(frame("#/workshop/session/mbp/s1", { wide: true })).toContain('aria-label="작업실 목록"');
+    expect(frame("#/workshop/session/mbp/s1", { wide: true })).toContain('role="separator"');
     expect(frame("#/today", { wide: true })).not.toContain("snav");
   });
   it("깊이 1 화면은 ‹ 뒤로", () => {
@@ -225,7 +225,7 @@ describe("⌘K 찾기 — 지난 대화 · 세션 · 화면", () => {
     expect(conv).toMatchObject({ kind: "conv", title: "치과 예약", action: { type: "thread", id: "t1" } });
     expect(conv.href).toBeUndefined();
     expect(searchPalette(items, "치과").map((x) => x.kind)).toEqual(["conv", "session"]);
-    expect(items.find((x) => x.kind === "session")!.href).toBe("#/sessions/mbp/s1");
+    expect(items.find((x) => x.kind === "session")!.href).toBe("#/workshop/session/mbp/s1");
   });
   it("화면 이름: 탭 다섯(작업실은 목록) · 작업실 사용량·아티팩트 · 설정 묶음 — 모모 공간은 없다", () => {
     const hrefs = screenItems().map((x) => x.href);
@@ -247,7 +247,7 @@ describe("⌘K 찾기 — 지난 대화 · 세션 · 화면", () => {
   it("화면 → 최근 id", () => {
     expect(paletteIdOf(route("#/today"))).toBe("v:#/today");
     expect(paletteIdOf(route("#/workshop"))).toBe("v:#/workshop/projects");
-    expect(paletteIdOf(route("#/sessions/mbp/s1"))).toBe("s:mbp/s1");
+    expect(paletteIdOf(route("#/workshop/session/mbp/s1"))).toBe("s:mbp/s1");
     expect(paletteIdOf(route("#/settings/app"))).toBe("v:#/settings/app");
     expect(paletteIdOf(route("#/records/memo"))).toBeNull();
   });

@@ -28,9 +28,9 @@ describe("폰 아래 탭", () => {
   });
 
   it("탭 링크는 hashOf 주소 — 작업실 규칙(처음 누르면 마지막 작업실 경로, 이미 작업실이면 목록)", () => {
-    const mem = { workshop: "#/sessions/mbp/s1" };
+    const mem = { workshop: "#/workshop/session/mbp/s1" };
     const fromToday = renderToStaticMarkup(<TabBar current="today" badges={none} busy={false} hashOf={(t) => tabLinkHash(t, "today", mem)} />);
-    expect(links(fromToday)[3]).toBe("#/sessions/mbp/s1");
+    expect(links(fromToday)[3]).toBe("#/workshop/session/mbp/s1");
     const inWorkshop = renderToStaticMarkup(<TabBar current="workshop" badges={none} busy={false} hashOf={(t) => tabLinkHash(t, "workshop", mem)} />);
     expect(links(inWorkshop)[3]).toBe("#/workshop/projects");
   });

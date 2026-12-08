@@ -26,7 +26,9 @@ export interface Viewing {
   thread?: string | null;
 }
 
-const sessionHash = (host: string, sessionId: string) => `#/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
+// 주소는 작업실 안(U41) — 세션 #/workshop/session/…, 승인함 #/workshop/approvals. OTTO 대화 카드는 대화 시트가 맡으니 오늘 탭으로
+const sessionHash = (host: string, sessionId: string) => `#/workshop/session/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
+const APPROVALS_HASH = "#/workshop/approvals";
 
 /** 토스트 제목: "momo · main"(워크스페이스 · 세션 이름, 같으면 한 번) — 세션을 모르면 "세션" */
 export function sessionName(s: NamedSession | undefined): string {
@@ -67,7 +69,7 @@ export function approvalToast(a: Approval, viewing: Viewing): LiveToast | null {
   if (a.source === "cc" && a.action === "claude_code.trust") {
     // 새 세션 폴더 신뢰 질문 — 승인함에서 답한다
     const p = (a.payload ?? {}) as { cwd?: string; risky?: boolean };
-    return { title: "Claude Code 신뢰 질문", body: cut(`이 폴더를 신뢰할까요? ${p.cwd ?? ""}`, 140), tone: p.risky ? "error" : "warn", href: "#/cc/approvals", key: `ap:${a.id}` };
+    return { title: "Claude Code 신뢰 질문", body: cut(`이 폴더를 신뢰할까요? ${p.cwd ?? ""}`, 140), tone: p.risky ? "error" : "warn", href: APPROVALS_HASH, key: `ap:${a.id}` };
   }
   if (a.source === "cc") {
     const p = (a.payload ?? {}) as { host?: string; sessionId?: string; danger?: boolean; questions?: unknown[] };
@@ -77,11 +79,11 @@ export function approvalToast(a: Approval, viewing: Viewing): LiveToast | null {
       title: ask ? "Claude Code 질문" : p.danger ? "Claude Code 권한 요청, 주의" : "Claude Code 권한 요청",
       body: cut(a.summary.replace(/^Claude Code (권한|질문) · /, ""), 140),
       tone: p.danger ? "error" : "warn",
-      href: p.host && p.sessionId ? sessionHash(p.host, p.sessionId) : "#/now",
+      href: p.host && p.sessionId ? sessionHash(p.host, p.sessionId) : APPROVALS_HASH,
       key: `ap:${a.id}`,
     };
   }
   // 모모 대화에서 만든 카드는 그 대화를 보고 있으면 거기 바로 보인다. 누르면 카드가 붙은 대화로(#/t/<대화> — 기본 대화면 홈)
   if (a.threadId && (viewing.thread !== undefined ? viewing.thread === a.threadId : viewing.momoChat)) return null;
-  return { title: "승인 요청", body: cut(a.summary, 140), tone: "warn", href: a.threadId ? `#/t/${encodeURIComponent(a.threadId)}` : "#/now", key: `ap:${a.id}` };
+  return { title: "승인 요청", body: cut(a.summary, 140), tone: "warn", href: a.threadId ? `#/t/${encodeURIComponent(a.threadId)}` : "#/today", key: `ap:${a.id}` };
 }
