@@ -28,6 +28,7 @@ import { personSource } from "../g2/hint-person.ts";
 import { questionSource } from "../g2/hint-question.ts";
 import { recallSource } from "../g2/hint-recall.ts";
 import { HudService, type CalItem } from "../g2/hud.ts";
+import { hudEventsSource } from "../g2/hud-events.ts";
 import { KakaoLocal } from "../g2/kakao.ts";
 import { LEAVE_SCENE, LeaveWatcher } from "../g2/leave.ts";
 import { G2OttoBridge } from "../g2/otto-bridge.ts";
@@ -63,7 +64,7 @@ export interface G2ModuleOptions {
 const off = (v: string | undefined) => v === "off";
 
 /** 일정 한 줄씩(오늘·내일 끝나지 않은 것 12개) — 모모 main eventLines 그대로 */
-const eventLines = (items: CalItem[], now: number) =>
+export const eventLines = (items: CalItem[], now: number) =>
   calEvents(items, now)
     .filter((e) => !e.ended && e.s <= now + 2 * 86_400_000)
     .sort((a, b) => a.s - b.s)
@@ -107,10 +108,10 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       const askG2Quick = (system: string, prompt: string) => askWith({ effort: "low" }, system, prompt);
       const fetchOpt = o.fetch ? { fetch: o.fetch } : {};
 
-      // HUD: 날씨(Open-Meteo, OTTO_WEATHER_* — 기본 부산)·다음 일정(Google)·기다리는 승인. 받기는 start() 뒤 30초마다 + 기기가 붙을 때
+      // HUD: 날씨(Open-Meteo, OTTO_WEATHER_* — 기본 부산)·다음 일정(Google + 기록 캘린더 — H1-2)·기다리는 승인. 받기는 start() 뒤 30초마다 + 기기가 붙을 때
       const hud = new HudService({
         place: { lat: Number(env.OTTO_WEATHER_LAT ?? 35.1796), lon: Number(env.OTTO_WEATHER_LON ?? 129.0756), name: env.OTTO_WEATHER_PLACE ?? "부산" },
-        ...(google ? { events: (a: string, b: string, max: number) => google.events(a, b, max) } : {}),
+        events: hudEventsSource(ctx.services),
         approvals: () => repo.countPending(),
         ...(o.fetch ? { fetch: o.fetch } : {}),
         log,
