@@ -24,6 +24,7 @@ import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { rhythmModule } from "./rhythm.ts";
 import { talksModule } from "./talks.ts";
+import { todayModule } from "./today.ts";
 import { todosModule } from "./todos.ts";
 import { vaultModule } from "./vault.ts";
 import { videosModule } from "./videos.ts";
@@ -85,6 +86,8 @@ export const MODULES: OttoModule[] = [
   // 「오토야」 말 명령(U29) — 기록 한 줄·프로젝트·할 일·Google 행동 선언(reversible·undo)과 알림 엔진·안경 서비스(HUD 한 줄)를 잇는다.
   // records·record-lines·projects·todos·google·g2·agent 뒤. 경로 /api/commands*. 들은 것·입력칸·에이전트 「오토야」 턴은 부를 때 찾는다
   commandsModule,
+  // 오늘 탭(U35a) — /api/today 한 장. briefings·plan·todos·candidates·records·projects·meetings·aside·google 을 읽기만 하므로 그 뒤
+  todayModule,
   // MCP 서버(U45) — g2(실시간·지난 대화)·todos·records 서비스를 읽기만 하므로 그 뒤. machine /mcp·web /api/mcp/tokens. 구독은 live_* 를 부를 때만
   mcpModule,
 ];
