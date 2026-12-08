@@ -7,6 +7,7 @@ import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
 import { ccModule } from "./cc.ts";
 import { googleModule } from "./google.ts";
+import { projectsModule } from "./projects.ts";
 import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
 
@@ -18,6 +19,8 @@ export const MODULES: OttoModule[] = [
   googleModule,
   // 코드 세션(U09) — cc 도구를 agent 레지스트리에 넣으므로 agent 뒤
   ccModule,
+  // 프로젝트 1급(U20) — cc 세션으로 프로젝트를 잇고 cc 도구 묶음에 cc_projects 를 붙이므로 cc 뒤
+  projectsModule,
   // Claude 계정·사용량(U10) — cc 서비스·토큰 기록을 쓰므로 cc 뒤. 계정 자동 전환은 background(OTTO_BACKGROUND=off 면 안 돎)
   accountsModule,
   // 들은 것 받아쓰기(U11) — 입력창 받아쓰기·로컬 whisper/qwen·소리 분류. 자식 프로세스·빌드는 background(OTTO_BACKGROUND=off 면 안 부름)

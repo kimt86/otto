@@ -4,7 +4,8 @@
 //   - 세션에 보내기·새 세션·이름 바꾸기(cc_send_prompt·cc_start_session·cc_rename_session)는 write — 승인 카드만 올린다
 //     (모모 NOTES 13행: OTTO 가 세션을 띄우거나 보낼 땐 승인 카드, 사용자가 앱에서 직접 누른 것은 카드 없이 감사 로그만).
 //   - 승인·거절·신뢰·결정 카드에 답하는 도구는 없다(답은 사용자만 — 웹 API).
-// 프로젝트별 진행 도구(cc_projects — 모모 projects.ts 의존)는 여기 없다: U20 이 새 프로젝트 서비스로 cc 도구 묶음 옆에 등록한다.
+// 프로젝트별 진행 도구(cc_projects)는 여기 없다: 프로젝트 모듈(U20, projects/tools.ts ccProjectsTool)이 이 묶음에 addTools 로 붙인다
+// (cc 가 프로젝트 서비스를 import 하지 않게).
 import { sessionDisplayName, workspaceName } from "@otto/shared";
 import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
@@ -203,11 +204,13 @@ export function ccTools(cc: CcService): OttoTool[] {
 }
 
 /**
- * 시험·단독 쓰기용: cc 도구 묶음 하나만 등록한 레지스트리의 SDK 서버(모모 createClaudeCodeServer 와 같은 모양).
+ * 시험·단독 쓰기용: cc 도구 묶음 하나만(+ extra) 등록한 레지스트리의 SDK 서버(모모 createClaudeCodeServer 와 같은 모양).
  * 운영은 cc 모듈이 agent 레지스트리에 ccTools 를 등록하고 runtime 이 서버를 만든다.
  */
-export function createClaudeCodeServer(cc: CcService, threadId: string, approvals?: ApprovalService): McpSdkServerConfigWithInstance {
+export function createClaudeCodeServer(cc: CcService, threadId: string, approvals?: ApprovalService, extra: OttoTool[] = []): McpSdkServerConfigWithInstance {
   const reg = new ToolRegistry();
   reg.registerTools(CC_GROUP, ccTools(cc));
+  // 다른 모듈이 이 묶음에 붙이는 도구(시험용 — 운영은 그 모듈이 addTools 로. 예: U20 cc_projects)
+  if (extra.length) reg.addTools(CC_GROUP, extra);
   return reg.servers({ threadId }, { approvals })[CC_GROUP]!;
 }

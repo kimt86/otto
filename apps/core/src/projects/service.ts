@@ -1,0 +1,616 @@
+// 프로젝트 1급(U20, docs/decisions.md O-11·O-19, docs/frame.md 「작업실」·「내 차례」).
+// 모모는 프로젝트를 부를 때마다 세션에서 계산했다(모모 projects.ts). OTTO 는 DB(projects·project_repos·project_goal_tags, v27)에 둔다:
+//   - 세션이 보이면(cc.session_updated) herdr 워크스페이스 또는 저장소 폴더로 프로젝트를 저절로 만든다. 같은 저장소는 같은 프로젝트.
+//   - 직접 만들기(manual)·저장소 여러 개 붙이기·목표 태그(goal_id 는 U26 전까지 느슨한 참조)·보관·되살리기(새 세션이 뜨면 되살림).
+//   - 요약 = 대표 저장소 상태 문서(CURRENT.md, 없으면 HANDOFF.md)의 「## 요약」 칸, 없으면 비움(OTTO 한 줄은 U42a·U42b).
+//     문서를 못 읽으면(relay 끊김 등) DB 에 남은 마지막 요약 그대로.
+//   - 보고판: 내 차례(세션 응답 필요)가 있는 프로젝트가 맨 위, 24시간 조용하면 folded, 30일 넘게 조용하면 quietOver30d 로 따로.
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { folderName, sessionDisplayName } from "@otto/shared";
+import { docSummaryLines } from "../cc/assist.ts";
+import type { StatusDocReply } from "../cc/hub.ts";
+import type { Repo } from "../db/repo.ts";
+import type { EventBus } from "../events/bus.ts";
+import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isMyTurn, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, underPath, type ProjSession } from "./rules.ts";
+
+export type ProjectKind = "repo" | "workspace" | "manual";
+export type ProjectBy = "auto" | "user" | "otto";
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+  kind: ProjectKind;
+  summary: string | null;
+  summary_at: string | null;
+  created_by: ProjectBy;
+  created_at: string;
+  last_active_at: string | null;
+  archived_at: string | null;
+}
+
+export interface ProjectRepoRef {
+  host: string;
+  path: string;
+  workspace: string | null;
+}
+
+interface RepoRow extends ProjectRepoRef {
+  project_id: string;
+  added_at: string;
+}
+
+export interface GoalTag {
+  goalId: string;
+  /** OTTO 가 권한 것(사용자 확인 전) */
+  suggested: boolean;
+}
+
+export interface ProjectCounts {
+  /** 작업 중 */
+  working: number;
+  /** 입력 대기(쉬는 중) */
+  waiting: number;
+  /** 응답 필요·권한 대기·오류 */
+  needsYou: number;
+  /** 24시간 안에 끝남(완료·끝남) */
+  done: number;
+}
+
+export interface ProjectSessionLine {
+  host: string;
+  sessionId: string;
+  name: string;
+  state: string;
+  cwd: string | null;
+  /** 내 차례(세션이 사용자의 응답을 기다림) */
+  myTurn: boolean;
+}
+
+export interface ProjectSummary {
+  /** 「## 요약」 칸 줄(3줄까지) */
+  lines: string[];
+  /** 문서를 고친 때 */
+  at: string | null;
+}
+
+export interface ProjectView {
+  id: string;
+  /** 모모 계약 이름(웹 띠 키) — OTTO 는 id 와 같다 */
+  key: string;
+  name: string;
+  kind: ProjectKind;
+  createdBy: ProjectBy;
+  createdAt: string;
+  lastActiveAt: string | null;
+  /** 마지막 활동 ms(지금 세션 활동과 DB last_active_at 중 늦은 것) */
+  lastAt: number | null;
+  archivedAt: string | null;
+  repos: ProjectRepoRef[];
+  goalTags: GoalTag[];
+  summary: ProjectSummary | null;
+  /** 대표 폴더(가장 최근 세션, 없으면 첫 저장소) */
+  cwd: string | null;
+  /** 진행 한 줄: CURRENT.md 「## 진행 중」 첫 항목, 없으면 가장 최근 요청 */
+  doing: string | null;
+  doingFrom: "current" | "request" | null;
+  counts: ProjectCounts;
+  /** 내 차례 세션 수 */
+  myTurn: number;
+  /** 세션 줄(내 차례 먼저, 그다음 최근 활동 순) */
+  sessions: ProjectSessionLine[];
+  /** 보고판에서 접어 보임(내 차례 없이 24시간 조용) */
+  folded: boolean;
+}
+
+export interface ProjectBoard {
+  now: number;
+  /** 보관 안 한, 30일 안에 움직인 프로젝트(내 차례 먼저 → 최근 활동 순) */
+  projects: ProjectView[];
+  /** 30일 넘게 조용한 프로젝트(보관은 안 함) */
+  quietOver30d: ProjectView[];
+  /** 보관한 프로젝트(archived=true 로 물을 때만) */
+  archived?: ProjectView[];
+}
+
+export interface ProjectsDeps {
+  repo: Repo;
+  /** CcService.sessions() — 워크스페이스 포함 */
+  sessions: () => ProjSession[];
+  /** 폴더의 상태 문서(relay status.doc + 로컬 대신 읽기). 없으면 요약·진행 한 줄을 읽지 않는다 */
+  statusDoc?: (host: string, dir: string) => Promise<StatusDocReply>;
+  /** 세션 이름(CcService.displayName). 없으면 shared sessionDisplayName */
+  displayName?: (s: ProjSession) => string;
+  bus?: EventBus;
+  now?: () => number;
+  /** 문서 하나를 기다리는 최대 시간(기본 4초 — 늦으면 이번엔 DB 요약·요청으로, 뒤에서 마저 받아 캐시) */
+  docTimeoutMs?: number;
+}
+
+/** 상태 문서 캐시 */
+export const DOC_TTL_MS = 2 * 60_000;
+export const NAME_MAX = 80;
+
+type DocInfo = { doing: string | null; read: boolean };
+type DocEntry = { at: number; doing: string | null; inflight: Promise<DocInfo> | null };
+
+export class ProjectError extends Error {
+  readonly status: 400 | 404 | 409;
+  constructor(message: string, status: 400 | 404 | 409 = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const iso = (t: number) => new Date(t).toISOString();
+
+/** 로컬 폴더의 상태 문서(CURRENT.md, 없으면 HANDOFF.md) — core 와 같은 맥의 저장소이거나 relay 가 못 읽을 때 */
+export function readLocalStatusDoc(dir: string): StatusDocReply {
+  try {
+    if (!path.isAbsolute(dir) || !existsSync(dir) || !statSync(dir).isDirectory()) return { ok: false, error: "폴더가 이 맥에 없습니다" };
+    for (const name of ["CURRENT.md", "HANDOFF.md"]) {
+      const f = path.join(dir, name);
+      if (!existsSync(f)) continue;
+      const st = statSync(f);
+      if (!st.isFile()) continue;
+      const text = readFileSync(f, "utf8").slice(0, 200_000);
+      return { ok: true, doc: { path: f, text, mtime: st.mtime.toISOString() } };
+    }
+    return { ok: true, doc: null };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export class ProjectsService {
+  private readonly d: ProjectsDeps;
+  private readonly now: () => number;
+  private readonly docs = new Map<string, DocEntry>();
+
+  constructor(d: ProjectsDeps) {
+    this.d = d;
+    this.now = d.now ?? Date.now;
+  }
+
+  private get db() {
+    return this.d.repo.db;
+  }
+
+  // ── 읽기 ─────────────────────────────
+
+  get(id: string): ProjectRow | null {
+    return (this.db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as ProjectRow | undefined) ?? null;
+  }
+
+  /** id 또는 이름(대소문자 무시 — 보관 안 한 것 먼저)으로 찾기 */
+  find(idOrName: string): ProjectRow | null {
+    const byId = this.get(idOrName);
+    if (byId) return byId;
+    const want = idOrName.trim().toLowerCase();
+    if (!want) return null;
+    const rows = this.db.prepare("SELECT * FROM projects WHERE lower(name) = ? ORDER BY archived_at IS NOT NULL, last_active_at DESC").all(want) as unknown as ProjectRow[];
+    return rows[0] ?? null;
+  }
+
+  repos(id: string): ProjectRepoRef[] {
+    return (this.db.prepare("SELECT host, path, workspace FROM project_repos WHERE project_id = ? ORDER BY added_at, rowid").all(id) as unknown as ProjectRepoRef[]).map((r) => ({ ...r }));
+  }
+
+  goalTags(id: string): GoalTag[] {
+    return (this.db.prepare("SELECT goal_id, suggested FROM project_goal_tags WHERE project_id = ? ORDER BY created_at, goal_id").all(id) as { goal_id: string; suggested: number }[]).map((r) => ({
+      goalId: r.goal_id,
+      suggested: r.suggested === 1,
+    }));
+  }
+
+  private allRepos(): RepoRow[] {
+    return this.db.prepare("SELECT * FROM project_repos").all() as unknown as RepoRow[];
+  }
+
+  /** 세션이 속할 저장소 줄(워크스페이스 먼저, 그다음 같은 호스트의 가장 깊은 저장소 폴더) — 만들지 않는다 */
+  private match(host: string, root: string | null, ws: string | null, rows = this.allRepos()): { row: RepoRow; via: "workspace" | "path" } | null {
+    if (ws) {
+      const w = rows.find((r) => r.workspace === ws);
+      if (w) return { row: w, via: "workspace" };
+    }
+    const p = root ? this.pathRow(host, root, rows) : null;
+    return p ? { row: p, via: "path" } : null;
+  }
+
+  private pathRow(host: string, root: string, rows = this.allRepos()): RepoRow | null {
+    let best: RepoRow | null = null;
+    for (const r of rows) if (r.host === host && underPath(root, r.path) && (!best || r.path.length > best.path.length)) best = r;
+    return best;
+  }
+
+  /** 세션이 속한 프로젝트 id(만들지 않음). 프로젝트에 넣지 않는 세션이면 null */
+  projectOf(s: ProjSession): string | null {
+    if (!inProjects(s)) return null;
+    return this.match(s.host, projectRoot(s.cwd), s.workspace?.trim() || null)?.row.project_id ?? null;
+  }
+
+  // ── 세션에서 저절로 ─────────────────────────────
+
+  /**
+   * 세션 하나를 본다: 프로젝트가 없으면 만들고(워크스페이스면 kind=workspace, 아니면 저장소 폴더로 kind=repo),
+   * last_active_at 을 올리고, 보관한 프로젝트에 보관 뒤 시작한 세션이 오면 되살린다. 프로젝트 id(넣지 않는 세션이면 null).
+   */
+  observe(s: ProjSession): string | null {
+    if (!inProjects(s)) return null;
+    const ws = s.workspace?.trim() || null;
+    const root = projectRoot(s.cwd);
+    if (!ws && !root) return null;
+    const now = this.now();
+    const rows = this.allRepos();
+    const hit = this.match(s.host, root, ws, rows);
+    let id: string;
+    let changed = false;
+    if (!hit) {
+      // 처음 보는 폴더: 워크스페이스가 있으면 그 이름, 없으면 폴더 이름. 폴더를 모르는 워크스페이스 세션은 묶을 줄이 없어 만들지 않는다
+      if (!root) return null;
+      id = this.insert({ name: ws ?? (folderName(root) || root), kind: ws ? "workspace" : "repo", by: "auto", at: iso(now) });
+      this.attach(id, s.host, root, ws, now);
+      changed = true;
+    } else {
+      id = hit.row.project_id;
+      if (hit.via === "workspace" && root && !this.pathRow(s.host, root, rows)) {
+        // 같은 워크스페이스의 다른 저장소 — 붙여 둔다(그 저장소의 워크스페이스 없는 세션도 이쪽으로)
+        this.attach(id, s.host, root, ws, now);
+        changed = true;
+      } else if (hit.via === "path" && ws && !hit.row.workspace) {
+        // 저장소로 먼저 만든 프로젝트가 워크스페이스 안에서 보임 — 그 워크스페이스로 묶는다(저절로 만든 저장소 프로젝트면 이름·종류도)
+        this.db.prepare("UPDATE project_repos SET workspace = ? WHERE host = ? AND path = ?").run(ws, hit.row.host, hit.row.path);
+        const p = this.get(id);
+        if (p && p.kind === "repo" && p.created_by === "auto") this.db.prepare("UPDATE projects SET kind = 'workspace', name = ? WHERE id = ?").run(ws, id);
+        changed = true;
+      }
+    }
+    if (this.touch(id, s)) changed = true;
+    if (changed) this.d.bus?.publish("projects.updated", { id, why: "session" });
+    return id;
+  }
+
+  /** 지금 보이는 세션 전부를 본다(시작할 때·목록 전에). 세션 키 → 프로젝트 id */
+  syncAll(): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const s of this.d.sessions()) {
+      const id = this.observe(s);
+      if (id) out.set(`${s.host}/${s.sessionId}`, id);
+    }
+    return out;
+  }
+
+  /** 버스에 붙는다: cc.session_updated 마다 그 세션을 본다. 떼는 함수를 돌려준다 */
+  attachBus(bus: EventBus, lookup: (host: string, sessionId: string) => ProjSession | undefined, log?: (m: string) => void): () => void {
+    return bus.subscribe((e) => {
+      if (e.type !== "cc.session_updated") return;
+      const d = e.data as { host?: string; sessionId?: string };
+      if (!d?.host || !d.sessionId) return;
+      try {
+        const s = lookup(d.host, d.sessionId);
+        if (s) this.observe(s);
+      } catch (err) {
+        log?.(`프로젝트 잇기 실패: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    });
+  }
+
+  /** last_active_at 올리기 + 보관 뒤 시작한 세션이면 되살리기. 되살렸으면 true */
+  private touch(id: string, s: ProjSession): boolean {
+    const p = this.get(id);
+    if (!p) return false;
+    const act = activityAt(s);
+    if (act !== null && (ms(p.last_active_at) ?? -Infinity) < act) this.db.prepare("UPDATE projects SET last_active_at = ? WHERE id = ?").run(iso(act), id);
+    const archived = ms(p.archived_at);
+    const started = ms(s.startedAt) ?? act;
+    if (archived !== null && started !== null && started > archived) {
+      this.db.prepare("UPDATE projects SET archived_at = NULL WHERE id = ?").run(id);
+      this.d.repo.audit("core", "project.unarchive", id, { why: "new_session", host: s.host, sessionId: s.sessionId });
+      return true;
+    }
+    return false;
+  }
+
+  private insert(o: { name: string; kind: ProjectKind; by: ProjectBy; at: string }): string {
+    const id = randomUUID();
+    this.db.prepare("INSERT INTO projects (id, name, kind, created_by, created_at) VALUES (?, ?, ?, ?, ?)").run(id, o.name.slice(0, NAME_MAX), o.kind, o.by, o.at);
+    return id;
+  }
+
+  private attach(id: string, host: string, dir: string, ws: string | null, now: number): void {
+    this.db.prepare("INSERT INTO project_repos (project_id, host, path, workspace, added_at) VALUES (?, ?, ?, ?, ?)").run(id, host, dir, ws, iso(now));
+  }
+
+  // ── 사용자·OTTO 가 고치기 ─────────────────────────────
+
+  /** 직접 만들기(kind=manual). repos 는 붙일 저장소(다른 프로젝트에 붙어 있으면 옮긴다) */
+  create(o: { name: string; repos?: { host: string; path: string }[]; goalIds?: string[]; by: "user" | "otto" }): ProjectRow {
+    const name = o.name.trim();
+    if (!name) throw new ProjectError("프로젝트 이름이 없습니다");
+    const now = this.now();
+    const id = this.insert({ name, kind: "manual", by: o.by, at: iso(now) });
+    for (const r of o.repos ?? []) this.addRepo(id, r, o.by);
+    for (const g of o.goalIds ?? []) this.setGoalTag(id, g, false);
+    this.d.repo.audit(o.by === "user" ? "me" : "agent", "project.create", id, { name, repos: (o.repos ?? []).length, goals: (o.goalIds ?? []).length });
+    this.d.bus?.publish("projects.updated", { id, why: "create" });
+    return this.get(id)!;
+  }
+
+  private must(id: string): ProjectRow {
+    const p = this.get(id);
+    if (!p) throw new ProjectError("프로젝트를 찾지 못했습니다", 404);
+    return p;
+  }
+
+  rename(id: string, name: string): ProjectRow {
+    this.must(id);
+    const n = name.trim();
+    if (!n) throw new ProjectError("프로젝트 이름이 없습니다");
+    this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run(n.slice(0, NAME_MAX), id);
+    this.d.repo.audit("me", "project.rename", id, { chars: n.length });
+    this.d.bus?.publish("projects.updated", { id, why: "rename" });
+    return this.get(id)!;
+  }
+
+  /**
+   * 저장소 붙이기. 경로는 저장소 폴더로 다듬는다(작업 폴더 꼬리 뗌). 다른 프로젝트에 붙어 있던 저장소는 이 프로젝트로 옮긴다
+   * (같은 저장소는 한 프로젝트 — 옮겨 와서 비게 된 저절로 만든 프로젝트는 보관). 옮겨 온 프로젝트 id(없으면 null).
+   */
+  addRepo(id: string, r: { host: string; path: string; workspace?: string | null }, by: "user" | "otto" = "user"): { movedFrom: string | null } {
+    this.must(id);
+    const host = r.host.trim();
+    const dir = projectRoot(r.path.trim());
+    if (!host) throw new ProjectError("호스트가 없습니다");
+    if (!dir || !path.isAbsolute(dir)) throw new ProjectError("저장소 폴더는 절대 경로여야 합니다");
+    const cur = this.db.prepare("SELECT * FROM project_repos WHERE host = ? AND path = ?").get(host, dir) as RepoRow | undefined;
+    let movedFrom: string | null = null;
+    if (cur?.project_id === id) return { movedFrom: null };
+    const now = this.now();
+    if (cur) {
+      movedFrom = cur.project_id;
+      this.db.prepare("UPDATE project_repos SET project_id = ?, added_at = ? WHERE host = ? AND path = ?").run(id, iso(now), host, dir);
+      const from = this.get(movedFrom);
+      if (from && from.created_by === "auto" && !from.archived_at && this.repos(movedFrom).length === 0) this.db.prepare("UPDATE projects SET archived_at = ? WHERE id = ?").run(iso(now), movedFrom);
+    } else this.attach(id, host, dir, r.workspace?.trim() || null, now);
+    this.d.repo.audit(by === "user" ? "me" : "agent", "project.repo.add", id, { host, path: dir, movedFrom });
+    this.d.bus?.publish("projects.updated", { id, why: "repo" });
+    return { movedFrom };
+  }
+
+  removeRepo(id: string, host: string, dir: string): boolean {
+    this.must(id);
+    const p = projectRoot(dir) ?? dir;
+    const n = Number(this.db.prepare("DELETE FROM project_repos WHERE project_id = ? AND host = ? AND path = ?").run(id, host, p).changes);
+    if (n) {
+      this.d.repo.audit("me", "project.repo.remove", id, { host, path: p });
+      this.d.bus?.publish("projects.updated", { id, why: "repo" });
+    }
+    return n > 0;
+  }
+
+  /** 목표 태그 넣기·고치기(suggested=false 면 확인한 태그). goal_id 는 U26 전까지 확인하지 않는다 */
+  setGoalTag(id: string, goalId: string, suggested: boolean): void {
+    this.must(id);
+    const g = goalId.trim();
+    if (!g) throw new ProjectError("목표 id 가 없습니다");
+    this.db
+      .prepare("INSERT INTO project_goal_tags (project_id, goal_id, suggested, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (project_id, goal_id) DO UPDATE SET suggested = excluded.suggested")
+      .run(id, g, suggested ? 1 : 0, iso(this.now()));
+  }
+
+  removeGoalTag(id: string, goalId: string): boolean {
+    this.must(id);
+    return Number(this.db.prepare("DELETE FROM project_goal_tags WHERE project_id = ? AND goal_id = ?").run(id, goalId).changes) > 0;
+  }
+
+  archive(id: string, actor: "me" | "agent" = "me"): ProjectRow {
+    const p = this.must(id);
+    if (!p.archived_at) {
+      this.db.prepare("UPDATE projects SET archived_at = ? WHERE id = ?").run(iso(this.now()), id);
+      this.d.repo.audit(actor, "project.archive", id, {});
+      this.d.bus?.publish("projects.updated", { id, why: "archive" });
+    }
+    return this.get(id)!;
+  }
+
+  unarchive(id: string, actor: "me" | "agent" = "me"): ProjectRow {
+    const p = this.must(id);
+    if (p.archived_at) {
+      this.db.prepare("UPDATE projects SET archived_at = NULL WHERE id = ?").run(id);
+      this.d.repo.audit(actor, "project.unarchive", id, { why: "user" });
+      this.d.bus?.publish("projects.updated", { id, why: "unarchive" });
+    }
+    return this.get(id)!;
+  }
+
+  // ── 보고판·방 ─────────────────────────────
+
+  /** 프로젝트별 세션(지금 보이는 것 — 저절로 만들기·되살리기를 먼저 돈다) */
+  private members(): Map<string, ProjSession[]> {
+    const map = this.syncAll();
+    const out = new Map<string, ProjSession[]>();
+    for (const s of this.d.sessions()) {
+      const id = map.get(`${s.host}/${s.sessionId}`);
+      if (!id) continue;
+      let l = out.get(id);
+      if (!l) out.set(id, (l = []));
+      l.push(s);
+    }
+    return out;
+  }
+
+  /** 프로젝트에 속한 지금 세션들(프로젝트에 시키기 — api/projects route) */
+  sessionsOf(id: string): ProjSession[] {
+    return this.members().get(id) ?? [];
+  }
+
+  /** 내 차례 세션을 프로젝트별로(보고판·알림이 쓴다). 내 차례가 없는 프로젝트는 없다 */
+  myTurnByProject(): Map<string, ProjSession[]> {
+    const out = new Map<string, ProjSession[]>();
+    for (const [id, ss] of this.members()) {
+      const mine = ss.filter(isMyTurn);
+      if (mine.length) out.set(id, mine);
+    }
+    return out;
+  }
+
+  private name(s: ProjSession): string {
+    return this.d.displayName ? this.d.displayName(s) : sessionDisplayName(s);
+  }
+
+  /** DB 줄 + 지금 세션 → 보일 모양(문서는 아직 안 읽음) */
+  private view(p: ProjectRow, members: ProjSession[], now: number): ProjectView & { rep: { host: string; dir: string } | null; members: ProjSession[] } {
+    const counts: ProjectCounts = { working: 0, waiting: 0, needsYou: 0, done: 0 };
+    let myTurn = 0;
+    let lastAt = ms(p.last_active_at);
+    for (const s of members) {
+      if (s.state === "working") counts.working++;
+      else if (s.state === "waiting_input") counts.waiting++;
+      else if (s.state === "needs_attention" || s.state === "error") counts.needsYou++;
+      else if ((s.state === "done" || s.state === "ended") && now - (activityAt(s) ?? 0) <= DONE_MS) counts.done++;
+      if (isMyTurn(s)) myTurn++;
+      const a = activityAt(s);
+      if (a !== null && (lastAt === null || a > lastAt)) lastAt = a;
+    }
+    const recent = [...members].sort((a, b) => Number(isMyTurn(b)) - Number(isMyTurn(a)) || (activityAt(b) ?? 0) - (activityAt(a) ?? 0));
+    const byActivity = [...members].sort((a, b) => (activityAt(b) ?? 0) - (activityAt(a) ?? 0));
+    const repos = this.repos(p.id);
+    const top = byActivity[0];
+    const topRoot = top ? projectRoot(top.cwd) : null;
+    // 대표 폴더: 가장 최근 세션이 속한 저장소 폴더(상태 문서는 저장소 맨 위에 있다), 없으면 첫 저장소
+    const topRepo = top && topRoot ? repos.filter((r) => r.host === top.host && underPath(topRoot, r.path)).sort((a, b) => b.path.length - a.path.length)[0] : undefined;
+    const rep = top && topRoot ? { host: top.host, dir: topRepo?.path ?? topRoot } : repos[0] ? { host: repos[0].host, dir: repos[0].path } : null;
+    const quietFrom = lastAt ?? ms(p.created_at);
+    const folded = myTurn === 0 && (quietFrom === null || now - quietFrom > QUIET_MS);
+    return {
+      id: p.id,
+      key: p.id,
+      name: p.name,
+      kind: p.kind,
+      createdBy: p.created_by,
+      createdAt: p.created_at,
+      lastActiveAt: p.last_active_at,
+      lastAt,
+      archivedAt: p.archived_at,
+      repos,
+      goalTags: this.goalTags(p.id),
+      summary: p.summary ? { lines: p.summary.split("\n"), at: p.summary_at } : null,
+      cwd: top?.cwd ?? rep?.dir ?? null,
+      doing: null,
+      doingFrom: null,
+      counts,
+      myTurn,
+      sessions: recent.map((s) => ({ host: s.host, sessionId: s.sessionId, name: this.name(s), state: s.state, cwd: s.cwd, myTurn: isMyTurn(s) })),
+      folded,
+      rep,
+      members: byActivity,
+    };
+  }
+
+  /** 문서를 읽어 진행 한 줄·요약(DB)을 채운다 */
+  private async fill(v: ReturnType<ProjectsService["view"]>): Promise<ProjectView> {
+    const { rep, members, ...out } = v;
+    const info = rep && rep.dir.startsWith("/") ? await this.doc(v.id, rep.host, rep.dir) : { doing: null, read: false };
+    if (info.read) {
+      const p = this.get(v.id);
+      out.summary = p?.summary ? { lines: p.summary.split("\n"), at: p.summary_at } : null;
+    }
+    if (info.doing) return { ...out, doing: info.doing, doingFrom: "current" };
+    const withPrompt = members.filter((s) => !!s.lastPrompt?.trim()).sort((a, b) => (ms(b.lastPromptAt) ?? 0) - (ms(a.lastPromptAt) ?? 0))[0];
+    return withPrompt ? { ...out, doing: clipDoing(withPrompt.lastPrompt!), doingFrom: "request" } : out;
+  }
+
+  /**
+   * 보고판: 보관 안 한 프로젝트 — 내 차례 많은 순 → 최근 활동 순. 30일 넘게 조용하면(내 차례 없이) quietOver30d 로 뺀다.
+   * archived=true 면 보관한 것도 따로 준다(문서는 안 읽음).
+   */
+  async list(o: { archived?: boolean } = {}): Promise<ProjectBoard> {
+    const now = this.now();
+    const members = this.members();
+    const rows = this.db.prepare("SELECT * FROM projects ORDER BY created_at").all() as unknown as ProjectRow[];
+    const live: ReturnType<ProjectsService["view"]>[] = [];
+    const quiet: ProjectView[] = [];
+    const archived: ProjectView[] = [];
+    for (const p of rows) {
+      const v = this.view(p, members.get(p.id) ?? [], now);
+      if (p.archived_at) {
+        if (o.archived) archived.push(strip(v));
+        continue;
+      }
+      const quietFrom = v.lastAt ?? ms(p.created_at);
+      if (v.myTurn === 0 && quietFrom !== null && now - quietFrom > QUIET_LONG_MS) quiet.push(strip(v));
+      else live.push(v);
+    }
+    const projects = await Promise.all(live.map((v) => this.fill(v)));
+    projects.sort((a, b) => b.myTurn - a.myTurn || (b.lastAt ?? 0) - (a.lastAt ?? 0));
+    quiet.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
+    return { now, projects, quietOver30d: quiet, ...(o.archived ? { archived } : {}) };
+  }
+
+  /** 프로젝트 방 하나(보관한 것도). 없으면 null */
+  async room(idOrName: string): Promise<ProjectView | null> {
+    const p0 = this.find(idOrName);
+    if (!p0) return null;
+    const members = this.members();
+    const p = this.get(p0.id)!; // members() 가 되살렸을 수 있다
+    return this.fill(this.view(p, members.get(p.id) ?? [], this.now()));
+  }
+
+  /**
+   * 폴더의 진행 한 줄 + 요약을 DB 에(2분 캐시, 같은 폴더 동시 요청은 한 번만). 문서를 못 읽으면(끊김·실패) DB 요약을 그대로 둔다,
+   * 문서가 없다고 답하거나 「## 요약」 칸이 없으면 요약을 비운다.
+   */
+  private async doc(id: string, host: string, dir: string): Promise<{ doing: string | null; read: boolean }> {
+    if (!this.d.statusDoc) return { doing: null, read: false };
+    const k = `${id}\n${host}\n${dir}`;
+    const e = this.docs.get(k);
+    if (e && !e.inflight && this.now() - e.at < DOC_TTL_MS) return { doing: e.doing, read: true };
+    const entry: DocEntry = e ?? { at: -Infinity, doing: null, inflight: null };
+    entry.inflight ??= this.d
+      .statusDoc(host, dir)
+      .then((r): DocInfo => {
+        if (!r.ok) return { doing: null, read: false };
+        const lines = r.doc ? docSummaryLines(r.doc.text) : null;
+        this.db.prepare("UPDATE projects SET summary = ?, summary_at = ? WHERE id = ?").run(lines ? lines.join("\n") : null, lines ? r.doc!.mtime : null, id);
+        return { doing: r.doc ? doingFromDoc(r.doc.text) : null, read: true };
+      })
+      .catch((): DocInfo => ({ doing: null, read: false }))
+      .then((v) => {
+        entry.doing = v.doing;
+        entry.at = v.read ? this.now() : -Infinity;
+        entry.inflight = null;
+        return v;
+      });
+    this.docs.set(k, entry);
+    if (this.docs.size > 200) this.docs.delete(this.docs.keys().next().value!);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), this.d.docTimeoutMs ?? 4000)));
+    const v = await Promise.race([entry.inflight, late]);
+    clearTimeout(timer);
+    // 늦으면 이번엔 진행 한 줄 없이(요청으로), 요약은 DB 의 지난 것
+    return v ?? { doing: null, read: false };
+  }
+}
+
+function strip(v: ProjectView & { rep?: unknown; members?: unknown }): ProjectView {
+  const { rep: _r, members: _m, ...out } = v;
+  return out;
+}
+
+const STATE_KO: Record<string, string> = { working: "작업 중", waiting_input: "입력 대기", needs_attention: "응답 필요", done: "완료", error: "오류", ended: "끝남", unknown: "알 수 없음" };
+
+/** cc_projects 도구 글(모모 formatProjects — 사용자 이름 대신 「내 차례」). 24시간 넘게 조용한 프로젝트는 뺀다 */
+export function formatProjects(ps: ProjectView[]): string {
+  const shown = ps.filter((p) => !p.folded);
+  if (!shown.length) return "(최근 24시간 안에 움직인 프로젝트 없음)";
+  return shown
+    .map((p) => {
+      const c = p.counts;
+      const counts = [p.myTurn && `내 차례 ${p.myTurn}`, c.working && `작업 중 ${c.working}`, c.waiting && `입력 대기 ${c.waiting}`, c.done && `끝남 ${c.done}`].filter(Boolean).join(" · ") || "세션 없음";
+      const doing = p.doing ? `${p.doingFrom === "current" ? "CURRENT.md 진행 중" : "마지막 요청"}: ${p.doing}` : "진행 한 줄 없음";
+      const sessions = p.sessions.slice(0, 6).map((s) => `  - ${s.name} [${s.myTurn ? "내 차례" : (STATE_KO[s.state] ?? s.state)}] — host: ${s.host}, session_id: ${s.sessionId}`);
+      return [`- ${p.name} (${counts})${p.cwd ? ` · 폴더: ${p.cwd}` : ""}`, `  ${doing}`, ...sessions, ...(p.sessions.length > 6 ? [`  - …외 ${p.sessions.length - 6}개`] : [])].join("\n");
+    })
+    .join("\n");
+}

@@ -14,37 +14,54 @@ function schema(db: DatabaseSync): string {
   return rows.map((s) => `${s};\n`).join("\n");
 }
 
+/** 모모 마이그레이션 개수(1~26 은 모모 것 그대로, OTTO 표는 27 부터) */
+const MOMO_VERSION = 26;
+
 describe("마이그레이션", () => {
-  it("모모 마이그레이션이 그대로 26개다(OTTO 표는 27 부터)", () => {
-    expect(MIGRATIONS.length).toBe(26);
+  it("앞 26개는 모모 마이그레이션 그대로이고 OTTO 표는 27 부터 붙는다", () => {
+    expect(MIGRATIONS.length).toBeGreaterThan(MOMO_VERSION);
   });
 
-  it("빈 메모리 DB 를 올리면 user_version=26 이고 표 구조가 모모 고정본과 같다", () => {
+  it("빈 메모리 DB 를 26 까지 올리면 표 구조가 모모 고정본과 같다", () => {
     const db = new DatabaseSync(":memory:");
-    migrate(db);
-    expect(version(db)).toBe(26);
+    migrateTo(db, MOMO_VERSION);
+    expect(version(db)).toBe(MOMO_VERSION);
     expect(schema(db)).toBe(readFileSync(FIXTURE, "utf8"));
   });
 
-  it("migrateTo(10) 뒤 migrate 하면 26 까지 이어 오르고 구조가 같다", () => {
+  it("migrateTo(10) 뒤 26 까지 이어 오르면 구조가 모모 고정본과 같고, migrate 는 끝까지 오른다", () => {
     const db = new DatabaseSync(":memory:");
     migrateTo(db, 10);
     expect(version(db)).toBe(10);
-    migrate(db);
-    expect(version(db)).toBe(26);
+    migrateTo(db, MOMO_VERSION);
     expect(schema(db)).toBe(readFileSync(FIXTURE, "utf8"));
+    migrate(db);
+    expect(version(db)).toBe(MIGRATIONS.length);
   });
 
   it("이미 올라간 DB 에 migrateTo 를 낮은 값으로 불러도 내리지 않는다", () => {
     const db = new DatabaseSync(":memory:");
     migrate(db);
     migrateTo(db, 3);
-    expect(version(db)).toBe(26);
+    expect(version(db)).toBe(MIGRATIONS.length);
   });
 
   it("없는 버전은 거절한다", () => {
     const db = new DatabaseSync(":memory:");
-    expect(() => migrateTo(db, 27)).toThrow();
+    expect(() => migrateTo(db, MIGRATIONS.length + 1)).toThrow();
     expect(() => migrateTo(db, -1)).toThrow();
+  });
+
+  it("v27(U20): 모모 DB(v26)에 이어 오르면 프로젝트 표 셋과 project_id 칸 셋이 생기고 모모 줄은 그대로", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateTo(db, MOMO_VERSION);
+    db.exec("INSERT INTO aside_chats (id, title, status, created_at, updated_at) VALUES ('c1', '가짜 맡긴 일', 'done', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')");
+    migrateTo(db, 27);
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
+    expect(tables).toEqual(expect.arrayContaining(["projects", "project_repos", "project_goal_tags"]));
+    const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((r) => r.name);
+    for (const t of ["aside_chats", "aside_scripts", "listen_talk_summaries"]) expect(cols(t)).toContain("project_id");
+    expect(db.prepare("SELECT id, project_id FROM aside_chats").get()).toEqual({ id: "c1", project_id: null });
+    expect(() => db.exec("INSERT INTO projects (id, name, kind, created_by, created_at) VALUES ('p', 'x', 'other', 'auto', 'now')")).toThrow();
   });
 });

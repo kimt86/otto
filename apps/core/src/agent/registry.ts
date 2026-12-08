@@ -96,6 +96,23 @@ export class ToolRegistry {
     if (o.guide?.trim()) this.guideText.set(name, o.guide.trim());
   }
 
+  /**
+   * 이미 등록된 묶음에 도구를 더한다(U20 — 프로젝트 모듈이 cc 묶음에 cc_projects 를 붙임: 묶음 주인 모듈이 그 서비스를 import 하지 않게).
+   * 묶음이 없거나 이름이 겹치면 던진다. 대화 런타임은 처음 쓸 때 만들어지므로 모듈 setup 에서만 부른다.
+   */
+  addTools(name: string, tools: OttoTool[]): void {
+    const cur = this.groups.get(name);
+    if (!cur) throw new Error(`없는 도구 묶음에 더하기: ${name}`);
+    const seen = new Set(cur.map((t) => t.name));
+    for (const t of tools) {
+      if (!TOOL_RE.test(t.name)) throw new Error(`도구 이름 형식이 잘못됨: ${name}.${t.name}`);
+      if (seen.has(t.name)) throw new Error(`도구 이름 중복: ${name}.${t.name}`);
+      if (t.kind === "write" && !t.action) throw new Error(`쓰기 도구에 승인 행동 ID 가 없음: ${name}.${t.name}`);
+      seen.add(t.name);
+    }
+    cur.push(...tools);
+  }
+
   /** 시스템 지시에 넣을 묶음 안내(등록 순) */
   guides(): { name: string; guide: string }[] {
     return [...this.guideText].map(([name, guide]) => ({ name, guide }));
