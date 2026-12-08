@@ -69,6 +69,41 @@ export function rowText(spec: CustomSpecInfo, r: Row): string {
   return first.slice(0, 3).join(" · ") || "(빈 줄)";
 }
 
+/** 줄 덧글 — spec.record.sub 의 `{칸}` 을 값으로(빈 칸을 지운 뒤 남은 구분점은 정리), 없으면 빈 글 */
+export function rowSub(spec: CustomSpecInfo, r: Row): string {
+  const tpl = spec.record?.sub;
+  if (!tpl) return "";
+  const cols = colsOfSpec(spec);
+  const out = tpl.replace(/\{([^{}]*)\}/g, (_, k: string) => {
+    const c = cols.find((x) => x.key === k);
+    const v = r.values[k];
+    if (!c || v == null || v === "") return "";
+    if (Array.isArray(v)) return v.join(", ");
+    if (typeof v === "boolean") return v ? "예" : "";
+    return c.unit ? `${v}${c.unit}` : String(v);
+  });
+  return out
+    .replace(/\s+/g, " ")
+    .replace(/(^[\s·,/-]+)|([\s·,/-]+$)/g, "")
+    .replace(/\s*·\s*(·\s*)+/g, " · ")
+    .trim();
+}
+
+// ── 보기에서 칸 하나 바로 고치기(G2-2 — 모모 체크리스트·칸반 setField: 그 칸 하나만 PATCH) ──
+
+/** 체크리스트 동그라미 — 그 줄의 check 칸을 뒤집어 PATCH {data:{[check]: true|false}}. 고친 줄을 돌려준다 */
+export async function toggleCheck(appId: number, row: Row, check: string, api: Pick<CustomApi, "patchRow"> = customApi): Promise<CustomRowData> {
+  return (await api.patchRow(appId, row.id, { [check]: row.values[check] !== true })).row;
+}
+
+/** 칸반 옮기기 — 그 줄의 select 칸을 다른 열 값으로 PATCH {data:{[by]: 값}}(빈 열이면 null = 칸 지움). 같은 열이면 안 부르고 null */
+export async function moveToLane(appId: number, row: Row, by: string, lane: string, api: Pick<CustomApi, "patchRow"> = customApi): Promise<CustomRowData | null> {
+  const to = lane.trim();
+  const now = typeof row.values[by] === "string" ? (row.values[by] as string).trim() : "";
+  if (to === now) return null;
+  return (await api.patchRow(appId, row.id, { [by]: to || null })).row;
+}
+
 /** 줄 입력 저장 — 꼭 채울 칸이 비었으면 까닭 글, 아니면 서버에 쓰고 null(있던 줄은 바뀐 칸만 PATCH) */
 export async function saveCustomRow(appId: number, spec: CustomSpecInfo, row: Row | null, values: Values, api: Pick<CustomApi, "addRow" | "patchRow"> = customApi): Promise<string | null> {
   const cols = colsOfSpec(spec);

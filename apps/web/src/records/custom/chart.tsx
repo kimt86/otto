@@ -3,9 +3,11 @@
 // 색은 CSS 갈래(nlcu-c0~7 — 첫째는 앱 색 --nl-hue, 나머지는 --hue-c-*) — 직접 색을 쓰지 않는다(tokens.test).
 // 숫자 글은 막대 위에(값이 0 이면 안 적음). 화면 읽기에는 값 요약을 aria-label 로 준다. 라이브러리 없이 SVG.
 // 정의의 views 를 읽어 그릴 것만 고르는 셈은 views.ts. 보기가 없으면 CustomViews 는 아무것도 그리지 않는다(지금 목록 화면 그대로).
+// G2-2: 카드 격자에 통계·잔디 카드(summary.tsx)도 같이 놓는다. 목록·체크리스트·칸반·카드 보기는 목록 자리(bodies.tsx).
 import type { CustomSpecInfo } from "../extra-api.ts";
 import { localToday, type Row } from "../model.ts";
-import { bucketLabel, chartViewsOf, lastBuckets, pctText, series, sharesOf, SPAN, splitRows, type ChartView, type Measure, type Per } from "./views.ts";
+import { HabitCard, StatsCard } from "./summary.tsx";
+import { bucketLabel, customViewsOf, isBodyView, lastBuckets, pctText, series, sharesOf, SPAN, splitRows, type ChartView, type Measure, type Per, type TopView } from "./views.ts";
 
 const W = 600;
 const H = 200;
@@ -225,15 +227,21 @@ export function ViewCard({ spec, view, rows, today }: { spec: CustomSpecInfo; vi
   );
 }
 
-/** 정의서 views 의 그림들 — 그릴 보기가 없으면 null(지금 화면 그대로) */
+/** 정의서 views 중 목록 위 카드들(그림·통계·잔디) — 그릴 보기가 없으면 null(지금 화면 그대로) */
 export function CustomViews({ spec, rows, today = localToday() }: { spec: CustomSpecInfo; rows: Row[]; today?: string }) {
-  const views = chartViewsOf(spec);
+  const views = customViewsOf(spec).filter((v): v is TopView => !isBodyView(v));
   if (!views.length) return null;
   return (
     <div className="nlcu-views" aria-label="보기">
-      {views.map((v, i) => (
-        <ViewCard key={i} spec={spec} view={v} rows={rows} today={today} />
-      ))}
+      {views.map((v, i) =>
+        v.kind === "stats" ? (
+          <StatsCard key={i} spec={spec} view={v} rows={rows} today={today} />
+        ) : v.kind === "habit" ? (
+          <HabitCard key={i} spec={spec} view={v} rows={rows} today={today} />
+        ) : (
+          <ViewCard key={i} spec={spec} view={v} rows={rows} today={today} />
+        ),
+      )}
     </div>
   );
 }

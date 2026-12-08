@@ -1,7 +1,9 @@
 // 직접 만드는 앱 화면(U39 — 모모 nanalog/custom/custom-app.tsx 를 OTTO API 로 다시 짬). #/records/u-<번호> · 새 앱 #/records/custom-new.
 // 줄 목록(찾기·보기 판·새 줄·고치기는 바뀐 칸만 PATCH·밀어 지우기 6초 되돌리기) + 「칸 정의」 편집 판(이름·칸 추가·칸 이름·고르기 값·필수·숨김) + 새 앱 만들기.
-// 정의서 views 의 막대·선·도넛 보기는 목록 위에 그린다(G1-4 chart.tsx·views.ts — 가져온 정의서의 views 를 그리기만, 편집 화면은 없음). views 가 없으면 지금 화면 그대로.
-// 모모에서 뺀 것: 구글 시트 탭·views 편집·목록 밖 보기(통계·잔디·체크리스트·칸반·카드)·AI 힌트(ai)·사진 칸(files) — 정의의 views·ai·icon·hue·desc 는 저장할 때 그대로 둔다(open-items U39·G1-4).
+// 정의서 views 의 막대·선·도넛·통계·잔디 보기는 목록 위 카드로(G1-4·G2-2 chart.tsx·summary.tsx·views.ts), 목록·체크리스트·칸반·카드 보기는 목록 자리에(G2-2 bodies.tsx —
+// 보기 고르기 + 「찾기」 = 지금 찾기 목록). 체크리스트 체크·칸반 옮기기는 그 칸 하나만 PATCH(custom-flow toggleCheck·moveToLane). 가져온 정의서의 views 를 그리기만, 편집 화면은 없음.
+// views 가 없으면 지금 화면 그대로.
+// 모모에서 뺀 것: 구글 시트 탭·views 편집·아이콘 고르기·AI 힌트(ai)·사진 칸(files) — 정의의 views·ai·icon·hue·desc 는 저장할 때 그대로 둔다(open-items U39·G1-4·G2-2).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuthError } from "../../api.ts";
 import { tabPathHash } from "../../nav.ts";
@@ -11,13 +13,15 @@ import { Sheet } from "../../ui/sheet.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { customApi, type CustomAppFull, type CustomKind, type CustomRowData } from "../extra-api.ts";
 import { Busy, errText, Fab, Field, PageHead, SheetActions } from "../kit.tsx";
-import type { Row, Values } from "../model.ts";
+import { localToday, type Row, type Values } from "../model.ts";
 import { DeleteScope, SelectButton, useRecordDelete } from "../record-delete.tsx";
 import { RecordList, ViewFirst } from "../record-list.tsx";
 import type { VaultScreenProps } from "../space.tsx";
 import { loadSpace } from "../space-store.ts";
-import { blankDraft, colsOfSpec, createCustomApp, draftOf, initialCustom, KIND_LABELS, KIND_ORDER, MAX_COLS, rowOfCustom, rowText, saveCustomRow, saveCustomSpec, type ColDraft } from "./custom-flow.ts";
+import { blankDraft, colsOfSpec, createCustomApp, draftOf, initialCustom, KIND_LABELS, KIND_ORDER, MAX_COLS, moveToLane, rowOfCustom, rowText, saveCustomRow, saveCustomSpec, toggleCheck, type ColDraft } from "./custom-flow.ts";
+import { CustomBody } from "./bodies.tsx";
 import { CustomViews } from "./chart.tsx";
+import { customViewsOf, isBodyView } from "./views.ts";
 import "./custom.css";
 
 /** 칸 정의 편집 목록 — 있던 칸은 종류·key 를 못 바꾸고(숨기기만), 새 칸은 뺄 수 있다 */
@@ -207,6 +211,21 @@ export default function CustomApp({ app, onError }: VaultScreenProps) {
   const spec = def?.spec ?? null;
   const cols = useMemo(() => (spec ? colsOfSpec(spec) : []), [spec]);
   const rows = useMemo(() => (spec && raw ? raw.map((r) => rowOfCustom(spec, r)).sort((a, b) => Number(b.id) - Number(a.id)) : null), [spec, raw]);
+  const bodyViews = useMemo(() => (spec ? customViewsOf(spec).filter(isBodyView) : []), [spec]);
+  const [busyRow, setBusyRow] = useState<string | null>(null);
+  /** 보기에서 칸 하나 바로 고치기 — 고친 줄로 바꿔 끼운다(다시 읽지 않음) */
+  const patchOne = async (r: Row, f: () => Promise<CustomRowData | null>) => {
+    setBusyRow(r.id);
+    try {
+      const got = await f();
+      if (got && typeof got.id === "number") setRaw((xs) => (xs ? xs.map((x) => (x.id === got.id ? got : x)) : xs));
+    } catch (e) {
+      if (e instanceof AuthError) onError(e);
+      toast("저장하지 못했어요", { body: errText(e), tone: "error" });
+    } finally {
+      setBusyRow(null);
+    }
+  };
   const del = useRecordDelete<Row>({
     noun: app.name,
     unit: "줄",
@@ -262,7 +281,18 @@ export default function CustomApp({ app, onError }: VaultScreenProps) {
         ) : spec && rows ? (
           <DeleteScope del={del}>
             <CustomViews spec={spec} rows={shown} />
-            <RecordList rows={shown} cols={cols} placeholder={`${app.name}에서 찾기`} title={(r) => rowText(spec, r)} sub={(r) => (spec.date ? String(r.values[spec.date] ?? "") : "")} onOpen={(r) => setOpen({ row: r })} empty="아직 줄이 없어요. + 로 새로 적어 보세요." />
+            <CustomBody
+              spec={spec}
+              views={bodyViews}
+              rows={shown}
+              today={localToday()}
+              busyId={busyRow}
+              onOpen={(r) => setOpen({ row: r })}
+              onToggle={(r, check) => void patchOne(r, () => toggleCheck(id, r, check))}
+              onMove={(r, by, lane) => void patchOne(r, () => moveToLane(id, r, by, lane))}
+            >
+              <RecordList rows={shown} cols={cols} placeholder={`${app.name}에서 찾기`} title={(r) => rowText(spec, r)} sub={(r) => (spec.date ? String(r.values[spec.date] ?? "") : "")} onOpen={(r) => setOpen({ row: r })} empty="아직 줄이 없어요. + 로 새로 적어 보세요." />
+            </CustomBody>
           </DeleteScope>
         ) : (
           !error && (
