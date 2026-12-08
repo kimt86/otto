@@ -244,6 +244,33 @@ describe("상한·층·묶기", () => {
   });
 });
 
+describe("다가오는 해(F1-1)", () => {
+  it("12월이면 다음 해 목표가 upcoming.year 에 놓이고 올해 덩어리에는 섞이지 않는다(시계 2026-12-09)", async () => {
+    // 12월인데 다음 해 목표가 없어도 빈 묶음은 놓인다(더하기 자리)
+    expect(plan.overview().upcoming.year).toMatchObject({ period: { start: "2027-01-01", end: "2027-12-31" }, goals: [], count: 0, cap: 5 });
+    const made = await plan.create({ text: "새해 책 24권", level: "year", date: "2027-03-01" });
+    expect(made.goal).toMatchObject({ periodStart: "2027-01-01", periodEnd: "2027-12-31" });
+    await plan.create({ text: "올해 마무리", level: "year" });
+    const o = plan.overview();
+    expect(o.levels.year.goals.map((g) => g.text)).toEqual(["올해 마무리"]);
+    expect(o.upcoming.year!.goals.map((g) => g.text)).toEqual(["새해 책 24권"]);
+    // 내려놓은 다음 해 목표는 빠진다
+    plan.update(made.goal.id, { status: "dropped" });
+    expect(plan.overview().upcoming.year!.goals).toEqual([]);
+  });
+
+  it("12월이 아니면 다음 해 목표가 있을 때만 놓인다", async () => {
+    clock = Date.parse("2026-11-10T10:00:00+09:00");
+    expect(plan.overview().upcoming).toEqual({});
+    await plan.create({ text: "새해 마라톤", level: "year", date: "2027-01-01" });
+    expect(plan.overview().upcoming.year!.goals.map((g) => g.text)).toEqual(["새해 마라톤"]);
+    // 날짜를 주면 그 날 기준(1월이면 그 해가 올해, 다음 해는 없음)
+    const jan = plan.overview("2027-01-05");
+    expect(jan.levels.year.goals.map((g) => g.text)).toEqual(["새해 마라톤"]);
+    expect(jan.upcoming).toEqual({});
+  });
+});
+
 describe("인생 층", () => {
   it("방향 문장 + 영역 모습만 — 표·저장 결과에 숫자 칸이 없고, 숫자 칸을 주면 거절", () => {
     const saved = plan.saveLife({ direction: "가족과 건강을 먼저 두는 삶", areas: [{ name: "건강", vision: "몸이 가벼운 사람" }, { name: "가족", vision: "저녁을 함께 먹는 집" }] });

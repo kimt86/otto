@@ -1,8 +1,11 @@
 // 계획 탭의 데이터 층(U36). 계획 화면·인터뷰 화면은 여기 한 곳에서만 core API 를 부른다.
 //   GET    /api/plan                                  한눈: 주·달·해 목표(진척·상한)와 인생 층(core plan/store.ts overview)
 //   POST   /api/plan/measure/draft {text, level}      세는 법 초안(규칙 → 모델 → check) — 확인 줄에 보이는 한 줄
-//   POST   /api/plan/goals {text, level, measure, parentId?}   만들기(「맞아요」를 누른 뒤에만). 상한을 넘어도 만든다(cap.overCap)
-//   PATCH  /api/plan/goals/:id {status}               체크 목표 끝냄·되돌림
+//   POST   /api/plan/goals {text, level, measure, parentId?, date?}   만들기(「맞아요」를 누른 뒤에만). 상한을 넘어도 만든다(cap.overCap)
+//                                                     date 는 다가오는 해 덩어리에서 그 해 1/1(F1-1)
+//   PATCH  /api/plan/goals/:id {text?, measure?, parentId?, status?}   체크 끝냄·되돌림, 목표 고치기·위 목표 묶기/풀기·내려놓기(dropped) — F1-1
+//   DELETE /api/plan/goals/:id                       지우기(F1-1)
+//   PUT    /api/plan/life {direction, areas:[{name, vision}]}   인생 층 손 고침(숫자 칸 없음 — F1-1)
 //   GET    /api/projects?archived=1                   묶인 프로젝트 요즘 상황 한 줄(작업실 보고판 그대로 — projects-api.ts)
 //   GET    /api/plan/interview                        마지막 인터뷰(확정 안 한 것)
 //   POST   /api/plan/interview {scope?}               시작(201) · 이어 가기(200)
@@ -14,8 +17,8 @@ import { call } from "../api.ts";
 import { projectsApi, type ProjectBoard } from "../projects/projects-api.ts";
 
 export type Level = "year" | "month" | "week";
-/** 계획 덩어리: 세 층 + 인생 */
-export type Block = Level | "life";
+/** 계획 덩어리: 세 층 + 다가오는 해(12월이거나 다음 해 목표가 있을 때 — F1-1) + 인생 */
+export type Block = Level | "nextYear" | "life";
 
 export type SourceId = "workout" | "expense" | "diary" | "reading" | "videos" | "todos";
 
@@ -77,7 +80,23 @@ export interface LevelView extends CapState {
 export interface PlanOverview {
   date: string;
   levels: Record<Level, LevelView>;
+  /** 다음 해 목표 묶음(core 가 그 날이 12월이거나 다음 해 목표가 있을 때만 year 를 준다) */
+  upcoming?: { year?: LevelView };
   life: LifePlan;
+}
+
+/** 목표 고치기 몸(core PatchSchema 와 같은 칸 — 준 칸만 바뀐다) */
+export interface GoalPatch {
+  text?: string;
+  measure?: Measure;
+  parentId?: string | null;
+  status?: GoalStatus;
+}
+
+/** 인생 층 저장 몸(숫자 칸 없음 — core LifeSchema strict) */
+export interface LifeInput {
+  direction: string;
+  areas: { name: string; vision: string }[];
 }
 
 export interface MeasureDraft {
@@ -159,8 +178,10 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 export const planApi = {
   overview: (date?: string) => call<PlanOverview>(`/api/plan${date ? `?date=${encodeURIComponent(date)}` : ""}`),
   draft: (text: string, level: Level) => call<MeasureDraft>("/api/plan/measure/draft", json("POST", { text, level })),
-  create: (input: { text: string; level: Level; measure: Measure; parentId?: string }) => call<CreateResult>("/api/plan/goals", json("POST", input)),
-  patchGoal: (id: string, patch: { status?: GoalStatus }) => call<{ goal: Goal }>(`/api/plan/goals/${encodeURIComponent(id)}`, json("PATCH", patch)),
+  create: (input: { text: string; level: Level; measure: Measure; parentId?: string; date?: string }) => call<CreateResult>("/api/plan/goals", json("POST", input)),
+  patchGoal: (id: string, patch: GoalPatch) => call<{ goal: Goal }>(`/api/plan/goals/${encodeURIComponent(id)}`, json("PATCH", patch)),
+  removeGoal: (id: string) => call<{ ok: true }>(`/api/plan/goals/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  saveLife: (input: LifeInput) => call<LifePlan>("/api/plan/life", json("PUT", input)),
   board: (): Promise<ProjectBoard> => projectsApi.board(),
   interviewLatest: () => call<{ interview: InterviewView | null }>("/api/plan/interview"),
   interviewStart: (input: { scope?: InterviewScope } = {}) => call<{ resumed: boolean; interview: InterviewView }>("/api/plan/interview", json("POST", input)),

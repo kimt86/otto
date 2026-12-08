@@ -264,3 +264,27 @@
 .iv-draft__goal .plan-input {
   flex: 1;
 }
+
+/* 목표 고치기·인생 손 고침(F1-1) */
+.plan-goal__edit {
+  margin-left: auto;
+  color: var(--text-3);
+}
+.plan-goal__n + .plan-goal__edit {
+  margin-left: 0;
+}
+.plan-goal__edit:hover {
+  color: var(--text);
+}
+.plan-edit {
+  margin-top: 4px;
+}
+.plan-edit__gap {
+  flex: 1;
+}
+.plan-edit__grow {
+  flex: 1;
+}
+.plan-life.plan-edit {
+  padding: 4px 14px 14px;
+}

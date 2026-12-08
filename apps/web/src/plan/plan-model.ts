@@ -1,11 +1,32 @@
 // 계획 탭(U36)의 순수 셈 — 덩어리 차례·펼침, 목표 추가 흐름의 상태, 세는 법 고치기, 위 목표 권함, 묶인 프로젝트 한 줄, 상한 한 마디.
+// F1-1: 다가오는 해 덩어리(자리 Slot), 이미 만든 목표 고치기(EditState)·인생 층 손 고침(LifeEdit).
 // 화면(plan-view.tsx)은 이 함수들만 부르고, 시험은 DOM 없이 이것과 정적 그림으로 본다.
 import type { ProjectBoard, ProjectView } from "../projects/projects-api.ts";
-import { isCheck, type Block, type Goal, type Level, type Measure, type MeasureDraft, type PlanOverview } from "./plan-api.ts";
+import { isCheck, type Block, type Goal, type GoalPatch, type LevelView, type LifeInput, type LifePlan, type Level, type Measure, type MeasureDraft, type PlanOverview } from "./plan-api.ts";
 
-/** 덩어리 차례: 이번 주(펼침) → 이번 달 → 올해 → 인생 */
-export const BLOCKS: Block[] = ["week", "month", "year", "life"];
-export const BLOCK_LABEL: Record<Block, string> = { week: "이번 주", month: "이번 달", year: "올해", life: "인생" };
+/** 덩어리 차례: 이번 주(펼침) → 이번 달 → 올해 → 다가오는 해(있을 때만) → 인생 */
+export const BLOCKS: Block[] = ["week", "month", "year", "nextYear", "life"];
+export const BLOCK_LABEL: Record<Block, string> = { week: "이번 주", month: "이번 달", year: "올해", nextYear: "다가오는 해", life: "인생" };
+
+/** 목표가 놓이는 덩어리 자리: 세 층 + 다가오는 해(층은 year, 기간은 다음 해) */
+export type Slot = Level | "nextYear";
+export const slotLevel = (s: Slot): Level => (s === "nextYear" ? "year" : s);
+/** 그 자리의 목표 묶음. 다가오는 해는 core 가 줄 때만(12월이거나 다음 해 목표가 있을 때) */
+export const slotView = (ov: PlanOverview, s: Slot): LevelView | null => (s === "nextYear" ? (ov.upcoming?.year ?? null) : ov.levels[s]);
+/** 만들기 API 에 줄 날짜: 다가오는 해는 그 해 1/1, 나머지는 오늘(안 줌) */
+export const slotDate = (ov: PlanOverview, s: Slot): string | undefined => (s === "nextYear" ? ov.upcoming?.year?.period.start : undefined);
+/** 덩어리 이름: 다가오는 해는 「2027년」 */
+export function blockLabel(ov: PlanOverview, b: Block): string {
+  if (b !== "nextYear") return BLOCK_LABEL[b];
+  const v = ov.upcoming?.year;
+  return v ? `${v.period.start.slice(0, 4)}년` : BLOCK_LABEL.nextYear;
+}
+/** 처음 펼침: 주 + 다가오는 해에 목표가 있으면 그것도(연말 인터뷰 확정 뒤 「계획 보기」로 왔을 때 바로 보이게) */
+export function initialOpenFor(ov: PlanOverview): Set<Block> {
+  const out = initialOpen();
+  if (ov.upcoming?.year?.goals.length) out.add("nextYear");
+  return out;
+}
 /** 처음에 펼쳐 둔 덩어리 */
 export const initialOpen = (): Set<Block> => new Set<Block>(["week"]);
 export function toggleBlock(open: Set<Block>, b: Block): Set<Block> {
@@ -24,9 +45,12 @@ export const INTERVIEW_HASH = "#/plan/interview";
 export const PLAN_HASH = "#/plan";
 
 /** 상한을 넘었을 때 OTTO 한 마디(막지는 않는다 — U26 overCap) */
-export const capLine = (level: Level, count: number): string => `${BLOCK_LABEL[level]} 목표가 ${count}개예요. 하나 내려놓을까요?`;
+export const capLine = (label: string, count: number): string => `${label} 목표가 ${count}개예요. 하나 내려놓을까요?`;
 /** 하나 더 넣으면 상한을 넘나(확인 줄에서 미리) */
-export const willOverCap = (ov: PlanOverview, level: Level): boolean => ov.levels[level].count + 1 > ov.levels[level].cap;
+export function willOverCap(ov: PlanOverview, s: Slot): boolean {
+  const v = slotView(ov, s);
+  return !!v && v.count + 1 > v.cap;
+}
 
 // ── 목표 추가 흐름 ─────────────────────────────
 // 문장 입력 → (초안 API) 세는 법 한 줄 확인·고치기 + 위 목표 권함 → 「맞아요」 → 만들기 API. 확인 전에는 저장하지 않는다.
@@ -66,10 +90,17 @@ export function overlap(a: string, b: string): number {
   return n;
 }
 
-/** 위 목표 보기(바로 위 층의 진행 중 목표) */
+/** 위 목표 보기(바로 위 층의 진행 중 목표 — 한눈에 놓인 이번 달·올해) */
 export function parentChoices(ov: PlanOverview, level: Level): Goal[] {
   const p = PARENT_LEVEL[level];
   return p ? ov.levels[p].goals.filter((g) => g.status === "active") : [];
+}
+
+/** 고칠 때 위 목표 보기: 진행 중 위 목표 + 지금 묶인 것(끝낸 위 목표여도 풀 수 있게) */
+export function editParentChoices(ov: PlanOverview, g: Goal): Goal[] {
+  const p = PARENT_LEVEL[g.level];
+  if (!p) return [];
+  return ov.levels[p].goals.filter((x) => x.status === "active" || x.id === g.parentId);
 }
 
 /** OTTO 가 권할 위 목표: 낱말이 가장 많이 겹치는 것 하나(같은 점수면 앞 것), 하나도 안 겹치면 null */
@@ -99,18 +130,29 @@ export function explainWithTarget(explain: string, target: number): string {
 
 export const CHECK_EXPLAIN = "셀 수 있는 기록이 없어 완료 체크로 확인";
 
-/** 확인 줄에서 목표 숫자 고치기(셀 수 있는 세는 법만) */
-export function withTarget(s: AddState, target: number): AddState {
-  if (s.step !== "confirm" || isCheck(s.measure) || !Number.isFinite(target) || target <= 0) return s;
+/** 세는 법을 고칠 수 있는 상태(더하기 확인 줄·목표 고치기 칸) */
+interface MeasureFix {
+  measure: Measure;
+  explain: string;
+  drafted: Measure;
+  draftedExplain: string;
+}
+
+function fixTarget<T extends MeasureFix>(s: T, target: number): T {
+  if (isCheck(s.measure) || !Number.isFinite(target) || target <= 0) return s;
   return { ...s, measure: { ...s.measure, target }, explain: explainWithTarget(s.explain, target) };
 }
 
-/** 확인 줄에서 「셀 수 없음(체크)」으로 바꾸기 · 다시 누르면 초안 세는 법으로 */
-export function withCheck(s: AddState, check: boolean): AddState {
-  if (s.step !== "confirm") return s;
+function fixCheck<T extends MeasureFix>(s: T, check: boolean): T {
   if (check) return { ...s, measure: { source: "check" }, explain: CHECK_EXPLAIN };
   return isCheck(s.drafted) ? s : { ...s, measure: s.drafted, explain: s.draftedExplain };
 }
+
+/** 확인 줄에서 목표 숫자 고치기(셀 수 있는 세는 법만) */
+export const withTarget = (s: AddState, target: number): AddState => (s.step === "confirm" ? fixTarget(s, target) : s);
+
+/** 확인 줄에서 「셀 수 없음(체크)」으로 바꾸기 · 다시 누르면 초안 세는 법으로 */
+export const withCheck = (s: AddState, check: boolean): AddState => (s.step === "confirm" ? fixCheck(s, check) : s);
 
 export const withParent = (s: AddState, parentId: string | null): AddState => (s.step === "confirm" ? { ...s, parentId } : s);
 
@@ -166,3 +208,83 @@ export function periodText(level: Level, start: string, end: string): string {
   if (level === "month") return `${Number(start.slice(5, 7))}월`;
   return `${start.slice(0, 4)}년`;
 }
+
+// ── 이미 만든 목표 고치기(F1-1) ─────────────────────────────
+// 목표 줄 「고치기」 → 글·목표 숫자·체크로·위 목표 묶기/풀기 → 「저장」. 글이 바뀌면 바로 저장하지 않고 세는 법 초안을 다시 받아
+// 확인 줄(「OTTO 이렇게 셀게요」)에서 「맞아요」를 눌러야 저장(더하기와 같은 규칙). 「내려놓기」는 status dropped, 「지우기」는 한 번 더 물은 뒤.
+
+export interface EditState extends MeasureFix {
+  goalId: string;
+  level: Level;
+  /** form: 고치는 칸 · confirm: 글이 바뀌어 다시 잡은 세는 법 확인 */
+  step: "form" | "confirm";
+  text: string;
+  parentId: string | null;
+  /** 고치기 전 값(바뀐 칸만 보내려고) */
+  orig: { text: string; measure: Measure; parentId: string | null };
+  /** 「지우기」를 한 번 눌러 확인을 기다림 */
+  sure: "remove" | null;
+  busy?: boolean;
+}
+
+export function startEdit(g: Goal): EditState {
+  return {
+    goalId: g.id,
+    level: g.level,
+    step: "form",
+    text: g.text,
+    measure: g.measure,
+    explain: g.explain,
+    drafted: g.measure,
+    draftedExplain: g.explain,
+    parentId: g.parentId,
+    orig: { text: g.text, measure: g.measure, parentId: g.parentId },
+    sure: null,
+  };
+}
+
+/** 글이 바뀌었나(앞뒤 빈칸은 빼고 본다 — core 도 trim) */
+export const textChanged = (e: EditState): boolean => e.text.trim() !== e.orig.text;
+export const editTarget = (e: EditState, target: number): EditState => fixTarget(e, target);
+export const editCheck = (e: EditState, check: boolean): EditState => fixCheck(e, check);
+export const editParent = (e: EditState, parentId: string | null): EditState => ({ ...e, parentId });
+
+/** 글이 바뀐 뒤 받은 세는 법 초안 → 확인 줄 */
+export const editConfirm = (e: EditState, d: MeasureDraft): EditState => ({ ...e, step: "confirm", measure: d.measure, explain: d.explain, drafted: d.measure, draftedExplain: d.explain });
+
+const sameMeasure = (a: Measure, b: Measure): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** 보낼 고치기 몸: 바뀐 칸만. 빈 몸이면 고친 것 없음 */
+export function editPatch(e: EditState): GoalPatch {
+  const p: GoalPatch = {};
+  const t = e.text.trim();
+  if (t && t !== e.orig.text) p.text = t;
+  if (!sameMeasure(e.measure, e.orig.measure)) p.measure = e.measure;
+  if (e.parentId !== e.orig.parentId) p.parentId = e.parentId;
+  return p;
+}
+
+// ── 인생 층 손 고침(F1-1) ─────────────────────────────
+// 방향 문장 + 영역(이름·모습)을 고쳐 PUT /api/plan/life(통째로 바꿈). 숫자 칸은 두지 않는다(core 도 거절).
+
+export interface LifeEdit {
+  direction: string;
+  areas: { name: string; vision: string }[];
+  busy?: boolean;
+}
+
+/** 영역 수 상한(core LifeSchema max 12) */
+export const MAX_AREAS = 12;
+
+export const startLifeEdit = (life: LifePlan): LifeEdit => ({ direction: life.direction, areas: life.areas.map((a) => ({ name: a.name, vision: a.vision })) });
+
+/** 저장 몸: 글을 다듬고, 이름·모습이 모두 빈 줄은 뺀다 */
+export function lifeInput(e: LifeEdit): LifeInput {
+  return {
+    direction: e.direction.trim(),
+    areas: e.areas.map((a) => ({ name: a.name.trim(), vision: a.vision.trim() })).filter((a) => a.name || a.vision),
+  };
+}
+
+/** 저장 전에 막을 일(모습만 있고 이름이 빈 영역) — 없으면 null */
+export const lifeProblem = (e: LifeEdit): string | null => (lifeInput(e).areas.some((a) => !a.name) ? "영역 이름을 적어 주세요" : null);
