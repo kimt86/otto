@@ -11,6 +11,7 @@ import { projectsModule } from "./projects.ts";
 import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
+import { videosModule } from "./videos.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -32,4 +33,6 @@ export const MODULES: OttoModule[] = [
   talksModule,
   // 기록 core 1(U22) — 가계부·일기·캘린더·식사·독서·여행·메모 저장소·레지스트리·/api/records. 기록 앱을 더하는 모듈(U23·U25)은 이 뒤에
   recordsModule,
+  // 영상 글(U25) — 기록 레지스트리에 「영상 글」 앱을 더하므로 records 뒤. 영상 감시는 background(OTTO_BACKGROUND=off 면 안 돎)
+  videosModule,
 ];

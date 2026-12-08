@@ -31,7 +31,7 @@ describe("기록 API", () => {
     expect(core.modules.map((m) => m.name)).toContain("records");
     const r = await call("GET", "/records/apps");
     expect(r.status).toBe(200);
-    expect(r.body.apps.map((a: { app: string }) => a.app)).toEqual(["ledger", "diary", "calendar", "meal", "reading", "travel", "memo"]);
+    expect(r.body.apps.map((a: { app: string }) => a.app).slice(0, 7)).toEqual(["ledger", "diary", "calendar", "meal", "reading", "travel", "memo"]);
     expect(r.body.apps[0].fields.find((f: { key: string }) => f.key === "kind").options.map((o: { label: string }) => o.label)).toEqual(["지출", "수입", "이체"]);
   });
 
