@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type RhythmPatch, type RhythmSettings, type RhythmState } from "./api.ts";
-import { fieldValue, nextLine, patchFor, saveRhythmField } from "./rhythm.ts";
+import { commitDraft, editDraft, fieldValue, nextLine, patchFor, saveRhythmField, shownValue, type RhythmDrafts, type RhythmField } from "./rhythm.ts";
 import { RhythmForm } from "./settings.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -82,6 +82,42 @@ describe("설정 리듬 칸", () => {
     expect(f.puts).toHaveLength(0);
     expect(patchFor("quietTo", "07:00")).toEqual({ quiet: { to: "07:00" } });
     expect(fieldValue(s, "suggestCap")).toBe("3");
+  });
+
+  it("시각 칸 초안: 치는 동안 중간 값은 PUT 0번, 칸을 떠날 때(확정) 1번", async () => {
+    const f = fakeServer();
+    let state = await api.rhythm();
+    // 화면 RhythmCard.onSave 와 같은 일: saveRhythmField 로 저장하고 상태를 바꾼다
+    const save = async (field: RhythmField, raw: string) => {
+      const r = await saveRhythmField(api, state.settings, field, raw);
+      if (r?.ok) state = r.state;
+      return r;
+    };
+    let d: RhythmDrafts = {};
+    // 데스크톱 시 칸에 '0','8' — 브라우저는 00:30 → 08:30 → (분 칸) 08:00 처럼 중간 값을 낸다
+    for (const v of ["00:30", "08:30", "08:00"]) d = editDraft(d, "weekdayBriefing", v);
+    expect(f.puts).toHaveLength(0);
+    expect(shownValue(state.settings, d, "weekdayBriefing")).toBe("08:00");
+    d = await commitDraft(d, "weekdayBriefing", save);
+    expect(f.puts).toEqual([{ weekday: { briefing: "08:00" } }]);
+    expect(d).toEqual({});
+    expect(shownValue(state.settings, d, "weekdayBriefing")).toBe("08:00");
+    expect((await api.rhythm()).settings.weekday.briefing).toBe("08:00");
+  });
+
+  it("시각 칸 초안: 빈 값·초안 없음·같은 값은 조용히 넘어간다(PUT·실패 없음)", async () => {
+    const f = fakeServer();
+    const state = await api.rhythm();
+    const results: unknown[] = [];
+    const save = async (field: RhythmField, raw: string) => results.push(await saveRhythmField(api, state.settings, field, raw));
+    let d = editDraft({}, "quietFrom", "");
+    d = await commitDraft(d, "quietFrom", save);
+    expect(d).toEqual({});
+    expect(shownValue(state.settings, d, "quietFrom")).toBe("22:30");
+    d = await commitDraft(d, "quietTo", save); // 초안 없이 칸만 떠남
+    d = await commitDraft(editDraft(d, "weekdayWrap", "21:30"), "weekdayWrap", save); // 휠을 돌렸다 제자리
+    expect(f.puts).toHaveLength(0);
+    expect(results).toEqual([null]);
   });
 
   it("칸 묶음: 평일·주말·조용 시간·하루 상한, 불러오기 전엔 입력 없음", () => {

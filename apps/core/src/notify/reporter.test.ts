@@ -1,4 +1,4 @@
-// 소식(Reporter) 시험 — 모모 momo/reporter.test.ts 를 옮김(U30). 바뀐 것: 이름(모모→OTTO, 사용자→사용자), 밤은 알림 정책 조용 시간(22:30~07:00, kv).
+// 소식(Reporter) 시험 — 모모 momo/reporter.test.ts 를 옮김(U30). 바뀐 것: 이름(모모→OTTO, 실제 이름→사용자), 밤은 알림 정책 조용 시간(22:30~07:00, kv).
 // 시험 자료는 가짜(세션 이름·폴더).
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -85,6 +85,32 @@ export async function saveRhythmField(a: { saveRhythm: (p: RhythmPatch) => Promi
   }
 }
 
+/**
+ * 시각 칸 초안(advisor U30 고칠 점 1): 시각 칸은 onChange 마다 저장하지 않는다. 치는 동안(데스크톱 시 칸 '0'→'8',
+ * 아이폰 시각 휠 한 칸씩)의 중간 값은 칸마다 로컬 초안에만 두고, 칸을 떠날 때(onBlur) 한 번만 저장한다.
+ * 빈 값(칸을 지움·다 치지 않음)은 조용히 버린다 — 실패 토스트 없이 서버 값으로 돌아간다.
+ */
+export type RhythmDrafts = Partial<Record<RhythmField, string>>;
+
+/** 칸에 보일 값: 초안이 있으면 초안, 없으면 서버 값 */
+export const shownValue = (s: RhythmSettings, drafts: RhythmDrafts, f: RhythmField): string => drafts[f] ?? fieldValue(s, f);
+
+/** 치는 중(onChange): 초안만 바꾼다(저장 없음) */
+export const editDraft = (drafts: RhythmDrafts, f: RhythmField, raw: string): RhythmDrafts => ({ ...drafts, [f]: raw });
+
+/** 초안 하나 지움 */
+export function dropDraft(drafts: RhythmDrafts, f: RhythmField): RhythmDrafts {
+  const { [f]: _gone, ...rest } = drafts;
+  return rest;
+}
+
+/** 확정(onBlur): 초안이 있고 비어 있지 않으면 save 를 한 번 부른다. 돌려주는 것은 그 칸 초안을 뺀 초안들 */
+export async function commitDraft(drafts: RhythmDrafts, f: RhythmField, save: (f: RhythmField, raw: string) => unknown): Promise<RhythmDrafts> {
+  const raw = drafts[f];
+  if (raw !== undefined && raw.trim() !== "") await save(f, raw);
+  return dropDraft(drafts, f);
+}
+
 /** 다음 예정 한 줄(「다음 브리핑 12월 9일 08:00」) */
 export function nextLine(state: RhythmState): string {
   const f = (iso: string) => {

@@ -8,7 +8,7 @@ import { AppPanel } from "./app-panel.tsx";
 import { Fold } from "./fold.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, AuthError, NotFoundError, type AuditEntry, type CcHost, type GoogleStatus, type PushState, type RhythmState, type Settings } from "./api.ts";
-import { CAP_CHOICES, fieldValue, nextLine, RHYTHM_FIELDS, RHYTHM_GROUP_LABEL, saveRhythmField, type RhythmField } from "./rhythm.ts";
+import { CAP_CHOICES, commitDraft, dropDraft, editDraft, fieldValue, nextLine, RHYTHM_FIELDS, RHYTHM_GROUP_LABEL, saveRhythmField, shownValue, type RhythmDrafts, type RhythmField } from "./rhythm.ts";
 import { fullTime, None } from "./mo-parts.tsx";
 import { SETTINGS_GROUPS, type MemoryPane, type SettingsGroup } from "./nav.ts";
 import { attention, GROUP_ORDER, groupSummaries, type Attention } from "./settings-groups.ts";
@@ -112,7 +112,7 @@ export const memoryFactId = (q: URLSearchParams): number | null => {
 
 /**
  * OTTO 리듬 칸(U30): 평일·주말 아침 브리핑·저녁 정리 시각, 조용 시간, 하루 권유 상한. 칸을 고치면 그 칸만 PUT /api/settings/rhythm,
- * 다시 열면 GET 으로 읽는다. 모델(칸 목록·조각·저장)은 rhythm.ts.
+ * 다시 열면 GET 으로 읽는다. 시각 칸은 치는 동안 로컬 초안에만 두고 칸을 떠날 때(onBlur) 한 번 저장한다(빈 값은 조용히 버림). 모델(칸 목록·조각·저장)은 rhythm.ts.
  */
 export function RhythmCard() {
   const [state, setState] = useState<RhythmState | null>(null);
@@ -137,6 +137,11 @@ export function RhythmCard() {
 
 /** 리듬 칸 그리기(상태는 부른 쪽) — 시험은 이것을 static 으로 그린다 */
 export function RhythmForm({ state, failed = false, onSave }: { state: RhythmState | null; failed?: boolean; onSave: (f: RhythmField, raw: string) => void | Promise<void> }) {
+  const [drafts, setDrafts] = useState<RhythmDrafts>({});
+  const commit = async (f: RhythmField) => {
+    await commitDraft(drafts, f, onSave);
+    setDrafts((d) => dropDraft(d, f));
+  };
   const groups = (["weekday", "weekend", "quiet", "cap"] as const).map((g) => ({ g, fields: RHYTHM_FIELDS.filter((f) => f.group === g) }));
   return (
     <section className="mo-sec" aria-labelledby="set-rhythm">
@@ -167,8 +172,12 @@ export function RhythmForm({ state, failed = false, onSave }: { state: RhythmSta
                           className="mo-input"
                           type="time"
                           name={f.id}
-                          value={fieldValue(state.settings, f.id)}
-                          onChange={(e) => void onSave(f.id, e.target.value)}
+                          value={shownValue(state.settings, drafts, f.id)}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDrafts((d) => editDraft(d, f.id, v));
+                          }}
+                          onBlur={() => void commit(f.id)}
                         />
                       ) : (
                         <select className="mo-input" name={f.id} value={fieldValue(state.settings, f.id)} onChange={(e) => void onSave(f.id, e.target.value)}>
