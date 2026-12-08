@@ -1,0 +1,48 @@
+// 한 줄 갈라 넣기 모듈(U28): 서비스 "records.line"(LineService)을 내주고, 도구 묶음 "records"(record_line·record_line_undo)를 agent 레지스트리에,
+// 후보함 kind=record 넣기(candidates.setRecordSink)를 이 서비스에 잇는다. 경로 /api/records/line* 는 records 모듈이 /records/:app 앞에 붙인다.
+// records·workout·custom-apps·candidates·agent 서비스를 쓰므로 그 뒤(modules/index.ts).
+// light 모델은 구독 토큰이 있을 때만 단다(없으면 규칙이 못 읽은 줄은 failed). 모델은 줄이 들어올 때만 부른다(setup 에서 바깥을 건드리지 않음).
+import { modelFor } from "../agent/models.ts";
+import { agentDirs, childEnv } from "../agent/runtime.ts";
+import { CandidateError } from "../candidates/store.ts";
+import type { OttoModule } from "../core.ts";
+import { LineService } from "../records/line.ts";
+import { sdkLineModel } from "../records/line-model.ts";
+import { recordLineTools, RECORDS_GROUP, RECORDS_GUIDE } from "../records/line-tools.ts";
+
+declare module "../core.ts" {
+  interface ServiceMap {
+    /** 한 줄 갈라 넣기·되돌리기(U28) */
+    "records.line": LineService;
+  }
+}
+
+export const recordLinesModule: OttoModule = {
+  name: "record-lines",
+  setup(ctx) {
+    const records = ctx.services.get("records");
+    const registry = ctx.services.get("records.registry");
+    if (!records || !registry) throw new Error("record-lines 모듈은 records 모듈 뒤에 와야 한다");
+    const { cfg } = ctx;
+    const dirs = agentDirs(cfg);
+    const model = cfg.claudeOauthToken ? sdkLineModel({ model: modelFor(cfg, "classify"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir) }) : null;
+    const lines = new LineService({
+      repo: ctx.repo,
+      records,
+      registry,
+      workout: ctx.services.get("workout"),
+      custom: ctx.services.get("custom-apps"),
+      model,
+      bus: ctx.bus,
+      log: ctx.log,
+    });
+    ctx.services.provide("records.line", lines);
+    ctx.services.get("agent")?.tools.registerTools(RECORDS_GROUP, recordLineTools(lines), { guide: RECORDS_GUIDE });
+    // 후보함 kind=record 넣기 → 한 줄 갈라 넣기(들은 대화에서 나온 것이라 via voice). 못 읽으면 후보는 pending 그대로(400)
+    ctx.services.get("candidates")?.setRecordSink(async (text, o) => {
+      const r = await lines.submit(text, { via: "voice", actor: o.actor, candidateId: o.candidateId });
+      if (r.line.status !== "applied") throw new CandidateError("invalid", `${r.notice}(한 줄 ${r.line.id}번)`);
+      return { lineId: r.line.id };
+    });
+  },
+};

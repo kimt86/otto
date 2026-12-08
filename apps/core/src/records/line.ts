@@ -1,0 +1,208 @@
+// 한 줄 → 기록 갈라 넣기(U28, O-15 「적는 길은 말·글 한 줄을 OTTO 가 갈라 넣는 것이 중심」, docs/migration.md §3.5).
+// 1) 받자마자 record_lines 에 pending 으로 남긴다.  2) 규칙 파서(line-parse.ts) → 못 읽으면 light 모델(line-model.ts, 없으면 실패).
+// 3) 계획대로 기록을 만든다 — 만든 기록마다 source_line_id = 그 줄. 가계부와 식사가 같이 나오면 식사 ledgerId 로 잇는다.
+// 4) record_lines.status = applied(하나라도 만듦) / failed(못 읽음·하나도 못 만듦), parsed_json 에 계획·만든 것·버린 것.
+// 되돌리기(undo): 그 줄로 만든 기록을 모두 지운다(레지스트리 앱 = RecordStore.deleteByLine, 직접 만드는 앱 = CustomStore.deleteByLine — NOTES 함정) → status=undone.
+// 감사 로그: 줄(records.line.added·records.line.status)·기록(records.created·deleted)은 저장소가 남기고, 여기서는 records.line.applied·undone 을 더한다(값 없이 수만).
+// 결과 알림: 응답의 notice(「가계부(지출 12,000원 식비) · 식사(점심 김치찌개)에 넣었어요」)와 이벤트 records.line {id, status, notice}.
+// 여러 기록 만들기는 트랜잭션으로 묶지 않는다(운동 세트 쓰기가 제 트랜잭션을 연다) — 중간에 뜻밖의 오류가 나면 그 줄로 만든 것을 지워 되돌린다.
+import type { Repo } from "../db/repo.ts";
+import type { EventBus } from "../events/bus.ts";
+import type { CustomStore } from "./custom.ts";
+import { modelAppSpecs, sanitizeModelAnswer, type LineModel } from "./line-model.ts";
+import { parseLineByRules, type LinePlan, type PlanItem } from "./line-parse.ts";
+import type { RecordRegistry } from "./registry.ts";
+import { RecordError, type LineVia, type RecordLine, type RecordRow, type RecordStore } from "./store.ts";
+import { fmtPace, kstDate, WORKOUT_APP_NAME, WORKOUT_KINDS, type WorkoutStore } from "./workout.ts";
+
+export interface MadeRecord {
+  app: string;
+  id: number;
+  /** 사람이 읽는 한 마디(「지출 12,000원 식비」) */
+  text: string;
+}
+
+export interface LineResult {
+  line: RecordLine;
+  /** 만든 기록(만든 순서) */
+  made: MadeRecord[];
+  /** 결과 알림 글 */
+  notice: string;
+}
+
+export interface UndoResult {
+  line: RecordLine;
+  deleted: number;
+  notice: string;
+}
+
+export interface SubmitOptions {
+  via?: LineVia;
+  actor?: string;
+  /** 후보함 넣기에서 왔으면 그 후보 번호(parsed_json 에 남김) */
+  candidateId?: number;
+}
+
+export interface LineServiceDeps {
+  repo: Repo;
+  records: RecordStore;
+  registry: RecordRegistry;
+  workout?: WorkoutStore | undefined;
+  custom?: CustomStore | undefined;
+  /** light 모델(없으면 규칙이 못 읽은 줄은 실패) */
+  model?: LineModel | null | undefined;
+  bus?: EventBus | undefined;
+  now?: () => number;
+  log?: (m: string) => void;
+}
+
+export class LineError extends Error {
+  readonly code: "not_found" | "conflict";
+  constructor(code: LineError["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+const won = (n: unknown) => (typeof n === "number" ? `${n.toLocaleString("en-US")}원` : "");
+
+/** 만든 기록 한 마디 */
+export function describeRecord(app: string, label: string, row: Record<string, unknown>, registry: RecordRegistry): string {
+  const optLabel = (key: string) => {
+    const f = registry.get(app)?.fields.find((x) => x.key === key);
+    const v = row[key];
+    return (f?.options?.find((o) => o.value === v)?.label ?? (typeof v === "string" ? v : "")) || "";
+  };
+  let bits: string[];
+  if (app === "ledger") bits = [optLabel("kind"), won(row.amount), String(row.category ?? ""), String(row.memo ?? "")];
+  else if (app === "meal") bits = [optLabel("slot"), String(row.food ?? "")];
+  else if (app === WORKOUT_APP_NAME) {
+    const kind = WORKOUT_KINDS.find((k) => k.value === row.kind)?.label ?? "";
+    const km = typeof row.distanceM === "number" ? `${Math.round(row.distanceM) / 1000}km` : "";
+    const dur = typeof row.durationS === "number" ? durText(row.durationS) : "";
+    const sets = Array.isArray(row.sets) && row.sets.length ? `${row.sets.length}세트` : "";
+    const pace = row.kind === "run" && typeof row.paceSecPerKm === "number" ? fmtPace(row.paceSecPerKm) : "";
+    const body = [typeof row.weightKg === "number" ? `${row.weightKg}kg` : "", typeof row.fatPct === "number" ? `체지방 ${row.fatPct}%` : ""];
+    bits = [kind, String(row.title ?? ""), km, dur, pace, sets, ...body];
+  } else {
+    const def = registry.get(app);
+    bits = [def?.titleField ? String(row[def.titleField] ?? "") : ""];
+  }
+  const t = bits.filter(Boolean).join(" ");
+  return t ? `${label}(${t})` : label;
+}
+
+function durText(s: number): string {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = Math.round(s % 60);
+  return [h ? `${h}시간` : "", m ? `${m}분` : "", sec ? `${sec}초` : ""].filter(Boolean).join(" ") || "0분";
+}
+
+export class LineService {
+  private readonly d: LineServiceDeps;
+  private readonly now: () => number;
+
+  constructor(d: LineServiceDeps) {
+    this.d = d;
+    this.now = d.now ?? Date.now;
+  }
+
+  /** 모델을 나중에 단다(모듈이 설정을 본 뒤) */
+  setModel(m: LineModel | null): void {
+    this.d.model = m;
+  }
+
+  today(): string {
+    return kstDate(new Date(this.now()));
+  }
+
+  /** 한 줄 → 계획(규칙 → 모델). 만들지는 않는다 */
+  async plan(text: string): Promise<{ plan: LinePlan | null; dropped: string[]; modelError?: string }> {
+    const today = this.today();
+    const byRule = parseLineByRules(text, today);
+    if (byRule) return { plan: byRule, dropped: [] };
+    if (!this.d.model) return { plan: null, dropped: [] };
+    try {
+      const ans = await this.d.model.parse({ text, today, apps: modelAppSpecs(this.d.registry) });
+      return sanitizeModelAnswer(ans, this.d.registry);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.d.log?.(`한 줄 갈라 넣기 모델 실패: ${msg}`);
+      return { plan: null, dropped: [], modelError: msg.slice(0, 200) };
+    }
+  }
+
+  /** 한 줄 받기 → 갈라 넣기. 못 읽으면 status=failed 인 줄과 빈 made */
+  async submit(text: string, o: SubmitOptions = {}): Promise<LineResult> {
+    const actor = o.actor ?? "me";
+    const via = o.via ?? "text";
+    const line = this.d.records.addLine({ text, via, receivedAt: new Date(this.now()).toISOString(), ...(o.candidateId ? { parsed: { candidateId: o.candidateId } } : {}) }, actor);
+    const { plan, dropped, modelError } = await this.plan(line.text);
+    const base = { ...(o.candidateId ? { candidateId: o.candidateId } : {}), ...(dropped.length ? { droppedApps: dropped } : {}), ...(modelError ? { modelError } : {}) };
+    if (!plan) {
+      const failed = this.d.records.setLineStatus(line.id, "failed", { ...base, source: this.d.model ? "model" : "rule", items: [] }, actor)!;
+      return this.finish(failed, [], actor);
+    }
+    const made: MadeRecord[] = [];
+    const skipped: { app: string; problem: string }[] = [];
+    let ledgerId: number | null = null;
+    try {
+      // 가계부를 먼저 만들어 식사가 이을 수 있게
+      const ordered = [...plan.items].sort((a, b) => Number(b.app === "ledger") - Number(a.app === "ledger"));
+      for (const it of ordered) {
+        try {
+          const row = this.create(it, line.id, actor, ledgerId);
+          if (it.app === "ledger" && ledgerId === null) ledgerId = row.id;
+          made.push({ app: it.app, id: row.id, text: describeRecord(it.app, this.d.registry.get(it.app)?.label ?? it.app, row, this.d.registry) });
+        } catch (e) {
+          if (!(e instanceof RecordError)) throw e;
+          skipped.push({ app: it.app, problem: e.message.slice(0, 200) });
+        }
+      }
+    } catch (e) {
+      this.removeAll(line.id, actor);
+      this.d.records.setLineStatus(line.id, "failed", { ...base, source: plan.source, items: plan.items, error: e instanceof Error ? e.message.slice(0, 200) : String(e) }, actor);
+      throw e;
+    }
+    const parsed = { ...base, source: plan.source, items: plan.items, made: made.map(({ app, id }) => ({ app, id })), ...(skipped.length ? { skipped } : {}) };
+    const after = this.d.records.setLineStatus(line.id, made.length ? "applied" : "failed", parsed, actor)!;
+    return this.finish(after, made, actor);
+  }
+
+  private create(it: PlanItem, lineId: number, actor: string, ledgerId: number | null): RecordRow & { sets?: unknown } {
+    const def = this.d.records.app(it.app);
+    const fields: Record<string, unknown> = { ...it.fields };
+    // 날짜 칸이 비었으면 오늘(모델이 날짜를 안 줄 때)
+    if (def.dateField && fields[def.dateField] === undefined && def.fields.find((f) => f.key === def.dateField)?.required) fields[def.dateField] = this.today();
+    if (it.app === "meal" && ledgerId !== null && fields.ledgerId === undefined) fields.ledgerId = ledgerId;
+    if (it.app === WORKOUT_APP_NAME && this.d.workout) {
+      return this.d.workout.create(fields, { actor, sourceLineId: lineId, ...(it.sets?.length ? { sets: it.sets } : {}) }) as unknown as RecordRow;
+    }
+    return this.d.records.create(it.app, fields, { actor, sourceLineId: lineId });
+  }
+
+  private removeAll(lineId: number, actor: string): number {
+    return this.d.records.deleteByLine(lineId, actor) + (this.d.custom?.deleteByLine(lineId, actor) ?? 0);
+  }
+
+  private finish(line: RecordLine, made: MadeRecord[], actor: string): LineResult {
+    const notice = made.length ? `${made.map((m) => m.text).join(" · ")}에 넣었어요` : "어디에 넣을지 못 알아들었어요 — 기록 앱에서 직접 넣어 주세요";
+    if (made.length) this.d.repo.audit(actor, "records.line.applied", `line:${line.id}`, { id: line.id, apps: made.map((m) => m.app), count: made.length });
+    this.d.bus?.publish("records.line", { id: line.id, status: line.status, notice, made: made.map(({ app, id }) => ({ app, id })) });
+    return { line, made, notice };
+  }
+
+  /** 되돌리기: 그 줄로 만든 기록을 모두 지우고 status=undone. applied 인 줄만 */
+  undo(lineId: number, actor = "me"): UndoResult {
+    const line = this.d.records.getLine(lineId);
+    if (!line) throw new LineError("not_found", `한 줄 ${lineId}번이 없어요`);
+    if (line.status !== "applied") throw new LineError("conflict", line.status === "undone" ? "이미 되돌린 줄이에요" : "넣은 기록이 없는 줄이에요");
+    const deleted = this.removeAll(lineId, actor);
+    const after = this.d.records.setLineStatus(lineId, "undone", undefined, actor)!;
+    this.d.repo.audit(actor, "records.line.undone", `line:${lineId}`, { id: lineId, deleted });
+    const notice = `되돌렸어요 — 기록 ${deleted}개를 지웠어요`;
+    this.d.bus?.publish("records.line", { id: lineId, status: "undone", notice, made: [] });
+    return { line: after, deleted, notice };
+  }
+}

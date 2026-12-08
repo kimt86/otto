@@ -1,0 +1,45 @@
+// 한 줄 갈라 넣기 API(U28) — web 리스너 /api/records/line 아래(Access 뒤). 사용자가 앱에서 직접 하는 일이라 승인 없이, 쓰기는 모두 감사 로그(actor me).
+//   POST /records/line            {text, via?: text|voice|command} → 201 {line, made, notice, records} / 못 읽으면 422 {error:"unparsed", line, notice}
+//   POST /records/line/:id/undo   그 줄로 만든 기록 모두 지우기 → {line, deleted, notice}(없는 줄 404, applied 가 아니면 409)
+// 기록 모듈의 /records/:app 보다 먼저 붙어야 해서 records 모듈이 이 경로를 맨 앞에 붙인다(modules/records.ts) — 레지스트리 RESERVED 에 "line".
+import { Hono, type Context } from "hono";
+import { LineError, type LineService } from "../records/line.ts";
+import { LINE_VIAS, RecordError, type LineVia, type RecordStore } from "../records/store.ts";
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function fail(c: Context, e: unknown) {
+  if (e instanceof RecordError) return c.json({ error: e.code, message: e.message, problems: e.problems }, e.code === "invalid" ? 400 : 404);
+  if (e instanceof LineError) return c.json({ error: e.code, message: e.message }, e.code === "not_found" ? 404 : 409);
+  throw e;
+}
+
+export function recordLineRoutes(lines: LineService, records: RecordStore): Hono {
+  const app = new Hono();
+
+  app.post("/records/line", async (c) => {
+    const b = await c.req.json().catch(() => null);
+    if (!isObj(b) || typeof b.text !== "string") return c.json({ error: "invalid", message: "text 가 필요해요" }, 400);
+    const via = (b.via ?? "text") as LineVia;
+    if (!LINE_VIAS.includes(via)) return c.json({ error: "invalid", message: `via 는 ${LINE_VIAS.join("·")}` }, 400);
+    try {
+      const r = await lines.submit(b.text, { via, actor: "me" });
+      if (r.line.status !== "applied") return c.json({ error: "unparsed", line: r.line, notice: r.notice }, 422);
+      return c.json({ ...r, records: records.recordsByLine(r.line.id) }, 201);
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
+  app.post("/records/line/:id/undo", (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "not_found" }, 404);
+    try {
+      return c.json(lines.undo(id, "me"));
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
+  return app;
+}

@@ -77,11 +77,14 @@ describe("후보함 API", () => {
     expect(c.ctx.repo.listAudit().filter((x) => x.action === "candidates.accepted" || x.action === "candidates.dropped").every((x) => x.actor === "me")).toBe(true);
   });
 
-  it("손으로 넣기·record 넣기(한 줄 갈라 넣기 없음 → 503)·잘못된 값", async () => {
+  it("손으로 넣기·record 넣기(U28 한 줄 갈라 넣기에 이어짐 — 자세한 것은 record-lines.test)·잘못된 값", async () => {
     const c = await make();
     const made = await call(c, "POST", "/candidates", { kind: "record", text: "커피 4,500원" });
     expect(made.status).toBe(201);
-    expect((await call(c, "POST", `/candidates/${made.body.candidate.id}/accept`)).status).toBe(503);
+    const acc = await call(c, "POST", `/candidates/${made.body.candidate.id}/accept`);
+    expect(acc.status).toBe(200);
+    expect(acc.body).toMatchObject({ todo: null, candidate: { status: "accepted" } });
+    expect(typeof acc.body.recordLineId).toBe("number");
     expect((await call(c, "POST", "/candidates", { kind: "nope", text: "x" })).status).toBe(400);
     expect((await call(c, "GET", "/candidates?status=nope")).status).toBe(400);
   });
