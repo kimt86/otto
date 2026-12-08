@@ -2,6 +2,7 @@
 // 시각 고정 2026-12-08 10:00 한국 시각. 모델은 가짜 LineModel 만 쓴다(실제 모델 호출 없음). 시험 자료는 모두 가짜.
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb } from "../db/db.ts";
+import { SOURCES, type CountMeasure } from "../plan/measure.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
 import { CustomStore } from "./custom.ts";
@@ -147,6 +148,69 @@ describe("규칙이 못 읽는 줄 → 모델(가짜)", () => {
     expect(bad.notice).toMatch(/못 알아들었어요/);
     expect(count("rec_ledger") + count("rec_diary")).toBe(0);
     expect(() => service().undo(bad.line.id)).toThrow(/넣은 기록이 없는/);
+  });
+});
+
+describe("넣는 곳 말·이체·목표 문장(H4-2)", () => {
+  it("'일기에 오늘 산책했다고 적어' → 일기 한 줄(본문에 산책), 운동 줄 없음·주 운동 횟수 그대로", async () => {
+    const r = await service().submit("일기에 오늘 산책했다고 적어");
+    expect(r.made.map((m) => m.app)).toEqual(["diary"]);
+    expect(records.list("diary")[0]).toMatchObject({ date: "2026-12-08", sourceLineId: r.line.id });
+    expect(records.list("diary")[0]!.bodyMd).toContain("산책");
+    expect(count("rec_workout")).toBe(0);
+    expect(r.notice).toBe("일기(산책했다)에 넣었어요");
+    expect(records.getLine(r.line.id)!.parsed).toMatchObject({ source: "rule", place: "diary" });
+  });
+
+  it("'메모에 …' → 메모, '가계부에 커피 4500원' → 가계부", async () => {
+    const s = service();
+    expect((await s.submit("메모에 와이파이 비번 바꾸기")).made.map((m) => m.app)).toEqual(["memo"]);
+    expect(records.list("memo")[0]).toMatchObject({ bodyMd: "와이파이 비번 바꾸기" });
+    expect((await s.submit("가계부에 커피 4500원")).made.map((m) => m.app)).toEqual(["ledger"]);
+    expect(records.list("ledger")[0]).toMatchObject({ kind: "expense", amount: 4500 });
+  });
+
+  it("넣는 곳 앱 규칙이 못 읽고 모델이 없으면 failed(다른 앱에 넣지 않음)", async () => {
+    const r = await service().submit("가계부에 산책했어");
+    expect(r.line).toMatchObject({ status: "failed", parsed: { place: "ledger" } });
+    expect(count("rec_workout") + count("rec_ledger")).toBe(0);
+  });
+
+  it("넣는 곳 앱 규칙이 못 읽으면 모델에 그 앱만 주고, 답의 다른 앱 항목은 버린다", async () => {
+    const seen: LineModelInput[] = [];
+    const model: LineModel = {
+      parse: async (input) => {
+        seen.push(input);
+        return { records: [{ app: "workout", fields: { kind: "other", title: "걷기" } }, { app: "reading", fields: { title: "가짜 책", status: "done" } }] };
+      },
+    };
+    const r = await service(model).submit("독서 기록에 가짜 책 다 읽고 산책했어");
+    expect(seen[0]!.apps.map((a) => a.app)).toEqual(["reading"]);
+    expect(seen[0]!.place).toBe("reading");
+    expect(r.made.map((m) => m.app)).toEqual(["reading"]);
+    expect(count("rec_workout")).toBe(0);
+    expect(records.getLine(r.line.id)!.parsed).toMatchObject({ source: "model", droppedApps: ["workout"], place: "reading" });
+  });
+
+  it("이체(적금·카드값)는 transfer 라 달 지출 합·지출 목표 진척에 안 섞이고, 사람에게 보낸 이체는 지출", async () => {
+    const s = service();
+    const a = await s.submit("적금 50만원 이체");
+    const b = await s.submit("카드값 80만원 냈어");
+    const c = await s.submit("엄마한테 10만원 이체");
+    await s.submit("커피 4,500원");
+    expect(records.list("ledger").find((x) => x.id === a.made[0]!.id)).toMatchObject({ kind: "transfer", amount: 500_000, category: "적금" });
+    expect(records.list("ledger").find((x) => x.id === b.made[0]!.id)).toMatchObject({ kind: "transfer", amount: 800_000, category: "신용카드" });
+    expect(records.list("ledger").find((x) => x.id === c.made[0]!.id)).toMatchObject({ kind: "expense", amount: 100_000 });
+    expect(records.ledgerMonth("2026-12", "KRW")).toMatchObject({ expense: 104_500, income: 0, count: 4 });
+    const goal: CountMeasure = { source: "expense", agg: "sum", period: "month", target: 300_000, direction: "atMost" };
+    expect(SOURCES.expense.count({ db: repo.db, records }, { start: "2026-12-01", end: "2026-12-31" }, goal)).toBe(104_500);
+    expect(a.notice).toContain("이체 500,000원 적금");
+  });
+
+  it("'이번 달 목표 러닝 60km' → 운동 줄이 생기지 않는다", async () => {
+    const r = await service().submit("이번 달 목표 러닝 60km");
+    expect(r.line.status).toBe("failed");
+    expect(count("rec_workout")).toBe(0);
   });
 });
 
