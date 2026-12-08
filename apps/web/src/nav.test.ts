@@ -57,7 +57,9 @@ describe("모르는 주소는 오늘로", () => {
     expect(parseHash("#/cc").canonical).toBe(WORKSHOP_LIST_HASH);
     expect(parseHash("#/cc/approvals").canonical).toBe(WORKSHOP_LIST_HASH);
     expect(parseHash("#/cc/usage")).toEqual({ route: tab("workshop", "usage"), canonical: "#/workshop/usage" });
-    expect(parseHash("#/g2/device")).toEqual({ route: tab("heard"), canonical: "#/heard" });
+    expect(parseHash("#/g2/device")).toEqual({ route: tab("heard", "device"), canonical: "#/heard/device" });
+    expect(parseHash("#/g2/talks/72").canonical).toBe("#/heard/talks/72");
+    expect(parseHash("#/g2/talks").canonical).toBe("#/heard");
     expect(parseHash("#/nanalog/memo").canonical).toBe("#/records");
     for (const h of ["#/news", "#/approvals", "#/t/abc", "#/c/abc", "#/memory"]) expect(parseHash(h).canonical, h).toBe("#/today");
   });

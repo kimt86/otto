@@ -25,6 +25,53 @@ export const RECORDS_HASH = "#/records";
 export const WORKSHOP_HASH = "#/workshop";
 export const HEARD_HASH = "#/heard";
 export const SETTINGS_HASH = "#/settings";
+
+/** 들은 것 안 칸(첫 화면 = 하루 대화 줄. 아래 작은 줄 링크로 닿는다 — 예전 왼쪽 목록·폰 칸 막대는 없앰) */
+export type G2Section = "talks" | "hints" | "sounds" | "voices" | "device";
+export const G2_SECTIONS: { id: G2Section; label: string; hash: string }[] = [
+  { id: "talks", label: "대화", hash: HEARD_HASH },
+  { id: "hints", label: "힌트", hash: `${HEARD_HASH}/hints` },
+  { id: "sounds", label: "소리·장소", hash: `${HEARD_HASH}/sounds` },
+  { id: "voices", label: "목소리", hash: `${HEARD_HASH}/voices` },
+  { id: "device", label: "기기", hash: `${HEARD_HASH}/device` },
+];
+/** 모든 대화 목록(기간·찾기) — 첫 화면 아래 깊이 1. 받아쓴 원문은 ${TALKS_HASH}/raw */
+export const TALKS_HASH = `${HEARD_HASH}/talks`;
+/** 지금 듣는 중 — 앱에서 안경 실시간 보기(g2-live-view.tsx) */
+export const G2_LIVE_HASH = `${HEARD_HASH}/live`;
+export const talkDayHash = (date: string) => `${TALKS_HASH}/day/${date}`;
+export const talkHash = (id: number) => `${TALKS_HASH}/${id}`;
+
+/** 들은 것 탭 안 화면(path 조각 → 무엇을 그릴까). 모르는 조각은 첫 화면 */
+export type HeardScreen =
+  | { kind: "day"; date: string | null }
+  | { kind: "all" }
+  | { kind: "talk"; id: number }
+  | { kind: "pane"; pane: "raw" | "hints" | "sounds" | "voices" | "device" | "live" };
+export function heardScreen(path: string[]): HeardScreen {
+  const [a, b, c] = path;
+  if (a === "talks") {
+    if (path.length === 1) return { kind: "all" };
+    if (b === "raw" && path.length === 2) return { kind: "pane", pane: "raw" };
+    if (b === "day" && c && /^\d{4}-\d{2}-\d{2}$/.test(c) && path.length === 3) return { kind: "day", date: c };
+    if (b && /^\d+$/.test(b) && path.length === 2) return { kind: "talk", id: Number(b) };
+    return { kind: "day", date: null };
+  }
+  if (path.length === 1 && (a === "hints" || a === "sounds" || a === "voices" || a === "device" || a === "live")) return { kind: "pane", pane: a };
+  return { kind: "day", date: null };
+}
+
+/** 모모 꼴 #/g2… 주소(core 알림·북마크) → 들은 것 안 주소 */
+export function legacyG2Hash(path: string): string | null {
+  if (path === "#/g2") return HEARD_HASH;
+  const m = path.match(/^#\/g2\/(.*)$/);
+  if (!m) return null;
+  const rest = m[1]!;
+  if (rest === "talks") return HEARD_HASH;
+  if (/^talks\/(day\/\d{4}-\d{2}-\d{2}|\d+|raw)$/.test(rest)) return `${TALKS_HASH}${rest.slice("talks".length)}`;
+  if (/^(hints|sounds|voices|device|live)$/.test(rest)) return `${HEARD_HASH}/${rest}`;
+  return HEARD_HASH;
+}
 /** 작업실 목록(프로젝트 목록 — U42b 가 채움). 작업실 탭을 다시 누르면 여기로 */
 export const WORKSHOP_LIST_HASH = "#/workshop/projects";
 export const WORKSHOP_USAGE_HASH = "#/workshop/usage";
@@ -79,7 +126,6 @@ const LEGACY: [RegExp, string][] = [
   [/^#\/cc(\/.*)?$/, WORKSHOP_LIST_HASH],
   [/^#\/dev$/, WORKSHOP_LIST_HASH],
   [/^#\/tasks(\/.*)?$/, WORKSHOP_LIST_HASH],
-  [/^#\/g2(\/.*)?$/, HEARD_HASH],
   [/^#\/nanalog(\/.*)?$/, RECORDS_HASH],
   [/^#\/(news|chat|approvals|now|memory|youtube|videos)(\/.*)?$/, TODAY_HASH],
   [/^#\/(t|c)\/[^/]+$/, TODAY_HASH],
@@ -138,6 +184,8 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
   // 옛 아티팩트 하나(#/cc/drafts/<id>) → 작업실 그 아티팩트
   const oldDraft = path.match(/^#\/cc\/drafts\/([a-z0-9]{6,32})$/);
   if (oldDraft) return { route: { view: "tab", tab: "workshop", path: ["drafts", oldDraft[1]!] }, canonical: workshopDraftHash(oldDraft[1]!) };
+  const g2 = legacyG2Hash(path);
+  if (g2) return { route: parseHash(g2).route, canonical: g2 };
   for (const [re, to] of LEGACY) if (re.test(path)) return { route: parseHash(to).route, canonical: to };
 
   // 모르는 주소는 오늘로

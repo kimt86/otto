@@ -1,0 +1,308 @@
+/* 들은 것 화면(talks-day.tsx)이 쓰는 홈 틀 조각 — 모모 home.css 에서 hsec·hr·hband·home__col/date/say/foot·sp 만 떼어 왔다(오늘 화면 U35a 가 home.css 를 따로 들여와도 겹치지 않게 같은 규칙을 한 번 더 둔다). */
+.home__col {
+  max-width: var(--chat-w);
+  margin: 0 auto;
+}
+
+.home__date {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.home__say {
+  margin: 10px 0 26px;
+  color: var(--text);
+  font-size: 31px;
+  font-weight: 700;
+  line-height: 1.42;
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+}
+
+.sp {
+  grid-row: 3 / -1;
+  grid-column: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 44px 24px calc(28px + var(--safe-b, 0px));
+  background: var(--surface);
+}
+
+@media (max-width: 899px) {
+  .sp {
+    padding: 20px 16px calc(24px + var(--safe-b, 0px));
+  }
+}
+
+.home__asks,
+.hsec__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hsec__label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 20px 0 2px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.hsec:first-child .hsec__label {
+  margin-top: 0;
+}
+
+.hsec__label small {
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.hsec__more {
+  margin-left: auto;
+  color: var(--text-3);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.hsec__more:hover {
+  color: var(--accent-ink);
+}
+
+.hsec__rows > li {
+  border-top: 1px solid var(--border);
+}
+
+.hr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.hr:hover .hr__name b {
+  color: var(--accent-ink);
+}
+
+.hr__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.hr__name {
+  flex: none;
+  width: 188px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+}
+
+.hr__name b {
+  color: var(--text);
+  font-size: var(--fs-input);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hr__name span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hr__text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--fs-input);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hr__name:has(+ .hr__text:empty) {
+  flex: 1;
+  width: auto;
+}
+
+.hr__text:empty {
+  display: none;
+}
+
+.hr__end {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-style: normal;
+}
+
+.hsec__with {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hsec__with > .hr {
+  flex: 1;
+}
+
+.hsec__act {
+  flex: none;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hsec__act:hover {
+  text-decoration: underline;
+}
+
+.hsec__note {
+  padding: 11px 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.hsec__note a,
+.home__foot a {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.home__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 22px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-xs);
+}
+
+.home__foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.home__foot a:hover {
+  color: var(--accent-ink);
+}
+
+@media (max-width: 899px) {
+  .home__say {
+    margin: 8px 0 18px;
+    font-size: var(--fs-1);
+  }
+  .hsec__act {
+    padding: 0 4px;
+  }
+  .hsec__more {
+    /* 누르는 곳 44px(줄 높이는 그대로 — 위아래로 넓힌다) */
+    min-width: 44px;
+    padding: 14px 0 14px 12px;
+    margin-block: -14px;
+    text-align: right;
+  }
+  .hsec__note a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    vertical-align: middle;
+  }
+  .hsec__note:has(a) {
+    padding: 0;
+  }
+  .hr {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    min-height: 44px;
+    padding: 12px 0;
+  }
+  .hr__name {
+    order: 1;
+    flex: 1;
+    width: auto;
+  }
+  .hr__name b {
+    font-size: var(--fs-3);
+  }
+  .hr__end {
+    order: 2;
+  }
+  .hr__text {
+    order: 3;
+    flex: none;
+    width: 100%;
+    padding-left: 20px;
+    font-size: var(--fs-4);
+  }
+  .home__foot a {
+    min-height: 44px;
+  }
+}
+
+.hband {
+  margin: 0 0 10px;
+  padding: 10px 16px 4px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+
+.hband__head,
+.hsec__label.hband__head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: var(--fs-4);
+  font-weight: 700;
+}
+
+.hband .hq__code {
+  background: var(--surface-2);
+}
+
+@media (max-width: 899px) {
+  .hband {
+    padding: 10px 12px 2px;
+  }
+}
+
+.sr__name .hr__dot {
+  margin-top: 7px;
+}
+
+@media (max-width: 899px) {
+  .sr__name .hr__dot {
+    margin-top: 0;
+  }
+}
