@@ -1,0 +1,75 @@
+# OTTO 구현 보고서 (2026-12-08)
+
+**결론: 구현 단위 56개(U 계열·F1~F3 고침 포함)가 모두 master 에 들어갔고, 전체 시험 2,947개와 typecheck 가 통과했다. 모모 소스 882개 중 빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
+
+## 1. 만든 것(탭·기능별)
+- 앱 틀: 5탭 `#/today · #/plan · #/records · #/workshop · #/heard`, 설정 `#/settings`, 모든 탭 아래 입력칸 → 대화 시트 — apps/web/src/nav.ts·ask-bar.tsx·chat-sheet.tsx.
+- 오늘: 브리핑/정리 띠·사다리·프로젝트 보고판·일정·할 일 화면·후보 N — apps/web/src/today/, apps/core/src/today/·todos/·candidates/.
+- 계획: 인생·연·월·주 목표, 세는 법(기록에서 저절로 셈), 인터뷰, 주·월 돌아보기, 목표 고치기·내려놓기 — apps/web/src/plan/, apps/core/src/plan/·rhythm/.
+- 기록: 가계부·일기·캘린더·운동·식사·독서·여행·메모·비밀 보관함(AES-256-GCM)·사진·직접 만드는 앱·영상 글, 한 줄 입력 → 갈라 넣기 + 되돌리기, 건강 입구 `/ingest/health` — apps/web/src/records/, apps/core/src/records/·vault/·photos/·videos/.
+- 작업실: 프로젝트 1급(저절로 만들기·합치기·목표 태그), 세션 화면, 「프로젝트에 시키기」(세션 또는 Aside) — apps/web/src/cc-screen/·workshop*, apps/core/src/projects/·cc/·tasks/.
+- 들은 것: 안경(G2) 서비스·짝 맺기·/g2/stream, 대화 목록·회의록 권함·후보함, 「오토야」 명령 바로 실행·되돌리기 — apps/core/src/g2/·heard/·command/, apps/web/src/heard/, apps/g2/.
+- 리듬·알림: 아침 브리핑·저녁 정리·수요일 점검·일정 전 준비·알림 정책(조용 시간·하루 3개) — apps/core/src/rhythm/·notify/.
+- 공통: 비서(도구 레지스트리)·기억·승인 카드·웹 푸시·MCP 서버·Google 연결·relay — apps/core/src/agent/·memory/·approvals/·push/·mcp/·google/, apps/relay/, connectors/.
+- 바꿔치기 도구: 이어받기·기록/보관함/할 일 가져오기·dry-run·모모 대조 — scripts/cutover/, scripts/launchd/ (plist 파일만, 등록 안 함).
+
+## 2. 모모에서 복사 / 다시 짠 / 새로 만든 것
+- 복사(이름만 바꿈): core 바탕(마이그레이션 1~26 글자 그대로)·서버·에이전트·승인·푸시·Google·relay·G2·cc 세션 화면 대부분 — docs/migration.md §2 표 약 28줄.
+- 다시 짠(복사 후 모양·자리 변경): 소식·브리핑 → 리듬·알림 엔진, glance·today → /api/today, 들은 것 카드 → 후보함, 나날로그 화면 → 기록 탭 — §2 표 약 6줄.
+- 안 옮김: 모모 소스 133개(나날로그 시트 대리·옛 세션 상세·mock 등), 까닭은 §2.1. 옮김 749개(경로 742·이름 바뀜 7) — `node scripts/cutover/momo-coverage.mjs` 가 「빠짐 0」.
+- 새로 만든 것: 계획 층·목표·세는 법·인터뷰·돌아보기, OTTO 할 일(원본 OTTO DB), 프로젝트 1급, 후보함, 기록 DB 원본(나날로그 대체), 한 줄 갈라 넣기, 「오토야」 명령, 리듬·알림, 5탭 틀, 가져오기·이어받기 스크립트 — §3.
+
+## 3. 시험 결과(2026-12-08 실행값)
+`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 2,947 통과:
+| 패키지 | 시험 수 |
+|---|---|
+| apps/core | 1,801 (177 파일) |
+| apps/web | 1,088 (109 파일) |
+| apps/relay | 293 |
+| scripts/cutover | 218 |
+| apps/g2 | 191 |
+| packages/shared | 149 |
+| connectors/google | 135 |
+| connectors/claude-code | 72 |
+- `pnpm -r typecheck`: 종료 0(모든 패키지 통과).
+- `node scripts/check-secrets.mjs`: 비밀값 의심 없음. `node scripts/cutover/momo-coverage.mjs`: 빠짐 0.
+- `node scripts/cutover/dry-run.mjs --ports 28850,28851,28852`: 통과(/api/today·plan·records/ledger·projects·records/apps·todos 모두 200, 바깥 네트워크 0건, 끈 뒤 LISTEN 없음).
+- 시험은 합성 자료만 썼고 모모 데이터는 쓰지 않았다. 실제 기기(iOS 푸시 단추, 안경)·실제 Google·실제 모모 DB 로는 아직 시험하지 않았다.
+
+## 4. 로컬에서 띄워 보는 법(시험 포트 28850~28859)
+가장 안전한 길은 dry-run(합성 DB, 서버를 띄우고 점검 뒤 PID 로 끔): `node scripts/cutover/dry-run.mjs --ports 28850,28851,28852 --keep`.
+직접 띄우기(Keychain·바깥 연결 없이, 데이터는 빈 폴더):
+```sh
+lsof -ti tcp:28853 -sTCP:LISTEN   # 비었는지 먼저
+pnpm --filter @otto/web build     # apps/web/dist 가 있으면 core 가 정적으로 냄
+OTTO_TEST_MODE=1 OTTO_SECRETS=memory OTTO_BACKGROUND=off OTTO_DATA_DIR=/tmp/otto-try \
+  OTTO_WEB_PORT=28853 OTTO_MACHINE_PORT=28854 OTTO_RELAY_PORT=28855 node apps/core/src/main.ts
+# 브라우저: http://127.0.0.1:28853/  — 끌 때는 위 lsof 로 찾은 PID 로만 kill
+```
+(웹 dev 서버 `vite` 는 /api 를 8800 으로 프록시하도록 고정돼 있어 시험 포트에는 위 build 방식을 쓴다. 이 직접 띄우기 줄은 문서 작성 시점에 실행해 보지 않았다 — dry-run 이 실행 확인된 길이다.)
+
+## 5. 바꿔치기 전 사용자 할 일(docs/cutover.md 요약)
+0. 며칠 전 미리 해 보기: 시험·typecheck·coverage·dry-run, 모모 DB `.backup` 사본으로 한 번 더. 먼저 .env 에 OTTO_OWNER_EMAIL·OTTO_OWNER_NAME·OTTO_OWNER_PROFILE 채우기.
+1. 모모 멈춤 전 확인 → 2. 모모 멈추기·백업(plist 는 지우지 않음) → 3. Keychain momo.* → otto-* 옮기기(값은 글자 그대로).
+4. 이어받기(모모 core 끈 뒤 — WAL 이 비어야 함) → 5. 나날로그 기록·보관함 가져오기(사진 용량 사전 확인, 보관함 열쇠 복구 문구는 따로 보관).
+6. launchd com.akadia.otto-core·otto-relay 등록 → 7. Cloudflare ingress·DNS·Access(otto / otto-api) → 8. Google OAuth 리디렉트 추가·새로 연결·할 일 가져오기.
+9. 웹 푸시 다시 구독 → 10. 안경 플러그인 새 판 → 11. MCP 주소 → 12. 호스트마다 relay 설치·hook → 14. 점검 목록 → 문제 시 15. 모모로 되돌리기(몇 분).
+
+## 6. 정해 둔 기본값(docs/open-items.md, 사용자에게 묻지 않고 정한 것 — 검토·변경 대상)
+전체는 open-items.md(1,188줄, 단위별 칸). 주요한 것:
+- 표·포트·이름: 모모 마이그레이션 1~26 그대로·OTTO 표 27~, 포트 web 8800·machine 8801·relay 8802·hook 8810·whisper 8803, Keychain otto-*, 폴더 ~/.otto-relay.
+- 리듬: 브리핑·정리 평일 07:30·21:30·주말 09:00·21:30, 수요일 12:00 점검, 조용 22:30~07:00, 권유 하루 3개, 목표 상한 주 5·월 3·연 5.
+- 규칙 먼저·모르면 light 모델(갈라 넣기·세는 법), 권하기는 낱말 겹침 규칙(모델은 인터페이스만), 회의 감지 10분·화자 2명 이상.
+- 「오토야」는 되돌릴 수 없는 4가지(메일·바깥 메시지·세션 명령·보관함 지우기)만 묻는다. MCP 는 읽기 도구만(todo_list·records_read).
+- 건강 입구는 `/ingest/health` 하나(Apple 단축어, Garmin 은 Apple 건강 경유). 웹 푸시는 이어받을 때 비움. opencode·herdr LaunchAgent 는 모모 것 그대로.
+- 안 옮김 결정: 나날로그 시트 설정·org_* 코드·옛 세션 상세.
+
+## 7. 남은 문제
+- 안경 첫 연결에 4자리 번호가 한 번 뜰 수 있음(가설, 바꿔치기 날 확인) — open-items U49·cutover §10.
+- iOS 홈 화면 앱 웹 푸시가 알림 동작 단추(되돌리기)를 그리지 않을 수 있음(가설) — 실기기 확인, 안 되면 본문을 누르면 들은 것 명령 결과 줄로 간다(open-items U44).
+- Garmin → Apple 건강 동기화가 운동 종류를 충분히 넘기는지 가설(open-items 계획 단계).
+- 프로젝트 합치기 한계: 바깥 저장소 세션만 보이고 안쪽 독립 저장소 세션이 안 보일 때 안쪽 프로젝트가 합쳐질 수 있음. 되돌리려면 직접 프로젝트를 만들어 저장소를 붙인다(F2-4).
+- 사진 총용량·실제 모모 DB 로는 미측정: 바꿔치기 전 사용자 dry-run 으로 잰다.
+- 모모 시험 수 비교는 grep 셈이라 vitest 실행 수와 다르다(§2). 이 보고서의 OTTO 수는 vitest 실행값.
+- advisor 검토 대기: 마지막 단위 F3-1~F3-3 의 기본값(open-items F3 칸). 그 밖에 advisor 가 열어 둔 채 남긴 줄은 기록에서 찾지 못했다.
+- git stash 「U14 partial」 은 U14 가 master 에 들어갔지만(커밋 bc922fa·8ddb432) 지우기가 권한 거부되어 남아 있다 — 사용자가 `git stash drop stash@{0}` 로 지운다.
