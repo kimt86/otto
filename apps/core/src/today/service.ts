@@ -11,13 +11,13 @@
 // 느린 칸(띠 — 캘린더를 부를 수 있음, 보고판 — 상태 문서를 읽음, 일정 — Google)은 Slot(받아 둔 값 먼저)으로 감싼다.
 // 칸마다 따로: 하나가 실패하거나 늦어도 나머지는 바로 준다(그 칸은 null + errors 에 까닭).
 import type { Approval, Repo } from "../db/repo.ts";
-import { spanOn } from "@otto/shared/calendar-repeat";
 import { addDays, calEvents, byTime, EVENTS_FETCH_MAX, type CalItem } from "../calendar-pick.ts";
 import { kstDay, readRhythm, rhythmAt } from "../notify/policy.ts";
 import type { Goal } from "../plan/store.ts";
 import { LEVEL_LABEL, LEVELS, type Level, type Period } from "../plan/period.ts";
 import type { ProjectBoard } from "../projects/service.ts";
 import type { Briefing, BriefingKind, DoneLine, EveningMaterial, Suggestion } from "../rhythm/briefing.ts";
+import { recordCalItems, type RecordCalItem, type RecordEventRow } from "../records/calendar-items.ts";
 import type { Todo } from "../todos/store.ts";
 import { Slot } from "./slot.ts";
 
@@ -214,47 +214,11 @@ export function g2Brief(live: G2Live | undefined, talksToday: number, now: numbe
   return { state: recent ? "listening" : "quiet", battery, talksToday };
 }
 
-/** 기록 캘린더 한 줄(core RecordRow 의 일정 칸) */
-export interface RecordEventRow {
-  id: number;
-  title?: unknown;
-  date?: unknown;
-  startTime?: unknown;
-  endDate?: unknown;
-  endTime?: unknown;
-  repeat?: unknown;
-}
+/** 기록 캘린더 줄·펼침은 records/calendar-items.ts 한 곳(G2-1 — 브리핑·일정 전 준비와 같은 셈) */
+export { recordCalItems, type RecordEventRow } from "../records/calendar-items.ts";
 
 /** Google 일정 모양 + 출처(기록 일정만 붙음) — calEvents 거르기·차례를 Google 과 함께 쓴다 */
-export type TodayCalItem = CalItem & { source?: TodayEventSource; recordId?: number };
-
-const TIME = /^\d{2}:\d{2}$/;
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-
-/**
- * 기록 일정 → 그날(한국)의 번(Google 일정 모양). 반복·기간은 @otto/shared/calendar-repeat 로 펼친다(웹 기록 캘린더와 같은 셈).
- * 시각 있음: 시작 = 번 시작일 + 시작 시각(+09:00), 끝 = 번 종료일 + 종료 시각(없거나 시작보다 이르면 끝 없음).
- * 종일: 시작 = 번 시작일, 끝 = 번 종료일 다음 날(Google 종일과 같은 「그날 뺌」).
- */
-export function recordCalItems(rows: RecordEventRow[], day: string): TodayCalItem[] {
-  const out: TodayCalItem[] = [];
-  for (const r of rows) {
-    const date = str(r.date);
-    const span = spanOn({ date, endDate: str(r.endDate) || null, repeat: r.repeat }, day);
-    if (!span) continue;
-    const base = { id: `record-${r.id}-${span.start}`, summary: str(r.title).trim() || "(제목 없음)", source: "record" as const, recordId: r.id };
-    const st = str(r.startTime);
-    if (TIME.test(st)) {
-      const start = `${span.start}T${st}:00+09:00`;
-      const et = str(r.endTime);
-      const end = TIME.test(et) ? `${span.end}T${et}:00+09:00` : null;
-      out.push({ ...base, start: { dateTime: start }, ...(end && Date.parse(end) > Date.parse(start) ? { end: { dateTime: end } } : {}) });
-    } else {
-      out.push({ ...base, start: { date: span.start }, end: { date: addDays(span.end, 1) } });
-    }
-  }
-  return out;
-}
+export type TodayCalItem = RecordCalItem;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
