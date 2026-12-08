@@ -54,8 +54,9 @@ describe("모르는 주소는 오늘로", () => {
     }
   });
   it("core 가 아직 내는 모모 꼴 알림 주소는 새 자리로 옮겨 적는다", () => {
-    expect(parseHash("#/cc").canonical).toBe(WORKSHOP_LIST_HASH);
-    expect(parseHash("#/cc/approvals").canonical).toBe(WORKSHOP_LIST_HASH);
+    // 모모 코드 첫 자리 #/cc 는 작업실 세션 첫 자리(U41), 승인함은 작업실 승인함
+    expect(parseHash("#/cc").canonical).toBe("#/workshop/sessions");
+    expect(parseHash("#/cc/approvals").canonical).toBe("#/workshop/approvals");
     expect(parseHash("#/cc/usage")).toEqual({ route: tab("workshop", "usage"), canonical: "#/workshop/usage" });
     expect(parseHash("#/g2/device")).toEqual({ route: tab("heard", "device"), canonical: "#/heard/device" });
     expect(parseHash("#/g2/talks/72").canonical).toBe("#/heard/talks/72");
@@ -70,10 +71,18 @@ describe("세션·설정", () => {
     expect(parseHash(sessionHash("mbp", "s 1"))).toEqual({ route: { view: "session", host: "mbp", sessionId: "s 1" }, canonical: null });
     expect(parseHash(docsHash("mbp", "s1", "docs/한글.md")).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "docs/한글.md" });
     expect(parseHash(docsHash("mbp", "s1")).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "" });
-    const r = parseHash("#/sessions/mbp/s1").route;
+    const r = parseHash("#/workshop/session/mbp/s1").route;
     expect(tabOf(r)).toBe("workshop");
     expect(isDeep(r)).toBe(true);
     expect(parentHash(r)).toBe(WORKSHOP_LIST_HASH);
+  });
+  it("세션 주소는 #/workshop/session/<호스트>/<세션>(U41) — 모모 꼴 #/sessions/… 는 같은 자리로 옮겨 적는다", () => {
+    expect(sessionHash("mbp", "s1")).toBe("#/workshop/session/mbp/s1");
+    expect(parseHash("#/sessions/mbp/s1")).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1" }, canonical: "#/workshop/session/mbp/s1" });
+    expect(parseHash("#/sessions/mbp/s1/docs/a%20b.md")).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1", doc: "a b.md" }, canonical: "#/workshop/session/mbp/s1/docs/a%20b.md" });
+    expect(parseHash("#/workshop/session/mbp/s1/docs").canonical).toBeNull();
+    // 깨진 세션 id 는 작업실 탭 안 주소로(세션 화면이 아님)
+    expect(parseHash("#/workshop/session/mbp/%E0%A4%A").route.view).toBe("tab");
   });
   it("설정은 탭이 아니다(켜지는 탭 없음): #/settings/<묶음>, 모르는 묶음은 설정 첫 화면", () => {
     const s = parseHash("#/settings/app");
@@ -104,14 +113,14 @@ describe("화면 id(입력칸 맥락)와 깊이", () => {
 });
 
 describe("작업실 탭 규칙 — 마지막 화면, 한 번 더 누르면 목록(nav 상태)", () => {
-  const mem = rememberTab({}, "#/sessions/mbp/s1");
+  const mem = rememberTab({}, "#/workshop/session/mbp/s1");
   it("작업실 탭이 이미 선택된 상태에서 다시 누르면 #/workshop/projects", () => {
     expect(tabLinkHash("workshop", "workshop", mem)).toBe("#/workshop/projects");
     expect(tabLinkHash("workshop", "workshop", {})).toBe("#/workshop/projects");
   });
   it("다른 탭에서 처음 누르면 마지막 작업실 경로로(없으면 목록)", () => {
-    expect(tabLinkHash("workshop", "today", mem)).toBe("#/sessions/mbp/s1");
-    expect(tabLinkHash("workshop", "settings", mem)).toBe("#/sessions/mbp/s1");
+    expect(tabLinkHash("workshop", "today", mem)).toBe("#/workshop/session/mbp/s1");
+    expect(tabLinkHash("workshop", "settings", mem)).toBe("#/workshop/session/mbp/s1");
     expect(tabLinkHash("workshop", "today", {})).toBe("#/workshop/projects");
   });
   it("마지막 작업실 경로는 localStorage(otto.tabLast)에 남고 다시 읽힌다", () => {

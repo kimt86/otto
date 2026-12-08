@@ -2,7 +2,7 @@
 // 모모 nav.ts(공간 다섯 홈·코드·들은 것·기록·유튜브)를 바탕으로 다시 짰다: 탭 다섯 「오늘 · 계획 · 기록 · 작업실 · 들은 것」, 설정은 탭 밖.
 // 주소: 오늘 #/today · 계획 #/plan · 기록 #/records · 작업실 #/workshop · 들은 것 #/heard · 설정 #/settings(/<묶음>).
 // 탭 안 화면은 주소 조각(path)으로만 받는다 — 무엇을 그릴지는 뒤 단위(U35a 오늘 · U36 계획 · U37a 기록 · U40~U42b 작업실 · U43 들은 것)가 정한다.
-// 세션 주소는 U16 에서 당긴 sessions.tsx 의 꼴(#/sessions/<호스트>/<세션>(/docs/…))을 그대로 받아 작업실 탭에 둔다.
+// 세션 주소는 작업실 안 #/workshop/session/<호스트>/<세션>(/docs/…)(U41). 모모 꼴 #/sessions/… 는 옮겨 적는다.
 // 모르는 주소는 오늘로. core 가 아직 내는 모모 꼴 알림 주소(#/cc… · #/g2… · #/news · #/approvals 등)는 새 자리로 옮겨 적는다(canonical).
 
 export type TabId = "today" | "plan" | "records" | "workshop" | "heard";
@@ -74,6 +74,9 @@ export function legacyG2Hash(path: string): string | null {
 }
 /** 작업실 목록(프로젝트 목록 — U42b 가 채움). 작업실 탭을 다시 누르면 여기로 */
 export const WORKSHOP_LIST_HASH = "#/workshop/projects";
+/** 세션 첫 자리(U41 — 모모 #/cc): 넓은 화면은 가장 오래 밀린 일의 세션을 바로 열고(cc-start.tsx), 폰은 세션 목록(cc-list.tsx)이 화면 전체 */
+export const WORKSHOP_SESSIONS_HASH = "#/workshop/sessions";
+export const WORKSHOP_APPROVALS_HASH = "#/workshop/approvals";
 export const WORKSHOP_USAGE_HASH = "#/workshop/usage";
 export const WORKSHOP_DRAFTS_HASH = "#/workshop/drafts";
 export const workshopDraftHash = (id: string) => `${WORKSHOP_DRAFTS_HASH}/${id}`;
@@ -99,13 +102,15 @@ export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]["id"];
 export type Route =
   /** 탭 화면. path 는 탭 주소 뒤 조각(풀어 둔 것) — #/records/expense/e/3 → ["expense", "e", "3"] */
   | { view: "tab"; tab: TabId; path: string[] }
-  /** 코드 세션(작업실 안 — 깊이 1). doc: 문서 탭(#/sessions/<호스트>/<세션>/docs(/경로)) — ""는 고른 문서 없음 */
+  /** 코드 세션(작업실 안 — 깊이 1). doc: 문서 탭(#/workshop/session/<호스트>/<세션>/docs(/경로)) — ""는 고른 문서 없음 */
   | { view: "session"; host: string; sessionId: string; doc?: string }
   /** 설정. #/settings/<묶음> 은 query 의 section 으로 */
   | { view: "settings"; query: URLSearchParams };
 
+/** 세션 주소 머리(작업실 안). 모모 꼴 #/sessions/ 는 parseHash 가 이리로 옮겨 적는다 */
+export const SESSION_HASH_PREFIX = "#/workshop/session/";
 /** 세션 주소(대화 탭) — sessions.tsx sessionHash 와 같은 꼴 */
-export const sessionHash = (host: string, sessionId: string) => `#/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
+export const sessionHash = (host: string, sessionId: string) => `${SESSION_HASH_PREFIX}${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
 /** 문서 탭 주소: path 가 없으면 고른 문서 없음. 경로는 조각마다 encodeURIComponent(`/` 는 그대로) */
 export const docsHash = (host: string, sessionId: string, path = "") =>
   `${sessionHash(host, sessionId)}/docs${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`;
@@ -128,7 +133,8 @@ const LEGACY: [RegExp, string][] = [
   [/^#\/memory(\/working|\/log)?$/, "#/settings/memory"],
   [/^#\/cc\/usage$/, WORKSHOP_USAGE_HASH],
   [/^#\/cc\/drafts$/, WORKSHOP_DRAFTS_HASH],
-  [/^#\/cc(\/.*)?$/, WORKSHOP_LIST_HASH],
+  [/^#\/cc\/approvals$/, WORKSHOP_APPROVALS_HASH],
+  [/^#\/cc(\/.*)?$/, WORKSHOP_SESSIONS_HASH],
   [/^#\/dev$/, WORKSHOP_LIST_HASH],
   // 모모 맡긴 일 공간(#/tasks/…) → 작업실 안 Aside(U34, tasks-nav.ts TASKS_HASH)
   [/^#\/tasks(\/.*)?$/, "#/workshop/aside"],
@@ -149,6 +155,21 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
 
   if (path === "#" || path === "") return today;
 
+  // 세션(작업실 안): #/workshop/session/<호스트>/<세션>(/docs(/경로)). 모모 꼴 #/sessions/… 는 같은 자리로 옮겨 적는다
+  const ses = path.match(/^#\/(?:workshop\/session|sessions)\/([^/]+)\/([^/]+)(\/docs(?:\/(.+))?)?$/);
+  if (ses) {
+    const ids = decodeParts([ses[1]!, ses[2]!]);
+    const legacy = path.startsWith("#/sessions/");
+    if (ids) {
+      const [host, sessionId] = ids as [string, string];
+      if (!ses[3]) return { route: { view: "session", host, sessionId }, canonical: legacy ? withQuery(sessionHash(host, sessionId), q) : null };
+      const doc = ses[4] ? decodeParts(ses[4].split("/"))?.join("/") : "";
+      // 깨진 문서 경로는 문서 탭 첫 화면으로
+      if (doc === undefined) return { route: { view: "session", host, sessionId, doc: "" }, canonical: docsHash(host, sessionId) };
+      return { route: { view: "session", host, sessionId, doc }, canonical: legacy ? docsHash(host, sessionId, doc) : null };
+    }
+  }
+
   // 탭: #/<탭>(/조각…)
   const head = path.match(/^#\/[a-z]+/)?.[0] ?? "";
   const tab = TAB_OF_PATH.get(head);
@@ -163,18 +184,6 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
   // 시안 전용 보기(root.tsx 가 앱 대신 그림) — 앱이 잠깐 이 주소를 봐도 주소를 바꾸지 않고 작업실 그 아티팩트로
   const draftView = path.match(/^#\/draft-view\/([a-z0-9]{6,32})$/);
   if (draftView) return keep({ view: "tab", tab: "workshop", path: ["drafts", draftView[1]!] });
-
-  // 세션(작업실 안)
-  const one = path.match(/^#\/sessions\/([^/]+)\/([^/]+)$/);
-  const docs = path.match(/^#\/sessions\/([^/]+)\/([^/]+)\/docs(?:\/(.+))?$/);
-  const ids = decodeParts(one ? [one[1]!, one[2]!] : docs ? [docs[1]!, docs[2]!] : []);
-  if (one && ids) return keep({ view: "session", host: ids[0]!, sessionId: ids[1]! });
-  if (docs && ids) {
-    const doc = docs[3] ? decodeParts(docs[3].split("/"))?.join("/") : "";
-    if (doc !== undefined) return keep({ view: "session", host: ids[0]!, sessionId: ids[1]!, doc });
-    // 깨진 문서 경로는 문서 탭 첫 화면으로
-    return { route: { view: "session", host: ids[0]!, sessionId: ids[1]!, doc: "" }, canonical: docsHash(ids[0]!, ids[1]!) };
-  }
 
   if (path === SETTINGS_HASH || path.startsWith(`${SETTINGS_HASH}/`)) {
     const asked = path.slice(`${SETTINGS_HASH}/`.length) || q.get("section");

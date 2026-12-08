@@ -1,5 +1,5 @@
 // Claude Code 세션 표시 부품: 상태 표(STATE)·이름·세션 줄·사용량 막대. 목록 화면은 cc-view.tsx(Claude Code 탭)·now-view.tsx(한눈에).
-// 세션을 누르면 상세 화면(#/sessions/<호스트>/<세션>) — session-detail.tsx.
+// 세션을 누르면 상세 화면(#/workshop/session/<호스트>/<세션>) — session-detail.tsx.
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { createContext, useContext } from "react";
 import type { CcSession, CcState, ShellInfo, UsageLimits } from "./api.ts";
@@ -67,7 +67,7 @@ export function useSessionOf(host: string | null | undefined, sessionId: string 
 export const stateLabel = (s: CcSession) => (s.state === "working" && (s.background ?? 0) > 0 ? `에이전트 ${s.background}개 작업 중` : STATE[s.state].label);
 
 export const sessionKey = (s: { host: string; sessionId: string }) => `${s.host}/${s.sessionId}`;
-export const sessionHash = (s: { host: string; sessionId: string }) => `#/sessions/${encodeURIComponent(s.host)}/${encodeURIComponent(s.sessionId)}`;
+export const sessionHash = (s: { host: string; sessionId: string }) => `#/workshop/session/${encodeURIComponent(s.host)}/${encodeURIComponent(s.sessionId)}`;
 
 export const TERM_ICON = (
   <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">

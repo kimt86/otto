@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 
 const SRC = path.resolve(import.meta.dirname, "..");
 
-/** U40 이 옮긴 파일(웹 src 기준). 시험 파일도 포함 — 시험도 U41 부품 없이 돈다 */
+/**
+ * U40 이 옮긴 파일(웹 src 기준). 시험 파일도 포함 — 시험도 U41 부품 없이 돈다.
+ * docs.test·opencode.test 는 U41 이 미뤄 둔 조각(CcScreen·SessionView·PromptComposer 마크업)을 되살려 이 목록에서 뺐다.
+ */
 export const U40_FILES = [
   "cc-screen/activity.ts",
   "cc-screen/artifacts-tab.tsx",
@@ -31,11 +34,9 @@ export const U40_FILES = [
   "cc-screen/turns.ts",
   "cc-screen/usage.tsx",
   "cc-screen/use-docs.ts",
-  "cc-screen/docs.test.tsx",
   "cc-screen/docs-edit.test.tsx",
   "cc-screen/memo.test.tsx",
   "cc-screen/usage.test.tsx",
-  "cc-screen/opencode.test.tsx",
   "cc-screen/panel.test.tsx",
   "cc-screen/running-shells.test.tsx",
   "cc-screen/turns.test.ts",

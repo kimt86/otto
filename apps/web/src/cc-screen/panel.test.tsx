@@ -1,10 +1,13 @@
-// 세션 화면 패널 규칙: 배치 경계(계획 M2) · 최근 작업 계산 · 서브 에이전트 차례 · 승인 카드 모양.
-// 여러 세션에 같은 지시(broadcast)·승인함 자동 판단(approvals-pane)·폰 질문 카드 css(cc-screen.css) 시험은 그 파일과 함께 U41 이 옮긴다.
+// 세션 화면 패널 규칙: 배치 경계(계획 M2) · 최근 작업 계산 · 서브 에이전트 차례 · 여러 세션에 같은 지시 · 승인 카드 모양.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ConflictError, type Approval, type CcSubagent, type TranscriptItem } from "../api.ts";
 import { ApprovalCard, collapsedLine, isCcPermission, parseCcDetail } from "../approvals.tsx";
 import { activityOf, durationText, isEmptyActivity } from "./activity.ts";
+import { autoRows } from "./approvals-pane.tsx";
+import { broadcast } from "./broadcast.tsx";
 import { approvalsCollapsed, layoutOf, sideAlwaysOpen } from "./layout.ts";
 import { orderSubagents } from "./side-panel.tsx";
 import { ses } from "./test-fixtures.ts";
@@ -88,6 +91,26 @@ describe("서브 에이전트 차례(계약 2)", () => {
   });
 });
 
+describe("여러 세션에 같은 지시(설계서 §5.3 — api.ccPrompt 를 세션마다)", () => {
+  it("차례로 보내고 세션별 결과, 하나가 실패해도 나머지는 보낸다", async () => {
+    const send = vi.fn(async (_h: string, id: string, _text: string) => {
+      if (id === "b") throw new Error("relay 끊김");
+      return { ok: true };
+    });
+    const r = await broadcast([ses("a", "working", { name: "가" }), ses("b", "done", { name: "나" }), ses("c", "waiting_input", { name: "다" })], "정리해 줘", send);
+    expect(send.mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      ["a", "정리해 줘"],
+      ["b", "정리해 줘"],
+      ["c", "정리해 줘"],
+    ]);
+    expect(r).toEqual([
+      { key: "mbp/a", name: "otto · 가", ok: true },
+      { key: "mbp/b", name: "otto · 나", ok: false, error: "relay 끊김" },
+      { key: "mbp/c", name: "otto · 다", ok: true },
+    ]);
+  });
+});
+
 const base: Approval = {
   id: "ap",
   source: "cc",
@@ -124,7 +147,7 @@ describe("승인 카드(설계서 §5.5)", () => {
     expect(html).toContain("apc-reason apc-reason--danger");
     expect(html).toContain("파일을 지우는 명령(rm -rf)");
     expect(html).toContain('<pre class="apc-cmd">rm -rf dist</pre>');
-    expect(html).toContain('href="#/sessions/mbp/s3"');
+    expect(html).toContain('href="#/workshop/session/mbp/s3"');
     expect(html).toContain(">빌드 정리<");
     expect(html).toContain("터미널에서 먼저 답해도 됩니다");
     expect(html).toContain(">거절<");
@@ -201,17 +224,50 @@ describe("승인 카드(설계서 §5.5)", () => {
   });
 });
 
-describe("계약 4: 아직 없음은 200 + null, 진짜 실패는 오류(2026-10-21 계약 고침 — 계약 3 「모모에게 요약」은 2026-11-01 없앰)", () => {
+describe("승인함 「OTTO 가 대신 한 판단」", () => {
+  it("감사 로그에서 자동 허용·전달 실패만", () => {
+    const row = (id: number, action: string) => ({ id, ts: at, actor: "policy", action, target: "mbp/s", detail: {} });
+    expect(autoRows([row(1, "cc.permission.auto_allowed"), row(2, "approval.approved"), row(3, "cc.permission.delivery_failed")]).map((r) => r.id)).toEqual([1, 3]);
+  });
+});
+
+describe("계약 4: 아직 없음은 200 + null, 진짜 실패는 오류(2026-10-21 계약 고침 — 계약 3 「OTTO 에게 요약」은 2026-11-01 없앰)", () => {
   afterEach(() => vi.unstubAllGlobals());
   const reply = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
 
   it("상태 문서: 없음 → doc null, 있음 → 그 문서, 실패(409 폴더 밖 링크) → ConflictError", async () => {
     reply(200, { doc: null });
     expect((await api.ccStatusDoc("mbp", "s1")).doc).toBeNull();
-    const doc = { path: "/p/otto/CURRENT.md", text: "# 지금", mtime: at };
+    const doc = { path: "/p/momo/CURRENT.md", text: "# 지금", mtime: at };
     reply(200, { doc });
     expect((await api.ccStatusDoc("mbp", "s1")).doc).toEqual(doc);
     reply(409, { error: "unavailable", message: "CURRENT.md 가 세션 폴더 밖을 가리켜서 읽지 않았습니다" });
     await expect(api.ccStatusDoc("mbp", "s1")).rejects.toThrow("폴더 밖");
+  });
+});
+
+describe("폰 세션 화면: 펼친 긴 질문 카드(J2, 2026-10-24)", () => {
+  // 예전: 카드(약 821px)가 위 칸(max-height 55% ≈ 450px) 안에 갇혀, 선택지와 「답 보내기」를 보려면 칸 안을 굴려야 했다.
+  // 지금: 펼친 기다리는 카드가 있으면 위 칸 상한을 풀고, 발(답 보내기·허용)을 칸 아래에 붙인다. 화면 측정은 J2 measure.ts(CDP 390×844).
+  const css = readFileSync(join(import.meta.dirname, "cc-screen.css"), "utf8");
+  /** 선택자 그대로의 규칙 본문 */
+  const rule = (selector: string) => {
+    const i = css.indexOf(`${selector} {`);
+    if (i < 0) return null;
+    return css.slice(css.indexOf("{", i) + 1, css.indexOf("}", i));
+  };
+  const OPEN = ".apc:not(.apc--decided)";
+  it("펼친 카드가 있으면 위 칸의 55% 상한을 푼다(대화는 남는 만큼)", () => {
+    const r = rule(`.ccs-session--narrow .ccs-top:has(> .ccs-cards > ${OPEN})`);
+    expect(r).not.toBeNull();
+    expect(r).toMatch(/max-height:\s*none/);
+    expect(r).toMatch(/flex:\s*0 1 auto/);
+  });
+  it("발(답하지 않기·답 보내기 / 거절·허용)은 위 칸 아래에 붙고, 카드는 sticky 를 막지 않게 overflow: clip", () => {
+    expect(rule(`.ccs-session--narrow .ccs-top ${OPEN} .apc-foot`)).toMatch(/position:\s*sticky[\s\S]*bottom:\s*0/);
+    expect(rule(`.ccs-session--narrow .ccs-top ${OPEN}`)).toMatch(/overflow:\s*clip/);
+  });
+  it("넓은 화면(오른쪽 패널)·두 칸에는 걸지 않는다(폰만)", () => {
+    expect(css).not.toMatch(/\.ccs-session--(?:mid|wide)[^{]*\.apc-foot\s*\{[^}]*sticky/);
   });
 });

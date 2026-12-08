@@ -8,7 +8,7 @@ import type { ToolStep, Turn } from "./turns.ts";
 
 const CWD = "/Users/a/Projects/otto";
 const ctx = { host: "mbp", sessionId: "s1", cwd: CWD };
-const docs = (rel: string) => `#/sessions/mbp/s1/docs/${rel.split("/").map(encodeURIComponent).join("/")}`;
+const docs = (rel: string) => `#/workshop/session/mbp/s1/docs/${rel.split("/").map(encodeURIComponent).join("/")}`;
 
 const turn = (text: string): Turn => ({ request: null, reply: [{ kind: "text", id: "r1", text }] }) as unknown as Turn;
 const reply = (text: string, withCtx = true) => {

@@ -4,9 +4,10 @@
 // 폰: 화면마다 머리(‹ 뒤로 · 이름 · 연결 점 · 더보기) + 아래 탭 다섯(tabbar.tsx). 더보기 시트(phone-more.tsx)는 찾기·계정·사용량·연결·설정.
 // 모든 탭 화면 아래 입력칸(ask-bar.tsx): 보내면 대화 시트 열림 이벤트에 맥락 {tab, screen} 을 싣는다 — 시트 안은 U18.
 // 탭 화면 자리(TabScreen)는 빈 틀이다 — 뒤 단위가 tab·path 를 보고 화면을 채운다(U35a 오늘 · U36 계획 · U37a 기록 · U40~U42b 작업실 · U43 들은 것, 설정 U19).
+// 작업실(U41): 세션 화면·세션 목록·승인함·사용량·아티팩트·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
 // ⌘K(Ctrl+K)는 찾기 창(command-palette.tsx — 지난 대화 · 세션 · 화면). 탭 링크는 탭별 마지막 자리로, 이미 그 탭이면 첫 화면(작업실은 목록 — nav.ts tabLinkHash).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { api, AuthError, type Approval, type CcSession, type Thread } from "./api.ts";
+import { api, AuthError, type Approval, type CcHost, type CcSession, type Thread } from "./api.ts";
 import { AppPanel } from "./app-panel.tsx";
 import { AskBar, askContext, hasAskBar, openChatSheet } from "./ask-bar.tsx";
 import { ChatSheetHost } from "./chat-sheet.tsx";
@@ -14,6 +15,14 @@ import { spaceBadges, type SpaceBadges } from "./badges.ts";
 import { CommandPalette, paletteAfterKey, paletteKeyLabel } from "./command-palette.tsx";
 import { ConnDot } from "./conn-dot.tsx";
 import { EventsConnection, setGlobalConnection } from "./events.ts";
+import { approvalToast, sessionToast, type LiveToast, type Viewing } from "./live-toasts.ts";
+import { countMarks } from "./marks.ts";
+import { NewSessionSheet } from "./new-session.tsx";
+import { refreshMessage } from "./cc-screen/screen.tsx";
+import { sessionHash, sessionKey, SessionsContext, type HostShells } from "./sessions.tsx";
+import { ShellDock, type Dock } from "./shell-dock.tsx";
+import { useTaskList } from "./tasks-view.tsx";
+import { workshopBare, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
 import {
   isDeep,
@@ -50,9 +59,17 @@ import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
 import "./frame.css";
 
+/** 작업실 안 칸 머리 이름(폰 머리줄) */
+const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "아티팩트", aside: "맡긴 일" };
+
 /** 화면 머리 이름 */
 export function screenTitle(r: Route): string {
   if (r.view === "session") return "세션";
+  if (r.view === "tab" && r.tab === "workshop") {
+    const k = r.path.length === 1 ? r.path[0] : r.path[0] === "drafts" || r.path[0] === "aside" ? r.path[0] : null;
+    const name = k ? WORKSHOP_TITLES[k] : undefined;
+    if (name) return name;
+  }
   if (r.view === "settings") {
     const g = settingsGroup(r);
     return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? "설정") : "설정";
@@ -125,6 +142,8 @@ export interface FrameProps {
   sideList?: ReactNode;
   /** 화면 칸(폰 왼쪽 가장자리 밀기 — swipe.ts) */
   mainRef?: RefObject<HTMLElement | null>;
+  /** 앱 머리줄을 그리지 않는다(세션 화면처럼 화면이 제 머리를 그릴 때 — workshop.tsx workshopBare) */
+  bare?: boolean;
 }
 
 /** 앱 틀(상태 없음 — 시험이 그대로 그린다): 아이콘 줄 · 옆 목록 · 머리 · 화면 · 입력칸 · 아래 탭 */
@@ -139,7 +158,7 @@ export function Frame(p: FrameProps) {
     <div className={`app app--frame${deep ? " app--deep" : ""}${p.typing ? " app--typing" : ""}${listTab ? " app--list" : ""}`} data-tab={tab}>
       {wide && <Rail current={tab} hashOf={p.hashOf} onTab={p.onTab} badges={p.badges} keyLabel={p.keyLabel} now={p.now} usageKey={p.usageKey} onSearch={p.onSearch} onError={p.onError} />}
       <main className="chat" ref={p.mainRef}>
-        {(!wide || deep) && (
+        {(!wide || deep) && !p.bare && (
           <header className={`topbar${!wide ? " topbar--tools" : ""}`}>
             {deep ? <BackButton onBack={p.onBack} /> : <span className="topbar__new" aria-hidden="true" />}
             <h1 className="topbar__title">
@@ -284,6 +303,21 @@ export function App() {
   const [needLogin, setNeedLogin] = useState(false);
   const [pending, setPending] = useState<Approval[]>([]);
   const [sessions, setSessions] = useState<CcSession[]>([]);
+  // 작업실(U41): 호스트·터미널·세션 목록을 한 번이라도 받았나, 떠 있는 터미널 창, 새 세션 창
+  const [hosts, setHosts] = useState<CcHost[]>([]);
+  const [ccLoaded, setCcLoaded] = useState(false);
+  const [shells, setShells] = useState<HostShells[]>([]);
+  const [dock, setDock] = useState<Dock | null>(null);
+  const [dockMin, setDockMin] = useState(false);
+  const [newSession, setNewSession] = useState(false);
+  /** 작업실 화면을 다시 읽게 하는 신호(세션·승인·메모 이벤트) */
+  const [ccKey, setCcKey] = useState(0);
+  /** 보고 있는 세션에 cc.opencode_updated 가 오면 오른다 */
+  const [ocKey, setOcKey] = useState(0);
+  /** 새 시안·새 판(drafts.updated) */
+  const [draftsKey, setDraftsKey] = useState(0);
+  /** 맡긴 일 목록·화면(tasks.*) */
+  const [tasksKey, setTasksKey] = useState(0);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [googleReconnect, setGoogleReconnect] = useState(false);
   const [usageKey, setUsageKey] = useState(0);
@@ -351,12 +385,57 @@ export function App() {
   }, []);
 
   // 배지 자료: 기다리는 승인 · 코드 세션 · Google 다시 연결 · 지난 대화(⌘K)
-  const loadPending = useCallback(() => void api.approvals("pending").then(setPending).catch(handleError), [handleError]);
-  const loadSessions = useCallback(() => void api.ccSessions().then((d) => setSessions(d.sessions)).catch(() => {}), []);
+  /** 화면 안 알림 토스트(live-toasts.ts): 지금 보는 세션은 빼고, 누르면 그 자리로 */
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+  const viewing = useCallback((): Viewing => {
+    const r = routeRef.current;
+    return { session: r.view === "session" ? { host: r.host, sessionId: r.sessionId } : null, momoChat: false };
+  }, []);
+  const showLive = useCallback((t: LiveToast | null) => {
+    if (!t || document.visibilityState !== "visible") return;
+    toast(t.title, { body: t.body, tone: t.tone, key: t.key, timeout: 12_000, onClick: () => (location.hash = t.href) });
+  }, []);
+  /** 이미 본 기다리는 승인(새로 생긴 것만 토스트) — 처음 읽기 전엔 null */
+  const knownPending = useRef<Set<string> | null>(null);
+  const loadPending = useCallback(
+    (announce = false) =>
+      void api
+        .approvals("pending")
+        .then((list) => {
+          setPending(list);
+          const known = knownPending.current;
+          knownPending.current = new Set(list.map((a) => a.id));
+          if (announce && known) for (const a of list) if (!known.has(a.id)) showLive(approvalToast(a, viewing()));
+        })
+        .catch(handleError),
+    [handleError, showLive, viewing],
+  );
+  const loadSessions = useCallback(
+    () =>
+      void api
+        .ccSessions()
+        .then((d) => {
+          setSessions(d.sessions);
+          setHosts(d.hosts);
+          setCcLoaded(true);
+        })
+        .catch(() => {}),
+    [],
+  );
+  const loadShells = useCallback(
+    () =>
+      void api
+        .shells()
+        .then((d) => setShells(d.hosts))
+        .catch(() => {}),
+    [],
+  );
   const loadThreads = useCallback(() => void api.threads().then(setThreads).catch(() => {}), []);
   useEffect(() => {
     loadPending();
     loadSessions();
+    loadShells();
     loadThreads();
     void api
       .status()
@@ -366,26 +445,50 @@ export function App() {
       .settings()
       .then((s) => setGoogleReconnect(!!s.google?.needsReconnect))
       .catch(() => {});
-  }, [loadPending, loadSessions, loadThreads]);
+  }, [loadPending, loadSessions, loadShells, loadThreads]);
   const bumpChat = useCallback(() => setChatSignal((n) => n + 1), []);
   useEffect(() => {
     const conn = new EventsConnection(
       "/api/events",
       {
-        "approval.created": () => {
-          loadPending();
+        "approval.created": (_ev, info) => {
+          loadPending(!info.replay);
           bumpChat();
+          setCcKey((k) => k + 1);
         },
         "approval.updated": () => {
           loadPending();
           bumpChat();
+          setCcKey((k) => k + 1);
         },
         "chat.turn_started": bumpChat,
         "chat.turn_completed": bumpChat,
         "chat.thread_created": loadThreads,
         "chat.thread_updated": loadThreads,
-        "cc.session_updated": loadSessions,
-        "cc.host_updated": loadSessions,
+        "cc.session_updated": (ev, info) => {
+          loadSessions();
+          setCcKey((k) => k + 1);
+          if (info.replay) return;
+          const d = JSON.parse(ev.data as string) as { host?: string; sessionId?: string; state?: string; prevState?: string | null };
+          const s = sessionsRef.current.find((x) => x.host === d.host && x.sessionId === d.sessionId);
+          showLive(sessionToast(d, s, viewing()));
+        },
+        "cc.host_updated": () => {
+          loadSessions();
+          setCcKey((k) => k + 1);
+        },
+        // 세션 메모(메모 탭·목록 메모 수)
+        "cc.notes_updated": () => setCcKey((k) => k + 1),
+        "cc.opencode_updated": (ev) => {
+          const d = JSON.parse(ev.data as string) as { host?: string; sessionId?: string };
+          const r = routeRef.current;
+          if (r.view === "session" && r.host === d.host && r.sessionId === d.sessionId) setOcKey((k) => k + 1);
+        },
+        "cc.shells_changed": loadShells,
+        "drafts.updated": () => setDraftsKey((k) => k + 1),
+        "tasks.updated": () => setTasksKey((k) => k + 1),
+        "tasks.script_updated": () => setTasksKey((k) => k + 1),
+        "tasks.master": () => setTasksKey((k) => k + 1),
         "cc.usage_updated": () => setUsageKey((k) => k + 1),
         // 들은 것 탭: 대화 카드 · 안 칸 자료(자막은 몇 초마다 와도 이 화면이 열려 있을 때만 받는다)
         "talk.card_updated": () => heardEvent("talk"),
@@ -398,8 +501,10 @@ export function App() {
       },
       {
         onReopen: () => {
-          loadPending();
+          loadPending(true);
           loadSessions();
+          loadShells();
+          setCcKey((k) => k + 1);
           bumpChat();
           setUsageKey((k) => k + 1);
           heardEvent("all");
@@ -421,7 +526,7 @@ export function App() {
       conn.stop();
       setGlobalConnection(null);
     };
-  }, [loadPending, loadSessions, loadThreads, bumpChat]);
+  }, [loadPending, loadSessions, loadShells, loadThreads, bumpChat, showLive, viewing]);
 
   // ⌘K·Ctrl+K: 어디서나 찾기 창(터미널 안 Ctrl+K 는 셸 것)
   useEffect(() => {
@@ -436,25 +541,89 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [palette, loadThreads]);
 
-  const badges = useMemo(() => {
-    const bySession = new Map<string, number>();
-    for (const a of pending) {
-      const pl = a.payload as { host?: string; sessionId?: string } | undefined;
-      if (a.source === "cc" && pl?.host && pl.sessionId) bySession.set(`${pl.host}/${pl.sessionId}`, (bySession.get(`${pl.host}/${pl.sessionId}`) ?? 0) + 1);
-    }
-    return spaceBadges(pending, sessions, bySession, { unread: 0, g2Off: false, newBuild: !!newer, googleReconnect });
-  }, [pending, sessions, newer, googleReconnect]);
+  // 기다리는 승인을 세션별로 센다(세션 줄 「답하기」·배지)
+  const bySession = useMemo(() => countMarks(pending, new Set(sessions.map(sessionKey)), new Set()).bySession, [pending, sessions]);
+  const badges = useMemo(
+    () => spaceBadges(pending, sessions, bySession, { unread: 0, g2Off: false, newBuild: !!newer, googleReconnect }),
+    [pending, sessions, bySession, newer, googleReconnect],
+  );
 
   const keyLabel = useMemo(paletteKeyLabel, []);
   const paletteItems = useMemo(
-    () => [...convItems(threads, now), ...sessionItems(sessions, new Map()), ...screenItems(), ...actionList(false)],
-    [threads, sessions, now],
+    () => [...convItems(threads, now), ...sessionItems(sessions, bySession), ...screenItems(), ...actionList(hosts.some((h) => h.connected))],
+    [threads, sessions, bySession, hosts, now],
   );
   const onPaletteAction = useCallback((a: PaletteAction) => {
     if (a.type === "thread") openChatSheet({ threadId: a.id, context: askContext(routeRef.current) });
+    else if (a.type === "newSession") setNewSession(true);
   }, []);
   const hashOf = useCallback((t: TabId) => tabLinkHash(t, tab, tabMem), [tab, tabMem]);
   const listTab = sideNavOf(route);
+
+  // 작업실(U41 — workshop.tsx): 터미널 창 열기·닫기·끄기, 세션 상황 새로 받기
+  const openShell = useCallback((host: string, shellId: string, fromSession?: string) => {
+    setDockMin(false);
+    setDock((d) => (d && shellId !== "new" && d.host === host && d.shellId === shellId ? d : { host, shellId, fromSession: fromSession ?? null, seq: Date.now() }));
+  }, []);
+  const closeShell = useCallback(() => {
+    setDock(null);
+    setTimeout(loadShells, 600);
+  }, [loadShells]);
+  const killShell = useCallback(
+    (host: string, shellId: string) => {
+      setDock((d) => (d?.host === host && d.shellId === shellId ? null : d));
+      api
+        .shellKill(host, shellId)
+        .then(() => setTimeout(loadShells, 300))
+        .catch(handleError);
+    },
+    [loadShells, handleError],
+  );
+  const refreshCc = useCallback(async () => {
+    try {
+      const r = await api.ccRefresh();
+      const m = refreshMessage(r);
+      toast(m.title, { tone: m.tone, ...(m.body ? { body: m.body } : {}), timeout: m.body ? 6000 : 2500 });
+      setTimeout(() => {
+        loadSessions();
+        setCcKey((k) => k + 1);
+      }, 1000);
+    } catch (e) {
+      if (e instanceof AuthError) handleError(e);
+      else toast("새로 받지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+    }
+  }, [loadSessions, handleError]);
+  const wsPane = workshopPane(route);
+  const tasks = useTaskList(tasksKey, wsPane?.kind === "aside", handleError);
+  const wsData: WorkshopData = {
+    sessions,
+    hosts,
+    shells,
+    pending,
+    pendingBySession: bySession,
+    loaded: ccLoaded,
+    dockShell: dock,
+    ccDot: badges.ccError,
+  };
+  const wsAct: WorkshopActions = {
+    onNewSession: () => {
+      setPhoneList(false);
+      setNewSession(true);
+    },
+    onRefresh: refreshCc,
+    onReload: () => {
+      loadSessions();
+      setCcKey((k) => k + 1);
+    },
+    onOpenShell: openShell,
+    onKillShell: killShell,
+    onApprovalChange: () => loadPending(),
+    onError: handleError,
+  };
+  const sideList = listTab === "workshop" ? workshopSideList({ pane: wsPane, data: wsData, now, act: wsAct, tasks }) : undefined;
+  const screen = wsPane ? (
+    <WorkshopScreen pane={wsPane} wide={wide} data={wsData} now={now} refreshKey={ccKey} ocKey={ocKey} draftsKey={draftsKey} tasks={tasks} tasksKey={tasksKey} onBack={back} act={wsAct} />
+  ) : undefined;
 
   const notice =
     needLogin || newer ? (
@@ -495,7 +664,7 @@ export function App() {
     ) : null;
 
   return (
-    <>
+    <SessionsContext.Provider value={sessions}>
       <Frame
         route={route}
         wide={wide}
@@ -517,11 +686,15 @@ export function App() {
         onError={handleError}
         notice={notice}
         mainRef={mainRef}
-      />
+        bare={workshopBare(wsPane, wide)}
+        sideList={sideList}
+      >
+        {screen}
+      </Frame>
       <ToastHost />
       {!wide && listTab && (
         <Sheet open={phoneList} onClose={() => setPhoneList(false)} title={`${tabLabel(listTab)} 목록`}>
-          {phoneList && <SideNav tab={listTab} />}
+          {phoneList && <SideNav tab={listTab}>{listTab === "workshop" ? sideList : undefined}</SideNav>}
         </Sheet>
       )}
       {!wide && (
@@ -539,7 +712,35 @@ export function App() {
         />
       )}
       <CommandPalette open={palette} items={paletteItems} onClose={() => setPalette(false)} onAction={onPaletteAction} />
-      <ChatSheetHost signal={chatSignal} googleBroken={googleReconnect} agentMissing={agentMissing} onChanged={loadThreads} onApprovalChange={loadPending} onError={handleError} />
-    </>
+      <ChatSheetHost signal={chatSignal} googleBroken={googleReconnect} agentMissing={agentMissing} onChanged={loadThreads} onApprovalChange={() => loadPending()} onError={handleError} />
+      {newSession && (
+        <NewSessionSheet
+          hosts={hosts.filter((h) => h.connected)}
+          onClose={() => setNewSession(false)}
+          onStarted={(host, sessionId) => {
+            setNewSession(false);
+            loadSessions();
+            setCcKey((k) => k + 1);
+            // 결과는 시트가 토스트로 알린다
+            if (sessionId) location.hash = sessionHash({ host, sessionId });
+          }}
+          onError={handleError}
+        />
+      )}
+      {dock && (
+        <ShellDock
+          dock={dock}
+          minimized={dockMin}
+          onMinimize={() => setDockMin(true)}
+          onRestore={() => setDockMin(false)}
+          onClose={closeShell}
+          onShellId={(id) => {
+            setDock((d) => d && { ...d, shellId: id });
+            setTimeout(loadShells, 300);
+          }}
+          onError={handleError}
+        />
+      )}
+    </SessionsContext.Provider>
   );
 }

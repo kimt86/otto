@@ -1,0 +1,86 @@
+// 세션 화면 「터미널」 탭(설계서 §5.4·그림 10): 세션 폴더에서 새로 여는 셸(Claude 화면이 아님). 기존 xterm 셸 부품(shell-view.tsx)을 그대로 쓴다.
+// 처음엔 「터미널 열기」를 눌러야 연다(셸을 맥에 띄우는 일이라). 연 셸은 세션마다 기억해 탭을 오가도 이어 붙는다(셸은 맥에 남음).
+// 「창으로 띄우기」는 같은 셸을 떠 있는 터미널 창(shell-dock.tsx)으로 연다 — 떠 있는 창도 그대로 쓸 수 있다.
+import { lazy, Suspense, useState } from "react";
+import { Button, Empty } from "../ui/index.ts";
+
+const ShellView = lazy(() => import("../shell-view.tsx").then((m) => ({ default: m.ShellView })));
+
+/** 세션 키 → 그 세션 탭에서 연 셸 ID(이 앱을 띄운 동안만) */
+const tabShells = new Map<string, string>();
+
+export function TerminalTab({
+  host,
+  sessionId,
+  blocked,
+  onBackToChat,
+  onPopOut,
+  onError,
+}: {
+  host: string;
+  sessionId: string;
+  /** 열 수 없는 까닭(끝남·보기 전용·relay 끊김) */
+  blocked: string | null;
+  onBackToChat: () => void;
+  /** 떠 있는 창으로(셸 ID — "new" 면 새로) */
+  onPopOut: (shellId: string) => void;
+  onError: (e: unknown) => void;
+}) {
+  const key = `${host}/${sessionId}`;
+  const [shellId, setShellId] = useState<string | null>(() => tabShells.get(key) ?? null);
+
+  if (blocked)
+    return (
+      <div className="ccs-term ccs-term--empty">
+        <Empty icon="terminal" title="터미널을 열 수 없습니다">
+          {blocked}
+        </Empty>
+      </div>
+    );
+  if (shellId === null)
+    return (
+      <div className="ccs-term ccs-term--empty">
+        <Empty
+          icon="terminal"
+          title="터미널"
+          actions={
+            <Button variant="primary" icon="terminal" onClick={() => setShellId("new")}>
+              터미널 열기
+            </Button>
+          }
+        >
+          세션 폴더에서 새 셸을 엽니다(Claude 화면이 아닙니다). 셸은 맥에 남아 탭을 오가도 이어집니다.
+        </Empty>
+      </div>
+    );
+  return (
+    <div className="ccs-term">
+      <Suspense fallback={<div className="conversation term" />}>
+        <ShellView
+          host={host}
+          shellId={shellId}
+          fromSession={sessionId}
+          hidden={false}
+          onShellId={(id) => {
+            tabShells.set(key, id);
+            setShellId(id);
+          }}
+          onMinimize={onBackToChat}
+          controls={
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="external"
+              title="떠 있는 창으로 띄우기"
+              onClick={() => {
+                onPopOut(shellId);
+                onBackToChat();
+              }}
+            />
+          }
+          onError={onError}
+        />
+      </Suspense>
+    </div>
+  );
+}
