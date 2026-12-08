@@ -30,6 +30,7 @@ import { allProjects, projectHash } from "./projects/room-model.ts";
 import { workshopBare, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
 import { coreHandlers, relayCore } from "./heard/core-events.ts";
+import { dataHandlers, joinHandlers, relayData } from "./live-data.ts";
 import { TodayScreen } from "./today/today-view.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsList, RecordsSpace } from "./records/space.tsx";
@@ -513,9 +514,11 @@ export function App() {
   useEffect(() => {
     // 들은 것 첫 화면·대화 상세·대화 시트가 받는 이벤트(명령 결과·회의록 권함·후보함 — U44)는 window "otto:core" 로 알린다
     const core = coreHandlers((e) => relayCore(e));
+    // 열린 오늘·계획·기록 화면이 다시 읽는 자료 변경(G3-2)은 window "otto:data" 로(replay 는 빼고)
+    const data = dataHandlers((e) => relayData(e));
     const conn = new EventsConnection(
       "/api/events",
-      {
+      joinHandlers({
         ...core,
         "approval.created": (_ev, info) => {
           loadPending(!info.replay);
@@ -573,7 +576,7 @@ export function App() {
         "g2.conversation_closed": () => heardEvent("pane"),
         "g2.conversation_judged": () => heardEvent("pane"),
         "g2.suggestion": () => heardEvent("pane"),
-      },
+      }, data),
       {
         onReopen: () => {
           loadPending(true);

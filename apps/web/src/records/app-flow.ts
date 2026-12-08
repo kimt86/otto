@@ -1,9 +1,10 @@
 // 앱 화면(가계부·일기·캘린더·메모 — U37b)이 같이 쓰는 데이터 흐름: 한 번에 읽기 · 저장(새 기록 POST / 있던 기록은 바뀐 칸만 PATCH) · 읽기 훅.
 // 모모는 앱마다 useAppFile(구글 시트 찾기·캐시)이었다. OTTO 는 기록 원본이 DB 한 곳이라 GET /api/records/:app 한 번이면 된다.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthError } from "../api.ts";
 import { createRecord, missing, saveChanged, tidy } from "./col-form.tsx";
-import { errText } from "./kit.tsx";
+import { editing, errText } from "./kit.tsx";
+import { liveRefresh, recordsEventFor, RECORDS_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { colsOf, rowOf, type Col, type Row, type Values } from "./model.ts";
 import { recordsApi, type RecordAppInfo } from "./records-api.ts";
 import { useRecordDelete } from "./record-delete.tsx";
@@ -53,7 +54,27 @@ export function useAppRows(info: RecordAppInfo, onError: (e: unknown) => void) {
   useEffect(() => {
     void reload();
   }, [reload]);
+  useRecordsLive(info.app, reload);
   return { rows, error, reading, reload };
+}
+
+/**
+ * 열린 기록 앱 화면이 core 변경 이벤트에 다시 읽기(G3-2): records.changed 는 이 앱일 때만, records.line 은 이 앱에 넣었거나 되돌렸을 때.
+ * 고치는 중인 입력 창(양식 시트·문서 편집 — data-nl-editing)이 열려 있으면 닫힐 때까지 미룬다(쓰던 글을 덮지 않게).
+ */
+export function useRecordsLive(app: string, reload: () => unknown): void {
+  const run = useRef(reload);
+  run.current = reload;
+  useEffect(() => {
+    const r = recordsLive({ app, reload: () => run.current() });
+    return () => r.stop();
+  }, [app]);
+}
+
+/** useRecordsLive 의 몸(시험이 가짜 이벤트·타이머로 부른다). 돌아오기는 화면마다 useReloadOnReturn 이 따로 한다 */
+export function recordsLive(o: { app: string; reload: () => unknown; busy?: () => boolean } & Pick<LiveOptions, "target" | "setTimer" | "clearTimer" | "wait">): LiveRefresh {
+  const { app, reload, busy = editing, ...rest } = o;
+  return liveRefresh({ ...rest, types: RECORDS_LIVE, match: (e) => recordsEventFor(app, e), busy, run: reload, visibility: null });
 }
 
 /** 밀어 지우기(6초 되돌리기) — 앱 화면마다 같은 모양 */

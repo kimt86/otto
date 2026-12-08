@@ -36,6 +36,7 @@ import {
   withSuggestions,
   type OpenKeys,
 } from "./today-model.ts";
+import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import "./home.css";
 
 /** 오늘 화면을 다시 받는 간격 */
@@ -388,9 +389,9 @@ export function todayLoader(
   o: { seq: { current: number }; onView: (v: TodayView) => void; onError: (e: unknown) => void },
 ) {
   let pick: BriefingKind | null = null;
-  const reload = () => {
+  const reload = (): Promise<void> => {
     const n = ++o.seq.current;
-    api
+    return api
       .today(pick ?? undefined)
       .then((v) => {
         if (n !== o.seq.current) return;
@@ -402,9 +403,32 @@ export function todayLoader(
     reload,
     swap(k: BriefingKind | null) {
       pick = k;
-      reload();
+      void reload();
     },
   };
+}
+
+/**
+ * 열린 오늘 화면이 core 변경 이벤트(G3-2 — 할 일·목표·기록·후보·「오토야」 결과)와 돌아오기에 다시 읽기:
+ * 한 장(/api/today — 오늘 할 일 목록이 든다)과 펼쳐 둔 후보함·지난 할 일. 누르는 중(넣기·체크·후보 넣기)이면 끝난 뒤로 미룬다 —
+ * 단추 일은 끝나면 스스로 다시 읽고, 늦게 온 옛 응답은 todayLoader 의 seq 가 버린다.
+ */
+export function todayLive(
+  o: { reload: () => unknown; tact: Pick<TodoActions, "loadCandidates" | "loadDone">; open: () => OpenKeys; pane: () => TodoPane } & Pick<LiveOptions, "target" | "visibility" | "setTimer" | "clearTimer" | "wait">,
+): LiveRefresh {
+  const { reload, tact, open, pane, ...rest } = o;
+  return liveRefresh({
+    ...rest,
+    types: TODAY_LIVE,
+    busy: () => {
+      const p = pane();
+      return p.busy !== null || p.candBusy !== null;
+    },
+    run: () => {
+      const keys = open();
+      return Promise.all([reload(), keys.has(CAND_KEY) ? tact.loadCandidates() : null, keys.has(DONE_KEY) ? tact.loadDone() : null]);
+    },
+  });
 }
 
 /** 지난번 받은 한 장(탭을 다시 열면 이것을 먼저 그린다) */
@@ -437,8 +461,8 @@ export function TodayScreen({ onError = () => {}, api = todayApi, apis = default
   const reload = loader.reload;
 
   useEffect(() => {
-    reload();
-    const t = setInterval(reload, TODAY_REFRESH_MS);
+    void reload();
+    const t = setInterval(() => void reload(), TODAY_REFRESH_MS);
     return () => clearInterval(t);
   }, [reload]);
 
@@ -490,6 +514,16 @@ export function TodayScreen({ onError = () => {}, api = todayApi, apis = default
     if (!doneOpen) return;
     void tact.loadDone();
   }, [doneOpen, tact]);
+
+  // 열려 있는 동안 core 변경 이벤트·돌아오기에 다시 읽기(G3-2)
+  const openRef = useRef(open);
+  openRef.current = open;
+  const paneRef = useRef(pane);
+  paneRef.current = pane;
+  useEffect(() => {
+    const r = todayLive({ reload, tact, open: () => openRef.current, pane: () => paneRef.current });
+    return () => r.stop();
+  }, [reload, tact]);
 
   if (!view) return <p className="today-muted today-pad">오늘을 불러오는 중…</p>;
   return <TodayBody view={view} open={open} act={act} pane={pane} tact={tact} />;
