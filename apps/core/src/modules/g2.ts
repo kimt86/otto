@@ -169,7 +169,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
           ? [
               recallSource({ repo, ownerName: cfg.ownerName, facts: { recall: (text: string, limit?: number) => agent?.facts.recall(text, limit) ?? [] }, ask: askG2 }),
               keypointSource({ ask: askG2 }),
-              ...(!off(env.OTTO_G2_PERSON) ? [personSource({ repo, ask: askG2 })] : []),
+              ...(!off(env.OTTO_G2_PERSON) ? [personSource({ repo, ownerName: cfg.ownerName, ask: askG2 })] : []),
               infoSource({
                 find: makeFinder({
                   ownerName: cfg.ownerName,

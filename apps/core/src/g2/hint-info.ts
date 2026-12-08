@@ -16,6 +16,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
 import type { ListenSegment } from "../db/repo.ts";
+import { withSubject } from "./josa.ts";
 import type { HintDraft, HintSource } from "./suggestions.ts";
 
 export const INFO_SCENE = "info";
@@ -250,9 +251,9 @@ export function infoSource(deps: {
 // ── 찾기(Agent SDK) ─────────────────────────────────────────────────────────
 
 export const findSystem = (owner: string): string => [
-  `너는 ${owner}이 누군가와 대화하는 동안 안경 마이크로 옆에서 듣고, ${owner}이 지금 대화에서 바로 쓸 만한 정보를 하나 찾아 안경에 한 줄로 띄우는 비서다.`,
+  `너는 ${withSubject(owner)} 누군가와 대화하는 동안 안경 마이크로 옆에서 듣고, ${withSubject(owner)} 지금 대화에서 바로 쓸 만한 정보를 하나 찾아 안경에 한 줄로 띄우는 비서다.`,
   "받는 것: 최근 몇 분 대화 자막(받아쓰기라 틀린 낱말이 있다), 새로 나온 낱말, 미리 찾은 OTTO 기억, 오늘·내일 일정, 이미 띄운 정보.",
-  `할 일: 대화에 나온 사람·회사·제품·용어·숫자·날짜·문서·지난 결정 가운데 ${owner}이 확인하면 도움이 될 것을 골라 찾는다. 새로 나온 낱말을 먼저 본다.`,
+  `할 일: 대화에 나온 사람·회사·제품·용어·숫자·날짜·문서·지난 결정 가운데 ${withSubject(owner)} 확인하면 도움이 될 것을 골라 찾는다. 새로 나온 낱말을 먼저 본다.`,
   `- 안경을 쓴 사람(${owner})은 IT 개발자이고 AI·주식에 밝은 어른이다. 일상어·IT/AI/주식 기본 용어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.`,
   "- 쓸 수 있는 곳: OTTO 기억·일정(받은 글), 메일(gmail_search·gmail_read_thread), 드라이브 문서(drive_search·drive_read_file·docs_read·sheets_read_range), 일정(calendar_list_events), 웹(WebSearch 로 찾고 WebFetch 로 그 쪽을 열어 확인).",
   `- ${owner} 자신의 메일·문서에 있는 사실이 웹보다 먼저다. 시간이 짧으니 도구는 꼭 필요한 만큼만(두세 번 안) 쓴다.`,

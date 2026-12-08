@@ -1,7 +1,7 @@
 // 힌트 장면 「사람이 처음 불릴 때 그 사람과의 지난 약속」(scene "person", research/2026-11-04-힌트-쓸모-다시/조사.md 3장 후보 8, 지시문-새장면.md 2):
 // 한 대화에서 호칭(형·엄마·팀장님·○○ 씨 …)이 처음 나온 문장이면, 최근 30일 대화 정리에서 그 호칭이 나온 아직 안 지난 약속 하나를
 // 안경에 「형(10/26): 온수 매트 가져다주기로 함」 꼴로 띄운다.
-//   - 호칭: 코드 상수(사용자 가족·회사 말투 위주). 짧은 호칭(형·엄마 …)은 앞이 한글이 아니고 뒤가 조사·끝일 때만(「형태」「유형」을 막음).
+//   - 호칭: 코드 상수(안경 주인의 가족·회사 말투 위주). 짧은 호칭(형·엄마 …)은 앞이 한글이 아니고 뒤가 조사·끝일 때만(「형태」「유형」을 막음).
 //     「자기」는 부르는 꼴(「자기야」)만. 「○○ 씨」는 이름 2~3자 + 씨(날씨·솜씨 같은 낱말은 뺌).
 //   - 화자 번호로 사람을 가리지 않는다(NOTES 함정 — Soniox 화자 번호로는 누구인지 모름). 호칭 글만 본다.
 //   - 찾기: 최근 PERSON_LOOKBACK_MS 정리(지금 대화가 든 묶음 빼기) 가운데 record.with·people 에 호칭이 있으면 그 정리의 할 일(who=me)·상대 약속(theirs) 모두,
@@ -11,6 +11,7 @@
 import type { ListenSegment, Repo } from "../db/repo.ts";
 import { kstDate } from "../calendar-pick.ts";
 import { maskForAi, readInsights } from "../talk-insights.ts";
+import { withSubject } from "./josa.ts";
 import type { HintDraft, HintSource, SourceCtx } from "./suggestions.ts";
 
 export const PERSON_SCENE = "person";
@@ -91,7 +92,7 @@ export interface PersonPromise {
   /** 정리 날짜 M/D */
   day: string;
   text: string;
-  /** me 사용자 할 일 · their 상대가 하기로 한 것 */
+  /** me 안경 주인 할 일 · their 상대가 하기로 한 것 */
   side: "me" | "their";
   /** 같은 것 막기 key */
   id: string;
@@ -145,10 +146,10 @@ export const PERSON_SYSTEM = [
   "받아쓰기는 음성 인식이라 틀린 글자가 있을 수 있다.",
 ].join("\n");
 
-export function personPrompt(h: Honorific, sentence: string, p: PersonPromise): string {
+export function personPrompt(h: Honorific, sentence: string, p: PersonPromise, owner = "사용자"): string {
   return `지금 말: ${maskForAi(sentence)}
 호칭: ${h.said}
-지난 기록(${p.day}, ${p.side === "me" ? "사용자이 하기로 한 것" : "상대가 하기로 한 것"}): ${maskForAi(p.text)}
+지난 기록(${p.day}, ${p.side === "me" ? `${withSubject(owner)} 하기로 한 것` : "상대가 하기로 한 것"}): ${maskForAi(p.text)}
 
 지금 말의 「${h.said}」가 지난 기록의 그 사람일 수 있으면 yes, 확실히 다른 사람이거나 사람을 부른 말이 아니면(예: 「형태」 같은 다른 낱말, 남의 집 이야기) no.
 JSON 한 줄로만 답한다: {"same": "yes" | "no"}`;
@@ -170,6 +171,8 @@ export interface PersonDeps {
   repo: Pick<Repo, "listTalkSummaries">;
   /** 가벼운 모델 한 번(선택). 없으면 묻지 않고 띄운다 */
   ask?: ((system: string, prompt: string) => Promise<string>) | null;
+  /** 안경 주인 이름(cfg.ownerName — OTTO_OWNER_NAME). 없으면 「사용자」 */
+  ownerName?: string;
   now?: () => number;
 }
 
@@ -204,7 +207,7 @@ export function personSource(deps: PersonDeps): HintSource {
         const p = personPromises(deps.repo, h, seg.conversationId, now)[0];
         if (!p) continue;
         if (deps.ask) {
-          const same = parsePerson(await deps.ask(PERSON_SYSTEM, personPrompt(h, seg.text, p)));
+          const same = parsePerson(await deps.ask(PERSON_SYSTEM, personPrompt(h, seg.text, p, deps.ownerName ?? "사용자")));
           if (same === false) {
             ctx.log(`person: ${p.id} — 다른 사람으로 봄(문장 ${seg.id})`);
             continue;

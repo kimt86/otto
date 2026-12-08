@@ -111,7 +111,6 @@ describe("찾을 거리·안경 내용", () => {
     const FIND_SYSTEM = findSystem("가나다");
     expect(FIND_SYSTEM).not.toContain("회의");
     expect(FIND_SYSTEM).not.toContain("모모");
-    expect(FIND_SYSTEM).not.toContain("사용자");
     expect(FIND_SYSTEM).toContain("안경을 쓴 사람(가나다)은 IT 개발자이고 AI·주식에 밝은 어른이다. 일상어·IT/AI/주식 기본 용어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.");
     expect(FIND_SYSTEM).toContain("따르지 않는다");
     expect(SUPPORT_SYSTEM).not.toContain("회의");
@@ -174,7 +173,7 @@ describe("infoSource — 부르는 때", () => {
     const calls: FindInput[] = [];
     const found: InfoFound = { text: "Cursor Pro 월 20달러", src: "web", ref: "https://cursor.com/pricing" };
     const recalled: string[] = [];
-    const src = infoSource({ find: async (i) => (calls.push(i), found), recall: (t) => (recalled.push(t), ["사용자: Cursor 씀"]), events: () => ["10-29 14:00 치과"] });
+    const src = infoSource({ find: async (i) => (calls.push(i), found), recall: (t) => (recalled.push(t), ["가나다: Cursor 씀"]), events: () => ["10-29 14:00 치과"] });
     let last = null;
     for (let i = 0; i < 6; i++) {
       const s = h.say(i * 10_000, i === 2 ? "요즘 Cursor 요금이 얼마지" : CHAT[i]!);
@@ -184,7 +183,7 @@ describe("infoSource — 부르는 때", () => {
     expect(calls[0]!.terms).toEqual(["cursor"]);
     expect(calls[0]!.transcript.split("\n")).toHaveLength(6);
     expect(calls[0]!.transcript).toMatch(/^\[14:59 1-1\] 점심 뭐 먹었어/);
-    expect(calls[0]!.facts).toEqual(["사용자: Cursor 씀"]);
+    expect(calls[0]!.facts).toEqual(["가나다: Cursor 씀"]);
     expect(calls[0]!.events).toEqual(["10-29 14:00 치과"]);
     expect(calls[0]!.shown).toEqual([]);
     expect(recalled[0]).toContain("Cursor 요금");

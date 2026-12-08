@@ -21,7 +21,7 @@
       const b = new FakeBridge();
       b.instant = true;
       globalThis.__momoBridge = b;
-      globalThis.__momoServer = q.get("core") || "ws://127.0.0.1:9/none";
+      globalThis.__ottoServer = q.get("core") || "ws://127.0.0.1:9/none";
       globalThis.__momoFake = b;
       await import("/src/main.ts");
       // 글라스: 연결됨·착용, 소리 조각을 0.1초마다

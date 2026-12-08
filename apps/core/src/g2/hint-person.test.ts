@@ -132,6 +132,11 @@ describe("사람 약속 장면", () => {
     expect(await no.onSegment(ctx(now), seg(conv, "친구 형이 그러는데", now()))).toBeNull();
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain("온수 매트");
+    expect(asked[0]).toContain("사용자가 하기로 한 것");
+    const mine: string[] = [];
+    const named = personSource({ repo, ownerName: "가나다", ask: async (_s, p) => (mine.push(p), '{"same": "no"}') });
+    await named.onSegment(ctx(now), seg(conv, "형 잘 지냈어?", now()));
+    expect(mine[0]).toContain("지난 기록(10/26, 가나다가 하기로 한 것)");
     const yes = personSource({ repo, ask: async () => '{"same": "yes"}' });
     expect((await yes.onSegment(ctx(now), seg(conv, "형 잘 지냈어?", now())))?.title).toBe("형(10/26): 온수 매트 가져다주기");
   });
