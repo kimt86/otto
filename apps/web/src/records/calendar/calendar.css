@@ -1,0 +1,119 @@
+/* 캘린더(U37b) — 앱 색은 --nl-hue(--hue-calendar). 접두사 nlc-. 토큰만 쓴다(직접 색·글자 크기 없음). */
+
+.nlc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.nlc-muted {
+  color: var(--text-3);
+  font-weight: 450;
+}
+.nlc-month {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.nlc-month__label {
+  min-width: 8.5em;
+  text-align: center;
+  font-size: var(--fs-h3);
+  font-variant-numeric: tabular-nums;
+}
+.nlc-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.nlc-wd {
+  padding: 4px 0;
+  text-align: center;
+  color: var(--text-3);
+  font-size: var(--fs-4);
+}
+.nlc-wd--sun {
+  color: var(--red, var(--text-3));
+}
+.nlc-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-lg);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.nlc-day:hover {
+  background: var(--surface-2);
+}
+.nlc-day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.nlc-day--out {
+  color: var(--text-3);
+}
+.nlc-day--today .nlc-day__n {
+  font-weight: 700;
+  color: var(--nl-hue, var(--accent));
+}
+.nlc-day--sel {
+  border-color: var(--nl-hue, var(--accent));
+  background: var(--surface);
+}
+.nlc-day__mark {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--nl-hue, var(--accent));
+}
+.nlc-list__title {
+  margin: 0 0 8px;
+  font-size: var(--fs-3);
+}
+.nlc-events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.nlc-events > li + li {
+  border-top: 1px solid var(--border);
+}
+.nlc-event {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nlc-event:hover {
+  background: var(--surface-2);
+}
+.nlc-event__time {
+  flex: none;
+  min-width: 5.5em;
+  font-variant-numeric: tabular-nums;
+}
+.nlc-event__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}

@@ -5,7 +5,7 @@
 //   넓은 화면 왼쪽 목록은 RecordsList(App 의 SideNav 가 그린다 — 첫 화면에는 없다, side-nav.tsx sideNavOf).
 // 모모에서 뺀 것: 나날로그 구글 연결 안내·연결 상태 줄, 모모 초안(nanalog-view.tsx — 기록 후보는 후보함 kind=record, U27·U28), 나날로그 설정(앱 배치), 유튜브 칸(영상 글은 레지스트리 앱).
 // 화면 강조색은 그 앱 색(--nl-hue). 모양은 records-space.css(nls-·nlh-·nll-) + 홈 틀(heard-home.css 의 .sp·.home__*·.hband).
-import { Suspense, useCallback, useEffect, useMemo, useState, type ComponentType, type CSSProperties, type LazyExoticComponent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType, type CSSProperties, type LazyExoticComponent, type ReactNode } from "react";
 import { AuthError } from "../api.ts";
 import { RECORDS_HASH, tabPathHash } from "../nav.ts";
 import { sayText, type SayPart } from "../talk-lines.ts";
@@ -36,7 +36,12 @@ export interface AppScreenProps {
   onError: (e: unknown) => void;
 }
 /** 앱 이름 → 화면(처음 열 때 받는다 — React.lazy). 뒤 단위(U37b 가계부·일기·캘린더·메모, U38, U39)가 한 줄씩 더한다 */
-export const APP_SCREENS: Record<string, LazyExoticComponent<ComponentType<AppScreenProps>>> = {};
+export const APP_SCREENS: Record<string, LazyExoticComponent<ComponentType<AppScreenProps>>> = {
+  ledger: lazy(() => import("./ledger/ledger-app.tsx")),
+  diary: lazy(() => import("./diary/diary-app.tsx")),
+  calendar: lazy(() => import("./calendar/calendar-app.tsx")),
+  memo: lazy(() => import("./memo/memo-app.tsx")),
+};
 
 /** 앱 한 줄(왼쪽 목록) */
 function AppLink({ a, on }: { a: RecApp; on?: boolean }) {
