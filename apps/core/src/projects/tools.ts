@@ -2,6 +2,7 @@
 // - project_list·cc_projects 는 읽기(read) — 바로.
 // - project_create 는 OTTO 자신의 자료(프로젝트 표)라 direct — 승인 카드 없이 만들고 감사 로그(actor agent)를 남긴다.
 //   바깥(세션·저장소)을 건드리지 않고, 사용자가 방에서 고치거나 보관할 수 있어서(docs/open-items/U20.md).
+//   다만 이미 다른 프로젝트에 붙은 저장소는 옮기지 않고 알려 주기만 한다(옮기기는 다른 프로젝트를 바꾸고 보관까지 하므로 사용자 몫 — 방·API).
 import { z } from "zod";
 import { fail, ottoTool, text, type OttoTool } from "../agent/registry.ts";
 import { formatProjects, ProjectError, type ProjectsService, type ProjectView } from "./service.ts";
@@ -42,7 +43,7 @@ export function projectTools(projects: ProjectsService): OttoTool[] {
     ottoTool({
       kind: "direct",
       name: "project_create",
-      description: "프로젝트를 직접 만든다(kind=manual, 승인 카드 없음 — 사용자가 방에서 고치거나 보관할 수 있다). 같은 이름의 프로젝트가 이미 있으면 만들지 않고 그것을 알려 준다. repos 는 붙일 저장소(host·절대 경로) — 다른 프로젝트에 붙어 있던 저장소는 이쪽으로 옮겨진다.",
+      description: "프로젝트를 직접 만든다(kind=manual, 승인 카드 없음 — 사용자가 방에서 고치거나 보관할 수 있다). 같은 이름의 프로젝트가 이미 있으면 만들지 않고 그것을 알려 준다. repos 는 붙일 저장소(host·절대 경로) — 이미 다른 프로젝트에 붙은 저장소는 옮기지 않고 건너뛰며 어느 프로젝트에 있는지 알려 준다(옮기기는 사용자가 방에서).",
       input: {
         name: z.string().min(1).max(80).describe("프로젝트 이름"),
         repos: z
@@ -55,8 +56,14 @@ export function projectTools(projects: ProjectsService): OttoTool[] {
         const same = projects.find(name);
         if (same && !same.archived_at) return text(`이미 있는 프로젝트예요: ${same.name}(id: ${same.id}) — 새로 만들지 않았어요.`);
         try {
-          const p = projects.create({ name, repos: repos ?? [], by: "otto" });
-          return text(`프로젝트를 만들었어요: ${p.name}(id: ${p.id})${repos?.length ? `, 저장소 ${repos.length}개 붙임` : ""}.`);
+          const taken = (repos ?? []).flatMap((r) => {
+            const owner = projects.repoOwner(r.host, r.path);
+            return owner ? [`${r.host}:${r.path} → ${owner.name}(id: ${owner.id})`] : [];
+          });
+          const p = projects.create({ name, repos: repos ?? [], by: "otto", keepOwned: true });
+          const added = projects.repos(p.id).length;
+          const tail = taken.length ? ` 이미 다른 프로젝트에 붙은 저장소는 옮기지 않았어요(사용자가 방에서 옮길 수 있어요): ${taken.join(", ")}.` : "";
+          return text(`프로젝트를 만들었어요: ${p.name}(id: ${p.id})${added ? `, 저장소 ${added}개 붙임` : ""}.${tail}`);
         } catch (e) {
           if (e instanceof ProjectError) return fail(e.message);
           throw e;

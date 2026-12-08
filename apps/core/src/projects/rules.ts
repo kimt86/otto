@@ -47,6 +47,19 @@ export function underPath(path: string, root: string): boolean {
 }
 
 /**
+ * 얕은 폴더인가: 맨 위(/)·한 칸(/Users 등)·홈(/Users/<이름>, /home/<이름>, /root, /var/root)·홈 바로 아래(~/Projects 등).
+ * 새 pane·터미널의 흔한 기본 폴더라, 이런 저장소 줄이 아래 폴더를 잇게 하면 그 아래 저장소를 모두 삼킨다(U20 고침).
+ * 얕은 줄은 정확히 같은 폴더만 잇고, 워크스페이스 세션의 얕은 폴더는 줄로 붙이지 않는다(projects/service.ts pathRow·observe).
+ * 다른 호스트의 홈은 모르므로 경로 모양으로만 본다.
+ */
+export function isShallowDir(dir: string): boolean {
+  const parts = trim(dir).split("/").filter(Boolean);
+  if (parts.length <= 1) return true;
+  const homeDepth = parts[0] === "Users" || parts[0] === "home" ? 2 : parts[0] === "root" ? 1 : parts[0] === "var" && parts[1] === "root" ? 2 : null;
+  return homeDepth !== null && parts.length <= homeDepth + 1;
+}
+
+/**
  * 세션의 마지막 활동 시각. updatedAt 은 herdr 스냅숏(1분마다)에도 바뀌어 쉬는 세션도 늘 최근이 되므로 쓰지 않는다 —
  * 상태가 바뀐 때·마지막 요청·마지막 답·시작·끝난 때 중 가장 늦은 것.
  */

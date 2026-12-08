@@ -158,4 +158,17 @@ describe("도구 등록(U04 레지스트리)", () => {
     expect(listed.content[0]!.text).toContain("- 블로그 개편 (id: ");
     expect(c.ctx.repo.listApprovals({ limit: 10 })).toHaveLength(0);
   });
+
+  it("project_create 는 다른 프로젝트에 붙은 저장소를 옮기지 않고 알려 주기만 한다", async () => {
+    const c = await start();
+    const reg = c.ctx.services.get("agent")!.tools;
+    const svc = c.ctx.services.get("projects")!;
+    const owner = svc.create({ name: "가짜 기존", by: "user", repos: [{ host: "mbp", path: "/p/taken" }] });
+    const made = await reg.invoke(PROJECTS_GROUP, "project_create", { name: "새 묶음", repos: [{ host: "mbp", path: "/p/taken" }, { host: "mbp", path: "/p/free" }] }, { threadId: "t" });
+    expect(made.isError).toBeUndefined();
+    expect(made.content[0]!.text).toContain("저장소 1개 붙임");
+    expect(made.content[0]!.text).toContain("옮기지 않았어요");
+    expect(made.content[0]!.text).toContain(`mbp:/p/taken → 가짜 기존(id: ${owner.id})`);
+    expect(svc.repos(owner.id).map((r) => r.path)).toEqual(["/p/taken"]);
+  });
 });

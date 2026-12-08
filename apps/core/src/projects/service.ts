@@ -13,7 +13,7 @@ import { docSummaryLines } from "../cc/assist.ts";
 import type { StatusDocReply } from "../cc/hub.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
-import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isMyTurn, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, underPath, type ProjSession } from "./rules.ts";
+import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isMyTurn, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, underPath, type ProjSession } from "./rules.ts";
 
 export type ProjectKind = "repo" | "workspace" | "manual";
 export type ProjectBy = "auto" | "user" | "otto";
@@ -208,19 +208,32 @@ export class ProjectsService {
     return this.db.prepare("SELECT * FROM project_repos").all() as unknown as RepoRow[];
   }
 
-  /** 세션이 속할 저장소 줄(워크스페이스 먼저, 그다음 같은 호스트의 가장 깊은 저장소 폴더) — 만들지 않는다 */
+  /**
+   * 세션이 속할 저장소 줄(워크스페이스 먼저, 그다음 같은 호스트의 가장 깊은 저장소 폴더) — 만들지 않는다.
+   * 워크스페이스 세션의 폴더가 얕으면(홈 등 — 새 pane 의 기본 폴더) 폴더로는 잇지 않고 워크스페이스 이름으로만 잇는다.
+   */
   private match(host: string, root: string | null, ws: string | null, rows = this.allRepos()): { row: RepoRow; via: "workspace" | "path" } | null {
     if (ws) {
       const w = rows.find((r) => r.workspace === ws);
       if (w) return { row: w, via: "workspace" };
+      if (root && isShallowDir(root)) return null;
     }
     const p = root ? this.pathRow(host, root, rows) : null;
     return p ? { row: p, via: "path" } : null;
   }
 
+  /**
+   * 세션 폴더(root)를 잇는 저장소 줄: 같은 호스트에서 root 가 그 폴더와 같거나 그 아래인 가장 깊은 줄.
+   * 얕은 줄(rules isShallowDir — 홈·홈 바로 아래)은 아래 폴더를 잇지 않고 정확히 같은 폴더만, 워크스페이스가 붙은 얕은 줄은 폴더로 잇지 않는다
+   * (윗폴더 세션이 먼저 보여도 아래 저장소를 삼키지 않게 — U20 고침).
+   */
   private pathRow(host: string, root: string, rows = this.allRepos()): RepoRow | null {
     let best: RepoRow | null = null;
-    for (const r of rows) if (r.host === host && underPath(root, r.path) && (!best || r.path.length > best.path.length)) best = r;
+    for (const r of rows) {
+      if (r.host !== host || !underPath(root, r.path)) continue;
+      if (isShallowDir(r.path) && (r.workspace || root !== r.path)) continue;
+      if (!best || r.path.length > best.path.length) best = r;
+    }
     return best;
   }
 
@@ -247,15 +260,16 @@ export class ProjectsService {
     let id: string;
     let changed = false;
     if (!hit) {
-      // 처음 보는 폴더: 워크스페이스가 있으면 그 이름, 없으면 폴더 이름. 폴더를 모르는 워크스페이스 세션은 묶을 줄이 없어 만들지 않는다
-      if (!root) return null;
+      // 처음 보는 폴더: 워크스페이스가 있으면 그 이름, 없으면 폴더 이름. 폴더를 모르는 워크스페이스 세션은 묶을 줄이 없어 만들지 않는다.
+      // 워크스페이스 세션의 폴더가 얕으면(홈 등) 줄로 붙이지 않는다 — 그 워크스페이스의 다른 pane 이 저장소 폴더에서 보일 때 만든다
+      if (!root || (ws && isShallowDir(root))) return null;
       id = this.insert({ name: ws ?? (folderName(root) || root), kind: ws ? "workspace" : "repo", by: "auto", at: iso(now) });
       this.attach(id, s.host, root, ws, now);
       changed = true;
     } else {
       id = hit.row.project_id;
-      if (hit.via === "workspace" && root && !this.pathRow(s.host, root, rows)) {
-        // 같은 워크스페이스의 다른 저장소 — 붙여 둔다(그 저장소의 워크스페이스 없는 세션도 이쪽으로)
+      if (hit.via === "workspace" && root && !isShallowDir(root) && !this.pathRow(s.host, root, rows)) {
+        // 같은 워크스페이스의 다른 저장소 — 붙여 둔다(그 저장소의 워크스페이스 없는 세션도 이쪽으로). 얕은 폴더(홈 등)는 붙이지 않는다
         this.attach(id, s.host, root, ws, now);
         changed = true;
       } else if (hit.via === "path" && ws && !hit.row.workspace) {
@@ -324,17 +338,68 @@ export class ProjectsService {
 
   // ── 사용자·OTTO 가 고치기 ─────────────────────────────
 
-  /** 직접 만들기(kind=manual). repos 는 붙일 저장소(다른 프로젝트에 붙어 있으면 옮긴다) */
-  create(o: { name: string; repos?: { host: string; path: string }[]; goalIds?: string[]; by: "user" | "otto" }): ProjectRow {
+  /**
+   * 직접 만들기(kind=manual). repos 는 붙일 저장소 — 다른 프로젝트에 붙어 있으면 옮긴다(keepOwned 면 옮기지 않고 건너뛴다).
+   * 저장소·목표를 먼저 다 검사하고, 만들기·붙이기는 한 트랜잭션(중간에 실패하면 아무것도 남지 않는다).
+   */
+  create(o: { name: string; repos?: { host: string; path: string }[]; goalIds?: string[]; by: "user" | "otto"; keepOwned?: boolean }): ProjectRow {
     const name = o.name.trim();
     if (!name) throw new ProjectError("프로젝트 이름이 없습니다");
+    const repos = (o.repos ?? []).map((r) => this.normRepo(r));
+    const goals = (o.goalIds ?? []).map((g) => g.trim());
+    if (goals.some((g) => !g)) throw new ProjectError("목표 id 가 없습니다");
     const now = this.now();
-    const id = this.insert({ name, kind: "manual", by: o.by, at: iso(now) });
-    for (const r of o.repos ?? []) this.addRepo(id, r, o.by);
-    for (const g of o.goalIds ?? []) this.setGoalTag(id, g, false);
-    this.d.repo.audit(o.by === "user" ? "me" : "agent", "project.create", id, { name, repos: (o.repos ?? []).length, goals: (o.goalIds ?? []).length });
+    const moved: string[] = [];
+    let id: string;
+    this.db.exec("BEGIN");
+    try {
+      id = this.insert({ name, kind: "manual", by: o.by, at: iso(now) });
+      for (const r of repos) {
+        if (o.keepOwned && this.repoOwner(r.host, r.dir)) continue;
+        const m = this.placeRepo(id, r.host, r.dir, null, now);
+        if (m) moved.push(m);
+      }
+      for (const g of goals) this.setGoalTag(id, g, false);
+      this.d.repo.audit(o.by === "user" ? "me" : "agent", "project.create", id, { name, repos: repos.length, goals: goals.length, movedFrom: moved });
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    for (const m of moved) this.d.bus?.publish("projects.updated", { id: m, why: "repo" });
     this.d.bus?.publish("projects.updated", { id, why: "create" });
     return this.get(id)!;
+  }
+
+  /** 저장소 줄이 붙은 프로젝트(경로는 저장소 폴더로 다듬어 찾는다). 없거나 경로가 틀리면 null */
+  repoOwner(host: string, dir: string): ProjectRow | null {
+    const p = projectRoot(dir.trim());
+    if (!p) return null;
+    const r = this.db.prepare("SELECT project_id FROM project_repos WHERE host = ? AND path = ?").get(host.trim(), p) as { project_id: string } | undefined;
+    return r ? this.get(r.project_id) : null;
+  }
+
+  /** 붙일 저장소 검사·다듬기(작업 폴더 꼬리 뗌) */
+  private normRepo(r: { host: string; path: string }): { host: string; dir: string } {
+    const host = r.host.trim();
+    const dir = projectRoot(r.path.trim());
+    if (!host) throw new ProjectError("호스트가 없습니다");
+    if (!dir || !path.isAbsolute(dir)) throw new ProjectError("저장소 폴더는 절대 경로여야 합니다");
+    return { host, dir };
+  }
+
+  /** 저장소 줄을 이 프로젝트로(없으면 붙이고, 다른 프로젝트 것이면 옮긴다 — 비게 된 저절로 만든 프로젝트는 보관). 옮겨 온 프로젝트 id */
+  private placeRepo(id: string, host: string, dir: string, ws: string | null, now: number): string | null {
+    const cur = this.db.prepare("SELECT * FROM project_repos WHERE host = ? AND path = ?").get(host, dir) as RepoRow | undefined;
+    if (cur?.project_id === id) return null;
+    if (!cur) {
+      this.attach(id, host, dir, ws, now);
+      return null;
+    }
+    this.db.prepare("UPDATE project_repos SET project_id = ?, added_at = ? WHERE host = ? AND path = ?").run(id, iso(now), host, dir);
+    const from = this.get(cur.project_id);
+    if (from && from.created_by === "auto" && !from.archived_at && this.repos(cur.project_id).length === 0) this.db.prepare("UPDATE projects SET archived_at = ? WHERE id = ?").run(iso(now), cur.project_id);
+    return cur.project_id;
   }
 
   private must(id: string): ProjectRow {
@@ -359,20 +424,9 @@ export class ProjectsService {
    */
   addRepo(id: string, r: { host: string; path: string; workspace?: string | null }, by: "user" | "otto" = "user"): { movedFrom: string | null } {
     this.must(id);
-    const host = r.host.trim();
-    const dir = projectRoot(r.path.trim());
-    if (!host) throw new ProjectError("호스트가 없습니다");
-    if (!dir || !path.isAbsolute(dir)) throw new ProjectError("저장소 폴더는 절대 경로여야 합니다");
-    const cur = this.db.prepare("SELECT * FROM project_repos WHERE host = ? AND path = ?").get(host, dir) as RepoRow | undefined;
-    let movedFrom: string | null = null;
-    if (cur?.project_id === id) return { movedFrom: null };
-    const now = this.now();
-    if (cur) {
-      movedFrom = cur.project_id;
-      this.db.prepare("UPDATE project_repos SET project_id = ?, added_at = ? WHERE host = ? AND path = ?").run(id, iso(now), host, dir);
-      const from = this.get(movedFrom);
-      if (from && from.created_by === "auto" && !from.archived_at && this.repos(movedFrom).length === 0) this.db.prepare("UPDATE projects SET archived_at = ? WHERE id = ?").run(iso(now), movedFrom);
-    } else this.attach(id, host, dir, r.workspace?.trim() || null, now);
+    const { host, dir } = this.normRepo(r);
+    if (this.repoOwner(host, dir)?.id === id) return { movedFrom: null };
+    const movedFrom = this.placeRepo(id, host, dir, r.workspace?.trim() || null, this.now());
     this.d.repo.audit(by === "user" ? "me" : "agent", "project.repo.add", id, { host, path: dir, movedFrom });
     this.d.bus?.publish("projects.updated", { id, why: "repo" });
     return { movedFrom };

@@ -9,7 +9,7 @@ import type { StatusDocReply } from "../cc/hub.ts";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
-import { activityAt, DOING_CHARS, doingFromDoc, inProjects, isMyTurn, projectRoot, type ProjSession } from "./rules.ts";
+import { activityAt, DOING_CHARS, doingFromDoc, inProjects, isMyTurn, isShallowDir, projectRoot, type ProjSession } from "./rules.ts";
 import { formatProjects, ProjectsService, readLocalStatusDoc } from "./service.ts";
 
 const NOW = Date.parse("2026-12-08T01:00:00.000Z"); // 10:00 KST
@@ -75,6 +75,11 @@ describe("규칙(모모 projects.ts 그대로)", () => {
     expect(projectRoot("/p/app/apps/web")).toBe("/p/app/apps/web");
     expect(projectRoot("/p/other/")).toBe("/p/other");
     expect(projectRoot(null)).toBeNull();
+  });
+
+  it("isShallowDir: 맨 위·한 칸·홈·홈 바로 아래는 얕고, 그 아래는 아니다", () => {
+    for (const d of ["/", "/p", "/Users", "/Users/u", "/Users/u/", "/Users/u/Projects", "/home/u/code", "/root", "/root/x", "/var/root"]) expect(isShallowDir(d)).toBe(true);
+    for (const d of ["/p/app", "/Users/u/Projects/foo", "/home/u/code/app", "/root/x/y", "/opt/srv/app"]) expect(isShallowDir(d)).toBe(false);
   });
 
   it("활동 시각 = 상태 바뀐 때·요청·답·시작·끝 중 가장 늦은 것", () => {
@@ -144,6 +149,60 @@ describe("세션에서 저절로", () => {
     ]);
   });
 
+  it("윗폴더(홈) 세션이 먼저 보여도 아래 저장소 세션은 제 프로젝트를 따로 만든다(홈은 정확히 같은 폴더만 잇는다)", () => {
+    const { p, count } = setup();
+    const home = p.observe(sess({ sessionId: "h", cwd: "/Users/u", workspace: null }))!;
+    expect(p.get(home)).toMatchObject({ kind: "repo", name: "u" });
+    const foo = p.observe(sess({ sessionId: "f", cwd: "/Users/u/Projects/foo" }))!;
+    const bar = p.observe(sess({ sessionId: "b", cwd: "/Users/u/Projects/bar/src" }))!;
+    expect(new Set([home, foo, bar]).size).toBe(3);
+    expect(count()).toBe(3);
+    // ~/Projects(홈 바로 아래)도 얕은 폴더라 아래를 잇지 않는다
+    const projDir = p.observe(sess({ sessionId: "pd", cwd: "/Users/u/Projects" }))!;
+    expect(p.observe(sess({ sessionId: "z", cwd: "/Users/u/Projects/zed" }))).not.toBe(projDir);
+    // 홈에서 다시 뜬 세션은 홈 프로젝트로(정확히 같은 폴더)
+    expect(p.observe(sess({ sessionId: "h2", cwd: "/Users/u/" }))).toBe(home);
+    expect(p.observe(sess({ sessionId: "r", cwd: "/root", host: "linux" }))).not.toBeNull();
+    expect(p.observe(sess({ sessionId: "r2", cwd: "/root/app", host: "linux" }))).not.toBe(p.projectOf(sess({ sessionId: "r", cwd: "/root", host: "linux" })));
+  });
+
+  it("워크스페이스 pane 이 홈에 있으면 홈을 저장소로 붙이지 않는다 — 워크스페이스 이름으로만 소속, 홈 아래 다른 세션을 끌어오지 않는다", () => {
+    const { p, count } = setup();
+    // 홈 pane 이 먼저면 묶을 저장소가 없어 아직 만들지 않는다
+    expect(p.observe(sess({ sessionId: "h0", workspace: "foo", cwd: "/Users/u" }))).toBeNull();
+    const foo = p.observe(sess({ sessionId: "a", workspace: "foo", cwd: "/Users/u/Projects/foo" }))!;
+    expect(p.observe(sess({ sessionId: "h", workspace: "foo", cwd: "/Users/u" }))).toBe(foo);
+    expect(p.projectOf(sess({ sessionId: "h", workspace: "foo", cwd: "/Users/u" }))).toBe(foo);
+    expect(p.repos(foo).map((r) => r.path)).toEqual(["/Users/u/Projects/foo"]);
+    const zed = p.observe(sess({ sessionId: "z", workspace: null, cwd: "/Users/u/Projects/zed" }))!;
+    expect(zed).not.toBe(foo);
+    // 워크스페이스 없는 홈 세션도 foo 로 가지 않는다
+    expect(p.observe(sess({ sessionId: "h2", workspace: null, cwd: "/Users/u" }))).not.toBe(foo);
+    // 다른 워크스페이스의 홈 pane 이 foo 로(또는 홈 프로젝트로) 가지 않는다
+    expect(p.observe(sess({ sessionId: "o", workspace: "other", cwd: "/Users/u" }))).toBeNull();
+    expect(count()).toBe(3);
+  });
+
+  it("보통 깊이의 저장소는 아래 폴더 세션을 그대로 잇는다(얕은 폴더 규칙이 정상 저장소를 가르지 않음)", () => {
+    const { p, count } = setup();
+    const foo = p.observe(sess({ sessionId: "a", cwd: "/Users/u/Projects/foo" }))!;
+    expect(p.observe(sess({ sessionId: "b", cwd: "/Users/u/Projects/foo/apps/web" }))).toBe(foo);
+    expect(p.observe(sess({ sessionId: "c", cwd: "/Users/u/Projects/foo/.claude/worktrees/wf_1/apps" }))).toBe(foo);
+    expect(p.observe(sess({ sessionId: "d", workspace: "foo", cwd: "/Users/u/Projects/foo/src" }))).toBe(foo);
+    expect(count()).toBe(1);
+  });
+
+  it("알려진 한계: 같은 저장소라도 아래 폴더 세션이 먼저 보이면 갈린다(git 맨 위 폴더를 모름 — docs/open-items.md U20)", () => {
+    const { p, count } = setup();
+    const web = p.observe(sess({ sessionId: "a", cwd: "/Users/u/Projects/foo/apps/web" }))!;
+    const foo = p.observe(sess({ sessionId: "b", cwd: "/Users/u/Projects/foo" }))!;
+    expect(web).not.toBe(foo);
+    expect(count()).toBe(2);
+    // 뒤에 오는 아래 폴더 세션은 가장 깊은 줄로
+    expect(p.observe(sess({ sessionId: "c", cwd: "/Users/u/Projects/foo/apps/web/src" }))).toBe(web);
+    expect(p.observe(sess({ sessionId: "d", cwd: "/Users/u/Projects/foo/apps/core" }))).toBe(foo);
+  });
+
   it("저장소로 먼저 만든 프로젝트가 워크스페이스 안에서 보이면 그 워크스페이스로 바뀐다(새로 만들지 않음)", () => {
     const { p, count } = setup();
     const a = p.observe(sess({ sessionId: "a", cwd: "/p/blog" }))!;
@@ -195,6 +254,29 @@ describe("직접 만들기·저장소·목표 태그", () => {
     expect(p.addRepo(m.id, { host: "mbp", path: "/p/tool" })).toEqual({ movedFrom: auto });
     expect(p.get(auto)!.archived_at).not.toBeNull();
     expect(p.observe(sess({ sessionId: "b", cwd: "/p/tool" }))).toBe(m.id);
+  });
+
+  it("만들기는 한 번에: 뒤 저장소가 틀리면(상대 경로) 프로젝트·앞 저장소·옮김이 남지 않는다", () => {
+    const { p, count, repo } = setup();
+    const auto = p.observe(sess({ sessionId: "a", cwd: "/p/tool" }))!;
+    expect(() =>
+      p.create({ name: "망가진 것", by: "user", repos: [{ host: "mbp", path: "/p/tool" }, { host: "mbp", path: "/p/new" }, { host: "mbp", path: "relative" }] }),
+    ).toThrow(/절대 경로/);
+    expect(count()).toBe(1);
+    expect(p.repos(auto).map((r) => r.path)).toEqual(["/p/tool"]);
+    expect(p.get(auto)!.archived_at).toBeNull();
+    expect((repo.db.prepare("SELECT count(*) AS n FROM project_repos").get() as { n: number }).n).toBe(1);
+    expect(repo.listAudit(10).some((a) => a.action === "project.create")).toBe(false);
+  });
+
+  it("keepOwned 면 다른 프로젝트에 붙은 저장소는 옮기지 않고 빈 저장소만 붙인다", () => {
+    const { p } = setup();
+    const auto = p.observe(sess({ sessionId: "a", cwd: "/p/tool" }))!;
+    expect(p.repoOwner("mbp", "/p/tool/")?.id).toBe(auto);
+    const m = p.create({ name: "모음", by: "otto", keepOwned: true, repos: [{ host: "mbp", path: "/p/tool" }, { host: "mbp", path: "/p/free" }] });
+    expect(p.repos(m.id).map((r) => r.path)).toEqual(["/p/free"]);
+    expect(p.repos(auto).map((r) => r.path)).toEqual(["/p/tool"]);
+    expect(p.get(auto)!.archived_at).toBeNull();
   });
 
   it("목표 태그: 넣기·권함(suggested)·확인·떼기, goal_id 는 느슨한 참조", () => {
