@@ -125,7 +125,8 @@ const LEGACY: [RegExp, string][] = [
   [/^#\/cc\/drafts$/, WORKSHOP_DRAFTS_HASH],
   [/^#\/cc(\/.*)?$/, WORKSHOP_LIST_HASH],
   [/^#\/dev$/, WORKSHOP_LIST_HASH],
-  [/^#\/tasks(\/.*)?$/, WORKSHOP_LIST_HASH],
+  // 모모 맡긴 일 공간(#/tasks/…) → 작업실 안 Aside(U34, tasks-nav.ts TASKS_HASH)
+  [/^#\/tasks(\/.*)?$/, "#/workshop/aside"],
   [/^#\/nanalog(\/.*)?$/, RECORDS_HASH],
   [/^#\/(news|chat|approvals|now|memory|youtube|videos)(\/.*)?$/, TODAY_HASH],
   [/^#\/(t|c)\/[^/]+$/, TODAY_HASH],

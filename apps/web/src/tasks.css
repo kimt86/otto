@@ -1,0 +1,681 @@
+/* 맡긴 일 공간(tasks-view.tsx, 2026-12-03 첫 판). 목록은 코드 목록(side-nav.css snav)을 그대로 쓰고, 여기는 가운데 화면만.
+   상자를 더하지 않는다 — 줄과 묶음 머리로(설계 4.2, NOTES 11-15). */
+.atks {
+  grid-row: 3 / -1;
+  grid-column: 1;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.atk {
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.atk > .conversation,
+.atk > .composer {
+  grid-area: auto;
+}
+.atk > .ui-empty {
+  align-self: start;
+  margin-top: 40px;
+}
+.atk--list {
+  grid-template-rows: minmax(0, 1fr);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* 폰 첫 화면: 앱 머리줄에 이미 「Aside」 — 목록 머리의 이름은 숨기고 단추만 */
+.atkl--page .snav__title {
+  visibility: hidden;
+}
+.atkl--page .snav__scroll,
+.atkl--page .snav__sec--cc {
+  flex: none;
+  min-height: auto;
+  overflow: visible;
+}
+.atkl--page .snav__head {
+  background: var(--bg);
+}
+.atkl__grp {
+  margin-top: 6px;
+}
+.atkl__new {
+  text-decoration: none;
+}
+
+/* ── 머리 ── */
+.atk-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.atk-head__titles {
+  flex: 1;
+  min-width: 0;
+}
+.atk-head__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-title, 1.15rem);
+  font-weight: 700;
+  color: var(--text);
+  min-width: 0;
+}
+.atk-head__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atk-head__sub {
+  margin: 2px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs, 0.8rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atk-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+@media (min-width: 900px) {
+  .atk-head {
+    padding: 10px 24px;
+  }
+  /* 넓은 화면은 왼쪽 목록이 있어 ‹ 가 필요 없다 */
+  .atk-head .atk-head__back {
+    display: none;
+  }
+}
+@media (max-width: 899px) {
+  .atk-head {
+    padding: calc(env(safe-area-inset-top) + 6px) 8px 6px;
+  }
+}
+
+/* ── 대화 ── */
+.atk-body .column {
+  gap: 16px;
+}
+.atk-steer {
+  border: 1px dashed var(--accent);
+}
+.atk-steer__tag {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.atk-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.atk-md img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+.atk-shot {
+  display: inline-block;
+  max-width: 100%;
+}
+.atk-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.atk-save__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.atk-input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--h-ctl-sm, 32px);
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.atk-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm, 0.9rem);
+}
+.atk-note--bad {
+  color: var(--red);
+}
+.atk-working {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+}
+.atk-working__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.atk-working__text b {
+  color: var(--blue);
+  font-weight: 650;
+}
+.atk-working__text span {
+  overflow-wrap: anywhere;
+}
+
+/* ── 새로 맡기기 ── */
+.atk-warn {
+  margin: 0;
+  color: var(--amber);
+  font-weight: 600;
+}
+
+/* ── 대본 ── */
+.atk-script {
+  gap: 12px;
+}
+.atk-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-sm, 0.9rem);
+  font-weight: 600;
+}
+.atk-code {
+  width: 100%;
+  min-height: 140px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  background: var(--code-bg, var(--surface));
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-4);
+  line-height: 1.5;
+  resize: vertical;
+  white-space: pre;
+  overflow: auto;
+}
+.atk-script__btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.atk-grow {
+  flex: 1;
+}
+.atk-link {
+  color: var(--accent-ink);
+  font-size: var(--fs-sm, 0.9rem);
+  font-weight: 600;
+  text-decoration: none;
+}
+.atk-sec {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-card, 1rem);
+}
+.atk-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.atk-run__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  color: var(--text-2);
+  font-size: var(--fs-sm, 0.9rem);
+}
+.atk-pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--code-bg, var(--surface));
+  font-family: var(--mono);
+  font-size: var(--fs-4);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.atk-pre--bad {
+  color: var(--red);
+}
+.atk-muted {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm, 0.9rem);
+}
+
+/* ── 목록(12-04 리디자인): 지금 띠(마스터 + 하는 중) · 프로필 묶음 ── */
+.atkl__now {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+}
+.atkl__nowli {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--r);
+  color: var(--text);
+  text-decoration: none;
+}
+.atkl__nowli:hover {
+  background: var(--surface);
+}
+.atkl__nowli--on {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.atkl__nowic {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 20px;
+  color: var(--accent-ink);
+}
+.atkl__nowtx {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.atkl__nowtx b {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  line-height: 1.4;
+}
+.atkl__nowtx b small {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+}
+.atkl__nowtx > span {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atkl__off {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+}
+.atkl__empty {
+  margin: 0 8px 4px 24px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.atkl__more {
+  margin: 2px 8px 4px 16px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.atkl__more:hover {
+  background: var(--surface-2);
+}
+.snav--page .atkl__nowli {
+  min-height: 44px;
+}
+.snav--page .atkl__nowtx b {
+  font-size: var(--fs-body);
+}
+.snav--page .atkl__nowtx > span {
+  font-size: var(--fs-sm);
+}
+
+/* ── 머리 상태(점 + 글) ── */
+.atk-head__st {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.atk-head__st--sub {
+  display: none;
+}
+@media (max-width: 599px) {
+  .atk-head__st--top {
+    display: none;
+  }
+  .atk-head__st--sub {
+    display: inline-flex;
+    gap: 4px;
+    font-size: inherit;
+  }
+}
+
+/* ── 새로 맡기기: 누구에게(라디오 줄 띠) ── */
+.atk-new__q {
+  margin: 8px 0 12px;
+  font-size: var(--fs-h1);
+  font-weight: 700;
+}
+.atk-new__tip {
+  margin: 12px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+.atk-to {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.atk-to__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.atk-to__row:first-child {
+  border-top: 0;
+}
+.atk-to__row:hover {
+  background: var(--surface-2);
+}
+.atk-to__row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.atk-to__row--on {
+  background: var(--accent-soft);
+}
+.atk-to__row--on:hover {
+  background: var(--accent-soft);
+}
+.atk-to__ring {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+}
+.atk-to__row--on .atk-to__ring {
+  border: 5px solid var(--accent);
+  background: var(--surface);
+}
+.atk-to__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.atk-to__name .ui-icon {
+  flex: none;
+  color: var(--accent-ink);
+}
+.atk-to__row--on .atk-to__name {
+  color: var(--accent-ink);
+}
+.atk-to__row--off .atk-to__name {
+  color: var(--text-3);
+}
+.atk-to__sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+@media (max-width: 599px) {
+  /* 폰: 상태 글은 이름 아래 줄로 */
+  .atk-to__row {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 2px;
+    padding: 10px 14px;
+  }
+  .atk-to__ring {
+    grid-row: 1 / span 2;
+  }
+  .atk-to__sub {
+    grid-column: 2;
+    white-space: normal;
+  }
+}
+
+/* ── 마스터: 맡김 띠 · 알림 줄 ── */
+.atk-disp {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.atk-disp__head {
+  margin: 0;
+  padding: 8px 14px 6px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.atk-disp__row {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+.atk-disp__head + .atk-disp__row,
+.atk-disp__row:first-child {
+  border-top: 0;
+}
+a.atk-disp__row:hover {
+  background: var(--surface-2);
+}
+.atk-disp__who {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.atk-disp__who small {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+.atk-disp__who small.atk-disp__bad {
+  color: var(--red);
+}
+.atk-disp__task {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.atk-disp__st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.atk-event {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.atk-event::before,
+.atk-event::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.atk-model {
+  margin-bottom: 12px;
+}
+@media (max-width: 599px) {
+  .atk-disp__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .atk-disp__task {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* 지워진 Aside 세션 대화: 입력칸 자리(12-04) */
+.atk-gone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 auto;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: var(--chat-w);
+  border-top: 1px solid var(--border);
+}
+.atk-gone__text {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-4);
+}
+
+/* ── U34: 맡길 때 프로젝트 고르기 · 상태 점(모모 home.css .hr__dot — OTTO 는 home.css 가 아직 없어 맡긴 일 화면 안에만) ── */
+.atk .hr__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.atk .hr__dot--hot,
+.atk .hr__dot--spin {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.atk .hr__dot--spin {
+  animation: breathe 1.6s ease-in-out infinite;
+}
+.atk .hr__dot--warn {
+  background: var(--amber);
+}
+.atk-proj {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 4px;
+  font-size: 14px;
+}
+.atk-proj__label {
+  flex: none;
+  color: var(--text-3);
+}
+.atk-proj__sel {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+}
+.atk-proj--ask {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.atk-proj__q {
+  margin: 0 0 8px;
+}
+.atk-proj__picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
