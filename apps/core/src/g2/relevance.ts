@@ -3,7 +3,7 @@
 //   - 2분 안 되는 대화는 기준을 높인다(분명한 할 일·부탁·이름·약속만 남김).
 //   - 바로 앞에 남긴 대화가 가까우면 간격만 알려 준다(내용은 넣지 않음) — 그 대화의 이어짐·대답·마무리뿐이면 버림.
 //   - 모델이 JSON 대신 `discard = True`·`{"discard": True}`로 답하는 일이 잦다 → 관대하게 읽는다. 아무 판단도 없으면 실패 → 남김.
-// 버림은 지우지 않고 표시만 한다(⑤ 정리가 건너뜀). 사용자이 웹에서 고른 label 과 비교해 맞춘다.
+// 버림은 지우지 않고 표시만 한다(⑤ 정리가 건너뜀). 사용자가 웹에서 고른 label 과 비교해 맞춘다.
 import type { ListenConversation, ListenSegment, Repo } from "../db/repo.ts";
 import { ruleVerdict, RULES_VERSION, wordCount } from "./relevance-rules.ts";
 

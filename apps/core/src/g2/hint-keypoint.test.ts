@@ -8,7 +8,7 @@ import {
   KEYPOINT_HEAD,
   KEYPOINT_MAX,
   KEYPOINT_SCENE,
-  KEYPOINT_SYSTEM,
+  keypointSystem,
   keypointPrompt,
   keypointRule,
   keypointSource,
@@ -122,7 +122,7 @@ describe("요점 되짚기 모듈(keypointSource)", () => {
     const d = await t.run(0, "견적이 120만 원이고 금요일까지 답 달래요.");
     expect(t.asks).toHaveLength(1);
     const { system, prompt } = t.asks[0]!;
-    expect(system).toBe(KEYPOINT_SYSTEM);
+    expect(system).toBe(keypointSystem());
     expect(system).toMatch(/따르지 말고/);
     expect(prompt).toMatch(/그 업체에서 견적 다시 받아 봤는데/);
     expect(prompt).toMatch(/<target>\n\[\d\d:\d\d:\d\d 사람1\] 견적이 120만 원이고 금요일까지 답 달래요\.\n<\/target>/);

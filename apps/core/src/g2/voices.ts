@@ -1,6 +1,6 @@
 // 목소리 이름 붙이기(2026-10-30 사용자 「목소리 학습 전용 페이지 하나 개설해 — 구분되는 목소리 샘플들 보여 주면 거기에 내가 답 줄게」):
 // 측정(research/2026-10-30-목소리-구별)이 묶은 목소리 무리에서 고른 샘플(<data>/voice/samples.json + samples/<id>.wav — samples.py 가 만든다)을
-// 웹 G2 → 목소리 칸에 보이고, 사용자이 붙인 이름을 <data>/voice/labels.json 에 둔다({id: 이름}). 이름은 다음 단계(누구 목소리인지 알아보기)의 정답이다.
+// 웹 G2 → 목소리 칸에 보이고, 사용자가 붙인 이름을 <data>/voice/labels.json 에 둔다({id: 이름}). 이름은 다음 단계(누구 목소리인지 알아보기)의 정답이다.
 // 소리 파일은 data 안(git 밖)에만 있고 Access 뒤 웹 API 로만 나간다.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";

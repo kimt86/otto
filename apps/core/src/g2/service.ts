@@ -323,6 +323,10 @@ export class G2Service {
     vad?: VadOptions;
     /** 모델에 한 번 묻기(대화 버릴지 판단·들은 제안) — 없으면 애매한 대화는 모두 남기고 제안은 만들지 않는다 */
     ask?: (system: string, prompt: string) => Promise<string>;
+    /** 모델 지시에서 안경 주인을 부르는 이름(cfg.ownerName — OTTO_OWNER_NAME). 없으면 「사용자」 */
+    ownerName?: string;
+    /** 주인 신상 한두 문장(cfg.ownerProfile — OTTO_OWNER_PROFILE). 비면 지시에 넣지 않는다 */
+    ownerProfile?: string;
     /** 머문 곳 이름(Kakao Local, g2/kakao.ts). 없으면 좌표만 */
     kakao?: KakaoLocal;
     /** 소리 상황 1단계 — 1분마다 소리 종류 요약(g2/sound.ts). 없으면 안 한다 */
@@ -407,6 +411,7 @@ export class G2Service {
       deps.ask && deps.recap !== false
         ? new RecapTeller({
             ask: deps.ask,
+            ...(deps.ownerName ? { ownerName: deps.ownerName } : {}),
             input: (d) => this.recapInput(d),
             send: (d, r) => {
               const live = this.live.get(d);
@@ -422,6 +427,7 @@ export class G2Service {
       deps.ask && deps.liveNotes !== false
         ? new LiveNotesTeller({
             ask: deps.notesAsk ?? deps.ask,
+            ...(deps.ownerName ? { ownerName: deps.ownerName } : {}),
             input: (d, since) => this.notesInput(d, since),
             send: (d, n) => {
               this.liveFeed.emit({ t: "notes", deviceId: d, notes: n });
@@ -435,6 +441,7 @@ export class G2Service {
       deps.ask && deps.replyPhrases !== false
         ? new ReplyPhraseTeller({
             ask: deps.ask,
+            ...(deps.ownerName ? { ownerName: deps.ownerName } : {}),
             context: (seg) => {
               const from = Date.parse(seg.startAt) - PHRASES_CONTEXT_MS;
               return this.repo.listSegments(seg.conversationId).filter((x) => x.id < seg.id && Date.parse(x.startAt) >= from);
@@ -467,6 +474,8 @@ export class G2Service {
     this.suggestions = new SuggestionJudge({
       repo: this.repo,
       ask: deps.ask ?? null,
+      ...(deps.ownerName ? { ownerName: deps.ownerName } : {}),
+      ...(deps.ownerProfile ? { ownerProfile: deps.ownerProfile } : {}),
       now: this.now,
       ...(deps.hintScenes ? { scenes: deps.hintScenes } : {}),
       ...(deps.hintSources ? { sources: deps.hintSources } : {}),

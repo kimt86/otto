@@ -422,20 +422,41 @@ export function docTitle(text: string, max = DOC_TITLE_MAX): string | null {
   return s ? docClean(s.title, max) : null;
 }
 
-/** 칸 이름(모모 이름도 함께 받는다 — 계획.md 「3차 D」) */
+/**
+ * 칸 이름(모모 이름도 함께 받는다 — 계획.md 「3차 D」).
+ * 「사용자 …」 칸은 주인 이름으로 쓴 머리도 있다 — 그 이름은 코드에 두지 않고 ownerSectionNames(설정 이름)로 더한다.
+ */
 export const SECTION_NAMES = {
   oneLine: ["한 줄 답"],
   criteria: ["끝내는 기준"],
   found: ["알아낸 것"],
-  userDecision: ["사용자 결정이 필요한 것", "사용자 결정이 필요한 것"],
+  userDecision: ["사용자 결정이 필요한 것"],
   current: {
     doing: ["진행 중"],
     now: ["지금 상태"],
     left: ["남은 일"],
-    ask: ["사용자가 답해야 하는 것", "사용자에게 물을 것", "사용자이 답해야 하는 것"],
+    ask: ["사용자가 답해야 하는 것", "사용자에게 물을 것"],
   },
   notes: { decisions: ["결정"], baselines: ["기준값"], traps: ["함정"] },
 } as const;
+
+/** 이름 + 이/가(끝 글자 받침으로, 한글이 아니면 「이」) */
+const subjectOf = (name: string): string => {
+  const code = (name.at(-1) ?? "").charCodeAt(0) - 0xac00;
+  return `${name}${code < 0 || code > 11171 || code % 28 !== 0 ? "이" : "가"}`;
+};
+
+/** 주인 이름(설정 — 예: OTTO_OWNER_NAME)으로 쓴 「사용자 …」 칸 이름까지 더한 목록. 이름이 없거나 「사용자」면 SECTION_NAMES 그대로 */
+export function ownerSectionNames(owner = ""): { userDecision: string[]; ask: string[] } {
+  const me = owner.trim();
+  const userDecision: string[] = [...SECTION_NAMES.userDecision];
+  const ask: string[] = [...SECTION_NAMES.current.ask];
+  if (me && me !== "사용자") {
+    userDecision.push(`${me} 결정이 필요한 것`);
+    ask.push(`${me}에게 물을 것`, `${subjectOf(me)} 답해야 하는 것`);
+  }
+  return { userDecision, ask };
+}
 
 /** 칸 몸통의 첫 문단(빈 줄 전까지, HTML 주석 줄 빼고)을 한 줄로 */
 export function firstParagraph(lines: readonly string[]): string | null {

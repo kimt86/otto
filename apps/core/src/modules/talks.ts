@@ -37,6 +37,8 @@ export class TalksService {
       log: ctx.log,
       onSaved: (groupId) => bus.publish("g2.talk_summarized", { groupId }),
       surroundings: (from, to) => this.surroundings?.(from, to) ?? null,
+      ownerName: cfg.ownerName,
+      ownerProfile: cfg.ownerProfile,
     });
     this.insights = new InsightsService({
       repo,

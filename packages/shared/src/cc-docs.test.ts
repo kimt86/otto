@@ -19,6 +19,7 @@ import {
   mdSections,
   normHeading,
   researchFolderOf,
+  ownerSectionNames,
   SECTION_NAMES,
 } from "./cc-docs.ts";
 import { CoreToRelay, DOC_RAW_CHUNK_B64_MAX, RelayToCore } from "./relay.ts";
@@ -93,12 +94,18 @@ describe("마크다운 칸", () => {
     expect(headingIs("1. 끝내는 기준(구현 전에 정한 것)", ...SECTION_NAMES.criteria)).toBe(true);
     expect(headingIs("끝내는 기준 (구현 전에 정한 것)", "끝내는 기준")).toBe(true);
     expect(headingIs("한 줄 답:", "한 줄 답")).toBe(true);
-    expect(headingIs("사용자 결정이 필요한 것", ...SECTION_NAMES.userDecision)).toBe(true);
+    // 주인 이름으로 쓴 칸은 설정 이름으로 더한다(이름은 코드에 두지 않음 — 시험은 가짜 이름)
+    expect(headingIs("가짜민준 결정이 필요한 것", ...SECTION_NAMES.userDecision)).toBe(false);
+    expect(headingIs("가짜민준 결정이 필요한 것", ...ownerSectionNames("가짜민준").userDecision)).toBe(true);
+    expect(headingIs("가짜민준이 답해야 하는 것", ...ownerSectionNames("가짜민준").ask)).toBe(true);
+    expect(headingIs("가짜하나가 답해야 하는 것", ...ownerSectionNames("가짜하나").ask)).toBe(true);
+    expect(headingIs("사용자에게 물을 것", ...ownerSectionNames().ask)).toBe(true);
+    expect(ownerSectionNames("사용자")).toEqual(ownerSectionNames());
     expect(headingIs("사용자 결정이 필요한 것", ...SECTION_NAMES.userDecision)).toBe(true);
     expect(headingIs("사용자가 답해야 하는 것", ...SECTION_NAMES.current.ask)).toBe(true);
     expect(headingIs("알아낸 것", "끝내는 기준")).toBe(false);
     expect(headingIs("", "결정")).toBe(false);
-    expect(normHeading("2) 결정 — 사용자")).toBe("결정사용자");
+    expect(normHeading("2) 결정 — 가짜민준")).toBe("결정가짜민준");
   });
 
   it("코드 블록 안 # 은 머리글이 아니다(``` 과 ~~~, 더 긴 울타리)", () => {

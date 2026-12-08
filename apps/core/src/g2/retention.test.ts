@@ -27,7 +27,7 @@ function g2Fixture() {
   // 두 기한 다 지남 — 다른 파일도 있어 폴더는 남는다
   put(path.join(g2, "2026-09-01", "101010-g2-aaaa.pcm"), 1000);
   put(path.join(g2, "2026-09-01", "transcript.jsonl"), 100);
-  put(path.join(g2, "2026-09-01", "notes.txt"), "사용자이 둔 메모");
+  put(path.join(g2, "2026-09-01", "notes.txt"), "가짜민준이 둔 메모");
   // 두 기한 다 지남 — 소리·자막뿐이라 폴더째 치워진다
   put(path.join(g2, "2026-08-31", "090000-g2-aaaa.pcm"), 500);
   put(path.join(g2, "2026-08-31", "transcript.jsonl"), 50);
@@ -235,7 +235,7 @@ describe("모모 대화·기억·사실은 기한이 지나도 남는다", () =>
     db.prepare("UPDATE messages SET created_at = ?").run(old);
     db.prepare("UPDATE memory_facts SET created_at = ?").run(old);
     const mem = new MemoryStore(path.join(data, "memory"));
-    mem.write("core", "# core\n사용자은 부산에 산다\n");
+    mem.write("core", "# core\n가짜민준은 가짜시에 산다\n");
     // data/g2 밖에 있는 소리·자막 모양 파일(백업 등)도 대상이 아니다
     put(path.join(data, "backups", "2025-01-01", "transcript.jsonl"), "{}\n");
     put(path.join(data, "backups", "2025-01-01", "000000-g2-aaaa.pcm"), 10);
@@ -265,7 +265,7 @@ describe("모모 대화·기억·사실은 기한이 지나도 남는다", () =>
 
     expect(snapshot(data, g2, true)).toEqual(before);
     expect(statSync(path.join(data, "backups", "2025-01-01", "000000-g2-aaaa.pcm")).size).toBe(10);
-    expect(mem.read("core")).toContain("부산");
+    expect(mem.read("core")).toContain("가짜시");
     const db2 = openDb(path.join(data, "otto.db"));
     // DB 자막 원문만 빠지고 — 나머지 표는 모두 줄째 그대로(모모 대화·기억·사실·하루 요약·kv·G2 대화 줄·판단·감사 로그)
     expect(dumpTables(db2, ["listen_segments"])).toEqual(tablesBefore);

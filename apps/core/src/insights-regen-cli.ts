@@ -47,6 +47,8 @@ const summarizer = new TalkSummarizer({
         askOnce({ model: talkModel, cwd: path.join(cfg.dataDir, "agent-workdir"), env: childEnv(cfg, path.join(cfg.dataDir, "claude-config")) }, system, prompt)
     : null,
   log: (m) => console.log(`  ${m}`),
+  ownerName: cfg.ownerName,
+  ownerProfile: cfg.ownerProfile,
 });
 const insights = new InsightsService({ repo, summarizer, transcriptDays: cfg.retention.transcriptDays });
 const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");

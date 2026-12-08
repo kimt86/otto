@@ -231,6 +231,8 @@ export class CcService implements RelaySink {
   /** 상황 만들기 대기(세션마다 하나 — 새 Stop 이 오면 다시 잰다) */
   private readonly situationTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly situationDelayMs: number;
+  /** 결정 칸 머리에 받을 주인 이름 */
+  private readonly ownerName: string;
 
   constructor(deps: {
     repo: Repo;
@@ -242,7 +244,10 @@ export class CcService implements RelaySink {
     statusWaitMs?: number;
     situationDelayMs?: number;
     onStopFailure?: (error: string) => void;
+    /** 결정 칸 머리에 받을 주인 이름(cfg.ownerName — OTTO_OWNER_NAME). 없으면 「사용자」만 */
+    ownerName?: string;
   }) {
+    this.ownerName = deps.ownerName ?? "사용자";
     this.situationDelayMs = deps.situationDelayMs ?? SITUATION_DELAY_MS;
     this.contextRetryMs = deps.contextRetryMs ?? CONTEXT_RETRY_MS;
     this.statusWaitMs = deps.statusWaitMs ?? STATUS_SUMMARY_WAIT_MS;
@@ -1550,7 +1555,7 @@ export class CcService implements RelaySink {
   private offerDecisions(s: CcSession, message: string): void {
     // herdr 밖(보기 전용) 세션은 답을 보낼 길이 없어 터미널에서
     if (!s.viaHerdr) return;
-    const decisions = findDecisions(message);
+    const decisions = findDecisions(message, this.ownerName);
     const digest = digestOf(message);
     const pending = this.pendingDecisions(s.host, s.sessionId);
     if (pending.some((a) => (a.payload as DecidePayload).digest === digest)) return;
