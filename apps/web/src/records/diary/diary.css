@@ -1,0 +1,131 @@
+/* 일기(U37b) — 앱 색은 --nl-hue(--hue-diary). 접두사 nldy-. 토큰만 쓴다(직접 색·글자 크기 없음). 메모와 같은 달 머리(.nlmm-group)를 쓴다. */
+
+.nldy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.nldy-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.nldy-periods {
+  flex-wrap: wrap;
+}
+.nldy-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nldy-tag {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-4);
+  cursor: pointer;
+}
+.nldy-tag small {
+  color: var(--text-3);
+}
+.nldy-tag--on {
+  border-color: var(--nl-hue, var(--accent));
+  color: var(--text);
+}
+.nldy-count {
+  margin: 0;
+  font-size: var(--fs-4);
+}
+.nldy-muted {
+  color: var(--text-3);
+}
+.nldy-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nldy-more {
+  display: flex;
+  justify-content: center;
+}
+.nldy-card {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+.nldy-card:hover {
+  background: var(--surface-2);
+}
+.nldy-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.nldy-card__date {
+  flex: none;
+  min-width: 5.5em;
+  color: var(--text-2);
+  font-size: var(--fs-4);
+  font-variant-numeric: tabular-nums;
+}
+.nldy-card__main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.nldy-card__title {
+  font-weight: 600;
+}
+.nldy-card__meta {
+  color: var(--text-3);
+  font-size: var(--fs-4);
+}
+.nldy-card__text {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text-2);
+  white-space: pre-line;
+}
+.nldy-card__hit {
+  color: var(--nl-hue, var(--accent));
+  font-size: var(--fs-4);
+}
+.nldy-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.nldy-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nldy-pick__opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.nldy-pick__opt {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font: inherit;
+  cursor: pointer;
+}
+.nldy-pick__opt--on {
+  border-color: var(--nl-hue, var(--accent));
+  background: var(--surface-2);
+}
