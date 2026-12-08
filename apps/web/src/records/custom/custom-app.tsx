@@ -1,6 +1,7 @@
 // 직접 만드는 앱 화면(U39 — 모모 nanalog/custom/custom-app.tsx 를 OTTO API 로 다시 짬). #/records/u-<번호> · 새 앱 #/records/custom-new.
 // 줄 목록(찾기·보기 판·새 줄·고치기는 바뀐 칸만 PATCH·밀어 지우기 6초 되돌리기) + 「칸 정의」 편집 판(이름·칸 추가·칸 이름·고르기 값·필수·숨김) + 새 앱 만들기.
-// 모모에서 뺀 것: 구글 시트 탭·도넛/막대 보기(views — chart.tsx)·AI 힌트(ai)·사진 칸(files) — 정의의 views·ai·icon·hue·desc 는 저장할 때 그대로 둔다(open-items U39).
+// 정의서 views 의 막대·선·도넛 보기는 목록 위에 그린다(G1-4 chart.tsx·views.ts — 가져온 정의서의 views 를 그리기만, 편집 화면은 없음). views 가 없으면 지금 화면 그대로.
+// 모모에서 뺀 것: 구글 시트 탭·views 편집·목록 밖 보기(통계·잔디·체크리스트·칸반·카드)·AI 힌트(ai)·사진 칸(files) — 정의의 views·ai·icon·hue·desc 는 저장할 때 그대로 둔다(open-items U39·G1-4).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuthError } from "../../api.ts";
 import { tabPathHash } from "../../nav.ts";
@@ -16,6 +17,7 @@ import { RecordList, ViewFirst } from "../record-list.tsx";
 import type { VaultScreenProps } from "../space.tsx";
 import { loadSpace } from "../space-store.ts";
 import { blankDraft, colsOfSpec, createCustomApp, draftOf, initialCustom, KIND_LABELS, KIND_ORDER, MAX_COLS, rowOfCustom, rowText, saveCustomRow, saveCustomSpec, type ColDraft } from "./custom-flow.ts";
+import { CustomViews } from "./chart.tsx";
 import "./custom.css";
 
 /** 칸 정의 편집 목록 — 있던 칸은 종류·key 를 못 바꾸고(숨기기만), 새 칸은 뺄 수 있다 */
@@ -259,6 +261,7 @@ export default function CustomApp({ app, onError }: VaultScreenProps) {
           <Busy label={`${app.name} 줄을 읽는 중`} />
         ) : spec && rows ? (
           <DeleteScope del={del}>
+            <CustomViews spec={spec} rows={shown} />
             <RecordList rows={shown} cols={cols} placeholder={`${app.name}에서 찾기`} title={(r) => rowText(spec, r)} sub={(r) => (spec.date ? String(r.values[spec.date] ?? "") : "")} onOpen={(r) => setOpen({ row: r })} empty="아직 줄이 없어요. + 로 새로 적어 보세요." />
           </DeleteScope>
         ) : (

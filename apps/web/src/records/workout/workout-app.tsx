@@ -2,7 +2,7 @@
 // 탭 넷: 웨이트 — 종목·세트 입력(세트 추가·무게·횟수), 저장은 POST /api/workouts 에 sets 배열을 그대로 보낸다(있던 운동은 바뀐 칸만 PATCH + 세트는 PUT …/sets).
 //       러닝 — 거리(km)·시간을 적으면 그 자리에서 페이스(6'05"/km)가 보인다. 몸 — 체성분 재기(체중·골격근·체지방). 그 밖 — 수영·자전거·걷기 같은 「운동 한 번」.
 // 모모와 다른 점: 구글 시트(러닝·체성분·웨이트 시트 찾기·만들기)가 없다 — 글은 /api/records/workout 한 곳, 웨이트는 문서 대신 세트 표(rec_workout_sets).
-//   모모의 그래프(chart.tsx)·가져오기(Garmin·Apple 건강 파일 흐름)는 옮기지 않았다(건강 입구 /ingest/health 는 core 가 받는다 — open-items U38).
+//   러닝·몸 탭 위 추이 그래프는 G1-4 에서 모모 chart.tsx 를 옮겼다(workout/chart.tsx). 가져오기(Garmin·Apple 건강 파일 흐름)는 옮기지 않았다(건강 입구 /ingest/health 는 core 가 받는다 — open-items U38).
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AuthError } from "../../api.ts";
 import { tabPathHash } from "../../nav.ts";
@@ -46,6 +46,7 @@ import {
   type SetDraft,
   type WorkoutKind,
 } from "./workout-model.ts";
+import { WorkoutTrends } from "./chart.tsx";
 import "./workout.css";
 
 const go = (kind: WorkoutKind) => {
@@ -427,7 +428,14 @@ export default function WorkoutApp({ app, info, path, onError }: AppScreenProps)
         <Tabs label="운동 종류" items={KIND_TABS.map((t) => ({ id: t.id, label: t.label, n: ofKind(all, t.id).length, controls: "nlw-panel" }))} value={kind} onChange={go} />
         {error && <Banner tone="red">{error}</Banner>}
         <div id="nlw-panel" role="tabpanel">
-          {rows === null && !error ? <Busy label="운동 기록을 읽는 중" /> : <WorkoutList rows={shown} kind={kind} sets={sets} onOpen={(r) => setOpen({ row: r })} />}
+          {rows === null && !error ? (
+            <Busy label="운동 기록을 읽는 중" />
+          ) : (
+            <>
+              {(kind === "run" || kind === "body") && <WorkoutTrends rows={shown} kind={kind} />}
+              <WorkoutList rows={shown} kind={kind} sets={sets} onOpen={(r) => setOpen({ row: r })} />
+            </>
+          )}
         </div>
       </div>
       <Fab label={tab.add} onClick={() => setOpen({ row: null })} />
