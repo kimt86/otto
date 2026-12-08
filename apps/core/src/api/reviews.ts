@@ -1,5 +1,7 @@
 // 주·월 돌아보기 API(U32, web 리스너 /api 아래 — Access 뒤). 사용자가 앱에서 직접 하는 일이라 승인 없이, 쓰기는 감사 로그(actor me).
-//   GET  /plan/reviews?level=week|month&date=        그 날(기본 오늘)이 든 기간의 돌아보기 {review} — 없으면 만들고, draft 면 초안을 다시 만듦
+//   GET  /plan/reviews?level=week|month&date=        그 날(기본 오늘)이 든 기간의 돌아보기 {review, pending} — 없으면 만들고, draft 면 초안을 다시 만듦.
+//        review.early·daysLeft: 기간 마지막 날 전이면 중간 보기(고르기·저장·끝내기 409). pending: 끝났는데 안 끝낸 바로 앞 주·달
+//        [{level, periodStart, periodEnd, url}] — 지금 연 기간은 뺀다(G3-1)
 //   GET  /plan/reviews/:id                           {review}
 //   POST /plan/reviews/:id/goals/:goalId             못 이룬 목표 고르기 {choice: carry|shrink|drop, target?} → {review, goal, next}
 //   POST /plan/reviews/:id/learnings/:key/save       알게 된 것 → 기억(memory_facts) {review, factId, created}
@@ -42,7 +44,9 @@ export function reviewRoutes(svc: ReviewService): Hono {
       if (!REVIEW_LEVELS.includes(level)) return c.json({ error: "invalid", message: "level 은 week·month" }, 400);
       const date = c.req.query("date");
       if (date !== undefined && !isDay(date)) return c.json({ error: "invalid", message: "date 는 YYYY-MM-DD" }, 400);
-      return c.json({ review: svc.open(level, date) });
+      const review = svc.open(level, date);
+      const pending = svc.pending().filter((p) => !(p.level === review.level && p.periodStart === review.periodStart));
+      return c.json({ review, pending });
     }),
   );
 

@@ -46,3 +46,14 @@
 .rv-note {
   width: 100%;
 }
+.rv-archive {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.rv-pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
