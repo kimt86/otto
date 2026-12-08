@@ -316,9 +316,13 @@ export function levelFromText(text: string): Level | null {
 const NATIVE: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
 const COUNTER = "번|회|권|편|개|건|차례";
 
-/** 돈(원) 숫자: 「30만원」·「300,000원」·「5천 원」 */
-function moneyOf(text: string): number | null {
-  const m = /(\d+(?:[.,]\d+)*)\s*(만|천)?\s*원/.exec(text);
+/**
+ * 돈(원) 숫자: 「30만원」·「300,000원」·「5천 원」.
+ * loose 면 「원」 없는 「30만」·「5천」도(H2-2 고침 — 지출·수입 낱말로 source 가 이미 정해진 뒤에만 쓴다.
+ * 「1만보」·「3만 번」처럼 뒤에 횟수·걸음 말이 오면 돈이 아니다)
+ */
+function moneyOf(text: string, loose = false): number | null {
+  const m = /(\d+(?:[.,]\d+)*)\s*(만|천)?\s*원/.exec(text) ?? (loose ? /(?<![\d.,])(\d+(?:[.,]\d+)*)\s*(만|천)(?!\s*(?:\d|보|걸음|번|회|권|편|개|건|명|km|킬로))/.exec(text) : null);
   if (!m) return null;
   const n = Number(m[1]!.replace(/,/g, ""));
   if (!Number.isFinite(n)) return null;
@@ -374,12 +378,30 @@ export function savingLike(text: string): boolean {
   return SAVING_WORDS.test(text) || (GATHER_WORDS.test(text) && (moneyOf(text) !== null || /돈/.test(text)));
 }
 
-/** 수입 말(H2-2): 벌기·부수입·월급·급여·매출·수익·부업 — 가계부 kind=income 합으로 센다 */
-const INCOME_WORDS = /수입|벌기|벌고|벌어|벌자|벌이|번\s*돈|월급|급여|매출|수익|부업|용돈\s*받/;
+/**
+ * 버는 꼴 동사(H2-2): 벌기·벌고·벌어·벌자·벌이·「번 돈」.
+ * 「번 돈」은 앞이 숫자·수사·「이」가 아닐 때만(「내가 번 돈」) — 「운동 3번 돈 아끼기」·「이번 돈 관리」는 횟수·「이번」이다
+ */
+const EARN_WORDS = /벌기|벌고|벌어|벌자|벌이|(?<!(?:\d|이|한|두|세|네|몇|열|섯|곱|덟|홉)\s*)번\s*돈/;
+/** 수입 말(H2-2): 버는 꼴 동사 + 부수입·월급·급여·매출·수익·부업 — 가계부 kind=income 합으로 센다 */
+const INCOME_WORDS = /수입|월급|급여|매출|수익|부업|용돈\s*받/;
+/** 지출 낱말이 분명한 말 — 수입 말과 함께 있으면(버는 동사가 없을 때) 지출로 본다(「수입보다 지출 적게」) */
+const SPEND_WORDS = /지출|소비/;
 
-/** 지출 합 목표를 「이상」으로 읽을 말(H2-2) — 없으면 지출 합은 예산(atMost)이 기본 */
-const AT_LEAST_WORDS = /이상|넘게|넘기기|넘도록|채우|최소|적어도|넘겨/;
-const AT_MOST_WORDS = /이하|아래|안\s*넘|넘지|미만|이내|까지만|줄이/;
+/** 지출 합 목표를 「이상」으로 읽을 말(H2-2) — 없으면 지출 합은 예산(atMost)이 기본. 「최소화」는 줄이는 말이다 */
+const AT_LEAST_WORDS = /이상|넘게|넘기기|넘도록|채우|최소(?!\s*화)|적어도|넘겨/;
+const AT_MOST_WORDS = /이하|아래|안\s*넘|넘지|미만|이내|까지만|줄이|최소\s*화/;
+/** 지출을 줄이는 동사 — 「식비 30만원 이상 아끼기」는 아낀 양이라 지출 합으로 셀 수 없다(check) */
+const CUT_WORDS = /아끼|아껴|절약|줄이|줄여|최소\s*화/;
+
+/**
+ * 규칙이 바로 check 로 정하는 돈 목표(모델에도 넘기지 않음): 저축 꼴(savingLike), 그리고 지출을 줄이는 동사 + 「이상」 꼴
+ * (「식비 30만원 이상 아끼기」 — 아낀 양은 가계부 지출 합이 아니다. 지출 합 atLeast 로 세면 「많이 쓰면 달성」).
+ */
+export function moneyCheckLike(text: string): boolean {
+  if (savingLike(text)) return true;
+  return sourceOf(text)?.source === "expense" && CUT_WORDS.test(text) && AT_LEAST_WORDS.test(text);
+}
 
 function sourceOf(text: string): { source: SourceId; filter?: Record<string, string> } | null {
   if (/영상\s*글|영상글|영상\s*요약/.test(text)) return { source: "videos" };
@@ -387,8 +409,9 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
   if (/독서|책|완독/.test(text)) return { source: "reading" };
   // 「N편」+글·영상·블로그 낱말은 영상 글 편수(frame 「유튜브 → 글」, O-04). 일기·책이 먼저 이긴다
   if (/글|영상|블로그/.test(text) && new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*편`).test(text)) return { source: "videos" };
-  // 수입(H2-2): 벌기·부수입·월급 — 지출보다 먼저(「부수입 50만원 벌기」가 지출 합이 되지 않게). 저축 꼴은 draftByRules 가 먼저 거른다
-  if (INCOME_WORDS.test(text)) {
+  // 수입(H2-2): 벌기·부수입·월급 — 지출보다 먼저(「부수입 50만원 벌기」가 지출 합이 되지 않게). 저축 꼴은 draftByRules 가 먼저 거른다.
+  // 다만 버는 동사 없이 수입 말과 「지출·소비」가 함께면 지출(「수입보다 지출 적게 지출 100만원 이하」)
+  if (EARN_WORDS.test(text) || (INCOME_WORDS.test(text) && !SPEND_WORDS.test(text))) {
     const category = INCOME_CATEGORIES.find((c) => text.includes(c));
     return { source: "income", ...(category ? { filter: { category } } : {}) };
   }
@@ -400,16 +423,17 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
     return { source: "expense", ...(category ? { filter: { category } } : {}) };
   }
   if (/할\s*일/.test(text)) return { source: "todos" };
+  // 운동은 여행·식사보다 먼저(H2-2 고침) — 「식사 후 운동 4번」·「여행 가서 러닝 3번」은 운동 횟수다
+  if (WORKOUT_WORDS.test(text)) {
+    if (/러닝|달리기|달리|뛰기|조깅/.test(text)) return { source: "workout", filter: { kind: "run" } };
+    if (/웨이트|근력/.test(text)) return { source: "workout", filter: { kind: "weight" } };
+    return { source: "workout" };
+  }
   // 여행·식사 기록(H2-2). 「외식」은 식사 기록에 가를 칸이 없어 규칙이 읽지 않는다(모델 → check)
   if (/여행/.test(text)) return { source: "travel" };
   if (/식사|끼니/.test(text)) {
     const slot = MEAL_SLOTS.find((o) => text.includes(`${o.label} 식사`) || text.includes(`${o.label}식사`) || text.includes(`${o.label} 먹`) || text.includes(`${o.label}밥`));
     return { source: "meal", ...(slot ? { filter: { slot: slot.value } } : {}) };
-  }
-  if (WORKOUT_WORDS.test(text)) {
-    if (/러닝|달리기|달리|뛰기|조깅/.test(text)) return { source: "workout", filter: { kind: "run" } };
-    if (/웨이트|근력/.test(text)) return { source: "workout", filter: { kind: "weight" } };
-    return { source: "workout" };
   }
   return null;
 }
@@ -420,8 +444,8 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
  */
 export function draftByRules(text: string, levelHint?: Level): { measure: CountMeasure; level: Level | null } | null {
   const t = text.trim();
-  // 저축·잔액 꼴 돈 목표는 기록 셈이 아니다(draftMeasure 가 규칙 check 로)
-  if (savingLike(t)) return null;
+  // 저축·잔액 꼴·「N원 이상 아끼기」 꼴 돈 목표는 기록 셈이 아니다(draftMeasure 가 규칙 check 로)
+  if (moneyCheckLike(t)) return null;
   const src = sourceOf(t);
   if (!src) return null;
   const level = levelFromText(t);
@@ -430,7 +454,7 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
   let field: string | undefined;
   let target: number | null;
   if (src.source === "expense" || src.source === "income") {
-    const money = moneyOf(t);
+    const money = moneyOf(t, true);
     if (money !== null) {
       agg = "sum";
       target = money;
@@ -473,13 +497,14 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 /**
  * 초안: 규칙 → 모델 → check. 모델이 틀린 모양·없는 source 를 주거나 시간을 넘기면 check.
- * 저축·잔액 꼴 돈 목표는 규칙이 check 로 정한다(모델에 넘기지 않음 — 지출·수입 합으로 세면 방향이 틀린다).
+ * 저축·잔액 꼴·「N원 이상 아끼기」 꼴 돈 목표는 규칙이 check 로 정한다(모델에 넘기지 않음 — 지출·수입 합으로 세면 방향이 틀린다).
+ * 모델 답이 지출 합인데 direction 이 없으면 atMost(예산)를 넣는다.
  */
 export async function draftMeasure(text: string, o: { level?: Level; model?: MeasureModel | null; timeoutMs?: number } = {}): Promise<Draft> {
   const r = draftByRules(text, o.level);
   if (r) return { measure: r.measure, explain: explain(r.measure), by: "rule", level: r.level };
   const level = levelFromText(text);
-  if (savingLike(text.trim())) {
+  if (moneyCheckLike(text.trim())) {
     const check: CheckMeasure = { source: "check" };
     return { measure: check, explain: explain(check), by: "rule", level };
   }
@@ -488,6 +513,8 @@ export async function draftMeasure(text: string, o: { level?: Level; model?: Mea
       const raw = await withTimeout(o.model.draft(text, level ?? o.level ?? "week"), o.timeoutMs ?? MODEL_TIMEOUT_MS);
       if (raw) {
         const m = checkMeasure(raw);
+        // 지출 합은 방향이 없으면 예산(atMost) — 규칙과 같은 기본(모델이 direction 을 빠뜨려도 「많이 쓰면 달성」이 되지 않게)
+        if (!isCheck(m) && m.source === "expense" && m.agg === "sum" && !m.direction) m.direction = "atMost";
         return { measure: m, explain: explain(m), by: "model", level };
       }
     } catch {

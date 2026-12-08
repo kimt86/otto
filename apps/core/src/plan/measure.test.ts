@@ -60,6 +60,63 @@ describe("돈 목표 방향(H2-2)", () => {
   });
 });
 
+describe("H2-2 고침(advisor)", () => {
+  it("운동 말이 함께 있으면 여행·식사보다 운동", () => {
+    expect(draftByRules("식사 후 운동 4번")?.measure).toEqual({ source: "workout", agg: "count", period: "week", target: 4 });
+    expect(draftByRules("저녁 식사 전 러닝 3번")?.measure).toEqual({ source: "workout", filter: { kind: "run" }, agg: "count", period: "week", target: 3 });
+    expect(draftByRules("여행 가서 러닝 3번")?.measure).toEqual({ source: "workout", filter: { kind: "run" }, agg: "count", period: "week", target: 3 });
+    expect(draftByRules("여행 전 운동 10번")?.measure).toEqual({ source: "workout", agg: "count", period: "week", target: 10 });
+    expect(explain(draftByRules("식사 후 운동 4번")!.measure)).toBe("운동 기록 횟수, 월~일, 4번이면 달성");
+  });
+
+  it("「N번 돈」·「이번 돈」은 수입이 아니다, 「내가 번 돈」은 수입", () => {
+    expect(draftByRules("운동 3번 돈 아끼기")?.measure.source).not.toBe("income");
+    expect(draftByRules("이번 돈 관리 지출 5건")?.measure).toEqual({ source: "expense", agg: "count", period: "week", target: 5 });
+    expect(draftByRules("세 번 돈 아끼기")?.measure.source ?? null).not.toBe("income");
+    expect(draftByRules("이번 달 내가 번 돈 200만원")?.measure).toEqual({ source: "income", agg: "sum", period: "month", target: 2_000_000 });
+  });
+
+  it("「최소화」는 줄이는 말(atMost), 「N원 이상 아끼기」는 check", async () => {
+    const r = draftByRules("이번 달 지출 최소화 50만원")!;
+    expect(r.measure).toEqual({ source: "expense", agg: "sum", period: "month", target: 500_000, direction: "atMost" });
+    expect(explain(r.measure)).toBe("가계부 지출 합, 1일~말일, 50만원 이하면 달성");
+    expect(draftByRules("지출 최소 10건 기록")?.measure).toEqual({ source: "expense", agg: "count", period: "week", target: 10 });
+    for (const text of ["식비 30만원 이상 아끼기", "이번 달 지출 10만원 이상 줄이기", "생활비 5만원 넘게 절약"]) {
+      expect(draftByRules(text), text).toBeNull();
+      expect(await draftMeasure(text), text).toMatchObject({ measure: { source: "check" }, by: "rule" });
+    }
+  });
+
+  it("수입 말과 지출 말이 함께면(버는 동사 없음) 지출", () => {
+    const r = draftByRules("수입보다 지출 적게 지출 100만원 이하")!;
+    expect(r.measure).toEqual({ source: "expense", agg: "sum", period: "week", target: 1_000_000, direction: "atMost" });
+    expect(draftByRules("부수입으로 지출 메우게 50만원 벌기")?.measure).toMatchObject({ source: "income", agg: "sum", target: 500_000 });
+  });
+
+  it("「원」 없는 「30만」은 지출·수입 낱말이 있을 때만 돈으로 읽는다", () => {
+    expect(draftByRules("이번 달 식비 30만")?.measure).toEqual({ source: "expense", filter: { category: "식비" }, agg: "sum", period: "month", target: 300_000, direction: "atMost" });
+    expect(draftByRules("이번 달 월급 300만")?.measure).toMatchObject({ source: "income", agg: "sum", target: 3_000_000 });
+    expect(draftByRules("이번 달 지출 1만 건")).toBeNull();
+    expect(draftByRules("하루 1만보 걷기")).toBeNull();
+  });
+
+  it("모델이 지출 합에 direction 을 안 주면 atMost, 주면 그대로", async () => {
+    const noDir: MeasureModel = { name: "fake", draft: async (_t, level) => ({ source: "expense", filter: { category: "식비" }, agg: "sum", period: level, target: 300_000 }) };
+    const d = await draftMeasure("밥값 삼십만 안쪽으로", { model: noDir, level: "month" });
+    expect(d).toMatchObject({ by: "model", measure: { source: "expense", agg: "sum", direction: "atMost" } });
+    expect(d.explain).toBe("가계부 지출 합(식비), 1일~말일, 30만원 이하면 달성");
+    const up: MeasureModel = { name: "fake", draft: async (_t, level) => ({ source: "expense", agg: "sum", period: level, target: 300_000, direction: "atLeast" }) };
+    expect((await draftMeasure("밥값 삼십만 채우기", { model: up })).measure).not.toHaveProperty("direction", "atMost");
+    const count: MeasureModel = { name: "fake", draft: async (_t, level) => ({ source: "expense", agg: "count", period: level, target: 3 }) };
+    expect((await draftMeasure("밥값 세 건", { model: count })).measure).not.toHaveProperty("direction");
+  });
+
+  it("모델 안내 글: 지출 합은 방향 말이 없으면 atMost", () => {
+    expect(MEASURE_SYSTEM).toContain("방향 말이 없어도 atMost");
+    expect(MEASURE_SYSTEM).not.toContain("아니면 atLeast. 기간");
+  });
+});
+
 describe("여행·식사 source(H2-2)", () => {
   it("올해 여행 3번 → travel 횟수, 점심 식사 기록 5번 → meal(slot lunch)", () => {
     expect(draftByRules("올해 여행 3번")?.measure).toEqual({ source: "travel", agg: "count", period: "year", target: 3 });
