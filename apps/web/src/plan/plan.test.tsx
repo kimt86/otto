@@ -1,0 +1,572 @@
+// 계획 탭(U36) 받아들임: 덩어리 차례 주·월·연·인생이고 주만 처음에 펼침, 목표 문장 → 세는 법 확인 줄 → 「맞아요」를 눌러야 저장,
+// 주 목표 5개에 하나 더 넣으면 OTTO 한 마디가 보이지만 저장은 됨, 셀 수 없는 목표는 체크 상자·셀 수 있는 목표는 「3/4」, 인생 덩어리에 숫자 없음,
+// 인터뷰에서 답하면 답 API → 다음 질문, 초안 영역·목표를 고치고 확정하면 draft PATCH 뒤 confirm API, 확정 전에는 인생 덩어리가 비어 있음.
+// DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 planActions·interviewActions 로 본다. 자료는 모두 가짜(가짜 API — 메모리 상태).
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { TabScreen } from "../App.tsx";
+import { parseHash } from "../nav.ts";
+import type { ProjectBoard, ProjectView } from "../projects/projects-api.ts";
+import type { ConfirmResult, CreateResult, DraftPatch, Goal, InterviewView, Level, LifePlan, Measure, MeasureDraft, PlanApi, PlanOverview } from "./plan-api.ts";
+import {
+  BLOCKS,
+  explainWithTarget,
+  initialOpen,
+  IDLE,
+  projectsByGoal,
+  suggestParent,
+  toggleBlock,
+  withCheck,
+  withTarget,
+  type AddState,
+} from "./plan-model.ts";
+import { emptyAdd, planActions, PlanBody, PlanSpace, type AddMap, type PlanActions } from "./plan-view.tsx";
+import { draftPatch, EMPTY_ANSWER, InterviewBody, interviewActions, togglePick, type AnswerState, type DraftEdit, type InterviewActions } from "./interview-view.tsx";
+
+// ── 가짜 API(메모리) ─────────────────────────────
+
+const PERIODS: Record<Level, { start: string; end: string }> = {
+  week: { start: "2026-12-07", end: "2026-12-13" },
+  month: { start: "2026-12-01", end: "2026-12-31" },
+  year: { start: "2026-01-01", end: "2026-12-31" },
+};
+const CAPS: Record<Level, number> = { week: 5, month: 3, year: 5 };
+
+function goal(id: string, level: Level, text: string, measure: Measure, o: Partial<Goal> = {}): Goal {
+  const count = measure.source !== "check";
+  return {
+    id,
+    level,
+    periodStart: PERIODS[level].start,
+    periodEnd: PERIODS[level].end,
+    text,
+    parentId: null,
+    measure,
+    explain: count ? `운동 기록 횟수, 월~일, ${measure.target}번이면 달성` : "셀 수 있는 기록이 없어 완료 체크로 확인",
+    status: "active",
+    doneAt: null,
+    sort: 0,
+    createdAt: "2026-12-07T00:00:00.000Z",
+    updatedAt: "2026-12-07T00:00:00.000Z",
+    progress: count ? { kind: "count", current: 0, target: measure.target, direction: "atLeast", achieved: false, over: false, text: `0/${measure.target}` } : { kind: "check", done: false },
+    source: null,
+    fromId: null,
+    ...o,
+  };
+}
+
+const workout = (target: number, period: Level = "week"): Measure => ({ source: "workout", agg: "count", period, target });
+
+function fakePlan(goals: Goal[] = [], life: LifePlan = { direction: "", areas: [], updatedAt: null }) {
+  const s = { goals: [...goals], life, interview: null as InterviewView | null };
+  let n = 0;
+  const overview = (): PlanOverview => {
+    const levels = {} as PlanOverview["levels"];
+    for (const l of ["year", "month", "week"] as Level[]) {
+      const gs = s.goals.filter((g) => g.level === l);
+      levels[l] = { level: l, period: PERIODS[l], goals: gs, cap: CAPS[l], count: gs.length, overCap: gs.length > CAPS[l] };
+    }
+    return { date: "2026-12-08", levels, life: s.life };
+  };
+  const iv = (o: Partial<InterviewView>): InterviewView => ({
+    threadId: "t-iv",
+    scope: "all",
+    year: 2027,
+    step: "areas",
+    question: null,
+    draft: null,
+    progress: { done: 0, total: 4 },
+    startedAt: "2026-12-08T00:00:00.000Z",
+    updatedAt: "2026-12-08T00:00:00.000Z",
+    confirmedAt: null,
+    ...o,
+  });
+  const Q = {
+    areas: { id: "q-areas", step: "areas" as const, text: "인생에서 함께 살펴볼 영역을 골라 주세요.", base: "", by: "list" as const, choices: ["건강", "일", "가족"] },
+    direction: { id: "q-dir", step: "direction" as const, text: "한두 문장으로 묶으면 어떤 방향일까요?", base: "", by: "list" as const },
+    goals: { id: "q-goals", step: "goals" as const, text: "2027년에 이루고 싶은 목표를 한 줄에 하나씩 적어 주세요.", base: "", by: "list" as const },
+  };
+  const api = {
+    overview: vi.fn(async () => overview()),
+    draft: vi.fn(async (text: string, level: Level): Promise<MeasureDraft> => {
+      const m = text.match(/(\d+)번/);
+      if (!m) return { measure: { source: "check" }, explain: "셀 수 있는 기록이 없어 완료 체크로 확인", by: "none", level };
+      return { measure: workout(Number(m[1]), level), explain: `운동 기록 횟수, 월~일, ${m[1]}번이면 달성`, by: "rule", level };
+    }),
+    create: vi.fn(async (input: { text: string; level: Level; measure: Measure; parentId?: string }): Promise<CreateResult> => {
+      const g = goal(`g-new-${++n}`, input.level, input.text, input.measure, { parentId: input.parentId ?? null });
+      s.goals.push(g);
+      const lv = overview().levels[input.level];
+      return { goal: g, cap: { level: input.level, cap: lv.cap, count: lv.count, overCap: lv.overCap }, draft: null, suggested: [] };
+    }),
+    patchGoal: vi.fn(async (id: string, patch: { status?: Goal["status"] }) => {
+      const g = s.goals.find((x) => x.id === id)!;
+      g.status = patch.status ?? g.status;
+      if (g.progress.kind === "check") g.progress = { kind: "check", done: g.status === "done" };
+      return { goal: g };
+    }),
+    board: vi.fn(async (): Promise<ProjectBoard> => ({ now: 0, projects: [], quietOver30d: [] })),
+    interviewLatest: vi.fn(async () => ({ interview: s.interview })),
+    interviewStart: vi.fn(async () => {
+      s.interview = iv({ step: "areas", question: Q.areas });
+      return { resumed: false, interview: s.interview };
+    }),
+    interviewAnswer: vi.fn(async (_t: string, answer: unknown, questionId?: string) => {
+      const cur = s.interview!;
+      if (questionId !== cur.question?.id) throw new Error("다른 질문");
+      if (cur.step === "areas") s.interview = iv({ step: "direction", question: Q.direction, progress: { done: 1, total: 4 } });
+      else if (cur.step === "direction") s.interview = iv({ step: "goals", question: Q.goals, progress: { done: 2, total: 4 } });
+      else
+        s.interview = iv({
+          step: "draft",
+          progress: { done: 4, total: 4 },
+          draft: {
+            year: 2027,
+            scope: "all",
+            direction: "몸과 마음을 함께 돌보며 꾸준히 배운다",
+            areas: [
+              { name: "건강", vision: "아프지 않고 오래 달리는 사람" },
+              { name: "일", vision: "작은 것을 끝까지 만드는 사람" },
+            ],
+            yearGoals: [
+              { text: "운동 꾸준히 하기", measure: { source: "check" }, explain: "셀 수 있는 기록이 없어 완료 체크로 확인", overCap: false },
+              { text: "책 읽기", measure: { source: "check" }, explain: "셀 수 있는 기록이 없어 완료 체크로 확인", overCap: false },
+            ],
+            cap: { level: "year", cap: 5, count: 2, overCap: false },
+            overCap: false,
+          },
+        });
+      void answer;
+      return { interview: s.interview! };
+    }),
+    interviewEditDraft: vi.fn(async (_t: string, patch: DraftPatch) => {
+      const d = s.interview!.draft!;
+      s.interview = iv({
+        ...s.interview!,
+        draft: {
+          ...d,
+          ...(patch.direction !== undefined ? { direction: patch.direction } : {}),
+          ...(patch.areas ? { areas: patch.areas } : {}),
+          ...(patch.yearGoals ? { yearGoals: patch.yearGoals.map((g) => ({ text: g.text, measure: g.measure ?? { source: "check" }, explain: "", overCap: false })) } : {}),
+        },
+      });
+      return { interview: s.interview };
+    }),
+    interviewConfirm: vi.fn(async (): Promise<ConfirmResult> => {
+      const d = s.interview!.draft!;
+      s.life = { direction: d.direction, areas: d.areas.map((a, i) => ({ id: i + 1, name: a.name, vision: a.vision, sort: i })), updatedAt: "2026-12-08T00:00:00.000Z" };
+      const made = d.yearGoals.map((g, i) => goal(`y-${i}`, "year", g.text, g.measure));
+      s.goals.push(...made);
+      s.interview = iv({ ...s.interview!, step: "confirmed", confirmedAt: "2026-12-08T00:00:00.000Z" });
+      return { interview: s.interview, life: s.life, goals: made, skipped: [], cap: { level: "year", cap: 5, count: made.length, overCap: false } };
+    }),
+  } satisfies PlanApi;
+  return { api, s, overview };
+}
+
+/** 화면 상태를 들고 planActions 를 돌리는 작은 틀(React 없이) */
+function planHarness(f: ReturnType<typeof fakePlan>) {
+  const st = { view: null as PlanOverview | null, add: emptyAdd() as AddMap, open: initialOpen(), board: null as ProjectBoard | null };
+  const errors: unknown[] = [];
+  const act: PlanActions = planActions(f.api, {
+    overview: () => st.view,
+    add: (l) => st.add[l],
+    setAdd: (l, s) => {
+      st.add = { ...st.add, [l]: s };
+    },
+    reload: async () => {
+      st.view = await f.api.overview();
+    },
+    toggle: (b) => {
+      st.open = toggleBlock(st.open, b);
+    },
+    onError: (e) => errors.push(e),
+  });
+  const html = () => renderToStaticMarkup(<PlanBody view={st.view!} open={st.open} add={st.add} board={st.board} act={act} />);
+  return { st, act, html, errors };
+}
+
+const at = (s: string, needle: string) => {
+  const i = s.indexOf(needle);
+  expect(i, needle).toBeGreaterThanOrEqual(0);
+  return i;
+};
+/** data-block 덩어리 하나의 그린 글 */
+const block = (s: string, b: string) => {
+  const from = at(s, `data-block="${b}"`);
+  const next = BLOCKS.map((x) => s.indexOf(`data-block="${x}"`, from + 1)).filter((i) => i > from);
+  return s.slice(from, next.length ? Math.min(...next) : undefined);
+};
+
+describe("계획 덩어리", () => {
+  it("차례는 이번 주 → 이번 달 → 올해 → 인생이고 처음에는 주만 펼쳐져 있다", async () => {
+    const f = fakePlan([goal("w1", "week", "운동 4번", workout(4)), goal("m1", "month", "책 2권 읽기", { source: "check" }), goal("y1", "year", "올해 마라톤 완주", { source: "check" })]);
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    const s = h.html();
+    const idx = BLOCKS.map((b) => at(s, `data-block="${b}"`));
+    expect(idx).toEqual([...idx].sort((a, b) => a - b));
+    expect(BLOCKS).toEqual(["week", "month", "year", "life"]);
+    expect(s).toContain('data-block="week" data-open="true"');
+    for (const b of ["month", "year", "life"]) expect(s).toContain(`data-block="${b}" data-open="false"`);
+    // 펼친 주 덩어리만 목표 줄이 보인다
+    expect(block(s, "week")).toContain('data-goal="w1"');
+    expect(block(s, "month")).not.toContain('data-goal="m1"');
+    // 머리를 누르면 펼침
+    h.act.toggle("month");
+    expect(block(h.html(), "month")).toContain('data-goal="m1"');
+    // 주·달 머리에 돌아보기(U36b 주소), 인생 머리에 인터뷰
+    expect(block(s, "week")).toContain('href="#/plan/review/week/2026-12-07"');
+    expect(block(s, "month")).toContain('href="#/plan/review/month/2026-12-01"');
+    expect(block(s, "life")).toContain('href="#/plan/interview"');
+  });
+
+  it("셀 수 없는 목표는 체크 상자, 셀 수 있는 목표는 「3/4」 글이 보인다 — 체크를 누르면 끝냄 API", async () => {
+    const w = goal("w1", "week", "운동 4번", workout(4), { progress: { kind: "count", current: 3, target: 4, direction: "atLeast", achieved: false, over: false, text: "3/4" } });
+    const c = goal("w2", "week", "부모님께 전화", { source: "check" });
+    const f = fakePlan([w, c]);
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    const s = h.html();
+    const lineOf = (id: string) => s.slice(at(s, `data-goal="${id}"`), s.indexOf("</li>", at(s, `data-goal="${id}"`)));
+    expect(lineOf("w1")).toContain(">3/4<");
+    expect(lineOf("w1")).not.toContain('type="checkbox"');
+    expect(lineOf("w2")).toContain('type="checkbox"');
+    expect(lineOf("w2")).not.toContain("data-progress");
+    await h.act.check(h.st.view!.levels.week.goals[1]!);
+    expect(f.api.patchGoal).toHaveBeenCalledWith("w2", { status: "done" });
+    expect(h.html()).toMatch(/data-goal="w2"[^]*?type="checkbox"[^>]*checked/);
+    // 셀 수 있는 목표는 체크 API 를 부르지 않는다
+    await h.act.check(w);
+    expect(f.api.patchGoal).toHaveBeenCalledTimes(1);
+  });
+
+  it("묶인 프로젝트(확인한 태그만)는 목표 줄 아래 「이름, 요즘 상황」 한 줄", async () => {
+    const f = fakePlan([goal("w1", "week", "가짜앱 출시 준비", { source: "check" })]);
+    const p = (id: string, name: string, o: Partial<ProjectView>): ProjectView => ({
+      id,
+      key: id,
+      name,
+      kind: "repo",
+      createdBy: "auto",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      lastActiveAt: "2026-12-06T03:00:00.000Z",
+      lastAt: null,
+      archivedAt: null,
+      repos: [],
+      goalTags: [],
+      summary: null,
+      cwd: null,
+      doing: null,
+      doingFrom: null,
+      counts: { working: 0, waiting: 0, needsYou: 0, done: 0 },
+      myTurn: 0,
+      sessions: [],
+      folded: false,
+      ...o,
+    });
+    const board: ProjectBoard = {
+      now: 0,
+      projects: [p("p1", "가짜앱", { goalTags: [{ goalId: "w1", suggested: false }], summary: { lines: ["로그인 화면 고치는 중"], at: null } }), p("p2", "권함만", { goalTags: [{ goalId: "w1", suggested: true }] })],
+      quietOver30d: [p("p3", "조용한일", { goalTags: [{ goalId: "w1", suggested: false }] })],
+    };
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    h.st.board = board;
+    const s = h.html();
+    expect(s).toContain("가짜앱, 로그인 화면 고치는 중");
+    expect(s).toContain("조용한일, 최근 활동 12/6");
+    expect(s).not.toContain("권함만");
+    expect(projectsByGoal(null).size).toBe(0);
+  });
+
+  it("인생 덩어리에 숫자가 없다(방향 문장 + 영역 모습)", async () => {
+    const f = fakePlan([goal("y1", "year", "책 24권", workout(24, "year"))], {
+      direction: "가족과 건강을 먼저 두고 천천히 깊게 일한다",
+      areas: [
+        { id: 1, name: "건강", vision: "아프지 않고 오래 걷는 사람", sort: 0 },
+        { id: 2, name: "가족", vision: "저녁을 함께 먹는 집", sort: 1 },
+      ],
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    h.act.toggle("life");
+    const life = block(h.html(), "life");
+    expect(life).toContain("가족과 건강을 먼저 두고 천천히 깊게 일한다");
+    expect(life).toContain("저녁을 함께 먹는 집");
+    expect(life).toContain("인터뷰로 다시 세우기");
+    expect(life).not.toContain("data-progress");
+    expect(life.replace(/<[^>]*>/g, "")).not.toMatch(/\d/);
+  });
+});
+
+describe("목표 더하기", () => {
+  it("문장을 넣으면 세는 법 확인 줄이 뜨고, 「맞아요」를 눌러야 저장된다", async () => {
+    const f = fakePlan();
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    h.act.setAdd("week", { step: "text", text: "" });
+    expect(block(h.html(), "week")).toContain('data-add="text"');
+    await h.act.draft("week", "이번 주 운동 4번");
+    expect(f.api.draft).toHaveBeenCalledWith("이번 주 운동 4번", "week");
+    expect(f.api.create).not.toHaveBeenCalled();
+    const s = block(h.html(), "week");
+    expect(s).toContain("data-measure-line");
+    expect(s).toContain("운동 기록 횟수, 월~일, 4번이면 달성");
+    expect(s).toContain("맞아요");
+    expect(h.st.view.levels.week.goals).toHaveLength(0);
+    await h.act.confirm("week");
+    expect(f.api.create).toHaveBeenCalledWith({ text: "이번 주 운동 4번", level: "week", measure: workout(4) });
+    expect(h.st.add.week.step).toBe("saved");
+    expect(block(h.html(), "week")).toContain("이번 주 운동 4번");
+    expect(h.st.view!.levels.week.goals).toHaveLength(1);
+  });
+
+  it("확인 줄에서 숫자를 고치거나 체크로 바꾸면 그 세는 법으로 저장한다", async () => {
+    const f = fakePlan();
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    await h.act.draft("week", "운동 4번");
+    h.act.setAdd("week", withTarget(h.st.add.week, 3));
+    expect(block(h.html(), "week")).toContain("3번이면 달성");
+    h.act.setAdd("week", withCheck(h.st.add.week, true));
+    expect(block(h.html(), "week")).toContain("완료 체크로 확인");
+    h.act.setAdd("week", withCheck(h.st.add.week, false));
+    expect(block(h.html(), "week")).toContain("4번이면 달성");
+    h.act.setAdd("week", withCheck(h.st.add.week, true));
+    await h.act.confirm("week");
+    expect(f.api.create).toHaveBeenCalledWith({ text: "운동 4번", level: "week", measure: { source: "check" } });
+  });
+
+  it("주 목표가 5개인데 하나 더 넣으면 OTTO 한 마디가 보이지만 저장은 된다", async () => {
+    const f = fakePlan(Array.from({ length: 5 }, (_, i) => goal(`w${i}`, "week", `가짜 목표 ${i}`, { source: "check" })));
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    expect(block(h.html(), "week")).not.toContain("하나 내려놓을까요?");
+    await h.act.draft("week", "편지 쓰기");
+    // 확인 줄에서 미리 한 마디
+    expect(block(h.html(), "week")).toContain("data-cap-warn");
+    await h.act.confirm("week");
+    expect(f.api.create).toHaveBeenCalledTimes(1);
+    const s = block(h.html(), "week");
+    expect(s).toContain("편지 쓰기");
+    expect(s).toContain("data-cap");
+    expect(s).toContain("이번 주 목표가 6개예요. 하나 내려놓을까요?");
+    expect(h.st.add.week).toMatchObject({ step: "saved", overCap: true, count: 6 });
+  });
+
+  it("위 목표 묶기 권함: 낱말이 겹치는 위 층 목표를 권하고(풀 수 있음) 묶어서 저장한다", async () => {
+    const f = fakePlan([goal("m1", "month", "이번 달 운동 12번", workout(12, "month")), goal("m2", "month", "가족 여행 계획", { source: "check" })]);
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    await h.act.draft("week", "이번 주 운동 3번");
+    const s = h.st.add.week as Extract<AddState, { step: "confirm" }>;
+    expect(s.suggestedParent).toBe("m1");
+    expect(s.parentId).toBe("m1");
+    const w = block(h.html(), "week");
+    expect(w).toMatch(/data-parent="m1"[^>]*>[^]*?권함/);
+    await h.act.confirm("week");
+    expect(f.api.create).toHaveBeenCalledWith({ text: "이번 주 운동 3번", level: "week", measure: workout(3), parentId: "m1" });
+    // 올해 목표는 위 묶음이 없다
+    await h.act.draft("year", "운동 100번");
+    expect(block(h.html(), "year")).not.toContain("data-parents");
+  });
+
+  it("빈 문장은 초안을 부르지 않고, 초안 실패는 글 칸으로 돌아간다", async () => {
+    const f = fakePlan();
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    await h.act.draft("week", "   ");
+    expect(f.api.draft).not.toHaveBeenCalled();
+    f.api.draft.mockRejectedValueOnce(new Error("가짜 실패"));
+    await h.act.draft("week", "운동");
+    expect(h.st.add.week).toEqual({ step: "text", text: "운동" });
+    expect(h.errors).toHaveLength(1);
+  });
+});
+
+describe("계획 셈", () => {
+  it("세는 법 한 줄 숫자 바꾸기(만원 단위 포함)", () => {
+    expect(explainWithTarget("운동 기록 횟수, 월~일, 4번이면 달성", 3)).toBe("운동 기록 횟수, 월~일, 3번이면 달성");
+    expect(explainWithTarget("가계부 지출 합계, 1일~말일, 30만원 이하면 달성", 250_000)).toBe("가계부 지출 합계, 1일~말일, 25만원 이하면 달성");
+    expect(explainWithTarget("가계부 지출 합계, 1일~말일, 30만원 이하면 달성", 255_000)).toBe("가계부 지출 합계, 1일~말일, 255,000원 이하면 달성");
+    expect(explainWithTarget("다 읽은 책 권수, 1월~12월, 24권이면 달성", 20)).toBe("다 읽은 책 권수, 1월~12월, 20권이면 달성");
+  });
+  it("위 목표 권함은 겹치는 낱말이 없으면 없음", () => {
+    const ps = [goal("m1", "month", "가족 여행 계획", { source: "check" })];
+    expect(suggestParent("운동 3번", ps)).toBeNull();
+    expect(suggestParent("가족 저녁 여행", ps)).toBe("m1");
+  });
+  it("숫자 고치기는 체크 세는 법·0 이하를 받지 않는다", () => {
+    const s: AddState = { step: "confirm", text: "x", measure: { source: "check" }, explain: "", drafted: { source: "check" }, draftedExplain: "", parentId: null, suggestedParent: null };
+    expect(withTarget(s, 3)).toBe(s);
+    expect(withTarget(IDLE, 3)).toBe(IDLE);
+  });
+});
+
+// ── 인터뷰 ─────────────────────────────
+
+function ivHarness(f: ReturnType<typeof fakePlan>) {
+  const st = { view: null as InterviewView | null, answer: EMPTY_ANSWER as AnswerState, edit: null as DraftEdit | null, busy: false };
+  const errors: unknown[] = [];
+  const act: InterviewActions = interviewActions(f.api, {
+    get: () => st,
+    setView: (v) => {
+      st.view = v;
+    },
+    setAnswer: (a) => {
+      st.answer = a;
+    },
+    setEdit: (e) => {
+      st.edit = e;
+    },
+    setBusy: (b) => {
+      st.busy = b;
+    },
+    onError: (e) => errors.push(e),
+  });
+  const html = () => renderToStaticMarkup(<InterviewBody view={st.view} answer={st.answer} edit={st.edit} act={act} />);
+  return { st, act, html, errors };
+}
+
+describe("계획 인터뷰 화면", () => {
+  it("시작 → 질문에 답하면 답 API 를 부르고 다음 질문이 보인다", async () => {
+    const f = fakePlan();
+    const h = ivHarness(f);
+    expect(h.html()).toContain("data-start");
+    await h.act.start("all");
+    expect(f.api.interviewStart).toHaveBeenCalledWith({ scope: "all" });
+    let s = h.html();
+    expect(s).toContain('data-question="q-areas"');
+    expect(s).toContain('data-choice="건강"');
+    h.act.setAnswer(togglePick(h.st.answer, "건강"));
+    h.act.setAnswer({ ...h.st.answer, text: "일, 배움" });
+    expect(h.html()).toContain('aria-pressed="true" data-choice="건강"');
+    await h.act.answer();
+    expect(f.api.interviewAnswer).toHaveBeenCalledWith("t-iv", ["건강", "일", "배움"], "q-areas");
+    s = h.html();
+    expect(s).toContain('data-question="q-dir"');
+    expect(s).toContain("한두 문장으로 묶으면 어떤 방향일까요?");
+    expect(h.st.answer).toEqual(EMPTY_ANSWER);
+    // 빈 답은 보내지 않는다
+    await h.act.answer();
+    expect(f.api.interviewAnswer).toHaveBeenCalledTimes(1);
+    h.act.setAnswer({ text: "몸과 마음을 함께 돌본다", picked: [] });
+    await h.act.answer();
+    expect(f.api.interviewAnswer).toHaveBeenLastCalledWith("t-iv", "몸과 마음을 함께 돌본다", "q-dir");
+    expect(h.html()).toContain('data-question="q-goals"');
+  });
+
+  it("초안에서 영역·목표 글을 고치고 확정을 누르면 고친 칸 PATCH 뒤 confirm API — 확정 전에는 계획 인생 덩어리가 비어 있다", async () => {
+    const f = fakePlan();
+    const h = ivHarness(f);
+    await h.act.start("all");
+    for (const text of ["건강, 일", "가짜 방향", "운동 꾸준히 하기\n책 읽기"]) {
+      h.act.setAnswer({ text, picked: [] });
+      await h.act.answer();
+    }
+    expect(h.st.view!.step).toBe("draft");
+    let s = h.html();
+    expect(s).toContain("data-draft");
+    expect(s).toContain('value="아프지 않고 오래 달리는 사람"');
+    expect(s).toContain('value="운동 꾸준히 하기"');
+
+    // 확정 전: 계획 화면 인생 덩어리는 비어 있다
+    const p = planHarness(f);
+    p.st.view = await f.api.overview();
+    p.act.toggle("life");
+    let life = block(p.html(), "life");
+    expect(life).toContain("data-life-empty");
+    expect(life).toContain("인터뷰로 세우기");
+    expect(life).not.toContain("아프지 않고");
+
+    const e = h.st.edit!;
+    h.act.setEdit({
+      ...e,
+      areas: e.areas.map((a, i) => (i === 0 ? { ...a, vision: "매일 걷는 사람" } : a)),
+      yearGoals: e.yearGoals.map((g, i) => (i === 1 ? { ...g, text: "책 12권 읽기" } : g)),
+    });
+    s = h.html();
+    expect(s).toContain('value="매일 걷는 사람"');
+    expect(s).toContain("확정할 때 세는 법을 다시 잡아요");
+    expect(f.api.interviewConfirm).not.toHaveBeenCalled();
+    await h.act.confirm();
+    expect(f.api.interviewEditDraft).toHaveBeenCalledWith("t-iv", {
+      areas: [
+        { name: "건강", vision: "매일 걷는 사람" },
+        { name: "일", vision: "작은 것을 끝까지 만드는 사람" },
+      ],
+      yearGoals: [{ text: "운동 꾸준히 하기", measure: { source: "check" } }, { text: "책 12권 읽기" }],
+    });
+    expect(f.api.interviewConfirm).toHaveBeenCalledWith("t-iv");
+    expect(f.api.interviewEditDraft.mock.invocationCallOrder[0]!).toBeLessThan(f.api.interviewConfirm.mock.invocationCallOrder[0]!);
+    expect(h.html()).toContain("data-confirmed");
+
+    // 확정 뒤: 인생 덩어리에 놓인다
+    p.st.view = await f.api.overview();
+    life = block(p.html(), "life");
+    expect(life).not.toContain("data-life-empty");
+    expect(life).toContain("매일 걷는 사람");
+    expect(block(p.html(), "year")).toBeTruthy();
+  });
+
+  it("고친 것이 없으면 PATCH 없이 confirm 만, 세는 법 질문은 「맞아요」 → true", async () => {
+    const f = fakePlan();
+    const h = ivHarness(f);
+    h.st.view = {
+      threadId: "t-iv",
+      scope: "year",
+      year: 2027,
+      step: "measures",
+      question: { id: "q-m", step: "measures", text: "세는 법을 이렇게 잡았어요.", base: "", by: "list", goals: [{ text: "책 24권", explain: "다 읽은 책 권수, 1월~12월, 24권이면 달성" }] },
+      draft: null,
+      progress: { done: 2, total: 3 },
+      startedAt: "",
+      updatedAt: "",
+      confirmedAt: null,
+    };
+    f.s.interview = h.st.view;
+    const s = h.html();
+    expect(s).toContain("24권이면 달성");
+    expect(s).toContain("맞아요");
+    f.api.interviewAnswer.mockImplementationOnce(async () => ({ interview: { ...h.st.view!, question: null, step: "draft", draft: { year: 2027, scope: "year", direction: "", areas: [], yearGoals: [], cap: { level: "year", cap: 5, count: 0, overCap: false }, overCap: false } } }));
+    await h.act.answer(true);
+    expect(f.api.interviewAnswer).toHaveBeenCalledWith("t-iv", true, "q-m");
+    f.s.interview = h.st.view;
+    f.s.interview!.draft = { ...h.st.view!.draft! };
+    await h.act.confirm();
+    expect(f.api.interviewEditDraft).not.toHaveBeenCalled();
+    expect(f.api.interviewConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("범위 year 초안은 인생 층을 보내지 않고, 올해 목표 상한을 넘으면 OTTO 한 마디", () => {
+    const d = {
+      year: 2027,
+      scope: "year" as const,
+      direction: "있던 방향",
+      areas: [{ name: "건강", vision: "있던 모습" }],
+      yearGoals: Array.from({ length: 6 }, (_, i) => ({ text: `가짜 목표 ${i}`, measure: { source: "check" } as Measure, explain: "", overCap: i === 5 })),
+      cap: { level: "year" as const, cap: 5, count: 6, overCap: true },
+      overCap: true,
+    };
+    const edit: DraftEdit = { direction: "바꾼 방향", areas: [], yearGoals: d.yearGoals.slice(0, 5) };
+    expect(draftPatch(d, edit)).toEqual({ yearGoals: d.yearGoals.slice(0, 5).map((g) => ({ text: g.text, measure: g.measure })) });
+    const view: InterviewView = { threadId: "t", scope: "year", year: 2027, step: "draft", question: null, draft: d, progress: { done: 2, total: 2 }, startedAt: "", updatedAt: "", confirmedAt: null };
+    const s = renderToStaticMarkup(<InterviewBody view={view} answer={EMPTY_ANSWER} edit={{ direction: d.direction, areas: d.areas, yearGoals: d.yearGoals }} act={{} as InterviewActions} />);
+    expect(s).toContain("올해 목표가 6개예요. 하나 내려놓을까요?");
+    expect(s).toContain("권장 상한 넘음");
+    expect(s).not.toContain('data-edit="direction"');
+  });
+});
+
+describe("계획 탭 주소", () => {
+  it("#/plan 은 계획 화면, #/plan/interview 는 인터뷰, #/plan/review/… 는 돌아보기 자리(U36b)", () => {
+    const route = (h: string) => parseHash(h).route;
+    expect(renderToStaticMarkup(<TabScreen route={route("#/plan")} />)).toContain("계획을 불러오는 중");
+    const iv = renderToStaticMarkup(<TabScreen route={route("#/plan/interview")} />);
+    expect(iv).toContain('aria-label="계획 인터뷰"');
+    expect(iv).toContain("인터뷰를 불러오는 중");
+    expect(renderToStaticMarkup(<PlanSpace path={["review", "week", "2026-12-07"]} />)).toContain("data-review-soon");
+  });
+});

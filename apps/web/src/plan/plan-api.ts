@@ -1,0 +1,172 @@
+// 계획 탭의 데이터 층(U36). 계획 화면·인터뷰 화면은 여기 한 곳에서만 core API 를 부른다.
+//   GET    /api/plan                                  한눈: 주·달·해 목표(진척·상한)와 인생 층(core plan/store.ts overview)
+//   POST   /api/plan/measure/draft {text, level}      세는 법 초안(규칙 → 모델 → check) — 확인 줄에 보이는 한 줄
+//   POST   /api/plan/goals {text, level, measure, parentId?}   만들기(「맞아요」를 누른 뒤에만). 상한을 넘어도 만든다(cap.overCap)
+//   PATCH  /api/plan/goals/:id {status}               체크 목표 끝냄·되돌림
+//   GET    /api/projects?archived=1                   묶인 프로젝트 요즘 상황 한 줄(작업실 보고판 그대로 — projects-api.ts)
+//   GET    /api/plan/interview                        마지막 인터뷰(확정 안 한 것)
+//   POST   /api/plan/interview {scope?}               시작(201) · 이어 가기(200)
+//   POST   /api/plan/interview/:threadId/answer {answer, questionId}
+//   PATCH  /api/plan/interview/:threadId/draft {direction?, areas?, yearGoals?}
+//   POST   /api/plan/interview/:threadId/confirm      확정(이때만 life_plan·life_areas·goals 에 씀 — O-03)
+// 모양은 core plan/store.ts·plan/interview.ts 와 같게 둔다(바꾸면 둘 다).
+import { call } from "../api.ts";
+import { projectsApi, type ProjectBoard } from "../projects/projects-api.ts";
+
+export type Level = "year" | "month" | "week";
+/** 계획 덩어리: 세 층 + 인생 */
+export type Block = Level | "life";
+
+export type SourceId = "workout" | "expense" | "diary" | "reading" | "videos" | "todos";
+
+export interface CountMeasure {
+  source: SourceId;
+  filter?: Record<string, string>;
+  agg: "count" | "sum";
+  field?: string;
+  period: Level;
+  target: number;
+  direction?: "atLeast" | "atMost";
+}
+export type Measure = CountMeasure | { source: "check" };
+export const isCheck = (m: Measure): m is { source: "check" } => m.source === "check";
+
+export type Progress =
+  | { kind: "count"; current: number | null; target: number; direction: "atLeast" | "atMost"; achieved: boolean; over: boolean; text: string }
+  | { kind: "check"; done: boolean };
+
+export type GoalStatus = "active" | "done" | "carried" | "shrunk" | "dropped";
+
+export interface Goal {
+  id: string;
+  level: Level;
+  periodStart: string;
+  periodEnd: string;
+  text: string;
+  parentId: string | null;
+  measure: Measure;
+  explain: string;
+  status: GoalStatus;
+  doneAt: string | null;
+  sort: number;
+  createdAt: string;
+  updatedAt: string;
+  progress: Progress;
+  source: "carried" | "shrunk" | null;
+  fromId: string | null;
+}
+
+export interface CapState {
+  level: Level;
+  cap: number;
+  count: number;
+  overCap: boolean;
+}
+
+export interface LifePlan {
+  direction: string;
+  areas: { id: number; name: string; vision: string; sort: number }[];
+  updatedAt: string | null;
+}
+
+export interface LevelView extends CapState {
+  period: { start: string; end: string };
+  goals: Goal[];
+}
+
+export interface PlanOverview {
+  date: string;
+  levels: Record<Level, LevelView>;
+  life: LifePlan;
+}
+
+export interface MeasureDraft {
+  measure: Measure;
+  explain: string;
+  by: "rule" | "model" | "none";
+  level: Level | null;
+}
+
+export interface CreateResult {
+  goal: Goal;
+  cap: CapState;
+  draft: MeasureDraft | null;
+  suggested: string[];
+}
+
+// ── 인터뷰(core plan/interview.ts InterviewView) ─────────────────────────────
+
+export type InterviewScope = "all" | "life" | "year";
+export type InterviewStep = "areas" | "vision" | "direction" | "goals" | "measures" | "draft" | "confirmed";
+
+export interface InterviewQuestion {
+  id: string;
+  step: Exclude<InterviewStep, "draft" | "confirmed">;
+  text: string;
+  base: string;
+  by: "list" | "model";
+  choices?: string[];
+  area?: string;
+  goals?: { text: string; explain: string }[];
+}
+
+export interface DraftGoal {
+  text: string;
+  measure: Measure;
+  explain: string;
+  overCap: boolean;
+}
+
+export interface InterviewDraft {
+  year: number;
+  scope: InterviewScope;
+  direction: string;
+  areas: { name: string; vision: string }[];
+  yearGoals: DraftGoal[];
+  cap: CapState;
+  overCap: boolean;
+}
+
+export interface InterviewView {
+  threadId: string;
+  scope: InterviewScope;
+  year: number;
+  step: InterviewStep;
+  question: InterviewQuestion | null;
+  draft: InterviewDraft | null;
+  progress: { done: number; total: number };
+  startedAt: string;
+  updatedAt: string;
+  confirmedAt: string | null;
+}
+
+export interface DraftPatch {
+  direction?: string;
+  areas?: { name: string; vision: string }[];
+  yearGoals?: { text: string; measure?: Measure }[];
+}
+
+export interface ConfirmResult {
+  interview: InterviewView;
+  life: LifePlan;
+  goals: Goal[];
+  skipped: string[];
+  cap: CapState;
+}
+
+const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+
+export const planApi = {
+  overview: (date?: string) => call<PlanOverview>(`/api/plan${date ? `?date=${encodeURIComponent(date)}` : ""}`),
+  draft: (text: string, level: Level) => call<MeasureDraft>("/api/plan/measure/draft", json("POST", { text, level })),
+  create: (input: { text: string; level: Level; measure: Measure; parentId?: string }) => call<CreateResult>("/api/plan/goals", json("POST", input)),
+  patchGoal: (id: string, patch: { status?: GoalStatus }) => call<{ goal: Goal }>(`/api/plan/goals/${encodeURIComponent(id)}`, json("PATCH", patch)),
+  board: (): Promise<ProjectBoard> => projectsApi.board(),
+  interviewLatest: () => call<{ interview: InterviewView | null }>("/api/plan/interview"),
+  interviewStart: (input: { scope?: InterviewScope } = {}) => call<{ resumed: boolean; interview: InterviewView }>("/api/plan/interview", json("POST", input)),
+  interviewAnswer: (threadId: string, answer: unknown, questionId?: string) =>
+    call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/answer`, json("POST", { answer, ...(questionId ? { questionId } : {}) })),
+  interviewEditDraft: (threadId: string, patch: DraftPatch) => call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/draft`, json("PATCH", patch)),
+  interviewConfirm: (threadId: string) => call<ConfirmResult>(`/api/plan/interview/${encodeURIComponent(threadId)}/confirm`, { method: "POST" }),
+};
+export type PlanApi = typeof planApi;

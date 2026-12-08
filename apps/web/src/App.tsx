@@ -3,7 +3,7 @@
 // 넓은 화면(≥900px): 왼쪽 아이콘 줄(rail.tsx — 표지 · 탭 다섯 · 찾기 · 계정·사용량 고리 · 연결 점 · 설정 톱니) + (작업실·기록 안쪽이면) 탭 안 왼쪽 목록(side-nav.tsx) + 화면.
 // 폰: 화면마다 머리(‹ 뒤로 · 이름 · 연결 점 · 더보기) + 아래 탭 다섯(tabbar.tsx). 더보기 시트(phone-more.tsx)는 찾기·계정·사용량·연결·설정.
 // 모든 탭 화면 아래 입력칸(ask-bar.tsx): 보내면 대화 시트 열림 이벤트에 맥락 {tab, screen} 을 싣는다 — 시트 안은 U18.
-// 탭 화면 자리(TabScreen)는 빈 틀이다 — 뒤 단위가 tab·path 를 보고 화면을 채운다(U35a 오늘 · U36 계획 · U37a 기록 · U40~U42b 작업실 · U43 들은 것, 설정 U19).
+// 탭 화면 자리(TabScreen)는 빈 틀이다 — 뒤 단위가 tab·path 를 보고 화면을 채운다(U35a 오늘 · U36 계획(plan/plan-view.tsx PlanSpace) · U37a 기록 · U40~U42b 작업실 · U43 들은 것, 설정 U19).
 // 작업실(U41): 세션 화면·세션 목록·승인함·사용량·아티팩트·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
 // 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고(projects-view useProjectBoard) 작업실 목록·⌘K·시키기 이름 맞추기에 같이 쓴다.
 // 「#이름 …」 입력칸 글은 시키기 화면(projects/dispatch-sheet.tsx DispatchHost)이 받는다.
@@ -30,6 +30,7 @@ import { allProjects, projectHash } from "./projects/room-model.ts";
 import { workshopBare, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
 import { TodayScreen } from "./today/today-view.tsx";
+import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsList, RecordsSpace } from "./records/space.tsx";
 import {
   isDeep,
@@ -78,6 +79,10 @@ export function screenTitle(r: Route): string {
     const name = k ? WORKSHOP_TITLES[k] : undefined;
     if (name) return name;
   }
+  if (r.view === "tab" && r.tab === "plan") {
+    if (r.path[0] === "interview") return "계획 인터뷰";
+    if (r.path[0] === "review") return "돌아보기";
+  }
   if (r.view === "settings") {
     const g = settingsGroup(r);
     return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? "설정") : "설정";
@@ -110,6 +115,8 @@ export function TabScreen({
   let body: ReactNode = <p className="tabscreen__empty">{label} 화면은 곧 여기에 놓입니다.</p>;
   if (route.view === "tab" && route.tab === "today") {
     body = <TodayScreen onError={onError} />;
+  } else if (route.view === "tab" && route.tab === "plan") {
+    body = <PlanSpace path={route.path} onError={onError} />;
   } else if (route.view === "tab" && route.tab === "heard") {
     body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
   } else if (route.view === "tab" && route.tab === "records") {

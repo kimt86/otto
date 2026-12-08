@@ -1,0 +1,266 @@
+/* 계획 탭(#/plan — U36)과 계획 인터뷰(#/plan/interview).
+   값은 styles.css 토큰만(글자 --fs-*, 모서리 --r-*, 색 var(--…)) — tokens.test 가 직접 값을 센다.
+   덩어리 머리에 개수 없음, 메타는 쉼표(모모 NOTES 23행). OTTO 한 마디는 주 색 글머리. */
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 16px 32px;
+}
+.plan-pad {
+  padding: var(--sp-page);
+}
+.plan-title {
+  margin: 0;
+  font-size: var(--fs-2);
+  font-weight: 700;
+}
+.plan-sub {
+  margin: 8px 0 4px;
+  font-size: var(--fs-4);
+  font-weight: 700;
+  color: var(--text-2);
+}
+.plan-muted {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-4);
+}
+.plan-small {
+  color: var(--text-2);
+  font-size: var(--fs-5);
+}
+.plan-warn {
+  color: var(--amber);
+}
+
+/* 덩어리 */
+.plan-block {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.plan-block__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+}
+.plan-block__toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--h-ctl);
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.plan-block__toggle:hover {
+  background: var(--surface-2);
+}
+.plan-block__label {
+  font-size: var(--fs-3);
+  font-weight: 700;
+}
+.plan-block__body,
+.plan-life {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 14px 14px;
+}
+
+/* 목표 줄 */
+.plan-goals {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.plan-goal:last-child {
+  border-bottom: 0;
+}
+.plan-goal__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-3);
+}
+.plan-goal__check {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.plan-goal__n {
+  margin-left: auto;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.plan-goal--done .plan-goal__text {
+  color: var(--text-3);
+}
+.plan-goal__proj {
+  padding-left: 26px;
+  color: var(--text-2);
+  font-size: var(--fs-5);
+  text-decoration: none;
+}
+.plan-goal__proj:hover {
+  color: var(--accent-text);
+}
+
+/* OTTO 한 마디 */
+.plan-otto {
+  margin: 0;
+  font-size: var(--fs-4);
+  color: var(--text);
+}
+.plan-otto__who {
+  margin-right: 4px;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.plan-otto--warn {
+  padding: 6px 10px;
+  border-radius: var(--r);
+  background: var(--amber-soft);
+}
+
+/* 더하기 */
+.plan-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plan-add--confirm {
+  padding: 10px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+.plan-add__goal {
+  margin: 0;
+  font-weight: 700;
+}
+.plan-add__fix,
+.plan-add__btns,
+.plan-add__parents,
+.iv-q__choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.plan-input {
+  width: 100%;
+  min-height: var(--h-ctl);
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-3);
+  box-sizing: border-box;
+}
+.plan-input--num {
+  width: 80px;
+}
+.plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--h-ctl);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-4);
+  cursor: pointer;
+}
+.plan-chip--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.plan-chip__tag {
+  color: var(--accent-text);
+  font-size: var(--fs-5);
+}
+
+/* 인생 */
+.plan-life__dir {
+  margin: 0;
+  font-size: var(--fs-3);
+}
+.plan-life__areas,
+.iv-draft__areas,
+.iv-draft__goals,
+.iv-q__goals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-life__area {
+  display: flex;
+  gap: 10px;
+  font-size: var(--fs-4);
+}
+.plan-life__name {
+  min-width: 64px;
+  font-weight: 700;
+}
+.plan-life__vision {
+  color: var(--text-2);
+}
+
+/* 인터뷰 */
+.iv-start,
+.iv-q,
+.iv-draft,
+.iv-done {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.iv-q__goals li {
+  display: flex;
+  flex-direction: column;
+}
+.iv-q__goal {
+  font-weight: 700;
+}
+.iv-draft__area,
+.iv-draft__goal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.iv-draft__name {
+  width: 120px;
+}
+.iv-draft__goal .plan-input {
+  flex: 1;
+}
