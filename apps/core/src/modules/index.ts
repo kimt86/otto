@@ -8,6 +8,7 @@ import { baseModule } from "./base.ts";
 import { ccModule } from "./cc.ts";
 import { googleModule } from "./google.ts";
 import { projectsModule } from "./projects.ts";
+import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
 
@@ -29,4 +30,6 @@ export const MODULES: OttoModule[] = [
   retentionModule,
   // 들은 것 대화 정리(U14) — listen 도구를 agent 레지스트리에, 할 일 올리기는 google 서비스를 쓰므로 둘 뒤. 저절로 정리는 background(OTTO_BACKGROUND=off 면 모델을 안 부름)
   talksModule,
+  // 기록 core 1(U22) — 가계부·일기·캘린더·식사·독서·여행·메모 저장소·레지스트리·/api/records. 기록 앱을 더하는 모듈(U23·U25)은 이 뒤에
+  recordsModule,
 ];

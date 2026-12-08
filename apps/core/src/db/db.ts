@@ -649,7 +649,163 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE aside_scripts ADD COLUMN project_id TEXT;
   ALTER TABLE listen_talk_summaries ADD COLUMN project_id TEXT;
   `,
+  // v28 — OTTO 기록 core 1(U22, records/registry.ts·store.ts): 기록 원본은 OTTO DB(O-15). 가계부·일기·캘린더·식사·독서·여행·메모 + 들어온 한 줄(record_lines).
+  //   모든 rec_* 표 공통 칸: source_line_id(한 줄 갈라 넣기로 만든 경우 — U28 되돌리기가 그 줄로 지운다),
+  //   ext_id(가져오기 원본 id — U47 다시 돌리기 중복 막기. 비었으면 NULL 로 넣고 UNIQUE 에서 빠진다), created_at·updated_at(ISO UTC).
+  //   날짜 칸(date·start_date …)은 한국 날짜 YYYY-MM-DD. 목록(list) 칸은 JSON 배열 글자.
+  //   값 코드: ledger.kind expense·income·transfer, meal.slot breakfast·lunch·dinner·snack, reading.status reading·want·done·paused·dropped,
+  //   calendar.repeat weekly·monthly·yearly — 화면 글은 레지스트리(records/registry.ts)가 나날로그 말 그대로 준다.
+  // 되돌리기: DROP TABLE rec_meal; DROP TABLE rec_ledger; DROP TABLE rec_diary; DROP TABLE rec_calendar; DROP TABLE rec_reading;
+  //          DROP TABLE rec_travel; DROP TABLE rec_memo; DROP TABLE record_lines; PRAGMA user_version = 27;
+  //          (옛 core 는 이 표를 모른 채 그대로 돈다 — 기록만 안 보임. 지우기 전에 기록을 내보낼 것)
+  `
+  CREATE TABLE record_lines (
+    id          INTEGER PRIMARY KEY,
+    text        TEXT NOT NULL,
+    via         TEXT NOT NULL CHECK (via IN ('text', 'voice', 'command')),
+    received_at TEXT NOT NULL,
+    parsed_json TEXT,
+    status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'applied', 'undone', 'failed'))
+  );
+  CREATE INDEX record_lines_received ON record_lines(received_at);
+
+  CREATE TABLE rec_ledger (
+    id             INTEGER PRIMARY KEY,
+    date           TEXT NOT NULL,
+    amount         REAL NOT NULL CHECK (amount > 0),
+    currency       TEXT NOT NULL DEFAULT 'KRW',
+    kind           TEXT NOT NULL CHECK (kind IN ('expense', 'income', 'transfer')),
+    category       TEXT NOT NULL DEFAULT '',
+    method         TEXT NOT NULL DEFAULT '',
+    memo           TEXT NOT NULL DEFAULT '',
+    note           TEXT NOT NULL DEFAULT '',
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX rec_ledger_date ON rec_ledger(date);
+  CREATE INDEX rec_ledger_line ON rec_ledger(source_line_id);
+  CREATE UNIQUE INDEX rec_ledger_ext ON rec_ledger(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE rec_diary (
+    id             INTEGER PRIMARY KEY,
+    date           TEXT NOT NULL,
+    title          TEXT NOT NULL DEFAULT '',
+    body_md        TEXT NOT NULL DEFAULT '',
+    mood           TEXT,
+    weather        TEXT,
+    place          TEXT NOT NULL DEFAULT '',
+    people         TEXT NOT NULL DEFAULT '[]',
+    tags           TEXT NOT NULL DEFAULT '[]',
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX rec_diary_date ON rec_diary(date);
+  CREATE INDEX rec_diary_line ON rec_diary(source_line_id);
+  CREATE UNIQUE INDEX rec_diary_ext ON rec_diary(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE rec_calendar (
+    id             INTEGER PRIMARY KEY,
+    date           TEXT NOT NULL,
+    start_time     TEXT,
+    end_date       TEXT,
+    end_time       TEXT,
+    title          TEXT NOT NULL,
+    place          TEXT NOT NULL DEFAULT '',
+    repeat         TEXT CHECK (repeat IN ('weekly', 'monthly', 'yearly')),
+    note           TEXT NOT NULL DEFAULT '',
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX rec_calendar_date ON rec_calendar(date);
+  CREATE INDEX rec_calendar_line ON rec_calendar(source_line_id);
+  CREATE UNIQUE INDEX rec_calendar_ext ON rec_calendar(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE rec_meal (
+    id             INTEGER PRIMARY KEY,
+    date           TEXT NOT NULL,
+    slot           TEXT CHECK (slot IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    food           TEXT NOT NULL DEFAULT '',
+    place          TEXT NOT NULL DEFAULT '',
+    kcal           REAL,
+    protein_g      REAL,
+    nutri          TEXT CHECK (nutri IN ('estimated', 'measured')),
+    rating         INTEGER CHECK (rating BETWEEN 1 AND 5),
+    note           TEXT NOT NULL DEFAULT '',
+    ledger_id      INTEGER REFERENCES rec_ledger(id) ON DELETE SET NULL,
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX rec_meal_date ON rec_meal(date);
+  CREATE INDEX rec_meal_line ON rec_meal(source_line_id);
+  CREATE INDEX rec_meal_ledger ON rec_meal(ledger_id);
+  CREATE UNIQUE INDEX rec_meal_ext ON rec_meal(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE rec_reading (
+    id             INTEGER PRIMARY KEY,
+    title          TEXT NOT NULL,
+    author         TEXT NOT NULL DEFAULT '',
+    status         TEXT CHECK (status IN ('reading', 'want', 'done', 'paused', 'dropped')),
+    started        TEXT,
+    finished       TEXT,
+    rating         INTEGER CHECK (rating BETWEEN 1 AND 5),
+    link           TEXT NOT NULL DEFAULT '',
+    note           TEXT NOT NULL DEFAULT '',
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX rec_reading_started ON rec_reading(started);
+  CREATE INDEX rec_reading_line ON rec_reading(source_line_id);
+  CREATE UNIQUE INDEX rec_reading_ext ON rec_reading(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE rec_travel (
+    id             INTEGER PRIMARY KEY,
+    title          TEXT NOT NULL,
+    start_date     TEXT NOT NULL,
+    end_date       TEXT,
+    place          TEXT NOT NULL DEFAULT '',
+    tags           TEXT NOT NULL DEFAULT '[]',
+    note           TEXT NOT NULL DEFAULT '',
+    body_md        TEXT NOT NULL DEFAULT '',
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX rec_travel_start ON rec_travel(start_date);
+  CREATE INDEX rec_travel_line ON rec_travel(source_line_id);
+  CREATE UNIQUE INDEX rec_travel_ext ON rec_travel(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE rec_memo (
+    id             INTEGER PRIMARY KEY,
+    title          TEXT NOT NULL DEFAULT '',
+    body_md        TEXT NOT NULL DEFAULT '',
+    tags           TEXT NOT NULL DEFAULT '[]',
+    color          TEXT,
+    pinned         INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+    date           TEXT,
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX rec_memo_date ON rec_memo(date);
+  CREATE INDEX rec_memo_line ON rec_memo(source_line_id);
+  CREATE UNIQUE INDEX rec_memo_ext ON rec_memo(ext_id) WHERE ext_id IS NOT NULL;
+  `,
 ];
+
+/** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */
+export const MOMO_MIGRATIONS = 26;
 
 export function openDb(file: string): DatabaseSync {
   const db = new DatabaseSync(file);

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS, migrate, migrateTo } from "./db.ts";
+import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo } from "./db.ts";
 
 const FIXTURE = new URL("./fixtures/momo-schema-v26.sql", import.meta.url);
 
@@ -18,25 +18,37 @@ function schema(db: DatabaseSync): string {
 const MOMO_VERSION = 26;
 
 describe("마이그레이션", () => {
-  it("앞 26개는 모모 마이그레이션 그대로이고 OTTO 표는 27 부터 붙는다", () => {
-    expect(MIGRATIONS.length).toBeGreaterThan(MOMO_VERSION);
+  it("모모 마이그레이션이 그대로 26개고 OTTO 표는 27 부터 이어 붙는다", () => {
+    expect(MOMO_MIGRATIONS).toBe(26);
+    expect(MIGRATIONS.length).toBeGreaterThan(MOMO_MIGRATIONS);
   });
 
   it("빈 메모리 DB 를 26 까지 올리면 표 구조가 모모 고정본과 같다", () => {
     const db = new DatabaseSync(":memory:");
-    migrateTo(db, MOMO_VERSION);
-    expect(version(db)).toBe(MOMO_VERSION);
+    migrateTo(db, MOMO_MIGRATIONS);
+    expect(version(db)).toBe(26);
     expect(schema(db)).toBe(readFileSync(FIXTURE, "utf8"));
   });
 
-  it("migrateTo(10) 뒤 26 까지 이어 오르면 구조가 모모 고정본과 같고, migrate 는 끝까지 오른다", () => {
+  it("migrateTo(10) 뒤 26 까지 이어 오르면 구조가 같고, migrate 는 OTTO 표까지 오른다", () => {
     const db = new DatabaseSync(":memory:");
     migrateTo(db, 10);
     expect(version(db)).toBe(10);
-    migrateTo(db, MOMO_VERSION);
+    migrateTo(db, MOMO_MIGRATIONS);
+    expect(version(db)).toBe(26);
     expect(schema(db)).toBe(readFileSync(FIXTURE, "utf8"));
     migrate(db);
     expect(version(db)).toBe(MIGRATIONS.length);
+  });
+
+  it("모모 DB(v26)를 열면 OTTO 기록 표가 더해지고 모모 표는 그대로다", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateTo(db, MOMO_MIGRATIONS);
+    db.prepare("INSERT INTO kv (key, value) VALUES ('momo.x', '1')").run();
+    migrate(db);
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
+    expect(tables).toEqual(expect.arrayContaining(["rec_ledger", "rec_diary", "rec_calendar", "rec_meal", "rec_reading", "rec_travel", "rec_memo", "record_lines"]));
+    expect(db.prepare("SELECT value FROM kv WHERE key = 'momo.x'").get()).toEqual({ value: "1" });
   });
 
   it("이미 올라간 DB 에 migrateTo 를 낮은 값으로 불러도 내리지 않는다", () => {
