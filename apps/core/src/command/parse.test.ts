@@ -134,6 +134,45 @@ describe("반복 말 (H3-1)", () => {
     expect(p("2주마다 병원 할 일 추가")).toBeNull();
     expect(p("분기마다 정산 할 일 추가")).toBeNull();
   });
+  it("날짜 없는 매달·매월 말일·매달 N일까지·일주일마다·하루에 한 번은 null(고침 1)", () => {
+    expect(p("매달 월세 보내기 할 일 추가")).toBeNull();
+    expect(p("매월 말일 정산 할 일 추가")).toBeNull();
+    expect(p("매월말 정산 할 일 추가")).toBeNull();
+    expect(p("매달 25일까지 카드값 내기 할 일 추가")).toBeNull();
+    expect(p("달마다 정산 할 일 추가")).toBeNull();
+    expect(p("일주일마다 청소 할 일 추가")).toBeNull();
+    expect(p("일주일에 한 번 청소 할 일 추가")).toBeNull();
+    expect(p("하루에 한 번 약 먹기 할 일 추가")).toBeNull();
+    expect(p("하루 두 번 약 먹기 할 일 추가")).toBeNull();
+    expect(p("매주 한 번 청소 할 일 추가")).toBeNull();
+    expect(p("매일 두 번 산책 할 일 추가")).toBeNull();
+    // 「매 월요일」은 매주 월요일
+    expect(p("매 월요일 분리수거 할 일 추가")).toMatchObject({ title: "분리수거", repeat: "FREQ=WEEKLY;BYDAY=MO" });
+  });
+  it("매달 날짜가 여럿이면 null(고침 2)", () => {
+    expect(p("매달 1일, 15일 정산 할 일 추가")).toBeNull();
+    expect(p("매달 1일 15일 정산 할 일 추가")).toBeNull();
+    expect(p("매달 1일과 15일 정산 할 일 추가")).toBeNull();
+    expect(p("매달 1일하고 15일 정산 할 일 추가")).toBeNull();
+    expect(p("매월 1, 15일 정산 할 일 추가")).toBeNull();
+  });
+  it("「~부터」는 시작 날짜 — 첫날은 그날 이후 규칙에 맞는 날, 제목에서 뗀다(고침 3)", () => {
+    expect(p("내일부터 매일 영양제 먹기 할 일 추가")).toEqual({ kind: "todo_add", title: "영양제 먹기", date: "2026-12-09", time: null, when: "내일부터", repeat: "FREQ=DAILY" });
+    expect(p("매일 영양제 먹기 내일부터 할 일 추가")).toMatchObject({ title: "영양제 먹기", date: "2026-12-09", repeat: "FREQ=DAILY" });
+    expect(p("매주 월요일 분리수거 내일부터 할 일 추가")).toMatchObject({ title: "분리수거", date: "2026-12-14", repeat: "FREQ=WEEKLY;BYDAY=MO" });
+    expect(p("12월 20일부터 매주 월요일 분리수거 할 일 추가")).toMatchObject({ title: "분리수거", date: "2026-12-21", when: "12월 20일부터" });
+    expect(p("다음 주 월요일부터 평일마다 스트레칭 할 일 추가")).toMatchObject({ title: "스트레칭", date: "2026-12-14" });
+    expect(p("매일 아침 9시부터 영양제 먹기 할 일 추가")).toMatchObject({ title: "영양제 먹기", time: "09:00", date: TODAY });
+    // 못 읽는 시작(「다음 달부터」)·시작과 다른 날짜가 함께 → null
+    expect(p("다음 달부터 매일 영양제 먹기 할 일 추가")).toBeNull();
+    expect(p("내일부터 매일 영양제 먹기 12월 20일까지 할 일 추가")).toBeNull();
+  });
+  it("「분기」는 매 분기·분기마다·분기별만 반복(고침 4)", () => {
+    expect(p("3분기 실적 정리 할 일 추가")).toEqual({ kind: "todo_add", title: "3분기 실적 정리", date: null, time: null, when: "" });
+    expect(p("분기 보고서 작성 할 일 추가")).toEqual({ kind: "todo_add", title: "분기 보고서 작성", date: null, time: null, when: "" });
+    expect(p("매 분기 정산 할 일 추가")).toBeNull();
+    expect(p("분기별 정산 할 일 추가")).toBeNull();
+  });
   it("「매일유업」처럼 낱말 일부이면 반복이 아니다", () => {
     expect(p("매일유업 주문 할 일 추가")).toEqual({ kind: "todo_add", title: "매일유업 주문", date: null, time: null, when: "" });
   });

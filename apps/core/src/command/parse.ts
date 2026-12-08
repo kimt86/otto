@@ -134,13 +134,24 @@ const DAY_ONE = `(?:[${DAY_CH}]요일|[${DAY_CH}]{2,7}(?:요일)?)`;
 const DAY_LIST = `${DAY_ONE}(?:\\s*[,·、]?\\s*${DAY_ONE})*`;
 const NH = "(?![가-힣])";
 const RE_MONTHLY = /(?<![가-힣])(?:매달|매월|달마다)\s*(\d{1,2})\s*일(?:\s*마다|에)?(?![가-힣])/;
-const RE_UNSUPPORTED = /(?<![가-힣])(?:격주|격월|매\s*년|해마다|(?:매\s*)?분기(?:마다)?|(?:\d+|[한두세네]|이)\s*(?:주|달|개월)\s*(?:마다|에\s*한\s*번)|\d+\s*일\s*(?:마다|간격)|이틀\s*마다|사흘\s*마다|(?:이틀|사흘)(?:에\s*한\s*번))(?![가-힣]|\s*후)/;
+/**
+ * repeat.ts 가 못 담는 반복 — 격주·격월·매년·매 분기·N주/N달/N일마다·하루/일주일에 N번 …
+ * 「분기」는 「매 분기·분기마다·분기별」만(「3분기 실적」「분기 보고서」는 반복 아님 — H3-1 고침 4).
+ */
+const RE_UNSUPPORTED = /(?<![가-힣])(?:격주|격월|매\s*년|해마다|매\s*분기|분기\s*(?:마다|별)|(?:\d+|[한두세네]|이)\s*(?:주|달|개월)\s*(?:마다|에\s*한\s*번)|\d+\s*일\s*(?:마다|간격)|이틀\s*마다|사흘\s*마다|(?:이틀|사흘)(?:에\s*한\s*번)|일주일\s*마다|하루\s*마다|(?:하루|일주일|한\s*주|한\s*달|매\s*주|매\s*달|매\s*월)\s*(?:에\s*)?(?:\d+|한|두|세|네|다섯)\s*(?:번|회)(?:\s*씩)?|매\s*일\s*(?:\d+|두|세|네|다섯)\s*(?:번|회)(?:\s*씩)?)(?![가-힣]|\s*후)/;
+/** 날짜를 못 읽은 「매달·매월·달마다」(「매월 말일」「매달 25일까지」「매달 1일과 15일」…) — 어느 날인지 몰라 규칙으로 못 읽는다(H3-1 고침 1) */
+const RE_MONTHLY_BARE = /(?<![가-힣])(?:매\s*달|매\s*월|달\s*마다)(?:\s*마다)?(?:\s*말일?|말)?(?![가-힣])/;
+/** 날짜 반복 뒤 날짜가 하나 더(「매달 1일, 15일」「1일과 15일」) — BYMONTHDAY 하나로 못 담는다(H3-1 고침 2) */
+const RE_MORE_DAY = /^\s*(?:[,·、/]|과|와|하고|이랑|랑|및|그리고)?\s*\d{1,2}\s*일(?![가-힣])/;
 const RE_WEEKDAYS = new RegExp(`(?<![가-힣])(?:주중\\s*매일|주중\\s*마다|평일(?:\\s*마다|\\s*매일)?)${NH}`);
 const RE_WEEKEND = new RegExp(`(?<![가-힣])(?:매\\s*주말|주말\\s*마다)(?:에|은|는)?${NH}`);
 const RE_WEEKLY_A = new RegExp(`(?<![가-힣])매\\s*(?:주\\s*)?(?:${DAY_LIST})(?:\\s*마다|에)?${NH}`);
 const RE_WEEKLY_B = new RegExp(`(?<![가-힣])(?:${DAY_LIST})\\s*마다${NH}`);
 const RE_WEEKLY_C = new RegExp(`(?<![가-힣])매\\s*주\\s*(?:에)?${NH}`);
 const RE_DAILY = new RegExp(`(?<![가-힣])(?:매일매일|매일|날마다)(?:\\s*마다)?${NH}`);
+
+/** 시작 날짜 「~부터」(시각 「9시부터」「9:00부터」「3시 반부터」는 아님) */
+const FROM = /(?<![시분반\d]\s*)\s*부터(?![가-힣])/;
 
 type RepeatScan = { kind: "rule"; rule: RepeatRule; rest: string } | { kind: "unsupported" } | null;
 
@@ -150,9 +161,11 @@ function scanRepeat(text: string): RepeatScan {
   const mo = take(c, RE_MONTHLY);
   if (mo) {
     const day = Number(mo[1]);
-    return day >= 1 && day <= 31 ? { kind: "rule", rule: { freq: "monthly", day }, rest: c.rest } : { kind: "unsupported" };
+    const tail = c.rest.slice(mo.index! + 1);
+    if (day < 1 || day > 31 || RE_MORE_DAY.test(tail)) return { kind: "unsupported" };
+    return { kind: "rule", rule: { freq: "monthly", day }, rest: c.rest };
   }
-  if (RE_UNSUPPORTED.test(text)) return { kind: "unsupported" };
+  if (RE_UNSUPPORTED.test(text) || RE_MONTHLY_BARE.test(text)) return { kind: "unsupported" };
   if (take(c, RE_WEEKDAYS)) return { kind: "rule", rule: { freq: "weekly", days: ["MO", "TU", "WE", "TH", "FR"] }, rest: c.rest };
   if (take(c, RE_WEEKEND)) return { kind: "rule", rule: { freq: "weekly", days: ["SA", "SU"] }, rest: c.rest };
   const wk = take(c, RE_WEEKLY_A) ?? take(c, RE_WEEKLY_B);
@@ -221,13 +234,27 @@ export function parseCommand(text: string, today: string): CommandIntent | null 
   if (rep?.kind === "unsupported") return null;
   if (rep) {
     const rc: Cut = { rest: rep.rest };
+    // 「<날짜>부터」(「내일부터 매일」) = 시작 날짜 — 첫날은 그날 이후(그날 포함) 규칙에 맞는 날. 못 읽으면 null(H3-1 고침 3)
+    let start: { date: string; label: string } | null = null;
+    const from = rc.rest.match(FROM);
+    if (from) {
+      const head = rc.rest.slice(0, from.index).trimEnd();
+      const before: Cut = { rest: head };
+      const sd = takeDate(before, today);
+      // 날짜 말이 「부터」 바로 앞에서 끝나야 시작 날짜로 본다(take 는 맞은 곳을 빈칸 하나로 바꾼다)
+      if (!sd || !before.rest.endsWith(" ") || !head.startsWith(before.rest.slice(0, -1))) return null;
+      start = sd;
+      rc.rest = `${before.rest}${rc.rest.slice(from.index! + from[0].length)}`;
+    }
     const rdate = takeDate(rc, today);
+    if (start && rdate) return null; // 시작 날짜와 다른 날짜가 함께 — 어느 것이 마감인지 모른다
     const rtime = takeTime(rc);
     const rtitle = cleanTitle(rc.rest);
     if (rtitle) {
-      // 따로 말한 날짜가 없으면 규칙에 맞는 첫날(오늘 포함)
-      const date = rdate?.date ?? nextDate(rep.rule, addDays(today, -1));
-      return { kind: "todo_add", title: rtitle, date, time: rtime, when: [rdate?.label, rtime].filter(Boolean).join(" "), repeat: formatRepeat(rep.rule) };
+      // 따로 말한 날짜가 없으면 규칙에 맞는 첫날(오늘 포함, 시작 날짜가 있으면 그날 포함)
+      const date = rdate?.date ?? nextDate(rep.rule, addDays(start?.date ?? today, -1));
+      const when = [start ? `${start.label}부터` : rdate?.label, rtime].filter(Boolean).join(" ");
+      return { kind: "todo_add", title: rtitle, date, time: rtime, when, repeat: formatRepeat(rep.rule) };
     }
   }
   const date = takeDate(c, today);

@@ -189,7 +189,18 @@ describe("「오토야」 + 되돌릴 수 있는 쓰기 → 바로 실행", () =
     expect(t2.core.ctx.services.get("todos")!.listOpen()).toEqual([]);
     // 못 담는 반복(격주)은 한 번짜리로 만들지 않는다
     expect((await t2.commands.handle({ text: "오토야 격주 금요일 청소 할 일 추가", via: "glass", wake: true })).status).toBe("unknown");
+    // 날짜 없는 「매달」·여러 날짜도 한 번짜리로 만들지 않는다(H3-1 고침 1·2)
+    for (const text of ["오토야 매달 월세 보내기 할 일 추가", "오토야 매달 1일, 15일 정산 할 일 추가", "오토야 일주일에 한 번 청소 할 일 추가"]) {
+      expect((await t2.commands.handle({ text, via: "glass", wake: true })).status).toBe("unknown");
+    }
     expect(t2.core.ctx.services.get("todos")!.listOpen()).toEqual([]);
+    // 「내일부터 매일」 → 시작 날짜가 첫 마감, 제목에서 뗀다(고침 3)
+    const s = await t2.commands.handle({ text: "오토야 내일부터 매일 영양제 먹기 할 일 추가", via: "glass", wake: true });
+    expect(s.notice).toBe("내일부터 매일 반복 할 일 「영양제 먹기」 넣었어요");
+    expect(t2.core.ctx.services.get("todos")!.listOpen()[0]).toMatchObject({ title: "영양제 먹기", dueDate: "2026-12-09", repeat: "FREQ=DAILY" });
+    // 「3분기」는 반복 아님 — 한 번짜리 할 일(고침 4)
+    const q = await t2.commands.handle({ text: "오토야 3분기 실적 정리 할 일 추가", via: "glass", wake: true });
+    expect(q.notice).toBe("할 일 「3분기 실적 정리」 넣었어요");
   });
 
   it("기록 한 줄 → U28 갈라 넣기(via command), 되돌리기 = 그 줄 되돌리기", async () => {
