@@ -1,6 +1,6 @@
 # Qwen3-ASR 받아쓰기 서버 — core 가 자식 프로세스로 띄운다(apps/core/src/g2/qwen.ts). 127.0.0.1 에서만 받는다.
 # 모델은 data/models/qwen3-asr-1.7b(알리바바 Qwen 공개 모델, Apache-2.0, safetensors). 인터넷 없이 돈다(HF_HUB_OFFLINE).
-# 왜: 길게(20~30초) 받아쓰면 whisper 보다 강연·사무실 대화가 크게 정확했다(docs/DECISIONS.md D-14, 2026-10-19 시험).
+# 왜: 길게(20~30초) 받아쓰면 whisper 보다 강연·사무실 대화가 크게 정확했다(모모 결정 D-14, 2026-10-19 시험 — OTTO 는 이 근거를 이어받음).
 #
 #   GET  /health                  → 200 {"ok": true} (모델을 다 올린 뒤)
 #   POST /transcribe?language=..  → 본문 WAV(16kHz 모노) → {"text", "language", "ms"}
@@ -30,7 +30,7 @@ LANGS = {"Korean", "English"}
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
-    ap.add_argument("--port", type=int, default=8788)
+    ap.add_argument("--port", type=int, default=8808)  # OTTO 기본 = OTTO_WHISPER_PORT(8803)+5. 모모 운영 qwen 포트와 겹치지 않게
     ap.add_argument("--max-new-tokens", type=int, default=256)
     a = ap.parse_args()
 

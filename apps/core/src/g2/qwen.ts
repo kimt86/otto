@@ -1,5 +1,5 @@
 // Qwen3-ASR 서버(apps/asr/qwen_server.py)를 자식 프로세스로 띄우고 받아쓰기를 맡긴다. 127.0.0.1 에서만.
-// 문장이 끝난 뒤 20~30초 단락을 다시 받아써 자막을 다듬는 데 쓴다(captions.ts Refiner, docs/DECISIONS.md D-14).
+// 문장이 끝난 뒤 20~30초 단락을 다시 받아써 자막을 다듬는 데 쓴다(rolling.ts RollingLine — captions.ts Engines.rolling, 모모 D-14).
 // 꺼지면 5초 뒤 다시 띄운다. 파이썬 환경은 apps/asr/.venv(requirements.txt 버전 고정).
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";

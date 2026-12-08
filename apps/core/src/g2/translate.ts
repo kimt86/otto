@@ -4,7 +4,7 @@
 //   - 다듬기·대신 번역: Claude haiku(light 등급), 열어 둔 세션(ClaudeTranslator) — 받아쓰기 실수(wall→WAL)·관용구를 바로잡는다.
 //   - 장치(S-D4): ① 묻는 글에서 원문·초벌을 태그 칸에 넣고 JSON 한 칸으로만 받는다(CLAUDE_TRANSLATE_SYSTEM·translatePrompt),
 //     ② 모델이 무엇을 내든 코드 검사(checkTranslation)를 지난 것만 화면에 간다 — 떨어지면 초벌 그대로(대신 번역이면 띄우지 않음).
-// 옛 비교 실측은 docs/DECISIONS.md D-14(2026-10-19 "EXAONE 으로 바로, Claude 로 다듬기"), Soniox 견줌은 worklog/2026-10-26-soniox-번역.md.
+// 옛 비교 실측은 모모 D-14(2026-10-19 "EXAONE 으로 바로, Claude 로 다듬기"), Soniox 견줌은 모모 worklog/2026-10-26-soniox-번역.md(OTTO 저장소에는 없음).
 import { query, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
 

@@ -1,5 +1,5 @@
 // Silero VAD(말소리 판별, 상시 청취 ①) — 소리 크기(segmenter.ts)가 아니라 "사람 말인지"로 판단한다. 맥북에서 onnxruntime-node 로(0.032초 분량에 약 0.2ms).
-// 모델: data/models/silero_vad.onnx — snakers4/silero-vad v6.2.2(MIT), 받는 법은 docs/DECISIONS.md D-14.
+// 모델: data/models/silero_vad.onnx — snakers4/silero-vad v6.2.2(MIT), 같은 판을 받아 data/models 에 둔다(받는 법 근거는 모모 D-14 — OTTO 저장소에는 없음). 없으면 말소리 판별 없이 돈다.
 // 입출력은 공식 래퍼(silero_vad/utils_vad.py OnnxWrapper)를 그대로 따른다:
 //   16kHz 에서 512 샘플씩, 앞 조각의 끝 64 샘플(문맥)을 붙여 576 → input[1,576] float32(-1~1), state[2,1,128], sr int64 → output[1,1](말일 확률), stateN.
 // 말 구간은 공식 VADIterator 처럼: 확률 ≥ 0.5 면 말 시작, 0.35 아래가 MIN_SILENCE_MS 이어지면 말 끝.

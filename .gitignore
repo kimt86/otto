@@ -24,4 +24,6 @@ data/
 
 # 파이썬 바이트코드(vendor/claude-video — watch.ts 가 -B 로 불러 안 생기게 하지만 혹시)
 __pycache__/
+# 파이썬 가상환경(apps/asr/.venv — README 대로 uv venv 를 만들면 수 GB. 모모는 apps/asr/.gitignore 로 뺐음)
+.venv/
 .claude/scheduled_tasks.lock

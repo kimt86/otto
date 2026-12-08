@@ -174,3 +174,8 @@
 - onnxruntime-node 1.30.0 을 core 의존성에 더함(Silero 말소리 판별 — 모모와 같은 버전, 설치 스크립트는 안 돌림: pnpm-workspace allowBuilds false).
 - 사용자 이름 · 옮긴 주석의 「사용자」은 「사용자」로, 「모모」는 「OTTO」로(코드 식별자·kv 열쇠는 그대로).
 - 시험 · 옮긴 시험(soniox·sonioxline·sound·silero·vadshadow·stream·captions·filter·languages·translations·rolling·segmenter·dictate) + 새로: 소리 거르기 기본값 1.6·500·200, 번역 기본 켬(3), dictate 토큰 해시·붙으면 삭제, config 포트 8803(+1·+2·+5)·8783 아님, modules/asr.test(spawn 0건·포트·구성·409·토큰), g2/closure.test(g2/service·api·main 을 import 하지 않음). sonioxline.replay 는 U14b.
+- (고침) apps/asr 포트 · qwen_server.py --port 기본값과 README 손 확인 예시를 모모 운영 qwen 포트(8788)에서 OTTO 8808(8803+5)로 · 그대로 두면 README 대로 띄울 때 모모 포트를 잡거나 모모 서버에 curl 을 보냄. config.test 저장소 검사에 apps/asr 와 8784·8785·8788(모모 whisper +1·+2·+5)을 더함.
+- (고침) 루트 .gitignore 에 .venv/ · 모모는 apps/asr/.gitignore 로 뺐는데 옮기지 않아 uv venv(수 GB)가 추적 안 된 파일로 떴음. 루트 한 줄로 저장소 어디의 가상환경이든 뺌.
+- (고침) 근거 문서 · 옮긴 주석·apps/asr/README 가 가리키던 docs/DECISIONS.md D-14·worklog/…·g2/refine.ts 는 OTTO 에 없음 → 주석은 「모모 D-14」(근거만 이어받음)로 밝히고, README 는 OTTO 기준(g2/rolling.ts·captions.ts Engines.rolling·modules/asr.ts·포트 8808)으로 다시 씀. 「모모」→「OTTO」 바꾸기의 예외: 모모 결정·기록을 가리키는 곳은 「모모」 그대로.
+- OTTO_G2_VAD · .env.example 에 있으나 이 단위 코드 어디서도 읽지 않음(모모 main 의 vadMode·SileroModel.load 배선은 U14b g2/service·main 에서 옮김) · 지금은 설정해도 효과 없음, .env.example 줄에 같은 말을 주석으로 남김.
+- NOTES.md 줄 정리 · 50줄 상한을 맞추려고 「.gitignore secrets/ 가 apps/core/src/secrets/keychain.ts 를 git 에서 뺀 모모 함정」 줄을 지웠음 · 같은 내용이 .gitignore 의 /secrets/ 주석에 남아 있고 루트 전용 /secrets/ 로 이미 막아 둬서 NOTES 에서는 우선순위가 낮다고 봄.

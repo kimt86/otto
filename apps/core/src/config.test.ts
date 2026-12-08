@@ -86,13 +86,20 @@ describe("환경 변수", () => {
 });
 
 describe("모모 포트가 기본값으로 남지 않았는지(저장소 검사)", () => {
-  test("config.ts 와 .env.example 에 모모 포트가 없다", () => {
+  test("config.ts·.env.example·apps/asr 에 모모 포트가 없다(8784·8785·8788 = 모모 whisper +1·+2·+5 포함)", () => {
     const root = path.resolve(import.meta.dirname, "../../..");
-    const out = safeGrep("grep", ["-rnE", "\\b(8780|8781|8782|8783|8790)\\b", "apps/core/src/config.ts", ".env.example"], {
+    const pat = "\\b(8780|8781|8782|8783|8784|8785|8788|8790)\\b";
+    const out = safeGrep("grep", ["-rnE", "--exclude-dir=.venv", "--exclude-dir=__pycache__", pat, "apps/core/src/config.ts", ".env.example", "apps/asr"], {
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });
     expect(out).toBe("");
+  });
+
+  test("qwen_server.py 의 --port 기본값은 OTTO 8808 이다", () => {
+    const root = path.resolve(import.meta.dirname, "../../..");
+    const out = safeGrep("grep", ["-nE", "-e", "--port.*default=8808", "apps/asr/qwen_server.py"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    expect(out).not.toBe("");
   });
 });
