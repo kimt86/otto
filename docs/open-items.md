@@ -1485,3 +1485,29 @@ advisor 고침(2026-12-08, 정한 기본값 — 사용자에게 묻지 않음):
 - 모델 길 방향 · MEASURE_SYSTEM 의 방향 줄을 「지출 합은 방향 말이 없으면 atMost, 「N원 이상 아끼기」는 check」로 맞춤(3행과 어긋나던 것). 모델 답이 expense+sum 인데 direction 이 없으면 draftMeasure 가 atMost 를 넣는다(모델이 atLeast 를 분명히 주면 그대로).
 - 「원」 없는 금액 · moneyOf 가 「30만」·「5천」(원 없음)도 읽되, 지출·수입 낱말로 source 가 이미 정해진 뒤에만(draftByRules 의 expense·income 칸). 뒤에 숫자·보·걸음·번·회·권·편·개·건·명·km·킬로가 오면 돈이 아니다(「1만보」·「1만 건」). 「이번 달 식비 30만」 → 지출 합(식비) atMost. 금액·「돈」만으로 지출로 정하는 sourceOf 쪽은 예전처럼 「원」이 있어야 한다.
 - 시험: plan/measure.test.ts 「H2-2 고침(advisor)」(운동 먼저 4문장, 번 돈 4문장, 최소화·이상 아끼기 check, 수입+지출 함께, 원 없는 금액, 가짜 모델 direction 없음 → atMost·atLeast 그대로·건수는 방향 없음, MEASURE_SYSTEM 줄). 시험 서버는 띄우지 않음(HTTP 초안 길은 modules/plan.test.ts 가 이미 지킴, 바뀐 것은 규칙 함수뿐).
+
+## H3-1(2026-12-08) — 「오토야」 할 일 말 명령: 반복 말을 반복 규칙으로 읽기
+
+정한 기본값:
+- 읽는 반복: 「매일·날마다」→FREQ=DAILY, 「평일(마다)·주중 매일」→평일 5요일, 「매주 X요일(월수금·월요일 수요일 포함)·X요일마다·매 X요일」→FREQ=WEEKLY;BYDAY=…, 「주말마다·매 주말」→SA,SU, 「매달·매월 N일(마다)」→FREQ=MONTHLY;BYMONTHDAY=N. 반복 말은 제목에서 뗀다.
+- 마감일: 따로 말한 날짜가 없으면 규칙에 맞는 첫날(오늘 포함, todos/repeat.ts nextDate 재사용). 시각 말은 dueTime. 날짜를 말했으면 그 날짜 그대로.
+- repeat.ts 가 못 담는 반복(격주·N주·N달마다·N일마다·매년·분기·요일 없는 「매주」)은 null(에이전트로) — 한 번짜리 할 일로 만들지 않는다.
+- 알림 글에 반복을 넣는다(「매주 월요일 반복 할 일 「분리수거」 넣었어요」). 확인 카드 detail 에는 todo_add 도구의 「반복 매주 월」이 보인다.
+- 일정 길(일정·약속·회의 낱말)·기록 길(기록해·적어 끝맺음)·plan 은 그대로. 「매일유업」처럼 뒤에 한글이 바로 붙으면 반복이 아니다. intent 의 repeat 칸은 반복이 있을 때만 있다.
+- 알려진 한계: 「매일 9시 영양제 추가해」(할 일 낱말·일정 낱말 없이 시각)는 반복 말이 있으면 일정이 아니라 할 일로 본다(일정은 반복을 못 가짐).
+
+## H3-2(2026-12-08) — 말 명령 일정 읽기가 기록 캘린더도 읽게 (정해 둔 기본값)
+
+1. 그날(intent.date) 일정 = Google(도구 결과 글) + `records/calendar-items.ts recordItemsIn`(반복·기간 펼침은 그 한 곳)을 시작 순 한 답으로 합친다. 기록 일정 줄은 Google 도구 글 첫 줄과 같은 꼴(`12월 8일 (화) 21:00 ~ 22:00  제목`), 시각·제목만(장소 안 붙임).
+2. 실패 규칙은 g2/hud-events.ts 와 같다: Google 실패·미연결 + 기록 일정 있음 → 기록만으로 read(Google 이 연결 문제가 아닌 오류면 끝에 「(Google 일정은 못 읽었어요)」); Google 미연결·재연결 필요 + 기록 캘린더 있음 + 0개 → 「오늘 일정 없어요」 read; Google 실패(연결 문제 아님)·기록 0개, 또는 기록 캘린더 자체가 없고 Google 도 실패 → 전처럼 failed. 「미연결」 판별은 도구 오류 글이 「Google 다시 연결 필요」로 시작하는지로 한다.
+3. run.action 은 `google.calendar_list_events` 그대로(감사 로그 command.read 유지). Google 도구가 없어도 기록 캘린더가 있으면 읽는다. 바깥 호출은 더하지 않았다(DB 읽기만).
+4. 일정 만들기(calendar_add → Google)·parse.ts·writeOf·todo_read·안경 heard() 는 그대로.
+5. 에이전트(비서) 길: F1-3 `records_read`(mcp/otto-tools.ts, plan/tools.ts 가 감쌈)가 calendar 앱을 읽을 수 있다 — 다만 줄 그대로(newest first)라 매주 반복·기간 일정을 날마다 펼치지 않는다. 에이전트가 「오늘 일정」을 물을 때 반복 일정이 빠질 수 있음 → 에이전트용 펼친 일정 읽기 도구(recordItemsIn 사용)는 후속 후보. 이번 단위 범위 밖.
+
+## H3-3(2026-12-08) — docs/report.md·CURRENT.md 를 H2 묶음 반영 상태로 바로잡기
+
+정한 기본값(사용자에게 묻지 않음):
+- 숫자는 631caa1 에서 직접 다시 돌린 값: 총 4,162(core 1,900(184 파일)·web 1,191·relay 293·cutover 220·g2 191·shared 157·google 138·claude-code 72), typecheck 종료 0, check-secrets·momo-coverage(756/126/0) 통과.
+- 단위 수는 71 → 73(H2-1·H2-2 더함). H3 단위는 합쳐진 뒤에 센다.
+- H3-1·H3-2 는 이 단위를 쓴 시점에 master 에 안 합쳐져 「찾음·고침 대기」로 적었다. 합칠 때 report 머리·§7·CURRENT 요약을 「고침(커밋)」으로 바꾼다.
+- open-items.md 줄 수 표기는 1,487줄(합칠 때 줄이 늘면 다시 센다).
