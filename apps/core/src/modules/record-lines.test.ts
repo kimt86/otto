@@ -120,11 +120,12 @@ describe("후보함 kind=record 넣기", () => {
 });
 
 describe("도구 record_line", () => {
-  it("묶음 records 에 direct 두 개, 부르면 바로 넣고 되돌린다(감사 actor agent)", async () => {
+  it("묶음 records 에 direct 두 개(+ 읽기 records_read — F1-3), 부르면 바로 넣고 되돌린다(감사 actor agent)", async () => {
     const tools = core.ctx.services.get("agent")!.tools;
     expect(tools.tools("records").map((t) => [t.name, t.kind])).toEqual([
       ["record_line", "direct"],
       ["record_line_undo", "direct"],
+      ["records_read", "read"],
     ]);
     expect(tools.guides().map((g) => g.name)).toContain("records");
     const r = await tools.invoke("records", "record_line", { text: "점심 김치찌개 12,000원" }, { threadId: "t1" });

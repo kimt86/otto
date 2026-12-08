@@ -5,6 +5,7 @@
 //   OTTO_BACKGROUND=off 에서도 돈다 — projects 모듈과 같은 규칙).
 // - 계획 인터뷰(U33): 서비스 "plan.interview" + /api/plan/interview. 질문 다듬기는 열쇠(CLAUDE_CODE_OAUTH_TOKEN)가 있을 때만 light 모델 한 번,
 //   없으면 바탕 질문 그대로(시험은 열쇠 없음 — 가짜 모델은 plan/interview.test.ts 에서 직접 붙인다).
+// - 비서 도구 묶음 "plan"(F1-3, plan/tools.ts): 목표 읽기·만들기·고치기·내려놓기. 돌아보기 읽기(review_read)는 reviews 모듈이 이 묶음에 더한다.
 // 돌아보기(U32)·인터뷰 화면(U36)·브리핑(U31)·계획 탭(U36)은 "plan" 서비스를 쓴다.
 import { askOnce } from "../agent/ask.ts";
 import { modelFor } from "../agent/models.ts";
@@ -14,6 +15,7 @@ import { planInterviewRoutes } from "../api/plan-interview.ts";
 import type { OttoModule } from "../core.ts";
 import { askInterviewModel, PlanInterview } from "../plan/interview.ts";
 import { PlanStore } from "../plan/store.ts";
+import { PLAN_GROUP, PLAN_GUIDE, planTools } from "../plan/tools.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -45,6 +47,8 @@ export function createPlanModule(): OttoModule {
       services.get("todos")?.setGoalSource(() => store.activeGoals());
       unsubscribe = store.attachBus(ctx.bus, ctx.log);
       services.provide("plan", store);
+      // 비서 도구 묶음 plan(F1-3) — goal_list·goal_add·goal_update·goal_drop(쓰기는 direct, 감사 actor agent). setup 에서는 등록만
+      services.get("agent")?.tools.registerTools(PLAN_GROUP, planTools(store), { guide: PLAN_GUIDE });
       const { cfg } = ctx;
       const dirs = agentDirs(cfg);
       const model = cfg.claudeOauthToken

@@ -8,6 +8,7 @@ import { CandidateError } from "../candidates/store.ts";
 import type { OttoModule } from "../core.ts";
 import { LineService } from "../records/line.ts";
 import { sdkLineModel } from "../records/line-model.ts";
+import { RECORDS_READ_GUIDE, recordsReadAgentTool } from "../plan/tools.ts";
 import { recordLineTools, RECORDS_GROUP, RECORDS_GUIDE } from "../records/line-tools.ts";
 
 declare module "../core.ts" {
@@ -37,7 +38,12 @@ export const recordLinesModule: OttoModule = {
       log: ctx.log,
     });
     ctx.services.provide("records.line", lines);
-    ctx.services.get("agent")?.tools.registerTools(RECORDS_GROUP, recordLineTools(lines), { guide: RECORDS_GUIDE });
+    // 기록 읽기 records_read(F1-3 — MCP 와 같은 몸)는 같은 묶음에 addTools. 보관함은 레지스트리 앱이 아니라 읽히지 않는다
+    const tools = ctx.services.get("agent")?.tools;
+    if (tools) {
+      tools.registerTools(RECORDS_GROUP, recordLineTools(lines), { guide: `${RECORDS_GUIDE} ${RECORDS_READ_GUIDE}` });
+      tools.addTools(RECORDS_GROUP, [recordsReadAgentTool(records, registry)]);
+    }
     // 후보함 kind=record 넣기 → 한 줄 갈라 넣기(들은 대화에서 나온 것이라 via voice). 못 읽으면 후보는 pending 그대로(400)
     ctx.services.get("candidates")?.setRecordSink(async (text, o) => {
       const r = await lines.submit(text, { via: "voice", actor: o.actor, candidateId: o.candidateId });
