@@ -301,4 +301,4 @@ export class RecordRegistry {
 /** 모든 기록이 함께 갖는 칸(레지스트리 칸 정의에는 넣지 않음) */
 export const COMMON_KEYS = new Set(["id", "sourceLineId", "extId", "createdAt", "updatedAt"]);
 /** /api/records/ 아래 앱 이름으로 쓸 수 없는 낱말(다른 경로) */
-export const RESERVED = new Set(["apps", "gaps", "lines", "summary"]);
+export const RESERVED = new Set(["apps", "gaps", "line", "lines", "summary"]);

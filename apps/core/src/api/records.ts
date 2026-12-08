@@ -5,6 +5,7 @@
 //   POST   /records/lines                   한 줄 남기기 {text, via, parsed?, status?}
 //   GET    /records/lines                   최근 한 줄
 //   GET    /records/lines/:id               한 줄 + 그 줄로 만든 기록(앱마다)
+//   POST   /records/line · /records/line/:id/undo   한 줄 갈라 넣기·되돌리기(U28 — api/record-lines.ts, first 로 받아 맨 앞에)
 //   GET    /records/:app?from&to&line&limit&offset   목록(날짜 범위·한 줄로 고르기)
 //   GET    /records/:app/:id
 //   POST   /records/:app                    만들기 {fields, extId?, sourceLineId?} 또는 칸을 바로 담은 몸
@@ -37,8 +38,10 @@ function splitBody(b: Record<string, unknown>): { fields: Record<string, unknown
   return { fields: isObj(fields) ? fields : rest, extId, sourceLineId };
 }
 
-export function recordRoutes(store: RecordStore, registry: RecordRegistry): Hono {
+export function recordRoutes(store: RecordStore, registry: RecordRegistry, first?: Hono): Hono {
   const app = new Hono();
+  // 앱 이름 경로(/records/:app)에 잡히면 안 되는 경로(U28 /records/line*)를 먼저
+  if (first) app.route("/", first);
 
   app.get("/records/apps", (c) => c.json({ apps: registry.list() }));
 
