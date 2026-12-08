@@ -1,5 +1,6 @@
 // 한 줄 → 기록 갈라 넣기(U28, O-15 「적는 길은 말·글 한 줄을 OTTO 가 갈라 넣는 것이 중심」, docs/migration.md §3.5).
 // 1) 받자마자 record_lines 에 pending 으로 남긴다.  2) 규칙 파서(line-parse.ts) → 못 읽으면 light 모델(line-model.ts, 없으면 실패).
+//    넣는 곳 말(「일기에」「가계부에」 — H4-2)이 있으면 규칙도 모델도 그 앱에만 넣는다(모델에는 그 앱 하나만 주고 다른 앱 답은 버림). parsed_json.place 에 남김.
 // 3) 계획대로 기록을 만든다 — 만든 기록마다 source_line_id = 그 줄. 가계부와 식사가 같이 나오면 식사 ledgerId 로 잇는다.
 // 4) record_lines.status = applied(하나라도 만듦) / failed(못 읽음·하나도 못 만듦), parsed_json 에 계획·만든 것·버린 것.
 // 운동 항목은 같은 날 워치·건강 앱 줄이 먼저 있으면(workout.mergeIntoImported — H1-1) 새 줄 대신 그 줄에 맞추고 빈 칸만 채운다.
@@ -12,7 +13,7 @@ import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { CustomStore } from "./custom.ts";
 import { modelAppSpecs, sanitizeModelAnswer, type LineModel } from "./line-model.ts";
-import { parseLineByRules, type LinePlan, type PlanItem } from "./line-parse.ts";
+import { parseLineByRules, placeOf, type LinePlan, type PlanItem } from "./line-parse.ts";
 import type { RecordRegistry } from "./registry.ts";
 import { RecordError, type LineVia, type RecordLine, type RecordRow, type RecordStore } from "./store.ts";
 import { fmtPace, kstDate, WORKOUT_APP_NAME, WORKOUT_KINDS, type WorkoutMatch, type WorkoutStore } from "./workout.ts";
@@ -90,7 +91,10 @@ export function describeRecord(app: string, label: string, row: Record<string, u
     bits = [kind, String(row.title ?? ""), km, dur, pace, sets, ...body];
   } else {
     const def = registry.get(app);
-    bits = [def?.titleField ? String(row[def.titleField] ?? "") : ""];
+    const title = def?.titleField ? String(row[def.titleField] ?? "") : "";
+    // 제목 없이 본문만 넣은 일기·메모(H4-2)는 본문 앞을 짧게
+    const body = typeof row.bodyMd === "string" ? row.bodyMd.replace(/\s+/g, " ").trim() : "";
+    bits = [title || (body.length > 20 ? `${body.slice(0, 20)}…` : body)];
   }
   const t = bits.filter(Boolean).join(" ");
   return t ? `${label}(${t})` : label;
@@ -137,9 +141,14 @@ export class LineService {
     const byRule = parseLineByRules(text, today);
     if (byRule) return { plan: byRule, dropped: [] };
     if (!this.d.model) return { plan: null, dropped: [] };
+    // 넣는 곳을 말했으면(「일기에」 — H4-2) 모델에도 그 앱 하나만 주고, 답의 다른 앱 항목은 버린다
+    const place = placeOf(text)?.app;
+    const specs = modelAppSpecs(this.d.registry);
+    const only = place && specs.some((a) => a.app === place) ? place : undefined;
+    const apps = only ? specs.filter((a) => a.app === only) : specs;
     try {
-      const ans = await this.d.model.parse({ text, today, apps: modelAppSpecs(this.d.registry) });
-      return sanitizeModelAnswer(ans, this.d.registry);
+      const ans = await this.d.model.parse({ text, today, apps, ...(only ? { place: only } : {}) });
+      return sanitizeModelAnswer(ans, this.d.registry, only);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       this.d.log?.(`한 줄 갈라 넣기 모델 실패: ${msg}`);
@@ -153,7 +162,8 @@ export class LineService {
     const via = o.via ?? "text";
     const line = this.d.records.addLine({ text, via, receivedAt: new Date(this.now()).toISOString(), ...(o.candidateId ? { parsed: { candidateId: o.candidateId } } : {}) }, actor);
     const { plan, dropped, modelError } = await this.plan(line.text);
-    const base = { ...(o.candidateId ? { candidateId: o.candidateId } : {}), ...(dropped.length ? { droppedApps: dropped } : {}), ...(modelError ? { modelError } : {}) };
+    const place = placeOf(line.text)?.app;
+    const base = { ...(o.candidateId ? { candidateId: o.candidateId } : {}), ...(place ? { place } : {}),...(dropped.length ? { droppedApps: dropped } : {}), ...(modelError ? { modelError } : {}) };
     if (!plan) {
       const failed = this.d.records.setLineStatus(line.id, "failed", { ...base, source: this.d.model ? "model" : "rule", items: [] }, actor)!;
       return this.finish(failed, [], actor);

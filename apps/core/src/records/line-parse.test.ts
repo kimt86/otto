@@ -80,6 +80,43 @@ describe("parseLineByRules", () => {
     expect(parseLineByRules("회의 3번 했어", T)).toBeNull();
   });
 
+  it("넣는 곳 말(H4-2): 일기·메모는 본문 한 줄, 다른 앱 규칙에 넣지 않는다", () => {
+    expect(items("일기에 오늘 산책했다고 적어")).toEqual([{ app: "diary", fields: { date: T, bodyMd: "산책했다" } }]);
+    expect(items("오늘 일기에 산책했다고 적어줘")).toEqual([{ app: "diary", fields: { date: T, bodyMd: "산책했다" } }]);
+    expect(items("일기장에 어제 5km 뛰었다고 기록해 줘")).toEqual([{ app: "diary", fields: { date: "2026-12-07", bodyMd: "5km 뛰었다" } }]);
+    expect(items("일기: 비가 와서 집에 있었음")).toEqual([{ app: "diary", fields: { date: T, bodyMd: "비가 와서 집에 있었음" } }]);
+    expect(items("메모에 와이파이 비번 바꾸기")).toEqual([{ app: "memo", fields: { bodyMd: "와이파이 비번 바꾸기" } }]);
+    expect(items("메모 : 「가짜 회의는 3시」")).toEqual([{ app: "memo", fields: { bodyMd: "가짜 회의는 3시" } }]);
+    // 묻는 말·빈 본문은 null
+    expect(parseLineByRules("오늘 일기에 뭐 썼어?", T)).toBeNull();
+    expect(parseLineByRules("메모에 적어줘", T)).toBeNull();
+  });
+
+  it("넣는 곳 말(H4-2): 다른 앱은 규칙 결과 중 그 앱만, 못 읽으면 null", () => {
+    expect(items("가계부에 커피 4500원")).toEqual([{ app: "ledger", fields: { date: T, kind: "expense", amount: 4500, category: "식비", memo: "커피" } }]);
+    expect(items("가계부에 점심 김치찌개 12,000원")!.map((i) => i.app)).toEqual(["ledger"]);
+    expect(items("식사 기록에 점심 김치찌개 12,000원")).toEqual([{ app: "meal", fields: { date: T, slot: "lunch", food: "김치찌개" } }]);
+    expect(items("운동 기록에 5km 뛰었어")).toEqual([{ app: "workout", fields: { date: T, kind: "run", distanceM: 5000 } }]);
+    expect(parseLineByRules("가계부에 산책했어", T)).toBeNull();
+    expect(parseLineByRules("독서 기록에 가짜 책 다 읽었어", T)).toBeNull();
+  });
+
+  it("이체(H4-2): 저축 쪽 옮김·카드값은 transfer, 사람에게 보낸 이체는 지출", () => {
+    expect(items("적금 50만원 이체")).toEqual([{ app: "ledger", fields: { date: T, kind: "transfer", amount: 500_000, category: "적금", method: "은행 통장" } }]);
+    expect(items("카드값 80만원 냈어")).toEqual([{ app: "ledger", fields: { date: T, kind: "transfer", amount: 800_000, category: "신용카드", method: "은행 통장" } }]);
+    expect(items("비상금 통장에서 적금으로 20만원 옮김")![0]!.fields).toMatchObject({ kind: "transfer", category: "적금", method: "비상금 통장" });
+    expect(items("생활비 통장으로 30만원 옮김")![0]!.fields).toMatchObject({ kind: "transfer", category: "생활비 통장" });
+    expect(items("카드 대금 120만원 빠져나감")![0]!.fields).toMatchObject({ kind: "transfer", category: "신용카드" });
+    expect(items("엄마한테 10만원 이체")).toEqual([{ app: "ledger", fields: { date: T, kind: "expense", amount: 100_000, memo: "엄마한테 이체" } }]);
+    expect(items("엄마 통장으로 10만원 이체")![0]!.fields).toMatchObject({ kind: "expense" });
+    expect(items("적금 이자 2만원 들어왔어")![0]!.fields).toMatchObject({ kind: "income", category: "기타 수입" });
+  });
+
+  it("「목표」 문장은 규칙이 읽지 않는다(H4-2)", () => {
+    expect(parseLineByRules("이번 달 목표 러닝 60km", T)).toBeNull();
+    expect(parseLineByRules("이번 주 목표 지출 20만원", T)).toBeNull();
+  });
+
   it("shiftDate", () => {
     expect(shiftDate("2026-01-01", -1)).toBe("2025-12-31");
   });

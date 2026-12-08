@@ -10,6 +10,14 @@
 // 끼니 낱말이 있어도 메뉴·금액이 없으면 식사를 만들지 않는다(「저녁에 5km 뛰었어」는 러닝만).
 // 금액도 「먹었」도 없을 때 끼니 낱말에 때 조사(에·에는·엔)가 붙었거나 남은 낱말에 먹기 아닌 동사 말꼬리·시각(N시)이 있으면
 // 끼니가 아니라 때를 말한 것으로 보고 식사를 만들지 않는다(「아침 7시에 일어났어」·「점심에 친구 만났어」 → null → 모델).
+//
+// H4-2(docs/open-items/H4-2.md):
+//  - 넣는 곳 말(「일기에·일기장에·메모에·가계부에·식사 기록에·독서 기록에·여행 기록에·운동 기록에」, 머리 「일기:」「메모 :」)이 있으면
+//    그 앱으로만 받는다(placeOf). 일기·메모는 넣는 곳 말을 뗀 나머지 글이 본문(끝맺음·인용 꼬리 「~라고/~다고」 뗌, 머리 날짜 말은 date).
+//    다른 앱은 넣는 곳 말을 뗀 글을 규칙으로 읽고 그 앱 항목만 남긴다 — 없으면 null(line.ts 가 그 앱만 모델에 넘김, 모델 없으면 실패).
+//  - 이체: 금액 + 적금·예금·비상금·저축·투자 계좌·내 통장으로 옮김/넣음, 카드값·카드 대금 → kind transfer(범주 = 어디로, 결제 수단 = 어디서).
+//    사람·가게에게 보낸 「이체·송금」(「엄마한테 10만원 이체」)은 예전대로 지출.
+//  - 「목표」 낱말이 든 줄은 규칙이 운동·가계부로 읽지 않는다(null → 모델. 모델 지시도 목표 문장은 기록하지 않음).
 
 export interface PlanSet {
   exercise: string;
@@ -63,7 +71,7 @@ const CATEGORY_WORDS: [RegExp, string][] = [
   [/마트|다이소|생필품|세제|휴지|옷|미용실|이발/, "생활"],
 ];
 
-const INCOME_RE = /월급|급여|용돈\s*받|받았|입금|수입/;
+const INCOME_RE = /월급|급여|용돈\s*받|받았|입금|수입|들어왔|들어옴/;
 
 /** 쓰고 남은 낱말 중 버릴 것(동사·말꼬리·날짜 말) */
 const STOP = /^(먹었어|먹었다|먹었음|먹음|먹고|먹었네|먹었어요|샀어|샀다|샀음|삼|씀|썼어|썼다|썼음|했어|했다|했음|함|했어요|결제|결제함|결제했어|지출|오늘|어제|그제|그저께|요|ㅎㅎ|ㅋㅋ|그리고|및|에서|으로|원|해서|하고)$/;
@@ -182,10 +190,116 @@ function leftover(rest: string): string {
     .trim();
 }
 
+/** 넣는 곳 말 → 기록 앱 이름 */
+const PLACE_APPS: [RegExp, string][] = [
+  [/^일기/, "diary"],
+  [/^메모/, "memo"],
+  [/^가계부/, "ledger"],
+  [/^식사/, "meal"],
+  [/^독서/, "reading"],
+  [/^여행/, "travel"],
+  [/^운동/, "workout"],
+];
+const PLACE_NAME = String.raw`(일기장|일기|메모장|메모|가계부(?:\s*기록)?|식사\s*기록|독서\s*기록|여행\s*기록|운동\s*기록)`;
+/** 「일기에」「가계부에다」「메모장에다가」 — 넣는 곳 조사가 붙은 앱 말(앞은 낱말 경계) */
+const PLACE_IN = new RegExp(String.raw`(?:^|\s)${PLACE_NAME}(?:에다가|에다|에)(?![가-힣])`);
+/** 머리 「일기:」「메모 :」 */
+const PLACE_HEAD = new RegExp(String.raw`^\s*${PLACE_NAME}\s*[:：]`);
+
+/** 한 줄에서 넣는 곳 말을 찾는다. 있으면 앱 이름과 그 말을 뗀 나머지 글 */
+export function placeOf(text: string): { app: string; rest: string } | null {
+  const m = PLACE_HEAD.exec(text) ?? PLACE_IN.exec(text);
+  if (!m) return null;
+  const app = PLACE_APPS.find(([re]) => re.test(m[1]!))![1];
+  const rest = `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, " ").trim();
+  return { app, rest };
+}
+
+/** 적으라는 끝맺음(「적어줘」「기록해 둬」「써 줘」「남겨줘」 …) */
+const WRITE_END = /\s*(?:적어|써|기록해|남겨|메모해|저장해|넣어|추가해|올려)\s*(?:줘|주라|줄래|주세요|둬|놔|놓아|줘요|요)?\s*[.!~]*\s*$/;
+/** 묻는 말(일기·메모를 읽어 달라는 것) — 적으라는 끝맺음이 없을 때만 본다 */
+const ASK = /[?？]|뭐|뭘|무슨|언제|어디|얼마|몇|보여|알려|읽어|찾아|있나|했나|했지|썼나|썼지|있어\s*$/;
+
+/** 일기·메모 본문: 끝맺음·인용 꼬리(~라고/~다고)·감싼 따옴표를 뗀다. 머리 날짜 말은 date 로. 묻는 말이나 빈 글이면 null */
+function noteBody(rest: string, today: string): { date: string | null; body: string } | null {
+  let t = rest.trim();
+  const wrote = WRITE_END.test(t);
+  if (!wrote && ASK.test(t)) return null;
+  t = t.replace(WRITE_END, "").trim();
+  let date: string | null = null;
+  const d = /^(그저께|그제|어제|오늘)(?=\s|$)\s*/.exec(t);
+  if (d) {
+    date = shiftDate(today, d[1] === "어제" ? -1 : d[1] === "오늘" ? 0 : -2);
+    t = t.slice(d[0].length);
+  }
+  t = t
+    .replace(/(?:이)?라고$/, "")
+    .replace(/다고$/, "다")
+    .replace(/^[「『"“'‘]\s*/, "")
+    .replace(/\s*[」』"”'’]$/, "")
+    .trim();
+  return t ? { date, body: t } : null;
+}
+
+/** 이체 받는 곳(어디로) — 카드값 갚기·저축 쪽 옮김 */
+const TRANSFER_TO: [RegExp, string][] = [
+  [/카드\s*(?:값|대금)/, "신용카드"],
+  [/적금/, "적금"],
+  [/예금/, "예금"],
+  [/비상금/, "비상금"],
+  [/저축|저금/, "저축"],
+  [/(?:투자|증권|주식)\s*계좌/, "투자 계좌"],
+];
+/** 저축 쪽 말이 있어도 이체로 보지 않는 말(이자·만기·해지 같은 들어온 돈) */
+const NOT_TRANSFER = /들어왔|들어옴|받았|받음|이자|환급|만기|해지|깼/;
+/** 「…통장으로·통장에」 옮김 — 앞 낱말이 없거나 내 통장 말일 때만(「엄마 통장으로」는 사람에게 보낸 것 = 지출) */
+const MY_ACCOUNT = /^(내|제|나의|다른|생활비|비상금|저축|파킹|월급|용돈|모임|cma)$/i;
+const MOVE_VERB = /이체|옮겼|옮김|옮기|넣었|넣음|넣고|넣어|입금|보냈|송금/;
+/** 이체 메모에서 뺄 낱말(받는 곳·옮김 동사) */
+const TRANSFER_WORD = /적금|예금|비상금|저축|저금|카드값|대금|계좌|통장|투자|증권|^(이체|송금|옮|넣|냈|냄|갚|납부|납입|입금|부었|붓|보냈)/;
+
+/** 이체면 {to: 어디로, from: 어디서}, 아니면 null */
+function transferOf(text: string): { to: string; from: string } | null {
+  if (NOT_TRANSFER.test(text)) return null;
+  let to = TRANSFER_TO.find(([re]) => re.test(text))?.[1];
+  if (!to && MOVE_VERB.test(text)) {
+    const m = /(?:^|\s)(?:([가-힣A-Za-z]+)\s+)?([가-힣A-Za-z]*?)\s*통장\s*(?:으로|에)(?![가-힣])/.exec(text);
+    if (m) {
+      const word = m[2] || m[1] || "";
+      if (!word || /^\d/.test(word)) to = "은행 통장";
+      else if (MY_ACCOUNT.test(word)) to = /^(내|제|나의|다른)$/.test(word) ? "은행 통장" : `${word} 통장`;
+    }
+  }
+  if (!to) return null;
+  const from = /([가-힣A-Za-z]+)\s*통장\s*에서/.exec(text);
+  const method = from && !/^(내|제|나의)$/.test(from[1]!) ? `${from[1]} 통장` : from || !/현금/.test(text) ? "은행 통장" : "현금";
+  return { to, from: method };
+}
+
 /**
  * 한 줄 → 계획. today 는 한국 날짜(YYYY-MM-DD). 읽은 것이 하나도 없으면 null.
+ * 넣는 곳 말이 있으면 그 앱 항목만(H4-2), 「목표」 낱말이 든 줄은 null.
  */
 export function parseLineByRules(text: string, today: string): LinePlan | null {
+  const place = placeOf(text);
+  if (place && (place.app === "diary" || place.app === "memo")) {
+    const note = noteBody(place.rest, today);
+    if (!note) return null;
+    const fields: Record<string, unknown> =
+      place.app === "diary" ? { date: note.date ?? today, bodyMd: note.body } : { ...(note.date ? { date: note.date } : {}), bodyMd: note.body };
+    return { source: "rule", items: [{ app: place.app, fields }] };
+  }
+  const src = place ? place.rest : text;
+  // 목표 문장(「이번 달 목표 러닝 60km」)은 한 일이 아니다 — 규칙은 읽지 않는다
+  if (/목표/.test(src)) return null;
+  const plan = parseRest(src, today);
+  if (!plan || !place) return plan;
+  const items = plan.items.filter((i) => i.app === place.app);
+  return items.length ? { source: "rule", items } : null;
+}
+
+/** 넣는 곳 말이 없는(뗀) 한 줄을 규칙으로 읽는다 */
+function parseRest(text: string, today: string): LinePlan | null {
   const c: Cursor = { rest: ` ${text.replace(/\s+/g, " ").trim()} ` };
   let date = today;
   const d = take(c, /(그저께|그제|어제|오늘)/);
@@ -242,6 +356,16 @@ export function parseLineByRules(text: string, today: string): LinePlan | null {
   }
 
   if (amount !== null && amount > 0) {
+    const transfer = transferOf(text);
+    if (transfer) {
+      // 이체는 지출이 아니고 식사도 아니다(끼니 낱말로 만든 식사는 뺀다)
+      const memo = words
+        .split(" ")
+        .filter((t) => t && !TRANSFER_WORD.test(t))
+        .join(" ");
+      const ledger: PlanItem = { app: "ledger", fields: { date, kind: "transfer", amount, category: transfer.to, method: transfer.from, ...(memo ? { memo } : {}) } };
+      return { source: "rule", items: [ledger, ...items.filter((i) => i.app !== "meal")] };
+    }
     const income = INCOME_RE.test(text);
     const hasMeal = items.some((i) => i.app === "meal");
     const category = income
