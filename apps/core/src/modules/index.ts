@@ -6,6 +6,7 @@ import { agentModule } from "./agent.ts";
 import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
 import { ccModule } from "./cc.ts";
+import { customAppsModule } from "./custom-apps.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
 import { projectsModule } from "./projects.ts";
@@ -13,6 +14,7 @@ import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
 import { todosModule } from "./todos.ts";
+import { workoutModule } from "./workout.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -39,4 +41,7 @@ export const MODULES: OttoModule[] = [
   recordsModule,
   // 할 일 core(U21) — 할 일 저장소·/api/todos·도구 묶음 todos(쓰기는 승인 서비스). projects 표·서비스를 쓰므로 projects 뒤
   todosModule,
+  // 기록 core 2(U23) — 운동(레지스트리에 더함·세트·주 횟수·/ingest/health)과 직접 만드는 앱. records 서비스를 쓰므로 그 뒤
+  workoutModule,
+  customAppsModule,
 ];

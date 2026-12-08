@@ -14,7 +14,10 @@
 //  - 메모: 제목·라벨(tags)·색·고정·날짜·내용(구글 문서 → body_md).
 // 나날로그 할 일 앱은 OTTO 할 일(todos)로 합쳤으므로 여기 없다(O-15).
 
-export type FieldType = "text" | "longtext" | "markdown" | "date" | "time" | "number" | "int" | "rating" | "bool" | "select" | "list" | "url" | "ref";
+export type FieldType = "text" | "longtext" | "markdown" | "date" | "time" | "number" | "int" | "rating" | "bool" | "select" | "list" | "url" | "ref" | "duration";
+
+/** JSON 칸(json)에 넣을 수 있는 칸 종류 — 낱값만(목록·글 본문·잇기는 제 칸으로) */
+export const JSON_FIELD_TYPES = new Set<FieldType>(["text", "number", "int", "rating", "bool", "select", "time", "duration", "url"]);
 
 export interface FieldOption {
   /** DB 에 들어가는 값(영어 코드 또는 나날로그 값 그대로) */
@@ -44,6 +47,11 @@ export interface FieldDef {
   summable?: boolean;
   /** 숫자는 0보다 커야 한다 */
   positive?: boolean;
+  /**
+   * 제 DB 칸 대신 JSON 칸(이 이름의 DB 칸, 예: metrics_json) 안 열쇠 col 에 넣는다(U23 운동 — 종류마다 다른 숫자 칸).
+   * 낱값 종류만(JSON_FIELD_TYPES). 목록·범위·셈은 json_extract 로 같이 돈다.
+   */
+  json?: string;
 }
 
 export interface RecordAppDef {
@@ -62,6 +70,10 @@ export interface RecordAppDef {
   daily?: boolean;
   /** 목록 제목으로 보일 칸 */
   titleField?: string;
+  /** 읽을 때 덧붙이는 계산 값(예: 러닝 페이스 — U23). 칸 정의에는 없고 DB 에도 없다 */
+  derive?: (row: Readonly<Record<string, unknown>>) => Record<string, string | number | boolean | null>;
+  /** 계산 값의 이름(화면 안내용 — derive 가 내는 열쇠) */
+  derived?: string[];
 }
 
 const opts = (pairs: [string, string][]): FieldOption[] => pairs.map(([value, label]) => ({ value, label }));
@@ -253,7 +265,7 @@ export const CORE_APPS: RecordAppDef[] = [
   },
 ];
 
-/** 웹·계획 셈·갈라 넣기가 읽는 레지스트리. 뒤 단위(U23 운동·직접 만드는 앱, U24, U25 영상 글)가 register 로 더한다 */
+/** 웹·계획 셈·갈라 넣기가 읽는 레지스트리. 뒤 단위(U23 운동, U24, U25 영상 글)가 register 로 더한다(직접 만드는 앱은 custom.ts — 정의가 DB 에 있어 따로) */
 export class RecordRegistry {
   private readonly apps = new Map<string, RecordAppDef>();
 
@@ -268,10 +280,12 @@ export class RecordRegistry {
     const keys = new Set<string>();
     for (const f of def.fields) {
       if (!/^[a-z][a-zA-Z0-9]*$/.test(f.key) || !/^[a-z][a-z0-9_]*$/.test(f.col)) throw new Error(`칸 이름이 잘못됨: ${def.app}.${f.key}`);
+      if (f.json !== undefined && (!/^[a-z][a-z0-9_]*$/.test(f.json) || !JSON_FIELD_TYPES.has(f.type))) throw new Error(`JSON 칸이 잘못됨: ${def.app}.${f.key}`);
       if (keys.has(f.key) || COMMON_KEYS.has(f.key)) throw new Error(`칸 이름 중복: ${def.app}.${f.key}`);
       keys.add(f.key);
     }
     for (const k of [def.dateField, def.endDateField, def.titleField]) if (k && !keys.has(k)) throw new Error(`없는 칸: ${def.app}.${k}`);
+    for (const k of [def.dateField, def.endDateField]) if (k && def.fields.find((f) => f.key === k)?.json) throw new Error(`날짜 칸은 JSON 칸이 될 수 없음: ${def.app}.${k}`);
     this.apps.set(def.app, def);
   }
 
