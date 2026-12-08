@@ -28,6 +28,7 @@ import {
 } from "./settings-google.ts";
 import { MemoryView } from "./memory-view.tsx";
 import { NewsPanel } from "./settings-news.tsx";
+import { HealthIngestCard } from "./settings-health.tsx";
 import { McpCard } from "./settings-mcp.tsx";
 import { UsagePanel } from "./usage-panel.tsx";
 import { Badge, Spinner } from "./ui/badge.tsx";
@@ -977,6 +978,7 @@ function ConnectGroup({
         <div className="mo-conn">
           <GoogleCard settings={settings} onSettings={onSettings} reload={reload} />
           <McpCard refreshKey={refreshKey} onError={onError} />
+          <HealthIngestCard refreshKey={refreshKey} onError={onError} />
         </div>
       </section>
 

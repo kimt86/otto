@@ -68,6 +68,6 @@
 
 ## 단축어 만들기(사용자가 할 일)
 
-1. OTTO 앱 설정에서 건강 입구 토큰을 만든다(`POST /api/health/ingest/token` — U39 화면 전까지는 ⌘K 나 curl 로).
+1. OTTO 앱 설정 → 연결 → 「운동 자동 가져오기」 칸에서 토큰을 만든다(값은 한 번만 보임·복사. 다시 만들면 옛 토큰이 끊겨 한 번 더 묻는다. 닫기도 같은 칸). 화면 없이는 `POST /api/health/ingest/token` 을 curl 로도 부를 수 있다.
 2. 단축어: 「건강 샘플 찾기(운동, 시작 날짜가 지난 1일)」 → 「반복」 안에서 사전(id·type·start·end·durationS·distanceKm·energyKcal)을 만들어 목록에 더함 → 「URL 내용 가져오기」 POST, 머리 `Authorization: Bearer <토큰>`, 몸 JSON `{source, workouts}`.
 3. 자동화: 매일 밤(예: 23:00) 또는 「운동 끝」에 실행. 같은 운동을 다시 보내도 한 줄이라 기간을 넉넉히(2일) 잡아도 된다.
