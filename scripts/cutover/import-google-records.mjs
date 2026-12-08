@@ -7,7 +7,7 @@
 //   옵션: --db <경로>(기본 $OTTO_DATA_DIR/$OTTO_DB_FILE → data/otto.db), --only ledger,diary,…(앱 고르기)
 //
 // 가져오는 것: 가계부·일기·캘린더·운동(러닝·체성분·웨이트 — 웨이트 본문은 종목·세트로)·식사·독서·여행·메모·직접 만드는 앱.
-// 건너뛰는 것: 할 일(U48 import-tasks), 비밀 보관함·사진(U47b). 시트 형식은 nanalog-read/(모모 web nanalog/lib 읽기 쪽 복사)로 읽는다.
+// 건너뛰는 것: 할 일(U48 import-tasks), 비밀 보관함·사진(U47b — import-google-vault-photos.mjs). 시트 형식은 nanalog-read/(모모 web nanalog/lib 읽기 쪽 복사)로 읽는다.
 // Google 은 OTTO Google 커넥터(U05)의 GoogleApi 로만 읽는다(읽기 요청만 — 쓰기 함수가 없다).
 // 열쇠는 OTTO 본 연결(otto-google-oauth-*)이 아니라 나날로그 전용 Keychain otto-nanalog-oauth-client·grant 다 —
 // 나날로그 파일 표시(appProperties)는 그것을 붙인 OAuth 클라이언트(나날로그 GCP 프로젝트)로만 보여서(모모 apps/core/src/google/nanalog.ts 머리와 같은 까닭).

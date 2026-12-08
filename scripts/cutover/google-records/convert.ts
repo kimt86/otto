@@ -17,6 +17,11 @@ export function extIdOf(scope: string, row: { id: string; values: unknown; probl
   return `${EXT_PREFIX}:${scope}:${row.id ? `${row.id}:` : ""}h:${h}`;
 }
 
+/** 가계부 거래 한 줄의 ext_id(U47 가 넣을 때와 U47b 가 사진을 붙일 기록을 찾을 때 같은 값) */
+export function ledgerExtId(tx: Tx): string {
+  return extIdOf("ledger", { id: tx.id, values: [tx.date, tx.memo, tx.amount, tx.to, tx.from, tx.note], problems: tx.problems });
+}
+
 // ── 가계부: 복식 → 단식 ─────────────────────────────
 // 규칙은 apps/core/src/records/registry.ts 머리 주석 그대로:
 //  지출(어디로가 「비용」 계정): 범주 = 어디로, 결제 수단 = 어디서 / 수입(어디서가 「수입」 계정): 범주 = 어디서, 결제 수단 = 어디로 /

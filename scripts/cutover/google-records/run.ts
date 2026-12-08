@@ -19,7 +19,7 @@ import { BOOKS } from "../nanalog-read/reading/spec.ts";
 import { idAtOf, parseRows, rangeOf, readRanges, type Row, type TabSpec, type Value } from "../nanalog-read/store/schema.ts";
 import { TRIPS } from "../nanalog-read/travel/spec.ts";
 import { BODY, RUNS, WEIGHTS } from "../nanalog-read/workout/spec.ts";
-import { blocksToMarkdown, docOf, extIdOf, ledgerOf, list, num, parseWeightBody, rating, str, textLines, weightNote } from "./convert.ts";
+import { blocksToMarkdown, docOf, extIdOf, ledgerExtId, ledgerOf, list, num, parseWeightBody, rating, str, textLines, weightNote } from "./convert.ts";
 import type { Cell, NanalogSource } from "./source.ts";
 
 export const ACTOR = "import";
@@ -66,7 +66,7 @@ export async function assertFilesVisible(source: NanalogSource, only?: readonly 
 /** 이 스크립트가 건너뛰는 나날로그 파일 — 있으면 알리기만(값을 읽지 않는다) */
 export const SKIPPED_FILES: { prop: string; label: string; why: string }[] = [
   { prop: "todo", label: "할 일", why: "할 일은 U48 import-tasks.mjs 가 옮김" },
-  { prop: "vault", label: "비밀 보관함", why: "U47b(보관함·사진)가 암호화해 옮김" },
+  { prop: "vault", label: "비밀 보관함", why: "import-google-vault-photos.mjs(U47b)가 암호화해 옮김" },
 ];
 
 export interface AppReport {
@@ -319,7 +319,7 @@ class Ctx {
         continue;
       }
       for (const w of got.warn) r.warnings.push(`${ref}: ${w}`);
-      this.put("ledger", extIdOf("ledger", { id: tx.id, values: [tx.date, tx.memo, tx.amount, tx.to, tx.from, tx.note], problems: tx.problems }), { ...got.input }, r, ref);
+      this.put("ledger", ledgerExtId(tx), { ...got.input }, r, ref);
     }
   }
 
@@ -572,7 +572,7 @@ export function formatReport(rep: ImportReport): string[] {
   }
   const w = rep.weight;
   if (w.docs) out.push(`- 웨이트 본문 ${w.docs}개: 세트로 읽은 줄 ${w.readLines}(세트 ${w.sets}) · 못 읽고 건너뛴 줄 ${w.unreadLines}(운동 메모에 남김)`);
-  if (rep.photos) out.push(`- 사진 ${rep.photos}장은 옮기지 않음 — U47b(보관함·사진)가 옮김`);
+  if (rep.photos) out.push(`- 사진 ${rep.photos}장은 옮기지 않음 — import-google-vault-photos.mjs(U47b)가 옮김`);
   for (const f of rep.files) out.push(`- ${f.label}: ${f.note}`);
   const skipped = rep.apps.reduce((n, a) => n + a.skipped.length, 0);
   out.push(`합계: 새로 ${rep.apps.reduce((n, a) => n + a.created, 0)} · 고침 ${rep.apps.reduce((n, a) => n + a.updated, 0)} · 건너뛴 줄 ${skipped} · 웨이트 본문 못 읽은 줄 ${w.unreadLines}`);
