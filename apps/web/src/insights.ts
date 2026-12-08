@@ -78,23 +78,6 @@ export function dueShort(d: string): string {
   return `${t.getUTCMonth() + 1}/${t.getUTCDate()}(${DAYS[t.getUTCDay()]})`;
 }
 
-/**
- * 할 일 줄 오른쪽: 올릴 수 있나(버튼) + 상태 글.
- * 다른 사람 할 일은 못 올림. 올린 카드가 기다림·실행 중·추가됨이면 버튼 없음, 거절·만료·실패면 다시 올릴 수 있음.
- */
-export function todoAction(t: Pick<InsightTodo, "who" | "approval">): { can: boolean; label: string | null; tone: "wait" | "done" | "bad" | null } {
-  if (t.who === "other") return { can: false, label: null, tone: null };
-  const a = t.approval;
-  if (!a) return { can: true, label: null, tone: null };
-  if (a.status === "pending") return { can: false, label: "승인 기다림, 한눈에 맨 위", tone: "wait" };
-  if (a.status === "approved" || a.status === "auto_approved") {
-    if (a.execStatus === "failed") return { can: true, label: "추가 실패", tone: "bad" };
-    if (a.execStatus === "succeeded") return { can: false, label: "Google 할 일에 추가됨", tone: "done" };
-    return { can: false, label: "추가하는 중", tone: "wait" };
-  }
-  return { can: true, label: a.status === "denied" ? "거절함" : a.status === "expired" ? "만료됨" : "닫힘", tone: null };
-}
-
 /** 근거 시각 14:05 */
 export const refTime = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(11, 16);
 

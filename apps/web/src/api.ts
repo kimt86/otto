@@ -551,113 +551,29 @@ export interface Today {
   g2: { state: "listening" | "paused" | "quiet" | "off"; battery: number | null; talksToday: number } | null;
   working: { text: string; at: string } | null;
   errors: Partial<Record<"weather" | "events" | "tasks" | "google" | "g2" | "working", string>>;
-  /** 정리할 들은 대화 수(1단계 계약, 옛 core 는 없음 — 새 웹은 쓰지 않는다) */
-  talksOpen?: number | null;
-  /** 홈 「들은 대화」 한 줄(research/2026-10-26-대화일기/계획.md 계약): 오늘 카드 수, 오늘 없으면 가장 최근 날, 하나도 없으면 null. 옛 core 는 칸이 없음(undefined) */
-  talksToday?: { date: string; count: number } | null;
 }
 
 /**
- * 들은 대화 카드(research/2026-10-24-대화기록/계획.md 「1단계 계약」 — 이름·모양 그대로, 바꾸지 않는다).
- * GET /api/talks/cards?state=open|done&limit=N · GET /api/talks/cards/:groupId · POST …/send · …/dismiss · …/undismiss.
- * groupId = 대화 묶음 첫 대화 번호(대화 정리 #/heard/talks/<번호> 와 같은 번호). 옛 core 는 404.
+ * 하루 대화 기록(F1-4): GET /api/insights/days?limit=N(대화가 있는 날, 새 날부터) · GET /api/insights/days/:date(그날 시작한 대화 묶음, 새 것부터).
+ * core insights.ts days·day — 대화 정리 묶음(GlanceTalk) 위. 묶음 번호 = 대화 상세 #/heard/talks/<번호>·후보함 talk_ref 와 같은 번호.
  */
-export type TalkKind = "meeting" | "errand" | "call" | "work" | "family" | "other";
-export type SendTarget = "tasks" | "calendar" | "nanalog" | "minutes";
-export type NanalogHint = "일기" | "가계부" | "메모";
-export interface ItemEdit {
-  title?: string;
-  due?: string | null;
-  time?: string | null;
-  text?: string;
-  kindHint?: NanalogHint;
-}
-export interface CardItem {
-  key: string;
-  title: string;
-  text: string | null;
-  /** YYYY-MM-DD */
-  due: string | null;
-  /** HH:MM */
-  time: string | null;
-  /** 날짜를 어림함(「석 달 뒤」 등) */
-  estimated: boolean;
-  kindHint: NanalogHint | null;
-  refs: number[];
-  status: "new" | "sending" | "sent" | "failed";
-  target: SendTarget | null;
-  /** 보낸 곳 표시(예 "Google 할 일", 문서 링크) */
-  result: string | null;
-  /** 실패 까닭(쉬운 말) */
-  message: string | null;
-}
-export interface TalkCard {
-  groupId: number;
-  kind: TalkKind;
-  title: string;
-  startedAt: string;
-  endedAt: string;
-  durationMin: number;
-  summary: string;
-  /** 어디서·어떤 상황 한 줄(옛 core·옛 정리엔 없음) */
-  scene?: string;
-  record: { label: string; value: string | string[] }[];
-  todos: CardItem[];
-  events: CardItem[];
-  nanalog: CardItem[];
-  theirs: { who: string; text: string; refs: number[] }[];
-  minutesDoc: CardItem | null;
-  refs: { id: number; at: string; speaker: string | null; text: string }[];
-  /** 그 대화에서 안경에 띄운 힌트(하루 단위 계약, 시각 순). 옛 core 는 없음 */
-  hints?: TalkHint[];
-  /** 대화 하나의 1인칭 기록 글(core 의 하루 정리 재료 — 웹은 「옛 core 인가」 가르는 데만 쓴다). 옛 core 는 없음 — 없으면 옛 카드 화면 */
-  diary?: TalkDiary;
-  /** 옛 웹용(새 웹 하루 화면은 쓰지 않음) */
-  state: "open" | "done";
-  dismissedAt: string | null;
-  openUntil: string;
-}
-/**
- * 하루 단위 들은 대화(research/2026-10-26-대화일기/계획.md 「계약」 — 이름·모양 그대로).
- * GET /api/talks/days?limit=30 · GET /api/talks/day/:date. 옛 core 는 404. 나날로그로 보내기 두 길(…/diary)은 10-28 없앴다(모모가 매일 06시 하루 정리).
- */
-export type TalkHintScene = "schedule" | "curious" | "commitment";
-/** 안경에 띄운 힌트 하나. 궁금증은 title = 물음 문장·body = 띄운 답, 일정 확인은 title = 띄운 줄·body null, 약속(옛것)은 title + body(날짜·시각) */
-export interface TalkHint {
-  id: number;
-  scene: TalkHintScene;
-  title: string;
-  body: string | null;
-  saidAt: string;
-  shownAt: string | null;
-}
-export interface TalkDiary {
-  /** momo:<groupId>:talk */
-  id: string;
-  text: string;
-  /** 보내는 중은 없다(웹이 단추를 잠그는 것으로만 — core 는 다시 눌러도 한 번만) */
-  status: "none" | "sent" | "failed";
-  sentAt: string | null;
-  message: string | null;
-}
 export interface TalkDay {
-  /** YYYY-MM-DD(KST) */
+  /** YYYY-MM-DD(KST, 묶음이 시작한 날) */
   date: string;
   count: number;
-  kinds: Partial<Record<TalkKind, number>>;
-  diarySent: number;
+}
+export interface TalkDays {
+  now: string;
+  /** 고를 수 있는 첫날(자막 보관 기한) */
+  minDate: string;
+  days: TalkDay[];
 }
 export interface TalkDayData {
   date: string;
-  /** 시작 시각 순 */
-  cards: TalkCard[];
+  talks: GlanceTalk[];
   /** 대화가 있는 앞뒤 날 */
   prev: string | null;
   next: string | null;
-}
-export interface TalkSendResult {
-  card: TalkCard;
-  results: { key: string; ok: boolean; message?: string }[];
 }
 
 /**
@@ -787,7 +703,6 @@ export interface InsightTodo {
   who: "me" | "other" | "unknown";
   due: string | null;
   refs: InsightRef[];
-  approval: { id: string; status: Approval["status"]; execStatus: Approval["execStatus"] } | null;
 }
 export interface InsightHint {
   id: number;
@@ -1606,19 +1521,9 @@ export const api = {
   insightTalk: (id: number) => call<InsightDetail>(`/api/insights/talks/${id}`),
   /** 다시 정리(실패·정리할 것 없음일 때만, 아니면 409) */
   retryTalk: (id: number) => call<{ queued: true }>(`/api/insights/talks/${id}/retry`, { method: "POST" }),
-  /** 할 일·약속 n번째 → Google 할 일 승인 카드(늘 기다림 — 승인해야 실행) */
-  proposeTodo: (id: number, n: number) => call<{ approval: Approval }>(`/api/insights/talks/${id}/todos/${n}`, { method: "POST" }),
-  /** 들은 대화 카드(1단계 계약). 옛 core 는 NotFoundError */
-  talkCards: (state: "open" | "done", limit: number) => call<{ cards: TalkCard[]; openCount: number }>(`/api/talks/cards?state=${state}&limit=${limit}`),
-  /** 카드 하나. 카드가 없는 묶음(옛 정리 v1·짧은 대화)·옛 core 는 NotFoundError */
-  talkCard: (groupId: number) => call<{ card: TalkCard }>(`/api/talks/cards/${groupId}`),
-  /** 누르는 것이 승인: 고른 줄을 보낸다(같은 줄을 두 번 보내도 실행은 한 번) */
-  talkSend: (groupId: number, items: { key: string; target: SendTarget; edit?: ItemEdit }[]) =>
-    call<TalkSendResult>(`/api/talks/cards/${groupId}/send`, { method: "POST", body: JSON.stringify({ items }) }),
-  talkDays: (limit = 30) => call<{ days: TalkDay[] }>(`/api/talks/days?limit=${limit}`),
-  talkDay: (date: string) => call<TalkDayData>(`/api/talks/day/${encodeURIComponent(date)}`),
-  talkDismiss: (groupId: number) => call<{ card: TalkCard }>(`/api/talks/cards/${groupId}/dismiss`, { method: "POST" }),
-  talkUndismiss: (groupId: number) => call<{ card: TalkCard }>(`/api/talks/cards/${groupId}/undismiss`, { method: "POST" }),
+  /** 하루 대화 기록: 대화가 있는 날(새 날부터) · 그날 대화 묶음(core insights.ts days·day — F1-4) */
+  talkDays: (limit = 30) => call<TalkDays>(`/api/insights/days?limit=${limit}`),
+  talkDay: (date: string) => call<TalkDayData>(`/api/insights/days/${encodeURIComponent(date)}`),
   g2: () => call<G2Status>("/api/g2"),
   g2Approve: (code: string) => call<{ ok: true }>(`/api/g2/pairings/${encodeURIComponent(code)}/approve`, { method: "POST" }),
   g2Settings: (s: { translate?: boolean; screenSec?: number; screenAlways?: boolean; liveNotes?: boolean }) => call<{ ok: true }>("/api/g2/settings", { method: "POST", body: JSON.stringify(s) }),

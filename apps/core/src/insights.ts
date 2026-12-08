@@ -1,14 +1,13 @@
-// 대화 정리(docs/insights.md): G2 대화 묶음 목록·찾기·상세(요약·핵심·결정·할 일·질문과 답·안경 힌트)와 할 일 → 승인 카드.
+// 대화 정리(docs/insights.md): G2 대화 묶음 목록·찾기·하루 묶음(날짜 목록·그날 대화)·상세(요약·핵심·결정·할 일·질문과 답·안경 힌트).
 //   - 묶음·요약 캐시는 한눈에(glance.ts groupTalks·TalkSummarizer, listen_talk_summaries)와 같은 것. 한눈에 "최근 회의·대화"는 recent() 를 쓴다.
 //   - 목록 범위는 자막 보관 기한(기본 30일) 안만 — 그보다 앞 묶음의 요약을 다시 만들지 않게.
 //   - 근거 발췌(1문장 60자)는 저장하지 않고 볼 때 원문(listen_segments)에서 읽는다. 힌트 기록(listen_suggestions)은 읽기만.
-//   - 할 일 → 승인 카드만(Google 할 일 추가, 늘 pending — 정책 자동 실행도 안 함). 실행은 사용자이 승인한 뒤 승인 서비스가.
-import type { Approval, ListenSegment, ListenSuggestion, Repo } from "./db/repo.ts";
+//   - 할 일·약속은 여기서 어디로도 보내지 않는다. 정리가 저장되면 후보함 모듈(modules/candidates.ts)이 후보로 넣고, 넣기·버리기로만 OTTO 할 일이 된다(O-07·frame 「나오자마자 후보함」, F1-4).
+import type { ListenSegment, ListenSuggestion, Repo } from "./db/repo.ts";
 import { groupTalks, kstDate, TALK_WINDOW_MS, TALKS_SHOWN, type GlanceTalk, type SummaryState, type TalkGroup, type TalkSummarizer } from "./heard/day-view.ts";
-import { findLeaks, insightsText, readInsights, type InsightItem, type QaItem, type TalkInsights, type TodoItem } from "./talk-insights.ts";
+import { findLeaks, insightsText, type InsightItem, type QaItem, type TodoItem } from "./talk-insights.ts";
 
 const DAY_MS = 86_400_000;
-const KST = 9 * 3600_000;
 /** 목록 한 번에 */
 export const PAGE_SIZE = 20;
 /** 근거 발췌·찾기 발췌 길이(화면용, 저장 안 함) */
@@ -46,6 +45,27 @@ export interface InsightList {
   next: string | null;
 }
 
+/** 하루 묶음 목록(GET /api/insights/days): 대화가 있는 날만, 새 날부터 */
+export interface InsightDay {
+  /** YYYY-MM-DD(한국 날짜, 묶음이 시작한 날) */
+  date: string;
+  /** 그날 시작한 대화 묶음 수 */
+  count: number;
+}
+export interface InsightDays {
+  now: string;
+  /** 고를 수 있는 첫날(보관 기한) */
+  minDate: string;
+  days: InsightDay[];
+}
+/** 그날 대화(GET /api/insights/days/:date): 그날 시작한 묶음 전부(새 것부터)와 대화가 있는 앞뒤 날 */
+export interface InsightDayData {
+  date: string;
+  talks: InsightTalk[];
+  prev: string | null;
+  next: string | null;
+}
+
 /** 근거 한 문장: 시각 + 원문 발췌(볼 때 읽음) */
 export interface InsightRef {
   id: number;
@@ -57,7 +77,6 @@ export interface ResolvedItem extends Omit<InsightItem, "refs"> {
 }
 export interface ResolvedTodo extends Omit<TodoItem, "refs" | "approvalId"> {
   refs: InsightRef[];
-  approval: { id: string; status: Approval["status"]; execStatus: Approval["execStatus"] } | null;
 }
 export interface ResolvedQa extends Omit<QaItem, "refs" | "answerRefs"> {
   refs: InsightRef[];
@@ -91,23 +110,11 @@ export interface InsightDetail extends InsightTalk {
   items: { id: number; startedAt: string; endedAt: string; segments: { id: number; startAt: string; speaker: string | null; text: string }[] }[];
 }
 
-export interface TaskProposal {
-  title: string;
-  due: string | null;
-  notes: string;
-}
-
-export type ProposeResult =
-  | { ok: true; approval: Approval }
-  | { ok: false; code: "not_found" | "not_mine" | "exists" | "unavailable"; message: string; approval?: Approval };
-
 export interface InsightsSources {
   repo: Repo;
   summarizer: TalkSummarizer;
   /** 자막 보관 기한(기본 30일) — 목록 범위 */
   transcriptDays?: number;
-  /** Google 할 일 승인 카드 만들기(늘 pending). 없으면 할 일로 올리기를 못 함 */
-  proposeTask?: (t: TaskProposal) => Promise<Approval>;
   now?: () => number;
 }
 
@@ -127,14 +134,6 @@ function around(text: string, q: string): string {
   const b = Math.min(s.length, i + q.length + MATCH_SIDE);
   return `${a > 0 ? "…" : ""}${s.slice(a, b)}${b < s.length ? "…" : ""}`;
 }
-const md = (iso: string) => {
-  const d = new Date(Date.parse(iso) + KST);
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${d.toISOString().slice(11, 16)}`;
-};
-
-/** 승인이 살아 있거나 이미 실행됨(같은 할 일을 또 올리지 않게) */
-const liveApproval = (a: Approval) =>
-  a.status === "pending" || ((a.status === "approved" || a.status === "auto_approved") && a.execStatus !== "failed");
 
 export class InsightsService {
   private readonly s: InsightsSources;
@@ -145,7 +144,7 @@ export class InsightsService {
     this.now = s.now ?? Date.now;
   }
 
-  private get days(): number {
+  private get keepDays(): number {
     return Math.max(1, this.s.transcriptDays ?? 30);
   }
 
@@ -166,7 +165,7 @@ export class InsightsService {
   list(o: { from?: string | undefined; to?: string | undefined; q?: string | undefined; before?: string | undefined; limit?: number | undefined } = {}): InsightList {
     const t = this.now();
     const today = kstDate(t);
-    const minMs = t - this.days * DAY_MS;
+    const minMs = t - this.keepDays * DAY_MS;
     const minDate = kstDate(minMs);
     let to = isDay(o.to) && o.to <= today ? o.to : today;
     let from = isDay(o.from) ? o.from : addDays(to, -6);
@@ -201,6 +200,32 @@ export class InsightsService {
     return { now: new Date(t).toISOString(), from, to, minDate, talks: cards, next: groups.length > limit ? page.at(-1)!.startedAt : null };
   }
 
+  /** 하루 묶음 목록: 보관 기한 안에서 대화가 있는 날(한국 날짜, 묶음이 시작한 날)과 그날 묶음 수, 새 날부터 limit 개(기본 30, 많아야 60). 요약은 부르지 않는다 */
+  days(limit = 30): InsightDays {
+    const t = this.now();
+    const minMs = t - this.keepDays * DAY_MS;
+    const count = new Map<string, number>();
+    for (const g of this.kept(t)) {
+      const d = kstDate(Date.parse(g.startedAt));
+      count.set(d, (count.get(d) ?? 0) + 1);
+    }
+    const days = [...count].map(([date, n]) => ({ date, count: n })).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    return { now: new Date(t).toISOString(), minDate: kstDate(minMs), days: days.slice(0, Math.min(60, Math.max(1, Math.floor(limit) || 30))) };
+  }
+
+  /** 그날 대화: 그날(한국 날짜) 시작한 묶음 전부(새 것부터 — 받은 것만 요약을 부른다)와 대화가 있는 앞뒤 날. 날짜 꼴이 아니면 null, 보관 기한 밖이면 빈 날 */
+  day(date: string): InsightDayData | null {
+    if (!isDay(date)) return null;
+    const all = this.kept(this.now());
+    const dateOf = (g: TalkGroup) => kstDate(Date.parse(g.startedAt));
+    const page = all.filter((g) => dateOf(g) === date);
+    this.s.summarizer.request(page);
+    const dates = [...new Set(all.map(dateOf))].sort();
+    const prev = dates.filter((d) => d < date).at(-1) ?? null;
+    const next = dates.find((d) => d > date) ?? null;
+    return { date, talks: this.cards(page), prev, next };
+  }
+
   /** 상세: 묶음 하나(첫 대화 번호) + 정리 항목(근거 발췌) + 안경 힌트 + 원문. 없으면 null. 항목이 없으면 뒤에서 부른다 */
   detail(id: number): InsightDetail | null {
     const g = this.group(id);
@@ -225,10 +250,7 @@ export class InsightsService {
       insights: ins && {
         points: ins.points.map((x) => ({ text: x.text, refs: ref(x.refs) })),
         decisions: ins.decisions.map((x) => ({ text: x.text, refs: ref(x.refs) })),
-        todos: ins.todos.map((x) => {
-          const a = x.approvalId ? this.s.repo.getApproval(x.approvalId) : undefined;
-          return { text: x.text, who: x.who, due: x.due, refs: ref(x.refs), approval: a ? { id: a.id, status: a.status, execStatus: a.execStatus } : null };
-        }),
+        todos: ins.todos.map((x) => ({ text: x.text, who: x.who, due: x.due, refs: ref(x.refs) })),
         questions: ins.questions.map((x) => ({ text: x.text, answer: x.answer, refs: ref(x.refs), answerRefs: ref(x.answerRefs) })),
         truncated: ins.truncated,
       },
@@ -257,31 +279,6 @@ export class InsightsService {
     };
   }
 
-  /**
-   * 할 일·약속 n번째(0부터)로 Google 할 일 승인 카드를 만든다(늘 pending). 다른 사람 할 일은 안 됨,
-   * 같은 항목에 살아 있는(기다림·실행됨) 카드가 있으면 그 카드를 돌려주고 새로 안 만듦.
-   */
-  async proposeTodo(id: number, n: number): Promise<ProposeResult> {
-    const g = this.group(id);
-    const c = g && this.s.repo.getTalkSummary(g.id);
-    const ins: TalkInsights | null = g && c && c.lastConversationId === g.conversationIds.at(-1) ? readInsights(c.insights) : null;
-    const todo = ins?.todos[n];
-    if (!g || !ins || !todo) return { ok: false, code: "not_found", message: "그 할 일을 찾을 수 없습니다" };
-    if (todo.who === "other") return { ok: false, code: "not_mine", message: "다른 사람의 할 일은 올리지 않습니다" };
-    const before = todo.approvalId ? this.s.repo.getApproval(todo.approvalId) : undefined;
-    if (before && liveApproval(before)) return { ok: false, code: "exists", message: "이미 올린 할 일입니다", approval: before };
-    if (!this.s.proposeTask) return { ok: false, code: "unavailable", message: "Google 연결 없음" };
-    const approval = await this.s.proposeTask({ title: todo.text, due: todo.due, notes: `G2 대화 ${md(g.startedAt)} 에서(대화 정리)` });
-    // 읽은 뒤 다시 읽어 그 항목에만 적는다(사이에 정리가 새로 됐으면 같은 글의 할 일에)
-    const now = readInsights(this.s.repo.getTalkSummary(g.id)?.insights ?? null);
-    const target = now?.todos[n]?.text === todo.text ? now.todos[n] : now?.todos.find((x) => x.text === todo.text);
-    if (now && target) {
-      target.approvalId = approval.id;
-      this.s.repo.setTalkInsights(g.id, JSON.stringify(now));
-    }
-    return { ok: true, approval };
-  }
-
   /** "다시 정리": 실패했거나 정리할 것이 없다고 나온 묶음을 바로 다시 부른다(기다리지 않음). 없으면 null, 안 되면 false */
   retry(id: number): boolean | null {
     const g = this.group(id);
@@ -308,6 +305,12 @@ export class InsightsService {
     if (!c) return null;
     const at = Date.parse(c.startedAt);
     return this.groups(at - DAY_MS, at + 2 * DAY_MS).find((x) => x.id === id) ?? null;
+  }
+
+  /** 보관 기한 안에 시작한 묶음 전부(새 것부터) */
+  private kept(t: number): TalkGroup[] {
+    const minMs = t - this.keepDays * DAY_MS;
+    return this.groups(minMs - DAY_MS, t + DAY_MS).filter((g) => Date.parse(g.startedAt) >= minMs);
   }
 
   private groups(from: number, to: number): TalkGroup[] {

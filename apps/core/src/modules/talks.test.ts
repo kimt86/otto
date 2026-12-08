@@ -34,6 +34,18 @@ describe("talks 모듈", () => {
     expect((await core.web.request("/api/insights/talks/999")).status).toBe(404);
   });
 
+  it("하루 묶음 /api/insights/days·days/:date 가 200, 할 일 올리기·모모 카드 경로는 없다(F1-4)", async () => {
+    const days = await core.web.request("/api/insights/days?limit=30");
+    expect(days.status).toBe(200);
+    expect(((await days.json()) as { days: unknown[] }).days).toEqual([]);
+    const day = await core.web.request("/api/insights/days/2026-12-08");
+    expect(day.status).toBe(200);
+    expect(await day.json()).toMatchObject({ date: "2026-12-08", talks: [], prev: null, next: null });
+    expect((await core.web.request("/api/insights/days/어제")).status).toBe(400);
+    expect((await core.web.request("/api/insights/talks/1/todos/0", { method: "POST" })).status).toBe(404);
+    for (const p of ["/api/talks/days", "/api/talks/day/2026-12-08", "/api/talks/cards?state=open&limit=10", "/api/talks/cards/1"]) expect((await core.web.request(p)).status, p).toBe(404);
+  });
+
   it("안경 둘레 글 연결은 달기 전엔 비어 있고, 달면 요약기가 쓴다", () => {
     const talks = core.ctx.services.get("talks")!;
     talks.setSurroundings(() => "소리: 음악");

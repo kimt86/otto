@@ -48,13 +48,24 @@ describe("탭 틀이 들은 것 화면을 연다", () => {
     expect(h).toContain('data-tab="heard"');
     expect(h).not.toContain("곧 여기에 놓입니다");
   });
-  it("#/heard/talks 는 대화 통찰 목록(기간 칩·찾기, insights-view)을 그린다 — 모모 #/g2/talks?all=1 이 이리로 옮겨 온다(U41b)", () => {
-    const h = renderToStaticMarkup(<TabScreen route={parseHash("#/heard/talks").route} now={Date.parse("2026-12-08T03:00:00Z")} />);
+  it("#/heard/talks 는 날짜별 모든 대화(하루 묶음 API — talks-day), 날짜 주소는 그날만 — 옛 카드 목록·물러남 없음(F1-4)", () => {
+    const now = Date.parse("2026-12-08T03:00:00Z");
+    const h = renderToStaticMarkup(<TabScreen route={parseHash("#/heard/talks").route} now={now} />);
     expect(h).toContain('data-tab="heard"');
     expect(h).not.toContain("곧 여기에 놓입니다");
+    expect(h).toContain("tkl-page");
+    expect(h).toContain("날짜 고르기");
+    for (const no of ["정리할 것", "tk-list", "talks__tools"]) expect(h).not.toContain(no);
+    const d = renderToStaticMarkup(<TabScreen route={parseHash(talkDayHash("2026-12-07")).route} now={now} />);
+    expect(d).toContain('data-day="2026-12-07"');
     expect(parseHash("#/g2/talks/72").canonical).toBe("#/heard/talks/72");
-    const src = readFileSync(join(import.meta.dirname, "talks-view.tsx"), "utf8");
-    expect(src).toContain('from "./insights-view.tsx"');
+    const src = readFileSync(join(import.meta.dirname, "heard-screen.tsx"), "utf8");
+    expect(src).not.toMatch(/dayGate|talkGate|onOld|TalkRecord/);
+    expect(readFileSync(join(import.meta.dirname, "talks-view.tsx"), "utf8")).toContain('from "./insights-view.tsx"');
+  });
+  it("#/heard/talks/<번호> 는 대화 정리 상세 + 이 대화의 후보함", () => {
+    const h = renderToStaticMarkup(<TabScreen route={parseHash(talkHash(72)).route} now={Date.parse("2026-12-08T03:00:00Z")} />);
+    expect(h).toContain('data-block="talk-candidates"');
   });
   it("#/heard/live 는 실시간 보기를 그린다", () => {
     const h = renderToStaticMarkup(<TabScreen route={parseHash("#/heard/live").route} />);

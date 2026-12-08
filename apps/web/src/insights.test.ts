@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byDay, countsText, dayLabel, dueShort, insightsNote, rangeDates, todoAction } from "./insights.ts";
+import { byDay, countsText, dayLabel, dueShort, insightsNote, rangeDates } from "./insights.ts";
 
 const NOW = Date.parse("2026-10-20T06:00:00.000Z"); // 15:00 KST 화요일
 
@@ -35,18 +35,6 @@ describe("대화 정리 카드·할 일 줄", () => {
     expect(countsText({ points: 3, decisions: 2, todos: 1, questions: 0, hints: 2 })).toBe("결정 2, 할 일 1, 힌트 2");
     expect(countsText({ points: 3, decisions: 0, todos: 0, questions: 0, hints: 0 })).toBe("");
     expect(countsText(null)).toBe("");
-  });
-
-  it("할 일 올리기: 내 것·모름만, 기다림·실행 중·추가됨이면 버튼 없음, 거절·만료·실패면 다시", () => {
-    const a = (status: string, execStatus: string | null = null) => ({ id: "x", status, execStatus }) as never;
-    expect(todoAction({ who: "other", approval: null }).can).toBe(false);
-    expect(todoAction({ who: "unknown", approval: null }).can).toBe(true);
-    expect(todoAction({ who: "me", approval: a("pending") })).toEqual({ can: false, label: "승인 기다림, 한눈에 맨 위", tone: "wait" });
-    expect(todoAction({ who: "me", approval: a("approved", "running") }).label).toBe("추가하는 중");
-    expect(todoAction({ who: "me", approval: a("approved", "succeeded") })).toMatchObject({ can: false, tone: "done" });
-    expect(todoAction({ who: "me", approval: a("approved", "failed") })).toMatchObject({ can: true, tone: "bad" });
-    expect(todoAction({ who: "me", approval: a("denied") })).toMatchObject({ can: true, label: "거절함" });
-    expect(todoAction({ who: "me", approval: a("expired") })).toMatchObject({ can: true, label: "만료됨" });
   });
 });
 
