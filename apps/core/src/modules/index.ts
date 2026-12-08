@@ -8,6 +8,7 @@ import { baseModule } from "./base.ts";
 import { ccModule } from "./cc.ts";
 import { googleModule } from "./google.ts";
 import { retentionModule } from "./retention.ts";
+import { talksModule } from "./talks.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -23,4 +24,6 @@ export const MODULES: OttoModule[] = [
   asrModule,
   // 들은 것 보관(U12) — 소리·자막·log.jsonl·DB 자막 보관 기한 정리. 타이머는 background(OTTO_BACKGROUND=off 면 안 돎), 기본 dry-run
   retentionModule,
+  // 들은 것 대화 정리(U14) — listen 도구를 agent 레지스트리에, 할 일 올리기는 google 서비스를 쓰므로 둘 뒤. 저절로 정리는 background(OTTO_BACKGROUND=off 면 모델을 안 부름)
+  talksModule,
 ];

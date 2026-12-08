@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byTime, calEvents, dropped, upcomingEvents, type CalItem } from "./calendar-pick.ts";
+import { pickNextEvent } from "./g2/hud.ts";
 
-// 안경 상태 줄(g2/hud.ts pickNextEvent)과 같은 것을 맨 앞에 두는지 맞춰 보는 시험은 hud 와 함께 U14 로 옮긴다.
 // 시간(한국): 날짜 오프셋 0 = 2026-10-19(월)
 const kst = (h: number, m = 0, day = 0) => `2026-10-${19 + day}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+09:00`;
 const ms = (h: number, m = 0, day = 0) => Date.parse(kst(h, m, day));
@@ -56,5 +56,28 @@ describe("일정 고르기 공통 규칙", () => {
     expect(titles([short, c, b, a], ms(14))).toEqual(want);
     expect(upcomingEvents([a, b, c, short], ms(14)).map((x) => x.item.id)).toEqual(["z", "0", "a", "b"]);
     expect(upcomingEvents([b, c], ms(14)).map((x) => x.item.id)).toEqual(upcomingEvents([c, b], ms(14)).map((x) => x.item.id));
+  });
+
+  it("안경 상태 줄(pickNextEvent, #37)과 같은 것을 맨 앞에 둔다", () => {
+    const work = ev("근무", kst(9), kst(18));
+    const cases: [CalItem[], number][] = [
+      [[work, ev("회의", kst(13, 10), kst(14))], ms(13)],
+      [[work, ev("회의", kst(13, 10), kst(14))], ms(13, 20)],
+      [[work, ev("아침 회의", kst(9, 0, 1), kst(10, 0, 1))], ms(17)],
+      [[work, ev("아침 회의", kst(9, 0, 1), kst(10, 0, 1))], ms(18)],
+      [[allDay("오늘 행사", "2026-10-19", "2026-10-20"), allDay("생일", "2026-10-20")], ms(22)],
+      [[allDay("생일", "2026-10-20"), ev("회의", kst(9, 0, 1), kst(10, 0, 1))], ms(22)],
+      [[...Array.from({ length: 10 }, (_, i) => allDay(`종일 ${i}`, "2026-10-19")), ev("회의", kst(14), kst(15))], ms(13)],
+      [[ev("나", kst(15), kst(16), { id: "b" }), ev("가", kst(15), kst(16), { id: "a" }), ev("하", kst(15), kst(15, 30))], ms(14)],
+      [[ev("거절", kst(14, 30), kst(15), me("declined")), ev("취소", kst(14, 10), kst(15), { status: "cancelled" }), ev("회의", kst(15), kst(16))], ms(14)],
+      [[ev("짧은 회의", kst(13), kst(13, 30)), ev("다음 회의", kst(15), kst(16))], ms(13, 30)],
+      [[ev("끝남", kst(13), kst(13, 30))], ms(14)],
+    ];
+    for (const [items, now] of cases) {
+      const hud = pickNextEvent(items, now);
+      const first = upcomingEvents(items, now)[0];
+      expect(first ? { start: first.start, allDay: first.allDay } : null).toEqual(hud ? { start: hud.start, allDay: hud.allDay } : null);
+      if (hud) expect(hud.title.startsWith(first!.title)).toBe(true);
+    }
   });
 });

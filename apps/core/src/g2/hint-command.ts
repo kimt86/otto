@@ -41,7 +41,7 @@ const WAKE = new RegExp(WAKE_WORD, "i");
 /** 문장 맨 앞(군말 「어」 하나까지는 허용)의 호격 부름 — startsWithWake */
 const WAKE_HEAD = new RegExp(String.raw`^\s*(?:어\s*)?(?:${VOCATIVE})`, "i");
 /** 문장 맨 앞의 부름(맨 「오토,」 포함) — 「부름만 있는 문장」을 가를 때 떼어 낸다 */
-const WAKE_LEAD = new RegExp(String.raw`^\s*(?:어\s*)?(?:${WAKE_WORD})`, "i");
+export const WAKE_LEAD = new RegExp(String.raw`^\s*(?:어\s*)?(?:${WAKE_WORD})`, "i");
 /** 부탁 끝맺음(문장 끝) */
 const REQUEST_END =
   /(해\s?줘|해\s?줄래|해\s?봐|해\s?주세요|알려\s?줘|알려\s?줄래|알려\s?주세요|찾아\s?줘|찾아\s?봐|보여\s?줘|읽어\s?줘|말해\s?줘|확인해|확인\s?좀|확인\s?부탁|체크해|정리해|검색해|봐\s?줘|줘\s?봐|넣어|추가해|등록해|예약해|잡아\s?줘)\s*(줘|주라|봐|요)?\s*[.?!~…]*$/;
