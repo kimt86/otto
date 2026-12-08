@@ -169,7 +169,7 @@ export interface PlanStoreDeps {
   countPosts?: () => ((from: string, to: string) => number) | undefined;
   /** 프로젝트 서비스(태그 권함을 넣을 때 projects.updated 를 내려고). 없으면 표에 바로 */
   projects?: () => ProjectsService | undefined;
-  /** 세는 법 light 모델(인터페이스만 — 이번에는 없음) */
+  /** 세는 법 light 모델(H2-2 — modules/plan.ts 가 열쇠 있을 때만 sdkMeasureModel 을 준다). 없으면 규칙 → check */
   model?: MeasureModel | null;
 }
 
@@ -194,6 +194,11 @@ export class PlanStore {
 
   setModel(m: MeasureModel | null): void {
     this.model = m;
+  }
+
+  /** 붙은 세는 법 모델 이름(없으면 null) — 시험·상태 보기용 */
+  modelName(): string | null {
+    return this.model?.name ?? null;
   }
 
   today(): string {

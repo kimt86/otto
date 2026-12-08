@@ -1,17 +1,19 @@
 // 목표 세는 법(U26, docs/decisions.md O-04·O-17): measure_json 모양, source 레지스트리, 규칙 초안, 한 줄 설명.
 // - 셀 수 있는 목표: {source, filter?, agg(count·sum), field?, period(층), target, direction?(atLeast 기본 · atMost — 「지출 30만원 이하」)}
 // - 셀 수 없는 목표: {source:"check"} — 억지 숫자를 붙이지 않는다(O-04), 완료 체크만.
-// source 는 기록에서 센다: 운동 횟수·가계부 지출(합·건수)·일기 편수·다 읽은 책 권수·영상 글 편수·할 일 완료 수.
-// 초안은 규칙 먼저(draftByRules), 모르면 light 모델(MeasureModel — 인터페이스만, 이번에는 붙이지 않음), 그래도 모르면 check.
+// source 는 기록에서 센다: 운동 횟수·가계부 지출(합·건수)·가계부 수입(합·건수)·일기 편수·다 읽은 책 권수·영상 글 편수·할 일 완료 수·
+// 식사 기록 횟수·여행 횟수(H2-2 더함).
+// 초안은 규칙 먼저(draftByRules), 모르면 light 모델(MeasureModel — 구현은 plan/measure-model.ts, modules/plan.ts 가 열쇠 있을 때만 붙임),
+// 그래도 모르면 check. 저축·비상금·잔액·투자처럼 가계부 한 줄 합으로 못 세는 돈 목표는 규칙이 바로 check(H2-2 — 지출 합으로 세지 않음).
 import { z } from "zod";
 import type { DatabaseSync } from "node:sqlite";
-import { EXPENSE_CATEGORIES } from "../records/registry.ts";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, MEAL_SLOTS } from "../records/registry.ts";
 import type { RecordStore } from "../records/store.ts";
 import { COUNTED_KINDS } from "../records/workout.ts";
 import { LEVELS, PERIOD_SPAN, type Level, type Period } from "./period.ts";
 
-export type SourceId = "workout" | "expense" | "diary" | "reading" | "videos" | "todos";
-export const SOURCE_IDS: SourceId[] = ["workout", "expense", "diary", "reading", "videos", "todos"];
+export type SourceId = "workout" | "expense" | "income" | "diary" | "reading" | "videos" | "todos" | "meal" | "travel";
+export const SOURCE_IDS: SourceId[] = ["workout", "expense", "income", "diary", "reading", "videos", "todos", "meal", "travel"];
 export type Agg = "count" | "sum";
 export type Direction = "atLeast" | "atMost";
 
@@ -52,6 +54,11 @@ export interface SourceDef {
   aggs: Agg[];
   /** 받는 거르기 칸과 받는 값(빈 배열이면 아무 글) */
   filters: Record<string, string[]>;
+  /** sum 에 쓰는 field 값들(비우면 field 를 받지 않음). sumFieldRequired 면 sum 에 field 가 꼭 있어야 함 */
+  sumFields: string[];
+  sumFieldRequired?: boolean;
+  /** 모델에 주는 한 줄 설명(무엇을 세는지·언제 쓰는지) — 규칙을 베끼지 않고 이 레지스트리에서 모델 목록을 만든다 */
+  about: string;
   /** 기간 안의 현재 값. 셀 수 없으면(서비스 없음) null */
   count(d: SourceDeps, range: Period, m: CountMeasure): number | null;
 }
@@ -69,6 +76,9 @@ export const SOURCES: Record<SourceId, SourceDef> = {
     unit: (m) => (m.agg !== "sum" ? "번" : m.field === "duration" ? "시간" : "km"),
     aggs: ["count", "sum"],
     filters: { kind: [...COUNTED_KINDS] },
+    sumFields: ["distance", "duration"],
+    sumFieldRequired: true,
+    about: "운동 기록(러닝·웨이트·운동 한 번). count 는 횟수, sum 은 field distance(km)·duration(시간). 거르기 kind run·weight·other",
     // 운동 횟수·거리·시간은 러닝·웨이트·운동 한 번(몸 — 체성분 측정은 뺌, workout.weekCount 와 같은 규칙).
     // sum 은 field distance(m → km) · duration(초 → 시간). 종류를 안 주면 센 종류 전체의 합
     count(d, r, m) {
@@ -88,10 +98,29 @@ export const SOURCES: Record<SourceId, SourceDef> = {
     unit: (m) => (m.agg === "sum" ? "원" : "건"),
     aggs: ["sum", "count"],
     filters: { category: [], method: [], currency: [] },
+    sumFields: ["amount"],
+    about: `가계부 지출(kind=expense) 줄. sum 은 금액 합(원) — 지출 금액 목표는 예산이라 보통 direction atMost. count 는 지출 건수. 거르기 category(${EXPENSE_CATEGORIES.join("·")})`,
     // 가계부에서 kind=expense 줄만(수입·이체는 빼고), 통화는 기본 KRW(통화를 섞어 더하지 않는다 — 월 합계와 같은 규칙)
     count(d, r, m) {
       if (!d.records) return null;
       const where: Record<string, string> = { kind: "expense", currency: m.filter?.currency ?? "KRW" };
+      if (m.filter?.category) where.category = m.filter.category;
+      if (m.filter?.method) where.method = m.filter.method;
+      return d.records.aggregate("ledger", { from: r.start, to: r.end, agg: m.agg, ...(m.agg === "sum" ? { field: "amount" } : {}), where });
+    },
+  },
+  income: {
+    id: "income",
+    label: (m) => `가계부 수입 ${m.agg === "sum" ? "합" : "건수"}${m.filter?.category ? `(${m.filter.category})` : ""}`,
+    unit: (m) => (m.agg === "sum" ? "원" : "건"),
+    aggs: ["sum", "count"],
+    filters: { category: [], method: [], currency: [] },
+    sumFields: ["amount"],
+    about: `가계부 수입(kind=income) 줄. sum 은 금액 합(원) — 벌기·부수입·월급 목표, direction atLeast. 거르기 category(${INCOME_CATEGORIES.join("·")})`,
+    // 가계부에서 kind=income 줄만(지출·이체는 빼고), 통화 기본 KRW — expense 와 같은 규칙
+    count(d, r, m) {
+      if (!d.records) return null;
+      const where: Record<string, string> = { kind: "income", currency: m.filter?.currency ?? "KRW" };
       if (m.filter?.category) where.category = m.filter.category;
       if (m.filter?.method) where.method = m.filter.method;
       return d.records.aggregate("ledger", { from: r.start, to: r.end, agg: m.agg, ...(m.agg === "sum" ? { field: "amount" } : {}), where });
@@ -103,6 +132,8 @@ export const SOURCES: Record<SourceId, SourceDef> = {
     unit: () => "편",
     aggs: ["count"],
     filters: {},
+    sumFields: [],
+    about: "일기 편수(count)",
     count(d, r) {
       return d.records ? d.records.aggregate("diary", { from: r.start, to: r.end, agg: "count" }) : null;
     },
@@ -113,6 +144,8 @@ export const SOURCES: Record<SourceId, SourceDef> = {
     unit: () => "권",
     aggs: ["count"],
     filters: {},
+    sumFields: [],
+    about: "완독일이 기간 안인 책 권수(count)",
     // 완독일(finished)이 기간 안인 책. 레지스트리 날짜 칸은 시작일이라 aggregate 대신 완독일로 센다
     count(d, r) {
       const row = d.db.prepare("SELECT COUNT(*) AS n FROM rec_reading WHERE finished >= ? AND finished <= ? AND (status IS NULL OR status = 'done')").get(r.start, r.end) as { n: number };
@@ -125,6 +158,8 @@ export const SOURCES: Record<SourceId, SourceDef> = {
     unit: () => "편",
     aggs: ["count"],
     filters: {},
+    sumFields: [],
+    about: "유튜브 영상을 글로 옮긴 블로그 글 편수(count)",
     count(d, r) {
       return d.countPosts ? d.countPosts(r.start, r.end) : null;
     },
@@ -135,6 +170,8 @@ export const SOURCES: Record<SourceId, SourceDef> = {
     unit: () => "개",
     aggs: ["count"],
     filters: { goalId: [], projectId: [] },
+    sumFields: [],
+    about: "끝낸 할 일 개수(count). 거르기는 쓰지 않는다",
     // 끝낸 날(done_at, UTC) → 한국 날짜로 기간 안
     count(d, r, m) {
       const where = ["status = 'done'", "date(done_at, '+9 hours') >= ?", "date(done_at, '+9 hours') <= ?"];
@@ -148,6 +185,33 @@ export const SOURCES: Record<SourceId, SourceDef> = {
         args.push(m.filter.projectId);
       }
       return (d.db.prepare(`SELECT COUNT(*) AS n FROM todos WHERE ${where.join(" AND ")}`).get(...args) as { n: number }).n;
+    },
+  },
+  meal: {
+    id: "meal",
+    label: (m) => `식사 기록 횟수${m.filter?.slot ? `(${MEAL_SLOTS.find((o) => o.value === m.filter!.slot)?.label ?? m.filter.slot})` : ""}`,
+    unit: () => "번",
+    aggs: ["count"],
+    filters: { slot: MEAL_SLOTS.map((o) => o.value) },
+    sumFields: [],
+    about: "식사 기록 줄 수(count). 거르기 slot breakfast(아침)·lunch(점심)·dinner(저녁)·snack(간식). 외식·집밥은 가를 칸이 없다",
+    // 식사 기록(날짜 칸 date) 줄 수
+    count(d, r, m) {
+      if (!d.records) return null;
+      return d.records.aggregate("meal", { from: r.start, to: r.end, agg: "count", ...(m.filter?.slot ? { where: { slot: m.filter.slot } } : {}) });
+    },
+  },
+  travel: {
+    id: "travel",
+    label: () => "여행 횟수",
+    unit: () => "번",
+    aggs: ["count"],
+    filters: {},
+    sumFields: [],
+    about: "여행 기록 수(count) — 시작일이 기간 안인 여행",
+    // 여행 기록은 시작일(startDate)로 센다 — 기간 경계에 걸친 여행은 시작한 기간에 한 번
+    count(d, r) {
+      return d.records ? d.records.aggregate("travel", { from: r.start, to: r.end, agg: "count" }) : null;
     },
   },
 };
@@ -182,10 +246,9 @@ export function checkMeasure(raw: unknown): Measure {
   const m = r.data as CountMeasure;
   const def = SOURCES[m.source];
   if (!def.aggs.includes(m.agg)) throw new MeasureError(`${def.label(m)}는 ${m.agg} 로 셀 수 없어요`);
-  const fieldOk = m.field === undefined || (m.source === "expense" && m.field === "amount") || (m.source === "workout" && (m.field === "distance" || m.field === "duration"));
-  if (!fieldOk) throw new MeasureError(`모르는 칸: ${m.field}`);
-  if (m.source === "workout" && m.agg === "sum" && !m.field) throw new MeasureError("운동 합은 field(distance·duration)가 필요해요");
-  if (m.source === "workout" && m.agg === "count" && m.field) throw new MeasureError("운동 횟수에는 field 가 없어요");
+  if (m.field !== undefined && !def.sumFields.includes(m.field)) throw new MeasureError(`모르는 칸: ${m.field}`);
+  if (def.sumFieldRequired && m.agg === "sum" && !m.field) throw new MeasureError(`${def.label(m)}은 field(${def.sumFields.join("·")})가 필요해요`);
+  if (def.sumFieldRequired && m.agg === "count" && m.field) throw new MeasureError(`${def.label(m)}에는 field 가 없어요`);
   for (const [k, v] of Object.entries(m.filter ?? {})) {
     const allowed = def.filters[k];
     if (!allowed) throw new MeasureError(`${m.source} 에 없는 거르기 칸: ${k}`);
@@ -236,7 +299,7 @@ export interface Draft {
   level: Level | null;
 }
 
-/** light 모델 세는 법 초안(인터페이스만 — 뒤 단위가 붙인다). 모르면 null */
+/** light 모델 세는 법 초안(구현 plan/measure-model.ts sdkMeasureModel). 모르면 null. 답은 draftMeasure 가 checkMeasure 로 다시 본다 */
 export interface MeasureModel {
   readonly name: string;
   draft(text: string, level: Level): Promise<CountMeasure | CheckMeasure | null>;
@@ -300,12 +363,35 @@ const HAS_COUNTER = new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*(?:
 const DAYS_OF_LEVEL: Record<Level, number> = { week: 7, month: 30, year: 365 };
 const WORKOUT_WORDS = /운동|헬스|러닝|달리기|달리|뛰기|조깅|웨이트|근력|수영|요가|필라테스|등산|자전거|홈트/;
 
+/**
+ * 저축·잔액 꼴 돈 목표(H2-2): 가계부 한 줄 합(지출·수입)으로 셀 수 없다 — 지출 합으로 세면 「많이 쓰면 달성」이 된다.
+ * 저축·적금·비상금·잔액·예금·저금·투자·자산·목돈·종잣돈·빚·대출·갚기는 그 자체로, 모으·모아·모이 꼴은 돈 말(금액·돈)과 함께일 때만
+ * (「책 모으기」는 아니다).
+ */
+const SAVING_WORDS = /저축|적금|비상금|잔액|잔고|예금|저금|투자|자산|목돈|종잣돈|빚|대출|갚/;
+const GATHER_WORDS = /모으|모아|모이|모을|모음|쌓/;
+export function savingLike(text: string): boolean {
+  return SAVING_WORDS.test(text) || (GATHER_WORDS.test(text) && (moneyOf(text) !== null || /돈/.test(text)));
+}
+
+/** 수입 말(H2-2): 벌기·부수입·월급·급여·매출·수익·부업 — 가계부 kind=income 합으로 센다 */
+const INCOME_WORDS = /수입|벌기|벌고|벌어|벌자|벌이|번\s*돈|월급|급여|매출|수익|부업|용돈\s*받/;
+
+/** 지출 합 목표를 「이상」으로 읽을 말(H2-2) — 없으면 지출 합은 예산(atMost)이 기본 */
+const AT_LEAST_WORDS = /이상|넘게|넘기기|넘도록|채우|최소|적어도|넘겨/;
+const AT_MOST_WORDS = /이하|아래|안\s*넘|넘지|미만|이내|까지만|줄이/;
+
 function sourceOf(text: string): { source: SourceId; filter?: Record<string, string> } | null {
   if (/영상\s*글|영상글|영상\s*요약/.test(text)) return { source: "videos" };
   if (/일기/.test(text)) return { source: "diary" };
   if (/독서|책|완독/.test(text)) return { source: "reading" };
   // 「N편」+글·영상·블로그 낱말은 영상 글 편수(frame 「유튜브 → 글」, O-04). 일기·책이 먼저 이긴다
   if (/글|영상|블로그/.test(text) && new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*편`).test(text)) return { source: "videos" };
+  // 수입(H2-2): 벌기·부수입·월급 — 지출보다 먼저(「부수입 50만원 벌기」가 지출 합이 되지 않게). 저축 꼴은 draftByRules 가 먼저 거른다
+  if (INCOME_WORDS.test(text)) {
+    const category = INCOME_CATEGORIES.find((c) => text.includes(c));
+    return { source: "income", ...(category ? { filter: { category } } : {}) };
+  }
   // 지출은 금액·「원」·지출 낱말이 있을 때만(「쓰기」는 돈 쓰기가 아니다 — 글 쓰기·일기 쓰기).
   // 범주 낱말(건강·생활·교통…)만으로는 지출이 아니다 — 「건강을 위해 운동 4번」은 운동. 범주는 지출로 정해진 뒤 filter 로만,
   // 다만 「교통비」처럼 「범주+비」 꼴은 지출 낱말로 본다
@@ -314,6 +400,12 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
     return { source: "expense", ...(category ? { filter: { category } } : {}) };
   }
   if (/할\s*일/.test(text)) return { source: "todos" };
+  // 여행·식사 기록(H2-2). 「외식」은 식사 기록에 가를 칸이 없어 규칙이 읽지 않는다(모델 → check)
+  if (/여행/.test(text)) return { source: "travel" };
+  if (/식사|끼니/.test(text)) {
+    const slot = MEAL_SLOTS.find((o) => text.includes(`${o.label} 식사`) || text.includes(`${o.label}식사`) || text.includes(`${o.label} 먹`) || text.includes(`${o.label}밥`));
+    return { source: "meal", ...(slot ? { filter: { slot: slot.value } } : {}) };
+  }
   if (WORKOUT_WORDS.test(text)) {
     if (/러닝|달리기|달리|뛰기|조깅/.test(text)) return { source: "workout", filter: { kind: "run" } };
     if (/웨이트|근력/.test(text)) return { source: "workout", filter: { kind: "weight" } };
@@ -328,6 +420,8 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
  */
 export function draftByRules(text: string, levelHint?: Level): { measure: CountMeasure; level: Level | null } | null {
   const t = text.trim();
+  // 저축·잔액 꼴 돈 목표는 기록 셈이 아니다(draftMeasure 가 규칙 check 로)
+  if (savingLike(t)) return null;
   const src = sourceOf(t);
   if (!src) return null;
   const level = levelFromText(t);
@@ -335,7 +429,7 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
   let agg: Agg = "count";
   let field: string | undefined;
   let target: number | null;
-  if (src.source === "expense") {
+  if (src.source === "expense" || src.source === "income") {
     const money = moneyOf(t);
     if (money !== null) {
       agg = "sum";
@@ -359,25 +453,45 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
   // 「일기 매일 쓰기」: 숫자가 없으면 층의 날수(주 7·달 30·해 365 — 달·해는 근사 기본값)
   if (target === null && src.source === "diary" && /매일|하루도|날마다/.test(t)) target = DAYS_OF_LEVEL[period];
   if (target === null || target <= 0) return null;
-  const atMost = /이하|아래|안\s*넘|넘지|미만|이내|까지만|줄이/.test(t);
+  // 방향: 「이하·넘지·줄이·않기」면 atMost(예전 규칙 그대로 먼저), 「이상·넘게·채우」면 atLeast.
+  // 둘 다 없으면 지출 합은 예산이라 atMost(H2-2 — 「이번 주 지출 20만원」), 나머지는 atLeast
+  const atMost = AT_MOST_WORDS.test(t) || (src.source === "expense" && /않|말기|말자/.test(t)) ? true : AT_LEAST_WORDS.test(t) ? false : src.source === "expense" && agg === "sum";
   const measure: CountMeasure = { source: src.source, ...(src.filter ? { filter: src.filter } : {}), agg, ...(field ? { field } : {}), period, target, ...(atMost ? { direction: "atMost" as const } : {}) };
   return { measure, level };
 }
 
-/** 초안: 규칙 → 모델 → check. 모델이 틀린 모양을 주면 check */
-export async function draftMeasure(text: string, o: { level?: Level; model?: MeasureModel | null } = {}): Promise<Draft> {
+/** 모델 기다리는 기본 상한(ms) — 넘으면 check */
+export const MODEL_TIMEOUT_MS = 20_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new MeasureError("모델 시간 초과")), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * 초안: 규칙 → 모델 → check. 모델이 틀린 모양·없는 source 를 주거나 시간을 넘기면 check.
+ * 저축·잔액 꼴 돈 목표는 규칙이 check 로 정한다(모델에 넘기지 않음 — 지출·수입 합으로 세면 방향이 틀린다).
+ */
+export async function draftMeasure(text: string, o: { level?: Level; model?: MeasureModel | null; timeoutMs?: number } = {}): Promise<Draft> {
   const r = draftByRules(text, o.level);
   if (r) return { measure: r.measure, explain: explain(r.measure), by: "rule", level: r.level };
   const level = levelFromText(text);
+  if (savingLike(text.trim())) {
+    const check: CheckMeasure = { source: "check" };
+    return { measure: check, explain: explain(check), by: "rule", level };
+  }
   if (o.model) {
     try {
-      const raw = await o.model.draft(text, level ?? o.level ?? "week");
+      const raw = await withTimeout(o.model.draft(text, level ?? o.level ?? "week"), o.timeoutMs ?? MODEL_TIMEOUT_MS);
       if (raw) {
         const m = checkMeasure(raw);
         return { measure: m, explain: explain(m), by: "model", level };
       }
     } catch {
-      // 모델 실패·틀린 모양은 check 로
+      // 모델 실패·틀린 모양·시간 초과는 check 로
     }
   }
   const check: CheckMeasure = { source: "check" };
