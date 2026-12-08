@@ -4,6 +4,7 @@
 // 바꾼 것: 사진은 드라이브 대리(lib fileBlobUrl) 대신 같은 출처 주소를 그대로 <img>(사진 API — U24), 첨부 재생은 같은 출처 주소의 <video>·<audio>(첫 장면 기억 poster.ts 는 U39 media 화면이 붙인다).
 import type { ReactNode } from "react";
 import { mediaOf, type Block } from "./doc-blocks.ts";
+import { MediaView } from "./media.tsx";
 
 const STYLE_CLASS: Record<string, string> = { TITLE: "nlv-title", SUBTITLE: "nlv-subtitle", HEADING_1: "nlv-h1", HEADING_2: "nlv-h2", HEADING_3: "nlv-h3" };
 
@@ -106,10 +107,7 @@ export function Viewer({ blocks, empty, plain = false }: { blocks: Block[]; empt
         const media = plain ? null : mediaOf(b);
         if (media)
           return (
-            <figure key={i} className="nlv-media">
-              {media.kind === "video" ? <video className="nlp-img" src={media.src} controls preload="metadata" /> : <audio src={media.src} controls preload="metadata" />}
-              <figcaption className="nlm-name">{media.name}</figcaption>
-            </figure>
+            <MediaView key={i} m={media} />
           );
         if (b.kind === "text") {
           const Tag = b.style === "TITLE" || b.style === "HEADING_1" ? "h2" : b.style.startsWith("HEADING") ? "h3" : "p";

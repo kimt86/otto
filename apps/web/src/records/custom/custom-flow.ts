@@ -1,0 +1,171 @@
+// 직접 만드는 앱 화면의 데이터 흐름(U39 — 모모 nanalog/custom/custom-app.tsx·lib custom/spec.ts 의 칸 정의 편집·줄 입력을 OTTO API 로).
+// 정의(spec) = {format:1, cols:[{key, header, kind, options?, unit?, max?, required?, hidden?}], date?, record?} + 그 밖 열쇠(icon·hue·desc·views·ai)는 그대로 둔다.
+// 규칙(core records/custom.ts 와 같다): 칸 key 는 영어 소문자로 시작하는 소문자·숫자·_ 31자까지(화면은 c1·c2… 를 만들어 준다), 있던 칸은 지우지 않고 숨김(hidden)으로,
+//   종류는 만든 뒤 못 바꾼다, 칸은 20개까지, select 는 고를 값 1~30개, 본문(doc) 칸은 하나까지. 줄 입력의 doc 칸은 입력 판에서 긴 글(longtext)로 쓴다.
+// 화면 밖 함수로 떼어 가짜 API 로 시험한다.
+import { changedValues, missing, tidy } from "../col-form.tsx";
+import { customApi, type CustomApi, type CustomAppFull, type CustomColDef, type CustomData, type CustomKind, type CustomRowData, type CustomSpecInfo } from "../extra-api.ts";
+import { localToday, type Col, type ColKind, type Row, type Values } from "../model.ts";
+
+export const KIND_LABELS: Record<CustomKind, string> = {
+  text: "글",
+  longtext: "긴 글",
+  number: "숫자",
+  date: "날짜",
+  time: "시각",
+  duration: "시간(분·초)",
+  select: "고르기",
+  list: "여러 값(태그)",
+  rating: "별점",
+  check: "예·아니오",
+  url: "주소",
+  doc: "본문(마크다운)",
+};
+export const KIND_ORDER = Object.keys(KIND_LABELS) as CustomKind[];
+export const MAX_COLS = 20;
+
+/** 정의 칸 → 화면 칸(doc 은 입력 판이 못 그려서 긴 글로) */
+export function colOfDef(c: CustomColDef): Col {
+  const col: Col = { key: c.key, header: c.header, kind: (c.kind === "doc" ? "longtext" : c.kind) as ColKind };
+  if (c.options?.length) col.options = c.options;
+  if (c.unit) col.unit = c.unit;
+  if (c.max) col.max = c.max;
+  if (c.required) col.required = true;
+  if (c.hidden) col.hidden = true;
+  return col;
+}
+export const colsOfSpec = (spec: CustomSpecInfo): Col[] => spec.cols.map(colOfDef);
+
+/** API 줄 → 화면 줄(정의에 있는 칸만 — 값 없는 칸은 null) */
+export function rowOfCustom(spec: CustomSpecInfo, r: CustomRowData): Row {
+  const values: Values = {};
+  for (const c of spec.cols) values[c.key] = r.data[c.key] ?? null;
+  return { id: String(r.id), values, problems: [], sourceLineId: null, createdAt: r.createdAt, updatedAt: r.updatedAt };
+}
+
+/** 새 줄 처음 값 — 날짜 칸(spec.date)은 오늘 */
+export function initialCustom(spec: CustomSpecInfo, today = localToday()): Values {
+  const v: Values = {};
+  if (spec.date) v[spec.date] = today;
+  return v;
+}
+
+/** 줄 제목 — spec.record.title 의 `{칸}` 을 값으로, 없으면 보이는 칸 앞의 값들 */
+export function rowText(spec: CustomSpecInfo, r: Row): string {
+  const cols = colsOfSpec(spec);
+  const show = (c: Col) => {
+    const v = r.values[c.key];
+    if (v == null || v === "") return "";
+    if (Array.isArray(v)) return v.join(", ");
+    if (typeof v === "boolean") return v ? "예" : "아니오";
+    return c.unit ? `${v}${c.unit}` : String(v);
+  };
+  const fill = (tpl: string) => tpl.replace(/\{([^{}]*)\}/g, (_, k: string) => show(cols.find((c) => c.key === k) ?? ({ key: k, header: k, kind: "text" } as Col))).replace(/\s+/g, " ").trim();
+  if (spec.record?.title) {
+    const t = fill(spec.record.title);
+    if (t) return t;
+  }
+  const first = cols.filter((c) => !c.hidden && c.kind !== "doc").map(show).filter(Boolean);
+  return first.slice(0, 3).join(" · ") || "(빈 줄)";
+}
+
+/** 줄 입력 저장 — 꼭 채울 칸이 비었으면 까닭 글, 아니면 서버에 쓰고 null(있던 줄은 바뀐 칸만 PATCH) */
+export async function saveCustomRow(appId: number, spec: CustomSpecInfo, row: Row | null, values: Values, api: Pick<CustomApi, "addRow" | "patchRow"> = customApi): Promise<string | null> {
+  const cols = colsOfSpec(spec);
+  const v = tidy(cols, values);
+  const why = missing(cols, v);
+  if (why.length) return why[0]!;
+  if (row) {
+    const changed = changedValues(row.values, v, cols);
+    if (Object.keys(changed).length) await api.patchRow(appId, row.id, changed);
+    return null;
+  }
+  const data: CustomData = {};
+  for (const c of cols) {
+    const x = v[c.key];
+    if (x != null && x !== "" && !(Array.isArray(x) && !x.length)) data[c.key] = x as CustomData[string];
+  }
+  await api.addRow(appId, data);
+  return null;
+}
+
+/** 칸 정의 편집 판의 한 칸(글자로 다룬다) */
+export interface ColDraft {
+  /** 있던 칸의 key(바꿀 수 없다). 새 칸은 없음 — 저장할 때 c1·c2… 를 붙인다 */
+  key?: string;
+  header: string;
+  kind: CustomKind;
+  /** select 의 고를 값(쉼표로 나눔) */
+  optionsText: string;
+  unit: string;
+  required: boolean;
+  hidden: boolean;
+  max?: number;
+}
+
+export const blankDraft = (): ColDraft => ({ header: "", kind: "text", optionsText: "", unit: "", required: false, hidden: false });
+export const draftOf = (c: CustomColDef): ColDraft => ({ key: c.key, header: c.header, kind: c.kind, optionsText: (c.options ?? []).join(", "), unit: c.unit ?? "", required: !!c.required, hidden: !!c.hidden, ...(c.max ? { max: c.max } : {}) });
+
+const splitOptions = (t: string) => [...new Set(t.split(",").map((s) => s.trim()).filter(Boolean))];
+
+/** 새 칸 key — 쓰인 key 와 안 겹치는 c<번호> */
+export function nextKey(used: string[]): string {
+  let n = used.length + 1;
+  while (used.includes(`c${n}`)) n++;
+  return `c${n}`;
+}
+
+/** 편집 판 → 정의(base 의 그 밖 열쇠·date·record 는 그대로). 틀린 데가 있으면 까닭 글 목록 */
+export function buildSpec(base: CustomSpecInfo | null, drafts: ColDraft[]): { spec: CustomSpecInfo; errors: string[] } {
+  const errors: string[] = [];
+  const used = drafts.flatMap((d) => (d.key ? [d.key] : []));
+  const cols: CustomColDef[] = drafts.map((d, i) => {
+    const key = d.key ?? nextKey(used);
+    if (!d.key) used.push(key);
+    const header = d.header.trim();
+    const at = `칸 ${i + 1}`;
+    if (!header) errors.push(`${at}: 이름을 적어 주세요`);
+    const c: CustomColDef = { key, header, kind: d.kind };
+    if (d.kind === "select") {
+      const options = splitOptions(d.optionsText);
+      if (!options.length) errors.push(`${at}(${header || "이름 없음"}): 고를 값을 쉼표로 적어 주세요`);
+      c.options = options;
+    }
+    if (d.kind === "rating" && d.max) c.max = d.max;
+    if (d.kind === "number" && d.unit.trim()) c.unit = d.unit.trim();
+    if (d.hidden) c.hidden = true;
+    else if (d.required) c.required = true;
+    return c;
+  });
+  if (!cols.length) errors.push("칸이 하나는 있어야 해요");
+  if (cols.length > MAX_COLS) errors.push(`칸은 ${MAX_COLS}개까지예요`);
+  const heads = cols.map((c) => c.header);
+  for (const h of new Set(heads.filter((x, j) => x && heads.indexOf(x) !== j))) errors.push(`이름 「${h}」 이 겹쳐요`);
+  if (cols.length && cols.every((c) => c.hidden)) errors.push("보이는 칸이 하나는 있어야 해요");
+  if (cols.filter((c) => c.kind === "doc").length > 1) errors.push("본문 칸은 하나까지예요");
+  // date·record 는 있던 칸을 가리킬 때만 남긴다(칸 정의 편집이 그 칸을 지우지는 않는다)
+  const { format: _f, cols: _c, ...rest } = base ?? { format: 1, cols: [] };
+  return { spec: { ...rest, format: 1, cols }, errors };
+}
+
+/** 새 앱 만들기 — 정의 검사 후 POST. 까닭 글이 있으면 그대로 돌려준다 */
+export async function createCustomApp(name: string, drafts: ColDraft[], api: Pick<CustomApi, "create"> = customApi): Promise<{ errors: string[]; app?: CustomAppFull }> {
+  const n = name.trim();
+  const { spec, errors } = buildSpec(null, drafts);
+  if (!n) errors.unshift("앱 이름을 적어 주세요");
+  else if (n.length > 20) errors.unshift("앱 이름은 20자까지예요");
+  if (errors.length) return { errors };
+  return { errors: [], app: (await api.create(n, spec)).app };
+}
+
+/** 칸 정의·이름 고치기 — 바뀐 것만(이름이 같으면 name 은 안 보낸다). 있던 칸을 빼면 hidden 으로 남긴다(OTTO 는 칸을 못 지운다) */
+export async function saveCustomSpec(app: CustomAppFull, name: string, drafts: ColDraft[], api: Pick<CustomApi, "update"> = customApi): Promise<{ errors: string[]; app?: CustomAppFull }> {
+  const kept = new Set(drafts.flatMap((d) => (d.key ? [d.key] : [])));
+  const dropped = app.spec.cols.filter((c) => !kept.has(c.key)).map((c) => ({ ...draftOf(c), hidden: true, required: false }));
+  const { spec, errors } = buildSpec(app.spec, [...drafts, ...dropped]);
+  const n = name.trim();
+  if (!n) errors.unshift("앱 이름을 적어 주세요");
+  else if (n.length > 20) errors.unshift("앱 이름은 20자까지예요");
+  if (errors.length) return { errors };
+  return { errors: [], app: (await api.update(app.id, { ...(n !== app.name ? { name: n } : {}), spec })).app };
+}

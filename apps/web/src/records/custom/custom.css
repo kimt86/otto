@@ -1,0 +1,39 @@
+/* 직접 만드는 앱 화면(U39 custom-app.tsx). 색·글꼴은 토큰, 공통 틀은 records-space.css(nls·nlk·nlr). 앱 색은 공간이 준 --nl-hue. */
+.nlcu-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.nlcu-cols {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nlcu-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.nlcu-col legend {
+  padding: 0 6px;
+  color: var(--nl-hue, var(--text-2));
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+.nlcu-col__flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.nlcu-actions {
+  display: flex;
+  gap: 8px;
+}

@@ -52,7 +52,7 @@ describe("주소 #/records(기록 탭)", () => {
 describe("앱 목록(레지스트리)", () => {
   it("레지스트리 순서 그대로 + 비밀 보관함, 할 일 앱은 없다", () => {
     const apps = registryApps(REGISTRY);
-    expect(apps.map((a) => a.key)).toEqual(["ledger", "diary", "calendar", "meal", "reading", "travel", "memo", "workout", "videos", "vault"]);
+    expect(apps.map((a) => a.key)).toEqual(["ledger", "diary", "calendar", "meal", "reading", "travel", "memo", "workout", "videos", "vault", "photos"]);
     expect(apps.map((a) => a.key)).not.toContain("todo");
     expect(apps.find((a) => a.key === "diary")).toMatchObject({ name: "일기", icon: "diary", hue: "var(--hue-diary, var(--accent))" });
     expect(apps.find((a) => a.key === "videos")?.icon).toBe("play");
@@ -94,10 +94,10 @@ describe("기록 첫 화면 — 한 줄 입력 + 앱 격자", () => {
     const space = await ready();
     const h = renderToStaticMarkup(<HomeBody space={space} gaps={null} today="2026-12-08" />);
     const t = text(h);
-    for (const name of ["가계부", "일기", "캘린더", "식사", "독서", "여행", "메모", "운동", "영상 글", "비밀 보관함", "물 마시기"]) expect([name, t.includes(name)]).toEqual([name, true]);
+    for (const name of ["가계부", "일기", "캘린더", "식사", "독서", "여행", "메모", "운동", "영상 글", "비밀 보관함", "사진", "물 마시기", "새 앱 만들기"]) expect([name, t.includes(name)]).toEqual([name, true]);
     expect(t).not.toContain("할 일");
     const tiles = [...h.matchAll(/<a class="nla" href="([^"]+)"/g)].map((m) => m[1]);
-    expect(tiles).toEqual(space.apps.map((a) => `#/records/${a.key}`));
+    expect(tiles).toEqual([...space.apps.map((a) => `#/records/${a.key}`), "#/records/custom-new"]);
     expect(tiles).not.toContain("#/records/todo");
     // 한 줄 입력이 격자보다 위
     expect(h.indexOf('aria-label="한 줄로 기록"')).toBeGreaterThan(-1);
@@ -149,14 +149,14 @@ describe("#/records/:app — 그 앱 화면 자리", () => {
     expect(h).toMatch(/<h1 class="nlk-head__title">.*독서<\/h1>/);
     expect(h).toContain("독서 기록을 읽는 중"); // 첫 그림은 읽는 중(목록은 effect 뒤)
   });
-  it("메모·가계부·일기·캘린더 등 모든 표 앱이 자기 자리를 연다, 영상 글·보관함·직접 만드는 앱은 「준비 중」, 모르는 앱은 안내", async () => {
+  it("메모·가계부·일기·캘린더 등 모든 표 앱이 자기 자리를 연다, 영상 글은 「준비 중」(보관함·사진·직접 만드는 앱은 U39 화면), 모르는 앱은 안내", async () => {
     installFakeApi();
     await loadSpace(true);
     for (const key of ["ledger", "diary", "calendar", "memo", "meal", "travel", "workout"]) {
       const h = renderToStaticMarkup(<RecordsSpace path={[key]} />);
       expect([key, h.includes(`data-app="${key}"`), h.includes("준비 중")]).toEqual([key, true, false]);
     }
-    for (const key of ["videos", "vault", "u-3"]) expect(renderToStaticMarkup(<RecordsSpace path={[key]} />), key).toContain("화면은 준비 중이에요");
+    for (const key of ["videos"]) expect(renderToStaticMarkup(<RecordsSpace path={[key]} />), key).toContain("화면은 준비 중이에요");
     expect(renderToStaticMarkup(<RecordsSpace path={["todo"]} />)).toContain("그런 앱이 없어요(todo)");
   });
   it("레지스트리를 읽기 전에 앱 주소로 열면 「읽는 중」(첫 화면으로 튕기지 않게)", () => {

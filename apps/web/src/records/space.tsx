@@ -35,6 +35,17 @@ export interface AppScreenProps {
   path: string[];
   onError: (e: unknown) => void;
 }
+/** 레지스트리 정보가 없는 앱 화면(비밀 보관함·사진·직접 만드는 앱 — U39)이 받는 것 */
+export interface VaultScreenProps {
+  app: RecApp;
+  path: string[];
+  onError: (e: unknown) => void;
+}
+const VaultScreen = lazy(() => import("./vault/vault-app.tsx"));
+const PhotosScreen = lazy(() => import("./photos/photos-app.tsx"));
+const CustomScreen = lazy(() => import("./custom/custom-app.tsx"));
+const CustomCreateScreen = lazy(() => import("./custom/custom-app.tsx").then((m) => ({ default: m.CustomCreate })));
+
 /** 앱 이름 → 화면(처음 열 때 받는다 — React.lazy). 뒤 단위(U37b 가계부·일기·캘린더·메모, U38, U39)가 한 줄씩 더한다 */
 export const APP_SCREENS: Record<string, LazyExoticComponent<ComponentType<AppScreenProps>>> = {
   ledger: lazy(() => import("./ledger/ledger-app.tsx")),
@@ -119,6 +130,17 @@ export function HomeBody({ space, gaps, today, labelOf, onError = () => {} }: { 
                 </a>
               </div>
             ))}
+            <div role="listitem">
+              <a className="nla" href={tabPathHash("records", "custom-new")}>
+                <span className="nla__name">
+                  <span className="nla__icon" aria-hidden="true">
+                    <Icon name="plus" size={16} />
+                  </span>
+                  <span>새 앱 만들기</span>
+                </span>
+                <small>칸을 정해 나만의 기록 앱을</small>
+              </a>
+            </div>
           </div>
         </section>
       </div>
@@ -284,6 +306,8 @@ export function GenericApp({ app, info, onError }: AppScreenProps) {
   );
 }
 
+const CUSTOM_NEW: RecApp = { key: "custom-new", name: "새 앱 만들기", desc: "", icon: "grid", hue: "var(--accent)" };
+
 /** 기록 탭 화면(App 의 TabScreen 이 path 를 준다) */
 export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { path: string[]; now?: number; onError?: (e: unknown) => void }) {
   const space = useRecordsSpace();
@@ -294,6 +318,7 @@ export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { p
   const app = key ? findApp(key, space.apps) : null;
   let body: ReactNode;
   if (!key) body = <Home space={space} now={now} onError={onError} />;
+  else if (key === "custom-new") body = <CustomCreateScreen app={CUSTOM_NEW} path={rest} onError={onError} />;
   else if (space.phase === "loading" && !app?.info)
     body = (
       <div className="nls__pad">
@@ -309,6 +334,9 @@ export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { p
         </div>
       </>
     );
+  else if (app.key === "vault") body = <VaultScreen app={app} path={rest} onError={onError} />;
+  else if (app.key === "photos") body = <PhotosScreen app={app} path={rest} onError={onError} />;
+  else if (app.custom) body = <CustomScreen app={app} path={rest} onError={onError} />;
   else if (app.info && APP_SCREENS[app.key]) {
     const Screen = APP_SCREENS[app.key]!;
     body = <Screen app={app} info={app.info} path={rest} onError={onError} />;
