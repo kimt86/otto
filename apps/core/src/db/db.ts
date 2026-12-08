@@ -952,6 +952,49 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX rec_photos_line ON rec_photos(source_line_id);
   CREATE UNIQUE INDEX rec_photos_ext ON rec_photos(ext_id) WHERE ext_id IS NOT NULL;
   `,
+  // v32 — 후보함 + 들은 것 개편(U27, candidates/store.ts·heard/meeting.ts, frame 들은 것 회의 1·2).
+  //   candidates: 대화 정리에서 나온 할 일(todo)·약속(promise)·기록(record) 후보. 나오자마자 pending 으로 들어가고 넣기(accepted)·버리기(dropped).
+  //     talk_ref 는 「talk:<묶음 첫 대화 번호>」(listen_talk_summaries.first_conversation_id), 같은 묶음·종류·글은 한 줄(다시 정리해도 안 늚).
+  //     due_date·due_time 은 정리가 준 날짜(약속의 날짜) — 없으면 넣기 때 글에서 찾고, 그래도 없으면 오늘(promise).
+  //     todo_id 는 넣기로 만든 할 일, record_line_id 는 U28 한 줄 갈라 넣기가 채운다(지금은 느슨한 참조).
+  //   listen_meetings: 회의 같은 대화(같은 기기 묶음이 10분 넘게·화자 2명 이상)를 알아챈 기록 — 「회의록 쓸까요?」는 묶음마다 한 번.
+  //     accepted_at 회의록 켬 누름, turned_on 1 이면 끝날 때 회의록 쓰기를 다시 끔(일상으로), project_suggestions 끝날 때 권한 프로젝트(JSON).
+  //     project_id 는 사용자가 고른 프로젝트 — 정리 줄(listen_talk_summaries.project_id)이 생기기 전이면 여기 두었다가 옮긴다.
+  // 되돌리기: DROP TABLE candidates; DROP TABLE listen_meetings; PRAGMA user_version = 31;
+  //          (옛 core 는 이 표를 모른 채 돈다 — 후보함·회의록 권함만 안 보임. 넣기로 만든 할 일은 todos 에 남는다)
+  `
+  CREATE TABLE candidates (
+    id             INTEGER PRIMARY KEY,
+    kind           TEXT NOT NULL CHECK (kind IN ('todo', 'promise', 'record')),
+    text           TEXT NOT NULL,
+    due_date       TEXT,
+    due_time       TEXT,
+    talk_ref       TEXT,
+    project_id     TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'dropped')),
+    todo_id        INTEGER REFERENCES todos(id) ON DELETE SET NULL,
+    record_line_id INTEGER,
+    created_at     TEXT NOT NULL,
+    decided_at     TEXT
+  );
+  CREATE INDEX candidates_status ON candidates(status, created_at);
+  CREATE INDEX candidates_talk ON candidates(talk_ref);
+  CREATE UNIQUE INDEX candidates_talk_item ON candidates(talk_ref, kind, text) WHERE talk_ref IS NOT NULL;
+
+  CREATE TABLE listen_meetings (
+    group_id            INTEGER PRIMARY KEY,
+    device_id           TEXT NOT NULL,
+    started_at          TEXT NOT NULL,
+    speakers            INTEGER NOT NULL,
+    suggested_at        TEXT NOT NULL,
+    accepted_at         TEXT,
+    dismissed_at        TEXT,
+    turned_on           INTEGER NOT NULL DEFAULT 0,
+    ended_at            TEXT,
+    project_suggestions TEXT,
+    project_id          TEXT REFERENCES projects(id) ON DELETE SET NULL
+  );
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

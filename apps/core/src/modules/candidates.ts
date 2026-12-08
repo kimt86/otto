@@ -1,0 +1,81 @@
+// 후보함 + 들은 것 개편 모듈(U27): 후보함(CandidateStore, "candidates")과 회의록 권함(MeetingWatcher, "meetings")을 내주고 /api/candidates·/api/heard/* 를 붙인다.
+// - 대화 정리가 저장되면(버스 g2.talk_summarized — 화면 요청·저절로 정리·다시 정리 모두) 그 묶음의 할 일·약속·기록 후보를 바로 후보함에 넣는다.
+//   버스 구독은 setup 에서(모델·타이머를 부르지 않고 저장된 정리만 읽는다 — OTTO_BACKGROUND=off 여도 화면이 부른 정리는 후보가 된다).
+// - 회의 알아채기(자막 g2.caption)·회의 끝(g2.conversation_closed)은 background 에서만 붙인다(OTTO_BACKGROUND=off 면 권하지 않음 — 시험은 check() 를 직접).
+// - 회의록 쓰기 스위치는 안경 서비스(g2)의 kv g2.liveNotes(기본 끔 = 일상). 안경 서비스가 없으면 권함만 하고 켜기는 503.
+// todos·g2 서비스를 쓰므로 그 뒤(modules/index.ts). U28 은 services.get("candidates").setRecordSink 로 kind=record 넣기를 단다.
+import type { CoreCtx, OttoModule } from "../core.ts";
+import { candidateRoutes } from "../api/candidates.ts";
+import { CandidateStore } from "../candidates/store.ts";
+import { MeetingWatcher, type LiveNotesSwitch } from "../heard/meeting.ts";
+
+declare module "../core.ts" {
+  interface ServiceMap {
+    /** 후보함(U27) — 대화에서 나온 할 일·약속·기록 후보 */
+    candidates: CandidateStore;
+    /** 회의록 권함·회의 끝 프로젝트 권하기(U27) */
+    meetings: MeetingWatcher;
+  }
+}
+
+/** 안경 서비스의 회의록 스위치(없으면 null) */
+function liveNotesOf(ctx: CoreCtx): LiveNotesSwitch | null {
+  const g2 = ctx.services.get("g2");
+  if (!g2) return null;
+  return {
+    on: () => g2.liveNotesOn(),
+    set: (on, actor) => g2.setLiveNotes(on, actor),
+    text: (deviceId) => {
+      const n = g2.liveNotes(deviceId);
+      if (!n) return null;
+      return [n.title, n.summary, ...n.topics.flatMap((t) => [t.title, ...t.points]), ...n.decisions, ...n.todos.map((t) => t.what)].filter(Boolean).join("\n");
+    },
+  };
+}
+
+export function createCandidatesModule(): OttoModule {
+  const stops: (() => void)[] = [];
+  return {
+    name: "candidates",
+    setup(ctx) {
+      const todos = ctx.services.get("todos");
+      if (!todos) throw new Error("candidates 모듈은 todos 모듈 뒤에 와야 한다");
+      const store = new CandidateStore({ repo: ctx.repo, todos, bus: ctx.bus });
+      const meetings = new MeetingWatcher({
+        repo: ctx.repo,
+        bus: ctx.bus,
+        liveNotes: liveNotesOf(ctx),
+        onProject: (groupId, projectId) => store.setTalkProject(groupId, projectId),
+        log: ctx.log,
+      });
+      ctx.services.provide("candidates", store);
+      ctx.services.provide("meetings", meetings);
+      stops.push(
+        ctx.bus.subscribe((e) => {
+          if (e.type !== "g2.talk_summarized") return;
+          const groupId = (e.data as { groupId?: unknown } | null)?.groupId;
+          if (typeof groupId !== "number") return;
+          try {
+            const made = store.ingestTalk(groupId);
+            if (made.length) ctx.log(`후보함: 대화 묶음 ${groupId} 에서 후보 ${made.length}개`);
+          } catch (err) {
+            ctx.log(`후보함 넣기 실패(묶음 ${groupId}): ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }),
+      );
+    },
+    routes: {
+      web(ctx) {
+        return candidateRoutes(ctx.services.get("candidates")!, ctx.services.get("meetings")!);
+      },
+    },
+    background(ctx) {
+      return ctx.services.get("meetings")!.attachBus();
+    },
+    close() {
+      for (const s of stops.splice(0)) s();
+    },
+  };
+}
+
+export const candidatesModule = createCandidatesModule();
