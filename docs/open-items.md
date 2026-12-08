@@ -479,3 +479,110 @@
 - 파일이 하나도 안 보일 때 · 고른 앱의 표시 파일이 0개면 「표시는 나날로그 OAuth 클라이언트로만 보인다 — 열쇠를 확인」 안내와 함께 exit 1, DB 를 열기 전(--apply 는 쓰기 전)에 멈춤(run.ts assertFilesVisible) · 열쇠가 다른 프로젝트 것이면 모든 찾기가 빈 목록이라 조용히 「0건」으로 끝나던 함정. 할 일·보관함만 보이는 것도 실패(가져올 것이 없음). 앱 몇 개만 없으면 지금처럼 그 앱만 「없음 — 건너뜀」.
 - 드라이브 찾기 쪽 나누기 · findByProp 는 nextPageToken 을 따라 끝까지(쪽 100개, 100쪽 넘으면 멈춤) · 직접 만드는 앱 정의서가 100개를 넘어도 말없이 잘리지 않게.
 - 실행 · 사용자 몫. runbook(U49 docs/cutover.md)에 넣을 줄: `node scripts/cutover/copy-nanalog-keys.mjs` → `node scripts/cutover/import-google-records.mjs` 로 dry-run 보고를 보고 → OTTO core 끔 → `--apply` → 같은 명령을 한 번 더 돌려 「새로 0」 확인. 옵션 --db·--only.
+
+## U19(2026-12-08) — 설정·기억·계정·사용량 화면
+
+- 설정 묶음에 「사용량」·「기억」을 더했다(connect·account·usage·memory·otto·push·app·log). 기억은 별도 화면 #/memory 대신 #/settings/memory(칸은 ?pane=working|log, 펼칠 사실은 ?fact=<id>). 옛 #/memory 주소는 설정 기억으로 옮겨 적는다.
+- 사용량 묶음은 지금 계정의 5시간·7일·크레딧 한 장(usage-panel.tsx). 날·프로젝트·세션별 구독 사용량(cc-screen/usage)은 작업실 #/workshop/usage 라 U40 이 채우고, 여기서는 링크만 건다.
+- 「소식」 줄은 설정에서 뺐다(news-feed·news-waiting 은 U41b). 설정 첫 화면의 「모모」 칸도 없앴다(기억이 묶음 줄로 올라옴).
+- 나날로그 구글 연결 카드·wipe·settings-nanalog(.ts·시험)는 옮기지 않았다(기록 원본 = OTTO DB). 감사 로그의 nanalog.* 이름 줄도 뺐다.
+- 리듬 칸 자리(RhythmCard, data-slot="rhythm")는 OTTO 묶음 맨 위에 안내만 둔다. 브리핑·정리 시각 값 저장·읽기는 U30 이 이 칸에 잇는다.
+- 묶음 id momo → otto, 열쇠 이름은 otto-*, 외부 도구(MCP) 안내 명령 이름은 otto.
+- tokens.test.ts: 직접 글자 크기 목록은 「허용 목록의 부분집합」으로 느슨하게 했다(화면 CSS 가 단위별로 들어오므로). 키 이름은 otto.theme·otto.colorTheme.
+- SettingsView 의 hosts 는 선택(없으면 첫 화면이 api.ccHosts 로 직접 읽음), TabScreen 이 newBuild·refreshKey 를 받아 넘긴다.
+
+## U28(2026-12-08) — 한 줄 → 기록 갈라 넣기 + 되돌리기 + 기록 후보 넣기
+
+- 마이그레이션 · 없음 · record_lines(U22)·source_line_id(U22~U24)·candidates.record_line_id(U27)가 이미 있다.
+- 모듈 · modules/record-lines.ts(이름 record-lines), customAppsModule 뒤 · records·workout·custom-apps·candidates·agent 서비스를 다 쓴다. 서비스 이름 "records.line"(LineService).
+- 경로 붙이는 곳 · POST /api/records/line·/records/line/:id/undo 는 api/record-lines.ts 에 두고, records 모듈이 routes 에서 "records.line" 서비스가 있으면 recordRoutes(…, first) 로 /records/:app 보다 먼저 붙인다. 레지스트리 RESERVED 에 "line" 더함 · 모듈마다 /api 아래 Hono 를 붙이는 순서대로 잡혀서, 뒤 모듈이 붙이면 /records/:app 이 "line" 을 앱 이름으로 먹는다(404 unknown_app). routes 는 모든 setup 뒤라 서비스가 이미 있다.
+- 줄 상태 흐름 · 받자마자 pending → 하나라도 만들면 applied, 못 읽음·하나도 못 만듦은 failed, 되돌리면 undone. 되돌리기는 applied 에서만(undone 두 번·failed 는 409 conflict) · open-items U22 「record_lines.status」 그대로.
+- parsed_json 모양 · {source: rule|model, items(계획), made[{app,id}], skipped?[{app,problem}], droppedApps?(모델 답의 모르는 앱), modelError?, candidateId?} · 무엇을 왜 넣었는지 되짚을 수 있게. 값이 들어 있으니 감사 로그가 아니라 record_lines 에만.
+- 규칙 파서 범위(records/line-parse.ts) · 날짜 말(오늘·어제·그제/그저께), 금액(12,000원·1만2천원·8천원·₩3,000), 거리(km·킬로·키로·k·m·미터), 시간(N시간 N분 N초·mm:ss·h:mm:ss), 웨이트(<종목> Nkg N회 N세트 · <종목> N x N x N, kg 이나 세트 중 하나는 있어야), 몸(몸무게·체중 Nkg, 체지방률 N%), 끼니(아침·점심·브런치=lunch·저녁·간식·야식=snack), 「먹었」, 결제 수단(카드→신용카드·현금·계좌/통장→은행 통장), 수입(월급·급여·용돈 받·받았·입금·수입) · 계획 문장 「금액·거리·시간·무게×횟수·끼니 낱말」을 넘지 않게. 하나라도 읽으면 규칙 결과만 쓰고 모델을 부르지 않는다.
+- 식사 만들기 조건 · 끼니 낱말이나 「먹었」이 있고 메뉴 낱말이나 금액이 있을 때만 · 「저녁에 3km 달렸어」가 빈 식사를 만들지 않게.
+- 가계부 범주 · 식사가 같이 나오면 식비, 아니면 낱말 표(커피·카페… → 식비, 택시·버스… → 교통, 월세·통신비… → 주거·통신, 영화·책… → 문화·여가, 병원·약국… → 건강, 마트·옷… → 생활), 모르면 범주를 비움(「기타 지출」로 채우지 않음) · 틀린 범주보다 빈 범주가 고치기 쉽다. 내용(memo)은 남은 낱말(메뉴), 없으면 끼니 낱말.
+- 운동 종류 · 뛰/달리/러닝/조깅 → run, 걷기·산책·자전거·수영·등산·요가·필라테스 → other(title 에 이름). 종류 낱말 없이 거리만 있으면 run. 시간만 있고 종류 낱말이 없으면 운동이 아님(「회의 30분」) · 러닝이 가장 흔한 한 줄.
+- 가계부↔식사 잇기 · 가계부를 먼저 만들고 같은 줄의 식사 중 ledgerId 가 빈 것에 그 가계부 id · 모델 답도 같은 규칙(모델에는 ref 칸을 주지 않고 받아도 버림).
+- 여러 기록 만들기 · 트랜잭션으로 묶지 않음(WorkoutStore.writeSets 가 제 BEGIN 을 열어 겹치면 오류). 값 검사 실패(RecordError)는 그 항목만 건너뛰고 skipped 에, 뜻밖의 오류는 그 줄로 만든 것을 모두 지우고 failed 로 적은 뒤 던진다 · 반쯤 들어간 줄이 남지 않게.
+- 모델 · light 등급(models.ts classify), Agent SDK outputFormat json_schema(LINE_SCHEMA)·도구 없음(구조화 출력 도구 이름에 structured 가 든 것만 허용)·maxTurns 3·effort low, structured_output 이 없으면 답 글에서 JSON 을 꺼냄. 구독 토큰(cfg.claudeOauthToken)이 없으면 모델 없음 → 규칙이 못 읽은 줄은 failed. 모델에는 표가 있는 레지스트리 앱의 칸 정의(key·type·label·required·unit·options 「값(화면 글)」·suggestions, 운동은 sets 가능)를 준다. 운동 source 칸은 주지 않음 · 가설: 구조화 출력이 maxTurns 1 이면 모자랄 수 있다(실측 안 함 — 운영에서 첫 실패 글을 보고 고친다). 계정 한도 전환(g2 의 realtimeToken)은 쓰지 않고 기본 열쇠.
+- 모델 답 거르기 · 모르는 앱 이름(표 없는 앱 포함)은 그 항목째 버리고 droppedApps 에, 그 앱에 없는 칸·ref 칸은 뺌, 항목 8개까지, 세트는 종목 없는 것을 뺌. 값 검사는 저장소가 함. 날짜 칸이 필수인데 비었으면 오늘 · 「모델 답은 믿지 않는다」.
+- 결과 알림 · 응답 notice(「가계부(지출 12,000원 식비 김치찌개) · 식사(점심 김치찌개)에 넣었어요」)와 버스 이벤트 records.line {id, status, notice, made}. 폰 푸시·안경 HUD 는 U30 알림 엔진·U29 가 이 이벤트를 받아 붙인다 · 알림 엔진이 아직 없다.
+- 도구 묶음 records · record_line·record_line_undo 둘 다 direct(승인 카드 없음, 감사 actor agent) · 기록은 OTTO 자신의 DB(O-15)이고 결과 알림 + 되돌리기가 안전장치(O-14 의 「되돌리기」와 같은 뜻). 할 일 도구(write·승인)와 다르다 — advisor 판단받을 것. U45 records_read 는 addTools("records", …) 로 더한다.
+- 줄 via · API 는 몸의 via(기본 text), 도구는 text, 후보함 넣기는 voice(들은 대화에서 나온 것) · U29 「오토야」 명령은 command 를 쓸 것.
+- 후보함 kind=record 넣기 · setRecordSink → LineService.submit(후보 글, via voice, candidateId 를 parsed 에). 못 읽으면 CandidateError invalid(400) — 줄은 failed 로 남고 후보는 pending 그대로. 넣은 뒤 그 줄을 되돌려도 후보는 accepted 그대로(record_line_id 가 undone 줄을 가리킴) · 후보를 pending 으로 되살리면 「넣기」가 두 길이 된다. 다시 넣고 싶으면 한 줄 입력으로.
+- 전날 대화의 기록 후보 · 더 할 것 없음 — U27 이 정리의 nanalog 재료를 나오자마자 kind=record 후보로 넣는다(나날로그 하루 정리 POST /momo/nanalog 는 옮기지 않음, api/otto.ts 주석). 저녁 정리(U31)에서 남은 후보를 한꺼번에 확인.
+- 직접 만드는 앱 · 갈라 넣기 대상이 아님(모델에도 주지 않음). 되돌리기는 CustomStore.deleteByLine 도 부른다(NOTES 함정) · 정의가 DB 에 있어 레지스트리 밖. 써 보며 넣을지 정한다.
+- 보관함·사진 · 갈라 넣기 대상이 아니고 되돌리기도 건드리지 않음 · 비밀 값은 한 줄로 받지 않는다.
+- 화면 · 이 단위에 없음 — 기록 홈 한 줄 입력·넣은 곳 알림·되돌리기 단추는 U37a.
+
+## U33(2026-12-08) — 계획 인터뷰(인생·연 계획) core
+
+- 상태 자리 · threads 표에 메타 칸이 없어 kv `plan.interview.<threadId>`(JSON, v:1)를 그 대화의 메타로 쓴다. 마지막 인터뷰는 kv `plan.interview.latest`. 묻고 답한 글은 그 대화의 메시지(meta.interview {step, questionId})로도 남긴다 · 마이그레이션을 더하면 병렬 단위와 번호가 겹친다. threads.meta 칸이 생기면 옮기면 된다(열쇠 한 곳 — plan/interview.ts kvKey).
+- 모듈 · 새 모듈을 만들지 않고 plan 모듈이 서비스 "plan.interview" 와 /api/plan/interview 를 함께 붙인다 · modules/index.ts·core.test 모듈 목록을 건드리지 않게.
+- 단계 · areas → vision(영역마다) → direction → goals → measures → draft → confirmed. 범위 scope: all(기본)·life(영역·모습·방향만, 올해 목표 없음)·year(올해 목표·세는 법만, 인생 층은 지금 저장된 것을 초안에 보여 주기만).
+- 기본 해 · 오늘(KST)의 해, 12월이면 다음 해(연말에 세우는 것은 새해 계획 — O-08 「2027 계획」). start {year} 로 올해·다음 해만 고를 수 있음.
+- 질문 묶음 · plan/interview.ts QUESTIONS 상수 + 영역 보기 AREA_CHOICES(건강·일·가족·관계·돈·배움·마음·취미·놀이). 모델(InterviewModel.refine)은 앞 답을 보고 질문 글만 다듬는다. measures 질문은 세는 법 줄이 바뀌면 안 되므로 다듬지 않음.
+- 다듬은 글 받기 · 비었거나 300자 넘으면 버림, 글 전체를 감싼 따옴표만 벗김, 인생 층 단계(areas·vision·direction)는 숫자가 들면 버리고 바탕 질문 · O-04 인생 층 숫자 없음.
+- 실제 모델 · 열쇠(CLAUDE_CODE_OAUTH_TOKEN)가 있으면 light 모델 askOnce(effort low, 20초), 인터뷰 쪽 기다림 상한 25초 → 넘거나 실패하면 바탕 질문. 열쇠가 없으면 바탕 질문만.
+- 답 읽기 · 영역: 배열 또는 글(쉼표·、·/·줄바꿈·띄운 「 · 」로 나눔, 붙은 「취미·놀이」는 한 이름), 겹침 뺌, 1~12개. 모습·방향: 빈 글 거절(1000자). 목표: 배열 또는 한 줄에 하나(앞 번호·글머리 뺌), 1~20개(권장 상한 5 는 막지 않음). 세는 법: 글·true 면 초안 그대로, {measures:[Measure|"check"|null…]} 이면 준 자리만 바꿈(세는 기간은 올해로).
+- 세는 법 초안 · 목표마다 PlanStore.draft(text, "year")(규칙 → MeasureModel → check — U26 그대로).
+- 상한 표시 · 초안 cap {cap, count, overCap} = 그 해 이미 있는 올해 목표(같은 문장은 뺌) + 초안 목표 수. 목표마다 overCap = 이미 있는 수 + 자리 번호 ≥ 상한(빈 해면 6번째부터 true). 세는 법 확인 질문에 「권장 상한을 넘어요」 한 마디.
+- 겹친 답 · 같은 thread 에서 모델을 기다리는 동안 들어온 답은 409 busy, questionId 가 지금 질문과 다르면 409 conflict.
+- 초안 고치기 · draft 단계에서만. 준 칸(direction·areas·yearGoals)을 통째로 바꿈. 목표 문장을 바꾸고 세는 법을 안 주면 세는 법을 다시 초안(같은 문장이면 있던 세는 법). areas 는 strict({name, vision} 만 — target 등은 400). scope year 에서 인생 층, scope life 에서 올해 목표를 고치면 400.
+- 확정 · 쓰기 전에 세는 법을 모두 검사. 인생 층은 PlanStore.saveLife(통째로 바꿈), 올해 목표는 PlanStore.create(level year, 그 해 1/1, sort 순서) — 더하기만 하고 그 해에 같은 문장 목표(active·done)가 있으면 만들지 않음(skipped). 그 밖의 이미 있는 목표는 그대로(내려놓기는 계획 탭·돌아보기) · 다시 하기에서 겹치지 않게 하되 지우는 일은 사용자가.
+- 이어 하기 · POST /api/plan/interview {threadId} 에 상태가 있으면 200 resumed + 남은 질문(메시지를 더하지 않음). 확정한 인터뷰도 그대로 보여 줌. 새로 하려면 threadId 없이.
+- 그만두기 · DELETE /api/plan/interview/:threadId 는 상태만 지움(대화 메시지는 남음).
+- 비서 도구(대화에서 인터뷰 열기) · 이번엔 없음. 화면(질문·초안 고치기·확정)은 U36.
+
+## U34(2026-12-08) — Aside 맡긴 일 + 프로젝트 묶기
+
+- 뒤 작업 끔이면 Aside 를 아예 안 붙임 · OTTO_BACKGROUND=off 면 맡긴 일 모듈이 Aside CLI 를 붙이지 않는다(목록·대본 보기만, 맡기기·이어 말하기는 409 「뒤 작업이 꺼져 있습니다」). recover(하는 중이던 대화 다시 따라가기·놓친 대화 가져오기 1분 타이머)는 background 에서만 부른다 · 「폴링만 끄기」로 두면 시험·dry-run 서버에서 맡기기 한 번이 실제 Aside(실제 브라우저 계정)를 부른다. 옮긴 DB 의 하는 중 대화도 background 가 꺼져 있으면 실패로 닫지 않는다.
+- 맡길 때 프로젝트 고르기 기본값 · 「OTTO 권함」이 기본이다. 보낼 때 낱말 겹침 권함(프로젝트 이름·저장소 폴더 이름·워크스페이스 이름 — todos/suggest.ts 규칙, 보관한 프로젝트 빼고 3개까지)을 받아, 있으면 한 번 묻고(권한 프로젝트 단추 · 「그 밖으로」 · 「취소」), 없으면 「그 밖」(project_id NULL)으로 바로 보낸다. 고르기 칸에서 프로젝트나 「그 밖」을 고르면 묻지 않는다 · 입력창(Composer)이 글이 바뀔 때 알리지 않아 쓰는 동안 권할 수 없다. 묻지 않고 저절로 묶으면 잘못 묶인 일을 사용자가 못 알아챈다.
+- 마스터가 맡긴 일의 프로젝트 · 마스터(assign 도구)는 프로젝트를 안 정한다(「그 밖」). 대화별 옮기기 API(PUT /api/aside/chats/:id/project)로 나중에 옮긴다 · 마스터 도구 설명에 프로젝트를 더하면 시스템 글이 바뀌어(모모 12-03 사용자 「도구 설명만」) 따로 정할 일.
+- 맥서버에서 직접 한 대화(가져옴, source aside)의 프로젝트 · 「그 밖」 · 가져올 때 권함을 저절로 묶지 않는다(위와 같은 까닭).
+- 「그 밖」 범위 · project_id 가 NULL 이거나 묶인 프로젝트 줄이 없어진 맡긴 일(느슨한 참조) · 보관한 프로젝트의 일은 그 프로젝트에 남는다(보관 프로젝트 방에서 보임).
+- 보고판 「그 밖」 한 줄 조회 · TaskService.othersLine(since?) = {total, running, failed, latest}, 방 띠는 byProject(projectId)(하는 중 먼저 → 최근), 프로젝트 줄 표시는 runningByProject() · 오늘 탭(U35a)·프로젝트 방(U42b)이 서비스 "aside" 로 읽는다. API 는 GET /api/aside/others·/api/aside/projects/:id.
+- 대본의 프로젝트 · 대본은 만든 대화의 프로젝트를 따르고(aside_scripts.project_id), 대화를 옮기면 그 대화에서 만든 대본도 같이 옮긴다 · 대본만 따로 고르는 화면은 만들지 않았다.
+- 화면 자리 · 맡긴 일 화면은 작업실 탭 안 #/workshop/aside(/new·/master·/c/<id>·/s/<n>), tasks-nav.ts tasksRoute(path) 로 TasksSpace route 를 만든다. 모모 #/tasks/… 는 nav.ts LEGACY 가 #/workshop/aside 로 옮겨 적는다. 작업실 탭이 path[0]==="aside" 일 때 TasksSpace 를 그리는 연결과 왼쪽 목록(TaskList) 자리는 작업실 조립 단위(U41·U42b) 몫 — U34 는 부품과 주소만 · 작업실 화면 조립(U40·U41)이 아직 없어 붙일 곳이 없다.
+- 소스 이름 · 웹·core 의 source 값 "momo" → "otto". DB v26 기본값과 모모에서 이어받은 줄은 'momo' 그대로 두고 core 가 읽을 때 otto 로 바꾼다 · 마이그레이션 글을 바꾸지 않으려고(O-06).
+- 마스터 키 · Keychain otto-aside-openrouter 를 core 비밀 저장소(KeychainSecrets — 계정 otto, 값 base64)로 읽는다(모모는 `security` 를 직접 불러 원문). OTTO_SECRETS=memory 면 Keychain 을 안 읽는다. 모모 momo-aside-openrouter(원문)를 옮기는 것은 바꿔치기(cutover) 몫 — 값 꼴이 다르니 그대로 복사하면 안 된다.
+- 기기 기억 열쇠 · 맡길 곳(프로필·마스터) localStorage 열쇠를 momo.aside.profile → otto.aside.profile 로 · 출처가 달라 어차피 이어지지 않는다(U18 입력칸 남김과 같은 판단).
+- 상태 점 CSS · tasks-view 가 쓰던 모모 home.css 의 .hr__dot 을 tasks.css 에 `.atk` 안으로만 옮겼다 · OTTO home.css 는 U35a 가 다시 짠다.
+- 그대로 둔 것 · api.ts 의 `tasks: () => call(… "/api/aside")`(「안 끝난 할 일」 — Google 할 일 꼴인데 /api/aside 를 부름)는 모모에도 같은 줄이 있는 옛 흔적이라 손대지 않았다(U21·U35a 가 할 일 API 를 정할 때 지울 것).
+
+## U40(2026-12-08) — 작업실 1: 세션 화면의 잎·탭
+
+- 옮긴 잎 · cc-screen 의 docs-model·docs-tab·docs-views·docs-edit·use-docs·docs.css·memo-model·memo-tab·memo.css·artifacts-tab·usage(.tsx·.css)·opencode(.tsx·-model·.css)·side-panel·panel-tabs·activity·shells·running-shells·layout, 웹 shell-view·shell-dock · 아직 어느 화면에도 붙이지 않음 — 세션 화면 조립(U41)이 붙이고, 사용량 화면 자리(#/workshop/usage)는 U41 이 작업실 화면을 짤 때 UsagePane 을 넣는다.
+- import 닫힘으로 같이 당긴 것 · cc-screen/turns.ts·turn.tsx(opencode 가 ReplyText, activity 가 turns)·list-model.ts(side-panel 의 displayState·taskLineOf)·project-icon.tsx·ask-sheet.tsx(side-panel)·term-keys.tsx·terminal-screen.ts(shell-view) 와 시험 turns·list-model·terminal-screen · U41 목록에 이름이 있지만 잎이라 typecheck 를 이 단위에서 닫으려고. U41 은 다시 복사하지 않는다. U35a 도 list-model 을 당기면 같은 파일이니 합칠 때 하나로.
+- composer 끊기 · 모모 composer.tsx 안의 sendBlock·sentPreview(순수 함수)를 cc-screen/send-rules.ts 로 떼고 memo-model·ask-sheet 가 거기서 import · 잎이 composer 를 import 하지 않게(grep 시험 cc-screen/leaves.test.ts). U41 의 composer.tsx 는 이 두 함수를 send-rules 에서 import 한다(자기 안에 다시 두지 않음).
+- U41 로 미룬 시험 조각 · docs.test 「넓은 화면 파일 탭」(CcScreen·SessionHeader), opencode.test 「켜기 전: 지금 화면 그대로(O8)」 묶음 전체와 「입력창은 글만」의 마크업 시험(SessionView·SessionHeader·MoreSheet·PromptComposer — 409 글 시험은 남김), panel.test 「여러 세션에 같은 지시」(broadcast)·「승인함 자동 판단」(approvals-pane autoRows)·「폰 펼친 질문 카드」(cc-screen.css) · 그 부품·css 가 U41 에 온다. U41 은 모모 시험 파일에서 이 조각을 가져온다.
+- 되살린 시험 · U17 이 path-links.test 에서 뺀 ReplyBlock·ToolRow 경로 링크 시험 6개를 cc-screen/turn-paths.test.tsx 로 · turn.tsx 가 이 단위에 왔으므로.
+- 시안 게시판 core · drafts.ts·draft-previews.ts·api/drafts.ts 를 modules/drafts.ts(이름 drafts, 자리 accounts 뒤)로 등록, 서비스 drafts·drafts.previews. 읽는 폴더 data/drafts(OTTO_DATA_DIR 기준), 미리보기 data/draft-previews. 미리보기 살피기(ffmpeg)·5초 폴더 도장 감시 → 버스 drafts.updated 는 background(OTTO_BACKGROUND=off 면 안 돎). 환경 OTTO_DRAFTS=off(모듈 끔)·OTTO_FFMPEG·OTTO_FFPROBE(기본 /opt/homebrew/bin) · 모모 main.ts 의 같은 일을 모듈 틀로.
+- 아티팩트 경로 모양 · 틀린 id·판 번호·파일 이름(/·\·NUL·점으로 시작 — 인코딩한 ../ 포함)은 400 bad_path(모모는 404), 모양은 맞는데 없는 것만 404. 날 요청 줄의 . · .. 조각은 web 리스너 맨 앞 hasDotSegment 가 400 · 받아들임 기준 「경로 탈출은 400」. 웹 drafts.tsx 는 404 만 「없음」으로 따로 보고 400 은 일반 오류 글로 보인다(사람이 고친 주소에서만 생김).
+- scripts/draft.mjs · 환경 OTTO_DATA_DIR·OTTO_PUBLIC_WEB_URL(기본 https://otto.akadia.app), 찍는 주소 #/workshop/drafts/<id>(draft-view 는 옛 #/cc/drafts 도 받음), 쓰는 곳은 원래 저장소(worktree 면 git common dir 의 부모) data/drafts · 모모 것 그대로 이름만.
+- 주소 · 사용량 #/workshop/usage(옛 #/cc/usage 는 nav LEGACY 가 옮겨 적음), 세션 아티팩트 탭 「크게 보기」는 nav workshopDraftHash · U17 nav 그대로.
+- 이 기기 저장 키 · otto.ccUsageRange·otto.docs.treeHidden·otto.projectIcons·otto.shell.font(모모 momo.* 값은 이어받지 않음 — 기기마다 기본값으로 다시 시작) · U17 이 정한 「브라우저 키는 otto.*」 그대로. 메모 폴더 <저장소>/.momo/memos 는 relay 규약이라 그대로(U06).
+- 의존 · @xterm/xterm 6.0.0·@xterm/addon-fit 0.11.0 을 apps/web 에 더함(모모와 같은 판) · shell-view 가 씀.
+- 화면 글 · 「모모 서버」→「OTTO 서버」, 요약 출처 「OTTO 가 만든 요약」, 질문 카드 없음 「OTTO 에서 답할 카드가 없습니다」. 주석의 사용자 이름은 날짜·말만 남기고 뺌.
+- 시험 자료 · 모모 시험의 실제 계정 이름·메일을 acct-a·acct-b@example.com 으로, 프로젝트·채널 이름을 sample·sample-app·sample-youtube 로, 세션 기록의 「모모」 호스트를 「OTTO」로 바꿈. docs.test 의 「답해야 할 것」 칸 다른 이름 시험은 사용자 이름이 든 머리 대신 「2) 사용자가 답해야 하는 것:」 꼴로.
+- 시험 포트 · modules/drafts.test 「실제 리스너」는 28843~28845(photos.test 가 28840~28842 를 씀).
+
+## U47b(2026-12-08) — Google 보관함·Drive 사진 → OTTO 가져오기
+
+- 스크립트 자리 · 따로 `scripts/cutover/import-google-vault-photos.mjs`(CLI) + 본체 `scripts/cutover/google-records/vault-photos.ts`. U47 import-google-records 에 단계를 더하지 않음 · 다시 돌리기·열쇠(otto-vault-key)·디스크 검사가 기록 가져오기와 따로 돌 수 있게, U47 파일을 덜 건드리려고. 대가: 사용자가 두 번 돌린다(기록 → 보관함·사진 순서).
+- 순서 · 기록 가져오기(`import-google-records.mjs --apply`)를 먼저. 사진을 붙일 기록이 OTTO 에 없으면 사진만 넣고 「확인」에 적음, 기록을 넣은 뒤 다시 돌리면 빈 사진에 붙인다 · runbook(U49)에 「기록 → 보관함·사진」 순서로 적을 것.
+- 사진 ext_id · `drive:<드라이브 파일 id>` · U47 본문 마크다운 자리 `![사진](drive:<id>)` 와 같은 꼴이라 찾기 쉬움.
+- 사진 자리(어디서 모으나) · 가계부 거래 「내용」·「메모」 칸의 드라이브 파일 링크(→ record_kind=ledger), 식사 사진 칸(meal), 일기·여행·메모 본문 문서의 사진(diary·travel·memo), 웨이트 본문 문서 사진(workout), 직접 만드는 앱 files 칸(custom) · 나날로그 가계부에는 사진 칸이 없어 영수증은 메모에 링크로 붙인 것으로 봄. 기록에 안 적힌 드라이브 사진(앱 폴더에만 있는 것)은 옮기지 않음.
+- 직접 만드는 앱 줄의 사진 · record_kind=`custom`, record_id=custom_rows.id · 레지스트리 앱이 아니라 core photos 모듈 lookup 은 「unknown_app」 으로 본다 — U39 가 사진 붙이기 화면에서 custom 을 받게 하거나 다른 이름을 정하면 여기도 맞출 것.
+- 같은 사진이 여러 기록에 · 처음 기록에만 붙이고 「확인」에 적음 · PhotoStore 규칙(사진 하나는 기록 하나에).
+- 본문 마크다운 자리 · 일기·여행·메모 body_md 의 `](drive:<id>)` 를 `](/api/photos/<사진 id>/file)` 로 바꿈(RecordStore.update, actor import) · 같은 출처 주소라 웹이 바로 그림. U47 을 다시 돌리면 자리가 drive: 로 돌아가므로 U47b 도 다시 돌린다. 직접 만드는 앱 doc 칸 마크다운은 바꾸지 않음(사진은 rec_photos 에 붙어 있음).
+- 찍은 때 · 드라이브 사진 메타(imageMediaMetadata.time, EXIF 꼴 → ISO) → 기록 날짜 → 드라이브 createdTime 순 · data/photos/YYYY/MM 자리가 이것으로 정해진다.
+- 건너뛰는 파일 · image/* 가 아닌 것(동영상·녹음 첨부는 수만 보고), 50MB 넘는 것(PHOTO_MAX_BYTES), 드라이브에 없는 것(404), 바이트 머리가 사진이 아닌 것 · 까닭은 보고에.
+- 디스크 검사 · 새로 받을 사진(이미 OTTO 에 있고 파일도 있는 것 빼고)의 드라이브 size 합 + 남길 몫 512MB 가 data 디스크 여유(statfs, 폴더가 없으면 가장 가까운 위 폴더)보다 크면 아무것도 쓰기 전에 멈춤(exit 1). dry-run 도 같은 검사로 멈춤 · 실제 양은 사용자가 바꿔치기 전 dry-run 으로 잰다(open-items 12행).
+- 보관함 · 나날로그 비밀 시트(SECRETS) 한 줄 = vault_items 한 줄. title=서비스, kind=password(나날로그에 종류 없음 — U24), tags·date 는 평문 칸, 값·계정·메모는 VaultService 가 AES-256-GCM 으로. ext_id `nanalog:vault:<행 ID>`(convert.ts extIdOf — ID 없는 줄은 서비스·태그·적은 날만의 해시, 값·계정·메모는 해시에도 넣지 않음: 짧은 비밀번호는 해시로 되짚을 수 있어서). 서비스 이름 없는 줄은 나날로그 validateSecret 으로 건너뜀. 다시 돌리면 덮어씀(새 iv 로 다시 암호화, 감사 vault.updated).
+- 보관함 열쇠 · --apply 인데 otto-vault-key 가 없거나 틀리면 사진도 받기 전에 멈춤. dry-run 은 열쇠가 없으면 암호화 없이 줄 수만 세고 까닭을 알림 · 열쇠는 사용자가 `scripts/vault-key.mjs` 로 먼저.
+- 평문 · 보고·로그에는 「비밀 N행」 줄 번호와 서비스 이름 없이 수만. 건너뛴 까닭도 검사 글만(VaultError) · dry-run 사본 DB(os.tmpdir)에도 암호문만.
+- dry-run · 기본. U47 과 같은 VACUUM INTO 사본에 보관함을 넣어 세고, 사진은 받지 않고(파일 정보만 읽음) data 폴더를 만들지 않는다.
+- nanalog-read 범위 더함 · vault(spec·vault·시험)를 복사. 「media 읽기 쪽」은 모모 lib 에 media 폴더가 없고 doc/blocks.ts 의 mediaOf(이미 복사됨)·doc/store.ts mediaInfo(gapi — 안 옮김, vault-photos.ts driveMedia 가 같은 files.get 으로 대신) · 화면 쪽 media.tsx·photo.tsx 는 U39.
+- Google 입구 · NanalogSource 는 그대로 두고 사진용 `DriveMedia`(files.get 메타·alt=media 바이트)를 같은 GoogleApi 위에 따로 · U47 인터페이스를 넓히지 않으려고.
+- 가짜 Google · fake-google.ts 에 사진 바이트(bytes·mimeType·imageTime·size)와 files.get 파일 정보 응답을 더함.

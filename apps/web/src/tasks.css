@@ -648,7 +648,7 @@ a.atk-disp__row:hover {
   align-items: center;
   gap: 10px;
   margin: 14px 0 4px;
-  font-size: 14px;
+  font-size: var(--fs-3);
 }
 .atk-proj__label {
   flex: none;
@@ -660,7 +660,7 @@ a.atk-disp__row:hover {
   font: inherit;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   color: inherit;
 }
@@ -669,7 +669,7 @@ a.atk-disp__row:hover {
   align-items: stretch;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r);
 }
 .atk-proj__q {
   margin: 0 0 8px;

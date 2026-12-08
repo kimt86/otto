@@ -3,7 +3,7 @@
 //   → 세는 법 확인(measures) → 초안(draft). 다시 하기 범위(scope): all(전부)·life(인생 층만)·year(올해 목표만).
 // - 질문 묶음은 아래 상수(QUESTIONS)가 바탕이고, 모델(InterviewModel)이 앞 답에 맞춰 다음 질문 글을 다듬는다.
 //   모델이 없거나 실패하거나 이상한 글을 주면 바탕 질문 그대로. 인생 층 질문(영역·모습·방향)에 숫자가 든 다듬은 글은 버린다(O-04 — 인생 층 숫자 없음).
-// - 상태는 대화(thread) 메타에 둔다: threads 표에 메타 칸이 없어 kv `plan.interview.<threadId>` 에 JSON 으로(docs/open-items/U33.md).
+// - 상태는 대화(thread) 메타에 둔다: threads 표에 메타 칸이 없어 kv `plan.interview.<threadId>` 에 JSON 으로(docs/open-items.md U33).
 //   묻고 답한 글은 그 대화의 메시지로도 남긴다(대화 목록에서 다시 열 수 있게). 같은 thread 로 다시 시작하면 남은 질문부터.
 // - 결과는 초안(draft)으로만 보여 주고, 사용자가 고친 뒤 확정(confirm)해야 life_plan·life_areas·goals 에 쓴다(O-03 「사용자는 고치기만」).
 import { z } from "zod";
