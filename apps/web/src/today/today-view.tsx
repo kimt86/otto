@@ -28,6 +28,7 @@ import {
   sessionOrder,
   stateText,
   stripParagraphs,
+  stripSwapTarget,
   todayTitle,
   toggleOpen,
   withoutCandidates,
@@ -93,7 +94,7 @@ function StripBand({ s, levels, act }: { s: TodayStrip; levels: LadderLevel[]; a
       <div className="today-strip__top">
         <h2 className="today-strip__head">{s.title}</h2>
         {/* 바꾸기 단추 하나(F2-5): 정리 시각 전에도 저녁 정리를 미리 본다. 저절로 바뀌는 기준은 그대로 */}
-        <Button size="sm" variant="ghost" data-strip-swap={s.kind === "morning" ? "evening" : "morning"} onClick={() => act.swap?.(s.kind === "morning" ? "evening" : s.auto === "evening" ? null : "morning")}>
+        <Button size="sm" variant="ghost" data-strip-swap={s.kind === "morning" ? "evening" : "morning"} onClick={() => act.swap?.(stripSwapTarget(s))}>
           {s.kind === "morning" ? "저녁 정리 미리 보기" : "아침 브리핑"}
         </Button>
       </div>
@@ -369,6 +370,34 @@ export function TodayBody({ view, open, act, pane = emptyPane(), tact = noTodoAc
   );
 }
 
+/**
+ * 오늘 한 장 받기 + 띠 바꾸기(F2-5). 고른 띠(null 이면 저절로)를 들고 있다가 받을 때마다 api.today 에 넘긴다.
+ * 늦게 온 옛 응답은 seq 로 버린다. 화면 밖에서도 부를 수 있게 따로 둔다(시험이 swap 뒤 api.today 인자를 본다).
+ */
+export function todayLoader(
+  api: Pick<TodayApi, "today">,
+  o: { seq: { current: number }; onView: (v: TodayView) => void; onError: (e: unknown) => void },
+) {
+  let pick: BriefingKind | null = null;
+  const reload = () => {
+    const n = ++o.seq.current;
+    api
+      .today(pick ?? undefined)
+      .then((v) => {
+        if (n !== o.seq.current) return;
+        o.onView(v);
+      })
+      .catch(o.onError);
+  };
+  return {
+    reload,
+    swap(k: BriefingKind | null) {
+      pick = k;
+      reload();
+    },
+  };
+}
+
 /** 지난번 받은 한 장(탭을 다시 열면 이것을 먼저 그린다) */
 let lastToday: TodayView | null = null;
 export const rememberToday = (v: TodayView | null) => void (lastToday = v);
@@ -383,20 +412,20 @@ export function TodayScreen({ onError = () => {}, api = todayApi, apis = default
   err.current = onError;
   const onErr = useCallback((e: unknown) => err.current(e), []);
 
-  // 바꾸기 단추로 고른 띠(null 이면 저절로). 주기 받기도 이것을 따른다
-  const stripPick = useRef<BriefingKind | null>(null);
-
-  const reload = useCallback(() => {
-    const n = ++seq.current;
-    api
-      .today(stripPick.current ?? undefined)
-      .then((v) => {
-        if (n !== seq.current) return;
-        rememberToday(v);
-        setView(v);
-      })
-      .catch(onErr);
-  }, [api, onErr]);
+  // 바꾸기 단추로 고른 띠(null 이면 저절로)는 loader 안에. 주기 받기도 그것을 따른다
+  const loader = useMemo(
+    () =>
+      todayLoader(api, {
+        seq,
+        onView: (v) => {
+          rememberToday(v);
+          setView(v);
+        },
+        onError: onErr,
+      }),
+    [api, onErr],
+  );
+  const reload = loader.reload;
 
   useEffect(() => {
     reload();
@@ -414,14 +443,11 @@ export function TodayScreen({ onError = () => {}, api = todayApi, apis = default
             return next;
           }),
         reload,
-        swap: (k) => {
-          stripPick.current = k;
-          reload();
-        },
+        swap: loader.swap,
         toggle: (k) => setOpen((o) => toggleOpen(o, k)),
         onError: onErr,
       }),
-    [api, reload, onErr],
+    [api, reload, loader, onErr],
   );
 
   // 할 일 칸 단추 일(날짜는 받은 한 장의 오늘 — 없으면 한국 날짜)

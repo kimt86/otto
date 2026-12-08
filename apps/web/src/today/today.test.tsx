@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseHash } from "../nav.ts";
 import { todayApi, type BoardProject, type TodayStrip, type TodayView } from "./today-api.ts";
-import { levelKey, projectKey, toggleOpen, TODAY_PARTS, withoutCandidates } from "./today-model.ts";
-import { rememberToday, TodayBody, todayActions, TodayScreen, type TodayActions } from "./today-view.tsx";
+import { levelKey, projectKey, stripSwapTarget, toggleOpen, TODAY_PARTS, withoutCandidates } from "./today-model.ts";
+import { rememberToday, TodayBody, todayActions, todayLoader, TodayScreen, type TodayActions } from "./today-view.tsx";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -225,6 +225,33 @@ describe("띠", () => {
     expect(p).toContain("아침 브리핑");
     expect(p).toMatch(/<h2 class="today-strip__head">저녁 정리<\/h2>/);
     expect(p).not.toContain("data-suggest");
+  });
+
+  it("바꾸기 단추를 누르면(F2-5): 보이는 종류의 반대로, 그것이 저절로 고른 띠면 null(고른 것 지움)", () => {
+    // 시각 전 아침(저절로) → 저녁 미리 보기
+    expect(stripSwapTarget({ kind: "morning", auto: "morning" })).toBe("evening");
+    // 시각 전 미리 본 저녁 → 되돌리기(null — 「morning」을 남기면 21:30 을 넘겨도 저녁으로 안 바뀐다)
+    expect(stripSwapTarget({ kind: "evening", auto: "morning" })).toBeNull();
+    // 시각 뒤 저녁(저절로) → 아침 다시 보기
+    expect(stripSwapTarget({ kind: "evening", auto: "evening" })).toBe("morning");
+    // 시각 뒤 다시 본 아침 → 되돌리기
+    expect(stripSwapTarget({ kind: "morning", auto: "evening" })).toBeNull();
+  });
+
+  it("바꾸기 뒤 받기(F2-5): swap 이 고른 띠를 api.today 에 넘기고, 되돌리면 인자 없이(저절로)", async () => {
+    const today = vi.fn(async (_k?: string) => view());
+    const seen: TodayView[] = [];
+    const l = todayLoader({ today: today as never }, { seq: { current: 0 }, onView: (v) => seen.push(v), onError: () => {} });
+    l.reload();
+    const pre = { ...evening(), auto: "morning" as const };
+    l.swap(stripSwapTarget(morning()));
+    l.reload(); // 주기 받기도 고른 띠를 따른다
+    l.swap(stripSwapTarget(pre));
+    l.reload();
+    l.swap(stripSwapTarget({ ...evening(), auto: "evening" }));
+    expect(today.mock.calls.map((c) => c[0])).toEqual([undefined, "evening", "evening", undefined, undefined, "morning"]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toHaveLength(1); // 늦게 온 옛 응답은 버림(마지막 것만)
   });
 
   it("띠 머리에 개수가 없다(아침·저녁)", () => {

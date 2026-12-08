@@ -3,7 +3,7 @@
 // 화면 규칙(모모 NOTES 23행): 띠 머리에 개수 없음, 메타는 쉼표.
 import { sessionHash } from "../nav.ts";
 import { projectHash } from "../projects/room-model.ts";
-import type { BoardOthers, BoardProject, LadderLevel, TodayEvent, TodayStrip, TodayView } from "./today-api.ts";
+import type { BoardOthers, BoardProject, BriefingKind, LadderLevel, TodayEvent, TodayStrip, TodayView } from "./today-api.ts";
 
 /** 화면 칸 차례(위에서부터) */
 export const TODAY_PARTS = ["strip", "ladder", "board", "events"] as const;
@@ -137,4 +137,13 @@ export function withoutCandidates(v: TodayView, ids: number[], pending: number):
     strip: v.strip ? { ...v.strip, candidates: { count: pending, items: v.strip.candidates.items.filter((c) => !gone.has(c.id)) } } : v.strip,
     ladder: v.ladder ? { ...v.ladder, candidates: pending } : v.ladder,
   };
+}
+
+/**
+ * 띠 바꾸기 단추(F2-5)가 고를 띠. 목표는 지금 보이는 종류의 반대이고, 그것이 저절로 고른 띠(auto)면 null(고른 것 지움).
+ * null 이어야 주기 받기가 다시 저절로 고르는 기준(정리 시각)을 따른다 — 「morning」을 남기면 21:30 을 넘겨도 저녁으로 안 바뀐다.
+ */
+export function stripSwapTarget(s: Pick<TodayStrip, "kind" | "auto">): BriefingKind | null {
+  const target: BriefingKind = s.kind === "morning" ? "evening" : "morning";
+  return target === s.auto ? null : target;
 }
