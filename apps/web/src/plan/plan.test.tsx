@@ -626,6 +626,8 @@ describe("계획 셈", () => {
     expect(explainWithTarget("운동 기록 횟수, 월~일, 4번이면 달성", 3)).toBe("운동 기록 횟수, 월~일, 3번이면 달성");
     expect(explainWithTarget("가계부 지출 합계, 1일~말일, 30만원 이하면 달성", 250_000)).toBe("가계부 지출 합계, 1일~말일, 25만원 이하면 달성");
     expect(explainWithTarget("가계부 지출 합계, 1일~말일, 30만원 이하면 달성", 255_000)).toBe("가계부 지출 합계, 1일~말일, 255,000원 이하면 달성");
+    expect(explainWithTarget("러닝 거리 합, 1일~말일, 50km이면 달성", 30)).toBe("러닝 거리 합, 1일~말일, 30km이면 달성");
+    expect(explainWithTarget("운동 시간 합, 월~일, 4시간이면 달성", 2.5)).toBe("운동 시간 합, 월~일, 2.5시간이면 달성");
     expect(explainWithTarget("다 읽은 책 권수, 1월~12월, 24권이면 달성", 20)).toBe("다 읽은 책 권수, 1월~12월, 20권이면 달성");
   });
   it("위 목표 권함은 겹치는 낱말이 없으면 없음", () => {

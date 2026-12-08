@@ -55,8 +55,8 @@ describe("기간", () => {
     expect(draftByRules("영상 글 24편")?.measure).toMatchObject({ source: "videos", target: 24 });
     expect(draftByRules("코드 5번 쓰기")).toBeNull();
     expect(draftByRules("편지 3통 쓰기")).toBeNull();
-    // 러닝 거리 합은 source 가 못 받쳐 check(open-items 기본값)
-    expect(draftByRules("러닝 20km 달리기")).toBeNull();
+    // 러닝 거리 합(F2-2)은 sum
+    expect(draftByRules("러닝 20km 달리기")?.measure).toMatchObject({ source: "workout", agg: "sum", field: "distance", target: 20 });
   });
 
   it("F1-2 범주 낱말(건강·생활·교통)만으로는 지출이 아니다 — 금액·지출 낱말이 있을 때 filter 로만", () => {
@@ -153,6 +153,31 @@ describe("진척", () => {
     expect(plan.get(goal.id)!.progress).toMatchObject({ current: 4, achieved: true, text: "4/4" });
   });
 
+  it("F2-2 「이번 달 러닝 50km」는 러닝 거리 합(km) — 웨이트·그 밖 운동은 거리 합에 안 들어간다", async () => {
+    const { goal } = await plan.create({ text: "이번 달 러닝 50km" });
+    expect(goal.measure).toEqual({ source: "workout", filter: { kind: "run" }, agg: "sum", field: "distance", period: "month", target: 50 });
+    expect(goal.explain).toBe("러닝 거리 합, 1일~말일, 50km이면 달성");
+    records.create("workout", { date: "2026-12-02", kind: "run", distanceM: 5000 });
+    records.create("workout", { date: "2026-12-05", kind: "run", distanceM: 5000 });
+    records.create("workout", { date: "2026-12-06", kind: "other", title: "자전거", distanceM: 20_000 });
+    records.create("workout", { date: "2026-12-07", kind: "weight" });
+    records.create("workout", { date: "2026-11-30", kind: "run", distanceM: 9000 });
+    expect(plan.get(goal.id)!.progress).toMatchObject({ current: 10, target: 50, achieved: false, text: "10/50km" });
+    records.create("workout", { date: "2026-12-08", kind: "run", distanceM: 2400 });
+    expect(plan.get(goal.id)!.progress.kind === "count" && plan.get(goal.id)!.progress).toMatchObject({ current: 12.4, text: "12.4/50km" });
+  });
+
+  it("F2-2 운동 시간 합(시간)과 진척 글 꼴: 원은 천 단위 쉼표", async () => {
+    const { goal } = await plan.create({ text: "이번 주 운동 4시간" });
+    expect(goal.measure).toEqual({ source: "workout", agg: "sum", field: "duration", period: "week", target: 4 });
+    records.create("workout", { date: "2026-12-07", kind: "run", durationS: 3600 });
+    records.create("workout", { date: "2026-12-08", kind: "weight", durationS: 2700 });
+    expect(plan.get(goal.id)!.progress).toMatchObject({ current: 1.75, text: "1.7/4시간" });
+    const spend = await plan.create({ text: "이번 달 지출 30만원 이하" });
+    ledger("2026-12-01", "expense", 12_000);
+    expect(plan.get(spend.goal.id)!.progress.kind === "count" && plan.get(spend.goal.id)!.progress).toMatchObject({ text: "12,000/300,000원" });
+  });
+
   it("지출 합 목표는 가계부 지출(expense)만 더한다 — 수입·이체·다른 통화·다른 달은 뺌", async () => {
     const { goal } = await plan.create({ text: "이번 달 지출 50만원 이하" });
     expect(goal.measure).toMatchObject({ source: "expense", agg: "sum", target: 500_000, direction: "atMost" });
@@ -190,6 +215,16 @@ describe("진척", () => {
     ins.run("2026-12-13T15:30:00.000Z");
     const todos = await plan.create({ text: "이번 주 할 일 5개 끝내기" });
     expect(todos.goal.progress).toMatchObject({ current: 1, target: 5 });
+  });
+
+  it("F2-2 규칙 초안: 거리·시간 꼴과 횟수 꼴", () => {
+    expect(draftByRules("이번 주 운동 4번")?.measure).toMatchObject({ source: "workout", agg: "count", target: 4 });
+    expect(draftByRules("10km 달리기")?.measure).toMatchObject({ source: "workout", filter: { kind: "run" }, agg: "sum", field: "distance", target: 10 });
+    expect(draftByRules("올해 500킬로 뛰기")?.measure).toMatchObject({ field: "distance", target: 500, period: "year" });
+    expect(draftByRules("주 90분 운동")?.measure).toMatchObject({ agg: "sum", field: "duration", target: 1.5 });
+    expect(draftByRules("러닝 주 3번 5km씩")?.measure).toMatchObject({ agg: "count", target: 3 });
+    expect(() => checkMeasure({ source: "workout", agg: "sum", period: "week", target: 3 })).toThrow(MeasureError);
+    expect(() => checkMeasure({ source: "workout", agg: "sum", field: "hr", period: "week", target: 3 })).toThrow(MeasureError);
   });
 
   it("영상 글 서비스가 없으면 현재 값은 null('?/n')", async () => {
