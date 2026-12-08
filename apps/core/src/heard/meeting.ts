@@ -3,7 +3,9 @@
 //   말이 오가며 화자가 MEETING_MIN_SPEAKERS(2명) 이상이면 회의 같은 대화 → listen_meetings 에 한 줄 + 버스 meeting.suggest(묶음마다 한 번).
 //   회의록 쓰기가 이미 켜져 있으면 권하지 않고 받아들인 것으로 적는다(끝날 때 끄지 않음 — turned_on 0).
 // - 켜기(accept): 「회의록 쓸까요?」를 한 번 누르면 회의록 쓰기(kv g2.liveNotes)를 켠다. 끄기는 dismiss(다시 권하지 않음).
+//   묶음이 이어지는 중(live)일 때만 켤 수 있다 — 끝난 묶음에서 켜면 다시 끌 대화가 없어 「기본은 일상」이 깨진다.
 // - 끝(end): 받아들인 회의 묶음의 대화가 닫히면(g2.conversation_closed) 끝으로 보고, 우리가 켠 회의록 쓰기는 다시 끈다(일상으로).
+//   받아들이지 않은 권함도 그 대화가 닫히면 함께 닫는다(ended_at 만 — 프로젝트 권함·meeting.ended 없음).
 //   그때 프로젝트를 권한다(프로젝트 이름·저장소 폴더 낱말 겹침 — todos/suggest.ts 와 같은 규칙) → project_suggestions, 버스 meeting.ended.
 //   대화 정리가 저장되면(g2.talk_summarized) 정리 글로 권함을 다시 하고, 사용자가 고른 프로젝트를 정리 줄(listen_talk_summaries.project_id)에 옮긴다.
 // - 프로젝트 고르기(setProject): 정리 줄·회의 줄에 적고 그 묶음의 기다리는 후보(candidates)도 그 프로젝트로(onProject).
@@ -227,6 +229,8 @@ export class MeetingWatcher {
   accept(groupId: number, actor = "me"): Meeting {
     const m = this.must(groupId);
     if (m.endedAt) throw new MeetingError("invalid", "이미 끝난 회의예요");
+    const g = this.groups(this.now()).find((x) => x.id === groupId);
+    if (!g || g.state !== "live") throw new MeetingError("invalid", "이미 끝난 대화예요");
     if (!this.notes || this.notes.on() === null) throw new MeetingError("unavailable", "회의록 쓰기를 할 수 없어요(모델·안경 서비스 없음)");
     const wasOn = this.notes.on() === true;
     if (!wasOn) this.notes.set(true, actor);
@@ -236,10 +240,14 @@ export class MeetingWatcher {
     return this.get(groupId)!;
   }
 
-  /** 권함 거절(다시 권하지 않음) */
+  /** 권함 거절(다시 권하지 않음). 이미 받아들였거나 끝났거나 거절한 회의는 invalid */
   dismiss(groupId: number, actor = "me"): Meeting {
-    this.must(groupId);
-    this.db.prepare("UPDATE listen_meetings SET dismissed_at = ? WHERE group_id = ? AND accepted_at IS NULL").run(new Date(this.now()).toISOString(), groupId);
+    const m = this.must(groupId);
+    if (m.acceptedAt) throw new MeetingError("invalid", "이미 회의록을 켠 회의예요");
+    const n = this.db
+      .prepare("UPDATE listen_meetings SET dismissed_at = ? WHERE group_id = ? AND accepted_at IS NULL AND dismissed_at IS NULL AND ended_at IS NULL")
+      .run(new Date(this.now()).toISOString(), groupId).changes;
+    if (!n) throw new MeetingError("invalid", m.endedAt ? "이미 끝난 대화예요" : "이미 거절한 권함이에요");
     this.repo.audit(actor, "meeting.dismiss", `talk:${groupId}`, {});
     return this.get(groupId)!;
   }
@@ -293,13 +301,20 @@ export class MeetingWatcher {
     return after;
   }
 
-  /** 대화가 닫히면: 그 대화가 든 묶음이 받아들인 회의면 끝 */
+  /**
+   * 대화가 닫히면: 그 대화가 든 묶음이 받아들인 회의면 끝(돌려줌).
+   * 받아들이지 않은 권함이면 조용히 닫는다(ended_at 만 — 프로젝트 권함·meeting.ended 없음, null 을 돌려줌).
+   */
   onConversationClosed(conversationId: number): Meeting | null {
-    const open = this.list({ active: true }).filter((m) => m.acceptedAt);
+    const open = this.list({ active: true });
     if (!open.length) return null;
     const g = this.groups(this.now()).find((x) => x.conversationIds.includes(conversationId));
     const m = g && open.find((x) => x.groupId === g.id);
-    return m ? this.end(m.groupId) : null;
+    if (!m) return null;
+    if (m.acceptedAt) return this.end(m.groupId);
+    this.db.prepare("UPDATE listen_meetings SET ended_at = ? WHERE group_id = ? AND ended_at IS NULL AND accepted_at IS NULL").run(new Date(this.now()).toISOString(), m.groupId);
+    this.log(`회의 권함 닫힘(답 없음): 묶음 ${m.groupId}`);
+    return null;
   }
 
   /** 대화 정리가 저장되면: 고른 프로젝트를 정리 줄로 옮기고, 아직 안 골랐으면 정리 글로 다시 권한다 */

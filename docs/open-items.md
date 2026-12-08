@@ -430,6 +430,7 @@
 - 알아채는 때 · 자막 알림(g2.caption)마다 15초에 한 번 check, background 에서만 버스에 붙음 · 타이머를 더 만들지 않고 말이 들릴 때만 본다. OTTO_BACKGROUND=off 면 권하지 않음.
 - 권함 한 번 · listen_meetings 에 묶음 줄이 있으면(권함·거절·끝 모두) 다시 권하지 않음 · 「한 번만」. 회의록 쓰기가 이미 켜져 있으면 권하지 않고 받아들인 것으로 적되 끝날 때 끄지 않음(turned_on 0).
 - 회의 끝 · 받아들인 회의 묶음의 대화가 닫히면(g2.conversation_closed — 말이 2분 멎으면 닫힘) 끝. 우리가 켠 회의록 쓰기는 끔(일상으로) · 묶음이 done(10분+판단)이 되기를 기다리면 회의록이 쓸데없이 10분 더 돈다. 대가: 2분 넘게 쉬었다 이어지는 회의는 끝으로 보고 다시 권하지 않는다(같은 묶음) — 써 보며 고친다.
+- 답 없는 권함 닫기 · 받아들이지 않은 권함도 그 묶음의 대화가 닫힐 때(g2.conversation_closed) ended_at 을 적어 닫는다(프로젝트 권함·meeting.ended 없음). 켜기(accept)는 묶음이 이어지는 중(live)일 때만 — 끝난 묶음은 invalid 「이미 끝난 대화예요」. 거절(dismiss)은 받아들인·끝난·이미 거절한 회의면 invalid(감사 로그 없음) · 끝난 묶음에서 켜면 다시 끌 대화가 없어 회의록 쓰기가 켜진 채 남는다(「기본은 일상」이 깨짐). 답 없는 권함이 active 목록에 영영 남지 않게.
 - 프로젝트 권하기 · 낱말 겹침(todos/suggest.ts suggestByWords) — 대상 글은 프로젝트 이름 + 저장소 폴더 이름 + 워크스페이스 이름, 대화 글은 정리(제목·요약·핵심·결정·할 일) → 실시간 회의록 → 받아쓴 말 순, 3개까지. 정리가 끝나 저장되면 정리 글로 다시 권함 · U21 권하기와 같은 규칙.
 - 프로젝트는 사용자가 고름 · 권함만 하고 listen_talk_summaries.project_id 는 POST /api/talks/:id/project 로만 적음. 정리 줄이 아직 없으면 listen_meetings.project_id 에 두었다가 정리 저장 때 옮김(background 버스) · frame 「OTTO 가 프로젝트를 권하고」. 프로젝트 없는 대화는 아무것도 안 붙임.
 - 이벤트 이름 · meeting.suggest {groupId, deviceId, startedAt, minutes, speakers}, meeting.accepted {groupId}, meeting.ended {groupId, projects[{id,name}]}, talk.project {groupId, projectId}, candidates.changed {id, op, pending} · U44 화면이 받는다.

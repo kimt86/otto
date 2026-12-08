@@ -126,7 +126,7 @@ describe("회의록 켬 → 끝 → 프로젝트", () => {
     expect(w.end(id).endedAt).toBe(ended.endedAt);
   });
 
-  it("권하지 않은(받아들이지 않은) 대화는 닫혀도 끝 처리·프로젝트 권함이 없다", () => {
+  it("권하지 않은(받아들이지 않은) 대화는 닫히면 권함만 닫히고 프로젝트 권함·meeting.ended 가 없다", () => {
     project("p-pay", "결제 개편");
     const id = liveTalk(12, ["1", "2"], () => "결제 이야기");
     const w = watcher();
@@ -134,6 +134,45 @@ describe("회의록 켬 → 끝 → 프로젝트", () => {
     repo.closeConversation(id, iso(now));
     expect(w.onConversationClosed(id)).toBeNull();
     expect(w.get(id)!.projectSuggestions).toEqual([]);
+    expect(w.get(id)!.endedAt).toBe(iso(now));
+    expect(events.some((e) => e.type === "meeting.ended")).toBe(false);
+  });
+
+  it("권함 뒤 대화가 닫히면 active 목록에서 빠지고, 그 뒤 켜기는 실패하며 회의록 쓰기는 꺼진 채(일상)", () => {
+    const id = liveTalk(12, ["1", "2"]);
+    const w = watcher();
+    w.check();
+    expect(w.list({ active: true }).map((m) => m.groupId)).toEqual([id]);
+    repo.closeConversation(id, iso(now));
+    w.onConversationClosed(id);
+    now += 5 * 3_600_000;
+    expect(w.list({ active: true })).toEqual([]);
+    expect(() => w.accept(id)).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(kv.on).toBe(false);
+    now += 86_400_000;
+    expect(w.mode().mode).toBe("daily");
+    expect(repo.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'meeting.accept'").get()).toEqual({ n: 0 });
+  });
+
+  it("닫힘 알림을 놓쳐도 이어지는 중이 아닌 묶음은 켤 수 없다", () => {
+    const id = liveTalk(12, ["1", "2"]);
+    const w = watcher();
+    w.check();
+    repo.closeConversation(id, iso(now));
+    expect(() => w.accept(id)).toThrow(/이미 끝난 대화/);
+    expect(kv.on).toBe(false);
+  });
+
+  it("거절은 받아들인·끝난·거절한 회의에서는 invalid 이고 감사 로그를 적지 않는다", () => {
+    const a = liveTalk(12, ["1", "2"], (i) => `가 ${i}`, "dev-meetA001");
+    const b = liveTalk(12, ["1", "2"], (i) => `나 ${i}`, "dev-meetB001");
+    const w = watcher();
+    w.check();
+    w.accept(a);
+    expect(() => w.dismiss(a)).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(w.dismiss(b).dismissedAt).toBe(iso(now));
+    expect(() => w.dismiss(b)).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(repo.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'meeting.dismiss'").get()).toEqual({ n: 1 });
   });
 
   it("프로젝트를 고르면 정리 줄(나중에 생겨도)·회의 줄·그 묶음의 기다리는 후보가 그 프로젝트를 갖는다", async () => {
