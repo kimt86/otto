@@ -72,7 +72,7 @@ export function legacyG2Hash(path: string): string | null {
   if (/^(hints|sounds|voices|device|live)$/.test(rest)) return `${HEARD_HASH}/${rest}`;
   return HEARD_HASH;
 }
-/** 작업실 목록(프로젝트 목록 — U42b 가 채움). 작업실 탭을 다시 누르면 여기로 */
+/** 작업실 목록(프로젝트 목록 — U42b, 방은 #/workshop/projects/<id>). 작업실 탭을 다시 누르면 여기로 */
 export const WORKSHOP_LIST_HASH = "#/workshop/projects";
 /** 세션 첫 자리(U41 — 모모 #/cc): 넓은 화면은 가장 오래 밀린 일의 세션을 바로 열고(cc-start.tsx), 폰은 세션 목록(cc-list.tsx)이 화면 전체 */
 export const WORKSHOP_SESSIONS_HASH = "#/workshop/sessions";

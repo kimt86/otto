@@ -5,7 +5,9 @@
 // 모든 탭 화면 아래 입력칸(ask-bar.tsx): 보내면 대화 시트 열림 이벤트에 맥락 {tab, screen} 을 싣는다 — 시트 안은 U18.
 // 탭 화면 자리(TabScreen)는 빈 틀이다 — 뒤 단위가 tab·path 를 보고 화면을 채운다(U35a 오늘 · U36 계획 · U37a 기록 · U40~U42b 작업실 · U43 들은 것, 설정 U19).
 // 작업실(U41): 세션 화면·세션 목록·승인함·사용량·아티팩트·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
-// ⌘K(Ctrl+K)는 찾기 창(command-palette.tsx — 지난 대화 · 세션 · 화면). 탭 링크는 탭별 마지막 자리로, 이미 그 탭이면 첫 화면(작업실은 목록 — nav.ts tabLinkHash).
+// 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고(projects-view useProjectBoard) 작업실 목록·⌘K·시키기 이름 맞추기에 같이 쓴다.
+// 「#이름 …」 입력칸 글은 시키기 화면(projects/dispatch-sheet.tsx DispatchHost)이 받는다.
+// ⌘K(Ctrl+K)는 찾기 창(command-palette.tsx — 지난 대화 · 프로젝트 · 세션 · 화면). 탭 링크는 탭별 마지막 자리로, 이미 그 탭이면 첫 화면(작업실은 목록 — nav.ts tabLinkHash).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, AuthError, type Approval, type CcHost, type CcSession, type Thread } from "./api.ts";
 import { AppPanel } from "./app-panel.tsx";
@@ -22,6 +24,9 @@ import { refreshMessage } from "./cc-screen/screen.tsx";
 import { sessionHash, sessionKey, SessionsContext, type HostShells } from "./sessions.tsx";
 import { ShellDock, type Dock } from "./shell-dock.tsx";
 import { useTaskList } from "./tasks-view.tsx";
+import { DispatchHost } from "./projects/dispatch-sheet.tsx";
+import { CreateProjectSheet, useProjectBoard } from "./projects/projects-view.tsx";
+import { allProjects, projectHash } from "./projects/room-model.ts";
 import { workshopBare, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
 import { RecordsList, RecordsSpace } from "./records/space.tsx";
@@ -44,7 +49,7 @@ import {
   type TabMemory,
 } from "./nav.ts";
 import { NavResizer } from "./nav-resizer.tsx";
-import { actionList, convItems, paletteIdOf, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
+import { actionList, convItems, paletteIdOf, projectItems, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
 import { PhoneMore } from "./phone-more.tsx";
 import { Rail } from "./rail.tsx";
 import { SettingsView } from "./settings.tsx";
@@ -67,6 +72,7 @@ const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals:
 export function screenTitle(r: Route): string {
   if (r.view === "session") return "세션";
   if (r.view === "tab" && r.tab === "workshop") {
+    if (r.path[0] === "projects" && r.path.length === 2) return "프로젝트";
     const k = r.path.length === 1 ? r.path[0] : r.path[0] === "drafts" || r.path[0] === "aside" ? r.path[0] : null;
     const name = k ? WORKSHOP_TITLES[k] : undefined;
     if (name) return name;
@@ -203,6 +209,14 @@ export function Frame(p: FrameProps) {
   );
 }
 
+/** 보고판 읽기 실패는 조용히(옛 core·잠깐 끊김) — 로그인 만료만 알린다 */
+const silentFns = new WeakMap<(e: unknown) => void, (e: unknown) => void>();
+function silentUnlessAuth(f: (e: unknown) => void): (e: unknown) => void {
+  let g = silentFns.get(f);
+  if (!g) silentFns.set(f, (g = (e: unknown) => e instanceof AuthError && f(e)));
+  return g;
+}
+
 function routeFromHash(): Route {
   const { route, canonical } = parseHash(location.hash);
   if (canonical !== null) history.replaceState(null, "", canonical);
@@ -327,6 +341,21 @@ export function App() {
   const [draftsKey, setDraftsKey] = useState(0);
   /** 맡긴 일 목록·화면(tasks.*) */
   const [tasksKey, setTasksKey] = useState(0);
+  /** 프로젝트 보고판·방(U42b): projects.updated 는 바로, 세션 변화는 3초에 한 번으로 묶어 다시 읽는다 */
+  const [projKey, setProjKey] = useState(0);
+  const [newProject, setNewProject] = useState(false);
+  const projTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bumpProjects = useCallback((soon = false) => {
+    if (!soon) {
+      setProjKey((k) => k + 1);
+      return;
+    }
+    if (projTimer.current) return;
+    projTimer.current = setTimeout(() => {
+      projTimer.current = null;
+      setProjKey((k) => k + 1);
+    }, 3000);
+  }, []);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [googleReconnect, setGoogleReconnect] = useState(false);
   const [usageKey, setUsageKey] = useState(0);
@@ -477,6 +506,7 @@ export function App() {
         "cc.session_updated": (ev, info) => {
           loadSessions();
           setCcKey((k) => k + 1);
+          bumpProjects(true);
           if (info.replay) return;
           const d = JSON.parse(ev.data as string) as { host?: string; sessionId?: string; state?: string; prevState?: string | null };
           const s = sessionsRef.current.find((x) => x.host === d.host && x.sessionId === d.sessionId);
@@ -496,6 +526,8 @@ export function App() {
         "cc.shells_changed": loadShells,
         "drafts.updated": () => setDraftsKey((k) => k + 1),
         "tasks.updated": () => setTasksKey((k) => k + 1),
+        "projects.updated": () => bumpProjects(),
+        "talk.project": () => bumpProjects(),
         "tasks.script_updated": () => setTasksKey((k) => k + 1),
         "tasks.master": () => setTasksKey((k) => k + 1),
         "cc.usage_updated": () => setUsageKey((k) => k + 1),
@@ -516,6 +548,7 @@ export function App() {
           setCcKey((k) => k + 1);
           bumpChat();
           setUsageKey((k) => k + 1);
+          bumpProjects();
           heardEvent("all");
         },
       },
@@ -535,7 +568,7 @@ export function App() {
       conn.stop();
       setGlobalConnection(null);
     };
-  }, [loadPending, loadSessions, loadShells, loadThreads, bumpChat, showLive, viewing]);
+  }, [loadPending, loadSessions, loadShells, loadThreads, bumpChat, showLive, viewing, bumpProjects]);
 
   // ⌘K·Ctrl+K: 어디서나 찾기 창(터미널 안 Ctrl+K 는 셸 것)
   useEffect(() => {
@@ -557,10 +590,12 @@ export function App() {
     [pending, sessions, bySession, newer, googleReconnect],
   );
 
+  const projectBoard = useProjectBoard(projKey, silentUnlessAuth(handleError));
+  const projectList = useMemo(() => allProjects(projectBoard.board), [projectBoard.board]);
   const keyLabel = useMemo(paletteKeyLabel, []);
   const paletteItems = useMemo(
-    () => [...convItems(threads, now), ...sessionItems(sessions, bySession), ...screenItems(), ...actionList(hosts.some((h) => h.connected))],
-    [threads, sessions, bySession, hosts, now],
+    () => [...convItems(threads, now), ...projectItems(projectList), ...sessionItems(sessions, bySession), ...screenItems(), ...actionList(hosts.some((h) => h.connected))],
+    [threads, projectList, sessions, bySession, hosts, now],
   );
   const onPaletteAction = useCallback((a: PaletteAction) => {
     if (a.type === "thread") openChatSheet({ threadId: a.id, context: askContext(routeRef.current) });
@@ -613,6 +648,8 @@ export function App() {
     loaded: ccLoaded,
     dockShell: dock,
     ccDot: badges.ccError,
+    board: projectBoard.board,
+    projectsKey: projKey + tasksKey,
   };
   const wsAct: WorkshopActions = {
     onNewSession: () => {
@@ -628,6 +665,11 @@ export function App() {
     onKillShell: killShell,
     onApprovalChange: () => loadPending(),
     onError: handleError,
+    onCreateProject: () => {
+      setPhoneList(false);
+      setNewProject(true);
+    },
+    onReloadProjects: projectBoard.reload,
   };
   const sideList = listTab === "workshop" ? workshopSideList({ pane: wsPane, data: wsData, now, act: wsAct, tasks }) : undefined;
   const screen = wsPane ? (
@@ -721,6 +763,18 @@ export function App() {
         />
       )}
       <CommandPalette open={palette} items={paletteItems} onClose={() => setPalette(false)} onAction={onPaletteAction} />
+      <DispatchHost projects={projectList} onError={handleError} />
+      <CreateProjectSheet
+        open={newProject}
+        hosts={hosts.filter((h) => h.connected)}
+        onClose={() => setNewProject(false)}
+        onCreated={(p) => {
+          setNewProject(false);
+          projectBoard.reload();
+          location.hash = projectHash(p.id);
+        }}
+        onError={handleError}
+      />
       <ChatSheetHost signal={chatSignal} googleBroken={googleReconnect} agentMissing={agentMissing} onChanged={loadThreads} onApprovalChange={() => loadPending()} onError={handleError} />
       {newSession && (
         <NewSessionSheet

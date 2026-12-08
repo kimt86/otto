@@ -53,6 +53,24 @@ export interface Meeting {
   projectName: string | null;
 }
 
+/** 프로젝트 방 「회의록」 띠 한 줄(U42b) */
+export interface ProjectNote {
+  /** 대화 묶음 번호(= 묶음 첫 대화 번호, 들은 것 #/heard/talks/<번호>) */
+  groupId: number;
+  startedAt: string;
+  endedAt: string | null;
+  /** 정리 글 첫 줄(정리 전이면 null) */
+  title: string | null;
+  /** 회의로 알아챈 묶음(listen_meetings 줄 있음) */
+  meeting: boolean;
+  /** 아직 이어지는 회의 */
+  live: boolean;
+  /** 그 묶음에서 나온 기다리는 후보 수 */
+  pending: number;
+  /** 내 차례(기다리는 후보가 있음) */
+  myTurn: boolean;
+}
+
 export class MeetingError extends Error {
   readonly code: "not_found" | "invalid" | "unavailable";
   constructor(code: MeetingError["code"], message: string) {
@@ -187,6 +205,42 @@ export class MeetingWatcher {
     const where = o.active ? "WHERE m.ended_at IS NULL AND m.dismissed_at IS NULL" : "";
     const limit = Math.min(Math.max(1, o.limit ?? 50), 500);
     return (this.db.prepare(`${SELECT} ${where} ORDER BY m.started_at DESC LIMIT ?`).all(limit) as unknown as Row[]).map((r) => this.view(r));
+  }
+
+  /**
+   * 프로젝트 방 「회의록」 띠(U42b): 그 프로젝트에 붙은 대화 정리(listen_talk_summaries.project_id)와 회의 줄(listen_meetings.project_id)을
+   * 묶음 번호로 합친다. myTurn = 그 묶음에서 나온 기다리는 후보(candidates pending)가 있음. 내 차례 먼저, 그다음 새것 먼저.
+   * title 은 정리 글 첫 줄(80자), 정리가 아직이면 null.
+   */
+  projectNotes(projectId: string, limit = 30): ProjectNote[] {
+    const lim = Math.min(Math.max(1, limit), 200);
+    const sums = this.db
+      .prepare("SELECT first_conversation_id AS g, started_at, ended_at, summary FROM listen_talk_summaries WHERE project_id = ? ORDER BY started_at DESC LIMIT ?")
+      .all(projectId, lim) as { g: number; started_at: string; ended_at: string; summary: string | null }[];
+    const meets = this.db
+      .prepare("SELECT group_id AS g, started_at, ended_at, accepted_at FROM listen_meetings WHERE project_id = ? ORDER BY started_at DESC LIMIT ?")
+      .all(projectId, lim) as { g: number; started_at: string; ended_at: string | null; accepted_at: string | null }[];
+    const by = new Map<number, ProjectNote>();
+    for (const m of meets) by.set(m.g, { groupId: m.g, startedAt: m.started_at, endedAt: m.ended_at, title: null, meeting: true, live: m.ended_at === null, pending: 0, myTurn: false });
+    for (const r of sums) {
+      const first = (r.summary ?? "").split("\n").map((x) => x.replace(/^[#>*\-\s]+/, "").trim()).find(Boolean) ?? null;
+      const title = first ? (first.length > 80 ? `${first.slice(0, 79)}…` : first) : null;
+      const had = by.get(r.g);
+      by.set(r.g, { groupId: r.g, startedAt: had?.startedAt ?? r.started_at, endedAt: had?.endedAt ?? r.ended_at, title, meeting: !!had, live: had?.live ?? false, pending: 0, myTurn: false });
+    }
+    const notes = [...by.values()];
+    if (notes.length) {
+      const refs = notes.map((n) => `talk:${n.groupId}`);
+      const rows = this.db
+        .prepare(`SELECT talk_ref, COUNT(*) AS n FROM candidates WHERE status = 'pending' AND talk_ref IN (${refs.map(() => "?").join(",")}) GROUP BY talk_ref`)
+        .all(...refs) as { talk_ref: string; n: number }[];
+      const cnt = new Map(rows.map((r) => [r.talk_ref, Number(r.n)]));
+      for (const n of notes) {
+        n.pending = cnt.get(`talk:${n.groupId}`) ?? 0;
+        n.myTurn = n.pending > 0;
+      }
+    }
+    return notes.sort((a, b) => Number(b.myTurn) - Number(a.myTurn) || (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0)).slice(0, lim);
   }
 
   private groups(t: number): TalkGroup[] {

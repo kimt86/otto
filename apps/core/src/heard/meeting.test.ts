@@ -266,3 +266,24 @@ describe("기본은 일상 — 회의록 생성 함수가 안 불린다", () => 
     }
   });
 });
+
+describe("프로젝트 방 「회의록」 띠(U42b projectNotes)", () => {
+  it("정리 줄·회의 줄을 묶음으로 합치고, 기다리는 후보가 있는 묶음이 맨 위(myTurn)", () => {
+    project("p-a", "가짜 프로젝트");
+    project("p-b", "다른 프로젝트");
+    const ins = (g: number, at: string, summary: string | null, pid: string) =>
+      repo.db
+        .prepare("INSERT INTO listen_talk_summaries (first_conversation_id, last_conversation_id, started_at, ended_at, summary, model, created_at, updated_at, project_id) VALUES (?, ?, ?, ?, ?, 'm', ?, ?, ?)")
+        .run(g, g, at, at, summary, at, at, pid);
+    ins(11, "2026-12-01T01:00:00.000Z", "## 결제 화면 회의\n- 나머지", "p-a");
+    ins(12, "2026-12-03T01:00:00.000Z", null, "p-a");
+    ins(13, "2026-12-04T01:00:00.000Z", "다른 곳", "p-b");
+    repo.db.prepare("INSERT INTO listen_meetings (group_id, device_id, started_at, speakers, suggested_at, project_id) VALUES (14, 'dev-x', '2026-12-05T01:00:00.000Z', 2, '2026-12-05T01:00:00.000Z', 'p-a')").run();
+    repo.db.prepare("INSERT INTO candidates (kind, text, talk_ref, status, created_at) VALUES ('todo', '가짜 할 일', 'talk:11', 'pending', ?)").run(iso(now));
+    const notes = watcher().projectNotes("p-a");
+    expect(notes.map((n) => n.groupId)).toEqual([11, 14, 12]);
+    expect(notes[0]).toMatchObject({ title: "결제 화면 회의", myTurn: true, pending: 1, meeting: false });
+    expect(notes[1]).toMatchObject({ meeting: true, live: true, title: null, myTurn: false });
+    expect(watcher().projectNotes("p-none")).toEqual([]);
+  });
+});

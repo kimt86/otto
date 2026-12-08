@@ -2,20 +2,31 @@
 // 지금 보는 탭·화면이 대화의 맥락이 된다」, docs/migration.md U17).
 // 입력칸은 보내기만 한다: 글과 맥락 {tab, screen} 을 window 이벤트 CHAT_SHEET_EVENT 로 내보내고, 시트는 그 이벤트를 받아 열린다.
 // 시트(대화·스트리밍·승인 카드)는 chat-sheet.tsx ChatSheetHost(U18)가 이 이벤트를 받아 연다.
-// 지난 대화(⌘K)도 같은 이벤트로 연다(threadId). 「#이름 …」 으로 시작하는 글을 시키기 화면으로 보내는 갈래는 U42b 가 sendAsk 앞에 붙인다.
+// 지난 대화(⌘K)도 같은 이벤트로 연다(threadId).
+// 「#이름 …」 으로 시작하는 글(U42b)은 대화 시트 대신 시키기 화면 이벤트 DISPATCH_EVENT 로 보낸다 — projects/dispatch-sheet.tsx DispatchHost 가 받아
+// POST /api/projects/:id/dispatch 로 고르고 보낸다. 「#이름」만 있고 시킬 글이 없으면 대화로.
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { DictateButton } from "./dictate-button.tsx";
+import { isDispatchText } from "./projects/dispatch-model.ts";
 import { parseHash, screenOf, tabOf, type Route, type Tab } from "./nav.ts";
 import { Icon } from "./ui/icon.tsx";
 
 /** 대화 시트 열림 이벤트 이름(CustomEvent<ChatSheetOpen>) */
 export const CHAT_SHEET_EVENT = "otto:chat-sheet";
 
+/** 시키기 화면 열림 이벤트 이름(CustomEvent<DispatchOpen>) — U42b */
+export const DISPATCH_EVENT = "otto:dispatch";
+
 /** 대화 맥락: 지금 보는 탭과 화면 id(nav.ts screenOf) — core 비서는 <view> 로 받는다(NOTES U04) */
 export type AskContext = { tab: Tab; screen: string };
 
 /** 시트를 여는 까닭: 입력칸에서 보낸 글(text) 또는 ⌘K 에서 고른 지난 대화(threadId) */
 export type ChatSheetOpen = { text?: string; threadId?: string; context: AskContext };
+
+/**
+ * 시키기 화면을 여는 까닭: 입력칸 글 그대로(「#이름 …」). 프로젝트 방 머리 입력칸은 projectId·name 을 주고 text 는 시킬 글만.
+ */
+export type DispatchOpen = { dispatch: true; text: string; context: AskContext; projectId?: string; name?: string };
 
 /** 지금 화면 → 대화 맥락 */
 export const askContext = (r: Route): AskContext => ({ tab: tabOf(r), screen: screenOf(r) });
@@ -31,10 +42,27 @@ export function openChatSheet(detail: ChatSheetOpen, target: EventTarget | null 
   return detail;
 }
 
-/** 입력칸에서 보내기: 빈 글이면 아무것도 안 하고 null, 아니면 글(앞뒤 빈칸 뺌)과 지금 맥락으로 시트를 연다 */
-export function sendAsk(text: string, route: Route, target: EventTarget | null = defaultTarget()): ChatSheetOpen | null {
+/** 시키기 화면 열림 이벤트를 낸다 */
+export function openDispatch(detail: DispatchOpen, target: EventTarget | null = defaultTarget()): DispatchOpen {
+  target?.dispatchEvent(new CustomEvent<DispatchOpen>(DISPATCH_EVENT, { detail }));
+  return detail;
+}
+
+/** 시키기 화면 열림 이벤트를 듣는다(끄는 함수를 돌려준다) */
+export function onDispatch(fn: (d: DispatchOpen) => void, target: EventTarget | null = defaultTarget()): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<DispatchOpen>).detail);
+  target?.addEventListener(DISPATCH_EVENT, h);
+  return () => target?.removeEventListener(DISPATCH_EVENT, h);
+}
+
+/**
+ * 입력칸에서 보내기: 빈 글이면 아무것도 안 하고 null. 「#이름 …」 이면 시키기 화면(DISPATCH_EVENT), 아니면 글(앞뒤 빈칸 뺌)과
+ * 지금 맥락으로 대화 시트를 연다.
+ */
+export function sendAsk(text: string, route: Route, target: EventTarget | null = defaultTarget()): ChatSheetOpen | DispatchOpen | null {
   const t = text.trim();
   if (!t) return null;
+  if (isDispatchText(t)) return openDispatch({ dispatch: true, text: t, context: askContext(route) }, target);
   return openChatSheet({ text: t, context: askContext(route) }, target);
 }
 

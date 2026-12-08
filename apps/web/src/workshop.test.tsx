@@ -11,7 +11,7 @@ import { ocTabView } from "./cc-screen/oc-tab.tsx";
 import { sessionUsageRows } from "./cc-screen/session-usage-tab.tsx";
 import { isDeep, parseHash, sessionHash, tabOf } from "./nav.ts";
 import { SideNav, sideNavOf } from "./side-nav.tsx";
-import { workshopBare, WorkshopList, workshopPane, WorkshopScreen, type WorkshopActions, type WorkshopData, type WorkshopPane } from "./workshop.tsx";
+import { workshopBare, WorkshopList, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData, type WorkshopPane } from "./workshop.tsx";
 
 const now = Date.parse("2026-10-21T01:05:00Z");
 const host = { name: "mbp", connected: true } as CcHost;
@@ -66,7 +66,7 @@ const frame = (hash: string, o: Partial<FrameProps> = {}) => {
       onBack={() => {}}
       onError={() => {}}
       bare={workshopBare(p, wide)}
-      sideList={p ? <WorkshopList pane={p} data={data()} now={now} act={act} /> : undefined}
+      sideList={p ? workshopSideList({ pane: p, data: data(), now, act, tasks }) : undefined}
       {...o}
     >
       {p ? <WorkshopScreen pane={p} wide={wide} data={data()} now={now} refreshKey={0} tasks={tasks} onBack={() => {}} act={act} /> : undefined}
@@ -132,12 +132,25 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
 });
 
 describe("작업실 칸 화면", () => {
-  it("작업실 첫 화면(#/workshop/projects — U42b 전까지)과 폰 세션 첫 자리는 세션 목록이 화면 전체", () => {
-    for (const [h, wide] of [["#/workshop/projects", true], ["#/workshop/sessions", false]] as const) {
-      const html = frame(h, { wide });
-      expect(html, h).toContain('class="snav snav--workshop snav--page"');
-      expect(html, h).toContain("snav__grp--active");
+  it("폰 세션 첫 자리는 세션 목록이 화면 전체", () => {
+    const html = frame("#/workshop/sessions", { wide: false });
+    expect(html).toContain('class="snav snav--workshop snav--page"');
+    expect(html).toContain("snav__grp--active");
+  });
+  it("작업실 첫 화면(#/workshop/projects)은 프로젝트 목록이 화면 전체(U42b — 세션 목록 아님)", () => {
+    for (const wide of [true, false]) {
+      const html = frame("#/workshop/projects", { wide });
+      expect(html).toContain('aria-label="프로젝트 목록"');
+      expect(html).not.toContain("snav__grp--active");
     }
+  });
+  it("프로젝트 방(#/workshop/projects/<id>): 넓은 화면은 왼쪽 옆 목록에 프로젝트 목록이 늘 있고, 머리 이름은 「프로젝트」", () => {
+    const h = frame("#/workshop/projects/p1");
+    expect(h).toContain('aria-label="작업실 목록"');
+    expect(h).toContain("proj-list proj-list--compact");
+    expect(h).not.toContain("snav__grp--active");
+    expect(screenTitle(parseHash("#/workshop/projects/p1").route)).toBe("프로젝트");
+    expect(isDeep(parseHash("#/workshop/projects/p1").route)).toBe(true);
   });
   it("넓은 화면 승인함·사용량은 세션 화면 틀(CcScreen) 안", () => {
     expect(frame("#/workshop/approvals")).toContain("ccs-inbox");
