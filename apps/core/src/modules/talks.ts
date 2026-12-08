@@ -1,7 +1,7 @@
 // 들은 것 대화 정리 모듈(U14): listen 읽기 도구를 비서 레지스트리에 넣고, 대화 정리(TalkSummarizer·InsightsService)와 /api/insights 를 붙인다.
 // 저절로 정리(TalkAutoSummary)는 모델을 부르므로 background(OTTO_BACKGROUND=off 면 안 돎). Claude 토큰이 없으면 요약기는 모델 없음(보기만).
 // 「할 일로 올리기」는 google 서비스의 proposeTask(승인 카드 — 늘 pending)를 쓴다 → agent·google 모듈 뒤.
-// 안경 둘레 글(소리·머문 곳·노래)은 안경 서비스(U14b)가 setSurroundings 로 달아 준다. talk-cards 는 옮기지 않았다(U27 후보함).
+// 안경 둘레 글(소리·머문 곳·노래)은 안경 서비스(U14b)가 setSurroundings 로 달아 준다. talk-cards 는 옮기지 않았다 — 정리가 저장되면(g2.talk_summarized) 후보함 모듈(U27 modules/candidates.ts)이 할 일·약속·기록 후보를 넣는다.
 // 요약 보관 기한 지우기(모모 glance.sweep)는 glance 를 다시 짜는 U35a 에서 붙인다.
 import { Hono } from "hono";
 import { askOnce } from "../agent/ask.ts";

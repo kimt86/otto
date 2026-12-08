@@ -5,6 +5,7 @@ import { accountsModule } from "./accounts.ts";
 import { agentModule } from "./agent.ts";
 import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
+import { candidatesModule } from "./candidates.ts";
 import { ccModule } from "./cc.ts";
 import { customAppsModule } from "./custom-apps.ts";
 import { g2Module } from "./g2.ts";
@@ -45,6 +46,9 @@ export const MODULES: OttoModule[] = [
   recordsModule,
   // 할 일 core(U21) — 할 일 저장소·/api/todos·도구 묶음 todos(쓰기는 승인 서비스). projects 표·서비스를 쓰므로 projects 뒤
   todosModule,
+  // 후보함 + 들은 것 개편(U27) — 대화 정리 후보 → 후보함, 회의록 권함·회의 끝 프로젝트 권하기. todos·g2 서비스를 쓰므로 둘 뒤.
+  // 정리 → 후보는 버스 구독(setup), 회의 알아채기는 background(OTTO_BACKGROUND=off 면 안 붙음)
+  candidatesModule,
   // 기록 core 2(U23) — 운동(레지스트리에 더함·세트·주 횟수·/ingest/health)과 직접 만드는 앱. records 서비스를 쓰므로 그 뒤
   workoutModule,
   customAppsModule,

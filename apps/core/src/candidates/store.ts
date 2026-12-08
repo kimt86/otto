@@ -1,0 +1,319 @@
+// 후보함(U27, frame 들은 것 회의 1·2, docs/migration.md §3.4) — 표 candidates(v33).
+// 대화 정리(talk-insights)에서 나온 할 일·약속·기록 후보를 나오자마자 pending 으로 넣는다(모모 talk-cards 의 승인 카드 보내기를 대신).
+// - 넣기(accept): todo → 할 일(회의의 프로젝트를 물려받음), promise → 날짜 붙은 할 일(정리가 준 날짜 → 글의 날짜 말 → 오늘),
+//   record → 한 줄 갈라 넣기(U28 이 setRecordSink 로 단다 — 없으면 unavailable). 넣은 후보는 accepted, 만든 할 일 번호는 todo_id.
+// - 버리기(drop) → dropped. 넣기·버리기는 pending 에서만(두 번 누르면 conflict).
+// - talk_ref = 「talk:<묶음 첫 대화 번호>」. 같은 묶음·종류·글은 한 줄(다시 정리해도 늘지 않음 — 부분 UNIQUE).
+// 감사 로그에는 글을 넣지 않고 종류·번호만. 날짜는 한국 날짜(Asia/Seoul).
+import type { Repo } from "../db/repo.ts";
+import type { EventBus } from "../events/bus.ts";
+import { findWhen } from "../g2/schedule.ts";
+import { readInsights, type TalkInsights } from "../talk-insights.ts";
+import { kstDate, type Todo, type TodoStore } from "../todos/store.ts";
+
+export const CANDIDATE_KINDS = ["todo", "promise", "record"] as const;
+export type CandidateKind = (typeof CANDIDATE_KINDS)[number];
+export type CandidateStatus = "pending" | "accepted" | "dropped";
+/** 후보 글 길이(할 일 제목 상한과 같음) */
+export const CANDIDATE_TEXT_MAX = 300;
+
+export interface CandidateTalk {
+  /** 묶음 첫 대화 번호(/api/insights/talks/:id) */
+  id: number;
+  startedAt: string;
+  /** 정리 제목(없으면 요약 앞부분) — 「어느 대화에서 나왔나」 한 줄 */
+  title: string | null;
+}
+
+export interface Candidate {
+  id: number;
+  kind: CandidateKind;
+  text: string;
+  dueDate: string | null;
+  dueTime: string | null;
+  talkRef: string | null;
+  talk: CandidateTalk | null;
+  projectId: string | null;
+  projectName: string | null;
+  status: CandidateStatus;
+  todoId: number | null;
+  recordLineId: number | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export class CandidateError extends Error {
+  readonly code: "not_found" | "invalid" | "conflict" | "unavailable";
+  constructor(code: CandidateError["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** kind=record 넣기(U28 한 줄 갈라 넣기가 단다). 만든 record_lines 번호를 돌려준다 */
+export type RecordSink = (text: string, o: { candidateId: number; actor: string }) => { lineId: number } | Promise<{ lineId: number }>;
+
+interface Row {
+  id: number;
+  kind: CandidateKind;
+  text: string;
+  due_date: string | null;
+  due_time: string | null;
+  talk_ref: string | null;
+  project_id: string | null;
+  project_name: string | null;
+  status: CandidateStatus;
+  todo_id: number | null;
+  record_line_id: number | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
+const SELECT = "SELECT c.*, p.name AS project_name FROM candidates c LEFT JOIN projects p ON p.id = c.project_id";
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const talkRefOf = (groupId: number) => `talk:${groupId}`;
+export function groupOfRef(ref: string | null): number | null {
+  const m = ref ? /^talk:(\d+)$/.exec(ref) : null;
+  return m ? Number(m[1]) : null;
+}
+
+const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, CANDIDATE_TEXT_MAX);
+const okDate = (d: string | null | undefined) => (d && DATE_RE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) ? d : null);
+const okTime = (t: string | null | undefined) => (t && TIME_RE.test(t) ? t : null);
+
+/**
+ * 후보 글의 날짜 말(「금요일에 자료 보내기」, 「다음 주 월요일 3시」, 「12월 20일까지」) → 한국 날짜·시각. base 는 말한 때(ms).
+ * 일정 확인 힌트와 같은 풀이(g2/schedule.ts findWhen). 지난 날·애매한 말(오늘이 그 요일인데 요일만)·날짜 말 없음은 null.
+ * 「오늘」만 말해 애매(시각 없음)로 빠진 것은 오늘로 본다.
+ */
+export function whenFromText(text: string, base: number): { date: string; time: string | null } | null {
+  const w = findWhen(text, base);
+  if (!w) return null;
+  if (w.ok) return { date: w.date, time: w.time };
+  if (w.reason === "vague" && w.date === kstDate(base)) return { date: w.date, time: null };
+  return null;
+}
+
+/** 정리 → 후보 줄들(할 일은 안경 주인 것만 — parseInsights 가 이미 거름, 약속은 일정 후보, 기록은 나날로그 재료) */
+export function candidatesFromInsights(ins: TalkInsights): { kind: CandidateKind; text: string; dueDate: string | null; dueTime: string | null }[] {
+  const out: { kind: CandidateKind; text: string; dueDate: string | null; dueTime: string | null }[] = [];
+  for (const t of ins.todos) if (t.who === "me" && t.text.trim()) out.push({ kind: "todo", text: clip(t.text), dueDate: okDate(t.due), dueTime: okTime(t.time ?? null) });
+  for (const e of ins.events ?? []) if (e.text.trim()) out.push({ kind: "promise", text: clip(e.text), dueDate: okDate(e.date), dueTime: okTime(e.time) });
+  for (const n of ins.nanalog ?? []) if (n.text.trim()) out.push({ kind: "record", text: clip(n.text), dueDate: null, dueTime: null });
+  return out;
+}
+
+export interface CandidateStoreDeps {
+  repo: Repo;
+  todos: TodoStore;
+  bus?: EventBus;
+  now?: () => number;
+}
+
+export class CandidateStore {
+  private readonly repo: Repo;
+  private readonly todos: TodoStore;
+  private readonly bus: EventBus | undefined;
+  private readonly now: () => number;
+  private recordSink: RecordSink | null = null;
+
+  constructor(d: CandidateStoreDeps) {
+    this.repo = d.repo;
+    this.todos = d.todos;
+    this.bus = d.bus;
+    this.now = d.now ?? Date.now;
+  }
+
+  private get db() {
+    return this.repo.db;
+  }
+
+  /** U28 한 줄 갈라 넣기가 kind=record 넣기를 단다 */
+  setRecordSink(s: RecordSink | null): void {
+    this.recordSink = s;
+  }
+
+  private talkOf(ref: string | null): CandidateTalk | null {
+    const g = groupOfRef(ref);
+    if (g === null) return null;
+    const r = this.db.prepare("SELECT first_conversation_id AS id, started_at, summary, insights FROM listen_talk_summaries WHERE first_conversation_id = ?").get(g) as
+      | { id: number; started_at: string; summary: string | null; insights: string | null }
+      | undefined;
+    if (!r) {
+      const c = this.repo.getConversation(g);
+      return c ? { id: g, startedAt: c.startedAt, title: null } : null;
+    }
+    const title = readInsights(r.insights)?.title || (r.summary ? r.summary.slice(0, 40) : null);
+    return { id: r.id, startedAt: r.started_at, title: title || null };
+  }
+
+  private view(r: Row): Candidate {
+    return {
+      id: r.id,
+      kind: r.kind,
+      text: r.text,
+      dueDate: r.due_date,
+      dueTime: r.due_time,
+      talkRef: r.talk_ref,
+      talk: this.talkOf(r.talk_ref),
+      projectId: r.project_id,
+      projectName: r.project_name,
+      status: r.status,
+      todoId: r.todo_id,
+      recordLineId: r.record_line_id,
+      createdAt: r.created_at,
+      decidedAt: r.decided_at,
+    };
+  }
+
+  get(id: number): Candidate | null {
+    const r = this.db.prepare(`${SELECT} WHERE c.id = ?`).get(id) as Row | undefined;
+    return r ? this.view(r) : null;
+  }
+
+  private must(id: number): Candidate {
+    const c = this.get(id);
+    if (!c) throw new CandidateError("not_found", `없는 후보: ${id}`);
+    return c;
+  }
+
+  /** 목록(기본 pending, 새것 먼저). talk 를 주면 그 대화 묶음 것만 */
+  list(o: { status?: CandidateStatus | "all"; talk?: number; limit?: number } = {}): Candidate[] {
+    const where: string[] = [];
+    const vals: (string | number)[] = [];
+    const status = o.status ?? "pending";
+    if (status !== "all") {
+      where.push("c.status = ?");
+      vals.push(status);
+    }
+    if (o.talk !== undefined) {
+      where.push("c.talk_ref = ?");
+      vals.push(talkRefOf(o.talk));
+    }
+    const limit = Math.min(Math.max(1, o.limit ?? 200), 1000);
+    const rows = this.db.prepare(`${SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY c.created_at DESC, c.id DESC LIMIT ?`).all(...vals, limit) as unknown as Row[];
+    return rows.map((r) => this.view(r));
+  }
+
+  pendingCount(): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM candidates WHERE status = 'pending'").get() as { n: number }).n;
+  }
+
+  private changed(actor: string, op: string, id: number, detail: Record<string, unknown> = {}): void {
+    this.repo.audit(actor, `candidates.${op}`, `candidate:${id}`, { id, ...detail });
+    this.bus?.publish("candidates.changed", { id, op, pending: this.pendingCount() });
+  }
+
+  /** 대화 묶음(또는 회의)에 고른 프로젝트 — 정리 줄이 먼저, 없으면 회의 기록 */
+  projectOfTalk(groupId: number): string | null {
+    const s = this.db.prepare("SELECT project_id FROM listen_talk_summaries WHERE first_conversation_id = ?").get(groupId) as { project_id: string | null } | undefined;
+    if (s?.project_id) return s.project_id;
+    const m = this.db.prepare("SELECT project_id FROM listen_meetings WHERE group_id = ?").get(groupId) as { project_id: string | null } | undefined;
+    return m?.project_id ?? null;
+  }
+
+  private liveProject(id: string | null): string | null {
+    return id && this.db.prepare("SELECT 1 FROM projects WHERE id = ?").get(id) ? id : null;
+  }
+
+  /** 후보 하나 넣기(pending). 같은 talk_ref·종류·글이 이미 있으면 그 줄(created false) */
+  add(
+    input: { kind: CandidateKind; text: string; dueDate?: string | null | undefined; dueTime?: string | null | undefined; talkRef?: string | null | undefined; projectId?: string | null | undefined },
+    actor = "otto",
+  ): { candidate: Candidate; created: boolean } {
+    if (!CANDIDATE_KINDS.includes(input.kind)) throw new CandidateError("invalid", `kind 는 ${CANDIDATE_KINDS.join("·")}`);
+    const text = typeof input.text === "string" ? clip(input.text) : "";
+    if (!text) throw new CandidateError("invalid", "후보 글이 없어요");
+    if (input.dueDate != null && !okDate(input.dueDate)) throw new CandidateError("invalid", "dueDate 는 YYYY-MM-DD");
+    if (input.dueTime != null && !okTime(input.dueTime)) throw new CandidateError("invalid", "dueTime 은 HH:MM");
+    const talkRef = input.talkRef?.trim() || null;
+    if (input.projectId != null && !this.liveProject(input.projectId)) throw new CandidateError("invalid", `없는 프로젝트: ${input.projectId}`);
+    if (talkRef) {
+      const same = this.db.prepare("SELECT id FROM candidates WHERE talk_ref = ? AND kind = ? AND text = ?").get(talkRef, input.kind, text) as { id: number } | undefined;
+      if (same) return { candidate: this.get(same.id)!, created: false };
+    }
+    const g = groupOfRef(talkRef);
+    const projectId = input.projectId ?? (g !== null ? this.liveProject(this.projectOfTalk(g)) : null);
+    const at = new Date(this.now()).toISOString();
+    const r = this.db
+      .prepare("INSERT INTO candidates (kind, text, due_date, due_time, talk_ref, project_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)")
+      .run(input.kind, text, input.dueDate ?? null, input.dueTime ?? null, talkRef, projectId, at);
+    const id = Number(r.lastInsertRowid);
+    this.changed(actor, "added", id, { kind: input.kind, talk: talkRef });
+    return { candidate: this.get(id)!, created: true };
+  }
+
+  /**
+   * 대화 정리가 저장되면(버스 g2.talk_summarized) 그 묶음의 정리에서 후보를 넣는다 — 새로 만든 후보들.
+   * 정리가 없거나 못 읽으면 빈 목록. 같은 묶음을 다시 정리해도 같은 글은 다시 안 넣는다.
+   */
+  ingestTalk(groupId: number): Candidate[] {
+    const r = this.db.prepare("SELECT insights FROM listen_talk_summaries WHERE first_conversation_id = ?").get(groupId) as { insights: string | null } | undefined;
+    const ins = readInsights(r?.insights ?? null);
+    if (!ins) return [];
+    return this.ingestInsights(groupId, ins);
+  }
+
+  ingestInsights(groupId: number, ins: TalkInsights): Candidate[] {
+    const out: Candidate[] = [];
+    for (const c of candidatesFromInsights(ins)) {
+      const r = this.add({ ...c, talkRef: talkRefOf(groupId) });
+      if (r.created) out.push(r.candidate);
+    }
+    return out;
+  }
+
+  /** 대화 묶음에 프로젝트를 고르면 그 묶음의 기다리는 후보도 그 프로젝트로 — 바꾼 수 */
+  setTalkProject(groupId: number, projectId: string | null): number {
+    return Number(this.db.prepare("UPDATE candidates SET project_id = ? WHERE talk_ref = ? AND status = 'pending'").run(projectId, talkRefOf(groupId)).changes);
+  }
+
+  /** 말한 때(대화 시작) — 글의 날짜 말 풀이 기준. 대화가 없으면 지금 */
+  private saidAt(c: Candidate): number {
+    const t = c.talk ? Date.parse(c.talk.startedAt) : NaN;
+    return Number.isNaN(t) ? this.now() : t;
+  }
+
+  /** 넣기. todo·promise 는 할 일을 만들고(source candidate, source_ref candidate:<id>), record 는 한 줄 갈라 넣기로 */
+  async accept(id: number, actor = "me"): Promise<{ candidate: Candidate; todo: Todo | null; recordLineId: number | null }> {
+    const c = this.must(id);
+    if (c.status !== "pending") throw new CandidateError("conflict", `이미 ${c.status === "accepted" ? "넣은" : "버린"} 후보예요`);
+    const g = groupOfRef(c.talkRef);
+    const projectId = this.liveProject(c.projectId ?? (g !== null ? this.projectOfTalk(g) : null));
+    const at = new Date(this.now()).toISOString();
+    if (c.kind === "record") {
+      if (!this.recordSink) throw new CandidateError("unavailable", "기록 후보 넣기는 아직 연결되지 않았어요(한 줄 갈라 넣기)");
+      const { lineId } = await this.recordSink(c.text, { candidateId: id, actor });
+      const done = this.db.prepare("UPDATE candidates SET status = 'accepted', record_line_id = ?, decided_at = ? WHERE id = ? AND status = 'pending'").run(lineId, at, id);
+      if (done.changes !== 1) throw new CandidateError("conflict", "그 사이 바뀐 후보예요");
+      this.changed(actor, "accepted", id, { kind: c.kind, recordLineId: lineId });
+      return { candidate: this.get(id)!, todo: null, recordLineId: lineId };
+    }
+    let dueDate = c.dueDate;
+    let dueTime = c.dueTime;
+    if (c.kind === "promise" && !dueDate) {
+      const w = whenFromText(c.text, this.saidAt(c));
+      dueDate = w?.date ?? this.todos.today();
+      dueTime = dueTime ?? w?.time ?? null;
+    }
+    const notes = c.talk ? `대화 ${c.talk.title ? `「${c.talk.title}」 ` : ""}${kstDate(Date.parse(c.talk.startedAt))} 에서 나온 ${c.kind === "promise" ? "약속" : "할 일"}` : "";
+    const { todo } = this.todos.create(
+      { title: c.text, notes, dueDate, dueTime: dueDate ? dueTime : null, projectId },
+      { actor, source: "candidate", sourceRef: `candidate:${id}` },
+    );
+    this.db.prepare("UPDATE candidates SET status = 'accepted', todo_id = ?, project_id = ?, decided_at = ? WHERE id = ?").run(todo.id, projectId, at, id);
+    this.changed(actor, "accepted", id, { kind: c.kind, todoId: todo.id });
+    return { candidate: this.get(id)!, todo, recordLineId: null };
+  }
+
+  /** 버리기 */
+  drop(id: number, actor = "me"): Candidate {
+    const c = this.must(id);
+    if (c.status !== "pending") throw new CandidateError("conflict", `이미 ${c.status === "accepted" ? "넣은" : "버린"} 후보예요`);
+    this.db.prepare("UPDATE candidates SET status = 'dropped', decided_at = ? WHERE id = ?").run(new Date(this.now()).toISOString(), id);
+    this.changed(actor, "dropped", id, { kind: c.kind });
+    return this.get(id)!;
+  }
+}
