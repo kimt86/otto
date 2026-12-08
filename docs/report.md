@@ -1,6 +1,6 @@
 # OTTO 구현 보고서 (2026-12-08)
 
-**결론: 구현 단위 67개(U 계열·F1~F3 고침·G1-2~G1-7·G2-1·G2-2·G3-1~G3-3 포함)가 모두 master 에 들어갔고, 전체 시험 4,107개와 typecheck 가 통과했다. 모모 소스 882개 중 옮김 756·안 옮김 126·빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
+**결론: 구현 단위 68개(U 계열·F1~F3 고침·G1-2~G1-7·G2-1·G2-2·G3-1~G3-3·G4-1 포함)가 모두 master 에 들어갔고, 전체 시험 4,113개와 typecheck 가 통과했다. 모모 소스 882개 중 옮김 756·안 옮김 126·빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
 
 ## 1. 만든 것(탭·기능별)
 - 앱 틀: 5탭 `#/today · #/plan · #/records · #/workshop · #/heard`, 설정 `#/settings`, 모든 탭 아래 입력칸 → 대화 시트 — apps/web/src/nav.ts·ask-bar.tsx·chat-sheet.tsx.
@@ -22,7 +22,7 @@
 - 새로 만든 것: 계획 층·목표·세는 법·인터뷰·돌아보기, OTTO 할 일(원본 OTTO DB), 프로젝트 1급, 후보함, 기록 DB 원본(나날로그 대체), 한 줄 갈라 넣기, 「오토야」 명령, 리듬·알림, 5탭 틀, 가져오기·이어받기 스크립트 — §3.
 
 ## 3. 시험 결과(2026-12-08 실행값)
-`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,107 통과:
+`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,113 통과:
 | 패키지 | 시험 수 |
 |---|---|
 | apps/core | 1,851 (181 파일) |
@@ -37,6 +37,7 @@
 - `node scripts/check-secrets.mjs`: 비밀값 의심 없음. `node scripts/cutover/momo-coverage.mjs`: 옮김 756(경로 749·이름 7)·안 옮김 126·빠짐 0.
 - `node scripts/cutover/dry-run.mjs --ports 28850,28851,28852`: 통과(/api/today·plan·records/ledger·projects·records/apps·todos 모두 200, 바깥 네트워크 0건, 끈 뒤 LISTEN 없음).
 - 열린 화면 다시 읽기(G3-2): §4 직접 띄우기 줄을 포트 28810~28812 로 돌리고 headless Chrome(420px, 디버그 포트 28815)으로 오늘 탭을 연 채 POST /api/commands 「오토야 우유 사기 할 일 추가」 → 0.6초, 계획 탭에서 POST /api/plan/goals → 0.5초, 가계부에서 POST /api/records/line 「간식 3,300원」 → 0.5초 안에 화면에 보였다(끈 뒤 LISTEN 없음).
+- 앞날 할 일 보기(G4-1): §4 직접 띄우기 줄을 포트 28800~28802 로 돌리고 headless Chrome(420px, 디버그 포트 28805)으로, POST /api/todos 마감 내일 14:00 뒤 오늘 탭의 「다가오는 할 일」을 펼치면 그 줄이 보이고 눌러 편집 시트가 열렸다(끈 뒤 LISTEN 없음).
 - 시험은 합성 자료만 썼고 모모 데이터는 쓰지 않았다. 실제 기기(iOS 푸시 단추, 안경)·실제 Google·실제 모모 DB 로는 아직 시험하지 않았다.
 
 ## 4. 로컬에서 띄워 보는 법(시험 포트 28850~28859)

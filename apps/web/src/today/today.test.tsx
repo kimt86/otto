@@ -9,7 +9,7 @@ import { parseHash } from "../nav.ts";
 import { todayApi, type BoardProject, type TodayStrip, type TodayView } from "./today-api.ts";
 import { levelKey, projectKey, stripSwapTarget, toggleOpen, TODAY_PARTS, withoutCandidates } from "./today-model.ts";
 import { rememberToday, TodayBody, todayActions, todayLive, todayLoader, TodayScreen, type TodayActions } from "./today-view.tsx";
-import { CAND_KEY, DONE_KEY, emptyPane, todoActions, type TodoPane } from "./todo-view.tsx";
+import { CAND_KEY, DONE_KEY, UPCOMING_KEY, emptyPane, todoActions, type TodoPane } from "./todo-view.tsx";
 import type { Todo } from "./todos-api.ts";
 import { relayData, type DataEvent } from "../live-data.ts";
 import { manualTimers } from "../test-timers.ts";
@@ -423,6 +423,7 @@ describe("열린 오늘 화면이 core 변경 이벤트에 다시 읽기(G3-2)",
       suggest: vi.fn(),
       options: vi.fn(),
       finished: vi.fn(async () => ({ todos: [fakeTodo(3, "가짜 끝낸 일")] })),
+      open: vi.fn(async () => ({ todos: [{ ...fakeTodo(4, "가짜 앞날 일"), status: "open" as const, dueDate: "2026-12-10" }, fakeTodo(5, "가짜 날짜 없음")].map((x) => (x.id === 5 ? { ...x, status: "open" as const } : x)) })),
     };
     const cands = { pending: vi.fn(async () => ({ candidates: [], pending: 0 })), accept: vi.fn(), drop: vi.fn() };
     const st = { view: view(), pane: emptyPane() as TodoPane, open: new Set(o.open ?? []) };
@@ -455,7 +456,7 @@ describe("열린 오늘 화면이 core 변경 이벤트에 다시 읽기(G3-2)",
   });
 
   it("「오토야」 명령 하나가 낸 이벤트 여럿(todos.changed·command.run·candidates.changed)은 묶여 한 번, 지난 할 일·후보함이 펼쳐 있으면 그것도", async () => {
-    const s = screen({ open: [CAND_KEY, DONE_KEY] });
+    const s = screen({ open: [CAND_KEY, DONE_KEY, UPCOMING_KEY] });
     s.send("todos.changed");
     s.send("command.run", { status: "done" });
     s.send("candidates.changed");
@@ -466,6 +467,8 @@ describe("열린 오늘 화면이 core 변경 이벤트에 다시 읽기(G3-2)",
     await settle();
     expect(s.api.today).toHaveBeenCalledTimes(1);
     expect(s.todos.finished).toHaveBeenCalledTimes(1);
+    expect(s.todos.open).toHaveBeenCalledTimes(1);
+    expect(s.st.pane.upcoming?.map((x) => x.title)).toEqual(["가짜 앞날 일"]);
     expect(s.cands.pending).toHaveBeenCalledTimes(1);
     expect(s.st.pane.done?.map((x) => x.title)).toEqual(["가짜 끝낸 일"]);
   });
@@ -476,6 +479,7 @@ describe("열린 오늘 화면이 core 변경 이벤트에 다시 읽기(G3-2)",
     s.t.flush();
     await settle();
     expect(s.todos.finished).not.toHaveBeenCalled();
+    expect(s.todos.open).not.toHaveBeenCalled();
     expect(s.cands.pending).not.toHaveBeenCalled();
   });
 

@@ -29,6 +29,9 @@ import {
   WEEKDAY_ORDER,
   withCreated,
   withDone,
+  upcomingMeta,
+  upcomingOf,
+  withUpcoming,
   withUpdated,
   type RepeatKind,
   type TodoDraft,
@@ -36,8 +39,9 @@ import {
 import { todosApi, type Todo, type TodoOptions, type TodosApi, type TodoSuggestion } from "./todos-api.ts";
 import "./todos.css";
 
-/** 펼침 열쇠: 후보함 · 지난 할 일 */
+/** 펼침 열쇠: 후보함 · 다가오는 할 일 · 지난 할 일 */
 export const CAND_KEY = "todo:candidates";
+export const UPCOMING_KEY = "todo:upcoming";
 export const DONE_KEY = "todo:done";
 
 export interface TodoEditing {
@@ -53,6 +57,8 @@ export interface TodoPane {
   /** 후보함(펼치기 전·받는 중 null) */
   cands: Candidate[] | null;
   candBusy: number | null;
+  /** 다가오는 할 일: 마감이 오늘 다음인 열린 것, 날짜 오름차순(펼치기 전·받는 중 null) */
+  upcoming: Todo[] | null;
   /** 지난 할 일(펼치기 전·받는 중 null) */
   done: Todo[] | null;
   /** 줄 아래 권함 줄: 할 일 번호 → 보일 권함 */
@@ -62,7 +68,7 @@ export interface TodoPane {
   busy: number | "add" | null;
 }
 
-export const emptyPane = (): TodoPane => ({ cands: null, candBusy: null, done: null, suggests: {}, editing: null, busy: null });
+export const emptyPane = (): TodoPane => ({ cands: null, candBusy: null, upcoming: null, done: null, suggests: {}, editing: null, busy: null });
 
 // ── 단추 일 ─────────────────────────────
 
@@ -78,6 +84,7 @@ export interface TodoActions {
   dismiss(todoId: number): void;
   loadCandidates(): Promise<void>;
   loadDone(): Promise<void>;
+  loadUpcoming(): Promise<void>;
   cand: CandidateActions;
 }
 
@@ -87,7 +94,7 @@ type ViewFn = (f: (v: TodayView) => TodayView) => void;
 const withoutSuggestion = (xs: TodoSuggestion[] | undefined, s: TodoSuggestion) => (xs ?? []).filter((x) => !(x.kind === s.kind && x.id === s.id));
 
 export function todoActions(
-  a: Pick<TodosApi, "create" | "get" | "update" | "done" | "reopen" | "link" | "suggest" | "finished" | "options">,
+  a: Pick<TodosApi, "create" | "get" | "update" | "done" | "reopen" | "link" | "suggest" | "finished" | "open" | "options">,
   c: Pick<CandidatesApi, "pending" | "accept" | "drop">,
   o: { view: ViewFn; pane: PaneFn; reload: () => void; onError: (e: unknown) => void; date: () => string },
 ): TodoActions {
@@ -123,7 +130,8 @@ export function todoActions(
         o.view((v) => withDone(v, id, r.next));
         o.pane((p) => {
           const { [id]: _gone, ...suggests } = p.suggests;
-          return { ...p, done: prependDone(p.done, r.todo), suggests };
+          const upcoming = withUpcoming(p.upcoming, r.todo, o.date());
+          return { ...p, upcoming: r.next ? withUpcoming(upcoming, r.next, o.date()) : upcoming, done: prependDone(p.done, r.todo), suggests };
         });
         o.reload();
       } catch (e) {
@@ -136,7 +144,7 @@ export function todoActions(
       try {
         const r = await a.reopen(id);
         o.view((v) => withUpdated(v, r.todo));
-        o.pane((p) => ({ ...p, done: (p.done ?? []).filter((x) => x.id !== id) }));
+        o.pane((p) => ({ ...p, upcoming: withUpcoming(p.upcoming, r.todo, o.date()), done: (p.done ?? []).filter((x) => x.id !== id) }));
         o.reload();
       } catch (e) {
         fail(e);
@@ -158,7 +166,7 @@ export function todoActions(
       try {
         const r = await a.update(t.id, patch);
         o.view((v) => withUpdated(v, r.todo));
-        o.pane((p) => ({ ...p, editing: null }));
+        o.pane((p) => ({ ...p, upcoming: withUpcoming(p.upcoming, r.todo, o.date()), editing: null }));
         o.reload();
       } catch (e) {
         fail(e);
@@ -176,6 +184,7 @@ export function todoActions(
           const { [todoId]: _old, ...rest } = p.suggests;
           return {
             ...p,
+            upcoming: withUpcoming(p.upcoming, r.todo, o.date()),
             suggests: left.length ? { ...rest, [todoId]: left } : rest,
             editing: p.editing?.todo.id === todoId ? { ...p.editing, todo: r.todo, suggest: withoutSuggestion(p.editing.suggest, s) } : p.editing,
           };
@@ -206,6 +215,15 @@ export function todoActions(
       try {
         const r = await a.finished();
         o.pane((p) => ({ ...p, done: r.todos }));
+      } catch (e) {
+        fail(e);
+      }
+    },
+    async loadUpcoming() {
+      try {
+        const r = await a.open();
+        const today = o.date();
+        o.pane((p) => ({ ...p, upcoming: upcomingOf(r.todos, today) }));
       } catch (e) {
         fail(e);
       }
@@ -272,6 +290,7 @@ export function TodoBlock({ v, date, open, pane, act, toggle }: { v: TodayLadder
   const cand = candidateLine(v.candidates);
   const candOpen = open.has(CAND_KEY);
   const doneOpen = open.has(DONE_KEY);
+  const upOpen = open.has(UPCOMING_KEY);
   return (
     <div className="today-todos" data-block="todos">
       <h2 className="today-sub">오늘 할 일</h2>
@@ -309,6 +328,12 @@ export function TodoBlock({ v, date, open, pane, act, toggle }: { v: TodayLadder
         </div>
       )}
       <AddLine act={act} busy={pane.busy === "add"} />
+      {/* 다가오는 할 일: 마감이 내일 이후인 열린 것(G4-1). 개수 배지 없음 — 누르면 view=open 을 받아 보인다 */}
+      <button type="button" className="today-line todo-done-line" data-block="upcoming" aria-expanded={upOpen} data-toggle={UPCOMING_KEY} onClick={() => toggle(UPCOMING_KEY)}>
+        <span>다가오는 할 일</span>
+        <Icon name={upOpen ? "chevronUp" : "chevronDown"} size={16} className="today-line__go" />
+      </button>
+      {upOpen && <UpcomingList items={pane.upcoming} busy={pane.busy} act={act} />}
       <button type="button" className="today-line todo-done-line" data-block="done" aria-expanded={doneOpen} data-toggle={DONE_KEY} onClick={() => toggle(DONE_KEY)}>
         <span>지난 할 일</span>
         <Icon name={doneOpen ? "chevronUp" : "chevronDown"} size={16} className="today-line__go" />
@@ -316,6 +341,28 @@ export function TodoBlock({ v, date, open, pane, act, toggle }: { v: TodayLadder
       {doneOpen && <DoneList items={pane.done} act={act} />}
       {pane.editing && <TodoEditSheet key={pane.editing.todo.id} editing={pane.editing} date={date} act={act} />}
     </div>
+  );
+}
+
+function UpcomingList({ items, busy, act }: { items: Todo[] | null; busy: TodoPane["busy"]; act: TodoActions }) {
+  if (!items) return <p className="today-muted todo-done__pad">다가오는 할 일을 불러오는 중…</p>;
+  if (!items.length) return <p className="today-muted todo-done__pad">다가오는 할 일이 없어요</p>;
+  return (
+    <ul className="today-todos__list todo-upcoming" data-block="upcoming-list">
+      {items.map((t) => (
+        <li key={t.id} className="today-todo" data-upcoming-todo={t.id}>
+          <div className="today-todo__row">
+            <button type="button" className="todo-check" aria-label={`${t.title} 끝냄`} title="끝냄" disabled={busy === t.id} data-done={t.id} onClick={() => void act.check(t.id)}>
+              <span className="todo-check__box" aria-hidden="true" />
+            </button>
+            <button type="button" className="today-todo__open" data-edit={t.id} onClick={() => void act.edit(t.id)}>
+              <span className="today-todo__title">{t.title}</span>
+              <small className="today-small">{upcomingMeta(t)}</small>
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
