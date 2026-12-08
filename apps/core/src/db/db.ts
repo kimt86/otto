@@ -1146,6 +1146,30 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX command_runs_recent ON command_runs(status, created_at);
   ALTER TABLE notifications ADD COLUMN actions_json TEXT;
   `,
+  // v37 — 주·월 돌아보기(U32, rhythm/review.ts, docs/migration.md §3.8·§4).
+  //   plan_reviews: (level, period_start) 한 줄. draft_json: OTTO 초안(한 것·못 한 것과 권하는 선택·다음 목표 제안·알게 된 것·
+  //   안 닿은 주/달 짚기·보관 권함). user_note: 사용자 한두 마디. decisions_json: 목표마다 고른 것({goalId: {choice, target?, nextId?}})과
+  //   저장한 알게 된 것. status draft·done.
+  //   goals.source: 그 목표가 어디서 왔나(NULL 직접 · carried 이어가기 · shrunk 줄이기), goals.from_goal_id: 앞 기간 목표.
+  // 되돌리기: DROP TABLE plan_reviews; ALTER TABLE goals DROP COLUMN from_goal_id; ALTER TABLE goals DROP COLUMN source; PRAGMA user_version = 36;
+  `
+  CREATE TABLE plan_reviews (
+    id             INTEGER PRIMARY KEY,
+    level          TEXT NOT NULL CHECK (level IN ('week', 'month')),
+    period_start   TEXT NOT NULL,
+    period_end     TEXT NOT NULL,
+    draft_json     TEXT NOT NULL DEFAULT '{}',
+    user_note      TEXT NOT NULL DEFAULT '',
+    decisions_json TEXT NOT NULL DEFAULT '{}',
+    status         TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'done')),
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    done_at        TEXT
+  );
+  CREATE UNIQUE INDEX plan_reviews_period ON plan_reviews(level, period_start);
+  ALTER TABLE goals ADD COLUMN source TEXT CHECK (source IS NULL OR source IN ('carried', 'shrunk'));
+  ALTER TABLE goals ADD COLUMN from_goal_id TEXT REFERENCES goals(id) ON DELETE SET NULL;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

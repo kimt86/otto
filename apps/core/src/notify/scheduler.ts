@@ -29,6 +29,8 @@ export class RhythmScheduler {
   private provider: DraftProvider;
   private readonly log: (m: string) => void;
   private running = false;
+  /** 한 차례마다 더 돌릴 일(U32 일정 전 준비 등) — 알림을 만든 뒤 flush 전에 */
+  private readonly tasks: { name: string; run: () => Promise<void> | void }[] = [];
 
   constructor(d: { repo: Repo; engine: NotificationEngine; provider: DraftProvider; todos: () => ReminderPort | undefined; log?: (m: string) => void }) {
     this.repo = d.repo;
@@ -50,6 +52,11 @@ export class RhythmScheduler {
     return this.provider;
   }
 
+  /** 한 차례마다 돌릴 일을 더한다(뒤 단위 — 일정 전 준비). 실패는 로그만 */
+  addTask(name: string, run: () => Promise<void> | void): void {
+    this.tasks.push({ name, run });
+  }
+
   /** 한 차례. 겹쳐 부르면(앞 차례가 초안을 기다리는 중) 건너뛴다 */
   async tick(): Promise<void> {
     if (this.running) return;
@@ -57,6 +64,13 @@ export class RhythmScheduler {
     try {
       for (const k of RHYTHM_KINDS) await this.rhythm(k);
       await this.reminders();
+      for (const t of this.tasks) {
+        try {
+          await t.run();
+        } catch (e) {
+          this.log(`${t.name} 실패: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
       await this.engine.flush();
     } finally {
       this.running = false;

@@ -85,7 +85,7 @@ export interface EveningMaterial {
   gaps: { app: string; label: string }[];
   /** 하루 상한을 넘어 이 정리로 미뤄진 권유 */
   deferred: { id: number; title: string; body: string }[];
-  /** 돌아보기 자리 — 일요일이면 week, 말일이면 month. draft 는 U32 가 채운다 */
+  /** 돌아보기 자리 — 일요일이면 week, 말일이면 month. draft 는 U32 돌아보기 요약({week?, month?} — id·못 이룬 목표 수·안 닿은 짚기·보관 권함 수·주소) */
   review: { slot: boolean; week: boolean; month: boolean; draft: unknown };
 }
 
@@ -156,6 +156,8 @@ export interface BriefingDeps {
   gaps?: ((day: string) => { app: string; label: string }[]) | undefined;
   /** 그날 정리로 미뤄진 권유(U30 engine.deferredFor) */
   deferred?: ((day: string) => { id: number; title: string; body: string }[]) | undefined;
+  /** 돌아보기 자리 초안 요약(U32 ReviewService.slotFor) — 일요일이면 주, 말일이면 달 */
+  review?: ((day: string, which: { week: boolean; month: boolean }) => unknown) | undefined;
   writer?: CoachWriter | null;
   log?: (m: string) => void;
 }
@@ -272,7 +274,7 @@ export class BriefingService implements DraftProvider {
       },
       gaps: settle(() => (this.d.gaps?.(day) ?? []).map((g) => ({ app: g.app, label: g.label })), []),
       deferred: settle(() => (this.d.deferred?.(day) ?? []).map((n) => ({ id: n.id, title: n.title, body: n.body })), []),
-      review: { slot: sunday || monthEnd, week: sunday, month: monthEnd, draft: null },
+      review: { slot: sunday || monthEnd, week: sunday, month: monthEnd, draft: sunday || monthEnd ? settle(() => this.d.review?.(day, { week: sunday, month: monthEnd }) ?? null, null) : null },
     };
   }
 

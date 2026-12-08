@@ -1,0 +1,543 @@
+// 주·월 돌아보기(U32, docs/migration.md §3.3·§3.8, docs/frame.md 「계획 탭 회의」, O-17·O-18).
+//  - OTTO 초안(규칙 글 — 모델 없음): 한 것(이룬 목표·끝낸 할 일·기록 수)·못 한 것(못 이룬 목표마다 권하는 선택 이어가기·줄이기·내려놓기)·
+//    다음 목표 제안·「알게 된 것」 1~2개·어느 위 목표에도 안 닿은 주/달 짚기·30일 조용한 프로젝트 보관 권함(월만).
+//  - 사용자: 한두 마디(finish note) + 못 이룬 목표마다 고르기(decide) → goals 상태(carried·shrunk·dropped)와 다음 기간 목표
+//    (이어가기 = 같은 문장·세는 법, 줄이기 = 줄인 목표값 — 출처 goals.source carried·shrunk, from_goal_id). 끝내면 이룬 목표는 done.
+//  - 「알게 된 것」 누르기 → memory_facts 한 줄(source_type plan_review, source_id <리뷰 id>:<열쇠>) — 두 번 눌러도 하나.
+//  - 저장: plan_reviews (level, period_start) 한 줄. 초안은 draft 인 동안 열 때마다 다시 만든다(고른 것·저장한 것은 decisions_json 에 남음).
+import { createHash } from "node:crypto";
+import type { Repo } from "../db/repo.ts";
+import { addDays, KST_MS } from "../notify/policy.ts";
+import type { CountMeasure, Measure, SourceId } from "../plan/measure.ts";
+import { LEVEL_LABEL, periodOf, type Level, type Period } from "../plan/period.ts";
+import type { Goal, GoalSource, GoalStatus, PlanStore } from "../plan/store.ts";
+
+export type ReviewLevel = "week" | "month";
+export const REVIEW_LEVELS: ReviewLevel[] = ["week", "month"];
+export type Choice = "carry" | "shrink" | "drop";
+export const CHOICES: Choice[] = ["carry", "shrink", "drop"];
+export const CHOICE_LABEL: Record<Choice, string> = { carry: "이어가기", shrink: "줄이기", drop: "내려놓기" };
+const CHOICE_STATUS: Record<Choice, GoalStatus> = { carry: "carried", shrink: "shrunk", drop: "dropped" };
+
+/** 보관을 권하는 조용한 날 수(월 돌아보기) */
+export const QUIET_ARCHIVE_DAYS = 30;
+/** 알게 된 것 상한 */
+export const MAX_LEARNINGS = 2;
+/** 사용자 한두 마디 길이 상한 */
+export const NOTE_MAX = 1000;
+
+/** 돌아보기에서 세는 기록(「한 것」·위 목표에 닿았나) */
+const RECORD_SOURCES: { source: SourceId; label: string }[] = [
+  { source: "workout", label: "운동" },
+  { source: "diary", label: "일기" },
+  { source: "reading", label: "다 읽은 책" },
+  { source: "expense", label: "가계부 지출" },
+  { source: "videos", label: "영상 글" },
+];
+
+const UPPER: Record<ReviewLevel, Level[]> = { week: ["month", "year"], month: ["year"] };
+const PERIOD_WORD: Record<ReviewLevel, string> = { week: "이번 주", month: "이번 달" };
+const NEXT_WORD: Record<ReviewLevel, string> = { week: "다음 주", month: "다음 달" };
+const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+
+export interface MissedGoal {
+  id: string;
+  text: string;
+  /** 「1/4」 또는 「체크 전」 */
+  progress: string;
+  measurable: boolean;
+  current: number | null;
+  target: number | null;
+  /** 초안이 권하는 선택 */
+  recommend: Choice;
+  /** 권하는 까닭 한 줄 */
+  why: string;
+  /** 줄이기 기본값(셀 수 있는 이상 목표, 목표 2 이상일 때) */
+  shrinkTo: number | null;
+  /** 고를 수 있는 것(셀 수 없거나 이하 목표면 줄이기 없음) */
+  choices: Choice[];
+  /** 이미 고른 것 */
+  decided: Decision | null;
+}
+
+export interface Learning {
+  /** 바뀌지 않는 열쇠(글 해시 — l + 16진 8자) */
+  key: string;
+  text: string;
+  /** 기억에 저장했으면 그 사실 번호 */
+  factId: number | null;
+}
+
+export interface ReviewDraft {
+  level: ReviewLevel;
+  period: Period;
+  /** 한 것 */
+  done: { goals: { id: string; text: string; progress: string }[]; todos: number; todoTitles: string[]; records: { source: SourceId; label: string; count: number }[] };
+  /** 못 한 것 — 못 이룬 목표마다 권하는 선택 */
+  missed: MissedGoal[];
+  /** 다음 목표 제안(권하는 선택이 이어가기·줄이기인 것) */
+  next: { fromId: string; text: string; choice: Choice; target: number | null }[];
+  learnings: Learning[];
+  /** 그 기간 끝낸 할 일·기록이 어느 위 목표에도 안 닿았나 */
+  untouched: { flagged: boolean; todos: number; records: number; touched: number; upperGoals: number; line: string | null };
+  /** 보관 권함(월만) — 30일 넘게 조용한 프로젝트 */
+  archive: { projectId: string; name: string; quietDays: number; lastActiveAt: string | null }[];
+  /** 규칙 글 */
+  body: string;
+}
+
+export interface Decision {
+  choice: Choice;
+  target?: number;
+  /** 만든 다음 기간 목표 */
+  nextId: string | null;
+  at: string;
+}
+
+export interface Review {
+  id: number;
+  level: ReviewLevel;
+  periodStart: string;
+  periodEnd: string;
+  title: string;
+  status: "draft" | "done";
+  draft: ReviewDraft;
+  note: string;
+  decisions: { goals: Record<string, Decision>; learnings: Record<string, { factId: number; text: string }> };
+  createdAt: string;
+  updatedAt: string;
+  doneAt: string | null;
+}
+
+export class ReviewError extends Error {
+  readonly code: "not_found" | "invalid" | "conflict" | "unavailable";
+  constructor(code: ReviewError["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export interface FactPort {
+  remember(r: { kind: string; subject: string; text: string; sourceType?: string | null; sourceId?: string | null }, actor: "me"): { id: number };
+}
+
+export interface ReviewDeps {
+  repo: Repo;
+  now: () => number;
+  plan: () => PlanStore | undefined;
+  facts: () => FactPort | undefined;
+  log?: (m: string) => void;
+}
+
+interface Row {
+  id: number;
+  level: ReviewLevel;
+  period_start: string;
+  period_end: string;
+  draft_json: string;
+  user_note: string;
+  decisions_json: string;
+  status: "draft" | "done";
+  created_at: string;
+  updated_at: string;
+  done_at: string | null;
+}
+
+const parseJson = <T>(s: string, d: T): T => {
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return d;
+  }
+};
+
+export const learningKey = (text: string) => `l${createHash("sha1").update(text).digest("hex").slice(0, 8)}`;
+const kstDayOf = (iso: string) => new Date(Date.parse(iso) + KST_MS).toISOString().slice(0, 10);
+const weekdayOfIso = (iso: string) => new Date(Date.parse(iso) + KST_MS).getUTCDay();
+
+/** 못 이룬 목표의 권하는 선택 */
+export function recommendFor(g: Goal): Pick<MissedGoal, "recommend" | "why" | "shrinkTo" | "choices"> {
+  if (g.progress.kind === "check") return { recommend: "carry", why: "셀 수 없는 목표라 한 번 더 이어가 보거나 내려놓아요.", shrinkTo: null, choices: ["carry", "drop"] };
+  const p = g.progress;
+  if (p.direction === "atMost") return { recommend: "carry", why: "상한 목표는 한 기간 더 지켜봐요.", shrinkTo: null, choices: ["carry", "drop"] };
+  const target = p.target;
+  const current = p.current ?? 0;
+  const shrinkTo = target >= 2 ? Math.max(1, Math.min(target - 1, Math.max(current, Math.ceil(target * 0.75)))) : null;
+  const choices: Choice[] = shrinkTo !== null ? ["carry", "shrink", "drop"] : ["carry", "drop"];
+  const ratio = p.current === null ? null : current / target;
+  if (ratio === null) return { recommend: "carry", why: "셀 수 없었어요 — 그대로 이어가요.", shrinkTo, choices };
+  if (ratio >= 0.75) return { recommend: "carry", why: `${p.text} — 거의 닿았어요. 그대로 이어가요.`, shrinkTo, choices };
+  if (ratio < 0.25 && g.source) return { recommend: "drop", why: `${p.text} — 이어 온 목표인데 또 거의 못 했어요. 내려놓고 다른 것에 힘을 써요.`, shrinkTo, choices };
+  if (shrinkTo !== null) return { recommend: "shrink", why: `${p.text} — ${target}은 버거웠어요. ${shrinkTo}로 줄여 이어가요.`, shrinkTo, choices };
+  return { recommend: ratio < 0.25 ? "drop" : "carry", why: `${p.text}.`, shrinkTo, choices };
+}
+
+/** 줄인 목표의 문장: 문장 안에 목표 숫자가 한 번만 나오면 바꾼다(「운동 4번」 → 「운동 3번」), 아니면 그대로 */
+export function shrinkText(text: string, from: number, to: number): string {
+  const re = new RegExp(`(?<![\\d.])${from}(?![\\d.])`, "g");
+  const hits = text.match(re);
+  return hits && hits.length === 1 ? text.replace(re, String(to)) : text;
+}
+
+export class ReviewService {
+  private readonly d: ReviewDeps;
+
+  constructor(d: ReviewDeps) {
+    this.d = d;
+  }
+
+  private get db() {
+    return this.d.repo.db;
+  }
+
+  private iso(): string {
+    return new Date(this.d.now()).toISOString();
+  }
+
+  today(): string {
+    return kstDayOf(this.iso());
+  }
+
+  private plan(): PlanStore {
+    const p = this.d.plan();
+    if (!p) throw new ReviewError("unavailable", "계획이 연결되지 않았어요");
+    return p;
+  }
+
+  // ── 초안 ─────────────────────────────
+
+  /** 그 기간 초안(저장 안 함). decisions 는 이미 고른 것·저장한 알게 된 것 */
+  build(level: ReviewLevel, period: Period, decisions: Review["decisions"] = { goals: {}, learnings: {} }): ReviewDraft {
+    const plan = this.plan();
+    const goals = plan.list({ level, date: period.start, status: "all" }).filter((g) => g.periodStart === period.start);
+    const achieved = (g: Goal) => g.status === "done" || (g.progress.kind === "count" ? g.progress.achieved : false);
+    const doneGoals = goals.filter((g) => achieved(g) && g.status !== "dropped" && !decisions.goals[g.id]);
+    const missedGoals = goals.filter((g) => decisions.goals[g.id] || (g.status === "active" && !achieved(g)));
+    const missed: MissedGoal[] = missedGoals.map((g) => {
+      const p = g.progress;
+      return {
+        id: g.id,
+        text: g.text,
+        progress: p.kind === "check" ? (p.done ? "끝냄" : "체크 전") : p.text,
+        measurable: p.kind === "count",
+        current: p.kind === "count" ? p.current : null,
+        target: p.kind === "count" ? p.target : null,
+        ...recommendFor(g),
+        decided: decisions.goals[g.id] ?? null,
+      };
+    });
+
+    // 끝낸 할 일(한국 날짜로 기간 안)
+    const todos = this.db
+      .prepare("SELECT id, title, goal_id, project_id, done_at FROM todos WHERE status = 'done' AND date(done_at, '+9 hours') >= ? AND date(done_at, '+9 hours') <= ? ORDER BY done_at")
+      .all(period.start, period.end) as { id: number; title: string; goal_id: string | null; project_id: string | null; done_at: string }[];
+    const records = RECORD_SOURCES.map((r) => ({ ...r, count: plan.countSource(r.source, period) ?? 0 })).filter((r) => r.count > 0);
+
+    const untouched = this.untouched(level, period, goals, todos, records);
+    const next = missed
+      .filter((m) => (m.decided ? m.decided.choice : m.recommend) !== "drop")
+      .map((m) => {
+        const choice = m.decided?.choice ?? m.recommend;
+        const target = choice === "shrink" ? (m.decided?.target ?? m.shrinkTo) : m.target;
+        return { fromId: m.id, text: choice === "shrink" && m.target !== null && target !== null ? shrinkText(m.text, m.target, target) : m.text, choice, target };
+      });
+    const learnings = this.learnings(level, goals, doneGoals.length, todos, missed).map((text) => {
+      const key = learningKey(text);
+      return { key, text, factId: decisions.learnings[key]?.factId ?? null };
+    });
+    // 저장한 알게 된 것은 글이 바뀌어도 남긴다
+    for (const [key, v] of Object.entries(decisions.learnings)) if (!learnings.some((l) => l.key === key)) learnings.unshift({ key, text: v.text, factId: v.factId });
+    const archive = level === "month" ? this.quietProjects() : [];
+
+    const draft: ReviewDraft = {
+      level,
+      period,
+      done: { goals: doneGoals.map((g) => ({ id: g.id, text: g.text, progress: g.progress.kind === "check" ? "끝냄" : g.progress.text })), todos: todos.length, todoTitles: todos.slice(-5).map((t) => t.title), records },
+      missed,
+      next,
+      learnings,
+      untouched,
+      archive,
+      body: "",
+    };
+    draft.body = rulesBody(draft);
+    return draft;
+  }
+
+  /** 끝낸 할 일·기록이 위 목표(주 → 이번 달·올해, 달 → 올해)에 닿았나 */
+  private untouched(
+    level: ReviewLevel,
+    period: Period,
+    goals: Goal[],
+    todos: { goal_id: string | null; project_id: string | null }[],
+    records: { source: SourceId; count: number }[],
+  ): ReviewDraft["untouched"] {
+    const plan = this.plan();
+    const upper = UPPER[level].flatMap((l) => plan.list({ level: l, status: "all" }).filter((g) => g.periodStart <= period.end && g.periodEnd >= period.start && g.status !== "dropped"));
+    const upperIds = new Set(upper.map((g) => g.id));
+    const byId = new Map<string, Goal>([...goals, ...upper].map((g) => [g.id, g]));
+    // 목표 하나가 위 목표에 닿나(자기 자신 또는 위 묶음 사슬)
+    const reaches = (id: string | null): boolean => {
+      for (let cur = id, i = 0; cur && i < 4; i++) {
+        if (upperIds.has(cur)) return true;
+        const g = byId.get(cur) ?? plan.get(cur);
+        if (!g) return false;
+        byId.set(g.id, g);
+        cur = g.parentId;
+      }
+      return false;
+    };
+    const counting = [...upper, ...goals.filter((g) => reaches(g.id))].map((g) => g.measure).filter((m): m is CountMeasure => m.source !== "check");
+    let touched = 0;
+    for (const t of todos) {
+      const byMeasure = counting.some((m) => m.source === "todos" && (!m.filter?.goalId || m.filter.goalId === t.goal_id) && (!m.filter?.projectId || m.filter.projectId === t.project_id));
+      if (reaches(t.goal_id) || byMeasure) touched++;
+    }
+    let recordCount = 0;
+    for (const r of records) {
+      recordCount += r.count;
+      if (counting.some((m) => m.source === r.source)) touched += r.count;
+    }
+    const total = todos.length + recordCount;
+    const flagged = total > 0 && touched === 0;
+    const where = UPPER[level].map((l) => LEVEL_LABEL[l]).join("·");
+    const what = [todos.length && `끝낸 할 일 ${todos.length}개`, recordCount && `기록 ${recordCount}개`].filter(Boolean).join("·");
+    const line = flagged
+      ? upper.length
+        ? `${PERIOD_WORD[level]} ${what}가 어느 위 목표(${where})에도 닿지 않았어요.`
+        : `${PERIOD_WORD[level]} ${what}가 있었지만 위 목표(${where})가 없어 어디에도 닿지 않았어요.`
+      : null;
+    return { flagged, todos: todos.length, records: recordCount, touched, upperGoals: upper.length, line };
+  }
+
+  /** 알게 된 것 1~2개(규칙): 가장 많이 끝낸 요일, 못 이룬 목표의 실제 속도, 목표 이룬 수 */
+  private learnings(level: ReviewLevel, goals: Goal[], doneCount: number, todos: { done_at: string }[], missed: MissedGoal[]): string[] {
+    const out: string[] = [];
+    if (todos.length >= 3) {
+      const by = new Array<number>(7).fill(0);
+      for (const t of todos) by[weekdayOfIso(t.done_at)]!++;
+      const max = Math.max(...by);
+      const top = by.flatMap((n, i) => (n === max ? [i] : []));
+      if (top.length === 1) out.push(`할 일을 가장 많이 끝낸 요일은 ${WEEKDAY[top[0]!]}요일이에요(${PERIOD_WORD[level]} ${max}개).`);
+    }
+    const slow = missed.find((m) => m.measurable && m.current !== null && m.target !== null && m.current > 0 && m.current < m.target);
+    if (slow) out.push(`「${slow.text}」는 ${PERIOD_WORD[level]} ${slow.current}에 그쳤어요 — 지금 속도는 ${slow.current} 안팎이에요.`);
+    if (out.length < MAX_LEARNINGS && goals.length) out.push(`${PERIOD_WORD[level]} 목표 ${goals.length}개 중 ${doneCount}개를 이뤘어요.`);
+    return out.slice(0, MAX_LEARNINGS);
+  }
+
+  /** 30일 넘게 조용한(보관 안 한) 프로젝트 — 마지막 활동(없으면 만든 때) 기준 */
+  quietProjects(): ReviewDraft["archive"] {
+    const now = this.d.now();
+    const cut = new Date(now - QUIET_ARCHIVE_DAYS * 86_400_000).toISOString();
+    const rows = this.db
+      .prepare("SELECT id, name, last_active_at, created_at FROM projects WHERE archived_at IS NULL AND COALESCE(last_active_at, created_at) < ? ORDER BY COALESCE(last_active_at, created_at)")
+      .all(cut) as { id: string; name: string; last_active_at: string | null; created_at: string }[];
+    return rows.map((r) => ({ projectId: r.id, name: r.name, quietDays: Math.floor((now - Date.parse(r.last_active_at ?? r.created_at)) / 86_400_000), lastActiveAt: r.last_active_at }));
+  }
+
+  // ── 저장 ─────────────────────────────
+
+  private rowBy(level: ReviewLevel, start: string): Row | undefined {
+    return this.db.prepare("SELECT * FROM plan_reviews WHERE level = ? AND period_start = ?").get(level, start) as Row | undefined;
+  }
+
+  private rowId(id: number): Row | undefined {
+    return this.db.prepare("SELECT * FROM plan_reviews WHERE id = ?").get(id) as Row | undefined;
+  }
+
+  get(id: number): Review | null {
+    const r = this.rowId(id);
+    return r ? view(r) : null;
+  }
+
+  find(level: ReviewLevel, date: string): Review | null {
+    const r = this.rowBy(level, periodOf(level, date).start);
+    return r ? view(r) : null;
+  }
+
+  /** 그 날이 든 기간의 돌아보기를 연다 — 없으면 만들고, draft 면 초안을 다시 만든다(끝낸 것은 그대로) */
+  open(level: ReviewLevel, date?: string): Review {
+    const period = periodOf(level, date ?? this.today());
+    const prev = this.rowBy(level, period.start);
+    if (prev?.status === "done") return view(prev);
+    const decisions = prev ? view(prev).decisions : { goals: {}, learnings: {} };
+    const draft = this.build(level, period, decisions);
+    const at = this.iso();
+    this.db
+      .prepare(
+        `INSERT INTO plan_reviews (level, period_start, period_end, draft_json, decisions_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?)
+         ON CONFLICT(level, period_start) DO UPDATE SET draft_json = excluded.draft_json, updated_at = excluded.updated_at WHERE plan_reviews.status = 'draft'`,
+      )
+      .run(level, period.start, period.end, JSON.stringify(draft), JSON.stringify(decisions), at, at);
+    return view(this.rowBy(level, period.start)!);
+  }
+
+  private must(id: number): Review {
+    const r = this.get(id);
+    if (!r) throw new ReviewError("not_found", "없는 돌아보기예요");
+    return r;
+  }
+
+  private saveDecisions(id: number, decisions: Review["decisions"]): void {
+    this.db.prepare("UPDATE plan_reviews SET decisions_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(decisions), this.iso(), id);
+  }
+
+  private refresh(id: number): Review {
+    const r = this.must(id);
+    if (r.status === "done") return r;
+    return this.open(r.level, r.periodStart);
+  }
+
+  /**
+   * 못 이룬 목표 하나 고르기: 이어가기(carried + 다음 기간 같은 목표) · 줄이기(shrunk + 다음 기간 줄인 목표값) · 내려놓기(dropped).
+   * 같은 것을 다시 고르면 그대로, 다른 것으로 바꾸려 하면 conflict(이미 만든 다음 목표를 지키려고).
+   */
+  async decide(id: number, goalId: string, input: { choice: unknown; target?: unknown }, actor = "me"): Promise<{ review: Review; goal: Goal; next: Goal | null }> {
+    const review = this.must(id);
+    const plan = this.plan();
+    const choice = input.choice as Choice;
+    if (!CHOICES.includes(choice)) throw new ReviewError("invalid", "choice 는 carry·shrink·drop");
+    const goal = plan.get(goalId);
+    if (!goal || goal.level !== review.level || goal.periodStart !== review.periodStart) throw new ReviewError("not_found", "이 돌아보기의 목표가 아니에요");
+    const had = review.decisions.goals[goalId];
+    if (had) {
+      if (had.choice !== choice) throw new ReviewError("conflict", `이미 ${CHOICE_LABEL[had.choice]}를 골랐어요`);
+      return { review, goal, next: had.nextId ? plan.get(had.nextId) : null };
+    }
+    if (goal.status !== "active") throw new ReviewError("conflict", "이미 끝난 목표예요");
+    const rec = recommendFor(goal);
+    if (!rec.choices.includes(choice)) throw new ReviewError("invalid", `이 목표는 ${CHOICE_LABEL[choice]}를 할 수 없어요`);
+
+    let target: number | undefined;
+    let next: Goal | null = null;
+    if (choice !== "drop") {
+      let measure: Measure = goal.measure;
+      let text = goal.text;
+      if (choice === "shrink") {
+        const m = goal.measure as CountMeasure;
+        const t = input.target === undefined ? rec.shrinkTo : Number(input.target);
+        if (t === null || !Number.isInteger(t) || t < 1 || t >= m.target) throw new ReviewError("invalid", `줄인 목표값은 1 이상 ${m.target} 아래 정수예요`);
+        target = t;
+        measure = { ...m, target: t };
+        text = shrinkText(goal.text, m.target, t);
+      }
+      const date = addDays(goal.periodEnd, 1);
+      const source: GoalSource = choice === "carry" ? "carried" : "shrunk";
+      const base = { text, level: goal.level, date, measure };
+      try {
+        next = (await plan.create(goal.parentId ? { ...base, parentId: goal.parentId } : base, actor, { source, fromId: goal.id })).goal;
+      } catch {
+        // 위 목표가 다음 기간과 겹치지 않으면(월 경계의 주 등) 묶지 않고 만든다
+        next = (await plan.create(base, actor, { source, fromId: goal.id })).goal;
+      }
+    }
+    const updated = plan.update(goal.id, { status: CHOICE_STATUS[choice] }, actor);
+    // 그 사이 다른 요청이 같은 목표를 골랐을 수 있다 — 다시 읽어 합친다
+    const fresh = this.must(id).decisions;
+    fresh.goals[goal.id] = { choice, ...(target !== undefined ? { target } : {}), nextId: next?.id ?? null, at: this.iso() };
+    this.saveDecisions(id, fresh);
+    this.d.repo.audit(actor, "plan.review.decide", `review:${id}`, { goal: goal.id, choice, ...(target !== undefined ? { target } : {}) });
+    return { review: this.refresh(id), goal: updated, next };
+  }
+
+  /** 「알게 된 것」 하나를 기억(memory_facts)에 저장 — 두 번 눌러도 하나 */
+  saveLearning(id: number, key: string): { review: Review; factId: number; created: boolean } {
+    const review = this.must(id);
+    const had = review.decisions.learnings[key];
+    if (had) return { review, factId: had.factId, created: false };
+    const l = review.draft.learnings.find((x) => x.key === key);
+    if (!l) throw new ReviewError("not_found", "없는 알게 된 것이에요");
+    const facts = this.d.facts();
+    if (!facts) throw new ReviewError("unavailable", "기억이 연결되지 않았어요");
+    const f = facts.remember({ kind: "other", subject: `${LEVEL_LABEL[review.level]} 돌아보기`, text: l.text, sourceType: "plan_review", sourceId: `${id}:${key}` }, "me");
+    const fresh = this.must(id).decisions;
+    fresh.learnings[key] = { factId: f.id, text: l.text };
+    this.saveDecisions(id, fresh);
+    return { review: this.refresh(id), factId: f.id, created: true };
+  }
+
+  /** 끝내기: 한두 마디를 남기고, 이룬 목표는 done 으로. 고르지 않은 못 이룬 목표는 그대로(active) */
+  finish(id: number, note: unknown, actor = "me"): Review {
+    const review = this.must(id);
+    if (review.status === "done") return review;
+    const text = typeof note === "string" ? note.trim() : "";
+    if (text.length > NOTE_MAX) throw new ReviewError("invalid", `한두 마디는 ${NOTE_MAX}자까지예요`);
+    const fresh = this.open(review.level, review.periodStart);
+    const plan = this.plan();
+    for (const g of fresh.draft.done.goals) {
+      const cur = plan.get(g.id);
+      if (cur?.status === "active") plan.update(g.id, { status: "done" }, actor);
+    }
+    const at = this.iso();
+    this.db.prepare("UPDATE plan_reviews SET user_note = ?, status = 'done', done_at = ?, updated_at = ? WHERE id = ?").run(text, at, at, id);
+    this.d.repo.audit(actor, "plan.review.finish", `review:${id}`, { level: review.level, note: text.length > 0 });
+    return this.must(id);
+  }
+
+  /** 저녁 정리 돌아보기 자리(U31 review.draft) — 일요일이면 주, 말일이면 달 */
+  slotFor(day: string, which: { week: boolean; month: boolean }): { week?: SlotSummary; month?: SlotSummary } | null {
+    if (!which.week && !which.month) return null;
+    const out: { week?: SlotSummary; month?: SlotSummary } = {};
+    for (const level of REVIEW_LEVELS) {
+      if (!which[level]) continue;
+      const r = this.open(level, day);
+      out[level] = {
+        id: r.id,
+        level,
+        periodStart: r.periodStart,
+        status: r.status,
+        missed: r.draft.missed.length,
+        untouched: r.draft.untouched.line,
+        archive: r.draft.archive.length,
+        url: `/#/plan/review/${level}/${r.periodStart}`,
+      };
+    }
+    return out;
+  }
+}
+
+export interface SlotSummary {
+  id: number;
+  level: ReviewLevel;
+  periodStart: string;
+  status: "draft" | "done";
+  missed: number;
+  untouched: string | null;
+  archive: number;
+  url: string;
+}
+
+/** 규칙 글(모델 없음) */
+export function rulesBody(d: ReviewDraft): string {
+  const w = PERIOD_WORD[d.level];
+  const out: string[] = [];
+  const recs = d.done.records.map((r) => `${r.label} ${r.count}`).join("·");
+  out.push(`${w} 한 것: 이룬 목표 ${d.done.goals.length}개, 끝낸 할 일 ${d.done.todos}개${recs ? `, 기록 ${recs}` : ""}.`);
+  if (d.missed.length) out.push(`못 한 것: ${d.missed.map((m) => `「${m.text}」 ${m.progress} → ${CHOICE_LABEL[m.decided?.choice ?? m.recommend]}`).join(", ")}.`);
+  if (d.next.length) out.push(`${NEXT_WORD[d.level]} 목표 제안: ${d.next.map((n) => `「${n.text}」`).join(", ")}.`);
+  if (d.untouched.line) out.push(d.untouched.line);
+  if (d.archive.length) out.push(`${d.archive.map((p) => `${p.name}(${p.quietDays}일 조용)`).join(", ")} — 보관할까요?`);
+  for (const l of d.learnings) out.push(`알게 된 것: ${l.text}`);
+  return out.join("\n");
+}
+
+const TITLE: Record<ReviewLevel, string> = { week: "주 돌아보기", month: "월 돌아보기" };
+
+function view(r: Row): Review {
+  const dec = parseJson<Partial<Review["decisions"]>>(r.decisions_json, {});
+  return {
+    id: r.id,
+    level: r.level,
+    periodStart: r.period_start,
+    periodEnd: r.period_end,
+    title: TITLE[r.level],
+    status: r.status,
+    draft: parseJson<ReviewDraft>(r.draft_json, {} as ReviewDraft),
+    note: r.user_note,
+    decisions: { goals: dec.goals ?? {}, learnings: dec.learnings ?? {} },
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    doneAt: r.done_at,
+  };
+}
