@@ -9,6 +9,7 @@ import { baseModule } from "./base.ts";
 import { candidatesModule } from "./candidates.ts";
 import { ccModule } from "./cc.ts";
 import { customAppsModule } from "./custom-apps.ts";
+import { dispatchModule } from "./dispatch.ts";
 import { draftsModule } from "./drafts.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
@@ -70,4 +71,6 @@ export const MODULES: OttoModule[] = [
   planModule,
   // 맡긴 일(U34) — Aside 대화·대본·마스터 + 프로젝트 묶기, /api/aside/*. projects 표를 읽으므로 그 뒤. 폴링·가져오기는 background(OTTO_BACKGROUND=off 면 Aside 를 안 부름)
   asideModule,
+  // 프로젝트에 시키기(U42a) — projects·cc·aside 서비스를 잇기만 하므로 맨 뒤. 모델은 요청이 올 때만(cc 상황 줄과 같은 light 모델)
+  dispatchModule,
 ];
