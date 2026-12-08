@@ -19,6 +19,7 @@ const noop: TodayActions = { accept: async () => {}, bulk: async () => {}, toggl
 
 const morning = (n = 3): TodayStrip => ({
   kind: "morning",
+  auto: "morning",
   date: "2026-12-08",
   id: 5,
   title: "아침 브리핑",
@@ -215,6 +216,17 @@ describe("보고판", () => {
 });
 
 describe("띠", () => {
+  it("바꾸기 단추(F2-5): 아침 띠엔 「저녁 정리 미리 보기」, 미리 본 저녁 띠엔 「아침 브리핑」", () => {
+    const m = part(html(view({ strip: morning() })), "strip");
+    expect(m).toContain('data-strip-swap="evening"');
+    expect(m).toContain("저녁 정리 미리 보기");
+    const p = part(html(view({ strip: { ...evening(), final: false } })), "strip");
+    expect(p).toContain('data-strip-swap="morning"');
+    expect(p).toContain("아침 브리핑");
+    expect(p).toMatch(/<h2 class="today-strip__head">저녁 정리<\/h2>/);
+    expect(p).not.toContain("data-suggest");
+  });
+
   it("띠 머리에 개수가 없다(아침·저녁)", () => {
     for (const st of [morning(), evening()]) {
       const s = part(html(view({ strip: st })), "strip");
