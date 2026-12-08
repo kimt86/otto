@@ -40,7 +40,6 @@
 - [2026-12-08] 함정: pnpm test 는 --workspace-concurrency=1 로(모모에서 병렬이면 무거운 시험이 시간 넘김) — 모모 NOTES 30행, package.json scripts.test
 - [2026-12-08] 함정: scripts/check-secrets.mjs 는 스테이징된 파일만 보고 한글 이름 파일은 못 읽는다 — 커밋 전 git add 뒤에 돌리고 한글 이름 파일은 직접 훑는다(모모 NOTES 39행)
 - [2026-12-08] 함정: 모모 마이그레이션은 계획의 25가 아니라 26개였다(계획이 잘못 셈). 모모 db.ts 가 바뀌면 scripts/momo-schema-snapshot.mjs 가 개수 불일치로 멈춘다 — apps/core/src/db/db.test.ts
-- [2026-12-08] 함정: 모모는 .gitignore 의 secrets/ 가 apps/core/src/secrets/keychain.ts 를 git 에서 빼 먹었다. OTTO 는 /secrets/ 로 루트만 — .gitignore
 - [2026-12-08] 함정: scripts/·apps/** 에 launchctl 등록·로드 줄(또는 "launchctl" 인자)을 쓰면 repo-rules.test 가 실패한다. 허용은 apps/relay/src/install.ts 의 「launchctl 허용 시작~끝」 주석 구간 하나(U07) — apps/core/src/repo-rules.test.ts
 - [2026-12-08] 함정: agent 모듈의 런타임·소식 줄은 처음 쓸 때 만든다 — 다른 모듈 setup 에서 agent.core() 를 부르면 그 뒤 등록한 도구 안내가 교대 해시에 빠진다. setup 에서는 tools.registerTools 만 — apps/core/src/modules/agent.ts
 - [2026-12-08] 함정: 모모 자료 값(kv momo.*·momo_shifts·data/momo-uploads·said_by 사용자 값)은 이어받기 때문에 이름을 바꾸지 않는다. 새로 쓰는 이벤트·감사 로그만 otto.* — docs/open-items.md U04
@@ -48,3 +47,4 @@
 - [2026-12-08] relay 규약(U06): zod 는 모르는 칸을 조용히 버리므로 새 칸은 hello caps 로 알린 때만 보낸다(모모 NOTES 17행). g2 그림 칸은 4개까지(MAX_IMAGES), 사용자 저장소 안 .momo/ 폴더 이름은 이어받기 위해 그대로 — packages/shared/src/relay.test.ts, g2-layout.test.ts, docs/open-items.md U06
 - [2026-12-08] relay(U07): 폴더 ~/.otto-relay(OTTO_RELAY_DIR)·hook 8810·core 8802, 토큰 Keychain otto-relay-token → OTTO_RELAY_TOKEN. install 은 대상 HOME(--home·OTTO_INSTALL_HOME)에 파일만, launchd 는 --load 때만. 함정: 모모 relay 와 같이 걸면 권한 hook 을 둘이 붙잡고 상태줄 중계가 꼬인다 → 바꿔치기 때 모모 relay 해제 먼저 — apps/relay/src/install.test.ts, docs/open-items.md U07
 - [2026-12-08] 계정(U10): 자동 전환 = A 5시간·7일 99% → C, A 풀림(초기화+1분, 옛 99% 값이 남아도) → A, B 는 손으로만(모모 NOTES 19행). 자동 전환·카드·한도 푸시는 modules/accounts.ts background 가 돈 뒤에만(끔이면 사용량을 읽어도 안 바꿈). 시험 core(memory)는 계정 파일·cswap 이 dataDir 안 가짜. 한도 시각 resets_at 은 시간 단위 반올림(모모 NOTES 46행). 계정 목록은 자리표시자 — config/accounts.json
+- [2026-12-08] 들은 것 받아쓰기(U11): 소리 거르기 기본 1.6배·500·200ms(모모 NOTES 29행), 번역은 kv g2.translate 가 "off" 일 때만 꺼짐(기본 켬), 입력창 받아쓰기 토큰은 해시로만·붙으면 삭제. whisper·qwen 은 modules/asr.ts background 에서만 띄움(OTTO_WHISPER_PORT 8803, +1·+2·+5 — Qwen3 가 있으면 whisper 안 띄움), Soniox 키 env OTTO_SONIOX_API_KEY(Keychain otto-soniox-api-key). 함정: 맥은 sed -i '' 필요 — apps/core/src/modules/asr.test.ts

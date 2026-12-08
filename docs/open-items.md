@@ -162,3 +162,15 @@
 - 사용자에게 보이는 글 · 푸시 제목 「OTTO · …」, 새로 쓰는 카드 글은 해요체(account-limit.ts 한도 푸시 본문은 모모 글 그대로 「…했습니다」 — 해요체 통일은 U31 알림 엔진 때), 행동 ID otto.account_switch(모모 momo.account_switch — 새 행동이라 이어받을 승인 기록 없음).
 - 옮긴 시험 · sub-usage·accounts·account-auto·account-limit·api/usage·api/tokens·cc-to-opencode(66개, 시험 자료의 실제 계정·프로젝트 이름은 가짜로) + 모듈 시험 14개(고정 시각 자동 전환: A 5시간 99% → C, A 7일 99% → C, C 도 막히면 그대로, A 풀림 → A, B 는 손으로만, 끔이면 안 돎, 가짜 실행기 기록 0건).
 - 더함 · scripts/launchd/com.akadia.otto-opencode.plist.template(파일만 — opencode-serve.sh 래퍼용, 등록은 사용자). scripts/claude-token.sh --primary 설명에서 모모 전용 예약 작업 이름을 뺌.
+
+## U11(2026-12-08)
+- 모듈 자리 · 새 모듈 modules/asr.ts(목록에서 accounts 뒤, 이름 "asr"). setup 은 서비스 객체만 만들고(바깥 안 건드림) ctx.services "g2.asr" 로 내줌, 자식 프로세스(whisper·qwen)와 소리 분류 도구 빌드는 background 에서만 · 모모 main.ts 의 해당 줄을 모듈로 옮기고, OTTO_BACKGROUND=off·시험에서 spawn 이 불리지 않게(가짜 spawn 기록 0건 시험). U14b 안경 서비스가 "g2.asr" 를 받아 쓴다.
+- 소리 분류(SoundScene) · 생성자에 한 시간 타이머가 있어 setup 이 아니라 background 에서 만든다(asr.sounds() 가 그 뒤부터 값을 줌, OTTO_G2_SOUND=off 면 안 만듦). Swift 소스 apps/core/native/sound-classify.swift 도 같이 복사(빌드 파일 이름 otto-sound-classify) · sound.test 가 swiftc 로 임시 폴더에 빌드해 시험.
+- spawn 주입 · Whisper·QwenAsr 옵션에 spawn 을 더함(기본은 node:child_process) · 가짜로 기록만 남기는 시험을 하려고. 동작은 모모와 같음.
+- Qwen3 가 있으면 whisper 는 안 띄움 · 모모 main 그대로(GPU 를 비워 줌). 실행 파일·모델이 없으면 둘 다 안 띄우고 로그만.
+- 환경 변수 · MOMO_G2_*·MOMO_WHISPER_* 등은 OTTO_ 로 이름만 바꿈(OTTO_G2_LOUD_RATIO 따위), 모모 변수는 읽지 않음. config.listen 에 모아 둠(Soniox 키·포트·실행 파일·모델·파이썬).
+- 번역 켬/끔 · kv g2.translate(모모와 같은 열쇠 — 이어받은 값 그대로) 가 "off" 일 때만 꺼짐, 없으면 켬. 규칙은 translations.ts translateEnabled 로 떼어 시험하고 U14b service 가 이것을 씀 · 번역은 항상 켬이 기본(frame 들은 것 회의 2).
+- 입력창 받아쓰기 길 · POST /api/dictate 는 web 리스너 /api 아래(Access 뒤), WebSocket 은 web 리스너 upgrade 에서 DICTATE_PATH 만 받음 — 다른 upgrade 처리기(U14b 폰 마이크)가 붙어 있으면 모르는 경로를 끊지 않고 넘김. 토큰은 해시로만 들고 붙으면 지움.
+- onnxruntime-node 1.30.0 을 core 의존성에 더함(Silero 말소리 판별 — 모모와 같은 버전, 설치 스크립트는 안 돌림: pnpm-workspace allowBuilds false).
+- 사용자 이름 · 옮긴 주석의 「사용자」은 「사용자」로, 「모모」는 「OTTO」로(코드 식별자·kv 열쇠는 그대로).
+- 시험 · 옮긴 시험(soniox·sonioxline·sound·silero·vadshadow·stream·captions·filter·languages·translations·rolling·segmenter·dictate) + 새로: 소리 거르기 기본값 1.6·500·200, 번역 기본 켬(3), dictate 토큰 해시·붙으면 삭제, config 포트 8803(+1·+2·+5)·8783 아님, modules/asr.test(spawn 0건·포트·구성·409·토큰), g2/closure.test(g2/service·api·main 을 import 하지 않음). sonioxline.replay 는 U14b.

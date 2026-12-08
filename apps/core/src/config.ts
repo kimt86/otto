@@ -57,6 +57,25 @@ function retentionConfig(env: NodeJS.ProcessEnv): RetentionConfig {
   return { audioDays, transcriptDays, delete: on };
 }
 
+/** 로컬 받아쓰기 서버(whisper·qwen) 설정. 포트는 OTTO 줄(88xx) — 모모의 로컬 받아쓰기 포트와 겹치지 않는다 */
+export interface ListenConfig {
+  /** Soniox 실시간 받아쓰기 키(없으면 받아쓰기·입력창 마이크는 꺼짐) */
+  sonioxApiKey: string;
+  /** whisper fast 포트. exact = +1, 영어 fast = +2, qwen = +5 */
+  whisperPort: number;
+  whisperBin: string;
+  /** 모델 파일 이름(dataDir/models 아래) */
+  whisperModel: string;
+  whisperExactModel: string;
+  qwenPython: string;
+  qwenScript: string;
+  qwenModel: string;
+  /** 소리 분류(Apple SoundAnalysis) — OTTO_G2_SOUND=off 로 끔 */
+  soundClassify: boolean;
+}
+
+export const WHISPER_PORT_DEFAULT = 8803;
+
 export interface Config {
   /** 리스너 바인드 주소. 127.0.0.1 만 받는다(바깥 노출은 cloudflared 만 — core 시작이 다른 값을 거절) */
   bindHost: string;
@@ -110,6 +129,8 @@ export interface Config {
     /** Claude Code 기록 폴더 */
     claudeProjects: string;
   };
+  /** 들은 것 받아쓰기(U11): Soniox 키(run-core.sh 가 Keychain otto-soniox-api-key → env)와 로컬 whisper·qwen 서버 */
+  listen: ListenConfig;
   /** 맡긴 일: Aside CLI 절대 경로(OTTO_ASIDE_BIN=off 면 null — 기능 꺼짐)와 한 차례 상한 */
   aside: {
     bin: string | null;
@@ -162,6 +183,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       password: env.OTTO_OPENCODE_PASSWORD || undefined,
       model: env.OTTO_OPENCODE_MODEL || DEFAULT_OPENCODE_MODEL,
       claudeProjects: env.OTTO_CLAUDE_PROJECTS ? path.resolve(env.OTTO_CLAUDE_PROJECTS) : path.join(os.homedir(), ".claude", "projects"),
+    },
+    listen: {
+      sonioxApiKey: env.OTTO_SONIOX_API_KEY ?? "",
+      whisperPort: Number(env.OTTO_WHISPER_PORT ?? WHISPER_PORT_DEFAULT),
+      whisperBin: env.OTTO_WHISPER_BIN ?? "/opt/homebrew/bin/whisper-server",
+      whisperModel: env.OTTO_WHISPER_MODEL ?? "ggml-large-v3-turbo-q5_0.bin",
+      whisperExactModel: env.OTTO_WHISPER_EXACT_MODEL ?? "ggml-large-v3-q5_0.bin",
+      qwenPython: env.OTTO_QWEN_PYTHON ?? path.join(repoRoot, "apps/asr/.venv/bin/python"),
+      qwenScript: path.join(repoRoot, "apps/asr/qwen_server.py"),
+      qwenModel: env.OTTO_QWEN_MODEL ?? "qwen3-asr-1.7b",
+      soundClassify: env.OTTO_G2_SOUND !== "off",
     },
     aside: {
       bin: env.OTTO_ASIDE_BIN === "off" ? null : path.resolve(env.OTTO_ASIDE_BIN || path.join(os.homedir(), ".local", "bin", "aside")),

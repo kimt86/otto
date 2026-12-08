@@ -11,7 +11,7 @@ function safeGrep(cmd: string, args: string[], opts: Parameters<typeof execFileS
 }
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { dbPath, KEYCHAIN_PREFIX, loadConfig } from "./config.ts";
+import { dbPath, KEYCHAIN_NAMES, KEYCHAIN_PREFIX, loadConfig } from "./config.ts";
 
 describe("loadConfig 기본값(빈 환경)", () => {
   const cfg = loadConfig({});
@@ -64,6 +64,18 @@ describe("환경 변수", () => {
 
   test("모모 변수(MOMO_*)는 읽지 않는다", () => {
     expect(loadConfig({ MOMO_WEB_PORT: "8780" }).webPort).toBe(8800);
+  });
+
+  test("로컬 받아쓰기(whisper·qwen) 기본 포트는 8803(+1·+2·+5)이고 모모 8783 이 아니다", () => {
+    const l = loadConfig({}).listen;
+    expect(l.whisperPort).toBe(8803);
+    expect([l.whisperPort + 1, l.whisperPort + 2, l.whisperPort + 5]).toEqual([8804, 8805, 8808]);
+    expect(l.whisperPort).not.toBe(8783);
+    expect(loadConfig({ OTTO_WHISPER_PORT: "28850" }).listen.whisperPort).toBe(28850);
+    expect(loadConfig({ MOMO_WHISPER_PORT: "8783" }).listen.whisperPort).toBe(8803);
+    expect(l.sonioxApiKey).toBe("");
+    expect(loadConfig({ OTTO_SONIOX_API_KEY: "k" }).listen.sonioxApiKey).toBe("k");
+    expect(KEYCHAIN_NAMES.sonioxApiKey).toBe("otto-soniox-api-key");
   });
 
   test("잘못된 보관 기한은 지우지 않는다", () => {
