@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- OTTO 임시 아이콘: 글자 OTTO 를 도형으로(글꼴 없이). 검정 바탕·흰 글자·별색 점. 정식 로고가 정해지면 바꾼다(docs/open-items/U16.md) -->
+  <rect width="512" height="512" fill="#000"/>
+  <g fill="none" stroke="#fff" stroke-width="30">
+    <ellipse cx="108" cy="256" rx="42" ry="62"/>
+    <ellipse cx="404" cy="256" rx="42" ry="62"/>
+  </g>
+  <g fill="#fff">
+    <rect x="178" y="194" width="68" height="30"/>
+    <rect x="197" y="194" width="30" height="124"/>
+    <rect x="266" y="194" width="68" height="30"/>
+    <rect x="285" y="194" width="30" height="124"/>
+  </g>
+  <circle cx="256" cy="368" r="14" fill="#d4006a"/>
+</svg>
