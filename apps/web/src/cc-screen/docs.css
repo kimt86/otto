@@ -1,0 +1,1022 @@
+/* 문서 탭(3차 D) — 목록 | 보기 두 칸. 칸 폭이 좁으면(폰·세 칸 배치의 가운데) 한 칸씩: 고른 문서가 없으면 목록, 있으면 보기 + 「‹ 목록」.
+   폭은 화면이 아니라 탭 칸의 폭으로 본다(container query) — PC 에서도 오른쪽 패널을 펴면 가운데가 좁아진다.
+   글자 크기·높이는 토큰(--fs-*, --h-ctl: PC 34px · 폰 44px). style 속성 없이 클래스로만(CSP style-src 'self'). */
+/* 폰 한 칸 문서 보기: 세션 머리·칩 줄·탭(지금 215px)을 보기 칸 맨 위(.doc-view__lead)에 두어 글과 함께 밀려 올라가게 한다
+   (docs-tab.tsx lead, A3). 보기 머리가 칸 위로 나가면 「‹ 목록 · 문서 이름」 한 줄을 덮어 붙인다. 승인 카드(.ccs-top)는 칸 밖 위에 남는다 */
+.ccs-session .doc-tab__grid.doc-tab__grid--lead {
+  margin-top: 0;
+  border-top: 0;
+}
+.doc-tab {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  container-name: doctab;
+}
+.doc-tab--msg {
+  padding: 16px var(--sp-page);
+  overflow-y: auto;
+}
+.doc-tab__grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+}
+/* 왼쪽: 찾기 줄(고정) + 목록 칸(굴림). 목록 칸 안에서는 Tab 이 한 번만 멈춘다(트리) */
+.doc-side {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+.doc-list {
+  /* 묶음 머리 높이(붙은 머리). 트리 행·브라우저 굴림(scroll-padding) 둘 다 쓴다 */
+  --doc-gh: 28px;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 20px;
+  /* 브라우저가 스스로 굴릴 때(초점·scrollIntoView nearest) 행이 붙은 묶음 머리 밑에 숨지 않게(A2 다듬기 4).
+     편 폴더 안 행은 폴더 머리까지 — 아래 .doc-fo__items .doc-li scroll-margin-top */
+  scroll-padding-top: var(--doc-gh);
+}
+.doc-view {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px var(--sp-page) 32px;
+}
+.doc-view__back,
+.doc-view__mini {
+  display: none;
+}
+/* 파일 목록 접기(11-26): 두 칸일 때만 — 접으면 보기 칸 하나, 보기 머리 맨 앞에 「펴기」. 한 칸(≤559px)은 원래 목록·보기를 번갈아 보이니 단추를 숨긴다 */
+.doc-tab__grid--folded {
+  grid-template-columns: minmax(0, 1fr);
+}
+.doc-tab__grid--folded .doc-side {
+  display: none;
+}
+/* 한 칸 기준 559px(11-26 — 719px 이었는데 1440px 화면의 오른쪽 패널은 684px 까지라 목록·보기가 나란히 못 섰다. 목록 220px + 보기 340px) */
+@container doctab (max-width: 559px) {
+  .doc-tab__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .doc-side {
+    border-right: 0;
+  }
+  .doc-list {
+    padding: 0 var(--sp-page) 24px;
+  }
+  .doc-list__bar {
+    padding-left: var(--sp-page);
+    padding-right: calc(var(--sp-page) - 6px);
+  }
+  .doc-tab__grid--doc .doc-side {
+    display: none;
+  }
+  .doc-tab__grid:not(.doc-tab__grid--doc) .doc-view {
+    display: none;
+  }
+  .doc-side__fold,
+  .doc-view__unfold {
+    display: none;
+  }
+  .doc-view__back {
+    display: inline-flex;
+  }
+  /* 한 칸 보기 머리: 첫 줄 「‹ 목록」 … 이전·다음·내려받기, 둘째 줄 경로(한 줄, 넘치면 옆으로 굴림), 그 아래 제목 */
+  .doc-view__head {
+    align-items: center;
+  }
+  .doc-view__head > .doc-view__back {
+    flex-basis: auto;
+    margin-right: auto;
+  }
+  .doc-view__tools {
+    order: 1;
+  }
+  .doc-view__head > .doc-view__title {
+    order: 2;
+    flex: 1 1 100%;
+  }
+  .doc-crumbs ol {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .doc-crumbs li {
+    flex: none;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  /* 아래로 굴리면 붙는 한 줄 「‹ 목록 · 문서 이름」 — 흐름 높이를 차지하지 않게(음수 아래 여백) 글 위에 덮는다 */
+  .doc-view__mini {
+    position: sticky;
+    /* 보기 칸 위 여백(14px)만큼 올려 칸 맨 위에 붙인다 */
+    top: -14px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--h-ctl);
+    margin: -14px calc(-1 * var(--sp-page)) calc(14px - var(--h-ctl));
+    padding: 0 var(--sp-page) 0 calc(var(--sp-page) - 8px);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-6px);
+    /* 숨길 땐 바로 — 보기 머리의 「‹ 목록」이 들어오는 순간 한 줄 머리가 남아 있지 않게(둘이 함께 보이지 않게, A3) */
+    transition: none;
+  }
+  .doc-view--mini .doc-view__mini {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.15s ease,
+      transform 0.15s ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-view__mini {
+    transition: none !important;
+  }
+}
+.doc-view__miniback {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--h-ctl);
+  padding: 0 8px 0 2px;
+  color: var(--accent-ink);
+  text-decoration: none;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.doc-view__mininame {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+.doc-view__mininame::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+/* 찾기 줄: 찾기 칸 + 새로고침 */
+.doc-list__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px 8px 8px;
+}
+.doc-find {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--h-ctl);
+  padding: 0 8px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-3);
+}
+.doc-find:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+.doc-find input {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(var(--h-ctl) - 2px);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-input);
+}
+.doc-find input:focus-visible {
+  box-shadow: none;
+}
+.doc-find input::placeholder {
+  color: var(--text-3);
+}
+.doc-find__key {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-family: var(--mono);
+  font-size: var(--fs-3xs);
+  line-height: 16px;
+  text-align: center;
+  color: var(--text-3);
+}
+@media (hover: none) {
+  .doc-find__key {
+    display: none;
+  }
+}
+
+/* 트리: 한 줄 행(PC 28px · 폰 44px — --h-ctl-sm), 묶음 머리·펼친 폴더 머리는 위에 붙는다(높이 --doc-gh 는 .doc-list) */
+.doc-group + .doc-group {
+  margin-top: 6px;
+}
+.doc-group__title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--doc-gh);
+  margin: 0;
+  padding: 0 8px;
+  background: var(--bg);
+  /* 밑으로 들어가는 행이 반쯤 잘려 비치지 않게 구분선(A2 다듬기 3). 높이를 늘리지 않게 그림자로 */
+  box-shadow: 0 1px 0 var(--border);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  color: var(--text-2);
+  text-transform: none;
+}
+.doc-group__n {
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.doc-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.doc-li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--h-ctl-sm);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.doc-li > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.doc-li:hover {
+  background: var(--surface-2);
+}
+.doc-li--on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.doc-li--on > svg {
+  color: var(--accent);
+}
+.doc-li__date {
+  flex: none;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.doc-li--on .doc-li__date {
+  color: var(--accent-ink);
+}
+.doc-li__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.doc-li__sub {
+  flex: 1 1 0;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+}
+.doc-li--on .doc-li__sub {
+  color: var(--accent-ink);
+}
+/* 찾기 결과: 「폴더/ 이름 제목」. 좁으면 제목 → 폴더 앞쪽 순으로 줄이고 이름은 남긴다(A2 다듬기 5) */
+.doc-li__dir {
+  flex: 0 1000 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-right: -5px;
+}
+.doc-li--on .doc-li__dir {
+  color: var(--accent-ink);
+}
+.doc-li--find .doc-li__name {
+  flex: 0 1 auto;
+  min-width: 3em;
+}
+.doc-li--find .doc-li__sub {
+  min-width: 0;
+}
+.doc-li__tail,
+.doc-li__n {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.doc-li__tail--hot {
+  color: var(--amber);
+  font-weight: 650;
+}
+.doc-li--more,
+.doc-li--sub {
+  color: var(--text-2);
+}
+.doc-li--more .doc-li__name,
+.doc-li--sub .doc-li__name {
+  font-weight: 500;
+  font-size: var(--fs-xs);
+}
+.doc-tree__note {
+  margin: 4px 8px 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.doc-fo__head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  background: var(--bg);
+}
+/* 편 폴더 머리는 그 폴더를 굴리는 동안 묶음 머리 아래에 붙는다 */
+.doc-fo--open > .doc-fo__head {
+  position: sticky;
+  top: var(--doc-gh);
+  z-index: 1;
+  box-shadow: 0 1px 0 var(--border);
+}
+/* 편 폴더 안 행: 브라우저가 굴릴 때 묶음 머리(scroll-padding) + 폴더 머리(펴기 단추 높이) 아래로 */
+.doc-fo__items .doc-li {
+  scroll-margin-top: var(--h-ctl-sm);
+}
+.doc-fo__toggle {
+  flex: none;
+  width: var(--h-ctl-sm);
+  height: var(--h-ctl-sm);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.doc-fo__toggle:hover {
+  background: var(--surface-2);
+}
+@media (hover: none) {
+  .doc-fo__toggle:hover {
+    background: transparent;
+  }
+}
+.doc-fo__link {
+  flex: 1;
+  padding-left: 4px;
+}
+/* 자식은 폴더 아이콘보다 오른쪽에서 시작한다(펴기 단추 폭 + 들여쓰기) */
+.doc-tree .doc-fo__items {
+  margin-left: calc(var(--h-ctl-sm) + 4px);
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+}
+
+/* 보기 */
+.doc-view__head {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.doc-view__back {
+  align-items: center;
+  gap: 2px;
+  min-height: var(--h-ctl);
+  padding: 0 8px 0 2px;
+  border-radius: var(--r-sm);
+  color: var(--accent-ink);
+  text-decoration: none;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  flex-basis: 100%;
+}
+.doc-view__title {
+  min-width: 0;
+  flex: 1;
+}
+.doc-view__name {
+  margin: 2px 0 0;
+  font-size: var(--fs-h3, 1.05rem);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.doc-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+}
+.doc-crumbs li {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doc-crumbs li + li::before {
+  content: "/";
+  margin: 0 5px;
+  color: var(--text-3);
+}
+.doc-crumbs a {
+  color: var(--text-2);
+  text-decoration: none;
+  border-radius: var(--r-sm);
+}
+.doc-crumbs a:hover {
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+.doc-view__meta {
+  margin: 3px 0 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+}
+.doc-view__tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.doc-view__step {
+  display: inline-flex;
+  gap: 2px;
+}
+@media (max-width: 899px) {
+  /* 폰: 글이 더 위에서 시작하게 — 크기·시각 줄은 빼고(내려받기·이전/다음은 남음) 위 여백을 줄인다 */
+  .doc-view__meta {
+    display: none;
+  }
+  .ccs-session--narrow .doc-tab__grid {
+    margin-top: 4px;
+  }
+  .ccs-session--narrow .doc-view {
+    padding-top: 8px;
+  }
+  .ccs-session--narrow .doc-view__mini {
+    top: -8px;
+    margin-top: -8px;
+    margin-bottom: calc(8px - var(--h-ctl));
+  }
+  /* 보기 칸 맨 위의 세션 머리·칩 줄·탭: 칸 여백을 밀어내 폭 전체로. 아래 간격은 예전 배치(탭 아래 4px·구분선·보기 위 8px)와 같게 */
+  .doc-view__lead {
+    margin: -8px calc(-1 * var(--sp-page)) 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  /* 한 줄 머리는 그 아래(보기 머리 자리)에서 시작해 흐름 높이를 차지하지 않는다 */
+  .ccs-session--narrow .doc-view--lead .doc-view__mini {
+    margin-top: 0;
+    margin-bottom: calc(-1 * var(--h-ctl));
+  }
+  /* 폰: 경로 조각도 누르는 칸 44px */
+  .doc-crumbs ol {
+    font-size: var(--fs-xs);
+  }
+  .doc-crumbs a,
+  .doc-crumbs [aria-current] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+.doc-view__body {
+  min-width: 0;
+}
+.doc-view__body > .ui-banner {
+  margin-bottom: 12px;
+}
+.doc-muted {
+  margin: 0 0 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.doc-md {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.doc-md h1,
+.doc-md h2,
+.doc-md h3,
+.doc-md h4 {
+  scroll-margin-top: 12px;
+}
+.doc-md img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--r-sm);
+}
+.doc-md__img {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  cursor: zoom-in;
+}
+.doc-md__imglink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.doc-md__deadlink {
+  text-decoration: underline dotted;
+  color: var(--text-2);
+}
+.doc-code .cb {
+  margin: 0;
+}
+
+/* NOTES */
+.doc-notes__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.doc-notes__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.doc-notes__counts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--h-ctl-sm);
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  text-decoration: none;
+}
+.doc-notes__counts b {
+  color: var(--text);
+}
+.doc-notes__lines {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.doc-notes__lines--over {
+  color: var(--amber);
+  font-weight: 650;
+}
+.doc-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--h-ctl);
+  padding: 0 10px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-3);
+}
+.doc-search input {
+  flex: 1;
+  min-height: var(--h-ctl);
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-input);
+}
+.doc-search:focus-within {
+  border-color: var(--accent);
+}
+.doc-notes__sec + .doc-notes__sec {
+  margin-top: 16px;
+}
+.doc-notes__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: var(--fs-sm);
+  scroll-margin-top: 12px;
+}
+.doc-notes__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.doc-note {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.doc-date {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.7;
+  vertical-align: 1px;
+}
+.doc-inline code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  padding: 0 3px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.doc-note__ev {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+}
+.doc-note__evlabel {
+  margin-right: 5px;
+  font-weight: 600;
+}
+.doc-note__evlink {
+  font-family: var(--mono);
+  color: var(--accent-ink);
+}
+
+/* CURRENT */
+.doc-current__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 12px;
+}
+.doc-current__head .doc-muted {
+  margin: 0;
+}
+.doc-current__cards {
+  display: grid;
+  gap: 12px;
+}
+@container doctab (min-width: 900px) {
+  .doc-current__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.doc-ccard {
+  padding: 12px 14px;
+  min-width: 0;
+}
+.ui-card.doc-ccard--hot {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+.doc-ccard__n {
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
+.doc-ccard__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+}
+.doc-ccard__body .doc-md {
+  font-size: var(--fs-xs);
+}
+
+/* worklog */
+.doc-oneline {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--r);
+  background: var(--accent-soft);
+}
+.doc-oneline__label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.doc-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.doc-toc__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-ctl-sm);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  text-decoration: none;
+}
+.doc-toc__link:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.doc-toc__link--hot {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+/* research 폴더 */
+.doc-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.doc-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--h-ctl);
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+  font-size: var(--fs-sm);
+}
+.doc-file:hover {
+  background: var(--surface-2);
+}
+.doc-file > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.doc-file__name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+.doc-file__size {
+  flex: none;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+}
+
+/* 그림·PDF */
+.doc-image__btn {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  cursor: zoom-in;
+}
+.doc-image__btn img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--r);
+}
+.doc-pdf {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r);
+  color: var(--text-2);
+}
+.doc-pdf p {
+  margin: 0;
+}
+.doc-lightbox {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.doc-lightbox__bar {
+  display: flex;
+  gap: 8px;
+  justify-self: end;
+  cursor: default;
+}
+.doc-lightbox img {
+  max-height: calc(92vh - 60px);
+  cursor: default;
+}
+
+/* 오른쪽 패널 「현재 상태」 카드는 cc-screen.css(2026-11-01 패널 A) */
+@media (max-width: 899px) {
+  .doc-notes__counts a,
+  .doc-toc__link {
+    min-height: 44px;
+  }
+}
+
+/* ── 파일 탭 「모든 파일」: 폴더 깊이(--lvl)만큼 들여 쓴다 ── */
+.doc-li--fs {
+  padding-left: calc(8px + var(--lvl, 0) * 14px);
+}
+.doc-li--fs > .ui-icon:first-child {
+  flex: none;
+  color: var(--text-3);
+}
+.doc-li--fsfile {
+  padding-left: calc(8px + 13px + 7px + var(--lvl, 0) * 14px);
+}
+.doc-tree__note.doc-li--fs {
+  padding-left: calc(8px + 20px + var(--lvl, 0) * 14px);
+}
+.doc-media {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.doc-media video {
+  width: 100%;
+  max-height: 70vh;
+  border-radius: var(--r-md);
+  background: var(--term-bg);
+}
+.doc-media audio {
+  width: min(100%, 480px);
+}
+
+/* 편집(11-12): 「편집」 단추 줄 · 편집기(위 도구 줄은 붙어 있음) · 지금 디스크 판 */
+.doc-edit__bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 8px;
+}
+.doc-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.doc-edit .ui-banner {
+  margin: 0;
+}
+.doc-edit__tools {
+  position: sticky;
+  top: -14px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -14px 0 0;
+  padding: 14px 0 8px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.doc-edit__state {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.doc-edit__area {
+  display: block;
+  width: 100%;
+  min-height: 60dvh;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: 13px/1.6 var(--mono);
+  tab-size: 4;
+  resize: vertical;
+}
+@supports (field-sizing: content) {
+  .doc-edit__area {
+    field-sizing: content;
+  }
+}
+.doc-edit__area:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+.doc-edit__area[readonly] {
+  opacity: 0.7;
+}
+.doc-edit__disk details {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+}
+.doc-edit__disk summary {
+  cursor: pointer;
+  color: var(--text-2);
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.doc-edit__diskbody {
+  max-height: 40dvh;
+  overflow: auto;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font: 12.5px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.doc-edit__diskact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@container doctab (max-width: 719px) {
+  /* 폰: iOS 가 16px 밑 입력칸을 확대하지 않게, 단추는 44px */
+  .doc-edit__area {
+    font-size: var(--fs-3);
+    padding: 10px 12px;
+  }
+  .doc-edit__tools .ui-btn,
+  .doc-edit__bar .ui-btn {
+    min-height: 44px;
+  }
+}

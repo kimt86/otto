@@ -1,0 +1,60 @@
+// 세션 답 글(ReplyBlock)·도구 줄(ToolRow)의 경로 링크 — 모모 path-links.test 중 turn.tsx 를 쓰던 시험(U17 이 미뤄 둔 것).
+// turn.tsx 가 U40 에서 opencode.tsx 의 import 닫힘으로 먼저 왔으므로 여기서 되살린다.
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { SessionPathContext } from "./path-links.tsx";
+import { ReplyBlock, ToolRow } from "./turn.tsx";
+import type { ToolStep, Turn } from "./turns.ts";
+
+const CWD = "/Users/a/Projects/otto";
+const ctx = { host: "mbp", sessionId: "s1", cwd: CWD };
+const docs = (rel: string) => `#/sessions/mbp/s1/docs/${rel.split("/").map(encodeURIComponent).join("/")}`;
+
+const turn = (text: string): Turn => ({ request: null, reply: [{ kind: "text", id: "r1", text }] }) as unknown as Turn;
+const reply = (text: string, withCtx = true) => {
+  const el = <ReplyBlock turn={turn(text)} />;
+  return renderToStaticMarkup(withCtx ? <SessionPathContext.Provider value={ctx}>{el}</SessionPathContext.Provider> : el);
+};
+
+describe("세션 답 글", () => {
+  it("글·인라인 코드 속 세션 폴더 안 경로는 파일 탭 링크(같은 창), 글자는 그대로", () => {
+    const h = reply(`apps/web/src/App.tsx:42 를 고쳤고 \`${CWD}/NOTES.md\` 도 봤어요.`);
+    expect(h).toContain(`<a href="${docs("apps/web/src/App.tsx")}" class="ccs-pathlink">apps/web/src/App.tsx:42</a>`);
+    expect(h).toContain(`<a href="${docs("NOTES.md")}" class="ccs-pathlink"><code>${CWD}/NOTES.md</code></a>`);
+    expect(h).not.toMatch(/ccs-pathlink"[^>]*target=/);
+  });
+  it("코드 블록·주소 링크·[글](주소)·폴더 밖 경로·문장 섞인 인라인 코드는 그대로", () => {
+    const h = reply(
+      ["```", "apps/web/src/App.tsx", "```", "", "https://a.com/apps/x.js 와 [보기](https://b.com/c.md), /Users/a/Projects/other/x.ts, `cat apps/web/src/App.tsx`"].join("\n"),
+    );
+    expect(h).not.toContain("ccs-pathlink");
+    expect(h).toContain('<a href="https://a.com/apps/x.js" target="_blank"');
+  });
+  it("세션 자리를 모르면(다른 화면) 링크로 바꾸지 않는다", () => {
+    expect(reply("apps/web/src/App.tsx", false)).not.toContain("ccs-pathlink");
+  });
+  it("괄호 속 자동 링크 자르기와 같이 돈다", () => {
+    const h = reply("페이지(https://a.com/x)를 apps/web/src/App.tsx 에서");
+    expect(h).toContain('<a href="https://a.com/x" target="_blank" rel="noreferrer">https://a.com/x</a>)를');
+    expect(h).toContain(`href="${docs("apps/web/src/App.tsx")}"`);
+  });
+});
+
+describe("도구 줄", () => {
+  const step = (name: string, summary: string): ToolStep => ({ id: "t", name, summary, input: "", result: "", status: "ok" }) as unknown as ToolStep;
+  const row = (s: ToolStep) =>
+    renderToStaticMarkup(
+      <SessionPathContext.Provider value={ctx}>
+        <ToolRow step={s} />
+      </SessionPathContext.Provider>,
+    );
+  it("Read·Edit·Write 요약 경로(~/ 꼴)가 세션 폴더 안이면 링크", () => {
+    expect(row(step("Read", "~/Projects/otto/apps/web/src/App.tsx"))).toContain(`href="${docs("apps/web/src/App.tsx")}"`);
+    expect(row(step("Edit", "~/Projects/otto/CURRENT.md"))).toContain(`href="${docs("CURRENT.md")}"`);
+  });
+  it("폴더 밖 파일·파일 도구가 아닌 줄(Bash·Grep)은 글 그대로", () => {
+    expect(row(step("Read", "~/Projects/other/a.ts"))).not.toContain("ccs-pathlink");
+    expect(row(step("Bash", "cat apps/web/src/App.tsx"))).not.toContain("ccs-pathlink");
+    expect(row(step("Grep", "foo  ~/Projects/otto/apps/web/src/App.tsx"))).not.toContain("ccs-pathlink");
+  });
+});

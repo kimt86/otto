@@ -1,0 +1,221 @@
+/* 세션 「메모」 탭(memo-tab.tsx, 11-26): 메모 탭 줄 · 편집/미리보기 + 서식 줄 · 편집 칸(남은 높이 다) · 발 줄 */
+.ccm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  height: 100%;
+  padding: 10px 12px 12px;
+}
+
+/* 메모 탭 줄: 넘치면 옆으로 민다 */
+.ccm-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.ccm-tabs::-webkit-scrollbar {
+  display: none;
+}
+.ccm-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 180px;
+  min-height: var(--h-ctl-sm);
+  padding: 4px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+}
+.ccm-tab:hover {
+  color: var(--text);
+}
+.ccm-tab--on {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.ccm-tab__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ccm-tab__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+  flex: none;
+}
+.ccm-tab--new {
+  color: var(--accent-ink);
+}
+.ccm-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* 보기 · 서식 · 저장 상태 */
+.ccm-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: none;
+}
+.ccm-mode {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  padding: 2px;
+  background: var(--surface-2);
+}
+.ccm-mode button {
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-xs);
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+}
+.ccm-mode button.on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  font-weight: 600;
+}
+.ccm-fmt {
+  display: inline-flex;
+  gap: 1px;
+}
+.ccm-fmt__b {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.ccm-fmt__b:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.ccm-fmt__b:focus-visible,
+.ccm-mode button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.ccm-fmt__b--h2 {
+  font-weight: 700;
+}
+.ccm-fmt__b--bold {
+  font-weight: 800;
+}
+.ccm-fmt__b--italic {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+.ccm-state {
+  margin-left: auto;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.ccm-state--dirty,
+.ccm-state--saving {
+  color: var(--amber);
+}
+.ccm-state--conflict,
+.ccm-state--error {
+  color: var(--red);
+  font-weight: 600;
+}
+.ccm-conflict__acts {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 편집 칸: 남은 높이를 다 쓴다(패널·폰 탭 모두) */
+.ccm-edit {
+  flex: 1 1 auto;
+  min-height: 240px;
+  width: 100%;
+  resize: none;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-input);
+  line-height: 1.65;
+  tab-size: 2;
+}
+.ccm-edit:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.ccm-view {
+  flex: 1 1 auto;
+  min-height: 240px;
+  overflow: auto;
+  padding: 4px 4px 12px;
+}
+.ccm-view__empty {
+  color: var(--text-3);
+}
+
+.ccm-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex: none;
+}
+.ccm-foot__meta {
+  margin-right: auto;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+}
+.ccm-foot__over {
+  color: var(--red);
+}
+.ccm-preview {
+  max-height: 40vh;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ccm-rename {
+  margin-bottom: 6px;
+}
+.ccm-hint {
+  margin: 0 0 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
