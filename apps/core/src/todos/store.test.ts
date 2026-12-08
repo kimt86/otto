@@ -270,3 +270,42 @@ describe("낱말 겹침", () => {
     expect((await s.suggest({ title: "저녁", notes: "운동 하고" }, [{ kind: "goal", id: "g", text: "운동" }])).map((x) => x.id)).toEqual(["g"]);
   });
 });
+
+describe("시각 있는 할 일의 알림 시각 기본값(G3-3)", () => {
+  const at = (s: string) => new Date(Date.parse(`${s}+09:00`)).toISOString();
+
+  it("마감 날짜+시각만 주면 remindAt 은 그 한국 시각의 UTC ISO", () => {
+    const { todo } = store.create({ title: "가짜 치과", dueDate: "2026-12-09", dueTime: "15:00" });
+    expect(todo.remindAt).toBe("2026-12-09T06:00:00.000Z");
+  });
+  it("remindAt:null 명시는 알림 없음, 시각 없는 할 일은 null, 지난 시각은 null, 직접 준 값은 그대로", () => {
+    expect(store.create({ title: "a", dueDate: "2026-12-09", dueTime: "15:00", remindAt: null }).todo.remindAt).toBeNull();
+    expect(store.create({ title: "b", dueDate: "2026-12-09" }).todo.remindAt).toBeNull();
+    expect(store.create({ title: "c", dueTime: "15:00" }).todo.remindAt).toBeNull();
+    expect(store.create({ title: "d", dueDate: "2026-12-07", dueTime: "09:00" }).todo.remindAt).toBeNull();
+    expect(store.create({ title: "e", dueDate: "2026-12-09", dueTime: "15:00", remindAt: "2026-12-09T09:00:00+09:00" }).todo.remindAt).toBe(at("2026-12-09T09:00:00"));
+  });
+  it("기본으로 잡힌 알림은 마감 시각·날짜를 바꾸면 따라가고, 시각을 없애면 사라진다", () => {
+    const { todo } = store.create({ title: "가짜 치과", dueDate: "2026-12-09", dueTime: "15:00" });
+    expect(store.update(todo.id, { dueTime: "16:30" }).remindAt).toBe(at("2026-12-09T16:30:00"));
+    expect(store.update(todo.id, { dueDate: "2026-12-10" }).remindAt).toBe(at("2026-12-10T16:30:00"));
+    expect(store.update(todo.id, { title: "새 제목" }).remindAt).toBe(at("2026-12-10T16:30:00"));
+    expect(store.update(todo.id, { dueTime: null }).remindAt).toBeNull();
+  });
+  it("사용자가 따로 정한 알림은 마감을 바꿔도 그대로, 알림을 직접 같이 주면 그 값", () => {
+    const a = store.create({ title: "a", dueDate: "2026-12-09", dueTime: "15:00", remindAt: "2026-12-09T09:00:00+09:00" }).todo;
+    expect(store.update(a.id, { dueTime: "16:00" }).remindAt).toBe(at("2026-12-09T09:00:00"));
+    const b = store.create({ title: "b", dueDate: "2026-12-09", dueTime: "15:00" }).todo;
+    expect(store.update(b.id, { dueTime: "16:00", remindAt: null }).remindAt).toBeNull();
+    const c = store.create({ title: "c", dueDate: "2026-12-09", dueTime: "15:00", remindAt: null }).todo;
+    expect(store.update(c.id, { dueTime: "16:00" }).remindAt).toBeNull();
+  });
+  it("지난 시각으로 옮기면 알림은 없어지고, 반복 다음 것은 알림을 같은 날 수만큼 민다", () => {
+    const { todo } = store.create({ title: "가짜 치과", dueDate: "2026-12-09", dueTime: "15:00" });
+    expect(store.update(todo.id, { dueDate: "2026-12-06" }).remindAt).toBeNull();
+    const r = store.create({ title: "매일", dueDate: "2026-12-08", dueTime: "15:00", repeat: "daily" }).todo;
+    const next = store.complete(r.id).next!;
+    expect(next.dueDate).toBe("2026-12-09");
+    expect(next.remindAt).toBe(at("2026-12-09T15:00:00"));
+  });
+});

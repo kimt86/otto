@@ -140,6 +140,14 @@ describe("「오토야」 + 되돌릴 수 있는 쓰기 → 바로 실행", () =
     expect(t.hud.at(-1)!.text).toMatch(/^되돌렸어요 — 내일 15:00 치과/);
   });
 
+  it("시각이 있는 할 일 말 명령(G3-3) → 할 일 알림 시각이 그 시각으로 잡힌다", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야 내일 할 일에 가짜 치과 15:00 넣어줘", via: "glass", wake: true });
+    expect(r.status).toBe("done");
+    const todo = t.core.ctx.services.get("todos")!.listOpen().find((x) => x.title.includes("치과"))!;
+    expect(todo).toMatchObject({ dueDate: "2026-12-09", dueTime: "15:00", source: "command", remindAt: new Date(KST("2026-12-09T15:00:00")).toISOString() });
+  });
+
   it("「오토야 취소」는 가장 최근 done 하나만 되돌린다", async () => {
     const t = await make();
     const a = await t.commands.handle({ text: "오토야 내일 15:00 치과 넣어", via: "glass", wake: true });

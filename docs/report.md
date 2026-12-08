@@ -22,13 +22,13 @@
 - 새로 만든 것: 계획 층·목표·세는 법·인터뷰·돌아보기, OTTO 할 일(원본 OTTO DB), 프로젝트 1급, 후보함, 기록 DB 원본(나날로그 대체), 한 줄 갈라 넣기, 「오토야」 명령, 리듬·알림, 5탭 틀, 가져오기·이어받기 스크립트 — §3.
 
 ## 3. 시험 결과(2026-12-08 실행값)
-`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,068 통과:
+`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,076 통과:
 | 패키지 | 시험 수 |
 |---|---|
-| apps/core | 1,838 (181 파일) |
+| apps/core | 1,845 (181 파일) |
 | apps/web | 1,160 (113 파일) |
 | apps/relay | 293 |
-| scripts/cutover | 219 |
+| scripts/cutover | 220 |
 | apps/g2 | 191 |
 | packages/shared | 157 |
 | connectors/google | 138 |
