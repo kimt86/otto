@@ -567,6 +567,6 @@ describe("계획 탭 주소", () => {
     const iv = renderToStaticMarkup(<TabScreen route={route("#/plan/interview")} />);
     expect(iv).toContain('aria-label="계획 인터뷰"');
     expect(iv).toContain("인터뷰를 불러오는 중");
-    expect(renderToStaticMarkup(<PlanSpace path={["review", "week", "2026-12-07"]} />)).toContain("data-review-soon");
+    expect(renderToStaticMarkup(<PlanSpace path={["review", "week", "2026-12-07"]} />)).toContain("돌아보기를 불러오는 중");
   });
 });
