@@ -76,4 +76,24 @@ describe("마이그레이션", () => {
     expect(db.prepare("SELECT id, project_id FROM aside_chats").get()).toEqual({ id: "c1", project_id: null });
     expect(() => db.exec("INSERT INTO projects (id, name, kind, created_by, created_at) VALUES ('p', 'x', 'other', 'auto', 'now')")).toThrow();
   });
+  it("v32(U26): v31 DB 에 이어 오르면 목표·인생 표가 생기고, 느슨한 goal_id 는 비워지고, 이제 goals.id 만 받는다", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateTo(db, 31);
+    db.exec("INSERT INTO projects (id, name, kind, created_by, created_at) VALUES ('p', '가짜', 'manual', 'user', 'now')");
+    db.exec("INSERT INTO project_goal_tags (project_id, goal_id, created_at) VALUES ('p', 'loose', 'now')");
+    db.exec("INSERT INTO todos (title, goal_id, created_at, updated_at) VALUES ('가짜', 'loose', 'now', 'now')");
+    migrateTo(db, 32);
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
+    expect(tables).toEqual(expect.arrayContaining(["goals", "life_plan", "life_areas", "plan_tag_seen"]));
+    expect(db.prepare("SELECT goal_id FROM todos").get()).toEqual({ goal_id: null });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM project_goal_tags").get()).toEqual({ n: 0 });
+    expect(() => db.exec("INSERT INTO project_goal_tags (project_id, goal_id, created_at) VALUES ('p', 'loose', 'now')")).toThrow(/goal_not_found/);
+    expect(() => db.exec("UPDATE todos SET goal_id = 'loose'")).toThrow(/goal_not_found/);
+    db.exec("INSERT INTO goals (id, level, period_start, period_end, text, created_at, updated_at) VALUES ('g', 'week', '2026-12-07', '2026-12-13', '가짜', 'now', 'now')");
+    db.exec("UPDATE todos SET goal_id = 'g'");
+    db.exec("INSERT INTO project_goal_tags (project_id, goal_id, created_at) VALUES ('p', 'g', 'now')");
+    expect(() => db.exec("INSERT INTO goals (id, level, period_start, period_end, text, created_at, updated_at) VALUES ('h', 'day', '2026-12-07', '2026-12-07', 'x', 'now', 'now')")).toThrow();
+    expect(() => db.exec("INSERT INTO life_plan (id, direction_md, updated_at) VALUES (2, 'x', 'now')")).toThrow();
+  });
 });

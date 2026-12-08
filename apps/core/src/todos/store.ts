@@ -8,6 +8,7 @@
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { goalExists } from "../plan/ref.ts";
 import { addDays, describeRepeat, nextDate, normalizeRepeat, parseRepeat, RepeatRuleError } from "./repeat.ts";
 import { WordOverlapSuggester, type SuggestTarget, type Suggestion, type TodoSuggester } from "./suggest.ts";
 
@@ -108,7 +109,7 @@ const OPEN_ORDER = `ORDER BY t.due_date IS NULL, t.due_date, t.due_time IS NULL,
 
 export type GoalSource = () => { id: string; text: string }[];
 
-/** U26 전: goals 표가 있으면 진행 중 목표 문장을 읽는다(없으면 빈 목록). U26 은 setGoalSource 로 바꿔 끼워도 된다 */
+/** goals 표(v32, U26)의 진행 중 목표 문장. 계획 모듈이 setGoalSource 로 바꿔 끼워도 된다 */
 function defaultGoals(repo: Repo): GoalSource {
   return () => {
     const has = repo.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'goals'").get();
@@ -212,6 +213,12 @@ export class TodoStore {
     if (!this.db.prepare("SELECT 1 FROM projects WHERE id = ?").get(projectId)) throw new TodoError("invalid", `없는 프로젝트: ${projectId}`);
   }
 
+  /** 목표는 goals 표의 것만(v32 — U26 이 잇는다. 트리거도 막지만 400 으로 알리려고 먼저 본다) */
+  private checkGoal(goalId: string | null | undefined): void {
+    if (goalId == null) return;
+    if (!goalExists(this.db, goalId)) throw new TodoError("invalid", `없는 목표: ${goalId}`);
+  }
+
   private repeatOf(input: string | null | undefined): string | null {
     try {
       return normalizeRepeat(input);
@@ -240,6 +247,7 @@ export class TodoStore {
       if (same) return { todo: this.get(same.id)!, created: false };
     }
     this.checkProject(f.projectId);
+    this.checkGoal(f.goalId);
     const repeat = this.repeatOf(f.repeat);
     const today = this.today();
     const dueDate = f.dueDate ?? (repeat ? nextDate(repeat, addDays(today, -1)) : null);
@@ -260,6 +268,7 @@ export class TodoStore {
     const f = check(PatchSchema, patch);
     this.must(id);
     this.checkProject(f.projectId);
+    this.checkGoal(f.goalId);
     const sets: string[] = [];
     const vals: (string | number | null)[] = [];
     const put = (col: string, v: string | number | null) => {

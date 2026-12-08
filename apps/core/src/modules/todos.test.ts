@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { toolPolicy } from "../agent/tool-gate.ts";
 import { buildCore, type Core } from "../core.ts";
 import { ACTION_TODO_ADD, TODOS_GROUP } from "../todos/tools.ts";
+import { insertFakeGoal } from "../plan/fake-goal.ts";
 import { MODULES } from "./index.ts";
 
 let core: Core | null = null;
@@ -79,6 +80,8 @@ describe("할 일 API", () => {
     expect(s.goals).toEqual([]);
     expect((await call(c, "POST", `/todos/${t.id}/link`, { projectId: [p.id, p.id] })).status).toBe(400);
     expect((await call(c, "POST", `/todos/${t.id}/link`, { projectId: "nope" })).status).toBe(400);
+    expect((await call(c, "POST", `/todos/${t.id}/link`, { goalId: "g-1" })).status).toBe(400);
+    insertFakeGoal(c.ctx.repo.db, "g-1");
     const linked = await call(c, "POST", `/todos/${t.id}/link`, { projectId: p.id, goalId: "g-1" });
     expect(linked.body.todo).toMatchObject({ projectId: p.id, projectName: "가짜 이사 준비", goalId: "g-1" });
     expect((await call(c, "GET", `/todos?view=open&project=${p.id}`)).body.todos.map((x: { id: number }) => x.id)).toEqual([t.id]);

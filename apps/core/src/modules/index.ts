@@ -11,6 +11,7 @@ import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
 import { projectsModule } from "./projects.ts";
 import { photosModule } from "./photos.ts";
+import { planModule } from "./plan.ts";
 import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
@@ -53,4 +54,6 @@ export const MODULES: OttoModule[] = [
   photosModule,
   // 영상 글(U25) — 기록 레지스트리에 「영상 글」 앱을 더하므로 records 뒤. 영상 감시는 background(OTTO_BACKGROUND=off 면 안 돎)
   videosModule,
+  // 계획 core(U26) — 목표·세는 법·진척·상한·인생 층·/api/plan. 기록(records·workout)·할 일·영상 글·프로젝트를 세고 권하므로 그 뒤
+  planModule,
 ];

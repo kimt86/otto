@@ -952,6 +952,77 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX rec_photos_line ON rec_photos(source_line_id);
   CREATE UNIQUE INDEX rec_photos_ext ON rec_photos(ext_id) WHERE ext_id IS NOT NULL;
   `,
+  // v32 — 계획 core(U26, docs/decisions.md O-04·O-11·O-17, plan/store.ts): 목표·인생 계획.
+  //   goals: 층 year·month·week, 기간 period_start~period_end(한국 날짜, 주는 월~일), 위 층 목표 하나(parent_id — 지우면 NULL),
+  //     measure_json 세는 법({source, filter, agg, field, period, target, direction} 또는 {source:"check"}), 상태 active·done·carried·shrunk·dropped.
+  //     id 는 TEXT(UUID) — v27 project_goal_tags.goal_id·v29 todos.goal_id 가 TEXT 라 표를 다시 만들지 않고 잇는다.
+  //   life_plan: 방향 문장 한 줄(id=1 하나뿐). life_areas: 영역 이름·되고 싶은 모습. 인생 층에는 숫자 칸이 없다(O-17).
+  //   plan_tag_seen: OTTO 가 이미 권한 (프로젝트, 목표) 짝 — 사용자가 뗀 권함을 다시 권하지 않게.
+  //   잇기: todos.goal_id·project_goal_tags.goal_id 는 이제 goals.id 만(트리거가 없는 id 를 막음), 목표를 지우면 할 일은 떼고 태그는 지운다.
+  //     v31 까지 넣어 둔 느슨한 목표 id 는 가리킬 목표가 없으므로(goals 표가 이제 생김) 비운다.
+  // 되돌리기: DROP TRIGGER todos_goal_ins; DROP TRIGGER todos_goal_upd; DROP TRIGGER pgt_goal_ins; DROP TRIGGER pgt_goal_upd; DROP TRIGGER goals_unlink;
+  //          DROP TABLE plan_tag_seen; DROP TABLE life_areas; DROP TABLE life_plan; DROP TABLE goals; PRAGMA user_version = 31;
+  //          (옛 core 는 이 표를 모른 채 돈다 — 목표만 안 보임. 비운 느슨한 goal_id 는 돌아오지 않는다)
+  `
+  CREATE TABLE goals (
+    id           TEXT PRIMARY KEY,
+    level        TEXT NOT NULL CHECK (level IN ('year', 'month', 'week')),
+    period_start TEXT NOT NULL,
+    period_end   TEXT NOT NULL,
+    text         TEXT NOT NULL,
+    parent_id    TEXT REFERENCES goals(id) ON DELETE SET NULL,
+    measure_json TEXT NOT NULL DEFAULT '{"source":"check"}',
+    status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'done', 'carried', 'shrunk', 'dropped')),
+    done_at      TEXT,
+    sort         REAL NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    CHECK (period_start <= period_end)
+  );
+  CREATE INDEX goals_period ON goals(level, period_start);
+  CREATE INDEX goals_parent ON goals(parent_id);
+  CREATE INDEX goals_status ON goals(status);
+
+  CREATE TABLE life_plan (
+    id           INTEGER PRIMARY KEY CHECK (id = 1),
+    direction_md TEXT NOT NULL DEFAULT '',
+    updated_at   TEXT NOT NULL
+  );
+  CREATE TABLE life_areas (
+    id     INTEGER PRIMARY KEY,
+    name   TEXT NOT NULL,
+    vision TEXT NOT NULL DEFAULT '',
+    sort   REAL NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE plan_tag_seen (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    goal_id    TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+    at         TEXT NOT NULL,
+    PRIMARY KEY (project_id, goal_id)
+  );
+
+  UPDATE todos SET goal_id = NULL WHERE goal_id IS NOT NULL;
+  DELETE FROM project_goal_tags;
+
+  CREATE TRIGGER todos_goal_ins BEFORE INSERT ON todos
+    WHEN NEW.goal_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM goals WHERE id = NEW.goal_id)
+    BEGIN SELECT RAISE(ABORT, 'goal_not_found'); END;
+  CREATE TRIGGER todos_goal_upd BEFORE UPDATE OF goal_id ON todos
+    WHEN NEW.goal_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM goals WHERE id = NEW.goal_id)
+    BEGIN SELECT RAISE(ABORT, 'goal_not_found'); END;
+  CREATE TRIGGER pgt_goal_ins BEFORE INSERT ON project_goal_tags
+    WHEN NOT EXISTS (SELECT 1 FROM goals WHERE id = NEW.goal_id)
+    BEGIN SELECT RAISE(ABORT, 'goal_not_found'); END;
+  CREATE TRIGGER pgt_goal_upd BEFORE UPDATE OF goal_id ON project_goal_tags
+    WHEN NOT EXISTS (SELECT 1 FROM goals WHERE id = NEW.goal_id)
+    BEGIN SELECT RAISE(ABORT, 'goal_not_found'); END;
+  CREATE TRIGGER goals_unlink AFTER DELETE ON goals
+    BEGIN
+      UPDATE todos SET goal_id = NULL WHERE goal_id = OLD.id;
+      DELETE FROM project_goal_tags WHERE goal_id = OLD.id;
+    END;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */
