@@ -1,7 +1,7 @@
 // 기록 앱 화면 다섯(U38 — 운동·식사·독서·여행·영상 글) 시험. 가짜 API(test-fake-api.ts)로: 웨이트 종목 하나에 세트 3개를 넣어 저장하면 sets 배열 3개를 보낸다 ·
 // 러닝 거리·시간 입력에서 페이스가 보인다 · 식사·독서·여행이 목록·만들기를 한다 · 기록 홈에 「영상 글」 앱이 있고 열면 새 영상 목록·만든 글 목록이 보인다.
 // apps/web 시험에는 DOM 이 없어 단추 일은 화면이 쓰는 흐름 함수(app-flow.ts·saveWeight)를 바로 부르고, 몸은 정적 그림으로 본다(NOTES 함정).
-// 모모 시험 중 구글 시트 찾기·드라이브 사진·그래프(chart)·몸 가져오기(body-flow) 시험은 그 기능이 OTTO 에 없어 뺐다(open-items U38).
+// 모모 시험 중 구글 시트 찾기·드라이브 사진·몸 가져오기(body-flow) 시험은 그 기능이 OTTO 에 없어 뺐다(open-items U38). 그래프 시험은 charts.test.tsx(G1-4).
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadRows, saveForm } from "./app-flow.ts";

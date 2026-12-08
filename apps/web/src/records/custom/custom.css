@@ -37,3 +37,162 @@
   display: flex;
   gap: 8px;
 }
+
+/* 보기 그림(G1-4 chart.tsx — 모모 custom.css nlcu-chart·nlcu-legend + 도넛). 색 갈래 nlcu-c0~7: 첫째는 앱 색, 나머지는 앱 색 목록 토큰 */
+.nlcu-c0 {
+  --nlcu-c: var(--nl-hue, var(--accent));
+}
+.nlcu-c1 {
+  --nlcu-c: var(--hue-c-orange);
+}
+.nlcu-c2 {
+  --nlcu-c: var(--hue-c-teal);
+}
+.nlcu-c3 {
+  --nlcu-c: var(--hue-c-purple);
+}
+.nlcu-c4 {
+  --nlcu-c: var(--hue-c-amber);
+}
+.nlcu-c5 {
+  --nlcu-c: var(--hue-c-pink);
+}
+.nlcu-c6 {
+  --nlcu-c: var(--hue-c-green);
+}
+.nlcu-c7 {
+  --nlcu-c: var(--hue-c-slate);
+}
+.nlcu-views {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.nlcu-card {
+  min-width: 0;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.nlcu-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: var(--fs-4);
+  font-weight: 650;
+}
+.nlcu-card__title span {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.nlcu-chart {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  overflow: visible;
+}
+.nlcu-chart__axis {
+  stroke: var(--border-strong, var(--border));
+  stroke-width: 1;
+}
+.nlcu-chart__goal {
+  stroke: var(--text-3);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.2;
+}
+.nlcu-chart__bar,
+.nlcu-chart__dot {
+  fill: var(--nlcu-c);
+}
+.nlcu-chart__line {
+  fill: none;
+  stroke: var(--nlcu-c);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.nlcu-chart__num,
+.nlcu-chart__tick {
+  fill: var(--text-3);
+  font-size: var(--fs-6);
+}
+.nlcu-chart__num {
+  fill: var(--text-2);
+}
+.nlcu-chart-empty {
+  margin: 16px 0;
+  color: var(--text-3);
+  font-size: var(--fs-4);
+  text-align: center;
+}
+.nlcu-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: var(--fs-4);
+}
+.nlcu-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nlcu-legend__sw {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-sm);
+  background: var(--nlcu-c);
+}
+.nlcu-legend--col {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  margin: 0;
+  min-width: 0;
+}
+.nlcu-legend__name {
+  color: var(--text);
+}
+.nlcu-legend__val,
+.nlcu-legend__pct {
+  font-variant-numeric: tabular-nums;
+}
+.nlcu-legend__pct {
+  color: var(--text-3);
+}
+.nlcu-donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.nlcu-donut__svg {
+  display: block;
+  width: 140px;
+  height: 140px;
+  flex: none;
+}
+.nlcu-donut__track {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 20;
+}
+.nlcu-donut__seg {
+  fill: none;
+  stroke: var(--nlcu-c);
+  stroke-width: 20;
+}
+.nlcu-donut__total {
+  fill: var(--text);
+  font-size: var(--fs-5);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
