@@ -3,11 +3,13 @@
 //   버스 구독은 setup 에서(모델·타이머를 부르지 않고 저장된 정리만 읽는다 — OTTO_BACKGROUND=off 여도 화면이 부른 정리는 후보가 된다).
 // - 회의 알아채기(자막 g2.caption)·회의 끝(g2.conversation_closed)은 background 에서만 붙인다(OTTO_BACKGROUND=off 면 권하지 않음 — 시험은 check() 를 직접).
 // - 회의록 쓰기 스위치는 안경 서비스(g2)의 kv g2.liveNotes(기본 끔 = 일상). 안경 서비스가 없으면 권함만 하고 켜기는 503.
+// 비서 도구 묶음 "candidates"(F1-3): candidate_list·candidate_accept·candidate_drop(쓰기는 승인 카드 — candidates.accept·candidates.drop).
 // todos·g2 서비스를 쓰므로 그 뒤(modules/index.ts). U28 은 services.get("candidates").setRecordSink 로 kind=record 넣기를 단다.
 import type { CoreCtx, OttoModule } from "../core.ts";
 import { candidateRoutes } from "../api/candidates.ts";
 import { CandidateStore } from "../candidates/store.ts";
 import { MeetingWatcher, type LiveNotesSwitch } from "../heard/meeting.ts";
+import { candidateActions, candidateTools, CANDIDATES_GROUP, CANDIDATES_GUIDE } from "../plan/tools.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -50,6 +52,9 @@ export function createCandidatesModule(): OttoModule {
       });
       ctx.services.provide("candidates", store);
       ctx.services.provide("meetings", meetings);
+      // 비서 도구 묶음 candidates(F1-3) — 읽기 + 넣기·버리기(write → 승인 카드). setup 에서는 등록만
+      for (const a of candidateActions(store)) ctx.approvals.register(a);
+      ctx.services.get("agent")?.tools.registerTools(CANDIDATES_GROUP, candidateTools(store), { guide: CANDIDATES_GUIDE });
       stops.push(
         ctx.bus.subscribe((e) => {
           if (e.type !== "g2.talk_summarized") return;
