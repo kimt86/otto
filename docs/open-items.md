@@ -1270,3 +1270,44 @@ O-02 와 어긋나던 빠짐(U38 「옮기지 않은 것 — 그래프」, U39 �
 - 할 일 목표의 세는 말은 plan/measure.ts SOURCES 의 기존 「개」를 그대로 쓴다(과제 글의 「번」 아님 — 한 곳 원칙, explain 글과 같게). 운동·번, 글·일기·영상·편, 책·권, 가계부 건수·건.
 - 합 목표가 아닌 횟수 목표도 amountKind().word 로 세는 말을 얻는다. unit(합 목표만)은 브리핑 호환 위해 그대로.
 - 목표 문장 뒤 은/는은 g2/schedule.ts topicMark 로 고른다.
+
+
+## G1-7(2026-12-08) — 뒤 작업을 켠 채 실제 모듈 전체를 띄우는 길
+
+### 한 일
+
+- 시험 `apps/core/src/core-background.test.ts`: 실제 `MODULES` 전부(29개)를 임시 데이터 폴더·memory 비밀·시험 포트 칸(28800~28803)으로 `OTTO_BACKGROUND=on` 에서 startCore → 리듬 스케줄러 tick 한 번 → stop. `/api/status` 가 `background: true` 와 모듈 이름 전체(등록 순서)를 주는지, stop 뒤 리스너가 닫혔고 `setInterval`·`setTimeout`(unref 포함)·소켓·서버 핸들이 하나도 안 남았는지, 하위 프로세스·바깥 fetch 가 0건인지 본다.
+- 찾은 것 하나 고침: `AccountService.start()` 의 첫 읽기 타이머(20초 뒤 `cswap list`)를 `stop()` 이 치우지 않았다 → stop 뒤 20초 안에 cswap 을 한 번 더 부를 수 있었다. 타이머를 담아 두고 stop 에서 치움(`accounts.ts`).
+
+### 바깥을 끈 방법(env·주입만, 모듈에 끄는 스위치를 더하지 않음)
+
+| 바깥 | 끈 방법 |
+|---|---|
+| Aside CLI | `OTTO_ASIDE_BIN=off` |
+| opencode(4096) | `OTTO_OPENCODE_URL` 을 아무도 안 듣는 시험 포트(28803)로. 켠 세션이 없으면 폴링은 아무것도 안 부름. fetch 기록으로 4096 호출 0건 확인 |
+| 계정 사용량 읽기(claude-swap) | `OTTO_SECRETS=memory` 면 `accountPaths` 가 데이터 폴더 안의 없는 경로(`fake-cswap`)와 가짜 Keychain 을 씀 |
+| whisper/qwen | `OTTO_WHISPER_BIN`·`OTTO_QWEN_PYTHON` 을 없는 경로로(모델 파일도 임시 폴더라 없음) |
+| 소리 분류(swiftc) | `OTTO_G2_SOUND=off` |
+| yt-dlp·영상 | `OTTO_VIDEO_BLOG_DIR` 임시 폴더. 채널 0개라 yt-dlp 안 부름 |
+| ffmpeg(미리보기) | `OTTO_FFMPEG`·`OTTO_FFPROBE` 없는 경로(시안 폴더가 비어 있어 안 부름) |
+| 모델 호출 | 토큰 없음(`CLAUDE_CODE_OAUTH_TOKEN` 빈 값) |
+| 푸시·Google | 구독 없음·연결 없음 |
+
+모듈 몇 개(videos·drafts·g2·retention)는 core 가 env 를 안 넘기고 `process.env` 를 읽으므로 시험은 `vi.stubEnv` 로 같이 건다.
+
+### env 만으로 끌 수 없는 바깥(시험에서는 시간 안에 안 닿아 뺌 — 모듈은 안 고침)
+
+시험은 한 번에 1초 안쪽이라 아래 타이머 중 늦은 것은 닿지 않는다. 운영 첫 기동에서는 닿으므로 runbook 0절에 「처음 켤 때 볼 로그 줄」로 적었다.
+
+- **g2 HUD 날씨(Open-Meteo)**: `G2Service.start()` 가 30초마다 `pushHud()` 로 `api.open-meteo.com` 을 부른다. 기기 연결 여부와 상관없이 돈다. 끄는 env 없음(`OTTO_WEATHER_*` 는 위치만 바꿈). 시험은 30초 전에 stop 하므로 안 닿는다. 가짜 fetch 주입은 `createG2Module({ fetch })` 로만 된다(MODULES 의 기본 인스턴스는 전역 fetch).
+- **g2 머문 곳 이름(Kakao)·음악 찾기(AudD)**: 키가 없으면 안 켜짐(`OTTO_KAKAO_REST_KEY`·`OTTO_AUDD_API_TOKEN` 빈 값) — 끌 수 있음. 운영은 키가 있으면 켜진다.
+- **계정 사용량 읽기**: 운영(`OTTO_SECRETS=keychain`)은 실제 `~/.local/bin/cswap list --json` 을 첫 20초 뒤 부른다. 시험은 memory 모드의 가짜 경로로만 본다(운영 경로의 실행은 시험하지 않음).
+- **opencode**: 운영 기본 `127.0.0.1:4096`(모모와 같이 씀). 켠 세션이 있을 때만 폴링. 시험은 다른 포트로 돌렸다.
+- **리듬 소식·브리핑 모델 호출**: 토큰이 있으면 정해진 시각에 모델을 부른다(토큰 없음으로만 끔).
+
+시험에서 뺀 모듈: 없음(29개 전부 올림).
+
+### 정한 기본값
+
+- 핸들 검사는 `process.getActiveResourcesInfo()`(소켓·서버·자식 프로세스) + 전역 타이머 함수를 감싸 센 목록(unref 한 타이머도 셈) 둘로 한다. `getActiveResourcesInfo` 는 unref 타이머를 안 세기 때문.
+- 하위 프로세스는 `vi.mock("node:child_process")` 로 부름을 기록만 하고 실제 구현에 넘긴다(없는 경로라 ENOENT). 기록에 시험 폴더 밖 경로가 하나라도 있으면 실패.
