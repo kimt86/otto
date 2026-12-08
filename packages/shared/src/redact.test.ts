@@ -17,7 +17,7 @@ describe("비밀값 가리기", () => {
   });
 
   it("보통 글은 그대로", () => {
-    for (const t of ["pnpm -r test 통과", "author: 사용자", "token 수 2만", "file_path=/Users/x/a.md"]) expect(redactSecrets(t)).toBe(t);
+    for (const t of ["pnpm -r test 통과", "author: 길동", "token 수 2만", "file_path=/Users/x/a.md"]) expect(redactSecrets(t)).toBe(t);
   });
 
   it("긴 글은 앞부분과 원래 길이", () => {
