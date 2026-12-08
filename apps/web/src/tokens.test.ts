@@ -129,7 +129,7 @@ describe("CSS 직접 값(토큰 밖)은 남긴 곳만", () => {
   it("직접 글자 크기 16곳: 큰 숫자·첫 문장(여섯 단계 밖), 안경 화면 그림(SVG 단위), 화자 그림, 아이콘 줄의 11px 밑 글자", () => {
     const hits = lines.filter((x) => /font-size: [0-9.]+(px|rem)/.test(x.l)).map((x) => x.at.replace(/:\d+$/, ""));
     // 화면이 아직 안 옮겨 온 파일(사용량 화면·가계부 등)은 없을 수 있다 — 허용 목록의 부분집합이고, 파일마다 허용 수를 넘지 않으면 된다
-    const allowed = ["accounts.css", "cc-screen/usage.css", "cc-screen/usage.css", "frame.css", "frame.css", "frame.css", "g2-live.css", "heard-home.css", "home.css", "nanalog/ledger/ledger.css", "styles.css", "styles.css", "styles.css", "styles.css", "styles.css", "styles.css", "videos.css"];
+    const allowed = ["accounts.css", "cc-screen/usage.css", "cc-screen/usage.css", "frame.css", "frame.css", "frame.css", "g2-live.css", "heard-home.css", "home.css", "records/ledger/ledger.css", "styles.css", "styles.css", "styles.css", "styles.css", "styles.css", "styles.css", "videos.css"];
     const left = [...allowed];
     const extra = hits.filter((h) => {
       const i = left.indexOf(h);

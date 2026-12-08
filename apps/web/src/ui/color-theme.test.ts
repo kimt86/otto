@@ -150,6 +150,17 @@ describe("색 테마 값", () => {
       }
     expect(near).toEqual([]);
   });
+  // U37a: 모모 「nanalog-space.css 의 기록 색 기본값」 시험을 기록 공간 CSS(records/records-space.css)로 되살림(U16 이 미뤄 둔 것)
+  it("records-space.css 의 기록 색 기본값(색 테마 속성이 없을 때)은 별색과 같다", () => {
+    const css = readFileSync(join(WEB, "src/records/records-space.css"), "utf8");
+    const spot = COLOR_THEMES.find((t) => t.id === "spot")!;
+    const head = css.slice(0, css.indexOf("/* ── 공간 틀"));
+    const [light, sys, hand] = [head.split(":root {")[1]!, head.split(':root:not([data-theme="light"]) {')[1]!, head.split(':root[data-theme="dark"] {')[1]!].map((x) => x.split("}")[0]!.replace(/\s+/g, " ").trim());
+    const want = (dark: boolean) => Object.entries(recordTokens(dark ? spot.dark : spot.light, dark)).map(([k, x]) => `${k}: ${x};`).join(" ");
+    expect(light).toBe(want(false));
+    expect(sys).toBe(want(true));
+    expect(hand).toBe(want(true));
+  });
   it("styles.css 의 기본값(색 테마 속성이 없을 때)은 별색과 같다 — 옛 남보라 #5546f0 은 없다(12-04)", () => {
     const css = readFileSync(join(WEB, "src", "styles.css"), "utf8");
     expect(css).not.toMatch(/#5546f0|#7e72ff|#6a5cff/i);
