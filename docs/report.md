@@ -1,6 +1,6 @@
 # OTTO 구현 보고서 (2026-12-08)
 
-**결론: 구현 단위 62개(U 계열·F1~F3 고침·G1-2~G1-7 포함)가 모두 master 에 들어갔고, 전체 시험 4,036개와 typecheck 가 통과했다. 모모 소스 882개 중 옮김 756·안 옮김 126·빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
+**결론: 구현 단위 64개(U 계열·F1~F3 고침·G1-2~G1-7·G2-1·G2-2 포함)가 모두 master 에 들어갔고, 전체 시험 4,068개와 typecheck 가 통과했다. 모모 소스 882개 중 옮김 756·안 옮김 126·빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
 
 ## 1. 만든 것(탭·기능별)
 - 앱 틀: 5탭 `#/today · #/plan · #/records · #/workshop · #/heard`, 설정 `#/settings`, 모든 탭 아래 입력칸 → 대화 시트 — apps/web/src/nav.ts·ask-bar.tsx·chat-sheet.tsx.
@@ -22,11 +22,11 @@
 - 새로 만든 것: 계획 층·목표·세는 법·인터뷰·돌아보기, OTTO 할 일(원본 OTTO DB), 프로젝트 1급, 후보함, 기록 DB 원본(나날로그 대체), 한 줄 갈라 넣기, 「오토야」 명령, 리듬·알림, 5탭 틀, 가져오기·이어받기 스크립트 — §3.
 
 ## 3. 시험 결과(2026-12-08 실행값)
-`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,036 통과:
+`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,068 통과:
 | 패키지 | 시험 수 |
 |---|---|
-| apps/core | 1,830 (180 파일) |
-| apps/web | 1,136 (112 파일) |
+| apps/core | 1,838 (181 파일) |
+| apps/web | 1,160 (113 파일) |
 | apps/relay | 293 |
 | scripts/cutover | 219 |
 | apps/g2 | 191 |
@@ -59,7 +59,7 @@ OTTO_TEST_MODE=1 OTTO_ACCESS=off OTTO_SECRETS=memory OTTO_BACKGROUND=off OTTO_DA
 9. 웹 푸시 다시 구독 → 10. 안경 플러그인 새 판 → 11. MCP 주소 → 12. 호스트마다 relay 설치·hook → 14. 점검 목록 → 문제 시 15. 모모로 되돌리기(몇 분).
 
 ## 6. 정해 둔 기본값(docs/open-items.md, 사용자에게 묻지 않고 정한 것 — 검토·변경 대상)
-전체는 open-items.md(1,313줄, 단위별 칸). 주요한 것:
+전체는 open-items.md(1,353줄, 단위별 칸). 주요한 것:
 - 표·포트·이름: 모모 마이그레이션 1~26 그대로·OTTO 표 27~, 포트 web 8800·machine 8801·relay 8802·hook 8810·whisper 8803, Keychain otto-*, 폴더 ~/.otto-relay.
 - 리듬: 브리핑·정리 평일 07:30·21:30·주말 09:00·21:30, 수요일 12:00 점검, 조용 22:30~07:00, 권유 하루 3개, 목표 상한 주 5·월 3·연 5.
 - 규칙 먼저·모르면 light 모델(갈라 넣기·세는 법), 권하기는 낱말 겹침 규칙(모델은 인터페이스만), 회의 감지 10분·화자 2명 이상.
@@ -74,4 +74,4 @@ OTTO_TEST_MODE=1 OTTO_ACCESS=off OTTO_SECRETS=memory OTTO_BACKGROUND=off OTTO_DA
 - 프로젝트 합치기 한계: 바깥 저장소 세션만 보이고 안쪽 독립 저장소 세션이 안 보일 때 안쪽 프로젝트가 합쳐질 수 있음. 되돌리려면 직접 프로젝트를 만들어 저장소를 붙인다(F2-4).
 - 사진 총용량·실제 모모 DB 로는 미측정: 바꿔치기 전 사용자 dry-run 으로 잰다.
 - 모모 시험 수 비교는 grep 셈이라 vitest 실행 수와 다르다(§2). 이 보고서의 OTTO 수는 vitest 실행값.
-- advisor 검토 대기: G1 묶음(G1-2~G1-7)의 기본값(open-items G1 칸들, 특히 G1-5 의 묻는 것 목록). 그 밖에 advisor 가 열어 둔 채 남긴 줄은 기록에서 찾지 못했다.
+- advisor 검토 대기: G1 묶음(G1-2~G1-7)·G2 묶음(G2-1 기록 캘린더 일정을 브리핑·일정 전 준비에, G2-2 직접 만드는 앱 나머지 보기)의 기본값(open-items G1·G2 칸들, 특히 G1-5 의 묻는 것 목록). 안경 HUD 다음 일정은 아직 Google 만(open-items G2-1 남은 것). 그 밖에 advisor 가 열어 둔 채 남긴 줄은 기록에서 찾지 못했다.

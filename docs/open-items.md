@@ -886,7 +886,7 @@
 - 사진 · 여러 장 올리기(차례로, 실패는 장마다 알림), 썸네일은 원본 그대로 `<img loading=lazy>`(서버 썸네일 없음 — U24 「HEIC 변환·썸네일은 U39 에서 필요하면」 → 필요해지면 단위로. HEIC 는 브라우저가 못 그려 형식 이름 칸만). 붙이기는 보기 판에서 앱(표 있는 레지스트리 앱) → 최근 100개 기록 고르기 → PATCH recordKind·recordId, 떼기는 null 둘.
 - 사진 붙이기 · 직접 만드는 앱 줄(record_kind=custom)은 core photos 가 unknown_app 으로 거절(open-items U24) — 이 단위에서 core 를 안 건드려 화면 목록에서 뺐다. 필요하면 core 에 custom lookup 을 더하는 단위로. 기록 화면(가계부 등)에서 바로 사진 붙이기·기록 지울 때 사진 떼기도 이 단위 밖(사진 화면에서만 붙임).
 - 직접 만드는 앱 · 칸 정의 편집 판(이름·칸 추가·이름·고르기 값·숫자 단위·꼭 채우기·숨기기) · 있던 칸은 종류·key 못 바꿈, 뺄 수 없고 숨기기만(저장 때 화면 목록에서 빠진 있던 칸은 hidden 으로 남김) · 새 칸 key 는 c1·c2…(영어 key 는 사용자가 안 만지게, 안 겹치는 번호) · 줄 입력은 col-form(ColForm·ViewFirst)에 정의 칸을 model Col 로 바꿔 넣음(doc 칸은 입력 판에서 긴 글) · 줄 제목은 spec.record.title 의 `{칸}`(단위 붙여), 없으면 보이는 앞 세 칸 · 보관(archive)·지우기(앱과 줄 모두, 두 번 눌러야) 포함.
-- 직접 만드는 앱에서 뺀 것 · 보기(views — 모모 chart.tsx 도넛·막대)·AI 힌트(ai)·날짜 칸(spec.date)·줄 제목 모양(record) 편집 화면 · 정의의 그 밖 열쇠(icon·hue·desc·views·ai·date·record)는 편집해도 그대로 둔다(저장 때 spread). open-items U23 「보기·힌트 검사는 U39」 중 검사는 core 정의 검사(checkCustomSpec)에 맡기고 화면은 views·ai 를 다루지 않는다 — 필요해지면 단위로. → 보기(막대·선·도넛 그리기)는 G1-4 가 되살림(편집 화면은 여전히 없음 — 아래 G1-4).
+- 직접 만드는 앱에서 뺀 것 · 보기(views — 모모 chart.tsx 도넛·막대)·AI 힌트(ai)·날짜 칸(spec.date)·줄 제목 모양(record) 편집 화면 · 정의의 그 밖 열쇠(icon·hue·desc·views·ai·date·record)는 편집해도 그대로 둔다(저장 때 spread). open-items U23 「보기·힌트 검사는 U39」 중 검사는 core 정의 검사(checkCustomSpec)에 맡기고 화면은 views·ai 를 다루지 않는다 — 필요해지면 단위로. → 보기(막대·선·도넛 그리기)는 G1-4 가 되살림, 나머지 보기(목록·통계·잔디·체크리스트·칸반·카드)는 G2-2(편집 화면은 여전히 없음 — 아래 G1-4).
 - 아이콘 · 모모 custom/icons.ts 를 그대로(정의서 icon 이름 → 웹 아이콘, 모르면 grid) 옮겨 apps.ts customApps 가 씀(U37a 「아이콘은 지금은 격자 하나」 해소). 아이콘 고르기 화면은 없음(가져온 정의서의 icon 만 보임).
 - 첨부 동영상·녹음 · 모모 media.tsx 를 옮김(records/media.tsx) — 눌러야 재생, 첫 장면은 poster.ts 캐시(otto-record-posters-v1). 드라이브 길이·크기 줄·「드라이브에서 보기」는 뺌(새 창에서 열기). viewer.tsx 가 이 카드를 씀. 모모 photo.tsx(드라이브 사진 지연 받기)는 같은 출처 `<img>` 로 이미 viewer 에 있어 옮기지 않음.
 - 모모에서 안 옮긴 것 · vault 의 시트 만들기(FileGate)·시트 열기·「확인 필요」 줄, custom 의 시트 탭 고르기·remove-app 의 시트 지우기 · app-file.tsx(구글 파일 찾기 훅 — 앱 화면 흐름은 U37b 의 app-flow.ts 가 대신).
@@ -1223,7 +1223,7 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 - 시각: 기록 일정 시각은 +09:00 로 만든다(종료 시각이 시작보다 이르면 끝 없음, 종일은 다음 날 0시 끝 — Google 종일과 같은 꼴).
 
 ### 남은 것(이 단위 밖)
-- 아침 브리핑·일정 전 준비(rhythm/briefing·pre-event)·안경 HUD 는 아직 Google 만 읽는다. 기록 캘린더 일정도 넣으려면 같은 recordCalItems(today/service.ts)를 그 입구에 더한다(추천: 다음 단위 — 브리핑 재료 모양이 달라 범위가 큼).
+- 아침 브리핑·일정 전 준비(rhythm/briefing·pre-event)·안경 HUD 는 아직 Google 만 읽는다. 기록 캘린더 일정도 넣으려면 같은 recordCalItems(today/service.ts)를 그 입구에 더한다(추천: 다음 단위 — 브리핑 재료 모양이 달라 범위가 큼). → 브리핑·일정 전 준비는 G2-1 에서 닫음, 안경 HUD 는 G2-1 남은 것
 - 화면에서 Google 일정 고치기·지우기 · 없음(읽기만). 모모도 화면에서는 만들기만 했다.
 
 
@@ -1257,7 +1257,7 @@ O-02 와 어긋나던 빠짐(U38 「옮기지 않은 것 — 그래프」, U39 �
 - 막대·선 · 모모 모양 그대로 `{type:"chart", chart?:"bar"|"line", per:"day"|"week"|"month", value:{col?,op,where?}, goal?, by?, title?}`(기본 막대, 기간 수 day 14·week 12·month 12, 나눠 보기 by 면 값마다 선 + 범례). 시간(duration, 초) 칸은 분으로 그림.
 - 도넛(OTTO 가 더한 모양) · 모모 정의서에는 도넛 보기가 없었다(모모 VIEW_TYPES 에 없음). `{type:"chart", chart:"donut", by:<칸>, value?, title?}` 와 `{type:"donut", by, value?, title?}` 를 같은 뜻으로 읽음. value 기본은 줄 수(count), sum·avg·min·max 도 됨(last 는 뺌). by 칸은 select·check·list·rating·text — 여러 값(list) 칸은 값마다 한 번씩 셈, 빈 값은 「(비어 있음)」, 0 인 묶음은 뺌. 날짜 칸이 없어도 그림(전체 줄로). 범례에 이름·값·%(값마다 반올림 — 합이 100 이 아닐 수 있음).
 - 자리·색 · 목록(찾기·지우기) 위에 카드 격자로, 목록 찾기 글과 상관없이 지운 줄만 뺀 모든 줄로 셈. 색은 CSS 갈래 nlcu-c0~7(첫째 앱 색 --nl-hue, 나머지 --hue-c-orange·teal·purple·amber·pink·green·slate — 모모 SERIES 순서) — style 속성 대신 갈래라 tokens.test 직접 색 0.
-- 그리지 않는 보기 · 목록·통계·잔디·체크리스트·칸반·카드(모모 VIEW_TYPES 의 나머지)와 views 편집 화면은 이 단위 밖 — 필요해지면 단위로.
+- 그리지 않는 보기 · 목록·통계·잔디·체크리스트·칸반·카드는 G2-2 가 되살림(아래 G2-2). views 편집 화면은 여전히 범위 밖.
 
 
 ## G1-5(2026-12-08) — 「오토야」 되돌릴 수 있는 쓰기 넓힘(O-14)
@@ -1311,3 +1311,43 @@ O-02 와 어긋나던 빠짐(U38 「옮기지 않은 것 — 그래프」, U39 �
 
 - 핸들 검사는 `process.getActiveResourcesInfo()`(소켓·서버·자식 프로세스) + 전역 타이머 함수를 감싸 센 목록(unref 한 타이머도 셈) 둘로 한다. `getActiveResourcesInfo` 는 unref 타이머를 안 세기 때문.
 - 하위 프로세스는 `vi.mock("node:child_process")` 로 부름을 기록만 하고 실제 구현에 넘긴다(없는 경로라 ENOENT). 기록에 시험 폴더 밖 경로가 하나라도 있으면 실패.
+
+## G2-1(2026-12-08) — 아침 브리핑·일정 전 준비가 기록 캘린더 일정도 읽게
+
+
+### 정한 기본값
+- 펼침 한 곳 · `apps/core/src/records/calendar-items.ts` — recordCalItems(그날 번, 오늘 탭 G1-2 그대로)·recordCalItemsBetween(여러 날 창, spansIn)·recordEventRows(기록 서비스에서 시작일 ≤ 그날 최근 5000줄)·recordItemsIn(ms 창 → 한국 날짜로 펼침)·byStart. 오늘 탭(today/service.ts 는 다시 내보냄)·브리핑(modules/briefings.ts dayEventLines)·일정 전 준비(modules/reviews.ts preEventSource)가 이것만 쓴다. 반복·기간 규칙은 @otto/shared/calendar-repeat 그대로(복사 없음).
+- 아침 브리핑 일정 · Google 그날 일정 + 기록 그날 번을 시작 순(종일은 그날 0시 — 앞에, 같은 시각이면 Google 먼저). Google 이 없거나 못 읽어도 기록 일정이 있으면 그 목록. 둘 다 없을 때만 Google 오류(→ 「일정을 못 읽었어요.」), Google 을 읽었는데 둘 다 비면 빈 목록(→ 「오늘 일정이 없어요.」).
+- Google 을 못 읽었는데 기록 일정만 있을 때 · 재료에 eventsError 를 남기지 않는다(재료 모양 MorningMaterial 그대로 — events 가 null 일 때만 까닭). 그날 브리핑은 Google 일정이 빠진 줄 모르고 기록 일정만 말한다(추천: 써 보며 — 필요하면 재료에 `eventsPartial` 한 칸을 더해 코치 글에 「Google 일정은 못 읽었어요」 한 줄).
+- 일정 전 준비 · 시각 있는 기록 일정(종일 제외)도 10분 전 pre_event 예약. 알림 ref `event:<id>:<시작 ISO>` 의 id 가 기록이면 `record-<기록 번호>-<번 시작일>` — 출처·id·시작이 열쇠라 같은 번은 한 번만(여러 날 시각 일정을 날마다 펼쳐도 같은 id·시작이라 한 번), 반복의 다른 번은 다른 열쇠. Google id 는 base32hex(「-」 없음)라 겹치지 않는다. 알림 정책(조용 시간·하루 상한)·5분마다 한 번 읽기·LOOKAHEAD 는 엔진·PreEventWatcher 그대로.
+- 일정 전 준비 출처 실패 · Google 이 없으면 기록만, Google 이 실패하면 기록이 있을 땐 기록만(로그 한 줄), 없을 땐 오류를 그대로(전처럼 PreEventWatcher 가 「일정을 못 읽었어요」 로그). 지난 회의록 찾기(지난 90일)에도 기록 일정이 든다(반복의 지난 번은 다른 id 라 「같은 제목」으로 잡힘, 참석자는 없음).
+- 브리핑 「바로 한 번」·띠 미리 보기 · 같은 BriefingService 재료라 함께 바뀜. 오늘 탭 「오늘 일정」 결과는 그대로(기존 시험 통과 — 펼침 함수만 옮김).
+
+### 남은 것(이 단위 밖)
+- 안경 HUD 다음 일정(g2/hud.ts HudService events, modules/g2.ts) · 아직 Google 만. 한 줄로 바꿀 수 없어 그대로 둠: HUD 는 g2 모듈 setup 에서 google 이 있을 때만 events 입구를 만들고(records 모듈보다 먼저 등록됨 — 부를 때 찾기로 바꿔야 함), 8일 창(calendarEventsUntil)이라 recordItemsIn 으로 펼치고, Google 실패 때 기록만 남기는 규칙을 preEventSource 처럼 다시 짜야 한다. 추천 기본값: 다음 단위에서 HudService events 를 「Google(실패 시 기록만) + recordItemsIn(services, a, b)」 로(안경 화면 배치는 그대로, 고르기는 calendar-pick pickNextEvent 그대로).
+- 안경 「오토야」 답의 일정 줄(modules/g2.ts eventLines — HUD 받아 둔 일정을 씀)도 HUD 를 바꾸면 함께 따라온다.
+
+## G2-2(2026-12-08) — 직접 만드는 앱의 나머지 보기(통계·잔디·체크리스트·칸반·카드·목록) 되살림
+
+O-02 「모모가 하는 일 전부」와 어긋나던 빠짐(G1-4 「그리지 않는 보기」)을 메움. 가져오기(scripts/cutover/google-records)가 옮겨 온 정의서 views 를 이제 모모 일곱 종류 모두 그린다. 사용자에게 묻지 않고 정한 기본값:
+
+- 자리 · 웹만 고침. 셈은 `apps/web/src/records/custom/views.ts`(모모 lib custom/aggregate.ts 의 measure(글 last)·measureText·groupRows·groupLabel·habit, custom-app.tsx 의 checklistOrder·boardLanes·cardsOrder, spec.ts 의 보기 모양), 요약 카드 `custom/summary.tsx`(StatsView·SplitStats·HabitView), 몸 보기 `custom/bodies.tsx`(ListView·ChecklistView·BoardView·CardsView), 칸 하나 고치기 `custom-flow.ts` toggleCheck·moveToLane, 줄 덧글 rowSub(record.sub). 시험 `apps/web/src/records/custom-views.test.tsx`. core 표·API 는 안 바꿈(기존 PATCH /api/custom-apps/:id/rows/:row 만).
+- 보기 읽기 · customViewsOf 가 일곱 종류를 너그럽게 읽고 모든 종류를 합쳐 앞에서 6개(모모 LIMITS.views)까지. chartViewsOf 는 그 가운데 그림(막대·선·도넛)만. 모르는 종류·없는 칸·맞지 않는 칸 종류(체크리스트 check 는 check 칸, 칸반 by 는 select 칸, 잔디 where 는 select·check 칸)·tab 이 0 이 아닌 보기는 조용히 뺌(문제 띠 없음).
+  - 통계 · date 칸이 있어야. items 는 앞 6개, 하나라도 못 읽으면(없는 칸·label 없음) 보기째 뺌. by 는 그림 보기와 같은 나눌 칸(select·check·list·rating·text — 모모는 select·check 만, 너그럽게 넓힘).
+  - 잔디 · date 칸이 있어야. weeks 는 숫자면 4~26 으로 잘라 씀(모모는 범위 밖이면 정의 오류), 아니면 12.
+  - 목록 · group 기본은 날짜 칸이 있으면 day, 없으면 none. 날짜 칸이 없는데 group 을 적었으면 묶지 않음(모모는 정의 오류). total 이 없는 칸을 가리키면 보기째 뺌.
+  - 카드 · photo 는 읽어 두기만 하고 그리지 않음 — OTTO 직접 만드는 앱에는 사진(files) 칸이 없다(U39). 사진 칸이 생기면 첫 장을 위에.
+  - 통계의 `last` 는 숫자가 아닌 칸도 글로(모모 그대로: 고르기 값·여러 값은 쉼표·체크는 예/아니요). 그림 보기의 last 는 지금처럼 숫자만.
+- 화면 자리 · 목록 위 카드 격자(G1-4)에 그림·통계·잔디를 정의서 차례로. 통계는 격자 전체 폭(이번 기간 KPI 줄 + 지난 기간 덧글, 전체 KPI 줄, 나눠 보기면 표 둘). 잔디는 요일 격자(월~일 세로, 오래된 주부터 가로) + 「이어 한 날 n일, 이번 달 n일」, 오늘 칸은 테두리.
+- 목록 자리 · 몸 보기(목록·체크리스트·칸반·카드)가 하나라도 있으면 목록 자리 위에 보기 고르기(정의서 차례, 이름은 title 또는 목록·체크리스트·칸반·카드) + 마지막 「찾기」(지금 찾기 목록 — 찾기 글·밀어 지우기 그대로). 처음은 첫 몸 보기. 고른 것은 기억하지 않음(화면을 다시 열면 첫 보기). 몸 보기가 없거나 줄이 0개면 지금 찾기 목록만(빈 안내 그대로). 모모처럼 보기 하나만 그리는 탭 대신 요약 카드는 늘 위에 — OTTO G1-4 의 카드 격자를 그대로 이어감.
+- 체크·옮기기 · 체크리스트 동그라미는 그 줄 check 칸을 뒤집어 PATCH {data:{칸: true|false}}(빈 값은 안 한 것으로 보고 true). 칸반은 카드 아래 고르기로 다른 열 → PATCH {data:{칸: 값}}, 「(비어 있음)」은 null(core 가 칸을 지움), 같은 열이면 안 부름. 답으로 온 줄로 바꿔 끼우고 다시 읽지 않음. 고치는 동안 그 줄 단추만 잠금. 실패는 알림(「저장하지 못했어요」). 끌어 놓기(drag)는 없음 — 모모도 고르기였음.
+- 차례 · 시트 줄 번호 대신 줄 id(넣은 차례)를 씀: 같은 날 목록·카드는 나중에 넣은 것 먼저, 체크리스트 같은 날은 넣은 차례.
+- 색·크기 · custom.css 에 토큰만(--nl-hue·--surface-2·--border-strong·--text-*). 체크 동그라미·칸반 고르기 높이는 --h-ctl-sm(폰 44px). 잔디 자리는 grid 흐름만(모모의 style 속성 없앰).
+- 범위 밖으로 둔 것(기본값) · 보기 편집 화면(views 만들기·고치기·순서)과 아이콘 고르기(icon·hue)는 이번에도 없음 — 칸 정의 판은 views·icon·hue 를 저장할 때 그대로 둔다. 필요하면 비서(정의서 JSON 을 고쳐 PATCH /api/custom-apps/:id)로 고치는 길이 먼저이고, 화면이 필요해지면 단위로. 모모의 탭 여러 개(tab ≥ 1)·AI 힌트 빈 안내·문서(doc) 칸 기록 화면도 그대로 밖.
+- 되돌아볼 것 · 보기 고르기·체크·칸반 고르기의 실제 누름은 DOM 이 없어 시험 못 함(흐름 함수 + 정적 그림만) — 합성 DB 시험 서버(28810)에서 headless Chrome 420px 로 잔디(84칸)·통계·목록 묶음·체크리스트(5줄, 남은 것 3·끝냄 2)·칸반(고르기 누른 뒤 열 넷)을 봤고 core PATCH {done:true}·{state:null} 이 그 칸만 바꾸는 것을 curl 로 봤다. 폰에서 KPI 덧글(지난주 값)은 ui-kpi 규칙대로 안 보인다(넓은 화면만).
+
+## G2-3(2026-12-08) — docs/report.md 를 지금 상태로 바로잡기
+
+- 구현 단위 수는 56 + G1-2~G1-7 = 62 로 셌다(G1-1 은 보고서 숫자 고침이라 단위 수에 더하지 않음).
+- §6 「오토야」 줄은 되돌릴 수 없는 4가지 문장을 G1-5 의 「되돌릴 수 있는 쓰기 열셋은 바로, 나머지는 묻는다」로 바꿨다.
+- docs/migration.md O-02 대조 줄의 「옮김 749 · 안 옮김 133」은 합칠 때 momo-coverage 로 다시 세어 「옮김 756(경로 749·이름 7) · 안 옮김 126」으로 고침.

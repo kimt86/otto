@@ -257,7 +257,7 @@ otto-claude-oauth-token, otto-soniox-api-key, otto-kakao-rest-key, otto-audd-api
 | 결정 | 단위 | 결과(U49 확인) |
 |---|---|---|
 | O-01 이름·두 벌·앱 틀 | U01·U17 | ✓ 앱 OTTO·코드 otto, 5탭 틀(U17 frame.test) |
-| O-02 v1 = 모모 전부 + 계획·리듬 | 전체(§2 표의 모든 줄이 단위를 가짐) + U49 모모 소스 파일 목록 대조(§2.1) | ✓ 모든 §2 줄에 결과, momo-coverage 빠짐 0(모모 소스 882 = 옮김 749 · 안 옮김 133) |
+| O-02 v1 = 모모 전부 + 계획·리듬 | 전체(§2 표의 모든 줄이 단위를 가짐) + U49 모모 소스 파일 목록 대조(§2.1) | ✓ 모든 §2 줄에 결과, momo-coverage 빠짐 0(모모 소스 882 = 옮김 756(경로 749 · 이름 7) · 안 옮김 126) |
 | O-03 인생 계획 인터뷰 | U33·U36 | ✓ 인생 인터뷰(U33 plan-interview)·계획 탭(U36) |
 | O-04 셀 수 있으면 기록에서 | U26·U36 | ✓ 세는 법 source 가 기록·할 일(U26 plan/measure) |
 | O-05 새 뼈대에 모듈 하나씩 | 전체 순서 | ✓ 단위마다 모듈 하나(modules/index.ts 29개 — dry-run /api/status) |
