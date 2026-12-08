@@ -3,15 +3,24 @@
 // - 할 일 권하기(U21)의 목표 출처를 이 저장소의 진행 중 목표로 바꿔 끼운다.
 // - 버스 projects.updated(create·session·rename)를 구독해 새 프로젝트에 목표 태그를 권한다(버스 구독은 타이머·바깥 호출이 아니라
 //   OTTO_BACKGROUND=off 에서도 돈다 — projects 모듈과 같은 규칙).
-// 돌아보기(U32)·인터뷰(U33)·브리핑(U31)·계획 탭(U36)은 "plan" 서비스를 쓴다.
+// - 계획 인터뷰(U33): 서비스 "plan.interview" + /api/plan/interview. 질문 다듬기는 열쇠(CLAUDE_CODE_OAUTH_TOKEN)가 있을 때만 light 모델 한 번,
+//   없으면 바탕 질문 그대로(시험은 열쇠 없음 — 가짜 모델은 plan/interview.test.ts 에서 직접 붙인다).
+// 돌아보기(U32)·인터뷰 화면(U36)·브리핑(U31)·계획 탭(U36)은 "plan" 서비스를 쓴다.
+import { askOnce } from "../agent/ask.ts";
+import { modelFor } from "../agent/models.ts";
+import { agentDirs, childEnv } from "../agent/runtime.ts";
 import { planRoutes } from "../api/plan.ts";
+import { planInterviewRoutes } from "../api/plan-interview.ts";
 import type { OttoModule } from "../core.ts";
+import { askInterviewModel, PlanInterview } from "../plan/interview.ts";
 import { PlanStore } from "../plan/store.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
     /** 계획(U26) — 목표·세는 법·진척·상한·인생 층·프로젝트 목표 태그 권함 */
     plan: PlanStore;
+    /** 계획 인터뷰(U33) — 묻고 답하기 → 초안 → 확정 */
+    "plan.interview": PlanInterview;
   }
 }
 
@@ -35,10 +44,18 @@ export function createPlanModule(): OttoModule {
       services.get("todos")?.setGoalSource(() => store.activeGoals());
       unsubscribe = store.attachBus(ctx.bus, ctx.log);
       services.provide("plan", store);
+      const { cfg } = ctx;
+      const dirs = agentDirs(cfg);
+      const model = cfg.claudeOauthToken
+        ? askInterviewModel((system, prompt) => askOnce({ model: modelFor(cfg, "light"), cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir), timeoutMs: 20_000, effort: "low" }, system, prompt))
+        : null;
+      services.provide("plan.interview", new PlanInterview({ repo: ctx.repo, plan: store, model, log: ctx.log }));
     },
     routes: {
       web(ctx) {
-        return planRoutes(ctx.services.get("plan")!);
+        const app = planRoutes(ctx.services.get("plan")!);
+        app.route("/", planInterviewRoutes(ctx.services.get("plan.interview")!));
+        return app;
       },
     },
     close() {
