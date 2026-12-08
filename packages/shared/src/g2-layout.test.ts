@@ -179,7 +179,7 @@ describe("G2 글라스 배치 v2", () => {
             const l = normalizeLayout({ ...DEFAULT_LAYOUT, clock: { ...DEFAULT_LAYOUT.clock, on: clock }, weather: { ...DEFAULT_LAYOUT.weather, on: weather }, battery: { ...DEFAULT_LAYOUT.battery, on: battery }, status: { ...DEFAULT_LAYOUT.status, scale, w: 576 } });
             expect(count(l)).toBeLessThanOrEqual(4);
           }
-    // 사용자이 겪은 배치: 시계·날씨·배터리 + 상태 줄 70% 폭 468 → 한 칸(288)으로
+    // 사용자가 겪은 배치: 시계·날씨·배터리 + 상태 줄 70% 폭 468 → 한 칸(288)으로
     const l = setAt(DEFAULT_LAYOUT, "status.scale", 70);
     expect(l.status.w).toBe(288);
   });

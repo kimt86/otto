@@ -1,7 +1,7 @@
 # CURRENT
 
 ## 요약
-U06 shared cc·relay·g2 규약과 connector claude-code 를 옮겼다(shared 시험 147개·connector 71개 통과, 전체 typecheck 통과). relay 규약은 hello 모르는 칸을 버리고 caps 로 알린 것만 받으며, 권한 정책은 읽기·시험 명령만 자동 허용한다. 다음은 U07(relay). 사용자가 지금 답할 것은 0개다(기본값은 docs/open-items.md U06 칸).
+U06 shared cc·relay·g2 규약과 connector claude-code 를 옮겼다(shared 시험 149개·connector 71개 통과, 전체 typecheck 통과). relay 규약은 hello 모르는 칸을 버리고 caps 로 알린 것만 받으며, 권한 정책은 읽기·시험 명령만 자동 허용한다. 다음은 U07(relay). 사용자가 지금 답할 것은 0개다(기본값은 docs/open-items.md U06 칸).
 
 ## 진행 중
 ### OTTO 구현 · 단위별 빌드

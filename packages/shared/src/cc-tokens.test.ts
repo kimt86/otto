@@ -34,12 +34,12 @@ describe("토큰 줄 읽기(cc-tokens)", () => {
   });
 
   it("경로로 프로젝트 이름: ~/Projects/<이름>, -wt- worktree 는 원래 저장소, 세션 scratchpad 는 그 프로젝트", () => {
-    const have = new Set(["momo", "sample-math", "soom", "soom-parts"]);
+    const have = new Set(["momo", "sample-webapp", "soom", "soom-parts"]);
     const ex = (n: string) => have.has(n);
     expect(projectFromPath("/Users/me/Projects/momo/apps/web", "/Users/me", ex)).toBe("momo");
     expect(projectFromPath("/Users/me/Projects/momo-wt-nlux", "/Users/me", ex)).toBe("momo");
     expect(projectFromPath("/Users/me/Projects/soom-parts/world", "/Users/me", ex)).toBe("soom-parts");
-    expect(projectFromPath("/private/tmp/claude-501/-Users-me-Projects-sample-math/abc/scratchpad", "/Users/me", ex)).toBe("sample-math");
+    expect(projectFromPath("/private/tmp/claude-501/-Users-me-Projects-sample-webapp/abc/scratchpad", "/Users/me", ex)).toBe("sample-webapp");
     expect(projectFromPath("/private/tmp/claude-501/-Users-me-Projects-momo-wt-x/s/scratchpad", "/Users/me", (n) => n === "momo")).toBe("momo");
     expect(projectFromPath("/Users/me/HANA", "/Users/me", ex)).toBe("HANA");
   });

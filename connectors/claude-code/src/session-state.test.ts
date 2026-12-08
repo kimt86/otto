@@ -109,7 +109,7 @@ describe("세션 상태", () => {
     s = applyHerdr(s, "mbp", pane("working"), T(24));
     s = applyHerdr(s, "mbp", pane("done"), T(25));
     expect(s.state).toBe("done");
-    // 사용자이 봤다(idle)
+    // 사용자가 봤다(idle)
     s = applyHerdr(s, "mbp", pane("idle"), T(26));
     expect(s.state).toBe("waiting_input");
   });

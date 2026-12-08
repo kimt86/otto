@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { decidePermission, hasShellMeta, parseCcPolicy, SAFE_CC_POLICY } from "./permission-policy.ts";
 
-// 실제 정책 파일로 검사한다 — 사용자이 고칠 파일의 기본값이 의도대로인지 확인하는 것이 목적
+// 실제 정책 파일로 검사한다 — 사용자가 고칠 파일의 기본값이 의도대로인지 확인하는 것이 목적
 const policy = parseCcPolicy(readFileSync(path.resolve(import.meta.dirname, "../../../config/cc-policy.yaml"), "utf8"));
 const bash = (command: string) => decidePermission({ toolName: "Bash", toolInput: { command } }, policy);
 

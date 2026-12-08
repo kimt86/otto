@@ -126,7 +126,7 @@ describe("경계 사례(원문 9절 L4)", () => {
     expect(r.done).toBeNull();
   });
 
-  it("흐리지 않은 입력(사용자이 터미널에 친 글)은 추천이 아니다 — 한 글자라도 안 흐리면", () => {
+  it("흐리지 않은 입력(사용자가 터미널에 친 글)은 추천이 아니다 — 한 글자라도 안 흐리면", () => {
     expect(parseLive(screen([], ["❯\xa0터미널에 직접 친 글"])).suggestion).toBeNull();
     expect(parseLive(screen([], [`❯\xa0${dim("흐린 앞")}안 흐린 끝`])).suggestion).toBeNull();
     expect(parseLive(screen([], [`❯\xa0${dim("모두 흐림")}`])).suggestion).toBe("모두 흐림");

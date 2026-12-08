@@ -121,3 +121,5 @@
 - 시험 자료(fixtures) · 모모 화면 캡처에 든 실제 사용자 이름(akadia)을 같은 길이의 가짜 이름(tkuser)으로 바꿈(칸 폭이 어긋나지 않게). redact.test 의 「S2a 프로토콜 섞임」은 U04 에서 빼 둔 것을 되살림.
 - 시험 추가 · relay hello 모르는 칸 버림, 권한 정책 복합 명령은 사람에게(둘 다 모모 NOTES 17·38행). g2 그림 칸 4개 시험은 모모 g2-layout.test 에 이미 있음.
 - api/otto.ts MAX_SEND_CHARS · U04 의 임시 상수를 shared MAX_PROMPT_CHARS 로 바꿈.
+- 시험 자료 이름 가리기(고침) · fixtures 의 실제 사용자 이름 「사용자」→「길동」(한글 2자, 같은 폭), 사업장 프로젝트 이름 sample-math→sample-webapp, 사람 이름이 든 기계 이름 seopung-wol-ui-MacBookPro→example-user-s-MacBookPro(모두 같은 길이로 칸 폭 유지), 시험 이름·주석의 「사용자」은 「사용자」로 · 공통 규칙(시험 자료에 실제 이름 금지), U04 고침(da13693)과 같은 기준.
+- cc-docs.test 의 「사용자 결정이 필요한 것」·「결정 — 사용자」 · 그대로 둠 · cc-docs.ts SECTION_NAMES.userDecision 이 이미 쌓인 사용자 문서(CURRENT.md 등)의 제목을 읽는 실제 동작과 묶인 기대값이라, 바꾸면 그 동작을 시험하지 못한다(제목 이름을 OTTO 식으로 바꿀 때 함께 고친다).
