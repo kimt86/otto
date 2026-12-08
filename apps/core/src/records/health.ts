@@ -4,7 +4,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
 import { RecordError, type RecordInput, type RecordStore } from "./store.ts";
-import { kstDate, kstTime, WORKOUT_APP_NAME, type WorkoutKind } from "./workout.ts";
+import { findWorkoutTwin, kstDate, kstTime, WORKOUT_APP_NAME, type TwinProbe, type WorkoutKind } from "./workout.ts";
 
 /** kv 열쇠: 입구 토큰의 sha256(hex) */
 export const HEALTH_TOKEN_KV = "health.ingest.token_sha256";
@@ -58,6 +58,8 @@ export interface IngestResult {
   received: number;
   created: number;
   updated: number;
+  /** 손·말로 적은 같은 운동 줄에 맞춘 수(새 줄을 만들지 않음 — H1-1) */
+  merged: number;
   failed: { id: string; problems: string[] }[];
 }
 
@@ -164,6 +166,9 @@ export function toWorkoutFields(w: Record<string, unknown>, source: HealthSource
 /**
  * 받은 몸 하나를 넣는다. 몸 꼴이 틀리면 RecordError(invalid — API 400), 운동 하나하나가 틀리면 failed 에 남기고 나머지는 넣는다.
  * 같은 운동(ext_id)이 이미 있으면 보낸 칸만 고친다(한 줄 그대로).
+ * 처음 보는 운동이면 같은 날 손·말로 적은 같은 운동(findWorkoutTwin — 거리 10%·시간 20% 안, 웨이트는 그날 하나, 몸은 안 함)을 먼저 찾아
+ * 있으면 새 줄 대신 그 줄에 ext_id 를 붙이고 빈 칸만 채운다(merged). 그렇게 합친 줄(source 가 manual 로 남음)은 다시 받아도 빈 칸만 채운다 —
+ * 사용자가 적은 값을 워치 값으로 덮지 않는다(H1-1).
  */
 export function ingestHealth(records: RecordStore, repo: Repo, body: unknown): IngestResult {
   if (!isObj(body)) throw new RecordError("invalid", "JSON 객체가 필요해요");
@@ -173,7 +178,7 @@ export function ingestHealth(records: RecordStore, repo: Repo, body: unknown): I
   if (!HEALTH_SOURCES.includes(source)) throw new RecordError("invalid", `source 는 ${HEALTH_SOURCES.join("·")}`);
   if (!Array.isArray(body.workouts)) throw new RecordError("invalid", "workouts 목록이 필요해요");
   if (body.workouts.length > MAX_WORKOUTS) throw new RecordError("invalid", `한 번에 ${MAX_WORKOUTS}개까지예요`);
-  const out: IngestResult = { source, received: body.workouts.length, created: 0, updated: 0, failed: [] };
+  const out: IngestResult = { source, received: body.workouts.length, created: 0, updated: 0, merged: 0, failed: [] };
   for (const [i, w] of body.workouts.entries()) {
     const problems: string[] = [];
     const label = isObj(w) && (typeof w.id === "string" || typeof w.id === "number") ? String(w.id).slice(0, 200) : `#${i + 1}`;
@@ -183,14 +188,26 @@ export function ingestHealth(records: RecordStore, repo: Repo, body: unknown): I
       continue;
     }
     try {
-      const r = records.upsertByExtId(WORKOUT_APP_NAME, got.extId, got.fields, { actor: source });
-      if (r.created) out.created++;
-      else out.updated++;
+      const had = records.getByExtId(WORKOUT_APP_NAME, got.extId);
+      if (had) {
+        if (had.source === "manual") records.fillEmpty(WORKOUT_APP_NAME, had.id, got.fields, { actor: source });
+        else records.update(WORKOUT_APP_NAME, had.id, got.fields, { actor: source });
+        out.updated++;
+        continue;
+      }
+      const twin = findWorkoutTwin(repo.db, got.fields as unknown as TwinProbe, "manual");
+      if (twin !== null) {
+        records.fillEmpty(WORKOUT_APP_NAME, twin, got.fields, { actor: source, extId: got.extId });
+        out.merged++;
+      } else {
+        records.create(WORKOUT_APP_NAME, got.fields, { actor: source, extId: got.extId });
+        out.created++;
+      }
     } catch (e) {
       if (!(e instanceof RecordError)) throw e;
       out.failed.push({ id: label, problems: e.problems.length ? e.problems : [e.message] });
     }
   }
-  repo.audit(source, "health.ingest", "health.ingest", { received: out.received, created: out.created, updated: out.updated, failed: out.failed.length });
+  repo.audit(source, "health.ingest", "health.ingest", { received: out.received, created: out.created, updated: out.updated, merged: out.merged, failed: out.failed.length });
   return out;
 }

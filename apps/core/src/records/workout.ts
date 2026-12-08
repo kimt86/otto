@@ -8,6 +8,7 @@
 //  - 웨이트 탭: 날짜·제목·태그·비고(→ note)·본문 문서 → 본문 대신 세트 표(rec_workout_sets — frame 기록 회의 1).
 //  - 그 밖(other): 러닝·웨이트 밖 운동 「운동 한 번」(수영·자전거·걷기 …). title 에 운동 이름.
 // 종류마다 다른 숫자 칸은 metrics_json 안(레지스트리 json 칸)에 둔다 — 종류가 늘어도 표를 바꾸지 않게.
+import type { DatabaseSync } from "node:sqlite";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { FieldDef, RecordAppDef } from "./registry.ts";
@@ -206,6 +207,86 @@ export function checkSets(raw: unknown): WorkoutSet[] {
   return out;
 }
 
+// ── 같은 운동 맞추기(H1-1) ─────────────────────────────
+// 손·말로 적은 운동(ext_id 없음)과 워치·건강 앱이 보낸 운동(ext_id health:·garmin:)이 같은 한 번이면 두 줄로 두지 않고 한 줄에 맞춘다.
+// 그러지 않으면 주 목표 「운동 N번」·「러닝 Nkm」(O-04 기록에서 저절로 셈)이 한 번 뛴 것을 두 번으로 센다.
+// 맞음 판정(docs/open-items/H1-1.md 기본값):
+//  - 같은 날짜·같은 종류(kind)만. 몸(body)은 합치지 않는다.
+//  - 러닝·운동 한 번(run·other): 거리가 둘 다 있으면 차이가 큰 쪽의 10% 안, 시간이 둘 다 있으면 20% 안. 한쪽이 비면 그 조건은 통과.
+//  - 웨이트: 그날 상대편 웨이트 줄이 정확히 하나일 때만.
+//  - 후보가 둘 이상이면 시작 시각이 가장 가까운 것 하나. 시작 시각이 없어 못 고르거나 가까운 정도가 같으면 합치지 않는다(새 줄).
+
+/** 거리 차이 허용(큰 쪽 기준 비율) */
+export const TWIN_DISTANCE_TOL = 0.1;
+/** 시간 차이 허용(큰 쪽 기준 비율) */
+export const TWIN_DURATION_TOL = 0.2;
+/** 워치·건강 앱이 보낸 줄의 출처 */
+export const IMPORTED_SOURCES = ["health", "garmin"] as const;
+
+export interface TwinProbe {
+  date: string;
+  kind: string;
+  distanceM?: number | null | undefined;
+  durationS?: number | null | undefined;
+  startTime?: string | null | undefined;
+}
+
+/** 찾을 쪽: manual = ext_id 없는(손·말로 적은) 줄 · imported = 워치·건강 앱이 보낸 줄 중 아직 손으로 적은 것과 맞추지 않은 것 */
+export type TwinSide = "manual" | "imported";
+
+const near = (a: number | null | undefined, b: number | null | undefined, tol: number): boolean => {
+  if (typeof a !== "number" || typeof b !== "number") return true; // 한쪽이 비면 통과
+  const big = Math.max(a, b);
+  return big === 0 || Math.abs(a - b) / big <= tol;
+};
+
+const minutesOf = (t: unknown): number | null => {
+  if (typeof t !== "string") return null;
+  const m = /^(\d{2}):(\d{2})$/.exec(t);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+/**
+ * 같은 운동 한 줄 찾기. 맞는 줄 번호, 없거나 못 고르면 null.
+ * imported 쪽은 손으로 적은 줄과 이미 합쳐진 줄(source manual 로 남음)과 한 줄(record_lines)이 이미 맞춘 줄(parsed_json.matched)을 뺀다 — 두 번 맞추지 않게.
+ */
+export function findWorkoutTwin(db: DatabaseSync, probe: TwinProbe, side: TwinSide): number | null {
+  if (!COUNTED_KINDS.includes(probe.kind as WorkoutKind)) return null; // 몸은 합치지 않음
+  const sideSql =
+    side === "manual"
+      ? "ext_id IS NULL"
+      : `ext_id IS NOT NULL AND source IN (${IMPORTED_SOURCES.map(() => "?").join(", ")})
+         AND NOT EXISTS (SELECT 1 FROM record_lines l, json_each(CASE WHEN json_valid(l.parsed_json) THEN l.parsed_json ELSE '{}' END, '$.matched') m
+                          WHERE l.status = 'applied' AND json_extract(m.value, '$.app') = '${WORKOUT_APP_NAME}' AND json_extract(m.value, '$.id') = rec_workout.id)`;
+  const args: string[] = side === "manual" ? [] : [...IMPORTED_SOURCES];
+  const rows = db
+    .prepare(
+      `SELECT id, distance_m, duration_s, json_extract(metrics_json, '$.start_time') AS start_time FROM rec_workout
+        WHERE date = ? AND kind = ? AND ${sideSql} ORDER BY id`,
+    )
+    .all(probe.date, probe.kind, ...args) as { id: number; distance_m: number | null; duration_s: number | null; start_time: string | null }[];
+  if (probe.kind === "weight") return rows.length === 1 ? rows[0]!.id : null;
+  const fit = rows.filter((r) => near(r.distance_m, probe.distanceM, TWIN_DISTANCE_TOL) && near(r.duration_s, probe.durationS, TWIN_DURATION_TOL));
+  if (fit.length <= 1) return fit[0]?.id ?? null;
+  const at = minutesOf(probe.startTime);
+  if (at === null) return null;
+  const scored = fit.map((r) => ({ id: r.id, gap: minutesOf(r.start_time) }));
+  if (scored.some((s) => s.gap === null)) return null;
+  for (const s of scored) s.gap = Math.abs(s.gap! - at);
+  scored.sort((a, b) => a.gap! - b.gap!);
+  return scored[0]!.gap === scored[1]!.gap ? null : scored[0]!.id;
+}
+
+/** 한 줄이 이미 있던 워치 줄에 맞춘 것(되돌릴 때 채운 칸·세트만 비운다) */
+export interface WorkoutMatch {
+  app: typeof WORKOUT_APP_NAME;
+  id: number;
+  /** 비어 있어 이 한 줄 값으로 채운 칸 */
+  filled: string[];
+  /** 세트가 없던 줄에 세트를 붙였는지 */
+  sets: boolean;
+}
+
 /** 운동 저장소: RecordStore(줄) + 세트 + 주 횟수 */
 export class WorkoutStore {
   private readonly repo: Repo;
@@ -247,6 +328,39 @@ export class WorkoutStore {
     const row = this.records.create(WORKOUT_APP_NAME, input, opts);
     if (sets.length) this.writeSets(row.id, sets);
     return { ...row, sets: this.sets(row.id) };
+  }
+
+  /**
+   * 한 줄 갈라 넣기의 운동 항목(H1-1 반대 방향): 워치·건강 앱 줄이 먼저 있으면 새 줄 대신 그 줄에 맞춘다.
+   * 비어 있던 칸만 이 값으로 채우고(워치가 잰 값은 덮지 않음), 세트가 없던 줄이면 세트를 붙인다. 맞는 줄이 없으면 undefined.
+   * 줄의 source_line_id 는 건드리지 않는다 — 그 한 줄을 되돌려도 워치 줄은 지워지지 않는다(채운 칸·세트만 비움).
+   */
+  mergeIntoImported(input: RecordInput, opts: { sets?: unknown; actor?: string } = {}): { row: WorkoutRow; match: WorkoutMatch } | undefined {
+    let probe: Record<string, unknown>;
+    try {
+      probe = this.records.normalize(WORKOUT_APP_NAME, input);
+    } catch (e) {
+      if (e instanceof RecordError) return undefined; // 틀린 값은 create 가 제 오류로 알린다
+      throw e;
+    }
+    const id = findWorkoutTwin(this.db, probe as unknown as TwinProbe, "imported");
+    if (id === null) return undefined;
+    const sets = opts.sets === undefined ? [] : checkSets(opts.sets);
+    const { filled } = this.records.fillEmpty(WORKOUT_APP_NAME, id, input, { actor: opts.actor ?? "me" })!;
+    let setsAdded = false;
+    if (sets.length && SET_KINDS.includes(probe.kind as WorkoutKind) && this.sets(id).length === 0) {
+      this.writeSets(id, sets);
+      setsAdded = true;
+    }
+    return { row: this.get(id)!, match: { app: WORKOUT_APP_NAME, id, filled, sets: setsAdded } };
+  }
+
+  /** mergeIntoImported 되돌리기: 채운 칸을 비우고 붙인 세트를 뗀다. 줄이 이미 없으면 false */
+  unmerge(m: WorkoutMatch, actor = "me"): boolean {
+    if (!this.records.get(WORKOUT_APP_NAME, m.id)) return false;
+    if (m.filled.length) this.records.update(WORKOUT_APP_NAME, m.id, Object.fromEntries(m.filled.map((k) => [k, null])), { actor });
+    if (m.sets) this.setSets(m.id, [], actor);
+    return true;
   }
 
   /** 세트를 통째로 바꾼다(준 순서 = seq). 운동이 없으면 undefined */

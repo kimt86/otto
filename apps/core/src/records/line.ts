@@ -2,6 +2,8 @@
 // 1) 받자마자 record_lines 에 pending 으로 남긴다.  2) 규칙 파서(line-parse.ts) → 못 읽으면 light 모델(line-model.ts, 없으면 실패).
 // 3) 계획대로 기록을 만든다 — 만든 기록마다 source_line_id = 그 줄. 가계부와 식사가 같이 나오면 식사 ledgerId 로 잇는다.
 // 4) record_lines.status = applied(하나라도 만듦) / failed(못 읽음·하나도 못 만듦), parsed_json 에 계획·만든 것·버린 것.
+// 운동 항목은 같은 날 워치·건강 앱 줄이 먼저 있으면(workout.mergeIntoImported — H1-1) 새 줄 대신 그 줄에 맞추고 빈 칸만 채운다.
+//   맞춘 것은 parsed_json.matched 에 남기고(그 줄에 source_line_id 를 붙이지 않음), 알림은 「…은 이미 있는 운동 기록에 맞췄어요」.
 // 되돌리기(undo): 그 줄로 만든 기록을 모두 지운다(레지스트리 앱 = RecordStore.deleteByLine, 직접 만드는 앱 = CustomStore.deleteByLine — NOTES 함정) → status=undone.
 // 감사 로그: 줄(records.line.added·records.line.status)·기록(records.created·deleted)은 저장소가 남기고, 여기서는 records.line.applied·undone 을 더한다(값 없이 수만).
 // 결과 알림: 응답의 notice(「가계부(지출 12,000원 식비) · 식사(점심 김치찌개)에 넣었어요」)와 이벤트 records.line {id, status, notice}.
@@ -13,13 +15,15 @@ import { modelAppSpecs, sanitizeModelAnswer, type LineModel } from "./line-model
 import { parseLineByRules, type LinePlan, type PlanItem } from "./line-parse.ts";
 import type { RecordRegistry } from "./registry.ts";
 import { RecordError, type LineVia, type RecordLine, type RecordRow, type RecordStore } from "./store.ts";
-import { fmtPace, kstDate, WORKOUT_APP_NAME, WORKOUT_KINDS, type WorkoutStore } from "./workout.ts";
+import { fmtPace, kstDate, WORKOUT_APP_NAME, WORKOUT_KINDS, type WorkoutMatch, type WorkoutStore } from "./workout.ts";
 
 export interface MadeRecord {
   app: string;
   id: number;
   /** 사람이 읽는 한 마디(「지출 12,000원 식비」) */
   text: string;
+  /** 새로 만들지 않고 이미 있던(워치·건강 앱) 운동 기록에 맞췄으면 true */
+  matched?: true;
 }
 
 export interface LineResult {
@@ -92,6 +96,16 @@ export function describeRecord(app: string, label: string, row: Record<string, u
   return t ? `${label}(${t})` : label;
 }
 
+/** parsed_json.matched → 맞춘 운동 목록(꼴이 틀린 것은 버림) */
+function matchesOf(parsed: unknown): WorkoutMatch[] {
+  const list = parsed && typeof parsed === "object" ? (parsed as { matched?: unknown }).matched : undefined;
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (m): m is WorkoutMatch =>
+      !!m && typeof m === "object" && m.app === WORKOUT_APP_NAME && Number.isInteger(m.id) && Array.isArray(m.filled) && m.filled.every((k: unknown) => typeof k === "string") && typeof m.sets === "boolean",
+  );
+}
+
 function durText(s: number): string {
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
@@ -145,6 +159,7 @@ export class LineService {
       return this.finish(failed, [], actor);
     }
     const made: MadeRecord[] = [];
+    const matched: WorkoutMatch[] = [];
     const skipped: { app: string; problem: string }[] = [];
     let ledgerId: number | null = null;
     try {
@@ -152,9 +167,10 @@ export class LineService {
       const ordered = [...plan.items].sort((a, b) => Number(b.app === "ledger") - Number(a.app === "ledger"));
       for (const it of ordered) {
         try {
-          const row = this.create(it, line.id, actor, ledgerId);
+          const { row, match } = this.create(it, line.id, actor, ledgerId);
           if (it.app === "ledger" && ledgerId === null) ledgerId = row.id;
-          made.push({ app: it.app, id: row.id, text: describeRecord(it.app, this.d.registry.get(it.app)?.label ?? it.app, row, this.d.registry) });
+          if (match) matched.push(match);
+          made.push({ app: it.app, id: row.id, text: describeRecord(it.app, this.d.registry.get(it.app)?.label ?? it.app, row, this.d.registry), ...(match ? { matched: true as const } : {}) });
         } catch (e) {
           if (!(e instanceof RecordError)) throw e;
           skipped.push({ app: it.app, problem: e.message.slice(0, 200) });
@@ -162,24 +178,28 @@ export class LineService {
       }
     } catch (e) {
       this.removeAll(line.id, actor);
+      for (const m of matched) this.d.workout?.unmerge(m, actor);
       this.d.records.setLineStatus(line.id, "failed", { ...base, source: plan.source, items: plan.items, error: e instanceof Error ? e.message.slice(0, 200) : String(e) }, actor);
       throw e;
     }
-    const parsed = { ...base, source: plan.source, items: plan.items, made: made.map(({ app, id }) => ({ app, id })), ...(skipped.length ? { skipped } : {}) };
+    const parsed = { ...base, source: plan.source, items: plan.items, made: made.filter((m) => !m.matched).map(({ app, id }) => ({ app, id })), ...(matched.length ? { matched } : {}), ...(skipped.length ? { skipped } : {}) };
     const after = this.d.records.setLineStatus(line.id, made.length ? "applied" : "failed", parsed, actor)!;
     return this.finish(after, made, actor);
   }
 
-  private create(it: PlanItem, lineId: number, actor: string, ledgerId: number | null): RecordRow & { sets?: unknown } {
+  private create(it: PlanItem, lineId: number, actor: string, ledgerId: number | null): { row: RecordRow; match?: WorkoutMatch } {
     const def = this.d.records.app(it.app);
     const fields: Record<string, unknown> = { ...it.fields };
     // 날짜 칸이 비었으면 오늘(모델이 날짜를 안 줄 때)
     if (def.dateField && fields[def.dateField] === undefined && def.fields.find((f) => f.key === def.dateField)?.required) fields[def.dateField] = this.today();
     if (it.app === "meal" && ledgerId !== null && fields.ledgerId === undefined) fields.ledgerId = ledgerId;
     if (it.app === WORKOUT_APP_NAME && this.d.workout) {
-      return this.d.workout.create(fields, { actor, sourceLineId: lineId, ...(it.sets?.length ? { sets: it.sets } : {}) }) as unknown as RecordRow;
+      const sets = it.sets?.length ? { sets: it.sets } : {};
+      const twin = this.d.workout.mergeIntoImported(fields, { actor, ...sets });
+      if (twin) return { row: twin.row as unknown as RecordRow, match: twin.match };
+      return { row: this.d.workout.create(fields, { actor, sourceLineId: lineId, ...sets }) as unknown as RecordRow };
     }
-    return this.d.records.create(it.app, fields, { actor, sourceLineId: lineId });
+    return { row: this.d.records.create(it.app, fields, { actor, sourceLineId: lineId }) };
   }
 
   private removeAll(lineId: number, actor: string): number {
@@ -187,8 +207,14 @@ export class LineService {
   }
 
   private finish(line: RecordLine, made: MadeRecord[], actor: string): LineResult {
-    const notice = made.length ? `${made.map((m) => m.text).join(" · ")}에 넣었어요` : "어디에 넣을지 못 알아들었어요 — 기록 앱에서 직접 넣어 주세요";
-    if (made.length) this.d.repo.audit(actor, "records.line.applied", `line:${line.id}`, { id: line.id, apps: made.map((m) => m.app), count: made.length });
+    const added = made.filter((m) => !m.matched);
+    const merged = made.filter((m) => m.matched);
+    const parts = [
+      ...(added.length ? [`${added.map((m) => m.text).join(" · ")}에 넣었어요`] : []),
+      ...(merged.length ? [`${merged.map((m) => m.text).join(" · ")}은 이미 있는 운동 기록에 맞췄어요`] : []),
+    ];
+    const notice = parts.length ? parts.join(" · ") : "어디에 넣을지 못 알아들었어요 — 기록 앱에서 직접 넣어 주세요";
+    if (made.length) this.d.repo.audit(actor, "records.line.applied", `line:${line.id}`, { id: line.id, apps: made.map((m) => m.app), count: made.length, ...(merged.length ? { matched: merged.length } : {}) });
     this.d.bus?.publish("records.line", { id: line.id, status: line.status, notice, made: made.map(({ app, id }) => ({ app, id })) });
     return { line, made, notice };
   }
@@ -199,9 +225,12 @@ export class LineService {
     if (!line) throw new LineError("not_found", `한 줄 ${lineId}번이 없어요`);
     if (line.status !== "applied") throw new LineError("conflict", line.status === "undone" ? "이미 되돌린 줄이에요" : "넣은 기록이 없는 줄이에요");
     const deleted = this.removeAll(lineId, actor);
+    // 워치 줄에 맞춘 것은 지우지 않고 이 한 줄로 채운 칸·세트만 비운다
+    const matched = matchesOf(line.parsed);
+    for (const m of matched) this.d.workout?.unmerge(m, actor);
     const after = this.d.records.setLineStatus(lineId, "undone", undefined, actor)!;
     this.d.repo.audit(actor, "records.line.undone", `line:${lineId}`, { id: lineId, deleted });
-    const notice = `되돌렸어요 — 기록 ${deleted}개를 지웠어요`;
+    const notice = `되돌렸어요 — 기록 ${deleted}개를 지웠어요${matched.length ? ` · 맞춘 운동 기록 ${matched.length}개는 남겨 두었어요` : ""}`;
     this.d.bus?.publish("records.line", { id: lineId, status: "undone", notice, made: [] });
     return { line: after, deleted, notice };
   }

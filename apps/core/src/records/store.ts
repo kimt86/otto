@@ -425,6 +425,50 @@ export class RecordStore {
     return { record: this.create(app, input, { ...opts, extId: e }), created: true };
   }
 
+  /** 입력을 만들 때처럼 검사·바꿔서 칸(key) → 값으로 돌려준다(쓰지 않음 — 같은 운동 찾기용). 틀리면 RecordError */
+  normalize(app: string, input: RecordInput): Record<string, SqlValue> {
+    const def = this.app(app);
+    const vals = this.values(def, input, "create");
+    const out: Record<string, SqlValue> = {};
+    for (const f of def.fields) {
+      if (!vals.keys.includes(f.key)) continue;
+      out[f.key] = f.json ? (vals.json.get(f.json)?.get(f.col) ?? null) : (vals.cols.get(f.col) ?? null);
+    }
+    return out;
+  }
+
+  /**
+   * 빈 칸만 채우기(H1-1 같은 운동 맞추기): 줄에서 비어 있는(null·빈 글·빈 목록) 칸 중 input 에 값이 있는 것만 고친다 — 이미 적힌 값은 덮지 않는다.
+   * opts.extId 를 주면 그 줄에 ext_id 도 붙인다(다른 줄이 이미 쓰면 invalid). 없으면 undefined.
+   */
+  fillEmpty(app: string, id: number, input: RecordInput, opts: { actor?: string; extId?: unknown } = {}): { record: RecordRow; filled: string[] } | undefined {
+    const def = this.app(app);
+    const had = this.get(app, id);
+    if (!had) return undefined;
+    const isEmpty = (v: unknown) => empty(v) || (Array.isArray(v) && v.length === 0);
+    const patch: RecordInput = {};
+    for (const f of def.fields) {
+      if (f.type === "bool" || !Object.prototype.hasOwnProperty.call(input, f.key)) continue;
+      if (isEmpty(had[f.key]) && !isEmpty(input[f.key])) patch[f.key] = input[f.key];
+    }
+    const vals = this.values(def, patch, "patch");
+    const extId = normExtId(opts.extId);
+    if (extId) {
+      const other = this.getByExtId(app, extId);
+      if (other && other.id !== id) throw new RecordError("invalid", `같은 ext_id 가 이미 있어요: ${extId}`);
+    }
+    const raw = this.db.prepare(`SELECT * FROM ${def.table} WHERE id = ?`).get(id) as Record<string, unknown>;
+    const json = [...vals.json].map(([c, b]) => [c, this.mergeJson(raw[c], b)] as const);
+    const sets = [...vals.cols.keys(), ...json.map(([c]) => c), ...(extId ? ["ext_id"] : [])].map((c) => `${c} = ?`);
+    if (sets.length) {
+      this.db
+        .prepare(`UPDATE ${def.table} SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`)
+        .run(...vals.cols.values(), ...json.map(([, v]) => v), ...(extId ? [extId] : []), now(), id);
+      this.changed(opts.actor ?? "me", "updated", def, id, { fields: vals.keys, ...(extId ? { extId } : {}) });
+    }
+    return { record: this.get(app, id)!, filled: vals.keys };
+  }
+
   // ── 한 줄(record_lines) ─────────────────────────────
 
   addLine(l: { text: string; via: LineVia; receivedAt?: string; parsed?: unknown; status?: LineStatus }, actor = "me"): RecordLine {

@@ -14,7 +14,7 @@
 - `Authorization: Bearer <토큰>` 하나. 없거나 틀리면 401(까닭은 같게 — 토큰이 있는지 알려 주지 않음). 토큰을 만든 적이 없으면 늘 401.
 - 만들기: 앱(web 리스너, Access 뒤)에서 `POST /api/health/ingest/token` → 답의 `token` 을 단축어에 붙여 넣는다. 값은 이 답에서 한 번만 보이고, kv `health.ingest.token_sha256` 에는 sha256 해시만 남는다. 다시 만들면 옛 토큰은 바로 못 쓴다.
 - 닫기: `DELETE /api/health/ingest/token`. 상태: `GET /api/health/ingest` → `{configured}`.
-- 감사 로그: `health.token.issued`·`health.token.revoked`(값 없음), 받을 때마다 `health.ingest`(받은 수·만든 수·고친 수·실패 수만).
+- 감사 로그: `health.token.issued`·`health.token.revoked`(값 없음), 받을 때마다 `health.ingest`(받은 수·만든 수·고친 수·맞춘 수·실패 수만).
 
 ## 몸(JSON 한 가지)
 
@@ -59,11 +59,12 @@
 ## 답
 
 ```json
-{ "source": "health", "received": 3, "created": 2, "updated": 1, "failed": [{ "id": "b", "problems": ["start 는 ISO 시각(…)"] }] }
+{ "source": "health", "received": 3, "created": 1, "updated": 1, "merged": 1, "failed": [{ "id": "b", "problems": ["start 는 ISO 시각(…)"] }] }
 ```
 
 - 같은 `source`+`id` 가 이미 있으면 보낸 칸만 고친다(한 줄 그대로 — 단축어가 같은 운동을 몇 번 보내도 된다).
 - 몸 꼴이 틀리면(JSON 아님·`workouts` 가 목록 아님·모르는 맨 위 칸·모르는 source) 400, 운동 하나하나가 틀리면 200 + `failed`.
+- 손·말로 적은 같은 운동과 맞추기(H1-1): 처음 보는 `source`+`id` 이면 새 줄을 만들기 전에 같은 날·같은 종류이고 ext_id 가 비어 있는(손·말로 적은) 줄을 찾는다. 러닝·운동 한 번은 거리가 둘 다 있으면 10% 안, 시간이 둘 다 있으면 20% 안(한쪽이 비면 그 조건은 통과), 웨이트는 그날 그런 웨이트 줄이 정확히 하나일 때, 몸(`body`)은 맞추지 않는다. 후보가 둘 이상이면 시작 시각이 가장 가까운 것, 못 고르면 새 줄. 맞으면 그 줄에 ext_id 를 붙이고 비어 있던 칸(시작 시각·장소·칼로리·심박 …)만 채운다 — 사용자가 적은 거리·시간은 덮지 않고 출처도 「직접」으로 남는다. 그렇게 합친 줄은 같은 운동을 다시 받아도 빈 칸만 채운다(`updated`). 답의 `merged` 가 맞춘 수다(감사 로그 `health.ingest` 에도 수만). 반대로 워치 줄이 먼저 있고 「5km 뛰었어」 한 줄이 오면 같은 규칙으로 그 워치 줄에 맞추고(알림 「…은 이미 있는 운동 기록에 맞췄어요」), 그 한 줄을 되돌려도 워치 줄은 남는다(한 줄이 채운 빈 칸·세트만 비움). 코드 `records/workout.ts` `findWorkoutTwin`, 시험 `records/workout-twin.test.ts`.
 - Apple 건강과 Garmin 이 같은 운동을 둘 다 보내면 두 줄이 된다(출처가 달라 ext_id 가 다름). 기본 길(Garmin → Apple 건강 → 단축어)은 한 길이라 겹치지 않는다.
 
 ## 단축어 만들기(사용자가 할 일)
