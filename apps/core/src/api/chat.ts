@@ -9,6 +9,7 @@ import type { AgentRuntime } from "../agent/runtime.ts";
 import type { TurnEvent } from "../agent/session.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { commandLike } from "../g2/hint-command.ts";
 import { AttachError, AttachmentIn, attachmentsOf, MAX_ATTACH, prepareAttachments, readAttachment, removeThreadAttachments, type Prepared } from "../otto/attachments.ts";
 
 // 글 또는 첨부 하나는 있어야 한다(첨부만 보내면 글은 "")
@@ -144,7 +145,13 @@ export function chatRoutes(repo: Repo, bus: EventBus, runtime: AgentRuntime, mai
       bus.publish("chat.thread_updated", { threadId: thread.id, title });
     }
     const prompt = [text || "첨부한 파일을 봐 주세요.", prepared?.promptTail].filter(Boolean).join("\n\n");
-    const turn = runtime.send(thread, prompt, { ...(prepared?.blocks.length ? { blocks: prepared.blocks } : {}), ...(context ? { view: { tab: context.tab, screen: context.screen } } : {}) });
+    // 입력칸에서 「오토야」로 시작한 말(U29 — O-14): 이 턴의 쓰기는 되돌릴 수 있으면 바로 실행(결과 알림 + 되돌리기), 아니면 확인 카드
+    const wake = text && commandLike(text)?.startsWithWake ? { utterance: text, via: "input" as const } : null;
+    const turn = runtime.send(thread, prompt, {
+      ...(prepared?.blocks.length ? { blocks: prepared.blocks } : {}),
+      ...(context ? { view: { tab: context.tab, screen: context.screen } } : {}),
+      ...(wake ? { wake } : {}),
+    });
 
     return streamSSE(c, async (stream) => {
       await stream.writeSSE({ event: "user", data: JSON.stringify(userMsg) });

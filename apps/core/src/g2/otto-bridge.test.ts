@@ -10,12 +10,12 @@ const done = (content: string): TurnEvent => ({ type: "done", content, model: "m
 function setup(reply: TurnEvent | ((text: string) => TurnEvent), o: { ask?: (s: string, p: string) => Promise<string> } = {}) {
   const repo = new Repo(openDb(":memory:"));
   const bus = new EventBus(repo);
-  const sent: { thread: Thread; text: string }[] = [];
+  const sent: { thread: Thread; text: string; wake?: unknown }[] = [];
   const hints: [string, string, string][] = [];
   let busy = false;
   const runtime: OttoRuntime = {
-    send: (thread, text) => {
-      sent.push({ thread, text });
+    send: (thread, text, o) => {
+      sent.push({ thread, text, ...(o?.wake ? { wake: o.wake } : {}) });
       return {
         subscribe: (fn) => {
           queueMicrotask(() => fn(typeof reply === "function" ? reply(text) : reply));
@@ -45,6 +45,14 @@ describe("안경 → OTTO 대화(10-30 사용자 「오토야 하면 OTTO 대화
     await b.send("g2-a", "오토야 soom 에 테스트 다시 돌려 달라고 해");
     expect(repo.getKv(THREAD_KEY)).toBe(id);
     expect(sent.map((x) => x.thread.id)).toEqual([id, id]);
+  });
+
+  it("「오토야」 말 명령 턴(U29)이면 wake 를 런타임에 넘긴다(그 턴의 쓰기는 말 명령 서비스로), 보통 말은 안 넘김", async () => {
+    const { b, sent } = setup(done("안경: 메일 확인 카드 올림"));
+    await b.send("g2-a", "오토야 김 대리한테 메일 보내", { wake: { utterance: "오토야 김 대리한테 메일 보내", via: "glass" } });
+    await b.send("g2-a", "일정 알려 줘, 오토");
+    expect(sent[0]!.wake).toEqual({ utterance: "오토야 김 대리한테 메일 보내", via: "glass" });
+    expect(sent[1]!.wake).toBeUndefined();
   });
 
   it("「안경:」 줄이 없으면 가벼운 모델 요약, 그것도 실패하면 첫 문장. 대화를 지웠으면 새 대화", async () => {

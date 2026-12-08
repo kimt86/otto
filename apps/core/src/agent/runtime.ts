@@ -21,7 +21,7 @@ import { recalledBlock, type FactMemory } from "../memory/facts.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { buildSideSeed, ccSentOf, ccSentText, type OttoLine } from "../otto/line.ts";
 import { modelFor } from "./models.ts";
-import { ToolRegistry } from "./registry.ts";
+import { ToolRegistry, type WakeContext, type WakeWriter } from "./registry.ts";
 import { ThreadSession, turnFailure, type QueryFn, type Turn, type UserBlock } from "./session.ts";
 import { buildSystemPrompt, coachBlock, contextHeader, isCoachSeat, stripHeaders, type CoachSeat, type ViewContext } from "./system-prompt.ts";
 import { decideTool, WEB_TOOLS } from "./tool-gate.ts";
@@ -41,6 +41,8 @@ export interface RuntimeDeps {
   line?: OttoLine;
   /** 기억 L3 사실 기록 — 있으면 말할 때마다 미리 찾아 붙인다(사실 도구는 memory 묶음이 등록) */
   facts?: FactMemory;
+  /** 「오토야」 턴의 쓰기(U29 말 명령 서비스) — 없으면 그 턴도 보통 승인 카드 */
+  wakeWrite?: WakeWriter;
 }
 
 /** 턴 종류. report: 들어온 소식으로 먼저 말하기, briefing·review·midweek: 코치 자리(O-18) */
@@ -54,6 +56,8 @@ export interface SendOptions {
   blocks?: readonly UserBlock[];
   /** 대화 시트를 연 탭·화면 */
   view?: ViewContext | null;
+  /** 「오토야」로 시작한 말(U29 — O-14): 이 턴의 쓰기 도구는 되돌릴 수 있으면 바로 실행, 아니면 확인 카드 */
+  wake?: WakeContext;
 }
 
 /** 하위 프로세스(Claude Code) 환경. `env` 옵션은 process.env 를 통째로 대체하므로 필요한 것만 명시한다. */
@@ -111,6 +115,8 @@ export class AgentRuntime {
   private readonly openedGen = new Map<string, number>();
   /** 이 턴에 미리 찾아 붙인 사실(답 메시지에 남겨 "이 답에 쓴 기억"으로 보인다) */
   private readonly recalled = new Map<string, Fact[]>();
+  /** 「오토야」 턴 중인 대화 → 그 말(U29). 턴이 끝나면 지운다 */
+  private readonly wakeTurns = new Map<string, WakeContext>();
 
   constructor(deps: RuntimeDeps) {
     this.deps = deps;
@@ -126,6 +132,11 @@ export class AgentRuntime {
 
   get openCount(): number {
     return this.sessions.size;
+  }
+
+  /** 그 대화가 지금 「오토야」 턴 중이면 그 말(U29 — 쓰기 도구가 ToolCtx.wake 로 본다). 아니면 null */
+  wakeOf(threadId: string): WakeContext | null {
+    return this.wakeTurns.get(threadId) ?? null;
   }
 
   isBusy(threadId: string): boolean {
@@ -160,11 +171,15 @@ export class AgentRuntime {
     // 지난 턴 뒤에 사용자가 대화에서 세션에 바로 보낸 글 — 이 턴 기록에 넣는다(한 번만)
     const direct = this.directSends(thread.id);
     const coach = isCoachSeat(opts.kind) ? `${coachBlock(opts.kind)}\n\n` : "";
+    // 「오토야」 턴 표시(U29): 이 턴 동안만 쓰기 도구가 말 명령 서비스로 간다
+    if (opts.wake) this.wakeTurns.set(thread.id, opts.wake);
+    else this.wakeTurns.delete(thread.id);
     const turn = session.send(`${contextHeader(new Date(), updates, opts.view ?? null)}\n\n${coach}${direct.text ? `${direct.text}\n\n` : ""}${text}`, opts.blocks ?? []);
     direct.commit();
     this.deps.bus.publish("chat.turn_started", { threadId: thread.id, kind: opts.kind ?? "user" });
     turn.subscribe((e) => {
       if (e.type !== "done" && e.type !== "error") return;
+      if (opts.wake && this.wakeTurns.get(thread.id) === opts.wake) this.wakeTurns.delete(thread.id);
       const seat = isCoachSeat(opts.kind) ? opts.kind : null;
       const report = opts.kind === "report" || seat !== null;
       const onLine = !!this.deps.line && thread.id === this.deps.line.threadId;
@@ -339,7 +354,7 @@ export class AgentRuntime {
       skills: [],
       tools: [...WEB_TOOLS],
       strictMcpConfig: true,
-      mcpServers: this.tools.servers({ threadId: thread.id }, { approvals }),
+      mcpServers: this.tools.servers({ threadId: thread.id, wake: () => this.wakeOf(thread.id) }, { approvals, wakeWrite: this.deps.wakeWrite }),
       permissionMode: "default",
       canUseTool: async (toolName) => decideTool(toolName, this.tools),
       includePartialMessages: true,

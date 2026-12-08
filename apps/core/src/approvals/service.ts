@@ -7,7 +7,10 @@ import { decide, type ActionKind, type PolicyFile } from "../policy/policy.ts";
 /** input: 승인할 때 사용자가 함께 준 것(Claude 질문의 답 등). 없으면 undefined. */
 export type Executor = (payload: unknown, input?: unknown) => Promise<ExecOutcome>;
 
-interface Registered {
+/** 실행 되돌리기(U29). 돌려주는 글은 사람이 읽는 한 줄 */
+export type Undoer = (payload: unknown, result: ExecOutcome) => Promise<string | void>;
+
+export interface Registered {
   id: string;
   kind: ActionKind;
   /** 사람이 읽는 이름(설정 화면 목록용) */
@@ -24,6 +27,14 @@ interface Registered {
   hidden?: boolean;
   /** policy.yaml auto_approve 에 적어도 늘 승인 대기(Drive 쓰기 — 사용자의 모든 파일에 닿는다). */
   alwaysAsk?: boolean;
+  /**
+   * 되돌릴 수 있나(U29 「오토야」 바로 실행 — O-14). true 면 undo 가 있어야 한다. 없으면 되돌릴 수 없는 행동으로 본다
+   * — 「오토야」로 불러도 실행 전에 확인 카드(메일 보내기·세션에 명령 보내기 등).
+   */
+  reversible?: boolean;
+  undo?: Undoer;
+  /** 바로 실행 뒤 결과 알림 한 줄(해요체). 없으면 말 명령 서비스가 카드 제목으로 만든다 */
+  notice?: (payload: unknown, result: ExecOutcome) => string;
 }
 
 export interface Proposal {
@@ -63,7 +74,13 @@ export class ApprovalService {
   register(a: Registered): void {
     if (this.actions.has(a.id)) throw new Error(`행동 중복 등록: ${a.id}`);
     if (a.kind === "write" && !a.execute) throw new Error(`쓰기 행동에 실행 함수가 없음: ${a.id}`);
+    if (a.reversible && !a.undo) throw new Error(`되돌릴 수 있다는 행동에 되돌리기 함수가 없음: ${a.id}`);
     this.actions.set(a.id, a);
+  }
+
+  /** 등록된 행동 선언(U29 말 명령 서비스가 reversible·execute·undo 를 본다). 없으면 undefined */
+  action(id: string): Readonly<Registered> | undefined {
+    return this.actions.get(id);
   }
 
   /** 설정 화면용: 등록된 행동과 지금 정책에서의 처리 방식 */

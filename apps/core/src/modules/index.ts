@@ -8,6 +8,7 @@ import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
 import { candidatesModule } from "./candidates.ts";
 import { ccModule } from "./cc.ts";
+import { commandsModule } from "./commands.ts";
 import { customAppsModule } from "./custom-apps.ts";
 import { dispatchModule } from "./dispatch.ts";
 import { draftsModule } from "./drafts.ts";
@@ -78,6 +79,9 @@ export const MODULES: OttoModule[] = [
   rhythmModule,
   // 프로젝트에 시키기(U42a) — projects·cc·aside 서비스를 잇기만 하므로 그 뒤. 모델은 요청이 올 때만(cc 상황 줄과 같은 light 모델)
   dispatchModule,
+  // 「오토야」 말 명령(U29) — 기록 한 줄·프로젝트·할 일·Google 행동 선언(reversible·undo)과 알림 엔진·안경 서비스(HUD 한 줄)를 잇는다.
+  // records·record-lines·projects·todos·google·g2·agent 뒤. 경로 /api/commands*. 들은 것·입력칸·에이전트 「오토야」 턴은 부를 때 찾는다
+  commandsModule,
   // MCP 서버(U45) — g2(실시간·지난 대화)·todos·records 서비스를 읽기만 하므로 그 뒤. machine /mcp·web /api/mcp/tokens. 구독은 live_* 를 부를 때만
   mcpModule,
 ];

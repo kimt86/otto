@@ -209,6 +209,37 @@ describe("도구 레지스트리(U04)", () => {
   });
 });
 
+describe("「오토야」 턴(U29)", () => {
+  it("wake 로 보낸 턴 동안만 wakeOf 가 그 말을 돌려주고(쓰기 도구의 ToolCtx.wake), 끝나거나 보통 턴이면 null", async () => {
+    const t = repo.createThread();
+    const wake = { utterance: "오토야 내일 15:00 치과 넣어", via: "input" as const };
+    const turn = runtime.send(t, "내일 15:00 치과 넣어", { wake });
+    expect(runtime.wakeOf(t.id)).toEqual(wake);
+    await finish(turn);
+    expect(runtime.wakeOf(t.id)).toBeNull();
+    const plain = runtime.send(t, "고마워");
+    expect(runtime.wakeOf(t.id)).toBeNull();
+    await finish(plain);
+  });
+
+  it("레지스트리: ctx.wake 가 있으면 쓰기 도구는 wakeWrite 로(카드 대신), 없거나 wakeWrite 가 null 이면 보통 길", async () => {
+    const tools = new ToolRegistry();
+    tools.registerTools("fake", [
+      ottoTool({ kind: "write", name: "fake_add", action: "fake.add", description: "쓰기", input: { q: z.string() }, propose: ({ q }) => ({ summary: `넣기: ${q}`, detail: "", payload: { q } }) }),
+    ]);
+    const seen: unknown[] = [];
+    const wakeWrite = async (action: string, p: { summary: string }, c: { threadId: string; wake: unknown }) => (seen.push([action, p.summary, c]), text("바로 실행"));
+    const wake = { utterance: "오토야 넣어", via: "glass" as const };
+    expect((await tools.invoke("fake", "fake_add", { q: "a" }, { threadId: "t1", wake: () => wake }, { wakeWrite })).content[0]!.text).toBe("바로 실행");
+    expect(seen).toEqual([["fake.add", "넣기: a", { threadId: "t1", wake }]]);
+    // wake 없음 → 승인 서비스 길(여기선 서비스가 없어 오류 글)
+    expect((await tools.invoke("fake", "fake_add", { q: "b" }, { threadId: "t1", wake: () => null }, { wakeWrite })).content[0]!.text).toContain("승인 서비스가 없어");
+    expect(seen).toHaveLength(1);
+    // wakeWrite 가 null(그 행동을 모름) → 보통 길
+    expect((await tools.invoke("fake", "fake_add", { q: "c" }, { threadId: "t1", wake: () => wake }, { wakeWrite: async () => null })).content[0]!.text).toContain("승인 서비스가 없어");
+  });
+});
+
 describe("턴 머리 맥락(U04)", () => {
   it("대화 시트의 탭·화면(view)이 첫 사용자 메시지 앞머리 <view> 에 들어간다(본문보다 앞)", async () => {
     const t = repo.createThread();

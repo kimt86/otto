@@ -1095,6 +1095,37 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX notifications_day ON notifications(day, kind);
   CREATE UNIQUE INDEX notifications_ref ON notifications(ref) WHERE ref IS NOT NULL;
   `,
+  // v35 — 「오토야」 말 명령(U29, command/service.ts, docs/decisions.md O-14, docs/migration.md §3.7).
+  //   command_runs: 말 명령 한 번 = 한 줄. via: glass(안경)·phone(폰 마이크)·input(입력칸). action: 승인 행동 ID(google.calendar_create_event·todos.add …).
+  //   status: done(바로 실행함)·undone(되돌림)·asked(확인 카드를 올림 — approval_id)·failed. reversible 1: 되돌리기 함수가 있는 행동.
+  //   args_json: 실행 payload, result_json: 실행 결과(ExecOutcome — ref 가 되돌리기 열쇠), undo_json: 되돌린 결과.
+  //   decided_by: wake(「오토야」로 시작한 말 — 확인 없이 실행)·me(카드 승인)·policy. 감사 로그에도 같은 값.
+  //   notifications.actions_json: 푸시 동작 단추(명령 결과의 「되돌리기」 — 받는 쪽 서비스 워커는 U44).
+  // 되돌리기: DROP TABLE command_runs; ALTER TABLE notifications DROP COLUMN actions_json; PRAGMA user_version = 34;
+  `
+  CREATE TABLE command_runs (
+    id           INTEGER PRIMARY KEY,
+    utterance    TEXT NOT NULL,
+    via          TEXT NOT NULL CHECK (via IN ('glass', 'phone', 'input')),
+    wake         INTEGER NOT NULL DEFAULT 0,
+    action       TEXT NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('read', 'write')),
+    summary      TEXT NOT NULL DEFAULT '',
+    notice       TEXT NOT NULL DEFAULT '',
+    args_json    TEXT NOT NULL DEFAULT 'null',
+    result_json  TEXT,
+    undo_json    TEXT,
+    reversible   INTEGER NOT NULL DEFAULT 0,
+    status       TEXT NOT NULL CHECK (status IN ('done', 'undone', 'asked', 'failed')),
+    decided_by   TEXT,
+    approval_id  TEXT,
+    thread_id    TEXT,
+    created_at   TEXT NOT NULL,
+    undone_at    TEXT
+  );
+  CREATE INDEX command_runs_recent ON command_runs(status, created_at);
+  ALTER TABLE notifications ADD COLUMN actions_json TEXT;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

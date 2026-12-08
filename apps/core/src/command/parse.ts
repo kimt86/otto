@@ -1,0 +1,173 @@
+// 「오토야」 말 명령 규칙 파서(U29, docs/decisions.md O-14·docs/migration.md §3.7). 모델을 부르지 않는 순수 함수.
+// 말 한 줄(부름을 뗀 것) → 무엇을 할지(intent). 못 읽으면 null — 그때 부른 쪽이 OTTO 대화(에이전트)로 넘긴다
+// (에이전트 쓰기 도구도 「오토야」 턴이면 말 명령 서비스가 바로 실행한다 — agent/registry.ts WakeWriter).
+//
+// 읽는 것:
+//  - 되돌리기: 「취소」·「되돌려」·「방금 거 취소해」 → undo(「오토야」로 시작한 말만 — service.ts 가 가림)
+//  - 일정 넣기: 날짜 말(오늘·내일·모레·글피·N월 N일·(다음 주) N요일) + 시각(15:00·15시·오후 3시 반) 또는 「일정·약속·예약」 + 넣기 끝맺음
+//    → 「내일 15:00 치과 넣어」 = 일정 내일 15:00 「치과」. 시각 없는 일정은 종일.
+//  - 할 일 넣기: 「할 일」 낱말 + 넣기 끝맺음, 또는 시각 없는 「내일 장보기 넣어」·「우유 사기 추가해」
+//  - 기록 한 줄: 금액·거리·세트 같은 숫자 꼴(records/line-parse.ts parseLineByRules 가 읽는 것) → U28 갈라 넣기
+//  - 프로젝트 만들기: 「이사 준비 프로젝트 만들어」
+//  - 메일·메시지 보내기: 되돌릴 수 없는 일 — 받는 이·본문을 만들 수 없으니 kind "agent"(에이전트가 쓰기 도구로 카드를 올림)
+//  - 읽기: 「내일 일정 알려 줘」·「오늘 할 일 뭐야」 → 바로 읽기
+// 시각만 있고 오전·오후가 없으면 1~7시는 오후로 본다(약속 시각 관례 — 「3시 치과」 = 15:00).
+import { parseLineByRules } from "../records/line-parse.ts";
+
+export type CommandIntent =
+  | { kind: "undo" }
+  | { kind: "calendar_add"; title: string; date: string; time: string | null; when: string }
+  | { kind: "todo_add"; title: string; date: string | null; time: string | null; when: string }
+  | { kind: "record"; text: string }
+  | { kind: "project_create"; name: string }
+  /** 규칙으로 만들 수 없는 쓰기(메일 등) — 에이전트로 */
+  | { kind: "agent"; why: "mail" }
+  | { kind: "calendar_read"; date: string; when: string }
+  | { kind: "todo_read" };
+
+const WEEKDAYS = "일월화수목금토";
+
+/** 날짜 하나 앞뒤로(YYYY-MM-DD, 날짜만) */
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+interface Cut {
+  rest: string;
+}
+
+/** 맞은 곳을 빈칸으로 바꾸며 꺼낸다 */
+function take(c: Cut, re: RegExp): RegExpMatchArray | null {
+  const m = c.rest.match(re);
+  if (!m || m.index === undefined) return null;
+  c.rest = `${c.rest.slice(0, m.index)} ${c.rest.slice(m.index + m[0].length)}`;
+  return m;
+}
+
+/** 날짜 말 → {date, label}. today 는 한국 날짜 */
+export function takeDate(c: Cut, today: string): { date: string; label: string } | null {
+  const rel = take(c, /(?<![가-힣])(오늘|내일|낼|모레|글피)(?:은|는|에|에는)?(?![가-힣])/);
+  if (rel) {
+    const w = rel[1]!;
+    const n = w === "오늘" ? 0 : w === "내일" || w === "낼" ? 1 : w === "모레" ? 2 : 3;
+    return { date: addDays(today, n), label: w === "낼" ? "내일" : w };
+  }
+  const md = take(c, /(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:에|에는|은|는)?/);
+  if (md) {
+    const mo = Number(md[1]);
+    const d = Number(md[2]);
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      let y = Number(today.slice(0, 4));
+      const pad = (n: number) => String(n).padStart(2, "0");
+      let date = `${y}-${pad(mo)}-${pad(d)}`;
+      if (date < today) date = `${++y}-${pad(mo)}-${pad(d)}`;
+      return { date, label: `${mo}월 ${d}일` };
+    }
+  }
+  const wd = take(c, /(이번\s*주|다음\s*주|담주)?\s*([일월화수목금토])요일(?:에|에는|은|는)?/);
+  if (wd) {
+    const target = WEEKDAYS.indexOf(wd[2]!);
+    const cur = weekdayOf(today);
+    const next = !!wd[1] && !/이번/.test(wd[1]);
+    let date: string;
+    if (next) {
+      // 다음 주(월요일 시작) 그 요일
+      const toMon = (8 - (cur === 0 ? 7 : cur)) % 7 || 7;
+      const monday = addDays(today, toMon);
+      date = addDays(monday, (target + 6) % 7);
+    } else date = addDays(today, (target - cur + 7) % 7);
+    return { date, label: `${next ? "다음 주 " : ""}${wd[2]}요일` };
+  }
+  return null;
+}
+
+/** 시각 말 → "HH:MM". 오전·오후가 없으면 1~7시는 오후 */
+export function takeTime(c: Cut): string | null {
+  const colon = take(c, /(오전|오후|아침|저녁|밤|낮|새벽)?\s*(\d{1,2}):(\d{2})(?:에|부터)?/);
+  const hm = colon ?? take(c, /(오전|오후|아침|저녁|밤|낮|새벽)?\s*(\d{1,2})\s*시(?!간)\s*(?:(\d{1,2})\s*분|(반))?(?:에|부터)?/);
+  if (!hm) return null;
+  let h = Number(hm[2]);
+  const min = hm[4] === "반" ? 30 : hm[3] ? Number(hm[3]) : 0;
+  const ampm = hm[1];
+  if (h > 24 || min > 59) return null;
+  if (ampm && /오후|저녁|밤|낮/.test(ampm)) {
+    if (h < 12) h += 12;
+  } else if (ampm && /오전|아침|새벽/.test(ampm)) {
+    if (h === 12) h = 0;
+  } else if (!colon && h >= 1 && h <= 7) h += 12;
+  if (h === 24) h = 0;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+/** 넣기·만들기 끝맺음(문장 끝) */
+const WRITE_END = /\s*(넣어|추가해|추가|등록해|등록|잡아|만들어|예약해|기록해|적어|저장해|메모해)\s*(줘|주라|줄래|주세요|둬|놔|놓아|봐)?\s*(요)?\s*$/;
+/** 읽기 끝맺음 */
+const READ_END = /(알려\s*줘|알려\s*줄래|알려\s*주세요|알려|보여\s*줘|보여|뭐야|뭐\s*있어|뭐\s*있지|뭐지|있어|있나|확인해\s*줘|확인해|말해\s*줘)\s*(요)?\s*[?？]?\s*$/;
+const UNDO = /^(?:방금\s*(?:거|것|건|한\s*거)?\s*)?(?:취소|되돌려|되돌리기|무르기|없던\s*걸로)\s*(?:해)?\s*(?:줘|주세요)?\s*(?:요)?$/;
+const MAIL = /(메일|이메일|문자|메시지|카톡|답장)/;
+const SEND = /(보내|전송|답장해)/;
+const CAL_WORD = /(일정|약속|예약|미팅|회의)/;
+const TODO_WORD = /할\s*일|할일|투두/;
+
+/** 제목에서 떼어 낼 군말·조사 */
+function cleanTitle(s: string): string {
+  return s
+    .replace(/(캘린더|달력|일정표)(?:에|에다|에다가)?/g, " ")
+    .replace(/할\s*일(?:로|에|에다|목록에)?|할일(?:로|에)?|투두(?:에)?/g, " ")
+    .replace(/(?:^|\s)(일정|약속)(?:으로|을|를|이|하나)?(?=\s|$)/g, " ")
+    .replace(/(?:^|\s)(좀|하나|그거|그)(?=\s|$)/g, " ")
+    .replace(/[,.!?~…]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/(?:을|를|으로|로|에|에다|에다가)$/, "")
+    .replace(/^(?:에|에는|은|는)\s+/, "")
+    .trim();
+}
+
+/**
+ * 말 한 줄 → 할 일. text 는 부름(「오토야」)을 뗀 것. today 는 한국 날짜(YYYY-MM-DD).
+ */
+export function parseCommand(text: string, today: string): CommandIntent | null {
+  const t = text.replace(/\s+/g, " ").replace(/^[\s,.~!。、]+/, "").replace(/[.!~。]+$/, "").trim();
+  if (!t) return null;
+  if (UNDO.test(t)) return { kind: "undo" };
+  if (MAIL.test(t) && SEND.test(t)) return { kind: "agent", why: "mail" };
+
+  const proj = t.match(/^(.+?)\s*(?:이라는|라는)?\s*프로젝트\s*(?:를|을|하나)?\s*(?:새로\s*)?(?:만들어|생성해|추가해|시작해)/);
+  if (proj) {
+    const name = proj[1]!.replace(/^["'「『]|["'」』]$/g, "").replace(/^새\s*/, "").trim();
+    if (name) return { kind: "project_create", name };
+  }
+
+  const write = WRITE_END.test(t);
+  const read = !write && READ_END.test(t);
+  if (read) {
+    if (CAL_WORD.test(t) || /스케줄/.test(t)) {
+      const c: Cut = { rest: t };
+      const d = takeDate(c, today);
+      return { kind: "calendar_read", date: d?.date ?? today, when: d?.label ?? "오늘" };
+    }
+    if (TODO_WORD.test(t)) return { kind: "todo_read" };
+    return null;
+  }
+
+  const c: Cut = { rest: write ? t.replace(WRITE_END, "") : t };
+  const body = c.rest.trim();
+  const date = takeDate(c, today);
+  const time = takeTime(c);
+  const title = cleanTitle(c.rest);
+
+  if (write && TODO_WORD.test(body) && title) {
+    return { kind: "todo_add", title, date: date?.date ?? null, time, when: [date?.label, time].filter(Boolean).join(" ") };
+  }
+  if (write && (time || CAL_WORD.test(body)) && title) {
+    const d = date ?? { date: today, label: "오늘" };
+    return { kind: "calendar_add", title, date: d.date, time, when: [d.label, time].filter(Boolean).join(" ") };
+  }
+  // 숫자 꼴(금액·거리·세트 …)이 있는 한 줄 → 기록(U28). 「기록해·적어」 끝맺음이나 끝맺음 없는 줄
+  if (parseLineByRules(body, today)) return { kind: "record", text: body };
+  if (write && title) return { kind: "todo_add", title, date: date?.date ?? null, time, when: [date?.label, time].filter(Boolean).join(" ") };
+  return null;
+}

@@ -5,6 +5,7 @@
 //   - 턴 글에는 안경 지침(G2_NOTE)을 붙인다: 할 일은 평소처럼, 답 맨 끝 줄은 「안경: …」(GLASS_MAX 자 안) 요약. 저장되는 사용자 말은 말한 그대로.
 //   - 받자마자 안경에 「「…」 알아보는 중입니다.」 힌트(11-03 문장으로), 턴이 끝나면 「안경:」 줄(없으면 가벼운 모델로 요약, 그것도 안 되면 첫 문장)을 힌트로 — 빈도·카드 간격 안 봄.
 //   - OTTO 가 그 대화에서 답하는 중이면 끝날 때까지 기다렸다(최대 WAIT_MS) 차례로 보낸다. 실패하면 안경에 「못 보냄」.
+import type { WakeContext } from "../agent/registry.ts";
 import type { TurnEvent } from "../agent/session.ts";
 import type { Repo, Thread } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -44,7 +45,8 @@ const firstSentence = (text: string) =>
 export const stripWake = (text: string) => text.replace(WAKE_LEAD, "").replace(/^[\s,.~!。、]+/, "").trim() || text.trim();
 
 export interface OttoRuntime {
-  send(thread: Thread, text: string): { subscribe(fn: (e: TurnEvent) => void): () => void };
+  /** wake: 「오토야」로 시작한 말(U29) — 그 턴의 쓰기는 되돌릴 수 있으면 바로 실행 */
+  send(thread: Thread, text: string, o?: { wake?: WakeContext }): { subscribe(fn: (e: TurnEvent) => void): () => void };
   isBusy(threadId: string): boolean;
 }
 
@@ -78,12 +80,12 @@ export class G2OttoBridge {
     return nt;
   }
 
-  /** 「오토야 …」 한 문장을 보낸다(차례로). 끝날 때까지 기다리는 약속(시험용) */
-  send(deviceId: string, spoken: string): Promise<void> {
+  /** 「오토야 …」 한 문장을 보낸다(차례로). 끝날 때까지 기다리는 약속(시험용). wake: 「오토야」로 시작한 말 명령 턴(U29) */
+  send(deviceId: string, spoken: string, o: { wake?: WakeContext } = {}): Promise<void> {
     const text = stripWake(spoken);
     const k = `otto:${this.now()}:${++this.n}`;
     this.d.hint(deviceId, `「${text.slice(0, 30)}」 알아보는 중입니다.`, spoken, `${k}:ack`);
-    const run = this.chain.then(() => this.once(deviceId, text, k));
+    const run = this.chain.then(() => this.once(deviceId, text, k, o.wake));
     this.chain = run.catch(() => {});
     return run;
   }
@@ -92,7 +94,7 @@ export class G2OttoBridge {
     return (this.d.now ?? Date.now)();
   }
 
-  private async once(deviceId: string, text: string, k: string): Promise<void> {
+  private async once(deviceId: string, text: string, k: string, wake?: WakeContext): Promise<void> {
     const log = this.d.log ?? (() => {});
     let thread: Thread;
     try {
@@ -110,7 +112,7 @@ export class G2OttoBridge {
     if (!thread.title) this.d.repo.setThreadTitle(thread.id, THREAD_TITLE);
     log(`안경 → OTTO 대화(${thread.id})`);
     const done = await new Promise<TurnEvent>((resolve) => {
-      const turn = this.d.runtime.send(thread, `${text}\n${G2_NOTE}`);
+      const turn = this.d.runtime.send(thread, `${text}\n${G2_NOTE}`, wake ? { wake } : {});
       const off = turn.subscribe((e) => {
         if (e.type === "done" || e.type === "error") {
           off();

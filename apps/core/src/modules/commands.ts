@@ -1,0 +1,66 @@
+// 「오토야」 말 명령 모듈(U29, docs/decisions.md O-14·docs/migration.md §3.7): 서비스 "commands"(CommandService)와 /api/commands*.
+// - 도메인 행동 선언(승인 서비스): records.line(기록 한 줄 — 되돌리기 = U28 한 줄 되돌리기), projects.create(프로젝트 만들기 — 되돌리기 = 보관).
+//   일정·Google 할 일은 커넥터 선언(connectors/google actions.ts reversible·undo), OTTO 할 일은 todos/tools.ts todoActions 에 있다.
+//   메일 보내기 등 reversible 이 없는 행동은 되돌릴 수 없는 것으로 본다 — 「오토야」로 불러도 확인 카드.
+// - 결과 알림은 알림 엔진(ctx.notify, kind command)만 거친다. 안경 HUD 한 줄은 엔진의 안경 입구(setGlass) ← 안경 서비스 notice(U14b).
+// - 들은 것(g2 모듈 hint-command)·입력칸(대화 보내기 — api/chat.ts)·에이전트 「오토야」 턴(agent 모듈 wakeWrite)이 이 서비스를 부를 때 찾는다.
+// records·record-lines·projects·todos·google·g2·agent 뒤(modules/index.ts).
+import { commandRoutes } from "../api/commands.ts";
+import { ACTION_PROJECT_CREATE, ACTION_RECORD_LINE, CommandService } from "../command/service.ts";
+import type { OttoModule } from "../core.ts";
+import type { ExecOutcome } from "../db/repo.ts";
+
+declare module "../core.ts" {
+  interface ServiceMap {
+    /** 「오토야」 말 명령 — 바로 실행·확인 카드·되돌리기(U29) */
+    commands: CommandService;
+  }
+}
+
+export const commandsModule: OttoModule = {
+  name: "commands",
+  setup(ctx) {
+    const { services, approvals } = ctx;
+    const lines = services.get("records.line");
+    if (lines) {
+      approvals.register({
+        id: ACTION_RECORD_LINE,
+        kind: "write",
+        label: "기록 한 줄 넣기",
+        execute: async (payload): Promise<ExecOutcome> => {
+          const r = await lines.submit(String((payload as { text?: unknown }).text ?? ""), { via: "command", actor: "command" });
+          if (r.line.status !== "applied") throw new Error(r.notice);
+          return { text: r.notice, ref: String(r.line.id) };
+        },
+        reversible: true,
+        undo: async (_p, r) => lines.undo(Number(r.ref), "command").notice,
+        notice: (_p, r) => r.text,
+      });
+    }
+    const projects = services.get("projects");
+    if (projects) {
+      approvals.register({
+        id: ACTION_PROJECT_CREATE,
+        kind: "write",
+        label: "프로젝트 만들기",
+        execute: async (payload): Promise<ExecOutcome> => {
+          const p = projects.create({ name: String((payload as { name?: unknown }).name ?? ""), by: "otto" });
+          return { text: `프로젝트를 만들었어요: ${p.name}`, ref: p.id };
+        },
+        // 되돌리기 = 보관(지우지 않음 — 그 사이 붙은 세션·할 일이 있을 수 있어서)
+        reversible: true,
+        undo: async (_p, r) => `프로젝트를 보관했어요: ${projects.archive(String(r.ref), "agent").name}`,
+      });
+    }
+    const svc = new CommandService({ repo: ctx.repo, approvals, notify: ctx.notify, bus: ctx.bus, tools: () => services.get("agent")?.tools, now: ctx.now, log: ctx.log });
+    services.provide("commands", svc);
+    // 안경 HUD 한 줄: 알림 엔진 → 안경 서비스 알림 입구(U14b). 안경 서비스가 없는 core(시험)면 푸시만
+    const g2 = services.get("g2");
+    if (g2) ctx.notify.setGlass({ notice: (text, key) => g2.notice(text, key) });
+  },
+  routes: {
+    web(ctx) {
+      return commandRoutes(ctx.services.get("commands")!);
+    },
+  },
+};

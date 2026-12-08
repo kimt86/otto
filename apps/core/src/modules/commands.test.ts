@@ -1,0 +1,279 @@
+// 「오토야」 말 명령 시험(U29): 실제 모듈 목록으로 core 를 만들되 Google 은 가짜 fetch, 안경 서비스는 가짜 g2(HUD 한 줄을 적어 둠).
+// 시계 고정(2026-12-08 화 KST), OTTO_BACKGROUND=off. 시험 자료는 가짜 이름.
+import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { KEYCHAIN_NAMES } from "../config.ts";
+import { buildCore, type Core, type OttoModule } from "../core.ts";
+import type { G2Service } from "../g2/service.ts";
+import { MODULES } from "./index.ts";
+import { createGoogleModule } from "./google.ts";
+
+const OWNER = "owner@example.com";
+const KST = (s: string) => Date.parse(`${s}+09:00`);
+
+let core: Core | null = null;
+afterEach(() => {
+  core?.ctx.repo.db.close();
+  core = null;
+});
+
+interface Req {
+  method: string;
+  url: string;
+  body: string;
+}
+
+async function make(start = "2026-12-08T10:00:00") {
+  let now = KST(start);
+  const requests: Req[] = [];
+  let evN = 0;
+  /** 가짜 Google: 토큰 + 일정 만들기·지우기·목록 + 메일 보내기(불리면 안 됨) */
+  const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+    const u = String(url);
+    const body = String(init?.body ?? "");
+    const method = init?.method ?? "GET";
+    if (u.startsWith("https://oauth2.googleapis.com/token")) return Response.json({ access_token: "at", expires_in: 3600 });
+    requests.push({ method, url: u, body });
+    if (u.includes("/calendar/v3/calendars/primary/events") && method === "POST") {
+      const e = JSON.parse(body) as { summary: string; start: unknown; end: unknown };
+      return Response.json({ id: `ev${++evN}`, summary: e.summary, start: e.start, end: e.end });
+    }
+    if (u.includes("/calendar/v3/calendars/primary/events/") && method === "DELETE") return new Response(null, { status: 204 });
+    if (u.includes("/calendar/v3/calendars/primary/events") && method === "GET") {
+      return Response.json({ items: [{ id: "x1", summary: "가짜 점심 약속", start: { dateTime: "2026-12-09T12:00:00+09:00" }, end: { dateTime: "2026-12-09T13:00:00+09:00" } }] });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+
+  // 가짜 안경 서비스: 알림 입구(notice)만 — HUD 한 줄 기록
+  const hud: { text: string; key: string }[] = [];
+  const fakeG2: OttoModule = {
+    name: "g2",
+    setup(ctx) {
+      ctx.services.provide("g2", { notice: (text: string, key: string) => void hud.push({ text, key }) } as unknown as G2Service);
+    },
+  };
+  const dir = mkdtempSync(path.join(tmpdir(), "otto-commands-"));
+  const sent: Record<string, unknown>[] = [];
+  core = await buildCore({
+    env: { OTTO_DATA_DIR: dir, OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off", OTTO_OWNER_EMAIL: OWNER, OTTO_POLICY_FILE: path.join(dir, "policy.yaml") },
+    modules: MODULES.filter((m) => m.name !== "mcp").map((m) => (m.name === "google" ? createGoogleModule({ fetch: fakeFetch }) : m.name === "g2" ? fakeG2 : m)),
+    now: () => now,
+    pushSender: async (_sub, payload) => void sent.push(JSON.parse(payload) as Record<string, unknown>),
+    log: () => {},
+  });
+  const c = core;
+  const google = c.ctx.services.get("google")!;
+  await google.auth.setClient("123-abc.apps.googleusercontent.com", "sec");
+  await c.ctx.secrets.set(KEYCHAIN_NAMES.googleOauthGrant, JSON.stringify({ refreshToken: "rt", email: OWNER, scopes: [], connectedAt: "2026-12-08T00:00:00.000Z" }));
+  c.ctx.repo.upsertPushSubscription({ endpoint: "https://push.example.test/a", p256dh: "k", auth: "a", label: "가짜 폰" });
+  const commands = c.ctx.services.get("commands")!;
+  const call = async (method: string, url: string, body?: unknown) => {
+    const r = await c.web.request(`/api${url}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return { status: r.status, body: (await r.json()) as Record<string, any> };
+  };
+  const rows = () => c.ctx.repo.db.prepare("SELECT * FROM command_runs ORDER BY id").all() as Record<string, unknown>[];
+  const notes = () => c.ctx.repo.db.prepare("SELECT * FROM notifications ORDER BY id").all() as Record<string, unknown>[];
+  const calendarPosts = () => requests.filter((r) => r.method === "POST" && r.url.includes("/calendar/v3/"));
+  return { core: c, commands, call, requests, calendarPosts, hud, sent, rows, notes, set: (s: string) => void (now = KST(s)) };
+}
+
+describe("「오토야」 + 되돌릴 수 있는 쓰기 → 바로 실행", () => {
+  it("wake '내일 15:00 치과 넣어': 승인 카드 없이 가짜 Google 에 일정, command_runs done·reversible=1, 감사 로그 decided_by=wake, 알림 kind=command + 되돌리기, 안경 HUD 한 줄", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야 내일 15:00 치과 넣어", via: "glass", wake: true });
+    expect(r.status).toBe("done");
+    expect(r.notice).toBe("내일 15:00 치과 넣었어요");
+    // 승인 카드 없음
+    expect(t.core.ctx.repo.listApprovals({ limit: 10 })).toEqual([]);
+    // 가짜 Google 에 일정 만들기 한 번(내일 15:00 KST)
+    expect(t.calendarPosts()).toHaveLength(1);
+    expect(JSON.parse(t.calendarPosts()[0]!.body)).toMatchObject({ summary: "치과", start: { dateTime: expect.stringMatching(/^2026-12-09T15:00/) } });
+    // command_runs
+    const [row] = t.rows();
+    expect(row).toMatchObject({ status: "done", reversible: 1, wake: 1, via: "glass", action: "google.calendar_create_event", decided_by: "wake", utterance: "오토야 내일 15:00 치과 넣어" });
+    expect(JSON.parse(String(row!.result_json))).toMatchObject({ ref: "ev1" });
+    // 감사 로그
+    const audit = t.core.ctx.repo.listAudit().find((e) => e.action === "command.executed")!;
+    expect(audit).toMatchObject({ actor: "wake", target: "google.calendar_create_event", detail: { decided_by: "wake", runId: row!.id } });
+    // 알림: notifications kind=command, 되돌리기 동작, 푸시 payload 에도
+    const [n] = t.notes();
+    expect(n).toMatchObject({ kind: "command", title: "내일 15:00 치과 넣었어요", capped: 0 });
+    expect(n!.delivered_at).not.toBeNull();
+    expect(JSON.parse(String(n!.actions_json))).toEqual([{ action: "undo", title: "되돌리기", post: `/api/commands/${row!.id}/undo` }]);
+    expect(t.sent).toEqual([expect.objectContaining({ title: "내일 15:00 치과 넣었어요", actions: [expect.objectContaining({ action: "undo", title: "되돌리기" })] })]);
+    // 안경 HUD 한 줄 — 푸시와 같은 해요체 한 줄
+    expect(t.hud).toEqual([{ text: "내일 15:00 치과 넣었어요", key: `command:${row!.id}` }]);
+  });
+
+  it("조용 시간(23:30)에도 결과 알림은 바로 나가고 상한(capped)에 걸리지 않는다", async () => {
+    const t = await make("2026-12-08T23:30:00");
+    const r = await t.commands.handle({ text: "오토야 내일 15:00 치과 넣어", via: "phone", wake: true });
+    expect(r.status).toBe("done");
+    const [n] = t.notes();
+    expect(n).toMatchObject({ kind: "command", capped: 0 });
+    expect(n!.delivered_at).not.toBeNull();
+    expect(t.sent).toHaveLength(1);
+    expect(t.hud).toHaveLength(1);
+  });
+
+  it("되돌리기 API → 가짜 Google 에 지우기, status=undone, 되돌림 알림", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야 내일 15:00 치과 넣어", via: "glass", wake: true });
+    const u = await t.call("POST", `/commands/${r.run!.id}/undo`);
+    expect(u.status).toBe(200);
+    expect(u.body).toMatchObject({ status: "undone", run: { status: "undone", id: r.run!.id } });
+    const del = t.requests.filter((x) => x.method === "DELETE");
+    expect(del).toHaveLength(1);
+    expect(del[0]!.url).toContain("/calendar/v3/calendars/primary/events/ev1");
+    expect(t.rows()[0]).toMatchObject({ status: "undone" });
+    expect(t.rows()[0]!.undone_at).not.toBeNull();
+    expect(t.core.ctx.repo.listAudit().find((e) => e.action === "command.undone")).toMatchObject({ actor: "me" });
+    // 두 번은 안 됨
+    expect((await t.call("POST", `/commands/${r.run!.id}/undo`)).status).toBe(409);
+    expect(t.hud.at(-1)!.text).toMatch(/^되돌렸어요 — 내일 15:00 치과/);
+  });
+
+  it("「오토야 취소」는 가장 최근 done 하나만 되돌린다", async () => {
+    const t = await make();
+    const a = await t.commands.handle({ text: "오토야 내일 15:00 치과 넣어", via: "glass", wake: true });
+    t.set("2026-12-08T10:05:00");
+    const b = await t.commands.handle({ text: "오토야 우유 사기 추가해", via: "glass", wake: true });
+    expect(b.status).toBe("done");
+    expect(b.run!.action).toBe("todos.add");
+    expect(t.core.ctx.services.get("todos")!.listOpen().map((x) => x.title)).toEqual(["우유 사기"]);
+    t.set("2026-12-08T10:06:00");
+    const u = await t.commands.handle({ text: "오토야 취소", via: "glass", wake: true });
+    expect(u.status).toBe("undone");
+    expect(u.run!.id).toBe(b.run!.id);
+    expect(t.commands.get(a.run!.id)!.status).toBe("done");
+    expect(t.core.ctx.services.get("todos")!.listOpen()).toEqual([]);
+    expect(t.requests.filter((x) => x.method === "DELETE")).toEqual([]);
+    // 다음 「오토야 되돌려」는 그 앞 것
+    const u2 = await t.commands.handle({ text: "오토야 되돌려", via: "glass", wake: true });
+    expect(u2.run!.id).toBe(a.run!.id);
+    expect((await t.commands.handle({ text: "오토야 취소", via: "glass", wake: true })).status).toBe("nothing");
+    // 부름 없는 「취소」는 명령이 아님
+    expect((await t.commands.handle({ text: "취소", via: "glass", wake: false })).status).toBe("unknown");
+  });
+
+  it("기록 한 줄 → U28 갈라 넣기(via command), 되돌리기 = 그 줄 되돌리기", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야 점심 김치찌개 12,000원", via: "glass", wake: true });
+    expect(r.status).toBe("done");
+    expect(r.notice).toMatch(/에 넣었어요$/);
+    const lineId = Number(r.run!.result!.ref);
+    const line = t.core.ctx.services.get("records")!.getLine(lineId)!;
+    expect(line).toMatchObject({ via: "command", status: "applied" });
+    await t.commands.undo(r.run!.id);
+    expect(t.core.ctx.services.get("records")!.getLine(lineId)!.status).toBe("undone");
+  });
+
+  it("프로젝트 만들기 → 되돌리기 = 보관", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야, 이사 준비 프로젝트 만들어", via: "input", wake: true });
+    expect(r).toMatchObject({ status: "done", notice: "프로젝트 「이사 준비」 만들었어요" });
+    const projects = t.core.ctx.services.get("projects")!;
+    const id = String(r.run!.result!.ref);
+    expect(projects.get(id)!.archived_at).toBeNull();
+    await t.commands.undo(r.run!.id);
+    expect(projects.get(id)!.archived_at).not.toBeNull();
+  });
+});
+
+describe("확인 카드가 남는 경우", () => {
+  it("wake '메일 보내' → 실행 전 확인 카드(되돌릴 수 없음), 메일은 안 보냄", async () => {
+    const t = await make();
+    // 규칙은 메일을 못 만든다 → 에이전트로
+    expect((await t.commands.handle({ text: "오토야 김 대리한테 회의 자료 메일 보내", via: "glass", wake: true })).status).toBe("agent");
+    // 에이전트가 「오토야」 턴에서 gmail_send 도구를 부름 → 말 명령 서비스가 카드로
+    const agent = t.core.ctx.services.get("agent")!;
+    const thread = t.core.ctx.repo.createThread("안경 대화");
+    const wake = { utterance: "오토야 김 대리한테 회의 자료 메일 보내", via: "glass" as const };
+    const res = await agent.tools.invoke(
+      "google",
+      "gmail_send",
+      { to: "kim@example.com", subject: "회의 자료", body: "가짜 본문" },
+      { threadId: thread.id, wake: () => wake },
+      { approvals: t.core.ctx.approvals, wakeWrite: (a, p, c) => t.commands.wakeWrite(a, p, c) },
+    );
+    expect(res.content[0]!.text).toContain("확인 카드");
+    const pending = t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 });
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ action: "google.gmail_send" });
+    expect(t.rows()[0]).toMatchObject({ status: "asked", reversible: 0, wake: 1, approval_id: pending[0]!.id });
+    expect(t.requests.filter((x) => x.url.includes("gmail"))).toEqual([]);
+    expect(t.notes().filter((n) => n.kind === "command")).toEqual([]);
+  });
+
+  it("에이전트 「오토야」 턴의 되돌릴 수 있는 쓰기 도구는 카드 없이 실행", async () => {
+    const t = await make();
+    const agent = t.core.ctx.services.get("agent")!;
+    const thread = t.core.ctx.repo.createThread("시험");
+    const wake = { utterance: "오토야 금요일 저녁 7시에 가족 식사 잡아 줘", via: "input" as const };
+    const res = await agent.tools.invoke(
+      "google",
+      "calendar_create_event",
+      { title: "가족 식사", start: "2026-12-11T19:00" },
+      { threadId: thread.id, wake: () => wake },
+      { approvals: t.core.ctx.approvals, wakeWrite: (a, p, c) => t.commands.wakeWrite(a, p, c) },
+    );
+    expect(res.content[0]!.text).toContain("바로 실행");
+    expect(t.calendarPosts()).toHaveLength(1);
+    expect(t.core.ctx.repo.listApprovals({ limit: 10 })).toEqual([]);
+    expect(t.rows()[0]).toMatchObject({ status: "done", reversible: 1, thread_id: thread.id, via: "input" });
+    // wake 가 없는 턴은 그대로 카드
+    await agent.tools.invoke("google", "calendar_create_event", { title: "가족 식사", start: "2026-12-11T19:00" }, { threadId: thread.id, wake: () => null }, { approvals: t.core.ctx.approvals, wakeWrite: (a, p, c) => t.commands.wakeWrite(a, p, c) });
+    expect(t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 })).toHaveLength(1);
+    expect(t.calendarPosts()).toHaveLength(1);
+  });
+
+  it("wake=false 쓰기 명령은 확인 카드, 읽기 명령은 바로", async () => {
+    const t = await make();
+    const w = await t.commands.handle({ text: "내일 15:00 치과 넣어", via: "glass", wake: false });
+    expect(w.status).toBe("asked");
+    expect(w.notice).toBe("확인 카드를 올렸어요 — 일정 만들기: 치과");
+    expect(t.calendarPosts()).toEqual([]);
+    expect(t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 })).toHaveLength(1);
+    expect(t.rows()[0]).toMatchObject({ status: "asked", wake: 0, reversible: 1 });
+    expect(t.core.ctx.repo.listAudit().find((e) => e.action === "command.asked")).toMatchObject({ actor: "listen" });
+
+    const r = await t.commands.handle({ text: "내일 일정 알려 줘", via: "glass", wake: false });
+    expect(r.status).toBe("read");
+    expect(r.text).toContain("가짜 점심 약속");
+    expect(t.core.ctx.repo.listApprovals({ limit: 10 })).toHaveLength(1);
+    expect(t.rows()[1]).toMatchObject({ kind: "read", status: "done", reversible: 0 });
+    // 읽기는 「오토야 취소」 대상이 아님
+    expect((await t.commands.handle({ text: "오토야 취소", via: "glass", wake: true })).status).toBe("nothing");
+  });
+});
+
+describe("API", () => {
+  it("POST /commands 는 글이 「오토야」로 시작하는지로 wake 를 정하고, 못 읽으면 unknown, GET 은 최근 것", async () => {
+    const t = await make();
+    const a = await t.call("POST", "/commands", { text: "오토야 내일 15:00 치과 넣어" });
+    expect(a.body).toMatchObject({ status: "done", notice: "내일 15:00 치과 넣었어요", run: { via: "input", wake: true } });
+    const b = await t.call("POST", "/commands", { text: "내일 3시 미용실 넣어" });
+    expect(b.body).toMatchObject({ status: "asked" });
+    expect((await t.call("POST", "/commands", { text: "오토야 날씨 어때" })).body).toMatchObject({ status: "unknown" });
+    expect((await t.call("POST", "/commands", { text: "x", via: "tv" })).status).toBe(400);
+    const list = await t.call("GET", "/commands");
+    expect(list.body.runs.map((r: { status: string }) => r.status)).toEqual(["asked", "done"]);
+    expect((await t.call("POST", "/commands/undo-last")).body).toMatchObject({ status: "undone" });
+    expect((await t.call("POST", "/commands/undo-last")).status).toBe(404);
+    expect((await t.call("POST", "/commands/999/undo")).status).toBe(404);
+  });
+});
+
+describe("규칙", () => {
+  it("말 명령 코드는 푸시를 직접 부르지 않는다(알림 엔진 경유)", () => {
+    const root = path.resolve(import.meta.dirname, "..");
+    for (const f of ["command/service.ts", "modules/commands.ts", "api/commands.ts"]) {
+      const src = readFileSync(path.join(root, f), "utf8");
+      expect(src).not.toMatch(/push\.notify\(|ctx\.push\b|PushService/);
+    }
+    expect(readdirSync(path.join(root, "command")).filter((f) => statSync(path.join(root, "command", f)).isFile()).sort()).toEqual(["parse.test.ts", "parse.ts", "service.ts"]);
+  });
+});

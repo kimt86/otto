@@ -107,7 +107,14 @@ export class GoogleConnector {
         id: policyId(a.name),
         kind: a.kind,
         label: LABELS[a.name] ?? a.name,
-        ...(a.kind === "write" ? { execute: (p: unknown) => a.execute(p), ...(a.alwaysAsk ? { alwaysAsk: true } : {}) } : {}),
+        ...(a.kind === "write"
+          ? {
+              execute: (p: unknown) => a.execute(p),
+              ...(a.alwaysAsk ? { alwaysAsk: true } : {}),
+              // 되돌리기 선언(U29): 일정·Google 할 일 만들기 → 지우기. 그 밖(메일 보내기 등)은 되돌릴 수 없음
+              ...(a.reversible && a.undo ? { reversible: true, undo: (p: unknown, r: ExecOutcome) => a.undo!(p, r) } : {}),
+            }
+          : {}),
       });
     }
   }

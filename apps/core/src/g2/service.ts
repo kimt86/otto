@@ -933,6 +933,14 @@ export class G2Service {
     this.suggestions.offer(deviceId, "otto", { title, quote, rule: "m1", kind: "answer", key }, new Date(this.now()).toISOString(), { force: true });
   }
 
+  /**
+   * 알림 입구(U29): 알림 엔진이 바로 보낸 알림의 HUD 한 줄(「오토야」 명령 결과)을 붙어 있는 안경마다 오토 힌트로(빈도·카드 간격 안 봄).
+   * key 가 같으면 한 번만(힌트 장치의 key).
+   */
+  notice(text: string, key: string): void {
+    for (const d of this.live.keys()) this.ottoHint(d, text, "", key);
+  }
+
   /** 모델 사용 한도(11-05, main.ts onModelLimit): 기록에 남기고, 붙어 있는 안경마다 오토 힌트로 한 번 알린다(빈도·카드 간격 안 봄) */
   limitNotice(text: string, account: string, until: number): void {
     this.log({ t: "model_limit", account, until: new Date(until).toISOString(), text });
