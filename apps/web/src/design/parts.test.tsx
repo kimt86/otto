@@ -341,3 +341,17 @@ describe("상자 금지(§1)", () => {
     expect(motion).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.d-enter > \* \{\s*animation-name: d-fade;/);
   });
 });
+
+describe("D1-F1 다듬기", () => {
+  it("LensRail 은 처음·끝 낱말을 본문 여백에 맞춘다(scroll-padding)", () => {
+    expect(css).toMatch(/\.d-rail \{[^}]*padding: 0 var\(--gutter\);[^}]*scroll-padding-inline: var\(--gutter\)/);
+  });
+  it("OttoDot countdown 은 고리 지름만큼 자리를 잡는다", () => {
+    expect(css).toMatch(/\.d-otto\[data-state="countdown"\] \{[^}]*width: calc\(var\(--dot\) \* 2\)/);
+    expect(css).toMatch(/\.d-otto__ring \{[^}]*inset: 0/);
+  });
+  it("낡은 탭 막대 배지는 바탕과 글자색이 다르다", () => {
+    const cover = readFileSync(join(import.meta.dirname, "legacy", "legacy-cover.css"), "utf8");
+    expect(cover).toMatch(/\.ui-count\.tabbar__badge\.tabbar__badge--warn \{\s*background: var\(--seal\);\s*color: var\(--on-seal\)/);
+  });
+});

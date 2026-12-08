@@ -699,12 +699,17 @@ button.d-row__line:active {
 .d-otto[data-state="listening"] .d-otto__line i:nth-child(3) { animation-delay: -450ms; }
 .d-otto[data-state="listening"] .d-otto__line i:nth-child(4) { animation-delay: -300ms; }
 .d-otto[data-state="listening"] .d-otto__line i:nth-child(5) { animation-delay: -600ms; }
-.d-otto__ring {
-  position: absolute;
-  left: calc(var(--dot) / -2);
-  top: calc(var(--dot) / -2);
+/* countdown: 고리 지름(점의 두 배)만큼 자리를 잡고 점을 가운데 둔다 — 옆 글과 겹치지 않게(§2.5) */
+.d-otto[data-state="countdown"] {
   width: calc(var(--dot) * 2);
   height: calc(var(--dot) * 2);
+  justify-content: center;
+}
+.d-otto__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   transform: rotate(-90deg);
   pointer-events: none;
 }
@@ -746,6 +751,7 @@ button.d-row__line:active {
   margin: 0 calc(-1 * var(--gutter));
   padding: 0 var(--gutter);
   border-bottom: 1px solid var(--rule);
+  scroll-padding-inline: var(--gutter);
   scroll-snap-type: x proximity;
   overscroll-behavior-x: contain;
 }

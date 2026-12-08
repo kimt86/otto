@@ -116,3 +116,13 @@
   font-family: var(--font-serif);
   font-weight: 400;
 }
+/* 폰 아래 탭 막대 배지: 위 .ui-count 덮개(글자 인주·바탕 없음)가 글자색만 이겨 인주 바탕 위 인주 숫자가 되던 것을 바로잡는다.
+   보통은 먹 바탕 종이 글자, 내 차례(warn)는 인주 바탕 on-seal 글자. */
+.ui-count.tabbar__badge {
+  background: var(--ink);
+  color: var(--paper);
+}
+.ui-count.tabbar__badge.tabbar__badge--warn {
+  background: var(--seal);
+  color: var(--on-seal);
+}

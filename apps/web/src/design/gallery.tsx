@@ -193,6 +193,22 @@ export function DesignGallery() {
                 조용한 프로젝트 4
               </Row>
             </Chapter>
+
+            <Chapter title="입력과 단추" small>
+              <Field label="이번 주 목표" value={field} onChange={setField} serif note="운동 기록, 월~일, 세 번이면 달성" />
+              <div className="dg-actions">
+                <Button onClick={() => setSheet(true)}>시트 열기</Button>
+                <WordLink label="넣기" seal />
+                <WordLink label="+ 체력 되찾기?" suggested />
+              </div>
+            </Chapter>
+
+            <Chapter title="빈 자리" small>
+              <SlotLine label="일기" />
+              <SlotLine label="저녁" />
+              <EmptyLine sentence="첫 줄을 적어 보세요." examples={["점심 김치찌개 12,000원", "5km 32분 달림", "『겨울 정원』 120–164쪽"]} />
+            </Chapter>
+
           </div>
 
           {/* 오른쪽: 부품 */}
@@ -209,12 +225,12 @@ export function DesignGallery() {
               <ul className="dg-cats">
                 <li>
                   <span className="t-body">식비</span>
-                  <Progress value={18} max={30} count={false} label="식비 예산의 60%" />
+                  <Progress value={182000} max={412300} count={false} label="12월 지출 412,300원 중 44%" />
                   <span className="dg-cats__n">182,000</span>
                 </li>
                 <li>
                   <span className="t-body">교통</span>
-                  <Progress value={6} max={10} count={false} label="교통 예산의 60%" />
+                  <Progress value={61500} max={412300} count={false} label="12월 지출 412,300원 중 15%" />
                   <span className="dg-cats__n">61,500</span>
                 </li>
               </ul>
@@ -265,20 +281,6 @@ export function DesignGallery() {
               <Receipt what="할 일 넣음 · 은행 서류" confirm={{ onYes: () => {}, onNo: () => {} }} />
             </Chapter>
 
-            <Chapter title="입력과 단추" small>
-              <Field label="이번 주 목표" value={field} onChange={setField} serif note="운동 기록, 월~일, 세 번이면 달성" />
-              <div className="dg-actions">
-                <Button onClick={() => setSheet(true)}>시트 열기</Button>
-                <WordLink label="넣기" seal />
-                <WordLink label="+ 체력 되찾기?" suggested />
-              </div>
-            </Chapter>
-
-            <Chapter title="빈 자리" small>
-              <SlotLine label="일기" />
-              <SlotLine label="저녁" />
-              <EmptyLine sentence="첫 줄을 적어 보세요." examples={["점심 김치찌개 12,000원", "5km 32분 달림", "『겨울 정원』 120–164쪽"]} />
-            </Chapter>
 
             <Chapter title="아이콘 한 벌" small>
               <ul className="dg-icons">
