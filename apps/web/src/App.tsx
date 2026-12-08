@@ -29,6 +29,7 @@ import { CreateProjectSheet, useProjectBoard } from "./projects/projects-view.ts
 import { allProjects, projectHash } from "./projects/room-model.ts";
 import { workshopBare, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
+import { TodayScreen } from "./today/today-view.tsx";
 import { RecordsList, RecordsSpace } from "./records/space.tsx";
 import {
   isDeep,
@@ -107,7 +108,9 @@ export function TabScreen({
   const ctx = askContext(route);
   const label = screenTitle(route);
   let body: ReactNode = <p className="tabscreen__empty">{label} 화면은 곧 여기에 놓입니다.</p>;
-  if (route.view === "tab" && route.tab === "heard") {
+  if (route.view === "tab" && route.tab === "today") {
+    body = <TodayScreen onError={onError} />;
+  } else if (route.view === "tab" && route.tab === "heard") {
     body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
   } else if (route.view === "tab" && route.tab === "records") {
     body = <RecordsSpace path={route.path} now={now} onError={onError} />;

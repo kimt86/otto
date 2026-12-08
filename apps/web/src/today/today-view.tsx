@@ -1,0 +1,413 @@
+// 오늘 탭 화면(#/today — U35a, 모모 home-view·home-board 를 OTTO 오늘 화면으로 다시 짬). 계산은 today-model.ts, 자료는 today-api.ts.
+// 위에서부터 띠(아침 브리핑 / 저녁 정리) → 사다리(연·월·주 한 줄씩 + 오늘 할 일 + 후보 N) → 프로젝트 보고판 → 오늘 일정.
+//   - 사다리 층·접힌 프로젝트 줄은 누르면 펼친다. 세션 줄은 세션 화면(#/workshop/session/<호스트>/<세션>)으로 간다.
+//   - 띠: 아침 제안 단추(누르면 오늘 할 일), 저녁 정리의 닿은/안 닿은 묶음·남은 후보 모두 넣기/버리기·기록 빈 곳 줄(#/records/<앱>)·
+//     일요일·말일 돌아보기(#/plan/review/<week|month>/<기간 시작일>).
+//   - 할 일 줄 자체의 체크·편집, 후보 N 줄 펼침은 U35b.
+// 몸(TodayBody)은 상태 없는 부품이다(처음 값·펼침을 prop 으로) — 시험은 DOM 없이 정적 그림으로 보고, 단추 일은 todayActions 로 본다.
+// 받아 둔 값 먼저: 탭을 다시 열면 지난번 받은 한 장(lastToday)을 먼저 그리고 뒤에서 새로 받는다.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "../ui/button.tsx";
+import { Icon } from "../ui/icon.tsx";
+import { todayApi, type BoardProject, type LadderLevel, type TodayApi, type TodayStrip, type TodayView } from "./today-api.ts";
+import {
+  boardOrder,
+  boardSessionHash,
+  candidateLine,
+  eventTime,
+  levelKey,
+  levelMeta,
+  othersHash,
+  othersText,
+  projectHash,
+  projectKey,
+  projectMeta,
+  projectOpen,
+  recordsAppHash,
+  reviewLinks,
+  sessionOrder,
+  stateText,
+  stripParagraphs,
+  todayTitle,
+  toggleOpen,
+  withoutCandidates,
+  withSuggestions,
+  type OpenKeys,
+} from "./today-model.ts";
+import "./home.css";
+
+/** 오늘 화면을 다시 받는 간격 */
+export const TODAY_REFRESH_MS = 60_000;
+
+// ── 단추 일(함수 — 시험이 이것을 부른다) ─────────────────────────────
+
+export interface TodayActions {
+  /** 아침 제안 하나 → 오늘 할 일 */
+  accept(briefingId: number, key: string): Promise<void>;
+  /** 저녁 정리 남은 후보 모두 넣기·버리기 */
+  bulk(ids: number[], action: "accept" | "drop"): Promise<void>;
+  /** 사다리 층·프로젝트 줄 펼치기 */
+  toggle(key: string): void;
+}
+
+export function todayActions(
+  a: Pick<TodayApi, "acceptSuggestion" | "bulkCandidates">,
+  o: { patch: (f: (v: TodayView) => TodayView) => void; reload: () => void; toggle: (key: string) => void; onError: (e: unknown) => void },
+): TodayActions {
+  return {
+    async accept(briefingId, key) {
+      try {
+        const r = await a.acceptSuggestion(briefingId, key);
+        o.patch((v) => withSuggestions(v, r.briefing.suggestions));
+        o.reload();
+      } catch (e) {
+        o.onError(e);
+      }
+    },
+    async bulk(ids, action) {
+      if (!ids.length) return;
+      try {
+        const r = await a.bulkCandidates(ids, action);
+        o.patch((v) => withoutCandidates(v, r.results.filter((x) => x.ok).map((x) => x.id), r.pending));
+        o.reload();
+      } catch (e) {
+        o.onError(e);
+      }
+    },
+    toggle: o.toggle,
+  };
+}
+
+// ── 띠 ─────────────────────────────
+
+function StripBand({ s, levels, act }: { s: TodayStrip; levels: LadderLevel[]; act: TodayActions }) {
+  const paras = stripParagraphs(s.body);
+  const reviews = reviewLinks(s, levels);
+  const ids = s.candidates.items.map((c) => c.id);
+  return (
+    <section className={`today-strip today-strip--${s.kind}`} data-part="strip" aria-label={s.title}>
+      {/* 띠 머리: 이름만(개수 없음 — 모모 NOTES 23행) */}
+      <h2 className="today-strip__head">{s.title}</h2>
+      {paras.map((p, i) => (
+        <p key={i} className="today-strip__body">
+          {p}
+        </p>
+      ))}
+      {s.kind === "morning" && s.suggestions.length > 0 && (
+        <div className="today-strip__suggest" data-group="suggest">
+          {s.suggestions.slice(0, 3).map((x) => (
+            <Button key={x.key} size="sm" variant={x.todoId ? "ghost" : "secondary"} icon={x.todoId ? "check" : "plus"} disabled={!!x.todoId} data-suggest={x.key} onClick={() => void act.accept(s.id, x.key)}>
+              {x.title}
+            </Button>
+          ))}
+        </div>
+      )}
+      {s.kind === "evening" && (
+        <>
+          <div className="today-strip__groups">
+            <div className="today-strip__group" data-group="reached">
+              <h3 className="today-strip__sub">목표에 닿은 일</h3>
+              {s.reached.length ? (
+                <ul className="today-strip__list">
+                  {s.reached.map((d) => (
+                    <li key={d.id}>
+                      {d.title}
+                      {d.goalText && <small className="today-small">{d.goalText}</small>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="today-muted">아직 없어요</p>
+              )}
+            </div>
+            <div className="today-strip__group" data-group="not-reached">
+              <h3 className="today-strip__sub">목표에 안 닿은 일</h3>
+              {s.notReached.length ? (
+                <ul className="today-strip__list">
+                  {s.notReached.map((d) => (
+                    <li key={d.id}>{d.title}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="today-muted">없어요</p>
+              )}
+            </div>
+          </div>
+          {s.candidates.items.length > 0 && (
+            <div className="today-strip__group" data-group="candidates">
+              <h3 className="today-strip__sub">남은 후보</h3>
+              <ul className="today-strip__list">
+                {s.candidates.items.map((c) => (
+                  <li key={c.id}>{c.text}</li>
+                ))}
+              </ul>
+              <div className="today-strip__acts">
+                <Button size="sm" variant="secondary" icon="plus" data-bulk="accept" onClick={() => void act.bulk(ids, "accept")}>
+                  모두 넣기
+                </Button>
+                <Button size="sm" variant="ghost" icon="x" data-bulk="drop" onClick={() => void act.bulk(ids, "drop")}>
+                  모두 버리기
+                </Button>
+              </div>
+            </div>
+          )}
+          {s.gaps.length > 0 && (
+            <ul className="today-strip__gaps" data-group="gaps">
+              {s.gaps.map((g) => (
+                <li key={g.app}>
+                  <a className="today-line" href={recordsAppHash(g.app)} data-gap={g.app}>
+                    <span>{g.label} 기록이 비었어요</span>
+                    <Icon name="chevronRight" size={16} className="today-line__go" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {reviews.map((r) => (
+            <a key={r.level} className="today-line today-line--accent" href={r.href} data-review={r.level}>
+              <span>돌아보기</span>
+              <small className="today-small">{r.label}</small>
+              <Icon name="chevronRight" size={16} className="today-line__go" />
+            </a>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+// ── 사다리 ─────────────────────────────
+
+function Ladder({ v, open, act }: { v: NonNullable<TodayView["ladder"]>; open: OpenKeys; act: TodayActions }) {
+  const cand = candidateLine(v.candidates);
+  return (
+    <section className="today-ladder" data-part="ladder" aria-label="계획 사다리">
+      <ul className="today-ladder__levels">
+        {v.levels.map((l) => {
+          const k = levelKey(l.level);
+          const on = open.has(k);
+          return (
+            <li key={l.level} data-level={l.level}>
+              <button type="button" className="today-line today-ladder__row" aria-expanded={on} data-toggle={k} onClick={() => act.toggle(k)}>
+                <span className="today-ladder__label">{l.label}</span>
+                <span className="today-small">{levelMeta(l)}</span>
+                <Icon name={on ? "chevronUp" : "chevronDown"} size={16} className="today-line__go" />
+              </button>
+              {on && (
+                <ul className="today-ladder__goals">
+                  {l.goals.length ? (
+                    l.goals.map((g) => (
+                      <li key={g.id} className={g.done ? "is-done" : undefined}>
+                        <span>{g.text}</span>
+                        <small className="today-small">{g.progress}</small>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="today-muted">목표가 없어요</li>
+                  )}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="today-todos" data-block="todos">
+        <h2 className="today-sub">오늘 할 일</h2>
+        {v.todos.length ? (
+          <ul className="today-todos__list">
+            {v.todos.map((t) => (
+              <li key={t.id} className={`today-todo${t.overdue ? " today-todo--overdue" : ""}`} data-todo={t.id}>
+                <span className="today-todo__title">{t.title}</span>
+                {t.dueTime && <small className="today-small">{t.dueTime}</small>}
+                {t.projectName && <small className="today-small today-todo__proj">{t.projectName}</small>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="today-muted">오늘 할 일이 없어요</p>
+        )}
+        {/* 후보 N: 오늘 할 일 바로 아래 한 줄, 0 이면 줄 없음(docs/frame.md). 누르면 후보함 펼침은 U35b */}
+        {cand && (
+          <div className="today-line today-cand" data-block="candidates">
+            <span>{cand}</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ── 보고판 ─────────────────────────────
+
+function ProjectBand({ p, open, act }: { p: BoardProject; open: OpenKeys; act: TodayActions }) {
+  const on = projectOpen(p, open);
+  const meta = projectMeta(p);
+  const k = projectKey(p.id);
+  return (
+    <li className={`today-proj${p.myTurn ? " today-proj--mine" : ""}${on ? "" : " today-proj--folded"}`} data-project={p.id}>
+      <div className="today-proj__head">
+        <button type="button" className="today-line today-proj__row" aria-expanded={on} data-toggle={k} onClick={() => act.toggle(k)}>
+          <span className="today-proj__name">{p.name}</span>
+          {meta && (
+            <small className="today-small" data-meta="project">
+              {meta}
+            </small>
+          )}
+          <Icon name={on ? "chevronUp" : "chevronDown"} size={16} className="today-line__go" />
+        </button>
+        <a className="today-proj__room" href={projectHash(p.id)} title="프로젝트 방" aria-label={`${p.name} 방`}>
+          <Icon name="chevronRight" size={16} />
+        </a>
+      </div>
+      {on && (
+        <>
+          {(p.doing ?? p.summary) && <p className="today-proj__doing">{p.doing ?? p.summary}</p>}
+          {p.sessions.length > 0 && (
+            <ul className="today-proj__sessions">
+              {sessionOrder(p).map((s) => (
+                <li key={`${s.host}/${s.sessionId}`}>
+                  <a className={`today-line today-sess${s.myTurn ? " today-sess--mine" : ""}`} href={boardSessionHash(s)} data-session={s.sessionId}>
+                    <span className="today-sess__name">{s.name}</span>
+                    {s.myTurn ? <b className="today-turn">내 차례</b> : <small className="today-small">{stateText(s.state)}</small>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </li>
+  );
+}
+
+function Board({ b, open, act }: { b: NonNullable<TodayView["board"]>; open: OpenKeys; act: TodayActions }) {
+  const ps = boardOrder(b.projects);
+  return (
+    <section className="today-board" data-part="board" aria-label="프로젝트 보고판">
+      <h2 className="today-sub">프로젝트</h2>
+      {ps.length ? (
+        <ul className="today-board__list">
+          {ps.map((p) => (
+            <ProjectBand key={p.id} p={p} open={open} act={act} />
+          ))}
+        </ul>
+      ) : (
+        <p className="today-muted">요즘 움직인 프로젝트가 없어요</p>
+      )}
+      {b.others && (
+        <a className="today-line today-others" href={othersHash(b.others)} data-block="others">
+          <span className="today-proj__name">그 밖</span>
+          <small className="today-small">{othersText(b.others)}</small>
+          <Icon name="chevronRight" size={16} className="today-line__go" />
+        </a>
+      )}
+    </section>
+  );
+}
+
+// ── 일정 ─────────────────────────────
+
+function Events({ v, error }: { v: TodayView["events"]; error: string | undefined }) {
+  return (
+    <section className="today-events" data-part="events" aria-label="오늘 일정">
+      <h2 className="today-sub">오늘 일정</h2>
+      {v === null ? (
+        <p className="today-muted">{error ?? "일정을 못 읽었어요"}</p>
+      ) : v.length ? (
+        <ul className="today-events__list">
+          {v.map((e, i) => (
+            <li key={`${e.start}-${i}`} className={`today-event${e.ended ? " today-event--ended" : ""}${e.now ? " today-event--now" : ""}`}>
+              <small className="today-event__time">{eventTime(e)}</small>
+              <span>{e.title}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="today-muted">오늘 일정이 없어요</p>
+      )}
+    </section>
+  );
+}
+
+// ── 몸 ─────────────────────────────
+
+export function TodayBody({ view, open, act }: { view: TodayView; open: OpenKeys; act: TodayActions }) {
+  return (
+    <div className="today">
+      <h1 className="today__date">{todayTitle(view.date)}</h1>
+      {view.strip ? (
+        <StripBand s={view.strip} levels={view.ladder?.levels ?? []} act={act} />
+      ) : (
+        <section className="today-strip" data-part="strip">
+          <p className="today-muted">{view.errors.strip ?? "브리핑을 준비하고 있어요"}</p>
+        </section>
+      )}
+      {view.ladder ? (
+        <Ladder v={view.ladder} open={open} act={act} />
+      ) : (
+        <section className="today-ladder" data-part="ladder">
+          <p className="today-muted">{view.errors.ladder ?? "계획을 못 읽었어요"}</p>
+        </section>
+      )}
+      {view.board ? (
+        <Board b={view.board} open={open} act={act} />
+      ) : (
+        <section className="today-board" data-part="board">
+          <p className="today-muted">{view.errors.board ?? "보고판을 못 읽었어요"}</p>
+        </section>
+      )}
+      <Events v={view.events} error={view.errors.events} />
+    </div>
+  );
+}
+
+/** 지난번 받은 한 장(탭을 다시 열면 이것을 먼저 그린다) */
+let lastToday: TodayView | null = null;
+export const rememberToday = (v: TodayView | null) => void (lastToday = v);
+
+export function TodayScreen({ onError = () => {}, api = todayApi }: { onError?: (e: unknown) => void; api?: TodayApi }) {
+  const [view, setView] = useState<TodayView | null>(lastToday);
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const seq = useRef(0);
+  // 앱 틀이 그릴 때마다 onError 가 새 함수라 ref 로 — 의존에 넣으면 그릴 때마다 다시 받는다
+  const err = useRef(onError);
+  err.current = onError;
+  const onErr = useCallback((e: unknown) => err.current(e), []);
+
+  const reload = useCallback(() => {
+    const n = ++seq.current;
+    api
+      .today()
+      .then((v) => {
+        if (n !== seq.current) return;
+        rememberToday(v);
+        setView(v);
+      })
+      .catch(onErr);
+  }, [api, onErr]);
+
+  useEffect(() => {
+    reload();
+    const t = setInterval(reload, TODAY_REFRESH_MS);
+    return () => clearInterval(t);
+  }, [reload]);
+
+  const act = useMemo(
+    () =>
+      todayActions(api, {
+        patch: (f) =>
+          setView((v) => {
+            const next = v ? f(v) : v;
+            rememberToday(next);
+            return next;
+          }),
+        reload,
+        toggle: (k) => setOpen((o) => toggleOpen(o, k)),
+        onError: onErr,
+      }),
+    [api, reload, onErr],
+  );
+
+  if (!view) return <p className="today-muted today-pad">오늘을 불러오는 중…</p>;
+  return <TodayBody view={view} open={open} act={act} />;
+}

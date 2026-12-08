@@ -1,0 +1,292 @@
+/* 오늘 탭(#/today — U35a, 모모 home.css 1,021줄을 OTTO 오늘 화면 칸만 남겨 다시 씀).
+   값은 styles.css 토큰만(글자 --fs-*, 모서리 --r-*, 색 var(--…)) — tokens.test 가 직접 값을 센다.
+   칸 차례: 띠 → 사다리 → 보고판 → 일정. 띠 머리에 개수 없음, 메타는 쉼표(모모 NOTES 23행). 내 차례는 왼쪽 주 색 막대. */
+
+.today {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 16px 32px;
+}
+.today__date {
+  margin: 0;
+  font-size: var(--fs-2);
+  font-weight: 700;
+}
+.today-pad {
+  padding: var(--sp-page);
+}
+.today-muted {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-4);
+}
+.today-small {
+  color: var(--text-2);
+  font-size: var(--fs-5);
+}
+.today-sub {
+  margin: 0 0 6px;
+  font-size: var(--fs-4);
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+/* 한 줄(누르는 줄 공통): 글 · 메타 · 끝 화살표 */
+.today-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--h-ctl);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-3);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.today-line:hover {
+  background: var(--surface-2);
+}
+.today-line__go {
+  margin-left: auto;
+  color: var(--text-3);
+  flex: none;
+}
+.today-line--accent {
+  color: var(--accent-text);
+}
+
+/* ── 띠 ─────────────── */
+.today-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+}
+.today-strip--evening {
+  background: var(--surface-2);
+}
+.today-strip__head {
+  margin: 0;
+  font-size: var(--fs-3);
+  font-weight: 700;
+}
+.today-strip__body {
+  margin: 0;
+  font-size: var(--fs-3);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.today-strip__suggest,
+.today-strip__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.today-strip__groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.today-strip__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.today-strip__sub {
+  margin: 0;
+  font-size: var(--fs-5);
+  font-weight: 700;
+  color: var(--text-2);
+}
+.today-strip__list,
+.today-strip__gaps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-4);
+}
+.today-strip__list li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+/* ── 사다리 ─────────────── */
+.today-ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.today-ladder__levels,
+.today-ladder__goals,
+.today-todos__list,
+.today-board__list,
+.today-proj__sessions,
+.today-events__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.today-ladder__label {
+  font-weight: 600;
+  min-width: 64px;
+}
+.today-ladder__goals {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 10px 8px 26px;
+  font-size: var(--fs-4);
+}
+.today-ladder__goals li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.today-ladder__goals li.is-done span {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+.today-todos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+}
+.today-todos__list {
+  display: flex;
+  flex-direction: column;
+}
+.today-todo {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: var(--fs-3);
+}
+.today-todo--overdue .today-todo__title {
+  color: var(--red);
+}
+.today-todo__proj {
+  margin-left: auto;
+}
+.today-cand {
+  color: var(--accent-text);
+  cursor: default;
+}
+
+/* ── 보고판 ─────────────── */
+.today-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.today-board__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.today-proj {
+  border-left: 3px solid transparent;
+  border-radius: var(--r);
+}
+.today-proj--mine {
+  border-left-color: var(--accent);
+}
+.today-proj__head {
+  display: flex;
+  align-items: center;
+}
+.today-proj__name {
+  font-weight: 600;
+}
+.today-proj__room {
+  display: inline-flex;
+  padding: 6px;
+  color: var(--text-3);
+  border-radius: var(--r-sm);
+}
+.today-proj__room:hover {
+  background: var(--surface-2);
+}
+.today-proj--folded .today-proj__name {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.today-proj__doing {
+  margin: 0;
+  padding: 0 10px 4px;
+  color: var(--text-2);
+  font-size: var(--fs-4);
+}
+.today-proj__sessions {
+  display: flex;
+  flex-direction: column;
+  padding-left: 12px;
+}
+.today-sess {
+  font-size: var(--fs-4);
+}
+.today-sess__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.today-turn {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-5);
+  font-weight: 700;
+}
+
+/* ── 일정 ─────────────── */
+.today-events__list {
+  display: flex;
+  flex-direction: column;
+}
+.today-event {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 10px;
+  font-size: var(--fs-3);
+}
+.today-event__time {
+  min-width: 92px;
+  color: var(--text-2);
+  font-size: var(--fs-4);
+  font-variant-numeric: tabular-nums;
+}
+.today-event--ended {
+  color: var(--text-3);
+}
+.today-event--now .today-event__time {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+@media (max-width: 899px) {
+  .today {
+    padding: 12px 12px 24px;
+  }
+  .today-strip__groups {
+    grid-template-columns: 1fr;
+  }
+}

@@ -70,8 +70,8 @@ describe("리스너", () => {
   });
 
   it("machine 리스너에서 /api/today·/api/approvals 같은 앱 경로는 404", async () => {
-    const today: OttoModule = { name: "today", routes: { web: () => new Hono().get("/today", (c) => c.json({ ok: true })) } };
-    const c = await start({ env: testEnv(), modules: [...MODULES, today] });
+    // /api/today 는 오늘 탭 모듈(U35a)이 낸다
+    const c = await start({ env: testEnv(), modules: MODULES });
     expect((await fetch(url(c.ports.web, "/api/today"))).status).toBe(200);
     for (const p of ["/api/today", "/api/approvals", "/api/events", "/api/status"]) expect((await fetch(url(c.ports.machine, p))).status).toBe(404);
     expect((await fetch(url(c.ports.relay, "/api/today"))).status).toBe(404);
