@@ -1,0 +1,403 @@
+/* 넓은 화면 탭 안 왼쪽 목록(side-nav.tsx — 모모 side-nav.css 그대로 옮김, docs/migration.md U17): 작업실 · 기록.
+   토큰은 styles.css :root. 폭은 --sidenav-w(nav-resizer.tsx), 자리는 frame.css. 목록 안 줄 모양(.snav__grp·.snav__li 등)은 뒤 단위(U41·U37a)가 쓴다. */
+:root {
+  /* 12-01 시안 2: 세션 줄 아래 한 줄 · 다음 할 일 글이 덜 잘리게 272 → 300 */
+  --sidenav-w: 300px;
+}
+.snav {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+/* 목록 하나가 칸을 다 쓰고 그 안에서 스크롤 */
+.snav__scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 0 0;
+}
+.snav__sec {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px;
+}
+.snav__sec--momo,
+.snav__sec--g2 {
+  flex: 1 1 0;
+  padding-bottom: 10px;
+}
+.snav__sec--cc {
+  flex: 1 1 0;
+  padding-top: 0;
+  padding-bottom: 12px;
+}
+/* Claude Code 머리(새로고침·새 세션)는 목록을 내려도 위에. 윗 여백을 칸이 아니라 머리가 가져야 그 틈으로 목록 글자가 안 비친다(측정 M1 관찰 2) */
+.snav__sec--cc > .snav__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 10px;
+  background: var(--surface);
+}
+/* 묶음 머리: 큰 메뉴 이름(누르면 그 메뉴 첫 화면) + 오른쪽 단추 */
+.snav__head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 38px;
+  padding-right: 2px;
+  border-radius: var(--r);
+}
+.snav__title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: var(--r);
+  color: var(--text);
+  font-size: var(--fs-card);
+  font-weight: 700;
+  text-decoration: none;
+}
+.snav__title:hover {
+  background: var(--surface-2);
+}
+.snav__title > span:not(.ui-count):not(.snav__dot) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snav__head--on .snav__title > .ui-icon {
+  color: var(--accent);
+}
+.snav__title[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.snav__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.snav__tools .ui-btn--primary {
+  min-height: 28px;
+  min-width: 28px;
+}
+/* 한 줄 항목(승인함·설정) */
+.snav__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin-top: 2px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  text-decoration: none;
+}
+.snav__item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.snav__item--on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.snav__item > .ui-count {
+  margin-left: auto;
+}
+.snav__settings {
+  flex: none;
+  margin: 0;
+  min-height: 44px;
+  padding: 0 18px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+/* G2 줄(2026-10-28)은 설정 줄 바로 위 — 둘 사이 선은 하나만 */
+.snav__g2 + .snav__settings {
+  border-top: 0;
+}
+.snav__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.snav__dot--bad {
+  background: var(--red);
+}
+.snav__dot--wait {
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: 1px;
+  background: var(--amber-fill);
+}
+.snav__loading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 4px;
+}
+.snav__cc .ccs-ended {
+  margin-top: 10px;
+}
+
+/* 대화 메뉴 시트(이름 바꾸기·지우기 — threads.tsx ConvMenu,
+대화 머리 ⋯ 에서 연다) */
+.conv-menu__rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.conv-menu__label {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* ── 코드 목록(2026-11-12 리디자인 A ② — 시안 「세션 화면」 .list): 묶음 머리 + 한 줄짜리 세션 줄 + 맨 아래 작은 링크 ── */
+.snav__title--back {
+  gap: 4px;
+  padding-left: 4px;
+  color: var(--accent-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+/* 프로젝트(워크스페이스) 묶음 머리 — 이름 + 답을 기다리는 수 */
+/* 맨 위 「진행 중」(답을 기다림·일하는 중) — 11-13 사용자 「제일 상단에 강조해서」: 남보라 옅은 바탕 칸 */
+.snav__grp--active {
+  margin: 8px 0 4px;
+  padding: 2px 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+}
+.snav__grp--active .snav__grph {
+  margin-top: 8px;
+  color: var(--accent-ink);
+}
+/* 옅은 바탕(accent-soft) 위에서는 일하는 중 점의 같은 색 테두리가 안 보여 테두리를 진하게 */
+.snav__grp--active .hr__dot--spin {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.snav__grp--active .snav__li:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.snav__grph {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 8px 4px;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.snav__li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: var(--r);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+.snav__li:hover {
+  background: var(--surface-2);
+}
+.snav__li--on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.snav__li > .hr__dot {
+  width: 7px;
+  height: 7px;
+  box-shadow: none;
+}
+.snav__liname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snav__li > small {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+}
+.snav__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 18px 8px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-xs);
+}
+.snav__links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  color: var(--text-2);
+  text-decoration: none;
+}
+.snav__links a:hover,
+.snav__links a[aria-current="page"] {
+  color: var(--accent-ink);
+}
+.snav__links a[aria-current="page"] {
+  font-weight: 700;
+}
+
+/* ── 다음 할 일(2026-12-01 시안 2 「할 일 줄」,
+cc-screen/cc-list.tsx): 목록 맨 위 옅은 회색 칸,
+할 일 하나 = 흰 줄 ── */
+.cct__title {
+  pointer-events: none;
+}
+.cct {
+  margin: 6px 0 6px;
+  padding: 8px 6px 4px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+/* 상자: 기다림(답하기·세션이 기다림) = 주황 실선 {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 1.6px solid var(--amber);
+  border-radius: var(--r-sm);
+}
+/* 세션 줄 두 줄: 이름 줄 + 아래 작은 한 줄(물음 · 지금 하는 일 · 세션이 한 일) */
+.snav__li--two {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.snav__lirow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.snav__lirow > small {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+}
+.snav__lisub {
+  padding-left: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.snav__li--on .snav__lisub {
+  color: var(--accent-ink);
+}
+.snav__linkbtn {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.snav__linkbtn:hover {
+  color: var(--accent-ink);
+}
+.snav__sec--cc .ccs-update,
+.snav__sec--cc > .ui-banner {
+  margin: 6px 4px;
+}
+/* 폰 코드 탭 첫 화면(목록이 화면 전체): 테두리 없이,
+누르는 칸은 44px. 높이는 글만큼(옆 칸처럼 칸 안 스크롤이 아니라 화면이 스크롤) */
+.snav--page {
+  border-right: 0;
+  background: var(--bg);
+  padding: 0 8px 24px;
+}
+/* 스크롤은 감싼 칸(App .ccs-listpage)이 맡는다 */
+.ccs-listpage {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.snav--page .snav__scroll,
+.snav--page .snav__sec--cc {
+  flex: none;
+  min-height: auto;
+  overflow: visible;
+}
+.snav--page .snav__sec--cc > .snav__head {
+  background: var(--bg);
+}
+.snav--page .cct {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.snav--page .snav__li--two {
+  min-height: 48px;
+  font-size: var(--fs-body);
+}
+.snav--page .snav__lisub {
+  font-size: var(--fs-sm);
+}
+/* 폰은 앱 머리줄에 이미 「코드」 — 목록 머리의 이름·아이콘은 숨기고 오류 점과 단추만 */
+.snav--page .cct__title > .ui-icon,
+.snav--page .cct__title > span:not(.snav__dot) {
+  display: none;
+}
+
+/* 「다음 할 일」(12-04 공통 정리): 카드 안의 카드를 없애고 띠 하나 + 줄 — 줄 사이는 가는 선,
+지금 보는 줄은 고른 줄 바탕 */
+.cct,
+.snav--page .cct {
+  margin: 6px 0 10px;
+  padding: 6px 0 2px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+
+/* 목록이 아직 비었을 때(뒤 단위가 채우기 전) */
+.snav__empty {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--text-2);
+  font-size: var(--fs-5);
+}

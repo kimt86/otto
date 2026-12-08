@@ -1,0 +1,275 @@
+/* 계정 전환(2026-11-01 — account-menu.tsx): 계정 표지(A 남보라 · B 파랑), 머리줄 계정 단추·펼침, 설정 › 계정, 사용량 줄 계정 칸 */
+.acct-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-fill);
+  font-size: var(--fs-6);
+  font-weight: 700;
+  line-height: 1;
+}
+.acct-mark--sm {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+/* 글자색은 바탕과 짝(색 테마의 어두운 화면은 주 색이 밝아 흰 글자가 안 읽힌다 — 12-03) */
+.acct-mark--0 {
+  background: var(--accent-fill);
+  color: var(--on-fill);
+}
+.acct-mark--1 {
+  background: var(--blue);
+  color: var(--surface);
+}
+
+/* 머리줄 */
+.fhead__acct {
+  position: relative;
+  flex: none;
+}
+.fhead__acct-btn {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.fhead__acct-btn:hover,
+.fhead__acct-btn--on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.fhead__acct-name {
+  font-weight: 600;
+  color: var(--text);
+}
+/* 왼쪽 아이콘 줄 안(2026-11-12 리디자인 A): 표지 글자만, 펼침은 오른쪽 위로 */
+/* 아이콘 줄 계정 단추(11-14 「고리」): 다른 단추와 같은 폭, 표지 + 둘레 고리(frame.css .rail__ring) */
+.fhead__acct--rail .fhead__acct-btn {
+  position: relative;
+  width: 44px;
+  height: 40px;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+}
+.fhead__acct--rail .fhead__acct-btn:hover,
+.fhead__acct--rail .fhead__acct-btn--on {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.fhead__acct-warn {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--surface-2);
+}
+/* 계정 칸이 아래쪽(연결 점 위, 11-15)에 있어 펼침은 오른쪽 위로 — 아래로 펼치면 화면 밖으로 나간다 */
+.fhead__acct--rail .acct-pop {
+  top: auto;
+  right: auto;
+  bottom: 0;
+  left: calc(100% + 12px);
+}
+.acct-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 10px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.acct-pop__title {
+  margin: 2px 6px 0;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text-3);
+}
+.acct-pop__note {
+  margin: 0 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.acct-pop__link {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+.acct-pop__link:hover {
+  color: var(--accent-ink);
+}
+
+/* 계정 줄(펼침·설정 같이) */
+.acct-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.acct-row {
+  border-radius: var(--r);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+}
+.acct-row--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.acct-row__main {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.acct-row__main:disabled {
+  cursor: default;
+}
+.acct-row:not(.acct-row--on) .acct-row__main:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.acct-row__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.acct-row__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.acct-row__usage {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.acct-row__usage--full {
+  color: var(--red);
+}
+.acct-row__ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.acct-row__ask b {
+  color: var(--text);
+}
+.acct-row__ask-btns {
+  display: flex;
+  gap: 8px;
+}
+
+/* 설정 › 계정 */
+.acct-set__lead {
+  margin: 0;
+  line-height: 1.6;
+}
+.acct-set__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+.acct-set__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.acct-set__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: var(--fs-sm);
+}
+.acct-set__checks span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.acct-ok {
+  color: var(--green);
+}
+.acct-no {
+  color: var(--amber);
+}
+.acct-set__step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+.acct-set__step code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: var(--fs-5);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.acct-set__toggle {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.acct-set__toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}

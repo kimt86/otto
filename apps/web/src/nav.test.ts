@@ -1,0 +1,145 @@
+// OTTO 탭·주소(nav.ts) — docs/migration.md U17 받아들임: 탭 순서·경로, 모르는 주소는 오늘, 작업실 탭 규칙(마지막 화면 · 다시 누르면 목록).
+// 모모 nav.test 의 공간·예전 주소 시험은 OTTO 틀로 바꿈(옛 모모 꼴 알림 주소 옮겨 적기만 남김).
+import { describe, expect, it } from "vitest";
+import {
+  docsHash,
+  isDeep,
+  LAST_SCREEN_MS,
+  loadTabMemory,
+  parentHash,
+  parseHash,
+  parseTabMemory,
+  PHONE_TABS,
+  rememberTab,
+  restoreHash,
+  saveTabMemory,
+  screenOf,
+  sessionHash,
+  TAB_LAST_KEY,
+  tabLinkHash,
+  tabOf,
+  TABS,
+  WORKSHOP_LIST_HASH,
+  type Route,
+} from "./nav.ts";
+
+const tab = (t: Extract<Route, { view: "tab" }>["tab"], ...path: string[]): Route => ({ view: "tab", tab: t, path });
+
+describe("탭 다섯(O-12·O-13)", () => {
+  it("순서는 오늘 · 계획 · 기록 · 작업실 · 들은 것, 경로는 #/today · #/plan · #/records · #/workshop · #/heard", () => {
+    expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "기록", "작업실", "들은 것"]);
+    expect(TABS.map((t) => t.hash)).toEqual(["#/today", "#/plan", "#/records", "#/workshop", "#/heard"]);
+    expect(TABS.map((t) => t.tab)).toEqual(["today", "plan", "records", "workshop", "heard"]);
+  });
+  it("폰 아래 탭도 정확히 다섯(같은 순서)", () => {
+    expect(PHONE_TABS).toHaveLength(5);
+    expect(PHONE_TABS.map((t) => t.hash)).toEqual(TABS.map((t) => t.hash));
+  });
+  it("탭 주소는 그 탭 화면(작업실 #/workshop 은 목록 #/workshop/projects 로 옮겨 적는다)", () => {
+    for (const t of ["today", "plan", "records", "heard"] as const) expect(parseHash(`#/${t}`)).toEqual({ route: tab(t), canonical: null });
+    expect(parseHash("#/workshop")).toEqual({ route: tab("workshop", "projects"), canonical: WORKSHOP_LIST_HASH });
+    expect(parseHash(WORKSHOP_LIST_HASH)).toEqual({ route: tab("workshop", "projects"), canonical: null });
+  });
+  it("탭 안 조각은 풀어서 path 로(깨진 % 꼴은 탭 첫 화면), 끝 / 는 뗀다", () => {
+    expect(parseHash("#/records/memo/e/%ED%95%9C").route).toEqual(tab("records", "memo", "e", "한"));
+    expect(parseHash("#/heard/talks/day/2026-12-08/").route).toEqual(tab("heard", "talks", "day", "2026-12-08"));
+    expect(parseHash("#/plan/%E0%A4")).toEqual({ route: tab("plan"), canonical: "#/plan" });
+  });
+});
+
+describe("모르는 주소는 오늘로", () => {
+  it("빈 주소·#/·모르는 주소·탭 이름 비슷한 것", () => {
+    for (const h of ["", "#", "#/", "#/nope", "#/todayx", "#/workshopping/a", "#/x/y/z", "#/heard-x"]) {
+      expect(parseHash(h), h).toEqual({ route: tab("today"), canonical: "#/today" });
+    }
+  });
+  it("core 가 아직 내는 모모 꼴 알림 주소는 새 자리로 옮겨 적는다", () => {
+    expect(parseHash("#/cc").canonical).toBe(WORKSHOP_LIST_HASH);
+    expect(parseHash("#/cc/approvals").canonical).toBe(WORKSHOP_LIST_HASH);
+    expect(parseHash("#/cc/usage")).toEqual({ route: tab("workshop", "usage"), canonical: "#/workshop/usage" });
+    expect(parseHash("#/g2/device")).toEqual({ route: tab("heard"), canonical: "#/heard" });
+    expect(parseHash("#/nanalog/memo").canonical).toBe("#/records");
+    for (const h of ["#/news", "#/approvals", "#/t/abc", "#/c/abc", "#/memory"]) expect(parseHash(h).canonical, h).toBe("#/today");
+  });
+});
+
+describe("세션·설정", () => {
+  it("세션 주소(sessions.tsx 꼴)는 작업실 안 깊이 1, 문서 탭 경로는 풀어 둔다", () => {
+    expect(parseHash(sessionHash("mbp", "s 1"))).toEqual({ route: { view: "session", host: "mbp", sessionId: "s 1" }, canonical: null });
+    expect(parseHash(docsHash("mbp", "s1", "docs/한글.md")).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "docs/한글.md" });
+    expect(parseHash(docsHash("mbp", "s1")).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "" });
+    const r = parseHash("#/sessions/mbp/s1").route;
+    expect(tabOf(r)).toBe("workshop");
+    expect(isDeep(r)).toBe(true);
+    expect(parentHash(r)).toBe(WORKSHOP_LIST_HASH);
+  });
+  it("설정은 탭이 아니다(켜지는 탭 없음): #/settings/<묶음>, 모르는 묶음은 설정 첫 화면", () => {
+    const s = parseHash("#/settings/app");
+    expect(s.canonical).toBeNull();
+    expect(tabOf(s.route)).toBe("settings");
+    expect(screenOf(s.route)).toBe("settings/app");
+    expect(isDeep(s.route)).toBe(true);
+    expect(parseHash("#/settings/nope").canonical).toBe("#/settings");
+    expect(parseHash("#/settings?section=push").canonical).toBe("#/settings/push");
+    expect(isDeep(parseHash("#/settings").route)).toBe(false);
+  });
+});
+
+describe("화면 id(입력칸 맥락)와 깊이", () => {
+  it("탭/조각, 세션, 설정", () => {
+    expect(screenOf(tab("today"))).toBe("today");
+    expect(screenOf(tab("records", "expense"))).toBe("records/expense");
+    expect(screenOf({ view: "session", host: "mbp", sessionId: "s1" })).toBe("workshop/session/mbp/s1");
+  });
+  it("탭 첫 화면·작업실 목록은 깊이 0, 그 밖 탭 안 화면은 깊이 1(‹ 뒤로는 탭 첫 화면)", () => {
+    expect(isDeep(tab("today"))).toBe(false);
+    expect(isDeep(tab("workshop", "projects"))).toBe(false);
+    expect(isDeep(tab("workshop", "usage"))).toBe(true);
+    expect(isDeep(tab("records", "memo"))).toBe(true);
+    expect(parentHash(tab("records", "memo"))).toBe("#/records");
+    expect(parentHash(tab("workshop", "drafts", "abcdef12"))).toBe(WORKSHOP_LIST_HASH);
+  });
+});
+
+describe("작업실 탭 규칙 — 마지막 화면, 한 번 더 누르면 목록(nav 상태)", () => {
+  const mem = rememberTab({}, "#/sessions/mbp/s1");
+  it("작업실 탭이 이미 선택된 상태에서 다시 누르면 #/workshop/projects", () => {
+    expect(tabLinkHash("workshop", "workshop", mem)).toBe("#/workshop/projects");
+    expect(tabLinkHash("workshop", "workshop", {})).toBe("#/workshop/projects");
+  });
+  it("다른 탭에서 처음 누르면 마지막 작업실 경로로(없으면 목록)", () => {
+    expect(tabLinkHash("workshop", "today", mem)).toBe("#/sessions/mbp/s1");
+    expect(tabLinkHash("workshop", "settings", mem)).toBe("#/sessions/mbp/s1");
+    expect(tabLinkHash("workshop", "today", {})).toBe("#/workshop/projects");
+  });
+  it("마지막 작업실 경로는 localStorage(otto.tabLast)에 남고 다시 읽힌다", () => {
+    const data = new Map<string, string>();
+    const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    saveTabMemory(rememberTab(rememberTab({}, "#/workshop/usage"), "#/records/memo"), store);
+    expect(JSON.parse(data.get(TAB_LAST_KEY)!)).toEqual({ workshop: "#/workshop/usage", records: "#/records/memo" });
+    const back = loadTabMemory(store);
+    expect(tabLinkHash("workshop", "records", back)).toBe("#/workshop/usage");
+    expect(tabLinkHash("records", "records", back)).toBe("#/records");
+    // 저장이 막힌 브라우저면 빈 기억
+    const broken = { getItem: () => { throw new Error("막힘"); }, setItem: () => { throw new Error("막힘"); } };
+    expect(loadTabMemory(broken)).toEqual({});
+    expect(() => saveTabMemory(back, broken)).not.toThrow();
+  });
+  it("설정·모르는 주소·옮겨 적는 주소는 적지 않는다, 깨진 기억은 버린다, 다른 탭 주소가 섞여 있으면 그 탭 첫 화면", () => {
+    expect(rememberTab({}, "#/settings/app")).toEqual({});
+    expect(rememberTab({}, "#/nope")).toEqual({});
+    expect(rememberTab({}, "#/workshop")).toEqual({});
+    expect(parseTabMemory("{깨짐")).toEqual({});
+    expect(parseTabMemory(JSON.stringify({ workshop: "#/records/memo", plan: "#/plan/week" }))).toEqual({ plan: "#/plan/week" });
+    expect(tabLinkHash("workshop", "today", { workshop: "#/records/memo" })).toBe("#/workshop/projects");
+  });
+});
+
+describe("다시 열 때 마지막 화면(10분)", () => {
+  const now = Date.parse("2026-12-08T03:00:00Z");
+  it("빈 주소로 열렸고 10분 안이면 그 주소, 주소를 갖고 열렸으면 그대로", () => {
+    expect(restoreHash("", { hash: "#/plan", at: now - 60_000 }, now)).toBe("#/plan");
+    expect(restoreHash("#/heard", { hash: "#/plan", at: now - 60_000 }, now)).toBeNull();
+    expect(restoreHash("", { hash: "#/plan", at: now - LAST_SCREEN_MS - 1 }, now)).toBeNull();
+  });
+});
