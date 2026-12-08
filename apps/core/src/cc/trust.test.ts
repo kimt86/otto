@@ -307,7 +307,7 @@ describe("신뢰 질문 카드(R1~R8 core 쪽)", () => {
     const { card } = await startWithTrust(r);
     const push = new PushService({ repo, secrets: new MemorySecrets(), subject: "https://x" });
     const msg = push.messageFor({ id: 1, type: "approval.created", data: { approvalId: card.id, status: "pending" }, at: new Date().toISOString() } as never);
-    expect(msg).toMatchObject({ title: "Claude Code 신뢰 질문", url: "/#/cc/approvals" });
+    expect(msg).toMatchObject({ title: "Claude Code 신뢰 질문", url: "/#/workshop/approvals" });
     expect(msg!.body).toContain("/Users/a/Projects/new");
   });
 });

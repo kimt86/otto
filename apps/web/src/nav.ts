@@ -126,6 +126,16 @@ function decodeParts(raw: string[]): string[] | null {
   }
 }
 
+/** 오늘 위에 그 대화를 대화 시트로 여는 주소 — core 「OTTO 승인 요청」 푸시(push/service.ts)가 낸다. 열고 나면 App 이 #/today 로 바꿔 적는다 */
+export const chatThreadHash = (threadId: string) => `${TODAY_HASH}?thread=${encodeURIComponent(threadId)}`;
+/** 주소가 대화 시트로 열 대화(#/today?thread=<id>)면 그 id, 아니면 null */
+export function chatThreadOfHash(hash: string): string | null {
+  const h = hash.startsWith("#") ? hash : `#${hash}`;
+  if (h.split("?")[0]!.replace(/\/+$/, "") !== TODAY_HASH) return null;
+  const id = queryOf(h).get("thread");
+  return id ? id : null;
+}
+
 const queryOf = (h: string) => new URLSearchParams(h.includes("?") ? h.slice(h.indexOf("?") + 1) : "");
 const withQuery = (path: string, q: URLSearchParams) => (q.toString() ? `${path}?${q}` : path);
 

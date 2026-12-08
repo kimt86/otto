@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, AuthError, type Approval, type CcHost, type CcSession, type Thread } from "./api.ts";
 import { AppPanel } from "./app-panel.tsx";
-import { AskBar, askContext, hasAskBar, openChatSheet } from "./ask-bar.tsx";
+import { AskBar, askContext, hasAskBar, openChatSheet, openChatThreadFromHash } from "./ask-bar.tsx";
 import { ChatSheetHost } from "./chat-sheet.tsx";
 import { spaceBadges, type SpaceBadges } from "./badges.ts";
 import { CommandPalette, paletteAfterKey, paletteKeyLabel } from "./command-palette.tsx";
@@ -34,6 +34,7 @@ import { TodayScreen } from "./today/today-view.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsList, RecordsSpace } from "./records/space.tsx";
 import {
+  chatThreadOfHash,
   isDeep,
   loadTabMemory,
   parentHash,
@@ -42,6 +43,7 @@ import {
   restoreHash,
   saveTabMemory,
   SETTINGS_GROUPS,
+  TODAY_HASH,
   settingsGroup,
   tabLabel,
   tabLinkHash,
@@ -384,6 +386,18 @@ export function App() {
     }
   }, []);
 
+  // 알림 주소 #/today?thread=<id> → 그 대화를 대화 시트로(열고 나면 #/today 로 바꿔 적어 다시 열리지 않게). 처음 열 때도 한 번 본다
+  useEffect(() => {
+    const openThread = () => {
+      if (!chatThreadOfHash(location.hash)) return;
+      const route = parseHash(location.hash).route;
+      openChatThreadFromHash(location.hash, askContext(route));
+      history.replaceState(null, "", TODAY_HASH);
+    };
+    openThread();
+    window.addEventListener("hashchange", openThread);
+    return () => window.removeEventListener("hashchange", openThread);
+  }, []);
   // 주소 → 화면
   useEffect(() => {
     const onHash = () => {
