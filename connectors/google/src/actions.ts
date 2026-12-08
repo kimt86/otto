@@ -11,7 +11,7 @@ import * as gmail from "./gmail.ts";
 import type { GoogleApi } from "./http.ts";
 import * as sheets from "./sheets.ts";
 import * as tasks from "./tasks.ts";
-import { buildRawMessage, eventTime, formatDate, formatDateTime, formatEventRange, isDateOnly, kstDate, taskDue, toRfc3339, truncate } from "./text.ts";
+import { buildRawMessage, eventTime, TZ, formatDate, formatDateTime, formatEventRange, isDateOnly, kstDate, taskDue, toRfc3339, truncate } from "./text.ts";
 
 export interface Proposal {
   /** 카드 제목 한 줄: "일정 만들기: 치과" */
@@ -66,6 +66,25 @@ const when = (what: string) =>
   z.string().describe(`${what}. 'YYYY-MM-DD'(종일) 또는 'YYYY-MM-DDTHH:mm'(KST). 다른 시간대는 오프셋을 붙인다`);
 
 const lines = (...xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join("\n");
+
+/**
+ * 일정 바꾸기 되돌리기 재료(G1-5): 바꾼 칸의 앞 값을 PATCH 몸 꼴로. 없던 글 칸은 ""(지움),
+ * 시간은 종일·시각 중 안 쓰는 쪽을 null 로 비운다(PATCH 는 안쪽 칸을 합치므로). 앞 시간을 모르면 null(되돌릴 수 없음).
+ */
+export function calendarBefore(before: cal.CalendarEvent, patch: cal.EventInput): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {};
+  if (patch.summary !== undefined) out.summary = before.summary ?? "";
+  if (patch.location !== undefined) out.location = before.location ?? "";
+  if (patch.description !== undefined) out.description = before.description ?? "";
+  for (const k of ["start", "end"] as const) {
+    if (patch[k] === undefined) continue;
+    const t = before[k];
+    if (t?.date) out[k] = { date: t.date, dateTime: null, timeZone: null };
+    else if (t?.dateTime) out[k] = { dateTime: t.dateTime, timeZone: t.timeZone ?? TZ, date: null };
+    else return null;
+  }
+  return out;
+}
 
 export function googleActions(api: GoogleApi): GoogleAction[] {
   return [
@@ -196,12 +215,20 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
             patch.description !== undefined && `메모: ${patch.description}`,
             guests && "참석자에게 변경 알림이 갑니다",
           ),
-          payload: { calendarId: calId, eventId: a.event_id, patch, notify: guests },
+          // before: 바꾼 칸의 앞 값(되돌리기가 그대로 다시 고친다 — G1-5)
+          payload: { calendarId: calId, eventId: a.event_id, patch, notify: guests, before: calendarBefore(before, patch) },
         };
       },
       async execute(p) {
         const e = await cal.patchEvent(api, p.calendarId, p.eventId, p.patch, p.notify);
         return { text: `일정을 바꿨습니다: ${e.summary} (${formatEventRange(e.start, e.end)})`, ...(e.htmlLink ? { link: e.htmlLink } : {}) };
+      },
+      // 참석자가 있으면 변경 알림 메일이 바깥으로 나간다 — 되돌릴 수 없는 일(O-14). 앞 값이 없는 옛 payload 도 되돌릴 수 없음
+      reversible: (p) => !p?.notify && !!p?.before,
+      async undo(p) {
+        if (!p?.before) throw new Error("바꾸기 전 값이 없어 되돌릴 수 없음");
+        const e = await cal.patchEvent(api, p.calendarId, p.eventId, p.before, false);
+        return `일정을 되돌렸습니다: ${e.summary ?? ""} (${formatEventRange(e.start, e.end)})`;
       },
     },
     {
@@ -299,12 +326,28 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
             body.due && `마감: ${before.due ? formatDate(before.due) : "없음"} → ${formatDate(body.due)}`,
             body.notes !== undefined && `메모: ${body.notes}`,
           ),
-          payload: { listId: lid, taskId: a.task_id, body },
+          // before: 바꾼 칸의 앞 값(되돌리기 — G1-5). 없던 메모는 "", 없던 마감은 null(지움)
+          payload: {
+            listId: lid,
+            taskId: a.task_id,
+            body,
+            before: {
+              ...(body.title !== undefined ? { title: before.title ?? "" } : {}),
+              ...(body.notes !== undefined ? { notes: before.notes ?? "" } : {}),
+              ...(body.due !== undefined ? { due: before.due ?? null } : {}),
+            } satisfies tasks.TaskInput,
+          },
         };
       },
       async execute(p) {
         const t = await tasks.patchTask(api, p.listId, p.taskId, p.body);
         return { text: `할 일을 바꿨습니다: ${t.title}` };
+      },
+      reversible: (p) => !!p?.before,
+      async undo(p) {
+        if (!p?.before) throw new Error("바꾸기 전 값이 없어 되돌릴 수 없음");
+        const t = await tasks.patchTask(api, p.listId, p.taskId, p.before);
+        return `할 일을 되돌렸습니다: ${t.title ?? ""}`.trim();
       },
     },
     {
@@ -318,12 +361,18 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
         return {
           summary: `할 일 완료: ${t.title ?? ""}`,
           detail: t.due ? `마감: ${formatDate(t.due)}` : "마감 없음",
-          payload: { listId: lid, taskId: a.task_id, title: t.title ?? "" },
+          // wasStatus: 완료 전 상태(이미 완료였으면 되돌릴 것이 없다 — G1-5)
+          payload: { listId: lid, taskId: a.task_id, title: t.title ?? "", wasStatus: t.status ?? "needsAction" },
         };
       },
       async execute(p) {
         await tasks.patchTask(api, p.listId, p.taskId, { status: "completed" });
         return { text: `완료로 표시했습니다: ${p.title}` };
+      },
+      reversible: (p) => p?.wasStatus === "needsAction",
+      async undo(p) {
+        await tasks.patchTask(api, p.listId, p.taskId, { status: "needsAction", completed: null });
+        return `할 일을 다시 열었습니다: ${p.title}`;
       },
     },
     {

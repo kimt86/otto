@@ -283,6 +283,13 @@ export function candidateActions(store: CandidateStore): Registered[] {
         if (r.todo) return { text: `할 일을 만들었어요: [${r.todo.id}] ${r.todo.title}`, ref: String(r.todo.id) };
         return { text: `기록에 넣었어요: ${r.candidate.text}(한 줄 ${r.recordLineId}번)` };
       },
+      // 되돌리기(G1-5, O-14): 만든 할 일을 지우거나 넣은 기록 줄을 되돌리고 후보를 pending 으로.
+      // 기록 후보는 줄 되돌리기가 달렸을 때만(record-lines 모듈) — 없으면 되돌릴 수 없음으로 보아 카드
+      reversible: (payload) => store.canUnaccept((payload as CandidatePayload).id),
+      undo: async (payload) => {
+        const c = await store.reopen((payload as CandidatePayload).id, "accepted", "wake");
+        return `넣은 후보를 되돌렸어요: ${c.text}`;
+      },
     },
     {
       id: ACTION_CANDIDATE_DROP,
@@ -292,6 +299,12 @@ export function candidateActions(store: CandidateStore): Registered[] {
         const { id } = payload as CandidatePayload;
         const c = store.drop(id, "agent");
         return { text: `후보를 버렸어요: ${c.text}` };
+      },
+      // 되돌리기(G1-5, O-14): 버린 후보를 다시 pending 으로
+      reversible: true,
+      undo: async (payload) => {
+        const c = await store.reopen((payload as CandidatePayload).id, "dropped", "wake");
+        return `버린 후보를 되살렸어요: ${c.text}`;
       },
     },
   ];

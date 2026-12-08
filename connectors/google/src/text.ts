@@ -216,6 +216,8 @@ export function formatDate(date: string): string {
 export interface EventTimeField {
   date?: string | null;
   dateTime?: string | null;
+  /** Google 응답에 붙어 오는 시간대(되돌리기가 그대로 다시 씀 — G1-5) */
+  timeZone?: string | null;
 }
 
 /** 이벤트 시작~끝을 한 줄로. 종일 일정의 end.date 는 다음 날(배타적)이므로 하루 빼서 보여 준다. */

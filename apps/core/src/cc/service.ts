@@ -163,6 +163,8 @@ export interface RenameSessionPayload {
   host: string;
   sessionId: string;
   name: string;
+  /** 바꾸기 전 이름(/rename 으로 붙인 것). 없으면(제목만 있던 세션) 되돌릴 수 없다 — G1-5 */
+  prevName?: string | null;
 }
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -354,6 +356,15 @@ export class CcService implements RelaySink {
         const r = await this.renameSession(p.host, p.sessionId, p.name, "core");
         if (!r.ok) throw new CcError(r.error);
         return { text: `세션 이름을 「${p.name}」(으)로 바꿨습니다` };
+      },
+      // 되돌리기(G1-5, O-14): 앞 이름으로 다시 /rename. 앞 이름이 없던 세션은 이름을 비울 수 없어 되돌릴 수 없음(카드)
+      reversible: (payload) => !!(payload as RenameSessionPayload).prevName,
+      undo: async (payload) => {
+        const p = payload as RenameSessionPayload;
+        if (!p.prevName) throw new CcError("앞 이름이 없어 되돌릴 수 없습니다");
+        const r = await this.renameSession(p.host, p.sessionId, p.prevName, "core");
+        if (!r.ok) throw new CcError(r.error);
+        return `세션 이름을 「${p.prevName}」(으)로 되돌렸습니다`;
       },
     });
   }
@@ -1299,7 +1310,7 @@ export class CcService implements RelaySink {
     return {
       summary: `Claude Code 세션 이름 바꾸기: ${before} → ${n.data}`,
       detail: [`호스트: ${host}`, `세션: ${before}`, `폴더: ${s.cwd ?? "-"}`, `새 이름: ${n.data}`, "", s.state === "working" ? "지금 작업 중이라 하던 차례가 끝난 뒤 바뀝니다." : "세션에 /rename 명령을 보냅니다."].join("\n"),
-      payload: { host, sessionId, name: n.data } satisfies RenameSessionPayload,
+      payload: { host, sessionId, name: n.data, prevName: s.name || null } satisfies RenameSessionPayload,
     };
   }
 

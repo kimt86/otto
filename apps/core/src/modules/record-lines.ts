@@ -49,6 +49,9 @@ export const recordLinesModule: OttoModule = {
       const r = await lines.submit(text, { via: "voice", actor: o.actor, candidateId: o.candidateId });
       if (r.line.status !== "applied") throw new CandidateError("invalid", `${r.notice}(한 줄 ${r.line.id}번)`);
       return { lineId: r.line.id, undo: (actor) => void lines.undo(r.line.id, actor) };
+    }, (lineId, actor) => {
+      // 후보 넣기 되돌리기(G1-5): 이미 손으로 되돌린 줄이면 그대로 둔다
+      if (records.getLine(lineId)?.status === "applied") lines.undo(lineId, actor);
     });
   },
 };
