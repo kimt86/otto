@@ -1,4 +1,5 @@
-// 대화 정리(docs/insights.md §7): 묶음 목록(기간·찾기·더 보기)·상세(요약·항목·힌트·원문)·다시 정리·할 일 → 승인 카드(늘 pending, 실행은 승인 뒤).
+// 대화 정리(docs/insights.md §7): 묶음 목록(기간·찾기·더 보기)·하루 묶음(날짜 목록·그날 대화 — F1-4)·상세(요약·항목·힌트·원문)·다시 정리.
+// 할 일·약속은 여기서 보내지 않는다 — 후보함(/api/candidates, /api/talks/:id/candidates)에서 넣기·버리기로만 OTTO 할 일이 된다.
 import { Hono } from "hono";
 import type { InsightsService } from "../insights.ts";
 
@@ -19,21 +20,19 @@ export function insightsRoutes(insights: InsightsService): Hono {
     const t = Number.isInteger(id) && id > 0 ? insights.detail(id) : null;
     return t ? c.json(t) : c.json({ error: "not_found" }, 404);
   });
+  // 하루 묶음: 대화가 있는 날 목록(새 날부터)과 그날 대화(앞뒤 날 포함)
+  app.get("/insights/days", (c) => c.json(insights.days(Number(c.req.query("limit") ?? "") || undefined)));
+  app.get("/insights/days/:date", (c) => {
+    const d = c.req.param("date");
+    const r = DAY.test(d) ? insights.day(d) : null;
+    return r ? c.json(r) : c.json({ error: "bad_request" }, 400);
+  });
   // "다시 정리": 실패·정리할 것 없음일 때만 바로 다시(항목이 있는 묶음은 409)
   app.post("/insights/talks/:id/retry", (c) => {
     const id = Number(c.req.param("id"));
     const r = Number.isInteger(id) && id > 0 ? insights.retry(id) : null;
     if (r === null) return c.json({ error: "not_found" }, 404);
     return r ? c.json({ queued: true }, 202) : c.json({ error: "not_needed", message: "다시 정리할 상태가 아닙니다" }, 409);
-  });
-  app.post("/insights/talks/:id/todos/:n", async (c) => {
-    const id = Number(c.req.param("id"));
-    const n = Number(c.req.param("n"));
-    if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(n) || n < 0) return c.json({ error: "not_found" }, 404);
-    const r = await insights.proposeTodo(id, n);
-    if (r.ok) return c.json({ approval: r.approval });
-    const status = r.code === "not_found" ? 404 : r.code === "not_mine" ? 400 : r.code === "exists" ? 409 : 503;
-    return c.json({ error: r.code, message: r.message, approval: r.approval ?? null }, status);
   });
   return app;
 }

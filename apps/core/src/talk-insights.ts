@@ -90,7 +90,7 @@ export interface TodoItem extends InsightItem {
   time?: string | null;
   /** 날짜·시각을 어림함(v2) */
   estimated?: boolean;
-  /** "할 일로 올리기"로 만든 승인 번호 */
+  /** 옛 정리(모모 대화 상세의 Google 할 일 승인 카드)가 남긴 승인 번호 — 읽어 그대로 보존만, 새로 쓰지 않는다(F1-4: 할 일은 후보함으로) */
   approvalId?: string;
 }
 /** 일정 후보(v2): 날짜가 정해진 앞으로의 약속·예약 */

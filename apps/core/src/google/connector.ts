@@ -143,20 +143,6 @@ export class GoogleConnector {
   }
 
   /**
-   * 대화 정리 "할 일로 올리기": Google 할 일 추가 승인 카드만 만든다 — 정책 자동 실행이어도 늘 pending, 실행은 사용자 승인 뒤.
-   * prepare 는 Google 을 부르지 않는다(글만 만듦).
-   */
-  async proposeTask(t: { title: string; due: string | null; notes: string }) {
-    const a = this.actions.find((x) => x.name === "tasks_create_task");
-    if (!a || a.kind !== "write") throw new Error("할 일 추가 행동이 없음");
-    const p = await a.prepare({ title: t.title, notes: t.notes, ...(t.due ? { due: t.due } : {}) });
-    return this.approvals.propose(
-      { source: "agent", threadId: null, action: policyId(a.name), summary: p.summary, detail: p.detail, payload: p.payload },
-      { neverAuto: true },
-    );
-  }
-
-  /**
    * 「들은 대화」 카드 보내기(research/2026-10-24-대화기록/계획.md 1단계 계약): 사용자이 누른 것이 승인 — 행동의 prepare(글만, 회의록 폴더 찾기·만들기는 실행 때) → ApprovalService.pressed(approved, decided_by me) → 실행. created: 승인 기록을 만든 직후(실행 전).
    */
   async press(req: TalkPress, created?: (a: Approval) => void): Promise<Approval> {

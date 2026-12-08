@@ -1,15 +1,9 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { insightsRoutes } from "./api/insights.ts";
-import { ApprovalService } from "./approvals/service.ts";
 import { openDb } from "./db/db.ts";
 import { Repo } from "./db/repo.ts";
-import { EventBus } from "./events/bus.ts";
 import { TalkSummarizer } from "./heard/day-view.ts";
-import { InsightsService, type InsightDetail, type InsightList, type TaskProposal } from "./insights.ts";
-import { PolicyFile } from "./policy/policy.ts";
+import { InsightsService, type InsightDayData, type InsightDays, type InsightDetail, type InsightList } from "./insights.ts";
 import { findLeaks, insightsPrompt, isInstructionLeak, maskForAi, parseInsights, readInsights } from "./talk-insights.ts";
 
 const NOW = Date.parse("2026-10-20T06:00:00.000Z"); // 15:00 KST 화요일
@@ -28,30 +22,14 @@ const ANSWER = JSON.stringify({
   questions: [{ q: "다음 시험 날짜는?", a: "다음 주 화요일", ref: [1], aref: [2] }],
 });
 
-function setup(o: { ask?: ((s: string, p: string) => Promise<string>) | null; policy?: string; days?: number } = {}) {
+function setup(o: { ask?: ((s: string, p: string) => Promise<string>) | null; days?: number } = {}) {
   const repo = new Repo(openDb(":memory:"));
   let now = NOW;
   const asked: string[] = [];
   const base = o.ask === undefined ? async () => ANSWER : o.ask;
   const ask = base && (async (s: string, p: string) => (asked.push(p), base(s, p)));
   const summarizer = new TalkSummarizer({ repo, ask, model: "haiku", now: () => now });
-  // 진짜 승인 서비스 + 가짜 할 일 추가(밖으로 안 나감)
-  const policyPath = path.join(mkdtempSync(path.join(tmpdir(), "momo-ins-")), "policy.yaml");
-  writeFileSync(policyPath, o.policy ?? "auto_approve: []\napproval_ttl_hours: 24\n");
-  const approvals = new ApprovalService({ repo, bus: new EventBus(repo), policy: new PolicyFile(policyPath) });
-  const executed: unknown[] = [];
-  approvals.register({ id: "google.tasks_create_task", kind: "write", label: "할 일 추가", execute: async (p) => (executed.push(p), { text: "추가함" }) });
-  const proposed: TaskProposal[] = [];
-  const insights = new InsightsService({
-    repo,
-    summarizer,
-    now: () => now,
-    ...(o.days ? { transcriptDays: o.days } : {}),
-    proposeTask: (t) => (
-      proposed.push(t),
-      approvals.propose({ source: "agent", threadId: null, action: "google.tasks_create_task", summary: `할 일 추가: ${t.title}`, detail: "", payload: t }, { neverAuto: true })
-    ),
-  });
+  const insights = new InsightsService({ repo, summarizer, now: () => now, ...(o.days ? { transcriptDays: o.days } : {}) });
   const conv = (startMinAgo: number, lenMin: number, o2: { texts?: string[]; decision?: "keep" | "discard" } = {}) => {
     const c = repo.createConversation("g2", ago(startMinAgo));
     const texts = o2.texts ?? ["그럼 실기기 시험은 다음 주에 하자", "순서는 플러그인부터, 시안은 목요일까지 보낼게", "네 좋아요 그렇게 하죠 자료는 제가 공유할게요"];
@@ -63,7 +41,7 @@ function setup(o: { ask?: ((s: string, p: string) => Promise<string>) | null; po
     repo.setDecision(c.id, { decision: o2.decision ?? "keep", by: "rule", rule: "t", reason: null, at: ago(0) });
     return repo.getConversation(c.id)!;
   };
-  return { repo, insights, summarizer, approvals, asked, executed, proposed, conv, setNow: (ms: number) => (now = ms) };
+  return { repo, insights, summarizer, asked, conv, setNow: (ms: number) => (now = ms) };
 }
 
 describe("보내기 전 가림", () => {
@@ -252,28 +230,39 @@ describe("대화 정리 목록: 기간·보관 기한·찾기·더 보기", () =
   });
 });
 
-describe("할 일로 올리기 → 승인 카드만", () => {
-  it("내 할 일은 pending 카드(정책이 자동이어도), 승인해야 실행, 같은 항목은 409, 거절되면 다시 올릴 수 있음", async () => {
-    const { conv, insights, summarizer, approvals, executed, proposed } = setup({ policy: "auto_approve: [google.tasks_create_task]\n" });
-    const c = conv(200, 20);
-    insights.list();
-    await summarizer.idle();
-    const r = await insights.proposeTodo(c.id, 0);
-    expect(r.ok && r.approval.status).toBe("pending");
-    expect(proposed).toEqual([{ title: "시안 보내기", due: "2026-10-22", notes: "G2 대화 10/20 11:40 에서(대화 정리)" }]);
-    expect(executed).toHaveLength(0);
-    expect(insights.detail(c.id)!.insights!.todos[0]!.approval).toMatchObject({ status: "pending" });
-    const again = await insights.proposeTodo(c.id, 0);
-    expect(again).toMatchObject({ ok: false, code: "exists" });
-    approvals.deny(r.ok ? r.approval.id : "");
-    expect((await insights.proposeTodo(c.id, 0)).ok).toBe(true);
-    expect(executed).toHaveLength(0);
-    // v2 정리에는 남의 할 일이 todos 에 없다(theirs 로) — 1번은 없음
-    expect(await insights.proposeTodo(c.id, 1)).toMatchObject({ ok: false, code: "not_found" });
-    expect(await insights.proposeTodo(c.id, 9)).toMatchObject({ ok: false, code: "not_found" });
+describe("하루 묶음(F1-4 — 날짜 목록·그날 대화)", () => {
+  it("days: 보관 기한 안 대화가 있는 날만 새 날부터, 그날 묶음 수", () => {
+    const { conv, insights } = setup({ days: 3 });
+    conv(200, 20); // 10/20 11:40
+    conv(100, 10); // 10/20 13:20(앞 묶음과 10분 넘게 떨어짐)
+    conv(DAY_MIN + 60, 10); // 10/19
+    conv(2 * DAY_MIN + 60, 10); // 10/18
+    conv(5 * DAY_MIN, 10); // 10/15 — 보관 기한(3일) 밖
+    const r = insights.days();
+    expect(r.minDate).toBe("2026-10-17");
+    expect(r.days).toEqual([
+      { date: "2026-10-20", count: 2 },
+      { date: "2026-10-19", count: 1 },
+      { date: "2026-10-18", count: 1 },
+    ]);
+    expect(insights.days(1).days).toEqual([{ date: "2026-10-20", count: 2 }]);
   });
 
-  it("라우트: 목록·상세·올리기 상태 코드", async () => {
+  it("day: 그날 시작한 묶음(새 것부터)과 대화가 있는 앞뒤 날, 빈 날·기한 밖은 빈 목록", () => {
+    const { conv, insights } = setup({ days: 3 });
+    const a = conv(200, 20);
+    const b = conv(100, 10);
+    conv(2 * DAY_MIN + 60, 10);
+    const d = insights.day("2026-10-20")!;
+    expect(d.talks.map((t) => t.id)).toEqual([b.id, a.id]);
+    expect(d).toMatchObject({ date: "2026-10-20", prev: "2026-10-18", next: null });
+    expect(insights.day("2026-10-19")).toMatchObject({ talks: [], prev: "2026-10-18", next: "2026-10-20" });
+    expect(insights.day("2026-10-18")).toMatchObject({ prev: null, next: "2026-10-20" });
+    expect(insights.day("2026-10-01")!.talks).toEqual([]);
+    expect(insights.day("어제")).toBeNull();
+  });
+
+  it("라우트: 목록·상세·하루 묶음 상태 코드, 할 일 올리기 경로는 없다", async () => {
     const { conv, insights, summarizer } = setup();
     const c = conv(200, 20);
     const app = insightsRoutes(insights);
@@ -283,13 +272,16 @@ describe("할 일로 올리기 → 승인 카드만", () => {
     await summarizer.idle();
     const d = (await (await app.request(`/insights/talks/${c.id}`)).json()) as InsightDetail;
     expect(d.items[0]!.segments[0]).toHaveProperty("id");
+    expect(d.insights!.todos[0]).not.toHaveProperty("approval");
     expect((await app.request("/insights/talks/999")).status).toBe(404);
-    expect((await app.request(`/insights/talks/${c.id}/todos/0`, { method: "POST" })).status).toBe(200);
-    expect((await app.request(`/insights/talks/${c.id}/todos/0`, { method: "POST" })).status).toBe(409);
-    expect((await app.request(`/insights/talks/${c.id}/todos/1`, { method: "POST" })).status).toBe(404);
-    expect((await app.request(`/insights/talks/${c.id}/todos/5`, { method: "POST" })).status).toBe(404);
-    const none = new InsightsService({ repo: new Repo(openDb(":memory:")), summarizer });
-    expect(await none.proposeTodo(1, 0)).toMatchObject({ code: "not_found" });
+    const days = await app.request("/insights/days?limit=5");
+    expect(days.status).toBe(200);
+    expect(((await days.json()) as InsightDays).days).toEqual([{ date: "2026-10-20", count: 1 }]);
+    const day = await app.request("/insights/days/2026-10-20");
+    expect(day.status).toBe(200);
+    expect(((await day.json()) as InsightDayData).talks.map((t) => t.id)).toEqual([c.id]);
+    expect((await app.request("/insights/days/2026-1-1")).status).toBe(400);
+    expect((await app.request(`/insights/talks/${c.id}/todos/0`, { method: "POST" })).status).toBe(404);
   });
 });
 
@@ -450,7 +442,6 @@ describe("항목 기준: 확실한 결정·약속·기한만(작업 #23)", () =>
     expect(d.insights!.todos.map((x) => x.text)).toEqual(["시안 보내기"]);
     expect(d.insights!.questions).toEqual([]);
     expect(d.counts).toMatchObject({ decisions: 0, todos: 1, questions: 0 });
-    expect(await insights.proposeTodo(c.id, 0)).toMatchObject({ ok: true });
   });
 
   it("묻는 글에 높인 기준을 적는다", () => {

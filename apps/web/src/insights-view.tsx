@@ -1,13 +1,13 @@
-// 대화 정리(docs/insights.md): G2 대화·회의 목록 #/heard/talks?all=1(기간 칩·날짜 고르기·찾기·더 보기)와 상세 #/heard/talks/<번호>(예전 #/now/talks…).
-// 상세 = 한 줄 요약 · 핵심 내용 · 결정한 것 · 할 일·약속(→ 할 일로 올리기 = Google 할 일 승인 카드만) · 나온 질문과 답 · 안경 힌트 · 원문.
+// 대화 정리(docs/insights.md): G2 대화·회의 찾기 목록(기간 칩·날짜 고르기·찾기·더 보기 — #/heard/talks 의 「찾기」)과 상세 #/heard/talks/<번호>(예전 #/now/talks…).
+// 상세 = 한 줄 요약 · 핵심 내용 · 결정한 것 · 할 일·약속(보기만 — 넣기·버리기는 상세 아래 후보함, F1-4) · 나온 질문과 답 · 안경 힌트 · 원문.
 // 항목마다 근거(시각 + 원문 발췌) → 누르면 원문을 펴고 그 문장으로. 정리 글은 AI 가 쓴 것, 발췌·원문은 받아쓴 글 그대로.
 // 폰: 둘 다 깊이 1(한눈에 하위). PC: 왼쪽 목록 + 오른쪽 상세.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, ConflictError, type GlanceTalk, type InsightDetail, type InsightHint, type InsightList, type InsightRef } from "./api.ts";
-import { talkHash } from "./nav.ts";
+import { talkDayHash, talkHash } from "./nav.ts";
 import { talkLine, talkWhen } from "./talk-lines.ts";
 import { dueText, kindText, SHOWN_LABEL } from "./hints.ts";
-import { byDay, countsText, dayLabel, DEFAULT_RANGE, dueShort, insightsNote, RANGES, rangeDates, refTime, todoAction, WHO, type RangeKey } from "./insights.ts";
+import { byDay, countsText, dayLabel, DEFAULT_RANGE, dueShort, insightsNote, RANGES, rangeDates, refTime, WHO, type RangeKey } from "./insights.ts";
 import { BackButton } from "./tabbar.tsx";
 import { Icon } from "./ui/icon.tsx";
 import { Skeleton } from "./ui/notice.tsx";
@@ -134,7 +134,11 @@ export function TalksList({ now, selected, bar, onBack, onError }: { now: number
           {data && talks.length === 0 && <p className="page__empty">{q ? `"${q}" 이(가) 든 대화가 없습니다.` : "이 기간에 받아쓴 대화가 없습니다."}</p>}
           {byDay(talks).map((g) => (
             <section key={g.day} aria-label={dayLabel(g.day, now)} className="talks__day-group">
-              <h2 className="nowv__h nowv__h--small">{dayLabel(g.day, now)}</h2>
+              <h2 className="nowv__h nowv__h--small">
+                <a href={talkDayHash(g.day)} title="그날 대화 모두">
+                  {dayLabel(g.day, now)}
+                </a>
+              </h2>
               <div className="stack stack--tight">
                 {g.talks.map((t) => (
                   <TalkCard key={t.id} t={t} now={now} selected={selected === t.id} />
@@ -175,13 +179,11 @@ export function TalkCard({ t, now, selected = false }: { t: GlanceTalk; now: num
   );
 }
 
-export function TalkInsightDetail({ id, now, onBack, onError, onApprovalChange }: { id: number; now: number; onBack: () => void; onError: (e: unknown) => void; onApprovalChange: () => void }) {
+export function TalkInsightDetail({ id, now, onBack, onError }: { id: number; now: number; onBack: () => void; onError: (e: unknown) => void }) {
   const [t, setT] = useState<InsightDetail | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [mark, setMark] = useState<number | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
-  const [note, setNote] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
   const waiting = !!t && (waitingOf(t) || t.insightsState === "pending");
@@ -213,22 +215,6 @@ export function TalkInsightDetail({ id, now, onBack, onError, onApprovalChange }
     if (!open || mark === null) return;
     body.current?.querySelector(`[data-seg="${mark}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [open, mark]);
-
-  const propose = async (n: number) => {
-    setBusy(n);
-    setNote(null);
-    try {
-      await api.proposeTodo(id, n);
-      setNote("승인 카드를 올렸습니다 — 한눈에 맨 위 '바로 해야 할 것'에서 승인하면 Google 할 일에 들어갑니다.");
-      onApprovalChange();
-    } catch (e) {
-      if (e instanceof AuthError) onError(e);
-      setNote(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(null);
-      void load();
-    }
-  };
 
   // 다시 정리 → 서버가 줄에 세우면 pending 이 되어 15초마다 다시 읽는다
   const retry = async () => {
@@ -303,28 +289,10 @@ export function TalkInsightDetail({ id, now, onBack, onError, onApprovalChange }
               )}
               {((ins && ins.todos.length > 0) || commit.length > 0) && (
                 <Part title="할 일·약속">
-                  {ins?.todos.map((x, i) => {
-                    const act = todoAction(x);
-                    return (
-                      <Item key={i} text={x.text} lead={`${WHO[x.who]}${x.due ? `, ${dueShort(x.due)}` : ""}`} refs={x.refs} onJump={jump}>
-                        {(act.can || act.label) && (
-                          <span className="ins__act">
-                            {act.label && <span className={`ins__state ${act.tone ? `ins__state--${act.tone}` : ""}`}>{act.label}</span>}
-                            {act.can && (
-                              <button className="btn btn--deny btn--small" disabled={busy !== null} onClick={() => void propose(i)}>
-                                {busy === i ? "올리는 중…" : act.label ? "다시 올리기" : "할 일로 올리기"}
-                              </button>
-                            )}
-                          </span>
-                        )}
-                      </Item>
-                    );
-                  })}
-                  {note && (
-                    <p className="hint" role="status">
-                      {note}
-                    </p>
-                  )}
+                  {ins?.todos.map((x, i) => (
+                    <Item key={i} text={x.text} lead={`${WHO[x.who]}${x.due ? `, ${dueShort(x.due)}` : ""}`} refs={x.refs} onJump={jump} />
+                  ))}
+                  {ins && ins.todos.length > 0 && <p className="hint">할 일로 넣을지는 아래 후보함에서 고릅니다(넣기·버리기).</p>}
                   {commit.length > 0 && <Hints title="안경에 띄운 힌트" hints={commit} onJump={jump} />}
                 </Part>
               )}
