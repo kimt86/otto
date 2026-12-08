@@ -1,0 +1,140 @@
+// 설정 → 연결 → Google 카드(리디자인 S2c, 설계서 §5.8 을 OTTO에 맞게)의 계산(순수 함수). 화면은 settings.tsx.
+//   - 단계 배지: 준비 안 됨 · 기다리는 중 · 연결됨 · 끊김/연결 실패 · 연결 안 됨
+//   - 권한을 사람 말로(받은 범위, 연결 전이면 OTTO가 받을 범위)
+//   - "OTTO가 할 수 없는 것": OTTO 정책 API(GET /api/settings 의 actions)에 없는 Google 일
+//   - 동의를 기다리는 동안 4초마다 상태를 받고 10분이면 그만 — 끝났는지 판단
+import type { GoogleStatus, Settings } from "./api.ts";
+import type { IconName } from "./ui/icon.tsx";
+import type { Tone } from "./ui/badge.tsx";
+
+export type GooglePhase = "unconfigured" | "waiting" | "connected" | "broken" | "disconnected";
+
+/** 위에서부터 처음 맞는 것. waiting: 이 화면에서 연결을 눌러 동의를 기다리는 중 */
+export function googlePhase(g: GoogleStatus | null, waiting: boolean): GooglePhase {
+  if (!g || !g.clientConfigured) return "unconfigured";
+  if (waiting) return "waiting";
+  if (g.needsReconnect) return "broken";
+  if (g.connected) return "connected";
+  if (g.lastError) return "broken";
+  return "disconnected";
+}
+
+export function phaseBadge(phase: GooglePhase, g: GoogleStatus | null): { label: string; tone: Tone } {
+  switch (phase) {
+    case "unconfigured":
+      return { label: "준비 안 됨", tone: "gray" };
+    case "waiting":
+      return { label: "기다리는 중", tone: "blue" };
+    case "connected":
+      return { label: "연결됨", tone: "green" };
+    case "broken":
+      return { label: g?.connectedAt ? "끊김" : "연결 실패", tone: "red" };
+    case "disconnected":
+      return { label: "연결 안 됨", tone: "gray" };
+  }
+}
+
+/** OTTO가 받는 범위(connectors/google auth.ts GOOGLE_SCOPES 와 같게 — 연결 전 "연결하면 허용할 권한") */
+export const OTTO_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/calendar.readonly",
+  "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/tasks",
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/gmail.compose",
+  "https://www.googleapis.com/auth/drive",
+];
+
+/** 범위 끝 조각 → 사람 말(쓰기는 모두 승인 카드 뒤 — NOTES 10-16) */
+const SCOPE_TEXT: Record<string, { text: string; icon: IconName }> = {
+  openid: { text: "계정 이메일 확인", icon: "user" },
+  email: { text: "계정 이메일 확인", icon: "user" },
+  "userinfo.email": { text: "계정 이메일 확인", icon: "user" },
+  "calendar.readonly": { text: "일정 보기", icon: "calendar" },
+  "calendar.events": { text: "일정 만들기·바꾸기·지우기(승인 뒤)", icon: "calendar" },
+  calendar: { text: "캘린더 보기·바꾸기(승인 뒤)", icon: "calendar" },
+  tasks: { text: "할 일 보기·추가·완료(승인 뒤)", icon: "check" },
+  "tasks.readonly": { text: "할 일 보기", icon: "check" },
+  "gmail.readonly": { text: "메일 읽기·찾기", icon: "mail" },
+  "gmail.compose": { text: "메일 초안 만들기·보내기(승인 뒤)", icon: "mail" },
+  "gmail.send": { text: "메일 보내기(승인 뒤)", icon: "mail" },
+  drive: { text: "Drive 파일 찾기·읽기·만들기·고치기(쓰기는 승인 뒤)", icon: "file" },
+  "drive.readonly": { text: "Drive 파일 읽기", icon: "file" },
+  "drive.file": { text: "OTTO가 만든 Drive 파일 다루기", icon: "file" },
+  spreadsheets: { text: "시트 읽기·고치기(승인 뒤)", icon: "file" },
+};
+
+const scopeTail = (s: string) => s.replace(/^https:\/\/www\.googleapis\.com\/auth\//, "");
+
+/** 범위 목록 → 사람 말(같은 글은 한 번만). 모르는 범위는 끝 조각을 그대로(raw) */
+export function scopeLabels(scopes: string[]): { text: string; icon: IconName; raw: boolean }[] {
+  const out: { text: string; icon: IconName; raw: boolean }[] = [];
+  const seen = new Set<string>();
+  for (const s of scopes) {
+    const tail = scopeTail(s);
+    const known = SCOPE_TEXT[tail];
+    const item = known ? { ...known, raw: false } : { text: tail, icon: "key" as IconName, raw: true };
+    if (seen.has(item.text)) continue;
+    seen.add(item.text);
+    out.push(item);
+  }
+  return out;
+}
+
+/**
+ * OTTO가 할 수 없는 Google 일: 아래 후보 중 OTTO 정책 API 의 행동 목록(actions id)에 없는 것.
+ * 행동 id 는 google.<도구 이름>(예 google.gmail_send) — 나중에 그 도구가 생기면 목록에서 저절로 빠진다.
+ */
+const CANDIDATES: { text: string; has: RegExp }[] = [
+  { text: "메일 지우기·라벨·보관", has: /^google\.gmail_(delete|trash|modify|label|archive)/ },
+  { text: "Drive 파일 지우기", has: /^google\.drive_(delete|trash)/ },
+  { text: "공유 권한 바꾸기", has: /^google\.(drive_share|drive_permission)/ },
+  { text: "캘린더 공유 바꾸기", has: /^google\.calendar_(share|acl)/ },
+];
+
+export function cannotDo(actions: Settings["actions"]): string[] {
+  return CANDIDATES.filter((c) => !actions.some((a) => c.has.test(a.id))).map((c) => c.text);
+}
+
+/** 승인 없이 바로 하는 쓰기 수(정책 auto) — "할 수 없는 것" 아래 한 줄 */
+export const autoWrites = (actions: Settings["actions"]) => actions.filter((a) => a.kind === "write" && a.mode === "auto").length;
+
+// ── 동의 기다리기 ──────────────────────────
+
+/** 기다리는 동안 상태를 받는 간격·상한(설계서 §5.8 settings.js poll·WAIT_LIMIT_MS) */
+export const WAIT_POLL_MS = 4000;
+export const WAIT_LIMIT_MS = 10 * 60_000;
+
+export interface Waiting {
+  /** 기다리기 시작한 시각(ms) */
+  since: number;
+  /** 기다리기 전의 연결 시각·오류(새로 연결됐는지·새 오류인지 가린다) */
+  connectedAt: string | null;
+  lastError: string | null;
+  /** 새 창이 막혔다(「동의 창 열기」 링크를 보인다) */
+  blocked: boolean;
+}
+
+export const startWaiting = (g: GoogleStatus | null, now: number, blocked: boolean): Waiting => ({
+  since: now,
+  connectedAt: g?.connectedAt ?? null,
+  lastError: g?.lastError ?? null,
+  blocked,
+});
+
+/** 새 상태를 받았을 때: 끝났으면 왜인지(connected·failed·gone·timeout), 아직이면 null */
+export function waitOutcome(w: Waiting, g: GoogleStatus | null, now: number): "connected" | "failed" | "gone" | "timeout" | null {
+  if (!g || !g.clientConfigured) return "gone";
+  if (g.connected && !g.needsReconnect && g.connectedAt !== w.connectedAt) return "connected";
+  if (g.lastError && g.lastError !== w.lastError) return "failed";
+  if (now - w.since >= WAIT_LIMIT_MS) return "timeout";
+  return null;
+}
+
+/** 끝난 까닭 → 토스트 */
+export const WAIT_TOAST: Record<"connected" | "failed" | "timeout", { title: string; body: string; tone: "success" | "error" | "warn" }> = {
+  connected: { title: "Google 계정을 연결했습니다", body: "", tone: "success" },
+  failed: { title: "Google에 연결하지 못했습니다", body: "카드의 오류 내용을 확인하세요.", tone: "error" },
+  timeout: { title: "동의를 기다리다 멈췄습니다", body: "연결하려면 다시 눌러 주세요.", tone: "warn" },
+};

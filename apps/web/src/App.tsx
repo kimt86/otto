@@ -37,6 +37,7 @@ import { NavResizer } from "./nav-resizer.tsx";
 import { actionList, convItems, paletteIdOf, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
 import { PhoneMore } from "./phone-more.tsx";
 import { Rail } from "./rail.tsx";
+import { SettingsView } from "./settings.tsx";
 import { SideNav, sideNavOf } from "./side-nav.tsx";
 import { useEdgeBack } from "./swipe.ts";
 import { BackButton, TabBar } from "./tabbar.tsx";
@@ -63,28 +64,29 @@ export function screenTitle(r: Route): string {
  * 탭 화면 자리(빈 틀): 뒤 단위가 tab·path 를 보고 여기에 화면을 넣는다. data-tab·data-screen 은 입력칸 맥락과 같은 값.
  * 설정 「앱」 묶음은 모모 app-panel(테마·버전·완전히 새로 받기)을 그대로 둔다 — 나머지 설정 묶음은 U19.
  */
-export function TabScreen({ route, now = Date.now(), onBack = () => history.back(), onError = () => {} }: { route: Route; now?: number; onBack?: () => void; onError?: (e: unknown) => void }) {
+export function TabScreen({
+  route,
+  now = Date.now(),
+  onBack = () => history.back(),
+  onError = () => {},
+  newBuild = false,
+  refreshKey = 0,
+}: {
+  route: Route;
+  now?: number;
+  onBack?: () => void;
+  onError?: (e: unknown) => void;
+  /** 새 앱 버전이 올라옴(설정 첫 화면 「확인할 것」) */
+  newBuild?: boolean;
+  refreshKey?: number;
+}) {
   const ctx = askContext(route);
   const label = screenTitle(route);
   let body: ReactNode = <p className="tabscreen__empty">{label} 화면은 곧 여기에 놓입니다.</p>;
   if (route.view === "tab" && route.tab === "heard") {
     body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
   } else if (route.view === "settings") {
-    const g = settingsGroup(route);
-    body =
-      g === "app" ? (
-        <AppPanel />
-      ) : (
-        <ul className="tabscreen__links">
-          {SETTINGS_GROUPS.map((x) => (
-            <li key={x.id}>
-              <a href={`#/settings/${x.id}`} aria-current={g === x.id ? "page" : undefined}>
-                {x.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      );
+    body = <SettingsView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
   }
   return (
     <section className={`tabscreen tabscreen--${ctx.tab}`} data-tab={ctx.tab} data-screen={ctx.screen} aria-label={label}>
@@ -102,6 +104,8 @@ export interface FrameProps {
   keyLabel: string;
   now: number;
   usageKey: number;
+  /** 새 앱 버전이 올라옴 */
+  newBuild?: boolean;
   /** 폰에서 글 쓰는 중(키보드) — 아래 탭을 숨긴다 */
   typing?: boolean;
   /** 탭 링크 주소(nav.ts tabLinkHash) */
@@ -155,7 +159,7 @@ export function Frame(p: FrameProps) {
         {p.notice && <div className="notice">{p.notice}</div>}
         <div className="frame__screen">
           <Crash where={tab} home={parentHash(route)} resetKey={JSON.stringify(route.view === "settings" ? [...route.query] : route)}>
-            {p.children ?? <TabScreen route={route} now={p.now} onBack={p.onBack} onError={p.onError} />}
+            {p.children ?? <TabScreen route={route} now={p.now} onBack={p.onBack} onError={p.onError} newBuild={!!p.newBuild} refreshKey={p.usageKey} />}
           </Crash>
         </div>
         {ask && <AskBar key={tab} route={route} />}
@@ -499,6 +503,7 @@ export function App() {
         keyLabel={keyLabel}
         now={now}
         usageKey={usageKey}
+        newBuild={!!newer}
         typing={typing}
         hashOf={hashOf}
         onTab={onTab}
