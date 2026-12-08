@@ -1,0 +1,23 @@
+{
+  // 모모 apps/web/src/nanalog/lib/tsconfig.json 과 같은 옵션(나날로그 원본 설정) — 복사한 형식 코드를 고치지 않고 검사하려고.
+  // 다른 점: import 끝에 .ts 를 붙였으므로 allowImportingTsExtensions. composite 라 ../tsconfig.json 이 참조로 이 폴더의 선언(.d.ts)만 보고
+  // 본체를 OTTO 설정으로 다시 검사하지 않는다(모모와 같은 방식 — 선언은 node_modules/.cache 에).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "outDir": "../../../node_modules/.cache/otto-nanalog-read",
+    "tsBuildInfoFile": "../../../node_modules/.cache/otto-nanalog-read/tsconfig.tsbuildinfo",
+    "types": []
+  },
+  "include": ["."]
+}
