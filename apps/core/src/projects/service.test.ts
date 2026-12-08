@@ -311,6 +311,43 @@ describe("세션에서 저절로", () => {
     expect(q.repos(mine.id).map((r) => r.path)).toEqual([R]);
   });
 
+  it("(F2-4) 다른 저장소가 남는 워크스페이스 프로젝트에서 옮긴 줄은 워크스페이스를 비운다 — 그 워크스페이스의 다른 저장소 세션은 원래 프로젝트에 남음", () => {
+    const { p } = setup();
+    const W = "/Users/u/w";
+    const ws = p.observe(sess({ sessionId: "a", workspace: "W", cwd: `${W}/foo/apps/web` }))!;
+    expect(p.observe(sess({ sessionId: "b", workspace: "W", cwd: `${W}/bar` }))).toBe(ws);
+    // 훅만 있는 세션(워크스페이스 없음)이 저장소 맨 위에서 — 옛 relay 라 따로 생김
+    const foo = p.observe(sess({ sessionId: "c", cwd: `${W}/foo` }))!;
+    expect(foo).not.toBe(ws);
+    expect(p.repos(ws).map((r) => r.path).sort()).toEqual([`${W}/bar`, `${W}/foo/apps/web`]);
+    // 새 relay 가 맨 위 폴더를 알려 줌 → 아래 폴더 줄이 foo 로 옮겨지고 워크스페이스는 비워진다
+    expect(p.observe(sess({ sessionId: "c", cwd: `${W}/foo`, repoRoot: `${W}/foo` }))).toBe(foo);
+    expect(p.repos(foo)).toContainEqual({ host: "mbp", path: `${W}/foo/apps/web`, workspace: null });
+    expect(p.repos(ws)).toEqual([{ host: "mbp", path: `${W}/bar`, workspace: "W" }]);
+    expect(p.get(ws)!.archived_at).toBeNull();
+    // 같은 워크스페이스의 다른 저장소 세션은 원래 프로젝트에
+    expect(p.projectOf(sess({ sessionId: "b", workspace: "W", cwd: `${W}/bar` }))).toBe(ws);
+    expect(p.observe(sess({ sessionId: "d", workspace: "W", cwd: `${W}/baz` }))).toBe(ws);
+    // 아래 폴더 세션은 맨 위 프로젝트로
+    expect(p.projectOf(sess({ sessionId: "a", cwd: `${W}/foo/apps/web`, repoRoot: `${W}/foo` }))).toBe(foo);
+  });
+
+  it("(F2-4) 맨 위 폴더 안쪽의 독립 저장소(따로 clone)는 그 세션이 보이는 동안 합치지 않는다", () => {
+    const O = "/Users/u/Projects/outer";
+    const I = `${O}/vendor/inner`;
+    const innerSess = sess({ sessionId: "i", cwd: I, repoRoot: I });
+    const { p, live } = setup({ sessions: [innerSess] });
+    const inner = p.observe(innerSess)!;
+    const outerSess = sess({ sessionId: "o", cwd: O, repoRoot: O });
+    live.push(outerSess);
+    const outer = p.observe(outerSess)!;
+    expect(outer).not.toBe(inner);
+    expect(p.get(inner)).toMatchObject({ name: "inner", archived_at: null });
+    expect(p.repos(inner).map((r) => r.path)).toEqual([I]);
+    expect(p.observe(innerSess)).toBe(inner);
+    expect(p.observe(sess({ sessionId: "o2", cwd: `${O}/src`, repoRoot: O }))).toBe(outer);
+  });
+
   it("(F2-4) 합칠 때 옮기는 표 목록이 DB 의 project_id 칸과 맞다(새 표를 더하면 PROJECT_REF_TABLES 에)", () => {
     const { repo } = setup();
     const tables = (repo.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);

@@ -311,12 +311,21 @@ export class ProjectsService {
    *   - 없으면 아래 폴더 프로젝트 중 하나(보관 안 한 것 → 맨 위에 가까운 줄 → 먼저 만든 것)에 맨 위 줄을 붙여 받는 쪽으로
    *     (저절로 만든 저장소 프로젝트의 이름이 아래 폴더 이름 그대로면 맨 위 폴더 이름으로).
    *   - 아래 폴더 줄은 받는 쪽으로 옮긴다(지우지 않음 — 옛 relay 세션도 같은 프로젝트로). 사용자·OTTO 가 손으로 붙인 줄(감사 project.repo.add)은 그대로.
+   *     다른 저장소 줄이 남는 프로젝트에서 옮기는 줄은 워크스페이스 칸을 비운다(한 워크스페이스 이름이 두 프로젝트에 걸치지 않게).
+   *   - 지금 보이는 세션이 맨 위 폴더 안쪽 폴더를 자기 맨 위 폴더로 알려 주면(안쪽에 따로 clone 한 저장소·submodule) 그 아래 줄은 합치지 않는다.
    *   - 줄이 다 빠진 쪽은 딸린 줄(목표 태그·할 일·맡긴 일·대본·회의록·후보)을 받는 쪽으로 옮기고 보관(지우지 않음).
    * 한 덩이(SAVEPOINT — 이어받기처럼 바깥 트랜잭션 안에서 불려도 된다). 바뀐 프로젝트 id(받는 쪽 먼저), 바뀐 것이 없으면 빈 목록.
    */
   private joinSplit(host: string, top: string, now: number): string[] {
     const rows = this.allRepos().filter((r) => r.host === host);
-    const subs = rows.filter((r) => r.path !== top && underPath(r.path, top));
+    // 맨 위 폴더 안쪽의 독립 저장소(따로 clone·submodule): 지금 보이는 세션이 그 폴더를 자기 맨 위 폴더로 알려 주면 그 아래 줄은 갈린 것이 아니다
+    const inner = new Set<string>();
+    for (const o of this.d.sessions()) {
+      if (o.host !== host) continue;
+      const t = repoTop(o);
+      if (t && t !== top && underPath(t, top)) inner.add(t);
+    }
+    const subs = rows.filter((r) => r.path !== top && underPath(r.path, top) && ![...inner].some((t) => underPath(r.path, t)));
     if (!subs.length) return [];
     const topRow = rows.find((r) => r.path === top);
     const auto = (id: string) => this.get(id)?.created_by === "auto";
@@ -348,8 +357,12 @@ export class ProjectsService {
         if (p.kind === "repo" && p.name === folderName(pick.path).slice(0, NAME_MAX)) this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run((folderName(top) || top).slice(0, NAME_MAX), target);
         this.d.repo.audit("core", "project.repo.top", target, { host, path: top, from: pick.path });
       }
-      const move = this.db.prepare("UPDATE project_repos SET project_id = ?, added_at = ? WHERE host = ? AND path = ?");
-      for (const r of moving) move.run(target, iso(now), host, r.path);
+      // 다른 저장소 줄이 남는 프로젝트에서 옮기는 줄은 워크스페이스를 비운다 — 같은 워크스페이스 이름이 두 프로젝트에 걸치면
+      // match() 가 옮긴 줄을 먼저 골라 그 워크스페이스의 다른 저장소 세션까지 받는 쪽으로 보낸다(advisor F2-4 고칠 점 1)
+      const movingPaths = new Set(moving.map((r) => r.path));
+      const keeps = new Set(sources.filter((src) => this.repos(src).some((r) => r.host !== host || !movingPaths.has(r.path))));
+      const move = this.db.prepare("UPDATE project_repos SET project_id = ?, added_at = ?, workspace = ? WHERE host = ? AND path = ?");
+      for (const r of moving) move.run(target, iso(now), keeps.has(r.project_id) ? null : r.workspace, host, r.path);
       for (const src of sources) {
         if (this.repos(src).length) continue; // 다른 저장소가 남은 프로젝트는 딸린 줄을 그대로 둔다
         const moved = this.moveDependents(src, target);
