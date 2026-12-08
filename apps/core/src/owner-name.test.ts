@@ -5,7 +5,7 @@
 //   (b) 모든 *.test.ts(x) — 주석까지 파일 전체
 // 이름 글자는 이 시험에 박지 않는다: 한글 글자 줄에서 이름 길이만큼 잘라 소금 친 sha256 을 비교한다.
 // 해시는 가림일 뿐 비밀이 아니다(두 글자 이름은 다 대 보면 풀린다) — 저장소 글에 이름이 그대로 안 보이게 하는 것이 목적.
-// 주석의 옛 이력 인용(「<이름> 2026-10-28 …」)은 (a)에서 보지 않는다 — 다른 단위 파일의 주석은 그 단위가 판단(docs/open-items/F2-1.md).
+// 주석의 옛 이력 인용(「<이름> 2026-10-28 …」)은 (a)에서 보지 않는다 — 다른 단위 파일의 주석은 그 단위가 판단(docs/open-items.md F2-1).
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";

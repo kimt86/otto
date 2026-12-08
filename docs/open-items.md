@@ -223,7 +223,7 @@
 - 저장소 한 곳 한 프로젝트 · project_repos 의 (host, path) 가 기본 키 · 「같은 저장소는 같은 프로젝트」. 다른 프로젝트에 붙은 저장소를 붙이면 옮기고, 비게 된 저절로 만든 프로젝트는 지우지 않고 보관(뒤 단위의 project_id 참조가 끊기지 않게).
 - 세션 → 프로젝트 고르기 · 워크스페이스 이름이 맞는 저장소 줄 먼저(호스트 무관 — 모모 묶기와 같음), 다음은 같은 호스트에서 세션 폴더가 그 아래에 드는 가장 깊은 저장소 폴더 · 직접 만든 프로젝트의 저장소에서 아래 폴더 세션을 띄워도 그 프로젝트로.
 - (고침) 얕은 폴더 · 두 갈래 중 「홈·홈 바로 아래 같은 얕은 폴더는 아래 폴더를 잇지 않음」을 골랐다(rules isShallowDir: /, 한 칸, /Users/<이름>·/home/<이름>·/root·/var/root 와 그 바로 아래). 얕은 저장소 줄은 정확히 같은 폴더 세션만 잇고, 워크스페이스가 적힌 얕은 줄은 폴더로 잇지 않는다. 워크스페이스 세션의 폴더가 얕으면 줄로 붙이지 않고 워크스페이스 이름으로만 소속(그 워크스페이스에 아직 저장소 줄이 없으면 프로젝트를 만들지 않고, 다른 pane 이 저장소 폴더에서 보일 때 만든다) · 다른 갈래(저절로 붙은 줄은 정확히 같은 폴더만)는 「같은 저장소의 아래 폴더 세션은 같은 프로젝트」(완료 기준)를 깨서 버렸다. 판단은 match 때 경로 모양으로 하므로 이미 쌓인 얕은 줄도 다시 삼키지 않는다(칸 추가·마이그레이션 없음). 대가: 홈 바로 아래 둔 저장소(~/repo)는 아래 폴더 세션이 따로 프로젝트가 되고, 사용자가 직접 붙인 얕은 줄도 정확히 같은 폴더만 잇는다.
-- (알려진 한계) 보이는 순서 · 같은 저장소라도 아래 폴더 세션(…/foo/apps/web)이 먼저 보이면 그 폴더로 프로젝트가 생기고, 뒤에 맨 위 폴더(…/foo) 세션이 오면 따로 프로젝트가 된다 · CcSession 에 git 맨 위 폴더가 없어 U20 안에서 못 푼다. 뒤 단위에서 relay 가 git toplevel 을 주면 projectRoot 대신 그것을 저장소 폴더로 쓰고 갈린 저절로 만든 프로젝트를 합친다. 그때까지는 사용자가 방에서 저장소를 붙여 옮길 수 있다(service.test 「알려진 한계」 시험).
+- (풀림 F2-4) 보이는 순서 · 새 relay(caps cc.repoRoot)는 세션 소식에 git 맨 위 폴더를 실어 아래 폴더 세션이 먼저 보여도 프로젝트는 맨 위 폴더로 하나, 이미 갈린 저절로 만든 프로젝트는 그 폴더가 알려질 때 합친다(F2-4 칸). 옛 relay(바꿔치기 전 호스트)의 세션은 예전처럼 갈릴 수 있다(service.test 「repoRoot 가 없으면(옛 relay) 예전 그대로」).
 - (고침) 만들기 한 번에 · create 는 저장소·목표 id 를 먼저 다 검사하고 만들기·붙이기·옮기기·감사 로그를 BEGIN/COMMIT 한 덩이로(실패하면 ROLLBACK), 이벤트는 커밋 뒤에 · 뒤 저장소가 틀려 400 이 나도 프로젝트·앞 저장소·옮김이 남지 않게.
 - (고침) project_create 도구의 저장소 · 이미 다른 프로젝트에 붙은 저장소는 옮기지 않고 건너뛰며 어느 프로젝트에 있는지 알려 준다(create keepOwned) · 승인 없는 direct 도구가 다른 프로젝트를 바꾸고 보관까지 하지 않게. 사용자의 API 붙이기(POST /api/projects, /repos)는 지금대로 옮긴다.
 - 저장소 폴더 다듬기 · 모모 /.momo-worktrees/ 꼬리에 더해 /.claude/worktrees/ 꼬리도 뗀다 · Claude Code worktree 세션이 따로 프로젝트를 만들지 않게.
@@ -990,7 +990,7 @@
 - 지출 source 는 금액·「원」·지출 낱말(지출·소비·식비·아끼·절약·용돈·생활비·돈, 「교통비」 같은 「범주+비」 꼴)이 있을 때만. 「쓰기」만으로는 지출이 아니다. 범주 낱말(건강·생활·교통 등)만으로는 지출이 아니고, 지출로 정해진 뒤 filter(category)로만 쓴다 — 「건강을 위해 운동 4번」은 운동.
 - 「N편」+글·영상·블로그 낱말 → videos count. 일기·책 낱말이 먼저 이긴다.
 - 「일기 매일 쓰기」는 숫자가 없으면 층의 날수: 주 7 · 달 30 · 해 365 (달·해는 근사 기본값).
-- 러닝 거리 합(「20km」)은 workout source 가 count 만 받쳐(sum 없음) 규칙이 못 읽고 check 로 떨어진다. 거리 sum 은 workout source 에 field 를 더하는 별도 단위에서.
+- 러닝 거리 합(「20km」)은 workout source 가 count 만 받쳐(sum 없음) 규칙이 못 읽고 check 로 떨어진다. 거리 sum 은 workout source 에 field 를 더하는 별도 단위에서. (F2-2 에서 닫음 — workout source 에 sum·field, F2-2 칸)
 
 ## F1-3(2026-12-08) — 비서 도구: 목표·돌아보기·후보함·기록 읽기
 
@@ -1060,8 +1060,85 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 - **PERSON_HEAD**: 안경 머리글로 그대로 보이는 글자(플러그인 아이콘 열쇠가 아님 — apps/g2 hint.ts 가 head 를 글로 씀)라 `OTTO` 로 바꿈.
 - **탭 배지 라벨**: 「모모 승인 대기 N건」→「승인 대기 N건」(badges.ts).
 - **규칙 시험**: apps/core/src/momo-name.test.ts — apps/web/src·apps/core/src·connectors 의 시험 아닌 파일, 문자열 리터럴 안 「모모」는 허용 목록(LEGACY_MINUTES_FOLDER·momo.*·momo_*·momo-*·.momo·MOMO_BAND·LEGACY_AGENT_HOSTS·x-momo·memory/facts.ts 불용어) 밖에 없다.
-- **(열림) 사용자 실제 이름이 아직 박힌 곳**: 이 단위는 hint-recall·hint-info·hint-person 의 지시문(과 그 파일 주석)만 설정 이름으로 바꿨다(advisor 고칠 점 반영 — hint-person `personPrompt(…, owner)`, PersonDeps.ownerName 을 modules/g2.ts 가 cfg.ownerName 으로 넘김). 같은 이름이 apps·connectors·packages 의 50여 파일에 남아 있다 — 모델 지시로는 g2/talk-insights.ts·recap.ts·live-notes.ts·reply-phrases.ts·hint-command.ts 등. **후속 단위(F1-8b 「실제 이름 걷기」)를 계획에 잡는다**: 같은 방식(지시문을 owner 받는 함수로, 조사는 g2/josa.ts withSubject)으로 걷고, momo-name.test.ts 같은 grep 시험(시험 아닌 파일 문자열 리터럴에 실제 이름 없음 — 이름 글자는 시험에 박지 말고 설정/환경에서 읽거나 해시로 비교)을 함께 넣는다. 주석의 날짜 인용(「<이름> 2026-10-28」)은 이력이라 그 단위에서 판단.
+- **(닫음 — F2-1) 사용자 실제 이름이 아직 박힌 곳**: 이 단위는 hint-recall·hint-info·hint-person 의 지시문(과 그 파일 주석)만 설정 이름으로 바꿨다(advisor 고칠 점 반영 — hint-person `personPrompt(…, owner)`, PersonDeps.ownerName 을 modules/g2.ts 가 cfg.ownerName 으로 넘김). 같은 이름이 apps·connectors·packages 의 50여 파일에 남아 있다 — 모델 지시로는 g2/talk-insights.ts·recap.ts·live-notes.ts·reply-phrases.ts·hint-command.ts 등. **후속 단위(F1-8b 「실제 이름 걷기」)를 계획에 잡는다**: 같은 방식(지시문을 owner 받는 함수로, 조사는 g2/josa.ts withSubject)으로 걷고, momo-name.test.ts 같은 grep 시험(시험 아닌 파일 문자열 리터럴에 실제 이름 없음 — 이름 글자는 시험에 박지 말고 설정/환경에서 읽거나 해시로 비교)을 함께 넣는다. 주석의 날짜 인용(「<이름> 2026-10-28」)은 이력이라 그 단위에서 판단.
 - **조사**: 지시문에 이름을 채울 때 「${owner}이」 고정이면 기본값 「사용자」에서 「사용자이」가 된다 → g2/josa.ts `withSubject`(끝 글자 받침으로 이/가, 한글 아니면 「이」)를 findSystem·personPrompt 가 쓴다. recallSystem 은 조사 없는 꼴(「(이름)의」·「(이름) 본인이」)이라 그대로.
 - **규칙 시험 허용 좁힘**: momo-name.test.ts 허용을 「파일 + 식별자」 셋(cc/tokens.ts LEGACY_AGENT_HOSTS·google drive.ts LEGACY_MINUTES_FOLDER·memory/facts.ts STOP 목록 줄)으로 좁혔다(줄 어디든 stop·momo- 가 있으면 통과하던 것 걷음). 줄 단위 검사라 여러 줄 템플릿 리터럴 안은 못 잡는다 — 2026-12-08 grep 으로 없음 확인.
 - **(닫음, F2-3 — minutes 카드 길을 지움) 회의록 승인 카드 글**: apps/core/src/google/connector.ts 의 minutes 카드 상세는 「폴더: OTTO 회의록(없으면 만듦)」인데 실행은 옛 「모모 회의록」 폴더에 넣을 수 있다(승인 글 ≠ 실제 행동). minutes 카드를 실제로 보내는 호출을 붙이는 단위에서 카드 글을 「OTTO 회의록(옛 모모 회의록 폴더가 있으면 그곳)」처럼 맞춘다.
 - **mock.html**: apps/g2/mock.html 도 `__ottoServer` 로 바꿈(옛 이름 읽기는 main.ts 에 남음).
+
+## F2-1(2026-12-08) — 모델 지시문·시험 자료의 실제 사용자 이름·신상 걷기(F1-8 열림 줄 「F1-8b」)
+
+
+정해 둔 기본값(사용자에게 묻지 않고 정함 — advisor 검토에서 판단받는다).
+
+- **지시문 → owner 받는 함수**(F1-8 과 같은 방식, 기본 「사용자」, 조사는 g2/josa.ts `withSubject`):
+  `summarySystem(owner, profile)`(talk-insights.ts) · `recapSystem`(recap.ts) · `notesSystem`(live-notes.ts) · `phrasesSystem`·`phrasesPrompt(…, owner)`(reply-phrases.ts) ·
+  `questionSystem`·`questionPrompt(…, owner)`(hint-question.ts) · `keypointSystem`·`keypointPrompt(…, owner)`(hint-keypoint.ts) · `gateSystem`·`answerSystem`(hint-command.ts) ·
+  `curiousSystem(owner, profile)`(suggestions.ts).
+  옛 상수 `RECAP_SYSTEM`·`NOTES_SYSTEM`·`PHRASES_SYSTEM`·`QUESTION_SYSTEM`·`KEYPOINT_SYSTEM`·`GATE_SYSTEM`·`ANSWER_SYSTEM`·`CURIOUS_SYSTEM` 은 지웠다(운영 호출이 기본값 상수를 잘못 쓰지 않게).
+  `SUMMARY_SYSTEM` 만 `summarySystem()`(기본 이름·신상 없음)으로 남겼다 — 주석 인용용, 운영 호출(heard/day-view.ts TalkSummarizer)은 `summarySystem(ownerName, ownerProfile)`.
+- **넘기는 길**: modules/g2.ts 가 `cfg.ownerName` 을 makeAnswerer·keypointSource·questionSource·commandSource 에, `cfg.ownerName`·`cfg.ownerProfile` 을 G2Service 에 넘기고,
+  G2Service 가 RecapTeller·LiveNotesTeller·ReplyPhraseTeller·SuggestionJudge 에 넘긴다. modules/talks.ts·insights-regen-cli.ts 가 TalkSummarizer 에 `ownerName`·`ownerProfile`.
+  modules/cc.ts 가 CcService 에 `ownerName`(결정 칸 머리).
+- **신상 문장 → OTTO_OWNER_PROFILE**(`cfg.ownerProfile`, 기본 빈 글, 앞뒤 공백 뺌): 대화 정리 지시의 「회사에 다니고 가족과 산다」, 궁금증 답 지시의 「IT 개발자이고 AI·주식에 밝은 어른」 두 문장을 코드에서 뺐다.
+  값이 있으면 한 줄 「안경 주인(이름)에 대해: <값>」(정리) / 「안경을 쓴 사람(이름)에 대해: <값> 이 사람이 이미 밝은 분야의 기본 용어 뜻풀이도 … none」(궁금증)으로 넣고, 비면 그 줄이 없다.
+  신상이 아닌 일반 규칙(「병원·정비소·가게에서는 대개 손님 쪽」·「어른이면 다 아는 일상어 뜻풀이는 none」)은 남겼다. 값은 사용자가 .env 에 넣는다(.env.example 에 빈 칸·설명만).
+  **운영 영향**: 값을 넣기 전에는 궁금증 답이 IT·AI·주식 기본 용어도 풀 수 있다(전보다 힌트가 조금 늘 수 있음) — 바꿔치기 전에 .env 에 OTTO_OWNER_NAME·OTTO_OWNER_PROFILE 을 채운다.
+- **cc 결정 칸 머리**: `decisionHead(owner)` 가 「사용자」 + 설정 이름(정규식 글자 가림)으로 정규식을 만든다. `findDecisions(message, owner)`. 이름을 안 주면 「사용자」 칸만.
+- **cc-docs 칸 이름**(packages/shared): `SECTION_NAMES.userDecision`·`current.ask` 에서 실제 이름 칸을 빼고 `ownerSectionNames(owner)` 로 이름 칸을 더한다(「사용자에게 물을 것」은 새로 받음).
+  지금 이 두 목록을 쓰는 운영 코드는 없다(시험만) — 쓰게 되면 설정 이름을 넘긴다.
+- **apps/g2/scripts/hub.mjs**: 로그인 안내 글의 이름 → 「사용자가」.
+- **시험 자료**: 실제 이름이 든 자료 글·제목은 가짜 이름(「가짜민준」·「가짜하나」)이나 「사용자」로. retention.test.ts 의 메모 자료 「…은 부산에 산다」 → 「가짜민준은 가짜시에 산다」.
+  g2/service.test.ts 의 실제 계정 꼴 값 두 개(한도 알림 계정) → `fake-acct-a`·`fake-acct-b`.
+- **규칙 시험**: apps/core/src/owner-name.test.ts —
+  (a) apps·connectors·packages 의 시험 아닌 .ts·.tsx·.mts·.mjs·.js 에서 주석을 걷은 나머지(문자열·여러 줄 템플릿·`${}` 안·정규식 리터럴)에 실제 이름 0건,
+  (b) apps·connectors·packages·scripts 의 모든 *.test.ts(x) 전체(주석 포함)에 0건. 이름 글자는 시험에 없다 — 한글 글자 줄을 이름 길이로 잘라 소금 친 sha256 을 견준다.
+  해시는 가림일 뿐(두 글자 이름은 다 대 보면 풀린다). 주석 걷기는 작은 스캐너(문자열·템플릿·정규식/나눗셈 가르기)로 하고 그 자체 시험이 있다. 범위 밖 폴더도 (a)에서 함께 보지만 지금 0건이라 허용 목록이 없다.
+- **주석의 이력 인용**: 이 단위가 고치는 파일(apps/core/src/g2/**, talk-insights.ts, insights*.ts, talk-auto*.ts, cc/decisions.ts, 위 시험 파일들)의 주석만 「사용자」로 바꿨다(조사 맞춤).
+  **남긴 곳**: 다른 단위 몫 파일의 주석 — 2026-12-08 기준 시험 아닌 40개 파일(packages/shared/src 15·apps/g2/src 10·apps/g2 README 등 2·apps/g2/scripts 1·apps/core/src 의 agent·api·db·heard·mcp·videos 9·connectors/claude-code 2·apps/web 1).
+  모두 주석·문서라 (a) 시험에 걸리지 않는다. 걷을지는 그 파일을 고치는 단위가 판단.
+- **남긴 로마자 값**: facts.ts `OWNER`·db said_by 기본값·시험의 saidBy 값(로마자 이름)은 모모 자료에서 이어받는 저장 열쇠라 바꾸지 않았다(NOTES 2026-12-08 「said_by 사용자 값은 이어받기 때문에 이름을 바꾸지 않는다」). 이름 시험은 한글 이름만 본다.
+  apps/g2/README.md 의 테스터 메일 주소도 문서라 이 단위에서 건드리지 않았다(열림 — 문서 정리 단위에서 가리기).
+
+## F2-2(2026-12-08) — 목표 세는 법: 운동 거리·시간 합, 진척 글 숫자 꼴
+
+- workout source 에 agg sum + field(distance·duration). sum 에는 field 가 꼭 있어야 하고, count 에는 field 가 없다(checkMeasure 가 거름). filter kind 는 기존 그대로(run·weight·other, 안 주면 센 종류 전체).
+- 단위 기본값 · 거리는 km(저장은 m, 셀 때 ÷1000), 시간은 시간(저장은 초, ÷3600). target 도 같은 단위(50km·4시간). 센 값은 소수 셋째 자리까지 반올림.
+- 표시 기본값 · km·시간은 소수 한 자리, **버림**(49.96km 가 「50.0」으로 보여 달성처럼 읽히지 않게). 원은 천 단위 쉼표 + 「원」(「12,000/300,000원」). 횟수·권·편 등은 예전처럼 「3/4」(단위 안 붙임 — 브리핑·중간 점검 글이 뒤에 「번」을 따로 붙이기 때문).
+- 규칙 초안 · 횟수 말(N번·회·권…)이 없고 운동 낱말이 있을 때만: 거리(km·킬로·키로)가 있으면 거리 합, 없고 시간(N시간·N분)이 있으면 시간 합(분은 시간으로, 90분 = 1.5). 거리와 시간이 같이 있으면 거리. 「러닝 주 3번 5km씩」처럼 횟수 말이 있으면 횟수가 이긴다.
+- 설명 한 줄 · 「러닝 거리 합, 1일~말일, 50km이면 달성」·「운동 시간 합, 월~일, 4시간이면 달성」.
+- 웹 plan-model 의 explainWithTarget 은 정규식이 이미 임의 단위를 받아 고치지 않았다(시험만 더함).
+- 남은 것 · 걷기·자전거(other)의 거리는 종류를 안 주면 합에 들어간다 — 「운동 거리」 문장이 그렇다는 판단. 러닝만 원하면 문장에 러닝 낱말.
+
+## F2-3(2026-12-08) — 들은 것 잔재 걷기: 정해 둔 기본값
+
+- **candidates.changed**: App.tsx 에서 core 가 내지 않는 `talk.card_updated` 줄을 지우고 `candidates.changed` → `heardEvent("talk")` 를 붙인다. 후보를 넣거나 버리면 하루 대화 기록·상세가 다시 읽힌다.
+- **minutes 를 Drive 로 보내는 길: 지운다(추천 기본값)**. 부르는 곳이 없는 모모 talk-cards 보내기 잔재였다. `GoogleConnector.press`·`TalkPress`·그 시험, `MINUTES_FOLDER`·`LEGACY_MINUTES_FOLDER`·`findOrCreateMinutesFolder`, drive_create_file 의 `folderName`(core 만 붙이던 값)과 momo-name.test 허용 줄을 함께 걷었다. 회의록을 Drive 에 남기고 싶으면 모델이 `drive_create_file`(folder_id)로 제안하고 사용자가 승인한다 — 승인 카드 글의 「폴더: …」는 prepare 가 고른 폴더 이름 그대로라 글과 실제 행동이 같다. 옛 「모모 회의록」 폴더 자동 이어받기는 없어진다(필요하면 folder_id 로 고름).
+- **css**: talks.css·talks-day.css 에서 tsx 어디에도 없는 클래스가 든 선택자를 걷었다. 예외는 build.test 가 보는 `.tk-item__guess`·`.tks-all`(이 둘은 이제 그리는 곳이 없으나 시험이 요구해 남김 — 시험을 살아 있는 클래스로 바꾸면 같이 지울 수 있다).
+- **시험**: apps/core/src/heard-leftovers.test.ts — 소스에 `talk.card_updated`·`TalkPress`·`MINUTES_FOLDER` 없음, App.tsx 의 candidates.changed 연결.
+
+## F2-4(2026-12-08) — 프로젝트 저절로 만들기: git 맨 위 폴더(repoRoot)로 묶고 갈린 프로젝트 합치기
+
+
+- 규약 칸 · HerdrPane·HookEvent 에 선택 칸 `repoRoot`(절대 경로, 1000자), relay hello caps `cc.repoRoot`(CAP_REPO_ROOT, RELAY_CAPS 18개 — 옛 core hello caps 상한 20 안). relay 는 branch 처럼 늘 싣고(옛 core 는 zod 가 칸을 버림 — 예전 그대로), core hub 는 caps 를 알리지 않은 relay 의 repoRoot 를 떼고 받는다(event·herdr·snapshot) · 칸을 「caps 로 알린 때만」 쓰는 규약(NOTES relay 줄, 모모 NOTES 17행)을 받는 쪽 거름으로 지킨다. core welcome caps 는 더하지 않았다(옛 core 에 칸이 가도 버려질 뿐 — 메시지는 그대로 받음, relay.test 「repoRoot(F2-4)」).
+- relay 읽기 · apps/relay/src/git-branch.ts readRepoRoot — 브랜치 읽기와 같은 자리(git 명령 없음, BranchCache 10초 기억 재사용). cwd 에서 위로 .git 을 찾아 폴더면 그 폴더, 파일이면 gitdir 의 commondir 가 「<본 저장소>/.git」 을 가리킬 때(worktree) 본 저장소 폴더, commondir 가 없으면(submodule) .git 파일이 있는 폴더, gitdir 줄 없는 .git 파일·저장소 아님은 없음 · 고른 까닭: 저장소 밖에 둔 worktree(…/wt/foo-feature)도 같은 프로젝트로(projectRoot 는 /.claude/worktrees/·/.momo-worktrees/ 꼬리만 뗀다). bare 저장소의 worktree 는 commondir 이름이 .git 이 아니라 그 폴더 그대로. 심볼릭 링크는 풀지 않는다(herdr cwd 와 같은 글자로 비교).
+- 세션 상태 · CcSession.repoRoot(connectors/claude-code session-state). 소식에 있으면 그 값, 없는데 cwd 가 바뀌면 지움, 같은 폴더의 칸 없는 소식(relay 의 이름만 다시 보내기 등)엔 그대로 · cc.session_updated 는 repoRoot 가 바뀌어도 낸다. cc_sessions.data JSON 에 실려 이어진다(마이그레이션 없음).
+- 쓰는 폴더 · rules.repoTop: projectRoot(repoRoot) 이되 얕은 폴더(isShallowDir — 홈 자체가 저장소인 dotfiles 등)면 안 씀. 워크스페이스 세션의 얕은 폴더(홈 pane)도 안 씀 · 얕은 폴더 규칙(U20 고침)을 그대로 두려고.
+- 잇기 · 세션 폴더를 품은 가장 깊은 줄 먼저(직접 붙인 아래 폴더 줄을 살림), 없으면 맨 위 폴더를 품은 줄(저장소 밖 worktree), 그래도 없으면 새 프로젝트를 맨 위 폴더로(이름 = 맨 위 폴더 이름). 워크스페이스로 이은 세션의 새 저장소 줄도 맨 위 폴더로.
+- 합치기(joinSplit, observe 때 repoTop 이 있으면) · 같은 호스트에서 맨 위 폴더 아래 줄을 가진 「저절로 만든」(created_by auto) 프로젝트를 맨 위 프로젝트로. 받는 쪽: (host, 맨 위) 줄의 프로젝트 — 저절로 만든 것일 때만(직접 만든 프로젝트면 아무것도 안 함). 맨 위 줄이 아직 없으면 아래 폴더 프로젝트 하나(보관 안 한 것 → 맨 위에 가까운 줄 → 먼저 만든 것)에 맨 위 줄을 붙여 받는 쪽으로, 그 이름이 아래 폴더 이름 그대로인 저장소 프로젝트면 맨 위 폴더 이름으로.
+  아래 폴더 줄은 지우지 않고 받는 쪽으로 옮긴다(옛 relay 의 아래 폴더 세션도 같은 프로젝트로). 줄이 다 빠진 쪽만 딸린 줄을 옮기고 보관(지우지 않음 — project_id 참조 유지), 다른 저장소 줄이 남은 쪽은 딸린 줄 그대로·보관 안 함. 감사 project.merge(target = 빈 쪽, detail into·옮긴 줄 수)·project.repo.top. SAVEPOINT 한 덩이(이어받기 run.ts 의 BEGIN 안에서 불려도 됨).
+- 손으로 붙인 줄 · project_repos 에 누가 붙였는지 칸이 없어 감사 project.repo.add(target 프로젝트·detail host·path, actor me·agent)가 있는 줄을 「손으로 붙인 줄」로 보고 옮기지 않는다 · 마이그레이션을 더하지 않으려고. 대가: 감사 로그를 지우면(보관 일수) 그 줄은 저절로 붙은 줄로 보인다 — 저절로 만든 프로젝트 안의 줄일 때만 영향.
+- 딸린 줄 · project_goal_tags(겹치면 확인한 쪽 suggested=0), plan_tag_seen(겹치면 받는 쪽), 그리고 PROJECT_REF_TABLES = todos·aside_chats·aside_scripts·listen_talk_summaries·listen_meetings·candidates 의 project_id. service.test 가 DB 의 project_id 칸 있는 표 전부와 대조한다(새 표가 생기면 시험이 실패 — 목록에 한 줄). kv projects.oneline.<id> 캐시는 옮기지 않음(하루 안에 다시 만듦).
+- 직접 만든 프로젝트를 받는 쪽으로 삼지 않은 것 · 작업 지시 「직접 만든 프로젝트·손으로 붙인 저장소 줄은 건드리지 않는다」대로. 사용자가 맨 위 폴더를 직접 만든 프로젝트에 붙였고 아래 폴더 저절로 만든 프로젝트가 따로 남아 있으면 그대로 갈린 채 — 방에서 그 저장소를 붙여 옮길 수 있다(placeRepo 가 비게 된 쪽을 보관).
+- U20 「(알려진 한계) 보이는 순서」 줄은 「(풀림 F2-4)」로 바꿨다.
+
+## F2-5(2026-12-08) — 오늘 띠: 저녁 정리를 정한 시각 전에도 미리 보기
+
+정해 둔 기본값(advisor 검토에서 판단받는다):
+
+- 띠 머리 오른쪽에 작은 바꾸기 단추 하나. 아침 띠에서는 「저녁 정리 미리 보기」, 미리 본 저녁 띠에서는 「아침 브리핑」. 띠 머리 글자는 이름만(개수 없음) 그대로.
+- 저절로 바뀌는 기준(정리 시각, 기본 21:30)은 그대로. 바꾸기는 서버에 기억시키지 않고 요청마다(`GET /api/today?strip=evening|morning`) 받는다. 웹은 화면 안 ref 에만 들고, 주기 받기도 그것을 따른다. 탭을 다시 열면 저절로 고른 띠로 돌아간다.
+- `TodayStrip.auto`(저절로 고른 종류)를 새로 싣는다. kind 가 auto 와 다르면 미리 보기.
+- 미리 보기는 U31 `BriefingService.preview` 그대로 — 모델을 안 부르고, 확정본(final=1)은 덮지 않으며 확정도 안 한다(draft 줄은 briefings 에 생길 수 있음, 시각 전 아침 띠와 같음).
+- 아침 제안 단추는 아침 띠에서만. 띠 칸 캐시는 종류·날짜마다 하나(오가도 받아 둔 값 유지).
+- 정리 시각 뒤 저절로 저녁일 때도 「아침 브리핑」 단추가 보인다(아침을 다시 보기).
