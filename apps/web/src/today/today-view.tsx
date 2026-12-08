@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/button.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { CAND_KEY, defaultTodoApis, DONE_KEY, emptyPane, TodoBlock, todoActions, type TodoActions, type TodoPane } from "./todo-view.tsx";
-import { todayApi, type BoardProject, type LadderLevel, type TodayApi, type TodayStrip, type TodayView } from "./today-api.ts";
+import { todayApi, type BoardProject, type LadderLevel, type BriefingKind, type TodayApi, type TodayStrip, type TodayView } from "./today-api.ts";
 import {
   boardOrder,
   boardSessionHash,
@@ -48,11 +48,13 @@ export interface TodayActions {
   bulk(ids: number[], action: "accept" | "drop"): Promise<void>;
   /** 사다리 층·프로젝트 줄 펼치기 */
   toggle(key: string): void;
+  /** 띠 바꾸기(F2-5): 정리 시각 전 저녁 정리 미리 보기 ↔ 아침 브리핑. null 이면 저절로 고른 띠로 */
+  swap?(kind: BriefingKind | null): void;
 }
 
 export function todayActions(
   a: Pick<TodayApi, "acceptSuggestion" | "bulkCandidates">,
-  o: { patch: (f: (v: TodayView) => TodayView) => void; reload: () => void; toggle: (key: string) => void; onError: (e: unknown) => void },
+  o: { patch: (f: (v: TodayView) => TodayView) => void; reload: () => void; toggle: (key: string) => void; swap?: (kind: BriefingKind | null) => void; onError: (e: unknown) => void },
 ): TodayActions {
   return {
     async accept(briefingId, key) {
@@ -75,6 +77,7 @@ export function todayActions(
       }
     },
     toggle: o.toggle,
+    ...(o.swap ? { swap: o.swap } : {}),
   };
 }
 
@@ -87,7 +90,13 @@ function StripBand({ s, levels, act }: { s: TodayStrip; levels: LadderLevel[]; a
   return (
     <section className={`today-strip today-strip--${s.kind}`} data-part="strip" aria-label={s.title}>
       {/* 띠 머리: 이름만(개수 없음 — 모모 NOTES 23행) */}
-      <h2 className="today-strip__head">{s.title}</h2>
+      <div className="today-strip__top">
+        <h2 className="today-strip__head">{s.title}</h2>
+        {/* 바꾸기 단추 하나(F2-5): 정리 시각 전에도 저녁 정리를 미리 본다. 저절로 바뀌는 기준은 그대로 */}
+        <Button size="sm" variant="ghost" data-strip-swap={s.kind === "morning" ? "evening" : "morning"} onClick={() => act.swap?.(s.kind === "morning" ? "evening" : s.auto === "evening" ? null : "morning")}>
+          {s.kind === "morning" ? "저녁 정리 미리 보기" : "아침 브리핑"}
+        </Button>
+      </div>
       {paras.map((p, i) => (
         <p key={i} className="today-strip__body">
           {p}
@@ -374,10 +383,13 @@ export function TodayScreen({ onError = () => {}, api = todayApi, apis = default
   err.current = onError;
   const onErr = useCallback((e: unknown) => err.current(e), []);
 
+  // 바꾸기 단추로 고른 띠(null 이면 저절로). 주기 받기도 이것을 따른다
+  const stripPick = useRef<BriefingKind | null>(null);
+
   const reload = useCallback(() => {
     const n = ++seq.current;
     api
-      .today()
+      .today(stripPick.current ?? undefined)
       .then((v) => {
         if (n !== seq.current) return;
         rememberToday(v);
@@ -402,6 +414,10 @@ export function TodayScreen({ onError = () => {}, api = todayApi, apis = default
             return next;
           }),
         reload,
+        swap: (k) => {
+          stripPick.current = k;
+          reload();
+        },
         toggle: (k) => setOpen((o) => toggleOpen(o, k)),
         onError: onErr,
       }),

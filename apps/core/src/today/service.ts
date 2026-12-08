@@ -23,6 +23,8 @@ import { Slot } from "./slot.ts";
 
 export interface TodayStrip {
   kind: BriefingKind;
+  /** 저절로 고른 띠(정리 시각 기준). kind 가 다르면 사용자가 바꾼 미리 보기 — 웹이 되돌리기 단추를 보인다(F2-5) */
+  auto: BriefingKind;
   date: string;
   /** briefings 줄 번호(제안 누르기 /api/briefings/:id/suggestions/:key/accept) */
   id: number;
@@ -296,7 +298,8 @@ export function boardOf(b: ProjectBoard, d: Pick<TodayDeps, "notes" | "asideRunn
 export class TodayService {
   private readonly d: TodayDeps;
   private readonly timeoutMs: number;
-  private strip: { key: string; slot: Slot<Briefing> } | null = null;
+  /** 띠 칸: 종류·날짜마다 하나(바꾸기 단추로 오가도 받아 둔 값을 버리지 않게). 날이 바뀌면 비운다 */
+  private readonly strips = new Map<string, Slot<Briefing>>();
   private readonly board: Slot<ProjectBoard>;
   private readonly events: Slot<CalItem[]>;
   private eventsFn: TodayDeps["events"];
@@ -329,21 +332,24 @@ export class TodayService {
 
   private stripSlot(kind: BriefingKind, day: string): Slot<Briefing> {
     const key = `${kind}:${day}`;
-    if (this.strip?.key !== key) {
-      const slot = new Slot({ ttlMs: STRIP_TTL_MS, retryMs: STRIP_TTL_MS, timeoutMs: this.timeoutMs, now: this.d.now, slow: "브리핑 준비가 늦습니다" }, async () => {
+    let slot = this.strips.get(key);
+    if (!slot) {
+      for (const k of this.strips.keys()) if (!k.endsWith(`:${day}`)) this.strips.delete(k);
+      slot = new Slot({ ttlMs: STRIP_TTL_MS, retryMs: STRIP_TTL_MS, timeoutMs: this.timeoutMs, now: this.d.now, slow: "브리핑 준비가 늦습니다" }, async () => {
         const b = this.d.briefings();
         if (!b) throw new Error("브리핑 연결 없음");
         return b.preview(kind, day);
       });
-      this.strip = { key, slot };
+      this.strips.set(key, slot);
     }
-    return this.strip.slot;
+    return slot;
   }
 
   /** 띠: 받아 둔 브리핑 + 저녁이면 남은 후보·기록 빈 곳을 지금 값으로 */
-  private stripOf(b: Briefing, day: string): TodayStrip {
+  private stripOf(b: Briefing, day: string, auto: BriefingKind): TodayStrip {
     const out: TodayStrip = {
       kind: b.kind,
+      auto,
       date: b.date,
       id: b.id,
       title: b.title,
@@ -433,15 +439,17 @@ export class TodayService {
     return aside.total || approvals.count ? { aside, approvals } : null;
   }
 
-  async get(): Promise<TodayView> {
+  /** o.strip: 바꾸기 단추로 고른 띠(저녁 정리 미리 보기 · 아침 브리핑). 없으면 정리 시각 기준 — 미리 보기는 확정본을 만들거나 덮지 않는다(U31 preview) */
+  async get(o: { strip?: BriefingKind } = {}): Promise<TodayView> {
     const t = this.d.now();
     const day = kstDay(t);
     const errors: TodayView["errors"] = {};
-    const kind = stripKind(t, this.d.repo);
+    const auto = stripKind(t, this.d.repo);
+    const kind = o.strip ?? auto;
     const [strip, board, events] = await Promise.all([this.stripSlot(kind, day).get(), this.board.get(), this.events.get()]);
 
     let stripView: TodayStrip | null = null;
-    if (strip.value) stripView = this.stripOf(strip.value, day);
+    if (strip.value) stripView = this.stripOf(strip.value, day, auto);
     else errors.strip = strip.error ?? "브리핑을 아직 못 받았습니다";
 
     let ladder: TodayLadder | null = null;

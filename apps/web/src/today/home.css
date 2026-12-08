@@ -76,6 +76,12 @@
 .today-strip--evening {
   background: var(--surface-2);
 }
+.today-strip__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .today-strip__head {
   margin: 0;
   font-size: var(--fs-3);

@@ -24,6 +24,8 @@ export interface DoneLine {
 
 export interface TodayStrip {
   kind: BriefingKind;
+  /** 저절로 고른 띠 — kind 와 다르면 바꿔 보는 중 */
+  auto: BriefingKind;
   date: string;
   id: number;
   title: string;
@@ -133,7 +135,7 @@ export interface BulkResult {
 }
 
 export const todayApi = {
-  today: () => call<TodayView>("/api/today"),
+  today: (strip?: BriefingKind) => call<TodayView>(strip ? `/api/today?strip=${strip}` : "/api/today"),
   /** 아침 제안 누르기 — 오늘 할 일 하나(이미 눌렀으면 그 할 일) */
   acceptSuggestion: (briefingId: number, key: string) =>
     call<{ briefing: { suggestions: Suggestion[] }; todo: { id: number; title: string }; created: boolean }>(

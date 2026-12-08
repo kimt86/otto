@@ -243,6 +243,42 @@ describe("오늘 한 장 — 칸 모양", () => {
   });
 });
 
+describe("오늘 한 장 — 띠 바꾸기(F2-5)", () => {
+  const seen: string[] = [];
+  const mk = (now: number) =>
+    setup({
+      now: () => now,
+      briefings: () => ({ preview: async (kind, day) => (seen.push(`${kind}:${day}`), briefing(kind)) }),
+    }).svc;
+
+  it("정리 시각 전(18:00): 기본은 morning, strip=evening 이면 저녁 미리 보기 재료(final=false)", async () => {
+    seen.length = 0;
+    const svc = mk(KST("2026-12-08T18:00:00"));
+    const d = await svc.get();
+    expect(d.strip).toEqual(expect.objectContaining({ kind: "morning", auto: "morning" }));
+    const e = await svc.get({ strip: "evening" });
+    expect(e.strip).toEqual(expect.objectContaining({ kind: "evening", auto: "morning", final: false, suggestions: [] }));
+    expect(e.strip!.reached.map((x) => x.title)).toEqual(["달리기"]);
+    expect(e.strip!.notReached.map((x) => x.title)).toEqual(["장보기"]);
+    expect(e.strip!.candidates.count).toBe(2);
+    expect(e.strip!.gaps.length).toBe(2);
+    // 미리 보기(preview)만 부른다 — 확정·compose 길이 deps 에 없다
+    expect(seen).toEqual(["morning:2026-12-08", "evening:2026-12-08"]);
+    expect((await svc.get({ strip: "morning" })).strip!.kind).toBe("morning");
+  });
+
+  it("정리 시각 뒤: 기본이 evening(auto=evening)", async () => {
+    const d = await mk(KST("2026-12-08T21:40:00")).get();
+    expect(d.strip).toEqual(expect.objectContaining({ kind: "evening", auto: "evening" }));
+  });
+
+  it("옵션 없는 get() 은 이전 요청의 바꾸기를 기억하지 않는다", async () => {
+    const svc = mk(KST("2026-12-08T18:00:00"));
+    await svc.get({ strip: "evening" });
+    expect((await svc.get()).strip!.kind).toBe("morning");
+  });
+});
+
 describe("오늘 한 장 — 받아 둔 값 먼저", () => {
   it("Google 이 느려도 받아 둔 일정을 바로 준다(5분 지나도 기다리지 않고 뒤에서 받음)", async () => {
     let slow = false;
