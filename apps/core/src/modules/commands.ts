@@ -9,6 +9,14 @@ import { commandRoutes } from "../api/commands.ts";
 import { ACTION_PROJECT_CREATE, ACTION_RECORD_LINE, CommandService } from "../command/service.ts";
 import type { OttoModule } from "../core.ts";
 import type { ExecOutcome } from "../db/repo.ts";
+import { recordItemsIn, type RecordCalItem } from "../records/calendar-items.ts";
+
+/** 그날(한국) 기록 캘린더 일정 — 기록 캘린더(앱)가 없으면 null. 서비스는 부를 때마다 찾는다(H3-2) */
+function recordsOnDay(services: Parameters<typeof recordItemsIn>[0], day: string): RecordCalItem[] | null {
+  if (!services.get("records") || !services.get("records.registry")?.get("calendar")) return null;
+  const ms = Date.parse(`${day}T12:00:00+09:00`);
+  return recordItemsIn(services, ms, ms);
+}
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -52,7 +60,7 @@ export const commandsModule: OttoModule = {
         undo: async (_p, r) => `프로젝트를 보관했어요: ${projects.archive(String(r.ref), "agent").name}`,
       });
     }
-    const svc = new CommandService({ repo: ctx.repo, approvals, notify: ctx.notify, bus: ctx.bus, tools: () => services.get("agent")?.tools, now: ctx.now, log: ctx.log });
+    const svc = new CommandService({ repo: ctx.repo, approvals, notify: ctx.notify, bus: ctx.bus, tools: () => services.get("agent")?.tools, recordsOn: (day) => recordsOnDay(services, day), now: ctx.now, log: ctx.log });
     services.provide("commands", svc);
     // 확인 카드로 간 명령의 결과 되비치기: 승인·거절·만료·실행 결과가 나면 command_runs(asked)를 done/failed 로 옮긴다
     ctx.bus.subscribe((e) => {
