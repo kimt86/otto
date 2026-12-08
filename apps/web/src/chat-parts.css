@@ -1,0 +1,340 @@
+/* 대화방 공통 문법(chat-parts.tsx — 모모 cc-screen/cc-screen.css 에서 대화방 부분만 옮김, U18).
+   내 말풍선 오른쪽 · 답 말풍선 왼쪽(얼굴 한 번) · 도구 묶음 칩 · 말풍선 밖 첨부 카드 · 입력창 위 카드 자리(.ccs-top.ccs-dock).
+   세션 화면(U41)이 cc-screen.css 를 옮길 때 이 파일과 겹치는 규칙은 그쪽에서 빼고 이 파일을 쓴다. */
+.ccs-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 55%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px var(--sp-page);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.ccs-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ccs-req {
+  display: flex;
+  justify-content: flex-end;
+}
+.ccs-req__bubble {
+  max-width: min(78%, 640px);
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 14px 14px 4px 14px;
+  background: var(--accent-soft);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+/* 다른 세션 메시지·서브 에이전트 보고의 보낸 쪽 한마디(2026-11-01) */
+.ccs-req__src {
+  margin: 0 0 4px;
+  font-size: var(--fs-tiny);
+  font-weight: 600;
+  opacity: 0.75;
+}
+.ccs-req__text {
+  white-space: pre-wrap;
+}
+.ccs-req__photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.ccs-req__photo {
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: none;
+  line-height: 0;
+  cursor: zoom-in;
+}
+.ccs-req__photo img {
+  display: block;
+  max-width: min(220px, 60vw);
+  max-height: 220px;
+  object-fit: cover;
+}
+.ccs-req__photo--missing {
+  padding: 18px 22px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  line-height: 1;
+  cursor: default;
+}
+.ccs-req__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ccs-req__file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccs-reply {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+/* 기록에 아직 안 쓰인 답 글(화면에서 읽음, 2026-10-30) — 왼쪽 점선과 출처 한 줄 */
+.ccs-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  color: var(--on-fill);
+}
+.ccs-reply__main {
+  flex: 1;
+  min-width: 0;
+  padding-top: 3px;
+}
+.ccs-reply__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ccs-reply__text {
+  font-size: var(--fs-body);
+}
+.ccs-req {
+  align-items: flex-end;
+  gap: 8px;
+}
+.ccs-req__time {
+  flex: none;
+  padding-bottom: 4px;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.ccs-req__bubble {
+  border: 0;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--bubble-me, var(--accent-soft));
+  color: var(--on-bubble-me, var(--text));
+}
+.ccs-req__file {
+  color: var(--text);
+}
+.ccs-reply {
+  --reply-indent: 40px;
+}
+.ccs-reply__main {
+  padding-top: 0;
+}
+.ccs-reply__body {
+  gap: 8px;
+  align-items: flex-start;
+}
+/* Claude 말풍선: 글 길이만큼, 대화 칸을 넘지 않게. 길어도 접지 않는다 */
+.ccs-bubble {
+  min-width: 0;
+  max-width: min(100%, 700px);
+  padding: 10px 14px;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--bubble-cl, var(--surface));
+  color: var(--on-bubble-cl, var(--text));
+}
+.ccs-bubble .sd__reply code {
+  background: var(--surface-2);
+}
+.ccs-bubble .sd__reply pre code {
+  background: none;
+}
+/* 첨부 카드: 말풍선 밖, 대화 칸 폭 전체(얼굴 자리까지), 넘치면 카드 안에서 가로로 굴린다 */
+.ccs-attach {
+  align-self: stretch;
+  min-width: 0;
+  margin-left: calc(-1 * var(--reply-indent));
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--attach, var(--surface));
+  color: var(--text);
+  overflow: hidden;
+}
+/* 답의 첫 조각이면 얼굴과 겹치지 않게 얼굴 옆에서 시작 */
+.ccs-reply__body > .ccs-attach:first-child,
+.ccs-reply__body > .ccs-tools:first-child {
+  margin-left: 0;
+}
+.ccs-attach .cb {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.ccs-attach--table {
+  padding: 4px 14px 6px;
+  overflow-x: auto;
+}
+.ccs-attach--table .sd__reply table {
+  display: table;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+}
+.ccs-attach--table .sd__reply td,
+.ccs-attach--table .sd__reply th {
+  max-width: 420px;
+  padding: 7px 16px 7px 0;
+}
+.ccs-attach--table .sd__reply tr:last-child td {
+  border-bottom: 0;
+}
+/* 도구 묶음 칩: 말풍선 사이 가운데 작은 알약. 펼치면 도구마다 한 줄 */
+.ccs-tools {
+  align-self: stretch;
+  min-width: 0;
+  margin-left: calc(-1 * var(--reply-indent));
+}
+.ccs-tools__chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 26px;
+  margin: 0 auto;
+  padding: 2px 9px 2px 12px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  list-style: none;
+  cursor: pointer;
+}
+.ccs-tools__chip::-webkit-details-marker {
+  display: none;
+}
+.ccs-tools__chip:hover {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+.ccs-tools__chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.ccs-tools__label {
+  flex: none;
+  font-weight: 600;
+  color: var(--text);
+}
+.ccs-tools--failed .ccs-tools__label {
+  color: var(--red);
+}
+.ccs-tools__names {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+}
+.ccs-tools__open {
+  flex: none;
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.ccs-tools__open:hover {
+  text-decoration: underline;
+}
+.ccs-tools__chev {
+  flex: none;
+  transition: transform 0.12s;
+}
+.ccs-tools[open] .ccs-tools__chev {
+  transform: rotate(180deg);
+}
+.ccs-tools__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.ccs-tools__rows .ccs-toolrow + .ccs-toolrow {
+  margin-top: 0;
+}
+/* 기록 속 Claude 의 질문(답한 것): 질문 카드 색 */
+.ccs-ask {
+  align-self: stretch;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--ask, var(--surface));
+}
+p.ccs-ask--waiting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin: 0;
+  border-radius: 18px 18px 18px 6px;
+  color: var(--amber);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* 입력창 바로 위 승인·질문 카드(위 칸 .ccs-top 의 높이 규칙은 그대로 쓴다 — 폰에서 펼치면 카드가 먼저, 발은 붙어 있다) */
+.ccs-dock {
+  padding: 4px var(--sp-page) 10px;
+  border-bottom: 0;
+  background: none;
+}
+.ccs-dock > .ccs-cards {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+}
+.ccs-dock + .ccs-composer {
+  border-top: 0;
+  padding-top: 2px;
+}
+@media (max-width: 899px) {
+  .ccs-reply {
+    --reply-indent: 32px;
+    gap: 8px;
+  }
+  .ccs-avatar {
+    width: 24px;
+    height: 24px;
+  }
+  .ccs-req__bubble {
+    max-width: 82%;
+  }
+  .ccs-tools__chip {
+    min-height: 32px;
+  }
+  .ccs-dock {
+    padding: 4px 12px 8px;
+  }
+}

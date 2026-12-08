@@ -498,14 +498,14 @@ export interface MemoryData {
 }
 
 /** 모모 작업 기억(교대 때 다시 씀) */
-export interface MomoWorking {
+export interface OttoWorking {
   text: string;
   at: string;
   through: string | null;
 }
 
 /** 모모 머리 교대 하나 */
-export interface MomoShift {
+export interface OttoShift {
   id: number;
   startedAt: string;
   endedAt: string | null;
@@ -1381,7 +1381,7 @@ export const api = {
   setAccountAsk: (on: boolean) => call<AccountsState>("/api/accounts/ask", { method: "POST", body: JSON.stringify({ on }) }),
   status: () => call<{ agentAuthConfigured: boolean; openSessions: number; pendingApprovals: number }>("/api/status"),
   /** 모모 대화 하나: 마지막 한 쪽 */
-  momo: () =>
+  otto: () =>
     call<{
       thread: { id: string; busy: boolean };
       messages: Message[];
@@ -1390,7 +1390,7 @@ export const api = {
       shift: { id: number; startedAt: string; startReason: string; lastTokens: number | null } | null;
     }>("/api/otto"),
   /** 더 예전 쪽 */
-  momoOlder: (before: string) => call<{ messages: Message[]; hasMore: boolean; approvals: Approval[] }>(`/api/otto/messages?before=${encodeURIComponent(before)}`),
+  ottoOlder: (before: string) => call<{ messages: Message[]; hasMore: boolean; approvals: Approval[] }>(`/api/otto/messages?before=${encodeURIComponent(before)}`),
   memory: () => call<MemoryData>("/api/memory"),
   videos: () => call<VideosData>("/api/videos"),
   videosRefresh: (channel?: string) => call<{ ok: true; channels: VideoChannelStatus[] }>(`/api/videos/refresh${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`, { method: "POST" }),
@@ -1407,9 +1407,9 @@ export const api = {
   memoryForget: (id: number) => call<{ ok: true }>(`/api/memory/facts/${id}`, { method: "DELETE" }),
   memoryCore: (name: string, content: string) => call<{ ok: true }>(`/api/memory/core/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ content }) }),
   memoryPause: (paused: boolean) => call<{ ok: true; paused: boolean }>("/api/memory/pause", { method: "POST", body: JSON.stringify({ paused }) }),
-  momoShifts: () => call<{ working: MomoWorking | null; shifts: MomoShift[] }>("/api/otto/shifts"),
-  momoSetWorking: (text: string) => call<{ ok: true; working: MomoWorking }>("/api/otto/working", { method: "PUT", body: JSON.stringify({ text }) }),
-  momoShiftNow: () => call<{ ok: true; working: MomoWorking | null }>("/api/otto/shift", { method: "POST" }),
+  ottoShifts: () => call<{ working: OttoWorking | null; shifts: OttoShift[] }>("/api/otto/shifts"),
+  ottoSetWorking: (text: string) => call<{ ok: true; working: OttoWorking }>("/api/otto/working", { method: "PUT", body: JSON.stringify({ text }) }),
+  ottoShiftNow: () => call<{ ok: true; working: OttoWorking | null }>("/api/otto/shift", { method: "POST" }),
   /** 웹 앱 폰 마이크(2026-11-14): 이 기기의 새 토큰과 소리를 보낼 경로(같은 출처 WebSocket) */
   /** 받아쓰기(입력창 마이크 — dictate.ts): 한 번 쓰는 토큰 + 소리 보낼 경로. Soniox 키가 없으면 409 */
   dictate: () => call<{ token: string; path: string }>("/api/dictate", { method: "POST" }),
@@ -1614,9 +1614,9 @@ export const api = {
   /** 안 끝난 할 일 전부. Google 이 안 되면 tasks: null + error */
   tasks: () => call<{ tasks: TaskItem[] | null; error?: string }>("/api/aside"),
   /** 브리핑을 지금 한 번(모모 대화에 보고로) */
-  momoBriefing: () => call<{ ok: true }>("/api/otto/briefing", { method: "POST" }),
+  ottoBriefing: () => call<{ ok: true }>("/api/otto/briefing", { method: "POST" }),
   /** 사용자이 모모 입력칸에서 @ 로 고른 세션에 글을 그대로 보냄. 끝난 세션·herdr 밖·relay 끊김은 409(ConflictError) */
-  momoSendToSession: (host: string, sessionId: string, text: string, threadId?: string) =>
+  ottoSendToSession: (host: string, sessionId: string, text: string, threadId?: string) =>
     call<{ ok: true; messageId: string }>("/api/otto/send-to-session", { method: "POST", body: JSON.stringify({ host, sessionId, text, ...(threadId ? { threadId } : {}) }) }),
   glance: () => call<Glance>("/api/glance"),
   insightTalks: (q: { from?: string; to?: string; q?: string; before?: string }) => {
@@ -1701,19 +1701,29 @@ export type TurnEvent =
   | { type: "error"; error: string; content: string };
 
 /** 메시지를 보내고 턴 스트림(SSE)을 읽는다. 연결이 끊기면 예외 — 응답은 서버에서 계속 진행·저장된다. */
-/** 모모 대화 첨부 하나(2026-11-12): 사진·PDF 는 base64, 글 파일은 글 그대로 — core apps/core/src/momo/attachments.ts AttachmentIn 과 같은 모양 */
-export type MomoAttachment =
+/** OTTO 대화 첨부 하나(2026-11-12): 사진·PDF 는 base64, 글 파일은 글 그대로 — core apps/core/src/momo/attachments.ts AttachmentIn 과 같은 모양 */
+export type OttoAttachment =
   | { kind: "image"; name: string; mime: "image/jpeg" | "image/png" | "image/gif" | "image/webp"; data: string }
   | { kind: "pdf"; name: string; data: string }
   | { kind: "text"; name: string; text: string };
 
-export async function sendMessage(threadId: string, text: string, onEvent: (e: TurnEvent) => void, signal?: AbortSignal, attachments: MomoAttachment[] = []) {
+/** 대화 맥락: 대화 시트를 연 탭·화면(core api/chat.ts ViewBody — 턴 머리 <view>, U04·U18) */
+export type ChatContext = { tab: string; screen?: string };
+
+export async function sendMessage(
+  threadId: string,
+  text: string,
+  onEvent: (e: TurnEvent) => void,
+  signal?: AbortSignal,
+  attachments: OttoAttachment[] = [],
+  context?: ChatContext,
+) {
   const res = await fetch(`/api/threads/${threadId}/messages`, {
     method: "POST",
     redirect: "manual",
     headers: { "content-type": "application/json", accept: "text/event-stream" },
-    // 첨부가 없으면 예전 모양 그대로({ text })
-    body: JSON.stringify(attachments.length ? { text, attachments } : { text }),
+    // 첨부·맥락이 없으면 예전 모양 그대로({ text })
+    body: JSON.stringify({ text, ...(attachments.length ? { attachments } : {}), ...(context ? { context } : {}) }),
     ...(signal ? { signal } : {}),
   });
   if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");

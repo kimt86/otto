@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, AuthError, type Approval, type CcSession, type Thread } from "./api.ts";
 import { AppPanel } from "./app-panel.tsx";
-import { AskBar, ChatSheetHost, askContext, hasAskBar, openChatSheet } from "./ask-bar.tsx";
+import { AskBar, askContext, hasAskBar, openChatSheet } from "./ask-bar.tsx";
+import { ChatSheetHost } from "./chat-sheet.tsx";
 import { spaceBadges, type SpaceBadges } from "./badges.ts";
 import { CommandPalette, paletteAfterKey, paletteKeyLabel } from "./command-palette.tsx";
 import { ConnDot } from "./conn-dot.tsx";
@@ -279,6 +280,10 @@ export function App() {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [googleReconnect, setGoogleReconnect] = useState(false);
   const [usageKey, setUsageKey] = useState(0);
+  /** 대화·승인 이벤트 신호 — 대화 시트가 열린 대화를 다시 읽는다(U18) */
+  const [chatSignal, setChatSignal] = useState(0);
+  /** 구독 토큰이 없어 OTTO 가 답할 수 없음(/api/status agentAuthConfigured 가 false 일 때만 — 지금 core 는 이 칸을 안 낸다) — 대화 시트 빨간 띠 */
+  const [agentMissing, setAgentMissing] = useState(false);
   useEffect(() => setPhoneList(false), [route]);
 
   const handleError = useCallback((e: unknown) => {
@@ -347,16 +352,31 @@ export function App() {
     loadSessions();
     loadThreads();
     void api
+      .status()
+      .then((st) => setAgentMissing(st.agentAuthConfigured === false))
+      .catch(() => {});
+    void api
       .settings()
       .then((s) => setGoogleReconnect(!!s.google?.needsReconnect))
       .catch(() => {});
   }, [loadPending, loadSessions, loadThreads]);
+  const bumpChat = useCallback(() => setChatSignal((n) => n + 1), []);
   useEffect(() => {
     const conn = new EventsConnection(
       "/api/events",
       {
-        "approval.created": loadPending,
-        "approval.updated": loadPending,
+        "approval.created": () => {
+          loadPending();
+          bumpChat();
+        },
+        "approval.updated": () => {
+          loadPending();
+          bumpChat();
+        },
+        "chat.turn_started": bumpChat,
+        "chat.turn_completed": bumpChat,
+        "chat.thread_created": loadThreads,
+        "chat.thread_updated": loadThreads,
         "cc.session_updated": loadSessions,
         "cc.host_updated": loadSessions,
         "cc.usage_updated": () => setUsageKey((k) => k + 1),
@@ -365,6 +385,7 @@ export function App() {
         onReopen: () => {
           loadPending();
           loadSessions();
+          bumpChat();
           setUsageKey((k) => k + 1);
         },
       },
@@ -384,7 +405,7 @@ export function App() {
       conn.stop();
       setGlobalConnection(null);
     };
-  }, [loadPending, loadSessions]);
+  }, [loadPending, loadSessions, loadThreads, bumpChat]);
 
   // ⌘K·Ctrl+K: 어디서나 찾기 창(터미널 안 Ctrl+K 는 셸 것)
   useEffect(() => {
@@ -501,7 +522,7 @@ export function App() {
         />
       )}
       <CommandPalette open={palette} items={paletteItems} onClose={() => setPalette(false)} onAction={onPaletteAction} />
-      <ChatSheetHost />
+      <ChatSheetHost signal={chatSignal} googleBroken={googleReconnect} agentMissing={agentMissing} onChanged={loadThreads} onApprovalChange={loadPending} onError={handleError} />
     </>
   );
 }

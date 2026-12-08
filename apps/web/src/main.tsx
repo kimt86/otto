@@ -11,6 +11,8 @@ import "@fontsource/gowun-batang/700.css";
 import "./styles.css";
 import "./color-themes.css";
 import "./ui/ui.css";
+// OTTO 대화 시트·대화 부품 모양(모모 momo.css — U18)
+import "./otto.css";
 // 뒤 단위(U17·U18·U19…)가 자기 화면의 css 를 여기 더한다.
 
 registerSW({ immediate: true });

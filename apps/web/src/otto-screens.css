@@ -1,0 +1,447 @@
+/* OTTO 화면 셋(2026-11-01 앱 틀 다시 A5·A6·A7 — research/2026-11-01-앱-틀-다시/기준.md, 시안 MomoHome·MomoNews·MomoChat).
+   소식 카드(news-feed.tsx) · 대화 오른쪽 「이 대화」 칸(side-conversation.tsx). 새 대화 첫 화면은 2026-11-12 홈(home-view.tsx · home.css)과 합쳤다.
+   색은 styles.css 토큰만(다크는 토큰이 바꾼다). 폰(<900px)은 16px 여백·누르는 곳 44px. */
+
+/* ── 소식 ─────────────────────────────────── */
+.news {
+  grid-row: conv-start / composer-end;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+}
+.news > .conversation {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.news__bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.news__filters {
+  display: flex;
+  gap: 6px;
+}
+.news__filter {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+.news__filter:hover {
+  color: var(--text);
+}
+.news__filter--on {
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 600;
+}
+.news__filter--on:hover {
+  color: var(--surface);
+}
+.news__filter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.news__bar-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.news__scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 18px 16px calc(18px + var(--safe-b));
+}
+.news__col {
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.news__reporting {
+  padding: 4px 2px;
+}
+.news__loading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.news__skel {
+  height: 120px;
+  border-radius: var(--r-xl);
+}
+.news__day {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.news__dayname {
+  margin: 6px 0 0;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  color: var(--text-3);
+}
+.news__col > .older.ui-btn {
+  align-self: center;
+}
+/* 보고 카드 */
+.news-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  min-width: 0;
+}
+.news-card--error {
+  border-color: color-mix(in srgb, var(--red) 40%, var(--border));
+}
+.news-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--fs-2xs);
+  color: var(--text-2);
+  min-width: 0;
+}
+.news-card__src {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  overflow: hidden;
+}
+.news-card__src .sname {
+  min-width: 0;
+}
+.news-card__src .sname__ws {
+  color: var(--text);
+  font-weight: 600;
+}
+/* 종류, 시각 — 메타는 쉼표로 잇는다(12-04 5단위; 예전엔 가운데 점) */
+.news-card__kindtext:has(+ .news-card__time)::after {
+  content: ",";
+}
+.news-card__kindtext + .news-card__time {
+  margin-left: -4px;
+}
+.news-card__title {
+  margin: 0;
+  font-size: var(--fs-drop);
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.news-card__points {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-input);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.news-card__para {
+  margin: 0;
+  font-size: var(--fs-input);
+  line-height: 1.7;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.news-card__body > .msg {
+  max-width: none;
+  /* 카드가 이미 「보고」를 말한다 — 왼쪽 강조 띠는 뺀다(6단위: 카드 안 글도 대화 말풍선 부품) */
+  border-left: 0;
+  padding-left: 0;
+}
+/* 흰 카드 위 말풍선: 한 단계 어두운 면이라야 말풍선으로 보인다(들은 것 근거 말풍선과 같은 값) */
+.news-card__body .ccs-bubble {
+  background: var(--surface-2);
+}
+.news-card__body {
+  margin-top: 4px;
+}
+/* 브리핑은 제 틀이 있다 — 말풍선 면을 겹치지 않는다 */
+.news-card__body .ccs-bubble:has(> .mo-brief) {
+  padding: 0;
+  background: none;
+}
+.news-card__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -8px -6px;
+}
+.news-card__more {
+  margin-left: auto;
+}
+/* 맨 위 「바로 해야 할 것」 가로 카드 */
+.news-wait2 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.news-wait2__row {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+.news-wait2__card {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.news-wait2__card--amber {
+  border-color: color-mix(in srgb, var(--amber) 30%, var(--border));
+  background: color-mix(in srgb, var(--amber-soft) 55%, var(--surface));
+}
+.news-wait2__card--red {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--border));
+  background: color-mix(in srgb, var(--red-soft) 55%, var(--surface));
+}
+.news-wait2__card:hover {
+  border-color: var(--border-strong);
+}
+.news-wait2__card:focus-visible,
+.news-wait2__more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.news-wait2__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+}
+.news-wait2__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.news-wait2__title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.news-wait2__sub {
+  font-size: var(--fs-2xs);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.news-wait2__more {
+  flex: none;
+  align-self: stretch;
+  padding: 0 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.news-wait2__more:hover {
+  color: var(--text);
+  border-color: var(--text-3);
+}
+.news-wait2 .news-wait {
+  max-width: none;
+}
+@media (max-width: 899px) {
+  .news__bar {
+    padding: 8px 16px;
+  }
+  .news__filter {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+  .news__bar-end .ui-btn {
+    min-height: 44px;
+  }
+  .news-wait2__row {
+    flex-direction: column;
+  }
+  .news-wait2__card {
+    min-height: 44px;
+  }
+  .news-wait2__more {
+    min-height: 44px;
+  }
+  .news-card {
+    padding: 14px 16px;
+  }
+  .news-card__acts .ui-btn {
+    min-height: 44px;
+  }
+}
+
+/* ── 대화 + 오른쪽 「이 대화」 칸 ─────────────── */
+.conv-wrap {
+  grid-row: conv-start / composer-end;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* 대화 · 입력창 위 결정할 것 카드(.ccs-dock — 없으면 0) · 입력창 */
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  min-height: 0;
+}
+.conv-wrap > .ccs-dock {
+  grid-row: 2;
+}
+.conv-wrap > .conversation {
+  grid-row: 1;
+  grid-column: 1;
+  min-height: 0;
+}
+.conv-wrap > .composer {
+  grid-row: 3;
+  grid-column: 1;
+}
+.conv-side {
+  display: none;
+}
+@media (min-width: 900px) {
+  .conv-wrap--side {
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+  .conv-wrap--side > .conv-side {
+    grid-row: 1 / 4;
+    grid-column: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 16px;
+    border-left: 1px solid var(--border);
+    background: var(--bg);
+  }
+}
+.conv-side__title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.conv-side__box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+/* 결정할 것: 승인 카드(compact)가 제 테두리를 가지므로 바깥 상자 없이, 카드 테두리를 주 색으로 */
+.conv-side__box--decide {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.conv-side__box--decide .apc {
+  border: 1.5px solid var(--accent);
+}
+.conv-side__label {
+  font-size: var(--fs-tiny);
+  font-weight: 700;
+  color: var(--text-3);
+}
+.conv-side__label--decide {
+  color: var(--accent-ink);
+}
+.conv-side__box .apc {
+  margin: 0;
+}
+.conv-side__made {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conv-side__made-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+a.conv-side__made-row:hover {
+  background: var(--surface-2);
+  color: var(--accent-ink);
+}
+.conv-side__made-icon {
+  flex: none;
+  color: var(--text-3);
+}
+.conv-side__made-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.conv-side__made-title {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conv-side__made-kind {
+  font-size: var(--fs-tiny);
+  color: var(--text-3);
+}
+.conv-side__made-go {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+}

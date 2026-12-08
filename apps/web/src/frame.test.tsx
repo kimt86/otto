@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Thread } from "./api.ts";
 import { Frame, TabScreen, type FrameProps } from "./App.tsx";
-import { askContext, CHAT_SHEET_EVENT, ChatSheetBody, hasAskBar, onChatSheet, openChatSheet, sendAsk, type ChatSheetOpen } from "./ask-bar.tsx";
+import { askContext, CHAT_SHEET_EVENT, hasAskBar, onChatSheet, openChatSheet, openThreadSheet, sendAsk, type ChatSheetOpen } from "./ask-bar.tsx";
 import type { SpaceBadges } from "./badges.ts";
 import { CommandPalette, isPaletteKey, paletteAfterKey } from "./command-palette.tsx";
 import { parseHash, TABS, type Route } from "./nav.ts";
@@ -166,10 +166,12 @@ describe("모든 탭 아래 입력칸 — 보내면 대화 시트 열림 이벤�
     expect(CHAT_SHEET_EVENT).toBe("otto:chat-sheet");
     expect((raw as unknown as CustomEvent<ChatSheetOpen>).detail).toEqual({ threadId: "t-1", context: { tab: "plan", screen: "plan" } });
   });
-  it("시트 빈 틀은 보낸 글과 맥락을 단다(안은 U18)", () => {
-    const h = renderToStaticMarkup(<ChatSheetBody d={{ text: "안녕", context: { tab: "today", screen: "today" } }} />);
-    expect(h).toContain('data-tab="today" data-screen="today"');
-    expect(h).toContain("안녕");
+  it("지난 대화 하나 열기(승인 카드 「이 요청이 나온 대화 보기」): 맥락은 지금 주소의 화면 — 시트 안은 chat-sheet.test(U18)", () => {
+    const target = new EventTarget();
+    const got: ChatSheetOpen[] = [];
+    onChatSheet((d) => got.push(d), target);
+    openThreadSheet("t-9", "#/records/meal", target);
+    expect(got).toEqual([{ threadId: "t-9", context: { tab: "records", screen: "records/meal" } }]);
   });
 });
 
