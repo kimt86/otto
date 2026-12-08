@@ -54,6 +54,13 @@ export const commandsModule: OttoModule = {
     }
     const svc = new CommandService({ repo: ctx.repo, approvals, notify: ctx.notify, bus: ctx.bus, tools: () => services.get("agent")?.tools, now: ctx.now, log: ctx.log });
     services.provide("commands", svc);
+    // 확인 카드로 간 명령의 결과 되비치기: 승인·거절·만료·실행 결과가 나면 command_runs(asked)를 done/failed 로 옮긴다
+    ctx.bus.subscribe((e) => {
+      if (e.type !== "approval.updated") return;
+      const id = (e.data as { approvalId?: unknown } | null)?.approvalId;
+      if (typeof id !== "string") return;
+      svc.reflectApproval(id).catch((err: unknown) => ctx.log(`명령 결과 되비치기 실패(${id}): ${err instanceof Error ? err.message : String(err)}`));
+    });
     // 안경 HUD 한 줄: 알림 엔진 → 안경 서비스 알림 입구(U14b). 안경 서비스가 없는 core(시험)면 푸시만
     const g2 = services.get("g2");
     if (g2) ctx.notify.setGlass({ notice: (text, key) => g2.notice(text, key) });
