@@ -902,6 +902,56 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX custom_rows_line ON custom_rows(source_line_id);
   CREATE UNIQUE INDEX custom_rows_ext ON custom_rows(app_id, ext_id) WHERE ext_id IS NOT NULL;
   `,
+  // v31 — OTTO 기록 core 3(U24, vault/service.ts·photos/store.ts): 비밀 보관함(O-16 — 값은 암호문만)·사진 메타.
+  //   vault_items: 값(그리고 계정·메모)은 AES-256-GCM 암호문(ciphertext·iv·tag)과 열쇠 판(key_version)만. 열쇠는 Keychain otto-vault-key.
+  //     평문으로 남는 칸은 title(서비스 이름)·kind·tags·date 뿐 — 목록·찾기에 쓰는 것. 값·계정·메모는 암호문 JSON 안.
+  //   rec_photos: 파일은 data/photos/YYYY/MM/<sha256>.<ext>(path 는 photos 아래 상대 경로), 같은 해시는 한 줄·한 파일(sha256 UNIQUE).
+  //     붙은 기록은 record_kind(기록 앱 이름 — ledger 등)·record_id. 기록을 지워도 사진은 남는다(외래 키 없음 — 앱마다 표가 달라서).
+  //   공통 칸 source_line_id·ext_id 는 U22 rec_* 와 같은 규칙(ext_id 는 부분 UNIQUE, 빈 글자는 저장소가 NULL 로).
+  // 되돌리기: DROP TABLE vault_items; DROP TABLE rec_photos; PRAGMA user_version = 30;
+  //          (옛 core 는 이 표를 모른 채 그대로 돈다. 지우기 전에 data/photos 와 보관함을 내보낼 것 — 보관함 암호문은 열쇠 없이 못 연다)
+  `
+  CREATE TABLE vault_items (
+    id             INTEGER PRIMARY KEY,
+    title          TEXT NOT NULL,
+    kind           TEXT NOT NULL DEFAULT 'password' CHECK (kind IN ('password', 'pin', 'card', 'bank', 'key', 'note', 'other')),
+    tags           TEXT NOT NULL DEFAULT '[]',
+    date           TEXT,
+    ciphertext     BLOB NOT NULL,
+    iv             BLOB NOT NULL,
+    tag            BLOB NOT NULL,
+    key_version    INTEGER NOT NULL,
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX vault_items_line ON vault_items(source_line_id);
+  CREATE UNIQUE INDEX vault_items_ext ON vault_items(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE rec_photos (
+    id             INTEGER PRIMARY KEY,
+    path           TEXT NOT NULL UNIQUE,
+    sha256         TEXT NOT NULL UNIQUE,
+    ext            TEXT NOT NULL,
+    bytes          INTEGER NOT NULL,
+    taken_at       TEXT,
+    width          INTEGER,
+    height         INTEGER,
+    caption        TEXT NOT NULL DEFAULT '',
+    record_kind    TEXT,
+    record_id      INTEGER,
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    CHECK ((record_kind IS NULL) = (record_id IS NULL))
+  );
+  CREATE INDEX rec_photos_record ON rec_photos(record_kind, record_id);
+  CREATE INDEX rec_photos_taken ON rec_photos(taken_at);
+  CREATE INDEX rec_photos_line ON rec_photos(source_line_id);
+  CREATE UNIQUE INDEX rec_photos_ext ON rec_photos(ext_id) WHERE ext_id IS NOT NULL;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

@@ -10,10 +10,12 @@ import { customAppsModule } from "./custom-apps.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
 import { projectsModule } from "./projects.ts";
+import { photosModule } from "./photos.ts";
 import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
 import { todosModule } from "./todos.ts";
+import { vaultModule } from "./vault.ts";
 import { workoutModule } from "./workout.ts";
 
 export const MODULES: OttoModule[] = [
@@ -44,4 +46,8 @@ export const MODULES: OttoModule[] = [
   // 기록 core 2(U23) — 운동(레지스트리에 더함·세트·주 횟수·/ingest/health)과 직접 만드는 앱. records 서비스를 쓰므로 그 뒤
   workoutModule,
   customAppsModule,
+  // 기록 core 3(U24) — 비밀 보관함(암호문만, 열쇠 Keychain otto-vault-key)·도구 묶음 vault. records(한 줄)·agent(도구) 뒤
+  vaultModule,
+  // 기록 core 3(U24) — 사진 data/photos·rec_photos·/api/photos. 기록에 붙이기가 records 서비스를 쓰므로 records 뒤
+  photosModule,
 ];
