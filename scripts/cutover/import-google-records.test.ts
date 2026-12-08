@@ -3,11 +3,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../../apps/core/src/db/db.ts";
 import { fakeDoc, fakeGoogle, headerRow, rangeFor, type FakeFile, type FakeGoogle } from "./google-records/fake-google.ts";
-import { main, realDeps } from "./import-google-records.mjs";
+import { copyNanalogKeys, MOMO_NAMES } from "./copy-nanalog-keys.mjs";
+import { googleSource } from "./google-records/source.ts";
+import { main, NANALOG_SECRET_NAMES, realDeps } from "./import-google-records.mjs";
 import { isoToSerial } from "./nanalog-read/ledger/ledger.ts";
 import { docUrl } from "./nanalog-read/store/schema.ts";
 
@@ -363,5 +366,64 @@ describe("고르기·옵션", () => {
     r.close();
     expect(names).toEqual(["물 마시기", "물 마시기(2)"]);
     expect(counts(dbPath).custom_rows).toBe(2);
+  });
+});
+
+describe("나날로그 열쇠(표시는 나날로그 OAuth 클라이언트로만 보인다)", () => {
+  it("실제 연결은 OTTO 본 연결이 아니라 나날로그 전용 Keychain 이름을 쓴다", () => {
+    expect(NANALOG_SECRET_NAMES).toEqual({ client: "otto-nanalog-oauth-client", grant: "otto-nanalog-oauth-grant" });
+  });
+
+  it("가져올 파일이 하나도 안 보이면(빈 가짜 Google) 열쇠 안내와 함께 실패하고, --apply 는 DB 를 건드리기 전에 거절한다", async () => {
+    google = fakeGoogle([]);
+    const before = sha(dbPath);
+    await expect(run([])).rejects.toThrow(/나날로그 OAuth 클라이언트.*otto-nanalog-oauth-client/);
+    await expect(run(["--apply"])).rejects.toThrow(/하나도 안 보여요/);
+    expect(sha(dbPath)).toBe(before);
+    expect(google.calls.every((c) => c.url.startsWith("https://www.googleapis.com/drive/v3/files?"))).toBe(true);
+    expect(lines).toEqual([]);
+  });
+
+  it("할 일 시트만 보여도 가져올 파일이 없으면 실패, --only 로 고른 앱의 파일이 없을 때도 실패", async () => {
+    google = fakeGoogle(nanalogFiles().files.filter((f) => f.prop === "todo"));
+    await expect(run(["--apply"])).rejects.toThrow(/하나도 안 보여요/);
+    google = fakeGoogle(nanalogFiles().files.filter((f) => f.prop !== "memo"));
+    await expect(run(["--apply", "--only", "memo"])).rejects.toThrow(/앱: 메모/);
+    expect(counts(dbPath).rec_ledger).toBe(0);
+  });
+
+  it("CLI 로 돌리면 0 이 아닌 종료 코드 — 실패 글이 stderr 로(진짜 실행 길, Keychain 없이: 쓰지 않을 --db 와 모르는 앱)", async () => {
+    // 실제 Google·Keychain 을 부르지 않으려고 인자 단계에서 실패하는 길만 본다. 빈 Google 실패는 위 시험이 main 으로 본다.
+    const { spawnSync } = await import("node:child_process");
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL("./import-google-records.mjs", import.meta.url)), "--only", "nope"], { encoding: "utf8" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/가져오기 실패: 모르는 앱/);
+  });
+
+  it("모모 나날로그 열쇠를 OTTO 이름으로 옮긴다 — 값 그대로, 있으면 --force 없이는 덮지 않음, 모모에 없으면 missing", async () => {
+    const store = (init: Record<string, string>) => {
+      const m = new Map(Object.entries(init));
+      return { m, get: async (k: string) => m.get(k), set: async (k: string, v: string) => void m.set(k, v) };
+    };
+    const momo = store({ [MOMO_NAMES.client]: '{"id":"fake.apps.googleusercontent.com","secret":"fake"}', [MOMO_NAMES.grant]: '{"refreshToken":"fake-refresh"}' });
+    const otto = store({ [NANALOG_SECRET_NAMES.grant]: '{"refreshToken":"old"}' });
+    expect(await copyNanalogKeys(momo, otto)).toEqual({ client: "copied", grant: "kept" });
+    expect(otto.m.get(NANALOG_SECRET_NAMES.client)).toBe(momo.m.get(MOMO_NAMES.client));
+    expect(otto.m.get(NANALOG_SECRET_NAMES.grant)).toBe('{"refreshToken":"old"}');
+    expect(await copyNanalogKeys(momo, otto, { force: true })).toEqual({ client: "copied", grant: "copied" });
+    expect(otto.m.get(NANALOG_SECRET_NAMES.grant)).toBe('{"refreshToken":"fake-refresh"}');
+    expect(await copyNanalogKeys(store({}), store({}))).toEqual({ client: "missing", grant: "missing" });
+    expect([...momo.m.keys()].sort()).toEqual([MOMO_NAMES.client, MOMO_NAMES.grant].sort()); // 모모 쪽은 그대로
+  });
+});
+
+describe("드라이브 찾기 쪽 나누기", () => {
+  it("nextPageToken 을 따라 끝까지 읽는다(말없이 잘리지 않음)", async () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({ id: `spec-${i}`, name: `앱 ${i}.json`, prop: "app-spec" }));
+    const g = fakeGoogle(many, {}, { drivePageSize: 2 });
+    const found = await googleSource(g.api).findByProp("app-spec");
+    expect(found.map((f) => f.id)).toEqual(many.map((f) => f.id));
+    expect(g.calls.length).toBe(3);
+    expect(new URL(g.calls[1]!.url).searchParams.get("pageToken")).toBe("2");
   });
 });

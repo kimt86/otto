@@ -28,6 +28,41 @@ export const ACTOR = "import";
 export const IMPORT_APPS = ["ledger", "diary", "calendar", "workout", "meal", "reading", "travel", "memo", "custom"] as const;
 export type ImportApp = (typeof IMPORT_APPS)[number];
 
+/** 앱마다 찾는 나날로그 표시(appProperties nanalog=…) — 직접 만드는 앱은 정의서 표시 */
+export const APP_PROPS: Record<ImportApp, string> = {
+  ledger: "ledger",
+  diary: "diary",
+  calendar: "calendar",
+  workout: "workout",
+  meal: "meal",
+  reading: "reading",
+  travel: "travel",
+  memo: "memo",
+  custom: "app-spec",
+};
+
+/** 가져올 파일이 하나도 안 보일 때 안내 — 모모 함정(nanalog.ts 머리): 표시는 그것을 붙인 OAuth 클라이언트로만 보인다 */
+export const NO_FILES_HINT =
+  "나날로그 파일 표시(appProperties)는 그것을 붙인 나날로그 OAuth 클라이언트(나날로그 GCP 프로젝트)로만 보여요 — " +
+  "Keychain otto-nanalog-oauth-client·otto-nanalog-oauth-grant 열쇠가 나날로그 클라이언트의 것인지 확인하세요" +
+  "(넣는 법: node scripts/cutover/copy-nanalog-keys.mjs, docs/open-items.md U47).";
+
+export class NoNanalogFilesError extends Error {
+  override name = "NoNanalogFilesError";
+}
+
+/**
+ * 쓰기 전 확인: 고른 앱의 나날로그 파일이 하나라도 보이는가. 하나도 없으면 NoNanalogFilesError —
+ * 열쇠가 다른 GCP 프로젝트 것이면 모든 찾기가 빈 목록이라, 조용히 「0건」으로 끝내지 않는다.
+ */
+export async function assertFilesVisible(source: NanalogSource, only?: readonly ImportApp[]): Promise<number> {
+  const apps = only?.length ? only : IMPORT_APPS;
+  let n = 0;
+  for (const app of apps) n += (await source.findByProp(APP_PROPS[app])).length;
+  if (!n) throw new NoNanalogFilesError(`가져올 나날로그 파일이 하나도 안 보여요(앱: ${apps.map((a) => LABEL[a]).join("·")}). ${NO_FILES_HINT}`);
+  return n;
+}
+
 /** 이 스크립트가 건너뛰는 나날로그 파일 — 있으면 알리기만(값을 읽지 않는다) */
 export const SKIPPED_FILES: { prop: string; label: string; why: string }[] = [
   { prop: "todo", label: "할 일", why: "할 일은 U48 import-tasks.mjs 가 옮김" },
@@ -271,7 +306,7 @@ class Ctx {
   }
 
   async ledger(r: AppReport): Promise<void> {
-    const id = await this.file("ledger", r.label);
+    const id = await this.file(APP_PROPS.ledger, r.label);
     if (!id) return;
     const [txRows, accRows] = await this.source.batchGet(id, [`'${TX_SHEET}'!A2:G`, `'${ACCOUNT_SHEET}'!A2:D`]);
     const accounts = parseAccounts((accRows ?? []) as Cell[][]);
@@ -289,7 +324,7 @@ class Ctx {
   }
 
   async workout(r: AppReport): Promise<void> {
-    const id = await this.file("workout", r.label);
+    const id = await this.file(APP_PROPS.workout, r.label);
     if (!id) return;
     const ranges = [RUNS, BODY, WEIGHTS].map((t) => rangeOf(t));
     const [runVals, bodyVals, weightVals] = await this.source.batchGet(id, ranges);
@@ -374,7 +409,7 @@ class Ctx {
   // ── 직접 만드는 앱 ─────────────────────────────
 
   async customApps(r: AppReport): Promise<void> {
-    const files = await this.source.findByProp("app-spec");
+    const files = await this.source.findByProp(APP_PROPS.custom);
     if (!files.length) {
       this.report.files.push({ label: r.label, note: "만든 앱 정의서가 없음 — 건너뜀" });
       return;

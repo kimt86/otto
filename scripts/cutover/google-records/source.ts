@@ -31,6 +31,10 @@ export const DRIVE = "https://www.googleapis.com/drive/v3";
 export const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 export const DOCS = "https://docs.googleapis.com/v1/documents";
 
+/** 드라이브 찾기 한 쪽 크기와 따라갈 쪽 수 상한(1만 개 — 고장 난 토큰 되풀이 막기) */
+export const PAGE_SIZE = 100;
+const MAX_PAGES = 100;
+
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 const enc = encodeURIComponent;
 
@@ -38,8 +42,18 @@ export function googleSource(api: GoogleGetter): NanalogSource {
   return {
     async findByProp(prop) {
       const q = `appProperties has { key='nanalog' and value='${esc(prop)}' } and trashed = false`;
-      const r = await api.get<{ files?: DriveFile[] }>(`${DRIVE}/files`, { query: { q, fields: "files(id,name)", orderBy: "createdTime", pageSize: 100 } });
-      return r?.files ?? [];
+      // 한 쪽 100개 — 넘으면(직접 만드는 앱 정의서가 많을 때) nextPageToken 을 따라 끝까지 읽는다. 말없이 잘리지 않게.
+      const out: DriveFile[] = [];
+      let pageToken: string | undefined;
+      for (let page = 0; ; page++) {
+        if (page >= MAX_PAGES) throw new Error(`드라이브 찾기(nanalog=${prop})가 ${MAX_PAGES}쪽을 넘음 — 멈춤`);
+        const r = await api.get<{ files?: DriveFile[]; nextPageToken?: string }>(`${DRIVE}/files`, {
+          query: { q, fields: "nextPageToken,files(id,name)", orderBy: "createdTime", pageSize: PAGE_SIZE, pageToken },
+        });
+        out.push(...(r?.files ?? []));
+        pageToken = r?.nextPageToken || undefined;
+        if (!pageToken) return out;
+      }
     },
     async batchGet(fileId, ranges) {
       if (!ranges.length) return [];

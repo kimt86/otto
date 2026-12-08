@@ -25,7 +25,8 @@ export interface FakeGoogle {
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-export function fakeGoogle(files: FakeFile[], docs: Record<string, unknown> = {}): FakeGoogle {
+/** opts.drivePageSize: 드라이브 찾기 한 쪽 크기를 더 작게(쪽 나누기 시험) */
+export function fakeGoogle(files: FakeFile[], docs: Record<string, unknown> = {}, opts: { drivePageSize?: number } = {}): FakeGoogle {
   const calls: { method: string; url: string }[] = [];
   const docMap = new Map(Object.entries(docs));
   let tokens = 0;
@@ -44,7 +45,12 @@ export function fakeGoogle(files: FakeFile[], docs: Record<string, unknown> = {}
     if (u.host === "www.googleapis.com" && u.pathname === "/drive/v3/files") {
       const m = /value='((?:[^'\\]|\\.)*)'/.exec(u.searchParams.get("q") ?? "");
       const prop = m?.[1]?.replace(/\\(.)/g, "$1");
-      return json(200, { files: files.filter((f) => f.prop === prop).map((f) => ({ id: f.id, name: f.name })) });
+      const all = files.filter((f) => f.prop === prop).map((f) => ({ id: f.id, name: f.name }));
+      // 쪽 나누기: pageSize 만큼씩, 다음 쪽은 nextPageToken(=시작 자리)
+      const size = Math.min(Number(u.searchParams.get("pageSize") ?? 100) || 100, opts.drivePageSize ?? Infinity);
+      const start = Number(u.searchParams.get("pageToken") ?? 0);
+      const next = start + size < all.length ? String(start + size) : undefined;
+      return json(200, { files: all.slice(start, start + size), ...(next ? { nextPageToken: next } : {}) });
     }
     const media = /^\/drive\/v3\/files\/([^/]+)$/.exec(u.pathname);
     if (u.host === "www.googleapis.com" && media && u.searchParams.get("alt") === "media") {

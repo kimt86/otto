@@ -11,3 +11,6 @@ export function parseArgs(argv: string[]): Args;
 export function defaultDbPath(env?: Record<string, string | undefined>): string;
 export const realDeps: { api(): Promise<GoogleGetter> };
 export function main(argv: string[], deps?: { api?: () => Promise<GoogleGetter> | GoogleGetter; log?: (line: string) => void }): Promise<ImportReport>;
+/** 나날로그 전용 Keychain 이름(OTTO 본 연결 otto-google-oauth-* 와 다름) */
+export const NANALOG_SECRET_NAMES: { client: string; grant: string };
+export const NANALOG_SCOPES: string[];
