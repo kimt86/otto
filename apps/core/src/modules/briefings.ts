@@ -3,13 +3,15 @@
 //  - /api/otto/briefing(「바로 한 번」, U04 BriefingPort)에 잇고,
 //  - /api/briefings(제안 누르기)를 붙인다.
 // 재료 출처(todos·plan·google·projects·cc·candidates·records·알림 엔진)는 부를 때 찾는다 — 없으면 그 칸만 빈다.
+// 일정은 Google + 기록 캘린더(rec_calendar) 오늘 번을 시작 순으로 합친다(G2-1 dayEventLines).
 // 글쓴이는 agent 서비스가 있으면 코치 턴(CoachTurnWriter), 없으면 규칙 글. 런타임은 처음 쓸 때 만든다(setup 에서 agent.core() 금지 — NOTES).
 // rhythm 모듈 뒤에 등록한다(setup 에서 rhythm 서비스에 제공자를 넣음).
 import { sessionDisplayName } from "@otto/shared";
-import type { CalendarEvent } from "@otto/connector-google";
 import { briefingRoutes } from "../api/briefings.ts";
 import type { OttoModule } from "../core.ts";
+import type { CalItem } from "../calendar-pick.ts";
 import { KST_MS } from "../notify/policy.ts";
+import { byStart, recordCalItems, recordEventRows, type RecordCalItem } from "../records/calendar-items.ts";
 import { BriefingService, type EventLine } from "../rhythm/briefing.ts";
 import { CoachTurnWriter } from "../rhythm/coach-writer.ts";
 
@@ -28,10 +30,43 @@ export function kstHhmm(t: { date?: string | null | undefined; dateTime?: string
   return new Date(ms + KST_MS).toISOString().slice(11, 16);
 }
 
-export function eventLines(items: CalendarEvent[]): EventLine[] {
+export function eventLines(items: CalItem[]): EventLine[] {
   return items
     .filter((e) => e.status !== "cancelled")
     .map((e) => ({ start: kstHhmm(e.start), end: kstHhmm(e.end), title: (e.summary ?? "").trim() || "(제목 없음)" }));
+}
+
+/** 그날(한국) 0시~다음 날 0시 */
+const dayRange = (day: string) => {
+  const from = Date.parse(`${day}T00:00:00+09:00`);
+  return { from: new Date(from).toISOString(), to: new Date(from + 86_400_000).toISOString() };
+};
+
+/**
+ * 아침 브리핑 일정(G2-1): Google 그날 일정 + 기록 캘린더 그날 번(records/calendar-items — 오늘 탭과 같은 펼침)을 시작 순으로.
+ * Google 이 없거나 못 읽어도 기록 일정이 있으면 그 목록. 둘 다 없을 때만 Google 오류를 그대로 던진다(→ 「일정을 못 읽었어요」),
+ * Google 을 읽었는데 둘 다 비면 빈 목록(→ 「오늘 일정이 없어요」).
+ */
+export async function dayEventLines(
+  day: string,
+  src: { google: ((timeMin: string, timeMax: string, max: number) => Promise<CalItem[]>) | null; records: (day: string) => RecordCalItem[] },
+): Promise<EventLine[]> {
+  let records: RecordCalItem[] = [];
+  try {
+    records = src.records(day);
+  } catch {
+    records = [];
+  }
+  let google: CalItem[];
+  try {
+    if (!src.google) throw new Error("Google 연결 없음");
+    const { from, to } = dayRange(day);
+    google = await src.google(from, to, 20);
+  } catch (e) {
+    if (!records.length) throw e;
+    google = [];
+  }
+  return eventLines(byStart<CalItem>([...google, ...records]));
 }
 
 export function createBriefingsModule(): OttoModule {
@@ -42,19 +77,16 @@ export function createBriefingsModule(): OttoModule {
       const { services, repo } = ctx;
       const rhythm = services.get("rhythm");
       if (!rhythm) throw new Error("briefings 모듈은 rhythm 모듈 뒤에 와야 한다");
-      const google = () => services.get("google");
+      const googleEvents = () => {
+        const g = services.get("google");
+        return g ? (a: string, b: string, max: number) => g.events(a, b, max) : null;
+      };
       svc = new BriefingService({
         repo,
         now: ctx.now,
         todos: () => services.get("todos"),
         goals: () => services.get("plan"),
-        events: async (day) => {
-          const g = google();
-          if (!g) throw new Error("Google 연결 없음");
-          const from = `${day}T00:00:00+09:00`;
-          const to = new Date(Date.parse(from) + 86_400_000).toISOString();
-          return eventLines(await g.events(new Date(Date.parse(from)).toISOString(), to, 20));
-        },
+        events: (day) => dayEventLines(day, { google: googleEvents(), records: (d) => recordCalItems(recordEventRows(services, d), d) }),
         myTurn: () => {
           const p = services.get("projects");
           if (!p) return [];

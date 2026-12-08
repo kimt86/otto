@@ -4,6 +4,7 @@
 import { todayRoutes } from "../api/today.ts";
 import type { OttoModule } from "../core.ts";
 import { kstDay } from "../notify/policy.ts";
+import { recordEventRows } from "../records/calendar-items.ts";
 import { TodayService } from "../today/service.ts";
 
 declare module "../core.ts" {
@@ -37,12 +38,8 @@ export function createTodayModule(o: { timeoutMs?: number } = {}): OttoModule {
           if (!g) throw new Error("Google 연결 없음");
           return g.events(from, to, max);
         },
-        // 기록 캘린더(rec_calendar): 시작일이 오늘 이하인 줄(최근 5000) — 반복·기간 펼침은 TodayService(G1-2)
-        recordEvents: (day) => {
-          const r = services.get("records");
-          if (!r || !services.get("records.registry")?.get("calendar")) return [];
-          return r.list("calendar", { to: day, limit: 5000 });
-        },
+        // 기록 캘린더(rec_calendar): 시작일이 오늘 이하인 줄(최근 5000) — 펼침은 records/calendar-items.ts(G1-2·G2-1 한 곳)
+        recordEvents: (day) => recordEventRows(services, day),
         g2: () => {
           const g = services.get("g2");
           if (!g) throw new Error("안경 서비스 없음");
