@@ -71,6 +71,8 @@ export function createBriefingsModule(): OttoModule {
         candidates: () => services.get("candidates"),
         gaps: (day) => services.get("records")?.gaps(day) ?? [],
         deferred: (day) => ctx.notify.deferredFor(day),
+        // 돌아보기 자리(U32) — reviews 모듈이 뒤에 붙으므로 부를 때 찾는다
+        review: (day, which) => services.get("reviews")?.slotFor(day, which) ?? null,
         // 열쇠가 없으면 코치 턴을 열지 않는다(규칙 글) — 시험·열쇠 없는 core 가 SDK 프로세스를 띄우지 않게
         writer: services.get("agent") && ctx.cfg.claudeOauthToken
           ? new CoachTurnWriter({

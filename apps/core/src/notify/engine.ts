@@ -37,6 +37,8 @@ export interface NotifyInput {
   actions?: PushAction[];
   /** 안경 HUD 한 줄(U29 — kind command). 바로 보낼 때만 안경 알림 입구(setGlass)로 나간다 */
   glass?: string;
+  /** 이때 보낸다(예약 — U32 일정 전 준비: 일정 10분 전). 지났거나 없으면 바로. 조용 시간 판단도 이 시각으로 */
+  at?: number;
 }
 
 /** 안경 알림 입구(U14b 안경 서비스 — U29 가 command 결과 한 줄을 보낸다) */
@@ -173,14 +175,14 @@ export class NotificationEngine {
     const now = this.now();
     const s = readRhythm(this.repo);
     const day = kstDay(now);
-    let deliverAt = now;
+    let deliverAt = input.at !== undefined && Number.isFinite(input.at) ? Math.max(now, input.at) : now;
     let capped = false;
     let deferredTo: string | null = null;
     if (CAPPED_KINDS.has(input.kind) && this.cappedCount(day) >= s.suggestCap) {
       capped = true;
       // 그날 저녁 정리로 — 이미 나갔으면 다음 날 정리로
       deferredTo = this.repo.getKv(firedKey("wrap")) === day ? addDays(day, 1) : day;
-    } else if (!input.live && !QUIET_EXEMPT.has(input.kind) && isQuiet(now, s)) deliverAt = quietEnd(now, s);
+    } else if (!input.live && !QUIET_EXEMPT.has(input.kind) && isQuiet(deliverAt, s)) deliverAt = quietEnd(deliverAt, s);
     const iso = new Date(now).toISOString();
     let id: number;
     try {

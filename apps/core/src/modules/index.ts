@@ -22,6 +22,7 @@ import { planModule } from "./plan.ts";
 import { recordLinesModule } from "./record-lines.ts";
 import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
+import { reviewsModule } from "./reviews.ts";
 import { rhythmModule } from "./rhythm.ts";
 import { talksModule } from "./talks.ts";
 import { todosModule } from "./todos.ts";
@@ -80,6 +81,9 @@ export const MODULES: OttoModule[] = [
   rhythmModule,
   // 아침 브리핑·정리(U31) — rhythm 스케줄러의 초안 제공자를 바꾸고 /api/otto/briefing(바로 한 번)에 이으므로 rhythm 뒤. 재료 서비스는 부를 때 찾는다
   briefingsModule,
+  // 리듬 2(U32) — 주 중반 점검(스케줄러 초안 제공자를 감쌈)·일정 전 준비(스케줄러 한 차례 일)·주/월 돌아보기(/api/plan/reviews).
+  // rhythm·briefings(앞 제공자)·plan 뒤. google·agent(기억) 서비스는 부를 때 찾는다
+  reviewsModule,
   // 프로젝트에 시키기(U42a) — projects·cc·aside 서비스를 잇기만 하므로 그 뒤. 모델은 요청이 올 때만(cc 상황 줄과 같은 light 모델)
   dispatchModule,
   // 「오토야」 말 명령(U29) — 기록 한 줄·프로젝트·할 일·Google 행동 선언(reversible·undo)과 알림 엔진·안경 서비스(HUD 한 줄)를 잇는다.

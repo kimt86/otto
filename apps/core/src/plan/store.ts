@@ -13,10 +13,12 @@ import type { EventBus } from "../events/bus.ts";
 import type { ProjectsService } from "../projects/service.ts";
 import type { RecordStore } from "../records/store.ts";
 import { suggestByWords } from "../todos/suggest.ts";
-import { checkMeasure, draftMeasure, explain, isCheck, MeasureError, SOURCES, type Draft, type Measure, type MeasureModel, type SourceDeps } from "./measure.ts";
+import { checkMeasure, draftMeasure, explain, isCheck, MeasureError, SOURCES, type Draft, type SourceId, type Measure, type MeasureModel, type SourceDeps } from "./measure.ts";
 import { isDay, LEVEL_LABEL, LEVELS, overlaps, PARENT_LEVEL, periodOf, today, type Level, type Period } from "./period.ts";
 
 export type GoalStatus = "active" | "done" | "carried" | "shrunk" | "dropped";
+/** 목표가 어디서 왔나(U32 돌아보기): null 직접 · carried 이어가기 · shrunk 줄이기 */
+export type GoalSource = "carried" | "shrunk";
 export const GOAL_STATUSES: GoalStatus[] = ["active", "done", "carried", "shrunk", "dropped"];
 /** 상한·목록에서 그 기간의 목표로 세는 상태(이어가기·줄이기·내려놓기로 끝난 것은 뺀다) */
 const LIVE: GoalStatus[] = ["active", "done"];
@@ -57,6 +59,10 @@ export interface Goal {
   createdAt: string;
   updatedAt: string;
   progress: Progress;
+  /** 돌아보기에서 이어 온 목표면 carried·shrunk(U32), 직접 만든 것은 null */
+  source: GoalSource | null;
+  /** 앞 기간 목표 id(이어가기·줄이기) */
+  fromId: string | null;
 }
 
 export interface CapState {
@@ -93,6 +99,8 @@ interface Row {
   sort: number;
   created_at: string;
   updated_at: string;
+  source?: GoalSource | null;
+  from_goal_id?: string | null;
 }
 
 export class PlanError extends Error {
@@ -197,6 +205,15 @@ export class PlanStore {
     return { db: this.db, records: this.d.records?.(), countPosts: this.d.countPosts?.() };
   }
 
+  /** 기록 하나를 그 기간에 센 값(돌아보기 U32 — 「한 것」·위 목표에 닿았나). 셀 수 없으면 null */
+  countSource(source: SourceId, period: Period): number | null {
+    try {
+      return SOURCES[source].count(this.sourceDeps(), period, { source, agg: "count", period: "week", target: 1 });
+    } catch {
+      return null;
+    }
+  }
+
   // ── 상한 ─────────────────────────────
 
   caps(): Record<Level, number> {
@@ -275,6 +292,8 @@ export class PlanStore {
       createdAt: r.created_at,
       updatedAt: r.updated_at,
       progress: this.progress({ ...r, measure }),
+      source: r.source ?? null,
+      fromId: r.from_goal_id ?? null,
     };
   }
 
@@ -341,7 +360,11 @@ export class PlanStore {
    * 만들기. 세는 법을 안 주면 초안(규칙 → 모델 → check)을 그대로 쓴다(화면은 초안을 먼저 확인받고 measure 를 준다 — U36).
    * 층은 준 것 → 문장의 층 말 → 주. 상한을 넘어도 만들고 overCap 으로 알린다.
    */
-  async create(input: unknown, actor = "me"): Promise<{ goal: Goal; cap: CapState; draft: Draft | null; suggested: string[] }> {
+  async create(
+    input: unknown,
+    actor = "me",
+    o: { source?: GoalSource; fromId?: string } = {},
+  ): Promise<{ goal: Goal; cap: CapState; draft: Draft | null; suggested: string[] }> {
     const f = check(CreateSchema, input);
     let draft: Draft | null = null;
     if (f.measure === undefined) draft = await this.draft(f.text, f.level);
@@ -353,11 +376,11 @@ export class PlanStore {
     const at = this.iso();
     this.db
       .prepare(
-        `INSERT INTO goals (id, level, period_start, period_end, text, parent_id, measure_json, status, sort, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+        `INSERT INTO goals (id, level, period_start, period_end, text, parent_id, measure_json, status, sort, created_at, updated_at, source, from_goal_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
       )
-      .run(id, level, period.start, period.end, f.text, f.parentId ?? null, JSON.stringify(measure), f.sort ?? 0, at, at);
-    this.repo.audit(actor, "plan.goal.create", `goal:${id}`, { level, measure: measure.source, parent: !!f.parentId });
+      .run(id, level, period.start, period.end, f.text, f.parentId ?? null, JSON.stringify(measure), f.sort ?? 0, at, at, o.source ?? null, o.fromId ?? null);
+    this.repo.audit(actor, "plan.goal.create", `goal:${id}`, { level, measure: measure.source, parent: !!f.parentId, ...(o.source ? { source: o.source } : {}) });
     const suggested = this.suggestForGoal(id);
     this.bus?.publish("plan.changed", { id, why: "create" });
     return { goal: this.get(id)!, cap: this.capState(level, period.start), draft, suggested };

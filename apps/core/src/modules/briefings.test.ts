@@ -228,14 +228,16 @@ describe("저녁 정리", () => {
   it("일요일 저녁 정리에 review 자리 플래그가 켜진다(말일이면 month)", async () => {
     const t = await make("2026-12-13T21:30:00"); // 일요일
     const sun = await t.svc.material("evening", "2026-12-13");
-    expect(sun.review).toEqual({ slot: true, week: true, month: false, draft: null });
+    // draft 는 U32 돌아보기 요약(그 주 돌아보기 줄)
+    expect(sun.review).toMatchObject({ slot: true, week: true, month: false, draft: { week: { level: "week", periodStart: "2026-12-07" } } });
+    expect((await t.svc.material("evening", "2026-12-08")).review.draft).toBeNull();
     expect((await t.svc.material("evening", "2026-12-31")).review).toMatchObject({ slot: true, week: false, month: true });
     expect((await t.svc.material("evening", "2026-12-08")).review.slot).toBe(false);
     t.svc.setWriter(null);
     expect((await t.svc.compose("evening", "2026-12-13")).body).toContain("이번 주 돌아보기 자리가 열려요.");
     // 일요일이면서 말일(2026-05-31)이면 둘 다
     const both = await t.svc.material("evening", "2026-05-31");
-    expect(both.review).toEqual({ slot: true, week: true, month: true, draft: null });
+    expect(both.review).toMatchObject({ slot: true, week: true, month: true, draft: { week: { periodStart: "2026-05-25" }, month: { periodStart: "2026-05-01" } } });
     expect(t.svc.rules(both).body).toContain("이번 주·이번 달 돌아보기 자리가 열려요.");
   });
 
