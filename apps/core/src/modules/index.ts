@@ -7,6 +7,7 @@ import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
 import { ccModule } from "./cc.ts";
 import { googleModule } from "./google.ts";
+import { retentionModule } from "./retention.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -20,4 +21,6 @@ export const MODULES: OttoModule[] = [
   accountsModule,
   // 들은 것 받아쓰기(U11) — 입력창 받아쓰기·로컬 whisper/qwen·소리 분류. 자식 프로세스·빌드는 background(OTTO_BACKGROUND=off 면 안 부름)
   asrModule,
+  // 들은 것 보관(U12) — 소리·자막·log.jsonl·DB 자막 보관 기한 정리. 타이머는 background(OTTO_BACKGROUND=off 면 안 돎), 기본 dry-run
+  retentionModule,
 ];

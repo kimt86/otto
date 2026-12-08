@@ -11,6 +11,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --workspace-concurrency=1 --if-present test",
     "check-secrets": "node scripts/check-secrets.mjs",
+    "g2:retention": "node --env-file-if-exists=.env apps/core/src/g2/retention-cli.ts",
     "relay:install": "node apps/relay/src/install.ts install",
     "relay:hooks": "node apps/relay/src/install.ts hooks",
     "relay:uninstall": "node apps/relay/src/install.ts uninstall"

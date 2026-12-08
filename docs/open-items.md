@@ -179,3 +179,10 @@
 - (고침) 근거 문서 · 옮긴 주석·apps/asr/README 가 가리키던 docs/DECISIONS.md D-14·worklog/…·g2/refine.ts 는 OTTO 에 없음 → 주석은 「모모 D-14」(근거만 이어받음)로 밝히고, README 는 OTTO 기준(g2/rolling.ts·captions.ts Engines.rolling·modules/asr.ts·포트 8808)으로 다시 씀. 「모모」→「OTTO」 바꾸기의 예외: 모모 결정·기록을 가리키는 곳은 「모모」 그대로.
 - OTTO_G2_VAD · .env.example 에 있으나 이 단위 코드 어디서도 읽지 않음(모모 main 의 vadMode·SileroModel.load 배선은 U14b g2/service·main 에서 옮김) · 지금은 설정해도 효과 없음, .env.example 줄에 같은 말을 주석으로 남김.
 - NOTES.md 줄 정리 · 50줄 상한을 맞추려고 「.gitignore secrets/ 가 apps/core/src/secrets/keychain.ts 를 git 에서 뺀 모모 함정」 줄을 지웠음 · 같은 내용이 .gitignore 의 /secrets/ 주석에 남아 있고 루트 전용 /secrets/ 로 이미 막아 둬서 NOTES 에서는 우선순위가 낮다고 봄.
+
+## U12(2026-12-08)
+- 보관 환경 변수 · 모모 MOMO_RETENTION_* 를 OTTO_RETENTION_AUDIO_DAYS·TRANSCRIPT_DAYS·DELETE 로, retention-cli 의 DB 는 dbPath(cfg)(data/otto.db) · 기본 dry-run·기한 7/30일은 모모와 같음(모모 NOTES 46행 — 파일 위치로 시각을 세지 않음).
+- 보관 정리 자리 · 모모 main.ts 의 타이머를 modules/retention.ts 로(시작 1분 뒤·6시간마다, background 라 OTTO_BACKGROUND=off 면 안 돎). 감사 로그 이름 g2.retention.deleted 는 모모와 같음.
+- retention.test 의 힌트 기록 기한(KEEP_MS·KEEP_SCORED_MS, suggestions 의존) 단언 둘은 빼고 U13 에서 되돌림. 나머지 시험은 그대로.
+- recap.test 는 g2/service 를 import 하므로 U14b 로 남김(순수 RecapTeller 시험도 같은 파일이라 같이). live-notes 는 모모 NOTES 24행대로 기본 끔(kv g2.liveNotes)을 그대로 이어받음 — 켜는 화면은 U14b 이후.
+- 시험에서 모모 자료 이름(kv momo.working·createdBy momo)은 그대로 둠(이어받기 때문). 시험 임시 폴더 이름만 otto-*.

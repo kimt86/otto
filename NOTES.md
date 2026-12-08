@@ -32,8 +32,6 @@
 - [2026-12-08] 비서(U04): 도구는 레지스트리(registerTools — read·direct·write, write 는 승인 서비스·정책을 거침)로만 붙이고 runtime.ts 는 cc·google·listen·projects·nanalog 를 import 하지 않는다(grep 시험). 코치 지시는 코치 자리 턴 머리 <coach>, 탭·화면은 <view> — apps/core/src/agent/runtime.ts·runtime.test.ts, modules/agent.ts
 - [2026-12-08] cc(U09): relay WebSocket 은 core relay 리스너에 cc 모듈 attach 로(RelayHub.attach), cc 도구는 레지스트리 묶음 claude_code(보내기·새 세션·이름 바꾸기 = write → 승인 카드, 사용자가 앱에서 직접 보낸 것은 카드 없이 감사 로그 me). 함정: hub.close 뒤 늦은 ws close 가 닫힌 DB 를 건드렸다 → close 가 연결 표를 먼저 비움 — apps/core/src/modules/cc.test.ts, docs/open-items.md U09
 
-## 기준값
-- [2026-12-08] 모모 크기(grep 셈): 소스 core 37,209·web 53,020·relay 6,172·g2 4,055·shared 4,150·google 3,492·claude-code 481줄, CSS 25,680줄, 시험 core 1185·web 1183·relay 265·g2 185·shared 152·google 95·claude-code 33 — docs/migration.md §2 잰 방법
 
 ## 함정
 - [2026-12-08] OTTO 운영 포트 web 8800·machine 8801·relay 8802, DB 는 data/otto.db, Keychain 이름은 otto- 머리(모모 8780~8790·momo-* 와 안 겹침) — apps/core/src/config.ts·config.test.ts
@@ -48,3 +46,4 @@
 - [2026-12-08] relay(U07): 폴더 ~/.otto-relay(OTTO_RELAY_DIR)·hook 8810·core 8802, 토큰 Keychain otto-relay-token → OTTO_RELAY_TOKEN. install 은 대상 HOME(--home·OTTO_INSTALL_HOME)에 파일만, launchd 는 --load 때만. 함정: 모모 relay 와 같이 걸면 권한 hook 을 둘이 붙잡고 상태줄 중계가 꼬인다 → 바꿔치기 때 모모 relay 해제 먼저 — apps/relay/src/install.test.ts, docs/open-items.md U07
 - [2026-12-08] 계정(U10): 자동 전환 = A 5시간·7일 99% → C, A 풀림(초기화+1분, 옛 99% 값이 남아도) → A, B 는 손으로만(모모 NOTES 19행). 자동 전환·카드·한도 푸시는 modules/accounts.ts background 가 돈 뒤에만(끔이면 사용량을 읽어도 안 바꿈). 시험 core(memory)는 계정 파일·cswap 이 dataDir 안 가짜. 한도 시각 resets_at 은 시간 단위 반올림(모모 NOTES 46행). 계정 목록은 자리표시자 — config/accounts.json
 - [2026-12-08] 들은 것 받아쓰기(U11): 소리 거르기 기본 1.6배·500·200ms(모모 NOTES 29행), 번역은 kv g2.translate 가 "off" 일 때만 꺼짐(기본 켬), 입력창 받아쓰기 토큰은 해시로만·붙으면 삭제. whisper·qwen 은 modules/asr.ts background 에서만 띄움(OTTO_WHISPER_PORT 8803, +1·+2·+5 — Qwen3 가 있으면 whisper 안 띄움), Soniox 키 env OTTO_SONIOX_API_KEY(Keychain otto-soniox-api-key). 함정: 맥은 sed -i '' 필요 — apps/core/src/modules/asr.test.ts
+- [2026-12-08] 보관(U12): 기본 dry-run, 지우려면 OTTO_RETENTION_DELETE=1(값이 잘못되면 스위치 무시). 정리는 modules/retention.ts background(시작 1분 뒤·6시간마다, OTTO_BACKGROUND=off 면 안 돎). 함정: 모모 자료 이름(kv momo.working·createdBy momo)은 시험에서도 그대로, DB 파일명만 otto.db — apps/core/src/modules/retention.test.ts
