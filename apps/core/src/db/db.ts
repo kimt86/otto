@@ -605,6 +605,50 @@ export const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  // ── 여기서부터 OTTO 표(27~). 위 1~26 은 모모 것을 글자 그대로 둔다(docs/migration.md §4, NOTES 「표 구조」). ──
+  // v27 — 프로젝트 1급(U20, docs/decisions.md O-11·O-19, projects/service.ts):
+  //   projects: 프로젝트 하나. kind repo(저장소 폴더로 저절로)·workspace(herdr 워크스페이스로 저절로)·manual(직접 만듦),
+  //     created_by auto·user·otto, summary 는 상태 문서 「## 요약」 칸 줄(\n 으로 이음 — 없으면 NULL), archived_at 이 있으면 보관.
+  //   project_repos: 프로젝트에 붙은 저장소 폴더(호스트·경로 하나는 한 프로젝트에만). workspace 는 그 폴더를 묶은 herdr 워크스페이스 이름.
+  //   project_goal_tags: 목표 태그. goal_id 는 U26(goals) 전까지 느슨한 참조(외래 키 없음), suggested=1 은 OTTO 권함(확인 전).
+  //   aside_chats·aside_scripts·listen_talk_summaries.project_id: 맡긴 일·대본·회의록을 프로젝트에 묶는 칸(U34·U27 이 채움, 느슨한 참조).
+  // 되돌리기: ALTER TABLE listen_talk_summaries DROP COLUMN project_id; ALTER TABLE aside_scripts DROP COLUMN project_id;
+  //          ALTER TABLE aside_chats DROP COLUMN project_id; DROP TABLE project_goal_tags; DROP TABLE project_repos; DROP TABLE projects;
+  //          PRAGMA user_version = 26; (모모 core 는 이 표·칸을 모른 채 그대로 돈다)
+  `
+  CREATE TABLE projects (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL,
+    kind           TEXT NOT NULL CHECK (kind IN ('repo', 'workspace', 'manual')),
+    summary        TEXT,
+    summary_at     TEXT,
+    created_by     TEXT NOT NULL CHECK (created_by IN ('auto', 'user', 'otto')),
+    created_at     TEXT NOT NULL,
+    last_active_at TEXT,
+    archived_at    TEXT
+  );
+  CREATE INDEX projects_active ON projects(archived_at, last_active_at);
+  CREATE TABLE project_repos (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    host       TEXT NOT NULL,
+    path       TEXT NOT NULL,
+    workspace  TEXT,
+    added_at   TEXT NOT NULL,
+    PRIMARY KEY (host, path)
+  );
+  CREATE INDEX project_repos_project ON project_repos(project_id);
+  CREATE INDEX project_repos_workspace ON project_repos(workspace);
+  CREATE TABLE project_goal_tags (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    goal_id    TEXT NOT NULL,
+    suggested  INTEGER NOT NULL DEFAULT 0 CHECK (suggested IN (0, 1)),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, goal_id)
+  );
+  ALTER TABLE aside_chats ADD COLUMN project_id TEXT;
+  ALTER TABLE aside_scripts ADD COLUMN project_id TEXT;
+  ALTER TABLE listen_talk_summaries ADD COLUMN project_id TEXT;
+  `,
 ];
 
 export function openDb(file: string): DatabaseSync {

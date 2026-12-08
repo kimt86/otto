@@ -1,0 +1,376 @@
+// 프로젝트 1급(U20) 시험: 세션에서 저절로 만들기(저장소·워크스페이스)·직접 만들기·저장소 여러 개·보관·되살리기·30일 조용·
+// 내 차례 순서·CURRENT.md 「## 요약」(임시 저장소)·도구 글. 모모 projects.test 의 묶기·세기·진행 한 줄 시험을 새 서비스로 옮겼다.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { applyHerdr, applyHook, endSession } from "@otto/connector-claude-code";
+import { describe, expect, it } from "vitest";
+import type { StatusDocReply } from "../cc/hub.ts";
+import { openDb } from "../db/db.ts";
+import { Repo } from "../db/repo.ts";
+import { EventBus } from "../events/bus.ts";
+import { activityAt, DOING_CHARS, doingFromDoc, inProjects, isMyTurn, projectRoot, type ProjSession } from "./rules.ts";
+import { formatProjects, ProjectsService, readLocalStatusDoc } from "./service.ts";
+
+const NOW = Date.parse("2026-12-08T01:00:00.000Z"); // 10:00 KST
+const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
+const DAY = 24 * 60;
+
+function sess(o: Partial<ProjSession> & { sessionId: string }): ProjSession {
+  return {
+    host: "mbp",
+    pane: "w1:p1",
+    tabId: null,
+    title: "",
+    cwd: "/p/app",
+    state: "waiting_input",
+    stateAt: ago(10),
+    lastPrompt: null,
+    lastPromptAt: null,
+    lastMessage: null,
+    lastMessageAt: null,
+    lastError: null,
+    viaHerdr: true,
+    startedAt: ago(60),
+    // updatedAt 은 herdr 스냅숏마다 바뀌어 늘 최근 — 활동 시각으로 쓰지 않는다
+    updatedAt: ago(0),
+    endedAt: null,
+    workspace: null,
+    ...o,
+  };
+}
+
+const CURRENT = ["지금 작업 상태", "", "## 진행 중", "- 앱 탭 개선(큰 작업): 일정·할 일·프로젝트", "- 두 번째 항목", "", "## 지금 상태", "- 다른 칸"].join("\n");
+const doc = (text: string, p = "/p/app/CURRENT.md"): StatusDocReply => ({ ok: true, doc: { path: p, text, mtime: "2026-12-08T00:00:00.000Z" } });
+
+function setup(o: { sessions?: ProjSession[]; reply?: (dir: string) => Promise<StatusDocReply>; statusDoc?: boolean } = {}) {
+  let now = NOW;
+  const repo = new Repo(openDb(":memory:"));
+  const bus = new EventBus(repo);
+  const live: ProjSession[] = o.sessions ?? [];
+  const calls: string[] = [];
+  const p = new ProjectsService({
+    repo,
+    bus,
+    sessions: () => live,
+    ...(o.statusDoc === false
+      ? {}
+      : {
+          statusDoc: async (host: string, dir: string) => {
+            calls.push(`${host}:${dir}`);
+            return o.reply ? o.reply(dir) : { ok: true, doc: null };
+          },
+        }),
+    now: () => now,
+    docTimeoutMs: 50,
+  });
+  const count = () => (repo.db.prepare("SELECT count(*) AS n FROM projects").get() as { n: number }).n;
+  return { p, repo, bus, live, calls, count, advance: (ms: number) => void (now += ms), setNow: (t: number) => void (now = t) };
+}
+
+describe("규칙(모모 projects.ts 그대로)", () => {
+  it("projectRoot: 작업 폴더 꼬리(/.momo-worktrees/…, /.claude/worktrees/…)를 뗀다", () => {
+    expect(projectRoot("/p/app/.momo-worktrees/feat-x/apps")).toBe("/p/app");
+    expect(projectRoot("/p/app/.claude/worktrees/wf_1/apps/core")).toBe("/p/app");
+    expect(projectRoot("/p/app/apps/web")).toBe("/p/app/apps/web");
+    expect(projectRoot("/p/other/")).toBe("/p/other");
+    expect(projectRoot(null)).toBeNull();
+  });
+
+  it("활동 시각 = 상태 바뀐 때·요청·답·시작·끝 중 가장 늦은 것", () => {
+    expect(activityAt(sess({ sessionId: "a", stateAt: ago(50), lastMessageAt: ago(5), lastPromptAt: ago(8) }))).toBe(NOW - 5 * 60_000);
+  });
+
+  it("herdr 밖에서 끝난 세션(done·ended)만 빠진다", () => {
+    expect(["working", "waiting_input", "needs_attention", "error", "unknown"].every((state) => inProjects({ viaHerdr: false, state: state as never }))).toBe(true);
+    expect(inProjects({ viaHerdr: false, state: "done" }) || inProjects({ viaHerdr: false, state: "ended" })).toBe(false);
+    expect(inProjects({ viaHerdr: true, state: "ended" })).toBe(true);
+  });
+
+  it("내 차례: 응답 필요·오류, 또는 마지막 답의 상황 wait", () => {
+    expect(isMyTurn(sess({ sessionId: "a", state: "needs_attention" }))).toBe(true);
+    expect(isMyTurn(sess({ sessionId: "a", state: "error" }))).toBe(true);
+    expect(isMyTurn(sess({ sessionId: "a", state: "working" }))).toBe(false);
+    const sit = (from: string) => ({ asked: "", did: "", wait: "정하기", next: null, from, at: ago(1) });
+    expect(isMyTurn(sess({ sessionId: "a", lastMessageAt: ago(2), situation: sit(ago(2)) }))).toBe(true);
+    expect(isMyTurn(sess({ sessionId: "a", lastMessageAt: ago(1), situation: sit(ago(2)) }))).toBe(false); // 낡은 상황
+  });
+
+  it("CURRENT.md 「## 진행 중」 첫 - 항목 한 줄, 200자 안. 칸·항목이 없으면 null", () => {
+    expect(doingFromDoc(CURRENT)).toBe("앱 탭 개선(큰 작업): 일정·할 일·프로젝트");
+    expect(doingFromDoc("## 진행 중\n\n## 다음")).toBeNull();
+    expect(doingFromDoc("# 제목\n- 그냥 항목")).toBeNull();
+    const long = doingFromDoc(`## 진행 중\n- ${"가".repeat(300)}`)!;
+    expect(long.length).toBe(DOING_CHARS);
+    expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("세션에서 저절로", () => {
+  it("처음 보는 cwd 의 세션 이벤트가 오면 kind=repo 프로젝트가 하나 생기고, 같은 저장소의 두 번째 세션은 새로 만들지 않는다", async () => {
+    const { p, bus, live, count, repo } = setup();
+    const off = p.attachBus(bus, (h, id) => live.find((s) => s.host === h && s.sessionId === id));
+    live.push(sess({ sessionId: "a", cwd: "/p/notes" }));
+    bus.publish("cc.session_updated", { host: "mbp", sessionId: "a", state: "waiting_input", prevState: null });
+    expect(count()).toBe(1);
+    const row = repo.db.prepare("SELECT * FROM projects").get() as { kind: string; name: string; created_by: string; last_active_at: string };
+    expect(row).toMatchObject({ kind: "repo", name: "notes", created_by: "auto", last_active_at: ago(10) });
+    // 같은 저장소(아래 폴더·worktree 포함)의 두 번째 세션
+    live.push(sess({ sessionId: "b", cwd: "/p/notes/apps/web", stateAt: ago(1) }));
+    live.push(sess({ sessionId: "c", cwd: "/p/notes/.claude/worktrees/wf_x" }));
+    bus.publish("cc.session_updated", { host: "mbp", sessionId: "b", state: "working", prevState: null });
+    bus.publish("cc.session_updated", { host: "mbp", sessionId: "c", state: "working", prevState: null });
+    expect(count()).toBe(1);
+    expect(p.projectOf(live[1]!)).toBe(p.projectOf(live[0]!));
+    expect(p.get(p.projectOf(live[0]!)!)!.last_active_at).toBe(ago(1));
+    // 다른 호스트의 같은 경로는 다른 저장소
+    live.push(sess({ sessionId: "d", host: "mini", cwd: "/p/notes" }));
+    bus.publish("cc.session_updated", { host: "mini", sessionId: "d", state: "working", prevState: null });
+    expect(count()).toBe(2);
+    off();
+  });
+
+  it("herdr 워크스페이스가 있으면 kind=workspace 로 묶인다(다른 저장소도, 워크스페이스 없는 같은 저장소 세션도)", () => {
+    const { p, count } = setup();
+    const a = p.observe(sess({ sessionId: "a", workspace: "shop", cwd: "/p/shop-api" }))!;
+    const b = p.observe(sess({ sessionId: "b", workspace: "shop", cwd: "/p/shop-web" }))!;
+    const c = p.observe(sess({ sessionId: "c", workspace: null, cwd: "/p/shop-web/src" }))!;
+    expect(count()).toBe(1);
+    expect(new Set([a, b, c]).size).toBe(1);
+    expect(p.get(a)).toMatchObject({ kind: "workspace", name: "shop" });
+    expect(p.repos(a).map((r) => [r.path, r.workspace])).toEqual([
+      ["/p/shop-api", "shop"],
+      ["/p/shop-web", "shop"],
+    ]);
+  });
+
+  it("저장소로 먼저 만든 프로젝트가 워크스페이스 안에서 보이면 그 워크스페이스로 바뀐다(새로 만들지 않음)", () => {
+    const { p, count } = setup();
+    const a = p.observe(sess({ sessionId: "a", cwd: "/p/blog" }))!;
+    expect(p.get(a)!.kind).toBe("repo");
+    expect(p.observe(sess({ sessionId: "b", workspace: "writing", cwd: "/p/blog" }))).toBe(a);
+    expect(p.get(a)).toMatchObject({ kind: "workspace", name: "writing" });
+    expect(count()).toBe(1);
+  });
+
+  it("herdr 밖에서 끝난 세션(헤드리스 자동 실행)은 프로젝트를 만들지 않는다, herdr 안에서 끝난 세션은 끝남으로 센다", async () => {
+    const off = { viaHerdr: false, pane: null };
+    const pane = (sessionId: string, at: string) => applyHerdr(undefined, "mbp", { pane: `w1:${sessionId}`, tabId: "t1", sessionId, status: "working", cwd: "/p/app", title: "" }, at);
+    const done = { ...applyHook(pane("h", ago(40)), "mbp", { hook: "Stop", sessionId: "h", pane: "w1:h", cwd: "/p/app" }, ago(20)), workspace: "app" };
+    const ended = { ...endSession(pane("h2", ago(40)), ago(5)), workspace: "app" };
+    const { p, count } = setup({
+      sessions: [
+        ...Array.from({ length: 3 }, (_, i) => sess({ ...off, sessionId: `run${i}`, cwd: "/p/batch/run", state: "ended", stateAt: ago(2 + i), endedAt: ago(2 + i) })),
+        done,
+        ended,
+        sess({ ...off, sessionId: "m-off", cwd: "/p/app", state: "ended", stateAt: ago(1), endedAt: ago(1) }),
+      ],
+    });
+    const b = await p.list();
+    expect(count()).toBe(1);
+    expect(b.projects.map((x) => x.name)).toEqual(["app"]);
+    expect(b.projects[0]!.counts).toEqual({ working: 0, waiting: 0, needsYou: 0, done: 2 });
+    expect(b.projects[0]!.sessions.map((s) => s.sessionId).sort()).toEqual(["h", "h2"]);
+  });
+});
+
+describe("직접 만들기·저장소·목표 태그", () => {
+  it("직접 만든 프로젝트에 저장소 두 개를 붙일 수 있고, 그 저장소 세션은 그 프로젝트로 간다(새로 만들지 않음)", async () => {
+    const { p, count } = setup();
+    const m = p.create({ name: "이사 준비", by: "user" });
+    expect(m).toMatchObject({ kind: "manual", created_by: "user" });
+    p.addRepo(m.id, { host: "mbp", path: "/p/move-site" });
+    p.addRepo(m.id, { host: "mini", path: "/p/move-scripts/" });
+    expect(p.repos(m.id).map((r) => `${r.host}:${r.path}`)).toEqual(["mbp:/p/move-site", "mini:/p/move-scripts"]);
+    expect(p.observe(sess({ sessionId: "a", cwd: "/p/move-site/web" }))).toBe(m.id);
+    expect(p.observe(sess({ sessionId: "b", host: "mini", cwd: "/p/move-scripts" }))).toBe(m.id);
+    expect(count()).toBe(1);
+    expect(() => p.addRepo(m.id, { host: "mbp", path: "relative/path" })).toThrow(/절대 경로/);
+  });
+
+  it("다른 프로젝트에 붙어 있던 저장소를 붙이면 옮기고, 비게 된 저절로 만든 프로젝트는 보관한다", () => {
+    const { p } = setup();
+    const auto = p.observe(sess({ sessionId: "a", cwd: "/p/tool" }))!;
+    const m = p.create({ name: "도구 모음", by: "user" });
+    expect(p.addRepo(m.id, { host: "mbp", path: "/p/tool" })).toEqual({ movedFrom: auto });
+    expect(p.get(auto)!.archived_at).not.toBeNull();
+    expect(p.observe(sess({ sessionId: "b", cwd: "/p/tool" }))).toBe(m.id);
+  });
+
+  it("목표 태그: 넣기·권함(suggested)·확인·떼기, goal_id 는 느슨한 참조", () => {
+    const { p } = setup();
+    const m = p.create({ name: "건강", goalIds: ["g-run"], by: "otto" });
+    p.setGoalTag(m.id, "g-sleep", true);
+    expect(p.goalTags(m.id)).toEqual([
+      { goalId: "g-run", suggested: false },
+      { goalId: "g-sleep", suggested: true },
+    ]);
+    p.setGoalTag(m.id, "g-sleep", false);
+    expect(p.goalTags(m.id)[1]).toEqual({ goalId: "g-sleep", suggested: false });
+    expect(p.removeGoalTag(m.id, "g-run")).toBe(true);
+    expect(p.goalTags(m.id).map((g) => g.goalId)).toEqual(["g-sleep"]);
+  });
+});
+
+describe("보관·되살리기·조용함", () => {
+  it("보관한 프로젝트는 목록에서 빠지고, 그 저장소에 새 세션이 뜨면 archived_at 이 비워진다", async () => {
+    const { p, live, advance } = setup({ sessions: [sess({ sessionId: "a", cwd: "/p/game" })] });
+    const id = p.observe(live[0]!)!;
+    p.archive(id);
+    expect(p.get(id)!.archived_at).not.toBeNull();
+    const b = await p.list({ archived: true });
+    expect(b.projects.map((x) => x.id)).not.toContain(id);
+    expect(b.archived!.map((x) => x.id)).toEqual([id]);
+    // 옛 세션이 계속 움직여도 그대로 보관
+    live[0] = { ...live[0]!, stateAt: new Date(NOW + 60_000).toISOString() };
+    advance(2 * 60_000);
+    expect((await p.list()).projects).toHaveLength(0);
+    // 보관 뒤 시작한 새 세션
+    live.push(sess({ sessionId: "b", cwd: "/p/game", startedAt: new Date(NOW + 5 * 60_000).toISOString(), stateAt: new Date(NOW + 5 * 60_000).toISOString() }));
+    advance(5 * 60_000);
+    expect((await p.list()).projects.map((x) => x.id)).toEqual([id]);
+    expect(p.get(id)!.archived_at).toBeNull();
+  });
+
+  it("마지막 활동 31일 전인 프로젝트만 quietOver30d 목록에 든다(29일 전은 보고판에 접혀서)", async () => {
+    const { p } = setup({
+      sessions: [
+        sess({ sessionId: "old", cwd: "/p/old", stateAt: ago(31 * DAY), startedAt: ago(31 * DAY + 10) }),
+        sess({ sessionId: "mid", cwd: "/p/mid", stateAt: ago(29 * DAY), startedAt: ago(29 * DAY + 10) }),
+        sess({ sessionId: "new", cwd: "/p/new", stateAt: ago(5) }),
+      ],
+    });
+    const b = await p.list();
+    expect(b.quietOver30d.map((x) => x.name)).toEqual(["old"]);
+    expect(b.projects.map((x) => [x.name, x.folded])).toEqual([
+      ["new", false],
+      ["mid", true],
+    ]);
+  });
+
+  it("세션이 없어져도 DB last_active_at 으로 조용함을 잰다, 막 만든 직접 프로젝트는 접히지 않는다", async () => {
+    const { p, live, setNow } = setup({ sessions: [sess({ sessionId: "a", cwd: "/p/x", stateAt: ago(3) })] });
+    await p.list();
+    live.length = 0;
+    p.create({ name: "새 일", by: "user" });
+    setNow(NOW + 32 * DAY * 60_000);
+    const b = await p.list();
+    expect(b.quietOver30d.map((x) => x.name)).toEqual(["x", "새 일"]);
+    expect(b.projects).toHaveLength(0);
+    setNow(NOW + 60_000);
+    const c = await p.list();
+    expect(c.projects.find((x) => x.name === "새 일")!.folded).toBe(false);
+  });
+});
+
+describe("보고판 순서·내 차례", () => {
+  it("내 차례 세션이 있는 프로젝트가 보고판 맨 위다(더 최근에 움직인 프로젝트보다), 그 세션 줄도 띠 맨 위", async () => {
+    const sit = { asked: "", did: "", wait: "배포 확인하기", next: null, from: ago(30), at: ago(29) };
+    const { p } = setup({
+      sessions: [
+        sess({ sessionId: "busy", workspace: "recent", cwd: "/p/recent", state: "working", stateAt: ago(1) }),
+        sess({ sessionId: "w1", workspace: "blocked", cwd: "/p/blocked", state: "working", stateAt: ago(2) }),
+        sess({ sessionId: "w2", workspace: "blocked", cwd: "/p/blocked", state: "needs_attention", stateAt: ago(40) }),
+        sess({ sessionId: "s", workspace: "waits", cwd: "/p/waits", lastMessageAt: ago(30), situation: sit, stateAt: ago(30) }),
+        sess({ sessionId: "q", workspace: "quiet", cwd: "/p/quiet", stateAt: ago(60 * 25), startedAt: ago(60 * 26) }),
+      ],
+    });
+    const b = await p.list();
+    expect(b.projects.map((x) => [x.name, x.myTurn, x.folded])).toEqual([
+      ["blocked", 1, false],
+      ["waits", 1, false],
+      ["recent", 0, false],
+      ["quiet", 0, true],
+    ]);
+    expect(b.projects[0]!.sessions.map((s) => [s.sessionId, s.myTurn])).toEqual([
+      ["w2", true],
+      ["w1", false],
+    ]);
+    const mine = p.myTurnByProject();
+    expect([...mine.values()].flat().map((s) => s.sessionId).sort()).toEqual(["s", "w2"]);
+  });
+});
+
+describe("요약·진행 한 줄(상태 문서)", () => {
+  it("임시 저장소의 CURRENT.md 「## 요약」 칸을 읽어 summary 로 준다, 칸이 없으면 비운다", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "otto-proj-"));
+    writeFileSync(path.join(dir, "CURRENT.md"), "# 상태\n\n## 요약\n- 리디자인 끝냄\n- 보고판 만드는 중\n\n## 진행 중\n- 보고판 띠\n");
+    const { p, live } = setup({ sessions: [sess({ sessionId: "a", cwd: dir })], reply: async (d) => readLocalStatusDoc(d) });
+    const b = await p.list();
+    expect(b.projects[0]!.summary?.lines).toEqual(["리디자인 끝냄", "보고판 만드는 중"]);
+    expect(b.projects[0]).toMatchObject({ doing: "보고판 띠", doingFrom: "current" });
+    expect(p.get(b.projects[0]!.id)!.summary).toBe("리디자인 끝냄\n보고판 만드는 중");
+    // 칸이 없어지면 비운다(캐시 지난 뒤)
+    writeFileSync(path.join(dir, "CURRENT.md"), "# 상태\n\n## 진행 중\n- 다른 일\n");
+    const { p: p2 } = setup({ sessions: live, reply: async (d) => readLocalStatusDoc(d) });
+    expect((await p2.list()).projects[0]!.summary).toBeNull();
+    expect(readLocalStatusDoc(path.join(dir, "없는 폴더")).ok).toBe(false);
+  });
+
+  it("CURRENT.md 가 있으면 진행 한 줄 current, 없으면 가장 최근 요청(request, 한 줄로)", async () => {
+    const { p } = setup({
+      sessions: [
+        sess({ sessionId: "a", workspace: "app", stateAt: ago(1), lastPrompt: "시험 돌려 줘", lastPromptAt: ago(1) }),
+        sess({ sessionId: "b", workspace: "notes", cwd: "/p/notes", stateAt: ago(2), lastPrompt: "옛 요청", lastPromptAt: ago(50) }),
+        sess({ sessionId: "c", workspace: "notes", cwd: "/p/notes", stateAt: ago(3), lastPrompt: "로그인 고쳐 줘\n둘째 줄", lastPromptAt: ago(3) }),
+      ],
+      reply: async (dir) => (dir === "/p/app" ? doc(CURRENT) : { ok: true, doc: null }),
+    });
+    const { projects } = await p.list();
+    expect(projects.map((x) => [x.name, x.doing, x.doingFrom])).toEqual([
+      ["app", "앱 탭 개선(큰 작업): 일정·할 일·프로젝트", "current"],
+      ["notes", "로그인 고쳐 줘 둘째 줄", "request"],
+    ]);
+  });
+
+  it("문서를 못 읽으면(relay 끊김) DB 에 남은 마지막 요약 그대로, 폴더별 2분 캐시·동시 요청은 한 번만", async () => {
+    let ok = true;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { p, calls, advance } = setup({
+      sessions: [sess({ sessionId: "a", workspace: "app" })],
+      reply: async () => (await gate, ok ? doc("## 요약\n- 끝냄") : { ok: false, error: "relay 끊김" }),
+    });
+    const both = Promise.all([p.list(), p.list()]);
+    release();
+    await both;
+    expect(calls).toEqual(["mbp:/p/app"]);
+    expect((await p.list()).projects[0]!.summary?.lines).toEqual(["끝냄"]);
+    expect(calls).toHaveLength(1);
+    ok = false;
+    advance(3 * 60_000);
+    expect((await p.list()).projects[0]!.summary?.lines).toEqual(["끝냄"]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("문서가 늦으면 이번엔 request 로 바로 주고, 받아 둔 것을 다음에 쓴다", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { p } = setup({ sessions: [sess({ sessionId: "a", workspace: "app", lastPrompt: "요청", lastPromptAt: ago(1) })], reply: async () => (await gate, doc(CURRENT)) });
+    expect((await p.list()).projects[0]).toMatchObject({ doing: "요청", doingFrom: "request" });
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+    expect((await p.list()).projects[0]).toMatchObject({ doingFrom: "current" });
+  });
+});
+
+describe("도구 글(cc_projects — 모모 formatProjects)", () => {
+  it("이름·상태 수·진행 한 줄·세션(host·session_id), 사용자 이름 대신 「내 차례」, 24시간 조용한 것은 뺀다", async () => {
+    const { p } = setup({
+      sessions: [
+        sess({ sessionId: "a", workspace: "app", lastPrompt: "시험 돌려 줘", lastPromptAt: ago(1) }),
+        sess({ sessionId: "n", workspace: "notes", cwd: "/p/notes", state: "needs_attention", stateAt: ago(2) }),
+        sess({ sessionId: "q", workspace: "quiet", cwd: "/p/quiet", stateAt: ago(60 * 25), startedAt: ago(60 * 26) }),
+      ],
+      reply: async (dir) => (dir === "/p/app" ? doc(CURRENT) : { ok: true, doc: null }),
+    });
+    const t = formatProjects((await p.list()).projects);
+    expect(t).toContain("- app (입력 대기 1) · 폴더: /p/app");
+    expect(t).toContain("CURRENT.md 진행 중: 앱 탭 개선");
+    expect(t).toContain("- notes (내 차례 1)");
+    expect(t).toContain("[내 차례] — host: mbp, session_id: n");
+    expect(t).not.toContain("quiet");
+    expect(t).not.toContain("필요 ");
+    expect(formatProjects([])).toContain("없음");
+  });
+});

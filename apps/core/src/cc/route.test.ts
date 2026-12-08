@@ -1,5 +1,13 @@
-// 프로젝트에 시키기(cc/route.ts): 묻는 글, 답 풀기, 우선 칸, 모델 없음·늦음·못 읽음 대신 고르기. API·감사 로그 시험은 U20.
+// 프로젝트에 시키기(cc/route.ts·api/projects.ts route): 묻는 글, 답 풀기, 우선 칸, 모델 없음·늦음·못 읽음 대신 고르기, API·감사 로그(U20 이 되살림).
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { projectsRoutes } from "../api/projects.ts";
+import { openDb } from "../db/db.ts";
+import { Repo } from "../db/repo.ts";
+import type { ProjSession } from "../projects/rules.ts";
+import { ProjectsService } from "../projects/service.ts";
 import { fallbackRoute, newSessionPlace, parseRoute, ProjectRouter, rankRoute, ROUTE_SYSTEM, routePrompt, routeTier, type RouteSession } from "./route.ts";
 
 const NOW = Date.parse("2026-12-05T03:00:00Z");
@@ -143,4 +151,53 @@ describe("ProjectRouter", () => {
   });
 });
 
-// 「POST /api/projects/:key/route」(projects·api/projects 의존) 시험은 프로젝트 1급을 옮기는 U20 이 되살린다(docs/migration.md §7 U20).
+describe("POST /api/projects/:key/route", () => {
+  const setup = (ask: ((s: string, p: string) => Promise<string | null>) | null) => {
+    const repo = new Repo(openDb(path.join(mkdtempSync(path.join(tmpdir(), "route-")), "otto.db")));
+    const live: (ProjSession & { hostConnected: boolean })[] = [
+      { ...sess("a", { stateAt: at(5) }), workspace: "proj", pane: "w1:p1", tabId: null, title: "a", lastError: null, updatedAt: at(0), endedAt: null } as ProjSession & { hostConnected: boolean },
+      { ...sess("b", { stateAt: at(9) }), workspace: "proj", pane: "w1:p2", tabId: null, title: "b", lastError: null, updatedAt: at(0), endedAt: null } as ProjSession & { hostConnected: boolean },
+      { ...sess("x", { stateAt: at(1), cwd: "/Users/u/Projects/other" }), workspace: "other", pane: "w2:p1", tabId: null, title: "x", lastError: null, updatedAt: at(0), endedAt: null } as ProjSession & { hostConnected: boolean },
+    ];
+    const projects = new ProjectsService({ repo, sessions: () => live, now: () => NOW });
+    const app = projectsRoutes(projects, { repo, router: new ProjectRouter({ ask, now: () => NOW }), sessions: () => live, displayName: (s) => `${s.workspace} · ${s.sessionId}`, now: () => NOW });
+    const post = (url: string, body: unknown) => app.request(url, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+    return { repo, post, projects };
+  };
+
+  it("키(프로젝트 이름)로 프로젝트를 찾아 고르고 감사 로그(글은 길이만)", async () => {
+    const { repo, post } = setup(async () => '{"session":"s2","reason":"이어 감","confident":true,"candidates":["s2","s1"]}');
+    const res = await post("/projects/proj/route", { text: "비밀스러운 지시 글" });
+    expect(res.status).toBe(200);
+    const j = (await res.json()) as { pick: { sessionId: string; name: string }; candidates: unknown[]; via: string };
+    expect(j.pick).toMatchObject({ sessionId: "b", name: "proj · b" });
+    expect(j.candidates).toHaveLength(2);
+    const a = repo.listAudit(5).find((x) => x.action === "project.route")!;
+    expect(a.target).toBe("proj");
+    expect(a.detail).toMatchObject({ chars: 10, sessions: 2, via: "model", confident: true, pick: "mbp/b" });
+    expect(JSON.stringify(a.detail)).not.toContain("비밀스러운");
+  });
+
+  it("프로젝트 id 로도 찾는다", async () => {
+    const { post, projects } = setup(null);
+    projects.syncAll();
+    const id = projects.find("other")!.id;
+    const j = (await (await post(`/projects/${id}/route`, { text: "x" })).json()) as { candidates: { sessionId: string }[] };
+    expect(j.candidates.map((c) => c.sessionId)).toEqual(["x"]);
+  });
+
+  it("웹이 준 세션 목록이 키보다 앞선다", async () => {
+    const { post } = setup(null);
+    const j = (await (await post("/projects/whatever/route", { text: "x", sessions: ["mbp/x"] })).json()) as { candidates: { sessionId: string }[]; via: string };
+    expect(j.via).toBe("fallback");
+    expect(j.candidates.map((c) => c.sessionId)).toEqual(["x"]);
+  });
+
+  it("빈 글은 400, 기록 엔드포인트는 감사 로그만", async () => {
+    const { repo, post } = setup(null);
+    expect((await post("/projects/proj/route", { text: "  " })).status).toBe(400);
+    expect((await post("/projects/proj/route/log", { event: "sent", how: "auto", host: "mbp", sessionId: "a", chars: 12 })).status).toBe(200);
+    expect((await post("/projects/proj/route/log", { event: "nope" })).status).toBe(400);
+    expect(repo.listAudit(5).find((x) => x.action === "project.route.sent")?.detail).toEqual({ how: "auto", host: "mbp", sessionId: "a", chars: 12 });
+  });
+});

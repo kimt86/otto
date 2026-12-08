@@ -1,6 +1,7 @@
 // 모모 api/momo-tab.test 의 cc 의존분(U09): 실제 WebSocket 가짜 relay 로
 // 대화에서 세션에 바로 보내기(@, M4)와 OTTO 도구 cc_read_status_doc(M5).
-// 나눈 것: cc_projects·/api/projects(M1) 는 프로젝트 1급(U20), 「OTTO 가 맡은 세션」 확인(Reporter.isManaged)은 U30 이 되살린다.
+// U20 이 되살림: cc_projects(M5)·/api/projects 의 CURRENT.md 읽기(M1) — 새 프로젝트 서비스(projects/service.ts)로.
+// 나눈 것: 「OTTO 가 맡은 세션」 확인(Reporter.isManaged)은 U30 이 되살린다.
 // 여기서는 그 대신 맡은 세션 신호(cc.managed 이벤트)를 본다.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,10 @@ import { Repo, type StoredEvent } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
 import { OttoLine } from "../otto/line.ts";
 import { PolicyFile } from "../policy/policy.ts";
+import { ProjectsService } from "../projects/service.ts";
+import { ccProjectsTool } from "../projects/tools.ts";
 import { ottoRoutes } from "./otto.ts";
+import { projectsRoutes } from "./projects.ts";
 
 const TOKEN = "t".repeat(43);
 let repo: Repo;
@@ -169,7 +173,9 @@ describe("대화에서 세션에 바로 보내기(@, M4)", () => {
 
 /** SDK 도구 서버의 도구를 직접 부른다 */
 type Handler = (args: Record<string, unknown>, extra: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
-const toolsOf = () => (createClaudeCodeServer(cc, line.threadId).instance as unknown as { _registeredTools: Record<string, { handler: Handler }> })._registeredTools;
+const toolsOf = (projects?: ProjectsService) =>
+  (createClaudeCodeServer(cc, line.threadId, undefined, projects ? [ccProjectsTool(projects)] : []).instance as unknown as { _registeredTools: Record<string, { handler: Handler }> })._registeredTools;
+const projectsOf = () => new ProjectsService({ repo, bus, sessions: () => cc.sessions(), statusDoc: (h, cwd) => hub.statusDoc(h, cwd), displayName: (s) => cc.displayName(s) });
 
 describe("OTTO 도구 cc_read_status_doc (M5)", () => {
   const CURRENT = "# 지금\n\n## 진행 중\n- OTTO 탭 개선: 서버 A\n\n## 남은 일\n- 배포";
@@ -215,5 +221,46 @@ describe("OTTO 도구 cc_read_status_doc (M5)", () => {
     const res = await tools.cc_read_status_doc!.handler({ host: "mbp", session_id: "s9" }, {});
     expect(res.isError).toBe(true);
     expect(res.content[0]!.text).toContain("옛 버전");
+  });
+});
+
+describe("OTTO 도구 cc_projects (M5, U20)", () => {
+  const CURRENT = "# 지금\n\n## 진행 중\n- OTTO 탭 개선: 서버 A\n\n## 남은 일\n- 배포";
+
+  it("도구 목록에 있고, 읽기만(승인 카드 없음) — 프로젝트 글(CURRENT.md 진행 중)", async () => {
+    const r = await relay(["status.doc"]);
+    r.send({ t: "herdr", at: now(), pane: pane(9, { workspace: "momo", status: "working" }) });
+    await sleep();
+    const tools = toolsOf(projectsOf());
+    expect(Object.keys(tools)).toEqual(expect.arrayContaining(["cc_projects", "cc_read_status_doc", "cc_list_sessions", "cc_send_prompt"]));
+
+    // relay 가 status.doc 을 받으면 CURRENT.md 를 돌려준다
+    const answer = async () => {
+      const q = (await r.next((m) => m.t === "status.doc")) as Extract<CoreToRelay, { t: "status.doc" }>;
+      r.send({ t: "status.doc.result", cmdId: q.cmdId, ok: true, doc: { path: `${q.cwd}/CURRENT.md`, text: CURRENT, mtime: now() } });
+      return q;
+    };
+    const [listed, q] = await Promise.all([tools.cc_projects!.handler({}, {}), answer()]);
+    expect(q.cwd).toBe("/Users/tkuser/Projects/momo");
+    expect(listed.content[0]!.text).toContain("- momo (작업 중 1)");
+    expect(listed.content[0]!.text).toContain("CURRENT.md 진행 중: OTTO 탭 개선: 서버 A");
+    expect(repo.listApprovals({ limit: 10 })).toHaveLength(0);
+    expect(r.got.some((m) => m.t === "prompt")).toBe(false);
+  });
+});
+
+describe("/api/projects 와 relay (M1, 섞임 — U20)", () => {
+  it("옛 relay(status.doc 모름)면 묻지 않고 마지막 요청으로 — 같은 워크스페이스 세션 둘은 하나로", async () => {
+    const old = await relay();
+    old.send({ t: "herdr", at: now(), pane: pane(8, { workspace: "momo", status: "working" }) });
+    old.send({ t: "herdr", at: now(), pane: { ...pane(9, { workspace: "momo" }), cwd: "/Users/tkuser/Projects/momo/apps/web" } });
+    old.send({ t: "event", seq: 1, at: now(), ev: { hook: "UserPromptSubmit", sessionId: "s8", pane: "w8:p1", cwd: "/Users/tkuser/Projects/momo", prompt: "웹 빌드 고쳐 줘" } as never });
+    await sleep();
+    const app = projectsRoutes(projectsOf());
+    const j = (await (await app.request("/projects")).json()) as { projects: { name: string; kind: string; doing: string; doingFrom: string; sessions: unknown[] }[] };
+    expect(j.projects).toHaveLength(1);
+    expect(j.projects[0]).toMatchObject({ name: "momo", kind: "workspace", doing: "웹 빌드 고쳐 줘", doingFrom: "request" });
+    expect(j.projects[0]!.sessions).toHaveLength(2);
+    expect(old.got.some((m) => m.t === "status.doc")).toBe(false);
   });
 });

@@ -198,12 +198,14 @@ describe("cc 도구 등록(U04 레지스트리)", () => {
     const tools = reg.tools(CC_GROUP);
     const kinds = Object.fromEntries(tools.map((t) => [t.name, t.kind]));
     expect(kinds).toMatchObject({ cc_list_sessions: "read", cc_read_session: "read", cc_read_status_doc: "read", cc_list_files: "read", cc_read_file: "read", cc_list_folders: "read", cc_send_prompt: "write", cc_start_session: "write", cc_rename_session: "write" });
-    for (const t of tools) expect(t.name).not.toMatch(/approv|deny|trust|decide|answer|projects/i);
+    for (const t of tools) expect(t.name).not.toMatch(/approv|deny|trust|decide|answer/i);
+    // cc_projects 는 프로젝트 모듈(U20)이 이 묶음에 붙인다(읽기)
+    expect(kinds.cc_projects).toBe("read");
     expect(toolPolicy("mcp__claude_code__cc_send_prompt", reg, c.ctx.policy)).toEqual({ kind: "ask" });
     expect(toolPolicy("mcp__claude_code__cc_list_sessions", reg, c.ctx.policy)).toEqual({ kind: "allow" });
   });
 
-  it("cc/tools.ts 는 projects 를 import 하지 않는다(프로젝트 도구는 U20)", () => {
+  it("cc/tools.ts 는 projects 를 import 하지 않는다(cc_projects 는 프로젝트 모듈이 addTools 로 붙임)", () => {
     const src = readFileSync(path.join(import.meta.dirname, "../cc/tools.ts"), "utf8");
     const imports = src.split("\n").filter((l) => /^\s*import\b/.test(l));
     expect(imports.some((l) => /projects/.test(l))).toBe(false);
