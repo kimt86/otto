@@ -794,3 +794,79 @@
 - Keychain 짝 표 · 이름만 출력(값을 읽지 않음). 모모 이름은 모모 코드에서 읽은 것, 계정별 토큰은 `<계정 id>` 자리표시자로(실제 계정 id 를 저장소에 넣지 않음). momo-aside-openrouter 는 값 꼴이 달라 그대로 복사 금지 표시, otto-vault-key 는 새로. 실제 옮기기는 사용자(docs/cutover.md, U49).
 - 출력 · 표 이름·줄 수·경로·파일 수·크기·Keychain 이름만. 표 값(구독 열쇠·대화 글)은 찍지 않는다(시험이 가짜 구독 열쇠·대화 글이 출력에 없음을 확인).
 - 에이전트는 모모 실제 DB·data 로 돌리지 않았다(시험은 migrateTo(25) 합성 DB 와 임시 폴더만). 실제 실행은 사용자 — runbook(U49)에 넣을 줄: 모모 core 끔 → `node scripts/cutover/inherit-momo.mjs --momo-db <모모 data>/momo.db --otto-data <OTTO data>` 로 미리 보기 → `--apply` → 그 뒤 import-google-records·import-tasks.
+
+## U32(2026-12-08) — 리듬 2: 주 중반 점검·일정 전 준비·주/월 돌아보기·알게 된 것
+
+- 자리 · `rhythm/midweek.ts`(MidweekCheck)·`rhythm/pre-event.ts`(PreEventWatcher)·`rhythm/review.ts`(ReviewService)·`modules/reviews.ts`(briefings 뒤)·`api/reviews.ts` · 브리핑(U31) 파일을 덜 건드리려고 새 모듈 하나로.
+- 마이그레이션 · v37 plan_reviews(migration.md §4 칸 + period_end·updated_at) + goals.source(NULL·carried·shrunk)·goals.from_goal_id · 「carried 출처」를 status 만으로는 새 목표에 적을 수 없어서(status 는 옛 목표의 끝남). 병렬 단위가 v37 을 쓰면 합칠 때 다시 줄 세움(NOTES 함정).
+- 주 중반 점검 판단 · 지난 비율 = (월 0시 KST ~ 지금)/7일, 늦음 = 셀 수 있는 이상(atLeast) active 주 목표의 「목표 × 비율 − 지금 ≥ 1」. 수요일 12:00 이면 4번 목표는 0 일 때만 늦음(1·2 는 아님). 이하(atMost)는 이미 넘었을 때만, 체크 목표는 보지 않음 · 「조금 모자람」까지 알리면 동기부여가 잔소리가 된다.
+- 주 중반 한 번 · 그 주 notifications 에 midweek 줄이 있으면(미뤄진 것 포함) null — 스케줄러 rhythm.fired 와 ref 외에 한 번 더. 글은 규칙 글(모델 없음, 늦은 목표 3개까지), 주소는 오늘 탭 그대로.
+- 주 중반 제공자 · rhythm 스케줄러 초안 제공자를 감싸 midweek 만 맡고 나머지는 앞 제공자(U31 BriefingService)로 · briefing.ts 를 고치지 않으려고.
+- 일정 전 준비 시각 · 스케줄러 한 차례 일(RhythmScheduler.addTask — 새 입구)로, 시작까지 30분 안의 일정을 10분 전 예약(NotifyInput.at — 엔진에 새 칸, deliver_at 에 그 시각, flush 가 보냄). 캘린더는 5분에 한 번만 읽고 실패해도 5분 쉼. 종일·취소 일정은 뺌. ref `event:<id>:<시작 ISO>` — 시작이 바뀌면 다시 예약(옛 예약은 지우지 않음 — 드묾, 가설).
+- 지난 회의록 찾기 · 지난 90일 일정 중 같은 제목(공백·대소문자 무시) 또는 참석자(나 빼고, 대소문자 무시) 겹침 → 그 일정 시간 ±15분과 겹치는 listen_talk_summaries 첫 줄(최근 10개 일정까지). 없으면 정리 글에 제목이 든 가장 최근 정리 · 회의록에 일정 id 를 적는 칸이 없어 시간 겹침으로 잇는다.
+- 프로젝트 상황 한 줄 · 찾은 회의록의 프로젝트 → 없으면 제목 낱말 겹침(todos/suggest) 프로젝트 · 글은 projects.summary 첫 줄 → kv projects.oneline 캐시 → 「최근 활동 M/D」. 모델은 부르지 않음(알림마다 비용 없이).
+- 돌아보기 초안 · 규칙 글(모델 없음) · 코치 턴 글은 써 보고 필요하면(U31 CoachWriter 를 쓸 수 있게 draft 를 JSON 으로 둠). 초안은 status draft 인 동안 열 때마다 다시 만들고, 고른 것·저장한 알게 된 것은 decisions_json 에 남음.
+- 권하는 선택 · 체크·이하 목표: 이어가기(줄이기 없음). 이상 목표: 비율 ≥ 0.75 이어가기, 그 아래 줄이기, 0.25 아래이면서 이어 온(source 있음) 목표는 내려놓기, 목표 1 이면 줄이기 없음. 줄이기 기본값 = max(1, min(목표−1, max(지금, ceil(목표×0.75)))) → 4→3, 10→8.
+- 줄인 목표 문장 · 문장에 목표 숫자가 한 번만 나오면 바꿈(「운동 4번」→「운동 3번」), 아니면 문장 그대로 세는 법만 줄임(「운동 네 번」).
+- 고르기 · 한 번 고르면 바꿀 수 없음(다른 것을 고르면 409) · 이미 만든 다음 기간 목표를 지키려고. 다음 목표는 위 목표 묶음을 그대로, 기간이 안 겹치면 묶지 않고 만든다.
+- 끝내기 · 이룬 목표(active)를 done 으로, 고르지 않은 못 이룬 목표는 active 그대로(저절로 고르지 않음). 끝낸 돌아보기는 다시 열어도 초안을 바꾸지 않음.
+- 안 닿은 주/달 짚기 · 위 목표 = 주 → 그 기간과 겹치는 이번 달·올해, 달 → 올해(내려놓은 것 뺌). 닿음 = 할 일 goal_id 가 위 목표이거나 위 묶음 사슬로 닿음, 또는 위 목표(·위에 닿는 같은 층 목표)의 세는 법 source 가 그 기록·할 일과 같음. 끝낸 할 일+기록이 있고 닿은 것이 0 이면 한 줄. 위 목표가 아예 없으면 「위 목표가 없어 …」 꼴.
+- 알게 된 것 · 규칙 1~2개: 가장 많이 끝낸 요일(할 일 3개 이상, 하나만 가장 많을 때), 못 이룬 이상 목표의 실제 속도, 그 기간 목표 이룬 수. 열쇠 = l + 글 sha1 앞 8자. 저장은 kind other, subject 「이번 주(달) 돌아보기」, source_type plan_review, source_id <리뷰 id>:<열쇠>, actor me(기억 멈춤 중에도 사용자가 누른 것은 씀 — FactMemory 규칙).
+- 보관 권함 · 월만. 보관 안 한 프로젝트 중 COALESCE(last_active_at, created_at) 가 30일보다 오래된 것. 보관 자체는 하지 않고 권하기만(보관은 기존 프로젝트 API).
+- 저녁 정리 돌아보기 자리 · U31 review.draft 에 {week?, month?} 요약(id·못 이룬 수·짚기 줄·보관 권함 수·주소 /#/plan/review/<level>/<시작일> — 화면은 U36b). 따로 review 알림은 내지 않음(저녁 정리 한 줄로 충분).
+- API · GET /api/plan/reviews?level&date, GET /:id, POST /:id/goals/:goalId {choice, target?}, POST /:id/learnings/:key/save, POST /:id/finish {note?}.
+
+## U35a(2026-12-08) — 오늘 탭 1: /api/today + 오늘 화면 틀(띠·사다리·보고판·일정)
+
+정해 둔 기본값(사용자에게 묻지 않고 정함 — advisor 검토에서 판단받는다):
+
+- 자리 · core `today/slot.ts`(Slot — 모모 today.ts 그대로)·`today/service.ts`(TodayService)·`api/today.ts`·`modules/today.ts`(이름 today, 자리 commands 뒤·mcp 앞). 웹 `apps/web/src/today/{today-api.ts, today-model.ts, today-view.tsx, home.css}`, App.tsx TabScreen 의 today 탭 한 줄 · 모모 today.ts·glance.ts 는 옮기지 않고 다시 짬(모모 홈의 날씨·작업 기억·Google 할 일·답할 것 줄은 OTTO 오늘 화면에 없음 — frame.md 「오늘 — 정함」 넷만).
+- /api/today 모양 · `{now, date, weekday, strip, ladder, board, events, g2, errors}` · 칸마다 따로 실패(null + errors 까닭, 늘 200). g2 는 들은 것 탭 「지금 듣는 중」 링크(api.ts 모모 Today.g2 계약)가 읽어서 모모 g2Brief 를 그대로 둠.
+- Slot(받아 둔 값 먼저) 칸 · 띠 30초(STRIP_TTL_MS — 미리 보기 자체는 U31 이 2분), 보고판 10초(BOARD_TTL_MS — 상태 문서 읽기 4초 제한이 있어서), 일정 5분·실패 1분(모모와 같음), 처음 기다림 3초(timeoutMs). 사다리(DB 만)는 캐시 없이 늘 새로.
+- 띠 차례 · 그날 정리 시각(rhythm kv) 전이면 아침 브리핑, 뒤면 저녁 정리(U30 /api/today/strip 의 phase 와 같은 기준). 저녁 정리의 남은 후보·기록 빈 곳은 받아 둔 브리핑 재료 대신 부를 때마다 후보함·RecordStore.gaps 에서 새로 읽음 · 일괄 넣기 뒤 2분 미리 보기가 옛 후보를 보이지 않게.
+- 아침 제안 누르기 · 「todos 만들기 API」는 POST /api/briefings/:id/suggestions/:key/accept(U31 — 안에서 todos.create source=briefing·source_ref briefing:<id>:<key>) · POST /api/todos 를 바로 부르면 브리핑의 todoId 가 안 채워지고 두 번 눌렀을 때 막는 열쇠가 다름.
+- 후보 일괄 · 띠의 「모두 넣기」·「모두 버리기」는 띠에 보인 후보(최대 20, STRIP_CANDIDATES_MAX) 번호로 POST /api/candidates/bulk. 처리된 것만 띠에서 빼고 남은 수(pending)를 띠·사다리에 바로 반영, 그다음 다시 받기.
+- 사다리 한 줄 · 「올해 · 목표 2, 1 닿음」(목표 없으면 「목표 없음」). 닿음 = 상태 done 또는 셀 수 있으면 achieved, 체크면 done. 펼치면 목표마다 진척 글(「1/4」·「끝냄」·「체크 전」).
+- 후보 줄 · 오늘 할 일 목록 바로 아래 「후보 N」(0 이면 없음). 이번 단위는 누를 수 없는 줄 — 후보함 펼침은 U35b.
+- 보고판 · core ProjectsService.list() 의 차례(내 차례 많은 순 → 최근 활동)를 쓰고 웹이 내 차례 있는 것을 한 번 더 맨 위로. 30일 넘게 조용한 프로젝트(quietOver30d)는 오늘 보고판에 안 보임. 접힘(folded, 24시간 조용)은 머리 한 줄, 누르면 펼침(펼친 것을 누르면 접음). 프로젝트 줄 오른쪽 작은 화살표는 프로젝트 방(#/workshop/projects/<id>).
+- 회의록 표시 · 프로젝트 줄 메타 「회의록 N」(MeetingWatcher.projectNotes 수 — 회의로 알아챈 것과 정리 묶음 모두), 회의 중이면 「회의록 N, 회의 중」. 하는 중 맡긴 일은 「맡긴 일 N」.
+- 「그 밖」 · 프로젝트 없는 맡긴 일(24시간 안에 바뀐 것 + 하는 중, othersLine) + 세션에 안 묶인 기다리는 확인 카드(source 가 cc 가 아니거나 payload 에 host·sessionId 가 없는 것 — OTTO 쓰기 카드·신뢰 질문). 세션 권한·질문 카드는 그 세션 줄이 「내 차례」라 뺌. 누르면 확인 카드가 있으면 승인함, 없으면 맡긴 일.
+- 돌아보기 주소 · `#/plan/review/<week|month>/<기간 시작일>`(U32 저녁 정리 review.draft 주소와 같은 꼴, 시작일은 사다리 기간). 사다리를 못 읽었으면 시작일 없이. 화면은 U36b.
+- 기록 빈 곳 줄 · `#/records/<앱>` 「일기 기록이 비었어요」.
+- 오늘 일정 · 그날(한국) 0시~다음 날 0시에 걸친 일정 모두(지난 것은 흐리게, 하는 중은 시각 강조), 거르기는 calendar-pick(취소·내가 거절 뺌), 시작 순.
+- 웹 받아 둔 값 · 모듈 변수 lastToday(탭을 다시 열면 그것을 먼저 그리고 뒤에서 받기), 1분마다 다시 받기.
+- 당길 파일 · 모모 home-board·today-model 이 import 하던 cc-screen/list-model·cc-home-model·activity, 웹 talks.ts 는 U41·U43 에서 이미 시험과 함께 옮겨져 있음. 새 오늘 화면은 core 보고판 자료만 써서 이 파일들을 import 하지 않음. heard/day-view.ts(U13)도 오늘 화면에는 쓰지 않음(모모 glance 의 대화 칸은 들은 것 탭으로 갔음).
+
+## U38(2026-12-08) — 기록 탭 3: 운동·식사·독서·여행·영상 글
+
+- 자리 · 웹 `apps/web/src/records/{workout,meal,reading,travel,videos}/` — 각 `*-app.tsx`(화면, default export)·`*-model.ts`(순수 셈)·`*.css`. `space.tsx` APP_SCREENS 에 다섯 줄(workout·meal·reading·travel·videos) · U37a 약속대로 표 있는 앱도 제 화면이 있으면 그 화면, 없으면 GenericApp.
+- 운동 · 주소 `#/records/workout`(웨이트, 첫 탭)·`/run`·`/body`·`/other` 탭 넷(웨이트·러닝·몸·그 밖), 탭마다 개수. 글은 `/api/records/workout` 한 줄 목록 + 세트는 `/api/workouts`(U23): 새 웨이트는 `POST /api/workouts {fields, sets}`(세트 배열 그대로, seq 는 서버), 있던 웨이트는 바뀐 칸만 PATCH 하고 세트가 바뀌었을 때만 `PUT /api/workouts/:id/sets`. 목록의 세트 요약은 웨이트 줄 최근 30개의 `GET /api/workouts/:id` 를 병렬로 읽어 만든다(목록 API 가 세트를 안 주므로 — 줄이 많아지면 목록에 세트 요약을 더하는 쪽이 낫다, 가설).
+- 웨이트 입력 · 세트 줄마다 종목·무게(kg)·횟수. 「세트 추가」는 앞 세트의 종목·무게·횟수를 이어 받음(같은 종목 세트를 빨리 늘리려고 — 기본값). 제목을 비우면 종목 이름들을 「·」로 이어 저장(한 줄 입력 line-parse 와 같은 꼴). 종목이 빈 줄은 보내지 않고, 보낼 세트가 0 개면 저장을 막음(웨이트는 세트가 본체). 종목 도움말(datalist)은 지금 불러온 세트의 종목들.
+- 러닝 입력 · 거리 km(칸은 m 로 저장 — 거리×1000 반올림), 시간 글(`분:초`·`시:분:초`·분만 — core parseDuration 과 같은 뜻), 입력하는 동안 페이스(`6'05"/km`)를 바로 보임. 목록 페이스는 적힌 글 > 서버 `paceLabel`(derive) > 화면 셈 순. 장소(실내·외)·심박·케이던스·메모. 보폭·수직 비율·지면 접촉 같은 건강 앱 칸은 입력 판에 두지 않음(건강 입구가 채움).
+- 몸·그 밖 · 공통 ColForm(레지스트리 칸에서 만듦, 몸: 체중·골격근·체지방량·체지방률·내장지방·측정 기계·메모 / 그 밖: 제목·시간·거리·칼로리·메모). 종류(kind)는 탭이 정해 숨김 칸으로 보냄. 몸 목록은 한 줄 요약 + 지난번 체중 대비.
+- 이번 주 횟수 · 머리 부제 「이번 주 N번」은 화면이 읽은 줄로 셈(몸 뺌, 월~일 — core weekCount 와 같은 규칙, 이 단위는 `/api/workouts/week` 를 부르지 않음 · 목록을 이미 가졌고 하루 한 번 보는 숫자라 서버 왕복을 더하지 않으려고).
+- 옮기지 않은 것(모모 workout) · 구글 시트 찾기·만들기, 그래프(chart.tsx — 다음에 쓰다 필요하면), 몸 가져오기 흐름(body-flow — Apple 건강·Garmin 은 core `/ingest/health` 가 받는다). 모모 시험 중 이 셋의 시험도 뺌.
+- 식사 · 달 넘기기 + KPI(끼니·하루 평균 kcal·단백질, 적은 날로만 나눔 — 모모 규칙 그대로) + 날짜 묶음 카드. 끼니는 영어 코드(breakfast·lunch·dinner·snack), 새 끼니는 지금 시각으로 짐작(5~11시 아침·11~16 점심·17~22 저녁·그 밖 간식 — 16~17시는 간식으로 둠, 모모 규칙 그대로). 사진 칸 없음(U39 사진 화면).
+- 독서 · 상태 칩(개수) + 찾기 + 카드. 상태는 영어 코드(reading·want·done·paused·dropped). 정렬은 읽는 중 먼저 → 완독일 최근 → 시작일 최근 → 제목(모모 그대로). 상태를 완독으로 바꿀 때 완독일을 오늘로 채우는 `pickStatus` 는 셈 함수만 옮겼고 ColForm 에는 아직 걸지 않음(공통 양식에는 칸끼리 이어 주는 훅이 없음 — 쓰다 필요하면).
+- 여행 · 목록(연도 묶음·찾기·태그 칩) + 한 여행 화면(DocEntry — 메모·일기와 같은 틀, `#/records/travel/new`·`/e/<번호>`), 본문은 DB 마크다운 bodyMd. 칸은 레지스트리(startDate·endDate·place·tags·note·bodyMd). 목록 줄은 `<a href>` 라 URL 로 바로 열림.
+- 영상 글 · `records/videos/`(videos-view.tsx·videos-model.ts·videos.css·videos.test.tsx)를 모모 videos-view·videos.ts·videos.css·videos.test.tsx 에서 옮김. 모모 주소 `#/youtube(/posts·/channels·/v/<id>·/p/<채널>/<파일>)` 는 기록 탭 안 `#/records/videos(/posts·/channels·/v/<id>·/p/<채널>/<파일>)` — `videosRouteOf(path)` 가 조각을 읽음. 데이터는 U25 `/api/videos…`(api.ts 에 이미 있음) 그대로, 레지스트리 앱 videos 는 표가 없어 `/api/records/videos` 는 안 씀. 폴링(만드는 중 4초)·재생 틀(youtube-nocookie)·채널 설정 화면 그대로. 영상 보기·글 읽기는 공간 머리에 뒤로(‹) 단추.
+- nav · 모모 `#/youtube`·`#/videos` 옛 주소는 이미 today 로 보냄(nav.ts) — 영상 글로 보내는 줄은 이번에 더하지 않음(옛 주소를 쓰는 사람이 없음, 가설). 필요하면 nav.ts 한 줄.
+- CSS · 새로 씀(식사·독서·여행·운동은 모모 css 를 안 가져옴 — 모모 것은 줄어든 화면과 맞지 않고 tokens.test 직접 값 수를 늘리지 않으려고). 영상 글은 모모 videos.css 를 그대로 옮겼고(직접 글자 크기 이미 허용 목록에 있던 것) tokens.test 허용 목록의 `videos.css` 를 `records/videos/videos.css` 로 바꿨다(허용 수는 그대로).
+- 시험 · `records/screens-u38.test.tsx`(운동·식사·독서·여행·자리) + `records/videos/videos.test.tsx`. 가짜 API(test-fake-api.ts)에 운동 세트(`/api/workouts`)·영상 글(`/api/videos`·`/posts`) 길과 meal·reading·travel·workout 칸을 레지스트리 실제 칸대로 넓힘. space.test·screens.test 의 「영상 글은 준비 중」·APP_SCREENS 목록 기대를 바꿈.
+- 화면 확인 · 실제 브라우저로 띄워 보지 않음(웹 시험은 DOM 없는 정적 그림 — 단추 일은 흐름 함수로 시험). 합친 뒤 실제 화면 한 번 볼 것(특히 세트 입력 줄 폭 — 폰 560px 밑 두 줄로 접는 CSS).
+
+## U39(2026-12-08) — 기록 탭 4: 비밀 보관함·사진·직접 만드는 앱
+
+- 폴더·파일 · `records/vault/`(vault-app·vault-flow·vault.css) · `records/photos/`(photos-app·photos-flow·photos.css) · `records/custom/`(custom-app·custom-flow·icons·custom.css) · `records/media.tsx` · 데이터 층은 `records/extra-api.ts` 한 파일(records-api.ts 를 안 건드려 다른 화면 단위와 덜 겹침). 모두 core API 만(no-google.test 통과).
+- 화면 주소 · #/records/vault · #/records/photos(레지스트리 밖 앱 둘 — apps.ts VAULT_APP·PHOTOS_APP, 보관함 뒤에 사진) · #/records/u-<번호>(직접 만드는 앱) · #/records/custom-new(새 앱 만들기, 첫 화면 앱 격자 끝 「새 앱 만들기」 칸). 이 세 화면은 레지스트리 정보(info)가 없어 APP_SCREENS 가 아니라 space.tsx 가 키로 바로 연다(VaultScreenProps).
+- 보관함 값 읽기 · 목록은 값 없이(GET /api/vault), 「보기」를 누를 때만 POST /api/vault/:id/reveal(읽을 때마다 감사 vault.read). 받은 값은 컴포넌트 상태에만 20초(REVEAL_MS) 두고, 다른 탭으로 가거나(visibilitychange)·pagehide·화면을 떠나면 지움. 「복사」·「고치기」도 값을 읽어야 해서 reveal 을 부른다(고치기 판을 열 때 읽기 감사 한 줄). 찾기는 이름·태그만.
+- 열쇠 없음 · 목록·읽기 어디서든 503 vault_unavailable 이면 목록 대신 안내(까닭 = 서버 message, 할 일 = reason 별 vault-key.mjs 명령 글) 한 곳. call() 이 503 을 「서버에 안 닿음」으로 뭉개서 보관함은 fetch 를 직접 읽음(extra-api.ts vaultCall).
+- 보관함 고치기 · 바뀐 칸만 PATCH(changedFields), 바뀐 게 없으면 서버에 안 감. 지우기는 두 번 눌러야(되돌릴 수 없어 6초 되돌리기는 안 씀 — 암호문까지 지움).
+- 사진 · 여러 장 올리기(차례로, 실패는 장마다 알림), 썸네일은 원본 그대로 `<img loading=lazy>`(서버 썸네일 없음 — U24 「HEIC 변환·썸네일은 U39 에서 필요하면」 → 필요해지면 단위로. HEIC 는 브라우저가 못 그려 형식 이름 칸만). 붙이기는 보기 판에서 앱(표 있는 레지스트리 앱) → 최근 100개 기록 고르기 → PATCH recordKind·recordId, 떼기는 null 둘.
+- 사진 붙이기 · 직접 만드는 앱 줄(record_kind=custom)은 core photos 가 unknown_app 으로 거절(open-items U24) — 이 단위에서 core 를 안 건드려 화면 목록에서 뺐다. 필요하면 core 에 custom lookup 을 더하는 단위로. 기록 화면(가계부 등)에서 바로 사진 붙이기·기록 지울 때 사진 떼기도 이 단위 밖(사진 화면에서만 붙임).
+- 직접 만드는 앱 · 칸 정의 편집 판(이름·칸 추가·이름·고르기 값·숫자 단위·꼭 채우기·숨기기) · 있던 칸은 종류·key 못 바꿈, 뺄 수 없고 숨기기만(저장 때 화면 목록에서 빠진 있던 칸은 hidden 으로 남김) · 새 칸 key 는 c1·c2…(영어 key 는 사용자가 안 만지게, 안 겹치는 번호) · 줄 입력은 col-form(ColForm·ViewFirst)에 정의 칸을 model Col 로 바꿔 넣음(doc 칸은 입력 판에서 긴 글) · 줄 제목은 spec.record.title 의 `{칸}`(단위 붙여), 없으면 보이는 앞 세 칸 · 보관(archive)·지우기(앱과 줄 모두, 두 번 눌러야) 포함.
+- 직접 만드는 앱에서 뺀 것 · 보기(views — 모모 chart.tsx 도넛·막대)·AI 힌트(ai)·날짜 칸(spec.date)·줄 제목 모양(record) 편집 화면 · 정의의 그 밖 열쇠(icon·hue·desc·views·ai·date·record)는 편집해도 그대로 둔다(저장 때 spread). open-items U23 「보기·힌트 검사는 U39」 중 검사는 core 정의 검사(checkCustomSpec)에 맡기고 화면은 views·ai 를 다루지 않는다 — 필요해지면 단위로.
+- 아이콘 · 모모 custom/icons.ts 를 그대로(정의서 icon 이름 → 웹 아이콘, 모르면 grid) 옮겨 apps.ts customApps 가 씀(U37a 「아이콘은 지금은 격자 하나」 해소). 아이콘 고르기 화면은 없음(가져온 정의서의 icon 만 보임).
+- 첨부 동영상·녹음 · 모모 media.tsx 를 옮김(records/media.tsx) — 눌러야 재생, 첫 장면은 poster.ts 캐시(otto-record-posters-v1). 드라이브 길이·크기 줄·「드라이브에서 보기」는 뺌(새 창에서 열기). viewer.tsx 가 이 카드를 씀. 모모 photo.tsx(드라이브 사진 지연 받기)는 같은 출처 `<img>` 로 이미 viewer 에 있어 옮기지 않음.
+- 모모에서 안 옮긴 것 · vault 의 시트 만들기(FileGate)·시트 열기·「확인 필요」 줄, custom 의 시트 탭 고르기·remove-app 의 시트 지우기 · app-file.tsx(구글 파일 찾기 훅 — 앱 화면 흐름은 U37b 의 app-flow.ts 가 대신).
+- 옮긴 시험 · vault.test 의 가림·찾기에 값 없음·고치기는 바뀐 칸만·console 에 값 없음(값은 목록에 오지 않으므로 목록 응답에 값이 없다는 것으로 대체), custom-app.test 의 칸 정의 검사·줄 저장·정의 보존, media.test(첫 장면 기억 전에 동영상을 안 받음). 구글 가짜 대리·차트·시트 시험은 뺌. 새로 씀: 값 API 는 「보기」를 눌러야 불림·503 안내·사진 업로드·붙이기·직접 만드는 앱 두 칸 정의 + 줄 입력(extra-screens.test.tsx).

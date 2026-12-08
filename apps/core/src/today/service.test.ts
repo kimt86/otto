@@ -17,6 +17,8 @@ const goal = (id: string, level: Goal["level"], text: string, p: Goal["progress"
   periodEnd: "2026-12-13",
   text,
   parentId: null,
+  source: null,
+  fromId: null,
   measure: { kind: "check" } as unknown as Goal["measure"],
   explain: "",
   status,
