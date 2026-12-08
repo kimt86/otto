@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { KEYCHAIN_NAMES } from "../config.ts";
 import { buildCore, type Core, type OttoModule } from "../core.ts";
 import type { G2Service } from "../g2/service.ts";
+import { draftByRules } from "../plan/measure.ts";
 import { MODULES } from "./index.ts";
 import { createGoogleModule } from "./google.ts";
 
@@ -454,3 +455,105 @@ describe("「오토야 취소」 30분 한도(F1-5)", () => {
   });
 });
 
+
+describe("목표 말·날짜 있는 읽기·기간 마감(H4-1)", () => {
+  const workouts = (t: Awaited<ReturnType<typeof make>>) => t.core.ctx.services.get("records")!.list("workout", { limit: 100 });
+  const todos = (t: Awaited<ReturnType<typeof make>>) => t.core.ctx.services.get("todos")!.listOpen({ limit: 100 });
+  const goals = (t: Awaited<ReturnType<typeof make>>) => t.core.ctx.services.get("plan")!.list({ status: "all" });
+
+  it("「오토야 이번 달 목표 러닝 60km 추가해줘」 → 운동 기록 줄이 아니라 이번 달 목표(세는 법은 초안 규칙 그대로), 알림에 세는 법 한 줄, 「오토야 취소」로 지움", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야 이번 달 목표 러닝 60km 추가해줘", via: "phone", wake: true });
+    expect(r.status).toBe("done");
+    expect(r.run).toMatchObject({ action: "plan.goal_add", reversible: true, decidedBy: "wake" });
+    // 기록·할 일로 새지 않는다
+    expect(workouts(t)).toEqual([]);
+    expect(t.core.ctx.repo.db.prepare("SELECT COUNT(*) AS n FROM record_lines").get()).toEqual({ n: 0 });
+    expect(todos(t)).toEqual([]);
+    const [g] = goals(t);
+    expect(g).toMatchObject({ level: "month", periodStart: "2026-12-01", periodEnd: "2026-12-31", text: "러닝 60km", status: "active" });
+    expect(g!.measure).toEqual(draftByRules("러닝 60km", "month")!.measure);
+    expect(g!.measure).toMatchObject({ source: "workout", agg: "sum", field: "distance", target: 60, period: "month" });
+    expect(r.notice).toBe(`이번 달 목표 「러닝 60km」 넣었어요 — ${g!.explain}`);
+    expect(t.notes().at(-1)).toMatchObject({ kind: "command", title: r.notice });
+    expect(JSON.parse(String(t.notes().at(-1)!.actions_json))).toEqual([{ action: "undo", title: "되돌리기", post: `/api/commands/${r.run!.id}/undo` }]);
+    // 감사 로그: 기존 꼴(actor wake) + 계획 저장소의 plan.goal.create(actor command)
+    expect(t.core.ctx.repo.listAudit().find((e) => e.action === "command.executed")).toMatchObject({ actor: "wake", target: "plan.goal_add", detail: { decided_by: "wake" } });
+    expect(t.core.ctx.repo.listAudit().find((e) => e.action === "plan.goal.create")).toMatchObject({ actor: "command" });
+    // 되돌리기 = 그 목표 지우기
+    const u = await t.commands.handle({ text: "오토야 취소", via: "phone", wake: true });
+    expect(u.status).toBe("undone");
+    expect(u.notice).toBe("되돌렸어요 — 이번 달 목표 「러닝 60km」");
+    expect(goals(t)).toEqual([]);
+  });
+
+  it("「올해 목표로 책 12권 읽기 추가해」·「이번 주 운동 3번 목표 추가」 → 할 일이 아니라 그 층 목표", async () => {
+    const t = await make();
+    const a = await t.commands.handle({ text: "오토야 올해 목표로 책 12권 읽기 추가해", via: "input", wake: true });
+    const b = await t.commands.handle({ text: "오토야 이번 주 운동 3번 목표 추가", via: "input", wake: true });
+    expect([a.run?.action, b.run?.action]).toEqual(["plan.goal_add", "plan.goal_add"]);
+    expect(todos(t)).toEqual([]);
+    const byText = Object.fromEntries(goals(t).map((g) => [g.text, g]));
+    expect(byText["책 12권 읽기"]).toMatchObject({ level: "year", periodStart: "2026-01-01", periodEnd: "2026-12-31", measure: draftByRules("책 12권 읽기", "year")!.measure });
+    expect(byText["운동 3번"]).toMatchObject({ level: "week", periodStart: "2026-12-07", periodEnd: "2026-12-13", measure: draftByRules("운동 3번", "week")!.measure });
+    expect(b.notice).toBe("이번 주 목표 「운동 3번」 넣었어요 — 운동 기록 횟수, 월~일, 3번이면 달성");
+  });
+
+  it("층 말 없는 목표는 unknown(에이전트), 부름 없는 목표 말은 확인 카드, 「할 일」 낱말이 있으면 할 일", async () => {
+    const t = await make();
+    expect((await t.commands.handle({ text: "오토야 운동 3번 목표 추가", via: "input", wake: true })).status).toBe("unknown");
+    expect((await t.commands.handle({ text: "오토야 이번 달 목표 러닝 60km", via: "input", wake: true })).status).toBe("unknown");
+    expect(goals(t)).toEqual([]);
+    expect(workouts(t)).toEqual([]);
+    const heard = await t.commands.heard("이번 주 운동 3번 목표 추가", "glass");
+    expect(heard).toBe("확인 카드를 올렸어요 — 이번 주 목표 만들기: 운동 3번");
+    expect(goals(t)).toEqual([]);
+    expect(t.core.ctx.repo.listApprovals({ limit: 10 })).toMatchObject([{ action: "plan.goal_add", status: "pending" }]);
+    const m = await t.commands.handle({ text: "오토야 목표 달성 축하 메일 쓰기 할 일 추가", via: "input", wake: true });
+    expect(m).toMatchObject({ status: "done", run: { action: "todos.add" } });
+    expect(todos(t).map((x) => x.title)).toEqual(["목표 달성 축하 메일 쓰기"]);
+  });
+
+  it("「내일 할 일 뭐야」 → 내일 마감 열린 할 일만, 머리 글은 내일 날짜", async () => {
+    const t = await make();
+    const store = t.core.ctx.services.get("todos")!;
+    store.create({ title: "가짜 오늘 일", dueDate: "2026-12-08" });
+    store.create({ title: "가짜 내일 일", dueDate: "2026-12-09", dueTime: "10:00" });
+    store.create({ title: "가짜 날짜 없는 일" });
+    store.create({ title: "가짜 모레 일", dueDate: "2026-12-10" });
+    const r = await t.commands.handle({ text: "오토야 내일 할 일 뭐야", via: "input", wake: true });
+    expect(r.status).toBe("read");
+    expect(r.text!.split("\n")[0]).toBe("내일(2026-12-09) 할 일 1개");
+    expect(r.text).toContain("가짜 내일 일 — 마감 2026-12-09 10:00");
+    expect(r.text).not.toMatch(/가짜 오늘 일|날짜 없는|모레/);
+    expect(r.run).toMatchObject({ action: "todos.todo_list", summary: "내일 할 일 보기", args: { start: "2026-12-09", end: "2026-12-09" } });
+    // 「이번 주 할 일」은 그 주(월~일) 마감인 것
+    const w = await t.commands.handle({ text: "오토야 이번 주 할 일 알려줘", via: "input", wake: true });
+    expect(w.text!.split("\n")[0]).toBe("이번 주(2026-12-07~2026-12-13) 할 일 3개");
+    // 「오늘 할 일」은 예전 그대로(날짜 없음·밀린 것 포함)
+    const today = await t.commands.handle({ text: "오토야 오늘 할 일 뭐야", via: "input", wake: true });
+    expect(today.text).toMatch(/^오늘\(2026-12-08\) 할 일 2개/);
+    // 못 읽는 날짜 말은 오늘로 줄이지 않는다
+    expect((await t.commands.handle({ text: "오토야 어제 할 일 뭐였는지 알려줘", via: "input", wake: true })).status).toBe("unknown");
+  });
+
+  it("「이번 주 일정 알려줘」 → 오늘 하루가 아니라 그 주(월~일)를 읽는다", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야 이번 주 일정 알려줘", via: "input", wake: true });
+    expect(r.status).toBe("read");
+    const get = t.requests.filter((x) => x.method === "GET" && x.url.includes("/calendar/v3/calendars/primary/events"));
+    expect(get).toHaveLength(1);
+    const q = new URL(get[0]!.url).searchParams;
+    expect(q.get("timeMin")).toMatch(/^2026-12-07T00:00/);
+    expect(q.get("timeMax")).toBe("2026-12-14T00:00:00+09:00"); // 끝날 포함(다음 날 0시 앞까지)
+    expect(r.text).toContain("가짜 점심 약속");
+    expect(r.run).toMatchObject({ summary: "이번 주 일정 보기", args: { start: "2026-12-07", end: "2026-12-13" } });
+  });
+
+  it("「이번 주 안에 보고서 내기 할 일 추가」 → 마감 그 주 일요일, 제목 「보고서 내기」", async () => {
+    const t = await make();
+    const r = await t.commands.handle({ text: "오토야 이번 주 안에 보고서 내기 할 일 추가", via: "input", wake: true });
+    expect(r).toMatchObject({ status: "done", notice: "이번 주까지 할 일 「보고서 내기」 넣었어요" });
+    expect(todos(t)).toMatchObject([{ title: "보고서 내기", dueDate: "2026-12-13" }]);
+  });
+});

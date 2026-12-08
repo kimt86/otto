@@ -11,10 +11,16 @@
 //  - 프로젝트 만들기: 「이사 준비 프로젝트 만들어」
 //  - 지우기·바꾸기·미루기(「…지워」·「…취소해」·「…미뤄」): 규칙이 만들지 않음 → null(에이전트). 숫자 꼴이 있어도 기록 아님
 //  - 메일·메시지 보내기: 되돌릴 수 없는 일 — 받는 이·본문을 만들 수 없으니 kind "agent"(에이전트가 쓰기 도구로 카드를 올림)
-//  - 읽기: 「내일 일정 알려 줘」·「오늘 할 일 뭐야」 → 바로 읽기
+//  - 읽기: 「내일 일정 알려 줘」·「오늘 할 일 뭐야」 → 바로 읽기. 날짜 말(내일·요일·N월 N일)·기간 말(이번 주·다음 주·주말·이번 달·다음 달)을
+//    그대로 읽는다 — 못 읽는 날짜 말(어제·지난주·12월·올해 …)이면 「오늘」로 줄이지 않고 null(H4-1)
+//  - 목표 넣기(H4-1): 「목표」 낱말 + 넣기 끝맺음(또는 「목표로·목표는」) + 층 말(이번 주·이번 달·올해·다음 주·다음 달·내년) → goal_add.
+//    층 말이 없거나 묻는 말이면 null(에이전트 goal_add 도구). 할 일·기록 길로 보내지 않는다(「이번 달 목표 러닝 60km 추가」가 운동 기록 한 줄로
+//    들어가 진척을 부풀리던 것). 「할 일」 낱말이 함께 있으면 예전대로 할 일
+//  - 기간 마감(H4-1): 「이번 주 안에·까지」→ 그 주 일요일, 「다음 주까지」→ 다음 주 일요일, 「이번 달 안에·말까지」→ 말일
 // 시각만 있고 오전·오후가 없으면 1~7시는 오후로 본다(약속 시각 관례 — 「3시 치과」 = 15:00).
 import { parseLineByRules } from "../records/line-parse.ts";
 import { formatRepeat, nextDate, type RepeatRule, type Weekday } from "../todos/repeat.ts";
+import { periodOf, type Level } from "../plan/period.ts";
 
 export type CommandIntent =
   | { kind: "undo" }
@@ -24,8 +30,12 @@ export type CommandIntent =
   | { kind: "project_create"; name: string }
   /** 규칙으로 만들 수 없는 쓰기(메일 등) — 에이전트로 */
   | { kind: "agent"; why: "mail" }
-  | { kind: "calendar_read"; date: string; when: string }
-  | { kind: "todo_read" };
+  /** 목표 하나(H4-1) — date 가 든 층 기간에 만든다(다음 주·다음 달·내년이면 그 기간의 날). when 은 층 말(「이번 달」) */
+  | { kind: "goal_add"; level: Level; date: string; when: string; text: string }
+  /** end 는 기간 말(이번 주·이번 달 …)일 때만 — 그때 date 가 첫날 */
+  | { kind: "calendar_read"; date: string; end?: string; when: string }
+  /** 날짜 말이 없거나 「오늘」이면 칸 없음(오늘 할 일 — 날짜 없음·밀린 것 포함). 날짜·기간 말이면 그 날(기간) 마감인 열린 할 일만(H4-1) */
+  | { kind: "todo_read"; date?: string; end?: string; when?: string };
 
 const WEEKDAYS = "일월화수목금토";
 
@@ -62,10 +72,28 @@ const RE_DUE_TAIL = new RegExp(`(?:${DUE_JOSA})$`);
 /** takeDate + 날짜 말에 마감 조사(까지·안에·전에)가 붙었는지(due) */
 function takeDateDue(c: Cut, today: string): { date: string; label: string; due: boolean } | null {
   const r = takeDateRaw(c, today);
-  return r ? { date: r.date, label: r.label, due: RE_DUE_TAIL.test(r.m) } : null;
+  return r ? { date: r.date, label: r.label, due: !!r.due || RE_DUE_TAIL.test(r.m) } : null;
 }
 
-function takeDateRaw(c: Cut, today: string): { date: string; label: string; m: string } | null {
+/** 기간 말 하나 → 그 기간(이번 주 = 그 주 월~일, 이번 달 = 1일~말일, 주말 = 그 주 토~일) */
+function rangeOf(word: string, today: string): { start: string; end: string; label: string } {
+  const w = word.replace(/\s+/g, "");
+  const week = periodOf("week", today);
+  const nextWeek = periodOf("week", addDays(week.end, 1));
+  const month = periodOf("month", today);
+  if (w === "이번주말" || w === "주말") return { start: addDays(week.end, -1), end: week.end, label: w === "주말" ? "주말" : "이번 주말" };
+  if (w === "다음주말") return { start: addDays(nextWeek.end, -1), end: nextWeek.end, label: "다음 주말" };
+  if (w === "이번주" || w === "금주") return { ...week, label: "이번 주" };
+  if (w === "다음주" || w === "담주") return { ...nextWeek, label: "다음 주" };
+  if (w === "이번달" || w === "이달") return { ...month, label: "이번 달" };
+  return { ...periodOf("month", addDays(month.end, 1)), label: "다음 달" };
+}
+
+const RANGE_WORD = "이번\\s*주말|다음\\s*주말|이번\\s*주|금주|다음\\s*주|담주|이번\\s*달|이달|다음\\s*달|담달";
+/** 기간 말 + 마감 조사(「이번 주 안에」「다음 주까지」「이번 달 말까지」) — 마감 = 기간 끝날(H4-1) */
+const RE_RANGE_DUE = new RegExp(`(?<![가-힣])(${RANGE_WORD})\\s*(말일?)?\\s*(?:까지는|까지만|까지|안에|안으로|내에|내로|이내에|이내)(?![가-힣])`);
+
+function takeDateRaw(c: Cut, today: string): { date: string; label: string; m: string; due?: boolean } | null {
   const rel = take(c, new RegExp(`(?<![가-힣])(오늘|내일|낼|모레|글피)(?:은|는|에는|에|${DUE_JOSA})?(?![가-힣])`));
   if (rel) {
     const w = rel[1]!;
@@ -98,8 +126,19 @@ function takeDateRaw(c: Cut, today: string): { date: string; label: string; m: s
     } else date = addDays(today, (target - cur + 7) % 7);
     return { date, label: `${next ? "다음 주 " : ""}${wd[2]}요일`, m: wd[0] };
   }
+  const rd = take(c, RE_RANGE_DUE);
+  if (rd) {
+    // 「이번 주 말까지」의 「말」은 주말과 같은 날(일요일) — 주·달 모두 기간 끝날
+    const r = rangeOf(rd[1]!, today);
+    return { date: r.end, label: `${r.label}${rd[2] ? " 말" : ""}까지`, m: rd[0], due: true };
+  }
   return null;
 }
+
+/** 읽기의 기간 말(「이번 주 일정」「다음 주 할 일」「주말 일정」) — 뒤에 요일이 오면(「이번 주 금요일」) 날짜 말이라 아님 */
+const RE_READ_RANGE = new RegExp(`(?<![가-힣])(${RANGE_WORD}|주말)(?:에는|에|은|는|의|까지는|까지|안에|중에)?(?!\\s*[일월화수목금토]요일)(?![가-힣])`);
+/** 읽기에서 못 읽는 날짜 말 — 남아 있으면 「오늘」로 줄이지 않고 null(H4-1) */
+const RE_READ_UNKNOWN = /(?<![가-힣])(?:어제|그제|그저께|엊그제|지난\s*주|저번\s*주|지난\s*달|저번\s*달|다다음|올해|금년|내년|작년|연말|월말|연초|분기|하반기|상반기)|\d+\s*월(?!\s*\d+\s*일)|\d+\s*일(?![가-힣])/;
 
 /** 시각 말 → "HH:MM". 오전·오후가 없으면 1~7시는 오후 */
 export function takeTime(c: Cut): string | null {
@@ -212,6 +251,52 @@ function cleanTitle(s: string): string {
     .trim();
 }
 
+// 목표 말(H4-1) — 계획 층(O-17)에 넣을 말이 할 일·기록 길로 새지 않게
+const GOAL_WORD = /목표(?!물)/;
+/** 목표에만 쓰는 끝맺음(「올해 목표 책 12권으로 세워 줘」) — WRITE_END 에 넣지 않는다(「텐트 세워」가 할 일이 되지 않게) */
+const GOAL_END = /\s*(세워|정해|설정해)\s*(줘|주라|줄래|주세요|둬|봐)?\s*(요)?\s*$/;
+/** 「목표로·목표는」 — 끝맺음이 없어도 목표를 말하는 꼴 */
+const GOAL_MARK = /목표\s*(?:로|으로|는|은)(?![가-힣])/;
+/** 목표를 묻는 말(「올해 목표는 어떻게 돼」) — 목표를 만들지 않는다 */
+const GOAL_ASK = /[?？]|어떻게|뭐|몇|얼마|어때|있나|있어|됐|했나|했어|맞아|인가/;
+/** 층 말 — 목표를 둘 기간 */
+const RE_LEVEL = /(?<![가-힣])(이번\s*주|금주|다음\s*주|담주|이번\s*달|이달|금월|다음\s*달|담달|올해|금년|내년|주간|월간|연간)(?:의|에|에는|엔|은|는|도)?(?![가-힣])/;
+
+function levelOf(word: string, today: string): { level: Level; date: string; when: string } {
+  const w = word.replace(/\s+/g, "");
+  if (/^(이번주|금주|주간)$/.test(w)) return { level: "week", date: today, when: "이번 주" };
+  if (/^(다음주|담주)$/.test(w)) return { level: "week", date: addDays(periodOf("week", today).end, 1), when: "다음 주" };
+  if (/^(이번달|이달|금월|월간)$/.test(w)) return { level: "month", date: today, when: "이번 달" };
+  if (/^(다음달|담달)$/.test(w)) return { level: "month", date: addDays(periodOf("month", today).end, 1), when: "다음 달" };
+  if (w === "내년") return { level: "year", date: `${Number(today.slice(0, 4)) + 1}-01-01`, when: "내년" };
+  return { level: "year", date: today, when: "올해" };
+}
+
+/**
+ * 목표 말이면 goal_add 또는 null(에이전트), 목표 말이 아니면 undefined(다른 길로).
+ * 목표 말 = 「목표」 낱말이 있고 「할 일」 낱말이 없고, 날짜·시각·기간 마감(「이번 주 안에」)도 없다(「내일 3시 목표 점검 회의 넣어」는 일정,
+ * 「이번 달 안에 목표 정리 추가」는 할 일). 기록 앱에 넣는 곳 조사(「일기에 …」)가 있으면 예전대로 기록 길.
+ */
+function goalOf(t: string, write: boolean, today: string): CommandIntent | null | undefined {
+  if (!GOAL_WORD.test(t) || TODO_WORD.test(t)) return undefined;
+  const gEnd = !write && GOAL_END.test(t);
+  const body = (write ? t.replace(WRITE_END, "") : gEnd ? t.replace(GOAL_END, "") : t).trim();
+  if (RECORD_PLACE.test(body) || RE_RANGE_DUE.test(body)) return undefined;
+  const mark = GOAL_MARK.test(body);
+  if (!mark && (takeDate({ rest: body }, today) || takeTime({ rest: body }))) return undefined;
+  // 여기서부터는 목표 말 — 할 일·기록으로 만들지 않는다
+  if (!write && !gEnd && !mark) return null;
+  if (GOAL_ASK.test(body)) return null;
+  // 「기록해·적어」 끝맺음은 목표를 넣으라는 말인지 기록하라는 말인지 모른다(「이번 주 목표 달성 기록해」)
+  if (write && RECORD_END.test(t) && !mark) return null;
+  const c: Cut = { rest: body };
+  const lv = take(c, RE_LEVEL);
+  if (!lv || RE_LEVEL.test(c.rest)) return null;
+  const text = cleanTitle(c.rest.replace(/목표\s*(?:로|으로|는|은|를|을|에다가|에다|에|도|하나|:)?/g, " ").replace(/(?:^|\s)새(?=\s|$)/g, " "));
+  if (!text || GOAL_WORD.test(text)) return null;
+  return { kind: "goal_add", ...levelOf(lv[1]!, today), text };
+}
+
 /**
  * 말 한 줄 → 할 일. text 는 부름(「오토야」)을 뗀 것. today 는 한국 날짜(YYYY-MM-DD).
  */
@@ -233,14 +318,25 @@ export function parseCommand(text: string, today: string): CommandIntent | null 
   const write = WRITE_END.test(t);
   const read = !write && READ_END.test(t);
   if (read) {
-    if (CAL_WORD.test(t) || /스케줄/.test(t)) {
-      const c: Cut = { rest: t };
-      const d = takeDate(c, today);
+    const cal = CAL_WORD.test(t) || /스케줄/.test(t);
+    if (!cal && !TODO_WORD.test(t)) return null;
+    // 날짜·기간 말을 읽는다. 못 읽는 날짜 말이 남으면 「오늘」로 줄여 답하지 않고 null(에이전트 — H4-1)
+    const c: Cut = { rest: t.replace(READ_END, " ") };
+    const rm = take(c, RE_READ_RANGE);
+    const rg = rm ? rangeOf(rm[1]!, today) : null;
+    const d = rg ? null : takeDate(c, today);
+    if (RE_READ_UNKNOWN.test(c.rest) || (rg && (takeDate(c, today) || RE_READ_RANGE.test(c.rest)))) return null;
+    if (cal) {
+      if (rg) return { kind: "calendar_read", date: rg.start, end: rg.end, when: rg.label };
       return { kind: "calendar_read", date: d?.date ?? today, when: d?.label ?? "오늘" };
     }
-    if (TODO_WORD.test(t)) return { kind: "todo_read" };
-    return null;
+    if (rg) return { kind: "todo_read", date: rg.start, end: rg.end, when: rg.label };
+    if (d && d.date !== today) return { kind: "todo_read", date: d.date, when: d.label };
+    return { kind: "todo_read" };
   }
+
+  const goal = goalOf(t, write, today);
+  if (goal !== undefined) return goal;
 
   const c: Cut = { rest: write ? t.replace(WRITE_END, "") : t };
   const body = c.rest.trim();

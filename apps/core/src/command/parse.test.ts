@@ -202,3 +202,58 @@ describe("반복 말 (H3-1)", () => {
     expect(p("매일 일기 쓴 거 기록해")).toMatchObject({ kind: "record" });
   });
 });
+
+describe("목표 말·날짜 있는 읽기·기간 마감 (H4-1)", () => {
+  // 오늘 = 2026-12-08(화). 이번 주 = 12-07(월)~12-13(일)
+  it("목표 말 + 층 말 → goal_add(기록·할 일 아님)", () => {
+    expect(p("이번 달 목표 러닝 60km 추가해줘")).toEqual({ kind: "goal_add", level: "month", date: TODAY, when: "이번 달", text: "러닝 60km" });
+    expect(p("올해 목표로 책 12권 읽기 추가해")).toEqual({ kind: "goal_add", level: "year", date: TODAY, when: "올해", text: "책 12권 읽기" });
+    expect(p("이번 주 운동 3번 목표 추가")).toEqual({ kind: "goal_add", level: "week", date: TODAY, when: "이번 주", text: "운동 3번" });
+    expect(p("올해 목표는 책 12권 읽기")).toMatchObject({ kind: "goal_add", level: "year", text: "책 12권 읽기" });
+    expect(p("다음 달 목표 식비 30만원 이하 추가")).toMatchObject({ kind: "goal_add", level: "month", date: "2027-01-01", when: "다음 달", text: "식비 30만원 이하" });
+    expect(p("다음 주 목표로 일기 5번 쓰기 넣어줘")).toMatchObject({ kind: "goal_add", level: "week", date: "2026-12-14" });
+    expect(p("내년 목표로 마라톤 완주 정해줘")).toMatchObject({ kind: "goal_add", level: "year", date: "2027-01-01", text: "마라톤 완주" });
+  });
+  it("층 말이 없거나 끝맺음이 없거나 묻는 말이면 null(에이전트) — 기록·할 일로 새지 않는다", () => {
+    for (const t of ["운동 3번 목표 추가", "목표로 책 12권 읽기 추가해", "이번 달 목표 러닝 60km", "올해 목표는 어떻게 돼", "이번 주 목표 달성 기록해", "올해 목표 이번 달 러닝 60km 추가"]) {
+      expect(p(t), t).toBeNull();
+    }
+  });
+  it("「할 일」 낱말이 있으면 「목표」가 들어가도 할 일, 날짜·시각이 있으면 예전 길, 기록 앱 넣는 곳이면 기록", () => {
+    expect(p("목표 달성 축하 메일 쓰기 할 일 추가")).toEqual({ kind: "todo_add", title: "목표 달성 축하 메일 쓰기", date: null, time: null, when: "" });
+    expect(p("내일 3시 목표 점검 회의 넣어")).toMatchObject({ kind: "calendar_add", title: "목표 점검 회의", date: "2026-12-09", time: "15:00" });
+    expect(p("일기에 이번 주 목표 이뤘다고 적어줘")).toMatchObject({ kind: "record" });
+    expect(p("이번 주 안에 목표 정리 추가")).toMatchObject({ kind: "todo_add", title: "목표 정리", date: "2026-12-13" });
+  });
+  it("「내일 할 일 뭐야」 → 그 날 할 일 읽기, 「오늘 할 일」은 예전 그대로", () => {
+    expect(p("내일 할 일 뭐야")).toEqual({ kind: "todo_read", date: "2026-12-09", when: "내일" });
+    expect(p("12월 20일 할 일 알려줘")).toEqual({ kind: "todo_read", date: "2026-12-20", when: "12월 20일" });
+    expect(p("금요일 할 일 뭐 있어")).toMatchObject({ kind: "todo_read", date: "2026-12-11" });
+    expect(p("오늘 할 일 뭐야")).toEqual({ kind: "todo_read" });
+    expect(p("할 일 뭐 있어")).toEqual({ kind: "todo_read" });
+  });
+  it("기간 말 읽기(이번 주·다음 주·주말·이번 달)는 그 범위 — 오늘로 줄이지 않는다", () => {
+    expect(p("이번 주 일정 알려줘")).toEqual({ kind: "calendar_read", date: "2026-12-07", end: "2026-12-13", when: "이번 주" });
+    expect(p("다음 주 할 일 뭐 있어")).toEqual({ kind: "todo_read", date: "2026-12-14", end: "2026-12-20", when: "다음 주" });
+    expect(p("주말 일정 뭐야")).toEqual({ kind: "calendar_read", date: "2026-12-12", end: "2026-12-13", when: "주말" });
+    expect(p("이번 달 일정 보여줘")).toEqual({ kind: "calendar_read", date: "2026-12-01", end: "2026-12-31", when: "이번 달" });
+    // 「이번 주 금요일」은 날짜 말
+    expect(p("이번 주 금요일 일정 알려줘")).toMatchObject({ kind: "calendar_read", date: "2026-12-11" });
+    expect(p("이번 주 금요일 일정 알려줘")).not.toHaveProperty("end");
+  });
+  it("못 읽는 날짜 말이 있는 읽기는 null", () => {
+    for (const t of ["어제 일정 알려줘", "지난주 일정 뭐야", "1월 일정 알려줘", "올해 일정 뭐 있어", "어제 할 일 뭐야"]) expect(p(t), t).toBeNull();
+    // 날짜 말 없는 일정 읽기는 예전대로 오늘
+    expect(p("일정 알려줘")).toEqual({ kind: "calendar_read", date: TODAY, when: "오늘" });
+  });
+  it("기간 마감: 이번 주 안에·까지 → 그 주 일요일, 다음 주까지 → 다음 주 일요일, 이번 달 안에·말까지 → 말일(제목에서 뗀다)", () => {
+    expect(p("이번 주 안에 보고서 내기 할 일 추가")).toEqual({ kind: "todo_add", title: "보고서 내기", date: "2026-12-13", time: null, when: "이번 주까지" });
+    expect(p("이번 주까지 보고서 내기 할 일 추가")).toMatchObject({ title: "보고서 내기", date: "2026-12-13" });
+    expect(p("다음 주까지 서류 정리 추가해")).toMatchObject({ kind: "todo_add", title: "서류 정리", date: "2026-12-20" });
+    expect(p("이번 달 안에 연말정산 준비 할 일 추가")).toMatchObject({ title: "연말정산 준비", date: "2026-12-31" });
+    expect(p("이번 달 말까지 보고서 추가")).toMatchObject({ title: "보고서", date: "2026-12-31", when: "이번 달 말까지" });
+    // 반복 말과 함께면 끝 날짜라 null(H3-1 규칙)
+    expect(p("이번 달까지 매일 운동 할 일 추가")).toBeNull();
+    expect(p("매주 월요일 분리수거 다음 주까지 할 일 추가")).toBeNull();
+  });
+});
