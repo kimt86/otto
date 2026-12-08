@@ -1,0 +1,8 @@
+{
+  // 바꿔치기 스크립트의 TS 부분(google-records/ 등)과 시험. 복사한 나날로그 lib(nanalog-read/)은 원본 컴파일 설정이 달라
+  // nanalog-read/tsconfig.json 으로 따로 검사한다(여기서는 import 로 끌려오는 타입만 본다 — skipLibCheck 가 아니라 원본을 고치지 않으려고 따로 둠).
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "tsBuildInfoFile": "../../node_modules/.cache/otto-cutover/tsconfig.tsbuildinfo" },
+  "include": ["google-records", "*.test.ts"],
+  "references": [{ "path": "./nanalog-read" }]
+}
