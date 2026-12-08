@@ -221,6 +221,31 @@ export function withUpdated(v: TodayView, t: Todo): TodayView {
   });
 }
 
+/** 다가오는 할 일에 드나(열린 것 중 마감이 오늘 다음) */
+export const belongsUpcoming = (t: Pick<Todo, "status" | "dueDate">, today: string) => t.status === "open" && !!t.dueDate && t.dueDate > today;
+
+/** 다가오는 할 일 차례: 날짜 오름차순 → 시각(없으면 먼저) → 번호 */
+export const upcomingOrder = (a: Todo, b: Todo): number =>
+  (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || (a.dueTime ?? "").localeCompare(b.dueTime ?? "") || a.id - b.id;
+
+/** 열린 할 일 목록(view=open)에서 다가오는 것만 차례대로 */
+export const upcomingOf = (todos: Todo[], today: string): Todo[] => todos.filter((t) => belongsUpcoming(t, today)).sort(upcomingOrder);
+
+/** 고친·넣은·끝낸 뒤 다가오는 목록 맞추기: 안 받았으면(null) 그대로, 드는 것이면 바꿔 넣고 아니면 뺀다 */
+export function withUpcoming(list: Todo[] | null, t: Todo, today: string): Todo[] | null {
+  if (!list) return list;
+  const rest = list.filter((x) => x.id !== t.id);
+  return belongsUpcoming(t, today) ? [...rest, t].sort(upcomingOrder) : rest;
+}
+
+/** 다가오는 줄 메타: "12월 12일 14:00, 가짜앱" */
+export function upcomingMeta(t: Pick<Todo, "dueDate" | "dueTime" | "projectName">): string {
+  const parts: string[] = [];
+  if (t.dueDate) parts.push(`${Number(t.dueDate.slice(5, 7))}월 ${Number(t.dueDate.slice(8, 10))}일${t.dueTime ? ` ${t.dueTime}` : ""}`);
+  if (t.projectName) parts.push(t.projectName);
+  return parts.join(", ");
+}
+
 /** 지난 할 일 목록: 맨 앞에 넣기(같은 번호는 하나) */
 export const prependDone = (done: Todo[] | null, t: Todo): Todo[] => [t, ...(done ?? []).filter((x) => x.id !== t.id)];
 

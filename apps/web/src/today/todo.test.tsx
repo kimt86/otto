@@ -9,7 +9,7 @@ import type { TodayView } from "./today-api.ts";
 import { toggleOpen } from "./today-model.ts";
 import { TodayBody, type TodayActions } from "./today-view.tsx";
 import { draftOf, patchOf, remindIso, remindParts, repeatForm, repeatRule, repeatText, toggleDay, withDone } from "./todo-model.ts";
-import { CAND_KEY, DONE_KEY, emptyPane, TodoEditSheet, todoActions, type TodoActions, type TodoPane } from "./todo-view.tsx";
+import { CAND_KEY, DONE_KEY, UPCOMING_KEY, emptyPane, TodoEditSheet, todoActions, type TodoActions, type TodoPane } from "./todo-view.tsx";
 import { todosApi, type Todo } from "./todos-api.ts";
 
 const TODAY = "2026-12-08";
@@ -343,5 +343,86 @@ describe("지난 할 일", () => {
     expect(s.v.ladder!.todos.map((t) => t.id)).toEqual([7, 8, 3]);
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["GET /api/todos?view=done&limit=30", "POST /api/todos/3/reopen"]);
     expect(html(view(), new Set([DONE_KEY]), { ...emptyPane(), done: [] })).toContain("끝낸 할 일이 없어요");
+  });
+});
+
+describe("다가오는 할 일(G4-1)", () => {
+  const open = (list: Todo[]) => ({ "GET /api/todos?view=open&limit=500": () => ({ todos: list }) });
+  const future = [
+    todo({ id: 21, title: "가짜 다음 주 일", dueDate: "2026-12-15" }),
+    todo({ id: 20, title: "가짜 내일 일", dueDate: "2026-12-09", dueTime: "14:00", projectName: "가짜앱" }),
+    todo({ id: 22, title: "가짜 오늘 일", dueDate: TODAY }),
+    todo({ id: 23, title: "가짜 날짜 없는 일", dueDate: null }),
+    todo({ id: 24, title: "가짜 지난 일", dueDate: "2026-12-01", overdue: true }),
+  ];
+
+  it("접힌 줄은 개수 배지 없이 「다가오는 할 일」 한 줄, 펼치면 내일 이후만 날짜 오름차순", async () => {
+    const closed = html(view());
+    expect(closed).toMatch(/data-block="upcoming" aria-expanded="false" data-toggle="todo:upcoming"/);
+    expect(closed).not.toContain('data-block="upcoming-list"');
+    fakeFetch(open(future));
+    const { s, act } = harness();
+    await act.loadUpcoming();
+    expect(s.p.upcoming!.map((t) => t.id)).toEqual([20, 21]);
+    const out = html(s.v, new Set([UPCOMING_KEY]), s.p);
+    const list = out.slice(out.indexOf('data-block="upcoming-list"'), out.indexOf('data-block="done"'));
+    expect(list.indexOf("가짜 내일 일")).toBeGreaterThan(-1);
+    expect(list.indexOf("가짜 내일 일")).toBeLessThan(list.indexOf("가짜 다음 주 일"));
+    expect(list).toContain("12월 9일 14:00, 가짜앱");
+    expect(list).not.toContain("가짜 오늘 일");
+    expect(list).not.toContain("가짜 날짜 없는 일");
+    expect(list).not.toContain("가짜 지난 일");
+    expect(list).toMatch(/data-edit="20"/);
+  });
+
+  it("없으면 빈 글, 받는 중이면 불러오는 글", () => {
+    expect(html(view(), new Set([UPCOMING_KEY]), { ...emptyPane(), upcoming: [] })).toContain("다가오는 할 일이 없어요");
+    expect(html(view(), new Set([UPCOMING_KEY]))).toContain("다가오는 할 일을 불러오는 중");
+  });
+
+  it("편집 시트에서 날짜를 내일로 바꾸면 오늘 목록에서 빠지고 다가오는 목록에 나타난다", async () => {
+    fakeFetch({
+      ...open([]),
+      "PATCH /api/todos/7": () => ({ todo: todo({ dueDate: "2026-12-09" }) }),
+    });
+    const { s, act } = harness();
+    await act.loadUpcoming();
+    expect(s.p.upcoming).toEqual([]);
+    await act.save(todo(), { ...draftOf(todo(), TODAY), dueDate: "2026-12-09" });
+    expect(s.v.ladder!.todos.map((t) => t.id)).toEqual([8]);
+    expect(s.p.upcoming!.map((t) => t.id)).toEqual([7]);
+  });
+
+  it("다가오는 줄에서 날짜를 오늘로 당기면 오늘 목록으로 오고 다가오는 목록에서 빠진다", async () => {
+    const t20 = todo({ id: 20, title: "가짜 내일 일", dueDate: "2026-12-09" });
+    fakeFetch({
+      ...open([t20]),
+      "PATCH /api/todos/20": () => ({ todo: { ...t20, dueDate: TODAY } }),
+    });
+    const { s, act } = harness();
+    await act.loadUpcoming();
+    expect(s.p.upcoming!.map((t) => t.id)).toEqual([20]);
+    await act.save(t20, { ...draftOf(t20, TODAY), dueDate: TODAY });
+    expect(s.p.upcoming).toEqual([]);
+    expect(s.v.ladder!.todos.map((t) => t.id)).toEqual([7, 8, 20]);
+  });
+
+  it("다가오는 줄 체크는 같은 done 이고 줄이 빠진다(반복이면 다음 것이 앞날일 때 들어온다)", async () => {
+    const t20 = todo({ id: 20, dueDate: "2026-12-09" });
+    fakeFetch({
+      ...open([t20]),
+      "POST /api/todos/20/done": () => ({ todo: { ...t20, status: "done" }, next: todo({ id: 25, dueDate: "2026-12-16" }) }),
+    });
+    const { s, act } = harness();
+    await act.loadUpcoming();
+    await act.check(20);
+    expect(s.p.upcoming!.map((t) => t.id)).toEqual([25]);
+  });
+
+  it("펼치기 전(null)에는 고쳐도 목록을 만들지 않는다", async () => {
+    fakeFetch({ "PATCH /api/todos/7": () => ({ todo: todo({ dueDate: "2026-12-09" }) }) });
+    const { s, act } = harness();
+    await act.save(todo(), { ...draftOf(todo(), TODAY), dueDate: "2026-12-09" });
+    expect(s.p.upcoming).toBeNull();
   });
 });

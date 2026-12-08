@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/button.tsx";
 import { tabPathHash } from "../nav.ts";
 import { Icon } from "../ui/icon.tsx";
-import { CAND_KEY, defaultTodoApis, DONE_KEY, emptyPane, TodoBlock, todoActions, type TodoActions, type TodoPane } from "./todo-view.tsx";
+import { CAND_KEY, defaultTodoApis, DONE_KEY, emptyPane, TodoBlock, todoActions, UPCOMING_KEY, type TodoActions, type TodoPane } from "./todo-view.tsx";
 import { todayApi, type BoardProject, type LadderLevel, type BriefingKind, type TodayApi, type TodayStrip, type TodayView } from "./today-api.ts";
 import {
   boardOrder,
@@ -347,6 +347,7 @@ const noTodoActions: TodoActions = {
   dismiss: () => {},
   loadCandidates: async () => {},
   loadDone: async () => {},
+  loadUpcoming: async () => {},
   cand: { accept: async () => {}, drop: async () => {} },
 };
 
@@ -414,7 +415,7 @@ export function todayLoader(
  * 단추 일은 끝나면 스스로 다시 읽고, 늦게 온 옛 응답은 todayLoader 의 seq 가 버린다.
  */
 export function todayLive(
-  o: { reload: () => unknown; tact: Pick<TodoActions, "loadCandidates" | "loadDone">; open: () => OpenKeys; pane: () => TodoPane } & Pick<LiveOptions, "target" | "visibility" | "setTimer" | "clearTimer" | "wait">,
+  o: { reload: () => unknown; tact: Pick<TodoActions, "loadCandidates" | "loadDone" | "loadUpcoming">; open: () => OpenKeys; pane: () => TodoPane } & Pick<LiveOptions, "target" | "visibility" | "setTimer" | "clearTimer" | "wait">,
 ): LiveRefresh {
   const { reload, tact, open, pane, ...rest } = o;
   return liveRefresh({
@@ -426,7 +427,7 @@ export function todayLive(
     },
     run: () => {
       const keys = open();
-      return Promise.all([reload(), keys.has(CAND_KEY) ? tact.loadCandidates() : null, keys.has(DONE_KEY) ? tact.loadDone() : null]);
+      return Promise.all([reload(), keys.has(CAND_KEY) ? tact.loadCandidates() : null, keys.has(UPCOMING_KEY) ? tact.loadUpcoming() : null, keys.has(DONE_KEY) ? tact.loadDone() : null]);
     },
   });
 }
@@ -510,6 +511,11 @@ export function TodayScreen({ onError = () => {}, api = todayApi, apis = default
     if (!candOpen) return setPane((p) => ({ ...p, cands: null }));
     void tact.loadCandidates();
   }, [candOpen, tact]);
+  const upOpen = open.has(UPCOMING_KEY);
+  useEffect(() => {
+    if (!upOpen) return setPane((p) => ({ ...p, upcoming: null }));
+    void tact.loadUpcoming();
+  }, [upOpen, tact]);
   useEffect(() => {
     if (!doneOpen) return;
     void tact.loadDone();

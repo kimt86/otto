@@ -6,6 +6,7 @@
 //   POST  /api/todos/:id/reopen      되살리기(지난 할 일에서)
 //   POST  /api/todos/:id/link        권함 줄 「묶기」 {goalId} | {projectId}
 //   GET   /api/todos/:id/suggest     OTTO 가 권한 목표·프로젝트 {goals, projects, by}
+//   GET   /api/todos?view=open       열린 할 일 전부(웹이 마감이 오늘 다음인 것만 골라 「다가오는 할 일」로 — G4-1)
 //   GET   /api/todos?view=done       지난(끝난) 할 일
 //   GET   /api/plan/goals?date=<오늘> · GET /api/projects   편집 시트의 목표·프로젝트 고르기(오늘이 든 기간의 진행 중 목표)
 import { call } from "../api.ts";
@@ -79,6 +80,7 @@ export const todosApi = {
   link: (id: number, to: { goalId: string } | { projectId: string }) => call<{ todo: Todo }>(`/api/todos/${id}/link`, json("POST", to)),
   suggest: (id: number) => call<SuggestResult>(`/api/todos/${id}/suggest`),
   finished: (limit = 30) => call<{ todos: Todo[] }>(`/api/todos?view=done&limit=${limit}`),
+  open: (limit = 500) => call<{ todos: Todo[] }>(`/api/todos?view=open&limit=${limit}`),
   /** 편집 시트의 고르기 목록(오늘이 든 기간의 진행 중 목표 + 보관 안 한 프로젝트) */
   options: async (date: string): Promise<TodoOptions> => {
     const [g, p] = await Promise.all([call<{ goals: GoalBrief[] }>(`/api/plan/goals?date=${encodeURIComponent(date)}`), call<ProjectBoard>("/api/projects")]);
