@@ -1,0 +1,14 @@
+{
+  "package_id": "app.akadia.otto",
+  "edition": "202601",
+  "name": "OTTO",
+  "version": "0.5.3",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    { "name": "g2-microphone", "desc": "글라스 마이크 소리를 사용자의 OTTO 서버로 보내 받아쓰고 할 일을 찾습니다." },
+    { "name": "location", "desc": "폰 위치를 사용자의 OTTO 서버에만 보내 하루 기록(어디에 머물렀나)에 남깁니다. 30일 뒤 지웁니다." },
+    { "name": "network", "desc": "OTTO 서버(otto-api.akadia.app)에 연결합니다.", "whitelist": ["https://otto-api.akadia.app"] }
+  ],
+  "supported_languages": ["ko"]
+}
