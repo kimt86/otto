@@ -2,6 +2,7 @@
 import os from "node:os";
 import path from "node:path";
 import type { ModelTier } from "@otto/shared";
+import { DEFAULT_MODEL as DEFAULT_OPENCODE_MODEL } from "./cc/opencode-handoff.ts";
 
 export type AccessMode = "enforce" | "off";
 
@@ -33,9 +34,6 @@ export const KEYCHAIN_NAMES = {
   /** 웹 푸시 VAPID 열쇠 쌍(JSON). core 가 처음 켤 때 만들어 넣는다 */
   webpushVapid: `${KEYCHAIN_PREFIX}webpush-vapid`,
 } as const;
-
-// 임시 상수 — U09 에서 cc/opencode-handoff 의 DEFAULT_MODEL 로 옮김(config 가 그쪽을 import 한다).
-const DEFAULT_OPENCODE_MODEL = "openrouter/deepseek/deepseek-v4.1-flash";
 
 // 임시 함수 — U12 에서 g2/retention 으로 옮김(config 가 그쪽을 import 한다).
 const DEFAULT_AUDIO_DAYS = 7;

@@ -34,7 +34,7 @@ export class PushService {
   private readonly send: Sender;
   private keys: Promise<{ publicKey: string; privateKey: string }> | undefined;
   /** 세션의 herdr 워크스페이스 이름(CcService.workspaceOf — 메모리에만 있음). 없으면 폴더 이름으로 */
-  private readonly workspaceOf: (host: string, sessionId: string) => string | null;
+  private workspaceOf: (host: string, sessionId: string) => string | null;
   /** 이 승인 카드는 알리지 않는다(부른 쪽이 정함 — 기본은 모두 알림) */
   private readonly muteApproval: (a: Approval) => boolean;
 
@@ -53,6 +53,11 @@ export class PushService {
     // VAPID subject 는 푸시 서비스 운영자가 연락할 곳. 이메일 대신 웹앱 주소를 쓴다.
     this.subject = deps.subject;
     this.send = deps.send ?? ((sub, payload, opts) => webpush.sendNotification(sub, payload, opts));
+  }
+
+  /** 워크스페이스 이름 찾기를 나중에 붙인다 — 푸시는 바탕(U03)이 먼저 만들고 cc 모듈(U09)이 setup 에서 CcService.workspaceOf 를 넣는다 */
+  setWorkspaceOf(f: (host: string, sessionId: string) => string | null): void {
+    this.workspaceOf = f;
   }
 
   /** 처음 부를 때 키가 없으면 만들어 Keychain 에 둔다 */

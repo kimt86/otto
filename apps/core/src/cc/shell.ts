@@ -1,0 +1,133 @@
+// OTTO 전용 셸 (core 쪽). 사용자가 웹에서 맥의 zsh 에 직접 명령을 친다(relay 가 띄운 셸, apps/relay/src/shell.ts).
+// 사용자가 직접 하는 조작이라 승인 없이 바로 가고, 감사 로그에는 시작·끝·보는 동안의 입력 횟수·바이트만 남긴다(키 내용은 안 남김).
+// OTTO(에이전트)에게는 이 기능을 주지 않는다 — 셸 명령은 승인 카드로도 열지 않는다.
+// 한 셸은 한 화면에서만 본다: 다른 창에서 열면 앞 창은 "다른 창에서 열림"으로 닫힌다.
+import { randomBytes } from "node:crypto";
+import type { Repo } from "../db/repo.ts";
+import type { EventBus } from "../events/bus.ts";
+import type { RelayHub, ShellListReply, ShellSink } from "./hub.ts";
+
+export type ShellEvent = { kind: "out"; data: string; replay: boolean } | { kind: "exit"; reason: string } | { kind: "closed"; reason: string };
+
+interface Viewer {
+  listener: (e: ShellEvent) => void;
+  actor: string;
+  openedAt: number;
+  inputs: number;
+  bytes: number;
+}
+
+export type ShellOpen = { ok: true; shellId: string; created: boolean } | { ok: false; error: string };
+
+const key = (host: string, shellId: string) => `${host}/${shellId}`;
+
+export class ShellService implements ShellSink {
+  private readonly repo: Repo;
+  private readonly hub: RelayHub;
+  private readonly viewers = new Map<string, Viewer>();
+  private readonly now: () => number;
+  private readonly bus: EventBus | undefined;
+
+  constructor(deps: { repo: Repo; hub: RelayHub; bus?: EventBus; now?: () => number }) {
+    this.repo = deps.repo;
+    this.hub = deps.hub;
+    this.bus = deps.bus;
+    this.now = deps.now ?? Date.now;
+    deps.hub.setShellSink(this);
+  }
+
+  list(host: string): Promise<ShellListReply> {
+    return this.hub.listShells(host);
+  }
+
+  /** shellId 가 없으면 새 셸(cwd 가 있으면 거기서). 있으면 다시 붙는다(relay 가 지난 출력을 보내 준다). */
+  open(
+    host: string,
+    shellId: string | null,
+    size: { cols: number; rows: number },
+    actor: string,
+    listener: (e: ShellEvent) => void,
+    cwd?: string,
+  ): ShellOpen {
+    const created = shellId === null;
+    const id = shellId ?? randomBytes(12).toString("base64url");
+    const at = created && cwd ? { cwd } : {};
+    if (!this.hub.sendShell(host, { t: "shell.open", shellId: id, ...size, ...at })) return { ok: false, error: `${host} relay 가 연결되어 있지 않습니다` };
+    const k = key(host, id);
+    const prev = this.viewers.get(k);
+    if (prev) {
+      this.left(host, id, prev, "다른 창에서 열림");
+      prev.listener({ kind: "closed", reason: "다른 창에서 이 셸을 열었습니다" });
+    }
+    this.viewers.set(k, { listener, actor, openedAt: this.now(), inputs: 0, bytes: 0 });
+    if (created) {
+      this.repo.audit(actor, "cc.shell.started", k, { ...size, ...at });
+      this.changed(host);
+    }
+    return { ok: true, shellId: id, created };
+  }
+
+  /** 키 입력. 지금 그 셸을 보고 있는 화면에서만. */
+  input(host: string, shellId: string, data: string): boolean {
+    const v = this.viewers.get(key(host, shellId));
+    if (!v || !data) return false;
+    if (!this.hub.sendShell(host, { t: "shell.input", shellId, data })) return false;
+    v.inputs++;
+    v.bytes += Buffer.byteLength(data, "utf8");
+    return true;
+  }
+
+  resize(host: string, shellId: string, size: { cols: number; rows: number }): boolean {
+    if (!this.viewers.has(key(host, shellId))) return false;
+    return this.hub.sendShell(host, { t: "shell.resize", shellId, ...size });
+  }
+
+  /** 화면이 떠남(셸은 relay 에 남는다). 그 사이 다른 창이 열었으면 아무것도 안 한다. */
+  leave(host: string, shellId: string, listener: (e: ShellEvent) => void): void {
+    const v = this.viewers.get(key(host, shellId));
+    if (!v || v.listener !== listener) return;
+    this.left(host, shellId, v, "화면을 떠남");
+    this.hub.sendShell(host, { t: "shell.detach", shellId });
+  }
+
+  kill(host: string, shellId: string, actor: string): boolean {
+    if (!this.hub.sendShell(host, { t: "shell.kill", shellId })) return false;
+    this.repo.audit(actor, "cc.shell.killed", key(host, shellId), {});
+    this.changed(host);
+    return true;
+  }
+
+  output(host: string, shellId: string, data: string, replay: boolean): void {
+    this.viewers.get(key(host, shellId))?.listener({ kind: "out", data, replay });
+  }
+
+  exit(host: string, shellId: string, code: number | null, reason: string): void {
+    const k = key(host, shellId);
+    this.repo.audit("core", "cc.shell.ended", k, { code, reason });
+    this.changed(host);
+    const v = this.viewers.get(k);
+    if (!v) return;
+    this.left(host, shellId, v, reason);
+    v.listener({ kind: "exit", reason });
+  }
+
+  hostDown(host: string): void {
+    for (const [k, v] of [...this.viewers]) {
+      if (!k.startsWith(`${host}/`)) continue;
+      const shellId = k.slice(host.length + 1);
+      this.left(host, shellId, v, "relay 끊김");
+      v.listener({ kind: "closed", reason: `${host} relay 연결이 끊겼습니다. 다시 붙으면 이어서 쓸 수 있습니다.` });
+    }
+  }
+
+  /** 웹 사이드바의 "떠 있는 터미널" 목록을 다시 읽게 */
+  private changed(host: string): void {
+    this.bus?.publish("cc.shells_changed", { host });
+  }
+
+  private left(host: string, shellId: string, v: Viewer, reason: string): void {
+    const k = key(host, shellId);
+    if (this.viewers.get(k) === v) this.viewers.delete(k);
+    this.repo.audit(v.actor, "cc.shell.viewed", k, { reason, inputs: v.inputs, bytes: v.bytes, seconds: Math.round((this.now() - v.openedAt) / 1000) });
+  }
+}

@@ -31,6 +31,7 @@
 - [2026-12-08] core main 은 모듈 등록 목록 + 뒤 작업 끔(OTTO_BACKGROUND=off)·OTTO_SECRETS=memory, 에이전트 도구는 주입식 레지스트리. launchctl 은 relay install --load 한 곳만, 에이전트는 실제 HOME 에서 install 안 함 — docs/migration.md §7 머리
 - [2026-12-08] core 틀(U03): 새 기능은 modules/<이름>.ts(OttoModule: setup→routes→attach→background) + modules/index.ts 한 줄. 모듈 사이 서비스는 ctx.services + ServiceMap 선언 병합. Access 끔은 OTTO_TEST_MODE=1 + 127.0.0.1 만, 바인드는 127.0.0.1 만 — apps/core/src/core.ts·core.test.ts
 - [2026-12-08] 비서(U04): 도구는 레지스트리(registerTools — read·direct·write, write 는 승인 서비스·정책을 거침)로만 붙이고 runtime.ts 는 cc·google·listen·projects·nanalog 를 import 하지 않는다(grep 시험). 코치 지시는 코치 자리 턴 머리 <coach>, 탭·화면은 <view> — apps/core/src/agent/runtime.ts·runtime.test.ts, modules/agent.ts
+- [2026-12-08] cc(U09): relay WebSocket 은 core relay 리스너에 cc 모듈 attach 로(RelayHub.attach), cc 도구는 레지스트리 묶음 claude_code(보내기·새 세션·이름 바꾸기 = write → 승인 카드, 사용자가 앱에서 직접 보낸 것은 카드 없이 감사 로그 me). 함정: hub.close 뒤 늦은 ws close 가 닫힌 DB 를 건드렸다 → close 가 연결 표를 먼저 비움 — apps/core/src/modules/cc.test.ts, docs/open-items.md U09
 
 ## 기준값
 - [2026-12-08] 모모 크기(grep 셈): 소스 core 37,209·web 53,020·relay 6,172·g2 4,055·shared 4,150·google 3,492·claude-code 481줄, CSS 25,680줄, 시험 core 1185·web 1183·relay 265·g2 185·shared 152·google 95·claude-code 33 — docs/migration.md §2 잰 방법

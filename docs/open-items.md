@@ -135,3 +135,19 @@
 - spawn-helper 권한 · nodePtySpawn 안 코드를 fixSpawnHelper(pkgDir) 로 떼어 시험(임시 폴더 + 설치된 node-pty) · 동작은 모모와 같음.
 - 시험 자료 이름 가리기 · 실제 사용자 계정·프로젝트 이름을 U06 과 같은 가짜 값(tkuser·acmeco)으로, 시험 이름·주석의 사용자 실명은 「사용자」로 · 공통 규칙. 시험 임시 폴더 머리는 otto-.
 - 시험 더함(otto-relay.test·install.test) · 기본 설정(~/.otto-relay·8802·8810, OTTO_RELAY_DIR), ack 전 남기·다시 붙으면 다시 보내기, 세션 닫기는 /exit(pane 닫기 메서드 안 부름), spawn-helper, 설치 파일만·--load·해제·Keychain 이름·임시 HOME 밖 쓰기 0, run-relay.sh. relay 시험 287개(모모 265).
+
+## U09(2026-12-08)
+- relay WebSocket 자리 · U03 이 연 relay 리스너(127.0.0.1:8802, /healthz)에 cc 모듈 attach 가 `/relay` upgrade 를 붙임(RelayHub.attach). 모모처럼 hub 가 제 서버를 여는 listen() 은 시험·단독용으로 남김 · 세 리스너를 core 가 한 곳에서 열고 닫게(U03 규칙).
+- hub 끄기 · close() 가 연결 표를 먼저 비우고 늦게 오는 close·message 를 버림 · OTTO core 는 끈 뒤에도 프로세스가 살 수 있어(시험·재시작) 닫힌 DB 를 건드리던 것을 막음. 모모는 끄면 프로세스가 끝나 드러나지 않았다.
+- cc 도구 모양 · 모모 SDK 서버(createClaudeCodeServer)를 레지스트리 도구(ccTools, 묶음 `claude_code`)로 바꿈. 조회 6개는 read, 보내기·새 세션·이름 바꾸기는 write(행동 ID 는 모모 그대로 claude_code.*) — 승인 카드는 레지스트리가 올리고, CcService 에는 카드 글만 만드는 promptProposal·startSessionProposal·renameSessionProposal 을 더함(모모 proposeX 는 이것을 쓰는 얇은 함수로 남김) · write 로 두어야 tool-gate·설정의 정책 판단(ask/auto)이 다른 쓰기 도구와 같아진다. 도구가 돌려주는 말은 모모 「승인 요청을 올렸다(id …)」 대신 레지스트리 공통 문구.
+- cc 도구 안내(CC_GUIDE) · 모모 시스템 지시의 「Claude Code 세션」·「부하」 칸을 해요체 네 문장으로 줄여 묶음 안내로 · OTTO 시스템 지시는 등록된 묶음 안내만 싣는다(U04).
+- 프로젝트 도구 · cc_projects 는 이번에 없음(U20 이 새 프로젝트 서비스로 등록). cc_read_status_doc 설명도 cc_projects 를 가리키지 않게 고침.
+- 웹 푸시 /push* · api/cc.ts 에서 지움(U03 api/push.ts 에 이미 있음). 푸시의 워크스페이스 이름은 PushService.setWorkspaceOf 로 cc 모듈 setup 이 붙임 · 푸시는 바탕이 cc 보다 먼저 만들어서.
+- 토큰 기록의 에이전트 호스트 이름 · 새 줄은 호스트 「OTTO」·프로젝트 「OTTO 앱」(AGENT_HOST·AGENT_PROJECT, 모모 MOMO_HOST 「모모」), 이어받은 「모모」 줄도 세션 표에서 찾지 않는 이름으로 같이 봄(LEGACY_AGENT_HOSTS) · 새 기록에 모모 이름이 보이지 않게 하되 쌓인 기록은 그대로 읽으려고. 사용량 화면(U10·U40)에서 둘을 한 줄로 합칠지는 그때.
+- 결정 칸 머리 규칙(decisions.ts HEAD) · 「사용자 결정이 필요한 것」 꼴도 계속 알아봄(정규식의 사용자|사용자) · 사용자 저장소 문서에 이미 그 제목이 있어서(U06 cc-docs 와 같은 까닭). 시험 자료에는 실제 이름을 넣지 않아 그 갈래는 「사용자」 쪽으로만 시험한다.
+- 사용자에게 보이는 글 · 모모 글의 「사용자」→「사용자」, 「모모」→「OTTO」(예: 「OTTO 질문 카드」, 「OTTO에게 요약」), 로그 머리 [otto-core], 꺼짐 안내 OTTO_OPENCODE_URL, Keychain otto-opencode-server·otto-openrouter.
+- 가벼운 모델 · 요약·상황 줄·결정 낌새 가르기는 models.ts 의 light 등급, 열쇠(claudeOauthToken)가 없으면 붙이지 않음(대신 글만, 결정 카드는 칸 머리 있는 답만) · 모모는 결정 가르기를 늘 붙여 열쇠가 없을 때 실패 로그가 났다.
+- opencode 와 뒤 작업 스위치 · opencode.start()(켠 세션 살피기 1.5초)·OTTO 에이전트 토큰 읽기(1분)·토큰 지우기(6시간)는 background 에. OTTO_BACKGROUND=off 면 opencode serve 를 부르지 않는다. 사용자가 앱에서 opencode 모드로 직접 보낼 때만 부르며, OTTO_SECRETS=memory 면 Keychain 암호를 읽지 않아 그때도 부르기 전에 멈춘다 · 시험 core 가 운영 맥의 opencode serve(127.0.0.1:4096)에 닿지 않게.
+- 계정 쪽 연결(onStopFailure — 로그인 복구 카드·한도 알림) · 이번엔 붙이지 않음 · U10(계정 전환)이 같은 자리에 붙인다.
+- 시험 나누기 · cc.test 의 Reporter 확인 3줄(「(Claude Code · momo · main) 작업을 마침」)은 U30, route.test 의 POST /api/projects/:key/route 3개는 U20, momo-tab.test(→ api/otto-tab.test.ts)의 cc_projects 부분과 /api/projects(M1)는 U20, 「OTTO 가 맡은 세션」(Reporter.isManaged) 확인은 U30 — 여기서는 cc.managed 이벤트로 대신 확인. failed-turn.test 에는 cc 의존분이 없었다(U04 에서 넘어온 「Briefing·Reporter」 둘은 U30·U31 그대로).
+- 시험 자료 이름 · /Users/akadia → /Users/tkuser, akadiv → acmeco(U06·U07 과 같은 값), 다른 프로젝트 이름 soom → demo.

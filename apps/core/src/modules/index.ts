@@ -3,6 +3,7 @@
 import type { OttoModule } from "../core.ts";
 import { agentModule } from "./agent.ts";
 import { baseModule } from "./base.ts";
+import { ccModule } from "./cc.ts";
 import { googleModule } from "./google.ts";
 
 export const MODULES: OttoModule[] = [
@@ -11,4 +12,6 @@ export const MODULES: OttoModule[] = [
   agentModule,
   // Google(U05) — 도구를 agent 레지스트리에 넣으므로 agent 뒤
   googleModule,
+  // 코드 세션(U09) — cc 도구를 agent 레지스트리에 넣으므로 agent 뒤
+  ccModule,
 ];
