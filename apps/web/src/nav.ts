@@ -81,15 +81,19 @@ export const workshopDraftHash = (id: string) => `${WORKSHOP_DRAFTS_HASH}/${id}`
 export const tabLabel = (t: TabId) => TABS.find((x) => x.tab === t)!.label;
 export const tabHash = (t: Tab) => (t === "settings" ? SETTINGS_HASH : TABS.find((x) => x.tab === t)!.hash);
 
-/** 설정 묶음 — #/settings/<id>. 묶음 안 화면은 U19 가 채운다 */
+/** 설정 묶음 — #/settings/<id>. 묶음 안 화면은 settings.tsx(U19) */
 export const SETTINGS_GROUPS = [
   { id: "connect", label: "연결" },
   { id: "account", label: "계정" },
+  { id: "usage", label: "사용량" },
+  { id: "memory", label: "기억" },
   { id: "otto", label: "OTTO" },
   { id: "push", label: "알림" },
   { id: "app", label: "앱" },
   { id: "log", label: "기록" },
 ] as const;
+/** 기억 화면 칸(#/settings/memory?pane=working|log, ?fact=<id> 는 그 사실 펼침) */
+export type MemoryPane = "facts" | "working" | "log";
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]["id"];
 
 export type Route =
@@ -121,13 +125,14 @@ const withQuery = (path: string, q: URLSearchParams) => (q.toString() ? `${path}
 
 /** 모모 꼴 주소 → OTTO 자리(core 알림·옛 북마크). 앞 조각이 맞으면 그 주소 */
 const LEGACY: [RegExp, string][] = [
+  [/^#\/memory(\/working|\/log)?$/, "#/settings/memory"],
   [/^#\/cc\/usage$/, WORKSHOP_USAGE_HASH],
   [/^#\/cc\/drafts$/, WORKSHOP_DRAFTS_HASH],
   [/^#\/cc(\/.*)?$/, WORKSHOP_LIST_HASH],
   [/^#\/dev$/, WORKSHOP_LIST_HASH],
   [/^#\/tasks(\/.*)?$/, WORKSHOP_LIST_HASH],
   [/^#\/nanalog(\/.*)?$/, RECORDS_HASH],
-  [/^#\/(news|chat|approvals|now|memory|youtube|videos)(\/.*)?$/, TODAY_HASH],
+  [/^#\/(news|chat|approvals|now|youtube|videos)(\/.*)?$/, TODAY_HASH],
   [/^#\/(t|c)\/[^/]+$/, TODAY_HASH],
 ];
 
