@@ -4,9 +4,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadConfig } from "../config.ts";
 import { buildCore, type Core } from "../core.ts";
 import { periodOf, today } from "../plan/period.ts";
 import { MODULES } from "./index.ts";
+import { measureModelFor } from "./plan.ts";
 
 let core: Core | null = null;
 afterEach(async () => {
@@ -52,7 +54,7 @@ describe("계획 API", () => {
     expect((await call(c, "GET", `/plan/goals/${id}`)).body.goal.progress).toMatchObject({ current: 4, achieved: true });
     const o = (await call(c, "GET", "/plan")).body;
     expect(o.levels.week.goals.map((g: { id: string }) => g.id)).toEqual([id]);
-    expect((await call(c, "GET", "/plan/sources")).body.sources.map((s: { id: string }) => s.id)).toEqual(["workout", "expense", "diary", "reading", "videos", "todos"]);
+    expect((await call(c, "GET", "/plan/sources")).body.sources.map((s: { id: string }) => s.id)).toEqual(["workout", "expense", "income", "diary", "reading", "videos", "todos", "meal", "travel"]);
   });
 
   it("'마음 편히 지내기' 는 check, 주 목표 6번째는 201 + overCap=true, 월 목표 위 묶음은 하나만", async () => {
@@ -139,5 +141,34 @@ describe("계획 API", () => {
     expect((await call(c, "POST", `/todos/${t.id}/link`, { goalId: g.id })).body.todo.goalId).toBe(g.id);
     expect((await call(c, "DELETE", `/plan/goals/${g.id}`)).status).toBe(200);
     expect((await call(c, "GET", `/todos/${t.id}`)).body.todo.goalId).toBeNull();
+  });
+
+  it("H2-2: 저축·비상금은 check, 부수입은 수입 합, 지출 금액은 이하, 여행 횟수 — 시험 모드·열쇠 없음이면 세는 법 모델이 안 붙는다", async () => {
+    const c = await make();
+    expect(c.ctx.services.get("plan")!.modelName()).toBeNull();
+    const draft = async (text: string) => (await call(c, "POST", "/plan/measure/draft", { text })).body;
+    expect(await draft("저축 500만원")).toMatchObject({ measure: { source: "check" }, by: "rule" });
+    expect(await draft("비상금 300만원 모으기")).toMatchObject({ measure: { source: "check" }, by: "rule" });
+    expect(await draft("부수입 50만원 벌기")).toMatchObject({ measure: { source: "income", agg: "sum", target: 500_000 }, explain: "가계부 수입 합, 월~일, 50만원이면 달성", by: "rule" });
+    expect(await draft("이번 주 지출 20만원")).toMatchObject({ measure: { source: "expense", direction: "atMost" }, explain: "가계부 지출 합, 월~일, 20만원 이하면 달성" });
+    // 바깥(모델) 없이 규칙 → check
+    expect(await draft("이번 달 외식 5번 이하")).toMatchObject({ measure: { source: "check" }, by: "none" });
+    // 수입 합·여행 횟수는 기록에서 센다
+    const income = (await call(c, "POST", "/plan/goals", { text: "부수입 50만원 벌기" })).body.goal;
+    const trip = (await call(c, "POST", "/plan/goals", { text: "올해 여행 3번" })).body.goal;
+    expect(trip).toMatchObject({ level: "year", measure: { source: "travel", agg: "count", period: "year", target: 3 }, explain: "여행 횟수, 1월~12월, 3번이면 달성" });
+    const d = today();
+    await call(c, "POST", "/records/ledger", { date: d, kind: "income", amount: 120_000, memo: "가짜 부업" });
+    await call(c, "POST", "/records/ledger", { date: d, kind: "expense", amount: 90_000, memo: "가짜 장보기" });
+    await call(c, "POST", "/records/travel", { title: "가짜 여행", startDate: d });
+    expect((await call(c, "GET", `/plan/goals/${income.id}`)).body.goal.progress).toMatchObject({ current: 120_000, achieved: false });
+    expect((await call(c, "GET", `/plan/goals/${trip.id}`)).body.goal.progress).toMatchObject({ current: 1 });
+  });
+
+  it("measureModelFor: 열쇠가 있고 시험 모드가 아닐 때만 모델(만들기만 — 바깥 호출 없음)", () => {
+    expect(measureModelFor(loadConfig({ OTTO_DATA_DIR: "/nonexistent-otto" }))).toBeNull();
+    expect(measureModelFor(loadConfig({ OTTO_DATA_DIR: "/nonexistent-otto", CLAUDE_CODE_OAUTH_TOKEN: "fake-token", OTTO_TEST_MODE: "1" }))).toBeNull();
+    const cfg = loadConfig({ OTTO_DATA_DIR: "/nonexistent-otto", CLAUDE_CODE_OAUTH_TOKEN: "fake-token" });
+    expect(measureModelFor(cfg)?.name).toBe(cfg.models.light);
   });
 });

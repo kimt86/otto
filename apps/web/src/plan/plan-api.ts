@@ -20,7 +20,7 @@ export type Level = "year" | "month" | "week";
 /** 계획 덩어리: 세 층 + 다가오는 해(12월이거나 다음 해 목표가 있을 때 — F1-1) + 인생 */
 export type Block = Level | "nextYear" | "life";
 
-export type SourceId = "workout" | "expense" | "diary" | "reading" | "videos" | "todos";
+export type SourceId = "workout" | "expense" | "income" | "diary" | "reading" | "videos" | "todos" | "meal" | "travel";
 
 export interface CountMeasure {
   source: SourceId;

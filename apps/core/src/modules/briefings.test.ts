@@ -225,6 +225,23 @@ describe("F3-1 합 목표 단위", () => {
     expect(b.body).not.toMatch(/7\.6\d/);
   });
 
+  it("H2-2: 방향 말 없는 지출 목표 「이번 주 지출 20만원」은 atMost — 「남았어요」로 더 쓰라고 하지 않고 제안도 없다", async () => {
+    const t = await make("2026-12-08T07:30:00");
+    const g = await t.call("POST", "/plan/goals", { text: "이번 주 지출 20만원", level: "week" });
+    expect(g.status).toBe(201);
+    expect(g.body.goal.measure).toMatchObject({ source: "expense", agg: "sum", target: 200_000, direction: "atMost" });
+    expect(g.body.goal.explain).toBe("가계부 지출 합, 월~일, 20만원 이하면 달성");
+    expect((await t.call("POST", "/records/ledger", { date: "2026-12-07", kind: "expense", amount: 50_000, memo: "가짜 장보기" })).status).toBe(201);
+    t.svc.setWriter(null);
+    const b = await t.svc.compose("morning", "2026-12-08");
+    expect(b.body).toContain("주 목표 「이번 주 지출 20만원」 50,000/200,000원.");
+    expect(b.body).not.toContain("남았어요");
+    expect(b.suggestions).toEqual([]);
+    const m = (await t.svc.material("morning", "2026-12-08")) as MorningMaterial;
+    expect(m.weekGoals[0]).toMatchObject({ remaining: null, done: false });
+    expect(t.svc.prompt(m)).toContain("- [g1] 이번 주 지출 20만원 — 50,000/200,000원\n");
+  });
+
   it("횟수 목표(운동 4번 중 1번)는 예전 글 그대로", async () => {
     const t = await make("2026-12-08T07:30:00");
     await weekGoal(t);
