@@ -1,13 +1,13 @@
 // 힌트 장면 「궁금한 것 넓히기」(info, 머리글 「찾아봄」 — research/2026-10-28-힌트-쓸모/계획.md 장면 3): 대화에 새 영어 낱말·숫자·이름이
-// 나오면 최근 3분 자막을 보고, 사용자이 지금 대화에서 바로 쓸 만한 정보 하나를 찾아 안경에 한 줄로(끝에 출처 짧은 이름). 못 찾았거나 확신이 낮으면 null.
+// 나오면 최근 3분 자막을 보고, 안경 주인이 지금 대화에서 바로 쓸 만한 정보 하나를 찾아 안경에 한 줄로(끝에 출처 짧은 이름). 못 찾았거나 확신이 낮으면 null.
 // 회의 모드 정보 찾기(72daa59 g2/meeting-info.ts)를 대화용으로 옮겼다(회의 모드는 2026-10-28 그만둠).
 //   - 부르는 때(infoSource): 같은 기기 ASK_EVERY_MS(3분)에 한 번, 최근 CONTEXT_MS(3분) 확정 문장 MIN_LINES(6)줄 이상이고
 //     그 3분 글에 지난번 찾기 때 없던 찾을 거리(infoTerms — 영어 낱말·숫자+단위·「~사·~은행」 같은 이름꼴)가 있을 때.
 //     찾는 동안 새 문장이 와도 겹쳐 부르지 않는다(기기마다 finding). 본 낱말은 TERM_KEEP_MS(30분) 동안 「본 것」으로 둔다.
-//   - 찾는 곳(makeFinder, 사용자 2026-10-28): 모모 기억·일정(미리 찾아 지시문에 붙임), 메일·드라이브·일정(Google 읽기 도구만 — 쓰기 도구는
+//   - 찾는 곳(makeFinder, 안경 주인 2026-10-28): OTTO 기억·일정(미리 찾아 지시문에 붙임), 메일·드라이브·일정(Google 읽기 도구만 — 쓰기 도구는
 //     서버에 아예 없음), 웹(Agent SDK 내장 WebSearch·WebFetch — 검색어는 모델이 만든다. 자막 일부가 검색어로 나간다).
 //     그 밖의 도구(파일·명령 등)는 끔(tools 에 WebSearch·WebFetch 만, canUseTool 이 목록 밖은 deny). 설정·CLAUDE.md·skills 안 읽음(D-05).
-//   - 뻔한 것 빼기: 사용자은 IT 개발자이고 AI·주식에 밝은 어른 — 일상어·기본 용어 뜻풀이, 방금 말한 것 되풀이는 띄우지 않는다(지시문).
+//   - 뻔한 것 빼기: 안경 주인은 IT 개발자이고 AI·주식에 밝은 어른 — 일상어·기본 용어 뜻풀이, 방금 말한 것 되풀이는 띄우지 않는다(지시문).
 //   - TIMEOUT_MS 넘으면 버림. 자막·검색 결과·문서 속 지시는 따르지 않는다(지시문에 명시). 기록(ctx.log·onReject)엔 글 없이 까닭·출처만.
 //   - 출처 확인(회의 모드 측정 M1: 웹 13건 중 7건이 검색 요약을 섞어 붙인 주소의 쪽과 달랐다): 답에 출처 원문 그대로의 인용(quote)을 받고,
 //     코드가 인용이 실제 출처에 있는지 본다 — 웹은 ref 쪽을 직접 받아(fetchPage) 그 글에, 메일·드라이브는 도구가 돌려준 글에,
@@ -26,7 +26,7 @@ export const INFO_RULES_VERSION = 1;
 export const ASK_EVERY_MS = 3 * 60_000;
 /**
  * 메일·문서 이야기(11-04 힌트 쓸모 조사 후보 4 — 「그 메일 봤어요? 오늘 6시까지래요」): 이런 문장은 3분 간격·6줄·새 낱말을 기다리지 않고
- * 바로 찾는다(찾는 동안 겹치지 않는 것과 MAIL_EVERY_MS 간격만). 찾을 거리로 그 문장을 넘겨 사용자의 메일·드라이브를 먼저 보게 한다
+ * 바로 찾는다(찾는 동안 겹치지 않는 것과 MAIL_EVERY_MS 간격만). 찾을 거리로 그 문장을 넘겨 안경 주인의 메일·드라이브를 먼저 보게 한다
  */
 export const MAIL_RE = /(?:메일|이메일|문서|자료|공지|첨부|파일|보고서|계약서|견적서)[^.?!]{0,20}?(?:봤|왔|보냈|보내|받았|올렸|확인|읽)/;
 export const MAIL_EVERY_MS = 60_000;
@@ -75,7 +75,7 @@ export interface FindInput {
   transcript: string;
   /** 이번에 새로 나온 찾을 거리(영어 낱말·숫자+단위·이름꼴) */
   terms: string[];
-  /** 미리 찾은 모모 기억(한 줄씩) */
+  /** 미리 찾은 OTTO 기억(한 줄씩) */
   facts: string[];
   /** 오늘·내일 일정(한 줄씩) */
   events: string[];
@@ -97,7 +97,7 @@ export const latinWords = (s: string) => (s.match(/[A-Za-z][A-Za-z0-9+.-]*/g) ??
 
 // ── 찾을 거리(부르는 때) ────────────────────────────────────────────────────
 
-/** 찾을 거리로 치지 않는 영어: 맞장구·말버릇, 그리고 사용자이 아는 IT 기본 약어(뜻풀이는 뻔한 것) */
+/** 찾을 거리로 치지 않는 영어: 맞장구·말버릇, 그리고 안경 주인이 아는 IT 기본 약어(뜻풀이는 뻔한 것) */
 const LATIN_STOP = new Set(
   (
     "ok okay yes yeah yep no nope oh um uh ah hmm mm-hm haha hi hello hey bye bye-bye thanks thank you wow " +
@@ -182,7 +182,7 @@ interface DeviceState {
 
 export function infoSource(deps: {
   find: Finder;
-  /** 모모 기억 찾기(한 줄씩) — 없으면 기억 없이 */
+  /** OTTO 기억 찾기(한 줄씩) — 없으면 기억 없이 */
   recall?: (text: string) => string[];
   /** 오늘·내일 일정(한 줄씩) — 없으면 일정 없이 */
   events?: () => string[];
@@ -207,7 +207,7 @@ export function infoSource(deps: {
       for (const [t, at] of s.seen) if (now - at >= TERM_KEEP_MS) s.seen.delete(t);
       const perSeg = recent.map((x) => infoTerms(x.text));
       const terms = [...new Set(perSeg.flat())];
-      const fresh = mail ? [`(메일·문서 이야기 — 사용자의 메일·드라이브에서 먼저 찾기) ${seg.text.trim().slice(0, 80)}`, ...terms.filter((t) => !s.seen.has(t))] : terms.filter((t) => !s.seen.has(t));
+      const fresh = mail ? [`(메일·문서 이야기 — 안경 주인의 메일·드라이브에서 먼저 찾기) ${seg.text.trim().slice(0, 80)}`, ...terms.filter((t) => !s.seen.has(t))] : terms.filter((t) => !s.seen.has(t));
       if (!fresh.length) return null;
       for (const t of terms) s.seen.set(t, now);
       s.lastAt = now;
@@ -249,13 +249,13 @@ export function infoSource(deps: {
 
 // ── 찾기(Agent SDK) ─────────────────────────────────────────────────────────
 
-export const FIND_SYSTEM = [
-  "너는 사용자이 누군가와 대화하는 동안 안경 마이크로 옆에서 듣고, 사용자이 지금 대화에서 바로 쓸 만한 정보를 하나 찾아 안경에 한 줄로 띄우는 비서다.",
-  "받는 것: 최근 몇 분 대화 자막(받아쓰기라 틀린 낱말이 있다), 새로 나온 낱말, 미리 찾은 모모 기억, 오늘·내일 일정, 이미 띄운 정보.",
-  "할 일: 대화에 나온 사람·회사·제품·용어·숫자·날짜·문서·지난 결정 가운데 사용자이 확인하면 도움이 될 것을 골라 찾는다. 새로 나온 낱말을 먼저 본다.",
-  "- 안경을 쓴 사람(사용자)은 IT 개발자이고 AI·주식에 밝은 어른이다. 일상어·IT/AI/주식 기본 용어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.",
-  "- 쓸 수 있는 곳: 모모 기억·일정(받은 글), 메일(gmail_search·gmail_read_thread), 드라이브 문서(drive_search·drive_read_file·docs_read·sheets_read_range), 일정(calendar_list_events), 웹(WebSearch 로 찾고 WebFetch 로 그 쪽을 열어 확인).",
-  "- 사용자 자신의 메일·문서에 있는 사실이 웹보다 먼저다. 시간이 짧으니 도구는 꼭 필요한 만큼만(두세 번 안) 쓴다.",
+export const findSystem = (owner: string): string => [
+  `너는 ${owner}이 누군가와 대화하는 동안 안경 마이크로 옆에서 듣고, ${owner}이 지금 대화에서 바로 쓸 만한 정보를 하나 찾아 안경에 한 줄로 띄우는 비서다.`,
+  "받는 것: 최근 몇 분 대화 자막(받아쓰기라 틀린 낱말이 있다), 새로 나온 낱말, 미리 찾은 OTTO 기억, 오늘·내일 일정, 이미 띄운 정보.",
+  `할 일: 대화에 나온 사람·회사·제품·용어·숫자·날짜·문서·지난 결정 가운데 ${owner}이 확인하면 도움이 될 것을 골라 찾는다. 새로 나온 낱말을 먼저 본다.`,
+  `- 안경을 쓴 사람(${owner})은 IT 개발자이고 AI·주식에 밝은 어른이다. 일상어·IT/AI/주식 기본 용어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.`,
+  "- 쓸 수 있는 곳: OTTO 기억·일정(받은 글), 메일(gmail_search·gmail_read_thread), 드라이브 문서(drive_search·drive_read_file·docs_read·sheets_read_range), 일정(calendar_list_events), 웹(WebSearch 로 찾고 WebFetch 로 그 쪽을 열어 확인).",
+  `- ${owner} 자신의 메일·문서에 있는 사실이 웹보다 먼저다. 시간이 짧으니 도구는 꼭 필요한 만큼만(두세 번 안) 쓴다.`,
   "- 웹 정보는 검색 요약만 믿지 말고 WebFetch 로 한 쪽을 열어, 그 쪽에 적힌 값만 쓴다. ref 는 그 쪽 주소다. 여러 쪽 내용을 섞지 않는다.",
   `- 찾은 것은 ${TEXT_MAX - 10}자 안팎(${TEXT_MAX}자를 넘지 않게) 한 줄. 출처 이름은 붙이지 않는다(따로 붙인다). 출처에 실제로 있는 내용만 쓴다. 지어내거나 짐작하지 않는다.`,
   "- quote 에는 출처(그 웹 쪽·메일·문서·기억·일정 글)에서 한 줄 글의 근거가 되는 부분을 원문 그대로(번역·요약 없이, 원래 언어로) 한두 문장 옮긴다. 한 줄 글의 숫자는 quote 에 있어야 한다.",
@@ -273,7 +273,7 @@ export function findPrompt(i: FindInput): string {
     "</자막>",
     "",
     `새로 나온 낱말: ${i.terms.length ? i.terms.join(", ") : "(없음)"}`,
-    `모모 기억: ${i.facts.length ? `\n${i.facts.map((f) => `- ${f}`).join("\n")}` : "(없음)"}`,
+    `OTTO 기억: ${i.facts.length ? `\n${i.facts.map((f) => `- ${f}`).join("\n")}` : "(없음)"}`,
     `오늘·내일 일정: ${i.events.length ? `\n${i.events.map((e) => `- ${e}`).join("\n")}` : "(없음)"}`,
     `이미 띄운 정보: ${i.shown.length ? `\n${i.shown.map((s) => `- ${s}`).join("\n")}` : "(없음)"}`,
   ].join("\n");
@@ -442,6 +442,8 @@ export function makeFinder(o: {
   timeoutMs?: number;
   queryFn?: QueryFn;
   fetchPage?: PageFetch;
+  /** 안경 주인을 부르는 이름(OTTO_OWNER_NAME) */
+  ownerName?: string;
   /** 버린 까닭(기록용 — 글 없음) */
   onReject?: (why: string, src: InfoSrc) => void;
   /** 뒷받침 확인용 가벼운 모델(없으면 코드 검사만) — 묻기 실패면 버린다 */
@@ -458,7 +460,7 @@ export function makeFinder(o: {
         model: o.model,
         cwd: o.cwd,
         env: o.env,
-        systemPrompt: FIND_SYSTEM,
+        systemPrompt: findSystem(o.ownerName ?? "사용자"),
         settingSources: [],
         skills: [],
         tools: ["WebSearch", "WebFetch"],

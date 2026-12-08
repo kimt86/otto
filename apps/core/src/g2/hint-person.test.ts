@@ -152,6 +152,6 @@ describe("사람 약속 장면", () => {
     const s = repo.addSegment(conv, { startAt: iso(now - 3000), endAt: iso(now - 1000), text: "형, 잘 지냈어?", speaker: "1", stream: 1, lang: "ko" });
     await judge.handle("g2", s, now);
     expect(sent).toEqual([{ scene: "person", title: "형(10/26): 온수 매트 가져다주기" }]);
-    expect(judge.headOf("person")).toBe("모모");
+    expect(judge.headOf("person")).toBe("OTTO");
   });
 });

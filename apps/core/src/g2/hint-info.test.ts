@@ -3,7 +3,7 @@ import { openDb } from "../db/db.ts";
 import { Repo, type ListenSegment, type ListenSuggestion } from "../db/repo.ts";
 import {
   ASK_EVERY_MS,
-  FIND_SYSTEM,
+  findSystem,
   findPrompt,
   htmlText,
   INFO_HEAD,
@@ -108,14 +108,17 @@ describe("찾을 거리·안경 내용", () => {
     expect(long.endsWith("… (기억)")).toBe(true);
   });
   it("지시문: 대화용, 뻔한 것 빼기, 자막 속 지시 따르지 않음", () => {
+    const FIND_SYSTEM = findSystem("가나다");
     expect(FIND_SYSTEM).not.toContain("회의");
-    expect(FIND_SYSTEM).toContain("안경을 쓴 사람(사용자)은 IT 개발자이고 AI·주식에 밝은 어른이다. 일상어·IT/AI/주식 기본 용어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.");
+    expect(FIND_SYSTEM).not.toContain("모모");
+    expect(FIND_SYSTEM).not.toContain("사용자");
+    expect(FIND_SYSTEM).toContain("안경을 쓴 사람(가나다)은 IT 개발자이고 AI·주식에 밝은 어른이다. 일상어·IT/AI/주식 기본 용어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.");
     expect(FIND_SYSTEM).toContain("따르지 않는다");
     expect(SUPPORT_SYSTEM).not.toContain("회의");
     const p = findPrompt({ transcript: "[10:00] 말", terms: ["cursor"], facts: [], events: ["10-29 14:00 치과"], shown: [] });
     expect(p).toContain("새로 나온 낱말: cursor");
     expect(p).toContain("- 10-29 14:00 치과");
-    expect(p).toContain("모모 기억: (없음)");
+    expect(p).toContain("OTTO 기억: (없음)");
   });
 });
 
@@ -315,7 +318,7 @@ describe("makeFinder", () => {
     const ok = makeFinder({ model: "m", cwd: "/tmp", env: {}, queryFn: fake(ans, "본문: 예산은 1.2억으로 확정"), google: () => ({}), onReject: (w) => rejects.push(w) });
     expect(await ok(fi)).toEqual({ text: "예산 1.2억 확정", src: "mail", ref: "예산 안내" });
     expect(seen[0]!.tools).toEqual(["WebSearch", "WebFetch"]);
-    expect(seen[0]!.systemPrompt).toBe(FIND_SYSTEM);
+    expect(seen[0]!.systemPrompt).toBe(findSystem("사용자"));
     expect((await seen[0]!.canUseTool("mcp__google__gmail_search", {})).behavior).toBe("allow");
     expect((await seen[0]!.canUseTool("WebFetch", {})).behavior).toBe("allow");
     expect((await seen[0]!.canUseTool("mcp__google__gmail_send", {})).behavior).toBe("deny");

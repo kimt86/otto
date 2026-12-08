@@ -167,11 +167,12 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       const hintSources: HintSource[] =
         hasModel && answer
           ? [
-              recallSource({ repo, facts: { recall: (text: string, limit?: number) => agent?.facts.recall(text, limit) ?? [] }, ask: askG2 }),
+              recallSource({ repo, ownerName: cfg.ownerName, facts: { recall: (text: string, limit?: number) => agent?.facts.recall(text, limit) ?? [] }, ask: askG2 }),
               keypointSource({ ask: askG2 }),
               ...(!off(env.OTTO_G2_PERSON) ? [personSource({ repo, ask: askG2 })] : []),
               infoSource({
                 find: makeFinder({
+                  ownerName: cfg.ownerName,
                   model: chat,
                   cwd: dirs.workDir,
                   env: g2Env,
