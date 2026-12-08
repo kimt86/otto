@@ -1,8 +1,8 @@
 # OTTO 구현 보고서 (2026-12-08)
 
-**advisor 완성 판단: 아직 완성 아님(false) — 2026-12-08 af519bf 기준 advisor 확인에서 G1·G2·F3·G3·G4 기본값은 O-01~O-19·frame 과 어긋나지 않아 그대로 두기로 했고, 이번에 찾은 문제 둘(H1-1 워치·손 기록 겹침으로 목표 셈 부풀림, H1-2 안경 HUD 기록 일정)은 아직 master 에 안 들어와 남아 있다. 그 밖의 남은 것은 §7(실기기·실제 Google·실제 모모 DB 확인, 바꿔치기 날 몫).**
+**advisor 완성 판단: 아직 완성 아님(false) — 2026-12-08 af519bf 기준 advisor 확인에서 G1·G2·F3·G3·G4 기본값은 O-01~O-19·frame 과 어긋나지 않아 그대로 두기로 했고, 이번에 찾은 문제 둘(H1-1 워치·손 기록 겹침으로 목표 셈 부풀림, H1-2 안경 HUD 기록 일정)은 고쳐 master 에 합쳤다(H1-1 0913caa, H1-2 0097f15). 남은 것은 §7(실기기·실제 Google·실제 모모 DB 확인, 바꿔치기 날 몫).**
 
-**결론: 구현 단위 68개(U 계열·F1~F3 고침·G1-2~G1-7·G2-1·G2-2·G3-1~G3-3·G4-1 포함)가 모두 master 에 들어갔고, 전체 시험 4,113개와 typecheck 가 통과했다. 모모 소스 882개 중 옮김 756·안 옮김 126·빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
+**결론: 구현 단위 71개(U 계열·F1~F3 고침·G1-2~G1-7·G2-1·G2-2·G3-1~G3-3·G4-1·H1-1~H1-3 포함)가 모두 master 에 들어갔고, 전체 시험 4,129개와 typecheck 가 통과했다. 모모 소스 882개 중 옮김 756·안 옮김 126·빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
 
 ## 1. 만든 것(탭·기능별)
 - 앱 틀: 5탭 `#/today · #/plan · #/records · #/workshop · #/heard`, 설정 `#/settings`, 모든 탭 아래 입력칸 → 대화 시트 — apps/web/src/nav.ts·ask-bar.tsx·chat-sheet.tsx.
@@ -17,11 +17,14 @@
 - 바꿔치기 도구: 이어받기·기록/보관함/할 일 가져오기·dry-run·모모 대조 — scripts/cutover/, scripts/launchd/ (plist 파일만, 등록 안 함).
 - 전체 기동 시험: 뒤 작업(스케줄러·감시 등)을 켠 채 실제 모듈 전체를 띄웠다 끄는 시험, 계정 첫 읽기 타이머 stop 정리 — G1-7.
 
-## 1.1 이번 완성도 검토 반복에서 고친 것(G 단위 14개, 모두 done)
+## 1.1 이번 완성도 검토 반복에서 고친 것(G 단위 14개·H1 단위 3개, 모두 done)
 - G1-1~G1-7: 모모 기능 되살림(기록 캘린더 겹치기·가계부 자산/추이·운동 추이·직접 만드는 앱 보기), 되돌릴 수 있는 쓰기 열셋, 돌아보기 조사, 전체 기동 시험.
 - G2-1~G2-3: 브리핑·일정 전 준비가 기록 일정도 읽음, 직접 만드는 앱 나머지 보기, report 숫자 바로잡기.
 - G3-1~G3-3: 돌아보기 중간 보기·놓친 기간 pending·보관 단추, 열린 화면이 core 변경 이벤트에 다시 읽기, 시각 있는 할 일 알림 기본을 마감 정각으로.
 - G4-1: 오늘 탭 「다가오는 할 일」(마감이 내일 이후) 보기.
+- H1-1: 워치 자동 가져오기와 손·말로 적은 같은 운동을 한 줄로 맞추기(목표 셈 부풀림 막음).
+- H1-2: 안경 HUD 다음 일정·「오토야」 답의 일정 줄이 기록 캘린더 일정도 읽음.
+- H1-3: report·CURRENT 를 advisor 확인 결과로 갱신(기본값 판단·H1-1/H1-2 상태·시험 수).
 
 ## 2. 모모에서 복사 / 다시 짠 / 새로 만든 것
 - 복사(이름만 바꿈): core 바탕(마이그레이션 1~26 글자 그대로)·서버·에이전트·승인·푸시·Google·relay·G2·cc 세션 화면 대부분 — docs/migration.md §2 표 약 28줄.
@@ -29,11 +32,11 @@
 - 안 옮김: 모모 소스 126개(나날로그 시트 대리·옛 세션 상세·mock 등), 까닭은 §2.1. 옮김 756개(경로 749·이름 바뀜 7) — `node scripts/cutover/momo-coverage.mjs` 가 「빠짐 0」.
 - 새로 만든 것: 계획 층·목표·세는 법·인터뷰·돌아보기, OTTO 할 일(원본 OTTO DB), 프로젝트 1급, 후보함, 기록 DB 원본(나날로그 대체), 한 줄 갈라 넣기, 「오토야」 명령, 리듬·알림, 5탭 틀, 가져오기·이어받기 스크립트 — §3.
 
-## 3. 시험 결과(2026-12-08 실행값)
-`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,113 통과:
+## 3. 시험 결과(2026-12-08 실행값, master f881548 — H1-1~H1-3 합친 뒤)
+`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,129 통과(1,867+1,191+293+220+191+157+138+72):
 | 패키지 | 시험 수 |
 |---|---|
-| apps/core | 1,851 (181 파일) |
+| apps/core | 1,867 (183 파일) |
 | apps/web | 1,191 (115 파일) |
 | apps/relay | 293 |
 | scripts/cutover | 220 |
@@ -45,9 +48,9 @@
 - `node scripts/check-secrets.mjs`: 비밀값 의심 없음. `node scripts/cutover/momo-coverage.mjs`: 옮김 756(경로 749·이름 7)·안 옮김 126·빠짐 0.
 - `node scripts/cutover/dry-run.mjs --ports 28850,28851,28852`: 통과(/api/today·plan·records/ledger·projects·records/apps·todos 모두 200, 바깥 네트워크 0건, 끈 뒤 LISTEN 없음).
 - 열린 화면 다시 읽기(G3-2): §4 직접 띄우기 줄을 포트 28810~28812 로 돌리고 headless Chrome(420px, 디버그 포트 28815)으로 오늘 탭을 연 채 POST /api/commands 「오토야 우유 사기 할 일 추가」 → 0.6초, 계획 탭에서 POST /api/plan/goals → 0.5초, 가계부에서 POST /api/records/line 「간식 3,300원」 → 0.5초 안에 화면에 보였다(끈 뒤 LISTEN 없음).
-- 이전 재실행(2026-12-08, G1-1~G4-1 합친 뒤): 위 표 숫자와 총 4,113(1,851+1,191+293+220+191+157+138+72) 일치, typecheck 종료 0, check-secrets·coverage(756/126/0)·dry-run(`--ports 28850,28851,28852`, 29 모듈·엔드포인트 6개 200·바깥 호출 0·끈 뒤 LISTEN 없음) 통과. 이전 표의 web 1,185 는 합계와 안 맞던 오기라 1,191 로 바로잡음.
+- 이전 재실행(2026-12-08, G1-1~G4-1 합친 뒤): 그때 표 숫자와 총 4,113(1,851+1,191+293+220+191+157+138+72) 일치, typecheck 종료 0, check-secrets·coverage(756/126/0)·dry-run(`--ports 28850,28851,28852`, 29 모듈·엔드포인트 6개 200·바깥 호출 0·끈 뒤 LISTEN 없음) 통과. 이전 표의 web 1,185 는 합계와 안 맞던 오기라 1,191 로 바로잡음.
 - 앞날 할 일 보기(G4-1): §4 직접 띄우기 줄을 포트 28800~28802 로 돌리고 headless Chrome(420px, 디버그 포트 28805)으로, POST /api/todos 마감 내일 14:00 뒤 오늘 탭의 「다가오는 할 일」을 펼치면 그 줄이 보이고 눌러 편집 시트가 열렸다(끈 뒤 LISTEN 없음).
-- advisor 확인 재실행(2026-12-08, af519bf, 시험 수·typecheck·check-secrets 는 H1-3 에서 다시 돌렸고 coverage·dry-run·직접 띄우기는 advisor 확인값): `pnpm -r --workspace-concurrency=1 test` 실패 0 — 총 4,113(core 1,851·web 1,191·relay 293·cutover 220·g2 191·shared 157·google 138·claude-code 72, 합 일치). `pnpm -r typecheck` 종료 0, check-secrets 통과, momo-coverage 756/126/빠짐 0, `dry-run.mjs --ports 28866,28867,28868` 통과(29 모듈, 바깥 호출 0, 끈 뒤 LISTEN 없음).
+- advisor 확인 재실행(2026-12-08, af519bf — H1-1·H1-2 합치기 전, 그 시점 값): `pnpm -r --workspace-concurrency=1 test` 실패 0 — 총 4,113(core 1,851·web 1,191·relay 293·cutover 220·g2 191·shared 157·google 138·claude-code 72, 합 일치). `pnpm -r typecheck` 종료 0, check-secrets 통과, momo-coverage 756/126/빠짐 0, `dry-run.mjs --ports 28866,28867,28868` 통과(29 모듈, 바깥 호출 0, 끈 뒤 LISTEN 없음).
 - 직접 띄우기 확인(같은 날, §4 직접 띄우기 줄을 포트 28861~28863 으로): /·/api/status·/api/today·/api/plan·/api/plan/reviews·/api/todos·/api/projects·/api/records/apps·/api/records/ledger·/api/today/strip·/api/settings/rhythm·/api/commands 모두 200. headless Chrome(디버그 포트 28865) 420px·1280px 에서 다섯 탭·설정·계획 인터뷰·돌아보기·가계부·운동·캘린더·프로젝트 방이 가로 넘침·콘솔 예외 없이 그려졌다. 「오토야 5km 32분 뛰었어」(운동 한 줄)·「오토야, 이사 준비 프로젝트 만들어」·「오토야 … 할 일 추가」→「오토야 취소」(되돌림)·부름 없는 쓰기(확인 카드)·「점심 김치찌개 12,000원」(가계부+식사)·입력칸 「#이사 준비 …」(시키기 시트)가 결정(O-14·O-15·O-19)대로 움직였다.
 - 시험은 합성 자료만 썼고 모모 데이터는 쓰지 않았다. 실제 기기(iOS 푸시 단추, 안경)·실제 Google·실제 모모 DB 로는 아직 시험하지 않았다.
 
@@ -88,6 +91,6 @@ OTTO_TEST_MODE=1 OTTO_ACCESS=off OTTO_SECRETS=memory OTTO_BACKGROUND=off OTTO_DA
 - 사진 총용량·실제 모모 DB 로는 미측정: 바꿔치기 전 사용자 dry-run 으로 잰다.
 - 모모 시험 수 비교는 grep 셈이라 vitest 실행 수와 다르다(§2). 이 보고서의 OTTO 수는 vitest 실행값.
 - advisor 기본값 판단(2026-12-08): F3-1(합 목표 남은 양은 소수 한 자리 반올림·단위)·F3-2(--accent-text 는 꽉 찬 강조 바탕 위 전용)·F3-3(docs/ 는 이름 규칙 범위 밖)·G1-2~G1-7·G2-1·G2-2·G3-1~G3-3·G4-1 기본값은 O-01~O-19·frame 과 어긋나지 않아 그대로 둔다. G1-5 묻는 것 목록(보낸 메일·초대·공유·지우기·덮어쓰기·세션 명령·계정 바꾸기만 묻고 되돌릴 수 있는 쓰기 열셋은 바로 실행)은 O-14 「되돌릴 수 없는 일만 묻는다」와 맞다.
-- H1-1(남은 문제): 워치 기록과 손으로 적은 기록이 겹치면 목표 셈이 부풀 수 있음 — 고침 단위 unit/H1-1 브랜치가 있으나 2026-12-08 이 문서를 쓰는 시점 master(af519bf)에는 아직 안 들어왔다(git log 확인).
-- H1-2(남은 문제): 안경 HUD 다음 일정이 기록 일정을 아직 안 읽음(Google 만, open-items G2-1 남은 것과 같은 줄) — unit/H1-2 브랜치가 있으나 master 에는 아직 안 들어왔다. 둘이 합쳐지면 이 두 줄을 「고침」으로 바꾼다.
+- H1-1(고침): 워치 기록과 손으로 적은 기록이 겹치면 목표 셈이 부풀 수 있던 것 — 워치 자동 가져오기와 손·말로 적은 같은 운동을 한 줄로 맞춤. master 에 합침 0913caa(git log 확인, open-items H1-1).
+- H1-2(고침): 안경 HUD 다음 일정·「오토야」 답의 일정 줄이 Google 만 읽던 것 — 기록 캘린더 일정도 읽음(open-items G2-1 의 남은 줄을 닫음). master 에 합침 0097f15(git log 확인, open-items H1-2).
 - 실기기·실제 Google·실제 모모 DB 확인(안경 첫 연결 4자리 번호, iOS 푸시 되돌리기 단추, Garmin → Apple 건강 종류, 사진 용량)은 위 그대로 사용자 바꿔치기 날 몫으로 남긴다.
