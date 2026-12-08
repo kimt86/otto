@@ -1,0 +1,1749 @@
+// core API 클라이언트. 같은 오리진이라 Cloudflare Access 쿠키(CF_Authorization)가 자동으로 실린다.
+import type { LiveState } from "@otto/shared/cc-live";
+import type { CmdItem } from "@otto/shared/cc-commands";
+import type { DirEntry, DocItem } from "@otto/shared/cc-docs";
+import type { SubUsageSummary, TokenRange, TokenSummary } from "@otto/shared/cc-tokens";
+import { promptBody } from "./prompt-file.ts";
+
+export interface Thread {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  busy?: boolean;
+  /** 모모 기본 대화(보고·브리핑이 오는 곳, 지울 수 없음). 옛 core 는 없음 */
+  main?: boolean;
+}
+
+export interface Message {
+  id: string;
+  threadId: string;
+  role: "user" | "assistant";
+  content: string;
+  status: "complete" | "error" | "interrupted";
+  model: string | null;
+  meta: Record<string, unknown> | null;
+  createdAt: string;
+  /** 모모 답의 도구 줄(S2a 계약 7). 2026-10-21 이전 답·사용자 메시지엔 없다 */
+  tools?: MessageTool[];
+  /** 모모 답의 결과물(실제로 만들어진 문서·초안·일정·할 일·링크) */
+  artifacts?: MessageArtifact[];
+}
+
+/** 답 안 도구 줄: name 은 도구 이름 그대로(mcp__google__drive_search 등), summary 는 한 줄(비밀값 가림), ok 는 성공 여부(결과를 못 받은 도구도 false) */
+export interface MessageTool {
+  name: string;
+  summary: string;
+  ok: boolean;
+}
+
+export interface MessageArtifact {
+  kind: "doc" | "draft" | "event" | "task" | "link";
+  title: string;
+  url?: string;
+}
+
+export interface Approval {
+  id: string;
+  source: "agent" | "cc" | "ingest";
+  threadId: string | null;
+  action: string;
+  summary: string;
+  detail: string;
+  status: "pending" | "approved" | "denied" | "expired" | "auto_approved" | "withdrawn";
+  decidedBy: "me" | "policy" | "timeout" | "terminal" | "core" | null;
+  /** Claude Code 권한 요청이면 { host, reqId, sessionId, pane, toolName, danger } */
+  payload?: unknown;
+  createdAt: string;
+  expiresAt: string;
+  decidedAt: string | null;
+  execStatus: "running" | "succeeded" | "failed" | null;
+  execResult: { text: string; link?: string } | null;
+  executedAt: string | null;
+}
+
+/** Claude 의 선택지 질문(AskUserQuestion) 한 칸 */
+export interface AskQuestion {
+  question: string;
+  header: string;
+  options: { label: string; description: string }[];
+  multiSelect: boolean;
+  /** 질문 아래 설명(세션 결정 카드 — 세션이 남긴 항목의 나머지 글). Claude 의 AskUserQuestion 에는 없다 */
+  detail?: string;
+}
+
+export interface GoogleStatus {
+  clientConfigured: boolean;
+  connected: boolean;
+  email: string | null;
+  scopes: string[];
+  missingScopes: string[];
+  connectedAt: string | null;
+  lastOkAt: string | null;
+  needsReconnect: boolean;
+  lastError: string | null;
+}
+
+export interface Settings {
+  google: GoogleStatus | null;
+  actions: { id: string; kind: "read" | "write"; label: string; mode: "read" | "auto" | "ask" }[];
+  /** ignoredAutoApprove: 정책 파일에 적었지만 늘 승인을 받는 행동(Drive 쓰기). 옛 core 는 안 보냄. */
+  policy: { error: string | null; unknownAutoApprove: string[]; ignoredAutoApprove?: string[]; ttlHours: number };
+  ccPolicy: { error: string | null } | null;
+  pendingApprovals: number;
+}
+
+export type CcState = "working" | "waiting_input" | "needs_attention" | "done" | "error" | "ended" | "unknown";
+
+export interface ShellInfo {
+  shellId: string;
+  startedAt: string;
+  attached: boolean;
+  cols: number;
+  rows: number;
+}
+
+export interface CcSession {
+  host: string;
+  sessionId: string;
+  pane: string | null;
+  /** 터미널 제목 */
+  title: string;
+  /** /rename 으로 붙인 세션 이름 */
+  name?: string;
+  /** 지금 모델 화면 이름(「Opus 5.5」) — 마지막 답의 모델, 앱에서 바꾼 게 더 늦으면 그것(11-10). 옛 core·아직 답이 없으면 없음·null */
+  model?: string | null;
+  /** 지금 effort(low~max — 상태줄, 앱에서 바꾼 게 더 늦으면 그것, 11-12). 옛 core·옛 relay·아직 모름은 없음·null */
+  effort?: "low" | "medium" | "high" | "xhigh" | "max" | null;
+  /** 그 세션이 쓰는 Claude Code 판(「2.1.322」 — 상태줄, 11-12 세션 업데이트). 옛 core·옛 relay·아직 모름은 없음·null */
+  version?: string | null;
+  /** herdr 워크스페이스 이름(label). 옛 core·herdr 밖 세션·core 재시작 뒤 끝난 세션은 null 이나 없음 → 폴더 이름(workspaceName) */
+  workspace?: string | null;
+  cwd: string | null;
+  state: CcState;
+  stateAt: string;
+  lastPrompt: string | null;
+  lastPromptAt: string | null;
+  lastMessage: string | null;
+  lastMessageAt: string | null;
+  lastError: string | null;
+  viaHerdr: boolean;
+  /** 메인 턴이 끝난 뒤에도 도는 백그라운드 서브에이전트 수 */
+  background?: number;
+  /** 컨텍스트 사용량(상태줄에서). 화면 없는 세션엔 없다 */
+  ctx?: { percent: number; tokens?: number; window?: number; at: string };
+  /** 세션 폴더의 git 브랜치(S2a 계약 1). git 저장소가 아니거나 옛 relay 면 없다 */
+  branch?: string;
+  /** 서브 에이전트(S2a 계약 2, 시작 순, 최대 50). hook 을 받기 전 세션·옛 relay 면 없다 */
+  subagents?: CcSubagent[];
+  /** 지금 한 줄(G4, 2026-11-01): 마지막 지시를 haiku 로 「~하는 중」 한 줄(40자 안), 못 만들면 지시 앞 40자. 옛 core 는 없음 */
+  taskLine?: string | null;
+  taskLineAt?: string | null;
+  /** 상황 네 줄(2026-12-01): 답을 마칠 때마다 haiku 가 쓴 것. 옛 core·아직 없으면 없다 */
+  situation?: CcSituation | null;
+  startedAt: string;
+  updatedAt: string;
+  endedAt: string | null;
+  hostConnected: boolean;
+  /** 안 끝낸 메모 수(세션 메모장, 2026-11-02). 0 이거나 옛 core 면 없다 */
+  openNotes?: number;
+}
+
+/** 세션 상황(core connectors/claude-code CcSituation 과 같은 모양) */
+export interface CcSituation {
+  /** 사용자이 최근에 시킨 것 */
+  asked: string;
+  /** 세션이 한 일과 결과 */
+  did: string;
+  /** 세션이 기다리는 사용자의 행동(없으면 null) */
+  wait: string | null;
+  /** 모모 추천 다음 할 일(기다림이 없을 때만, 없으면 null) */
+  next: string | null;
+  /** 어느 답(lastMessageAt)으로 만들었나 */
+  from: string;
+  at: string;
+  /** 모델이 못 만들어 지시·답 첫 줄로 채움 */
+  fallback?: boolean;
+  /** 「했음」 누른 시각 */
+  doneAt?: string | null;
+}
+
+/** 세션 메모(GET …/notes). 세션 것(host + sessionId), 쓸 때의 폴더·워크스페이스. doneAt = 「했음」, sentAt = 마지막으로 세션에 보낸 때 */
+/** 맡긴 일(2026-12-03 첫 판) — Aside 대화 하나. status: running 하는 중 · done 끝남 · failed 실패 · stopped 멈춤 */
+export interface TaskChat {
+  id: string;
+  asideId: string | null;
+  /** Aside 계정·프로필(u<n>:<프로필 id>, 12-03 둘째 판). null 은 Aside 기본 */
+  account: string | null;
+  /** momo 모모에서 맡김 · aside 맥서버 Aside 에서 직접 한 대화(가져옴) · master 마스터가 맡김(12-03 셋째 판) */
+  source: "momo" | "aside" | "master";
+  title: string;
+  status: "running" | "done" | "failed" | "stopped";
+  error: string | null;
+  /** 하는 중일 때 Aside 의 중간 글 */
+  progress: string | null;
+  turnAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface TaskMessage {
+  id: number;
+  chatId: string;
+  role: "me" | "aside";
+  /** say 보낸 말 · steer 끼어든 말 · answer Aside 답(마크다운) · error 실패 · stopped 멈춤 */
+  kind: "say" | "steer" | "answer" | "error" | "stopped";
+  text: string;
+  createdAt: string;
+}
+export interface TaskScriptRun {
+  id: number;
+  scriptId: number;
+  status: "running" | "ok" | "failed";
+  output: string;
+  error: string | null;
+  ms: number | null;
+  startedAt: string;
+  endedAt: string | null;
+}
+export interface TaskScript {
+  id: number;
+  name: string;
+  code: string;
+  chatId: string | null;
+  /** 돌릴 Aside 계정·프로필(만든 대화의 것) */
+  account: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastRun: TaskScriptRun | null;
+}
+/** Aside 브라우저 프로필(계정마다 하나 이상). account 는 `--account` 값 */
+export interface AsideProfile {
+  account: string;
+  /** Aside 가 붙인 이름 — 예: 「첫째 (first01)」 */
+  label: string;
+  email: string | null;
+  /** Aside 에서 열려 있는지(아니면 맡길 수 없음) */
+  connected: boolean;
+}
+/** Aside 마스터(12-03 셋째 판) 한 줄. tool 줄의 card 는 맡김 카드 */
+export interface MasterLine {
+  id: number;
+  role: "me" | "master" | "tool" | "event";
+  text: string;
+  card: { kind: "assign" | "follow_up" | "stop" | "status"; chatId: string | null; profile: string | null; task: string; ok: boolean } | null;
+  createdAt: string;
+}
+export interface MasterSummary {
+  running: boolean;
+  last: string | null;
+  at: string | null;
+}
+export interface AsideProfiles {
+  profiles: AsideProfile[];
+  defaultAccount: string | null;
+}
+
+export interface CcNote {
+  id: number;
+  host: string;
+  sessionId: string;
+  cwd: string | null;
+  workspace: string | null;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+  doneAt: string | null;
+  sentAt: string | null;
+}
+
+/**
+ * opencode 로 이어 하기(2026-11-04, research/2026-11-04-opencode-이어하기/계획.md 계약). GET·POST …/opencode 의 응답.
+ * available: 이 세션에 쓸 수 있나(core 설정·이 맥의 기록 파일) — 웹은 이 값으로만 단추를 띄운다(따로 추측하지 않음).
+ */
+export interface OcState {
+  available: boolean;
+  /** available false 의 까닭(한국어 한 줄) */
+  reason?: string;
+  /** opencode 모드 */
+  on: boolean;
+  /** "openrouter/deepseek/deepseek-v4.1-flash" */
+  model: string;
+  ocSessionId: string | null;
+  /** ready = 켰고 쉬는 중 */
+  status: "off" | "ready" | "busy" | "permission" | "error";
+  /** 서버 꺼짐·키 없음·모델 오류 한 줄(status error 때) */
+  error?: string;
+  /** 누적 $ (assistant cost 합) */
+  cost: number;
+  /** 옮긴 것 */
+  handoff?: { turns: number; chars: number; at: string };
+  /** 오래된 것부터, 최근 200개까지 */
+  messages: OcMessage[];
+}
+
+export interface OcMessage {
+  id: string;
+  role: "handoff" | "user" | "assistant";
+  /** ISO */
+  at: string;
+  /** handoff 는 앞 300자, assistant 는 답 글(reasoning 제외) */
+  text: string;
+  /** line = 명령·경로 한 줄(비밀값 가림, 200자) */
+  tools?: { name: string; line: string; status: "running" | "completed" | "error" }[];
+  cost?: number;
+  /** assistant 답이 끝났나 */
+  done?: boolean;
+}
+
+export interface CcSubagent {
+  id: string;
+  /** agent_type(Explore·general-purpose 등) */
+  type?: string;
+  /** Agent 도구에 준 설명 */
+  description?: string;
+  state: "running" | "done";
+  startedAt: string;
+  endedAt?: string;
+}
+
+/** 「지금까지의 흐름」 한 칸(G6, GET …/timeline — 오래된 것부터, 최근 30). Stop 마다 그 차례를 haiku 로 */
+export interface CcTimelineItem {
+  at: string;
+  title: string;
+  detail: string | null;
+}
+
+/** 서브 에이전트 지금 도구(G7, live 결과의 subagents — 옛 relay·못 읽으면 없음) */
+export interface CcLiveSubagent {
+  id: string;
+  tool: string;
+  summary: string;
+  at: string;
+}
+
+/** 세션 화면 진행 상태 + 서브 에이전트 지금 도구(선택 칸) */
+export type CcLive = LiveState & { subagents?: CcLiveSubagent[] };
+
+/** Claude Code 카드 맥락(G2, payload.context): 왜 묻나 · 알아낸 것 · 근거. 카드가 뜬 뒤 붙고, 못 만들면 없다 */
+export interface ApprovalContext {
+  why: string;
+  found: string[];
+  links: { label: string; url?: string; path?: string }[];
+  at: string;
+}
+
+/** 현재 상태 요약(G8, status doc 응답의 summary): 문서의 `## 요약` 칸(doc) 또는 haiku 3줄(haiku). 옛 core 는 없음 */
+export interface CcStatusSummary {
+  lines: string[];
+  source: "doc" | "haiku";
+  at: string;
+}
+
+/** 세션 화면 진행 상태(1차 A+C): relay 가 Claude Code 화면을 읽어 푼 값(packages/shared/src/cc-live.ts parseLive 와 같은 모양). tokens 는 "↓ 4.1k" 같은 글 */
+export type { LiveState };
+
+/** 슬래시 명령 목록 한 줄(2차 B, packages/shared/src/cc-commands.ts): name 은 "/compact" 꼴, source builtin|user|project, kind command|skill */
+export type { CmdItem };
+export type { DirEntry, DocItem };
+
+/** 문서 글 읽기 결과(GET …/docs/file). denied 에 binary 면 글이 아닌 파일(파일 탭 — size 를 함께) */
+export type CcDocFile =
+  /** sha256: 잘리지 않은 글 전체 해시(저장 base). writable: 편집 단추를 보여도 됨(relay 가 쓰기를 앎 — 11-12) */
+  | { status: "ok"; text: string; truncated?: boolean; size?: number; mtime?: string; sha256?: string; writable?: boolean }
+  | { status: "missing" }
+  | { status: "denied"; reason: string; binary?: boolean; size?: number };
+
+/** 글 파일 저장(PUT …/docs/file, 파일 탭 편집 11-12): conflict 는 그사이 디스크가 바뀌어 쓰지 않음 */
+export type CcDocWrite =
+  | { status: "ok"; size: number; mtime: string; sha256: string }
+  | { status: "conflict"; sha256?: string; size?: number; mtime?: string }
+  | { status: "missing" }
+  | { status: "denied"; reason: string };
+
+/** 폴더 목록(GET …/docs/dir, 파일 탭): 폴더 먼저·이름 순, 1000개 넘으면 truncated */
+export type CcDocDir = { status: "ok"; entries: DirEntry[]; truncated: boolean } | { status: "missing" } | { status: "denied"; reason: string };
+
+/** 문서 원본 주소(그림·PDF·내려받기). download 면 attachment */
+export const docRawUrl = (host: string, sessionId: string, path: string, download = false) =>
+  `/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/docs/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+
+/** 상태 문서(S2a 계약 4): 세션 폴더의 CURRENT.md, 없으면 HANDOFF.md. truncated: 200KB 넘어 앞부분만 */
+export interface CcStatusDoc {
+  path: string;
+  text: string;
+  mtime: string;
+  truncated?: boolean;
+}
+
+/** 세션 대화 기록 한 칸 (relay 가 Claude Code 기록 파일에서 만든 것, packages/shared TranscriptItem 과 같은 모양) */
+export type TranscriptItem =
+  | { kind: "user"; id: string; at: string; text: string; images: { mime: string; data?: string }[] }
+  | { kind: "assistant"; id: string; at: string; text: string }
+  | { kind: "tool"; id: string; at: string; toolUseId: string; name: string; summary: string; input: string }
+  | { kind: "result"; id: string; at: string; toolUseId: string; text: string; isError: boolean; truncated?: number; answers?: Record<string, string> }
+  | { kind: "notice"; id: string; at: string; text: string };
+
+export interface TranscriptPage {
+  items: TranscriptItem[];
+  start: number;
+  end: number;
+}
+
+export interface PromptImage {
+  mime: "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+  data: string;
+}
+
+/**
+ * 세션에 보낼 첨부 파일(packages/shared PromptFile 과 같은 모양). data 는 base64.
+ * mime 은 브라우저가 준 형식 이름 그대로(모르면 ""). PDF(형식이나 .pdf 이름)는 내용이 %PDF- 로 시작해야 한다.
+ * 한도: 3개·하나 25MB·합 30MB. relay 가 옛 버전이면 409(ConflictError)와 까닭.
+ */
+export interface PromptFile {
+  mime: string;
+  name: string;
+  data: string;
+}
+
+/** 계정 사용량(Claude 구독 5시간·7일). at: 마지막으로 받은 시각 */
+export interface UsageLimits {
+  fiveHour?: { percent: number; resetsAt?: string };
+  sevenDay?: { percent: number; resetsAt?: string };
+  at: string;
+}
+
+/**
+ * 앱 맨 아래 사용량 줄(GET /api/usage): Claude Code 상태줄 값 그대로. at: 상태줄 값이 들어온 시각(null — 한 번도 못 받음).
+ * 팀장 사용량 가드(멈춤 한도)는 10-28 없앴다 — 보이기만 한다.
+ */
+export interface UsageStatus {
+  fiveHour: { percent: number; resetsAt?: string } | null;
+  /** 지금 계정에 5시간 제한이 없음(울트라 — 사용량은 읽었는데 5시간 칸이 없음, 11-07). 이때는 「5시간」을 안 보인다. 옛 core 면 없음 */
+  noFiveHour?: boolean;
+  sevenDay: { percent: number; resetsAt?: string } | null;
+  at: string | null;
+  /** 사용량 크레딧 이번 달 지출·월 한도(가장 작은 단위 — USD 면 센트, limitMinor null = 한도 없음). 남은 잔액은 없다. 옛 core·못 읽음이면 없음/null(2026-11-01) */
+  credits?: { enabled: boolean; usedMinor: number | null; limitMinor: number | null; currency: string | null; at: string } | null;
+  /** 계정마다 요약(지금 계정 포함, 2026-11-01 계정 전환). 옛 core 면 없음 */
+  accounts?: AccountBrief[];
+}
+
+/** 계정 하나의 사용량 요약 — 값을 못 읽었으면 null(그 계정만 「확인 안 됨」) */
+export interface AccountBrief {
+  id: string;
+  email: string;
+  current: boolean;
+  fiveHour: { percent: number; resetsAt?: string } | null;
+  /** 이 계정엔 5시간 제한이 없음(울트라). fiveHour null 만이면 「확인 안 됨」 */
+  noFiveHour?: boolean;
+  sevenDay: { percent: number; resetsAt?: string } | null;
+  credits: UsageStatus["credits"];
+  at: string | null;
+}
+
+/** 설정 › 계정·머리줄 계정 메뉴(GET /api/accounts): 세션 로그인(claude-swap)·모모 열쇠(키체인 항목 유무만)·사용량 + 7일이 차면 바꿀지 묻기 켬/끔 */
+export interface AccountsState {
+  /** keychain: 열쇠를 둔 키체인 항목 이름(값 아님) */
+  accounts: (AccountBrief & { keychain: string; hasKey: boolean; registered: boolean; problem: string | null; swapReady: boolean })[];
+  /** 마지막 claude-swap 읽기가 실패했으면 그 이유 */
+  swapError: string | null;
+  /** 세션이 로그인 오류로 멈춘 일(30분 동안, 바꾸면 지움) */
+  trouble: { accountId: string | null; reason: string; at: string } | null;
+  /** 마지막 전환이 실패했으면 그 이유(30분 동안, 성공하면 지움) */
+  switchFailed: { to: string; message: string; at: string } | null;
+  askOnFull: boolean;
+}
+
+/** G2 플러그인(스파이크): 연결된 기기, 허용 기다리는 연결 번호, 지금 듣는 중인 연결 */
+export interface G2Build {
+  version: string;
+  sha: string;
+  dirty: boolean;
+  builtAt: string;
+}
+
+/** 글라스로 보내는 HUD 묶음(마지막으로 보낸 것) — 미리보기에 날씨를 쓴다 */
+export interface G2Hud {
+  weather: { temp: number; text: string; place: string; hi?: number; lo?: number; rain?: number; icon?: string } | null;
+}
+
+/** 기억 L3 사실 하나 */
+export interface Fact {
+  id: number;
+  kind: string;
+  subject: string;
+  text: string;
+  keywords: string;
+  saidBy: string;
+  sourceType: string | null;
+  sourceId: string | null;
+  createdBy: string;
+  createdAt: string;
+  validFrom: string;
+  validTo: string | null;
+  supersededBy: number | null;
+}
+
+export interface MemoryData {
+  core: { name: string; content: string }[];
+  paused: boolean;
+  facts: Fact[];
+  closed: Fact[];
+  /** 하루 요약(최근 14일) */
+  digests: { day: string; text: string; updatedAt: string }[];
+  /** 마지막 쉴 때 정리 */
+  consolidated: { through: string | null; at: string } | null;
+  /** 핵심 기억 전체 글자 수(늘 들어가니 작게) */
+  coreChars: number;
+}
+
+/** 모모 작업 기억(교대 때 다시 씀) */
+export interface MomoWorking {
+  text: string;
+  at: string;
+  through: string | null;
+}
+
+/** 모모 머리 교대 하나 */
+export interface MomoShift {
+  id: number;
+  startedAt: string;
+  endedAt: string | null;
+  startReason: string;
+  endReason: string | null;
+  seedChars: number;
+  lastTokens: number | null;
+}
+
+/** 내 배치(설정 → G2 글라스 → 글라스 화면) — 비어 있으면 null */
+
+/** 모모 홈 "오늘"(GET /api/today) — 빠진 항목은 null, 까닭은 errors */
+export interface Today {
+  now: string;
+  /** 한국 날짜 YYYY-MM-DD */
+  date: string;
+  weather: { temp: number; feels?: number; hi?: number; lo?: number; rain?: number; text: string; icon: string; place: string; at: string } | null;
+  events: { title: string; start: string; end: string | null; allDay: boolean; now: boolean }[] | null;
+  /** events 에 못 담은 다가오는 일정 수(「외 N건」, 옛 core 는 없음) */
+  eventsMore?: number;
+  tasks: { id: string; listId: string; title: string; due: string; overdue: boolean }[] | null;
+  /** tasks 밖의 안 끝난 할 일 수: 뒤 기한·기한 없음(모모 탭 계약, 옛 core 는 없음 → 「그 밖」·「전체」를 숨긴다) */
+  tasksMore?: { later: number; undated: number } | null;
+  google: { configured: boolean; connected: boolean; needsReconnect: boolean; error: string | null } | null;
+  g2: { state: "listening" | "paused" | "quiet" | "off"; battery: number | null; talksToday: number } | null;
+  working: { text: string; at: string } | null;
+  errors: Partial<Record<"weather" | "events" | "tasks" | "google" | "g2" | "working", string>>;
+  /** 정리할 들은 대화 수(1단계 계약, 옛 core 는 없음 — 새 웹은 쓰지 않는다) */
+  talksOpen?: number | null;
+  /** 홈 「들은 대화」 한 줄(research/2026-10-26-대화일기/계획.md 계약): 오늘 카드 수, 오늘 없으면 가장 최근 날, 하나도 없으면 null. 옛 core 는 칸이 없음(undefined) */
+  talksToday?: { date: string; count: number } | null;
+}
+
+/**
+ * 들은 대화 카드(research/2026-10-24-대화기록/계획.md 「1단계 계약」 — 이름·모양 그대로, 바꾸지 않는다).
+ * GET /api/talks/cards?state=open|done&limit=N · GET /api/talks/cards/:groupId · POST …/send · …/dismiss · …/undismiss.
+ * groupId = 대화 묶음 첫 대화 번호(대화 정리 #/g2/talks/<번호> 와 같은 번호). 옛 core 는 404.
+ */
+export type TalkKind = "meeting" | "errand" | "call" | "work" | "family" | "other";
+export type SendTarget = "tasks" | "calendar" | "nanalog" | "minutes";
+export type NanalogHint = "일기" | "가계부" | "메모";
+export interface ItemEdit {
+  title?: string;
+  due?: string | null;
+  time?: string | null;
+  text?: string;
+  kindHint?: NanalogHint;
+}
+export interface CardItem {
+  key: string;
+  title: string;
+  text: string | null;
+  /** YYYY-MM-DD */
+  due: string | null;
+  /** HH:MM */
+  time: string | null;
+  /** 날짜를 어림함(「석 달 뒤」 등) */
+  estimated: boolean;
+  kindHint: NanalogHint | null;
+  refs: number[];
+  status: "new" | "sending" | "sent" | "failed";
+  target: SendTarget | null;
+  /** 보낸 곳 표시(예 "Google 할 일", 문서 링크) */
+  result: string | null;
+  /** 실패 까닭(쉬운 말) */
+  message: string | null;
+}
+export interface TalkCard {
+  groupId: number;
+  kind: TalkKind;
+  title: string;
+  startedAt: string;
+  endedAt: string;
+  durationMin: number;
+  summary: string;
+  /** 어디서·어떤 상황 한 줄(옛 core·옛 정리엔 없음) */
+  scene?: string;
+  record: { label: string; value: string | string[] }[];
+  todos: CardItem[];
+  events: CardItem[];
+  nanalog: CardItem[];
+  theirs: { who: string; text: string; refs: number[] }[];
+  minutesDoc: CardItem | null;
+  refs: { id: number; at: string; speaker: string | null; text: string }[];
+  /** 그 대화에서 안경에 띄운 힌트(하루 단위 계약, 시각 순). 옛 core 는 없음 */
+  hints?: TalkHint[];
+  /** 대화 하나의 1인칭 기록 글(core 의 하루 정리 재료 — 웹은 「옛 core 인가」 가르는 데만 쓴다). 옛 core 는 없음 — 없으면 옛 카드 화면 */
+  diary?: TalkDiary;
+  /** 옛 웹용(새 웹 하루 화면은 쓰지 않음) */
+  state: "open" | "done";
+  dismissedAt: string | null;
+  openUntil: string;
+}
+/**
+ * 하루 단위 들은 대화(research/2026-10-26-대화일기/계획.md 「계약」 — 이름·모양 그대로).
+ * GET /api/talks/days?limit=30 · GET /api/talks/day/:date. 옛 core 는 404. 나날로그로 보내기 두 길(…/diary)은 10-28 없앴다(모모가 매일 06시 하루 정리).
+ */
+export type TalkHintScene = "schedule" | "curious" | "commitment";
+/** 안경에 띄운 힌트 하나. 궁금증은 title = 물음 문장·body = 띄운 답, 일정 확인은 title = 띄운 줄·body null, 약속(옛것)은 title + body(날짜·시각) */
+export interface TalkHint {
+  id: number;
+  scene: TalkHintScene;
+  title: string;
+  body: string | null;
+  saidAt: string;
+  shownAt: string | null;
+}
+export interface TalkDiary {
+  /** momo:<groupId>:talk */
+  id: string;
+  text: string;
+  /** 보내는 중은 없다(웹이 단추를 잠그는 것으로만 — core 는 다시 눌러도 한 번만) */
+  status: "none" | "sent" | "failed";
+  sentAt: string | null;
+  message: string | null;
+}
+export interface TalkDay {
+  /** YYYY-MM-DD(KST) */
+  date: string;
+  count: number;
+  kinds: Partial<Record<TalkKind, number>>;
+  diarySent: number;
+}
+export interface TalkDayData {
+  date: string;
+  /** 시작 시각 순 */
+  cards: TalkCard[];
+  /** 대화가 있는 앞뒤 날 */
+  prev: string | null;
+  next: string | null;
+}
+export interface TalkSendResult {
+  card: TalkCard;
+  results: { key: string; ok: boolean; message?: string }[];
+}
+
+/**
+ * 프로젝트 진행(GET /api/projects, research/2026-10-23-모모탭/계획.md 「계약」 — 이름·모양 그대로).
+ * 묶음 키는 워크스페이스 이름, 없으면 저장소 폴더 경로. 옛 core 는 404 → 「오늘」 칸에서 숨긴다.
+ */
+export interface Project {
+  key: string;
+  name: string;
+  cwd: string | null;
+  /** 진행 한 줄(CURRENT.md 「진행 중」 첫 항목 또는 마지막 요청, 200자 안) */
+  doing: string | null;
+  doingFrom: "current" | "request" | null;
+  /**
+   * 상태 문서 요약(12-04 — 홈 보고판 띠 머리): source doc = 문서 「## 요약」 칸(at = 문서 mtime), haiku = 칸이 없어 모모가 3줄로 줄임(at = 만든 때).
+   * file = 문서 이름(CURRENT.md 등). 문서·요약이 없으면 null, 옛 core 면 없음.
+   */
+  summary?: { lines: string[]; source: "doc" | "haiku"; at: string; file: string } | null;
+  /** working 작업 중 · waiting 입력 대기 · needsYou 응답 필요·권한 대기·오류 · done 24시간 안 끝남 */
+  counts: { working: number; waiting: number; needsYou: number; done: number };
+  lastAt: number | null;
+  sessions: { host: string; sessionId: string; name: string; state: string }[];
+}
+
+/** 프로젝트에 시키기에서 고를 세션 하나 */
+export interface RouteChoice {
+  host: string;
+  sessionId: string;
+  name: string;
+  state: string;
+}
+/** POST /api/projects/:key/route(core cc/route.ts RouteResult) */
+export interface ProjectRoute {
+  /** 확신하고 고른 세션(확신이 없으면 null) */
+  pick: RouteChoice | null;
+  reason: string;
+  confident: boolean;
+  /** 고를 만한 세션(최대 3개) */
+  candidates: RouteChoice[];
+  /** 「새 세션」을 띄울 곳. 없으면 null(단추 숨김) */
+  newSession: { host: string; cwd: string } | null;
+  via: "model" | "fallback" | "none";
+  sendable: number;
+}
+
+/** 할 일 하나(GET /api/tasks — 안 끝난 것 전부: 지난 기한 → 오늘 → 뒤 기한 → 기한 없음) */
+export interface TaskItem {
+  id: string;
+  listId: string;
+  listTitle: string;
+  title: string;
+  due: string | null;
+  overdue: boolean;
+}
+
+/** 모모 대화의 「세션에 보냄」 줄(POST /api/otto/send-to-session 이 저장한 user 메시지의 meta.ccSent) */
+export interface CcSent {
+  host: string;
+  sessionId: string;
+  name: string;
+}
+
+/** 한눈에(GET /api/glance, docs/glance.md §6): 일정 지난·다가오는, 최근 회의·대화 묶음 */
+export interface GlanceEvent {
+  title: string;
+  /** 시작(ISO). 하루 종일이면 날짜(YYYY-MM-DD) */
+  start: string;
+  end: string | null;
+  allDay: boolean;
+  now: boolean;
+  /** Google 캘린더의 그 일정 */
+  link: string | null;
+}
+export interface GlanceTalk {
+  /** 첫 대화 번호 */
+  id: number;
+  startedAt: string;
+  endedAt: string;
+  conversations: number;
+  segments: number;
+  chars: number;
+  /** live 이어지는 중 · settling 정리 중 · done 끝남 */
+  state: "live" | "settling" | "done";
+  summary: string | null;
+  /** pending 정리 중(줄에 섬) · retry 한 번 실패해 기다림 · failed 두 번 실패·AI 없음 */
+  summaryState: "ready" | "pending" | "retry" | "short" | "failed" | "none";
+  /** 대화 정리 항목 수(정리 전이면 null) — hints 는 안경 힌트 기록 수 */
+  counts?: InsightCounts | null;
+  /** 찾기가 원문에서 걸렸을 때 그 문장 둘레 */
+  match?: { at: string; text: string };
+}
+export interface Glance {
+  now: string;
+  /** more: upcoming 에 못 담은 다가오는 일정 수(「외 N건」, 옛 core 는 없음).
+   *  week: 내일 ~ 6일 뒤 시작하는 일정(날 → 종일 → 시작 순 30개, 넘친 수 weekMore — 11-09, 옛 core 는 없음 → 넓은 화면 「이번 주 일정」 숨김) */
+  events: { past: GlanceEvent[]; upcoming: GlanceEvent[]; more?: number; week?: GlanceEvent[]; weekMore?: number } | null;
+  google: { configured: boolean; connected: boolean; needsReconnect: boolean; error: string | null } | null;
+  talks: GlanceTalk[] | null;
+  errors: Partial<Record<"events" | "google" | "talks", string>>;
+}
+
+/** 대화 정리(GET /api/insights/talks, docs/insights.md §7) */
+export interface InsightCounts {
+  points: number;
+  decisions: number;
+  todos: number;
+  questions: number;
+  hints: number;
+}
+export interface InsightList {
+  now: string;
+  from: string;
+  to: string;
+  /** 고를 수 있는 첫날(자막 보관 기한) */
+  minDate: string;
+  talks: GlanceTalk[];
+  next: string | null;
+}
+/** 근거 한 문장: 시각 + 원문 발췌(60자) */
+export interface InsightRef {
+  id: number;
+  at: string;
+  text: string;
+}
+export interface InsightTodo {
+  text: string;
+  who: "me" | "other" | "unknown";
+  due: string | null;
+  refs: InsightRef[];
+  approval: { id: string; status: Approval["status"]; execStatus: Approval["execStatus"] } | null;
+}
+export interface InsightHint {
+  id: number;
+  scene: string;
+  kind: string;
+  title: string;
+  due: string | null;
+  dueTime: string | null;
+  quote: string;
+  saidAt: string;
+  shown: "glasses" | "off" | "offline" | "late" | null;
+  accepted: boolean;
+  segmentId: number | null;
+}
+export interface InsightDetail extends GlanceTalk {
+  insightsState: GlanceTalk["summaryState"];
+  /** retry 일 때 저절로 다시 하는 시각 */
+  retryAt: string | null;
+  /** "다시 정리"를 누를 수 있나(실패·기다림·정리할 것 없음) */
+  canRetry: boolean;
+  insights: {
+    points: { text: string; refs: InsightRef[] }[];
+    decisions: { text: string; refs: InsightRef[] }[];
+    todos: InsightTodo[];
+    questions: { text: string; answer: string | null; refs: InsightRef[]; answerRefs: InsightRef[] }[];
+    truncated: boolean;
+  } | null;
+  hints: InsightHint[];
+  items: { id: number; startedAt: string; endedAt: string; segments: { id: number; startAt: string; speaker: string | null; text: string }[] }[];
+}
+
+/** 소리 흐름 토막(core g2/sound.ts SoundRun) — main 은 갈래(talk·music·vehicle·kitchen·home·outdoor·noise·other) */
+export interface SoundRun {
+  from: string;
+  to: string;
+  main: string;
+  minutes: number;
+}
+/** 머문 곳 이름(core g2/kakao.ts) */
+export interface PlaceName {
+  region: string | null;
+  regionFull: string | null;
+  place: string | null;
+  category: string | null;
+  distance: number | null;
+  others: string[];
+}
+/** 머문 곳(core g2/places.ts) */
+export interface G2PlaceDay {
+  day: string;
+  points: number;
+  /** core 에 Kakao 키가 있어 이름을 붙이나 */
+  naming?: boolean;
+  stays: { from: string; to: string; lat: number; lon: number; points: number; name?: PlaceName | null }[];
+}
+/** 목소리 이름 붙이기(2026-10-30, core g2/voices.ts) */
+export interface G2VoiceSample {
+  id: string;
+  /** 모델이 묶은 무리(g1 이 가장 큼, etc 는 작은 무리·안 묶인 것) */
+  group: string;
+  groupSize: number;
+  at: number;
+  dur: number;
+  text: string;
+  name: string | null;
+}
+export interface G2Voices {
+  samples: G2VoiceSample[];
+  names: string[];
+}
+
+export interface G2SoundDay {
+  day: string;
+  /** core 에 소리 분류가 켜져 있나 */
+  on: boolean;
+  minutes: { minuteAt: string; windows: number; main: string; groups: Record<string, number>; top: [string, number][] }[];
+  runs: SoundRun[];
+  /** 음악 찾기(AudD)로 확정한 노래 — 옛 core 엔 없음 */
+  songs?: G2Song[];
+}
+
+/** 찾은 노래(core g2/song.ts): at 확정한 소리 끝 시각 */
+export interface G2Song {
+  at: string;
+  artist: string;
+  title: string;
+  album: string | null;
+  link: string | null;
+}
+
+/** 플러그인 위치 받기 상태(core g2/service.ts G2Stat.loc) — start: none 아직·ok 켜짐·refused 거절·error 오류 */
+export interface G2LocStatus {
+  start: string;
+  fixes: number;
+  empty: number;
+  sent: number;
+  buffered: number;
+  lastFixAt: string | null;
+  err: string | null;
+}
+
+export interface G2Status {
+  /** 마지막으로 만든 설치 파일 */
+  latest: G2Build | null;
+  /** 영어 자막 번역: 엔진이 있는가, 켰는가 */
+  translate: { available: boolean; on: boolean };
+  /** 안경에서 한 번 눌렀을 때 화면 보이는 초(core 기본 10, 3~60) — 옛 core 엔 없다 */
+  screenSec?: number;
+  /** 위쪽 줄(대시보드) 늘 켜 두기 — 옛 core 엔 없다 */
+  screenAlways?: boolean;
+  /** 오늘 받은 위치 점 수 — 옛 core 엔 없다 */
+  locationToday?: number;
+  /** 마지막으로 받은 폰 위치(0.2.4~ 플러그인) — 옛 core 엔 없다 */
+  location?: { at: string; lat: number; lon: number; acc: number | null } | null;
+  hud: G2Hud | null;
+  devices: { id: string; createdAt: string; lastSeenAt: string | null; connected: boolean }[];
+  pending: { code: string; deviceId: string; at: string }[];
+  live: {
+    deviceId: string;
+    build: G2Build | null;
+    /** 더 새 설치 파일이 있다 */
+    outdated: boolean;
+    connectedAt: string;
+    lastFrameAt: string | null;
+    audioMs: number;
+    percent: number | null;
+    gaps: { from: string; ms: number }[];
+    /** 최근 확정 자막 */
+    captions: { id: number; at: string; text: string; ko?: string; refined?: boolean }[];
+    stat: {
+      at: string;
+      battery?: number;
+      charging?: boolean;
+      wearing?: boolean;
+      micOn?: boolean;
+      /** 착용·케이스로 마이크를 자동으로 끔(플러그인 0.1.22~): case 케이스 안, off 벗음 */
+      micHold?: "case" | "off";
+      bufferedMs?: number;
+      skippedMs?: number;
+      /** 폰 위치 받기 상태(플러그인 0.2.5~) */
+      loc?: G2LocStatus;
+    } | null;
+    today: {
+      audioMs: number;
+      percent: number | null;
+      gapMs: number;
+      gaps: number;
+      disconnects: number;
+      /** 클라우드 받아쓰기(Soniox)로 보낸 소리 */
+      sttMs: number;
+      /** Silero 판단만 기록(core g2/vadshadow.ts) */
+      vad: {
+        speechMs: number;
+        gateMs: number;
+        sileroMissMs: number;
+        sileroMissChars: number;
+        sileroMisses: number;
+        energyMissMs: number;
+      } | null;
+    } | null;
+  }[];
+}
+
+/** 상시 청취 대화(core g2/conversations.ts): 새 문장 없이 120초 지나면 닫힌다 */
+export interface ListenConversation {
+  id: number;
+  deviceId: string;
+  startedAt: string;
+  endedAt: string;
+  status: "open" | "closed";
+  closedAt: string | null;
+  segments: number;
+  chars: number;
+  /** ④ 모모의 남김/버림 판단(아직이면 null). decidedBy: 규칙·모델·실패해서 남김 */
+  decision: "keep" | "discard" | null;
+  decidedBy: "rule" | "llm" | "fail_open" | null;
+  decisionRule: string | null;
+  decisionReason: string | null;
+  /** 사용자이 고른 것 */
+  label: "keep" | "discard" | null;
+  /** 첫 문장(목록에서만) */
+  preview?: string;
+}
+
+/** 힌트 점수: 잘했다/보통/못했다 */
+export type HintScore = "good" | "ok" | "bad";
+
+/** 힌트 기록 한 줄(core g2/suggestions.ts — 실시간 비서 2단계: 안경에 바로 띄우고 나중에 점수) */
+export interface HintRecord {
+  id: number;
+  /** 장면 종류(commitment = 약속·기한, curious = 궁금증 답) */
+  scene: string;
+  conversationId: number | null;
+  /** commitment: task·event, curious: answer */
+  kind: string;
+  /** 약속·기한은 할 일 제목, 궁금증 답은 답 */
+  title: string;
+  due: string | null;
+  dueTime: string | null;
+  confidence: number | null;
+  /** 근거 한 문장(궁금증 답은 물은 문장) */
+  quote: string;
+  rule: string;
+  saidAt: string;
+  createdAt: string;
+  /** 말 끝 → 판단(ms) */
+  lagMs: number | null;
+  /** 안경 표시 결과 */
+  shown: "glasses" | "off" | "offline" | "late" | null;
+  shownAt: string | null;
+  /** 안경에서 눌러 담음 */
+  acceptedAt: string | null;
+  score: HintScore | null;
+  scoredAt: string | null;
+}
+
+/** 힌트 장면 */
+export type HintScene = "commitment" | "curious";
+
+export interface HintSettings {
+  /** 안경에 띄우기(전체) */
+  glasses: boolean;
+  /** n분에 하나까지 */
+  intervalMin: number;
+  /** 안경에 보이는 초(core 기본 10) */
+  showSec: number;
+}
+/** 힌트 설정 바꾸기(준 것만). 장면별 켬/끔은 없앴다(2026-10-27 — 띄울 수 있는 건 모두) */
+export type HintSettingsPatch = Partial<HintSettings>;
+
+export interface HintCounts {
+  total: number;
+  good: number;
+  ok: number;
+  bad: number;
+  unscored: number;
+  shown: number;
+  accepted: number;
+}
+
+export interface HintStats {
+  by: "day" | "week";
+  from: string;
+  to: string;
+  /** 오래된 기간 먼저 */
+  buckets: (HintCounts & { start: string; end: string })[];
+  total: HintCounts;
+}
+
+export interface ListenSegment {
+  id: number;
+  startAt: string;
+  endAt: string;
+  text: string;
+  speaker: string | null;
+  stream: number | null;
+  lang: string | null;
+}
+
+/** 외부 도구(MCP) 토큰(12-07) — 값은 만들 때 응답에만 */
+export interface McpToken {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+export interface McpTokens {
+  /** 바깥 도구에 넣을 주소(https://otto-api.akadia.app/mcp) */
+  url: string;
+  tokens: McpToken[];
+  /** 실시간 버퍼 구독 중인가 · 마지막 실시간 도구 부름 */
+  live: { subscribed: boolean; lastCallAt: string | null };
+}
+
+export interface CcHost {
+  name: string;
+  createdAt: string;
+  lastConnectedAt: string | null;
+  lastSeenAt: string | null;
+  version: string | null;
+  connected: boolean;
+  /** 호스트의 Claude Code 설치 판(11-12): installed 는 `claude --version`, latest 는 npm 최신(모르면 null), way 는 앱에서 올릴 수 있는 설치 방식(아니면 null). 옛 core·옛 relay 는 없음·null */
+  claude?: { installed: string | null; latest: string | null; way: "npm-global" | null; at: string } | null;
+}
+
+export interface PushState {
+  publicKey: string;
+  sessionDone: boolean;
+  devices: { endpoint: string; label: string; createdAt: string; lastOkAt: string | null }[];
+}
+
+export interface AuditEntry {
+  id: number;
+  ts: string;
+  actor: string;
+  action: string;
+  target: string;
+  detail: Record<string, unknown>;
+}
+
+// ── 영상 글(2026-11-10, core api/videos.ts) ──
+export type VideoMode = "subtitle" | "video" | "auto";
+export interface VideoChannel {
+  id: string;
+  name: string;
+  handle: string;
+  enabled: boolean;
+  mode: VideoMode;
+  /** 분 간격(있으면 times 대신) */
+  every: number | null;
+  times: string[];
+  /** 0=월 … 6=일 */
+  days: number[];
+}
+export interface VideoSettings {
+  version: 1;
+  paused: boolean;
+  channels: VideoChannel[];
+}
+export interface VideoChannelStatus {
+  id: string;
+  next: string | null;
+  lastRunAt: string | null;
+  error: string | null;
+  refreshing: boolean;
+}
+export interface VideoJob {
+  videoId: string;
+  title: string;
+  channelId: string;
+  channel: string;
+  mode: VideoMode;
+  status: "queued" | "running" | "failed" | "done";
+  step: string;
+  error: string | null;
+  requestedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  post: { folder: string; file: string } | null;
+  note: string | null;
+}
+export interface VideoRow {
+  id: string;
+  title: string;
+  duration: number | null;
+  rank: number;
+  seen: string;
+  channelId: string;
+  channel: string;
+  post: { folder: string; file: string; title: string } | null;
+  job: VideoJob | null;
+}
+export interface VideosData {
+  videos: VideoRow[];
+  jobs: VideoJob[];
+  settings: VideoSettings;
+  channels: VideoChannelStatus[];
+}
+export interface VideoPostMeta {
+  folder: string;
+  file: string;
+  title: string;
+  sourceTitle: string;
+  videoId: string | null;
+  url: string | null;
+  group: string;
+  published: string;
+  created: string;
+  summary: string;
+  analysis: string | null;
+  duration: number | null;
+}
+
+/** 서버가 409 등으로 거절했을 때(이미 결정됨·만료) */
+export class ConflictError extends Error {
+  readonly approval: Approval | null;
+  constructor(message: string, approval: Approval | null) {
+    super(message);
+    this.approval = approval;
+  }
+}
+
+/** 모모가 아직 앞 턴(답이나 보고)을 하는 중 */
+export class BusyError extends Error {}
+
+/** Access 세션 만료 등으로 다시 로그인해야 할 때. */
+export class AuthError extends Error {}
+
+/** 404 — 옛 core 에 없는 API(새 웹 + 옛 core 섞임) 등. 부르는 쪽이 그 칸을 조용히 숨긴다 */
+export class NotFoundError extends Error {}
+
+/** Cloudflare 가 모모에 못 닿았을 때(모모가 다시 시작하는 1초 안팎 등) 주는 코드 */
+const UNREACHABLE = new Set([502, 503, 504, 530]);
+/** 읽기 요청은 이만큼 기다렸다 조용히 다시 해 본다(그래도 안 되면 그때 오류를 보인다) */
+const RETRY_WAIT_MS = [400, 1500];
+
+interface Failure {
+  at: string;
+  path: string;
+  status: number;
+  retried: number;
+  recovered: boolean;
+}
+let failures: Failure[] = [];
+/** 실패를 모아 두었다가 다음에 닿을 때 모모에 보고(로그에 시각과 함께 남아 원인을 찾을 수 있다) */
+function reportFailures(): void {
+  if (!failures.length) return;
+  const items = failures.splice(0, 50);
+  failures = [];
+  void fetch("/api/client-errors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items }), keepalive: true }).catch(
+    () => {},
+  );
+}
+
+/**
+ * 화면이 그리다 죽었을 때(ui/crash.tsx) 모모에 보고 — 같은 /api/client-errors 길로. path 는 「render:<공간>」, message 는 오류 종류·글(crashText — 따옴표 안은 지움)뿐.
+ * props·상태·주소의 기록 id 는 싣지 않는다.
+ */
+export function reportClientCrash(where: string, message: string): void {
+  const items = [{ at: new Date().toISOString(), path: `render:${where}`.slice(0, 120), status: 0, retried: 0, recovered: false, message: message.slice(0, 200) }];
+  void fetch("/api/client-errors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items }), keepalive: true }).catch(() => {});
+}
+
+/**
+ * 나날로그 탭(research/2026-10-30-나날로그-탭/기준.md — core momo/nanalog-drafts.ts 모양 그대로): 모모가 날짜별로 만든 초안.
+ * GET /api/nanalog/drafts · GET /api/nanalog/drafts/:date · PUT …/rows/:rowId · POST …/rows/:rowId/remove|restore · POST …/write · POST …/generate.
+ */
+export type NanalogCell = string | number | boolean;
+export interface NanalogRow {
+  id: string;
+  values: NanalogCell[];
+  /** new 기록 안 함 · removed 뺌 · written 기록됨 · failed 기록 실패 */
+  status: "new" | "removed" | "written" | "failed";
+  message?: string;
+  approvalId?: string;
+  /** 본문 앱(일기·웨이트·여행·메모): 기록 때 이 글로 구글 문서를 만들어 본문 칸에 주소를 넣는다 */
+  body?: { docName: string; text: string };
+  /** 기록 때 만든 본문 문서 주소 */
+  docLink?: string;
+}
+export interface NanalogApp {
+  id: string;
+  app: string;
+  spreadsheet: string;
+  spreadsheetName: string;
+  tab: string;
+  header: string[];
+  rows: NanalogRow[];
+  note: string | null;
+  /** 본문 앱이면 본문 칸(0부터)·이름과 문서 폴더 */
+  body?: { column: number; columnName: string; folder: string };
+  /** 마지막으로 기록한 시트 탭 주소 */
+  sheetLink?: string;
+}
+/** 구글 캘린더에 넣을 일정(10-31) — core DraftEvent 모양 그대로 */
+export interface NanalogEvent {
+  id: string;
+  title: string;
+  date: string;
+  time: string | null;
+  endTime: string | null;
+  place: string | null;
+  note: string | null;
+  /** 날짜 불확실 — 고치기에서 날짜를 맞춰야 넣을 수 있다 */
+  uncertain: boolean;
+  status: "new" | "removed" | "written" | "failed";
+  message?: string;
+  approvalId?: string;
+  link?: string;
+}
+export type NanalogEventPatch = { title: string; date: string; time: string | null; endTime: string | null; place: string | null; note: string | null };
+export interface NanalogDraft {
+  date: string;
+  createdAt: string;
+  apps: NanalogApp[];
+  /** 옛 초안엔 없음 */
+  events?: NanalogEvent[];
+  notes: string[];
+  written: string[];
+}
+export interface NanalogSummary {
+  date: string;
+  createdAt: string;
+  apps: number;
+  pending: number;
+  written: number;
+}
+
+/** 아티팩트(11-09 「자료」에서 이름 바꿈, 예전 「시안 게시판」 — core drafts.ts 모양 그대로) */
+export type DraftKind = "image" | "video" | "page" | "pdf" | "text";
+/** 미리보기판(core draft-previews.ts): w·h 는 원본 크기, dur 는 영상 길이(초). 불린은 그 미리보기 파일이 있는지 */
+export interface DraftPreview {
+  w: number;
+  h: number;
+  dur: number | null;
+  thumb: boolean;
+  view: boolean;
+  poster: boolean;
+  play: boolean;
+}
+export interface DraftFile {
+  name: string;
+  size: number;
+  type: string;
+  kind: DraftKind;
+  /** 11-09: null = 아직 만드는 중, 없음 = 옛 core 이거나 만들 것이 없는 파일(SVG·HTML 등) */
+  preview?: DraftPreview | null;
+}
+export interface DraftVersion {
+  n: number;
+  at: string;
+  note: string | null;
+  files: DraftFile[];
+}
+export interface Draft {
+  id: string;
+  title: string;
+  desc: string | null;
+  from: string | null;
+  /** 올린 세션의 저장소 이름(11-03 — 옛 core·옛 시안은 없음) */
+  project?: string | null;
+  /** 올리거나 새 판을 올린 Claude 세션 ID(11-26 — 옛 core·옛 아티팩트는 없음) */
+  sessions?: string[];
+  createdAt: string;
+  updatedAt: string;
+  versions: DraftVersion[];
+}
+/** 세션 메모 파일(11-26) */
+export interface MemoItem {
+  name: string;
+  size: number;
+  mtime: string;
+}
+export type MemoRead = { status: "ok"; name: string; text: string; sha256: string; size: number; mtime: string } | { status: "missing" } | { status: "denied"; reason: string };
+export type MemoWrite =
+  | { status: "ok"; name: string; sha256: string; size: number; mtime: string }
+  | { status: "conflict"; sha256?: string }
+  | { status: "exists" | "missing" }
+  | { status: "denied"; reason: string };
+const sessPath = (host: string, sessionId: string) => `/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
+export type DraftSummary = Omit<Draft, "versions"> & { versions: number; cover: { v: number; name: string; kind: DraftKind; thumb?: boolean } | null };
+/** 아티팩트 파일 주소(원본). p 를 주면 미리보기판(thumb 목록 표지·view 본문 그림·poster 영상 첫 장면·play 앞쪽 정리한 영상) */
+export const draftFileUrl = (id: string, n: number, name: string, p?: "thumb" | "view" | "poster" | "play") =>
+  `/api/drafts/${encodeURIComponent(id)}/v/${n}/${encodeURIComponent(name)}${p ? `?p=${p}` : ""}`;
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  let res: Response;
+  for (let attempt = 0; ; attempt++) {
+    const canRetry = method === "GET" && attempt < RETRY_WAIT_MS.length;
+    try {
+      res = await fetch(path, { ...init, redirect: "manual", headers: { "content-type": "application/json", ...init?.headers } });
+    } catch (e) {
+      failures.push({ at: new Date().toISOString(), path: path.split("?")[0]!, status: 0, retried: attempt, recovered: false });
+      if (!canRetry) throw e;
+      await new Promise((r) => setTimeout(r, RETRY_WAIT_MS[attempt]));
+      continue;
+    }
+    if (UNREACHABLE.has(res.status)) {
+      failures.push({ at: new Date().toISOString(), path: path.split("?")[0]!, status: res.status, retried: attempt, recovered: false });
+      if (canRetry) {
+        await new Promise((r) => setTimeout(r, RETRY_WAIT_MS[attempt]));
+        continue;
+      }
+    } else if (attempt > 0) {
+      for (const f of failures) if (f.path === path.split("?")[0]) f.recovered = true;
+    }
+    break;
+  }
+  if (res.ok) reportFailures();
+  // Access 세션이 끝나면 로그인 페이지로 리다이렉트된다 → fetch 에서는 opaqueredirect 로 보인다.
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.status === 409 || res.status === 400) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string; approval?: Approval };
+    throw new ConflictError(body.message ?? `요청이 거절됨 (${res.status})`, body.approval ?? null);
+  }
+  if (res.status === 404) throw new NotFoundError(await failureMessage(res));
+  if (!res.ok) throw new Error(await failureMessage(res));
+  return (await res.json()) as T;
+}
+
+/** 실패 응답을 사람이 읽을 문장으로. 모모가 다시 시작하는 동안 Cloudflare 가 주는 HTML 오류 페이지는 그대로 보이지 않게. */
+async function failureMessage(res: Response): Promise<string> {
+  if (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 530) {
+    return `OTTO 서버에 닿지 않습니다 — 잠시 뒤 다시 시도하세요 (${res.status})`;
+  }
+  const text = await res.text().catch(() => "");
+  try {
+    const body = JSON.parse(text) as { message?: unknown };
+    if (typeof body.message === "string") return `${body.message} (${res.status})`;
+  } catch {
+    // JSON 이 아님
+  }
+  return /^\s*</.test(text) ? `요청 실패 (${res.status})` : `요청 실패 (${res.status}) ${text.slice(0, 200)}`;
+}
+
+/** ?a=1&b=2 — 값이 없는 것은 뺀다(없으면 빈 글) */
+const query = (o: Record<string, string | undefined>) => {
+  const q = new URLSearchParams(Object.entries(o).filter((e): e is [string, string] => !!e[1]));
+  return q.size ? `?${q}` : "";
+};
+
+export const api = {
+  usage: () => call<UsageStatus>("/api/usage"),
+  accounts: () => call<AccountsState>("/api/accounts"),
+  switchAccount: (id: string) => call<AccountsState>("/api/accounts/current", { method: "POST", body: JSON.stringify({ id }) }),
+  recheckAccounts: () => call<AccountsState>("/api/accounts/recheck", { method: "POST" }),
+  registerAccount: () => call<AccountsState>("/api/accounts/register", { method: "POST" }),
+  setAccountAsk: (on: boolean) => call<AccountsState>("/api/accounts/ask", { method: "POST", body: JSON.stringify({ on }) }),
+  status: () => call<{ agentAuthConfigured: boolean; openSessions: number; pendingApprovals: number }>("/api/status"),
+  /** 모모 대화 하나: 마지막 한 쪽 */
+  momo: () =>
+    call<{
+      thread: { id: string; busy: boolean };
+      messages: Message[];
+      hasMore: boolean;
+      approvals: Approval[];
+      shift: { id: number; startedAt: string; startReason: string; lastTokens: number | null } | null;
+    }>("/api/otto"),
+  /** 더 예전 쪽 */
+  momoOlder: (before: string) => call<{ messages: Message[]; hasMore: boolean; approvals: Approval[] }>(`/api/otto/messages?before=${encodeURIComponent(before)}`),
+  memory: () => call<MemoryData>("/api/memory"),
+  videos: () => call<VideosData>("/api/videos"),
+  videosRefresh: (channel?: string) => call<{ ok: true; channels: VideoChannelStatus[] }>(`/api/videos/refresh${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`, { method: "POST" }),
+  videoWrite: (id: string) => call<{ ok: true; job: VideoJob }>(`/api/videos/${encodeURIComponent(id)}/write`, { method: "POST" }),
+  videoPosts: () => call<{ posts: VideoPostMeta[] }>("/api/videos/posts"),
+  videoPost: (folder: string, file: string) => call<{ meta: VideoPostMeta; body: string }>(`/api/videos/posts/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`),
+  videoSettings: (s: VideoSettings) => call<{ settings: VideoSettings; channels: VideoChannelStatus[] }>("/api/videos/settings", { method: "PUT", body: JSON.stringify(s) }),
+  videoLookup: (text: string) => call<{ channel: VideoChannel; latest: string | null }>("/api/videos/channels/lookup", { method: "POST", body: JSON.stringify({ text }) }),
+  memoryConsolidate: () => call<{ ok: boolean; outcome: { messages: number; days: string[]; added: number; updated: number; closed: number } | null }>("/api/memory/consolidate", { method: "POST" }),
+  memoryFacts: (q: string, closed: boolean) => call<{ facts: Fact[] }>(`/api/memory/facts?q=${encodeURIComponent(q)}${closed ? "&closed=1" : ""}`),
+  memoryAdd: (f: { kind: string; subject: string; text: string }) => call<{ fact: Fact }>("/api/memory/facts", { method: "POST", body: JSON.stringify(f) }),
+  memoryEdit: (id: number, patch: { kind?: string; subject?: string; text?: string }) => call<{ fact: Fact }>(`/api/memory/facts/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  memoryClose: (id: number) => call<{ ok: true }>(`/api/memory/facts/${id}/close`, { method: "POST" }),
+  memoryForget: (id: number) => call<{ ok: true }>(`/api/memory/facts/${id}`, { method: "DELETE" }),
+  memoryCore: (name: string, content: string) => call<{ ok: true }>(`/api/memory/core/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ content }) }),
+  memoryPause: (paused: boolean) => call<{ ok: true; paused: boolean }>("/api/memory/pause", { method: "POST", body: JSON.stringify({ paused }) }),
+  momoShifts: () => call<{ working: MomoWorking | null; shifts: MomoShift[] }>("/api/otto/shifts"),
+  momoSetWorking: (text: string) => call<{ ok: true; working: MomoWorking }>("/api/otto/working", { method: "PUT", body: JSON.stringify({ text }) }),
+  momoShiftNow: () => call<{ ok: true; working: MomoWorking | null }>("/api/otto/shift", { method: "POST" }),
+  /** 웹 앱 폰 마이크(2026-11-14): 이 기기의 새 토큰과 소리를 보낼 경로(같은 출처 WebSocket) */
+  /** 받아쓰기(입력창 마이크 — dictate.ts): 한 번 쓰는 토큰 + 소리 보낼 경로. Soniox 키가 없으면 409 */
+  dictate: () => call<{ token: string; path: string }>("/api/dictate", { method: "POST" }),
+  g2WebMic: () => call<{ deviceId: string; token: string; path: string }>("/api/g2/web-mic", { method: "POST" }),
+  threads: () => call<Thread[]>("/api/threads"),
+  /** 새 대화. fromMessage: 소식의 그 보고를 첫 글로(「이걸로 대화」) */
+  createThread: (fromMessage?: string) => call<Thread>("/api/threads", { method: "POST", ...(fromMessage ? { body: JSON.stringify({ fromMessage }) } : {}) }),
+  thread: (id: string) => call<{ thread: Thread; messages: Message[]; approvals: Approval[] }>(`/api/threads/${id}`),
+  renameThread: (id: string, title: string) => call<{ ok: true }>(`/api/threads/${encodeURIComponent(id)}/title`, { method: "POST", body: JSON.stringify({ title }) }),
+  /** 대화 지우기 = 목록에서 빼기(원문은 서버에 남음). 기본 대화는 409 */
+  archiveThread: (id: string) => call<{ ok: true }>(`/api/threads/${encodeURIComponent(id)}/archive`, { method: "POST" }),
+  approvals: (status?: Approval["status"]) => call<Approval[]>(`/api/approvals${status ? `?status=${status}` : "?limit=50"}`),
+  /** answers: Claude 질문 카드의 답(질문 글 → 고른 보기 또는 직접 쓴 글) */
+  approve: (id: string, answers?: Record<string, string>) =>
+    call<Approval>(`/api/approvals/${id}/approve`, { method: "POST", ...(answers ? { body: JSON.stringify({ answers }) } : {}) }),
+  deny: (id: string) => call<Approval>(`/api/approvals/${id}/deny`, { method: "POST" }),
+  settings: () => call<Settings>("/api/settings"),
+  audit: (limit = 100) => call<AuditEntry[]>(`/api/audit?limit=${limit}`),
+  setGoogleClient: (clientId: string, clientSecret: string) =>
+    call<GoogleStatus>("/api/google/client", { method: "POST", body: JSON.stringify({ clientId, clientSecret }) }),
+  disconnectGoogle: () => call<GoogleStatus>("/api/google/disconnect", { method: "POST" }),
+  /** 나날로그 구글 연결(11-09 — core google/nanalog.ts): 모모 연결과 같은 모양, 나날로그 OAuth 클라이언트로 따로 */
+  nanalogGoogleStatus: () => call<GoogleStatus>("/api/nanalog/google/status"),
+  setNanalogGoogleClient: (clientId: string, clientSecret: string) =>
+    call<GoogleStatus>("/api/nanalog/google/client", { method: "POST", body: JSON.stringify({ clientId, clientSecret }) }),
+  disconnectNanalogGoogle: () => call<GoogleStatus>("/api/nanalog/google/disconnect", { method: "POST" }),
+  interrupt: (id: string) => call<{ ok: boolean }>(`/api/threads/${id}/interrupt`, { method: "POST" }),
+  ccSessions: () => call<{ sessions: CcSession[]; hosts: CcHost[]; limits: UsageLimits | null }>("/api/cc/sessions"),
+  /** 모모 전용 셸 */
+  shells: () => call<{ hosts: { host: string; connected: boolean; shells: ShellInfo[] }[] }>("/api/cc/shells"),
+  shellStreamUrl: (host: string, shellId: string, cols: number, rows: number, fromSession?: string | null) =>
+    `/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}/stream?cols=${cols}&rows=${rows}${fromSession ? `&session=${encodeURIComponent(fromSession)}` : ""}`,
+  shellInput: (host: string, shellId: string, data: string) =>
+    call<{ ok: boolean }>(`/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}/input`, {
+      method: "POST",
+      body: JSON.stringify({ data }),
+    }),
+  shellResize: (host: string, shellId: string, cols: number, rows: number) =>
+    call<{ ok: boolean }>(`/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}/resize`, {
+      method: "POST",
+      body: JSON.stringify({ cols, rows }),
+    }),
+  shellKill: (host: string, shellId: string) =>
+    call<{ ok: boolean }>(`/api/cc/shells/${encodeURIComponent(host)}/${encodeURIComponent(shellId)}`, { method: "DELETE" }),
+  /** 새 세션을 띄울 수 있는 폴더(Claude Code 가 이미 신뢰한 곳). recent: 최근 세션 폴더 */
+  ccFolders: (host: string) => call<{ folders: { path: string; recent: boolean }[] }>(`/api/cc/hosts/${encodeURIComponent(host)}/folders`),
+  /** herdr 새 탭에 Claude Code 를 띄운다. sessionId 는 세션이 목록에 늦게 나타나면 null */
+  ccStartSession: (host: string, cwd: string, prompt?: string, name?: string) =>
+    // trust: 처음 여는 폴더라 신뢰 질문이 떠서 승인함 카드(approvalId)로 감(세션은 아직 없음 — 옛 core 는 이 칸이 없다)
+    call<{ ok: true; pane: string; sessionId: string | null; note?: string; trust?: { approvalId: string; expiresAt: string } }>(`/api/cc/hosts/${encodeURIComponent(host)}/sessions`, {
+      method: "POST",
+      body: JSON.stringify({ cwd, ...(prompt ? { prompt } : {}), ...(name ? { name } : {}) }),
+    }),
+  ccPrompt: (host: string, sessionId: string, text: string, images: PromptImage[] = [], files: PromptFile[] = []) =>
+    call<{ ok: boolean }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/prompt`, {
+      method: "POST",
+      body: JSON.stringify(promptBody(text, images, files)),
+    }),
+  /** 세션이 하던 일 멈추기(Esc 한 번) */
+  ccInterrupt: (host: string, sessionId: string) =>
+    call<{ ok: boolean }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/interrupt`, { method: "POST" }),
+  /** 세션 권한 모드 바꾸기(11-10 — Shift+Tab 돌리기). 못 하면 409 + 까닭 */
+  ccMode: (host: string, sessionId: string, mode: "auto" | "default" | "acceptEdits" | "plan") =>
+    call<{ ok: boolean; mode: "auto" | "default" | "acceptEdits" | "plan" | "bypassPermissions" | "dontAsk"; changed: boolean }>(
+      `/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/mode`,
+      { method: "POST", body: JSON.stringify({ mode }) },
+    ),
+  /** 세션 모델 바꾸기 — 그 세션만(11-10). 못 하면 409 + 까닭 */
+  /** 모델 바꾸기 시트의 종류별 이름(「Opus 5.5」) — 모르는 종류는 빠짐. 옛 core 면 404 → 부르는 쪽이 이름만 */
+  /** rows: 선택 창의 판 줄 전부(「Fable 5.2」·「Fable 5.1」… 창 순서 — 앱에서 한 번 바꾼 뒤부터), pickable: relay 가 판 이름으로 고를 수 있음(11-12). 옛 core 는 둘 다 없음 */
+  ccModels: () => call<{ labels: Partial<Record<"opus" | "fable" | "sonnet" | "haiku", string>>; rows?: string[]; pickable?: boolean }>("/api/cc/models"),
+  /** label(「Fable 5.2」)을 주면 그 판 줄을 고른다(11-12). 없으면 그 종류의 첫 줄 */
+  ccModel: (host: string, sessionId: string, family: "opus" | "fable" | "sonnet" | "haiku", label?: string) =>
+    call<{ ok: boolean; model: string; changed: boolean }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/model`, {
+      method: "POST",
+      body: JSON.stringify({ family, ...(label ? { label } : {}) }),
+    }),
+  /** 세션 업데이트(11-12): /exit 뒤 같은 칸에서 새 Claude Code 판으로 다시 띄움(같은 세션 ID). 못 하면 409 + 까닭. 20초 안팎 걸린다 */
+  ccRestart: (host: string, sessionId: string) =>
+    call<{ ok: boolean; sessionId: string; version?: string; mode?: string; modeRestored?: boolean; restored?: { model?: string; effort?: string }; note?: string }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/restart`, { method: "POST" }),
+  /** 호스트의 Claude Code 설치 판 올리기(npm -g, 11-12). 몇 분 걸릴 수 있다. 못 하면 409 */
+  ccClaudeUpdate: (host: string) => call<{ ok: boolean; installed?: string }>(`/api/cc/hosts/${encodeURIComponent(host)}/claude/update`, { method: "POST" }),
+  /** 세션 effort 바꾸기 — 그 세션만(11-12). 못 하면 409 + 까닭 */
+  ccEffort: (host: string, sessionId: string, level: "low" | "medium" | "high" | "xhigh" | "max") =>
+    call<{ ok: boolean; level: "low" | "medium" | "high" | "xhigh" | "max"; changed: boolean }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/effort`, {
+      method: "POST",
+      body: JSON.stringify({ level }),
+    }),
+  /** 세션 이름 바꾸기(세션에 /rename 이름). 이름 검사는 sessionNameError 와 같다 — 맞지 않으면 400 */
+  ccRename: (host: string, sessionId: string, name: string) =>
+    call<{ ok: boolean }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/rename`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  /** 닫기 전 확인: 막힐 까닭(팀원·카드 기다림·작업 중)이 있으면 message */
+  ccCloseCheck: (host: string, sessionId: string) =>
+    call<{ ok: boolean; message?: string }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/close`),
+  /** 세션 닫기(쉬는 세션에 /exit). tabClosed: 남은 빈 herdr 탭까지 닫음. 막히면 ConflictError */
+  ccClose: (host: string, sessionId: string) =>
+    call<{ ok: true; tabClosed: boolean; note?: string }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/close`, { method: "POST" }),
+  ccTranscript: (host: string, sessionId: string, at: { before?: number; after?: number } = {}) => {
+    const q = new URLSearchParams({ limit: "80" });
+    if (at.before !== undefined) q.set("before", String(at.before));
+    if (at.after !== undefined) q.set("after", String(at.after));
+    return call<TranscriptPage>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/transcript?${q}`);
+  },
+  /** 「지금까지의 흐름」(G6). 404(NotFoundError) 옛 core·모르는 세션 — 패널은 칸을 숨긴다 */
+  ccTimeline: (host: string, sessionId: string) => call<{ items: CcTimelineItem[] }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/timeline`),
+  /** 상황 「했음」 — 다음 할 일에서 뺀다(옛 core 404) */
+  ccSituationDone: (host: string, sessionId: string) =>
+    call<{ ok: true }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/situation/done`, { method: "POST" }),
+  /**
+   * 상태 문서(CURRENT.md → HANDOFF.md). 둘 다 없으면 doc: null(200, 오류 아님), 옛 relay·폴더 밖 링크면 409(ConflictError), 모르는 세션 404.
+   * summary(G8): 맨 위 `## 요약` 칸 또는 haiku 3줄 — 옛 core 는 안 보낸다
+   */
+  ccStatusDoc: (host: string, sessionId: string) =>
+    call<{ doc: CcStatusDoc | null; summary?: CcStatusSummary | null }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/status-doc`),
+  /** 화면 진행 상태(1~5초마다). 404(NotFoundError) 끝난·herdr 밖 세션 또는 옛 core, 409(ConflictError) 옛 relay「relay 업데이트가 필요합니다」·relay 끊김, 그 밖 실패 Error */
+  ccLive: (host: string, sessionId: string) => call<CcLive>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/live`),
+  /** 슬래시 명령 목록: 내장 7개 + 장비의 사용자·프로젝트 명령·스킬. 404(NotFoundError) 끝난 세션 또는 옛 core, 409(ConflictError) 옛 relay·relay 끊김, 그 밖 실패 Error — 실패면 화면은 내장 목록만 */
+  ccCommands: (host: string, sessionId: string) => call<{ items: CmdItem[] }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/commands`),
+  /** 문서 탭 목록(3차 D). 문서가 없는 레포는 빈 목록. 404(NotFoundError) 끝난 세션 또는 옛 core, 409(ConflictError) 옛 relay「relay 업데이트가 필요합니다」·relay 끊김, 그 밖 Error. fresh: core 의 60초 기억을 건너뜀 */
+  ccDocs: (host: string, sessionId: string, fresh = false) =>
+    call<{ items: DocItem[] }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/docs${fresh ? "?fresh=1" : ""}`),
+  /** 문서 글 하나(256KB, 넘으면 truncated). ok·missing·denied 모두 200 */
+  ccDocFile: (host: string, sessionId: string, path: string) =>
+    call<CcDocFile>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/docs/file?path=${encodeURIComponent(path)}`),
+  /** 글 파일 저장(파일 탭 편집). base 는 불러온 때 sha256. ok·conflict·missing·denied 모두 200, 옛 relay 409(ConflictError) */
+  ccDocWrite: (host: string, sessionId: string, path: string, text: string, base: string) =>
+    call<CcDocWrite>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/docs/file`, { method: "PUT", body: JSON.stringify({ path, text, base }) }),
+  /** 폴더 목록(파일 탭). path "" 는 레포 뿌리. ok·missing·denied 모두 200, 옛 relay 409(ConflictError) */
+  ccDocDir: (host: string, sessionId: string, path: string) =>
+    call<CcDocDir>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/docs/dir?path=${encodeURIComponent(path)}`),
+  /** 프로젝트 대표 이미지(리디자인 7): 레포 기준 경로(없으면 null) — 그림은 docRawUrl. 옛 core 404(NotFoundError), 옛 relay·끊김 409(ConflictError) */
+  ccIcon: (host: string, sessionId: string) => call<{ path: string | null }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/icon`),
+  /** 세션 메모 파일(11-26, 맥의 <저장소>/.momo/memos/*.md): 목록(만든 순서). 옛 core 404(NotFoundError), 옛 relay·끊김 409(ConflictError) */
+  ccMemos: (host: string, sessionId: string) => call<{ status: "ok"; items: MemoItem[] } | { status: "denied"; reason: string } | { status: "missing" }>(`${sessPath(host, sessionId)}/memos`),
+  ccMemo: (host: string, sessionId: string, name: string) => call<MemoRead>(`${sessPath(host, sessionId)}/memos/file?name=${encodeURIComponent(name)}`),
+  /** 저장: base 는 불러온 때 sha256, null 이면 새로 만들기(있으면 exists) */
+  ccMemoWrite: (host: string, sessionId: string, name: string, text: string, base: string | null) =>
+    call<MemoWrite>(`${sessPath(host, sessionId)}/memos/file`, { method: "PUT", body: JSON.stringify({ name, text, base }) }),
+  ccMemoRename: (host: string, sessionId: string, name: string, to: string) =>
+    call<{ status: "ok"; name: string } | { status: "exists" | "missing" } | { status: "denied"; reason: string }>(`${sessPath(host, sessionId)}/memos/rename`, { method: "POST", body: JSON.stringify({ name, to }) }),
+  /** 휴지통으로(.momo/memos/.trash — 지우지 않음) */
+  ccMemoTrash: (host: string, sessionId: string, name: string) =>
+    call<{ status: "ok" | "missing" } | { status: "denied"; reason: string }>(`${sessPath(host, sessionId)}/memos/file?name=${encodeURIComponent(name)}`, { method: "DELETE" }),
+  /** 목록에서 지우기(끝난 세션만, 그 밖은 409 ConflictError). 기록·DB 행은 남는다 */
+  /** 세션 메모: 이 세션 것 + 같은 폴더 다른 세션의 안 끝낸 것(others). 옛 core 는 404(NotFoundError) — 칸을 숨긴다 */
+  ccNotes: (host: string, sessionId: string) => call<{ notes: CcNote[]; others: CcNote[] }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/notes`),
+  ccNoteAdd: (host: string, sessionId: string, text: string) =>
+    call<{ note: CcNote }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/notes`, { method: "POST", body: JSON.stringify({ text }) }),
+  /** 고치기 · 했음(done true)·되살림(false) · 보냄으로 적기(sent) */
+  ccNoteEdit: (id: number, patch: { text?: string; done?: boolean; sent?: true }) => call<{ note: CcNote }>(`/api/cc/notes/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  ccNoteDelete: (id: number) => call<{ ok: true }>(`/api/cc/notes/${id}`, { method: "DELETE" }),
+  // 맡긴 일(12-03 — core api/tasks.ts, 경로는 /api/aside — /api/tasks 는 Google 할 일)
+  taskList: () => call<{ available: boolean; chats: TaskChat[]; scripts: TaskScript[]; master?: MasterSummary | null }>("/api/aside"),
+  asideSync: () => call<{ added: number; updated: number; failed: number }>("/api/aside/sync", { method: "POST" }),
+  master: () => call<{ lines: MasterLine[]; running: boolean; model: string; keyReady: boolean }>("/api/aside/master"),
+  masterSay: (text: string) => call<{ ok: true }>("/api/aside/master/say", { method: "POST", body: JSON.stringify({ text }) }),
+  masterStop: () => call<{ ok: true }>("/api/aside/master/stop", { method: "POST" }),
+  masterReset: () => call<{ ok: true }>("/api/aside/master/reset", { method: "POST" }),
+  masterModel: (model: string) => call<{ ok: true; model: string }>("/api/aside/master/model", { method: "PUT", body: JSON.stringify({ model }) }),
+  taskChat: (id: string) => call<{ chat: TaskChat; messages: TaskMessage[] }>(`/api/aside/chats/${encodeURIComponent(id)}`),
+  taskStart: (text: string, account?: string | null) => call<{ chat: TaskChat }>("/api/aside/chats", { method: "POST", body: JSON.stringify({ text, account: account ?? null }) }),
+  asideProfiles: (fresh = false) => call<AsideProfiles>(`/api/aside/profiles${fresh ? "?fresh=1" : ""}`),
+  taskSay: (id: string, text: string) => call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}/say`, { method: "POST", body: JSON.stringify({ text }) }),
+  taskSteer: (id: string, text: string) => call<{ ok: true }>(`/api/aside/chats/${encodeURIComponent(id)}/steer`, { method: "POST", body: JSON.stringify({ text }) }),
+  taskStop: (id: string) => call<{ ok: true }>(`/api/aside/chats/${encodeURIComponent(id)}/stop`, { method: "POST" }),
+  taskScript: (id: number) => call<{ script: TaskScript; runs: TaskScriptRun[] }>(`/api/aside/scripts/${id}`),
+  taskScriptSave: (b: { name: string; code: string; chatId?: string | null }) => call<{ script: TaskScript }>("/api/aside/scripts", { method: "POST", body: JSON.stringify(b) }),
+  taskScriptEdit: (id: number, patch: { name?: string; code?: string }) => call<{ script: TaskScript }>(`/api/aside/scripts/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  taskScriptDelete: (id: number) => call<{ ok: true }>(`/api/aside/scripts/${id}`, { method: "DELETE" }),
+  taskScriptRun: (id: number) => call<{ run: TaskScriptRun }>(`/api/aside/scripts/${id}/run`, { method: "POST" }),
+  /** 다른 세션 메모를 이 세션으로 옮기기 */
+  ccNoteMove: (id: number, host: string, sessionId: string) => call<{ note: CcNote }>(`/api/cc/notes/${id}/move`, { method: "POST", body: JSON.stringify({ host, sessionId }) }),
+  /** opencode 로 이어 하기 상태(계획.md 계약). 옛 core 는 404(NotFoundError) — 단추를 숨긴다 */
+  ccOpencode: (host: string, sessionId: string) => call<OcState>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/opencode`),
+  /** 켜기(on true — 옮기기는 첫 명령 때 core 가) · 끄기(Claude Code 로 돌아가기). 감사 로그는 core 가 */
+  setCcOpencode: (host: string, sessionId: string, on: boolean) =>
+    call<OcState>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/opencode`, { method: "POST", body: JSON.stringify({ on }) }),
+  ccHide: (host: string, sessionId: string) => call<{ ok: true }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/hide`, { method: "POST" }),
+  /** 시안 게시판(2026-11-02) — 옛 core 는 404 */
+  drafts: () => call<{ drafts: DraftSummary[] }>("/api/drafts"),
+  draft: (id: string) => call<{ draft: Draft }>(`/api/drafts/${encodeURIComponent(id)}`),
+  /** Claude Code 토큰 사용량(2026-10-31) — 옛 core 는 404 */
+  ccTokens: (range: TokenRange) => call<TokenSummary>(`/api/cc/tokens?range=${range}`),
+  /** 구독 사용량 집계(2026-11-18) — 옛 core 는 404 */
+  ccSubUsage: (range: TokenRange) => call<SubUsageSummary>(`/api/cc/sub-usage?range=${range}`),
+  /** 새로고침: relay 마다 herdr 상태를 다시 보내게 함(host 를 주면 그 호스트만). 호스트별 결과 */
+  ccRefresh: (host?: string) =>
+    call<{ ok: boolean; hosts: { host: string; ok: boolean; error?: string }[] }>("/api/cc/refresh", { method: "POST", body: JSON.stringify(host ? { host } : {}) }),
+  ccHosts: () => call<CcHost[]>("/api/cc/hosts"),
+  today: () => call<Today>("/api/today"),
+  /** 프로젝트 진행(모모 탭 계약). 옛 core 는 NotFoundError */
+  projects: () => call<{ now: number; projects: Project[] }>("/api/projects"),
+  /** 프로젝트에 시키기(12-05): 어느 세션에 보낼지만 묻는다(보내지 않음). sessions = 웹 띠의 세션(host/sessionId). 옛 core 는 NotFoundError */
+  projectRoute: (key: string, text: string, sessions: string[]) =>
+    call<ProjectRoute>(`/api/projects/${encodeURIComponent(key)}/route`, { method: "POST", body: JSON.stringify({ text, sessions }) }),
+  /** 프로젝트에 시키기 감사 로그(보냄·취소·새 세션·실패 — 글은 길이만) */
+  projectRouteLog: (key: string, body: { event: "sent" | "cancelled" | "new_session" | "failed"; how?: "auto" | "pick" | "new"; host?: string; sessionId?: string; chars?: number; error?: string }) =>
+    call<{ ok: true }>(`/api/projects/${encodeURIComponent(key)}/route/log`, { method: "POST", body: JSON.stringify(body) }),
+  /** 안 끝난 할 일 전부. Google 이 안 되면 tasks: null + error */
+  tasks: () => call<{ tasks: TaskItem[] | null; error?: string }>("/api/aside"),
+  /** 브리핑을 지금 한 번(모모 대화에 보고로) */
+  momoBriefing: () => call<{ ok: true }>("/api/otto/briefing", { method: "POST" }),
+  /** 사용자이 모모 입력칸에서 @ 로 고른 세션에 글을 그대로 보냄. 끝난 세션·herdr 밖·relay 끊김은 409(ConflictError) */
+  momoSendToSession: (host: string, sessionId: string, text: string, threadId?: string) =>
+    call<{ ok: true; messageId: string }>("/api/otto/send-to-session", { method: "POST", body: JSON.stringify({ host, sessionId, text, ...(threadId ? { threadId } : {}) }) }),
+  glance: () => call<Glance>("/api/glance"),
+  insightTalks: (q: { from?: string; to?: string; q?: string; before?: string }) => {
+    const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1]));
+    return call<InsightList>(`/api/insights/talks${p.toString() ? `?${p}` : ""}`);
+  },
+  insightTalk: (id: number) => call<InsightDetail>(`/api/insights/talks/${id}`),
+  /** 다시 정리(실패·정리할 것 없음일 때만, 아니면 409) */
+  retryTalk: (id: number) => call<{ queued: true }>(`/api/insights/talks/${id}/retry`, { method: "POST" }),
+  /** 할 일·약속 n번째 → Google 할 일 승인 카드(늘 기다림 — 승인해야 실행) */
+  proposeTodo: (id: number, n: number) => call<{ approval: Approval }>(`/api/insights/talks/${id}/todos/${n}`, { method: "POST" }),
+  /** 들은 대화 카드(1단계 계약). 옛 core 는 NotFoundError */
+  talkCards: (state: "open" | "done", limit: number) => call<{ cards: TalkCard[]; openCount: number }>(`/api/talks/cards?state=${state}&limit=${limit}`),
+  /** 카드 하나. 카드가 없는 묶음(옛 정리 v1·짧은 대화)·옛 core 는 NotFoundError */
+  talkCard: (groupId: number) => call<{ card: TalkCard }>(`/api/talks/cards/${groupId}`),
+  /** 누르는 것이 승인: 고른 줄을 보낸다(같은 줄을 두 번 보내도 실행은 한 번) */
+  talkSend: (groupId: number, items: { key: string; target: SendTarget; edit?: ItemEdit }[]) =>
+    call<TalkSendResult>(`/api/talks/cards/${groupId}/send`, { method: "POST", body: JSON.stringify({ items }) }),
+  /** 하루 단위(research/2026-10-26-대화일기/계획.md 계약) — 옛 core 는 404 */
+  nanalogDrafts: () => call<{ drafts: NanalogSummary[] }>("/api/nanalog/drafts"),
+  nanalogDraft: (date: string) => call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}`),
+  nanalogEditRow: (date: string, rowId: string, values: NanalogCell[], body?: { docName: string; text: string }) =>
+    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/rows/${encodeURIComponent(rowId)}`, {
+      method: "PUT",
+      body: JSON.stringify(body ? { values, body } : { values }),
+    }),
+  nanalogSetRemoved: (date: string, rowId: string, removed: boolean) =>
+    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/rows/${encodeURIComponent(rowId)}/${removed ? "remove" : "restore"}`, { method: "POST" }),
+  /** apps 없으면 모두 기록 */
+  nanalogWrite: (date: string, apps?: string[]) =>
+    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/write`, { method: "POST", body: JSON.stringify(apps ? { apps } : {}) }),
+  nanalogEditEvent: (date: string, eventId: string, patch: NanalogEventPatch) =>
+    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/events/${encodeURIComponent(eventId)}`, { method: "PUT", body: JSON.stringify(patch) }),
+  nanalogSetEventRemoved: (date: string, eventId: string, removed: boolean) =>
+    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/events/${encodeURIComponent(eventId)}/${removed ? "remove" : "restore"}`, { method: "POST" }),
+  nanalogGenerate: (date: string) => call<{ ok: true; date: string; count: number }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/generate`, { method: "POST" }),
+  talkDays: (limit = 30) => call<{ days: TalkDay[] }>(`/api/talks/days?limit=${limit}`),
+  talkDay: (date: string) => call<TalkDayData>(`/api/talks/day/${encodeURIComponent(date)}`),
+  talkDismiss: (groupId: number) => call<{ card: TalkCard }>(`/api/talks/cards/${groupId}/dismiss`, { method: "POST" }),
+  talkUndismiss: (groupId: number) => call<{ card: TalkCard }>(`/api/talks/cards/${groupId}/undismiss`, { method: "POST" }),
+  g2: () => call<G2Status>("/api/g2"),
+  g2Approve: (code: string) => call<{ ok: true }>(`/api/g2/pairings/${encodeURIComponent(code)}/approve`, { method: "POST" }),
+  g2Settings: (s: { translate?: boolean; screenSec?: number; screenAlways?: boolean; liveNotes?: boolean }) => call<{ ok: true }>("/api/g2/settings", { method: "POST", body: JSON.stringify(s) }),
+  g2Places: (day: string) => call<G2PlaceDay>(`/api/g2/places?day=${day}`),
+  g2Voices: () => call<G2Voices>("/api/g2/voices"),
+  g2VoiceName: (id: string, name: string | null) => call<{ ok: true }>(`/api/g2/voices/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ name }) }),
+  g2Sounds: (day: string) => call<G2SoundDay>(`/api/g2/sounds?day=${day}`),
+  g2Conversations: (day?: string) => call<{ day: string; conversations: ListenConversation[] }>(`/api/g2/conversations${day ? `?day=${day}` : ""}`),
+  g2Label: (id: number, label: "keep" | "discard" | null) =>
+    call<{ ok: true }>(`/api/g2/conversations/${id}/label`, { method: "POST", body: JSON.stringify({ label }) }),
+  g2Conversation: (id: number) => call<{ conversation: ListenConversation; segments: ListenSegment[] }>(`/api/g2/conversations/${id}`),
+  g2Hints: (score?: HintScore | "none", scene?: HintScene) =>
+    call<{ hints: HintRecord[]; settings: HintSettings; keepDays: { bare: number; scored: number } }>(
+      `/api/g2/hints${query({ score, scene })}`,
+    ),
+  g2ScoreHints: (ids: number[], score: HintScore | null) =>
+    call<{ ok: true; changed: number }>("/api/g2/hints/score", { method: "POST", body: JSON.stringify({ ids, score }) }),
+  g2HintStats: (by: "day" | "week", scene?: HintScene) => call<HintStats>(`/api/g2/hints/stats${query({ by, scene })}`),
+  g2HintExamples: (per: number, scene?: HintScene) => call<Record<HintScore, HintRecord[]>>(`/api/g2/hints/examples${query({ per: String(per), scene })}`),
+  g2HintSettings: (s: HintSettingsPatch) =>
+    call<{ ok: true; settings: HintSettings }>("/api/g2/hints/settings", { method: "POST", body: JSON.stringify(s) }),
+  g2Revoke: (id: string) => call<{ ok: true }>(`/api/g2/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  ccAddHost: (name: string) => call<{ name: string; token: string }>("/api/cc/hosts", { method: "POST", body: JSON.stringify({ name }) }),
+  /** 외부 도구(MCP) 토큰(12-07) — 옛 core 는 NotFoundError */
+  mcpTokens: () => call<McpTokens>("/api/mcp/tokens"),
+  mcpCreateToken: (name: string) => call<McpToken & { token: string; url: string }>("/api/mcp/tokens", { method: "POST", body: JSON.stringify({ name }) }),
+  mcpDeleteToken: (id: string) => call<{ ok: boolean }>(`/api/mcp/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  ccRevokeHost: (name: string) => call<{ ok: boolean }>(`/api/cc/hosts/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  push: () => call<PushState>("/api/push"),
+  pushSubscribe: (sub: PushSubscriptionJSON, label: string) =>
+    call<{ ok: boolean }>("/api/push/subscribe", { method: "POST", body: JSON.stringify({ ...sub, label }) }),
+  pushUnsubscribe: (endpoint: string) => call<{ ok: boolean }>("/api/push/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint }) }),
+  pushTest: () => call<{ sent: number; failed: number }>("/api/push/test", { method: "POST" }),
+  pushPrefs: (sessionDone: boolean) => call<{ sessionDone: boolean }>("/api/push/prefs", { method: "PUT", body: JSON.stringify({ sessionDone }) }),
+};
+
+export type TurnEvent =
+  | { type: "user"; message: Message }
+  | { type: "delta"; text: string }
+  | { type: "tool"; name: string }
+  | { type: "done"; content: string }
+  | { type: "error"; error: string; content: string };
+
+/** 메시지를 보내고 턴 스트림(SSE)을 읽는다. 연결이 끊기면 예외 — 응답은 서버에서 계속 진행·저장된다. */
+/** 모모 대화 첨부 하나(2026-11-12): 사진·PDF 는 base64, 글 파일은 글 그대로 — core apps/core/src/momo/attachments.ts AttachmentIn 과 같은 모양 */
+export type MomoAttachment =
+  | { kind: "image"; name: string; mime: "image/jpeg" | "image/png" | "image/gif" | "image/webp"; data: string }
+  | { kind: "pdf"; name: string; data: string }
+  | { kind: "text"; name: string; text: string };
+
+export async function sendMessage(threadId: string, text: string, onEvent: (e: TurnEvent) => void, signal?: AbortSignal, attachments: MomoAttachment[] = []) {
+  const res = await fetch(`/api/threads/${threadId}/messages`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": "application/json", accept: "text/event-stream" },
+    // 첨부가 없으면 예전 모양 그대로({ text })
+    body: JSON.stringify(attachments.length ? { text, attachments } : { text }),
+    ...(signal ? { signal } : {}),
+  });
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.status === 409) throw new BusyError("OTTO가 아직 말하는 중이에요. 끝나면 다시 보내 주세요.");
+  if (res.status === 400 && attachments.length) {
+    const b = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
+    throw new Error(b?.message ?? (b?.error === "attachments_unsupported" ? "이 OTTO는 아직 첨부를 받지 못합니다(core 가 옛 판)" : "첨부를 보내지 못했습니다"));
+  }
+  if (!res.ok || !res.body) throw new Error(`전송 실패 (${res.status})`);
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let idx;
+    while ((idx = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      let event = "message";
+      let data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += line.slice(5).trimStart();
+      }
+      if (!data) continue;
+      const parsed = JSON.parse(data);
+      if (event === "user") onEvent({ type: "user", message: parsed });
+      else onEvent(parsed as TurnEvent);
+    }
+  }
+}
