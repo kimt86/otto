@@ -688,3 +688,99 @@
 - 나날로그 할 일 시트 모양 · 모모 nanalog/lib/todo/spec.ts 를 nanalog-read/todo/spec.ts 로 복사(import 끝 .ts 만 바꿈, 손으로 고치지 않음).
 - 에이전트는 --apply 를 실제 Google 로 돌리지 않았다(시험은 가짜 fetch 만, 실제 호출 0). 실제 실행은 사용자 — docs/cutover.md 에 이 스크립트를 넣을 것(그 문서는 다른 단위 몫).
 - Google tasks 쓰기 행동을 뺄지(U21 넘김) · 가져온 뒤 사용자가 정한다. 이번엔 그대로.
+
+## U31(2026-12-08) — 리듬 1: 아침 브리핑·저녁 정리
+
+- 자리 · 코드는 `apps/core/src/rhythm/briefing.ts`(재료·규칙 글·코치 프롬프트·답 가르기·저장·제안 누르기)·`rhythm/coach-writer.ts`(코치 턴)·`modules/briefings.ts`(rhythm 뒤에 등록)·`api/briefings.ts` · 모모 momo/briefing.ts 의 시각·하루 한 번·밤 판단은 U30 스케줄러가 이미 맡아서 재료와 글만 다시 짰다.
+- 표 · v35 `briefings`(kind morning·evening, date, body_md, suggestions_json, material_json, by model·rules, final, created_at, updated_at), (kind, date) 한 줄 · 계획 표(§3)의 칸에 material_json·by·final·updated_at 을 더함 — 띠 화면(U35a)이 닿은/안 닿은 일·후보·빈 곳을 재료에서 그대로 읽고, 미리 보기와 확정본을 가르려고. 병렬 단위가 v35 를 쓰면 합칠 때 번호를 다시 줄 세운다(NOTES 함정).
+- 확정·미리 보기 · 정한 시각(스케줄러 fire)은 `compose` — 코치 턴으로 쓰고 final=1. 띠(/api/today/strip·GET /api/briefings/today)는 `draft`/`preview` — 확정본이 있으면 그것, 없으면 규칙 글(모델 없음)을 final=0 으로 저장하고 2분(PREVIEW_TTL_MS)마다 다시 만든다 · 띠를 열 때마다 모델·캘린더를 부르지 않게, 그리고 미리 보기 제안도 번호(id)가 있어야 누를 수 있어서.
+- DraftProvider 에 `compose?` 를 더함(U30 notify/drafts.ts·scheduler.ts 한 줄) · 스케줄러만 모델을 부르고 띠는 draft 만 부르게.
+- 글쓴이 · agent 서비스와 열쇠(CLAUDE_CODE_OAUTH_TOKEN)가 있으면 소식 줄 대화에 코치 턴(kind briefing — 턴 머리 <coach>)을 연다. 저녁 정리도 코치 자리 「브리핑」으로 연다(COACH_SEATS 에 정리 자리가 없음 — 새 자리를 만들면 시스템 지시·교대 해시가 바뀐다). 답은 대화에 보고로 남는다(meta.briefing·coach).
+- 두 번 울림 막기 · 코치 턴의 otto.report 는 push:false(runtime SendOptions.push 새 칸) — 엔진이 그 보고로 알림을 만들지 않고, 푸시는 리듬 스케줄러의 rhythm:<종류>:<날짜> 한 번만. 「바로 한 번」(POST /api/otto/briefing)은 앱 안에서 누른 것이라 푸시 없음.
+- 모델 실패 · 코치 턴이 실패하면(401 등 — runtime 이 저장·보고 안 하고 감사 로그 otto.briefing.failed) 규칙 글로 확정하고 리듬 알림 하나는 낸다 · 모모는 그날 아무것도 안 냈다. OTTO 는 오늘 띠·저녁 정리가 할 일 화면의 바탕이라 비우지 않는다. 그날 다시 안 부르는 것(rhythm.fired kv)은 같다.
+- 사용자가 말하는 중 · 코치 턴은 소식 줄이 바쁘면 2분까지 기다리고, 넘으면 규칙 글 · 모모는 다음 차례로 미뤘지만 OTTO 스케줄러는 fired 를 먼저 적으므로 기다리는 편이 맞다.
+- 제안 형식 · 모델 답 끝 `## 제안` 아래 `- 할 일 [g1]`(g1 = 재료의 주 목표 표). 3개까지 자르고 같은 제목은 하나. 제안 칸이 없으면 제안 0개. 규칙 제안: 덜 찬 주 목표마다 「<목표> — 오늘 한 번」(셀 수 있는 이상 목표)·「<목표>」(체크), 오늘 그 목표에 묶인 열린 할 일이 있으면 뺌.
+- 제안 누르기 · POST /api/briefings/:id/suggestions/:index/accept → 할 일(source briefing, source_ref briefing:<id>:<번호>, 마감 = 그 브리핑 날짜, 목표 묶음 그대로 — 목표가 지워졌으면 안 묶고). 두 번 눌러도 하나(TodoStore (source, source_ref)). 다시 써도 누른 제안은 앞에 남는다.
+- 바로 한 번 차례 · BriefingPort.request() 는 정리 시각 전이면 아침, 뒤면 저녁을 다시 쓴다.
+- 저녁 정리 나눔 · 「오늘 한 일」 = 그날(한국 날짜) done 이 된 할 일. 목표에 묶였으면 reached, 아니면 notReached(O-09). 버린 할 일은 넣지 않음 · 버림은 한 일이 아니라서.
+- 돌아보기 자리 · 일요일이면 review.week, 말일이면 review.month, 둘 중 하나면 slot. draft 칸은 null(U32 가 채움). 규칙 글에 「이번 주(달) 돌아보기 자리가 열려요.」 한 줄.
+- 후보 일괄 · POST /api/candidates/bulk {ids(1~100), action accept|drop} — 하나씩(한 트랜잭션으로 묶지 않음: 기록 후보 sink 가 BEGIN), 실패한 줄만 ok:false(conflict 등), 나머지는 함. 결과 {results, pending}.
+- 일정 재료 · Google 기본 캘린더 그날 0~24시(한국) 20개까지. 연결이 없거나 실패하면 events null + 「일정을 못 읽었어요.」 · 일정 전 준비(pre_event)는 U32.
+- 내 차례 · projects.myTurnByProject()(문서 안 읽음 — 빠르게) + cc 세션 이름. 진행 한 줄(doing)은 넣지 않았다 · 문서 읽기가 relay 를 부르므로. 써 보고 필요하면.
+- 시계 · todos·plan·candidates 모듈에 ctx.now 를 넘긴다(전에는 Date.now) · 시험이 core 시계를 고정해도 「오늘 끝낸 일」·주 목표 기간이 같은 날을 보게. 운영은 같은 Date.now.
+- 보내는 곳 · BRIEFING_CHANNELS = push·strip. 안경(g2)·목소리 길 없음(시험이 브리핑 코드에서 g2 import 0 을 본다).
+- 옮긴 시험 · 모모 failed-turn.test 「자동 브리핑 401」 → otto/failed-turn.test.ts 「Briefing 과 함께」(위 실패 규칙에 맞게 바꿈). 모모 momo-tab.test 에는 briefing 의존분이 없었다(grep briefing 0) — /api/otto/briefing 켜짐은 modules/agent.test(가짜 포트)와 modules/briefings.test(실제 모듈)가 본다. 모모 briefing.test(parseBriefingAt·briefingDue·gatherBriefing)는 옮기지 않음 — 시각 판단은 U30 스케줄러 시험, 재료는 modules/briefings.test 가 대신.
+- 해요체 · 규칙 글은 해요체. 모델 글은 시스템 지시 HAEYO_RULE 을 따른다.
+
+## U29(2026-12-08) — 「오토야」 명령 바로 실행·되돌리기
+- 마이그레이션 · v36 command_runs(합칠 때 U31 briefings 가 v35 라 v36 으로 다시 줄 세움)(migration.md §5 칸 + wake·kind(read·write)·summary·notice·decided_by·approval_id·thread_id) + notifications.actions_json(푸시 동작 단추) · 병렬 단위가 같은 번호를 쓰면 합칠 때 다시 줄 세움(NOTES 함정 줄).
+- 결정자 wake 를 적는 곳 · approvals 표의 decided_by CHECK 는 바꾸지 않았다(표를 다시 만들어야 함). 「오토야」 바로 실행은 승인 줄을 만들지 않고 command_runs.decided_by='wake' + 감사 로그 actor wake·detail.decided_by='wake'(command.executed) · 승인 카드가 아닌 일을 승인 표에 섞지 않으려고. 카드로 간 것은 approvals 표 그대로(decided_by me/policy).
+- 행동 선언 · reversible·undo·notice 칸을 승인 서비스 register(approvals/service.ts Registered)와 Google 커넥터 WriteAction 에 더함. reversible 이 없으면 되돌릴 수 없는 행동으로 본다(gmail_send 는 reversible:false 로 적어 둠) · 새 쓰기 행동이 실수로 「오토야」 바로 실행되지 않게 기본을 안전 쪽으로.
+- 되돌릴 수 있는 행동(이번 단위) · google.calendar_create_event(→ 일정 지우기, 결과 ref = 일정 ID), google.tasks_create_task(→ Google 할 일 지우기), todos.add(→ OTTO 할 일 지우기), records.line(→ U28 한 줄 되돌리기), projects.create(→ 보관 — 지우지 않음: 그 사이 세션·할 일이 붙을 수 있어서). 그 밖 쓰기(일정 바꾸기·지우기, Drive, cc 보내기 등)는 되돌리기 함수를 아직 안 만들어 「오토야」여도 확인 카드 · 범위의 다섯 가지만.
+- records.line·projects.create 승인 행동 · 둘 다 원래 direct 도구(record_line·project_create — 카드 없음)였다. 말 명령이 같은 판단(바로 실행·카드·되돌리기)을 쓰도록 commands 모듈이 승인 서비스에 write 행동으로 등록함(설정 화면 목록에도 보임) · wake 없는 감지 「쓰기」는 카드(모모 그대로)라 카드로 실행할 실행 함수가 필요.
+- 말 → 할 일 · 규칙 파서(command/parse.ts) 먼저, 못 읽으면 OTTO 대화 「오토야」 턴(에이전트 — 그 턴의 쓰기 도구는 ToolCtx.wake → CommandService.wakeWrite 로 바로 실행·되돌릴 수 없으면 카드) · 흔한 말(일정·할 일·기록·프로젝트·취소)은 모델 없이 빠르고, 나머지도 같은 판단을 받게.
+- 규칙 기본값 · 오전·오후 없는 1~7시는 오후(「3시 치과」=15:00), 날짜 없이 시각만이면 오늘, 지난 달·날은 내년, 요일은 다가오는 그날(오늘 포함), 「다음 주」는 월요일 시작 주. 시각이 있거나 「일정·약속·예약·미팅·회의」 낱말이면 일정, 「할 일」 낱말이면 할 일(OTTO 할 일 — Google Tasks 아님, O-07), 시각 없는 「넣어」는 할 일, 숫자 꼴(parseLineByRules 가 읽음)은 기록 · 써 보며 고친다.
+- 결과 알림 글 · 일정 「내일 15:00 치과 넣었어요」, 할 일 「내일 할 일 「장보기」 넣었어요」, 기록 = U28 notice(「…에 넣었어요」), 프로젝트 「프로젝트 「이사 준비」 만들었어요」, 에이전트 길은 「<카드 제목> — 했어요」. 되돌리면 「되돌렸어요 — …」 알림(kind command, 되돌리기 단추 없음).
+- 알림 동작 단추 · 푸시 payload actions [{action:"undo", title:"되돌리기", post:"/api/commands/<id>/undo"}] — notifications.actions_json 에도 남김. 서비스 워커 notificationclick 처리는 U44 · 받는 쪽 한 단위에 모음(open-items 「O-14 받는 쪽」).
+- 안경 HUD 한 줄 · 알림 엔진에 안경 입구(setGlass)를 두고 NotifyInput.glass 가 있으면 「바로 나간」 알림만 안경 서비스 notice(붙은 안경·폰마다 오토 힌트, key = command:<id>)로. commands 모듈이 g2 서비스가 있으면 잇는다 · 푸시와 같은 글 한 줄, 엔진 경유 하나로.
+- 들은 것 연결 · g2 모듈: 「오토야」로 시작한 말 → 말 명령 서비스(done·undone 은 엔진이 HUD, 카드·읽기·실패·「되돌릴 것 없음」은 그 자리 힌트) → 못 읽으면 안경 대화 「오토야」 턴. 맨 「오토,」·뒤에 부른 말은 보통 안경 대화(쓰기 카드). 부름 없는 부탁은 가르기 뒤 말 명령 → 쓰기면 카드 한 줄 힌트, 읽기·못 읽음은 원래 답 찾기(answerer — 답이 더 다듬어짐) · 「읽기는 바로」는 그대로 지켜짐.
+- via · 폰 마이크(WEB_MIC_ID) → phone, 그 밖 기기 → glass, 입력칸 → input. 기록 한 줄의 via 는 command(open-items U28 「줄 via」).
+- 입력칸 · 대화 보내기(api/chat.ts)에서 글이 「오토야」로 시작하면 그 턴을 wake 로(규칙 파서를 거치지 않고 에이전트가 판단). POST /api/commands 는 규칙 먼저(못 읽으면 unknown — 화면이 대화로 보냄). 어느 쪽을 입력칸이 쓸지는 U44 · 화면 결과 줄이 U44 몫.
+- 정책 auto_approve · 되돌릴 수 없는 행동의 확인 카드도 승인 서비스 propose 그대로(사용자가 policy.yaml 에 적은 auto_approve 는 존중 — 그때 command_runs status done·decided_by policy) · 사용자가 스스로 연 것을 말 명령이 다시 막지 않음.
+- 읽기 기록 · 바로 읽은 것도 command_runs(kind read, reversible 0)와 감사 로그(command.read)에 남김. 「오토야 취소」 대상은 done·reversible=1 인 것 중 가장 최근 하나뿐.
+- 되돌리기 겹침 · 먼저 status done → undone 으로 잡고(UPDATE … WHERE status='done') 되돌리기 함수를 부름, 실패하면 done 으로 되돌림 · 알림 단추와 말 「취소」가 동시에 와도 한 번만.
+- 가설(확인 필요) · 에이전트 「오토야」 턴에서 direct 도구(record_line·project_create)를 부르면 말 명령 서비스를 거치지 않아 command_runs 에 안 남고 「오토야 취소」 대상이 아니다(U28 record_line_undo 는 있음). 규칙 파서가 대부분을 먼저 받으므로 당장 문제는 작다고 봄 — 써 보며 direct 도구도 wake 길로 옮길지 정함.
+- 할 일 출처 · 말 명령으로 만든 할 일은 source command·actor wake(payload.via="command" 를 실행 함수가 떼어 냄 — 저장 칸 아님).
+
+## U37b(2026-12-08) — 기록 탭 2: 가계부·일기·캘린더·메모 화면
+
+- 자리 · `apps/web/src/records/{ledger,diary,calendar,memo}/`(화면 + 셈 `*-model.ts` + css) · 공용 `app-flow.ts`(loadRows·saveForm·useAppRows·useAppDelete)·`preview.ts` · space.tsx APP_SCREENS 에 네 줄(React.lazy) · 시험 `records/screens.test.tsx`(test-fake-api 레지스트리에 앱 칸을 실제 core 모양으로 더함).
+- 읽기·저장 · 앱 기록 전부를 GET /api/records/:app?limit=5000 한 번에 읽고 달·찾기·고르기는 화면에서 거름(1인용 기록 양에 충분 — 가설, 느려지면 from/to 로 달만). 저장은 saveForm 한 곳: 꼭 채울 칸 검사 → 새 기록 POST(빈 칸 뺌), 있던 기록은 바뀐 칸만 PATCH(바뀐 게 없으면 안 보냄). 일기·메모 본문은 DocEntry(doc-save.ts)가 마크다운 `bodyMd` 로.
+- 가계부 단순화 · 모모는 복식 시트(거래·계정·잔액 수식·자산/부채 화면·계정 닫기)였다. OTTO 가계부는 한 줄 = 지출·수입·이체(U22)라 계정·잔액·자산 화면·그래프(assets-view·line-chart)는 옮기지 않음. 화면은 달 넘기기 · 지출/수입/차이 · 범주별 지출 막대 · 날짜별 거래 목록. 이체는 합에 넣지 않는다. 처음 열 달은 이번 달에 거래가 있으면 이번 달, 없으면 마지막 거래 달. 자산·잔액이 필요해지면 U22 에 계정 표를 먼저 더해야 한다(추천: 쓰다가 필요하면).
+- 일기 단순화 · 달력(사이드)·기간 칩(오늘·이번 주 …)·직접 기간·드라이브 전문 검색·무한 스크롤을 뺌. 대신 찾기(제목·장소·사람·태그·날짜·본문 — 낱말 모두 맞아야, `#태그` 는 태그 칸만)·달 칩(편수, 최근 12달)·자주 쓴 태그·「더 보기」 20편씩. 본문 찾기는 목록 응답의 마크다운을 바로 봄(원본이 DB). 카드에 본문 사진 자리는 없음(미리보기는 글 문단 4줄).
+- 캘린더 단순화 · 모모는 일정 + 다른 앱 기록(할 일·일기·운동·식사·여행·독서·만든 앱)과 구글 캘린더를 한 달력에 얹고 종류 켜고 끄기가 있었다. OTTO 는 일정 기록(rec_calendar)만. 반복(매주·매달·매년)은 시작일 뒤로 펼쳐 보임(저장은 한 줄 — 예외·종료일 없음), 기간 일정(종료일)은 시작~종료 모든 날. 다른 앱 얹기·구글 캘린더 연동은 옮기지 않음(§2.1). 새 일정 시작일 처음 값은 고른 날.
+- 메모 · 색은 레지스트리 영어 코드(yellow·green·blue·purple·red·gray, 기본 = 빈 값) → `--memo-<코드>`, 모르는 색은 표면색. 라벨 = tags 칸. 찾기는 제목·라벨·본문. 고정 먼저·최신순(날짜 → 번호).
+- 주소 · 일기·메모 `#/records/<앱>` 피드 · `/new` · `/e/<번호>`. 새로 저장하면 목록을 다시 읽고 그 번호 주소로 다시 열며 「저장했어요」. 없는 번호는 「찾을 수 없어요」 띠. 가계부·캘린더는 보기 판(시트)로 고침 — 주소 조각 없음.
+- 작업 사본 · 일기·메모 저장 안 한 글은 localStorage `otto-record-<앱>-draft:<번호|new>`(DocEntry — 모모 `momo-nanalog-…` 와 다름, 옮기지 않음).
+- CSS · 새로 씀(모모 ledger.css 381줄·diary.css 449줄·calendar.css 359줄을 가져오지 않음 — 줄어든 화면과 맞지 않고 tokens.test 직접 글자 크기 허용 수를 늘리지 않으려고). 토큰만(직접 색·글자 크기 없음). 메모 카드(nlmm-)·공통 부품(nlk-·nlr-)은 U37a records-space.css 그대로. tokens.test 허용 목록의 `records/ledger/ledger.css` 는 이제 직접 글자 크기 0곳(허용 수는 상한이라 그대로 둠).
+- 옮긴 시험 · 모모 ledger-flow·diary-flow·calendar-flow·memo-flow(가짜 구글 대리)는 구글 시트 흐름이라 OTTO 흐름으로 다시 씀: 가계부 줄 고치기 = 바뀐 칸만 PATCH · 일기 저장 = 마크다운 본문 POST/PATCH · 캘린더·메모 목록·만들기. 화면 시험은 DOM 이 없어 몸 컴포넌트(LedgerBody·DiaryFeed·CalendarBody·MemoBoard)를 정적 그림으로 보고, 단추 일은 app-flow 함수를 바로 부름.
+- 되돌아볼 것 · 화면 단추(저장·지우기)의 실제 누름은 시험 못 함(DOM 없음) — 써 보며 확인.
+
+## U42b(2026-12-08) — 작업실 4: 프로젝트 목록·방·마지막 화면·시키기 화면
+
+- 자리 · 웹 apps/web/src/projects/(projects-api.ts 데이터 층 · room-model.ts 띠·태그·목록 계산 · dispatch-model.ts 시키기 흐름 · projects-view.tsx 목록·방·만들기 · dispatch-sheet.tsx 시키기 시트 · projects.css) · api.ts(모모 계약 Project·projectRoute)는 그대로 두고 새 API 는 projects-api.ts 한 곳에서만(records-api.ts 와 같은 판단 — 병렬 단위와 api.ts 겹침도 줄임).
+- 주소 · #/workshop/projects 목록(작업실 첫 화면, 깊이 0), #/workshop/projects/<id> 방(깊이 1, 머리 이름 「프로젝트」) · workshop.tsx workshopPane 에 {kind:"project", id}.
+- 넓은 화면 왼쪽 목록 · 프로젝트 목록·방·모르는 주소 칸에서는 옆 목록이 프로젝트 목록(compact), 세션·승인함·사용량·아티팩트 칸은 세션 목록(cc-list) 그대로, 맡긴 일은 TaskList 그대로 · 「넓은 화면은 왼쪽에 프로젝트 목록이 늘」(frame 회의 2)을 프로젝트 칸에 적용하되, 세션 화면에서 세션 사이를 오가는 길(cc-list 프로젝트별 묶음)을 잃지 않으려고. #/workshop/projects 자체는 side-nav 규칙(첫 화면은 옆 목록 없음 — 화면이 목록)대로 목록이 화면 전체. 세션 화면에도 프로젝트 목록을 두자는 말이 나오면 cc-list 를 프로젝트 목록 안 펼침으로 합치는 것이 다음 후보.
+- 목록 · 보관 안 한 것(core 순서 그대로 — 내 차례 먼저 → 최근), 30일 넘게 조용한 것은 아래 접힌 칸(details), 보관한 것은 없음(⌘K). 줄 흐린 글 「내 차례, 하는 일 한 줄(없으면 요약 첫 줄), N일 조용」. 내 차례 줄은 왼쪽 주 색 막대(개수 배지 없음 — 모모 NOTES 23행).
+- 보고판 자료 · App 이 GET /api/projects?archived=1 을 한 번 읽어(useProjectBoard) 목록·⌘K·시키기 이름 맞추기가 같이 씀. 다시 읽기: 이벤트 projects.updated·talk.project 는 바로, cc.session_updated 는 3초에 한 번으로 묶어서, 다시 붙을 때. 읽기 실패는 조용히(로그인 만료만 알림).
+- 방 머리 · 이름 + 보관/되살리기, 요약(room.summary — CURRENT.md 「## 요약」) 없으면 GET /oneline 의 OTTO 한 줄(「OTTO 한 줄 · 」 앞머리), 목표 태그 줄, 시키기 입력칸(보관한 방에는 없음).
+- 띠 다섯 · 순서 고정 세션 · 맡긴 일 · 회의록 · 문서 · 할 일, 띠 머리는 이름만(개수 없음), 띠마다 따로 읽어 하나가 실패해도 나머지는 보임(「읽지 못했어요」). 띠별 내 차례: 세션 = core myTurn, 맡긴 일 = status failed, 회의록 = 그 묶음에서 나온 기다리는 후보 있음, 문서 = 없음, 할 일 = 기한 지남·오늘 · 가설: 맡긴 일 「끝남(안 읽음)」도 내 차례로 봐야 할 수 있다 — 안 읽음 표시가 없어 이번엔 실패만.
+- 회의록 띠 자료 · core 에 GET /api/heard/projects/:id/notes 를 더함(heard/meeting.ts MeetingWatcher.projectNotes — listen_talk_summaries.project_id 정리 줄 + listen_meetings.project_id 회의 줄을 묶음 번호로 합침, 정리 첫 줄을 제목 80자, 후보 수는 candidates talk_ref) · U27 이 프로젝트 칸만 채우고 프로젝트별로 읽는 길이 없었다. 줄을 누르면 #/heard/talks/<묶음 번호>.
+- 문서 띠 · 방 세션 중 끝나지 않은 첫 세션(내 차례 먼저 순)의 GET /api/cc/sessions/:h/:s/docs, 최근 고친 12개, 누르면 그 세션 문서 탭. 세션이 없으면 「세션이 없어 문서를 못 읽어요」 · 문서 목록 API 가 세션(relay 호스트·폴더) 단위라서. 아티팩트(drafts)는 프로젝트에 묶이지 않아 넣지 않음.
+- 할 일 띠 · GET /api/todos?view=open&project=<id>&limit=50.
+- 목표 태그 · 권함(suggested)은 점선 테두리 「OTTO 권함 · 」 + 확인(POST /api/plan/tags/confirm)·버리기(dismiss — 다시 권하지 않음), 확인한 태그는 떼기(DELETE /api/projects/:id/goals/:goalId), 붙이기는 진행 중(active) 목표 고르기 → PATCH goalTags. 목표 글은 GET /api/plan/goals?status=all(층 「올해·이달·이번 주 · 글」), 모르는 id 는 「지난 목표」.
+- 직접 만들기 · 목록 머리 「새 프로젝트」 → 시트(이름 + 저장소 폴더 없어도 됨, 호스트는 붙은 것 둘 이상일 때만 고름) → POST /api/projects → 방으로. 저장소 붙이기·떼기는 방 아래 「저장소」 칸.
+- 보관 · 방 머리 「보관」(확인 창 없이 바로 — 되살리기가 쉬움) → 토스트 「⌘K 로 찾을 수 있어요」 → 목록으로. 보관한 방 주소는 그대로 열리고 「되살리기」.
+- ⌘K · palette.ts 에 묶음 「프로젝트」(지난 대화 다음), 보관 안 한 것 먼저, 보관한 것은 흐린 글 「보관함」. 찾는 글: 이름 + 저장소 폴더 + 워크스페이스 + 「프로젝트·보관」. 최근에 간 곳 id p:<id>.
+- 시키기 화면 · 입력칸 글이 「#이름 + 빈칸 + 시킬 글」이면(isDispatchText — 「#이름」만이면 대화) ask-bar sendAsk 가 대화 시트 대신 window 이벤트 otto:dispatch {dispatch:true, text, context}. App 의 DispatchHost 가 받아 이름을 보고판 이름과 길게 맞춰(core matchHashName 과 같은 규칙) id 를 찾고 POST /api/projects/<id>/dispatch {dryRun:true} → 확신이면 5초 셈(1초마다, 취소·지금 보내기), 끝나면 options[0] 를 choice 로 다시(dryRun 없이), 확신이 없으면 후보 단추(첫 것 주 색), 없는 이름(404)이면 비슷한 이름 단추. 시트를 닫으면 셈이 멈추고 보내지 않는다. 보낸 뒤 토스트(누르면 그 세션·맡긴 일). 이름을 웹에서 못 찾으면 이름 그대로 key 로(core 가 저장소 폴더·워크스페이스 이름으로 다시 찾음) · 완료 기준이 /api/projects/:id/dispatch 를 부르라 해서 /api/dispatch(글 그대로) 대신 이것.
+- 확신이어도 choice 를 함께 보냄 · 화면에 보인 후보와 실제로 보낸 곳이 같게(dryRun 과 보내기 사이에 라우터가 다른 세션을 고르지 않게).
+- 방 머리 입력칸 · 같은 이벤트에 projectId·name 을 실어 이름 맞추기 없이 그 프로젝트로.
+- 호출 · dispatchTo 는 fetch 를 바로 읽는다(api.ts call 은 409·400 을 ConflictError 로 바꾸고 404 의 similar 를 버림).
+- 셈 취소 감사 로그 · 남기지 않음(dryRun 이 project.dispatch.plan 을 이미 남김) · 필요하면 /projects/:key/route/log cancelled 를 부르면 된다.
+- 시험 · apps/web/src/projects/projects.test.tsx(띠 순서·내 차례 맨 위·띠 머리 개수 없음·권함 태그 모양과 확인 API·5초 셈 취소·낮은 확신 후보 둘·없는 이름·보관 목록 빠짐과 ⌘K·오늘 탭 「#otto 테스트 고쳐줘」 → dispatch 이벤트 + POST /api/projects/p-otto/dispatch dryRun·「#」 없는 글은 대화 시트), workshop.test.tsx(작업실 첫 화면 = 프로젝트 목록으로 바꿈, 방 칸·옆 목록), core heard/meeting.test.ts(projectNotes).
+
+## U46(2026-12-08) — 모모 DB·data/ 이어받기 스크립트
+- 자리 · CLI `scripts/cutover/inherit-momo.mjs`(인자만), 본체 TS `scripts/cutover/inherit/run.ts`(typecheck 안), 시험 `scripts/cutover/inherit-momo.test.ts` · U47·U48 과 같은 꼴(.mjs 는 짧게, 논리는 검사되는 TS).
+- 인자 · `--momo-db`·`--otto-data` 필수, `--momo-data` 기본은 모모 DB 가 든 폴더, 기본 `--dry-run`, `--apply`, `--force` · 모모·OTTO 경로를 기본값으로 짐작하지 않는다(모모 운영 폴더를 잘못 열지 않게). OTTO data 폴더가 모모 폴더와 같으면 멈춤.
+- 원본 읽기 · `file:<경로>?immutable=1` + readOnly 로 열고 node:sqlite `backup()`(= sqlite .backup)으로 복사 · 모모 NOTES 35행. immutable=1 은 -wal 을 읽지 않으므로 모모 DB 옆 -wal 이 비어 있지 않으면 dry-run·apply 모두 멈춘다(모모 core 를 끄면 체크포인트로 비워짐, 아니면 사용자가 sqlite3 .backup 사본을 넣음). runbook(U49)에 「모모 core 끈 뒤」로 적을 것.
+- 쓰기 순서 · OTTO data 폴더에 `otto.db.inherit-tmp` 로 만들어 마이그레이션·채우기까지 끝낸 뒤 `otto.db` 로 이름 바꿈, 실패하면 임시 파일 지움 · 중간에 실패해도 반쯤 된 otto.db 가 남지 않게.
+- --force 없이 멈추는 것 · 대상 otto.db 가 있거나 대상의 옮길 data 폴더(memory 등)가 비어 있지 않을 때 · dry-run 은 「주의」 한 줄만 찍고 계속 센다. --force 면 otto.db(-wal·-shm)·그 폴더들을 지우고 새로 씀.
+- dry-run · os 임시 폴더에 사본을 만들어 마이그레이션·projects·push·candidates 까지 실제로 돌려 센 뒤 지운다. data/ 는 파일 수·크기만 · U47 openTarget(VACUUM INTO 사본)과 같은 생각. 대상 폴더는 만들지도 않는다.
+- 마이그레이션 · 원본 user_version 다음부터 끝까지(`migrate`) · 작업 지시는 「26~」(합성 DB v25 기준), 실제 모모 DB 는 v26 이라 27~ 만 돈다. 둘 다 같은 함수.
+- projects 채우기 · cc_sessions.data(CcSession JSON)의 cwd·(있으면) workspace 로 U20 ProjectsService.observe 를 그대로 부른다(규칙 복사 없음). 모모 DB 에는 workspace 가 없다(모모 core 메모리에만) — 그래서 이어받은 프로젝트는 대부분 kind=repo, 바꿔치기 뒤 herdr 세션이 다시 보이면 U20 규칙대로 workspace 로 묶인다. 세션은 맨 위 폴더부터(저장소 깊이 오름차순, 같으면 시작 순) 본다 · U20 「아래 폴더 세션이 먼저 보이면 갈림」 한계를 이어받기에서는 피하려고.
+- 대기 제안 정의 · `scene='commitment' AND kind IN ('task','event') AND accepted_at IS NULL AND (score IS NULL OR score <> 'bad')` · 약속 장면만 할 일 후보다(keypoint 등은 요점). 안경에서 담은 것(accepted)은 이미 처리됨, 「틀림」 점수는 버림. kind task → todo, event → promise, due(YYYY-MM-DD)·due_time 그대로, talk_ref `suggestion:<id>`(U27 「talk:」 와 안 겹침, 다시 돌려도 부분 UNIQUE 로 한 줄), project_id 는 비움, created_at 은 제안 시각. listen_suggestions 줄은 지우지 않는다(힌트 점수 기록).
+- data/ 폴더 · memory·g2·videos·drafts·agent-workdir 에 더해 momo-uploads(대화 첨부 — messages meta 가 가리키고 OTTO attachments.ts 가 같은 이름을 씀)·models(Silero onnx — 다시 받지 않게)도 옮김 · threads·messages 를 이어받으면 첨부가 깨지지 않아야 해서. claude-config(Claude Code 설정·자격 증명 자리)와 그 밖 폴더는 옮기지 않는다.
+- account 빼기 · 이름이 `account` 로 시작하는 파일·폴더는 어느 깊이에서든 뺀다(모모 data/account 는 가짜 계정 상태 파일 — 계정 상태는 relay 쪽 ~/.otto-relay). 링크는 링크 그대로(verbatimSymlinks).
+- Keychain 짝 표 · 이름만 출력(값을 읽지 않음). 모모 이름은 모모 코드에서 읽은 것, 계정별 토큰은 `<계정 id>` 자리표시자로(실제 계정 id 를 저장소에 넣지 않음). momo-aside-openrouter 는 값 꼴이 달라 그대로 복사 금지 표시, otto-vault-key 는 새로. 실제 옮기기는 사용자(docs/cutover.md, U49).
+- 출력 · 표 이름·줄 수·경로·파일 수·크기·Keychain 이름만. 표 값(구독 열쇠·대화 글)은 찍지 않는다(시험이 가짜 구독 열쇠·대화 글이 출력에 없음을 확인).
+- 에이전트는 모모 실제 DB·data 로 돌리지 않았다(시험은 migrateTo(25) 합성 DB 와 임시 폴더만). 실제 실행은 사용자 — runbook(U49)에 넣을 줄: 모모 core 끔 → `node scripts/cutover/inherit-momo.mjs --momo-db <모모 data>/momo.db --otto-data <OTTO data>` 로 미리 보기 → `--apply` → 그 뒤 import-google-records·import-tasks.
