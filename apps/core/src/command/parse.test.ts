@@ -167,6 +167,27 @@ describe("반복 말 (H3-1)", () => {
     expect(p("다음 달부터 매일 영양제 먹기 할 일 추가")).toBeNull();
     expect(p("내일부터 매일 영양제 먹기 12월 20일까지 할 일 추가")).toBeNull();
   });
+  it("둘째 날짜 뒤에 조사가 붙어도 null, 「N일치·N일분」 분량 말은 제목에 남는다(2차 고침 1)", () => {
+    expect(p("매달 1일, 15일에 정산 할 일 추가")).toBeNull();
+    expect(p("매월 10일, 25일은 급여 확인 할 일 추가")).toBeNull();
+    expect(p("매달 1일 및 15일에 정산 할 일 추가")).toBeNull();
+    expect(p("매달 1일 15일에 정산 할 일 추가")).toBeNull();
+    expect(p("매달 1일과 15일마다 정산 할 일 추가")).toBeNull();
+    expect(p("매달 1일이랑 15일날 정산 할 일 추가")).toBeNull();
+    expect(p("매달 5일 10일치 식단 짜기 할 일 추가")).toMatchObject({ title: "10일치 식단 짜기", repeat: "FREQ=MONTHLY;BYMONTHDAY=5" });
+    expect(p("매달 1일 15일분 정산 할 일 추가")).toMatchObject({ title: "15일분 정산", repeat: "FREQ=MONTHLY;BYMONTHDAY=1" });
+  });
+  it("반복 + 「<날짜>까지·안에·전에」는 끝 날짜라 null(2차 고침 2)", () => {
+    expect(p("12월 20일까지 매일 운동 할 일 추가")).toBeNull();
+    expect(p("매일 운동 금요일까지 할 일 추가")).toBeNull();
+    expect(p("내일까지 매일 운동 할 일 추가")).toBeNull();
+    expect(p("매주 월요일 분리수거 12월 20일 전에 할 일 추가")).toBeNull();
+    // 반복 없는 「~까지」는 그대로 마감(H2-1)
+    expect(p("금요일까지 보고서 내기 할 일 추가")).toMatchObject({ kind: "todo_add", title: "보고서 내기", date: "2026-12-11" });
+    expect(p("금요일까지 보고서 내기 할 일 추가")).not.toHaveProperty("repeat");
+    // 반복 + 마감 조사 없는 날짜는 예전대로 그 날짜
+    expect(p("12월 20일 매일 운동 할 일 추가")).toMatchObject({ date: "2026-12-20", repeat: "FREQ=DAILY" });
+  });
   it("「분기」는 매 분기·분기마다·분기별만 반복(고침 4)", () => {
     expect(p("3분기 실적 정리 할 일 추가")).toEqual({ kind: "todo_add", title: "3분기 실적 정리", date: null, time: null, when: "" });
     expect(p("분기 보고서 작성 할 일 추가")).toEqual({ kind: "todo_add", title: "분기 보고서 작성", date: null, time: null, when: "" });

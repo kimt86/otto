@@ -53,11 +53,24 @@ const DUE_JOSA = "까지는|까지만|까지|\\s*안에|\\s*안으로|\\s*전에
 
 /** 날짜 말 → {date, label}. today 는 한국 날짜 */
 export function takeDate(c: Cut, today: string): { date: string; label: string } | null {
+  const d = takeDateDue(c, today);
+  return d ? { date: d.date, label: d.label } : null;
+}
+
+const RE_DUE_TAIL = new RegExp(`(?:${DUE_JOSA})$`);
+
+/** takeDate + 날짜 말에 마감 조사(까지·안에·전에)가 붙었는지(due) */
+function takeDateDue(c: Cut, today: string): { date: string; label: string; due: boolean } | null {
+  const r = takeDateRaw(c, today);
+  return r ? { date: r.date, label: r.label, due: RE_DUE_TAIL.test(r.m) } : null;
+}
+
+function takeDateRaw(c: Cut, today: string): { date: string; label: string; m: string } | null {
   const rel = take(c, new RegExp(`(?<![가-힣])(오늘|내일|낼|모레|글피)(?:은|는|에는|에|${DUE_JOSA})?(?![가-힣])`));
   if (rel) {
     const w = rel[1]!;
     const n = w === "오늘" ? 0 : w === "내일" || w === "낼" ? 1 : w === "모레" ? 2 : 3;
-    return { date: addDays(today, n), label: w === "낼" ? "내일" : w };
+    return { date: addDays(today, n), label: w === "낼" ? "내일" : w, m: rel[0] };
   }
   const md = take(c, new RegExp(`(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일(?:에는|에|은|는|${DUE_JOSA})?`));
   if (md) {
@@ -68,7 +81,7 @@ export function takeDate(c: Cut, today: string): { date: string; label: string }
       const pad = (n: number) => String(n).padStart(2, "0");
       let date = `${y}-${pad(mo)}-${pad(d)}`;
       if (date < today) date = `${++y}-${pad(mo)}-${pad(d)}`;
-      return { date, label: `${mo}월 ${d}일` };
+      return { date, label: `${mo}월 ${d}일`, m: md[0] };
     }
   }
   const wd = take(c, new RegExp(`(이번\\s*주|다음\\s*주|담주)?\\s*([일월화수목금토])요일(?:에는|에|은|는|${DUE_JOSA})?`));
@@ -83,7 +96,7 @@ export function takeDate(c: Cut, today: string): { date: string; label: string }
       const monday = addDays(today, toMon);
       date = addDays(monday, (target + 6) % 7);
     } else date = addDays(today, (target - cur + 7) % 7);
-    return { date, label: `${next ? "다음 주 " : ""}${wd[2]}요일` };
+    return { date, label: `${next ? "다음 주 " : ""}${wd[2]}요일`, m: wd[0] };
   }
   return null;
 }
@@ -141,8 +154,11 @@ const RE_MONTHLY = /(?<![가-힣])(?:매달|매월|달마다)\s*(\d{1,2})\s*일(
 const RE_UNSUPPORTED = /(?<![가-힣])(?:격주|격월|매\s*년|해마다|매\s*분기|분기\s*(?:마다|별)|(?:\d+|[한두세네]|이)\s*(?:주|달|개월)\s*(?:마다|에\s*한\s*번)|\d+\s*일\s*(?:마다|간격)|이틀\s*마다|사흘\s*마다|(?:이틀|사흘)(?:에\s*한\s*번)|일주일\s*마다|하루\s*마다|(?:하루|일주일|한\s*주|한\s*달|매\s*주|매\s*달|매\s*월)\s*(?:에\s*)?(?:\d+|한|두|세|네|다섯)\s*(?:번|회)(?:\s*씩)?|매\s*일\s*(?:\d+|두|세|네|다섯)\s*(?:번|회)(?:\s*씩)?)(?![가-힣]|\s*후)/;
 /** 날짜를 못 읽은 「매달·매월·달마다」(「매월 말일」「매달 25일까지」「매달 1일과 15일」…) — 어느 날인지 몰라 규칙으로 못 읽는다(H3-1 고침 1) */
 const RE_MONTHLY_BARE = /(?<![가-힣])(?:매\s*달|매\s*월|달\s*마다)(?:\s*마다)?(?:\s*말일?|말)?(?![가-힣])/;
-/** 날짜 반복 뒤 날짜가 하나 더(「매달 1일, 15일」「1일과 15일」) — BYMONTHDAY 하나로 못 담는다(H3-1 고침 2) */
-const RE_MORE_DAY = /^\s*(?:[,·、/]|과|와|하고|이랑|랑|및|그리고)?\s*\d{1,2}\s*일(?![가-힣])/;
+/**
+ * 날짜 반복 뒤 날짜가 하나 더(「매달 1일, 15일」「1일과 15일」「1일, 15일에」「10일, 25일은」) — BYMONTHDAY 하나로 못 담는다
+ * (H3-1 고침 2, 둘째 날짜 뒤 조사는 2차 고침 1). 「10일치·15일분」 같은 분량 말은 조사가 아니라 제목에 남는다.
+ */
+const RE_MORE_DAY = /^\s*(?:[,·、/]|과|와|하고|이랑|랑|및|그리고)?\s*\d{1,2}\s*일(?:날에는|날에|날은|날|에는|에도|에만|에|엔|은|는|도|만|이|을|마다|까지|부터|쯤)?(?![가-힣])/;
 const RE_WEEKDAYS = new RegExp(`(?<![가-힣])(?:주중\\s*매일|주중\\s*마다|평일(?:\\s*마다|\\s*매일)?)${NH}`);
 const RE_WEEKEND = new RegExp(`(?<![가-힣])(?:매\\s*주말|주말\\s*마다)(?:에|은|는)?${NH}`);
 const RE_WEEKLY_A = new RegExp(`(?<![가-힣])매\\s*(?:주\\s*)?(?:${DAY_LIST})(?:\\s*마다|에)?${NH}`);
@@ -246,8 +262,10 @@ export function parseCommand(text: string, today: string): CommandIntent | null 
       start = sd;
       rc.rest = `${before.rest}${rc.rest.slice(from.index! + from[0].length)}`;
     }
-    const rdate = takeDate(rc, today);
+    const rdate = takeDateDue(rc, today);
     if (start && rdate) return null; // 시작 날짜와 다른 날짜가 함께 — 어느 것이 마감인지 모른다
+    // 반복 + 「<날짜>까지·안에·전에」 = 끝 날짜(「12월 20일까지 매일 운동」). repeat.ts 가 끝 날짜를 못 담으니 첫 마감으로 읽지 않고 null(2차 고침 2)
+    if (rdate?.due) return null;
     const rtime = takeTime(rc);
     const rtitle = cleanTitle(rc.rest);
     if (rtitle) {
