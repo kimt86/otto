@@ -16,7 +16,7 @@
 - 주 중반 점검 시각 · 수요일 12:00 · 「수요일쯤」(O-18)에서 점심 무렵이 조용 시간·업무 시작과 겹치지 않아서.
 - 회의 감지 조건(회의록 권함) · 같은 대화가 10분 넘게 이어지고 화자 2명 이상 · 모모 대화 묶음 규칙(10분)과 맞추고, 혼잣말·짧은 통화를 거르려고. 써 보며 고친다.
 - 한 줄 갈라 넣기 길 · 규칙 파서 먼저, 모르면 light 모델 · 흔한 줄(금액·거리·세트)은 모델 없이 빠르고 비용이 없다.
-- 세는 법 제안 길 · 규칙 먼저, 모르면 light 모델 · 같은 까닭.
+- 세는 법 제안 길 · 규칙 먼저, 모르면 light 모델 · 같은 까닭. (H2-2 에서 모델을 붙여 구현과 맞음.)
 - 할 일·목표·프로젝트 권하기 · 첫 판은 낱말 겹침 규칙, 모델은 인터페이스만 · 시험할 수 있고 비용이 없다. 써 보며 모델로 바꿀 수 있게.
 - 반복 할 일 규칙 · 매일·평일·매주 요일·매월 날짜 네 가지 · Google 할 일·나날로그에서 쓰던 범위.
 - 「프로젝트에 시키기」 고르기 · 코드 일(저장소가 붙은 프로젝트 + 고치기·시험·커밋 같은 낱말)이면 세션, 웹·앱 일(사이트·예약·주문 같은 낱말)이면 Aside, 확신 낮으면 후보 둘 · O-19 문장을 그대로 규칙으로.
@@ -400,8 +400,8 @@
 - 층 정하기 · 준 level → 문장의 층 말(이번 주·이번 달·올해 등) → 주. 세는 기간(measure.period)은 늘 목표 층으로 맞춤 · 「주 목표인데 달로 센다」 같은 어긋남을 막음.
 - 기간 · 그 날(기본 오늘 KST)이 든 층 기간. 주 월~일(records/workout.ts weekRange 그대로), 달 1일~말일, 해 1/1~12/31.
 - 세는 법 모양 · {source, filter?, agg, field?, period, target, direction?} / 셀 수 없으면 {source:"check"}(measure_json 기본값도 이것). direction 은 계획표 밖으로 더함: atLeast(기본)·atMost(「지출 30만원 이하」) · 지출 목표는 대개 상한이라. atMost 는 기간을 마쳐야 achieved, 넘으면 over.
-- source 레지스트리 · workout(운동 기록 횟수 — 러닝·웨이트·운동 한 번, 몸 빼고, 거르기 kind) · expense(가계부 kind=expense 만, 통화 기본 KRW, 합 또는 건수, 거르기 category·method·currency) · diary(일기 편수) · reading(다 읽은 책 권수 — 완독일 finished 가 기간 안이고 상태가 done 이거나 비었음. 레지스트리 날짜 칸은 시작일이라 aggregate 대신 SQL) · videos(영상 글 편수 — videos.countPosts, 서비스 없으면 current null) · todos(할 일 완료 수 — done_at 의 한국 날짜, 거르기 goalId·projectId). 운동·가계부·일기는 RecordStore.aggregate 로.
-- 규칙 초안 · source 말(운동·러닝·웨이트·지출·식비·일기·책·영상 글·할 일…)과 숫자(4번·네 번·24권·30만원)를 둘 다 읽어야 세는 법, 아니면 light 모델(MeasureModel 인터페이스 — 이번에 붙인 모델 없음) → check. 모델이 틀린 모양을 주면 check · 「억지 숫자 금지」(O-04).
+- source 레지스트리 · workout(운동 기록 횟수 — 러닝·웨이트·운동 한 번, 몸 빼고, 거르기 kind) · expense(가계부 kind=expense 만, 통화 기본 KRW, 합 또는 건수, 거르기 category·method·currency) · diary(일기 편수) · reading(다 읽은 책 권수 — 완독일 finished 가 기간 안이고 상태가 done 이거나 비었음. 레지스트리 날짜 칸은 시작일이라 aggregate 대신 SQL) · videos(영상 글 편수 — videos.countPosts, 서비스 없으면 current null) · todos(할 일 완료 수 — done_at 의 한국 날짜, 거르기 goalId·projectId). H2-2 에서 income(가계부 kind=income 합·건수)·meal(식사 기록 줄 수, 거르기 slot)·travel(여행 기록 수, 시작일 기준) 더함. 운동·가계부·일기는 RecordStore.aggregate 로.
+- 규칙 초안 · source 말(운동·러닝·웨이트·지출·식비·일기·책·영상 글·할 일…)과 숫자(4번·네 번·24권·30만원)를 둘 다 읽어야 세는 법, 아니면 light 모델(MeasureModel 인터페이스 — ~~이번에 붙인 모델 없음~~ → H2-2 에서 붙임: plan/measure-model.ts, 열쇠 있고 시험 모드 아닐 때만) → check. 모델이 틀린 모양을 주면 check · 「억지 숫자 금지」(O-04).
 - 한 줄 설명 · 「<무엇>, <기간 — 월~일·1일~말일·1월~12월>, <목표><이면|이하면> 달성」. 만원 단위는 「30만원」.
 - 만들기에서 measure 를 안 주면 · 초안을 그대로 저장(응답 draft 에 by). 확인 줄(「맞아요」)은 U36 화면이 draft API → 만들기(measure 포함) 순서로 한다.
 - 권장 상한 · kv plan.cap.week·month·year(기본 5·3·5), 그 층·같은 기간의 active·done 목표 수가 상한보다 크면 overCap(만들기는 막지 않음). 이어가기·줄이기·내려놓기로 끝난 목표는 세지 않음. PUT /api/plan/caps 로 바꿈(1~50).
@@ -1439,3 +1439,39 @@ O-02 「모모가 하는 일 전부」와 어긋나던 빠짐(G1-4 「그리지 
 - 실패 · Google 이 실패했고 기록도 없으면, 또는 Google 도 기록 캘린더도 없으면 오류를 던져 「받기 실패」로 둔다 → HudService.calendar() 가 null(일정 확인 힌트가 「비어 있음」을 잘못 말하지 않음, 전과 같음). 기록 캘린더가 있고 Google 이 없는데 일정이 0개면 빈 목록(받기 성공).
 - 「오토야」 답의 일정 줄(modules/g2.ts eventLines, export 추가) · HUD 받아 둔 값을 그대로 쓰므로 함께 따라옴. 받아 둔 값은 5분 주기라 방금 넣은 기록 일정은 최대 5분 뒤 반영.
 - 시험 · modules/record-calendar-hud.test.ts.
+
+## H2-1(2026-12-08) — 「오토야」 말 명령: 「~까지」 마감 읽기, 기록 말이 할 일로 새는 것 막기
+
+정한 기본값:
+- 날짜 말(오늘·내일·낼·모레·글피 / N월 N일 / 요일) 바로 뒤 「까지·까지는·까지만·안에·안으로·전에」는 조사로 함께 떼어 마감으로 읽는다. 「내일모레」처럼 한글이 더 붙는 낱말은 계속 막는다.
+- 끝 폴백: 한 줄에 기록 앱 말(일기·메모·가계부·식사·독서·여행·운동 기록)이 있고 할 일 말(할 일·투두)이 없으면 todo_add 를 만들지 않는다. 기본값은 **kind "record"**(기록 한 줄 길 — records.line 승인 흐름에서 규칙이 못 읽으면 light 모델이 가른다). null(에이전트)로 보내지 않은 이유: 에이전트는 비싸고, 기록 길이 이미 frame 「적는 길」의 갈라 넣기이기 때문. 본문은 날짜 말을 뗀 제목이 아니라 부른 말 그대로(끝맺음만 뺌)를 넘긴다.
+- 끝맺음 「메모해」 자체도 기록 말로 본다(한 줄 전체로 검사). 끝맺음이 없는 「메모해줘 …」 줄은 예전처럼 규칙이 못 읽어 null.
+- 알려진 한계: 「여행 준비 추가해」처럼 할 일 말 없이 기록 앱 이름이 든 일반 할 일도 기록 길로 간다. 「할 일」을 붙이면 할 일.
+
+## H2-2(2026-12-08) — 목표 세는 법: 돈 목표 방향 고침 + 세는 법 light 모델 붙이기
+
+- 빈 곳: 「저축 500만원」·「비상금 300만원 모으기」·「부수입 50만원 벌기」가 sourceOf 의 금액·「돈」 낱말만으로 지출 합(「많이 쓰면 달성」)이 됐고, 「이번 주 지출 20만원」처럼 「이하」 말이 없는 지출 금액 목표는 atLeast 라 아침 브리핑이 「…원 남았어요」로 더 쓰라고 했다. 계획 단계 19행·U26 「규칙 먼저, 모르면 light 모델」은 MeasureModel 구현이 없어(U26 「이번에 붙인 모델 없음」) 규칙이 못 읽는 목표는 모두 check 였다.
+
+정한 기본값(사용자에게 묻지 않음):
+- 저축 꼴 돈 목표 → check(by rule) · 저축·적금·비상금·잔액·잔고·예금·저금·투자·자산·목돈·종잣돈·빚·대출·갚기는 그 말만으로, 모으·모아·모이·모을·모음·쌓은 금액이나 「돈」과 함께일 때만(「책 10권 모으기」는 독서). 가계부 한 줄 합(지출·수입)으로 잔액을 셀 수 없어서. 이 꼴은 모델에도 넘기지 않는다(plan/measure.ts savingLike).
+- 수입 → 새 source income · 가계부 kind=income 합(원)·건수, 통화 기본 KRW, 거르기 category·method·currency(expense 와 같은 규칙). 말: 수입·부수입·벌기·벌이·번 돈·월급·급여·매출·수익·부업·용돈 받. 월급·기타 수입 범주 낱말이 있으면 filter.category. 방향은 atLeast. 지출 낱말보다 먼저 본다.
+- 지출 금액 방향 · 지출 합(source expense, agg sum)은 방향 말이 없으면 atMost(예산) — 설명 「…이하면 달성」. 「이하·아래·안 넘·넘지·미만·이내·까지만·줄이」(예전 말) 또는 지출에서 「않·말기·말자」면 atMost, 「이상·넘게·넘기기·넘도록·넘겨·채우·최소·적어도」면 atLeast. 지출 건수(count)는 방향 말이 없으면 atLeast(기록 횟수 목표). 운동·일기 같은 다른 source 는 예전처럼 「이하」 꼴 말만 본다.
+- 이미 DB 에 든 목표 · 건드리지 않는다(새 초안에만 — 마이그레이션 없음).
+- 지출만 금액(moneyOf) 있는 문장 · 저축·수입 말이 아니면 예전처럼 지출(이제 기본 atMost) — 「커피 5만원」은 예산으로 읽음.
+- 여행·식사 source 를 레지스트리에 더함 · travel(여행 기록 수 — 시작일 startDate 가 기간 안, 경계에 걸친 여행은 시작한 기간에 한 번), meal(식사 기록 줄 수, 거르기 slot breakfast·lunch·dinner·snack). 규칙 말은 「여행」, 「식사·끼니」(「점심 식사」 꼴이면 slot). 「외식」은 식사 기록에 외식·집밥을 가를 칸이 없어 규칙이 읽지 않는다(모델 → 모델도 slot 만 쓸 수 있음, 없으면 check). review.ts RECORD_SOURCES(돌아보기 「한 것」 기록 묶음)에는 더하지 않음.
+- SOURCE_IDS 순서 · workout·expense·income·diary·reading·videos·todos·meal·travel(GET /api/plan/sources 도 이 순서). 웹 plan-api.ts SourceId 도 같이.
+- 레지스트리 칸 더함 · SourceDef.sumFields(sum 의 field 값 — checkMeasure 가 이것으로 봄, 예전 source 별 if 를 대신함)·sumFieldRequired(운동)·about(모델에 주는 한 줄).
+- 세는 법 모델 · plan/measure-model.ts sdkMeasureModel — records/line-model.ts sdkLineModel 과 같은 꼴(Agent SDK outputFormat json_schema, 도구 없음, effort low, maxTurns 3, 20초 뒤 close). 모델: modelFor(cfg, "classify")(light 등급). source 목록은 SOURCES 레지스트리에서 만든다(modelSourceSpecs — id·about·aggs·units·filters·sumFields). 답은 toMeasure 가 아는 칸만 골라 period=층으로 만들고, draftMeasure 가 checkMeasure 로 다시 본다 — 틀린 모양·없는 source·없는 거르기 값·0 이하·예외·시간 초과(기본 20초, draftMeasure timeoutMs)는 check(by none). 모델이 check 를 주면 by model.
+- 붙이는 때 · modules/plan.ts measureModelFor(cfg): 구독 열쇠(cfg.claudeOauthToken)가 있고 시험 모드(OTTO_TEST_MODE)가 아닐 때만. setup 에서는 만들기만, 부르는 것은 초안을 청할 때(POST /api/plan/measure/draft, measure 없이 만드는 목표, 비서 goal_add) 규칙이 못 읽었을 때뿐. 열쇠 없음·시험 모드면 예전처럼 규칙 → check. PlanStore.modelName() 으로 붙었는지 본다.
+- 브리핑 · atMost 지출 목표의 아침 글은 기존 atMost 글 그대로(「주 목표 「…」 50,000/200,000원.」 — 「남았어요」·제안 없음). 코치 재료 글도 「남은」 없이.
+- 시험: plan/measure.test.ts(새 — 저축·비상금·대출 check, 책 모으기는 독서, 부수입·월급 income, 지출 20만원 atMost·설명, F1-2 지출·쓰기 그대로, 10건 이상·50만원 이상 채우기 atLeast, 여행·점심 식사, 외식은 규칙 null, 가짜 모델 by model·규칙이 읽으면 안 부름·틀린 모양 6가지 check·check 답, 가짜 queryFn 으로 sdkMeasureModel 프롬프트·스키마·JSON 꺼내기), modules/plan.test.ts(HTTP 초안 4가지·외식 by none·모델 안 붙음, income·travel 셈, measureModelFor 열쇠·시험 모드), modules/briefings.test.ts(「이번 주 지출 20만원」 아침 글). 시험 서버(포트 28810~28813, 열쇠 없음·시험 모드)에서 POST /api/plan/measure/draft 로 저축·비상금 → check(rule), 부수입 → income, 지출 20만원 → atMost 「이하면 달성」, 올해 여행 3번 → travel, 외식 5번 이하 → check(none) 확인 후 lsof PID 로 끔.
+
+합칠 때 닫은 것(반영함):
+- U26 칸(404행 「규칙 초안」)의 「MeasureModel 인터페이스 — 이번에 붙인 모델 없음」 → 「H2-2 에서 붙임(plan/measure-model.ts, 열쇠 있고 시험 모드 아닐 때만)」으로 닫음 표시.
+- U26 칸 「source 레지스트리」 줄에 income·meal·travel 더함(H2-2).
+- 계획 단계 19행 「세는 법 제안 길 · 규칙 먼저, 모르면 light 모델」은 이제 구현과 맞음.
+
+남은 것(이 단위 밖):
+- 저축·잔액을 셀 source(자산 계정 잔액)는 가계부가 계정 잔액을 갖게 되면 더한다. 그때까지 check.
+- 식사 기록에 외식·집밥 칸이 없어 「외식 N번」은 셀 수 없다.
+- 실제 모델 답의 질(실측)은 운영에서 열쇠로 한 번 봐야 한다 — 시험은 가짜 모델만.
