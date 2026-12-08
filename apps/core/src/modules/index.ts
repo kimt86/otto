@@ -11,6 +11,7 @@ import { projectsModule } from "./projects.ts";
 import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
+import { todosModule } from "./todos.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -32,4 +33,6 @@ export const MODULES: OttoModule[] = [
   talksModule,
   // 기록 core 1(U22) — 가계부·일기·캘린더·식사·독서·여행·메모 저장소·레지스트리·/api/records. 기록 앱을 더하는 모듈(U23·U25)은 이 뒤에
   recordsModule,
+  // 할 일 core(U21) — 할 일 저장소·/api/todos·도구 묶음 todos(쓰기는 승인 서비스). projects 표·서비스를 쓰므로 projects 뒤
+  todosModule,
 ];

@@ -802,6 +802,41 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX rec_memo_line ON rec_memo(source_line_id);
   CREATE UNIQUE INDEX rec_memo_ext ON rec_memo(ext_id) WHERE ext_id IS NOT NULL;
   `,
+  // v29 — 할 일 core(U21, docs/decisions.md O-07·O-09·O-19, todos/store.ts): 할 일 원본은 OTTO DB.
+  //   due_date 는 한국 날짜 YYYY-MM-DD(없으면 「날짜 없음」), due_time 은 HH:MM(한국 시각), remind_at 은 ISO UTC(알림 엔진 U30 이 읽음).
+  //   repeat_rule 은 RRULE 부분집합(FREQ=DAILY · FREQ=WEEKLY;BYDAY=MO,WE · FREQ=MONTHLY;BYMONTHDAY=15 — todos/repeat.ts),
+  //   repeat_from 은 반복으로 이 줄을 만든 앞 할 일 id(완료를 두 번 해도 다음 것은 하나만).
+  //   goal_id 는 U26(goals) 전까지 느슨한 참조, project_id 는 프로젝트 하나(지우면 NULL).
+  //   source manual·google·nanalog·candidate·briefing·command·agent, (source, source_ref) 는 source_ref 가 있을 때만 UNIQUE(가져오기 다시 돌리기 중복 막기).
+  // 되돌리기: DROP TABLE todos; PRAGMA user_version = 28; (옛 core 는 이 표를 모른 채 돈다 — 할 일만 안 보임. 지우기 전에 내보낼 것)
+  `
+  CREATE TABLE todos (
+    id          INTEGER PRIMARY KEY,
+    title       TEXT NOT NULL,
+    notes       TEXT NOT NULL DEFAULT '',
+    due_date    TEXT,
+    due_time    TEXT,
+    remind_at   TEXT,
+    repeat_rule TEXT,
+    repeat_from INTEGER REFERENCES todos(id) ON DELETE SET NULL,
+    goal_id     TEXT,
+    project_id  TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'dropped')),
+    done_at     TEXT,
+    source      TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'google', 'nanalog', 'candidate', 'briefing', 'command', 'agent')),
+    source_ref  TEXT,
+    sort        REAL NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  );
+  CREATE INDEX todos_open ON todos(status, due_date);
+  CREATE INDEX todos_done ON todos(status, done_at);
+  CREATE INDEX todos_project ON todos(project_id);
+  CREATE INDEX todos_goal ON todos(goal_id);
+  CREATE INDEX todos_remind ON todos(remind_at) WHERE remind_at IS NOT NULL;
+  CREATE UNIQUE INDEX todos_repeat_from ON todos(repeat_from) WHERE repeat_from IS NOT NULL;
+  CREATE UNIQUE INDEX todos_source_ref ON todos(source, source_ref) WHERE source_ref IS NOT NULL;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */
