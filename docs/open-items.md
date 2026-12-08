@@ -915,3 +915,35 @@
 - 갈 곳 없는 승인 · 모모는 다른 대화의 승인이면 #/c/<id> 로 갔지만 OTTO 에는 대화 주소가 없어 가로 카드가 갈 곳 없음(누르면 아래 목록을 편다). 줄의 기본 갈 곳은 #/settings/news.
 - 「이걸로 대화」 · continueReport 로 새 대화를 만들고 대화 시트 열기 이벤트(openChatSheet {threadId})를 낸다.
 - 알림 주소 · core push 가 아직 내는 #/news 는 nav.ts 가 #/today 로 옮겨 적는다(바꾸지 않음). 소식 알림이 설정 안 소식으로 가야 하면 core 알림 주소와 nav 옮김을 함께 바꿀 것.
+
+## U44(2026-12-08) — 들은 것 탭 2: 첫 화면 개편·명령 결과 되돌리기·회의록 권함·후보함
+
+- 첫 화면 자리 · `#/heard`(날짜 없음)만 새 첫 화면(apps/web/src/heard/heard-home.tsx HeardHome). `#/heard/talks/day/<날짜>`는 U43 TalkDayView 그대로 · frame 「들은 것 탭 첫 화면」만 다시 짜는 범위라서. U43 의 「days 404 → 모든 대화로 물러남」은 첫 화면에서 쓰지 않는다(오늘 대화는 있는 API 로 읽음).
+- 오늘 대화 목록 API · 새 core 목록 API 를 만들지 않고 GET /api/insights/talks?from=<오늘>&to=<오늘>(U14 — 대화 묶음 정리 목록)을 쓴다. 줄은 talk-lines.ts talkWhen·talkLine, 누르면 #/heard/talks/<묶음 번호> · 대화 상세·후보함·회의록이 모두 같은 묶음 번호를 쓴다. /api/talks/days·cards(모모 talk-cards)는 계속 없음(U43 열림 줄 — 날짜 화면은 여전히 물러남 동작).
+- 듣는 중 판단 · ① 이 기기 폰 마이크 on·busy·starting ② /api/g2/live 기기의 micOn≠false 이고 마지막 소리가 30초 안 ③ /api/today g2.state=listening 가운데 하나 · core today.ts g2Brief·g2-live.ts micText 와 같은 30초 기준. 첫 화면은 /api/g2/live SSE 를 늘 붙인다(core 는 보는 사람이 있을 때만 내보냄 — 열려 있는 동안만).
+- 듣는 중 화면 · 「지금 듣는 중 — 실시간 전체 보기」 줄 · 폰 마이크 단추(켜져 있을 때 — 멈추기·대체) · 자막 끝 6줄(CAPTIONS_SHOWN)+말하는 중 · 요점(recap·지금 상황) · 힌트 끝 2개. 자막 전체·회의록 스위치·영어 답 표현은 #/heard/live(모모 그대로) · 첫 화면은 한눈에, 깊이는 실시간 보기에.
+- 켜기 단추 · 기기 고르기(안경·폰·바깥 마이크, 마지막 고른 것 localStorage otto.heard.mic, 처음은 안경) + 「켜기」. 폰은 이 기기 마이크를 바로 켜고(phoneMic.start), 안경·바깥 마이크는 웹에서 켤 길이 없어 기기 칸(#/heard/device — 연결·연결 번호 허용)으로 간다 · 안경 마이크는 플러그인이, 바깥 도구는 그 도구가 켠다(모모 docs/external-mic.md). 웹에서 기기에 「켜」를 보내는 규약은 없음 — 만들면 같은 단추가 그 API 를 부르게.
+- 명령 결과 띠 · 오늘(한국 날짜) 명령만, 듣는 중이든 아니든 보인다(GET /api/commands?limit=30 + 버스 command.run) · core 결과 알림 주소가 /#/heard 라 알림을 눌러 들어오면 듣기가 꺼져 있어도 되돌리기가 보여야 한다. 되돌리기는 done·reversible 만, 누르는 중 같은 번호 두 번 부르지 않음(core 도 한 번만 받음).
+- 회의록 권함 · 「회의 같은 대화가 N분째예요, M명」 + 단추 「회의록 쓸까요?」(누르면 POST /api/heard/meetings/:groupId/accept 한 번 — 화면도 같은 묶음 일을 두 번 안 부름) · 「괜찮아요」(dismiss). 처음 열 때 GET /api/heard/meetings 로 진행 중 권함을 채운다.
+- 끝나면 프로젝트 권함 확인 · 버스 meeting.ended {projects} 가 오면 「회의가 끝났어요. 어느 프로젝트에 붙일까요?」 + 권한 프로젝트 단추 · 「안 붙임」. 고르면 POST /api/talks/:groupId/project, 안 붙임은 API 없이 화면에서만 닫음(core 에 「안 붙임」 상태가 없음 — 프로젝트 없는 대화는 들은 것에만). 다시 열면 12시간(ENDED_SHOWN_MS) 안에 끝난, 회의록을 켠, 프로젝트를 아직 안 고른 회의만 다시 보인다 · 하루 지난 것까지 매번 묻지 않게. 권함이 없으면(projects 빈) 묻지 않는다.
+- 대화 상세 후보함 · #/heard/talks/<번호> 상세 아래에 TalkCandidates(GET /api/talks/:id/candidates — 모든 상태, U35b CandidateBox). 출처 줄은 켜 둔다(U35b 주석의 「상세에서는 끔」 대신) · 완료 기준 「후보 줄마다 출처 대화 한 줄」, 묶음 안 대화가 여럿일 수 있어 몇 시 대화인지가 쓸모 있다. 버스 candidates.changed 가 오면 다시 읽는다.
+- core 이벤트 받기 · App 의 /api/events 연결에 heard/core-events.ts coreHandlers(command.run·meeting.suggest·meeting.accepted·meeting.ended·talk.project·candidates.changed)를 펼쳐 넣고 window "otto:core" 로 알린다(heardEvent 와 따로) · 자료(data)를 그대로 넘겨야 해서. talk.project 는 기존 bumpProjects 와 함께 부른다.
+- core 바꿈(작게) · 버스 command.run 자료에 threadId·createdAt 을 더함 · 대화 시트가 「자기 대화에서 나온 명령」만 고르고, 첫 화면이 오늘 것만 보이게. 새 칸만 더해 받는 쪽 옛 코드는 영향 없음.
+- 입력칸·대화 시트의 「오토야 …」(U29 「어느 쪽을 입력칸이 쓸지는 U44」) · 시트가 열릴 때 글이 「오토야」로 시작하면(isWakeText — core WAKE_HEAD 의 한글 꼴: 오토야·오토 야·오토아·오토님, 앞 「어」 허용) 먼저 POST /api/commands {text, via:"input", wake:true}. 읽었으면(done·undone·asked·failed·read·nothing) 대화를 만들지 않고 결과 몸(보낸 글 · 결과 줄과 「되돌리기」 · 읽기 답 · 「대화로 이어 가기」 = 빈 새 대화). unknown·agent·API 실패면 그 글을 대화로(core api/chat.ts 가 wake 턴 — 쓰기 바로 실행) · 흔한 말은 모델 없이 빠르고, 나머지도 같은 판단. 대화 안 입력창에서 「오토야 …」를 보낸 것은 규칙을 거치지 않고 그대로 대화 턴(wake) — 그 턴에서 바로 실행된 명령은 command.run(threadId = 이 대화)으로 대화 위 결과 줄(최근 5개)에 붙는다.
+- 서비스 워커 · public/push-sw.js 가 payload actions(최대 2개)를 알림 단추로 달고 data.actions 에 post 를 남긴다. notificationclick 의 event.action 이 그 동작이면 post 를 POST(credentials same-origin)로 부르고, 성공하면 창을 열지 않음 · 실패(로그인 만료·서버 안 닿음)면 알림 주소(/#/heard)를 연다 — 거기 결과 줄에서 다시 누를 수 있다. 같은 출처 /api/ 아래 주소만 부른다. 되돌림 알림(「되돌렸어요 — …」)은 core 가 따로 보낸다(U29).
+- (가설) iOS 홈 화면 앱 · iOS Safari 웹 푸시는 알림 동작 단추를 그리지 않는 것으로 안다(확인 안 함) — 그때는 본문을 누르면 들은 것 첫 화면의 명령 결과 줄로 가서 되돌린다. 실기기에서 확인할 것.
+- (열림) 「할 일로 올리기」(/api/insights/talks/:id/todos/:n — Google 할 일 승인 카드) · U27 은 「U44 가 후보함으로 바꾸면 지운다」고 했으나 대화 상세는 아직 insights-view TalkInsightDetail(모모 그대로)이 그 단추를 그린다. 이번 단위는 상세 아래에 후보함을 더하는 데까지 — 단추와 경로를 지우는 것은 대화 상세를 다시 짤 때(후보함만 남기고 지움, U14 시험 함께 고침).
+- (열림) talks-view 의 「나날로그가 열릴 때 「모모에서 온 후보」」 문구 · 모모 talk-cards 카드 상세(TalkOpenCard)에서만 쓰이고 OTTO core 에는 cards API 가 없어 그려지지 않는다 — 카드 상세를 지울 때 함께.
+
+## U36b(2026-12-08) — 계획 탭 2: 돌아보기 화면
+
+정해 둔 기본값(사용자에게 묻지 않고 정함 — advisor 검토에서 판단받는다):
+
+- 자리 · 웹 `apps/web/src/plan/{review-api.ts, review-view.tsx, review.css, review.test.tsx}`, PlanSpace 의 review 갈래가 ReviewScreen 을 연다(주소 `#/plan/review/<week|month>/<시작일>`, 시작일 없거나 모르는 층이면 week). core 는 건드리지 않음(U32 API 그대로).
+- 차례 · 한 것 → 못 한 것 → 다음 주(달) 목표 제안 → 안 닿은 짚기(OTTO 줄) → (월만) 보관 권함 → 알게 된 것 → 한두 마디 + 끝내기.
+- 못 이룬 목표 단추 · core 가 준 choices 만 보임(셀 수 없거나 이하 목표는 줄이기 없음), 권하는 것은 primary 단추 + 「권함」 글. 이어가기·내려놓기는 누르면 바로 API. 줄이기는 칸이 열리고(기본값 = 초안 shrinkTo) 「이 값으로 줄이기」를 눌러야 API(1 이상 정수, 목표보다 작아야 단추가 켜짐).
+- 고른 뒤 · 단추 대신 「고른 것: …」 글(한 번 고르면 못 바꿈 — core 409 규칙). 응답의 review 로 화면을 통째로 바꿈.
+- 알게 된 것 · 저장 단추 → save API, 저장했으면(factId 또는 decisions.learnings) 「저장했어요」.
+- 끝내기 · 한두 마디(비면 보내지 않음, trim)와 함께 finish API. 끝난 돌아보기는 단추가 막히고 「계획 보기」 링크.
+- 보관 권함 · 줄만 보임(보관은 하지 않음 — 보관은 프로젝트 방 API). 누르는 단추 없음.
+- 오늘 띠·덩어리 머리의 「돌아보기」 링크는 U35a·U36 에서 이미 같은 주소로 달려 있어 이 단위는 화면만 채움.
