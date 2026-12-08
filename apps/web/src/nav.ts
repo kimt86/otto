@@ -1,0 +1,262 @@
+// OTTO 앱 틀의 탭과 주소(순수 함수) — docs/decisions.md O-12·O-13, docs/frame.md, docs/migration.md U17.
+// 모모 nav.ts(공간 다섯 홈·코드·들은 것·기록·유튜브)를 바탕으로 다시 짰다: 탭 다섯 「오늘 · 계획 · 기록 · 작업실 · 들은 것」, 설정은 탭 밖.
+// 주소: 오늘 #/today · 계획 #/plan · 기록 #/records · 작업실 #/workshop · 들은 것 #/heard · 설정 #/settings(/<묶음>).
+// 탭 안 화면은 주소 조각(path)으로만 받는다 — 무엇을 그릴지는 뒤 단위(U35a 오늘 · U36 계획 · U37a 기록 · U40~U42b 작업실 · U43 들은 것)가 정한다.
+// 세션 주소는 U16 에서 당긴 sessions.tsx 의 꼴(#/sessions/<호스트>/<세션>(/docs/…))을 그대로 받아 작업실 탭에 둔다.
+// 모르는 주소는 오늘로. core 가 아직 내는 모모 꼴 알림 주소(#/cc… · #/g2… · #/news · #/approvals 등)는 새 자리로 옮겨 적는다(canonical).
+
+export type TabId = "today" | "plan" | "records" | "workshop" | "heard";
+/** 지금 켜진 자리(설정은 탭이 아니라 아무 탭도 켜지지 않는다) */
+export type Tab = TabId | "settings";
+
+export const TABS: { tab: TabId; label: string; hash: string }[] = [
+  { tab: "today", label: "오늘", hash: "#/today" },
+  { tab: "plan", label: "계획", hash: "#/plan" },
+  { tab: "records", label: "기록", hash: "#/records" },
+  { tab: "workshop", label: "작업실", hash: "#/workshop" },
+  { tab: "heard", label: "들은 것", hash: "#/heard" },
+];
+/** 폰 아래 탭 — 다섯 모두(더보기 단추 없음: 찾기·계정·사용량·설정은 폰 머리 「더보기」 시트) */
+export const PHONE_TABS = TABS;
+
+export const TODAY_HASH = "#/today";
+export const PLAN_HASH = "#/plan";
+export const RECORDS_HASH = "#/records";
+export const WORKSHOP_HASH = "#/workshop";
+export const HEARD_HASH = "#/heard";
+export const SETTINGS_HASH = "#/settings";
+/** 작업실 목록(프로젝트 목록 — U42b 가 채움). 작업실 탭을 다시 누르면 여기로 */
+export const WORKSHOP_LIST_HASH = "#/workshop/projects";
+export const WORKSHOP_USAGE_HASH = "#/workshop/usage";
+export const WORKSHOP_DRAFTS_HASH = "#/workshop/drafts";
+export const workshopDraftHash = (id: string) => `${WORKSHOP_DRAFTS_HASH}/${id}`;
+
+export const tabLabel = (t: TabId) => TABS.find((x) => x.tab === t)!.label;
+export const tabHash = (t: Tab) => (t === "settings" ? SETTINGS_HASH : TABS.find((x) => x.tab === t)!.hash);
+
+/** 설정 묶음 — #/settings/<id>. 묶음 안 화면은 U19 가 채운다 */
+export const SETTINGS_GROUPS = [
+  { id: "connect", label: "연결" },
+  { id: "account", label: "계정" },
+  { id: "otto", label: "OTTO" },
+  { id: "push", label: "알림" },
+  { id: "app", label: "앱" },
+  { id: "log", label: "기록" },
+] as const;
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]["id"];
+
+export type Route =
+  /** 탭 화면. path 는 탭 주소 뒤 조각(풀어 둔 것) — #/records/expense/e/3 → ["expense", "e", "3"] */
+  | { view: "tab"; tab: TabId; path: string[] }
+  /** 코드 세션(작업실 안 — 깊이 1). doc: 문서 탭(#/sessions/<호스트>/<세션>/docs(/경로)) — ""는 고른 문서 없음 */
+  | { view: "session"; host: string; sessionId: string; doc?: string }
+  /** 설정. #/settings/<묶음> 은 query 의 section 으로 */
+  | { view: "settings"; query: URLSearchParams };
+
+/** 세션 주소(대화 탭) — sessions.tsx sessionHash 와 같은 꼴 */
+export const sessionHash = (host: string, sessionId: string) => `#/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
+/** 문서 탭 주소: path 가 없으면 고른 문서 없음. 경로는 조각마다 encodeURIComponent(`/` 는 그대로) */
+export const docsHash = (host: string, sessionId: string, path = "") =>
+  `${sessionHash(host, sessionId)}/docs${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`;
+/** 탭 안 주소 — tabPathHash("records", "memo", "e", id) → #/records/memo/e/<id>(조각마다 encodeURIComponent) */
+export const tabPathHash = (tab: TabId, ...parts: string[]) => (parts.length ? `${tabHash(tab)}/${parts.map(encodeURIComponent).join("/")}` : tabHash(tab));
+
+function decodeParts(raw: string[]): string[] | null {
+  try {
+    return raw.map((s) => decodeURIComponent(s));
+  } catch {
+    return null;
+  }
+}
+
+const queryOf = (h: string) => new URLSearchParams(h.includes("?") ? h.slice(h.indexOf("?") + 1) : "");
+const withQuery = (path: string, q: URLSearchParams) => (q.toString() ? `${path}?${q}` : path);
+
+/** 모모 꼴 주소 → OTTO 자리(core 알림·옛 북마크). 앞 조각이 맞으면 그 주소 */
+const LEGACY: [RegExp, string][] = [
+  [/^#\/cc\/usage$/, WORKSHOP_USAGE_HASH],
+  [/^#\/cc\/drafts$/, WORKSHOP_DRAFTS_HASH],
+  [/^#\/cc(\/.*)?$/, WORKSHOP_LIST_HASH],
+  [/^#\/dev$/, WORKSHOP_LIST_HASH],
+  [/^#\/tasks(\/.*)?$/, WORKSHOP_LIST_HASH],
+  [/^#\/g2(\/.*)?$/, HEARD_HASH],
+  [/^#\/nanalog(\/.*)?$/, RECORDS_HASH],
+  [/^#\/(news|chat|approvals|now|memory|youtube|videos)(\/.*)?$/, TODAY_HASH],
+  [/^#\/(t|c)\/[^/]+$/, TODAY_HASH],
+];
+
+const TAB_OF_PATH = new Map(TABS.map((t) => [t.hash, t.tab]));
+
+/** 주소 → 화면. canonical: 바꿔 적을 주소(그대로면 null) */
+export function parseHash(hash: string): { route: Route; canonical: string | null } {
+  const h = hash.startsWith("#") ? hash : `#${hash}`;
+  const path = h.split("?")[0]!.replace(/\/+$/, "");
+  const q = queryOf(h);
+  const keep = (route: Route) => ({ route, canonical: null });
+  const today = { route: { view: "tab", tab: "today", path: [] } as Route, canonical: TODAY_HASH };
+
+  if (path === "#" || path === "") return today;
+
+  // 탭: #/<탭>(/조각…)
+  const head = path.match(/^#\/[a-z]+/)?.[0] ?? "";
+  const tab = TAB_OF_PATH.get(head);
+  if (tab && (path === head || path.startsWith(`${head}/`))) {
+    // 작업실 첫 자리는 목록(프로젝트) — 탭 주소 그대로 오면 목록 주소로 적는다
+    if (tab === "workshop" && path === head) return { route: { view: "tab", tab, path: ["projects"] }, canonical: WORKSHOP_LIST_HASH };
+    const parts = decodeParts(path.slice(head.length).split("/").filter(Boolean));
+    if (!parts) return { route: { view: "tab", tab, path: [] }, canonical: tabHash(tab) };
+    return keep({ view: "tab", tab, path: parts });
+  }
+
+  // 시안 전용 보기(root.tsx 가 앱 대신 그림) — 앱이 잠깐 이 주소를 봐도 주소를 바꾸지 않고 작업실 그 아티팩트로
+  const draftView = path.match(/^#\/draft-view\/([a-z0-9]{6,32})$/);
+  if (draftView) return keep({ view: "tab", tab: "workshop", path: ["drafts", draftView[1]!] });
+
+  // 세션(작업실 안)
+  const one = path.match(/^#\/sessions\/([^/]+)\/([^/]+)$/);
+  const docs = path.match(/^#\/sessions\/([^/]+)\/([^/]+)\/docs(?:\/(.+))?$/);
+  const ids = decodeParts(one ? [one[1]!, one[2]!] : docs ? [docs[1]!, docs[2]!] : []);
+  if (one && ids) return keep({ view: "session", host: ids[0]!, sessionId: ids[1]! });
+  if (docs && ids) {
+    const doc = docs[3] ? decodeParts(docs[3].split("/"))?.join("/") : "";
+    if (doc !== undefined) return keep({ view: "session", host: ids[0]!, sessionId: ids[1]!, doc });
+    // 깨진 문서 경로는 문서 탭 첫 화면으로
+    return { route: { view: "session", host: ids[0]!, sessionId: ids[1]!, doc: "" }, canonical: docsHash(ids[0]!, ids[1]!) };
+  }
+
+  if (path === SETTINGS_HASH || path.startsWith(`${SETTINGS_HASH}/`)) {
+    const asked = path.slice(`${SETTINGS_HASH}/`.length) || q.get("section");
+    const section = asked && SETTINGS_GROUPS.some((g) => g.id === asked) ? asked : null;
+    const rest = new URLSearchParams(q);
+    rest.delete("section");
+    const query = new URLSearchParams(rest);
+    if (section) query.set("section", section);
+    const canonical = withQuery(section ? `${SETTINGS_HASH}/${section}` : SETTINGS_HASH, rest);
+    return { route: { view: "settings", query }, canonical: canonical === h ? null : canonical };
+  }
+
+  // 옛 아티팩트 하나(#/cc/drafts/<id>) → 작업실 그 아티팩트
+  const oldDraft = path.match(/^#\/cc\/drafts\/([a-z0-9]{6,32})$/);
+  if (oldDraft) return { route: { view: "tab", tab: "workshop", path: ["drafts", oldDraft[1]!] }, canonical: workshopDraftHash(oldDraft[1]!) };
+  for (const [re, to] of LEGACY) if (re.test(path)) return { route: parseHash(to).route, canonical: to };
+
+  // 모르는 주소는 오늘로
+  return today;
+}
+
+/** 지금 화면이 어느 탭에 속하나(세션은 작업실, 설정은 "settings") */
+export const tabOf = (r: Route): Tab => (r.view === "tab" ? r.tab : r.view === "session" ? "workshop" : "settings");
+
+/** 설정 묶음(없으면 null) */
+export const settingsGroup = (r: Route): SettingsGroup | null => (r.view === "settings" ? ((r.query.get("section") as SettingsGroup | null) ?? null) : null);
+
+/**
+ * 화면 id — 입력칸이 대화 맥락으로 싣는 값(docs/frame.md 「지금 보는 탭·화면이 대화의 맥락」).
+ * 탭 화면은 「탭/조각/…」(오늘 첫 화면 "today", 기록 가계부 "records/expense"), 세션은 「workshop/session/<호스트>/<세션>」, 설정은 「settings(/묶음)」.
+ */
+export function screenOf(r: Route): string {
+  if (r.view === "tab") return [r.tab, ...r.path].join("/");
+  if (r.view === "session") return `workshop/session/${r.host}/${r.sessionId}${r.doc !== undefined ? "/docs" : ""}`;
+  const g = settingsGroup(r);
+  return g ? `settings/${g}` : "settings";
+}
+
+/**
+ * 깊이 1 화면: 위에 ‹ 뒤로, 폰에선 아래 탭을 숨긴다. 탭 첫 화면(조각 없음)과 작업실 목록은 깊이 0.
+ * 세션 · 설정 묶음 · 탭 안 하위 화면(기록 앱, 들은 것 대화 등)은 깊이 1.
+ */
+export const isDeep = (r: Route): boolean => {
+  if (r.view === "session") return true;
+  if (r.view === "settings") return r.query.has("section");
+  if (r.tab === "workshop") return !(r.path.length === 1 && r.path[0] === "projects");
+  return r.path.length > 0;
+};
+
+/** 깊이 1 화면의 ‹ 뒤로가 갈 곳(앞 화면 기록이 없을 때 — 알림으로 바로 열었을 때 등) */
+export const parentHash = (r: Route): string => {
+  const t = tabOf(r);
+  return t === "workshop" ? WORKSHOP_LIST_HASH : tabHash(t);
+};
+
+/** 앱을 다시 열 때 마지막 화면으로 돌아가는 시간 */
+export const LAST_SCREEN_MS = 10 * 60_000;
+
+/** 첫 화면(빈 주소·#/)으로 열렸고 10분 안에 보던 화면이 있으면 그 주소. 알림처럼 주소를 갖고 열렸으면 그대로(null) */
+export function restoreHash(current: string, saved: { hash: string; at: number } | null, now: number): string | null {
+  const blank = current === "" || current === "#" || current === "#/";
+  if (!blank || !saved || now < saved.at || now - saved.at > LAST_SCREEN_MS) return null;
+  if (!saved.hash.startsWith("#/") || saved.hash === "#/") return null;
+  return saved.hash;
+}
+
+/**
+ * 탭별 마지막 자리(모모 「이전 메뉴에서의 위치를 기억」 그대로): 탭을 오갈 때 그 탭에서 마지막으로 보던 주소로 돌아온다.
+ * 작업실 규칙(docs/decisions.md — 「작업실 탭은 마지막 화면을 열고, 한 번 더 누르면 목록」)이 이 기억 위에 선다.
+ * 이 기기 localStorage['otto.tabLast'], 설정은 탭이 아니라 기억하지 않는다.
+ */
+export type TabMemory = Partial<Record<TabId, string>>;
+export const TAB_LAST_KEY = "otto.tabLast";
+
+/** 주소가 속한 탭(설정·모르는 주소·옮겨 적는 주소는 null) */
+function tabOfHash(hash: string): TabId | null {
+  if (!hash.startsWith("#/")) return null;
+  const { route, canonical } = parseHash(hash);
+  if (canonical !== null) return null;
+  const t = tabOf(route);
+  return t === "settings" ? null : t;
+}
+
+/** 지금 주소를 그 탭의 마지막 자리로 적은 새 기억(바뀐 것이 없으면 받은 것 그대로) */
+export function rememberTab(mem: TabMemory, hash: string): TabMemory {
+  const tab = tabOfHash(hash);
+  if (!tab || mem[tab] === hash || hash.length > 600) return mem;
+  return { ...mem, [tab]: hash };
+}
+
+/**
+ * 탭 링크가 갈 주소: 다른 탭에 있으면 그 탭의 마지막 자리(없거나 그 탭 주소가 아니면 첫 화면),
+ * 이미 그 탭 안이면 첫 화면 — 작업실은 첫 화면이 목록(#/workshop/projects).
+ */
+export function tabLinkHash(tab: TabId, current: Tab, mem: TabMemory): string {
+  const root = tab === "workshop" ? WORKSHOP_LIST_HASH : tabHash(tab);
+  const last = mem[tab];
+  if (current === tab || !last || tabOfHash(last) !== tab) return root;
+  return last;
+}
+
+/** 저장된 글 → 기억(깨졌으면 빈 기억) */
+export function parseTabMemory(raw: string | null): TabMemory {
+  try {
+    const v = JSON.parse(raw ?? "{}") as Record<string, unknown>;
+    const out: TabMemory = {};
+    for (const t of TABS) if (typeof v?.[t.tab] === "string" && tabOfHash(v[t.tab] as string) === t.tab) out[t.tab] = v[t.tab] as string;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+type Store = Pick<Storage, "getItem" | "setItem">;
+const safeStore = (): Store | null => {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+/** 이 기기 탭 기억 읽기(막힌 브라우저면 빈 기억) */
+export function loadTabMemory(s: Store | null = safeStore()): TabMemory {
+  try {
+    return parseTabMemory(s?.getItem(TAB_LAST_KEY) ?? null);
+  } catch {
+    return {};
+  }
+}
+/** 이 기기 탭 기억 쓰기(막혀도 조용히) */
+export function saveTabMemory(mem: TabMemory, s: Store | null = safeStore()): void {
+  try {
+    s?.setItem(TAB_LAST_KEY, JSON.stringify(mem));
+  } catch {
+    /* 개인 정보 보호 모드 등 */
+  }
+}
