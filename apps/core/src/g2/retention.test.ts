@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { MemoryStore } from "../memory/store.ts";
+import { KEEP_MS, KEEP_SCORED_MS } from "./suggestions.ts";
 import { cutoffDay, describeReport, planRetention, retentionConfig, runRetention, type RetentionConfig } from "./retention.ts";
 
 // 2026-10-20 15:00 KST
@@ -410,9 +411,11 @@ describe("DB 자막 원문·대화 정리 요약 보관 기한(작업 #22)", () 
     expect(again.deleted.segments).toBe(0);
   });
 
-  it("기본값: 자막(파일·DB)·요약 30일, 지우기 꺼짐 (힌트 기록 기한 KEEP_MS 시험은 suggestions 가 생기는 U13 에서)", () => {
+  it("기본값: 자막(파일·DB)·요약 30일, 지우기 꺼짐 — 힌트 기록 기한은 점수 없음·점수 매김 모두 30일(모모 2026-10-26 7일 → 30일)", () => {
     const c = retentionConfig({});
     expect(c).toEqual({ audioDays: 7, transcriptDays: 30, delete: false });
+    expect(KEEP_MS).toBe(30 * DAY);
+    expect(KEEP_SCORED_MS).toBe(30 * DAY);
   });
 
   it("DB 를 안 넘기면 DB 칸은 null(파일만)", () => {

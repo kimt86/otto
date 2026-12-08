@@ -186,3 +186,11 @@
 - retention.test 의 힌트 기록 기한(KEEP_MS·KEEP_SCORED_MS, suggestions 의존) 단언 둘은 빼고 U13 에서 되돌림. 나머지 시험은 그대로.
 - recap.test 는 g2/service 를 import 하므로 U14b 로 남김(순수 RecapTeller 시험도 같은 파일이라 같이). live-notes 는 모모 NOTES 24행대로 기본 끔(kv g2.liveNotes)을 그대로 이어받음 — 켜는 화면은 U14b 이후.
 - 시험에서 모모 자료 이름(kv momo.working·createdBy momo)은 그대로 둠(이어받기 때문). 시험 임시 폴더 이름만 otto-*.
+
+## U13(2026-12-08)
+- 부르는 말 · hint-command 의 부름을 「오토(야·아·님)」·オート·オトヤ·otto ya 로 바꾸고 「모모」는 부름으로 안 침. commandLike 는 {wake, startsWithWake} 를 돌려줌(startsWithWake = 문장 맨 앞, 「어」 군말 하나까지 허용) — O-14 의 「오토야」 예외(쓰기 바로 실행)는 U29 가 startsWithWake 로 갈림. 「오토바이」는 뒤에 한글이 붙어 부름이 아님.
+- 부탁 끝맺음 넣기 · 「넣어·추가해·등록해·예약해·잡아 줘」를 REQUEST_END 에 추가(「내일 3시 치과 넣어」가 부름 없이도 wake=false 로 감지되도록). 감지된 쓰기는 확인 카드 경로 그대로.
+- 이름 바꾼 곳 · hint-command deps.momo → deps.otto, 가르기 JSON to_momo → to_otto, 힌트 장면 키 momo → otto(옛 「momo」는 이어받은 DB 읽기용으로 PRIORITY_SCENES·SCENE_HEAD 에 남김), 머리글 「오토」. U14 의 브리지 파일은 g2/otto-bridge.ts 로 부를 것.
+- heard/day-view.ts · glance.ts 의 묶음(groupTalks·TalkSummarizer·GROUP_GAP_MS·TALK_WINDOW_MS·TALKS_SHOWN·요약 상태 상수)과 kstDate(re-export)·GlanceTalk 만 뗌. 한눈에 일정·GlanceService·today 는 U35a. 시험은 모모 glance.test 의 묶음·요약 캐시·묻는 글 시험을 GlanceService 없이 옮김(heard/day-view.test.ts).
+- 모모 talk-insights 는 따로 시험 파일이 없어 「해당분」은 glance.test 의 묻는 글·답 읽기 시험(day-view.test 로 옮김). retention.test 의 KEEP_MS·KEEP_SCORED_MS 단언을 되돌리고 closure-u12 의 허용 목록에 ./suggestions.ts 추가.
+- 닫힘 시험 · heard/u13-closure.test.ts 가 옮긴 파일에 glance·today·hud·service import 가 없음을 확인.
