@@ -41,10 +41,27 @@ export function sameOriginWrites(allowed: string[], allowLocal: boolean): Middle
   };
 }
 
+/** 요청 줄 경로(쿼리 앞)에 . 또는 .. 조각이 있나(%2e·%2E 인코딩도). 해석 못 하는 % 는 그대로 둔다 */
+export function hasDotSegment(target: string): boolean {
+  const p = target.split(/[?#]/, 1)[0]!;
+  return p.split("/").some((seg) => {
+    const s = seg.replace(/%2e/gi, ".");
+    return s === "." || s === "..";
+  });
+}
+
 export function createWebApp(deps?: WebDeps): Hono {
   const app = new Hono();
   app.get("/healthz", (c) => c.json({ ok: true, listener: "web" }));
   if (!deps) return app;
+
+  // 경로 탈출 막기(U24 사진 읽기 API): 요청 줄의 날 경로에 . · .. 조각(%2e 인코딩 포함)이 있으면 400.
+  // node 서버는 라우팅 전에 URL 해석으로 /api/photos/../../etc 를 /etc 로 접어 버려 경로마다의 검사에 닿지 않는다 — 접기 전 날 경로를 여기서 본다.
+  app.use("*", async (c, next) => {
+    const raw = (c.env as { incoming?: { url?: string } } | undefined)?.incoming?.url;
+    if (raw && hasDotSegment(raw)) return c.json({ error: "bad_path", message: "경로에 . 이나 .. 조각을 쓸 수 없어요" }, 400);
+    return next();
+  });
 
   // 느린 요청 기록(2026-10-19: 웹 설정 화면이 수십 초 비던 것 — 어디서 멈추는지). /api/events(SSE)는 원래 길다
   app.use("/api/*", async (c, next) => {

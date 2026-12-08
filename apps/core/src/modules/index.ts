@@ -8,9 +8,11 @@ import { baseModule } from "./base.ts";
 import { ccModule } from "./cc.ts";
 import { googleModule } from "./google.ts";
 import { projectsModule } from "./projects.ts";
+import { photosModule } from "./photos.ts";
 import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
+import { vaultModule } from "./vault.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -32,4 +34,8 @@ export const MODULES: OttoModule[] = [
   talksModule,
   // 기록 core 1(U22) — 가계부·일기·캘린더·식사·독서·여행·메모 저장소·레지스트리·/api/records. 기록 앱을 더하는 모듈(U23·U25)은 이 뒤에
   recordsModule,
+  // 기록 core 3(U24) — 비밀 보관함(암호문만, 열쇠 Keychain otto-vault-key)·도구 묶음 vault. records(한 줄)·agent(도구) 뒤
+  vaultModule,
+  // 기록 core 3(U24) — 사진 data/photos·rec_photos·/api/photos. 기록에 붙이기가 records 서비스를 쓰므로 records 뒤
+  photosModule,
 ];
