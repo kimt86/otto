@@ -1324,8 +1324,8 @@ O-02 와 어긋나던 빠짐(U38 「옮기지 않은 것 — 그래프」, U39 �
 - 브리핑 「바로 한 번」·띠 미리 보기 · 같은 BriefingService 재료라 함께 바뀜. 오늘 탭 「오늘 일정」 결과는 그대로(기존 시험 통과 — 펼침 함수만 옮김).
 
 ### 남은 것(이 단위 밖)
-- 안경 HUD 다음 일정(g2/hud.ts HudService events, modules/g2.ts) · 아직 Google 만. 한 줄로 바꿀 수 없어 그대로 둠: HUD 는 g2 모듈 setup 에서 google 이 있을 때만 events 입구를 만들고(records 모듈보다 먼저 등록됨 — 부를 때 찾기로 바꿔야 함), 8일 창(calendarEventsUntil)이라 recordItemsIn 으로 펼치고, Google 실패 때 기록만 남기는 규칙을 preEventSource 처럼 다시 짜야 한다. 추천 기본값: 다음 단위에서 HudService events 를 「Google(실패 시 기록만) + recordItemsIn(services, a, b)」 로(안경 화면 배치는 그대로, 고르기는 calendar-pick pickNextEvent 그대로).
-- 안경 「오토야」 답의 일정 줄(modules/g2.ts eventLines — HUD 받아 둔 일정을 씀)도 HUD 를 바꾸면 함께 따라온다.
+- (닫음 — H1-2, docs/open-items/H1-2.md) 안경 HUD 다음 일정(g2/hud.ts HudService events, modules/g2.ts) · 아직 Google 만. 한 줄로 바꿀 수 없어 그대로 둠: HUD 는 g2 모듈 setup 에서 google 이 있을 때만 events 입구를 만들고(records 모듈보다 먼저 등록됨 — 부를 때 찾기로 바꿔야 함), 8일 창(calendarEventsUntil)이라 recordItemsIn 으로 펼치고, Google 실패 때 기록만 남기는 규칙을 preEventSource 처럼 다시 짜야 한다. 추천 기본값: 다음 단위에서 HudService events 를 「Google(실패 시 기록만) + recordItemsIn(services, a, b)」 로(안경 화면 배치는 그대로, 고르기는 calendar-pick pickNextEvent 그대로).
+- (닫음 — H1-2) 안경 「오토야」 답의 일정 줄(modules/g2.ts eventLines — HUD 받아 둔 일정을 씀)도 HUD 를 바꾸면 함께 따라온다.
 
 ## G2-2(2026-12-08) — 직접 만드는 앱의 나머지 보기(통계·잔디·체크리스트·칸반·카드·목록) 되살림
 
