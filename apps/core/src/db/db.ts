@@ -1095,6 +1095,26 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX notifications_day ON notifications(day, kind);
   CREATE UNIQUE INDEX notifications_ref ON notifications(ref) WHERE ref IS NOT NULL;
   `,
+  // v35 — 아침 브리핑·저녁 정리(U31, rhythm/briefing.ts, docs/migration.md §3). 그날(kind, date) 한 줄 — 다시 쓰면 덮어쓴다.
+  //   body_md: OTTO(코치 자리) 글, suggestions_json: 아침 오늘 할 일 제안 [{title, goalId, todoId}](누르면 todoId 가 찬다 — 저절로 넣지 않음),
+  //   material_json: 글을 쓴 재료(일정·할 일·주 목표·내 차례 / 닿은·안 닿은 일·남은 후보·기록 빈 곳·미뤄진 권유·돌아보기 자리),
+  //   by: model(코치 턴) · rules(모델 없이 — 모델 실패·시각 전 미리 보기). final 1: 정한 시각에 낸 것(0 은 띠 미리 보기 — 잠깐마다 다시 만듦).
+  // 되돌리기: DROP TABLE briefings; PRAGMA user_version = 34;
+  `
+  CREATE TABLE briefings (
+    id               INTEGER PRIMARY KEY,
+    kind             TEXT NOT NULL CHECK (kind IN ('morning', 'evening')),
+    date             TEXT NOT NULL,
+    body_md          TEXT NOT NULL DEFAULT '',
+    suggestions_json TEXT NOT NULL DEFAULT '[]',
+    material_json    TEXT NOT NULL DEFAULT '{}',
+    by               TEXT NOT NULL DEFAULT 'rules' CHECK (by IN ('model', 'rules')),
+    final            INTEGER NOT NULL DEFAULT 0,
+    created_at       TEXT NOT NULL,
+    updated_at       TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX briefings_day ON briefings(kind, date);
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

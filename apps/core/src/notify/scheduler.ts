@@ -78,7 +78,7 @@ export class RhythmScheduler {
   async fire(kind: RhythmKind, day: string): Promise<void> {
     let draft;
     try {
-      draft = await this.provider.draft(kind, day);
+      draft = this.provider.compose ? await this.provider.compose(kind, day) : await this.provider.draft(kind, day);
     } catch (e) {
       this.log(`${TITLE[kind]} 초안 실패: ${e instanceof Error ? e.message : String(e)}`);
       draft = null;

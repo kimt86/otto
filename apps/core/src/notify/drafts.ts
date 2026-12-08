@@ -9,11 +9,18 @@ export interface RhythmDraft {
   body: string;
   /** 띠에 줄로 보일 것(예: 오늘 할 일 제안) */
   items?: string[];
+  /** 브리핑·정리 전체(U31 — 재료·제안 번호·닿은/안 닿은 일·후보·빈 곳·돌아보기 자리). 띠 화면(U35a)이 읽는다 */
+  briefing?: unknown;
 }
 
 export interface DraftProvider {
   /** 그 날짜의 초안. 낼 것이 없으면 null(예: 늦어지는 목표가 없는 주 중반 점검) */
   draft(kind: RhythmKind, day: string): RhythmDraft | null | Promise<RhythmDraft | null>;
+  /**
+   * 정한 시각에 낼 때(스케줄러 fire)만 부른다 — 모델(코치 턴)을 써서 그날 글을 확정한다(U31). 없으면 draft 를 쓴다.
+   * 띠 API 는 draft 만 부른다(볼 때마다 모델을 부르지 않게).
+   */
+  compose?(kind: RhythmKind, day: string): RhythmDraft | null | Promise<RhythmDraft | null>;
 }
 
 export interface TodoReadPort {

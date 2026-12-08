@@ -34,6 +34,7 @@ export function createPlanModule(): OttoModule {
       const store = new PlanStore({
         repo: ctx.repo,
         bus: ctx.bus,
+        now: ctx.now,
         records: () => services.get("records"),
         countPosts: () => {
           const v = services.get("videos");

@@ -54,6 +54,11 @@ export interface SendOptions {
   blocks?: readonly UserBlock[];
   /** 대화 시트를 연 탭·화면 */
   view?: ViewContext | null;
+  /**
+   * false 면 otto.report 에 push:false — 알림 엔진이 이 보고로 알림을 만들지 않는다(대화에만).
+   * 브리핑·정리(U31)는 리듬 스케줄러가 제 알림(rhythm:<종류>:<날짜>)을 따로 내므로 두 번 울리지 않게.
+   */
+  push?: boolean;
 }
 
 /** 하위 프로세스(Claude Code) 환경. `env` 옵션은 process.env 를 통째로 대체하므로 필요한 것만 명시한다. */
@@ -216,6 +221,7 @@ export class AgentRuntime {
           preview: msg.content.replace(/\s+/g, " ").slice(0, 180),
           ...(seat === "briefing" ? { briefing: true } : {}),
           ...(seat ? { coach: seat } : {}),
+          ...(opts.push === false ? { push: false } : {}),
         });
     });
     return turn;
