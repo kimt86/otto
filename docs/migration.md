@@ -51,62 +51,70 @@
 
 자리: 오늘·계획·기록·작업실·들은 것·공통. 방식: 복사(이름만 바꿈) / 다시 짜기(모양·자리를 새 틀에 맞춤) / 새로 / 안 옮김.
 
-| 모모 모듈 | 새 자리 | 방식 | 크기(소스 줄·시험 수) | 관련 함정(모모 NOTES) | 단위 |
-|---|---|---|---|---|---|
-| core 바탕: db·repo·events·secrets·config | 공통 | 복사(마이그레이션 1~26 글자 그대로) | 2,553·0 | 35행 운영 DB 는 WAL — `.backup`, `immutable=1` 로 열기 | U02 |
-| core 서버: apps.ts 리스너·main·auth·approvals·policy·push·public·api events/approvals(api/tokens 는 토큰 사용량 API — U10) | 공통 | 복사 | 2,295·44 | 13행 확인 후 실행·감사 로그, 37행 /api 는 Access JWT 필요, 36행 jose 열쇠 캐시 | U03 |
-| 에이전트·대화·기억(agent/·memory/·momo/line·consolidate·attachments·failed-turn·api chat/threads/memory/momo) | 공통(대화 시트) | 복사 + 성격 다시 짜기 | 2,906·89 | 45행 Agent SDK `tools: []`·`settingSources: []`·401 을 success 로 줌, 18행 구독 토큰 | U04 |
-| 소식·브리핑(momo/reporter·briefing) | 오늘 띠·알림 | 다시 짜기 | 438·23 | 28행 첫 토큰 기준값 | U30·U31 |
-| Google(core google/connector·connectors/google·api/google·calendar-pick) | 공통 | 복사(나날로그 대리는 안 옮김) | 3,924·103 | 46행 Calendar 는 시작 순 — 받기 개수가 작으면 종일 일정이 칸을 채움 | U05 |
-| 나날로그 core(momo/nanalog-*·google/nanalog*·api/nanalog*) | 기록 | 안 옮김 → 기록 원본 OTTO DB(U22~U24)·한 줄 갈라 넣기(U28)·가져오기(U47)로 대체 | 1,573·62 | 21행 시트 형식 코드는 nanalog-sync 로만 | U28·U47·U47b |
-| 오늘·한눈에·프로젝트(today·glance·projects·api) | 오늘·작업실 | 다시 짜기 | 1,130·60 | 36행 /api/today 는 받아 둔 값 먼저(Slot) | U14(heard/day-view 로 뗀 함수)·U20·U35a |
-| shared cc-*·relay 규약·redact·workspace | 공통 | 복사 | 3,106·135 | 38행 zod 는 모르는 칸을 조용히 버림 — 새 칸은 hello caps 로 | U06 |
-| connectors/claude-code(권한 정책·세션 상태) | 작업실 | 복사 | 481·33 | 17행 자동 허용은 읽기·시험 명령만, 42행 hook 동작 | U06 |
-| relay 전체 | 작업실 | 복사(이름·폴더 `~/.otto-relay`) | 6,172·265 | 14행 relay 는 localhost hook + 아웃바운드, 33행 HERDR_PANE_ID 물려받기, 40행 SSH 안 Keychain, 41·42·43·44행 herdr·hook·폴더 신뢰·/model | U07(옛 U07·U08 합침 — main 이 처리기 13개를 import) |
-| core cc 1(hub·service — live·trust·redo·docs·memo·notes 는 service 안 —·route·reply·decisions·tools·shell·credits·summary·assist·opencode·opencode-handoff·tokens·api cc·cc-notes·cc-opencode — 프로젝트 도구는 U20) | 작업실 | 복사 | 4,853·194 | 41·42행 Stop 만 믿기, 13행 세션 띄우기는 승인 카드 | U09 |
-| core cc 2(sub-usage·accounts·account-auto·account-limit·cc-to-opencode·api usage·tokens — cc/tokens·api cc-opencode 는 U09) | 작업실·설정 | 복사 | 2,151·86 | 19행 계정 자동 전환 규칙, 22행 opencode, 46행 resets_at 흔들림 | U10 |
-| g2 소리·받아쓰기·번역(stream·sound·silero·vadshadow·soniox·sonioxline·captions(whisper 서버)·filter·languages·translate·translations·qwen·dictate + rolling·segmenter) | 들은 것 | 복사 | 3,164·122 | 20행 Soniox·언어 힌트, 29행 소리 거르기 1.6배·500, 50행 Soniox 끊김·Silero 굳음 | U11 |
-| g2 서비스·대화 묶음·보관(service·conversations·leave·retention·rolling·segmenter·live-feed·live-notes·recap) | 들은 것 | 복사 | 3,925·103 | 46행 pcm 이어 쓰기 시각 밀림, 24행 실시간 회의 모드는 안 내보냄 | U11(rolling·segmenter)·U12(conversations·retention·live-notes·recap)·U13(live-feed)·U14(leave)·U14b(service — one/web/external-mic 포함·api g2·/g2/stream·짝 맺기·recap 시험) |
-| g2 힌트·명령·제안(hint-*·suggestions·curious·relevance·reply-phrases·deadline) | 들은 것 | 복사 | 3,674·172 | 50행 화자 번호 모름 — 상대의 「내가 할게」가 할 일로 남음 | U13(+ 먼저 talk-insights·g2/schedule·heard/day-view 를 당김) |
-| g2 HUD·일정·장소·노래·목소리·상황·momo-bridge·listen-tools | 들은 것·안경 | 복사 | 1,900·76 | 47·49행 G2 SDK 한계·15초 끊김 | U13(schedule)·U14·U14b(situation·voices 시험) |
-| 대화 정리·카드(talk-cards·talk-insights·talk-auto·insights·api talks/insights) | 들은 것 → 후보함 | 복사 후 다시 짜기(카드 → 후보함) | 2,001·70 | 50행 화자 문제 | U13(talk-insights)·U14(talk-auto·insights)·U27(talk-cards → 후보함) |
-| G2 플러그인(apps/g2) + shared g2-draw/layout/edit·mulaw | 안경 | 복사(서버 주소만 otto-api) | 5,099·202 | 47·48·49행 플러그인 배포·그림 칸 4개·글 호출 하나 | U06(shared g2-draw/layout/edit·mulaw — core g2 가 씀)·U15(apps/g2) |
-| apps/asr(qwen_server.py) | 들은 것 | 복사 | 파이썬 1파일(시험 없음) | 20행 효과 없던 시도 | U11 |
-| 영상 글(videos/·api videos) | 기록 「영상 글」 | 복사 | 1,390·24 | — | U25·U38 |
-| Aside 맡긴 일(tasks/) | 작업실(프로젝트에 묶음) | 복사 + 프로젝트 묶기 | 1,726·35 | 25행 aside exec·inspect 폴링·동시 4개 | U34 |
-| MCP(mcp/·api mcp) | 공통(machine /mcp) | 복사 | 942·15 | — | U45 |
-| 시안 게시판(drafts·draft-previews·scripts/draft.mjs) | 작업실(프로젝트 방 「문서」 띠) | 복사 | 513·19 | — | U40 |
-| Google 할 일 경로(api/today.ts 의 GET /tasks) | 오늘(할 일) | 안 옮김 → OTTO 할 일(U21), 한 번 가져오기(U48). 모모 api/tasks.ts 는 Google 할 일이 아니라 맡긴 일(Aside) API(/api/aside/*)라 U34 에서 api/aside.ts 로 옮긴다 | today.ts 안 | — | U21·U48·U34 |
-| 웹 바탕(main.tsx·ui·api·events·version·sounds·swipe·link-text·markdown·code-block·marks·badges·conn-dot·fold·ring-mark 등) | 공통 | 복사 | 4,248·106 | 36행 서비스 워커 옛 화면·?fresh=, 13행 link-text 규칙 | U16(+ 뒤 단위가 import 하는 잎 — prompt-file·prompt-image·hints·drafts·sessions·usage·home·todo-model·phone-mic) |
-| 웹 앱 틀(App·root·rail·tabbar·side-nav(+css)·phone-more(+css)·nav·palette·frame) | 공통(5탭) | 다시 짜기 | 2,909·83 | 23행 화면 규칙(아이콘 줄 상자 없음 등) | U17(+ side-width·draft-window·account-menu·accounts·path-links) |
-| 웹 대화·승인(momo-chat·attach·mo-parts·chat-parts·threads·side-conversation·approvals·trust-card·dictate·momo-screens.css) | 공통(대화 시트) | 복사 + 시트로 다시 놓기 | 3,181·56 | 13행 승인 카드 글의 링크 규칙 | U18 |
-| 웹 홈(home-*·today-model·glance) | 오늘 | 다시 짜기 | 1,889·42 | 23행 홈 = 첫 문장·답할 것 줄 | U35a·U35b |
-| 웹 설정·기억·소식·계정·사용량·insights-view | 공통(설정) | 복사 | 4,426·85 | 19행 사용량 화면 | U19·U41b(news-feed·news-waiting·insights-view) |
-| 웹 cc-screen + sessions·session-*·new-session·shell-*·prompt-*·hints | 작업실 | 복사 | 13,003·318 (+CSS 6,145) | 23행 세션 목록 규칙, 34행 운영 폴더에서 시험 빌드 금지 | U16·U17(앞 단위가 import 하는 잎을 당김)·U40(잎·탭)·U41(세션 화면 조립) |
-| 웹 들은 것(g2-*·talk*·phone-mic·live-toasts) | 들은 것 | 복사 + 첫 화면 다시 짜기 | 4,163·81 | 50행 폰 마이크 FrameQueue 3분 | U43·U44 |
-| 웹 나날로그 lib(시트·문서 형식) | 기록 | 안 옮김(앱 화면 쪽은 OTTO API). 가져오기 스크립트가 읽는 부분만 복사 | 6,101·203 | 21행 | U47·U47b |
-| 웹 나날로그 앱 화면(가계부·운동·직접 만드는 앱·캘린더·일기·보관함·식사·독서·여행·할 일) | 기록 | 다시 짜기(데이터 층을 OTTO API 로, 할 일 앱은 뺌) | 6,467·118 | — | U37b·U38·U39 |
-| 웹 나날로그 공간·공용(space·kit·editor·viewer·record-*·nanalog-view) | 기록 | 다시 짜기 | 4,548·52 | — | U37a |
-| 웹 영상 글 | 기록 「영상 글」 | 복사 | 716·8 | — | U38 |
-| 웹 Aside 맡긴 일 | 작업실 | 복사 + 프로젝트 묶기 | 1,223·18 | 25행 | U34 |
-| 웹 시안 | 작업실 | 복사 | 146·13 | — | U16(drafts.ts)·U17(drafts.tsx·draft-window·draft-view)·U40 |
-| scripts(check-secrets·run-core·run-relay·claude-token·opencode-serve·cc-to-opencode·draft·launchd 템플릿) | 공통 | 복사(otto 이름) — nanalog-sync 는 안 옮김(O-16), launchd install*.sh(launchctl 직접 부름)도 안 옮김 | — | 39행 check-secrets 한글 이름 | U01·U03·U07·U10·U40 |
-| config(policy.yaml·cc-policy.yaml·accounts.json) | 공통 | 복사 | — | 13행 auto_approve 비움 | U03·U10 |
-| org_* 표(팀장 체계, 코드 없음) | — | 표만 남김(마이그레이션 9 그대로) | 0 | — | U02 |
+| 모모 모듈 | 새 자리 | 방식 | 크기(소스 줄·시험 수) | 관련 함정(모모 NOTES) | 단위 | 결과(U49 확인) |
+|---|---|---|---|---|---|---|
+| core 바탕: db·repo·events·secrets·config | 공통 | 복사(마이그레이션 1~26 글자 그대로) | 2,553·0 | 35행 운영 DB 는 WAL — `.backup`, `immutable=1` 로 열기 | U02 | ✓ 옮김 — db/db.ts(1~26 = 모모 고정본 시험)·repo·events·secrets·config |
+| core 서버: apps.ts 리스너·main·auth·approvals·policy·push·public·api events/approvals(api/tokens 는 토큰 사용량 API — U10) | 공통 | 복사 | 2,295·44 | 13행 확인 후 실행·감사 로그, 37행 /api 는 Access JWT 필요, 36행 jose 열쇠 캐시 | U03 | ✓ 옮김 — apps.ts·main.ts(모듈 등록)·auth·approvals·policy·push·public·api/events·approvals |
+| 에이전트·대화·기억(agent/·memory/·momo/line·consolidate·attachments·failed-turn·api chat/threads/memory/momo) | 공통(대화 시트) | 복사 + 성격 다시 짜기 | 2,906·89 | 45행 Agent SDK `tools: []`·`settingSources: []`·401 을 success 로 줌, 18행 구독 토큰 | U04 | ✓ 옮김 — agent/·memory/·otto/line·consolidate·attachments·failed-turn·api/chat·memory·otto |
+| 소식·브리핑(momo/reporter·briefing) | 오늘 띠·알림 | 다시 짜기 | 438·23 | 28행 첫 토큰 기준값 | U30·U31 | ✓ 다시 짬 — rhythm/briefing.ts·notify/engine.ts·api/briefings(모모 파일은 §2.1) |
+| Google(core google/connector·connectors/google·api/google·calendar-pick) | 공통 | 복사(나날로그 대리는 안 옮김) | 3,924·103 | 46행 Calendar 는 시작 순 — 받기 개수가 작으면 종일 일정이 칸을 채움 | U05 | ✓ 옮김 — google/·connectors/google·api/google·calendar-pick |
+| 나날로그 core(momo/nanalog-*·google/nanalog*·api/nanalog*) | 기록 | 안 옮김 → 기록 원본 OTTO DB(U22~U24)·한 줄 갈라 넣기(U28)·가져오기(U47)로 대체 | 1,573·62 | 21행 시트 형식 코드는 nanalog-sync 로만 | U28·U47·U47b | ✓ 안 옮김(§2.1) — 대체: core records/·api/record-lines(한 줄)·import-google-records(가져오기) |
+| 오늘·한눈에·프로젝트(today·glance·projects·api) | 오늘·작업실 | 다시 짜기 | 1,130·60 | 36행 /api/today 는 받아 둔 값 먼저(Slot) | U14(heard/day-view 로 뗀 함수)·U20·U35a | ✓ 다시 짬 — today/service·api/today·heard/day-view·projects/(모모 today·glance 는 §2.1) |
+| shared cc-*·relay 규약·redact·workspace | 공통 | 복사 | 3,106·135 | 38행 zod 는 모르는 칸을 조용히 버림 — 새 칸은 hello caps 로 | U06 | ✓ 옮김 — packages/shared(relay·redact·workspace·cc-*) |
+| connectors/claude-code(권한 정책·세션 상태) | 작업실 | 복사 | 481·33 | 17행 자동 허용은 읽기·시험 명령만, 42행 hook 동작 | U06 | ✓ 옮김 — connectors/claude-code |
+| relay 전체 | 작업실 | 복사(이름·폴더 `~/.otto-relay`) | 6,172·265 | 14행 relay 는 localhost hook + 아웃바운드, 33행 HERDR_PANE_ID 물려받기, 40행 SSH 안 Keychain, 41·42·43·44행 herdr·hook·폴더 신뢰·/model | U07(옛 U07·U08 합침 — main 이 처리기 13개를 import) | ✓ 옮김 — apps/relay(~/.otto-relay·8802·hook 8810) |
+| core cc 1(hub·service — live·trust·redo·docs·memo·notes 는 service 안 —·route·reply·decisions·tools·shell·credits·summary·assist·opencode·opencode-handoff·tokens·api cc·cc-notes·cc-opencode — 프로젝트 도구는 U20) | 작업실 | 복사 | 4,853·194 | 41·42행 Stop 만 믿기, 13행 세션 띄우기는 승인 카드 | U09 | ✓ 옮김 — cc/hub·service·route·opencode·api/cc·cc-notes·cc-opencode |
+| core cc 2(sub-usage·accounts·account-auto·account-limit·cc-to-opencode·api usage·tokens — cc/tokens·api cc-opencode 는 U09) | 작업실·설정 | 복사 | 2,151·86 | 19행 계정 자동 전환 규칙, 22행 opencode, 46행 resets_at 흔들림 | U10 | ✓ 옮김 — accounts·account-auto·account-limit·api/usage·tokens·cc-to-opencode |
+| g2 소리·받아쓰기·번역(stream·sound·silero·vadshadow·soniox·sonioxline·captions(whisper 서버)·filter·languages·translate·translations·qwen·dictate + rolling·segmenter) | 들은 것 | 복사 | 3,164·122 | 20행 Soniox·언어 힌트, 29행 소리 거르기 1.6배·500, 50행 Soniox 끊김·Silero 굳음 | U11 | ✓ 옮김 — g2/stream·sound·silero·soniox·translate·rolling·segmenter·dictate |
+| g2 서비스·대화 묶음·보관(service·conversations·leave·retention·rolling·segmenter·live-feed·live-notes·recap) | 들은 것 | 복사 | 3,925·103 | 46행 pcm 이어 쓰기 시각 밀림, 24행 실시간 회의 모드는 안 내보냄 | U11(rolling·segmenter)·U12(conversations·retention·live-notes·recap)·U13(live-feed)·U14(leave)·U14b(service — one/web/external-mic 포함·api g2·/g2/stream·짝 맺기·recap 시험) | ✓ 옮김 — g2/service·conversations·retention·live-feed·live-notes·recap·leave |
+| g2 힌트·명령·제안(hint-*·suggestions·curious·relevance·reply-phrases·deadline) | 들은 것 | 복사 | 3,674·172 | 50행 화자 번호 모름 — 상대의 「내가 할게」가 할 일로 남음 | U13(+ 먼저 talk-insights·g2/schedule·heard/day-view 를 당김) | ✓ 옮김 — g2/hint-*·suggestions·curious-rules·relevance·reply-phrases·deadline |
+| g2 HUD·일정·장소·노래·목소리·상황·momo-bridge·listen-tools | 들은 것·안경 | 복사 | 1,900·76 | 47·49행 G2 SDK 한계·15초 끊김 | U13(schedule)·U14·U14b(situation·voices 시험) | ✓ 옮김 — g2/hud·schedule·places·song·voices·situation·otto-bridge·agent/listen-tools |
+| 대화 정리·카드(talk-cards·talk-insights·talk-auto·insights·api talks/insights) | 들은 것 → 후보함 | 복사 후 다시 짜기(카드 → 후보함) | 2,001·70 | 50행 화자 문제 | U13(talk-insights)·U14(talk-auto·insights)·U27(talk-cards → 후보함) | ✓ 옮김(talk-cards 는 §2.1 → 후보함 candidates/) — talk-insights·talk-auto·insights·api/insights |
+| G2 플러그인(apps/g2) + shared g2-draw/layout/edit·mulaw | 안경 | 복사(서버 주소만 otto-api) | 5,099·202 | 47·48·49행 플러그인 배포·그림 칸 4개·글 호출 하나 | U06(shared g2-draw/layout/edit·mulaw — core g2 가 씀)·U15(apps/g2) | ✓ 옮김 — apps/g2(app.akadia.otto, wss://otto-api…)·shared g2-draw·layout·mulaw |
+| apps/asr(qwen_server.py) | 들은 것 | 복사 | 파이썬 1파일(시험 없음) | 20행 효과 없던 시도 | U11 | ✓ 옮김 — apps/asr/qwen_server.py |
+| 영상 글(videos/·api videos) | 기록 「영상 글」 | 복사 | 1,390·24 | — | U25·U38 | ✓ 옮김 — videos/·api/videos |
+| Aside 맡긴 일(tasks/) | 작업실(프로젝트에 묶음) | 복사 + 프로젝트 묶기 | 1,726·35 | 25행 aside exec·inspect 폴링·동시 4개 | U34 | ✓ 옮김 — tasks/·api/aside.ts(모모 api/tasks.ts — 이름 바꿈 표) |
+| MCP(mcp/·api mcp) | 공통(machine /mcp) | 복사 | 942·15 | — | U45 | ✓ 옮김 — mcp/server·otto-tools·api/mcp |
+| 시안 게시판(drafts·draft-previews·scripts/draft.mjs) | 작업실(프로젝트 방 「문서」 띠) | 복사 | 513·19 | — | U40 | ✓ 옮김 — drafts·draft-previews·api/drafts·scripts/draft.mjs |
+| Google 할 일 경로(api/today.ts 의 GET /tasks) | 오늘(할 일) | 안 옮김 → OTTO 할 일(U21), 한 번 가져오기(U48). 모모 api/tasks.ts 는 Google 할 일이 아니라 맡긴 일(Aside) API(/api/aside/*)라 U34 에서 api/aside.ts 로 옮긴다 | today.ts 안 | — | U21·U48·U34 | ✓ 안 옮김 — 대체: todos/·api/todos(OTTO 할 일)·import-tasks(한 번 가져오기) |
+| 웹 바탕(main.tsx·ui·api·events·version·sounds·swipe·link-text·markdown·code-block·marks·badges·conn-dot·fold·ring-mark 등) | 공통 | 복사 | 4,248·106 | 36행 서비스 워커 옛 화면·?fresh=, 13행 link-text 규칙 | U16(+ 뒤 단위가 import 하는 잎 — prompt-file·prompt-image·hints·drafts·sessions·usage·home·todo-model·phone-mic) | ✓ 옮김 — web main·ui/·api·events·version·sounds·swipe·link-text·code-block·marks·badges·conn-dot·fold·ring-mark |
+| 웹 앱 틀(App·root·rail·tabbar·side-nav(+css)·phone-more(+css)·nav·palette·frame) | 공통(5탭) | 다시 짜기 | 2,909·83 | 23행 화면 규칙(아이콘 줄 상자 없음 등) | U17(+ side-width·draft-window·account-menu·accounts·path-links) | ✓ 다시 짬(5탭) — App·root·rail·tabbar·side-nav·phone-more·nav·palette |
+| 웹 대화·승인(momo-chat·attach·mo-parts·chat-parts·threads·side-conversation·approvals·trust-card·dictate·momo-screens.css) | 공통(대화 시트) | 복사 + 시트로 다시 놓기 | 3,181·56 | 13행 승인 카드 글의 링크 규칙 | U18 | ✓ 옮김(이름 otto-*) — otto-chat·otto-attach·mo-parts·chat-parts·threads·side-conversation·approvals·dictate·chat-sheet |
+| 웹 홈(home-*·today-model·glance) | 오늘 | 다시 짜기 | 1,889·42 | 23행 홈 = 첫 문장·답할 것 줄 | U35a·U35b | ✓ 다시 짬 — today/(today-view·today-model·todo-view), 모모 home-*·glance 는 §2.1 |
+| 웹 설정·기억·소식·계정·사용량·insights-view | 공통(설정) | 복사 | 4,426·85 | 19행 사용량 화면 | U19·U41b(news-feed·news-waiting·insights-view) | ✓ 옮김 — settings·memory-view·news-feed·accounts·usage·insights-view |
+| 웹 cc-screen + sessions·session-*·new-session·shell-*·prompt-*·hints | 작업실 | 복사 | 13,003·318 (+CSS 6,145) | 23행 세션 목록 규칙, 34행 운영 폴더에서 시험 빌드 금지 | U16·U17(앞 단위가 import 하는 잎을 당김)·U40(잎·탭)·U41(세션 화면 조립) | ✓ 옮김 — cc-screen/·sessions·new-session·shell-view·prompt-*·hints·workshop(session-detail·manage 는 §2.1) |
+| 웹 들은 것(g2-*·talk*·phone-mic·live-toasts) | 들은 것 | 복사 + 첫 화면 다시 짜기 | 4,163·81 | 50행 폰 마이크 FrameQueue 3분 | U43·U44 | ✓ 옮김 — g2-*·talks*·phone-mic·live-toasts·heard/(첫 화면 다시 짬) |
+| 웹 나날로그 lib(시트·문서 형식) | 기록 | 안 옮김(앱 화면 쪽은 OTTO API). 가져오기 스크립트가 읽는 부분만 복사 | 6,101·203 | 21행 | U47·U47b | ✓ 안 옮김(§2.1) — 읽는 부분만 scripts/cutover/nanalog-read/ |
+| 웹 나날로그 앱 화면(가계부·운동·직접 만드는 앱·캘린더·일기·보관함·식사·독서·여행·할 일) | 기록 | 다시 짜기(데이터 층을 OTTO API 로, 할 일 앱은 뺌) | 6,467·118 | — | U37b·U38·U39 | ✓ 다시 짬 — records/<앱>/ 아홉 앱 + 보관함·사진(할 일 앱 뺌). 가계부·캘린더·일기·운동 단순화는 open-items U38·U39 |
+| 웹 나날로그 공간·공용(space·kit·editor·viewer·record-*·nanalog-view) | 기록 | 다시 짜기 | 4,548·52 | — | U37a | ✓ 다시 짬 — records/space·kit·editor·viewer·record-list(nanalog-view 는 §2.1) |
+| 웹 영상 글 | 기록 「영상 글」 | 복사 | 716·8 | — | U38 | ✓ 옮김 — records/videos/ |
+| 웹 Aside 맡긴 일 | 작업실 | 복사 + 프로젝트 묶기 | 1,223·18 | 25행 | U34 | ✓ 옮김 — tasks-view·tasks-model |
+| 웹 시안 | 작업실 | 복사 | 146·13 | — | U16(drafts.ts)·U17(drafts.tsx·draft-window·draft-view)·U40 | ✓ 옮김 — drafts·draft-view |
+| scripts(check-secrets·run-core·run-relay·claude-token·opencode-serve·cc-to-opencode·draft·launchd 템플릿) | 공통 | 복사(otto 이름) — nanalog-sync 는 안 옮김(O-16), launchd install*.sh(launchctl 직접 부름)도 안 옮김 | — | 39행 check-secrets 한글 이름 | U01·U03·U07·U10·U40 | ✓ 옮김 — check-secrets·run-core·run-relay·claude-token·opencode-serve·cc-to-opencode·draft·launchd 템플릿(install*.sh·nanalog-sync 는 §2.1) |
+| config(policy.yaml·cc-policy.yaml·accounts.json) | 공통 | 복사 | — | 13행 auto_approve 비움 | U03·U10 | ✓ 옮김 — config/policy.yaml·cc-policy.yaml·accounts.json |
+| org_* 표(팀장 체계, 코드 없음) | — | 표만 남김(마이그레이션 9 그대로) | 0 | — | U02 | ✓ 표만 — db.ts 마이그레이션 9 |
 
 ### 2.1 안 옮김 목록(U49 momo-coverage 대조가 읽는다)
-모모 소스 파일 중 OTTO 에 옮기지 않는 것. 이 목록에도 없고 OTTO 에도 없는 모모 소스 파일이 있으면 U49 시험이 실패한다(O-02 기계 확인). 한 줄에 경로 패턴 하나, 뒤에 까닭.
+모모 소스 파일 중 OTTO 에 옮기지 않는 것. 이 목록에도 없고 OTTO 에도 없는 모모 소스 파일이 있으면 U49 시험이 실패한다(O-02 기계 확인 — `node scripts/cutover/momo-coverage.mjs`). 한 줄에 경로 패턴(모모 저장소 기준, 백틱 안, `*` 한 조각·`**` 여러 조각 — 시험 파일도 같이 맞게), 「 — 」 뒤에 까닭. 이름만 바뀐 파일은 여기가 아니라 momo-coverage.mjs 의 이름 바꿈 표(RENAMES)에 둔다.
 - `apps/core/src/momo/nanalog-*` · `apps/core/src/google/nanalog*` · `apps/core/src/api/nanalog*` — 기록 원본이 OTTO DB(O-15)
-- `apps/core/src/momo/briefing.ts`·`apps/core/src/momo/reporter.ts` — 다시 짜서 OTTO 리듬·알림 엔진으로(U30·U31). 시험은 그 단위로
-- `apps/core/src/g2/talk-cards.ts` — 후보함으로 바뀜(U27)
-- `apps/core/src/glance.ts`·`apps/core/src/today.ts` — heard/day-view(U13)와 /api/today 다시 짜기(U35a)로 대체
-- `apps/web/src/nanalog/lib/**` — 앱에는 안 옮김. 가져오기가 읽는 부분만 `scripts/cutover/nanalog-read/`(U47·U47b)
+- `apps/core/src/momo/briefing*`·`apps/core/src/momo/reporter*` — 다시 짜서 OTTO 리듬·알림 엔진으로(U30·U31). 시험은 그 단위로(open-items U31 「옮긴 시험」)
+- `apps/core/src/talk-cards*` — 후보함으로 바뀜(U27). 모모 자리는 g2/ 가 아니라 src/ 바로 아래
+- `apps/core/src/api/talks.ts` — 모든 경로가 talk-cards 에 묶여 옮기지 않음. 대화 목록은 /api/insights/talks, 후보·프로젝트는 /api/talks/:id/candidates·project(modules/candidates — open-items U14·U44)
+- `apps/core/src/glance*`·`apps/core/src/today.ts`·`apps/core/src/today.test.ts`·`apps/core/src/api/glance*` — heard/day-view(U13)와 /api/today 다시 짜기(U35a)로 대체
+- `apps/web/src/nanalog/lib/**` — 앱에는 안 옮김. 가져오기가 읽는 부분만 scripts/cutover/nanalog-read/(U47·U47b — 이름 바꿈 표가 먼저 그쪽을 찾는다)
 - `apps/web/src/nanalog/todo/**` — 할 일 앱은 OTTO 할 일(U21·U35b)
-- `apps/web/src/nanalog/settings-view.tsx`·`apps/web/src/nanalog/wipe.ts`·`apps/web/src/settings-nanalog.ts` — 나날로그 Google 시트 설정·지우기
-- `apps/web/src/home-*`·`today-model.ts`·`glance.ts`(웹) — 오늘 탭 다시 짜기(U35a). 쓰는 함수만 이어 씀
+- `apps/web/src/nanalog/settings-view*`·`apps/web/src/nanalog/wipe*`·`apps/web/src/settings-nanalog*` — 나날로그 Google 시트 설정·지우기
+- `apps/web/src/home-*`·`apps/web/src/today-model*`·`apps/web/src/glance*` — 오늘 탭 다시 짜기(U35a). 쓰는 함수만 이어 씀
+- `apps/web/src/nanalog-view*`·`apps/web/src/nanalog.ts`·`apps/web/src/nanalog.test.ts`·`apps/web/src/nanalog.css` — 나날로그 하루 정리 초안 화면. 후보함 kind=record(U27)·한 줄 갈라 넣기(U28)로 대체(open-items U37a)
+- `apps/web/src/session-detail.tsx`·`apps/web/src/session-manage.tsx` — 옛 세션 상세. OTTO 는 모든 세션을 작업실 세션 화면으로(open-items U41)
+- `apps/web/mock/**` — 모모 화면 미리보기 mock 서버·CDP 점검 도구. 화면 시험은 renderToStaticMarkup·test-fake-api 로(open-items U16)
+- `apps/web/src/nanalog/app-file.tsx`·`apps/web/src/nanalog/photo.tsx`·`apps/web/src/nanalog/custom/remove-app.tsx`·`apps/web/src/nanalog/diary/rich-docs.ts`·`apps/web/src/nanalog/ledger/use-ledger.ts`·`apps/web/src/nanalog/calendar/cal-data.ts`·`apps/web/src/nanalog/calendar/google-events.ts` — Google 시트·문서·드라이브를 읽고 쓰던 화면 쪽 데이터 층. OTTO 는 records-api.ts 한 곳(open-items U37a·U38·U39)
+- `apps/web/src/nanalog/ledger/assets-view.tsx`·`apps/web/src/nanalog/ledger/line-chart.tsx`·`apps/web/src/nanalog/workout/chart.tsx`·`apps/web/src/nanalog/workout/shared.tsx`·`apps/web/src/nanalog/custom/chart.tsx` — 가계부 자산·그래프, 운동 그래프·공용 부품, 직접 만드는 앱 차트 보기. 기록 화면 단순화(open-items U38 「가계부 단순화」·「옮기지 않은 것(모모 workout)」, U39 「직접 만드는 앱에서 뺀 것」)
+- `apps/web/src/nanalog/*-flow.test.ts`·`apps/web/src/nanalog/*/*-flow.test.ts`·`apps/web/src/nanalog/ledger/ledger-view.test.tsx`·`apps/web/src/nanalog/proxy-allow.test.ts`·`apps/web/src/nanalog/shortcuts.test.ts` — 가짜 Google 대리로 시트 흐름을 보던 시험. 데이터 층이 OTTO API 로 바뀌어 records/*.test 로 새로 씀(바로가기는 web vite.config — open-items U16)
 - `scripts/launchd/install*.sh` — launchctl 을 바로 부름(U03 grep 규칙)
+- `scripts/launchd/herdr-attach-once.py` — herdr LaunchAgent 는 모모 것을 그대로 둔다(docs/cutover.md 「그대로 두는 것」)
 - `scripts/nanalog-sync*` — O-16
-- `org_*` 표 관련 코드 — 모모에도 코드 없음(표만 마이그레이션 9)
+- org_* 표 관련 코드 — 모모에도 코드 없음(표만 마이그레이션 9)
 
 ## 3. 새로 만드는 것
 
@@ -223,9 +231,12 @@ threads, messages, events, audit_log, approvals, relay_hosts, cc_sessions(+hidde
 - `scripts/cutover/import-google-records.mjs`(U47 기록·U47b 보관함·사진): 나날로그 Google 시트·문서 → rec_*, Drive 사진 → data/photos/, 보관함 → vault_items(암호화). 먼저 사진 개수·용량을 세어 보이고 디스크 여유와 비교한다. 시험은 가짜 시트 JSON.
 - `scripts/cutover/import-tasks.mjs`(U48): Google 할 일·나날로그 할 일 → todos. 같은 할 일 두 번 넣지 않음(source_ref).
 - `scripts/cutover/dry-run.mjs`(U49): 에이전트는 합성 DB 로만 돌린다(사본 경로 인자는 사용자용). OTTO_SECRETS=memory·OTTO_BACKGROUND=off, 세 리스너 모두 28800~28899, 바깥 네트워크 호출 0. 위 스크립트들을 사본으로 돌려 표마다 줄 수·건너뛴 줄·오류를 보이고, 시험 포트(28800~)에 OTTO 를 사본 DB 로 띄워 /api/today·/api/plan·/api/records 가 200 인지 본 뒤 끈다(lsof → PID).
+  - 구현(U49): 네 스크립트는 임시 폴더의 OTTO data 에 `--apply`(Google 은 언제나 가짜 — 실제 Google 미리 보기는 각 스크립트의 기본 --dry-run). 확인 API 는 세 리스너 /healthz·/api/status(background false)·/api/today·/api/plan·/api/records/ledger·/api/projects·/api/records/apps·/api/todos. 바깥 연결은 dry-run/no-network.mjs 가 fetch·net·tls·http.Agent 에서 막고 적는다(자식은 --import). 운영 포트 10개(8800·8801·8802·8803·8810·8780·8781·8782·8783·8790)·28800~28899 밖 포트는 거절, 모모 운영 data 폴더 안 DB 는 거절.
+- `scripts/cutover/momo-coverage.mjs`(U49): 모모 소스 파일 목록 ↔ OTTO(이름 바꿈 표 RENAMES) ↔ §2.1. 빠짐이 있으면 끝 코드 1.
 
 ### 5.2 docs/cutover.md runbook(U49) — 실행은 사용자
 순서: 모모 운영 멈춤 전 확인 → 백업 → 이어받기 → 가져오기 → Keychain → launchd → Cloudflare(주소 otto.akadia.app·otto-api.akadia.app, Access 앱) → OAuth 리디렉트 → 푸시 다시 구독 → 안경(플러그인 새 판, 기기 토큰은 kv 해시 그대로) → MCP(토큰 해시 그대로, 테오 쪽 주소만) → relay(호스트마다 otto-relay 설치·hook 다시 걸기) → 점검 → 되돌리는 법.
+- 실제 runbook(U49)은 Keychain 을 이어받기 앞으로(가져오기가 나날로그·보관함 열쇠를 읽음), 할 일 가져오기를 OAuth 뒤로(Google 할 일은 OTTO 본 연결 grant) 옮겼다 — docs/cutover.md 머리.
 
 ### 5.3 주소·리스너
 | 무엇 | 모모 | OTTO |
@@ -239,30 +250,30 @@ threads, messages, events, audit_log, approvals, relay_hosts, cc_sessions(+hidde
 | launchd | com.akadia.momo-core·momo-relay | com.akadia.otto-core·otto-relay |
 
 ### 5.4 Keychain(이름만 — 값은 사용자가 넣는다)
-otto-claude-oauth-token, otto-soniox-api-key, otto-kakao-rest-key, otto-audd-api-token, otto-google-oauth-client, otto-google-oauth-grant, otto-webpush-vapid, otto-relay-token, otto-openrouter, otto-aside-openrouter, otto-opencode, otto-vault-key(새로). 모모 쪽 이름(momo.claude-oauth-token 등)과 짝 표는 cutover.md 에.
+otto-claude-oauth-token, otto-soniox-api-key, otto-kakao-rest-key, otto-audd-api-token, otto-google-oauth-client, otto-google-oauth-grant, otto-webpush-vapid, otto-relay-token, otto-openrouter, otto-aside-openrouter, otto-opencode-server(코드 이름 — 처음 계획의 otto-opencode 를 U49 에서 바로잡음), otto-nanalog-oauth-client·otto-nanalog-oauth-grant(가져오기 전용), otto-claude-token-<계정 id>(계정마다), otto-vault-key(새로). 모모 쪽 이름(momo.claude-oauth-token 등)과 짝 표·저장 꼴(글·b64)은 docs/cutover.md 3절(시험이 inherit/run.ts KEYCHAIN_PAIRS 와 같은지 본다).
 
 ## 6. 결정 ↔ 단위
 
-| 결정 | 단위 |
-|---|---|
-| O-01 이름·두 벌·앱 틀 | U01·U17 |
-| O-02 v1 = 모모 전부 + 계획·리듬 | 전체(§2 표의 모든 줄이 단위를 가짐) + U49 모모 소스 파일 목록 대조(§2.1) |
-| O-03 인생 계획 인터뷰 | U33·U36 |
-| O-04 셀 수 있으면 기록에서 | U26·U36 |
-| O-05 새 뼈대에 모듈 하나씩 | 전체 순서 |
-| O-06 모모 DB 이어받기 | U02·U46·U49 |
-| O-07 할 일 원본 OTTO DB | U21·U35b·U48 |
-| O-08 인생·2027 은 앱 안 인터뷰 | U33·U36 |
-| O-09 할 일↔목표 선택·제안 | U21·U31·U35a·U35b |
-| O-10 새 틀에 다시 놓기 | U17·U34~U44 |
-| O-11 프로젝트 단위·목표 태그 | U20·U26·U42b |
-| O-12·O-13 5탭 | U17 |
-| O-14 「오토야」 바로 실행 + 되돌리기 | U29(core·g2 HUD 한 줄)·U44(들은 것·대화 시트 결과 줄·푸시 undo action) |
-| O-15 기록 원본 OTTO DB·한 줄 | U22·U28·U37a·U37b·U47 |
-| O-16 보관함 암호화·사진 data/·건강·Garmin | U23·U24·U39·U47b |
-| O-17 계획 탭 | U26·U32·U36·U36b |
-| O-18 성격·알림 | U04·U30·U31·U32 |
-| O-19 작업실·프로젝트 | U20·U34·U42a·U42b |
+| 결정 | 단위 | 결과(U49 확인) |
+|---|---|---|
+| O-01 이름·두 벌·앱 틀 | U01·U17 | ✓ 앱 OTTO·코드 otto, 5탭 틀(U17 frame.test) |
+| O-02 v1 = 모모 전부 + 계획·리듬 | 전체(§2 표의 모든 줄이 단위를 가짐) + U49 모모 소스 파일 목록 대조(§2.1) | ✓ 모든 §2 줄에 결과, momo-coverage 빠짐 0(모모 소스 882 = 옮김 749 · 안 옮김 133) |
+| O-03 인생 계획 인터뷰 | U33·U36 | ✓ 인생 인터뷰(U33 plan-interview)·계획 탭(U36) |
+| O-04 셀 수 있으면 기록에서 | U26·U36 | ✓ 세는 법 source 가 기록·할 일(U26 plan/measure) |
+| O-05 새 뼈대에 모듈 하나씩 | 전체 순서 | ✓ 단위마다 모듈 하나(modules/index.ts 29개 — dry-run /api/status) |
+| O-06 모모 DB 이어받기 | U02·U46·U49 | ✓ inherit-momo(.backup·immutable)·dry-run 합성 DB 로 이어받기 → 서버 200 |
+| O-07 할 일 원본 OTTO DB | U21·U35b·U48 | ✓ todos 원본(U21)·Google 할 일 한 번 가져오기(U48) |
+| O-08 인생·2027 은 앱 안 인터뷰 | U33·U36 | ✓ 계획 탭 인터뷰(U33·U36) |
+| O-09 할 일↔목표 선택·제안 | U21·U31·U35a·U35b | ✓ 할 일 목표 고르기·제안(U21·U35b) |
+| O-10 새 틀에 다시 놓기 | U17·U34~U44 | ✓ 다섯 탭에 다시 놓음(U17·U34~U44) |
+| O-11 프로젝트 단위·목표 태그 | U20·U26·U42b | ✓ projects 1급·목표 태그(U20·U42b) |
+| O-12·O-13 5탭 | U17 | ✓ 폰 아래 탭 정확히 다섯(frame.test) |
+| O-14 「오토야」 바로 실행 + 되돌리기 | U29(core·g2 HUD 한 줄)·U44(들은 것·대화 시트 결과 줄·푸시 undo action) | ✓ command_runs·되돌리기(U29·U44) |
+| O-15 기록 원본 OTTO DB·한 줄 | U22·U28·U37a·U37b·U47 | ✓ rec_*·한 줄 갈라 넣기·가져오기(U22·U28·U47) |
+| O-16 보관함 암호화·사진 data/·건강·Garmin | U23·U24·U39·U47b | ✓ 보관함 AES-GCM·사진 data/photos·/ingest/health(U23·U24·U47b) |
+| O-17 계획 탭 | U26·U32·U36·U36b | ✓ 계획 탭·돌아보기(U26·U32·U36·U36b) |
+| O-18 성격·알림 | U04·U30·U31·U32 | ✓ 알림 엔진·조용 시간·브리핑(U30·U31·U32) |
+| O-19 작업실·프로젝트 | U20·U34·U42a·U42b | ✓ 작업실·프로젝트 방·시키기(U20·U34·U42a·U42b) |
 
 ## 7. 작업 단위
 

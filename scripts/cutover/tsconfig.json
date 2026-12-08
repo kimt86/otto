@@ -3,6 +3,6 @@
   // nanalog-read/tsconfig.json 으로 따로 검사한다(여기서는 import 로 끌려오는 타입만 본다 — skipLibCheck 가 아니라 원본을 고치지 않으려고 따로 둠).
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "tsBuildInfoFile": "../../node_modules/.cache/otto-cutover/tsconfig.tsbuildinfo" },
-  "include": ["google-records", "tasks", "inherit", "*.test.ts"],
+  "include": ["google-records", "tasks", "inherit", "dry-run", "*.test.ts"],
   "references": [{ "path": "./nanalog-read" }]
 }
