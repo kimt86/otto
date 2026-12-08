@@ -82,10 +82,10 @@ describe("이어 읽기(TokenScanner)", () => {
   it("자동 실행(claude -p·Agent SDK) 기록은 autoSuffix 를 붙인 프로젝트로", () => {
     const { mk, f, root } = setup();
     writeFileSync(f, `${line({ id: "h" })}\n${JSON.stringify({ ...JSON.parse(line({ id: "p" })), entrypoint: "sdk-cli" })}\n`);
-    const s = new TokenScanner({ root, statePath: path.join(root, "..", "st2.json"), project: () => "akadiv", sinceMs: 35 * 86_400_000, now: () => Date.parse("2026-10-31T00:00:00Z"), autoSuffix: " (자동)" });
+    const s = new TokenScanner({ root, statePath: path.join(root, "..", "st2.json"), project: () => "acmeco", sinceMs: 35 * 86_400_000, now: () => Date.parse("2026-10-31T00:00:00Z"), autoSuffix: " (자동)" });
     expect(s.scan().records.map((r) => [r.id, r.project]).sort()).toEqual([
-      ["h", "akadiv"],
-      ["p", "akadiv (자동)"],
+      ["h", "acmeco"],
+      ["p", "acmeco (자동)"],
     ]);
     // autoSuffix 없으면 나누지 않음
     expect(mk().scan().records.every((r) => r.project === "momo")).toBe(true);

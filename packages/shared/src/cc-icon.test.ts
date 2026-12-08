@@ -4,7 +4,7 @@ import { iconCandidates, iconRank } from "./cc-icon.ts";
 describe("프로젝트 대표 이미지 규칙", () => {
   it("직접 정한 .momo/icon 이 맨 앞, 그다음 apple-touch-icon · icon-192 · AppIcon · icon · favicon · logo · profile", () => {
     const got = iconCandidates([
-      "akadiv/cards/brand/profile.png",
+      "acmeco/cards/brand/profile.png",
       "web/static/logo.png",
       "web/static/icons/favicon-32.png",
       "apps/web/public/icons/icon-512.png",
@@ -25,7 +25,7 @@ describe("프로젝트 대표 이미지 규칙", () => {
       "apps/web/public/icons/icon-512.png",
       "web/static/icons/favicon-32.png",
       "web/static/logo.png",
-      "akadiv/cards/brand/profile.png",
+      "acmeco/cards/brand/profile.png",
     ]);
   });
 

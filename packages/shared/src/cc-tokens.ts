@@ -65,7 +65,7 @@ export function tokenLine(line: string): { rec: Omit<TokenRecord, "project">; cw
   };
 }
 
-/** 자동 실행 기록의 프로젝트 이름 꼬리(relay 가 붙인다 — 「akadiv (자동)」) */
+/** 자동 실행 기록의 프로젝트 이름 꼬리(relay 가 붙인다 — 「acmeco (자동)」) */
 export const AUTO_SUFFIX = " (자동)";
 
 /** 새로 처리한 양(캐시 읽기 뺀 것: 입력 + 캐시 쓰기 + 출력) */

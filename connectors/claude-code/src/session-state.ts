@@ -312,7 +312,7 @@ function herdrForHooked(cur: CcSessionState, status: Exclude<HerdrStatus, "unkno
 
 /**
  * herdr 밖 세션(헤드리스 `claude -p`, 다른 터미널)은 살아 있는지 알려 주는 곳이 hook 뿐이다.
- * relay 가 잠깐 꺼진 사이 Stop·SessionEnd 가 오면 그 소식은 사라져 "작업 중"으로 영영 남는다(2026-10-18 akadiv 자동 실행에서 겪음).
+ * relay 가 잠깐 꺼진 사이 Stop·SessionEnd 가 오면 그 소식은 사라져 "작업 중"으로 영영 남는다(2026-10-18 acmeco 자동 실행에서 겪음).
  * → 이 시간 넘게 소식이 없으면 끝난 것으로 본다. 진짜 살아 있었다면 다음 hook 이 다시 살린다.
  */
 export const OFF_HERDR_STALE_MS = 6 * 3600_000;
