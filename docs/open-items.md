@@ -950,7 +950,6 @@
 
 ## U49(2026-12-08) — 바꿔치기 runbook·dry-run·전체 점검
 
-
 - runbook 순서 · docs/cutover.md 는 migration.md §5.2 순서에서 둘을 옮김: Keychain 을 이어받기 앞으로(기록·보관함 가져오기가 otto-nanalog-oauth-*·otto-vault-key 를 읽음), 할 일 가져오기를 Google OAuth 뒤로(Google 할 일은 OTTO 본 연결 grant 로 읽는데 그 grant 는 OTTO 설정에서 새로 연결해야 생김) · 그대로면 가져오기가 열쇠 없이 실패한다.
 - DNS · runbook 은 대시보드에서 CNAME(`<터널 ID>.cfargotunnel.com`, Proxied)을 만들라고 적고 `cloudflared tunnel route dns` 는 쓰지 말라고 적음 · 모모 D-04: 이 맥 cert.pem 이 다른 존에 묶여 엉뚱한 레코드를 만든 적이 있다.
 - otto-api Access · Access 앱을 두지 않는다(경로별 Bearer·일회용 state). 모모의 /relay 서비스 토큰 Access 앱도 OTTO 에는 필요 없음 · OTTO relay 는 127.0.0.1:8802 직접(모모 D-13 과 같음).
@@ -967,7 +966,7 @@
 - §2.1 다시 씀 · 패턴을 모모 저장소 기준 전체 경로로(옛 `today-model.ts`·`glance.ts`(웹)·`g2/talk-cards.ts` 는 실제 자리와 달랐다), 시험 파일도 맞게 `*` 로. 더한 줄: api/talks·api/glance·mock/·session-detail/manage·하루 정리 초안(nanalog-view 등)·Google 데이터 층 화면 부품·그래프·Google 흐름 시험·herdr-attach-once.py — 모두 앞 단위 open-items 에 「옮기지 않음」으로 이미 적힌 것. 이름 바꿈 표: records-space.css·delete-queue(U37a 적어 둔 것), diary feed → diary-model, videos.ts → videos-model, custom-app·vault·media 시험 → extra-screens.test, api/tasks → api/aside, projects.ts → projects/service.ts, nanalog/lib → scripts/cutover/nanalog-read, nanalog/ → records/.
 - 결과 칸 · migration.md §2·§6 표에 「결과(U49 확인)」 칸. §2 는 줄마다 대표 파일이 OTTO 에 있는지 보고(스크래치 스크립트) 옮김/다시 짬/안 옮김과 자리를 적음, §6 은 결정마다 시험·모듈 근거.
 - grep 시험 자리 · scripts/cutover/cutover-doc.test.ts(launchctl bootstrap/load·cloudflared tunnel route — .md 제외, 규칙 시험 두 파일 제외). 명령 이름은 시험 안에서 조각을 이어 만든다 · apps/core/src/repo-rules.test.ts 가 scripts/ 도 훑어 시험 글자에 걸리기 때문.
-- (열림) apps/g2/src/main.ts 의 `VITE_MOMO_G2_URL`·`__momoServer` 이름이 모모 그대로 · 기본 주소는 otto-api 라 바꿔치기에는 문제 없음. 이름 바꾸기는 안경 단위가 할 때.
+- (닫음 — F1-8) apps/g2/src/main.ts 의 `VITE_MOMO_G2_URL`·`__momoServer` 이름이 모모 그대로 · 기본 주소는 otto-api 라 바꿔치기에는 문제 없음. 이름 바꾸기는 안경 단위가 할 때.
 
 ## F1-1(2026-12-08) — 계획 탭: 목표 고치기·지우기·내려놓기, 인생 손 고침, 다가오는 해 목표
 
@@ -1045,3 +1044,20 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 - 대화에서 난 OTTO 승인 푸시: `/#/today?thread=<id>`(nav.ts chatThreadHash). 웹 App 이 시작·hashchange 때 읽어 otto:chat-sheet 로 그 대화를 열고 주소를 `#/today` 로 바꿔 적는다(새로고침 때 다시 열리지 않게). 대화 없는 승인은 `/#/workshop/approvals`.
 - nav.ts LEGACY(#/approvals·#/t/<id>·#/news → #/today)는 옛 알림·북마크용으로 그대로.
 - open-items 286·443·646·917 의 「뒤 단위 몫」은 이 단위로 닫힘.
+
+## F1-7(2026-12-08) — 설정 연결: 운동 자동 가져오기(건강 입구) 줄
+
+- 칸 위치: 새 설정 묶음을 만들지 않고 설정 → 연결의 「연결된 서비스」 띠(Google·MCP 줄 옆)에 줄 하나(`settings-health.tsx`). 묶음 요약(settings-groups)은 그대로.
+- api 호출은 `health-ingest-api.ts` 한 곳(api.ts 안 건드림). 단추 일은 순수 함수(`makeHealthToken`·`closeHealthIngest`)로 빼 시험.
+- 보낼 주소: core 가 path 만 주므로 화면은 `https://otto-api.akadia.app`(core config 기본값 OTTO_PUBLIC_MACHINE_URL 과 같음) + path. 주소를 바꿔 운영하면 화면 상수(`HEALTH_INGEST_ORIGIN`)도 바꾼다(나중에 core 상태 답에 url 을 넣으면 해소).
+- 다시 만들기는 토큰이 이미 있을 때 경고 + 「그래도 다시 만들기」 한 번 더. 닫기도 「정말 닫기」 확인.
+
+## F1-8(2026-12-08) — 남은 모모 이름 걷기
+
+- **줄 970 (닫음)**: apps/g2/src/main.ts 의 `VITE_MOMO_G2_URL`·`__momoServer` → `VITE_OTTO_G2_URL`·`__ottoServer` 로 바꾸고 옛 이름도 받는다(새 이름이 먼저). shell.ts 의 `VITE_MOMO_G2_HTTP` 도 `VITE_OTTO_G2_HTTP` 먼저, 옛 이름 받음. 시험: apps/g2/src/otto-config.test.ts. 옛 이름 읽기는 안경 플러그인을 다시 빌드하지 않은 환경 변수 파일을 위한 것 — 정리되면 지워도 된다.
+- **Drive 회의록 폴더 기본값(정함)**: 새로 만드는 폴더는 「OTTO 회의록」(`MINUTES_FOLDER`). 내 드라이브 맨 위에 이미 「모모 회의록」(`LEGACY_MINUTES_FOLDER`)이 있으면 그것을 계속 쓴다(`findOrCreateMinutesFolder`, connectors/google/src/drive.ts — drive_create_file 의 folderName 이 MINUTES_FOLDER 일 때). 다른 이름은 그대로 찾거나 만든다. 지금 core 에서 minutes 카드를 보내는 호출은 아직 없다(TalkPress 형식만) — 붙일 때 folderName 에 MINUTES_FOLDER 를 넘긴다.
+- **모델 지시의 이름**: hint-recall.ts·hint-info.ts 의 지시문은 `recallSystem(owner)`·`findSystem(owner)` 함수가 되었고, 안경 주인 이름은 `cfg.ownerName`(OTTO_OWNER_NAME, 기본 「사용자」)을 modules/g2.ts 가 넘긴다. 「모모 기억」→「OTTO 기억」.
+- **PERSON_HEAD**: 안경 머리글로 그대로 보이는 글자(플러그인 아이콘 열쇠가 아님 — apps/g2 hint.ts 가 head 를 글로 씀)라 `OTTO` 로 바꿈.
+- **탭 배지 라벨**: 「모모 승인 대기 N건」→「승인 대기 N건」(badges.ts).
+- **규칙 시험**: apps/core/src/momo-name.test.ts — apps/web/src·apps/core/src·connectors 의 시험 아닌 파일, 문자열 리터럴 안 「모모」는 허용 목록(LEGACY_MINUTES_FOLDER·momo.*·momo_*·momo-*·.momo·MOMO_BAND·LEGACY_AGENT_HOSTS·x-momo·memory/facts.ts 불용어) 밖에 없다.
+- **(열림) 사용자 실제 이름이 아직 박힌 곳**: 이 단위는 hint-recall·hint-info 의 지시문만 설정 이름으로 바꿨다. 같은 이름이 다른 모델 지시·주석에 남아 있다: g2/talk-insights.ts·recap.ts·live-notes.ts·reply-phrases.ts·hint-command.ts·hint-person.ts(「사용자이 하기로 한 것」) 등. 같은 방식(지시문을 owner 받는 함수로)으로 걷는 후속 단위가 필요하다. 주석의 날짜 인용(「사용자 2026-10-28」)은 이력이라 두었다.
