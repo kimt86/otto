@@ -1,0 +1,81 @@
+/* 여행(U38) — 앱 색은 --nl-hue(--hue-travel). 접두사 nltr-. 토큰만 쓴다. */
+
+.nltr-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.nltr-tag {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-2, var(--text));
+  font: inherit;
+  font-size: var(--fs-4);
+  cursor: pointer;
+}
+.nltr-tag--on {
+  border-color: var(--nl-hue, var(--accent));
+  color: var(--nl-hue, var(--accent));
+  font-weight: 600;
+}
+.nltr-year {
+  margin-top: 16px;
+}
+.nltr-group {
+  margin: 0 0 8px;
+  font-size: var(--fs-3);
+}
+.nltr-group span {
+  color: var(--text-3);
+  font-size: var(--fs-4);
+  font-weight: 450;
+}
+.nltr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nltr-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.nltr-row__lead {
+  color: var(--nl-hue, var(--accent));
+}
+.nltr-row__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.nltr-row__title {
+  font-weight: 600;
+}
+.nltr-row__range,
+.nltr-row__note {
+  color: var(--text-3);
+  font-size: var(--fs-4);
+}
+.nltr-row__extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.nltr-row__go {
+  color: var(--text-3);
+}
