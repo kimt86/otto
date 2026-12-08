@@ -143,7 +143,9 @@ describe("합성 모모 DB 로 끝까지(에이전트 실행 경로)", () => {
     async () => {
       const before = { repo: repoSnapshot(), data: dataSnapshot() };
       const lines: string[] = [];
-      const rep = await main(["--tmp-root", tmpRoot], { log: (s) => lines.push(s) });
+      // 합침·병렬 작업에서 받은 포트 칸만 쓰려면 OTTO_DRYRUN_TEST_PORTS="a,b,c"(없으면 28800~28899 에서 빈 포트를 고름)
+      const portArgs = process.env.OTTO_DRYRUN_TEST_PORTS ? ["--ports", process.env.OTTO_DRYRUN_TEST_PORTS] : [];
+      const rep = await main(["--tmp-root", tmpRoot, ...portArgs], { log: (s) => lines.push(s) });
       const out = lines.join("\n");
 
       expect(rep.errors, out).toEqual([]);

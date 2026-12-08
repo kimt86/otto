@@ -947,3 +947,24 @@
 - 끝내기 · 한두 마디(비면 보내지 않음, trim)와 함께 finish API. 끝난 돌아보기는 단추가 막히고 「계획 보기」 링크.
 - 보관 권함 · 줄만 보임(보관은 하지 않음 — 보관은 프로젝트 방 API). 누르는 단추 없음.
 - 오늘 띠·덩어리 머리의 「돌아보기」 링크는 U35a·U36 에서 이미 같은 주소로 달려 있어 이 단위는 화면만 채움.
+
+## U49(2026-12-08) — 바꿔치기 runbook·dry-run·전체 점검
+
+
+- runbook 순서 · docs/cutover.md 는 migration.md §5.2 순서에서 둘을 옮김: Keychain 을 이어받기 앞으로(기록·보관함 가져오기가 otto-nanalog-oauth-*·otto-vault-key 를 읽음), 할 일 가져오기를 Google OAuth 뒤로(Google 할 일은 OTTO 본 연결 grant 로 읽는데 그 grant 는 OTTO 설정에서 새로 연결해야 생김) · 그대로면 가져오기가 열쇠 없이 실패한다.
+- DNS · runbook 은 대시보드에서 CNAME(`<터널 ID>.cfargotunnel.com`, Proxied)을 만들라고 적고 `cloudflared tunnel route dns` 는 쓰지 말라고 적음 · 모모 D-04: 이 맥 cert.pem 이 다른 존에 묶여 엉뚱한 레코드를 만든 적이 있다.
+- otto-api Access · Access 앱을 두지 않는다(경로별 Bearer·일회용 state). 모모의 /relay 서비스 토큰 Access 앱도 OTTO 에는 필요 없음 · OTTO relay 는 127.0.0.1:8802 직접(모모 D-13 과 같음).
+- Keychain 꼴 · 짝 표에 「글」(값 그대로 — run-core.sh·opencode-serve.sh·accounts.ts 가 security -w 로 읽음)과 「b64」(core KeychainSecrets) 칸을 둠. 옮기기는 Keychain 글자를 풀지 않고 그대로 `printf … | security -i`(copy_kc) — 모모도 같은 꼴(계정만 momo). otto-aside-openrouter 만 꼴이 달라 node 한 줄(KeychainSecrets.set). 처음 계획 §5.4 의 otto-opencode 는 코드 이름 otto-opencode-server 로 바로잡음.
+- 안경 · 「기기 토큰 그대로」는 kv g2.devices 해시를 이어받는다는 뜻. 새 패키지(app.akadia.otto)가 저장소를 따로 쓰면 첫 연결에 4자리 번호가 한 번 뜰 수 있다고 runbook 에 적음(가설 — 실제 Even Hub 저장소 동작은 바꿔치기 날 확인).
+- opencode·herdr · 모모 LaunchAgent(app.momo.opencode·com.akadia.herdr·herdr-attach)를 그대로 두고 OTTO 는 같은 opencode 주소(127.0.0.1:4096)에 붙음. com.akadia.otto-opencode 템플릿은 나중에 모모를 걷을 때.
+- dry-run Google · 언제나 가짜(합성 나날로그·할 일) — 사용자 사본 모드에서도. 실제 Google 미리 보기는 각 가져오기 스크립트의 기본 --dry-run · 「바깥 네트워크 0」 조건과 맞추고, 사본 모드가 Keychain 을 읽지 않게.
+- dry-run 네 스크립트 · 임시 OTTO data 에 `--apply`(각 스크립트 자체 --dry-run 이 아니라) · 그 DB 로 서버를 띄워 가져온 줄이 API 에 보이는지까지 보려고. 임시 폴더는 끝나면 지움(--keep 이면 남김 — core.log·otto.db 확인용).
+- dry-run 사용자 사본 · `--momo-db` 는 ~/Projects/momo/data/ 안 파일이면 거절(사본만). `--momo-data` 를 안 주면 빈 폴더(사본 DB 옆 폴더를 통째로 세지 않게).
+- dry-run 서버 환경 · 부모 process.env 를 물려주지 않음(PATH 만) — CLAUDE_CODE_OAUTH_TOKEN 등이 새지 않게. HOME·TMPDIR·OTTO_VIDEO_BLOG_DIR·OTTO_CLAUDE_PROJECTS 를 임시 폴더로, OTTO_ASIDE_BIN=off·OTTO_OPENCODE_URL=off·OTTO_G2_SOUND=off(실제 로컬 서비스·홈 폴더에 닿지 않게). Access 는 OTTO_TEST_MODE=1 + OTTO_ACCESS=off.
+- 바깥 막기 · dry-run/no-network.mjs: fetch·net.connect·net.createConnection·tls.connect·http.Agent.prototype.createConnection(http 는 모듈을 읽을 때 net.createConnection 을 잡아 둠). 허용은 127.0.0.1·localhost·::1 의 띄운 세 포트뿐(다른 로컬 포트도 막음). 유닉스 소켓은 지나가게 두고 kind ipc 로 적음(통과 조건에서 뺌).
+- 끄기 · 세 포트를 lsof 로 찾은 PID 가 띄운 자식 PID 와 같을 때만 SIGTERM(8초 뒤 그 PID 에 SIGKILL), 다른 PID 면 끄지 않고 오류. 확인 API 에 /api/records/apps·/api/todos 를 더함.
+- momo-coverage 규칙 · 차례 = 경로(이름 바꿈 표 RENAMES + momo→otto) → §2.1 → 같은 꾸러미 같은 파일 이름 → 빠짐. §2.1 을 이름 일치보다 먼저 봐서 다시 짠 파일(home-view 등)을 「옮김」으로 세지 않는다. 소스 목록은 파일 시스템을 걷는다(git 아님 — 모모 저장소에 git 명령을 쓰지 않으려고), 점 폴더·node_modules·dist·dist-remote·coverage·build 제외.
+- §2.1 다시 씀 · 패턴을 모모 저장소 기준 전체 경로로(옛 `today-model.ts`·`glance.ts`(웹)·`g2/talk-cards.ts` 는 실제 자리와 달랐다), 시험 파일도 맞게 `*` 로. 더한 줄: api/talks·api/glance·mock/·session-detail/manage·하루 정리 초안(nanalog-view 등)·Google 데이터 층 화면 부품·그래프·Google 흐름 시험·herdr-attach-once.py — 모두 앞 단위 open-items 에 「옮기지 않음」으로 이미 적힌 것. 이름 바꿈 표: records-space.css·delete-queue(U37a 적어 둔 것), diary feed → diary-model, videos.ts → videos-model, custom-app·vault·media 시험 → extra-screens.test, api/tasks → api/aside, projects.ts → projects/service.ts, nanalog/lib → scripts/cutover/nanalog-read, nanalog/ → records/.
+- 결과 칸 · migration.md §2·§6 표에 「결과(U49 확인)」 칸. §2 는 줄마다 대표 파일이 OTTO 에 있는지 보고(스크래치 스크립트) 옮김/다시 짬/안 옮김과 자리를 적음, §6 은 결정마다 시험·모듈 근거.
+- grep 시험 자리 · scripts/cutover/cutover-doc.test.ts(launchctl bootstrap/load·cloudflared tunnel route — .md 제외, 규칙 시험 두 파일 제외). 명령 이름은 시험 안에서 조각을 이어 만든다 · apps/core/src/repo-rules.test.ts 가 scripts/ 도 훑어 시험 글자에 걸리기 때문.
+- (열림) apps/g2/src/main.ts 의 `VITE_MOMO_G2_URL`·`__momoServer` 이름이 모모 그대로 · 기본 주소는 otto-api 라 바꿔치기에는 문제 없음. 이름 바꾸기는 안경 단위가 할 때.
