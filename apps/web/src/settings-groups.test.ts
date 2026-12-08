@@ -38,6 +38,7 @@ describe("설정 묶음 줄 요약", () => {
       account: "Claude 계정 바꾸기, 준비",
       usage: "Claude 5시간·7일 사용량",
       memory: "기억, 지금 챙기는 것, 정리 기록",
+      news: "보고·브리핑, 바로 해야 할 것",
       otto: "쓰기 행동 2, 자동 1",
       push: "기기 없음",
       app: "최신",
