@@ -255,6 +255,19 @@ describe("주 돌아보기", () => {
     expect(r.draft.learnings.map((l) => l.text).join("\n")).toContain("1.5시간에 그쳤어요 — 지금 속도는 1.5시간 안팎이에요.");
   });
 
+  it("G1-6 운동 횟수 목표 돌아보기 글: 세는 말과 받침에 맞는 조사", async () => {
+    const t = await make(SUNDAY);
+    const g = await goal(t, { text: "이번 주 운동 4번", level: "week", date: "2026-12-07" });
+    await workout(t, "2026-12-08");
+    const r = await open(t);
+    const m = r.draft.missed.find((x) => x.id === g.id)!;
+    expect(m.why).toContain("4번은 버거웠어요. 3번으로 줄여 이어가요.");
+    expect(m.why).not.toMatch(/4은|3로/);
+    const text = r.draft.learnings.map((l) => l.text).join("\n");
+    expect(text).toContain("「이번 주 운동 4번」은 이번 주 1번에 그쳤어요 — 지금 속도는 1번 안팎이에요.");
+    expect(text).not.toContain("1에 그쳤");
+  });
+
   it("'줄이기' 는 goals 상태 shrunk + 다음 주에 줄인 목표값(4→3)으로 생긴다", async () => {
     const t = await make(SUNDAY);
     const g = await goal(t, { text: "운동 4번", level: "week", date: "2026-12-07" });

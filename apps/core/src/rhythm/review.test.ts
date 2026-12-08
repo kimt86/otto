@@ -55,6 +55,16 @@ describe("돌아보기 권하는 선택", () => {
     expect(shrinkText("책 14권", 4, 3)).toBe("책 14권");
   });
 
+  it("G1-6 횟수 목표 글에 세는 말(번·권·편)과 받침에 맞는 조사가 붙는다", () => {
+    const why = (g: Goal) => recommendFor(g).why;
+    const w = why(countGoal("이번 주 운동 4번", 1, 4));
+    expect(w).toContain("4번은 버거웠어요. 3번으로 줄여 이어가요.");
+    expect(w).not.toMatch(/4은|3로/);
+    const withSource = (g: Goal, source: "reading" | "videos"): Goal => ({ ...g, measure: { ...g.measure, source } as Goal["measure"] });
+    expect(why(withSource(countGoal("이번 주 책 4권", 1, 4), "reading"))).toContain("4권은 버거웠어요. 3권으로 줄여");
+    expect(why(withSource(countGoal("이번 주 영상 글 4편", 1, 4), "videos"))).toContain("4편은 버거웠어요. 3편으로 줄여");
+  });
+
   it("거의 닿으면 이어가기, 중간이면 줄이기(4→3), 이어 온 목표를 또 거의 못 하면 내려놓기", () => {
     expect(recommendFor(countGoal("운동 4번", 3, 4))).toMatchObject({ recommend: "carry", shrinkTo: 3 });
     expect(recommendFor(countGoal("운동 4번", 1, 4))).toMatchObject({ recommend: "shrink", shrinkTo: 3, choices: ["carry", "shrink", "drop"] });
