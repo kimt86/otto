@@ -1324,7 +1324,7 @@ O-02 와 어긋나던 빠짐(U38 「옮기지 않은 것 — 그래프」, U39 �
 - 브리핑 「바로 한 번」·띠 미리 보기 · 같은 BriefingService 재료라 함께 바뀜. 오늘 탭 「오늘 일정」 결과는 그대로(기존 시험 통과 — 펼침 함수만 옮김).
 
 ### 남은 것(이 단위 밖)
-- (닫음 — H1-2, docs/open-items/H1-2.md) 안경 HUD 다음 일정(g2/hud.ts HudService events, modules/g2.ts) · 아직 Google 만. 한 줄로 바꿀 수 없어 그대로 둠: HUD 는 g2 모듈 setup 에서 google 이 있을 때만 events 입구를 만들고(records 모듈보다 먼저 등록됨 — 부를 때 찾기로 바꿔야 함), 8일 창(calendarEventsUntil)이라 recordItemsIn 으로 펼치고, Google 실패 때 기록만 남기는 규칙을 preEventSource 처럼 다시 짜야 한다. 추천 기본값: 다음 단위에서 HudService events 를 「Google(실패 시 기록만) + recordItemsIn(services, a, b)」 로(안경 화면 배치는 그대로, 고르기는 calendar-pick pickNextEvent 그대로).
+- (닫음 — H1-2, docs/open-items.md H1-2) 안경 HUD 다음 일정(g2/hud.ts HudService events, modules/g2.ts) · 아직 Google 만. 한 줄로 바꿀 수 없어 그대로 둠: HUD 는 g2 모듈 setup 에서 google 이 있을 때만 events 입구를 만들고(records 모듈보다 먼저 등록됨 — 부를 때 찾기로 바꿔야 함), 8일 창(calendarEventsUntil)이라 recordItemsIn 으로 펼치고, Google 실패 때 기록만 남기는 규칙을 preEventSource 처럼 다시 짜야 한다. 추천 기본값: 다음 단위에서 HudService events 를 「Google(실패 시 기록만) + recordItemsIn(services, a, b)」 로(안경 화면 배치는 그대로, 고르기는 calendar-pick pickNextEvent 그대로).
 - (닫음 — H1-2) 안경 「오토야」 답의 일정 줄(modules/g2.ts eventLines — HUD 받아 둔 일정을 씀)도 HUD 를 바꾸면 함께 따라온다.
 
 ## G2-2(2026-12-08) — 직접 만드는 앱의 나머지 보기(통계·잔디·체크리스트·칸반·카드·목록) 되살림
@@ -1412,3 +1412,30 @@ O-02 「모모가 하는 일 전부」와 어긋나던 빠짐(G1-4 「그리지 
   - 펼침 열쇠 todo:upcoming(UPCOMING_KEY). 닫으면 목록을 비우고 다시 펼 때 새로 받는다. G3-2 liveRefresh 가 펼쳐 있으면 todos 변경 이벤트에 이것도 다시 읽는다.
   - 마감이 지난 열린 할 일은 기존대로 오늘 목록(빨간 줄)에 있고 여기엔 안 든다. 한 번에 500개까지(core 상한).
 - 시험: todo.test.tsx 「다가오는 할 일(G4-1)」 6개, today.test.tsx 변경 이벤트 시험에 다가오는 목록 포함. 직접 띄우기(포트 28800~28802, Chrome 28805, 420px)로 POST /api/todos dueDate 내일·dueTime 14:00 뒤 오늘 탭에서 「다가오는 할 일」 안에 그 줄이 보이고 눌러 편집 시트(제목·날짜 2026-12-09)가 열리는 것 확인, 끈 뒤 LISTEN 없음.
+
+## H1-1(2026-12-08) — 워치 자동 가져오기와 손·말로 적은 같은 운동을 한 줄로
+
+- 빈 곳: 「오토야 5km 32분 뛰었어」로 적은 러닝(ext_id 없음) 뒤 같은 러닝이 POST /ingest/health 로 오면 created 1 로 줄이 하나 더 생겨, 주 목표 「운동 N번」·「러닝 Nkm」(O-04 기록에서 저절로 셈)이 한 번 뛴 것을 두 번으로 셌다. frame.md 「운동」은 말 한 줄과 워치 자동 가져오기를 둘 다 정했으므로(O-16) 늘 생기는 일.
+- 정한 기본값(records/workout.ts findWorkoutTwin):
+  - 같은 날짜(한국 날짜)·같은 종류(kind)만 본다. 몸(body — 체성분 측정)은 합치지 않는다.
+  - 러닝·운동 한 번(run·other): 거리가 둘 다 있으면 큰 쪽 기준 10% 안, 시간이 둘 다 있으면 20% 안. 한쪽이 비면 그 조건은 통과(둘 다 비어도 맞음).
+  - 웨이트: 그날 상대편 웨이트 줄이 정확히 하나일 때만.
+  - 후보가 둘 이상이면 시작 시각이 가장 가까운 것. 시작 시각이 없는 후보가 있거나 가까운 정도가 같으면 합치지 않고 새 줄.
+  - 운동 한 번(other)은 제목(수영·자전거 …)을 견주지 않는다 — 워치 이름(「Swimming」)과 말(「수영」)이 글자로 맞지 않아서. 같은 날 거리·시간이 비슷한 다른 운동 한 번 둘이 합쳐질 수 있다(알려진 한계).
+- 건강 입구 쪽(손으로 적은 줄이 먼저): 처음 보는 ext_id 이면 ext_id 없는 줄 중 맞는 것에 ext_id 를 붙이고 비어 있던 칸(시작 시각·장소·칼로리·심박·제목 …)만 채운다. 사용자가 적은 거리·시간·출처(manual)는 덮지 않는다. 답 JSON 에 merged, 감사 로그 health.ingest 에도 merged 수만.
+  - 합친 줄은 source 가 manual 로 남고, 같은 ext_id 를 다시 받으면(updated) 빈 칸만 채운다 — 사용자 값을 워치 값으로 덮지 않기 위한 표시로 source 를 쓴다. 워치만 보낸 줄(source health·garmin)은 예전처럼 보낸 칸을 고친다.
+- 한 줄 쪽(워치 줄이 먼저): records.line 운동 항목은 같은 규칙으로 ext_id 있고 source health·garmin 인 줄 중 아직 손으로 적은 것과 맞춰지지 않은 줄(손 줄과 합쳐진 source manual 줄·이미 applied 한 줄의 parsed_json.matched 에 든 줄은 뺌)에 맞춘다.
+  - 워치가 잰 값은 덮지 않고 빈 칸만 채우며, 세트가 없던 줄이면 한 줄의 세트를 붙인다. 그 줄에 source_line_id 를 붙이지 않는다.
+  - parsed_json.matched = [{app, id, filled, sets}]. 되돌리면 워치 줄은 지우지 않고 filled 칸을 비우고 붙인 세트만 뗀다. 알림 「운동(…)은 이미 있는 운동 기록에 맞췄어요」, 되돌림 알림에 「맞춘 운동 기록 N개는 남겨 두었어요」.
+  - 응답 made 에는 맞춘 줄도 { matched: true } 로 들어간다(웹이 운동 앱을 다시 읽게). parsed_json.made 에는 새로 만든 것만.
+- 운영 점검: docs/cutover.md 14절에 「설정 > 연결 > 운동 자동 가져오기 토큰을 만들고 단축어로 한 번 보내 본다」 한 줄(runbook 에 건강 단축어 연결 단계가 없었다).
+- 시험: records/workout-twin.test.ts 9개((a) 합치기·빈 칸만 채움·감사 로그, (b) 다시 보내면 updated, (c) 5km vs 10km·다른 날·다른 종류·몸은 새 줄, 시간 20%, 후보 둘 시작 시각, 웨이트 하나만, (d) 워치 먼저·되돌려도 남음·세트 채움과 되돌림·두 번째 한 줄은 새 줄, (e) plan 셈 「운동 4번」 1·「러닝 20km」 5). 직접 띄우기(포트 28800~28803)로 「오토야 5km 32분 뛰었어」 → /ingest/health 같은 날 5km → {created 0, merged 1}, 다시 보내면 updated 1, 줄 하나(ext_id health:FAKE-0001, 거리·시간 그대로, 시작 20:00·실외 채움) 확인, lsof PID 로 끔.
+
+## H1-2(2026-12-08) — 안경 HUD 다음 일정·「오토야」 답의 일정 줄이 기록 캘린더 일정도 읽게
+
+정한 기본값(사용자에게 묻지 않음):
+- 입구 · `apps/core/src/g2/hud-events.ts` hudEventsSource(services). HudService events 를 google 유무와 상관없이 늘 만들고, 부를 때마다 google·records 서비스를 찾는다(g2 모듈이 먼저 등록됨).
+- 합치기 · Google(실패·미연결이면 빈 목록) + records/calendar-items.ts recordItemsIn(받는 창 = calendarEventsUntil, 오늘~61일)을 byStart 로 시작 순, (id, 시작) 한 번만. 반복·기간 펼침은 calendar-items.ts 한 곳. 안경 화면 배치·pickNextEvent 는 그대로. 바깥 호출을 더하지 않음(DB 읽기만).
+- 실패 · Google 이 실패했고 기록도 없으면, 또는 Google 도 기록 캘린더도 없으면 오류를 던져 「받기 실패」로 둔다 → HudService.calendar() 가 null(일정 확인 힌트가 「비어 있음」을 잘못 말하지 않음, 전과 같음). 기록 캘린더가 있고 Google 이 없는데 일정이 0개면 빈 목록(받기 성공).
+- 「오토야」 답의 일정 줄(modules/g2.ts eventLines, export 추가) · HUD 받아 둔 값을 그대로 쓰므로 함께 따라옴. 받아 둔 값은 5분 주기라 방금 넣은 기록 일정은 최대 5분 뒤 반영.
+- 시험 · modules/record-calendar-hud.test.ts.
