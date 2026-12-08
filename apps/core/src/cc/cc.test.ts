@@ -16,6 +16,7 @@ import { ShellService, type ShellEvent } from "./shell.ts";
 import { ccRoutes } from "../api/cc.ts";
 import { PushService } from "../push/service.ts";
 import { MemorySecrets } from "../memory-secrets.ts";
+import { Reporter } from "../notify/reporter.ts";
 import { createClaudeCodeServer } from "./tools.ts";
 
 const TOKEN = "t".repeat(43);
@@ -1187,7 +1188,11 @@ describe("워크스페이스 이름(W5·W6)", () => {
     push.sessionDone = true;
     const done = { id: 2, ts: "", type: "cc.session_updated", data: { host: "mbp", sessionId: "s8", state: "done", prevState: "working" } };
     expect(push.messageFor(done)?.title).toBe("Claude Code 완료 · momo · main");
-    // OTTO 보고(Reporter)의 「(Claude Code · momo · main) 작업을 마침」 확인은 reporter 를 옮기는 U30 이 되살린다
+    // OTTO 보고(Reporter, U30 notify/reporter.ts): 맡은 세션의 끝남 소식에 워크스페이스 이름
+    const reporter = new Reporter({ repo, bus, runtime: { isBusy: () => false, send: () => { throw new Error("안 부름"); } } as never, threadId: "t", workspaceOf: (h, id) => cc.workspaceOf(h, id) });
+    reporter.onEvent({ id: 3, ts: "", type: "cc.managed", data: { host: "mbp", sessionId: "s8", why: "start" } });
+    reporter.onEvent(done);
+    expect(reporter.pending[0]!.text).toContain("(Claude Code · momo · main) 작업을 마침");
 
     // OTTO가 올리는 보내기·이름 바꾸기 카드
     const thread = repo.createThread();

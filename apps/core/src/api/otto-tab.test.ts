@@ -1,8 +1,7 @@
 // 모모 api/momo-tab.test 의 cc 의존분(U09): 실제 WebSocket 가짜 relay 로
 // 대화에서 세션에 바로 보내기(@, M4)와 OTTO 도구 cc_read_status_doc(M5).
 // U20 이 되살림: cc_projects(M5)·/api/projects 의 CURRENT.md 읽기(M1) — 새 프로젝트 서비스(projects/service.ts)로.
-// 나눈 것: 「OTTO 가 맡은 세션」 확인(Reporter.isManaged)은 U30 이 되살린다.
-// 여기서는 그 대신 맡은 세션 신호(cc.managed 이벤트)를 본다.
+// 「OTTO 가 맡은 세션」 확인(Reporter.isManaged)은 U30 이 되살림(notify/reporter.ts) — 맡은 세션 신호(cc.managed)와 함께 본다.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -16,6 +15,7 @@ import { createClaudeCodeServer } from "../cc/tools.ts";
 import { openDb } from "../db/db.ts";
 import { Repo, type StoredEvent } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
+import { Reporter } from "../notify/reporter.ts";
 import { OttoLine } from "../otto/line.ts";
 import { PolicyFile } from "../policy/policy.ts";
 import { ProjectsService } from "../projects/service.ts";
@@ -94,6 +94,8 @@ const post = (body: unknown) =>
 
 describe("대화에서 세션에 바로 보내기(@, M4)", () => {
   it("그 세션에 글 그대로 → { ok, messageId }, OTTO 대화에 role user + meta.ccSent, 감사 로그 cc.prompt.sent actor me, OTTO가 맡은 세션", async () => {
+    const reporter = new Reporter({ repo, bus, runtime: { isBusy: () => false, send: () => null } as never, threadId: line.threadId });
+    reporter.attach(bus);
     const r = await relay();
     r.send({ t: "herdr", at: now(), pane: pane(9, { workspace: "momo" }) });
     await sleep();
@@ -110,6 +112,8 @@ describe("대화에서 세션에 바로 보내기(@, M4)", () => {
     expect(msg).toMatchObject({ role: "user", content: "테스트 돌려 줘\n둘째 줄", meta: { ccSent: { host: "mbp", sessionId: "s9", name: "momo · main" } } });
     expect(repo.listAudit().find((a) => a.action === "cc.prompt.sent")).toMatchObject({ actor: "me", target: "mbp/s9" });
     expect(events.find((e) => e.type === "cc.managed")?.data).toEqual({ host: "mbp", sessionId: "s9", why: "direct" });
+    expect(reporter.isManaged("mbp", "s9")).toBe(true);
+    expect(reporter.isManaged("mbp", "s1")).toBe(false);
     expect(events.find((e) => e.type === "chat.turn_completed")?.data).toMatchObject({ threadId: line.threadId, messageId: j.messageId, kind: "cc_sent" });
   });
 

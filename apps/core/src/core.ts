@@ -22,6 +22,7 @@ import { Repo } from "./db/repo.ts";
 import { EventBus } from "./events/bus.ts";
 import { MemorySecrets } from "./memory-secrets.ts";
 import { PolicyFile } from "./policy/policy.ts";
+import { NotificationEngine } from "./notify/engine.ts";
 import { PushService, type Sender } from "./push/service.ts";
 import { KeychainSecrets } from "./secrets/keychain.ts";
 
@@ -51,6 +52,10 @@ export interface CoreCtx {
   policy: PolicyFile;
   approvals: ApprovalService;
   push: PushService;
+  /** 알림 엔진(U30) — 모든 알림은 이것만 거쳐 푸시한다(push.notify 를 직접 부르지 않는다) */
+  notify: NotificationEngine;
+  /** 시계(시험이 고정) — 알림 엔진·리듬 스케줄러가 쓴다 */
+  now: () => number;
   services: Services;
   log: (m: string) => void;
 }
@@ -97,6 +102,8 @@ export interface CoreOptions {
   accessKeys?: JWTVerifyGetKey;
   /** 푸시 보내기(시험용) */
   pushSender?: Sender;
+  /** 시계(시험용). 없으면 Date.now */
+  now?: () => number;
   log?: (m: string) => void;
 }
 
@@ -144,7 +151,9 @@ export async function buildCore(o: CoreOptions = {}): Promise<Core> {
   const policy = new PolicyFile(cfg.policyFile);
   const approvals = new ApprovalService({ repo, bus, policy });
   const push = new PushService({ repo, secrets, subject: cfg.publicWebUrl, ...(o.pushSender ? { send: o.pushSender } : {}) });
-  const ctx: CoreCtx = { cfg, repo, bus, secrets, policy, approvals, push, services: new Services(), log };
+  const now = o.now ?? Date.now;
+  const notify = new NotificationEngine({ repo, push, now, log });
+  const ctx: CoreCtx = { cfg, repo, bus, secrets, policy, approvals, push, notify, now, services: new Services(), log };
   const modules = o.modules ?? [];
   const names = new Set<string>();
   for (const m of modules) {
@@ -154,7 +163,8 @@ export async function buildCore(o: CoreOptions = {}): Promise<Core> {
 
   for (const m of modules) await m.setup?.(ctx);
   // 바탕 이어 하기: 실행 도중 끊긴 승인은 실패로, 만료된 것은 만료로(모모 main.ts 그대로)
-  push.attach(bus);
+  // 이벤트 → 알림은 알림 엔진이 받는다(승인 요청·안경 끊김·세션 끝남은 live, OTTO 보고는 정책대로 — U30)
+  notify.attach(bus);
   approvals.recover();
   if (policy.current() && policy.error) log(`⚠ 정책 파일 오류 — 기본값 사용: ${policy.error}`);
 

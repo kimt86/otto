@@ -18,6 +18,7 @@ import { planModule } from "./plan.ts";
 import { recordLinesModule } from "./record-lines.ts";
 import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
+import { rhythmModule } from "./rhythm.ts";
 import { talksModule } from "./talks.ts";
 import { todosModule } from "./todos.ts";
 import { vaultModule } from "./vault.ts";
@@ -70,4 +71,7 @@ export const MODULES: OttoModule[] = [
   planModule,
   // 맡긴 일(U34) — Aside 대화·대본·마스터 + 프로젝트 묶기, /api/aside/*. projects 표를 읽으므로 그 뒤. 폴링·가져오기는 background(OTTO_BACKGROUND=off 면 Aside 를 안 부름)
   asideModule,
+  // 리듬·알림(U30) — 알림 엔진(ctx.notify) 위 스케줄러(브리핑·정리 시각·할 일 알림)·소식(Reporter)·/api/today/strip·/api/settings/rhythm.
+  // todos·cc·agent 서비스를 부를 때 찾으므로 그 뒤. 스케줄러·소식 tick 은 background(OTTO_BACKGROUND=off 면 안 돎)
+  rhythmModule,
 ];

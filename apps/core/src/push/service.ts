@@ -1,13 +1,13 @@
 // 웹 푸시 알림 (M3 #15). 아이폰 홈 화면 앱(iOS 16.4+)과 데스크톱 브라우저가 받는다.
 // VAPID 키는 Keychain(otto-webpush-vapid — config KEYCHAIN_NAMES.webpushVapid). 알림 내용은 기기 키로 암호화되어 푸시 서비스(Apple 등)를 거친다.
-// 언제 보내나: 승인 요청이 새로 생김(OTTO 쓰기 행동·Claude Code 권한), OTTO 의 알림(otto.report — U30 알림 엔진이 낸다), 선택 시 Claude Code 세션 완료.
+// 언제 보내나: 알림 엔진(notify/engine.ts, U30)이 부를 때만. 이 파일의 messageFor 는 바탕 이벤트(승인 요청·안경 끊김·선택 시 세션 완료)를
+// 푸시 글로 바꿔 엔진에 넘긴다(버스는 엔진이 받는다 — 모모 PushService.attach 는 없앰).
 // 모모 push/service.ts 에서 복사(U03). 나날로그 하루 정리 카드 조용히(muteApproval)는 나날로그를 옮기지 않아(O-15) 일반 훅으로만 남겼다.
 import type { SecretStore } from "@otto/connector-google";
 import { sessionDisplayName } from "@otto/shared";
 import { KEYCHAIN_NAMES } from "../config.ts";
 import webpush from "web-push";
 import type { Approval, Repo, StoredEvent } from "../db/repo.ts";
-import type { EventBus } from "../events/bus.ts";
 
 const SECRET_VAPID = KEYCHAIN_NAMES.webpushVapid;
 const KV_SESSION_DONE = "push.session_done";
@@ -120,14 +120,6 @@ export class PushService {
     return { sent, failed };
   }
 
-  /** 이벤트 → 알림 */
-  attach(bus: EventBus): () => void {
-    return bus.subscribe((e) => {
-      const m = this.messageFor(e);
-      if (m) void this.notify(m).catch((err: unknown) => console.warn(`[otto-core] 푸시 실패: ${err instanceof Error ? err.message : String(err)}`));
-    });
-  }
-
   messageFor(e: StoredEvent): PushMessage | null {
     const d = (e.data ?? {}) as Record<string, unknown>;
     if (e.type === "approval.created" && d.status === "pending" && typeof d.approvalId === "string") {
@@ -147,10 +139,7 @@ export class PushService {
       }
       return { title: "OTTO 승인 요청", body: cut(a.summary, 180), url: a.threadId ? `/#/t/${a.threadId}` : "/#/approvals", tag: a.id };
     }
-    // OTTO 가 먼저 한 알림(U30 알림 엔진) — 알림은 소식에서 읽는다
-    // push:false 인 알림은 푸시하지 않는다(오늘 띠에만)
-    if (e.type === "otto.report" && d.push === false) return null;
-    if (e.type === "otto.report" && typeof d.preview === "string") return { title: "OTTO", body: cut(d.preview, 180), url: "/#/news", tag: "otto-report" };
+    // OTTO 보고(otto.report)는 여기서 다루지 않는다 — 알림 엔진(notify/engine.ts inputFor)이 정책(조용 시간)대로 받는다(U30)
     if (e.type === "g2.stream_lost") {
       // OTTO 연결은 살아 있는데 글라스 소리만 안 오는 경우(글라스↔폰이 끊김 등)와 OTTO 연결 자체가 끊긴 경우를 나눠 안내
       const body =

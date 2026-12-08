@@ -1390,6 +1390,27 @@ const query = (o: Record<string, string | undefined>) => {
   return q.size ? `?${q}` : "";
 };
 
+/** 리듬 설정(U30 core api/rhythm.ts) — 시각은 한국 시각 HH:MM */
+export interface RhythmSettings {
+  weekday: { briefing: string; wrap: string };
+  weekend: { briefing: string; wrap: string };
+  midweek: string;
+  quiet: { from: string; to: string };
+  suggestCap: number;
+}
+export interface RhythmState {
+  settings: RhythmSettings;
+  /** 다음 예정(ISO) */
+  next: { briefing: string; wrap: string; midweek: string };
+}
+export interface RhythmPatch {
+  weekday?: { briefing?: string; wrap?: string };
+  weekend?: { briefing?: string; wrap?: string };
+  midweek?: string;
+  quiet?: { from?: string; to?: string };
+  suggestCap?: number;
+}
+
 export const api = {
   usage: () => call<UsageStatus>("/api/usage"),
   accounts: () => call<AccountsState>("/api/accounts"),
@@ -1718,6 +1739,9 @@ export const api = {
     call<{ ok: boolean }>("/api/push/subscribe", { method: "POST", body: JSON.stringify({ ...sub, label }) }),
   pushUnsubscribe: (endpoint: string) => call<{ ok: boolean }>("/api/push/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint }) }),
   pushTest: () => call<{ sent: number; failed: number }>("/api/push/test", { method: "POST" }),
+  /** 리듬 칸(U30): 브리핑·정리 시각·조용 시간·하루 권유 상한 */
+  rhythm: () => call<RhythmState>("/api/settings/rhythm"),
+  saveRhythm: (patch: RhythmPatch) => call<RhythmState>("/api/settings/rhythm", { method: "PUT", body: JSON.stringify(patch) }),
   pushPrefs: (sessionDone: boolean) => call<{ sessionDone: boolean }>("/api/push/prefs", { method: "PUT", body: JSON.stringify({ sessionDone }) }),
 };
 
