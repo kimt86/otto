@@ -53,7 +53,7 @@
   white-space: nowrap;
 }
 .cand-row__src:hover {
-  color: var(--accent-text);
+  color: var(--accent-ink);
 }
 .cand-row__acts {
   display: flex;

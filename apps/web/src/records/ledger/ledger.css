@@ -17,7 +17,7 @@
   color: var(--text);
 }
 .nlg-in {
-  color: var(--accent-text, var(--accent));
+  color: var(--accent-ink);
 }
 .nlg-month {
   display: flex;
@@ -132,7 +132,7 @@
   white-space: nowrap;
 }
 .nlg-line--income .nlg-num {
-  color: var(--accent-text, var(--accent));
+  color: var(--accent-ink);
 }
 .nlg-line--transfer .nlg-num {
   color: var(--text-3);

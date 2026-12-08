@@ -69,10 +69,10 @@
   font-size: var(--fs-5);
 }
 .todo-suggest__mark {
-  color: var(--accent-text);
+  color: var(--accent-ink);
 }
 .todo-suggest__lead {
-  color: var(--accent-text);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 .todo-suggest__item {
@@ -202,7 +202,7 @@
 .todo-day.is-on {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent-text);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 .todo-inline {
