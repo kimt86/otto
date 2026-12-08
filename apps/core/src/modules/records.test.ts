@@ -27,11 +27,11 @@ const call = async (method: string, url: string, body?: unknown) => {
 };
 
 describe("기록 API", () => {
-  it("모듈이 등록되고 레지스트리 7개 앱(할 일 없음)을 낸다", async () => {
+  it("모듈이 등록되고 레지스트리 7개 앱(할 일 없음) + 뒤 단위 앱(U23 운동)을 낸다", async () => {
     expect(core.modules.map((m) => m.name)).toContain("records");
     const r = await call("GET", "/records/apps");
     expect(r.status).toBe(200);
-    expect(r.body.apps.map((a: { app: string }) => a.app)).toEqual(["ledger", "diary", "calendar", "meal", "reading", "travel", "memo"]);
+    expect(r.body.apps.map((a: { app: string }) => a.app)).toEqual(["ledger", "diary", "calendar", "meal", "reading", "travel", "memo", "workout"]);
     expect(r.body.apps[0].fields.find((f: { key: string }) => f.key === "kind").options.map((o: { label: string }) => o.label)).toEqual(["지출", "수입", "이체"]);
   });
 

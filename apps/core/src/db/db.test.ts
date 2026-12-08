@@ -47,7 +47,7 @@ describe("마이그레이션", () => {
     db.prepare("INSERT INTO kv (key, value) VALUES ('momo.x', '1')").run();
     migrate(db);
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
-    expect(tables).toEqual(expect.arrayContaining(["rec_ledger", "rec_diary", "rec_calendar", "rec_meal", "rec_reading", "rec_travel", "rec_memo", "record_lines"]));
+    expect(tables).toEqual(expect.arrayContaining(["rec_ledger", "rec_diary", "rec_calendar", "rec_meal", "rec_reading", "rec_travel", "rec_memo", "record_lines", "rec_workout", "rec_workout_sets", "custom_apps", "custom_rows"]));
     expect(db.prepare("SELECT value FROM kv WHERE key = 'momo.x'").get()).toEqual({ value: "1" });
   });
 

@@ -802,6 +802,71 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX rec_memo_line ON rec_memo(source_line_id);
   CREATE UNIQUE INDEX rec_memo_ext ON rec_memo(ext_id) WHERE ext_id IS NOT NULL;
   `,
+  // v29 — OTTO 기록 core 2(U23, records/workout.ts·custom.ts): 운동(종목·세트)과 직접 만드는 앱.
+  //   rec_workout: kind run(러닝)·weight(웨이트)·body(몸 — 체성분)·other(그 밖 「운동 한 번」). 거리는 m, 시간은 초.
+  //     종류마다 다른 숫자(심박·케이던스·체중·체지방률 …)는 metrics_json(레지스트리 칸 정의의 json 칸). source manual·health·garmin·import.
+  //   rec_workout_sets: 웨이트 세트(종목·무게·횟수) — 본문 문서 대신(frame 기록 회의 1). 운동을 지우면 같이 지워진다.
+  //   custom_apps: 직접 만드는 앱 정의(spec_json — 칸 이름·종류, 나날로그 custom lib 의 칸 종류). custom_rows: 그 앱의 줄(data_json).
+  //   rec_workout·custom_rows 공통 칸은 U22 와 같은 규칙(source_line_id FK SET NULL, ext_id 부분 UNIQUE). custom_rows 의 ext_id 는 앱마다 UNIQUE.
+  // 되돌리기: DROP TABLE rec_workout_sets; DROP TABLE rec_workout; DROP TABLE custom_rows; DROP TABLE custom_apps; PRAGMA user_version = 28;
+  //          (옛 core 는 이 표를 모른 채 그대로 돈다 — 운동·직접 만드는 앱만 안 보임. 지우기 전에 기록을 내보낼 것)
+  `
+  CREATE TABLE rec_workout (
+    id             INTEGER PRIMARY KEY,
+    date           TEXT NOT NULL,
+    kind           TEXT NOT NULL CHECK (kind IN ('run', 'weight', 'body', 'other')),
+    title          TEXT NOT NULL DEFAULT '',
+    distance_m     REAL CHECK (distance_m IS NULL OR distance_m >= 0),
+    duration_s     REAL CHECK (duration_s IS NULL OR duration_s >= 0),
+    metrics_json   TEXT NOT NULL DEFAULT '{}',
+    tags           TEXT NOT NULL DEFAULT '[]',
+    note           TEXT NOT NULL DEFAULT '',
+    source         TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'health', 'garmin', 'import')),
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX rec_workout_date ON rec_workout(date);
+  CREATE INDEX rec_workout_line ON rec_workout(source_line_id);
+  CREATE UNIQUE INDEX rec_workout_ext ON rec_workout(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE rec_workout_sets (
+    workout_id INTEGER NOT NULL REFERENCES rec_workout(id) ON DELETE CASCADE,
+    seq        INTEGER NOT NULL CHECK (seq >= 1),
+    exercise   TEXT NOT NULL,
+    weight_kg  REAL CHECK (weight_kg IS NULL OR weight_kg >= 0),
+    reps       INTEGER CHECK (reps IS NULL OR reps >= 0),
+    note       TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (workout_id, seq)
+  );
+
+  CREATE TABLE custom_apps (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    spec_json   TEXT NOT NULL,
+    ext_id      TEXT,
+    archived_at TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX custom_apps_name ON custom_apps(name) WHERE archived_at IS NULL;
+  CREATE UNIQUE INDEX custom_apps_ext ON custom_apps(ext_id) WHERE ext_id IS NOT NULL;
+
+  CREATE TABLE custom_rows (
+    id             INTEGER PRIMARY KEY,
+    app_id         INTEGER NOT NULL REFERENCES custom_apps(id) ON DELETE CASCADE,
+    date           TEXT,
+    data_json      TEXT NOT NULL DEFAULT '{}',
+    source_line_id INTEGER REFERENCES record_lines(id) ON DELETE SET NULL,
+    ext_id         TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX custom_rows_app_date ON custom_rows(app_id, date);
+  CREATE INDEX custom_rows_line ON custom_rows(source_line_id);
+  CREATE UNIQUE INDEX custom_rows_ext ON custom_rows(app_id, ext_id) WHERE ext_id IS NOT NULL;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

@@ -92,6 +92,23 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TEXT_MAX: Partial<Record<FieldDef["type"], number>> = { text: 1_000, url: 2_000, longtext: 20_000, markdown: 1_000_000 };
 const TEXTISH = new Set<FieldDef["type"]>(["text", "longtext", "markdown", "url"]);
 
+/**
+ * 시간 글자 → 초(나날로그 workout parseDurationText 와 같은 뜻): `mm:ss` · `h:mm:ss` · 분만(`45` = 45분).
+ * 숫자(number)로 주면 초 그대로. 빈칸은 null, 못 읽으면 false.
+ */
+export function parseDuration(v: unknown): number | null | false {
+  if (typeof v === "number") return Number.isFinite(v) && v >= 0 ? v : false;
+  if (typeof v !== "string") return false;
+  const s = v.trim();
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return Number(s) * 60;
+  const m = /^(?:(\d+):)?(\d+):(\d{1,2})$/.exec(s);
+  if (!m) return false;
+  const [h, mm, ss] = [Number(m[1] ?? 0), Number(m[2]), Number(m[3])];
+  if (ss >= 60 || (m[1] != null && mm >= 60)) return false;
+  return h * 3600 + mm * 60 + ss;
+}
+
 const now = () => new Date().toISOString();
 const empty = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 
@@ -103,6 +120,15 @@ export function normExtId(v: unknown): string | null {
 }
 
 type SqlValue = string | number | null;
+
+interface Values {
+  /** 제 DB 칸 → 값 */
+  cols: Map<string, SqlValue>;
+  /** JSON DB 칸 → (열쇠 → 값, null 은 지움) */
+  json: Map<string, Map<string, SqlValue>>;
+  /** 들어온 칸 이름(key) — 감사 로그용 */
+  keys: string[];
+}
 
 export class RecordStore {
   private readonly repo: Repo;
@@ -151,6 +177,12 @@ export class RecordStore {
         return typeof v === "string" && isIsoDate(v.trim()) ? v.trim() : bad("날짜는 YYYY-MM-DD");
       case "time":
         return typeof v === "string" && TIME.test(v.trim()) ? v.trim() : bad("시각은 HH:MM");
+      case "duration": {
+        const d = parseDuration(v);
+        if (d === false || d === null) return bad("시간은 초(숫자) 또는 mm:ss·h:mm:ss·분");
+        if (f.positive && d <= 0) return bad("0보다 커야 해요");
+        return d;
+      }
       case "number":
       case "int":
       case "rating": {
@@ -191,10 +223,10 @@ export class RecordStore {
     }
   }
 
-  /** 입력 → 칸별 DB 값. create 면 기본값·필수 검사까지 */
-  private values(def: RecordAppDef, input: RecordInput, mode: "create" | "patch"): Map<string, SqlValue> {
+  /** 입력 → 칸별 DB 값(제 칸은 cols, JSON 칸 안 값은 json[DB 칸][열쇠]). create 면 기본값·필수 검사까지 */
+  private values(def: RecordAppDef, input: RecordInput, mode: "create" | "patch"): Values {
     const problems: string[] = [];
-    const out = new Map<string, SqlValue>();
+    const out: Values = { cols: new Map(), json: new Map(), keys: [] };
     const byKey = new Map(def.fields.map((f) => [f.key, f]));
     for (const k of Object.keys(input)) if (!byKey.has(k)) problems.push(`모르는 칸: ${k}`);
     for (const f of def.fields) {
@@ -207,10 +239,35 @@ export class RecordStore {
         continue;
       }
       const c = this.cell(f, v, problems);
-      if (c !== undefined) out.set(f.col, c);
+      if (c === undefined) continue;
+      out.keys.push(f.key);
+      if (f.json) {
+        const bag = out.json.get(f.json) ?? new Map<string, SqlValue>();
+        bag.set(f.col, c === "" ? null : c);
+        out.json.set(f.json, bag);
+      } else out.cols.set(f.col, c);
     }
     if (problems.length) throw new RecordError("invalid", problems.join(" / "), problems);
     return out;
+  }
+
+  /** JSON 칸 하나: 옛 글자 + 새 값(null 은 열쇠 지움) → 글자 */
+  private mergeJson(old: unknown, bag: Map<string, SqlValue>): string {
+    let o: Record<string, unknown> = {};
+    try {
+      const p = typeof old === "string" ? JSON.parse(old) : {};
+      if (p && typeof p === "object" && !Array.isArray(p)) o = p as Record<string, unknown>;
+    } catch {
+      o = {};
+    }
+    for (const [k, v] of bag) if (v === null) delete o[k];
+    else o[k] = v;
+    return JSON.stringify(o);
+  }
+
+  /** SQL 안 칸 식(JSON 칸이면 json_extract). 이름은 레지스트리 상수뿐 */
+  private expr(f: FieldDef): string {
+    return f.json ? `json_extract(${f.json}, '$.${f.col}')` : f.col;
   }
 
   private decode(def: RecordAppDef, r: Record<string, unknown>): RecordRow {
@@ -221,8 +278,22 @@ export class RecordStore {
       createdAt: r.created_at as string,
       updatedAt: r.updated_at as string,
     };
+    const bags = new Map<string, Record<string, unknown>>();
+    const bag = (name: string): Record<string, unknown> => {
+      let b = bags.get(name);
+      if (!b) {
+        try {
+          const p = JSON.parse(String(r[name] ?? "{}"));
+          b = p && typeof p === "object" && !Array.isArray(p) ? (p as Record<string, unknown>) : {};
+        } catch {
+          b = {};
+        }
+        bags.set(name, b);
+      }
+      return b;
+    };
     for (const f of def.fields) {
-      const v = r[f.col];
+      const v = f.json ? bag(f.json)[f.col] : r[f.col];
       if (f.type === "list") {
         try {
           const a = JSON.parse(String(v ?? "[]"));
@@ -230,9 +301,11 @@ export class RecordStore {
         } catch {
           row[f.key] = [];
         }
-      } else if (f.type === "bool") row[f.key] = v === 1;
+      } else if (f.type === "bool") row[f.key] = v === 1 || v === true;
+      else if (f.json && TEXTISH.has(f.type)) row[f.key] = typeof v === "string" ? v : "";
       else row[f.key] = (v as RecordValue) ?? null;
     }
+    if (def.derive) Object.assign(row, def.derive(row));
     return row;
   }
 
@@ -306,25 +379,28 @@ export class RecordStore {
     const line = this.lineCheck(opts.sourceLineId);
     if (extId && this.getByExtId(app, extId)) throw new RecordError("invalid", `같은 ext_id 가 이미 있어요: ${extId}`);
     const t = now();
-    const cols = [...vals.keys(), "source_line_id", "ext_id", "created_at", "updated_at"];
+    const json = [...vals.json].map(([c, b]) => [c, this.mergeJson("{}", b)] as const);
+    const cols = [...vals.cols.keys(), ...json.map(([c]) => c), "source_line_id", "ext_id", "created_at", "updated_at"];
     const r = this.db
       .prepare(`INSERT INTO ${def.table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`)
-      .run(...vals.values(), line, extId, t, t);
+      .run(...vals.cols.values(), ...json.map(([, v]) => v), line, extId, t, t);
     const id = Number(r.lastInsertRowid);
-    this.changed(opts.actor ?? "me", "created", def, id, { fields: [...vals.keys()], extId, sourceLineId: line });
+    this.changed(opts.actor ?? "me", "created", def, id, { fields: vals.keys, extId, sourceLineId: line });
     return this.get(app, id)!;
   }
 
   /** 고치기(준 칸만). 없으면 undefined */
   update(app: string, id: number, patch: RecordInput, opts: { actor?: string } = {}): RecordRow | undefined {
     const def = this.app(app);
-    if (!this.get(app, id)) return undefined;
+    const raw = this.db.prepare(`SELECT * FROM ${def.table} WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
+    if (!raw) return undefined;
     const vals = this.values(def, patch, "patch");
-    if (vals.size) {
-      const sets = [...vals.keys()].map((c) => `${c} = ?`);
-      this.db.prepare(`UPDATE ${def.table} SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...vals.values(), now(), id);
+    const json = [...vals.json].map(([c, b]) => [c, this.mergeJson(raw[c], b)] as const);
+    if (vals.cols.size || json.length) {
+      const sets = [...vals.cols.keys(), ...json.map(([c]) => c)].map((c) => `${c} = ?`);
+      this.db.prepare(`UPDATE ${def.table} SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...vals.cols.values(), ...json.map(([, v]) => v), now(), id);
     }
-    this.changed(opts.actor ?? "me", "updated", def, id, { fields: [...vals.keys()] });
+    this.changed(opts.actor ?? "me", "updated", def, id, { fields: vals.keys });
     return this.get(app, id);
   }
 
@@ -458,14 +534,14 @@ export class RecordStore {
       const problems: string[] = [];
       const c = this.cell(f, v, problems);
       if (c === undefined) throw new RecordError("invalid", problems.join(" / "), problems);
-      where.push(c === null ? `${f.col} IS NULL` : `${f.col} = ?`);
+      where.push(c === null ? `${this.expr(f)} IS NULL` : `${this.expr(f)} = ?`);
       if (c !== null) args.push(c);
     }
     let expr = "COUNT(*)";
     if (q.agg === "sum") {
       const f = def.fields.find((x) => x.key === q.field);
       if (!f?.summable) throw new RecordError("invalid", `합할 수 없는 칸: ${q.field ?? "(없음)"}`);
-      expr = `COALESCE(SUM(${f.col}), 0)`;
+      expr = `COALESCE(SUM(${this.expr(f)}), 0)`;
     }
     const r = this.db.prepare(`SELECT ${expr} AS v FROM ${def.table}${where.length ? ` WHERE ${where.join(" AND ")}` : ""}`).get(...args) as { v: number };
     return r.v;
