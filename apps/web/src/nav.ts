@@ -90,6 +90,7 @@ export const SETTINGS_GROUPS = [
   { id: "account", label: "계정" },
   { id: "usage", label: "사용량" },
   { id: "memory", label: "기억" },
+  { id: "news", label: "소식" },
   { id: "otto", label: "OTTO" },
   { id: "push", label: "알림" },
   { id: "app", label: "앱" },

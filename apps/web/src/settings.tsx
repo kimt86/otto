@@ -27,6 +27,7 @@ import {
   type Waiting,
 } from "./settings-google.ts";
 import { MemoryView } from "./memory-view.tsx";
+import { NewsPanel } from "./settings-news.tsx";
 import { McpCard } from "./settings-mcp.tsx";
 import { UsagePanel } from "./usage-panel.tsx";
 import { Badge, Spinner } from "./ui/badge.tsx";
@@ -203,7 +204,7 @@ export function RhythmForm({ state, failed = false, onSave }: { state: RhythmSta
 }
 
 /** 묶음 줄 아이콘 */
-const GROUP_ICON: Record<SettingsGroup, IconName> = { connect: "link", account: "user", usage: "clock", memory: "bulb", otto: "chat", push: "bell", app: "monitor", log: "clock" };
+const GROUP_ICON: Record<SettingsGroup, IconName> = { connect: "link", account: "user", usage: "clock", memory: "bulb", news: "megaphone", otto: "chat", push: "bell", app: "monitor", log: "clock" };
 
 /**
  * 설정(docs/settings-ia.md, 묶음은 docs/ui-redesign.md §3.5): #/settings 는 첫 화면 — 확인할 것(있을 때만)
@@ -364,6 +365,7 @@ export function SettingsView({
         {group === "account" && <AccountsPanel onError={onError} />}
         {group === "usage" && <UsagePanel onError={onError} />}
         {group === "memory" && <MemoryView pane={memoryPane(query)} factId={memoryFactId(query)} refreshKey={refreshKey} onError={onError} />}
+        {group === "news" && <NewsPanel onError={onError} refreshKey={refreshKey} />}
         {group === "push" && <PushPanel onError={onError} />}
         {group === "app" && <AppPanel />}
         {group === "log" && (

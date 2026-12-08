@@ -7,6 +7,7 @@ import { api } from "./api.ts";
 import { runFactOp } from "./memory.ts";
 import { parseHash, SETTINGS_GROUPS } from "./nav.ts";
 import { memoryFactId, memoryPane, RhythmCard, SettingsView } from "./settings.tsx";
+import { mergeOlder } from "./settings-news.tsx";
 import { UsageBars } from "./usage-panel.tsx";
 
 const read = (f: string) => readFileSync(join(import.meta.dirname, f), "utf8");
@@ -15,6 +16,18 @@ const q = (s = "") => new URLSearchParams(s);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("설정 화면 묶음", () => {
+  it("설정에 「소식」 묶음이 있고 #/settings/news 가 그 묶음을 연다, 승인 칸·세션을 읽는 NewsPanel 이 이어져 있다(U41b)", () => {
+    const h = renderToStaticMarkup(<SettingsView query={q()} refreshKey={0} hosts={[]} newBuild={false} onError={() => {}} />);
+    expect(h).toContain(">소식</b>");
+    expect(h).toContain('href="#/settings/news"');
+    expect(parseHash("#/settings/news").route).toMatchObject({ view: "settings" });
+    expect(parseHash("#/settings/news").canonical).toBeNull();
+    const body = renderToStaticMarkup(<SettingsView query={q("section=news")} refreshKey={0} hosts={[]} newBuild={false} onError={() => {}} />);
+    expect(body).toContain("소식 불러오는 중");
+    expect(read("settings.tsx")).toContain("<NewsPanel");
+    expect(mergeOlder([{ id: "b" } as never], [{ id: "a" } as never, { id: "b" } as never]).map((m) => m.id)).toEqual(["a", "b"]);
+  });
+
   it("첫 화면에 계정·사용량·기억·연결 줄이 있고 나날로그 줄은 없다", () => {
     const h = renderToStaticMarkup(<SettingsView query={q()} refreshKey={0} hosts={[]} newBuild={false} onError={() => {}} />);
     for (const label of ["계정", "사용량", "기억", "연결", "OTTO", "알림", "앱", "기록"]) expect(h, label).toContain(`>${label}</b>`);

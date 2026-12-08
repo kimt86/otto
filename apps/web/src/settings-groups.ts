@@ -4,7 +4,7 @@ import type { CcHost, PushState, Settings } from "./api.ts";
 import type { SettingsGroup } from "./nav.ts";
 
 /** "모든 설정" 줄 순서 — 자주 여는 묶음부터(묶음 id·주소는 nav.ts SETTINGS_GROUPS 그대로) */
-export const GROUP_ORDER: readonly SettingsGroup[] = ["push", "account", "usage", "memory", "connect", "otto", "app", "log"];
+export const GROUP_ORDER: readonly SettingsGroup[] = ["push", "account", "usage", "memory", "news", "connect", "otto", "app", "log"];
 
 /** 첫 화면 "확인할 것" 한 줄. act 가 있으면 그 자리에서 해결(버튼), 없으면 href 로 간다. */
 export type Attention =
@@ -59,6 +59,7 @@ export function groupSummaries(x: {
     account: { text: "Claude 계정 바꾸기, 준비", dot: false },
     usage: { text: "Claude 5시간·7일 사용량", dot: false },
     memory: { text: "기억, 지금 챙기는 것, 정리 기록", dot: false },
+    news: { text: "보고·브리핑, 바로 해야 할 것", dot: false },
     otto: x.settings
       ? { text: x.settings.policy.error ? "정책 파일 오류" : `쓰기 행동 ${writes.length}, 자동 ${auto}`, dot: !!x.settings.policy.error }
       : { text: "…", dot: false },

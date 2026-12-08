@@ -1,5 +1,7 @@
 // 들은 것 탭 화면 고르기(docs/migration.md U43): #/heard 아래 주소 → 화면, 모모 꼴 #/g2… 알림 주소 옮겨 적기, 탭 틀이 이 화면을 연다,
 // 폰 마이크가 끊긴 동안 소리를 3분까지 모아 둔다(모모 NOTES 50행 FrameQueue).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TabScreen } from "./App.tsx";
@@ -45,6 +47,14 @@ describe("탭 틀이 들은 것 화면을 연다", () => {
     const h = renderToStaticMarkup(<TabScreen route={parseHash("#/heard").route} now={Date.parse("2026-12-08T03:00:00Z")} />);
     expect(h).toContain('data-tab="heard"');
     expect(h).not.toContain("곧 여기에 놓입니다");
+  });
+  it("#/heard/talks 는 대화 통찰 목록(기간 칩·찾기, insights-view)을 그린다 — 모모 #/g2/talks?all=1 이 이리로 옮겨 온다(U41b)", () => {
+    const h = renderToStaticMarkup(<TabScreen route={parseHash("#/heard/talks").route} now={Date.parse("2026-12-08T03:00:00Z")} />);
+    expect(h).toContain('data-tab="heard"');
+    expect(h).not.toContain("곧 여기에 놓입니다");
+    expect(parseHash("#/g2/talks/72").canonical).toBe("#/heard/talks/72");
+    const src = readFileSync(join(import.meta.dirname, "talks-view.tsx"), "utf8");
+    expect(src).toContain('from "./insights-view.tsx"');
   });
   it("#/heard/live 는 실시간 보기를 그린다", () => {
     const h = renderToStaticMarkup(<TabScreen route={parseHash("#/heard/live").route} />);
