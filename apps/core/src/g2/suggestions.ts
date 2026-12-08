@@ -100,7 +100,7 @@ export const hintShowMs = (s: Pick<HintSettings, "showSec">) => s.showSec * 1000
 // ── 띄우는 방식(11-04 힌트 쓸모 조사 「띄우는 방식 고치기」 — 사용자 「다 한 번에」) ──
 
 /** 직접 묻거나 부른 것·기한 알림 — 카드 간격·기다리는 줄을 보지 않고 바로 */
-export const PRIORITY_SCENES: ReadonlySet<string> = new Set(["curious", "command", "otto", "momo", "deadline"]) // momo 는 모모 때 쌓인 기록의 옛 이름(이어받은 DB 읽기용);
+export const PRIORITY_SCENES: ReadonlySet<string> = new Set(["curious", "command", "otto", "momo", "deadline"]); // momo 는 모모 때 쌓인 기록의 옛 이름(이어받은 DB 읽기용)
 // 11-05 사용자 「힌트를 쌓아두지 마, 기다렸다가 순차적으로·이동 중에도 띄워도 돼·시간당 제한 개수 없애」:
 // 보통 힌트는 카드 간격(CARD_GAP_MS) 안이면 기기마다 온 차례로 줄을 세워 간격이 풀릴 때마다 하나씩 띄운다(개수·기한 없음).
 // 11-04 의 「운전 중·시간당 6개 넘으면 쌓고 안경을 누르면 꺼냄(5개·15분)」을 바꿈.

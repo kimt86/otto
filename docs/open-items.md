@@ -188,7 +188,7 @@
 - 시험에서 모모 자료 이름(kv momo.working·createdBy momo)은 그대로 둠(이어받기 때문). 시험 임시 폴더 이름만 otto-*.
 
 ## U13(2026-12-08)
-- 부르는 말 · hint-command 의 부름을 「오토(야·아·님)」·オート·オトヤ·otto ya 로 바꾸고 「모모」는 부름으로 안 침. commandLike 는 {wake, startsWithWake} 를 돌려줌(startsWithWake = 문장 맨 앞, 「어」 군말 하나까지 허용) — O-14 의 「오토야」 예외(쓰기 바로 실행)는 U29 가 startsWithWake 로 갈림. 「오토바이」는 뒤에 한글이 붙어 부름이 아님.
+- 부르는 말 · hint-command 의 부름을 호격 꼴만으로 정함: 「오토야·오토아·오토님」(뒤에 한글이 이어지지 않을 때)·オトヤ·オートヤ·otto ya. 맨 「오토」·オート·otto 는 부름이 아님 — 「모모」와 달리 「오토」는 흔한 앞말(오토캠핑·오토매틱, 일본어 オート=자동)이라 「오토 캠핑장 예약해 줘」 같은 옆 사람 말이 O-14 의 확인 없는 쓰기로 이어질 수 있어서(advisor 고칠 점). 맨 「오토」는 그 말만 있거나 쉼표·마침표가 바로 붙을 때(「오토, 일정 알려 줘」)만 wake 이고 startsWithWake 는 거짓. 「모모」·「오토바이」·「오토 야구」도 부름 아님. commandLike 는 {wake, startsWithWake} 를 돌려줌(startsWithWake = 문장 맨 앞 호격, 「어」 군말 하나까지 허용) — O-14 의 「오토야」 예외(쓰기 바로 실행)는 U29 가 startsWithWake 로 갈림.
 - 부탁 끝맺음 넣기 · 「넣어·추가해·등록해·예약해·잡아 줘」를 REQUEST_END 에 추가(「내일 3시 치과 넣어」가 부름 없이도 wake=false 로 감지되도록). 감지된 쓰기는 확인 카드 경로 그대로.
 - 이름 바꾼 곳 · hint-command deps.momo → deps.otto, 가르기 JSON to_momo → to_otto, 힌트 장면 키 momo → otto(옛 「momo」는 이어받은 DB 읽기용으로 PRIORITY_SCENES·SCENE_HEAD 에 남김), 머리글 「오토」. U14 의 브리지 파일은 g2/otto-bridge.ts 로 부를 것.
 - heard/day-view.ts · glance.ts 의 묶음(groupTalks·TalkSummarizer·GROUP_GAP_MS·TALK_WINDOW_MS·TALKS_SHOWN·요약 상태 상수)과 kstDate(re-export)·GlanceTalk 만 뗌. 한눈에 일정·GlanceService·today 는 U35a. 시험은 모모 glance.test 의 묶음·요약 캐시·묻는 글 시험을 GlanceService 없이 옮김(heard/day-view.test.ts).

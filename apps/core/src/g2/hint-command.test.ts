@@ -14,7 +14,7 @@ describe("부탁 꼴(commandLike)", () => {
     for (const t of ["오늘 일정 확인해 줘", "내일 날씨 알려줘.", "그 회사 좀 찾아봐", "메일 정리해줘요", "일정 확인해", "오토야 지금 몇 시야", "회의록 보여 줘"]) expect(commandLike(t), t).not.toBeNull();
     expect(commandLike("오토야 지금 몇 시야")).toEqual({ wake: true, startsWithWake: true });
     // 받아쓰기가 일본어·로마자로 적은 부름도(모모 때 11-04 조사 — 「ももや。」 놓침)
-    for (const t of ["オトヤ。明日の天気", "オート 내일 날씨", "Otto ya, 일정 알려 줘"]) expect(commandLike(t), t).toEqual({ wake: true, startsWithWake: true });
+    for (const t of ["オトヤ。明日の天気", "オートヤ 내일 날씨", "Otto ya, 일정 알려 줘"]) expect(commandLike(t), t).toEqual({ wake: true, startsWithWake: true });
     expect(commandLike("오늘 일정 확인해 줘")).toEqual({ wake: false, startsWithWake: false });
     for (const t of ["오늘 일정이 많네요", "그거 확인했어?", "네", "오토랑 비슷한 거", "확인해 보니까 괜찮더라"]) expect(commandLike(t), t).toBeNull();
   });
@@ -36,6 +36,20 @@ describe("부름(오토야) 표시", () => {
     expect(commandLike("그래서 오토야 일정 알려 줘")).toEqual({ wake: true, startsWithWake: false });
     expect(commandLike("어 오토야 일정 알려 줘")).toEqual({ wake: true, startsWithWake: true });
     expect(commandLike("오토바이 타고 가 줘")).toBeNull();
+  });
+  it("호격이 없는 맨 「오토」·オート·otto 는 부름이 아니다(오토캠핑·오토매틱·オート=자동 — O-14 의 확인 없는 쓰기 문을 좁힘)", () => {
+    // 옆 사람에게 한 부탁은 끝맺음으로만 잡히고 wake·startsWithWake 는 거짓
+    expect(commandLike("오토 캠핑장 예약해 줘")).toEqual({ wake: false, startsWithWake: false });
+    expect(commandLike("오토 매틱 차 샀어")).toBeNull();
+    expect(commandLike("オートで設定して")).toBeNull();
+    expect(commandLike("オート 내일 날씨")).toBeNull();
+    expect(commandLike("otto 내일 날씨")).toBeNull();
+    expect(commandLike("오토 야구 보러 가자")).toBeNull();
+    // 호격 「님」도 부름
+    expect(commandLike("오토님 일정 알려 줘")).toEqual({ wake: true, startsWithWake: true });
+    // 맨 「오토」는 쉼표·마침표가 바로 뒤따르거나 그 말만 있을 때만 부름 — 그래도 startsWithWake 는 아님
+    expect(commandLike("오토, 일정 알려 줘")).toEqual({ wake: true, startsWithWake: false });
+    expect(commandLike("오토.")).toEqual({ wake: true, startsWithWake: false });
   });
 });
 

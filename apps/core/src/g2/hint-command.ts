@@ -28,13 +28,20 @@ export const WAKE_FOLLOW_MS = 8_000;
 const MAX_TURNS = 6;
 
 /**
- * 「오토」 부름 — 받아쓰기가 「오토야」를 일본어(オート·オトヤ)·로마자(otto ya)로 적을 때도(모모 때 11-04 조사: 「모모야」가 `ももや。`로 받아써져 놓침).
+ * 「오토」 부름 — 받아쓰기가 「오토야」를 일본어(オトヤ·オートヤ)·로마자(otto ya)로 적을 때도(모모 때 11-04 조사: 「모모야」가 `ももや。`로 받아써져 놓침).
  * 「모모」는 부름이 아니다(O-14: 이름을 바꿈).
+ * 「오토」는 「모모」와 달리 흔한 앞말이라(오토캠핑·오토매틱, 일본어 オート=자동) 호격이 붙은 꼴만 부름으로 친다:
+ *   - VOCATIVE: 「오토야·오토아·오토님」(뒤에 한글이 이어지지 않을 때), オトヤ·オートヤ, otto ya.
+ *   - 맨 「오토」는 그 말만 있거나 쉼표·마침표 따위가 바로 뒤따를 때만 부름(「오토.」「오토, 일정 알려 줘」). 「오토 캠핑장 …」·「オートで …」·맨 「otto」는 부름 아님.
+ * startsWithWake(O-14: 확인 없이 쓰기를 실행하는 문 — U29)는 VOCATIVE 로 시작할 때만. 맨 「오토,」로 시작한 말은 wake 이되 startsWithWake=false.
  */
-const WAKE_WORD = String.raw`오토\s*(?:야|아|님)?(?![가-힣])|オート\s*ヤ?|オト\s*ヤ|\botto\s*ya?\b`;
+const VOCATIVE = String.raw`(?<![가-힣])오토(?:\s*야|아|\s*님)(?![가-힣])|オー?ト\s*ヤ|\botto\s*ya\b`;
+const WAKE_WORD = String.raw`${VOCATIVE}|(?<![가-힣])오토(?=\s*$|[,.!?~…。、，])`;
 const WAKE = new RegExp(WAKE_WORD, "i");
-/** 문장 맨 앞(군말 「어」 하나까지는 허용)의 부름 */
-const WAKE_HEAD = new RegExp(String.raw`^\s*(?:어\s*)?(?:${WAKE_WORD})`, "i");
+/** 문장 맨 앞(군말 「어」 하나까지는 허용)의 호격 부름 — startsWithWake */
+const WAKE_HEAD = new RegExp(String.raw`^\s*(?:어\s*)?(?:${VOCATIVE})`, "i");
+/** 문장 맨 앞의 부름(맨 「오토,」 포함) — 「부름만 있는 문장」을 가를 때 떼어 낸다 */
+const WAKE_LEAD = new RegExp(String.raw`^\s*(?:어\s*)?(?:${WAKE_WORD})`, "i");
 /** 부탁 끝맺음(문장 끝) */
 const REQUEST_END =
   /(해\s?줘|해\s?줄래|해\s?봐|해\s?주세요|알려\s?줘|알려\s?줄래|알려\s?주세요|찾아\s?줘|찾아\s?봐|보여\s?줘|읽어\s?줘|말해\s?줘|확인해|확인\s?좀|확인\s?부탁|체크해|정리해|검색해|봐\s?줘|줘\s?봐|넣어|추가해|등록해|예약해|잡아\s?줘)\s*(줘|주라|봐|요)?\s*[.?!~…]*$/;
@@ -214,7 +221,7 @@ export function commandSource(deps: {
       if (!hit) return null;
       if (hit.wake && deps.otto) {
         // 부름만 있는 짧은 문장(「오토야.」)이면 다음 문장을 기다린다
-        const rest = seg.text.replace(WAKE_HEAD, "").replace(/[\s,.~!?。、]/g, "");
+        const rest = seg.text.replace(WAKE_LEAD, "").replace(/[\s,.~!?。、]/g, "");
         if (rest.length < 2) {
           wakeOnly.set(ctx.deviceId, Date.parse(seg.endAt));
           ctx.log(`오토 부름만 — 다음 문장 기다림(문장 ${seg.id})`);
