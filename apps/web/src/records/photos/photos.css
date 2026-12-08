@@ -1,0 +1,62 @@
+/* 사진 화면(U39 photos-app.tsx). 색·글꼴은 토큰, 공통 틀은 records-space.css(nls·nlk). 썸네일은 정사각 칸에 꽉 채워 자른다. */
+.nlph-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nlph-cell {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.nlph-cell:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.nlph-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nlph-none {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--text-3);
+}
+.nlph-tag {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  left: 4px;
+  padding: 2px 6px;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-6);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nlph-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.nlph-attach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

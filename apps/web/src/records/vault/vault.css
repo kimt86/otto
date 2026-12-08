@@ -1,0 +1,144 @@
+/* 비밀 보관함(nanalog/vault/vault-app.tsx, 2026-11-09 — 지시-3-앱화면.md 3e). 색·글꼴은 styles.css 토큰, 공통 틀은 nanalog-space.css(nls·nlk·nlr·nld).
+   폰(<900px): 누르는 칸 44px. 가린 값은 고정폭 글꼴. */
+.nlvt-tags {
+  flex-wrap: wrap;
+}
+.nlvt-list {
+  gap: 8px;
+}
+.nlvt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.nlvt-row--problem {
+  border-color: var(--amber);
+}
+.nlvt-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--r-md, 10px);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nlvt-main:hover {
+  background: var(--surface-2);
+}
+.nlvt-main:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.nlvt-lead {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nl-hue, var(--hue-vault)) 14%, transparent);
+  color: var(--nl-hue, var(--hue-vault));
+  font-weight: 700;
+}
+.nlvt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.nlvt-title {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nlvt-sub,
+.nlvt-note {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nlvt-note {
+  color: var(--text-2);
+}
+.nlvt-secret {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  max-width: 50%;
+}
+.nlvt-secret--none {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.nlvt-value {
+  overflow: hidden;
+  color: var(--text-2);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-sm);
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nlvt-secret--shown .nlvt-value {
+  color: var(--text);
+  letter-spacing: 0;
+  user-select: all;
+}
+.nlvt-actions {
+  display: inline-flex;
+  align-items: center;
+}
+.nlvt-copy--ok {
+  color: var(--green);
+}
+.nlvt-copy--fail {
+  color: var(--red);
+}
+.nlvt-view .nlvt-secret {
+  justify-content: flex-start;
+  max-width: none;
+}
+.nlvt-view__long dd {
+  white-space: pre-wrap;
+}
+.nlvt-input {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+@media (max-width: 899px) {
+  .nlvt-row {
+    flex-wrap: wrap;
+    gap: 0 8px;
+    padding: 6px;
+  }
+  /* 폰: 이름·계정 줄을 한 줄 다 쓰고, 가린 값·보기·복사는 그 아래 줄 */
+  .nlvt-main {
+    flex: 1 1 100%;
+  }
+  .nlvt-row .nlvt-secret {
+    flex: 1;
+    justify-content: space-between;
+    max-width: none;
+    margin-left: 54px;
+  }
+  .nlvt-actions .ui-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

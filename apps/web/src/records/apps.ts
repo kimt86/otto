@@ -4,6 +4,7 @@
 // 레지스트리 밖 기록 앱: 비밀 보관함(/api/vault — U24, 화면 U39)은 여기서 덧붙이고, 직접 만드는 앱(/api/custom-apps — U23)은 `u-<번호>`.
 // 앱 배치(순서·숨김) 설정은 옮기지 않았다(나날로그 설정 화면이 안 옮김 목록 — 필요하면 뒤에 kv 로).
 import type { IconName } from "../ui/icon.tsx";
+import { customIcon } from "./custom/icons.ts";
 import type { CustomAppInfo, RecordAppInfo } from "./records-api.ts";
 
 export interface RecApp {
@@ -46,11 +47,15 @@ export const APP_DESC: Record<string, string> = {
   travel: "다녀온 곳의 기록",
   memo: "떠오른 것을 그냥 적어 두는 곳",
   vault: "계정·번호·비밀값",
+  photos: "올린 사진, 기록에 붙이기",
   videos: "구독 채널 새 영상, 영상 글",
 };
 
 /** 비밀 보관함 — 레지스트리 밖(/api/vault) */
 export const VAULT_APP: RecApp = { key: "vault", name: "비밀 보관함", desc: APP_DESC.vault!, icon: "key", hue: "var(--hue-vault)" };
+
+/** 사진 — 레지스트리 밖(/api/photos — U24, 화면 U39) */
+export const PHOTOS_APP: RecApp = { key: "photos", name: "사진", desc: APP_DESC.photos!, icon: "image", hue: "var(--hue-photos, var(--accent))" };
 
 /** 레지스트리를 못 읽을 때 보일 기본 목록(core CORE_APPS·운동·영상 글 순서) — 앱 화면은 레지스트리가 와야 열린다 */
 export const FALLBACK_APPS: RecApp[] = [
@@ -75,7 +80,8 @@ export function registryApps(infos: RecordAppInfo[]): RecApp[] {
     hue: `var(--hue-${info.app}, var(--accent))`,
     info,
   }));
-  return apps.some((a) => a.key === VAULT_APP.key) ? apps : [...apps, VAULT_APP];
+  const withVault = apps.some((a) => a.key === VAULT_APP.key) ? apps : [...apps, VAULT_APP];
+  return [...withVault, PHOTOS_APP];
 }
 
 const HUE_NAME = /^[a-z]+$/;
@@ -89,7 +95,7 @@ export function customApps(list: CustomAppInfo[]): RecApp[] {
         key: `u-${c.id}`,
         name: c.name,
         desc: typeof c.spec.desc === "string" ? c.spec.desc : "직접 만든 앱",
-        icon: "grid" as IconName,
+        icon: customIcon(typeof c.spec.icon === "string" ? c.spec.icon : ""),
         hue: hue ? `var(--hue-c-${hue}, var(--accent))` : "var(--accent)",
         custom: c,
       };

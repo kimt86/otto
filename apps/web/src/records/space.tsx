@@ -1,7 +1,7 @@
 // 기록 공간(U37a — 모모 nanalog/space.tsx 를 옮겨 다시 짬, docs/migration.md §3.9 「기록: 앱 목록 + 위 한 줄 입력」).
 //   첫 화면 #/records: 날짜 한 줄 · 첫 문장(오늘 기록 빈 곳 — GET /api/records/gaps) · 한 줄 입력(line-input.tsx — U28) · 앱 격자(레지스트리 순서 + 보관함 + 직접 만드는 앱).
 //   #/records/<앱>/…: 그 앱 화면 자리. 앱 화면이 있는 앱(U37b~U39 가 APP_SCREENS 에 더함)은 그 화면, 표가 있는 레지스트리 앱은 공통 목록 화면(GenericApp — kit·record-list·col-form 로),
-//     표가 없는 앱(영상 글)·보관함·직접 만드는 앱은 「준비 중」 자리.
+//     비밀 보관함·사진·직접 만드는 앱(U39)은 레지스트리 정보 없이 제 화면(VaultScreen·PhotosScreen·CustomScreen), 화면이 아직 없는 앱만 「준비 중」 자리.
 //   넓은 화면 왼쪽 목록은 RecordsList(App 의 SideNav 가 그린다 — 첫 화면에는 없다, side-nav.tsx sideNavOf).
 // 모모에서 뺀 것: 나날로그 구글 연결 안내·연결 상태 줄, 모모 초안(nanalog-view.tsx — 기록 후보는 후보함 kind=record, U27·U28), 나날로그 설정(앱 배치), 유튜브 칸(영상 글은 레지스트리 앱).
 // 화면 강조색은 그 앱 색(--nl-hue). 모양은 records-space.css(nls-·nlh-·nll-) + 홈 틀(heard-home.css 의 .sp·.home__*·.hband).
@@ -35,6 +35,17 @@ export interface AppScreenProps {
   path: string[];
   onError: (e: unknown) => void;
 }
+/** 레지스트리 정보가 없는 앱 화면(비밀 보관함·사진·직접 만드는 앱 — U39)이 받는 것 */
+export interface VaultScreenProps {
+  app: RecApp;
+  path: string[];
+  onError: (e: unknown) => void;
+}
+const VaultScreen = lazy(() => import("./vault/vault-app.tsx"));
+const PhotosScreen = lazy(() => import("./photos/photos-app.tsx"));
+const CustomScreen = lazy(() => import("./custom/custom-app.tsx"));
+const CustomCreateScreen = lazy(() => import("./custom/custom-app.tsx").then((m) => ({ default: m.CustomCreate })));
+
 /** 앱 이름 → 화면(처음 열 때 받는다 — React.lazy). 뒤 단위(U37b 가계부·일기·캘린더·메모, U38, U39)가 한 줄씩 더한다 */
 export const APP_SCREENS: Record<string, LazyExoticComponent<ComponentType<AppScreenProps>>> = {
   ledger: lazy(() => import("./ledger/ledger-app.tsx")),
@@ -124,6 +135,17 @@ export function HomeBody({ space, gaps, today, labelOf, onError = () => {} }: { 
                 </a>
               </div>
             ))}
+            <div role="listitem">
+              <a className="nla" href={tabPathHash("records", "custom-new")}>
+                <span className="nla__name">
+                  <span className="nla__icon" aria-hidden="true">
+                    <Icon name="plus" size={16} />
+                  </span>
+                  <span>새 앱 만들기</span>
+                </span>
+                <small>칸을 정해 나만의 기록 앱을</small>
+              </a>
+            </div>
           </div>
         </section>
       </div>
@@ -289,6 +311,8 @@ export function GenericApp({ app, info, onError }: AppScreenProps) {
   );
 }
 
+const CUSTOM_NEW: RecApp = { key: "custom-new", name: "새 앱 만들기", desc: "", icon: "grid", hue: "var(--accent)" };
+
 /** 기록 탭 화면(App 의 TabScreen 이 path 를 준다) */
 export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { path: string[]; now?: number; onError?: (e: unknown) => void }) {
   const space = useRecordsSpace();
@@ -299,6 +323,7 @@ export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { p
   const app = key ? findApp(key, space.apps) : null;
   let body: ReactNode;
   if (!key) body = <Home space={space} now={now} onError={onError} />;
+  else if (key === "custom-new") body = <CustomCreateScreen app={CUSTOM_NEW} path={rest} onError={onError} />;
   else if (space.phase === "loading" && !app?.info)
     body = (
       <div className="nls__pad">
@@ -314,6 +339,9 @@ export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { p
         </div>
       </>
     );
+  else if (app.key === "vault") body = <VaultScreen app={app} path={rest} onError={onError} />;
+  else if (app.key === "photos") body = <PhotosScreen app={app} path={rest} onError={onError} />;
+  else if (app.custom) body = <CustomScreen app={app} path={rest} onError={onError} />;
   else if (app.info && APP_SCREENS[app.key]) {
     const Screen = APP_SCREENS[app.key]!;
     body = <Screen app={app} info={app.info} path={rest} onError={onError} />;
