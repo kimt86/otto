@@ -12,6 +12,7 @@ import { customAppsModule } from "./custom-apps.ts";
 import { draftsModule } from "./drafts.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
+import { mcpModule } from "./mcp.ts";
 import { projectsModule } from "./projects.ts";
 import { photosModule } from "./photos.ts";
 import { planModule } from "./plan.ts";
@@ -70,4 +71,6 @@ export const MODULES: OttoModule[] = [
   planModule,
   // 맡긴 일(U34) — Aside 대화·대본·마스터 + 프로젝트 묶기, /api/aside/*. projects 표를 읽으므로 그 뒤. 폴링·가져오기는 background(OTTO_BACKGROUND=off 면 Aside 를 안 부름)
   asideModule,
+  // MCP 서버(U45) — g2(실시간·지난 대화)·todos·records 서비스를 읽기만 하므로 그 뒤. machine /mcp·web /api/mcp/tokens. 구독은 live_* 를 부를 때만
+  mcpModule,
 ];
