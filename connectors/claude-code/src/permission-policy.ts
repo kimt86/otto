@@ -1,6 +1,6 @@
-// Claude Code 권한 요청(PermissionRequest) 판단. 정책 파일은 config/cc-policy.yaml (사용자이 고친다).
+// Claude Code 권한 요청(PermissionRequest) 판단. 정책 파일은 config/cc-policy.yaml (사용자가 고친다).
 // 판단은 순수 함수(decidePermission). 결과는 둘뿐이다: 자동 허용(allow) 또는 사람에게 묻기(ask).
-// 자동 거절은 하지 않는다 — 거절도 사용자이 한다(카드 또는 터미널).
+// 자동 거절은 하지 않는다 — 거절도 사용자가 한다(카드 또는 터미널).
 import { readFileSync, statSync } from "node:fs";
 import { parse } from "yaml";
 import { z } from "zod";

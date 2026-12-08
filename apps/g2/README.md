@@ -96,9 +96,9 @@ pnpm --filter @otto/g2 run pack        # apps/g2/otto.ehpk
   - **앱 코드만 바뀐 배포**: 운영 폴더에서 `pnpm --filter @otto/g2 run build:remote`(apps/g2/dist-remote) — core 재시작·허브·폰 Install 없이 다음 켬에 바뀐다.
     app.json version 은 그대로 올린다(core 가 판으로 새 장면을 가린다).
   - **껍데기·app.json(권한·이름·SDK)이 바뀐 배포**: `pnpm --filter @otto/g2 run pack` 뒤 `pnpm --filter @otto/g2 run hub -- -m "바뀐 점"`(Even Hub CLI 0.2.0 upload → promote --to beta). 폰은 Me › Beta tester › Install.
-    CLI 로그인은 사용자이 한 번: `! cd ~/Projects/otto/apps/g2 && npx evenhub login`.
+    CLI 로그인은 사용자가 한 번: `! cd ~/Projects/otto/apps/g2 && npx evenhub login`.
   - log.jsonl `connected` 줄의 `shell`(껍데기 판·src remote/cache/bundled·서버를 기다린 ms·notes)로 어느 판이 돌았는지 본다.
-- **올린 판은 Beta 로 올린다**(11-04~): Builds 에서 그 판의 `Private` 표시 → Beta → Promote to Beta. Private 빌드는 안경 대시보드 메뉴에 안 뜬다(메뉴는 Beta·정식만, FAQ). 테스터는 user@example.com(Active). Beta 칸은 하나라 새 판이 앞 판을 대신하고, 폰은 Me → Beta tester → Install 을 다시 눌러야 바뀐다(자동 업데이트 없음).
+- **올린 판은 Beta 로 올린다**(11-04~): Builds 에서 그 판의 `Private` 표시 → Beta → Promote to Beta. Private 빌드는 안경 대시보드 메뉴에 안 뜬다(메뉴는 Beta·정식만, FAQ). 테스터는 <테스터 메일>(Active). Beta 칸은 하나라 새 판이 앞 판을 대신하고, 폰은 Me → Beta tester → Install 을 다시 눌러야 바뀐다(자동 업데이트 없음).
 - Even 앱 2.2.10 이상(SDK 0.0.16 기준, `evenhub pack` 이 찍어 줌).
 
 템플릿: even-realities/evenhub-templates `asr` (MIT).

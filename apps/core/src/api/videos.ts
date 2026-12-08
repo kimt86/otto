@@ -1,4 +1,4 @@
-// 「영상 글」 API(2026-11-10): 받아 둔 새 영상·글 만들기·글 읽기·채널 설정. 사용자이 직접 하는 일이라 승인 카드 없이, 쓰기는 감사 로그(videos.*).
+// 「영상 글」 API(2026-11-10): 받아 둔 새 영상·글 만들기·글 읽기·채널 설정. 사용자가 직접 하는 일이라 승인 카드 없이, 쓰기는 감사 로그(videos.*).
 // 썸네일은 OTTO CSP(img-src 'self')라 core 가 i.ytimg.com 에서 받아 data/videos/thumbs 에 두고 내준다.
 import fs from "node:fs";
 import path from "node:path";

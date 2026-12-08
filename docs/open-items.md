@@ -1099,10 +1099,10 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
   (c) apps·connectors·packages·scripts 의 .json·.html·.plist·.template·.sh 전체(주석 포함 — 화면·설정에 그대로 나가는 글)에 0건. 이름 글자는 시험에 없다 — 한글 글자 줄을 이름 길이로 잘라 소금 친 sha256 을 견준다.
   해시는 가림일 뿐(두 글자 이름은 다 대 보면 풀린다). 주석 걷기는 작은 스캐너(문자열·템플릿·정규식/나눗셈 가르기)로 하고 그 자체 시험이 있다. 범위 밖 폴더도 (a)에서 함께 보지만 지금 0건이라 허용 목록이 없다.
 - **주석의 이력 인용**: 이 단위가 고치는 파일(apps/core/src/g2/**, talk-insights.ts, insights*.ts, talk-auto*.ts, cc/decisions.ts, 위 시험 파일들)의 주석만 「사용자」로 바꿨다(조사 맞춤).
-  **남긴 곳**: 다른 단위 몫 파일의 주석 — 2026-12-08 기준 시험 아닌 40개 파일(packages/shared/src 15·apps/g2/src 10·apps/g2 README 등 2·apps/g2/scripts 1·apps/core/src 의 agent·api·db·heard·mcp·videos 9·connectors/claude-code 2·apps/web 1).
+  **남긴 곳(닫음, F3-3 — 「사용자」로 바꾸고 시험을 주석까지 넓힘)**: 다른 단위 몫 파일의 주석 — 2026-12-08 기준 시험 아닌 40개 파일(packages/shared/src 15·apps/g2/src 10·apps/g2 README 등 2·apps/g2/scripts 1·apps/core/src 의 agent·api·db·heard·mcp·videos 9·connectors/claude-code 2·apps/web 1).
   모두 .ts·.mjs 등의 주석이나 .md 문서라 (a)·(c) 시험에 걸리지 않는다(화면에 나가는 .json·.html 등에는 남긴 곳 없음). 걷을지는 그 파일을 고치는 단위가 판단.
 - **남긴 로마자 값**: facts.ts `OWNER`·db said_by 기본값·시험의 saidBy 값(로마자 이름)은 모모 자료에서 이어받는 저장 열쇠라 바꾸지 않았다(NOTES 2026-12-08 「said_by 사용자 값은 이어받기 때문에 이름을 바꾸지 않는다」). 이름 시험은 한글 이름만 본다.
-  apps/g2/README.md 의 테스터 메일 주소도 문서라 이 단위에서 건드리지 않았다(열림 — 문서 정리 단위에서 가리기).
+  apps/g2/README.md 의 테스터 메일 주소도 문서라 이 단위에서 건드리지 않았다(닫음, F3-3 — `<테스터 메일>` 로 가림).
 
 ## F2-2(2026-12-08) — 목표 세는 법: 운동 거리·시간 합, 진척 글 숫자 꼴
 
@@ -1120,7 +1120,7 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 
 - **candidates.changed**: App.tsx 에서 core 가 내지 않는 `talk.card_updated` 줄을 지우고 `candidates.changed` → `heardEvent("talk")` 를 붙인다. 후보를 넣거나 버리면 하루 대화 기록·상세가 다시 읽힌다. advisor 고침: 이 줄이 맨 위 `...core`(HEARD_CORE_TYPES 의 candidates.changed)를 덮어 대화 상세 후보함이 버스로 안 다시 읽혔다 → talk.project 줄처럼 `heardEvent("talk")` 와 `core["candidates.changed"]!(ev, info)` 를 둘 다 부른다.
 - **minutes 를 Drive 로 보내는 길: 지운다(추천 기본값)**. 부르는 곳이 없는 모모 talk-cards 보내기 잔재였다. `GoogleConnector.press`·`TalkPress`·그 시험, `MINUTES_FOLDER`·`LEGACY_MINUTES_FOLDER`·`findOrCreateMinutesFolder`, drive_create_file 의 `folderName`(core 만 붙이던 값)과 momo-name.test 허용 줄을 함께 걷었다. 회의록을 Drive 에 남기고 싶으면 모델이 `drive_create_file`(folder_id)로 제안하고 사용자가 승인한다 — 승인 카드 글의 「폴더: …」는 prepare 가 고른 폴더 이름 그대로라 글과 실제 행동이 같다. 옛 「모모 회의록」 폴더 자동 이어받기는 없어진다(필요하면 folder_id 로 고름).
-- **css**: talks.css·talks-day.css 에서 tsx 어디에도 없는 클래스가 든 선택자를 걷었다. advisor 고침: 남아 있던 `.tk { … }`(className "tk" 없음)도 걷고 talks.css 머리 주석을 하루 대화 기록 화면 기준으로 고쳤다. 예외는 build.test 가 보는 `.tk-item__guess`·`.tks-all`(이 둘은 이제 그리는 곳이 없으나 시험이 요구해 남김 — 시험을 살아 있는 클래스로 바꾸면 같이 지울 수 있다).
+- **css**: talks.css·talks-day.css 에서 tsx 어디에도 없는 클래스가 든 선택자를 걷었다. advisor 고침: 남아 있던 `.tk { … }`(className "tk" 없음)도 걷고 talks.css 머리 주석을 하루 대화 기록 화면 기준으로 고쳤다. 예외는 build.test 가 보는 `.tk-item__guess`·`.tks-all`(닫음, F3-3 — 시험을 살아 있는 클래스로 바꾸고 두 선택자를 걷음).
 - **시험**: apps/core/src/heard-leftovers.test.ts — 소스에 `talk.card_updated`·`TalkPress`·`MINUTES_FOLDER` 없음, App.tsx 의 candidates.changed 연결. 글자 고정 대신 처리기 글을 떼어 본다: App.tsx 에서 HEARD_CORE_TYPES 이름을 다시 쓰는 처리기는 모두 `core[type]!(ev, info)` 를 부른다(옛 꼴로 되돌리면 실패함을 확인). 가짜 SSE 동작 시험은 App 이 DOM 없는 시험에서 그려지지 않아 두지 않았다.
 
 ## F2-4(2026-12-08) — 프로젝트 저절로 만들기: git 맨 위 폴더(repoRoot)로 묶고 갈린 프로젝트 합치기

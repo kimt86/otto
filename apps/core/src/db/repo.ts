@@ -45,7 +45,7 @@ export interface Fact {
   saidBy: string;
   sourceType: string | null;
   sourceId: string | null;
-  /** momo(대화 중) · me(사용자이 화면에서) · consolidation(쉴 때 정리) */
+  /** momo(대화 중) · me(사용자가 화면에서) · consolidation(쉴 때 정리) */
   createdBy: string;
   createdAt: string;
   validFrom: string;
@@ -96,7 +96,7 @@ export interface ListenConversation {
   /** 모델이 댄 이유 */
   decisionReason: string | null;
   decidedAt: string | null;
-  /** 사용자이 직접 고른 것 */
+  /** 사용자가 직접 고른 것 */
   label: "keep" | "discard" | null;
 }
 
@@ -170,7 +170,7 @@ export interface TalkSummary {
   updatedAt: string;
 }
 
-/** 힌트 점수(사용자이 나중에 매김): 잘했다/보통/못했다 */
+/** 힌트 점수(사용자가 나중에 매김): 잘했다/보통/못했다 */
 export type HintScore = "good" | "ok" | "bad";
 /** 안경 표시 결과: 띄움 / 설정에서 끔(1단계 기록 포함) / 안경 연결 없음 / 늦어서 안 띄움 */
 export type HintShown = "glasses" | "off" | "offline" | "late";
@@ -587,7 +587,7 @@ export class Repo {
     this.db.prepare("UPDATE memory_facts SET valid_to = ?, superseded_by = ? WHERE id = ? AND valid_to IS NULL").run(at, by, id);
   }
 
-  /** 사용자이 화면에서 고친 글(같은 사실의 말만 다듬기) */
+  /** 사용자가 화면에서 고친 글(같은 사실의 말만 다듬기) */
   editFact(id: number, patch: { text?: string; subject?: string; kind?: string; keywords?: string }): void {
     const f = this.getFact(id);
     if (!f) return;
@@ -596,7 +596,7 @@ export class Repo {
       .run(patch.text ?? f.text, patch.subject ?? f.subject, patch.kind ?? f.kind, patch.keywords ?? f.keywords, id);
   }
 
-  /** 정말 지우기 — 사용자이 잊으라고 했을 때만 */
+  /** 정말 지우기 — 사용자가 잊으라고 했을 때만 */
   deleteFact(id: number): boolean {
     this.db.prepare("UPDATE memory_facts SET superseded_by = NULL WHERE superseded_by = ?").run(id);
     return Number(this.db.prepare("DELETE FROM memory_facts WHERE id = ?").run(id).changes) > 0;
