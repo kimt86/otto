@@ -33,11 +33,15 @@ const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
     const e = JSON.parse(body) as { summary: string };
     return Response.json({ id: "ev1", summary: e.summary, start: { dateTime: "2026-12-10T10:00:00+09:00" }, end: { dateTime: "2026-12-10T11:00:00+09:00" }, htmlLink: "https://calendar.example/ev1" });
   }
+  // 일정 목록(G1-2 기록 캘린더 얹기) — 가짜 일정
+  if (u.startsWith("https://www.googleapis.com/calendar/v3/calendars/primary/events") && (init?.method ?? "GET") === "GET") return Response.json({ items: listItems });
   return new Response("{}", { status: 404 });
 }) as typeof fetch;
+let listItems: unknown[] = [];
 
 beforeEach(async () => {
   requests = [];
+  listItems = [];
   const dir = mkdtempSync(path.join(tmpdir(), "otto-google-mod-"));
   core = await buildCore({
     env: { OTTO_DATA_DIR: dir, OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off", OTTO_OWNER_EMAIL: OWNER },
@@ -130,6 +134,46 @@ describe("승인 거쳐 캘린더 쓰기", () => {
     await expect(port.execute("google.nope", {})).rejects.toThrow("Google 쓰기 행동이 없음");
     const settings = (await (await core.web.request("/api/settings")).json()) as { google: { connected: boolean } };
     expect(settings.google.connected).toBe(true);
+  });
+});
+
+describe("일정 읽기 GET /api/calendar/events(G1-2 — 기록 캘린더에 얹기)", () => {
+  const get = async (q: string) => {
+    const r = await core.web.request(`/api/calendar/events${q}`);
+    return { status: r.status, body: (await r.json()) as { connected?: boolean; events?: unknown[]; truncated?: boolean; error?: string } };
+  };
+  it("연결 전이면 Google 을 부르지 않고 connected:false·빈 목록(200)", async () => {
+    expect(await get("?from=2026-11-29&to=2027-01-09")).toEqual({ status: 200, body: { connected: false, events: [], truncated: false } });
+    expect(requests).toEqual([]);
+  });
+  it("연결되면 기본 캘린더를 한국 0시 범위·넉넉한 개수(2500)로 읽어 달력 모양으로(취소 뺌, 종일 끝 당김)", async () => {
+    await connect();
+    listItems = [
+      { id: "g1", summary: "가짜 회의", start: { dateTime: "2026-12-08T15:00:00+09:00" }, end: { dateTime: "2026-12-08T16:00:00+09:00" }, htmlLink: "https://calendar.example/g1" },
+      { id: "g2", summary: "휴가", start: { date: "2026-12-20" }, end: { date: "2026-12-23" } },
+      { id: "g3", summary: "취소됨", status: "cancelled", start: { date: "2026-12-09" } },
+    ];
+    const r = await get("?from=2026-11-29&to=2027-01-09");
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({
+      connected: true,
+      truncated: false,
+      events: [
+        { id: "g1", title: "가짜 회의", start: "2026-12-08", end: "2026-12-08", time: "15:00", endTime: "16:00", href: "https://calendar.example/g1" },
+        { id: "g2", title: "휴가", start: "2026-12-20", end: "2026-12-22" },
+      ],
+    });
+    const list = requests.filter((x) => x.method === "GET" && x.url.includes("/calendars/primary/events"));
+    expect(list).toHaveLength(1);
+    const u = new URL(list[0]!.url);
+    expect(u.searchParams.get("maxResults")).toBe("2500");
+    expect(u.searchParams.get("timeMin")).toBe("2026-11-28T15:00:00.000Z");
+    expect(u.searchParams.get("timeMax")).toBe("2027-01-09T15:00:00.000Z");
+    expect(requests.filter((x) => x.method !== "GET" && !x.url.startsWith("https://oauth2"))).toEqual([]); // 쓰기 없음
+  });
+  it("범위가 잘못이면 400", async () => {
+    expect((await get("?from=2026-12-01")).status).toBe(400);
+    expect((await get("?from=2026-12-01&to=2027-03-01")).status).toBe(400);
   });
 });
 

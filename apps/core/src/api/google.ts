@@ -2,11 +2,14 @@
 //   설정 화면 → GET /api/google/connect (web·Access 뒤, 302 → Google 동의)
 //   → Google 이 https://otto-api.akadia.app/google/callback 로 돌려보냄(machine 리스너, Access 없음 — state 가 10분짜리 일회용 열쇠)
 //   → 302 → 웹앱 /#/settings
+// 일정 읽기(G1-2): GET /api/calendar/events?from&to — 기록 캘린더 화면이 얹는 Google 일정(기본 캘린더, 읽기만, 승인 없음 — 오늘 탭 일정과 같은 읽기 길).
+//   늘 200 {connected, events, truncated, error?}: 연결 안 됐으면 connected:false·빈 목록(화면은 기록만 + 한 줄 안내), Google 오류는 error 글.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
 import type { GoogleConnector } from "../google/connector.ts";
 import { describeGoogleError } from "../google/connector.ts";
+import { RANGE_FETCH_MAX, rangeEvents, rangeOf } from "../google/calendar-range.ts";
 
 const ClientBody = z.object({ clientId: z.string().trim().min(1), clientSecret: z.string().trim().min(1) });
 
@@ -44,6 +47,19 @@ export function googleRoutes(repo: Repo, google: GoogleConnector, webUrl: string
       return c.redirect(await google.auth.authUrl(google.newState()), 302);
     } catch (e) {
       return c.redirect(backTo(webUrl, "error", describeGoogleError(e)), 302);
+    }
+  });
+
+  app.get("/calendar/events", async (c) => {
+    const range = rangeOf(c.req.query("from"), c.req.query("to"));
+    if (typeof range === "string") return c.json({ error: "invalid", message: range }, 400);
+    const st = await google.auth.status();
+    if (!st.connected) return c.json({ connected: false, events: [], truncated: false });
+    try {
+      const items = await google.events(range.timeMin, range.timeMax, RANGE_FETCH_MAX);
+      return c.json({ connected: true, events: rangeEvents(items), truncated: items.length >= RANGE_FETCH_MAX });
+    } catch (e) {
+      return c.json({ connected: true, events: [], truncated: false, error: describeGoogleError(e) });
     }
   });
 

@@ -8,6 +8,7 @@
 // 받아 둔 값 먼저: 탭을 다시 열면 지난번 받은 한 장(lastToday)을 먼저 그리고 뒤에서 새로 받는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/button.tsx";
+import { tabPathHash } from "../nav.ts";
 import { Icon } from "../ui/icon.tsx";
 import { CAND_KEY, defaultTodoApis, DONE_KEY, emptyPane, TodoBlock, todoActions, type TodoActions, type TodoPane } from "./todo-view.tsx";
 import { todayApi, type BoardProject, type LadderLevel, type BriefingKind, type TodayApi, type TodayStrip, type TodayView } from "./today-api.ts";
@@ -310,15 +311,23 @@ function Events({ v, error }: { v: TodayView["events"]; error: string | undefine
       ) : v.length ? (
         <ul className="today-events__list">
           {v.map((e, i) => (
-            <li key={`${e.start}-${i}`} className={`today-event${e.ended ? " today-event--ended" : ""}${e.now ? " today-event--now" : ""}`}>
+            <li key={`${e.start}-${i}`} className={`today-event${e.ended ? " today-event--ended" : ""}${e.now ? " today-event--now" : ""}`} data-source={e.source ?? "google"}>
               <small className="today-event__time">{eventTime(e)}</small>
               <span>{e.title}</span>
+              {/* 기록 캘린더에 적은 일정 — 누르면 기록 캘린더(G1-2). Google 일정은 표시 없음 */}
+              {e.source === "record" && (
+                <a className="today-event__src" href={tabPathHash("records", "calendar")}>
+                  기록
+                </a>
+              )}
             </li>
           ))}
         </ul>
       ) : (
         <p className="today-muted">오늘 일정이 없어요</p>
       )}
+      {/* Google 을 못 읽었지만 기록 일정은 보일 때 — 까닭 한 줄 */}
+      {v !== null && error && <p className="today-muted">{error}</p>}
     </section>
   );
 }

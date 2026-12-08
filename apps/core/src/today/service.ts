@@ -6,10 +6,12 @@
 //   2 사다리(ladder) — 연·월·주 한 줄씩(목표 수·닿은 수 + 펼치면 목표), 오늘 할 일 펼친 목록(프로젝트 이름), 후보 수.
 //   3 보고판(board) — 프로젝트(내 차례 먼저 → 최근 활동, 24시간 조용하면 folded), 프로젝트마다 회의록 수·하는 중 맡긴 일 수,
 //                    세션 안 묶인 맡긴 일·확인 카드(프로젝트 없는 세션의 카드 포함)는 「그 밖」 한 줄(others).
-//   4 오늘 일정(events) — Google 캘린더 오늘 것(취소·거절 빼고 시작 순, 끝남·하는 중 표시).
+//   4 오늘 일정(events) — Google 캘린더 오늘 것(취소·거절 빼고) + 기록 캘린더(rec_calendar)에 적은 오늘 일정(반복·기간 펼침 — G1-2),
+//                  한데 시작 순, 끝남·하는 중·출처(source google·record) 표시. Google 을 못 읽어도 기록 일정은 나온다(그때 errors.events 에 까닭).
 // 느린 칸(띠 — 캘린더를 부를 수 있음, 보고판 — 상태 문서를 읽음, 일정 — Google)은 Slot(받아 둔 값 먼저)으로 감싼다.
 // 칸마다 따로: 하나가 실패하거나 늦어도 나머지는 바로 준다(그 칸은 null + errors 에 까닭).
 import type { Approval, Repo } from "../db/repo.ts";
+import { spanOn } from "@otto/shared/calendar-repeat";
 import { addDays, calEvents, byTime, EVENTS_FETCH_MAX, type CalItem } from "../calendar-pick.ts";
 import { kstDay, readRhythm, rhythmAt } from "../notify/policy.ts";
 import type { Goal } from "../plan/store.ts";
@@ -126,8 +128,14 @@ export interface TodayBoard {
   others: BoardOthers | null;
 }
 
+/** 일정 출처 — Google 캘린더 / 기록 캘린더(#/records/calendar) */
+export type TodayEventSource = "google" | "record";
+
 export interface TodayEvent {
   title: string;
+  source: TodayEventSource;
+  /** 기록 일정이면 rec_calendar 번호(웹이 기록 캘린더로 잇는다) */
+  recordId?: number;
   /** 시작(ISO). 종일이면 날짜 */
   start: string;
   end: string | null;
@@ -179,6 +187,8 @@ export interface TodayDeps {
   approvals?: (() => Approval[]) | undefined;
   /** 캘린더(읽기만). 못 읽으면 throw */
   events?: ((timeMin: string, timeMax: string, max: number) => Promise<CalItem[]>) | undefined;
+  /** 기록 캘린더(rec_calendar) 중 그날(한국)에 걸칠 수 있는 줄 — 시작일이 그날 이하인 것(반복·기간 펼침은 여기서). DB 라 받아 두지 않고 부를 때마다 */
+  recordEvents?: ((day: string) => RecordEventRow[]) | undefined;
   /** 느린 칸을 기다리는 최대 시간(기본 3초) */
   timeoutMs?: number;
   /** 안경: 지금 붙은 기기와 오늘 대화 수 */
@@ -202,6 +212,48 @@ export function g2Brief(live: G2Live | undefined, talksToday: number, now: numbe
   if (live.stat?.micOn === false) return { state: "paused", battery, talksToday };
   const recent = !!live.lastFrameAt && now - Date.parse(live.lastFrameAt) < 30_000;
   return { state: recent ? "listening" : "quiet", battery, talksToday };
+}
+
+/** 기록 캘린더 한 줄(core RecordRow 의 일정 칸) */
+export interface RecordEventRow {
+  id: number;
+  title?: unknown;
+  date?: unknown;
+  startTime?: unknown;
+  endDate?: unknown;
+  endTime?: unknown;
+  repeat?: unknown;
+}
+
+/** Google 일정 모양 + 출처(기록 일정만 붙음) — calEvents 거르기·차례를 Google 과 함께 쓴다 */
+export type TodayCalItem = CalItem & { source?: TodayEventSource; recordId?: number };
+
+const TIME = /^\d{2}:\d{2}$/;
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/**
+ * 기록 일정 → 그날(한국)의 번(Google 일정 모양). 반복·기간은 @otto/shared/calendar-repeat 로 펼친다(웹 기록 캘린더와 같은 셈).
+ * 시각 있음: 시작 = 번 시작일 + 시작 시각(+09:00), 끝 = 번 종료일 + 종료 시각(없거나 시작보다 이르면 끝 없음).
+ * 종일: 시작 = 번 시작일, 끝 = 번 종료일 다음 날(Google 종일과 같은 「그날 뺌」).
+ */
+export function recordCalItems(rows: RecordEventRow[], day: string): TodayCalItem[] {
+  const out: TodayCalItem[] = [];
+  for (const r of rows) {
+    const date = str(r.date);
+    const span = spanOn({ date, endDate: str(r.endDate) || null, repeat: r.repeat }, day);
+    if (!span) continue;
+    const base = { id: `record-${r.id}-${span.start}`, summary: str(r.title).trim() || "(제목 없음)", source: "record" as const, recordId: r.id };
+    const st = str(r.startTime);
+    if (TIME.test(st)) {
+      const start = `${span.start}T${st}:00+09:00`;
+      const et = str(r.endTime);
+      const end = TIME.test(et) ? `${span.end}T${et}:00+09:00` : null;
+      out.push({ ...base, start: { dateTime: start }, ...(end && Date.parse(end) > Date.parse(start) ? { end: { dateTime: end } } : {}) });
+    } else {
+      out.push({ ...base, start: { date: span.start }, end: { date: addDays(span.end, 1) } });
+    }
+  }
+  return out;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -248,14 +300,23 @@ export function ladderLevels(levels: Record<Level, { period: Period; goals: Goal
 }
 
 /** 오늘(한국) 일정: 오늘에 걸친 것 모두(지난 것 포함), 시작 순 — 거르기는 안경·모모와 같은 calendar-pick */
-export function todayEvents(items: CalItem[], now: number): TodayEvent[] {
+export function todayEvents(items: TodayCalItem[], now: number): TodayEvent[] {
   const today = kstDay(now);
   const from = Date.parse(`${today}T00:00:00+09:00`);
   const to = Date.parse(`${addDays(today, 1)}T00:00:00+09:00`);
   return calEvents(items, now)
     .filter((x) => x.s < to && x.e > from)
     .sort(byTime)
-    .map((x) => ({ title: x.title, start: x.start, end: x.end, allDay: x.allDay, now: x.now, ended: x.ended }));
+    .map((x) => ({
+      title: x.title,
+      source: x.item.source ?? "google",
+      ...(x.item.recordId !== undefined ? { recordId: x.item.recordId } : {}),
+      start: x.start,
+      end: x.end,
+      allDay: x.allDay,
+      now: x.now,
+      ended: x.ended,
+    }));
 }
 
 /** 세션에 묶인 카드인가(Claude Code 권한·질문 카드는 host·sessionId 를 싣는다 — 그 세션 줄이 내 차례로 보인다) */
@@ -466,9 +527,19 @@ export class TodayService {
     }
     else errors.board = board.error ?? "보고판을 아직 못 받았습니다";
 
+    // 기록 일정은 Google 과 따로: Google 을 못 읽어도(미연결·늦음) 기록에 적은 일정은 보인다. 둘 다 없으면 null(못 읽음) 그대로
+    let records: TodayCalItem[] = [];
+    try {
+      records = this.d.recordEvents ? recordCalItems(this.d.recordEvents(day), day) : [];
+    } catch {
+      records = [];
+    }
     let eventsView: TodayEvent[] | null = null;
-    if (events.value) eventsView = todayEvents(events.value, t);
-    else errors.events = events.error ?? "일정을 아직 못 받았습니다";
+    if (events.value) eventsView = todayEvents([...events.value, ...records], t);
+    else {
+      errors.events = events.error ?? "일정을 아직 못 받았습니다";
+      if (records.length) eventsView = todayEvents(records, t);
+    }
 
     let g2: G2Brief | null = null;
     try {

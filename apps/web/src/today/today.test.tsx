@@ -126,6 +126,23 @@ describe("오늘 화면 차례", () => {
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
   });
 
+  it("기록 캘린더 일정은 「기록」 표시(기록 캘린더 링크), Google 을 못 읽었으면 까닭 한 줄도(G1-2)", () => {
+    const s = part(
+      html(
+        view({
+          events: [{ title: "가짜 치과", source: "record", recordId: 3, start: "2026-12-08T15:00:00+09:00", end: null, allDay: false, now: false, ended: false }],
+          errors: { events: "Google 연결 없음" },
+        }),
+      ),
+      "events",
+    );
+    expect(s).toContain("가짜 치과");
+    expect(s).toContain('data-source="record"');
+    expect(s).toContain('href="#/records/calendar"');
+    expect(s).toContain("Google 연결 없음");
+    expect(part(html(view()), "events")).not.toContain("today-event__src");
+  });
+
   it("칸이 비어도(실패) 자리는 같은 차례로 남고 까닭이 보인다", () => {
     const s = html(view({ strip: null, board: null, events: null, errors: { strip: "브리핑 연결 없음", board: "보고판 응답이 늦습니다", events: "Google 연결 없음" } }));
     const idx = TODAY_PARTS.map((p) => at(s, `data-part="${p}"`));

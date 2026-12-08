@@ -121,7 +121,18 @@ export interface FakeApi {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /** 가짜 API 를 fetch 로 건다. lineAnswer 로 한 줄 결과를 바꿀 수 있다 */
-export function installFakeApi(o: { lineAnswer?: (text: string) => Response; gaps?: { app: string; label: string }[]; videos?: unknown[]; posts?: unknown[] } = {}): FakeApi {
+export function installFakeApi(
+  o: {
+    lineAnswer?: (text: string) => Response;
+    gaps?: { app: string; label: string }[];
+    videos?: unknown[];
+    posts?: unknown[];
+    /** GET /api/calendar/events 답(G1-2 — 기본: Google 연결 안 됨). null 이면 404(옛 core) */
+    outside?: { connected: boolean; events: unknown[]; truncated?: boolean; error?: string } | null;
+    /** GET /api/custom-apps/:id/rows 답(앱 번호 → 줄) */
+    customRows?: Record<number, { id: number; date: string | null }[]>;
+  } = {},
+): FakeApi {
   const calls: Call[] = [];
   const records = new Map<string, RecordData[]>();
   let nextId = 100;
@@ -133,6 +144,10 @@ export function installFakeApi(o: { lineAnswer?: (text: string) => Response; gap
     const p = url.pathname;
     if (p === "/api/records/apps") return json(200, { apps: REGISTRY });
     if (p === "/api/custom-apps") return json(200, { apps: CUSTOM });
+    // 캘린더 얹기(G1-2): Google 일정(core 가 잘라 준 모양) · 직접 만든 앱 줄
+    if (p === "/api/calendar/events") return o.outside === null ? json(404, { error: "not_found" }) : json(200, o.outside ?? { connected: false, events: [], truncated: false });
+    const crows = /^\/api\/custom-apps\/(\d+)\/rows$/.exec(p);
+    if (crows && method === "GET") return json(200, { rows: o.customRows?.[Number(crows[1])] ?? [] });
     if (p === "/api/records/gaps") return json(200, { date: url.searchParams.get("date"), gaps: o.gaps ?? [{ app: "ledger", label: "가계부" }, { app: "diary", label: "일기" }] });
     if (p === "/api/records/line" && method === "POST") {
       const text = (body as { text: string }).text;
