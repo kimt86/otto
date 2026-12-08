@@ -137,6 +137,18 @@ describe("넣기·버리기", () => {
     expect(r).toMatchObject({ todo: null, recordLineId: 77, candidate: { status: "accepted", recordLineId: 77 } });
   });
 
+  it("record 넣기 중 후보가 다른 길로 바뀌면 conflict 이고 방금 만든 줄을 되돌린다", async () => {
+    const c = store.add({ kind: "record", text: "커피 4,500원" }).candidate;
+    const undone: number[] = [];
+    store.setRecordSink(() => {
+      // 그 사이 다른 프로세스가 후보를 버린 셈
+      repo.db.prepare("UPDATE candidates SET status = 'dropped' WHERE id = ?").run(c.id);
+      return { lineId: 88, undo: () => undone.push(88) };
+    });
+    await expect(store.accept(c.id)).rejects.toMatchObject({ code: "conflict" });
+    expect(undone).toEqual([88]);
+  });
+
   it("없는 후보·잘못된 입력", async () => {
     await expect(store.accept(999)).rejects.toMatchObject({ code: "not_found" });
     expect(() => store.add({ kind: "todo", text: "  " })).toThrow(/글이 없어요/);

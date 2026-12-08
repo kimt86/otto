@@ -50,8 +50,14 @@ export class CandidateError extends Error {
   }
 }
 
+/** kind=record 넣기 결과: 만든 record_lines 번호와, 후보를 accepted 로 못 바꿨을 때 그 줄을 되돌리는 undo */
+export interface RecordSinkResult {
+  lineId: number;
+  undo?: (actor: string) => void;
+}
+
 /** kind=record 넣기(U28 한 줄 갈라 넣기가 단다). 만든 record_lines 번호를 돌려준다 */
-export type RecordSink = (text: string, o: { candidateId: number; actor: string }) => { lineId: number } | Promise<{ lineId: number }>;
+export type RecordSink = (text: string, o: { candidateId: number; actor: string }) => RecordSinkResult | Promise<RecordSinkResult>;
 
 interface Row {
   id: number;
@@ -118,6 +124,8 @@ export class CandidateStore {
   private readonly bus: EventBus | undefined;
   private readonly now: () => number;
   private recordSink: RecordSink | null = null;
+  /** kind=record 넣기가 진행 중인 후보(모델 길이면 몇 초) — 그 사이 같은 후보 넣기·버리기는 conflict */
+  private readonly accepting = new Set<number>();
 
   constructor(d: CandidateStoreDeps) {
     this.repo = d.repo;
@@ -280,14 +288,31 @@ export class CandidateStore {
   async accept(id: number, actor = "me"): Promise<{ candidate: Candidate; todo: Todo | null; recordLineId: number | null }> {
     const c = this.must(id);
     if (c.status !== "pending") throw new CandidateError("conflict", `이미 ${c.status === "accepted" ? "넣은" : "버린"} 후보예요`);
+    if (this.accepting.has(id)) throw new CandidateError("conflict", "지금 넣고 있는 후보예요");
     const g = groupOfRef(c.talkRef);
     const projectId = this.liveProject(c.projectId ?? (g !== null ? this.projectOfTalk(g) : null));
     const at = new Date(this.now()).toISOString();
     if (c.kind === "record") {
       if (!this.recordSink) throw new CandidateError("unavailable", "기록 후보 넣기는 아직 연결되지 않았어요(한 줄 갈라 넣기)");
-      const { lineId } = await this.recordSink(c.text, { candidateId: id, actor });
+      // 두 번 누름·한꺼번에 넣기가 겹쳐도 줄·기록이 한 벌만 생기게, sink 를 부르기 전에 잡아 둔다
+      this.accepting.add(id);
+      let res: RecordSinkResult;
+      try {
+        res = await this.recordSink(c.text, { candidateId: id, actor });
+      } finally {
+        this.accepting.delete(id);
+      }
+      const { lineId } = res;
       const done = this.db.prepare("UPDATE candidates SET status = 'accepted', record_line_id = ?, decided_at = ? WHERE id = ? AND status = 'pending'").run(lineId, at, id);
-      if (done.changes !== 1) throw new CandidateError("conflict", "그 사이 바뀐 후보예요");
+      if (done.changes !== 1) {
+        // 그 사이 다른 길(다른 프로세스·직접 고침)로 바뀌었으면 방금 만든 줄을 되돌려 기록이 겹치지 않게
+        try {
+          res.undo?.(actor);
+        } catch {
+          /* 되돌리기 실패는 conflict 로 함께 알림 — 줄은 기록 화면에서 되돌릴 수 있음 */
+        }
+        throw new CandidateError("conflict", "그 사이 바뀐 후보예요");
+      }
       this.changed(actor, "accepted", id, { kind: c.kind, recordLineId: lineId });
       return { candidate: this.get(id)!, todo: null, recordLineId: lineId };
     }
@@ -312,6 +337,7 @@ export class CandidateStore {
   drop(id: number, actor = "me"): Candidate {
     const c = this.must(id);
     if (c.status !== "pending") throw new CandidateError("conflict", `이미 ${c.status === "accepted" ? "넣은" : "버린"} 후보예요`);
+    if (this.accepting.has(id)) throw new CandidateError("conflict", "지금 넣고 있는 후보예요");
     this.db.prepare("UPDATE candidates SET status = 'dropped', decided_at = ? WHERE id = ?").run(new Date(this.now()).toISOString(), id);
     this.changed(actor, "dropped", id, { kind: c.kind });
     return this.get(id)!;

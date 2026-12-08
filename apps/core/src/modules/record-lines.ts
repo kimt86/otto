@@ -42,7 +42,7 @@ export const recordLinesModule: OttoModule = {
     ctx.services.get("candidates")?.setRecordSink(async (text, o) => {
       const r = await lines.submit(text, { via: "voice", actor: o.actor, candidateId: o.candidateId });
       if (r.line.status !== "applied") throw new CandidateError("invalid", `${r.notice}(한 줄 ${r.line.id}번)`);
-      return { lineId: r.line.id };
+      return { lineId: r.line.id, undo: (actor) => void lines.undo(r.line.id, actor) };
     });
   },
 };

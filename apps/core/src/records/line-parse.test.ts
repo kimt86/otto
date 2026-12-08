@@ -57,6 +57,18 @@ describe("parseLineByRules", () => {
     expect(items("저녁에 3km 20분 달렸어")).toEqual([{ app: "workout", fields: { date: T, kind: "run", distanceM: 3000, durationS: 1200 } }]);
   });
 
+  it("끼니 낱말이 때를 말하면(때 조사·먹기 아닌 동사·시각) 식사가 아니다 → null(모델로)", () => {
+    expect(parseLineByRules("아침 7시에 일어났어", T)).toBeNull();
+    expect(parseLineByRules("점심에 친구 만났어", T)).toBeNull();
+    // 메뉴만 있는 끼니는 그대로 식사
+    expect(items("점심 김치찌개")).toEqual([{ app: "meal", fields: { date: T, slot: "lunch", food: "김치찌개" } }]);
+    expect(items("저녁 짜장면")).toEqual([{ app: "meal", fields: { date: T, slot: "dinner", food: "짜장면" } }]);
+  });
+
+  it("초만 있는 시간", () => {
+    expect(items("100m 달리기 15초")).toEqual([{ app: "workout", fields: { date: T, kind: "run", distanceM: 100, durationS: 15 } }]);
+  });
+
   it("그 밖 운동·시간 꼴·몸무게", () => {
     expect(items("요가 1시간")).toEqual([{ app: "workout", fields: { date: T, kind: "other", title: "요가", durationS: 3600 } }]);
     expect(items("10km 55:30 러닝")![0]!.fields).toMatchObject({ distanceM: 10000, durationS: 3330 });

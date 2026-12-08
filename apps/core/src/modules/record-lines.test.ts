@@ -89,6 +89,27 @@ describe("후보함 kind=record 넣기", () => {
     expect(acts).toEqual(expect.arrayContaining(["candidates.added", "candidates.accepted", "records.line.added", "records.created", "records.line.applied", "records.deleted", "records.line.undone"]));
   });
 
+  it("같은 후보를 (느린 모델로) 동시에 두 번 넣어도 줄·기록은 한 벌만", async () => {
+    let calls = 0;
+    core.ctx.services.get("records.line")!.setModel({
+      parse: async () => {
+        calls++;
+        await new Promise((r) => setTimeout(r, 50));
+        return { records: [{ app: "ledger", fields: { date: "2026-12-08", kind: "expense", amount: 7000, memo: "가짜 물건" } }] };
+      },
+    });
+    const c = await call("POST", "/candidates", { kind: "record", text: "그 가게에서 이것저것 샀다" });
+    const id = c.body.candidate.id as number;
+    const [a, b, d] = await Promise.all([call("POST", `/candidates/${id}/accept`), call("POST", `/candidates/${id}/accept`), call("POST", `/candidates/${id}/drop`)]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(d.status).toBe(409);
+    expect(calls).toBe(1);
+    expect(count("rec_ledger")).toBe(1);
+    expect(count("record_lines")).toBe(1);
+    const ok = a.status === 200 ? a : b;
+    expect(ok.body.candidate).toMatchObject({ status: "accepted", recordLineId: ok.body.recordLineId });
+  });
+
   it("못 읽는 기록 후보는 400, 후보는 pending 그대로", async () => {
     const c = await call("POST", "/candidates", { kind: "record", text: "오늘 회의가 길어서 피곤했다" });
     const a = await call("POST", `/candidates/${c.body.candidate.id}/accept`);

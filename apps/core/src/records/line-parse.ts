@@ -8,6 +8,8 @@
 //  - 「스쿼트 60kg 5회 3세트」 → 운동 웨이트(스쿼트) 세트 3개
 //  - 「커피 4,500원」 → 가계부 지출 4500 식비(커피)
 // 끼니 낱말이 있어도 메뉴·금액이 없으면 식사를 만들지 않는다(「저녁에 5km 뛰었어」는 러닝만).
+// 금액도 「먹었」도 없을 때 끼니 낱말에 때 조사(에·에는·엔)가 붙었거나 남은 낱말에 먹기 아닌 동사 말꼬리·시각(N시)이 있으면
+// 끼니가 아니라 때를 말한 것으로 보고 식사를 만들지 않는다(「아침 7시에 일어났어」·「점심에 친구 만났어」 → null → 모델).
 
 export interface PlanSet {
   exercise: string;
@@ -43,7 +45,13 @@ const SLOT_WORDS: [RegExp, string][] = [
   [/저녁/, "dinner"],
   [/간식|야식/, "snack"],
 ];
-const SLOT_RE = /(아침|브런치|점심|저녁|간식|야식)(?:으로|에는|에|은|는|엔|밥)?/;
+const SLOT_RE = /(아침|브런치|점심|저녁|간식|야식)(으로|에는|에|은|는|엔|밥)?/;
+/** 끼니 낱말에 붙은 때 조사(「점심에 친구 만났어」 — 끼니가 아니라 때를 말함) */
+const TIME_PARTICLE = /^(에|에는|엔)$/;
+/** 먹기 아닌 동사 말꼬리(일어났어·만났어·갔다·했음) — 낱말 끝 */
+const OTHER_VERB = /(았|었|였|했|났|갔|왔|봤|웠|셨|겠)(어|다|음|네|지|고|어요|습니다)?$/;
+/** 시각(7시·10시 반) */
+const CLOCK = /\d+\s*시(?!간)/;
 
 /** 범주 낱말(registry EXPENSE_CATEGORIES 의 이름으로) — 앞에 있는 것이 먼저 */
 const CATEGORY_WORDS: [RegExp, string][] = [
@@ -159,6 +167,8 @@ function takeDuration(c: Cursor): number | null {
   if (m) return num(m[1]) * 60 + (m[2] ? num(m[2]) : 0);
   m = take(c, /(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])/);
   if (m) return (m[1] ? num(m[1]) * 3600 : 0) + num(m[2]) * 60 + num(m[3]);
+  m = take(c, /(\d+)\s*초/);
+  if (m) return num(m[1]);
   return null;
 }
 
@@ -221,8 +231,13 @@ export function parseLineByRules(text: string, today: string): LinePlan | null {
   const slot = slotM ? SLOT_WORDS.find(([re]) => re.test(slotM[1]!))![1] : null;
   const ate = /먹었|먹음|먹고/.test(c.rest);
   const words = leftover(c.rest);
+  // 금액도 「먹었」도 없으면 끼니 낱말이 때를 말하는지 본다(때 조사·먹기 아닌 동사·시각 → 식사 아님)
+  const timeOnly =
+    amount === null &&
+    !ate &&
+    ((slotM?.[2] !== undefined && TIME_PARTICLE.test(slotM[2])) || CLOCK.test(words) || words.split(" ").some((t) => OTHER_VERB.test(t)));
 
-  if ((slot || ate) && (words || amount !== null)) {
+  if ((slot || ate) && (words || amount !== null) && !timeOnly) {
     items.push({ app: "meal", fields: { date, ...(slot ? { slot } : {}), ...(words ? { food: words } : {}) } });
   }
 
