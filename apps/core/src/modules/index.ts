@@ -9,6 +9,7 @@ import { baseModule } from "./base.ts";
 import { candidatesModule } from "./candidates.ts";
 import { ccModule } from "./cc.ts";
 import { customAppsModule } from "./custom-apps.ts";
+import { dispatchModule } from "./dispatch.ts";
 import { draftsModule } from "./drafts.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
@@ -74,4 +75,6 @@ export const MODULES: OttoModule[] = [
   // 리듬·알림(U30) — 알림 엔진(ctx.notify) 위 스케줄러(브리핑·정리 시각·할 일 알림)·소식(Reporter)·/api/today/strip·/api/settings/rhythm.
   // todos·cc·agent 서비스를 부를 때 찾으므로 그 뒤. 스케줄러·소식 tick 은 background(OTTO_BACKGROUND=off 면 안 돎)
   rhythmModule,
+  // 프로젝트에 시키기(U42a) — projects·cc·aside 서비스를 잇기만 하므로 맨 뒤. 모델은 요청이 올 때만(cc 상황 줄과 같은 light 모델)
+  dispatchModule,
 ];
