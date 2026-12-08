@@ -63,6 +63,19 @@ describe("마감 「~까지」·기록 말 줄 (H2-1)", () => {
     expect(p("우유 사기 추가해줘")).toMatchObject({ kind: "todo_add", title: "우유 사기" });
     expect(p("일기 쓰기 할 일 추가해")).toMatchObject({ kind: "todo_add", title: "일기 쓰기" });
   });
+  it("「추가해·넣어」 + 조사 없는 식사·여행·독서 낱말은 예전대로 할 일", () => {
+    expect(p("여행 준비 추가해")).toMatchObject({ kind: "todo_add", title: "여행 준비" });
+    expect(p("식사 준비 추가해")).toMatchObject({ kind: "todo_add", title: "식사 준비" });
+    expect(p("여행 가방 싸기 추가해")).toMatchObject({ kind: "todo_add", title: "여행 가방 싸기" });
+    expect(p("오늘 식사 전에 약 먹기 추가해")).toMatchObject({ kind: "todo_add", date: "2026-12-08" });
+    expect(p("독서 모임 준비 넣어줘")).toMatchObject({ kind: "todo_add" });
+  });
+  it("기록 앱 말에 넣는 곳 조사가 붙으면 「추가해」여도 할 일이 아니다", () => {
+    for (const t of ["가계부에 커피 추가해", "일기에 산책한 거 넣어줘", "메모에다 관리비 25일 추가해"]) {
+      expect(p(t)?.kind).not.toBe("todo_add");
+    }
+    expect(p("가계부에 커피 추가해")).toEqual({ kind: "record", text: "가계부에 커피" });
+  });
 });
 
 describe("되돌리기·메일·읽기", () => {

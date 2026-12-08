@@ -118,8 +118,12 @@ const CHANGE_END = /(지워|지우기|삭제|취소|바꿔|변경|고쳐|수정|
 const MAIL = /(메일|이메일|문자|메시지|카톡|답장)/;
 const SEND = /(보내|전송|답장해)/;
 const CAL_WORD = /(일정|약속|예약|미팅|회의)/;
-/** 기록 앱 말 — 이런 말이 있고 할 일 말이 없는 「적어·기록해」 줄은 할 일이 아니라 기록 길(H2-1) */
+/** 기록 앱 말(H2-1) */
 const RECORD_WORD = /일기|메모|가계부|식사|독서|여행|운동\s*기록/;
+/** 기록 앱 말 + 넣는 곳 조사(「일기에」「가계부에다」「메모에다가」) — 끝맺음이 「추가해·넣어」여도 기록 길 */
+const RECORD_PLACE = /(?:일기|메모|가계부|식사\s*기록|독서\s*기록|여행\s*기록|운동\s*기록)(?:장)?(?:에다가|에다|에)(?![가-힣])/;
+/** 기록 끝맺음 — 「적어·기록해·메모해·저장해」(「추가해·넣어·등록해·잡아」는 아님) */
+const RECORD_END = /(기록해|적어|저장해|메모해)\s*(줘|주라|줄래|주세요|둬|놔|놓아|봐)?\s*(요)?\s*$/;
 const TODO_WORD = /할\s*일|할일|투두/;
 
 /** 제목에서 떼어 낼 군말·조사 */
@@ -182,9 +186,13 @@ export function parseCommand(text: string, today: string): CommandIntent | null 
   }
   // 숫자 꼴(금액·거리·세트 …)이 있는 한 줄 → 기록(U28). 「기록해·적어」 끝맺음이나 끝맺음 없는 줄
   if (parseLineByRules(body, today)) return { kind: "record", text: body };
-  // 기록 앱 말이 있고 할 일 말이 없으면 할 일로 새지 않게 기록 한 줄 길로(규칙이 못 읽으면 light 모델이 가른다 — H2-1)
+  // 할 일 말이 없고 (a) 끝맺음이 기록 말(적어·기록해·메모해·저장해)이면서 기록 앱 말이 있거나 (b) 기록 앱 말에 넣는 곳 조사가
+  // 붙었으면(「일기에」「가계부에」) 할 일로 새지 않게 기록 한 줄 길로(규칙이 못 읽으면 light 모델이 가른다 — H2-1).
+  // 「식사 준비 추가해」「여행 가방 싸기 추가해」처럼 조사 없는 기록 앱 이름 + 「추가해·넣어」는 예전대로 할 일.
   // (끝맺음 「메모해」 자체가 기록 말이라 body 가 아니라 한 줄 전체 t 로 본다)
-  if (write && RECORD_WORD.test(t) && !TODO_WORD.test(t)) return { kind: "record", text: body };
+  if (write && !TODO_WORD.test(t) && ((RECORD_END.test(t) && RECORD_WORD.test(t)) || RECORD_PLACE.test(body))) {
+    return { kind: "record", text: body };
+  }
   if (write && title) return { kind: "todo_add", title, date: date?.date ?? null, time, when: [date?.label, time].filter(Boolean).join(" ") };
   return null;
 }
