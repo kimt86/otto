@@ -7,6 +7,7 @@ import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
 import { ccModule } from "./cc.ts";
 import { googleModule } from "./google.ts";
+import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 
 export const MODULES: OttoModule[] = [
@@ -23,4 +24,6 @@ export const MODULES: OttoModule[] = [
   asrModule,
   // 들은 것 보관(U12) — 소리·자막·log.jsonl·DB 자막 보관 기한 정리. 타이머는 background(OTTO_BACKGROUND=off 면 안 돎), 기본 dry-run
   retentionModule,
+  // 기록 core 1(U22) — 가계부·일기·캘린더·식사·독서·여행·메모 저장소·레지스트리·/api/records. 기록 앱을 더하는 모듈(U23·U25)은 이 뒤에
+  recordsModule,
 ];
