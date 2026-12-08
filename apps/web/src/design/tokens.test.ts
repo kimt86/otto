@@ -1,0 +1,194 @@
+// 디자인 토큰·글꼴·테마·움직임 값 규칙(docs/design.md §2). 문서의 표와 파일이 같은 값인지, 글자 대비가 되는지,
+// 화면 CSS 가 색을 직접 쓰지 않는지 본다.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { THEME_COLOR } from "../ui/theme.ts";
+import { MOTION } from "./spring.ts";
+
+const SRC = join(import.meta.dirname, "..");
+const WEB = join(SRC, "..");
+const tokens = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
+
+function vars(block: string): Map<string, string> {
+  return new Map([...block.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+}
+function blockAfter(css: string, marker: string): string {
+  const i = css.indexOf(marker);
+  if (i < 0) throw new Error(`없음: ${marker}`);
+  const open = css.indexOf("{", i);
+  let depth = 0;
+  for (let j = open; j < css.length; j++) {
+    if (css[j] === "{") depth++;
+    if (css[j] === "}" && --depth === 0) return css.slice(open + 1, j);
+  }
+  throw new Error("닫는 괄호 없음");
+}
+const light = vars(blockAfter(tokens, ":root {"));
+const darkSystem = vars(blockAfter(tokens, ':root:not([data-theme="light"]) {'));
+const darkManual = vars(blockAfter(tokens, ':root[data-theme="dark"],'));
+
+// docs/design.md §2.1 표 그대로
+const TABLE: Record<string, [string, string]> = {
+  "--paper": ["#F5F2EA", "#151411"],
+  "--paper-raised": ["#FCFAF5", "#25221D"],
+  "--paper-sunk": ["#ECE8DD", "#0E0D0B"],
+  "--ink": ["#1B1915", "#ECE7DB"],
+  "--ink-2": ["#575249", "#A9A294"],
+  "--ink-3": ["#6E685D", "#958F82"],
+  "--rule": ["#DDD7C9", "#34302A"],
+  "--rule-strong": ["#1B1915", "#ECE7DB"],
+  "--seal": ["#B4391E", "#EC7653"],
+  "--on-seal": ["#FFFFFF", "#151411"],
+  "--seal-wash": ["#F1DFD6", "#3A221A"],
+  "--pine": ["#2F5D4A", "#86BBA0"],
+  "--grain-money": ["#8A6414", "#D9B45A"],
+  "--grain-body": ["#1F6E73", "#6CC5C9"],
+  "--grain-food": ["#A14A24", "#E59A6F"],
+  "--grain-words": ["#6A4C7D", "#C3A3D9"],
+  "--grain-read": ["#44568F", "#9DB0EA"],
+  "--grain-place": ["#3A6549", "#8FBF9F"],
+  "--grain-seen": ["#8C3B5E", "#E594B6"],
+};
+
+const lum = (hex: string) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+};
+const contrast = (a: string, b: string) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x! + 0.05) / (y! + 0.05);
+};
+
+describe("색 토큰(§2.1)", () => {
+  it("밝은·어두운 값이 문서 표와 같다", () => {
+    for (const [k, [l, d]] of Object.entries(TABLE)) {
+      expect(light.get(k), k).toBe(l);
+      expect(darkSystem.get(k), k).toBe(d);
+    }
+    expect(light.get("--stage")).toBe("#0E0D0B");
+  });
+  it("어두운 값은 시스템 다크와 손으로 고른 다크(.d-dark 같이) 두 곳에 같은 값", () => {
+    expect(Object.fromEntries(darkManual)).toEqual(Object.fromEntries(darkSystem));
+  });
+  it("글자 대비 4.5 이상: 먹 세 단·인주·솔은 종이 위, 인주 면 위 글, 인주 물 위 글", () => {
+    for (const i of [0, 1] as const) {
+      const t = (k: string) => TABLE[k]![i];
+      for (const fg of ["--ink", "--ink-2", "--ink-3", "--seal", "--pine"]) expect(contrast(t(fg), t("--paper")), `${fg} ${i}`).toBeGreaterThanOrEqual(4.5);
+      for (const fg of ["--ink", "--ink-3", "--seal"]) expect(contrast(t(fg), t("--paper-raised")), `${fg} raised ${i}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t("--on-seal"), t("--seal"))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t("--seal"), t("--seal-wash"))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t("--ink"), t("--seal-wash"))).toBeGreaterThanOrEqual(4.5);
+      for (const g of Object.keys(TABLE).filter((k) => k.startsWith("--grain-"))) expect(contrast(t(g), t("--paper")), `${g} ${i}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it("간격·모서리·깊이·글꼴 변수가 있다", () => {
+    expect(["--s-1", "--s-2", "--s-3", "--s-4", "--s-5", "--s-6", "--s-7", "--s-8", "--s-9"].map((k) => light.get(k))).toEqual(["4px", "8px", "12px", "16px", "24px", "32px", "48px", "72px", "96px"]);
+    expect([light.get("--r-1"), light.get("--r-2"), light.get("--r-3")]).toEqual(["4px", "14px", "24px"]);
+    expect(light.get("--lift-desk")).toMatch(/0 6px 24px/);
+    expect(light.get("--font-serif")).toBe('"Newsreader Variable", "Noto Serif KR Variable", serif');
+    expect(light.get("--font-sans")).toMatch(/^"Wanted Sans Variable"/);
+  });
+});
+
+describe("테마(밝은·어두운·시스템)", () => {
+  it("주소창 색은 종이와 같고 index.html·theme.js·theme.ts 가 같은 값", () => {
+    expect(THEME_COLOR.light).toBe(light.get("--paper"));
+    expect(THEME_COLOR.dark).toBe(darkSystem.get("--paper"));
+    const index = readFileSync(join(WEB, "index.html"), "utf8");
+    expect(index).toContain(`content="${THEME_COLOR.light}" media="(prefers-color-scheme: light)"`);
+    expect(index).toContain(`content="${THEME_COLOR.dark}" media="(prefers-color-scheme: dark)"`);
+    const js = readFileSync(join(WEB, "public", "theme.js"), "utf8");
+    expect(js).toContain(`"${THEME_COLOR.light}", "${THEME_COLOR.dark}"`);
+    expect(js).toContain('"otto.theme"');
+    expect(js).not.toContain("colorTheme");
+  });
+  it("색 테마 여러 벌은 없다", () => {
+    expect(tokens).not.toContain("data-color-theme");
+    expect(readFileSync(join(SRC, "ui", "theme.ts"), "utf8")).not.toMatch(/colorTheme|COLOR_THEME/);
+  });
+});
+
+describe("글꼴(§2.2)", () => {
+  const pkg = JSON.parse(readFileSync(join(WEB, "package.json"), "utf8")) as { dependencies: Record<string, string> };
+  it("세 패키지를 정한 판으로 묶고 Pretendard·Gowun Batang 은 뺐다", () => {
+    expect(pkg.dependencies["@fontsource-variable/noto-serif-kr"]).toBe("5.3.2");
+    expect(pkg.dependencies["@fontsource-variable/newsreader"]).toBe("5.3.1");
+    expect(pkg.dependencies["wanted-sans"]).toBe("1.0.3");
+    expect(pkg.dependencies.pretendard).toBeUndefined();
+    expect(pkg.dependencies["@fontsource/gowun-batang"]).toBeUndefined();
+  });
+  it("라이선스(SIL OFL 1.1)를 함께 내고, 낡은 글꼴 라이선스는 지웠다", () => {
+    const dir = join(WEB, "public", "fonts");
+    for (const n of ["NotoSerifKR", "Newsreader", "WantedSans", "NanumGothicCoding"])
+      expect(readFileSync(join(dir, `${n}-LICENSE.txt`), "utf8"), n).toContain("SIL Open Font License, Version 1.1");
+    expect(readdirSync(dir).filter((f) => /Pretendard|Gowun/.test(f))).toEqual([]);
+  });
+  it("main.tsx 가 세 글꼴 CSS 와 design.css 를 불러온다", () => {
+    const main = readFileSync(join(SRC, "main.tsx"), "utf8");
+    for (const s of ["@fontsource-variable/noto-serif-kr/wght.css", "@fontsource-variable/newsreader/opsz.css", "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css", "./design/design.css"])
+      expect(main, s).toContain(`import "${s}"`);
+    expect(main).not.toMatch(/pretendard|gowun/i);
+  });
+});
+
+describe("글자 단계·움직임", () => {
+  const type = readFileSync(join(import.meta.dirname, "type.css"), "utf8");
+  it("단계 아홉, 굵기는 400·500·600 만", () => {
+    for (const t of ["numeral-xl", "display", "title", "lead", "body", "body-strong", "ui", "caption", "label"]) expect(type, t).toContain(`.t-${t} {`);
+    const weights = new Set([...type.matchAll(/font-weight:\s*(\d+)/g)].map((m) => m[1]));
+    expect([...weights].sort()).toEqual(["400", "500", "600"]);
+    expect(blockAfter(type, ".t-numeral-xl {")).toContain("font-size: 4.5rem");
+    expect(blockAfter(type, ".t-display {")).toContain("font-size: 2.125rem");
+  });
+  it("design/ 의 CSS 에 700 이상 굵기가 없다", () => {
+    const files = readdirSync(import.meta.dirname, { recursive: true }).map(String).filter((f) => f.endsWith(".css"));
+    for (const f of files) expect(readFileSync(join(import.meta.dirname, f), "utf8"), f).not.toMatch(/font-weight:\s*(7|8|9)00|font-weight:\s*bold/);
+  });
+  it("motion.css 의 지속·곡선이 spring.ts MOTION 과 같다", () => {
+    const motion = vars(blockAfter(readFileSync(join(import.meta.dirname, "motion.css"), "utf8"), ":root {"));
+    for (const [k, v] of Object.entries(MOTION)) {
+      const ms = motion.get(`--m-${k}-d`)!;
+      expect(ms.endsWith("ms") ? Number(ms.slice(0, -2)) : Number(ms.slice(0, -1)) * 1000, k).toBe(v.ms);
+      expect(motion.get(`--m-${k}-e`), k).toBe(v.ease);
+    }
+  });
+});
+
+// 화면 CSS 는 색 값을 직접 쓰지 않는다(§2). design/ 밖에 이미 있던 것(기록 색 정의 등)만 남기고 더 늘지 않게 센다.
+describe("design/ 밖 CSS 의 직접 색", () => {
+  const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : n.endsWith(".css") ? [join(dir, n)] : []));
+  it("hex·rgb 색 줄 수가 갈아타기 전보다 늘지 않는다", () => {
+    const BASE: Record<string, number> = { "cc-screen/drafts.css": 1, "records/records-space.css": 87 };
+    const count: Record<string, number> = {};
+    for (const p of files(SRC)) {
+      const rel = p.slice(SRC.length + 1);
+      if (rel.startsWith("design/")) continue;
+      const n = readFileSync(p, "utf8")
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => !l.startsWith("/*") && !l.startsWith("*") && /#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(l)).length;
+      if (n) count[rel] = n;
+    }
+    for (const [f, n] of Object.entries(count)) expect(n, f).toBeLessThanOrEqual(BASE[f] ?? 0);
+  });
+  it("낡은 전역 CSS 파일은 없다", () => {
+    for (const f of ["styles.css", "frame.css", "otto.css", "otto-screens.css", "color-themes.css", "ui/ui.css"]) expect(() => statSync(join(SRC, f)), f).toThrow();
+  });
+});
+
+describe("바깥 글꼴·CDN 없음, 가짜 데이터는 웹 번들 밖", () => {
+  const all = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => {
+      const p = join(dir, f);
+      return statSync(p).isDirectory() ? all(p) : [p];
+    });
+  const src = all(SRC).filter((f) => /\.(tsx?|css)$/.test(f) && !/\.test\.tsx?$/.test(f));
+  it("index.html·vite.config·src 에 바깥 글꼴·CDN 주소가 없다", () => {
+    const cdn = /fonts\.googleapis|fonts\.gstatic|cdn\.jsdelivr|unpkg\.com|cdnjs\./;
+    for (const f of [join(WEB, "index.html"), join(WEB, "vite.config.ts"), ...src]) expect(readFileSync(f, "utf8"), f).not.toMatch(cdn);
+  });
+  it("src 는 mock/ 을 가져오지 않는다", () => {
+    for (const f of src) expect(readFileSync(f, "utf8"), f).not.toMatch(/from\s+["'][./]*mock\//);
+  });
+});

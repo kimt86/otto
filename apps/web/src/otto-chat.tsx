@@ -19,7 +19,7 @@ import { extOf, formatSize, middleEllipsis } from "./prompt-file.ts";
 import { briefingRows } from "./home.ts";
 import { ARTIFACT, artifactsOf, atQuery, BRIEFING_CHIP, ccSentOf, dropAt, errorOf, hashQuery, matchProjects, matchSessions, needsGoogle, safeUrl, sendableSessions, SUGGESTIONS, toolInfo, toolsOf, type Draft } from "./otto-chat.ts";
 import { sessionHash, SessionsContext, STATE } from "./sessions.tsx";
-import { Badge, Kbd, Spinner } from "./ui/badge.tsx";
+import { Badge, Kbd, Spinner } from "./design/legacy/legacy-ui.tsx";
 import { Button, LinkButton } from "./ui/button.tsx";
 import { Icon } from "./ui/icon.tsx";
 import { Banner } from "./ui/notice.tsx";

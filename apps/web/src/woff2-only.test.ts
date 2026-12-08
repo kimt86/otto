@@ -15,7 +15,7 @@ describe("글꼴 woff2 만", () => {
   });
 
   it("앱이 쓰는 @fontsource CSS 전부: 지운 뒤 woff 0개, woff2 수는 그대로", () => {
-    for (const spec of ["@fontsource/gowun-batang/400.css", "@fontsource/gowun-batang/700.css", "@fontsource/nanum-gothic-coding/400.css", "@fontsource/nanum-gothic-coding/700.css"]) {
+    for (const spec of ["@fontsource-variable/noto-serif-kr/wght.css", "@fontsource-variable/newsreader/opsz.css", "@fontsource/nanum-gothic-coding/400.css", "@fontsource/nanum-gothic-coding/700.css"]) {
       const css = read(spec);
       const woff2 = css.match(/\.woff2\)/g)?.length ?? 0;
       expect(woff2, spec).toBeGreaterThan(0);
@@ -28,7 +28,7 @@ describe("글꼴 woff2 만", () => {
   it("플러그인은 @fontsource CSS 에만 손댄다", () => {
     const p = woff2Only() as unknown as { transform: (code: string, id: string) => { code: string } | null };
     const css = "src: url(a.woff2) format('woff2'), url(a.woff) format('woff');";
-    expect(p.transform(css, "/x/node_modules/@fontsource/gowun-batang/400.css")?.code).toBe("src: url(a.woff2) format('woff2');");
+    expect(p.transform(css, "/x/node_modules/@fontsource/nanum-gothic-coding/400.css")?.code).toBe("src: url(a.woff2) format('woff2');");
     expect(p.transform(css, "/x/src/styles.css")).toBeNull();
   });
 });

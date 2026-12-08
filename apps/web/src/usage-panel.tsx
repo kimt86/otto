@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, type UsageStatus } from "./api.ts";
 import { WORKSHOP_USAGE_HASH } from "./nav.ts";
 import { creditsChip, usageBar } from "./usage.ts";
-import { SectionTitle } from "./ui/card.tsx";
+import { SectionTitle } from "./design/legacy/legacy-ui.tsx";
 import { Icon } from "./ui/icon.tsx";
 import { Skeleton } from "./ui/notice.tsx";
 

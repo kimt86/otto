@@ -1,12 +1,11 @@
 // 웹 바탕 빌드 시험(U16): 임시 outDir 로 vite build 를 돌려 manifest 이름이 OTTO 인지, 서비스 워커가 ?fresh= 를 폴백에서 빼는지,
-// 테마가 별색과 글자 여섯 단계 토큰을 내는지 본다. 운영 apps/web/dist 는 건드리지 않는다(모모 NOTES 34행).
+// 새 디자인 토큰·글꼴이 묶음에 들어가는지 본다. 운영 apps/web/dist 는 건드리지 않는다(모모 NOTES 34행).
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { build } from "vite";
-import { COLOR_THEMES, DEFAULT_COLOR_THEME, appTokens, colorThemesCss } from "./ui/color-theme.ts";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 let out = "";
@@ -47,20 +46,21 @@ describe("vite build (임시 outDir)", () => {
     const css = walk(out).map((f) => readFileSync(f, "utf8")).join("\n");
     for (const sel of [".tkl-glass", ".tkl-more__btn", ".tkd-day", ".tkd-sheet", ".glv-head", ".hsec"]) expect(css, sel).toContain(sel);
   });
-});
 
-describe("테마 토큰", () => {
-  it("기본은 별색 테마이고 별색은 테마 목록·생성 CSS 에 있다", () => {
-    expect(DEFAULT_COLOR_THEME).toBe("spot");
-    expect(COLOR_THEMES.some((t) => t.id === "spot")).toBe(true);
-    expect(colorThemesCss()).toContain('data-color-theme="spot"');
-    const spot = COLOR_THEMES.find((t) => t.id === "spot")!;
-    expect(appTokens(spot.light, false, spot.dark)["--accent"]).toBe("#c40062");
-  });
-
-  it("글자 크기 여섯 단계(--fs-1~6)가 styles.css 에 정의돼 있다", () => {
-    const css = readFileSync(join(WEB, "src/styles.css"), "utf8");
-    for (let i = 1; i <= 6; i++) expect(css).toMatch(new RegExp(`--fs-${i}:\\s*\\d+px;`));
-    expect(css).not.toMatch(/--fs-7:/);
+  describe("디자인 토큰·글꼴이 묶음에 들어간다(docs/design.md §2)", () => {
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+    it("종이·인주 토큰과 글자 단계, 세 글꼴 이름이 css 에 있고 Pretendard·Gowun Batang 은 없다", () => {
+      const css = walk(out).filter((f) => f.endsWith(".css")).map((f) => readFileSync(f, "utf8")).join("\n");
+      expect(css).toMatch(/--paper:\s*#f5f2ea/i);
+      expect(css).toMatch(/--seal:\s*#b4391e/i);
+      for (const t of [".t-numeral-xl", ".t-display", ".t-lead", ".t-label"]) expect(css, t).toContain(t);
+      for (const f of ["Noto Serif KR Variable", "Newsreader Variable", "Wanted Sans Variable"]) expect(css, f).toContain(f);
+      expect(css).not.toMatch(/Pretendard|Gowun Batang/);
+    });
+    it("글꼴은 woff2 조각으로만 나온다", () => {
+      const fonts = walk(out).filter((f) => /\.(woff2?|ttf|otf)$/.test(f));
+      expect(fonts.length).toBeGreaterThan(0);
+      expect(fonts.filter((f) => !f.endsWith(".woff2"))).toEqual([]);
+    });
   });
 });

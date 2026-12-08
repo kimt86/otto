@@ -1,0 +1,108 @@
+/* 글자 단계 — docs/design.md §2.2. 클래스 .t-이름, 폰 기준. 넓은 화면(≥1100px)은 numeral-xl·display·lead 만 커진다.
+   굵기는 400·500·600 셋만(700 이상 금지). 크기는 rem(글자 크기 설정 「크게」는 html font-size 18px). */
+
+.t-numeral-xl,
+.t-display,
+.t-title,
+.t-lead,
+.t-body,
+.t-body-strong,
+.t-ui,
+.t-caption,
+.t-label {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.t-numeral-xl {
+  font-family: var(--font-serif);
+  font-size: 4.5rem;
+  line-height: 4.5rem;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  font-variation-settings: "opsz" 72;
+}
+.t-display {
+  font-family: var(--font-serif);
+  font-size: 2.125rem;
+  line-height: 2.625rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.t-title {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.t-lead {
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.9375rem;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  text-wrap: pretty;
+}
+.t-body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.625rem;
+  font-weight: 400;
+  text-wrap: pretty;
+}
+.t-body-strong {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.t-ui {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+.t-caption {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.t-label {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+
+@media (min-width: 1100px) {
+  .t-numeral-xl {
+    font-size: 6rem;
+    line-height: 6rem;
+    font-variation-settings: "opsz" 72;
+  }
+  .t-display {
+    font-size: 2.75rem;
+    line-height: 3.375rem;
+  }
+  .t-lead {
+    font-size: 1.3125rem;
+    line-height: 2.125rem;
+  }
+}
+
+/* 먹 농담 세 단 + 인주·솔(글자색) */
+.t-ink { color: var(--ink); }
+.t-ink-2 { color: var(--ink-2); }
+.t-ink-3 { color: var(--ink-3); }
+.t-seal { color: var(--seal); }
+.t-pine { color: var(--pine); }

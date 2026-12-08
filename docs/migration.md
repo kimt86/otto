@@ -114,6 +114,7 @@
 - `scripts/launchd/install*.sh` — launchctl 을 바로 부름(U03 grep 규칙)
 - `scripts/launchd/herdr-attach-once.py` — herdr LaunchAgent 는 모모 것을 그대로 둔다(docs/cutover.md 「그대로 두는 것」)
 - `scripts/nanalog-sync*` — O-16
+- `apps/web/src/styles.css`·`apps/web/src/frame.css`·`apps/web/src/momo.css`·`apps/web/src/momo-screens.css`·`apps/web/src/color-themes.css`·`apps/web/scripts/gen-color-themes.ts`·`apps/web/src/ui/ui.css`·`apps/web/src/ui/card.tsx`·`apps/web/src/ui/badge.tsx`·`apps/web/src/ui/tabs.tsx`·`apps/web/src/ui/color-theme*` — 디자인 개편 「오늘호」(docs/design.md §7, O-20). 새 토큰·부품은 apps/web/src/design/, 갈아타는 동안의 임시 다리는 design/legacy-vars.css·design/legacy/(open-items/D1-F1.md)
 - org_* 표 관련 코드 — 모모에도 코드 없음(표만 마이그레이션 9)
 
 ## 3. 새로 만드는 것

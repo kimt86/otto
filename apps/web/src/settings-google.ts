@@ -5,7 +5,7 @@
 //   - 동의를 기다리는 동안 4초마다 상태를 받고 10분이면 그만 — 끝났는지 판단
 import type { GoogleStatus, Settings } from "./api.ts";
 import type { IconName } from "./ui/icon.tsx";
-import type { Tone } from "./ui/badge.tsx";
+import type { Tone } from "./design/legacy/legacy-ui.tsx";
 
 export type GooglePhase = "unconfigured" | "waiting" | "connected" | "broken" | "disconnected";
 

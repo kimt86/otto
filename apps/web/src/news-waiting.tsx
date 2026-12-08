@@ -6,7 +6,7 @@ import { actionItems, untilShort, type ActItem } from "./news-feed.ts";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import { SessionLabel, sessionHash, sessionKey } from "./sessions.tsx";
 import { fullTime } from "./mo-parts.tsx";
-import { Badge } from "./ui/badge.tsx";
+import { Badge } from "./design/legacy/legacy-ui.tsx";
 import { Button } from "./ui/button.tsx";
 import { Icon, type IconName } from "./ui/icon.tsx";
 import { toast } from "./ui/toast.tsx";

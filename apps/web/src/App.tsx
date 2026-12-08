@@ -69,7 +69,6 @@ import { Icon } from "./ui/icon.tsx";
 import { Sheet } from "./ui/sheet.tsx";
 import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
-import "./frame.css";
 
 /** 작업실 안 칸 머리 이름(폰 머리줄) */
 const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "아티팩트", aside: "맡긴 일" };

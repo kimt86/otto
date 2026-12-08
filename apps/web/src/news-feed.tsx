@@ -14,7 +14,6 @@ import { actionItems, feedGroups, isBriefing, NEWS_FILTERS, newsCard, newsTime, 
 import { NewsWaiting } from "./news-waiting.tsx";
 import { SessionLabel, sessionHash, sessionKey, SessionsContext } from "./sessions.tsx";
 import { Badge, Banner, Button, Empty, Icon, LinkButton, type IconName } from "./ui/index.ts";
-import "./otto-screens.css";
 
 export function NewsFeed({
   messages,

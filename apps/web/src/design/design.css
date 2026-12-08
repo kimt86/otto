@@ -1,0 +1,7 @@
+/* 디자인 묶음 — 이 순서로 쌓는다: 토큰 → 움직임 → 바탕 → 글자 → 부품.
+   글꼴 파일은 main.tsx 가 패키지 CSS 로 불러온다(자체 호스팅, 바깥 CDN 없음). */
+@import "./tokens.css";
+@import "./motion.css";
+@import "./base.css";
+@import "./type.css";
+@import "./parts.css";

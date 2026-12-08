@@ -9,7 +9,7 @@ import { tabPathHash } from "../../nav.ts";
 import { Button } from "../../ui/button.tsx";
 import { Banner } from "../../ui/notice.tsx";
 import { Sheet } from "../../ui/sheet.tsx";
-import { Tabs } from "../../ui/tabs.tsx";
+import { Tabs } from "../../design/legacy/legacy-ui.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { saveForm, useAppDelete, useAppRows } from "../app-flow.ts";
 import { ColForm, createRecord, saveChanged } from "../col-form.tsx";
