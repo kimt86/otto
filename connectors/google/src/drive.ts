@@ -212,7 +212,7 @@ export const sameEmail = (a: string | undefined, b: string) => !!a && a.trim().t
 /** 그 사람(type user)의 권한 */
 export const userPermission = (perms: DrivePermission[], email: string) => perms.find((p) => p.type === "user" && !p.deleted && sameEmail(p.emailAddress, email));
 
-/** 사람이 읽을 한 줄: 「taekwang@x.com (사용자) — 편집」, 링크 공개 등도 그대로 보여 준다(만들지는 않음) */
+/** 사람이 읽을 한 줄: 「user@example.com (사용자) — 편집」, 링크 공개 등도 그대로 보여 준다(만들지는 않음) */
 export function describePermission(p: DrivePermission): string {
   const who =
     p.type === "anyone" ? "링크가 있는 모든 사용자" : p.type === "domain" ? `도메인 ${p.domain ?? ""} 전체` : `${p.emailAddress ?? "(주소 없음)"}${p.displayName ? ` (${p.displayName})` : ""}${p.type === "group" ? " [그룹]" : ""}`;
