@@ -223,6 +223,14 @@ describe("진척", () => {
     expect(draftByRules("올해 500킬로 뛰기")?.measure).toMatchObject({ field: "distance", target: 500, period: "year" });
     expect(draftByRules("주 90분 운동")?.measure).toMatchObject({ agg: "sum", field: "duration", target: 1.5 });
     expect(draftByRules("러닝 주 3번 5km씩")?.measure).toMatchObject({ agg: "count", target: 3 });
+    // 한 번 분량·페이스 문장은 기간 합이 아니다 — 예전 길(countOf → 없으면 null → check)
+    expect(draftByRules("매일 30분 운동")).toBeNull();
+    expect(draftByRules("운동 30분씩 주 5일")?.measure).toMatchObject({ source: "workout", agg: "count", target: 5 });
+    expect(draftByRules("운동 30분씩 주 5일")?.measure.field).toBeUndefined();
+    expect(draftByRules("러닝 10km 1시간 이내")).toBeNull();
+    expect(draftByRules("10km 50분 안에 뛰기")).toBeNull();
+    // 기간 합은 그대로
+    expect(draftByRules("이번 달 러닝 50km")?.measure).toMatchObject({ agg: "sum", field: "distance", target: 50 });
     expect(() => checkMeasure({ source: "workout", agg: "sum", period: "week", target: 3 })).toThrow(MeasureError);
     expect(() => checkMeasure({ source: "workout", agg: "sum", field: "hr", period: "week", target: 3 })).toThrow(MeasureError);
   });

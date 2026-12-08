@@ -286,6 +286,15 @@ function hoursOf(text: string): number | null {
   return Math.round(((h ? Number(h[1]) : 0) + (mi ? Number(mi[1]) / 60 : 0)) * 100) / 100;
 }
 
+/**
+ * 거리·시간 숫자가 기간 합이 아니라 한 번 분량·페이스인 문장인가.
+ * 한 번 분량 말: 씩·매일·날마다·하루·마다·「N일」(「주 5일」). 페이스: 이내·안에 + 거리와 시간이 함께
+ */
+function perSessionOrPace(text: string): boolean {
+  if (/씩|매일|날마다|하루|마다|\d+\s*일(?!\s*(?:~|부터|까지))/.test(text)) return true;
+  return /이내|안에/.test(text) && distanceOf(text) !== null && hoursOf(text) !== null;
+}
+
 const HAS_COUNTER = new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*(?:${COUNTER})`);
 
 const DAYS_OF_LEVEL: Record<Level, number> = { week: 7, month: 30, year: 365 };
@@ -332,8 +341,9 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
       agg = "sum";
       target = money;
     } else target = countOf(t);
-  } else if (src.source === "workout" && !HAS_COUNTER.test(t)) {
-    // 「러닝 50km」·「운동 4시간」: 횟수 말이 없고 거리·시간이 있으면 합. 거리가 시간보다 앞선다
+  } else if (src.source === "workout" && !HAS_COUNTER.test(t) && !perSessionOrPace(t)) {
+    // 「러닝 50km」·「운동 4시간」: 횟수 말이 없고 거리·시간이 있으면 합. 거리가 시간보다 앞선다.
+    // 한 번 분량(「매일 30분」·「30분씩 주 5일」)·페이스(「10km 1시간 이내」)는 기간 합이 아니다 — 예전 길(countOf → check)
     const km = distanceOf(t);
     const hours = km === null ? hoursOf(t) : null;
     if (km !== null) {
