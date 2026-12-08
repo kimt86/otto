@@ -34,6 +34,7 @@ import {
   type GoalProject,
 } from "./plan-model.ts";
 import { InterviewScreen } from "./interview-view.tsx";
+import { ReviewScreen } from "./review-view.tsx";
 import "./plan.css";
 
 export type AddMap = Record<Level, AddState>;
@@ -391,13 +392,9 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
 /** 계획 탭 안 화면 고르기: #/plan · #/plan/interview · #/plan/review/<level>/<시작일>(U36b) */
 export function PlanSpace({ path, onError, api = planApi }: { path: string[]; onError?: (e: unknown) => void; api?: PlanApi }) {
   if (path[0] === "interview") return <InterviewScreen api={api} {...(onError ? { onError } : {})} />;
-  if (path[0] === "review")
-    return (
-      <div className="plan plan-pad">
-        <p className="plan-muted" data-review-soon>
-          돌아보기 화면은 곧 여기에 놓입니다.
-        </p>
-      </div>
-    );
+  if (path[0] === "review") {
+    const level = path[1] === "month" ? "month" : "week";
+    return <ReviewScreen level={level} {...(path[2] ? { date: path[2] } : {})} {...(onError ? { onError } : {})} />;
+  }
   return <PlanScreen api={api} {...(onError ? { onError } : {})} />;
 }

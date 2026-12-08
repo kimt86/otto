@@ -1,0 +1,48 @@
+/* 돌아보기 화면(#/plan/review/… — U36b). 값은 styles.css 토큰만. 바탕 규칙은 plan.css. */
+.rv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rv-missed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rv-missed__head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.rv-missed__text {
+  font-weight: 600;
+}
+.rv-choices,
+.rv-shrink {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rv-choice {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.rv-rec {
+  color: var(--text-2);
+  font-size: var(--fs-4);
+}
+.rv-learning {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.rv-note {
+  width: 100%;
+}
