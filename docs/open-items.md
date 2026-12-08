@@ -103,3 +103,13 @@
 - 세션 바로 보내기 글 상한 · api/otto.ts 에 MAX_SEND_CHARS 200,000(모모 shared relay MAX_PROMPT_CHARS 와 같은 값) 임시 상수 · U06 이 relay.ts 를 가져오면 그 상수로 바꾼다.
 - shared redact·report-summary · U06 몫이지만 turn-tools(도구 줄 가림)·runtime(보고 제목)이 써서 U04 에서 먼저 복사. redact.test 의 relay 규약 시험은 U06 이 relay.ts 와 함께 되살린다.
 - 시험 나누기 · 모모 momo-tab.test 는 전부 cc(hub·service·tools)·projects 의존이라 U09·U20 으로, failed-turn.test 의 「Briefing·Reporter 와 함께」 두 시험은 U30·U31 로. U04 는 그 대신 modules/agent.test.ts 에서 cc·briefing 을 가짜 포트로 주입해 /api/otto 의 켜짐·꺼짐을 시험한다.
+
+## U05(2026-12-08)
+- OAuth 콜백 자리 · 동의 시작(`/api/google/connect`)은 web(Access 뒤), 콜백은 machine 리스너 `https://otto-api.akadia.app/google/callback`(Access 없음, state 일회용 10분이 열쇠) · 리디렉트 주소를 publicMachineUrl 에서 만들라는 지시대로. 모모는 콜백도 web 이라 Access 를 거쳤다. 결과는 웹 공개 주소 `/#/settings?google=…` 로 돌려보냄. GCP 콘솔 승인된 리디렉션 URI 를 이 주소로 바꿔 넣어야 한다(사용자 몫, 바꿔치기 runbook 에 넣을 것).
+- Keychain 이름 · otto-google-oauth-client / otto-google-oauth-grant(config KEYCHAIN_NAMES 와 커넥터 SECRET_* 가 같은지 시험). 모모 grant 를 옮기지 않는다 — OTTO 는 새로 연결(redirect 주소가 달라 어차피 새 동의 필요).
+- OAuth 범위 · 모모 그대로(calendar·calendar.events·tasks·gmail.readonly·gmail.compose·drive). O-16 으로 기록에서 Google 을 떼도 바꿔치기 날 가져오기(U47·U48)에 시트·문서·Drive·할 일 읽기가 필요해서 줄이지 않았다. 가져온 뒤 범위를 줄일지는 U47 뒤에 정한다.
+- 도구 묶음 · 모모 도구 34개를 그대로 `google` 묶음으로 등록(읽기 바로, 쓰기는 승인 카드). 「Google 할 일」도구도 둠 — 가져오기 전까지 읽기에 필요. 할 일 원본이 OTTO(U21)가 되면 시스템 지시 안내(GOOGLE_GUIDE)대로 Google 할 일에는 쓰지 않도록 U21 이 tasks_create 쪽 승인 행동을 줄일지 정한다.
+- 나날로그 대리 · google/nanalog*·api/nanalog* 안 옮김. 단 모모 actions 의 sheets_append_rows 에 붙은 본문 문서(docs) 실행 경로와 connector.press 의 sheet 대상은 U14(들은 것 카드)·U47 가져오기가 읽을 수 있어 일단 그대로 둠 — U28 이 기록을 OTTO DB 로 돌리면 지운다.
+- GoogleConnector · 승인 행동 등록은 모모처럼 생성자에서 직접(registerGoogleActions 대신). `execute(action,payload)`·`status()` 를 더해 GoogleApprovalPort 입구를 겸한다(서비스 google·google.approvals 둘 다 같은 객체). fetch 를 주입할 수 있어 시험은 가짜 Google.
+- 시험 나누기 · calendar-pick.test 의 「안경 상태 줄(pickNextEvent)과 같은 것을 맨 앞에」 한 시험만 g2/hud 의존이라 U14 로. connector.test·api 시험은 모듈 시험(modules/google.test.ts)으로 다시 짬.
+- api/approvals.test·core.test 는 U05 부터 MODULES 에 google 이 있어 가짜 Google 모듈과 겹치지 않게 google 을 뺀 목록을 쓴다.

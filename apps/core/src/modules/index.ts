@@ -3,9 +3,12 @@
 import type { OttoModule } from "../core.ts";
 import { agentModule } from "./agent.ts";
 import { baseModule } from "./base.ts";
+import { googleModule } from "./google.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
   // 비서(U04) — 도구 레지스트리를 내주므로 도구를 등록하는 모듈들보다 앞에
   agentModule,
+  // Google(U05) — 도구를 agent 레지스트리에 넣으므로 agent 뒤
+  googleModule,
 ];

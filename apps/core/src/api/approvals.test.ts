@@ -43,7 +43,7 @@ beforeEach(async () => {
   writeFileSync(policyFile, "auto_approve: []\napproval_ttl_hours: 24\n");
   core = await buildCore({
     env: { OTTO_DATA_DIR: dir, OTTO_POLICY_FILE: policyFile, OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off" },
-    modules: [...MODULES, fakeGoogle],
+    modules: [...MODULES.filter((m) => m.name !== "google"), fakeGoogle],
     log: () => {},
   });
 });

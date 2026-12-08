@@ -26,6 +26,10 @@ export const KEYCHAIN_NAMES = {
   kakaoRestKey: `${KEYCHAIN_PREFIX}kakao-rest-key`,
   /** 음악 찾기(AudD) — run-core.sh 가 env 로 넘김(U14 가 씀) */
   auddApiToken: `${KEYCHAIN_PREFIX}audd-api-token`,
+  /** Google OAuth 클라이언트 ID·보안 비밀(U05 — connectors/google SECRET_CLIENT 와 같은 이름) */
+  googleOauthClient: `${KEYCHAIN_PREFIX}google-oauth-client`,
+  /** Google 연결 허가(refresh token) JSON(U05 — SECRET_GRANT 와 같은 이름) */
+  googleOauthGrant: `${KEYCHAIN_PREFIX}google-oauth-grant`,
   /** 웹 푸시 VAPID 열쇠 쌍(JSON). core 가 처음 켤 때 만들어 넣는다 */
   webpushVapid: `${KEYCHAIN_PREFIX}webpush-vapid`,
 } as const;

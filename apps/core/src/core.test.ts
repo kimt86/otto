@@ -129,7 +129,7 @@ describe("모듈 등록", () => {
     expect(await (await fetch(url(c.ports.web, "/api/fake-b"))).json()).toEqual({ module: "fake-b" });
     expect(await (await fetch(url(c.ports.machine, "/ingest/fake-b"))).text()).toBe("fake-b");
     expect(calls).toEqual(["setup:fake-a", "setup:fake-b"]);
-    expect(await (await fetch(url(c.ports.web, "/api/status"))).json()).toMatchObject({ background: false, modules: ["base", "agent", "fake-a", "fake-b"] });
+    expect(await (await fetch(url(c.ports.web, "/api/status"))).json()).toMatchObject({ background: false, modules: ["base", "agent", "google", "fake-a", "fake-b"] });
   });
 
   it("OTTO_BACKGROUND=off 면 background 가 한 번도 불리지 않는다", async () => {
@@ -159,7 +159,7 @@ describe("모듈 등록", () => {
       name: "google-fake",
       setup: (ctx) => ctx.services.provide("google.approvals", { execute: async () => ({ text: "ok" }), status: async () => ({ connected: false }) }),
     };
-    const c = await buildCore({ env: testEnv(), modules: [...MODULES, google], log: () => {} });
+    const c = await buildCore({ env: testEnv(), modules: [...MODULES.filter((m) => m.name !== "google"), google], log: () => {} });
     expect(await (await c.web.request("/api/settings")).json()).toMatchObject({ google: { connected: false }, pendingApprovals: 0 });
     c.ctx.repo.db.close();
   });
