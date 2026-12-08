@@ -3,7 +3,7 @@
 // 한눈에 일정·GlanceService·today 는 여기 없다 — glance 는 U35a 에서 다시 짜며 이 파일을 쓴다.
 import type { ListenConversation, Repo } from "../db/repo.ts";
 import { isModelFailureText } from "../agent/model-failure.ts";
-import { cleanSummary, insightsPlan, isInstructionLeak, parseInsights, readInsights, SUMMARY_SYSTEM, type ChunkResult, type TalkInsights } from "../talk-insights.ts";
+import { cleanSummary, insightsPlan, isInstructionLeak, parseInsights, readInsights, summarySystem, type ChunkResult, type TalkInsights } from "../talk-insights.ts";
 import { kstDate } from "../calendar-pick.ts";
 
 export { kstDate };
@@ -101,6 +101,8 @@ export class TalkSummarizer {
   private readonly now: () => number;
   private readonly onSaved: (groupId: number) => void;
   private readonly surroundings: ((from: string, to: string) => string | null) | null;
+  /** 정리 지시(summarySystem — 주인 이름·신상은 설정에서) */
+  private readonly system: string;
   private readonly queued = new Set<number>();
   private chain: Promise<unknown> = Promise.resolve();
 
@@ -114,7 +116,12 @@ export class TalkSummarizer {
     onSaved?: (groupId: number) => void;
     /** 그 시간의 소리 분류·머문 곳·찾은 노래 몇 줄(G2Service.surroundings) — 있으면 「어디서·어떤 상황」 한 줄(scene)도 받는다 */
     surroundings?: (from: string, to: string) => string | null;
+    /** 안경 주인을 부르는 이름(cfg.ownerName — OTTO_OWNER_NAME). 없으면 「사용자」 */
+    ownerName?: string;
+    /** 주인 신상 한두 문장(cfg.ownerProfile — OTTO_OWNER_PROFILE). 비면 지시에 넣지 않는다 */
+    ownerProfile?: string;
   }) {
+    this.system = summarySystem(deps.ownerName, deps.ownerProfile);
     this.repo = deps.repo;
     this.ask = deps.ask;
     this.model = deps.model;
@@ -227,13 +234,13 @@ export class TalkSummarizer {
     let insights: TalkInsights | null = null;
     let ok = false;
     try {
-      if (plan.kind === "single") ({ summary, insights } = parseInsights(await ask(SUMMARY_SYSTEM, plan.prompt), plan.refs, plan.truncated));
+      if (plan.kind === "single") ({ summary, insights } = parseInsights(await ask(this.system, plan.prompt), plan.refs, plan.truncated));
       else {
         // 긴 묶음: 조각마다 차례로 묻고(가운데를 버리지 않음), 조각 정리들을 합쳐 한 번 더. 하나라도 실패하면 이번 시도 전체가 실패(30분 뒤 다시)
         const parts: ChunkResult[] = [];
-        for (const c of plan.chunks) parts.push({ chunk: c, ...parseInsights(await ask(SUMMARY_SYSTEM, c.prompt), c.refs) });
+        for (const c of plan.chunks) parts.push({ chunk: c, ...parseInsights(await ask(this.system, c.prompt), c.refs) });
         if (parts.every((p) => !p.summary && !p.insights)) throw new Error("조각 정리가 모두 빈 답");
-        ({ summary, insights } = parseInsights(await ask(SUMMARY_SYSTEM, plan.mergePrompt(parts)), plan.refs, false));
+        ({ summary, insights } = parseInsights(await ask(this.system, plan.mergePrompt(parts)), plan.refs, false));
       }
       if (!summary && !insights) throw new Error("빈 답");
       ok = true;

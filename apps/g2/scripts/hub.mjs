@@ -51,7 +51,7 @@ function eh(cmd) {
 }
 
 const who = eh(["self-check"]);
-if (who.exit === 2) fail(2, "Even Hub 에 로그인이 안 돼 있습니다 — 사용자이 한 번: ! cd ~/Projects/otto/apps/g2 && npx evenhub login");
+if (who.exit === 2) fail(2, "Even Hub 에 로그인이 안 돼 있습니다 — 사용자가 한 번: ! cd ~/Projects/otto/apps/g2 && npx evenhub login");
 if (who.exit !== 0) fail(who.exit, `self-check 실패(exit ${who.exit}) ${who.out?.message ?? who.err ?? ""}`);
 
 const list = eh(["ls", pkgId]);

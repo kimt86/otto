@@ -124,7 +124,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       const vadMode = env.OTTO_G2_VAD ?? "shadow";
       const silero = vadMode === "energy" ? null : await SileroModel.load(path.join(cfg.dataDir, "models", "silero_vad.onnx"), log);
 
-      const answer = hasModel ? makeAnswerer({ model: chat, cwd: dirs.workDir, env: g2Env, ...(google ? { google: () => google.createReadServer(GOOGLE_READS) } : {}) }) : null;
+      const answer = hasModel ? makeAnswerer({ model: chat, cwd: dirs.workDir, env: g2Env, ownerName: cfg.ownerName, ...(google ? { google: () => google.createReadServer(GOOGLE_READS) } : {}) }) : null;
       // 안경 → OTTO 대화(「오토야 …」): 런타임은 처음 보낼 때 만든다(setup 에서 agent.core() 를 부르지 않는다 — NOTES 함정)
       const bridge = agent
         ? new G2OttoBridge({
@@ -168,7 +168,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         hasModel && answer
           ? [
               recallSource({ repo, ownerName: cfg.ownerName, facts: { recall: (text: string, limit?: number) => agent?.facts.recall(text, limit) ?? [] }, ask: askG2 }),
-              keypointSource({ ask: askG2 }),
+              keypointSource({ ask: askG2, ownerName: cfg.ownerName }),
               ...(!off(env.OTTO_G2_PERSON) ? [personSource({ repo, ownerName: cfg.ownerName, ask: askG2 })] : []),
               infoSource({
                 find: makeFinder({
@@ -184,10 +184,10 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
                 events,
               }),
               ...(!off(env.OTTO_G2_QUESTION)
-                ? [questionSource({ ask: askG2, lookup: mineLookup("(대화 중 누가 물은 말 — 사용자의 일정·메일·문서·기억에서 찾아 답만 한 줄로, 못 찾으면 「못 찾음」)"), nowText: (ms: number) => kst(ms) })]
+                ? [questionSource({ ask: askG2, ownerName: cfg.ownerName, lookup: mineLookup("(대화 중 누가 물은 말 — 사용자의 일정·메일·문서·기억에서 찾아 답만 한 줄로, 못 찾으면 「못 찾음」)"), nowText: (ms: number) => kst(ms) })]
                 : []),
               ...(!off(env.OTTO_G2_COMMAND)
-                ? [commandSource({ ask: askG2, answer, recall, events, command: heardCommand, ...(bridge ? { otto: (d: string, text: string) => void toOtto(d, text) } : {}) })]
+                ? [commandSource({ ask: askG2, ownerName: cfg.ownerName, answer, recall, events, command: heardCommand, ...(bridge ? { otto: (d: string, text: string) => void toOtto(d, text) } : {}) })]
                 : []),
             ]
           : [];
@@ -211,6 +211,8 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         recap: !off(env.OTTO_G2_RECAP),
         liveNotes: !off(env.OTTO_G2_NOTES),
         replyPhrases: !off(env.OTTO_G2_PHRASES),
+        ownerName: cfg.ownerName,
+        ownerProfile: cfg.ownerProfile,
         ...(hasModel ? { ask: askG2, notesAsk: askG2Quick } : {}),
         ...(hasModel && answer
           ? { hintMine: (_d: string, q: string, c: string) => mineLookup("(사용자가 혼잣말로 떠올리려는 자기 일 — 기록에서 찾아 답, 날짜를 꼭 붙임)")(q, c) }

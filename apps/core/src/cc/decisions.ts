@@ -24,9 +24,19 @@ export const DECIDE_LATER = "나중에";
 /** 한 카드에 넣는 질문 수 상한 */
 export const MAX_DECISIONS = 8;
 
-/** 칸 머리: 「정해 주실 것」「결정이 필요한 것」「사용자 결정이 필요한 것」「답해 주실 것」「여쭐 것」「확인해 주실 것」「사용자가 답해야 하는 것」 */
-const HEAD =
-  /^(?:정해\s*주(?:실|셔야\s*할)\s*것|정하실\s*것|결정(?:해\s*주실|이\s*필요한|할)\s*것|(?:사용자|사용자)(?:님)?(?:이|가|의)?\s*(?:정할|결정할|답할|정해\s*줄|결정이\s*필요한|답해야\s*하는)\s*것|답해\s*주실\s*것|여쭐\s*것|여쭤볼\s*것|확인해\s*주실\s*것)(?:\s*\(.*\))?$/;
+/** 정규식 글자 가림 */
+const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * 칸 머리: 「정해 주실 것」「결정이 필요한 것」「사용자 결정이 필요한 것」「답해 주실 것」「여쭐 것」「확인해 주실 것」「사용자가 답해야 하는 것」.
+ * 「사용자」 자리에는 설정 이름(cfg.ownerName — OTTO_OWNER_NAME)도 받는다(세션이 주인 이름으로 칸을 쓰는 경우). 실제 이름은 코드에 두지 않는다.
+ */
+export function decisionHead(owner = "사용자"): RegExp {
+  const names = [...new Set(["사용자", owner.trim()].filter(Boolean))].map(reEscape).join("|");
+  return new RegExp(
+    `^(?:정해\\s*주(?:실|셔야\\s*할)\\s*것|정하실\\s*것|결정(?:해\\s*주실|이\\s*필요한|할)\\s*것|(?:${names})(?:님)?(?:이|가|의)?\\s*(?:정할|결정할|답할|정해\\s*줄|결정이\\s*필요한|답해야\\s*하는)\\s*것|답해\\s*주실\\s*것|여쭐\\s*것|여쭤볼\\s*것|확인해\\s*주실\\s*것)(?:\\s*\\(.*\\))?$`,
+  );
+}
 
 /** 줄에서 머리 꾸밈(#·**·끝의 :)을 뺀 글 */
 const headText = (l: string) =>
@@ -101,8 +111,9 @@ export function isYesNo(q: string): boolean {
   return false;
 }
 
-/** 답 글에서 결정 칸을 찾아 항목들로. 칸이 여럿이면 마지막 칸(보고 끝의 「정해 주실 것」). 없으면 [] */
-export function findDecisions(message: string): Decision[] {
+/** 답 글에서 결정 칸을 찾아 항목들로. 칸이 여럿이면 마지막 칸(보고 끝의 「정해 주실 것」). 없으면 []. owner: 칸 머리에 받을 주인 이름(cfg.ownerName) */
+export function findDecisions(message: string, owner = "사용자"): Decision[] {
+  const HEAD = decisionHead(owner);
   const ls = message.replace(/\r\n?/g, "\n").split("\n");
   // 코드 울타리 안은 보지 않는다
   let fence = false;
@@ -212,7 +223,7 @@ export function mayAskUser(message: string): boolean {
 export const DECIDE_LLM_CHARS = 6000;
 
 export const DECIDE_LLM_SYSTEM = [
-  "너는 Claude Code 세션의 마지막 답을 읽고, 세션이 사용자(사용자)의 결정·승인·답을 기다리며 멈췄는지 가른다. 답은 JSON 하나만 쓴다(앞뒤 글 없이).",
+  "너는 Claude Code 세션의 마지막 답을 읽고, 세션이 사용자의 결정·승인·답을 기다리며 멈췄는지 가른다. 답은 JSON 하나만 쓴다(앞뒤 글 없이).",
   '모양: {"needsYou": true|false, "questions": [{"question": "…", "detail": "…", "recommend": "…" 또는 null, "yesNo": true|false}]}',
   "- needsYou: 사용자가 무언가 정하거나 승인하거나 답해야 세션이 다음으로 갈 수 있으면 true.",
   "  끝났다는 보고, 진행 중이라는 알림, 「필요하면 말씀해 주세요」 같은 의례적인 맺음, 원하면 더 할 수 있다는 제안뿐이면 false. 세션이 스스로 정해 진행하겠다고 한 것도 false.",

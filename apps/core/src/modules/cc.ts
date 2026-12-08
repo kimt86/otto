@@ -94,7 +94,7 @@ export function createCcModule(o: CcModuleOptions = {}): OttoModule {
       const tokens = new TokenStore(repo);
       hub.setTokenSink(tokens);
       // 서비스 이름표는 부를 때 찾는다 — accounts 모듈이 cc 뒤에 와도 된다(뒤 작업이 꺼져 있으면 accounts 쪽이 아무것도 안 함)
-      const cc = new CcService({ repo, bus, hub, approvals, policy, onStopFailure: (error) => services.get("accounts")?.onStopFailure(error) });
+      const cc = new CcService({ repo, bus, hub, approvals, policy, ownerName: cfg.ownerName, onStopFailure: (error) => services.get("accounts")?.onStopFailure(error) });
       // 코드 세션 머리의 지금 모델: 마지막 답의 모델(cc_tokens) — 앱에서 바꾼 것이 더 늦으면 그것
       cc.setModelSource(() => tokens.lastModels(), () => tokens.recentModelIds());
       const shells = new ShellService({ repo, hub, bus });

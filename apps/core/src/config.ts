@@ -74,6 +74,8 @@ export interface Config {
   models: Record<ModelTier, string>;
   /** OTTO 가 사용자를 부를 이름(OTTO_OWNER_NAME, 기본 「사용자」). 커밋·시험 자료에는 실제 이름을 넣지 않는다 */
   ownerName: string;
+  /** 모델 지시에 넣을 주인 신상 한두 문장(OTTO_OWNER_PROFILE, 기본 빈 글 — 비면 지시문에서 그 문장을 뺀다). 값은 사용자가 .env 에 넣는다 — 코드·커밋·시험 자료에 실제 신상을 넣지 않는다 */
+  ownerProfile: string;
   claudeOauthToken: string | undefined;
   access: {
     mode: AccessMode;
@@ -135,6 +137,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       heavy: env.OTTO_MODEL_HEAVY ?? "opus",
     },
     ownerName: env.OTTO_OWNER_NAME?.trim() || "사용자",
+    ownerProfile: env.OTTO_OWNER_PROFILE?.trim() ?? "",
     claudeOauthToken: env.CLAUDE_CODE_OAUTH_TOKEN || undefined,
     access: {
       mode,

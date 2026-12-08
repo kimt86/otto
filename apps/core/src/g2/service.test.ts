@@ -869,8 +869,8 @@ describe("모델 한도 알림(11-05)", () => {
     g2.approve(code, "me");
     await a.next("ready");
     const until = Date.parse("2026-11-04T09:30:00Z");
-    g2.limitNotice("모델 한도 · account-b 계정으로 힌트", "account-a", until);
-    g2.limitNotice("모델 한도 · account-b 계정으로 힌트", "account-a", until);
+    g2.limitNotice("모델 한도 · fake-acct-b 계정으로 힌트", "fake-acct-a", until);
+    g2.limitNotice("모델 한도 · fake-acct-b 계정으로 힌트", "fake-acct-a", until);
     const h = (await a.next("hint")) as { title?: string; text?: string };
     expect(JSON.stringify(h)).toContain("모델 한도");
     await sleep();
@@ -881,7 +881,7 @@ describe("모델 한도 알림(11-05)", () => {
       .map((l) => JSON.parse(l))
       .filter((e) => e.t === "model_limit");
     expect(recs.length).toBe(2);
-    expect(recs[0]).toMatchObject({ account: "account-a", until: "2026-11-04T09:30:00.000Z", text: "모델 한도 · account-b 계정으로 힌트" });
+    expect(recs[0]).toMatchObject({ account: "fake-acct-a", until: "2026-11-04T09:30:00.000Z", text: "모델 한도 · fake-acct-b 계정으로 힌트" });
     a.ws.close();
   });
 });
