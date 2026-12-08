@@ -235,6 +235,7 @@ export class AccountService {
   private lastTry = 0;
   private inflight: Promise<void> | null = null;
   private timer: NodeJS.Timeout | undefined;
+  private first: NodeJS.Timeout | undefined;
 
   constructor(o: {
     accounts: Account[];
@@ -485,7 +486,8 @@ export class AccountService {
    * (5분마다 무조건 읽으면 앱의 다음 묻기가 「방금 읽음」으로 건너뛰어 간격이 80~100초 — 측정 M1·M2 C3)
    */
   start(firstDelayMs = 20_000, everyMs = 5 * 60_000): void {
-    setTimeout(() => void this.tick(), firstDelayMs).unref();
+    this.first = setTimeout(() => void this.tick(), firstDelayMs);
+    this.first.unref();
     this.timer = setInterval(() => {
       if (this.lastTry && !this.inflight && this.now() - this.lastTry >= everyMs) void this.tick();
     }, 10_000);
@@ -494,6 +496,10 @@ export class AccountService {
 
   stop(): void {
     if (this.timer) clearInterval(this.timer);
+    // 첫 읽기 타이머도 치운다 — 안 치우면 stop 뒤 20초 안에 cswap 을 한 번 더 부른다(G1-7)
+    if (this.first) clearTimeout(this.first);
+    this.timer = undefined;
+    this.first = undefined;
   }
 }
 
