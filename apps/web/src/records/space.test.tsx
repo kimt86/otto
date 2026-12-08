@@ -149,14 +149,14 @@ describe("#/records/:app — 그 앱 화면 자리", () => {
     expect(h).toMatch(/<h1 class="nlk-head__title">.*독서<\/h1>/);
     expect(h).toContain("독서 기록을 읽는 중"); // 첫 그림은 읽는 중(목록은 effect 뒤)
   });
-  it("메모·가계부·일기·캘린더 등 모든 표 앱이 자기 자리를 연다, 영상 글·보관함·직접 만드는 앱은 「준비 중」, 모르는 앱은 안내", async () => {
+  it("메모·가계부·일기·캘린더 등 모든 표 앱이 자기 자리를 연다, 보관함·직접 만드는 앱은 「준비 중」(영상 글은 U38 화면), 모르는 앱은 안내", async () => {
     installFakeApi();
     await loadSpace(true);
     for (const key of ["ledger", "diary", "calendar", "memo", "meal", "travel", "workout"]) {
       const h = renderToStaticMarkup(<RecordsSpace path={[key]} />);
       expect([key, h.includes(`data-app="${key}"`), h.includes("준비 중")]).toEqual([key, true, false]);
     }
-    for (const key of ["videos", "vault", "u-3"]) expect(renderToStaticMarkup(<RecordsSpace path={[key]} />), key).toContain("화면은 준비 중이에요");
+    for (const key of ["vault", "u-3"]) expect(renderToStaticMarkup(<RecordsSpace path={[key]} />), key).toContain("화면은 준비 중이에요");
     expect(renderToStaticMarkup(<RecordsSpace path={["todo"]} />)).toContain("그런 앱이 없어요(todo)");
   });
   it("레지스트리를 읽기 전에 앱 주소로 열면 「읽는 중」(첫 화면으로 튕기지 않게)", () => {
@@ -205,7 +205,7 @@ describe("공통 기록 부품", () => {
   });
   it("레지스트리 칸 → 화면 칸: markdown 은 doc, bool 은 check, ref 는 숨김, select 는 값·화면 글 짝", () => {
     const meal = colsOf(REGISTRY.find((a) => a.app === "meal")!);
-    expect(meal.map((c) => [c.key, c.kind])).toEqual([["date", "date"], ["slot", "select"], ["food", "text"], ["rating", "rating"], ["ledgerId", "ref"]]);
+    expect(meal.map((c) => [c.key, c.kind])).toEqual([["date", "date"], ["slot", "select"], ["food", "text"], ["kcal", "number"], ["proteinG", "number"], ["nutri", "select"], ["place", "text"], ["rating", "rating"], ["note", "longtext"], ["ledgerId", "ref"]]);
     expect(meal.find((c) => c.key === "slot")!.options![1]).toEqual({ value: "lunch", label: "점심" });
     expect(meal.find((c) => c.key === "ledgerId")!.hidden).toBe(true);
     expect(colsOf(REGISTRY.find((a) => a.app === "diary")!).find((c) => c.key === "bodyMd")!.kind).toBe("doc");

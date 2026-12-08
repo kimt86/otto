@@ -1,0 +1,99 @@
+/* 식사(U38) — 앱 색은 --nl-hue(--hue-meal). 접두사 nlml-. 토큰만 쓴다(직접 색·글자 크기 없음). */
+
+.nlml {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.nlml-month {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.nlml-month__label {
+  min-width: 8.5em;
+  text-align: center;
+  font-size: var(--fs-3);
+  font-variant-numeric: tabular-nums;
+}
+.nlml-soft {
+  color: var(--text-3);
+  font-weight: 450;
+}
+.nlml-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+.nlml-kpi {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.nlml-kpi dt {
+  color: var(--text-3);
+  font-size: var(--fs-4);
+}
+.nlml-kpi dd {
+  margin: 4px 0 0;
+  font-size: var(--fs-3);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.nlml-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  font-size: var(--fs-3);
+}
+.nlml-day__sum {
+  color: var(--text-3);
+  font-size: var(--fs-4);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.nlml-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nlml-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--nl-hue, var(--accent));
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nlml-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nlml-menu {
+  font-weight: 600;
+}
+.nlml-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--text-2, var(--text-3));
+  font-size: var(--fs-4);
+}

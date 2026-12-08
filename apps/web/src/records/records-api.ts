@@ -125,6 +125,27 @@ async function uploadPhoto(file: File): Promise<number> {
 /** 본문 사진 주소(같은 출처 — 사진 API) */
 export const photoUrl = (id: number) => `/api/photos/${id}/file`;
 
+/** 웨이트 세트 한 개(core WorkoutSet — seq 는 서버가 순서대로 붙인다) */
+export interface WorkoutSetData {
+  seq?: number;
+  exercise: string;
+  weightKg: number | null;
+  reps: number | null;
+  note: string;
+}
+/** 운동 + 세트(core WorkoutRow — 칸은 레지스트리 칸 그대로) */
+export type WorkoutData = RecordData & { sets: WorkoutSetData[] };
+
+/** 운동 API(U23 — GET/POST /api/workouts…): 줄 목록·고치기·지우기는 /api/records/workout, 세트는 여기 */
+export const workoutApi = {
+  get: (id: number | string) => call<{ workout: WorkoutData }>(`/api/workouts/${enc(String(id))}`),
+  /** 운동 + 세트 만들기 — sets 배열을 그대로 보낸다 */
+  create: (fields: Record<string, RecordValue>, sets: WorkoutSetData[]) => call<{ workout: WorkoutData }>("/api/workouts", { method: "POST", body: JSON.stringify({ fields, sets }) }),
+  /** 세트 통째로 바꾸기 */
+  setSets: (id: number | string, sets: WorkoutSetData[]) => call<{ workout: WorkoutData }>(`/api/workouts/${enc(String(id))}/sets`, { method: "PUT", body: JSON.stringify({ sets }) }),
+};
+export type WorkoutApi = typeof workoutApi;
+
 export const recordsApi = {
   apps: () => call<{ apps: RecordAppInfo[] }>("/api/records/apps"),
   gaps: (date: string) => call<{ date: string; gaps: { app: string; label: string }[] }>(`/api/records/gaps?date=${enc(date)}`),

@@ -41,6 +41,11 @@ export const APP_SCREENS: Record<string, LazyExoticComponent<ComponentType<AppSc
   diary: lazy(() => import("./diary/diary-app.tsx")),
   calendar: lazy(() => import("./calendar/calendar-app.tsx")),
   memo: lazy(() => import("./memo/memo-app.tsx")),
+  workout: lazy(() => import("./workout/workout-app.tsx")),
+  meal: lazy(() => import("./meal/meal-app.tsx")),
+  reading: lazy(() => import("./reading/reading-app.tsx")),
+  travel: lazy(() => import("./travel/travel-app.tsx")),
+  videos: lazy(() => import("./videos/videos-view.tsx")),
 };
 
 /** 앱 한 줄(왼쪽 목록) */

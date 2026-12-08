@@ -1,0 +1,483 @@
+/* 영상 글 #/videos (2026-11-10) — 새 영상 카드 격자 · 글 목록 · 글 읽기 · 채널 설정 */
+.videos__column {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.videos__seg {
+  align-self: flex-start;
+}
+#videos-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.videos__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.videos__bar-text {
+  font-size: var(--fs-sm, 0.875rem);
+}
+.videos__search {
+  max-width: 420px;
+}
+.videos__help {
+  margin: 0;
+  font-size: var(--fs-sm, 0.875rem);
+}
+.videos__chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.videos__chips::-webkit-scrollbar {
+  display: none;
+}
+.videos__chip {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-3);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.videos__chip--on {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.videos__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.videos__check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+/* 새 영상: 띠 하나 + 줄(12-04 6단위 — 예전엔 카드 격자). 줄 = 왼쪽 작은 그림 · 제목과 「채널, 시각」 · 오른쪽 동작. 넓은 화면에서도 줄 */
+.vgrid {
+  list-style: none;
+  margin: 0;
+  padding: 4px 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+.vcard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.vcard:first-child {
+  border-top: 0;
+}
+.vcard__thumb {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 128px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.vcard__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vcard__dur {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--term-bg) 80%, transparent);
+  color: var(--term-text);
+  font-size: var(--fs-5);
+}
+.vcard__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.vcard__title {
+  margin: 0;
+  font-size: var(--fs-3);
+  font-weight: 600;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vcard__meta {
+  margin: 0;
+  font-size: var(--fs-5);
+}
+.vcard__act {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 36px;
+}
+.vcard__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-4);
+  color: var(--accent-ink);
+}
+.vcard__err {
+  margin: 4px 0 0;
+  font-size: var(--fs-5);
+  color: var(--red);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vcard__note {
+  margin: 2px 0 0;
+  font-size: var(--fs-5);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 글 목록 */
+.vposts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: var(--chat-w);
+}
+.vpost {
+  display: flex;
+  gap: 12px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--border);
+  color: inherit;
+  text-decoration: none;
+}
+.vpost:hover .vpost__title {
+  color: var(--accent-ink);
+}
+.vpost__thumb {
+  flex: none;
+  width: 120px;
+  height: 68px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  background: var(--surface-3);
+}
+.vpost__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.vpost__title {
+  font-weight: 600;
+  line-height: 1.4;
+}
+.vpost__meta {
+  font-size: var(--fs-5);
+}
+.vpost__sum {
+  font-size: var(--fs-3);
+  color: var(--text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 글 읽기 */
+.vread {
+  max-width: 760px;
+  margin: 0 auto;
+  width: 100%;
+}
+.vread__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+}
+.vread__head .ui-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  text-decoration: none;
+}
+.vread__body {
+  font-size: var(--fs-3);
+  line-height: 1.75;
+  overflow-wrap: break-word;
+  padding-bottom: 48px;
+}
+.vread__body h1 {
+  font-size: 1.55rem;
+  line-height: 1.35;
+  margin: 8px 0 12px;
+}
+.vread__body h2 {
+  font-size: var(--fs-2);
+  margin: 32px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.vread__body h3 {
+  font-size: var(--fs-2);
+  margin: 24px 0 8px;
+}
+.vread__body blockquote {
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-3);
+}
+.vread__body blockquote p {
+  margin: 0;
+}
+.vread__body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 16px auto 4px;
+  border-radius: var(--r);
+  border: 1px solid var(--border);
+}
+.vread__body a {
+  color: var(--accent-ink);
+}
+.vread__body table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+  font-size: var(--fs-3);
+}
+.vread__body th,
+.vread__body td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+}
+.vread__body code {
+  background: var(--code-bg);
+  border-radius: var(--r-sm);
+  padding: 1px 4px;
+  font-size: 0.88em;
+}
+.vread__body pre {
+  overflow-x: auto;
+  background: var(--code-bg);
+  padding: 12px;
+  border-radius: var(--r);
+}
+.vread__body pre code {
+  background: none;
+  padding: 0;
+}
+
+/* 채널 설정 */
+.vchans {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: var(--chat-w);
+}
+.vchan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  max-width: var(--chat-w);
+}
+.vchan--off {
+  opacity: 0.6;
+}
+.vchan__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.vchan__name {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.vchan__handle {
+  font-size: var(--fs-4);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 40%;
+}
+.vchan__hint {
+  font-size: var(--fs-5);
+  flex-basis: 100%;
+}
+.vchan__every {
+  width: auto;
+}
+.vchan__times {
+  width: 150px;
+}
+.vchan__times--bad {
+  border-color: var(--red);
+}
+.vchan__days {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.vchan__days .videos__chip {
+  width: 36px;
+  padding: 0;
+}
+.vchan__status {
+  margin: 0;
+  font-size: var(--fs-5);
+}
+.vchan--add {
+  border-style: dashed;
+}
+
+@media (max-width: 640px) {
+  .vgrid {
+    padding: 2px 12px;
+  }
+  /* 폰: 그림 · 글 두 칸, 동작은 글 아래 줄(오른쪽 칸이 없다) */
+  .vcard {
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .vcard__thumb {
+    width: 104px;
+  }
+  .vpost__thumb {
+    width: 96px;
+    height: 54px;
+  }
+  .vread__body h1 {
+    font-size: var(--fs-1);
+  }
+}
+
+/* 앱 안 영상 보기(앱 안에서 유튜브 영상 보기) */
+.vcard__title a {
+  color: inherit;
+  text-decoration: none;
+}
+.vcard__play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--term-bg) 62%, transparent);
+  color: var(--term-text);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.vcard__thumb:hover .vcard__play,
+.vcard__thumb:focus-visible .vcard__play {
+  opacity: 1;
+}
+@media (hover: none) {
+  .vcard__play {
+    opacity: 0.9;
+    width: 36px;
+    height: 36px;
+    margin: -18px 0 0 -18px;
+  }
+}
+.vplayer {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--term-bg);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.vplayer__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.vwatch {
+  max-width: 960px;
+}
+.vwatch__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0 4px;
+}
+.vwatch__title {
+  margin: 0;
+  font-size: var(--fs-2);
+  line-height: 1.4;
+}
+.vwatch__act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-top: 4px;
+}
+.vwatch__rule {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 12px 0 4px;
+}
+@media (max-width: 640px) {
+  .vwatch .vplayer {
+    border-radius: 0;
+    margin: 0 calc(-1 * var(--sp-page, 16px));
+    width: calc(100% + 2 * var(--sp-page, 16px));
+  }
+}

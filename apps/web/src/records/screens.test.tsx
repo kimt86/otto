@@ -243,7 +243,8 @@ describe("메모", () => {
 
 describe("앱 화면 자리 — #/records/:app 이 이 화면들을 연다", () => {
   it("APP_SCREENS 에 가계부·일기·캘린더·메모가 있고, 각 앱 화면이 받은 뒤 그려진다(공통 목록 화면 아님)", async () => {
-    expect(Object.keys(APP_SCREENS).sort()).toEqual(["calendar", "diary", "ledger", "memo"]);
+    // U38 이 운동·식사·독서·여행·영상 글을 더했다(screens-u38.test.tsx)
+    expect(Object.keys(APP_SCREENS).sort()).toEqual(["calendar", "diary", "ledger", "meal", "memo", "reading", "travel", "videos", "workout"]);
     installFakeApi();
     await loadSpace(true);
     const heads: Record<string, string> = { ledger: "새 거래", diary: "새 일기", calendar: "새 일정", memo: "새 메모" };
