@@ -1,0 +1,65 @@
+/* 후보함 펼침(U35b 공용 — 오늘 탭 「후보 N」·U44 대화 상세). 값은 styles.css 토큰만. */
+.cand-box {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cand-muted {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--text-3);
+  font-size: var(--fs-4);
+}
+.cand-small {
+  color: var(--text-2);
+  font-size: var(--fs-5);
+}
+.cand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--r);
+}
+.cand-row:hover {
+  background: var(--surface-2);
+}
+.cand-row--accepted .cand-row__text,
+.cand-row--dropped .cand-row__text {
+  color: var(--text-3);
+}
+.cand-row--dropped .cand-row__text {
+  text-decoration: line-through;
+}
+.cand-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.cand-row__text {
+  font-size: var(--fs-3);
+}
+.cand-row__src {
+  color: var(--text-3);
+  font-size: var(--fs-5);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cand-row__src:hover {
+  color: var(--accent-text);
+}
+.cand-row__acts {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.cand-row__state {
+  flex: none;
+}

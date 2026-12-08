@@ -3,17 +3,17 @@
 //   - 사다리 층·접힌 프로젝트 줄은 누르면 펼친다. 세션 줄은 세션 화면(#/workshop/session/<호스트>/<세션>)으로 간다.
 //   - 띠: 아침 제안 단추(누르면 오늘 할 일), 저녁 정리의 닿은/안 닿은 묶음·남은 후보 모두 넣기/버리기·기록 빈 곳 줄(#/records/<앱>)·
 //     일요일·말일 돌아보기(#/plan/review/<week|month>/<기간 시작일>).
-//   - 할 일 줄 자체의 체크·편집, 후보 N 줄 펼침은 U35b.
+//   - 할 일 줄 동작(넣기·체크·편집 시트·권함 줄·지난 할 일·후보 N 펼침)은 todo-view.tsx(U35b).
 // 몸(TodayBody)은 상태 없는 부품이다(처음 값·펼침을 prop 으로) — 시험은 DOM 없이 정적 그림으로 보고, 단추 일은 todayActions 로 본다.
 // 받아 둔 값 먼저: 탭을 다시 열면 지난번 받은 한 장(lastToday)을 먼저 그리고 뒤에서 새로 받는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/button.tsx";
 import { Icon } from "../ui/icon.tsx";
+import { CAND_KEY, defaultTodoApis, DONE_KEY, emptyPane, TodoBlock, todoActions, type TodoActions, type TodoPane } from "./todo-view.tsx";
 import { todayApi, type BoardProject, type LadderLevel, type TodayApi, type TodayStrip, type TodayView } from "./today-api.ts";
 import {
   boardOrder,
   boardSessionHash,
-  candidateLine,
   eventTime,
   levelKey,
   levelMeta,
@@ -184,8 +184,7 @@ function StripBand({ s, levels, act }: { s: TodayStrip; levels: LadderLevel[]; a
 
 // ── 사다리 ─────────────────────────────
 
-function Ladder({ v, open, act }: { v: NonNullable<TodayView["ladder"]>; open: OpenKeys; act: TodayActions }) {
-  const cand = candidateLine(v.candidates);
+function Ladder({ v, date, open, act, pane, tact }: { v: NonNullable<TodayView["ladder"]>; date: string; open: OpenKeys; act: TodayActions; pane: TodoPane; tact: TodoActions }) {
   return (
     <section className="today-ladder" data-part="ladder" aria-label="계획 사다리">
       <ul className="today-ladder__levels">
@@ -217,28 +216,7 @@ function Ladder({ v, open, act }: { v: NonNullable<TodayView["ladder"]>; open: O
           );
         })}
       </ul>
-      <div className="today-todos" data-block="todos">
-        <h2 className="today-sub">오늘 할 일</h2>
-        {v.todos.length ? (
-          <ul className="today-todos__list">
-            {v.todos.map((t) => (
-              <li key={t.id} className={`today-todo${t.overdue ? " today-todo--overdue" : ""}`} data-todo={t.id}>
-                <span className="today-todo__title">{t.title}</span>
-                {t.dueTime && <small className="today-small">{t.dueTime}</small>}
-                {t.projectName && <small className="today-small today-todo__proj">{t.projectName}</small>}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="today-muted">오늘 할 일이 없어요</p>
-        )}
-        {/* 후보 N: 오늘 할 일 바로 아래 한 줄, 0 이면 줄 없음(docs/frame.md). 누르면 후보함 펼침은 U35b */}
-        {cand && (
-          <div className="today-line today-cand" data-block="candidates">
-            <span>{cand}</span>
-          </div>
-        )}
-      </div>
+      <TodoBlock v={v} date={date} open={open} pane={pane} act={tact} toggle={act.toggle} />
     </section>
   );
 }
@@ -337,7 +315,22 @@ function Events({ v, error }: { v: TodayView["events"]; error: string | undefine
 
 // ── 몸 ─────────────────────────────
 
-export function TodayBody({ view, open, act }: { view: TodayView; open: OpenKeys; act: TodayActions }) {
+/** 시험·처음 그림용 빈 할 일 단추 일 */
+const noTodoActions: TodoActions = {
+  add: async () => false,
+  check: async () => {},
+  reopen: async () => {},
+  edit: async () => {},
+  save: async () => {},
+  close: () => {},
+  link: async () => false,
+  dismiss: () => {},
+  loadCandidates: async () => {},
+  loadDone: async () => {},
+  cand: { accept: async () => {}, drop: async () => {} },
+};
+
+export function TodayBody({ view, open, act, pane = emptyPane(), tact = noTodoActions }: { view: TodayView; open: OpenKeys; act: TodayActions; pane?: TodoPane; tact?: TodoActions }) {
   return (
     <div className="today">
       <h1 className="today__date">{todayTitle(view.date)}</h1>
@@ -349,7 +342,7 @@ export function TodayBody({ view, open, act }: { view: TodayView; open: OpenKeys
         </section>
       )}
       {view.ladder ? (
-        <Ladder v={view.ladder} open={open} act={act} />
+        <Ladder v={view.ladder} date={view.date} open={open} act={act} pane={pane} tact={tact} />
       ) : (
         <section className="today-ladder" data-part="ladder">
           <p className="today-muted">{view.errors.ladder ?? "계획을 못 읽었어요"}</p>
@@ -371,9 +364,10 @@ export function TodayBody({ view, open, act }: { view: TodayView; open: OpenKeys
 let lastToday: TodayView | null = null;
 export const rememberToday = (v: TodayView | null) => void (lastToday = v);
 
-export function TodayScreen({ onError = () => {}, api = todayApi }: { onError?: (e: unknown) => void; api?: TodayApi }) {
+export function TodayScreen({ onError = () => {}, api = todayApi, apis = defaultTodoApis }: { onError?: (e: unknown) => void; api?: TodayApi; apis?: typeof defaultTodoApis }) {
   const [view, setView] = useState<TodayView | null>(lastToday);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [pane, setPane] = useState<TodoPane>(emptyPane);
   const seq = useRef(0);
   // 앱 틀이 그릴 때마다 onError 가 새 함수라 ref 로 — 의존에 넣으면 그릴 때마다 다시 받는다
   const err = useRef(onError);
@@ -414,6 +408,38 @@ export function TodayScreen({ onError = () => {}, api = todayApi }: { onError?: 
     [api, reload, onErr],
   );
 
+  // 할 일 칸 단추 일(날짜는 받은 한 장의 오늘 — 없으면 한국 날짜)
+  const dateRef = useRef<string>("");
+  dateRef.current = view?.date ?? new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const tact = useMemo(
+    () =>
+      todoActions(apis.todos, apis.candidates, {
+        view: (f) =>
+          setView((v) => {
+            const next = v ? f(v) : v;
+            rememberToday(next);
+            return next;
+          }),
+        pane: setPane,
+        reload,
+        onError: onErr,
+        date: () => dateRef.current,
+      }),
+    [apis, reload, onErr],
+  );
+
+  // 후보함·지난 할 일은 펼칠 때마다 새로 받는다(닫혀 있는 동안 바뀐 것을 보이게)
+  const candOpen = open.has(CAND_KEY);
+  const doneOpen = open.has(DONE_KEY);
+  useEffect(() => {
+    if (!candOpen) return setPane((p) => ({ ...p, cands: null }));
+    void tact.loadCandidates();
+  }, [candOpen, tact]);
+  useEffect(() => {
+    if (!doneOpen) return;
+    void tact.loadDone();
+  }, [doneOpen, tact]);
+
   if (!view) return <p className="today-muted today-pad">오늘을 불러오는 중…</p>;
-  return <TodayBody view={view} open={open} act={act} />;
+  return <TodayBody view={view} open={open} act={act} pane={pane} tact={tact} />;
 }

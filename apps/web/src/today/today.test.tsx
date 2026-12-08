@@ -172,7 +172,7 @@ describe("사다리", () => {
     const s = part(html(view({ candidates: 2 })), "ladder");
     expect(s).toContain("후보 2");
     // 오늘 할 일 목록이 끝난 바로 뒤
-    expect(s).toMatch(/<\/ul><div class="today-line today-cand" data-block="candidates"><span>후보 2<\/span>/);
+    expect(s).toMatch(/<\/ul><button type="button" class="today-line today-cand" data-block="candidates"[^>]*><span>후보 2<\/span>/);
     expect(at(s, "보고서 쓰기")).toBeLessThan(at(s, "후보 2"));
   });
 });
