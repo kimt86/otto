@@ -1024,10 +1024,10 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 - 시험 서버(받은 칸 28830~28833, OTTO_BACKGROUND=off, OTTO_SECRETS=memory, 합성 DB — 가짜 대화 셋)에서 `/api/insights/days` 200(날 둘), `/api/insights/days/<오늘>`·`<어제>` 200(prev/next 맞음), `POST /api/insights/talks/1/todos/0`·`/api/talks/cards` 404, `/api/talks/1/candidates` 200 을 봤다. 끈 것은 lsof 로 찾은 PID 만.
 
 열림(다른 단위 몫 — 이 단위 파일 목록 밖이라 안 고침):
-- (열림) App.tsx 의 core 이벤트 `talk.card_updated` → heardEvent("talk") · OTTO core 는 이 이벤트를 내지 않는다(talk-cards 없음). 대화 정리가 저장될 때의 `g2.talk_summarized` 나 `candidates.changed` 에 heardEvent("talk") 를 붙이면 하루 대화 기록·상세가 저절로 다시 읽힌다 — App.tsx 를 맡는 단위가.
-- (열림) google connector `press`(「들은 대화」 카드 보내기 — TalkPress)와 그 시험 · 모모 talk-cards 보내기용으로 OTTO 에서 부르는 곳이 없다. google 커넥터를 정리하는 단위가 지울 것.
+- (닫음, F2-3 — talk.card_updated 줄 지움, candidates.changed 에 heardEvent("talk")) App.tsx 의 core 이벤트 `talk.card_updated` → heardEvent("talk") · OTTO core 는 이 이벤트를 내지 않는다(talk-cards 없음). 대화 정리가 저장될 때의 `g2.talk_summarized` 나 `candidates.changed` 에 heardEvent("talk") 를 붙이면 하루 대화 기록·상세가 저절로 다시 읽힌다 — App.tsx 를 맡는 단위가.
+- (닫음, F2-3 — press·TalkPress·시험 지움) google connector `press`(「들은 대화」 카드 보내기 — TalkPress)와 그 시험 · 모모 talk-cards 보내기용으로 OTTO 에서 부르는 곳이 없다. google 커넥터를 정리하는 단위가 지울 것.
 - (닫음, F1-1 묶음 합침) modules/index.ts 의 talks 줄 주석 「할 일 올리기는 google 서비스를 쓰므로 둘 뒤」 · 이제 google 을 쓰지 않는다(순서는 agent 뒤면 된다). 모듈 목록은 여러 단위가 한 줄씩 더하는 파일이라 겹침을 피해 안 고침 — 합칠 때 주석만 고칠 것.
-- (열림) talks.css·talks-day.css 의 카드 규칙(.tk-acts·.tk-grp·.tkd-day__dots·.kdot 등) · 그리는 곳이 없어졌다. build.test 가 보는 규칙(.tkl-glass·.tkl-more__btn·.tks-all 등)과 섞여 있어 이번엔 css 를 안 걷음.
+- (닫음, F2-3 — 죽은 규칙 걷음, build.test 가 보는 .tk-item__guess·.tks-all 만 남김) talks.css·talks-day.css 의 카드 규칙(.tk-acts·.tk-grp·.tkd-day__dots·.kdot 등) · 그리는 곳이 없어졌다. build.test 가 보는 규칙(.tkl-glass·.tkl-more__btn·.tks-all 등)과 섞여 있어 이번엔 css 를 안 걷음.
 
 ## F1-5(2026-12-08) — 확인 카드로 간 명령의 결과 되비치기·「오토야 취소」 30분
 
@@ -1063,5 +1063,5 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 - **(열림) 사용자 실제 이름이 아직 박힌 곳**: 이 단위는 hint-recall·hint-info·hint-person 의 지시문(과 그 파일 주석)만 설정 이름으로 바꿨다(advisor 고칠 점 반영 — hint-person `personPrompt(…, owner)`, PersonDeps.ownerName 을 modules/g2.ts 가 cfg.ownerName 으로 넘김). 같은 이름이 apps·connectors·packages 의 50여 파일에 남아 있다 — 모델 지시로는 g2/talk-insights.ts·recap.ts·live-notes.ts·reply-phrases.ts·hint-command.ts 등. **후속 단위(F1-8b 「실제 이름 걷기」)를 계획에 잡는다**: 같은 방식(지시문을 owner 받는 함수로, 조사는 g2/josa.ts withSubject)으로 걷고, momo-name.test.ts 같은 grep 시험(시험 아닌 파일 문자열 리터럴에 실제 이름 없음 — 이름 글자는 시험에 박지 말고 설정/환경에서 읽거나 해시로 비교)을 함께 넣는다. 주석의 날짜 인용(「<이름> 2026-10-28」)은 이력이라 그 단위에서 판단.
 - **조사**: 지시문에 이름을 채울 때 「${owner}이」 고정이면 기본값 「사용자」에서 「사용자이」가 된다 → g2/josa.ts `withSubject`(끝 글자 받침으로 이/가, 한글 아니면 「이」)를 findSystem·personPrompt 가 쓴다. recallSystem 은 조사 없는 꼴(「(이름)의」·「(이름) 본인이」)이라 그대로.
 - **규칙 시험 허용 좁힘**: momo-name.test.ts 허용을 「파일 + 식별자」 셋(cc/tokens.ts LEGACY_AGENT_HOSTS·google drive.ts LEGACY_MINUTES_FOLDER·memory/facts.ts STOP 목록 줄)으로 좁혔다(줄 어디든 stop·momo- 가 있으면 통과하던 것 걷음). 줄 단위 검사라 여러 줄 템플릿 리터럴 안은 못 잡는다 — 2026-12-08 grep 으로 없음 확인.
-- **(열림) 회의록 승인 카드 글**: apps/core/src/google/connector.ts 의 minutes 카드 상세는 「폴더: OTTO 회의록(없으면 만듦)」인데 실행은 옛 「모모 회의록」 폴더에 넣을 수 있다(승인 글 ≠ 실제 행동). minutes 카드를 실제로 보내는 호출을 붙이는 단위에서 카드 글을 「OTTO 회의록(옛 모모 회의록 폴더가 있으면 그곳)」처럼 맞춘다.
+- **(닫음, F2-3 — minutes 카드 길을 지움) 회의록 승인 카드 글**: apps/core/src/google/connector.ts 의 minutes 카드 상세는 「폴더: OTTO 회의록(없으면 만듦)」인데 실행은 옛 「모모 회의록」 폴더에 넣을 수 있다(승인 글 ≠ 실제 행동). minutes 카드를 실제로 보내는 호출을 붙이는 단위에서 카드 글을 「OTTO 회의록(옛 모모 회의록 폴더가 있으면 그곳)」처럼 맞춘다.
 - **mock.html**: apps/g2/mock.html 도 `__ottoServer` 로 바꿈(옛 이름 읽기는 main.ts 에 남음).

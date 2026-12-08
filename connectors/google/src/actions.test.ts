@@ -401,22 +401,3 @@ describe("Drive 공유(11-10)", () => {
     expect(r.text).toBe("공유를 뺐습니다: 회의록 11-10 ✕ a@x.com");
   });
 });
-
-describe("회의록 폴더 이름(O-01)", () => {
-  it("옛 「모모 회의록」 폴더가 있으면 그것을 쓰고, 없으면 「OTTO 회의록」을 만든다", async () => {
-    const { findOrCreateMinutesFolder, MINUTES_FOLDER, LEGACY_MINUTES_FOLDER } = await import("./drive.ts");
-    const folder = "application/vnd.google-apps.folder";
-    expect(MINUTES_FOLDER).toBe("OTTO 회의록");
-    const old = fakeApi([[/GET .*\/files$/, { files: [{ id: "old1", name: LEGACY_MINUTES_FOLDER, mimeType: folder }] }]]);
-    expect((await findOrCreateMinutesFolder(old.api)).id).toBe("old1");
-    expect(old.calls.some((c) => c.method === "POST")).toBe(false);
-    const none = fakeApi([
-      [/GET .*\/files$/, { files: [] }],
-      [/POST .*\/files$/, { id: "new1", name: MINUTES_FOLDER, mimeType: folder }],
-    ]);
-    expect((await findOrCreateMinutesFolder(none.api)).id).toBe("new1");
-    expect((none.calls.find((c) => c.method === "POST")!.opts.json as { name: string }).name).toBe("OTTO 회의록");
-    const other = fakeApi([[/GET .*\/files$/, { files: [{ id: "x", name: "다른", mimeType: folder }] }]]);
-    expect((await findOrCreateMinutesFolder(other.api, "다른")).id).toBe("x");
-  });
-});
