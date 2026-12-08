@@ -8,10 +8,19 @@ import { colsOf, rowOf, type Col, type Row, type Values } from "./model.ts";
 import { recordsApi, type RecordAppInfo } from "./records-api.ts";
 import { useRecordDelete } from "./record-delete.tsx";
 
-/** 앱 기록 전부(한 번에 5000개까지 — 1인용 기록 앱에 충분, 가설) */
+/** core 목록 한 번 최대 줄 수(apps/core records store·custom list 의 상한과 같게) */
+export const PAGE_LIMIT = 5000;
+
+/** 앱 기록 전부 — 한 쪽(5000줄)이 꽉 차면 offset 으로 끝까지 이어 읽는다(G1-3 advisor: 가계부 잔액은 처음부터 쌓는 셈이라
+ *  최신 5000줄만 읽으면 오래된 줄(가져온 「기초 잔액 → 계정」 이체 등)이 빠져 잔액이 알림 없이 틀린다). 덜 찬 쪽이 오면 끝. */
 export async function loadRows(info: RecordAppInfo, api: Pick<typeof recordsApi, "list"> = recordsApi): Promise<Row[]> {
-  const r = await api.list(info.app, { limit: 5000 });
-  return r.records.map((d) => rowOf(info, d));
+  const out: Row[] = [];
+  for (let offset = 0; ; ) {
+    const r = await api.list(info.app, offset ? { limit: PAGE_LIMIT, offset } : { limit: PAGE_LIMIT });
+    for (const d of r.records) out.push(rowOf(info, d));
+    if (r.records.length < PAGE_LIMIT) return out;
+    offset += r.records.length;
+  }
 }
 
 /** 양식 저장 — 꼭 채울 칸이 비었으면 까닭 글, 아니면 서버에 쓰고 null. 있던 기록은 바뀐 칸만 PATCH(바뀐 게 없으면 서버에 가지 않는다) */

@@ -2,6 +2,7 @@
 // 시트에 묶이지 않은 것을 한 줄 가계부(계정 = 결제 수단·이체 범주 이름) 셈으로 옮김. 몸은 정적 그림으로 본다(DOM 없음 — NOTES 함정). 자료는 모두 가짜.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { loadRows, PAGE_LIMIT } from "../app-flow.ts";
 import { rowOf } from "../model.ts";
 import { REGISTRY } from "../test-fake-api.ts";
 import { AssetsBody } from "./assets-view.tsx";
@@ -136,5 +137,39 @@ describe("달별 지출·수입 추이 그래프", () => {
   });
   it("거래가 하나도 없는 범위면 그래프를 그리지 않는다", () => {
     expect(renderToStaticMarkup(<LedgerBody rows={rows} month="2026-08" onOpen={() => {}} />)).not.toContain("달별 지출·수입");
+  });
+});
+
+describe("한도(5000줄)를 넘는 가계부 읽기(G1-3 advisor)", () => {
+  // core list 는 날짜 내림차순 · 한 번 최대 5000줄. 가장 오래된 줄이 「기초 잔액 → 통장」 이체라 빠지면 잔액이 조용히 틀린다.
+  const n = PAGE_LIMIT + 2;
+  const day = (i: number) => `20${String(10 + Math.floor(i / 365)).padStart(2, "0")}-01-01`;
+  const all = Array.from({ length: n }, (_, k) => {
+    const i = n - 1 - k; // 내림차순: 맨 끝(k = n-1)이 가장 오래된 줄
+    const base = { id: i + 1, sourceLineId: null, extId: null, createdAt: "", updatedAt: "", date: day(i) };
+    return i === 0 ? { ...base, kind: "transfer", amount: 1_000_000, category: "통장", method: "기초 잔액" } : { ...base, kind: "expense", amount: 1, category: "식비", method: "통장" };
+  });
+  const calls: { limit?: number; offset?: number }[] = [];
+  const api = {
+    list: async (_app: string, o: { limit?: number; offset?: number } = {}) => {
+      calls.push(o);
+      const lim = Math.min(o.limit ?? 500, PAGE_LIMIT);
+      return { records: all.slice(o.offset ?? 0, (o.offset ?? 0) + lim) as never[] };
+    },
+  };
+
+  it("한 쪽이 꽉 차면 offset 으로 끝까지 읽어, 가장 오래된 기초 잔액까지 잔액에 들어간다", async () => {
+    const rows = await loadRows(info, api);
+    expect(rows).toHaveLength(n);
+    expect(calls).toEqual([{ limit: PAGE_LIMIT }, { limit: PAGE_LIMIT, offset: PAGE_LIMIT }]);
+    expect(Object.fromEntries(accountBalances(rows))).toEqual({ 통장: 1_000_000 - (n - 1) });
+    // 첫 쪽만 읽었다면 기초 잔액이 빠져 통장이 음수(부채)로 보였을 것
+    expect(Object.fromEntries(accountBalances(rows.slice(0, PAGE_LIMIT)))).toEqual({ 통장: -PAGE_LIMIT });
+  });
+  it("딱 한도만큼이면 빈 쪽을 한 번 더 보고 끝낸다", async () => {
+    calls.length = 0;
+    const exact = { list: async (_a: string, o: { offset?: number } = {}) => (calls.push(o), { records: all.slice(o.offset ?? 0, (o.offset ?? 0) + PAGE_LIMIT).slice(0, Math.max(0, PAGE_LIMIT - (o.offset ?? 0))) as never[] }) };
+    expect(await loadRows(info, exact)).toHaveLength(PAGE_LIMIT);
+    expect(calls.map((c) => c.offset)).toEqual([undefined, PAGE_LIMIT]);
   });
 });
