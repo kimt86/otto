@@ -15,6 +15,7 @@ import { CommandPalette, paletteAfterKey, paletteKeyLabel } from "./command-pale
 import { ConnDot } from "./conn-dot.tsx";
 import { EventsConnection, setGlobalConnection } from "./events.ts";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
+import { RecordsList, RecordsSpace } from "./records/space.tsx";
 import {
   isDeep,
   loadTabMemory,
@@ -85,6 +86,8 @@ export function TabScreen({
   let body: ReactNode = <p className="tabscreen__empty">{label} 화면은 곧 여기에 놓입니다.</p>;
   if (route.view === "tab" && route.tab === "heard") {
     body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
+  } else if (route.view === "tab" && route.tab === "records") {
+    body = <RecordsSpace path={route.path} now={now} onError={onError} />;
   } else if (route.view === "settings") {
     body = <SettingsView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
   }
@@ -127,6 +130,12 @@ export interface FrameProps {
   mainRef?: RefObject<HTMLElement | null>;
 }
 
+/** 탭 안 옆 목록 안(뒤 단위가 탭마다 채움): 기록은 앱 목록(U37a). 없으면 SideNav 의 빈 자리 */
+export function sideListOf(route: Route): ReactNode {
+  if (route.view === "tab" && route.tab === "records") return <RecordsList current={route.path[0] ?? null} />;
+  return undefined;
+}
+
 /** 앱 틀(상태 없음 — 시험이 그대로 그린다): 아이콘 줄 · 옆 목록 · 머리 · 화면 · 입력칸 · 아래 탭 */
 export function Frame(p: FrameProps) {
   const { route, wide } = p;
@@ -166,7 +175,7 @@ export function Frame(p: FrameProps) {
       </main>
       {listTab && (
         <>
-          <SideNav tab={listTab}>{p.sideList}</SideNav>
+          <SideNav tab={listTab}>{p.sideList ?? sideListOf(route)}</SideNav>
           <NavResizer />
         </>
       )}
@@ -521,7 +530,7 @@ export function App() {
       <ToastHost />
       {!wide && listTab && (
         <Sheet open={phoneList} onClose={() => setPhoneList(false)} title={`${tabLabel(listTab)} 목록`}>
-          {phoneList && <SideNav tab={listTab} />}
+          {phoneList && <SideNav tab={listTab}>{sideListOf(route)}</SideNav>}
         </Sheet>
       )}
       {!wide && (

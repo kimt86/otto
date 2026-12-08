@@ -1211,71 +1211,6 @@ export function reportClientCrash(where: string, message: string): void {
   void fetch("/api/client-errors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items }), keepalive: true }).catch(() => {});
 }
 
-/**
- * 나날로그 탭(research/2026-10-30-나날로그-탭/기준.md — core momo/nanalog-drafts.ts 모양 그대로): 모모가 날짜별로 만든 초안.
- * GET /api/nanalog/drafts · GET /api/nanalog/drafts/:date · PUT …/rows/:rowId · POST …/rows/:rowId/remove|restore · POST …/write · POST …/generate.
- */
-export type NanalogCell = string | number | boolean;
-export interface NanalogRow {
-  id: string;
-  values: NanalogCell[];
-  /** new 기록 안 함 · removed 뺌 · written 기록됨 · failed 기록 실패 */
-  status: "new" | "removed" | "written" | "failed";
-  message?: string;
-  approvalId?: string;
-  /** 본문 앱(일기·웨이트·여행·메모): 기록 때 이 글로 구글 문서를 만들어 본문 칸에 주소를 넣는다 */
-  body?: { docName: string; text: string };
-  /** 기록 때 만든 본문 문서 주소 */
-  docLink?: string;
-}
-export interface NanalogApp {
-  id: string;
-  app: string;
-  spreadsheet: string;
-  spreadsheetName: string;
-  tab: string;
-  header: string[];
-  rows: NanalogRow[];
-  note: string | null;
-  /** 본문 앱이면 본문 칸(0부터)·이름과 문서 폴더 */
-  body?: { column: number; columnName: string; folder: string };
-  /** 마지막으로 기록한 시트 탭 주소 */
-  sheetLink?: string;
-}
-/** 구글 캘린더에 넣을 일정(10-31) — core DraftEvent 모양 그대로 */
-export interface NanalogEvent {
-  id: string;
-  title: string;
-  date: string;
-  time: string | null;
-  endTime: string | null;
-  place: string | null;
-  note: string | null;
-  /** 날짜 불확실 — 고치기에서 날짜를 맞춰야 넣을 수 있다 */
-  uncertain: boolean;
-  status: "new" | "removed" | "written" | "failed";
-  message?: string;
-  approvalId?: string;
-  link?: string;
-}
-export type NanalogEventPatch = { title: string; date: string; time: string | null; endTime: string | null; place: string | null; note: string | null };
-export interface NanalogDraft {
-  date: string;
-  createdAt: string;
-  apps: NanalogApp[];
-  /** 옛 초안엔 없음 */
-  events?: NanalogEvent[];
-  notes: string[];
-  written: string[];
-}
-export interface NanalogSummary {
-  date: string;
-  createdAt: string;
-  apps: number;
-  pending: number;
-  written: number;
-}
-
 /** 아티팩트(11-09 「자료」에서 이름 바꿈, 예전 「시안 게시판」 — core drafts.ts 모양 그대로) */
 export type DraftKind = "image" | "video" | "page" | "pdf" | "text";
 /** 미리보기판(core draft-previews.ts): w·h 는 원본 크기, dur 는 영상 길이(초). 불린은 그 미리보기 파일이 있는지 */
@@ -1333,7 +1268,8 @@ export type DraftSummary = Omit<Draft, "versions"> & { versions: number; cover: 
 export const draftFileUrl = (id: string, n: number, name: string, p?: "thumb" | "view" | "poster" | "play") =>
   `/api/drafts/${encodeURIComponent(id)}/v/${n}/${encodeURIComponent(name)}${p ? `?p=${p}` : ""}`;
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** /api 부르기(재시도·로그인 만료·오류 글). 화면 단위의 작은 API 모음(records/records-api.ts 등)도 이것을 쓴다 */
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   let res: Response;
   for (let attempt = 0; ; attempt++) {
@@ -1449,11 +1385,6 @@ export const api = {
   setGoogleClient: (clientId: string, clientSecret: string) =>
     call<GoogleStatus>("/api/google/client", { method: "POST", body: JSON.stringify({ clientId, clientSecret }) }),
   disconnectGoogle: () => call<GoogleStatus>("/api/google/disconnect", { method: "POST" }),
-  /** 나날로그 구글 연결(11-09 — core google/nanalog.ts): 모모 연결과 같은 모양, 나날로그 OAuth 클라이언트로 따로 */
-  nanalogGoogleStatus: () => call<GoogleStatus>("/api/nanalog/google/status"),
-  setNanalogGoogleClient: (clientId: string, clientSecret: string) =>
-    call<GoogleStatus>("/api/nanalog/google/client", { method: "POST", body: JSON.stringify({ clientId, clientSecret }) }),
-  disconnectNanalogGoogle: () => call<GoogleStatus>("/api/nanalog/google/disconnect", { method: "POST" }),
   interrupt: (id: string) => call<{ ok: boolean }>(`/api/threads/${id}/interrupt`, { method: "POST" }),
   ccSessions: () => call<{ sessions: CcSession[]; hosts: CcHost[]; limits: UsageLimits | null }>("/api/cc/sessions"),
   /** 모모 전용 셸 */
@@ -1663,24 +1594,6 @@ export const api = {
   /** 누르는 것이 승인: 고른 줄을 보낸다(같은 줄을 두 번 보내도 실행은 한 번) */
   talkSend: (groupId: number, items: { key: string; target: SendTarget; edit?: ItemEdit }[]) =>
     call<TalkSendResult>(`/api/talks/cards/${groupId}/send`, { method: "POST", body: JSON.stringify({ items }) }),
-  /** 하루 단위(research/2026-10-26-대화일기/계획.md 계약) — 옛 core 는 404 */
-  nanalogDrafts: () => call<{ drafts: NanalogSummary[] }>("/api/nanalog/drafts"),
-  nanalogDraft: (date: string) => call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}`),
-  nanalogEditRow: (date: string, rowId: string, values: NanalogCell[], body?: { docName: string; text: string }) =>
-    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/rows/${encodeURIComponent(rowId)}`, {
-      method: "PUT",
-      body: JSON.stringify(body ? { values, body } : { values }),
-    }),
-  nanalogSetRemoved: (date: string, rowId: string, removed: boolean) =>
-    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/rows/${encodeURIComponent(rowId)}/${removed ? "remove" : "restore"}`, { method: "POST" }),
-  /** apps 없으면 모두 기록 */
-  nanalogWrite: (date: string, apps?: string[]) =>
-    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/write`, { method: "POST", body: JSON.stringify(apps ? { apps } : {}) }),
-  nanalogEditEvent: (date: string, eventId: string, patch: NanalogEventPatch) =>
-    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/events/${encodeURIComponent(eventId)}`, { method: "PUT", body: JSON.stringify(patch) }),
-  nanalogSetEventRemoved: (date: string, eventId: string, removed: boolean) =>
-    call<{ draft: NanalogDraft }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/events/${encodeURIComponent(eventId)}/${removed ? "remove" : "restore"}`, { method: "POST" }),
-  nanalogGenerate: (date: string) => call<{ ok: true; date: string; count: number }>(`/api/nanalog/drafts/${encodeURIComponent(date)}/generate`, { method: "POST" }),
   talkDays: (limit = 30) => call<{ days: TalkDay[] }>(`/api/talks/days?limit=${limit}`),
   talkDay: (date: string) => call<TalkDayData>(`/api/talks/day/${encodeURIComponent(date)}`),
   talkDismiss: (groupId: number) => call<{ card: TalkCard }>(`/api/talks/cards/${groupId}/dismiss`, { method: "POST" }),
