@@ -113,7 +113,7 @@ export function spaceBadges(
     if ((pendingBySession.get(`${s.host}/${s.sessionId}`) ?? 0) > 0 || s.state === "needs_attention") ccWaiting++;
     else if (s.state === "working") ccWorking++;
   }
-  const momo = o.unread > 0 ? { n: o.unread, label: `새 소식 ${o.unread}개` } : momoWaiting > 0 ? { n: momoWaiting, label: `모모 승인 대기 ${momoWaiting}건` } : null;
+  const momo = o.unread > 0 ? { n: o.unread, label: `새 소식 ${o.unread}개` } : momoWaiting > 0 ? { n: momoWaiting, label: `승인 대기 ${momoWaiting}건` } : null;
   const waiting = myTurnCount(pending, sessions);
   return {
     home: waiting > 0 ? { n: waiting, label: `내 차례 ${waiting}개`, warn: true } : momo ? { ...momo, warn: false } : null,

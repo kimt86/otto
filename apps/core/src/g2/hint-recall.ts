@@ -1,9 +1,9 @@
 // 힌트 장면 「지난 이야기」(scene "recall", research/2026-10-28-힌트-쓸모/계획.md 장면 2):
-// 지금 주변에서 오가는 말(최근 2분 확정 자막)과 낱말이 겹치는 지난 대화 정리·모모 기억을 후보로 모아,
+// 지금 주변에서 오가는 말(최근 2분 확정 자막)과 낱말이 겹치는 지난 대화 정리·OTTO 기억을 후보로 모아,
 // 가벼운 모델(haiku)이 「지금 대화에 사용자이 떠올리면 도움 될 지난 이야기 하나」를 고르거나 고르지 않는다.
 //   안경 한 줄 예: 「10/21 동료와: 번호판 도색은 유상 교체」(≤ 56자).
 //   - 후보: 지난 대화 정리(listen_talk_summaries.insights, 30일 안, 지금 대화가 든 묶음·막 끝난 묶음 빼기)의 points·decisions·todos·theirs 각 줄과
-//     제목(title) — 상대는 record.with. 그리고 모모 기억(facts.recall). 겹치는 낱말의 무게(드문 낱말일수록 무겁게) 합으로 상위 RECALL_TOP 개만.
+//     제목(title) — 상대는 record.with. 그리고 OTTO 기억(facts.recall). 겹치는 낱말의 무게(드문 낱말일수록 무겁게) 합으로 상위 RECALL_TOP 개만.
 //     후보가 없으면 모델을 부르지 않는다.
 //   - 묻기: 같은 기기 ASK_EVERY_MS 에 한 번(그 사이 문장은 바로 null). 모델에는 최근 2분 자막(가림) + 후보만.
 //   - 지어냄 막기: 모델은 후보 번호와 짧은 한 줄만 쓴다. 날짜(정리)·「기억」 머리는 코드가 붙인다.
@@ -30,7 +30,7 @@ export const LOOKBACK_MS = 30 * 24 * 3600_000;
 export const RECALL_TOP = 8;
 /** 띄운 줄과 낱말이 이만큼(작은 쪽 기준) 겹치는 후보는 SOURCE_DUP_MS 안 다시 안 보낸다 — 같은 묶음의 비슷한 줄(요점·정한 것)이 key 만 바꿔 되풀이되지 않게 */
 export const SAME_TOPIC = 0.5;
-/** 모모 기억에서 받을 수 */
+/** OTTO 기억에서 받을 수 */
 const FACTS_LIMIT = 5;
 /** 안경 한 줄 상한(공통 장치 ANSWER_MAX 와 같게) */
 const LINE_MAX = 56;
@@ -151,7 +151,7 @@ export function talkCandidates(repo: Repo, conversationId: number, now: number):
   return out;
 }
 
-/** 모모 기억 사실 → 후보(now 뒤에 생긴 것·닫힌 것은 뺀다 — 재생에서 앞날 사실이 끼지 않게) */
+/** OTTO 기억 사실 → 후보(now 뒤에 생긴 것·닫힌 것은 뺀다 — 재생에서 앞날 사실이 끼지 않게) */
 export function factCandidates(facts: Fact[], now: number): RecallCandidate[] {
   return facts
     .filter((f) => f.validTo === null && Date.parse(f.createdAt) <= now)
@@ -187,7 +187,7 @@ export function rankCandidates(cands: RecallCandidate[], words: string[], top = 
   const avg = sets.reduce((a, x) => a + x.size, 0) / n || 1;
   const scored = cands.map((c, i) => {
     const matched = words.filter((w) => sets[i]!.has(w));
-    // 긴 글(모모 기억 등)은 우연히 겹치기 쉬워 조금 덜(BM25 의 길이 맞춤처럼)
+    // 긴 글(OTTO 기억 등)은 우연히 겹치기 쉬워 조금 덜(BM25 의 길이 맞춤처럼)
     const norm = 0.5 + 0.5 * (sets[i]!.size / avg);
     const score = matched.reduce((s, w) => s + Math.log(1 + n / df.get(w)!), 0) / norm;
     return { c, score, matched };
@@ -198,9 +198,9 @@ export function rankCandidates(cands: RecallCandidate[], words: string[], top = 
     .slice(0, top);
 }
 
-export const RECALL_SYSTEM = [
-  "너는 안경을 쓴 사람(사용자)의 개인 비서다. 사용자 주변에서 지금 오가는 대화(안경 마이크로 받아쓴 자막)와, 사용자의 지난 대화 정리·모모 기억에서 낱말이 겹쳐 골라 온 후보 몇 개를 받는다.",
-  "할 일: 지금 대화에 사용자이 떠올리면 도움 될 지난 이야기 하나를 후보에서 고른다. 없으면 고르지 않는다.",
+export const recallSystem = (owner: string): string => [
+  `너는 안경을 쓴 사람(${owner})의 개인 비서다. ${owner} 주변에서 지금 오가는 대화(안경 마이크로 받아쓴 자막)와, ${owner}의 지난 대화 정리·OTTO 기억에서 낱말이 겹쳐 골라 온 후보 몇 개를 받는다.`,
+  `할 일: 지금 대화에 ${owner} 본인이 떠올리면 도움 될 지난 이야기 하나를 후보에서 고른다. 없으면 고르지 않는다.`,
   "- 고를 때: 지금 대화가 그 후보와 같은 사람·같은 일·같은 물건을 다시 이야기하고 있고, 그 후보가 지난번에 정한 것·들은 사실·숫자·약속·상대가 하기로 한 것이라 지금 떠올리면 쓸모 있을 때.",
   "- 지금 대화의 맨 아래 몇 줄(가장 최근 말)이 그 이야기를 하고 있어야 한다. 2분 사이 앞쪽에 잠깐 나왔다 지나간 이야기면 고르지 않는다.",
   "- 고르지 않을 때(대부분이 이렇다): 낱말만 겹치고 이야기가 다를 때, 지금 막 말한 것을 되풀이할 뿐일 때, 뻔한 것일 때, 지금 대화가 잡담·잡음·TV 소리일 때. 애매하면 고르지 않는다.",
@@ -274,8 +274,10 @@ export function recallLine(c: RecallCandidate, who: string, point: string): stri
 
 export interface RecallDeps {
   repo: Repo;
-  /** 모모 기억 찾기(FactMemory.recall) — 없으면 정리만 */
+  /** OTTO 기억 찾기(FactMemory.recall) — 없으면 정리만 */
   facts?: { recall(text: string, limit?: number): Fact[] };
+  /** 안경 주인을 부르는 이름(설정 OTTO_OWNER_NAME — 코드에 실제 이름을 두지 않는다) */
+  ownerName?: string;
   /** 가벼운 모델(haiku)에 한 번 묻기 */
   ask: (system: string, prompt: string) => Promise<string>;
   now?: () => number;
@@ -306,7 +308,7 @@ export function recallSource(deps: RecallDeps): HintSource {
       if (!top.length) return null;
       askedAt.set(ctx.deviceId, now);
       const picked = top.map((x) => x.c);
-      const raw = await deps.ask(RECALL_SYSTEM, recallPrompt(recent, picked));
+      const raw = await deps.ask(recallSystem(deps.ownerName ?? "사용자"), recallPrompt(recent, picked));
       const ans = parseRecall(raw, picked.length);
       if (!ans) {
         ctx.log(`recall: 후보 ${picked.length}개 → 고르지 않음(문장 ${seg.id})`);

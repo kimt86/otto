@@ -14,8 +14,8 @@ import { maskForAi, readInsights } from "../talk-insights.ts";
 import type { HintDraft, HintSource, SourceCtx } from "./suggestions.ts";
 
 export const PERSON_SCENE = "person";
-/** 안경 머리글 — 글 앞에 종류 이름을 쓰지 않고 플러그인이 모모 아이콘을 붙인다 */
-export const PERSON_HEAD = "모모";
+/** 안경 머리글 — 글 앞에 종류 이름을 쓰지 않고 플러그인이 아이콘을 붙인다 */
+export const PERSON_HEAD = "OTTO";
 /** 규칙이 바뀌면 올린다(기록 rule 이 p1 처럼) */
 export const PERSON_VERSION = 1;
 /** 이만큼 지난 정리까지(정리 보관 30일과 같게) */

@@ -12,6 +12,12 @@ const read = (f: string) => readFileSync(path.join(root, f), "utf8");
 describe("OTTO 설정", () => {
   it("빌드 설정의 서버 주소가 wss://otto-api.akadia.app 로 시작한다(모모 주소가 없다)", () => {
     expect(read("src/main.ts")).toMatch(/\?\? "wss:\/\/otto-api\.akadia\.app\/g2\/stream"/);
+    // 변수 이름: 새 이름(VITE_OTTO_G2_URL·__ottoServer)을 먼저 읽고 옛 이름도 받는다
+    const main = read("src/main.ts");
+    expect(main.indexOf("VITE_OTTO_G2_URL")).toBeGreaterThan(-1);
+    expect(main.indexOf("VITE_OTTO_G2_URL")).toBeLessThan(main.indexOf("VITE_MOMO_G2_URL"));
+    expect(main.indexOf("__ottoServer")).toBeLessThan(main.indexOf("__momoServer"));
+    expect(read("src/shell.ts").indexOf("VITE_OTTO_G2_HTTP")).toBeLessThan(read("src/shell.ts").indexOf("VITE_MOMO_G2_HTTP"));
     expect(read("src/shell.ts")).toContain('"https://otto-api.akadia.app"');
     const app = JSON.parse(read("app.json")) as { name: string; package_id: string; permissions: { name: string; whitelist?: string[] }[] };
     expect(app.name).toBe("OTTO");

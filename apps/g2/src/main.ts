@@ -45,7 +45,9 @@ import { httpBase, newerRemote, parseBad, UPDATE_CHECK_MS } from "./update.ts";
 import { KeepAwake } from "./wake.ts";
 import { errText, LocBuffer, newLocStatus, POLL_MS, toPoint } from "./location.ts";
 
-const SERVER = (import.meta.env.DEV && (globalThis as { __momoServer?: string }).__momoServer) || (import.meta.env.VITE_MOMO_G2_URL ?? "wss://otto-api.akadia.app/g2/stream");
+// 서버 주소: 개발 서버의 __ottoServer(옛 __momoServer 도 받음) → VITE_OTTO_G2_URL(옛 VITE_MOMO_G2_URL 도 받음) → 기본 otto-api
+const devServer = import.meta.env.DEV ? (globalThis as { __ottoServer?: string; __momoServer?: string }).__ottoServer ?? (globalThis as { __momoServer?: string }).__momoServer : undefined;
+const SERVER = devServer || (import.meta.env.VITE_OTTO_G2_URL ?? import.meta.env.VITE_MOMO_G2_URL ?? "wss://otto-api.akadia.app/g2/stream");
 
 mountUi();
 // 개발 서버에서만: 미리 보기 페이지(mock.html)가 가짜 브리지를 넣어 두면 그것을 쓴다(빌드에선 import.meta.env.DEV 가 거짓이라 빠진다)

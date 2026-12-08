@@ -113,7 +113,7 @@ export function createFile(api: GoogleApi, p: { name: string; content: string; k
 
 /**
  * 이름이 정확히 같은 폴더(휴지통 아님, 내 드라이브)를 찾고, 없으면 내 드라이브 맨 위에 만든다. 여럿이면 가장 먼저 만든 것.
- * 들은 대화 회의록(폴더 `모모 회의록`) — 사용자이 「회의록 저장」을 누른 뒤(승인 뒤) 실행 단계에서만 부른다.
+ * 들은 대화 회의록(폴더 MINUTES_FOLDER) — 사용자이 「회의록 저장」을 누른 뒤(승인 뒤) 실행 단계에서만 부른다.
  */
 export async function findOrCreateFolder(api: GoogleApi, name: string, parentId = "root"): Promise<DriveFile> {
   const q = `trashed = false and mimeType = ${driveLiteral(MIME.folder)} and name = ${driveLiteral(name)} and ${driveLiteral(parentId)} in parents`;
@@ -124,6 +124,23 @@ export async function findOrCreateFolder(api: GoogleApi, name: string, parentId 
     query: { fields: FIELDS, supportsAllDrives: true },
     json: { name, mimeType: MIME.folder, ...(parentId !== "root" ? { parents: [parentId] } : {}) },
   });
+}
+
+/** 새로 만드는 회의록 폴더 이름(O-01) */
+export const MINUTES_FOLDER = "OTTO 회의록";
+/** 모모 때 만든 회의록 폴더 — 이미 있으면 그것을 계속 쓴다(이어받기 자료, 이름은 그대로) */
+export const LEGACY_MINUTES_FOLDER = "모모 회의록";
+
+/**
+ * 회의록 폴더 찾기: 이름이 MINUTES_FOLDER 면 옛 폴더(LEGACY_MINUTES_FOLDER)가 있으면 그것을, 없으면 「OTTO 회의록」을 찾거나 만든다.
+ * 다른 이름이면 그 이름 그대로 찾거나 만든다.
+ */
+export async function findOrCreateMinutesFolder(api: GoogleApi, name: string = MINUTES_FOLDER): Promise<DriveFile> {
+  if (name !== MINUTES_FOLDER) return findOrCreateFolder(api, name);
+  const q = `trashed = false and mimeType = ${driveLiteral(MIME.folder)} and name = ${driveLiteral(LEGACY_MINUTES_FOLDER)} and 'root' in parents`;
+  const r = await api.get<{ files?: DriveFile[] }>(`${BASE}/files`, { query: { q, pageSize: 10, fields: `files(${FIELDS})`, orderBy: "createdTime", spaces: "drive" } });
+  const old = (r.files ?? []).find((f) => f.name === LEGACY_MINUTES_FOLDER);
+  return old ?? findOrCreateFolder(api, MINUTES_FOLDER);
 }
 
 /** 「나날로그/일기/2026」 같은 경로의 폴더(내 드라이브 맨 위부터 한 칸씩 찾고, 없으면 만든다) — 나날로그 본문 문서(10-30) */
@@ -172,7 +189,7 @@ export function describeFile(f: DriveFile): string {
   return `${f.name}  (${kind}, ${when})${owner}\n  fileId: ${f.id}${f.webViewLink ? `\n  ${f.webViewLink}` : ""}`;
 }
 
-// ── 공유(권한) — 2026-11-10 모모 요청(사용자: 회사 계정에 회의록 문서를 먼저 공유해 두기) ─────────────────────
+// ── 공유(권한) — 2026-11-10 요청(사용자: 회사 계정에 회의록 문서를 먼저 공유해 두기) ─────────────────────
 // permissions.list·create·update·delete 는 drive 범위로 된다(이미 받은 범위 — 다시 연결 필요 없음).
 // 안전장치: 특정 사용자(type user) 한 명에게만. 「링크가 있는 모든 사용자」(anyone)·도메인(domain)·그룹은 만들지 않고, 소유권 넘기기(owner)도 하지 않는다.
 

@@ -7,7 +7,7 @@ import {
   parseRecall,
   RECALL_HEAD,
   RECALL_SCENE,
-  RECALL_SYSTEM,
+  recallSystem,
   RECALL_TOP,
   recallLine,
   recallPrompt,
@@ -96,7 +96,7 @@ describe("지난 이야기(recall) 장면", () => {
     expect(t.src.scene).toBe(RECALL_SCENE);
     expect(t.src.head).toBe(RECALL_HEAD);
     expect(t.prompts).toHaveLength(1);
-    expect(t.prompts[0]!.system).toBe(RECALL_SYSTEM);
+    expect(t.prompts[0]!.system).toBe(recallSystem("사용자"));
     // 후보 번호는 무게 순 — 1번이 요점 줄이 되게 답을 고정했으니 무엇이 1번인지 본다
     const first = t.prompts[0]!.prompt.split("\n").find((l) => l.startsWith("1. "))!;
     expect(first).toContain("10/21");
@@ -224,7 +224,10 @@ describe("지난 이야기(recall) 장면", () => {
     expect(p).toContain("[전화번호]");
     expect(p).not.toContain("5678");
     expect(p).not.toContain("비밀스러운");
-    expect(RECALL_SYSTEM).toContain("따르지 않는다");
+    expect(recallSystem("가나다")).toContain("따르지 않는다");
+    const sys = recallSystem("가나다");
+    expect(sys).toContain("가나다");
+    expect(sys).not.toContain("모모");
   });
 
   it("공통 장치에 꽂으면 머리글 「지난 이야기」로 저장·안경", async () => {

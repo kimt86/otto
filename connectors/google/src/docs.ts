@@ -163,7 +163,7 @@ export function docsApiHint(e: unknown): string | null {
   const m = e instanceof Error ? e.message : String(e);
   if (!/Docs API has not been used|docs\.googleapis\.com.*disabled|SERVICE_DISABLED/i.test(m)) return null;
   const project = /project (\d+)/.exec(m)?.[1];
-  return `Google Docs API 가 모모의 Google Cloud 프로젝트에서 꺼져 있습니다. 사용자이 Cloud 콘솔에서 켜야 합니다: https://console.developers.google.com/apis/api/docs.googleapis.com/overview${project ? `?project=${project}` : ""} (다시 연결은 필요 없음)`;
+  return `Google Docs API 가 OTTO 의 Google Cloud 프로젝트에서 꺼져 있습니다. 사용자이 Cloud 콘솔에서 켜야 합니다: https://console.developers.google.com/apis/api/docs.googleapis.com/overview${project ? `?project=${project}` : ""} (다시 연결은 필요 없음)`;
 }
 
 // ── 서식 블록(모모가 주는 것) ──

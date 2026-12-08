@@ -11,7 +11,7 @@ export interface ShellInfo {
   loader: ShellLoader;
 }
 
-const BASE = import.meta.env.VITE_MOMO_G2_HTTP ?? "https://otto-api.akadia.app";
+const BASE = import.meta.env.VITE_OTTO_G2_HTTP ?? import.meta.env.VITE_MOMO_G2_HTTP ?? "https://otto-api.akadia.app";
 const g = globalThis as { __momoSdk?: typeof sdk; __momoShell?: ShellInfo };
 
 async function runCode(code: string): Promise<void> {

@@ -1,4 +1,4 @@
-// 모모에게 노출하는 Google 행동 목록. 도구 하나 = 행동 하나이고, read/write 는 여기서 선언한다(ARCHITECTURE §5).
+// OTTO 에 노출하는 Google 행동 목록. 도구 하나 = 행동 하나이고, read/write 는 여기서 선언한다(ARCHITECTURE §5).
 // - read: 바로 실행해 결과 텍스트를 돌려준다.
 // - write: prepare() 가 사람이 읽을 요약·상세와 실행용 payload 를 만든다. 실행(execute)은 승인 뒤 core 가 한다.
 //   prepare 는 Google 에서 읽기만 한다(수정 전 일정 내용 확인 등). payload 는 DB 에 저장되므로 JSON 이어야 한다.
@@ -487,8 +487,8 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
         };
       },
       async execute(p) {
-        // folderName: 모모 core 가 붙이는 것(들은 대화 회의록 → `모모 회의록` 폴더, 없으면 만듦). 모델 도구 입력에는 없다
-        const folderId = p.folderId ?? (p.folderName ? (await drive.findOrCreateFolder(api, p.folderName)).id : undefined);
+        // folderName: OTTO core 가 붙이는 것(들은 대화 회의록 → MINUTES_FOLDER, 옛 「모모 회의록」 폴더가 있으면 그것, 없으면 만듦). 모델 도구 입력에는 없다
+        const folderId = p.folderId ?? (p.folderName ? (await drive.findOrCreateMinutesFolder(api, p.folderName)).id : undefined);
         const f = await drive.createFile(api, { name: p.name, content: p.content, kind: p.kind, folderId });
         return { text: `파일을 만들었습니다: ${f.name}`, ref: `fileId: ${f.id}`, ...(f.webViewLink ? { link: f.webViewLink } : {}) };
       },
@@ -532,7 +532,7 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
       },
     },
 
-    // ── Drive 공유(2026-11-10 모모 요청) ─────────────────────────────
+    // ── Drive 공유(2026-11-10 요청) ─────────────────────────────
     // 특정 사용자(type user) 한 명만. 링크 공개(anyone)·도메인·그룹·소유권 넘기기는 도구에 없다. 쓰기는 모두 승인 카드(alwaysAsk).
     {
       kind: "read",
@@ -928,7 +928,7 @@ export function googleActions(api: GoogleApi): GoogleAction[] {
         if (snap.lastRow !== p.lastRow) {
           throw new Error(`승인 카드를 만든 뒤 마지막 줄이 ${p.lastRow}행 → ${snap.lastRow}행으로 바뀌어 쓰지 않았습니다(${p.name} › ${p.tab}) — 다시 읽고 요청하세요`);
         }
-        // docs: 모모 core 가 붙이는 것(나날로그 본문 앱 — 일기·웨이트·여행·메모, 10-30). 모델 도구 입력에는 없다.
+        // docs: OTTO core 가 붙이는 것(나날로그 본문 앱 — 일기·웨이트·여행·메모, 10-30). 모델 도구 입력에는 없다.
         // 나날로그 가이드 순서: 본문 문서를 먼저 만들어 그 주소를 줄의 본문 칸에 넣고 → 줄을 더한다. 줄 넣기가 실패하면 만든 문서를 휴지통으로.
         const docs: { row: number; col: number; folder: string; name: string; text: string }[] = Array.isArray(p.docs) ? p.docs : [];
         const rows: sheets.Cell[][] = p.rows.map((r: sheets.Cell[]) => [...r]);
