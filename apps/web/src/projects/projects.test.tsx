@@ -1,0 +1,375 @@
+// 작업실 4(U42b) 받아들임: 프로젝트 방 띠(세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순, 띠 안 내 차례 맨 위, 띠 머리에 개수 없음),
+// OTTO 권함 목표 태그(다른 모양 + 「확인」 → 태그 API), 시키기 화면(확신이면 5초 셈·취소하면 안 보냄, 낮은 확신이면 후보 둘),
+// 보관한 프로젝트는 목록에 없고 ⌘K 에 나옴, 오늘 탭 입력칸 「#otto …」 → 대화 시트 대신 시키기 화면 + POST /api/projects/:id/dispatch(dryRun).
+// DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 같은 함수(roomActions·DispatchFlow·startDispatch)로 본다. 시험 자료는 모두 가짜.
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DocItem, TaskChat } from "../api.ts";
+import { CHAT_SHEET_EVENT, DISPATCH_EVENT, onChatSheet, onDispatch, sendAsk, type ChatSheetOpen, type DispatchOpen } from "../ask-bar.tsx";
+import { parseHash } from "../nav.ts";
+import { projectItems, searchPalette } from "../palette.ts";
+import { workshopPane } from "../workshop.tsx";
+import { DISPATCH_COUNTDOWN_S, DispatchFlow, isDispatchText, splitDispatch, type DispatchState } from "./dispatch-model.ts";
+import { DispatchView, startDispatch } from "./dispatch-sheet.tsx";
+import type { DispatchReply, DispatchResult, ProjectBoard, ProjectNote, ProjectView, TodoBrief } from "./projects-api.ts";
+import { ProjectListView, ProjectRoomView, roomActions, type RoomActions } from "./projects-view.tsx";
+import { BANDS, projectHash, roomBands } from "./room-model.ts";
+
+const NOW = Date.parse("2026-12-08T03:00:00.000Z");
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const proj = (id: string, name: string, o: Partial<ProjectView> = {}): ProjectView => ({
+  id,
+  key: id,
+  name,
+  kind: "repo",
+  createdBy: "auto",
+  createdAt: "2026-11-01T00:00:00.000Z",
+  lastActiveAt: null,
+  lastAt: NOW - 3_600_000,
+  archivedAt: null,
+  repos: [{ host: "mbp", path: `/Users/name/Projects/${name}`, workspace: null }],
+  goalTags: [],
+  summary: { lines: ["가짜 요약 한 줄"], at: null },
+  cwd: null,
+  doing: null,
+  doingFrom: null,
+  counts: { working: 0, waiting: 0, needsYou: 0, done: 0 },
+  myTurn: 0,
+  sessions: [],
+  folded: false,
+  ...o,
+});
+
+const chat = (id: string, title: string, status: TaskChat["status"]): TaskChat => ({
+  id,
+  asideId: null,
+  account: null,
+  source: "otto",
+  projectId: "p1",
+  title,
+  status,
+  error: null,
+  progress: null,
+  turnAt: null,
+  createdAt: "2026-12-07T00:00:00.000Z",
+  updatedAt: "2026-12-07T00:00:00.000Z",
+});
+const note = (groupId: number, title: string, myTurn: boolean): ProjectNote => ({ groupId, startedAt: "2026-12-06T01:00:00.000Z", endedAt: null, title, meeting: true, live: false, pending: myTurn ? 2 : 0, myTurn });
+const doc = (path: string, title: string): DocItem => ({ path, kind: "doc", size: 10, mtime: "2026-12-07T00:00:00.000Z", date: null, title, summary: null }) as unknown as DocItem;
+const todo = (id: number, title: string, dueDate: string | null): TodoBrief => ({ id, title, dueDate, dueTime: null, status: "open", overdue: false });
+
+const noopAct: RoomActions = {
+  confirmTag: async () => {},
+  dismissTag: async () => {},
+  removeTag: async () => {},
+  addTag: async () => {},
+  addRepo: async () => {},
+  removeRepo: async () => {},
+  archive: async () => {},
+  unarchive: async () => {},
+  dispatch: () => {},
+};
+
+/** 방 하나: 띠마다 내 차례 줄이 뒤에 오게 넣는다(그려진 띠에서 맨 위로 올라와야 한다) */
+function roomHtml(o: { room?: ProjectView; act?: RoomActions } = {}) {
+  const room =
+    o.room ??
+    proj("p1", "otto", {
+      sessions: [
+        { host: "mbp", sessionId: "s1", name: "main", state: "working", cwd: null, myTurn: false },
+        { host: "mbp", sessionId: "s2", name: "리뷰", state: "needs_attention", cwd: null, myTurn: true },
+      ],
+    });
+  const bands = roomBands({
+    sessions: room.sessions,
+    aside: [chat("c1", "가짜 조사", "done"), chat("c2", "가짜 예약", "failed")],
+    notes: [note(1, "지난 회의", false), note(2, "결정 회의", true)],
+    docs: { items: [doc("CURRENT.md", "지금 상태"), doc("docs/plan.md", "계획")], at: { host: "mbp", sessionId: "s1" } },
+    todos: [todo(1, "나중 일", "2026-12-20"), todo(2, "오늘 일", "2026-12-08")],
+    now: NOW,
+  });
+  return renderToStaticMarkup(<ProjectRoomView room={room} oneLine={null} goals={[]} bands={bands} hosts={[]} act={o.act ?? noopAct} />);
+}
+
+describe("프로젝트 방 띠", () => {
+  it("띠가 세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순이다", () => {
+    const h = roomHtml();
+    expect([...h.matchAll(/data-band="([a-z]+)"/g)].map((m) => m[1])).toEqual(["sessions", "aside", "notes", "docs", "todos"]);
+    expect(BANDS.map((b) => b.label)).toEqual(["세션", "맡긴 일", "회의록", "문서", "할 일"]);
+  });
+  it("각 띠 안에서 내 차례 줄이 맨 위다(문서는 내 차례가 없다)", () => {
+    const h = roomHtml();
+    const bands = h.split('<section class="proj-band ').slice(1);
+    expect(bands).toHaveLength(5);
+    const firstTurn = bands.map((b) => /data-turn="([01])"/.exec(b)?.[1]);
+    expect(firstTurn).toEqual(["1", "1", "1", "0", "1"]);
+    // 내 차례 줄 글이 맨 앞
+    expect(bands[0]).toMatch(/data-turn="1"[^]*리뷰[^]*main/);
+    expect(bands[1]).toMatch(/가짜 예약[^]*가짜 조사/);
+    expect(bands[2]).toMatch(/결정 회의[^]*지난 회의/);
+    expect(bands[4]).toMatch(/오늘 일[^]*나중 일/);
+  });
+  it("띠 머리에는 이름만 — 개수가 없다", () => {
+    const heads = [...roomHtml().matchAll(/<h3 class="proj-band__head">([^<]*)<\/h3>/g)].map((m) => m[1]!);
+    expect(heads.slice(0, 5)).toEqual(["세션", "맡긴 일", "회의록", "문서", "할 일"]);
+    for (const x of heads) expect(x).not.toMatch(/\d/);
+  });
+  it("세션 줄은 세션 화면, 문서 줄은 대표 세션 문서 탭, 회의록 줄은 들은 것 대화로 간다", () => {
+    const h = roomHtml();
+    expect(h).toContain('href="#/workshop/session/mbp/s2"');
+    expect(h).toContain('href="#/workshop/session/mbp/s1/docs/CURRENT.md"');
+    expect(h).toContain('href="#/heard/talks/2"');
+  });
+  it("아직 못 읽은 띠는 「읽는 중」, 세션이 없으면 문서 띠는 그 까닭", () => {
+    const b = roomBands({ sessions: [], docs: { items: [], at: null }, now: NOW });
+    expect(b.map((x) => x.note)).toEqual([undefined, "읽는 중", "읽는 중", "세션이 없어 문서를 못 읽어요", "읽는 중"]);
+  });
+});
+
+describe("목표 태그(OTTO 권함 확인·버리기)", () => {
+  const tagged = proj("p1", "otto", {
+    goalTags: [
+      { goalId: "g-ok", suggested: false },
+      { goalId: "g-sug", suggested: true },
+    ],
+  });
+  const goals = [
+    { id: "g-ok", level: "month" as const, text: "가짜 확인 목표", status: "active" },
+    { id: "g-sug", level: "week" as const, text: "가짜 권함 목표", status: "active" },
+  ];
+  it("권함 태그는 다른 모양(ptag--suggested)에 「OTTO 권함」·확인·버리기, 확인한 태그는 떼기만", () => {
+    const h = renderToStaticMarkup(<ProjectRoomView room={tagged} oneLine={null} goals={goals} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />);
+    const sug = /<li class="ptag ptag--suggested" data-goal="g-sug">[^]*?<\/li>/.exec(h)?.[0] ?? "";
+    expect(sug).toContain("OTTO 권함");
+    expect(sug).toContain("가짜 권함 목표");
+    expect(sug).toContain(">확인<");
+    expect(sug).toContain(">버리기<");
+    const ok = /<li class="ptag" data-goal="g-ok">[^]*?<\/li>/.exec(h)?.[0] ?? "";
+    expect(ok).toContain("가짜 확인 목표");
+    expect(ok).not.toContain("확인<");
+    expect(ok).toContain("떼기");
+  });
+  it("「확인」을 누르면 POST /api/plan/tags/confirm {projectId, goalId} 를 부르고 방을 다시 읽는다", async () => {
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    let reloaded = 0;
+    const act = roomActions(tagged, { reload: () => reloaded++, onError: (e) => { throw e; } });
+    await act.confirmTag("g-sug");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("/api/plan/tags/confirm");
+    expect(calls[0]!.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ projectId: "p1", goalId: "g-sug" });
+    expect(reloaded).toBe(1);
+    await act.dismissTag("g-sug");
+    expect(calls[1]!.url).toBe("/api/plan/tags/dismiss");
+  });
+});
+
+// ── 시키기 ─────────────────────────────
+
+const plan = (o: Partial<DispatchResult>): DispatchResult => ({
+  project: { id: "p-otto", name: "otto" },
+  text: "테스트 고쳐줘",
+  confident: true,
+  score: 0.85,
+  via: "rule",
+  reason: "코드 일(테스트·고쳐)",
+  options: [{ target: "session", session: { host: "mbp", sessionId: "s1", name: "main", state: "done" }, newSession: null, label: "세션 main" }],
+  dryRun: true,
+  sent: null,
+  ...o,
+});
+
+/** 가짜 시키기 API: dryRun 이면 고른 결과, 아니면 보냄 */
+function fakeDispatch(result: DispatchResult) {
+  const calls: { key: string; text: string; o: { dryRun?: boolean; choice?: unknown } | undefined }[] = [];
+  const fn = async (key: string, text: string, o?: { dryRun?: boolean; choice?: unknown }): Promise<DispatchReply> => {
+    calls.push({ key, text, o });
+    return { ok: true, result: o?.dryRun ? result : { ...result, dryRun: false, sent: { target: "session", host: "mbp", sessionId: "s1", how: "sent" } } };
+  };
+  return { calls, fn };
+}
+
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+const viewOf = (s: DispatchState) => renderToStaticMarkup(<DispatchView state={s} onCancel={() => {}} onNow={() => {}} onPick={() => {}} onSimilar={() => {}} />);
+
+describe("시키기 화면", () => {
+  it("확신이면 5초 셈이 보이고, 취소를 누르면 보내지 않는다", async () => {
+    vi.useFakeTimers();
+    const api = fakeDispatch(plan({}));
+    const states: DispatchState[] = [];
+    const flow = new DispatchFlow({ dispatch: api.fn, onState: (s) => states.push(s) });
+    await flow.plan("p-otto", "otto", "테스트 고쳐줘");
+    await flush();
+    expect(flow.current).toMatchObject({ phase: "countdown", left: DISPATCH_COUNTDOWN_S });
+    expect(DISPATCH_COUNTDOWN_S).toBe(5);
+    const h = viewOf(flow.current!);
+    expect(h).toContain("5초");
+    expect(h).toContain(">취소<");
+    vi.advanceTimersByTime(2000);
+    expect(flow.current).toMatchObject({ phase: "countdown", left: 3 });
+    flow.cancel();
+    vi.advanceTimersByTime(10_000);
+    await flush();
+    expect(flow.current!.phase).toBe("cancelled");
+    expect(api.calls).toHaveLength(1);
+    expect(api.calls[0]!.o).toEqual({ dryRun: true });
+  });
+  it("확신이면 셈이 끝날 때 첫 후보로 보낸다(dryRun 아님, choice 그 세션)", async () => {
+    vi.useFakeTimers();
+    const api = fakeDispatch(plan({}));
+    const flow = new DispatchFlow({ dispatch: api.fn, onState: () => {} });
+    await flow.plan("p-otto", "otto", "테스트 고쳐줘");
+    vi.advanceTimersByTime(4900);
+    expect(api.calls).toHaveLength(1);
+    vi.advanceTimersByTime(200);
+    await flush();
+    expect(api.calls).toHaveLength(2);
+    expect(api.calls[1]).toEqual({ key: "p-otto", text: "테스트 고쳐줘", o: { choice: { target: "session", host: "mbp", sessionId: "s1" } } });
+    expect(flow.current!.phase).toBe("sent");
+  });
+  it("낮은 확신이면 셈 없이 후보 둘이 보이고, 누른 후보로 보낸다", async () => {
+    vi.useFakeTimers();
+    const api = fakeDispatch(
+      plan({
+        confident: false,
+        score: 0.5,
+        options: [
+          { target: "session", session: null, newSession: { host: "mbp", cwd: "/Users/name/Projects/otto" }, label: "새 세션" },
+          { target: "aside", label: "Aside" },
+        ],
+      }),
+    );
+    const flow = new DispatchFlow({ dispatch: api.fn, onState: () => {} });
+    await flow.plan("p-otto", "otto", "화면 좀 봐줘");
+    vi.advanceTimersByTime(10_000);
+    expect(flow.current!.phase).toBe("choose");
+    expect(api.calls).toHaveLength(1);
+    const h = viewOf(flow.current!);
+    expect(h).not.toContain("초</span>");
+    const opts = [...h.matchAll(/dsp__opt[^>]*>(?:<span[^>]*>)*([^<]+)</g)].map((m) => m[1]);
+    expect(opts).toEqual(["새 세션", "Aside"]);
+    if (flow.current!.phase !== "choose") throw new Error("choose 아님");
+    await flow.pick(flow.current!.plan.options[1]!);
+    expect(api.calls[1]!.o).toEqual({ choice: { target: "aside" } });
+  });
+  it("없는 이름이면 비슷한 이름을 단추로", async () => {
+    const flow = new DispatchFlow({
+      dispatch: async () => ({ ok: false, status: 404, message: "없는 프로젝트: ott", similar: [{ id: "p-otto", name: "otto", archived: false }] }),
+      onState: () => {},
+    });
+    await flow.plan("ott", "ott", "고쳐줘");
+    expect(flow.current!.phase).toBe("not_found");
+    expect(viewOf(flow.current!)).toContain("otto");
+  });
+  it("「#이름 」 가르기: 띄어쓰기 든 이름은 길게 맞춘다, 이름만 있으면 시키기가 아니다", () => {
+    expect(isDispatchText("#otto 테스트 고쳐줘")).toBe(true);
+    expect(isDispatchText("#otto")).toBe(false);
+    expect(isDispatchText("otto 테스트")).toBe(false);
+    expect(splitDispatch("#my app 버튼 고쳐줘", ["my app", "my"])).toEqual({ name: "my app", body: "버튼 고쳐줘" });
+    expect(splitDispatch("#otto 테스트 고쳐줘", [])).toEqual({ name: "otto", body: "테스트 고쳐줘" });
+  });
+});
+
+describe("오늘 탭 입력칸 「#otto …」", () => {
+  it("대화 시트가 열리지 않고 시키기 화면이 열리며 POST /api/projects/:id/dispatch(dryRun) 를 부른다", async () => {
+    const target = new EventTarget();
+    const chats: ChatSheetOpen[] = [];
+    const dispatches: DispatchOpen[] = [];
+    onChatSheet((d) => chats.push(d), target);
+    onDispatch((d) => dispatches.push(d), target);
+    const today = parseHash("#/today").route;
+    const r = sendAsk("#otto 테스트 고쳐줘", today, target);
+    expect(r).toMatchObject({ dispatch: true });
+    expect(chats).toEqual([]);
+    expect(dispatches).toEqual([{ dispatch: true, text: "#otto 테스트 고쳐줘", context: { tab: "today", screen: "today" } }]);
+    expect(CHAT_SHEET_EVENT).not.toBe(DISPATCH_EVENT);
+
+    // 시키기 화면(DispatchHost 가 받는 것과 같은 함수): 이름 → id, dryRun 으로 고르기
+    const calls: { url: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify(plan({ confident: false, options: [{ target: "aside", label: "Aside" }] })), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    const states: DispatchState[] = [];
+    const flow = new DispatchFlow({ onState: (s) => states.push(s) });
+    const started = startDispatch(dispatches[0]!.text, [proj("p-otto", "otto"), proj("p-other", "다른 것")], flow);
+    expect(started).toEqual({ key: "p-otto", name: "otto", body: "테스트 고쳐줘" });
+    await flush();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toEqual([{ url: "/api/projects/p-otto/dispatch", body: { text: "테스트 고쳐줘", dryRun: true } }]);
+    expect(states.map((s) => s.phase)).toEqual(["planning", "choose"]);
+    flow.close();
+  });
+  it("「#」 없는 글은 대화 시트로 간다(시키기 화면 아님)", () => {
+    const target = new EventTarget();
+    const chats: ChatSheetOpen[] = [];
+    const dispatches: DispatchOpen[] = [];
+    onChatSheet((d) => chats.push(d), target);
+    onDispatch((d) => dispatches.push(d), target);
+    sendAsk("테스트 고쳐줘", parseHash("#/today").route, target);
+    expect(dispatches).toEqual([]);
+    expect(chats).toEqual([{ text: "테스트 고쳐줘", context: { tab: "today", screen: "today" } }]);
+  });
+});
+
+// ── 목록·보관·⌘K ─────────────────────────────
+
+describe("프로젝트 목록과 보관", () => {
+  const board: ProjectBoard = {
+    now: NOW,
+    projects: [proj("p1", "otto", { myTurn: 1 }), proj("p2", "atelier")],
+    quietOver30d: [proj("p3", "옛 일", { lastAt: NOW - 40 * 86_400_000 })],
+    archived: [proj("p4", "보관한 일", { archivedAt: "2026-12-01T00:00:00.000Z" })],
+  };
+  it("보관한 프로젝트는 목록에 없다(조용한 것은 접힌 칸에)", () => {
+    const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} />);
+    expect(h).toContain("otto");
+    expect(h).toContain("atelier");
+    expect(h).toContain("옛 일");
+    expect(h).toContain("<details");
+    expect(h).not.toContain("보관한 일");
+    expect(h).toContain(`href="${projectHash("p1")}"`);
+    // 내 차례 프로젝트 줄 표시
+    expect(h).toMatch(/proj-row proj-row--turn"[^>]*href="#\/workshop\/projects\/p1"/);
+  });
+  it("보관한 프로젝트는 ⌘K 찾기에 나온다(「보관함」)", () => {
+    const items = projectItems([...board.projects, ...board.quietOver30d, ...board.archived!]);
+    const hit = searchPalette(items, "보관한");
+    expect(hit.map((x) => x.title)).toEqual(["보관한 일"]);
+    expect(hit[0]).toMatchObject({ kind: "project", sub: "보관함", href: "#/workshop/projects/p4" });
+    // 저장소 폴더로도 찾는다
+    expect(searchPalette(items, "Projects/atelier").map((x) => x.id)).toEqual(["p:p2"]);
+  });
+  it("방 주소 #/workshop/projects/<id> → 프로젝트 방 칸", () => {
+    expect(workshopPane(parseHash("#/workshop/projects/p4").route)).toEqual({ kind: "project", id: "p4" });
+  });
+  it("보관한 방은 「되살리기」, 보관 안 한 방은 「보관」과 머리 입력칸", () => {
+    const archived = renderToStaticMarkup(
+      <ProjectRoomView room={board.archived![0]!} oneLine={null} goals={[]} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />,
+    );
+    expect(archived).toContain(">되살리기<");
+    expect(archived).not.toContain("proj-ask");
+    const live = renderToStaticMarkup(<ProjectRoomView room={board.projects[0]!} oneLine={null} goals={[]} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />);
+    expect(live).toContain(">보관<");
+    expect(live).toContain('class="proj-ask"');
+  });
+  it("요약이 없으면 OTTO 한 줄", () => {
+    const h = renderToStaticMarkup(
+      <ProjectRoomView room={proj("p9", "빈 것", { summary: null })} oneLine={{ projectId: "p9", summary: null, oneLine: "가짜 한 줄", from: "otto" }} goals={[]} bands={[]} hosts={[]} act={noopAct} />,
+    );
+    expect(h).toContain("OTTO 한 줄");
+    expect(h).toContain("가짜 한 줄");
+  });
+});

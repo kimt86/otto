@@ -1,18 +1,22 @@
 // ⌘K 찾기의 계산(순수 함수) — 모모 palette.ts 를 OTTO 틀로 옮김(docs/migration.md U17). 창은 command-palette.tsx.
-// 찾는 대상은 웹이 이미 가진 목록: 지난 OTTO 대화 · 코드 세션 · 화면 이름(탭·탭 안 자리·설정 묶음) · 하기. 새 서버 API 없음.
+// 찾는 대상은 웹이 이미 가진 목록: 지난 OTTO 대화 · 프로젝트(보관한 것 포함 — U42b, 보관한 프로젝트는 목록에 없고 여기서만 찾는다) · 코드 세션 ·
+// 화면 이름(탭·탭 안 자리·설정 묶음) · 하기. 새 서버 API 없음.
 // 지난 대화는 주소가 아니라 대화 시트로 연다(action thread — App 이 시트 열림 이벤트로 넘긴다, docs/frame.md 「지난 대화는 ⌘K」).
 // 빈 글이면 최근에 간 곳 5개 — 이 기기 localStorage(otto.recentGo, 막힌 브라우저면 이번 실행 동안만).
 import type { CcSession, Thread } from "./api.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
 import { sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
 import { sessionKey } from "./sessions.tsx";
+import type { ProjectView } from "./projects/projects-api.ts";
+import { projectHash } from "./projects/room-model.ts";
 import type { IconName } from "./ui/icon.tsx";
 import { TAB_ICON } from "./rail.tsx";
 
-export type PaletteKind = "session" | "conv" | "screen" | "action";
+export type PaletteKind = "session" | "conv" | "project" | "screen" | "action";
 /** 결과 묶음 순서와 이름 */
 export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
   { kind: "conv", label: "지난 대화" },
+  { kind: "project", label: "프로젝트" },
   { kind: "session", label: "세션" },
   { kind: "screen", label: "화면" },
   { kind: "action", label: "하기" },
@@ -70,6 +74,22 @@ export function sessionItems(sessions: CcSession[], pendingBySession: Map<string
       };
     })
     .map(({ sub, ...it }) => (sub ? { ...it, sub } : it));
+}
+
+/** 프로젝트(보관 안 한 것 먼저, 보관한 것은 흐린 글 「보관함」). 이름·저장소 폴더·워크스페이스로 찾는다 */
+export function projectItems(projects: ProjectView[]): PaletteItem[] {
+  const order = (p: ProjectView) => (p.archivedAt ? 1 : 0);
+  return [...projects]
+    .sort((a, b) => order(a) - order(b))
+    .map((p) => ({
+      id: `p:${p.id}`,
+      kind: "project" as const,
+      title: p.name,
+      icon: "folder" as const,
+      href: projectHash(p.id),
+      ...(p.archivedAt ? { sub: "보관함", hint: "보관" } : p.myTurn ? { hint: "내 차례" } : {}),
+      keywords: ["프로젝트 project", p.archivedAt ? "보관 archived" : "", ...p.repos.flatMap((r) => [r.path, r.workspace ?? ""])].join(" "),
+    }));
 }
 
 /** 대화 시각: "14:05" · "어제" · "10/28" */
@@ -210,6 +230,7 @@ export function paletteIdOf(r: Route): string | null {
   }
   if (r.tab === "workshop") {
     const p = r.path[0];
+    if (p === "projects" && r.path.length === 2) return `p:${r.path[1]}`;
     return p === "projects" ? `v:${WORKSHOP_LIST_HASH}` : p === "usage" ? `v:${WORKSHOP_USAGE_HASH}` : p === "drafts" && r.path.length === 1 ? `v:${WORKSHOP_DRAFTS_HASH}` : null;
   }
   return r.path.length === 0 ? `v:${TABS.find((t) => t.tab === r.tab)!.hash}` : null;
