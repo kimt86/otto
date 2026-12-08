@@ -196,3 +196,240 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
+
+/* G2-2 보기(summary.tsx·bodies.tsx — 모모 custom.css 의 통계 표·잔디·체크리스트·칸반·카드). 색은 토큰만, 누르는 칸은 --h-ctl-sm(폰 44px) */
+.nlcu-card--wide {
+  grid-column: 1 / -1;
+}
+.nlcu-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+  color: var(--text-2);
+  font-size: var(--fs-4);
+  font-weight: 650;
+}
+.nlcu-head span {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.nlcu-pick {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+.nlcu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.nlcu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 나눠 본 통계 표 */
+.nlcu-table-wrap {
+  overflow-x: auto;
+}
+.nlcu-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-4);
+  font-variant-numeric: tabular-nums;
+}
+.nlcu-table th,
+.nlcu-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+.nlcu-table th:first-child {
+  text-align: left;
+}
+.nlcu-table thead th {
+  color: var(--text-3);
+  font-weight: 550;
+}
+
+/* 잔디 — 요일 이름 한 열 + 주마다 한 열(자리는 grid 흐름: 7칸씩 세로로 채움) */
+.nlcu-habit__sum {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: var(--fs-4);
+}
+.nlcu-habit__sum b {
+  color: var(--text);
+  font-weight: 650;
+}
+.nlcu-habit {
+  display: grid;
+  grid-auto-columns: minmax(10px, 16px);
+  grid-auto-flow: column;
+  grid-template-columns: 20px;
+  grid-template-rows: repeat(7, minmax(10px, 16px));
+  gap: 3px;
+  overflow-x: auto;
+}
+.nlcu-habit__day {
+  padding-right: 4px;
+  color: var(--text-3);
+  font-size: var(--fs-6);
+  line-height: 1.3;
+}
+.nlcu-habit__cell {
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.nlcu-habit__cell--hit {
+  background: var(--nl-hue, var(--accent));
+}
+.nlcu-habit__cell--future {
+  background: transparent;
+  outline: 1px dashed var(--border);
+  outline-offset: -1px;
+}
+.nlcu-habit__cell--today {
+  box-shadow: inset 0 0 0 1.5px var(--text-2);
+}
+
+/* 체크리스트 */
+.nlcu-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+}
+.nlcu-check .nlr-row {
+  flex: 1;
+  min-width: 0;
+}
+.nlcu-check__box {
+  flex: none;
+  width: var(--h-ctl-sm);
+  height: var(--h-ctl-sm);
+  padding: 0;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: pointer;
+}
+.nlcu-check__box--on {
+  border-color: var(--nl-hue, var(--accent));
+  background: var(--nl-hue, var(--accent));
+  box-shadow: inset 0 0 0 4px var(--surface);
+}
+.nlcu-check__box:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.nlcu-check--done .nlr-row__title {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+/* 칸반 */
+.nlcu-board {
+  display: grid;
+  grid-auto-columns: minmax(220px, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.nlcu-lane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+.nlcu-lane .nlcu-head {
+  margin: 0;
+}
+.nlcu-lane__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nlcu-bcard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.nlcu-bcard__main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nlcu-bcard select {
+  min-height: var(--h-ctl-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-4);
+}
+
+/* 카드 */
+.nlcu-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nlcu-ccard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nlcu-ccard--problem {
+  border-color: var(--amber);
+}
+
+@media (max-width: 899px) {
+  .nlcu-bcard select {
+    font-size: var(--fs-3);
+  }
+  .nlcu-board {
+    grid-auto-columns: minmax(78%, 1fr);
+  }
+  .nlcu-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
