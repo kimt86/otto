@@ -42,11 +42,12 @@
 ```sh
 lsof -ti tcp:28853 -sTCP:LISTEN   # 비었는지 먼저
 pnpm --filter @otto/web build     # apps/web/dist 가 있으면 core 가 정적으로 냄
-OTTO_TEST_MODE=1 OTTO_SECRETS=memory OTTO_BACKGROUND=off OTTO_DATA_DIR=/tmp/otto-try \
+OTTO_TEST_MODE=1 OTTO_ACCESS=off OTTO_SECRETS=memory OTTO_BACKGROUND=off OTTO_DATA_DIR=/tmp/otto-try \
+  OTTO_VIDEO_BLOG_DIR=/tmp/otto-try-blog OTTO_ASIDE_BIN=off \
   OTTO_WEB_PORT=28853 OTTO_MACHINE_PORT=28854 OTTO_RELAY_PORT=28855 node apps/core/src/main.ts
 # 브라우저: http://127.0.0.1:28853/  — 끌 때는 위 lsof 로 찾은 PID 로만 kill
 ```
-(웹 dev 서버 `vite` 는 /api 를 8800 으로 프록시하도록 고정돼 있어 시험 포트에는 위 build 방식을 쓴다. 이 직접 띄우기 줄은 문서 작성 시점에 실행해 보지 않았다 — dry-run 이 실행 확인된 길이다.)
+(웹 dev 서버 `vite` 는 /api 를 8800 으로 프록시하도록 고정돼 있어 시험 포트에는 위 build 방식을 쓴다. `OTTO_ACCESS=off` 가 없으면 core 가 Access 검증 환경변수 부족으로 바로 죽고, `OTTO_VIDEO_BLOG_DIR`·`OTTO_ASIDE_BIN=off` 가 없으면 영상 글 모듈이 사용자의 실제 ~/video-blog 를 읽는다. 이 직접 띄우기 줄은 포트만 28861~28863 으로 바꿔 실제로 돌려, /api/today 200·/api/videos/posts 빈 목록을 확인했다.)
 
 ## 5. 바꿔치기 전 사용자 할 일(docs/cutover.md 요약)
 0. 며칠 전 미리 해 보기: 시험·typecheck·coverage·dry-run, 모모 DB `.backup` 사본으로 한 번 더. 먼저 .env 에 OTTO_OWNER_EMAIL·OTTO_OWNER_NAME·OTTO_OWNER_PROFILE 채우기.
@@ -72,4 +73,3 @@ OTTO_TEST_MODE=1 OTTO_SECRETS=memory OTTO_BACKGROUND=off OTTO_DATA_DIR=/tmp/otto
 - 사진 총용량·실제 모모 DB 로는 미측정: 바꿔치기 전 사용자 dry-run 으로 잰다.
 - 모모 시험 수 비교는 grep 셈이라 vitest 실행 수와 다르다(§2). 이 보고서의 OTTO 수는 vitest 실행값.
 - advisor 검토 대기: 마지막 단위 F3-1~F3-3 의 기본값(open-items F3 칸). 그 밖에 advisor 가 열어 둔 채 남긴 줄은 기록에서 찾지 못했다.
-- git stash 「U14 partial」 은 U14 가 master 에 들어갔지만(커밋 bc922fa·8ddb432) 지우기가 권한 거부되어 남아 있다 — 사용자가 `git stash drop stash@{0}` 로 지운다.
