@@ -107,6 +107,9 @@ describe("「오토야」 + 되돌릴 수 있는 쓰기 → 바로 실행", () =
     expect(t.sent).toEqual([expect.objectContaining({ title: "내일 15:00 치과 넣었어요", actions: [expect.objectContaining({ action: "undo", title: "되돌리기" })] })]);
     // 안경 HUD 한 줄 — 푸시와 같은 해요체 한 줄
     expect(t.hud).toEqual([{ text: "내일 15:00 치과 넣었어요", key: `command:${row!.id}` }]);
+    // 버스 command.run — 들은 것 화면·대화 시트(U44)가 받는 칸(threadId·createdAt 포함)
+    const ev = t.core.ctx.bus.replayAfter(0).filter((e) => e.type === "command.run");
+    expect(ev.map((e) => e.data)).toEqual([{ id: row!.id, status: "done", action: "google.calendar_create_event", notice: "내일 15:00 치과 넣었어요", reversible: true, via: "glass", threadId: null, createdAt: row!.created_at }]);
   });
 
   it("조용 시간(23:30)에도 결과 알림은 바로 나가고 상한(capped)에 걸리지 않는다", async () => {
