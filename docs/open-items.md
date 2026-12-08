@@ -1351,3 +1351,53 @@ O-02 「모모가 하는 일 전부」와 어긋나던 빠짐(G1-4 「그리지 
 - 구현 단위 수는 56 + G1-2~G1-7 = 62 로 셌다(G1-1 은 보고서 숫자 고침이라 단위 수에 더하지 않음).
 - §6 「오토야」 줄은 되돌릴 수 없는 4가지 문장을 G1-5 의 「되돌릴 수 있는 쓰기 열셋은 바로, 나머지는 묻는다」로 바꿨다.
 - docs/migration.md O-02 대조 줄의 「옮김 749 · 안 옮김 133」은 합칠 때 momo-coverage 로 다시 세어 「옮김 756(경로 749·이름 7) · 안 옮김 126」으로 고침.
+
+
+## G3-1(2026-12-08) — 돌아보기: 기간이 끝나기 전 끝내기·고르기 막기, 놓친 지난 기간 돌아보기 길, 보관 단추
+
+확인한 문제: 화요일(2026-12-08)에 「돌아보기」를 열면 끝난 주처럼 줄이기 권함·「이뤘어요」 알게 된 것을 내고, 고르기·끝내기가 200 이라
+이번 주 목표가 주 중에 shrunk 로 빠지고 돌아보기가 done 으로 굳었다(되돌릴 길 없음). 일요일·말일을 놓치면 지난 기간 돌아보기로 가는 화면 길이 없었다.
+
+### 정한 기본값
+- 「끝났다」의 기준은 기간 마지막 날(한국 날짜)이다 — 주는 일요일, 달은 말일. 마지막 날 0시부터 고르기·끝내기가 된다(저녁 정리 시각을 기다리지 않음 — 일요일 낮에 미리 끝내도 됨).
+- 마지막 날 전은 「중간 보기」: review 응답 맨 위 `early`·`daysLeft`(지금 날짜로 매번 셈 — 저장된 초안 칸이 낡아도 막기는 맞음)와 초안 `draft.early`·`draft.daysLeft`.
+  - 못 한 것은 `why` = 「<진척> — 아직 N일 남았어요.」, `choices: []`, `shrinkTo: null`, `recommend` 는 자리 채움으로 carry(화면·도구는 early 면 안 씀).
+  - 다음 목표 제안(next)·알게 된 것(learnings)은 비운다(알게 된 것 저장도 막혀 단추를 그릴 자리가 없음 — 요일 알게 된 것도 같이 뺌).
+  - 한 것·안 닿은 주/달 짚기·보관 권함(월)은 그대로 낸다. 규칙 글 첫 줄 「중간 보기: 이번 주는 아직 N일 남았어요.」, 못 한 것 줄은 「아직 못 이룬 것: …」(→ 선택 없음).
+  - 고르기(goals/:goalId)·알게 된 것 저장(이미 저장한 것 다시 누르기는 그대로 200)·끝내기는 409 conflict, 까닭 「이번 주는 아직 N일 남았어요 — 끝나는 날(일요일) 저녁부터 끝낼 수 있어요」.
+  - 비서 도구 review_read 는 early 면 권함 없이 남은 날만 쓴다.
+- 놓친 지난 기간: GET /api/plan/reviews 응답에 `pending: [{level, periodStart, periodEnd, url}]` — 주·월 각각 지금 기간 바로 앞 하나(level 쿼리와 상관없이 둘 다),
+  그 기간 돌아보기가 done 이 아니고 (돌아보기 줄이 있거나 그 기간 그 층 목표가 하나라도 있었을 때)만. 지금 연 기간은 뺀다. 그 앞 기간(두 주 전)은 알리지 않는다.
+  일요일 저녁 정리가 만든 줄도 「줄이 있음」이라 목표가 없던 주도 알린다.
+- 지난 기간 돌아보기는 이미 `?date=<시작일>` 로 열렸고(early 아님) 고르기·끝내기가 된다 — 고른 다음 목표는 지금처럼 다음 기간(= 이미 시작한 이번 주·달)에 생긴다.
+- 웹(review-view.tsx): 중간 보기면 고르기·줄이기·알게 된 것·한두 마디·끝내기를 그리지 않고 OTTO 한 줄 「이번 주는 N일 남았어요 — 끝나는 날(일요일) 저녁에 마무리해요.」, 못 한 것 제목 「아직 못 이룬 것」.
+  reviewActions 도 early 면 API 를 부르지 않는다. pending 마다 「지난 주(달) 돌아보기 마무리하기」 링크(#/plan/review/<level>/<시작일>)를 머리 아래에.
+- 보관 권함 줄마다 「보관」 단추 → POST /api/projects/:id/archive 한 번, 누른 뒤 그 화면에서 「보관했어요」(화면 상태 — 다시 열면 초안에서 빠짐). 보관은 돌아보기 상태(중간 보기·끝냄)와 상관없이 된다.
+
+### 남은 것(이 단위 밖)
+- 계획 탭 덩어리 머리의 「돌아보기」 단추·오늘 탭에서 pending 을 보여 주는 것은 G3-2 몫(plan-view.tsx·today). 이 단위는 돌아보기 화면 안 링크와 API 칸만.
+- 이미 주 중에 done 으로 굳은 돌아보기(이 고침 전 자료)를 되살리는 길은 없다.
+
+## G3-2(2026-12-08) — 열린 화면이 core 변경 이벤트에 다시 읽기
+
+정해 둔 기본값(사용자에게 묻지 않음 — 검토·변경 대상):
+- 길: App 의 /api/events 연결이 todos.changed·plan.changed·records.changed·records.line·command.run·candidates.changed 를 window "otto:data" {type, data} 로 알린다(apps/web/src/live-data.ts). otto:core(들은 것 U44)는 그대로 두고 새 이름을 따로 썼다 — 들은 것 화면 받는 목록(HEARD_CORE_TYPES)과 섞지 않으려고. 처음 연결의 지난 이벤트(replay)는 알리지 않는다(화면은 열 때 어차피 새로 읽음). 끊겼다 이어 붙을 때(since=) 다시 오는 것은 놓친 것이라 알린다.
+- 묶는 시간: REFRESH_WAIT = 400ms. 첫 이벤트에서 400ms 타이머 하나를 걸고 그 안에 온 것은 같은 읽기로 묶는다(이벤트마다 늦추지 않음 — 이벤트가 계속 와도 400ms 마다 한 번은 읽는다). 읽는 중에 온 이벤트는 끝난 뒤 400ms 묶음 하나 더.
+- 바쁠 때 미루기: 오늘 탭은 넣기·체크(pane.busy)·후보 넣기/버리기(pane.candBusy) 누르는 중이면, 기록 앱은 고치는 입력 창(dialog.nlk-form·[data-nl-editing] — 양식 시트·doc-entry 편집)이 열려 있으면 400ms 마다 다시 보며 미룬다. 계획 탭은 미루지 않는다(더하기 칸·고치기 칸·인생 칸·펼침이 따로 든 상태라 /api/plan 다시 읽기가 덮지 않음).
+- 다시 읽는 화면과 받는 이벤트:
+  - 오늘 탭(today-view.tsx TodayScreen → todayLive): todos.changed·plan.changed·records.changed·candidates.changed·command.run → /api/today(오늘 할 일 목록이 든 한 장) + 펼쳐 있으면 후보함(/api/candidates)·지난 할 일(/api/todos?view=done). records.line 은 안 받음(그 기록의 records.changed 가 따로 옴).
+  - 계획 탭 첫 화면(plan-view.tsx PlanScreen → planLive): plan.changed·records.changed·todos.changed → /api/plan(+ 프로젝트 한 줄 /api/projects). 돌아보기·인터뷰 화면은 안 건드림(G3-1 몫).
+  - 기록 앱(app-flow.ts useAppRows·GenericApp·직접 만드는 앱 CustomApp → recordsLive): records.changed 는 data.app 이 보는 앱일 때만(직접 만드는 앱은 custom:<id>), records.line 은 made 에 그 앱이 있거나 status undone 일 때. 가계부·일기·캘린더·메모·독서·식사·여행·운동이 useAppRows 로 같이 받는다. 보관함·사진·영상 글은 안 받음(한 줄 기록이 넣지 않는 앱 — 「…」 새로고침·돌아오기 그대로).
+  - 기록 첫 화면(space.tsx Home): records.changed·records.line → 「오늘 … 비어 있어요」(/api/records/gaps), records.changed op app.* → 앱 목록(loadSpace(true)).
+- 돌아오기: 오늘·계획은 숨겨졌다 보이게 되면(visibilitychange hidden → visible) 한 번 묶음 읽기. 기록 앱은 원래 있던 useReloadOnReturn(1분에 한 번)을 그대로 쓴다. 오늘 탭 60초 주기는 그대로 둔다.
+- 다시 읽기 실패: 오늘·계획은 원래 주기 읽기와 같이 onError 로(토스트), 기록은 원래 reload 처럼 화면 띠에.
+- 확인 포트: 공통 규칙의 이 단위 시험 포트 칸(28810~28819)을 지켜 시험 서버 28810~28812·Chrome 디버그 28815 로 돌렸다(과제 글의 28861~28863·28865 는 다른 단위와 겹칠 수 있어 안 씀).
+
+## G3-3(2026-12-08) — 시각이 있는 할 일은 알림 시각을 기본으로 잡는다
+
+- 기본값 · 만들 때 마감 날짜·시각이 있고 remindAt 을 안 주면(undefined) remindAt = 그 한국 시각 **정각**. 까닭: 「3시에 치과」 할 일의 알림은 그 시각에 오는 것이 가장 단순하고 예측된다. 미리 알리는 값(10분 전 등)은 사람마다 달라 설정이 필요하므로 지금은 만들지 않았다(필요하면 정책 값으로 단위를 새로 만든다).
+- remindAt 을 명시 null 로 주면 「알림 없음」. 이미 지난 시각(생성 시각 이하)이면 잡지 않는다.
+- 고칠 때 · remindAt 을 안 주고 dueDate·dueTime 을 바꾸면, 옛 remindAt 이 옛 마감 시각과 같았을 때만 새 마감 시각으로 옮긴다(새 칸 없음). 새 시각이 지났거나 시각을 없애면 null. 사용자가 따로 정한 알림은 그대로.
+- 알려진 한계 · 사용자가 일부러 알림을 마감 시각과 똑같이 정한 경우도 「기본값」으로 보고 같이 옮긴다(구분할 칸이 없다).
+- 가져오기(cutover import-tasks)는 remindAt 을 명시 null 로 넘겨 옛 할 일에 알림이 몰리지 않게 한다. 반복 다음 것 만들기 규칙은 그대로.
+- 웹 편집 시트가 저장 때 remindAt 을 항상 보내면 이 기본 따라가기가 막힌다 — G3-2 몫으로 알림.

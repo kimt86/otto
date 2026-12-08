@@ -1,6 +1,6 @@
 # OTTO 구현 보고서 (2026-12-08)
 
-**결론: 구현 단위 64개(U 계열·F1~F3 고침·G1-2~G1-7·G2-1·G2-2 포함)가 모두 master 에 들어갔고, 전체 시험 4,078개와 typecheck 가 통과했다. 모모 소스 882개 중 옮김 756·안 옮김 126·빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
+**결론: 구현 단위 67개(U 계열·F1~F3 고침·G1-2~G1-7·G2-1·G2-2·G3-1~G3-3 포함)가 모두 master 에 들어갔고, 전체 시험 4,107개와 typecheck 가 통과했다. 모모 소스 882개 중 옮김 756·안 옮김 126·빠짐 0, 합성 DB dry-run 통과. 실제 바꿔치기는 아직 하지 않았다 — 사용자가 docs/cutover.md 대로 실행한다.**
 
 ## 1. 만든 것(탭·기능별)
 - 앱 틀: 5탭 `#/today · #/plan · #/records · #/workshop · #/heard`, 설정 `#/settings`, 모든 탭 아래 입력칸 → 대화 시트 — apps/web/src/nav.ts·ask-bar.tsx·chat-sheet.tsx.
