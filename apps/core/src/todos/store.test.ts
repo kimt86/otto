@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
+import { insertFakeGoal } from "../plan/fake-goal.ts";
 import { describeRepeat, nextDate, normalizeRepeat, RepeatRuleError } from "./repeat.ts";
 import { TodoError, TodoStore } from "./store.ts";
 import { sameWord, suggestByWords, WordOverlapSuggester, words } from "./suggest.ts";
@@ -128,6 +129,9 @@ describe("목표·프로젝트 묶기", () => {
     expect(store.link(t.id, { projectId: "p2" })).toMatchObject({ projectId: "p2", projectName: "이사 준비" });
     expect(() => store.link(t.id, { projectId: ["p1", "p2"] })).toThrow(TodoError);
     expect(() => store.link(t.id, { projectId: "nope" })).toThrow(/없는 프로젝트/);
+    // 목표는 goals 표의 것만(v32 — U26 이 잇는다)
+    expect(() => store.link(t.id, { goalId: "g-1" })).toThrow(/없는 목표/);
+    insertFakeGoal(repo.db, "g-1");
     expect(store.link(t.id, { goalId: "g-1" })).toMatchObject({ goalId: "g-1", projectId: "p2" });
     expect(store.link(t.id, { projectId: null })).toMatchObject({ projectId: null, goalId: "g-1" });
     // 프로젝트를 지우면 할 일은 남고 묶음만 빠진다
@@ -169,14 +173,26 @@ describe("목표·프로젝트 묶기", () => {
     expect(s).toMatchObject({ by: "fake-model", goals: [{ id: "g", why: ["모델이 고름"] }] });
   });
 
-  it("goals 표가 없으면 목표 후보는 비어 있다(U26 전)", () => {
+  it("목표가 없으면 목표 후보는 비어 있고, 기본 출처는 goals 표의 진행 중 목표를 읽는다", () => {
     expect(store.targets().filter((t) => t.kind === "goal")).toEqual([]);
+    insertFakeGoal(repo.db, "g-a", "운동 4번");
+    insertFakeGoal(repo.db, "g-b", "내려놓은 목표", "dropped");
+    expect(store.targets().filter((t) => t.kind === "goal")).toEqual([{ kind: "goal", id: "g-a", text: "운동 4번" }]);
+  });
+
+  it("목표를 지우면 묶인 할 일은 남고 묶음만 빠진다(트리거), 표에 바로 없는 goal_id 를 넣으면 막힌다", () => {
+    insertFakeGoal(repo.db, "g-x");
+    const t = store.create({ title: "묶인 일", goalId: "g-x" }).todo;
+    repo.db.prepare("DELETE FROM goals WHERE id = 'g-x'").run();
+    expect(store.get(t.id)!.goalId).toBeNull();
+    expect(() => repo.db.prepare("UPDATE todos SET goal_id = 'nope' WHERE id = ?").run(t.id)).toThrow(/goal_not_found/);
   });
 });
 
 describe("반복", () => {
   it("매주 월·수 할 일을 월요일에 완료하면 수요일 날짜로 다음 할 일이 하나 생긴다(시각 고정)", () => {
     addProject("p1", "가짜 앱");
+    insertFakeGoal(repo.db, "g-1");
     const t = store.create({ title: "주간 정리", dueDate: "2026-12-07", dueTime: "09:30", remindAt: "2026-12-07T09:00:00+09:00", repeat: "FREQ=WEEKLY;BYDAY=WE,MO", projectId: "p1", goalId: "g-1" }).todo;
     expect(t.repeat).toBe("FREQ=WEEKLY;BYDAY=MO,WE");
     expect(t.repeatText).toBe("매주 월·수");

@@ -9,6 +9,7 @@ import type { StatusDocReply } from "../cc/hub.ts";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
+import { insertFakeGoal } from "../plan/fake-goal.ts";
 import { activityAt, DOING_CHARS, doingFromDoc, inProjects, isMyTurn, isShallowDir, projectRoot, type ProjSession } from "./rules.ts";
 import { formatProjects, ProjectsService, readLocalStatusDoc } from "./service.ts";
 
@@ -279,8 +280,11 @@ describe("직접 만들기·저장소·목표 태그", () => {
     expect(p.get(auto)!.archived_at).toBeNull();
   });
 
-  it("목표 태그: 넣기·권함(suggested)·확인·떼기, goal_id 는 느슨한 참조", () => {
-    const { p } = setup();
+  it("목표 태그: 넣기·권함(suggested)·확인·떼기, goal_id 는 goals 표의 것만(v32)", () => {
+    const { p, repo } = setup();
+    expect(() => p.create({ name: "건강", goalIds: ["g-run"], by: "otto" })).toThrow(/없는 목표/);
+    insertFakeGoal(repo.db, "g-run");
+    insertFakeGoal(repo.db, "g-sleep");
     const m = p.create({ name: "건강", goalIds: ["g-run"], by: "otto" });
     p.setGoalTag(m.id, "g-sleep", true);
     expect(p.goalTags(m.id)).toEqual([
@@ -291,6 +295,15 @@ describe("직접 만들기·저장소·목표 태그", () => {
     expect(p.goalTags(m.id)[1]).toEqual({ goalId: "g-sleep", suggested: false });
     expect(p.removeGoalTag(m.id, "g-run")).toBe(true);
     expect(p.goalTags(m.id).map((g) => g.goalId)).toEqual(["g-sleep"]);
+    expect(() => p.setGoalTag(m.id, "nope", false)).toThrow(/없는 목표/);
+    // suggestGoalTag 는 확인한 태그를 권함으로 되돌리지 않는다
+    expect(p.suggestGoalTag(m.id, "g-sleep")).toBe(false);
+    expect(p.goalTags(m.id)).toEqual([{ goalId: "g-sleep", suggested: false }]);
+    expect(p.suggestGoalTag(m.id, "g-run")).toBe(true);
+    expect(p.goalTags(m.id)).toContainEqual({ goalId: "g-run", suggested: true });
+    // 목표를 지우면 태그도 지워진다(트리거)
+    repo.db.prepare("DELETE FROM goals WHERE id = 'g-sleep'").run();
+    expect(p.goalTags(m.id).map((g) => g.goalId)).toEqual(["g-run"]);
   });
 });
 

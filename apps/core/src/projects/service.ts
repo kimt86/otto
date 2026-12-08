@@ -1,7 +1,7 @@
 // 프로젝트 1급(U20, docs/decisions.md O-11·O-19, docs/frame.md 「작업실」·「내 차례」).
 // 모모는 프로젝트를 부를 때마다 세션에서 계산했다(모모 projects.ts). OTTO 는 DB(projects·project_repos·project_goal_tags, v27)에 둔다:
 //   - 세션이 보이면(cc.session_updated) herdr 워크스페이스 또는 저장소 폴더로 프로젝트를 저절로 만든다. 같은 저장소는 같은 프로젝트.
-//   - 직접 만들기(manual)·저장소 여러 개 붙이기·목표 태그(goal_id 는 U26 전까지 느슨한 참조)·보관·되살리기(새 세션이 뜨면 되살림).
+//   - 직접 만들기(manual)·저장소 여러 개 붙이기·목표 태그(goal_id 는 goals.id — v32 U26 이 잇는다)·보관·되살리기(새 세션이 뜨면 되살림).
 //   - 요약 = 대표 저장소 상태 문서(CURRENT.md, 없으면 HANDOFF.md)의 「## 요약」 칸, 없으면 비움(OTTO 한 줄은 U42a·U42b).
 //     문서를 못 읽으면(relay 끊김 등) DB 에 남은 마지막 요약 그대로.
 //   - 보고판: 내 차례(세션 응답 필요)가 있는 프로젝트가 맨 위, 24시간 조용하면 folded, 30일 넘게 조용하면 quietOver30d 로 따로.
@@ -13,6 +13,7 @@ import { docSummaryLines } from "../cc/assist.ts";
 import type { StatusDocReply } from "../cc/hub.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { goalExists } from "../plan/ref.ts";
 import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isMyTurn, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, underPath, type ProjSession } from "./rules.ts";
 
 export type ProjectKind = "repo" | "workspace" | "manual";
@@ -348,6 +349,7 @@ export class ProjectsService {
     const repos = (o.repos ?? []).map((r) => this.normRepo(r));
     const goals = (o.goalIds ?? []).map((g) => g.trim());
     if (goals.some((g) => !g)) throw new ProjectError("목표 id 가 없습니다");
+    for (const g of goals) if (!goalExists(this.db, g)) throw new ProjectError(`없는 목표: ${g}`);
     const now = this.now();
     const moved: string[] = [];
     let id: string;
@@ -443,14 +445,29 @@ export class ProjectsService {
     return n > 0;
   }
 
-  /** 목표 태그 넣기·고치기(suggested=false 면 확인한 태그). goal_id 는 U26 전까지 확인하지 않는다 */
+  /** 목표 태그 넣기·고치기(suggested=false 면 확인한 태그). goal_id 는 goals 표의 것만(v32 — U26) */
   setGoalTag(id: string, goalId: string, suggested: boolean): void {
     this.must(id);
     const g = goalId.trim();
     if (!g) throw new ProjectError("목표 id 가 없습니다");
+    if (!goalExists(this.db, g)) throw new ProjectError(`없는 목표: ${g}`);
     this.db
       .prepare("INSERT INTO project_goal_tags (project_id, goal_id, suggested, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (project_id, goal_id) DO UPDATE SET suggested = excluded.suggested")
       .run(id, g, suggested ? 1 : 0, iso(this.now()));
+  }
+
+  /**
+   * OTTO 권함 태그(suggested=1)를 넣는다 — 이미 있는 태그(확인한 것 포함)는 건드리지 않는다(U26 권하기).
+   * 넣었으면 true. 보관한 프로젝트·없는 목표면 넣지 않는다.
+   */
+  suggestGoalTag(id: string, goalId: string): boolean {
+    const p = this.get(id);
+    if (!p || p.archived_at || !goalExists(this.db, goalId)) return false;
+    const n = Number(
+      this.db.prepare("INSERT INTO project_goal_tags (project_id, goal_id, suggested, created_at) VALUES (?, ?, 1, ?) ON CONFLICT (project_id, goal_id) DO NOTHING").run(id, goalId, iso(this.now())).changes,
+    );
+    if (n > 0) this.d.bus?.publish("projects.updated", { id, why: "goal_suggested" });
+    return n > 0;
   }
 
   removeGoalTag(id: string, goalId: string): boolean {

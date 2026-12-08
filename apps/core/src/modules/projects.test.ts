@@ -11,6 +11,7 @@ import { CC_GROUP } from "../cc/tools.ts";
 import { startCore, type RunningCore } from "../core.ts";
 import type { ProjectBoard, ProjectView } from "../projects/service.ts";
 import { PROJECTS_GROUP } from "../projects/tools.ts";
+import { insertFakeGoal } from "../plan/fake-goal.ts";
 import { MODULES } from "./index.ts";
 
 const TOKEN = "t".repeat(43);
@@ -85,6 +86,9 @@ describe("세션이 보이면 저절로(실제 relay)", () => {
 describe("/api/projects", () => {
   it("만들기·방·고치기(이름·목표 태그)·저장소 두 개 붙이기·떼기·보관·되살리기", async () => {
     const c = await start();
+    insertFakeGoal(c.ctx.repo.db, "g1");
+    insertFakeGoal(c.ctx.repo.db, "g2");
+    expect((await api(c, "/projects", { method: "POST", body: { name: "가족 여행", goalIds: ["nope"] } })).status).toBe(400);
     const res = await api(c, "/projects", { method: "POST", body: { name: "가족 여행", repos: [{ host: "mbp", path: "/p/trip" }], goalIds: ["g1"] } });
     expect(res.status).toBe(201);
     const p = (await res.json()) as ProjectView;
