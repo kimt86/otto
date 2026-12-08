@@ -140,6 +140,12 @@ function StripBand({ s, levels, act }: { s: TodayStrip; levels: LadderLevel[]; a
                 {s.candidates.items.map((c) => (
                   <li key={c.id}>{c.text}</li>
                 ))}
+                {/* 띠는 최대 20개(STRIP_CANDIDATES_MAX)만 싣고 일괄은 보인 것만 — 넘는 수를 숨기지 않는다 */}
+                {s.candidates.count > s.candidates.items.length && (
+                  <li className="today-muted" data-more={s.candidates.count - s.candidates.items.length}>
+                    외 {s.candidates.count - s.candidates.items.length}개(보인 것만 처리)
+                  </li>
+                )}
               </ul>
               <div className="today-strip__acts">
                 <Button size="sm" variant="secondary" icon="plus" data-bulk="accept" onClick={() => void act.bulk(ids, "accept")}>

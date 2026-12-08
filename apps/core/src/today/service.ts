@@ -1,10 +1,11 @@
 // 오늘 탭 한 장(U35a — 모모 today.ts·glance.ts 를 OTTO 오늘 화면으로 다시 짬, docs/frame.md 「오늘 — 정함」).
 // GET /api/today 가 이것 하나를 돌려준다. 위에서부터 화면 차례 그대로:
 //   1 띠(strip)   — 정리 시각 전이면 아침 브리핑, 뒤면 저녁 정리(U31 BriefingService.preview — 모델 안 부름).
-//                  저녁 정리의 남은 후보·기록 빈 곳은 띠를 받아 둔 사이에도 바뀌므로 부를 때마다 새로 읽어 덮는다.
+//                  아침 제안의 누른 표시(todoId)와 저녁 정리의 남은 후보·기록 빈 곳은 띠를 받아 둔 사이에도 바뀌므로
+//                  부를 때마다 새로 읽어 덮는다(제안을 누른 직후 받아 둔 옛 띠가 「안 누름」으로 덮지 않게).
 //   2 사다리(ladder) — 연·월·주 한 줄씩(목표 수·닿은 수 + 펼치면 목표), 오늘 할 일 펼친 목록(프로젝트 이름), 후보 수.
 //   3 보고판(board) — 프로젝트(내 차례 먼저 → 최근 활동, 24시간 조용하면 folded), 프로젝트마다 회의록 수·하는 중 맡긴 일 수,
-//                    세션 안 묶인 맡긴 일·확인 카드는 「그 밖」 한 줄(others).
+//                    세션 안 묶인 맡긴 일·확인 카드(프로젝트 없는 세션의 카드 포함)는 「그 밖」 한 줄(others).
 //   4 오늘 일정(events) — Google 캘린더 오늘 것(취소·거절 빼고 시작 순, 끝남·하는 중 표시).
 // 느린 칸(띠 — 캘린더를 부를 수 있음, 보고판 — 상태 문서를 읽음, 일정 — Google)은 Slot(받아 둔 값 먼저)으로 감싼다.
 // 칸마다 따로: 하나가 실패하거나 늦어도 나머지는 바로 준다(그 칸은 null + errors 에 까닭).
@@ -113,7 +114,7 @@ export interface BoardProject {
 export interface BoardOthers {
   /** 프로젝트에 안 묶인 맡긴 일(24시간 안에 바뀐 것 + 하는 중) */
   aside: { total: number; running: number; failed: number; latest: string | null };
-  /** 세션에 안 묶인 기다리는 확인 카드(OTTO 쓰기·신뢰 질문 등) */
+  /** 보고판 세션 줄로 안 보이는 기다리는 확인 카드(OTTO 쓰기·신뢰 질문, 프로젝트 없는 세션의 카드) */
   approvals: { count: number; latest: string | null };
 }
 
@@ -159,7 +160,8 @@ export interface TodayDeps {
   now: () => number;
   /** 리듬 시각(kv) — 띠가 아침인지 저녁인지 */
   repo: Pick<Repo, "getKv">;
-  briefings: () => { preview(kind: BriefingKind, day: string): Promise<Briefing> } | undefined;
+  /** get(id) 는 아침 제안의 누른 표시(todoId)를 부를 때마다 새로 읽는 데 쓴다(DB 한 줄) */
+  briefings: () => { preview(kind: BriefingKind, day: string): Promise<Briefing>; get?(id: number): Briefing | null } | undefined;
   plan: () => { overview(date?: string): { levels: Record<Level, { period: Period; goals: Goal[] }> } } | undefined;
   todos: () => { listToday(o?: { date?: string }): Todo[] } | undefined;
   candidates: () => { pendingCount(): number; list(o?: { status?: "pending"; limit?: number }): { id: number; kind: string; text: string }[] } | undefined;
@@ -348,7 +350,7 @@ export class TodayService {
       body: b.body,
       by: b.by,
       final: b.final,
-      suggestions: b.kind === "morning" ? b.suggestions : [],
+      suggestions: b.kind === "morning" ? this.freshSuggestions(b) : [],
       reached: [],
       notReached: [],
       candidates: { count: 0, items: [] },
@@ -374,6 +376,17 @@ export class TodayService {
     return out;
   }
 
+  /** 아침 제안을 DB 에서 새로(누른 제안의 todoId). 못 읽으면 받아 둔 값 */
+  private freshSuggestions(b: Briefing): Suggestion[] {
+    try {
+      const svc = this.d.briefings();
+      const now = svc?.get?.(b.id);
+      return now && now.kind === b.kind && now.date === b.date ? now.suggestions : b.suggestions;
+    } catch {
+      return b.suggestions;
+    }
+  }
+
   private ladder(day: string): TodayLadder {
     const plan = this.d.plan();
     const todos = this.d.todos();
@@ -394,7 +407,15 @@ export class TodayService {
     };
   }
 
-  private others(now: number): BoardOthers | null {
+  /** 「그 밖」: 프로젝트 없는 맡긴 일 + 보고판 세션 줄로 안 보이는 기다리는 확인 카드.
+   *  세션 카드라도 그 세션이 어느 프로젝트에도 없으면(프로젝트 없는 폴더) 보고판에 안 보이므로 여기서 센다. */
+  private others(now: number, projects: BoardProject[]): BoardOthers | null {
+    const shown = new Set(projects.flatMap((p) => p.sessions.map((s) => `${s.host}\u0000${s.sessionId}`)));
+    const onBoard = (a: Approval) => {
+      if (!sessionBound(a)) return false;
+      const p = a.payload as { host: string; sessionId: string };
+      return shown.has(`${p.host}\u0000${p.sessionId}`);
+    };
     let aside: BoardOthers["aside"] = { total: 0, running: 0, failed: 0, latest: null };
     try {
       const a = this.d.asideOthers?.(new Date(now - OTHERS_WINDOW_MS).toISOString());
@@ -404,7 +425,7 @@ export class TodayService {
     }
     let approvals: BoardOthers["approvals"] = { count: 0, latest: null };
     try {
-      const loose = (this.d.approvals?.() ?? []).filter((a) => a.status === "pending" && !sessionBound(a));
+      const loose = (this.d.approvals?.() ?? []).filter((a) => a.status === "pending" && !onBoard(a));
       approvals = { count: loose.length, latest: loose[0]?.summary ?? null };
     } catch {
       /* 그 칸만 비움 */
@@ -431,7 +452,10 @@ export class TodayService {
     }
 
     let boardView: TodayBoard | null = null;
-    if (board.value) boardView = { projects: boardOf(board.value, this.d), others: this.others(t) };
+    if (board.value) {
+      const projects = boardOf(board.value, this.d);
+      boardView = { projects, others: this.others(t, projects) };
+    }
     else errors.board = board.error ?? "보고판을 아직 못 받았습니다";
 
     let eventsView: TodayEvent[] | null = null;

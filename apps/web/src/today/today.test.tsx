@@ -98,6 +98,7 @@ function view(o: Partial<TodayView> & { candidates?: number } = {}): TodayView {
       { title: "팀 회의", start: "2026-12-08T01:00:00.000Z", end: "2026-12-08T02:00:00.000Z", allDay: false, now: true, ended: false },
       { title: "가족 생일", start: "2026-12-08", end: "2026-12-09", allDay: true, now: true, ended: false },
     ],
+    g2: null,
     errors: {},
     ...rest,
   };
@@ -264,6 +265,14 @@ describe("띠", () => {
     expect(s).toMatch(/href="#\/records\/diary" data-gap="diary"/);
     expect(parseHash("#/records/diary").route).toEqual(expect.objectContaining({ view: "tab", tab: "records", path: ["diary"] }));
     expect(s).not.toContain("data-review=");
+  });
+
+  it("남은 후보가 띠에 실린 것보다 많으면 「외 N개」를 보인다(일괄은 보인 것만)", () => {
+    const base = evening();
+    expect(part(html(view({ strip: base })), "strip")).not.toContain("data-more=");
+    const many = part(html(view({ strip: { ...base, candidates: { count: 25, items: base.candidates.items } } })), "strip");
+    expect(many).toContain(`data-more="${25 - base.candidates.items.length}"`);
+    expect(many).toContain(`외 ${25 - base.candidates.items.length}개`);
   });
 
   it("「모두 넣기」·「모두 버리기」는 후보 일괄 API 를 부르고 띠·사다리 후보 수를 바로 고친다", async () => {

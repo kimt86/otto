@@ -75,6 +75,22 @@ describe("GET /api/today", () => {
     expect(v.strip!.candidates.items.map((c) => c.text)).toEqual(["가짜 후보"]);
   });
 
+  it("아침 제안을 누른 직후 GET /api/today 의 그 제안 todoId 가 채워져 있다(받아 둔 띠가 덮지 않음)", async () => {
+    const t = await make("2026-12-08T09:00:00");
+    t.today.setEvents(async () => EVENTS);
+    expect((await t.call("POST", "/plan/goals", { text: "운동 4번", level: "week" })).status).toBe(201); // 규칙 제안의 재료
+    const before = (await t.call("GET", "/today")).body as TodayView;
+    const s = before.strip!.suggestions[0];
+    expect(s).toBeDefined();
+    expect(s!.todoId).toBeNull();
+    const r = await t.call("POST", `/briefings/${before.strip!.id}/suggestions/${s!.key}/accept`);
+    expect(r.status).toBe(200);
+    t.advance(1000);
+    const after = (await t.call("GET", "/today")).body as TodayView;
+    expect(after.strip!.suggestions.find((x) => x.key === s!.key)!.todoId).toBe(r.body.todo.id);
+    expect(after.ladder!.todos.map((x) => x.id)).toContain(r.body.todo.id);
+  });
+
   it("Google 이 느려도 /api/today 는 받아 둔 값을 바로 준다", async () => {
     const t = await make("2026-12-08T09:00:00");
     let slow = false;

@@ -3,7 +3,7 @@
 //   POST /api/briefings/:id/suggestions/:key/accept         아침 제안 하나 → 오늘 할 일(source=briefing, U31)
 //   POST /api/candidates/bulk {ids, action: accept|drop}    저녁 정리 남은 후보 모두 넣기·버리기(U31)
 // 모양은 core today/service.ts 와 같게 둔다(바꾸면 둘 다).
-import { call } from "../api.ts";
+import { call, type Today } from "../api.ts";
 
 export type BriefingKind = "morning" | "evening";
 
@@ -122,6 +122,8 @@ export interface TodayView {
   ladder: TodayLadder | null;
   board: TodayBoard | null;
   events: TodayEvent[] | null;
+  /** 안경 상태 한 줄(core G2Brief). 오늘 화면은 안 그리고 들은 것 탭이 api.ts Today 계약으로 읽는다 — 형만 core 와 맞춤 */
+  g2: Today["g2"];
   errors: Partial<Record<TodayPart, string>>;
 }
 

@@ -197,6 +197,30 @@ describe("오늘 한 장 — 칸 모양", () => {
     expect(none.board!.others).toBeNull();
   });
 
+  it("「그 밖」: 프로젝트 없는 세션(보고판에 줄이 없는 세션)의 카드는 「그 밖」에 센다", async () => {
+    const t = await setup({
+      asideOthers: () => ({ total: 0, running: 0, failed: 0, latest: null }),
+      approvals: () => [approval("a1", "cc", { host: "mbp", sessionId: "s-1" }, "보고판 세션 카드"), approval("a3", "cc", { host: "mbp", sessionId: "s-loose" }, "프로젝트 없는 세션 카드")],
+    }).svc.get();
+    expect(t.board!.others!.approvals).toEqual({ count: 1, latest: "프로젝트 없는 세션 카드" });
+  });
+
+  it("띠: 아침 제안의 누른 표시(todoId)는 받아 둔 띠가 아니라 지금 브리핑 값", async () => {
+    let accepted: number | null = null;
+    const { svc } = setup({
+      briefings: () => ({
+        preview: async (kind) => briefing(kind),
+        get: (id) => {
+          const b = briefing("morning");
+          return { ...b, id, suggestions: b.suggestions.map((x) => ({ ...x, todoId: accepted })) };
+        },
+      }),
+    });
+    expect((await svc.get()).strip!.suggestions[0]!.todoId).toBeNull();
+    accepted = 5; // 그 사이 누름 — 띠 Slot(30초)은 아직 옛 값
+    expect((await svc.get()).strip!.suggestions[0]!.todoId).toBe(5);
+  });
+
   it("오늘 일정: 오늘에 걸친 것만 시작 순, 취소·어제·내일 빼고, 끝남·하는 중 표시", () => {
     expect(todayEvents(EVENTS, NOW).map((e) => [e.title, e.ended, e.now])).toEqual([
       ["오늘 종일", false, true],

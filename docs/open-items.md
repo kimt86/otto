@@ -824,13 +824,15 @@
 - /api/today 모양 · `{now, date, weekday, strip, ladder, board, events, g2, errors}` · 칸마다 따로 실패(null + errors 까닭, 늘 200). g2 는 들은 것 탭 「지금 듣는 중」 링크(api.ts 모모 Today.g2 계약)가 읽어서 모모 g2Brief 를 그대로 둠.
 - Slot(받아 둔 값 먼저) 칸 · 띠 30초(STRIP_TTL_MS — 미리 보기 자체는 U31 이 2분), 보고판 10초(BOARD_TTL_MS — 상태 문서 읽기 4초 제한이 있어서), 일정 5분·실패 1분(모모와 같음), 처음 기다림 3초(timeoutMs). 사다리(DB 만)는 캐시 없이 늘 새로.
 - 띠 차례 · 그날 정리 시각(rhythm kv) 전이면 아침 브리핑, 뒤면 저녁 정리(U30 /api/today/strip 의 phase 와 같은 기준). 저녁 정리의 남은 후보·기록 빈 곳은 받아 둔 브리핑 재료 대신 부를 때마다 후보함·RecordStore.gaps 에서 새로 읽음 · 일괄 넣기 뒤 2분 미리 보기가 옛 후보를 보이지 않게.
+- 아침 제안의 누른 표시 · 띠 Slot(30초)은 브리핑을 받아 두지만 제안 목록(suggestions·todoId)은 부를 때마다 BriefingService.get(id)(DB 한 줄)로 새로 읽어 덮는다 · 누른 직후 웹 reload 가 받아 둔 옛 띠(todoId null)로 단추를 「더하기」로 되돌리던 것(advisor 고칠 점 1, 모듈 시험으로 재현·고정). 정한 시각에 확정본(final)이 나온 직후 최대 30초 + 한 번 옛 미리 보기 본문이 보이는 것은 받아들임.
+- 웹 TodayView 의 g2 · core 와 형을 맞춰 둠(api.ts Today["g2"] 를 씀). 오늘 화면은 그리지 않고 들은 것 탭이 api.ts 계약으로 읽는다.
 - 아침 제안 누르기 · 「todos 만들기 API」는 POST /api/briefings/:id/suggestions/:key/accept(U31 — 안에서 todos.create source=briefing·source_ref briefing:<id>:<key>) · POST /api/todos 를 바로 부르면 브리핑의 todoId 가 안 채워지고 두 번 눌렀을 때 막는 열쇠가 다름.
-- 후보 일괄 · 띠의 「모두 넣기」·「모두 버리기」는 띠에 보인 후보(최대 20, STRIP_CANDIDATES_MAX) 번호로 POST /api/candidates/bulk. 처리된 것만 띠에서 빼고 남은 수(pending)를 띠·사다리에 바로 반영, 그다음 다시 받기.
+- 후보 일괄 · 띠의 「모두 넣기」·「모두 버리기」는 띠에 보인 후보(최대 20, STRIP_CANDIDATES_MAX) 번호로 POST /api/candidates/bulk. 처리된 것만 띠에서 빼고 남은 수(pending)를 띠·사다리에 바로 반영, 그다음 다시 받기. 후보가 20개를 넘으면 목록 끝에 「외 N개(보인 것만 처리)」 줄(data-more)을 보여 「모두」가 띠에 보인 것만임을 숨기지 않는다 · 전부를 한 번에 다루는 것은 U35b 후보함 펼침에서.
 - 사다리 한 줄 · 「올해 · 목표 2, 1 닿음」(목표 없으면 「목표 없음」). 닿음 = 상태 done 또는 셀 수 있으면 achieved, 체크면 done. 펼치면 목표마다 진척 글(「1/4」·「끝냄」·「체크 전」).
 - 후보 줄 · 오늘 할 일 목록 바로 아래 「후보 N」(0 이면 없음). 이번 단위는 누를 수 없는 줄 — 후보함 펼침은 U35b.
 - 보고판 · core ProjectsService.list() 의 차례(내 차례 많은 순 → 최근 활동)를 쓰고 웹이 내 차례 있는 것을 한 번 더 맨 위로. 30일 넘게 조용한 프로젝트(quietOver30d)는 오늘 보고판에 안 보임. 접힘(folded, 24시간 조용)은 머리 한 줄, 누르면 펼침(펼친 것을 누르면 접음). 프로젝트 줄 오른쪽 작은 화살표는 프로젝트 방(#/workshop/projects/<id>).
 - 회의록 표시 · 프로젝트 줄 메타 「회의록 N」(MeetingWatcher.projectNotes 수 — 회의로 알아챈 것과 정리 묶음 모두), 회의 중이면 「회의록 N, 회의 중」. 하는 중 맡긴 일은 「맡긴 일 N」.
-- 「그 밖」 · 프로젝트 없는 맡긴 일(24시간 안에 바뀐 것 + 하는 중, othersLine) + 세션에 안 묶인 기다리는 확인 카드(source 가 cc 가 아니거나 payload 에 host·sessionId 가 없는 것 — OTTO 쓰기 카드·신뢰 질문). 세션 권한·질문 카드는 그 세션 줄이 「내 차례」라 뺌. 누르면 확인 카드가 있으면 승인함, 없으면 맡긴 일.
+- 「그 밖」 · 프로젝트 없는 맡긴 일(24시간 안에 바뀐 것 + 하는 중, othersLine) + 보고판 세션 줄로 안 보이는 기다리는 확인 카드(source 가 cc 가 아니거나 payload 에 host·sessionId 가 없는 것 — OTTO 쓰기 카드·신뢰 질문, 그리고 세션 카드라도 그 세션이 어느 프로젝트 세션 줄에도 없는 것 — 프로젝트 없는 폴더의 세션). 보고판 세션 줄에 있는 세션 권한·질문 카드는 그 줄이 「내 차례」라 뺌 · 프로젝트 없는 세션의 내 차례가 오늘 어디에도 안 보이는 일이 없게(advisor 고칠 점 3). 누르면 확인 카드가 있으면 승인함, 없으면 맡긴 일.
 - 돌아보기 주소 · `#/plan/review/<week|month>/<기간 시작일>`(U32 저녁 정리 review.draft 주소와 같은 꼴, 시작일은 사다리 기간). 사다리를 못 읽었으면 시작일 없이. 화면은 U36b.
 - 기록 빈 곳 줄 · `#/records/<앱>` 「일기 기록이 비었어요」.
 - 오늘 일정 · 그날(한국) 0시~다음 날 0시에 걸친 일정 모두(지난 것은 흐리게, 하는 중은 시각 강조), 거르기는 calendar-pick(취소·내가 거절 뺌), 시작 순.
