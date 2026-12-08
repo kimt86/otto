@@ -1,5 +1,5 @@
 // G2 화면 → 대화 칸 아래 「받아쓴 원문」 #/heard/talks/raw(예전 설정 → G2 → 대화): 상시 청취로 받아쓴 문장을 대화(120초 조용하면 끊김)로 묶어 날짜별로 보여 준다(core g2/conversations.ts, 상시 청취 ③).
-// 모모가 남길지 버릴지 판단한다(④, 지우지 않고 표시만). 사용자이 "남길 것/버릴 것"을 고르면 판단과 비교해 위에 어긋난 수를 보인다 —
+// 모모가 남길지 버릴지 판단한다(④, 지우지 않고 표시만). 사용자가 "남길 것/버릴 것"을 고르면 판단과 비교해 위에 어긋난 수를 보인다 —
 // "남길 걸 버림"이 0 이어야 한다(Omi 검증 방식). 펼치면 문장마다 시각·말한 사람. 사람 번호는 Soniox 연결마다 새로 매겨져서(조용해 연결이 닫혔다 열리면) 같은 번호라도 다른 사람일 수 있다.
 import { useCallback, useEffect, useState } from "react";
 import { api, AuthError, type ListenConversation, type ListenSegment } from "./api.ts";

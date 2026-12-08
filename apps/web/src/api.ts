@@ -542,7 +542,7 @@ export interface Today {
 /**
  * 들은 대화 카드(research/2026-10-24-대화기록/계획.md 「1단계 계약」 — 이름·모양 그대로, 바꾸지 않는다).
  * GET /api/talks/cards?state=open|done&limit=N · GET /api/talks/cards/:groupId · POST …/send · …/dismiss · …/undismiss.
- * groupId = 대화 묶음 첫 대화 번호(대화 정리 #/g2/talks/<번호> 와 같은 번호). 옛 core 는 404.
+ * groupId = 대화 묶음 첫 대화 번호(대화 정리 #/heard/talks/<번호> 와 같은 번호). 옛 core 는 404.
  */
 export type TalkKind = "meeting" | "errand" | "call" | "work" | "family" | "other";
 export type SendTarget = "tasks" | "calendar" | "nanalog" | "minutes";

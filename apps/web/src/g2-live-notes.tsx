@@ -1,4 +1,4 @@
-// 실시간 회의록·대화록 칸(2026-11-16 사용자 「실시간으로 회의록이나 대화록을 바로바로 작성해서 확인할 수 있게」) — #/g2/live 자막 칸 자리에 「자막 | 회의록」으로 바꿔 본다.
+// 실시간 회의록·대화록 칸(2026-11-16 사용자 「실시간으로 회의록이나 대화록을 바로바로 작성해서 확인할 수 있게」) — #/heard/live 자막 칸 자리에 「자막 | 회의록」으로 바꿔 본다.
 // 기록은 core 가 30초쯤마다 바뀐 것을 합쳐 보낸다(g2/live-notes.ts → live 이벤트 notes). 여기는 그리기와 「복사」(마크다운)만.
 import { useState } from "react";
 import { notesMarkdown, notesName, type LiveNotes } from "./g2-live.ts";

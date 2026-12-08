@@ -53,6 +53,7 @@ import { Skeleton } from "./ui/notice.tsx";
 import { Sheet } from "./ui/sheet.tsx";
 import { toast } from "./ui/toast.tsx";
 import { Dictate } from "./dictate-button.tsx";
+import "./talks.css";
 
 /** 기록 화면이 한 번에 받는 카드 수(처리 상태마다) */
 const RECORD_LIMIT = 100;
@@ -206,7 +207,7 @@ export function TalkOpenCard({ card, now, onCard, onError, onCollapse }: { card:
         )}
 
         {card.todos.length > 0 && (
-          <Grp icon="check" title="할 일" note="사용자 것만">
+          <Grp icon="check" title="할 일" note="내 것만">
             <ul className="tk-items">
               {card.todos.map((x) => (
                 <ItemRow key={x.key} x={x} group="todos" {...rowProps} onEdit={() => edit(x, "todos")} />

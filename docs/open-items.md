@@ -446,6 +446,11 @@
 - App 과 이벤트 · 모모 App 의 talkKey·refreshKey 상태를 HeardScreen 안으로 옮기고, App 은 core 이벤트(talk.card_updated·g2.*)를 window `otto:heard` 로 알리기만 한다(heard-screen.tsx heardEvent) · App 이 들은 것 상태를 안 갖고, 이 화면이 열려 있을 때만 다시 읽는다.
 - 사용자에게 보이는 「모모」 글 · 안경 연결·위치·힌트 안내 문구의 「모모」를 「OTTO」로 바꿨다. 「모모 회의록」 Google 폴더 이름과 talks-view 의 「나날로그가 열릴 때 「모모에서 온 후보」」 안내는 그대로(나날로그 후보함 개편은 U44 에서 문구까지 정리).
 - cc-screen/test-fixtures.ts · live-toasts 시험이 쓰는 세션 만들기를 모모 그대로 복사(U40 이 같은 파일을 들여오면 내용이 같아 합쳐진다).
+- (고침) 화면 css · talks.css·talks-day.css 를 모모는 main.tsx 에서 import 했는데 복사 때 빠졌다 → talks-day.tsx 가 talks.css·talks-day.css 를(모모 순서 그대로), talks-view.tsx 가 talks.css 를 import · 화면이 자기 css 를 들고 다니게(main.tsx 에 두지 않음 — U16 줄). build.test 가 묶음 css 에 .tkl-glass·.tkl-more__btn·.tk-item__guess·.tks-all·.glv-head·.hsec 이 있는지 본다.
+- (고침) 사용자 이름 · 시험 자료는 가짜 이름(「랙 정리는 길동」), 화면 글 「(이름) 것만」→「내 것만」, 주석 속 「(이름) …」 인용은 「사용자」로(U04·U16 과 같은 기준: 옮긴 파일의 주석·시험 이름·자료에 실제 이름을 두지 않는다. 남의 단위 파일은 그 단위가). 목소리 칸 기본 이름 BASE_NAMES 는 ["나", "모름"] · core g2/voices.ts 는 본인 이름을 정하지 않고 붙인 글을 labels.json 에 그대로 둔다 — talk-insights 프롬프트의 안경 주인("나")과 같은 말로. 이어받은 모모 labels.json 의 본인 이름은 data.names 로 그대로 보이고, 고르면 바뀐다(코드는 건드리지 않음).
+- (고침) 옛 주소 · talks-day 의 기기 링크를 `${HEARD_HASH}/device` 로, g2-*·g2-live.css·api.ts 머리 주석의 #/g2/… 를 #/heard/… 로 · legacyG2Hash 는 core 알림·북마크용으로만 남는다.
+- (열림 → U44) 대화 목록 API 없음 · 첫 화면·모든 대화·날 화면이 부르는 /api/talks/days·/api/talks/day/<날짜>·/api/talks/cards(/:id) 가 OTTO core 에 없다(U14 줄 199: 모모 api/talks 는 talk-cards 에 묶여 옮기지 않음, U27 은 /talks/:id/candidates·project 만). 첫 화면은 U44(첫 화면 개편 — 오늘 대화 목록)가 core 목록 API 와 함께 다시 짤 때까지 하루 대화 줄 자료가 없다. 그동안의 동작(정함) · 빈 안내를 따로 두지 않고 모모의 옛 core 물러남을 그대로 쓴다: days 404 → dayGate → 모든 대화(TalkRecord) → cards 404 → talkGate → 대화 정리 목록(insights-view TalksList, /api/insights/talks — U14 core 에 있음), 대화 상세도 cards/:id 404 → /api/insights/talks/:id · 오류 화면이 아니라 받아쓴 대화 정리가 보이고, 게이트가 404 를 기억해 다시 부르지 않는다. 안 칸(hints·sounds·voices·device·live)은 core 경로가 있다.
+- (열림 → U41) 화면 안 토스트 · live-toasts.ts(sessionToast·approvalToast)와 시험은 옮겼지만 부르는 곳이 아직 없다(모모는 App 이 SSE 의 세션·승인 이벤트에서 부름). 세션 화면을 조립하는 U41 이 App 이벤트 처리(session.*·approval.created)에 붙이고 href 를 작업실 주소로 맞춘다.
 
 ## U47(2026-12-08) — Google 시트·문서 → OTTO 기록 가져오기
 

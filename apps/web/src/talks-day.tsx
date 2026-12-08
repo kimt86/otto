@@ -37,6 +37,9 @@ import { Skeleton } from "./ui/notice.tsx";
 import { Sheet } from "./ui/sheet.tsx";
 import { LiveNowLink } from "./g2-live-link.tsx";
 import "./heard-home.css";
+// 모모 main.tsx 순서 그대로 talks.css 다음 talks-day.css(하루 화면도 .tk… 규칙을 쓰고 talks-day.css 가 일부를 덮는다)
+import "./talks.css";
+import "./talks-day.css";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** 날짜 목록이 받는 날 수(보관 30일) */
@@ -357,7 +360,7 @@ export function TalkDayView({
       <div className="sp tkl-page">
         <div className="home__col">
           <p className="home__date">
-            <a className="tkl-glass" href="#/g2/device" title="기기 — 안경 연결·배터리·실시간 자막">
+            <a className="tkl-glass" href={`${HEARD_HASH}/device`} title="기기 — 안경 연결·배터리·실시간 자막">
               <i className={`home__g2dot${g2 && g2.state !== "off" ? " home__g2dot--on" : ""}`} aria-hidden="true" />
               {glassesLine(g2)}
             </a>

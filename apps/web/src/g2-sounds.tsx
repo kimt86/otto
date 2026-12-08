@@ -1,4 +1,4 @@
-// G2 화면 → 소리·장소 칸 #/g2/sounds(예전 설정 → G2 → 소리 흐름, 소리 상황 1단계, core g2/sound.ts): 글라스 소리를 1분마다 분류한 것을 날짜별로 이어진 토막으로 보인다.
+// G2 화면 → 소리·장소 칸 #/heard/sounds(예전 설정 → G2 → 소리 흐름, 소리 상황 1단계, core g2/sound.ts): 글라스 소리를 1분마다 분류한 것을 날짜별로 이어진 토막으로 보인다.
 // 잡음·조용함과 1분짜리 토막은 기본으로 숨긴다(「모두 보기」). 받아 쓴 글은 없고 소리 종류만.
 import { useCallback, useEffect, useState } from "react";
 import { api, AuthError, type G2PlaceDay, type G2SoundDay } from "./api.ts";

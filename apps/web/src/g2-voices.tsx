@@ -1,11 +1,11 @@
-// G2 화면 → 목소리 칸 #/g2/voices(2026-10-30 사용자 「목소리 학습 전용 페이지 — 구분되는 목소리 샘플들 보여 주면 거기에 내가 답 줄게」, core g2/voices.ts):
+// G2 화면 → 목소리 칸 #/heard/voices(2026-10-30 사용자 「목소리 학습 전용 페이지 — 구분되는 목소리 샘플들 보여 주면 거기에 내가 답 줄게」, core g2/voices.ts):
 // 모델이 비슷하다고 묶은 목소리 무리마다 샘플 몇 개를 들려주고, 누구 목소리인지 이름을 붙인다(바로 저장). 무리 이름표로 무리 전체에 한 번에 붙일 수도 있다.
 // 무리는 모델이 묶은 것이라 한 무리에 여러 사람이 섞일 수 있다 — 샘플마다 따로 고칠 수 있다.
 import { useCallback, useEffect, useState } from "react";
 import { api, AuthError, type G2VoiceSample, type G2Voices as Voices } from "./api.ts";
 
-/** 늘 먼저 보이는 이름 */
-const BASE_NAMES = ["사용자", "모름"];
+/** 늘 먼저 보이는 이름 — 본인 목소리는 「나」(core g2/voices.ts 는 이름을 정하지 않고 붙인 글을 그대로 둔다. talk-insights 의 안경 주인("나")과 같은 말). 실제 이름을 코드에 두지 않는다 */
+export const BASE_NAMES = ["나", "모름"];
 const when = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(5, 16).replace("T", " ");
 export const groupLabel = (g: string, n: number) => (g === "check" ? "확인 — 다른 대화에서 고른 조각" : g === "etc" ? "작은 무리·안 묶인 것" : `무리 ${g.slice(1)}, 조각 ${n}개`);
 /** 확인 칸(V6, 2026-11-05 research/2026-10-30-목소리-구별/기준.md): 모델 짐작을 숨기고 하나씩 고른다 — 「이 무리 모두」 없음 */

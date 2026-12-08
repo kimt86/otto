@@ -19,7 +19,7 @@ const meeting: TalkCard = {
   summary: "다음 달 4일 새 장비가 들어온다.",
   record: [
     { label: "주제", value: "새 서버 장비 반입" },
-    { label: "정한 것", value: ["랙 정리는 사용자", "계정 목록은 이 선임"] },
+    { label: "정한 것", value: ["랙 정리는 길동", "계정 목록은 이 선임"] },
   ],
   todos: [item("t0", { title: "랙 두 칸 비우기", due: "2026-11-03" }), item("t1", { title: "반입 신청서", due: "2026-10-28" })],
   events: [item("e0", { title: "장비 반입", due: "2026-11-04", time: "10:00", estimated: true, refs: [5] })],
@@ -41,7 +41,7 @@ describe("편 카드", () => {
     expect(t).toContain("10:00–10:48, 48분");
     expect(t).toContain("주간 회의 — 새 장비 반입");
     expect(h).toContain("<dt>정한 것</dt>");
-    expect(h).toMatch(/<li>랙 정리는 사용자<\/li>/);
+    expect(h).toMatch(/<li>랙 정리는 길동<\/li>/);
   });
   it("무리 아래 보내기 단추(고른 수), 상대 것은 단추 없음, 회의록 저장, 근거 문장, 치우기", () => {
     expect(t).toContain("할 일에 넣기 2개");
