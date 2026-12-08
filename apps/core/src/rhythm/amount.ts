@@ -7,11 +7,14 @@ export interface AmountKind {
   sum: boolean;
   /** 합 목표의 단위(km·시간·원). 횟수 목표는 "" */
   unit: string;
+  /** 세는 말 — 합 목표면 unit 과 같고, 횟수 목표면 번·편·권·건·개(SOURCES 한 곳). 완료 체크는 "" */
+  word: string;
 }
 
 export function amountKind(m: Measure): AmountKind {
-  if (isCheck(m) || m.agg !== "sum") return { sum: false, unit: "" };
-  return { sum: true, unit: SOURCES[m.source].unit(m) };
+  if (isCheck(m)) return { sum: false, unit: "", word: "" };
+  const word = SOURCES[m.source].unit(m);
+  return m.agg === "sum" ? { sum: true, unit: word, word } : { sum: false, unit: "", word };
 }
 
 /** 소수 한 자리로 반올림(0.1+0.2 꼴 꼬리 제거). 원은 정수·천 단위 쉼표 */
@@ -23,6 +26,7 @@ export function fmtAmount(n: number, unit: string): string {
 /** 숫자+단위(단위가 없으면 숫자만) */
 export const withUnit = (n: number, unit: string) => `${fmtAmount(n, unit)}${unit}`;
 
-/** 「km」는 받침 없는 소리(킬로미터) — 는·로, 나머지(시간·원)는 은·으로 */
-export const topicParticle = (unit: string) => (unit === "km" ? "는" : "은");
-export const toParticle = (unit: string) => (unit === "km" ? "로" : "으로");
+/** 받침 없는 소리의 단위(km=킬로미터, 개) — 는·로, 나머지(시간·원·번·편·권·건)는 은·으로 */
+const OPEN_UNITS = ["km", "개"];
+export const topicParticle = (unit: string) => (OPEN_UNITS.includes(unit) ? "는" : "은");
+export const toParticle = (unit: string) => (OPEN_UNITS.includes(unit) ? "로" : "으로");

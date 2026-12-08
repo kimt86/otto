@@ -6,6 +6,7 @@
 //  - 「알게 된 것」 누르기 → memory_facts 한 줄(source_type plan_review, source_id <리뷰 id>:<열쇠>) — 두 번 눌러도 하나.
 //  - 저장: plan_reviews (level, period_start) 한 줄. 초안은 draft 인 동안 열 때마다 다시 만든다(고른 것·저장한 것은 decisions_json 에 남음).
 import { amountKind, topicParticle, toParticle, withUnit } from "./amount.ts";
+import { topicMark } from "../g2/schedule.ts";
 import { createHash } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
 import { addDays, KST_MS } from "../notify/policy.ts";
@@ -167,12 +168,12 @@ export function recommendFor(g: Goal): Pick<MissedGoal, "recommend" | "why" | "s
   const current = p.current ?? 0;
   const shrinkTo = target >= 2 ? Math.max(1, Math.min(target - 1, Math.max(current, Math.ceil(target * 0.75)))) : null;
   const choices: Choice[] = shrinkTo !== null ? ["carry", "shrink", "drop"] : ["carry", "drop"];
-  const { unit } = amountKind(g.measure);
+  const { word: unit } = amountKind(g.measure);
   const ratio = p.current === null ? null : current / target;
   if (ratio === null) return { recommend: "carry", why: "셀 수 없었어요 — 그대로 이어가요.", shrinkTo, choices };
   if (ratio >= 0.75) return { recommend: "carry", why: `${p.text} — 거의 닿았어요. 그대로 이어가요.`, shrinkTo, choices };
   if (ratio < 0.25 && g.source) return { recommend: "drop", why: `${p.text} — 이어 온 목표인데 또 거의 못 했어요. 내려놓고 다른 것에 힘을 써요.`, shrinkTo, choices };
-  if (shrinkTo !== null) return { recommend: "shrink", why: `${p.text} — ${unit ? `${withUnit(target, unit)}${topicParticle(unit)}` : `${target}은`} 버거웠어요. ${unit ? `${withUnit(shrinkTo, unit)}${toParticle(unit)}` : `${shrinkTo}로`} 줄여 이어가요.`, shrinkTo, choices };
+  if (shrinkTo !== null) return { recommend: "shrink", why: `${p.text} — ${withUnit(target, unit)}${topicParticle(unit)} 버거웠어요. ${withUnit(shrinkTo, unit)}${toParticle(unit)} 줄여 이어가요.`, shrinkTo, choices };
   return { recommend: ratio < 0.25 ? "drop" : "carry", why: `${p.text}.`, shrinkTo, choices };
 }
 
@@ -224,7 +225,7 @@ export class ReviewService {
         text: g.text,
         progress: p.kind === "check" ? (p.done ? "끝냄" : "체크 전") : p.text,
         measurable: p.kind === "count",
-        unit: amountKind(g.measure).unit,
+        unit: amountKind(g.measure).word,
         current: p.kind === "count" ? p.current : null,
         target: p.kind === "count" ? p.target : null,
         ...recommendFor(g),
@@ -326,7 +327,7 @@ export class ReviewService {
       if (top.length === 1) out.push(`할 일을 가장 많이 끝낸 요일은 ${WEEKDAY[top[0]!]}요일이에요(${PERIOD_WORD[level]} ${max}개).`);
     }
     const slow = missed.find((m) => m.measurable && m.current !== null && m.target !== null && m.current > 0 && m.current < m.target);
-    if (slow) out.push(`「${slow.text}」는 ${PERIOD_WORD[level]} ${withUnit(slow.current!, slow.unit)}에 그쳤어요 — 지금 속도는 ${withUnit(slow.current!, slow.unit)} 안팎이에요.`);
+    if (slow) out.push(`「${slow.text}」${topicMark(slow.text)} ${PERIOD_WORD[level]} ${withUnit(slow.current!, slow.unit)}에 그쳤어요 — 지금 속도는 ${withUnit(slow.current!, slow.unit)} 안팎이에요.`);
     if (out.length < MAX_LEARNINGS && goals.length) out.push(`${PERIOD_WORD[level]} 목표 ${goals.length}개 중 ${doneCount}개를 이뤘어요.`);
     return out.slice(0, MAX_LEARNINGS);
   }
