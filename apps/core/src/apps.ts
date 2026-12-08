@@ -89,6 +89,8 @@ export function createWebApp(deps?: WebDeps): Hono {
   app.get("/api/status", (c) => c.json(deps.status?.() ?? {}));
   for (const r of deps.api ?? []) app.route("/api", r);
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+  // 기계용 경로(/g2/stream·/g2/app/* — machine 리스너 몫)는 web 리스너에 없다. SPA 대체(index.html)로 떨어지지 않게 먼저 막는다(U14b)
+  app.all("/g2/*", (c) => c.json({ error: "not_found" }, 404));
 
   // 웹앱 정적 파일 (apps/web/dist). SPA 이므로 모르는 경로는 index.html.
   if (deps.webDistDir && existsSync(deps.webDistDir)) {

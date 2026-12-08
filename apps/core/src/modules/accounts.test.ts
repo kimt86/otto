@@ -181,7 +181,8 @@ describe("한도 알림", () => {
     const swap = fakeSwap({ a: usage(10, 10), b: usage(0, 0), c: usage(0, 0) });
     const { core, ctl } = await start({ swap, now: () => T0 });
     const notices: string[] = [];
-    core.ctx.services.provide("g2.limitNotice", (text) => void notices.push(text));
+    // g2 모듈(U14b)이 g2.limitNotice 를 내준다 — 그 안경 서비스의 limitNotice 가 불리는지 본다
+    vi.spyOn(core.ctx.services.get("g2")!, "limitNotice").mockImplementation((text) => void notices.push(text));
     ctl.onModelLimit("You've hit your limit · resets 6:30pm (Asia/Seoul)", undefined);
     expect(ctl.service.limitedUntil("acct-a")).toBeGreaterThan(T0);
     expect(audits(core, "model.limit")).toHaveLength(1);
