@@ -13,6 +13,7 @@ import { spaceBadges, type SpaceBadges } from "./badges.ts";
 import { CommandPalette, paletteAfterKey, paletteKeyLabel } from "./command-palette.tsx";
 import { ConnDot } from "./conn-dot.tsx";
 import { EventsConnection, setGlobalConnection } from "./events.ts";
+import { HeardScreen, heardEvent } from "./heard-screen.tsx";
 import {
   isDeep,
   loadTabMemory,
@@ -61,11 +62,13 @@ export function screenTitle(r: Route): string {
  * 탭 화면 자리(빈 틀): 뒤 단위가 tab·path 를 보고 여기에 화면을 넣는다. data-tab·data-screen 은 입력칸 맥락과 같은 값.
  * 설정 「앱」 묶음은 모모 app-panel(테마·버전·완전히 새로 받기)을 그대로 둔다 — 나머지 설정 묶음은 U19.
  */
-export function TabScreen({ route }: { route: Route }) {
+export function TabScreen({ route, now = Date.now(), onBack = () => history.back(), onError = () => {} }: { route: Route; now?: number; onBack?: () => void; onError?: (e: unknown) => void }) {
   const ctx = askContext(route);
   const label = screenTitle(route);
   let body: ReactNode = <p className="tabscreen__empty">{label} 화면은 곧 여기에 놓입니다.</p>;
-  if (route.view === "settings") {
+  if (route.view === "tab" && route.tab === "heard") {
+    body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
+  } else if (route.view === "settings") {
     const g = settingsGroup(route);
     body =
       g === "app" ? (
@@ -151,7 +154,7 @@ export function Frame(p: FrameProps) {
         {p.notice && <div className="notice">{p.notice}</div>}
         <div className="frame__screen">
           <Crash where={tab} home={parentHash(route)} resetKey={JSON.stringify(route.view === "settings" ? [...route.query] : route)}>
-            {p.children ?? <TabScreen route={route} />}
+            {p.children ?? <TabScreen route={route} now={p.now} onBack={p.onBack} onError={p.onError} />}
           </Crash>
         </div>
         {ask && <AskBar key={tab} route={route} />}
@@ -360,12 +363,21 @@ export function App() {
         "cc.session_updated": loadSessions,
         "cc.host_updated": loadSessions,
         "cc.usage_updated": () => setUsageKey((k) => k + 1),
+        // 들은 것 탭: 대화 카드 · 안 칸 자료(자막은 몇 초마다 와도 이 화면이 열려 있을 때만 받는다)
+        "talk.card_updated": () => heardEvent("talk"),
+        "g2.talk_summarized": () => heardEvent("talk"),
+        "g2.updated": () => heardEvent("pane"),
+        "g2.caption": () => heardEvent("pane"),
+        "g2.conversation_closed": () => heardEvent("pane"),
+        "g2.conversation_judged": () => heardEvent("pane"),
+        "g2.suggestion": () => heardEvent("pane"),
       },
       {
         onReopen: () => {
           loadPending();
           loadSessions();
           setUsageKey((k) => k + 1);
+          heardEvent("all");
         },
       },
     );

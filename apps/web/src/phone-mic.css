@@ -1,0 +1,115 @@
+/* 폰 마이크로 듣기(2026-11-14) — 단추 줄 */
+.pmic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 10px 0 4px;
+}
+.pmic--on {
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+}
+.pmic__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red-fill);
+  animation: pmic-pulse 1.4s ease-in-out infinite;
+}
+@keyframes pmic-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pmic__dot {
+    animation: none;
+  }
+}
+.pmic__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.pmic__sub,
+.pmic__hint {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.pmic__level {
+  flex: 1 1 60px;
+  min-width: 40px;
+  max-width: 160px;
+  height: 6px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  overflow: hidden;
+}
+.pmic__level > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  transition: width 0.2s linear;
+}
+.pmic__go {
+  margin-left: auto;
+  color: var(--accent-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.pmic__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pmic__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.pmic__btn--stop {
+  border-color: var(--accent);
+}
+.pmic__note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.pmic__note--bad {
+  color: var(--red);
+  font-size: var(--fs-sm);
+}
+@media (max-width: 899px) {
+  .pmic__btn {
+    min-height: 44px;
+  }
+  .pmic__go {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+/* 다른 기기가 듣는 중 — 대체할지 묻는 시트 본문(12-07) */
+.pmic__ask {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
