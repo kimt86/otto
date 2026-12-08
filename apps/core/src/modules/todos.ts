@@ -19,7 +19,8 @@ export const todosModule: OttoModule = {
   setup(ctx) {
     const agent = ctx.services.get("agent");
     if (!agent) throw new Error("todos 모듈은 agent 모듈 뒤에 와야 한다");
-    const store = new TodoStore({ repo: ctx.repo, bus: ctx.bus });
+    // 시계는 core 시계(시험이 고정 — U31 저녁 정리 「오늘 끝낸 일」이 같은 날을 본다)
+    const store = new TodoStore({ repo: ctx.repo, bus: ctx.bus, now: ctx.now });
     for (const a of todoActions(store)) ctx.approvals.register(a);
     agent.tools.registerTools(TODOS_GROUP, todoTools(store, ctx.services.get("projects")), { guide: TODOS_GUIDE });
     ctx.services.provide("todos", store);

@@ -40,7 +40,7 @@ export function createCandidatesModule(): OttoModule {
     setup(ctx) {
       const todos = ctx.services.get("todos");
       if (!todos) throw new Error("candidates 모듈은 todos 모듈 뒤에 와야 한다");
-      const store = new CandidateStore({ repo: ctx.repo, todos, bus: ctx.bus });
+      const store = new CandidateStore({ repo: ctx.repo, todos, bus: ctx.bus, now: ctx.now });
       const meetings = new MeetingWatcher({
         repo: ctx.repo,
         bus: ctx.bus,

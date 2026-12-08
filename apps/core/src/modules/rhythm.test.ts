@@ -15,13 +15,13 @@ afterEach(() => {
   core = null;
 });
 
-async function make(start: string) {
+async function make(start: string, modules = MODULES) {
   let now = KST(start);
   const dir = mkdtempSync(path.join(tmpdir(), "otto-rhythm-"));
   const sent: { endpoint: string; payload: Record<string, unknown> }[] = [];
   core = await buildCore({
     env: { OTTO_DATA_DIR: dir, OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off", OTTO_POLICY_FILE: path.join(dir, "policy.yaml") },
-    modules: MODULES,
+    modules,
     now: () => now,
     pushSender: async (sub, payload) => void sent.push({ endpoint: sub.endpoint, payload: JSON.parse(payload) as Record<string, unknown> }),
     log: () => {},
@@ -50,8 +50,8 @@ describe("오늘 띠 API", () => {
     });
   });
 
-  it("기본 초안 제공자는 오늘 할 일 수를 센다, 정리 시각 뒤엔 phase wrap, 미뤄 둔 권유가 띠에 보인다", async () => {
-    const t = await make("2026-12-08T21:40:00");
+  it("기본 초안 제공자(U31 브리핑 모듈 없이)는 오늘 할 일 수를 센다, 정리 시각 뒤엔 phase wrap, 미뤄 둔 권유가 띠에 보인다", async () => {
+    const t = await make("2026-12-08T21:40:00", MODULES.filter((m) => m.name !== "briefings"));
     t.core.ctx.services.get("todos")!.create({ title: "장보기" });
     t.core.ctx.repo.setKv(RHYTHM_KV.suggestCap, "0");
     await t.core.ctx.notify.notify({ kind: "suggest", title: "스트레칭 어때요?" });

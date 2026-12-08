@@ -4,6 +4,7 @@
 //   POST /candidates                 {kind, text, dueDate?, dueTime?, projectId?}  손으로 넣기(201)
 //   POST /candidates/:id/accept      넣기 → {candidate, todo, recordLineId}(record 는 한 줄 갈라 넣기가 없으면 503)
 //   POST /candidates/:id/drop        버리기 → {candidate}
+//   POST /candidates/bulk            {ids:[번호…], action:"accept"|"drop"} 고른 후보만 한꺼번에(U31 저녁 정리) → {results:[{id, ok, candidate?, todo?, recordLineId?, error?}], pending}
 //   GET  /talks/:id/candidates       그 대화 묶음에서 나온 후보(모든 상태)
 //   POST /talks/:id/project          {projectId|null} 대화 묶음에 프로젝트 고르기(회의록·후보가 물려받음)
 //   GET  /heard/mode                 {mode: daily|meeting, liveNotes, meetings(진행 중 권함)}
@@ -67,6 +68,28 @@ export function candidateRoutes(store: CandidateStore, meetings: MeetingWatcher)
     } catch (e) {
       return fail(c, e);
     }
+  });
+
+  // 일괄 넣기·버리기(U31): 고른 것만, 하나씩(하나가 실패해도 나머지는 함). 여러 줄을 한 트랜잭션으로 묶지 않는다(NOTES — 기록 후보 sink 가 BEGIN)
+  app.post("/candidates/bulk", async (c) => {
+    const b = await c.req.json().catch(() => null);
+    const ids: unknown[] | null = isObj(b) && Array.isArray(b.ids) ? (b.ids as unknown[]) : null;
+    const action = isObj(b) ? b.action : null;
+    if (!ids || !ids.length || ids.length > 100 || !ids.every((x) => Number.isInteger(x) && (x as number) > 0) || (action !== "accept" && action !== "drop"))
+      return c.json({ error: "invalid", message: "{ids: 후보 번호 1~100개, action: accept|drop} 이 필요해요" }, 400);
+    const results: { id: number; ok: boolean; candidate?: unknown; todo?: unknown; recordLineId?: number | null; error?: string; message?: string }[] = [];
+    for (const id of [...new Set(ids as number[])]) {
+      try {
+        if (action === "accept") {
+          const r = await store.accept(id, "me");
+          results.push({ id, ok: true, candidate: r.candidate, todo: r.todo, recordLineId: r.recordLineId });
+        } else results.push({ id, ok: true, candidate: store.drop(id, "me") });
+      } catch (e) {
+        if (!(e instanceof CandidateError)) throw e;
+        results.push({ id, ok: false, error: e.code, message: e.message });
+      }
+    }
+    return c.json({ results, pending: store.pendingCount() });
   });
 
   app.post("/candidates/:id/accept", withId(async (id, c) => c.json(await store.accept(id, "me"))));
