@@ -26,7 +26,10 @@
 - [2026-12-08] 계획 탭: 주→월→연→인생, 목표는 문장 → OTTO 가 세는 법을 정해 확인, 권장 상한, 돌아보기는 OTTO 초안, 오늘 할 일은 브리핑에서 제안만 — docs/decisions.md O-17
 - [2026-12-08] OTTO 성격: 해요체, 평소 담백·동기부여 자리만 솔직한 코치. 알림: 정한 시각 브리핑·정리, 주 중반 점검, 일정 10분 전, 밤 22:30~07:00 조용, 권유 하루 3개 — docs/decisions.md O-18
 - [2026-12-08] 프로젝트는 OTTO DB 1급(저장소에서 저절로 + 직접), 방 = 요약·태그·띠, 할 일은 선택으로 프로젝트에, #프로젝트 시키기는 세션·Aside 중 OTTO 가 고름 — docs/decisions.md O-19
+- [2026-12-08] 표 구조: OTTO db.ts 마이그레이션 1~25 는 모모 것을 글자 그대로, OTTO 표는 26 부터. 모모 DB 를 .backup 으로 열면 옮기기 없이 이어진다(모모 이름 표·kv 열쇠는 남김). 포트 web 8800·machine 8801·relay 8802·hook 8810, Keychain otto-* — docs/migration.md §1, docs/open-items.md
+- [2026-12-08] 구현은 docs/migration.md §7 의 단위 49개를 순서대로. 기본값으로 정한 선택은 docs/open-items.md 에 한 줄씩 — docs/migration.md
 
 ## 기준값
+- [2026-12-08] 모모 크기(grep 셈): 소스 core 37,209·web 53,020·relay 6,172·g2 4,055·shared 4,150·google 3,492·claude-code 481줄, CSS 25,680줄, 시험 core 1185·web 1183·relay 265·g2 185·shared 152·google 95·claude-code 33 — docs/migration.md §2 잰 방법
 
 ## 함정

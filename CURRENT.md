@@ -1,10 +1,10 @@
 # CURRENT
 
 ## 요약
-새 틀 인터뷰를 마치고(결정 O-01~O-19) 구현을 시작했다. 계획 → 단위별 구현(Sonnet/Opus) → 단위마다 Fable 검토 → 최종 완성도 검토 순으로 중간 질문 없이 끝까지 간다. 운영 바꿔치기는 하지 않고 runbook 으로 남긴다.
+구현 계획을 세웠다: docs/migration.md 에 아키텍처·모모 모듈 표·새 도메인·DB 스키마 초안·바꿔치기 준비물과 작업 단위 49개(heavy 24·light 25)를 적었다. 다음은 U01 모노레포 뼈대부터 차례로 구현한다. 묻지 않고 기본값으로 정한 것은 docs/open-items.md 에 있고, 사용자가 지금 답할 것은 0개다(최종 검토 때 본다).
 
 ## 진행 중
-### OTTO 구현 · 전체 빌드
-- 지금: 워크플로로 계획·구현 진행 중
-- 다음: 끝나면 docs/report.md 로 전체 검토
-- 자세히: docs/migration.md, docs/report.md
+### OTTO 구현 · 단위별 빌드
+- 지금: 계획 끝(docs/migration.md §7 단위 표)
+- 다음: U01 모노레포 뼈대 + 시험·typecheck·check-secrets
+- 자세히: docs/migration.md, docs/open-items.md
