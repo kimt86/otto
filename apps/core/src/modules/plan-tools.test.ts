@@ -61,6 +61,7 @@ describe("레지스트리", () => {
       ["record_line", "direct"],
       ["record_line_undo", "direct"],
       ["records_read", "read"],
+      ["schedule_read", "read"],
     ]);
     expect(reg.find("mcp__plan__goal_list")?.group).toBe(PLAN_GROUP);
     // 안내 글(해요체)이 시스템 지시에 들어가고, 인터뷰는 주소 안내만
@@ -228,6 +229,32 @@ describe("기록 읽기", () => {
     }
     expect(core.ctx.repo.listAudit(1000).filter((a) => a.action === "vault.read")).toHaveLength(0);
     expect((await invoke(RECORDS_GROUP, "records_read", { app: "ledger", from: "12-01" })).isError).toBe(true);
+  });
+
+  it("schedule_read: 매주 반복·3일 기간 일정을 날마다 펼쳐 시작 순으로, 기간 밖은 없고, 읽기 종류(H4-3)", async () => {
+    expect(tools().tools(RECORDS_GROUP).find((t) => t.name === "schedule_read")?.kind).toBe("read");
+    expect(tools().guides().find((g) => g.name === RECORDS_GROUP)?.guide).toContain("Google 일정 도구와 schedule_read");
+    // 기록 캘린더에 아무것도 없으면 빈 결과(오류 아님)
+    const empty = await invoke(RECORDS_GROUP, "schedule_read", { from: "2026-12-10", to: "2026-12-12" });
+    expect(empty).toEqual({ text: "(해당 기간에 기록 일정 없음)", isError: false });
+    // 2026-12-07 은 월요일. 매주 월 19:00 반복 + 12-10~12-12 종일 3일 + 12-11 09:00 하루짜리
+    await call("POST", "/records/calendar", { title: "가짜 스터디", date: "2026-12-07", startTime: "19:00", endTime: "20:00", repeat: "weekly" });
+    await call("POST", "/records/calendar", { title: "가짜 워크숍", date: "2026-12-10", endDate: "2026-12-12" });
+    await call("POST", "/records/calendar", { title: "가짜 점심 약속", date: "2026-12-11", startTime: "09:00" });
+    const r = await invoke(RECORDS_GROUP, "schedule_read", { from: "2026-12-10", to: "2026-12-15" });
+    expect(r.isError).toBe(false);
+    expect(r.text.split("\n")).toEqual([
+      "2026-12-10 (목) 종일  가짜 워크숍 (2026-12-10 ~ 2026-12-12)",
+      "2026-12-11 (금) 종일  가짜 워크숍 (2026-12-10 ~ 2026-12-12)",
+      "2026-12-11 (금) 09:00  가짜 점심 약속",
+      "2026-12-12 (토) 종일  가짜 워크숍 (2026-12-10 ~ 2026-12-12)",
+      "2026-12-14 (월) 19:00 ~ 20:00  가짜 스터디",
+    ]);
+    // 기간 밖(12-13 하루)은 비고, 하루만 줘도 된다
+    expect((await invoke(RECORDS_GROUP, "schedule_read", { from: "2026-12-13" })).text).toBe("(해당 기간에 기록 일정 없음)");
+    expect((await invoke(RECORDS_GROUP, "schedule_read", { from: "2026-12-14" })).text).toContain("가짜 스터디");
+    // 잘못된 날·거꾸로·상한 초과는 오류
+    for (const a of [{ from: "12-10" }, { from: "2026-12-12", to: "2026-12-10" }, { from: "2026-12-01", to: "2027-01-31" }]) expect((await invoke(RECORDS_GROUP, "schedule_read", a)).isError).toBe(true);
   });
 
   it("ledgerSpend 는 지출만·통화별로 더한다", () => {

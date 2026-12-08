@@ -126,6 +126,7 @@ describe("도구 record_line", () => {
       ["record_line", "direct"],
       ["record_line_undo", "direct"],
       ["records_read", "read"],
+      ["schedule_read", "read"],
     ]);
     expect(tools.guides().map((g) => g.name)).toContain("records");
     const r = await tools.invoke("records", "record_line", { text: "점심 김치찌개 12,000원" }, { threadId: "t1" });

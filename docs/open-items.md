@@ -1510,7 +1510,7 @@ advisor 고침(2026-12-08, 정한 기본값 — 사용자에게 묻지 않음):
 2. 실패 규칙은 g2/hud-events.ts 와 같다: Google 실패·미연결 + 기록 일정 있음 → 기록만으로 read(Google 이 연결 문제가 아닌 오류면 끝에 「(Google 일정은 못 읽었어요)」); Google 미연결·재연결 필요 + 기록 캘린더 있음 + 0개 → 「오늘 일정 없어요」 read; Google 실패(연결 문제 아님)·기록 0개, 또는 기록 캘린더 자체가 없고 Google 도 실패 → 전처럼 failed. 「미연결」 판별은 도구 오류 글이 「Google 다시 연결 필요」로 시작하는지로 한다.
 3. run.action 은 `google.calendar_list_events` 그대로(감사 로그 command.read 유지). Google 도구가 없어도 기록 캘린더가 있으면 읽는다. 바깥 호출은 더하지 않았다(DB 읽기만).
 4. 일정 만들기(calendar_add → Google)·parse.ts·writeOf·todo_read·안경 heard() 는 그대로.
-5. 에이전트(비서) 길: F1-3 `records_read`(mcp/otto-tools.ts, plan/tools.ts 가 감쌈)가 calendar 앱을 읽을 수 있다 — 다만 줄 그대로(newest first)라 매주 반복·기간 일정을 날마다 펼치지 않는다. 에이전트가 「오늘 일정」을 물을 때 반복 일정이 빠질 수 있음 → 에이전트용 펼친 일정 읽기 도구(recordItemsIn 사용)는 후속 후보. 이번 단위 범위 밖.
+5. 에이전트(비서) 길: F1-3 `records_read`(mcp/otto-tools.ts, plan/tools.ts 가 감쌈)가 calendar 앱을 읽을 수 있다 — 다만 줄 그대로(newest first)라 매주 반복·기간 일정을 날마다 펼치지 않는다. 에이전트가 「오늘 일정」을 물을 때 반복 일정이 빠질 수 있음 → 에이전트용 펼친 일정 읽기 도구(recordItemsIn 사용)는 후속 후보. 이번 단위 범위 밖. **[닫음 — H4-3: records 묶음 schedule_read, docs/open-items/H4-3.md]**
 
 ## H3-3(2026-12-08) — docs/report.md·CURRENT.md 를 H2 묶음 반영 상태로 바로잡기
 
