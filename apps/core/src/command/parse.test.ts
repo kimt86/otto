@@ -43,6 +43,28 @@ describe("할 일·기록·프로젝트", () => {
   });
 });
 
+describe("마감 「~까지」·기록 말 줄 (H2-1)", () => {
+  it("날짜 말 뒤 「까지」를 마감으로 읽고 제목에 남기지 않는다", () => {
+    expect(p("내일까지 세금 신고 할 일 추가")).toEqual({ kind: "todo_add", title: "세금 신고", date: "2026-12-09", time: null, when: "내일" });
+    expect(p("금요일까지 보고서 할 일 추가")).toMatchObject({ kind: "todo_add", title: "보고서", date: "2026-12-11" });
+    expect(p("12월 20일까지 연말정산 서류 할 일 넣어줘")).toMatchObject({ kind: "todo_add", title: "연말정산 서류", date: "2026-12-20" });
+    expect(p("모레 안에 청소 할 일 추가")).toMatchObject({ title: "청소", date: "2026-12-10" });
+  });
+  it("「내일모레」 같은 다른 낱말은 계속 날짜로 읽지 않는다", () => {
+    expect(p("내일모레 장보기 추가")).toMatchObject({ kind: "todo_add", date: null });
+  });
+  it("기록 앱 말 + 적어·메모해 끝맺음은 할 일이 아니다(기록 길)", () => {
+    for (const t of ["일기에 오늘 산책했다고 적어줘", "일기에 오늘 OTTO 검토를 했다고 적어줘", "메모해줘 관리비는 매달 25일", "관리비는 매달 25일이라고 메모해줘"]) {
+      expect(p(t)?.kind).not.toBe("todo_add");
+    }
+    expect(p("일기에 오늘 산책했다고 적어줘")).toEqual({ kind: "record", text: "일기에 오늘 산책했다고" });
+  });
+  it("기록 말 없는 줄은 예전대로 할 일, 할 일 말이 있으면 기록 말이 있어도 할 일", () => {
+    expect(p("우유 사기 추가해줘")).toMatchObject({ kind: "todo_add", title: "우유 사기" });
+    expect(p("일기 쓰기 할 일 추가해")).toMatchObject({ kind: "todo_add", title: "일기 쓰기" });
+  });
+});
+
 describe("되돌리기·메일·읽기", () => {
   it("취소·되돌려", () => {
     for (const t of ["취소", "되돌려", "되돌려 줘", "방금 거 취소해", "취소해 줘."]) expect(p(t)).toEqual({ kind: "undo" });

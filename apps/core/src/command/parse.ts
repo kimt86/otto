@@ -47,15 +47,18 @@ function take(c: Cut, re: RegExp): RegExpMatchArray | null {
   return m;
 }
 
+/** 날짜 말 뒤에 붙어 마감으로 읽는 조사(「내일까지」「금요일 안에」) — 함께 뗀다 */
+const DUE_JOSA = "까지는|까지만|까지|\\s*안에|\\s*안으로|\\s*전에";
+
 /** 날짜 말 → {date, label}. today 는 한국 날짜 */
 export function takeDate(c: Cut, today: string): { date: string; label: string } | null {
-  const rel = take(c, /(?<![가-힣])(오늘|내일|낼|모레|글피)(?:은|는|에|에는)?(?![가-힣])/);
+  const rel = take(c, new RegExp(`(?<![가-힣])(오늘|내일|낼|모레|글피)(?:은|는|에는|에|${DUE_JOSA})?(?![가-힣])`));
   if (rel) {
     const w = rel[1]!;
     const n = w === "오늘" ? 0 : w === "내일" || w === "낼" ? 1 : w === "모레" ? 2 : 3;
     return { date: addDays(today, n), label: w === "낼" ? "내일" : w };
   }
-  const md = take(c, /(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:에|에는|은|는)?/);
+  const md = take(c, new RegExp(`(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일(?:에는|에|은|는|${DUE_JOSA})?`));
   if (md) {
     const mo = Number(md[1]);
     const d = Number(md[2]);
@@ -67,7 +70,7 @@ export function takeDate(c: Cut, today: string): { date: string; label: string }
       return { date, label: `${mo}월 ${d}일` };
     }
   }
-  const wd = take(c, /(이번\s*주|다음\s*주|담주)?\s*([일월화수목금토])요일(?:에|에는|은|는)?/);
+  const wd = take(c, new RegExp(`(이번\\s*주|다음\\s*주|담주)?\\s*([일월화수목금토])요일(?:에는|에|은|는|${DUE_JOSA})?`));
   if (wd) {
     const target = WEEKDAYS.indexOf(wd[2]!);
     const cur = weekdayOf(today);
@@ -115,6 +118,8 @@ const CHANGE_END = /(지워|지우기|삭제|취소|바꿔|변경|고쳐|수정|
 const MAIL = /(메일|이메일|문자|메시지|카톡|답장)/;
 const SEND = /(보내|전송|답장해)/;
 const CAL_WORD = /(일정|약속|예약|미팅|회의)/;
+/** 기록 앱 말 — 이런 말이 있고 할 일 말이 없는 「적어·기록해」 줄은 할 일이 아니라 기록 길(H2-1) */
+const RECORD_WORD = /일기|메모|가계부|식사|독서|여행|운동\s*기록/;
 const TODO_WORD = /할\s*일|할일|투두/;
 
 /** 제목에서 떼어 낼 군말·조사 */
@@ -128,7 +133,7 @@ function cleanTitle(s: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/(?:을|를|으로|로|에|에다|에다가)$/, "")
-    .replace(/^(?:에|에는|은|는)\s+/, "")
+    .replace(/^(?:에|에는|은|는|까지는|까지만|까지)\s+/, "")
     .trim();
 }
 
@@ -177,6 +182,9 @@ export function parseCommand(text: string, today: string): CommandIntent | null 
   }
   // 숫자 꼴(금액·거리·세트 …)이 있는 한 줄 → 기록(U28). 「기록해·적어」 끝맺음이나 끝맺음 없는 줄
   if (parseLineByRules(body, today)) return { kind: "record", text: body };
+  // 기록 앱 말이 있고 할 일 말이 없으면 할 일로 새지 않게 기록 한 줄 길로(규칙이 못 읽으면 light 모델이 가른다 — H2-1)
+  // (끝맺음 「메모해」 자체가 기록 말이라 body 가 아니라 한 줄 전체 t 로 본다)
+  if (write && RECORD_WORD.test(t) && !TODO_WORD.test(t)) return { kind: "record", text: body };
   if (write && title) return { kind: "todo_add", title, date: date?.date ?? null, time, when: [date?.label, time].filter(Boolean).join(" ") };
   return null;
 }
