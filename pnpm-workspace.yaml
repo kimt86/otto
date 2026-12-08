@@ -3,6 +3,7 @@ packages:
   - packages/*
   - connectors/*
   - scripts/cutover
+  - scripts/preview
 # 모모와 같은 설정을 이어 받는다(미리 빌드된 파일만 쓰는 설치 스크립트는 돌리지 않는다).
 minimumReleaseAgeExclude:
   - '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.300'

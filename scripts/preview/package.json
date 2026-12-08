@@ -1,0 +1,11 @@
+{
+  "name": "@otto/preview",
+  "version": "0.0.0",
+  "private": true,
+  "description": "미리 보기 가짜 데이터(node scripts/preview/seed.ts --data-dir <폴더>)",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}
