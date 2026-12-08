@@ -1118,10 +1118,10 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 
 ## F2-3(2026-12-08) — 들은 것 잔재 걷기: 정해 둔 기본값
 
-- **candidates.changed**: App.tsx 에서 core 가 내지 않는 `talk.card_updated` 줄을 지우고 `candidates.changed` → `heardEvent("talk")` 를 붙인다. 후보를 넣거나 버리면 하루 대화 기록·상세가 다시 읽힌다.
+- **candidates.changed**: App.tsx 에서 core 가 내지 않는 `talk.card_updated` 줄을 지우고 `candidates.changed` → `heardEvent("talk")` 를 붙인다. 후보를 넣거나 버리면 하루 대화 기록·상세가 다시 읽힌다. advisor 고침: 이 줄이 맨 위 `...core`(HEARD_CORE_TYPES 의 candidates.changed)를 덮어 대화 상세 후보함이 버스로 안 다시 읽혔다 → talk.project 줄처럼 `heardEvent("talk")` 와 `core["candidates.changed"]!(ev, info)` 를 둘 다 부른다.
 - **minutes 를 Drive 로 보내는 길: 지운다(추천 기본값)**. 부르는 곳이 없는 모모 talk-cards 보내기 잔재였다. `GoogleConnector.press`·`TalkPress`·그 시험, `MINUTES_FOLDER`·`LEGACY_MINUTES_FOLDER`·`findOrCreateMinutesFolder`, drive_create_file 의 `folderName`(core 만 붙이던 값)과 momo-name.test 허용 줄을 함께 걷었다. 회의록을 Drive 에 남기고 싶으면 모델이 `drive_create_file`(folder_id)로 제안하고 사용자가 승인한다 — 승인 카드 글의 「폴더: …」는 prepare 가 고른 폴더 이름 그대로라 글과 실제 행동이 같다. 옛 「모모 회의록」 폴더 자동 이어받기는 없어진다(필요하면 folder_id 로 고름).
-- **css**: talks.css·talks-day.css 에서 tsx 어디에도 없는 클래스가 든 선택자를 걷었다. 예외는 build.test 가 보는 `.tk-item__guess`·`.tks-all`(이 둘은 이제 그리는 곳이 없으나 시험이 요구해 남김 — 시험을 살아 있는 클래스로 바꾸면 같이 지울 수 있다).
-- **시험**: apps/core/src/heard-leftovers.test.ts — 소스에 `talk.card_updated`·`TalkPress`·`MINUTES_FOLDER` 없음, App.tsx 의 candidates.changed 연결.
+- **css**: talks.css·talks-day.css 에서 tsx 어디에도 없는 클래스가 든 선택자를 걷었다. advisor 고침: 남아 있던 `.tk { … }`(className "tk" 없음)도 걷고 talks.css 머리 주석을 하루 대화 기록 화면 기준으로 고쳤다. 예외는 build.test 가 보는 `.tk-item__guess`·`.tks-all`(이 둘은 이제 그리는 곳이 없으나 시험이 요구해 남김 — 시험을 살아 있는 클래스로 바꾸면 같이 지울 수 있다).
+- **시험**: apps/core/src/heard-leftovers.test.ts — 소스에 `talk.card_updated`·`TalkPress`·`MINUTES_FOLDER` 없음, App.tsx 의 candidates.changed 연결. 글자 고정 대신 처리기 글을 떼어 본다: App.tsx 에서 HEARD_CORE_TYPES 이름을 다시 쓰는 처리기는 모두 `core[type]!(ev, info)` 를 부른다(옛 꼴로 되돌리면 실패함을 확인). 가짜 SSE 동작 시험은 App 이 DOM 없는 시험에서 그려지지 않아 두지 않았다.
 
 ## F2-4(2026-12-08) — 프로젝트 저절로 만들기: git 맨 위 폴더(repoRoot)로 묶고 갈린 프로젝트 합치기
 

@@ -25,6 +25,30 @@ describe("들은 것 잔재", () => {
 
   it("App.tsx 는 candidates.changed 를 들은 것 화면에 알린다", () => {
     const app = readFileSync(path.join(root, "apps/web/src/App.tsx"), "utf8");
-    expect(app).toMatch(/"candidates\.changed": \(\) => heardEvent\("talk"\)/);
+    const body = handlerBody(app, "candidates.changed");
+    expect(body).toContain('heardEvent("talk")');
+  });
+
+  // App.tsx 처리기 묶음 맨 위의 `...core`(HEARD_CORE_TYPES) 를 같은 이름 줄이 덮으면 window "otto:core" 로 안 간다 —
+  // 같은 이름을 다시 쓰는 줄은 core[type] 을 함께 불러야 한다(대화 상세 후보함·첫 화면이 버스로 다시 읽힘).
+  it("HEARD_CORE_TYPES 이름을 다시 쓰는 App.tsx 처리기는 core[type] 도 부른다", () => {
+    const app = readFileSync(path.join(root, "apps/web/src/App.tsx"), "utf8");
+    const coreEvents = readFileSync(path.join(root, "apps/web/src/heard/core-events.ts"), "utf8");
+    const list = /HEARD_CORE_TYPES = \[([^\]]+)\]/.exec(coreEvents)?.[1] ?? "";
+    const types = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+    expect(types).toContain("candidates.changed");
+    expect(app).toContain("...core,");
+    const overridden = types.filter((t) => app.includes(`"${t}":`));
+    expect(overridden).toEqual(expect.arrayContaining(["talk.project", "candidates.changed"]));
+    for (const t of overridden) expect(handlerBody(app, t), t).toContain(`core["${t}"]!(ev, info)`);
   });
 });
+
+/** App.tsx 에서 `"type": …` 처리기 한 개의 글(다음 처리기 줄 또는 묶음 끝까지) */
+function handlerBody(app: string, type: string): string {
+  const start = app.indexOf(`"${type}":`);
+  expect(start, type).toBeGreaterThanOrEqual(0);
+  const rest = app.slice(start);
+  const end = rest.slice(1).search(/\n\s*("[a-z0-9_.]+":|\/\/|\},?\n\s*\{)/i);
+  return end < 0 ? rest : rest.slice(0, end + 1);
+}

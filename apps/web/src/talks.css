@@ -1,17 +1,7 @@
-/* 들은 대화 카드(talks-view.tsx, 2026-10-24 — 시안 L research/2026-10-24-대화기록/시안/시안.css 의 tk-·tks-·tsheet- 를 옮김).
+/* 하루 대화 기록·대화 상세(talks-day.tsx — F1-4) 공용 규칙. 옛 들은 대화 카드(talks-view.tsx)는 없어졌다(F2-3 에서 카드 규칙 걷음).
    접두어 tk = talk. 토큰은 styles.css :root, 공용 부품은 ui/ui.css. 폰(<900px): 글 16px·누르는 칸 44px. HTML style 속성은 쓰지 않는다(CSP). */
 
-/* ── 카드 하나 = 대화 묶음 하나 ── */
-.tk {
-  display: block;
-  min-width: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
-
+/* build.test 가 보는 규칙(그리는 곳은 없음 — 시험을 살아 있는 클래스로 바꾸면 같이 걷는다) */
 .tk-item__guess {
   color: var(--amber);
   font-weight: 600;
