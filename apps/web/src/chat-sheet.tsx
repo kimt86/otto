@@ -4,7 +4,10 @@
 //   - 대화(threadId)가 오면: 그 대화를 연다(⌘K 지난 대화, 승인 카드 「이 요청이 나온 대화 보기」).
 // 시트 안은 모모 대화 화면 부품 그대로(otto-chat.tsx Conversation·Composer, approvals.tsx 승인 카드 — 입력창 바로 위). 답은 SSE 로 흘러와 붙는다.
 // 머리: 대화 제목 · 맥락(탭·화면) · 「새 대화」 · ⋯(이름 바꾸기·지우기 — threads.tsx ConvMenu).
-import { useCallback, useEffect, useRef, useState } from "react";
+// 「오토야 …」(U44 — O-14 받는 쪽): 입력칸 글이 「오토야」로 시작하면 먼저 말 명령 규칙(POST /api/commands)으로 보내고, 읽었으면 대화 없이 결과 줄(되돌리기)을 보인다.
+//   규칙으로 못 읽으면(unknown)·명령 API 가 실패하면 그 글을 대화로(core api/chat.ts 가 「오토야」 턴을 wake 로 — 쓰기 바로 실행). 그 턴에서 바로 실행된 명령은
+//   버스 command.run(threadId 가 이 대화)으로 와서 대화 위 결과 줄로 붙는다.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, AuthError, type Thread } from "./api.ts";
 import { onChatSheet, type AskContext, type ChatSheetOpen } from "./ask-bar.tsx";
 import { tabLabel, type TabId } from "./nav.ts";
@@ -14,6 +17,8 @@ import { SideConversation } from "./side-conversation.tsx";
 import { ConvMenu, convTitle } from "./threads.tsx";
 import { Button } from "./ui/button.tsx";
 import { Sheet } from "./ui/sheet.tsx";
+import { CommandRunList, commandActions, commandsApi, isWakeText, runOfEvent, upsertRun, type CommandOutcome, type CommandRunView, type CommandsApi } from "./heard/commands.tsx";
+import { onCore } from "./heard/core-events.ts";
 
 /** 입력칸에서 보낸 글을 앞 대화에 이어 쓰는 시간 — 이보다 오래 쉬었으면 새 대화(기본값, docs/open-items.md U18) */
 export const CHAT_CONTINUE_MS = 30 * 60_000;
@@ -62,7 +67,49 @@ export type SheetView =
   /** 입력칸 글로 새 대화를 만드는 중 */
   | { kind: "creating"; text: string; context: AskContext }
   /** 새 대화를 만들지 못함(글은 그대로 보여 준다) */
-  | { kind: "failed"; text: string; context: AskContext; error: string };
+  | { kind: "failed"; text: string; context: AskContext; error: string }
+  /** 「오토야 …」를 말 명령으로 처리(outcome null = 처리 중) */
+  | { kind: "command"; text: string; context: AskContext; outcome: CommandOutcome | null };
+
+/**
+ * 「오토야 …」 글을 말 명령 규칙으로 먼저(POST /api/commands). 결과가 있으면 그 결과, 「오토야」가 아니거나 규칙으로 못 읽었거나(unknown·agent)
+ * 명령 API 가 실패하면 null — 부른 쪽이 그 글을 대화로 보낸다(대화 턴도 wake).
+ */
+export async function routeWake(text: string, a: Pick<CommandsApi, "handle"> = commandsApi): Promise<CommandOutcome | null> {
+  if (!isWakeText(text)) return null;
+  try {
+    const out = await a.handle(text);
+    return out.status === "unknown" || out.status === "agent" ? null : out;
+  } catch {
+    return null;
+  }
+}
+
+/** 명령 결과 몸: 보낸 글 · 결과 줄(바로 실행된 것은 「되돌리기」) 또는 알림 글 · 읽기 답 · 「대화로 이어 가기」 */
+export function CommandResultBody({ v, busy = null, onUndo, onChat }: { v: Extract<SheetView, { kind: "command" }>; busy?: number | null; onUndo: (id: number) => void; onChat: () => void }) {
+  const o = v.outcome;
+  return (
+    <div className="chatsheet__pending chatsheet__cmd" data-block="command-result" data-tab={v.context.tab} data-screen={v.context.screen}>
+      <p className="chatsheet__me">{v.text}</p>
+      {!o ? (
+        <p className="thinking" role="status">
+          <span className="thinking__dot" aria-hidden="true" />
+          명령 처리 중
+        </p>
+      ) : (
+        <>
+          {o.run ? <CommandRunList runs={[o.run]} busy={busy} onUndo={onUndo} /> : <p className="cmdrun__text">{o.notice}</p>}
+          {o.text && <p className="chatsheet__answer">{o.text}</p>}
+          <div className="chatsheet__cmd-acts">
+            <Button size="sm" variant="ghost" icon="chat" onClick={onChat}>
+              대화로 이어 가기
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 /**
  * 시트 열림 이벤트 → 시트가 보일 대화. 글이면 이어 쓸 대화(30분 안) 또는 새 대화를 만들어 그 대화의 첫 글로 맡긴다(pendingFirst).
@@ -143,10 +190,36 @@ export function ChatSheetHost({
   const [menu, setMenu] = useState(false);
   const nonce = useRef(0);
 
-  const open = useCallback(
+  /** 이 대화에서 바로 실행된 명령(버스 command.run — 에이전트 「오토야」 턴) */
+  const [runs, setRuns] = useState<CommandRunView[]>([]);
+  const [undoBusy, setUndoBusy] = useState<number | null>(null);
+  const threadRef = useRef<string | null>(null);
+  threadRef.current = view?.kind === "thread" ? view.threadId : null;
+  useEffect(
+    () =>
+      onCore((e) => {
+        if (e.type !== "command.run" || e.replay) return;
+        const r = runOfEvent(e.data);
+        if (r && r.threadId && r.threadId === threadRef.current) setRuns((l) => upsertRun(l, r, 5));
+      }),
+    [],
+  );
+  const cmd = useMemo(
+    () =>
+      commandActions(commandsApi, {
+        onRun: (run, notice) => {
+          setRuns((l) => (l.some((x) => x.id === run.id) ? upsertRun(l, run, 5) : l));
+          setView((v) => (v?.kind === "command" && v.outcome?.run?.id === run.id ? { ...v, outcome: { ...v.outcome, status: run.status, notice, run } } : v));
+        },
+        onError,
+        busy: setUndoBusy,
+      }),
+    [onError],
+  );
+
+  /** 대화 길: 글이면 이어 쓸 대화(30분 안) 또는 새 대화의 첫 글로, 대화 번호면 그 대화 */
+  const openChat = useCallback(
     (d: ChatSheetOpen) => {
-      nonce.current += 1;
-      setThread(null);
       const text = d.text?.trim();
       // 새 대화를 만들어야 하면 그동안 보낸 글을 먼저 보인다
       if (text && !d.threadId && !continueThreadId(readLastThread(), Date.now())) setView({ kind: "creating", text, context: d.context });
@@ -162,6 +235,28 @@ export function ChatSheetHost({
         });
     },
     [onChanged, onError],
+  );
+
+  const open = useCallback(
+    (d: ChatSheetOpen) => {
+      nonce.current += 1;
+      const mine = nonce.current;
+      setThread(null);
+      setRuns([]);
+      const text = d.text?.trim();
+      // 「오토야 …」는 말 명령 규칙 먼저 — 읽으면 결과 줄, 못 읽으면 대화 길로
+      if (text && !d.threadId && isWakeText(text)) {
+        setView({ kind: "command", text, context: d.context, outcome: null });
+        void routeWake(text).then((outcome) => {
+          if (nonce.current !== mine) return;
+          if (outcome) setView({ kind: "command", text, context: d.context, outcome });
+          else openChat(d);
+        });
+        return;
+      }
+      openChat(d);
+    },
+    [openChat],
   );
   useEffect(() => onChatSheet(open), [open]);
 
@@ -203,6 +298,11 @@ export function ChatSheetHost({
               </Button>
               {view.kind === "thread" && thread && <Button size="sm" variant="ghost" icon="more" title="이 대화 이름 바꾸기·지우기" aria-label="이 대화 이름 바꾸기·지우기" onClick={() => setMenu(true)} />}
             </div>
+            {view.kind === "thread" && runs.length > 0 && (
+              <div className="chatsheet__runs">
+                <CommandRunList runs={runs} busy={undoBusy} onUndo={(id) => void cmd.undo(id)} />
+              </div>
+            )}
             {view.kind === "thread" ? (
               <SideConversation
                 key={`${view.threadId}:${view.nonce}`}
@@ -220,6 +320,8 @@ export function ChatSheetHost({
               />
             ) : view.kind === "new" ? (
               <NewConversation onFirst={firstOfNew} />
+            ) : view.kind === "command" ? (
+              <CommandResultBody v={view} busy={undoBusy} onUndo={(id) => void cmd.undo(id)} onChat={startNew} />
             ) : (
               <PendingBody v={view} />
             )}

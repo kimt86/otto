@@ -216,7 +216,8 @@ export class CommandService {
   }
 
   private publish(run: CommandRun): void {
-    this.d.bus?.publish("command.run", { id: run.id, status: run.status, action: run.action, notice: run.notice, reversible: run.reversible, via: run.via });
+    // threadId·createdAt(U44): 대화 시트가 자기 대화에서 나온 명령 결과 줄만 고르고, 들은 것 화면이 오늘 것만 보인다
+    this.d.bus?.publish("command.run", { id: run.id, status: run.status, action: run.action, notice: run.notice, reversible: run.reversible, via: run.via, threadId: run.threadId, createdAt: run.createdAt });
   }
 
   /**

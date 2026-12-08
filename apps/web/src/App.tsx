@@ -29,6 +29,7 @@ import { CreateProjectSheet, useProjectBoard } from "./projects/projects-view.ts
 import { allProjects, projectHash } from "./projects/room-model.ts";
 import { workshopBare, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
+import { coreHandlers, relayCore } from "./heard/core-events.ts";
 import { TodayScreen } from "./today/today-view.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsList, RecordsSpace } from "./records/space.tsx";
@@ -496,9 +497,12 @@ export function App() {
   }, [loadPending, loadSessions, loadShells, loadThreads]);
   const bumpChat = useCallback(() => setChatSignal((n) => n + 1), []);
   useEffect(() => {
+    // 들은 것 첫 화면·대화 상세·대화 시트가 받는 이벤트(명령 결과·회의록 권함·후보함 — U44)는 window "otto:core" 로 알린다
+    const core = coreHandlers((e) => relayCore(e));
     const conn = new EventsConnection(
       "/api/events",
       {
+        ...core,
         "approval.created": (_ev, info) => {
           loadPending(!info.replay);
           bumpChat();
@@ -537,7 +541,10 @@ export function App() {
         "drafts.updated": () => setDraftsKey((k) => k + 1),
         "tasks.updated": () => setTasksKey((k) => k + 1),
         "projects.updated": () => bumpProjects(),
-        "talk.project": () => bumpProjects(),
+        "talk.project": (ev, info) => {
+          bumpProjects();
+          core["talk.project"]!(ev, info);
+        },
         "tasks.script_updated": () => setTasksKey((k) => k + 1),
         "tasks.master": () => setTasksKey((k) => k + 1),
         "cc.usage_updated": () => setUsageKey((k) => k + 1),
