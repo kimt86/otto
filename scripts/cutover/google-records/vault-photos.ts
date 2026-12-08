@@ -116,6 +116,8 @@ export interface VaultPhotoReport {
     skipped: { ref: string; why: string }[];
     /** dry-run 에서 열쇠가 없어 암호화 없이 세기만 했을 때 그 까닭 */
     keyNote: string | null;
+    /** 확인할 것(줄 번호만 — 값·계정은 적지 않음) */
+    warnings: string[];
   };
   photos: {
     /** 기록에 적힌 사진 자리 수(같은 파일이 여러 번이면 여러 번) */
@@ -326,7 +328,7 @@ export async function importVaultPhotos(source: NanalogSource, media: DriveMedia
   const records = new RecordStore(repo, registry);
   const report: VaultPhotoReport = {
     apply: opts.apply,
-    vault: { found: false, read: 0, created: 0, updated: 0, skipped: [], keyNote: null },
+    vault: { found: false, read: 0, created: 0, updated: 0, skipped: [], keyNote: null, warnings: [] },
     photos: { refs: 0, files: 0, totalBytes: 0, newFiles: 0, newBytes: 0, freeBytes: null, created: 0, existing: 0, attached: 0, bodyLinks: 0, skipped: [], warnings: [] },
     notPhotos: 0,
   };
@@ -438,7 +440,21 @@ export async function importVaultPhotos(source: NanalogSource, media: DriveMedia
         const now = photos.get(got.photo.id)!;
         if (got.created) report.photos.created++;
         else report.photos.existing++;
-        if (now.recordKind) report.photos.attached++;
+        // 같은 바이트(sha256)의 다른 드라이브 파일이면 PhotoStore 는 앞 줄을 돌려준다 — 이 파일의 ext_id 줄은 없다
+        const sameFile = now.extId === photoExtId(p.fileId);
+        const where = now.recordKind ? `${now.recordKind} ${now.recordId}번 기록에` : "기록 없이";
+        if (!sameFile) {
+          // 사진 줄은 앞 파일 것이라 이 파일은 셈에 넣지 않는다(본문 자리는 같은 사진으로 바꿈)
+          const same = attach && now.recordKind === attach.kind && now.recordId === attach.id;
+          report.photos.warnings.push(
+            same
+              ? `${first.ref}: 같은 사진(바이트가 같음)이 다른 드라이브 파일로 이미 이 기록에 붙어 있음 — 한 장만 둠, 다시 돌릴 때마다 이 파일을 또 받음`
+              : `${first.ref}: 같은 사진(바이트가 같음)이 이미 ${where} 들어와 있어${attach ? " 붙이지 못함(사진 하나는 기록 하나에)" : ""} — 다시 돌릴 때마다 이 파일을 또 받음`,
+          );
+        } else if (attach) {
+          if (now.recordKind === attach.kind && now.recordId === attach.id) report.photos.attached++;
+          else report.photos.warnings.push(`${first.ref}: 사진이 이미 ${where} 붙어 있어 그대로 둠(사진 하나는 기록 하나에)`);
+        } else if (now.recordKind) report.photos.attached++;
         for (const r of p.refs) {
           if (!r.inBody) continue;
           const id = recordIdOf(records, db, r);
@@ -477,6 +493,9 @@ export async function importVaultPhotos(source: NanalogSource, media: DriveMedia
 
   // 4. 쓰기 — 보관함(값은 메모리에서 바로 암호화)
   if (want.has("vault")) {
+    // 이번에 쓴 ext_id → 처음 쓴 줄 번호·나온 수. ID 없는 같은 서비스·태그·날짜 줄(계정이 둘)은 해시가 같아
+    // 뒤 줄이 앞 줄을 덮으므로, 겹치면 나온 순서를 붙여 따로 넣는다(시트 순서가 같으면 다시 돌려도 같은 값)
+    const seenExt = new Map<string, { row: number; n: number }>();
     for (const row of vaultRows) {
       report.vault.read++;
       const ref = `${SECRETS.title} ${row.row}행`;
@@ -488,7 +507,14 @@ export async function importVaultPhotos(source: NanalogSource, media: DriveMedia
       const v = row.values;
       const s = (x: unknown) => (typeof x === "string" ? x : x == null ? "" : String(x));
       // ID 없는 줄은 값 해시가 ext_id 가 되는데, 값·계정·메모는 해시에도 넣지 않는다(짧은 비밀번호는 해시로 되짚을 수 있어서)
-      const extId = extIdOf("vault", { id: row.id, values: { service: v.service, tags: v.tags, date: v.date }, problems: row.problems });
+      const baseExt = extIdOf("vault", { id: row.id, values: { service: v.service, tags: v.tags, date: v.date }, problems: row.problems });
+      const seen = seenExt.get(baseExt);
+      let extId = baseExt;
+      if (seen) {
+        seen.n++;
+        extId = `${baseExt}:${seen.n}`;
+        report.vault.warnings.push(`${ref}: ${SECRETS.title} ${seen.row}행과 서비스·태그·적은 날이 같고 ID 가 없어 따로 넣음(${seen.n}번째) — 시트 줄 순서를 바꾸면 다시 돌릴 때 짝이 바뀔 수 있으니 ID 를 채워 두면 좋음`);
+      } else seenExt.set(baseExt, { row: row.row, n: 1 });
       if (!vaultKeyOk) {
         // dry-run + 열쇠 없음: 셈만
         if (vault.getByExtId(extId)) report.vault.updated++;
@@ -556,9 +582,11 @@ export function formatVaultPhotoReport(rep: VaultPhotoReport, want: Set<VpPart> 
   if (want.has("vault")) {
     const v = rep.vault;
     if (!v.found) out.push("- 비밀 보관함: 나날로그 시트가 없음 — 건너뜀");
-    else out.push(`- 비밀 보관함: 시트 ${v.read}줄 → 새로 ${v.created} · 고침 ${v.updated} · 건너뜀 ${v.skipped.length} (값은 암호화해 넣고 여기에 적지 않음)`);
+    else out.push(`- 비밀 보관함: 시트 ${v.read}줄 → 새로 ${v.created} · 고침 ${v.updated} · 건너뜀 ${v.skipped.length}${v.warnings.length ? ` · 확인 ${v.warnings.length}` : ""} (값은 암호화해 넣고 여기에 적지 않음)`);
     for (const s of v.skipped.slice(0, 20)) out.push(`    건너뜀 ${s.ref}: ${s.why}`);
     if (v.keyNote) out.push(`    확인 ${v.keyNote}`);
+    for (const w of v.warnings.slice(0, 20)) out.push(`    확인 ${w}`);
+    if (v.warnings.length > 20) out.push(`    … 확인 ${v.warnings.length - 20}개 더`);
   }
   if (want.has("photos")) {
     const p = rep.photos;

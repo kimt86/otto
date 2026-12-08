@@ -317,6 +317,56 @@ describe("고르기·옵션·나머지", () => {
     expect(count("vault_items")).toBe(2);
   });
 
+  it("ID 없는 같은 서비스 두 줄(계정이 둘)은 따로 들어가고 둘 다 열린다 — 확인에 줄 번호만, 두 번 돌려도 2줄", async () => {
+    const two = ["needle-pw-bank-one", "needle-pw-bank-two", "needle-acct-bank-one", "needle-acct-bank-two"] as const;
+    google.files.find((x) => x.prop === "vault")!.ranges![rangeOf(SECRETS)] = [
+      ["가짜 은행", two[2], two[0], "", "", "", ""],
+      ["가짜 은행", two[3], two[1], "", "", "", ""],
+    ];
+    const rep = await run(["--apply", "--only", "vault"]);
+    expect(count("vault_items")).toBe(2);
+    expect(rep.vault).toMatchObject({ read: 2, created: 2, updated: 0, skipped: [] });
+    expect(rep.vault.warnings).toHaveLength(1);
+    expect(rep.vault.warnings[0]).toMatch(/^비밀 3행: 비밀 2행과 .*따로 넣음/);
+    const again = await run(["--apply", "--only", "vault"]);
+    expect(count("vault_items")).toBe(2);
+    expect(again.vault).toMatchObject({ created: 0, updated: 2 });
+    for (const p of two) expect(lines.join("\n")).not.toContain(p);
+    const db = openDb(dbPath);
+    const vault = new VaultService({ repo: new Repo(db), secrets });
+    const ids = (db.prepare("SELECT id, ext_id FROM vault_items ORDER BY id").all() as { id: number; ext_id: string }[]);
+    expect(ids[1]!.ext_id).toBe(`${ids[0]!.ext_id}:2`);
+    const open = await Promise.all(ids.map((r) => vault.reveal(r.id, { actor: "test", via: "script" })));
+    expect(open.map((o) => [o.value, o.account])).toEqual([
+      [two[0], two[2]],
+      [two[1], two[3]],
+    ]);
+    db.close();
+  });
+
+  it("바이트가 같은 드라이브 파일 두 장이 다른 기록에 붙어 있으면 한 줄만 두고 붙음으로 세지 않으며 확인에 적는다", async () => {
+    const DUP = "fakeReceiptPhotoDup00001";
+    const receipt = google.files.find((x) => x.id === PHOTO.receipt)!;
+    google.files.push({ ...receipt, id: DUP, name: "영수증 다시.jpg" });
+    google.files.find((x) => x.prop === "ledger")!.ranges!["'거래'!A2:G"]![1]![5] = `같은 영수증 ${fileUrl(DUP)}`;
+    await records();
+    const rep = await run(["--apply", "--only", "photos"]);
+    expect(count("rec_photos")).toBe(3);
+    expect(rep.photos).toMatchObject({ files: 4, created: 3, existing: 1, attached: 3 });
+    expect(rep.photos.warnings.join("\n")).toMatch(/같은 사진\(바이트가 같음\)이 이미 ledger \d+번 기록에 들어와 있어 붙이지 못함/);
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    const tx1 = (db.prepare("SELECT id FROM rec_ledger WHERE ext_id = 'nanalog:ledger:tx-1'").get() as { id: number }).id;
+    expect(db.prepare("SELECT record_kind, record_id FROM rec_photos WHERE ext_id = ?").get(`drive:${PHOTO.receipt}`)).toEqual({ record_kind: "ledger", record_id: tx1 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM rec_photos WHERE ext_id = ?").get(`drive:${DUP}`)).toEqual({ n: 0 });
+    db.close();
+    const files = photoFiles();
+    const again = await run(["--apply", "--only", "photos"]);
+    expect(count("rec_photos")).toBe(3);
+    expect(photoFiles()).toEqual(files);
+    expect(again.photos).toMatchObject({ created: 0, existing: 4, attached: 3 });
+    expect(again.photos.warnings.join("\n")).toMatch(/붙이지 못함/);
+  });
+
   it("EXIF 찍은 때 꼴을 ISO 로", () => {
     expect(exifTime("2026:11:01 12:30:00")).toBe("2026-11-01T12:30:00");
     expect(exifTime("어제")).toBeNull();
