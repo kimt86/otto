@@ -164,7 +164,7 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX listen_segments_conv ON listen_segments(conversation_id, start_at);
   `,
   // v5 — 상시 청취 ④: 버릴지 판단(지우지 않고 표시만). decided_by: rule | llm | fail_open(모델 실패 → 남김).
-  // label: 사용자이 직접 고른 keep/discard — 모델 판단과 비교해 "남길 걸 버린 수"를 0 으로 맞춘다.
+  // label: 사용자가 직접 고른 keep/discard — 모델 판단과 비교해 "남길 걸 버린 수"를 0 으로 맞춘다.
   `
   ALTER TABLE listen_conversations ADD COLUMN decision TEXT;
   ALTER TABLE listen_conversations ADD COLUMN decided_by TEXT;
@@ -193,7 +193,7 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX momo_shifts_thread ON momo_shifts(thread_id, id);
   `,
-  // v7 — 기억 L3 사실 기록(docs/MEMORY-DESIGN.md §4): 낱개 사실. 지우지 않고 닫는다(valid_to + superseded_by), 사용자이 잊으라면 그때만 지운다.
+  // v7 — 기억 L3 사실 기록(docs/MEMORY-DESIGN.md §4): 낱개 사실. 지우지 않고 닫는다(valid_to + superseded_by), 사용자가 잊으라면 그때만 지운다.
   // keywords: 저장할 때 뽑아 둔 찾기 낱말(조사 뗀 말·사람 이름) — 한국어 두 글자 낱말도 찾게(§6).
   `
   CREATE TABLE memory_facts (
@@ -285,7 +285,7 @@ export const MIGRATIONS: string[] = [
   `,
   // v10 — 실시간 비서 1단계 "판단만 기록"(docs/realtime-assistant-design.md §4.3): 자막에서 들은 약속·기한·할 일.
   // 저장은 종류·제목·날짜·확신도·인용 1문장·대화 번호·상태만 — 앞뒤 문맥은 담지 않는다(대화 번호로 원래 대화를 본다).
-  // label: 사용자이 고른 맞음/틀림. accepted_at: "담기"(2단계) — 담지 않은 것은 7일 뒤 지운다.
+  // label: 사용자가 고른 맞음/틀림. accepted_at: "담기"(2단계) — 담지 않은 것은 7일 뒤 지운다.
   `
   CREATE TABLE listen_suggestions (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

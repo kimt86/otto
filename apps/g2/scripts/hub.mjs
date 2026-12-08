@@ -3,7 +3,7 @@
 // 껍데기·app.json(권한·이름 등)이 바뀔 때만 쓴다 — 앱 코드만 바뀐 배포는 서버 판(build:remote)으로 충분하다.
 //   pnpm --filter @otto/g2 run hub -- -m "바뀐 점"          (먼저 pnpm --filter @otto/g2 run pack)
 //   pnpm --filter @otto/g2 run hub -- -m "…" --dry          (명령만 보이고 허브에 쓰지 않음)
-// 로그인(비밀번호)은 사용자이 한 번: `! cd ~/Projects/otto/apps/g2 && npx evenhub login` — 자격은 ~/.config/evenhub/credentials.yaml.
+// 로그인(비밀번호)은 사용자가 한 번: `! cd ~/Projects/otto/apps/g2 && npx evenhub login` — 자격은 ~/.config/evenhub/credentials.yaml.
 // 이 스크립트는 자격 파일을 읽거나 찍지 않는다.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";

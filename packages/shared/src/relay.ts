@@ -24,7 +24,7 @@
 //   core → session.restart → relay → session.restart.result : 쉬는 코드 세션을 /exit 로 끝내고 같은 칸에서 `claude --resume <세션>` 으로 새 판으로 다시 띄운다(권한 모드 다시 맞춤 — restart-session.ts, relay caps cc.restart 일 때만, 11-12)
 //   relay → cc.install : 호스트에 설치된 Claude Code 판·npm 최신판(시작 때·6시간마다·설치 뒤). core → cc.install.update → relay → cc.install.update.result : 설치 판 올리기(npm -g, 11-12)
 //   core → mode.set → relay → mode.result : 코드 세션 권한 모드 바꾸기(Shift+Tab 을 상태 줄이 그 모드가 될 때까지 — cc-mode.ts, relay caps cc.mode 일 때만, 11-10)
-//   core → session.trust → relay → session.trust.result : 사용자이 카드로 고른 답(수락이면 수락 키 하나, 거절이면 탭 닫기)
+//   core → session.trust → relay → session.trust.result : 사용자가 카드로 고른 답(수락이면 수락 키 하나, 거절이면 탭 닫기)
 //
 // 섞여 도는 옛/새 버전(2026-10-21 NOTES: zod 는 모르는 필드를 조용히 버리고, 모르는 메시지 종류는 통째로 버린다):
 //   relay → tokens(batch, records) → core 가 저장 → tokens.ack(batch) : 세션 기록 토큰 사용량(core caps cc.tokens 일 때만, 2026-10-31)
@@ -759,7 +759,7 @@ export const CoreToRelay = z.discriminatedUnion("t", [
     worktree: z.object({ branch: WorktreeBranch, base: WorktreeBranch.optional() }).optional(),
   }),
   /**
-   * 신뢰 질문에 사용자이 카드로 고른 답(relay caps cc.trust 일 때만). accept: 그 pane 화면이 아직 같은 폴더의 신뢰 질문이면 수락 키 하나를 보내고
+   * 신뢰 질문에 사용자가 카드로 고른 답(relay caps cc.trust 일 때만). accept: 그 pane 화면이 아직 같은 폴더의 신뢰 질문이면 수락 키 하나를 보내고
    * 원래 흐름(이름·첫 요청)을 잇는다. 아니면(거절·만료) 키 없이 탭을 닫는다. 답은 session.trust.result
    */
   z.object({ t: z.literal("session.trust"), cmdId: z.string(), trustId: TrustId, accept: z.boolean() }),

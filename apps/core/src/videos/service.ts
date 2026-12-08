@@ -1,6 +1,6 @@
 // 「영상 글」(2026-11-10 아카디브에서 옮김 — 사용자 「새로 올라온 영상 제목과 썸네일만 보여주고, 고른 것만 글로 생성」).
 // - 채널마다 정해진 시각(channels.ts 일정)에 최근 영상 15개 목록만 받는다(자막·영상은 받지 않음, 글을 자동으로 쓰지 않음).
-// - 사용자이 「글로 만들기」를 누른 영상만 글로(누름 = 승인, 바깥에 쓰는 것 없음 — 글 폴더에 파일만). 한 번에 하나씩 차례로.
+// - 사용자가 「글로 만들기」를 누른 영상만 글로(누름 = 승인, 바깥에 쓰는 것 없음 — 글 폴더에 파일만). 한 번에 하나씩 차례로.
 // - 글은 ~/video-blog 에 아카디브와 같은 형식으로(이미 있는 글과 섞여 읽힘).
 // 상태 파일(data/videos): latest.json(채널별 최근 영상 — 처음 켤 때 아카디브 state/youtube_latest.json 을 가져옴) · runs.json(채널별 마지막 회차) · jobs.json(글 만들기 기록).
 import fs from "node:fs";
@@ -328,7 +328,7 @@ export class VideoBlog {
 
   // ── 글 만들기 ─────────────────────────────
 
-  /** 「글로 만들기」(사용자이 누름 = 승인). 이미 글이 있거나 차례에 있으면 그 상태를 돌려준다 */
+  /** 「글로 만들기」(사용자가 누름 = 승인). 이미 글이 있거나 차례에 있으면 그 상태를 돌려준다 */
   request(videoId: string, actor = "me"): { ok: true; job: Job } | { ok: false; error: "not_found" | "has_post" | "busy"; job?: Job } {
     const row = this.videos().find((v) => v.id === videoId);
     if (!row) return { ok: false, error: "not_found" };

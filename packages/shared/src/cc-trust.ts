@@ -1,8 +1,8 @@
 // 새 세션 신뢰 질문을 사용자에게 카드로(2026-10-26, research/2026-10-26-신뢰카드/계획.md).
-// 사용자 결정: 처음 여는 폴더의 Claude Code 신뢰 질문은 사용자이 승인 카드로 답한다. 모모(에이전트·자동 승인)는 여전히 답하지 않는다.
+// 사용자 결정: 처음 여는 폴더의 Claude Code 신뢰 질문은 사용자가 승인 카드로 답한다. 모모(에이전트·자동 승인)는 여전히 답하지 않는다.
 //   relay: herdr 새 탭에 claude 를 띄워 신뢰 질문이 뜨면 탭을 둔 채 「신뢰 질문 대기」(TrustAsk)를 core 로 보낸다.
 //          화면 원문·파일 본문은 보내지 않는다. 보내는 것은 폴더 경로·pane·「살펴본 것」(TrustSpot — 파일이 있는지와 크기·개수)뿐.
-//   core : 승인 카드(claude_code.trust)를 만들고, 사용자이 고르면 relay 로 답(session.trust)을 보낸다.
+//   core : 승인 카드(claude_code.trust)를 만들고, 사용자가 고르면 relay 로 답(session.trust)을 보낸다.
 //   relay: 수락이면 그 pane 화면이 아직 같은 폴더의 신뢰 질문인지 다시 보고 수락 키 하나(TRUST_ACCEPT_KEY)만 보낸다. 거절·만료면 키 없이 탭을 닫는다.
 //
 // 수락 키: Claude Code 2.1.310 신뢰 화면(fixtures/cc-trust/*.screen.txt — 읽기 전용으로 띄워 잡음, 답하지 않음)은

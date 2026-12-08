@@ -25,7 +25,7 @@ export interface CcSession {
   tabId: string | null;
   /** 터미널 제목(Claude Code 가 지은 요약 제목 등) */
   title: string;
-  /** 사용자이 /rename 으로 붙인 세션 이름. 있으면 제목보다 앞선다. 예전 행에는 없다. */
+  /** 사용자가 /rename 으로 붙인 세션 이름. 있으면 제목보다 앞선다. 예전 행에는 없다. */
   name?: string;
   cwd: string | null;
   state: CcSessionState;
@@ -68,13 +68,13 @@ export interface CcSession {
   endedAt: string | null;
 }
 
-/** 세션 상황 네 줄(CcSession.situation) — 사용자이 잊고 있다 돌아와도 이어 가게 */
+/** 세션 상황 네 줄(CcSession.situation) — 사용자가 잊고 있다 돌아와도 이어 가게 */
 export interface CcSituation {
-  /** 사용자이 최근에 시킨 것(「~해 달라고 함」) */
+  /** 사용자가 최근에 시킨 것(「~해 달라고 함」) */
   asked: string;
   /** 세션이 한 일과 결과(「~함」) */
   did: string;
-  /** 세션이 사용자의 답·결정·확인을 기다리면 사용자이 할 행동(「~하기」), 아니면 null */
+  /** 세션이 사용자의 답·결정·확인을 기다리면 사용자가 할 행동(「~하기」), 아니면 null */
   wait: string | null;
   /** 기다리는 것이 없을 때 다음에 할 만한 일 하나(「~하기」, 모모 추천), 없으면 null */
   next: string | null;
@@ -84,7 +84,7 @@ export interface CcSituation {
   at: string;
   /** 모델이 못 만들어 지시·답 앞부분으로 채웠나 */
   fallback?: boolean;
-  /** 사용자이 「했음」을 누른 시각 — 다음 할 일에서 뺀다(새 상황이 오면 지워짐) */
+  /** 사용자가 「했음」을 누른 시각 — 다음 할 일에서 뺀다(새 상황이 오면 지워짐) */
   doneAt?: string | null;
 }
 
@@ -309,7 +309,7 @@ export function applyHerdr(prev: CcSession | undefined, host: string, p: HerdrPa
  * - done 은 작업 중·응답 필요일 때만 "입력 대기"로: 중단(Esc, 권한 대화상자에서 No)은 Stop hook 이 오지 않는다.
  *   막 시작한 세션·/clear 직후에도 herdr 는 done 을 보고하므로 그때는 쓰지 않는다. 완료는 Stop hook 으로만.
  * - working 은 응답 필요(터미널에서 권한에 답함)·입력 대기에서만. Stop 뒤에 늦게 온 working 이 완료를 덮지 않게.
- * - idle 은 언제든(완료를 사용자이 봤음), blocked 도 언제든.
+ * - idle 은 언제든(완료를 사용자가 봤음), blocked 도 언제든.
  */
 function herdrForHooked(cur: CcSessionState, status: Exclude<HerdrStatus, "unknown">): CcSessionState | null {
   switch (status) {

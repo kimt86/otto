@@ -297,9 +297,9 @@ describe("할 일", () => {
 });
 
 describe("Drive 공유(11-10)", () => {
-  const FILE = { id: "f1", name: "회의록 11-10", mimeType: "application/vnd.google-apps.document", webViewLink: "https://docs/f1", owners: [{ emailAddress: "owner@example.com" }] };
+  const FILE = { id: "f1", name: "회의록 11-10", mimeType: "application/vnd.google-apps.document", webViewLink: "https://docs/f1", owners: [{ emailAddress: "owner@x.co" }] };
   const FOLDER = { id: "d1", name: "회의록", mimeType: "application/vnd.google-apps.folder" };
-  const OWNER = { id: "p0", type: "user", role: "owner", emailAddress: "owner@example.com" };
+  const OWNER = { id: "p0", type: "user", role: "owner", emailAddress: "owner@x.co" };
   const routes = (perms: unknown[], extra: [RegExp, unknown][] = []): [RegExp, unknown][] => [
     [/^GET .*\/files\/f1\/permissions$/, { permissions: perms }],
     [/^GET .*\/files\/d1\/permissions$/, { permissions: perms }],
@@ -318,7 +318,7 @@ describe("Drive 공유(11-10)", () => {
       ]),
     );
     const out = await (find(googleActions(api), "drive_list_permissions") as { run(a: unknown): Promise<string> }).run({ file_id: "f1" });
-    expect(out).toContain("owner@example.com — 소유자");
+    expect(out).toContain("owner@x.co — 소유자");
     expect(out).toContain("a@x.com (에이) — 편집");
     expect(out).toContain("링크가 있는 모든 사용자 — 보기");
     expect(out).toContain("b@x.com — 보기 · 상위 폴더·공유 드라이브에서 이어받음");
@@ -327,19 +327,19 @@ describe("Drive 공유(11-10)", () => {
   it("새로 공유: 카드에 파일·받는 사람·권한·알림 안 함, 실행은 type user 한 명 + 알림 끔", async () => {
     const { api, calls } = fakeApi(routes([OWNER], [[/^POST .*\/files\/f1\/permissions$/, { id: "p9" }]]));
     const a = write(googleActions(api), "drive_share_file");
-    const p = await a.prepare({ file_id: "f1", email: "tk86@cyberlogitec.com" });
-    expect(p.summary).toBe("Drive 공유: 회의록 11-10 → tk86@cyberlogitec.com (보기)");
-    expect(p.detail).toContain("받는 사람: tk86@cyberlogitec.com 한 명");
+    const p = await a.prepare({ file_id: "f1", email: "guest@x.co" });
+    expect(p.summary).toBe("Drive 공유: 회의록 11-10 → guest@x.co (보기)");
+    expect(p.detail).toContain("받는 사람: guest@x.co 한 명");
     expect(p.detail).toContain("알림 메일: 보내지 않음");
     expect(p.detail).toContain("지금 다른 사람에게는 공유되지 않음");
     expect(calls.every((c) => c.method === "GET")).toBe(true);
     const r = await a.execute(JSON.parse(JSON.stringify(p.payload)));
     const post = calls.find((c) => c.method === "POST")!;
-    expect(post.opts.json).toEqual({ type: "user", role: "reader", emailAddress: "tk86@cyberlogitec.com" });
+    expect(post.opts.json).toEqual({ type: "user", role: "reader", emailAddress: "guest@x.co" });
     expect(post.opts.query).toMatchObject({ sendNotificationEmail: false, supportsAllDrives: true });
     expect(post.opts.query).not.toHaveProperty("emailMessage");
     expect(post.opts.query).not.toHaveProperty("transferOwnership");
-    expect(r.text).toBe("공유했습니다: 회의록 11-10 → tk86@cyberlogitec.com (보기)");
+    expect(r.text).toBe("공유했습니다: 회의록 11-10 → guest@x.co (보기)");
     expect(r.link).toBe("https://docs/f1");
   });
 
@@ -354,13 +354,13 @@ describe("Drive 공유(11-10)", () => {
   });
 
   it("이미 같은 권한이면 카드 없이 「이미 공유됨」, 다른 권한이면 권한만 바꾼다(대소문자 무시)", async () => {
-    const perms = [OWNER, { id: "p1", type: "user", role: "reader", emailAddress: "TK86@cyberlogitec.com" }];
+    const perms = [OWNER, { id: "p1", type: "user", role: "reader", emailAddress: "GUEST@x.co" }];
     const same = googleActions(fakeApi(routes(perms)).api);
-    await expect(write(same, "drive_share_file").prepare({ file_id: "f1", email: "tk86@cyberlogitec.com" })).rejects.toThrow(/이미 공유됨/);
-    await expect(write(same, "drive_share_file").prepare({ file_id: "f1", email: "owner@example.com" })).rejects.toThrow(/소유자/);
+    await expect(write(same, "drive_share_file").prepare({ file_id: "f1", email: "guest@x.co" })).rejects.toThrow(/이미 공유됨/);
+    await expect(write(same, "drive_share_file").prepare({ file_id: "f1", email: "owner@x.co" })).rejects.toThrow(/소유자/);
     const { api, calls } = fakeApi(routes(perms, [[/^PATCH .*\/permissions\/p1$/, { id: "p1" }]]));
     const a = write(googleActions(api), "drive_share_file");
-    const p = await a.prepare({ file_id: "f1", email: "tk86@cyberlogitec.com", role: "writer" });
+    const p = await a.prepare({ file_id: "f1", email: "guest@x.co", role: "writer" });
     expect(p.detail).toContain("권한 바꾸기: 보기 → 편집");
     const r = await a.execute(p.payload);
     expect(calls.find((c) => c.method === "PATCH")!.opts.json).toEqual({ role: "writer" });
@@ -392,7 +392,7 @@ describe("Drive 공유(11-10)", () => {
     const { api, calls } = fakeApi(routes(perms, [[/^DELETE .*\/files\/f1\/permissions\/p1$/, undefined]]));
     const a = write(googleActions(api), "drive_unshare");
     await expect(a.prepare({ file_id: "f1", email: "c@x.com" })).rejects.toThrow(/공유되어 있지 않습니다/);
-    await expect(a.prepare({ file_id: "f1", email: "owner@example.com" })).rejects.toThrow(/소유자/);
+    await expect(a.prepare({ file_id: "f1", email: "owner@x.co" })).rejects.toThrow(/소유자/);
     await expect(a.prepare({ file_id: "f1", email: "b@x.com" })).rejects.toThrow(/이어받은/);
     const p = await a.prepare({ file_id: "f1", email: "a@x.com" });
     expect(p.summary).toBe("Drive 공유 빼기: 회의록 11-10 ✕ a@x.com");

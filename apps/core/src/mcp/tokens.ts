@@ -1,5 +1,5 @@
 // 외부 도구(MCP) 토큰(2026-12-07 사용자 「테오가 모모(OTTO) 실시간 듣기에 붙어 회의하면서 작업」).
-// 사용자이 설정 화면(웹, Access 뒤)에서 이름을 붙여 만들고 지운다. 토큰 값은 만든 응답에만 실리고 DB(kv mcp.tokens)에는 sha256 해시만.
+// 사용자가 설정 화면(웹, Access 뒤)에서 이름을 붙여 만들고 지운다. 토큰 값은 만든 응답에만 실리고 DB(kv mcp.tokens)에는 sha256 해시만.
 // 비교는 해시끼리 timingSafeEqual 로, 모든 토큰을 끝까지 돈다(시간 일정). g2 기기 토큰(g2/service.ts tokenOk)과 같은 방식.
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Repo } from "../db/repo.ts";

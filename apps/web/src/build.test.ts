@@ -45,7 +45,7 @@ describe("vite build (임시 outDir)", () => {
   it("들은 것 화면 css(talks·talks-day·g2-live·heard-home)가 묶음에 들어간다(U43 — 복사만 하고 import 를 빠뜨리지 않게)", () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".css") ? [join(d, e.name)] : []));
     const css = walk(out).map((f) => readFileSync(f, "utf8")).join("\n");
-    for (const sel of [".tkl-glass", ".tkl-more__btn", ".tk-item__guess", ".tks-all", ".glv-head", ".hsec"]) expect(css, sel).toContain(sel);
+    for (const sel of [".tkl-glass", ".tkl-more__btn", ".tkd-day", ".tkd-sheet", ".glv-head", ".hsec"]) expect(css, sel).toContain(sel);
   });
 });
 
