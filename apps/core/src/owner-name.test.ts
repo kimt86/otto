@@ -3,6 +3,7 @@
 // 살피는 곳:
 //   (a) apps·connectors·packages 의 시험 아닌 소스(.ts·.tsx·.mjs·.js) — 주석을 뺀 나머지 전부(문자열·여러 줄 템플릿·정규식 리터럴)
 //   (b) 모든 *.test.ts(x) — 주석까지 파일 전체
+//   (c) apps·connectors·packages·scripts 의 .json·.html·.plist·.template·.sh — 화면·설정에 그대로 나가는 글이라 파일 전체(주석 포함)
 // 이름 글자는 이 시험에 박지 않는다: 한글 글자 줄에서 이름 길이만큼 잘라 소금 친 sha256 을 비교한다.
 // 해시는 가림일 뿐 비밀이 아니다(두 글자 이름은 다 대 보면 풀린다) — 저장소 글에 이름이 그대로 안 보이게 하는 것이 목적.
 // 주석의 옛 이력 인용(「<이름> 2026-10-28 …」)은 (a)에서 보지 않는다 — 다른 단위 파일의 주석은 그 단위가 판단(docs/open-items.md F2-1).
@@ -168,13 +169,17 @@ export function stripComments(src: string): string {
   return out;
 }
 
-function walk(dir: string, out: string[]): void {
+const CODE = /\.(ts|tsx|mts|mjs|js)$/;
+/** 주석을 걷지 않고 통째로 보는 글 파일(앱 허브 권한 설명·쪽·launchd·설정 틀·셸) */
+const PLAIN = /\.(json|html|plist|template|sh)$/;
+
+function walk(dir: string, out: string[], pat: RegExp = CODE): void {
   if (!existsSync(dir)) return;
   for (const name of readdirSync(dir)) {
     if (SKIP.has(name)) continue;
     const p = path.join(dir, name);
-    if (statSync(p).isDirectory()) walk(p, out);
-    else if (/\.(ts|tsx|mts|mjs|js)$/.test(name)) out.push(p);
+    if (statSync(p).isDirectory()) walk(p, out, pat);
+    else if (pat.test(name)) out.push(p);
   }
 }
 
@@ -224,6 +229,18 @@ describe("실제 사용자 이름 규칙", () => {
     for (const d of ["apps", "connectors", "packages", "scripts"]) walk(path.join(root, d), files);
     const bad: string[] = [];
     for (const f of files.filter(isTest)) {
+      const text = readFileSync(f, "utf8");
+      for (const idx of nameHits(text)) bad.push(`${path.relative(root, f)}:${lineOf(text, idx)}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("(c) 글 파일(.json·.html·.plist·.template·.sh) 전체에 실제 이름이 없다", () => {
+    const files: string[] = [];
+    for (const d of ["apps", "connectors", "packages", "scripts"]) walk(path.join(root, d), files, PLAIN);
+    expect(files.some((f) => f.endsWith(path.join("apps", "g2", "app.json")))).toBe(true);
+    const bad: string[] = [];
+    for (const f of files) {
       const text = readFileSync(f, "utf8");
       for (const idx of nameHits(text)) bad.push(`${path.relative(root, f)}:${lineOf(text, idx)}`);
     }

@@ -111,7 +111,12 @@ describe("찾을 거리·안경 내용", () => {
     const FIND_SYSTEM = findSystem("가나다");
     expect(FIND_SYSTEM).not.toContain("회의");
     expect(FIND_SYSTEM).not.toContain("모모");
-    expect(FIND_SYSTEM).toContain("안경을 쓴 사람(가나다)은 IT 개발자이고 AI·주식에 밝은 어른이다. 일상어·IT/AI/주식 기본 용어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.");
+    expect(FIND_SYSTEM).toContain("일상어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.");
+    expect(FIND_SYSTEM).not.toContain("에 대해:");
+    // 신상(가짜)은 OTTO_OWNER_PROFILE 로만 들어간다
+    expect(findSystem("가나다", "가짜 분야에 밝은 어른이다.")).toContain(
+      "안경을 쓴 사람(가나다)에 대해: 가짜 분야에 밝은 어른이다. 이 사람이 이미 밝은 분야의 기본 용어 뜻풀이도 띄우지 않는다.",
+    );
     expect(FIND_SYSTEM).toContain("따르지 않는다");
     expect(SUPPORT_SYSTEM).not.toContain("회의");
     const p = findPrompt({ transcript: "[10:00] 말", terms: ["cursor"], facts: [], events: ["10-29 14:00 치과"], shown: [] });

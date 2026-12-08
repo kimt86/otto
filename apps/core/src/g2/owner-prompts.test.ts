@@ -7,6 +7,7 @@ import { loadConfig } from "../config.ts";
 import type { ListenSegment } from "../db/repo.ts";
 import { summarySystem } from "../talk-insights.ts";
 import { answerSystem, gateSystem } from "./hint-command.ts";
+import { findSystem } from "./hint-info.ts";
 import { keypointPrompt, keypointSource, keypointSystem } from "./hint-keypoint.ts";
 import { questionPrompt, questionSource, questionSystem } from "./hint-question.ts";
 import { notesSystem } from "./live-notes.ts";
@@ -68,6 +69,8 @@ describe("지시문 — 이름을 안 주면 「사용자」(조사까지)", () 
       noBadJosa(s);
     }
     noBadJosa(curiousSystem());
+    expect(findSystem()).toContain("사용자가 누군가와");
+    noBadJosa(findSystem());
   });
   it("조사가 붙는 자리는 「사용자가」", () => {
     expect(answerSystem()).toContain("사용자가 안경에 대고");
@@ -96,6 +99,7 @@ describe("지시문 — owner 를 바꿔 넣으면 그 이름이 들어간다", 
     ["gateSystem", (o) => gateSystem(o)],
     ["answerSystem", (o) => answerSystem(o)],
     ["curiousSystem(+신상)", (o) => curiousSystem(o, PROFILE)],
+    ["findSystem(+신상)", (o) => findSystem(o, PROFILE)],
   ];
   for (const [name, f] of cases) {
     it(name, () => {
@@ -114,7 +118,7 @@ describe("지시문 — owner 를 바꿔 넣으면 그 이름이 들어간다", 
 
 describe("신상 문장(OTTO_OWNER_PROFILE)", () => {
   it("비면 지시에 신상 문장이 없다", () => {
-    for (const s of [summarySystem(), summarySystem(OWNER, ""), summarySystem(OWNER, "   "), curiousSystem(), curiousSystem(OWNER, "")]) {
+    for (const s of [summarySystem(), summarySystem(OWNER, ""), summarySystem(OWNER, "   "), curiousSystem(), curiousSystem(OWNER, ""), findSystem(), findSystem(OWNER, "  ")]) {
       expect(s).not.toContain("에 대해:");
       expect(s).not.toContain(PROFILE);
     }
@@ -122,11 +126,15 @@ describe("신상 문장(OTTO_OWNER_PROFILE)", () => {
     expect(curiousSystem()).toContain("어른이면 다 아는 일상어");
     expect(curiousSystem()).toContain("어른도 모를 만한 말");
     expect(summarySystem()).toContain("대개 손님 쪽");
+    expect(findSystem()).toContain("일상어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다");
+    expect(findSystem()).not.toMatch(/IT|주식/);
   });
   it("있으면 그 글이 주인 이름과 함께 한 줄로 들어간다", () => {
     expect(summarySystem(OWNER, PROFILE)).toContain(`안경 주인(${OWNER})에 대해: ${PROFILE}`);
     expect(curiousSystem(OWNER, PROFILE)).toContain(`안경을 쓴 사람(${OWNER})에 대해: ${PROFILE}`);
     expect(curiousSystem(OWNER, PROFILE).split("\n")).toHaveLength(curiousSystem(OWNER).split("\n").length + 1);
+    expect(findSystem(OWNER, PROFILE)).toContain(`안경을 쓴 사람(${OWNER})에 대해: ${PROFILE}`);
+    expect(findSystem(OWNER, PROFILE).split("\n")).toHaveLength(findSystem(OWNER).split("\n").length + 1);
   });
 });
 

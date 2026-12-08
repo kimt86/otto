@@ -173,6 +173,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
               infoSource({
                 find: makeFinder({
                   ownerName: cfg.ownerName,
+                  ownerProfile: cfg.ownerProfile,
                   model: chat,
                   cwd: dirs.workDir,
                   env: g2Env,

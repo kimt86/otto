@@ -1080,23 +1080,27 @@ U43 줄 452(대화 목록 API 없음 → 404 물러남)·U44 줄 922(days·cards
 - **넘기는 길**: modules/g2.ts 가 `cfg.ownerName` 을 makeAnswerer·keypointSource·questionSource·commandSource 에, `cfg.ownerName`·`cfg.ownerProfile` 을 G2Service 에 넘기고,
   G2Service 가 RecapTeller·LiveNotesTeller·ReplyPhraseTeller·SuggestionJudge 에 넘긴다. modules/talks.ts·insights-regen-cli.ts 가 TalkSummarizer 에 `ownerName`·`ownerProfile`.
   modules/cc.ts 가 CcService 에 `ownerName`(결정 칸 머리).
-- **신상 문장 → OTTO_OWNER_PROFILE**(`cfg.ownerProfile`, 기본 빈 글, 앞뒤 공백 뺌): 대화 정리 지시의 「회사에 다니고 가족과 산다」, 궁금증 답 지시의 「IT 개발자이고 AI·주식에 밝은 어른」 두 문장을 코드에서 뺐다.
-  값이 있으면 한 줄 「안경 주인(이름)에 대해: <값>」(정리) / 「안경을 쓴 사람(이름)에 대해: <값> 이 사람이 이미 밝은 분야의 기본 용어 뜻풀이도 … none」(궁금증)으로 넣고, 비면 그 줄이 없다.
-  신상이 아닌 일반 규칙(「병원·정비소·가게에서는 대개 손님 쪽」·「어른이면 다 아는 일상어 뜻풀이는 none」)은 남겼다. 값은 사용자가 .env 에 넣는다(.env.example 에 빈 칸·설명만).
+- **신상 문장 → OTTO_OWNER_PROFILE**(`cfg.ownerProfile`, 기본 빈 글, 앞뒤 공백 뺌): 대화 정리 지시의 「회사에 다니고 가족과 산다」, 궁금증 답 지시와 「찾아봄」 찾기 지시(hint-info.ts `findSystem(owner, profile)` — advisor 고칠 점 1)의 「IT 개발자이고 AI·주식에 밝은 어른」 세 문장을 코드에서 뺐다.
+  값이 있으면 한 줄 「안경 주인(이름)에 대해: <값>」(정리) / 「안경을 쓴 사람(이름)에 대해: <값> 이 사람이 이미 밝은 분야의 기본 용어 뜻풀이도 … none」(궁금증) / 「- 안경을 쓴 사람(이름)에 대해: <값> 이 사람이 이미 밝은 분야의 기본 용어 뜻풀이도 띄우지 않는다.」(찾아봄)로 넣고, 비면 그 줄이 없다.
+  찾아봄은 makeFinder 옵션 `ownerProfile` 을 modules/g2.ts 가 `cfg.ownerProfile` 로 넘긴다.
+  신상이 아닌 일반 규칙(「병원·정비소·가게에서는 대개 손님 쪽」·「어른이면 다 아는 일상어 뜻풀이는 none」·찾아봄 「일상어 뜻풀이, 방금 말한 것 되풀이는 띄우지 않는다」)은 남겼다.
+  hint-info.ts 의 찾을 거리 빼기 낱말 목록(IT 기본 약어)은 지시문이 아닌 코드 규칙이라 그대로 두었다. 값은 사용자가 .env 에 넣는다(.env.example 에 빈 칸·설명만).
   **운영 영향**: 값을 넣기 전에는 궁금증 답이 IT·AI·주식 기본 용어도 풀 수 있다(전보다 힌트가 조금 늘 수 있음) — 바꿔치기 전에 .env 에 OTTO_OWNER_NAME·OTTO_OWNER_PROFILE 을 채운다.
 - **cc 결정 칸 머리**: `decisionHead(owner)` 가 「사용자」 + 설정 이름(정규식 글자 가림)으로 정규식을 만든다. `findDecisions(message, owner)`. 이름을 안 주면 「사용자」 칸만.
 - **cc-docs 칸 이름**(packages/shared): `SECTION_NAMES.userDecision`·`current.ask` 에서 실제 이름 칸을 빼고 `ownerSectionNames(owner)` 로 이름 칸을 더한다(「사용자에게 물을 것」은 새로 받음).
   지금 이 두 목록을 쓰는 운영 코드는 없다(시험만) — 쓰게 되면 설정 이름을 넘긴다.
 - **apps/g2/scripts/hub.mjs**: 로그인 안내 글의 이름 → 「사용자가」.
+- **apps/g2/app.json**(advisor 고칠 점 2): 안경 앱 허브 권한 설명(desc) 두 곳의 이름 → 「사용자의 OTTO 서버」.
 - **시험 자료**: 실제 이름이 든 자료 글·제목은 가짜 이름(「가짜민준」·「가짜하나」)이나 「사용자」로. retention.test.ts 의 메모 자료 「…은 부산에 산다」 → 「가짜민준은 가짜시에 산다」.
   g2/service.test.ts 의 실제 계정 꼴 값 두 개(한도 알림 계정) → `fake-acct-a`·`fake-acct-b`.
 - **규칙 시험**: apps/core/src/owner-name.test.ts —
   (a) apps·connectors·packages 의 시험 아닌 .ts·.tsx·.mts·.mjs·.js 에서 주석을 걷은 나머지(문자열·여러 줄 템플릿·`${}` 안·정규식 리터럴)에 실제 이름 0건,
-  (b) apps·connectors·packages·scripts 의 모든 *.test.ts(x) 전체(주석 포함)에 0건. 이름 글자는 시험에 없다 — 한글 글자 줄을 이름 길이로 잘라 소금 친 sha256 을 견준다.
+  (b) apps·connectors·packages·scripts 의 모든 *.test.ts(x) 전체(주석 포함)에 0건,
+  (c) apps·connectors·packages·scripts 의 .json·.html·.plist·.template·.sh 전체(주석 포함 — 화면·설정에 그대로 나가는 글)에 0건. 이름 글자는 시험에 없다 — 한글 글자 줄을 이름 길이로 잘라 소금 친 sha256 을 견준다.
   해시는 가림일 뿐(두 글자 이름은 다 대 보면 풀린다). 주석 걷기는 작은 스캐너(문자열·템플릿·정규식/나눗셈 가르기)로 하고 그 자체 시험이 있다. 범위 밖 폴더도 (a)에서 함께 보지만 지금 0건이라 허용 목록이 없다.
 - **주석의 이력 인용**: 이 단위가 고치는 파일(apps/core/src/g2/**, talk-insights.ts, insights*.ts, talk-auto*.ts, cc/decisions.ts, 위 시험 파일들)의 주석만 「사용자」로 바꿨다(조사 맞춤).
   **남긴 곳**: 다른 단위 몫 파일의 주석 — 2026-12-08 기준 시험 아닌 40개 파일(packages/shared/src 15·apps/g2/src 10·apps/g2 README 등 2·apps/g2/scripts 1·apps/core/src 의 agent·api·db·heard·mcp·videos 9·connectors/claude-code 2·apps/web 1).
-  모두 주석·문서라 (a) 시험에 걸리지 않는다. 걷을지는 그 파일을 고치는 단위가 판단.
+  모두 .ts·.mjs 등의 주석이나 .md 문서라 (a)·(c) 시험에 걸리지 않는다(화면에 나가는 .json·.html 등에는 남긴 곳 없음). 걷을지는 그 파일을 고치는 단위가 판단.
 - **남긴 로마자 값**: facts.ts `OWNER`·db said_by 기본값·시험의 saidBy 값(로마자 이름)은 모모 자료에서 이어받는 저장 열쇠라 바꾸지 않았다(NOTES 2026-12-08 「said_by 사용자 값은 이어받기 때문에 이름을 바꾸지 않는다」). 이름 시험은 한글 이름만 본다.
   apps/g2/README.md 의 테스터 메일 주소도 문서라 이 단위에서 건드리지 않았다(열림 — 문서 정리 단위에서 가리기).
 

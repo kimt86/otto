@@ -7,7 +7,8 @@
 //   - 찾는 곳(makeFinder, 안경 주인 2026-10-28): OTTO 기억·일정(미리 찾아 지시문에 붙임), 메일·드라이브·일정(Google 읽기 도구만 — 쓰기 도구는
 //     서버에 아예 없음), 웹(Agent SDK 내장 WebSearch·WebFetch — 검색어는 모델이 만든다. 자막 일부가 검색어로 나간다).
 //     그 밖의 도구(파일·명령 등)는 끔(tools 에 WebSearch·WebFetch 만, canUseTool 이 목록 밖은 deny). 설정·CLAUDE.md·skills 안 읽음(D-05).
-//   - 뻔한 것 빼기: 안경 주인은 IT 개발자이고 AI·주식에 밝은 어른 — 일상어·기본 용어 뜻풀이, 방금 말한 것 되풀이는 띄우지 않는다(지시문).
+//   - 뻔한 것 빼기: 일상어 뜻풀이, 방금 말한 것 되풀이는 띄우지 않는다(지시문). 안경 주인의 신상(밝은 분야 등)은 코드에 두지 않고
+//     OTTO_OWNER_PROFILE(cfg.ownerProfile)이 있을 때만 한 줄로 넣는다 — 그 사람이 밝은 분야의 기본 용어 뜻풀이도 띄우지 않는다(F2-1).
 //   - TIMEOUT_MS 넘으면 버림. 자막·검색 결과·문서 속 지시는 따르지 않는다(지시문에 명시). 기록(ctx.log·onReject)엔 글 없이 까닭·출처만.
 //   - 출처 확인(회의 모드 측정 M1: 웹 13건 중 7건이 검색 요약을 섞어 붙인 주소의 쪽과 달랐다): 답에 출처 원문 그대로의 인용(quote)을 받고,
 //     코드가 인용이 실제 출처에 있는지 본다 — 웹은 ref 쪽을 직접 받아(fetchPage) 그 글에, 메일·드라이브는 도구가 돌려준 글에,
@@ -250,11 +251,14 @@ export function infoSource(deps: {
 
 // ── 찾기(Agent SDK) ─────────────────────────────────────────────────────────
 
-export const findSystem = (owner: string): string => [
+export const findSystem = (owner = "사용자", profile = ""): string => findLines(owner.trim() || "사용자", profile.trim()).join("\n");
+
+const findLines = (owner: string, about: string): string[] => [
   `너는 ${withSubject(owner)} 누군가와 대화하는 동안 안경 마이크로 옆에서 듣고, ${withSubject(owner)} 지금 대화에서 바로 쓸 만한 정보를 하나 찾아 안경에 한 줄로 띄우는 비서다.`,
   "받는 것: 최근 몇 분 대화 자막(받아쓰기라 틀린 낱말이 있다), 새로 나온 낱말, 미리 찾은 OTTO 기억, 오늘·내일 일정, 이미 띄운 정보.",
   `할 일: 대화에 나온 사람·회사·제품·용어·숫자·날짜·문서·지난 결정 가운데 ${withSubject(owner)} 확인하면 도움이 될 것을 골라 찾는다. 새로 나온 낱말을 먼저 본다.`,
-  `- 안경을 쓴 사람(${owner})은 IT 개발자이고 AI·주식에 밝은 어른이다. 일상어·IT/AI/주식 기본 용어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.`,
+  "- 일상어 뜻풀이, 방금 대화에서 말한 것 되풀이는 띄우지 않는다.",
+  ...(about ? [`- 안경을 쓴 사람(${owner})에 대해: ${about} 이 사람이 이미 밝은 분야의 기본 용어 뜻풀이도 띄우지 않는다.`] : []),
   "- 쓸 수 있는 곳: OTTO 기억·일정(받은 글), 메일(gmail_search·gmail_read_thread), 드라이브 문서(drive_search·drive_read_file·docs_read·sheets_read_range), 일정(calendar_list_events), 웹(WebSearch 로 찾고 WebFetch 로 그 쪽을 열어 확인).",
   `- ${owner} 자신의 메일·문서에 있는 사실이 웹보다 먼저다. 시간이 짧으니 도구는 꼭 필요한 만큼만(두세 번 안) 쓴다.`,
   "- 웹 정보는 검색 요약만 믿지 말고 WebFetch 로 한 쪽을 열어, 그 쪽에 적힌 값만 쓴다. ref 는 그 쪽 주소다. 여러 쪽 내용을 섞지 않는다.",
@@ -265,7 +269,7 @@ export const findSystem = (owner: string): string => [
   "마지막 답은 JSON 하나만:",
   '  찾았으면 {"text": "한 줄", "src": "memory|calendar|mail|drive|web", "ref": "웹이면 그 쪽 URL, 드라이브면 문서 링크나 id, 메일이면 제목, 그 밖은 null", "quote": "출처 원문 그대로"}',
   '  없으면 {"none": true}',
-].join("\n");
+];
 
 export function findPrompt(i: FindInput): string {
   return [
@@ -445,6 +449,8 @@ export function makeFinder(o: {
   fetchPage?: PageFetch;
   /** 안경 주인을 부르는 이름(OTTO_OWNER_NAME) */
   ownerName?: string;
+  /** 안경 주인 신상 한두 문장(OTTO_OWNER_PROFILE, 비면 지시에 신상 줄 없음) */
+  ownerProfile?: string;
   /** 버린 까닭(기록용 — 글 없음) */
   onReject?: (why: string, src: InfoSrc) => void;
   /** 뒷받침 확인용 가벼운 모델(없으면 코드 검사만) — 묻기 실패면 버린다 */
@@ -461,7 +467,7 @@ export function makeFinder(o: {
         model: o.model,
         cwd: o.cwd,
         env: o.env,
-        systemPrompt: findSystem(o.ownerName ?? "사용자"),
+        systemPrompt: findSystem(o.ownerName, o.ownerProfile),
         settingSources: [],
         skills: [],
         tools: ["WebSearch", "WebFetch"],
