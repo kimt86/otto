@@ -175,8 +175,10 @@ export interface TaskChat {
   asideId: string | null;
   /** Aside 계정·프로필(u<n>:<프로필 id>, 12-03 둘째 판). null 은 Aside 기본 */
   account: string | null;
-  /** momo 모모에서 맡김 · aside 맥서버 Aside 에서 직접 한 대화(가져옴) · master 마스터가 맡김(12-03 셋째 판) */
-  source: "momo" | "aside" | "master";
+  /** otto OTTO 에서 맡김 · aside 맥서버 Aside 에서 직접 한 대화(가져옴) · master 마스터가 맡김(모모 12-03 셋째 판) */
+  source: "otto" | "aside" | "master";
+  /** 묶인 프로젝트(U34 — projects.id). null 은 「그 밖」 */
+  projectId: string | null;
   title: string;
   status: "running" | "done" | "failed" | "stopped";
   error: string | null;
@@ -212,6 +214,8 @@ export interface TaskScript {
   chatId: string | null;
   /** 돌릴 Aside 계정·프로필(만든 대화의 것) */
   account: string | null;
+  /** 묶인 프로젝트(만든 대화의 것, U34). null 은 「그 밖」 */
+  projectId: string | null;
   createdAt: string;
   updatedAt: string;
   lastRun: TaskScriptRun | null;
@@ -241,6 +245,20 @@ export interface MasterSummary {
 export interface AsideProfiles {
   profiles: AsideProfile[];
   defaultAccount: string | null;
+}
+/** 맡길 때 OTTO 가 권하는 프로젝트(U34 — 낱말 겹침). why = 겹친 낱말 */
+export interface AsideProjectPick {
+  id: string;
+  name: string;
+  why: string[];
+  score: number;
+}
+/** 보고판 「그 밖」 한 줄(U34 — 프로젝트 없는 맡긴 일) */
+export interface AsideOthersLine {
+  total: number;
+  running: number;
+  failed: number;
+  latest: TaskChat | null;
 }
 
 export interface CcNote {
@@ -1564,7 +1582,7 @@ export const api = {
   /** 고치기 · 했음(done true)·되살림(false) · 보냄으로 적기(sent) */
   ccNoteEdit: (id: number, patch: { text?: string; done?: boolean; sent?: true }) => call<{ note: CcNote }>(`/api/cc/notes/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   ccNoteDelete: (id: number) => call<{ ok: true }>(`/api/cc/notes/${id}`, { method: "DELETE" }),
-  // 맡긴 일(12-03 — core api/tasks.ts, 경로는 /api/aside — /api/tasks 는 Google 할 일)
+  // 맡긴 일(U34 — core api/aside.ts, 경로 /api/aside/*)
   taskList: () => call<{ available: boolean; chats: TaskChat[]; scripts: TaskScript[]; master?: MasterSummary | null }>("/api/aside"),
   asideSync: () => call<{ added: number; updated: number; failed: number }>("/api/aside/sync", { method: "POST" }),
   master: () => call<{ lines: MasterLine[]; running: boolean; model: string; keyReady: boolean }>("/api/aside/master"),
@@ -1573,7 +1591,17 @@ export const api = {
   masterReset: () => call<{ ok: true }>("/api/aside/master/reset", { method: "POST" }),
   masterModel: (model: string) => call<{ ok: true; model: string }>("/api/aside/master/model", { method: "PUT", body: JSON.stringify({ model }) }),
   taskChat: (id: string) => call<{ chat: TaskChat; messages: TaskMessage[] }>(`/api/aside/chats/${encodeURIComponent(id)}`),
-  taskStart: (text: string, account?: string | null) => call<{ chat: TaskChat }>("/api/aside/chats", { method: "POST", body: JSON.stringify({ text, account: account ?? null }) }),
+  taskStart: (text: string, account?: string | null, projectId?: string | null) =>
+    call<{ chat: TaskChat }>("/api/aside/chats", { method: "POST", body: JSON.stringify({ text, account: account ?? null, projectId: projectId ?? null }) }),
+  /** 맡길 말 → OTTO 권함 프로젝트(많은 순 3개) */
+  asideProjectSuggest: (text: string) => call<{ picks: AsideProjectPick[] }>("/api/aside/project-suggest", { method: "POST", body: JSON.stringify({ text }) }),
+  /** 프로젝트 방 「맡긴 일」 띠 */
+  asideProjectChats: (projectId: string) => call<{ chats: TaskChat[] }>(`/api/aside/projects/${encodeURIComponent(projectId)}`),
+  /** 「그 밖」(프로젝트 없는 맡긴 일)과 보고판 한 줄 수 */
+  asideOthers: () => call<{ chats: TaskChat[]; line: AsideOthersLine }>("/api/aside/others"),
+  /** 대화를 다른 프로젝트로(null 은 「그 밖」) */
+  taskSetProject: (id: string, projectId: string | null) =>
+    call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}/project`, { method: "PUT", body: JSON.stringify({ projectId }) }),
   asideProfiles: (fresh = false) => call<AsideProfiles>(`/api/aside/profiles${fresh ? "?fresh=1" : ""}`),
   taskSay: (id: string, text: string) => call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}/say`, { method: "POST", body: JSON.stringify({ text }) }),
   taskSteer: (id: string, text: string) => call<{ ok: true }>(`/api/aside/chats/${encodeURIComponent(id)}/steer`, { method: "POST", body: JSON.stringify({ text }) }),

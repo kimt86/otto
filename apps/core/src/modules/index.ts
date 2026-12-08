@@ -3,6 +3,7 @@
 import type { OttoModule } from "../core.ts";
 import { accountsModule } from "./accounts.ts";
 import { agentModule } from "./agent.ts";
+import { asideModule } from "./aside.ts";
 import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
 import { candidatesModule } from "./candidates.ts";
@@ -64,4 +65,6 @@ export const MODULES: OttoModule[] = [
   videosModule,
   // 계획 core(U26) — 목표·세는 법·진척·상한·인생 층·/api/plan. 기록(records·workout)·할 일·영상 글·프로젝트를 세고 권하므로 그 뒤
   planModule,
+  // 맡긴 일(U34) — Aside 대화·대본·마스터 + 프로젝트 묶기, /api/aside/*. projects 표를 읽으므로 그 뒤. 폴링·가져오기는 background(OTTO_BACKGROUND=off 면 Aside 를 안 부름)
+  asideModule,
 ];
