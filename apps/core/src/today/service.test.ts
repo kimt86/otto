@@ -5,7 +5,7 @@ import type { CalItem } from "../calendar-pick.ts";
 import type { Goal } from "../plan/store.ts";
 import type { ProjectBoard, ProjectView } from "../projects/service.ts";
 import type { Briefing } from "../rhythm/briefing.ts";
-import { g2Brief, ladderLevels, stripKind, todayEvents, TodayService, type TodayDeps } from "./service.ts";
+import { g2Brief, ladderLevels, recordCalItems, stripKind, todayEvents, TodayService, type RecordEventRow, type TodayDeps } from "./service.ts";
 
 const KST = (s: string) => Date.parse(`${s}+09:00`);
 const NOW = KST("2026-12-08T10:00:00"); // 화요일
@@ -240,6 +240,59 @@ describe("오늘 한 장 — 칸 모양", () => {
   it("ladderLevels 는 늘 연·월·주 셋(목표가 없으면 0)", () => {
     const empty = { year: { ...LEVELS.year, goals: [] }, month: { ...LEVELS.month, goals: [] }, week: { ...LEVELS.week, goals: [] } };
     expect(ladderLevels(empty).map((l) => l.count)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("오늘 일정 — 기록 캘린더 일정도(G1-2)", () => {
+  const ROWS: RecordEventRow[] = [
+    { id: 1, title: "가짜 병원", date: "2026-12-08", startTime: "15:00", endTime: "16:00" },
+    { id: 2, title: "주간 모임", date: "2026-11-24", startTime: "19:00", repeat: "weekly" }, // 화요일마다
+    { id: 3, title: "어제 일", date: "2026-12-07" },
+    { id: 4, title: "출장", date: "2026-12-07", endDate: "2026-12-09" },
+    { id: 5, title: "다음 주 모임", date: "2026-12-15", repeat: "weekly" },
+    { id: 6, title: "월요 모임", date: "2026-11-30", repeat: "weekly" }, // 월요일 — 오늘(화) 아님
+  ];
+  it("오늘 줄·매주 반복·기간이 Google 일정과 한데 시작 순, 출처가 갈린다", async () => {
+    const t = await setup({ recordEvents: (day) => (day === "2026-12-08" ? ROWS : []) }).svc.get();
+    expect(t.events!.map((e) => [e.title, e.source, e.recordId ?? null])).toEqual([
+      ["출장", "record", 4],
+      ["오늘 종일", "google", null],
+      ["아침 회의", "google", null],
+      ["치과", "google", null],
+      ["가짜 병원", "record", 1],
+      ["주간 모임", "record", 2],
+    ]);
+    const weekly = t.events!.find((e) => e.recordId === 2)!;
+    expect(weekly).toMatchObject({ start: "2026-12-08T19:00:00+09:00", end: null, allDay: false, now: false, ended: false });
+    expect(t.events!.find((e) => e.recordId === 4)).toMatchObject({ start: "2026-12-07", end: "2026-12-10", allDay: true, now: true });
+    expect(t.errors.events).toBeUndefined();
+  });
+  it("Google 이 연결 안 됐어도 기록 일정은 나온다(까닭은 errors 에), 기록도 없으면 null 그대로", async () => {
+    const fail = async (): Promise<CalItem[]> => {
+      throw new Error("Google 연결 없음");
+    };
+    const t = await setup({ events: fail, recordEvents: () => ROWS }).svc.get();
+    expect(t.events!.map((e) => [e.title, e.source])).toEqual([
+      ["출장", "record"],
+      ["가짜 병원", "record"],
+      ["주간 모임", "record"],
+    ]);
+    expect(t.errors.events).toBe("Google 연결 없음");
+    const none = await setup({ events: fail, recordEvents: () => [] }).svc.get();
+    expect(none.events).toBeNull();
+  });
+  it("기록 읽기가 터져도 Google 일정은 그대로", async () => {
+    const t = await setup({
+      recordEvents: () => {
+        throw new Error("DB 오류");
+      },
+    }).svc.get();
+    expect(t.events!.map((e) => e.source)).toEqual(["google", "google", "google"]);
+  });
+  it("recordCalItems: 끝 시각이 시작보다 이르면 끝 없음, 날짜가 아니면 뺌", () => {
+    expect(recordCalItems([{ id: 9, title: "", date: "2026-12-08", startTime: "10:00", endTime: "09:00" }, { id: 10, date: "언젠가" }], "2026-12-08")).toEqual([
+      { id: "record-9-2026-12-08", summary: "(제목 없음)", source: "record", recordId: 9, start: { dateTime: "2026-12-08T10:00:00+09:00" } },
+    ]);
   });
 });
 

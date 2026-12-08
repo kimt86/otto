@@ -113,6 +113,36 @@ describe("GET /api/today", () => {
     expect(calls).toBe(2); // 뒤에서 새로 받는 중
   });
 
+  it("기록 캘린더(rec_calendar)에 적은 오늘 줄·매주 반복 줄이 출처 record 로 나온다 — Google 이 연결 안 됐어도(G1-2)", async () => {
+    const t = await make("2026-12-08T09:00:00");
+    t.today.setEvents(async () => {
+      throw new Error("Google 연결 없음");
+    });
+    expect((await t.call("POST", "/records/calendar", { fields: { title: "가짜 치과", date: "2026-12-08", startTime: "15:00", endTime: "16:00" } })).status).toBe(201);
+    expect((await t.call("POST", "/records/calendar", { fields: { title: "주간 모임", date: "2026-11-24", startTime: "19:00", repeat: "weekly" } })).status).toBe(201);
+    expect((await t.call("POST", "/records/calendar", { fields: { title: "내일 일", date: "2026-12-09" } })).status).toBe(201);
+    const r = await t.call("GET", "/today");
+    expect(r.status).toBe(200);
+    const v = r.body as TodayView;
+    expect(v.events!.map((e) => [e.title, e.source])).toEqual([
+      ["가짜 치과", "record"],
+      ["주간 모임", "record"],
+    ]);
+    expect(v.events![1]).toMatchObject({ start: "2026-12-08T19:00:00+09:00", recordId: expect.any(Number) });
+    expect(v.errors.events).toBe("Google 연결 없음");
+
+    // Google 이 붙으면 한데 시작 순, 출처가 갈린다
+    t.today.setEvents(async () => EVENTS);
+    const both = (await t.call("GET", "/today")).body as TodayView;
+    expect(both.events!.map((e) => [e.title, e.source])).toEqual([
+      ["팀 회의", "google"],
+      ["치과", "google"],
+      ["가짜 치과", "record"],
+      ["주간 모임", "record"],
+    ]);
+    expect(both.errors.events).toBeUndefined();
+  });
+
   it("Google 이 없으면 일정만 null + 까닭, 늘 200", async () => {
     const t = await make("2026-12-08T09:00:00");
     t.today.setEvents(async () => {

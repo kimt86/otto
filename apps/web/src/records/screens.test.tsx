@@ -1,6 +1,6 @@
 // 기록 앱 화면 넷(U37b — 가계부·일기·캘린더·메모) 시험. 가짜 API(test-fake-api.ts)로: 줄을 고치면 바뀐 칸만 PATCH · 일기 저장이 마크다운 본문을 보냄 ·
 // 캘린더·메모가 목록·만들기를 한다. apps/web 시험에는 DOM 이 없어 단추 일은 화면이 쓰는 흐름 함수(app-flow.ts)를 바로 부르고, 몸은 정적 그림으로 본다(NOTES 함정).
-// 모모 시험 중 구글 가짜 대리(FakeGoogle)·시트 찾기·계정·잔액·구글 캘린더 시험은 그 기능이 OTTO 에 없어 뺐다(open-items U37b).
+// 모모 시험 중 구글 가짜 대리(FakeGoogle)·시트 찾기·계정·잔액 시험은 그 기능이 OTTO 에 없어 뺐다(open-items U37b). 캘린더 얹기(다른 기록·Google)는 calendar/calendar.test.tsx(G1-2).
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadRows, saveForm } from "./app-flow.ts";
@@ -12,7 +12,7 @@ import { loadSpace, resetSpace } from "./space-store.ts";
 import { installFakeApi, REGISTRY, type FakeApi } from "./test-fake-api.ts";
 import { renderSettled } from "./render-settled.ts";
 import { CalendarBody } from "./calendar/calendar-app.tsx";
-import { countsByDay, eventsOn, monthCells, occursOn, shiftMonth as calShift, timeText } from "./calendar/calendar-model.ts";
+import { buildItems, eventsOn, itemsByDay, monthCells, occursOn, shiftMonth as calShift, timeText } from "./calendar/calendar-model.ts";
 import { DiaryFeed, EmojiPick } from "./diary/diary-app.tsx";
 import { byMonth, filterEntries, matchEntry, monthCounts, topTags } from "./diary/diary-model.ts";
 import { LedgerBody } from "./ledger/ledger-app.tsx";
@@ -173,18 +173,19 @@ describe("캘린더", () => {
     expect(occursOn(rows[3]!, "2027-12-08")).toBe(true);
     expect(timeText(rows[0]!)).toBe("15:00~16:00");
     expect(timeText(rows[5]!)).toBe("");
-    expect(countsByDay(rows, "2026-12").get("2026-12-08")).toBe(3);
+    expect(itemsByDay(buildItems({ events: rows, src: {}, custom: [], google: [], from: "2026-11-29", to: "2027-01-02", hidden: [] }), "2026-12").get("2026-12-08")).toHaveLength(3);
   });
   it("화면 몸: 달력 + 고른 날 일정 목록(점·시각·장소), 일정 없는 날은 안내", () => {
-    const h = renderToStaticMarkup(<CalendarBody rows={rows} month="2026-12" day="2026-12-08" today="2026-12-08" onDay={() => {}} onOpen={() => {}} />);
+    const items = buildItems({ events: rows, src: {}, custom: [], google: [], from: "2026-11-29", to: "2027-01-02", hidden: [] });
+    const h = renderToStaticMarkup(<CalendarBody items={items} month="2026-12" day="2026-12-08" today="2026-12-08" onDay={() => {}} onOpen={() => {}} />);
     expect(text(h)).toContain("2026년 12월 8일 화요일");
     expect(text(h)).toContain("치과");
     expect(text(h)).toContain("15:00~16:00");
     expect(text(h)).toContain("동네 치과");
     expect(text(h)).toContain("종일");
     expect(h).toContain("nlc-day--sel");
-    expect(h).toContain('aria-label="일정 3개"');
-    expect(text(renderToStaticMarkup(<CalendarBody rows={rows} month="2026-12" day="2026-12-20" today="2026-12-08" onDay={() => {}} onOpen={() => {}} />))).toContain("이 날은 일정이 없어요");
+    expect(h).toContain("2026년 12월 8일 화요일 — 3개");
+    expect(text(renderToStaticMarkup(<CalendarBody items={items} month="2026-12" day="2026-12-20" today="2026-12-08" onDay={() => {}} onOpen={() => {}} />))).toContain("이 날은 일정·기록이 없어요");
   });
   it("목록을 읽고(GET) 새 일정을 만든다(POST)", async () => {
     const api = installFakeApi();

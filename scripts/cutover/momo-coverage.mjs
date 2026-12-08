@@ -35,6 +35,10 @@ export const RENAMES = [
   ["apps/web/src/nanalog/custom/custom-app.test.tsx", "apps/web/src/records/extra-screens.test.tsx"],
   ["apps/web/src/nanalog/vault/vault.test.tsx", "apps/web/src/records/extra-screens.test.tsx"],
   ["apps/web/src/nanalog/media.test.tsx", "apps/web/src/records/extra-screens.test.tsx"],
+  // 캘린더 얹기(G1-2): 다른 기록·Google 일정 읽기는 calendar-data.ts 하나로, 얹기 흐름 시험은 calendar.test.tsx 로 — docs/migration.md §2.1
+  ["apps/web/src/nanalog/calendar/cal-data.ts", "apps/web/src/records/calendar/calendar-data.ts"],
+  ["apps/web/src/nanalog/calendar/google-events.ts", "apps/web/src/records/calendar/calendar-data.ts"],
+  ["apps/web/src/nanalog/calendar/calendar-flow.test.ts", "apps/web/src/records/calendar/calendar.test.tsx"],
   // 프로젝트(U20): 모모 src/projects.ts 한 파일 → projects/ 폴더(규칙·서비스)
   ["apps/core/src/projects.ts", "apps/core/src/projects/service.ts"],
   ["apps/core/src/projects.test.ts", "apps/core/src/projects/service.test.ts"],

@@ -285,6 +285,16 @@
   color: var(--accent-ink);
   font-weight: 700;
 }
+/* 기록 캘린더에 적은 일정 표시(G1-2) — Google 일정과 갈라 보이게 */
+.today-event__src {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--r-pill);
+  color: var(--hue-calendar);
+  font-size: var(--fs-6);
+  text-decoration: none;
+}
 
 @media (max-width: 899px) {
   .today {

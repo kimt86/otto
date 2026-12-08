@@ -107,6 +107,10 @@ export interface TodayBoard {
 
 export interface TodayEvent {
   title: string;
+  /** 출처(core TodayEventSource — G1-2): Google 캘린더 / 기록 캘린더. 옛 core 는 안 보냄(= google) */
+  source?: "google" | "record";
+  /** 기록 일정이면 rec_calendar 번호 */
+  recordId?: number;
   start: string;
   end: string | null;
   allDay: boolean;
