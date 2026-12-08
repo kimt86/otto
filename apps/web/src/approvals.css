@@ -1,0 +1,716 @@
+/* 승인 카드(리디자인 S2b, 설계서 §5.5). 토큰만 쓴다. 클래스 접두어 apc-. */
+
+.apc {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.apc--amber {
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--border));
+}
+.apc--red {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+.apc--decided {
+  box-shadow: none;
+}
+/* 한눈에 줄 등에서 찾아 온 카드(승인함 ?card=) */
+.apc--focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow-sm);
+}
+
+.apc-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px 12px;
+}
+.apc--compact .apc-head {
+  gap: 10px;
+  padding: 12px 14px 10px;
+}
+.apc-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r);
+}
+.apc--compact .apc-icon {
+  width: 30px;
+  height: 30px;
+}
+.apc-icon--sm {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+}
+.apc-head__text {
+  flex: 1;
+  min-width: 0;
+}
+.apc-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 680;
+  line-height: 1.35;
+}
+.apc-title__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.apc-tool {
+  padding: 1px 7px;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.apc-meta {
+  display: flex;
+  align-items: center;
+  gap: 0 6px;
+  margin: 4px 0 0;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+/* 조각 사이는 쉼표(12-04) */
+.apc-meta > *:has(+ *)::after {
+  content: ",";
+  color: var(--text-3);
+}
+.apc-meta__keep {
+  flex: none;
+}
+/* 세션 줄(워크스페이스 구분 E): 메타 줄 위에 따로. 링크는 말줄임하지 않고 안의 SessionLabel 이 세션 이름만 줄인다
+   (조상이 text-overflow: ellipsis 면 inline-flex 알약 덩어리가 통째로 「…」가 됨) */
+.apc-who {
+  display: flex;
+  min-width: 0;
+  margin: 4px 0 0;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.apc-meta__session {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+/* 세션 목록에 없는 세션(카드 글에서 읽은 이름 — 알약 없음)만 글자 말줄임 */
+.apc-meta__session--text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.apc-meta__session:hover {
+  text-decoration: underline;
+}
+.apc-state {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.apc-state--bad {
+  color: var(--red);
+}
+.apc-state--ok {
+  color: var(--green);
+}
+
+.apc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 18px 14px;
+  min-width: 0;
+}
+.apc--compact .apc-body {
+  padding: 0 14px 12px;
+}
+.apc-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.apc-reason > .ui-icon {
+  margin-top: 1px;
+}
+.apc-reason--danger {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.apc-cmd {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.apc-cmd--done,
+.apc-detail--done {
+  color: var(--text-2);
+}
+.apc-detail {
+  font-size: var(--fs-sm);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+/* 신뢰 질문 카드(claude_code.trust) */
+.apc-trust__path {
+  display: block;
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.apc-trust__path--done {
+  color: var(--text-2);
+}
+.apc-trust__lead,
+.apc-trust__then {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.apc-trust__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.apc-trust__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.apc-trust__item > .ui-icon {
+  flex: none;
+  margin-top: 1px;
+}
+.apc-trust__item > span {
+  min-width: 0;
+}
+.apc-trust__item--warn {
+  background: var(--red-soft);
+  color: var(--red);
+  font-weight: 600;
+}
+.apc-result {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--green);
+}
+.apc-result--bad,
+.apc-error {
+  color: var(--red);
+}
+.apc-error {
+  margin: 0;
+  padding: 0 18px 12px;
+  font-size: var(--fs-sm);
+}
+.apc-thread {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--accent-ink);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.apc-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.apc--compact .apc-foot {
+  padding: 10px 14px;
+}
+.apc-foot__hint {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.apc-foot__btns {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+
+/* 질문 */
+.apc-ask {
+  min-width: 0;
+}
+.apc-q {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.apc-q__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: var(--fs-btn);
+  font-weight: 650;
+  line-height: 1.4;
+}
+/* 세션 결정 카드: 질문 아래 설명(세션이 남긴 항목의 나머지 글) */
+.apc-q__detail {
+  margin: -2px 0 10px;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--text-2);
+  white-space: pre-line;
+}
+.apc-q__hint {
+  margin: -4px 0 8px;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+}
+.apc-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.apc-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  cursor: pointer;
+}
+.apc-opt:hover {
+  border-color: var(--border-strong);
+}
+.apc-opt--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.apc-opt__input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.apc-opt__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.apc-opt__label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.apc-opt__desc {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.apc-other {
+  width: 100%;
+  margin-top: 8px;
+  min-height: var(--h-ctl);
+  padding: 7px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-input);
+}
+.apc-other:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* 폰: 접힌 한 줄 요약 */
+.apc-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--border));
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.apc-summary--danger {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+  background: var(--red-soft);
+}
+.apc-summary__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.apc-summary__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.apc-badge-sm {
+  height: 19px;
+  font-size: var(--fs-tiny);
+}
+.apc-summary__peek {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.apc-summary__peek--mono {
+  font-family: var(--mono);
+}
+.apc-summary__open {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+.apc-summary--danger .apc-summary__open {
+  color: var(--red);
+}
+
+@media (max-width: 899px) {
+  .apc-head {
+    padding: 14px 14px 10px;
+  }
+  .apc-body {
+    padding: 0 14px 12px;
+  }
+  .apc-foot {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+  }
+  .apc-foot__hint {
+    flex-basis: 100%;
+  }
+  .apc-foot__hint:empty {
+    display: none;
+  }
+  .apc-error {
+    padding: 0 14px 12px;
+  }
+  /* 메타 줄의 세션 링크: 글 높이는 그대로 두고 누르는 칸만 44px 로(S3 고침 1 — 예전 11px 은 41.4px) */
+  .apc-meta__session {
+    padding: 13px 0;
+    margin: -13px 0;
+  }
+}
+
+/* ── 결정 브리프(2026-11-01 시안 승인 B): Claude Code 질문·권한·결정 카드 ──
+   머리(질문 제목 · 세션 · 남은 시간) / 맥락 칸 | 선택 칸. 카드 폭(테두리 포함) 560px 이상이면 두 칸, 아래면 한 칸으로 쌓는다(@container — 안쪽 폭으로 재므로 558px, 측정 M1 G1). */
+.apc--brief {
+  width: 100%;
+  container-type: inline-size;
+  container-name: apc;
+  border-radius: var(--r-xl);
+}
+.apc--brief.apc--amber {
+  border-color: var(--border);
+}
+.apc-bhead {
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.apc--compact .apc-bhead {
+  padding: 12px 14px;
+}
+.apc-icon--fill.tone-blue,
+.apc-icon--fill.tone-accent {
+  background: var(--accent-fill);
+  color: var(--on-fill);
+}
+.apc-icon--fill.tone-red {
+  background: var(--red-fill);
+  color: var(--on-fill);
+}
+.apc--brief .apc-title {
+  font-size: var(--fs-card);
+  font-weight: 700;
+}
+.apc--brief .apc-who {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.apc-who__when {
+  flex: none;
+  color: var(--text-3);
+}
+
+.apc-left {
+  flex: none;
+  align-self: flex-start;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-tiny);
+  line-height: 24px;
+  white-space: nowrap;
+}
+.apc-left--bad {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.apc-brief {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container apc (min-width: 558px) {
+  .apc-brief:not(.apc-brief--solo) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .apc-brief:not(.apc-brief--solo) > .apc-ctx {
+    border-right: 1px solid var(--border);
+    border-bottom: 0;
+  }
+}
+
+/* 맥락 칸 */
+.apc-ctx {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.apc-ctx__part {
+  min-width: 0;
+}
+.apc-ctx__h,
+.apc-q__text--label {
+  margin: 0 0 6px;
+  font-size: var(--fs-tiny);
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--text-3);
+}
+.apc-ctx__why {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.apc-ctx__found {
+  margin: 0;
+  padding-left: 16px;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.apc-ctx__links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.apc-ctx__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--accent-ink);
+  font-size: var(--fs-2xs);
+  text-decoration: none;
+}
+.apc-ctx__link > .ui-icon {
+  flex: none;
+}
+.apc-ctx__link:hover {
+  text-decoration: underline;
+}
+.apc-ctx__link--file {
+  font-family: var(--mono);
+}
+.apc-ctx__link--plain {
+  color: var(--text-2);
+}
+.apc-ctx__link-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 선택 칸 */
+.apc-pick {
+  min-width: 0;
+  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+}
+.apc-pick > .apc-body,
+.apc-pick .apc-ask > .apc-body {
+  padding: 14px 16px 12px;
+}
+.apc--brief .apc-q__text--label {
+  display: block;
+}
+.apc--brief .apc-opt {
+  border-radius: var(--r-lg);
+  padding: 10px 12px;
+}
+.apc-opt--rec {
+  border: 1.5px solid var(--accent);
+}
+.apc-opt__label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  overflow-wrap: anywhere;
+}
+.apc-opt__rec {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--fs-tiny);
+  font-weight: 600;
+  line-height: 18px;
+}
+.apc-other--area {
+  display: block;
+  min-height: 56px;
+  padding: 9px 11px;
+  border-radius: var(--r);
+  resize: vertical;
+  line-height: 1.5;
+}
+.apc--brief .apc-foot {
+  flex-wrap: wrap;
+  background: transparent;
+  padding: 10px 16px 14px;
+  border-top: 0;
+}
+.apc--brief .apc-foot__hint {
+  flex-basis: 100%;
+  order: 2;
+}
+.apc--brief .apc-foot__btns {
+  flex: 1;
+  flex-wrap: wrap;
+  margin-left: 0;
+}
+.apc-foot__main,
+.apc--brief .apc-foot__btns > .ui-btn--primary,
+.apc--brief .apc-foot__btns > .ui-btn--danger {
+  flex: 1 1 auto;
+}
+@media (max-width: 899px) {
+  .apc-bhead {
+    padding: 12px 14px;
+  }
+  .apc-ctx {
+    padding: 12px 14px;
+  }
+  .apc-pick > .apc-body,
+  .apc-pick .apc-ask > .apc-body {
+    padding: 12px 14px 10px;
+  }
+  .apc--brief .apc-foot {
+    padding: 8px 14px 12px;
+  }
+}
+
+/* 카드 글 속 주소 링크(link-text.tsx, 2026-11-26) */
+.linktext {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}

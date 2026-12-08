@@ -1,12 +1,12 @@
 // 모든 탭 아래 입력칸 + 대화 시트 열림 이벤트(docs/frame.md 4차 「OTTO 대화 — 모든 탭 아래 입력칸. 보내면 아래에서 대화 시트가 올라오고,
 // 지금 보는 탭·화면이 대화의 맥락이 된다」, docs/migration.md U17).
 // 입력칸은 보내기만 한다: 글과 맥락 {tab, screen} 을 window 이벤트 CHAT_SHEET_EVENT 로 내보내고, 시트는 그 이벤트를 받아 열린다.
-// 시트 안(대화·스트리밍·승인 카드)은 U18 이 ChatSheetHost 자리를 채운다 — 이 단위의 시트는 보낸 글과 맥락만 보이는 빈 틀.
+// 시트(대화·스트리밍·승인 카드)는 chat-sheet.tsx ChatSheetHost(U18)가 이 이벤트를 받아 연다.
 // 지난 대화(⌘K)도 같은 이벤트로 연다(threadId). 「#이름 …」 으로 시작하는 글을 시키기 화면으로 보내는 갈래는 U42b 가 sendAsk 앞에 붙인다.
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
-import { screenOf, tabOf, type Route, type Tab } from "./nav.ts";
+import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { DictateButton } from "./dictate-button.tsx";
+import { parseHash, screenOf, tabOf, type Route, type Tab } from "./nav.ts";
 import { Icon } from "./ui/icon.tsx";
-import { Sheet } from "./ui/sheet.tsx";
 
 /** 대화 시트 열림 이벤트 이름(CustomEvent<ChatSheetOpen>) */
 export const CHAT_SHEET_EVENT = "otto:chat-sheet";
@@ -38,6 +38,11 @@ export function sendAsk(text: string, route: Route, target: EventTarget | null =
   return openChatSheet({ text: t, context: askContext(route) }, target);
 }
 
+/** 지난 대화 하나를 시트로 연다(승인 카드 「이 요청이 나온 대화 보기」·소식 「이걸로 대화」 등) — 맥락은 지금 주소의 화면 */
+export function openThreadSheet(threadId: string, hash: string = typeof location === "undefined" ? "" : location.hash, target: EventTarget | null = defaultTarget()): ChatSheetOpen {
+  return openChatSheet({ threadId, context: askContext(parseHash(hash).route) }, target);
+}
+
 /** 시트 열림 이벤트를 듣는다(끄는 함수를 돌려준다) */
 export function onChatSheet(fn: (d: ChatSheetOpen) => void, target: EventTarget | null = defaultTarget()): () => void {
   const h = (e: Event) => fn((e as CustomEvent<ChatSheetOpen>).detail);
@@ -55,9 +60,10 @@ const PLACEHOLDER: Record<Tab, string> = {
   settings: "OTTO 에게 말하기",
 };
 
-/** 모든 탭 아래 입력칸. Enter 로 보내고 Shift+Enter 는 줄바꿈(한글 조합 중 Enter 는 글 칸 것) */
+/** 모든 탭 아래 입력칸. Enter 로 보내고 Shift+Enter 는 줄바꿈(한글 조합 중 Enter 는 글 칸 것). 마이크 단추로 받아쓰기 */
 export function AskBar({ route }: { route: Route }) {
   const [text, setText] = useState("");
+  const ref = useRef<HTMLTextAreaElement>(null);
   const ctx = askContext(route);
   const send = () => {
     if (sendAsk(text, route)) setText("");
@@ -76,6 +82,7 @@ export function AskBar({ route }: { route: Route }) {
     <form className="composer askbar" onSubmit={onSubmit} data-tab={ctx.tab} data-screen={ctx.screen} aria-label="OTTO 에게 말하기">
       <div className="composer__box">
         <textarea
+          ref={ref}
           className="askbar__input"
           rows={1}
           value={text}
@@ -85,35 +92,12 @@ export function AskBar({ route }: { route: Route }) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
         />
+        {/* 받아쓰기(U18 — dictate-button.tsx, 소리는 phone-mic.ts): 말한 것이 이 칸에 채워지고 보내기는 사람이 */}
+        <DictateButton target={() => ref.current} />
         <button type="submit" className="btn btn--send askbar__send" disabled={!text.trim()} aria-label="보내기">
           <Icon name="up" size={18} />
         </button>
       </div>
     </form>
-  );
-}
-
-/**
- * 대화 시트 자리(U18 이 안을 채운다): 시트 열림 이벤트를 받으면 열고, 보낸 글과 맥락을 보인다.
- * 열린 채로 또 보내면 마지막 것으로 바꾼다.
- */
-export function ChatSheetHost() {
-  const [open, setOpen] = useState<ChatSheetOpen | null>(null);
-  useEffect(() => onChatSheet(setOpen), []);
-  return (
-    <Sheet open={open !== null} onClose={() => setOpen(null)} title="OTTO" subtitle={open ? `맥락: ${open.context.screen}` : undefined}>
-      {open && <ChatSheetBody d={open} />}
-    </Sheet>
-  );
-}
-
-/** 시트 안(빈 틀): 보낸 글 또는 고른 지난 대화 */
-export function ChatSheetBody({ d }: { d: ChatSheetOpen }) {
-  return (
-    <div className="chatsheet" data-tab={d.context.tab} data-screen={d.context.screen}>
-      {d.text && <p className="chatsheet__me">{d.text}</p>}
-      {d.threadId && <p className="chatsheet__thread">지난 대화를 엽니다.</p>}
-      <p className="chatsheet__wait">OTTO 의 답은 이 시트에 이어집니다.</p>
-    </div>
   );
 }

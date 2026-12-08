@@ -1,0 +1,38 @@
+/* 입력창 마이크 단추(dictate-button.tsx) — 모양은 ui-btn(ghost, 듣는 중엔 danger) */
+.dict-btn--on {
+  animation: dict-ring 1.6s ease-in-out infinite;
+}
+.dict-btn--starting {
+  color: var(--red-fill);
+}
+@keyframes dict-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--red-fill) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--red-fill) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dict-btn--on {
+    animation: none;
+  }
+}
+
+/* 입력창을 감싸 오른쪽 위 귀퉁이에 단추(Dictate) — 오른쪽 아래는 크기 조절 손잡이 자리 */
+.dict-wrap {
+  position: relative;
+  min-width: 0;
+}
+.dict-wrap > textarea,
+.dict-wrap > input {
+  box-sizing: border-box;
+  width: 100%;
+  padding-right: calc(var(--h-ctl-sm, 28px) + 10px);
+}
+.dict-wrap__btn.ui-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
