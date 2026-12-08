@@ -1,18 +1,21 @@
 // 가계부 화면(U37b — 모모 nanalog/ledger/ledger-app.tsx 를 OTTO API 로 다시 짬). #/records/ledger.
 // 달 넘기기 · 이번 달 지출·수입·차이 · 범주별 지출 · 날짜별 거래 목록. 거래를 누르면 보기 판 → 「편집」 → 저장은 바뀐 칸만 PATCH, 밀어 지우기는 6초 되돌리기.
-// 모모와 다른 점: 계정·잔액·자산 화면·시트 만들기 흐름이 없다(한 줄 가계부 — ledger-model.ts), 글은 /api/records/ledger 한 곳.
+// 위 「거래 · 자산」 탭(G1-3): 거래 탭에 달별 지출·수입 추이 그래프(최근 12달), 자산 탭은 거래에서 센 계정별 잔액(assets-view.tsx).
+// 모모와 다른 점: 계정 표·계정 관리·시트 만들기 흐름이 없다(한 줄 가계부 — ledger-model.ts), 글은 /api/records/ledger 한 곳.
 import { useMemo, useState } from "react";
 import { AuthError } from "../../api.ts";
 import { Button } from "../../ui/button.tsx";
 import { Banner } from "../../ui/notice.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { saveForm, useAppDelete, useAppRows } from "../app-flow.ts";
-import { Busy, errText, Fab, PageHead, SheetActions, shortDay, useReloadOnReturn } from "../kit.tsx";
+import { Busy, errText, Fab, PageHead, Segmented, SheetActions, shortDay, useReloadOnReturn } from "../kit.tsx";
 import { colsOf, initialValues, localToday, type Row, type Values } from "../model.ts";
 import { DeleteScope, Deletable, SelectButton } from "../record-delete.tsx";
 import { ViewFirst } from "../record-list.tsx";
+import { AssetsBody } from "./assets-view.tsx";
+import { LineChart } from "./line-chart.tsx";
 import type { AppScreenProps } from "../space.tsx";
-import { dayTotal, groupByDay, inMonth, kindOf, lineSub, lineTitle, monthLabel, openMonth, shiftMonth, signed, spendByCategory, totals, won } from "./ledger-model.ts";
+import { dayTotal, groupByDay, inMonth, kindOf, lineSub, lineTitle, monthLabel, monthlyFlows, openMonth, shiftMonth, shortWon, signed, spendByCategory, totals, won } from "./ledger-model.ts";
 import "./ledger.css";
 
 /** 한 달 몸(상태 없음 — 시험이 그대로 그린다) */
@@ -22,6 +25,7 @@ export function LedgerBody({ rows, month, onOpen }: { rows: Row[]; month: string
   const cats = spendByCategory(list);
   const days = groupByDay(list);
   const top = cats[0]?.[1] ?? 0;
+  const flows = useMemo(() => monthlyFlows(rows, month), [rows, month]);
   return (
     <div className="nlg">
       <dl className="nlg-kpis" aria-label={`${monthLabel(month)} 요약`}>
@@ -38,6 +42,23 @@ export function LedgerBody({ rows, month, onOpen }: { rows: Row[]; month: string
           <dd className="nlg-num">{won(t.net)}</dd>
         </div>
       </dl>
+      {flows.some((f) => f.out || f.in) && (
+        <section className="nlg-sec" aria-label="달별 지출·수입">
+          <h3 className="nlg-sec__title">
+            달별 지출·수입 <span className="nlg-muted">최근 {flows.length}달</span>
+          </h3>
+          <LineChart
+            label="달별 지출·수입"
+            months={flows.map((f) => f.month)}
+            series={[
+              { name: "지출", tone: "out", values: flows.map((f) => f.out) },
+              { name: "수입", tone: "in", values: flows.map((f) => f.in) },
+            ]}
+            format={shortWon}
+            full={won}
+          />
+        </section>
+      )}
       {cats.length > 0 && (
         <section className="nlg-sec" aria-label="범주별 지출">
           <h3 className="nlg-sec__title">범주별 지출</h3>
@@ -101,6 +122,7 @@ export default function LedgerApp({ app, info, onError }: AppScreenProps) {
   const today = localToday();
   const [picked, setMonth] = useState<string | null>(null);
   const month = picked ?? openMonth(rows ?? [], today);
+  const [tab, setTab] = useState<"tx" | "assets">("tx");
   const [open, setOpen] = useState<{ row: Row | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const shown = del.shown(rows ?? []);
@@ -138,22 +160,35 @@ export default function LedgerApp({ app, info, onError }: AppScreenProps) {
         }
       />
       <div className="nls__pad">
-        <nav className="nlg-month" aria-label="달 넘기기">
-          <Button variant="ghost" aria-label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
-            ‹
-          </Button>
-          <strong className="nlg-month__label">{monthLabel(month)}</strong>
-          <Button variant="ghost" aria-label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
-            ›
-          </Button>
-          {month !== today.slice(0, 7) && (
-            <Button size="sm" onClick={() => setMonth(today.slice(0, 7))}>
-              이번 달
+        <div className="nlg-tabs">
+          <Segmented
+            label="가계부 보기"
+            options={[
+              { value: "tx", label: "거래" },
+              { value: "assets", label: "자산" },
+            ]}
+            value={tab}
+            onChange={(v) => setTab(v === "assets" ? "assets" : "tx")}
+          />
+        </div>
+        {tab === "tx" && (
+          <nav className="nlg-month" aria-label="달 넘기기">
+            <Button variant="ghost" aria-label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
+              ‹
             </Button>
-          )}
-        </nav>
+            <strong className="nlg-month__label">{monthLabel(month)}</strong>
+            <Button variant="ghost" aria-label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
+              ›
+            </Button>
+            {month !== today.slice(0, 7) && (
+              <Button size="sm" onClick={() => setMonth(today.slice(0, 7))}>
+                이번 달
+              </Button>
+            )}
+          </nav>
+        )}
         {error && <Banner tone="red">{error}</Banner>}
-        {rows === null && !error ? <Busy label="가계부를 읽는 중" /> : rows && <LedgerBody rows={shown} month={month} onOpen={(r) => setOpen({ row: r })} />}
+        {rows === null && !error ? <Busy label="가계부를 읽는 중" /> : rows && (tab === "assets" ? <AssetsBody rows={shown} today={today} /> : <LedgerBody rows={shown} month={month} onOpen={(r) => setOpen({ row: r })} />)}
       </div>
       <Fab label="새 거래" onClick={() => setOpen({ row: null })} />
       {open && (

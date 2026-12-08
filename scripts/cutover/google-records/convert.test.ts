@@ -1,7 +1,8 @@
 // 나날로그 → OTTO 바꾸기 순수 함수 시험(U47). 자료는 모두 가짜.
 import { describe, expect, it } from "vitest";
 import { textBlock, type Block } from "../nanalog-read/doc/blocks.ts";
-import { parseAccounts, parseTransactions } from "../nanalog-read/ledger/ledger.ts";
+import { monthlyBalances, parseAccounts, parseTransactions, worthSeries } from "../nanalog-read/ledger/ledger.ts";
+import { accountBalances, splitBySign } from "../../../apps/web/src/records/ledger/ledger-model.ts";
 import { blocksToMarkdown, extIdOf, ledgerOf, parseWeightBody, weightNote } from "./convert.ts";
 
 describe("parseWeightBody — 웨이트 본문 → 세트", () => {
@@ -95,6 +96,36 @@ describe("ledgerOf — 복식 → 단식", () => {
     expect(kind("신용카드", "현금")).toEqual(["transfer", "신용카드", "현금"]);
     expect(kind("현금", "기초 잔액")).toEqual(["transfer", "현금", "기초 잔액"]);
     expect(kind("현금", "식비")).toEqual(["transfer", "현금", "식비"]);
+  });
+
+  it("바꾼 줄로 센 계정 잔액(웹 가계부 자산 탭, G1-3)이 원래 복식 계정 잔액과 같다(부채는 부호만 반대 — 갚을 돈이 −)", () => {
+    // 기초 잔액(자본) → 현금, 월급 → 현금, 식비 ← 현금·신용카드, 카드값 현금 → 신용카드, 식비 환불 → 현금, 현금 → 통장
+    const all = [...accounts, ...parseAccounts([["통장", "자산"]])];
+    const txs = parseTransactions(
+      [
+        [46000, "가짜 시작", 500_000, "현금", "기초 잔액", "", "t1"],
+        [46001, "가짜 월급", 2_000_000, "현금", "월급", "", "t2"],
+        [46002, "가짜 점심", 12_000, "식비", "현금", "", "t3"],
+        [46003, "가짜 저녁", 30_000, "식비", "신용카드", "", "t4"],
+        [46040, "가짜 카드값", 20_000, "신용카드", "현금", "", "t5"],
+        [46041, "가짜 환불", 5_000, "현금", "식비", "", "t6"],
+        [46070, "가짜 저축", 300_000, "통장", "현금", "", "t7"],
+      ],
+      all,
+    );
+    const rows = txs.map((t, i) => {
+      const r = ledgerOf(t, all);
+      if (!("input" in r)) throw new Error(r.skip);
+      return { id: String(i + 1), values: { ...r.input }, problems: [], sourceLineId: null, createdAt: null, updatedAt: null };
+    });
+    const mine = Object.fromEntries(accountBalances(rows));
+    const mb = monthlyBalances(txs, all, "2026-12");
+    const sheet = Object.fromEntries([...mb.byAccount].map(([n, vs]) => [n, (vs.at(-1) ?? 0) * (all.find((a) => a.name === n)?.type === "부채" ? -1 : 1)]));
+    expect(sheet).toEqual({ 현금: 2_173_000, 통장: 300_000, 신용카드: -10_000 });
+    expect(mine).toEqual(sheet);
+    // 순자산도 원래(자산 − 부채)와 같다 — 기초 잔액(자본)·식비(환불 이체)는 계정으로 세지 않음
+    const w = worthSeries(mb, all).at(-1)!;
+    expect(splitBySign(accountBalances(rows)).net).toBe(w.net);
   });
 
   it("계정 탭에 없는 이름은 넣되 확인으로, 금액 0·글자는 건너뜀", () => {
