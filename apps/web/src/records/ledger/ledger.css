@@ -137,3 +137,121 @@
 .nlg-line--transfer .nlg-num {
   color: var(--text-3);
 }
+
+/* G1-3 — 거래·자산 탭, 추이 그래프, 자산 화면. 토큰만. */
+.nlg-tabs {
+  margin-bottom: 12px;
+}
+.nlg-kpi small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-5);
+}
+.nlg-note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-5);
+}
+.nlg-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: var(--fs-5);
+  font-weight: 500;
+  cursor: pointer;
+}
+.nlg-chart {
+  overflow: hidden;
+}
+.nlg-chart svg {
+  display: block;
+  max-width: 100%;
+}
+.nlg-chart--empty {
+  padding: 24px 0;
+  color: var(--text-3);
+  text-align: center;
+}
+.nlg-chart__grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.nlg-chart__tick {
+  fill: var(--text-3);
+  font-size: var(--fs-6);
+  font-variant-numeric: tabular-nums;
+}
+.nlg-chart__line {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.nlg-chart__dot {
+  fill: var(--surface);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.nlg-chart__line--out {
+  color: var(--text-2);
+}
+.nlg-chart__line--in {
+  color: var(--accent-ink);
+}
+.nlg-chart__line--net {
+  color: var(--nl-hue, var(--accent));
+}
+.nlg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-5);
+}
+.nlg-legend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+}
+.nlg-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  border-radius: var(--r-pill, 999px);
+  background: currentColor;
+}
+.nlg-legend .nlg-chart__line--out i {
+  color: var(--text-2);
+}
+.nlg-legend .nlg-chart__line--in i {
+  color: var(--accent-ink);
+}
+.nlg-share {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.nlg-acct__trail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.nlg-acct__trail small {
+  font-size: var(--fs-5);
+}
+.nlg-acct--on {
+  background: var(--surface-2);
+}
+details.nlg-sec > summary {
+  margin-bottom: 8px;
+  cursor: pointer;
+  font-size: var(--fs-4);
+}

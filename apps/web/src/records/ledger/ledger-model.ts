@@ -1,6 +1,7 @@
 // 가계부 화면의 작은 셈(U37b — 모모 nanalog/ledger/ledger-model.ts 를 줄여 다시 씀). 화면에서 떼어 시험한다.
 // 모모 가계부는 복식 시트(거래·계정·잔액 수식)였다. OTTO 가계부(U22)는 한 줄 = 지출·수입·이체 하나(rec_ledger: 날짜·종류·금액·범주·결제 수단·내용·메모)라
-// 계정·잔액·자산 화면은 없다(§2.1 — 한 줄 가계부로 단순화, open-items U37b). 셈은 모두 이 파일의 순수 함수.
+// 계정 표가 없다. 계정 잔액(G1-3)은 거래에서 센다 — 결제 수단·이체 범주에 나온 이름 = 계정(가져오기 convert.ts ledgerOf 가 복식 거래를 그렇게 바꿔 넣음).
+// 셈은 모두 이 파일의 순수 함수.
 import type { Row } from "../model.ts";
 
 export type LedgerKind = "expense" | "income" | "transfer";
@@ -74,3 +75,166 @@ export const signed = (r: Row) => (kindOf(r) === "expense" ? won(-num(r)) : kind
 
 /** 줄 아래 글 — 범주 · 결제 수단 */
 export const lineSub = (r: Row) => [str(r, "category"), str(r, "method")].filter(Boolean).join(" · ");
+
+// ── 계정 잔액·자산(G1-3 — 모모 lib ledger monthlyBalances·worthSeries·shortWon, ledger-model netWorth·changeOver·deltaText 를 한 줄 가계부로) ──
+// 계정 표가 없으므로 이름이 곧 계정: 수입은 결제 수단(들어온 곳)에 더하고, 지출은 결제 수단(나간 곳)에서 빼고, 이체는 범주(받는 쪽)에 더하고 결제 수단(보내는 쪽)에서 뺀다.
+// 이름이 빈 쪽은 셈에서 빠진다(결제 수단 없는 지출은 어느 계정에서도 안 빠짐). 자산·부채 구분이 데이터에 없어 잔액 부호로 나눈다(+ = 자산, − = 부채 — open-items G1-3).
+// 계정이 아닌 이름은 뺀다: 지출·수입의 범주로 쓰인 이름(비용 환불 이체 「현금 ← 식비」의 식비), 자본 이름(기초 잔액·자본·이월·개시 — 나날로그 기본 계정
+// 「기초 잔액」은 자본이라 잔액 계정에 넣으면 처음 잔액만큼 부채처럼 보이고 순자산이 0 으로 깎인다).
+// 통화 칸은 보지 않는다(다른 셈과 같음 — 모두 원으로 봄).
+
+const acct = (r: Row, k: "category" | "method") => str(r, k).trim();
+
+/** 한 줄이 계정 잔액에 주는 변화 — [계정 이름, 더할 값] 목록 */
+export function balanceEffects(r: Row): [string, number][] {
+  const a = num(r);
+  const out: [string, number][] = [];
+  const add = (n: string, d: number) => n && out.push([n, d]);
+  const k = kindOf(r);
+  if (k === "income") add(acct(r, "method"), a);
+  else if (k === "expense") add(acct(r, "method"), -a);
+  else {
+    add(acct(r, "category"), a);
+    add(acct(r, "method"), -a);
+  }
+  return out;
+}
+
+/** 자본으로 보는 이름(잔액 계정에서 뺌) */
+export const isEquityName = (n: string) => /기초\s*잔액|자본|이월|개시/.test(n);
+
+/** 잔액을 세지 않는 이름 — 지출·수입 범주로 쓰인 이름 + 자본 이름(이체에 나왔을 때만 의미 있음) */
+export function nonAccountNames(rows: Row[]): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (kindOf(r) !== "transfer" && acct(r, "category")) out.add(acct(r, "category"));
+    for (const [n] of balanceEffects(r)) if (isEquityName(n)) out.add(n);
+  }
+  return out;
+}
+
+/** 계정 이름별 지금 잔액(날짜와 상관없이 모든 줄, 계정 아닌 이름 뺌) — 잔액 크기(절댓값) 큰 것부터, 같으면 이름순 */
+export function accountBalances(rows: Row[]): [string, number][] {
+  const skip = nonAccountNames(rows);
+  const m = new Map<string, number>();
+  for (const r of rows) for (const [n, d] of balanceEffects(r)) if (!skip.has(n)) m.set(n, (m.get(n) ?? 0) + d);
+  return [...m].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]) || a[0].localeCompare(b[0], "ko"));
+}
+
+export interface AssetSplit {
+  /** 잔액 + 계정(자산으로 봄) */
+  assets: [string, number][];
+  /** 잔액 − 계정(부채로 봄) — 값은 음수 그대로 */
+  debts: [string, number][];
+  /** 잔액 0 계정 */
+  zero: [string, number][];
+  /** 자산 합(+) */
+  assetSum: number;
+  /** 부채 합 — 갚을 돈이라 양수로 */
+  debtSum: number;
+  /** 순자산 = 자산 합 − 부채 합 = 모든 잔액의 합 */
+  net: number;
+}
+
+/** 잔액 부호로 자산·부채 나누기(모모 netWorth 는 계정 유형으로 나눴다 — OTTO 는 유형이 없다) */
+export function splitBySign(balances: [string, number][]): AssetSplit {
+  const near0 = (v: number) => Math.round(v) === 0;
+  const assets = balances.filter(([, v]) => !near0(v) && v > 0);
+  const debts = balances.filter(([, v]) => !near0(v) && v < 0);
+  const zero = balances.filter(([, v]) => near0(v));
+  const assetSum = assets.reduce((s, [, v]) => s + v, 0);
+  const debtSum = -debts.reduce((s, [, v]) => s + v, 0);
+  return { assets, debts, zero, assetSum, debtSum, net: assetSum - debtSum };
+}
+
+export interface MonthlyBalances {
+  /** YYYY-MM, 첫 거래 달부터 끝 달까지 빠짐없이 */
+  months: string[];
+  /** 계정마다 months 와 같은 길이의 달 끝 잔액 */
+  byAccount: Map<string, number[]>;
+}
+
+/** 계정별 달 끝 잔액(모모 monthlyBalances) — 날짜 없는 줄은 어느 달에도 못 넣어 뺀다. 마지막 거래가 끝 달보다 뒤면 거기까지 */
+export function monthlyBalances(rows: Row[], lastMonth: string): MonthlyBalances {
+  const dated = rows.filter((r) => /^\d{4}-\d{2}/.test(str(r, "date"))).sort((a, b) => (str(a, "date") < str(b, "date") ? -1 : str(a, "date") > str(b, "date") ? 1 : 0));
+  const byAccount = new Map<string, number[]>();
+  if (!dated.length) return { months: [], byAccount };
+  const skip = nonAccountNames(rows);
+  const lastTx = str(dated[dated.length - 1]!, "date").slice(0, 7);
+  const end = lastMonth > lastTx ? lastMonth : lastTx;
+  const months: string[] = [];
+  for (let m = str(dated[0]!, "date").slice(0, 7); m <= end; m = shiftMonth(m, 1)) months.push(m);
+  const bal = new Map<string, number>();
+  let i = 0;
+  months.forEach((m, mi) => {
+    for (; i < dated.length && str(dated[i]!, "date").slice(0, 7) <= m; i++)
+      for (const [n, d] of balanceEffects(dated[i]!)) {
+        if (skip.has(n)) continue;
+        if (!bal.has(n)) {
+          bal.set(n, 0);
+          byAccount.set(n, Array<number>(mi).fill(0));
+        }
+        bal.set(n, bal.get(n)! + d);
+      }
+    for (const [n, v] of bal) byAccount.get(n)!.push(v);
+  });
+  return { months, byAccount };
+}
+
+/** 달마다 순자산(모든 계정 달 끝 잔액의 합 — 부호로 나누므로 자산 − 부채와 같다) */
+export function netSeries(mb: MonthlyBalances): number[] {
+  return mb.months.map((_, i) => [...mb.byAccount.values()].reduce((s, vs) => s + (vs[i] ?? 0), 0));
+}
+
+/** 끝 값 − 기준 값(기준이 범위 밖이면 0 에서부터) */
+export function changeOver(vs: number[] | undefined, lastIdx: number, baseIdx: number): number {
+  return vs && lastIdx >= 0 ? (vs[lastIdx] ?? 0) - (baseIdx >= 0 ? (vs[baseIdx] ?? 0) : 0) : 0;
+}
+
+/** +508만 · −9,000원 · 변동 없음 */
+export const deltaText = (d: number, short: (n: number) => string = shortWon) => (Math.round(d) === 0 ? "변동 없음" : `${d > 0 ? "+" : "−"}${short(Math.abs(d))}`);
+
+/** 큰 돈을 짧게 — 7.19억 · 508만 · 9,000원. 그래프 눈금·작은 칸에 쓴다 */
+export function shortWon(n: number): string {
+  const a = Math.abs(n);
+  const sign = n < 0 ? "−" : "";
+  const trim = (s: string) => (s.includes(".") ? s.replace(/\.?0+$/, "") : s);
+  if (a >= 1e8) return `${sign}${trim((a / 1e8).toFixed(a >= 1e10 ? 0 : a >= 1e9 ? 1 : 2))}억`;
+  if (a >= 1e4) return `${sign}${Math.round(a / 1e4).toLocaleString("ko-KR")}만`;
+  return `${sign}${Math.round(a).toLocaleString("ko-KR")}원`;
+}
+
+// ── 달별 지출·수입 추이(G1-3 그래프) ──
+
+export interface MonthFlow {
+  month: string;
+  out: number;
+  in: number;
+}
+
+/** 끝 달까지 최근 count 달의 지출·수입(이체는 넣지 않음 — totals 와 같은 규칙). 첫 거래 달 앞은 자른다, 거래가 하나도 없으면 빈 목록 */
+export function monthlyFlows(rows: Row[], lastMonth: string, count = 12): MonthFlow[] {
+  const first = rows.reduce((m, r) => (/^\d{4}-\d{2}/.test(str(r, "date")) && (!m || str(r, "date") < m) ? str(r, "date") : m), "").slice(0, 7);
+  if (!first || first > lastMonth) return [];
+  const from = shiftMonth(lastMonth, -(count - 1));
+  const out: MonthFlow[] = [];
+  for (let m = first > from ? first : from; m <= lastMonth; m = shiftMonth(m, 1)) {
+    const t = totals(inMonth(rows, m));
+    out.push({ month: m, out: t.out, in: t.in });
+  }
+  return out;
+}
+
+/** 보기 좋은 그래프 눈금(1·2·2.5·5·10 배 — 모모 line-chart niceTicks) */
+export function niceTicks(lo: number, hi: number, n = 4): number[] {
+  if (lo === hi) return [lo];
+  const step0 = (hi - lo) / n;
+  const mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0) ?? step0;
+  const out: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+/** 26.3(여러 해) · 3월(한 해) */
+export const monthTick = (m: string, years: boolean) => (years ? `${m.slice(2, 4)}.${Number(m.slice(5, 7))}` : `${Number(m.slice(5, 7))}월`);

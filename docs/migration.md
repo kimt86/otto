@@ -85,7 +85,7 @@
 | 웹 cc-screen + sessions·session-*·new-session·shell-*·prompt-*·hints | 작업실 | 복사 | 13,003·318 (+CSS 6,145) | 23행 세션 목록 규칙, 34행 운영 폴더에서 시험 빌드 금지 | U16·U17(앞 단위가 import 하는 잎을 당김)·U40(잎·탭)·U41(세션 화면 조립) | ✓ 옮김 — cc-screen/·sessions·new-session·shell-view·prompt-*·hints·workshop(session-detail·manage 는 §2.1) |
 | 웹 들은 것(g2-*·talk*·phone-mic·live-toasts) | 들은 것 | 복사 + 첫 화면 다시 짜기 | 4,163·81 | 50행 폰 마이크 FrameQueue 3분 | U43·U44 | ✓ 옮김 — g2-*·talks*·phone-mic·live-toasts·heard/(첫 화면 다시 짬) |
 | 웹 나날로그 lib(시트·문서 형식) | 기록 | 안 옮김(앱 화면 쪽은 OTTO API). 가져오기 스크립트가 읽는 부분만 복사 | 6,101·203 | 21행 | U47·U47b | ✓ 안 옮김(§2.1) — 읽는 부분만 scripts/cutover/nanalog-read/ |
-| 웹 나날로그 앱 화면(가계부·운동·직접 만드는 앱·캘린더·일기·보관함·식사·독서·여행·할 일) | 기록 | 다시 짜기(데이터 층을 OTTO API 로, 할 일 앱은 뺌) | 6,467·118 | — | U37b·U38·U39 | ✓ 다시 짬 — records/<앱>/ 아홉 앱 + 보관함·사진(할 일 앱 뺌). 가계부·캘린더·일기·운동 단순화는 open-items U38·U39 |
+| 웹 나날로그 앱 화면(가계부·운동·직접 만드는 앱·캘린더·일기·보관함·식사·독서·여행·할 일) | 기록 | 다시 짜기(데이터 층을 OTTO API 로, 할 일 앱은 뺌) | 6,467·118 | — | U37b·U38·U39 | ✓ 다시 짬 — records/<앱>/ 아홉 앱 + 보관함·사진(할 일 앱 뺌). 가계부·캘린더·일기·운동 단순화는 open-items U38·U39(가계부 자산·추이 그래프는 G1-3 이 되살림) |
 | 웹 나날로그 공간·공용(space·kit·editor·viewer·record-*·nanalog-view) | 기록 | 다시 짜기 | 4,548·52 | — | U37a | ✓ 다시 짬 — records/space·kit·editor·viewer·record-list(nanalog-view 는 §2.1) |
 | 웹 영상 글 | 기록 「영상 글」 | 복사 | 716·8 | — | U38 | ✓ 옮김 — records/videos/ |
 | 웹 Aside 맡긴 일 | 작업실 | 복사 + 프로젝트 묶기 | 1,223·18 | 25행 | U34 | ✓ 옮김 — tasks-view·tasks-model |
@@ -109,7 +109,7 @@
 - `apps/web/src/session-detail.tsx`·`apps/web/src/session-manage.tsx` — 옛 세션 상세. OTTO 는 모든 세션을 작업실 세션 화면으로(open-items U41)
 - `apps/web/mock/**` — 모모 화면 미리보기 mock 서버·CDP 점검 도구. 화면 시험은 renderToStaticMarkup·test-fake-api 로(open-items U16)
 - `apps/web/src/nanalog/app-file.tsx`·`apps/web/src/nanalog/photo.tsx`·`apps/web/src/nanalog/custom/remove-app.tsx`·`apps/web/src/nanalog/diary/rich-docs.ts`·`apps/web/src/nanalog/ledger/use-ledger.ts`·`apps/web/src/nanalog/calendar/cal-data.ts`·`apps/web/src/nanalog/calendar/google-events.ts` — Google 시트·문서·드라이브를 읽고 쓰던 화면 쪽 데이터 층. OTTO 는 records-api.ts 한 곳(open-items U37a·U38·U39)
-- `apps/web/src/nanalog/ledger/assets-view.tsx`·`apps/web/src/nanalog/ledger/line-chart.tsx`·`apps/web/src/nanalog/workout/chart.tsx`·`apps/web/src/nanalog/workout/shared.tsx`·`apps/web/src/nanalog/custom/chart.tsx` — 가계부 자산·그래프, 운동 그래프·공용 부품, 직접 만드는 앱 차트 보기. 기록 화면 단순화(open-items U38 「가계부 단순화」·「옮기지 않은 것(모모 workout)」, U39 「직접 만드는 앱에서 뺀 것」)
+- `apps/web/src/nanalog/workout/chart.tsx`·`apps/web/src/nanalog/workout/shared.tsx`·`apps/web/src/nanalog/custom/chart.tsx` — 운동 그래프·공용 부품, 직접 만드는 앱 차트 보기. 기록 화면 단순화(open-items U38 「가계부 단순화」·「옮기지 않은 것(모모 workout)」, U39 「직접 만드는 앱에서 뺀 것」) · 가계부 자산·그래프(assets-view·line-chart)는 G1-3 이 records/ledger/ 로 옮김(거래에서 계정 잔액을 셈 — open-items G1-3)
 - `apps/web/src/nanalog/*-flow.test.ts`·`apps/web/src/nanalog/*/*-flow.test.ts`·`apps/web/src/nanalog/ledger/ledger-view.test.tsx`·`apps/web/src/nanalog/proxy-allow.test.ts`·`apps/web/src/nanalog/shortcuts.test.ts` — 가짜 Google 대리로 시트 흐름을 보던 시험. 데이터 층이 OTTO API 로 바뀌어 records/*.test 로 새로 씀(바로가기는 web vite.config — open-items U16)
 - `scripts/launchd/install*.sh` — launchctl 을 바로 부름(U03 grep 규칙)
 - `scripts/launchd/herdr-attach-once.py` — herdr LaunchAgent 는 모모 것을 그대로 둔다(docs/cutover.md 「그대로 두는 것」)
