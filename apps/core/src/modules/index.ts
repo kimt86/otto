@@ -16,6 +16,7 @@ import { retentionModule } from "./retention.ts";
 import { talksModule } from "./talks.ts";
 import { todosModule } from "./todos.ts";
 import { vaultModule } from "./vault.ts";
+import { videosModule } from "./videos.ts";
 import { workoutModule } from "./workout.ts";
 
 export const MODULES: OttoModule[] = [
@@ -50,4 +51,6 @@ export const MODULES: OttoModule[] = [
   vaultModule,
   // 기록 core 3(U24) — 사진 data/photos·rec_photos·/api/photos. 기록에 붙이기가 records 서비스를 쓰므로 records 뒤
   photosModule,
+  // 영상 글(U25) — 기록 레지스트리에 「영상 글」 앱을 더하므로 records 뒤. 영상 감시는 background(OTTO_BACKGROUND=off 면 안 돎)
+  videosModule,
 ];
