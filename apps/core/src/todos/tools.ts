@@ -1,6 +1,7 @@
 // 할 일 도구(U21): 레지스트리 묶음 "todos" — todo_list(읽기)·todo_add·todo_done·todo_link(쓰기 → 승인 서비스, 정책 기본 ask).
 // 쓰기 도구는 바로 실행하지 않고 승인 카드를 올린다. 실행 함수는 todoActions 를 승인 서비스에 등록한다(모듈 setup).
 // 「오토야」로 시작한 말 명령의 바로 실행(O-14)은 U29 가 이 행동 ID 를 command_runs 로 부른다 — 여기서는 정책을 거친다.
+// 셋 다 reversible + undo(만들기 → 지우기, 끝냄 → 다시 열기, 묶기 → 앞 묶음 — G1-5)라 「오토야」면 카드 없이 실행된다.
 import { z } from "zod";
 import type { Registered } from "../approvals/service.ts";
 import { ottoTool, text, type OttoTool } from "../agent/registry.ts";
@@ -49,6 +50,26 @@ export interface TodoLinkPayload {
   id: number;
   goalId?: string | null;
   projectId?: string | null;
+}
+
+/** todos.done 실행 결과 ref(JSON) — 되돌리기 재료 */
+interface DoneRef {
+  prev: Todo["status"];
+  next: number | null;
+}
+/** todos.link 실행 결과 ref(JSON) — 바꾼 칸의 앞 값 */
+interface LinkRef {
+  goalId?: string | null;
+  projectId?: string | null;
+}
+function readRef<T>(ref: string | undefined): T | null {
+  if (!ref) return null;
+  try {
+    const v = JSON.parse(ref) as unknown;
+    return v && typeof v === "object" ? (v as T) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 프로젝트 id 또는 이름 → id(없으면 TodoError) */
@@ -189,8 +210,24 @@ export function todoActions(store: TodoStore): Registered[] {
       label: "할 일 끝냄",
       execute: async (payload) => {
         const p = payload as TodoDonePayload;
-        const { todo, next } = store.complete(p.id, "agent");
-        return { text: `끝냄: ${todo.title}${next ? ` — 다음 것 ${next.dueDate}` : ""}` };
+        const before = store.get(p.id);
+        if (!before) throw new Error(`없는 할 일: ${p.id}`);
+        const { todo, next, madeNext } = store.complete(p.id, "agent");
+        // ref = 되돌리기 재료(G1-5): 끝내기 전 상태와 이번에 새로 만든 반복 다음 것
+        const ref: DoneRef = { prev: before.status, next: madeNext && next ? next.id : null };
+        return { text: `끝냄: ${todo.title}${next ? ` — 다음 것 ${next.dueDate}` : ""}`, ref: JSON.stringify(ref) };
+      },
+      // 되돌리기(G1-5, O-14): 다시 열고(버렸던 것이면 다시 버림), 이번 완료로 생긴 반복 다음 것은 아직 열려 있으면 지운다
+      reversible: true,
+      undo: async (payload, r) => {
+        const p = payload as TodoDonePayload;
+        const ref = readRef<DoneRef>(r.ref);
+        if (!ref) throw new Error("끝내기 전 상태가 없어 되돌릴 수 없음");
+        if (ref.prev === "done") return `이미 끝낸 할 일이라 그대로 둬요: ${p.title}`;
+        if (ref.next !== null && store.get(ref.next)?.status === "open") store.remove(ref.next, "wake");
+        if (ref.prev === "dropped") store.drop(p.id, "wake");
+        else store.reopen(p.id, "wake");
+        return `할 일을 다시 열었어요: ${p.title}`;
       },
     },
     {
@@ -199,8 +236,24 @@ export function todoActions(store: TodoStore): Registered[] {
       label: "할 일 목표·프로젝트 묶기",
       execute: async (payload) => {
         const { id, ...rest } = payload as TodoLinkPayload;
+        const before = store.get(id);
+        if (!before) throw new Error(`없는 할 일: ${id}`);
         const t = store.link(id, rest, "agent");
-        return { text: `묶었어요: ${t.title}${t.projectName ? ` · 프로젝트 ${t.projectName}` : ""}${t.goalId ? ` · 목표 ${t.goalId}` : ""}` };
+        // ref = 바꾼 칸의 앞 값(G1-5 — 되돌리기가 그대로 다시 묶는다)
+        const prev: LinkRef = {
+          ...("goalId" in rest ? { goalId: before.goalId } : {}),
+          ...("projectId" in rest ? { projectId: before.projectId } : {}),
+        };
+        return { text: `묶었어요: ${t.title}${t.projectName ? ` · 프로젝트 ${t.projectName}` : ""}${t.goalId ? ` · 목표 ${t.goalId}` : ""}`, ref: JSON.stringify(prev) };
+      },
+      // 되돌리기(G1-5, O-14): 앞 목표·프로젝트로 다시 묶는다(앞이 없었으면 뗀다)
+      reversible: true,
+      undo: async (payload, r) => {
+        const { id } = payload as TodoLinkPayload;
+        const prev = readRef<LinkRef>(r.ref);
+        if (!prev) throw new Error("앞 묶음이 없어 되돌릴 수 없음");
+        const t = store.link(id, prev, "wake");
+        return `묶음을 되돌렸어요: ${t.title}`;
       },
     },
   ];

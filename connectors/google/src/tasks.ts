@@ -20,6 +20,8 @@ export interface TaskInput {
   notes?: string;
   due?: string | null;
   status?: "needsAction" | "completed";
+  /** 완료 시각. 다시 열 때 null 로 비운다(G1-5) */
+  completed?: string | null;
 }
 
 export function listTaskLists(api: GoogleApi) {

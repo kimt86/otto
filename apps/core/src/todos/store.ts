@@ -301,9 +301,9 @@ export class TodoStore {
    * 완료. done_at 을 찍고, 반복 할 일이면 다음 할 일을 하나 만든다(이미 만들었으면 다시 안 만듦).
    * 다음 날짜는 마감일(없으면 오늘) 다음, 오늘까지는 건너뛴 첫 규칙 날. 시각·메모·목표·프로젝트·반복은 그대로, 알림 시각은 같은 날 수만큼 민다.
    */
-  complete(id: number, actor = "me"): { todo: Todo; next: Todo | null } {
+  complete(id: number, actor = "me"): { todo: Todo; next: Todo | null; madeNext: boolean } {
     const t = this.must(id);
-    if (t.status === "done") return { todo: t, next: this.nextOf(id) };
+    if (t.status === "done") return { todo: t, next: this.nextOf(id), madeNext: false };
     const at = new Date(this.now()).toISOString();
     const today = this.today();
     let nextId: number | null = null;
@@ -330,7 +330,8 @@ export class TodoStore {
     }
     this.changed(actor, "done", id, nextId ? { next: nextId } : {});
     if (nextId) this.changed(actor, "created", nextId, { source: t.source, repeatFrom: id });
-    return { todo: this.must(id), next: nextId ? this.get(nextId) : this.nextOf(id) };
+    // madeNext: 이번 완료가 다음 할 일을 새로 만들었나(「오토야 취소」가 그것만 지운다 — G1-5)
+    return { todo: this.must(id), next: nextId ? this.get(nextId) : this.nextOf(id), madeNext: nextId !== null };
   }
 
   /** 반복으로 만든 다음 할 일 */

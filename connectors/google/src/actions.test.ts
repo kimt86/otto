@@ -401,3 +401,56 @@ describe("Drive 공유(11-10)", () => {
     expect(r.text).toBe("공유를 뺐습니다: 회의록 11-10 ✕ a@x.com");
   });
 });
+
+describe("되돌리기 선언(G1-5, O-14)", () => {
+  const reversibleOf = (a: WriteAction, p: unknown) => (typeof a.reversible === "function" ? a.reversible(p) : !!a.reversible) && !!a.undo;
+
+  it("일정 바꾸기: 참석자 없으면 되돌릴 수 있고 undo 는 바꾼 칸의 앞 값으로 PATCH(알림 없음), 참석자 있으면 되돌릴 수 없음", async () => {
+    const { api, calls } = fakeApi([
+      [/^GET .*\/events\/ev1$/, { id: "ev1", summary: "가짜 치과", start: { date: "2026-12-09" }, end: { date: "2026-12-10" } }],
+      [/^GET .*\/events\/ev2$/, { id: "ev2", summary: "가짜 회의", start: { dateTime: "2026-12-10T10:00:00+09:00" }, end: { dateTime: "2026-12-10T11:00:00+09:00" }, attendees: [{ email: "kim@example.com" }] }],
+      [/^PATCH .*\/events\/ev1$/, { id: "ev1", summary: "가짜 치과", start: { date: "2026-12-09" }, end: { date: "2026-12-10" } }],
+    ]);
+    const a = write(googleActions(api), "calendar_update_event");
+    const p = await a.prepare({ event_id: "ev1", start: "2026-12-09T17:00", location: "가짜 의원" });
+    expect((p.payload as { before: unknown }).before).toEqual({ location: "", start: { date: "2026-12-09", dateTime: null, timeZone: null }, end: { date: "2026-12-10", dateTime: null, timeZone: null } });
+    expect(reversibleOf(a, p.payload)).toBe(true);
+    const said = await a.undo!(p.payload, { text: "" });
+    expect(said).toMatch(/^일정을 되돌렸습니다: 가짜 치과/);
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.opts.query).toMatchObject({ sendUpdates: "none" });
+    expect(patch.opts.json).toEqual((p.payload as { before: unknown }).before);
+
+    const g = await a.prepare({ event_id: "ev2", title: "가짜 바뀐 회의" });
+    expect(reversibleOf(a, g.payload)).toBe(false);
+    // 앞 값이 없는 옛 payload 도 되돌릴 수 없음
+    expect(reversibleOf(a, { calendarId: "primary", eventId: "ev1", patch: { summary: "x" }, notify: false })).toBe(false);
+  });
+
+  it("Google 할 일 완료·바꾸기: 완료는 열려 있던 것만 되돌림(needsAction 으로), 바꾸기는 앞 값으로", async () => {
+    const { api, calls } = fakeApi([
+      [/^GET .*\/tasks\/t1$/, { id: "t1", title: "가짜 장보기", status: "needsAction" }],
+      [/^GET .*\/tasks\/t2$/, { id: "t2", title: "가짜 끝낸 일", status: "completed" }],
+      [/^PATCH .*\/tasks\/t1$/, { id: "t1", title: "가짜 장보기" }],
+    ]);
+    const done = write(googleActions(api), "tasks_complete_task");
+    const p1 = await done.prepare({ task_id: "t1" });
+    expect(reversibleOf(done, p1.payload)).toBe(true);
+    expect(reversibleOf(done, (await done.prepare({ task_id: "t2" })).payload)).toBe(false);
+    await done.undo!(p1.payload, { text: "" });
+    expect(calls.filter((c) => c.method === "PATCH").at(-1)!.opts.json).toEqual({ status: "needsAction", completed: null });
+
+    const upd = write(googleActions(api), "tasks_update_task");
+    const p2 = await upd.prepare({ task_id: "t1", title: "가짜 큰 장보기", due: "2026-12-12" });
+    expect((p2.payload as { before: unknown }).before).toEqual({ title: "가짜 장보기", due: null });
+    expect(reversibleOf(upd, p2.payload)).toBe(true);
+    await upd.undo!(p2.payload, { text: "" });
+    expect(calls.filter((c) => c.method === "PATCH").at(-1)!.opts.json).toEqual({ title: "가짜 장보기", due: null });
+  });
+
+  it("되돌릴 수 없는 쓰기(메일·공유·지우기·Docs·Sheets)는 선언이 없다", () => {
+    const actions = googleActions(fakeApi([]).api);
+    const declared = actions.filter((a): a is WriteAction => a.kind === "write" && !!a.reversible && !!a.undo).map((a) => a.name);
+    expect(declared).toEqual(["calendar_create_event", "calendar_update_event", "tasks_create_task", "tasks_update_task", "tasks_complete_task"]);
+  });
+});

@@ -56,6 +56,9 @@ export interface RecordSinkResult {
   undo?: (actor: string) => void;
 }
 
+/** 넣은 기록 줄 되돌리기(G1-5 — 후보 넣기 되돌리기가 부른다). 이미 되돌린 줄이면 아무것도 안 한다 */
+export type RecordUndo = (lineId: number, actor: string) => void | Promise<void>;
+
 /** kind=record 넣기(U28 한 줄 갈라 넣기가 단다). 만든 record_lines 번호를 돌려준다 */
 export type RecordSink = (text: string, o: { candidateId: number; actor: string }) => RecordSinkResult | Promise<RecordSinkResult>;
 
@@ -124,6 +127,7 @@ export class CandidateStore {
   private readonly bus: EventBus | undefined;
   private readonly now: () => number;
   private recordSink: RecordSink | null = null;
+  private recordUndo: RecordUndo | null = null;
   /** kind=record 넣기가 진행 중인 후보(모델 길이면 몇 초) — 그 사이 같은 후보 넣기·버리기는 conflict */
   private readonly accepting = new Set<number>();
 
@@ -139,8 +143,16 @@ export class CandidateStore {
   }
 
   /** U28 한 줄 갈라 넣기가 kind=record 넣기를 단다 */
-  setRecordSink(s: RecordSink | null): void {
+  setRecordSink(s: RecordSink | null, undo?: RecordUndo | null): void {
     this.recordSink = s;
+    this.recordUndo = undo ?? null;
+  }
+
+  /** 넣기를 되돌릴 수 있나(G1-5): 할 일·약속은 늘, 기록은 줄 되돌리기가 달렸을 때만. 없는 후보는 false */
+  canUnaccept(id: number): boolean {
+    const c = this.get(id);
+    if (!c) return false;
+    return c.kind !== "record" || this.recordUndo !== null;
   }
 
   private talkOf(ref: string | null): CandidateTalk | null {
@@ -331,6 +343,28 @@ export class CandidateStore {
     this.db.prepare("UPDATE candidates SET status = 'accepted', todo_id = ?, project_id = ?, decided_at = ? WHERE id = ?").run(todo.id, projectId, at, id);
     this.changed(actor, "accepted", id, { kind: c.kind, todoId: todo.id });
     return { candidate: this.get(id)!, todo, recordLineId: null };
+  }
+
+  /**
+   * 넣기·버리기 되돌리기(G1-5, O-14 「오토야 취소」): 후보를 pending 으로. from 상태일 때만(아니면 conflict).
+   * 넣은 것이면 만든 할 일을 지우고(이미 없으면 그대로), 기록이면 그 줄을 되돌린다(줄 되돌리기가 없으면 unavailable).
+   * 넣을 때 정한 프로젝트(project_id)는 그대로 둔다 — 다시 넣으면 같은 프로젝트를 고른다.
+   */
+  async reopen(id: number, from: "accepted" | "dropped", actor = "me"): Promise<Candidate> {
+    const c = this.must(id);
+    if (c.status !== from) throw new CandidateError("conflict", c.status === "pending" ? "이미 기다리는 후보예요" : `${c.status === "accepted" ? "넣은" : "버린"} 후보예요`);
+    if (this.accepting.has(id)) throw new CandidateError("conflict", "지금 넣고 있는 후보예요");
+    if (from === "accepted" && c.recordLineId !== null) {
+      if (!this.recordUndo) throw new CandidateError("unavailable", "기록 줄 되돌리기가 연결되지 않았어요");
+      await this.recordUndo(c.recordLineId, actor);
+    }
+    const r = this.db
+      .prepare("UPDATE candidates SET status = 'pending', todo_id = NULL, record_line_id = NULL, decided_at = NULL WHERE id = ? AND status = ?")
+      .run(id, from);
+    if (r.changes !== 1) throw new CandidateError("conflict", "그 사이 바뀐 후보예요");
+    if (from === "accepted" && c.todoId !== null) this.todos.remove(c.todoId, actor);
+    this.changed(actor, "reopened", id, { kind: c.kind, from });
+    return this.get(id)!;
   }
 
   /** 버리기 */
