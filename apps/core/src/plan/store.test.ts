@@ -44,6 +44,21 @@ function addProject(id: string, name: string, archived = false) {
 const tags = (projectId: string) => repo.db.prepare("SELECT goal_id, suggested FROM project_goal_tags WHERE project_id = ? ORDER BY goal_id").all(projectId) as { goal_id: string; suggested: number }[];
 
 describe("기간", () => {
+  it("F1-2 세는 법 규칙: 쓰기는 돈이 아니다", () => {
+    expect(draftByRules("글 24편 쓰기")?.measure).toMatchObject({ source: "videos", agg: "count", target: 24 });
+    expect(draftByRules("블로그 글 2편 올리기")?.measure).toMatchObject({ source: "videos", agg: "count", target: 2 });
+    expect(draftByRules("일기 매일 쓰기", "week")?.measure).toMatchObject({ source: "diary", agg: "count", target: 7, period: "week" });
+    expect(draftByRules("이번 달 일기 매일 쓰기")?.measure).toMatchObject({ source: "diary", target: 30, period: "month" });
+    expect(draftByRules("일기 3번 쓰기")?.measure).toMatchObject({ source: "diary", target: 3 });
+    expect(draftByRules("식비 40만원 이하로 쓰기")?.measure).toMatchObject({ source: "expense", agg: "sum", target: 400_000, direction: "atMost" });
+    expect(draftByRules("책 2권 읽기")?.measure).toMatchObject({ source: "reading", target: 2 });
+    expect(draftByRules("영상 글 24편")?.measure).toMatchObject({ source: "videos", target: 24 });
+    expect(draftByRules("코드 5번 쓰기")).toBeNull();
+    expect(draftByRules("편지 3통 쓰기")).toBeNull();
+    // 러닝 거리 합은 source 가 못 받쳐 check(open-items 기본값)
+    expect(draftByRules("러닝 20km 달리기")).toBeNull();
+  });
+
   it("주는 월~일(KST), 달은 1일~말일(윤년 2월), 해는 1월 1일~12월 31일", () => {
     expect(periodOf("week", "2026-12-09")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
     expect(periodOf("week", "2026-12-13")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
