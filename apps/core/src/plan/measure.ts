@@ -62,14 +62,23 @@ const WORKOUT_KIND_LABEL: Record<string, string> = { run: "러닝", weight: "웨
 export const SOURCES: Record<SourceId, SourceDef> = {
   workout: {
     id: "workout",
-    label: (m) => `${m.filter?.kind ? WORKOUT_KIND_LABEL[m.filter.kind] : "운동"} 기록 횟수`,
-    unit: () => "번",
-    aggs: ["count"],
+    label: (m) => {
+      const kind = m.filter?.kind ? WORKOUT_KIND_LABEL[m.filter.kind] : "운동";
+      return m.agg === "sum" ? `${kind} ${m.field === "duration" ? "시간" : "거리"} 합` : `${kind} 기록 횟수`;
+    },
+    unit: (m) => (m.agg !== "sum" ? "번" : m.field === "duration" ? "시간" : "km"),
+    aggs: ["count", "sum"],
     filters: { kind: [...COUNTED_KINDS] },
-    // 운동 횟수는 러닝·웨이트·운동 한 번(몸 — 체성분 측정은 뺌, workout.weekCount 와 같은 규칙)
+    // 운동 횟수·거리·시간은 러닝·웨이트·운동 한 번(몸 — 체성분 측정은 뺌, workout.weekCount 와 같은 규칙).
+    // sum 은 field distance(m → km) · duration(초 → 시간). 종류를 안 주면 센 종류 전체의 합
     count(d, r, m) {
       if (!d.records) return null;
       const kinds = m.filter?.kind ? [m.filter.kind] : COUNTED_KINDS;
+      if (m.agg === "sum") {
+        const col = m.field === "duration" ? "durationS" : "distanceM";
+        const raw = kinds.reduce((a, k) => a + d.records!.aggregate("workout", { from: r.start, to: r.end, agg: "sum", field: col, where: { kind: k } }), 0);
+        return Math.round((m.field === "duration" ? raw / 3600 : raw / 1000) * 1000) / 1000;
+      }
       return kinds.reduce((a, k) => a + d.records!.aggregate("workout", { from: r.start, to: r.end, agg: "count", where: { kind: k } }), 0);
     },
   },
@@ -173,7 +182,10 @@ export function checkMeasure(raw: unknown): Measure {
   const m = r.data as CountMeasure;
   const def = SOURCES[m.source];
   if (!def.aggs.includes(m.agg)) throw new MeasureError(`${def.label(m)}는 ${m.agg} 로 셀 수 없어요`);
-  if (m.field !== undefined && !(m.source === "expense" && m.field === "amount")) throw new MeasureError(`모르는 칸: ${m.field}`);
+  const fieldOk = m.field === undefined || (m.source === "expense" && m.field === "amount") || (m.source === "workout" && (m.field === "distance" || m.field === "duration"));
+  if (!fieldOk) throw new MeasureError(`모르는 칸: ${m.field}`);
+  if (m.source === "workout" && m.agg === "sum" && !m.field) throw new MeasureError("운동 합은 field(distance·duration)가 필요해요");
+  if (m.source === "workout" && m.agg === "count" && m.field) throw new MeasureError("운동 횟수에는 field 가 없어요");
   for (const [k, v] of Object.entries(m.filter ?? {})) {
     const allowed = def.filters[k];
     if (!allowed) throw new MeasureError(`${m.source} 에 없는 거르기 칸: ${k}`);
@@ -188,6 +200,21 @@ export function checkMeasure(raw: unknown): Measure {
 function fmtNumber(n: number, unit: string): string {
   if (unit === "원" && n >= 10_000 && n % 10_000 === 0) return `${(n / 10_000).toLocaleString("ko-KR")}만원`;
   return `${n.toLocaleString("ko-KR")}${unit}`;
+}
+
+const trunc1 = (n: number) => Math.floor(n * 10 + 1e-9) / 10;
+
+/** 진척 글 숫자 한쪽 — 단위에 맞는 꼴(km·시간은 소수 한 자리 아래로 버림 — 달성 전에 달성처럼 안 보이게, 원은 천 단위 쉼표) */
+function fmtProgressNum(n: number, unit: string): string {
+  if (unit === "km" || unit === "시간") return trunc1(n).toLocaleString("ko-KR", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+  return n.toLocaleString("ko-KR");
+}
+
+/** 진척 글: 「3/4」(횟수) · 「12,000/300,000원」 · 「12.4/50km」 · 「1.5/4시간」. 센 값이 없으면 「?/목표」 */
+export function progressText(m: CountMeasure, current: number | null): string {
+  const unit = SOURCES[m.source].unit(m);
+  const suffix = unit === "원" || unit === "km" || unit === "시간" ? unit : "";
+  return `${current === null ? "?" : fmtProgressNum(current, unit)}/${fmtProgressNum(m.target, unit)}${suffix}`;
 }
 
 /** 「운동 기록 횟수, 월~일, 4번이면 달성」 */
@@ -245,6 +272,22 @@ function countOf(text: string): number | null {
   return bare ? Number(bare[1]) : null;
 }
 
+/** 거리(km) 숫자: 「50km」·「5킬로」·「10.5 km」 */
+function distanceOf(text: string): number | null {
+  const m = /(\d+(?:\.\d+)?)\s*(?:km|㎞|킬로미터|킬로|키로)/i.exec(text);
+  return m ? Number(m[1]) : null;
+}
+
+/** 시간(시간 단위) 숫자: 「4시간」·「90분」·「1시간 30분」 */
+function hoursOf(text: string): number | null {
+  const h = /(\d+(?:\.\d+)?)\s*시간/.exec(text);
+  const mi = /(\d+)\s*분/.exec(text);
+  if (!h && !mi) return null;
+  return Math.round(((h ? Number(h[1]) : 0) + (mi ? Number(mi[1]) / 60 : 0)) * 100) / 100;
+}
+
+const HAS_COUNTER = new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*(?:${COUNTER})`);
+
 const DAYS_OF_LEVEL: Record<Level, number> = { week: 7, month: 30, year: 365 };
 const WORKOUT_WORDS = /운동|헬스|러닝|달리기|달리|뛰기|조깅|웨이트|근력|수영|요가|필라테스|등산|자전거|홈트/;
 
@@ -281,6 +324,7 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
   const level = levelFromText(t);
   const period = level ?? levelHint ?? "week";
   let agg: Agg = "count";
+  let field: string | undefined;
   let target: number | null;
   if (src.source === "expense") {
     const money = moneyOf(t);
@@ -288,12 +332,25 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
       agg = "sum";
       target = money;
     } else target = countOf(t);
+  } else if (src.source === "workout" && !HAS_COUNTER.test(t)) {
+    // 「러닝 50km」·「운동 4시간」: 횟수 말이 없고 거리·시간이 있으면 합. 거리가 시간보다 앞선다
+    const km = distanceOf(t);
+    const hours = km === null ? hoursOf(t) : null;
+    if (km !== null) {
+      agg = "sum";
+      field = "distance";
+      target = km;
+    } else if (hours !== null) {
+      agg = "sum";
+      field = "duration";
+      target = hours;
+    } else target = countOf(t);
   } else target = countOf(t);
   // 「일기 매일 쓰기」: 숫자가 없으면 층의 날수(주 7·달 30·해 365 — 달·해는 근사 기본값)
   if (target === null && src.source === "diary" && /매일|하루도|날마다/.test(t)) target = DAYS_OF_LEVEL[period];
   if (target === null || target <= 0) return null;
   const atMost = /이하|아래|안\s*넘|넘지|미만|이내|까지만|줄이/.test(t);
-  const measure: CountMeasure = { source: src.source, ...(src.filter ? { filter: src.filter } : {}), agg, period, target, ...(atMost ? { direction: "atMost" as const } : {}) };
+  const measure: CountMeasure = { source: src.source, ...(src.filter ? { filter: src.filter } : {}), agg, ...(field ? { field } : {}), period, target, ...(atMost ? { direction: "atMost" as const } : {}) };
   return { measure, level };
 }
 

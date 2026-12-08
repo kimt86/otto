@@ -13,7 +13,7 @@ import type { EventBus } from "../events/bus.ts";
 import type { ProjectsService } from "../projects/service.ts";
 import type { RecordStore } from "../records/store.ts";
 import { suggestByWords } from "../todos/suggest.ts";
-import { checkMeasure, draftMeasure, explain, isCheck, MeasureError, SOURCES, type Draft, type SourceId, type Measure, type MeasureModel, type SourceDeps } from "./measure.ts";
+import { checkMeasure, draftMeasure, explain, isCheck, MeasureError, progressText, SOURCES, type Draft, type SourceId, type Measure, type MeasureModel, type SourceDeps } from "./measure.ts";
 import { isDay, LEVEL_LABEL, LEVELS, overlaps, PARENT_LEVEL, periodOf, today, type Level, type Period } from "./period.ts";
 
 export type GoalStatus = "active" | "done" | "carried" | "shrunk" | "dropped";
@@ -270,7 +270,7 @@ export class PlanStore {
     const ended = this.today() > r.period_end;
     const achieved = current !== null && (direction === "atLeast" ? current >= m.target : ended && current <= m.target);
     const over = direction === "atMost" && current !== null && current > m.target;
-    return { kind: "count", current, target: m.target, direction, achieved, over, text: `${current ?? "?"}/${m.target}` };
+    return { kind: "count", current, target: m.target, direction, achieved, over, text: progressText(m, current) };
   }
 
   private view(r: Row): Goal {
