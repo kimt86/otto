@@ -31,3 +31,14 @@
 - org_* 표(모모 팀장 체계 — 코드 없음) · 표만 남기고 코드는 옮기지 않는다 · 모모에서도 쓰는 코드가 없다(db.ts 에만 있음).
 - 나날로그 lib · 웹 앱 화면에는 옮기지 않고, 가져오기 스크립트(U47)가 읽는 부분만 scripts/cutover/nanalog-read/ 로 복사 · 기록 원본이 OTTO DB 라(O-15) 시트 형식 코드가 앱에 필요 없다.
 - 시험 수 셈 · 모모 시험 수는 grep 셈(it/test 줄)으로 쟀다 · vitest 를 모모 폴더에서 돌리지 않으려고(모모 저장소는 읽기만). vitest 실행 수와 조금 다르다.
+
+## 계획 고침(2026-12-08, advisor 검토)
+- 후보함 promise·record 넣기 · promise 는 후보 글의 날짜를 붙인 할 일(날짜 없으면 오늘, U27), record 는 한 줄 갈라 넣기로 보내고 되돌리기를 그대로 씀(U28) · 새 길을 만들지 않고 이미 있는 할 일·한 줄 경로를 다시 쓰면 확인·되돌리기가 한 가지다.
+- 로컬 받아쓰기 서버 포트 · OTTO_WHISPER_PORT 기본 8803(exact 8804·영어 8805·qwen 8808 — 모모의 +1·+2·+5 간격), 시험·OTTO_BACKGROUND=off 에서는 띄우지 않음 · 모모 8783~8788 과 겹치지 않고 OTTO 포트 줄(88xx)에 둔다.
+- 뒤 작업 끔 스위치 · OTTO_BACKGROUND=off 면 계정 자동 전환·영상 감시·스케줄러·whisper/qwen·소리 분류·opencode·Aside 폴링을 돌리지 않고, OTTO_SECRETS=memory 면 Keychain 을 안 씀. Access 끔은 127.0.0.1·시험 모드에서만 · 시험·dry-run 서버가 실제 계정·모델·바깥 네트워크를 건드리지 않게.
+- relay 설치 · 기본은 plist·hook 설정을 파일로만 쓰고 launchctl 은 --load 를 줄 때만(그 분기 하나만 grep 허용 목록) · 모모 install.ts 는 launchctl 을 바로 부르는데, 바꿔치기 전에 운영 launchd 를 건드리지 않으려고.
+- 에이전트 도구 묶음 · runtime 은 주입식 레지스트리, 도구는 제 단위에서 등록, 나날로그 도구는 안 옮김 · 단위 순서대로 typecheck 가 통과하게(모모 runtime 은 cc·google·listen·projects 를 직접 import).
+- glance·today 의 들은 것 함수 · U14 에서 쓰는 함수만 core/src/heard/day-view.ts 로 떼고 glance 는 U35a 에서 다시 짬 · insights·listen-tools·talk-auto 가 glance·today 를 import 해서.
+- 기록 표 공통 칸 · 모든 rec_*·custom_rows·vault_items·rec_photos 에 source_line_id 와 ext_id(UNIQUE, NULL 허용), todos 는 (source, source_ref) UNIQUE · 되돌리기와 가져오기 다시 돌리기가 표마다 같은 방식으로 된다.
+- 프로젝트 목표 태그 권함 · 목표나 프로젝트가 생길 때 낱말 겹침으로 project_goal_tags(suggested=1), 사용자가 확인하면 suggested=0 · 다른 권하기와 같은 첫 판 규칙(모델은 인터페이스만).
+- 큰 단위 나누기 · U35(→a /api/today·화면 틀, b 할 일 화면), U36b 돌아보기 화면, U37(→a 공간·홈·한 줄, b 가계부·일기·캘린더·메모), U42(→a core 라우터, b 화면), U47b 보관함·사진 · 한 커밋에 시험이 통과할 크기로. 단위 수 49 → 55.
