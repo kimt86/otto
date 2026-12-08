@@ -1,10 +1,10 @@
 # CURRENT
 
 ## 요약
-병렬 묶음 W7(U32 주 중반 점검·일정 전 준비·주/월 돌아보기 · U35a 오늘 탭 /api/today·오늘 화면 · U38 운동·식사·독서·여행·영상 글 화면 · U39 보관함·사진·직접 만드는 앱 화면)을 master 에 합쳤다(전체 시험 3,759개·typecheck 통과). 합치며 기록 공간 시험(영상 글·보관함 「준비 중」 기대)과 오늘 탭 시험의 목표 모양(U32 goals.source·fromId)을 맞췄다. 사용자가 지금 답할 것은 0개다(기본값은 docs/open-items.md U32~U39 칸).
+병렬 묶음 W8(U35b 오늘 탭 할 일 줄 동작·후보함 · U36 계획 탭 덩어리·목표 더하기·인터뷰 화면 · U41b 설정 안 소식·대화 통찰 시험)을 master 에 합쳤다(전체 시험 3,808개·typecheck 통과, 충돌 없음). 사용자가 지금 답할 것은 0개다(기본값은 docs/open-items.md U35b·U36·U41b 칸).
 
 ## 진행 중
 ### OTTO 구현 · 단위별 빌드
-- 지금: W7 합침 완료(U32·U35a·U38·U39). 마이그레이션은 U32 v37 하나라 줄 세움 없음. 기본값은 docs/open-items.md, 함정은 NOTES.md 로 옮김(50줄 맞추려 U47 ext_id·Keychain 스크립트 줄을 빼고, U32·U38·U39 는 있던 줄에 합침)
+- 지금: W8 합침 완료(U35b·U36·U41b, 웹만 — 마이그레이션 없음). 기본값은 docs/open-items.md, 함정은 NOTES.md 로 옮김(50줄 맞추려 U35b·U41b·U36 은 U35a·U41·U31/U32 줄에 합침)
 - 다음: 다음 병렬 묶음(docs/migration.md §7 표 순서)
-- 자세히: docs/open-items.md U32·U35a·U38·U39 칸, apps/core/src/db/db.ts(v37), apps/web/src/records/space.tsx
+- 자세히: docs/open-items.md U35b·U36·U41b 칸, apps/web/src/today/todo-view.tsx, apps/web/src/plan/plan-view.tsx, apps/web/src/settings-news.tsx

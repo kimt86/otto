@@ -872,3 +872,46 @@
 - 첨부 동영상·녹음 · 모모 media.tsx 를 옮김(records/media.tsx) — 눌러야 재생, 첫 장면은 poster.ts 캐시(otto-record-posters-v1). 드라이브 길이·크기 줄·「드라이브에서 보기」는 뺌(새 창에서 열기). viewer.tsx 가 이 카드를 씀. 모모 photo.tsx(드라이브 사진 지연 받기)는 같은 출처 `<img>` 로 이미 viewer 에 있어 옮기지 않음.
 - 모모에서 안 옮긴 것 · vault 의 시트 만들기(FileGate)·시트 열기·「확인 필요」 줄, custom 의 시트 탭 고르기·remove-app 의 시트 지우기 · app-file.tsx(구글 파일 찾기 훅 — 앱 화면 흐름은 U37b 의 app-flow.ts 가 대신).
 - 옮긴 시험 · vault.test 의 가림·찾기에 값 없음·고치기는 바뀐 칸만·console 에 값 없음(값은 목록에 오지 않으므로 목록 응답에 값이 없다는 것으로 대체), custom-app.test 의 칸 정의 검사·줄 저장·정의 보존, media.test(첫 장면 기억 전에 동영상을 안 받음). 구글 가짜 대리·차트·시트 시험은 뺌. 새로 씀: 값 API 는 「보기」를 눌러야 불림·503 안내·사진 업로드·붙이기·직접 만드는 앱 두 칸 정의 + 줄 입력(extra-screens.test.tsx).
+
+## U35b(2026-12-08) — 오늘 탭 2: 할 일 화면
+- PATCH 칸 이름 · 편집 시트는 core TodoFields 칸 이름 그대로 `repeat`(RRULE)·`remindAt`(+09:00 ISO)를 보낸다 — 계획표 완료 기준의 repeat_rule·remind_at 은 표 칸 이름이고 core PATCH 는 strict 라 snake_case 를 받지 않는다 · core·도구·가져오기가 이미 이 이름을 쓴다. 시험은 PATCH 몸이 `{repeat:"FREQ=WEEKLY;BYDAY=MO,WE", remindAt:"…T09:00:00+09:00"}` 인지 본다.
+- 바뀐 칸만 보냄 · 편집 시트 저장은 처음 값과 다른 칸만 PATCH(같은 순간이면 시간대가 달라도 안 바뀐 것), 바뀐 것이 없으면 부르지 않고 닫음 · 다른 곳(말 명령·도구)이 그새 고친 칸을 덮지 않으려고.
+- 알림 시각 칸 · 날짜·시각 두 칸, 시각이 비면 알림 없음, 날짜가 비면 마감일 → 오늘 · 알림은 대개 그날 몇 시라 날짜를 비워도 되게.
+- 시각만 있고 날짜 없음 · 날짜를 비우면 시각 칸을 막고 시각도 비움 · core 는 받지만 오늘 목록 차례가 흐려진다.
+- 권함 줄 · 한 줄 입력으로 넣은 직후와 편집 시트를 열 때 GET /api/todos/:id/suggest 를 부르고 목표 하나·프로젝트 하나(점수 높은 것)만 보인다. 「묶기」는 POST /api/todos/:id/link, 「아니요」는 화면에서만 접음(저장 안 함) · 오늘 목록을 열 때마다 줄마다 권함을 부르면 요청이 할 일 수만큼 늘고 줄이 시끄럽다. 모델 권하기로 바꾸면 같은 길.
+- 시트 안 「묶기」 · 바로 link 하고 시트 초안의 목표·프로젝트도 그 값으로 · 저장이 묶은 것을 되돌리지 않게.
+- 목표 고르기 목록 · GET /api/plan/goals?date=<오늘>(live = 진행 중, 오늘이 든 연·월·주 기간), 프로젝트는 GET /api/projects(30일 넘게 조용한 것 포함, 보관 뺌). 지금 묶인 것이 목록에 없으면 「지금 묶인 목표/프로젝트」 한 줄로 남김.
+- 넣는 한 줄 · 날짜 없이 넣음(= 오늘 목록) · 날짜·시각은 편집 시트에서. 한 줄 갈라 넣기(날짜 말 알아듣기)는 붙이지 않음 — 대화 시트·「오토야」 명령이 그 길.
+- 후보함·지난 할 일 · 펼칠 때마다 새로 받음(후보는 GET /api/candidates?status=pending, 지난 할 일은 view=done 30개), 펼침 상태는 화면 안에서만 · 닫혀 있는 동안 바뀐 것을 보이게.
+- 후보함 공용 부품 · apps/web/src/candidates/candidate-box.tsx(CandidateBox·candidateActions)·candidates-api.ts. 대기 줄에만 넣기·버리기, 넣은·버린 줄은 「넣음」·「버림」 표시만, showSource=false 로 출처 줄을 끌 수 있음 · U44 대화 상세가 GET /api/talks/:id/candidates(모든 상태)로 같은 부품을 쓴다.
+- 지난 할 일 되살리기 · 지난 할 일 줄에 되살리기 단추(POST /api/todos/:id/reopen) · 잘못 누른 체크를 되돌릴 길.
+
+## U36(2026-12-08) — 계획 탭 1: 덩어리·목표 추가·진척·인터뷰 화면
+
+정해 둔 기본값(사용자에게 묻지 않고 정함 — advisor 검토에서 판단받는다):
+
+- 자리 · 웹 `apps/web/src/plan/{plan-api.ts, plan-model.ts, plan-view.tsx, interview-view.tsx, plan.css, plan.test.tsx}`, App.tsx TabScreen 의 plan 탭 한 줄(PlanSpace) + screenTitle(「계획 인터뷰」·「돌아보기」). core 는 건드리지 않음(U26·U32·U33 API 그대로).
+- 주소 · `#/plan` 계획, `#/plan/interview` 인터뷰, `#/plan/review/<week|month>/<시작일>` 돌아보기 자리(지금은 「곧 놓입니다」 한 줄 — 화면은 U36b 가 PlanSpace 의 review 갈래를 바꿈).
+- 덩어리 · 차례 주 → 달 → 해 → 인생, 처음 펼침은 주만(누르면 펼침·접음, 기억하지 않음). 머리에는 이름 + 기간 글(12/7~12/13 · 12월 · 2026년)만, 개수 없음(띠 머리 개수 없음 규칙).
+- 돌아보기 단추 · 주·달 머리에만 · U32 돌아보기 API 가 week·month 만 있어 해 머리에 두면 열리지 않는 화면이 된다. 인생 머리에는 「인터뷰로 (다시) 세우기」.
+- 목표 줄 진척 · 셀 수 있으면 core progress.text(「3/4」), 체크 목표는 체크 상자(누르면 PATCH status done ↔ active). 셀 수 있는 목표는 저절로 done 으로 바꾸지 않음(U26 — 돌아보기가 정함). 닿은 목표는 글을 흐리게. 세는 법 한 줄은 목표 글 title 로만.
+- 목표 더하기 · 문장 → POST /plan/measure/draft(그 덩어리 층) → 확인 줄 「OTTO 이렇게 셀게요: …」 → 「맞아요」 때만 POST /plan/goals {text, level, measure, parentId?}. 「다시 쓰기」는 글 칸으로. 층은 더하기를 누른 덩어리(문장의 층 말보다 앞).
+- 세는 법 고치기 · 목표 숫자 칸(셀 수 있을 때)과 「셀 수 없음(체크로)」↔「다시 세기로」 · source·거르기를 바꾸는 칸은 두지 않음(바꾸려면 문장을 다시 씀). 숫자를 고치면 한 줄 설명의 숫자만 화면에서 바꿈(plan-model explainWithTarget — core explain 꼴 「…, N단위(이면| 이하면) 달성」, 만원 단위 유지). 저장 뒤 설명은 core 가 다시 만든다.
+- 위 목표 묶기 권함 · 바로 위 층의 진행 중 목표(주 → 달, 달 → 해)를 칩으로 보이고, 두 글자 조각이 가장 많이 겹치는 것 하나를 「권함」으로 미리 골라 둠(누르면 풂). 겹침이 없으면 아무것도 고르지 않음. 올해 목표는 위 묶음 없음.
+- 상한 한 마디 · 확인 줄에서 「지금 수 + 1 > 상한」이면 미리 「OTTO 이번 주 목표가 6개예요. 하나 내려놓을까요?」, 저장 뒤에는 덩어리 overCap 이면 같은 한 마디가 덩어리 안에 계속 보임. 막지 않음(U26). 어느 것을 내려놓을지는 고르게 하지 않음(돌아보기·U36b).
+- 묶인 프로젝트 한 줄 · GET /api/projects?archived=1(작업실 보고판)의 goalTags 중 확인한 것(suggested=false)만, 보관한 것 뺌. 글 「이름, 요즘 상황」 — 상황 = 요약 첫 줄 → doing → 「최근 활동 M/D」(한국 날짜). 누르면 프로젝트 방. 모델·oneline API 는 부르지 않음(목표마다 부르면 비쌈). 보고판을 못 읽어도 계획은 보임.
+- 인생 덩어리 · 방향 문장 + 영역(이름·모습). 숫자 칸 없음. 비었으면(방향·영역 없음) 「아직 세운 방향이 없어요 …」. 손으로 고치는 칸은 두지 않음 — 인터뷰로만(O-03 「사용자는 고치기만」은 인터뷰 초안에서).
+- 인터뷰 화면 · 들어오면 GET /plan/interview(확정 안 한 마지막 것)를 이어 감, 없으면 시작 단추 셋(처음부터 all · 인생만 life · 올해 목표만 year). 질문 칸: 영역은 보기 칩(여러 개) + 직접 적기(쉼표·、·/·줄바꿈), 세는 법은 「맞아요」(answer true) 또는 「바꿔 주세요」(글), 나머지는 글. 빈 답은 보내지 않음. 답에 questionId 를 같이 보냄(core 409 conflict 막기). 진행 표시는 「N번째 질문」(전체 수는 영역을 고른 뒤 늘어나서 n/m 을 쓰지 않음).
+- 인터뷰 초안 · 방향(textarea)·영역(이름·모습, 빼기)·올해 목표(글, 빼기)·상한 넘음 표시. 더하기 칸은 두지 않음(다시 하려면 새 인터뷰). 「확정」 = 고친 칸만 PATCH draft(범위 밖 칸은 안 보냄 — core 400) → POST confirm. 글을 바꾼 목표는 measure 를 빼서 보내 core 가 다시 초안(화면에 「확정할 때 세는 법을 다시 잡아요」) — 확정 전에 다시 확인받지 않음(가설: 바뀐 세는 법은 계획 탭 목표 title·돌아보기에서 보임).
+- 확정 뒤 · 「확정했어요」 + 「계획 보기」(#/plan). 인생 덩어리는 다음 GET /api/plan 에서 채워짐.
+- 대화 시트·비서 도구로 인터뷰 열기 · 이번엔 없음(U33 이 미룬 것 그대로).
+
+## U41b(2026-12-08) — 설정 안 소식·대화 통찰 화면
+
+- 소식 자리 · 설정 안 새 묶음 「소식」(#/settings/news, 첫 화면 「모든 설정」에서 기억 다음) · 모모 #/news 화면이 OTTO 에는 탭이 아니라 설정 안(NOTES 모모 23행 「소식·기억은 설정 안」). 묶음이 제 자료를 읽는다(settings-news.tsx NewsPanel: GET /api/otto·/api/approvals?status=pending·/api/cc/sessions·/api/status).
+- 옮긴 것 · news-feed(.ts/.tsx)·news-waiting·news-feed.test(소식 카드 계산·첫 그리기·가로 카드). glance 의 actionItems·untilShort 는 U35a 가 glance 를 다시 짜서 news-feed.ts 로 옮김(ActItem 포함), actParts·trustRow·approvalCardHash 는 cc-screen/approval-parts.ts, 대화 줄기·답은 otto-chat.tsx.
+- 이미 있던 것 · insights-view·insights.ts·insights.test 는 U13·U43 에서 이미 #/heard 아래(talks-view)로 옮겨져 있어 다시 옮기지 않고 #/heard/talks 가 열리는 시험만 더함.
+- 안 옮긴 것 · 모모 news-feed.test 의 「대화 오른쪽 이 대화 칸(ConvSide·madeIn)」 시험 — OTTO 에는 대화 주소·오른쪽 칸이 없고 대화 시트(U18)가 맡는다.
+- 갈 곳 없는 승인 · 모모는 다른 대화의 승인이면 #/c/<id> 로 갔지만 OTTO 에는 대화 주소가 없어 가로 카드가 갈 곳 없음(누르면 아래 목록을 편다). 줄의 기본 갈 곳은 #/settings/news.
+- 「이걸로 대화」 · continueReport 로 새 대화를 만들고 대화 시트 열기 이벤트(openChatSheet {threadId})를 낸다.
+- 알림 주소 · core push 가 아직 내는 #/news 는 nav.ts 가 #/today 로 옮겨 적는다(바꾸지 않음). 소식 알림이 설정 안 소식으로 가야 하면 core 알림 주소와 nav 옮김을 함께 바꿀 것.
