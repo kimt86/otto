@@ -2,9 +2,9 @@
 //   매일      FREQ=DAILY
 //   평일      FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR
 //   매주 요일 FREQ=WEEKLY;BYDAY=MO,WE   (요일 하나 이상)
-//   매월 날짜 FREQ=MONTHLY;BYMONTHDAY=15 (1~31, 그달에 그날이 없으면 말일 — docs/open-items/U21.md)
+//   매월 날짜 FREQ=MONTHLY;BYMONTHDAY=15 (1~31, 그달에 그날이 없으면 말일 — docs/open-items.md U21)
 // INTERVAL·COUNT·UNTIL 같은 다른 칸은 받지 않는다(오류). 입력은 RRULE 글자 또는 줄임말(daily·weekdays)도 받는다.
-// 다음 날짜: 할 일 마감일(없으면 완료한 날) 다음 날부터, 완료한 날까지는 건너뛰고 규칙에 맞는 첫날(docs/open-items/U21.md) —
+// 다음 날짜: 할 일 마감일(없으면 완료한 날) 다음 날부터, 완료한 날까지는 건너뛰고 규칙에 맞는 첫날(docs/open-items.md U21) —
 //   밀린 할 일을 늦게 끝내도 다음 것이 이미 지난 날짜로 생기지 않는다.
 
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";

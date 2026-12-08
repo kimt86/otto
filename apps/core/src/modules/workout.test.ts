@@ -42,7 +42,7 @@ describe("운동 API", () => {
   it("레지스트리에 운동이 더해지고 /api/records/workout 공통 경로가 돈다", async () => {
     expect(core.modules.map((m) => m.name)).toEqual(expect.arrayContaining(["records", "workout", "custom-apps"]));
     const apps = (await call("GET", "/records/apps")).body.apps.map((a: { app: string }) => a.app);
-    expect(apps).toEqual(["ledger", "diary", "calendar", "meal", "reading", "travel", "memo", "workout"]);
+    expect(apps).toEqual(["ledger", "diary", "calendar", "meal", "reading", "travel", "memo", "workout", "videos"]);
     const made = await call("POST", "/records/workout", { date: "2026-12-08", kind: "run", distanceM: 10000, durationS: "50:00" });
     expect(made.status).toBe(201);
     expect(made.body.record.paceLabel).toBe("5'00\"/km");

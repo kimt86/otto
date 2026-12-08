@@ -260,3 +260,110 @@
 - 레지스트리 넓히기 · 뒤 단위는 setup 에서 `ctx.services.get("records.registry").register(def)` — 표가 없는 앱(U25 영상 글)도 등록만 가능, 저장소 CRUD 는 표가 있는 앱만 · 등록 순서 = 화면 순서.
 - 계획 셈 함수 · RecordStore.aggregate(app, {from,to,agg:count|sum, field(summable), where}) 를 미리 둠 · U26 measure_json {source, filter, agg} 가 그대로 부를 수 있게.
 - 비서 도구·records_read(U45) · 이 단위에서는 붙이지 않음 · 계획표 범위 밖, 도구는 U28·U45 에서.
+
+## U14b(2026-12-08) — 들은 것 core 5: 안경 서비스 조립·짝 맺기·/g2/stream
+- 모듈 자리 · 새 모듈 modules/g2.ts(이름 "g2", 목록에서 talks 뒤 — asr·talks·agent·google·accounts 서비스를 받아 조립). ctx.services "g2"(G2Service)·"g2.limitNotice"(accounts 가 모델 한도 때 부름)를 내주고 talks.setSurroundings 를 단다 · 모모 main.ts 의 G2 조립 200여 줄을 한 파일로.
+- 타이머 자리 · 모모 G2Service 는 생성자에서 타이머 9개(대화 닫기 10초·오늘 합 1분·HUD 30초·지금 상황·요점 1분·회의록 5초·곡 5초·머문 곳 이름 10분·힌트 기록 1시간)와 대화 다시 판단(모델)을 돌렸다. OTTO 는 start() 로 떼고 생성자 옵션 start(기본 true — 모모 시험 그대로)를 모듈이 false 로 준 뒤 background 에서 부른다 · OTTO_BACKGROUND=off 에 타이머가 없게(U03 규칙). 끔이면 소리는 받아 쌓지만 대화가 저절로 닫히지 않고 HUD 는 기기가 붙을 때만 받는다.
+- 음악 찾기·기한 다시 알림·떠날 때 챙길 것 · 모두 background(1분 tick, 끄기 OTTO_G2_SONG·DEADLINE·LEAVE=off). 음악 찾기는 소리 분류(asr background)가 있을 때만 — asr 가 g2 보다 앞이라 g2 background 때 이미 있다.
+- 소리 분류 넘겨받기 · G2Service deps.sounds 가 함수도 받게 함(asr.sounds() — 뒤늦게 생김). 함수로 받으면 닫기는 asr 몫(G2Service.close 가 닫지 않음).
+- 기기 토큰 · kv g2.devices 에 [{id, tokenHash: sha256 hex, createdAt, lastSeenAt}] — 모모와 같은 열쇠·모양(코드 그대로). 이어받은 DB 의 안경은 다시 짝 맺지 않는다(modules/g2.test 가 합성 값으로 확인).
+- 웹 리스너 upgrade · 폰 마이크(WEB_MIC_PATH)는 g2, 입력창 받아쓰기(DICTATE_PATH)는 asr. g2 처리기가 둘 다 아니면 끊는다(/g2/stream 포함). machine 리스너는 /g2/stream 만 받고 모르는 경로는 받을 이가 g2 하나뿐이면 끊는다(뒤 단위가 upgrade 를 더하면 그쪽이 끊음).
+- web 리스너 /g2/* · apps.ts 에 app.all("/g2/*") 404 한 줄 · 운영 web 은 SPA 대체로 모르는 경로에 index.html 을 주므로, 기계용 경로가 web 에서 200 이 되지 않게.
+- GET /api/g2(상태) · 되살림 · 모모 11-14 wip(fb0f522)에서 이 줄이 빠져 모모 웹 api.g2() 가 404 를 받고 있었다(모모 코드 읽기로 확인, 모모 운영은 안 봄). OTTO 웹(U43)이 그대로 부를 수 있게.
+- 플러그인 약속 이름 · /g2/app 의 머리 x-momo-device·/g2/probe 의 전역 __momoProbe 는 그대로(U15 가 모모 플러그인을 그대로 옮김), x-otto-device 도 같은 뜻으로 받음. WebSocket 내부 이벤트 momo:ready → otto:ready(밖에 안 보임).
+- 이름 바꾼 곳 · momoHint → ottoHint, 힌트 장면 "momo" → "otto"(머리글 「오토」 — suggestions SCENE_HEAD 에 이미 있음), 로그 머리 [otto-core]. 바깥 마이크 예제 docs/external-mic/momo-mic.mjs → otto-mic.mjs(OTTO_MIC_*·otto-api·~/.otto-mic.json, 기기 ID 기본 머리 theo → ext).
+- 환경 변수 · MOMO_G2_* → OTTO_G2_*(SITUATION·RECAP·NOTES·PHRASES·SONG·PERSON·QUESTION·COMMAND·DEADLINE·LEAVE·VAD), MOMO_WEATHER_* → OTTO_WEATHER_*(기본 부산 그대로), Kakao·AudD 는 run-core.sh 가 이미 내는 OTTO_KAKAO_REST_KEY·OTTO_AUDD_API_TOKEN. OTTO_G2_VAD 는 이제 읽힘(.env.example 고침 — U11 줄 180 의 「효과 없음」은 이 단위로 풀림).
+- 안경 모델 호출 · 가벼운 모델(modelFor light), 답 찾기·찾아봄은 chat. 열쇠는 accounts.realtimeToken(한도 아닌 계정), 한도 오류면 계정이 바뀐 때 한 번 더(모모 askG2 그대로). Claude 토큰이 없으면 모델 쓰는 것(힌트 장면·요점·상황·번역 다듬기)은 모두 안 만든다.
+- 안경 → OTTO 대화 · G2OttoBridge 의 runtime 은 처음 보낼 때 agent.core() 를 부르는 얇은 감싸개 · setup 에서 agent.core() 를 부르면 뒤 등록 도구가 교대 해시에 빠진다(NOTES 함정).
+- 시험 자리 · 모모 apps.test 의 /g2/app·/g2/probe 시험은 api/g2-app.test.ts 로, talk-scene 의 G2Service.surroundings 시험은 talk-scene.test.ts 끝에(가게·가수 이름은 가짜로). accounts.test 의 g2.limitNotice 는 손 provide 대신 g2 서비스 limitNotice 엿보기로(이제 g2 모듈이 내줌). core.test 의 /api/status 모듈 배열에 "g2".
+- 운영 키 Kakao·AudD 의 Keychain 값 넣기 · 사용자 몫(바꿔치기 runbook).
+
+## U17(2026-12-08) — 5탭 앱 틀 + 모든 탭 아래 입력칸
+- 폰 아래 탭 · 정확히 다섯(오늘·계획·기록·작업실·들은 것), 모모의 맨 끝 「더보기」 단추는 없애고 더보기 시트(찾기·계정·사용량·연결·설정)는 폰 머리 오른쪽 「더보기」 단추로 연다 · 받아들임 기준 「아래 탭이 정확히 5개」를 지키면서 아이콘 줄 메뉴를 폰에서도 그대로 쓰게(모모 NOTES 23행).
+- 탭 링크 기억 · 작업실 규칙(다른 탭에서 누르면 마지막 작업실 주소, 이미 작업실이면 #/workshop/projects)을 모모 「공간별 마지막 자리」처럼 다섯 탭 모두에 적용(localStorage otto.tabLast), 작업실만 첫 화면이 목록 · 모모에서 사용자가 요청해 쓰던 동작을 잃지 않으려고. 다른 탭도 「한 번 더 누르면 첫 화면」.
+- 작업실 첫 주소 · #/workshop 은 #/workshop/projects 로 옮겨 적는다(목록 = 깊이 0) · 「다시 누르면 목록」의 목록 주소를 하나로.
+- 세션 주소 · U16 sessions.tsx 꼴 #/sessions/<호스트>/<세션>(/docs/…) 를 그대로 받아 작업실 탭에 둔다(깊이 1) · path-links·sessions 가 이미 이 꼴을 쓴다. U35a 계획의 #/workshop/session/:id 로 바꿀지는 U41 이 세션 화면을 조립할 때 정한다(바꾸면 sessionHash·docsHash·nav 세 곳).
+- 모모 꼴 주소 옮겨 적기 · #/cc→#/workshop/projects, #/cc/usage·#/cc/drafts(/id)→작업실 같은 자리, #/g2…→#/heard, #/nanalog…→#/records, #/tasks…→작업실 목록, #/news·#/approvals·#/t/·#/c/·#/memory·#/youtube→#/today · core 가 아직 모모 꼴 알림 주소(/#/approvals·/#/cc/approvals·/#/g2/device·/#/news·/#/t/ 등)를 내서. core 쪽 주소를 OTTO 꼴로 바꾸는 것은 그 알림을 가진 단위(U30·U31·U43 등) 몫.
+- 입력칸이 붙는 화면 · 탭 화면 모두(깊이 1 포함), 설정·코드 세션 화면은 뺌 · 세션 화면은 코드 세션에 보내는 제 입력창이 있어 둘이면 헷갈린다. 설정은 탭이 아니다.
+- 시트 열림 약속 · window CustomEvent "otto:chat-sheet", detail {text?, threadId?, context: {tab, screen}} — ask-bar.tsx openChatSheet·onChatSheet·sendAsk. 화면 id 는 nav.ts screenOf(「탭/조각…」, 세션 「workshop/session/<호스트>/<세션>」, 「settings/<묶음>」) · U18 시트와 U42b 「#이름」 갈래가 기댈 한 곳.
+- ⌘K 지난 대화 · 주소가 아니라 시트로 연다(PaletteAction {type:"thread", id} → openChatSheet threadId) · OTTO 대화는 시트 안이라 따로 연 대화 주소(#/c/<id>)가 없다. 묶음 순서는 지난 대화 · 세션 · 화면 · 하기.
+- 설정 묶음 id · 모모 「모모」 묶음 id momo → otto(이름 OTTO), 나머지(connect·account·push·app·log) 그대로. 설정 화면은 빈 틀 + 「앱」 묶음만 app-panel 그대로 · 설정 안은 U19.
+- 표지 · 아이콘 줄 표지는 고리 둘(OTTO 의 두 O) 임시 SVG · public 아이콘이 U16 에서 「OTTO 글자 임시」라 맞춤 그림은 아이콘을 정할 때.
+- 배지 · badges.ts spaceBadges 그대로 쓰고 오늘=home, 작업실=cc 셋, 들은 것=g2Off, 기록=nanalog 칸에 잇는다. App 은 승인·세션만 읽고 안 읽은 보고·안경 끊김은 0·false(오늘·들은 것 화면 단위 U35a·U43 이 채움).
+- 당긴 파일 · cc-screen/drafts.css 도 당김(draft-window·drafts.tsx 가 import — U40 목록에 있지만 typecheck 를 닫으려고). app-panel.tsx 도 당김(설정 「앱」 묶음 자리).
+- path-links 시험 · ReplyBlock·ToolRow(cc-screen/turn.tsx — U41) 를 쓰던 4개는 remark 플러그인·PathLink 를 바로 보는 시험으로 바꿈. 그 마크업 시험은 U41 이 turn.tsx 와 함께 되살린다.
+- side-nav 시험 · 모모 목록 안(코드 세션 묶음·나날로그 앱 목록) 시험은 목록이 오는 단위(U41·U42b 작업실, U37a 기록)로. OTTO SideNav 는 칸·이름·스크롤 자리만 맡고 안은 children.
+- draft-view · 앱 안 아티팩트 주소 #/workshop/drafts/<id> 와 옛 #/cc/drafts/<id> 를 둘 다 가로챈다 · 시안 스크립트(draft.mjs, U40)가 아직 모모 꼴을 찍을 수 있어서. PUBLIC_ORIGIN 은 https://otto.akadia.app.
+- 시험 자료의 계정 · 모모 시험의 계정 이름·메일을 acct-alpha·acct-beta@example.com 으로, Keychain 이름을 otto-claude-oauth-token·otto-claude-token-<id> 꼴로 바꿈.
+
+## U21(2026-12-08) — 할 일 core
+- 마이그레이션 번호 · v29 todos(병렬 단위가 같은 번호를 쓰면 합칠 때 합친 순서로 다시 줄 세움 — NOTES 함정 줄). migration.md §5 칸에 더한 것: repeat_from(반복으로 만든 앞 할 일 id, 부분 UNIQUE — 완료를 두 번 해도 다음 것은 하나), source 값 agent(OTTO 도구로 만든 것 — command 는 U29 「오토야」 말 명령 몫으로 남김) · 다음 것 중복을 표가 막게.
+- id · INTEGER(프로젝트는 TEXT uuid) · 도구·말 명령에서 [12] 처럼 부르기 쉽게. 후보함(U27) candidates.todo_id 도 정수로.
+- 시각 칸 · due_date 한국 날짜 YYYY-MM-DD, due_time HH:MM(한국), remind_at ISO UTC(입력은 시간대 붙은 ISO 만). 「오늘」은 Asia/Seoul 날짜.
+- 반복 규칙 · RRULE 부분집합만(FREQ=DAILY · WEEKLY;BYDAY · MONTHLY;BYMONTHDAY), 줄임말 daily·weekdays 도 받음. INTERVAL·COUNT·UNTIL·YEARLY 는 오류 · 범위가 매일·평일·매주 요일·매월 날짜라서. 매월 31일처럼 그달에 없는 날은 말일.
+- 다음 날짜 · 마감일(없으면 오늘) 다음 날부터, 완료한 날까지는 건너뛴 첫 규칙 날 · 밀린 반복 할 일을 늦게 끝내도 다음 것이 이미 지난 날짜·오늘로 생기지 않게. 시각·메모·목표·프로젝트·반복·출처는 그대로, 알림 시각은 같은 날 수만큼 민다. 반복인데 마감일 없이 만들면 오늘부터 첫 규칙 날을 마감일로.
+- 되살리기·버리기 · 되살려도 이미 만든 다음 것은 그대로(다시 완료해도 새로 안 만듦). 버리기(dropped)는 다음 것을 만들지 않는다. 지우기는 줄을 없앰(다음 것의 repeat_from 은 NULL).
+- (source, source_ref) 중복 · 이미 있으면 새로 만들지도 고치지도 않고 그 줄을 돌려줌(API 200, created false) · 가져오기(U48)를 다시 돌려도 사용자가 고친 것을 덮지 않게.
+- 오늘 목록 순서 · 마감 있는 것(이른 날·이른 시각) 먼저, 날짜 없음은 sort·만든 순. 지난 마감은 overdue 표시.
+- 끝낸 목록 · done 은 done_at 늦은 순(from·to 는 끝낸 한국 날짜), dropped 는 ?view=dropped 로 따로.
+- 쓰기 도구 · todo_add·todo_done·todo_link 셋 다 write(승인 행동 todos.add·todos.done·todos.link, 정책 기본 ask). todo_list 만 read · 범위의 「쓰기는 승인 정책을 거침」대로. 프로젝트 project_create 는 direct 였지만 할 일은 사용자 목록을 바꾸므로 카드. 자주 쓰면 사용자가 policy.yaml auto_approve 에 todos.add 를 적는다. 「오토야」 바로 실행은 U29.
+- 도구 실행의 감사 로그 actor · agent(승인 뒤 실행), API 는 me. 감사 로그에는 제목·메모 글을 넣지 않고 칸 이름만.
+- 권하기 · 낱말 겹침(WordOverlapSuggester): 글자·숫자 아닌 것으로 자르고, 숫자로 시작하는 낱말(30분)과 꼬리 낱말(하기·가기·매일 등)은 뺌, 짧은 쪽이 2글자 이상이면 조사 꼬리 2글자까지 같은 말로 봄(운동을=운동, 운동장에서≠운동). 이미 묶인 목표·프로젝트와 보관한 프로젝트는 뺀다. 모델 권하기는 TodoSuggester 를 구현해 TodoStore.setSuggester 로(이번엔 없음).
+- 목표 출처 · goals 표(U26)가 있으면 status='active' 줄의 id·text 를 읽고, 없으면 빈 목록. U26 은 setGoalSource 로 바꿔 끼워도 된다 · U26 전에 묶을 수 있게 goal_id 는 느슨한 참조.
+- Google 할 일 쓰기 도구(U05 넘김) · 이번엔 그대로 둠(가져오기 U48 전 읽기·옮기기에 필요). 시스템 지시 TODOS_GUIDE 에 「Google 할 일 도구로 만들지 말고 todo_add」를 넣음. Google tasks 쓰기 행동을 뺄지는 U48 가져오기 뒤에.
+- 웹 · 이번엔 core 만(화면은 U35a·U35b).
+
+## U23(2026-12-08) — 기록 core 2: 운동·건강 입구·직접 만드는 앱
+- 마이그레이션 번호 · 이 브랜치에서는 MIGRATIONS 끝(v29 — v28 records 다음)에 한 덩이로 붙임(rec_workout·rec_workout_sets·custom_apps·custom_rows) · 다른 단위(U24 등)도 29 를 쓰면 합칠 때 합친 순서대로 다시 줄 세운다. 되돌리기 줄은 db.ts 주석(user_version = 28). · (합침 W2) U21 todos(v29) 다음에 합쳐 v30, 되돌리기 user_version = 29
+- 운동 종류 값 · kind 는 run·weight·body·other(화면 글 러닝·웨이트·몸·운동 한 번), source 는 manual·health·garmin·import(직접·Apple 건강·Garmin·가져오기) · U22 「select 값은 영어 코드·화면 글은 나날로그 말」 규칙 그대로. 입력은 코드와 화면 글 둘 다 받는다.
+- 운동 종류마다 다른 칸 · 거리(distance_m, m)·시간(duration_s, 초)만 제 칸, 나머지(시작 시각·페이스 글·심박·케이던스·장소·보폭·수직 비율·수직 진폭·지면 접촉·칼로리·체중·골격근량·체지방량·체지방률·내장지방·측정 기계)는 metrics_json 안 · 레지스트리 FieldDef 에 `json` 을 더해 저장소·검사·계획 셈(json_extract)이 같은 칸 정의로 돈다. 종류가 늘어도 표를 바꾸지 않는다. JSON 칸은 낱값 종류만(목록·본문·잇기 안 됨).
+- 나날로그 운동 칸 옮김 · 러닝 거리 km → m, 시간 duration → 초, 장소 실내·실외 → indoor·outdoor, 러닝 메모·웨이트 비고 → note, 웨이트 태그 → tags(제 칸), 체성분 → kind body. 측정 기계는 select 가 아니라 글 + 고르기 도움(인바디 270·H30) · 기계가 바뀌어도 가져오기·입력이 막히지 않게.
+- 페이스 · 읽을 때 계산(derive): paceSecPerKm = 시간 ÷ (거리/1000), paceLabel = 적힌 페이스 글이 있으면 그것, 없으면 `6'24"/km` 꼴(나날로그 runPace 와 같은 규칙). 러닝 밖에도 거리·시간이 둘 다 있으면 낸다 · DB 에 두 번 적지 않으려고.
+- 시간 칸 입력 · 숫자는 초, 글자는 나날로그 parseDurationText 그대로(`mm:ss`·`h:mm:ss`·숫자만은 분) · 「32:00」을 그대로 넣을 수 있게. 숫자 45 와 글자 "45" 의 뜻이 다른 것은 대가.
+- 웨이트 세트 · rec_workout_sets(workout_id, seq) 기본 열쇠, seq 는 준 순서대로 1.., 바꾸기는 통째로(PUT /api/workouts/:id/sets). 종목 필수, 무게(kg)·횟수는 비울 수 있음(맨몸 운동), 0 이상. 세트는 웨이트·운동 한 번에만 · 운동을 지우면 세트도 지워진다(ON DELETE CASCADE). 세트 바꾸기 감사 로그는 records.updated fields ["sets"].
+- 운동 API 자리 · 운동 줄 CRUD·ext_id·한 줄은 U22 공통 /api/records/workout 그대로, 세트·주 횟수만 /api/workouts(POST 운동+세트, GET :id 세트 포함, PUT :id/sets, GET week) · 공통 경로를 다시 짜지 않고 세트만 더한다. GET /api/records/workout/:id 에는 세트가 없다(세트는 /api/workouts/:id).
+- 주 운동 횟수 · WorkoutStore.weekCount(date?, now) — 그 날이 든 주 월~일(한국 날짜, +9시간 고정), 러닝·웨이트·운동 한 번을 줄 수로 세고 몸(체성분 측정)은 뺀다, 운동한 날 수(days)·종류별 수도 같이 · 「운동 횟수」 목표에 체중 재기가 들어가면 안 되고, 하루 두 번 운동은 두 번으로 센다(날 수가 필요하면 days).
+- 건강 입구 형식 · JSON 한 가지 {source: health|garmin, workouts:[{id, start, type?, kind?, end?, durationS?, distanceM|distanceKm?, energyKcal?, avgHr?, cadence?, title?, note?, weightKg?…}]} — docs/health-ingest.md · 단축어로 만들기 쉬운 평평한 꼴. ext_id = `<source>:<id>` 라 Apple 건강과 Garmin 이 같은 id 를 써도 안 섞인다. 모르는 칸은 그 운동만 실패(단축어 실수를 조용히 버리지 않게), 맨 위 꼴이 틀리면 400.
+- 건강 입구 날짜 · start 를 한국 시각으로 바꿔 date·startTime 을 채움 · 기록 날짜는 한국 날짜(U22 규칙). 새벽 운동이 UTC 날짜로 전날에 들어가지 않게.
+- 건강 입구 다시 보냄 · 같은 ext_id 면 보낸 칸만 고침(사용자가 손으로 고친 title·kind 도 다시 보낸 값으로 덮임) · 단축어가 기간을 넉넉히 잡아 다시 보내도 줄이 늘지 않게. 손으로 고친 값을 지키는 것은 써 보고 필요하면.
+- 건강 입구 토큰 · Bearer 하나, kv `health.ingest.token_sha256` 에 sha256 만, 만들기·지우기는 web /api/health/ingest/token(값은 만들 때 답에서 한 번만), 확인은 timingSafeEqual. 토큰을 안 만들었으면 늘 401 · 작업 지시 「토큰 해시는 kv」. Keychain 이 아니라 kv 인 까닭: 값이 아니라 해시만 두므로 DB 에 있어도 된다(U11 받아쓰기 토큰과 같은 방식).
+- 건강 입구 상한 · 한 번에 운동 500개, 몸 1MB(넘으면 413) · 단축어 한 번(하루~며칠)에 넉넉하고, 공개 리스너에 큰 몸을 막는다.
+- 직접 만드는 앱 정의 · spec_json = {format:1, cols:[{key, header, kind, options?, unit?, max?, required?, hidden?}], date?, record?{title, sub?}} + 그 밖 열쇠(icon·hue·desc·views·ai)는 그대로 둠 · 나날로그 custom spec 의 칸 이름·검사 규칙(checkCol) 그대로라 가져오기(U47)가 칸 정의를 거의 그대로 옮긴다. 보기·AI 힌트 검사는 화면 단위(U39)에서.
+- 직접 만드는 앱 칸 종류 · 나날로그 CUSTOM_KINDS 에서 files(사진) 를 뺌, doc 는 구글 문서 대신 마크다운 글 · 사진은 rec_photos(U24)가 맡는다. U24 뒤 사진 칸이 필요하면 files 를 rec_photos 잇기로 더한다.
+- 직접 만드는 앱 탭 · 앱 하나 = 탭 하나 · 계획표 custom_rows 에 탭 칸이 없다. 나날로그에서 탭이 여럿인 앱은 가져오기(U47)가 탭마다 앱 하나(이름 「앱 · 탭」)로 만든다.
+- 직접 만드는 앱 정의 고치기 · 있던 칸은 지우지 못하고(hidden: true 로 숨김) 종류도 못 바꿈, 새 칸 더하기·이름·options 고치기는 됨 · 나날로그 「칸은 지우지 않는다」와 같은 규칙, 이미 적힌 값의 뜻이 바뀌지 않게. date 칸을 바꾸면 줄의 date 칸을 다시 채운다.
+- 직접 만드는 앱 이름 · 보관 안 한 앱끼리 이름이 겹치지 않음(20자까지), 보관한 앱을 되살릴 때도 겹침 검사 · 기록 탭에서 이름으로 고르므로.
+- custom_rows ext_id · 앱마다 UNIQUE(app_id, ext_id) — 부분 인덱스(NULL 제외), 빈 글자는 NULL · 시트 행 id 가 앱(시트)마다 따로라 전역 UNIQUE 면 다른 앱의 같은 id 가 부딪친다. custom_apps 에도 ext_id(나날로그 앱 id, 전역 UNIQUE)를 둠.
+- custom_rows 값 · 빈 값은 저장하지 않음(고칠 때 빈 값 = 그 칸 지움), 정의에 없는 칸은 400(problems 「정의에 없는 칸: x」), 꼭 채울 칸은 합친 뒤 검사 · 작업 지시 「spec 에 없는 칸은 거절」.
+- 직접 만드는 앱 자리 · 기록 레지스트리(정적 칸 정의)에 넣지 않고 /api/custom-apps 따로, 서비스 "custom-apps" · 정의가 DB 에 있고 사용자가 바꾼다. 줄 감사 로그·이벤트는 기록과 같은 records.created·updated·deleted(target `custom:<앱>:<줄>`, 값 없이 칸 이름만), 앱은 custom.app.created·updated·archived·unarchived·deleted.
+- 한 줄 되돌리기와 직접 만드는 앱 · RecordStore.deleteByLine 은 레지스트리 앱만 지운다 → custom_rows 는 CustomStore.deleteByLine 을 따로 부른다 · 두 저장소가 서로 import 하지 않게. U28 이 둘 다 부른다.
+- 계획 셈 · 운동 횟수는 workout.weekCount, 직접 만드는 앱은 CustomStore.countRows(appId, {from,to}) 를 미리 둠 · U26 source 레지스트리가 그대로 부를 수 있게.
+
+## U24(2026-12-08) — 기록 core 3: 비밀 보관함 암호화·사진 저장
+- 마이그레이션 번호 · 이 브랜치에서는 MIGRATIONS 끝에 v29(vault_items·rec_photos) 한 덩이 · 병렬 단위(U23 등)도 v29 를 쓸 수 있어 합칠 때 합친 순서로 다시 줄 세운다(두 표는 record_lines 만 가리킴). 되돌리기 user_version 은 그 앞 번호로 고친다. · (합침 W2) U21 v29·U23 v30 다음에 합쳐 v31, 되돌리기 user_version = 30
+- 보관함 칸 · 평문 칸은 title(나날로그 「서비스」)·kind·tags·date(「적은 날」)뿐, 값·계정(「계정·이름」)·메모는 JSON {v,value,account,note} 하나로 암호화 · 계정 이름(메일 주소 등)과 메모도 비밀일 수 있어 보수적으로. 목록·찾기는 이름·태그로 충분.
+- 보관함 종류 · kind 는 password·pin·card·bank·key·note·other, 기본 password(화면 글 비밀번호·PIN·카드·계좌·열쇠·토큰·비밀 메모·그 밖, 입력은 코드·화면 글 둘 다) · 나날로그에는 종류 칸이 없어 가져오기(U47b)는 password.
+- 열쇠 모양 · Keychain otto-vault-key(계정 otto, keychain.ts 와 같은 base64 감싸기) 값은 글자 `v<판>:<base64 32바이트>` · 판을 열쇠와 함께 두어 바꿀 때(다음 판) 옛 암호문의 key_version 과 맞춰 볼 수 있게. 열쇠 돌리기(재암호화)는 아직 없음 — 필요할 때 단위로.
+- 추가 인증 자료(AAD) · `otto-vault:v<판>` 만(줄 id 에 묶지 않음) · 만들 때 id 를 모르고, 가져오기·내보내기에서 줄 id 가 바뀌어도 열려야 해서.
+- 열쇠 지문 · kv vault.key_fp = sha256("otto-vault-fp"·판·열쇠) 앞 16자, 처음 암호화할 때 남김. 지문이 다른 열쇠면 쓰기·읽기 모두 503 wrong_key · 두 열쇠로 섞여 쓰인 보관함을 막는다. 지문은 열쇠를 되살릴 수 없는 해시.
+- 열쇠 없음 응답 · /api/vault/status 밖 모든 /api/vault 경로(목록 포함)가 503 {error:vault_unavailable, reason:no_key·bad_key·wrong_key·key_error·decrypt_failed, message} · 화면(U39)이 한 곳에서 안내 글을 띄우게. 목록은 암호문을 안 열지만 같이 막는다.
+- 값 읽기 API · POST /api/vault/:id/reveal(GET 아님, cache-control no-store) · 미리 가져오기·캐시로 읽기가 불리지 않게(읽기마다 감사 로그가 남으므로).
+- 감사 로그 · vault.read(target vault:<id>, detail {id,title,via:api·agent,threadId?,ok}) 읽기마다 한 줄 — 열지 못한 시도도 ok:false 로. vault.created·updated·deleted 는 칸 이름만 · 값은 어디에도 안 남김.
+- 비서 도구 · 묶음 vault: vault_list(이름·종류·태그)·vault_read(값) 둘 다 read(승인 카드 없이) · 모모도 비서가 보관함을 읽는 것은 막지 않았다(모모 NOTES 21행). 고치기·지우기 도구는 두지 않음(지우기는 되돌릴 수 없는 행동 목록). 가설: 비서가 답에 값을 쓰면 그 답 글은 대화 메시지(messages)로 DB 에 평문으로 남는다 — 도구 결과 자체는 저장하지 않지만 답 글은 남는다. 막으려면 U29·U42 에서 답 가림을 정할 것.
+- 열쇠 만들기·백업 명령 · scripts/vault-key.mjs: 기본 만들기(있으면 그대로), --status(값 안 읽음), --export-once(복구 문구 OTTO1-XXXXX-…를 화면에 한 번, Keychain otto-vault-key-exported 에 날짜 표지 — 표지가 있으면 거절, 다시 보려면 표지를 손으로 지움), --import(표준입력의 복구 문구로 되살림, 있으면 거절 — 덮어쓰지 않음) · 값은 security -i 표준입력으로만(ps 에 안 보임), 출력·인자에 열쇠 값 없음. 실행기 주입, 시험은 가짜만(에이전트는 실행하지 않음).
+- 복구 문구 모양 · Crockford base32(열쇠 32 + sha256 검사 2바이트) 55자를 5자씩 11묶음, 머리 OTTO<판> · 종이에 옮겨 적기 쉽고(I·L·O·U 없음, 읽을 때 I·L→1, O→0), 한 글자 틀리면 검사가 잡는다. BIP39 낱말은 낱말 목록을 저장소에 들여야 해서 뺌.
+- 사진 자리 · data/photos/YYYY/MM/<sha256>.<ext>, YYYY/MM 은 찍은 때(없으면 올린 날 KST). 찍은 때를 고쳐도 파일은 안 옮김 · 경로가 바뀌면 붙인 링크가 깨진다.
+- 사진 형식 · 바이트 머리로 jpg·png·gif·webp·heic 만, 올린 이름·MIME 은 안 믿음. 한 장 50MB · HEIC 변환·썸네일은 이 단위 밖(U39 화면에서 필요하면).
+- 같은 사진 · sha256 UNIQUE. 같은 바이트·같은 ext_id 를 다시 올리면 있는 줄(200, created:false). 그때 준 붙일 기록·캡션은 비어 있을 때만 채움(이미 다른 기록에 붙은 것은 안 바꿈). 줄은 있는데 파일이 없으면 다시 씀.
+- 기록에 붙이기 · 사진 하나 = 기록 하나(record_kind·record_id), 기록 앱은 레지스트리에 표가 있는 앱만, 줄이 있어야 붙임. 외래 키 없음 → 기록을 지워도 사진은 남음 · 앱마다 표가 달라 FK 를 못 건다. 기록 지울 때 사진 떼기·지우기는 U28·U37b 가 정함.
+- 사진 API · GET /api/photos(?recordKind&recordId), POST(multipart file+칸 또는 바이트 몸+쿼리), GET /:id, GET /:id/file, GET /file/YYYY/MM/<sha>.<ext>, PATCH /:id(recordKind·recordId null = 떼기), DELETE /:id(줄+파일). 그 밖 /api/photos/* 는 400 bad_path.
+- 경로 탈출 막기 · 세 겹: ① web 리스너 맨 앞에서 날 요청 줄에 . · .. 조각(%2e 포함)이 있으면 400(apps.ts hasDotSegment — node 서버가 라우팅 전에 /api/photos/../../etc 를 /etc 로 접어 버려서), ② 사진 경로 조각마다 정규식(YYYY·MM·64자 hex.ext), ③ 실제 경로(realpath)가 photos 폴더 안인지(심볼릭 링크 포함) · ①은 웹 리스너 전체에 걸린다(정상 웹 주소에 . 조각은 없음).
+- 사진 감사 로그 · photos.added·updated·deleted(해시 앞 12자·크기·붙은 기록·칸 이름, 캡션 글은 안 남김), 이벤트 photos.changed·vault.changed.
+
+## U25(2026-12-08) — 영상 글 core
+
+- 글 폴더: `OTTO_VIDEO_BLOG_DIR`(기본 `~/video-blog`, 모모와 같은 폴더 — 이어받기 뒤 그대로). 상태 파일은 `data/videos/` 그대로. 모듈 끄기 `OTTO_VIDEOS=off`, 아카디브 첫 가져오기 `OTTO_AKADIV_DIR`(읽기만, 기본 없음).
+- 편수 집계의 「만든 날」: 머리말 `created` 날짜, 없으면 `published`. 양 끝 포함, YYYY-MM-DD. 주(월~일)·KST 기간 계산은 U26 이 한다. `VideoBlog.countPosts(from, to)` / 서비스 `videos`.
+- 「영상 글」 기록 앱은 저장 표가 없는 레지스트리 앱(app=`videos`, 글은 글 폴더). 쓰기는 `/api/videos` 로, `/api/records/videos` 는 표가 없어 목록·만들기를 주지 않는다(U38 화면은 /api/videos 를 쓴다).
+- 영상 감시(init·15초 tick)는 모듈 background — `OTTO_BACKGROUND=off` 면 안 돈다. 이때 jobs.json 은 읽히지 않아 `/api/videos` 의 jobs 가 비어 보인다(시험 모드 한정).
+- 감사 로그 actor: 글 만들기 `otto`(모모는 `momo`).

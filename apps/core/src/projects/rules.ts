@@ -17,7 +17,7 @@ export const QUIET_LONG_MS = 30 * 24 * 3600_000;
 
 /**
  * 저장소 안 작업 폴더 꼬리. 모모 팀원 작업 폴더(/.momo-worktrees/…)와 Claude Code worktree(/.claude/worktrees/…)는
- * 같은 저장소로 본다(docs/open-items/U20.md).
+ * 같은 저장소로 본다(docs/open-items.md U20).
  */
 const WORKTREE_MARKS = ["/.momo-worktrees", "/.claude/worktrees"];
 
