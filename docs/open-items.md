@@ -42,3 +42,18 @@
 - 기록 표 공통 칸 · 모든 rec_*·custom_rows·vault_items·rec_photos 에 source_line_id 와 ext_id(UNIQUE, NULL 허용), todos 는 (source, source_ref) UNIQUE · 되돌리기와 가져오기 다시 돌리기가 표마다 같은 방식으로 된다.
 - 프로젝트 목표 태그 권함 · 목표나 프로젝트가 생길 때 낱말 겹침으로 project_goal_tags(suggested=1), 사용자가 확인하면 suggested=0 · 다른 권하기와 같은 첫 판 규칙(모델은 인터페이스만).
 - 큰 단위 나누기 · U35(→a /api/today·화면 틀, b 할 일 화면), U36b 돌아보기 화면, U37(→a 공간·홈·한 줄, b 가계부·일기·캘린더·메모), U42(→a core 라우터, b 화면), U47b 보관함·사진 · 한 커밋에 시험이 통과할 크기로. 단위 수 49 → 55.
+
+## 계획 고침 2차(2026-12-08, advisor 의존 검토)
+- relay U07·U08 · 한 단위(U07 heavy)로 합침 · relay main.ts 가 U08 처리기 13개를 import 해서 나누면 typecheck 가 깨지고, 「등록 목록」으로 바꾸는 것보다 6,172줄 복사를 한 번에 하는 편이 모모 코드에서 덜 벗어난다.
+- 작업실 웹 U40·U41 · 순서를 바꿔 U40 = 잎·탭(문서·메모·아티팩트·사용량·opencode·시안·셸), U41 = 세션 화면 조립 · session-view·screen·composer 가 탭·drafts·opencode-model 을 import 하므로 잎 먼저. 한 단위로 합치면 13,003줄+CSS 6,145 로 한 커밋에 너무 크다.
+- 웹 잎 당기기 · prompt-file·prompt-image·hints·drafts.ts·sessions·usage·home·todo-model·phone-mic(통째로)는 U16, side-width·draft-window·drafts.tsx·draft-view·account-menu·accounts·path-links 는 U17 · 앞 단위 복사 파일(api·approvals·momo-chat·dictate·badges·nav-width·root·rail)이 import 하는 잎이라 typecheck 를 단위마다 닫으려고. phone-mic 은 api.ts 만 써서 쪼개지 않고 통째로.
+- news-feed·news-waiting·insights-view · 새 단위 U41b 로 미룸 · glance(U35a 다시 짬)·sessions·momo-chat 을 import 해서 U19 시점에는 닫히지 않는다.
+- cc 프로젝트 도구 · U09 의 cc/tools 에서 빼고 U20 에서 등록 · ProjectsService 는 U20 에서 새로 짜므로 인터페이스를 미리 만들 까닭이 없다.
+- cc/tokens·api/cc-opencode · U09 로 당김 · 각각 repo·cc/opencode 만 써서 잎이고, cc.test·opencode.test 를 U09 에서 통과시키려고.
+- config 의 retentionConfig·opencode DEFAULT_MODEL · U01 에서는 config.ts 안 임시 상수, U09·U12 에서 원래 모듈로 옮김 · U01 에 그 모듈이 없다.
+- api/approvals 의 Google · U03 은 실행 함수 하나짜리 인터페이스 주입, U05 가 실제 커넥터를 붙임 · U03 이 U05 를 기다리지 않게.
+- api/otto(모모 api/momo) 의 CcService·Briefing · 선택 주입(없으면 그 칸 끔), NanalogDaily 는 뺌 · U04 시점에 cc·briefing 이 없고 나날로그는 안 옮김(O-15).
+- O-14 받는 쪽 · 대화 시트 결과 줄 되돌리기와 웹 푸시 undo action(서비스 워커 notificationclick)은 U44, g2 HUD 한 줄은 U29 · 되돌리기 API 가 U29 에서 생기므로 화면 쪽은 그 뒤 한 단위에 모음.
+- 설정 리듬 칸 화면 · U30 에서 설정 화면(U19 자리)에 브리핑·정리 시각·조용 시간·하루 상한을 이어 화면 시험까지 · 값을 만드는 단위가 화면도 닫는 편이 빠짐이 없다.
+- 나날로그 settings-view·wipe·settings-nanalog · 안 옮김(§2.1) · 나날로그 Google 시트 설정·지우기라 기록 원본이 OTTO DB 인 OTTO 에는 할 일이 없다.
+- 모모 소스 대조 · U49 에 scripts/cutover/momo-coverage.mjs(모모는 읽기만) — 모든 모모 소스 파일이 OTTO 에 있거나 §2.1 안 옮김 목록에 있어야 통과 · O-02(모모 전부)를 사람 눈이 아니라 시험으로 확인.
