@@ -10,7 +10,6 @@ import { ApprovalCard } from "./approvals.tsx";
 import { applyTurnEvent, newDraft, pendingFirst, type Draft } from "./otto-chat.ts";
 import { Composer, Conversation, type ComposerHandle, type SendTarget } from "./otto-chat.tsx";
 import { Button, Empty, toast } from "./ui/index.ts";
-import "./otto-screens.css";
 
 /**
  * 한 턴 보내고 흘러오는 답을 붙인다(SSE — api.ts sendMessage). user: 서버가 저장한 내 글, draft: 답 초안 고치기(applyTurnEvent).

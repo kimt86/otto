@@ -11,7 +11,7 @@ import { byDay, countsText, dayLabel, DEFAULT_RANGE, dueShort, insightsNote, RAN
 import { BackButton } from "./tabbar.tsx";
 import { Icon } from "./ui/icon.tsx";
 import { Skeleton } from "./ui/notice.tsx";
-import { Spinner } from "./ui/badge.tsx";
+import { Spinner } from "./design/legacy/legacy-ui.tsx";
 
 /** 목록 거르기는 앱을 쓰는 동안 기억한다(상세에 갔다 와도 그대로) */
 const filters: { range: RangeKey; day: string; q: string } = { range: DEFAULT_RANGE, day: "", q: "" };

@@ -1,0 +1,150 @@
+/* 임시 다리: 낡은 변수 이름 → 새 토큰(docs/design.md §8 「갈아타는 동안」).
+   아직 새로 짜지 않은 화면의 CSS 가 쓰는 옛 이름(--bg·--surface·--accent·--plum·--fs-* …)을 새 토큰에 잇는다.
+   색 뜻 옮기기: 회색 바탕 + 흰 카드 → 종이 한 장(바탕·면이 같은 종이), 자홍 → 인주, 상태 다섯 색 → 먹 농담 + 인주 + 솔.
+   그림자 → 없음, 모서리 → 지면 0·작은 칸 4, 글꼴 → Wanted Sans / 명조.
+   화면 단위는 제 화면에서 이 이름들을 다 없앤다. 마지막에 참조가 0 인 것을 grep 으로 보고 이 파일과 design/legacy/ 를 지운다.
+   :root 와 .d-dark 에 함께 둔다 — 값이 var() 라 그 요소의 테마 토큰으로 다시 계산되게. */
+
+:root,
+.d-dark {
+  /* 면: 종이 한 장 */
+  --bg: var(--paper);
+  --surface: var(--paper);
+  --surface-2: var(--paper-sunk);
+  --surface-3: var(--rule);
+  /* 선 */
+  --border: var(--rule);
+  --border-strong: var(--ink-3);
+  /* 글 */
+  --text: var(--ink);
+  --text-2: var(--ink-2);
+  --text-3: var(--ink-3);
+  /* 주 색 → 인주 */
+  --accent: var(--seal);
+  --accent-hover: var(--seal);
+  --accent-soft: var(--seal-wash);
+  --accent-text: var(--on-seal);
+  --accent-ink: var(--seal);
+  --accent-fill: var(--seal);
+  --amber-fill: var(--seal);
+  --red-fill: var(--seal);
+  --on-fill: var(--on-seal);
+  /* 상태 다섯 색 → 먹 농담 + 인주 + 솔(따로 「위험 빨강」을 두지 않는다 §2.1) */
+  --blue: var(--ink);
+  --blue-soft: var(--paper-sunk);
+  --green: var(--pine);
+  --green-soft: var(--paper-sunk);
+  --amber: var(--seal);
+  --amber-soft: var(--seal-wash);
+  --red: var(--seal);
+  --red-soft: var(--seal-wash);
+  --gray: var(--ink-3);
+  --gray-soft: var(--paper-sunk);
+  /* 코드·터미널(터미널은 늘 어두운 판) */
+  --code-bg: var(--paper-sunk);
+  --code-head: var(--rule);
+  --term-bg: var(--stage);
+  --term-bar: var(--stage);
+  --term-line: rgb(236 231 219 / .14);
+  --term-text: rgb(236 231 219);
+  --term-dim: rgb(169 162 148);
+  --term-hover: rgb(236 231 219 / .08);
+  /* 안경 화면 글자색(기기가 초록 한 색이라 테마와 무관) */
+  --glass-ink: #74F28C;
+  --glass-ink-dim: #3E8F52;
+  /* 깊이: 지면에는 그림자가 없다. 뜬 것만 데스크·시트 깊이 */
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-lg: var(--lift-desk);
+  --ring: 0 0 0 1.5px var(--seal);
+  /* 대화 칩 */
+  --bubble-me: var(--paper-sunk);
+  --on-bubble-me: var(--ink);
+  --bubble-cl: transparent;
+  --on-bubble-cl: var(--ink);
+  --attach: var(--paper-sunk);
+  --ask: var(--paper-raised);
+  --face-a: var(--ink);
+  --face-b: var(--ink-2);
+  --face-c: var(--ink-3);
+  --face-d: var(--ink-3);
+  --on-face: var(--paper);
+
+  /* 모서리: 지면 0, 작은 칸 4, 말 칩 14, 시트 24 */
+  --r-sm: var(--r-1);
+  --r: var(--r-1);
+  --r-lg: var(--r-1);
+  --r-bubble: var(--r-2);
+  --r-xl: var(--r-3);
+  --r-menu: var(--r-1);
+  --r-pill: var(--r-round);
+
+  /* 폭·간격·누르는 칸 */
+  --chat-w: var(--measure);
+  --sp-page: var(--s-5);
+  --gap-grid: var(--s-4);
+  --gap-list: var(--s-4);
+  --gap-stack: var(--s-5);
+  --h-ctl: 36px;
+  --h-ctl-sm: 32px;
+  --h-ctl-lg: var(--hit);
+
+  /* 글꼴: 고딕 Wanted Sans, OTTO 말 명조 */
+  --font: var(--font-sans);
+  --font-ui: var(--font-sans);
+  --font-momo: var(--font-serif);
+  --mono: var(--font-mono);
+
+  /* 글자 크기 여섯 단계 → 새 글자 단계의 크기 */
+  --fs-1: 1.5rem;
+  --fs-2: 1.1875rem;
+  --fs-3: 0.9375rem;
+  --fs-4: 0.8125rem;
+  --fs-5: 0.75rem;
+  --fs-6: 0.6875rem;
+  --fs-kpi: var(--fs-1);
+  --fs-title: var(--fs-1);
+  --fs-h1: var(--fs-2);
+  --fs-modal: var(--fs-2);
+  --fs-drop: var(--fs-2);
+  --fs-h3: var(--fs-3);
+  --fs-card: var(--fs-3);
+  --fs-body: var(--fs-3);
+  --fs-input: var(--fs-3);
+  --fs-btn: var(--fs-4);
+  --fs-sm: var(--fs-4);
+  --fs-xs: var(--fs-5);
+  --fs-2xs: var(--fs-5);
+  --fs-3xs: var(--fs-6);
+  --fs-tiny: var(--fs-6);
+  --fs-micro: var(--fs-6);
+
+  /* 옛 별칭 */
+  --ink-soft: var(--ink-2);
+  --line: var(--rule);
+  --plum: var(--seal);
+  --plum-tint: var(--seal-wash);
+  --on-plum: var(--on-seal);
+  --danger: var(--seal);
+  --warn: var(--seal);
+
+  /* 앱 틀 치수(낡은 틀이 쓰는 것) */
+  --app-h: 100dvh;
+  --nav-w: 64px;
+  --tabbar-h: 56px;
+  --ubar-h: 0px;
+  --safe-b: env(safe-area-inset-bottom);
+}
+
+/* 폰(<900px): 본문·입력 16px, 누르는 칸 44px */
+@media (max-width: 899px) {
+  :root,
+  .d-dark {
+    --fs-3: 1rem;
+    --fs-btn: var(--fs-3);
+    --h-ctl: var(--hit);
+    --h-ctl-sm: var(--hit);
+    --h-ctl-lg: 48px;
+    --sp-page: var(--s-5);
+  }
+}

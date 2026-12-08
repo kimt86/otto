@@ -2,7 +2,7 @@
 // 목록 위 카드 격자(chart.tsx CustomViews)에 그림 보기와 나란히 놓인다. 셈은 views.ts(measureValue·measureText·inBucket·habit).
 // 통계 — 이번 기간(지난 기간 덧글)·전체 KPI 두 줄, 나눠 보기(by)면 칸 값마다 표 둘(이번 기간·전체). 카드 칸 전체 폭.
 // 잔디 — 최근 n주 요일 격자(월~일 세로, 오래된 주부터 가로) + 이어 한 날·이번 달. 격자 자리는 CSS grid 흐름만(style 속성 없음).
-import { Kpi, KpiRow } from "../../ui/card.tsx";
+import { Kpi, KpiRow } from "../../design/legacy/legacy-ui.tsx";
 import type { CustomColDef, CustomSpecInfo } from "../extra-api.ts";
 import type { Row } from "../model.ts";
 import { habit, inBucket, lastBuckets, measureText, measureValue, splitRows, type HabitView, type Per, type StatsView } from "./views.ts";

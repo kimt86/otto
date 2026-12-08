@@ -1,0 +1,127 @@
+/* OTTO 디자인 토큰 — docs/design.md §2 「오늘호」. 화면 CSS 는 색(hex)·글꼴 이름·지속 시간을 직접 쓰지 않고 여기 변수만 쓴다.
+   테마: 밝은(종이)·어두운(먹지) 두 벌 + 시스템 따름. <html data-theme="light|dark"> 가 없으면 시스템을 따른다.
+   어두운 값은 두 곳에 같은 값: 시스템 다크(@media 안) / 손으로 고른 다크 + .d-dark(Stage — 테마와 무관하게 늘 어두운 판).
+   고칠 때 둘을 함께 고친다(design/tokens.test.ts 가 같은지 본다). */
+
+:root {
+  /* 종이·먹 */
+  --paper: #F5F2EA;
+  --paper-raised: #FCFAF5;
+  --paper-sunk: #ECE8DD;
+  --ink: #1B1915;
+  --ink-2: #575249;
+  --ink-3: #6E685D;
+  --rule: #DDD7C9;
+  --rule-strong: #1B1915;
+  /* 인주 한 색: 지금·내 차례·OTTO·방금 넣은 것 */
+  --seal: #B4391E;
+  --on-seal: #FFFFFF;
+  --seal-wash: #F1DFD6;
+  /* 솔: 이룸·끝남·수입 */
+  --pine: #2F5D4A;
+  --stage: #0E0D0B;
+  --overlay: rgb(27 25 21 / .28);
+
+  /* 삶의 결 — 기록 종류의 6px 점과 그 종류의 차트 선에만(면을 칠하지 않는다) */
+  --grain-money: #8A6414;
+  --grain-body: #1F6E73;
+  --grain-food: #A14A24;
+  --grain-words: #6A4C7D;
+  --grain-read: #44568F;
+  --grain-place: #3A6549;
+  --grain-seen: #8C3B5E;
+
+  /* 깊이 세 층: 지면(없음) → 데스크 → 시트 */
+  --lift-desk: 0 6px 24px rgb(27 25 21 / .10), 0 0 0 1px var(--rule);
+  --lift-sheet: 0 -12px 40px rgb(27 25 21 / .14);
+
+  /* 글꼴(§2.2): 로마자·숫자는 Newsreader, 한글은 Noto Serif KR 로 떨어진다 */
+  --font-serif: "Newsreader Variable", "Noto Serif KR Variable", serif;
+  --font-sans: "Wanted Sans Variable", system-ui, -apple-system, sans-serif;
+  --font-mono: "Nanum Gothic Coding", ui-monospace, monospace;
+
+  /* 간격(§2.3) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 72px;
+  --s-9: 96px;
+  /* 폰 좌우 여백 · 읽는 폭 · 누르는 칸 최소 높이 · 줄 최소 높이 */
+  --gutter: var(--s-5);
+  --measure: 640px;
+  --hit: 44px;
+  --row-min: 52px;
+
+  /* 모서리: 지면 0 · 입력 바닥·사진 · 내 말 칩 · 시트·데스크 · 점 */
+  --r-0: 0;
+  --r-1: 4px;
+  --r-2: 14px;
+  --r-3: 24px;
+  --r-round: 999px;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #151411;
+    --paper-raised: #25221D;
+    --paper-sunk: #0E0D0B;
+    --ink: #ECE7DB;
+    --ink-2: #A9A294;
+    --ink-3: #958F82;
+    --rule: #34302A;
+    --rule-strong: #ECE7DB;
+    --seal: #EC7653;
+    --on-seal: #151411;
+    --seal-wash: #3A221A;
+    --pine: #86BBA0;
+    --overlay: rgb(0 0 0 / .56);
+    --grain-money: #D9B45A;
+    --grain-body: #6CC5C9;
+    --grain-food: #E59A6F;
+    --grain-words: #C3A3D9;
+    --grain-read: #9DB0EA;
+    --grain-place: #8FBF9F;
+    --grain-seen: #E594B6;
+    --lift-desk: 0 0 0 1px var(--rule);
+    --lift-sheet: 0 0 0 1px var(--rule);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"],
+.d-dark {
+  --paper: #151411;
+  --paper-raised: #25221D;
+  --paper-sunk: #0E0D0B;
+  --ink: #ECE7DB;
+  --ink-2: #A9A294;
+  --ink-3: #958F82;
+  --rule: #34302A;
+  --rule-strong: #ECE7DB;
+  --seal: #EC7653;
+  --on-seal: #151411;
+  --seal-wash: #3A221A;
+  --pine: #86BBA0;
+  --overlay: rgb(0 0 0 / .56);
+  --grain-money: #D9B45A;
+  --grain-body: #6CC5C9;
+  --grain-food: #E59A6F;
+  --grain-words: #C3A3D9;
+  --grain-read: #9DB0EA;
+  --grain-place: #8FBF9F;
+  --grain-seen: #E594B6;
+  --lift-desk: 0 0 0 1px var(--rule);
+  --lift-sheet: 0 0 0 1px var(--rule);
+  color-scheme: dark;
+}
+
+/* 글자 크기 설정 「크게」: html 의 font-size 만 바꾸고 글자 단계는 rem 으로 쓴다(§2.2) */
+:root[data-text-size="large"] {
+  font-size: 18px;
+}

@@ -46,21 +46,21 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
-        background_color: "#ebebeb",
-        theme_color: "#000000",
+        background_color: "#F5F2EA",
+        theme_color: "#F5F2EA",
         // 아이콘 주소 끝 ?v=: 11-09 로고를 바꿨는데 주소가 같아 설치된 앱이 옛 아이콘을 계속 썼다(11-14 사용자 「웹앱 아이콘은 최신 아이콘으로 안 바꾸니?」).
         // 그림을 바꾸면 이 값도 바꾼다(index.html 의 apple-touch-icon·icon 도 같이).
         icons: [
-          { src: "/icons/icon-192.png?v=20261208", sizes: "192x192", type: "image/png" },
-          { src: "/icons/icon-512.png?v=20261208", sizes: "512x512", type: "image/png" },
-          { src: "/icons/icon-512.png?v=20261208", sizes: "512x512", type: "image/png", purpose: "maskable" },
+          { src: "/icons/icon-192.png?v=20261209", sizes: "192x192", type: "image/png" },
+          { src: "/icons/icon-512.png?v=20261209", sizes: "512x512", type: "image/png" },
+          { src: "/icons/icon-512.png?v=20261209", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
         // 홈 화면 아이콘 길게 누르기 바로가기 — OTTO 다섯 탭 가운데 네 개(모모의 나날로그 바로가기는 O-15 로 없어짐)
         shortcuts: [
-          { name: "오늘", url: "/#/today", icons: [{ src: "/icons/icon-192.png?v=20261208", sizes: "192x192", type: "image/png" }] },
-          { name: "계획", url: "/#/plan", icons: [{ src: "/icons/icon-192.png?v=20261208", sizes: "192x192", type: "image/png" }] },
-          { name: "기록", url: "/#/records", icons: [{ src: "/icons/icon-192.png?v=20261208", sizes: "192x192", type: "image/png" }] },
-          { name: "작업실", url: "/#/workshop", icons: [{ src: "/icons/icon-192.png?v=20261208", sizes: "192x192", type: "image/png" }] },
+          { name: "오늘", url: "/#/today", icons: [{ src: "/icons/icon-192.png?v=20261209", sizes: "192x192", type: "image/png" }] },
+          { name: "계획", url: "/#/plan", icons: [{ src: "/icons/icon-192.png?v=20261209", sizes: "192x192", type: "image/png" }] },
+          { name: "기록", url: "/#/records", icons: [{ src: "/icons/icon-192.png?v=20261209", sizes: "192x192", type: "image/png" }] },
+          { name: "작업실", url: "/#/workshop", icons: [{ src: "/icons/icon-192.png?v=20261209", sizes: "192x192", type: "image/png" }] },
         ],
       },
       workbox: {

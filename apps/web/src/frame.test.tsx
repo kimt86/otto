@@ -110,7 +110,7 @@ describe("아이콘 줄에 상자 없음(모모 NOTES 23행 — 테두리 상자
     return { seen, bad };
   };
   it("그 class 들의 css 규칙에 보이는 테두리(border·outline 상시)가 없다", () => {
-    const css = ["frame.css", "accounts.css", "styles.css", "ui/ui.css"].map((f) => readFileSync(join(import.meta.dirname, f), "utf8")).join("\n");
+    const css = ["design/legacy/legacy.css", "design/legacy/legacy-cover.css", "accounts.css"].map((f) => readFileSync(join(import.meta.dirname, f), "utf8")).join("\n");
     const { seen, bad } = boxRules(css);
     expect(seen).toBeGreaterThan(10);
     expect(bad).toEqual([]);

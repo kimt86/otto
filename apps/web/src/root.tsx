@@ -1,16 +1,24 @@
 // 맨 위(모모 root.tsx 그대로, docs/migration.md U17): 주소가 #/draft-view/<id> 면 시안 전용 보기(앱 틀 없음), 아니면 앱 틀(App.tsx).
 // 앱을 띄운 동안은 문서 전체의 링크 누름을 먼저 보고(capture) OTTO 시안 링크면 전용 보기로 연다(draft-view.ts).
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { App } from "./App.tsx";
 import { DraftWindow } from "./cc-screen/draft-window.tsx";
+import { galleryAllowed } from "./design/gallery-gate.ts";
 import { draftLinkId, draftViewId, openDraftView, plainClick } from "./draft-view.ts";
 
 const VIEW_EVENT = "otto:draft-view";
+// 부품 견본 지면(#/design): 시험 모드(127.0.0.1)에서만. 따로 떼어 받아 운영 첫 화면 묶음에는 들어가지 않는다.
+const DesignGallery = lazy(() => import("./design/gallery.tsx").then((m) => ({ default: m.DesignGallery })));
+const isGallery = () => location.hash.startsWith("#/design") && galleryAllowed(location.hostname);
 
 export function Root() {
   const [viewId, setViewId] = useState<string | null>(() => draftViewId(location.hash));
+  const [gallery, setGallery] = useState(isGallery);
   useEffect(() => {
-    const sync = () => setViewId(draftViewId(location.hash));
+    const sync = () => {
+      setViewId(draftViewId(location.hash));
+      setGallery(isGallery());
+    };
     window.addEventListener("hashchange", sync);
     window.addEventListener("popstate", sync);
     window.addEventListener(VIEW_EVENT, sync);
@@ -45,5 +53,11 @@ export function Root() {
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [inApp]);
+  if (gallery)
+    return (
+      <Suspense fallback={null}>
+        <DesignGallery />
+      </Suspense>
+    );
   return viewId ? <DraftWindow key={viewId} id={viewId} /> : <App />;
 }

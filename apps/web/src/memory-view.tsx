@@ -9,12 +9,12 @@ import { api, type Fact, type MemoryData, type OttoShift, type OttoWorking } fro
 import { FACT_DONE, groupByKind, KIND, recentFacts, runFactOp, whoLabel, type FactOp } from "./memory.ts";
 import { fullTime, None } from "./mo-parts.tsx";
 import type { MemoryPane } from "./nav.ts";
-import { Badge } from "./ui/badge.tsx";
+import { Badge } from "./design/legacy/legacy-ui.tsx";
 import { Button } from "./ui/button.tsx";
-import { SectionTitle } from "./ui/card.tsx";
+import { SectionTitle } from "./design/legacy/legacy-ui.tsx";
 import { Icon } from "./ui/icon.tsx";
 import { Callout, Empty, Skeleton } from "./ui/notice.tsx";
-import { Tabs } from "./ui/tabs.tsx";
+import { Tabs } from "./design/legacy/legacy-ui.tsx";
 import { toast } from "./ui/toast.tsx";
 import { Dictate } from "./dictate-button.tsx";
 

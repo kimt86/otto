@@ -1,0 +1,96 @@
+/* 움직임 — docs/design.md §2.4. transform·opacity 만 움직인다. 값은 spring.ts 의 MOTION 과 같다(시험이 본다).
+   --m-이름 = 「지속 곡선」 한 덩어리(transition: transform var(--m-settle)), --m-이름-d·-e 는 따로 쓸 때. */
+:root {
+  --m-quick-d: 120ms;
+  --m-quick-e: cubic-bezier(.2, 0, 0, 1);
+  --m-settle-d: 260ms;
+  --m-settle-e: cubic-bezier(.2, 0, 0, 1);
+  --m-rise-d: 440ms;
+  --m-rise-e: cubic-bezier(.16, 1, .3, 1);
+  --m-land-d: 600ms;
+  --m-land-e: cubic-bezier(.34, 1.3, .64, 1);
+  --m-turn-d: 700ms;
+  --m-turn-e: cubic-bezier(.65, 0, .35, 1);
+  --m-breathe-d: 2.4s;
+  --m-breathe-e: ease-in-out;
+
+  --m-quick: var(--m-quick-d) var(--m-quick-e);
+  --m-settle: var(--m-settle-d) var(--m-settle-e);
+  --m-rise: var(--m-rise-d) var(--m-rise-e);
+  --m-land: var(--m-land-d) var(--m-land-e);
+  --m-turn: var(--m-turn-d) var(--m-turn-e);
+  --m-breathe: var(--m-breathe-d) var(--m-breathe-e);
+  /* 줄마다 들어오는 차 */
+  --m-stagger: 30ms;
+}
+
+@keyframes d-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+@keyframes d-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes d-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes d-tap {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+@keyframes d-blink {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes d-draw {
+  0% { transform: scaleX(0); transform-origin: left; }
+  50% { transform: scaleX(1); transform-origin: left; }
+  50.01% { transform: scaleX(1); transform-origin: right; }
+  100% { transform: scaleX(0); transform-origin: right; }
+}
+@keyframes d-wave {
+  0%, 100% { transform: scaleY(.3); }
+  50% { transform: scaleY(1); }
+}
+@keyframes d-wash {
+  0%, 80% { background-color: var(--seal-wash); }
+  100% { background-color: transparent; }
+}
+@keyframes d-strike {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes d-roll-in {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* 화면 들어옴: 위로 12px + 페이드, 줄마다 30ms 차(최대 8줄) — 부모에 .d-enter, 줄에 style="--i: n" */
+.d-enter > * {
+  animation: d-rise var(--m-rise) both;
+  animation-delay: calc(min(var(--i, 0), 8) * var(--m-stagger));
+}
+
+/* 방금 넣은 줄: 인주 물이 4초 머물다 사라진다 */
+.d-fresh {
+  animation: d-wash 5s var(--m-settle-e) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-quick-d: 120ms;
+    --m-settle-d: 120ms;
+    --m-rise-d: 120ms;
+    --m-land-d: 120ms;
+    --m-turn-d: 120ms;
+    --m-stagger: 0ms;
+  }
+  /* 이동·날아가기 없이 페이드만 */
+  .d-enter > * {
+    animation-name: d-fade;
+  }
+}

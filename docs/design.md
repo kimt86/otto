@@ -430,8 +430,14 @@ export interface LensDef {
 - 색 테마는 밝은·어두운 두 벌. 고딕은 Wanted Sans, 명조는 Noto Serif KR + Newsreader.
 - OTTO 표식은 인주 점 하나.
 
+잰 것(D1-F1, 2026-12-09):
+- 세 글꼴의 첫 화면 전송량. 시험 모드(가짜 데이터)·폰 390×844·밝은 테마에서 글꼴을 다 받은 뒤(`document.fonts.ready`) `performance` 자원 목록의 woff2 `encodedBodySize` 를 더한 값이다.
+  - 부품 견본 `#/design`(명조 표제·숫자·고딕 본문이 다 나오는 지면): Noto Serif KR 10조각 382,124B · Newsreader 1조각 132,000B · Wanted Sans 14조각 297,520B. 합 36조각 811,644B.
+  - 아직 낡은 `#/today`(명조를 안 쓰는 화면): Wanted Sans 12조각 259,796B 뿐.
+  - 해석: 조각은 화면에 나온 글자 범위만 받는다. 명조 표제가 많은 화면이 약 0.8MB 다. 서비스 워커가 조각을 담아 두므로(`fonts` 캐시) 두 번째부터는 받지 않는다. 지금은 preload 를 더하지 않았다(`font-display: swap` 은 세 패키지 CSS 에 이미 있다).
+
 확인 못 한 것(가설. 구현 단위가 재고 이 절을 고친다):
-- 세 글꼴의 첫 화면 전송량과 iOS PWA 표시.
+- iOS PWA 에서 세 글꼴 표시와 Newsreader `opsz` 축 동작.
 - 가짜 데이터가 찬 화면의 실제 인상(이 문서를 쓸 때 `scripts/preview/` 는 아직 만드는 중이었다).
 - iOS PWA 에서 View Transitions·`backdrop-filter`(쓰지 않기로 함)·길게 누름과 글자 선택의 다툼.
 - 렌즈 `load` 를 화면에서 합치는 길의 속도.

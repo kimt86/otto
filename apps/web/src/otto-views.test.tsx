@@ -10,11 +10,12 @@ import { Conversation } from "./otto-chat.tsx";
 const GLYPHS = /[▸▾›×]/;
 
 describe("설정", () => {
-  it("앱 묶음: 테마 카드(시스템·밝게·어둡게) → 버전 → 위험 구역(완전히 새로 받기)", () => {
+  it("앱 묶음: 테마 카드(시스템·밝은·어두운 — 색 테마 여러 벌 없음) → 버전 → 위험 구역(완전히 새로 받기)", () => {
     const h = renderToStaticMarkup(<AppPanel />);
     expect(h.indexOf(">테마<")).toBeLessThan(h.indexOf(">버전<"));
     expect(h.indexOf(">버전<")).toBeLessThan(h.indexOf(">위험 구역<"));
-    for (const t of ["시스템", "밝게", "어둡게"]) expect(h).toContain(t);
+    for (const t of ["시스템", "밝은", "어두운"]) expect(h).toContain(t);
+    expect(h).not.toContain("색 테마");
     expect(h).toContain("ui-card--red");
     expect(h).toContain("완전히 새로 받기");
   });

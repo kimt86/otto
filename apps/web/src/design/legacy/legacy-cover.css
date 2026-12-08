@@ -1,0 +1,118 @@
+/* 임시: 새 말씨로 덮기 — 낡은 부품을 「상자 없음」으로(docs/design.md §1·§7). legacy.css 뒤에 불러온다.
+   카드 → 위 괘선 하나의 지면 덩어리, 알약 배지 → 눈썹 글 낱말, 세그먼트 탭 → 낱말 줄(켜진 것 아래 인주 점),
+   KPI 타일 → 숫자와 낱말, 700 이상 굵기 → 600. 낡은 화면이 남아 있는 동안만 쓰고 legacy.css 와 함께 지운다. */
+.ui-card,
+.ui-card--amber,
+.ui-card--red,
+.ui-card--accent {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  box-shadow: none;
+}
+.ui-card--amber,
+.ui-card--red,
+.ui-card--accent {
+  border-top: 2px solid var(--seal);
+}
+.ui-card__head,
+.ui-card__foot {
+  background: transparent;
+  border: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.ui-card__body {
+  padding-left: 0;
+  padding-right: 0;
+}
+.ui-card__title,
+.ui-section-title__text {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ui-section-title__line {
+  background: var(--rule);
+}
+.ui-badge,
+.ui-badge.ui-state {
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent !important;
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.ui-badge.tone-amber,
+.ui-badge.tone-red,
+.ui-badge.tone-accent {
+  color: var(--seal);
+}
+.ui-badge.tone-green {
+  color: var(--pine);
+}
+.ui-badge.tone-blue {
+  color: var(--ink);
+}
+.ui-count {
+  background: transparent;
+  color: var(--seal);
+  font-weight: 600;
+  min-width: 0;
+  padding: 0;
+}
+.ui-chips {
+  gap: var(--s-5);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.ui-chip,
+.ui-chip:hover {
+  position: relative;
+  padding: 0;
+  min-height: var(--hit);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.ui-chip[aria-selected="true"],
+.ui-chip[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+.ui-chip[aria-selected="true"]::after,
+.ui-chip[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.ui-kpi,
+.ui-kpi--clickable,
+.ui-kpi--clickable:hover {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  box-shadow: none;
+}
+.ui-kpi__value {
+  font-family: var(--font-serif);
+  font-weight: 400;
+}

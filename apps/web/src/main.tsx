@@ -3,17 +3,18 @@ import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { Root } from "./root.tsx";
 import { checkAfterReload, dropFreshParam } from "./version.ts";
-// 글꼴은 이 앱 안에 둔 것만(바깥 CDN 없음, 둘 다 SIL OFL 1.1 — public/fonts/*-LICENSE.txt).
-// Pretendard: 글자 범위별로 나눈 파일이라 화면에 나온 글자의 조각만 받는다. Gowun Batang: OTTO 말(명조).
-import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
-import "@fontsource/gowun-batang/400.css";
-import "@fontsource/gowun-batang/700.css";
-import "./styles.css";
-import "./color-themes.css";
-import "./ui/ui.css";
-// OTTO 대화 시트·대화 부품 모양(모모 momo.css — U18)
-import "./otto.css";
-// 뒤 단위(U17·U18·U19…)가 자기 화면의 css 를 여기 더한다.
+// 글꼴은 이 앱 안에 둔 것만(바깥 CDN 없음, 셋 다 SIL OFL 1.1 — public/fonts/*-LICENSE.txt, docs/design.md §2.2).
+// 셋 다 글자 범위별 조각 woff2 라 화면에 나온 글자의 조각만 받는다.
+// Noto Serif KR: 한글 명조(표제·OTTO 문장) · Newsreader: 로마자·숫자 명조(큰 숫자·날짜) · Wanted Sans: 고딕(본문·조작).
+import "@fontsource-variable/noto-serif-kr/wght.css";
+import "@fontsource-variable/newsreader/opsz.css";
+import "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css";
+// 디자인 토큰·글자 단계·움직임·바탕·부품(design/). 그다음 임시 다리 — 낡은 변수 이름 → 새 토큰, 낡은 전역 규칙과 「상자 없음」 덮개.
+// 화면 단위가 다 옮기면 legacy 셋을 지운다(docs/design.md §8).
+import "./design/design.css";
+import "./design/legacy-vars.css";
+import "./design/legacy/legacy.css";
+import "./design/legacy/legacy-cover.css";
 
 registerSW({ immediate: true });
 // 「업데이트」로 다시 연 주소의 표지(?fresh=)를 지운다(version.ts FRESH_PARAM)

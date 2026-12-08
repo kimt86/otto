@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { AuthError } from "../../api.ts";
 import { Button } from "../../ui/button.tsx";
 import { Banner } from "../../ui/notice.tsx";
-import { Tabs } from "../../ui/tabs.tsx";
+import { Tabs } from "../../design/legacy/legacy-ui.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { saveForm, useAppDelete, useAppRows } from "../app-flow.ts";
 import { Busy, errText, Fab, PageHead, SearchBox, SheetActions, Stars, useReloadOnReturn } from "../kit.tsx";
