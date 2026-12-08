@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
+    <title>OTTO (가짜 글라스)</title>
+    <style>
+      html, body { margin: 0; height: 100%; touch-action: manipulation; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <!--
+      개발용(빌드에 안 들어감): 브라우저에서 폰 화면을 가짜 글라스(src/main-harness.ts FakeBridge)로 띄운다.
+      `pnpm --filter @otto/g2 dev` 뒤 http://localhost:5174/mock.html?core=ws://localhost:8799/g2/stream
+      core= 를 주지 않으면 운영 OTTO에 붙으니 꼭 가짜 core 주소를 준다(없으면 붙지 않는다).
+    -->
+    <script type="module">
+      import { FakeBridge } from "/src/main-harness.ts";
+      const q = new URLSearchParams(location.search);
+      const b = new FakeBridge();
+      b.instant = true;
+      globalThis.__momoBridge = b;
+      globalThis.__momoServer = q.get("core") || "ws://127.0.0.1:9/none";
+      globalThis.__momoFake = b;
+      await import("/src/main.ts");
+      // 글라스: 연결됨·착용, 소리 조각을 0.1초마다
+      b.status({ connectType: "connected", batteryLevel: Number(q.get("battery") ?? 78), isWearing: true, isCharging: false, isInCase: false });
+      const pcm = new Uint8Array(3200);
+      setInterval(() => b.event({ audioEvent: { audioPcm: pcm } }), 100);
+    </script>
+  </body>
+</html>

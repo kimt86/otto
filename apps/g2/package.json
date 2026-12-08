@@ -4,7 +4,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "pack": "vite build && evenhub pack app.json dist -o otto.ehpk",
+    "simulate": "evenhub-simulator http://localhost:5174",
+    "build:remote": "tsc -p tsconfig.json --noEmit && vite build -c vite.remote.config.ts",
+    "hub": "node scripts/hub.mjs"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "0.0.16",
+    "@evenrealities/pretext": "0.1.4",
+    "@otto/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "0.2.0",
+    "@evenrealities/evenhub-simulator": "0.9.5",
+    "vite": "8.3.4"
   }
 }

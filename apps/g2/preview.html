@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>OTTO HUD 미리보기</title>
+    <style>
+      body { margin: 0; background: #111; color: #ccc; font: 14px system-ui; padding: 20px; }
+      .glass { position: relative; width: 576px; height: 288px; background: #000; outline: 1px solid #333; filter: sepia(1) hue-rotate(60deg) saturate(4) brightness(0.95); }
+      .t { position: absolute; box-sizing: border-box; color: #fff; font: 19px "Apple SD Gothic Neo", system-ui; line-height: 27px; white-space: pre-wrap; overflow: hidden; }
+      h2 { font-size: 14px; font-weight: 500; margin: 16px 0 6px; }
+    </style>
+  </head>
+  <body>
+    <p>개발용 미리보기(0.2.8 고정 화면 — 위쪽 줄·가운데·자막 칸) — 실제 글라스 글꼴은 다르다(글 칸은 대략, 띄어쓰기 맞춤은 글라스 글꼴 폭 기준).</p>
+    <div id="out"></div>
+    <script>window.onerror = (m, src, l, c, e) => { const p = document.createElement("pre"); p.style.color = "red"; p.textContent = "오류: " + m + " " + (e && e.stack); document.body.prepend(p); };</script>
+    <script type="module">
+      import { BOXES, PAD, boxLines, boxWidth, captionText, dateText, rainSoon, topBar, topLine, weatherCenter } from "/src/screen.ts";
+      import { hintBlock } from "/src/hint.ts";
+      import { connText } from "/src/hud.ts";
+      const now = new Date();
+      const conn = { link: "ready", micOn: true, rttMs: 85, pongAgeMs: 2000, bufferedMs: 0, audioAgeMs: 100, newer: false };
+      const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1); tomorrow.setHours(16, 0, 0, 0);
+      const rain = { start: tomorrow.toISOString(), end: new Date(tomorrow.getTime() + 6 * 3600_000).toISOString(), max: 70 };
+      // 위쪽 줄(0.3.5 topBar — 날씨 차례) — 아이콘 자리는 띄어쓰기로만 보인다(그림은 안 그린다)
+      const hud = { weather: { temp: 18, icon: "cloud", lo: 12, hi: 21 }, rain };
+      const top = (c = conn, showRain = false) => topBar(dateText(now), weatherCenter(hud), rainSoon(hud, now), connText(c), showRain).text;
+      const caps = (finals, partial = null) => captionText(finals, partial, 1, 1);
+      const hint = (h) => hintBlock(h, false, boxWidth(BOXES.mid), boxLines(BOXES.mid)).join("\n");
+      const cases = [
+        { name: "평소(빈 화면)", text: {} },
+        { name: "한 번 누름 — 위쪽 줄 10초(날씨 차례)", text: { top: top() } },
+        { name: "한 번 누름 — 비 소식 차례(4초마다 날씨와 번갈아)", text: { top: top(conn, true) } },
+        { name: "빈 화면 · 연결 끊김", text: { top: topLine("", "", connText({ ...conn, link: "down" })) } },
+        { name: "힌트 — 궁금증 답", text: { top: top(), mid: hint({ id: 1, scene: "curious", kind: "answer", title: "식물이 빛 에너지를 써서 물과 이산화탄소로 포도당 같은 양분을 만드는 일", due: null, time: null }) } },
+        { name: "힌트 — 할 일", text: { top: top(), mid: hint({ id: 2, scene: "commitment", kind: "task", title: "시안 보내기", due: "2026-10-29", time: null }) } },
+        {
+          name: "자막 — 모든 말, 아래 3줄(화자가 바뀌면 줄바꿈)",
+          text: {
+            top: top(),
+            caps: caps(
+              [
+                { text: "오늘 회의는 세 시에 시작하고 디자인 리뷰도 같이 할게요", speaker: "1", stream: 1 },
+                { text: "Excuse me, where is the nearest subway station?", speaker: "2", stream: 1 },
+              ],
+              { text: "저기 오른쪽으로 가시면 돼요", speaker: "1", stream: 1 },
+            ),
+          },
+        },
+        {
+          name: "힌트 + 자막",
+          text: {
+            top: top(),
+            mid: hint({ id: 3, scene: "curious", kind: "answer", title: "식물이 빛 에너지를 써서 물과 이산화탄소로 포도당 같은 양분을 만드는 일", due: null, time: null }),
+            caps: caps([{ text: "광합성이 뭐였지 학교에서 배웠는데", speaker: "1", stream: 1 }]),
+          },
+        },
+        { name: "마이크를 못 켬(3번 다시 해도)", text: { mid: "마이크를 못 켰어요 — 한 번 누르면 다시 켜요" } },
+      ];
+      const out = document.getElementById("out");
+      for (const c of cases) {
+        const h = document.createElement("h2"); h.textContent = c.name; out.appendChild(h);
+        const g = document.createElement("div"); g.className = "glass"; out.appendChild(g);
+        for (const [name, text] of Object.entries(c.text)) {
+          const b = BOXES[name];
+          const t = document.createElement("div"); t.className = "t";
+          Object.assign(t.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, padding: `${PAD}px` });
+          t.textContent = text; g.appendChild(t);
+        }
+      }
+    </script>
+  </body>
+</html>
