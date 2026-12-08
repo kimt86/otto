@@ -587,3 +587,104 @@
 - nanalog-read 범위 더함 · vault(spec·vault·시험)를 복사. 「media 읽기 쪽」은 모모 lib 에 media 폴더가 없고 doc/blocks.ts 의 mediaOf(이미 복사됨)·doc/store.ts mediaInfo(gapi — 안 옮김, vault-photos.ts driveMedia 가 같은 files.get 으로 대신) · 화면 쪽 media.tsx·photo.tsx 는 U39.
 - Google 입구 · NanalogSource 는 그대로 두고 사진용 `DriveMedia`(files.get 메타·alt=media 바이트)를 같은 GoogleApi 위에 따로 · U47 인터페이스를 넓히지 않으려고.
 - 가짜 Google · fake-google.ts 에 사진 바이트(bytes·mimeType·imageTime·size)와 files.get 파일 정보 응답을 더함.
+
+## U30(2026-12-08) — 알림 정책·스케줄러(조용 시간·하루 3개·오늘 띠)
+- 엔진 자리 · 알림 엔진(notify/engine.ts NotificationEngine)은 모듈이 아니라 core 바탕(ctx.notify)에 둔다. 스케줄러·소식·API 는 모듈 rhythm · 바탕 이벤트(승인 요청 등)와 앞 모듈(accounts)의 알림도 엔진을 거쳐야 하고, 뒤 단위(U29 command)가 setup 에서 바로 부를 수 있게.
+- push 직접 부름 · PushService.attach(버스 → 푸시)를 없애고 엔진이 버스를 받는다. push.notify 를 부르는 곳은 notify/engine.ts 와 설정 「시험 알림」(api/push.ts) 둘만(grep 시험) · 「모든 알림은 이 엔진만 거쳐」를 기계로 확인.
+- 조용 시간 예외 · command(방금 시킨 명령 결과), briefing·wrap·pre_event(사용자가 정한 시각 — 할 일 알림 포함), live(승인 카드·안경 끊김·세션 완료(선택)·계정 전환·한도처럼 지금 하는 일이 기다리는 알림)는 조용 시간에도 바로. 나머지(my_turn 보고·suggest·midweek·review)는 모았다가 끝나는 때(07:00) 뒤 · 밤에 Claude Code 권한 카드를 아침까지 막으면 세션이 멈춘다. 브리핑·정리를 22:30 뒤로 정한 사람은 그 시각에 받고 싶은 것.
+- 밤사이 모은 알림 · 07:00 뒤 첫 tick 에 여럿이면 푸시 한 줄(「OTTO · 알림 N개」, 제목들을 · 로)로 묶음 · 아침에 푸시 여러 개가 한꺼번에 울리지 않게.
+- 상한 세는 것 · capped 아닌 suggest·midweek 만(그날 한국 날짜). 브리핑·정리 안의 제안은 알림 줄이 아니라 그 본문이라 세지 않음. 넘친 것은 deferred_to = 그날(정리가 이미 나갔으면 다음 날), 저녁 정리 알림이 「미뤄 둔 권유 N개」로 묶고 folded_into 를 적는다.
+- 할 일 알림 종류 · remind_at → kind pre_event(「일정·할 일 전 알림」), ref todo:<id>:<remind_at> 로 한 번만. core 가 꺼져 있던 동안 놓친 것은 6시간까지 거슬러 보낸다 · 종류 목록(8개)이 정해져 있어 새 종류를 만들지 않았다.
+- 리듬 시각 늦게 뜬 core · 예정 시각을 3시간 넘겨 처음 돌면 그날 것은 내지 않음(오후에 아침 브리핑 안 옴). 「냈음」은 초안을 부르기 전에 kv rhythm.fired.<kind> 에 적음(초안 실패가 30초마다 되풀이되지 않게).
+- 주 중반 점검 · 스케줄러가 수요일(kv rhythm.midweek, 기본 12:00)에 초안 제공자 draft("midweek") 를 부르고 null 이면 안 냄. 기본 제공자는 null — 늦어지는 목표 판단은 U31(또는 U32) 제공자 몫. 상한에 센다.
+- 일정 전 준비(회의 10분 전) · 이 단위에서는 스케줄러에 넣지 않음(종류 pre_event 만 있음) · 일정 재료(Google 캘린더)·회의록 묶기는 U31 이후 단위가 엔진에 kind pre_event 로 보낸다.
+- 초안 제공자 · 기본은 할 일 수만(「오늘 할 일 N개예요」, 저녁 「끝낸 N개, 남은 M개」 — 모델 없음). U31 이 rhythm 서비스 setDraftProvider 로 바꾼다 · 모델 비용 없이 띠가 비지 않게.
+- OTTO 보고(otto.report) 종류 · coach briefing→briefing, review→review, midweek→midweek, 나머지→my_turn. ref msg:<messageId>, 주소 /#/today(모모 /#/news 대신 — 소식 화면 없음) · U31 이 브리핑 턴을 열면 이 길로 한 번만 나가게 ref 를 둠.
+- 소식(Reporter) 밤 · 모모 23~8시 고정 → 알림 정책 조용 시간(kv) 그대로 씀. 조용 시간엔 급한 소식만 보고 턴을 열고(대화에 보임), 그 푸시는 엔진이 07:00 까지 모음 · 급한 것(권한 요청·질문)은 승인 카드 푸시(live)가 따로 바로 간다.
+- 소식 맡은 세션 추적 · Reporter 는 rhythm 모듈 setup 에서 버스를 받아 두고(OTTO_BACKGROUND=off 여도 맡은 세션 표는 쌓임), 보고 턴(tick)은 background 에서만. 맡은 세션 표 kv 는 momo.managed 그대로(모모 DB 이어받기).
+- 리듬 kv 열쇠 · rhythm.weekday.briefing·rhythm.weekday.wrap·rhythm.weekend.briefing·rhythm.weekend.wrap·rhythm.midweek·notify.quiet.from·notify.quiet.to·notify.suggest_cap. 틀린 값은 기본값으로 읽음.
+- 설정 리듬 칸 · 평일·주말 브리핑·정리, 조용 시간 시작·끝, 하루 권유(0~10 고르기, API 는 0~20). 칸이 바뀔 때 그 칸만 PUT(같은 값·틀린 값은 안 보냄). 주 중반 점검 시각은 화면에 칸을 두지 않음(kv·API 로만) · 화면 칸을 지시 범위로 줄임.
+- 계정 알림 주소 · accounts 모듈 알림은 엔진으로만 옮기고(kind my_turn, live) 주소(/#/settings·/#/cc/usage·/#/g2)는 그대로 · 웹이 옛 주소를 옮겨 적는다(U17).
+- 알림 표 보관 · notifications 줄은 지우지 않음(정리 기한 없음) · 하루 수십 줄이라 당장 문제없음(가설). 보관 기한은 써 보고 정함.
+- 시험 시계 · CoreOptions.now → ctx.now(엔진·스케줄러·소식) · 시험이 core 전체를 고정 시계로 만든다.
+
+## U37a(2026-12-08) — 기록 탭 1: 공간·kit·기록 홈·한 줄 입력
+
+> 합칠 때 docs/open-items.md 끝에 이 절을 그대로 옮긴다. 「§2.1 에 더할 줄」은 docs/migration.md §2.1 로.
+
+- 폴더 이름 · 웹 `apps/web/src/records/`(모모 `nanalog/`) · 주소 #/records·API /api/records 와 같은 낱말, 화면 코드에 nanalog 이름이 남지 않게(no-google.test 가 웹 전체에서 nanalog 폴더 import 0 을 본다). CSS 클래스 머리(nls-·nlk-·nld-·nlr-·nlmm-·nlv-·nle-·nlde-·nlp-·nlm-)는 모모 그대로 — U37b~U39 가 옮기는 화면이 같은 이름을 쓴다. tokens.test 허용 목록의 `nanalog/ledger/ledger.css` → `records/ledger/ledger.css`(U37b 가 그 자리에 둔다).
+- 데이터 층 · `records/records-api.ts` 한 곳(레지스트리·목록·만들기·PATCH·DELETE·한 줄·되돌리기·직접 만드는 앱 목록·사진 올리기). api.ts 의 `call` 을 export 해서 씀(재시도·로그인 만료 같은 규칙 하나). 한 줄 422(못 알아들음)는 오류가 아니라 결과라 fetch 를 바로 읽음 · api.ts 에 기록 줄을 더하지 않아 다른 화면 단위와 덜 겹친다.
+- 칸 모양 · `records/model.ts` Col·Row·Value(모모 lib store/schema.ts 자리)를 레지스트리 FieldDef 에서 만듦. markdown→doc, bool→check, int→number(int 표시), ref→숨김, select 는 값(영어 코드)·화면 글 짝(Opt). Row 는 시트 행 번호 없이 DB 번호(글자) · kit·col-form·record-list 를 모모 그대로 두고 데이터만 바꾸려고.
+- 앱 목록 · 레지스트리(GET /api/records/apps) 등록 순서 그대로 + 비밀 보관함(레지스트리 밖 — 끝에, 레지스트리에 vault 가 오면 하나만) + 직접 만드는 앱 `u-<번호>`(보관한 것 뺌). 할 일 없음. 레지스트리를 못 읽으면 FALLBACK_APPS(core 순서 그대로)와 오류 띠 · open-items U22 「등록 순서 = 화면 순서」.
+- 앱 배치(순서·숨김) · 옮기지 않음 · 모모는 드라이브 `나날로그 앱 배치.json` + 나날로그 설정 화면(§2.1 안 옮김)이었다. 쓰다가 필요하면 kv 로.
+- 앱 설명 글 · apps.ts APP_DESC(나날로그 설명에서 구글 시트·문서·복식 말을 뺌, 가계부 「지출·수입을 한 줄씩」 — U22 한 줄 = 지출·수입·이체).
+- 직접 만드는 앱 아이콘 · 지금은 격자(grid) 하나, 색만 정의서 hue · 나날로그 아이콘 이름 → 웹 아이콘 표(모모 custom/icons.ts)는 U39 가 custom 화면과 함께 옮긴다.
+- 첫 화면 · 날짜 한 줄 · 첫 문장(GET /api/records/gaps?date=<이 기기 오늘> — 「오늘 가계부·일기가 아직 비어 있어요.」, 없으면 「오늘 기록에 빈 곳이 없어요.」, 모르면 「오늘 무엇을 적을까요?」) · 한 줄 입력 · 앱 격자(띠 하나). 홈 틀 클래스는 heard-home.css(U43 이 떼어 둔 것)를 같이 씀 · 오늘 탭 home.css(U35a)를 기다리지 않게.
+- 한 줄 입력 알림 · 제목은 만든 기록의 앱 이름을 「·」로 이은 「가계부·식사에 넣었어요」(같은 앱은 한 번), 그 아래 만든 기록 한 마디(서버 made[].text)마다 그 앱 화면 링크 + 「되돌리기」·닫기. 못 알아들으면(422) 서버 notice 만, 글은 입력칸에 그대로(넣었으면 비움). 상태는 화면 밖 LineStore(탭을 오가도 마지막 알림이 남음) · 서버 notice 전체는 길어서 제목 한 줄 + 줄 목록으로 나눔.
+- 한 줄 via · 화면 입력은 "text" 만. 받아쓰기로 넣은 글도 text(입력칸에 받아쓴 뒤 보냄) · voice 는 들은 것(안경·폰 말)에서 온 줄에 남긴다(U29).
+- #/records/:app 화면 자리 · 앱 화면이 있으면 APP_SCREENS(space.tsx — React.lazy, U37b~U39 가 한 줄씩 더함), 없고 표가 있는 레지스트리 앱이면 공통 목록 화면 GenericApp(목록·찾기·보기 판·새로 쓰기·고치기는 바뀐 칸만·밀어 지우기 6초 되돌리기), 표 없는 앱(영상 글)·보관함·직접 만드는 앱은 「준비 중」 · 앱 화면이 오기 전에도 모든 표 앱을 쓸 수 있게. 본문(markdown) 칸은 GenericApp 입력 판에 없다(문서 기록 화면 DocEntry 는 U37b 일기·메모가 씀).
+- 본문 · DB 마크다운 ↔ 블록(records/doc-blocks.ts): 제목 #~###(그 밑은 ###), 목록 줄 「- 」, 사진 한 장 줄 `![](주소)`, 표·코드는 잠긴 블록(원문 그대로 다시 씀), 그 밖 줄은 글 문단(문단 안 줄바꿈 그대로). 번호 목록은 글 문단으로 둠. 문단 글이 「# 」·「- 」로 시작하면 다시 읽을 때 제목·목록이 된다(가설: 드묾 — 써 보며 확인).
+- 문서 충돌 · 없앰 · 모모는 구글 문서 3-way 병합 + 고르기 창. OTTO 는 원본이 DB 한 곳이고 저장은 바뀐 칸만 PATCH 라 같은 칸을 두 기기에서 고치면 나중 것이 이김(1인용이라 충분 — 가설). updatedAt 으로 막기는 쓰다가 필요하면.
+- 본문 사진 · 편집기 「사진 넣기」는 POST /api/photos(multipart)에 올리고 본문에 `![](/api/photos/<번호>/file)`. 사진을 기록에 붙이기(record_kind·record_id)는 하지 않음 · 새 기록은 아직 번호가 없고, 붙이기 규칙은 U39 사진 화면이 정한다(open-items U24 「기록 지울 때 사진 떼기」와 함께).
+- 보기 화면 링크·사진 주소 · 링크는 https·http·같은 출처 /경로만, 사진은 /api/·https·blob: 만(javascript: 등은 링크·그림으로 안 만듦).
+- 첨부 동영상·녹음 · 본문 줄이 `[이름.mov](/api/...)` 하나뿐이면 <video>·<audio>. 첫 장면 기억 poster.ts 는 옮겼지만(캐시 이름 otto-record-posters-v1) 붙이는 것은 U39 media 화면 · 모모 media.tsx·photo.tsx 는 U39 이름 목록이라 옮기지 않았다(본문 사진은 viewer.tsx Photo 가 <img> 로).
+- 사진 칸(files)·드라이브 사진 고르기(PhotoPicker·DrivePhoto) · col-form 에서 뺌 · OTTO 기록 칸에 사진 칸이 없다(rec_photos 따로). U39 가 사진 붙이기 화면을 만든다.
+- 「구글 시트에서 열기」·「구글 문서」 단추 · 뺌. SheetActions 는 새로고침 + 앱 화면이 더하는 줄(extra) · 기록 원본이 OTTO DB.
+- 옆 목록 · App.tsx sideListOf(route) 가 기록 탭 안쪽(넓은 화면 SideNav·폰 목록 시트)에 RecordsList(기록 첫 화면 + 앱들)를 단다 · U17 이 비워 둔 칸. 작업실 목록은 U41·U42b 가 같은 함수에 한 줄 더하면 된다.
+- 폰 머리 겹침 · 앱 화면에서 OTTO 틀 머리(‹ 기록)와 PageHead(‹ 앱 목록 · 앱 이름)가 둘 다 보인다 · 그대로 둠(PageHead 의 ‹ 는 문서 기록에서 「목록으로」 일도 한다). 써 보고 하나로 줄일지 정한다.
+- 모모 초안(nanalog-view.tsx·nanalog.ts) · 옮기지 않음 · 나날로그 하루 정리 초안(/api/nanalog/drafts)은 OTTO 에 없다 — 전날 대화의 기록 후보는 후보함 kind=record(U27) → 한 줄 갈라 넣기(U28)로 바뀜. api.ts 의 nanalog 초안·나날로그 구글 연결 API 줄과 타입(NanalogDraft 등)을 걷었다(open-items U16 「OTTO 에서 빠지는 API 줄은 그 단위가 걷는다」). 카드 보내기 대상 SendTarget "nanalog"(g2 카드)는 그 화면 단위 몫이라 남김.
+- 옮긴 시험 · 모모 space.test 의 주소·앱 목록·공통 부품(ColInput·cellText·matchRow·RecordView·Viewer·groupBlocks·editKey)·첫 화면은 OTTO 꼴로 다시 씀(records/space.test.tsx). 나날로그 구글 연결(연결 안내·옛 버전·범위 hasScopes)·모모 초안·앱 배치 시험은 기능이 없어 뺌. undoDelete.test → delete-queue.test(그대로), poster.test(캐시 이름만). color-theme 「기록 색 기본값」 시험을 records-space.css 로 되살림(U16 이 미룬 것).
+
+### §2.1 에 더할 줄(합칠 때 docs/migration.md §2.1 로)
+- `apps/web/src/nanalog-view.tsx`·`apps/web/src/nanalog.ts`(와 시험) — 나날로그 하루 정리 초안 화면. 후보함 kind=record(U27)·한 줄 갈라 넣기(U28)로 대체
+- `apps/web/src/nanalog/lib/ui/undoDelete.ts` 는 lib 이지만 앱이 쓰는 순수 셈이라 `apps/web/src/records/delete-queue.ts` 로 옮겼다(momo-coverage 이름 바꿈 표에: `nanalog/` → `records/`, `nanalog/nanalog-space.css` → `records/records-space.css`, `nanalog/lib/ui/undoDelete.ts` → `records/delete-queue.ts`)
+
+## U41(2026-12-08) — 작업실 2: 세션 화면 조립(목록·세션 보기·입력·시트)
+
+- 옮긴 것 · 모모 cc-screen 의 screen·session-view·session-header·composer·transcript·live·live-band·use-live·use-session·cc-list·cc-home-model·approvals-pane·model-sheet·mode-sheet·effort-sheet·session-sheets·session-strip·broadcast·ended·update·side-resizer·open-timing·use-commands·slash·slash-list·toolbar·cc-start·terminal-tab·cc-screen.css, 웹 cc.ts·new-session.tsx 와 시험(screen·composer·chat-room·ask-card·pending-reply·redo·situation·workspace·slash·effort-sheet·model-sheet·mode-sheet·live·cc-home-model·open-timing·update·cc) · turn·turns·list-model·project-icon·ask-sheet·term-keys·terminal-screen 은 U40 이 이미 옮겨 다시 복사하지 않음. cc-screen 시험 파일 30개(모모 28개).
+- 옮기지 않은 것 · 웹 session-detail.tsx·session-manage.tsx · 모모에서도 「한눈에」에서 연 세션만 쓰던 옛 상세 화면이고 OTTO 는 모든 세션을 작업실 세션 화면(CcScreen)으로 연다. 이름 바꾸기·종료는 session-sheets 가 맡는다. 시험도 없었다.
+- 세션 주소 · #/workshop/session/<호스트>/<세션>(/docs/<경로>) 가 정식 주소(nav.ts sessionHash·docsHash·SESSION_HASH_PREFIX). 모모 꼴 #/sessions/… 는 parseHash 가 같은 자리로 옮겨 적는다(canonical) · 작업실 탭 안 주소로 맞추고, core push(apps/core/src/push/service.ts sessionUrl)·옛 북마크가 아직 #/sessions/ 를 내도 열리게. core push 주소는 바꾸지 않았다(옮겨 적기로 충분 — 바꾸려면 push 시험과 같이).
+- 작업실 칸 주소 · #/workshop/sessions = 모모 #/cc(넓은 화면은 가장 오래 밀린 일의 세션을 바로 연다 — cc-start, 폰은 세션 목록 화면 전체), #/workshop/approvals 승인함(?card=<id>), #/workshop/usage, #/workshop/drafts(/<id>), #/workshop/aside(…) 맡긴 일. 모모 #/cc → #/workshop/sessions, #/cc/approvals → #/workshop/approvals 로 옮겨 적음(U17 은 둘 다 프로젝트 목록으로 보냈음).
+- 작업실 첫 화면 #/workshop/projects · U42b(프로젝트 목록)가 오기 전까지 세션 목록(cc-list)을 화면 전체로 보인다 · 작업실 탭을 다시 누르면 오는 자리라 cc-start 처럼 세션으로 바로 넘기지 않게(넘기면 「한 번 더 누르면 목록」 규칙이 깨짐). U42b 가 이 칸을 프로젝트 목록으로 바꾼다(workshop.tsx WorkshopScreen 의 projects 갈래).
+- 조립 자리 · 작업실 화면은 workshop.tsx(workshopPane·WorkshopScreen·WorkshopList·workshopSideList·workshopBare), App 은 자료(세션·호스트·터미널·기다리는 승인)·새 세션 창·터미널 창(ShellDock)·이벤트만 든다. Frame 에 bare(앱 머리줄 빼기)를 더했다 — 세션 화면은 늘, 넓은 화면 코드 칸은 세션 머리가 맨 위(모모 12-01).
+- 옆 칸 탭 · 정보·터미널·문서·메모·아티팩트·사용량·opencode(panel-tabs.ts). 「파일」 탭 이름을 「문서」로(주소 …/docs 그대로), 「사용량」(session-usage-tab.tsx — 컨텍스트·이 세션·이 프로젝트·전체 이번 주기 토큰, GET /api/cc/tokens?range=cycle, 사용량 화면 링크)과 「opencode」(oc-tab.tsx — 상태·모델·쓴 돈·옮긴 것·켜기/끄기, 세션 화면이 읽어 둔 useOpencode 상태를 받음)를 새로 더함 · U41 받아들임 「옆 칸에 문서·메모·아티팩트·사용량·opencode 탭」. 모모에는 사용량·opencode 탭이 없었다(opencode 는 ⋯ 메뉴 줄과 대화 탭 띠). 폰은 위 탭 줄이 8칸이라 가로로 밀린다(Tabs 가로 스크롤) — 좁다고 느끼면 사용량·opencode 를 정보 탭 카드로 내리는 것이 다음 후보.
+- 왼쪽 목록 · cc-list 그대로(맨 위 「진행 중」 강조 묶음 + 프로젝트별 묶음, 모모 NOTES 23행), 아래 작은 링크에 「맡긴 일」(#/workshop/aside)을 더함. 맡긴 일 화면에서는 옆 목록이 TaskList(U34 가 남긴 연결).
+- 승인 한 줄 · 모모 glance.ts 의 actParts·approvalCardHash·trustRow 를 cc-screen/approval-parts.ts 로 뗌(cc-home-model 이 import) · glance 는 U35a 가 다시 짠다. U35a 는 이 파일을 import 할 것(다시 두지 않게).
+- composer · sendBlock·sentPreview 는 send-rules.ts 에서 import 해 다시 내보낸다(U40 약속).
+- CSS · cc-screen.css 에서 chat-parts.css 와 글자 그대로 같은 규칙 59개를 뺐다(U18 약속, 말풍선은 chat-parts.css 한 곳). 같은 선택자인데 값이 다른 .ccs-ask(옛 파란 왼쪽 띠 판)는 원래 뒤 규칙(chat-parts 판)이 모두 덮던 것이라 지웠다 — 두 파일의 읽는 차례가 바뀌어도 모양이 같게. 세션 목록 점(.hr__dot·--warn·--spin·--bad)은 모모 home.css 것을 cc-screen.css 에 한 번 더(오늘 화면 U35a 와 따로).
+- 화면 안 토스트 · App 이벤트 cc.session_updated·approval.created 에 live-toasts 를 붙였다(U18 이 U41 로 넘긴 것). 주소는 작업실(세션 #/workshop/session/…, 신뢰 질문·호스트 모르는 cc 카드 #/workshop/approvals, 대화 카드 없는 OTTO 승인은 #/today).
+- 이벤트 · cc.notes_updated·cc.opencode_updated(보는 세션만)·cc.shells_changed·drafts.updated·tasks.updated·tasks.script_updated·tasks.master 를 App 이 받아 작업실 화면을 다시 읽게 함.
+- 시험 자료 · 모모 시험의 사업장·제품 이름처럼 보이는 워크스페이스(학원·봇 이름 등)를 atelier·math-room·app-w·app-w-bot 으로, 홈 폴더 /Users/<실제 이름> 을 /Users/name 으로 바꿈(정렬 순서가 같게 앞 글자를 맞춤). 코드 주석의 사용자 이름은 날짜·말만 남기고 뺌.
+- 되살린 시험 · U40 이 미룬 docs.test 「넓은 화면 파일 탭」·opencode.test 「켜기 전」·panel.test 「여러 세션에 같은 지시」·「승인함 자동 판단」·「폰 펼친 질문 카드」, U17 이 미룬 path-links ReplyBlock·ToolRow 마크업, U18 이 미룬 trust-card 토스트·actParts·trustRow·focusCardOf, U17 이 미룬 side-nav 「코드 목록」(workshop.test.tsx 로). leaves.test 목록에서 docs.test·opencode.test 를 뺌(U41 부품을 import 하는 조각이 돌아와서).
+
+## U42a(2026-12-08) — 「프로젝트에 시키기」 core 라우터·OTTO 한 줄
+
+- 자리 · 새 모듈 modules/dispatch.ts(맨 뒤 — projects·cc·aside 서비스를 잇기만), 순수 부분은 projects/dispatch-rules.ts(낱말·'#이름' 가르기·비슷한 이름)·projects/dispatch.ts(DispatchService, 포트 주입)·projects/oneline.ts(OneLineService) · 모델·relay·Aside 를 시험에서 가짜로 바꿀 수 있게.
+- API · POST /api/projects/:id/dispatch {text, dryRun?, choice?, account?}(id 는 id·이름·저장소 폴더 이름·워크스페이스 이름 — 하나로 정해질 때만), 입력칸 글 그대로 받는 POST /api/dispatch {text:"#이름 …"}, GET /api/projects/:id/oneline {summary|oneLine, from doc|otto|null} · U42b 화면이 이름 → id 를 따로 찾지 않아도 되게 /api/dispatch 를 더 둠.
+- 결과 꼴 · {project, text('#이름' 뗀 글), confident, score 0~1, via rule|model|fallback, reason, options[](확신이면 하나, 아니면 둘), route(cc/route.ts 결과 — 세션 후보 더 보이기용), dryRun, sent} · 화면(U42b)이 「확신이면 5초 셈 뒤 options[0]」, 아니면 options 를 단추로.
+- 확신 기준 · score ≥ 0.75. 규칙: 코드 낱말만(저장소·세션 있음) 0.8 + 낱말 하나마다 0.05(상한 0.95), 웹 낱말만 같은 셈, 둘 다면 0.5~0.7(확신 없음), 코드 낱말인데 저장소·세션이 없으면 0.5. 낱말이 하나도 없을 때만 light 모델(DispatchModel — cc 상황 줄과 같은 CcSummarizer.askRoute("dispatch"), 10초 상한), 모델이 없거나 실패하면 fallback(확신 없음·후보 둘) · open-items 「O-19 문장을 그대로 규칙으로」, 흔한 글은 모델 없이.
+- 낱말 목록 · dispatch-rules.ts CODE_WORDS·WEB_WORDS(줄기만 — 「고쳐·고치·고친」) · 가설: 「시험」은 학교 시험(웹 접수)과 겹칠 수 있다 — 쓰며 고친다. 영어 낱말(test·git·api)은 다른 낱말 안에 들어 있어도 잡힌다(latest·digital) — 한국어 입력이 주라 그대로 둠.
+- 세션 쪽 자리 · 세션을 고를 만하면(저장소나 세션이 있음) 기존 ProjectRouter(모모 「프로젝트에 시키기」 haiku 세션 고르기)를 그대로 부른다. 라우터가 확신으로 고르면 그 세션, 보낼 세션이 없으면 새 세션(라우터 newSession — 없으면 붙은 첫 저장소 폴더)을 확신으로, 라우터가 애매하면 후보 둘 = 첫 후보 세션·새 세션 · 「세션(새로 또는 그 프로젝트 세션)」.
+- 보내기 · 사용자가 입력칸에서 직접(API — actor me): 확신이면 choice 없이 보내고, 확신이 없으면 409 needs_choice + plan(choice {target:"aside"}·{target:"session", newSession:true}·{target:"session", host, sessionId} 로 다시). 세션은 cc.sendPrompt·startSession(actor me — cc 감사 로그 cc.prompt.sent·cc.session.started) + project.dispatch 감사 로그, 끝남·막힘 보고를 위해 cc.managed(why direct — send-to-session 과 같음). Aside 는 aside.start(text, account, {projectId}). 고른 세션은 그 프로젝트의 세션 안에서만(bad_choice).
+- 비서가 시킬 때 · 서비스에 actor agent(+threadId)를 두어 세션 보내기·새 세션은 승인 카드(cc.proposePrompt·proposeStartSession)로만, Aside 는 하지 않음(agent_aside 409) · 이번 단위는 비서 도구를 등록하지 않았다(도구 설명이 바뀌면 시스템 글이 바뀜 — U34 마스터와 같은 판단). 붙일 때는 이 서비스를 actor agent 로.
+- dryRun · 고르기만(라우터·모델은 부름 — 고르는 데 필요), cc 보내기·새 세션·카드·aside.start 는 안 부름, 감사 로그 project.dispatch.plan(글 길이·점수·후보 키만).
+- 없는 이름 · 404 {error:"not_found", similar:[{id,name,archived}]} 3개까지 — 같음·앞붙음·들어 있음·편집 거리(길이/3, 적어도 1), 이름과 저장소 폴더 이름·워크스페이스 이름을 같이 보고, 보관 안 한 것 먼저(보관한 것도 나옴 — ⌘K 찾기와 맞춤).
+- OTTO 한 줄 · 요약(CURRENT.md 「## 요약」 — projects.room 이 읽음)이 있으면 그것(from doc), 없을 때만 light 모델(CcSummarizer.askRoute("oneline"))에 이름·저장소·최근 지시 5개·맡긴 일 제목 5개를 주고 80자 한 줄. 캐시 kv `projects.oneline.<id>` {line, fp, at}: 재료 지문(fp)이 같으면 하루까지, 재료가 바뀌어도 1시간 안은 지난 줄, 동시 요청 한 번, 실패는 캐시 안 함 · 방을 열 때마다 모델을 부르지 않게(완료 기준 「두 번째 요청은 모델 안 부름」). 마이그레이션 없음.
+- 모델 셈 · askRoute 는 kind "route" 로 하루 수를 센다(dispatch·oneline 도 같이 셈) · 새 kind 를 더하려면 cc/summary.ts 를 고쳐야 해 이번엔 그대로.
+
+## U45(2026-12-08) — MCP 서버(모모 mcp/ 복사 + 읽기 도구)
+- MCP 도구 · 모모 도구 6개(live_status·live_transcript·live_wait·live_notes·conversations_list·conversation_get) 그대로 + todo_list·records_read 읽기 도구 둘, 쓰기 도구 없음 · open-items 「MCP 도구」 기본값대로.
+- 새 토큰 앞머리 otto_mcp_ (모모 토큰 momo_mcp_ 는 앞머리를 검사하지 않고 해시만 비교 — 이어받은 토큰 그대로 유효). serverInfo.name otto-live, 안내 주소는 cfg.publicMachineUrl + /mcp.
+- records_read 는 레지스트리에 있는 앱만(비밀 보관함 vault 는 레지스트리 앱이 아니라 제외), 한 번에 최대 200줄. todo_list 는 오늘·열린 것·끝낸 것.
+- 감사 mcp.call 에는 도구·토큰 이름·개수만(할 일·기록 내용 없음 — 시험으로 확인).
+
+## U48(2026-12-08) — Google 할 일·나날로그 할 일 가져오기
+- 위치 · `scripts/cutover/import-tasks.mjs`(CLI·main(argv, deps)) + `tasks/`(run·source·fake). 기본 --dry-run(U47 openTarget — VACUUM INTO 사본), --apply, --include-done, --only google,nanalog, --db.
+- 중복 · TodoStore.create 의 (source, source_ref) — 이미 있는 줄은 새로 만들지도 고치지도 않는다(OTTO 에서 고친 제목·완료를 다시 돌려도 덮지 않음). source_ref 는 Google `<목록id>:<할일id>`, 나날로그는 시트 행 ID. 기본으로 한 번 돌린 뒤 --include-done 으로 다시 돌리면 끝난 것만 더해진다.
+- 옮기는 칸 · 제목, 마감(Google due 의 날짜 부분 → due_date, 나날로그 마감일), 시각(나날로그만 → due_time), 메모. 목록 이름은 메모 앞머리 「[목록] 메모」, 나날로그 중요 표시는 「[목록 ★]」(전용 칸이 없어서). 반복·알림 시각은 두 출처에 없어 비움.
+- 끝난 것 · 기본은 안 가져옴(나날로그 done 줄은 건너뜀 보고, Google 은 showCompleted=false). --include-done 이면 status done, done_at = Google completed / 나날로그 완료일 낮 12시(한국). 만든 줄에만 쓴다.
+- 열쇠 · Google 할 일은 OTTO 본 연결(otto-google-oauth-*), 나날로그 시트는 나날로그 전용(otto-nanalog-oauth-*, U47 realDeps 재사용). 나날로그 할 일 파일이 안 보이면 실패가 아니라 주의로 알림(할 일 파일이 원래 없을 수 있어서 — U47 은 파일 0개면 실패).
+- 못 읽는 줄 · ID 없는 나날로그 줄(다시 구별 불가)·제목 빈 줄은 건너뜀 + 까닭 보고. 날짜·시각을 못 읽으면 그 칸만 비우고 주의.
+- 나날로그 할 일 시트 모양 · 모모 nanalog/lib/todo/spec.ts 를 nanalog-read/todo/spec.ts 로 복사(import 끝 .ts 만 바꿈, 손으로 고치지 않음).
+- 에이전트는 --apply 를 실제 Google 로 돌리지 않았다(시험은 가짜 fetch 만, 실제 호출 0). 실제 실행은 사용자 — docs/cutover.md 에 이 스크립트를 넣을 것(그 문서는 다른 단위 몫).
+- Google tasks 쓰기 행동을 뺄지(U21 넘김) · 가져온 뒤 사용자가 정한다. 이번엔 그대로.
