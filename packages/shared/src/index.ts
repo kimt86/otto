@@ -19,3 +19,6 @@ export interface ContextUsage {
 
 // 세션 이름(U03 에서 먼저 당김 — push 알림이 씀. U06 은 이 파일을 그대로 둔다)
 export * from "./workspace.ts";
+
+// 비밀값 가림·글 자르기(U04 — 에이전트 도구 줄이 씀)
+export * from "./redact.ts";

@@ -1,0 +1,242 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { loadConfig } from "../config.ts";
+import { openDb } from "../db/db.ts";
+import { Repo } from "../db/repo.ts";
+import { EventBus } from "../events/bus.ts";
+import { MemoryStore } from "../memory/store.ts";
+import { readFileSync } from "node:fs";
+import { z } from "zod";
+import { ottoTool, text, ToolRegistry } from "./registry.ts";
+import { AgentRuntime } from "./runtime.ts";
+import type { Turn, TurnEvent } from "./session.ts";
+
+/** 가짜 SDK: 사용자 메시지마다 "echo:<본문>" 을 두 조각으로 스트리밍하고 result 로 끝낸다. */
+/** 가짜 SDK 가 받은 사용자 메시지 원문(맥락 머리 포함) */
+let prompts: string[] = [];
+function fakeQuery(calls: Options[], opts: { failOn?: string } = {}) {
+  return ({ prompt, options }: { prompt: AsyncIterable<SDKUserMessage>; options: Options }): Query => {
+    calls.push(options);
+    let closed = false;
+    async function* gen(): AsyncGenerator<SDKMessage, void> {
+      yield { type: "system", subtype: "init", model: "fake-model" } as unknown as SDKMessage;
+      for await (const m of prompt) {
+        if (closed) return;
+        prompts.push(String(m.message.content));
+        const body = String(m.message.content).split("\n\n").at(-1)!;
+        if (opts.failOn && body === opts.failOn) throw new Error("boom");
+        const ev = (event: unknown) =>
+          ({ type: "stream_event", event, parent_tool_use_id: null, uuid: "u", session_id: "s" }) as unknown as SDKMessage;
+        yield ev({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+        yield ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "echo:" } });
+        yield ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: body } });
+        yield { type: "result", subtype: "success", result: `echo:${body}`, total_cost_usd: 0 } as unknown as SDKMessage;
+      }
+    }
+    const g = gen() as Query;
+    g.close = () => {
+      closed = true;
+    };
+    g.interrupt = async () => {};
+    return g;
+  };
+}
+
+const finish = (turn: Turn) =>
+  new Promise<TurnEvent>((resolve) =>
+    turn.subscribe((e) => {
+      if (e.type === "done" || e.type === "error") resolve(e);
+    }),
+  );
+
+let repo: Repo;
+let runtime: AgentRuntime;
+let calls: Options[];
+let cfg: ReturnType<typeof loadConfig>;
+
+function setup(env: Record<string, string> = {}, failOn?: string, tools?: ToolRegistry) {
+  const dataDir = mkdtempSync(path.join(tmpdir(), "otto-rt-"));
+  cfg = loadConfig({ OTTO_DATA_DIR: dataDir, ...env });
+  repo = new Repo(openDb(":memory:"));
+  calls = [];
+  prompts = [];
+  runtime = new AgentRuntime({
+    ...(tools ? { tools } : {}),
+    cfg,
+    repo,
+    bus: new EventBus(repo),
+    memory: new MemoryStore(path.join(dataDir, "memory")),
+    queryFn: fakeQuery(calls, failOn ? { failOn } : {}),
+  });
+}
+
+beforeEach(() => setup());
+afterEach(() => runtime.shutdown());
+
+describe("thread ↔ SDK 세션 매핑", () => {
+  it("첫 열기는 thread 의 sdkSessionId 로 새 세션, 첫 턴 후 started 로 표시", async () => {
+    const t = repo.createThread();
+    const done = await finish(runtime.send(t, "안녕"));
+    expect(done).toMatchObject({ type: "done", content: "echo:안녕", model: "fake-model" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.sessionId).toBe(t.sdkSessionId);
+    expect(calls[0]!.resume).toBeUndefined();
+    expect(repo.getThread(t.id)!.sdkSessionStarted).toBe(true);
+  });
+
+  it("같은 thread 의 두 번째 메시지는 프로세스를 재사용(warm)", async () => {
+    const t = repo.createThread();
+    await finish(runtime.send(t, "1"));
+    const second = await finish(runtime.send(t, "2"));
+    expect(calls).toHaveLength(1);
+    expect(second.type === "done" && second.meta.warm).toBe(true);
+  });
+
+  it("세션이 닫힌 뒤(재시작 포함)에는 같은 ID 로 resume", async () => {
+    const t = repo.createThread();
+    await finish(runtime.send(t, "1"));
+    runtime.shutdown();
+    // core 재시작을 흉내: 새 runtime, 같은 DB
+    const r2 = new AgentRuntime({
+      cfg: loadConfig({ OTTO_DATA_DIR: mkdtempSync(path.join(tmpdir(), "otto-rt-")) }),
+      repo,
+      bus: new EventBus(repo),
+      memory: new MemoryStore(mkdtempSync(path.join(tmpdir(), "otto-mem-"))),
+      queryFn: fakeQuery(calls),
+    });
+    await finish(r2.send(repo.getThread(t.id)!, "2"));
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.resume).toBe(t.sdkSessionId);
+    expect(calls[1]!.sessionId).toBeUndefined();
+    r2.shutdown();
+  });
+
+  it("계정을 바꾸면 답하던 대화도 그 턴 뒤 다음 메시지에 새 열쇠로 다시 연다(resume) — 계정 전환 C2", async () => {
+    const t = repo.createThread();
+    cfg.claudeOauthToken = "key-A";
+    const first = runtime.send(t, "1");
+    cfg.claudeOauthToken = "key-B";
+    expect(runtime.recycleIdle()).toBe(0); // 일하는 중이라 지금은 못 닫음(계정 전환 표시만)
+    await finish(first);
+    await finish(runtime.send(repo.getThread(t.id)!, "2"));
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.resume).toBe(t.sdkSessionId);
+    expect(calls[1]!.env?.CLAUDE_CODE_OAUTH_TOKEN).toBe("key-B");
+    // 그 뒤 계정을 안 바꾸면 다시 열지 않는다
+    await finish(runtime.send(repo.getThread(t.id)!, "3"));
+    expect(calls).toHaveLength(2);
+  });
+
+  it("assistant 메시지가 저장된다", async () => {
+    const t = repo.createThread();
+    await finish(runtime.send(t, "저장"));
+    const msgs = repo.listMessages(t.id);
+    expect(msgs.at(-1)).toMatchObject({ role: "assistant", content: "echo:저장", status: "complete", model: "fake-model" });
+  });
+
+  it("턴 진행 중 같은 thread 에 또 보내면 거부", () => {
+    const t = repo.createThread();
+    runtime.send(t, "느린 요청");
+    expect(() => runtime.send(t, "또")).toThrow("thread_busy");
+  });
+
+  it("열린 세션 수 상한을 넘으면 가장 오래 쉰 세션을 닫는다", async () => {
+    setup({ OTTO_AGENT_MAX_OPEN: "2" });
+    for (const name of ["a", "b", "c"]) await finish(runtime.send(repo.createThread(), name));
+    expect(runtime.openCount).toBe(2);
+  });
+
+  it("SDK 가 죽으면 턴은 error 로 끝나고 다음 메시지는 새 프로세스로 resume", async () => {
+    setup({}, "죽어");
+    const t = repo.createThread();
+    await finish(runtime.send(t, "살아"));
+    const err = await finish(runtime.send(repo.getThread(t.id)!, "죽어"));
+    expect(err.type).toBe("error");
+    expect(repo.listMessages(t.id).at(-1)!.status).toBe("error");
+    await new Promise((r) => setTimeout(r, 10));
+    await finish(runtime.send(repo.getThread(t.id)!, "다시"));
+    expect(calls.at(-1)!.resume).toBe(t.sdkSessionId);
+  });
+
+  it("격리 옵션: 설정 소스·skills 끔, 지정 cwd(데이터 폴더 agent-workdir), 내장 도구는 웹 읽기 둘만(11-10), 하위 프로세스 CLAUDE_CONFIG_DIR 분리", () => {
+    const o = runtime.buildOptions(repo.createThread());
+    expect(o.settingSources).toEqual([]);
+    expect(o.cwd).toBe(path.join(cfg.dataDir, "agent-workdir"));
+    expect(runtime.workDir).toBe(o.cwd);
+    expect(o.model).toBe(cfg.models.chat);
+    expect(o.tools).toEqual(["WebSearch", "WebFetch"]);
+    expect(o.skills).toEqual([]);
+    expect(o.strictMcpConfig).toBe(true);
+    expect(o.env!.CLAUDE_CONFIG_DIR).toMatch(/claude-config$/);
+    expect(o.env!.ENABLE_CLAUDEAI_MCP_SERVERS).toBe("false");
+    expect(o.env).not.toHaveProperty("ANTHROPIC_API_KEY");
+  });
+});
+
+describe("도구 레지스트리(U04)", () => {
+  it("도구 0개: 도구 서버 없이 턴이 돌고, 게이트는 웹 읽기 둘 말고 모두 거부", async () => {
+    const t = repo.createThread();
+    const done = await finish(runtime.send(t, "도구 없이"));
+    expect(done).toMatchObject({ type: "done", content: "echo:도구 없이" });
+    expect(calls[0]!.mcpServers).toEqual({});
+    const gate = calls[0]!.canUseTool!;
+    const sig = { signal: new AbortController().signal, suggestions: [], toolUseID: "x" } as never;
+    expect((await gate("WebSearch", {}, sig))?.behavior).toBe("allow");
+    expect((await gate("mcp__memory__memory_append", {}, sig))?.behavior).toBe("deny");
+    expect((await gate("Bash", {}, sig))?.behavior).toBe("deny");
+  });
+
+  it("등록한 묶음은 그 대화의 도구 서버가 되고, 묶음 안내가 시스템 지시에 들어간다", async () => {
+    runtime.shutdown();
+    const tools = new ToolRegistry();
+    tools.registerTools("fake", [ottoTool({ kind: "read", name: "fake_read", description: "읽기", input: { q: z.string() }, run: async () => text("ok") })], { guide: "가짜 묶음 안내 글" });
+    setup({}, undefined, tools);
+    const o = runtime.buildOptions(repo.createThread());
+    expect(Object.keys(o.mcpServers ?? {})).toEqual(["fake"]);
+    expect(String(o.systemPrompt)).toContain("가짜 묶음 안내 글");
+    const sig = { signal: new AbortController().signal, suggestions: [], toolUseID: "x" } as never;
+    expect((await o.canUseTool!("mcp__fake__fake_read", {}, sig))?.behavior).toBe("allow");
+  });
+
+  it("runtime.ts 는 cc·google·listen·projects·nanalog 를 import 하지 않는다(grep)", () => {
+    const src = readFileSync(path.join(import.meta.dirname, "runtime.ts"), "utf8");
+    const imports = src.split("\n").filter((l) => /^\s*import\b|from\s+["']/.test(l));
+    expect(imports.length).toBeGreaterThan(5);
+    for (const l of imports) expect(l).not.toMatch(/cc\/|google|listen|projects|nanalog|connector-claude-code/i);
+  });
+});
+
+describe("턴 머리 맥락(U04)", () => {
+  it("대화 시트의 탭·화면(view)이 첫 사용자 메시지 앞머리 <view> 에 들어간다(본문보다 앞)", async () => {
+    const t = repo.createThread();
+    await finish(runtime.send(t, "이거 언제까지야?", { view: { tab: "오늘", screen: "할 일 · 보고서 초안" } }));
+    const first = prompts[0]!;
+    expect(first.startsWith("<context>")).toBe(true);
+    expect(first).toContain("<view>지금 보는 탭: 오늘 · 화면: 할 일 · 보고서 초안</view>");
+    expect(first.indexOf("<view>")).toBeLessThan(first.indexOf("이거 언제까지야?"));
+    // 저장되는 사용자 메시지·답에는 머리가 없다(본문만 돌려받음)
+    await finish(runtime.send(repo.getThread(t.id)!, "보통 말"));
+    expect(prompts[1]).not.toContain("<view>");
+  });
+
+  it("코치 자리 턴(briefing·review·midweek)만 <coach> 지시가 붙고 보통 턴·report 에는 없다", async () => {
+    const t = repo.createThread();
+    await finish(runtime.send(t, "보통"));
+    await finish(runtime.send(repo.getThread(t.id)!, "소식", { kind: "report" }));
+    await finish(runtime.send(repo.getThread(t.id)!, "아침", { kind: "briefing" }));
+    await finish(runtime.send(repo.getThread(t.id)!, "주말", { kind: "review" }));
+    await finish(runtime.send(repo.getThread(t.id)!, "수요일", { kind: "midweek" }));
+    expect(prompts[0]).not.toContain("<coach");
+    expect(prompts[1]).not.toContain("<coach");
+    expect(prompts[2]).toContain('<coach seat="브리핑">');
+    expect(prompts[3]).toContain('<coach seat="돌아보기">');
+    expect(prompts[4]).toContain('<coach seat="주 중반 점검">');
+    // 시스템 지시는 세션 하나 동안 그대로(코치 턴이어도 다시 열지 않음)
+    expect(calls).toHaveLength(1);
+    const metas = repo.listMessages(t.id).filter((m) => m.role === "assistant").map((m) => m.meta?.coach ?? null);
+    expect(metas).toEqual([null, null, "briefing", "review", "midweek"]);
+  });
+});

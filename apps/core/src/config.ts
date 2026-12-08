@@ -82,6 +82,8 @@ export interface Config {
   /** Keychain 서비스 이름(전부 otto- 로 시작) */
   keychain: typeof KEYCHAIN_NAMES;
   models: Record<ModelTier, string>;
+  /** OTTO 가 사용자를 부를 이름(OTTO_OWNER_NAME, 기본 「사용자」). 커밋·시험 자료에는 실제 이름을 넣지 않는다 */
+  ownerName: string;
   claudeOauthToken: string | undefined;
   access: {
     mode: AccessMode;
@@ -140,6 +142,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       chat: env.OTTO_MODEL_CHAT ?? "sonnet",
       heavy: env.OTTO_MODEL_HEAVY ?? "opus",
     },
+    ownerName: env.OTTO_OWNER_NAME?.trim() || "사용자",
     claudeOauthToken: env.CLAUDE_CODE_OAUTH_TOKEN || undefined,
     access: {
       mode,

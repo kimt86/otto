@@ -53,7 +53,8 @@ const propose = (action = "google.gmail_send") =>
   core.ctx.approvals.propose({ source: "agent", threadId: null, action, summary: "메일 보내기: 시험", detail: "본문", payload: { to: "someone@example.com" } });
 const post = (p: string, body?: unknown) =>
   core.web.request(`/api${p}`, { method: "POST", ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
-const audit = () => core.ctx.repo.listAudit().map((e) => e.action).reverse();
+// 승인 관련 감사 줄만(비서 모듈이 처음 뜰 때 남기는 otto.line.created 같은 줄은 뺀다)
+const audit = () => core.ctx.repo.listAudit().map((e) => e.action).filter((a) => !a.startsWith("otto.")).reverse();
 
 describe("승인 API + 가짜 Google 실행기", () => {
   it("생성 → 대기 목록 → 승인 → 가짜 실행기 한 번 → 감사 로그", async () => {

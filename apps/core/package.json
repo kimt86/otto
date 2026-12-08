@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.300",
     "@hono/node-server": "^2.1.6",
     "@otto/connector-claude-code": "workspace:*",
     "@otto/connector-google": "workspace:*",

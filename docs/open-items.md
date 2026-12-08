@@ -88,3 +88,18 @@
 - run-core.sh Keychain 이름 · otto-claude-oauth-token·otto-soniox-api-key·otto-kakao-rest-key·otto-audd-api-token 을 읽어 CLAUDE_CODE_OAUTH_TOKEN·OTTO_SONIOX_API_KEY·OTTO_KAKAO_REST_KEY·OTTO_AUDD_API_TOKEN 으로 · 모모 run-core.sh 와 같은 넷(이름만 otto). config KEYCHAIN_NAMES 에 셋을 더함.
 - launchctl grep 규칙 · scripts/·apps/** 에서 `launchctl … bootstrap|bootout|load|unload|kickstart|enable|disable|submit|remove` 줄과 `"launchctl"` 문자열 인자를 찾고, 허용은 apps/relay/src/install.ts 안 「launchctl 허용 시작」~「launchctl 허용 끝」 주석 구간 하나 · 설명 글의 낱말은 걸리지 않고 execFile 꼴도 잡게. U07 이 그 주석 구간 안에 --load 분기를 둔다.
 - 공개 페이지 시행일 · 2026-12-08 로 씀 · OTTO 이름으로 처음 내는 날. 내용(쓰는 Google 데이터)은 모모와 같게 두고 U05 에서 범위가 바뀌면 고친다.
+
+## U04(2026-12-08)
+- 도구 레지스트리 모양 · `registerTools(묶음, 도구들, {guide})`, 도구 종류 read(바로)·direct(승인 없이 쓰기 — 기억처럼 OTTO 자신의 것)·write(승인 서비스 propose → 정책 ask 면 카드, auto 면 실행). 레지스트리는 agent 모듈 setup 이 만들어 `ctx.services.get("agent").tools` 로 내주고, 묶음 안내(guide)는 등록된 것만 시스템 지시에 들어간다 · 모모처럼 도구마다 승인 코드를 따로 쓰지 않고 쓰기 길을 하나로 묶었다. 없는 도구를 지시가 말하지 않게.
+- agent 모듈 자리 · 모듈 목록에서 base 바로 뒤. 런타임·소식 줄은 모든 setup 이 끝난 뒤(routes·background 에서) 처음 쓸 때 만든다 · 뒤 단위가 setup 에서 도구를 등록하고, 교대 해시·시스템 지시가 그 등록을 다 본 뒤에 정해지게.
+- 코치 지시 자리 · 시스템 지시에는 「코치 자리(브리핑·돌아보기·주 중반 점검)」 안내만 두고, 코치 지시 본문은 그 자리 턴(kind briefing·review·midweek)의 머리 `<coach>` 에 붙인다. `buildSystemPrompt({coach:true})` 는 코치 전용 세션용으로만 · 소식 줄 세션 하나에 보통 대화와 코치 턴이 섞여도 시스템 지시(캐시·교대 해시)가 바뀌지 않게.
+- 탭·화면 맥락 · 대화 보내기 몸통 `context: {tab(40자), screen?(120자)}` → 턴 머리 `<view>지금 보는 탭: … · 화면: …</view>`, 사용자 메시지 meta.view 에도 남김(꺾쇠·줄바꿈은 지움) · 웹(U19·U44)이 같은 칸을 쓰고, 미리 찾기(사실 회상)에서는 머리를 뗀다.
+- 부르는 이름 · 지시·기록 글의 사용자 이름은 「사용자」, 운영에서 바꾸려면 `OTTO_OWNER_NAME`(config.ownerName) · 커밋·시험 자료에 실제 이름을 넣지 않는다(CLAUDE.md).
+- 모모 자료 값 그대로 둔 것 · kv 열쇠(momo.thread·momo.working·momo.daily·momo.ccSent.fed·memory.*), 표 momo_shifts, 첨부 폴더 data/momo-uploads, 사실 said_by 의 사용자 값(표 DEFAULT 와 같은 값, 코드 상수 OWNER — 모델에는 「me」로 보임) · 모모 DB·data/ 를 그대로 이어받으므로(O-06).
+- 새로 쓰는 이름 · 이벤트 otto.report·otto.shift, 감사 로그 otto.<kind>.failed·otto.line.created·otto.working.edited·otto.shift.manual·otto.briefing.requested, 사실 created_by "otto"(모모 때 줄은 "momo" 로 남음), API /api/otto…(모모 /api/momo…) · push 서비스(U03)가 이미 otto.report 를 듣는다. 웹(U19)은 created_by momo·otto 둘 다 「OTTO」로 보이면 된다.
+- 나날로그 · POST /momo/nanalog·nanalog 정리 턴(쓰기 도구 막기)을 뺐다 · O-15.
+- 뒤 작업 타이머 · 모모 runtime 은 생성자에서 30초 타이머(유휴 세션 닫기·교대 판단)를 돌렸다. OTTO 는 runtime.tick() 으로 내고 agent 모듈 background 가 30초·정리 60초로 부른다 → OTTO_BACKGROUND=off 면 세션이 유휴로 닫히지 않고(열린 수 상한으로만 닫힘) 새벽 교대·쉴 때 정리가 없다 · 끔 서버에 타이머가 없게(U03 규칙).
+- 모델 등급 라우터 · agent/models.ts 의 일 → 등급 표(대화·작업 기억·정리·코치 = chat, 분류·실시간 = light, 긴 글 = heavy), 등급 → 이름은 OTTO_MODEL_* · 모모 main.ts 에서 쓰던 값 그대로 한 곳에 모음.
+- 세션 바로 보내기 글 상한 · api/otto.ts 에 MAX_SEND_CHARS 200,000(모모 shared relay MAX_PROMPT_CHARS 와 같은 값) 임시 상수 · U06 이 relay.ts 를 가져오면 그 상수로 바꾼다.
+- shared redact·report-summary · U06 몫이지만 turn-tools(도구 줄 가림)·runtime(보고 제목)이 써서 U04 에서 먼저 복사. redact.test 의 relay 규약 시험은 U06 이 relay.ts 와 함께 되살린다.
+- 시험 나누기 · 모모 momo-tab.test 는 전부 cc(hub·service·tools)·projects 의존이라 U09·U20 으로, failed-turn.test 의 「Briefing·Reporter 와 함께」 두 시험은 U30·U31 로. U04 는 그 대신 modules/agent.test.ts 에서 cc·briefing 을 가짜 포트로 주입해 /api/otto 의 켜짐·꺼짐을 시험한다.

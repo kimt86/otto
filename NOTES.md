@@ -30,6 +30,7 @@
 - [2026-12-08] 구현은 docs/migration.md §7 의 단위 55개를 표 순서대로(U30 이 U29 앞). 기본값으로 정한 선택은 docs/open-items.md 에 한 줄씩 — docs/migration.md
 - [2026-12-08] core main 은 모듈 등록 목록 + 뒤 작업 끔(OTTO_BACKGROUND=off)·OTTO_SECRETS=memory, 에이전트 도구는 주입식 레지스트리. launchctl 은 relay install --load 한 곳만, 에이전트는 실제 HOME 에서 install 안 함 — docs/migration.md §7 머리
 - [2026-12-08] core 틀(U03): 새 기능은 modules/<이름>.ts(OttoModule: setup→routes→attach→background) + modules/index.ts 한 줄. 모듈 사이 서비스는 ctx.services + ServiceMap 선언 병합. Access 끔은 OTTO_TEST_MODE=1 + 127.0.0.1 만, 바인드는 127.0.0.1 만 — apps/core/src/core.ts·core.test.ts
+- [2026-12-08] 비서(U04): 도구는 레지스트리(registerTools — read·direct·write, write 는 승인 서비스·정책을 거침)로만 붙이고 runtime.ts 는 cc·google·listen·projects·nanalog 를 import 하지 않는다(grep 시험). 코치 지시는 코치 자리 턴 머리 <coach>, 탭·화면은 <view> — apps/core/src/agent/runtime.ts·runtime.test.ts, modules/agent.ts
 
 ## 기준값
 - [2026-12-08] 모모 크기(grep 셈): 소스 core 37,209·web 53,020·relay 6,172·g2 4,055·shared 4,150·google 3,492·claude-code 481줄, CSS 25,680줄, 시험 core 1185·web 1183·relay 265·g2 185·shared 152·google 95·claude-code 33 — docs/migration.md §2 잰 방법
@@ -41,3 +42,5 @@
 - [2026-12-08] 함정: 모모 마이그레이션은 계획의 25가 아니라 26개였다(계획이 잘못 셈). 모모 db.ts 가 바뀌면 scripts/momo-schema-snapshot.mjs 가 개수 불일치로 멈춘다 — apps/core/src/db/db.test.ts
 - [2026-12-08] 함정: 모모는 .gitignore 의 secrets/ 가 apps/core/src/secrets/keychain.ts 를 git 에서 빼 먹었다. OTTO 는 /secrets/ 로 루트만 — .gitignore
 - [2026-12-08] 함정: scripts/·apps/** 에 launchctl 등록·로드 줄(또는 "launchctl" 인자)을 쓰면 repo-rules.test 가 실패한다. 허용은 apps/relay/src/install.ts 의 「launchctl 허용 시작~끝」 주석 구간 하나(U07) — apps/core/src/repo-rules.test.ts
+- [2026-12-08] 함정: agent 모듈의 런타임·소식 줄은 처음 쓸 때 만든다 — 다른 모듈 setup 에서 agent.core() 를 부르면 그 뒤 등록한 도구 안내가 교대 해시에 빠진다. setup 에서는 tools.registerTools 만 — apps/core/src/modules/agent.ts
+- [2026-12-08] 함정: 모모 자료 값(kv momo.*·momo_shifts·data/momo-uploads·said_by 사용자 값)은 이어받기 때문에 이름을 바꾸지 않는다. 새로 쓰는 이벤트·감사 로그만 otto.* — docs/open-items.md U04

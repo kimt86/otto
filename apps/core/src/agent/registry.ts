@@ -1,0 +1,164 @@
+// OTTO 비서 도구 레지스트리(U04). 모모 runtime 은 google·cc·listen·nanalog 도구 서버를 직접 import 했다.
+// OTTO 는 각 단위가 제 모듈 setup 에서 registerTools(묶음 이름, 도구들)로 넣고, runtime 은 이 레지스트리만 본다
+// (docs/migration.md §7 U04, docs/open-items.md 「에이전트 도구 묶음」).
+//
+// 도구 종류:
+//  - read:   조회. 바로 실행(승인 카드 없음).
+//  - direct: 쓰기지만 OTTO 자신의 것(기억 등)이라 승인 없이 바로. 감사 로그는 도구가 남긴다(모모 memory 도구와 같음).
+//  - write:  바깥에 닿는 쓰기. 도구를 불러도 바로 실행하지 않고 승인 서비스에 제안한다 → 정책(policy.yaml)이
+//            ask 면 승인 카드(pending), auto 면 실행까지(감사 로그). 에이전트는 결과를 기다리지 않는다(모모 D-05).
+// 도구 이름은 SDK 에서 mcp__<묶음>__<도구> 로 보인다. tool-gate 는 등록된 이름만 허용한다.
+import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
+import type { z } from "zod";
+import { ApprovalError, type ApprovalService } from "../approvals/service.ts";
+
+export type ToolKind = "read" | "direct" | "write";
+
+export interface ToolCtx {
+  /** 이 도구를 부른 대화 */
+  threadId: string;
+}
+
+export interface ToolResult {
+  [k: string]: unknown;
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+}
+
+type Shape = z.ZodRawShape;
+type Args<S extends Shape> = z.infer<z.ZodObject<S>>;
+
+interface ToolBase<S extends Shape> {
+  /** 묶음 안 도구 이름(영문 소문자·숫자·밑줄) */
+  name: string;
+  description: string;
+  input: S;
+}
+
+export interface RunTool<S extends Shape = Shape> extends ToolBase<S> {
+  kind: "read" | "direct";
+  run(args: Args<S>, ctx: ToolCtx): Promise<ToolResult>;
+}
+
+/** 승인 카드에 올릴 내용 */
+export interface ProposalText {
+  summary: string;
+  detail: string;
+  payload: unknown;
+}
+
+export interface WriteTool<S extends Shape = Shape> extends ToolBase<S> {
+  kind: "write";
+  /** 승인 서비스에 등록한 행동 ID(예: google.gmail_send). 등록·실행 함수는 그 단위가 approvals.register 로 넣는다 */
+  action: string;
+  /** 도구 입력 → 승인 카드 글. 입력이 틀리면 Error 를 던진다(도구 오류로 돌아감) */
+  propose(args: Args<S>, ctx: ToolCtx): ProposalText | Promise<ProposalText>;
+}
+
+export type OttoTool = RunTool<any> | WriteTool<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** 타입을 살려 도구 하나를 만든다(입력 모양에서 run·propose 의 args 타입을 끌어냄) */
+export function ottoTool<S extends Shape>(t: RunTool<S> | WriteTool<S>): OttoTool {
+  return t as OttoTool;
+}
+
+export const text = (t: string): ToolResult => ({ content: [{ type: "text", text: t }] });
+export const fail = (t: string): ToolResult => ({ content: [{ type: "text", text: t }], isError: true });
+
+const GROUP_RE = /^[a-z][a-z0-9_]{0,31}$/;
+const TOOL_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/** 내장 MCP 이름 머리 */
+export const MCP_PREFIX = "mcp__";
+
+export interface InvokeDeps {
+  approvals?: ApprovalService | undefined;
+}
+
+export class ToolRegistry {
+  private readonly groups = new Map<string, OttoTool[]>();
+  private readonly guideText = new Map<string, string>();
+
+  /**
+   * 도구 묶음 등록. 같은 묶음 이름을 두 번 넣거나 묶음 안 도구 이름이 겹치면 던진다.
+   * guide: 시스템 지시의 「도구 묶음」 칸에 들어갈 안내(이 묶음을 언제·어떻게 쓰나) — 등록된 묶음만 지시에 나온다.
+   */
+  registerTools(name: string, tools: OttoTool[], o: { guide?: string } = {}): void {
+    if (!GROUP_RE.test(name)) throw new Error(`도구 묶음 이름 형식이 잘못됨: ${name}`);
+    if (this.groups.has(name)) throw new Error(`도구 묶음 중복 등록: ${name}`);
+    const seen = new Set<string>();
+    for (const t of tools) {
+      if (!TOOL_RE.test(t.name)) throw new Error(`도구 이름 형식이 잘못됨: ${name}.${t.name}`);
+      if (seen.has(t.name)) throw new Error(`도구 이름 중복: ${name}.${t.name}`);
+      if (t.kind === "write" && !t.action) throw new Error(`쓰기 도구에 승인 행동 ID 가 없음: ${name}.${t.name}`);
+      seen.add(t.name);
+    }
+    this.groups.set(name, [...tools]);
+    if (o.guide?.trim()) this.guideText.set(name, o.guide.trim());
+  }
+
+  /** 시스템 지시에 넣을 묶음 안내(등록 순) */
+  guides(): { name: string; guide: string }[] {
+    return [...this.guideText].map(([name, guide]) => ({ name, guide }));
+  }
+
+  /** 등록된 묶음 이름들(등록 순) */
+  names(): string[] {
+    return [...this.groups.keys()];
+  }
+
+  tools(group: string): readonly OttoTool[] {
+    return this.groups.get(group) ?? [];
+  }
+
+  /** SDK 가 보는 이름(mcp__묶음__도구) → 도구. 없으면 null */
+  find(fullName: string): { group: string; tool: OttoTool } | null {
+    if (!fullName.startsWith(MCP_PREFIX)) return null;
+    const rest = fullName.slice(MCP_PREFIX.length);
+    const i = rest.indexOf("__");
+    if (i <= 0) return null;
+    const group = rest.slice(0, i);
+    const t = this.groups.get(group)?.find((x) => x.name === rest.slice(i + 2));
+    return t ? { group, tool: t } : null;
+  }
+
+  /** 도구 하나 부르기(SDK 서버 처리기와 시험이 같이 쓴다). write 는 승인 서비스를 거친다 */
+  async invoke(group: string, name: string, args: unknown, ctx: ToolCtx, deps: InvokeDeps = {}): Promise<ToolResult> {
+    const t = this.groups.get(group)?.find((x) => x.name === name);
+    if (!t) return fail(`등록되지 않은 도구: ${group}.${name}`);
+    try {
+      if (t.kind !== "write") return await t.run(args as never, ctx);
+      return await proposeWrite(t, args, ctx, deps.approvals);
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** 대화 하나에 줄 SDK 도구 서버들(묶음마다 하나). 등록이 없으면 {} */
+  servers(ctx: ToolCtx, deps: InvokeDeps = {}): Record<string, McpSdkServerConfigWithInstance> {
+    const out: Record<string, McpSdkServerConfigWithInstance> = {};
+    for (const [group, tools] of this.groups) {
+      out[group] = createSdkMcpServer({
+        name: group,
+        version: "0.1.0",
+        tools: tools.map((t) => tool(t.name, t.description, t.input, (args) => this.invoke(group, t.name, args, ctx, deps))),
+      });
+    }
+    return out;
+  }
+}
+
+/** 쓰기 도구: 승인 서비스에 제안(정책 ask → 카드, auto → 실행). 바로 실행하지 않는다 */
+async function proposeWrite(t: WriteTool, args: unknown, ctx: ToolCtx, approvals: ApprovalService | undefined): Promise<ToolResult> {
+  if (!approvals) return fail("승인 서비스가 없어 쓰기 도구를 쓸 수 없어요");
+  const p = await t.propose(args as never, ctx);
+  try {
+    const a = await approvals.propose({ source: "agent", threadId: ctx.threadId, action: t.action, summary: p.summary, detail: p.detail, payload: p.payload });
+    if (a.status === "pending") return text(`승인 요청을 올렸어요(아직 실행 안 됨): ${a.summary}`);
+    if (a.execStatus === "succeeded") return text(`자동 실행됨: ${a.execResult?.text ?? a.summary}`);
+    if (a.execStatus === "failed") return fail(`자동 실행했지만 실패: ${a.execResult?.text ?? ""}`.trim());
+    return text(`승인 상태: ${a.status}`);
+  } catch (e) {
+    if (e instanceof ApprovalError) return fail(e.message);
+    throw e;
+  }
+}
