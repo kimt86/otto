@@ -1,0 +1,77 @@
+# Claude Code 권한 요청 정책(모모 config/cc-policy.yaml 에서 복사 — U03). 사용자가 직접 고치는 파일이다.
+# 저장하면 core 를 다시 시작하지 않아도 다음 요청부터 반영된다.
+# 형식이 틀리면 직전의 올바른 정책을 계속 쓰고, 웹앱 설정 화면에 오류를 보여 준다.
+#
+# 판단 순서:
+#   1. always_ask 에 걸리면 → 승인 카드("주의" 표시). 자동 허용 목록보다 우선한다.
+#   2. Bash 명령에 ; & | < > ` $( 줄바꿈이 있으면 → 승인 카드 (여러 명령을 잇거나 리다이렉션하는 명령)
+#   3. auto_allow 에 맞으면 → 자동 허용 (카드 없이 감사 로그에만 남는다)
+#   4. 그 외 → 승인 카드
+# 어느 경우든 터미널의 대화상자는 그대로 뜨고, 웹과 터미널 중 먼저 답한 쪽이 적용된다.
+# 웹 결정을 기다리는 시간은 PermissionRequest hook timeout(relay 설치 때 30분)으로 정해진다.
+
+auto_allow:
+  # 읽기 전용 도구
+  tools: [Read, Glob, Grep, LS, NotebookRead]
+  # 명령의 앞부분(단어 단위). "git status" 는 "git status -s" 도 허용한다.
+  bash:
+    # 읽기 전용 명령
+    - ls
+    - pwd
+    - cat
+    - head
+    - tail
+    - wc
+    - file
+    - stat
+    - which
+    - du
+    - df
+    - grep
+    - rg
+    - find
+    - jq
+    - git status
+    - git diff
+    - git log
+    - git show
+    # 테스트 명령
+    - pnpm test
+    - pnpm -r test
+    - npm test
+    - npm run test
+    - yarn test
+    - npx vitest run
+    - pytest
+    - python -m pytest
+    - python3 -m pytest
+    - go test
+    - cargo test
+
+always_ask:
+  # 명령 전체에 대해 검사하는 정규식
+  bash_patterns:
+    - '\brm\s+(-\S+\s+)*-[a-zA-Z]*[rRf]'
+    - '\bgit\s+(push|clean|filter-branch|filter-repo)\b'
+    - '\bgit\s+reset\s+--hard\b'
+    - '\bsudo\b'
+    - '\bsu\s'
+    - '\bch(mod|own)\s+-R\b'
+    - '\b(dd|mkfs\S*|diskutil|launchctl|security|shutdown|reboot)\b'
+    - '\b(kill|killall|pkill)\b'
+    - '\b(ssh|scp)\b'
+    - '\b(npm|pnpm|yarn)\s+publish\b'
+    # find·git·rg 의 실행·삭제·파일 쓰기 옵션
+    - '\s-(exec|execdir|ok|okdir|delete|fprint\S*|fls)\b'
+    - '\s--(output|pre)\b'
+  # 도구 입력의 경로와 명령 전체에 대해 검사하는 정규식
+  paths:
+    - '(^|[\s/"''=])\.env(\.|\b|$)'
+    - '\.ssh/'
+    - '\.aws/'
+    - '\.gnupg'
+    - 'id_(rsa|ed25519|ecdsa)'
+    - '\.netrc'
+    - 'Keychains?/'
+    - '\.cloudflared/'
+

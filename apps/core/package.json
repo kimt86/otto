@@ -4,12 +4,22 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node --env-file-if-exists=../../.env src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
-    "@otto/shared": "workspace:*",
+    "@hono/node-server": "^2.1.6",
+    "@otto/connector-claude-code": "workspace:*",
     "@otto/connector-google": "workspace:*",
-    "@otto/connector-claude-code": "workspace:*"
+    "@otto/shared": "workspace:*",
+    "hono": "^4.13.16",
+    "jose": "^6.2.15",
+    "web-push": "^3.6.7",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/web-push": "^3.6.4"
   }
 }

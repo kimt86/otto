@@ -16,3 +16,6 @@ export interface ContextUsage {
   tokens?: number;
   window?: number;
 }
+
+// 세션 이름(U03 에서 먼저 당김 — push 알림이 씀. U06 은 이 파일을 그대로 둔다)
+export * from "./workspace.ts";

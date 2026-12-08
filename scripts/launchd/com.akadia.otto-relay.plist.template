@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- OTTO relay LaunchAgent 템플릿(모모 com.akadia.momo-relay 에서 복사 — U03). 파일만 둔다: 등록·로드는 바꿔치기 날 docs/cutover.md runbook 에서 사용자가 한다. run-relay.sh 는 U07 이 만든다.
+     __REPO__·__HOME__ 은 그때 실제 경로로 바꾼다. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.akadia.otto-relay</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>__REPO__/scripts/run-relay.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <!-- 로그인하면 시작, 죽으면 다시 띄움 (자동 로그인이 켜져 있어 재부팅 후에도 복구됨) -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/otto/relay.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/otto/relay.log</string>
+</dict>
+</plist>

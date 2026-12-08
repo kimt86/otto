@@ -1,0 +1,226 @@
+// core 서버 틀(U03): 바탕 서비스(DB·이벤트 버스·비밀 저장소·정책·승인·푸시)를 만들고, 모듈 등록 목록을 돌려 세 리스너에 경로를 붙인다.
+// 모모 main.ts(1,040줄)는 서비스 30여 개를 한 파일에서 만들었다. OTTO 는 뒤 단위가 제 모듈 파일을 만들고 modules/index.ts 목록에
+// 한 줄만 더한다(단위 사이 충돌을 줄임 — docs/migration.md §7 머리).
+//
+// 안전 스위치(docs/open-items.md 「뒤 작업 끔 스위치」):
+//  - OTTO_BACKGROUND=off: 어떤 모듈의 background 도 부르지 않는다(계정 자동 전환·영상 감시·스케줄러·whisper/qwen·소리 분류·opencode·Aside 등).
+//  - OTTO_SECRETS=memory: Keychain 구현을 만들지도 부르지도 않는다(메모리 비밀 저장소).
+//  - 바인드 주소는 127.0.0.1 만. Access 끔(OTTO_ACCESS=off)은 바인드 127.0.0.1 + 시험 모드(OTTO_TEST_MODE=1)일 때만.
+import { mkdirSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { serve, type ServerType } from "@hono/node-server";
+import type { Hono, MiddlewareHandler } from "hono";
+import type { JWTVerifyGetKey } from "jose";
+import type { SecretStore } from "@otto/connector-google";
+import { createMachineApp, createRelayApp, createWebApp } from "./apps.ts";
+import { ApprovalService } from "./approvals/service.ts";
+import { accessGuard, createAccessVerifier } from "./auth/access.ts";
+import { dbPath, loadConfig, type Config } from "./config.ts";
+import { openDb } from "./db/db.ts";
+import { Repo } from "./db/repo.ts";
+import { EventBus } from "./events/bus.ts";
+import { MemorySecrets } from "./memory-secrets.ts";
+import { PolicyFile } from "./policy/policy.ts";
+import { PushService, type Sender } from "./push/service.ts";
+import { KeychainSecrets } from "./secrets/keychain.ts";
+
+/**
+ * 모듈끼리 나누는 서비스 이름표. 각 단위가 제 모듈 파일에서 늘린다:
+ *   declare module "../core.ts" { interface ServiceMap { "google.approvals": GoogleApprovalPort } }
+ */
+export interface ServiceMap {}
+
+export class Services {
+  private readonly m = new Map<string, unknown>();
+  provide<K extends keyof ServiceMap>(name: K, value: ServiceMap[K]): void {
+    if (this.m.has(name as string)) throw new Error(`서비스 중복 등록: ${String(name)}`);
+    this.m.set(name as string, value);
+  }
+  get<K extends keyof ServiceMap>(name: K): ServiceMap[K] | undefined {
+    return this.m.get(name as string) as ServiceMap[K] | undefined;
+  }
+}
+
+/** 모듈이 받는 바탕 */
+export interface CoreCtx {
+  cfg: Config;
+  repo: Repo;
+  bus: EventBus;
+  secrets: SecretStore;
+  policy: PolicyFile;
+  approvals: ApprovalService;
+  push: PushService;
+  services: Services;
+  log: (m: string) => void;
+}
+
+export interface CoreServers {
+  web: Server;
+  machine: Server;
+  relay: Server;
+}
+
+/** 뒤 작업이 돌려주는 끄기 함수 */
+export type Stop = () => void | Promise<void>;
+
+/**
+ * 모듈 하나. 차례: setup(모두) → routes(모두) → 리스너 열기 → attach(모두) → background(OTTO_BACKGROUND 가 켜졌을 때만).
+ * setup 에서는 바깥(네트워크·하위 프로세스·타이머)을 건드리지 않는다 — 그런 일은 background 에 둔다.
+ */
+export interface OttoModule {
+  name: string;
+  /** 서비스 만들기·승인 행동 등록·ctx.services.provide. 바깥을 건드리지 않는다 */
+  setup?(ctx: CoreCtx): void | Promise<void>;
+  routes?: {
+    /** web 리스너 /api 아래(Access 뒤). 경로는 /api 를 뺀 것 */
+    web?(ctx: CoreCtx): Hono;
+    /** machine 리스너 / 아래(Access 없음 — 경로마다 토큰). /api/* 는 붙지 않는다 */
+    machine?(ctx: CoreCtx): Hono;
+    /** relay 리스너 / 아래(루프백 전용) */
+    relay?(ctx: CoreCtx): Hono;
+  };
+  /** 리스너가 열린 뒤 WebSocket upgrade 같은 것을 붙인다(뒤 작업 스위치와 상관없음) */
+  attach?(servers: CoreServers, ctx: CoreCtx): void;
+  /** 타이머·감시·하위 프로세스. OTTO_BACKGROUND=off 면 부르지 않는다 */
+  background?(ctx: CoreCtx): void | Stop | Promise<void | Stop>;
+  /** 끌 때 */
+  close?(): void | Promise<void>;
+}
+
+export interface CoreOptions {
+  env?: NodeJS.ProcessEnv;
+  modules?: OttoModule[];
+  /** Keychain 구현 만들기. OTTO_SECRETS=memory 면 부르지 않는다(시험이 가짜로 기록) */
+  keychain?: () => SecretStore;
+  /** Access 공개 열쇠(시험용). 없으면 Cloudflare 에서 받는다 */
+  accessKeys?: JWTVerifyGetKey;
+  /** 푸시 보내기(시험용) */
+  pushSender?: Sender;
+  log?: (m: string) => void;
+}
+
+export interface Core {
+  cfg: Config;
+  ctx: CoreCtx;
+  web: Hono;
+  machine: Hono;
+  relay: Hono;
+  modules: OttoModule[];
+}
+
+export interface RunningCore extends Core {
+  servers: CoreServers;
+  ports: { web: number; machine: number; relay: number };
+  stop(): Promise<void>;
+}
+
+export const LOOPBACK = "127.0.0.1";
+
+/** 시작 전 안전 검사. 어기면 던진다(core 가 뜨지 않음) */
+export function checkStartup(cfg: Config): void {
+  if (cfg.bindHost !== LOOPBACK) throw new Error(`바인드 주소는 ${LOOPBACK} 만 받는다(바깥 노출은 cloudflared 만): ${cfg.bindHost}`);
+  if (cfg.access.mode === "off" && !(cfg.bindHost === LOOPBACK && cfg.testMode)) {
+    throw new Error("OTTO_ACCESS=off 는 바인드 127.0.0.1 + 시험 모드(OTTO_TEST_MODE=1)에서만 받는다");
+  }
+}
+
+/** 비밀 저장소 고르기. memory 면 keychain 만들기를 부르지 않는다 */
+export function createSecrets(cfg: Pick<Config, "secrets">, keychain: () => SecretStore = () => new KeychainSecrets()): SecretStore {
+  return cfg.secrets === "memory" ? new MemorySecrets() : keychain();
+}
+
+const defaultLog = (m: string) => console.log(`[otto-core] ${new Date().toISOString()} ${m}`);
+
+/** 바탕 서비스와 세 앱(Hono)을 만든다. 리스너는 열지 않는다(시험은 app.request 로) */
+export async function buildCore(o: CoreOptions = {}): Promise<Core> {
+  const cfg = loadConfig(o.env ?? process.env);
+  checkStartup(cfg);
+  const log = o.log ?? defaultLog;
+  mkdirSync(cfg.dataDir, { recursive: true });
+  const repo = new Repo(openDb(dbPath(cfg)));
+  const bus = new EventBus(repo);
+  const secrets = createSecrets(cfg, o.keychain);
+  const policy = new PolicyFile(cfg.policyFile);
+  const approvals = new ApprovalService({ repo, bus, policy });
+  const push = new PushService({ repo, secrets, subject: cfg.publicWebUrl, ...(o.pushSender ? { send: o.pushSender } : {}) });
+  const ctx: CoreCtx = { cfg, repo, bus, secrets, policy, approvals, push, services: new Services(), log };
+  const modules = o.modules ?? [];
+  const names = new Set<string>();
+  for (const m of modules) {
+    if (names.has(m.name)) throw new Error(`모듈 이름 중복: ${m.name}`);
+    names.add(m.name);
+  }
+
+  for (const m of modules) await m.setup?.(ctx);
+  // 바탕 이어 하기: 실행 도중 끊긴 승인은 실패로, 만료된 것은 만료로(모모 main.ts 그대로)
+  push.attach(bus);
+  approvals.recover();
+  if (policy.current() && policy.error) log(`⚠ 정책 파일 오류 — 기본값 사용: ${policy.error}`);
+
+  let guard: MiddlewareHandler;
+  if (cfg.access.mode === "enforce") guard = accessGuard("enforce", createAccessVerifier(cfg.access, o.accessKeys));
+  else {
+    guard = accessGuard("off");
+    log("⚠ OTTO_ACCESS=off — 시험 전용(터널 경유 요청은 403)");
+  }
+
+  const web = createWebApp({
+    guard,
+    api: modules.flatMap((m) => (m.routes?.web ? [m.routes.web(ctx)] : [])),
+    webDistDir: cfg.webDistDir,
+    status: () => ({ pendingApprovals: repo.countPending(), background: cfg.background, modules: modules.map((m) => m.name) }),
+    allowedOrigins: [cfg.publicWebUrl],
+    allowLocalOrigins: cfg.access.mode === "off",
+  });
+  const machine = createMachineApp({ routes: modules.flatMap((m) => (m.routes?.machine ? [m.routes.machine(ctx)] : [])) });
+  const relay = createRelayApp({ routes: modules.flatMap((m) => (m.routes?.relay ? [m.routes.relay(ctx)] : [])) });
+  return { cfg, ctx, web, machine, relay, modules };
+}
+
+function listen(app: Hono, host: string, port: number): Promise<ServerType> {
+  return new Promise((resolve, reject) => {
+    const s = serve({ fetch: app.fetch, hostname: host, port }, () => resolve(s));
+    s.once("error", reject);
+  });
+}
+
+/** 바탕을 만들고 세 리스너를 127.0.0.1 에 연 뒤, 뒤 작업을 (켜졌으면) 시작한다 */
+export async function startCore(o: CoreOptions = {}): Promise<RunningCore> {
+  const core = await buildCore(o);
+  const { cfg, ctx } = core;
+  const opened: ServerType[] = [];
+  try {
+    for (const [app, port] of [[core.web, cfg.webPort], [core.machine, cfg.machinePort], [core.relay, cfg.relayPort]] as const) opened.push(await listen(app, cfg.bindHost, port));
+  } catch (e) {
+    for (const s of opened) s.close();
+    ctx.repo.db.close();
+    throw e;
+  }
+  const servers: CoreServers = { web: opened[0] as Server, machine: opened[1] as Server, relay: opened[2] as Server };
+  const portOf = (s: Server) => (s.address() as AddressInfo).port;
+  const ports = { web: portOf(servers.web), machine: portOf(servers.machine), relay: portOf(servers.relay) };
+  ctx.log(`web http://${cfg.bindHost}:${ports.web} · machine http://${cfg.bindHost}:${ports.machine} · relay http://${cfg.bindHost}:${ports.relay}`);
+
+  for (const m of core.modules) m.attach?.(servers, ctx);
+
+  const stops: Stop[] = [];
+  if (cfg.background) {
+    for (const m of core.modules) {
+      if (!m.background) continue;
+      const stop = await m.background(ctx);
+      if (stop) stops.push(stop);
+    }
+  } else ctx.log("OTTO_BACKGROUND=off — 뒤 작업(스케줄러·감시·하위 프로세스)을 켜지 않음");
+
+  let stopped = false;
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    for (const s of stops.reverse()) await s();
+    for (const m of [...core.modules].reverse()) await m.close?.();
+    await Promise.all(Object.values(servers).map((s) => new Promise<void>((r) => s.close(() => r()))));
+    ctx.repo.db.close();
+  };
+  return { ...core, servers, ports, stop };
+}

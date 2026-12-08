@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { openDb } from "../db/db.ts";
+import { Repo } from "../db/repo.ts";
+import { MemorySecrets } from "../memory-secrets.ts";
+import { PushService, type Sender } from "./service.ts";
+
+let repo: Repo;
+let sent: { endpoint: string; payload: unknown; subject: string }[];
+let fail: Record<string, number>;
+
+const sender: Sender = async (sub, payload, opts) => {
+  if (fail[sub.endpoint]) throw Object.assign(new Error("push 실패"), { statusCode: fail[sub.endpoint] });
+  sent.push({ endpoint: sub.endpoint, payload: JSON.parse(payload), subject: opts.vapidDetails!.subject });
+};
+
+beforeEach(() => {
+  repo = new Repo(openDb(":memory:"));
+  sent = [];
+  fail = {};
+});
+
+const svc = () => new PushService({ repo, secrets: new MemorySecrets(), subject: "https://otto.akadia.app", send: sender });
+const sub = (endpoint: string) => repo.upsertPushSubscription({ endpoint, p256dh: "p", auth: "a", label: endpoint });
+
+describe("웹 푸시", () => {
+  it("VAPID 키는 한 번 만들어 otto-webpush-vapid 에 저장하고 다시 쓴다", async () => {
+    const secrets = new MemorySecrets();
+    const a = new PushService({ repo, secrets, subject: "https://x", send: sender });
+    const k1 = await a.publicKey();
+    const b = new PushService({ repo, secrets, subject: "https://x", send: sender });
+    expect(await b.publicKey()).toBe(k1);
+    expect(JSON.parse((await secrets.get("otto-webpush-vapid"))!).publicKey).toBe(k1);
+  });
+
+  it("모든 기기에 보내고, 없어진 구독(410)은 지운다. subject 는 이메일이 아니라 웹앱 주소", async () => {
+    sub("https://push/a");
+    sub("https://push/gone");
+    sub("https://push/flaky");
+    fail = { "https://push/gone": 410, "https://push/flaky": 500 };
+    const r = await svc().notify({ title: "t", body: "b", url: "/", tag: "x" });
+    expect(r).toEqual({ sent: 1, failed: 2 });
+    expect(sent[0]).toMatchObject({ endpoint: "https://push/a", subject: "https://otto.akadia.app" });
+    expect(repo.listPushSubscriptions().map((s) => [s.endpoint, s.failures])).toEqual([
+      ["https://push/a", 0],
+      ["https://push/flaky", 1],
+    ]);
+  });
+
+  it("알림 대상: 새 승인 요청, (켰을 때만) 세션 완료", () => {
+    const p = svc();
+    const a = repo.createApproval({ source: "cc", threadId: null, action: "claude_code.permission", summary: "Claude Code 권한 · proj: Bash pnpm install", detail: "", payload: { danger: true }, ttlMs: 60_000, auto: false });
+    const ev = (type: string, data: unknown) => ({ id: 1, ts: "", type, data });
+    expect(p.messageFor(ev("approval.created", { approvalId: a.id, status: "pending" }))).toMatchObject({
+      title: "⚠ Claude Code 권한 요청",
+      body: "proj: Bash pnpm install",
+      url: "/#/approvals",
+    });
+    expect(p.messageFor(ev("approval.created", { approvalId: a.id, status: "auto_approved" }))).toBeNull();
+    const b = repo.createApproval({ source: "cc", threadId: null, action: "claude_code.permission", summary: "Claude Code 권한 · proj: Bash ls", detail: "", payload: { host: "mbp", sessionId: "s1" }, ttlMs: 60_000, auto: false });
+    expect(p.messageFor(ev("approval.created", { approvalId: b.id, status: "pending" }))).toMatchObject({ url: "/#/sessions/mbp/s1" });
+
+    repo.putCcSession({
+      host: "mbp", sessionId: "s1", pane: "w1:p1", tabId: null, title: "오토", cwd: "/p", state: "done", stateAt: "x",
+      lastPrompt: null, lastPromptAt: null, lastMessage: "테스트 49개 통과", lastMessageAt: "x", lastError: null,
+      viaHerdr: true, startedAt: "x", updatedAt: "x", endedAt: null,
+    });
+    const done = ev("cc.session_updated", { host: "mbp", sessionId: "s1", state: "done", prevState: "working" });
+    expect(p.messageFor(done)).toBeNull();
+    p.sessionDone = true;
+    expect(p.messageFor(done)).toMatchObject({ title: "Claude Code 완료 · p · 오토", body: "테스트 49개 통과", url: "/#/sessions/mbp/s1" });
+    expect(p.messageFor({ ...done, data: { host: "mbp", sessionId: "s1", state: "done", prevState: "done" } })).toBeNull();
+    // OTTO 알림은 소식 화면으로
+    expect(p.messageFor(ev("otto.report", { preview: "작업 #5 끝냈어요" }))).toMatchObject({ title: "OTTO", url: "/#/news" });
+    expect(p.messageFor(ev("otto.report", { preview: "조용히", push: false }))).toBeNull();
+    // 일반 승인 요청은 「OTTO 승인 요청」
+    const g = repo.createApproval({ source: "agent", threadId: null, action: "google.gmail_send", summary: "메일 보내기", detail: "", payload: {}, ttlMs: 60_000, auto: false });
+    expect(p.messageFor(ev("approval.created", { approvalId: g.id, status: "pending" }))).toMatchObject({ title: "OTTO 승인 요청", url: "/#/approvals" });
+    // G2 끊김은 설정의 G2 글라스 묶음으로
+    expect(p.messageFor(ev("g2.stream_lost", { reason: "silent", glasses: "connected" }))).toMatchObject({ tag: "g2-lost", url: "/#/g2/device" });
+  });
+});

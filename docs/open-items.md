@@ -72,3 +72,19 @@
 - 비밀 저장소 위치 · keychain.ts 의 계정 이름 `otto`, 메모리 구현은 memory-secrets.ts 한 곳(keychain.ts 안 중복 제거) · 중복 구현이 어긋나지 않게.
 - .gitignore · `secrets/` → `/secrets/`(루트만) · 모모는 apps/core/src/secrets/keychain.ts 가 git 에서 빠져 있었다(worktree 에 없음).
 - 고정본 만들기 · snapshot 스크립트는 모모 db.ts 를 import 하지 않고 소스에서 MIGRATIONS 배열만 잘라 실행 · 모모의 다른 코드를 돌리지 않으려고. 개수가 26이 아니면 멈춘다.
+
+## U03(2026-12-08)
+- 모듈 등록 모양 · `OttoModule { name, setup?, routes?: {web?, machine?, relay?}, attach?, background?, close? }`, 차례는 setup(모두) → routes → 리스너 → attach → background. 모듈끼리 나누는 서비스는 `ctx.services.provide/get` 이고 이름표 `ServiceMap` 은 각 모듈 파일이 `declare module` 로 늘린다 · 뒤 단위가 core.ts 를 고치지 않고 제 파일 + modules/index.ts 한 줄로 끝나게. setup 을 따로 두어 앞 모듈 routes 가 뒤 모듈 서비스(google 등)를 읽는다.
+- 시험 모드 · `OTTO_TEST_MODE=1` 을 새로 둠(Access 끔은 이것 + 바인드 127.0.0.1 일 때만). `OTTO_ACCESS` 는 `OTTO_ACCESS_MODE` 의 짧은 이름(둘 다 있으면 _MODE) · 작업 지시의 「OTTO_ACCESS=off」와 U01 config 의 이름을 둘 다 살림.
+- 바인드 주소 · `OTTO_BIND_HOST`(기본 127.0.0.1)를 두되 127.0.0.1 이 아니면 core 가 시작을 거절 · 바깥 노출은 cloudflared 만(모모 main.ts HOST 상수). 설정으로 열 수 있는 길을 막으려고.
+- 승인 만료 처리(1분 sweep) · 바탕 모듈의 background 로 둠 → OTTO_BACKGROUND=off 면 타이머 없음 · 끔 서버에 타이머가 하나도 없게. 승인·거절 직전에도 sweep 하므로 만료는 그대로 지켜진다.
+- api/approvals 의 Google · `GoogleApprovalPort { execute(action, payload), status? }` + `registerGoogleActions(approvals, port, decls)` · U05 는 GoogleConnector 를 이 입구에 맞추고 제 모듈 setup 에서 등록·`services.provide("google.approvals")` 만 하면 된다.
+- 웹 푸시 API(/api/push*) · 모모는 api/cc.ts 끝에 있었으나 api/push.ts 로 떼어 바탕 모듈에 둠 · 푸시는 승인·알림이 쓰는 바탕이라 cc(U09)를 기다리지 않게. U09 는 cc.ts 에서 이 부분을 빼고 옮긴다.
+- 푸시 알림 이벤트 이름 · 모모 `momo.report` → `otto.report`(제목 「OTTO」), 나날로그 카드 조용히(muteApproval)는 일반 훅으로만 · U30 알림 엔진이 otto.report 를 낸다.
+- VAPID 열쇠 이름 · `otto-webpush-vapid`(모모 momo.webpush-vapid) · Keychain 이름 한 꼴(otto-*). 모모 구독은 이어받지 않으므로(위 「웹 푸시 구독」) 열쇠도 새로 만든다.
+- machine /g2/app/*·/g2/probe · U03 apps.ts 에서 빼고 g2 모듈(U14b)의 machine routes 로 시험과 함께 옮김 · G2 기기 토큰(g2 서비스)이 그 단위에서 생긴다. machine 앱은 모듈이 /api/* 를 내도 404 로 먼저 막는다.
+- relay 리스너 · U03 은 /healthz 만 있는 Hono 앱을 relay 포트(127.0.0.1)에 열고, RelayHub WebSocket 은 U09 cc 모듈이 attach 로 upgrade 를 붙임 · 세 리스너 분리를 지금 시험하려고.
+- shared workspace.ts · U06 몫이지만 push 알림의 세션 이름(sessionDisplayName)에 필요해 U03 에서 먼저 복사(relay 규약 시험 부분은 U06 으로) · 잎 파일이라 그대로 두면 U06 과 겹치지 않는다.
+- run-core.sh Keychain 이름 · otto-claude-oauth-token·otto-soniox-api-key·otto-kakao-rest-key·otto-audd-api-token 을 읽어 CLAUDE_CODE_OAUTH_TOKEN·OTTO_SONIOX_API_KEY·OTTO_KAKAO_REST_KEY·OTTO_AUDD_API_TOKEN 으로 · 모모 run-core.sh 와 같은 넷(이름만 otto). config KEYCHAIN_NAMES 에 셋을 더함.
+- launchctl grep 규칙 · scripts/·apps/** 에서 `launchctl … bootstrap|bootout|load|unload|kickstart|enable|disable|submit|remove` 줄과 `"launchctl"` 문자열 인자를 찾고, 허용은 apps/relay/src/install.ts 안 「launchctl 허용 시작」~「launchctl 허용 끝」 주석 구간 하나 · 설명 글의 낱말은 걸리지 않고 execFile 꼴도 잡게. U07 이 그 주석 구간 안에 --load 분기를 둔다.
+- 공개 페이지 시행일 · 2026-12-08 로 씀 · OTTO 이름으로 처음 내는 날. 내용(쓰는 Google 데이터)은 모모와 같게 두고 U05 에서 범위가 바뀌면 고친다.

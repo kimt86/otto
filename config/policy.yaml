@@ -1,0 +1,15 @@
+# OTTO 승인 정책(모모 config/policy.yaml 에서 복사 — U03). 사용자가 직접 고치는 파일이다.
+# 저장하면 core 를 다시 시작하지 않아도 다음 행동부터 반영된다.
+# 형식이 틀리면 직전의 올바른 정책을 계속 쓰고, 웹앱 설정 화면에 오류를 보여 준다.
+#
+# 외부로 "쓰는" 행동은 기본이 승인 후 실행이다. auto_approve 에 적은 행동만 승인 없이 바로 실행된다.
+# 자동 실행도 감사 로그에는 남는다. 행동 ID 목록은 웹앱 설정 화면에서 볼 수 있다.
+
+auto_approve: []
+# 예:
+#   auto_approve:
+#     - google.tasks_create_task
+#     - google.tasks_complete_task
+
+# 이 시간 안에 승인·거절하지 않은 요청은 만료되어 실행되지 않는다.
+approval_ttl_hours: 24

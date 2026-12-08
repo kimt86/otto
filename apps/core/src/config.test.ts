@@ -51,6 +51,17 @@ describe("환경 변수", () => {
     expect(cfg.secrets).toBe("memory");
   });
 
+  test("안전 스위치: 바인드 127.0.0.1·뒤 작업 켬·시험 모드 끔이 기본, OTTO_BACKGROUND=off·OTTO_TEST_MODE=1·OTTO_ACCESS=off", () => {
+    const d = loadConfig({});
+    expect(d).toMatchObject({ bindHost: "127.0.0.1", background: true, testMode: false });
+    expect(d.access.mode).toBe("enforce");
+    const t = loadConfig({ OTTO_BACKGROUND: "off", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off" });
+    expect(t).toMatchObject({ background: false, testMode: true });
+    expect(t.access.mode).toBe("off");
+    expect(loadConfig({ OTTO_ACCESS: "off", OTTO_ACCESS_MODE: "enforce" }).access.mode).toBe("enforce");
+    expect(() => loadConfig({ OTTO_ACCESS: "of" })).toThrow();
+  });
+
   test("모모 변수(MOMO_*)는 읽지 않는다", () => {
     expect(loadConfig({ MOMO_WEB_PORT: "8780" }).webPort).toBe(8800);
   });

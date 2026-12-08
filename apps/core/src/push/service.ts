@@ -1,0 +1,171 @@
+// 웹 푸시 알림 (M3 #15). 아이폰 홈 화면 앱(iOS 16.4+)과 데스크톱 브라우저가 받는다.
+// VAPID 키는 Keychain(otto-webpush-vapid — config KEYCHAIN_NAMES.webpushVapid). 알림 내용은 기기 키로 암호화되어 푸시 서비스(Apple 등)를 거친다.
+// 언제 보내나: 승인 요청이 새로 생김(OTTO 쓰기 행동·Claude Code 권한), OTTO 의 알림(otto.report — U30 알림 엔진이 낸다), 선택 시 Claude Code 세션 완료.
+// 모모 push/service.ts 에서 복사(U03). 나날로그 하루 정리 카드 조용히(muteApproval)는 나날로그를 옮기지 않아(O-15) 일반 훅으로만 남겼다.
+import type { SecretStore } from "@otto/connector-google";
+import { sessionDisplayName } from "@otto/shared";
+import { KEYCHAIN_NAMES } from "../config.ts";
+import webpush from "web-push";
+import type { Approval, Repo, StoredEvent } from "../db/repo.ts";
+import type { EventBus } from "../events/bus.ts";
+
+const SECRET_VAPID = KEYCHAIN_NAMES.webpushVapid;
+const KV_SESSION_DONE = "push.session_done";
+
+export interface PushMessage {
+  title: string;
+  body: string;
+  /** 알림을 누르면 열 주소(웹앱 안 경로) */
+  url: string;
+  /** 같은 tag 의 알림은 새 것으로 바뀐다 */
+  tag: string;
+}
+
+export type Sender = (sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string, opts: webpush.RequestOptions) => Promise<unknown>;
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+const sessionUrl = (host: string, sessionId: string) => `/#/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
+
+export class PushService {
+  private readonly repo: Repo;
+  private readonly secrets: SecretStore;
+  private readonly subject: string;
+  private readonly send: Sender;
+  private keys: Promise<{ publicKey: string; privateKey: string }> | undefined;
+  /** 세션의 herdr 워크스페이스 이름(CcService.workspaceOf — 메모리에만 있음). 없으면 폴더 이름으로 */
+  private readonly workspaceOf: (host: string, sessionId: string) => string | null;
+  /** 이 승인 카드는 알리지 않는다(부른 쪽이 정함 — 기본은 모두 알림) */
+  private readonly muteApproval: (a: Approval) => boolean;
+
+  constructor(deps: {
+    repo: Repo;
+    secrets: SecretStore;
+    subject: string;
+    send?: Sender;
+    workspaceOf?: (host: string, sessionId: string) => string | null;
+    muteApproval?: (a: Approval) => boolean;
+  }) {
+    this.repo = deps.repo;
+    this.muteApproval = deps.muteApproval ?? (() => false);
+    this.workspaceOf = deps.workspaceOf ?? (() => null);
+    this.secrets = deps.secrets;
+    // VAPID subject 는 푸시 서비스 운영자가 연락할 곳. 이메일 대신 웹앱 주소를 쓴다.
+    this.subject = deps.subject;
+    this.send = deps.send ?? ((sub, payload, opts) => webpush.sendNotification(sub, payload, opts));
+  }
+
+  /** 처음 부를 때 키가 없으면 만들어 Keychain 에 둔다 */
+  vapid(): Promise<{ publicKey: string; privateKey: string }> {
+    this.keys ??= (async () => {
+      const raw = await this.secrets.get(SECRET_VAPID);
+      if (raw) return JSON.parse(raw) as { publicKey: string; privateKey: string };
+      const k = webpush.generateVAPIDKeys();
+      await this.secrets.set(SECRET_VAPID, JSON.stringify(k));
+      return k;
+    })();
+    this.keys.catch(() => (this.keys = undefined));
+    return this.keys;
+  }
+
+  async publicKey(): Promise<string> {
+    return (await this.vapid()).publicKey;
+  }
+
+  get sessionDone(): boolean {
+    return this.repo.getKv(KV_SESSION_DONE) === "1";
+  }
+
+  set sessionDone(on: boolean) {
+    this.repo.setKv(KV_SESSION_DONE, on ? "1" : "0");
+  }
+
+  /** 모든 기기에 보낸다. 없어진 구독(404·410)은 지운다. */
+  async notify(m: PushMessage): Promise<{ sent: number; failed: number }> {
+    const subs = this.repo.listPushSubscriptions();
+    if (!subs.length) return { sent: 0, failed: 0 };
+    const k = await this.vapid();
+    const payload = JSON.stringify(m);
+    let sent = 0;
+    let failed = 0;
+    await Promise.all(
+      subs.map(async (s) => {
+        try {
+          await this.send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
+            vapidDetails: { subject: this.subject, publicKey: k.publicKey, privateKey: k.privateKey },
+            TTL: 3600,
+            urgency: "high",
+            timeout: 15_000,
+          });
+          this.repo.markPush(s.endpoint, true);
+          sent++;
+        } catch (e) {
+          failed++;
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) {
+            this.repo.deletePushSubscription(s.endpoint);
+            this.repo.audit("core", "push.subscription_removed", s.label || "기기", { status });
+          } else {
+            this.repo.markPush(s.endpoint, false);
+            console.warn(`[otto-core] 푸시 실패 (${s.label}): ${status ?? ""} ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+      }),
+    );
+    return { sent, failed };
+  }
+
+  /** 이벤트 → 알림 */
+  attach(bus: EventBus): () => void {
+    return bus.subscribe((e) => {
+      const m = this.messageFor(e);
+      if (m) void this.notify(m).catch((err: unknown) => console.warn(`[otto-core] 푸시 실패: ${err instanceof Error ? err.message : String(err)}`));
+    });
+  }
+
+  messageFor(e: StoredEvent): PushMessage | null {
+    const d = (e.data ?? {}) as Record<string, unknown>;
+    if (e.type === "approval.created" && d.status === "pending" && typeof d.approvalId === "string") {
+      const a = this.repo.getApproval(d.approvalId);
+      if (!a || this.muteApproval(a)) return null;
+      if (a.source === "cc" && a.action === "claude_code.trust") {
+        // 새 세션 폴더 신뢰 질문(cc/service.ts ACTION_TRUST): 사용자만 답한다 — 승인함으로
+        const p = a.payload as { cwd?: string; risky?: boolean };
+        return { title: `${p.risky ? "⚠ " : ""}Claude Code 신뢰 질문`, body: cut(`이 폴더를 신뢰할까요? ${p.cwd ?? ""}`, 180), url: "/#/cc/approvals", tag: a.id };
+      }
+      if (a.source === "cc") {
+        const p = a.payload as { danger?: boolean; questions?: unknown[]; host?: string; sessionId?: string };
+        // 권한 요청·질문 모두 그 세션 화면에서 바로 답하게(세션을 모르면 승인 목록)
+        const url = p.host && p.sessionId ? sessionUrl(p.host, p.sessionId) : "/#/approvals";
+        if (p.questions) return { title: "Claude Code 질문", body: cut(a.summary.replace(/^Claude Code 질문 · /, ""), 180), url, tag: a.id };
+        return { title: `${p.danger ? "⚠ " : ""}Claude Code 권한 요청`, body: cut(a.summary.replace(/^Claude Code 권한 · /, ""), 180), url, tag: a.id };
+      }
+      return { title: "OTTO 승인 요청", body: cut(a.summary, 180), url: a.threadId ? `/#/t/${a.threadId}` : "/#/approvals", tag: a.id };
+    }
+    // OTTO 가 먼저 한 알림(U30 알림 엔진) — 알림은 소식에서 읽는다
+    // push:false 인 알림은 푸시하지 않는다(오늘 띠에만)
+    if (e.type === "otto.report" && d.push === false) return null;
+    if (e.type === "otto.report" && typeof d.preview === "string") return { title: "OTTO", body: cut(d.preview, 180), url: "/#/news", tag: "otto-report" };
+    if (e.type === "g2.stream_lost") {
+      // OTTO 연결은 살아 있는데 글라스 소리만 안 오는 경우(글라스↔폰이 끊김 등)와 OTTO 연결 자체가 끊긴 경우를 나눠 안내
+      const body =
+        d.reason !== "silent"
+          ? "2분 넘게 OTTO 와 연결이 끊겼습니다. 폰에서 Even 앱의 OTTO 를 다시 열어 주세요."
+          : d.glasses === "disconnected" || d.glasses === "connectionFailed"
+            ? "글라스가 폰과 끊겨 2분 넘게 소리가 안 들어옵니다. 글라스를 다시 연결해 주세요(다시 붙으면 OTTO 가 자동으로 다시 켭니다)."
+            : "OTTO 는 연결돼 있는데 2분 넘게 글라스 소리가 안 들어옵니다. 글라스에서 OTTO 앱을 다시 열어 주세요.";
+      return { title: "G2 녹음이 끊겼습니다", body, url: "/#/g2/device", tag: "g2-lost" };
+    }
+    if (e.type === "cc.session_updated" && d.state === "done" && d.prevState !== "done" && this.sessionDone) {
+      const s = this.repo.getCcSession(String(d.host), String(d.sessionId));
+      if (!s) return null;
+      return {
+        title: `Claude Code 완료 · ${sessionDisplayName({ ...s, workspace: this.workspaceOf(s.host, s.sessionId) })}`,
+        body: cut((s.lastMessage ?? "").replace(/\s+/g, " "), 180) || "턴을 마쳤습니다",
+        url: sessionUrl(s.host, s.sessionId),
+        tag: `cc-${s.sessionId}`,
+      };
+    }
+    return null;
+  }
+}

@@ -22,6 +22,12 @@ export const KEYCHAIN_NAMES = {
   opencodeServer: `${KEYCHAIN_PREFIX}opencode-server`,
   openrouter: `${KEYCHAIN_PREFIX}openrouter`,
   sonioxApiKey: `${KEYCHAIN_PREFIX}soniox-api-key`,
+  /** 머문 곳 이름(Kakao Local REST) — run-core.sh 가 env 로 넘김(U14 가 씀) */
+  kakaoRestKey: `${KEYCHAIN_PREFIX}kakao-rest-key`,
+  /** 음악 찾기(AudD) — run-core.sh 가 env 로 넘김(U14 가 씀) */
+  auddApiToken: `${KEYCHAIN_PREFIX}audd-api-token`,
+  /** 웹 푸시 VAPID 열쇠 쌍(JSON). core 가 처음 켤 때 만들어 넣는다 */
+  webpushVapid: `${KEYCHAIN_PREFIX}webpush-vapid`,
 } as const;
 
 // 임시 상수 — U09 에서 cc/opencode-handoff 의 DEFAULT_MODEL 로 옮김(config 가 그쪽을 import 한다).
@@ -50,6 +56,12 @@ function retentionConfig(env: NodeJS.ProcessEnv): RetentionConfig {
 }
 
 export interface Config {
+  /** 리스너 바인드 주소. 127.0.0.1 만 받는다(바깥 노출은 cloudflared 만 — core 시작이 다른 값을 거절) */
+  bindHost: string;
+  /** 시험 모드(OTTO_TEST_MODE=1). Access 끔은 이때만 받는다 */
+  testMode: boolean;
+  /** 뒤 작업 스위치(OTTO_BACKGROUND=off 면 false — 모든 모듈의 background 를 부르지 않는다) */
+  background: boolean;
   webPort: number;
   machinePort: number;
   /** relay 전용 리스너. 터널에 연결하지 않는다(같은 맥의 relay 만 붙음). */
@@ -104,9 +116,13 @@ export interface Config {
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const mode = env.OTTO_ACCESS_MODE ?? "enforce";
+  // OTTO_ACCESS 는 짧은 이름(같은 뜻). 둘 다 있으면 OTTO_ACCESS_MODE 가 먼저
+  const mode = env.OTTO_ACCESS_MODE ?? env.OTTO_ACCESS ?? "enforce";
   if (mode !== "enforce" && mode !== "off") throw new Error(`OTTO_ACCESS_MODE 값이 잘못됨: ${mode}`);
   return {
+    bindHost: env.OTTO_BIND_HOST || "127.0.0.1",
+    testMode: /^(1|true|on|yes)$/i.test(env.OTTO_TEST_MODE?.trim() ?? ""),
+    background: !/^(0|false|off|no)$/i.test(env.OTTO_BACKGROUND?.trim() ?? ""),
     webPort: Number(env.OTTO_WEB_PORT ?? 8800),
     machinePort: Number(env.OTTO_MACHINE_PORT ?? 8801),
     relayPort: Number(env.OTTO_RELAY_PORT ?? 8802),
