@@ -1,4 +1,4 @@
-// 세션 폴더의 git 브랜치(계약 1). git 을 띄우지 않고 .git/HEAD 를 읽는다 — herdr 소식마다 불리므로 가볍게, 잠깐 기억해 둔다.
+// 세션 폴더의 git 브랜치(계약 1)와 저장소 맨 위 폴더(F2-4). git 을 띄우지 않고 .git/HEAD 를 읽는다 — herdr 소식마다 불리므로 가볍게, 잠깐 기억해 둔다.
 //   <폴더 또는 위 폴더>/.git 이 폴더면 그 안의 HEAD, 파일이면(worktree·submodule) "gitdir: <경로>" 가 가리키는 곳의 HEAD.
 //   HEAD 가 "ref: refs/heads/<브랜치>" 면 그 브랜치, 아니면(분리된 HEAD 등) 없음.
 import { readFileSync, statSync } from "node:fs";
@@ -37,6 +37,51 @@ export function readBranch(cwd: string): string | undefined {
     dir = up;
   }
   return undefined;
+}
+
+/**
+ * cwd(절대 경로)의 git 저장소 맨 위 폴더(F2-4 — core 가 프로젝트를 이 폴더로 묶는다). git 을 띄우지 않고 브랜치 읽기와 같은 길로 .git 을 찾는다.
+ *   .git 이 폴더면 그 폴더. 파일이면(worktree·submodule) "gitdir: <경로>" 를 읽어, 그 gitdir 에 commondir 가 있고(worktree)
+ *   그것이 가리키는 곳이 「<본 저장소>/.git」 이면 본 저장소 폴더 — 저장소 밖에 둔 worktree 도 같은 프로젝트로. 아니면(submodule·bare 저장소의
+ *   worktree) .git 파일이 있는 폴더. gitdir 줄이 없는 .git 파일·저장소 아님·상대 경로면 undefined.
+ */
+export function readRepoRoot(cwd: string): string | undefined {
+  if (!path.isAbsolute(cwd)) return undefined;
+  let dir = path.resolve(cwd);
+  for (let i = 0; i < MAX_UP; i++) {
+    const dotGit = path.join(dir, ".git");
+    let st;
+    try {
+      st = statSync(dotGit);
+    } catch {
+      st = null; // 이 폴더엔 .git 이 없다 → 위로
+    }
+    if (st?.isDirectory()) return dir;
+    if (st?.isFile()) return worktreeMain(dir, dotGit);
+    const up = path.dirname(dir);
+    if (up === dir) return undefined;
+    dir = up;
+  }
+  return undefined;
+}
+
+/** .git 파일이 있는 폴더 → 본 저장소 폴더(worktree) 또는 그 폴더 그대로. gitdir 을 못 읽으면 undefined */
+function worktreeMain(dir: string, dotGit: string): string | undefined {
+  let gitDir: string;
+  try {
+    const m = readFileSync(dotGit, "utf8").match(/^gitdir:\s*(.+)$/m);
+    if (!m) return undefined;
+    gitDir = path.resolve(dir, m[1]!.trim());
+  } catch {
+    return undefined;
+  }
+  try {
+    const common = path.resolve(gitDir, readFileSync(path.join(gitDir, "commondir"), "utf8").trim());
+    if (path.basename(common) === ".git" && statSync(common).isDirectory()) return path.dirname(common);
+  } catch {
+    // commondir 없음(submodule 등) → 이 폴더가 맨 위
+  }
+  return dir;
 }
 
 /** 폴더별로 10초 기억(브랜치를 바꾸면 늦어도 10초 뒤 다음 소식에 반영) */

@@ -31,6 +31,7 @@
 //   - relay → core 새 기능은 relay 가 hello caps 로 알리고, core 는 그 caps 가 있을 때만 새 명령·새 필드를 보낸다.
 //   - core → relay 새 기능(서브 에이전트 hook 이벤트를 받을 수 있음 등)은 core 가 welcome caps 로 알린다. 옛 core 는 caps 가 없다.
 //   - 선택 필드(branch 등)는 옛 쪽이 버려도 그 기능만 빠질 뿐이라 caps 없이 보낸다.
+//   - repoRoot(F2-4)는 relay 가 hello caps cc.repoRoot 로 알리고, core 는 그 caps 가 없는 relay 의 repoRoot 를 떼고 받는다.
 import { z } from "zod";
 import { AGENT_ID_RE, LIVE_SUBAGENTS_MAX, LiveState } from "./cc-live.ts";
 import { CMD_DESC_MAX, CMD_HINT_MAX, CMD_NAME_MAX, CMD_NAME_RE, MAX_CMD_ITEMS, type CmdItem } from "./cc-commands.ts";
@@ -84,6 +85,9 @@ export function cleanHerdrTitle(t: string): string {
   return t.replace(/^[^\p{L}\p{N}\s]{1,2}\s+/u, "").trim();
 }
 
+/** git 저장소 맨 위 폴더(절대 경로) */
+export const RepoRoot = z.string().startsWith("/").max(1000);
+
 /** herdr pane 하나의 상태(필요한 것만). title 은 cleanHerdrTitle 을 거친 값. */
 export const HerdrPane = z.object({
   pane: z.string(),
@@ -101,6 +105,11 @@ export const HerdrPane = z.object({
    * 선택 필드라 caps 없이 보낸다(옛 core 는 버리고 폴더 이름을 쓴다). 100자 넘으면 relay 가 자른다.
    */
   workspace: z.string().max(100).optional(),
+  /**
+   * cwd 의 git 저장소 맨 위 폴더(F2-4, relay 가 .git 을 찾아 위로 올라가며 읽음 — git 명령 없이). worktree(.git 파일)면 본 저장소의 맨 위 폴더.
+   * 저장소가 아니면 없다. relay 가 hello caps 에 cc.repoRoot 를 알린 때만 core 가 쓴다(옛 core 는 버린다 — 프로젝트가 cwd 로 묶이던 그대로).
+   */
+  repoRoot: RepoRoot.optional(),
 });
 export type HerdrPane = z.infer<typeof HerdrPane>;
 
@@ -144,6 +153,8 @@ export const HookEvent = z.object({
   name: z.string().max(200).optional(),
   /** cwd 의 git 브랜치(relay 가 읽어 붙임). 옛 core 는 버린다. */
   branch: z.string().max(200).optional(),
+  /** cwd 의 git 저장소 맨 위 폴더(HerdrPane.repoRoot 와 같은 뜻 — relay caps cc.repoRoot 일 때만 core 가 쓴다) */
+  repoRoot: RepoRoot.optional(),
   /** SubagentStart·SubagentStop: 서브 에이전트 ID·종류(agent_type), 설명(relay 가 subagents/agent-<id>.meta.json 에서 읽음) */
   agentId: z.string().max(100).optional(),
   agentType: z.string().max(100).optional(),
@@ -247,6 +258,11 @@ export const CAP_EFFORT = "cc.effort";
 export const CAP_RESTART = "cc.restart";
 /** 코드 세션 권한 모드 바꾸기(mode.set → mode.result)를 아는 relay(2026-11-10, cc-mode.ts). core 는 이 caps 가 있을 때만 mode.set 을 보낸다 */
 export const CAP_MODE = "cc.mode";
+/**
+ * 세션 소식(herdr pane·hook 이벤트)에 repoRoot(git 저장소 맨 위 폴더)를 싣는 relay(F2-4). core 는 이 caps 를 알린 relay 의 repoRoot 만 쓰고
+ * (아니면 칸을 떼고 받는다), 프로젝트를 cwd 대신 그 폴더로 묶는다 — 아래 폴더 세션이 먼저 보여도 프로젝트가 갈리지 않게.
+ */
+export const CAP_REPO_ROOT = "cc.repoRoot";
 /** core 가 welcome 으로 알리는 것: SubagentStart·SubagentStop 이벤트를 받을 수 있음 */
 export const CORE_CAP_SUBAGENT_HOOKS = "hooks.subagent";
 /**
@@ -343,7 +359,7 @@ const trustAskSame: Same<z.infer<typeof TrustAskSchema>, TrustAsk> = true;
 void trustSpotSame;
 void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
 export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS];
 export const PDF_MIME = "application/pdf";

@@ -23,7 +23,7 @@ import { SessionStarter, startReply, trustReply } from "./new-session.ts";
 import { ExitError, SessionCloser } from "./close-session.ts";
 import { nodePtySpawn, ShellHost } from "./shell.ts";
 import { readTranscript, SessionNames, TranscriptFinder } from "./transcript.ts";
-import { BranchCache } from "./git-branch.ts";
+import { BranchCache, readRepoRoot } from "./git-branch.ts";
 import { readStatusDoc } from "./status-doc.ts";
 import { readLive } from "./live.ts";
 import { readRunningShells } from "./shell-tasks.ts";
@@ -97,6 +97,8 @@ const names = new SessionNames();
 const tabNames = new TabNames(herdr, log);
 // 세션 폴더의 git 브랜치(계약 1) — herdr 소식·hook 이벤트에 붙인다(옛 core 는 이 필드를 버린다)
 const branches = new BranchCache();
+// 세션 폴더의 git 저장소 맨 위 폴더(F2-4, hello caps cc.repoRoot) — 같은 자리에 붙인다(core 가 프로젝트를 이 폴더로 묶음)
+const repoRoots = new BranchCache(readRepoRoot);
 let hookQueue: Promise<void> = Promise.resolve();
 let workspaceTimer: NodeJS.Timeout | undefined;
 const latest = new Map<string, HerdrPane>();
@@ -106,8 +108,9 @@ function withName(p: HerdrPane): HerdrPane {
   const f = nameFile(p);
   const name = f ? names.cached(f) : undefined;
   const branch = branches.get(p.cwd);
+  const repoRoot = repoRoots.get(p.cwd);
   if (name) void tabNames.sync(p.tabId, name);
-  return { ...p, ...(name ? { name } : {}), ...(branch ? { branch } : {}) };
+  return { ...p, ...(name ? { name } : {}), ...(branch ? { branch } : {}), ...(repoRoot ? { repoRoot } : {}) };
 }
 
 function watchName(p: HerdrPane): void {
@@ -150,7 +153,8 @@ const hooks = new HookServer(
         const f = transcripts.find(ev.sessionId);
         const name = f ? await names.refresh(f).catch(() => names.cached(f)) : undefined;
         const branch = branches.get(ev.cwd);
-        const full = await withAgentMeta({ ...ev, ...(name ? { name } : {}), ...(branch ? { branch } : {}) }, f);
+        const repoRoot = repoRoots.get(ev.cwd);
+        const full = await withAgentMeta({ ...ev, ...(name ? { name } : {}), ...(branch ? { branch } : {}), ...(repoRoot ? { repoRoot } : {}) }, f);
         const e = buffer.append(at, full);
         // 옛 core 가 모르는 이벤트(서브 에이전트)는 보내지 않는다(버퍼에 남았다가 뒤 이벤트 ack 로 지워짐)
         if (link.accepts(e.ev)) send({ t: "event", seq: e.seq, at: e.at, ev: e.ev });
