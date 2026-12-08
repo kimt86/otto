@@ -10,7 +10,10 @@
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --workspace-concurrency=1 --if-present test",
-    "check-secrets": "node scripts/check-secrets.mjs"
+    "check-secrets": "node scripts/check-secrets.mjs",
+    "relay:install": "node apps/relay/src/install.ts install",
+    "relay:hooks": "node apps/relay/src/install.ts hooks",
+    "relay:uninstall": "node apps/relay/src/install.ts uninstall"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

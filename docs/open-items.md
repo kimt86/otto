@@ -123,3 +123,15 @@
 - api/otto.ts MAX_SEND_CHARS · U04 의 임시 상수를 shared MAX_PROMPT_CHARS 로 바꿈.
 - 시험 자료 이름 가리기(고침) · fixtures 의 실제 사용자 이름 「사용자」→「길동」(한글 2자, 같은 폭), 사업장 프로젝트 이름 sample-math→sample-webapp, 사람 이름이 든 기계 이름 seopung-wol-ui-MacBookPro→example-user-s-MacBookPro(모두 같은 길이로 칸 폭 유지), 시험 이름·주석의 「사용자」은 「사용자」로 · 공통 규칙(시험 자료에 실제 이름 금지), U04 고침(da13693)과 같은 기준.
 - cc-docs.test 의 「사용자 결정이 필요한 것」·「결정 — 사용자」 · 그대로 둠 · cc-docs.ts SECTION_NAMES.userDecision 이 이미 쌓인 사용자 문서(CURRENT.md 등)의 제목을 읽는 실제 동작과 묶인 기대값이라, 바꾸면 그 동작을 시험하지 못한다(제목 이름을 OTTO 식으로 바꿀 때 함께 고친다).
+
+## U07(2026-12-08)
+- install 명령 모양 · `relay:install <호스트> [--home DIR] [--load]`·`relay:hooks [--home DIR]`·`relay:uninstall [--home DIR] [--load]`, 대상 HOME 은 --home > OTTO_INSTALL_HOME > 실제 HOME, relay 폴더는 OTTO_RELAY_DIR > <HOME>/.otto-relay · 기본은 파일(config·settings.json·plist·로그 폴더)과 Keychain 만, uninstall 도 --load 일 때만 서비스를 내린다(같은 한 곳의 허용 구간을 쓰려고 옵션 이름을 하나로).
+- install 의 토큰 확인·Keychain · 모모처럼 core 에 토큰을 물어본 뒤(ws://127.0.0.1:8802/relay) Keychain `otto-relay-token`(계정 otto)에 security -i 표준입력으로 넣음. 바깥 명령(security·plutil·launchd)과 파일 쓰기는 주입식 · 시험이 가짜 실행기·임시 HOME 으로만 돌게.
+- 바꿔치기 순서(runbook U49 에 넣을 것) · **모모 relay 를 먼저 해제(pnpm relay:uninstall, 모모 저장소)한 뒤** OTTO `relay:install <호스트> --load` · 둘 다 걸려 있으면 권한 요청 hook 을 두 relay 가 같이 붙잡고, OTTO 가 모모 상태줄 중계를 「원래 설정」으로 보관한 채 모모를 해제하면 상태줄이 비게 된다(모모 중계 스크립트가 지워짐). 같이 걸린 경우를 위해 OTTO 는 모모 중계를 이어 부르기는 한다(install.test).
+- 사용자 저장소 안 `.momo/memos`·`.momo-worktrees` · 그대로 쓰고 `.otto` 를 함께 읽지도 않음(U06 이 U07 로 넘긴 것) · 이미 쌓인 메모·작업 폴더를 옮기기 없이 이어 쓰고, 두 이름을 같이 읽으면 같은 메모가 두 번 보일 수 있어서. 바꾸려면 옮기기 스크립트와 함께.
+- 셸 환경 · `OTTO_*`·`MOMO_*`·토큰류를 모두 빼고 `OTTO_WEB_SHELL=1` 을 붙임(모모 MOMO_WEB_SHELL) · 두 이름의 relay 토큰이 셸로 새지 않게.
+- 사용자에게 보이는 글 · 권한 거절 기본 글 「OTTO 웹에서 거절함」, 신뢰 질문 안내 「OTTO 승인함의 신뢰 카드」, settings.json 백업 `*.otto-backup-<시각>`, 상태줄 중계 스크립트 머리 「OTTO(otto-relay)」, herdr 요청 id `otto-relay:<n>`.
+- 상태줄 중계 명령 · 기본 폴더면 `bash ~/.otto-relay/statusline-tee.sh`, OTTO_RELAY_DIR 이 다른 폴더면 그 절대 경로(teeCommand) · 모모는 늘 ~ 꼴이라 폴더를 바꾸면 중계가 엉뚱한 곳을 불렀다.
+- spawn-helper 권한 · nodePtySpawn 안 코드를 fixSpawnHelper(pkgDir) 로 떼어 시험(임시 폴더 + 설치된 node-pty) · 동작은 모모와 같음.
+- 시험 자료 이름 가리기 · 실제 사용자 계정·프로젝트 이름을 U06 과 같은 가짜 값(tkuser·acmeco)으로, 시험 이름·주석의 사용자 실명은 「사용자」로 · 공통 규칙. 시험 임시 폴더 머리는 otto-.
+- 시험 더함(otto-relay.test·install.test) · 기본 설정(~/.otto-relay·8802·8810, OTTO_RELAY_DIR), ack 전 남기·다시 붙으면 다시 보내기, 세션 닫기는 /exit(pane 닫기 메서드 안 부름), spawn-helper, 설치 파일만·--load·해제·Keychain 이름·임시 HOME 밖 쓰기 0, run-relay.sh. relay 시험 287개(모모 265).

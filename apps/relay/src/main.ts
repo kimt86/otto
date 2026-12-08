@@ -1,0 +1,461 @@
+// otto-relay 진입점. launchd 가 scripts/run-relay.sh 를 거쳐 띄운다(토큰은 Keychain otto-relay-token → 환경 변수 OTTO_RELAY_TOKEN).
+//   hooks(127.0.0.1:hookPort) ─┐
+//   herdr 소켓 구독 ────────────┼─→ core (relay 가 여는 WebSocket 하나)
+//   core 의 결정·프롬프트 ←──────┘
+import os from "node:os";
+import path from "node:path";
+import { readFileSync } from "node:fs";
+import { type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
+import { withAgentMeta } from "./agent-meta.ts";
+import { EventBuffer } from "./buffer.ts";
+import { loadRelayConfig } from "./config.ts";
+import { CoreLink } from "./core-link.ts";
+import { currentPane, HerdrClient } from "./herdr.ts";
+import { HookServer } from "./hooks.ts";
+import { switchMode } from "./mode-switch.ts";
+import { switchModel } from "./model-switch.ts";
+import { switchEffort } from "./effort-switch.ts";
+import { TabNames } from "./tab-names.ts";
+import { SessionRestarter, RestartError } from "./restart-session.ts";
+import { ClaudeInstall } from "./claude-install.ts";
+import { PromptSender } from "./prompt.ts";
+import { SessionStarter, startReply, trustReply } from "./new-session.ts";
+import { ExitError, SessionCloser } from "./close-session.ts";
+import { nodePtySpawn, ShellHost } from "./shell.ts";
+import { readTranscript, SessionNames, TranscriptFinder } from "./transcript.ts";
+import { BranchCache } from "./git-branch.ts";
+import { readStatusDoc } from "./status-doc.ts";
+import { readLive } from "./live.ts";
+import { readRunningShells } from "./shell-tasks.ts";
+import { readSubagentTools } from "./subagent-tools.ts";
+import { listCommands } from "./commands.ts";
+import { answerDocs } from "./docs.ts";
+import { answerMemo } from "./memo.ts";
+import { UsageWatcher } from "./usage.ts";
+import { CORE_CAP_TOKENS, TokenSender } from "./tokens.ts";
+
+const log = (m: string) => console.log(`[otto-relay] ${new Date().toISOString()} ${m}`);
+const version = (JSON.parse(readFileSync(path.join(import.meta.dirname, "../package.json"), "utf8")) as { version: string }).version;
+
+const cfg = loadRelayConfig();
+const token = process.env.OTTO_RELAY_TOKEN;
+if (!token) {
+  log("OTTO_RELAY_TOKEN 이 없음 — pnpm relay:install 로 설치했는지 확인");
+  process.exit(78); // launchd 가 너무 자주 다시 띄우지 않게(ThrottleInterval) 설정 오류 코드로 끝낸다
+}
+
+const buffer = new EventBuffer(cfg.dir);
+const herdr = new HerdrClient(process.env.HERDR_SOCKET_PATH ?? path.join(os.homedir(), ".config/herdr/herdr.sock"));
+const now = () => new Date().toISOString();
+const prompts = new PromptSender(herdr, path.join(cfg.dir, "uploads"));
+const transcripts = new TranscriptFinder();
+const starter = new SessionStarter(herdr, prompts, undefined, undefined, log);
+const closer = new SessionCloser(herdr);
+// 세션 업데이트(11-12): /exit → 같은 칸에서 claude --resume → 권한 모드 되돌림. 상태줄 파일로 새 판을 읽는다
+const restarter = new SessionRestarter(herdr, (sid) => path.join(cfg.dir, "statusline", `${sid}.json`), undefined, log);
+// 설치 판(11-12): 시작 때·6시간마다·올린 뒤 core 에 cc.install
+const install = new ClaudeInstall();
+let installBusy = false;
+const sendInstall = async () => {
+  try {
+    // 설치 판을 못 읽으면 20초 간격으로 세 번 더(올리는 중이면 실행 파일이 잠깐 없다)
+    const i = await install.infoSettled();
+    link.send({ t: "cc.install", at: now(), ...i });
+    log(`Claude Code 설치 판 ${i.installed ?? "모름"} · 최신 ${i.latest ?? "모름"} · ${i.way ?? "방식 모름"}`);
+  } catch (e) {
+    log(`설치 판 확인 실패: ${errText(e)}`);
+  }
+};
+// 상태줄 중계가 남긴 JSON → 세션 컨텍스트·계정 사용량(그때그때의 값이라 core 가 없으면 버린다)
+const usage = new UsageWatcher(path.join(cfg.dir, "statusline"), (m) => void link.send(m));
+// 세션 기록 토큰 사용량(10-31): core 가 cc.tokens 를 알린 때만, 받았다는 답을 받으면 읽은 위치 저장
+const tokens = new TokenSender({
+  root: path.join(os.homedir(), ".claude", "projects"),
+  statePath: path.join(cfg.dir, "tokens-state.json"),
+  home: os.homedir(),
+  canSend: () => link.hasCoreCap(CORE_CAP_TOKENS),
+  send: (m) => link.send(m),
+  log,
+});
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const send = (m: RelayToCore) => link.send(m);
+
+// OTTO 전용 셸: 웹에서 명령 칠 때 쓰는 zsh. core 가 끊겨도 셸은 남는다(다시 붙으면 이어짐).
+const shells = new ShellHost(nodePtySpawn(), {
+  output: (shellId, data, replay) => void send({ t: "shell.output", shellId, data, replay }),
+  exit: (shellId, code, reason) => {
+    log(`셸 끝 ${shellId.slice(0, 6)}: ${reason}`);
+    send({ t: "shell.exit", shellId, code, reason });
+  },
+});
+
+// 세션 이름(/rename)은 herdr 가 모른다 → 대화 기록에서 읽어 pane 정보에 붙인다.
+// 보낼 때는 읽어 둔 이름을 바로 붙이고(순서가 꼬이지 않게), 기록을 새로 읽어 이름이 바뀌었으면 그 pane 의 마지막 상태로 한 번 더 보낸다.
+const names = new SessionNames();
+// herdr 탭 이름도 세션 이름에 맞춘다(11-18 사용자 「herdr 탭 이름도 같이 변경해줘」 — tab-names.ts)
+const tabNames = new TabNames(herdr, log);
+// 세션 폴더의 git 브랜치(계약 1) — herdr 소식·hook 이벤트에 붙인다(옛 core 는 이 필드를 버린다)
+const branches = new BranchCache();
+let hookQueue: Promise<void> = Promise.resolve();
+let workspaceTimer: NodeJS.Timeout | undefined;
+const latest = new Map<string, HerdrPane>();
+const nameFile = (p: HerdrPane) => (p.sessionId ? transcripts.find(p.sessionId) : null);
+function withName(p: HerdrPane): HerdrPane {
+  latest.set(p.pane, p);
+  const f = nameFile(p);
+  const name = f ? names.cached(f) : undefined;
+  const branch = branches.get(p.cwd);
+  if (name) void tabNames.sync(p.tabId, name);
+  return { ...p, ...(name ? { name } : {}), ...(branch ? { branch } : {}) };
+}
+
+function watchName(p: HerdrPane): void {
+  const f = nameFile(p);
+  if (!f) return;
+  const before = names.cached(f);
+  names.refresh(f).then(
+    (name) => {
+      const cur = latest.get(p.pane);
+      if (name && cur?.sessionId === p.sessionId) void tabNames.sync(cur.tabId, name);
+      if (name && name !== before && cur?.sessionId === p.sessionId) send({ t: "herdr", at: now(), pane: { ...cur, name } });
+    },
+    (e: unknown) => log(`세션 이름 읽기 실패 ${p.sessionId?.slice(0, 8)}: ${errText(e)}`),
+  );
+}
+
+async function sendSnapshot(): Promise<void> {
+  if (!link.isReady) return;
+  try {
+    const panes = await herdr.list();
+    latest.clear();
+    send({ t: "snapshot", at: now(), available: true, panes: panes.map(withName) });
+    panes.forEach(watchName);
+  } catch (e) {
+    send({ t: "snapshot", at: now(), available: false, panes: [] });
+    log(`herdr 목록 실패: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+const hooks = new HookServer(
+  {
+    event: (raw) => {
+      // herdr 에서 옮긴 창이면 옛 pane 대신 지금 pane(currentPane)
+      const pane = currentPane(latest.values(), raw.sessionId, raw.pane);
+      const ev = pane === raw.pane ? raw : { ...raw, pane };
+      log(`hook ${ev.hook} ${ev.sessionId.slice(0, 8)} ${ev.pane ?? "-"}${pane === raw.pane ? "" : ` (옮김 ${raw.pane})`}`);
+      const at = now();
+      // 세션 이름을 붙여서 보낸다. 기록을 읽는 동안에도 받은 순서대로 버퍼에 쌓이게 줄을 세운다.
+      hookQueue = hookQueue.then(async () => {
+        const f = transcripts.find(ev.sessionId);
+        const name = f ? await names.refresh(f).catch(() => names.cached(f)) : undefined;
+        const branch = branches.get(ev.cwd);
+        const full = await withAgentMeta({ ...ev, ...(name ? { name } : {}), ...(branch ? { branch } : {}) }, f);
+        const e = buffer.append(at, full);
+        // 옛 core 가 모르는 이벤트(서브 에이전트)는 보내지 않는다(버퍼에 남았다가 뒤 이벤트 ack 로 지워짐)
+        if (link.accepts(e.ev)) send({ t: "event", seq: e.seq, at: e.at, ev: e.ev });
+      }).catch((e: unknown) => log(`hook 이벤트 처리 실패: ${errText(e)}`)); // 한 번 실패해도 줄이 멈추지 않게
+    },
+    permRequest: (raw) => {
+      const pane = currentPane(latest.values(), raw.sessionId, raw.pane);
+      const r = pane === raw.pane ? raw : { ...raw, pane };
+      log(`hook PermissionRequest ${r.sessionId.slice(0, 8)} ${r.pane ?? "-"} ${r.toolName}`);
+      // core 와 끊겨 못 보냈으면 붙잡은 채로 둔다 — 다시 붙을 때 onReady 의 resendHeld 가 보낸다
+      send(r);
+    },
+    permClosed: (reqId, reason) => void send({ t: "perm.closed", reqId, reason }),
+  },
+  { holdMs: cfg.holdSeconds * 1000 },
+);
+
+const link: CoreLink = new CoreLink({
+  url: cfg.coreUrl,
+  host: cfg.host,
+  token,
+  version,
+  buffer,
+  log,
+  handlers: {
+    onReady: () => {
+      const n = hooks.resendHeld();
+      if (n) log(`기다리던 권한 요청 ${n}개를 core 에 다시 보냄`);
+      void sendSnapshot();
+      usage.resend();
+      tokens.onReady();
+      void sendInstall();
+    },
+    onTokensAck: (batch) => tokens.onAck(batch),
+    onDown: (reason) => {
+      tokens.onDown();
+      shells.detachAll();
+      // 권한 요청은 놓지 않는다(터미널 대화상자는 그대로, 다시 붙으면 카드 다시)
+      if (hooks.heldCount) log(`core 끊김(${reason}) — 기다리던 권한 요청 ${hooks.heldCount}개는 붙잡아 둠`);
+    },
+    onDecision: (reqId, behavior, message, answers) => {
+      if (answers) log(`질문 답 전달 ${reqId.slice(0, 8)} (${Object.keys(answers).length}개)`);
+      const r = hooks.decide(reqId, behavior, message, answers);
+      send(r.ok ? { t: "perm.delivered", reqId, ok: true } : { t: "perm.delivered", reqId, ok: false, error: r.error });
+    },
+    onPrompt: (cmdId, pane, text, images, files) => {
+      if (images.length) log(`사진 ${images.length}장과 함께 보냄 ${pane}`);
+      if (files.length) log(`첨부 파일 ${files.length}개와 함께 보냄 ${pane}`);
+      prompts.send(pane, text, images, files).then(
+        () => send({ t: "prompt.result", cmdId, ok: true }),
+        (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: errText(e) }),
+      );
+    },
+    // Esc 는 한 번만: 쉬고 있을 때 두 번이면 Claude Code 가 되감기 메뉴를 연다
+    onInterrupt: (cmdId, pane) => {
+      log(`멈추기(Esc) ${pane}`);
+      herdr.sendKeys(pane, ["esc"]).then(
+        () => send({ t: "prompt.result", cmdId, ok: true }),
+        (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: errText(e) }),
+      );
+    },
+    // 모델 바꾸기(그 세션만, 11-10): 같은 pane 에 겹쳐 보내지 않는다(core 도 세션마다 하나씩만 보낸다)
+    onModel: (cmdId, pane, family, label) => {
+      log(`모델 바꾸기 ${label ?? family} ${pane}`);
+      switchModel(herdr, pane, family, undefined, label).then(
+        (r) => {
+          log(r.ok ? `모델 ${r.model}${r.changed ? "" : "(그대로)"} ${pane}` : `모델 바꾸기 실패 ${pane}: ${r.error}`);
+          send(r.ok ? { t: "model.result", cmdId, ok: true, model: r.model, changed: r.changed, labels: r.labels, rows: r.rows } : { t: "model.result", cmdId, ok: false, error: r.error });
+        },
+        (e: unknown) => send({ t: "model.result", cmdId, ok: false, error: errText(e) }),
+      );
+    },
+    // 세션 업데이트(11-12): 쉬는 세션에 /exit → 같은 칸에서 claude --resume <세션> → 권한 모드 되돌림
+    onRestart: (cmdId, pane, sessionId) => {
+      log(`세션 업데이트 ${pane}`);
+      restarter.restart(pane, sessionId).then(
+        (r) => {
+          log(`세션 다시 띄움 ${pane} — 판 ${r.version ?? "모름"}${r.mode ? ` · 모드 ${r.mode}` : ""}${r.note ? ` — ${r.note}` : ""}`);
+          send({ t: "session.restart.result", cmdId, ok: true, ...r });
+          void sendSnapshot();
+        },
+        (e: unknown) => {
+          log(`세션 업데이트 안 함 ${pane}: ${errText(e)}`);
+          send({ t: "session.restart.result", cmdId, ok: false, error: e instanceof RestartError ? e.message : `세션을 다시 띄우지 못했습니다: ${errText(e)}` });
+          void sendSnapshot();
+        },
+      );
+    },
+    // 설치 판 올리기(11-12): npm -g — 사용자가 앱에서 누른 것이 승인. 끝나면 cc.install 을 다시 보낸다
+    onInstallUpdate: (cmdId) => {
+      if (installBusy) return send({ t: "cc.install.update.result", cmdId, ok: false, error: "이미 설치 판을 올리는 중입니다" });
+      installBusy = true;
+      log("Claude Code 설치 판 올리기 시작");
+      install.update().then(
+        (v) => {
+          log(`Claude Code 설치 판 올림 → ${v ?? "모름"}`);
+          send({ t: "cc.install.update.result", cmdId, ok: true, ...(v ? { installed: v } : {}) });
+        },
+        (e: unknown) => {
+          log(`설치 판 올리기 실패: ${errText(e)}`);
+          send({ t: "cc.install.update.result", cmdId, ok: false, error: errText(e).slice(0, 400) });
+        },
+      ).finally(() => {
+        installBusy = false;
+        void sendInstall();
+      });
+    },
+    // effort 바꾸기(11-12): /effort 슬라이더에서 고르고 s — 그 세션만(설정 파일 그대로)
+    onEffort: (cmdId, pane, level) => {
+      log(`effort 바꾸기 ${level} ${pane}`);
+      switchEffort(herdr, pane, level).then(
+        (r) => {
+          log(r.ok ? `effort ${r.level}${r.changed ? "" : "(그대로)"} ${pane}` : `effort 바꾸기 실패 ${pane}: ${r.error}`);
+          send(r.ok ? { t: "effort.result", cmdId, ok: true, level: r.level, changed: r.changed } : { t: "effort.result", cmdId, ok: false, error: r.error });
+        },
+        (e: unknown) => send({ t: "effort.result", cmdId, ok: false, error: errText(e) }),
+      );
+    },
+    // 권한 모드 바꾸기(11-10): Shift+Tab 을 상태 줄이 그 모드가 될 때까지
+    onMode: (cmdId, pane, mode) => {
+      log(`모드 바꾸기 ${mode} ${pane}`);
+      switchMode(herdr, pane, mode).then(
+        (r) => {
+          log(r.ok ? `모드 ${r.mode}${r.changed ? "" : "(그대로)"} ${pane}` : `모드 바꾸기 실패 ${pane}: ${r.error}`);
+          send(r.ok ? { t: "mode.result", cmdId, ok: true, mode: r.mode, changed: r.changed } : { t: "mode.result", cmdId, ok: false, error: r.error, ...(r.mode ? { mode: r.mode } : {}) });
+        },
+        (e: unknown) => send({ t: "mode.result", cmdId, ok: false, error: errText(e) }),
+      );
+    },
+    onShell: (m) => {
+      switch (m.t) {
+        case "shell.open":
+          log(`셸 열기 ${m.shellId.slice(0, 6)} ${m.cols}×${m.rows}`);
+          shells.open(m.shellId, m.cols, m.rows, m.cwd);
+          return;
+        case "shell.input":
+          shells.input(m.shellId, m.data);
+          return;
+        case "shell.resize":
+          shells.resize(m.shellId, m.cols, m.rows);
+          return;
+        case "shell.detach":
+          shells.detach(m.shellId);
+          return;
+        case "shell.kill":
+          shells.kill(m.shellId);
+          return;
+        case "shell.list":
+          send({ t: "shell.list.result", cmdId: m.cmdId, shells: shells.list() });
+          return;
+      }
+    },
+    onWorktreeRemove: (cmdId, workspace) => {
+      log(`worktree 치우기 ${workspace}`);
+      herdr.removeWorktree(workspace).then(
+        () => send({ t: "prompt.result", cmdId, ok: true }),
+        (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: errText(e) }),
+      );
+    },
+    onSessionExit: (cmdId, pane) => {
+      log(`세션 닫기(/exit) ${pane}`);
+      closer.exit(pane).then(
+        (r) => {
+          log(`세션 닫음 ${pane}${r.tabClosed ? " — 탭도 닫음" : ""}${r.note ? ` — ${r.note}` : ""}`);
+          send({ t: "session.exit.result", cmdId, ok: true, tabClosed: r.tabClosed, ...(r.note ? { note: r.note } : {}) });
+          // 끝난 pane 이 목록에 바로 반영되게
+          void sendSnapshot();
+        },
+        (e: unknown) => {
+          log(`세션 닫기 안 함 ${pane}: ${errText(e)}`);
+          send({ t: "session.exit.result", cmdId, ok: false, error: e instanceof ExitError ? e.message : `세션을 닫지 못했습니다: ${errText(e)}` });
+        },
+      );
+    },
+    onSession: (m) => {
+      if (m.t === "session.folders") {
+        send({ t: "session.folders.result", cmdId: m.cmdId, folders: starter.folders(m.recent) });
+        return;
+      }
+      log(`새 세션 ${m.cwd}${m.worktree ? ` worktree ${m.worktree.branch}` : ""}${m.name ? ` 이름 ${m.name}` : ""}${m.prompt ? " (첫 요청 있음)" : ""}`);
+      void startReply(starter, m).then((r) => {
+        send(r);
+        if (r.ok) {
+          log(`새 세션 띄움 ${r.pane}`);
+          // 새 pane 이 목록에 바로 보이게
+          void sendSnapshot();
+        } else if (!r.trust) log(`새 세션 실패: ${r.error}`);
+      });
+    },
+    // 신뢰 질문에 사용자가 카드로 고른 답(caps cc.trust): 화면을 다시 보고 수락 키 하나 / 키 없이 탭 닫기
+    onTrust: (cmdId, trustId, accept) => {
+      void trustReply(starter, { t: "session.trust", cmdId, trustId, accept }).then((r) => {
+        send(r);
+        if (r.outcome === "accepted") void sendSnapshot();
+        if (!r.ok) log(`신뢰 답 ${accept ? "수락" : "거절"} 안 됨: ${r.outcome ?? r.error}`);
+      });
+    },
+    onStatusDoc: (cmdId, cwd) => {
+      readStatusDoc(cwd).then(
+        (r) => {
+          if (r.ok) send({ t: "status.doc.result", cmdId, ok: true, doc: r.doc });
+          else if ("notFound" in r) send({ t: "status.doc.result", cmdId, ok: false, notFound: true });
+          else {
+            log(`상태 문서 읽기 거절 ${cwd}: ${r.error}`);
+            send({ t: "status.doc.result", cmdId, ok: false, error: r.error });
+          }
+        },
+        (e: unknown) => send({ t: "status.doc.result", cmdId, ok: false, error: `상태 문서를 읽지 못했습니다: ${errText(e)}` }),
+      );
+    },
+    onRefresh: (cmdId) => {
+      log("새로고침 — herdr 상태 다시 보냄");
+      sendSnapshot().then(
+        () => send({ t: "prompt.result", cmdId, ok: true }),
+        (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: errText(e) }),
+      );
+    },
+    // 화면 진행 상태: 1~2초마다 오므로 성공은 기록하지 않는다(원문 7절). 화면 원문은 보내지 않고 푼 값만
+    onLive: (cmdId, pane, o) => {
+      // 실행 중 서브 에이전트의 지금 도구(G7): 그 세션 기록 폴더의 subagents/agent-<id>.jsonl 끝에서
+      const file = o?.sessionId ? transcripts.find(o.sessionId) : null;
+      const subagents = file && o?.agents?.length ? () => readSubagentTools(file, o.sessionId!, o.agents!) : undefined;
+      // 지금 도는 쉘·모니터(2026-11-02): 같은 세션 기록 끝에서
+      const shells = file ? () => readRunningShells(file) : undefined;
+      readLive(herdr, pane, { ...(subagents ? { subagents } : {}), ...(shells ? { shells } : {}) }).then(
+        (r) => send(r.ok ? { t: "live.result", cmdId, ok: true, live: r.live } : { t: "live.result", cmdId, ok: false, error: r.error }),
+        (e: unknown) => send({ t: "live.result", cmdId, ok: false, error: `화면을 읽지 못했습니다: ${errText(e)}` }),
+      );
+    },
+    // 슬래시 명령·스킬 목록: 이름·설명·인자 안내만(본문은 보내지 않음). 기록에는 개수만
+    onCommands: (cmdId, cwd) => {
+      listCommands(cwd).then(
+        (r) => {
+          if (r.ok) send({ t: "commands.result", cmdId, ok: true, items: r.items });
+          else {
+            log(`명령 목록 읽기 거절: ${r.error}`);
+            send({ t: "commands.result", cmdId, ok: false, error: r.error });
+          }
+        },
+        (e: unknown) => send({ t: "commands.result", cmdId, ok: false, error: `명령 목록을 읽지 못했습니다: ${errText(e)}` }),
+      );
+    },
+    // 세션 레포 문서·파일(목록·글·원본 조각·폴더, 11-12 부터 글 파일 저장 docs.write). 기록에는 종류·개수·길이만(성공한 읽기는 남기지 않음)
+    onDocs: (m) => {
+      void answerDocs(m, log).then(send);
+    },
+    // 세션 메모 파일(.momo/memos, 11-26). 기록에는 종류·길이만
+    onMemo: (m) => {
+      void answerMemo(m, log).then(send);
+    },
+    onTranscript: (cmdId, sessionId, opts) => {
+      const file = transcripts.find(sessionId);
+      if (!file) {
+        send({ t: "transcript.result", cmdId, ok: false, error: "이 세션의 대화 기록 파일을 찾지 못했습니다" });
+        return;
+      }
+      readTranscript(file, opts).then(
+        (page) => send({ t: "transcript.result", cmdId, ok: true, page }),
+        (e: unknown) => send({ t: "transcript.result", cmdId, ok: false, error: errText(e) }),
+      );
+    },
+  },
+});
+
+const stopHerdr = herdr.subscribe({
+  onConnected: () => {
+    log("herdr 구독 시작");
+    void sendSnapshot();
+  },
+  onDisconnected: (err) => log(`herdr 구독 끊김: ${err}`),
+  onUpdate: (u) => {
+    if (u.kind === "pane") {
+      send({ t: "herdr", at: now(), pane: withName(u.pane) });
+      watchName(u.pane);
+    } else if (u.kind === "closed") {
+      latest.delete(u.pane);
+      send({ t: "herdr.closed", at: now(), pane: u.pane });
+    } else {
+      // 워크스페이스 이름이 바뀜(또는 생김·닫힘) → 목록과 이름을 새로 읽어 전체를 다시 보낸다(몰려 오면 한 번만)
+      clearTimeout(workspaceTimer);
+      workspaceTimer = setTimeout(() => void sendSnapshot(), 300);
+    }
+  },
+});
+// 놓친 변화(워크스페이스 이름 포함 — herdr.ts 머리 주석)가 있어도 1분 안에 맞춰지게
+const snapTimer = setInterval(() => void sendSnapshot(), 60_000);
+
+const port = await hooks.listen(cfg.hookPort);
+log(`시작 v${version} — 호스트 ${cfg.host}, hooks http://127.0.0.1:${port}/hooks, core ${cfg.coreUrl}, 버퍼 ${buffer.size}개`);
+link.start();
+usage.start();
+setInterval(() => void sendInstall(), 6 * 3600_000).unref();
+tokens.start();
+
+function shutdown(sig: string) {
+  log(`${sig} — 종료`);
+  clearInterval(snapTimer);
+  clearTimeout(workspaceTimer);
+  usage.stop();
+  tokens.stop();
+  shells.killAll();
+  stopHerdr();
+  hooks.close();
+  link.stop();
+  setTimeout(() => process.exit(0), 300).unref();
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
