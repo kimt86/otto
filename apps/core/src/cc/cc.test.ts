@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { CcPolicyFile } from "@otto/connector-claude-code";
-import { CAP_MODE, CAP_MODEL, CAP_MODEL_LABEL, CAP_EFFORT, CAP_RESTART, type CoreToRelay, type RelayToCore } from "@otto/shared";
+import { CAP_MODE, CAP_MODEL, CAP_REPO_ROOT, CAP_MODEL_LABEL, CAP_EFFORT, CAP_RESTART, type CoreToRelay, type RelayToCore } from "@otto/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApprovalService } from "../approvals/service.ts";
 import { openDb } from "../db/db.ts";
@@ -146,6 +146,28 @@ describe("relay 연결", () => {
     await sleep();
     const fresh = await relay({ epoch: "epoch-bbbb" });
     expect(await fresh.next((m) => m.t === "welcome")).toEqual({ t: "welcome", lastSeq: 0, caps: ["hooks.subagent", "cc.tokens"] });
+  });
+
+  it("repoRoot(F2-4)는 hello caps cc.repoRoot 를 알린 relay 것만 세션에 싣는다 — 옛 relay 면 칸을 떼고 예전 그대로", async () => {
+    const ev = { hook: "SessionStart" as const, sessionId: "s1", pane: "w1:p1", cwd: "/p/foo/apps/web", repoRoot: "/p/foo" };
+    const old = await relay();
+    await old.next((m) => m.t === "welcome");
+    old.send({ t: "event", seq: 1, at: T(1), ev });
+    await old.next((m) => m.t === "ack" && m.seq === 1);
+    expect(repo.getCcSession("mbp", "s1")).toMatchObject({ cwd: "/p/foo/apps/web" });
+    expect(repo.getCcSession("mbp", "s1")).not.toHaveProperty("repoRoot");
+    old.ws.close();
+    await sleep();
+    const neu = await relay({ caps: [CAP_REPO_ROOT] });
+    await neu.next((m) => m.t === "welcome");
+    neu.send({ t: "event", seq: 2, at: T(2), ev: { ...ev, hook: "UserPromptSubmit", prompt: "x" } });
+    await neu.next((m) => m.t === "ack" && m.seq === 2);
+    expect(repo.getCcSession("mbp", "s1")).toMatchObject({ repoRoot: "/p/foo" });
+    // herdr 소식(snapshot)도 같은 규칙 — 다른 폴더로 옮겼는데 저장소가 아니면 지운다
+    neu.send({ t: "snapshot", at: T(3), available: true, panes: [{ pane: "w1:p1", tabId: "t1", sessionId: "s1", status: "idle", cwd: "/tmp/plain", title: "x" }] });
+    await sleep();
+    expect(repo.getCcSession("mbp", "s1")).toMatchObject({ cwd: "/tmp/plain" });
+    expect(repo.getCcSession("mbp", "s1")).not.toHaveProperty("repoRoot");
   });
 
   it("같은 호스트가 새로 붙으면 이전 연결을 닫는다", async () => {

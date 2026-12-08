@@ -195,6 +195,18 @@ describe("S2a 계약 1·2: 브랜치·서브 에이전트", () => {
     expect(applyHook(undefined, "mbp", { hook: "SessionStart", sessionId: "s2", pane: null, cwd: "/q" }, T(1)).branch).toBeUndefined();
   });
 
+  it("저장소 맨 위 폴더(F2-4): 준 값으로, 같은 폴더의 칸 없는 소식엔 그대로, 다른 폴더로 옮겼는데 칸이 없으면 지움", () => {
+    let s = applyHook(undefined, "mbp", { hook: "SessionStart", sessionId: "s1", pane: "w1:p1", cwd: "/p/foo/apps/web", repoRoot: "/p/foo" }, T(1));
+    expect(s.repoRoot).toBe("/p/foo");
+    s = applyHerdr(s, "mbp", pane("working", { cwd: "/p/foo/apps/web" }), T(10));
+    expect(s.repoRoot).toBe("/p/foo");
+    s = applyHerdr(s, "mbp", pane("working", { cwd: "/p/bar", repoRoot: "/p/bar" }), T(20));
+    expect(s.repoRoot).toBe("/p/bar");
+    s = applyHook(s, "mbp", { hook: "UserPromptSubmit", sessionId: "s1", pane: "w1:p1", cwd: "/tmp/plain", prompt: "x" }, T(30));
+    expect(s).not.toHaveProperty("repoRoot");
+    expect(applyHook(undefined, "mbp", { hook: "SessionStart", sessionId: "s2", pane: null, cwd: "/q" }, T(1))).not.toHaveProperty("repoRoot");
+  });
+
   it("SubagentStart → running, SubagentStop → done(종류·설명·시각), 세션 상태는 그대로", () => {
     let s = applyHook(undefined, "mbp", { hook: "UserPromptSubmit", sessionId: "s1", pane: "w1:p1", cwd: "/p", prompt: "조사해" }, T(1));
     s = applyHook(s, "mbp", sub("SubagentStart", "a1", { agentType: "Explore", agentDescription: "hook 사양 조사" }), T(2));

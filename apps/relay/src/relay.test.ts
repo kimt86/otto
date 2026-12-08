@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { HookEvent, PermRequest } from "@otto/shared";
+import { CAP_REPO_ROOT, HerdrPane, HookEvent, RELAY_CAPS, RelayToCore, type PermRequest } from "@otto/shared";
 import { EventBuffer } from "./buffer.ts";
 import { DEFAULTS, PERMISSION_HOOK_TIMEOUT_S, RelayConfig } from "./config.ts";
 import { backoffMs, CoreLink } from "./core-link.ts";
@@ -501,7 +501,7 @@ describe("core 연결", () => {
     link.start();
     await new Promise((r) => setTimeout(r, 0));
     const ws = FakeWS.last;
-    expect(ws.sent[0]).toMatchObject({ t: "hello", caps: ["prompt.files", "prompt.anyfile", "status.doc", "refresh", "cc.live", "cc.commands", "docs", "files", "files.write", "cc.trust", "cc.model", "cc.mode", "cc.effort", "cc.restart", "cc.model.label", "cc.memo", "files.icon"] });
+    expect(ws.sent[0]).toMatchObject({ t: "hello", caps: ["prompt.files", "prompt.anyfile", "status.doc", "refresh", "cc.live", "cc.commands", "docs", "files", "files.write", "cc.trust", "cc.model", "cc.mode", "cc.effort", "cc.restart", "cc.model.label", "cc.memo", "files.icon", "cc.repoRoot"] });
     ws.receive({ t: "welcome", lastSeq: 0 });
     const file = { mime: "application/pdf", name: "설계서.pdf", data: "JVBERi0xLjc=" };
     ws.receive({ t: "prompt", cmdId: "c1", pane: "w1:p1", text: "설계대로", files: [file] });
@@ -511,6 +511,24 @@ describe("core 연결", () => {
       ["c2", "w1:p1", "글만", [], []],
     ]);
     link.stop();
+  });
+
+  it("repoRoot(F2-4): 새 relay ↔ 옛 core·옛 relay ↔ 새 core 어느 쪽도 깨지지 않는다(칸 없이 예전 그대로)", () => {
+    const pane = { pane: "w1:p1", tabId: "t1", sessionId: "s1", status: "idle", cwd: "/p/foo/apps/web", title: "x" };
+    const withRoot = { t: "herdr", at: "2026-12-08T00:00:00.000Z", pane: { ...pane, repoRoot: "/p/foo" } };
+    // 옛 core(repoRoot 를 모르는 스키마): 칸만 버리고 메시지는 받는다
+    const OldPane = HerdrPane.omit({ repoRoot: true });
+    const OldEvent = HookEvent.omit({ repoRoot: true });
+    expect(OldPane.parse(withRoot.pane)).not.toHaveProperty("repoRoot");
+    expect(OldEvent.parse({ ...ev(1), repoRoot: "/p" })).not.toHaveProperty("repoRoot");
+    // 새 core: 옛 relay(칸 없음)·새 relay(칸 있음) 둘 다 받는다. 절대 경로가 아니면 거절
+    expect(RelayToCore.parse({ ...withRoot, pane })).toMatchObject({ pane: { cwd: "/p/foo/apps/web" } });
+    expect(RelayToCore.parse({ ...withRoot, pane })).not.toHaveProperty("pane.repoRoot");
+    expect(RelayToCore.parse(withRoot)).toMatchObject({ pane: { repoRoot: "/p/foo" } });
+    expect(RelayToCore.safeParse({ t: "event", seq: 1, at: "2026-12-08T00:00:00.000Z", ev: { ...ev(1), repoRoot: "p" } }).success).toBe(false);
+    // 옛 core 의 hello caps 상한(20) 안
+    expect(RELAY_CAPS.length).toBeLessThanOrEqual(20);
+    expect(RELAY_CAPS).toContain(CAP_REPO_ROOT);
   });
 
   it("재연결 간격은 1초부터 두 배씩, 최대 30초", () => {

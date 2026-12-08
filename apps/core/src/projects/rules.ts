@@ -39,6 +39,15 @@ export function projectRoot(cwd: string | null | undefined): string | null {
   return p || null;
 }
 
+/**
+ * 세션의 저장소 맨 위 폴더(F2-4 — relay caps cc.repoRoot 가 알려 준 git 맨 위 폴더, 작업 폴더 꼬리 뗌). 프로젝트를 cwd 대신 이 폴더로 만든다.
+ * 없거나 절대 경로가 아니거나 얕은 폴더(isShallowDir — 홈 자체가 저장소인 dotfiles 등)면 null(그때는 예전처럼 projectRoot(cwd)).
+ */
+export function repoTop(s: { repoRoot?: string | undefined }): string | null {
+  const t = projectRoot(s.repoRoot);
+  return t && t.startsWith("/") && !isShallowDir(t) ? t : null;
+}
+
 /** path 가 root 와 같거나 그 아래인가 */
 export function underPath(path: string, root: string): boolean {
   if (!root) return false;

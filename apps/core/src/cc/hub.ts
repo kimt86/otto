@@ -25,6 +25,7 @@ import {
   CAP_EFFORT,
   CAP_RESTART,
   CAP_MODE,
+  CAP_REPO_ROOT,
   docPathShape,
   CORE_CAPS,
   isPdfFile,
@@ -271,6 +272,13 @@ export class RelayHub {
   /** 그 호스트에 붙은 relay 가 이 기능을 아는지 */
   hasCap(host: string, cap: string): boolean {
     return this.caps.get(host)?.has(cap) ?? false;
+  }
+
+  /** repoRoot 는 hello caps cc.repoRoot 를 알린 relay 것만 받는다(F2-4 — 아니면 칸을 떼어 예전처럼 cwd 로 묶이게) */
+  private repoRootOk<T extends { repoRoot?: string | undefined }>(host: string, v: T): T {
+    if (v.repoRoot === undefined || this.hasCap(host, CAP_REPO_ROOT)) return v;
+    const { repoRoot: _drop, ...rest } = v;
+    return rest as T;
   }
 
   /**
@@ -566,18 +574,18 @@ export class RelayHub {
         return;
       case "event":
         // 이미 받은 seq(재전송 중복)는 처리하지 않고 ack 만 한다
-        if (this.repo.advanceHostSeq(host, m.seq)) this.sink?.hook(host, m.at, m.ev);
+        if (this.repo.advanceHostSeq(host, m.seq)) this.sink?.hook(host, m.at, this.repoRootOk(host, m.ev));
         send({ t: "ack", seq: m.seq });
         return;
       case "herdr":
-        this.sink?.herdr(host, m.at, m.pane);
+        this.sink?.herdr(host, m.at, this.repoRootOk(host, m.pane));
         return;
       case "herdr.closed":
         this.sink?.herdrClosed(host, m.at, m.pane);
         return;
       case "snapshot":
         this.repo.touchHost(host);
-        this.sink?.snapshot(host, m.at, m.available, m.panes);
+        this.sink?.snapshot(host, m.at, m.available, m.panes.map((p) => this.repoRootOk(host, p)));
         return;
       case "perm.request":
         this.sink?.permRequest(host, m);

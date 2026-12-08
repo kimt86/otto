@@ -45,6 +45,11 @@ export interface CcSession {
   background?: number;
   /** 세션 폴더의 git 브랜치(relay 가 읽어 줌). git 저장소가 아니거나 옛 relay 면 없다. */
   branch?: string;
+  /**
+   * 세션 폴더의 git 저장소 맨 위 폴더(F2-4 — relay caps cc.repoRoot 가 알려 줌, worktree 면 본 저장소). 프로젝트를 cwd 대신 이 폴더로 묶는다.
+   * 저장소가 아니거나 옛 relay 면 없다. cwd 가 바뀌었는데 새 값이 안 오면 지운다(다른 폴더의 맨 위로 잘못 묶이지 않게).
+   */
+  repoRoot?: string;
   /** 서브 에이전트(시작 순). hook 을 받기 전(옛 relay·옛 hook 설치)의 세션엔 없다. */
   subagents?: CcSubagent[];
   /**
@@ -194,10 +199,19 @@ function finishSubagents(list: CcSubagent[] | undefined, at: string): CcSubagent
   return list.map((a) => (a.state === "running" ? { ...a, state: "done" as const, endedAt: later(at, a.startedAt) } : a));
 }
 
+/** 소식의 repoRoot 반영: 있으면 그 값, 없는데 cwd 가 바뀌면 지움(같은 폴더의 칸 없는 소식 — 이름만 다시 보냄 등 — 은 그대로) */
+function withRepoRoot(s: CcSession, cwd: string | null, repoRoot: string | undefined): CcSession {
+  if (repoRoot) return s.repoRoot === repoRoot ? s : { ...s, repoRoot };
+  if (!cwd || cwd === s.cwd || s.repoRoot === undefined) return s;
+  const { repoRoot: _drop, ...rest } = s;
+  return rest;
+}
+
 /** hook 이벤트 하나를 반영. 상태를 바꾸지 않는 이벤트면 상태는 그대로. */
 export function applyHook(prev: CcSession | undefined, host: string, ev: HookEvent, at: string): CcSession {
   let s = prev ?? blank(host, ev.sessionId, at);
   s = { ...s, hooked: true, updatedAt: later(s.updatedAt, at) };
+  s = withRepoRoot(s, ev.cwd, ev.repoRoot);
   if (ev.cwd) s.cwd = ev.cwd;
   if (ev.name) s.name = ev.name;
   if (ev.branch) s.branch = ev.branch;
@@ -266,7 +280,7 @@ export function applyPermissionRequest(prev: CcSession | undefined, host: string
 /** herdr pane 상태 반영. pane 에 세션 ID 가 없으면(시작 중) 호출하지 않는다. */
 export function applyHerdr(prev: CcSession | undefined, host: string, p: HerdrPane & { sessionId: string }, at: string): CcSession {
   if (prev?.state === "ended" && prev.endedAt && Date.parse(at) - Date.parse(prev.endedAt) < HERDR_REVIVE_GRACE_MS) return prev;
-  let s = prev ?? blank(host, p.sessionId, at);
+  let s = withRepoRoot(prev ?? blank(host, p.sessionId, at), p.cwd, p.repoRoot);
   s = {
     ...s,
     pane: p.pane,

@@ -4,6 +4,8 @@
 //   - 직접 만들기(manual)·저장소 여러 개 붙이기·목표 태그(goal_id 는 goals.id — v32 U26 이 잇는다)·보관·되살리기(새 세션이 뜨면 되살림).
 //   - 요약 = 대표 저장소 상태 문서(CURRENT.md, 없으면 HANDOFF.md)의 「## 요약」 칸, 없으면 비움(OTTO 한 줄은 U42a·U42b).
 //     문서를 못 읽으면(relay 끊김 등) DB 에 남은 마지막 요약 그대로.
+//   - 저장소 맨 위 폴더(F2-4): relay 가 git 맨 위 폴더(repoRoot)를 알려 주면 새 프로젝트는 그 폴더로 만들고, 이미 아래 폴더로 갈린
+//     저절로 만든 프로젝트는 그 폴더가 알려질 때 맨 위 프로젝트로 합친다(joinSplit — 딸린 줄을 옮기고 빈 쪽은 보관, 지우지 않음).
 //   - 보고판: 내 차례(세션 응답 필요)가 있는 프로젝트가 맨 위, 24시간 조용하면 folded, 30일 넘게 조용하면 quietOver30d 로 따로.
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -14,7 +16,7 @@ import type { StatusDocReply } from "../cc/hub.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { goalExists } from "../plan/ref.ts";
-import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isMyTurn, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, underPath, type ProjSession } from "./rules.ts";
+import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isMyTurn, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, repoTop, underPath, type ProjSession } from "./rules.ts";
 
 export type ProjectKind = "repo" | "workspace" | "manual";
 export type ProjectBy = "auto" | "user" | "otto";
@@ -129,6 +131,13 @@ export interface ProjectsDeps {
   docTimeoutMs?: number;
 }
 
+/**
+ * project_id 로 프로젝트를 가리키는 표 중 합칠 때(joinSplit) project_id 만 바꾸면 되는 것 — 할 일·맡긴 일(대화·대본)·회의록(정리·회의)·후보.
+ * PROJECT_SPECIAL_TABLES 는 따로 다룬다. 새 표에 project_id 칸을 더하면 둘 중 하나에 한 줄(service.test 가 DB 의 칸과 대조한다).
+ */
+export const PROJECT_REF_TABLES = ["todos", "aside_chats", "aside_scripts", "listen_talk_summaries", "listen_meetings", "candidates"] as const;
+export const PROJECT_SPECIAL_TABLES = ["project_repos", "project_goal_tags", "plan_tag_seen"] as const;
+
 /** 상태 문서 캐시 */
 export const DOC_TTL_MS = 2 * 60_000;
 export const NAME_MAX = 80;
@@ -213,13 +222,14 @@ export class ProjectsService {
    * 세션이 속할 저장소 줄(워크스페이스 먼저, 그다음 같은 호스트의 가장 깊은 저장소 폴더) — 만들지 않는다.
    * 워크스페이스 세션의 폴더가 얕으면(홈 등 — 새 pane 의 기본 폴더) 폴더로는 잇지 않고 워크스페이스 이름으로만 잇는다.
    */
-  private match(host: string, root: string | null, ws: string | null, rows = this.allRepos()): { row: RepoRow; via: "workspace" | "path" } | null {
+  private match(host: string, root: string | null, ws: string | null, rows = this.allRepos(), top: string | null = null): { row: RepoRow; via: "workspace" | "path" } | null {
     if (ws) {
       const w = rows.find((r) => r.workspace === ws);
       if (w) return { row: w, via: "workspace" };
       if (root && isShallowDir(root)) return null;
     }
-    const p = root ? this.pathRow(host, root, rows) : null;
+    // 세션 폴더를 품은 줄 먼저(직접 붙인 아래 폴더 줄을 살림), 없으면 저장소 맨 위 폴더를 품은 줄(저장소 밖 worktree 세션)
+    const p = (root ? this.pathRow(host, root, rows) : null) ?? (top ? this.pathRow(host, top, rows) : null);
     return p ? { row: p, via: "path" } : null;
   }
 
@@ -241,7 +251,10 @@ export class ProjectsService {
   /** 세션이 속한 프로젝트 id(만들지 않음). 프로젝트에 넣지 않는 세션이면 null */
   projectOf(s: ProjSession): string | null {
     if (!inProjects(s)) return null;
-    return this.match(s.host, projectRoot(s.cwd), s.workspace?.trim() || null)?.row.project_id ?? null;
+    const root = projectRoot(s.cwd);
+    const ws = s.workspace?.trim() || null;
+    const top = root && !(ws && isShallowDir(root)) ? repoTop(s) : null;
+    return this.match(s.host, root, ws, this.allRepos(), top)?.row.project_id ?? null;
   }
 
   // ── 세션에서 저절로 ─────────────────────────────
@@ -255,23 +268,28 @@ export class ProjectsService {
     const ws = s.workspace?.trim() || null;
     const root = projectRoot(s.cwd);
     if (!ws && !root) return null;
+    // git 맨 위 폴더(relay 가 알려 준 것 — 없으면 예전처럼 세션 폴더). 워크스페이스 세션의 얕은 폴더는 줄로 붙이지 않으니 맨 위 폴더도 안 쓴다
+    const top = root && !(ws && isShallowDir(root)) ? repoTop(s) : null;
     const now = this.now();
+    const merged = top ? this.joinSplit(s.host, top, now) : [];
     const rows = this.allRepos();
-    const hit = this.match(s.host, root, ws, rows);
+    const hit = this.match(s.host, root, ws, rows, top);
     let id: string;
-    let changed = false;
+    let changed = merged.length > 0;
     if (!hit) {
       // 처음 보는 폴더: 워크스페이스가 있으면 그 이름, 없으면 폴더 이름. 폴더를 모르는 워크스페이스 세션은 묶을 줄이 없어 만들지 않는다.
       // 워크스페이스 세션의 폴더가 얕으면(홈 등) 줄로 붙이지 않는다 — 그 워크스페이스의 다른 pane 이 저장소 폴더에서 보일 때 만든다
+      // 저장소 맨 위 폴더를 알면(F2-4) 그 폴더로 — 아래 폴더 세션이 먼저 보여도 프로젝트가 갈리지 않게
       if (!root || (ws && isShallowDir(root))) return null;
-      id = this.insert({ name: ws ?? (folderName(root) || root), kind: ws ? "workspace" : "repo", by: "auto", at: iso(now) });
-      this.attach(id, s.host, root, ws, now);
+      const dir = top ?? root;
+      id = this.insert({ name: ws ?? (folderName(dir) || dir), kind: ws ? "workspace" : "repo", by: "auto", at: iso(now) });
+      this.attach(id, s.host, dir, ws, now);
       changed = true;
     } else {
       id = hit.row.project_id;
-      if (hit.via === "workspace" && root && !isShallowDir(root) && !this.pathRow(s.host, root, rows)) {
+      if (hit.via === "workspace" && root && !isShallowDir(root) && !this.pathRow(s.host, root, rows) && !(top && this.pathRow(s.host, top, rows))) {
         // 같은 워크스페이스의 다른 저장소 — 붙여 둔다(그 저장소의 워크스페이스 없는 세션도 이쪽으로). 얕은 폴더(홈 등)는 붙이지 않는다
-        this.attach(id, s.host, root, ws, now);
+        this.attach(id, s.host, top ?? root, ws, now);
         changed = true;
       } else if (hit.via === "path" && ws && !hit.row.workspace) {
         // 저장소로 먼저 만든 프로젝트가 워크스페이스 안에서 보임 — 그 워크스페이스로 묶는다(저절로 만든 저장소 프로젝트면 이름·종류도)
@@ -282,8 +300,104 @@ export class ProjectsService {
       }
     }
     if (this.touch(id, s)) changed = true;
+    for (const m of merged) if (m !== id) this.d.bus?.publish("projects.updated", { id: m, why: "merge" });
     if (changed) this.d.bus?.publish("projects.updated", { id, why: "session" });
     return id;
+  }
+
+  /**
+   * 갈린 프로젝트 합치기(F2-4): 같은 호스트에서 저장소 맨 위 폴더(top) 아래 폴더 줄을 가진 「저절로 만든」 프로젝트를 맨 위 프로젝트로.
+   *   - 맨 위 줄(host, top)이 있으면 그 프로젝트가 받는 쪽 — 단 저절로 만든 것일 때만(직접 만든 프로젝트는 건드리지 않음).
+   *   - 없으면 아래 폴더 프로젝트 중 하나(보관 안 한 것 → 맨 위에 가까운 줄 → 먼저 만든 것)에 맨 위 줄을 붙여 받는 쪽으로
+   *     (저절로 만든 저장소 프로젝트의 이름이 아래 폴더 이름 그대로면 맨 위 폴더 이름으로).
+   *   - 아래 폴더 줄은 받는 쪽으로 옮긴다(지우지 않음 — 옛 relay 세션도 같은 프로젝트로). 사용자·OTTO 가 손으로 붙인 줄(감사 project.repo.add)은 그대로.
+   *   - 줄이 다 빠진 쪽은 딸린 줄(목표 태그·할 일·맡긴 일·대본·회의록·후보)을 받는 쪽으로 옮기고 보관(지우지 않음).
+   * 한 덩이(SAVEPOINT — 이어받기처럼 바깥 트랜잭션 안에서 불려도 된다). 바뀐 프로젝트 id(받는 쪽 먼저), 바뀐 것이 없으면 빈 목록.
+   */
+  private joinSplit(host: string, top: string, now: number): string[] {
+    const rows = this.allRepos().filter((r) => r.host === host);
+    const subs = rows.filter((r) => r.path !== top && underPath(r.path, top));
+    if (!subs.length) return [];
+    const topRow = rows.find((r) => r.path === top);
+    const auto = (id: string) => this.get(id)?.created_by === "auto";
+    let target: string;
+    let pick: RepoRow | undefined;
+    if (topRow) {
+      if (!auto(topRow.project_id)) return [];
+      target = topRow.project_id;
+    } else {
+      const key = (r: RepoRow) => {
+        const p = this.get(r.project_id)!;
+        return { archived: p.archived_at ? 1 : 0, depth: r.path.length, created: p.created_at };
+      };
+      pick = subs
+        .filter((r) => auto(r.project_id) && !this.userAdded(r))
+        .map((r) => ({ r, k: key(r) }))
+        .sort((a, b) => a.k.archived - b.k.archived || a.k.depth - b.k.depth || a.k.created.localeCompare(b.k.created))[0]?.r;
+      if (!pick) return [];
+      target = pick.project_id;
+    }
+    const moving = subs.filter((r) => r.project_id !== target && auto(r.project_id) && !this.userAdded(r));
+    if (!moving.length && !pick) return [];
+    const sources = [...new Set(moving.map((r) => r.project_id))];
+    this.db.exec("SAVEPOINT project_join");
+    try {
+      if (pick) {
+        this.attach(target, host, top, null, now);
+        const p = this.get(target)!;
+        if (p.kind === "repo" && p.name === folderName(pick.path).slice(0, NAME_MAX)) this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run((folderName(top) || top).slice(0, NAME_MAX), target);
+        this.d.repo.audit("core", "project.repo.top", target, { host, path: top, from: pick.path });
+      }
+      const move = this.db.prepare("UPDATE project_repos SET project_id = ?, added_at = ? WHERE host = ? AND path = ?");
+      for (const r of moving) move.run(target, iso(now), host, r.path);
+      for (const src of sources) {
+        if (this.repos(src).length) continue; // 다른 저장소가 남은 프로젝트는 딸린 줄을 그대로 둔다
+        const moved = this.moveDependents(src, target);
+        const from = this.get(src)!;
+        if (!from.archived_at) this.db.prepare("UPDATE projects SET archived_at = ? WHERE id = ?").run(iso(now), src);
+        const into = this.get(target)!;
+        if ((ms(from.last_active_at) ?? -Infinity) > (ms(into.last_active_at) ?? -Infinity)) this.db.prepare("UPDATE projects SET last_active_at = ? WHERE id = ?").run(from.last_active_at, target);
+        this.d.repo.audit("core", "project.merge", src, { into: target, host, path: top, moved });
+      }
+      this.db.exec("RELEASE project_join");
+    } catch (e) {
+      this.db.exec("ROLLBACK TO project_join");
+      this.db.exec("RELEASE project_join");
+      throw e;
+    }
+    return [target, ...sources];
+  }
+
+  /** 사용자·OTTO 가 손으로 붙인 저장소 줄인가(감사 project.repo.add — 저절로 붙은 줄은 감사가 없다) */
+  private userAdded(r: RepoRow): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM audit_log WHERE action = 'project.repo.add' AND target = ? AND json_extract(detail, '$.host') = ? AND json_extract(detail, '$.path') = ? LIMIT 1")
+      .get(r.project_id, r.host, r.path);
+  }
+
+  /**
+   * 합칠 때 딸린 줄 옮기기(src → target). 목표 태그는 겹치면 확인한 쪽(suggested=0)을 남기고, 본 표시(plan_tag_seen)는 겹치면 받는 쪽 것.
+   * 나머지는 project_id 만 바꾼다(PROJECT_REF_TABLES). 표별 옮긴 줄 수(0 은 뺌)
+   */
+  private moveDependents(src: string, target: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    const tags = Number(
+      this.db
+        .prepare(
+          `INSERT INTO project_goal_tags (project_id, goal_id, suggested, created_at) SELECT ?, goal_id, suggested, created_at FROM project_goal_tags WHERE project_id = ?
+           ON CONFLICT (project_id, goal_id) DO UPDATE SET suggested = min(project_goal_tags.suggested, excluded.suggested)`,
+        )
+        .run(target, src).changes,
+    );
+    if (tags) out.project_goal_tags = tags;
+    this.db.prepare("DELETE FROM project_goal_tags WHERE project_id = ?").run(src);
+    this.db.prepare("INSERT OR IGNORE INTO plan_tag_seen (project_id, goal_id, at) SELECT ?, goal_id, at FROM plan_tag_seen WHERE project_id = ?").run(target, src);
+    this.db.prepare("DELETE FROM plan_tag_seen WHERE project_id = ?").run(src);
+    for (const t of PROJECT_REF_TABLES) {
+      const n = Number(this.db.prepare(`UPDATE ${t} SET project_id = ? WHERE project_id = ?`).run(target, src).changes);
+      if (n) out[t] = n;
+    }
+    return out;
   }
 
   /** 지금 보이는 세션 전부를 본다(시작할 때·목록 전에). 세션 키 → 프로젝트 id */

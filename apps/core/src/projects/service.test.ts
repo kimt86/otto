@@ -11,7 +11,7 @@ import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
 import { insertFakeGoal } from "../plan/fake-goal.ts";
 import { activityAt, DOING_CHARS, doingFromDoc, inProjects, isMyTurn, isShallowDir, projectRoot, type ProjSession } from "./rules.ts";
-import { formatProjects, ProjectsService, readLocalStatusDoc } from "./service.ts";
+import { formatProjects, PROJECT_REF_TABLES, PROJECT_SPECIAL_TABLES, ProjectsService, readLocalStatusDoc } from "./service.ts";
 
 const NOW = Date.parse("2026-12-08T01:00:00.000Z"); // 10:00 KST
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -193,7 +193,7 @@ describe("세션에서 저절로", () => {
     expect(count()).toBe(1);
   });
 
-  it("알려진 한계: 같은 저장소라도 아래 폴더 세션이 먼저 보이면 갈린다(git 맨 위 폴더를 모름 — docs/open-items.md U20)", () => {
+  it("repoRoot 가 없으면(옛 relay) 예전 그대로: 아래 폴더 세션이 먼저 보이면 갈린다", () => {
     const { p, count } = setup();
     const web = p.observe(sess({ sessionId: "a", cwd: "/Users/u/Projects/foo/apps/web" }))!;
     const foo = p.observe(sess({ sessionId: "b", cwd: "/Users/u/Projects/foo" }))!;
@@ -202,6 +202,120 @@ describe("세션에서 저절로", () => {
     // 뒤에 오는 아래 폴더 세션은 가장 깊은 줄로
     expect(p.observe(sess({ sessionId: "c", cwd: "/Users/u/Projects/foo/apps/web/src" }))).toBe(web);
     expect(p.observe(sess({ sessionId: "d", cwd: "/Users/u/Projects/foo/apps/core" }))).toBe(foo);
+  });
+
+  it("(F2-4) repoRoot 가 있으면 아래 폴더 세션이 먼저 와도 프로젝트 하나 — 저장소 줄은 맨 위 폴더, 이름은 맨 위 폴더 이름", () => {
+    const { p, count } = setup();
+    const R = "/Users/u/Projects/foo";
+    const web = p.observe(sess({ sessionId: "a", cwd: `${R}/apps/web`, repoRoot: R }))!;
+    expect(p.get(web)).toMatchObject({ name: "foo", kind: "repo", created_by: "auto" });
+    expect(p.repos(web)).toEqual([{ host: "mbp", path: R, workspace: null }]);
+    expect(p.observe(sess({ sessionId: "b", cwd: R, repoRoot: R }))).toBe(web);
+    // 옛 relay 의 아래 폴더 세션(repoRoot 없음)도 맨 위 줄 아래라 같은 프로젝트
+    expect(p.observe(sess({ sessionId: "c", cwd: `${R}/apps/core` }))).toBe(web);
+    // 저장소 밖에 둔 worktree(relay 가 본 저장소 맨 위를 알려 줌)도 같은 프로젝트, 다른 호스트는 따로
+    expect(p.observe(sess({ sessionId: "d", cwd: "/Users/u/wt/foo-feature", repoRoot: R }))).toBe(web);
+    expect(p.projectOf(sess({ sessionId: "d", cwd: "/Users/u/wt/foo-feature", repoRoot: R }))).toBe(web);
+    expect(p.observe(sess({ sessionId: "e", host: "mini", cwd: `${R}/apps/web`, repoRoot: R }))).not.toBe(web);
+    expect(count()).toBe(2);
+  });
+
+  it("(F2-4) repoRoot 가 얕은 폴더(홈이 저장소 — dotfiles)면 쓰지 않고 세션 폴더로(얕은 폴더 규칙 그대로)", () => {
+    const { p } = setup();
+    const a = p.observe(sess({ sessionId: "a", cwd: "/Users/u/Projects/foo", repoRoot: "/Users/u" }))!;
+    expect(p.repos(a).map((r) => r.path)).toEqual(["/Users/u/Projects/foo"]);
+    const b = p.observe(sess({ sessionId: "b", cwd: "/Users/u/Projects/bar", repoRoot: "/Users/u" }))!;
+    expect(b).not.toBe(a);
+  });
+
+  it("(F2-4) 이미 갈린 저절로 만든 두 프로젝트는 맨 위 폴더가 알려질 때 합쳐진다 — 딸린 줄(태그·할 일·맡긴 일·회의록) 옮기고 빈 쪽은 보관", () => {
+    const { p, repo, bus, count } = setup();
+    const db = repo.db;
+    const R = "/Users/u/Projects/foo";
+    // 옛 relay 때 갈림(아래 폴더 먼저)
+    const web = p.observe(sess({ sessionId: "a", cwd: `${R}/apps/web`, workspace: "web" }))!;
+    const foo = p.observe(sess({ sessionId: "b", cwd: R }))!;
+    expect(web).not.toBe(foo);
+    insertFakeGoal(db, "g-ship");
+    insertFakeGoal(db, "g-both");
+    p.setGoalTag(web, "g-ship", false);
+    p.setGoalTag(web, "g-both", false);
+    p.suggestGoalTag(foo, "g-both");
+    const at = "2026-12-08T00:00:00Z";
+    db.prepare("INSERT INTO todos (title, project_id, created_at, updated_at) VALUES ('배포 확인', ?, ?, ?)").run(web, at, at);
+    db.prepare("INSERT INTO aside_chats (id, title, status, created_at, updated_at, project_id) VALUES ('c1', '맡긴 일', 'done', ?, ?, ?)").run(at, at, web);
+    db.prepare("INSERT INTO aside_scripts (name, code, created_at, updated_at, project_id) VALUES ('대본', 'x', ?, ?, ?)").run(at, at, web);
+    db.prepare("INSERT INTO listen_talk_summaries (first_conversation_id, last_conversation_id, started_at, ended_at, model, created_at, updated_at, project_id) VALUES (1, 2, ?, ?, 'm', ?, ?, ?)").run(at, at, at, at, web);
+    db.prepare("INSERT INTO listen_meetings (group_id, device_id, started_at, speakers, suggested_at, project_id) VALUES (1, 'd', ?, 2, ?, ?)").run(at, at, web);
+    db.prepare("INSERT INTO candidates (kind, text, created_at, project_id) VALUES ('todo', '후보', ?, ?)").run(at, web);
+    const events: { id: string; why: string }[] = [];
+    bus.subscribe((e) => void (e.type === "projects.updated" && events.push(e.data as { id: string; why: string })));
+
+    // 새 relay: 아래 폴더 세션이 맨 위 폴더를 알려 줌 → 합침
+    expect(p.observe(sess({ sessionId: "a", cwd: `${R}/apps/web`, workspace: "web", repoRoot: R }))).toBe(foo);
+    expect(p.repos(foo).map((r) => r.path).sort()).toEqual([R, `${R}/apps/web`]);
+    expect(p.repos(web)).toEqual([]);
+    expect(p.get(web)!.archived_at).not.toBeNull();
+    expect(p.get(foo)!.archived_at).toBeNull();
+    expect(count()).toBe(2); // 지우지 않음
+    // 태그: 겹치면 확인한 쪽(suggested=false)
+    expect(p.goalTags(foo)).toEqual([
+      { goalId: "g-both", suggested: false },
+      { goalId: "g-ship", suggested: false },
+    ]);
+    expect(p.goalTags(web)).toEqual([]);
+    for (const t of ["todos", "aside_chats", "aside_scripts", "listen_talk_summaries", "listen_meetings", "candidates"]) {
+      expect((db.prepare(`SELECT project_id AS id FROM ${t}`).all() as { id: string }[]).map((r) => r.id), t).toEqual([foo]);
+    }
+    expect(repo.listAudit().find((a) => a.action === "project.merge")).toMatchObject({ target: web });
+    expect(events).toContainEqual({ id: web, why: "merge" });
+    // 다시 봐도 그대로(합칠 것 없음), 아래 폴더 세션은 계속 맨 위 프로젝트로
+    expect(p.observe(sess({ sessionId: "c", cwd: `${R}/apps/web/src` }))).toBe(foo);
+    expect(p.get(web)!.archived_at).not.toBeNull();
+  });
+
+  it("(F2-4) 맨 위 줄이 아직 없으면 아래 폴더 프로젝트 하나가 맨 위 줄을 받고, 다른 갈린 것은 합쳐진다", () => {
+    const { p } = setup();
+    const R = "/Users/u/Projects/foo";
+    const web = p.observe(sess({ sessionId: "a", cwd: `${R}/apps/web` }))!;
+    const core = p.observe(sess({ sessionId: "b", cwd: `${R}/apps/core` }))!;
+    expect(p.get(web)!.name).toBe("web");
+    expect(p.observe(sess({ sessionId: "c", cwd: `${R}/apps/core`, repoRoot: R }))).toBe(web);
+    expect(p.get(web)!.name).toBe("foo");
+    expect(p.repos(web).map((r) => r.path).sort()).toEqual([R, `${R}/apps/core`, `${R}/apps/web`]);
+    expect(p.get(core)!.archived_at).not.toBeNull();
+  });
+
+  it("(F2-4) 직접 만든 프로젝트·손으로 붙인 저장소 줄은 합치지 않는다", () => {
+    const { p, repo } = setup();
+    const R = "/Users/u/Projects/foo";
+    // 직접 만든 프로젝트의 아래 폴더 줄 — 그대로, 그 폴더 세션도 그대로 그 프로젝트로
+    const m = p.create({ name: "웹 화면", by: "user", repos: [{ host: "mbp", path: `${R}/apps/web` }] });
+    // 저절로 만든 프로젝트에 사용자가 손으로 붙인 아래 폴더 줄 — 그대로
+    const docsAuto = p.observe(sess({ sessionId: "x", cwd: "/p/docs" }))!;
+    p.addRepo(docsAuto, { host: "mbp", path: `${R}/docs` });
+    const top = p.observe(sess({ sessionId: "a", cwd: R, repoRoot: R }))!;
+    expect(top).not.toBe(m.id);
+    expect(p.observe(sess({ sessionId: "b", cwd: `${R}/apps/web`, repoRoot: R }))).toBe(m.id);
+    expect(p.observe(sess({ sessionId: "c", cwd: `${R}/docs`, repoRoot: R }))).toBe(docsAuto);
+    expect(p.repos(m.id).map((r) => r.path)).toEqual([`${R}/apps/web`]);
+    expect(p.repos(docsAuto).map((r) => r.path).sort()).toEqual([`${R}/docs`, "/p/docs"]);
+    expect(p.get(m.id)!.archived_at).toBeNull();
+    expect(p.get(docsAuto)!.archived_at).toBeNull();
+    expect(repo.listAudit().some((a) => a.action === "project.merge")).toBe(false);
+    // 맨 위 줄이 직접 만든 프로젝트 것이면 저절로 만든 아래 폴더 프로젝트를 그쪽으로 합치지도 않는다
+    const { p: q } = setup();
+    const sub = q.observe(sess({ sessionId: "a", cwd: `${R}/apps/web` }))!;
+    const mine = q.create({ name: "내 것", by: "user", repos: [{ host: "mbp", path: R }] });
+    expect(q.observe(sess({ sessionId: "a", cwd: `${R}/apps/web`, repoRoot: R }))).toBe(sub);
+    expect(q.repos(mine.id).map((r) => r.path)).toEqual([R]);
+  });
+
+  it("(F2-4) 합칠 때 옮기는 표 목록이 DB 의 project_id 칸과 맞다(새 표를 더하면 PROJECT_REF_TABLES 에)", () => {
+    const { repo } = setup();
+    const tables = (repo.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
+    const withProject = tables.filter((t) => (repo.db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).some((c) => c.name === "project_id"));
+    expect(withProject.sort()).toEqual([...PROJECT_REF_TABLES, ...PROJECT_SPECIAL_TABLES].sort());
   });
 
   it("저장소로 먼저 만든 프로젝트가 워크스페이스 안에서 보이면 그 워크스페이스로 바뀐다(새로 만들지 않음)", () => {
