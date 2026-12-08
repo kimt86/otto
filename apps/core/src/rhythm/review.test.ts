@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Goal } from "../plan/store.ts";
 import { lateGoals, weekFraction } from "./midweek.ts";
 import { recommendFor, shrinkText } from "./review.ts";
+import { sentenceTopic } from "./amount.ts";
 
 const KST = (s: string) => Date.parse(`${s}+09:00`);
 
@@ -73,5 +74,17 @@ describe("돌아보기 권하는 선택", () => {
     expect(recommendFor(countGoal("운동 10번", 3, 10))).toMatchObject({ recommend: "shrink", shrinkTo: 8 });
     expect(recommendFor(countGoal("운동 1번", 0, 1))).toMatchObject({ recommend: "drop", shrinkTo: null, choices: ["carry", "drop"] });
     expect(recommendFor(countGoal("지출 30만원 이하", 350_000, 300_000, { direction: "atMost", over: true }))).toMatchObject({ recommend: "carry", choices: ["carry", "drop"] });
+  });
+});
+
+describe("목표 문장 뒤 은/는", () => {
+  it("세는 말로 끝나면 그 말의 소리로, 아니면 끝 글자 받침으로", () => {
+    expect(sentenceTopic("이번 주 러닝 20km", "km")).toBe("는");
+    expect(sentenceTopic("이번 주 운동 4시간", "시간")).toBe("은");
+    expect(sentenceTopic("이번 주 운동 4번", "번")).toBe("은");
+    expect(sentenceTopic("이번 주 운동 4번 하기", "번")).toBe("는");
+    expect(sentenceTopic("이번 주 운동 4", "번")).toBe("는");
+    expect(sentenceTopic("책 읽기", "")).toBe("는");
+    expect(sentenceTopic("책 2권 읽음", "권")).toBe("은");
   });
 });

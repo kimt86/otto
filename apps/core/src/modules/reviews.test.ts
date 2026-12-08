@@ -244,7 +244,8 @@ describe("주 돌아보기", () => {
     await goal(t, { text: "이번 주 러닝 20km", level: "week", date: "2026-12-07" });
     expect((await t.call("POST", "/records/workout", { date: "2026-12-08", kind: "run", distanceM: 7600, durationS: 5400 })).status).toBe(201);
     const r = await open(t);
-    expect(r.draft.learnings.map((l) => l.text).join("\n")).toContain("7.6km에 그쳤어요 — 지금 속도는 7.6km 안팎이에요.");
+    expect(r.draft.learnings.map((l) => l.text).join("\n")).toContain("「이번 주 러닝 20km」는 이번 주 7.6km에 그쳤어요 — 지금 속도는 7.6km 안팎이에요.");
+    expect(r.draft.learnings.map((l) => l.text).join("\n")).not.toContain("20km」은");
   });
 
   it("F3-1 시간 합 목표 돌아보기 글에 「시간」 단위", async () => {
@@ -266,6 +267,16 @@ describe("주 돌아보기", () => {
     const text = r.draft.learnings.map((l) => l.text).join("\n");
     expect(text).toContain("「이번 주 운동 4번」은 이번 주 1번에 그쳤어요 — 지금 속도는 1번 안팎이에요.");
     expect(text).not.toContain("1에 그쳤");
+  });
+
+  it("G1-6 받침 없이 끝나는 목표 문장(「…하기」) 뒤는 「는」", async () => {
+    const t = await make(SUNDAY);
+    await goal(t, { text: "이번 주 운동 4번 하기", level: "week", date: "2026-12-07" });
+    await workout(t, "2026-12-08");
+    const r = await open(t);
+    const text = r.draft.learnings.map((l) => l.text).join("\n");
+    expect(text).toContain("「이번 주 운동 4번 하기」는 이번 주 1번에 그쳤어요");
+    expect(text).not.toContain("하기」은");
   });
 
   it("'줄이기' 는 goals 상태 shrunk + 다음 주에 줄인 목표값(4→3)으로 생긴다", async () => {

@@ -1,5 +1,6 @@
 // 목표 숫자에 단위를 붙이는 글 꼴 — 브리핑·돌아보기 공용.
 // 단위는 plan/measure.ts 의 SOURCES[].unit 을 다시 쓴다(규칙 복사 금지). 횟수(agg=count) 목표는 예전 글 그대로 두려고 unit 을 비운다.
+import { topicMark } from "../g2/schedule.ts";
 import { isCheck, SOURCES, type Measure } from "../plan/measure.ts";
 
 export interface AmountKind {
@@ -30,3 +31,9 @@ export const withUnit = (n: number, unit: string) => `${fmtAmount(n, unit)}${uni
 const OPEN_UNITS = ["km", "개"];
 export const topicParticle = (unit: string) => (OPEN_UNITS.includes(unit) ? "는" : "은");
 export const toParticle = (unit: string) => (OPEN_UNITS.includes(unit) ? "로" : "으로");
+
+/**
+ * 목표 문장 뒤 은/는. 문장이 그 목표의 세는 말로 끝나면(「…20km」·「…4번」) 그 말의 소리로 고르고(km=킬로미터 → 는),
+ * 아니면 마지막 글자 받침으로 고른다(topicMark — 「…하기」 → 는). topicMark 는 영문 끝 글자를 받침 있음으로 봐서 km 를 틀린다.
+ */
+export const sentenceTopic = (text: string, word: string) => (word && text.trim().endsWith(word) ? topicParticle(word) : topicMark(text));

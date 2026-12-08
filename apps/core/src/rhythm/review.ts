@@ -5,8 +5,7 @@
 //    (이어가기 = 같은 문장·세는 법, 줄이기 = 줄인 목표값 — 출처 goals.source carried·shrunk, from_goal_id). 끝내면 이룬 목표는 done.
 //  - 「알게 된 것」 누르기 → memory_facts 한 줄(source_type plan_review, source_id <리뷰 id>:<열쇠>) — 두 번 눌러도 하나.
 //  - 저장: plan_reviews (level, period_start) 한 줄. 초안은 draft 인 동안 열 때마다 다시 만든다(고른 것·저장한 것은 decisions_json 에 남음).
-import { amountKind, topicParticle, toParticle, withUnit } from "./amount.ts";
-import { topicMark } from "../g2/schedule.ts";
+import { amountKind, sentenceTopic, topicParticle, toParticle, withUnit } from "./amount.ts";
 import { createHash } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
 import { addDays, KST_MS } from "../notify/policy.ts";
@@ -327,7 +326,7 @@ export class ReviewService {
       if (top.length === 1) out.push(`할 일을 가장 많이 끝낸 요일은 ${WEEKDAY[top[0]!]}요일이에요(${PERIOD_WORD[level]} ${max}개).`);
     }
     const slow = missed.find((m) => m.measurable && m.current !== null && m.target !== null && m.current > 0 && m.current < m.target);
-    if (slow) out.push(`「${slow.text}」${topicMark(slow.text)} ${PERIOD_WORD[level]} ${withUnit(slow.current!, slow.unit)}에 그쳤어요 — 지금 속도는 ${withUnit(slow.current!, slow.unit)} 안팎이에요.`);
+    if (slow) out.push(`「${slow.text}」${sentenceTopic(slow.text, slow.unit)} ${PERIOD_WORD[level]} ${withUnit(slow.current!, slow.unit)}에 그쳤어요 — 지금 속도는 ${withUnit(slow.current!, slow.unit)} 안팎이에요.`);
     if (out.length < MAX_LEARNINGS && goals.length) out.push(`${PERIOD_WORD[level]} 목표 ${goals.length}개 중 ${doneCount}개를 이뤘어요.`);
     return out.slice(0, MAX_LEARNINGS);
   }
