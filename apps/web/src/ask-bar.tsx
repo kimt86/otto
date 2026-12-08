@@ -8,7 +8,7 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { DictateButton } from "./dictate-button.tsx";
 import { isDispatchText } from "./projects/dispatch-model.ts";
-import { parseHash, screenOf, tabOf, type Route, type Tab } from "./nav.ts";
+import { chatThreadOfHash, parseHash, screenOf, tabOf, type Route, type Tab } from "./nav.ts";
 import { Icon } from "./ui/icon.tsx";
 
 /** 대화 시트 열림 이벤트 이름(CustomEvent<ChatSheetOpen>) */
@@ -40,6 +40,14 @@ const defaultTarget = (): EventTarget | null => (typeof window === "undefined" ?
 export function openChatSheet(detail: ChatSheetOpen, target: EventTarget | null = defaultTarget()): ChatSheetOpen {
   target?.dispatchEvent(new CustomEvent<ChatSheetOpen>(CHAT_SHEET_EVENT, { detail }));
   return detail;
+}
+
+/** 알림 주소(#/today?thread=<id>)면 그 대화로 대화 시트를 연다. 연 대화 id(아니면 null) */
+export function openChatThreadFromHash(hash: string, context: AskContext, target: EventTarget | null = defaultTarget()): string | null {
+  const threadId = chatThreadOfHash(hash);
+  if (!threadId) return null;
+  openChatSheet({ threadId, context }, target);
+  return threadId;
 }
 
 /** 시키기 화면 열림 이벤트를 낸다 */

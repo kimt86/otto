@@ -34,7 +34,7 @@ export type Sender = (sub: { endpoint: string; keys: { p256dh: string; auth: str
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
-const sessionUrl = (host: string, sessionId: string) => `/#/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
+const sessionUrl = (host: string, sessionId: string) => `/#/workshop/session/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
 
 export class PushService {
   private readonly repo: Repo;
@@ -137,16 +137,16 @@ export class PushService {
       if (a.source === "cc" && a.action === "claude_code.trust") {
         // 새 세션 폴더 신뢰 질문(cc/service.ts ACTION_TRUST): 사용자만 답한다 — 승인함으로
         const p = a.payload as { cwd?: string; risky?: boolean };
-        return { title: `${p.risky ? "⚠ " : ""}Claude Code 신뢰 질문`, body: cut(`이 폴더를 신뢰할까요? ${p.cwd ?? ""}`, 180), url: "/#/cc/approvals", tag: a.id };
+        return { title: `${p.risky ? "⚠ " : ""}Claude Code 신뢰 질문`, body: cut(`이 폴더를 신뢰할까요? ${p.cwd ?? ""}`, 180), url: "/#/workshop/approvals", tag: a.id };
       }
       if (a.source === "cc") {
         const p = a.payload as { danger?: boolean; questions?: unknown[]; host?: string; sessionId?: string };
         // 권한 요청·질문 모두 그 세션 화면에서 바로 답하게(세션을 모르면 승인 목록)
-        const url = p.host && p.sessionId ? sessionUrl(p.host, p.sessionId) : "/#/approvals";
+        const url = p.host && p.sessionId ? sessionUrl(p.host, p.sessionId) : "/#/workshop/approvals";
         if (p.questions) return { title: "Claude Code 질문", body: cut(a.summary.replace(/^Claude Code 질문 · /, ""), 180), url, tag: a.id };
         return { title: `${p.danger ? "⚠ " : ""}Claude Code 권한 요청`, body: cut(a.summary.replace(/^Claude Code 권한 · /, ""), 180), url, tag: a.id };
       }
-      return { title: "OTTO 승인 요청", body: cut(a.summary, 180), url: a.threadId ? `/#/t/${a.threadId}` : "/#/approvals", tag: a.id };
+      return { title: "OTTO 승인 요청", body: cut(a.summary, 180), url: a.threadId ? `/#/today?thread=${encodeURIComponent(a.threadId)}` : "/#/workshop/approvals", tag: a.id };
     }
     // OTTO 보고(otto.report)는 여기서 다루지 않는다 — 알림 엔진(notify/engine.ts inputFor)이 정책(조용 시간)대로 받는다(U30)
     if (e.type === "g2.stream_lost") {
@@ -157,7 +157,7 @@ export class PushService {
           : d.glasses === "disconnected" || d.glasses === "connectionFailed"
             ? "글라스가 폰과 끊겨 2분 넘게 소리가 안 들어옵니다. 글라스를 다시 연결해 주세요(다시 붙으면 OTTO 가 자동으로 다시 켭니다)."
             : "OTTO 는 연결돼 있는데 2분 넘게 글라스 소리가 안 들어옵니다. 글라스에서 OTTO 앱을 다시 열어 주세요.";
-      return { title: "G2 녹음이 끊겼습니다", body, url: "/#/g2/device", tag: "g2-lost" };
+      return { title: "G2 녹음이 끊겼습니다", body, url: "/#/heard/device", tag: "g2-lost" };
     }
     if (e.type === "cc.session_updated" && d.state === "done" && d.prevState !== "done" && this.sessionDone) {
       const s = this.repo.getCcSession(String(d.host), String(d.sessionId));

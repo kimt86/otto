@@ -215,7 +215,7 @@ export class AccountsController {
   }
 
   private sendLimitPush(m: { title: string; body: string }): void {
-    void this.ctx.notify.notify({ kind: "my_turn", live: true, ...m, url: "/#/cc/usage", tag: "usage-limit" }).catch((e: unknown) => this.ctx.log(`구독 한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
+    void this.ctx.notify.notify({ kind: "my_turn", live: true, ...m, url: "/#/workshop/usage", tag: "usage-limit" }).catch((e: unknown) => this.ctx.log(`구독 한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
   }
 
   /** 지금 계정의 5시간·7일이 한도(100%)에 닿았으면 푸시 — 같은 주기엔 한 번만. 한도에 닿은 상태면 true(이미 알렸어도) */
@@ -297,7 +297,7 @@ export class AccountsController {
     const what = fallback ? `안경 힌트는 ${fallback} 계정으로 이어 가요` : "다른 계정도 한도라 안경 힌트가 멈춰요";
     log(`모델 한도: ${id}(${hhmm(until)}까지) — ${what} · ${text.replace(/\s+/g, " ").slice(0, 120)}`);
     repo.audit("core", "model.limit", id, { until: new Date(until).toISOString(), fallback, text: text.slice(0, 160) });
-    void notify.notify({ kind: "my_turn", live: true, title: "OTTO · 모델 한도", body: `${id} 계정 한도(${hhmm(until)}에 풀림). ${what}.`, url: "/#/g2", tag: "model-limit" }).catch((e: unknown) => log(`한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
+    void notify.notify({ kind: "my_turn", live: true, title: "OTTO · 모델 한도", body: `${id} 계정 한도(${hhmm(until)}에 풀림). ${what}.`, url: "/#/settings/usage", tag: "model-limit" }).catch((e: unknown) => log(`한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
     try {
       services.get("g2.limitNotice")?.(fallback ? `모델 한도 · ${fallback} 계정으로 힌트` : `모델 한도 · ${hhmm(until)}까지 힌트 멈춤`, id, until);
     } catch {

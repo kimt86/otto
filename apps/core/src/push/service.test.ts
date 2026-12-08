@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
@@ -53,11 +56,11 @@ describe("웹 푸시", () => {
     expect(p.messageFor(ev("approval.created", { approvalId: a.id, status: "pending" }))).toMatchObject({
       title: "⚠ Claude Code 권한 요청",
       body: "proj: Bash pnpm install",
-      url: "/#/approvals",
+      url: "/#/workshop/approvals",
     });
     expect(p.messageFor(ev("approval.created", { approvalId: a.id, status: "auto_approved" }))).toBeNull();
     const b = repo.createApproval({ source: "cc", threadId: null, action: "claude_code.permission", summary: "Claude Code 권한 · proj: Bash ls", detail: "", payload: { host: "mbp", sessionId: "s1" }, ttlMs: 60_000, auto: false });
-    expect(p.messageFor(ev("approval.created", { approvalId: b.id, status: "pending" }))).toMatchObject({ url: "/#/sessions/mbp/s1" });
+    expect(p.messageFor(ev("approval.created", { approvalId: b.id, status: "pending" }))).toMatchObject({ url: "/#/workshop/session/mbp/s1" });
 
     repo.putCcSession({
       host: "mbp", sessionId: "s1", pane: "w1:p1", tabId: null, title: "오토", cwd: "/p", state: "done", stateAt: "x",
@@ -67,14 +70,38 @@ describe("웹 푸시", () => {
     const done = ev("cc.session_updated", { host: "mbp", sessionId: "s1", state: "done", prevState: "working" });
     expect(p.messageFor(done)).toBeNull();
     p.sessionDone = true;
-    expect(p.messageFor(done)).toMatchObject({ title: "Claude Code 완료 · p · 오토", body: "테스트 49개 통과", url: "/#/sessions/mbp/s1" });
+    expect(p.messageFor(done)).toMatchObject({ title: "Claude Code 완료 · p · 오토", body: "테스트 49개 통과", url: "/#/workshop/session/mbp/s1" });
     expect(p.messageFor({ ...done, data: { host: "mbp", sessionId: "s1", state: "done", prevState: "done" } })).toBeNull();
     // OTTO 보고는 알림 엔진이 받는다(U30 — notify/engine.test.ts)
     expect(p.messageFor(ev("otto.report", { preview: "작업 #5 끝냈어요" }))).toBeNull();
     // 일반 승인 요청은 「OTTO 승인 요청」
     const g = repo.createApproval({ source: "agent", threadId: null, action: "google.gmail_send", summary: "메일 보내기", detail: "", payload: {}, ttlMs: 60_000, auto: false });
-    expect(p.messageFor(ev("approval.created", { approvalId: g.id, status: "pending" }))).toMatchObject({ title: "OTTO 승인 요청", url: "/#/approvals" });
+    expect(p.messageFor(ev("approval.created", { approvalId: g.id, status: "pending" }))).toMatchObject({ title: "OTTO 승인 요청", url: "/#/workshop/approvals" });
+    // 대화에서 난 승인은 그 대화가 시트로 열리는 주소
+    const th = repo.createThread("대화");
+    const t = repo.createApproval({ source: "agent", threadId: th.id, action: "google.gmail_send", summary: "메일 보내기", detail: "", payload: {}, ttlMs: 60_000, auto: false });
+    expect(p.messageFor(ev("approval.created", { approvalId: t.id, status: "pending" }))).toMatchObject({ url: `/#/today?thread=${encodeURIComponent(th.id)}` });
     // G2 끊김은 설정의 G2 글라스 묶음으로
-    expect(p.messageFor(ev("g2.stream_lost", { reason: "silent", glasses: "connected" }))).toMatchObject({ tag: "g2-lost", url: "/#/g2/device" });
+    expect(p.messageFor(ev("g2.stream_lost", { reason: "silent", glasses: "connected" }))).toMatchObject({ tag: "g2-lost", url: "/#/heard/device" });
+  });
+});
+
+describe("core 알림 주소에 모모 꼴이 남지 않는다", () => {
+  it("apps/core/src 의 시험 밖 파일에 옛 주소 글자가 없다", () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const bad = ["/#/cc/", "/#/g2", "/#/approvals", "/#/t/", "/#/sessions/", "/#/news"];
+    const hits: string[] = [];
+    const walk = (d: string) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        const f = join(d, e.name);
+        if (e.isDirectory()) walk(f);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          const src = readFileSync(f, "utf8");
+          for (const b of bad) if (src.includes(b)) hits.push(`${f}: ${b}`);
+        }
+      }
+    };
+    walk(root);
+    expect(hits).toEqual([]);
   });
 });

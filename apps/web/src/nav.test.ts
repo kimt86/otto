@@ -1,7 +1,10 @@
 // OTTO 탭·주소(nav.ts) — docs/migration.md U17 받아들임: 탭 순서·경로, 모르는 주소는 오늘, 작업실 탭 규칙(마지막 화면 · 다시 누르면 목록).
 // 모모 nav.test 의 공간·예전 주소 시험은 OTTO 틀로 바꿈(옛 모모 꼴 알림 주소 옮겨 적기만 남김).
 import { describe, expect, it } from "vitest";
+import { openChatThreadFromHash } from "./ask-bar.tsx";
 import {
+  chatThreadHash,
+  chatThreadOfHash,
   docsHash,
   isDeep,
   LAST_SCREEN_MS,
@@ -152,5 +155,29 @@ describe("다시 열 때 마지막 화면(10분)", () => {
     expect(restoreHash("", { hash: "#/plan", at: now - 60_000 }, now)).toBe("#/plan");
     expect(restoreHash("#/heard", { hash: "#/plan", at: now - 60_000 }, now)).toBeNull();
     expect(restoreHash("", { hash: "#/plan", at: now - LAST_SCREEN_MS - 1 }, now)).toBeNull();
+  });
+});
+
+describe("알림 주소 #/today?thread=<id> — 그 대화를 대화 시트로", () => {
+  it("canonical 없이 오늘로 풀리고 대화 id 를 읽는다", () => {
+    const h = chatThreadHash("th 1");
+    expect(h).toBe("#/today?thread=th%201");
+    expect(parseHash(h)).toEqual({ route: { view: "tab", tab: "today", path: [] }, canonical: null });
+    expect(chatThreadOfHash(h)).toBe("th 1");
+    expect(chatThreadOfHash("#/today")).toBeNull();
+    expect(chatThreadOfHash("#/plan?thread=x")).toBeNull();
+  });
+  it("대화 시트 열림 이벤트가 그 threadId 로 난다", () => {
+    const target = new EventTarget();
+    const got: { threadId?: string }[] = [];
+    target.addEventListener("otto:chat-sheet", (e) => got.push((e as CustomEvent).detail));
+    expect(openChatThreadFromHash("#/today?thread=abc", { tab: "today", screen: "today" }, target)).toBe("abc");
+    expect(got).toEqual([{ threadId: "abc", context: { tab: "today", screen: "today" } }]);
+    expect(openChatThreadFromHash("#/today", { tab: "today", screen: "today" }, target)).toBeNull();
+    expect(got).toHaveLength(1);
+  });
+  it("옛 꼴 주소는 여전히 옮겨 적힌다", () => {
+    for (const h of ["#/approvals", "#/t/abc", "#/news"]) expect(parseHash(h).canonical, h).toBe("#/today");
+    expect(parseHash("#/sessions/mbp/s1").canonical).toBe("#/workshop/session/mbp/s1");
   });
 });
