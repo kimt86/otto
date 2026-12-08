@@ -36,7 +36,7 @@ import { Banner, Callout, Empty, Skeleton } from "./ui/notice.tsx";
 import { toast } from "./ui/toast.tsx";
 import { updateAndReload } from "./version.ts";
 
-const ACTOR: Record<string, string> = { me: "사용자", taekwang: "사용자", agent: "OTTO", policy: "정책", timeout: "만료", core: "core", cc: "Claude Code", terminal: "터미널" };
+const ACTOR: Record<string, string> = { me: "사용자", agent: "OTTO", policy: "정책", timeout: "만료", core: "core", cc: "Claude Code", terminal: "터미널" };
 
 const AUDIT_ACTION: Record<string, string> = {
   "approval.proposed": "승인 요청",
