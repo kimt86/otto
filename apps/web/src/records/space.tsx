@@ -24,6 +24,8 @@ import { DeleteScope, SelectButton, useRecordDelete } from "./record-delete.tsx"
 import { cellText, RecordList, ViewFirst } from "./record-list.tsx";
 import { recordsApi, type RecordAppInfo } from "./records-api.ts";
 import { loadSpace, useRecordsSpace, type SpaceState } from "./space-store.ts";
+import { RECORDS_LIVE, useLiveRefresh, type DataEvent } from "../live-data.ts";
+import { useRecordsLive } from "./app-flow.ts";
 import "../heard-home.css";
 import "./records-space.css";
 
@@ -153,10 +155,14 @@ export function HomeBody({ space, gaps, today, labelOf, onError = () => {} }: { 
   );
 }
 
+/** 기록 첫 화면의 앱 목록을 다시 읽을 이벤트 — 직접 만드는 앱이 생기거나·바뀌거나·지워짐(core records/custom.ts op app.*) */
+export const homeAppsEvent = (e: DataEvent): boolean => e.type === "records.changed" && typeof e.data.op === "string" && e.data.op.startsWith("app.");
+
 /** 첫 화면 — 오늘 기록 빈 곳을 읽어 HomeBody 를 그린다 */
 function Home({ space, now, onError }: { space: SpaceState; now: number; onError: (e: unknown) => void }) {
   const today = localToday(new Date(now));
   const [gaps, setGaps] = useState<{ label: string }[] | null>(null);
+  const [gapsKey, setGapsKey] = useState(0);
   useEffect(() => {
     let alive = true;
     recordsApi.gaps(today).then(
@@ -168,7 +174,12 @@ function Home({ space, now, onError }: { space: SpaceState; now: number; onError
     return () => {
       alive = false;
     };
-  }, [today, onError]);
+  }, [today, onError, gapsKey]);
+  // 열려 있는 동안 기록이 늘면 「오늘 … 비어 있어요」를, 직접 만드는 앱이 생기거나 지워지면 앱 목록을 다시 읽는다(G3-2)
+  useLiveRefresh(RECORDS_LIVE, () => {
+    setGapsKey((k) => k + 1);
+  });
+  useLiveRefresh(["records.changed"], () => loadSpace(true, onError), { match: homeAppsEvent });
   const labelOf = useCallback((app: string) => space.apps.find((a) => a.key === app)?.name, [space.apps]);
   return (
     <>
@@ -236,6 +247,7 @@ export function GenericApp({ app, info, onError }: AppScreenProps) {
   useEffect(() => {
     void load();
   }, [load]);
+  useRecordsLive(info.app, load);
   const del = useRecordDelete<Row>({
     noun: app.name,
     unit: "개",

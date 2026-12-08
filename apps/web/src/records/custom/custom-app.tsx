@@ -13,6 +13,7 @@ import { Sheet } from "../../ui/sheet.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { customApi, type CustomAppFull, type CustomKind, type CustomRowData } from "../extra-api.ts";
 import { Busy, errText, Fab, Field, PageHead, SheetActions } from "../kit.tsx";
+import { useRecordsLive } from "../app-flow.ts";
 import { localToday, type Row, type Values } from "../model.ts";
 import { DeleteScope, SelectButton, useRecordDelete } from "../record-delete.tsx";
 import { RecordList, ViewFirst } from "../record-list.tsx";
@@ -208,6 +209,8 @@ export default function CustomApp({ app, onError }: VaultScreenProps) {
   useEffect(() => {
     void load();
   }, [load]);
+  // 열려 있는 동안 이 앱의 기록·칸 정의가 바뀌면 다시 읽기(G3-2 — core 는 records.changed {app:"custom:<id>"})
+  useRecordsLive(`custom:${id}`, load);
   const spec = def?.spec ?? null;
   const cols = useMemo(() => (spec ? colsOfSpec(spec) : []), [spec]);
   const rows = useMemo(() => (spec && raw ? raw.map((r) => rowOfCustom(spec, r)).sort((a, b) => Number(b.id) - Number(a.id)) : null), [spec, raw]);

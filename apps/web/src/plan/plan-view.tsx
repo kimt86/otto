@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button, LinkButton } from "../ui/button.tsx";
 import { Icon } from "../ui/icon.tsx";
 import type { ProjectBoard } from "../projects/projects-api.ts";
+import { liveRefresh, PLAN_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { isCheck, planApi, type Block, type Goal, type Measure, type PlanApi, type PlanOverview } from "./plan-api.ts";
 import {
   BLOCKS,
@@ -575,6 +576,12 @@ export function PlanBody({ view, open, add, board, act, edit = null, life = null
 
 // ── 상태 든 화면 ─────────────────────────────
 
+/** 열린 계획 화면의 다시 읽기(G3-2): 목표(비서 도구·명령·돌아보기)·기록·할 일이 바뀌면 /api/plan 을 묶어서 한 번 */
+export function planLive(o: { reload: () => unknown } & Pick<LiveOptions, "target" | "visibility" | "setTimer" | "clearTimer" | "wait">): LiveRefresh {
+  const { reload, ...rest } = o;
+  return liveRefresh({ ...rest, types: PLAN_LIVE, run: reload });
+}
+
 export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e: unknown) => void; api?: PlanApi }) {
   const [view, setView] = useState<PlanOverview | null>(null);
   const [board, setBoard] = useState<ProjectBoard | null>(null);
@@ -613,6 +620,12 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
 
   useEffect(() => {
     void reload();
+  }, [reload]);
+
+  // 열려 있는 동안 목표·기록·할 일 변경과 돌아오기에 다시 읽기(G3-2). 덩어리 펼침·목표 더하기 칸·고치기 칸은 따로 든 상태라 그대로 남는다
+  useEffect(() => {
+    const r = planLive({ reload });
+    return () => r.stop();
   }, [reload]);
 
   const act = useMemo(

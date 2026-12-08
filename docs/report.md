@@ -22,11 +22,11 @@
 - 새로 만든 것: 계획 층·목표·세는 법·인터뷰·돌아보기, OTTO 할 일(원본 OTTO DB), 프로젝트 1급, 후보함, 기록 DB 원본(나날로그 대체), 한 줄 갈라 넣기, 「오토야」 명령, 리듬·알림, 5탭 틀, 가져오기·이어받기 스크립트 — §3.
 
 ## 3. 시험 결과(2026-12-08 실행값)
-`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,068 통과:
+`pnpm -r --workspace-concurrency=1 test` — 실패 0, 총 4,089 통과:
 | 패키지 | 시험 수 |
 |---|---|
 | apps/core | 1,838 (181 파일) |
-| apps/web | 1,160 (113 파일) |
+| apps/web | 1,181 (115 파일) |
 | apps/relay | 293 |
 | scripts/cutover | 219 |
 | apps/g2 | 191 |
@@ -36,6 +36,7 @@
 - `pnpm -r typecheck`: 종료 0(모든 패키지 통과).
 - `node scripts/check-secrets.mjs`: 비밀값 의심 없음. `node scripts/cutover/momo-coverage.mjs`: 옮김 756(경로 749·이름 7)·안 옮김 126·빠짐 0.
 - `node scripts/cutover/dry-run.mjs --ports 28850,28851,28852`: 통과(/api/today·plan·records/ledger·projects·records/apps·todos 모두 200, 바깥 네트워크 0건, 끈 뒤 LISTEN 없음).
+- 열린 화면 다시 읽기(G3-2): §4 직접 띄우기 줄을 포트 28810~28812 로 돌리고 headless Chrome(420px, 디버그 포트 28815)으로 오늘 탭을 연 채 POST /api/commands 「오토야 우유 사기 할 일 추가」 → 0.6초, 계획 탭에서 POST /api/plan/goals → 0.5초, 가계부에서 POST /api/records/line 「간식 3,300원」 → 0.5초 안에 화면에 보였다(끈 뒤 LISTEN 없음).
 - 시험은 합성 자료만 썼고 모모 데이터는 쓰지 않았다. 실제 기기(iOS 푸시 단추, 안경)·실제 Google·실제 모모 DB 로는 아직 시험하지 않았다.
 
 ## 4. 로컬에서 띄워 보는 법(시험 포트 28850~28859)

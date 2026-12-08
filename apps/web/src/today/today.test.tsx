@@ -8,7 +8,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseHash } from "../nav.ts";
 import { todayApi, type BoardProject, type TodayStrip, type TodayView } from "./today-api.ts";
 import { levelKey, projectKey, stripSwapTarget, toggleOpen, TODAY_PARTS, withoutCandidates } from "./today-model.ts";
-import { rememberToday, TodayBody, todayActions, todayLoader, TodayScreen, type TodayActions } from "./today-view.tsx";
+import { rememberToday, TodayBody, todayActions, todayLive, todayLoader, TodayScreen, type TodayActions } from "./today-view.tsx";
+import { CAND_KEY, DONE_KEY, emptyPane, todoActions, type TodoPane } from "./todo-view.tsx";
+import type { Todo } from "./todos-api.ts";
+import { relayData, type DataEvent } from "../live-data.ts";
+import { manualTimers } from "../test-timers.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -377,5 +381,128 @@ describe("받아 둔 값 먼저", () => {
     const s = renderToStaticMarkup(<TodayScreen api={api} />);
     expect(s).toContain('data-part="board"');
     expect(s).toContain("가짜앱");
+  });
+});
+
+describe("열린 오늘 화면이 core 변경 이벤트에 다시 읽기(G3-2)", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const fakeTodo = (id: number, title: string): Todo => ({
+    id,
+    title,
+    notes: "",
+    dueDate: null,
+    dueTime: null,
+    remindAt: null,
+    repeat: null,
+    repeatText: null,
+    repeatFrom: null,
+    goalId: null,
+    projectId: null,
+    projectName: null,
+    status: "done",
+    doneAt: "2026-12-08T01:00:00.000Z",
+    source: "manual",
+    sourceRef: null,
+    sort: 0,
+    createdAt: "2026-12-08T00:00:00.000Z",
+    updatedAt: "2026-12-08T01:00:00.000Z",
+    overdue: false,
+  });
+
+  /** 화면 상태를 들고 todayLoader·todoActions·todayLive 를 붙이는 작은 틀(React 없이) */
+  function screen(o: { open?: string[] } = {}) {
+    const server = { todos: [...view().ladder!.todos] };
+    const api = { today: vi.fn(async () => view({ ladder: { ...view().ladder!, todos: [...server.todos] } })) };
+    const todos = {
+      create: vi.fn(),
+      get: vi.fn(),
+      update: vi.fn(),
+      done: vi.fn(),
+      reopen: vi.fn(),
+      link: vi.fn(),
+      suggest: vi.fn(),
+      options: vi.fn(),
+      finished: vi.fn(async () => ({ todos: [fakeTodo(3, "가짜 끝낸 일")] })),
+    };
+    const cands = { pending: vi.fn(async () => ({ candidates: [], pending: 0 })), accept: vi.fn(), drop: vi.fn() };
+    const st = { view: view(), pane: emptyPane() as TodoPane, open: new Set(o.open ?? []) };
+    const seq = { current: 0 };
+    const loader = todayLoader(api, { seq, onView: (v) => void (st.view = v), onError: (e) => { throw e; } });
+    const tact = todoActions(todos, cands, { view: (f) => void (st.view = f(st.view)), pane: (f) => void (st.pane = f(st.pane)), reload: loader.reload, onError: (e) => { throw e; }, date: () => "2026-12-08" });
+    const target = new EventTarget();
+    const vis = new EventTarget();
+    let visible = true;
+    const t = manualTimers();
+    const live = todayLive({ reload: loader.reload, tact, open: () => st.open, pane: () => st.pane, target, visibility: { target: vis, visible: () => visible }, setTimer: t.setTimer, clearTimer: t.clearTimer });
+    const send = (type: DataEvent["type"], data: Record<string, unknown> = {}) => relayData({ type, data }, target);
+    const setVisible = (v: boolean) => {
+      visible = v;
+      vis.dispatchEvent(new Event("visibilitychange"));
+    };
+    return { server, api, todos, cands, st, t, live, send, setVisible };
+  }
+
+  it("todos.changed 를 받으면 /api/today 를 다시 부르고 밖에서 만든 할 일(「우유 사기」)이 그려진다", async () => {
+    const s = screen();
+    expect(html(s.st.view)).not.toContain("우유 사기");
+    s.server.todos.push({ id: 8, title: "우유 사기", overdue: false, dueDate: "2026-12-08", dueTime: null, goalId: null, projectId: null, projectName: null });
+    s.send("todos.changed", { id: 8, op: "created" });
+    expect(s.api.today).not.toHaveBeenCalled();
+    s.t.flush();
+    await settle();
+    expect(s.api.today).toHaveBeenCalledTimes(1);
+    expect(part(html(s.st.view), "ladder")).toContain("우유 사기");
+  });
+
+  it("「오토야」 명령 하나가 낸 이벤트 여럿(todos.changed·command.run·candidates.changed)은 묶여 한 번, 지난 할 일·후보함이 펼쳐 있으면 그것도", async () => {
+    const s = screen({ open: [CAND_KEY, DONE_KEY] });
+    s.send("todos.changed");
+    s.send("command.run", { status: "done" });
+    s.send("candidates.changed");
+    s.send("plan.changed");
+    s.send("records.changed", { app: "ledger" });
+    s.send("records.line", {}); // 오늘 탭은 records.changed 로 충분 — 받지 않음
+    s.t.flush();
+    await settle();
+    expect(s.api.today).toHaveBeenCalledTimes(1);
+    expect(s.todos.finished).toHaveBeenCalledTimes(1);
+    expect(s.cands.pending).toHaveBeenCalledTimes(1);
+    expect(s.st.pane.done?.map((x) => x.title)).toEqual(["가짜 끝낸 일"]);
+  });
+
+  it("접혀 있으면 지난 할 일·후보함은 부르지 않는다", async () => {
+    const s = screen();
+    s.send("todos.changed");
+    s.t.flush();
+    await settle();
+    expect(s.todos.finished).not.toHaveBeenCalled();
+    expect(s.cands.pending).not.toHaveBeenCalled();
+  });
+
+  it("누르는 중(넣기·체크)이면 끝난 뒤로 미루고, 열린 편집 시트는 그대로", async () => {
+    const s = screen();
+    const editing = { todo: fakeTodo(7, "보고서 쓰기"), options: null, suggest: [] };
+    s.st.pane = { ...s.st.pane, busy: 7, editing };
+    s.send("todos.changed");
+    s.t.flush();
+    await settle();
+    expect(s.api.today).not.toHaveBeenCalled();
+    s.st.pane = { ...s.st.pane, busy: null };
+    s.t.flush();
+    await settle();
+    expect(s.api.today).toHaveBeenCalledTimes(1);
+    expect(s.st.pane.editing).toBe(editing);
+  });
+
+  it("숨겨졌다 돌아오면 한 번 다시 읽고, 닫으면(stop) 더 받지 않는다", async () => {
+    const s = screen();
+    s.setVisible(false);
+    s.setVisible(true);
+    s.t.flush();
+    await settle();
+    expect(s.api.today).toHaveBeenCalledTimes(1);
+    s.live.stop();
+    s.send("todos.changed");
+    expect(s.t.pending()).toBe(0);
   });
 });

@@ -31,7 +31,9 @@ import {
   withTarget,
   type AddState,
 } from "./plan-model.ts";
-import { emptyAdd, planActions, PlanBody, PlanSpace, type AddMap, type PlanActions } from "./plan-view.tsx";
+import { emptyAdd, planActions, PlanBody, planLive, PlanSpace, type AddMap, type PlanActions } from "./plan-view.tsx";
+import { relayData, type DataEvent } from "../live-data.ts";
+import { manualTimers } from "../test-timers.ts";
 import { draftPatch, EMPTY_ANSWER, InterviewBody, interviewActions, togglePick, type AnswerState, type DraftEdit, type InterviewActions } from "./interview-view.tsx";
 
 // ── 가짜 API(메모리) ─────────────────────────────
@@ -805,5 +807,68 @@ describe("계획 탭 주소", () => {
     expect(iv).toContain('aria-label="계획 인터뷰"');
     expect(iv).toContain("인터뷰를 불러오는 중");
     expect(renderToStaticMarkup(<PlanSpace path={["review", "week", "2026-12-07"]} />)).toContain("돌아보기를 불러오는 중");
+  });
+});
+
+describe("열린 계획 화면이 core 변경 이벤트에 다시 읽기(G3-2)", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  function live(f: ReturnType<typeof fakePlan>, h: ReturnType<typeof planHarness>) {
+    const target = new EventTarget();
+    const vis = new EventTarget();
+    let visible = true;
+    const t = manualTimers();
+    const r = planLive({ reload: () => (async () => void (h.st.view = await f.api.overview()))(), target, visibility: { target: vis, visible: () => visible }, setTimer: t.setTimer, clearTimer: t.clearTimer });
+    const send = (type: DataEvent["type"], data: Record<string, unknown> = {}) => relayData({ type, data }, target);
+    const setVisible = (v: boolean) => {
+      visible = v;
+      vis.dispatchEvent(new Event("visibilitychange"));
+    };
+    return { r, t, send, setVisible };
+  }
+
+  it("plan.changed(비서 도구·명령이 목표를 만듦)에 /api/plan 을 다시 불러 덩어리에 보인다 — 쓰던 목표 더하기 칸·펼침은 그대로", async () => {
+    const f = fakePlan([goal("w1", "week", "운동 4번", workout(4))]);
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    h.act.setAdd("week", { step: "text", text: "쓰던 문장" });
+    h.act.toggle("month");
+    const openBefore = h.st.open;
+    const l = live(f, h);
+    f.api.overview.mockClear();
+    // 밖(비서 도구)에서 목표가 생김
+    f.s.goals.push(goal("w2", "week", "가짜 책 읽기", { source: "check" }));
+    l.send("plan.changed", { id: "w2", why: "create" });
+    l.send("plan.changed", { id: "w2", why: "update" });
+    l.send("todos.changed");
+    l.send("candidates.changed"); // 계획 탭은 받지 않음
+    l.t.flush();
+    await settle();
+    expect(f.api.overview).toHaveBeenCalledTimes(1);
+    const s = h.html();
+    expect(s).toContain("가짜 책 읽기");
+    expect(s).toContain('value="쓰던 문장"');
+    expect(h.st.add.week).toEqual({ step: "text", text: "쓰던 문장" });
+    expect(h.st.open).toBe(openBefore);
+  });
+
+  it("records.changed(기록이 늘어 진척이 바뀜)에도 다시 읽고, 숨겼다 돌아오면 한 번, 닫으면 더 받지 않는다", async () => {
+    const f = fakePlan([goal("w1", "week", "운동 4번", workout(4))]);
+    const h = planHarness(f);
+    h.st.view = await f.api.overview();
+    const l = live(f, h);
+    f.s.goals[0] = { ...f.s.goals[0]!, progress: { kind: "count", current: 1, target: 4, direction: "atLeast", achieved: false, over: false, text: "1/4" } };
+    l.send("records.changed", { app: "workout", op: "created" });
+    l.t.flush();
+    await settle();
+    expect(f.api.overview).toHaveBeenCalledTimes(2);
+    expect(h.html()).toContain("1/4");
+    l.setVisible(false);
+    l.setVisible(true);
+    l.t.flush();
+    await settle();
+    expect(f.api.overview).toHaveBeenCalledTimes(3);
+    l.r.stop();
+    l.send("plan.changed");
+    expect(l.t.pending()).toBe(0);
   });
 });

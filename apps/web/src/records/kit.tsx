@@ -56,7 +56,7 @@ export function PageHead({ title, sub, icon, back, actions }: { title: ReactNode
 }
 
 /** 입력 창(시트·문서 편집)이 열려 있나 — 그동안은 저절로 다시 읽지 않는다 */
-const editing = () => typeof document !== "undefined" && !!document.querySelector("dialog[open].nlk-form, [data-nl-editing]");
+export const editing = () => typeof document !== "undefined" && !!document.querySelector("dialog[open].nlk-form, [data-nl-editing]");
 
 /** 창으로 돌아오면(보이게 되거나 초점) 1분에 한 번까지 저절로 다시 읽기. 돌려주는 함수는 「방금 읽었다」고 적는다 */
 export function useReloadOnReturn(onReload?: () => unknown, gapMs = 60_000): () => void {
