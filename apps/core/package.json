@@ -8,6 +8,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@otto/shared": "workspace:*"
+    "@otto/shared": "workspace:*",
+    "@otto/connector-google": "workspace:*",
+    "@otto/connector-claude-code": "workspace:*"
   }
 }

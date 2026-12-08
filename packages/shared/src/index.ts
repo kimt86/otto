@@ -2,3 +2,17 @@
 
 /** 모델 등급(모모 shared 에서 가져옴) */
 export type ModelTier = "light" | "chat" | "heavy";
+
+// 임시(U06 에서 모모 shared 의 zod 스키마로 바꾼다): core db/repo.ts 가 쓰는 타입만 먼저 둔다.
+/** 승인 요청 상태. withdrawn: 요청한 쪽이 사라져 결정할 수 없게 됨 */
+export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "auto_approved" | "withdrawn";
+
+/** Claude Code 세션 상태 */
+export type CcSessionState = "working" | "waiting_input" | "needs_attention" | "done" | "error" | "ended" | "unknown";
+
+/** 컨텍스트 사용량 */
+export interface ContextUsage {
+  percent: number;
+  tokens?: number;
+  window?: number;
+}

@@ -4,7 +4,7 @@
 > 단위 번호는 docs/migration.md §7.
 
 ## 계획 단계(2026-12-08)
-- 표 구조 · 모모 마이그레이션 1~25 를 글자 그대로 두고 OTTO 표는 26 부터 붙인다 · 모모 DB 를 `.backup` 으로 열면 옮기기 스크립트 없이 이어지고(O-06), 대가는 `momo_shifts`·kv `momo.*` 같은 모모 이름이 남는 것뿐이다.
+- 표 구조 · 모모 마이그레이션 1~26 을 글자 그대로 두고 OTTO 표는 27 부터 붙인다 · 모모 DB 를 `.backup` 으로 열면 옮기기 스크립트 없이 이어지고(O-06), 대가는 `momo_shifts`·kv `momo.*` 같은 모모 이름이 남는 것뿐이다.
 - 포트 · web 8800·machine 8801·relay 리스너 8802·relay hook 8810 · 작업 지시의 8800/8801 에 모모와 같은 간격(+2·+10)을 맞췄다.
 - Keychain 이름 · 모모 `momo.xxx`·`momo-xxx` 를 모두 `otto-xxx` 로(예: otto-claude-oauth-token, otto-google-oauth-grant) · 작업 지시 「otto-*」 한 가지 꼴로 통일.
 - 환경 변수·폴더 · `OTTO_*`, relay 폴더 `~/.otto-relay`, 패키지 `@otto/*` · 모모와 섞여 돌 때 서로 읽지 않게.
@@ -65,3 +65,10 @@
 - 루트 test 스크립트 · pnpm -r --workspace-concurrency=1 --if-present test · 모모에서 병렬 시험이 시간을 넘긴 적 있어서.
 - 임시 retention·DEFAULT_MODEL · config.ts 안에 두고 환경 변수 이름만 OTTO_RETENTION_*·OTTO_OPENCODE_MODEL 로 바꿈 · U09·U12 에서 원래 모듈로 옮김.
 - ModelTier 타입 · packages/shared index 에 먼저 둠 · config 가 쓰고, U06 에서 shared 나머지가 들어옴.
+
+## U02(2026-12-08)
+- 모모 마이그레이션 개수 · 계획은 25개로 적었으나 모모 db.ts 의 MIGRATIONS 는 실제 26개(v26 = Aside 셋째 판, aside_master_messages·aside_kv)라 26개를 글자 그대로 옮기고 OTTO 표는 27 부터, 고정본은 momo-schema-v26.sql 로 했다 · 일부만 옮기면 U34(Aside 마스터)와 모모 DB 이어받기에서 표가 모자란다. docs/migration.md·NOTES.md 의 숫자를 같이 고쳤다.
+- 임시 타입 · core db/repo.ts 가 쓰는 ApprovalStatus·CcSessionState·ContextUsage(shared), CcSession·CcSituation(connector-claude-code), SecretStore(connector-google)만 타입으로 먼저 두었다(U05·U06 에서 모모 코드 전체로 덮어씀) · 단위 순서대로 typecheck 가 통과하게.
+- 비밀 저장소 위치 · keychain.ts 의 계정 이름 `otto`, 메모리 구현은 memory-secrets.ts 한 곳(keychain.ts 안 중복 제거) · 중복 구현이 어긋나지 않게.
+- .gitignore · `secrets/` → `/secrets/`(루트만) · 모모는 apps/core/src/secrets/keychain.ts 가 git 에서 빠져 있었다(worktree 에 없음).
+- 고정본 만들기 · snapshot 스크립트는 모모 db.ts 를 import 하지 않고 소스에서 MIGRATIONS 배열만 잘라 실행 · 모모의 다른 코드를 돌리지 않으려고. 개수가 26이 아니면 멈춘다.

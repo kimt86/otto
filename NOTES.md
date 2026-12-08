@@ -26,7 +26,7 @@
 - [2026-12-08] 계획 탭: 주→월→연→인생, 목표는 문장 → OTTO 가 세는 법을 정해 확인, 권장 상한, 돌아보기는 OTTO 초안, 오늘 할 일은 브리핑에서 제안만 — docs/decisions.md O-17
 - [2026-12-08] OTTO 성격: 해요체, 평소 담백·동기부여 자리만 솔직한 코치. 알림: 정한 시각 브리핑·정리, 주 중반 점검, 일정 10분 전, 밤 22:30~07:00 조용, 권유 하루 3개 — docs/decisions.md O-18
 - [2026-12-08] 프로젝트는 OTTO DB 1급(저장소에서 저절로 + 직접), 방 = 요약·태그·띠, 할 일은 선택으로 프로젝트에, #프로젝트 시키기는 세션·Aside 중 OTTO 가 고름 — docs/decisions.md O-19
-- [2026-12-08] 표 구조: OTTO db.ts 마이그레이션 1~25 는 모모 것을 글자 그대로, OTTO 표는 26 부터. 모모 DB 를 .backup 으로 열면 옮기기 없이 이어진다(모모 이름 표·kv 열쇠는 남김). 포트 web 8800·machine 8801·relay 8802·hook 8810, Keychain otto-* — docs/migration.md §1, docs/open-items.md
+- [2026-12-08] 표 구조: OTTO db.ts 마이그레이션 1~26 는 모모 것을 글자 그대로, OTTO 표는 27 부터. 모모 DB 를 .backup 으로 열면 옮기기 없이 이어진다(모모 이름 표·kv 열쇠는 남김). 포트 web 8800·machine 8801·relay 8802·hook 8810, Keychain otto-* — docs/migration.md §1, docs/open-items.md
 - [2026-12-08] 구현은 docs/migration.md §7 의 단위 55개를 표 순서대로(U30 이 U29 앞). 기본값으로 정한 선택은 docs/open-items.md 에 한 줄씩 — docs/migration.md
 - [2026-12-08] core main 은 모듈 등록 목록 + 뒤 작업 끔(OTTO_BACKGROUND=off)·OTTO_SECRETS=memory, 에이전트 도구는 주입식 레지스트리. launchctl 은 relay install --load 한 곳만, 에이전트는 실제 HOME 에서 install 안 함 — docs/migration.md §7 머리
 
@@ -37,3 +37,5 @@
 - [2026-12-08] OTTO 운영 포트 web 8800·machine 8801·relay 8802, DB 는 data/otto.db, Keychain 이름은 otto- 머리(모모 8780~8790·momo-* 와 안 겹침) — apps/core/src/config.ts·config.test.ts
 - [2026-12-08] 함정: pnpm test 는 --workspace-concurrency=1 로(모모에서 병렬이면 무거운 시험이 시간 넘김) — 모모 NOTES 30행, package.json scripts.test
 - [2026-12-08] 함정: scripts/check-secrets.mjs 는 스테이징된 파일만 보고 한글 이름 파일은 못 읽는다 — 커밋 전 git add 뒤에 돌리고 한글 이름 파일은 직접 훑는다(모모 NOTES 39행)
+- [2026-12-08] 함정: 모모 마이그레이션은 계획의 25가 아니라 26개였다(계획이 잘못 셈). 모모 db.ts 가 바뀌면 scripts/momo-schema-snapshot.mjs 가 개수 불일치로 멈춘다 — apps/core/src/db/db.test.ts
+- [2026-12-08] 함정: 모모는 .gitignore 의 secrets/ 가 apps/core/src/secrets/keychain.ts 를 git 에서 빼 먹었다. OTTO 는 /secrets/ 로 루트만 — .gitignore

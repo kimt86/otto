@@ -178,6 +178,12 @@ importers:
 
   apps/core:
     dependencies:
+      '@otto/connector-claude-code':
+        specifier: workspace:*
+        version: link:../../connectors/claude-code
+      '@otto/connector-google':
+        specifier: workspace:*
+        version: link:../../connectors/google
       '@otto/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -188,7 +194,11 @@ importers:
 
   apps/web: {}
 
-  connectors/claude-code: {}
+  connectors/claude-code:
+    dependencies:
+      '@otto/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
 
   connectors/google: {}
 

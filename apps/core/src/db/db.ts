@@ -1,0 +1,637 @@
+// SQLite (node:sqlite) 열기 + 스키마 마이그레이션. 버전은 PRAGMA user_version 으로 관리한다.
+import { DatabaseSync } from "node:sqlite";
+
+export const MIGRATIONS: string[] = [
+  // v1 — M1: 대화, 이벤트, 감사 로그
+  `
+  CREATE TABLE threads (
+    id                  TEXT PRIMARY KEY,
+    title               TEXT NOT NULL DEFAULT '',
+    created_at          TEXT NOT NULL,
+    updated_at          TEXT NOT NULL,
+    sdk_session_id      TEXT NOT NULL,
+    sdk_session_started INTEGER NOT NULL DEFAULT 0,
+    archived            INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE messages (
+    id         TEXT PRIMARY KEY,
+    thread_id  TEXT NOT NULL REFERENCES threads(id),
+    role       TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content    TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'complete' CHECK (status IN ('complete', 'error', 'interrupted')),
+    model      TEXT,
+    meta       TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX messages_thread ON messages(thread_id, created_at);
+  CREATE TABLE events (
+    id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts   TEXT NOT NULL,
+    type TEXT NOT NULL,
+    data TEXT NOT NULL
+  );
+  CREATE TABLE audit_log (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts     TEXT NOT NULL,
+    actor  TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL,
+    detail TEXT NOT NULL
+  );
+  `,
+  // v2 — M2: 승인 요청 (ARCHITECTURE §4.2). 결정(status)과 실행(exec_status)을 따로 둔다:
+  // 결정은 pending → approved/denied/expired 또는 처음부터 auto_approved,
+  // 실행은 NULL → running → succeeded/failed. 조건부 UPDATE 로만 바꿔서 두 번 실행되지 않게 한다.
+  `
+  CREATE TABLE approvals (
+    id          TEXT PRIMARY KEY,
+    source      TEXT NOT NULL CHECK (source IN ('agent', 'cc', 'ingest')),
+    thread_id   TEXT REFERENCES threads(id),
+    action      TEXT NOT NULL,
+    summary     TEXT NOT NULL,
+    detail      TEXT NOT NULL,
+    payload     TEXT NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'denied', 'expired', 'auto_approved')),
+    decided_by  TEXT CHECK (decided_by IN ('me', 'policy', 'timeout')),
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    decided_at  TEXT,
+    exec_status TEXT CHECK (exec_status IN ('running', 'succeeded', 'failed')),
+    exec_result TEXT,
+    executed_at TEXT,
+    notified    INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX approvals_status ON approvals(status, created_at);
+  CREATE INDEX approvals_thread ON approvals(thread_id, created_at);
+  `,
+  // v3 — M3: Claude Code 세션 관리.
+  // approvals 에 withdrawn(요청한 쪽이 사라짐: 터미널에서 먼저 결정·relay 끊김) 상태와 결정 주체 terminal/core 를 더한다.
+  // SQLite 는 CHECK 를 바꿀 수 없어서 테이블을 다시 만든다.
+  `
+  CREATE TABLE approvals_v3 (
+    id          TEXT PRIMARY KEY,
+    source      TEXT NOT NULL CHECK (source IN ('agent', 'cc', 'ingest')),
+    thread_id   TEXT REFERENCES threads(id),
+    action      TEXT NOT NULL,
+    summary     TEXT NOT NULL,
+    detail      TEXT NOT NULL,
+    payload     TEXT NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'denied', 'expired', 'auto_approved', 'withdrawn')),
+    decided_by  TEXT CHECK (decided_by IN ('me', 'policy', 'timeout', 'terminal', 'core')),
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    decided_at  TEXT,
+    exec_status TEXT CHECK (exec_status IN ('running', 'succeeded', 'failed')),
+    exec_result TEXT,
+    executed_at TEXT,
+    notified    INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO approvals_v3 SELECT * FROM approvals;
+  DROP TABLE approvals;
+  ALTER TABLE approvals_v3 RENAME TO approvals;
+  CREATE INDEX approvals_status ON approvals(status, created_at);
+  CREATE INDEX approvals_thread ON approvals(thread_id, created_at);
+
+  -- relay 호스트. 토큰은 SHA-256 해시만. epoch·last_seq 로 재전송 이벤트의 중복을 버린다.
+  CREATE TABLE relay_hosts (
+    name              TEXT PRIMARY KEY,
+    token_hash        TEXT NOT NULL,
+    created_at        TEXT NOT NULL,
+    revoked_at        TEXT,
+    epoch             TEXT,
+    last_seq          INTEGER NOT NULL DEFAULT 0,
+    last_connected_at TEXT,
+    last_seen_at      TEXT,
+    version           TEXT
+  );
+
+  -- Claude Code 세션 (호스트, 세션 ID). 본문은 JSON(connector-claude-code 의 CcSession).
+  CREATE TABLE cc_sessions (
+    host       TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    pane       TEXT,
+    state      TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    data       TEXT NOT NULL,
+    PRIMARY KEY (host, session_id)
+  );
+  CREATE INDEX cc_sessions_updated ON cc_sessions(updated_at);
+  CREATE INDEX cc_sessions_pane ON cc_sessions(host, pane);
+
+  -- 웹 푸시 구독(기기별)
+  CREATE TABLE push_subscriptions (
+    endpoint   TEXT PRIMARY KEY,
+    p256dh     TEXT NOT NULL,
+    auth       TEXT NOT NULL,
+    label      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    last_ok_at TEXT,
+    failures   INTEGER NOT NULL DEFAULT 0
+  );
+
+  -- 작은 설정 값(알림 선택 등)
+  CREATE TABLE kv (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
+  // v4 — 상시 청취 ③: 대화(새 문장 없이 120초 지나면 닫힘)와 그 안의 확정 문장. 시각은 모두 녹음 시각(실제 시각).
+  // status: open → closed. ④ 폐기 판단·⑤ 정리는 closed 를 집어 간다(그때 값이 늘어난다).
+  `
+  CREATE TABLE listen_conversations (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id  TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at   TEXT NOT NULL,
+    status     TEXT NOT NULL,
+    closed_at  TEXT,
+    segments   INTEGER NOT NULL DEFAULT 0,
+    chars      INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX listen_conversations_started ON listen_conversations(started_at);
+  CREATE INDEX listen_conversations_status ON listen_conversations(status, device_id);
+
+  CREATE TABLE listen_segments (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL REFERENCES listen_conversations(id),
+    start_at        TEXT NOT NULL,
+    end_at          TEXT NOT NULL,
+    text            TEXT NOT NULL,
+    speaker         TEXT,
+    stream          INTEGER,
+    lang            TEXT
+  );
+  CREATE INDEX listen_segments_conv ON listen_segments(conversation_id, start_at);
+  `,
+  // v5 — 상시 청취 ④: 버릴지 판단(지우지 않고 표시만). decided_by: rule | llm | fail_open(모델 실패 → 남김).
+  // label: 사용자이 직접 고른 keep/discard — 모델 판단과 비교해 "남길 걸 버린 수"를 0 으로 맞춘다.
+  `
+  ALTER TABLE listen_conversations ADD COLUMN decision TEXT;
+  ALTER TABLE listen_conversations ADD COLUMN decided_by TEXT;
+  ALTER TABLE listen_conversations ADD COLUMN decision_rule TEXT;
+  ALTER TABLE listen_conversations ADD COLUMN decision_reason TEXT;
+  ALTER TABLE listen_conversations ADD COLUMN decided_at TEXT;
+  ALTER TABLE listen_conversations ADD COLUMN label TEXT;
+  ALTER TABLE listen_conversations ADD COLUMN labeled_at TEXT;
+  `,
+  // v6 — 모모 대화 하나(docs/MEMORY-DESIGN.md §3): 화면엔 대화 하나, 뒤에서는 Claude 세션을 교대한다.
+  // 교대마다 새 세션의 씨앗(작업 기억 + 최근 원문)을 고정해 둔다 — 이어 쓸 때 같은 씨앗을 써서 캐시가 살고 내용이 겹치지 않게.
+  `
+  CREATE TABLE momo_shifts (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id      TEXT NOT NULL REFERENCES threads(id),
+    sdk_session_id TEXT NOT NULL,
+    started_at     TEXT NOT NULL,
+    ended_at       TEXT,
+    start_reason   TEXT NOT NULL,
+    end_reason     TEXT,
+    seed           TEXT NOT NULL,
+    seed_chars     INTEGER NOT NULL,
+    prompt_hash    TEXT NOT NULL,
+    last_tokens    INTEGER,
+    through_at     TEXT
+  );
+  CREATE INDEX momo_shifts_thread ON momo_shifts(thread_id, id);
+  `,
+  // v7 — 기억 L3 사실 기록(docs/MEMORY-DESIGN.md §4): 낱개 사실. 지우지 않고 닫는다(valid_to + superseded_by), 사용자이 잊으라면 그때만 지운다.
+  // keywords: 저장할 때 뽑아 둔 찾기 낱말(조사 뗀 말·사람 이름) — 한국어 두 글자 낱말도 찾게(§6).
+  `
+  CREATE TABLE memory_facts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind          TEXT NOT NULL,
+    subject       TEXT NOT NULL DEFAULT '',
+    text          TEXT NOT NULL,
+    keywords      TEXT NOT NULL DEFAULT '',
+    said_by       TEXT NOT NULL DEFAULT 'taekwang',
+    source_type   TEXT,
+    source_id     TEXT,
+    created_by    TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    valid_from    TEXT NOT NULL,
+    valid_to      TEXT,
+    superseded_by INTEGER REFERENCES memory_facts(id)
+  );
+  CREATE INDEX memory_facts_open ON memory_facts(valid_to, kind);
+  `,
+  // v8 — 기억 L2 하루 요약(docs/MEMORY-DESIGN.md §5): 날짜(KST)마다 하나, 쉴 때 정리가 "지난 요약 + 그날 새 대화"로 다시 쓴다.
+  `
+  CREATE TABLE memory_digests (
+    day        TEXT PRIMARY KEY,
+    text       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    through_at TEXT
+  );
+  `,
+  // v9 — 팀장 체계(docs/ORG-PLAN.md §6): 팀장(프로젝트마다 하나), 작업(완료 기준·팀장 세션·멈춤 셈), 작업의 팀원 세션(worktree), 작업 기록.
+  // 한도·멈춤 조건은 kv org.limits(설정 화면에서 바꾼다).
+  `
+  CREATE TABLE org_leads (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    host       TEXT NOT NULL,
+    repo       TEXT NOT NULL,
+    base       TEXT NOT NULL DEFAULT 'main',
+    brief      TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL DEFAULT 'active',
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE org_tasks (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id        TEXT NOT NULL REFERENCES org_leads(id),
+    title          TEXT NOT NULL,
+    goal           TEXT NOT NULL,
+    criteria       TEXT NOT NULL,
+    notes          TEXT NOT NULL DEFAULT '',
+    status         TEXT NOT NULL,
+    status_reason  TEXT,
+    sdk_session_id TEXT NOT NULL,
+    sdk_started    INTEGER NOT NULL DEFAULT 0,
+    wakes          INTEGER NOT NULL DEFAULT 0,
+    instructions   INTEGER NOT NULL DEFAULT 0,
+    fail_streak    INTEGER NOT NULL DEFAULT 0,
+    approval_id    TEXT,
+    summary        TEXT,
+    created_at     TEXT NOT NULL,
+    started_at     TEXT,
+    updated_at     TEXT NOT NULL,
+    finished_at    TEXT
+  );
+  CREATE INDEX org_tasks_lead ON org_tasks(lead_id, status);
+  CREATE TABLE org_task_sessions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id       INTEGER NOT NULL REFERENCES org_tasks(id),
+    host          TEXT NOT NULL,
+    name          TEXT NOT NULL,
+    branch        TEXT NOT NULL,
+    pane          TEXT NOT NULL,
+    session_id    TEXT,
+    workspace     TEXT,
+    worktree_path TEXT,
+    started_at    TEXT NOT NULL,
+    closed_at     TEXT
+  );
+  CREATE INDEX org_task_sessions_task ON org_task_sessions(task_id);
+  CREATE TABLE org_log (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER REFERENCES org_tasks(id),
+    lead_id TEXT,
+    at      TEXT NOT NULL,
+    actor   TEXT NOT NULL,
+    kind    TEXT NOT NULL,
+    text    TEXT NOT NULL
+  );
+  CREATE INDEX org_log_task ON org_log(task_id, id);
+  `,
+  // v10 — 실시간 비서 1단계 "판단만 기록"(docs/realtime-assistant-design.md §4.3): 자막에서 들은 약속·기한·할 일.
+  // 저장은 종류·제목·날짜·확신도·인용 1문장·대화 번호·상태만 — 앞뒤 문맥은 담지 않는다(대화 번호로 원래 대화를 본다).
+  // label: 사용자이 고른 맞음/틀림. accepted_at: "담기"(2단계) — 담지 않은 것은 7일 뒤 지운다.
+  `
+  CREATE TABLE listen_suggestions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id       TEXT NOT NULL,
+    conversation_id INTEGER NOT NULL,
+    segment_id      INTEGER NOT NULL,
+    kind            TEXT NOT NULL CHECK (kind IN ('task', 'event')),
+    title           TEXT NOT NULL,
+    due             TEXT,
+    due_time        TEXT,
+    confidence      REAL NOT NULL,
+    quote           TEXT NOT NULL,
+    rule            TEXT NOT NULL,
+    said_at         TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    lag_ms          INTEGER NOT NULL,
+    label           TEXT CHECK (label IN ('right', 'wrong')),
+    labeled_at      TEXT,
+    accepted_at     TEXT
+  );
+  CREATE INDEX listen_suggestions_created ON listen_suggestions(created_at);
+  `,
+  // v11 — 실시간 비서 2단계 "힌트 기록"(docs/hint-tuning.md): 같은 표를 넓힌다. 안경에 바로 띄우고, 나중에 잘했다/보통/못했다로 점수.
+  // scene: 장면 종류(commitment = 약속·기한 — 뒤에 대화 끝 정리·일정 전 귀띔 등이 같은 표에). kind 는 장면 안의 종류라 CHECK 를 뺐고,
+  // 대화가 없는 장면(일정 귀띔)을 위해 대화·문장 번호·확신도·지연은 비어도 된다.
+  // shown: 안경 표시 결과(glasses 띄움 / off 설정에서 끔·1단계 기록 / offline 안경 연결 없음 / late 늦어서 안 띄움), accepted_at: 안경에서 눌러 담음.
+  // 맞음/틀림(label)은 점수로 옮긴다: 맞음 → 잘했다, 틀림 → 못했다.
+  `
+  CREATE TABLE listen_suggestions_v11 (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    scene           TEXT NOT NULL DEFAULT 'commitment',
+    device_id       TEXT NOT NULL,
+    conversation_id INTEGER,
+    segment_id      INTEGER,
+    kind            TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    due             TEXT,
+    due_time        TEXT,
+    confidence      REAL,
+    quote           TEXT NOT NULL DEFAULT '',
+    rule            TEXT NOT NULL DEFAULT '',
+    said_at         TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    lag_ms          INTEGER,
+    shown           TEXT CHECK (shown IN ('glasses', 'off', 'offline', 'late')),
+    shown_at        TEXT,
+    accepted_at     TEXT,
+    score           TEXT CHECK (score IN ('good', 'ok', 'bad')),
+    scored_at       TEXT
+  );
+  INSERT INTO listen_suggestions_v11
+    (id, scene, device_id, conversation_id, segment_id, kind, title, due, due_time, confidence, quote, rule, said_at, created_at, lag_ms, shown, accepted_at, score, scored_at)
+    SELECT id, 'commitment', device_id, conversation_id, segment_id, kind, title, due, due_time, confidence, quote, rule, said_at, created_at, lag_ms, 'off', accepted_at,
+      CASE label WHEN 'right' THEN 'good' WHEN 'wrong' THEN 'bad' END, labeled_at
+    FROM listen_suggestions;
+  DROP TABLE listen_suggestions;
+  ALTER TABLE listen_suggestions_v11 RENAME TO listen_suggestions;
+  CREATE INDEX listen_suggestions_created ON listen_suggestions(created_at);
+  CREATE INDEX listen_suggestions_score ON listen_suggestions(score, created_at);
+  `,
+  // v12 — 한눈에 "최근 회의·대화"(docs/glance.md §5): G2 대화 묶음(10분 안에 이어진 대화들)의 한두 줄 요약 캐시.
+  // 묶음 첫 대화 번호가 키 — 같은 묶음은 모델을 다시 부르지 않는다. 인용은 담지 않고 요약 120자·시각·대화 번호만.
+  // 자막 보관 기한(기본 30일)이 지나면 지운다(glance.ts).
+  `
+  CREATE TABLE listen_talk_summaries (
+    first_conversation_id INTEGER PRIMARY KEY,
+    last_conversation_id  INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at   TEXT NOT NULL,
+    summary    TEXT,
+    model      TEXT NOT NULL,
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX listen_talk_summaries_ended ON listen_talk_summaries(ended_at);
+  `,
+  // v13 — 대화 정리(docs/insights.md §7): 같은 요약 캐시에 항목(핵심·결정·할 일·질문과 답) JSON 을 더한다. 한 번 묻기에 요약과 함께 받는다.
+  // 항목은 AI 가 쓴 짧은 글 + 근거 문장 번호(listen_segments.id)뿐 — 원문 인용은 담지 않는다. NULL = 아직(v12 때 요약만)·실패.
+  `
+  ALTER TABLE listen_talk_summaries ADD COLUMN insights TEXT;
+  ALTER TABLE listen_talk_summaries ADD COLUMN insights_attempts INTEGER NOT NULL DEFAULT 0;
+  `,
+  // v14 — Claude Code 세션 목록에서 지우기(2026-10-21 S2a 계약 5): 끝난 세션을 목록에서만 숨긴다(행·기록 파일은 그대로).
+  // 세션이 다시 살아나면(resume 등으로 끝나지 않은 상태가 저장되면) 숨김을 푼다(repo.putCcSession).
+  // 되돌리기: ALTER TABLE cc_sessions DROP COLUMN hidden_at; PRAGMA user_version = 13; (옛 core 는 이 칸을 모른 채 그대로 돈다 — 숨긴 세션이 다시 보일 뿐)
+  `
+  ALTER TABLE cc_sessions ADD COLUMN hidden_at TEXT;
+  `,
+  // v15 — 소리 상황 1단계(2026-10-27, g2/sound.ts): 글라스 소리를 1분마다 분류한 요약. 글·소리는 담지 않는다(라벨 수만). 30일 뒤 지운다.
+  // 같은 분 줄이 둘일 수 있다(분류 도구가 다시 뜸) — 읽을 때 합친다. groups·top 은 JSON.
+  // 되돌리기: DROP TABLE listen_sounds; PRAGMA user_version = 14; (옛 core 는 이 표를 모른 채 그대로 돈다)
+  `
+  CREATE TABLE listen_sounds (
+    id         INTEGER PRIMARY KEY,
+    device_id  TEXT NOT NULL,
+    minute_at  TEXT NOT NULL,
+    windows    INTEGER NOT NULL,
+    main       TEXT NOT NULL,
+    groups     TEXT NOT NULL,
+    top        TEXT NOT NULL
+  );
+  CREATE INDEX listen_sounds_minute ON listen_sounds(minute_at);
+  `,
+  // v16 — 소리 상황 2단계 앞부분(2026-10-27, g2/places.ts): 폰 위치 점(플러그인 location 권한, 0.2.4~). 30일 뒤 지운다. 밖으로 보내지 않는다.
+  // 되돌리기: DROP TABLE listen_locations; DROP TABLE listen_place_names; PRAGMA user_version = 15; (옛 core 는 이 표를 모른 채 그대로 돈다 — 점 메시지는 버림)
+  `
+  CREATE TABLE listen_locations (
+    id         INTEGER PRIMARY KEY,
+    device_id  TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    lat        REAL NOT NULL,
+    lon        REAL NOT NULL,
+    acc        REAL,
+    speed      REAL
+  );
+  CREATE INDEX listen_locations_at ON listen_locations(at);
+  -- 머문 곳 이름 캐시(Kakao, g2/kakao.ts): 약 50m 칸(places.ts placeKey)마다 하나. 30일 뒤 다시 묻는다(지움).
+  CREATE TABLE listen_place_names (
+    key        TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    fetched_at TEXT NOT NULL
+  );
+  `,
+  // v17 — 음악 찾기(2026-10-29, g2/song.ts): 음악이 이어질 때 12초를 AudD 에 보내 두 번 연달아 같은 곡이면 남긴다. 30일 뒤 지운다(소리 기록과 같이).
+  // 되돌리기: DROP TABLE listen_songs; PRAGMA user_version = 16; (옛 core 는 이 표를 모른 채 그대로 돈다)
+  `
+  CREATE TABLE listen_songs (
+    id         INTEGER PRIMARY KEY,
+    device_id  TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    artist     TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    album      TEXT,
+    link       TEXT
+  );
+  CREATE INDEX listen_songs_at ON listen_songs(at);
+  `,
+  // v18 — Claude Code 토큰 사용량(2026-10-31, cc/tokens.ts): 세션 기록의 응답 한 개 = 한 줄. relay 가 보내고(호스트), 모모 에이전트는 core 가 직접 읽는다(호스트 「모모」).
+  // 같은 응답은 (host, msg_id) 로 한 번만(스트리밍 여러 줄·다시 보내기). 90일 지나면 지운다.
+  // 되돌리기: DROP TABLE cc_tokens; PRAGMA user_version = 17; (옛 core 는 이 표를 모른 채 그대로 돈다)
+  `
+  CREATE TABLE cc_tokens (
+    host        TEXT NOT NULL,
+    msg_id      TEXT NOT NULL,
+    session_id  TEXT NOT NULL,
+    project     TEXT NOT NULL,
+    model       TEXT NOT NULL,
+    at          TEXT NOT NULL,
+    input       INTEGER NOT NULL,
+    cache_write INTEGER NOT NULL,
+    cache_read  INTEGER NOT NULL,
+    output      INTEGER NOT NULL,
+    sub         INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (host, msg_id)
+  );
+  CREATE INDEX cc_tokens_at ON cc_tokens(at);
+  `,
+  // v19 — Claude Code 화면 다시(2026-11-01, research/2026-11-01-cc-화면-다시/계획.md G4·G6·G8):
+  //  - cc_sessions.task_line·task_line_at: 「지금 한 줄」(지시마다 haiku 로 「~하는 중」, 못 만들면 지시 앞 40자). 세션 JSON(data) 밖 칸이라
+  //    hook·herdr 로 세션을 다시 쓸 때 덮이지 않는다(repo.putCcSession 은 이 칸을 건드리지 않음).
+  //  - cc_timeline: 「지금까지의 흐름」 — Stop 마다 그 차례(지시~답)를 한 줄 {title, detail}. 세션당 최근 30개만 남긴다(넣을 때 지움).
+  //  - cc_status_summaries: 상태 문서(CURRENT.md 등)에 「## 요약」 칸이 없을 때 haiku 가 쓴 3줄. (호스트, 문서 경로)마다 하나, 문서 mtime 이 바뀌면 새로.
+  // 되돌리기: DROP TABLE cc_timeline; DROP TABLE cc_status_summaries; ALTER TABLE cc_sessions DROP COLUMN task_line; ALTER TABLE cc_sessions DROP COLUMN task_line_at;
+  //          PRAGMA user_version = 18; (옛 core 는 새 칸·표를 모른 채 그대로 돈다)
+  `
+  ALTER TABLE cc_sessions ADD COLUMN task_line TEXT;
+  ALTER TABLE cc_sessions ADD COLUMN task_line_at TEXT;
+  CREATE TABLE cc_timeline (
+    id         INTEGER PRIMARY KEY,
+    host       TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    detail     TEXT
+  );
+  CREATE INDEX cc_timeline_session ON cc_timeline(host, session_id, id);
+  CREATE TABLE cc_status_summaries (
+    host       TEXT NOT NULL,
+    path       TEXT NOT NULL,
+    mtime      TEXT NOT NULL,
+    lines      TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    PRIMARY KEY (host, path)
+  );
+  `,
+  // v20 — 세션 메모장(2026-11-02, research/2026-11-02-세션-메모/지시문-구현.md): 세션마다 「다음에 할 일·아이디어」 메모. 세션이 끝나도 남는다.
+  // 메모는 세션 것(host + session_id)이고, 쓸 때의 작업 폴더(cwd)·워크스페이스 이름도 같이 둔다(같은 폴더 다른 세션에서 보이고 옮기기).
+  // done_at: 「했음」(끝냄), sent_at: 마지막으로 세션에 보낸 때. 글은 2000자까지(API 가 막음). 1인용 — 사용자 칸 없음.
+  // 되돌리기: DROP TABLE cc_notes; PRAGMA user_version = 19; (옛 core 는 이 표를 모른 채 그대로 돈다 — 메모만 안 보임)
+  `
+  CREATE TABLE cc_notes (
+    id         INTEGER PRIMARY KEY,
+    host       TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    cwd        TEXT,
+    workspace  TEXT,
+    text       TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    done_at    TEXT,
+    sent_at    TEXT
+  );
+  CREATE INDEX cc_notes_session ON cc_notes(host, session_id);
+  CREATE INDEX cc_notes_cwd ON cc_notes(host, cwd);
+  `,
+  // v21 — opencode 로 이어 하기(2026-11-04, research/2026-11-04-opencode-이어하기/계획.md): Claude Code 세션마다 opencode 모드(enabled)와
+  // 첫 명령 때 만든 opencode 세션(oc_session_id)·모델·옮긴 칸 수·글자 수. 끄면 enabled 0(행과 oc 세션은 남김 — 다시 켜면 이어 씀).
+  // 되돌리기: DROP TABLE cc_opencode; PRAGMA user_version = 20; (옛 core 는 이 표를 모른 채 그대로 돈다 — opencode 모드만 안 보임)
+  `
+  CREATE TABLE cc_opencode (
+    host           TEXT NOT NULL,
+    session_id     TEXT NOT NULL,
+    oc_session_id  TEXT,
+    model          TEXT NOT NULL,
+    enabled        INTEGER NOT NULL,
+    handoff_turns  INTEGER,
+    handoff_chars  INTEGER,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    PRIMARY KEY (host, session_id)
+  );
+  `,
+  // v22 — 구독 사용률 표본(2026-11-18, cc/sub-usage.ts): 계정마다 7일 사용률이 바뀔 때 한 줄(같은 값이면 seen_at 만 올림). cur = 그때 지금 계정이었나.
+  // 되돌리기: DROP TABLE cc_limit_samples; PRAGMA user_version = 21; (옛 core 는 이 표를 모른 채 그대로 돈다)
+  `
+  CREATE TABLE cc_limit_samples (
+    account    TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    percent    REAL NOT NULL,
+    resets_at  TEXT NOT NULL,
+    seen_at    TEXT NOT NULL,
+    cur        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account, at)
+  );
+  `,
+  // v23 — 세션 상황(2026-12-01, cc/assist.ts SITUATION_SYSTEM): 답을 마칠 때마다 haiku 가 쓴 네 줄 {asked, did, wait, next, from, at, doneAt} JSON.
+  // task_line 처럼 세션 JSON(data) 밖 칸 — relay 가 세션을 다시 올려도 지워지지 않는다.
+  // 되돌리기: ALTER TABLE cc_sessions DROP COLUMN situation; PRAGMA user_version = 22; (옛 core 는 이 칸을 모른 채 그대로 돈다)
+  `
+  ALTER TABLE cc_sessions ADD COLUMN situation TEXT;
+  `,
+  // v24 — 맡긴 일 공간 첫 판(2026-12-03, tasks/service.ts): Aside 대화(aside_chats — Aside 세션 하나)·그 말(aside_messages)·
+  // 저장한 대본(aside_scripts — `aside repl --file` 로 도는 JavaScript)·대본 실행 기록(aside_script_runs).
+  // 대화 status: running(하는 중) · done(끝남) · failed(실패) · stopped(멈춤). 1인용 — 사용자 칸 없음.
+  // 되돌리기: DROP TABLE aside_script_runs; DROP TABLE aside_scripts; DROP TABLE aside_messages; DROP TABLE aside_chats; PRAGMA user_version = 23;
+  // (옛 core 는 이 표들을 모른 채 그대로 돈다 — 맡긴 일 화면만 안 보임)
+  `
+  CREATE TABLE aside_chats (
+    id          TEXT PRIMARY KEY,
+    aside_id    TEXT,
+    title       TEXT NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed', 'stopped')),
+    error       TEXT,
+    progress    TEXT,
+    turn_at     TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  );
+  CREATE INDEX aside_chats_updated ON aside_chats(updated_at);
+  CREATE TABLE aside_messages (
+    id         INTEGER PRIMARY KEY,
+    chat_id    TEXT NOT NULL REFERENCES aside_chats(id) ON DELETE CASCADE,
+    role       TEXT NOT NULL CHECK (role IN ('me', 'aside')),
+    kind       TEXT NOT NULL DEFAULT 'say' CHECK (kind IN ('say', 'steer', 'answer', 'error', 'stopped')),
+    text       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX aside_messages_chat ON aside_messages(chat_id, id);
+  CREATE TABLE aside_scripts (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    code       TEXT NOT NULL,
+    chat_id    TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE aside_script_runs (
+    id         INTEGER PRIMARY KEY,
+    script_id  INTEGER NOT NULL REFERENCES aside_scripts(id) ON DELETE CASCADE,
+    status     TEXT NOT NULL CHECK (status IN ('running', 'ok', 'failed')),
+    output     TEXT NOT NULL DEFAULT '',
+    error      TEXT,
+    ms         INTEGER,
+    started_at TEXT NOT NULL,
+    ended_at   TEXT
+  );
+  CREATE INDEX aside_script_runs_script ON aside_script_runs(script_id, id);
+  `,
+  // v25 — Aside 프로필별 대화(2026-12-03 둘째 판, tasks/service.ts): 대화·대본이 쓰는 Aside 계정·프로필(`--account` 값 u<n>:<프로필 id>).
+  // NULL 은 첫 판 줄(Aside 기본 계정) — core 가 프로필 목록을 처음 읽을 때 기본 프로필로 채운다.
+  // 되돌리기: ALTER TABLE aside_scripts DROP COLUMN account; ALTER TABLE aside_chats DROP COLUMN account; PRAGMA user_version = 24;
+  // (옛 core 는 이 칸을 모른 채 그대로 돈다 — 다른 프로필 대화는 기본 계정으로 이어 말하려다 세션을 못 찾는다)
+  `
+  ALTER TABLE aside_chats ADD COLUMN account TEXT;
+  ALTER TABLE aside_scripts ADD COLUMN account TEXT;
+  `,
+  // v26 — Aside 셋째 판(2026-12-03, tasks/service.ts · tasks/master.ts):
+  //   aside_chats.source: momo(모모에서 맡김) · aside(맥서버 Aside 에서 직접 한 대화를 가져옴) · master(마스터가 맡김). synced_at: 마지막으로 맞춘 Aside 세션 updatedAt.
+  //   aside_master_messages: 마스터 대화 하나(role me · master · tool · event, data 는 OpenRouter 메시지 JSON 또는 도구 결과). aside_kv: 마스터 모델 등.
+  // 되돌리기: DROP TABLE aside_kv; DROP TABLE aside_master_messages; DROP INDEX aside_chats_session;
+  //          ALTER TABLE aside_chats DROP COLUMN synced_at; ALTER TABLE aside_chats DROP COLUMN source; PRAGMA user_version = 25;
+  //          (가져온 대화를 지우려면 그 전에 DELETE FROM aside_chats WHERE source = 'aside';)
+  `
+  ALTER TABLE aside_chats ADD COLUMN source TEXT NOT NULL DEFAULT 'momo';
+  ALTER TABLE aside_chats ADD COLUMN synced_at TEXT;
+  CREATE INDEX aside_chats_session ON aside_chats(aside_id);
+  CREATE TABLE aside_master_messages (
+    id         INTEGER PRIMARY KEY,
+    role       TEXT NOT NULL CHECK (role IN ('me', 'master', 'tool', 'event')),
+    text       TEXT NOT NULL DEFAULT '',
+    data       TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE aside_kv (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
+];
+
+export function openDb(file: string): DatabaseSync {
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  migrate(db);
+  return db;
+}
+
+/** 마지막까지 올린다 */
+export function migrate(db: DatabaseSync): void {
+  migrateTo(db, MIGRATIONS.length);
+}
+
+/** 표 구조를 version 까지만 올린다(이미 그 이상이면 그대로). 합성 모모 DB(v25)나 중간 버전에서 이어 오르는 시험에 쓴다. */
+export function migrateTo(db: DatabaseSync, version: number): void {
+  if (!Number.isInteger(version) || version < 0 || version > MIGRATIONS.length) throw new Error(`없는 마이그레이션 버전: ${version}`);
+  const row = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  for (let v = row.user_version; v < version; v++) {
+    db.exec("BEGIN");
+    try {
+      db.exec(MIGRATIONS[v]!);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+}
