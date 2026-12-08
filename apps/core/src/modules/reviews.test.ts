@@ -236,8 +236,15 @@ describe("주 돌아보기", () => {
     const r = await open(t);
     expect(r.draft.missed.find((x) => x.id === run.id)).toMatchObject({ unit: "km", why: expect.stringContaining("20km는 버거웠어요. 15km로 줄여 이어가요.") });
     expect(r.draft.missed.find((x) => x.id === hours.id)).toMatchObject({ unit: "시간", why: expect.stringContaining("4시간은 버거웠어요. 3시간으로 줄여 이어가요.") });
-    const texts = r.draft.learnings.map((l) => l.text).join("\n");
-    expect(texts).toContain("7.6km에 그쳤어요 — 지금 속도는 7.6km 안팎이에요.");
+    // learnings 는 못 이룬 목표 중 첫 것만 「그쳤어요」 줄로 쓰고, 같은 ms 에 만든 두 목표의 순서는 id 로 정해져 고정되지 않는다 — 목표 하나짜리 시험에서 본다.
+  });
+
+  it("F3-1 거리 합 목표 돌아보기 글에 「km」 단위", async () => {
+    const t = await make(SUNDAY);
+    await goal(t, { text: "이번 주 러닝 20km", level: "week", date: "2026-12-07" });
+    expect((await t.call("POST", "/records/workout", { date: "2026-12-08", kind: "run", distanceM: 7600, durationS: 5400 })).status).toBe(201);
+    const r = await open(t);
+    expect(r.draft.learnings.map((l) => l.text).join("\n")).toContain("7.6km에 그쳤어요 — 지금 속도는 7.6km 안팎이에요.");
   });
 
   it("F3-1 시간 합 목표 돌아보기 글에 「시간」 단위", async () => {
