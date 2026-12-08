@@ -198,7 +198,8 @@ export function reviewTools(reviews: ReviewService): OttoTool[] {
             `${l === "week" ? "주" : "월"} 돌아보기 ${period.start}~${period.end}${done ? `(끝냄 ${saved.doneAt?.slice(0, 10) ?? ""})` : saved ? "(작성 중)" : "(아직 안 엶)"}`,
             draft.body,
           ];
-          if (!done && draft.missed.length) out.push("못 이룬 목표:", ...draft.missed.map((m) => `- [${m.id}] ${m.text} — ${m.progress}, 권함 ${m.recommend}: ${m.why}`));
+          // 중간 보기(G3-1)면 권하는 선택 없이 남은 날만 — body 첫 줄이 「중간 보기」
+          if (!done && draft.missed.length) out.push("못 이룬 목표:", ...draft.missed.map((m) => (draft.early ? `- [${m.id}] ${m.text} — ${m.why}` : `- [${m.id}] ${m.text} — ${m.progress}, 권함 ${m.recommend}: ${m.why}`)));
           if (done && saved.note) out.push(`남긴 말: ${saved.note}`);
           out.push(`화면: #/plan/review/${l}/${period.start}`);
           return out.join("\n");

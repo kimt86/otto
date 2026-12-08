@@ -1,15 +1,24 @@
 // 돌아보기 화면(#/plan/review/<week|month>/<시작일> — U36b, U32 초안). 자료는 review-api.ts.
 // 위에서부터: 한 것 → 못 한 것(목표마다 이어가기·줄이기·내려놓기, 권하는 것에 「권함」) → 다음 목표 제안 → 안 닿은 주·달 짚기
 //   → (월만) 보관 권함 프로젝트 → 알게 된 것(저장 단추) → 한두 마디 + 끝내기.
+// G3-1: 중간 보기(review.early — 기간 마지막 날 전)면 고르기·알게 된 것·끝내기 단추 없이 「N일 남았어요」 한 줄,
+//   안 끝낸 바로 앞 주·달(pending)이 있으면 「지난 주(달) 돌아보기 마무리하기」 링크, 보관 권함 줄마다 「보관」 단추(O-19).
 // 몸(ReviewBody)은 상태 없는 부품 — 시험은 정적 그림 + reviewActions 로 본다(NOTES 함정 U37b).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, LinkButton } from "../ui/button.tsx";
-import { PLAN_HASH } from "./plan-model.ts";
-import { reviewApi, type Choice, type MissedGoal, type Review, type ReviewApi, type ReviewLevel } from "./review-api.ts";
+import { PLAN_HASH, reviewHash } from "./plan-model.ts";
+import { reviewApi, type Choice, type MissedGoal, type PendingReview, type Review, type ReviewApi, type ReviewLevel } from "./review-api.ts";
 import "./review.css";
 
 export const CHOICE_TEXT: Record<Choice, string> = { carry: "이어가기", shrink: "줄이기", drop: "내려놓기" };
 const LEVEL_WORD: Record<ReviewLevel, string> = { week: "주", month: "달" };
+const LAST_DAY: Record<ReviewLevel, string> = { week: "일요일", month: "말일" };
+const TOPIC_WORD: Record<ReviewLevel, string> = { week: "주는", month: "달은" };
+
+/** 중간 보기인가 — 응답 맨 위 칸 먼저, 없으면 초안 칸 */
+export const isEarly = (r: Review): boolean => r.status !== "done" && (r.early ?? r.draft.early ?? false);
+/** 보관한 프로젝트 id(누른 뒤 「보관했어요」) */
+export type ArchivedMap = Record<string, true>;
 
 /** 줄이기 입력 칸 상태: 목표 id → 입력 글(칸이 열려 있으면 키가 있음) */
 export type ShrinkMap = Record<string, string>;
@@ -33,13 +42,16 @@ export interface ReviewActions {
   saveLearning(key: string): Promise<void>;
   setNote(text: string): void;
   finish(): Promise<void>;
+  /** 보관 권함 줄의 「보관」 — 프로젝트 보관 API 한 번 */
+  archive(projectId: string): Promise<void>;
 }
 
 export function reviewActions(
-  api: Pick<ReviewApi, "decide" | "saveLearning" | "finish">,
+  api: Pick<ReviewApi, "decide" | "saveLearning" | "finish" | "archiveProject">,
   o: {
-    get: () => { review: Review | null; shrink: ShrinkMap; note: string };
+    get: () => { review: Review | null; shrink: ShrinkMap; note: string; archived?: ArchivedMap };
     setReview: (r: Review) => void;
+    setArchived?: (m: ArchivedMap) => void;
     setShrink: (m: ShrinkMap) => void;
     setNote: (t: string) => void;
     setBusy: (b: boolean) => void;
@@ -48,7 +60,7 @@ export function reviewActions(
 ): ReviewActions {
   const run = async (f: (r: Review) => Promise<{ review: Review }>) => {
     const r = o.get().review;
-    if (!r || r.status === "done") return;
+    if (!r || r.status === "done" || isEarly(r)) return;
     o.setBusy(true);
     try {
       o.setReview((await f(r)).review);
@@ -84,13 +96,27 @@ export function reviewActions(
     saveLearning: (key) => run((r) => api.saveLearning(r.id, key)),
     setNote: o.setNote,
     finish: () => run((r) => api.finish(r.id, o.get().note.trim() || undefined)),
+    // 보관은 돌아보기 상태(중간 보기·끝냄)와 상관없이 — 프로젝트 일
+    archive: async (projectId) => {
+      const s = o.get();
+      if (!s.review || s.archived?.[projectId]) return;
+      o.setBusy(true);
+      try {
+        await api.archiveProject(projectId);
+        o.setArchived?.({ ...(o.get().archived ?? {}), [projectId]: true });
+      } catch (e) {
+        o.onError(e);
+      } finally {
+        o.setBusy(false);
+      }
+    },
   };
 }
 
 // ── 몸 ─────────────────────────────
 
-function MissedRow({ g, shrink, done, busy, act }: { g: MissedGoal; shrink: ShrinkMap; done: boolean; busy: boolean; act: ReviewActions }) {
-  const open = g.id in shrink && !g.decided;
+function MissedRow({ g, shrink, done, early, busy, act }: { g: MissedGoal; shrink: ShrinkMap; done: boolean; early: boolean; busy: boolean; act: ReviewActions }) {
+  const open = g.id in shrink && !g.decided && !early;
   return (
     <li className="rv-missed" data-missed={g.id}>
       <div className="rv-missed__head">
@@ -105,7 +131,7 @@ function MissedRow({ g, shrink, done, busy, act }: { g: MissedGoal; shrink: Shri
           고른 것: {CHOICE_TEXT[g.decided.choice]}
           {g.decided.target !== undefined ? ` (${g.decided.target})` : ""}
         </p>
-      ) : (
+      ) : early ? null : (
         <div className="rv-choices">
           {g.choices.map((c) => (
             <span key={c} className="rv-choice" data-choice={c} {...(c === g.recommend ? { "data-recommend": "" } : {})}>
@@ -135,12 +161,31 @@ export interface ReviewBodyProps {
   note: string;
   busy?: boolean;
   act: ReviewActions;
+  /** 안 끝낸 바로 앞 주·달(G3-1) */
+  pending?: PendingReview[];
+  /** 이 화면에서 보관한 프로젝트 */
+  archived?: ArchivedMap;
 }
 
-export function ReviewBody({ review, shrink, note, busy = false, act }: ReviewBodyProps) {
+function PendingLinks({ pending }: { pending: PendingReview[] }) {
+  if (!pending.length) return null;
+  return (
+    <div className="rv-pending" data-sec="pending">
+      {pending.map((p) => (
+        <LinkButton key={`${p.level}:${p.periodStart}`} size="sm" variant="secondary" href={reviewHash(p.level, p.periodStart) ?? PLAN_HASH} data-pending={`${p.level}/${p.periodStart}`}>
+          지난 {LEVEL_WORD[p.level]} 돌아보기 마무리하기
+        </LinkButton>
+      ))}
+    </div>
+  );
+}
+
+export function ReviewBody({ review, shrink, note, busy = false, act, pending = [], archived = {} }: ReviewBodyProps) {
   if (!review) return <p className="plan-muted plan-pad">돌아보기를 불러오는 중…</p>;
   const d = review.draft;
   const done = review.status === "done";
+  const early = isEarly(review);
+  const daysLeft = review.daysLeft ?? d.daysLeft ?? 0;
   const word = LEVEL_WORD[review.level];
   return (
     <div className="plan rv" aria-label="돌아보기" data-review={review.level} data-status={review.status}>
@@ -148,6 +193,12 @@ export function ReviewBody({ review, shrink, note, busy = false, act }: ReviewBo
       <p className="plan-small">
         {review.periodStart}~{review.periodEnd}
       </p>
+      {early && (
+        <p className="plan-otto" data-early>
+          <span className="plan-otto__who">OTTO</span> 이번 {TOPIC_WORD[review.level]} {daysLeft}일 남았어요 — 끝나는 날({LAST_DAY[review.level]}) 저녁에 마무리해요.
+        </p>
+      )}
+      <PendingLinks pending={pending} />
 
       <section data-sec="done">
         <h3 className="plan-sub">한 것</h3>
@@ -171,19 +222,19 @@ export function ReviewBody({ review, shrink, note, busy = false, act }: ReviewBo
       </section>
 
       <section data-sec="missed">
-        <h3 className="plan-sub">못 한 것</h3>
+        <h3 className="plan-sub">{early ? "아직 못 이룬 것" : "못 한 것"}</h3>
         {d.missed.length === 0 ? (
           <p className="plan-muted">못 이룬 목표가 없어요.</p>
         ) : (
           <ul className="rv-list">
             {d.missed.map((g) => (
-              <MissedRow key={g.id} g={g} shrink={shrink} done={done} busy={busy} act={act} />
+              <MissedRow key={g.id} g={g} shrink={shrink} done={done} early={early} busy={busy} act={act} />
             ))}
           </ul>
         )}
       </section>
 
-      {d.next.length > 0 && (
+      {!early && d.next.length > 0 && (
         <section data-sec="next">
           <h3 className="plan-sub">다음 {word} 목표 제안</h3>
           <ul className="rv-list">
@@ -209,15 +260,26 @@ export function ReviewBody({ review, shrink, note, busy = false, act }: ReviewBo
           <h3 className="plan-sub">보관 권함</h3>
           <ul className="rv-list">
             {d.archive.map((p) => (
-              <li key={p.projectId} data-archive={p.projectId}>
-                {p.name} <span className="plan-small">{p.quietDays}일째 조용해요</span>
+              <li key={p.projectId} className="rv-archive" data-archive={p.projectId}>
+                <span>
+                  {p.name} <span className="plan-small">{p.quietDays}일째 조용해요</span>
+                </span>
+                {archived[p.projectId] ? (
+                  <span className="plan-small" data-archived>
+                    보관했어요
+                  </span>
+                ) : (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act.archive(p.projectId)} data-archive-act>
+                    보관
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {d.learnings.length > 0 && (
+      {!early && d.learnings.length > 0 && (
         <section data-sec="learnings">
           <h3 className="plan-sub">알게 된 것</h3>
           <ul className="rv-list">
@@ -253,7 +315,7 @@ export function ReviewBody({ review, shrink, note, busy = false, act }: ReviewBo
               계획 보기
             </LinkButton>
           </>
-        ) : (
+        ) : early ? null : (
           <>
             <textarea className="plan-input rv-note" rows={2} placeholder="한두 마디 남겨요" aria-label="한두 마디" value={note} onChange={(e) => act.setNote(e.target.value)} />
             <div className="plan-add__btns">
@@ -273,10 +335,12 @@ export function ReviewScreen({ level, date, onError = () => {}, api = reviewApi 
   const [shrink, setShrink] = useState<ShrinkMap>({});
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingReview[]>([]);
+  const [archived, setArchived] = useState<ArchivedMap>({});
   const err = useRef(onError);
   err.current = onError;
-  const state = useRef({ review, shrink, note });
-  state.current = { review, shrink, note };
+  const state = useRef({ review, shrink, note, archived });
+  state.current = { review, shrink, note, archived };
 
   const act = useMemo(
     () =>
@@ -294,6 +358,10 @@ export function ReviewScreen({ level, date, onError = () => {}, api = reviewApi 
           state.current = { ...state.current, note: t };
           setNote(t);
         },
+        setArchived: (m) => {
+          state.current = { ...state.current, archived: m };
+          setArchived(m);
+        },
         setBusy,
         onError: (e) => err.current(e),
       }),
@@ -303,12 +371,14 @@ export function ReviewScreen({ level, date, onError = () => {}, api = reviewApi 
   useEffect(() => {
     let live = true;
     setReview(null);
+    setPending([]);
     api
       .open(level, date)
       .then((r) => {
         if (!live) return;
         setReview(r.review);
         setNote(r.review.note);
+        setPending(r.pending ?? []);
       })
       .catch((e) => err.current(e));
     return () => {
@@ -316,5 +386,5 @@ export function ReviewScreen({ level, date, onError = () => {}, api = reviewApi 
     };
   }, [api, level, date]);
 
-  return <ReviewBody review={review} shrink={shrink} note={note} busy={busy} act={act} />;
+  return <ReviewBody review={review} shrink={shrink} note={note} busy={busy} act={act} pending={pending} archived={archived} />;
 }

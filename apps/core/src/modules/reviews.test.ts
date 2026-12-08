@@ -407,3 +407,112 @@ describe("월 돌아보기", () => {
     expect(d.body.next).toMatchObject({ level: "month", periodStart: "2027-01-01", text: "이번 달 일기 20편", source: "carried" });
   });
 });
+
+describe("G3-1 중간 보기·놓친 지난 기간", () => {
+  const TUESDAY = "2026-12-08T10:00:00";
+
+  it("주 중(화요일) 초안은 early — 못 한 것은 남은 날만, 줄이기·내려놓기 권함과 「그쳤어요」·「이뤘어요」 알게 된 것이 없다", async () => {
+    const t = await make(TUESDAY);
+    const g = await goal(t, { text: "이번 주 책 5번 읽기", level: "week", date: "2026-12-07" });
+    await goal(t, { text: "운동 1번", level: "week", date: "2026-12-07" });
+    await goal(t, { text: "운동 4번", level: "week", date: "2026-12-07" });
+    await workout(t, "2026-12-07");
+    const r = (await t.call("GET", "/plan/reviews?level=week")).body.review as Review;
+    expect(r.periodStart).toBe("2026-12-07");
+    expect(r).toMatchObject({ early: true, daysLeft: 5 });
+    expect(r.draft).toMatchObject({ early: true, daysLeft: 5 });
+    const m = r.draft.missed.find((x) => x.id === g.id)!;
+    expect(m.why).toBe("0/5 — 아직 5일 남았어요.");
+    for (const x of r.draft.missed) {
+      expect(x.choices).toEqual([]);
+      expect(x.why).not.toMatch(/버거웠|줄여|내려놓/);
+    }
+    expect(r.draft.next).toEqual([]);
+    const all = [r.draft.body, ...r.draft.learnings.map((l) => l.text)].join("\n");
+    expect(all).not.toMatch(/그쳤어요|이뤘어요|→ 줄이기|→ 내려놓기|→ 이어가기/);
+    expect(r.draft.learnings).toEqual([]);
+    expect(r.draft.body).toContain("중간 보기: 이번 주는 아직 5일 남았어요.");
+  });
+
+  it("주 중에는 고르기·알게 된 것 저장·끝내기가 409 이고 목표·돌아보기가 그대로다, 일요일이 되면 된다", async () => {
+    const t = await make(TUESDAY);
+    const g = await goal(t, { text: "운동 4번", level: "week", date: "2026-12-07" });
+    const r = (await t.call("GET", "/plan/reviews?level=week")).body.review as Review;
+    for (const choice of ["carry", "shrink", "drop"]) {
+      const d = await t.call("POST", `/plan/reviews/${r.id}/goals/${g.id}`, { choice });
+      expect(d.status).toBe(409);
+      expect(d.body.message).toContain("아직 5일 남았어요");
+    }
+    expect((await t.call("POST", `/plan/reviews/${r.id}/learnings/l0123abcd/save`)).status).toBe(409);
+    const f = await t.call("POST", `/plan/reviews/${r.id}/finish`, { note: "x" });
+    expect(f.status).toBe(409);
+    expect(f.body.message).toMatch(/일요일.*끝낼 수 있어요/);
+    expect((await t.call("GET", `/plan/goals/${g.id}`)).body.goal.status).toBe("active");
+    expect((await t.call("GET", "/plan/goals?level=week&date=2026-12-14")).body.goals).toEqual([]);
+    expect(((await t.call("GET", `/plan/reviews/${r.id}`)).body.review as Review).status).toBe("draft");
+    // 마지막 날(일요일)이 되면 같은 돌아보기에서 고르기·끝내기가 된다
+    t.set("2026-12-13T20:00:00");
+    const sun = (await t.call("GET", "/plan/reviews?level=week")).body.review as Review;
+    expect(sun).toMatchObject({ id: r.id, early: false, daysLeft: 0 });
+    expect(sun.draft.missed[0]!.choices).toEqual(["carry", "shrink", "drop"]);
+    expect((await t.call("POST", `/plan/reviews/${r.id}/goals/${g.id}`, { choice: "drop" })).status).toBe(200);
+    expect((await t.call("POST", `/plan/reviews/${r.id}/finish`, {})).status).toBe(200);
+  });
+
+  it("월 중에도 월 돌아보기는 early 이고 끝내기 409, 말일에는 200", async () => {
+    const t = await make("2026-12-15T10:00:00");
+    await goal(t, { text: "이번 달 일기 20편", level: "month", date: "2026-12-01" });
+    const r = (await t.call("GET", "/plan/reviews?level=month")).body.review as Review;
+    expect(r).toMatchObject({ early: true, daysLeft: 16 });
+    const f = await t.call("POST", `/plan/reviews/${r.id}/finish`, {});
+    expect(f.status).toBe(409);
+    expect(f.body.message).toContain("이번 달은 아직 16일 남았어요 — 끝나는 날(말일)");
+    t.set("2026-12-31T09:00:00");
+    expect((await t.call("POST", `/plan/reviews/${r.id}/finish`, {})).status).toBe(200);
+  });
+
+  it("일요일을 넘긴 월요일에 GET /plan/reviews 가 안 끝낸 지난 주를 알리고, 그 주 돌아보기는 고르기·끝내기가 된다", async () => {
+    const t = await make("2026-12-10T10:00:00");
+    const g = await goal(t, { text: "운동 4번", level: "week", date: "2026-12-07" });
+    await workout(t, "2026-12-08");
+    t.set("2026-12-14T09:00:00"); // 월요일
+    const now = await t.call("GET", "/plan/reviews?level=week");
+    expect((now.body.review as Review).periodStart).toBe("2026-12-14");
+    expect(now.body.pending).toEqual([{ level: "week", periodStart: "2026-12-07", periodEnd: "2026-12-13", url: "/#/plan/review/week/2026-12-07" }]);
+    const last = await t.call("GET", "/plan/reviews?level=week&date=2026-12-07");
+    const r = last.body.review as Review;
+    expect(r).toMatchObject({ periodStart: "2026-12-07", early: false, daysLeft: 0 });
+    // 지금 연 기간은 pending 에서 빠진다
+    expect(last.body.pending).toEqual([]);
+    expect(r.draft.missed[0]!.why).toContain("버거웠어요");
+    const d = await t.call("POST", `/plan/reviews/${r.id}/goals/${g.id}`, { choice: "shrink" });
+    expect(d.status).toBe(200);
+    expect(d.body.next).toMatchObject({ text: "운동 3번", periodStart: "2026-12-14", source: "shrunk" });
+    expect((await t.call("POST", `/plan/reviews/${r.id}/finish`, {})).status).toBe(200);
+    // 끝내면 더 알리지 않는다
+    expect((await t.call("GET", "/plan/reviews?level=week")).body.pending).toEqual([]);
+  });
+
+  it("말일을 넘긴 1일에 안 끝낸 지난 달을 알리고 그 달은 끝낼 수 있다, 목표도 돌아보기도 없던 기간은 알리지 않는다", async () => {
+    const t = await make("2027-01-01T09:00:00");
+    expect((await t.call("GET", "/plan/reviews?level=month")).body.pending).toEqual([]);
+    t.set("2026-12-20T09:00:00");
+    const g = await goal(t, { text: "이번 달 일기 20편", level: "month", date: "2026-12-01" });
+    t.set("2027-01-01T09:00:00");
+    const p = (await t.call("GET", "/plan/reviews?level=month")).body.pending as { level: string; periodStart: string }[];
+    expect(p).toContainEqual({ level: "month", periodStart: "2026-12-01", periodEnd: "2026-12-31", url: "/#/plan/review/month/2026-12-01" });
+    const r = (await t.call("GET", "/plan/reviews?level=month&date=2026-12-01")).body.review as Review;
+    expect(r.early).toBe(false);
+    expect((await t.call("POST", `/plan/reviews/${r.id}/goals/${g.id}`, { choice: "carry" })).body.next).toMatchObject({ periodStart: "2027-01-01" });
+    expect((await t.call("POST", `/plan/reviews/${r.id}/finish`, {})).status).toBe(200);
+    expect(((await t.call("GET", "/plan/reviews?level=month")).body.pending as { level: string }[]).filter((x) => x.level === "month")).toEqual([]);
+  });
+
+  it("저녁 정리가 일요일에 만든 주 돌아보기 줄은 월요일에 pending 으로 남는다(목표가 없어도)", async () => {
+    const t = await make("2026-12-13T20:00:00");
+    await t.core.ctx.services.get("briefings")!.preview("evening", "2026-12-13");
+    t.set("2026-12-14T09:00:00");
+    const p = (await t.call("GET", "/plan/reviews?level=week")).body.pending as { level: string; periodStart: string }[];
+    expect(p.map((x) => [x.level, x.periodStart])).toEqual([["week", "2026-12-07"]]);
+  });
+});

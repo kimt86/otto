@@ -5,6 +5,9 @@
 //    (이어가기 = 같은 문장·세는 법, 줄이기 = 줄인 목표값 — 출처 goals.source carried·shrunk, from_goal_id). 끝내면 이룬 목표는 done.
 //  - 「알게 된 것」 누르기 → memory_facts 한 줄(source_type plan_review, source_id <리뷰 id>:<열쇠>) — 두 번 눌러도 하나.
 //  - 저장: plan_reviews (level, period_start) 한 줄. 초안은 draft 인 동안 열 때마다 다시 만든다(고른 것·저장한 것은 decisions_json 에 남음).
+//  - 중간 보기(G3-1): 기간 마지막 날(한국 날짜) 전에는 초안이 early — 못 한 것은 「아직 N일 남았어요」, 권하는 선택·다음 목표 제안·
+//    알게 된 것을 내지 않고, 고르기·알게 된 것 저장·끝내기는 conflict(409). 마지막 날부터는 그대로.
+//  - 놓친 지난 기간(G3-1): pending() — 주·월 각각 바로 앞 기간이 끝났는데 안 끝냈으면(돌아보기 줄이 있거나 그 기간 목표가 있으면) 알린다.
 import { amountKind, sentenceTopic, topicParticle, toParticle, withUnit } from "./amount.ts";
 import { createHash } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
@@ -87,6 +90,10 @@ export interface ReviewDraft {
   archive: { projectId: string; name: string; quietDays: number; lastActiveAt: string | null }[];
   /** 규칙 글 */
   body: string;
+  /** 중간 보기(기간 마지막 날 전) — G3-1. 옛 초안에는 없을 수 있다 */
+  early?: boolean;
+  /** 기간 끝까지 남은 날(마지막 날·지난 기간은 0) */
+  daysLeft?: number;
 }
 
 export interface Decision {
@@ -110,6 +117,18 @@ export interface Review {
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
+  /** 지금(한국 날짜) 기준 중간 보기인가 — 고르기·끝내기는 막힘(G3-1) */
+  early: boolean;
+  /** 기간 끝까지 남은 날 */
+  daysLeft: number;
+}
+
+/** 끝났는데 안 끝낸 바로 앞 기간(G3-1) */
+export interface PendingReview {
+  level: ReviewLevel;
+  periodStart: string;
+  periodEnd: string;
+  url: string;
 }
 
 export class ReviewError extends Error {
@@ -157,6 +176,16 @@ const parseJson = <T>(s: string, d: T): T => {
 export const learningKey = (text: string) => `l${createHash("sha1").update(text).digest("hex").slice(0, 8)}`;
 const kstDayOf = (iso: string) => new Date(Date.parse(iso) + KST_MS).toISOString().slice(0, 10);
 const weekdayOfIso = (iso: string) => new Date(Date.parse(iso) + KST_MS).getUTCDay();
+/** today 에서 기간 마지막 날까지 남은 날(마지막 날·지난 기간은 0) */
+export const daysLeftOf = (today: string, end: string) => Math.max(0, Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000));
+const LAST_DAY: Record<ReviewLevel, string> = { week: "일요일", month: "말일" };
+/** 「이번 주는」·「이번 달은」 */
+const PERIOD_TOPIC: Record<ReviewLevel, string> = { week: "이번 주는", month: "이번 달은" };
+
+/** 중간 보기의 못 이룬 목표: 권하는 선택 없이 남은 날만 */
+function earlyMissed(progress: string, daysLeft: number): Pick<MissedGoal, "recommend" | "why" | "shrinkTo" | "choices"> {
+  return { recommend: "carry", why: `${progress} — 아직 ${daysLeft}일 남았어요.`, shrinkTo: null, choices: [] };
+}
 
 /** 못 이룬 목표의 권하는 선택 */
 export function recommendFor(g: Goal): Pick<MissedGoal, "recommend" | "why" | "shrinkTo" | "choices"> {
@@ -213,21 +242,24 @@ export class ReviewService {
   /** 그 기간 초안(저장 안 함). decisions 는 이미 고른 것·저장한 알게 된 것 */
   build(level: ReviewLevel, period: Period, decisions: Review["decisions"] = { goals: {}, learnings: {} }): ReviewDraft {
     const plan = this.plan();
+    const daysLeft = daysLeftOf(this.today(), period.end);
+    const early = daysLeft > 0;
     const goals = plan.list({ level, date: period.start, status: "all" }).filter((g) => g.periodStart === period.start);
     const achieved = (g: Goal) => g.status === "done" || (g.progress.kind === "count" ? g.progress.achieved : false);
     const doneGoals = goals.filter((g) => achieved(g) && g.status !== "dropped" && !decisions.goals[g.id]);
     const missedGoals = goals.filter((g) => decisions.goals[g.id] || (g.status === "active" && !achieved(g)));
     const missed: MissedGoal[] = missedGoals.map((g) => {
       const p = g.progress;
+      const progress = p.kind === "check" ? (p.done ? "끝냄" : "체크 전") : p.text;
       return {
         id: g.id,
         text: g.text,
-        progress: p.kind === "check" ? (p.done ? "끝냄" : "체크 전") : p.text,
+        progress,
         measurable: p.kind === "count",
         unit: amountKind(g.measure).word,
         current: p.kind === "count" ? p.current : null,
         target: p.kind === "count" ? p.target : null,
-        ...recommendFor(g),
+        ...(early && !decisions.goals[g.id] ? earlyMissed(progress, daysLeft) : recommendFor(g)),
         decided: decisions.goals[g.id] ?? null,
       };
     });
@@ -239,14 +271,15 @@ export class ReviewService {
     const records = RECORD_SOURCES.map((r) => ({ ...r, count: plan.countSource(r.source, period) ?? 0 })).filter((r) => r.count > 0);
 
     const untouched = this.untouched(level, period, goals, todos, records);
-    const next = missed
+    const next = (early ? [] : missed)
       .filter((m) => (m.decided ? m.decided.choice : m.recommend) !== "drop")
       .map((m) => {
         const choice = m.decided?.choice ?? m.recommend;
         const target = choice === "shrink" ? (m.decided?.target ?? m.shrinkTo) : m.target;
         return { fromId: m.id, text: choice === "shrink" && m.target !== null && target !== null ? shrinkText(m.text, m.target, target) : m.text, choice, target };
       });
-    const learnings = this.learnings(level, goals, doneGoals.length, todos, missed).map((text) => {
+    // 중간 보기에서는 알게 된 것을 내지 않는다(「…에 그쳤어요」·「…를 이뤘어요」는 끝난 기간의 말)
+    const learnings = (early ? [] : this.learnings(level, goals, doneGoals.length, todos, missed)).map((text) => {
       const key = learningKey(text);
       return { key, text, factId: decisions.learnings[key]?.factId ?? null };
     });
@@ -264,6 +297,8 @@ export class ReviewService {
       untouched,
       archive,
       body: "",
+      early,
+      daysLeft,
     };
     draft.body = rulesBody(draft);
     return draft;
@@ -351,22 +386,49 @@ export class ReviewService {
     return this.db.prepare("SELECT * FROM plan_reviews WHERE id = ?").get(id) as Row | undefined;
   }
 
+  private view(r: Row): Review {
+    return view(r, this.today());
+  }
+
+  /** 중간 보기면 conflict — 마지막 날부터 할 수 있는 일(고르기·저장·끝내기) */
+  private mustBeOver(r: Review, what: string): void {
+    if (!r.early || r.status === "done") return;
+    throw new ReviewError("conflict", `${PERIOD_TOPIC[r.level]} 아직 ${r.daysLeft}일 남았어요 — 끝나는 날(${LAST_DAY[r.level]}) 저녁부터 ${what} 수 있어요`);
+  }
+
+  /** 끝났는데 안 끝낸 바로 앞 기간(주·월 각각 하나) — 그 기간 돌아보기 줄이 있거나 목표가 있었을 때만 */
+  pending(): PendingReview[] {
+    const today = this.today();
+    const plan = this.d.plan();
+    const out: PendingReview[] = [];
+    for (const level of REVIEW_LEVELS) {
+      const cur = periodOf(level, today);
+      const prev = periodOf(level, addDays(cur.start, -1));
+      const row = this.rowBy(level, prev.start);
+      if (row?.status === "done") continue;
+      const hadGoals = plan ? plan.list({ level, date: prev.start, status: "all" }).some((g) => g.periodStart === prev.start) : false;
+      if (!row && !hadGoals) continue;
+      out.push({ level, periodStart: prev.start, periodEnd: prev.end, url: `/#/plan/review/${level}/${prev.start}` });
+    }
+    return out;
+  }
+
   get(id: number): Review | null {
     const r = this.rowId(id);
-    return r ? view(r) : null;
+    return r ? this.view(r) : null;
   }
 
   find(level: ReviewLevel, date: string): Review | null {
     const r = this.rowBy(level, periodOf(level, date).start);
-    return r ? view(r) : null;
+    return r ? this.view(r) : null;
   }
 
   /** 그 날이 든 기간의 돌아보기를 연다 — 없으면 만들고, draft 면 초안을 다시 만든다(끝낸 것은 그대로) */
   open(level: ReviewLevel, date?: string): Review {
     const period = periodOf(level, date ?? this.today());
     const prev = this.rowBy(level, period.start);
-    if (prev?.status === "done") return view(prev);
-    const decisions = prev ? view(prev).decisions : { goals: {}, learnings: {} };
+    if (prev?.status === "done") return this.view(prev);
+    const decisions = prev ? this.view(prev).decisions : { goals: {}, learnings: {} };
     const draft = this.build(level, period, decisions);
     const at = this.iso();
     this.db
@@ -375,7 +437,7 @@ export class ReviewService {
          ON CONFLICT(level, period_start) DO UPDATE SET draft_json = excluded.draft_json, updated_at = excluded.updated_at WHERE plan_reviews.status = 'draft'`,
       )
       .run(level, period.start, period.end, JSON.stringify(draft), JSON.stringify(decisions), at, at);
-    return view(this.rowBy(level, period.start)!);
+    return this.view(this.rowBy(level, period.start)!);
   }
 
   private must(id: number): Review {
@@ -401,6 +463,7 @@ export class ReviewService {
   async decide(id: number, goalId: string, input: { choice: unknown; target?: unknown }, actor = "me"): Promise<{ review: Review; goal: Goal; next: Goal | null }> {
     const review = this.must(id);
     const plan = this.plan();
+    this.mustBeOver(review, "고를");
     const choice = input.choice as Choice;
     if (!CHOICES.includes(choice)) throw new ReviewError("invalid", "choice 는 carry·shrink·drop");
     const goal = plan.get(goalId);
@@ -450,6 +513,7 @@ export class ReviewService {
   saveLearning(id: number, key: string): { review: Review; factId: number; created: boolean } {
     const review = this.must(id);
     const had = review.decisions.learnings[key];
+    if (!had) this.mustBeOver(review, "저장할");
     if (had) return { review, factId: had.factId, created: false };
     const l = review.draft.learnings.find((x) => x.key === key);
     if (!l) throw new ReviewError("not_found", "없는 알게 된 것이에요");
@@ -466,6 +530,7 @@ export class ReviewService {
   finish(id: number, note: unknown, actor = "me"): Review {
     const review = this.must(id);
     if (review.status === "done") return review;
+    this.mustBeOver(review, "끝낼");
     const text = typeof note === "string" ? note.trim() : "";
     if (text.length > NOTE_MAX) throw new ReviewError("invalid", `한두 마디는 ${NOTE_MAX}자까지예요`);
     const fresh = this.open(review.level, review.periodStart);
@@ -517,9 +582,11 @@ export interface SlotSummary {
 export function rulesBody(d: ReviewDraft): string {
   const w = PERIOD_WORD[d.level];
   const out: string[] = [];
+  if (d.early) out.push(`중간 보기: ${PERIOD_TOPIC[d.level]} 아직 ${d.daysLeft ?? 0}일 남았어요.`);
   const recs = d.done.records.map((r) => `${r.label} ${r.count}`).join("·");
   out.push(`${w} 한 것: 이룬 목표 ${d.done.goals.length}개, 끝낸 할 일 ${d.done.todos}개${recs ? `, 기록 ${recs}` : ""}.`);
-  if (d.missed.length) out.push(`못 한 것: ${d.missed.map((m) => `「${m.text}」 ${m.progress} → ${CHOICE_LABEL[m.decided?.choice ?? m.recommend]}`).join(", ")}.`);
+  if (d.missed.length && d.early) out.push(`아직 못 이룬 것: ${d.missed.map((m) => `「${m.text}」 ${m.progress}`).join(", ")}.`);
+  else if (d.missed.length) out.push(`못 한 것: ${d.missed.map((m) => `「${m.text}」 ${m.progress} → ${CHOICE_LABEL[m.decided?.choice ?? m.recommend]}`).join(", ")}.`);
   if (d.next.length) out.push(`${NEXT_WORD[d.level]} 목표 제안: ${d.next.map((n) => `「${n.text}」`).join(", ")}.`);
   if (d.untouched.line) out.push(d.untouched.line);
   if (d.archive.length) out.push(`${d.archive.map((p) => `${p.name}(${p.quietDays}일 조용)`).join(", ")} — 보관할까요?`);
@@ -529,7 +596,8 @@ export function rulesBody(d: ReviewDraft): string {
 
 const TITLE: Record<ReviewLevel, string> = { week: "주 돌아보기", month: "월 돌아보기" };
 
-function view(r: Row): Review {
+function view(r: Row, today: string): Review {
+  const daysLeft = daysLeftOf(today, r.period_end);
   const dec = parseJson<Partial<Review["decisions"]>>(r.decisions_json, {});
   return {
     id: r.id,
@@ -544,5 +612,7 @@ function view(r: Row): Review {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     doneAt: r.done_at,
+    early: daysLeft > 0,
+    daysLeft,
   };
 }
