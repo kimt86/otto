@@ -22,6 +22,8 @@ migration.md §5.2 순서에서 바꾼 것: Keychain 을 이어받기 앞으로(
 
 ## 0. 미리 해 보기(바꿔치기 며칠 전, 모모는 켜 둔 채)
 
+> 2026-12-09 미리 보기 연결을 해 두었다: DNS CNAME otto·otto-api(터널 8fde3367…), Access 앱 「otto」(owner 정책, momo 와 같은 로그인·세션), `~/.cloudflared/config.yml` 에 otto 두 줄(백업 config.yml.bak.before-otto), `com.akadia.otto-core` 등록(빈 data/otto.db, `.env` 의 OTTO_BACKGROUND=off). 그래서 본 바꿔치기 때 6절 launchd 등록·7절 Cloudflare 는 이미 되어 있다 — 6절은 `.env` 에서 OTTO_BACKGROUND=off 줄을 지우고 이어받기 뒤 `launchctl kickstart -k gui/$(id -u)/com.akadia.otto-core` 만 한다. 미리 보기 되돌리기: `launchctl bootout gui/$(id -u)/com.akadia.otto-core`, config.yml 을 백업으로 되돌리고 `launchctl kickstart -k gui/$(id -u)/com.cloudflare.cloudflared`.
+
 ```sh
 cd ~/Projects/otto
 pnpm install
