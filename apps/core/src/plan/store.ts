@@ -14,6 +14,7 @@ import type { ProjectsService } from "../projects/service.ts";
 import type { RecordStore } from "../records/store.ts";
 import { suggestByWords } from "../todos/suggest.ts";
 import { checkMeasure, draftMeasure, explain, isCheck, MeasureError, progressText, SOURCES, type Draft, type SourceId, type Measure, type MeasureModel, type SourceDeps } from "./measure.ts";
+import { beatsOf } from "./beats.ts";
 import { isDay, LEVEL_LABEL, LEVELS, overlaps, PARENT_LEVEL, periodOf, today, type Level, type Period } from "./period.ts";
 
 export type GoalStatus = "active" | "done" | "carried" | "shrunk" | "dropped";
@@ -456,6 +457,30 @@ export class PlanStore {
     const next = this.levelBlock("year", `${Number(day.slice(0, 4)) + 1}-01-01`);
     if (day.slice(5, 7) === "12" || next.goals.length) upcoming.year = next;
     return { date: day, levels, upcoming, life: this.life() };
+  }
+
+  /**
+   * 진척의 결(D2-2): 그 날이 든 주·달·해(+ 다가오는 해) 목표 가운데 셀 수 있는 것마다 눈금 칸 값.
+   * 주 = 요일 7칸, 달 = 주 칸, 해 = 열두 달. 아직 오지 않은 칸은 null. 셀 수 없는 목표(체크)는 넣지 않는다.
+   */
+  beats(date?: string): { date: string; beats: Record<string, (number | null)[]> } {
+    const ov = this.overview(date);
+    const now = this.today();
+    const out: Record<string, (number | null)[]> = {};
+    const blocks = [...LEVELS.map((l) => ov.levels[l]), ...(ov.upcoming.year ? [ov.upcoming.year] : [])];
+    for (const b of blocks)
+      for (const g of b.goals) {
+        const m = g.measure;
+        if (isCheck(m)) continue;
+        out[g.id] = beatsOf(g.level, { start: g.periodStart, end: g.periodEnd }, now, (p) => {
+          try {
+            return SOURCES[m.source].count(this.sourceDeps(), p, m);
+          } catch {
+            return null;
+          }
+        });
+      }
+    return { date: ov.date, beats: out };
   }
 
   /** 할 일 권하기(U21)·브리핑이 쓰는 진행 중 목표 문장 */

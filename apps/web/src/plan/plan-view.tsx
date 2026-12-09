@@ -1,23 +1,19 @@
-// 계획 탭 화면(#/plan — U36, docs/frame.md 「계획」·O-17). 계산은 plan-model.ts, 자료는 plan-api.ts.
-// 위에서부터 덩어리: 이번 주(처음에 펼침) → 이번 달 → 올해 → (12월이거나 다음 해 목표가 있으면) 2027년 → 인생.
-//   주·달 머리에는 「돌아보기」(U36b 화면).
-//   - 목표 줄: 셀 수 있으면 「3/4」, 셀 수 없으면 체크 상자(누르면 끝냄·되돌림). 묶인 프로젝트는 줄 아래 「이름, 요즘 상황」 한 줄.
-//   - 목표 고치기(F1-1): 줄 「고치기」 → 글·목표 숫자·체크로·위 목표 묶기/풀기 → 「저장」(글이 바뀌면 세는 법을 다시 확인받고 「맞아요」),
-//     「내려놓기」(status dropped)·「지우기」(한 번 더 물음).
-//   - 목표 더하기: 문장 → OTTO 세는 법 한 줄 확인(숫자 고치기·체크로 바꾸기) + 위 목표 묶기 권함 → 「맞아요」 를 눌러야 저장.
-//   - 상한을 넘으면 OTTO 한 마디 「… 하나 내려놓을까요?」(막지 않는다 — 저장은 된다).
-//   - 인생: 방향 문장 + 영역 모습(숫자 없음), 「손으로 고치기」(PUT /api/plan/life — F1-1)·「인터뷰로 다시 세우기」(#/plan/interview).
-// 몸(PlanBody)은 상태 없는 부품 — 시험은 DOM 없이 정적 그림으로 보고 단추 일은 planActions 로 본다(NOTES 함정 U37b).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Button, LinkButton } from "../ui/button.tsx";
-import { Icon } from "../ui/icon.tsx";
+// 계획 — 「고도」(#/plan, docs/design.md §5.2·§6-3). 한 장의 긴 지면: 이번 주 → 이번 달 → 올해 → (다가오는 해) → 인생.
+// 아래로 내려갈수록(높이 오를수록) 글이 lead → title → display 로 커지고 여백이 넓어지고 숫자가 사라진다.
+//   - 오른쪽 가장자리 고도 눈금(Scale) 「주 · 달 · 해 · 생」: 지금 보는 층이 인주 점, 누르거나 문지르면 그 층으로 넘어간다.
+//   - 왼쪽 가장자리 줄기: 목표마다 마디, 묶인 위 목표로 1px 선(올해 목표는 인생 문장으로). 묶이지 않은 목표는 선이 없다.
+//     목표를 누르면 그 줄기만 인주로 켜지고 아래에 「닿아 있는 것」(닿은 요일·할 일)이 그 자리에서 펼쳐진다.
+//   - 목표 더하기: 「+ 이번 주 목표」 줄이 밑줄 입력이 되고, 쓰면 OTTO 가 세는 법을 되묻는다(맞아요 · 고칠게요). 맞아요를 눌러야 저장.
+//   - 상한을 넘으면 장 끝에 OTTO 한 마디(「이번 주 목표가 여섯이에요. 하나 내려놓을까요?」) — 막지 않는다.
+//   - 돌아보기(#/plan/review/…)·인터뷰(#/plan/interview)는 전체 화면 지면(review-view.tsx·interview-view.tsx).
+// 자료는 plan-api.ts, 셈은 plan-model.ts·altitude.ts. 몸(PlanBody)은 상태 없는 부품 — 시험은 정적 그림 + planActions 로 본다.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Button, Chapter, DotRow, EmptyLine, Field, Lead, Progress, Receipt, Scale, SwipeRow, WordLink, WordLinks, prefersReducedMotion } from "../design/index.ts";
 import type { ProjectBoard } from "../projects/projects-api.ts";
 import { liveRefresh, PLAN_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
-import { isCheck, planApi, type Block, type Goal, type Measure, type PlanApi, type PlanOverview } from "./plan-api.ts";
+import { isCheck, planApi, type Goal, type GoalTodo, type LevelView, type PlanApi, type PlanOverview } from "./plan-api.ts";
 import {
-  BLOCKS,
   blockLabel,
-  capLine,
   confirmState,
   editCheck,
   editConfirm,
@@ -26,16 +22,11 @@ import {
   editPatch,
   editTarget,
   IDLE,
-  initialOpen,
-  initialOpenFor,
   INTERVIEW_HASH,
-  lifeEmpty,
   lifeInput,
   lifeProblem,
   MAX_AREAS,
   parentChoices,
-  periodText,
-  progressText,
   projectsByGoal,
   reached,
   reviewHash,
@@ -44,8 +35,8 @@ import {
   slotView,
   startEdit,
   startLifeEdit,
+  suggestParent,
   textChanged,
-  toggleBlock,
   willOverCap,
   withCheck,
   withParent,
@@ -56,41 +47,91 @@ import {
   type LifeEdit,
   type Slot,
 } from "./plan-model.ts";
+import {
+  ALTITUDES,
+  altitudeOf,
+  capSentence,
+  chainOf,
+  checkGoal,
+  countWord,
+  counts,
+  goalsOnPage,
+  laneX,
+  layersOf,
+  lifeSentences,
+  LIFE_NODE,
+  parentLine,
+  periodLine,
+  planEmpty,
+  progressParts,
+  reviewDue,
+  stemsOf,
+  todayIndex,
+  touchedDays,
+  weekDots,
+  yearBand,
+  type Altitude,
+  type LayerId,
+  type StemMap,
+} from "./altitude.ts";
 import { InterviewScreen } from "./interview-view.tsx";
 import { ReviewScreen } from "./review-view.tsx";
 import "./plan.css";
 
 export type AddMap = Record<Slot, AddState>;
 export const emptyAdd = (): AddMap => ({ week: IDLE, month: IDLE, year: IDLE, nextYear: IDLE });
+export type Beats = Record<string, (number | null)[]>;
+
+/** 화면 손 상태(줄기 켜기·더하기 칸·고치기 펼침·방금 내려놓은 것) */
+export interface PlanUi {
+  /** 켠 목표(그 줄기만 인주) */
+  selected: string | null;
+  /** 켠 목표에 닿아 있는 할 일(불러오기 전 null) */
+  touch: GoalTodo[] | null;
+  /** 밑줄 입력이 열린 층 */
+  adding: Slot | null;
+  /** 세는 법 확인 줄에서 「고칠게요」를 눌렀나 */
+  fixing: boolean;
+  /** 방금 내려놓은 목표(되돌리기) */
+  dropped: { id: string; text: string } | null;
+  /** 방금 넣은 목표(인주 물 4초) */
+  fresh: string | null;
+}
+export const emptyUi = (): PlanUi => ({ selected: null, touch: null, adding: null, fixing: false, dropped: null, fresh: null });
 
 // ── 단추 일(함수 — 시험이 이것을 부른다) ─────────────────────────────
 
 export interface PlanActions {
-  toggle(b: Block): void;
-  /** 더하기 칸 상태 바꾸기(글 입력·숫자 고치기·위 목표 고르기) */
+  /** 목표 줄기 켜기·끄기(같은 목표를 다시 누르면 끈다) */
+  select(goal: Goal | null): void;
+  /** 「+ 목표」 밑줄 입력 열기·닫기 */
+  openAdd(slot: Slot | null): void;
   setAdd(slot: Slot, s: AddState): void;
+  setFixing(on: boolean): void;
   /** 문장 → 세는 법 초안(아직 저장 안 함) */
   draft(slot: Slot, text: string): Promise<void>;
   /** 「맞아요」 — 이때만 만들기 API */
   confirm(slot: Slot): Promise<void>;
   /** 체크 목표 끝냄·되돌림 */
   check(goal: Goal): Promise<void>;
-  /** 목표 고치기 칸 열기·바꾸기·닫기(null) */
+  /** 밀기·펼친 줄의 「내려놓기」 — status dropped, 영수증에 되돌리기 */
+  dropGoal(goal: Goal): Promise<void>;
+  undoDrop(): Promise<void>;
+  /** 펼친 줄의 「묶기」 — OTTO 가 권한 위 목표에 묶는다 */
+  bind(goal: Goal, parentId: string): Promise<void>;
   setEdit(e: EditState | null): void;
   /** 「저장」: 글이 바뀌었으면 세는 법 초안을 받아 확인 줄로, 아니면(또는 확인 줄의 「맞아요」) 바뀐 칸만 PATCH */
   saveEdit(): Promise<void>;
-  /** 「내려놓기」 — PATCH status dropped */
+  /** 고치는 칸의 「내려놓기」 */
   drop(): Promise<void>;
   /** 「지우기」 — 처음 누르면 확인을 묻고, 확인 뒤 DELETE */
   remove(): Promise<void>;
-  /** 인생 손 고침 칸 열기·바꾸기·닫기(null) */
   setLife(e: LifeEdit | null): void;
-  /** 인생 저장 — PUT /api/plan/life */
   saveLife(): Promise<void>;
 }
 
 export function planActions(
-  api: Pick<PlanApi, "draft" | "create" | "patchGoal" | "removeGoal" | "saveLife">,
+  api: Pick<PlanApi, "draft" | "create" | "patchGoal" | "removeGoal" | "saveLife" | "goalTodos">,
   o: {
     overview: () => PlanOverview | null;
     add: (slot: Slot) => AddState;
@@ -99,12 +140,13 @@ export function planActions(
     setEdit: (e: EditState | null) => void;
     life: () => LifeEdit | null;
     setLife: (e: LifeEdit | null) => void;
+    ui: () => PlanUi;
+    setUi: (u: PlanUi) => void;
     reload: () => Promise<void> | void;
-    toggle: (b: Block) => void;
     onError: (e: unknown) => void;
   },
 ): PlanActions {
-  /** 고치기 칸의 API 한 번(바쁨 표시 → 닫고 다시 읽기, 실패면 칸을 그대로 두고 알림) */
+  const patchUi = (p: Partial<PlanUi>) => o.setUi({ ...o.ui(), ...p });
   const editCall = async (e: EditState, f: () => Promise<unknown>) => {
     o.setEdit({ ...e, busy: true });
     try {
@@ -117,8 +159,30 @@ export function planActions(
     }
   };
   return {
-    toggle: o.toggle,
+    select(goal) {
+      const cur = o.ui().selected;
+      if (!goal || cur === goal.id) {
+        patchUi({ selected: null, touch: null });
+        return;
+      }
+      patchUi({ selected: goal.id, touch: null });
+      api.goalTodos(goal.id, { start: goal.periodStart, end: goal.periodEnd }).then(
+        (todos) => {
+          if (o.ui().selected === goal.id) patchUi({ touch: todos });
+        },
+        () => {
+          if (o.ui().selected === goal.id) patchUi({ touch: [] });
+        },
+      );
+    },
+    openAdd(slot) {
+      const prev = o.ui().adding;
+      if (prev && prev !== slot) o.setAdd(prev, IDLE);
+      if (slot) o.setAdd(slot, { step: "text", text: "" });
+      patchUi({ adding: slot, fixing: false });
+    },
     setAdd: o.setAdd,
+    setFixing: (on) => patchUi({ fixing: on }),
     async draft(slot, text) {
       const t = text.trim();
       if (!t) return;
@@ -142,6 +206,7 @@ export function planActions(
       try {
         const r = await api.create({ text: s.text, level: slotLevel(slot), measure: s.measure, ...(s.parentId ? { parentId: s.parentId } : {}), ...(date ? { date } : {}) });
         o.setAdd(slot, { step: "saved", text: s.text, goalId: r.goal.id, overCap: r.cap.overCap, count: r.cap.count });
+        patchUi({ adding: null, fixing: false, fresh: r.goal.id });
         await o.reload();
       } catch (e) {
         o.setAdd(slot, { ...s, busy: false });
@@ -152,6 +217,34 @@ export function planActions(
       if (goal.progress.kind !== "check") return;
       try {
         await api.patchGoal(goal.id, { status: goal.status === "done" ? "active" : "done" });
+        await o.reload();
+      } catch (e) {
+        o.onError(e);
+      }
+    },
+    async dropGoal(goal) {
+      try {
+        await api.patchGoal(goal.id, { status: "dropped" });
+        patchUi({ dropped: { id: goal.id, text: goal.text }, selected: o.ui().selected === goal.id ? null : o.ui().selected });
+        await o.reload();
+      } catch (e) {
+        o.onError(e);
+      }
+    },
+    async undoDrop() {
+      const d = o.ui().dropped;
+      if (!d) return;
+      try {
+        await api.patchGoal(d.id, { status: "active" });
+        patchUi({ dropped: null });
+        await o.reload();
+      } catch (e) {
+        o.onError(e);
+      }
+    },
+    async bind(goal, parentId) {
+      try {
+        await api.patchGoal(goal.id, { parentId });
         await o.reload();
       } catch (e) {
         o.onError(e);
@@ -211,385 +304,579 @@ export function planActions(
   };
 }
 
-// ── 그림(상태 없음) ─────────────────────────────
+// ── 그림 조각 ─────────────────────────────
 
-/** 세는 법 숫자 칸 + 「셀 수 없음(체크로)」 ↔ 「다시 세기로」(더하기 확인 줄·고치기 칸이 같이 쓴다) */
-function MeasureFixer({ measure, drafted, onTarget, onCheck }: { measure: Measure; drafted: Measure; onTarget: (n: number) => void; onCheck: (check: boolean) => void }) {
-  const counted = !isCheck(measure);
+/** 줄기 마디(목표 줄 왼쪽 가장자리). 선이 없는 목표는 빈 고리 */
+function Node({ id, stems, lit }: { id: string; stems: StemMap; lit: boolean }) {
+  const lane = stems.lane.get(id);
+  const lined = lane !== undefined;
   return (
-    <div className="plan-add__fix">
-      {!isCheck(measure) && (
-        <label className="plan-small">
-          목표 <input className="plan-input plan-input--num" type="number" min={1} value={measure.target} onChange={(e) => onTarget(Number(e.target.value))} />
-        </label>
-      )}
-      {!isCheck(drafted) && (
-        <Button size="sm" variant="ghost" onClick={() => onCheck(counted)} data-to-check={counted || undefined}>
-          {counted ? "셀 수 없음(체크로)" : "다시 세기로"}
-        </Button>
-      )}
-    </div>
+    <span
+      className={`plan-node${lined ? "" : " plan-node--loose"}${lit ? " plan-node--lit" : ""}`}
+      data-node={id}
+      data-lane={lined ? lane : undefined}
+      style={{ "--x": `${laneX(lane ?? 0)}px` } as CSSProperties}
+      aria-hidden="true"
+    />
   );
 }
 
-/** 위 목표 칩(누르면 묶기·다시 누르면 풀기) */
-function ParentChips({ parents, value, suggested = null, onPick, label }: { parents: Goal[]; value: string | null; suggested?: string | null; onPick: (id: string | null) => void; label: string }) {
-  if (!parents.length) return null;
+/** 세는 꼴 숫자: 「3/4」(serif). 단위는 작게 */
+function Count({ g, size = "lead" }: { g: Goal; size?: "lead" | "small" }) {
+  const p = progressParts(g);
+  if (!p) return null;
   return (
-    <div className="plan-add__parents" data-parents>
-      <p className="plan-small">{label}</p>
-      {parents.map((p) => (
-        <button key={p.id} type="button" className={`plan-chip${value === p.id ? " plan-chip--on" : ""}`} aria-pressed={value === p.id} data-parent={p.id} onClick={() => onPick(value === p.id ? null : p.id)}>
-          {p.text}
-          {suggested === p.id && <span className="plan-chip__tag">권함</span>}
-        </button>
+    <span className={`plan-count plan-count--${size}${reached(g) ? " plan-count--done" : ""}${g.progress.kind === "count" && g.progress.over ? " plan-count--over" : ""}`} aria-label={`${g.progress.kind === "count" ? g.progress.text : ""}`}>
+      {p[0]}
+      <span className="plan-count__slash">/</span>
+      {p[1]}
+      {p[2] ? <span className="plan-count__unit">{p[2]}</span> : null}
+    </span>
+  );
+}
+
+/** 열두 달 띠: 달마다 한 만큼 먹이 짙어진다. 안 온 달은 빈 칸, 이번 달은 인주 밑점 */
+function Band({ g, beats, today }: { g: Goal; beats: (number | null)[] | undefined; today: string }) {
+  const cells = yearBand(g, beats, today);
+  return (
+    <div className="plan-band" role="img" aria-label={`열두 달 띠${g.progress.kind === "count" ? ` · ${g.progress.text}` : ""}`}>
+      {cells.map((c) => (
+        <span key={c.month} className={`plan-band__cell${c.now ? " plan-band__cell--now" : ""}`} data-shade={c.shade}>
+          <i />
+          <span className="plan-band__m">{c.month === 1 || c.month === 12 || c.now ? c.month : ""}</span>
+        </span>
       ))}
     </div>
   );
 }
 
-/** 목표 고치기 칸(목표 줄 아래) */
-function GoalEditor({ e, ov, goal, act }: { e: EditState; ov: PlanOverview; goal: Goal; act: PlanActions }) {
-  if (e.step === "confirm")
-    return (
-      <div className="plan-add plan-add--confirm plan-edit" data-edit-goal={e.goalId} data-edit-step="confirm">
-        <p className="plan-add__goal">{e.text.trim()}</p>
-        <p className="plan-otto" data-measure-line>
-          <span className="plan-otto__who">OTTO</span> 글이 바뀌어 다시 잡았어요. 이렇게 셀게요: {e.explain}
-        </p>
-        <MeasureFixer measure={e.measure} drafted={e.drafted} onTarget={(n) => act.setEdit(editTarget(e, n))} onCheck={(c) => act.setEdit(editCheck(e, c))} />
-        <div className="plan-add__btns">
-          <Button size="sm" variant="primary" icon="check" busy={!!e.busy} onClick={() => void act.saveEdit()} data-yes>
-            맞아요
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => act.setEdit({ ...startEdit(goal), text: e.text, parentId: e.parentId })}>
-            다시 쓰기
-          </Button>
+/** 세는 법을 고치는 줄(더하기 확인 줄·목표 고치기에 같이 쓴다) */
+function MeasureFix({
+  measure,
+  onTarget,
+  onCheck,
+  parents,
+  parentId,
+  onParent,
+  suggested,
+}: {
+  measure: EditState["measure"];
+  onTarget: (n: number) => void;
+  onCheck: (on: boolean) => void;
+  parents: Goal[];
+  parentId: string | null;
+  onParent: (id: string | null) => void;
+  suggested?: string | null;
+}) {
+  const count = !isCheck(measure);
+  return (
+    <div className="plan-fix">
+      {count && (
+        <div className="plan-fix__target">
+          <Field label="목표 숫자" type="number" inputMode="decimal" value={String(measure.target)} onChange={(v) => onTarget(Number(v))} />
         </div>
+      )}
+      <WordLinks items={[{ label: "셀 수 없어요 — 끝냄으로", current: !count, onClick: () => onCheck(count) }]} />
+      {parents.length > 0 && (
+        <div className="plan-fix__parents">
+          <p className="t-label">위 목표</p>
+          <WordLinks
+            items={[
+              ...parents.map((p) => ({ label: p.text, current: parentId === p.id, suggested: suggested === p.id && parentId !== p.id, onClick: () => onParent(p.id) })),
+              { label: "묶지 않기", current: parentId === null, onClick: () => onParent(null) },
+            ]}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 「+ 이번 주 목표」 → 밑줄 입력 → OTTO 가 세는 법을 되묻는 줄 */
+function AddLine({ ov, slot, s, ui, act }: { ov: PlanOverview; slot: Slot; s: AddState; ui: PlanUi; act: PlanActions }) {
+  const label = `${blockLabel(ov, slot)} 목표`;
+  const open = ui.adding === slot && s.step !== "idle" && s.step !== "saved";
+  if (!open)
+    return (
+      <button type="button" className="plan-add t-ui" onClick={() => act.openAdd(slot)} data-add={slot}>
+        <span className="plan-add__plus" aria-hidden="true">
+          +
+        </span>
+        {label}
+      </button>
+    );
+  if (s.step === "text")
+    return (
+      <div className="plan-adding" data-adding={slot}>
+        <Field label={label} serif autoFocus value={s.text} onChange={(t) => act.setAdd(slot, { step: "text", text: t })} onSubmit={(t) => void act.draft(slot, t)} />
+        <WordLinks items={[{ label: s.busy ? "OTTO 가 읽는 중" : "다음", seal: true, disabled: !!s.busy || !s.text.trim(), onClick: () => void act.draft(slot, s.text) }, { label: "그만", onClick: () => act.openAdd(null) }]} />
       </div>
     );
-  const changed = textChanged(e);
+  if (s.step !== "confirm") return null;
+  const level = slotLevel(slot);
+  const parents = parentChoices(ov, level);
+  const parent = parents.find((p) => p.id === s.parentId);
+  const over = willOverCap(ov, slot);
+  const count = (slotView(ov, slot)?.count ?? 0) + 1;
   return (
-    <form
-      className="plan-add plan-add--confirm plan-edit"
-      data-edit-goal={e.goalId}
-      data-edit-step="form"
-      onSubmit={(ev) => {
-        ev.preventDefault();
-        void act.saveEdit();
-      }}
-    >
-      <input className="plan-input" value={e.text} aria-label="목표 문장 고치기" onChange={(ev) => act.setEdit({ ...e, text: ev.target.value, sure: null })} />
-      {changed ? (
-        <p className="plan-small" data-remeasure>
-          글이 바뀌어 저장 전에 세는 법을 다시 확인해요.
-        </p>
-      ) : (
-        <>
-          <p className="plan-small" data-explain>
-            {e.explain}
-          </p>
-          <MeasureFixer measure={e.measure} drafted={e.drafted} onTarget={(n) => act.setEdit(editTarget(e, n))} onCheck={(c) => act.setEdit(editCheck(e, c))} />
-        </>
-      )}
-      <ParentChips parents={editParentChoices(ov, goal)} value={e.parentId} onPick={(id) => act.setEdit(editParent(e, id))} label="위 목표(누르면 묶기·풀기)" />
-      {e.sure === "remove" && (
-        <p className="plan-otto plan-otto--warn" data-sure-remove>
-          <span className="plan-otto__who">OTTO</span> 지우면 되돌릴 수 없어요. 묶인 할 일은 떼어져요. 한 번 더 누르면 지워요.
-        </p>
-      )}
-      <div className="plan-add__btns">
-        <Button size="sm" variant="primary" type="submit" busy={!!e.busy} disabled={!e.text.trim()} data-save>
-          {changed ? "세는 법 보기" : "저장"}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => act.setEdit(null)}>
-          그만
-        </Button>
-        <span className="plan-edit__gap" />
-        <Button size="sm" variant="ghost" onClick={() => void act.drop()} data-drop>
-          내려놓기
-        </Button>
-        <Button size="sm" variant="danger-ghost" icon="trash" onClick={() => void act.remove()} data-remove>
-          {e.sure === "remove" ? "정말 지우기" : "지우기"}
-        </Button>
-      </div>
-    </form>
+    <div className="plan-adding" data-confirm={slot}>
+      <p className="t-lead plan-adding__text">{s.text}</p>
+      <Lead
+        after={
+          <>
+            {ui.fixing && (
+              <MeasureFix
+                measure={s.measure}
+                onTarget={(n) => act.setAdd(slot, withTarget(s, n))}
+                onCheck={(on) => act.setAdd(slot, withCheck(s, on))}
+                parents={parents}
+                parentId={s.parentId}
+                onParent={(id) => act.setAdd(slot, withParent(s, id))}
+                suggested={s.suggestedParent}
+              />
+            )}
+            {over && <p className="t-caption t-seal plan-adding__cap">넣으면 {blockLabel(ov, slot)} 목표가 {countWord(count)}이 돼요</p>}
+            <WordLinks
+              items={[
+                { label: "맞아요", seal: true, disabled: !!s.busy, onClick: () => void act.confirm(slot) },
+                ...(ui.fixing ? [] : [{ label: "고칠게요", onClick: () => act.setFixing(true) }]),
+                { label: "그만", onClick: () => act.openAdd(null) },
+              ]}
+            />
+          </>
+        }
+      >
+        {[`이렇게 셀게요 — ${s.explain}.`, parent ? `‘${parent.text}’에 묶을게요.` : parents.length ? "위 목표 없이 둘게요." : undefined]}
+      </Lead>
+    </div>
   );
 }
 
-function GoalLine({ goal, projects, act, edit, ov }: { goal: Goal; projects: GoalProject[]; act: PlanActions; edit: EditState | null; ov: PlanOverview }) {
-  const n = progressText(goal);
-  const done = reached(goal);
-  const editing = edit?.goalId === goal.id ? edit : null;
-  return (
-    <li className={`plan-goal${done ? " plan-goal--done" : ""}`} data-goal={goal.id} data-kind={goal.progress.kind}>
-      <div className="plan-goal__row">
-        {goal.progress.kind === "check" && (
-          <input type="checkbox" className="plan-goal__check" checked={goal.progress.done} onChange={() => void act.check(goal)} aria-label={`${goal.text} 끝냄`} />
-        )}
-        <span className="plan-goal__text" title={goal.explain}>
-          {goal.text}
-        </span>
-        {n !== null && (
-          <span className="plan-goal__n" data-progress>
-            {n}
-          </span>
-        )}
-        {!editing && <Button size="sm" variant="ghost" icon="pencil" title={`${goal.text} 고치기`} className="plan-goal__edit" onClick={() => act.setEdit(startEdit(goal))} data-edit={goal.id} />}
+/** 목표 고치기(펼친 줄 「고치기」) */
+function EditForm({ ov, e, act }: { ov: PlanOverview; e: EditState; act: PlanActions }) {
+  const g = goalsOnPage(ov).find((x) => x.id === e.goalId);
+  const parents = g ? editParentChoices(ov, g) : [];
+  if (e.step === "confirm")
+    return (
+      <div className="plan-edit" data-edit={e.goalId}>
+        <Lead after={<WordLinks items={[{ label: "맞아요", seal: true, disabled: !!e.busy, onClick: () => void act.saveEdit() }, { label: "그만", onClick: () => act.setEdit(null) }]} />}>
+          {[`글이 바뀌어 다시 셀게요 — ${e.explain}.`, undefined]}
+        </Lead>
       </div>
-      {projects.map((p) => (
-        <a key={p.id} className="plan-goal__proj" href={`#/workshop/projects/${encodeURIComponent(p.id)}`} data-project={p.id}>
-          {p.name}
-          {p.line ? `, ${p.line}` : ""}
-        </a>
-      ))}
-      {editing && <GoalEditor e={editing} ov={ov} goal={goal} act={act} />}
+    );
+  return (
+    <div className="plan-edit" data-edit={e.goalId}>
+      <Field label="목표 문장" serif value={e.text} onChange={(t) => act.setEdit({ ...e, text: t })} onSubmit={() => void act.saveEdit()} note={e.explain} />
+      <MeasureFix
+        measure={e.measure}
+        onTarget={(n) => act.setEdit(editTarget(e, n))}
+        onCheck={(on) => act.setEdit(editCheck(e, on))}
+        parents={parents}
+        parentId={e.parentId}
+        onParent={(id) => act.setEdit(editParent(e, id))}
+      />
+      <WordLinks
+        items={[
+          { label: "저장", seal: true, disabled: !!e.busy, onClick: () => void act.saveEdit() },
+          { label: "그만", onClick: () => act.setEdit(null) },
+          { label: "내려놓기", disabled: !!e.busy, onClick: () => void act.drop() },
+          { label: e.sure === "remove" ? "정말 지우기" : "지우기", seal: e.sure === "remove", disabled: !!e.busy, onClick: () => void act.remove() },
+        ]}
+      />
+    </div>
+  );
+}
+
+/** 켠 목표 아래 「닿아 있는 것」 */
+function Touch({ ov, g, beats, ui, stems, act }: { ov: PlanOverview; g: Goal; beats: (number | null)[] | undefined; ui: PlanUi; stems: StemMap; act: PlanActions }) {
+  const days = g.level === "week" ? touchedDays(beats, { start: g.periodStart }) : null;
+  const loose = !stems.up.has(g.id) && g.level !== "year";
+  const sp = loose ? suggestParent(g.text, parentChoices(ov, g.level)) : null;
+  const spGoal = sp ? goalsOnPage(ov).find((x) => x.id === sp) : null;
+  const todos = ui.touch;
+  return (
+    <div className="plan-touch" data-touch={g.id}>
+      <p className="t-label plan-touch__head">닿아 있는 것</p>
+      {days && <p className="t-caption plan-touch__days">이번 주 {days}에 기록이 닿았어요</p>}
+      {todos && todos.length > 0 && (
+        <ul className="plan-touch__todos">
+          {todos.slice(0, 6).map((t) => (
+            <li key={t.id} className={`t-body plan-touch__todo${t.status === "done" ? " plan-touch__todo--done" : ""}`}>
+              <span className="plan-touch__ring" aria-hidden="true" />
+              <span className="plan-touch__title">{t.title}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {todos && todos.length === 0 && !days && <p className="t-caption">아직 닿은 할 일이 없어요.</p>}
+      {spGoal && <Lead after={<WordLinks items={[{ label: "묶기", seal: true, onClick: () => void act.bind(g, spGoal.id) }, { label: "그만", onClick: () => act.select(null) }]} />}>{[`‘${spGoal.text}’에 묶을까요?`, undefined]}</Lead>}
+      <WordLinks
+        items={[
+          { label: "고치기", onClick: () => act.setEdit(startEdit(g)) },
+          ...(g.level !== "year" ? [{ label: "위 목표 고르기", onClick: () => act.setEdit(startEdit(g)) }] : []),
+          { label: "내려놓기", onClick: () => void act.dropGoal(g) },
+        ]}
+      />
+    </div>
+  );
+}
+
+interface BodyCtx {
+  ov: PlanOverview;
+  beats: Beats;
+  today: string;
+  stems: StemMap;
+  chain: Set<string> | null;
+  ui: PlanUi;
+  edit: EditState | null;
+  projects: Map<string, GoalProject[]>;
+  act: PlanActions;
+}
+
+/** 목표 한 줄(층마다 조판이 다르다: 주 lead + 점 줄, 달 title + 주 눈금 진척 선, 해 title + 열두 달 띠) */
+function GoalItem({ g, c }: { g: Goal; c: BodyCtx }) {
+  const lit = !!c.chain?.has(g.id);
+  const selected = c.ui.selected === g.id;
+  const done = reached(g);
+  const check = checkGoal(g);
+  const beats = c.beats[g.id];
+  const editing = c.edit?.goalId === g.id;
+  const up = parentLine(c.ov, g);
+  const n = counts(g);
+  const textCls = g.level === "week" ? "t-lead" : "t-title";
+  const sentence = (
+    <button type="button" className="plan-goal__line" onClick={() => c.act.select(g)} aria-expanded={selected}>
+      <span className={`${textCls} plan-goal__text`}>
+        <span className="plan-goal__strike">{g.text}</span>
+      </span>
+    </button>
+  );
+  const body = (
+    <div
+      className={`plan-goal plan-goal--${g.level}${done ? " plan-goal--done" : ""}${n?.over ? " plan-goal--over" : ""}${c.ui.fresh === g.id ? " d-fresh" : ""}`}
+      data-goal={g.id}
+      data-lit={lit ? "" : undefined}
+      data-selected={selected ? "" : undefined}
+    >
+      <div className="plan-goal__head">
+        {check && (
+          <button type="button" className={`plan-ring${g.status === "done" ? " plan-ring--done" : ""}`} aria-pressed={g.status === "done"} aria-label={g.status === "done" ? "끝냄 되돌리기" : "끝냄"} onClick={() => void c.act.check(g)} data-check={g.id} />
+        )}
+        {sentence}
+        {g.level === "year" && n && <Count g={g} size="small" />}
+      </div>
+      {g.level === "week" && n && (
+        <div className="plan-goal__dots">
+          {weekDots(beats) ? <DotRow filled={weekDots(beats)!} week {...dayProp(todayIndex({ start: g.periodStart, end: g.periodEnd }, c.today))} label={`요일마다 닿은 날 · ${g.progress.kind === "count" ? g.progress.text : ""}`} /> : <span />}
+          <Count g={g} />
+        </div>
+      )}
+      {g.level === "month" && n && (
+        <div className="plan-goal__progress">
+          <Progress value={Math.min(n.current, n.target)} max={n.target} ticks={beats?.length ?? 4} count={false} label={g.progress.kind === "count" ? g.progress.text : `${n.target} 중 ${n.current}`} />
+          <Count g={g} />
+        </div>
+      )}
+      {g.level === "year" && n && <Band g={g} beats={beats} today={c.today} />}
+      <p className="t-caption plan-goal__how">
+        <button type="button" className="plan-goal__explain" onClick={() => c.act.setEdit(startEdit(g))}>
+          {g.explain}
+        </button>
+      </p>
+      {up && <p className="t-caption plan-goal__up">{up}</p>}
+      {g.level === "month" &&
+        (c.projects.get(g.id) ?? []).map((p) => (
+          <p key={p.id} className="t-body plan-goal__project">
+            <span className="plan-goal__pname">{p.name}</span>
+            {p.line ? ` — ${p.line}` : ""}
+          </p>
+        ))}
+      {selected && !editing && <Touch ov={c.ov} g={g} beats={beats} ui={c.ui} stems={c.stems} act={c.act} />}
+      {editing && c.edit && <EditForm ov={c.ov} e={c.edit} act={c.act} />}
+    </div>
+  );
+  return (
+    <li className={`plan-goals__item plan-goals__item--${g.level}`}>
+      <Node id={g.id} stems={c.stems} lit={lit} />
+      <SwipeRow left={{ label: "내려놓기", onAct: () => void c.act.dropGoal(g) }}>{body}</SwipeRow>
     </li>
   );
 }
 
-const PLACEHOLDER: Record<Slot, string> = { week: "예: 이번 주 운동 4번", month: "예: 이번 달 책 2권", year: "예: 올해 책 24권", nextYear: "예: 책 24권" };
+const dayProp = (i: number | undefined): { today?: number } => (i === undefined ? {} : { today: i });
 
-function AddBox({ slot, s, ov, act }: { slot: Slot; s: AddState; ov: PlanOverview; act: PlanActions }) {
-  if (s.step === "idle" || s.step === "saved")
-    return (
-      <div className="plan-add" data-add={s.step}>
-        {s.step === "saved" && <p className="plan-muted" data-saved>「{s.text}」을 더했어요.</p>}
-        <Button size="sm" variant="ghost" icon="plus" onClick={() => act.setAdd(slot, { step: "text", text: "" })}>
-          목표 더하기
-        </Button>
-      </div>
-    );
-  if (s.step === "text")
-    return (
-      <form
-        className="plan-add"
-        data-add="text"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act.draft(slot, s.text);
-        }}
+const LEVEL_WORD: Record<Slot, string> = { week: "이번 주", month: "이번 달", year: "올해", nextYear: "다가오는 해" };
+
+function GoalLayer({ slot, v, add, c }: { slot: Slot; v: LevelView; add: AddState; c: BodyCtx }) {
+  const level = slotLevel(slot);
+  const review = slot === "nextYear" ? null : reviewHash(level, v.period.start);
+  const title = blockLabel(c.ov, slot);
+  return (
+    <section className={`plan-layer plan-layer--${slot}`} data-layer={slot} id={`plan-layer-${slot}`} aria-label={title}>
+      <Chapter
+        title={title}
+        meta={periodLine(level, v.period, c.today)}
+        {...(review ? { link: { label: "돌아보기", href: review, dot: reviewDue(level, v.period, c.today) } } : {})}
       >
-        <input className="plan-input" value={s.text} placeholder={PLACEHOLDER[slot]} aria-label={`${blockLabel(ov, slot)} 목표 문장`} onChange={(e) => act.setAdd(slot, { step: "text", text: e.target.value })} />
-        <div className="plan-add__btns">
-          <Button size="sm" variant="primary" type="submit" busy={!!s.busy} disabled={!s.text.trim()}>
-            세는 법 보기
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => act.setAdd(slot, IDLE)}>
-            그만
-          </Button>
-        </div>
-      </form>
-    );
-  return (
-    <div className="plan-add plan-add--confirm" data-add="confirm">
-      <p className="plan-add__goal">{s.text}</p>
-      <p className="plan-otto" data-measure-line>
-        <span className="plan-otto__who">OTTO</span> 이렇게 셀게요: {s.explain}
-      </p>
-      <MeasureFixer measure={s.measure} drafted={s.drafted} onTarget={(n) => act.setAdd(slot, withTarget(s, n))} onCheck={(c) => act.setAdd(slot, withCheck(s, c))} />
-      <ParentChips parents={parentChoices(ov, slotLevel(slot))} value={s.parentId} suggested={s.suggestedParent} onPick={(id) => act.setAdd(slot, withParent(s, id))} label="위 목표에 묶을까요?" />
-      {willOverCap(ov, slot) && (
-        <p className="plan-otto plan-otto--warn" data-cap-warn>
-          <span className="plan-otto__who">OTTO</span> {capLine(blockLabel(ov, slot), (slotView(ov, slot)?.count ?? 0) + 1)}
-        </p>
-      )}
-      <div className="plan-add__btns">
-        <Button size="sm" variant="primary" icon="check" busy={!!s.busy} onClick={() => void act.confirm(slot)} data-yes>
-          맞아요
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => act.setAdd(slot, { step: "text", text: s.text })}>
-          다시 쓰기
-        </Button>
-      </div>
-    </div>
+        {v.goals.length > 0 && (
+          <ul className="plan-goals">
+            {v.goals.map((g) => (
+              <GoalItem key={g.id} g={g} c={c} />
+            ))}
+          </ul>
+        )}
+        <AddLine ov={c.ov} slot={slot} s={add} ui={c.ui} act={c.act} />
+        {v.overCap && <Lead>{[capSentence(LEVEL_WORD[slot] === "다가오는 해" ? title : LEVEL_WORD[slot], v.count), undefined]}</Lead>}
+      </Chapter>
+    </section>
   );
 }
 
-/** 인생 손 고침 칸: 방향 문장 + 영역(이름·모습, 빼기·더하기). 숫자 칸 없음 */
-function LifeEditor({ e, act }: { e: LifeEdit; act: PlanActions }) {
-  const set = (p: Partial<LifeEdit>) => act.setLife({ ...e, ...p });
-  const problem = lifeProblem(e);
+function LifeLayer({ c, life }: { c: BodyCtx; life: LifeEdit | null }) {
+  const lp = c.ov.life;
+  const lit = !!c.chain?.has(LIFE_NODE);
+  const s = lifeSentences(lp.direction);
+  if (life) return <LifeForm life={life} act={c.act} />;
+  const empty = !lp.direction.trim() && lp.areas.length === 0;
   return (
-    <form
-      className="plan-life plan-edit"
-      data-life-edit
-      onSubmit={(ev) => {
-        ev.preventDefault();
-        void act.saveLife();
-      }}
-    >
-      <h3 className="plan-sub">방향</h3>
-      <textarea className="plan-input" rows={2} value={e.direction} aria-label="방향 문장" data-edit="direction" onChange={(ev) => set({ direction: ev.target.value })} />
-      <h3 className="plan-sub">영역</h3>
-      <ul className="iv-draft__areas">
-        {e.areas.map((a, i) => (
-          <li key={i} className="iv-draft__area" data-edit-area={i}>
-            <input className="plan-input iv-draft__name" value={a.name} aria-label="영역 이름" onChange={(ev) => set({ areas: e.areas.map((x, j) => (j === i ? { ...x, name: ev.target.value } : x)) })} />
-            <input className="plan-input plan-edit__grow" value={a.vision} aria-label={`${a.name || "영역"} 모습`} onChange={(ev) => set({ areas: e.areas.map((x, j) => (j === i ? { ...x, vision: ev.target.value } : x)) })} />
-            <Button size="sm" variant="ghost" icon="x" title="영역 빼기" onClick={() => set({ areas: e.areas.filter((_, j) => j !== i) })} />
-          </li>
-        ))}
-      </ul>
-      {e.areas.length < MAX_AREAS && (
-        <div>
-          <Button size="sm" variant="ghost" icon="plus" onClick={() => set({ areas: [...e.areas, { name: "", vision: "" }] })} data-add-area>
-            영역 더하기
-          </Button>
-        </div>
+    <section className="plan-layer plan-layer--life" data-layer="life" id="plan-layer-life" aria-label="인생" data-lit={lit ? "" : undefined}>
+      <p className="t-label plan-life__eyebrow">인생</p>
+      {empty ? (
+        <EmptyLine sentence="어떤 사람으로 살고 싶으세요?" action={<WordLinks items={[{ label: "인터뷰로 세우기", href: INTERVIEW_HASH }, { label: "직접 쓰기", onClick: () => c.act.setLife(startLifeEdit(lp)) }]} />} />
+      ) : (
+        <>
+          <div className="plan-life__direction">
+            {c.stems.lanes > 0 && (
+              <span
+                className={`plan-node plan-node--life${lit ? " plan-node--lit" : ""}`}
+                data-node={LIFE_NODE}
+                style={{ "--x": `${laneX(0)}px`, "--w": `${laneX(Math.min(c.stems.lanes, 5) - 1) - laneX(0)}px` } as CSSProperties}
+                aria-hidden="true"
+              />
+            )}
+            {s.big.map((t, i) => (
+              <p key={i} className="t-display plan-life__big">
+                {t}
+              </p>
+            ))}
+            {s.rest && <p className="t-lead plan-life__rest">{s.rest}</p>}
+          </div>
+          {lp.areas.length > 0 && (
+            <dl className="plan-life__areas">
+              {lp.areas.map((a) => (
+                <div key={a.id} className="plan-life__area">
+                  <dt className="t-label">{a.name}</dt>
+                  <dd className="t-lead">{a.vision}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <WordLinks className="plan-life__links" items={[{ label: "고치기", onClick: () => c.act.setLife(startLifeEdit(lp)) }, { label: "인터뷰로 다시 세우기", href: INTERVIEW_HASH }]} />
+        </>
       )}
-      {problem && <p className="plan-small plan-warn">{problem}</p>}
-      <div className="plan-add__btns">
-        <Button size="sm" variant="primary" type="submit" icon="check" busy={!!e.busy} disabled={!!problem} data-life-save>
-          저장
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => act.setLife(null)}>
-          그만
-        </Button>
-      </div>
-    </form>
+    </section>
   );
 }
 
-function BlockHead({ label, sub, open, onToggle, tail }: { label: string; sub?: string; open: boolean; onToggle: () => void; tail?: ReactNode }) {
+function LifeForm({ life, act }: { life: LifeEdit; act: PlanActions }) {
+  const problem = lifeProblem(life);
+  const set = (p: Partial<LifeEdit>) => act.setLife({ ...life, ...p });
   return (
-    <header className="plan-block__head">
-      <button type="button" className="plan-block__toggle" aria-expanded={open} onClick={onToggle}>
-        <Icon name={open ? "up" : "plus"} size={14} />
-        <span className="plan-block__label">{label}</span>
-        {sub && <span className="plan-small">{sub}</span>}
-      </button>
-      {tail}
-    </header>
+    <section className="plan-layer plan-layer--life plan-life--edit" data-layer="life" id="plan-layer-life" aria-label="인생 고치기" data-life-edit>
+      <p className="t-label plan-life__eyebrow">인생</p>
+      <Field label="방향" serif multiline value={life.direction} onChange={(t) => set({ direction: t })} />
+      {life.areas.map((a, i) => (
+        <div key={i} className="plan-life__edit-area">
+          <Field label="영역" value={a.name} onChange={(t) => set({ areas: life.areas.map((x, j) => (j === i ? { ...x, name: t } : x)) })} />
+          <Field label={`${a.name || "이 영역"}에서 되고 싶은 모습`} serif value={a.vision} onChange={(t) => set({ areas: life.areas.map((x, j) => (j === i ? { ...x, vision: t } : x)) })} />
+          <WordLinks items={[{ label: "이 영역 빼기", onClick: () => set({ areas: life.areas.filter((_, j) => j !== i) }) }]} />
+        </div>
+      ))}
+      {problem && <p className="t-caption t-seal">{problem}</p>}
+      <WordLinks
+        items={[
+          { label: "저장", seal: true, disabled: !!life.busy || !!problem, onClick: () => void act.saveLife() },
+          ...(life.areas.length < MAX_AREAS ? [{ label: "영역 더하기", onClick: () => set({ areas: [...life.areas, { name: "", vision: "" }] }) }] : []),
+          { label: "그만", onClick: () => act.setLife(null) },
+        ]}
+      />
+    </section>
+  );
+}
+
+/** 줄기 선(왼쪽 가장자리). 마디 자리를 재서 1px 선으로 잇는다 — 켠 줄기는 인주로, 아래에서 위로 단마다 150ms 차로 그려진다 */
+function StemLines({ stems, chain, paper, version }: { stems: StemMap; chain: Set<string> | null; paper: React.RefObject<HTMLDivElement | null>; version: string }) {
+  const [segs, setSegs] = useState<{ id: string; x: number; y1: number; y2: number; step: number }[]>([]);
+  const [h, setH] = useState(0);
+  const measure = useCallback(() => {
+    const root = paper.current;
+    if (!root) return;
+    const box = root.getBoundingClientRect();
+    const ys = new Map<string, number>();
+    for (const el of root.querySelectorAll<HTMLElement>("[data-node]")) {
+      const r = el.getBoundingClientRect();
+      ys.set(el.dataset.node!, r.top + r.height / 2 - box.top);
+    }
+    const out: { id: string; x: number; y1: number; y2: number; step: number }[] = [];
+    const STEP: Record<string, number> = {};
+    for (const [child, parent] of stems.up) {
+      const y1 = ys.get(child);
+      const y2 = ys.get(parent);
+      const lane = stems.lane.get(child);
+      if (y1 === undefined || y2 === undefined || lane === undefined) continue;
+      const el = root.querySelector<HTMLElement>(`[data-goal="${CSS.escape(child)}"]`);
+      const level = el?.className.match(/plan-goal--(week|month|year)/)?.[1] ?? "year";
+      STEP[child] = level === "week" ? 0 : level === "month" ? 1 : 2;
+      out.push({ id: child, x: laneX(lane), y1, y2, step: STEP[child]! });
+    }
+    setSegs(out);
+    setH(root.scrollHeight);
+  }, [paper, stems]);
+  useLayoutEffect(() => {
+    measure();
+  }, [measure, version]);
+  useEffect(() => {
+    const root = paper.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [paper, measure]);
+  return (
+    <svg className={`plan-stems${chain ? " plan-stems--lit" : ""}`} width="32" height={h || 1} aria-hidden="true">
+      {segs.map((s) => {
+        const on = !!chain?.has(s.id);
+        const len = Math.abs(s.y2 - s.y1);
+        return (
+          <line
+            key={`${s.id}-${on ? "on" : "off"}`}
+            className={`plan-stem${on ? " plan-stem--lit" : ""}`}
+            x1={s.x}
+            x2={s.x}
+            y1={s.y1}
+            y2={s.y2}
+            style={on ? ({ "--len": len, "--step": s.step } as CSSProperties) : undefined}
+          />
+        );
+      })}
+    </svg>
   );
 }
 
 export interface PlanBodyProps {
   view: PlanOverview;
-  open: Set<Block>;
+  beats?: Beats;
   add: AddMap;
   board: ProjectBoard | null;
   act: PlanActions;
-  /** 고치는 중인 목표(하나만) */
+  ui?: PlanUi;
   edit?: EditState | null;
-  /** 인생 손 고침 칸 */
   life?: LifeEdit | null;
+  /** 고도 눈금의 지금 칸 */
+  altitude?: Altitude;
+  onTurn?: (a: Altitude) => void;
 }
 
-export function PlanBody({ view, open, add, board, act, edit = null, life = null }: PlanBodyProps) {
+/** 계획 지면(상태 없음) */
+export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), edit = null, life = null, altitude = "week", onTurn = () => {} }: PlanBodyProps) {
+  const paper = useRef<HTMLDivElement>(null);
+  const stems = useMemo(() => stemsOf(view), [view]);
+  const chain = ui.selected ? chainOf(stems, ui.selected) : null;
   const projects = useMemo(() => projectsByGoal(board), [board]);
+  const today = view.date;
+  const c: BodyCtx = { ov: view, beats, today, stems, chain, ui, edit, projects, act };
+  const empty = planEmpty(view) && ui.adding === null && !life;
+  const version = `${JSON.stringify(view)}|${ui.selected}|${ui.adding}|${ui.fixing}|${edit?.goalId ?? ""}|${edit?.step ?? ""}|${life ? 1 : 0}|${Object.keys(beats).length}|${ui.touch?.length ?? -1}`;
   return (
-    <div className="plan">
-      {BLOCKS.map((b) => {
-        const isOpen = open.has(b);
-        if (b === "life") {
-          const empty = lifeEmpty(view);
-          return (
-            <section key={b} className="plan-block plan-block--life" data-block="life" data-open={isOpen}>
-              <BlockHead
-                label={blockLabel(view, "life")}
-                open={isOpen}
-                onToggle={() => act.toggle("life")}
-                tail={
-                  <LinkButton size="sm" variant="ghost" href={INTERVIEW_HASH} data-interview>
-                    {empty ? "인터뷰로 세우기" : "인터뷰로 다시 세우기"}
-                  </LinkButton>
-                }
-              />
-              {isOpen &&
-                (life ? (
-                  <LifeEditor e={life} act={act} />
-                ) : (
-                  <div className="plan-life" data-life={empty ? undefined : true}>
-                    {empty ? (
-                      <p className="plan-muted" data-life-empty>
-                        아직 세운 방향이 없어요. 인터뷰에서 OTTO 가 묻고, 고쳐서 확정하면 여기에 놓여요.
-                      </p>
-                    ) : (
-                      <>
-                        {view.life.direction && <p className="plan-life__dir">{view.life.direction}</p>}
-                        <ul className="plan-life__areas">
-                          {view.life.areas.map((a) => (
-                            <li key={a.id} className="plan-life__area" data-area={a.name}>
-                              <span className="plan-life__name">{a.name}</span>
-                              <span className="plan-life__vision">{a.vision}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-                    <div>
-                      <Button size="sm" variant="ghost" icon="pencil" onClick={() => act.setLife(startLifeEdit(view.life))} data-life-fix>
-                        {empty ? "직접 쓰기" : "손으로 고치기"}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-            </section>
-          );
-        }
-        const lv = slotView(view, b);
-        if (!lv) return null;
-        const level = slotLevel(b);
-        const review = b === "nextYear" ? null : reviewHash(level, lv.period.start);
-        const label = blockLabel(view, b);
-        return (
-          <section key={b} className="plan-block" data-block={b} data-open={isOpen}>
-            <BlockHead
-              label={label}
-              sub={b === "nextYear" ? "다가오는 해" : periodText(level, lv.period.start, lv.period.end)}
-              open={isOpen}
-              onToggle={() => act.toggle(b)}
-              tail={
-                review && (
-                  <LinkButton size="sm" variant="ghost" href={review} data-review={b}>
-                    돌아보기
-                  </LinkButton>
-                )
+    <div className={`plan${chain ? " plan--lit" : ""}`} data-plan>
+      <div className="plan-paper" ref={paper}>
+        {!empty && <StemLines stems={stems} chain={chain} paper={paper} version={version} />}
+        <header className="plan-head">
+          <p className="t-label">계획</p>
+          <p className="t-caption plan-head__date">
+            {Number(today.slice(5, 7))}월 {Number(today.slice(8, 10))}일
+          </p>
+        </header>
+        {empty ? (
+          <section className="plan-empty" data-empty>
+            <EmptyLine
+              big
+              sentence="어디로 가고 싶으세요?"
+              sub="10분만 이야기하면 OTTO 가 올해 초안을 만들어요."
+              action={
+                <>
+                  <Button onClick={() => (location.hash = INTERVIEW_HASH)}>OTTO 와 인터뷰로 세우기</Button>
+                  <WordLinks items={[{ label: "이번 주 목표만 먼저", onClick: () => act.openAdd("week") }]} />
+                </>
               }
             />
-            {isOpen && (
-              <div className="plan-block__body">
-                {lv.goals.length ? (
-                  <ul className="plan-goals">
-                    {lv.goals.map((g) => (
-                      <GoalLine key={g.id} goal={g} projects={projects.get(g.id) ?? []} act={act} edit={edit} ov={view} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="plan-muted">아직 목표가 없어요.</p>
-                )}
-                {lv.overCap && (
-                  <p className="plan-otto plan-otto--warn" data-cap>
-                    <span className="plan-otto__who">OTTO</span> {capLine(label, lv.count)}
-                  </p>
-                )}
-                <AddBox slot={b} s={add[b]} ov={view} act={act} />
-              </div>
-            )}
           </section>
-        );
-      })}
+        ) : (
+          <div className="plan-layers d-enter">
+            {layersOf(view).map((l, i) =>
+              l === "life" ? (
+                <LifeLayer key={l} c={c} life={life} />
+              ) : (
+                <div key={l} style={{ "--i": i } as CSSProperties}>
+                  <GoalLayer slot={l} v={slotView(view, l)!} add={add[l]} c={c} />
+                </div>
+              ),
+            )}
+          </div>
+        )}
+        {ui.dropped && (
+          <div className="plan-receipt">
+            <Receipt what="내려놓았어요" where={ui.dropped.text} onUndo={() => void act.undoDrop()} />
+          </div>
+        )}
+      </div>
+      {!empty && (
+        <aside className="plan-scale" aria-label="고도">
+          <Scale items={ALTITUDES} value={altitude} onChange={onTurn} label="고도 눈금" />
+        </aside>
+      )}
     </div>
   );
 }
 
-// ── 상태 든 화면 ─────────────────────────────
+// ── 화면 ─────────────────────────────
 
-/** 열린 계획 화면의 다시 읽기(G3-2): 목표(비서 도구·명령·돌아보기)·기록·할 일이 바뀌면 /api/plan 을 묶어서 한 번 */
+/** 계획이 열려 있는 동안 목표·기록·할 일 변경과 돌아오기에 다시 읽기(G3-2) */
 export function planLive(o: { reload: () => unknown } & Pick<LiveOptions, "target" | "visibility" | "setTimer" | "clearTimer" | "wait">): LiveRefresh {
   const { reload, ...rest } = o;
   return liveRefresh({ ...rest, types: PLAN_LIVE, run: reload });
 }
 
+/** 지금 보는 층(화면 높이 40% 줄에 걸친 층) */
+function useAltitude(on: boolean, version: string): [Altitude, (a: Altitude) => void] {
+  const [alt, setAlt] = useState<Altitude>("week");
+  useEffect(() => {
+    if (!on || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setAlt(altitudeOf((e.target as HTMLElement).dataset.layer as LayerId));
+      },
+      { rootMargin: "-40% 0px -55% 0px" },
+    );
+    for (const el of document.querySelectorAll<HTMLElement>("[data-plan] [data-layer]")) io.observe(el);
+    return () => io.disconnect();
+  }, [on, version]);
+  const turn = (a: Altitude) => {
+    setAlt(a);
+    const id = a === "year" ? "plan-layer-year" : `plan-layer-${a}`;
+    document.getElementById(id)?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+  };
+  return [alt, turn];
+}
+
 export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e: unknown) => void; api?: PlanApi }) {
   const [view, setView] = useState<PlanOverview | null>(null);
+  const [beats, setBeats] = useState<Beats>({});
   const [board, setBoard] = useState<ProjectBoard | null>(null);
-  const [open, setOpen] = useState(initialOpen);
   const [add, setAddMap] = useState<AddMap>(emptyAdd);
   const [edit, setEditState] = useState<EditState | null>(null);
   const [life, setLifeState] = useState<LifeEdit | null>(null);
-  // 앱 틀이 그릴 때마다 onError 가 새 함수라 ref 로(NOTES 함정 TabScreen)
+  const [ui, setUiState] = useState<PlanUi>(emptyUi);
   const err = useRef(onError);
   err.current = onError;
   const viewRef = useRef(view);
@@ -600,21 +887,17 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
   editRef.current = edit;
   const lifeRef = useRef(life);
   lifeRef.current = life;
-  const first = useRef(true);
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
 
   const reload = useCallback(async () => {
     try {
-      const ov = await api.overview();
-      setView(ov);
-      // 처음 한 번: 다가오는 해에 목표가 있으면 그 덩어리도 펼친다(연말 인터뷰 확정 뒤 「계획 보기」)
-      if (first.current) {
-        first.current = false;
-        setOpen(initialOpenFor(ov));
-      }
+      setView(await api.overview());
     } catch (e) {
       err.current(e);
     }
-    // 프로젝트 한 줄은 없어도 계획은 보인다
+    // 눈금 칸·프로젝트 한 줄은 없어도 계획은 보인다
+    api.beats().then((r) => setBeats(r.beats), () => {});
     api.board().then(setBoard, () => {});
   }, [api]);
 
@@ -622,11 +905,23 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
     void reload();
   }, [reload]);
 
-  // 열려 있는 동안 목표·기록·할 일 변경과 돌아오기에 다시 읽기(G3-2). 덩어리 펼침·목표 더하기 칸·고치기 칸은 따로 든 상태라 그대로 남는다
   useEffect(() => {
     const r = planLive({ reload });
     return () => r.stop();
   }, [reload]);
+
+  // 방금 넣은 목표의 인주 물은 4초 뒤 걷는다
+  useEffect(() => {
+    if (!ui.fresh) return;
+    const t = setTimeout(() => setUiState((u) => ({ ...u, fresh: null })), 4500);
+    return () => clearTimeout(t);
+  }, [ui.fresh]);
+  // 내려놓기 영수증은 6초
+  useEffect(() => {
+    if (!ui.dropped) return;
+    const t = setTimeout(() => setUiState((u) => ({ ...u, dropped: null })), 6000);
+    return () => clearTimeout(t);
+  }, [ui.dropped]);
 
   const act = useMemo(
     () =>
@@ -647,19 +942,24 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
           lifeRef.current = e;
           setLifeState(e);
         },
+        ui: () => uiRef.current,
+        setUi: (u) => {
+          uiRef.current = u;
+          setUiState(u);
+        },
         reload,
-        toggle: (b) => setOpen((o) => toggleBlock(o, b)),
         onError: (e) => err.current(e),
       }),
     [api, reload],
   );
 
-  if (!view) return <p className="plan-muted plan-pad">계획을 불러오는 중…</p>;
-  return <PlanBody view={view} open={open} add={add} board={board} act={act} edit={edit} life={life} />;
+  const [altitude, turn] = useAltitude(!!view, view ? `${layersOf(view).join()}|${planEmpty(view)}` : "");
+  if (!view) return <div className="plan plan--loading" aria-busy="true" />;
+  return <PlanBody view={view} beats={beats} add={add} board={board} act={act} ui={ui} edit={edit} life={life} altitude={altitude} onTurn={turn} />;
 }
 
-/** 계획 탭 안 화면 고르기: #/plan · #/plan/interview · #/plan/review/<level>/<시작일>(U36b) */
-export function PlanSpace({ path, onError, api = planApi }: { path: string[]; onError?: (e: unknown) => void; api?: PlanApi }) {
+/** 계획 자리 안 화면 고르기: #/plan · #/plan/interview · #/plan/review/<level>/<시작일> */
+export function PlanSpace({ path, onError, api = planApi }: { path: string[]; onError?: (e: unknown) => void; api?: PlanApi }): ReactNode {
   if (path[0] === "interview") return <InterviewScreen api={api} {...(onError ? { onError } : {})} />;
   if (path[0] === "review") {
     const level = path[1] === "month" ? "month" : "week";

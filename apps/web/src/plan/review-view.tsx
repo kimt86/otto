@@ -1,25 +1,26 @@
-// 돌아보기 화면(#/plan/review/<week|month>/<시작일> — U36b, U32 초안). 자료는 review-api.ts.
-// 위에서부터: 한 것 → 못 한 것(목표마다 이어가기·줄이기·내려놓기, 권하는 것에 「권함」) → 다음 목표 제안 → 안 닿은 주·달 짚기
-//   → (월만) 보관 권함 프로젝트 → 알게 된 것(저장 단추) → 한두 마디 + 끝내기.
-// G3-1: 중간 보기(review.early — 기간 마지막 날 전)면 고르기·알게 된 것·끝내기 단추 없이 「N일 남았어요」 한 줄,
-//   안 끝낸 바로 앞 주·달(pending)이 있으면 「지난 주(달) 돌아보기 마무리하기」 링크, 보관 권함 줄마다 「보관」 단추(O-19).
-// 몸(ReviewBody)은 상태 없는 부품 — 시험은 정적 그림 + reviewActions 로 본다(NOTES 함정 U37b).
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, LinkButton } from "../ui/button.tsx";
+// 돌아보기 — 전체 화면 지면(#/plan/review/<week|month>/<시작일>, docs/design.md §5.2). 자료는 review-api.ts.
+// 네 걸음(위에 4칸 눈금): ① 한 것(OTTO 초안을 편지처럼, 고칠 수 있음) ② 못 이룬 목표마다 「이어가기 · 줄이기 · 내려놓기」(OTTO 권함에 점선 밑줄)
+//   ③ 다음 목표(이어가기·줄이기로 놓인 것, 안 닿은 것 한 마디, 달이면 보관 권함) ④ 알게 된 것(누르면 「기억함」). 끝에 주 단추 「이대로 닫기」.
+// 중간 보기(review.early — 기간 마지막 날 전)면 고르기·기억·닫기 없이 낱말이 흐리게 놓이고 「N일 남았어요」 한 마디.
+// 몸(ReviewBody)은 상태 없는 부품 — 시험은 정적 그림 + reviewActions 로 본다.
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { Button, Field, Icon, Lead, OttoDot, WordLink, WordLinks } from "../design/index.ts";
+import { dayWord } from "./altitude.ts";
 import { PLAN_HASH, reviewHash } from "./plan-model.ts";
 import { reviewApi, type Choice, type MissedGoal, type PendingReview, type Review, type ReviewApi, type ReviewLevel } from "./review-api.ts";
-import "./review.css";
+import "./plan.css";
 
 export const CHOICE_TEXT: Record<Choice, string> = { carry: "이어가기", shrink: "줄이기", drop: "내려놓기" };
+const CHOICE_DONE: Record<Choice, string> = { carry: "이어가기로 했어요", shrink: "줄이기로 했어요", drop: "내려놓았어요" };
 const LEVEL_WORD: Record<ReviewLevel, string> = { week: "주", month: "달" };
 const LAST_DAY: Record<ReviewLevel, string> = { week: "일요일", month: "말일" };
-const TOPIC_WORD: Record<ReviewLevel, string> = { week: "주는", month: "달은" };
+export const STEPS = ["한 것", "못 이룬 것", "다음", "알게 된 것"] as const;
 
 /** 중간 보기인가 — 응답 맨 위 칸 먼저, 없으면 초안 칸 */
 export const isEarly = (r: Review): boolean => r.status !== "done" && (r.early ?? r.draft.early ?? false);
 /** 보관한 프로젝트 id(누른 뒤 「보관했어요」) */
 export type ArchivedMap = Record<string, true>;
-
 /** 줄이기 입력 칸 상태: 목표 id → 입력 글(칸이 열려 있으면 키가 있음) */
 export type ShrinkMap = Record<string, string>;
 
@@ -30,6 +31,21 @@ export function parseShrink(text: string, goal: Pick<MissedGoal, "target">): num
   if (goal.target !== null && n >= goal.target) return null;
   return n;
 }
+
+/** 편지에 놓을 글: 내가 고친 글(note)이 있으면 그것, 없으면 OTTO 초안 */
+export const letterText = (r: Review, note: string): string => (note.trim() ? note : r.draft.body);
+
+/** 편지 머리 한 줄: 「12월 둘째 주에게」 */
+export function letterTo(r: Review): string {
+  const m = Number(r.periodStart.slice(5, 7));
+  if (r.level === "month") return `${m}월에게`;
+  // 그 달 1일이 든 주가 첫째 주(주는 월~일)
+  const first = (new Date(`${r.periodStart.slice(0, 8)}01T00:00:00Z`).getUTCDay() + 6) % 7;
+  const nth = Math.floor((Number(r.periodStart.slice(8, 10)) - 1 + first) / 7);
+  return `${m}월 ${["첫째", "둘째", "셋째", "넷째", "다섯째"][nth] ?? `${nth + 1}번째`} 주에게`;
+}
+
+const md = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
 
 export interface ReviewActions {
   /** 이어가기·내려놓기 — 바로 API */
@@ -113,46 +129,106 @@ export function reviewActions(
   };
 }
 
-// ── 몸 ─────────────────────────────
+// ── 전체 화면 틀(돌아보기·인터뷰가 같이 쓴다) ─────────────────────────────
 
-function MissedRow({ g, shrink, done, early, busy, act }: { g: MissedGoal; shrink: ShrinkMap; done: boolean; early: boolean; busy: boolean; act: ReviewActions }) {
+/** 전체 화면 지면: 위 한 줄(← 계획 · 가운데 눈금 · 오른쪽 caption) + 본문 + 아래 발 */
+export function FullPage({
+  label,
+  ticks,
+  at,
+  onTick,
+  right,
+  children,
+  foot,
+  center = false,
+}: {
+  label: string;
+  /** 눈금 칸 이름들(4칸 눈금) — 없으면 그리지 않는다 */
+  ticks?: readonly string[];
+  at?: number;
+  onTick?: (i: number) => void;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+  foot?: React.ReactNode;
+  /** 본문을 화면 가운데에(인터뷰 질문) */
+  center?: boolean;
+}) {
+  const page = (
+    <div className="plan-full" role="dialog" aria-modal="true" aria-label={label}>
+      <header className="plan-full__top">
+        <a className="plan-full__back t-ui" href={PLAN_HASH}>
+          <Icon name="back" size={18} />
+          계획
+        </a>
+        {!ticks && <span aria-hidden="true" />}
+        {ticks && (
+          <ol className="plan-ticks" aria-label="걸음">
+            {ticks.map((t, i) => (
+              <li key={t}>
+                <button
+                  type="button"
+                  className={`plan-ticks__tick${i === at ? " plan-ticks__tick--on" : ""}${at !== undefined && i < at ? " plan-ticks__tick--past" : ""}`}
+                  aria-current={i === at ? "step" : undefined}
+                  aria-label={`${i + 1}. ${t}`}
+                  onClick={() => onTick?.(i)}
+                >
+                  <i />
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <span className="plan-full__right t-caption">{right}</span>
+      </header>
+      <div className={`plan-full__page${center ? " plan-full__page--center" : ""}`}>{children}</div>
+      {foot && <footer className="plan-full__foot">{foot}</footer>}
+    </div>
+  );
+  // 본문 단은 view-transition-name 으로 쌓임 맥락이 갈려 데스크 아래에 깔린다 — 문서 맨 위로 띄운다(DOM 없는 시험은 제자리)
+  return typeof document === "undefined" ? page : createPortal(page, document.body);
+}
+
+// ── 걸음마다 ─────────────────────────────
+
+function Missed({ g, shrink, done, early, busy, act }: { g: MissedGoal; shrink: ShrinkMap; done: boolean; early: boolean; busy: boolean; act: ReviewActions }) {
   const open = g.id in shrink && !g.decided && !early;
   return (
-    <li className="rv-missed" data-missed={g.id}>
-      <div className="rv-missed__head">
-        <span className="rv-missed__text">{g.text}</span>
-        <span className="plan-small">{g.progress}</span>
-      </div>
-      <p className="plan-small" data-why>
-        {g.why}
-      </p>
+    <li className="plan-rv-missed" data-missed={g.id}>
+      <p className="t-lead plan-rv-missed__text">{g.text}</p>
+      <p className="t-caption plan-rv-missed__progress">{g.why || g.progress}</p>
       {g.decided ? (
-        <p className="plan-small" data-decided={g.decided.choice}>
-          고른 것: {CHOICE_TEXT[g.decided.choice]}
-          {g.decided.target !== undefined ? ` (${g.decided.target})` : ""}
+        <p className="t-ui plan-rv-missed__decided" data-decided={g.decided.choice}>
+          <span className="plan-rv-dot" aria-hidden="true" />
+          {CHOICE_DONE[g.decided.choice]}
+          {g.decided.target !== undefined ? ` — ${g.decided.target}` : ""}
         </p>
-      ) : early ? null : (
-        <div className="rv-choices">
-          {g.choices.map((c) => (
-            <span key={c} className="rv-choice" data-choice={c} {...(c === g.recommend ? { "data-recommend": "" } : {})}>
-              <Button size="sm" variant={c === g.recommend ? "primary" : "ghost"} disabled={done || busy} onClick={() => (c === "shrink" ? act.openShrink(g) : void act.choose(g, c))} data-act={c}>
-                {CHOICE_TEXT[c]}
-              </Button>
-              {c === g.recommend && <span className="rv-rec">권함</span>}
-            </span>
-          ))}
-        </div>
+      ) : (
+        <WordLinks
+          className="plan-rv-choices"
+          items={(g.choices.length ? g.choices : early ? (["carry", "shrink", "drop"] as Choice[]) : []).map((c) => ({
+            label: CHOICE_TEXT[c],
+            suggested: c === g.recommend,
+            disabled: done || busy || early,
+            ...(c === g.recommend ? { ariaLabel: `${CHOICE_TEXT[c]}(OTTO 권함)` } : {}),
+            onClick: () => (c === "shrink" ? act.openShrink(g) : void act.choose(g, c)),
+          }))}
+        />
       )}
+      {!g.decided && !early && <p className="t-caption plan-rv-missed__rec">점선은 OTTO 가 권하는 것</p>}
       {open && (
-        <div className="rv-shrink" data-shrink={g.id}>
-          <input className="plan-input" inputMode="numeric" aria-label="줄인 값" value={shrink[g.id]} onChange={(e) => act.setShrink(g.id, e.target.value)} />
-          <Button size="sm" variant="primary" disabled={busy || parseShrink(shrink[g.id] ?? "", g) === null} onClick={() => void act.shrink(g)} data-shrink-ok>
-            이 값으로 줄이기
-          </Button>
+        <div className="plan-rv-shrink" data-shrink={g.id}>
+          <Field label="줄인 값" type="number" inputMode="numeric" value={shrink[g.id] ?? ""} onChange={(t) => act.setShrink(g.id, t)} onSubmit={() => void act.shrink(g)} />
+          <WordLinks items={[{ label: "이 값으로 줄이기", seal: true, disabled: busy || parseShrink(shrink[g.id] ?? "", g) === null, onClick: () => void act.shrink(g) }]} />
         </div>
       )}
     </li>
   );
+}
+
+export interface ReviewUi {
+  step: number;
+  /** 편지를 고치는 중 */
+  writing: boolean;
 }
 
 export interface ReviewBodyProps {
@@ -161,172 +237,183 @@ export interface ReviewBodyProps {
   note: string;
   busy?: boolean;
   act: ReviewActions;
-  /** 안 끝낸 바로 앞 주·달(G3-1) */
   pending?: PendingReview[];
-  /** 이 화면에서 보관한 프로젝트 */
   archived?: ArchivedMap;
+  ui?: ReviewUi;
+  setUi?: (u: ReviewUi) => void;
 }
 
-function PendingLinks({ pending }: { pending: PendingReview[] }) {
-  if (!pending.length) return null;
-  return (
-    <div className="rv-pending" data-sec="pending">
-      {pending.map((p) => (
-        <LinkButton key={`${p.level}:${p.periodStart}`} size="sm" variant="secondary" href={reviewHash(p.level, p.periodStart) ?? PLAN_HASH} data-pending={`${p.level}/${p.periodStart}`}>
-          지난 {LEVEL_WORD[p.level]} 돌아보기 마무리하기
-        </LinkButton>
-      ))}
-    </div>
-  );
-}
-
-export function ReviewBody({ review, shrink, note, busy = false, act, pending = [], archived = {} }: ReviewBodyProps) {
-  if (!review) return <p className="plan-muted plan-pad">돌아보기를 불러오는 중…</p>;
+export function ReviewBody({ review, shrink, note, busy = false, act, pending = [], archived = {}, ui = { step: 0, writing: false }, setUi = () => {} }: ReviewBodyProps) {
+  if (!review) return <FullPage label="돌아보기" ticks={STEPS}>{null}</FullPage>;
   const d = review.draft;
   const done = review.status === "done";
   const early = isEarly(review);
   const daysLeft = review.daysLeft ?? d.daysLeft ?? 0;
   const word = LEVEL_WORD[review.level];
-  return (
-    <div className="plan rv" aria-label="돌아보기" data-review={review.level} data-status={review.status}>
-      <h2 className="plan-title">{review.title}</h2>
-      <p className="plan-small">
-        {review.periodStart}~{review.periodEnd}
-      </p>
-      {early && (
-        <p className="plan-otto" data-early>
-          <span className="plan-otto__who">OTTO</span> 이번 {TOPIC_WORD[review.level]} {daysLeft}일 남았어요 — 끝나는 날({LAST_DAY[review.level]}) 저녁에 마무리해요.
-        </p>
-      )}
-      <PendingLinks pending={pending} />
+  const step = Math.max(0, Math.min(3, ui.step));
+  const go = (i: number) => setUi({ step: Math.max(0, Math.min(3, i)), writing: false });
+  const eyebrow = `${review.level === "week" ? "이번 주" : "이번 달"} 돌아보기 · ${md(review.periodStart)} – ${md(review.periodEnd)}${early ? ` · ${dayWord(daysLeft)} 남음, 미리 보기` : ""}`;
+  const letter = done ? d.body : letterText(review, note);
+  const facts = [...(d.done.todos > 0 ? [`끝낸 할 일 ${d.done.todos}`] : []), ...d.done.records.map((r) => `${r.label} ${r.count}`)];
 
-      <section data-sec="done">
-        <h3 className="plan-sub">한 것</h3>
-        {d.done.goals.length + d.done.todos + d.done.records.length === 0 ? (
-          <p className="plan-muted">이번 {word}에 남은 것이 아직 없어요.</p>
-        ) : (
-          <ul className="rv-list">
-            {d.done.goals.map((g) => (
-              <li key={g.id} data-done-goal={g.id}>
-                {g.text} <span className="plan-small">{g.progress}</span>
-              </li>
-            ))}
-            {d.done.todos > 0 && <li data-done-todos>끝낸 할 일 {d.done.todos}개</li>}
-            {d.done.records.map((r) => (
-              <li key={r.source} data-done-record={r.source}>
-                {r.label} {r.count}
-              </li>
-            ))}
-          </ul>
+  let body: React.ReactNode;
+  if (step === 0)
+    body = (
+      <section className="plan-rv-step" data-step="done" data-sec="done">
+        {pending.length > 0 && (
+          <WordLinks className="plan-rv-pending" items={pending.map((p) => ({ label: `지난 ${LEVEL_WORD[p.level]} 돌아보기 마무리하기`, href: reviewHash(p.level, p.periodStart) ?? PLAN_HASH, dot: true }))} />
         )}
-      </section>
-
-      <section data-sec="missed">
-        <h3 className="plan-sub">{early ? "아직 못 이룬 것" : "못 한 것"}</h3>
-        {d.missed.length === 0 ? (
-          <p className="plan-muted">못 이룬 목표가 없어요.</p>
-        ) : (
-          <ul className="rv-list">
-            {d.missed.map((g) => (
-              <MissedRow key={g.id} g={g} shrink={shrink} done={done} early={early} busy={busy} act={act} />
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {!early && d.next.length > 0 && (
-        <section data-sec="next">
-          <h3 className="plan-sub">다음 {word} 목표 제안</h3>
-          <ul className="rv-list">
-            {d.next.map((n) => (
-              <li key={n.fromId} data-next={n.fromId}>
-                {n.text} <span className="plan-small">{CHOICE_TEXT[n.choice]}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {d.untouched.line && (
-        <section data-sec="untouched">
-          <p className="plan-otto" data-untouched>
-            <span className="plan-otto__who">OTTO</span> {d.untouched.line}
+        <h1 className="t-title plan-rv-title">한 것</h1>
+        <article className="plan-letter" data-letter>
+          <p className="t-label plan-letter__to">{letterTo(review)}</p>
+          {ui.writing && !done ? (
+            <Field label="편지 고치기" hideLabel serif multiline autoFocus value={letter} onChange={(t) => act.setNote(t)} />
+          ) : (
+            <div className="plan-letter__body">
+              {(letter || `이번 ${word}에 남은 것이 아직 없어요.`).split(/\n+/).map((p, i) => (
+                <p key={i} className="t-lead">
+                  {p}
+                </p>
+              ))}
+            </div>
+          )}
+          <p className="plan-letter__sign t-caption">
+            <OttoDot size={8} label="" /> OTTO
           </p>
-        </section>
-      )}
-
-      {review.level === "month" && d.archive.length > 0 && (
-        <section data-sec="archive">
-          <h3 className="plan-sub">보관 권함</h3>
-          <ul className="rv-list">
+          {!done && <WordLinks items={[ui.writing ? { label: "다 고쳤어요", onClick: () => setUi({ ...ui, writing: false }) } : { label: "고치기", onClick: () => setUi({ ...ui, writing: true }) }]} />}
+        </article>
+        {(d.done.goals.length > 0 || facts.length > 0) && (
+          <div className="plan-rv-facts">
+            {d.done.goals.map((g) => (
+              <p key={g.id} className="t-body plan-rv-fact" data-done-goal={g.id}>
+                <span className="plan-rv-fact__text">{g.text}</span>
+                <span className="plan-rv-fact__num">{g.progress}</span>
+              </p>
+            ))}
+            {facts.length > 0 && <p className="t-caption plan-rv-facts__line">{facts.join(" · ")}</p>}
+          </div>
+        )}
+      </section>
+    );
+  else if (step === 1)
+    body = (
+      <section className="plan-rv-step" data-step="missed" data-sec="missed">
+        <h1 className="t-title plan-rv-title">{early ? "아직 못 이룬 것" : "못 이룬 것"}</h1>
+        {d.missed.length === 0 ? (
+          <Lead>{[`못 이룬 목표가 없어요.`, `이번 ${word}는 다 닿았어요.`]}</Lead>
+        ) : (
+          <ul className="plan-rv-list">
+            {d.missed.map((g) => (
+              <Missed key={g.id} g={g} shrink={shrink} done={done} early={early} busy={busy} act={act} />
+            ))}
+          </ul>
+        )}
+        {early && d.missed.length > 0 && <p className="t-caption plan-rv-note">{LAST_DAY[review.level]} 저녁에 고를 수 있어요. 점선은 OTTO 가 권하는 것.</p>}
+      </section>
+    );
+  else if (step === 2)
+    body = (
+      <section className="plan-rv-step" data-step="next" data-sec="next">
+        <h1 className="t-title plan-rv-title">다음 {word}</h1>
+        {d.next.length > 0 ? (
+          <ul className="plan-rv-list">
+            {d.next.map((n) => (
+              <li key={n.fromId} className="plan-rv-next" data-next={n.fromId}>
+                <p className="t-lead">{n.text}</p>
+                <p className="t-caption">
+                  {CHOICE_TEXT[n.choice]}
+                  {n.target !== null ? ` · ${n.target}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="t-body t-ink-2 plan-rv-note">못 이룬 목표를 이어가거나 줄이면 여기에 놓여요.</p>
+        )}
+        <WordLinks items={[{ label: `계획에서 다음 ${word} 목표 더하기`, href: PLAN_HASH }]} />
+        {d.untouched.line && (
+          <div className="plan-rv-untouched" data-untouched>
+            <Lead>{d.untouched.line}</Lead>
+          </div>
+        )}
+        {review.level === "month" && d.archive.length > 0 && (
+          <div className="plan-rv-archive" data-sec="archive">
+            <p className="t-label">조용한 프로젝트</p>
             {d.archive.map((p) => (
-              <li key={p.projectId} className="rv-archive" data-archive={p.projectId}>
-                <span>
-                  {p.name} <span className="plan-small">{p.quietDays}일째 조용해요</span>
-                </span>
+              <p key={p.projectId} className="plan-rv-archive__row" data-archive={p.projectId}>
+                <span className="t-body">{p.name}</span>
+                <span className="t-caption"> · {p.quietDays}일째 조용해요</span>
                 {archived[p.projectId] ? (
-                  <span className="plan-small" data-archived>
+                  <span className="t-caption plan-rv-archive__done" data-archived>
                     보관했어요
                   </span>
                 ) : (
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act.archive(p.projectId)} data-archive-act>
-                    보관
-                  </Button>
+                  <WordLink label="보관" disabled={busy} onClick={() => void act.archive(p.projectId)} />
                 )}
-              </li>
+              </p>
             ))}
-          </ul>
-        </section>
-      )}
-
-      {!early && d.learnings.length > 0 && (
-        <section data-sec="learnings">
-          <h3 className="plan-sub">알게 된 것</h3>
-          <ul className="rv-list">
+          </div>
+        )}
+      </section>
+    );
+  else
+    body = (
+      <section className="plan-rv-step" data-step="learnings" data-sec="learnings">
+        <h1 className="t-title plan-rv-title">알게 된 것</h1>
+        {d.learnings.length === 0 ? (
+          <p className="t-body t-ink-2 plan-rv-note">이번 {word}에 OTTO 가 짚은 것은 아직 없어요.</p>
+        ) : (
+          <ul className="plan-rv-list">
             {d.learnings.map((l) => {
               const saved = l.factId !== null || l.key in review.decisions.learnings;
               return (
-                <li key={l.key} className="rv-learning" data-learning={l.key}>
-                  <span>{l.text}</span>
-                  {saved ? (
-                    <span className="plan-small" data-saved>
-                      저장했어요
+                <li key={l.key} className="plan-rv-learning" data-learning={l.key}>
+                  <button type="button" className="plan-rv-learning__line" disabled={saved || done || early || busy} onClick={() => void act.saveLearning(l.key)} data-save-learning>
+                    <span className="t-lead">{l.text}</span>
+                    <span className={`t-label plan-rv-learning__state${saved ? " plan-rv-learning__state--saved" : ""}`} data-saved={saved ? "" : undefined}>
+                      {saved ? "기억함" : early || done ? "" : "기억하기"}
                     </span>
-                  ) : (
-                    <Button size="sm" variant="ghost" icon="plus" disabled={done || busy} onClick={() => void act.saveLearning(l.key)} data-save-learning>
-                      알게 된 것 저장
-                    </Button>
-                  )}
+                  </button>
                 </li>
               );
             })}
           </ul>
-        </section>
-      )}
-
-      <section data-sec="note">
-        {done ? (
-          <>
-            {review.note && <p data-note-done>{review.note}</p>}
-            <p className="plan-otto" data-finished>
-              <span className="plan-otto__who">OTTO</span> 돌아보기를 마쳤어요.
-            </p>
-            <LinkButton variant="primary" href={PLAN_HASH}>
-              계획 보기
-            </LinkButton>
-          </>
-        ) : early ? null : (
-          <>
-            <textarea className="plan-input rv-note" rows={2} placeholder="한두 마디 남겨요" aria-label="한두 마디" value={note} onChange={(e) => act.setNote(e.target.value)} />
-            <div className="plan-add__btns">
-              <Button variant="primary" icon="check" busy={busy} onClick={() => void act.finish()} data-finish>
-                끝내기
-              </Button>
-            </div>
-          </>
+        )}
+        {done && (
+          <div data-finished>
+            <Lead>{["돌아보기를 마쳤어요.", review.note ? `남긴 말: ${review.note}` : undefined]}</Lead>
+          </div>
         )}
       </section>
-    </div>
+    );
+
+  const foot = (
+    <>
+      {step > 0 ? <WordLink label={`← ${STEPS[step - 1]}`} onClick={() => go(step - 1)} /> : <span />}
+      {step < 3 ? (
+        <WordLink label={`${STEPS[step + 1]} →`} onClick={() => go(step + 1)} />
+      ) : done ? (
+        <WordLink label="계획 보기" href={PLAN_HASH} />
+      ) : early ? (
+        <WordLink label="계획으로" href={PLAN_HASH} />
+      ) : (
+        <span data-finish>
+          <Button busy={busy} onClick={() => void act.finish()}>
+            이대로 닫기
+          </Button>
+        </span>
+      )}
+    </>
+  );
+  return (
+    <FullPage label="돌아보기" ticks={STEPS} at={step} onTick={go} right={`${step + 1} / 4`} foot={foot}>
+      <div className="plan-rv" data-review={review.level} data-status={review.status} style={{ "--step": step } as CSSProperties}>
+        <p className="t-label plan-rv__eyebrow">{eyebrow}</p>
+        <div className="plan-rv__step" key={step}>
+          {body}
+        </div>
+      </div>
+    </FullPage>
   );
 }
 
@@ -337,11 +424,11 @@ export function ReviewScreen({ level, date, onError = () => {}, api = reviewApi 
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingReview[]>([]);
   const [archived, setArchived] = useState<ArchivedMap>({});
+  const [ui, setUi] = useState<ReviewUi>({ step: 0, writing: false });
   const err = useRef(onError);
   err.current = onError;
   const state = useRef({ review, shrink, note, archived });
   state.current = { review, shrink, note, archived };
-
   const act = useMemo(
     () =>
       reviewActions(api, {
@@ -367,11 +454,11 @@ export function ReviewScreen({ level, date, onError = () => {}, api = reviewApi 
       }),
     [api],
   );
-
   useEffect(() => {
     let live = true;
     setReview(null);
     setPending([]);
+    setUi({ step: 0, writing: false });
     api
       .open(level, date)
       .then((r) => {
@@ -385,6 +472,5 @@ export function ReviewScreen({ level, date, onError = () => {}, api = reviewApi 
       live = false;
     };
   }, [api, level, date]);
-
-  return <ReviewBody review={review} shrink={shrink} note={note} busy={busy} act={act} pending={pending} archived={archived} />;
+  return <ReviewBody review={review} shrink={shrink} note={note} busy={busy} act={act} pending={pending} archived={archived} ui={ui} setUi={setUi} />;
 }
