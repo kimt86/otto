@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { RecordData } from "../records/records-api.ts";
 import type { PaletteItem } from "../palette.ts";
-import { FindBody, findAfterKey, findGroups, isFindKey, loadRecordItems, recordItems } from "./find.tsx";
+import { convLabel, FindBody, findAfterKey, findGroups, isBareConvTitle, isFindKey, kindCaption, loadConvLabels, loadRecordItems, recordItems, withConvLabels } from "./find.tsx";
 
 const rec = (id: number, o: Record<string, unknown>): RecordData => ({ id, sourceLineId: null, extId: null, createdAt: "2026-12-08T03:00:00.000Z", updatedAt: "2026-12-08T03:00:00.000Z", ...o }) as RecordData;
 const APPS = [
@@ -65,5 +65,59 @@ describe("찾기 창", () => {
     expect(findAfterKey(k, null, true)).toBe(false);
     const term = { closest: (s: string) => (s === ".xterm" ? {} : null) } as unknown as Element;
     expect(isFindKey({ ...k, metaKey: false, ctrlKey: true }, term)).toBe(false);
+  });
+});
+
+describe("지난 대화 이름(J2-5)", () => {
+  const m = (role: "user" | "assistant", content: string) => ({ role, content });
+  it("이름 없는 대화: 빈 이름·「OTTO」·「새 대화」", () => {
+    expect(["", " ", "OTTO", "새 대화", "러닝 계획"].map(isBareConvTitle)).toEqual([true, true, true, true, false]);
+  });
+  it("첫 내 말 24자(넘치면 …), 내 말이 없으면 OTTO 첫 문장", () => {
+    expect(convLabel([m("assistant", "안녕하세요."), m("user", "이번 달 러닝 얼마나 뛰었어?"), m("user", "고마워")])).toBe("이번 달 러닝 얼마나 뛰었어?");
+    const long = convLabel([m("user", "**다음 주** 회의 자료를 정리해서 팀 공유 폴더에 올려 줄 수 있을까")]);
+    expect(long.endsWith("…")).toBe(true);
+    expect(long).not.toContain("*");
+    expect(long.length).toBeLessThanOrEqual(25);
+    expect(convLabel([m("assistant", "좋은 아침이에요. 오늘 일정은 다섯 개예요.")])).toBe("좋은 아침이에요.");
+    expect(convLabel([])).toBe("");
+  });
+  it("이름 없는 대화만 불러 이름을 채우고, 원래 이름은 숨은 낱말로 남긴다", async () => {
+    const items: PaletteItem[] = [
+      { id: "c:main", kind: "conv", title: "OTTO", hint: "14:20", action: { type: "thread", id: "main" } },
+      { id: "c:b", kind: "conv", title: "식비 정리", action: { type: "thread", id: "b" } },
+    ];
+    const asked: string[] = [];
+    const labels = await loadConvLabels(items, async (id) => {
+      asked.push(id);
+      return { messages: [m("user", "오늘 점심 어디였지?")] };
+    });
+    expect(asked).toEqual(["main"]);
+    const out = withConvLabels(items, labels);
+    expect(out.map((x) => x.title)).toEqual(["오늘 점심 어디였지?", "식비 정리"]);
+    expect(out[0]!.keywords).toContain("OTTO");
+    // 불러오기 실패면 그대로
+    expect(await loadConvLabels(items, async () => Promise.reject(new Error("x")))).toEqual({});
+  });
+  it("찾기 창: 이름 없는 대화 줄에 「OTTO」 만 남지 않는다", () => {
+    const items: PaletteItem[] = [{ id: "c:main", kind: "conv", title: "OTTO", hint: "14:20", action: { type: "thread", id: "main" } }];
+    const h = renderToStaticMarkup(<FindBody items={items} initialRecords={[]} initialConvLabels={{ "c:main": "이번 달 러닝 얼마나 뛰었어?" }} onClose={() => {}} onAction={() => {}} />);
+    expect(h).toContain("이번 달 러닝 얼마나 뛰었어?");
+    expect(h).not.toMatch(/otto-find__title">OTTO</);
+  });
+});
+
+describe("최근 줄 caption(J2-5)", () => {
+  it("무엇인지: 자리 · 렌즈 · 프로젝트 · 작업실 · 나와 OTTO", () => {
+    expect(
+      [
+        kindCaption({ kind: "screen", href: "#/records" }),
+        kindCaption({ kind: "screen", href: "#/records/money" }),
+        kindCaption({ kind: "project", href: "#/workshop/projects/1" }),
+        kindCaption({ kind: "screen", href: "#/workshop/usage" }),
+        kindCaption({ kind: "screen", href: "#/settings/account" }),
+        kindCaption({ kind: "session", href: "#/s/x" }),
+      ],
+    ).toEqual(["자리", "렌즈", "프로젝트", "작업실", "나와 OTTO", "세션"]);
   });
 });

@@ -337,6 +337,25 @@ describe("데스크(§4.2)", () => {
     expect(bad).toContain("확인 필요");
     expect(bad).toContain("다시");
   });
+  it("영수증과 데스크는 한 장(J2-5): 영수증 칸과 OTTO 줄이 같은 장 안, 틈 없이 괘선 하나로 나뉜다", () => {
+    const h = renderToStaticMarkup(<Desk line={fakeLine({ receipt: { key: 1, what: "돈·먹은 것에 넣었어요", undo: { kind: "line", id: 1 } } })} tab="records" places={<p>자리</p>} onOpen={() => {}} />);
+    const sheet = h.indexOf("shell-desk__sheet");
+    expect(sheet).toBeGreaterThan(-1);
+    expect(h.indexOf("shell-desk__above")).toBeGreaterThan(sheet);
+    expect(h.indexOf("shell-desk__card")).toBeGreaterThan(h.indexOf("돈·먹은 것에 넣었어요"));
+    const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
+    // 면·모서리·그림자는 장 하나에만, 안쪽 카드·영수증은 맨면
+    expect(css).toMatch(/\.shell-desk--float \.shell-desk__sheet \{[^}]*background: var\(--paper-raised\);[^}]*border-radius: var\(--r-3\);[^}]*box-shadow: var\(--lift-desk\);[^}]*overflow: hidden/);
+    expect(css).toMatch(/\.shell-desk--float \.shell-desk__card,[^{]*\{[^}]*background: transparent;[^}]*box-shadow: none/);
+    // 틈 0 · 괘선 하나
+    expect(css).toMatch(/\.shell-desk--float \.shell-desk__above \{[^}]*gap: 0;[^}]*margin-bottom: 0;[^}]*border-bottom: 1px solid var\(--rule\)/);
+    expect(css).toMatch(/\.shell-desk--float \.shell-desk__above > \* \{[^}]*background: transparent;[^}]*box-shadow: none/);
+    // 폰: 데스크 뒤 --paper 페이드가 화면 아래 끝(safe-area 포함)까지 — 데스크 아래로 본문 조각이 비치지 않게
+    const fade = css.match(/\.shell-desk--float::before \{[^}]*\}/)?.[0] ?? "";
+    expect(fade).toContain("var(--paper)");
+    expect(fade).toContain("pointer-events: none");
+    expect(fade).toMatch(/bottom: calc\(-1 \* \(var\(--s-2\) \+ env\(safe-area-inset-bottom\)\)\)/);
+  });
   it("셈: OTTO 점 countdown + 「main 세션으로 보냅니다 · 취소」", () => {
     const plan = { project: { id: "p1", name: "otto" }, text: "x", confident: true, score: 1, via: "rule" as const, reason: "", dryRun: true, sent: null, options: [{ target: "session" as const, session: { host: "h", sessionId: "s", name: "main", state: "idle" }, newSession: null, label: "" }] };
     const h = renderToStaticMarkup(<Desk line={fakeLine({ dispatch: { phase: "countdown", plan, left: 5 } })} tab="workshop" onOpen={() => {}} />);

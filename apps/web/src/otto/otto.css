@@ -1047,6 +1047,13 @@
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
+/* 최근 줄의 「무엇인지」 caption(자리·렌즈·프로젝트) — 끝 글보다 한 단 흐리게 */
+.otto-find__what {
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
 .otto-find__row[data-kind="record"] .otto-find__hint {
   color: var(--ink-2);
   font-family: var(--font-serif);

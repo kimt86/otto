@@ -5,6 +5,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records/records-api.ts";
 import { loadRecent, PALETTE_KINDS, pushRecent, RECENT_MAX, recentItems, searchPalette, type PaletteAction, type PaletteItem } from "../palette.ts";
+import { api, type Message } from "../api.ts";
+import { TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { GrainDot } from "../design/marks.tsx";
 import { fillLine } from "../shell/line-events.ts";
 import "./otto.css";
@@ -68,6 +70,88 @@ export async function loadRecordItems(now = Date.now(), a: Pick<typeof recordsAp
   return recordItems(mine, Object.fromEntries(lists));
 }
 
+// ── 지난 대화 이름 ─────────────────────────────
+
+/** 이름 없는 대화: 비었거나 「OTTO」(기본 대화)·「새 대화」 — 찾기 줄에 그대로 두면 어느 대화인지 모른다 */
+export const isBareConvTitle = (t: string): boolean => {
+  const x = t.trim();
+  return !x || x === "OTTO" || x === "새 대화";
+};
+
+export const CONV_LABEL_MAX = 24;
+
+const plain = (s: string) =>
+  s
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#*_>`~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const cut = (s: string) => (s.length > CONV_LABEL_MAX ? `${s.slice(0, CONV_LABEL_MAX).trimEnd()}…` : s);
+
+/** 대화 → 찾기 줄 이름(순수): 그 대화의 첫 내 말 24자, 내 말이 없으면 OTTO 첫 문장 24자. 넘치면 「…」 */
+export function convLabel(messages: Pick<Message, "role" | "content">[]): string {
+  const said = messages.filter((m) => m.role === "user").map((m) => plain(m.content)).find(Boolean);
+  if (said) return cut(said);
+  const otto = messages.filter((m) => m.role === "assistant").map((m) => plain(m.content)).find(Boolean);
+  if (!otto) return "";
+  const first = /^(.+?[.!?。])(\s|$)/.exec(otto)?.[1] ?? otto;
+  return cut(first);
+}
+
+/** 이름 없는 대화만 이름을 채운다(순수). 숨은 낱말에 원래 이름(「OTTO」)을 남겨 그 말로도 찾힌다 */
+export function withConvLabels(items: PaletteItem[], labels: Record<string, string>): PaletteItem[] {
+  return items.map((it) => {
+    const l = it.kind === "conv" ? labels[it.id] : undefined;
+    return l ? { ...it, title: l, keywords: [it.keywords ?? "", it.title, l].join(" ").trim() } : it;
+  });
+}
+
+type ThreadLoader = (id: string) => Promise<{ messages: Pick<Message, "role" | "content">[] }>;
+
+/** 이름 없는 대화의 이름을 모은다(찾기를 열 때, 앞에서 8개까지) */
+export async function loadConvLabels(items: PaletteItem[], load: ThreadLoader = api.thread): Promise<Record<string, string>> {
+  const bare = items.filter((x) => x.kind === "conv" && x.action?.type === "thread" && isBareConvTitle(x.title)).slice(0, 8);
+  const got = await Promise.all(
+    bare.map(async (x) => {
+      try {
+        const r = await load((x.action as { id: string }).id);
+        return [x.id, convLabel(r.messages)] as const;
+      } catch {
+        return [x.id, ""] as const;
+      }
+    }),
+  );
+  return Object.fromEntries(got.filter(([, l]) => l));
+}
+
+// ── 최근 줄의 caption ─────────────────────────────
+
+const TAB_HASHES = new Set(TABS.map((t) => t.hash));
+
+/** 최근 줄 오른쪽 caption: 무엇인지(자리 · 렌즈 · 프로젝트 · 세션 · 대화 · 작업실 · 나와 OTTO · 하기) */
+export function kindCaption(it: Pick<PaletteItem, "kind" | "href">): string {
+  const h = it.href ?? "";
+  switch (it.kind) {
+    case "project":
+      return "프로젝트";
+    case "session":
+      return "세션";
+    case "conv":
+      return "대화";
+    case "record":
+      return "기록";
+    case "action":
+      return "하기";
+    default:
+      if (TAB_HASHES.has(h) || h === WORKSHOP_LIST_HASH) return "자리";
+      if (/^#\/records\/[^/]+/.test(h)) return "렌즈";
+      if (h === WORKSHOP_USAGE_HASH || h === WORKSHOP_DRAFTS_HASH || h.startsWith("#/workshop/")) return "작업실";
+      if (h.startsWith("#/settings")) return "나와 OTTO";
+      return "화면";
+  }
+}
+
 // ── 열쇠 ─────────────────────────────
 
 /** ⌘K·Ctrl+K 를 받을 자리인가: 터미널(xterm) 안의 Ctrl+K 는 셸 것이라 넘긴다. ⌘K 는 어디서나 */
@@ -109,6 +193,8 @@ export function Find({ open, items, onClose, onAction }: { open: boolean; items:
   );
 }
 
+const RECENT_LABEL = "최근";
+
 /** 결과 묶음(빈 글: 최근 + 지난 대화) — 순수 */
 export function findGroups(items: PaletteItem[], q: string, recent: string[], here = ""): { label: string; rows: PaletteItem[] }[] {
   if (q.trim()) {
@@ -122,12 +208,25 @@ export function findGroups(items: PaletteItem[], q: string, recent: string[], he
   const seen = new Set(r.map((x) => x.id));
   const convs = items.filter((x) => x.kind === "conv" && !seen.has(x.id)).slice(0, RECENT_MAX);
   return [
-    { label: "최근", rows: r },
+    { label: RECENT_LABEL, rows: r },
     { label: "지난 대화", rows: convs },
   ].filter((g) => g.rows.length > 0);
 }
 
-export function FindBody({ items, onClose, onAction, initialRecords = null }: { items: PaletteItem[]; onClose: () => void; onAction: (a: PaletteAction) => void; initialRecords?: PaletteItem[] | null }) {
+export function FindBody({
+  items,
+  onClose,
+  onAction,
+  initialRecords = null,
+  initialConvLabels = null,
+}: {
+  items: PaletteItem[];
+  onClose: () => void;
+  onAction: (a: PaletteAction) => void;
+  initialRecords?: PaletteItem[] | null;
+  /** 이름 없는 대화의 이름(시험·미리 모은 값). 없으면 열 때 모은다 */
+  initialConvLabels?: Record<string, string> | null;
+}) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [records, setRecords] = useState<PaletteItem[]>(initialRecords ?? []);
@@ -144,7 +243,25 @@ export function FindBody({ items, onClose, onAction, initialRecords = null }: { 
       live = false;
     };
   }, [initialRecords]);
-  const all = useMemo(() => [...items, ...records], [items, records]);
+  const [labels, setLabels] = useState<Record<string, string>>(initialConvLabels ?? {});
+  // 이름 없는 대화 목록이 바뀔 때만 다시 모은다(items 는 App 이 자주 새로 만든다)
+  const bareKey = items
+    .filter((x) => x.kind === "conv" && isBareConvTitle(x.title))
+    .map((x) => x.id)
+    .join(",");
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  useEffect(() => {
+    if (initialConvLabels || !bareKey) return;
+    let live = true;
+    loadConvLabels(itemsRef.current)
+      .then((x) => live && setLabels(x))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [bareKey, initialConvLabels]);
+  const all = useMemo(() => [...withConvLabels(items, labels), ...records], [items, labels, records]);
   const here = typeof location === "undefined" ? "" : location.hash;
   const groups = useMemo(() => findGroups(all, q, recent, here), [all, q, recent, here]);
   const flat = groups.flatMap((g) => g.rows);
@@ -212,6 +329,8 @@ export function FindBody({ items, onClose, onAction, initialRecords = null }: { 
             {g.rows.map((it) => {
               i += 1;
               const n = i;
+              // 최근 줄: 오른쪽에 무엇인지(자리·렌즈·프로젝트…)를 caption 으로, 원래 끝 글(내 차례·시각)은 그 앞에
+              const what = g.label === RECENT_LABEL ? kindCaption(it) : "";
               return (
                 <div
                   key={it.id}
@@ -231,7 +350,13 @@ export function FindBody({ items, onClose, onAction, initialRecords = null }: { 
                     <span className="otto-find__title">{it.title}</span>
                     {it.sub && <span className="otto-find__sub">{it.sub}</span>}
                   </span>
-                  {it.hint && <span className="otto-find__hint">{it.hint}</span>}
+                  {(it.hint || what) && (
+                    <span className="otto-find__hint">
+                      {it.hint}
+                      {it.hint && what && <span aria-hidden="true"> · </span>}
+                      {what && <span className="otto-find__what">{what}</span>}
+                    </span>
+                  )}
                 </div>
               );
             })}
