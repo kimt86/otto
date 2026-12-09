@@ -89,4 +89,18 @@ describe("토큰 저장·집계(TokenStore)", () => {
     expect(s.byProject).toMatchObject([{ project: AGENT_PROJECT, responses: 2, input: 6, output: 8 }]);
     expect(s.hosts).toEqual([{ host: AGENT_HOST, lastAt: "2026-10-31T01:00:00.000Z" }]);
   });
+  it("모모 때 이미 센 응답(호스트 「모모」에 같은 id)은 옮겨 온 세션 기록에서 다시 세지 않는다 — C2-1", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "momo-ctok-"));
+    const root = path.join(dir, "projects", "-agent");
+    mkdirSync(root, { recursive: true });
+    const line = (id: string) =>
+      JSON.stringify({ type: "assistant", timestamp: "2026-10-31T01:00:00.000Z", cwd: "/x/data/agent-workdir", sessionId: "m1", message: { id, model: "claude-opus-5-5", usage: { input_tokens: 3, output_tokens: 4 } } });
+    writeFileSync(path.join(root, "m1.jsonl"), `${line("old")}\n${line("new")}\n`);
+    const repo = new Repo(openDb(":memory:"));
+    const store = new TokenStore(repo, () => NOW);
+    store.add("모모", [rec("old")]);
+    new AgentTokenReader({ root: path.join(dir, "projects"), statePath: path.join(dir, "st.json"), store, now: () => NOW }).tick();
+    const ids = (repo.db.prepare("SELECT host, msg_id FROM cc_tokens ORDER BY msg_id").all() as { host: string; msg_id: string }[]).map((r) => `${r.host}/${r.msg_id}`);
+    expect(ids).toEqual([`${AGENT_HOST}/new`, "모모/old"]);
+  });
 });

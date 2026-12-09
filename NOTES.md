@@ -86,3 +86,11 @@
 - 까닭: GoogleApi 가 429·5xx 에 1·2·4·8초(합 15초) 기다려 다시 불렀다. 운영에서도 Google 5xx 때 말 명령·확인 카드 실행이 15초 뒤에야 failed.
 - 고침: GoogleApi 넷째 인자 retryDelaysMs(기본 RETRY_DELAYS_MS 1·2·4·8초 — 일괄 가져오기용). core GoogleConnector 는 모두 INTERACTIVE_RETRY_DELAYS_MS(0.25·0.75초, 합 1초)를 쓴다. 시험은 5xx 때 3초 안에 failed 인지 본다.
 - 함정(가설, 안 고침): 일정 만들기 같은 POST 도 5xx 에 다시 부른다. Google 이 실제로는 만들고 5xx 를 돌려준 경우 같은 일정이 두 번 생길 수 있다.
+
+## C2-1 — 지난 대화의 에이전트 세션 기록(claude-config)이 바꿔치기 때 빠졌다(2026-12-10)
+- 측정: 운영 threads 중 `sdk_session_started=1` 21개(03:26 기준), 그 `<sdk_session_id>.jsonl` 이 OTTO `data/claude-config/projects/-Users-akadia-Projects-otto-data-agent-workdir/` 에 0개, 백업 `~/otto-cutover/momo-data-20261210-0021/claude-config/projects/-Users-akadia-Projects-momo-data-agent-workdir/` 에 21개.
+- 함정: Claude Code 는 세션 기록을 **cwd 이름의 프로젝트 폴더**(`/` 등 영숫자 밖 글자 → `-`)에서 찾는다. data 폴더가 momo → otto 로 바뀌면 같은 파일이어도 다른 폴더라 못 찾는다. 이어받기가 data/ 를 옮겨도 claude-config 는 DATA_DIRS 밖이라 빠졌다.
+- 실패 모양(SDK 0.3.300, API 호출 전): stderr `No conversation found with session ID: <id>` → result `error_during_execution`(errors 에 같은 글) → query 가 `Claude Code returned an error result: …` 로 던짐. `claude --resume <id> -p` 는 exit 1.
+- 고침: 21개를 `cp -n -p` 로 복사(cmp 21/21 같음, DB 는 안 고침). 사본 설정 폴더 + cwd=OTTO agent-workdir 에서 12/7 대화 1개를 `--resume` → 「No conversation found」 대신 「Not logged in」(토큰을 안 줘서 — 세션 찾기는 통과). 이어받기(run.ts 6b)는 threads 가 가리키는 파일만 옮긴다.
+- 안전망: runtime 이 이 글로 끝난 턴(답 글 없음)을 만나면 thread 를 새 SDK 세션 id 로 바꾸고(감사 `agent.resume_missing`), DB 최근 원문(recentTail)을 씨앗으로 같은 턴을 한 번 다시 보낸다. 실패 이벤트는 저장하지 않는다.
+- 함정 2: 옛 jsonl 을 OTTO 폴더에 넣으면 토큰 읽기(AgentTokenReader, 35일 안 수정 파일)가 모모 때 이미 「모모」 호스트로 센 응답을 「OTTO」로 또 센다 → `-p` 로 수정 시각을 지키고, 읽기 쪽에서 「모모」에 같은 msg_id 가 있으면 뺀다(TokenStore.withoutLegacy).

@@ -8,7 +8,7 @@
 //  - 코치 자리 턴(브리핑·돌아보기·주 중반 점검, O-18)은 턴 머리에 <coach> 지시를 붙인다. 보통 대화에는 붙지 않는다.
 //  - 대화 시트를 연 탭·화면(view)을 턴 머리 <view> 로 넘긴다(frame 4차 — 모든 탭 아래 입력칸).
 //  - 유휴 닫기·소식 줄 교대 타이머는 생성자에서 돌리지 않고 tick() 으로 낸다 — agent 모듈 background 가 부른다(OTTO_BACKGROUND=off 면 타이머 없음).
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
@@ -19,10 +19,10 @@ import type { Fact, Message, Repo, Thread } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { recalledBlock, type FactMemory } from "../memory/facts.ts";
 import type { MemoryStore } from "../memory/store.ts";
-import { buildSideSeed, ccSentOf, ccSentText, type OttoLine } from "../otto/line.ts";
+import { buildRecoverSeed, buildSideSeed, ccSentOf, ccSentText, recentTail, type OttoLine } from "../otto/line.ts";
 import { modelFor } from "./models.ts";
 import { ToolRegistry, type WakeContext, type WakeWriter } from "./registry.ts";
-import { ThreadSession, turnFailure, type QueryFn, type Turn, type UserBlock } from "./session.ts";
+import { ThreadSession, Turn, turnFailure, type QueryFn, type UserBlock } from "./session.ts";
 import { buildSystemPrompt, coachBlock, contextHeader, isCoachSeat, stripHeaders, type CoachSeat, type ViewContext } from "./system-prompt.ts";
 import { decideTool, WEB_TOOLS } from "./tool-gate.ts";
 import { turnArtifacts } from "./turn-tools.ts";
@@ -105,6 +105,8 @@ const CC_SENT_FED_KEY = "momo.ccSent.fed";
 const CC_SENT_LOOKBACK_MS = 24 * 3600_000;
 /** 알릴 때 한 글의 상한 */
 const CC_SENT_CHARS = 4000;
+/** resume 할 세션 기록(claude-config/projects/…/<id>.jsonl)이 없을 때 Claude Code 가 내는 글(SDK 0.3.300: result error_during_execution 의 errors) */
+export const isMissingSession = (error: string) => /No conversation found with session ID/i.test(error);
 const isSilent = (content: string) => content.trim().replace(/[.。]$/, "") === SILENT;
 
 export class AgentRuntime {
@@ -122,6 +124,8 @@ export class AgentRuntime {
   private readonly recalled = new Map<string, Fact[]>();
   /** 「오토야」 턴 중인 대화 → 그 말(U29). 턴이 끝나면 지운다 */
   private readonly wakeTurns = new Map<string, WakeContext>();
+  /** resume 실패로 새 세션을 열 대화 → 씨앗(DB 최근 원문). 다음에 열 때 한 번 쓴다(C2-1) */
+  private readonly recoverSeeds = new Map<string, string>();
 
   constructor(deps: RuntimeDeps) {
     this.deps = deps;
@@ -162,7 +166,7 @@ export class AgentRuntime {
    * 보고 답에는 meta.title(본문 첫 줄 — 모델 없이 코드로)을 단다. source → meta.source.
    */
   send(thread: Thread, text: string, opts: SendOptions = {}): Turn {
-    const session = this.getOrOpen(thread);
+    let session = this.getOrOpen(thread);
     // 지난 턴 이후 결정·실행된 승인 결과를 OTTO 에게 알린다(한 번만).
     const notified = this.deps.approvals?.takeUnnotified(thread.id) ?? [];
     const updates = notified.map((a) => ({
@@ -179,7 +183,11 @@ export class AgentRuntime {
     // 「오토야」 턴 표시(U29): 이 턴 동안만 쓰기 도구가 말 명령 서비스로 간다
     if (opts.wake) this.wakeTurns.set(thread.id, opts.wake);
     else this.wakeTurns.delete(thread.id);
-    const turn = session.send(`${contextHeader(new Date(), updates, opts.view ?? null)}\n\n${coach}${direct.text ? `${direct.text}\n\n` : ""}${text}`, opts.blocks ?? []);
+    const prompt = `${contextHeader(new Date(), updates, opts.view ?? null)}\n\n${coach}${direct.text ? `${direct.text}\n\n` : ""}${text}`;
+    const turn = this.withResumeFallback(thread.id, session.send(prompt, opts.blocks ?? []), text, (s) => {
+      session = s;
+      return s.send(prompt, opts.blocks ?? []);
+    });
     direct.commit();
     this.deps.bus.publish("chat.turn_started", { threadId: thread.id, kind: opts.kind ?? "user" });
     turn.subscribe((e) => {
@@ -240,6 +248,35 @@ export class AgentRuntime {
         });
     });
     return turn;
+  }
+
+  /**
+   * 안전망(C2-1): resume 한 세션의 기록 파일이 없어 턴이 「No conversation found」로 끝나면, 오류로 끝내지 않고
+   * 그 대화를 새 SDK 세션 id 로 바꿔(started=0) DB 최근 원문을 씨앗으로 다시 열어 같은 턴을 한 번 더 보낸다(한 번만).
+   * 실패 이벤트는 바깥으로 내보내지 않는다 — 바깥 구독자(저장·발행)는 다시 보낸 턴의 결과만 본다.
+   */
+  private withResumeFallback(threadId: string, first: Turn, text: string, resend: (s: ThreadSession) => Turn): Turn {
+    const outer = new Turn();
+    first.subscribe((e) => {
+      if (e.type !== "error" || !isMissingSession(e.error) || e.content) return outer.emit(e);
+      const old = this.deps.repo.getThread(threadId)?.sdkSessionId ?? "";
+      this.closeThread(threadId);
+      const fresh = randomUUID();
+      // 방금 저장된 이번 사용자 말은 씨앗에서 뺀다(같은 턴으로 다시 보낸다)
+      const all = this.deps.repo.messagesSince(threadId, null);
+      while (all.length && all.at(-1)!.role === "user" && all.at(-1)!.content === text) all.pop();
+      this.recoverSeeds.set(threadId, buildRecoverSeed(recentTail(all)));
+      this.deps.repo.resetThreadSession(threadId, fresh);
+      this.deps.repo.audit("core", "agent.resume_missing", `thread:${threadId}`, { from: old, to: fresh });
+      try {
+        const thread = this.deps.repo.getThread(threadId);
+        if (!thread) return outer.emit(e);
+        resend(this.getOrOpen(thread)).subscribe((ev) => outer.emit(ev));
+      } catch {
+        outer.emit(e);
+      }
+    });
+    return outer;
   }
 
   /**
@@ -329,7 +366,10 @@ export class AgentRuntime {
       env: childEnv(cfg, this.configDir),
       // 소식 줄: 시스템 지시 뒤에 이 교대의 씨앗(작업 기억 + 최근 원문) — 교대 동안 고정.
       // 따로 연 대화: 소식 줄의 작업 기억(읽기만) — 세션을 열 때 한 번
-      systemPrompt: main ? `${base}\n\n${line.seed()}` : line ? `${base}\n\n${buildSideSeed(line.working(), this.fromReport(thread.id))}` : base,
+      systemPrompt: `${main ? `${base}\n\n${line.seed()}` : line ? `${base}\n\n${buildSideSeed(line.working(), this.fromReport(thread.id))}` : base}${
+        // resume 실패 뒤 새로 여는 대화: 이 대화의 DB 최근 원문(소식 줄은 교대 씨앗에 이미 원문이 있다)
+        !main && !thread.sdkSessionStarted && this.recoverSeeds.has(thread.id) ? `\n\n${this.recoverSeeds.get(thread.id)}` : ""
+      }`,
       ...(main || facts
         ? {
             hooks: {
@@ -379,7 +419,9 @@ export class AgentRuntime {
       this.closeThread(thread.id);
     }
     this.evictForRoom();
-    const session = new ThreadSession(thread.id, this.deps.queryFn, this.buildOptions(fresh), {
+    const options = this.buildOptions(fresh);
+    this.recoverSeeds.delete(thread.id);
+    const session = new ThreadSession(thread.id, this.deps.queryFn, options, {
       onSessionStarted: () => this.deps.repo.markSessionStarted(thread.id),
       onClosed: () => {
         if (this.sessions.get(thread.id) === session) this.sessions.delete(thread.id);

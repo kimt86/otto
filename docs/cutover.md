@@ -128,6 +128,8 @@ node scripts/cutover/inherit-momo.mjs --momo-db ~/Projects/momo/data/momo.db --o
 
 - 모모 DB 는 `immutable=1` 로 읽기만 하고 `.backup` 으로 복사한다. 모모 DB 는 바뀌지 않는다.
 - 하는 일: 마이그레이션 27~ · projects 채우기 · push_subscriptions 비우기 · 대기 제안 → 후보함 · data/ 의 memory·g2·videos·drafts·agent-workdir·momo-uploads·models·voice 복사(account* 제외). 모모 data 의 samples·model-eval·backups 는 OTTO 가 읽지 않아 옮기지 않는다.
+- 대화의 에이전트 세션 기록(C2-1): `sdk_session_started=1` 인 thread 가 가리키는 `<sdk_session_id>.jsonl` 만 모모 `data/claude-config/projects/-Users-…-momo-data-agent-workdir/` → OTTO `data/claude-config/projects/-Users-…-otto-data-agent-workdir/` 로 복사한다(있으면 건너뜀, 수정 시각 그대로). claude-config 전체(1만 7천여 파일)는 옮기지 않는다. 이게 없으면 지난 대화에 이어 말할 때 resume 이 「No conversation found with session ID」로 실패한다(2026-12-10 바꿔치기 때 빠져 손으로 21개 복사 — NOTES.md). 모모 쪽에 없는 세션은 출력에 id 를 남기고, OTTO 는 그 대화를 이어 말할 때 DB 최근 원문을 씨앗으로 새 세션으로 연다.
+- 확인: `sqlite3 -readonly data/otto.db "select sdk_session_id from threads where sdk_session_started=1" | while read id; do [ -f "data/claude-config/projects/-Users-akadia-Projects-otto-data-agent-workdir/$id.jsonl" ] || echo "없음 $id"; done` 가 아무것도 찍지 않는다.
 - 이미 `data/otto.db` 가 있으면 멈춘다(`--force` 는 다시 할 때만).
 
 ## 5. 기록·보관함 가져오기(나날로그 Google → OTTO DB)

@@ -156,6 +156,16 @@ export class TokenStore {
     return { range, from, to, start: since, ...(range === "cycle" ? { fallback } : {}), totals, byProject, byDay: [...days.values()], byModel, topSessions, hosts };
   }
 
+  /**
+   * 모모 때 이미 쌓인 응답(LEGACY_AGENT_HOSTS 에 같은 msg_id)은 뺀다 — 바꿔치기 뒤 지난 대화의 세션 기록(jsonl)을
+   * OTTO claude-config 로 옮겨 오면(C2-1) 그 안의 옛 응답이 호스트 「OTTO」로 한 번 더 세지는 것을 막는다.
+   */
+  withoutLegacy(records: readonly TokenRecord[]): TokenRecord[] {
+    if (!records.length || !LEGACY_AGENT_HOSTS.length) return [...records];
+    const st = this.db.prepare(`SELECT 1 FROM cc_tokens WHERE host IN (${LEGACY_AGENT_HOSTS.map(() => "?").join(", ")}) AND msg_id = ? LIMIT 1`);
+    return records.filter((r) => !st.get(...LEGACY_AGENT_HOSTS, r.id));
+  }
+
   /** 오래된 줄 지우기. 지운 수 */
   sweep(): number {
     const before = new Date(this.now() - TOKEN_KEEP_DAYS * 86_400_000).toISOString();
@@ -183,7 +193,7 @@ export class AgentTokenReader {
   /** 한 번 읽어 넣기. 더 남았나 */
   tick(): boolean {
     const b = this.scanner.scan();
-    this.store.add(AGENT_HOST, b.records);
+    this.store.add(AGENT_HOST, this.store.withoutLegacy(b.records));
     b.commit();
     return b.more;
   }

@@ -17,7 +17,7 @@ import type { Turn, TurnEvent } from "./session.ts";
 /** 가짜 SDK: 사용자 메시지마다 "echo:<본문>" 을 두 조각으로 스트리밍하고 result 로 끝낸다. */
 /** 가짜 SDK 가 받은 사용자 메시지 원문(맥락 머리 포함) */
 let prompts: string[] = [];
-function fakeQuery(calls: Options[], opts: { failOn?: string } = {}) {
+function fakeQuery(calls: Options[], opts: { failOn?: string; missing?: Set<string> } = {}) {
   return ({ prompt, options }: { prompt: AsyncIterable<SDKUserMessage>; options: Options }): Query => {
     calls.push(options);
     let closed = false;
@@ -25,6 +25,12 @@ function fakeQuery(calls: Options[], opts: { failOn?: string } = {}) {
       yield { type: "system", subtype: "init", model: "fake-model" } as unknown as SDKMessage;
       for await (const m of prompt) {
         if (closed) return;
+        // 세션 기록 파일이 없는 resume(SDK 0.3.300 실제 모양: result error_during_execution → 던짐)
+        if (options.resume && opts.missing?.has(options.resume)) {
+          const err = `No conversation found with session ID: ${options.resume}`;
+          yield { type: "result", subtype: "error_during_execution", is_error: true, errors: [err], total_cost_usd: 0 } as unknown as SDKMessage;
+          throw new Error(`Claude Code returned an error result: ${err}`);
+        }
         prompts.push(String(m.message.content));
         const body = String(m.message.content).split("\n\n").at(-1)!;
         if (opts.failOn && body === opts.failOn) throw new Error("boom");
@@ -159,6 +165,46 @@ describe("thread ↔ SDK 세션 매핑", () => {
     await new Promise((r) => setTimeout(r, 10));
     await finish(runtime.send(repo.getThread(t.id)!, "다시"));
     expect(calls.at(-1)!.resume).toBe(t.sdkSessionId);
+  });
+
+  it("resume 할 세션 기록이 없으면(「No conversation found」) 같은 턴을 새 세션으로 다시 열어 답하고 sdk_session_id 가 바뀐다 — C2-1", async () => {
+    const missing = new Set<string>();
+    runtime.shutdown();
+    const dataDir = mkdtempSync(path.join(tmpdir(), "otto-rt-"));
+    runtime = new AgentRuntime({
+      cfg: loadConfig({ OTTO_DATA_DIR: dataDir }),
+      repo,
+      bus: new EventBus(repo),
+      memory: new MemoryStore(path.join(dataDir, "memory")),
+      queryFn: fakeQuery(calls, { missing }),
+    });
+    const t = repo.createThread();
+    repo.addMessage({ threadId: t.id, role: "user", content: "지난주 치과 얘기", status: "complete", model: null, meta: null });
+    repo.addMessage({ threadId: t.id, role: "assistant", content: "목요일 3시로 잡았어요", status: "complete", model: null, meta: null });
+    repo.markSessionStarted(t.id);
+    missing.add(t.sdkSessionId);
+    repo.addMessage({ threadId: t.id, role: "user", content: "그거 이어서", status: "complete", model: null, meta: null });
+    const done = await finish(runtime.send(repo.getThread(t.id)!, "그거 이어서"));
+    expect(done).toMatchObject({ type: "done", content: "echo:그거 이어서" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.resume).toBe(t.sdkSessionId);
+    const now = repo.getThread(t.id)!;
+    expect(now.sdkSessionId).not.toBe(t.sdkSessionId);
+    expect(calls[1]!.resume).toBeUndefined();
+    expect(calls[1]!.sessionId).toBe(now.sdkSessionId);
+    expect(now.sdkSessionStarted).toBe(true);
+    // 씨앗: 이 대화의 DB 최근 원문(이번 말은 빼고)
+    const sys = String(calls[1]!.systemPrompt);
+    expect(sys).toContain("<recent_conversation>");
+    expect(sys).toContain("목요일 3시로 잡았어요");
+    expect(sys).not.toContain("그거 이어서");
+    // 오류 답은 저장되지 않고 다시 보낸 턴의 답만
+    const msgs = repo.listMessages(t.id);
+    expect(msgs.filter((m) => m.status === "error")).toHaveLength(0);
+    expect(msgs.at(-1)).toMatchObject({ role: "assistant", content: "echo:그거 이어서", status: "complete" });
+    // 다음 메시지는 새 세션을 그대로 이어 쓰고(warm), 씨앗은 한 번만
+    await finish(runtime.send(repo.getThread(t.id)!, "또"));
+    expect(calls).toHaveLength(2);
   });
 
   it("격리 옵션: 설정 소스·skills 끔, 지정 cwd(데이터 폴더 agent-workdir), 내장 도구는 웹 읽기 둘만(11-10), 하위 프로세스 CLAUDE_CONFIG_DIR 분리", () => {

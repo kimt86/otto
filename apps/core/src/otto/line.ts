@@ -125,6 +125,22 @@ export function buildSeed(working: Working | null, recent: Message[]): string {
   ].join("\n");
 }
 
+/**
+ * 세션 기록(jsonl)을 열 수 없어 새 세션으로 다시 연 대화의 씨앗(C2-1) — 이 대화의 DB 최근 원문.
+ * 바꿔치기 때 claude-config 세션 파일이 안 넘어와 resume 이 「No conversation found」로 실패하던 것의 안전망.
+ */
+export function buildRecoverSeed(recent: Message[]): string {
+  return [
+    "# 이어 가기",
+    "이 대화의 앞 세션 기록을 열 수 없어 새 세션으로 이어 간다. 아래는 이 대화의 최근 원문(저장된 메시지)이다.",
+    '이걸 이어받아 자연스럽게 계속한다. "기록을 잃었다", "새 세션" 같은 말은 하지 않는다. 원문에 없는 더 예전 일은 기억 도구나 사용자에게 확인한다.',
+    "",
+    "<recent_conversation>",
+    recent.length ? transcript(recent) : "(아직 없음)",
+    "</recent_conversation>",
+  ].join("\n");
+}
+
 /** 보고에서 시작한 대화(「이걸로 대화」)의 첫 메시지 meta */
 export interface FromReportMeta {
   threadId: string;

@@ -7,6 +7,9 @@
 //   4. push_subscriptions 비우기(주소가 otto.akadia.app 로 바뀌어 옛 구독은 못 씀).
 //   5. 대기 중인 listen_suggestions(약속 장면, 아직 안 담고 「틀림」 아님) → candidates(task → todo, event → promise, talk_ref 「suggestion:<id>」).
 //   6. data/ 의 memory·g2·videos·drafts·agent-workdir(+ momo-uploads·models·voice) 복사 — 이름이 account 로 시작하는 파일·폴더는 뺀다.
+//   6b. 대화(threads)가 가리키는 에이전트 세션 기록 — sdk_session_started=1 인 thread 의 <sdk_session_id>.jsonl 만
+//       모모 data/claude-config/projects/<모모 agent-workdir 폴더 이름>/ → OTTO data/claude-config/projects/<OTTO agent-workdir 폴더 이름>/ 로(있으면 건너뜀, C2-1).
+//       이게 없으면 지난 대화에 이어 말할 때 resume 이 「No conversation found」로 실패한다. claude-config 전체(만 단위 파일)는 옮기지 않는다.
 //   7. Keychain 짝 표(모모 이름 → OTTO 이름, 값 없음)를 출력.
 // --dry-run(기본): 사본을 os 임시 폴더에 만들어 1~5 를 돌려 줄 수를 세고 지운다. data/ 는 파일 수·크기만 센다. OTTO data 폴더에는 아무것도 만들지 않는다.
 // --apply: OTTO data 폴더에 「otto.db.inherit-tmp」로 만들어 끝까지 돈 뒤 otto.db 로 이름을 바꾼다(중간에 실패하면 지움). 이미 otto.db 가 있으면 --force 없이는 멈춘다.
@@ -30,6 +33,61 @@ const TMP_SUFFIX = ".inherit-tmp";
  * 모모 data 의 samples·model-eval·backups 는 OTTO 코드가 읽지 않아 옮기지 않는다(backups 는 OTTO 가 제 것을 새로 씀).
  */
 export const DATA_DIRS = ["memory", "g2", "videos", "drafts", "agent-workdir", "momo-uploads", "models", "voice"] as const;
+
+/** Claude Code 가 세션 기록을 두는 프로젝트 폴더 이름(cwd 의 영숫자 밖 글자를 「-」로 — 예: /Users/a/x → -Users-a-x) */
+export const claudeProjectDirName = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, "-");
+
+/** 에이전트 세션 기록 폴더(data/claude-config/projects/<data/agent-workdir 이름>) — apps/core agent/runtime.ts agentDirs 와 같은 자리 */
+export const agentSessionDir = (dataDir: string): string => path.join(dataDir, "claude-config", "projects", claudeProjectDirName(path.join(dataDir, "agent-workdir")));
+
+export interface SessionReport {
+  /** sdk_session_started=1 인 thread 수 */
+  wanted: number;
+  /** 모모 쪽에 파일이 있는 것 */
+  found: number;
+  /** 복사한 것(--apply) */
+  copied: number;
+  /** OTTO 쪽에 이미 있어 건너뛴 것 */
+  existed: number;
+  /** 모모 쪽에도 없는 세션 id */
+  missing: string[];
+  from: string;
+  to: string;
+}
+
+/**
+ * 6b: threads 가 가리키는 에이전트 세션 기록만 옮긴다(덮어쓰지 않음 — 있으면 건너뜀). 수정 시각은 그대로(토큰 읽기가 옛 파일을 새것으로 보지 않게).
+ * ids: 이어받은 DB 의 sdk_session_started=1 인 thread 의 sdk_session_id.
+ */
+export function copyAgentSessions(momoData: string, ottoData: string, ids: readonly string[], apply: boolean): SessionReport {
+  const from = agentSessionDir(momoData);
+  const to = agentSessionDir(ottoData);
+  const r: SessionReport = { wanted: ids.length, found: 0, copied: 0, existed: 0, missing: [], from, to };
+  for (const id of ids) {
+    if (!/^[0-9a-f-]{8,}$/i.test(id)) {
+      r.missing.push(id);
+      continue;
+    }
+    const src = path.join(from, `${id}.jsonl`);
+    if (!fs.existsSync(src)) {
+      r.missing.push(id);
+      continue;
+    }
+    r.found++;
+    const dest = path.join(to, `${id}.jsonl`);
+    if (fs.existsSync(dest)) {
+      r.existed++;
+      continue;
+    }
+    if (!apply) continue;
+    fs.mkdirSync(to, { recursive: true });
+    fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
+    const st = fs.statSync(src);
+    fs.utimesSync(dest, st.atime, st.mtime);
+    r.copied++;
+  }
+  return r;
+}
 
 /** 빼는 이름: 계정 상태 파일(account·account.json 등 — 계정 상태는 relay 쪽) */
 export const isExcluded = (name: string): boolean => /^account/i.test(name);
@@ -88,6 +146,8 @@ export interface InheritReport {
   /** 대기가 아니라 옮기지 않은 listen_suggestions 수 */
   suggestionsSkipped: number;
   data: DataReport[];
+  /** 6b: 대화의 에이전트 세션 기록 */
+  sessions: SessionReport;
   /** --apply 때 만든 DB 경로(dry-run 이면 null) */
   wrote: string | null;
 }
@@ -244,8 +304,9 @@ async function buildDb(momoDb: string, dest: string, now: () => number) {
     const p = fillProjects(db, now);
     const pushCleared = Number(db.prepare("DELETE FROM push_subscriptions").run().changes);
     const s = moveSuggestions(db);
+    const sessionIds = (db.prepare("SELECT sdk_session_id FROM threads WHERE sdk_session_started = 1 ORDER BY updated_at").all() as { sdk_session_id: string }[]).map((r) => r.sdk_session_id);
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    return { fromVersion, toVersion, tables, projects: p.projects, projectRepos: p.repos, pushCleared, candidates: s.moved, suggestionsSkipped: s.skipped };
+    return { fromVersion, toVersion, tables, projects: p.projects, projectRepos: p.repos, pushCleared, candidates: s.moved, suggestionsSkipped: s.skipped, sessionIds };
   } finally {
     db.close();
   }
@@ -341,6 +402,13 @@ export async function inheritMomo(o: InheritOptions): Promise<InheritReport> {
     }
   }
 
+  // 6b
+  const sessions = copyAgentSessions(momoData, ottoData, built.sessionIds, o.apply);
+  log("");
+  log(`대화의 에이전트 세션 기록(claude-config, 이어 말하기용): 대화 ${sessions.wanted}개 중 모모 쪽에 ${sessions.found}개 — ${o.apply ? `복사 ${sessions.copied}개` : "복사할 것"}${sessions.existed ? `, 이미 있음 ${sessions.existed}개` : ""}`);
+  log(`  ${sessions.from} → ${sessions.to}`);
+  if (sessions.missing.length) log(`  모모 쪽에 없음 ${sessions.missing.length}개(그 대화는 이어 말할 때 새 세션으로 연다): ${sessions.missing.join(", ")}`);
+
   // 7
   log("");
   log("Keychain 짝 표(이름만 — 값은 사용자가 넣음, docs/cutover.md):");
@@ -348,5 +416,6 @@ export async function inheritMomo(o: InheritOptions): Promise<InheritReport> {
   log("");
   log(o.apply ? `끝: ${wrote}` : "미리 보기 끝 — 쓰려면 --apply");
 
-  return { apply: o.apply, ...built, data, wrote };
+  const { sessionIds: _ids, ...rest } = built;
+  return { apply: o.apply, ...rest, data, sessions, wrote };
 }

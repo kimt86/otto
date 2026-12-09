@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MIGRATIONS, migrateTo } from "../../apps/core/src/db/db.ts";
 import { main, parseArgs } from "./inherit-momo.mjs";
-import { isExcluded, sessionFromRow } from "./inherit/run.ts";
+import { agentSessionDir, claudeProjectDirName, isExcluded, sessionFromRow } from "./inherit/run.ts";
 
 let dir: string;
 let momoData: string;
@@ -183,6 +183,41 @@ describe("inherit-momo --apply", () => {
     expect(fs.existsSync(path.join(ottoData, "claude-config"))).toBe(false);
     // 원본 data 는 그대로
     expect(fs.existsSync(path.join(momoData, "agent-workdir/account.json"))).toBe(true);
+  });
+
+  it("대화(threads)가 가리키는 에이전트 세션 기록만 OTTO claude-config 프로젝트 폴더로 복사한다(있으면 건너뜀) — C2-1", async () => {
+    const S1 = "11111111-1111-4111-8111-111111111111";
+    const S2 = "22222222-2222-4222-8222-222222222222";
+    const db = new DatabaseSync(momoDb);
+    db.prepare("UPDATE threads SET sdk_session_id = ?, sdk_session_started = 1 WHERE id = 'th-1'").run(S1);
+    db.prepare("UPDATE threads SET sdk_session_id = ?, sdk_session_started = 1 WHERE id = 'th-2'").run(S2);
+    db.close();
+    // 합성 세션 기록: th-1 것만 있고, 대화가 안 가리키는 것 하나
+    const from = path.join(momoData, "claude-config", "projects", claudeProjectDirName(path.join(momoData, "agent-workdir")));
+    fs.mkdirSync(from, { recursive: true });
+    fs.writeFileSync(path.join(from, `${S1}.jsonl`), '{"type":"user","sessionId":"fake"}\n');
+    fs.writeFileSync(path.join(from, "33333333-3333-4333-8333-333333333333.jsonl"), "{}\n");
+    const old = new Date("2026-12-01T00:00:00Z");
+    fs.utimesSync(path.join(from, `${S1}.jsonl`), old, old);
+
+    const dry = await run([]);
+    expect(dry.sessions).toMatchObject({ wanted: 2, found: 1, copied: 0, missing: [S2] });
+    expect(fs.existsSync(ottoData)).toBe(false);
+
+    const rep = await run(["--apply"]);
+    const to = agentSessionDir(ottoData);
+    expect(to).toBe(path.join(ottoData, "claude-config", "projects", path.join(ottoData, "agent-workdir").replace(/[^a-zA-Z0-9]/g, "-")));
+    expect(rep.sessions).toMatchObject({ wanted: 2, found: 1, copied: 1, existed: 0, missing: [S2] });
+    expect(fs.readdirSync(to)).toEqual([`${S1}.jsonl`]);
+    expect(sha(path.join(to, `${S1}.jsonl`))).toBe(sha(path.join(from, `${S1}.jsonl`)));
+    expect(fs.statSync(path.join(to, `${S1}.jsonl`)).mtimeMs).toBe(old.getTime());
+    expect(lines.join("\n")).toContain("모모 쪽에 없음 1개");
+
+    // 다시 돌려도 덮어쓰지 않는다
+    fs.writeFileSync(path.join(to, `${S1}.jsonl`), "OTTO 가 이어 쓴 것\n");
+    const again = await run(["--apply", "--force"]);
+    expect(again.sessions).toMatchObject({ copied: 0, existed: 1 });
+    expect(fs.readFileSync(path.join(to, `${S1}.jsonl`), "utf8")).toBe("OTTO 가 이어 쓴 것\n");
   });
 
   it("대상에 otto.db 가 이미 있으면 --force 없이 멈추고, --force 면 덮어쓴다", async () => {
