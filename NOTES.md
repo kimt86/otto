@@ -95,3 +95,11 @@
 - 안전망: runtime 이 이 글로 끝난 턴(답 글 없음)을 만나면 thread 를 새 SDK 세션 id 로 바꾸고(감사 `agent.resume_missing`), DB 최근 원문(recentTail)을 씨앗으로 같은 턴을 한 번 다시 보낸다. 실패 이벤트는 저장하지 않는다.
 - 함정 2: 옛 jsonl 을 OTTO 폴더에 넣으면 토큰 읽기(AgentTokenReader, 35일 안 수정 파일)가 모모 때 이미 「모모」 호스트로 센 응답을 「OTTO」로 또 센다 → `-p` 로 수정 시각을 지키고, 읽기 쪽에서 「모모」에 같은 msg_id 가 있으면 뺀다(TokenStore.withoutLegacy).
 - 실제로 걸렸다: 파일을 먼저 복사하고 배포를 나중에 해서, 그 사이 옛 core 의 토큰 읽기가 cc_tokens 에 호스트 「OTTO」 133줄(2026-11-04~12-07, input+cache_write+output 1,365,365)을 겹쳐 넣었다. 행 지우기는 하지 않았다 — 지우려면(사용자 확인 뒤) `DELETE FROM cc_tokens WHERE host='OTTO' AND msg_id IN (SELECT msg_id FROM cc_tokens WHERE host='모모')`. 다음부터는 읽기 쪽 고침을 먼저 배포하고 파일을 옮긴다.
+
+## C3-1 — 운영 계정 목록이 자리표시자였다(2026-12-10)
+- 측정: 바꿔치기 뒤 `config/accounts.json` 은 acct-a·b·c@example.com 그대로였다(U10 「바꿔치기 날 사용자가 고친다」가 runbook 단계로 없었다). 시험 서버 계정 화면에 「acct-a@example.com」. Keychain 은 실제 id 로 만든 otto-* 항목 3개가 이미 있었다(이름만 확인).
+- 고침: core 는 `config/accounts.local.json`(.gitignore, 실제 목록)이 있으면 그것을, 없으면 `config/accounts.json` 을 읽는다(resolveAccountsFile). `OTTO_ACCOUNTS_FILE` 이 있으면 그것이 먼저. 로컬 파일은 `scripts/cutover/make-accounts-local.mjs` 로 모모 설정에서 만든다.
+- 확인한 가설: kv `account.*`·cc_limit_samples 는 처음부터 실제 id 를 썼다(자리표시자 0줄) → DB 고침 없음. `~/.otto-relay/account` 는 없어 첫 계정(= auto primary)이 지금 계정이다.
+- 함정: 시험(vitest)과 미리 보기도 기본 경로를 읽으므로 로컬 파일이 생기면 실제 계정이 섞이고 acct-* 를 기대하는 시험이 깨진다(account-auto 4개가 실제로 깨졌다). core 시험은 test-setup 이 `process.env.OTTO_ACCOUNTS_FILE` 을 자리표시자로 가두고(시험 env 를 따로 넘겨도 모듈이 process.env 를 본다), 미리 보기 폴더(demo-accounts.json 있음)는 자리표시자를 읽는다.
+- 되돌리기: `config/accounts.local.json` 을 치우고 kickstart 하면 예전처럼 자리표시자를 읽는다.
+

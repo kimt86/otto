@@ -24,6 +24,7 @@ import {
   isLoginFailure,
   loadAccounts,
   recoverySuggestion,
+  resolveAccountsFile,
   switchAskKey,
   switchSuggestion,
   type Keychain,
@@ -54,7 +55,7 @@ declare module "../core.ts" {
 }
 
 export interface AccountsModuleOptions {
-  /** 계정 목록 파일(기본 config/accounts.json) */
+  /** 계정 목록 파일(기본 config/accounts.local.json, 없으면 config/accounts.json — resolveAccountsFile) */
   accountsFile?: string;
   /** cswap 부르기(시험이 가짜를 넣는다). 기본은 운영 ~/.local/bin/cswap(memory 면 dataDir/fake-cswap) */
   swap?: SwapCli;
@@ -325,12 +326,14 @@ export function createAccountsModule(o: AccountsModuleOptions = {}): OttoModule 
       const { cfg, repo, approvals, services } = ctx;
       const now = o.now ?? Date.now;
       const paths = accountPaths(cfg);
-      const file = o.accountsFile ?? path.resolve(import.meta.dirname, "../../../../config/accounts.json");
+      // 미리 보기 가짜 데이터 폴더면(demo-accounts.json — scripts/preview/build.ts) claude-swap 대신 그 파일로 사용량을 답한다
+      const demo = o.swap ? null : readDemoAccounts(cfg.dataDir);
+      // 계정 목록: 옵션 → OTTO_ACCOUNTS_FILE(core env, 없으면 process.env — 시험 test-setup 이 자리표시자로 가둠) → (미리 보기면 자리표시자, 가짜 사용량이 acct-a… 로 짜여 있음) → accounts.local.json → accounts.json
+      const configDir = path.resolve(import.meta.dirname, "../../../../config");
+      const file = o.accountsFile ?? cfg.accountsFile ?? (process.env.OTTO_ACCOUNTS_FILE?.trim() || null) ?? (demo ? path.join(configDir, "accounts.json") : resolveAccountsFile(configDir));
       const list = loadAccounts(file);
       const policy = loadAutoPolicy(file, list.map((a) => a.id));
       const subUsage = new SubUsageStore(repo);
-      // 미리 보기 가짜 데이터 폴더면(demo-accounts.json — scripts/preview/build.ts) claude-swap 대신 그 파일로 사용량을 답한다
-      const demo = o.swap ? null : readDemoAccounts(cfg.dataDir);
       ctl = new AccountsController(ctx, {
         policy,
         subUsage,

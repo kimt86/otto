@@ -65,6 +65,8 @@ export interface Config {
   /** machine 리스너 공개 주소(터널 otto-api.akadia.app, Access 없음) */
   publicMachineUrl: string;
   policyFile: string;
+  /** Claude 계정 목록 파일(OTTO_ACCOUNTS_FILE). 없으면 config/accounts.local.json → config/accounts.json(modules/accounts.ts) */
+  accountsFile?: string;
   /** Claude Code 권한 요청 정책 */
   ccPolicyFile: string;
   /** keychain: macOS Keychain (운영) / memory: 프로세스 메모리 (테스트·임시 실행) */
@@ -129,6 +131,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicMachineUrl: (env.OTTO_PUBLIC_MACHINE_URL ?? "https://otto-api.akadia.app").replace(/\/$/, ""),
     policyFile: path.resolve(repoRoot, env.OTTO_POLICY_FILE ?? "config/policy.yaml"),
     ccPolicyFile: path.resolve(repoRoot, env.OTTO_CC_POLICY_FILE ?? "config/cc-policy.yaml"),
+    ...(env.OTTO_ACCOUNTS_FILE?.trim() ? { accountsFile: path.resolve(repoRoot, env.OTTO_ACCOUNTS_FILE.trim()) } : {}),
     secrets: env.OTTO_SECRETS === "memory" ? "memory" : "keychain",
     keychain: KEYCHAIN_NAMES,
     models: {

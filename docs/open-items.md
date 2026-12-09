@@ -153,7 +153,7 @@
 - 시험 자료 이름 · /Users/akadia → /Users/tkuser, akadiv → acmeco(U06·U07 과 같은 값), 다른 프로젝트 이름 soom → demo.
 
 ## U10(2026-12-08)
-- 계정 목록 config/accounts.json · 모모의 실제 계정 id·이메일 대신 자리표시자 acct-a·acct-b·acct-c(@example.com), auto = a → c · 저장소에 실제 계정을 넣지 않으려고. 바꿔치기 날 사용자가 실제 id·이메일로 고친다(이메일은 cswap 이 아는 것과 같아야 함). Keychain 이름은 otto-claude-oauth-token(A, run-core.sh 가 읽는 것과 같음)·otto-claude-token-<id>(값은 사용자가 넣는다).
+- 계정 목록 config/accounts.json · 모모의 실제 계정 id·이메일 대신 자리표시자 acct-a·acct-b·acct-c(@example.com), auto = a → c · 저장소에 실제 계정을 넣지 않으려고. 바꿔치기 날 사용자가 실제 id·이메일로 고친다(이메일은 cswap 이 아는 것과 같아야 함). → 닫힘(C3-1, 2026-12-10): 실제 목록은 커밋하지 않는 config/accounts.local.json 에 두고 core 가 먼저 읽는다(scripts/cutover/make-accounts-local.mjs). Keychain 이름은 otto-claude-oauth-token(A, run-core.sh 가 읽는 것과 같음)·otto-claude-token-<id>(값은 사용자가 넣는다).
 - 모듈 자리 · 새 모듈 modules/accounts.ts(목록에서 cc 뒤). 모모 main.ts 의 계정 전환·자동 전환·바꿀지 묻기·한도 푸시·로그인 복구·모델 한도 부분을 AccountsController 로 옮김. cc 모듈은 CcService onStopFailure 를 ctx.services "accounts" 로 부르게만 고침(부를 때 찾으므로 순서와 상관없음).
 - 계정 자동 전환 스위치 · 자동 전환·바꿀지 묻기 카드·한도 푸시·로그인 복구 카드는 모듈 background 가 시작된 뒤에만 한다(OTTO_BACKGROUND=off 면 사용량을 읽어도 아무것도 안 바꾸고, 구독 사용률 표본만 DB 에 쌓임) · 시험·임시 실행이 계정·푸시를 건드리지 않게. 사용량 읽기 타이머(첫 20초·5분마다)와 구독 표본 지우기(90초 뒤·6시간)도 background.
 - 시험 core 경로 · OTTO_SECRETS=memory 면 계정 파일 dataDir/account, Keychain 은 「있음·값 없음」 가짜, cswap 은 dataDir/fake-cswap(없으면 「claude-swap 이 설치되어 있지 않습니다」). 운영은 ~/.otto-relay/account·~/.local/bin/cswap·macOS Keychain. 시험이 가짜 cswap 스크립트를 두고 부른 기록 0건을 본다.

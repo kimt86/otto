@@ -6,3 +6,5 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 if (!process.env.OTTO_VIDEO_BLOG_DIR) process.env.OTTO_VIDEO_BLOG_DIR = mkdtempSync(path.join(tmpdir(), "otto-test-video-blog-"));
+// 계정 목록도 저장소 자리표시자(config/accounts.json)로 가둔다 — 이 맥에 실제 계정 파일(config/accounts.local.json, C3-1)이 있어도 시험에 섞이지 않게
+if (!process.env.OTTO_ACCOUNTS_FILE) process.env.OTTO_ACCOUNTS_FILE = path.resolve(import.meta.dirname, "../../../config/accounts.json");

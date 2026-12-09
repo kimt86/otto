@@ -117,6 +117,13 @@ security add-generic-password -U -s otto-soniox-api-key -a otto -w
   ```
 - 이 표는 `scripts/cutover/inherit/run.ts` KEYCHAIN_PAIRS 와 같다(이어받기도 끝에 이 표를 출력한다 — 시험 `scripts/cutover/cutover-doc.test.ts` 가 둘이 같은지 본다).
 - 확인: `security find-generic-password -s otto-claude-oauth-token >/dev/null && echo 있음`(값은 찍지 않는다).
+- 계정 목록(C3-1): 저장소의 `config/accounts.json` 은 자리표시자(acct-a·b·c@example.com)라 그대로 쓰면 claude-swap 이 아는 메일과 달라 계정 바꾸기·자동 전환(primary → fallback)이 돌지 않는다. 실제 목록은 커밋하지 않는 `config/accounts.local.json` 에 두고, core 는 그것이 있으면 먼저 읽는다(`OTTO_ACCOUNTS_FILE` 이 있으면 그것이 우선). 모모 설정(읽기만)에서 만든다 — id·email·auto 그대로, keychain 이름만 otto-*:
+  ```sh
+  cd ~/Projects/otto && node scripts/cutover/make-accounts-local.mjs ~/Projects/momo/config/accounts.json config/accounts.local.json
+  git check-ignore -q config/accounts.local.json && echo 추적 안 됨
+  launchctl kickstart -k gui/$(id -u)/com.akadia.otto-core
+  ```
+  확인: 설정 → 계정 화면에 example.com 이 없고, 세 계정의 keychain 이름이 모두 `security find-generic-password -s <이름>` 으로 있음(값은 찍지 않는다). 2026-12-10 바꿔치기 때 이 단계가 빠져 03시대에 따로 했다(NOTES.md C3-1).
 
 ## 4. 이어받기(모모 DB·data/ → OTTO)
 
@@ -244,6 +251,7 @@ grep -c '127.0.0.1:8810' ~/.claude/settings.json   # 1 이상
 - [ ] 시험 알림이 폰에 온다(9절).
 - [ ] 안경: 받아쓰기 자막이 뜬다(10절). 들은 것 탭에 대화가 쌓인다.
 - [ ] MCP 클라이언트가 붙는다(11절).
+- [ ] 설정 → 계정 화면에 자리표시자 메일(example.com)이 없다 — 있으면 3절 「계정 목록」을 빠뜨린 것.
 - [ ] 설정 → 사용량·계정 화면이 열린다. 기억 화면에 모모 기억 파일이 있다.
 - [ ] 설정 > 연결 > 운동 자동 가져오기 토큰을 만들고 단축어로 한 번 보내 본다(docs/health-ingest.md 「단축어 만들기」 — 답의 created·merged 를 보고, 그날 말로 적은 운동이 있으면 merged 1 로 한 줄에 맞춰졌는지 기록 「운동」에서 본다).
 - [ ] `tail -100 ~/Library/Logs/otto/core.log` 에 반복 오류가 없다. `~/.otto-relay` 로그에 끊김 반복이 없다.

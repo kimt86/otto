@@ -27,3 +27,6 @@ __pycache__/
 # 파이썬 가상환경(apps/asr/.venv — README 대로 uv venv 를 만들면 수 GB. 모모는 apps/asr/.gitignore 로 뺐음)
 .venv/
 .claude/scheduled_tasks.lock
+
+# Claude 계정 실제 목록(id·메일) — 커밋 금지. 저장소의 config/accounts.json 은 자리표시자(C3-1)
+config/accounts.local.json

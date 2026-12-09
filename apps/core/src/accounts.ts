@@ -1,12 +1,13 @@
 // 계정 전환(2026-11-01 사용자 「계정 2개, 한꺼번에 전환」, 11-03 claude-swap 으로 바꿈 — research/2026-11-03-계정-설정폴더/기준-swap.md).
 // - 계정 목록: config/accounts.json(비밀값 없음 — 키체인 항목 이름만). 첫 계정이 기본.
+//   실제 계정 id·메일은 커밋하지 않는 config/accounts.local.json 에 둔다(있으면 그것을 먼저 읽음 — resolveAccountsFile, C3-1).
 // - 세션 계정: claude-swap(cswap)이 Claude Code 로그인을 바꿔 끼운다. 떠 있는 세션도 재시작 없이 따라온다(11-03 시험 1회). 인증을 대신하지 않으므로 cswap 이 망가져도 세션은 마지막 로그인으로 돈다.
 // - 지금 계정: ~/.otto-relay/account 한 줄(cswap 이 성공했을 때만 바꿈). 터미널에서 cswap 으로 바꾸면 다음 읽기에 따라온다.
 // - OTTO 자신(core 의 모델 호출)은 계정별 setup-token 을 childEnv 의 토큰 칸이 꺼낼 때마다 token() 으로 읽는다 — 세션 로그인이 망가져도 OTTO와 복구 카드는 산다.
 // - 사용량(5시간·7일·크레딧)은 cswap list --json 하나로. 숫자는 cswap 캐시 규칙을 따른다(지금 계정 약 3~5분, 다른 계정 최대 약 10분).
 // - 열쇠 값은 로그·API·화면에 내보내지 않는다. cswap 에 OTTO 토큰을 환경으로 넘기지 않는다.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { Credits } from "./cc/credits.ts";
@@ -26,6 +27,15 @@ export const ACCOUNT_SWITCH_ASK_KEY = "account.switch.ask";
 export const ACCOUNT_SWITCH_ASKED_KEY = "account.switch.asked";
 /** kv: 로그인 오류 카드를 이 시간에 이미 냈나(계정:시) */
 export const ACCOUNT_RECOVERY_ASKED_KEY = "account.recovery.asked";
+
+/** 커밋하지 않는 실제 계정 목록 파일 이름(.gitignore). 저장소의 accounts.json 은 자리표시자 */
+export const LOCAL_ACCOUNTS_FILE = "accounts.local.json";
+
+/** 계정 목록 파일 고르기: config 폴더에 accounts.local.json 이 있으면 그것, 없으면 accounts.json(자리표시자) */
+export function resolveAccountsFile(configDir: string): string {
+  const local = path.join(configDir, LOCAL_ACCOUNTS_FILE);
+  return existsSync(local) ? local : path.join(configDir, "accounts.json");
+}
 
 export function loadAccounts(file: string): Account[] {
   try {

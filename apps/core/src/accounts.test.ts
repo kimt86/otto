@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { AccountService, cswapCli, isLoginFailure, loadAccounts, recoverySuggestion, swapRowsFrom, switchAskKey, switchSuggestion, type Account, type AccountUsage, type Keychain, type SwapCli, type SwapRow } from "./accounts.ts";
+import { AccountService, cswapCli, isLoginFailure, loadAccounts, LOCAL_ACCOUNTS_FILE, recoverySuggestion, resolveAccountsFile, swapRowsFrom, switchAskKey, switchSuggestion, type Account, type AccountUsage, type Keychain, type SwapCli, type SwapRow } from "./accounts.ts";
 
 const AT = "2026-11-03T00:00:00.000Z";
 const A: Account = { id: "acct-a", email: "acct-a@example.com", keychain: "otto-claude-oauth-token" };
@@ -43,6 +43,15 @@ describe("계정 목록·cswap 풀이", () => {
     expect(loadAccounts(f).map((a) => a.id)).toEqual(["acct-a", "acct-b"]);
     expect(loadAccounts("/없는/파일")).toEqual([]);
     expect(loadAccounts(path.resolve(import.meta.dirname, "../../../config/accounts.json")).map((a) => a.id)).toEqual(["acct-a", "acct-b", "acct-c"]);
+  });
+  it("실제 계정 파일(accounts.local.json)이 있으면 그것을, 없으면 지금처럼 accounts.json 을 고른다(C3-1)", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "otto-acc-cfg-"));
+    writeFileSync(path.join(dir, "accounts.json"), JSON.stringify({ accounts: [A] }));
+    expect(resolveAccountsFile(dir)).toBe(path.join(dir, "accounts.json"));
+    expect(loadAccounts(resolveAccountsFile(dir)).map((a) => a.id)).toEqual(["acct-a"]);
+    writeFileSync(path.join(dir, LOCAL_ACCOUNTS_FILE), JSON.stringify({ accounts: [B] }));
+    expect(resolveAccountsFile(dir)).toBe(path.join(dir, "accounts.local.json"));
+    expect(loadAccounts(resolveAccountsFile(dir)).map((a) => a.id)).toEqual(["acct-b"]);
   });
   it("cswap list --json → 계정별 5시간·7일·크레딧(달러 → 센트)", () => {
     const rows = swapRowsFrom(
