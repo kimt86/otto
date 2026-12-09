@@ -29,6 +29,13 @@ class FakePty implements PtyLike {
   kill(sig?: string) {
     this.killed = sig ?? "SIGTERM";
   }
+  flowLog: string[] = [];
+  pause() {
+    this.flowLog.push("pause");
+  }
+  resume() {
+    this.flowLog.push("resume");
+  }
   emit(d: string) {
     this.dataCb?.(d);
   }
@@ -125,5 +132,53 @@ describe("모모 전용 셸 (relay)", () => {
     const t = setup();
     t.host.open("sh-1", 2, 9999);
     expect(t.spawned[0]).toMatchObject({ cols: 10, rows: 200 });
+  });
+
+  it("흐름 제어: flow(paused) 면 pty 읽기를 멈추고, 풀면 다시. 같은 상태를 두 번 받아도 한 번만", () => {
+    const t = setup();
+    t.host.open("sh-1", 80, 24);
+    t.host.flow("sh-1", true);
+    t.host.flow("sh-1", true);
+    expect(t.host.isPaused("sh-1")).toBe(true);
+    t.host.flow("sh-1", false);
+    expect(t.ptys[0]!.flowLog).toEqual(["pause", "resume"]);
+  });
+
+  it("흐름 제어: 멈춘 채 웹이 떠나거나 다시 붙으면 풀어 둔다(멈춘 셸이 남지 않게)", () => {
+    const t = setup();
+    t.host.open("sh-1", 80, 24);
+    t.host.flow("sh-1", true);
+    t.host.detach("sh-1");
+    expect(t.host.isPaused("sh-1")).toBe(false);
+    // 떠난 동안 온 flow 는 무시
+    t.host.flow("sh-1", true);
+    expect(t.host.isPaused("sh-1")).toBe(false);
+    t.host.open("sh-1", 80, 24);
+    t.host.flow("sh-1", true);
+    t.host.open("sh-1", 80, 24);
+    expect(t.host.isPaused("sh-1")).toBe(false);
+    expect(t.ptys[0]!.flowLog).toEqual(["pause", "resume", "pause", "resume"]);
+  });
+
+  it("쉬다 온 출력(키 되울림)은 같은 차례에 바로, 쏟아지면 flushMs 만큼 모아서", async () => {
+    const t = setup();
+    t.host.open("sh-1", 80, 24);
+    t.ptys[0]!.emit("a");
+    t.ptys[0]!.emit("b");
+    expect(t.out).toEqual([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.out).toEqual([["out", "sh-1", { d: "ab", replay: false }]]);
+    // 막 보낸 뒤 바로 온 것은 8ms 를 채워 모은다
+    t.ptys[0]!.emit("c");
+    await vi.advanceTimersByTimeAsync(0);
+    t.ptys[0]!.emit("d");
+    expect(t.out).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(8);
+    expect(t.out[1]).toEqual(["out", "sh-1", { d: "cd", replay: false }]);
+    // 한참 쉬었다 오면 다시 바로
+    await vi.advanceTimersByTimeAsync(1000);
+    t.ptys[0]!.emit("e");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.out[2]).toEqual(["out", "sh-1", { d: "e", replay: false }]);
   });
 });

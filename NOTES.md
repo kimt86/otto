@@ -129,3 +129,15 @@
 - 함정: 넓은 화면 머리의 `.ccs-head__names` 는 display: contents 라 getBoundingClientRect 가 0 — 팝오버 자리는 h1 안 단추로 잰다. 세션 판(Stage) 안의 position: fixed 는 판 기준으로 잡혀 엉뚱한 데 떴다 → body 로 portal.
 - 함정: 앱 전체 ⌘K(otto/find.tsx, App window keydown)와 겹쳐 둘 다 열렸다 → 세션 화면 듣기는 window 잡기 단계 + stopImmediatePropagation, 찾기 dialog 가 떠 있으면 손대지 않음.
 - 측정(운영 DB 사본, 시험 서버 28840): /recent 글자 없음 5~18ms(3번), 맞는 것 없는 글자 0.25~0.29초(3번).
+
+## 2026-12-10 터미널 ttyd 식(decisions O-23)
+- 측정 판: 운영 DB 사본 시험 core(28890~28892, OTTO_ACCESS=off·OTTO_BACKGROUND=off), 임시 HOME 시험 relay(hook 28893) + 가짜 herdr 소켓(세션 하나), headless Chrome 1440×900(CDP 28899), 임시 HOME 이라 zsh 는 기본 프롬프트. 「망 60ms」는 28894 지연 프록시(방향마다 30ms — Cloudflare 왕복 흉내, 실제 Cloudflare 는 못 잼). 키 되울림은 CDP 키 누름 → 화면 버퍼(옛 판 DOM 줄)에 그 글자가 보인 rAF 까지, 30번. 몰아 치기는 20자를 쉬지 않고 쳐서 마지막 글자가 보이기까지, 5번.
+- 고치기 전(DOM 그리기·SSE+키마다 POST): 키 되울림 p50 40·42ms(로컬)·104·106ms(망 60ms), 몰아 친 20자 48~79ms(로컬)·165~167ms(망 60ms), `seq 1 200000` 끝까지 366~469ms(로컬 9번)·428~447ms(망 60ms 6번). 프로토콜만(브라우저 없이 node): 되울림 p50 12.3ms, seq 341~361ms.
+- 고친 뒤(WebGL·WebSocket 이진): 키 되울림 p50 24·26ms(로컬)·74ms(망 60ms), 몰아 친 20자 32~52ms(로컬)·90~101ms(망 60ms), `seq 1 200000` 348~364ms(로컬 6번)·432~437ms(망 60ms 3번). 프로토콜만: 되울림 p50 1.4·1.9ms, seq 333~350ms. `seq 1 1000000`(7,889,166 바이트)은 1,649~1,698ms 에 하나도 빠지지 않고 다 옴(옛 SSE 는 2MB 넘게 밀리면 앞을 버렸다).
+- 해석: 큰 출력 시간은 거의 그대로다 — 그 시간은 pty·zsh 쪽이 정하는 것으로 보인다(가설). 빨라진 곳은 키마다 붙던 HTTP 왕복(POST 하나씩 줄 세움)과 relay 8ms 모으기다. 망 60ms 에서 몰아 친 20자가 165 → 95ms 안팎.
+- 함정: relay 출력을 늘 바로(setImmediate) 보내면 seq 1 200000 이 660ms 로 두 배 느려졌다(조각 수천 개). → 쉬다 온 첫 출력만 바로, 쏟아지면 8ms 모음(shell.ts flushMs).
+- 함정: 셸은 붙을 때 크기로 열리는데 ready 때 「지금 화면 크기」를 보낸 것으로 적어 두면, 그 사이 글꼴이 늦게 받아져 칸 수가 바뀐 것을 셸에 안 알린다 → zsh 가 41칸, 화면은 47칸으로 어긋나 첫 글자를 칠 때 줄이 지워졌다(옛 판에도 같은 틈이 있었다). 연 크기를 적어 두고 ready 뒤 refit.
+- 함정: 폰 길게 누르기 뒤 손을 떼면 따라오는 click 이 막 펼친 「글 고르기」 판의 고른 줄을 푼다 → 터치 끝에서 preventDefault.
+- 함정(측정): zsh 는 줄 끝에서 스스로 줄을 바꿔 xterm 의 isWrapped 가 서지 않는다 — 화면 글 비교는 줄을 이어 붙여 본다. headless 에서 클립보드는 Emulation.setFocusEmulationEnabled + Browser.grantPermissions 가 있어야 읽고 쓴다. 셸은 4개까지라 측정 뒤 남은 셸을 지워야 다음 판이 열린다.
+- 확인한 복사(headless 맥 흉내): 끌어 고르기 → 클립보드 「akadia@seopun」·「복사함」 표시, OSC 52 → 「osc52 한글」, 마우스 추적 켠 셸에서 그냥 끌기는 복사 안 됨·Option+끌기는 고름, 폰 흉내 길게 누르기 → 누른 줄 「첫 줄 hello」 골라짐 → 「복사」 → 클립보드 같은 글. 실제 iPhone Safari 손잡이 동작은 못 봄.
+- 측정 손잡이: `.shv__fill` 요소의 `ottoTerm`(xterm 인스턴스, 열거 안 됨). 시험 core 는 OTTO_WEB_DIST_DIR 로 다른 빌드를 낼 수 있다. 측정 스크립트는 남기지 않았다(시험 판 꾸리는 법은 위 첫 줄).

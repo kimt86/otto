@@ -3,6 +3,8 @@
 //  - 크기는 웹 화면에 맞춘다(resize). 출력은 그대로 흘려보내고, 다시 붙을 때를 위해 끝부분을 기억해 둔다.
 //  - 웹이 떠나도 셸은 바로 끝내지 않는다(창을 잠깐 닫았다 열어도 이어지게). 아무도 안 보는 채로 idleMs 가 지나면 끝낸다.
 //  - 셸 환경에서는 relay 토큰 같은 비밀값을 뺀다.
+//  - 흐름 제어(2026-12-10 ttyd 식): 화면이 못 따라가면 core 가 flow(paused) 를 보내고, 그동안 pty 를 읽지 않는다(셸 쪽 프로그램이 쓰기에서 기다림).
+//    웹이 떠나거나 다시 붙으면 늘 풀어 둔다(아무도 풀어 줄 사람이 없는 채로 멈춰 있지 않게).
 import { chmodSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -15,6 +17,9 @@ export interface PtyLike {
   write(d: string): void;
   resize(cols: number, rows: number): void;
   kill(signal?: string): void;
+  /** pty 읽기 멈춤·다시(node-pty IPty.pause·resume) */
+  pause(): void;
+  resume(): void;
 }
 
 export type SpawnPty = (opts: { cols: number; rows: number; cwd: string; env: Record<string, string> }) => PtyLike;
@@ -42,7 +47,11 @@ interface Shell {
   /** 다시 붙을 때 보여 줄 끝부분 */
   history: string;
   pending: string;
-  flushTimer: NodeJS.Timeout | undefined;
+  flushTimer: (() => void) | undefined;
+  /** 마지막으로 보낸 때(ms) — 이만큼 지났으면 다음 출력은 바로 */
+  lastFlush: number;
+  /** 흐름 제어로 pty 읽기를 멈춘 상태 */
+  paused: boolean;
   idleTimer: NodeJS.Timeout | undefined;
   subs: { dispose(): void }[];
 }
@@ -51,7 +60,10 @@ export interface ShellOptions {
   max: number;
   historyChars: number;
   idleMs: number;
-  /** 출력을 이만큼 모아서 보낸다(메시지 수 줄이기) */
+  /**
+   * 출력이 쏟아질 때 이만큼 모아서 보낸다(메시지 수 줄이기). 쉬다가 온 첫 출력(키 되울림)은 기다리지 않고 같은 차례(setImmediate)에 보낸다.
+   * 2026-12-10 측정: 늘 8ms 모으면 되울림이 0~8ms 늦고, 늘 바로 보내면 seq 1 200000 이 조각 수천 개로 쪼개져 두 배 느려졌다(NOTES.md).
+   */
   flushMs: number;
 }
 const DEFAULTS: ShellOptions = { max: 4, historyChars: 256 * 1024, idleMs: 30 * 60_000, flushMs: 8 };
@@ -112,11 +124,11 @@ export class ShellHost {
     if (existing) {
       clearTimeout(existing.idleTimer);
       existing.attached = true;
+      this.setPaused(existing, false);
       this.resize(shellId, size.cols, size.rows);
       // 아직 안 보낸 출력은 history 에 이미 들어 있다 → 버리고 history 로 한 번에
       existing.pending = "";
-      clearTimeout(existing.flushTimer);
-      existing.flushTimer = undefined;
+      this.cancelFlush(existing);
       this.sink.output(shellId, existing.history, true);
       return;
     }
@@ -131,14 +143,14 @@ export class ShellHost {
       this.sink.exit(shellId, null, `셸을 띄우지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
-    const s: Shell = { pty, startedAt: this.now().toISOString(), attached: true, ...size, history: "", pending: "", flushTimer: undefined, idleTimer: undefined, subs: [] };
+    const s: Shell = { pty, startedAt: this.now().toISOString(), attached: true, ...size, history: "", pending: "", flushTimer: undefined, lastFlush: 0, paused: false, idleTimer: undefined, subs: [] };
     this.shells.set(shellId, s);
     s.subs.push(
       pty.onData((d) => {
         s.history = (s.history + d).slice(-this.opts.historyChars);
         if (!s.attached) return;
         s.pending += d;
-        s.flushTimer ??= setTimeout(() => this.flush(shellId, s), this.opts.flushMs);
+        s.flushTimer ??= this.schedule(() => this.flush(shellId, s), s.lastFlush + this.opts.flushMs - Date.now());
       }),
       pty.onExit((e) => {
         this.flush(shellId, s);
@@ -153,6 +165,42 @@ export class ShellHost {
     if (!s) return false;
     s.pty.write(data);
     return true;
+  }
+
+  /** 흐름 제어: 화면이 못 따라가면 paused=true(pty 읽기 멈춤), 따라잡으면 false */
+  flow(shellId: string, paused: boolean): void {
+    const s = this.shells.get(shellId);
+    if (s && s.attached) this.setPaused(s, paused);
+  }
+
+  isPaused(shellId: string): boolean {
+    return this.shells.get(shellId)?.paused ?? false;
+  }
+
+  private setPaused(s: Shell, paused: boolean): void {
+    if (s.paused === paused) return;
+    s.paused = paused;
+    try {
+      if (paused) s.pty.pause();
+      else s.pty.resume();
+    } catch {
+      // 막 끝난 셸
+    }
+  }
+
+  /** wait 가 0 이하면 같은 차례에, 아니면 그만큼 뒤에 */
+  private schedule(fn: () => void, wait: number): () => void {
+    if (wait > 0) {
+      const t = setTimeout(fn, wait);
+      return () => clearTimeout(t);
+    }
+    const t = setImmediate(fn);
+    return () => clearImmediate(t);
+  }
+
+  private cancelFlush(s: Shell): void {
+    s.flushTimer?.();
+    s.flushTimer = undefined;
   }
 
   resize(shellId: string, cols: number, rows: number): void {
@@ -174,9 +222,9 @@ export class ShellHost {
     const s = this.shells.get(shellId);
     if (!s) return;
     s.attached = false;
+    this.setPaused(s, false);
     s.pending = "";
-    clearTimeout(s.flushTimer);
-    s.flushTimer = undefined;
+    this.cancelFlush(s);
     clearTimeout(s.idleTimer);
     s.idleTimer = setTimeout(() => this.kill(shellId, "오래 안 써서 끝냄"), this.opts.idleMs);
   }
@@ -202,18 +250,18 @@ export class ShellHost {
   }
 
   private flush(shellId: string, s: Shell): void {
-    clearTimeout(s.flushTimer);
-    s.flushTimer = undefined;
+    this.cancelFlush(s);
     if (!s.pending || !s.attached) return;
     const d = s.pending;
     s.pending = "";
+    s.lastFlush = Date.now();
     this.sink.output(shellId, d, false);
   }
 
   private drop(shellId: string, s: Shell): void {
     if (this.shells.get(shellId) !== s) return;
     this.shells.delete(shellId);
-    clearTimeout(s.flushTimer);
+    this.cancelFlush(s);
     clearTimeout(s.idleTimer);
     for (const x of s.subs) x.dispose();
   }

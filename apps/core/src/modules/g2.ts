@@ -18,6 +18,7 @@ import { g2AppRoutes, g2ProbeRoutes } from "../api/g2-app.ts";
 import { calEvents } from "../calendar-pick.ts";
 import type { CoreCtx, OttoModule } from "../core.ts";
 import { DICTATE_PATH } from "../dictate.ts";
+import { SHELL_WS_PATH } from "@otto/shared/shell-wire";
 import { AudD } from "../g2/audd.ts";
 import { finalWithFallback } from "../g2/captions.ts";
 import { DEADLINE_SCENE, DeadlineReminder } from "../g2/deadline.ts";
@@ -275,9 +276,11 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         if (servers.machine.listenerCount("upgrade") <= 1) socket.destroy();
       });
       // 웹 리스너는 폰 마이크(WEB_MIC_PATH) 만. 입력창 받아쓰기(DICTATE_PATH)는 asr 모듈이 받는다 — 그 밖은 끊는다(/g2/stream 포함)
+      // 셸 화면(SHELL_WS_PATH)은 cc 모듈이 받는다
       servers.web.on("upgrade", (req, socket, head) => {
         if (svc.upgradeWeb(req, socket, head)) return;
-        if (req.url?.split("?")[0] !== DICTATE_PATH) socket.destroy();
+        const p = req.url?.split("?")[0];
+        if (p !== DICTATE_PATH && p !== SHELL_WS_PATH) socket.destroy();
       });
     },
     background(ctx) {

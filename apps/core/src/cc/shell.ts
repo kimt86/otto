@@ -2,12 +2,14 @@
 // 사용자가 직접 하는 조작이라 승인 없이 바로 가고, 감사 로그에는 시작·끝·보는 동안의 입력 횟수·바이트만 남긴다(키 내용은 안 남김).
 // OTTO(에이전트)에게는 이 기능을 주지 않는다 — 셸 명령은 승인 카드로도 열지 않는다.
 // 한 셸은 한 화면에서만 본다: 다른 창에서 열면 앞 창은 "다른 창에서 열림"으로 닫힌다.
-import { randomBytes } from "node:crypto";
+// 화면은 웹 리스너 WebSocket(cc/shell-ws.ts, ttyd 식 이진 프레임)으로 붙는다. 붙기 전에 Access 뒤 POST 로 한 번 쓰는 표(ticket)를 받는다.
+import { createHash, randomBytes } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { RelayHub, ShellListReply, ShellSink } from "./hub.ts";
 
-export type ShellEvent = { kind: "out"; data: string; replay: boolean } | { kind: "exit"; reason: string } | { kind: "closed"; reason: string };
+/** out.data: UTF-8 바이트(relay 가 보낸 한 덩어리 — 글자 중간에서 잘리지 않는다) */
+export type ShellEvent = { kind: "out"; data: Uint8Array; replay: boolean } | { kind: "exit"; reason: string } | { kind: "closed"; reason: string };
 
 interface Viewer {
   listener: (e: ShellEvent) => void;
@@ -19,7 +21,17 @@ interface Viewer {
 
 export type ShellOpen = { ok: true; shellId: string; created: boolean } | { ok: false; error: string };
 
+/** 한 번 쓰는 표가 가리키는 것: 어느 맥의 어느 셸(null 이면 새 셸 — cwd 에서) */
+export interface ShellTicket {
+  host: string;
+  shellId: string | null;
+  cwd?: string;
+}
+/** 표는 이 안에 한 번만 쓸 수 있다(받아쓰기 dictate.ts 와 같은 60초) */
+export const TICKET_TTL_MS = 60_000;
+
 const key = (host: string, shellId: string) => `${host}/${shellId}`;
+const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
 export class ShellService implements ShellSink {
   private readonly repo: Repo;
@@ -27,6 +39,8 @@ export class ShellService implements ShellSink {
   private readonly viewers = new Map<string, Viewer>();
   private readonly now: () => number;
   private readonly bus: EventBus | undefined;
+  /** 표 해시 → 표(값은 들고 있지 않는다) */
+  private readonly tickets = new Map<string, ShellTicket & { exp: number }>();
 
   constructor(deps: { repo: Repo; hub: RelayHub; bus?: EventBus; now?: () => number }) {
     this.repo = deps.repo;
@@ -34,6 +48,26 @@ export class ShellService implements ShellSink {
     this.bus = deps.bus;
     this.now = deps.now ?? Date.now;
     deps.hub.setShellSink(this);
+  }
+
+  /** 웹 화면이 WebSocket 으로 붙기 전에 받는 한 번 쓰는 표(Access 뒤 POST 에서만 부른다) */
+  issueTicket(t: ShellTicket): string {
+    const now = this.now();
+    for (const [h, v] of this.tickets) if (v.exp < now) this.tickets.delete(h);
+    const token = randomBytes(32).toString("base64url");
+    this.tickets.set(sha(token), { ...t, exp: now + TICKET_TTL_MS });
+    return token;
+  }
+
+  /** 표가 맞으면 지우고 돌려준다(한 번만) */
+  takeTicket(token: unknown): ShellTicket | null {
+    if (typeof token !== "string" || !token) return null;
+    const h = sha(token);
+    const t = this.tickets.get(h);
+    this.tickets.delete(h);
+    if (!t || t.exp < this.now()) return null;
+    const { exp: _exp, ...rest } = t;
+    return rest;
   }
 
   list(host: string): Promise<ShellListReply> {
@@ -77,6 +111,13 @@ export class ShellService implements ShellSink {
     return true;
   }
 
+  /** 흐름 제어(화면이 못 따라감 → paused). 지금 그 셸을 보고 있는 화면에서만, relay 가 아는 때만 간다 */
+  flow(host: string, shellId: string, listener: (e: ShellEvent) => void, paused: boolean): boolean {
+    const v = this.viewers.get(key(host, shellId));
+    if (!v || v.listener !== listener) return false;
+    return this.hub.sendShell(host, { t: "shell.flow", shellId, paused });
+  }
+
   resize(host: string, shellId: string, size: { cols: number; rows: number }): boolean {
     if (!this.viewers.has(key(host, shellId))) return false;
     return this.hub.sendShell(host, { t: "shell.resize", shellId, ...size });
@@ -97,7 +138,7 @@ export class ShellService implements ShellSink {
     return true;
   }
 
-  output(host: string, shellId: string, data: string, replay: boolean): void {
+  output(host: string, shellId: string, data: Uint8Array, replay: boolean): void {
     this.viewers.get(key(host, shellId))?.listener({ kind: "out", data, replay });
   }
 

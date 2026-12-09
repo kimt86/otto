@@ -26,6 +26,7 @@ import {
   CAP_RESTART,
   CAP_MODE,
   CAP_REPO_ROOT,
+  CAP_SHELL_BIN,
   docPathShape,
   CORE_CAPS,
   isPdfFile,
@@ -52,8 +53,15 @@ import {
   type TrustAsk,
   type TokenRecord,
 } from "@otto/shared";
-import { WebSocketServer, type WebSocket } from "ws";
+import { WebSocketServer, type RawData, type WebSocket } from "ws";
+import { decodeRelayShell } from "@otto/shared/shell-wire";
 import type { Repo } from "../db/repo.ts";
+
+/** ws 가 준 이진 메시지 → 한 덩어리 바이트(조각이면 합친다) */
+export function rawBytes(d: RawData): Uint8Array {
+  if (Array.isArray(d)) return Buffer.concat(d);
+  return d instanceof ArrayBuffer ? new Uint8Array(d) : d;
+}
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 export const newRelayToken = () => randomBytes(32).toString("base64url");
@@ -75,7 +83,8 @@ export interface RelaySink {
 
 /** OTTO 전용 셸 쪽(ShellService)으로 넘기는 것 */
 export interface ShellSink {
-  output(host: string, shellId: string, data: string, replay: boolean): void;
+  /** 출력 바이트(UTF-8). relay 가 이진 프레임으로 보냈으면 그 자리를 그대로 가리킨다(복사·JSON 없음) */
+  output(host: string, shellId: string, data: Uint8Array, replay: boolean): void;
   exit(host: string, shellId: string, code: number | null, reason: string): void;
   hostDown(host: string): void;
 }
@@ -205,9 +214,11 @@ export class RelayHub {
   }
 
   /** 셸 메시지(열기·입력·크기·떠남·끝내기)는 기다리지 않고 보낸다. relay 가 없으면 false. */
-  sendShell(host: string, m: Extract<CoreToRelay, { t: "shell.open" | "shell.input" | "shell.resize" | "shell.detach" | "shell.kill" }>): boolean {
+  sendShell(host: string, m: Extract<CoreToRelay, { t: "shell.open" | "shell.input" | "shell.resize" | "shell.detach" | "shell.kill" | "shell.flow" }>): boolean {
     const ws = this.conns.get(host);
     if (!ws) return false;
+    // 흐름 제어는 아는 relay 에만(옛 relay 는 모르는 메시지를 형식 오류로 버린다)
+    if (m.t === "shell.flow" && !this.caps.get(host)?.has(CAP_SHELL_BIN)) return false;
     ws.send(JSON.stringify(m));
     return true;
   }
@@ -516,8 +527,15 @@ export class RelayHub {
     const helloTimer = setTimeout(() => ws.close(RelayClose.unauthorized, "hello 없음"), 5000);
     const send = (m: CoreToRelay) => ws.send(JSON.stringify(m));
 
-    ws.on("message", (data) => {
+    ws.on("message", (data, isBinary) => {
       if (this.closed) return;
+      // 이진 프레임은 셸 출력뿐(shell-wire.ts — hello 뒤에만)
+      if (isBinary) {
+        const f = host ? decodeRelayShell(rawBytes(data)) : null;
+        if (f) this.shellSink?.output(host!, f.shellId, f.data, f.replay);
+        else this.log(`relay 이진 메시지 형식 오류${host ? ` (${host})` : ""}`);
+        return;
+      }
       let m: RelayToCore;
       try {
         m = RelayToCore.parse(JSON.parse(String(data)));
@@ -629,7 +647,7 @@ export class RelayHub {
         this.settle(`tr:${m.cmdId}`, m.ok && m.page ? { ok: true, page: m.page } : { ok: false, error: m.error ?? "기록을 읽지 못했습니다" });
         return;
       case "shell.output":
-        this.shellSink?.output(host, m.shellId, m.data, m.replay);
+        this.shellSink?.output(host, m.shellId, Buffer.from(m.data, "utf8"), m.replay);
         return;
       case "shell.exit":
         this.shellSink?.exit(host, m.shellId, m.code, m.reason);

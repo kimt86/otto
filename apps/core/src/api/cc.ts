@@ -9,6 +9,9 @@ import { hashToken, newRelayToken, type RelayHub } from "../cc/hub.ts";
 import type { CcService } from "../cc/service.ts";
 import type { CcSummarizer } from "../cc/summary.ts";
 import type { ShellEvent, ShellService } from "../cc/shell.ts";
+import { SHELL_WS_PATH } from "@otto/shared/shell-wire";
+
+const utf8 = new TextDecoder();
 
 /** files: 첨부 파일(선택, 아무 형식 — PDF 는 내용 검사). 형식이 틀리면 400 과 한국어 까닭(message) — 사진·글도 같게(2026-10-21 S3 고침) */
 const PromptBody = z
@@ -109,11 +112,12 @@ export function ccRoutes(deps: {
       let wake: (() => void) | undefined;
       const listener = (e: ShellEvent) => {
         if (e.kind === "out") {
+          const text = utf8.decode(e.data);
           if (e.replay) {
-            backlog = e.data;
+            backlog = text;
             replay = true;
           } else {
-            backlog += e.data;
+            backlog += text;
             if (backlog.length > SHELL_BACKLOG) backlog = `\r\n\x1b[2m[출력이 너무 많아 앞부분을 건너뜀]\x1b[0m\r\n${backlog.slice(-SHELL_BACKLOG / 2)}`;
           }
         } else end = e;
@@ -162,6 +166,24 @@ export function ccRoutes(deps: {
     });
   });
 
+  /**
+   * 셸 WebSocket(SHELL_WS_PATH — cc/shell-ws.ts)에 붙을 한 번 쓰는 표. Access 뒤·같은 출처 쓰기에서만 받는다.
+   * shellId 가 new 면 새 셸 — ?session=<세션 ID> 면 그 세션 폴더(core 가 아는 폴더만)에서 연다.
+   */
+  app.post("/cc/shells/:host/:shellId/ticket", (c) => {
+    if (!shells) return c.json({ error: "not_found" }, 404);
+    if (c.req.header("sec-fetch-site") === "cross-site") return c.json({ error: "forbidden" }, 403);
+    const host = HostName.safeParse(c.req.param("host"));
+    const raw = c.req.param("shellId");
+    const shellId = raw === "new" ? null : ShellId.safeParse(raw);
+    if (!host.success || (shellId && !shellId.success)) return c.json({ error: "bad_request" }, 400);
+    const from = c.req.query("session");
+    const cwd = !shellId && from && SESSION_ID_RE.test(from) ? (repo.getCcSession(host.data, from)?.cwd ?? undefined) : undefined;
+    const token = shells.issueTicket({ host: host.data, shellId: shellId ? shellId.data : null, ...(cwd ? { cwd } : {}) });
+    return c.json({ token, path: SHELL_WS_PATH });
+  });
+
+  // 아래 SSE·POST 길은 이 판 앞의 웹(PWA 가 아직 옛 판을 들고 있을 때)을 위해 남긴다 — 새 웹은 WebSocket 만 쓴다
   app.post("/cc/shells/:host/:shellId/input", async (c) => {
     if (!shells) return c.json({ error: "not_found" }, 404);
     const shellId = ShellId.safeParse(c.req.param("shellId"));

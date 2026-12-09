@@ -501,7 +501,7 @@ describe("core 연결", () => {
     link.start();
     await new Promise((r) => setTimeout(r, 0));
     const ws = FakeWS.last;
-    expect(ws.sent[0]).toMatchObject({ t: "hello", caps: ["prompt.files", "prompt.anyfile", "status.doc", "refresh", "cc.live", "cc.commands", "docs", "files", "files.write", "cc.trust", "cc.model", "cc.mode", "cc.effort", "cc.restart", "cc.model.label", "cc.memo", "files.icon", "cc.repoRoot"] });
+    expect(ws.sent[0]).toMatchObject({ t: "hello", caps: ["prompt.files", "prompt.anyfile", "status.doc", "refresh", "cc.live", "cc.commands", "docs", "files", "files.write", "cc.trust", "cc.model", "cc.mode", "cc.effort", "cc.restart", "cc.model.label", "cc.memo", "files.icon", "cc.repoRoot", "shell.bin"] });
     ws.receive({ t: "welcome", lastSeq: 0 });
     const file = { mime: "application/pdf", name: "설계서.pdf", data: "JVBERi0xLjc=" };
     ws.receive({ t: "prompt", cmdId: "c1", pane: "w1:p1", text: "설계대로", files: [file] });

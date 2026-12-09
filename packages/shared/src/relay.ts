@@ -263,6 +263,13 @@ export const CAP_MODE = "cc.mode";
  * (아니면 칸을 떼고 받는다), 프로젝트를 cwd 대신 그 폴더로 묶는다 — 아래 폴더 세션이 먼저 보여도 프로젝트가 갈리지 않게.
  */
 export const CAP_REPO_ROOT = "cc.repoRoot";
+/**
+ * 셸 출력을 이진 프레임(shell-wire.ts encodeRelayShell)으로 보내고 shell.flow(PAUSE·RESUME)를 아는 relay(2026-12-10 ttyd 식 터미널).
+ * relay 는 core 도 CORE_CAP_SHELL_BIN 을 알린 때만 이진으로 보내고, core 는 relay 가 이 caps 를 알린 때만 shell.flow 를 보낸다.
+ */
+export const CAP_SHELL_BIN = "shell.bin";
+/** core 가 welcome 으로 알리는 것: 이진 셸 출력 프레임을 받을 수 있음 */
+export const CORE_CAP_SHELL_BIN = "shell.bin";
 /** core 가 welcome 으로 알리는 것: SubagentStart·SubagentStop 이벤트를 받을 수 있음 */
 export const CORE_CAP_SUBAGENT_HOOKS = "hooks.subagent";
 /**
@@ -359,9 +366,9 @@ const trustAskSame: Same<z.infer<typeof TrustAskSchema>, TrustAsk> = true;
 void trustSpotSame;
 void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
-export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS];
+export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN];
 export const PDF_MIME = "application/pdf";
 
 /** base64 글이 디코드되면 몇 바이트인지(끝의 = 를 뺀다) */
@@ -745,6 +752,8 @@ export const CoreToRelay = z.discriminatedUnion("t", [
   z.object({ t: z.literal("shell.resize"), shellId: ShellId, ...ShellSize }),
   /** 웹이 떠남(셸은 남는다) */
   z.object({ t: z.literal("shell.detach"), shellId: ShellId }),
+  /** 흐름 제어(caps shell.bin): 화면이 못 따라가면 paused=true — relay 는 그동안 pty 를 읽지 않는다 */
+  z.object({ t: z.literal("shell.flow"), shellId: ShellId, paused: z.boolean() }),
   z.object({ t: z.literal("shell.kill"), shellId: ShellId }),
   z.object({ t: z.literal("shell.list"), cmdId: z.string() }),
   /** recent: core 가 아는 최근 세션 폴더(앞에 보이게). relay 가 신뢰한 폴더인지 다시 걸러 준다. */

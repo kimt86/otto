@@ -1,4 +1,4 @@
-// 터미널 — docs/design.md §5.4 「세션 화면」의 터미널 보기. 늘 어두운 판(Stage) 한 장.
+// 터미널 — docs/design.md §5.4 「세션 화면」의 터미널 보기. 종이 판(Stage tone paper — 테마를 따름) 한 장.
 // 판 위에 머리 한 줄(← 프로젝트 / 세션 / 터미널 · 상태 낱말)이 늘 있어서, 끊겨도 끝나도 돌아가는 길이 보인다.
 // 그 아래 도구 한 줄(맥 이름 · 「글자 − · ＋」 · 「셸 끝내기」 · 창 낱말), 가운데 xterm, 폰이면 맨 아래 명령 줄과 열쇠 줄(term-keys.tsx).
 // 세션 옆 판에 들어간 좁은 화면(터치 또는 폭 600px 이하)에서는 머리와 도구를 한 줄로 합친다(「← 터미널 · 상태」 + 「글자 − · ＋」).
@@ -9,13 +9,26 @@
 // 사용자가 직접 치는 것이라 승인 없이 바로 가고, 감사 로그에는 시작·끝·입력 횟수만 남는다(키 내용은 안 남김).
 // 폰(터치)에서는 xterm 이 자판을 받지 않고 아래 명령 줄에서 받는다 — 아이폰 한글 자판이 xterm 에 자모를 따로 넘겨
 // 글자가 갈라지기 때문(2026-10-18 아이폰에서 겪음). 명령 줄은 다 쓴 글을 보내고, 열쇠는 명령 줄 글을 먼저 보낸 뒤 그 키를 보낸다.
+//
+// ttyd 식(2026-12-10 「ssh.akadia.app 에서 구현된 기술로 — 거기가 빠르고 복사도 잘되더라」):
+//  - 그리기는 WebGL(안 되거나 문맥을 잃으면 xterm 기본 DOM). 글자 폭은 Unicode 11(ttyd 와 같음).
+//  - 연결은 WebSocket 하나에 이진 프레임(shell-socket.ts) — 출력 바이트를 그대로 xterm.write, 키는 바로 보낸다(줄 세우지 않음).
+//  - 흐름 제어: 화면이 못 따라가면 PAUSE, 따라잡으면 RESUME(ttyd 값 limit 100000 · highWater 10 · lowWater 4).
+//  - 복사: 고르면 바로 복사, 맥 Option+끌기로 고르기, ⌘C·⌘V, 맥이 아니면 Ctrl+V·Ctrl+Shift+C·V, OSC 52, 오른쪽 클릭 메뉴(shell-clipboard.ts).
+//    폰은 화면을 길게 누르면 「글 고르기」 판이 떠서 글자를 브라우저 고르기로 골라 복사한다(xterm 은 터치 고르기가 없다).
 import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
+import { FlowControl } from "@otto/shared/shell-wire";
 import "@xterm/xterm/css/xterm.css";
 import "./shell-view.css";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type TouchEvent } from "react";
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
-import { api, AuthError, ConflictError } from "./api.ts";
+import { api, AuthError } from "./api.ts";
+import { clipboardKey, copyText, isMacLike, joinWrapped, osc52Text } from "./shell-clipboard.ts";
+import { ShellSocket } from "./shell-socket.ts";
 import { Icon, OttoDot, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
 import { useSessionOf } from "./sessions.tsx";
 import { TermKeys } from "./term-keys.tsx";
@@ -25,7 +38,12 @@ import { KEYS, withCtrl } from "./terminal-screen.ts";
 const FONT_KEY = "otto.shell.font";
 const FONT_MIN = 9;
 const FONT_MAX = 22;
-const INPUT_CHUNK = 30_000;
+/** 까닭 없이 끊기면 이만큼 기다렸다 다시 잇는다(EventSource 가 저절로 하던 일). 다 쓰면 「끊김」 */
+const RETRY_MS = [1000, 2000, 4000];
+/** 폰 길게 누르기 */
+const LONG_PRESS_MS = 450;
+/** 「글 고르기」 판에 펼칠 지난 줄 수(지금 보이는 곳 위로) */
+const PICK_BACK = 500;
 
 const hasWindow = () => typeof window !== "undefined";
 
@@ -256,6 +274,68 @@ export function ShellNotice({
   );
 }
 
+/** 폰 「글 고르기」 판에 펼친 글(접힌 줄은 합침)과 누른 줄 */
+interface Pick {
+  lines: string[];
+  at: number;
+}
+
+/**
+ * 폰 「글 고르기」 판: 터미널 글을 브라우저가 고를 수 있는 글로 펼친다. 누른 줄을 골라 두고, 사용자가 손잡이로 넓혀 「복사」.
+ * 단추를 누르는 순간 고른 것이 풀릴 수 있어(iOS) 고른 글은 selectionchange 때마다 적어 둔다.
+ */
+export function ShellPick({ pick, font, onClose, onCopied }: { pick: Pick; font: number; onClose: () => void; onCopied: () => void }) {
+  const body = useRef<HTMLDivElement>(null);
+  const chosen = useRef("");
+  useEffect(() => {
+    const el = body.current;
+    const line = el?.children[Math.min(pick.at, pick.lines.length - 1)];
+    if (!el || !line) return;
+    line.scrollIntoView?.({ block: "center" });
+    const sel = window.getSelection();
+    const r = document.createRange();
+    r.selectNodeContents(line);
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+    chosen.current = sel?.toString() ?? "";
+    const onSel = () => {
+      const s = window.getSelection();
+      if (s && s.rangeCount && el.contains(s.anchorNode) && s.toString()) chosen.current = s.toString();
+    };
+    document.addEventListener("selectionchange", onSel);
+    return () => document.removeEventListener("selectionchange", onSel);
+  }, [pick]);
+  const copy = (all: boolean) => {
+    const text = all ? pick.lines.join("\n") : chosen.current;
+    if (!text) return;
+    void copyText(text).then((ok) => {
+      if (!ok) return;
+      onCopied();
+      onClose();
+    });
+  };
+  const words: WordLinkProps[] = [
+    { label: "복사", seal: true, ariaLabel: "고른 글 복사", onClick: () => copy(false) },
+    { label: "모두 복사", onClick: () => copy(true) },
+    { label: "닫기", onClick: onClose },
+  ];
+  return (
+    <div className="shv__pick" role="dialog" aria-label="글 고르기" onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+      <div className="shv__pickbar">
+        <span className="t-caption shv__pickhint">손잡이로 넓혀 고르세요</span>
+        <WordLinks items={words} className="shv__wordlist" />
+      </div>
+      <div className="shv__picktext" ref={body} style={{ fontSize: `${font}px` }}>
+        {pick.lines.map((l, i) => (
+          <div key={i} className="shv__pickline">
+            {l}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ShellView({
   host,
   shellId: initialId,
@@ -318,50 +398,34 @@ export function ShellView({
   const lineInput = useRef<HTMLInputElement>(null);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
+  const socket = useRef<ShellSocket | null>(null);
   // "new" 로 연 셸은 ready 에서 받은 진짜 ID 로 바꾼다(다시 연결할 때 같은 셸로)
   const shellId = useRef(initialId);
   const ready = useRef(false);
   const ctrlRef = useRef(false);
-  const queue = useRef("");
-  const sending = useRef(false);
   const sentSize = useRef("");
+  const retries = useRef(0);
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
   const onShellIdRef = useRef(onShellId);
   onShellIdRef.current = onShellId;
+  const [copied, setCopied] = useState(false);
+  const [pick, setPick] = useState<Pick | null>(null);
 
-  /** 끊기거나 끝나면 쌓인 입력을 버린다 — 다시 이었을 때 한꺼번에 셸로 들어가 뜻하지 않은 명령이 돌지 않게 */
+  /** 끊기거나 끝나면 명령 줄 글을 버린다 — 다시 이었을 때 뜻하지 않은 명령이 돌지 않게(입력은 이어지지 않은 동안 소켓이 버린다) */
   const drop = useCallback(() => {
     ready.current = false;
-    queue.current = "";
     setLine("");
   }, []);
 
-  const flush = useCallback(async () => {
-    if (sending.current || !queue.current || !ready.current) return;
-    sending.current = true;
-    const data = queue.current.slice(0, INPUT_CHUNK);
-    queue.current = queue.current.slice(data.length);
-    try {
-      await api.shellInput(host, shellId.current, data);
-    } catch (e) {
-      if (e instanceof ConflictError) {
-        drop();
-        setReason("셸이 닫혔습니다");
-        setStatus("closed");
-      } else onError(e);
-    } finally {
-      sending.current = false;
-      if (queue.current && ready.current) void flush();
-    }
-  }, [host, onError, drop]);
+  /** 키 바이트를 바로 보낸다(전에는 POST 하나씩 줄을 세웠다) */
+  const send = useCallback((data: string) => {
+    if (ready.current) socket.current?.input(data);
+  }, []);
 
-  const send = useCallback(
-    (data: string) => {
-      queue.current += data;
-      void flush();
-    },
-    [flush],
-  );
+  const flashCopied = useCallback(() => {
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 900);
+  }, []);
 
   /** 화면 크기에 맞춰 칸 수를 다시 세고, 바뀌었으면 셸에도 알린다 */
   const refit = useCallback(() => {
@@ -372,11 +436,9 @@ export function ShellView({
     const size = `${t.cols}x${t.rows}`;
     if (ready.current && size !== sentSize.current) {
       sentSize.current = size;
-      api.shellResize(host, shellId.current, t.cols, t.rows).catch(() => {
-        // 닫힌 셸 — 다시 연결할 때 맞춘다
-      });
+      socket.current?.resize(t.cols, t.rows);
     }
-  }, [host]);
+  }, []);
 
   useEffect(() => {
     const t = new Terminal({
@@ -389,14 +451,63 @@ export function ShellView({
       cursorStyle: "bar",
       customGlyphs: true,
       theme: termTheme(),
+      // 맥: Option+끌기는 셸 안 프로그램(Claude Code·vim)이 마우스를 잡고 있어도 글을 고른다(ttyd -t macOptionClickForcesSelection=true)
+      macOptionClickForcesSelection: true,
+      // Unicode 11 글자 폭(addon-unicode11 — 아직 제안 API)
+      allowProposedApi: true,
       // 폰에서는 아래 명령 줄로 받는다(자판이 xterm 에 붙지 않게)
       disableStdin: touch,
     });
     const f = new FitAddon();
     t.loadAddon(f);
+    const uni = new Unicode11Addon();
+    t.loadAddon(uni);
+    t.unicode.activeVersion = "11";
+    t.loadAddon(new WebLinksAddon());
     t.open(box.current!);
+    // WebGL 로 그린다(ttyd 기본). 못 띄우거나 문맥을 잃으면 걷어 내고 xterm 기본 DOM 그리기로
+    let webgl: WebglAddon | null = null;
+    try {
+      webgl = new WebglAddon();
+      webgl.onContextLoss(() => {
+        webgl?.dispose();
+        webgl = null;
+      });
+      t.loadAddon(webgl);
+    } catch {
+      webgl?.dispose();
+      webgl = null;
+    }
+    // 측정용 손잡이(NOTES.md 「터미널 측정」 — 시험 브라우저가 버퍼를 읽는다). 화면 동작과는 상관없다
+    Object.defineProperty(box.current!, "ottoTerm", { value: t, configurable: true });
     if (touch) t.textarea?.setAttribute("inputmode", "none");
     f.fit();
+    const mac = isMacLike();
+    t.attachCustomKeyEventHandler((e) => {
+      const act = clipboardKey(e, mac, t.hasSelection());
+      if (act === "copy") {
+        void copyText(t.getSelection()).then((ok) => ok && flashCopied());
+        e.preventDefault();
+        return false;
+      }
+      // 붙여넣기는 브라우저에 맡긴다 → 숨은 입력칸의 paste 를 xterm 이 받아 붙여넣는다(괄호 붙여넣기 포함)
+      return act !== "paste";
+    });
+    // 고르면 바로 복사(ttyd 와 같음). 끄는 동안 여러 번 바뀌므로 멈춘 뒤 한 번
+    let selTimer = 0;
+    const selSub = t.onSelectionChange(() => {
+      window.clearTimeout(selTimer);
+      selTimer = window.setTimeout(() => {
+        const text = t.getSelection();
+        if (text) void copyText(text).then((ok) => ok && flashCopied());
+      }, 120);
+    });
+    // OSC 52: 셸 안 프로그램이 「클립보드에 넣어 줘」 하면 넣는다(읽기 요청은 무시)
+    const osc = t.parser.registerOscHandler(52, (data) => {
+      const text = osc52Text(data);
+      if (text) void copyText(text).then((ok) => ok && flashCopied());
+      return true;
+    });
     const sub = t.onData((d) => {
       if (ctrlRef.current) {
         ctrlRef.current = false;
@@ -425,16 +536,20 @@ export function ShellView({
     });
     return () => {
       alive = false;
+      window.clearTimeout(selTimer);
       ro.disconnect();
       themeWatch?.disconnect();
       darkQuery?.removeEventListener?.("change", retheme);
+      selSub.dispose();
+      osc.dispose();
       sub.dispose();
+      webgl?.dispose();
       t.dispose();
       term.current = null;
       fit.current = null;
     };
     // 글자 크기는 아래 효과에서 바꾼다(터미널을 다시 만들지 않게)
-  }, [send, refit, touch]);
+  }, [send, refit, touch, flashCopied]);
 
   useEffect(() => {
     const t = term.current;
@@ -456,45 +571,67 @@ export function ShellView({
     setStatus("connecting");
     setReason(null);
     fit.current?.fit();
-    const es = new EventSource(api.shellStreamUrl(host, shellId.current, t.cols, t.rows, shellId.current === "new" ? fromSession : null));
-    es.addEventListener("ready", (e) => {
-      const r = JSON.parse((e as MessageEvent).data) as { shellId: string; created: boolean };
-      if (r.shellId !== shellId.current) {
-        shellId.current = r.shellId;
-        onShellIdRef.current(r.shellId);
-      }
-      ready.current = true;
-      sentSize.current = `${t.cols}x${t.rows}`;
-      setStatus("open");
-      void flush();
-    });
-    es.addEventListener("out", (e) => {
-      const r = JSON.parse((e as MessageEvent).data) as { data: string; replay: boolean };
-      if (r.replay) t.reset();
-      t.write(r.data);
-    });
-    const finish = (kind: "exit" | "closed") => (e: Event) => {
-      drop();
-      setReason((JSON.parse((e as MessageEvent).data) as { reason: string }).reason);
-      setStatus(kind === "exit" ? "exited" : "closed");
-      es.close();
-    };
-    es.addEventListener("exit", finish("exit"));
-    es.addEventListener("closed", finish("closed"));
-    es.onerror = () => {
-      ready.current = false;
-      if (es.readyState === EventSource.CLOSED) {
+    let retryTimer = 0;
+    // 셸은 이 크기로 열린다. 붙는 사이에 화면이 바뀌었으면(글꼴이 늦게 받아지는 등) ready 뒤 refit 이 맞춘다
+    const opened = { cols: t.cols, rows: t.rows };
+    const sock: ShellSocket = new ShellSocket({
+      onReady: (id) => {
+        if (id !== shellId.current) {
+          shellId.current = id;
+          onShellIdRef.current(id);
+        }
+        retries.current = 0;
+        ready.current = true;
+        sentSize.current = `${opened.cols}x${opened.rows}`;
+        refit();
+        setStatus("open");
+      },
+      onOutput: (data, replay) => {
+        if (replay) {
+          t.reset();
+          flow.reset();
+        }
+        flow.push(data);
+      },
+      onEnd: (kind, why) => {
         drop();
+        setReason(why);
+        setStatus(kind === "exit" ? "exited" : "closed");
+      },
+      onDrop: (why) => {
+        drop();
+        const wait = RETRY_MS[retries.current];
+        if (wait !== undefined) {
+          // 망이 잠깐 끊긴 것일 수 있다 — 같은 셸에 다시 붙는다(셸은 맥에 남아 있다)
+          retries.current++;
+          setStatus("connecting");
+          retryTimer = window.setTimeout(() => setGen((g) => g + 1), wait);
+          return;
+        }
         setStatus("closed");
-        setReason((r) => r ?? "연결이 끊겼습니다");
+        setReason((r) => r ?? why);
         api.status().catch((err: unknown) => err instanceof AuthError && onError(err));
-      } else setStatus("connecting");
-    };
+      },
+    });
+    // 흐름 제어: xterm 이 다 그린 뒤 부르는 콜백을 세어 PAUSE·RESUME(ttyd writeData)
+    const flow = new FlowControl(
+      (d, done) => t.write(d, done),
+      (cmd) => sock.flow(cmd),
+    );
+    socket.current = sock;
+    sock.connect(host, shellId.current, opened, shellId.current === "new" ? fromSession : null).catch((e: unknown) => {
+      drop();
+      if (e instanceof AuthError) onError(e);
+      setReason(e instanceof Error ? e.message : String(e));
+      setStatus("closed");
+    });
     return () => {
+      window.clearTimeout(retryTimer);
       ready.current = false;
-      es.close();
+      sock.close();
+      if (socket.current === sock) socket.current = null;
     };
-  }, [host, visible, gen, flush, onError, fromSession, drop]);
+  }, [host, visible, gen, onError, fromSession, drop, refit]);
 
   // 창을 다시 올리면 자판을 바로 받게(PC). 폰은 명령 줄을 누를 때 자판이 뜬다.
   useEffect(() => {
@@ -536,6 +673,66 @@ export function ShellView({
   };
   const focusInput = () => (touch ? lineInput.current?.focus() : term.current?.focus());
 
+  // ── 폰: 길게 누르면 「글 고르기」 판 ── xterm 은 터치로 글을 고를 수 없다(WebGL 이면 화면에 글자 노드도 없다).
+  // 버퍼의 글을 브라우저가 고를 수 있는 글로 펼쳐, 누른 줄을 골라 둔다. 손잡이로 넓혀 「복사」.
+  const press = useRef<{ x: number; y: number; timer: number; fired: boolean } | null>(null);
+  const skipClick = useRef(false);
+  const openPick = (clientY: number) => {
+    const t = term.current;
+    const el = box.current;
+    if (!t || !el) return;
+    const rect = el.getBoundingClientRect();
+    const row = Math.max(0, Math.min(t.rows - 1, Math.floor(((clientY - rect.top) / Math.max(1, rect.height)) * t.rows)));
+    const b = t.buffer.active;
+    const start = Math.max(0, b.viewportY - PICK_BACK);
+    const target = b.viewportY + row;
+    const raw: { text: string; wrapped: boolean }[] = [];
+    let at = -1;
+    for (let i = start; i < b.length; i++) {
+      const l = b.getLine(i);
+      if (!l) continue;
+      const wrapped = l.isWrapped && raw.length > 0;
+      if (i <= target && !wrapped) at++;
+      raw.push({ text: l.translateToString(true), wrapped });
+    }
+    setPick({ lines: joinWrapped(raw), at: Math.max(0, at) });
+  };
+  const onPressStart = (e: TouchEvent<HTMLDivElement>) => {
+    const p = e.touches[0];
+    if (!touch || pick || status === "connecting" || !p || e.touches.length > 1) return;
+    const y = p.clientY;
+    const timer = window.setTimeout(() => {
+      if (!press.current) return;
+      press.current.fired = true;
+      skipClick.current = true;
+      openPick(y);
+    }, LONG_PRESS_MS);
+    press.current = { x: p.clientX, y, timer, fired: false };
+  };
+  const onPressMove = (e: TouchEvent<HTMLDivElement>) => {
+    const p = e.touches[0];
+    const c = press.current;
+    if (c && p && Math.hypot(p.clientX - c.x, p.clientY - c.y) > 10) {
+      window.clearTimeout(c.timer);
+      press.current = null;
+    }
+  };
+  const onPressEnd = (e: TouchEvent<HTMLDivElement>) => {
+    const c = press.current;
+    if (c) window.clearTimeout(c.timer);
+    press.current = null;
+    // 길게 누른 손을 뗄 때 따라오는 click 이 막 펼친 판의 고른 줄을 풀지 않게(명령 줄도 띄우지 않게)
+    if (c?.fired && e.cancelable) e.preventDefault();
+  };
+  const onScreenClick = () => {
+    // 길게 누른 뒤 따라오는 click 은 명령 줄을 띄우지 않는다
+    if (skipClick.current) {
+      skipClick.current = false;
+      return;
+    }
+    focusInput();
+  };
+
   const zoom = (d: number) =>
     setFont((f) => {
       const n = Math.max(FONT_MIN, Math.min(FONT_MAX, f + d));
@@ -549,8 +746,12 @@ export function ShellView({
     drop();
     api.shellKill(host, shellId.current).catch(onError);
   };
-  const retry = () => setGen((g) => g + 1);
+  const retry = () => {
+    retries.current = 0;
+    setGen((g) => g + 1);
+  };
   const fresh = () => {
+    retries.current = 0;
     shellId.current = "new";
     term.current?.reset();
     setGen((g) => g + 1);
@@ -575,8 +776,14 @@ export function ShellView({
       <ShellHead project={project} session={sessionName} status={status} backLabel={backLabel} onBack={onMinimize} />
       <ShellTools host={host} status={status} onZoom={zoom} onKill={kill} compact={merged} controls={typeof controls === "function" ? controls(status) : controls} />
 
-      <div className="shv__screen" onClick={focusInput}>
+      <div className="shv__screen" onClick={onScreenClick} onTouchStart={onPressStart} onTouchMove={onPressMove} onTouchEnd={onPressEnd} onTouchCancel={onPressEnd}>
         <div className="shv__fill" ref={box} />
+        {copied && (
+          <span className="t-caption shv__copied" role="status">
+            복사함
+          </span>
+        )}
+        {pick && <ShellPick pick={pick} font={font} onClose={() => setPick(null)} onCopied={flashCopied} />}
         <ShellNotice status={status} reason={reason} host={host} backLabel={backLabel} onRetry={retry} onFresh={fresh} onBack={onMinimize} />
       </div>
 

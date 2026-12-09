@@ -4,6 +4,7 @@
 // - setup: 서비스를 만들고(바깥을 건드리지 않음), 승인 행동(CcService 생성자)을 등록하고,
 //   cc 도구 묶음을 비서 레지스트리에 넣고(agent 모듈 뒤에 와야 함), ctx.services 에 cc·cc.send·cc.policy 등을 낸다.
 // - attach: U03 이 연 relay 리스너(127.0.0.1 전용)에 /relay WebSocket upgrade 를 붙인다(hello 토큰 = DB 해시 비교).
+//   웹 리스너에는 셸 화면 WebSocket(SHELL_WS_PATH — 한 번 쓰는 표로 확인, cc/shell-ws.ts)을 붙인다.
 // - background(OTTO_BACKGROUND 가 켜졌을 때만): OTTO 에이전트 토큰 기록 읽기·토큰 기록 지우기.
 // 세션이 멈춘 글(onStopFailure — 로그인 복구·한도 알림)은 accounts 모듈(U10)이 ctx.services 의 "accounts" 로 받는다.
 import path from "node:path";
@@ -19,6 +20,7 @@ import { DEMO_CAPS, demoAnswer, demoPermRequest, readDemoFixture } from "../cc/d
 import { RelayHub } from "../cc/hub.ts";
 import { CcService } from "../cc/service.ts";
 import { ShellService } from "../cc/shell.ts";
+import { ShellSocketServer } from "../cc/shell-ws.ts";
 import { CcSummarizer } from "../cc/summary.ts";
 import { AgentTokenReader, TOKEN_KEEP_DAYS, TokenStore } from "../cc/tokens.ts";
 import { CC_GROUP, CC_GUIDE, ccTools } from "../cc/tools.ts";
@@ -101,6 +103,13 @@ export function createCcModule(): OttoModule {
     },
     attach(servers, ctx) {
       b!.hub.attach(servers.relay);
+      // 셸 화면 WebSocket(ttyd 식 이진 프레임 — cc/shell-ws.ts)은 웹 리스너(Access 뒤)의 SHELL_WS_PATH 하나만. 다른 경로는 g2 모듈이 끊는다
+      const shellWs = new ShellSocketServer(b!.shells);
+      servers.web.on("upgrade", (req, socket, head) => {
+        if (shellWs.upgrade(req, socket, head)) return;
+        // 받을 이가 나뿐이면 끊는다(g2·받아쓰기 모듈이 없는 구성)
+        if (servers.web.listenerCount("upgrade") <= 1) socket.destroy();
+      });
       // 미리 보기 가짜 데이터 폴더면(demo-relay.json — scripts/preview/build.ts) 가짜 호스트를 연결됨으로 붙인다
       let demo = null;
       try {

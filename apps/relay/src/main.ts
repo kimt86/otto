@@ -5,7 +5,8 @@
 import os from "node:os";
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import { type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
+import { CORE_CAP_SHELL_BIN, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
+import { encodeRelayShell } from "@otto/shared/shell-wire";
 import { withAgentMeta } from "./agent-meta.ts";
 import { EventBuffer } from "./buffer.ts";
 import { loadRelayConfig } from "./config.ts";
@@ -82,8 +83,12 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const send = (m: RelayToCore) => link.send(m);
 
 // OTTO 전용 셸: 웹에서 명령 칠 때 쓰는 zsh. core 가 끊겨도 셸은 남는다(다시 붙으면 이어짐).
+// 출력은 core 가 caps shell.bin 을 알렸으면 이진 프레임(JSON 으로 감싸지 않음 — shell-wire.ts), 아니면 옛 JSON
 const shells = new ShellHost(nodePtySpawn(), {
-  output: (shellId, data, replay) => void send({ t: "shell.output", shellId, data, replay }),
+  output: (shellId, data, replay) => {
+    if (link.hasCoreCap(CORE_CAP_SHELL_BIN)) link.sendBinary(encodeRelayShell(shellId, Buffer.from(data, "utf8"), replay));
+    else send({ t: "shell.output", shellId, data, replay });
+  },
   exit: (shellId, code, reason) => {
     log(`셸 끝 ${shellId.slice(0, 6)}: ${reason}`);
     send({ t: "shell.exit", shellId, code, reason });
@@ -298,6 +303,9 @@ const link: CoreLink = new CoreLink({
           return;
         case "shell.detach":
           shells.detach(m.shellId);
+          return;
+        case "shell.flow":
+          shells.flow(m.shellId, m.paused);
           return;
         case "shell.kill":
           shells.kill(m.shellId);

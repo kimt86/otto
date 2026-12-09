@@ -112,6 +112,13 @@ export class CoreLink {
     return true;
   }
 
+  /** 이진 프레임(셸 출력 — shell-wire.ts encodeRelayShell). core 가 caps 로 받겠다고 한 때만 부른다 */
+  sendBinary(frame: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.ready || !this.ws || this.ws.readyState !== 1) return false;
+    this.ws.send(frame);
+    return true;
+  }
+
   private connect(): void {
     if (this.stopped) return;
     const WS = this.o.WebSocketImpl ?? WebSocket;
@@ -224,6 +231,7 @@ export class CoreLink {
       case "shell.input":
       case "shell.resize":
       case "shell.detach":
+      case "shell.flow":
       case "shell.kill":
       case "shell.list":
         this.o.handlers.onShell(m);

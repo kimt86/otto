@@ -113,7 +113,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     relayPort: Number(env.OTTO_RELAY_PORT ?? 8802),
     dataDir: path.resolve(repoRoot, env.OTTO_DATA_DIR ?? "data"),
     dbFile: env.OTTO_DB_FILE || "otto.db",
-    webDistDir: path.resolve(repoRoot, "apps/web/dist"),
+    // 시험 서버가 다른 빌드(고치기 전·뒤 측정)를 내게 할 때만 OTTO_WEB_DIST_DIR(운영은 쓰지 않음)
+    webDistDir: path.resolve(repoRoot, env.OTTO_WEB_DIST_DIR || "apps/web/dist"),
     publicWebUrl: (env.OTTO_PUBLIC_WEB_URL ?? "https://otto.akadia.app").replace(/\/$/, ""),
     publicMachineUrl: (env.OTTO_PUBLIC_MACHINE_URL ?? "https://otto-api.akadia.app").replace(/\/$/, ""),
     policyFile: path.resolve(repoRoot, env.OTTO_POLICY_FILE ?? "config/policy.yaml"),

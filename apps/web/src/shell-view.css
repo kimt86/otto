@@ -257,6 +257,71 @@
 .shv__fill .xterm-viewport {
   background: transparent !important;
 }
+/* 폰: 길게 누르기는 「글 고르기」 판으로 — 브라우저 자체 말풍선·확대경은 띄우지 않는다 */
+.shv--touch .shv__screen {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 고르면 바로 복사했다는 표시(ttyd 의 ✂ 처럼 잠깐) */
+.shv__copied {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-4);
+  z-index: 2;
+  padding: 0 var(--s-2);
+  background: var(--paper);
+  color: var(--seal);
+  pointer-events: none;
+  animation: d-fade var(--m-quick) both;
+}
+
+/* 폰 「글 고르기」 판: 터미널 글을 고를 수 있는 글로 펼친 종이 한 장. 위에 낱말 줄(복사 · 모두 복사 · 닫기) */
+.shv__pick {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--paper);
+  cursor: default;
+  animation: d-fade var(--m-quick) both;
+}
+.shv__pickbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  padding: 0 var(--s-4);
+  border-bottom: 1px solid var(--rule);
+}
+.shv__pickhint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shv__picktext {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-3) var(--s-4);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  line-height: 1.15;
+  white-space: pre-wrap;
+  word-break: break-all;
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.shv__pickline {
+  min-height: 1.15em;
+}
+.shv__picktext ::selection {
+  background: color-mix(in srgb, var(--seal) 24%, transparent);
+}
 
 /* 끊김·끝남: 판 위 명조 한 문장 + 덧말 + 낱말 링크. 가운데 검은 빈터가 아니라 지면처럼 위 왼쪽에서 읽힌다 */
 .shv__notice {
