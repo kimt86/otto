@@ -2,7 +2,7 @@
 // 입력칸 글 「#이름 …」 → 이름을 프로젝트 목록과 길게 맞춰 id 를 찾고 → POST /api/projects/:id/dispatch {dryRun:true} 로 고르기만 →
 //   확신이면 5초 셈(취소 가능) 뒤 첫 후보로 보냄, 확신이 없으면 후보(둘)를 단추로 보이고 누른 것으로 보냄.
 //   없는 이름이면 비슷한 이름을 단추로(누르면 그 프로젝트로 다시 고르기).
-// 타이머·fetch 는 주입(시험은 가짜 시계·가짜 fetch). 화면(dispatch-sheet.tsx)은 상태만 그린다.
+// 타이머·fetch 는 주입(시험은 가짜 시계·가짜 fetch). 얼굴(dispatch-countdown.tsx·shell/desk.tsx)은 상태만 그린다.
 import { choiceOf, dispatchTo, type DispatchOption, type DispatchReply, type DispatchResult, type DispatchSent, type SimilarName } from "./projects-api.ts";
 
 /** 확신일 때 보내기 전 셈(초) */
@@ -42,6 +42,14 @@ export function projectIdOf(name: string, projects: { id: string; name: string; 
   const n = name.toLowerCase();
   const hit = projects.filter((p) => p.name.toLowerCase() === n).sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt))[0];
   return hit?.id ?? null;
+}
+
+/** 셈 문장: 「main 세션으로 보냅니다」 · 「새 세션으로 보냅니다」 · 「Aside 로 보냅니다」(docs/design.md §5.4) */
+export function sendSentence(o: DispatchOption): string {
+  if (o.target === "aside") return "Aside 로 보냅니다";
+  if (o.session) return `${o.session.name} 세션으로 보냅니다`;
+  const dir = o.newSession.cwd.split("/").filter(Boolean).pop();
+  return dir ? `새 세션(${dir})으로 보냅니다` : "새 세션으로 보냅니다";
 }
 
 export type DispatchState =

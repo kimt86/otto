@@ -1,4 +1,4 @@
-// 오늘 탭 할 일 줄 동작의 계산(U35b, 순수 함수). 화면은 todo-view.tsx, 자료는 todos-api.ts.
+// 오늘 탭 할 일 줄 동작의 계산(U35b, 순수 함수). 화면은 today.tsx, 자료는 todos-api.ts.
 // - 편집 시트 초안(Draft) ↔ 할 일, 바뀐 칸만 PATCH 몸으로(patchOf).
 // - 반복 규칙: core todos/repeat.ts 와 같은 RRULE 부분집합(매일·평일·매주 요일·매월 날짜). 화면 고르기 ↔ RRULE 글자.
 // - 알림 시각: 화면은 한국 날짜·시각 두 칸, core 에는 시간대 붙은 ISO(2026-12-08T09:00:00+09:00).

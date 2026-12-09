@@ -1,0 +1,99 @@
+// 작업실 소식 — docs/design.md §5.1-6. 장 「작업실」. 「그 밖」 한 줄이 맨 위, 프로젝트마다 이름(명조) + 요약 한 문장 + 세션 줄.
+// 내 차례 프로젝트는 맨 위에 인주 물 바탕 + 이름 앞 인주 점 + 줄 끝 「내 차례」, 누르면 그 세션이 바로 열린다.
+// 24시간 조용한 것은 「조용한 프로젝트 4」 한 줄(누르면 이름만 펼친다). 프로젝트가 하나도 없으면 장을 그리지 않는다.
+import { Chapter } from "../design/index.ts";
+import type { BoardProject, TodayBoard } from "./today-api.ts";
+import { boardOrder, boardSessionHash, othersHash, projectHash, sessionOrder, stateText } from "./today-model.ts";
+
+/** 「그 밖」 한 줄 글: 「맡긴 일 2 · 하는 중 1 · 확인 카드 1」 */
+export function othersWords(o: NonNullable<TodayBoard["others"]>): string {
+  const parts: string[] = [];
+  if (o.approvals.count) parts.push(`확인 카드 ${o.approvals.count}`);
+  if (o.aside.running) parts.push(`맡긴 일 도는 중 ${o.aside.running}`);
+  else if (o.aside.total) parts.push(`맡긴 일 ${o.aside.total}`);
+  if (o.aside.failed) parts.push(`확인 필요 ${o.aside.failed}`);
+  return parts.join(" · ");
+}
+
+/** 세션 줄 caption: 「화면 고치기 · 내 차례 / 시험 돌리기 · 도는 중 · 회의록 2」 */
+export function sessionWords(p: BoardProject): string {
+  const parts = sessionOrder(p)
+    .slice(0, 2)
+    .map((s) => [s.name, s.myTurn ? "내 차례" : stateText(s.state)].filter(Boolean).join(" · "));
+  if (p.sessions.length > 2) parts.push(`세션 ${p.sessions.length - 2} 더`);
+  if (p.notes) parts.push(p.notes.live ? "회의 중" : `회의록 ${p.notes.count}`);
+  if (p.asideRunning) parts.push(`맡긴 일 ${p.asideRunning}`);
+  return parts.join("  /  ");
+}
+
+/** 내 차례면 그 세션 주소, 아니면 프로젝트 방 */
+export const projectTarget = (p: BoardProject): string => {
+  const s = p.myTurn ? p.sessions.find((x) => x.myTurn) : undefined;
+  return s ? boardSessionHash(s) : projectHash(p.id);
+};
+
+function ProjectLine({ p }: { p: BoardProject }) {
+  const mine = p.myTurn > 0;
+  const line = p.doing ?? p.summary;
+  const sess = sessionWords(p);
+  return (
+    <li className={`today-ws__proj${mine ? " today-ws__proj--mine" : ""}`} data-project={p.id}>
+      <a className="today-ws__link" href={projectTarget(p)}>
+        <span className="today-ws__head">
+          <span className="today-ws__name">
+            {mine && <span className="today-ws__dot" aria-hidden="true" />}
+            {p.name}
+          </span>
+          {mine && <span className="t-label t-seal today-ws__turn">내 차례</span>}
+        </span>
+        {line && <span className="t-body today-ws__summary">{line}</span>}
+        {sess && <span className="t-caption today-ws__sessions">{sess}</span>}
+      </a>
+    </li>
+  );
+}
+
+export function WorkshopNews({ board, quietOpen, onQuiet }: { board: TodayBoard; quietOpen: boolean; onQuiet: () => void }) {
+  const ps = boardOrder(board.projects);
+  const awake = ps.filter((p) => !p.folded || p.myTurn > 0);
+  const quiet = ps.filter((p) => p.folded && !p.myTurn);
+  const others = board.others ? othersWords(board.others) : "";
+  if (!ps.length && !others) return null;
+  return (
+    <div className="today-ws" data-part="workshop">
+      <Chapter title="작업실" link={{ label: "전부 보기", href: "#/workshop" }} className="today-ws__chapter">
+        {others && board.others && (
+          <a className="today-ws__others" href={othersHash(board.others)} data-block="others">
+            <span className="t-label">그 밖</span>
+            <span className="t-ui today-ws__others-text">{others}</span>
+          </a>
+        )}
+        {awake.length > 0 && (
+          <ul className="today-ws__list">
+            {awake.map((p) => (
+              <ProjectLine key={p.id} p={p} />
+            ))}
+          </ul>
+        )}
+        {quiet.length > 0 && (
+          <div className="today-ws__quiet">
+            <button type="button" className="today-ws__quiet-head" aria-expanded={quietOpen} onClick={onQuiet}>
+              <span className="t-ui">조용한 프로젝트</span>
+              <span className="today-ws__quiet-n">{quiet.length}</span>
+            </button>
+            {quietOpen && (
+              <p className="today-ws__quiet-names">
+                {quiet.map((p, i) => (
+                  <span key={p.id}>
+                    {i > 0 && <span aria-hidden="true"> · </span>}
+                    <a href={projectHash(p.id)}>{p.name}</a>
+                  </span>
+                ))}
+              </p>
+            )}
+          </div>
+        )}
+      </Chapter>
+    </div>
+  );
+}

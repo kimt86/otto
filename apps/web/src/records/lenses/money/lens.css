@@ -1,0 +1,159 @@
+/* 돈 렌즈(D2-4) — docs/design.md §5.3. 상자 없음: 큰 숫자 · 가는 막대 · 괘선. 접두 money- */
+
+.money-head {
+  touch-action: pan-y;
+}
+.money-head__figure,
+.money-head__spark {
+  transition: transform var(--m-settle);
+}
+.money-head--drag .money-head__figure,
+.money-head--drag .money-head__spark {
+  transform: translate3d(var(--drag-x, 0), 0, 0);
+  transition: none;
+}
+.money-head__figure .d-numeral__unit {
+  color: var(--ink-3);
+}
+.money-head__note--less {
+  color: var(--pine);
+}
+.money-head__in {
+  margin: var(--s-1) 0 0;
+}
+.money-head__in-n {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+}
+.money-head__spark {
+  margin-top: var(--s-6);
+}
+.money-bars {
+  margin: var(--s-6) 0 0;
+  transition: transform var(--m-settle);
+}
+.money-head--drag .money-bars {
+  transform: translate3d(var(--drag-x, 0), 0, 0);
+  transition: none;
+}
+.money-bars__svg {
+  display: block;
+  width: 100%;
+}
+.money-bars__base {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.money-bars__bar {
+  fill: var(--ink-2);
+}
+.money-bars__bar--today {
+  fill: var(--seal);
+}
+.money-bars__nil {
+  fill: var(--ink-3);
+}
+.money-bars__nil--ahead {
+  fill: var(--rule);
+}
+.money-bars__cut {
+  fill: var(--paper);
+}
+.money-bars .money-head__axis {
+  position: relative;
+}
+.money-bars__today {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 0 var(--s-1);
+  background: var(--paper);
+  color: var(--seal);
+  font-weight: 600;
+}
+.money-bars__today::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -7px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.money-bars__cutnote {
+  margin: var(--s-2) 0 0;
+}
+.money-head__axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--s-1);
+  font-variant-numeric: tabular-nums;
+}
+.money-head__months {
+  margin: var(--s-3) 0 0;
+}
+.money-head__views {
+  margin: 0;
+}
+
+.money-cats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.money-cats__row {
+  display: grid;
+  grid-template-columns: minmax(64px, 30%) minmax(0, 1fr) minmax(76px, auto);
+  align-items: center;
+  gap: var(--s-4);
+  min-height: var(--row-min);
+  border-bottom: 1px solid var(--rule);
+  animation: lens-rise var(--m-rise) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 30ms);
+}
+.money-cats__name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.money-cats__n {
+  text-align: right;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.money-accounts + .money-accounts {
+  margin-top: var(--s-6);
+}
+.money-accounts td:first-child {
+  max-width: 0;
+  width: 70%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.money-accounts__note {
+  margin: var(--s-4) 0 0;
+}
+
+@keyframes lens-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .money-cats__row {
+    animation: d-fade 120ms both;
+    animation-delay: 0ms;
+  }
+  .money-head--drag .money-head__figure,
+  .money-head--drag .money-head__spark {
+    transform: none;
+  }
+}

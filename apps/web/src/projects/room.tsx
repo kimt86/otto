@@ -1,0 +1,421 @@
+// 프로젝트 방 — docs/design.md §5.4 「프로젝트 방」. #/workshop/projects/<id>.
+// 위 → 아래: label 목표 태그(OTTO 권함은 점선 밑줄 「+ 체력 되찾기?」, 누르면 확정) → display 이름 → 요약 인용문(lead, 왼쪽 2px 먹 세로선)
+//   → 띠 이름 줄(위에 붙어 따라오고, 누르면 그 띠로 뛴다) → 띠 다섯 장 「세션 · 맡긴 일 · 회의록 · 문서 · 할 일」
+//   → 맨 아래 「방 손질」(목표 붙이기 · 저장소 · 보관).
+// 띠 줄 = 제목 + 상태 낱말(「내 차례」 인주 / 「도는 중」 + 숨쉬는 점 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono). 띠 안 내 차례가 맨 위(room-model).
+// 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
+import { Fragment, useCallback, useContext, useEffect, useState } from "react";
+import type { CcHost, CcSession } from "../api.ts";
+import { Button, EmptyLine, Field, OttoDot, WordLink, WordLinks } from "../design/index.ts";
+import { WORKSHOP_LIST_HASH } from "../nav.ts";
+import { SessionsContext } from "../sessions.tsx";
+import { toast } from "../ui/toast.tsx";
+import { projectsApi, type GoalBrief, type OneLine, type ProjectSessionLine, type ProjectView } from "./projects-api.ts";
+import { docsSession, roomBands, taggableGoals, tagViews, type Band, type BandInput, type BandKey, type BandLine, type TagView } from "./room-model.ts";
+import { agoWord } from "./workshop-list.tsx";
+import "./workshop.css";
+
+// ── 줄의 얼굴 ─────────────────────────────
+
+export type LineState = "mine" | "running" | "done" | "wait" | "check" | null;
+
+/** 상태 낱말 */
+export const STATE_WORD: Record<Exclude<LineState, null>, string> = {
+  mine: "내 차례",
+  running: "도는 중",
+  done: "끝남",
+  wait: "기다림",
+  check: "확인 필요",
+};
+
+export interface LineFace {
+  id: string;
+  title: string;
+  href?: string;
+  state: LineState;
+  /** 마지막 한 줄(caption, mono) */
+  last?: string;
+  myTurn: boolean;
+}
+
+const SESSION_WORD: Record<string, LineState> = {
+  working: "running",
+  needs_attention: "mine",
+  waiting_input: "wait",
+  done: "done",
+  ended: "done",
+  error: "check",
+};
+
+/** room-model 의 흐린 글(「하는 중, 12/7」)에서 상태 낱말을 읽고 나머지를 마지막 줄로 */
+function fromSub(l: BandLine): { state: LineState; rest: string } {
+  const parts = (l.sub ?? "").split(", ").filter(Boolean);
+  const head = parts[0] ?? "";
+  const state: LineState = l.myTurn
+    ? "mine"
+    : /하는 중|일하는 중|이어지는 중/.test(head)
+      ? "running"
+      : /끝남|쉬는 중|완료/.test(head)
+        ? "done"
+        : /실패|오류/.test(head)
+          ? "check"
+          : null;
+  const rest = (state && !l.myTurn ? parts.slice(1) : parts.filter((p) => p !== "내 차례")).join(" · ");
+  return { state, rest };
+}
+
+/** 띠 줄 → 얼굴. 세션은 세션 목록(App)에서 마지막 말을 읽는다 */
+export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: ProjectSessionLine[]; live?: CcSession[] } = {}): LineFace[] {
+  return lines.map((l) => {
+    if (key === "sessions") {
+      const raw = (o.sessions ?? []).find((s) => l.id === `s:${s.host}/${s.sessionId}`);
+      const cc = raw ? (o.live ?? []).find((s) => s.host === raw.host && s.sessionId === raw.sessionId) : undefined;
+      const state: LineState = l.myTurn ? "mine" : raw ? (SESSION_WORD[raw.state] ?? null) : null;
+      const last = (cc?.taskLine ?? cc?.lastMessage ?? cc?.lastPrompt ?? "").replace(/\s+/g, " ").trim();
+      return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), myTurn: l.myTurn };
+    }
+    const { state, rest } = fromSub(l);
+    return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(rest ? { last: rest } : {}), myTurn: l.myTurn };
+  });
+}
+
+export function StateWord({ state }: { state: LineState }) {
+  if (!state) return null;
+  return (
+    <span className={`ws-state ws-state--${state} t-label`} data-state={state}>
+      {state === "running" && <span className="ws-state__pulse" aria-hidden="true" />}
+      {STATE_WORD[state]}
+    </span>
+  );
+}
+
+function BandChapter({ band, faces }: { band: Band; faces: LineFace[] }) {
+  return (
+    <section className={`ws-band ws-band--${band.key}`} id={`ws-band-${band.key}`} data-band={band.key} aria-labelledby={`ws-band-${band.key}-h`}>
+      <div className="ws-band__head">
+        <h2 className="t-title ws-band__title" id={`ws-band-${band.key}-h`}>
+          {band.label}
+        </h2>
+        {!faces.length && <p className="t-caption ws-band__note">{band.note ?? "아직 비어 있어요"}</p>}
+      </div>
+      {faces.length > 0 && (
+        <ul className="ws-band__lines">
+          {faces.map((f) => {
+            const body = (
+              <>
+                <span className="ws-line__top">
+                  <span className="ws-line__title t-body-strong">{f.title}</span>
+                  <StateWord state={f.state} />
+                </span>
+                {f.last && <span className="ws-line__last t-caption">{f.last}</span>}
+              </>
+            );
+            return (
+              <li key={f.id} className={`ws-line${f.myTurn ? " ws-line--mine" : ""}`} data-turn={f.myTurn ? "1" : "0"}>
+                {f.href ? (
+                  <a className="ws-line__in" href={f.href}>
+                    {body}
+                  </a>
+                ) : (
+                  <span className="ws-line__in">{body}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** 띠 이름 줄: 위에 붙어 따라온다. 누르면 그 띠로 뛴다. 내 차례가 있는 띠는 인주 점 */
+function BandIndex({ bands, faces }: { bands: Band[]; faces: Record<string, LineFace[]> }) {
+  const jump = (k: BandKey) => {
+    const el = document.getElementById(`ws-band-${k}`);
+    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  return (
+    <nav className="ws-index" aria-label="띠">
+      {bands.map((b, i) => (
+        <Fragment key={b.key}>
+          {i > 0 && (
+            <span className="ws-index__sep" aria-hidden="true">
+              ·
+            </span>
+          )}
+          <WordLink label={b.label} onClick={() => jump(b.key)} dot={(faces[b.key] ?? []).some((f) => f.myTurn)} />
+        </Fragment>
+      ))}
+    </nav>
+  );
+}
+
+// ── 하는 일 ─────────────────────────────
+
+/** 방에서 하는 일(시험이 가짜 fetch 로 부른다) */
+export interface RoomActions {
+  confirmTag: (goalId: string) => Promise<void>;
+  dismissTag: (goalId: string) => Promise<void>;
+  removeTag: (goalId: string) => Promise<void>;
+  addTag: (goalId: string) => Promise<void>;
+  addRepo: (host: string, path: string) => Promise<void>;
+  removeRepo: (host: string, path: string) => Promise<void>;
+  archive: () => Promise<void>;
+  unarchive: () => Promise<void>;
+}
+
+/** 방 하는 일: API 를 부르고 다시 읽는다(실패는 onError) */
+export function roomActions(room: { id: string; name: string }, o: { reload: () => void; onError: (e: unknown) => void; afterArchive?: () => void }): RoomActions {
+  const run = (f: () => Promise<unknown>, done?: string) => async () => {
+    try {
+      await f();
+      if (done) toast(done, { tone: "success", timeout: 2500 });
+      o.reload();
+    } catch (e) {
+      o.onError(e);
+    }
+  };
+  return {
+    confirmTag: (g) => run(() => projectsApi.confirmTag(room.id, g))(),
+    dismissTag: (g) => run(() => projectsApi.dismissTag(room.id, g))(),
+    removeTag: (g) => run(() => projectsApi.removeGoalTag(room.id, g))(),
+    addTag: (g) => run(() => projectsApi.addGoalTag(room.id, g))(),
+    addRepo: (h, p) => run(() => projectsApi.addRepo(room.id, h, p), "저장소를 붙였어요")(),
+    removeRepo: (h, p) => run(() => projectsApi.removeRepo(room.id, h, p))(),
+    archive: async () => {
+      try {
+        await projectsApi.archive(room.id);
+        toast(`「${room.name}」 보관했어요`, { tone: "success", body: "작업실 맨 아래 보관함에 있어요", timeout: 4000 });
+        o.reload();
+        o.afterArchive?.();
+      } catch (e) {
+        o.onError(e);
+      }
+    },
+    unarchive: () => run(() => projectsApi.unarchive(room.id), "되살렸어요")(),
+  };
+}
+
+// ── 머리 ─────────────────────────────
+
+/** label 목표 태그: 확정은 「↑ 이번 주 · …」, OTTO 권함은 점선 밑줄 「+ … ?」(누르면 확정) + 「아니요」 */
+function TagLine({ tags, act }: { tags: TagView[]; act: RoomActions }) {
+  if (!tags.length) return null;
+  return (
+    <ul className="ws-tags" aria-label="목표 태그">
+      {tags.map((t) => (
+        <li key={t.goalId} className={`ws-tag${t.suggested ? " ws-tag--suggested" : ""}`} data-goal={t.goalId}>
+          {t.suggested ? (
+            <>
+              <WordLink label={`+ ${t.label}?`} suggested ariaLabel={`OTTO 권함 ${t.label} — 붙이기`} onClick={() => void act.confirmTag(t.goalId)} />
+              <WordLink label="아니요" ariaLabel={`${t.label} 권함 버리기`} onClick={() => void act.dismissTag(t.goalId)} />
+            </>
+          ) : (
+            <span className="t-label ws-tag__on">↑ {t.label}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 요약 인용문(왼쪽 2px 먹 세로선). 요약이 없으면 OTTO 한 줄(OTTO 점 + 명조) */
+function Summary({ room, oneLine }: { room: ProjectView; oneLine: OneLine | null }) {
+  const lines = room.summary?.lines.length ? room.summary.lines : oneLine?.summary?.length ? oneLine.summary : null;
+  if (lines)
+    return (
+      <blockquote className="ws-quote">
+        {lines.map((l, i) => (
+          <p key={i} className={`t-lead ws-quote__line${i ? " ws-quote__line--rest" : ""}`}>
+            {l}
+          </p>
+        ))}
+        {room.summary?.at && <footer className="t-caption ws-quote__src">CURRENT.md · {room.summary.at.slice(5, 10).replace("-", ".")}</footer>}
+      </blockquote>
+    );
+  if (oneLine?.oneLine)
+    return (
+      <div className="ws-otto">
+        <span className="ws-otto__dot">
+          <OttoDot size={10} label="OTTO 한 줄" />
+        </span>
+        <p className="t-lead ws-otto__text">{oneLine.oneLine}</p>
+      </div>
+    );
+  return null;
+}
+
+// ── 방 손질(목표·저장소·보관) ─────────────────────────────
+
+function Upkeep({ room, tags, goals, hosts, act }: { room: ProjectView; tags: TagView[]; goals: GoalBrief[] | null; hosts: CcHost[]; act: RoomActions }) {
+  const [open, setOpen] = useState<"goal" | "repo" | null>(null);
+  const [dir, setDir] = useState("");
+  const can = goals ? taggableGoals(goals, room.goalTags) : [];
+  const fixed = tags.filter((t) => !t.suggested);
+  if (room.archivedAt)
+    return (
+      <footer className="ws-upkeep">
+        <WordLinks items={[{ label: "되살리기", onClick: () => void act.unarchive(), seal: true }]} />
+      </footer>
+    );
+  return (
+    <footer className="ws-upkeep">
+      <p className="t-label ws-upkeep__label">방 손질</p>
+      <WordLinks
+        items={[
+          { label: "목표 잇기", onClick: () => setOpen((o) => (o === "goal" ? null : "goal")), ...(open === "goal" ? { current: true } : {}) },
+          { label: `저장소${room.repos.length ? ` ${room.repos.length}` : ""}`, onClick: () => setOpen((o) => (o === "repo" ? null : "repo")), ...(open === "repo" ? { current: true } : {}) },
+          { label: "보관", onClick: () => void act.archive() },
+        ]}
+      />
+      {open === "goal" && (
+        <div className="ws-upkeep__open">
+          {fixed.map((t) => (
+            <p key={t.goalId} className="ws-upkeep__row">
+              <span className="t-body">{t.label}</span>
+              <WordLink label="떼기" ariaLabel={`${t.label} 떼기`} onClick={() => void act.removeTag(t.goalId)} />
+            </p>
+          ))}
+          {can.map((g) => (
+            <p key={g.id} className="ws-upkeep__row ws-upkeep__row--can">
+              <span className="t-body">{g.text}</span>
+              <WordLink label="잇기" ariaLabel={`${g.text} 잇기`} onClick={() => void act.addTag(g.id)} />
+            </p>
+          ))}
+          {!fixed.length && !can.length && <p className="t-caption ws-upkeep__none">이을 목표가 아직 없어요.</p>}
+        </div>
+      )}
+      {open === "repo" && (
+        <div className="ws-upkeep__open">
+          {room.repos.map((r) => (
+            <p key={`${r.host}:${r.path}`} className="ws-upkeep__row">
+              <span className="ws-upkeep__path">{r.path.replace(/^\/(Users|home)\/[^/]+/, "~")}</span>
+              <WordLink label="떼기" ariaLabel={`${r.path} 떼기`} onClick={() => void act.removeRepo(r.host, r.path)} />
+            </p>
+          ))}
+          <Field
+            label="저장소 폴더 붙이기"
+            value={dir}
+            onChange={setDir}
+            onSubmit={(v) => {
+              if (!v.trim()) return;
+              void act.addRepo(hosts[0]?.name ?? "", v.trim());
+              setDir("");
+            }}
+            note={hosts.length ? `${hosts[0]!.name} 의 폴더 · 엔터로 붙여요` : "연결된 맥이 없어요"}
+          />
+        </div>
+      )}
+    </footer>
+  );
+}
+
+// ── 방 ─────────────────────────────
+
+export interface RoomViewProps {
+  room: ProjectView;
+  oneLine: OneLine | null;
+  goals: GoalBrief[] | null;
+  bands: Band[];
+  hosts: CcHost[];
+  act: RoomActions;
+  now?: number;
+  /** 세션 목록(마지막 말) — 없으면 SessionsContext */
+  live?: CcSession[];
+}
+
+/** 프로젝트 방(그리기만) */
+export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, live }: RoomViewProps) {
+  const ctx = useContext(SessionsContext);
+  const tags = tagViews(room.goalTags, goals);
+  const faces: Record<string, LineFace[]> = {};
+  for (const b of bands) faces[b.key] = lineFaces(b.key, b.lines, { sessions: room.sessions, live: live ?? ctx });
+  const turns = bands.reduce((n, b) => n + b.lines.filter((l) => l.myTurn).length, 0);
+  const when = now !== undefined ? agoWord(room.lastAt, now) : "";
+  return (
+    <article className="ws-room" aria-label={`프로젝트 ${room.name}`}>
+      <header className="ws-room__head">
+        {room.archivedAt ? <p className="t-label ws-room__eyebrow">보관함</p> : <TagLine tags={tags} act={act} />}
+        <h1 className="t-display ws-room__name">{room.name}</h1>
+        {(turns > 0 || when) && (
+          <p className="t-caption ws-room__meta">
+            {turns > 0 && <span className="ws-room__turns">내 차례 {turns}</span>}
+            {turns > 0 && when && <span aria-hidden="true"> · </span>}
+            {when && <span>{when} 움직임</span>}
+          </p>
+        )}
+        <Summary room={room} oneLine={oneLine} />
+      </header>
+      {bands.length > 0 && <BandIndex bands={bands} faces={faces} />}
+      <div className="ws-room__bands">
+        {bands.map((b) => (
+          <BandChapter key={b.key} band={b} faces={faces[b.key] ?? []} />
+        ))}
+      </div>
+      <Upkeep room={room} tags={tags} goals={goals} hosts={hosts} act={act} />
+    </article>
+  );
+}
+
+/** 방 띠 자료 읽기(띠마다 따로 — 하나가 실패해도 다른 띠는 보인다) */
+async function loadBands(room: ProjectView, set: (f: (b: Omit<BandInput, "sessions" | "now">) => Omit<BandInput, "sessions" | "now">) => void) {
+  const at = docsSession(room);
+  const one = <K extends "aside" | "notes" | "docs" | "todos">(k: K, p: Promise<NonNullable<BandInput[K]>>) =>
+    p.then(
+      (v) => set((b) => ({ ...b, [k]: v })),
+      () => set((b) => ({ ...b, [k]: null })),
+    );
+  await Promise.all([
+    one("aside", projectsApi.asideChats(room.id).then((r) => r.chats)),
+    one("notes", projectsApi.notes(room.id).then((r) => r.notes)),
+    one("todos", projectsApi.todos(room.id).then((r) => r.todos)),
+    one("docs", at ? projectsApi.docs(at.host, at.sessionId).then((r) => ({ items: r.items, at })) : Promise.resolve({ items: [], at: null })),
+  ]);
+}
+
+/** 프로젝트 방(자료 읽기 + 그리기). signal 이 오르면 다시 읽는다. 읽는 동안은 이름 자리만(글자 로딩 없음) */
+export function ProjectRoom({ id, now, hosts, signal, onReloadList, onError }: { id: string; now: number; hosts: CcHost[]; signal: number; onReloadList: () => void; onError: (e: unknown) => void }) {
+  const [room, setRoom] = useState<ProjectView | null | "missing">(null);
+  const [oneLine, setOneLine] = useState<OneLine | null>(null);
+  const [goals, setGoals] = useState<GoalBrief[] | null>(null);
+  const [extra, setExtra] = useState<Omit<BandInput, "sessions" | "now">>({});
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => {
+    setTick((t) => t + 1);
+    onReloadList();
+  }, [onReloadList]);
+  useEffect(() => {
+    let live = true;
+    projectsApi
+      .room(id)
+      .then((r) => {
+        if (!live) return;
+        setRoom(r);
+        void loadBands(r, (f) => live && setExtra(f));
+        if (!r.summary?.lines.length) void projectsApi.oneLine(r.id).then((o) => live && setOneLine(o), () => {});
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        if (e instanceof Error && /404|not_found|없/.test(e.message)) setRoom("missing");
+        else onError(e);
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, signal, tick, onError]);
+  useEffect(() => {
+    projectsApi.goals().then(
+      (r) => setGoals(r.goals),
+      () => setGoals([]),
+    );
+  }, [signal, tick]);
+  if (room === "missing")
+    return (
+      <div className="ws-room">
+        <EmptyLine big sentence="없는 프로젝트예요." action={<Button onClick={() => (location.hash = WORKSHOP_LIST_HASH)}>작업실로</Button>} />
+      </div>
+    );
+  if (!room) return <div className="ws-room" aria-busy="true" />;
+  const act = roomActions(room, { reload, onError, afterArchive: () => (location.hash = WORKSHOP_LIST_HASH) });
+  return <ProjectRoomView room={room} oneLine={oneLine} goals={goals} bands={roomBands({ sessions: room.sessions, ...extra, now })} hosts={hosts} act={act} now={now} />;
+}

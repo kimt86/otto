@@ -10,6 +10,8 @@ const VIEW_EVENT = "otto:draft-view";
 // 부품 견본 지면(#/design): 시험 모드(127.0.0.1)에서만. 따로 떼어 받아 운영 첫 화면 묶음에는 들어가지 않는다.
 const DesignGallery = lazy(() => import("./design/gallery.tsx").then((m) => ({ default: m.DesignGallery })));
 const isGallery = () => location.hash.startsWith("#/design") && galleryAllowed(location.hostname);
+// 렌즈 견본 지면(#/design/lens/<id> — D2-4): 같은 문(시험 모드에서만). 기록장 틀(records/book)이 서면 함께 지운다.
+const LensPreview = lazy(() => import("./records/lenses/preview.tsx").then((m) => ({ default: m.LensPreview })));
 
 export function Root() {
   const [viewId, setViewId] = useState<string | null>(() => draftViewId(location.hash));
@@ -56,7 +58,7 @@ export function Root() {
   if (gallery)
     return (
       <Suspense fallback={null}>
-        <DesignGallery />
+        {location.hash.startsWith("#/design/lens") ? <LensPreview /> : <DesignGallery />}
       </Suspense>
     );
   return viewId ? <DraftWindow key={viewId} id={viewId} /> : <App />;

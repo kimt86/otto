@@ -1,0 +1,503 @@
+/* 작업실 — docs/design.md §5.4. 클래스 접두 ws-.
+   상자 없음. 종이 위 글자 크기·여백(24/48/72)·1px 괘선. 인주는 「내 차례」와 OTTO 에만. 색·글꼴·지속 시간은 토큰 변수만. */
+
+/* ── 지면 한 장(목록·방 공통) ─────────────────────── */
+.ws-page {
+  width: 100%;
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: var(--s-7) var(--gutter) calc(var(--desk-h, 132px) + env(safe-area-inset-bottom) + var(--s-8));
+}
+/* 깊이 1(방)은 위에 「← 작업실」 줄이 있다 */
+/* 폰 오른쪽 위 상태 점 자리를 비우는 틀 규칙(shell.css)보다 앞선다 — 지면 좌우 여백을 같게(인주 물 바탕이 양쪽으로 같이 번지게) */
+.shell[data-tab] .shell-screen > .ws-page.ws-page.ws-page {
+  padding-right: var(--gutter);
+}
+.ws-page--room {
+  padding-top: var(--s-5);
+}
+.ws-page > * {
+  animation: d-rise var(--m-rise) both;
+}
+
+/* ── 목록 ─────────────────────────────────────────── */
+.ws-list__head {
+  margin-bottom: var(--s-7);
+}
+.ws-list__eyebrow {
+  margin-bottom: var(--s-3);
+}
+.ws-list__title {
+  margin: 0;
+  color: var(--ink);
+}
+
+.ws-group + .ws-group {
+  margin-top: var(--s-7);
+}
+.ws-group__label {
+  padding-bottom: var(--s-3);
+  border-bottom: 2px solid var(--rule-strong);
+}
+.ws-group .ws-group__label--seal {
+  color: var(--seal);
+  border-bottom-color: var(--seal);
+}
+.ws-group__list,
+.ws-band__lines,
+.ws-quiet__list,
+.ws-tags {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-proj {
+  border-bottom: 1px solid var(--rule);
+}
+.ws-proj__in {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-1);
+  padding: var(--s-5) 0;
+  color: inherit;
+  text-decoration: none;
+  transition: opacity var(--m-quick);
+}
+.ws-proj__in:active {
+  opacity: 0.6;
+}
+.ws-proj__name {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--ink);
+  padding-right: 72px;
+}
+.ws-proj__in:hover .ws-proj__name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+.ws-seal-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.ws-proj__line {
+  margin-top: var(--s-1);
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.ws-proj__meta {
+  margin-top: var(--s-2);
+}
+.ws-proj__goal {
+  color: var(--ink-2);
+}
+.ws-proj .ws-proj__turn {
+  position: absolute;
+  top: calc(var(--s-5) + 9px);
+  right: 0;
+  color: var(--seal);
+}
+/* 내 차례 줄: 인주 물 바탕이 왼쪽 여백까지 번진다 */
+.ws-proj--mine .ws-proj__in::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--gutter));
+  z-index: -1;
+  background: var(--seal-wash);
+}
+.ws-proj--mine .ws-proj__in {
+  isolation: isolate;
+}
+.ws-group--mine .ws-proj:last-child {
+  border-bottom-color: transparent;
+}
+
+/* 조용한 것: 이름만, ink-3, 한 줄에 흘린다 */
+.ws-quiet__list {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s-5);
+  padding-top: var(--s-2);
+}
+.ws-quiet__name {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  color: var(--ink-3);
+  text-decoration: none;
+}
+.ws-quiet__name:hover {
+  color: var(--ink);
+}
+.ws-vault__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.ws-list__foot {
+  margin-top: var(--s-8);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+
+/* ── 방 ───────────────────────────────────────────── */
+.ws-room__head {
+  padding-top: var(--s-5);
+}
+.ws-room__eyebrow {
+  min-height: var(--s-5);
+}
+.ws-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-4);
+  min-height: var(--s-5);
+}
+.ws-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.ws-tag__on {
+  color: var(--ink-2);
+}
+.ws-tag--suggested .d-word {
+  min-height: 32px;
+  font-size: 0.8125rem;
+}
+.ws-tag--suggested .d-word + .d-word {
+  color: var(--ink-3);
+}
+.ws-room__name {
+  margin: var(--s-3) 0 0;
+  color: var(--ink);
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.ws-room__meta {
+  margin-top: var(--s-3);
+}
+.ws-room__turns {
+  color: var(--seal);
+  font-weight: 600;
+}
+
+/* 요약 = 인용문(왼쪽 2px 먹 세로선) */
+.ws-quote {
+  margin: var(--s-6) 0 0;
+  padding: var(--s-1) 0 var(--s-1) var(--s-5);
+  border-left: 2px solid var(--ink);
+}
+.ws-quote__line {
+  color: var(--ink);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.ws-quote__line--rest {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+}
+.ws-quote__src {
+  margin-top: var(--s-4);
+}
+.ws-otto {
+  display: flex;
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+}
+.ws-otto__dot {
+  flex: none;
+  padding-top: 11px;
+}
+.ws-otto__text {
+  color: var(--ink);
+}
+
+/* 띠 이름 줄: 위에 붙어 따라온다 */
+.ws-index {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-7) calc(-1 * var(--gutter)) 0;
+  padding: 0 var(--gutter);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.ws-index::-webkit-scrollbar {
+  display: none;
+}
+.ws-index__sep {
+  color: var(--ink-3);
+}
+.ws-index .d-word__text {
+  text-decoration-color: transparent;
+}
+.ws-index .d-word:hover .d-word__text {
+  text-decoration-color: currentColor;
+}
+
+.ws-band {
+  scroll-margin-top: calc(var(--hit) + var(--s-4));
+  margin-top: var(--s-6);
+  border-top: 2px solid var(--rule-strong);
+  padding-top: var(--s-3);
+}
+.ws-band + .ws-band {
+  margin-top: var(--s-7);
+}
+.ws-band__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding-bottom: var(--s-2);
+}
+.ws-band__title {
+  margin: 0;
+}
+.ws-band__note {
+  flex: none;
+}
+/* 빈 띠는 머리 한 줄로 접는다(괘선도 가늘게) */
+.ws-band:has(.ws-band__note) {
+  border-top-width: 1px;
+  border-top-color: var(--rule);
+}
+.ws-band:has(.ws-band__note) + .ws-band,
+.ws-band + .ws-band:has(.ws-band__note) {
+  margin-top: var(--s-6);
+}
+.ws-band:has(.ws-band__note) .ws-band__title {
+  color: var(--ink-3);
+}
+
+.ws-line {
+  position: relative;
+  border-bottom: 1px solid var(--rule);
+}
+.ws-line__in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-1);
+  min-height: var(--row-min);
+  padding: var(--s-4) 0;
+  color: inherit;
+  text-decoration: none;
+  transition: opacity var(--m-quick);
+}
+a.ws-line__in:active {
+  opacity: 0.6;
+}
+.ws-line__top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-4);
+}
+.ws-line__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+a.ws-line__in:hover .ws-line__title {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.ws-line__last {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-line--mine::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--gutter));
+  z-index: -1;
+  background: var(--seal-wash);
+}
+.ws-line--mine {
+  isolation: isolate;
+}
+
+/* 상태 낱말 */
+.ws-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.ws-state.ws-state--mine,
+.ws-state.ws-state--check {
+  color: var(--seal);
+}
+.ws-state.ws-state--done {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.ws-state__pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--ink);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+
+/* 방 손질 */
+.ws-upkeep {
+  margin-top: var(--s-9);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+.ws-upkeep__label {
+  margin-bottom: var(--s-1);
+}
+.ws-upkeep__open {
+  margin-top: var(--s-3);
+  animation: d-rise var(--m-settle) both;
+}
+.ws-upkeep__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: var(--row-min);
+  margin: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.ws-upkeep__row--can .t-body {
+  color: var(--ink-2);
+}
+.ws-upkeep__path {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.ws-upkeep__none {
+  padding: var(--s-3) 0;
+}
+
+/* 새 프로젝트 시트 */
+.ws-form {
+  display: grid;
+  gap: var(--s-5);
+  padding-top: var(--s-3);
+}
+.ws-form__hosts {
+  margin: 0;
+}
+.ws-form__end {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--s-3);
+}
+
+/* ── 시키기 5초 셈(데스크 자리 위 한 장) ──────────── */
+.ws-dsp-layer {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + var(--desk-h, 116px) + var(--s-4));
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.ws-dsp {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  max-width: 560px;
+  min-height: 64px;
+  padding: var(--s-3) var(--s-4) var(--s-3) 18px;
+  background: var(--paper-raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--lift-desk);
+  animation: d-rise var(--m-rise) both;
+}
+.ws-dsp--choose {
+  align-items: flex-start;
+}
+.ws-dsp__dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+.ws-dsp--choose .ws-dsp__dot {
+  margin-top: 2px;
+}
+.ws-dsp__main {
+  flex: 1;
+  min-width: 0;
+}
+.ws-dsp__eyebrow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-dsp__body {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ws-dsp__what {
+  margin: 2px 0 0;
+  color: var(--ink);
+}
+.ws-dsp__sec {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ws-dsp__acts {
+  flex: none;
+  display: inline-flex;
+  gap: var(--s-4);
+}
+.ws-dsp__opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-3);
+  margin: 0;
+  color: var(--ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-page > *,
+  .ws-dsp,
+  .ws-upkeep__open {
+    animation: d-fade var(--m-quick) both;
+  }
+  .ws-state__pulse {
+    animation: none;
+  }
+}

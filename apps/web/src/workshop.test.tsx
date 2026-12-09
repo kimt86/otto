@@ -124,10 +124,10 @@ describe("작업실 칸 화면", () => {
       expect(html).toContain("snav__grp--active");
     }
   });
-  it("작업실 첫 화면(#/workshop/projects)은 프로젝트 목록이 화면 전체(U42b — 세션 목록 아님)", () => {
+  it("작업실 첫 화면(#/workshop/projects)은 작업실 목록 지면(display 「작업실」 — 세션 목록 아님)", () => {
     for (const wide of [true, false]) {
       const html = frame("#/workshop/projects", { wide });
-      expect(html).toContain('aria-label="프로젝트 목록"');
+      expect(html).toContain('<h1 class="t-display ws-list__title">작업실</h1>');
       expect(html).not.toContain("snav__grp--active");
     }
   });

@@ -18,14 +18,14 @@ import { refreshMessage } from "./cc-screen/screen.tsx";
 import { sessionHash, sessionKey, SessionsContext, type HostShells } from "./sessions.tsx";
 import { ShellDock, type Dock } from "./shell-dock.tsx";
 import { useTaskList } from "./tasks-view.tsx";
-import { DispatchHost } from "./projects/dispatch-sheet.tsx";
-import { CreateProjectSheet, useProjectBoard } from "./projects/projects-view.tsx";
+import { DispatchHost } from "./projects/dispatch-countdown.tsx";
+import { CreateProjectSheet, useProjectBoard } from "./projects/workshop-list.tsx";
 import { allProjects, projectHash } from "./projects/room-model.ts";
 import { workshopBare, workshopPane, WorkshopScreen, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
 import { coreHandlers, relayCore } from "./heard/core-events.ts";
 import { dataHandlers, joinHandlers, relayData } from "./live-data.ts";
-import { TodayScreen } from "./today/today-view.tsx";
+import { TodayScreen } from "./today/today.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsSpace } from "./records/space.tsx";
 import {

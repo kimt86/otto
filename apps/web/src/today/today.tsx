@@ -1,0 +1,868 @@
+// 오늘 — 「오늘호」(#/today, docs/design.md §5.1·§6-2·§6-3). 매일 아침 나 한 사람을 위해 발행되는 조용한 잡지의 첫 장.
+// 위 → 아래: 제호(365 눈금) → 리드(아침판·저녁판) → 사다리 줄 → 하루 줄(일정 + 할 일 한 시간축, 지금 선) → 후보 → 작업실 소식.
+// 넓은 본문 단(≥760px)이면 두 단: 왼 「하루」(리드·하루 줄·후보) + 오른 「사다리·작업실」.
+// 저녁 정리 판이면 지면이 종이 → 먹지로 넘어간다(turn). 테마를 손으로 정했으면 색은 두고 label·리드만 바뀐다.
+// 몸(TodayBody)은 상태 없는 부품(시험은 정적 그림), 단추 일은 todayActions(시험은 가짜 API 로 부른다).
+// 자료: today-api.ts(한 장) · todos-api.ts(할 일) · candidates-api.ts(후보). 계산: today-model.ts·todo-model.ts.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { api as coreApi } from "../api.ts";
+import { candidateActions, type CandidateActions } from "../candidates/candidate-box.tsx";
+import { candidatesApi, type Candidate, type CandidatesApi } from "../candidates/candidates-api.ts";
+import { Button, Lead, Masthead, OttoDot, Receipt, SlotLine, WordLinks, MOTION, prefersReducedMotion } from "../design/index.ts";
+import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
+import { INTERVIEW_HASH } from "../plan/plan-model.ts";
+import { fillLine } from "../shell/line-events.ts";
+import { DayLine, emptyDayUi, type DayActions, type DayUi } from "./day-line.tsx";
+import { LadderLine, type ReachNote } from "./ladder-line.tsx";
+import { todayApi, type BriefingKind, type Level, type TodayApi, type TodayStrip, type TodayTodo, type TodayView } from "./today-api.ts";
+import {
+  editionLabel,
+  goalOf,
+  kstDate,
+  leadSentences,
+  mastheadOf,
+  monthStarts,
+  nextDay,
+  planEmpty,
+  reviewLinks,
+  stripSwapTarget,
+  withoutCandidates,
+  withReached,
+  withSuggestions,
+} from "./today-model.ts";
+import { withCreated, withDone, withUpdated, upcomingOf } from "./todo-model.ts";
+import { todosApi, type TodosApi, type TodoSuggestion } from "./todos-api.ts";
+import { WorkshopNews } from "./workshop-news.tsx";
+import "./today.css";
+
+/** 오늘 화면을 다시 받는 간격 */
+export const TODAY_REFRESH_MS = 60_000;
+/** 지금 선을 옮기는 간격 */
+const TICK_MS = 30_000;
+
+// ── 화면 상태 ─────────────────────────────
+
+export interface TodayUi {
+  day: DayUi;
+  /** 펼친 사다리 층 */
+  level: Level | null;
+  /** 닿음 한 줄 */
+  reach: ReachNote | null;
+  /** 후보 펼침·받은 후보(받는 중 null)·누르는 중 */
+  candOpen: boolean;
+  cands: Candidate[] | null;
+  candBusy: number | null;
+  quietOpen: boolean;
+  /** 「내일부터」 펼침·받은 목록 */
+  upOpen: boolean;
+  upcoming: { id: number; title: string; dueDate: string | null; dueTime: string | null }[] | null;
+  upcomingCount: number | null;
+  /** 떠 있는 영수증 */
+  receipt: { key: number; what: string; where?: string; undo?: () => void; fail?: boolean } | null;
+}
+
+export const emptyUi = (): TodayUi => ({
+  day: emptyDayUi(),
+  level: null,
+  reach: null,
+  candOpen: false,
+  cands: null,
+  candBusy: null,
+  quietOpen: false,
+  upOpen: false,
+  upcoming: null,
+  upcomingCount: null,
+  receipt: null,
+});
+
+// ── 단추 일(시험이 가짜 API 로 부른다) ─────────────────────────────
+
+export interface TodayActions extends DayActions {
+  accept(key: string): Promise<void>;
+  acceptAll(): Promise<void>;
+  bulk(ids: number[], action: "accept" | "drop"): Promise<void>;
+  swap(): void;
+  level(l: Level): void;
+  quiet(): void;
+  cands(): void;
+  upcoming(): void;
+  cand: CandidateActions;
+  closeReceipt(): void;
+  reload(): void;
+}
+
+type ViewFn = (f: (v: TodayView) => TodayView) => void;
+type UiFn = (f: (u: TodayUi) => TodayUi) => void;
+
+export interface TodayDeps {
+  today: Pick<TodayApi, "acceptSuggestion" | "bulkCandidates">;
+  todos: Pick<TodosApi, "create" | "update" | "done" | "reopen" | "link" | "suggest" | "open">;
+  candidates: Pick<CandidatesApi, "pending" | "accept" | "drop">;
+}
+
+export const defaultDeps: TodayDeps = { today: todayApi, todos: todosApi, candidates: candidatesApi };
+
+export function todayActions(
+  d: TodayDeps,
+  o: {
+    view: ViewFn;
+    ui: UiFn;
+    /** 지금 받아 둔 한 장(없으면 null) */
+    get: () => TodayView | null;
+    reload: () => void;
+    swap?: (k: BriefingKind | null) => void;
+    onError: (e: unknown) => void;
+    /** 끝낸 할 일이 목표에 닿으면 — 인주 점이 그 층으로 land(화면만) */
+    land?: (todoId: number, level: Level) => Promise<void> | void;
+  },
+): TodayActions {
+  let rk = 0;
+  const day = (f: (x: DayUi) => DayUi) => o.ui((u) => ({ ...u, day: f(u.day) }));
+  const receipt = (r: Omit<NonNullable<TodayUi["receipt"]>, "key">) => o.ui((u) => ({ ...u, receipt: { key: ++rk, ...r } }));
+  const fail = (e: unknown) => o.onError(e);
+  const date = () => o.get()?.date ?? kstDate();
+
+  const self: TodayActions = {
+    async accept(key) {
+      const s = o.get()?.strip;
+      if (!s) return;
+      try {
+        const r = await d.today.acceptSuggestion(s.id, key);
+        o.view((v) => withSuggestions(v, r.briefing.suggestions));
+        day((x) => ({ ...x, fresh: [...x.fresh, r.todo.id] }));
+        receipt({ what: r.todo.title, where: "오늘 할 일에 넣었어요" });
+        o.reload();
+      } catch (e) {
+        fail(e);
+      }
+    },
+    async acceptAll() {
+      const s = o.get()?.strip;
+      if (!s) return;
+      for (const x of s.suggestions) if (!x.todoId) await self.accept(x.key);
+    },
+    async bulk(ids, action) {
+      if (!ids.length) return;
+      try {
+        const r = await d.today.bulkCandidates(ids, action);
+        o.view((v) => withoutCandidates(v, r.results.filter((x) => x.ok).map((x) => x.id), r.pending));
+        receipt({ what: `후보 ${ids.length}`, where: action === "accept" ? "넣었어요" : "버렸어요" });
+        o.reload();
+      } catch (e) {
+        fail(e);
+      }
+    },
+    swap() {
+      const s = o.get()?.strip;
+      if (s) o.swap?.(stripSwapTarget(s));
+    },
+    level(l) {
+      o.ui((u) => ({ ...u, level: u.level === l ? null : l }));
+    },
+    quiet() {
+      o.ui((u) => ({ ...u, quietOpen: !u.quietOpen }));
+    },
+    cands() {
+      let opening = false;
+      o.ui((u) => {
+        opening = !u.candOpen;
+        return { ...u, candOpen: !u.candOpen };
+      });
+      if (opening)
+        d.candidates
+          .pending()
+          .then((r) => {
+            o.ui((u) => ({ ...u, cands: r.candidates }));
+            o.view((v) => (v.ladder ? { ...v, ladder: { ...v.ladder, candidates: r.pending } } : v));
+          })
+          .catch(fail);
+    },
+    upcoming() {
+      o.ui((u) => ({ ...u, upOpen: !u.upOpen }));
+    },
+    cand: candidateActions(d.candidates, {
+      onDecided: (c, todo) => {
+        o.ui((u) => ({ ...u, cands: (u.cands ?? []).filter((x) => x.id !== c.id) }));
+        o.view((v) => withoutCandidates(v, [c.id], Math.max(0, (v.ladder?.candidates ?? 1) - 1)));
+        receipt({ what: c.text, where: todo ? "오늘 할 일에 넣었어요" : "버렸어요" });
+        if (todo) {
+          day((x) => ({ ...x, fresh: [...x.fresh, todo.id] }));
+          o.reload();
+        }
+      },
+      onError: fail,
+      busy: (id) => o.ui((u) => ({ ...u, candBusy: id })),
+    }),
+    closeReceipt() {
+      o.ui((u) => ({ ...u, receipt: null }));
+    },
+    reload: () => o.reload(),
+
+    // ── 하루 줄 ──
+    async done(t: TodayTodo) {
+      let skip = false;
+      day((x) => {
+        skip = x.busy === t.id || !!x.done[t.id];
+        return skip ? x : { ...x, busy: t.id, done: { ...x.done, [t.id]: t }, open: x.open === t.id ? null : x.open };
+      });
+      if (skip) return;
+      const before = o.get();
+      const hit = before?.ladder ? goalOf(before.ladder.levels, t.goalId) : null;
+      try {
+        const r = await d.todos.done(t.id);
+        o.view((v) => withDone(v, t.id, r.next));
+        if (hit) {
+          // 인주 점이 사다리 층으로 날아가 앉은 뒤 숫자가 굴러 오른다
+          const old = hit.goal.progress;
+          o.ui((u) => ({ ...u, reach: { key: t.id, level: hit.level.level, goalText: hit.goal.text, progress: old } }));
+          await o.land?.(t.id, hit.level.level);
+          o.view((v) => withReached(v, t.goalId));
+          const now = o.get();
+          const after = now?.ladder ? goalOf(now.ladder.levels, t.goalId) : null;
+          o.ui((u) => (u.reach?.key === t.id ? { ...u, reach: { ...u.reach, progress: after?.goal.progress ?? old } } : u));
+        }
+        receipt({ what: t.title, where: hit ? `끝냄 · ↑ ${hit.goal.text}` : "끝냄", undo: () => void self.undo(t.id) });
+        o.reload();
+      } catch (e) {
+        day((x) => {
+          const { [t.id]: _gone, ...rest } = x.done;
+          return { ...x, done: rest };
+        });
+        fail(e);
+      } finally {
+        day((x) => ({ ...x, busy: x.busy === t.id ? null : x.busy }));
+      }
+    },
+    async undo(id) {
+      try {
+        const r = await d.todos.reopen(id);
+        o.view((v) => withUpdated(v, r.todo));
+        day((x) => {
+          const { [id]: _gone, ...rest } = x.done;
+          return { ...x, done: rest };
+        });
+        o.ui((u) => ({ ...u, receipt: null, reach: u.reach?.key === id ? null : u.reach }));
+        o.reload();
+      } catch (e) {
+        fail(e);
+      }
+    },
+    async tomorrow(t) {
+      const to = nextDay(date());
+      try {
+        const r = await d.todos.update(t.id, { dueDate: to });
+        o.view((v) => withUpdated(v, r.todo));
+        day((x) => ({ ...x, open: null, dating: null }));
+        receipt({
+          what: t.title,
+          where: "내일로 옮겼어요",
+          undo: () =>
+            void d.todos
+              .update(t.id, { dueDate: t.dueDate })
+              .then((b) => {
+                o.view((v) => withUpdated(v, b.todo));
+                self.closeReceipt();
+                o.reload();
+              })
+              .catch(fail),
+        });
+        o.reload();
+      } catch (e) {
+        fail(e);
+      }
+    },
+    async setDate(t, to) {
+      try {
+        const r = await d.todos.update(t.id, { dueDate: to });
+        o.view((v) => withUpdated(v, r.todo));
+        day((x) => ({ ...x, dating: null, open: r.todo.dueDate && r.todo.dueDate > date() ? null : x.open }));
+        receipt({ what: t.title, where: `${Number(to.slice(5, 7))}월 ${Number(to.slice(8, 10))}일로 옮겼어요` });
+        o.reload();
+      } catch (e) {
+        fail(e);
+      }
+    },
+    open(id) {
+      day((x) => ({ ...x, open: id, dating: null, reach: null }));
+    },
+    dating(id) {
+      day((x) => ({ ...x, dating: id }));
+    },
+    reach(t) {
+      let closing = false;
+      day((x) => {
+        closing = x.reach?.id === t.id;
+        return { ...x, reach: closing ? null : { id: t.id, items: t.goalId ? [] : null } };
+      });
+      if (closing || t.goalId) return;
+      d.todos
+        .suggest(t.id)
+        .then((r) => day((x) => (x.reach?.id === t.id ? { ...x, reach: { id: t.id, items: r.goals.slice(0, 1) } } : x)))
+        .catch(() => day((x) => (x.reach?.id === t.id ? { ...x, reach: { id: t.id, items: [] } } : x)));
+    },
+    async link(t, s: TodoSuggestion) {
+      try {
+        const r = await d.todos.link(t.id, s.kind === "goal" ? { goalId: s.id } : { projectId: s.id });
+        o.view((v) => withUpdated(v, r.todo));
+        day((x) => ({ ...x, reach: { id: t.id, items: [] } }));
+        receipt({ what: t.title, where: `↑ ${s.text}에 묶었어요` });
+        o.reload();
+      } catch (e) {
+        fail(e);
+      }
+    },
+    adding(on) {
+      day((x) => ({ ...x, adding: on }));
+    },
+    allAnytime() {
+      day((x) => ({ ...x, allAnytime: true }));
+    },
+    async add(raw) {
+      const title = raw.replace(/\s+/g, " ").trim().slice(0, 300);
+      if (!title) return false;
+      day((x) => ({ ...x, busy: "add" }));
+      try {
+        const r = await d.todos.create(title);
+        o.view((v) => withCreated(v, r.todo));
+        day((x) => ({ ...x, fresh: [...x.fresh, r.todo.id] }));
+        o.reload();
+        return true;
+      } catch (e) {
+        fail(e);
+        return false;
+      } finally {
+        day((x) => ({ ...x, busy: null }));
+      }
+    },
+  };
+  return self;
+}
+
+// ── 그리기 ─────────────────────────────
+
+/** 365 눈금: 지난 날 먹 · 오늘 인주 점 · 남은 날 괘선. 달 첫날마다 가는 마디 */
+export function YearRule({ date }: { date: string }) {
+  const m = mastheadOf(date);
+  const past = ((m.dayOfYear - 0.5) / m.daysInYear) * 100;
+  return (
+    <div className="today-year" role="img" aria-label={`${m.year}년 ${m.daysInYear}일 중 ${m.dayOfYear}번째 날`} style={{ "--past": `${past}%` } as CSSProperties}>
+      <span className="today-year__rest" />
+      <span className="today-year__past" />
+      {monthStarts(m.year).map((d, i) => (
+        <i key={i} className={`today-year__month${d < m.dayOfYear ? " is-past" : ""}`} style={{ left: `${(d / m.daysInYear) * 100}%` }} />
+      ))}
+      <span className="today-year__today" />
+      <span className="today-year__left t-caption">{m.daysInYear - m.dayOfYear}일 남음</span>
+    </div>
+  );
+}
+
+function MorningLead({ s, time, act }: { s: TodayStrip; time: string | null; act: TodayActions }) {
+  const lines = leadSentences(s.body);
+  const open = s.suggestions.filter((x) => !x.todoId);
+  return (
+    <section className="today-lead" data-part="lead" data-edition="morning">
+      <button type="button" className="today-lead__edition t-label" onClick={act.swap} aria-label="저녁판 미리 보기">
+        {editionLabel("morning", time)}
+        <span className="today-lead__peek">저녁판 미리 보기</span>
+      </button>
+      {lines.length > 0 && <Lead>{[lines[0], lines.slice(1).join(" ")]}</Lead>}
+      {open.length > 0 && (
+        <div className="today-lead__suggest" data-group="suggest">
+          <ul className="today-lead__offers">
+            {open.slice(0, 3).map((x) => (
+              <li key={x.key}>
+                <button type="button" className="today-offer" data-suggest={x.key} onClick={() => void act.accept(x.key)}>
+                  <span className="today-offer__ring" aria-hidden="true" />
+                  <span className="t-body">{x.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <WordLinks
+            items={[{ label: open.length > 1 ? `이 ${open.length === 2 ? "둘" : "셋"}을 오늘 할 일로` : "오늘 할 일로", seal: true, onClick: () => void act.acceptAll() }]}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function EveningLead({ s, view, time, act }: { s: TodayStrip; view: TodayView; time: string | null; act: TodayActions }) {
+  const lines = leadSentences(s.body);
+  const reviews = reviewLinks(s, view.ladder?.levels ?? []);
+  const ids = s.candidates.items.map((c) => c.id);
+  return (
+    <section className="today-lead" data-part="lead" data-edition="evening">
+      <button type="button" className="today-lead__edition t-label" onClick={act.swap} aria-label="아침판으로">
+        {editionLabel("evening", time)}
+        <span className="today-lead__peek">아침판</span>
+      </button>
+      {lines.length > 0 && <Lead>{[lines[0], lines.slice(1).join(" ")]}</Lead>}
+      {(s.reached.length > 0 || s.notReached.length > 0) && (
+        <div className="today-lead__groups">
+          {s.reached.length > 0 && (
+            <div className="today-lead__group" data-group="reached">
+              <p className="t-label">목표에 닿은 일</p>
+              <ul>
+                {s.reached.map((d) => (
+                  <li key={d.id} className="t-body">
+                    {d.title}
+                    {d.goalText && <span className="t-caption"> · ↑ {d.goalText}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {s.notReached.length > 0 && (
+            <div className="today-lead__group" data-group="not-reached">
+              <p className="t-label">안 닿은 일</p>
+              <ul>
+                {s.notReached.map((d) => (
+                  <li key={d.id} className="t-body today-lead__quiet">
+                    {d.title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+      {s.gaps.length > 0 && (
+        <div className="today-lead__gaps" data-group="gaps">
+          {s.gaps.map((g) => (
+            <SlotLine key={g.app} label={g.label} onFill={fillLine} />
+          ))}
+        </div>
+      )}
+      {s.candidates.count > 0 && (
+        <p className="today-lead__left" data-group="candidates">
+          <span className="t-ui">남은 후보 {s.candidates.count}</span>
+          <WordLinks
+            items={[
+              { label: "모두 넣기", onClick: () => void act.bulk(ids, "accept") },
+              { label: "모두 버리기", onClick: () => void act.bulk(ids, "drop") },
+            ]}
+          />
+        </p>
+      )}
+      {reviews.length > 0 && <WordLinks className="today-lead__review" items={reviews.map((r) => ({ label: r.level === "week" ? "이번 주 돌아보기 시작" : "이번 달 돌아보기 시작", href: r.href, seal: true }))} />}
+    </section>
+  );
+}
+
+function PlanEmptyLead() {
+  return (
+    <section className="today-lead today-lead--empty" data-part="lead" data-edition="interview">
+      <Lead>{["아직 계획이 없어요.", "10분만 이야기하면 올해 초안을 만들어 드릴게요."]}</Lead>
+      <div className="today-lead__cta">
+        <a className="d-button" href={INTERVIEW_HASH} data-interview>
+          <span>인터뷰 시작</span>
+        </a>
+      </div>
+    </section>
+  );
+}
+
+function Candidates({ n, ui, act }: { n: number; ui: TodayUi; act: TodayActions }) {
+  if (n <= 0) return null;
+  const hm = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 16);
+  return (
+    <section className="today-cands" data-part="candidates">
+      <button type="button" className="today-cands__head" aria-expanded={ui.candOpen} onClick={act.cands}>
+        <span className="t-ui">대화에서 나온 후보</span>
+        <span className="today-cands__n">{n}</span>
+      </button>
+      {ui.candOpen && ui.cands && (
+        <ul className="today-cands__list">
+          {ui.cands.map((c) => (
+            <li key={c.id} className="today-cand" data-candidate={c.id}>
+              <p className="t-body today-cand__text">{c.text}</p>
+              <p className="t-caption today-cand__from">
+                {c.talk ? `${hm(c.talk.startedAt)} ${c.talk.title ?? "대화"}에서` : "손으로 넣은 후보"}
+                {c.dueDate ? ` · ${Number(c.dueDate.slice(5, 7))}.${Number(c.dueDate.slice(8, 10))}${c.dueTime ? ` ${c.dueTime}` : ""}` : ""}
+              </p>
+              <WordLinks
+                items={[
+                  { label: "넣기", seal: true, onClick: () => void act.cand.accept(c.id), disabled: ui.candBusy === c.id },
+                  { label: "버리기", onClick: () => void act.cand.drop(c.id), disabled: ui.candBusy === c.id },
+                ]}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function BottomLinks({ view, ui, act }: { view: TodayView; ui: TodayUi; act: TodayActions }) {
+  const late = view.ladder?.todos.filter((t) => t.overdue).length ?? 0;
+  const up = ui.upcomingCount ?? 0;
+  if (!late && !up) return null;
+  const items = [
+    ...(up ? [{ label: `내일부터 ${up}`, onClick: act.upcoming, ...(ui.upOpen ? { current: true } : {}) }] : []),
+    ...(late
+      ? [
+          {
+            label: `밀린 것 ${late}`,
+            onClick: () => {
+              if (typeof document === "undefined") return;
+              document.querySelector(".today-todo.is-late")?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+            },
+          },
+        ]
+      : []),
+  ];
+  return (
+    <div className="today-later">
+      <WordLinks items={items} />
+      {ui.upOpen && ui.upcoming && (
+        <ul className="today-later__list">
+          {ui.upcoming.slice(0, 12).map((t) => (
+            <li key={t.id}>
+              <span className="today-time">{t.dueDate ? `${Number(t.dueDate.slice(5, 7))}.${Number(t.dueDate.slice(8, 10))}` : ""}</span>
+              <span className="t-body">{t.title}</span>
+              {t.dueTime && <span className="t-caption"> · {t.dueTime.slice(0, 5)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** 저녁판 turn 을 지면 색까지 넘기나: 테마를 손으로 정하지 않았을 때만(§6-2) */
+export const evenColors = (pinned: boolean, kind: BriefingKind | undefined) => !pinned && kind === "evening";
+
+export function TodayBody({
+  view,
+  ui = emptyUi(),
+  act,
+  nowMs,
+  rhythm = null,
+  pinnedTheme = false,
+  turning = false,
+}: {
+  view: TodayView;
+  ui?: TodayUi;
+  act: TodayActions;
+  nowMs: number;
+  /** 오늘 판 시각 { morning, evening } */
+  rhythm?: { morning: string; evening: string } | null;
+  pinnedTheme?: boolean;
+  /** 판이 막 바뀜(turn 을 그린다) */
+  turning?: boolean;
+}) {
+  const m = mastheadOf(view.date);
+  const levels = view.ladder?.levels ?? [];
+  const todos = view.ladder?.todos ?? [];
+  const events = view.events ?? [];
+  const projects = view.board?.projects.length ?? 0;
+  const noPlan = planEmpty(view);
+  const blank = noPlan && !todos.length && !events.length && !projects && !Object.keys(ui.day.done).length && !(view.ladder?.candidates ?? 0);
+  const kind = view.strip?.kind;
+  const evening = kind === "evening";
+  const dark = evenColors(pinnedTheme, kind);
+
+  const lead = noPlan ? (
+    <PlanEmptyLead />
+  ) : view.strip ? (
+    evening ? (
+      <EveningLead s={view.strip} view={view} time={rhythm?.evening ?? null} act={act} />
+    ) : (
+      <MorningLead s={view.strip} time={rhythm?.morning ?? null} act={act} />
+    )
+  ) : view.errors.strip ? (
+    <section className="today-lead" data-part="lead">
+      <p className="t-caption">브리핑을 아직 못 읽었어요</p>
+    </section>
+  ) : null;
+
+  return (
+    <div className={`today${dark ? " today--evening d-dark" : ""}${turning ? " today--turning" : ""}`} data-edition={kind ?? "none"}>
+      <main className="d-page today__page" aria-label={`오늘 ${m.label}`}>
+        <div data-part="masthead" className="today-masthead">
+          <Masthead eyebrow={m.eyebrow} title={m.numeral} titleLabel={m.label} below={<YearRule date={view.date} />} />
+        </div>
+        {blank ? (
+          lead
+        ) : (
+          <div className="today__cols">
+            <div className="today__col today__col--day">
+              {lead}
+              <DayLine
+                events={events}
+                todos={todos}
+                levels={levels}
+                nowMs={nowMs}
+                ui={ui.day}
+                act={act}
+                error={view.events === null ? (view.errors.events ?? "") || "못 읽음" : undefined}
+                onRetry={act.reload}
+                after={<BottomLinks view={view} ui={ui} act={act} />}
+              />
+              <Candidates n={view.ladder?.candidates ?? 0} ui={ui} act={act} />
+            </div>
+            <div className="today__col today__col--side">
+              <LadderLine levels={levels} date={view.date} open={ui.level} onToggle={act.level} reach={ui.reach} />
+              {view.board ? (
+                <WorkshopNews board={view.board} quietOpen={ui.quietOpen} onQuiet={act.quiet} />
+              ) : view.errors.board ? (
+                <p className="t-caption today-ws__error" data-part="workshop">
+                  작업실 소식을 아직 못 읽었어요
+                </p>
+              ) : null}
+            </div>
+          </div>
+        )}
+        {ui.receipt && (
+          <div className="today-receipt">
+            <Receipt
+              key={ui.receipt.key}
+              floating
+              what={ui.receipt.what}
+              {...(ui.receipt.where ? { where: ui.receipt.where } : {})}
+              {...(ui.receipt.fail ? { fail: true } : {})}
+              {...(ui.receipt.undo ? { onUndo: ui.receipt.undo } : {})}
+              onExpire={act.closeReceipt}
+            />
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+/** 받기 전: 제호와 괘선만 먼저(글자 로딩 없음 — §2.4) */
+export function TodaySkeleton({ nowMs }: { nowMs: number }) {
+  const date = kstDate(nowMs);
+  const m = mastheadOf(date);
+  return (
+    <div className="today">
+      <main className="d-page today__page" aria-label={`오늘 ${m.label}`} aria-busy="true">
+        <div data-part="masthead" className="today-masthead">
+          <Masthead eyebrow={m.eyebrow} title={m.numeral} titleLabel={m.label} below={<YearRule date={date} />} />
+        </div>
+        <div className="today-skeleton" aria-hidden="true">
+          <OttoDot state="thinking" size={10} label="" />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// ── 받기 ─────────────────────────────
+
+/** 오늘 한 장 받기 + 판 바꾸기(F2-5). 고른 판(null 이면 저절로)을 들고 있다가 받을 때마다 넘긴다. 늦게 온 옛 응답은 seq 로 버린다 */
+export function todayLoader(api: Pick<TodayApi, "today">, o: { seq: { current: number }; onView: (v: TodayView) => void; onError: (e: unknown) => void }) {
+  let pick: BriefingKind | null = null;
+  const reload = (): Promise<void> => {
+    const n = ++o.seq.current;
+    return api
+      .today(pick ?? undefined)
+      .then((v) => {
+        if (n !== o.seq.current) return;
+        o.onView(v);
+      })
+      .catch(o.onError);
+  };
+  return {
+    reload,
+    swap(k: BriefingKind | null) {
+      pick = k;
+      void reload();
+    },
+  };
+}
+
+/** 열린 오늘 화면이 core 변경 이벤트(할 일·목표·기록·후보·「오토야」)와 돌아오기에 다시 읽기. 누르는 중이면 끝난 뒤로 미룬다 */
+export function todayLive(o: { reload: () => unknown; busy: () => boolean } & Pick<LiveOptions, "target" | "visibility" | "setTimer" | "clearTimer" | "wait">): LiveRefresh {
+  const { reload, busy, ...rest } = o;
+  return liveRefresh({ ...rest, types: TODAY_LIVE, busy, run: reload });
+}
+
+/** 지난번 받은 한 장(다시 열면 이것을 먼저 그린다) */
+let lastToday: TodayView | null = null;
+export const rememberToday = (v: TodayView | null) => void (lastToday = v);
+
+/** 판 시각(리듬 설정) — 한 번 받아 둔다 */
+let rhythmCache: { weekday: { briefing: string; wrap: string }; weekend: { briefing: string; wrap: string } } | null = null;
+
+/** 인주 점 하나가 할 일 고리에서 사다리 층 낱말로 날아가 앉는다(§6-3). 움직임 줄이기면 건너뛴다 */
+export function landDot(todoId: number, level: Level): Promise<void> {
+  if (typeof document === "undefined" || prefersReducedMotion()) return Promise.resolve();
+  const from = document.querySelector(`[data-todo="${todoId}"] .today-ring`);
+  const to = document.querySelector(`[data-ladder="${level}"] .today-ladder__num`);
+  if (!from || !to) return Promise.resolve();
+  const a = from.getBoundingClientRect();
+  const b = to.getBoundingClientRect();
+  const dot = document.createElement("span");
+  dot.className = "today-flying";
+  const x0 = a.left + a.width / 2;
+  const y0 = a.top + a.height / 2;
+  const x1 = b.left + b.width / 2;
+  const y1 = b.top + b.height / 2;
+  dot.style.left = `${x0}px`;
+  dot.style.top = `${y0}px`;
+  document.body.appendChild(dot);
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  // 위로 휘는 길(가운데에서 살짝 떠오름)
+  const lift = Math.min(80, Math.abs(dy) * 0.25 + 24);
+  const anim = dot.animate(
+    [
+      { transform: "translate(-50%,-50%) scale(1)", opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx * 0.5}px), calc(-50% + ${dy * 0.5 - lift}px)) scale(1.25)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.6)`, opacity: 0.9 },
+    ],
+    { duration: MOTION.land.ms, easing: MOTION.land.ease, fill: "forwards" },
+  );
+  return new Promise((done) => {
+    anim.onfinish = () => {
+      dot.remove();
+      const target = to.closest<HTMLElement>(".today-ladder__word");
+      target?.classList.remove("is-landed");
+      void target?.offsetWidth;
+      target?.classList.add("is-landed");
+      done();
+    };
+  });
+}
+
+export function TodayScreen({ onError = () => {}, api = todayApi, deps = defaultDeps }: { onError?: (e: unknown) => void; api?: TodayApi; deps?: TodayDeps }) {
+  const [view, setView] = useState<TodayView | null>(lastToday);
+  const [ui, setUi] = useState<TodayUi>(emptyUi);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [rhythm, setRhythm] = useState(rhythmCache);
+  const seq = useRef(0);
+  const err = useRef(onError);
+  err.current = onError;
+  const onErr = useCallback((e: unknown) => err.current(e), []);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
+
+  const loader = useMemo(
+    () =>
+      todayLoader(api, {
+        seq,
+        onView: (v) => {
+          rememberToday(v);
+          setView(v);
+        },
+        onError: onErr,
+      }),
+    [api, onErr],
+  );
+  const reload = loader.reload;
+
+  useEffect(() => {
+    void reload();
+    const t = setInterval(() => void reload(), TODAY_REFRESH_MS);
+    const tick = setInterval(() => setNowMs(Date.now()), TICK_MS);
+    return () => {
+      clearInterval(t);
+      clearInterval(tick);
+    };
+  }, [reload]);
+
+  useEffect(() => {
+    if (rhythmCache) return;
+    coreApi
+      .rhythm()
+      .then((r) => {
+        rhythmCache = { weekday: r.settings.weekday, weekend: r.settings.weekend };
+        setRhythm(rhythmCache);
+      })
+      .catch(() => {});
+  }, []);
+
+  // 「내일부터 N」: 열린 할 일 중 마감이 오늘 다음인 것
+  const date = view?.date;
+  useEffect(() => {
+    if (!date) return;
+    deps.todos
+      .open()
+      .then((r) => {
+        const up = upcomingOf(r.todos, date);
+        setUi((u) => ({ ...u, upcoming: up, upcomingCount: up.length }));
+      })
+      .catch(() => {});
+  }, [date, deps, view?.ladder?.todos.length]);
+
+  const act = useMemo(
+    () =>
+      todayActions(deps, {
+        view: (f) =>
+          setView((v) => {
+            const next = v ? f(v) : v;
+            rememberToday(next);
+            viewRef.current = next;
+            return next;
+          }),
+        ui: setUi,
+        get: () => viewRef.current,
+        reload: () => void reload(),
+        swap: loader.swap,
+        onError: onErr,
+        land: landDot,
+      }),
+    [deps, reload, loader, onErr],
+  );
+
+  useEffect(() => {
+    const r = todayLive({ reload, busy: () => uiRef.current.day.busy !== null || uiRef.current.candBusy !== null });
+    return () => r.stop();
+  }, [reload]);
+
+  // 방금 넣은 줄의 인주 물은 4초 뒤 걷는다
+  useEffect(() => {
+    if (!ui.day.fresh.length) return;
+    const t = setTimeout(() => setUi((u) => ({ ...u, day: { ...u.day, fresh: [] } })), 5000);
+    return () => clearTimeout(t);
+  }, [ui.day.fresh]);
+  // 닿음 한 줄은 6초 머문다
+  useEffect(() => {
+    if (!ui.reach) return;
+    const k = ui.reach.key;
+    const t = setTimeout(() => setUi((u) => (u.reach?.key === k ? { ...u, reach: null } : u)), 6000);
+    return () => clearTimeout(t);
+  }, [ui.reach?.key]);
+
+  // 열면 지금 선이 화면 위 1/3 에 오게(처음 한 번)
+  const scrolled = useRef(false);
+  useLayoutEffect(() => {
+    if (!view || scrolled.current || typeof document === "undefined") return;
+    const line = document.querySelector<HTMLElement>(".today-now");
+    if (!line) return;
+    scrolled.current = true;
+    const box = line.closest<HTMLElement>(".shell-main") ?? (document.scrollingElement as HTMLElement | null);
+    if (!box) return;
+    const top = line.getBoundingClientRect().top - (box === document.scrollingElement ? 0 : box.getBoundingClientRect().top);
+    const want = top - box.clientHeight / 3;
+    if (want > 0) box.scrollTop += want;
+  }, [view]);
+
+  // 저녁판으로 넘어가는 순간(열려 있는 동안)만 turn 을 그린다
+  const kind = view?.strip?.kind;
+  const prevKind = useRef(kind);
+  const [turning, setTurning] = useState(false);
+  useEffect(() => {
+    if (prevKind.current && kind && prevKind.current !== kind && !prefersReducedMotion()) {
+      setTurning(true);
+      const t = setTimeout(() => setTurning(false), MOTION.turn.ms + 50);
+      prevKind.current = kind;
+      return () => clearTimeout(t);
+    }
+    prevKind.current = kind;
+  }, [kind]);
+
+  if (!view) return <TodaySkeleton nowMs={nowMs} />;
+  const wd = mastheadOf(view.date).weekday;
+  const weekend = wd === "토요일" || wd === "일요일";
+  const r = rhythm ? (weekend ? rhythm.weekend : rhythm.weekday) : null;
+  const pinned = typeof document !== "undefined" && document.documentElement.hasAttribute("data-theme");
+  return <TodayBody view={view} ui={ui} act={act} nowMs={nowMs} rhythm={r ? { morning: r.briefing, evening: r.wrap } : null} pinnedTheme={pinned} turning={turning} />;
+}

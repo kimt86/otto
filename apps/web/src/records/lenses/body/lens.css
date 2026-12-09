@@ -1,0 +1,119 @@
+/* 몸 렌즈(D2-4) — docs/design.md §5.3. 큰 숫자 「3/4」 · 요일 점 줄 · 가는 선 · 괘선 표. 접두 body- */
+
+.body-head__goal {
+  color: var(--ink-2);
+}
+.body-head__week {
+  margin-top: var(--s-5);
+}
+.body-head__charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-7);
+  margin-top: var(--s-7);
+}
+@media (min-width: 560px) {
+  .body-head__charts {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s-6);
+  }
+}
+.body-chart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.body-chart__cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  color: var(--ink-3);
+}
+.body-chart__n {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.body-chart__u {
+  margin-left: 2px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+.body-chart__foot {
+  margin: 0;
+}
+
+.body-lifts tbody tr {
+  animation: body-rise var(--m-rise) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 30ms);
+}
+.body-lifts td:first-child {
+  white-space: nowrap;
+}
+.body-lifts__date {
+  margin-left: var(--s-1);
+}
+.body-lifts__reps {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+.lens-table .body-lifts__delta {
+  width: 64px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+.lens-table .body-lifts__delta.t-pine {
+  color: var(--pine);
+}
+
+/* 웨이트 세트 표(펼친 줄) */
+.body-sets {
+  margin-top: var(--s-1);
+}
+.body-sets__no {
+  width: 28px;
+}
+.body-sets th:nth-child(3),
+.body-sets th:nth-child(4) {
+  width: 48px;
+}
+.body-sets__drop {
+  width: 40px;
+  text-align: right;
+}
+.body-sets__x {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.body-sets__add {
+  margin: calc(-1 * var(--s-2)) 0 0;
+}
+
+.body-measure {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4);
+}
+
+@keyframes body-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .body-lifts tbody tr {
+    animation: d-fade 120ms both;
+  }
+}

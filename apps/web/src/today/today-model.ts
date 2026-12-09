@@ -1,12 +1,11 @@
-// 오늘 탭(#/today)의 계산(순수 함수 — U35a, 모모 today-model·home-board·home-lines·glance 를 OTTO 오늘 화면으로 다시 짬).
-// 화면은 today-view.tsx. 화면 차례는 위에서부터 띠 → 사다리 → 보고판 → 일정(docs/frame.md 「오늘 — 정함」).
-// 화면 규칙(모모 NOTES 23행): 띠 머리에 개수 없음, 메타는 쉼표.
+// 오늘 「오늘호」(#/today — docs/design.md §5.1)의 계산(순수 함수). 화면은 today.tsx·day-line.tsx·ladder-line.tsx·workshop-news.tsx.
+// 화면 차례: 제호 → 리드 → 사다리 줄 → 하루 줄(일정 + 할 일 한 시간축) → 후보 → 작업실 소식(design.md §9).
 import { sessionHash } from "../nav.ts";
 import { projectHash } from "../projects/room-model.ts";
-import type { BoardOthers, BoardProject, BriefingKind, LadderLevel, TodayEvent, TodayStrip, TodayView } from "./today-api.ts";
+import type { BoardOthers, BoardProject, BriefingKind, LadderGoal, LadderLevel, TodayEvent, TodayStrip, TodayTodo, TodayView } from "./today-api.ts";
 
-/** 화면 칸 차례(위에서부터) */
-export const TODAY_PARTS = ["strip", "ladder", "board", "events"] as const;
+/** 화면 덩어리 차례(위에서부터) */
+export const TODAY_PARTS = ["masthead", "lead", "ladder", "day", "candidates", "workshop"] as const;
 export type TodayPartKey = (typeof TODAY_PARTS)[number];
 
 const KST = 9 * 3600_000;
@@ -29,30 +28,6 @@ export const boardSessionHash = (s: { host: string; sessionId: string }) => sess
 export { projectHash };
 /** 「그 밖」 줄이 여는 곳: 확인 카드가 있으면 승인함, 아니면 맡긴 일 */
 export const othersHash = (o: BoardOthers) => (o.approvals.count ? "#/workshop/approvals" : "#/workshop/aside");
-
-// ── 펼침 ─────────────────────────────
-
-/** 펼친 줄 열쇠: 사다리 층 `level:<연·월·주>`, 보고판 프로젝트 `project:<id>`(접힌 프로젝트를 펼침 / 펼친 것을 접음) */
-export type OpenKeys = ReadonlySet<string>;
-export const levelKey = (l: LadderLevel["level"]) => `level:${l}`;
-export const projectKey = (id: string) => `project:${id}`;
-
-export function toggleOpen(open: OpenKeys, key: string): Set<string> {
-  const next = new Set(open);
-  if (next.has(key)) next.delete(key);
-  else next.add(key);
-  return next;
-}
-
-/** 프로젝트 줄이 지금 펼쳐져 있나: 접힌 것(24시간 조용)은 누르면 펼침, 펼친 것은 누르면 접음 */
-export const projectOpen = (p: BoardProject, open: OpenKeys) => (p.folded ? open.has(projectKey(p.id)) : !open.has(projectKey(p.id)));
-
-// ── 사다리 ─────────────────────────────
-
-/** 층 한 줄 메타: "목표 2, 1 닿음" · 목표 없으면 "목표 없음" */
-export function levelMeta(l: Pick<LadderLevel, "count" | "reached">): string {
-  return l.count ? `목표 ${l.count}, ${l.reached} 닿음` : "목표 없음";
-}
 
 /** 후보 줄 글 — 0 이면 줄 없음(null) */
 export const candidateLine = (n: number) => (n > 0 ? `후보 ${n}` : null);
@@ -99,7 +74,7 @@ export function projectMeta(p: BoardProject): string {
   return parts.join(", ");
 }
 
-const STATE_KO: Record<string, string> = { working: "작업 중", waiting_input: "입력 대기", needs_attention: "응답 필요", done: "완료", error: "오류", ended: "끝남", unknown: "알 수 없음" };
+const STATE_KO: Record<string, string> = { working: "도는 중", waiting_input: "기다림", needs_attention: "내 차례", done: "끝남", error: "확인 필요", ended: "끝남", unknown: "" };
 export const stateText = (s: string) => STATE_KO[s] ?? s;
 
 /** 「그 밖」 한 줄: "맡긴 일 2, 하는 중 1, 확인 카드 1" */
@@ -146,4 +121,233 @@ export function withoutCandidates(v: TodayView, ids: number[], pending: number):
 export function stripSwapTarget(s: Pick<TodayStrip, "kind" | "auto">): BriefingKind | null {
   const target: BriefingKind = s.kind === "morning" ? "evening" : "morning";
   return target === s.auto ? null : target;
+}
+
+// ── 제호 ─────────────────────────────
+
+const WEEKDAY_FULL = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+
+export interface Masthead {
+  year: number;
+  month: number;
+  day: number;
+  weekday: string;
+  /** 그해 몇 번째 날(1월 1일 = 1) */
+  dayOfYear: number;
+  daysInYear: number;
+  /** 눈썹 글 「2026 · 수요일 · 343번째 날」 */
+  eyebrow: string;
+  /** 큰 숫자 「12.9」 */
+  numeral: string;
+  /** 화면 읽기 「12월 9일 수요일」 */
+  label: string;
+}
+
+/** 날짜(YYYY-MM-DD) → 제호. 화면에서 계산한다(§5.1-1) */
+export function mastheadOf(date: string): Masthead {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const t = Date.UTC(y, m - 1, d);
+  const dayOfYear = Math.round((t - Date.UTC(y, 0, 1)) / 86_400_000) + 1;
+  const daysInYear = Math.round((Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86_400_000);
+  const weekday = WEEKDAY_FULL[new Date(t).getUTCDay()]!;
+  return {
+    year: y,
+    month: m,
+    day: d,
+    weekday,
+    dayOfYear,
+    daysInYear,
+    eyebrow: `${y} · ${weekday} · ${dayOfYear}번째 날`,
+    numeral: `${m}.${d}`,
+    label: `${m}월 ${d}일 ${weekday}`,
+  };
+}
+
+/** 그해 달마다 첫날의 순번(0부터) — 365 눈금의 달 마디 */
+export function monthStarts(year: number): number[] {
+  const y0 = Date.UTC(year, 0, 1);
+  return Array.from({ length: 12 }, (_, i) => Math.round((Date.UTC(year, i, 1) - y0) / 86_400_000));
+}
+
+/** 지금 한국 날짜(YYYY-MM-DD) */
+export const kstDate = (ms: number = Date.now()) => new Date(ms + KST).toISOString().slice(0, 10);
+
+// ── 시각 ─────────────────────────────
+
+/** ISO(또는 ms) → 한국 시각 분(0~1439) */
+export function kstMinute(at: string | number): number {
+  const t = typeof at === "number" ? at : Date.parse(at);
+  const s = new Date(t + KST).toISOString();
+  return Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16));
+}
+/** 분 → 「10:42」 */
+export const clock = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+/** 「09:30」 → 분(아니면 null) */
+export function minuteOf(hm: string | null | undefined): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hm ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+/** 남은 시간 글: 「38분 뒤」 「1시간 20분 뒤」 「5시간 뒤」 */
+export function untilText(min: number): string {
+  if (min < 60) return `${min}분 뒤`;
+  const h = Math.floor(min / 60);
+  const r = min % 60;
+  return r && h < 3 ? `${h}시간 ${r}분 뒤` : `${h}시간 뒤`;
+}
+
+// ── 리드 ─────────────────────────────
+
+/** 마크다운 꾸밈을 걷은 글 */
+export function plainText(md: string): string {
+  return md
+    .replace(/^#+\s.*$/gm, "")
+    .replace(/^\s*[-*]\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** 리드 글: 띠 글에서 두세 문장(§5.1-2). 첫 문장은 ink, 나머지 ink-2 로 그린다 */
+export function leadSentences(body: string, max = 3): string[] {
+  // 첫 문단(목록이 아닌 글)만 — 목록 줄은 제안·하루 줄이 따로 보인다
+  const paras = stripParagraphs(body).filter((p) => !/^\s*[-*]\s/.test(p));
+  const text = plainText(paras[0] ?? "");
+  const parts = text.match(/[^.?!。…]+[.?!。…]+["'」』)]*|[^.?!。…]+$/g) ?? [];
+  return parts
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .slice(0, max);
+}
+
+/** 판 이름과 시각: 「아침 · 07:30」 / 「저녁판 · 21:30」 */
+export function editionLabel(kind: BriefingKind, time: string | null): string {
+  const name = kind === "morning" ? "아침" : "저녁판";
+  return time ? `${name} · ${time}` : name;
+}
+
+// ── 사다리 줄 ─────────────────────────────
+
+export interface LadderWord {
+  level: LadderLevel["level"];
+  /** 「올해」 「12월」 「이번 주」 */
+  word: string;
+  reached: number;
+  count: number;
+}
+
+/** 사다리 한 줄의 낱말(목표가 없는 층은 뺀다 — 「목표 없음」 줄은 그리지 않는다) */
+export function ladderWords(levels: LadderLevel[], date: string): LadderWord[] {
+  const month = Number(date.slice(5, 7));
+  return levels
+    .filter((l) => l.count > 0)
+    .map((l) => ({ level: l.level, word: l.level === "month" ? `${month}월` : l.level === "year" ? "올해" : "이번 주", reached: l.reached, count: l.count }));
+}
+
+/** 계획이 하나도 없나(연·월·주 모두 목표 0) — 그러면 리드가 인터뷰를 권한다 */
+export const planEmpty = (v: Pick<TodayView, "ladder">) => !!v.ladder && v.ladder.levels.every((l) => l.count === 0);
+
+/** 목표 진척 글 → 숫자 쌍(「3/4」 「74.2/70km」). 셀 수 없으면(체크) null */
+export function progressPair(p: string): { value: number; max: number; unit: string } | null {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*(\S*)\s*$/.exec(p);
+  return m ? { value: Number(m[1]), max: Number(m[2]), unit: m[3] ?? "" } : null;
+}
+
+/** 목표 번호 → 그 목표와 층 */
+export function goalOf(levels: LadderLevel[], goalId: string | null): { level: LadderLevel; goal: LadderGoal } | null {
+  if (!goalId) return null;
+  for (const level of levels) {
+    const goal = level.goals.find((g) => g.id === goalId);
+    if (goal) return { level, goal };
+  }
+  return null;
+}
+
+/**
+ * 묶인 할 일을 끝낸 뒤 바로 보이게(§6-3 닿음): 그 목표의 셈을 하나 올리고, 다 차면 층의 닿은 수도 하나 올린다.
+ * 셀 수 없는 목표(체크)·이미 닿은 목표·안 묶인 할 일은 그대로다. 다음 받기(/api/today)가 core 셈으로 덮는다.
+ */
+export function withReached(v: TodayView, goalId: string | null): TodayView {
+  if (!v.ladder || !goalId) return v;
+  const hit = goalOf(v.ladder.levels, goalId);
+  if (!hit) return v;
+  const pair = progressPair(hit.goal.progress);
+  if (!pair || hit.goal.done) return v;
+  const value = Math.round((pair.value + 1) * 10) / 10;
+  const done = value >= pair.max;
+  const progress = `${value}/${pair.max}${pair.unit}`;
+  const levels = v.ladder.levels.map((l) =>
+    l !== hit.level ? l : { ...l, reached: l.reached + (done ? 1 : 0), goals: l.goals.map((g) => (g.id === goalId ? { ...g, progress, done } : g)) },
+  );
+  return { ...v, ladder: { ...v.ladder, levels } };
+}
+
+// ── 하루 줄 ─────────────────────────────
+
+export type DayItem =
+  | { kind: "event"; key: string; minute: number; event: TodayEvent; past: boolean; live: boolean }
+  | { kind: "todo"; key: string; minute: number | null; todo: TodayTodo };
+
+export interface DayPlan {
+  /** 종일 일정(맨 위 「종일」) */
+  allDay: TodayEvent[];
+  /** 지금 선 위(시작이 지난 것·하는 중인 일정) */
+  before: DayItem[];
+  /** 지금 선 바로 아래 「언제든」 — 시각 없는 할 일(밀린 것 먼저) */
+  anytime: DayItem[];
+  /** 지금 선 아래(다가오는 것) */
+  after: DayItem[];
+  /** 다음 일정(지금 뒤 첫 일정)의 열쇠 */
+  next: string | null;
+}
+
+/** 일정과 오늘 할 일을 한 시간축에 섞는다(§5.1-4). nowMin 은 한국 시각 분 */
+export function dayPlan(events: TodayEvent[], todos: TodayTodo[], nowMin: number): DayPlan {
+  const timed: (DayItem & { minute: number })[] = [];
+  const allDay: TodayEvent[] = [];
+  events.forEach((e, i) => {
+    if (e.allDay) return void allDay.push(e);
+    const minute = kstMinute(e.start);
+    const end = e.end ? kstMinute(e.end) : minute;
+    const live = e.now || (minute <= nowMin && end > nowMin);
+    timed.push({ kind: "event", key: `e${i}:${e.start}`, minute, event: e, past: !live && (e.ended || minute < nowMin), live });
+  });
+  const anytime: DayItem[] = [];
+  for (const t of todos) {
+    const minute = t.overdue ? null : minuteOf(t.dueTime);
+    if (minute === null) anytime.push({ kind: "todo", key: `t${t.id}`, minute: null, todo: t });
+    else timed.push({ kind: "todo", key: `t${t.id}`, minute, todo: t });
+  }
+  // 같은 시각이면 일정 먼저
+  timed.sort((a, b) => a.minute - b.minute || (a.kind === b.kind ? 0 : a.kind === "event" ? -1 : 1));
+  anytime.sort((a, b) => Number(b.kind === "todo" && b.todo.overdue) - Number(a.kind === "todo" && a.todo.overdue));
+  const before = timed.filter((x) => x.minute < nowMin || (x.kind === "event" && x.live));
+  const after = timed.filter((x) => !before.includes(x));
+  const next = after.find((x) => x.kind === "event")?.key ?? null;
+  return { allDay, before, anytime, after, next };
+}
+
+/** 할 일 줄 caption: 「otto · ↑ 주 3회 운동」 (밀린 것은 「밀림 12.7」 먼저) */
+export function todoMeta(t: TodayTodo, levels: LadderLevel[]): string {
+  const parts: string[] = [];
+  if (t.overdue && t.dueDate) parts.push(`밀림 ${Number(t.dueDate.slice(5, 7))}.${Number(t.dueDate.slice(8, 10))}`);
+  if (t.projectName) parts.push(t.projectName);
+  const g = goalOf(levels, t.goalId);
+  if (g) parts.push(`↑ ${g.goal.text}`);
+  return parts.join(" · ");
+}
+
+/** YYYY-MM-DD 다음 날 */
+export function nextDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+/** 걸리는 시간 글: 「50분」 「1시간 30분」 「2시간」 */
+export function durationText(min: number): string {
+  if (min < 60) return `${min}분`;
+  const h = Math.floor(min / 60);
+  const r = min % 60;
+  return r ? `${h}시간 ${r}분` : `${h}시간`;
 }
