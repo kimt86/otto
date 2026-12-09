@@ -15,8 +15,8 @@ import { ShellsCard } from "./running-shells.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
 import { sessionKey } from "../sessions.tsx";
-import { Banner, Tabs, toast } from "../ui/index.ts";
-import { WordLink } from "../design/index.ts";
+import { Banner, toast } from "../ui/index.ts";
+import { LensRail, WordLink } from "../design/index.ts";
 import { activityOf } from "./activity.ts";
 import { PromptComposer, sendBlock } from "./composer.tsx";
 import { bandOf, pendingReplyOf } from "./live.ts";
@@ -33,7 +33,7 @@ import { CloseSheet, MoreSheet, RenameSheet, type SheetKind } from "./session-sh
 import { sessionSteps, useStepSwipe } from "./session-strip.tsx";
 import { ApprovalRise } from "./approval-rise.tsx";
 import { SideResizer, useSideWidth } from "./side-resizer.tsx";
-import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline, RoomHead } from "./side-panel.tsx";
+import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline } from "./side-panel.tsx";
 import { MemoTab } from "./memo-tab.tsx";
 import { ArtifactsTab } from "./artifacts-tab.tsx";
 import { MAIN_TABS, PANEL_TABS, type PanelTab, type SessionTab } from "./panel-tabs.ts";
@@ -178,7 +178,7 @@ export function SessionView({
     try {
       await api.ccInterrupt(session.host, session.sessionId);
       live.markStopped();
-      toast("중단했습니다", { tone: "success", body: "Esc를 보냈습니다.", timeout: 2500 });
+      toast("중단했습니다", { tone: "success", body: "하던 일을 멈추라고 보냈습니다.", timeout: 2500 });
       setTimeout(() => void d.poll(), 600);
     } catch (e) {
       if (e instanceof AuthError) onError(e);
@@ -239,7 +239,6 @@ export function SessionView({
   // 정보 탭(2026-11-01 패널 A 한 흐름 — 세션 메모장은 메모 탭으로 11-26)
   const infoBody = session ? (
     <>
-      <RoomHead s={session} />
       <NowCard s={session} now={now} />
       <ShellsCard live={live.status.kind === "ok" ? (live.status.live as CcLive) : null} />
       <SubagentsCard subagents={session.subagents} tools={liveSubs} />
@@ -293,9 +292,12 @@ export function SessionView({
         <WordLink label="다른 보기" onClick={() => setSheet("more")} />
       </p>
     );
+  // 넓은 화면 옆 판의 낱말 줄(LensRail — 켜진 낱말 ink + 아래 인주 점). opencode 는 쓸 수 있거나 켜져 있을 때만 낱말이 선다.
+  // 판이 좁으면 줄을 바꿔 낱말이 잘리지 않는다(cc-screen.css .ccs-sidetabs)
+  const panelWords = PANEL_TABS.filter((t) => t.id !== "oc" || ocToggleShown(oc.state) || panelTab === "oc").map(({ id, label }) => ({ id, label }));
   const panelBar = (
     <div className="ccs-sidetabs">
-      <Tabs<PanelTab> label="세션 패널" value={panelTab} onChange={setTab} items={PANEL_TABS.map(({ id, label }) => ({ id, label, controls: `ccs-pane-${id}` }))} />
+      <LensRail<PanelTab> label="세션 옆 판" items={panelWords} value={panelTab} onChange={setTab} />
     </div>
   );
   /** 패널 탭 하나의 내용(넓은 화면 오른쪽 · 좁은 화면 위 탭) */
@@ -336,6 +338,8 @@ export function SessionView({
         return <OcTab state={oc.state} problem={oc.problem} busy={ocToggling} onToggle={(on) => void toggleOc(on)} />;
     }
   };
+  // 대화가 아닌 보기의 맨 아래 줄: 제 입력이 없는 보기(정보·문서·아티팩트·사용량·opencode)에서 보낼 수 있으면
+  const otherLine = !!session && tab !== "chat" && tab !== "memo" && tab !== "term" && blocked === null && !ocState;
   // 폰 문서 보기: 머리·칩 줄·탭을 DocsTab 보기 칸 맨 위로. 오류 띠·승인 카드 줄(.ccs-top)은 칸 밖(위)에 남아 늘 보인다(A1·A2 와 같게)
   const docLead = narrow && tab === "docs" && !!docPath && docLeadOk;
 
@@ -344,12 +348,6 @@ export function SessionView({
       {!docLead && header}
       {errband}
       {!docLead && strip}
-      {/* 다른 보기에서도 같은 승인 지면(ApprovalRise) — 탭에 따라 모양이 달라지지 않게 머리 아래에 */}
-      {!sidePanel && tab !== "chat" && hasCards && (
-        <div className="ccs-top">
-          <ApprovalRise cards={d.cards} onChange={d.updateCard} />
-        </div>
-      )}
       <div
         className="ccs-session__body"
         ref={bodyRef}
@@ -421,9 +419,19 @@ export function SessionView({
               )}
             </div>
           ) : (
-            <div className={`ccs-pane ccs-pane--${tab}`} id={`ccs-pane-${tab}`} role="tabpanel">
-              {panelBody(tab)}
-            </div>
+            <>
+              <div className={`ccs-pane ccs-pane--${tab}`} id={`ccs-pane-${tab}`} role="tabpanel">
+                {panelBody(tab)}
+              </div>
+              {/* 다른 보기(정보·문서…)에서도 승인 지면은 늘 세션에게 말하는 줄 바로 위 — 머리 위로 뜨지 않는다(J1-2).
+                  메모·터미널은 제 입력이 있어 줄은 두지 않고 지면만 같은 자리(맨 아래)에 */}
+              {(hasCards || otherLine) && (
+                <div className="ccs-dockline">
+                  <ApprovalRise cards={d.cards} onChange={d.updateCard} />
+                  {otherLine && session && <PromptComposer s={session} live={live} onError={onError} onSent={afterSend} />}
+                </div>
+              )}
+            </>
           )}
         </div>
         {sidePanel && <SideResizer bodyRef={bodyRef} width={side.width} bodyWidth={side.bodyWidth} sideWidth={side.sideWidth} onChange={side.set} />}

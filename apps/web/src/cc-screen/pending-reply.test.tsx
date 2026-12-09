@@ -30,7 +30,7 @@ describe("pendingReplyOf", () => {
 describe("그리기", () => {
   it("기록에 없는 답 글: 답 모양 + 마크다운(주소 링크) + 출처 한 줄", () => {
     const h = renderToStaticMarkup(<PendingReply text={`${REPLY}\n\n- 부드럽게 휘는 뼈대`} />);
-    expect(h).toContain("ccs-reply--pending");
+    expect(h).toContain("ccs-cc--screen");
     expect(h).toContain('<a href="https://claude.ai/artifact/AbC" target="_blank" rel="noreferrer">https://claude.ai/artifact/AbC</a>)에');
     expect(h).toContain("<li>부드럽게 휘는 뼈대</li>");
     expect(h).toContain("터미널 화면에서 읽은 글");
@@ -43,7 +43,7 @@ describe("그리기", () => {
     expect(artifactUrl(step("Bash", res))).toBeNull();
     expect(artifactUrl(step("Artifact", null))).toBeNull();
     const h = renderToStaticMarkup(<ToolRow step={step("Artifact", res)} />);
-    expect(h).toMatch(/<a class="ccs-toolrow__open" href="https:\/\/claude\.ai\/artifact\/FJC6aJESsHPYaswT5mFxH6" target="_blank"[^>]*>페이지 열기<\/a>/);
+    expect(h).toMatch(/<a class="ccs-tl__open" href="https:\/\/claude\.ai\/artifact\/FJC6aJESsHPYaswT5mFxH6" target="_blank"[^>]*>페이지 열기<\/a>/);
     expect(renderToStaticMarkup(<ToolRow step={step("Artifact", "실패")} />)).not.toContain("페이지 열기");
   });
 });

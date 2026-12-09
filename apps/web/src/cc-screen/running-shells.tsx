@@ -3,7 +3,7 @@
 // 설명이 없으면 명령을 제목으로. 화면의 수가 기록에서 찾은 것보다 많으면(오래전에 띄운 것) 「그 밖에 N개」. 둘 다 없으면 칸을 숨긴다.
 import { useEffect, useState } from "react";
 import type { LiveShell, LiveState } from "@otto/shared";
-import { Card } from "../ui/index.ts";
+import { Chapter } from "../design/index.ts";
 import { durationText } from "./activity.ts";
 import { Spin } from "./side-panel.tsx";
 
@@ -49,17 +49,17 @@ export function ShellsCard({ live }: { live: Pick<LiveState, "shells" | "bgCount
   }, [ticking]);
   if (!m) return null;
   return (
-    <Card as="section" className="ccs-side-card" title="도는 쉘" icon="terminal" actions={<span className="ccs-side-card__note tone-text-blue">{m.note}</span>}>
-      <ul className="ccs-agents">
+    <Chapter small title="도는 쉘" meta={m.note} className="ccs-pn">
+      <ul className="ccs-pn__rows">
         {m.rows.map((r) => (
-          <li key={r.key} className="ccs-agent">
-            <span className="ccs-agent__mark ccs-agent__mark--live" role="img" aria-label="도는 중" title="도는 중">
-              <Spin size={14} />
+          <li key={r.key} className="ccs-pn__row ccs-pn__row--live">
+            <span className="ccs-pn__when" role="img" aria-label="도는 중" title="도는 중">
+              <Spin />
             </span>
-            <span className="ccs-agent__main">
-              <span className="ccs-agent__top">
-                <span className="ccs-agent__desc">{r.title}</span>
-                <code className="ccs-agent__type">{r.tag}</code>
+            <span className="ccs-pn__body">
+              <span className="ccs-pn__title">
+                {r.title}
+                <code className="ccs-pn__kind">{r.tag}</code>
               </span>
               {r.command && (
                 <code className="ccs-shell__cmd" title={r.command}>
@@ -67,15 +67,15 @@ export function ShellsCard({ live }: { live: Pick<LiveState, "shells" | "bgCount
                 </code>
               )}
               {r.started !== null && (
-                <span className="ccs-agent__time ccs-agent__time--live" title={`시작 ${new Date(r.started).toLocaleString("ko-KR")}`}>
+                <span className="ccs-pn__note" title={`시작 ${new Date(r.started).toLocaleString("ko-KR")}`}>
                   {durationText(Math.max(0, now - r.started))}째
                 </span>
               )}
             </span>
           </li>
         ))}
-        {m.more > 0 && <li className="ccs-shell__more">그 밖에 {m.more}개 — 오래전에 띄워 무슨 일인지 못 읽음</li>}
+        {m.more > 0 && <li className="ccs-pn__empty t-caption">그 밖에 {m.more}개 — 오래전에 띄워 무슨 일인지 못 읽음</li>}
       </ul>
-    </Card>
+    </Chapter>
   );
 }

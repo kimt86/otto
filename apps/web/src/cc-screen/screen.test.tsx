@@ -128,11 +128,16 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     expect(html).not.toContain("ccs-side");
     expect(html).not.toContain('aria-label="세션 정보');
   });
-  it("세 칸(≥1100): 가운데는 대화만, 오른쪽 패널 탭 [정보][터미널][문서][메모][아티팩트][사용량][opencode] — 처음은 정보", () => {
+  it("세 칸(≥1100): 가운데는 대화만, 옆 판 낱말 줄(LensRail) 정보·터미널·문서·메모·아티팩트·사용량 — opencode 는 쓸 수 있을 때만, 처음은 정보", () => {
     const html = screen({ wide: true, layout: "wide", selected: sel });
     expect(html).toContain("ccs-session--wide");
     expect(html).toContain('class="ccs-side ccs-side--info"');
-    expect(tabNames(html)).toEqual(["정보", "터미널", "문서", "메모", "아티팩트", "사용량", "opencode"]);
+    expect(tabNames(html)).toEqual(["정보", "터미널", "문서", "메모", "아티팩트", "사용량"]);
+    expect(html).toContain('<div class="ccs-sidetabs"><div class="d-rail" role="tablist" aria-label="세션 옆 판"');
+    // 접힌 「ⓘ 세션 정보」 카드·아이콘 없이 장 「세션」이 늘 펼쳐져 있다
+    expect(html).toContain("ccs-pn--info");
+    expect(html).not.toContain("ccs-info-card");
+    expect(html).not.toMatch(/aria-label="세션 정보"|chevron/);
     expect(html).toContain('id="ccs-pane-chat"');
     // 파일 주소면 패널의 파일 탭(대화는 그대로)
     const doc = screen({ wide: true, layout: "wide", selected: { ...sel, doc: "" } });
@@ -223,14 +228,14 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
 });
 
 describe("부품", () => {
-  it("긴 답·긴 요청도 접지 않는다(11-19 「접는거 없애」): 글이 다 있고 펼치기 단추가 없다, Claude 아바타", () => {
+  it("긴 답·긴 요청도 접지 않는다(11-19 「접는거 없애」): 글이 다 있고 펼치기 단추가 없다, 얼굴·아바타 없음", () => {
     const text = "가".repeat(5000) + "끝";
     const [turn] = toTurns([
       { kind: "user", id: "q", at: "", text, images: [] },
       { kind: "assistant", id: "a", at: "", text },
     ]);
     const reply = renderToStaticMarkup(<ReplyBlock turn={turn!} />);
-    expect(reply).toContain('aria-label="Claude"');
+    expect(reply).not.toContain('aria-label="Claude"');
     expect(reply).toContain("끝");
     const req = renderToStaticMarkup(<RequestBubble request={turn!.request!} onPhoto={() => {}} />);
     expect(req).toContain("끝");
@@ -239,15 +244,16 @@ describe("부품", () => {
       expect(h).not.toContain("펼치기");
     }
   });
-  it("도구 줄: 아이콘 상태 · 고정폭 이름 · 요약, 펼치면 입력·결과(잘렸으면 글자 수)", () => {
+  it("도구 줄: 고정폭 이름 · 요약 · 줄 끝 「실패」 낱말(아이콘 없음), 펼치면 입력·결과(잘렸으면 글자 수)", () => {
     const html = renderToStaticMarkup(
       <ToolRow step={{ id: "t", name: "Bash", summary: "시험 — pnpm test", input: "pnpm test", status: "failed", result: "1 failed", truncated: 12000 }} />,
     );
-    expect(html).toContain('<details class="ccs-toolrow ccs-toolrow--failed"');
-    expect(html).toContain('aria-label="실패"');
-    expect(html).toContain('ccs-toolrow__name">Bash<');
-    expect(html).toContain('ccs-toolrow__text">시험<');
-    expect(html).toContain('ccs-toolrow__mono">pnpm test<');
+    expect(html).toContain('<details class="ccs-tl" data-status="failed"');
+    expect(html).toContain('<span class="ccs-tl__state ccs-tl__state--bad">실패</span>');
+    expect(html).toContain('ccs-tl__name">Bash<');
+    expect(html).toContain('ccs-tl__text">시험<');
+    expect(html).toContain('ccs-tl__mono">pnpm test<');
+    expect(html).not.toContain("<svg");
     expect(html).toContain("12,000자 중 일부");
   });
   it("보낼 수 없는 세션은 까닭 한 줄", () => {

@@ -246,28 +246,25 @@ describe("계약 4: 아직 없음은 200 + null, 진짜 실패는 오류(2026-10
   });
 });
 
-describe("폰 세션 화면: 펼친 긴 질문 카드(J2, 2026-10-24)", () => {
-  // 예전: 카드(약 821px)가 위 칸(max-height 55% ≈ 450px) 안에 갇혀, 선택지와 「답 보내기」를 보려면 칸 안을 굴려야 했다.
-  // 지금: 펼친 기다리는 카드가 있으면 위 칸 상한을 풀고, 발(답 보내기·허용)을 칸 아래에 붙인다. 화면 측정은 J2 measure.ts(CDP 390×844).
+describe("줄 위 지면: 긴 질문 카드(J2 → J1-2)", () => {
+  // 지면은 줄 바로 위에 붙어 오른다. 긴 질문 카드도 화면을 다 덮지 않게 지면 안에서 굴리고(높이 상한),
+  // 발(답 보내기·허용)은 지면 아래에 붙어 선택지를 굴리는 동안에도 보인다. 머리 위 칸(.ccs-top)은 없앴다.
   const css = readFileSync(join(import.meta.dirname, "cc-screen.css"), "utf8");
   /** 선택자 그대로의 규칙 본문 */
   const rule = (selector: string) => {
-    const i = css.indexOf(`${selector} {`);
+    const i = css.indexOf(`\n${selector} {`);
     if (i < 0) return null;
     return css.slice(css.indexOf("{", i) + 1, css.indexOf("}", i));
   };
-  const OPEN = ".apc:not(.apc--decided)";
-  it("펼친 카드가 있으면 위 칸의 55% 상한을 푼다(대화는 남는 만큼)", () => {
-    const r = rule(`.ccs-session--narrow .ccs-top:has(> .ccs-cards > ${OPEN})`);
-    expect(r).not.toBeNull();
-    expect(r).toMatch(/max-height:\s*none/);
-    expect(r).toMatch(/flex:\s*0 1 auto/);
+  it("지면은 높이 상한 안에서 굴린다", () => {
+    const r = rule(".ccs-rise__card");
+    expect(r).toMatch(/max-height:\s*min\(62dvh/);
+    expect(r).toMatch(/overflow-y:\s*auto/);
   });
-  it("발(답하지 않기·답 보내기 / 거절·허용)은 위 칸 아래에 붙고, 카드는 sticky 를 막지 않게 overflow: clip", () => {
-    expect(rule(`.ccs-session--narrow .ccs-top ${OPEN} .apc-foot`)).toMatch(/position:\s*sticky[\s\S]*bottom:\s*0/);
-    expect(rule(`.ccs-session--narrow .ccs-top ${OPEN}`)).toMatch(/overflow:\s*clip/);
+  it("발은 지면 아래에 붙는다", () => {
+    expect(rule(".ccs-rise__card .apc:not(.apc--decided) .apc-foot")).toMatch(/position:\s*sticky[\s\S]*bottom:\s*0/);
   });
-  it("넓은 화면(오른쪽 패널)·두 칸에는 걸지 않는다(폰만)", () => {
-    expect(css).not.toMatch(/\.ccs-session--(?:mid|wide)[^{]*\.apc-foot\s*\{[^}]*sticky/);
+  it("머리 아래 위 칸(.ccs-top) 규칙은 없다", () => {
+    expect(css).not.toContain(".ccs-top");
   });
 });

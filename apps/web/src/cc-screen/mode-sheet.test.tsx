@@ -32,7 +32,7 @@ describe("권한 모드 시트", () => {
       ["계획", false],
     ]);
     expect(h).toContain("연속 3번·한 세션 20번");
-    expect(h).toContain("Shift+Tab");
+    expect(h).toContain("이 세션만 바꿔요");
   });
   it("못 바꾸는 까닭: 일하는 중은 된다, 답 기다림·보기 전용·relay 끊김·opencode·끝남은 막음", () => {
     expect(modeBlock(ses("a", "working"), false)).toBeNull();

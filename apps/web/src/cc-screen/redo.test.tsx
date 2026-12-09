@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Approval } from "../api.ts";
 import { ApprovalCard, briefPath, briefTitle, contextOf, recommendedOf, remainingShort } from "../approvals.tsx";
 import { bucketsOf, taskLineOf } from "./list-model.ts";
-import { CurrentCardView, currentView, doingTitles, FlowCard, flowTime, NowCard, SubagentsCard, summaryLinesOf, waitLabel, WaitBand } from "./side-panel.tsx";
+import { CurrentCardView, currentView, doingTitles, FlowCard, flowTime, NowCard, SubagentsCard, summaryLinesOf } from "./side-panel.tsx";
 import { ses } from "./test-fixtures.ts";
 import { CcScreen } from "./screen.tsx";
 
@@ -185,19 +185,22 @@ describe("G3 세션 묶음 나누기", () => {
     expect(taskLineOf({ taskLine: '<cross-session-message from="uds:/tmp/c...', lastPrompt: cross })).toBe("soom: 작업 폴더 규칙 공지");
     expect(taskLineOf({ taskLine: null, lastPrompt: null })).toBeNull();
   });
-  it("도는 고리·점은 움직임 줄이기면 멈춘다", () => {
+  it("숨쉬는 점은 움직임 줄이기면 멈춘다", () => {
     const css = readFileSync(join(import.meta.dirname, "cc-screen.css"), "utf8");
     const reduce = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
-    for (const sel of [".ccs-ring__spin", ".ccs-dots > span", ".ccs-spin"]) expect(reduce).toContain(sel);
+    for (const sel of [".ccs-spin", ".ccs-state__pulse", ".ccs-tl__pulse", ".ccs-live__pulse", ".hr__dot--spin"]) expect(reduce).toContain(sel);
     expect(reduce).toMatch(/animation:\s*none/);
   });
 });
 
 describe("G5 오른쪽 패널 A", () => {
   const s = ses("s1", "working", { stateAt: "2026-11-01T02:58:26Z", taskLine: "고친 경로 링크를 시험으로 확인하는 중", lastPrompt: "세션에서 파일 경로를\n누르면 열리게", ctx: { percent: 26.4, at: "2026-11-01T02:59:00Z" } });
-  it("① 지금 카드: 일하는 중 · 경과 · 컨텍스트% · 지금 한 줄 · 지시 한 줄", () => {
-    const t = textOf(renderToStaticMarkup(<NowCard s={s} now={NOW} />));
-    expect(t).toContain("일하는 중, 1분 34초");
+  it("① 지금 장: caption 「일하는 중 · 경과 · 컨텍스트%」 · 지금 한 줄(lead) · 마지막 지시", () => {
+    const h = renderToStaticMarkup(<NowCard s={s} now={NOW} />);
+    const t = textOf(h);
+    expect(h).toMatch(/^<section class="d-chapter d-chapter--small ccs-pn ccs-pn--now/);
+    expect(h).toContain('class="ccs-pn__lead t-lead"');
+    expect(t).toContain("일하는 중 · 1분 34초째 · 컨텍스트 26%");
     expect(t).toContain("컨텍스트 26%");
     expect(t).toContain("고친 경로 링크를 시험으로 확인하는 중");
     expect(t).toContain("지시");
@@ -211,24 +214,15 @@ describe("G5 오른쪽 패널 A", () => {
     expect(textOf(h)).toContain("soom 에서 온 메시지");
     expect(textOf(h)).toContain("soom: 작업 폴더 규칙 공지");
     const long = renderToStaticMarkup(<NowCard s={{ ...s, lastPrompt: "가".repeat(400) }} now={NOW} />);
-    expect(long).toContain("더 보기 (400자)");
-    expect(long).toContain('aria-expanded="false"');
-  });
-  it("② 띠: 질문 n개 · 첫 질문 제목 · 답하기", () => {
-    expect(waitLabel([ask(), ask()])).toBe("질문 2개가 답을 기다림");
-    expect(waitLabel([ask({}, { questions: undefined })])).toBe("허용 요청 1개가 답을 기다림");
-    const t = textOf(renderToStaticMarkup(<WaitBand cards={[ask()]} onAnswer={() => {}} />));
-    expect(t).toContain("질문 1개가 답을 기다림");
-    expect(t).toContain("찢김을 어떤 길로 풀까요?");
-    expect(t).toContain("답하기");
-    expect(renderToStaticMarkup(<WaitBand cards={[]} onAnswer={() => {}} />)).toBe("");
+    expect(long).toContain("더 보기 · 400자");
+    expect(long).not.toContain("…</p><p");
   });
   it("③ 서브 에이전트: 실행 중은 설명 · 종류 · 지금 도구 · 경과, 도구를 모르면(옛 relay) 그 줄 없이 경과만", () => {
     const sub = [{ id: "a1", type: "momo-measurer", description: "화면 측정", state: "running" as const, startedAt: new Date(Date.now() - 60_000).toISOString() }];
     const t = textOf(renderToStaticMarkup(<SubagentsCard subagents={sub} tools={[{ id: "a1", tool: "Bash", summary: "./run.sh M1", at: "x" }]} />));
     expect(t).toContain("화면 측정");
     expect(t).toContain("momo-measurer");
-    expect(t).toMatch(/지금, Bash \.\/run\.sh M1, 1분 0\d초째/);
+    expect(t).toMatch(/지금 Bash \.\/run\.sh M1 · 1분 0\d초째/);
     expect(t).toContain("1개 일하는 중");
     const old = textOf(renderToStaticMarkup(<SubagentsCard subagents={sub} />));
     expect(old).not.toContain("지금 ·");
@@ -240,11 +234,11 @@ describe("G5 오른쪽 패널 A", () => {
     const t = textOf(html);
     expect(t).not.toContain("일 1");
     for (const i of [2, 3, 4, 5, 6]) expect(t).toContain(`일 ${i}`);
-    expect(t).toContain(`${flowTime(items[6]!.at, NOW)}, 시험 8개`);
+    expect(t).toContain(`${flowTime(items[6]!.at, NOW)}일 6시험 8개`);
     expect(t.lastIndexOf("고친 경로 링크를 시험으로 확인하는 중")).toBeGreaterThan(t.indexOf("일 6"));
-    expect(t).toContain("지금, ");
-    expect(html.match(/ccs-flow__item--now/g)).toHaveLength(1);
-    expect(t).toContain("외 2개");
+    expect(t).toContain("지금고친 경로");
+    expect(html.match(/ccs-pn__row--now/g)).toHaveLength(1);
+    expect(t).toContain("외 2");
     const old = textOf(renderToStaticMarkup(<FlowCard timeline={{ kind: "missing" }} files={files} s={s} now={NOW} />));
     expect(old).toContain("바뀐 파일");
     expect(old).not.toContain("지금까지의 흐름");
@@ -273,7 +267,7 @@ describe("G5 오른쪽 패널 A", () => {
         />,
       );
       expect(html).not.toContain("OTTO 에게 요약");
-      if (layout === "wide") expect(html.indexOf('aria-label="지금"')).toBeGreaterThan(html.indexOf('class="ccs-side"'));
+      if (layout === "wide") expect(html.indexOf("ccs-pn--now")).toBeGreaterThan(html.indexOf('class="ccs-side '));
     }
   });
 });
@@ -327,8 +321,8 @@ describe("G8 현재 상태 카드", () => {
     expect(t).toContain("화면 정리를 올렸고");
     for (const x of ["세션 경로 링크", "나날로그 탭", "자막 성능"]) expect(t).toContain(x);
     expect(t).not.toContain("넷째");
-    expect(t).toContain("답할 것 1개");
-    expect(t).toContain("전체 보기, 진행 중 외 1개");
+    expect(t).toContain("답할 것 1");
+    expect(t).toContain("전체 보기 · 외 1");
   });
   it("요약은 줄 수를 막아 카드 높이가 늘지 않는다(3줄 말줄임, 진행 중 줄은 한 줄)", () => {
     const css = readFileSync(join(import.meta.dirname, "cc-screen.css"), "utf8");

@@ -1,4 +1,6 @@
-// 입력창(설계서 §5.4 입력창): 이 세션에 요청 보내기(글 · 사진 · 아무 파일), 작업 중이면 멈추기. 아래 힌트 줄(첨부 안내 · Enter 보내기 · Shift+Enter 줄바꿈).
+// 세션에게 말하는 줄(docs/design.md §5.4, J1-2 새 얼굴): 이 세션에 요청 보내기(글 · 사진 · 아무 파일), 작업 중이면 멈추기.
+//   줄 = 네모 ■ · 첨부 · 입력(자리표시 한 줄 명조) · 마이크 · 보내기(글이 생기면 인주 원 ↑). 아래 한 줄은 상대 「세션에게 ⇄ OTTO 에게」뿐 —
+//   입력칸 밖 설명문(Enter·Shift+Enter·끌어다 놓기 안내)은 두지 않는다(§7 「입력칸 안 설명문」). 키는 그대로 동작한다.
 // 보내는 경로는 예전과 같다(api.ccPrompt · ccInterrupt — 사용자가 직접 하는 것이라 승인 없이, 감사 로그에 남음).
 // 보낸 뒤 토스트 「보냈습니다」에 「취소」(= interrupt, Esc 한 번). 파일(계약 6): 첨부 버튼·붙여넣기·끌어다 놓기로 받아 칩으로 보이고,
 // relay 가 원래 확장자를 살린 이름으로 저장해 보낼 글 끝에 「첨부 파일: <경로>」 줄을 붙인다.
@@ -14,7 +16,8 @@ import { api, AuthError, type CcSession, type PromptFile, type PromptImage } fro
 import { attachError, extOf, formatSize, isImageFile, MAX_FILES, middleEllipsis, planAttach, readAttachment } from "../prompt-file.ts";
 import { MAX_IMAGES, prepareImage } from "../prompt-image.ts";
 import { sessionDisplayName } from "@otto/shared/workspace";
-import { Button, Icon, Kbd, toast } from "../ui/index.ts";
+import { toast } from "../ui/index.ts";
+import { Icon } from "../design/icon.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
 import { openChatSheet } from "../shell/line-events.ts";
 import { bandOf, isFillKey, isStopKey, suggestionOf, tipsOf } from "./live.ts";
@@ -199,7 +202,7 @@ export function PromptComposer({
       live?.markStopped();
       toast(after === "cancel" ? "보낸 지시를 취소했습니다" : "멈췄습니다", {
         tone: "info",
-        body: oc ? "opencode 에 멈추기를 보냈습니다." : after === "cancel" ? "Claude가 막 시작한 일을 Esc로 멈췄습니다." : "Esc를 보냈습니다.",
+        body: oc ? "opencode 에 멈추기를 보냈습니다." : after === "cancel" ? "Claude가 막 시작한 일을 멈췄습니다." : "하던 일을 멈추라고 보냈습니다.",
         timeout: 3500,
       });
       onSent();
@@ -316,7 +319,6 @@ export function PromptComposer({
       <div className={`ccs-composer__box${dropping ? " ccs-composer__box--drop" : ""}`}>
         {dropping && (
           <div className="ccs-composer__drop" aria-hidden="true">
-            <Icon name="upload" size={20} />
             여기에 놓으면 첨부합니다
           </div>
         )}
@@ -334,13 +336,16 @@ export function PromptComposer({
           </span>
           {!textOnly && (
             <>
-              <Button
-                variant="ghost"
-                icon="paperclip"
-                title={full ? "더 붙일 수 없습니다(사진 4장, 파일 3개)" : "첨부 (사진 4장, 파일 3개, 파일 하나 25MB)"}
+              <button
+                type="button"
+                className="ccs-composer__icon"
+                aria-label={full ? "더 붙일 수 없습니다(사진 4장, 파일 3개)" : "첨부 (사진 4장, 파일 3개, 파일 하나 25MB)"}
+                title={full ? "더 붙일 수 없습니다" : "첨부"}
                 onClick={() => fileRef.current?.click()}
                 disabled={full || busy !== "idle"}
-              />
+              >
+                <Icon name="attach" size={20} />
+              </button>
               <input
                 ref={fileRef}
                 type="file"
@@ -371,7 +376,7 @@ export function PromptComposer({
               rows={1}
               value={text}
               placeholder={
-                oc ? (oc.busy ? "opencode 가 일하는 중 — 멈추려면 Esc" : "opencode 에 지시하기…") : suggestion ? "" : s.state === "working" ? "작업 중 — 보내면 다음 차례로 쌓입니다" : "이 세션에 지시하기…"
+                oc ? (oc.busy ? "opencode 가 일하는 중" : "opencode 에 지시하기") : suggestion ? "" : s.state === "working" ? "다음 지시 쌓아 두기" : "이 세션에 지시하기"
               }
               onChange={(e) => setText(e.target.value)}
               onFocus={() => setSlashClosed(null)}
@@ -449,23 +454,34 @@ export function PromptComposer({
             )}
           </div>
           {suggestion && (
-            <Button variant="secondary" className="ccs-composer__fill" title={`추천 채우기: ${suggestion}`} onClick={fill}>
-              {coarse ? "채우기" : <><Kbd>Tab</Kbd> 채우기</>}
-            </Button>
+            <button type="button" className="ccs-composer__fill" title={`추천 채우기: ${suggestion}`} onClick={fill}>
+              채우기
+            </button>
           )}
           {canStop && !band && (
-            <Button variant="secondary" icon="stop" title="중지 — 지금 하는 일을 멈춥니다 (Esc)" onClick={() => void stop()} busy={busy === "stopping"} disabled={busy !== "idle" && busy !== "stopping"} />
+            <button
+              type="button"
+              className="ccs-composer__icon ccs-composer__stop"
+              aria-label="중지 — 지금 하는 일을 멈춥니다"
+              title="멈추기"
+              onClick={() => void stop()}
+              disabled={busy !== "idle" && busy !== "stopping"}
+              aria-busy={busy === "stopping" || undefined}
+            >
+              <Icon name="pause" size={20} />
+            </button>
           )}
           <DictateButton target={() => ref.current} />
-          <Button
+          <button
             type="submit"
-            variant="primary"
-            icon="up"
-            className="ccs-composer__send"
-            title={busy === "preparing" ? "첨부 준비 중" : "보내기 (Enter)"}
+            className={`ccs-composer__send${canSubmit || busy === "sending" ? " ccs-composer__send--on" : ""}`}
+            aria-label={busy === "preparing" ? "첨부 준비 중" : "보내기"}
+            title={busy === "preparing" ? "첨부 준비 중" : "보내기"}
             disabled={!canSubmit}
-            busy={busy === "sending"}
-          />
+            aria-busy={busy === "sending" || undefined}
+          >
+            <Icon name="send" size={18} />
+          </button>
         </div>
       </div>
       {tips && (
@@ -483,19 +499,10 @@ export function PromptComposer({
           </button>
         </span>
         {textOnly ? (
-          <span className="ccs-composer__hint-att">
-            <Icon name="bot" size={13} />
-            opencode 모드 — 글만 보냅니다(사진·파일 첨부 없음)
-          </span>
+          <span className="ccs-composer__hint-att">opencode — 글만 보내요</span>
         ) : (
-          <span className="ccs-composer__hint-att">
-            <Icon name="paperclip" size={13} />
-            {attachedCount ? `첨부 ${attachedCount}개, 사진 4장, 파일 3개(하나 25MB)까지` : "파일은 끌어다 놓거나 붙여넣어도 첨부됩니다"}
-          </span>
+          attachedCount > 0 && <span className="ccs-composer__hint-att">첨부 {attachedCount} · 사진 4장, 파일 3개까지</span>
         )}
-        <span className="ccs-composer__hint-keys">
-          <Kbd>Enter</Kbd> 보내기, <Kbd>Shift+Enter</Kbd> 줄바꿈
-        </span>
       </p>
     </form>
   );
