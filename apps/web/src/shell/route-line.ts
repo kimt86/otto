@@ -2,6 +2,8 @@
 // 순서:
 //   1. `#이름 …` 이면 시키기(POST /api/projects/:id/dispatch — 고르기만 하고 확신이면 5초 셈, dispatch-model.ts DispatchFlow).
 //   2. 그 밖은 먼저 말 명령 규칙(POST /api/commands, via:"input"). 읽었으면 바로 실행하고 영수증에 되돌리기(POST /api/commands/:id/undo).
+//      단 물음 꼴(isQuestion — 물음표·물음 말끝)은 명령 규칙을 건너뛴다(J5-1): 「이번 주 러닝 몇 번 했어?」가 운동 기록으로 들어가던 것.
+//      묻기 칩이면 바로 대화로, 사람이 적기·할 일 칩을 직접 골랐으면 그 칩을 따른다.
 //   3. 못 읽었고 뜻 칩이 「적기」면 기록 한 줄(POST /api/records/line → 되돌리기 POST /api/records/line/:id/undo).
 //      뜻 칩이 「할 일」이면 할 일 한 줄(POST /api/todos → 되돌리기 DELETE /api/todos/:id) — 추천값, docs/open-items/D1-F2.md.
 //   +. 뜻 칩 줄의 `+ 사진·파일` 은 사진을 올려 사진 갈래에 넣는다(POST /api/photos → 되돌리기 DELETE /api/photos/:id). 파일(PDF 등)은 아직 — open-items.
@@ -41,7 +43,17 @@ const MONEY = /(\d[\d,]*\s*(원|만\s*원|천\s*원|만원|천원)|₩\s*\d)/;
 const MEAL = /(아침|점심|저녁|간식|야식|브런치)\s*\S|먹었|마셨/;
 const BODY = /(\d+(\.\d+)?\s*(km|㎞|킬로|분|회|세트|kg))|달렸|뛰었|걸었|운동|헬스|스쿼트|벤치/;
 const DIARY = /^(일기|메모|기록)\s*[:：]/;
+/** 물음 꼴(물음표·물음 말끝) — core command/parse.ts isQuestion 과 같은 뜻의 화면 쪽 읽기 */
 const QUESTION = /[?？]\s*$|(뭐야|뭐지|뭐였|얼마야|얼마지|얼마였|언제야|어디야|어때|있어\?|할까|될까|몇\s*(개|번|시|분|원)|알려\s*줘|보여\s*줘)\s*[.!]?\s*$/;
+/** 물음 낱말(몇·얼마·언제·어디·뭐 …) + 반말·존댓말 끝 — 물음표 없는 「오늘 몇 km 뛰었지」(core ASK_WORD·ASK_WORD_END 와 같음) */
+const ASK_WORD = /(?<![가-힣])(몇|얼마|언제|어디|누구|누가|무슨|뭐|무엇|왜|어떻게)/;
+const ASK_WORD_END = /(어|지|니|냐|나|까|야|요|래)\s*$/;
+/** 물음 꼴인가(J5-1) — 이 꼴이면 뜻 칩은 묻기, 명령 규칙(POST /api/commands)은 부르지 않는다 */
+export function isQuestion(text: string): boolean {
+  const t = text.trim().replace(/[.!~。]+$/, "").trim();
+  if (!t) return false;
+  return QUESTION.test(t) || (ASK_WORD.test(t) && ASK_WORD_END.test(t));
+}
 const TODO = /(해야\s*(해|돼|함|지)|하기\s*$|챙기기|사기\s*$|보내기\s*$|까지\s*\S+|^할\s*일\s*[:：]?)|(오늘|내일|모레|다음\s*주|[월화수목금토일]요일)\s.*(하기|사기|보내기|전화|예약|제출|마감)/;
 /** 「N일」 뒤에 오면 날짜가 아니라 기간·차례인 말(「3일 동안」「3일째」「3일 전」) — 「N일 뒤·후」는 상대 날짜로 따로 읽는다 */
 const DAY_SPAN = "(?!\\s*(?:동안|간|째|치|차|뒤|후|전(?!에)))";
@@ -86,7 +98,7 @@ export function readIntent(text: string, base: Intent): Intent {
   const t = text.trim();
   if (!t) return base;
   if (/^[#＃]\S/.test(t)) return "order";
-  if (QUESTION.test(t)) return "ask";
+  if (isQuestion(t)) return "ask";
   if (DIARY.test(t) || MONEY.test(t)) return "write";
   if ((FUTURE_WORD.test(t) || TIME_WORD.test(t)) && whenTodo(t)) return "todo";
   if (MEAL.test(t) || BODY.test(t)) return "write";
@@ -369,17 +381,20 @@ export async function routeLine(
   // 1. 시키기
   const d = dispatchTarget(t, o.projects);
   if (d) return { kind: "dispatch", ...d };
-  // 2. 말 명령 규칙(묻기 칩이어도 먼저 — 「내일 3시 치과」는 묻기 자리에서도 바로 넣는다)
-  let cmd: CommandOutcome | null = null;
-  try {
-    cmd = await deps.command(t);
-  } catch (e) {
-    // 명령 API 가 없거나 잠깐 실패하면 다음 길로(로그인 만료는 위로)
-    if (e instanceof AuthError) throw e;
-    cmd = null;
+  // 2. 말 명령 규칙(묻기 칩이어도 먼저 — 「내일 3시 치과」는 묻기 자리에서도 바로 넣는다).
+  //    물음 꼴은 부르지 않는다(J5-1) — 묻는 말이 기록·할 일로 들어가지 않게. 답은 대화가 한다
+  if (!isQuestion(t)) {
+    let cmd: CommandOutcome | null = null;
+    try {
+      cmd = await deps.command(t);
+    } catch (e) {
+      // 명령 API 가 없거나 잠깐 실패하면 다음 길로(로그인 만료는 위로)
+      if (e instanceof AuthError) throw e;
+      cmd = null;
+    }
+    const fromCmd = cmd ? commandReceipt(cmd) : null;
+    if (fromCmd) return fromCmd;
   }
-  const fromCmd = cmd ? commandReceipt(cmd) : null;
-  if (fromCmd) return fromCmd;
   // 3. 적기·할 일
   if (o.intent === "write") return lineReceipt(await deps.recordLine(t));
   if (o.intent === "todo") {

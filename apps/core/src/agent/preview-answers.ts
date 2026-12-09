@@ -120,6 +120,13 @@ export class PreviewLook {
     return { count: r.count, runs: r.runs ?? 0, km: Math.round((r.m ?? 0) / 100) / 10 };
   }
 
+  /** 오늘 달리기: 번수·거리(km) — J5-1 「오늘 몇 km 뛰었지?」 */
+  runsToday(): { runs: number; km: number } | null {
+    const r = this.one<{ runs: number; m: number | null }>("SELECT COUNT(*) AS runs, SUM(distance_m) AS m FROM rec_workout WHERE kind = 'run' AND date = ?", this.today());
+    if (!r) return null;
+    return { runs: r.runs, km: Math.round((r.m ?? 0) / 100) / 10 };
+  }
+
   /** 오늘 열린 할 일(시각 있는 것 먼저) */
   todosToday(): { title: string; dueTime: string | null }[] {
     return this.all<{ title: string; due_time: string | null }>(
@@ -163,6 +170,25 @@ export function previewReply(question: string, look: PreviewLook): PreviewReply 
           count > 0
             ? `이번 주는 **${count}번** 움직였어요. 그중 달리기가 ${runs}번, 모두 ${km}km 예요.\n\n주 목표(주 3회)에 ${count >= 3 ? "이미 닿았어요. 남은 날은 가볍게 걷기만 해도 충분해요." : `${3 - count}번 남았어요. 내일 아침 7시가 비어 있어요.`}`
             : "이번 주는 아직 운동 기록이 없어요.\n\n주 목표(주 3회)까지 세 번 남았어요. 내일 아침 7시가 비어 있어요.",
+      };
+    }
+    // J5-1: OTTO 줄에 친 물음이 기록 대신 대화로 오는 것을 미리 보기에서도 보이게(제안 문장은 아니지만 고정 예문)
+    case normQuestion("이번 주 러닝 몇 번 했어?"): {
+      const w = look.workoutsThisWeek();
+      const runs = w?.runs ?? 2;
+      const km = w?.km ?? 11.4;
+      return {
+        text:
+          runs > 0
+            ? `이번 주는 **${runs}번** 달렸어요. 모두 ${km}km 예요.\n\n주 목표(러닝 3번)까지 ${runs >= 3 ? "다 채웠어요." : `${3 - runs}번 남았어요.`}`
+            : "이번 주는 아직 달린 기록이 없어요.\n\n주 목표(러닝 3번)까지 세 번 남았어요.",
+      };
+    }
+    case normQuestion("오늘 몇 km 뛰었지?"): {
+      const r = look.runsToday();
+      const runs = r?.runs ?? 0;
+      return {
+        text: runs > 0 ? `오늘은 **${r!.km}km** 뛰었어요${runs > 1 ? ` · ${runs}번에 나눠서` : ""}.` : "오늘은 아직 달린 기록이 없어요.\n\n저녁 러닝을 마치면 거리를 한 줄로 적어 주세요.",
       };
     }
     case normQuestion("지난달 이맘때랑 비교해 줘"): {
