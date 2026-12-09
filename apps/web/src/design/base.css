@@ -87,3 +87,12 @@ samp {
 :root[data-sheet="open"] .d-behind {
   transform: scale(0.97);
 }
+
+/* 테마가 바뀌는 프레임에만(ui/theme.ts holdThemeFlip): 색 전이를 모두 멈춰 지면·머리·줄이 한 번에 같은 --paper 로 바뀌게 한다.
+   .shell 의 저녁판 turn 전이가 테마 변경에 끼어 sticky 머리·줄과 줄무늬가 지던 것(J3-5) */
+:root[data-theme-flip],
+:root[data-theme-flip] *,
+:root[data-theme-flip] *::before,
+:root[data-theme-flip] *::after {
+  transition: none !important;
+}

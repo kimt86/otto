@@ -21,7 +21,8 @@ body:has(.shell) {
   grid-template-rows: minmax(0, 1fr);
   background: var(--paper);
   color: var(--ink);
-  transition: background-color var(--m-turn);
+  /* 바탕색은 옮기지 않는다(§2.4 transform·opacity 만). 바탕을 700ms 옮기면 테마가 바뀔 때 --paper 를 직접 칠한
+     sticky 머리·줄만 먼저 바뀌어 줄무늬가 졌다(J3-5). 저녁판 turn 은 .today--turning 의 페이드가 맡는다 */
   overflow: hidden;
   overflow: clip;
 }
