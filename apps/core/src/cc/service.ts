@@ -391,6 +391,19 @@ export class CcService implements RelaySink {
   }
 
   /**
+   * 세션 바꾸기 목록(2026-12-10): q 가 없으면 끝나지 않은 것 + days 일 안에 바뀐 것, 있으면 전체(숨긴 것 포함)에서 찾기. 최근 것부터 limit 개.
+   * 워크스페이스 이름(core 메모리)이 맞은 세션도 찾기에 든다. 모양은 sessions() 한 줄과 같다.
+   */
+  findSessions(o: { q?: string; days: number; limit: number }, now = Date.now()): ReturnType<CcService["sessions"]> {
+    const q = o.q?.trim().toLowerCase() ?? "";
+    const keys = q ? [...this.workspaces].filter(([, name]) => name.toLowerCase().includes(q)).map(([k]) => k) : [];
+    const last = this.models();
+    return this.repo
+      .findCcSessions({ since: new Date(now - o.days * 86_400_000).toISOString(), limit: o.limit, ...(q ? { q, keys } : {}) })
+      .map((s) => ({ ...s, hostConnected: this.hub.isConnected(s.host), workspace: this.workspaceOf(s.host, s.sessionId), model: this.modelOf(s.host, s.sessionId, last), effort: this.effortOf(s.host, s.sessionId), version: this.versionOf(s.host, s.sessionId) }));
+  }
+
+  /**
    * 세션 권한 모드를 바꾼다(11-10 사용자 「오토모드 켜고 싶어」 — Shift+Tab 돌리기, relay mode-switch.ts). 사용자가 웹에서 직접만. 감사 로그 cc.mode.set(실패 cc.mode.failed).
    * 일하는 중에도 된다(Claude Code 도 턴 도중 Shift+Tab 을 받는다). 권한·질문 창이 떠 있으면 막는다(Shift+Tab 이 창으로 간다).
    */

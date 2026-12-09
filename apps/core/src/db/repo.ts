@@ -1070,6 +1070,34 @@ export class Repo {
     ).map(ccSessionRow);
   }
 
+  /**
+   * 세션 바꾸기 목록(2026-12-10 「다른 프로젝트 세션으로 바로 이동」). 최근 것부터 limit 개.
+   * q 가 없으면: 숨기지 않은 세션 중 끝나지 않았거나 since 이후에 바뀐 것.
+   * q 가 있으면: 숨긴 것·오래된 것까지 전체에서 이름·터미널 제목·폴더·브랜치·호스트·마지막 요청·하는 일 한 줄·세션 ID 에 q 가 든 것(LIKE — 영문은 대소문자 무시)
+   * + keys(워크스페이스 이름이 맞은 세션 키 「host/sessionId」).
+   */
+  findCcSessions(o: { since: string; limit: number; q?: string; keys?: string[] }): CcSession[] {
+    const q = o.q?.trim();
+    if (!q)
+      return (
+        this.db
+          .prepare(`SELECT ${CC_COLS} FROM cc_sessions WHERE hidden_at IS NULL AND (state != 'ended' OR updated_at >= ?) ORDER BY updated_at DESC LIMIT ?`)
+          .all(o.since, o.limit) as Row[]
+      ).map(ccSessionRow);
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const hay = ["name", "title", "cwd", "branch", "lastPrompt"].map((k) => `coalesce(json_extract(data, '$.${k}'), '')`).join(" || char(10) || ");
+    return (
+      this.db
+        .prepare(
+          `SELECT ${CC_COLS} FROM cc_sessions
+           WHERE (${hay} || char(10) || host || char(10) || session_id || char(10) || coalesce(task_line, '')) LIKE ? ESCAPE '\\'
+              OR (host || '/' || session_id) IN (SELECT value FROM json_each(?))
+           ORDER BY updated_at DESC LIMIT ?`,
+        )
+        .all(like, JSON.stringify(o.keys ?? []), o.limit) as Row[]
+    ).map(ccSessionRow);
+  }
+
   /** 끝난 세션을 목록에서 숨긴다(행은 남는다). 숨겼으면 true, 끝나지 않았거나 없거나 이미 숨겼으면 false */
   hideCcSession(host: string, sessionId: string): boolean {
     return (

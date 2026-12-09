@@ -533,7 +533,8 @@ button.ccs-head__set:hover {
   animation: d-rise var(--m-rise) both;
 }
 
-/* 내 말: 오른쪽 칩(sans 15, 모서리 14) + 아래 시각 caption. 판이 어두워 칩 바탕은 한 단 밝은 면 */
+/* 내 말: 오른쪽 칩(sans 15, 모서리 14) + 아래 시각 caption. 칩 바탕은 「덧댄 쪽지」 --paper-note(종이보다 한 단 따뜻하고 짙은 회갈색) —
+   2026-12-10 사용자 「내 말풍선 배경이 흰색이라 잘 안 보여」: 옛 --paper-raised 는 종이와 대비 1.07 로 거의 안 보였다(note/paper 밝은 1.18·어두운 1.35) */
 .ccs-me {
   display: flex;
   flex-direction: column;
@@ -548,7 +549,7 @@ button.ccs-head__set:hover {
   font-size: 0.9375rem;
   line-height: 1.5rem;
   color: var(--ink);
-  background: var(--paper-raised);
+  background: var(--paper-note);
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
@@ -557,7 +558,8 @@ button.ccs-head__set:hover {
 }
 .ccs-me__src {
   margin: 0 0 var(--s-1);
-  color: var(--ink-3);
+  /* 쪽지 위에서 ink-3 은 4.17 이라 한 단 짙게(ink-2/paper-note 5.86 · 어두운 5.38) */
+  color: var(--ink-2);
 }
 .ccs-me__files {
   margin: var(--s-1) 0 0;

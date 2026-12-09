@@ -1,0 +1,191 @@
+/* 세션 바꾸기(session-switch.tsx) — 머리 이름 단추 · 넓은 화면 팝오버 · 폰 시트 안 목록.
+   상자·카드 없이 글자 크기·여백·1px 괘선으로만. 인주는 「내 차례」 점과 고른 줄 앞 가는 선에만. */
+
+/* 머리의 프로젝트·세션 이름 단추: 글자 그대로(밑줄·상자 없음), 이름 뒤 작은 ⌄ */
+.ccs-head__switch {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccs-head__switch:focus-visible {
+  outline: 1px solid var(--seal);
+  outline-offset: 2px;
+}
+.ccs-head__caret {
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--ink-3);
+  transform: translateY(-0.15em);
+  transition: transform var(--m-quick), color var(--m-quick);
+}
+.ccs-head__switch:hover .ccs-head__caret,
+.ccs-head__switch[aria-expanded="true"] .ccs-head__caret {
+  color: var(--ink);
+}
+.ccs-head__switch[aria-expanded="true"] .ccs-head__caret {
+  transform: translateY(-0.15em) rotate(180deg);
+}
+
+/* 넓은 화면 팝오버: 이름 바로 아래 떠 있는 한 장 */
+.ccs-switch-pop {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, calc(100vw - 24px));
+  max-height: min(70vh, 600px);
+  padding: var(--s-3) 0 var(--s-2);
+  border-radius: var(--r-2);
+  background: var(--paper-raised);
+  box-shadow: var(--lift-desk);
+  animation: d-rise var(--m-rise) both;
+}
+.ccs-switch-pop .ccs-switch {
+  min-height: 0;
+  flex: 1;
+}
+
+.ccs-switch {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ccs-switch__find {
+  margin: 0 var(--s-4);
+  padding: var(--s-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule-strong);
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  color: var(--ink);
+  background: none;
+  outline: none;
+  appearance: none;
+}
+.ccs-switch__find::placeholder {
+  color: var(--ink-3);
+}
+.ccs-switch__find:focus {
+  border-bottom-color: var(--seal);
+}
+.ccs-switch__note {
+  margin: var(--s-2) var(--s-4) var(--s-1);
+}
+.ccs-switch__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ccs-switch__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px var(--s-3);
+  min-height: var(--row-min);
+  padding: var(--s-2) var(--s-4);
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+  text-decoration: none;
+}
+.ccs-switch li:last-child .ccs-switch__row {
+  border-bottom: 0;
+}
+/* 고른 줄(화살표·마우스): 왼쪽 가는 먹 선 + 한 단 낮은 종이 */
+.ccs-switch__row--on {
+  background: var(--paper-sunk);
+}
+.ccs-switch__row--on::before {
+  content: "";
+  position: absolute;
+  top: var(--s-2);
+  bottom: var(--s-2);
+  left: 0;
+  width: 2px;
+  background: var(--ink);
+}
+.ccs-switch__row--now .ccs-switch__title {
+  color: var(--ink-2);
+}
+.ccs-switch__dot {
+  align-self: center;
+  grid-row: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--ink-3);
+}
+.ccs-switch__dot--mine {
+  background: var(--seal);
+}
+.ccs-switch__dot--working {
+  background: var(--ink);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.ccs-switch__dot--ended {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.ccs-switch__title {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.375rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ccs-switch__when {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ccs-switch__last {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ccs-switch__proj {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ccs-switch-pop,
+  .ccs-switch__dot--working {
+    animation: none;
+  }
+  .ccs-head__caret {
+    transition: none;
+  }
+}

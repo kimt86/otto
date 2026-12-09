@@ -33,6 +33,7 @@ const TABLE: Record<string, [string, string]> = {
   "--paper": ["#F5F2EA", "#151411"],
   "--paper-raised": ["#FCFAF5", "#25221D"],
   "--paper-sunk": ["#ECE8DD", "#0E0D0B"],
+  "--paper-note": ["#E8DFCC", "#332D23"],
   "--ink": ["#1B1915", "#ECE7DB"],
   "--ink-2": ["#575249", "#A9A294"],
   "--ink-3": ["#6E685D", "#958F82"],
@@ -76,6 +77,9 @@ describe("색 토큰(§2.1)", () => {
       const t = (k: string) => TABLE[k]![i];
       for (const fg of ["--ink", "--ink-2", "--ink-3", "--seal", "--pine"]) expect(contrast(t(fg), t("--paper")), `${fg} ${i}`).toBeGreaterThanOrEqual(4.5);
       for (const fg of ["--ink", "--ink-3", "--seal"]) expect(contrast(t(fg), t("--paper-raised")), `${fg} raised ${i}`).toBeGreaterThanOrEqual(4.5);
+      // 내 말 칩(덧댄 쪽지): 칩 안 글(먹·먹 2단)은 4.5 이상, 칩 면은 종이와 1.15 이상 벌어져 보인다
+      for (const fg of ["--ink", "--ink-2"]) expect(contrast(t(fg), t("--paper-note")), `${fg} note ${i}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t("--paper-note"), t("--paper")), `note/paper ${i}`).toBeGreaterThanOrEqual(1.15);
       expect(contrast(t("--on-seal"), t("--seal"))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t("--seal"), t("--seal-wash"))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t("--ink"), t("--seal-wash"))).toBeGreaterThanOrEqual(4.5);

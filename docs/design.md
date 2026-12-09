@@ -38,6 +38,7 @@
 | `--paper` | `#F5F2EA` | `#151411` | 바탕(종이 / 먹지) |
 | `--paper-raised` | `#FCFAF5` | `#25221D` | 데스크·시트·넓은 화면 OTTO 여백 단 |
 | `--paper-sunk` | `#ECE8DD` | `#0E0D0B` | 입력 바닥, 내 말 칩, 빈 자리 줄 |
+| `--paper-note` | `#E8DFCC` | `#332D23` | 덧댄 쪽지: 세션 화면 내 말 칩(2026-12-10) |
 | `--ink` | `#1B1915` | `#ECE7DB` | 본문·제목 |
 | `--ink-2` | `#575249` | `#A9A294` | 보조 글 |
 | `--ink-3` | `#6E685D` | `#958F82` | 캡션·눈썹 글·꺼진 자리 이름 |
@@ -65,8 +66,8 @@
 내가 만든 렌즈와 그 밖은 `--ink-3` 점.
 
 WCAG 대비(2026-12-09 node 로 계산한 출력. 글자색/바탕색):
-- 밝은: ink/paper 15.69, ink-2/paper 6.93, ink-3/paper 4.94, ink-3/paper-raised 5.30, ink-3/paper-sunk 4.51, seal/paper 5.30, seal/paper-raised 5.68, on-seal/seal 5.92, seal/seal-wash 4.59, ink/seal-wash 13.60, pine/paper 6.74.
-- 어두운: ink/paper 14.93, ink-2/paper 7.27, ink-3/paper 5.73, ink-3/paper-raised 4.93, seal/paper 6.39, seal/paper-raised 5.50, on-seal/seal 6.39, seal/seal-wash 5.12, ink/seal-wash 11.96, pine/paper 8.45. ink/stage 15.74.
+- 밝은: ink/paper 15.69, ink-2/paper 6.93, ink-3/paper 4.94, ink-3/paper-raised 5.30, ink-3/paper-sunk 4.51, seal/paper 5.30, seal/paper-raised 5.68, on-seal/seal 5.92, seal/seal-wash 4.59, ink/seal-wash 13.60, pine/paper 6.74. ink/paper-note 13.25, ink-2/paper-note 5.86, paper-note/paper 1.18(면 구분).
+- 어두운: ink/paper 14.93, ink-2/paper 7.27, ink-3/paper 5.73, ink-3/paper-raised 4.93, seal/paper 6.39, seal/paper-raised 5.50, on-seal/seal 6.39, seal/seal-wash 5.12, ink/seal-wash 11.96, pine/paper 8.45. ink/stage 15.74. ink/paper-note 11.05, ink-2/paper-note 5.38, paper-note/paper 1.35(면 구분).
 - 삶의 결 일곱 색: 밝은 paper 위 4.80~6.47, 어두운 paper 위 8.06~9.32.
 
 규칙:
@@ -362,6 +363,8 @@ export interface LensDef {
   - 방에 들어오면 OTTO 줄에 `#이름` 토큰이 미리 꽂히고 뜻 칩이 「시키기」다(지우면 평소 OTTO).
 - **시키기 5초 셈**: 확신이면 OTTO 점 `countdown` + 「main 세션으로 보냅니다 · 취소」. 확신이 없으면 뜻 칩 줄에 후보 2~3개(「세션 main」「Aside」「새 세션」).
 - **세션 화면.** 대화·터미널·문서 논리(`cc-screen/` 의 모델·훅)는 그대로 쓰고 얼굴만 새로 입힌다. `Stage tone="paper"`(종이 판 — 테마를 따른다. 터미널도 종이 위 먹, ANSI 색은 종이에서 4.5 이상으로 누른 한 벌. 2026-12-10 사용자 「세션 화면이 다크모드로 나와」로 늘 어두운 판을 걷었다). 위 한 줄 「← 프로젝트 이름 / 세션 이름 / 상태 낱말」. 데스크의 OTTO 점이 네모 ■ 로 바뀌어 세션에게 말하는 줄임을 보이고, 토큰 `세션에게 ⇄ OTTO 에게`. 승인·질문은 줄 바로 위로 `--paper-raised` 지면이 올라와 `lead` 로 묻고 주 단추 「허락」 + 낱말 「거절」. 옆 세션은 좌우 밀기(위 줄의 「‹ ›」).
+  - **내 말 칩(2026-12-10).** 세션 화면의 내 말은 `--paper-note`(덧댄 쪽지 — 종이보다 한 단 따뜻하고 짙은 회갈색) 칩. 사용자 「내 말풍선 배경이 흰색이라 잘 안 보여」: 옛 `--paper-raised` 는 종이와 대비 1.07 로 거의 안 보였다. 세 후보를 찍어 견줬다 — 옅은 먹(#E4E0D6/#2B2925, 면 구분 1.18/1.27)은 차갑고 회색이라 종이 무드에서 떠 보였고, 옅은 인주(#F1DFD6=seal-wash/#3A221A, 1.15/1.25)는 「내 차례·방금 넣은 줄」의 뜻과 겹치고 넓은 면에 인주를 쓰지 않는 원칙에 어긋났다. 쪽지 색은 종이 결을 지키면서 승인 지면(`--paper-raised`)·입력 바닥과도 갈린다. 칩 안 출처 글은 ink-3(4.17) 대신 ink-2.
+  - **세션 바꾸기(2026-12-10).** 사용자 「다른 프로젝트 세션으로 이동하려면 프로젝트 클릭 → 세션 클릭 2단계라 불편해」. 머리의 프로젝트·세션 이름(뒤에 작은 ⌄)을 누르면 모든 프로젝트의 세션이 한 목록에 뜬다 — 폰은 시트(full, 「세션 바꾸기 / 어느 세션으로 갈까요」), 넓은 화면은 이름 바로 아래 팝오버(`--paper-raised`, `--lift-desk`, 모서리 14). 넓은 화면은 ⌘K / Ctrl+K 도 같은 목록(세션 화면에서는 앱 전체 「무엇이든 찾기」보다 먼저 받는다). 맨 위 밑줄형 찾기 칸, 줄은 상태 점(내 차례 인주 · 도는 중 먹 숨쉬기 · 쉬는 중 ink-3 · 끝 빈 점) + 세션 이름 + 언제, 아래 「프로젝트(mono) · 마지막 한 줄」. 차례는 내 답이 필요한 세션(기다리는 승인·질문·승인 대기·오류) 먼저, 그다음 최근 순. 찾기 글자가 없으면 끝나지 않은 것 + 7일 안에 바뀐 것(최근 50), 글자가 있으면 전체(숨긴 것·오래된 것 포함)에서 `GET /api/cc/sessions/recent?q=`. 한 번 누르면(↑↓ + Enter 도) 바로 그 세션. 목록에 없는 오래된 세션은 `GET /api/cc/sessions/:host/:id` 로 읽어 연다. 고른 줄은 `--paper-sunk` + 왼쪽 2px 먹 선. 넓은 화면 목차 단에 「최근 세션」 줄은 더하지 않았다 — 다섯 자리 + 프로젝트 9줄로 900px 높이가 이미 찬다(운영 사본 1440×900 캡처).
 - 마지막 화면 열기·한 번 더 누르면 목록(O-19)은 그대로.
 
 빈 상태: `display` 「아직 벌인 일이 없어요.」 + body 「저장소에서 세션을 띄우면 저절로 생겨요.」 + 예시 「오토야, 이사 준비 프로젝트 만들어」.

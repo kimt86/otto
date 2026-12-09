@@ -1293,6 +1293,10 @@ export const api = {
   disconnectGoogle: () => call<GoogleStatus>("/api/google/disconnect", { method: "POST" }),
   interrupt: (id: string) => call<{ ok: boolean }>(`/api/threads/${id}/interrupt`, { method: "POST" }),
   ccSessions: () => call<{ sessions: CcSession[]; hosts: CcHost[]; limits: UsageLimits | null }>("/api/cc/sessions"),
+  /** 세션 바꾸기: q 없으면 끝나지 않은 것 + 7일 안에 바뀐 것(최근 50), q 가 있으면 전체(숨긴 것 포함)에서 찾기 */
+  ccSessionsRecent: (q = "") => call<{ sessions: CcSession[] }>(`/api/cc/sessions/recent${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`),
+  /** 세션 하나(목록에 없는 오래된·숨긴 세션) */
+  ccSessionOne: (host: string, sessionId: string) => call<{ session: CcSession }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`),
   /** 모모 전용 셸 */
   shells: () => call<{ hosts: { host: string; connected: boolean; shells: ShellInfo[] }[] }>("/api/cc/shells"),
   shellStreamUrl: (host: string, shellId: string, cols: number, rows: number, fromSession?: string | null) =>

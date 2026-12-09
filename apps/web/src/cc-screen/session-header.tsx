@@ -108,6 +108,8 @@ export function SessionHeader({
   update,
   mode = null,
   steps,
+  onSwitch,
+  switchOpen = false,
 }: {
   /** undefined: 불러오는 중, null: 없는 세션 */
   session: CcSession | null | undefined;
@@ -134,6 +136,10 @@ export function SessionHeader({
   mode?: PermissionMode | null;
   /** 옆 세션 ‹ › */
   steps?: SessionSteps | undefined;
+  /** 세션 바꾸기 열기(이름을 누름). 없으면 이름은 글자만 */
+  onSwitch?: (() => void) | undefined;
+  /** 세션 바꾸기가 열려 있나 */
+  switchOpen?: boolean;
 }) {
   const narrow = layout === "narrow";
   const d = session ? displayState(session, now) : null;
@@ -163,10 +169,33 @@ export function SessionHeader({
         )}
         <div className="ccs-head__title">
           {/* 「프로젝트 / 세션 이름」: 폰은 프로젝트를 이름 위 mono caption 으로 올려 이름이 한 줄을 다 쓴다 */}
-          <div className="ccs-head__names">
-            {proj && <p className="ccs-head__proj">{proj}</p>}
+          {/* 세션 바꾸기(2026-12-10): 프로젝트·세션 이름을 누르면 모든 프로젝트의 세션 목록(폰 시트 · 넓은 화면 팝오버, ⌘K) */}
+          <div className="ccs-head__names" data-switch-anchor="">
+            {proj &&
+              (onSwitch ? (
+                <p className="ccs-head__proj">
+                  <button type="button" className="ccs-head__switch" tabIndex={-1} aria-hidden="true" onClick={onSwitch}>
+                    {proj}
+                  </button>
+                </p>
+              ) : (
+                <p className="ccs-head__proj">{proj}</p>
+              ))}
             <h1 className="ccs-head__name" title={session ? sessionDisplayName(session) : undefined}>
-              {session ? sessionOwnTitle(session) : session === null ? "세션을 찾을 수 없습니다" : "세션"}
+              {onSwitch && session ? (
+                <button type="button" className="ccs-head__switch" onClick={onSwitch} aria-haspopup="dialog" aria-expanded={!!switchOpen} aria-label={`${sessionOwnTitle(session)} — 세션 바꾸기`} title={narrow ? "세션 바꾸기" : "세션 바꾸기 (⌘K)"}>
+                  {sessionOwnTitle(session)}
+                  <span className="ccs-head__caret" aria-hidden="true">
+                    ⌄
+                  </span>
+                </button>
+              ) : session ? (
+                sessionOwnTitle(session)
+              ) : session === null ? (
+                "세션을 찾을 수 없습니다"
+              ) : (
+                "세션"
+              )}
             </h1>
           </div>
           {d && <StateWordCc state={d} />}

@@ -200,6 +200,29 @@ export function ccRoutes(deps: {
     });
   });
 
+  /**
+   * 세션 바꾸기(2026-12-10 「다른 프로젝트 세션으로 바로 이동」): ?q= 가 없으면 끝나지 않은 것 + days(기본 7)일 안에 바뀐 것,
+   * 있으면 전체(숨긴 것·오래된 것 포함)에서 찾기. 최근 것부터 limit(기본 50, 최대 100)개. 마지막 요청·답은 목록처럼 잘라서.
+   */
+  app.get("/cc/sessions/recent", (c) => {
+    const num = (v: string | undefined, d: number, max: number) => {
+      const n = Number(v);
+      return Number.isInteger(n) && n > 0 ? Math.min(n, max) : d;
+    };
+    const q = (c.req.query("q") ?? "").slice(0, 200);
+    const sessions = cc.findSessions({ q, days: num(c.req.query("days"), 7, 90), limit: num(c.req.query("limit"), 50, 100) });
+    return c.json({ sessions: sessions.map((s) => ({ ...s, lastPrompt: clip(s.lastPrompt), lastMessage: clip(s.lastMessage) })) });
+  });
+
+  /** 세션 하나(목록 /cc/sessions 에 없는 오래된·숨긴 세션을 세션 바꾸기·찾기로 열 때). 모양은 목록 한 줄과 같다. 없으면 404 */
+  app.get("/cc/sessions/:host/:sessionId", (c) => {
+    const sessionId = c.req.param("sessionId");
+    if (!SESSION_ID_RE.test(sessionId)) return c.json({ error: "bad_request" }, 400);
+    const s = cc.session(c.req.param("host"), sessionId);
+    if (!s) return c.json({ error: "not_found" }, 404);
+    return c.json({ session: { ...s, hostConnected: hub.isConnected(s.host), lastPrompt: clip(s.lastPrompt), lastMessage: clip(s.lastMessage) } });
+  });
+
   /** 보드에서 사용자가 직접 보내는 프롬프트 — 승인 없이 바로(사용자가 직접 한 행동). 감사 로그에 남는다. */
   app.post("/cc/sessions/:host/:sessionId/prompt", async (c) => {
     const parsed = PromptBody.safeParse(await c.req.json().catch(() => null));

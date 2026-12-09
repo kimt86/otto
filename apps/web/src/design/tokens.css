@@ -8,6 +8,8 @@
   --paper: #F5F2EA;
   --paper-raised: #FCFAF5;
   --paper-sunk: #ECE8DD;
+  /* 덧댄 쪽지: 세션 화면 내 말 칩 — 종이보다 한 단 따뜻하고 짙은 회갈색(인주는 넓은 면에 안 쓴다) */
+  --paper-note: #E8DFCC;
   --ink: #1B1915;
   --ink-2: #575249;
   --ink-3: #6E685D;
@@ -73,6 +75,7 @@
     --paper: #151411;
     --paper-raised: #25221D;
     --paper-sunk: #0E0D0B;
+    --paper-note: #332D23;
     --ink: #ECE7DB;
     --ink-2: #A9A294;
     --ink-3: #958F82;
@@ -101,6 +104,7 @@
   --paper: #151411;
   --paper-raised: #25221D;
   --paper-sunk: #0E0D0B;
+  --paper-note: #332D23;
   --ink: #ECE7DB;
   --ink-2: #A9A294;
   --ink-3: #958F82;

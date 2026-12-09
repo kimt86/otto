@@ -122,3 +122,10 @@
 - db/fixtures/momo-schema-v26.sql 의 `cc_opencode` 는 모모 스키마 사본이라 그대로.
 - 운영 바깥(건드리지 않음): Keychain `otto-opencode-server`, 모모 launchd `app.momo.opencode`(opencode serve 127.0.0.1:4096). OTTO 는 더 부르지 않는다. 끄고 지우는 것은 사용자.
 - 지운 env: OTTO_OPENCODE_URL·OTTO_OPENCODE_PASSWORD·OTTO_OPENCODE_MODEL·OTTO_CLAUDE_PROJECTS(opencode 만 썼다). 운영 .env 에 남아 있어도 읽지 않으니 무해.
+
+## 2026-12-10 세션 화면 내 말 칩 색 · 세션 바꾸기(decisions O-22)
+- 내 말 칩 `--paper-note`(#E8DFCC/#332D23). 대비(node, design.md §2.1): ink 13.25/11.05, ink-2 5.86/5.38, 칩/종이 면 구분 1.18/1.35(옛 paper-raised 1.07). ink-3 은 칩 위 4.17 이라 칩 안 글은 ink-2 까지만.
+- 세션 바꾸기: cc-screen/session-switch.tsx(+css), API `GET /api/cc/sessions/recent?q=&days=&limit=`(repo.findCcSessions — q 없으면 숨김 빼고 끝나지 않은 것+days, q 있으면 전체 LIKE + 워크스페이스 이름) · `GET /api/cc/sessions/:host/:id`(use-session 이 목록에 없으면 이것으로 — 오래된 세션 열기).
+- 함정: 넓은 화면 머리의 `.ccs-head__names` 는 display: contents 라 getBoundingClientRect 가 0 — 팝오버 자리는 h1 안 단추로 잰다. 세션 판(Stage) 안의 position: fixed 는 판 기준으로 잡혀 엉뚱한 데 떴다 → body 로 portal.
+- 함정: 앱 전체 ⌘K(otto/find.tsx, App window keydown)와 겹쳐 둘 다 열렸다 → 세션 화면 듣기는 window 잡기 단계 + stopImmediatePropagation, 찾기 dialog 가 떠 있으면 손대지 않음.
+- 측정(운영 DB 사본, 시험 서버 28840): /recent 글자 없음 5~18ms(3번), 맞는 것 없는 글자 0.25~0.29초(3번).

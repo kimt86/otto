@@ -1,0 +1,282 @@
+// 세션 바꾸기 — 2026-12-10 사용자 「다른 프로젝트 세션으로 이동하려면 프로젝트 클릭 → 세션 클릭 2단계라 불편해」.
+// 세션 화면 머리의 프로젝트·세션 이름을 누르면(넓은 화면은 ⌘K / Ctrl+K 도) 모든 프로젝트의 세션이 한 목록에 뜬다. 한 번 누르면 그 세션으로.
+//   폰: 시트(full). 넓은 화면: 이름 아래 팝오버(--paper-raised, --lift-desk).
+//   줄: 상태 점(내 차례 인주 · 도는 중 먹 숨쉬기 · 쉬는 중 ink-3 · 끝 빈 점) + 세션 이름 + 언제, 아래 mono caption 「프로젝트 · 마지막 한 줄」.
+//   차례: 내 답이 필요한 세션(기다리는 승인·질문, 승인 대기, 오류) 먼저, 그다음 최근에 움직인 것부터.
+//   자료: 찾기 글자가 없으면 GET /api/cc/sessions/recent(끝나지 않은 것 + 7일 안에 바뀐 것, 최근 50) + App 의 목록,
+//   글자가 있으면 같은 API 의 ?q= 로 전체(2,224개 — 숨긴 것·오래된 것 포함)에서 찾는다(250ms 쉬고 묻는다).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { api, AuthError, type CcSession } from "../api.ts";
+import { workspaceName } from "@otto/shared/workspace";
+import { Sheet } from "../design/index.ts";
+import { isFindKey } from "../otto/find.tsx";
+import { sessionHash, sessionKey } from "../sessions.tsx";
+import { lastLineOf, shortAgo } from "./cc-home-model.ts";
+import { matchesQuery } from "./list-model.ts";
+import { sessionOwnTitle } from "./session-header.tsx";
+import "./session-switch.css";
+
+/** 상태 점: mine = 내 답이 필요(기다림) · working = 일하는 중 · rest = 쉬는 중 · ended = 끝 */
+export type SwitchMark = "mine" | "working" | "rest" | "ended";
+export const MARK_WORD: Record<SwitchMark, string> = { mine: "내 차례", working: "도는 중", rest: "쉬는 중", ended: "끝남" };
+
+export interface SwitchRow {
+  key: string;
+  href: string;
+  title: string;
+  project: string;
+  last: string;
+  when: string;
+  mark: SwitchMark;
+  current: boolean;
+}
+
+/** 보일 줄 수 */
+export const SWITCH_LIMIT = 50;
+
+export function markOf(s: CcSession, pending: number): SwitchMark {
+  if (pending > 0 || s.state === "needs_attention" || s.state === "error") return "mine";
+  if (s.state === "working") return "working";
+  if (s.state === "ended") return "ended";
+  return "rest";
+}
+
+const RANK: Record<SwitchMark, number> = { mine: 0, working: 1, rest: 1, ended: 1 };
+const atOf = (s: CcSession) => Date.parse(s.updatedAt ?? s.stateAt) || 0;
+
+/**
+ * 세션 바꾸기 줄(순수). listed = App 이 읽어 둔 목록(상태가 더 새로움), found = /recent 답(아직 없으면 null).
+ * 글자가 있으면 listed 는 그 글자에 맞는 것만 더한다. 같은 세션은 한 번(listed 쪽 값).
+ */
+export function switchRows(listed: CcSession[], found: CcSession[] | null, pendingBySession: Map<string, number>, now: number, query: string, current: string | null): SwitchRow[] {
+  const q = query.trim();
+  const pool = new Map<string, CcSession>();
+  for (const s of found ?? []) pool.set(sessionKey(s), s);
+  for (const s of listed) if (!q || matchesQuery(s, q)) pool.set(sessionKey(s), s);
+  const rows = [...pool.values()].map((s) => ({ s, mark: markOf(s, pendingBySession.get(sessionKey(s)) ?? 0) }));
+  rows.sort((a, b) => RANK[a.mark] - RANK[b.mark] || atOf(b.s) - atOf(a.s));
+  return rows.slice(0, SWITCH_LIMIT).map(({ s, mark }) => ({
+    key: sessionKey(s),
+    href: sessionHash(s),
+    title: sessionOwnTitle(s),
+    project: workspaceName(s),
+    last: lastLineOf(s),
+    when: shortAgo(s.updatedAt ?? s.stateAt, now),
+    mark,
+    current: sessionKey(s) === current,
+  }));
+}
+
+/**
+ * ⌘K / Ctrl+K 로 열기(넓은 화면 세션 화면). 앱 전체 ⌘K 는 「무엇이든 찾기」(otto/find.tsx)라, 세션 화면에서는 이것이 먼저 받고
+ * 찾기는 열지 않는다(window 잡기 단계 + stopImmediatePropagation — App 의 같은 window 듣기보다 먼저 돈다).
+ * 같은 규칙(isFindKey): 터미널 안 Ctrl+K 는 셸 것. 찾기 창(dialog)이 이미 떠 있으면 손대지 않는다(App 이 닫는다).
+ */
+export function useSwitchKey(enabled: boolean, open: () => void) {
+  const ref = useRef(open);
+  ref.current = open;
+  useEffect(() => {
+    if (!enabled) return;
+    const on = (e: globalThis.KeyboardEvent) => {
+      if (!isFindKey(e, e.target as Element | null)) return;
+      if (document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      ref.current();
+    };
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, [enabled]);
+}
+
+/** /recent 를 읽는다: 열릴 때 한 번, 글자가 바뀌면 250ms 쉬고. 늦게 온 옛 답은 버린다 */
+function useFound(open: boolean, query: string, onError: (e: unknown) => void): { found: CcSession[] | null; busy: boolean } {
+  const [state, setState] = useState<{ q: string; list: CcSession[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const q = query.trim();
+    let off = false;
+    const t = setTimeout(
+      () => {
+        setBusy(true);
+        api.ccSessionsRecent(q).then(
+          (r) => {
+            if (off) return;
+            setState({ q, list: r.sessions });
+            setBusy(false);
+          },
+          (e) => {
+            if (off) return;
+            setBusy(false);
+            if (e instanceof AuthError) onError(e);
+          },
+        );
+      },
+      q ? 250 : 0,
+    );
+    return () => {
+      off = true;
+      clearTimeout(t);
+    };
+  }, [open, query, onError]);
+  // 지금 글자에 맞는 답만 쓴다(글자를 바꾸는 사이에는 App 목록에서 맞는 것만)
+  return { found: state && state.q === query.trim() ? state.list : null, busy };
+}
+
+export function SessionSwitch({
+  open,
+  narrow,
+  current,
+  sessions,
+  pendingBySession,
+  now,
+  onClose,
+  onError,
+}: {
+  open: boolean;
+  /** 폰: 시트, 그 밖: 팝오버 */
+  narrow: boolean;
+  /** 지금 세션 키 「host/sessionId」 */
+  current: string | null;
+  sessions: CcSession[];
+  pendingBySession: Map<string, number>;
+  now: number;
+  onClose: () => void;
+  onError: (e: unknown) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const { found, busy } = useFound(open, query, onError);
+  const rows = useMemo(() => switchRows(sessions, found, pendingBySession, now, query, current), [sessions, found, pendingBySession, now, query, current]);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setActive(0);
+  }, [open]);
+  useEffect(() => setActive(0), [query]);
+  // 폰은 자판이 화면을 가리지 않게 바로 초점을 주지 않는다(찾기 칸을 누르면 자판). 넓은 화면은 바로 찾기 칸에
+  useEffect(() => {
+    if (open && !narrow) input.current?.focus();
+  }, [open, narrow]);
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
+
+  const go = (r: SwitchRow | undefined) => {
+    if (!r) return;
+    onClose();
+    if (!r.current) location.hash = r.href;
+  };
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((i) => Math.min(rows.length - 1, i + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => Math.max(0, i - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      go(rows[active]);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    }
+  };
+
+  const q = query.trim();
+  const note = rows.length === 0 ? (found === null || busy ? "찾는 중…" : q ? `「${q}」에 맞는 세션이 없어요` : "최근 7일 안에 움직인 세션이 없어요") : q ? `모든 세션에서 찾음 · ${rows.length}${rows.length >= SWITCH_LIMIT ? "+" : ""}` : "최근 7일 · 내 차례 먼저";
+  const body = (
+    <div className="ccs-switch">
+      <input
+        ref={input}
+        className="ccs-switch__find"
+        type="search"
+        placeholder="세션·프로젝트 찾기"
+        aria-label="세션 찾기"
+        aria-controls="ccs-switch-list"
+        aria-activedescendant={rows[active] ? `ccs-switch-${active}` : undefined}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={onKey}
+        enterKeyHint="go"
+        autoComplete="off"
+        spellCheck={false}
+      />
+      <p className="ccs-switch__note t-caption" aria-live="polite">
+        {note}
+      </p>
+      <ul className="ccs-switch__list" id="ccs-switch-list" role="listbox" aria-label="세션" ref={list}>
+        {rows.map((r, i) => (
+          <li key={r.key} role="option" id={`ccs-switch-${i}`} aria-selected={i === active} aria-current={r.current ? "page" : undefined} data-i={i}>
+            <a
+              className={`ccs-switch__row${i === active ? " ccs-switch__row--on" : ""}${r.current ? " ccs-switch__row--now" : ""}`}
+              href={r.href}
+              tabIndex={-1}
+              onMouseEnter={() => setActive(i)}
+              onClick={(e) => {
+                e.preventDefault();
+                go(r);
+              }}
+            >
+              <span className={`ccs-switch__dot ccs-switch__dot--${r.mark}`} role="img" aria-label={MARK_WORD[r.mark]} />
+              <span className="ccs-switch__title">{r.title}</span>
+              <span className="ccs-switch__when">{r.current ? "지금" : r.when}</span>
+              <span className="ccs-switch__last">
+                {r.project && <span className="ccs-switch__proj">{r.project}</span>}
+                {r.project && " · "}
+                {r.last}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  if (narrow)
+    return (
+      <Sheet open={open} onClose={onClose} eyebrow="세션 바꾸기" title="어느 세션으로 갈까요" detent="full" within>
+        {body}
+      </Sheet>
+    );
+  return open ? <SwitchPopover onClose={onClose}>{body}</SwitchPopover> : null;
+}
+
+/** 넓은 화면 팝오버: 머리 세션 이름 바로 아래(body 에 붙임). 바깥을 누르거나 Esc 로 닫는다 */
+function SwitchPopover({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    // 넓은 화면 머리의 이름 묶음은 display: contents 라 상자가 없다(재면 0) — 이름 단추(h1 안)를 잰다
+    const a = (document.querySelector("h1 .ccs-head__switch") ?? document.querySelector("[data-switch-anchor]"))?.getBoundingClientRect();
+    setAt(a ? { left: Math.max(12, a.left - 12), top: a.bottom + 8 } : { left: 24, top: 96 });
+  }, []);
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (box.current?.contains(t)) return;
+      // 이름을 다시 누르면 머리 단추가 닫는다(여기서 닫으면 바로 다시 열린다)
+      if ((t as Element).closest?.(".ccs-head__switch")) return;
+      onClose();
+    };
+    const key = (e: globalThis.KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key);
+    };
+  }, [onClose]);
+  const pop = (
+    <div className="ccs-switch-pop" role="dialog" aria-label="세션 바꾸기" ref={box} style={at ? { left: at.left, top: at.top } : { visibility: "hidden" }}>
+      {children}
+    </div>
+  );
+  // body 로 옮긴다 — 세션 판(Stage)·물러난 뒤 화면(.d-behind)의 transform 안에서는 position: fixed 가 화면이 아니라 판을 기준으로 잡혀 엉뚱한 자리에 떴다
+  return typeof document === "undefined" ? pop : createPortal(pop, document.body);
+}

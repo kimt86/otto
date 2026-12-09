@@ -118,3 +118,7 @@
 - 사용자 요청 「opencode 기능은 삭제해줘」. Claude Code 세션을 opencode 로 넘겨 이어 하기, 세션 화면의 opencode 탭·띠·더보기 줄, opencode 권한 카드, `/api/cc/sessions/:host/:id/opencode`, core 뒤 작업(opencode serve 살피기), OTTO_OPENCODE_* 설정, scripts/opencode-serve.sh·cc-to-opencode.mjs·com.akadia.otto-opencode 틀을 지웠다.
 - DB 표 `cc_opencode`(v21)는 운영 데이터가 있어 지우지 않고 코드에서 안 쓴다(NOTES.md).
 - 모모의 launchd app.momo.opencode 와 Keychain otto-opencode-server 는 OTTO 가 건드리지 않는다. 끄고 지우는 것은 사용자가 정한다.
+
+## O-22 세션 화면 내 말 칩 색 · 세션 바꾸기 (2026-12-10 사용자)
+- 내 말 칩은 새 토큰 `--paper-note`(#E8DFCC / #332D23, 덧댄 쪽지). 까닭과 견준 후보·대비는 design.md §5.4 「내 말 칩」. 인주 틴트는 「내 차례」 뜻과 겹치고 넓은 면에 인주를 쓰지 않는 원칙 때문에 뺐다.
+- 세션 바꾸기: 머리 이름 → 시트(폰)·팝오버(넓은 화면), 넓은 화면 ⌘K. 세션 화면 안에서는 ⌘K 가 앱 전체 찾기 대신 세션 바꾸기를 연다(사용자가 정한 동작 — 찾기는 상태 점으로 열린다). core 에 읽기 API 둘(`GET /api/cc/sessions/recent`, `GET /api/cc/sessions/:host/:id`)을 더했다.

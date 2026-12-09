@@ -30,6 +30,7 @@ import { EffortSheet } from "./effort-sheet.tsx";
 import { installedOf, sessionOutdated, sessionRestartable, UpdateSheet } from "./update.tsx";
 import { CloseSheet, MoreSheet, RenameSheet, type SheetKind } from "./session-sheets.tsx";
 import { sessionSteps, useStepSwipe } from "./session-strip.tsx";
+import { SessionSwitch, useSwitchKey } from "./session-switch.tsx";
 import { ApprovalRise, useRiseFold } from "./approval-rise.tsx";
 import { SideResizer, useSideWidth } from "./side-resizer.tsx";
 import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline } from "./side-panel.tsx";
@@ -122,6 +123,9 @@ export function SessionView({
   const [effortOpen, setEffortOpen] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
+  // 세션 바꾸기(머리 이름 · 넓은 화면 ⌘K)
+  const [switchOpen, setSwitchOpen] = useState(false);
+  useSwitchKey(layout !== "narrow", () => setSwitchOpen((o) => !o));
   const [stickSignal, setStickSignal] = useState(0);
   const [now, setNow] = useState(Date.now());
   // 넓은 화면 패널: 기다리는 카드는 띠로 접혀 있다가 「답하기」로 펼친다(「나중에」로 다시 띠)
@@ -241,6 +245,8 @@ export function SessionView({
       update={session && sessionRestartable(session, hosts) ? { installed: installedOf(session, hosts), outdated: !!outdated, onOpen: () => setUpdateOpen(true) } : undefined}
       mode={liveMode}
       steps={steps}
+      onSwitch={() => setSwitchOpen((o) => !o)}
+      switchOpen={switchOpen}
     />
   );
   const errband = session?.state === "error" && session.lastError && (
@@ -385,6 +391,16 @@ export function SessionView({
           </aside>
         )}
       </div>
+      <SessionSwitch
+        open={switchOpen}
+        narrow={narrow}
+        current={`${host}/${sessionId}`}
+        sessions={sessions}
+        pendingBySession={pendingBySession}
+        now={now}
+        onClose={() => setSwitchOpen(false)}
+        onError={onError}
+      />
       {session && (
         <>
           <MoreSheet

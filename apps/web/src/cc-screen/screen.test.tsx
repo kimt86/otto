@@ -98,7 +98,8 @@ describe("넓은 화면(세션 화면·승인함의 세션 목록은 앱 왼쪽 
     const html = screen({ wide: true, layout: "wide", selected: { host: "mbp", sessionId: "ask" } });
     expect(html).toMatch(/ccs-head__name" title="[^"]*권한-기다림/);
     expect(screen({ wide: true, layout: "wide", loaded: false, selected: { host: "mbp", sessionId: "ask" } })).toMatch(/ccs-head__name">세션</);
-    expect(screen({ wide: true, layout: "wide", selected: { host: "mbp", sessionId: "없음" } })).toContain("세션을 찾을 수 없습니다");
+    // 목록에 없으면 세션 하나를 따로 읽는 동안 「세션」(세션 바꾸기로 오래된 세션을 열 때 — 2026-12-10). 못 찾으면 그때 「세션을 찾을 수 없습니다」
+    expect(screen({ wide: true, layout: "wide", selected: { host: "mbp", sessionId: "없음" } })).toMatch(/ccs-head__name">세션</);
   });
   it("승인함 칸(#/workshop/approvals): 대기 카드 + 「OTTO 가 대신 한 판단」", () => {
     const html = screen({ wide: true, pane: "approvals" });

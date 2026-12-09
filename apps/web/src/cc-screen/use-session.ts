@@ -38,10 +38,29 @@ export function useSession(
   refreshKey: number,
   onError: (e: unknown) => void,
 ): SessionData {
-  const session = useMemo(
+  const listed = useMemo(
     () => (loaded ? (sessions.find((s) => s.host === host && s.sessionId === sessionId) ?? null) : undefined),
     [sessions, loaded, host, sessionId],
   );
+  // 목록(끝나지 않은 것 + 끝난 지 하루 안)에 없으면 세션 하나를 따로 읽는다 — 세션 바꾸기·찾기로 오래된·숨긴 세션을 열 때(2026-12-10)
+  const key = `${host}/${sessionId}`;
+  const [single, setSingle] = useState<{ key: string; s: CcSession | null } | null>(null);
+  useEffect(() => {
+    if (listed !== null) return;
+    let off = false;
+    api.ccSessionOne(host, sessionId).then(
+      (r) => !off && setSingle({ key, s: r.session }),
+      (e) => {
+        if (off) return;
+        if (e instanceof AuthError) onError(e);
+        setSingle({ key, s: null });
+      },
+    );
+    return () => {
+      off = true;
+    };
+  }, [listed, host, sessionId, key, onError]);
+  const session = listed !== null ? listed : single?.key === key ? single.s : undefined;
   const [page, setPage] = useState<TranscriptPage | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
