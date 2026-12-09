@@ -2002,31 +2002,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-field__hint--bad {
   color: var(--seal);
 }
-.ccs-input {
-  width: 100%;
-  min-height: var(--hit);
-  padding: var(--s-2) 0;
-  border: 0;
-  border-bottom: 1px solid var(--rule-strong);
-  border-radius: 0;
-  font: inherit;
-  font-size: 1rem;
-  color: var(--ink);
-  background: none;
-}
-.ccs-input--area {
-  min-height: 96px;
-  line-height: 1.5rem;
-  resize: vertical;
-}
-.ccs-input:focus {
-  outline: none;
-  border-bottom-color: var(--seal);
-}
-.ccs-input::placeholder {
-  font-family: var(--font-serif);
-  color: var(--ink-3);
-}
 .ccs-confirm {
   margin: 0;
   font-size: 0.875rem;
@@ -2037,58 +2012,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   display: block;
   margin-bottom: var(--s-1);
   color: var(--ink);
-}
-/* 여러 세션에 보내기: 대상 낱말 줄 · 고르기 줄 */
-.ccs-targets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--s-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ccs-target {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 0.8125rem;
-  line-height: 1.5rem;
-  color: var(--ink);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.ccs-target + .ccs-target::before {
-  content: "· ";
-  color: var(--ink-3);
-}
-.ccs-targets--pick {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  max-height: 40vh;
-  overflow-y: auto;
-  border-top: 1px solid var(--rule);
-}
-.ccs-targets--pick .ccs-target {
-  display: block;
-  border-bottom: 1px solid var(--rule);
-}
-.ccs-targets--pick .ccs-target + .ccs-target::before {
-  content: none;
-}
-.ccs-target__pick {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  min-height: var(--hit);
-  cursor: pointer;
-}
-.ccs-target__pick input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--seal);
-}
-.ccs-results {
-  display: grid;
-  gap: var(--s-2);
 }
 /* 새 세션: 폴더 고르기 줄 */
 .ccs-new__target {
