@@ -62,13 +62,24 @@ const MSGS = [
 ];
 
 describe("대화 줄 짓기", () => {
-  it("OTTO 가 한 일(명령)은 그 시각 바로 뒤 OTTO 말 아래 영수증, 확인이 필요한 쓰기(승인)는 같은 꼴로 끝에", () => {
+  it("OTTO 가 한 일(명령)은 그 시각 바로 뒤 OTTO 말 아래 영수증, 답 뒤에 물은 확인(승인)은 그것을 물은 OTTO 말 바로 아래", () => {
     const turns = buildTurns(MSGS, [run(), run({ id: 8, threadId: "other" }), run({ id: 9, kind: "read" })], [approval()], T);
-    expect(turns.map((t) => t.kind)).toEqual(["me", "otto", "me", "otto", "receipts"]);
+    expect(turns.map((t) => t.kind)).toEqual(["me", "otto", "me", "otto"]);
     const a1 = turns[1]!;
     expect(a1.kind === "otto" && a1.receipts.map((r) => r.key)).toEqual(["run:7"]);
-    const last = turns[4]!;
-    expect(last.kind === "receipts" && last.receipts[0]).toMatchObject({ state: "asked", approvalId: "ap1", what: "일정 넣을까요" });
+    const a2 = turns[3]!;
+    expect(a2.kind === "otto" && a2.receipts[0]).toMatchObject({ state: "asked", approvalId: "ap1", what: "일정 넣을까요" });
+  });
+  it("새로 보낸 내 말은 확인 줄 위로 끼어들지 않는다(확인 줄은 물은 OTTO 말 아래, 새 말은 그 아래)", () => {
+    const more = [...MSGS, msg("u3", "user", "오늘 뭐부터 할까요?", "2026-12-09T01:00:00.000Z")];
+    const turns = buildTurns(more, [], [approval()], T);
+    expect(turns.map((t) => `${t.kind}:${t.id}`)).toEqual(["me:u1", "otto:a1", "me:u2", "otto:a2", "me:u3"]);
+    const a2 = turns[3]!;
+    expect(a2.kind === "otto" && a2.receipts.map((r) => r.key)).toEqual(["ap:ap1"]);
+  });
+  it("OTTO 말이 아직 없으면 영수증은 끝에 따로", () => {
+    const turns = buildTurns([MSGS[0]!], [run()], [], T);
+    expect(turns.map((t) => t.kind)).toEqual(["me", "receipts"]);
   });
   it("영수증 글: 「할 일 넣음 · 들은 것 화면 와이어 그리기 · 내일 10:00」, 되돌린 것은 되돌리기 없음, 못 한 것은 「못 함」", () => {
     expect(splitSummary("할 일: 러닝 (내일 07:00 알림)")).toEqual(["할 일", "러닝 · 내일 07:00 알림"]);

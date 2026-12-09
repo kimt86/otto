@@ -459,6 +459,8 @@ export function OttoConversationHost({
   const threadRef = useRef<string | null>(null);
   threadRef.current = view?.kind === "thread" ? view.threadId : null;
   const onThread = useCallback(() => {}, []);
+  // Sheet 에 매 렌더 같은 함수를 넘긴다(새 함수면 시트가 초점을 판으로 다시 빼앗던 문제)
+  const closeSheet = useCallback(() => setView(null), []);
 
   const openChat = useCallback(
     (d: ChatSheetOpen) => {
@@ -638,7 +640,7 @@ export function OttoConversationHost({
       </section>
     );
   return (
-    <Sheet open={view !== null} onClose={() => setView(null)} detent={detent} onDetentChange={setDetent} foot={foot} eyebrow={label} actions={view ? words : undefined}>
+    <Sheet open={view !== null} onClose={closeSheet} detent={detent} onDetentChange={setDetent} foot={foot} eyebrow={label} actions={view ? words : undefined}>
       <div className="otto-conv" data-detent={detent}>
         {missing}
         {body}

@@ -68,14 +68,18 @@ export function Sheet({
       setOffset(0);
     }
   }, [open]);
+  // onClose 는 부르는 쪽이 매 렌더 새로 만들 수 있다 — 효과가 렌더마다 다시 돌아 초점을 빼앗지 않도록 ref 로 받는다
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!shown) return;
     const root = document.documentElement;
     root.dataset.sheet = "open";
     const prev = document.activeElement as HTMLElement | null;
-    panel.current?.focus({ preventScroll: true });
+    // 처음 보일 때 한 번만 판에 초점. 초점이 이미 시트 안(foot 의 OTTO 줄 포함)에 있으면 옮기지 않는다
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -83,7 +87,7 @@ export function Sheet({
       window.removeEventListener("keydown", onKey);
       prev?.focus?.({ preventScroll: true });
     };
-  }, [shown, onClose]);
+  }, [shown]);
   useEffect(() => () => stop.current(), []);
   // 닫힘: 아래로 내려간 뒤 없앤다
   useEffect(() => {

@@ -179,8 +179,10 @@ export type Turn =
 type Timed = { at: string; r: ReceiptView };
 
 /**
- * 말·OTTO 말·영수증을 한 줄기로. 영수증은 그것이 생긴 시각 바로 뒤의 OTTO 말 아래에 붙는다(그 답이 한 일이므로).
- * 그런 OTTO 말이 없으면 맨 끝에 따로 남는다.
+ * 말·OTTO 말·영수증을 한 줄기로. 영수증은 그것을 한(또는 물은) OTTO 말 아래에 붙는다:
+ *   - 생긴 시각 바로 뒤의 OTTO 말이 다음 내 말보다 앞이면 그 말(답을 쓰는 동안 한 일).
+ *   - 아니면 그 시각 바로 앞의 OTTO 말(답을 마친 뒤 물은 확인 — 새로 보낸 내 말이 그 사이에 끼지 않는다).
+ * 둘 다 없으면(아직 OTTO 말이 없음) 맨 끝에 따로 남는다.
  */
 export function buildTurns(messages: Message[], runs: (CommandRunView & { kind?: string; summary?: string })[], approvals: Approval[], threadId?: string): Turn[] {
   const timed: Timed[] = [
@@ -191,23 +193,30 @@ export function buildTurns(messages: Message[], runs: (CommandRunView & { kind?:
     ...approvals.map((a) => ({ at: a.createdAt, r: receiptOfApproval(a) })).filter((x): x is Timed => x.r !== null),
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const sorted = [...messages].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
-  const out: Turn[] = [];
-  let ri = 0;
   // 같은 초에 저장된 명령과 답을 엮도록 영수증 시각을 2초 앞당겨 본다
   const early = (iso: string) => new Date(Date.parse(iso) - 2000).toISOString();
-  for (const m of sorted) {
-    if (m.role === "user") {
-      out.push({ kind: "me", id: m.id, at: m.createdAt, m });
-      continue;
+  const byMsg = new Map<number, ReceiptView[]>();
+  const rest: Timed[] = [];
+  for (const x of timed) {
+    const e = early(x.at);
+    const nextOtto = sorted.findIndex((m) => m.role !== "user" && m.createdAt >= e);
+    const nextUser = sorted.findIndex((m) => m.role === "user" && m.createdAt > x.at);
+    let idx = nextOtto >= 0 && (nextUser < 0 || nextOtto < nextUser) ? nextOtto : -1;
+    if (idx < 0) {
+      const before = nextUser < 0 ? sorted.length : nextUser;
+      for (let i = before - 1; i >= 0; i--)
+        if (sorted[i]!.role !== "user" && sorted[i]!.createdAt <= x.at) {
+          idx = i;
+          break;
+        }
     }
-    const mine: ReceiptView[] = [];
-    while (ri < timed.length && early(timed[ri]!.at) <= m.createdAt) mine.push(timed[ri++]!.r);
-    out.push({ kind: "otto", id: m.id, at: m.createdAt, m, receipts: mine });
+    if (idx < 0) rest.push(x);
+    else byMsg.set(idx, [...(byMsg.get(idx) ?? []), x.r]);
   }
-  if (ri < timed.length) {
-    const rest = timed.slice(ri);
-    out.push({ kind: "receipts", id: `rest:${rest[0]!.r.key}`, at: rest[0]!.at, receipts: rest.map((x) => x.r) });
-  }
+  const out: Turn[] = sorted.map((m, i) =>
+    m.role === "user" ? { kind: "me", id: m.id, at: m.createdAt, m } : { kind: "otto", id: m.id, at: m.createdAt, m, receipts: byMsg.get(i) ?? [] },
+  );
+  if (rest.length > 0) out.push({ kind: "receipts", id: `rest:${rest[0]!.r.key}`, at: rest[0]!.at, receipts: rest.map((x) => x.r) });
   return out;
 }
 
