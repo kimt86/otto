@@ -1,0 +1,1001 @@
+/* 오늘 — 「오늘호」(docs/design.md §5.1·§6-2·§6-3). 클래스 접두 today-.
+   상자 없음: 테두리 카드·회색 판·알약·접이 화살표 없이 글자 크기·여백(24/48/72)·1px 괘선으로만 나눈다.
+   색·글꼴·지속 시간은 design/tokens.css·motion.css 변수만 쓴다. */
+
+/* 오늘 화면을 담는 자리(App.tsx .tabscreen)의 옛 폭 제한·안쪽 여백을 걷는다 — 지면 여백은 .d-page 가 맡는다.
+   폰 상태 점 자리 비우기(.shell-screen > :first-child)도 지면 안쪽 여백(24)과 제호 배치가 이미 맡아 !important 로 덮는다. */
+.tabscreen.tabscreen--today {
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
+  padding: 0 !important;
+}
+
+.today {
+  /* 하루 줄 왼쪽 시각 칸(design 44px 에 「07:10」 다섯 자가 붙지 않게 6px 더) */
+  --today-time-w: 50px;
+  container-type: inline-size;
+  min-height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+}
+.today__page {
+  padding-top: var(--s-6);
+}
+
+/* ── 제호 ─────────────────────────────────────────── */
+.today-masthead .d-masthead {
+  margin-bottom: var(--s-7);
+}
+.today-masthead .d-masthead__title {
+  margin-top: var(--s-2);
+  margin-left: -0.04em;
+}
+.today-masthead .d-masthead__below {
+  margin-top: var(--s-4);
+}
+
+/* 365 눈금: 지난 날 먹 · 오늘 인주 점 · 남은 날 괘선 · 달 마디 */
+.today-year {
+  position: relative;
+  height: 28px;
+}
+.today-year__rest,
+.today-year__past {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  height: 1px;
+}
+.today-year__rest {
+  right: 0;
+  background: var(--rule);
+}
+.today-year__past {
+  width: var(--past);
+  background: var(--ink);
+}
+.today-year__month {
+  position: absolute;
+  top: 3px;
+  width: 1px;
+  height: 4px;
+  background: var(--rule);
+}
+.today-year__month.is-past {
+  background: var(--ink-3);
+}
+.today-year__today {
+  position: absolute;
+  top: 6.5px;
+  left: var(--past);
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 3px var(--paper);
+}
+.today-year__left {
+  position: absolute;
+  right: 0;
+  top: 14px;
+}
+
+/* ── 리드 ─────────────────────────────────────────── */
+.today-lead {
+  margin-bottom: var(--s-7);
+}
+.today-lead__edition {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--hit);
+  margin: calc(-1 * var(--s-3)) 0 var(--s-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  text-align: left;
+  cursor: pointer;
+}
+.today-lead__peek {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--rule);
+  transition: color var(--m-quick);
+}
+.today-lead__edition:hover .today-lead__peek {
+  color: var(--ink);
+}
+.today-lead .d-lead__first {
+  color: var(--ink);
+}
+.today-lead .d-lead__rest {
+  color: var(--ink-2);
+}
+
+/* 아침 제안: 고리 줄 + 낱말 링크 하나 */
+.today-lead__suggest {
+  margin-top: var(--s-5);
+  padding-left: 22px;
+}
+.today-lead__offers {
+  margin: 0 0 var(--s-1);
+  padding: 0;
+  list-style: none;
+}
+.today-offer {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--hit);
+  padding: var(--s-2) 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--m-quick);
+}
+.today-offer:hover {
+  color: var(--ink);
+}
+.today-offer:active {
+  transform: scale(0.98);
+}
+.today-offer__ring {
+  flex: none;
+  transform: translateY(1px);
+  width: 11px;
+  height: 11px;
+  border: 1.5px dashed var(--ink-3);
+  border-radius: var(--r-round);
+}
+
+/* 저녁: 닿은 일 / 안 닿은 일 · 빈 자리 · 남은 후보 · 돌아보기 */
+.today-lead__groups {
+  display: grid;
+  gap: var(--s-5);
+  margin-top: var(--s-5);
+  padding-left: 22px;
+}
+.today-lead__group ul {
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.today-lead__group li {
+  padding: var(--s-1) 0;
+}
+.today-lead__quiet {
+  color: var(--ink-3);
+}
+.today-lead__gaps {
+  margin-top: var(--s-5);
+  padding-left: 22px;
+}
+.today-lead__left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-4);
+  margin: var(--s-4) 0 0;
+  padding-left: 22px;
+}
+.today-lead__review {
+  margin-top: var(--s-3);
+  padding-left: 22px;
+}
+
+/* 계획이 없을 때: 리드 한 문장 + 주 단추 */
+.today-lead--empty {
+  margin-top: var(--s-6);
+}
+.today-lead--empty .t-lead {
+  font-size: 1.3125rem;
+  line-height: 2.125rem;
+}
+.today-lead__cta {
+  margin-top: var(--s-6);
+  padding-left: 22px;
+}
+.today-lead__cta .d-button {
+  text-decoration: none;
+}
+
+/* ── 사다리 줄 ─────────────────────────────────────── */
+.today-ladder {
+  margin-bottom: var(--s-6);
+}
+.today-ladder__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-2);
+  margin: 0;
+  padding: var(--s-1) 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.today-ladder__sep {
+  align-self: center;
+  width: 3px;
+  height: 3px;
+  border-radius: var(--r-round);
+  background: var(--ink-3);
+  opacity: 0.5;
+  font-size: 0;
+}
+.today-ladder__word {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  padding: var(--s-2) var(--s-1);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.today-ladder__word:first-of-type {
+  padding-left: 0;
+}
+.today-ladder__name {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ink-3);
+  transition: color var(--m-quick);
+}
+.today-ladder__word:hover .today-ladder__name,
+.today-ladder__word.is-open .today-ladder__name {
+  color: var(--ink);
+}
+.today-ladder__word.is-open::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  transform: translateX(-50%);
+}
+.today-ladder__num {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-serif);
+}
+.today-ladder__num .d-numeral {
+  font-size: 1.375rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+}
+.today-ladder__of {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.today-ladder__word.is-landed .today-ladder__num {
+  animation: d-tap var(--m-land) both;
+}
+.today-ladder__reach {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin: 0;
+  padding: var(--s-3) var(--s-3);
+  margin-inline: calc(-1 * var(--s-3));
+  border-bottom: 1px solid var(--rule);
+}
+.today-ladder__reach-text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.today-ladder__reach-num .d-numeral {
+  font-size: 1.25rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+}
+.today-ladder__goals {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  animation: d-rise var(--m-settle) both;
+}
+.today-goal {
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.today-goal__text {
+  margin: 0 0 var(--s-3);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.today-goal--done .today-goal__text {
+  color: var(--ink-2);
+}
+.today-goal__check {
+  margin: 0;
+}
+
+/* 날아가 앉는 인주 점(§6-3) — body 에 붙는다 */
+.today-flying {
+  position: fixed;
+  z-index: 60;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  pointer-events: none;
+}
+
+/* ── 하루 줄 ─────────────────────────────────────────── */
+.today-day {
+  margin-bottom: var(--s-7);
+}
+.today-day__allday {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin: 0;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.today-day__allday .t-label {
+  width: 32px;
+  flex: none;
+}
+.today-day__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.today-time {
+  flex: none;
+  width: var(--today-time-w);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.625rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* 일정 */
+.today-ev {
+  display: flex;
+  align-items: flex-start;
+  min-height: var(--row-min);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.today-ev__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.today-ev__title {
+  color: var(--ink);
+}
+.today-ev.is-past .today-ev__title,
+.today-ev.is-past .today-time {
+  color: var(--ink-3);
+}
+.today-ev.is-past .today-ev__title {
+  font-weight: 500;
+}
+.today-ev.is-live .today-time {
+  color: var(--seal);
+  font-weight: 600;
+}
+.today-ev.is-next .today-ev__meta {
+  color: var(--ink-2);
+}
+
+/* 지금 선 */
+.today-now {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 36px;
+  margin-top: -1px;
+  scroll-margin-top: 33vh;
+}
+.today-now__label {
+  flex: none;
+  color: var(--seal);
+  letter-spacing: 0.04em;
+}
+.today-now__rule {
+  position: relative;
+  flex: 1;
+  height: 1px;
+  background: var(--seal);
+}
+.today-now__rule::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.today-day__empty {
+  padding: var(--s-4) 0 var(--s-4) var(--today-time-w);
+}
+.today-day__more {
+  border-bottom: 1px solid var(--rule);
+}
+.today-day__more-btn {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: var(--s-3) 0 var(--s-3) var(--today-time-w);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.today-day__more-btn .t-ui {
+  flex: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.today-day__more-btn .t-caption {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.today-day__group {
+  padding: var(--s-5) 0 var(--s-1) var(--today-time-w);
+  border-bottom: 1px solid var(--rule);
+}
+.today-now + .today-day__group {
+  padding-top: var(--s-3);
+}
+
+/* 할 일 */
+.today-todo {
+  position: relative;
+  border-bottom: 1px solid var(--rule);
+}
+.today-todo .d-swipe__top {
+  background: transparent;
+}
+.today-todo.d-fresh .d-swipe__top {
+  background: transparent;
+}
+.today-todo.d-fresh,
+.today-todo.is-open {
+  margin-inline: calc(-1 * var(--s-3));
+  padding-inline: var(--s-3);
+}
+.today-todo.is-open {
+  background: var(--paper-sunk);
+}
+.today-todo__line {
+  display: flex;
+  align-items: flex-start;
+  min-height: var(--row-min);
+  padding: var(--s-2) 0;
+}
+.today-todo__line > .today-time {
+  padding-top: var(--s-1);
+}
+.today-ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: var(--hit);
+  margin: -5px 0 -5px -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.today-ring i {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: var(--r-round);
+  transition: background-color var(--m-quick), border-color var(--m-quick), transform var(--m-quick);
+}
+.today-ring:hover i {
+  border-color: var(--ink);
+}
+.today-ring:active i {
+  transform: scale(0.85);
+}
+.today-todo.is-done .today-ring i {
+  border-color: var(--pine);
+  background: var(--pine);
+  animation: d-tap var(--m-settle) both;
+}
+.today-todo__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: var(--s-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.today-todo__body:disabled {
+  cursor: default;
+}
+.today-todo__title {
+  color: var(--ink);
+}
+.today-todo__strike {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 55%;
+  background-size: 0% 1px;
+  transition: background-size 240ms var(--m-settle-e), color var(--m-settle);
+}
+.today-todo.is-done .today-todo__strike {
+  background-size: 100% 1px;
+  color: var(--ink-3);
+}
+.today-todo.is-done .today-todo__meta {
+  opacity: 0.7;
+}
+.today-todo.is-late .today-todo__meta {
+  color: var(--ink-2);
+}
+.today-todo__more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  margin: -5px -12px -5px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity var(--m-quick), color var(--m-quick);
+}
+.today-todo__more:hover,
+.today-todo__more[aria-expanded="true"] {
+  opacity: 1;
+  color: var(--ink);
+}
+.today-todo__detail {
+  padding: 0 0 var(--s-4) calc(var(--today-time-w) + 24px);
+  animation: d-fade var(--m-settle) both;
+}
+.today-todo__date {
+  max-width: 220px;
+  margin-top: var(--s-2);
+}
+.today-todo__reach {
+  margin-top: var(--s-3);
+}
+.today-todo__stem {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin: 0;
+  padding-left: var(--s-4);
+}
+.today-todo__stem-line {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--seal);
+  transform-origin: bottom;
+  animation: today-grow var(--m-settle) both;
+}
+.today-todo__stem-goal {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  color: var(--ink);
+}
+.today-todo__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+  margin: 0;
+}
+.today-todo__ask-text {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  color: var(--ink);
+}
+@keyframes today-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+/* + 할 일 */
+.today-add {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: var(--ink-3);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--m-quick);
+}
+button.today-add:hover {
+  color: var(--ink);
+}
+.today-add .today-time {
+  width: calc(var(--today-time-w) - 6px);
+}
+.today-add--field {
+  cursor: default;
+}
+.today-add__field {
+  flex: 1;
+  min-width: 0;
+}
+.today-add__field .d-field {
+  margin: 0;
+}
+.today-add__close {
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.today-day__error {
+  margin: var(--s-3) 0 0 var(--today-time-w);
+}
+.today-inline {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* 맨 아래 「내일부터 6 · 밀린 것 2」 */
+.today-later {
+  margin-top: var(--s-3);
+  padding-left: var(--today-time-w);
+}
+.today-later__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  animation: d-fade var(--m-settle) both;
+}
+.today-later__list li {
+  display: flex;
+  align-items: baseline;
+  margin-left: calc(-1 * var(--today-time-w));
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-2);
+}
+.today-later__list .t-body {
+  color: var(--ink-2);
+}
+
+/* ── 후보 ─────────────────────────────────────────── */
+.today-cands {
+  margin-bottom: var(--s-7);
+}
+.today-cands__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: var(--s-3) 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.today-cands__n {
+  font-family: var(--font-serif);
+  font-size: 1.375rem;
+  line-height: 1.5rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.today-cands__head[aria-expanded="true"] .t-ui {
+  font-weight: 600;
+}
+.today-cands__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.today-cand {
+  padding: var(--s-4) 0 var(--s-1);
+  border-bottom: 1px solid var(--rule);
+  animation: d-rise var(--m-rise) both;
+}
+.today-cand__text {
+  margin: 0;
+}
+.today-cand__from {
+  margin: 2px 0 0;
+}
+
+/* ── 작업실 소식 ─────────────────────────────────────── */
+.today-ws .d-chapter {
+  padding-top: var(--s-3);
+}
+.today-ws__others {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.today-ws__others .t-label {
+  width: 44px;
+  flex: none;
+}
+.today-ws__others:hover .today-ws__others-text {
+  color: var(--ink);
+}
+.today-ws__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.today-ws__proj {
+  border-bottom: 1px solid var(--rule);
+}
+.today-ws__proj--mine {
+  margin-inline: calc(-1 * var(--s-3));
+  padding-inline: var(--s-3);
+  background: var(--seal-wash);
+  border-bottom-color: transparent;
+}
+.today-ws__link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-4) 0;
+  color: inherit;
+  text-decoration: none;
+}
+.today-ws__link:active {
+  opacity: 0.7;
+}
+.today-ws__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.today-ws__name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.today-ws__dot {
+  flex: none;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.today-ws__turn {
+  flex: none;
+}
+.today-ws__summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--ink-2);
+}
+.today-ws__sessions {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.today-ws__quiet-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: var(--s-3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: var(--ink-3);
+  text-align: left;
+  cursor: pointer;
+}
+.today-ws__quiet-head:hover {
+  color: var(--ink);
+}
+.today-ws__quiet-n {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+}
+.today-ws__quiet-names {
+  margin: 0;
+  padding: var(--s-3) 0;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  animation: d-fade var(--m-settle) both;
+}
+.today-ws__quiet-names a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.today-ws__quiet-names a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── 영수증(데스크 위에 붙어 머문다) ─────────────────── */
+.today-receipt {
+  position: sticky;
+  z-index: 5;
+  bottom: calc(var(--desk-h, 0px) + env(safe-area-inset-bottom) + var(--s-3));
+  margin-top: var(--s-5);
+}
+
+.today-skeleton {
+  padding-left: 2px;
+  opacity: 0.8;
+}
+
+/* ── 저녁판 turn(종이 → 먹지) ─────────────────────────── */
+.today--turning .today__page {
+  animation: today-turn var(--m-turn) both;
+}
+@keyframes today-turn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 화면 들어옴: 덩어리마다 위로 12px + 페이드 */
+.today__page > *,
+.today__col > * {
+  animation: d-rise var(--m-rise) both;
+}
+.today__col > :nth-child(2) { animation-delay: calc(1 * var(--m-stagger) * 2); }
+.today__col > :nth-child(3) { animation-delay: calc(2 * var(--m-stagger) * 2); }
+.today__col--side > * { animation-delay: calc(3 * var(--m-stagger) * 2); }
+.today__col--side > :nth-child(2) { animation-delay: calc(4 * var(--m-stagger) * 2); }
+
+/* ── 폰: 덩어리 차례(제호 → 리드 → 사다리 → 하루 → 후보 → 작업실) ── */
+.today__cols {
+  display: flex;
+  flex-direction: column;
+}
+.today__col {
+  display: contents;
+}
+.today__col--day > .today-lead { order: 1; }
+.today__col--side > .today-ladder { order: 2; }
+.today__col--day > .today-day { order: 3; }
+.today__col--day > .today-cands { order: 4; }
+.today__col--side > .today-ws,
+.today__col--side > .today-ws__error { order: 5; margin-top: var(--s-5); }
+
+/* ── 넓은 본문 단: 왼 「하루」 + 오른 「사다리·작업실」 두 단 ── */
+@container (min-width: 760px) {
+  .today__page {
+    max-width: calc(480px + 400px + var(--s-7) + 2 * var(--gutter));
+    padding-top: var(--s-7);
+  }
+  .today__cols {
+    display: grid;
+    grid-template-columns: minmax(0, 480fr) minmax(0, 400fr);
+    gap: 0 var(--s-7);
+    align-items: start;
+  }
+  .today__col {
+    display: block;
+  }
+  .today__col--side > .today-ws {
+    margin-top: 0;
+  }
+  .today__col--side > .today-ladder {
+    margin-bottom: var(--s-7);
+  }
+  .today-masthead .d-masthead {
+    margin-bottom: var(--s-8);
+  }
+  .today-receipt {
+    max-width: 480px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .today__page > *,
+  .today__col > *,
+  .today--turning .today__page {
+    animation-name: d-fade;
+  }
+  .today-ws__dot {
+    animation: none;
+  }
+}
+
+/* 저녁판 빈 기록 자리: 리드 들여쓰기에 맞춘다(부품의 44px 시각 칸 대신) */
+.today-lead__gaps .d-slot {
+  padding-left: 0;
+}
+.today-lead__gaps .d-slot:first-child {
+  border-top: 1px solid var(--rule);
+}

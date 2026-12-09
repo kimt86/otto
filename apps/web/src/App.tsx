@@ -25,7 +25,7 @@ import { workshopBare, workshopPane, WorkshopScreen, type WorkshopActions, type 
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
 import { coreHandlers, relayCore } from "./heard/core-events.ts";
 import { dataHandlers, joinHandlers, relayData } from "./live-data.ts";
-import { TodayScreen } from "./today/today-view.tsx";
+import { TodayScreen } from "./today/today.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsSpace } from "./records/space.tsx";
 import {
