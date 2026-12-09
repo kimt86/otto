@@ -1,34 +1,25 @@
-// 맡긴 일(Aside) 화면(U34 — 모모 apps/web/src/tasks-view.tsx 를 옮김. 모모 첫 판 2026-12-03, 모모 docs/routines/design.md 방향 B).
-// OTTO: 자리는 작업실 탭 안 #/workshop/aside(tasks-nav.ts — 모모 #/tasks), 입력칸은 OTTO 입력창(otto-chat.tsx Composer).
-//   새로 맡기기에 「어느 프로젝트 일인가요」 — 프로젝트를 고르거나, 「OTTO 권함」(기본)이면 보낼 때 낱말 겹침 권함을 받아 한 번 묻는다
-//   (권함이 없으면 「그 밖」으로 바로). 고른 프로젝트는 aside_chats.project_id 로 간다(O-19).
-// 아래는 모모 판 머리 주석 그대로(#/tasks 는 지금 #/workshop/aside).
-// 이번 판은 Aside 대화 + 대본 저장·실행까지. 예약·반복 실행(일정 엔진)·승인 카드는 다음 판.
-//   목록(TaskList): 머리(맡긴 일 · 새로 맡기기) → 하는 중 → 지난 대화 → 대본. 넓은 화면은 왼쪽 목록(side-nav.tsx), 폰은 #/tasks 첫 화면 그대로.
-//   대화(TaskChatView): 내 말과 Aside 답(마크다운 · 스크린샷)을 차례로, 하는 중이면 중간 글 + 멈추기, 입력칸은 OTTO 입력창(Composer — 받아쓰기 마이크 포함)을 그대로 —
-//     하는 중엔 끼어들기(steer), 끝났으면 이어 말하기(resume). 답에 ```js 블록이 있으면 「대본으로 저장」.
-//   대본(TaskScriptView): 글 고치기 · 실행(`aside repl --file`, core 백그라운드) · 실행 기록(출력 · 성공 여부 · 걸린 시간) · 지우기.
+// 맡긴 일(Aside) — 작업실 안 #/workshop/aside(tasks-nav.ts). docs/design.md §3 부품과 §5.4 작업실 말투로 새로 짠 화면(J1-1, 2026-12-09).
+// 모양은 옛 화면(떠 있는 + 단추·회색 판 줄·색 상태 점·테두리 입력창)에서 아무것도 가져오지 않았다. 자료·호출은 tasks-model.ts·api.ts 그대로.
+//   목록(TaskList): display 「맡긴 일」 + 낱말 링크(새로 맡기기 · 마스터 · 새로 읽기) → 장 「도는 중」 → 장 「지난 일」(프로필이 둘 이상이면 label 소제목) → 장 「대본」.
+//     줄 = 제목(body-strong) + 상태 낱말(도는 중 + 숨쉬는 점 / 끝남 ink-3 / 확인 필요 인주 / 멈춤) + caption 한 줄(프로필 · 프로젝트 · 언제).
+//   새로 맡기기(TaskNew): display 질문 「무엇을 맡길까요?」 아래 명조 밑줄 입력 한 칸 → 「누구에게」 낱말 고르기 → 「어느 프로젝트」 낱말 고르기 → 주 단추 「맡기기」.
+//     프로젝트를 「OTTO 권함」(기본)으로 두면 보낼 때 권함을 받아 OTTO 문장(Lead)으로 한 번 묻는다(권함이 없으면 「그 밖」으로 바로, O-19).
+//   대화(TaskChatView): 내 말은 오른쪽 paper-sunk 칩, Aside 답은 왼쪽 본문 + label 「Aside · 시각」. 도는 중이면 숨쉬는 점 + 지난 시간 + 중간 글.
+//     입력은 지면 끝 밑줄 한 줄(TaskLine): 도는 중이면 끼어들기(steer), 끝났으면 이어 말하기. 답에 ```js 가 있으면 낱말 「대본으로 저장」.
+//   대본(TaskScriptView): 이름 Field · 코드(paper-sunk 바닥, mono) · 낱말 링크(저장 · 되돌리기 · 만든 대화 · 지우기) · 주 단추 「실행」 · 장 「실행 기록」.
+//   마스터(MasterView): 대화와 같은 꼴. 잇단 맡김은 「두 곳에 맡김」 묶음 줄(누구 · 무엇 · 상태 낱말).
 // 바뀌면 core 가 tasks.updated · tasks.script_updated 를 내고 App 이 signal 을 올린다(다시 읽음).
-// 12-03 둘째 판: 메뉴 이름 「Aside」, Aside 로고 아이콘, 프로필별 대화 — 목록 머리 아래 프로필 줄에서 고르면 그 프로필의 대화·대본만 보이고
-//   새로 맡기기도 그 프로필(core 가 `aside --account u<n>:<프로필 id>`)로 간다. 고른 프로필은 이 기기에 기억(localStorage, 없어도 기본 프로필로 동작).
-// 12-03 셋째 판: 마스터(MasterView — 목록 맨 위 한 줄, #/tasks/master)는 OpenRouter 모델이 일을 프로필마다 나눠 맡기고 결과를 모아 보고한다.
-//   맥서버 Aside 에서 직접 한 대화도 core 가 가져와 목록에 「직접」으로 보인다(목록 머리 새로 읽기 단추 = 지금 가져오기).
-// 12-04 리디자인(사용자 「지금 너무 구리다」): 프로필 칩 줄을 없애고 목록은 맨 위 「지금」 띠(마스터 + 하는 중) → 프로필 묶음(5줄 넘으면 더 보기) → 대본.
-//   새로 맡기기는 「누구에게 맡길까요」 라디오 줄(마스터 · 프로필, 고른 것은 이 기기에 기억)과 입력창 — 마스터를 고르면 마스터 대화로 보낸다.
-//   머리 상태는 배지 대신 점 + 글, 마스터의 맡김 카드는 잇단 것을 띠 하나(누구 · 무엇 · 상태 줄)로.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import { api, NotFoundError, type AsideProfiles, type AsideProjectPick, type MasterLine, type MasterSummary, type Project, type TaskChat, type TaskMessage, type TaskScript, type TaskScriptRun } from "./api.ts";
 import { CodeBlock } from "./code-block.tsx";
 import { MD_PLUGINS } from "./markdown-links.ts";
-import { fullTime } from "./mo-parts.tsx";
-import { Composer, type ComposerHandle } from "./otto-chat.tsx";
-import { drafts } from "./drafts.ts";
+import { DictateButton } from "./dictate-button.tsx";
+import { drafts, useDraft } from "./drafts.ts";
 import { TASKS_HASH, TASKS_MASTER_HASH, TASKS_NEW_HASH, taskChatHash, taskScriptHash } from "./tasks-nav.ts";
 import { ago } from "./sessions.tsx";
 import {
   asideImageSrc,
-  CHAT_STATE,
   chatGroups,
   durationText,
   extractScripts,
@@ -39,25 +30,24 @@ import {
   PROJECT_AUTO,
   PROJECT_NONE,
   projectIdOf,
-  RUN_STATE,
   scriptName,
   shownProfiles,
 } from "./tasks-model.ts";
-import { Badge, Button, Empty, Icon, Skeleton, Spinner, toast } from "./ui/index.ts";
-import "./workshop-list.css";
+import { Button, Chapter, EmptyLine, Field, Icon, Lead, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
+import { toast } from "./ui/index.ts";
 import "./tasks.css";
 
 export interface TaskListData {
   available: boolean;
   chats: TaskChat[];
   scripts: TaskScript[];
-  /** Aside 프로필(못 읽으면 null — 프로필 줄 없이 첫 판처럼) */
+  /** Aside 프로필(못 읽으면 null — 프로필 묶음 없이 한 장) */
   profiles?: AsideProfiles | null;
-  /** 마스터 요약(없으면 마스터 줄 없음) */
+  /** 마스터 요약(없으면 마스터 낱말 없음) */
   master?: MasterSummary | null;
 }
 
-/** 목록 읽기(App 이 한 번 — 넓은 화면 왼쪽 목록과 가운데가 같이 쓴다). signal 이 오르면 다시 읽는다. 프로필은 공간에 들어올 때 한 번 */
+/** 목록 읽기(App 이 한 번). signal 이 오르면 다시 읽는다. 프로필은 공간에 들어올 때 한 번 */
 export function useTaskList(signal: number, on: boolean, onError: (e: unknown) => void): { data: TaskListData | null; reload: () => void } {
   const [list, setList] = useState<Omit<TaskListData, "profiles"> | null>(null);
   const [profiles, setProfiles] = useState<AsideProfiles | null>(null);
@@ -82,7 +72,7 @@ export function useTaskList(signal: number, on: boolean, onError: (e: unknown) =
   return { data: list ? { ...list, profiles } : null, reload: load };
 }
 
-// ── 맡길 곳(마스터 또는 프로필 — 이 기기에 기억, 12-04 리디자인) ──
+// ── 맡길 곳(마스터 또는 프로필 — 이 기기에 기억) ──
 const PROFILE_KEY = "otto.aside.profile";
 /** 맡길 곳 값: 마스터 */
 export const MASTER_TARGET = "master";
@@ -115,7 +105,7 @@ export function chooseProfile(account: string): void {
 }
 
 /**
- * 맡길 곳과 보일 프로필들(새로 맡기기가 쓴다). 저장한 값이 「master」이고 마스터가 있으면 마스터,
+ * 맡길 곳과 보일 프로필들. 저장한 값이 「master」이고 마스터가 있으면 마스터,
  * 아니면 저장한 프로필 → 기본 프로필 → 열린 첫 프로필. 프로필을 못 읽으면 마스터(있으면).
  */
 export function useAsideTarget(data: TaskListData | null): { target: string | null; shown: AsideProfiles["profiles"]; p: AsideProfiles | null } {
@@ -124,7 +114,6 @@ export function useAsideTarget(data: TaskListData | null): { target: string | nu
   const hasMaster = !!data?.master;
   if (!data) return { target: null, shown: [], p };
   if (saved === MASTER_TARGET && hasMaster) return { target: MASTER_TARGET, shown: p ? listedProfiles(data, p) : [], p };
-  // 프로필을 못 읽으면 마스터(있으면), 아니면 null = Aside 기본 프로필(첫 판처럼)
   if (!p) return { target: hasMaster ? MASTER_TARGET : null, shown: [], p };
   const shown = listedProfiles(data, p);
   return { target: pickProfile(saved, shown, p.defaultAccount) ?? (hasMaster ? MASTER_TARGET : null), shown, p };
@@ -140,270 +129,7 @@ export function profileLabel(p: AsideProfiles | null | undefined, account: strin
   return x ? profileName(x, p.profiles).name : "";
 }
 
-/** 목록 한 줄(코드 목록 snav__li 꼴 — 점 · 이름 · 작은 글, 아래 한 줄) */
-function Row({ href, on, dot, name, small, sub, title }: { href: string; on: boolean; dot: string; name: string; small: string; sub: string; title?: string }) {
-  return (
-    <a className={`snav__li snav__li--two${on ? " snav__li--on" : ""}`} href={href} aria-current={on ? "page" : undefined} title={title ?? name}>
-      <span className="snav__lirow">
-        <i className={`hr__dot${dot ? ` hr__dot--${dot}` : ""}`} aria-hidden="true" />
-        <span className="snav__liname">{name}</span>
-        {small && <small>{small}</small>}
-      </span>
-      {sub && <span className="snav__lisub">{sub}</span>}
-    </a>
-  );
-}
-
-const SOURCE_TAG: Record<TaskChat["source"], string> = { otto: "", aside: "직접, ", master: "마스터, " };
-const chatSub = (c: TaskChat) =>
-  (SOURCE_TAG[c.source] ?? "") + (c.status === "running" ? (c.progress ?? "하는 중") : c.status === "failed" ? `실패, ${c.error ?? ""}` : CHAT_STATE[c.status].label);
-/** 프로필 묶음 하나에 처음 보일 줄 수(나머지는 「n개 더」) */
-const GROUP_ROWS = 5;
-const runSub = (r: TaskScriptRun | null, now: number) =>
-  !r ? "아직 안 돌림" : r.status === "running" ? "도는 중" : `${RUN_STATE[r.status].label}${r.ms !== null ? `, ${durationText(r.ms)}` : ""}, ${ago(r.endedAt ?? r.startedAt, now)}`;
-
-/** 왼쪽 목록(넓은 화면) · 폰 첫 화면(page) */
-/** 새로 읽기: 맥서버 Aside 에서 직접 한 대화를 지금 가져온다 */
-function SyncButton({ onReload }: { onReload?: (() => void) | undefined }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      icon="refresh"
-      busy={busy}
-      aria-label="맥서버 Aside 대화 새로 읽기"
-      title="맥서버 Aside 에서 직접 한 대화 가져오기"
-      onClick={() => {
-        setBusy(true);
-        api
-          .asideSync()
-          .then((r) => {
-            onReload?.();
-            const n = r.added + r.updated;
-            toast(n ? `대화 ${n}개를 가져왔습니다` : "새로 가져올 대화가 없습니다", { tone: r.failed ? "warn" : "info", key: "aside-sync", ...(r.failed ? { body: `${r.failed}곳은 읽지 못했습니다` } : {}) });
-          })
-          .catch(() => toast("맥서버 Aside 를 읽지 못했습니다", { tone: "warn", key: "aside-sync" }))
-          .finally(() => setBusy(false));
-      }}
-    />
-  );
-}
-
-export function TaskList({
-  data,
-  current,
-  now,
-  page = false,
-  onReload,
-}: {
-  data: TaskListData | null;
-  current: { chat?: string; script?: number; fresh?: boolean; master?: boolean };
-  now: number;
-  page?: boolean;
-  onReload?: () => void;
-}) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const p = data?.profiles ?? null;
-  const def = p?.defaultAccount ?? null;
-  const shown = data && p ? listedProfiles(data, p) : [];
-  const nameOf = (account: string | null) => {
-    const x = shown.find((y) => y.account === (account ?? def));
-    return x ? profileName(x, shown).name : "";
-  };
-  const g = data ? chatGroups(data.chats) : null;
-  // 프로필 묶음: 프로필마다(Aside 차례), 프로필을 못 읽으면 한 묶음 「대화」
-  const groups = g ? (p ? profileGroups(g.rest, shown, def) : [{ profile: null, items: g.rest }]) : [];
-  const live = g?.running ?? [];
-  const showNow = !!data?.master || live.length > 0;
-  return (
-    <nav className={`snav${page ? " snav--page atkl--page" : ""}`} aria-label="Aside">
-      <div className="snav__scroll">
-        <section className="snav__sec snav__sec--cc atkl" aria-label="Aside 목록">
-          <div className="snav__head snav__head--on">
-            <span className="snav__title">
-              <Icon name="aside" size={16} />
-              <span>Aside</span>
-            </span>
-            <span className="snav__tools">
-              {data?.available && <SyncButton onReload={onReload} />}
-              <a
-                className={`ui-btn ui-btn--primary ui-btn--icon atkl__new${current.fresh ? " atkl__new--on" : ""}`}
-                href={`${TASKS_HASH}/new`}
-                aria-label="새로 맡기기"
-                title="새로 맡기기"
-                aria-current={current.fresh ? "page" : undefined}
-              >
-                <span className="ui-btn__in">
-                  <Icon name="plus" size={18} />
-                </span>
-              </a>
-            </span>
-          </div>
-          {!data || !g ? (
-            <div className="snav__loading">
-              <Skeleton lines={3} />
-            </div>
-          ) : (
-            <>
-              {!data.available && <p className="ccs-note">맥서버에 Aside 가 없어 지금은 맡길 수 없습니다. 지난 대화와 대본은 볼 수 있습니다.</p>}
-              {/* 지금 띠(코드 「다음 할 일」 꼴): 마스터 + 하는 중인 대화 — 무엇이 돌고 있는지 맨 위 한 곳에서 */}
-              {showNow && (
-                <section className="cct atkl__now" aria-label={`지금${live.length ? `, 하는 중 ${live.length}` : ""}`}>
-                  {data.master && (
-                    <a className={`atkl__nowli${current.master ? " atkl__nowli--on" : ""}`} href={TASKS_MASTER_HASH} aria-current={current.master ? "page" : undefined}>
-                      <span className="atkl__nowic">{data.master.running ? <Spinner small label="생각하는 중" /> : <Icon name="bot" size={16} />}</span>
-                      <span className="atkl__nowtx">
-                        <b>
-                          마스터
-                          {!data.master.running && data.master.at && <small>{ago(data.master.at, now)}</small>}
-                        </b>
-                        <span>{data.master.running ? "나눠 맡기는 중" : (data.master.last ?? "여러 프로필에 나눠 맡깁니다")}</span>
-                      </span>
-                    </a>
-                  )}
-                  {live.map((c) => (
-                    <a key={c.id} className={`atkl__nowli${current.chat === c.id ? " atkl__nowli--on" : ""}`} href={taskChatHash(c.id)} aria-current={current.chat === c.id ? "page" : undefined} title={c.title}>
-                      <span className="atkl__nowic">
-                        <i className="hr__dot hr__dot--spin" aria-hidden="true" />
-                      </span>
-                      <span className="atkl__nowtx">
-                        <b>
-                          {c.title}
-                          {c.turnAt && <small>{ago(c.turnAt, now)}</small>}
-                        </b>
-                        <span>{[nameOf(c.account), c.progress ?? "하는 중"].filter(Boolean).join(", ")}</span>
-                      </span>
-                    </a>
-                  ))}
-                </section>
-              )}
-              {data.chats.length === 0 && data.scripts.length === 0 && <p className="ccs-note">아직 맡긴 일이 없습니다. 위 ＋ 로 Aside 에게 웹 일을 맡겨 보세요.</p>}
-              {groups.map(({ profile, items }) => {
-                const key = profile?.account ?? "-";
-                const label = profile ? profileName(profile, shown).name : p ? "다른 프로필" : "대화";
-                if (!profile && items.length === 0) return null;
-                const more = open.has(key) ? 0 : Math.max(0, items.length - GROUP_ROWS);
-                const rows = more ? items.slice(0, GROUP_ROWS) : items;
-                return (
-                  <section key={key} className="snav__grp atkl__grp" aria-label={`${label} ${items.length}`}>
-                    <h3 className="snav__grph">
-                      {label}
-                      {profile && !profile.connected && <span className="atkl__off">닫힘</span>}
-                    </h3>
-                    {items.length === 0 && <p className="atkl__empty">{profile?.connected ? "맡긴 일 없음" : "Aside 에서 열려 있지 않음"}</p>}
-                    {rows.map((c) => (
-                      <Row key={c.id} href={taskChatHash(c.id)} on={current.chat === c.id} dot={CHAT_STATE[c.status].dot} name={c.title} small={ago(c.updatedAt, now)} sub={chatSub(c)} />
-                    ))}
-                    {more > 0 && (
-                      <button type="button" className="atkl__more" onClick={() => setOpen((s) => new Set([...s, key]))}>
-                        {more}개 더 보기
-                      </button>
-                    )}
-                  </section>
-                );
-              })}
-              {data.scripts.length > 0 && (
-                <section className="snav__grp atkl__grp" aria-label={`대본 ${data.scripts.length}`}>
-                  <h3 className="snav__grph">대본</h3>
-                  {data.scripts.map((s) => (
-                    <Row
-                      key={s.id}
-                      href={taskScriptHash(s.id)}
-                      on={current.script === s.id}
-                      dot={s.lastRun?.status === "running" ? "spin" : s.lastRun?.status === "failed" ? "warn" : ""}
-                      name={s.name}
-                      small=""
-                      sub={[nameOf(s.account), runSub(s.lastRun, now)].filter(Boolean).join(", ")}
-                    />
-                  ))}
-                </section>
-              )}
-            </>
-          )}
-        </section>
-      </div>
-    </nav>
-  );
-}
-
-/** 화면 머리: 폰은 ‹ Aside, 넓은 화면은 이름 줄. 상태는 배지 대신 목록과 같은 점 + 글(코드 세션 머리 꼴) */
-function Head({ title, sub, state, actions }: { title: string; sub?: string; state?: { label: string; dot: string } | undefined; actions?: React.ReactNode }) {
-  return (
-    <header className="atk-head">
-      <a className="ui-btn ui-btn--ghost ui-btn--icon atk-head__back" href={TASKS_HASH} aria-label="Aside 목록" title="Aside 목록">
-        <span className="ui-btn__in">
-          <Icon name="chevronLeft" size={20} />
-        </span>
-      </a>
-      <div className="atk-head__titles">
-        <h1 className="atk-head__title">
-          <span className="atk-head__name">{title}</span>
-          {state && (
-            <span className="atk-head__st atk-head__st--top">
-              <i className={`hr__dot${state.dot ? ` hr__dot--${state.dot}` : ""}`} aria-hidden="true" />
-              {state.label}
-            </span>
-          )}
-        </h1>
-        {(sub || state) && (
-          <p className="atk-head__sub">
-            {/* 폰은 이름 칸이 좁아 상태를 아래 줄 앞에 */}
-            {state && (
-              <span className="atk-head__st atk-head__st--sub">
-                <i className={`hr__dot${state.dot ? ` hr__dot--${state.dot}` : ""}`} aria-hidden="true" />
-                {state.label}
-                {sub ? ",\u00a0" : ""}
-              </span>
-            )}
-            {sub}
-          </p>
-        )}
-      </div>
-      {actions && <div className="atk-head__actions">{actions}</div>}
-    </header>
-  );
-}
-
-/** 답 속 그림: 로컬 스크린샷 경로는 core 그림 엔드포인트로. 누르면 새 창에 원본 */
-function AsideImg({ node: _node, src, alt, ...rest }: ComponentPropsWithoutRef<"img"> & { node?: unknown }) {
-  const url = asideImageSrc(typeof src === "string" ? src : undefined);
-  return (
-    <a className="atk-shot" href={url} target="_blank" rel="noopener noreferrer" title={alt ? `${alt} — 새 창` : "새 창에서 보기"}>
-      <img {...rest} src={url} alt={alt ?? ""} loading="lazy" />
-    </a>
-  );
-}
-
-/** 답 속 링크: Aside 로컬 파일(스크린샷을 링크로 줄 때 — 실측 12-03 「([스크린샷](/Users/…/shot0.png))」)은 core 그림 주소로, 모두 새 창 */
-function AsideLink({ node: _node, href, children, ...rest }: ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
-  return (
-    <a {...rest} href={asideImageSrc(href)} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  );
-}
-
-const MD = { pre: CodeBlock, img: AsideImg, a: AsideLink };
-
-/** 맡길 곳 한 줄(라디오): 동그라미 · 이름 · 지금 상태 */
-function TargetRow({ on, disabled = false, icon, name, sub, busy, onPick }: { on: boolean; disabled?: boolean; icon?: "bot"; name: string; sub: string; busy: boolean; onPick: () => void }) {
-  return (
-    <button type="button" role="radio" aria-checked={on} className={`atk-to__row${on ? " atk-to__row--on" : ""}${disabled ? " atk-to__row--off" : ""}`} onClick={onPick}>
-      <span className="atk-to__ring" aria-hidden="true" />
-      <span className="atk-to__name">
-        {icon && <Icon name={icon} size={16} />}
-        {name}
-      </span>
-      <span className="atk-to__sub">
-        {busy && <i className="hr__dot hr__dot--spin" aria-hidden="true" />}
-        {sub}
-      </span>
-    </button>
-  );
-}
-
-/** 프로젝트 목록(보관 안 한 것) — 맡길 때 고르기. 못 읽으면 빈 목록(「그 밖」·「OTTO 권함」만) */
+/** 프로젝트 목록(보관 안 한 것). 못 읽으면 빈 목록 */
 function useProjects(): Project[] {
   const [list, setList] = useState<Project[]>([]);
   useEffect(() => {
@@ -419,9 +145,329 @@ function useProjects(): Project[] {
   return list;
 }
 
+// ── 낱말·줄 ─────────────────────────────
+
+/** 상태 낱말(색 점 대신 낱말): 도는 중 + 숨쉬는 점 · 끝남 ink-3 · 확인 필요 인주 · 멈춤 ink-3 */
+export type TaskState = "running" | "done" | "check" | "stopped";
+export const TASK_WORD: Record<TaskState, string> = { running: "도는 중", done: "끝남", check: "확인 필요", stopped: "멈춤" };
+const chatState = (s: TaskChat["status"]): TaskState => (s === "failed" ? "check" : s);
+const runState = (s: TaskScriptRun["status"]): TaskState => (s === "ok" ? "done" : s === "failed" ? "check" : "running");
+
+export function StateText({ state, children }: { state: TaskState; children?: ReactNode }) {
+  return (
+    <span className={`tasks-state tasks-state--${state} t-label`} data-state={state}>
+      {state === "running" && <span className="tasks-state__pulse" aria-hidden="true" />}
+      {children ?? TASK_WORD[state]}
+    </span>
+  );
+}
+
+/** 줄 하나: 제목 + 상태 낱말, 아래 caption 한 줄. 지금 연 것은 앞에 인주 점 */
+function TaskRow({ href, title, state, last, on = false, pulse = false }: { href: string; title: string; state?: TaskState | undefined; last?: string; on?: boolean; pulse?: boolean }) {
+  return (
+    <li className={`tasks-line${on ? " tasks-line--on" : ""}`}>
+      <a className="tasks-line__in" href={href} aria-current={on ? "page" : undefined}>
+        <span className="tasks-line__top">
+          <span className="tasks-line__title t-body-strong">{title}</span>
+          {state && <StateText state={state} />}
+        </span>
+        {last && (
+          <span className="tasks-line__last t-caption">
+            {pulse && <span className="tasks-state__pulse tasks-line__pulse" aria-hidden="true" />}
+            {last}
+          </span>
+        )}
+      </a>
+    </li>
+  );
+}
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+const dayTime = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const sinceText = (sec: number) => (sec < 60 ? `${sec}초` : `${Math.floor(sec / 60)}분 ${sec % 60}초`);
+const join = (xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(" · ");
+
+/** 지면 머리: 위 label(맡긴 일 · …) + 명조 표제 + 아래 한 줄(상태·낱말 링크) */
+function Head({ crumb = true, eyebrow, title, size = "display", below }: { crumb?: boolean; eyebrow?: string; title: ReactNode; size?: "display" | "title"; below?: ReactNode }) {
+  return (
+    <header className="tasks-head">
+      <p className="t-label tasks-head__eyebrow">
+        {crumb ? (
+          <a className="tasks-head__crumb" href={TASKS_HASH}>
+            맡긴 일
+          </a>
+        ) : (
+          "Aside"
+        )}
+        {eyebrow ? <span> · {eyebrow}</span> : null}
+      </p>
+      <h1 className={`${size === "display" ? "t-display" : "t-title"} tasks-head__title`}>{title}</h1>
+      {below !== undefined && <div className="tasks-head__below">{below}</div>}
+    </header>
+  );
+}
+
+/** 읽는 동안: 글자 대신 빈 지면(표제·괘선이 먼저, 줄은 들어오며) */
+const Wait = () => <div className="tasks-wait" aria-busy="true" aria-label="읽는 중" />;
+
+// ── 목록 ─────────────────────────────
+
+/** 프로필 묶음 하나에 처음 보일 줄 수(나머지는 「n개 더」) */
+const GROUP_ROWS = 5;
+const SOURCE_WORD: Record<TaskChat["source"], string> = { otto: "", aside: "직접", master: "마스터가 맡김" };
+
+const runLast = (r: TaskScriptRun | null, now: number) =>
+  !r ? "아직 안 돌림" : r.status === "running" ? "도는 중" : join([r.status === "failed" ? "실패" : "성공", r.ms !== null ? durationText(r.ms) : "", ago(r.endedAt ?? r.startedAt, now)]);
+
+/** 새로 읽기: 맥의 Aside 에서 직접 한 대화를 지금 가져온다 */
+function useSync(onReload?: () => void): WordLinkProps {
+  const [busy, setBusy] = useState(false);
+  return {
+    label: busy ? "읽는 중" : "새로 읽기",
+    ariaLabel: "Aside 대화 새로 읽기",
+    disabled: busy,
+    onClick: () => {
+      setBusy(true);
+      api
+        .asideSync()
+        .then((r) => {
+          onReload?.();
+          const n = r.added + r.updated;
+          toast(n ? `대화 ${n}개를 가져왔어요` : "새로 가져올 대화가 없어요", { tone: r.failed ? "warn" : "info", key: "aside-sync", ...(r.failed ? { body: `${r.failed}곳은 읽지 못했어요` } : {}) });
+        })
+        .catch(() => toast("Aside 를 읽지 못했어요", { tone: "warn", key: "aside-sync" }))
+        .finally(() => setBusy(false));
+    },
+  };
+}
+
+const COUNT_WORD = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+/** 1~10 은 낱말(하나·둘…), 그 위는 「11개」 */
+export const countWord = (n: number) => COUNT_WORD[n] ?? `${n}개`;
+
+/** 목록 머리의 OTTO 한두 문장(지금 도는 것 · 확인할 것). 할 말이 없으면 null */
+export function listSay(data: TaskListData, running: number): string | null {
+  const check = data.chats.filter((c) => c.status === "failed").length;
+  const m = data.master?.running ? 1 : 0;
+  const parts: string[] = [];
+  if (running + m) parts.push(`지금 도는 일이 ${countWord(running + m)} 있어요.`);
+  if (check) parts.push(`확인할 일${running + m ? "도" : "이"} ${countWord(check)} 있어요.`);
+  if (!parts.length && data.chats.length) parts.push("도는 일은 없어요. 맡긴 일은 모두 끝났어요.");
+  return parts.length ? parts.join(" ") : null;
+}
+
+/** 빈 목록 예시(누르면 새로 맡기기 입력칸에 채움) */
+export const TASK_EXAMPLES = ["다음 달 하프 마라톤 대회를 찾아 줘", "이사 업체 세 곳 견적을 표로 비교해 줘", "장바구니에 담아 둔 것 중 품절된 것 알려 줘"];
+
+export function TaskList({
+  data,
+  current,
+  now,
+  projects = [],
+  onReload,
+}: {
+  data: TaskListData | null;
+  current: { chat?: string; script?: number; fresh?: boolean; master?: boolean };
+  now: number;
+  projects?: { key: string; name: string }[];
+  onReload?: () => void;
+}) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const sync = useSync(onReload);
+  const p = data?.profiles ?? null;
+  const def = p?.defaultAccount ?? null;
+  const shown = data && p ? listedProfiles(data, p) : [];
+  const nameOf = (account: string | null) => {
+    const x = shown.find((y) => y.account === (account ?? def));
+    return x ? profileName(x, shown).name : "";
+  };
+  const projName = (id: string | null) => (id ? (projects.find((x) => x.key === id)?.name ?? "") : "");
+  const g = data ? chatGroups(data.chats) : null;
+  const groups = g ? (p ? profileGroups(g.rest, shown, def) : [{ profile: null, items: g.rest }]).filter((x) => x.items.length > 0) : [];
+  const live = g?.running ?? [];
+  const master = data?.master ?? null;
+  const empty = !!data && data.chats.length === 0 && data.scripts.length === 0;
+  const links: WordLinkProps[] = [
+    { label: "새로 맡기기", href: TASKS_NEW_HASH, ...(data?.available === false ? {} : { seal: true }) },
+    ...(master ? [{ label: "마스터", href: TASKS_MASTER_HASH, current: !!current.master }] : []),
+    ...(data?.available ? [sync] : []),
+  ];
+  return (
+    <article className="ws-page tasks tasks--list" aria-label="맡긴 일">
+      <Head
+        crumb={false}
+        eyebrow="웹 일을 대신"
+        title="맡긴 일"
+        below={
+          <>
+            {data && listSay(data, live.length) && <Lead>{listSay(data, live.length)!}</Lead>}
+            <WordLinks className="tasks-head__links" items={links} />
+            {data && !data.available && <p className="t-caption tasks-head__note">지금은 Aside 에 닿지 않아요. 지난 일과 대본은 읽을 수 있어요.</p>}
+          </>
+        }
+      />
+      {!data || !g ? (
+        <Wait />
+      ) : empty ? (
+        <EmptyLine
+          sentence="아직 맡긴 일이 없어요."
+          sub="웹에서 해야 할 일을 Aside 에게 맡기면 여기 쌓여요."
+          examples={TASK_EXAMPLES}
+          onExample={(x) => {
+            drafts.set("tasks:new", x);
+            location.hash = TASKS_NEW_HASH;
+          }}
+        />
+      ) : (
+        <div className="tasks-chapters">
+          {(live.length > 0 || master?.running) && (
+            <Chapter title="도는 중" className="tasks-ch tasks-ch--live">
+              <ul className="tasks-lines">
+                {master?.running && <TaskRow href={TASKS_MASTER_HASH} on={!!current.master} title="마스터" last="여러 프로필에 나눠 맡기는 중" pulse />}
+                {live.map((c) => (
+                  <TaskRow
+                    key={c.id}
+                    href={taskChatHash(c.id)}
+                    on={current.chat === c.id}
+                    title={c.title}
+                    pulse
+                    last={join([c.progress ?? "하는 중", nameOf(c.account), c.turnAt ? ago(c.turnAt, now) : ""])}
+                  />
+                ))}
+              </ul>
+            </Chapter>
+          )}
+          {groups.length > 0 && (
+            <Chapter title="지난 일" className="tasks-ch">
+              {groups.map(({ profile, items }) => {
+                const key = profile?.account ?? "-";
+                const label = profile ? profileName(profile, shown).name : "다른 프로필";
+                const more = open.has(key) ? 0 : Math.max(0, items.length - GROUP_ROWS);
+                const rows = more ? items.slice(0, GROUP_ROWS) : items;
+                return (
+                  <section key={key} className="tasks-group" aria-label={`${label} ${items.length}`}>
+                    {groups.length > 1 && (
+                      <h3 className="t-label tasks-group__name">
+                        {label}
+                        {profile && !profile.connected && <span className="tasks-group__off"> · 닫힘</span>}
+                      </h3>
+                    )}
+                    <ul className="tasks-lines">
+                      {rows.map((c) => (
+                        <TaskRow
+                          key={c.id}
+                          href={taskChatHash(c.id)}
+                          on={current.chat === c.id}
+                          title={c.title}
+                          state={chatState(c.status)}
+                          last={join([SOURCE_WORD[c.source], c.status === "failed" ? c.error : "", projName(c.projectId), ago(c.updatedAt, now)])}
+                        />
+                      ))}
+                    </ul>
+                    {more > 0 && (
+                      <p className="tasks-group__more">
+                        <WordLink label={`${more}개 더`} onClick={() => setOpen((s) => new Set([...s, key]))} />
+                      </p>
+                    )}
+                  </section>
+                );
+              })}
+            </Chapter>
+          )}
+          {data.scripts.length > 0 && (
+            <Chapter title="대본" meta="저장해 두고 다시 돌리는 일" className="tasks-ch">
+              <ul className="tasks-lines">
+                {data.scripts.map((s) => (
+                  <TaskRow
+                    key={s.id}
+                    href={taskScriptHash(s.id)}
+                    on={current.script === s.id}
+                    title={s.name}
+                    state={s.lastRun?.status === "running" ? "running" : s.lastRun?.status === "failed" ? "check" : undefined}
+                    last={join([nameOf(s.account), runLast(s.lastRun, now)])}
+                  />
+                ))}
+              </ul>
+            </Chapter>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+// ── 입력 한 줄(지면 끝) ─────────────────────────────
+
+const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+
+/** 글 높이만큼 자라는 입력(최대 줄 수까지) */
+function useGrow(el: React.RefObject<HTMLTextAreaElement | null>, value: string, max = 5) {
+  useEffect(() => {
+    const t = el.current;
+    if (!t) return;
+    t.style.height = "auto";
+    const line = parseFloat(getComputedStyle(t).lineHeight) || 26;
+    t.style.height = `${Math.min(t.scrollHeight, line * max + 16)}px`;
+  }, [el, value, max]);
+}
+
 /**
- * 「어느 프로젝트 일인가요」(U34): OTTO 권함(기본 — 보낼 때 권함을 받아 묻는다) · 그 밖(프로젝트 없음) · 프로젝트 하나.
- * pending 이 있으면(보낼 때 권함이 나옴) 권한 프로젝트 단추와 「그 밖으로」·「취소」를 보인다.
+ * 지면 끝 입력 한 줄: 테두리 없이 아래 먹 괘선, 초점이면 인주. 글이 없으면 마이크, 있으면 인주 원 안 ↑.
+ * PC 는 Enter 로 보내고(설명 줄은 없다), 폰은 ↑ 로만 보낸다.
+ */
+export function TaskLine({ draftKey, label, placeholder, disabled = false, onSend }: { draftKey: string; label: string; placeholder: string; disabled?: boolean; onSend: (t: string) => void }) {
+  const [text, setText] = useDraft(draftKey);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useGrow(ref, text);
+  const send = () => {
+    const t = text.trim();
+    if (!t || disabled) return;
+    onSend(t);
+    setText("");
+  };
+  return (
+    <form
+      className={`tasks-say${disabled ? " tasks-say--off" : ""}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+    >
+      <label className="d-sr" htmlFor={`tasks-say-${draftKey}`}>
+        {label}
+      </label>
+      <textarea
+        id={`tasks-say-${draftKey}`}
+        ref={ref}
+        className="tasks-say__input t-body"
+        rows={1}
+        value={text}
+        placeholder={placeholder}
+        disabled={disabled}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !coarse()) {
+            e.preventDefault();
+            send();
+          }
+        }}
+      />
+      {text.trim() ? (
+        <button type="submit" className="tasks-say__send" aria-label="보내기" disabled={disabled}>
+          <Icon name="send" size={18} />
+        </button>
+      ) : (
+        <DictateButton target={() => ref.current} className="tasks-say__mic" disabled={disabled} />
+      )}
+    </form>
+  );
+}
+
+// ── 새로 맡기기 ─────────────────────────────
+
+/**
+ * 「어느 프로젝트 일인가요」: OTTO 권함(기본 — 보낼 때 권함을 받아 묻는다) · 그 밖 · 프로젝트 하나를 낱말로 고른다.
+ * pending 이 있으면(보낼 때 권함이 나옴) OTTO 가 문장으로 묻고 권한 프로젝트 · 그 밖으로 · 그만 낱말을 보인다.
  */
 export function ProjectPicker({
   projects,
@@ -442,42 +488,45 @@ export function ProjectPicker({
 }) {
   if (pending)
     return (
-      <div className="atk-proj atk-proj--ask" role="group" aria-label="OTTO 권함">
-        <p className="atk-proj__q">이 일은 어느 프로젝트 일인가요? OTTO 는 이렇게 권합니다.</p>
-        <div className="atk-proj__picks">
-          {pending.picks.map((x) => (
-            <Button key={x.id} size="sm" variant="primary" disabled={disabled} onClick={() => onPick(x.id)} {...(x.why.length ? { title: `겹친 낱말: ${x.why.join(", ")}` } : {})}>
-              {x.name}
-            </Button>
-          ))}
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onPick(null)}>
-            그 밖으로
-          </Button>
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={onCancel}>
-            취소
-          </Button>
-        </div>
+      <div className="tasks-ask" role="group" aria-label="OTTO 권함">
+        <Lead
+          after={
+            <WordLinks
+              items={[
+                ...pending.picks.map((x) => ({ label: x.name, seal: true, disabled: !!disabled, onClick: () => onPick(x.id), ...(x.why.length ? { ariaLabel: `${x.name} — 겹친 낱말 ${x.why.join(", ")}` } : {}) })),
+                { label: "그 밖으로", disabled: !!disabled, onClick: () => onPick(null) },
+                { label: "그만", disabled: !!disabled, onClick: onCancel },
+              ]}
+            />
+          }
+        >
+          {["이 일은 어느 프로젝트 일인가요?", pending.picks.length > 1 ? "겹치는 낱말로 보면 이쪽들이에요." : "겹치는 낱말로 보면 이쪽이에요."]}
+        </Lead>
       </div>
     );
   return (
-    <label className="atk-proj">
-      <span className="atk-proj__label">프로젝트</span>
-      <select className="atk-proj__sel" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        <option value={PROJECT_AUTO}>OTTO 권함</option>
-        <option value={PROJECT_NONE}>그 밖(프로젝트 없음)</option>
-        {projects.map((x) => (
-          <option key={x.key} value={x.key}>
-            {x.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <section className="tasks-pick" aria-labelledby="tasks-pick-proj">
+      <h2 className="t-label tasks-pick__name" id="tasks-pick-proj">
+        어느 프로젝트
+      </h2>
+      <WordLinks
+        className="tasks-pick__words"
+        items={[
+          { label: "OTTO 권함", current: value === PROJECT_AUTO, disabled: !!disabled, onClick: () => onChange(PROJECT_AUTO) },
+          { label: "그 밖", ariaLabel: "그 밖(프로젝트 없음)", current: value === PROJECT_NONE, disabled: !!disabled, onClick: () => onChange(PROJECT_NONE) },
+          ...projects.map((x) => ({ label: x.name, current: value === x.key, disabled: !!disabled, onClick: () => onChange(x.key) })),
+        ]}
+      />
+      <p className="t-caption tasks-pick__note">{value === PROJECT_AUTO ? "보낼 때 OTTO 가 맞는 프로젝트를 한 번 물어요." : value === PROJECT_NONE ? "프로젝트에 묶지 않아요." : "이 프로젝트 방 「맡긴 일」에 함께 보여요."}</p>
+    </section>
   );
 }
 
-/** 새로 맡기기(넓은 화면 #/workshop/aside 가운데도): 누구에게(마스터 · 프로필)·어느 프로젝트 일인지 고르고 입력창에 쓴다 */
+/** 새로 맡기기: 무엇을(명조 밑줄 입력) → 누구에게 → 어느 프로젝트 → 주 단추 「맡기기」 */
 export function TaskNew({ available, list, now, onError }: { available: boolean; list: TaskListData | null; now: number; onError: (e: unknown) => void }) {
-  const handle = useRef<ComposerHandle | null>(null);
+  const [text, setText] = useDraft("tasks:new");
+  const area = useRef<HTMLTextAreaElement>(null);
+  useGrow(area, text, 8);
   const [busy, setBusy] = useState(false);
   const projects = useProjects();
   const [proj, setProj] = useState<string>(PROJECT_AUTO);
@@ -489,21 +538,25 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
   const closed = !!cur && !cur.connected;
   const def = p?.defaultAccount ?? null;
   const chats = list?.chats ?? [];
+  const master = list?.master ?? null;
+  const blocked = !available || closed || (!target && !!p);
   const start = (t: string, projectId: string | null) =>
     api.taskStart(t, target, projectId).then(({ chat }) => {
       setPending(null);
+      setText("");
       location.hash = taskChatHash(chat.id);
     });
-  const send = (t: string) => {
-    if (!t) return;
+  const send = () => {
+    const t = text.trim();
+    if (!t || busy || blocked || pending) return;
     setBusy(true);
     let work: Promise<unknown>;
     if (toMaster)
       work = api.masterSay(t).then(() => {
+        setText("");
         location.hash = TASKS_MASTER_HASH;
       });
     else if (proj === PROJECT_AUTO)
-      // OTTO 권함: 권할 것이 있으면 한 번 묻고(글은 pending 에 둠), 없으면 「그 밖」으로 바로
       work = api
         .asideProjectSuggest(t)
         .catch(() => ({ picks: [] as AsideProjectPick[] }))
@@ -518,78 +571,117 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
       .catch(onError)
       .finally(() => setBusy(false));
   };
-  const profileSub = (x: AsideProfiles["profiles"][number]) => {
-    if (!x.connected) return "Aside 에서 닫힘";
+  const profileNote = (x: AsideProfiles["profiles"][number]) => {
+    if (!x.connected) return "Aside 에서 닫혀 있어요. 맥의 Aside 에서 이 프로필을 열면 맡길 수 있어요.";
     const mine = ofProfile(chats, x.account, def);
     const run = mine.filter((c) => c.status === "running").length;
-    if (run) return `하는 중 ${run}개`;
+    if (run) return `지금 ${run}개를 하는 중이에요.`;
     const last = mine.reduce<string | null>((a, c) => (!a || c.updatedAt > a ? c.updatedAt : a), null);
-    return last ? `마지막 ${ago(last, now)}` : "맡긴 일 없음";
+    return last ? `마지막으로 맡긴 때 ${ago(last, now)}` : "이 프로필에는 아직 맡긴 일이 없어요.";
   };
-  const master = list?.master ?? null;
+  const whoNote = toMaster ? (master?.running ? "마스터가 지금 나눠 맡기는 중이에요." : "프로필 여럿에 나눠 맡기고 결과를 모아 알려 줘요.") : cur ? profileNote(cur) : "";
   return (
-    <div className="atk">
-      <Head title="새로 맡기기" />
-      <div className="conversation atk-body">
-        <div className="column atk-new">
-          <h2 className="atk-new__q" id="atk-to-q">
-            누구에게 맡길까요
-          </h2>
-          {!list ? (
-            <Skeleton lines={3} />
-          ) : (
-            <div className="atk-to" role="radiogroup" aria-labelledby="atk-to-q">
-              {master && (
-                <TargetRow
-                  on={toMaster}
-                  icon="bot"
-                  name="마스터"
-                  sub={master.running ? "나눠 맡기는 중" : "프로필 여럿에 나눠 맡기고 결과를 모읍니다"}
-                  busy={master.running}
-                  onPick={() => chooseProfile(MASTER_TARGET)}
-                />
-              )}
-              {shown.map((x) => {
-                const sub = profileSub(x);
-                return <TargetRow key={x.account} on={target === x.account} disabled={!x.connected} name={profileName(x, shown).name} sub={sub} busy={sub.startsWith("하는 중")} onPick={() => chooseProfile(x.account)} />;
-              })}
-            </div>
-          )}
-          {list && !toMaster && (
-            <ProjectPicker
-              projects={projects}
-              value={proj}
-              onChange={setProj}
-              pending={pending}
-              onPick={pick}
-              onCancel={() => {
-                const t = pending?.text ?? "";
-                setPending(null);
-                if (t) handle.current?.fill(t);
-              }}
-              disabled={busy}
-            />
-          )}
-          {closed && <p className="atk-warn">{curName} 프로필은 Aside 에서 열려 있지 않습니다. 맥서버 Aside 에서 프로필을 연 뒤 맡기세요.</p>}
-          {!available && <p className="atk-warn">맥서버에 Aside 가 없어 지금은 맡길 수 없습니다.</p>}
-          {list && <p className="atk-new__tip">{toMaster ? "끝나면 결과가 마스터 대화로 모입니다." : "답은 몇 초에서 몇 분 걸립니다. 답에 js 코드가 있으면 대본으로 저장해 다시 돌릴 수 있습니다."}</p>}
+    <article className="ws-page tasks tasks--new" aria-label="새로 맡기기">
+      <Head eyebrow="새로 맡기기" title="무엇을 맡길까요?" />
+      <form
+        className="tasks-new"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <div className="tasks-new__what">
+          <label className="d-sr" htmlFor="tasks-new-text">
+            맡길 일
+          </label>
+          <textarea
+            id="tasks-new-text"
+            ref={area}
+            className="tasks-new__input t-lead"
+            rows={2}
+            value={text}
+            placeholder={toMaster ? "예: 세 계정 메일함에서 안 읽은 청구서 찾아 줘" : "예: example.com 을 열고 제목 알려 줘"}
+            disabled={busy || !!pending}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !coarse()) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <DictateButton target={() => area.current} className="tasks-new__mic" disabled={busy || !!pending} />
         </div>
-      </div>
-      <Composer
-        handle={handle}
-        draftKey="tasks:new"
-        disabled={busy || !available || closed || (!target && !!p) || !!pending}
-        suggest={false}
-        placeholder={toMaster ? "마스터에게 시킬 일 — 예: 세 계정 메일함에서 안 읽은 청구서 찾아 줘" : curName ? `${curName} 에게 맡길 일 — 예: example.com 을 열고 제목 알려 줘` : "맡길 일을 말해 주세요"}
-        onSend={(t) => send(t)}
-        onStop={() => {}}
-        onFocus={() => {}}
-      />
-    </div>
+        {!list ? (
+          <Wait />
+        ) : (
+          <>
+            {(master || shown.length > 0) && (
+              <section className="tasks-pick" aria-labelledby="tasks-pick-who">
+                <h2 className="t-label tasks-pick__name" id="tasks-pick-who">
+                  누구에게
+                </h2>
+                <WordLinks
+                  className="tasks-pick__words"
+                  items={[
+                    ...(master ? [{ label: "마스터", current: toMaster, onClick: () => chooseProfile(MASTER_TARGET) }] : []),
+                    ...shown.map((x) => ({ label: profileName(x, shown).name, current: target === x.account, onClick: () => chooseProfile(x.account) })),
+                  ]}
+                />
+                {whoNote && <p className={`t-caption tasks-pick__note${closed ? " t-seal" : ""}`}>{whoNote}</p>}
+              </section>
+            )}
+            {!toMaster && (
+              <ProjectPicker
+                projects={projects.map((x) => ({ key: x.key, name: x.name }))}
+                value={proj}
+                onChange={setProj}
+                pending={pending}
+                onPick={pick}
+                onCancel={() => setPending(null)}
+                disabled={busy}
+              />
+            )}
+            {!available && <p className="t-caption tasks-new__note">지금은 Aside 에 닿지 않아 맡길 수 없어요. 쓴 글은 남겨 둘게요.</p>}
+            {!pending && (
+              <div className="tasks-new__go">
+                <Button type="submit" busy={busy} disabled={!text.trim() || blocked}>
+                  {toMaster ? "마스터에게 맡기기" : curName ? `${curName} 에게 맡기기` : "맡기기"}
+                </Button>
+                <p className="t-caption tasks-new__after">{toMaster ? "끝나면 결과가 마스터 대화로 모여요." : "몇 초에서 몇 분 걸려요. 답에 코드가 있으면 대본으로 남길 수 있어요."}</p>
+              </div>
+            )}
+          </>
+        )}
+      </form>
+    </article>
   );
 }
 
-/** 답 아래 「대본으로 저장」: js 블록마다 단추 하나, 누르면 이름 칸 */
+// ── 대화 ─────────────────────────────
+
+/** 답 속 그림: 로컬 스크린샷 경로는 core 그림 주소로. 누르면 새 창에 원본 */
+function AsideImg({ node: _node, src, alt, ...rest }: ComponentPropsWithoutRef<"img"> & { node?: unknown }) {
+  const url = asideImageSrc(typeof src === "string" ? src : undefined);
+  return (
+    <a className="tasks-shot" href={url} target="_blank" rel="noopener noreferrer">
+      <img {...rest} src={url} alt={alt ?? ""} loading="lazy" />
+    </a>
+  );
+}
+
+/** 답 속 링크: Aside 로컬 파일은 core 그림 주소로, 모두 새 창 */
+function AsideLink({ node: _node, href, children, ...rest }: ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
+  return (
+    <a {...rest} href={asideImageSrc(href)} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+}
+
+const MD = { pre: CodeBlock, img: AsideImg, a: AsideLink };
+
+/** 답 아래 「대본으로 저장」: js 블록마다 낱말 하나, 누르면 이름 Field */
 function SaveScripts({ codes, title, chatId, onSaved, onError }: { codes: string[]; title: string; chatId: string; onSaved: () => void; onError: (e: unknown) => void }) {
   const [open, setOpen] = useState<number | null>(null);
   const [name, setName] = useState("");
@@ -604,45 +696,34 @@ function SaveScripts({ codes, title, chatId, onSaved, onError }: { codes: string
       .then(({ script }) => {
         setOpen(null);
         onSaved();
-        toast("대본으로 저장했습니다", { tone: "success", body: script.name, key: "task-script" });
+        toast("대본으로 남겼어요", { tone: "success", body: script.name, key: "task-script" });
         location.hash = taskScriptHash(script.id);
       })
       .catch(onError)
       .finally(() => setBusy(false));
   };
+  if (open === null)
+    return (
+      <WordLinks
+        className="tasks-said__acts"
+        items={codes.map((_, i) => ({
+          label: codes.length > 1 ? `대본 ${i + 1} 저장` : "대본으로 저장",
+          onClick: () => {
+            setName(scriptName(title, i, codes.length));
+            setOpen(i);
+          },
+        }))}
+      />
+    );
   return (
-    <div className="atk-save">
-      {open === null ? (
-        codes.map((_, i) => (
-          <Button
-            key={i}
-            size="sm"
-            icon="filePlus"
-            onClick={() => {
-              setName(scriptName(title, i, codes.length));
-              setOpen(i);
-            }}
-          >
-            {codes.length > 1 ? `대본 ${i + 1} 저장` : "대본으로 저장"}
-          </Button>
-        ))
-      ) : (
-        <form
-          className="atk-save__form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save(open);
-          }}
-        >
-          <input className="atk-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label="대본 이름" placeholder="대본 이름" autoFocus />
-          <Button type="submit" size="sm" variant="primary" busy={busy} disabled={!name.trim()}>
-            저장
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setOpen(null)}>
-            취소
-          </Button>
-        </form>
-      )}
+    <div className="tasks-said__save">
+      <Field label="대본 이름" value={name} onChange={(v) => setName(v.slice(0, 80))} onSubmit={() => save(open)} autoFocus />
+      <WordLinks
+        items={[
+          { label: busy ? "남기는 중" : "저장", seal: true, disabled: busy || !name.trim(), onClick: () => save(open) },
+          { label: "그만", onClick: () => setOpen(null) },
+        ]}
+      />
     </div>
   );
 }
@@ -650,62 +731,70 @@ function SaveScripts({ codes, title, chatId, onSaved, onError }: { codes: string
 export function TaskMessageView({ m, title, chatId, onSaved, onError }: { m: TaskMessage; title: string; chatId: string; onSaved: () => void; onError: (e: unknown) => void }) {
   if (m.role === "me")
     return (
-      <p className={`msg msg--user${m.kind === "steer" ? " atk-steer" : ""}`} title={fullTime(m.createdAt)}>
-        {m.kind === "steer" && <span className="atk-steer__tag">끼어들기, </span>}
-        {m.text}
-      </p>
+      <li className={`tasks-me${m.kind === "steer" ? " tasks-me--steer" : ""}`}>
+        <p className="tasks-me__chip t-ui">
+          {m.kind === "steer" && <span className="t-label tasks-me__tag">끼어들기</span>}
+          {m.text}
+        </p>
+        <span className="t-caption tasks-me__time">{clock(m.createdAt)}</span>
+      </li>
     );
   if (m.kind === "error")
     return (
-      <p className="atk-note atk-note--bad" role="alert">
-        <Icon name="alert" size={15} />
-        {m.text}
-      </p>
+      <li className="tasks-note tasks-note--bad" role="alert">
+        <span className="t-label t-seal">확인 필요</span>
+        <span className="t-body">{m.text}</span>
+      </li>
     );
   if (m.kind === "stopped")
     return (
-      <p className="atk-note">
-        <Icon name="stop" size={14} />
-        {m.text}
-      </p>
+      <li className="tasks-note">
+        <span className="t-caption">{m.text}</span>
+      </li>
     );
   return (
-    <div className="atk-answer">
-      <div className="msg msg--momo atk-md" title={fullTime(m.createdAt)}>
+    <li className="tasks-said">
+      <p className="t-label tasks-said__who">Aside · {clock(m.createdAt)}</p>
+      <div className="tasks-md t-body">
         <Markdown remarkPlugins={MD_PLUGINS} components={MD}>
           {m.text}
         </Markdown>
       </div>
       <SaveScripts codes={extractScripts(m.text)} title={title} chatId={chatId} onSaved={onSaved} onError={onError} />
-    </div>
+    </li>
   );
 }
 
-/** 하는 중 띠: 도는 표시 · 지난 시간 · Aside 중간 글 */
-function Working({ chat }: { chat: TaskChat }) {
-  // 지난 시간은 1초마다(앱 시계는 30초마다라)
+/** 처음 열 때는 머리부터 읽고, 그 뒤 말이 늘면 끝(입력 줄)이 보이게 */
+function useScrollOnMore(end: React.RefObject<HTMLElement | null>, count: number) {
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (count === 0) return;
+    if (seen.current !== null && count > seen.current && typeof end.current?.scrollIntoView === "function") end.current.scrollIntoView({ block: "end", behavior: "smooth" });
+    seen.current = count;
+  }, [end, count]);
+}
+
+/** 도는 중: 숨쉬는 점 · 지난 시간 · Aside 중간 글 */
+function Working({ since, text, label = "도는 중" }: { since: string | null; text?: string | null; label?: string }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const sec = chat.turnAt ? Math.max(0, Math.round((now - Date.parse(chat.turnAt)) / 1000)) : null;
+  const sec = since ? Math.max(0, Math.round((now - Date.parse(since)) / 1000)) : null;
   return (
-    <div className="atk-working" aria-live="polite">
-      <Spinner small label="하는 중" />
-      <span className="atk-working__text">
-        <b>하는 중{sec !== null ? `, ${sec < 60 ? `${sec}초` : `${Math.floor(sec / 60)}분 ${sec % 60}초`}` : ""}</b>
-        {chat.progress && <span>{chat.progress}</span>}
-      </span>
-    </div>
+    <li className="tasks-working" aria-live="polite">
+      <StateText state="running">{sec !== null ? `${label} · ${sinceText(sec)}` : label}</StateText>
+      {text && <p className="t-body tasks-working__text">{text}</p>}
+    </li>
   );
 }
 
-export function TaskChatView({ id, signal, now, profiles, onListChanged, onError }: { id: string; signal: number; now: number; profiles?: AsideProfiles | null; onListChanged: () => void; onError: (e: unknown) => void }) {
+export function TaskChatView({ id, signal, profiles, onListChanged, onError }: { id: string; signal: number; now?: number; profiles?: AsideProfiles | null; onListChanged: () => void; onError: (e: unknown) => void }) {
   const [data, setData] = useState<{ chat: TaskChat; messages: TaskMessage[] } | null>(null);
   const [missing, setMissing] = useState(false);
-  const handle = useRef<ComposerHandle | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
   const err = useRef(onError);
   err.current = onError;
   const load = useCallback(() => {
@@ -721,30 +810,23 @@ export function TaskChatView({ id, signal, now, profiles, onListChanged, onError
       });
   }, [id]);
   useEffect(() => load(), [load, signal]);
-  // 새 말이 오면 맨 아래로
+  // 새 말이 오면 끝(입력 줄)이 보이게
   const count = data ? data.messages.length + (data.chat.progress ? 1 : 0) : 0;
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [count]);
+  useScrollOnMore(end, count);
 
   if (missing)
     return (
-      <div className="atk">
+      <article className="ws-page tasks">
         <Head title="대화" />
-        <Empty icon="search" title="대화를 찾을 수 없습니다" />
-      </div>
+        <EmptyLine sentence="이 대화를 찾을 수 없어요." action={<WordLink label="맡긴 일로" href={TASKS_HASH} />} />
+      </article>
     );
   if (!data)
     return (
-      <div className="atk">
-        <Head title="불러오는 중" />
-        <div className="conversation">
-          <div className="column">
-            <Skeleton lines={4} />
-          </div>
-        </div>
-      </div>
+      <article className="ws-page tasks">
+        <Head title={" "} />
+        <Wait />
+      </article>
     );
   const { chat, messages } = data;
   const running = chat.status === "running";
@@ -757,44 +839,40 @@ export function TaskChatView({ id, signal, now, profiles, onListChanged, onError
         onListChanged();
       })
       .catch(onError);
+  const state = chatState(chat.status);
   return (
-    <div className="atk">
+    <article className="ws-page tasks tasks--chat" aria-label={chat.title}>
       <Head
+        eyebrow={join([profileLabel(profiles, chat.account), SOURCE_WORD[chat.source]])}
         title={chat.title}
-        sub={[profileLabel(profiles, chat.account), chat.source === "master" ? "마스터가 맡김" : chat.source === "aside" ? "맥서버에서 직접" : "", `${fullTime(chat.createdAt)} 시작`].filter(Boolean).join(", ")}
-        state={CHAT_STATE[chat.status]}
-        actions={
-          running ? (
-            <Button size="sm" variant="danger" icon="stop" onClick={() => void act(api.taskStop(chat.id), "멈추라고 했습니다")}>
-              멈추기
-            </Button>
-          ) : undefined
+        size={chat.title.length > 18 ? "title" : "display"}
+        below={
+          <p className="tasks-head__state">
+            {!running && <StateText state={state} />}
+            <span className="t-caption">{dayTime(chat.createdAt)} 시작</span>
+            {running && <WordLink label="멈추기" onClick={() => void act(api.taskStop(chat.id), "멈추라고 했어요")} />}
+          </p>
         }
       />
-      <div className="conversation atk-body" ref={scroller}>
-        <div className="column">
-          {messages.map((m) => (
-            <TaskMessageView key={m.id} m={m} title={chat.title} chatId={chat.id} onSaved={onListChanged} onError={onError} />
-          ))}
-          {running && <Working chat={chat} />}
-        </div>
+      <ol className="tasks-talk">
+        {messages.map((m) => (
+          <TaskMessageView key={m.id} m={m} title={chat.title} chatId={chat.id} onSaved={onListChanged} onError={onError} />
+        ))}
+        {running && <Working since={chat.turnAt} text={chat.progress} />}
+      </ol>
+      <div ref={end} className="tasks-end">
+        {gone ? (
+          <GoneLine chat={chat} messages={messages} />
+        ) : (
+          <TaskLine
+            draftKey={`tasks:${chat.id}`}
+            label={running ? "끼어들어 말하기" : "이어서 말하기"}
+            placeholder={running ? "끼어들어 말하기" : "이어서 말하기"}
+            onSend={(t) => void (running ? act(api.taskSteer(chat.id, t), "끼어들어 말했어요") : act(api.taskSay(chat.id, t)))}
+          />
+        )}
       </div>
-      {gone ? (
-        <GoneBar chat={chat} messages={messages} />
-      ) : (
-        <Composer
-          handle={handle}
-          draftKey={`tasks:${chat.id}`}
-          disabled={running}
-          suggest={false}
-          placeholder={running ? "끼어들어 말하기… 예: 6병짜리로" : "이어서 말하기"}
-          onSend={(t) => void act(api.taskSay(chat.id, t))}
-          onSteer={(t) => void act(api.taskSteer(chat.id, t), "끼어들어 말했습니다")}
-          onStop={() => void act(api.taskStop(chat.id), "멈추라고 했습니다")}
-          onFocus={() => {}}
-        />
-      )}
-    </div>
+    </article>
   );
 }
 
@@ -803,43 +881,36 @@ export const ASIDE_GONE = "Aside 가 이 세션을 지웠습니다";
 /** 이 판 전에 실패한 대화는 Aside 글(「Session not found: …」) 그대로 남아 있다 */
 export const isGoneChat = (c: Pick<TaskChat, "status" | "error">): boolean => c.status === "failed" && !!c.error && (c.error.startsWith(ASIDE_GONE) || /session not found/i.test(c.error));
 
-/**
- * 지워진 세션 대화의 입력칸 자리(12-04): 이어 말할 수 없으니 「새로 맡기기」 — 같은 프로필을 고르고
- * 마지막으로 보낸 말을 새로 맡기기 입력칸에 채운다(보내지는 않는다).
- */
-function GoneBar({ chat, messages }: { chat: TaskChat; messages: TaskMessage[] }) {
+/** 지워진 세션 대화의 입력 자리: 한 문장 + 낱말 하나(같은 프로필을 고르고 마지막 말을 새로 맡기기 칸에 채운다 — 보내지는 않는다) */
+function GoneLine({ chat, messages }: { chat: TaskChat; messages: TaskMessage[] }) {
   const last = [...messages].reverse().find((m) => m.role === "me" && m.kind === "say")?.text ?? "";
   return (
-    <div className="atk-gone" role="status">
-      <p className="atk-gone__text">Aside 가 이 세션을 지워 이어서 말할 수 없습니다. 마지막 말을 채워 새로 맡길 수 있습니다.</p>
-      <Button
-        size="sm"
-        icon="plus"
+    <div className="tasks-gone" role="status">
+      <p className="t-body tasks-gone__text">Aside 가 이 대화를 지워서 이어 말할 수 없어요.</p>
+      <WordLink
+        label="마지막 말로 새로 맡기기"
         onClick={() => {
           if (chat.account) chooseProfile(chat.account);
           if (last) drafts.set("tasks:new", last);
           location.hash = TASKS_NEW_HASH;
         }}
-      >
-        새로 맡기기
-      </Button>
+      />
     </div>
   );
 }
 
+// ── 대본 ─────────────────────────────
+
 function RunItem({ r, now }: { r: TaskScriptRun; now: number }) {
-  const st = RUN_STATE[r.status];
   return (
-    <li className="atk-run">
-      <p className="atk-run__head">
-        <Badge tone={st.tone}>{st.label}</Badge>
-        <span title={fullTime(r.startedAt)}>{ago(r.startedAt, now)}</span>
-        {r.ms !== null && <span>{durationText(r.ms)} 걸림</span>}
-        {r.status === "running" && <Spinner small label="도는 중" />}
+    <li className="tasks-run">
+      <p className="tasks-run__head">
+        <StateText state={runState(r.status)}>{r.status === "ok" ? "성공" : r.status === "failed" ? "실패" : "도는 중"}</StateText>
+        <span className="t-caption">{join([ago(r.startedAt, now), r.ms !== null ? `${durationText(r.ms)} 걸림` : ""])}</span>
       </p>
-      {r.output && <pre className="atk-pre">{r.output}</pre>}
-      {r.error && <pre className="atk-pre atk-pre--bad">{r.error}</pre>}
-      {r.status !== "running" && !r.output && !r.error && <p className="atk-muted">출력 없음</p>}
+      {r.output && <pre className="tasks-pre">{r.output}</pre>}
+      {r.error && <pre className="tasks-pre tasks-pre--bad">{r.error}</pre>}
+      {r.status !== "running" && !r.output && !r.error && <p className="t-caption tasks-run__none">출력이 없었어요.</p>}
     </li>
   );
 }
@@ -887,21 +958,17 @@ export function TaskScriptView({
   }, [id]);
   if (missing)
     return (
-      <div className="atk">
+      <article className="ws-page tasks">
         <Head title="대본" />
-        <Empty icon="search" title="대본을 찾을 수 없습니다" />
-      </div>
+        <EmptyLine sentence="이 대본을 찾을 수 없어요." action={<WordLink label="맡긴 일로" href={TASKS_HASH} />} />
+      </article>
     );
   if (!data)
     return (
-      <div className="atk">
-        <Head title="불러오는 중" />
-        <div className="conversation">
-          <div className="column">
-            <Skeleton lines={4} />
-          </div>
-        </div>
-      </div>
+      <article className="ws-page tasks">
+        <Head title={" "} />
+        <Wait />
+      </article>
     );
   const { script, runs } = data;
   const curCode = code ?? script.code;
@@ -917,7 +984,7 @@ export function TaskScriptView({
         setName(null);
         load();
         onListChanged();
-        toast("대본을 고쳤습니다", { tone: "success", key: "task-script" });
+        toast("대본을 고쳤어요", { tone: "success", key: "task-script" });
       })
       .catch(onError)
       .finally(() => setBusy(""));
@@ -934,7 +1001,7 @@ export function TaskScriptView({
       .finally(() => setBusy(""));
   };
   const del = () => {
-    if (!confirm(`「${script.name}」 대본을 지울까요? 실행 기록도 함께 지워집니다.`)) return;
+    if (!confirm(`「${script.name}」 대본을 지울까요? 실행 기록도 함께 지워져요.`)) return;
     setBusy("delete");
     api
       .taskScriptDelete(script.id)
@@ -946,106 +1013,104 @@ export function TaskScriptView({
       .finally(() => setBusy(""));
   };
   return (
-    <div className="atk">
+    <article className="ws-page tasks tasks--script" aria-label={script.name}>
       <Head
+        eyebrow={join(["대본", profileLabel(profiles, script.account)])}
         title={script.name}
-        sub={["대본", profileLabel(profiles, script.account), `${fullTime(script.updatedAt)} 고침`].filter(Boolean).join(", ")}
-        state={runs[0] ? RUN_STATE[runs[0].status] : undefined}
-        actions={
-          <Button size="sm" variant="primary" icon="play" busy={busy === "run"} disabled={!available || running || dirty || !!busy} onClick={run} title={dirty ? "고친 것을 먼저 저장하세요" : "Aside 브라우저에서 이 대본을 돌립니다"}>
-            실행
-          </Button>
+        size={script.name.length > 18 ? "title" : "display"}
+        below={
+          <p className="tasks-head__state">
+            {runs[0] && <StateText state={runState(runs[0].status)}>{runs[0].status === "ok" ? "지난번 성공" : runs[0].status === "failed" ? "지난번 실패" : "도는 중"}</StateText>}
+            <span className="t-caption">{dayTime(script.updatedAt)} 고침</span>
+          </p>
         }
       />
-      <div className="conversation atk-body">
-        <div className="column atk-script">
-          <label className="atk-label">
-            이름
-            <input className="atk-input" value={curName} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      <div className="tasks-script">
+        <Field label="이름" value={curName} onChange={(v) => setName(v.slice(0, 80))} />
+        <div className="tasks-script__code">
+          <label className="t-label tasks-script__label" htmlFor={`tasks-code-${script.id}`}>
+            대본 · JavaScript, 한 번에 120초까지
           </label>
-          <label className="atk-label">
-            대본(JavaScript — Aside repl, 한 번에 120초까지)
-            <textarea className="atk-code" value={curCode} spellCheck={false} onChange={(e) => setCode(e.target.value)} rows={Math.min(24, Math.max(6, curCode.split("\n").length + 1))} />
-          </label>
-          <div className="atk-script__btns">
-            <Button size="sm" variant="primary" icon="check" busy={busy === "save"} disabled={!dirty || !!busy || !curName.trim() || !curCode.trim()} onClick={save}>
-              저장
-            </Button>
-            {dirty && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setCode(null);
-                  setName(null);
-                }}
-              >
-                되돌리기
-              </Button>
-            )}
-            {script.chatId && (
-              <a className="atk-link" href={taskChatHash(script.chatId)}>
-                만든 대화 보기
-              </a>
-            )}
-            <span className="atk-grow" />
-            <Button size="sm" variant="ghost" icon="trash" busy={busy === "delete"} disabled={!!busy || running} onClick={del}>
-              지우기
-            </Button>
-          </div>
-          <h2 className="atk-sec">실행 기록</h2>
-          {runs.length === 0 ? <p className="atk-muted">아직 돌린 적이 없습니다. 「실행」을 누르면 맥서버 Aside 브라우저에서 돕니다.</p> : <ul className="atk-runs">{runs.map((r) => <RunItem key={r.id} r={r} now={now} />)}</ul>}
+          <textarea
+            id={`tasks-code-${script.id}`}
+            className="tasks-code"
+            value={curCode}
+            spellCheck={false}
+            onChange={(e) => setCode(e.target.value)}
+            rows={Math.min(24, Math.max(6, curCode.split("\n").length + 1))}
+          />
+        </div>
+        <WordLinks
+          className="tasks-script__acts"
+          items={[
+            { label: busy === "save" ? "저장하는 중" : "저장", disabled: !dirty || !!busy || !curName.trim() || !curCode.trim(), onClick: save },
+            ...(dirty
+              ? [
+                  {
+                    label: "되돌리기",
+                    onClick: () => {
+                      setCode(null);
+                      setName(null);
+                    },
+                  },
+                ]
+              : []),
+            ...(script.chatId ? [{ label: "만든 대화", href: taskChatHash(script.chatId) }] : []),
+            { label: busy === "delete" ? "지우는 중" : "지우기", disabled: !!busy || running, onClick: del },
+          ]}
+        />
+        <div className="tasks-script__go">
+          <Button busy={busy === "run"} disabled={!available || running || dirty || !!busy} onClick={run}>
+            실행
+          </Button>
+          <p className="t-caption tasks-script__after">{!available ? "지금은 Aside 에 닿지 않아 돌릴 수 없어요." : dirty ? "고친 것을 먼저 저장해 주세요." : "Aside 브라우저에서 이 대본을 돌려요."}</p>
         </div>
       </div>
-    </div>
+      <Chapter title="실행 기록" meta={runs.length ? `${runs.length}번` : undefined} className="tasks-ch">
+        {runs.length === 0 ? <p className="t-caption tasks-script__none">아직 돌린 적이 없어요.</p> : <ul className="tasks-runs">{runs.map((r) => <RunItem key={r.id} r={r} now={now} />)}</ul>}
+      </Chapter>
+    </article>
   );
 }
 
-// ── 마스터(12-03 셋째 판) ──
+// ── 마스터 ─────────────────────────────
 
 /** 마스터 모델 고르기 칸에 보일 것(OpenRouter 이름 — 다른 것은 직접 써도 된다) */
 export const MASTER_MODELS = ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "anthropic/claude-opus-5.5", "deepseek/deepseek-v4.1-flash", "google/gemini-3.7-flash"];
 
-/** 맡김 띠(12-04 리디자인): 마스터가 한 번에 맡긴 것들을 띠 하나에 줄로 — 누구에게 · 무엇을 · 그 대화 상태(누르면 그 대화로) */
+const KO_COUNT = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+
+/** 맡김 묶음: 마스터가 한 번에 맡긴 것들을 줄로 — 누구에게 · 무엇을 · 그 대화 상태(누르면 그 대화로) */
 function Dispatch({ cards, chats }: { cards: { id: number; card: NonNullable<MasterLine["card"]> }[]; chats: Map<string, TaskChat> }) {
   const ok = cards.filter((x) => x.card.ok && x.card.kind === "assign").length;
   return (
-    <section className="atk-disp" aria-label={ok ? `${ok}곳에 맡김` : "마스터가 한 일"}>
-      {ok > 0 && <h3 className="atk-disp__head">{ok}곳에 맡김</h3>}
-      {cards.map(({ id, card }) => {
-        const chat = card.chatId ? chats.get(card.chatId) : undefined;
-        const st = chat ? CHAT_STATE[chat.status] : null;
-        const verb = !card.ok ? "못 함" : card.kind === "follow_up" ? "이어서" : card.kind === "stop" ? "멈춤" : "";
-        const inner = (
-          <>
-            <span className="atk-disp__who">
-              {card.profile ?? "?"}
-              {verb && <small className={card.ok ? undefined : "atk-disp__bad"}>{verb}</small>}
-            </span>
-            <span className="atk-disp__task">{card.task || (card.ok ? "" : "까닭 없음")}</span>
-            {st && (
-              <span className="atk-disp__st">
-                <i className={`hr__dot${st.dot ? ` hr__dot--${st.dot}` : ""}`} aria-hidden="true" />
-                {st.label}
+    <li className="tasks-disp" aria-label={ok ? `${ok}곳에 맡김` : "마스터가 한 일"}>
+      {ok > 0 && <p className="t-label tasks-disp__head">{KO_COUNT[ok] ?? ok} 곳에 맡김</p>}
+      <ul className="tasks-lines">
+        {cards.map(({ id, card }) => {
+          const chat = card.chatId ? chats.get(card.chatId) : undefined;
+          const verb = !card.ok ? "못 함" : card.kind === "follow_up" ? "이어서" : card.kind === "stop" ? "멈춤" : "";
+          const who = join([card.profile ?? "?", verb]);
+          const task = card.task || (card.ok ? "" : "까닭 없음");
+          if (card.chatId && card.ok) return <TaskRow key={id} href={taskChatHash(card.chatId)} title={task} state={chat ? chatState(chat.status) : undefined} last={who} />;
+          return (
+            <li key={id} className="tasks-line">
+              <span className="tasks-line__in">
+                <span className="tasks-line__top">
+                  <span className="tasks-line__title t-body-strong">{task}</span>
+                  {!card.ok && <StateText state="check" />}
+                </span>
+                <span className="tasks-line__last t-caption">{who}</span>
               </span>
-            )}
-          </>
-        );
-        return card.chatId && card.ok ? (
-          <a key={id} className="atk-disp__row" href={taskChatHash(card.chatId)}>
-            {inner}
-          </a>
-        ) : (
-          <div key={id} className={`atk-disp__row${card.ok ? "" : " atk-disp__row--bad"}`}>
-            {inner}
-          </div>
-        );
-      })}
-    </section>
+            </li>
+          );
+        })}
+      </ul>
+    </li>
   );
 }
 
-/** 마스터 줄 → 그릴 것: 잇달아 나온 도구 줄(카드 있는 것)은 맡김 띠 하나로 */
+/** 마스터 줄 → 그릴 것: 잇달아 나온 도구 줄(카드 있는 것)은 맡김 묶음 하나로 */
 type MasterItem = { kind: "line"; l: MasterLine } | { kind: "disp"; id: number; cards: { id: number; card: NonNullable<MasterLine["card"]> }[] };
 export function masterItems(lines: MasterLine[]): MasterItem[] {
   const out: MasterItem[] = [];
@@ -1057,7 +1122,7 @@ export function masterItems(lines: MasterLine[]): MasterItem[] {
       else out.push({ kind: "disp", id: l.id, cards: [{ id: l.id, card: l.card }] });
       continue;
     }
-    // 도구를 부르며 쓴 글은 core 가 비워 보낸다 — 빈 글은 띠를 끊지 않는다
+    // 도구를 부르며 쓴 글은 core 가 비워 보낸다 — 빈 글은 묶음을 끊지 않는다
     if (l.role === "master" && !l.text.trim()) continue;
     out.push({ kind: "line", l });
   }
@@ -1068,8 +1133,7 @@ export function MasterView({ signal, list, onError }: { signal: number; list: Ta
   const [data, setData] = useState<{ lines: MasterLine[]; running: boolean; model: string; keyReady: boolean } | null>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [model, setModel] = useState("");
-  const handle = useRef<ComposerHandle | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
   const err = useRef(onError);
   err.current = onError;
   const load = useCallback(() => {
@@ -1080,20 +1144,13 @@ export function MasterView({ signal, list, onError }: { signal: number; list: Ta
   }, []);
   useEffect(() => load(), [load, signal]);
   const count = data ? data.lines.length + (data.running ? 1 : 0) : 0;
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [count]);
+  useScrollOnMore(end, count);
   if (!data)
     return (
-      <div className="atk">
+      <article className="ws-page tasks">
         <Head title="마스터" />
-        <div className="conversation">
-          <div className="column">
-            <Skeleton lines={4} />
-          </div>
-        </div>
-      </div>
+        <Wait />
+      </article>
     );
   const chats = new Map((list?.chats ?? []).map((c) => [c.id, c]));
   const act = (p: Promise<unknown>, done?: string) =>
@@ -1104,113 +1161,108 @@ export function MasterView({ signal, list, onError }: { signal: number; list: Ta
       })
       .catch(onError);
   return (
-    <div className="atk">
+    <article className="ws-page tasks tasks--chat" aria-label="마스터">
       <Head
+        eyebrow={`OpenRouter · ${data.model}`}
         title="마스터"
-        sub={`OpenRouter, ${data.model}`}
-        state={data.running ? { label: "생각하는 중", dot: "spin" } : undefined}
-        actions={
-          <>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="settings"
-              onClick={() => {
-                setModel(data.model);
-                setModelOpen((v) => !v);
-              }}
-            >
-              모델
-            </Button>
-            <Button size="sm" variant="ghost" icon="refresh" disabled={data.running} onClick={() => void act(api.masterReset(), "새로 시작합니다")} title="앞 대화를 마스터에게 넘기지 않습니다(화면엔 남음)">
-              새로 시작
-            </Button>
-          </>
+        below={
+          <WordLinks
+            className="tasks-head__links"
+            items={[
+              {
+                label: "모델",
+                current: modelOpen,
+                onClick: () => {
+                  setModel(data.model);
+                  setModelOpen((v) => !v);
+                },
+              },
+              { label: "새로 시작", disabled: data.running, onClick: () => void act(api.masterReset(), "새로 시작해요. 앞 대화는 화면에만 남아요.") },
+            ]}
+          />
         }
       />
-      <div className="conversation atk-body" ref={scroller}>
-        <div className="column">
-          {modelOpen && (
-            <form
-              className="atk-save__form atk-model"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void act(api.masterModel(model.trim()), "모델을 바꿨습니다").then(() => setModelOpen(false));
-              }}
-            >
-              <input className="atk-input" value={model} list="atk-models" onChange={(e) => setModel(e.target.value)} aria-label="OpenRouter 모델" placeholder="예: anthropic/claude-sonnet-5.5" autoFocus />
-              <datalist id="atk-models">
-                {MASTER_MODELS.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
-              <Button type="submit" size="sm" variant="primary" disabled={!model.trim() || model.trim() === data.model}>
-                바꾸기
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setModelOpen(false)}>
-                취소
-              </Button>
-            </form>
-          )}
-          {!data.keyReady && (
-            <p className="atk-warn">
-              OpenRouter 키가 없습니다. 맥서버 Keychain 에 <code>otto-aside-openrouter</code> 항목(계정 otto, 값은 base64 — OTTO 비밀 저장소 꼴)을 넣어 주세요.
-            </p>
-          )}
-          {data.lines.length === 0 && (
-            <div className="atk-new">
-              <h2 className="atk-new__q">무엇을 나눠 맡길까요</h2>
-              <p className="atk-new__tip">마스터는 프로필마다 Aside 세션을 열어 명령하고, 세션이 모두 끝나면 결과를 받아 여기에 씁니다. 프로필을 정해 말해도 됩니다.</p>
-            </div>
-          )}
+      {modelOpen && (
+        <form
+          className="tasks-model"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(api.masterModel(model.trim()), "모델을 바꿨어요").then(() => setModelOpen(false));
+          }}
+        >
+          <Field label="OpenRouter 모델" value={model} onChange={setModel} onSubmit={() => undefined} />
+          <WordLinks
+            className="tasks-model__picks"
+            items={MASTER_MODELS.map((m) => ({ label: m.split("/")[1] ?? m, current: model.trim() === m, onClick: () => setModel(m) }))}
+          />
+          <WordLinks
+            items={[
+              { label: "바꾸기", seal: true, disabled: !model.trim() || model.trim() === data.model, onClick: () => void act(api.masterModel(model.trim()), "모델을 바꿨어요").then(() => setModelOpen(false)) },
+              { label: "그만", onClick: () => setModelOpen(false) },
+            ]}
+          />
+        </form>
+      )}
+      {!data.keyReady && (
+        <p className="tasks-key">
+          <span className="t-label t-seal">확인 필요</span>
+          <span className="t-caption">
+            OpenRouter 키가 없어요. 맥 Keychain 에 <code>otto-aside-openrouter</code> 항목(계정 otto, 값은 base64)을 넣어 주세요.
+          </span>
+        </p>
+      )}
+      {data.lines.length === 0 ? (
+        <EmptyLine sentence="무엇을 나눠 맡길까요?" sub="마스터가 프로필마다 Aside 를 열어 일을 시키고, 모두 끝나면 결과를 모아 여기에 써요." />
+      ) : (
+        <ol className="tasks-talk">
           {masterItems(data.lines).map((it) =>
             it.kind === "disp" ? (
               <Dispatch key={`d${it.id}`} cards={it.cards} chats={chats} />
             ) : it.l.role === "me" ? (
-              <p key={it.l.id} className="msg msg--user" title={fullTime(it.l.createdAt)}>
-                {it.l.text}
-              </p>
+              <li key={it.l.id} className="tasks-me">
+                <p className="tasks-me__chip t-ui">{it.l.text}</p>
+                <span className="t-caption tasks-me__time">{clock(it.l.createdAt)}</span>
+              </li>
             ) : it.l.role === "event" ? (
-              <p key={it.l.id} className="atk-event">
-                {it.l.text}
-              </p>
+              <li key={it.l.id} className="tasks-note">
+                <span className="t-caption">{it.l.text}</span>
+              </li>
             ) : (
-              <div key={it.l.id} className="msg msg--momo atk-md" title={fullTime(it.l.createdAt)}>
-                <Markdown remarkPlugins={MD_PLUGINS} components={MD}>
-                  {it.l.text}
-                </Markdown>
-              </div>
+              <li key={it.l.id} className="tasks-said">
+                <p className="t-label tasks-said__who">마스터 · {clock(it.l.createdAt)}</p>
+                <div className="tasks-md t-body">
+                  <Markdown remarkPlugins={MD_PLUGINS} components={MD}>
+                    {it.l.text}
+                  </Markdown>
+                </div>
+              </li>
             ),
           )}
-          {data.running && (
-            <div className="atk-working" aria-live="polite">
-              <Spinner small label="생각하는 중" />
-              <span className="atk-working__text">
-                <b>마스터가 생각하는 중</b>
-              </span>
-            </div>
-          )}
-        </div>
+          {data.running && <Working since={null} label="나눠 맡기는 중" />}
+        </ol>
+      )}
+      <div ref={end} className="tasks-end">
+        <TaskLine
+          draftKey="tasks:master"
+          label="마스터에게 시킬 일"
+          placeholder="마스터에게 시킬 일"
+          disabled={data.running || !data.keyReady}
+          onSend={(t) => void act(api.masterSay(t))}
+        />
+        {data.running && (
+          <p className="tasks-end__stop">
+            <WordLink label="멈추기" onClick={() => void act(api.masterStop(), "멈추라고 했어요")} />
+          </p>
+        )}
       </div>
-      <Composer
-        handle={handle}
-        draftKey="tasks:master"
-        disabled={data.running || !data.keyReady}
-        suggest={false}
-        placeholder="마스터에게 시킬 일 — 예: 세 계정 메일함에서 안 읽은 청구서 찾아 줘"
-        onSend={(t) => void act(api.masterSay(t))}
-        onStop={() => void act(api.masterStop(), "멈추라고 했습니다")}
-        onFocus={() => {}}
-      />
-    </div>
+    </article>
   );
 }
 
-/** Aside 공간 가운데: 대화 · 대본 · 새로 맡기기(넓은 화면 #/tasks 도), 폰 #/tasks 는 목록 */
+/** 맡긴 일 자리: 목록(폰·넓은 화면 같음) · 새로 맡기기 · 대화 · 대본 · 마스터 */
 export function TasksSpace({
   route,
   list,
-  wide,
   signal,
   now,
   onListChanged,
@@ -1218,25 +1270,20 @@ export function TasksSpace({
 }: {
   route: { chat?: string; script?: number; fresh?: boolean; master?: boolean };
   list: TaskListData | null;
-  wide: boolean;
+  /** 옛 꼴 맞춤(넓은 화면도 목록이 첫 자리다 — docs/open-items/J1-1.md) */
+  wide?: boolean;
   signal: number;
   now: number;
   onListChanged: () => void;
   onError: (e: unknown) => void;
 }) {
   const available = list?.available ?? true;
-  let body;
   const profiles = list?.profiles ?? null;
-  if (route.master) body = <MasterView signal={signal} list={list} onError={onError} />;
-  else if (route.chat) body = <TaskChatView key={route.chat} id={route.chat} signal={signal} now={now} profiles={profiles} onListChanged={onListChanged} onError={onError} />;
-  else if (route.script !== undefined)
-    body = <TaskScriptView key={route.script} id={route.script} signal={signal} now={now} available={available} profiles={profiles} onListChanged={onListChanged} onError={onError} />;
-  else if (route.fresh || wide) body = <TaskNew available={available} list={list} now={now} onError={onError} />;
-  else
-    body = (
-      <div className="atk atk--list">
-        <TaskList data={list} current={route} now={now} page onReload={onListChanged} />
-      </div>
-    );
-  return <div className="atks">{body}</div>;
+  const projects = useProjects();
+  if (route.master) return <MasterView signal={signal} list={list} onError={onError} />;
+  if (route.chat) return <TaskChatView key={route.chat} id={route.chat} signal={signal} now={now} profiles={profiles} onListChanged={onListChanged} onError={onError} />;
+  if (route.script !== undefined)
+    return <TaskScriptView key={route.script} id={route.script} signal={signal} now={now} available={available} profiles={profiles} onListChanged={onListChanged} onError={onError} />;
+  if (route.fresh) return <TaskNew available={available} list={list} now={now} onError={onError} />;
+  return <TaskList data={list} current={route} now={now} projects={projects} onReload={onListChanged} />;
 }
