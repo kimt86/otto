@@ -1,0 +1,884 @@
+/* OTTO 대화·찾기 — docs/design.md §5.6. 말풍선 없음: 내 말은 오른쪽 sunk 칩, OTTO 말은 왼쪽 명조 + 인주 점.
+   상자 없음(구분은 여백 24 와 1px 괘선). 색 값·글꼴 이름·지속 시간은 design/tokens.css·motion.css 변수로만. */
+
+/* ── 대화 줄기 ─────────────────────────────────── */
+.otto-conv {
+  padding-top: var(--s-2);
+}
+.otto-turns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding-bottom: var(--s-2);
+}
+.otto-turns[data-compact] {
+  gap: var(--s-3);
+}
+.otto-conv__end {
+  height: 1px;
+}
+.otto-conv__note {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+}
+.otto-conv__note .t-label,
+.otto-says__fail .t-label {
+  color: var(--seal);
+  margin-right: var(--s-1);
+}
+.otto-conv__more {
+  margin: calc(var(--s-2) * -1) 0 0;
+}
+
+/* 날 머리: label + 남은 폭을 채우는 괘선 */
+.otto-day {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: var(--s-3) 0 calc(var(--s-2) * -1);
+  color: var(--ink-3);
+}
+.otto-day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+.otto-turns > .otto-day:first-child {
+  margin-top: 0;
+}
+
+/* ── 내 말: 오른쪽 칩 ─────────────────────────── */
+.otto-turn--me {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s-1);
+  animation: otto-in var(--m-rise) both;
+}
+.otto-me {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  max-width: 100%;
+}
+.otto-me__at {
+  flex: none;
+  margin-bottom: 9px;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.otto-me__chip {
+  margin: 0;
+  max-width: min(82%, 30rem);
+  padding: 9px 14px 10px;
+  border-radius: var(--r-2);
+  background: var(--paper-sunk);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 400;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.otto-turn--me[data-pending] .otto-me__chip {
+  color: var(--ink-2);
+}
+.otto-me__note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin: 0;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.otto-me__file {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+
+/* ── OTTO 말: 왼쪽 명조 + 첫 줄 앞 인주 점 ─────── */
+.otto-turn--otto {
+  --says-size: 1.1875rem;
+  --says-line: 1.9375rem;
+  display: flex;
+  flex-direction: column;
+}
+.otto-turn__eyebrow {
+  margin: 0 0 var(--s-1) 20px;
+  color: var(--ink-3);
+}
+.otto-says-wrap {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+}
+.otto-says__dot {
+  display: flex;
+  align-items: center;
+  height: var(--says-line);
+}
+.otto-says {
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: var(--says-size);
+  line-height: var(--says-line);
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  font-variant-numeric: lining-nums;
+}
+.otto-says p,
+.otto-says ul,
+.otto-says ol,
+.otto-says blockquote,
+.otto-says pre,
+.otto-says table {
+  margin: 0;
+}
+.otto-says .otto-says__body > * + * {
+  margin-top: 0.55em;
+}
+.otto-says strong {
+  font-weight: 600;
+}
+.otto-says em {
+  font-style: normal;
+  color: var(--ink-2);
+}
+.otto-says ul,
+.otto-says ol {
+  padding: 0;
+  list-style: none;
+  color: var(--ink);
+}
+.otto-says li {
+  position: relative;
+  padding-left: 1.1em;
+}
+.otto-says li + li {
+  margin-top: 0.15em;
+}
+.otto-says ul > li::before {
+  content: "—";
+  position: absolute;
+  left: 0;
+  color: var(--ink-3);
+}
+.otto-says ol {
+  counter-reset: otto-ol;
+}
+.otto-says ol > li {
+  counter-increment: otto-ol;
+}
+.otto-says ol > li::before {
+  content: counter(otto-ol);
+  position: absolute;
+  left: 0;
+  color: var(--seal);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.otto-says blockquote {
+  padding-left: var(--s-3);
+  border-left: 2px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+.otto-says code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  color: var(--ink-2);
+}
+.otto-says__code {
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.otto-says table {
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.otto-says th,
+.otto-says td {
+  padding: var(--s-1) var(--s-3) var(--s-1) 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+.otto-says th {
+  font-weight: 600;
+}
+.otto-says__head {
+  font-weight: 600;
+}
+.otto-says__link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--seal);
+  text-underline-offset: 4px;
+}
+.otto-says__aside {
+  margin: var(--s-2) 0 0 !important;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.otto-says__fail {
+  margin: var(--s-1) 0 0 !important;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+.otto-says__fix {
+  margin-left: var(--s-2);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--seal);
+  text-underline-offset: 4px;
+}
+.otto-conv__failed {
+  margin-left: 20px !important;
+}
+
+/* 방금 온 답: 문단마다 차례로 페이드 */
+.otto-turn--otto[data-fresh] .otto-says__body > * {
+  animation: d-fade var(--m-rise-d) var(--m-rise-e) both;
+}
+.otto-turn--otto[data-fresh] .otto-says__body > :nth-child(2) { animation-delay: 140ms; }
+.otto-turn--otto[data-fresh] .otto-says__body > :nth-child(3) { animation-delay: 280ms; }
+.otto-turn--otto[data-fresh] .otto-says__body > :nth-child(4) { animation-delay: 420ms; }
+.otto-turn--otto[data-fresh] .otto-says__body > :nth-child(n + 5) { animation-delay: 560ms; }
+
+/* 흘러오는 답: 문장 하나씩 페이드 */
+.otto-says__stream {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.otto-sentence {
+  animation: d-fade var(--m-rise-d) var(--m-rise-e) both;
+}
+
+/* 생각 중: OTTO 점 thinking(점 옆 줄) + 한 줄 글. 점 세 개 없음 */
+.otto-thinking {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--says-line);
+  margin: 0;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.otto-thinking .d-otto {
+  flex: none;
+  min-width: 26px;
+}
+.otto-thinking[data-streaming] {
+  margin-left: 20px;
+  min-height: 0;
+}
+.otto-thinking[data-streaming] .d-otto {
+  display: none;
+}
+.otto-thinking__text {
+  flex: 1;
+  min-width: 0;
+  animation: d-fade var(--m-settle) both;
+}
+.otto-thinking__stop {
+  flex: none;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.otto-thinking__stop:hover {
+  color: var(--ink);
+  text-decoration-color: var(--seal);
+}
+
+/* ── 영수증 줄: 괘선 사이 한 줄 ─────────────────── */
+.otto-receipts {
+  margin: var(--s-3) 0 0 20px;
+  display: flex;
+  flex-direction: column;
+}
+.otto-turns > .otto-receipts {
+  margin-top: 0;
+}
+.otto-receipt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  animation: otto-in var(--m-rise) both;
+}
+.otto-receipt + .otto-receipt {
+  border-top: 0;
+}
+.otto-receipt[data-state="asked"] {
+  margin: 0 calc(var(--s-3) * -1);
+  padding: 0 var(--s-3);
+  background: var(--seal-wash);
+  border-color: transparent;
+}
+.otto-turn--otto[data-fresh] + .otto-receipts .otto-receipt[data-state="done"] {
+  margin: 0 calc(var(--s-2) * -1);
+  padding: 0 var(--s-2);
+  animation: d-wash 4s var(--m-settle-e) both;
+}
+.otto-receipt__what {
+  min-width: 0;
+  margin: 0;
+  padding: var(--s-2) 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: keep-all;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.otto-receipt__flag {
+  margin-right: var(--s-2);
+  color: var(--seal);
+}
+.otto-receipt__word {
+  color: var(--ink);
+  font-weight: 600;
+}
+.otto-receipt__where {
+  color: var(--ink-2);
+}
+.otto-receipt__word--off {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.otto-receipt__acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+}
+.otto-receipt__dash,
+.otto-receipt__sep {
+  color: var(--ink-3);
+}
+.otto-receipt__act {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition: opacity var(--m-quick);
+}
+.otto-receipt__act .d-icon {
+  color: var(--ink-3);
+}
+.otto-receipt__act:hover {
+  text-decoration-color: var(--seal);
+}
+.otto-receipt__act:active {
+  opacity: 0.6;
+}
+.otto-receipt__act:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.otto-receipt__act--seal {
+  color: var(--seal);
+  font-weight: 600;
+  text-decoration-color: var(--seal);
+}
+.otto-receipt__note {
+  color: var(--ink-3);
+}
+
+/* ── 머리 한 줄: 맥락 label + 「지난 대화 · 새 대화」 ── */
+.otto-context {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.otto-context::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  transition: background-color var(--m-quick);
+}
+.otto-context[data-detached] {
+  color: var(--ink-3);
+}
+.otto-context[data-detached]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.otto-context:hover .otto-context__text {
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 4px;
+}
+.otto-conv__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 56px;
+  padding: var(--s-3) var(--s-5) 0;
+}
+.otto-conv__words {
+  margin: 0;
+  white-space: nowrap;
+}
+.otto-conv__words .d-word {
+  font-size: 0.875rem;
+}
+.d-sheet__head .otto-context {
+  letter-spacing: 0.08em;
+}
+
+/* ── 넓은 화면 여백 단 ─────────────────────────── */
+.otto-margin {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.otto-margin .otto-turn--otto {
+  --says-size: 1.0625rem;
+  --says-line: 1.75rem;
+}
+.otto-margin .otto-me__chip {
+  max-width: 88%;
+}
+.otto-margin__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+.otto-margin > .shell-desk {
+  flex: none;
+  padding: 0 var(--s-5) var(--s-4);
+}
+
+/* 빈 대화: 오늘 OTTO 가 먼저 한 말 + 제안 셋 */
+.otto-quiet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-7);
+}
+.otto-quiet__hello {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  margin: 0;
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
+  word-break: keep-all;
+}
+.otto-quiet__hello .otto-says__dot {
+  height: 1.75rem;
+}
+.otto-conv__alone {
+  display: grid;
+  gap: var(--s-2);
+}
+.otto-said {
+  position: relative;
+  display: grid;
+  gap: var(--s-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 점들을 잇는 가는 세로 괘선 — 오늘 OTTO 가 한 말이 아래로 쌓인다 */
+.otto-said::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 3.5px;
+  width: 1px;
+  background: var(--rule);
+}
+.otto-said__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 0;
+  animation: d-rise var(--m-rise) both;
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+.otto-said__dot {
+  grid-row: 1;
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  height: 14px;
+  background: var(--paper-raised);
+  width: 8px;
+}
+.otto-said__dot .d-otto[data-state="done"] .d-otto__dot {
+  background: var(--ink-3);
+  animation: none;
+}
+.otto-said__at {
+  grid-row: 1;
+  grid-column: 2;
+  margin: 0;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.otto-said__text {
+  grid-row: 2;
+  grid-column: 2;
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.otto-said__item:first-child .otto-said__text {
+  color: var(--ink);
+  font-size: 1.1875rem;
+  line-height: 1.9375rem;
+}
+
+/* 제안 셋 */
+.otto-suggest__lead {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.otto-suggest__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+.otto-suggest__list > li {
+  animation: d-rise var(--m-rise) both;
+  animation-delay: calc(var(--i, 0) * 60ms + 80ms);
+}
+.otto-suggest__line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--s-3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+  text-align: left;
+  word-break: keep-all;
+  cursor: pointer;
+}
+.otto-suggest__arrow {
+  flex: none;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  transition: transform var(--m-settle), color var(--m-quick);
+}
+.otto-suggest__line:hover .otto-suggest__arrow,
+.otto-suggest__line:focus-visible .otto-suggest__arrow {
+  color: var(--seal);
+  transform: translateX(4px);
+}
+.otto-suggest__line:active {
+  opacity: 0.6;
+}
+.d-sheet .otto-suggest {
+  padding-top: var(--s-2);
+}
+
+/* ── 찾기 ──────────────────────────────────────── */
+.otto-find {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  overflow: hidden;
+}
+.otto-find::backdrop {
+  background: var(--overlay);
+}
+.otto-find[open] {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.otto-find__page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: calc(env(safe-area-inset-top) + var(--s-5)) var(--gutter) 0;
+  background: var(--paper);
+  animation: d-rise var(--m-rise) both;
+}
+.otto-find__bar {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-4);
+  border-bottom: 1px solid var(--rule-strong);
+  transition: border-color var(--m-quick);
+}
+.otto-find__bar:focus-within {
+  border-bottom-color: var(--seal);
+}
+.otto-find__input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-2) 0 var(--s-3);
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--seal);
+  font-family: var(--font-serif);
+  font-size: 1.625rem;
+  line-height: 2.25rem;
+  letter-spacing: -0.01em;
+}
+.otto-find__input::placeholder {
+  color: var(--ink-3);
+}
+.otto-find__close {
+  flex: none;
+  min-height: var(--hit);
+  margin-bottom: var(--s-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.otto-find__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-2) 0 var(--s-7);
+}
+.otto-find__group {
+  animation: d-fade var(--m-settle) both;
+}
+.otto-find__label {
+  margin: var(--s-5) 0 var(--s-1);
+  color: var(--ink-3);
+}
+.otto-find__row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--s-2);
+  min-height: 56px;
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+  transition: padding var(--m-quick);
+}
+.otto-find__row[aria-selected="true"] {
+  padding-left: var(--s-2);
+  padding-right: var(--s-2);
+  margin: 0 calc(var(--s-2) * -1);
+  background: var(--paper-sunk);
+  border-bottom-color: transparent;
+}
+.otto-find__mark {
+  display: flex;
+  align-items: center;
+}
+.otto-find__otto {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.otto-find__turn {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px var(--seal);
+}
+.otto-find__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.otto-find__title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  color: var(--ink);
+}
+.otto-find__row[data-kind="conv"] .otto-find__title {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+}
+.otto-find__sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.otto-find__hint {
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.otto-find__row[data-kind="record"] .otto-find__hint {
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+}
+.otto-find__none {
+  padding-top: var(--s-7);
+}
+.otto-find__none-text {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.9375rem;
+  word-break: keep-all;
+}
+
+/* 넓은 화면: 가운데 한 장(640) — 위에서 12vh, 데스크 깊이 */
+@media (min-width: 700px) {
+  .otto-find__page {
+    width: min(640px, calc(100% - 64px));
+    height: auto;
+    max-height: 72vh;
+    margin-top: 12vh;
+    padding: var(--s-5) var(--s-6) 0;
+    border-radius: var(--r-3);
+    background: var(--paper-raised);
+    box-shadow: var(--lift-desk);
+  }
+  .otto-find__input {
+    font-size: 1.75rem;
+    line-height: 2.5rem;
+  }
+  .otto-find__close {
+    color: var(--ink-3);
+    font-size: 0.8125rem;
+  }
+  .otto-find__list {
+    padding-bottom: var(--s-5);
+  }
+}
+
+@keyframes otto-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .otto-turn--me,
+  .otto-receipt,
+  .otto-said__item,
+  .otto-suggest__list > li,
+  .otto-find__page,
+  .otto-sentence,
+  .otto-turn--otto[data-fresh] .otto-says__body > * {
+    animation: d-fade var(--m-quick-d) linear both;
+    animation-delay: 0ms;
+  }
+  .otto-suggest__arrow {
+    transition: none;
+  }
+}

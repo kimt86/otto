@@ -166,7 +166,7 @@ describe("카드 자리 · 얼굴", () => {
 describe("대화방 공통 부품(chat-parts.tsx) — 세션 대화와 OTTO 대화가 같이 쓴다", () => {
   const read = (f: string) => readFileSync(join(import.meta.dirname, f), "utf8");
   it("말풍선·답 한 차례·답 글·도구 칩·카드 자리의 마크업은 chat-parts 한 곳에만 있다(복제 없음)", () => {
-    for (const f of ["turn.tsx", "opencode.tsx", "session-view.tsx", "../otto-chat.tsx", "../side-conversation.tsx"]) {
+    for (const f of ["turn.tsx", "opencode.tsx", "session-view.tsx", "../otto-chat.tsx"]) {
       const src = read(f);
       for (const cls of ['className="ccs-req"', 'className="ccs-req__bubble"', 'className="ccs-reply__body"', "ccs-attach--", 'className="ccs-tools__chip"', 'className="ccs-top ccs-dock"']) expect(src, `${f} ${cls}`).not.toContain(cls);
     }
@@ -174,7 +174,6 @@ describe("대화방 공통 부품(chat-parts.tsx) — 세션 대화와 OTTO 대�
     for (const cls of ["ccs-req__bubble", "ccs-reply__body", "ccs-attach--", "ccs-tools__chip", "ccs-top ccs-dock"]) expect(parts).toContain(cls);
     expect(read("turn.tsx")).toMatch(/<MeBubble[\s\S]*<ReplyRow[\s\S]*<MdBubbles[\s\S]*<ToolChip/);
     expect(read("../otto-chat.tsx")).toMatch(/<ToolChip[\s\S]*<ReplyRow[\s\S]*<MdBubbles[\s\S]*<MeBubble/);
-    expect(read("../side-conversation.tsx")).toContain("<CardDock>");
   });
   it("OTTO 답: 얼굴 한 번 + 글은 말풍선, 표·코드는 첨부 카드 — 대화도 소식 카드도 같은 부품(6단위)", () => {
     const m = { id: "a", threadId: "t", role: "assistant" as const, content: "일정입니다.\n\n| 날 | 일 |\n| --- | --- |\n| 월 | 회의 |\n\n```sh\nls\n```\n\n끝.", status: "complete" as const, model: null, meta: null, createdAt: "2026-12-04T01:00:00Z" };

@@ -2,14 +2,14 @@
 // 틀은 shell/: 폰은 지면 + 떠 있는 데스크(OTTO 줄 + 자리 줄, desk.tsx) + 오른쪽 위 상태 점(status-dot.tsx),
 // 넓은 화면은 목차 단(contents-column.tsx) · 본문 단 · OTTO 여백 단(margin-column.tsx — 대화가 늘 열림). 틀 모양은 shell/frame.tsx Frame.
 // 입력은 앱 전체에 OTTO 줄 하나(shell/use-line.ts): 「#이름 …」 시키기 → 말 명령 → 적기·할 일 → 대화(shell/route-line.ts).
-// 대화(chat-sheet.tsx ChatSheetHost)는 폰에서 아래 시트(peek), 넓은 화면에서 여백 단 안. 지난 대화·찾기는 ⌘K 찾기 창(command-palette.tsx).
+// 대화(otto/conversation.tsx)는 폰에서 아래 시트(peek), 넓은 화면에서 여백 단 안. 지난 대화·찾기는 찾기(otto/find.tsx — 상태 점·⌘K).
 // 작업실(U41): 세션 화면·세션 목록·승인함·사용량·아티팩트·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
 // 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고 작업실 목록·찾기·시키기 이름 맞추기에 같이 쓴다.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, type Approval, type CcHost, type CcSession, type Thread } from "./api.ts";
-import { ChatSheetHost } from "./chat-sheet.tsx";
+import { OttoConversationHost } from "./otto/conversation.tsx";
 import { spaceBadges } from "./badges.ts";
-import { CommandPalette, paletteAfterKey, paletteKeyLabel } from "./command-palette.tsx";
+import { Find, findAfterKey, findKeyLabel } from "./otto/find.tsx";
 import { EventsConnection, setGlobalConnection } from "./events.ts";
 import { approvalToast, sessionToast, type LiveToast, type Viewing } from "./live-toasts.ts";
 import { countMarks } from "./marks.ts";
@@ -57,7 +57,6 @@ import { ContentsColumn } from "./shell/contents-column.tsx";
 import { Desk } from "./shell/desk.tsx";
 import { Frame, placeTransition, useLayout, useScrollFold, type Layout } from "./shell/frame.tsx";
 import { askContext, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
-import { MarginEmpty } from "./shell/margin-column.tsx";
 import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
 import { MeSheet, StatusDot } from "./shell/status-dot.tsx";
 import { useSummaries } from "./shell/summaries.ts";
@@ -281,7 +280,7 @@ export function App() {
       openChatThreadFromHash(location.hash, askContext(r));
       history.replaceState(null, "", TODAY_HASH);
     };
-    // 대화 쪽(ChatSheetHost)이 먼저 귀를 열도록 한 박자 뒤
+    // 대화 쪽(OttoConversationHost)이 먼저 귀를 열도록 한 박자 뒤
     const t = setTimeout(openThread, 0);
     window.addEventListener("hashchange", openThread);
     return () => {
@@ -524,7 +523,7 @@ export function App() {
         });
         return;
       }
-      const next = paletteAfterKey(e, e.target as Element | null, palette);
+      const next = findAfterKey(e, e.target as Element | null, palette);
       if (next === palette) return;
       e.preventDefault();
       setPalette(next);
@@ -545,7 +544,7 @@ export function App() {
 
   const projectBoard = useProjectBoard(projKey, silentUnlessAuth(handleError));
   const projectList = useMemo(() => allProjects(projectBoard.board), [projectBoard.board]);
-  const keyLabel = useMemo(paletteKeyLabel, []);
+  const keyLabel = useMemo(findKeyLabel, []);
   const paletteItems = useMemo(
     () => [...convItems(threads, now), ...projectItems(projectList), ...sessionItems(sessions, bySession), ...screenItems(), ...actionList(hosts.some((h) => h.connected))],
     [threads, projectList, sessions, bySession, hosts, now],
@@ -652,7 +651,8 @@ export function App() {
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
   const places = <PlaceRow current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
   const chatHost = (variant: "sheet" | "margin", foot?: ReactNode) => (
-    <ChatSheetHost
+    <OttoConversationHost
+      tab={tab}
       variant={variant}
       signal={chatSignal}
       googleBroken={googleReconnect}
@@ -664,7 +664,6 @@ export function App() {
       onOpenChange={setChatOpen}
       onHistory={openSearch}
       {...(foot !== undefined ? { foot } : {})}
-      {...(variant === "margin" ? { empty: <MarginEmpty tab={tab} now={now} /> } : {})}
     />
   );
   const deskFloat =
@@ -722,7 +721,7 @@ export function App() {
         }}
         onError={handleError}
       />
-      <CommandPalette open={palette} items={paletteItems} onClose={() => setPalette(false)} onAction={onPaletteAction} />
+      <Find open={palette} items={paletteItems} onClose={() => setPalette(false)} onAction={onPaletteAction} />
       <DispatchHost projects={projectList} onError={handleError} />
       <CreateProjectSheet
         open={newProject}

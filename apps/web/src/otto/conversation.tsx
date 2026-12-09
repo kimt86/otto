@@ -1,0 +1,582 @@
+// OTTO 대화 — docs/design.md §5.6. 옛 chat-sheet.tsx·side-conversation.tsx(모모 대화 화면을 옮긴 것)를 걷고 새로 짰다.
+//   폰: 대화가 필요하면 Sheet 가 peek(30%)로 올라 답 하나만 보이고 뒤 화면은 그대로다. 위로 끌면 half·full 에서 대화 전체.
+//       아래로 끌어 닫아도 대화는 남는다(30분 안에 다시 말하면 그 대화에 잇는다).
+//   넓은 화면: OTTO 여백 단에 늘 열려 있다. 비면 오늘 OTTO 가 먼저 한 말 + 제안 셋. 맨 아래는 OTTO 줄(발).
+//   머리 한 줄: label 「오늘을 보며」(누르면 맥락 떼기) + 오른쪽 「지난 대화 · 새 대화」.
+//   OTTO 가 한 일은 답 아래 영수증 줄(되돌리기 = POST /api/commands/:id/undo), 확인이 필요한 쓰기는 「넣기 · 그만」(승인 approve·deny).
+// OTTO 줄(shell/use-line.ts)·찾기·승인 알림이 window 이벤트 "otto:chat-sheet"(shell/line-events.ts)를 내면 여기서 받는다.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, AuthError, BusyError, NotFoundError, sendMessage, type Approval, type ChatContext, type Message, type OttoAttachment, type Thread } from "../api.ts";
+import { commandsApi, runOfEvent, upsertRun, type CommandRunView } from "../heard/commands.tsx";
+import { onCore } from "../heard/core-events.ts";
+import type { Tab } from "../nav.ts";
+import { applyTurnEvent, newDraft, pendingFirst, type Draft } from "../otto-chat.ts";
+import { fillLine, onChatSheet, type AskContext, type ChatSheetOpen } from "../shell/line-events.ts";
+import { Sheet, type Detent } from "../design/sheet.tsx";
+import { WordLinks } from "../design/words.tsx";
+import { OttoDot } from "../design/otto-dot.tsx";
+import {
+  buildTurns,
+  contextEyebrow,
+  continueThreadId,
+  dayHead,
+  dayKey,
+  readLastThread,
+  receiptOfRun,
+  resolveOpen,
+  routeWake,
+  saveLastThread,
+  type ConvView,
+  type Turn,
+} from "./conversation-model.ts";
+import { Receipts, type ReceiptActs } from "./receipt-line.tsx";
+import { DraftLine, MeLine, OttoLine } from "./turn.tsx";
+import { MarginQuiet, Suggestions } from "./suggestions.tsx";
+import "./otto.css";
+
+type RunRow = CommandRunView & { kind?: string; summary?: string };
+
+/**
+ * 한 턴 보내고 흘러오는 답을 붙인다(SSE — api.ts sendMessage). user: 서버가 저장한 내 글, draft: 답 초안 고치기.
+ */
+export async function runTurn(
+  threadId: string,
+  text: string,
+  attachments: OttoAttachment[],
+  context: ChatContext | undefined,
+  on: { user: (m: Message) => void; draft: (f: (d: Draft | null) => Draft | null) => void },
+): Promise<void> {
+  await sendMessage(
+    threadId,
+    text,
+    (e) => {
+      if (e.type === "user") on.user(e.message);
+      else on.draft((d) => d && applyTurnEvent(d, e));
+    },
+    undefined,
+    attachments,
+    context,
+  );
+}
+
+/**
+ * OTTO 줄에서 넘어온 글(pendingFirst)을 보낸다. 앞 대화를 먼저 읽어 보이고 보낸다. 읽은 대화가 아직 답하는 중이면
+ * 보내지 않고 글을 OTTO 줄에 돌려준다. 읽지 못했으면 역시 돌려준다.
+ */
+export async function sendPendingFirst(
+  first: { text: string; attachments: OttoAttachment[] },
+  deps: { load: () => Promise<Thread | null>; send: (text: string, attachments: OttoAttachment[]) => Promise<void>; fill: (text: string) => void; busy: () => void },
+): Promise<"sent" | "busy" | "unloaded"> {
+  const t = await deps.load();
+  if (!t) {
+    deps.fill(first.text);
+    return "unloaded";
+  }
+  if (t.busy) {
+    deps.fill(first.text);
+    deps.busy();
+    return "busy";
+  }
+  await deps.send(first.text, first.attachments);
+  return "sent";
+}
+
+/** 영수증 단추 일(되돌리기·넣기·그만) — 부른 API 를 시험이 본다 */
+export function receiptActions(o: {
+  undo: (id: number) => Promise<{ run?: CommandRunView }>;
+  approve: (id: string) => Promise<Approval>;
+  deny: (id: string) => Promise<Approval>;
+  onRun: (r: CommandRunView) => void;
+  onApproval: (a: Approval) => void;
+  onError: (e: unknown) => void;
+  setBusy: (key: string | null) => void;
+}): Required<Omit<ReceiptActs, "busy">> {
+  const wrap = async (key: string, f: () => Promise<void>) => {
+    o.setBusy(key);
+    try {
+      await f();
+    } catch (e) {
+      o.onError(e);
+    } finally {
+      o.setBusy(null);
+    }
+  };
+  return {
+    onUndo: (id) =>
+      void wrap(`run:${id}`, async () => {
+        const r = await o.undo(id);
+        if (r.run) o.onRun(r.run);
+      }),
+    onApprove: (id) => void wrap(`ap:${id}`, async () => o.onApproval(await o.approve(id))),
+    onDeny: (id) => void wrap(`ap:${id}`, async () => o.onApproval(await o.deny(id))),
+  };
+}
+
+/** 대화 줄기 그리기(상태 없음 — 시험이 그대로 그린다). compact: 시트 peek — 마지막 답 하나만 */
+export function TurnList({
+  turns,
+  draft,
+  remoteBusy = false,
+  compact = false,
+  acts,
+  googleBroken = false,
+  freshId = null,
+  now = Date.now(),
+  onStop,
+}: {
+  turns: Turn[];
+  draft: Draft | null;
+  remoteBusy?: boolean;
+  compact?: boolean;
+  acts?: ReceiptActs;
+  googleBroken?: boolean;
+  freshId?: string | null;
+  now?: number;
+  onStop?: () => void;
+}) {
+  const waiting = draft !== null || remoteBusy;
+  let shown = turns;
+  if (compact) {
+    if (draft) shown = [];
+    else {
+      const lastOtto = [...turns].reverse().find((t) => t.kind !== "me");
+      shown = lastOtto ? [lastOtto] : turns.slice(-1);
+    }
+  }
+  // peek 에서는 답이 오기 시작하면 내 말도 접는다(답 하나만)
+  const showMine = !!draft && !!draft.userText && !(compact && draft.text.length > 0);
+  const out: ReactNode[] = [];
+  let day = "";
+  for (const t of shown) {
+    const k = dayKey(t.at);
+    if (!compact && k && k !== day) {
+      day = k;
+      const head = dayHead(t.at, now);
+      out.push(
+        <p key={`d:${k}`} className="t-label otto-day">
+          {head ?? "오늘"}
+        </p>,
+      );
+    }
+    if (t.kind === "me") out.push(<MeLine key={t.id} m={t.m} />);
+    else if (t.kind === "otto") out.push(<OttoLine key={t.id} m={t.m} receipts={t.receipts} googleBroken={googleBroken} fresh={t.id === freshId} {...(acts ? { acts } : {})} />);
+    else out.push(<Receipts key={t.id} items={t.receipts} {...(acts ? { acts } : {})} />);
+  }
+  return (
+    <div className="otto-turns" data-compact={compact ? "" : undefined}>
+      {out}
+      {draft && showMine && <MeLine pending m={{ id: "", threadId: draft.threadId, content: draft.userText, createdAt: new Date().toISOString(), meta: null }} />}
+      {waiting && <DraftLine draft={draft} remote={remoteBusy && !draft} {...(onStop ? { onStop } : {})} />}
+    </div>
+  );
+}
+
+/** 대화 하나: 읽기 · 보내기 · 영수증 · 실시간 명령 결과 */
+function ThreadView({
+  id,
+  context,
+  signal,
+  compact,
+  googleBroken,
+  onThread,
+  onApprovalChange,
+  onChanged,
+  onSent,
+  onNew,
+  onError,
+}: {
+  id: string;
+  context: ChatContext | undefined;
+  signal: number;
+  compact: boolean;
+  googleBroken: boolean;
+  onThread: (t: Thread | null) => void;
+  onApprovalChange: () => void;
+  onChanged: () => void;
+  onSent: (threadId: string) => void;
+  onNew: () => void;
+  onError: (e: unknown) => void;
+}) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [runs, setRuns] = useState<RunRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [remoteBusy, setRemoteBusy] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [freshId, setFreshId] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const end = useRef<HTMLDivElement>(null);
+  /** 마지막으로 읽은 말들(방금 온 답 찾기) */
+  const loadedMsgs = useRef<Message[]>([]);
+
+  const load = useCallback(async (): Promise<Thread | null> => {
+    try {
+      const [r, cmds] = await Promise.all([api.thread(id), commandsApi.recent(100).catch(() => ({ runs: [] as CommandRunView[] }))]);
+      loadedMsgs.current = r.messages;
+      setMessages(r.messages);
+      setApprovals(r.approvals);
+      setRuns((cmds.runs as RunRow[]).filter((x) => x.threadId === id));
+      setLoaded(true);
+      setRemoteBusy(!!r.thread.busy);
+      onThread(r.thread);
+      const d = draftRef.current;
+      if (d && d.phase === "lost" && !r.thread.busy) setDraft(null);
+      return r.thread;
+    } catch (e) {
+      if (e instanceof NotFoundError) {
+        setMissing(true);
+        onThread(null);
+      } else onError(e);
+      return null;
+    }
+  }, [id, onThread, onError]);
+
+  useEffect(() => {
+    const d = draftRef.current;
+    if ((d && d.phase !== "lost") || pendingFirst.has(id)) return;
+    void load();
+  }, [load, signal, id]);
+
+  // 이 대화에서 바로 실행된 명령(버스 command.run)
+  useEffect(
+    () =>
+      onCore((e) => {
+        if (e.type !== "command.run" || e.replay) return;
+        const r = runOfEvent(e.data);
+        if (r && r.threadId === id) setRuns((l) => upsertRun(l, r, 100) as RunRow[]);
+      }),
+    [id],
+  );
+
+  const send = async (text: string, attachments: OttoAttachment[] = []) => {
+    setNote(null);
+    setDraft(newDraft(id, text));
+    onSent(id);
+    try {
+      await runTurn(id, text, attachments, context, { user: (m) => setMessages((xs) => [...xs, m]), draft: setDraft });
+      const before = new Set(messages.map((m) => m.id));
+      await load();
+      setDraft(null);
+      // 방금 온 답은 문단마다 페이드로 들어온다
+      setFreshId([...loadedMsgs.current].reverse().find((m) => m.role === "assistant" && !before.has(m.id))?.id ?? null);
+      onChanged();
+    } catch (e) {
+      if (e instanceof AuthError) {
+        setDraft(null);
+        onError(e);
+      } else if (e instanceof BusyError) {
+        setDraft(null);
+        fillLine(text);
+        setNote("OTTO 가 아직 말하는 중이에요. 글은 줄에 돌려 두었어요.");
+        void load();
+      } else if (draftRef.current?.text || draftRef.current?.phase === "waiting") {
+        setDraft((d) => d && { ...d, phase: "lost" });
+        void load();
+      } else {
+        setDraft(null);
+        onError(e);
+      }
+    }
+  };
+
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    const first = pendingFirst.get(id);
+    if (first === undefined) return;
+    pendingFirst.delete(id);
+    void sendPendingFirst(first, {
+      load: () => loadRef.current(),
+      send: (t, a) => sendRef.current(t, a),
+      fill: fillLine,
+      busy: () => setNote("OTTO 가 아직 말하는 중이에요. 글은 줄에 돌려 두었어요."),
+    });
+  }, [id]);
+
+  const acts = useMemo(
+    () =>
+      receiptActions({
+        undo: commandsApi.undo,
+        approve: (aid) => api.approve(aid),
+        deny: (aid) => api.deny(aid),
+        onRun: (r) => setRuns((l) => upsertRun(l, r, 100) as RunRow[]),
+        onApproval: (a) => {
+          setApprovals((xs) => xs.map((x) => (x.id === a.id ? a : x)));
+          onApprovalChange();
+        },
+        onError,
+        setBusy: setBusyKey,
+      }),
+    [onError, onApprovalChange],
+  );
+
+  const turns = useMemo(() => buildTurns(messages, runs, approvals, id), [messages, runs, approvals, id]);
+  // 새 줄이 오면 맨 아래로
+  // peek(답 하나)은 그 답의 처음이 보이게, 펼친 대화는 맨 아래로
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (compact) top.current?.scrollIntoView?.({ block: "start" });
+    else end.current?.scrollIntoView?.({ block: "end" });
+  }, [turns.length, draft?.text.length, draft?.phase, compact]);
+
+  if (missing)
+    return (
+      <div className="otto-conv__alone">
+        <p className="otto-quiet__hello">
+          <span className="otto-says__dot">
+            <OttoDot size={8} label="" />
+          </span>
+          이 대화는 없어졌어요.
+        </p>
+        <WordLinks items={[{ label: "새 대화", onClick: onNew }]} />
+      </div>
+    );
+  if (!loaded && turns.length === 0 && !draft) return <div className="otto-turns" aria-busy="true" />;
+  return (
+    <>
+      <div ref={top} className="otto-conv__end" />
+      <TurnList
+        turns={turns}
+        draft={draft}
+        remoteBusy={remoteBusy && !draft}
+        compact={compact}
+        acts={{ ...acts, busy: busyKey }}
+        googleBroken={googleBroken}
+        freshId={freshId}
+        onStop={() => void api.interrupt(id).catch(onError)}
+      />
+      {note && <p className="t-caption otto-conv__note">{note}</p>}
+      <div ref={end} className="otto-conv__end" />
+    </>
+  );
+}
+
+/** 「오토야 …」 말 명령 결과: 내 말 · 영수증(되돌리기) 또는 OTTO 한 마디 · 「대화로 이어 가기」 */
+export function CommandResult({ v, acts, onChat }: { v: Extract<ConvView, { kind: "command" }>; acts?: ReceiptActs; onChat: () => void }) {
+  const o = v.outcome;
+  const r = o?.run ? receiptOfRun(o.run as RunRow) : null;
+  return (
+    <div className="otto-turns" data-block="command-result" data-tab={v.context.tab}>
+      <MeLine pending m={{ id: "", threadId: "", content: v.text, createdAt: "", meta: null }} />
+      {!o ? (
+        <DraftLine draft={null} />
+      ) : (
+        <>
+          {(o.text || !r || r.state !== "done") && (
+            <div className="otto-turn otto-turn--otto">
+              <div className="otto-says-wrap">
+                <span className="otto-says__dot">
+                  <OttoDot state="done" size={8} label="" />
+                </span>
+                <div className="otto-says">
+                  <p>{o.text || o.notice}</p>
+                </div>
+              </div>
+            </div>
+          )}
+          {r && <Receipts items={[r]} {...(acts ? { acts } : {})} />}
+          <WordLinks className="otto-conv__more" items={[{ label: "대화로 이어 가기", onClick: onChat }]} />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function OttoConversationHost({
+  tab,
+  signal = 0,
+  googleBroken = false,
+  agentMissing = false,
+  onChanged = () => {},
+  onApprovalChange = () => {},
+  onError,
+  variant = "sheet",
+  foot,
+  context: nowContext,
+  onOpenChange,
+  onHistory,
+}: {
+  /** 지금 자리(빈 대화의 제안 셋) */
+  tab: Tab;
+  signal?: number;
+  googleBroken?: boolean;
+  agentMissing?: boolean;
+  onChanged?: () => void;
+  onApprovalChange?: () => void;
+  onError: (e: unknown) => void;
+  variant?: "sheet" | "margin";
+  /** 아래 붙는 OTTO 줄 */
+  foot?: ReactNode;
+  /** 지금 화면 맥락 */
+  context?: AskContext;
+  onOpenChange?: (open: boolean) => void;
+  /** 「지난 대화」(찾기) */
+  onHistory?: () => void;
+}) {
+  const [view, setView] = useState<ConvView | null>(null);
+  const [detent, setDetent] = useState<Detent>("peek");
+  const [detached, setDetached] = useState(false);
+  const [cmdBusy, setCmdBusy] = useState<string | null>(null);
+  const nonce = useRef(0);
+  const threadRef = useRef<string | null>(null);
+  threadRef.current = view?.kind === "thread" ? view.threadId : null;
+  const onThread = useCallback(() => {}, []);
+
+  const openChat = useCallback(
+    (d: ChatSheetOpen) => {
+      const text = d.text?.trim();
+      const last = threadRef.current ? { threadId: threadRef.current, at: Date.now() } : readLastThread();
+      if (text && !d.threadId && !continueThreadId(last, Date.now())) setView({ kind: "creating", text, context: d.context });
+      resolveOpen(d, { last, now: Date.now(), nonce: nonce.current, createThread: () => api.createThread() })
+        .then((v) => {
+          setView(v);
+          if (v.kind === "thread" && text) saveLastThread({ threadId: v.threadId, at: Date.now() });
+          if (text) onChanged();
+        })
+        .catch((e: unknown) => {
+          if (e instanceof AuthError) onError(e);
+          setView({ kind: "failed", text: text ?? "", context: d.context, error: e instanceof Error ? e.message : String(e) });
+        });
+    },
+    [onChanged, onError],
+  );
+
+  const open = useCallback(
+    (d: ChatSheetOpen) => {
+      nonce.current += 1;
+      const mine = nonce.current;
+      const text = d.text?.trim();
+      // 새로 여는 대화(찾기에서 고름·빈 대화)는 peek 에서 시작, 열린 대화에 이어 말하면 지금 높이 그대로
+      if (!threadRef.current || d.threadId) setDetent(d.threadId ? "half" : "peek");
+      if (text && !d.threadId && !d.routed) {
+        void routeWake(text).then((outcome) => {
+          if (nonce.current !== mine) return;
+          if (outcome) setView({ kind: "command", text, context: d.context, outcome });
+          else openChat(d);
+        });
+        return;
+      }
+      openChat(d);
+    },
+    [openChat],
+  );
+  useEffect(() => onChatSheet(open), [open]);
+
+  const startNew = useCallback(() => {
+    saveLastThread(null);
+    setView({ kind: "new", context: view?.context ?? nowContext ?? { tab, screen: tab } });
+  }, [view, nowContext, tab]);
+
+  useEffect(() => onOpenChange?.(view !== null), [view !== null, onOpenChange]);
+
+  const cmdActs = useMemo(
+    () =>
+      receiptActions({
+        undo: commandsApi.undo,
+        approve: (id) => api.approve(id),
+        deny: (id) => api.deny(id),
+        onRun: (run) => setView((v) => (v?.kind === "command" && v.outcome?.run?.id === run.id ? { ...v, outcome: { ...v.outcome, status: run.status, run } } : v)),
+        onApproval: () => onApprovalChange(),
+        onError,
+        setBusy: setCmdBusy,
+      }),
+    [onError, onApprovalChange],
+  );
+
+  const ctx = view?.context ?? nowContext;
+  const sendContext: ChatContext | undefined = detached || !view ? undefined : view.context;
+  const label = (
+    <button
+      type="button"
+      className="otto-context"
+      data-detached={detached ? "" : undefined}
+      onClick={() => setDetached((x) => !x)}
+      title={detached ? "지금 화면을 맥락으로 다시 붙이기" : "맥락 떼기 — 화면과 상관없이 묻기"}
+    >
+      <span className="otto-context__text">{detached ? "맥락 없이" : ctx ? contextEyebrow(ctx) : "OTTO"}</span>
+    </button>
+  );
+  const words = (
+    <WordLinks
+      className="otto-conv__words"
+      items={[...(onHistory ? [{ label: "지난 대화", onClick: onHistory }] : []), { label: "새 대화", onClick: startNew, disabled: !view || view.kind === "new" || view.kind === "creating" }]}
+    />
+  );
+  const compact = variant === "sheet" && detent === "peek";
+  const missing = agentMissing && (
+    <p className="t-caption otto-conv__note">
+      <span className="t-label">확인 필요</span> 구독 연결이 없어 OTTO 가 답하지 못해요 ·{" "}
+      <a className="otto-says__fix" href="#/settings/account">
+        나와 OTTO
+      </a>
+    </p>
+  );
+
+  const body: ReactNode = !view ? null : view.kind === "thread" ? (
+    <ThreadView
+      key={`${view.threadId}:${view.nonce}`}
+      id={view.threadId}
+      context={sendContext}
+      signal={signal}
+      compact={compact}
+      googleBroken={googleBroken}
+      onThread={onThread}
+      onApprovalChange={onApprovalChange}
+      onChanged={onChanged}
+      onSent={(tid) => saveLastThread({ threadId: tid, at: Date.now() })}
+      onNew={startNew}
+      onError={onError}
+    />
+  ) : view.kind === "new" ? (
+    <Suggestions tab={view.context.tab} />
+  ) : view.kind === "command" ? (
+    <CommandResult
+      v={view}
+      acts={{ ...cmdActs, busy: cmdBusy }}
+      onChat={() => {
+        setView({ kind: "new", context: view.context });
+        fillLine(view.text.replace(/^\s*(?:어\s*)?오토\s*야?\s*,?\s*/, ""));
+      }}
+    />
+  ) : (
+    <div className="otto-turns">
+      <MeLine pending m={{ id: "", threadId: "", content: view.text, createdAt: "", meta: null }} />
+      {view.kind === "creating" ? (
+        <DraftLine draft={null} />
+      ) : (
+        <p className="otto-says__fail otto-conv__failed" role="alert">
+          <span className="t-label">확인 필요</span> 대화를 열지 못했어요 · {view.error}
+        </p>
+      )}
+    </div>
+  );
+
+  if (variant === "margin")
+    return (
+      <section className="otto-margin" aria-label="OTTO 대화">
+        <header className="otto-conv__head">
+          {label}
+          {words}
+        </header>
+        <div className="otto-margin__body">
+          {missing}
+          {body ?? <MarginQuiet tab={tab} />}
+        </div>
+        {foot}
+      </section>
+    );
+  return (
+    <Sheet open={view !== null} onClose={() => setView(null)} detent={detent} onDetentChange={setDetent} foot={foot} eyebrow={label} actions={view ? words : undefined}>
+      <div className="otto-conv" data-detent={detent}>
+        {missing}
+        {body}
+      </div>
+    </Sheet>
+  );
+}

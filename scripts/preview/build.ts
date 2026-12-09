@@ -1277,6 +1277,10 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   insCmd.run("오토, 내일 아침 7시에 러닝 알림", "glass", "todo.create", "write", "할 일: 러닝 (내일 07:00 알림)", "넣었어요", 1, at(-6, "22:41"));
   insCmd.run("오토, 오늘 점심 어디야", "glass", "calendar.today", "read", "오늘 12:30 점심 — 하람이랑 (성수동 국숫집)", "", 0, at(0, "09:05") > new Date(base).toISOString() ? new Date(base).toISOString() : at(0, "09:05"));
   insCmd.run("오토, 커피 5천 원 적어 줘", "phone", "record.line", "write", "가계부: 커피 5,000원 (식비)", "적었어요", 1, at(-1, "09:12"));
+  // 대화 안에서 OTTO 가 한 일(영수증 줄 「할 일 넣음 · … — 되돌리기」) — 어제 21:51 답에 붙는다
+  db.prepare(
+    "INSERT INTO command_runs (utterance, via, wake, action, kind, summary, notice, args_json, result_json, reversible, status, thread_id, created_at) VALUES (?, 'input', 1, 'todo.create', 'write', ?, '넣었어요', 'null', NULL, 1, 'done', ?, ?)",
+  ).run("내일 10시에 들은 것 화면 와이어 그리기 넣어 줘", "할 일: 들은 것 화면 와이어 그리기 (내일 10:00)", thread.id, at(-1, "21:51"));
   const insFact = db.prepare(
     "INSERT INTO memory_facts (kind, subject, text, keywords, said_by, source_type, source_id, created_by, created_at, valid_from) VALUES (?, ?, ?, ?, 'me', 'chat', NULL, 'otto', ?, ?)",
   );

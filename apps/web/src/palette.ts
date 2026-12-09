@@ -1,6 +1,6 @@
-// ⌘K 찾기의 계산(순수 함수) — 모모 palette.ts 를 OTTO 틀로 옮김(docs/migration.md U17). 창은 command-palette.tsx.
+// 찾기(⌘K·상태 점 → 찾기)의 계산(순수 함수). 창은 otto/find.tsx(docs/design.md §5.6 — 명조 입력 한 줄 + 결과 줄).
 // 찾는 대상은 웹이 이미 가진 목록: 지난 OTTO 대화 · 프로젝트(보관한 것 포함 — U42b, 보관한 프로젝트는 목록에 없고 여기서만 찾는다) · 코드 세션 ·
-// 화면 이름(탭·탭 안 자리·설정 묶음) · 하기. 새 서버 API 없음.
+// 화면 이름(탭·탭 안 자리·설정 묶음) · 하기 · 기록(otto/find.tsx 가 기록 API 로 모은다 — 보관함은 넣지 않는다).
 // 지난 대화는 주소가 아니라 대화 시트로 연다(action thread — App 이 시트 열림 이벤트로 넘긴다, docs/frame.md 「지난 대화는 ⌘K」).
 // 빈 글이면 최근에 간 곳 5개 — 이 기기 localStorage(otto.recentGo, 막힌 브라우저면 이번 실행 동안만).
 import type { CcSession, Thread } from "./api.ts";
@@ -15,11 +15,12 @@ import type { TabId } from "./nav.ts";
 /** 찾기 창의 자리 표지(옛 아이콘 줄에서 옮김 — 찾기 창 모양을 새로 짜는 단위가 정리한다) */
 const TAB_ICON: Record<TabId, IconName> = { today: "home", plan: "calendar", records: "grid", workshop: "briefcase", heard: "glasses" };
 
-export type PaletteKind = "session" | "conv" | "project" | "screen" | "action";
+export type PaletteKind = "session" | "conv" | "project" | "record" | "screen" | "action";
 /** 결과 묶음 순서와 이름 */
 export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
   { kind: "conv", label: "지난 대화" },
   { kind: "project", label: "프로젝트" },
+  { kind: "record", label: "기록" },
   { kind: "session", label: "세션" },
   { kind: "screen", label: "화면" },
   { kind: "action", label: "하기" },
@@ -37,7 +38,9 @@ export interface PaletteItem {
   sub?: string;
   /** 오른쪽 끝 작은 글(세션 상태·대화 시각) */
   hint?: string;
-  icon: IconName;
+  icon?: IconName;
+  /** 기록 종류의 삶의 결(money·body·food·words·read·place·seen) — 찾기 결과 줄의 6px 점 */
+  grain?: string;
   /** 세션 상태 점(일하는 중이면 도는 점) */
   tone?: "working" | "waiting" | "error" | "idle";
   /** 찾기에만 쓰는 글(보이지 않음) */

@@ -1,0 +1,256 @@
+// OTTO 대화의 계산(순수) — docs/design.md §5.6. 화면은 conversation.tsx·turn.tsx·receipt-line.tsx.
+//   - 어느 대화에 이어 쓰나(30분 안이면 앞 대화, 아니면 새 대화), 맥락 눈썹 글(「오늘을 보며」).
+//   - 「오토야 …」는 말 명령 규칙 먼저(routeWake).
+//   - 대화 줄 짓기(buildTurns): 말 · OTTO 말 · 그 아래 영수증 줄(OTTO 가 한 일 = 명령 기록 command_runs, 확인이 필요한 쓰기 = 승인).
+//   - 흘러오는 답을 문장 단위로 가르기(sentencesOf) — 문장마다 페이드로 들어온다.
+import type { Approval, Message, Thread } from "../api.ts";
+import { commandsApi, type CommandOutcome, type CommandRunView, type CommandsApi, isWakeText } from "../heard/commands.tsx";
+import { tabLabel, type TabId } from "../nav.ts";
+import { pendingFirst } from "../otto-chat.ts";
+import type { AskContext, ChatSheetOpen } from "../shell/line-events.ts";
+
+// ── 이어 쓸 대화 ─────────────────────────────
+
+/** 앞 대화에 이어 쓰는 시간 — 이보다 오래 쉬었으면 새 대화(기본값, docs/open-items.md U18) */
+export const CHAT_CONTINUE_MS = 30 * 60_000;
+/** 마지막으로 쓴 대화(localStorage) */
+export const CHAT_LAST_KEY = "otto.chatSheet";
+
+export type LastThread = { threadId: string; at: number };
+
+export function parseLastThread(raw: string | null): LastThread | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<LastThread>;
+    return typeof v.threadId === "string" && v.threadId && typeof v.at === "number" && Number.isFinite(v.at) ? { threadId: v.threadId, at: v.at } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 이어 쓸 대화: 마지막으로 쓴 지 CHAT_CONTINUE_MS 안이면 그 대화, 아니면 null(새 대화) */
+export const continueThreadId = (last: LastThread | null, now: number): string | null => (last && now - last.at >= 0 && now - last.at < CHAT_CONTINUE_MS ? last.threadId : null);
+
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const store = (): Store | null => {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+export const readLastThread = (s: Store | null = store()): LastThread | null => parseLastThread(s?.getItem(CHAT_LAST_KEY) ?? null);
+export function saveLastThread(v: LastThread | null, s: Store | null = store()): void {
+  try {
+    if (v) s?.setItem(CHAT_LAST_KEY, JSON.stringify(v));
+    else s?.removeItem(CHAT_LAST_KEY);
+  } catch {
+    /* 사생활 보호 창 — 이어 쓰기만 안 된다 */
+  }
+}
+
+/** 대화 쪽이 보일 것 */
+export type ConvView =
+  /** 대화 하나(nonce: 같은 대화에 새 글이 오면 다시 보낸다) */
+  | { kind: "thread"; threadId: string; context: AskContext; nonce: number }
+  /** 빈 새 대화(자리별 제안 셋) */
+  | { kind: "new"; context: AskContext }
+  /** 새 대화를 만드는 중(보낸 글은 이미 내 말로 보인다) */
+  | { kind: "creating"; text: string; context: AskContext }
+  /** 새 대화를 만들지 못함 */
+  | { kind: "failed"; text: string; context: AskContext; error: string }
+  /** 「오토야 …」를 말 명령으로 처리(outcome null = 처리 중) */
+  | { kind: "command"; text: string; context: AskContext; outcome: CommandOutcome | null };
+
+/**
+ * 열림 이벤트 → 보일 대화. 글이면 이어 쓸 대화(30분 안) 또는 새 대화를 만들어 그 대화의 첫 글로 맡긴다(pendingFirst).
+ * 대화 만들기가 실패하면 예외.
+ */
+export async function resolveOpen(
+  d: ChatSheetOpen,
+  deps: { last: LastThread | null; now: number; nonce: number; createThread: () => Promise<Pick<Thread, "id">> },
+): Promise<ConvView> {
+  if (d.threadId) return { kind: "thread", threadId: d.threadId, context: d.context, nonce: deps.nonce };
+  const text = d.text?.trim();
+  if (!text) return { kind: "new", context: d.context };
+  const id = continueThreadId(deps.last, deps.now) ?? (await deps.createThread()).id;
+  pendingFirst.set(id, { text, attachments: [] });
+  return { kind: "thread", threadId: id, context: d.context, nonce: deps.nonce };
+}
+
+/** 맥락 눈썹 글: 「오늘을 보며」·「나와 OTTO를 보며」 */
+export function contextEyebrow(c: AskContext): string {
+  const name = c.tab === "settings" ? "나와 OTTO" : tabLabel(c.tab as TabId);
+  return `${name}${c.tab === "settings" ? "를" : "을"} 보며`;
+}
+
+/**
+ * 「오토야 …」 글을 말 명령 규칙으로 먼저(POST /api/commands). 결과가 있으면 그 결과. 「오토야」가 아니거나 규칙으로 못 읽었거나(unknown·agent)
+ * 명령 API 가 실패하면 null — 부른 쪽이 그 글을 대화로 보낸다(대화 턴도 wake).
+ */
+export async function routeWake(text: string, a: Pick<CommandsApi, "handle"> = commandsApi): Promise<CommandOutcome | null> {
+  if (!isWakeText(text)) return null;
+  try {
+    const out = await a.handle(text);
+    return out.status === "unknown" || out.status === "agent" ? null : out;
+  } catch {
+    return null;
+  }
+}
+
+// ── 영수증 줄 ─────────────────────────────
+
+/** 영수증 줄 한 줄의 뜻 */
+export interface ReceiptView {
+  key: string;
+  /** 넣은 것(「할 일 넣음」) */
+  what: string;
+  /** 어디에·무엇(「내일 15:00 치과」) */
+  where: string;
+  state: "done" | "undone" | "asked" | "approved" | "denied" | "failed";
+  /** 되돌리기(명령 번호) */
+  runId?: number;
+  /** 넣기·그만(승인 id) */
+  approvalId?: string;
+}
+
+/** 쓰기 종류 → 「~ 넣음」 낱말. 모르는 것은 「한 일」 */
+const ACTION_WORD: [RegExp, string][] = [
+  [/todo|tasks?_/, "할 일"],
+  [/calendar|event/, "일정"],
+  [/record|ledger|line/, "기록"],
+  [/memo|note/, "메모"],
+  [/memory/, "기억"],
+  [/mail|gmail|draft/, "메일 초안"],
+];
+export function actionWord(action: string): string {
+  for (const [re, w] of ACTION_WORD) if (re.test(action)) return w;
+  return "";
+}
+
+/** 「할 일: 러닝 (내일 07:00 알림)」 → ["할 일", "러닝 · 내일 07:00 알림"] */
+export function splitSummary(summary: string): [string, string] {
+  const s = summary.trim();
+  const m = /^([^:：]{1,12})[:：]\s*(.+)$/.exec(s);
+  const head = m ? m[1]!.trim() : "";
+  const body = (m ? m[2]! : s).replace(/\s*\(([^)]+)\)\s*$/, " · $1").trim();
+  return [head, body];
+}
+
+/** 명령 한 줄 → 영수증. 읽기만 한 것(read)은 영수증이 없다(null) */
+export function receiptOfRun(r: CommandRunView & { kind?: string; summary?: string }): ReceiptView | null {
+  if (r.kind === "read") return null;
+  const [head, body] = splitSummary(r.summary ?? "");
+  const word = head || actionWord(r.action);
+  const where = body || r.notice.replace(/\s*(?:을|를)?\s*(?:넣었어요|적었어요|만들었어요|바꿨어요|했어요)[.!]?$/, "").trim();
+  const state: ReceiptView["state"] = r.status === "undone" ? "undone" : r.status === "failed" ? "failed" : r.status === "asked" ? "asked" : "done";
+  return {
+    key: `run:${r.id}`,
+    what: state === "failed" ? `${word || "쓰기"} 못 함` : state === "asked" ? `${word || "쓰기"} 확인 기다림` : `${word || "한 일"} 넣음`,
+    where,
+    state,
+    ...(r.reversible && state === "done" ? { runId: r.id } : {}),
+  };
+}
+
+/** 승인 → 영수증(확인이 필요한 쓰기: 「넣기 · 그만」) */
+export function receiptOfApproval(a: Approval): ReceiptView | null {
+  if (a.status === "withdrawn" || a.status === "expired") return null;
+  const [head, body] = splitSummary(a.summary);
+  const word = head.replace(/\s*(넣기|만들기|보내기)$/, "") || actionWord(a.action) || "쓰기";
+  const state: ReceiptView["state"] = a.status === "pending" ? "asked" : a.status === "denied" ? "denied" : "approved";
+  return {
+    key: `ap:${a.id}`,
+    what: state === "asked" ? `${word} 넣을까요` : state === "denied" ? `${word} 그만둠` : `${word} 넣음`,
+    where: body || a.summary,
+    state,
+    ...(state === "asked" ? { approvalId: a.id } : {}),
+  };
+}
+
+// ── 대화 줄 짓기 ─────────────────────────────
+
+export type Turn =
+  | { kind: "me"; id: string; at: string; m: Message }
+  | { kind: "otto"; id: string; at: string; m: Message; receipts: ReceiptView[] }
+  /** OTTO 말 없이 남은 영수증(답 앞에 생긴 명령 등) */
+  | { kind: "receipts"; id: string; at: string; receipts: ReceiptView[] };
+
+type Timed = { at: string; r: ReceiptView };
+
+/**
+ * 말·OTTO 말·영수증을 한 줄기로. 영수증은 그것이 생긴 시각 바로 뒤의 OTTO 말 아래에 붙는다(그 답이 한 일이므로).
+ * 그런 OTTO 말이 없으면 맨 끝에 따로 남는다.
+ */
+export function buildTurns(messages: Message[], runs: (CommandRunView & { kind?: string; summary?: string })[], approvals: Approval[], threadId?: string): Turn[] {
+  const timed: Timed[] = [
+    ...runs
+      .filter((r) => !threadId || r.threadId === threadId)
+      .map((r) => ({ at: r.createdAt ?? "", r: receiptOfRun(r) }))
+      .filter((x): x is Timed => x.r !== null),
+    ...approvals.map((a) => ({ at: a.createdAt, r: receiptOfApproval(a) })).filter((x): x is Timed => x.r !== null),
+  ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const sorted = [...messages].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+  const out: Turn[] = [];
+  let ri = 0;
+  // 같은 초에 저장된 명령과 답을 엮도록 영수증 시각을 2초 앞당겨 본다
+  const early = (iso: string) => new Date(Date.parse(iso) - 2000).toISOString();
+  for (const m of sorted) {
+    if (m.role === "user") {
+      out.push({ kind: "me", id: m.id, at: m.createdAt, m });
+      continue;
+    }
+    const mine: ReceiptView[] = [];
+    while (ri < timed.length && early(timed[ri]!.at) <= m.createdAt) mine.push(timed[ri++]!.r);
+    out.push({ kind: "otto", id: m.id, at: m.createdAt, m, receipts: mine });
+  }
+  if (ri < timed.length) {
+    const rest = timed.slice(ri);
+    out.push({ kind: "receipts", id: `rest:${rest[0]!.r.key}`, at: rest[0]!.at, receipts: rest.map((x) => x.r) });
+  }
+  return out;
+}
+
+// ── 흘러오는 글 ─────────────────────────────
+
+/** 글을 문장으로 가른다(마침표·물음표·느낌표·줄바꿈 뒤). 마지막 조각은 아직 덜 온 문장일 수 있다 */
+export function sentencesOf(text: string): string[] {
+  const out: string[] = [];
+  const re = /[^.!?。…\n]*(?:[.!?。…]+["'」』)]*\s*|\n+)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m[0] === "") {
+      re.lastIndex++;
+      continue;
+    }
+    out.push(m[0]);
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out.filter((s) => s.length > 0);
+}
+
+/** 시각 「09:05」(KST) */
+export function hhmm(iso: string): string {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? "" : new Date(t + 9 * 3600_000).toISOString().slice(11, 16);
+}
+
+/** 날 머리: 오늘이면 null, 어제면 「어제」, 그 밖은 「12월 7일 월」 */
+export function dayHead(iso: string, now: number): string | null {
+  const KST = 9 * 3600_000;
+  const day = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  if (day(t) === day(now)) return null;
+  if (day(t) === day(now - 86_400_000)) return "어제";
+  const d = new Date(t + KST);
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${"일월화수목금토"[d.getUTCDay()]}`;
+}
+
+/** 같은 날 묶음의 첫 줄마다 날 머리 */
+export function dayKey(iso: string): string {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? "" : new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
+}
