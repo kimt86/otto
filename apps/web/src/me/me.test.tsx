@@ -52,6 +52,10 @@ describe("줄 값 — 지금 값을 사람 말로", () => {
     expect(asideWord(true).word).toBe("이어짐");
     expect(glassesWord({ devices: [], live: null }).word).toBe("연결하기");
     expect(glassesWord({ devices: [{ connected: false }], live: { x: 1 } }).word).toBe("듣는 중");
+    // 이어진 연결이 없으면(live 빈 배열) 듣는 중이 아니다 — 들은 것의 「연결 안 됨」과 같은 상태
+    expect(glassesWord({ devices: [], live: [] }).word).toBe("연결하기");
+    expect(glassesWord({ devices: [{ connected: false }], live: [] }).word).toBe("쉬는 중");
+    expect(glassesWord({ devices: [{ connected: true }], live: [{ deviceId: "g2-demo" }] }).word).toBe("듣는 중");
     expect(mcpWord({ tokens: [], live: { subscribed: false } })).toEqual({ word: "토큰 만들기", tone: "word" });
     expect(mcpWord({ tokens: [1, 2], live: { subscribed: false } }).word).toBe("토큰 2");
     expect(pushWord({ publicKey: "", sessionDone: false, devices: [] }, false, true)).toEqual({ word: "켜기", tone: "word" });

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PlanSpace } from "./plan-view.tsx";
 import type { MissedGoal, PendingReview, Review, ReviewApi, ReviewLevel } from "./review-api.ts";
-import { endsWithBatchim, letterOf, letterTo, parseShrink, periodWord, ReviewBody, reviewActions, type ArchivedMap, type ReviewActions, type ShrinkMap } from "./review-view.tsx";
+import { endsWithBatchim, glueParticles, letterOf, letterTo, parseProgress, parseShrink, periodWord, reachedGoal, ReviewBody, reviewActions, type ArchivedMap, type ReviewActions, type ShrinkMap } from "./review-view.tsx";
 
 const missed = (id: string, text: string, o: Partial<MissedGoal> = {}): MissedGoal => ({
   id,
@@ -89,9 +89,10 @@ describe("돌아보기 — 그리기", () => {
     expect(h).toContain("data-letter");
     expect(h).toContain("12월 둘째 주에게");
     // 편지는 OTTO 가 문장으로 쓴다(core 규칙 글의 쌍점 나열을 그대로 놓지 않는다)
-    expect(h).toContain('<p class="t-lead">「책 한 권 읽기」를 이뤘어요.</p>');
-    expect(h).toContain("「운동 4번」은 셋 모자랐어요.");
-    expect(h).toContain("「방 정리」는 끝내지 못했어요.");
+    // 짧은 「…」+조사는 줄바꿈 없는 한 덩어리 — 조사가 줄 머리에 혼자 오지 않는다
+    expect(h).toContain('<p class="t-lead"><span class="plan-letter__glue">「책 한 권 읽기」를</span> 이뤘어요.</p>');
+    expect(h).toContain('<span class="plan-letter__glue">「운동 4번」은</span> 셋 모자랐어요.');
+    expect(h).toContain('<span class="plan-letter__glue">「방 정리」는</span> 끝내지 못했어요.');
     expect(h).not.toContain("한 것:");
     expect(h).toContain("OTTO");
     expect(h).toContain("고치기");
@@ -318,5 +319,58 @@ describe("D2-2 다듬기 — 편지·지난 주·걸음 이름", () => {
     expect(endsWithBatchim("일기 5편 쓰기")).toBe(false);
     expect(endsWithBatchim("러닝 10")).toBe(true);
     expect(endsWithBatchim("책 2")).toBe(false);
+  });
+});
+
+describe("J4-2 — 편지와 표가 같은 말, 조사 줄바꿈", () => {
+  const week = (goals: Review["draft"]["done"]["goals"]) =>
+    review("week", { periodStart: "2026-11-30", periodEnd: "2026-12-06" }, { done: { goals, todos: 4, todoTitles: [], records: [] }, missed: [] });
+
+  it("2/3 은 이룬 것이 아님 — 편지에 「이뤘어요」로 쓰지 않고 표에서도 솔색이 아니다", () => {
+    const r = week([
+      { id: "g1", text: "러닝 3번", progress: "2/3" },
+      { id: "g2", text: "일기 5편", progress: "5/5" },
+    ]);
+    const letter = letterOf(r, TODAY);
+    expect(letter).toContain("「일기 5편」을 이뤘어요.");
+    expect(letter).not.toMatch(/「러닝 3번」[^.]*이뤘어요/);
+    expect(letter).toContain("「러닝 3번」은 한 번 모자란 채로 끝냈어요.");
+    const h = html(r);
+    const fact = (id: string) => h.slice(h.indexOf(`data-done-goal="${id}"`), h.indexOf("</p>", h.indexOf(`data-done-goal="${id}"`)));
+    expect(fact("g1")).not.toContain("plan-rv-fact__num--reached");
+    expect(fact("g1")).not.toContain("data-reached");
+    expect(fact("g2")).toContain("plan-rv-fact__num--reached");
+  });
+
+  it("이룸 판단: 센 값 ≥ 목표값, 체크(끝냄)·원(상한일 수 있음)은 core 판단", () => {
+    expect(reachedGoal({ progress: "3/3" })).toBe(true);
+    expect(reachedGoal({ progress: "4/3" })).toBe(true);
+    expect(reachedGoal({ progress: "2/3" })).toBe(false);
+    expect(reachedGoal({ progress: "38.2/40km" })).toBe(false);
+    expect(reachedGoal({ progress: "74.2/70km" })).toBe(true);
+    expect(reachedGoal({ progress: "끝냄" })).toBe(true);
+    expect(reachedGoal({ progress: "320,000/400,000원" })).toBe(true);
+    expect(parseProgress("12,000/300,000원")).toEqual({ current: 12000, target: 300000, unit: "원" });
+    expect(parseProgress("?/2")).toBeNull();
+    const km = letterOf(week([{ id: "g1", text: "러닝 40km", progress: "32.5/40km" }]), TODAY);
+    expect(km).toContain("「러닝 40km」는 7.5km 모자란 채로 끝냈어요.");
+    expect(km).not.toContain("이뤘어요");
+  });
+
+  it("짧은 「…」+조사는 통째로, 긴 것은 낫표 안 마지막 낱말 + 」 + 조사만 한 덩어리", () => {
+    expect(glueParticles("「책 한 권 끝내기」를 이뤘어요.")).toEqual([
+      { text: "「책 한 권 끝내기」를", glue: true },
+      { text: " 이뤘어요.", glue: false },
+    ]);
+    expect(glueParticles("그래서 「아주 길게 늘여 쓴 목표 문장 하나」는 남았어요.")).toEqual([
+      { text: "그래서 「아주 길게 늘여 쓴 목표 문장 ", glue: false },
+      { text: "하나」는", glue: true },
+      { text: " 남았어요.", glue: false },
+    ]);
+    expect(glueParticles("「러닝」과 「책」은").filter((x) => x.glue).map((x) => x.text)).toEqual(["「러닝」과", "「책」은"]);
+    expect(glueParticles("그냥 문장")).toEqual([{ text: "그냥 문장", glue: false }]);
+    // 이어 붙이면 원래 글 그대로
+    const t = "「일기 7편」은 다섯 편 모자랐어요. 「러닝 40km」는 2.1km 모자랐어요.";
+    expect(glueParticles(t).map((x) => x.text).join("")).toBe(t);
   });
 });

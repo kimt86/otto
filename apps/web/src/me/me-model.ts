@@ -136,7 +136,8 @@ export function asideWord(available: boolean | null): LinkWord {
 
 export function glassesWord(g: { devices: { connected: boolean }[]; live: unknown } | null): LinkWord {
   if (!g) return { word: "", tone: "dim" };
-  if (g.live) return { word: "듣는 중", tone: "ink" };
+  // core /api/g2 의 live 는 지금 이어진 연결의 배열 — 빈 배열([])도 참이라 「듣는 중」으로 읽히면 들은 것(「연결 안 됨」)과 어긋난다
+  if (Array.isArray(g.live) ? g.live.length > 0 : !!g.live) return { word: "듣는 중", tone: "ink" };
   if (g.devices.some((d) => d.connected)) return { word: "이어짐", tone: "ink" };
   if (g.devices.length) return { word: "쉬는 중", tone: "dim" };
   return { word: "연결하기", tone: "word" };

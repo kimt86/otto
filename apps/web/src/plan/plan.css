@@ -728,6 +728,10 @@
   min-height: 12rem;
   resize: vertical;
 }
+/* 낫표 안 마지막 낱말 + 」 + 조사 — 조사가 줄 머리에 혼자 오지 않게(glueParticles) */
+.plan-letter__glue {
+  white-space: nowrap;
+}
 :is(.plan, .plan-full) .plan-rv-facts {
   margin-top: var(--s-6);
 }
@@ -741,10 +745,15 @@
   border-bottom: 1px solid var(--rule);
 }
 :is(.plan, .plan-full) .plan-rv-fact__num {
+  flex: none;
   font-family: var(--font-serif);
   font-size: 1.125rem;
-  color: var(--pine);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums lining-nums;
+}
+/* 솔(이룸)은 센 값이 목표값 이상인 줄에만 — 편지의 「이뤘어요」와 같은 조건(reachedGoal) */
+:is(.plan, .plan-full) .plan-rv-fact__num--reached {
+  color: var(--pine);
 }
 :is(.plan, .plan-full) .plan-rv-facts__line {
   margin: var(--s-3) 0 0;
