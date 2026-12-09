@@ -8,7 +8,8 @@
 //
 // 초안에 '일기' 행이 있는 날(이미 옮겨진 날)은 쓰지 않고 초안 일기 본문과 rec_diary 본문을 대 본 결과만 낸다.
 // 그 밖의 날은 회의록·액션 아이템·일정 후보·확인 필요 메모를 마크다운 절로 묶어 일기 한 줄(태그 「모모 초안」, created_at = 초안 createdAt).
-// 되돌리기: DELETE FROM rec_diary WHERE ext_id LIKE 'momo-draft:%'; (이 스크립트가 넣은 줄만)
+// 2단계: status 'new' 인 회의록·액션 아이템 행은 직접 만드는 앱(custom_rows, 「회의록 · 회의록」「회의록 · 액션 아이템」)에도 넣는다.
+// 되돌리기: DELETE FROM rec_diary WHERE ext_id LIKE 'momo-draft:%'; DELETE FROM custom_rows WHERE ext_id LIKE 'momo-draft:%'; (이 스크립트가 넣은 줄만)
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultDbPath } from "./import-google-records.mjs";

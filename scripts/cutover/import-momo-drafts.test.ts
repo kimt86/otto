@@ -7,7 +7,9 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDb } from "../../apps/core/src/db/db.ts";
 import { main, parseArgs } from "./import-momo-drafts.mjs";
-import { composeDiary, type Draft } from "./momo-drafts/run.ts";
+import { CustomStore } from "../../apps/core/src/records/custom.ts";
+import { Repo } from "../../apps/core/src/db/repo.ts";
+import { composeDiary, sheetDate, type Draft } from "./momo-drafts/run.ts";
 
 let dir: string;
 let dbPath: string;
@@ -65,6 +67,7 @@ const MEET_DAY: Draft = {
   notes: ["가짜 확인할 것"],
   apps: [
     {
+      id: "appM",
       app: "회의록",
       tab: "회의록",
       header: MEETING_HEADER,
@@ -75,12 +78,14 @@ const MEET_DAY: Draft = {
       ],
     },
     {
+      id: "appA",
       app: "회의록",
       tab: "액션 아이템",
       header: ACTION_HEADER,
       rows: [
-        { id: "a1", values: ["2030-01-04", "가짜 자료 보내기", "가", "2030-01-08", "진행", false, "a1"], status: "new" },
+        { id: "a1", values: ["2030-01-04", "가짜 자료 보내기", "가", "2030-01-08", "하는 중", false, "a1"], status: "new" },
         { id: "a2", values: ["2030-01-04", "가짜 끝난 일", "", "", "", true, "a2"], status: "written" },
+        { id: "a3", values: [47490, "가짜 목록 밖 상태", "", "", "보류", false], status: "new" },
       ],
     },
   ],
@@ -98,6 +103,39 @@ beforeEach(() => {
   ins.run("2030-01-01", "가짜 제목만", "OTTO 쪽에만 있는 본문", "nanalog:diary:x0");
   ins.run("2030-01-02", "가짜 하루", "가짜 일기 본문 첫 줄  \n둘째 줄\n", "nanalog:diary:x1");
   ins.run("2030-01-03", "가짜 하루", "OTTO 쪽 본문", "nanalog:diary:x2");
+  // 합성 사용자 앱(운영 앱과 같은 칸 꼴)
+  const custom = new CustomStore(new Repo(db));
+  custom.createApp({
+    name: "회의록 · 회의록",
+    spec: {
+      format: 1,
+      date: "date",
+      cols: [
+        { key: "date", header: "날짜", kind: "date", required: true },
+        { key: "title", header: "제목", kind: "text", required: true },
+        { key: "attendees", header: "참석자", kind: "list" },
+        { key: "topic", header: "안건", kind: "longtext" },
+        { key: "decision", header: "결정사항", kind: "longtext" },
+        { key: "place", header: "장소", kind: "text" },
+        { key: "minutes", header: "회의 전문", kind: "doc" },
+      ],
+    },
+  });
+  custom.createApp({
+    name: "회의록 · 액션 아이템",
+    spec: {
+      format: 1,
+      date: "date",
+      cols: [
+        { key: "date", header: "날짜", kind: "date", required: true },
+        { key: "item", header: "할 일", kind: "text", required: true },
+        { key: "owner", header: "담당", kind: "text" },
+        { key: "due", header: "마감", kind: "date" },
+        { key: "status", header: "상태", kind: "select", options: ["할 일", "하는 중", "끝"] },
+        { key: "done", header: "완료", kind: "check" },
+      ],
+    },
+  });
   db.close();
   lines = [];
 });
@@ -119,7 +157,7 @@ describe("composeDiary", () => {
     expect(c.bodyMd).toContain("- 참석자: 가 · 나");
     expect(c.bodyMd).toContain("- 안건:\n  안건 하나\n  안건 둘");
     expect(c.bodyMd).toContain("### 회의 전문\n\n가짜 회의 전문 내용");
-    expect(c.bodyMd).toContain("- [ ] 가짜 자료 보내기 (담당 가, 마감 2030-01-08, 상태 진행)");
+    expect(c.bodyMd).toContain("- [ ] 가짜 자료 보내기 (담당 가, 마감 2030-01-08, 상태 하는 중)");
     expect(c.bodyMd).toContain("- [x] 가짜 끝난 일");
     expect(c.bodyMd).toContain("- 2030-01-10 14:00~15:00 가짜 점검 — 장소 가짜 회의실 · 회의에서 나옴 · 확실하지 않음");
     expect(c.bodyMd).toContain("## 확인 필요 메모\n\n- 가짜 확인할 것");
@@ -133,7 +171,55 @@ describe("composeDiary", () => {
   });
 });
 
+const customRows = () => {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    return (db.prepare("SELECT a.name, r.date, r.data_json, r.ext_id, r.created_at FROM custom_rows r JOIN custom_apps a ON a.id = r.app_id ORDER BY r.id").all() as Record<string, string>[]).map((r) => ({
+      name: r.name,
+      ext_id: r.ext_id,
+      created_at: r.created_at,
+      data: JSON.parse(r.data_json!) as Record<string, unknown>,
+    }));
+  } finally {
+    db.close();
+  }
+};
+
+describe("sheetDate", () => {
+  it("시트 일련번호를 날짜로", () => {
+    expect(sheetDate(46324)).toBe("2026-10-29");
+    expect(sheetDate(" 2030-01-04 ")).toBe("2030-01-04");
+  });
+});
+
 describe("main", () => {
+  it("2단계: status new 인 회의록·액션 아이템만 사용자 앱에 written 행과 같은 꼴로, 다시 돌려도 한 번", async () => {
+    await main(["--apply", "--db", dbPath], { log: (l) => lines.push(l) });
+    const rows = customRows();
+    expect(rows.map((r) => [r.name, r.ext_id])).toEqual([
+      ["회의록 · 회의록", "momo-draft:2030-01-04:appM:m1"],
+      ["회의록 · 액션 아이템", "momo-draft:2030-01-04:appA:a1"],
+      ["회의록 · 액션 아이템", "momo-draft:2030-01-04:appA:a3"],
+    ]);
+    expect(rows[0]!.data).toEqual({
+      date: "2030-01-04",
+      title: "가짜 주간 회의",
+      attendees: ["가 · 나"],
+      topic: "안건 하나\n안건 둘",
+      decision: "결정 하나",
+      minutes: "가짜 회의 전문 내용",
+    });
+    expect(Object.keys(rows[0]!.data)).toEqual(["date", "title", "attendees", "topic", "decision", "minutes"]);
+    expect(rows[1]!.data).toEqual({ date: "2030-01-04", item: "가짜 자료 보내기", owner: "가", due: "2030-01-08", status: "하는 중", done: false });
+    expect(rows[0]!.created_at).toBe("2030-01-04T21:00:30.000Z");
+    expect(rows[2]!.data).toEqual({ date: "2030-01-07", item: "가짜 목록 밖 상태", done: false });
+    expect(lines.join("\n")).toMatch(/상태 값이 고를 수 있는 값 밖이라 비움/);
+
+    const again = await main(["--apply", "--db", dbPath], { log: () => {} });
+    expect(customRows()).toHaveLength(3);
+    expect(again.rows.map((r) => r.action)).toEqual(["exists", "exists", "exists"]);
+  });
+
   it("dry-run 은 원본 DB 를 바꾸지 않고 셈은 같다", async () => {
     const before = sha(dbPath);
     const r = await main(["--db", dbPath], { log: (l) => lines.push(l) });

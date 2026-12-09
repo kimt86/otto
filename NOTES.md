@@ -107,7 +107,8 @@
 ## 2026-12-10 모모 나날로그 초안 → 일기
 - scripts/cutover/import-momo-drafts.mjs(본체 momo-drafts/run.ts, 기본 dry-run·--apply): kv `nanalog.draft:<날짜>` 중 '일기' 행이 있는 날은 쓰지 않고 rec_diary 와 본문만 대 본다. 없는 날은 회의록·액션 아이템·일정 후보·확인 필요 메모를 절로 묶어 일기 한 줄(ext_id `momo-draft:<날짜>`, 태그 「모모 초안」, created_at = 초안 createdAt). status 'removed' 는 뺀다.
 - 함정: 초안 일기 행의 날짜 칸은 시트 일련번호(숫자)일 수 있고, 본문 칸·body.text 가 모두 빈 행이 있다(2026-10-29) — 그때는 제목만 대 본다.
-- 되돌리기: `DELETE FROM rec_diary WHERE ext_id LIKE 'momo-draft:%'`.
+- 2단계(같은 스크립트): status 'new' 인 사용자 앱 행(회의록·액션 아이템)은 이름이 「앱 · 탭」인 직접 만드는 앱에도 넣는다. 칸은 앱 정의 cols 를 시트 머리 이름으로 찾고, doc 칸은 body.text, 빈 칸은 뺀다 — nanalog 가져오기로 들어온 written 행과 같은 꼴. ext_id `momo-draft:<날짜>:<초안 앱 id>:<초안 행 id>`. select 값이 고를 수 있는 값 밖이면 비우고 알린다.
+- 되돌리기: `DELETE FROM rec_diary WHERE ext_id LIKE 'momo-draft:%'`, `DELETE FROM custom_rows WHERE ext_id LIKE 'momo-draft:%'`.
 
 ## 2026-12-10 세션 화면이 밝은 테마에서 먹지로 뜸
 - 원인: design.md §5.4 가 세션 화면을 `Stage`(늘 어두운 판, `.d-dark` 로 어두운 토큰 강제)로 정했고, workshop.tsx 가 세션 칸을 Stage 로 감쌌다. 터미널(shell-view·shell-dock)도 `.d-dark` + `--stage` 바탕을 박아 두었다. 시스템 다크를 따라 앱 전체가 어두워지는 것은 설계대로(테마 두 벌 + 시스템 따름)이고, 문제는 밝은 테마에서 세션 화면만 어두운 것.
