@@ -54,14 +54,18 @@
   flex-direction: column;
   align-items: flex-end;
   gap: var(--s-1);
+}
+/* 보내는 중 칩만 올라온다. 저장된 칩은 같은 자리·같은 폭으로 바뀌므로 다시 움직이지 않는다 */
+.otto-turn--me[data-pending] {
   animation: otto-in var(--m-rise) both;
 }
+/* 칩 폭(%)이 늘 단 폭을 기준으로 잡히게 줄 전체 폭 — 보내는 중·저장된 칩이 같은 자리에서 접힌다 */
 .otto-me {
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
   gap: var(--s-2);
-  max-width: 100%;
+  width: 100%;
 }
 .otto-me__at {
   flex: none;
@@ -87,8 +91,36 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.otto-turn--me[data-pending] .otto-me__chip {
-  color: var(--ink-2);
+.otto-turn--me[data-pending] .otto-me {
+  opacity: 0.6;
+}
+.otto-me__at:empty {
+  display: none;
+}
+/* peek 에서 답을 기다리는 동안의 내 말: 오른쪽 caption 한 줄 */
+.otto-me-brief {
+  align-self: flex-end;
+  max-width: 82%;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  animation: d-fade var(--m-quick-d) linear both;
+}
+.otto-turns[data-compact] .otto-thinking {
+  min-height: 0;
+  padding: 2px 0;
+}
+/* peek(본문 높이 64 안팎)에서는 「그만」의 보이는 높이를 글 한 줄로 줄이고 누르는 자리(44)는 겉으로 넓힌다 */
+.otto-turns[data-compact] .otto-thinking__stop {
+  position: relative;
+  min-height: 0;
+}
+.otto-turns[data-compact] .otto-thinking__stop::after {
+  content: "";
+  position: absolute;
+  inset: -13px -10px;
 }
 .otto-me__note {
   display: flex;
@@ -349,10 +381,30 @@
   border-top: 0;
 }
 .otto-receipt[data-state="asked"] {
-  margin: 0 calc(var(--s-3) * -1);
   padding: 0 var(--s-3);
   background: var(--seal-wash);
-  border-color: transparent;
+}
+/* 가운뎃점과 뒤 낱말 한 덩이(점이 줄 끝·줄 머리에 홀로 남지 않게) */
+.otto-nb {
+  white-space: nowrap;
+}
+.otto-nb > [aria-hidden] {
+  color: var(--ink-3);
+}
+/* 단추가 실패한 영수증: 그 줄 아래 인주 label + caption 한 줄(상자·빨강 없음) */
+.otto-receipt__fail {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-2) 0 var(--s-1);
+  animation: d-fade var(--m-quick-d) linear both;
+}
+.otto-receipt__fail .t-label {
+  color: var(--seal);
+}
+.otto-receipt__fail .t-caption {
+  color: var(--ink-2);
 }
 .otto-turn--otto[data-fresh] + .otto-receipts .otto-receipt[data-state="done"] {
   margin: 0 calc(var(--s-2) * -1);
@@ -722,6 +774,11 @@
   line-height: 2.25rem;
   letter-spacing: -0.01em;
 }
+.otto-find .otto-find__input:focus,
+.otto-find .otto-find__input:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
 .otto-find__input::placeholder {
   color: var(--ink-3);
 }
@@ -748,8 +805,8 @@
 .otto-find__group {
   animation: d-fade var(--m-settle) both;
 }
-.otto-find__label {
-  margin: var(--s-5) 0 var(--s-1);
+.otto-find .otto-find__label {
+  margin: var(--s-5) 0 var(--s-2);
   color: var(--ink-3);
 }
 .otto-find__row {

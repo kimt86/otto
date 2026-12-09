@@ -1686,6 +1686,23 @@ D1-F2(docs/design.md §4 전부, §5.6 시트 틀, §5.3 렌즈 약속)를 하�
 - 승인 중 Claude Code 질문(answers)이 필요한 것은 대화에서 「넣기」로는 답할 수 없다 — 작업실 세션 화면에서 답한다. OTTO 대화에 그런 승인이 오는지 재 보지 않았다(가설: 오지 않는다).
 - 확인 못 한 것: iOS PWA 에서 시트 peek 높이(30dvh)에 답 첫 두세 줄이 보이는지, 어두운 테마의 영수증 `--seal-wash` 인상.
 
+#### D2-8 다듬기(advisor 고칠 점) — 정한 것 (2026-12-09)
+- **peek 에서 기다리는 동안.** 내 말은 칩 대신 오른쪽 caption 한 줄(`MeBrief`), 그 아래 「● — 생각하는 중 · 그만」. 「그만」은 보이는 높이를 글 한 줄로 줄이고 누르는 자리(44)는 `::after` 로 넓혔다. 기다리는 동안은 본문을 아래(생각 중 줄)로, 답이 오면 위로 맞춘다. 폰 390×844 에서 본문 64px 안에 둘 다 들어간다(스크린샷으로 확인).
+- **보내는 중 칩.** 저장된 칩과 같은 틀(`.otto-me` 폭 100% · 시각 칸 자리)에 흐림 0.6 만 다르다. 서버가 내 말을 저장하면(`Draft.savedId`) 보내는 중 칩은 접히고 저장된 칩이 같은 자리에 선다. 올라오는 움직임은 보내는 중 칩에만.
+- **영수증 단추 실패.** 상자 토스트를 쓰지 않는다. 그 줄 아래 인주 label 「확인 필요」 + caption(「이 일은 되돌릴 수 없어요」·「이미 되돌린 일이에요」·「지금은 넣지 못했어요…」). 로그인이 풀린 것만 앱 쪽 onError 로 올린다.
+- **되돌리기를 그리는 때.** core 명령 기록 보기(`CommandRun.reversible`)가 「기록이 reversible 이고 지금 등록된 행동에 되돌리기 함수가 있다」일 때만 true. 그래서 옛 이름(`todo.create`·`record.line`)으로 남은 기록에는 「되돌리기」가 그려지지 않는다(들은 것 화면도 같음).
+- **미리 보기 가짜 명령.** 대화 영수증 명령은 실제 행동 `todos.add` + 만든 할 일 번호(result.ref) — 미리 보기에서 「되돌리기」를 누르면 그 할 일이 정말 지워진다.
+- **가운뎃점.** 영수증·확인 줄에서 「· 내일 10:00」처럼 점과 뒤 조각(12자까지, 첫 조각·긴 조각은 첫 낱말)을 nowrap 한 덩이로(`DotJoined`).
+- **확인 줄 바탕.** 영수증 줄과 같은 왼쪽 선(OTTO 글 시작선)에서 오른쪽 지면 여백 선까지, 위아래 괘선도 같은 꼴. 안쪽 여백 12.
+- **찾기 입력.** 전역 초점 고리를 끄고(`.otto-find .otto-find__input:focus(-visible)`) 초점 표시는 바의 인주 밑줄 하나. 묶음 label 위 24 · 아래 8.
+
+#### 옛 대화 부품을 걷는 단위와 지울 파일(못 박음)
+- 이 단위 범위의 옛 파일 가운데 아무도 import 하지 않는 것은 없었다(`talk-refs.tsx` 는 이미 없음). `palette.ts` 는 화면이 아니라 찾기 계산이라 남긴다(찾기 `find.tsx` 가 쓴다).
+- **D2-6b 작업실 맡긴 일 입력창**(`tasks-view.tsx` 의 Composer 를 OTTO 줄·새 입력으로): 지울 것 `otto-chat.tsx`(Composer·Conversation·OttoMessage·UserMessage), `code-block.tsx`(tasks-view 몫), `otto-attach.test.tsx`·`tasks.test.tsx` 의 Composer 부분, `cc-screen/chat-room.test.tsx`(옛 Conversation 시험). `otto-chat.ts`(Draft·도구 이름 계산)는 새 대화가 쓰므로 `otto/` 로 옮겨 남긴다.
+- **D2-9b 설정 — 소식·MCP·기억 화면**(`settings-news.tsx`·`settings.tsx`·`settings-mcp.tsx`·`memory-view.tsx` 를 새 지면으로): 지울 것 `news-feed.tsx`·`news-feed.test.tsx`(화면 부분)·`news-waiting.tsx`·`mo-parts.tsx`. `news-feed.ts`(계산)는 쓰는 곳이 남으면 남긴다.
+- **D2-6c 세션 대화 얼굴**(`cc-screen/turn.tsx`·`turns.ts`·`opencode.tsx`): 지울 것 `chat-parts.tsx`·`chat-parts.css`, `link-text.tsx`·`link-text.test.tsx`(승인 `approvals.tsx` 도 함께 새로 쓴 뒤).
+- 이 단위와 상관없이 지금 master 에서 아무도 import 하지 않는 들은 것 옛 화면: `insights-view.tsx`·`insights.ts`·`talks.ts`·`heard-home.css`(+ 그 시험). 들은 것 단위(D2-7) 뒷정리 몫 — 다른 단위가 같은 때 고치고 있을 수 있어 여기서는 지우지 않았다.
+
 ### D2-1 오늘 「오늘호」 — 정한 기본값과 남은 것 (2026-12-09)
 
 #### 정한 것

@@ -247,7 +247,8 @@ export class CommandService {
       args: JSON.parse(r.args_json) as unknown,
       result: r.result_json ? (JSON.parse(r.result_json) as ExecOutcome) : null,
       undo: r.undo_json ? (JSON.parse(r.undo_json) as CommandRun["undo"]) : null,
-      reversible: r.reversible === 1,
+      // 되돌릴 수 있다 = 기록이 reversible 이고 지금 등록된 행동에 되돌리기 함수가 있다(없으면 화면이 「되돌리기」를 그리지 않는다)
+      reversible: r.reversible === 1 && !!this.d.approvals.action(r.action)?.undo,
       status: r.status,
       decidedBy: r.decided_by,
       approvalId: r.approval_id,

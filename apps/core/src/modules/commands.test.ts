@@ -364,6 +364,19 @@ describe("API", () => {
     expect((await t.call("POST", "/commands/undo-last")).status).toBe(404);
     expect((await t.call("POST", "/commands/999/undo")).status).toBe(404);
   });
+  it("기록은 reversible 이어도 등록된 행동에 되돌리기 함수가 없으면 reversible=false 로 보인다(화면이 「되돌리기」를 그리지 않게)", async () => {
+    const t = await make();
+    const ins = t.core.ctx.repo.db.prepare(
+      "INSERT INTO command_runs (utterance, via, wake, action, kind, summary, notice, args_json, result_json, reversible, status, created_at) VALUES ('x', 'input', 1, ?, 'write', '할 일: 가짜', '넣었어요', 'null', NULL, 1, 'done', ?)",
+    );
+    ins.run("todo.create", "2026-12-08T00:00:00.000Z");
+    ins.run("todos.add", "2026-12-08T00:00:01.000Z");
+    const list = await t.call("GET", "/commands");
+    expect(list.body.runs.map((r: { action: string; reversible: boolean }) => [r.action, r.reversible])).toEqual([
+      ["todos.add", true],
+      ["todo.create", false],
+    ]);
+  });
 });
 
 describe("규칙", () => {

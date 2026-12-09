@@ -299,7 +299,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   todo("엄마 생신 선물 고르기", { due: -2, notes: "목도리 아니면 따뜻한 실내화" });
   todo("자동차 보험 갱신 비교", { due: -4 });
   // 앞으로
-  todo("들은 것 화면 와이어 그리기", { due: 1, time: "10:00", project: "otto", goal: "mOtto" });
+  const wireTodo = todo("들은 것 화면 와이어 그리기", { due: 1, time: "10:00", project: "otto", goal: "mOtto" });
   todo("영상 글 태그 정리", { due: 1, project: "blog", goal: "yPost" });
   todo("주간 돌아보기", { due: (7 - dow(0)) % 7, time: "21:00", repeat: "FREQ=WEEKLY;BYDAY=SU", created: 50 });
   todo("집 보러 가기 (두 번째 집)", { due: 3, time: "11:00", project: "move" });
@@ -1277,10 +1277,18 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   insCmd.run("오토, 내일 아침 7시에 러닝 알림", "glass", "todo.create", "write", "할 일: 러닝 (내일 07:00 알림)", "넣었어요", 1, at(-6, "22:41"));
   insCmd.run("오토, 오늘 점심 어디야", "glass", "calendar.today", "read", "오늘 12:30 점심 — 하람이랑 (성수동 국숫집)", "", 0, at(0, "09:05") > new Date(base).toISOString() ? new Date(base).toISOString() : at(0, "09:05"));
   insCmd.run("오토, 커피 5천 원 적어 줘", "phone", "record.line", "write", "가계부: 커피 5,000원 (식비)", "적었어요", 1, at(-1, "09:12"));
-  // 대화 안에서 OTTO 가 한 일(영수증 줄 「할 일 넣음 · … — 되돌리기」) — 어제 21:51 답에 붙는다
+  // 대화 안에서 OTTO 가 한 일(영수증 줄 「할 일 넣음 · … — 되돌리기」) — 어제 21:51 답에 붙는다.
+  // 실제 등록된 행동(todos.add)과 만든 할 일 번호(result.ref)를 넣어 미리 보기에서 「되돌리기」가 정말 된다(그 할 일을 지움).
   db.prepare(
-    "INSERT INTO command_runs (utterance, via, wake, action, kind, summary, notice, args_json, result_json, reversible, status, thread_id, created_at) VALUES (?, 'input', 1, 'todo.create', 'write', ?, '넣었어요', 'null', NULL, 1, 'done', ?, ?)",
-  ).run("내일 10시에 들은 것 화면 와이어 그리기 넣어 줘", "할 일: 들은 것 화면 와이어 그리기 (내일 10:00)", thread.id, at(-1, "21:51"));
+    "INSERT INTO command_runs (utterance, via, wake, action, kind, summary, notice, args_json, result_json, reversible, status, thread_id, created_at) VALUES (?, 'input', 1, 'todos.add', 'write', ?, '넣었어요', ?, ?, 1, 'done', ?, ?)",
+  ).run(
+    "내일 10시에 들은 것 화면 와이어 그리기 넣어 줘",
+    "할 일: 들은 것 화면 와이어 그리기 (내일 10:00)",
+    JSON.stringify({ title: "들은 것 화면 와이어 그리기", dueDate: day(1), dueTime: "10:00" }),
+    JSON.stringify({ text: `할 일을 만들었어요: [${wireTodo}] 들은 것 화면 와이어 그리기`, ref: String(wireTodo) }),
+    thread.id,
+    at(-1, "21:51"),
+  );
   const insFact = db.prepare(
     "INSERT INTO memory_facts (kind, subject, text, keywords, said_by, source_type, source_id, created_by, created_at, valid_from) VALUES (?, ?, ?, ?, 'me', 'chat', NULL, 'otto', ?, ?)",
   );

@@ -15,22 +15,9 @@ import { fillLine, onChatSheet, type AskContext, type ChatSheetOpen } from "../s
 import { Sheet, type Detent } from "../design/sheet.tsx";
 import { WordLinks } from "../design/words.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
-import {
-  buildTurns,
-  contextEyebrow,
-  continueThreadId,
-  dayHead,
-  dayKey,
-  readLastThread,
-  receiptOfRun,
-  resolveOpen,
-  routeWake,
-  saveLastThread,
-  type ConvView,
-  type Turn,
-} from "./conversation-model.ts";
-import { Receipts, type ReceiptActs } from "./receipt-line.tsx";
-import { DraftLine, MeLine, OttoLine } from "./turn.tsx";
+import { buildTurns, contextEyebrow, continueThreadId, dayHead, dayKey, readLastThread, receiptOfRun, resolveOpen, routeWake, saveLastThread, type ConvView, type Turn } from "./conversation-model.ts";
+import { Receipts, type ReceiptActs, type ReceiptFail } from "./receipt-line.tsx";
+import { DraftLine, MeBrief, MeLine, OttoLine } from "./turn.tsx";
 import { MarginQuiet, Suggestions } from "./suggestions.tsx";
 import "./otto.css";
 
@@ -44,7 +31,10 @@ export async function runTurn(
   text: string,
   attachments: OttoAttachment[],
   context: ChatContext | undefined,
-  on: { user: (m: Message) => void; draft: (f: (d: Draft | null) => Draft | null) => void },
+  on: {
+    user: (m: Message) => void;
+    draft: (f: (d: Draft | null) => Draft | null) => void;
+  },
 ): Promise<void> {
   await sendMessage(
     threadId,
@@ -65,7 +55,12 @@ export async function runTurn(
  */
 export async function sendPendingFirst(
   first: { text: string; attachments: OttoAttachment[] },
-  deps: { load: () => Promise<Thread | null>; send: (text: string, attachments: OttoAttachment[]) => Promise<void>; fill: (text: string) => void; busy: () => void },
+  deps: {
+    load: () => Promise<Thread | null>;
+    send: (text: string, attachments: OttoAttachment[]) => Promise<void>;
+    fill: (text: string) => void;
+    busy: () => void;
+  },
 ): Promise<"sent" | "busy" | "unloaded"> {
   const t = await deps.load();
   if (!t) {
@@ -81,7 +76,17 @@ export async function sendPendingFirst(
   return "sent";
 }
 
-/** 영수증 단추 일(되돌리기·넣기·그만) — 부른 API 를 시험이 본다 */
+/** 영수증 단추가 실패했을 때 그 줄 아래 caption 한 줄(내부 말 대신 쉬운 말) */
+export function receiptFailText(key: string, e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (key.startsWith("run:")) return /이미 되돌렸/.test(msg) ? "이미 되돌린 일이에요" : "이 일은 되돌릴 수 없어요";
+  return /이미|already/.test(msg) ? "이미 정해진 일이에요" : "지금은 넣지 못했어요. 잠시 뒤 다시 눌러 주세요";
+}
+
+/**
+ * 영수증 단추 일(되돌리기·넣기·그만) — 부른 API 를 시험이 본다.
+ * 실패는 상자 토스트 대신 그 영수증 줄 아래 「확인 필요」 한 줄(onFail). 로그인이 풀린 것만 onError 로 올린다.
+ */
 export function receiptActions(o: {
   undo: (id: number) => Promise<{ run?: CommandRunView }>;
   approve: (id: string) => Promise<Approval>;
@@ -89,14 +94,17 @@ export function receiptActions(o: {
   onRun: (r: CommandRunView) => void;
   onApproval: (a: Approval) => void;
   onError: (e: unknown) => void;
+  onFail?: (f: ReceiptFail | null) => void;
   setBusy: (key: string | null) => void;
-}): Required<Omit<ReceiptActs, "busy">> {
+}): Required<Omit<ReceiptActs, "busy" | "fail">> {
   const wrap = async (key: string, f: () => Promise<void>) => {
     o.setBusy(key);
+    o.onFail?.(null);
     try {
       await f();
     } catch (e) {
-      o.onError(e);
+      if (o.onFail && !(e instanceof AuthError)) o.onFail({ key, text: receiptFailText(key, e) });
+      else o.onError(e);
     } finally {
       o.setBusy(null);
     }
@@ -143,8 +151,10 @@ export function TurnList({
       shown = lastOtto ? [lastOtto] : turns.slice(-1);
     }
   }
-  // peek 에서는 답이 오기 시작하면 내 말도 접는다(답 하나만)
-  const showMine = !!draft && !!draft.userText && !(compact && draft.text.length > 0);
+  // peek 에서 답을 기다리는 동안: 내 말은 caption 한 줄로 줄이고 생각 중 줄이 본문 안에 보인다. 답 글이 오기 시작하면 내 말도 접는다(답 하나만)
+  const briefMine = compact && !!draft && !!draft.userText && draft.text.length === 0;
+  // 펼친 대화: 서버가 내 말을 저장하면(savedId) 저장된 칩이 같은 자리에 보이므로 보내는 중 칩은 접는다
+  const showMine = !compact && !!draft && !!draft.userText && !draft.savedId;
   const out: ReactNode[] = [];
   let day = "";
   for (const t of shown) {
@@ -165,7 +175,19 @@ export function TurnList({
   return (
     <div className="otto-turns" data-compact={compact ? "" : undefined}>
       {out}
-      {draft && showMine && <MeLine pending m={{ id: "", threadId: draft.threadId, content: draft.userText, createdAt: new Date().toISOString(), meta: null }} />}
+      {draft && showMine && (
+        <MeLine
+          pending
+          m={{
+            id: "",
+            threadId: draft.threadId,
+            content: draft.userText,
+            createdAt: new Date().toISOString(),
+            meta: null,
+          }}
+        />
+      )}
+      {draft && briefMine && <MeBrief text={draft.userText} />}
       {waiting && <DraftLine draft={draft} remote={remoteBusy && !draft} {...(onStop ? { onStop } : {})} />}
     </div>
   );
@@ -205,6 +227,7 @@ function ThreadView({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [remoteBusy, setRemoteBusy] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [fail, setFail] = useState<ReceiptFail | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const draftRef = useRef(draft);
@@ -257,7 +280,13 @@ function ThreadView({
     setDraft(newDraft(id, text));
     onSent(id);
     try {
-      await runTurn(id, text, attachments, context, { user: (m) => setMessages((xs) => [...xs, m]), draft: setDraft });
+      await runTurn(id, text, attachments, context, {
+        user: (m) => {
+          setMessages((xs) => [...xs, m]);
+          setDraft((d) => d && { ...d, savedId: m.id });
+        },
+        draft: setDraft,
+      });
       const before = new Set(messages.map((m) => m.id));
       await load();
       setDraft(null);
@@ -311,6 +340,7 @@ function ThreadView({
           onApprovalChange();
         },
         onError,
+        onFail: setFail,
         setBusy: setBusyKey,
       }),
     [onError, onApprovalChange],
@@ -321,7 +351,8 @@ function ThreadView({
   // peek(답 하나)은 그 답의 처음이 보이게, 펼친 대화는 맨 아래로
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (compact) top.current?.scrollIntoView?.({ block: "start" });
+    // peek 에서 답을 기다리는 동안은 생각 중 줄(맨 아래)이 보이게, 답이 오면 그 처음이 보이게
+    if (compact && !(draft && !draft.text)) top.current?.scrollIntoView?.({ block: "start" });
     else end.current?.scrollIntoView?.({ block: "end" });
   }, [turns.length, draft?.text.length, draft?.phase, compact]);
 
@@ -346,7 +377,7 @@ function ThreadView({
         draft={draft}
         remoteBusy={remoteBusy && !draft}
         compact={compact}
-        acts={{ ...acts, busy: busyKey }}
+        acts={{ ...acts, busy: busyKey, fail }}
         googleBroken={googleBroken}
         freshId={freshId}
         onStop={() => void api.interrupt(id).catch(onError)}
@@ -423,6 +454,7 @@ export function OttoConversationHost({
   const [detent, setDetent] = useState<Detent>("peek");
   const [detached, setDetached] = useState(false);
   const [cmdBusy, setCmdBusy] = useState<string | null>(null);
+  const [cmdFail, setCmdFail] = useState<ReceiptFail | null>(null);
   const nonce = useRef(0);
   const threadRef = useRef<string | null>(null);
   threadRef.current = view?.kind === "thread" ? view.threadId : null;
@@ -433,7 +465,12 @@ export function OttoConversationHost({
       const text = d.text?.trim();
       const last = threadRef.current ? { threadId: threadRef.current, at: Date.now() } : readLastThread();
       if (text && !d.threadId && !continueThreadId(last, Date.now())) setView({ kind: "creating", text, context: d.context });
-      resolveOpen(d, { last, now: Date.now(), nonce: nonce.current, createThread: () => api.createThread() })
+      resolveOpen(d, {
+        last,
+        now: Date.now(),
+        nonce: nonce.current,
+        createThread: () => api.createThread(),
+      })
         .then((v) => {
           setView(v);
           if (v.kind === "thread" && text) saveLastThread({ threadId: v.threadId, at: Date.now() });
@@ -441,7 +478,12 @@ export function OttoConversationHost({
         })
         .catch((e: unknown) => {
           if (e instanceof AuthError) onError(e);
-          setView({ kind: "failed", text: text ?? "", context: d.context, error: e instanceof Error ? e.message : String(e) });
+          setView({
+            kind: "failed",
+            text: text ?? "",
+            context: d.context,
+            error: e instanceof Error ? e.message : String(e),
+          });
         });
     },
     [onChanged, onError],
@@ -470,7 +512,10 @@ export function OttoConversationHost({
 
   const startNew = useCallback(() => {
     saveLastThread(null);
-    setView({ kind: "new", context: view?.context ?? nowContext ?? { tab, screen: tab } });
+    setView({
+      kind: "new",
+      context: view?.context ?? nowContext ?? { tab, screen: tab },
+    });
   }, [view, nowContext, tab]);
 
   useEffect(() => onOpenChange?.(view !== null), [view !== null, onOpenChange]);
@@ -484,6 +529,7 @@ export function OttoConversationHost({
         onRun: (run) => setView((v) => (v?.kind === "command" && v.outcome?.run?.id === run.id ? { ...v, outcome: { ...v.outcome, status: run.status, run } } : v)),
         onApproval: () => onApprovalChange(),
         onError,
+        onFail: setCmdFail,
         setBusy: setCmdBusy,
       }),
     [onError, onApprovalChange],
@@ -505,7 +551,14 @@ export function OttoConversationHost({
   const words = (
     <WordLinks
       className="otto-conv__words"
-      items={[...(onHistory ? [{ label: "지난 대화", onClick: onHistory }] : []), { label: "새 대화", onClick: startNew, disabled: !view || view.kind === "new" || view.kind === "creating" }]}
+      items={[
+        ...(onHistory ? [{ label: "지난 대화", onClick: onHistory }] : []),
+        {
+          label: "새 대화",
+          onClick: startNew,
+          disabled: !view || view.kind === "new" || view.kind === "creating",
+        },
+      ]}
     />
   );
   const compact = variant === "sheet" && detent === "peek";
@@ -538,15 +591,28 @@ export function OttoConversationHost({
   ) : view.kind === "command" ? (
     <CommandResult
       v={view}
-      acts={{ ...cmdActs, busy: cmdBusy }}
+      acts={{ ...cmdActs, busy: cmdBusy, fail: cmdFail }}
       onChat={() => {
         setView({ kind: "new", context: view.context });
         fillLine(view.text.replace(/^\s*(?:어\s*)?오토\s*야?\s*,?\s*/, ""));
       }}
     />
   ) : (
-    <div className="otto-turns">
-      <MeLine pending m={{ id: "", threadId: "", content: view.text, createdAt: "", meta: null }} />
+    <div className="otto-turns" data-compact={compact ? "" : undefined}>
+      {compact && view.kind === "creating" ? (
+        <MeBrief text={view.text} />
+      ) : (
+        <MeLine
+          pending
+          m={{
+            id: "",
+            threadId: "",
+            content: view.text,
+            createdAt: "",
+            meta: null,
+          }}
+        />
+      )}
       {view.kind === "creating" ? (
         <DraftLine draft={null} />
       ) : (

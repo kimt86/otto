@@ -207,6 +207,8 @@ export interface Draft {
   /** 이번 답에서 부른 도구 이름(부른 순서) */
   tools: string[];
   phase: "waiting" | "streaming" | "lost";
+  /** 서버가 내 말을 저장한 번호(그 뒤로는 저장된 칩이 보이고 보내는 중 칩은 접는다) */
+  savedId?: string;
 }
 
 export const newDraft = (threadId: string, userText: string): Draft => ({ threadId, userText, text: "", tool: null, tools: [], phase: "waiting" });

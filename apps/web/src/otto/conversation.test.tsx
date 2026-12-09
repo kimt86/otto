@@ -17,8 +17,8 @@ import {
   sentencesOf,
   splitSummary,
 } from "./conversation-model.ts";
-import { receiptActions, sendPendingFirst, TurnList } from "./conversation.tsx";
-import { ReceiptLine } from "./receipt-line.tsx";
+import { receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
+import { DotJoined, ReceiptLine } from "./receipt-line.tsx";
 import { Suggestions, TodaysWords } from "./suggestions.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -111,13 +111,32 @@ describe("조판(말풍선 없음)", () => {
     expect(h).not.toContain("otto-me__chip");
     expect(h).not.toContain("들은 것 화면");
   });
-  it("답을 기다리는 동안: 내 말 칩 + OTTO 점 thinking 줄(점 세 개 없음). peek 에서 글이 오기 시작하면 내 말은 접힌다", () => {
-    const wait = renderToStaticMarkup(<TurnList compact turns={[]} draft={{ threadId: T, userText: "오늘 일정", text: "", tool: null, tools: [], phase: "waiting" }} />);
+  it("peek 에서 답을 기다리는 동안: 내 말은 칩 대신 caption 한 줄, 그 아래 OTTO 점 thinking 줄 + 「그만」(점 세 개 없음). 글이 오기 시작하면 내 말은 접힌다", () => {
+    const wait = renderToStaticMarkup(<TurnList compact onStop={() => {}} turns={[]} draft={{ threadId: T, userText: "오늘 일정", text: "", tool: null, tools: [], phase: "waiting" }} />);
     expect(wait).toContain(">오늘 일정<");
+    expect(wait).not.toContain("otto-me__chip");
+    expect(wait).toContain("otto-me-brief");
     expect(wait).toContain('data-state="thinking"');
+    expect(wait).toContain(">그만<");
+    expect(wait.indexOf("otto-me-brief")).toBeLessThan(wait.indexOf("otto-thinking"));
     const flowing = renderToStaticMarkup(<TurnList compact turns={[]} draft={{ threadId: T, userText: "오늘 일정", text: "셋이에요. 먼저", tool: null, tools: [], phase: "streaming" }} />);
     expect(flowing).not.toContain(">오늘 일정<");
     expect(flowing.match(/otto-sentence/g)).toHaveLength(2);
+  });
+  it("펼친 대화: 보내는 중 칩은 저장된 칩과 같은 틀(시각 칸 자리 포함), 서버가 저장하면(savedId) 보내는 중 칩은 접힌다", () => {
+    const d = { threadId: T, userText: "오늘 일정 몇 개야?", text: "", tool: null, tools: [], phase: "waiting" as const };
+    const pending = renderToStaticMarkup(<TurnList turns={[]} draft={d} />);
+    expect(pending).toContain("data-pending");
+    expect(pending).toContain('class="otto-me__at"');
+    expect(pending).toContain('class="otto-me__chip"');
+    const saved = renderToStaticMarkup(<TurnList turns={buildTurns([msg("u9", "user", "오늘 일정 몇 개야?", "2026-12-09T00:10:00.000Z")], [], [], T)} draft={{ ...d, savedId: "u9" }} />);
+    expect(saved.match(/class="otto-me__chip"/g)).toHaveLength(1);
+    expect(saved).not.toContain("data-pending");
+  });
+  it("영수증의 가운뎃점은 뒤 낱말과 한 덩이(「· 내일 10:00」 nowrap)", () => {
+    const h = renderToStaticMarkup(<DotJoined lead text="들은 것 화면 와이어 그리기 · 내일 10:00" />);
+    expect(h).toContain('<span class="otto-nb"><span aria-hidden="true">·</span>\u00a0내일 10:00</span>');
+    expect(h).toContain('<span class="otto-nb"><span aria-hidden="true">·</span>\u00a0들은</span> 것 화면 와이어 그리기');
   });
   it("되돌린 영수증은 글 위로 줄 + 「되돌림」, 되돌리기 없음", () => {
     const h = renderToStaticMarkup(<ReceiptLine r={receiptOfRun(run({ status: "undone" }))!} acts={{ onUndo: () => {} }} />);
@@ -159,6 +178,36 @@ describe("영수증 단추가 부르는 API", () => {
     expect(runs[0]!.status).toBe("undone");
     expect(aps.map((a) => a.status)).toEqual(["approved", "denied"]);
     expect(busy).toEqual(["run:7", null, "ap:ap1", null, "ap:ap1", null]);
+  });
+});
+
+describe("영수증 단추가 실패하면", () => {
+  it("상자 토스트(onError) 대신 그 줄 아래 「확인 필요」 한 줄 — 되돌리기는 POST /api/commands/:id/undo 를 부르고 쉬운 말로", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        return Response.json({ error: "conflict", message: "되돌리기 함수가 없는 행동이에요" }, { status: 409 });
+      }),
+    );
+    const fails: ({ key: string; text: string } | null)[] = [];
+    const onError = vi.fn();
+    const acts = receiptActions({ undo: commandsApi.undo, approve: api.approve, deny: api.deny, onRun: () => {}, onApproval: () => {}, onError, onFail: (f) => fails.push(f), setBusy: () => {} });
+    acts.onUndo(4);
+    await vi.waitFor(() => expect(fails.filter(Boolean)).toHaveLength(1));
+    expect(calls).toEqual(["POST /api/commands/4/undo"]);
+    expect(onError).not.toHaveBeenCalled();
+    expect(fails.at(-1)).toEqual({ key: "run:4", text: "이 일은 되돌릴 수 없어요" });
+    const h = renderToStaticMarkup(<ReceiptLine r={receiptOfRun(run({ id: 4 }))!} acts={{ onUndo: () => {}, fail: { key: "run:4", text: "이 일은 되돌릴 수 없어요" } }} />);
+    expect(h).toContain('<span class="t-label">확인 필요</span><span class="t-caption">이 일은 되돌릴 수 없어요</span>');
+    expect(h).not.toContain("함수");
+    expect(receiptFailText("run:4", new Error("이미 되돌렸어요"))).toBe("이미 되돌린 일이에요");
+  });
+  it("서버가 되돌릴 수 없다고 한 명령(reversible=false)에는 「되돌리기」를 그리지 않는다", () => {
+    const h = renderToStaticMarkup(<ReceiptLine r={receiptOfRun(run({ reversible: false }))!} acts={{ onUndo: () => {} }} />);
+    expect(h).toContain("할 일 넣음");
+    expect(h).not.toContain("되돌리기");
   });
 });
 

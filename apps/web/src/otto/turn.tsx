@@ -44,7 +44,16 @@ export function toolsLine(m: Pick<Message, "tools">): string {
   return [...seen].join(" · ");
 }
 
-/** 내 말: 오른쪽 칩 */
+/** peek(30%)에서 답을 기다리는 동안 내 말: 칩 대신 오른쪽 caption 한 줄(생각 중 줄이 본문 안에 보이게) */
+export function MeBrief({ text }: { text: string }) {
+  return (
+    <p className="t-caption otto-me-brief" data-pending="">
+      {text}
+    </p>
+  );
+}
+
+/** 내 말: 오른쪽 칩. 보내는 중(pending)도 저장된 칩과 같은 폭 규칙 — 흐림(opacity)으로만 다르다 */
 export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "threadId" | "content" | "createdAt" | "meta">; pending?: boolean }) {
   const sessions = useContext(SessionsContext);
   const sent = ccSentOf(m.meta);
@@ -53,7 +62,9 @@ export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "thread
   return (
     <div className="otto-turn otto-turn--me" data-pending={pending ? "" : undefined}>
       <div className="otto-me">
-        {!pending && <time className="otto-me__at">{hhmm(m.createdAt)}</time>}
+        <time className="otto-me__at" aria-hidden={pending || undefined}>
+          {pending ? "" : hhmm(m.createdAt)}
+        </time>
         <p className="otto-me__chip">{m.content}</p>
       </div>
       {(sent || files.length > 0) && (
