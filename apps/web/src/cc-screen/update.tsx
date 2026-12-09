@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { isOlder } from "@otto/shared/cc-version";
 import { api, AuthError, type CcHost, type CcSession } from "../api.ts";
-import { Banner, Button, Callout, Icon, Sheet, toast } from "../ui/index.ts";
+import { Banner, Button, Callout, Sheet, toast } from "../ui/index.ts";
 import { modelBlock } from "./model-sheet.tsx";
 
 /** 그 세션의 호스트에 설치된 판(모르면 null) */
@@ -33,7 +33,6 @@ export function UpdateChip({ s, installed, outdated, onOpen }: { s: CcSession; i
   const title = outdated ? `이 세션은 Claude Code ${s.version ?? "?"} 로 떠 있습니다 — 설치된 ${installed ?? "?"} 로 다시 띄우기` : "이 세션을 끝내고 같은 칸에서 다시 띄우기(대화는 그대로 이어집니다)";
   return (
     <button type="button" className={`ccs-head__model ccs-head__restart${outdated ? " ccs-head__update" : ""}`} onClick={onOpen} aria-haspopup="dialog" aria-label={outdated ? "업데이트" : "재시작"} title={title}>
-      <Icon name="refresh" size={11} />
       {/* 폰은 「재시작」 글을 숨겨 아이콘만(머리 메타 줄에 브랜치 자리 — 12-03 리디자인 8). 「업데이트」는 늘 글로 */}
       <span className="ccs-head__restart-t">{outdated ? "업데이트" : "재시작"}</span>
     </button>

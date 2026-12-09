@@ -6,7 +6,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useSyncExternalSto
 import { applySaid, dictation, startSpot, type Spot } from "../dictate.ts";
 import { setFieldValue } from "../dictate-button.tsx";
 import { micSupported } from "../phone-mic.ts";
-import { optionText, type DispatchState } from "../projects/dispatch-model.ts";
+import { optionText, sendSentence, type DispatchState } from "../projects/dispatch-model.ts";
 import type { DispatchOption } from "../projects/projects-api.ts";
 import type { Tab } from "../nav.ts";
 import { Icon } from "../design/icon.tsx";
@@ -323,7 +323,7 @@ export function DispatchNotice({ line }: { line: LineController }) {
     return (
       <div className="shell-notice shell-notice--count" role="status">
         <OttoDot state="countdown" size={10} label="" countdownMs={s.left * 1000} />
-        <span className="shell-notice__what t-ui">{o.target === "session" && o.session ? `${o.session.name} 세션으로 보냅니다` : `${optLabel(o)}`}</span>
+        <span className="shell-notice__what t-ui">{sendSentence(o)}</span>
         <span className="shell-notice__acts">
           <button type="button" className="shell-notice__act" onClick={line.cancelDispatch}>
             취소

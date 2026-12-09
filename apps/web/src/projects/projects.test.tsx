@@ -1,5 +1,6 @@
-// 작업실 4(U42b) 받아들임: 프로젝트 방 띠(세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순, 띠 안 내 차례 맨 위, 띠 머리에 개수 없음),
-// OTTO 권함 목표 태그(다른 모양 + 「확인」 → 태그 API), 시키기 화면(확신이면 5초 셈·취소하면 안 보냄, 낮은 확신이면 후보 둘),
+// 작업실(U42b 논리 + docs/design.md §5.4 얼굴) 받아들임: 프로젝트 방 띠(세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순, 띠 안 내 차례 맨 위, 띠 머리에 개수 없음,
+// 상태는 낱말 「내 차례」「도는 중」「끝남」), 요약 인용문, OTTO 권함 목표 태그(점선 밑줄 「+ …?」 → 태그 API), 시키기 5초 셈(OTTO 점 고리 + 「… 세션으로 보냅니다 · 취소」),
+// 작업실 목록(display 「작업실」, 「내 차례 N」 묶음 맨 위, 조용한 것은 이름만, 「⌘K」 문장 없음, 빈 상태 「아직 벌인 일이 없어요.」),
 // 보관한 프로젝트는 목록에 없고 ⌘K 에 나옴, 오늘 탭 입력칸 「#otto …」 → 대화 시트 대신 시키기 화면 + POST /api/projects/:id/dispatch(dryRun).
 // DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 같은 함수(roomActions·DispatchFlow·startDispatch)로 본다. 시험 자료는 모두 가짜.
 import { renderToStaticMarkup } from "react-dom/server";
@@ -10,9 +11,10 @@ import { parseHash } from "../nav.ts";
 import { projectItems, searchPalette } from "../palette.ts";
 import { workshopPane } from "../workshop.tsx";
 import { DISPATCH_COUNTDOWN_S, DispatchFlow, isDispatchText, splitDispatch, type DispatchState } from "./dispatch-model.ts";
-import { DispatchView, startDispatch } from "./dispatch-sheet.tsx";
+import { DispatchCountdown, startDispatch } from "./dispatch-countdown.tsx";
 import type { DispatchReply, DispatchResult, ProjectBoard, ProjectNote, ProjectView, TodoBrief } from "./projects-api.ts";
-import { ProjectListView, ProjectRoomView, roomActions, type RoomActions } from "./projects-view.tsx";
+import { ProjectRoomView, roomActions, type RoomActions } from "./room.tsx";
+import { groupProjects, ProjectListView } from "./workshop-list.tsx";
 import { BANDS, projectHash, roomBands } from "./room-model.ts";
 
 const NOW = Date.parse("2026-12-08T03:00:00.000Z");
@@ -72,7 +74,6 @@ const noopAct: RoomActions = {
   removeRepo: async () => {},
   archive: async () => {},
   unarchive: async () => {},
-  dispatch: () => {},
 };
 
 /** 방 하나: 띠마다 내 차례 줄이 뒤에 오게 넣는다(그려진 띠에서 맨 위로 올라와야 한다) */
@@ -104,7 +105,7 @@ describe("프로젝트 방 띠", () => {
   });
   it("각 띠 안에서 내 차례 줄이 맨 위다(문서는 내 차례가 없다)", () => {
     const h = roomHtml();
-    const bands = h.split('<section class="proj-band ').slice(1);
+    const bands = h.split('<section class="ws-band ').slice(1);
     expect(bands).toHaveLength(5);
     const firstTurn = bands.map((b) => /data-turn="([01])"/.exec(b)?.[1]);
     expect(firstTurn).toEqual(["1", "1", "1", "0", "1"]);
@@ -115,7 +116,7 @@ describe("프로젝트 방 띠", () => {
     expect(bands[4]).toMatch(/오늘 일[^]*나중 일/);
   });
   it("띠 머리에는 이름만 — 개수가 없다", () => {
-    const heads = [...roomHtml().matchAll(/<h3 class="proj-band__head">([^<]*)<\/h3>/g)].map((m) => m[1]!);
+    const heads = [...roomHtml().matchAll(/<h2 class="t-title ws-band__title"[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]!);
     expect(heads.slice(0, 5)).toEqual(["세션", "맡긴 일", "회의록", "문서", "할 일"]);
     for (const x of heads) expect(x).not.toMatch(/\d/);
   });
@@ -124,6 +125,22 @@ describe("프로젝트 방 띠", () => {
     expect(h).toContain('href="#/workshop/session/mbp/s2"');
     expect(h).toContain('href="#/workshop/session/mbp/s1/docs/CURRENT.md"');
     expect(h).toContain('href="#/heard/talks/2"');
+  });
+  it("상태는 낱말: 내 차례(인주) · 도는 중(숨쉬는 점) · 끝남, 띠 이름 줄로 뛴다", () => {
+    const h = roomHtml();
+    const words = [...h.matchAll(/data-state="([a-z]+)">(?:<span[^>]*><\/span>)?([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(words).toContain("mine:내 차례");
+    expect(words).toContain("running:도는 중");
+    expect(words).toContain("done:끝남");
+    expect(h).toContain("ws-state__pulse");
+    expect(h).toMatch(/<nav class="ws-index" aria-label="띠">/);
+    // 상자·알약 없음
+    expect(h).not.toMatch(/badge|pill|card/);
+  });
+  it("요약은 왼쪽 세로선 인용문(blockquote), 이름은 display", () => {
+    const h = roomHtml();
+    expect(h).toMatch(/<h1 class="t-display ws-room__name">otto<\/h1>/);
+    expect(h).toMatch(/<blockquote class="ws-quote"><p class="t-lead ws-quote__line">가짜 요약 한 줄<\/p>/);
   });
   it("아직 못 읽은 띠는 「읽는 중」, 세션이 없으면 문서 띠는 그 까닭", () => {
     const b = roomBands({ sessions: [], docs: { items: [], at: null }, now: NOW });
@@ -142,17 +159,16 @@ describe("목표 태그(OTTO 권함 확인·버리기)", () => {
     { id: "g-ok", level: "month" as const, text: "가짜 확인 목표", status: "active" },
     { id: "g-sug", level: "week" as const, text: "가짜 권함 목표", status: "active" },
   ];
-  it("권함 태그는 다른 모양(ptag--suggested)에 「OTTO 권함」·확인·버리기, 확인한 태그는 떼기만", () => {
+  it("권함 태그는 점선 밑줄 낱말 「+ …?」(누르면 확정)과 「아니요」, 확인한 태그는 「↑ …」 label", () => {
     const h = renderToStaticMarkup(<ProjectRoomView room={tagged} oneLine={null} goals={goals} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />);
-    const sug = /<li class="ptag ptag--suggested" data-goal="g-sug">[^]*?<\/li>/.exec(h)?.[0] ?? "";
+    const sug = /<li class="ws-tag ws-tag--suggested" data-goal="g-sug">[^]*?<\/li>/.exec(h)?.[0] ?? "";
+    expect(sug).toContain("d-word--suggested");
+    expect(sug).toContain("+ 이번 주 · 가짜 권함 목표?");
     expect(sug).toContain("OTTO 권함");
-    expect(sug).toContain("가짜 권함 목표");
-    expect(sug).toContain(">확인<");
-    expect(sug).toContain(">버리기<");
-    const ok = /<li class="ptag" data-goal="g-ok">[^]*?<\/li>/.exec(h)?.[0] ?? "";
-    expect(ok).toContain("가짜 확인 목표");
-    expect(ok).not.toContain("확인<");
-    expect(ok).toContain("떼기");
+    expect(sug).toContain(">아니요<");
+    const ok = /<li class="ws-tag" data-goal="g-ok">[^]*?<\/li>/.exec(h)?.[0] ?? "";
+    expect(ok).toContain("↑ 이달 · 가짜 확인 목표");
+    expect(ok).not.toContain("<button");
   });
   it("「확인」을 누르면 POST /api/plan/tags/confirm {projectId, goalId} 를 부르고 방을 다시 읽는다", async () => {
     const calls: { url: string; init: RequestInit | undefined }[] = [];
@@ -202,7 +218,7 @@ const flush = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 };
 
-const viewOf = (s: DispatchState) => renderToStaticMarkup(<DispatchView state={s} onCancel={() => {}} onNow={() => {}} onPick={() => {}} onSimilar={() => {}} />);
+const viewOf = (s: DispatchState) => renderToStaticMarkup(<DispatchCountdown state={s} onCancel={() => {}} onNow={() => {}} onPick={() => {}} onSimilar={() => {}} onClose={() => {}} />);
 
 describe("시키기 화면", () => {
   it("확신이면 5초 셈이 보이고, 취소를 누르면 보내지 않는다", async () => {
@@ -216,7 +232,11 @@ describe("시키기 화면", () => {
     expect(DISPATCH_COUNTDOWN_S).toBe(5);
     const h = viewOf(flow.current!);
     expect(h).toContain("5초");
+    expect(h).toContain("main 세션으로 보냅니다");
     expect(h).toContain(">취소<");
+    // OTTO 점 둘레 5초 고리(한 바퀴 5000ms)
+    expect(h).toMatch(/data-state="countdown"[^>]*--count:5000ms/);
+    expect(h).toContain("d-otto__ring");
     vi.advanceTimersByTime(2000);
     expect(flow.current).toMatchObject({ phase: "countdown", left: 3 });
     flow.cancel();
@@ -257,8 +277,8 @@ describe("시키기 화면", () => {
     expect(flow.current!.phase).toBe("choose");
     expect(api.calls).toHaveLength(1);
     const h = viewOf(flow.current!);
-    expect(h).not.toContain("초</span>");
-    const opts = [...h.matchAll(/dsp__opt[^>]*>(?:<span[^>]*>)*([^<]+)</g)].map((m) => m[1]);
+    expect(h).not.toContain("ws-dsp__sec");
+    const opts = [...h.matchAll(/ws-dsp__opt[^>]*>(?:<[^>]+>)*([^<]+)</g)].map((m) => m[1]);
     expect(opts).toEqual(["새 세션", "Aside"]);
     if (flow.current!.phase !== "choose") throw new Error("choose 아님");
     await flow.pick(flow.current!.plan.options[1]!);
@@ -333,16 +353,32 @@ describe("프로젝트 목록과 보관", () => {
     quietOver30d: [proj("p3", "옛 일", { lastAt: NOW - 40 * 86_400_000 })],
     archived: [proj("p4", "보관한 일", { archivedAt: "2026-12-01T00:00:00.000Z" })],
   };
-  it("보관한 프로젝트는 목록에 없다(조용한 것은 접힌 칸에)", () => {
+  it("목록: display 「작업실」, 「내 차례 N」 묶음이 맨 위, 조용한 것은 이름만, 보관한 것은 없음, ⌘K 문장 없음", () => {
     const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} />);
-    expect(h).toContain("otto");
-    expect(h).toContain("atelier");
-    expect(h).toContain("옛 일");
-    expect(h).toContain("<details");
+    expect(h).toMatch(/<h1 class="t-display ws-list__title">작업실<\/h1>/);
+    const order = [...h.matchAll(/<h2 class="t-label ws-group__label[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]!.trim());
+    expect(order).toEqual(["내 차례 1", "움직이는 것", "조용한 것"]);
+    expect(h).toMatch(/ws-group__label--seal[^>]*>내 차례 1</);
+    expect(h).toMatch(/<li class="ws-proj ws-proj--mine" data-turn="1"><a class="ws-proj__in" href="#\/workshop\/projects\/p1">/);
+    // 조용한 것은 이름만(요약·메타 없음)
+    expect(h).toMatch(/<li class="ws-quiet__item"><a class="ws-quiet__name t-ui" href="#\/workshop\/projects\/p3">옛 일<\/a><\/li>/);
     expect(h).not.toContain("보관한 일");
-    expect(h).toContain(`href="${projectHash("p1")}"`);
-    // 내 차례 프로젝트 줄 표시
-    expect(h).toMatch(/proj-row proj-row--turn"[^>]*href="#\/workshop\/projects\/p1"/);
+    expect(h).not.toContain("⌘K");
+    expect(h).toContain(">모든 세션<");
+    expect(h).toContain(">보관함 1<");
+  });
+  it("묶음 나누기: 내 차례 → 24시간 안 움직인 것 → 조용한 것(30일 조용 포함)", () => {
+    const g = groupProjects(
+      { now: NOW, projects: [proj("a", "a", { lastAt: NOW - 2 * 86_400_000 }), proj("b", "b"), proj("c", "c", { myTurn: 2 })], quietOver30d: [proj("d", "d", { lastAt: null })] },
+      NOW,
+    );
+    expect([g.mine, g.moving, g.quiet].map((x) => x.map((p) => p.id))).toEqual([["c"], ["b"], ["a", "d"]]);
+  });
+  it("빈 작업실: 「아직 벌인 일이 없어요.」 + 예시 한 줄", () => {
+    const h = renderToStaticMarkup(<ProjectListView board={{ now: NOW, projects: [], quietOver30d: [] }} now={NOW} />);
+    expect(h).toContain("아직 벌인 일이 없어요.");
+    expect(h).toContain("저장소에서 세션을 띄우면 저절로 생겨요.");
+    expect(h).toContain("오토야, 이사 준비 프로젝트 만들어");
   });
   it("보관한 프로젝트는 ⌘K 찾기에 나온다(「보관함」)", () => {
     const items = projectItems([...board.projects, ...board.quietOver30d, ...board.archived!]);
@@ -355,15 +391,15 @@ describe("프로젝트 목록과 보관", () => {
   it("방 주소 #/workshop/projects/<id> → 프로젝트 방 칸", () => {
     expect(workshopPane(parseHash("#/workshop/projects/p4").route)).toEqual({ kind: "project", id: "p4" });
   });
-  it("보관한 방은 「되살리기」, 보관 안 한 방은 「보관」과 머리 입력칸", () => {
+  it("보관한 방은 「되살리기」, 보관 안 한 방은 「보관」 — 방에 따로 입력칸이 없다(OTTO 줄이 시키기)", () => {
     const archived = renderToStaticMarkup(
       <ProjectRoomView room={board.archived![0]!} oneLine={null} goals={[]} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />,
     );
     expect(archived).toContain(">되살리기<");
-    expect(archived).not.toContain("proj-ask");
+    expect(archived).not.toContain(">보관<");
     const live = renderToStaticMarkup(<ProjectRoomView room={board.projects[0]!} oneLine={null} goals={[]} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />);
     expect(live).toContain(">보관<");
-    expect(live).toContain('class="proj-ask"');
+    expect(live).not.toMatch(/<input|<textarea/);
   });
   it("요약이 없으면 OTTO 한 줄", () => {
     const h = renderToStaticMarkup(

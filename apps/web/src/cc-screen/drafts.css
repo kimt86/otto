@@ -3,12 +3,12 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 16px calc(24px + var(--safe-b, 0px));
+  padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
 }
 .ccd__h {
   margin: 0;
-  font-size: var(--fs-h1);
-  font-weight: 700;
+  font-size: 1.1875rem;
+  font-weight: 600;
 }
 .ccd-grid {
   list-style: none;
@@ -24,19 +24,19 @@
   gap: 4px;
   height: 100%;
   padding-bottom: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
   text-decoration: none;
   overflow: hidden;
 }
 .ccd-card:hover {
-  border-color: var(--border-strong);
+  border-color: var(--ink-3);
 }
 .ccd-card:focus-visible {
   outline: none;
-  box-shadow: var(--ring);
+  box-shadow: 0 0 0 1.5px var(--seal);
 }
 .ccd-card__cover {
   position: relative;
@@ -45,8 +45,8 @@
   justify-content: center;
   aspect-ratio: 16 / 10;
   margin-bottom: 6px;
-  background: var(--surface-2);
-  color: var(--text-3);
+  background: var(--paper-sunk);
+  color: var(--ink-3);
 }
 /* 영상 표지(11-09): 첫 장면 위 재생 표시 */
 .ccd-card__play {
@@ -59,8 +59,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--term-bg) 62%, transparent);
-  color: var(--term-text);
+  background: color-mix(in srgb, var(--stage) 62%, transparent);
+  color: var(--ink);
 }
 .ccd-card__cover img {
   width: 100%;
@@ -75,14 +75,14 @@
 }
 .ccd-card__desc {
   padding: 0 12px;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .ccd-card__meta {
   padding: 0 12px;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-size: 0.75rem;
 }
 .ccd-page {
   max-width: 1000px;
@@ -96,25 +96,25 @@
   align-items: center;
   gap: 2px;
   align-self: flex-start;
-  min-height: var(--h-ctl-sm);
-  color: var(--text-2);
-  font-size: var(--fs-sm);
+  min-height: 36px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
   text-decoration: none;
 }
 .ccd-page__desc {
   margin: 0;
-  color: var(--text-2);
+  color: var(--ink-2);
   overflow-wrap: anywhere;
 }
 .ccd-page__meta {
   margin: 0;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-size: 0.75rem;
 }
 .ccd-page__note {
   margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
 }
 .ccd-versions {
   display: flex;
@@ -122,20 +122,20 @@
   gap: 6px;
 }
 .ccd-versions__opt {
-  min-height: var(--h-ctl-sm);
+  min-height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  color: var(--text-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-round);
+  background: var(--paper);
+  color: var(--ink-2);
   font: inherit;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 .ccd-versions__opt[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  border-color: var(--seal);
+  background: var(--seal-wash);
+  color: var(--seal);
   font-weight: 600;
 }
 .ccd-files {
@@ -155,8 +155,8 @@
   display: block;
   max-width: 100%;
   max-height: 80vh;
-  border-radius: var(--r);
-  background: var(--surface-2);
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
 }
 /* 11-09: width·height 속성(원본 크기)으로 자리를 먼저 잡고 화면 폭에 맞춘다 */
 .ccd-file__video {
@@ -166,10 +166,10 @@
 .ccd-file__frame {
   width: 100%;
   height: 75vh;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  /* 시안 HTML 은 자기 배경을 안 칠할 수 있어 어두운 화면에서도 흰 바탕 */
-  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  /* 시안 HTML 은 자기 배경을 안 칠할 수 있어 어두운 화면에서도 흰 바탕(시안 자체의 색이라 토큰 밖) */
+  background: white;
 }
 .ccd-file__frame--text {
   height: 50vh;
@@ -179,15 +179,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-size: 0.75rem;
 }
 .ccd-file__name {
   overflow-wrap: anywhere;
-  color: var(--text-2);
+  color: var(--ink-2);
 }
 .ccd-file__bar a {
-  color: var(--accent-ink);
+  color: var(--seal);
   text-decoration: none;
 }
 @media (max-width: 899px) {
@@ -197,7 +197,7 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    font-size: var(--fs-3);
+    font-size: 1rem;
   }
   .ccd-grid {
     grid-template-columns: 1fr;
@@ -222,15 +222,15 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: var(--fs-h3);
-  font-weight: 700;
-  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .ccd-group__n {
-  font-size: var(--fs-xs);
+  font-size: 0.75rem;
   font-weight: 600;
-  color: var(--text-3);
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -243,8 +243,8 @@
   -webkit-overflow-scrolling: touch;
   box-sizing: border-box;
   padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-  background: var(--bg);
-  color: var(--text, inherit);
+  background: var(--paper);
+  color: var(--ink);
 }
 .ccd-view__close {
   padding: 0;
@@ -269,12 +269,12 @@
 }
 .cca-head__h {
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   font-weight: 650;
 }
 .cca-head__n {
-  color: var(--text-3);
-  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-size: 0.75rem;
   margin-right: auto;
 }
 .cca-list {
@@ -292,18 +292,18 @@
   width: 100%;
   padding: 6px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-1);
   background: none;
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .cca-row:hover {
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 .cca-row:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid 0 0 0 1.5px var(--seal);
   outline-offset: -2px;
 }
 .cca-row__cover {
@@ -313,9 +313,9 @@
   height: 42px;
   flex: none;
   overflow: hidden;
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
-  color: var(--text-3);
+  border-radius: var(--r-1);
+  background: var(--rule);
+  color: var(--ink-3);
 }
 .cca-row__cover img {
   width: 100%;
@@ -328,19 +328,19 @@
   min-width: 0;
 }
 .cca-row__title {
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cca-row__meta {
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .cca-empty {
   margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
+  font-size: 0.8125rem;
+  color: var(--ink-2);
 }
 .cca-more__head {
   display: inline-flex;
@@ -349,9 +349,9 @@
   padding: 4px 0;
   border: 0;
   background: none;
-  color: var(--text-2);
+  color: var(--ink-2);
   font: inherit;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 .cca-back {
@@ -364,7 +364,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   cursor: pointer;
   padding: 0;
 }
@@ -372,8 +372,8 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: var(--fs-sm);
-  color: var(--accent-ink);
+  font-size: 0.8125rem;
+  color: var(--seal);
   text-decoration: none;
 }
 .cca.ccd .ccd-page {

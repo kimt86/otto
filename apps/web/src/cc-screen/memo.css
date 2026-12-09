@@ -14,7 +14,7 @@
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--rule);
   flex: none;
 }
 .ccm-tabs::-webkit-scrollbar {
@@ -25,26 +25,26 @@
   align-items: center;
   gap: 5px;
   max-width: 180px;
-  min-height: var(--h-ctl-sm);
+  min-height: 36px;
   padding: 4px 10px;
   border: 0;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
   background: none;
-  color: var(--text-2);
+  color: var(--ink-2);
   font: inherit;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   white-space: nowrap;
   cursor: pointer;
   flex: none;
 }
 .ccm-tab:hover {
-  color: var(--text);
+  color: var(--ink);
 }
 .ccm-tab--on {
-  color: var(--text);
+  color: var(--ink);
   font-weight: 600;
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--seal);
 }
 .ccm-tab__name {
   overflow: hidden;
@@ -54,14 +54,14 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--amber);
+  background: var(--seal);
   flex: none;
 }
 .ccm-tab--new {
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 .ccm-tab:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid 0 0 0 1.5px var(--seal);
   outline-offset: -2px;
 }
 
@@ -75,25 +75,25 @@
 }
 .ccm-mode {
   display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-round);
   padding: 2px;
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 .ccm-mode button {
   border: 0;
   background: none;
-  color: var(--text-2);
+  color: var(--ink-2);
   font: inherit;
-  font-size: var(--fs-xs);
+  font-size: 0.75rem;
   padding: 3px 10px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-round);
   cursor: pointer;
 }
 .ccm-mode button.on {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-sm);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: none;
   font-weight: 600;
 }
 .ccm-fmt {
@@ -106,27 +106,27 @@
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-1);
   background: none;
-  color: var(--text-2);
+  color: var(--ink-2);
   font: inherit;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 .ccm-fmt__b:hover {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--paper-sunk);
+  color: var(--ink);
 }
 .ccm-fmt__b:focus-visible,
 .ccm-mode button:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid 0 0 0 1.5px var(--seal);
   outline-offset: 1px;
 }
 .ccm-fmt__b--h2 {
-  font-weight: 700;
+  font-weight: 600;
 }
 .ccm-fmt__b--bold {
-  font-weight: 800;
+  font-weight: 600;
 }
 .ccm-fmt__b--italic {
   font-style: italic;
@@ -134,17 +134,17 @@
 }
 .ccm-state {
   margin-left: auto;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
   white-space: nowrap;
 }
 .ccm-state--dirty,
 .ccm-state--saving {
-  color: var(--amber);
+  color: var(--seal);
 }
 .ccm-state--conflict,
 .ccm-state--error {
-  color: var(--red);
+  color: var(--seal);
   font-weight: 600;
 }
 .ccm-conflict__acts {
@@ -160,19 +160,19 @@
   width: 100%;
   resize: none;
   padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: var(--fs-input);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 1rem;
   line-height: 1.65;
   tab-size: 2;
 }
 .ccm-edit:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--seal);
+  box-shadow: 0 0 0 3px var(--seal-wash);
 }
 .ccm-view {
   flex: 1 1 auto;
@@ -181,7 +181,7 @@
   padding: 4px 4px 12px;
 }
 .ccm-view__empty {
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 
 .ccm-foot {
@@ -193,21 +193,21 @@
 }
 .ccm-foot__meta {
   margin-right: auto;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .ccm-foot__over {
-  color: var(--red);
+  color: var(--seal);
 }
 .ccm-preview {
   max-height: 40vh;
   overflow: auto;
   margin: 8px 0;
   padding: 10px 12px;
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -216,6 +216,6 @@
 }
 .ccm-hint {
   margin: 0 0 8px;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
