@@ -350,8 +350,20 @@ describe("세션 머리 위 여백(J3-3)", () => {
   it("폰 머리는 safe-area + 16px 에서 시작한다 — 다른 깊은 화면의 「← 뒤로」 글과 같은 높이", () => {
     expect(ruleBody(".ccs-head")).toMatch(/padding:\s*calc\(env\(safe-area-inset-top\) \+ var\(--s-4\)\)/);
   });
-  it("넓은 화면 머리는 지금 배치(위 16px)를 그대로 둔다", () => {
-    expect(ruleBody(".ccs-head--one")).toMatch(/padding:\s*var\(--s-4\) var\(--s-5\) var\(--s-3\) var\(--s-6\)/);
+  it("넓은 화면 머리는 다른 지면 리듬(J5-4): 위 48 에 label 눈썹 글, 12 아래 명조 display 표제", () => {
+    expect(ruleBody(".ccs-head--one")).toMatch(/padding:\s*var\(--s-7\) var\(--s-5\) var\(--s-4\) var\(--s-6\)/);
+    const proj = ruleBody(".ccs-head--one .ccs-head__proj");
+    expect(proj).toMatch(/font-size:\s*0\.6875rem/);
+    expect(proj).toMatch(/letter-spacing:\s*0\.08em/);
+    const name = ruleBody(".ccs-head--one .ccs-head__name");
+    expect(name).toMatch(/margin-top:\s*var\(--s-3\)/);
+    expect(name).toMatch(/font-size:\s*2\.125rem/);
+    expect(name).toMatch(/line-height:\s*2\.625rem/);
+    // ≥1100px display 44/54 — 작업실·계획 표제와 같은 줄 높이
+    expect(name).toMatch(/font-size:\s*2\.75rem/);
+    expect(name).toMatch(/line-height:\s*3\.375rem/);
+    // 눈썹 줄과 표제 사이에 줄 간격(gap)이 끼지 않는다
+    expect(ruleBody(".ccs-head--one .ccs-head__title")).toMatch(/gap:\s*0 var\(--s-3\)/);
   });
   it("머리 괘선 아래 종이색 페이드가 대화 첫 줄을 덮고, 누름은 통과한다", () => {
     const fade = ruleBody(".ccs-head::after");

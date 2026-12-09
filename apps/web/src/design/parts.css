@@ -693,6 +693,7 @@ button.d-row__line:active {
   height: 100%;
   background: var(--seal);
 }
+/* typing 은 줄에 글자가 하나라도 있을 때만 켠다(desk.tsx dotState) — 빈 줄 초점에선 입력 커서와 겹쳐 커서가 둘로 보인다(J5-4) */
 .d-otto[data-state="typing"] .d-otto__line i {
   animation: d-blink 1s steps(1) infinite;
 }

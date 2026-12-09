@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseHash, TABS, type Route } from "../nav.ts";
 import { lensList, mergeEntries, type LensDef } from "../records/lens-types.ts";
 import { ContentsColumn } from "./contents-column.tsx";
-import { deskState, IntentChips, placeholderOf, Desk } from "./desk.tsx";
+import { deskState, dotState, IntentChips, placeholderOf, Desk } from "./desk.tsx";
 import { Frame, layoutOf, navKey, nextFold, REVEAL_EVENT, revealAfterNav, revealSelector, watchNav } from "./frame.tsx";
 import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
@@ -291,6 +291,18 @@ describe("데스크(§4.2)", () => {
     expect(deskState({ ...base, receipt: { key: 1, what: "x" } })).toBe("receipt");
     expect(deskState({ ...base, focused: true, receipt: { key: 1, what: "x" } })).toBe("writing");
     expect(deskState({ ...base, listening: true, focused: true })).toBe("listening");
+  });
+  it("OTTO 점의 쓰는 중 세로선은 글자가 있을 때만(빈 줄 초점이면 커서가 둘로 보이지 않게)", () => {
+    expect(dotState("writing", false, null, "")).toBe("idle");
+    expect(dotState("writing", false, null, "점")).toBe("typing");
+    expect(dotState("idle", false, null, "")).toBe("idle");
+    const lineOf = (h: string) => (h.match(/class="d-otto[^"]*" data-state="(\w+)"/)?.[1] ?? "") + (h.includes("d-otto__line") ? "+line" : "");
+    // 빈 채 초점 → 세로선 없음
+    expect(lineOf(renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "" })} tab="today" onOpen={() => {}} />))).toBe("idle");
+    // 한 글자 입력 → 세로선
+    expect(lineOf(renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "점" })} tab="today" onOpen={() => {}} />))).toBe("typing+line");
+    // 보낸 뒤(글이 비고 초점은 남음, 영수증) → 사라짐
+    expect(lineOf(renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "", receipt: { key: 1, what: "넣었어요" } })} tab="today" onOpen={() => {}} />))).toBe("idle");
   });
   it("자리표시는 자리마다 한 줄", () => {
     expect(TABS.map((t) => placeholderOf(t.tab, null))).toEqual(["OTTO 에게", "목표를 이야기하기", "한 줄 적기", "#프로젝트 에 시키기", "들은 것을 묻기"]);
