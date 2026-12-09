@@ -1,6 +1,7 @@
 // 자리 줄 — docs/design.md §4.2. 데스크 아래 40px, 낱말 다섯을 고르게.
 // 켜진 자리 ink 600 + 낱말 아래 인주 점 4px. 꺼진 자리 ink-3 500. 알림은 낱말 오른쪽 위 인주 점
 // (작업실 = 내 차례 수를 caption 숫자로, 들은 것 = 듣는 중이면 숨쉼). 아이콘 없음.
+// 켜진 자리에는 알림 점을 그리지 않는다 — 낱말 아래 켜짐 점과 겹쳐 뜻이 안 읽혀서(J1-5). 숫자 알림과 낭독(aria-label)은 남긴다.
 // 켜진 자리를 다시 누르면 맨 위로(작업실은 O-19 대로 목록 — nav.ts tabLinkHash). 좌우로 밀면 옆 자리(낱말을 누르는 것과 같은 일).
 import { useRef, type PointerEvent } from "react";
 import type { SpaceBadges } from "../badges.ts";
@@ -93,7 +94,7 @@ export function PlaceRow({
                 <span className="shell-place__count" aria-hidden="true">
                   {a.n}
                 </span>
-              ) : a ? (
+              ) : a && !on ? (
                 <span className={`shell-place__alert${a.kind === "breathe" ? " shell-place__alert--breathe" : ""}`} aria-hidden="true" />
               ) : null}
             </span>

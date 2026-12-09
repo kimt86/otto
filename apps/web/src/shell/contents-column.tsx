@@ -66,9 +66,10 @@ export function ContentsColumn({
                 <span className="shell-toc__no" aria-hidden="true">
                   {String(i + 1).padStart(2, "0")}
                 </span>
+                {/* 켜진 자리에는 알림 점을 그리지 않는다 — 앞의 켜짐 점과 겹쳐서(J1-5, 자리 줄과 같은 규칙) */}
                 <span className="shell-toc__name">
                   {t.label}
-                  {a?.kind === "count" ? <span className="shell-toc__count">{a.n}</span> : a ? <span className={`shell-toc__alert${a.kind === "breathe" ? " shell-toc__alert--breathe" : ""}`} aria-label={a.label} role="img" /> : null}
+                  {a?.kind === "count" ? <span className="shell-toc__count">{a.n}</span> : a && !on ? <span className={`shell-toc__alert${a.kind === "breathe" ? " shell-toc__alert--breathe" : ""}`} aria-label={a.label} role="img" /> : a ? <span className="d-sr">{` — ${a.label}`}</span> : null}
                 </span>
                 {lines[t.tab] && <span className="shell-toc__sum">{lines[t.tab]}</span>}
               </a>
