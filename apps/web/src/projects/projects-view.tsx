@@ -7,7 +7,7 @@
 // 자료 읽기는 ProjectRoom(훅), 그리기는 ProjectRoomView·ProjectListView(시험이 그대로 그림).
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { CcHost } from "../api.ts";
-import { openDispatch } from "../ask-bar.tsx";
+import { openDispatch } from "../shell/line-events.ts";
 import { WORKSHOP_LIST_HASH } from "../nav.ts";
 import { Button } from "../ui/button.tsx";
 import { Sheet } from "../ui/sheet.tsx";

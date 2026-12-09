@@ -1,5 +1,5 @@
-/* 넓은 화면 탭 안 왼쪽 목록(side-nav.tsx — 모모 side-nav.css 그대로 옮김, docs/migration.md U17): 작업실 · 기록.
-   토큰은 styles.css :root. 폭은 --sidenav-w(nav-resizer.tsx), 자리는 frame.css. 목록 안 줄 모양(.snav__grp·.snav__li 등)은 뒤 단위(U41·U37a)가 쓴다. */
+/* 임시(D1-F2): 옛 왼쪽 목록 칸(side-nav.css)의 줄 모양만 남긴 것 — 작업실 세션 목록·맡긴 일 목록이 아직 쓴다.
+   옆 목록 칸 자체는 없앴다(docs/design.md §4.3). 작업실 화면 단위가 새 모양으로 바꾸고 이 파일을 지운다. */
 :root {
   /* 12-01 시안 2: 세션 줄 아래 한 줄 · 다음 할 일 글이 덜 잘리게 272 → 300 */
   --sidenav-w: 300px;
@@ -9,8 +9,6 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border);
-  background: var(--surface);
 }
 /* 목록 하나가 칸을 다 쓰고 그 안에서 스크롤 */
 .snav__scroll {

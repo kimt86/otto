@@ -11,7 +11,7 @@ import { MD_PLUGINS } from "./markdown-links.ts";
 import type { Approval, CcSession, Message, MessageArtifact, MessageTool, OttoAttachment } from "./api.ts";
 import { ApprovalCard } from "./approvals.tsx";
 import { MdBubbles, MeBubble, ReplyRow, ToolChip, toolChipLabel, toolChipNames } from "./chat-parts.tsx";
-import { OttoMark } from "./rail.tsx";
+import { OttoDot } from "./design/otto-dot.tsx";
 import { CodeBlock } from "./code-block.tsx";
 import { useDraft } from "./drafts.ts";
 import { loadAttach, planOttoAttach, sentAttachments, type AttachItem } from "./otto-attach.ts";
@@ -240,7 +240,7 @@ export function SentLine({ m, session }: { m: Message; session: CcSession | null
 /** OTTO 얼굴(대화에서 답 한 차례에 한 번) */
 const OTTO_FACE = (
   <span className="ccs-avatar ccs-avatar--momo" title="OTTO" aria-label="OTTO" role="img">
-    <OttoMark size={18} />
+    <OttoDot size={10} label="" />
   </span>
 );
 

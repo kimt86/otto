@@ -8,9 +8,18 @@ import { talkDayHash, talkHash } from "./nav.ts";
 import { talkLine, talkWhen } from "./talk-lines.ts";
 import { dueText, kindText, SHOWN_LABEL } from "./hints.ts";
 import { byDay, countsText, dayLabel, DEFAULT_RANGE, dueShort, insightsNote, RANGES, rangeDates, refTime, WHO, type RangeKey } from "./insights.ts";
-import { BackButton } from "./tabbar.tsx";
+import { Icon as DIcon } from "./design/icon.tsx";
 import { Icon } from "./ui/icon.tsx";
 import { Skeleton } from "./ui/notice.tsx";
+
+/** 머리 왼쪽 뒤로(옛 tabbar BackButton 을 새 아이콘으로) */
+function BackButton({ onBack }: { onBack: () => void }) {
+  return (
+    <button type="button" className="btn btn--quiet topbar__back" onClick={onBack} aria-label="뒤로">
+      <DIcon name="back" size={20} />
+    </button>
+  );
+}
 import { Spinner } from "./design/legacy/legacy-ui.tsx";
 
 /** 목록 거르기는 앱을 쓰는 동안 기억한다(상세에 갔다 와도 그대로) */

@@ -1,0 +1,1035 @@
+/* 앱 뼈대 — docs/design.md §4. 클래스 접두 shell-.
+   상자 금지: 데스크·시트·여백 단 면만 --paper-raised. 구분은 여백과 1px 괘선. 색·글꼴·지속 시간은 토큰 변수만. */
+
+/* 문서는 움직이지 않고 본문 단이 스크롤한다(데스크·목차 단·여백 단은 제자리) */
+html:has(.shell),
+body:has(.shell) {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.shell {
+  /* 떠 있는 데스크 높이(지면 아래 여백) — .d-page 가 쓴다 */
+  --desk-h: 116px;
+  --contents-w: 232px;
+  --margin-w: 360px;
+  position: relative;
+  height: var(--app-h, 100dvh);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--paper);
+  overflow: hidden;
+  overflow: clip;
+}
+.shell:not([data-desk]) {
+  --desk-h: 0px;
+}
+
+/* ── 본문 단 ─────────────────────────────────────── */
+.shell-main {
+  position: relative;
+  grid-row: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+  view-transition-name: shell-main;
+}
+.shell-screen {
+  min-height: 100%;
+}
+/* 아직 새로 짜지 않은 화면 자리(옛 tabscreen)도 데스크에 가리지 않게 */
+.shell[data-desk] .tabscreen {
+  padding-bottom: calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-5));
+}
+
+/* 폰 오른쪽 위 상태 점(지면과 함께 올라간다) */
+.shell-main__status {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + var(--s-2));
+  right: var(--s-2);
+  z-index: 4;
+}
+
+/* 상태 점: 8px. 이어짐 ink-3 · 끊김 인주 빈 고리 · 다시 붙는 중 숨쉼 · 확인할 것 있으면 인주 */
+.shell-status {
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background: none;
+  cursor: pointer;
+}
+.shell-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  background: var(--ink-3);
+  transition: transform var(--m-quick);
+}
+.shell-status:active .shell-status__dot {
+  transform: scale(1.4);
+}
+.shell-status[data-conn="connecting"] .shell-status__dot {
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.shell-status[data-conn="reconnecting"] .shell-status__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--seal);
+}
+.shell-status[data-alert] .shell-status__dot {
+  background: var(--seal);
+}
+
+/* 깊이 1 화면 위 한 줄 「← 기록」 */
+.shell-back {
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + var(--s-2)) var(--gutter) 0;
+}
+.shell-back__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  margin-left: calc(-1 * var(--s-1));
+  padding-right: var(--s-3);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.shell-back__link:hover {
+  color: var(--ink);
+}
+
+/* 오래 가는 상태 한 줄(새 버전·로그인 만료) */
+.shell-noticeline {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: calc(env(safe-area-inset-top) + var(--s-1)) var(--gutter) var(--s-1);
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-2);
+}
+.shell-noticeline__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.shell-noticeline .d-word {
+  margin-left: auto;
+}
+
+/* ── 데스크(§4.2) ─────────────────────────────────── */
+.shell-desk {
+  z-index: 20;
+  view-transition-name: shell-desk;
+}
+.shell-desk--float {
+  position: absolute;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: calc(var(--s-2) + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.shell-desk--float > * {
+  pointer-events: auto;
+}
+.shell-desk__card {
+  position: relative;
+  background: var(--paper-raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--lift-desk);
+  overflow: hidden;
+  transition: box-shadow var(--m-settle);
+}
+.shell-desk[data-state="writing"] .shell-desk__card,
+.shell-desk[data-state="listening"] .shell-desk__card {
+  box-shadow: var(--lift-desk), 0 0 0 1px var(--rule);
+}
+.shell-desk__above {
+  display: grid;
+  gap: var(--s-2);
+  margin-bottom: var(--s-2);
+}
+.shell-desk__above:empty {
+  display: none;
+}
+
+/* OTTO 줄 48px: 점 · 입력 · 마이크 */
+.shell-line {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-3);
+  min-height: 48px;
+  margin: 0;
+  padding: 0 var(--s-1) 0 18px;
+}
+.shell-line__dot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 48px;
+}
+.shell-line__dot .d-otto[data-state="countdown"] {
+  margin: 0 -7px;
+}
+.shell-line__input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 24px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.shell-line__input:focus-visible {
+  outline: none;
+}
+.shell-line__input::placeholder {
+  color: var(--ink-3);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  letter-spacing: -0.005em;
+  opacity: 1;
+}
+.shell-line__mic,
+.shell-line__send {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  margin-bottom: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform var(--m-quick), color var(--m-quick);
+}
+.shell-line__mic:active {
+  transform: scale(0.94);
+}
+.shell-line__mic--on {
+  color: var(--seal);
+}
+.shell-line__mic--on::before {
+  content: "";
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px var(--seal);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.shell-line__send {
+  position: relative;
+  color: var(--on-seal);
+  animation: shell-pop var(--m-settle) both;
+}
+.shell-line__send::before {
+  content: "";
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  z-index: 0;
+}
+.shell-line__send .d-icon {
+  position: relative;
+  z-index: 1;
+}
+.shell-line__send:active {
+  transform: scale(0.94);
+}
+.shell-line__send:disabled {
+  cursor: default;
+}
+@keyframes shell-pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* 자리 줄·뜻 칩 줄 40px(1px 괘선 아래). 스크롤로 접힌다 */
+.shell-desk__under {
+  height: 44px;
+  border-top: 1px solid var(--rule);
+  overflow: hidden;
+  transition: height var(--m-settle), opacity var(--m-settle), border-color var(--m-settle);
+}
+.shell-desk[data-folded] .shell-desk__under {
+  height: 0;
+  opacity: 0;
+  border-top-color: transparent;
+}
+
+.shell-places {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 44px;
+  touch-action: pan-y;
+}
+.shell-place {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding-bottom: 6px;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color var(--m-quick);
+}
+.shell-place:active .shell-place__word {
+  transform: scale(0.96);
+}
+.shell-place__word {
+  position: relative;
+  display: inline-block;
+  transition: transform var(--m-quick);
+}
+.shell-place--on {
+  color: var(--ink);
+  font-weight: 600;
+}
+.shell-place--on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 9px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  animation: shell-dot-in var(--m-land) both;
+}
+@keyframes shell-dot-in {
+  from { transform: scale(0); }
+  to { transform: none; }
+}
+.shell-place__alert {
+  position: absolute;
+  top: 1px;
+  right: -8px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.shell-place__alert--breathe {
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.shell-place__count {
+  position: absolute;
+  top: -5px;
+  left: 100%;
+  margin-left: 2px;
+  color: var(--seal);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 뜻 칩 줄: 적기 · 할 일 · 묻기 · 시키기 (+ # @) */
+.shell-chips {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 var(--s-2) 0 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  animation: d-fade var(--m-settle) both;
+}
+.shell-chips::-webkit-scrollbar {
+  display: none;
+}
+.shell-chips__sep {
+  padding: 0 6px;
+  color: var(--rule);
+}
+.shell-chips__gap {
+  flex: 1;
+  min-width: var(--s-3);
+}
+.shell-chip {
+  position: relative;
+  flex: none;
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--m-quick);
+}
+.shell-chip--on {
+  color: var(--ink);
+  font-weight: 600;
+}
+.shell-chip--on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.shell-chip--token {
+  width: 36px;
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+}
+
+/* 기록 자리 갈래 미리보기 */
+.shell-branches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-3) 18px 0;
+  animation: d-rise var(--m-settle) both;
+}
+.shell-branch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.shell-branch__label {
+  color: var(--ink-3);
+}
+.shell-branch__text {
+  color: var(--ink);
+}
+.shell-branch__tie {
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 10px;
+  height: 1px;
+  background: var(--rule);
+}
+
+/* 데스크 위 한 줄(시키기 셈·고르기·OTTO 한 마디) */
+.shell-notice,
+.shell-say {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  padding: 0 var(--s-2) 0 18px;
+  background: var(--paper-raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--lift-desk);
+  animation: d-rise var(--m-rise) both;
+}
+.shell-notice__what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-notice__acts,
+.shell-say__acts {
+  flex: none;
+  display: inline-flex;
+  gap: var(--s-3);
+}
+.shell-notice--choose {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding: var(--s-3) 18px var(--s-1);
+}
+.shell-notice__eyebrow {
+  margin: 0;
+}
+.shell-notice__opts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s-4);
+}
+.shell-notice__act {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.shell-notice__act--seal {
+  color: var(--seal);
+}
+.shell-notice__act--quiet {
+  color: var(--ink-3);
+}
+.shell-say {
+  align-items: flex-start;
+  padding-top: var(--s-3);
+  padding-bottom: var(--s-1);
+}
+.shell-say .d-otto {
+  margin-top: 9px;
+}
+.shell-say__text {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.shell-say__acts {
+  margin-top: -4px;
+}
+
+/* 단 안에 붙은 데스크(넓은 화면 여백 단·대화 시트 발) */
+.shell-desk--dock .shell-desk__card {
+  border-radius: var(--r-3);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.shell-desk--dock .shell-desk__card:focus-within {
+  box-shadow: 0 0 0 1px var(--ink-3);
+}
+
+/* ── 넓은 화면(§4.3) ─────────────────────────────── */
+.shell[data-layout="mid"],
+.shell[data-layout="wide"] {
+  --desk-h: 88px;
+  grid-template-columns: var(--contents-w) minmax(0, 1fr);
+}
+.shell[data-layout="wide"][data-margin] {
+  --desk-h: 0px;
+  grid-template-columns: var(--contents-w) minmax(0, 1fr) var(--margin-w);
+}
+.shell[data-layout="mid"] .shell-main,
+.shell[data-layout="wide"] .shell-main {
+  grid-column: 2;
+}
+/* 본문 단: 목차 단에서 72 띄워 시작, 읽는 폭 640 */
+.shell[data-layout="wide"] .d-page,
+.shell[data-layout="wide"] .shell-back {
+  margin-left: calc(var(--s-8) - var(--gutter));
+}
+.shell[data-session] {
+  --desk-h: 0px;
+}
+
+/* 떠 있는 데스크(중간·여백 단 접은 넓은 화면): 본문 단 가운데 아래, 자리 줄 없이 OTTO 줄만 */
+.shell[data-layout="mid"] .shell-desk--float,
+.shell[data-layout="wide"] .shell-desk--float {
+  left: calc(var(--contents-w) + var(--s-6));
+  right: var(--s-6);
+  max-width: 640px;
+  margin: 0 auto;
+  bottom: var(--s-5);
+}
+
+/* 목차 단 */
+.shell-contents {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: var(--s-6) var(--s-4) var(--s-4) var(--s-6);
+}
+.shell-contents::-webkit-scrollbar {
+  display: none;
+}
+.shell-contents__mark {
+  align-self: flex-start;
+  display: inline-flex;
+  min-height: var(--hit);
+  align-items: center;
+  margin-bottom: var(--s-6);
+  color: var(--ink);
+  text-decoration: none;
+}
+.shell-contents__places {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-toc {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-areas: "no name" ". sum";
+  align-items: baseline;
+  padding: var(--s-2) 0 var(--s-3);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.shell-toc__no {
+  grid-area: no;
+  color: var(--ink-3);
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.shell-toc__name {
+  grid-area: name;
+  position: relative;
+  justify-self: start;
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  transition: color var(--m-quick);
+}
+.shell-toc__sum {
+  grid-area: sum;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell-toc:hover .shell-toc__name {
+  color: var(--ink);
+}
+.shell-toc--on .shell-toc__name {
+  color: var(--ink);
+  font-weight: 600;
+}
+.shell-toc--on::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: calc(var(--s-2) + 12px);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  animation: shell-dot-in var(--m-land) both;
+}
+.shell-toc--on .shell-toc__sum {
+  color: var(--ink-2);
+}
+.shell-toc__alert {
+  position: absolute;
+  top: 4px;
+  right: -9px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.shell-toc__alert--breathe {
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.shell-toc__count {
+  margin-left: 6px;
+  color: var(--seal);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: super;
+}
+.shell-contents__projects {
+  margin-top: var(--s-5);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+.shell-contents__eyebrow {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.shell-contents__projects ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-proj {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-height: 32px;
+  padding: 6px 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.shell-proj:hover {
+  color: var(--ink);
+}
+.shell-proj__name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-proj--mine {
+  color: var(--ink);
+  font-weight: 500;
+}
+.shell-proj--mine::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 14px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.shell-proj__turn {
+  flex: none;
+  margin-left: auto;
+  color: var(--seal);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.shell-proj--quiet {
+  color: var(--ink-3);
+}
+.shell-proj--on {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.shell-contents__more {
+  display: inline-block;
+  margin-top: var(--s-1);
+  color: var(--ink-3);
+}
+.shell-contents__foot {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-top: auto;
+  padding-top: var(--s-5);
+  margin-left: -16px;
+}
+.shell-contents__me {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+.shell-contents__me:hover {
+  color: var(--ink);
+}
+
+/* OTTO 여백 단 */
+.shell-margin {
+  grid-column: 3;
+  grid-row: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-raised);
+  border-left: 1px solid var(--rule);
+}
+.chat-margin {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-margin > .shell-desk {
+  flex: none;
+  padding: var(--s-3) var(--s-4) var(--s-4);
+}
+.chatsheet__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 56px;
+  padding: var(--s-4) var(--s-5) 0;
+}
+.chatsheet__head--sheet {
+  min-height: 0;
+  padding: 0;
+  margin-bottom: var(--s-2);
+}
+.chatsheet__eyebrow {
+  margin: 0;
+  color: var(--ink-3);
+}
+.chatsheet__words {
+  margin: 0;
+}
+.chat-margin__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+.chat-margin__body > .chatsheet {
+  flex: 1;
+  height: auto;
+}
+/* OTTO 줄이 입력을 맡는다 — 대화 안 옛 입력창은 숨긴다(stop·첨부는 대화 단위가 OTTO 줄로 옮긴다) */
+.chat-margin .composer,
+.d-sheet .chatsheet .composer {
+  display: none;
+}
+
+/* 여백 단이 비었을 때: 오늘 OTTO 가 먼저 한 말 + 제안 */
+.shell-margin-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding: var(--s-5) var(--s-5) var(--s-5);
+}
+.shell-margin-empty__said {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--s-5);
+}
+.shell-said {
+  animation: d-rise var(--m-rise) both;
+  animation-delay: calc(var(--i, 0) * var(--m-stagger));
+}
+.shell-said__at {
+  margin: 0 0 var(--s-1);
+  color: var(--ink-3);
+}
+.shell-said__text {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  color: var(--ink);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.shell-said + .shell-said .shell-said__text {
+  color: var(--ink-2);
+}
+.shell-said__text .d-otto {
+  margin-right: 10px;
+  vertical-align: 0.1em;
+}
+.shell-said__text--quiet {
+  color: var(--ink-2);
+}
+.shell-suggest {
+  display: grid;
+  border-top: 1px solid var(--rule);
+}
+.shell-suggest__line {
+  min-height: var(--hit);
+  padding: var(--s-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--m-quick), padding var(--m-quick);
+}
+.shell-suggest__line:hover {
+  color: var(--ink);
+  padding-left: var(--s-1);
+}
+
+/* ── 「나와 OTTO」 시트 ─────────────────────────── */
+.shell-me__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+.shell-me__rows > li {
+  border-bottom: 1px solid var(--rule);
+}
+.shell-me__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+div.shell-me__row {
+  cursor: default;
+}
+.shell-me__value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+.shell-me__value--ink {
+  color: var(--ink);
+}
+.shell-me__value--seal,
+.shell-me__row--seal .shell-me__value {
+  color: var(--seal);
+}
+.shell-me__detail {
+  padding: 0 0 var(--s-4);
+  animation: d-rise var(--m-settle) both;
+}
+.shell-me__use {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 48px;
+  grid-template-areas: "l t p" ". r r";
+  align-items: center;
+  gap: 2px var(--s-3);
+  margin: 0 0 var(--s-3);
+}
+.shell-me__use .t-label {
+  grid-area: l;
+}
+.shell-me__track {
+  grid-area: t;
+  position: relative;
+  height: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.shell-me__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--rule-strong);
+  transform-origin: left;
+}
+.shell-me__pct {
+  grid-area: p;
+  text-align: right;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+}
+.shell-me__reset {
+  grid-area: r;
+  color: var(--ink-3);
+}
+.shell-me__time {
+  margin: 0;
+  color: var(--ink-3);
+}
+.shell-me__link {
+  color: var(--ink-2);
+  text-underline-offset: 4px;
+}
+.shell-connword {
+  margin-left: var(--s-2);
+}
+
+/* ── 자리 바꿈 전환(View Transitions) — 본문 단만 교차 페이드 + 8px ── */
+::view-transition-old(shell-main) {
+  animation: shell-vt-out var(--m-settle) both;
+}
+::view-transition-new(shell-main) {
+  animation: shell-vt-in var(--m-settle) both;
+}
+@keyframes shell-vt-out {
+  to { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes shell-vt-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-desk__under,
+  .shell-desk__card,
+  .shell-place,
+  .shell-place__word,
+  .shell-status__dot {
+    transition: none;
+  }
+  .shell-place--on::after,
+  .shell-toc--on::before,
+  .shell-line__send,
+  .shell-branches,
+  .shell-said,
+  .shell-me__detail {
+    animation: none;
+  }
+  .shell-notice,
+  .shell-say {
+    animation-name: d-fade;
+  }
+  .shell-status[data-conn="connecting"] .shell-status__dot,
+  .shell-place__alert--breathe,
+  .shell-toc__alert--breathe,
+  .shell-line__mic--on::before {
+    animation: none;
+  }
+  ::view-transition-old(shell-main),
+  ::view-transition-new(shell-main) {
+    animation-name: d-fade;
+    animation-duration: var(--m-quick-d);
+  }
+}

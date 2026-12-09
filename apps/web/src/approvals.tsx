@@ -18,7 +18,7 @@ import { Badge, Button, Icon, type IconName } from "./ui/index.ts";
 import { drafts } from "./drafts.ts";
 import "./approvals.css";
 import { Dictate } from "./dictate-button.tsx";
-import { openThreadSheet } from "./ask-bar.tsx";
+import { openThreadSheet } from "./shell/line-events.ts";
 
 function remaining(iso: string, now: number): string {
   const ms = new Date(iso).getTime() - now;

@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { Approval } from "./api.ts";
 import { ses } from "./cc-screen/test-fixtures.ts";
-import { ConnDotView } from "./conn-dot.tsx";
+import { StatusDotView } from "./shell/status-dot.tsx";
 import { approvalToast, sessionName, sessionToast, type Viewing } from "./live-toasts.ts";
 
 const nowhere: Viewing = { session: null, momoChat: false };
@@ -81,17 +81,17 @@ describe("새 승인 → 토스트", () => {
   });
 });
 
-describe("머리줄 연결 점", () => {
-  it("상태마다 클래스·이름(화면 읽기·툴팁)", () => {
-    for (const [st, label] of [
-      ["open", "실시간 연결됨"],
-      ["connecting", "연결 중…"],
-      ["reconnecting", "다시 연결 중…"],
+describe("상태 점(연결) — docs/design.md §4.1", () => {
+  it("상태마다 data-conn·이름(화면 읽기·툴팁)은 낱말: 이어짐 · 붙는 중 · 끊김", () => {
+    for (const [st, word] of [
+      ["open", "이어짐"],
+      ["connecting", "붙는 중"],
+      ["reconnecting", "끊김 · 다시 붙는 중"],
     ] as const) {
-      const h = renderToStaticMarkup(createElement(ConnDotView, { state: st }));
-      expect(h).toContain(`ui-conn--${st}`);
-      expect(h).toContain(`aria-label="${label}"`);
-      expect(h).toContain('role="status"');
+      const h = renderToStaticMarkup(createElement(StatusDotView, { state: st }));
+      expect(h).toContain(`data-conn="${st}"`);
+      expect(h).toContain(`aria-label="나와 OTTO — ${word}"`);
+      expect(h).toContain('aria-haspopup="dialog"');
     }
   });
 });

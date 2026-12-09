@@ -1,4 +1,4 @@
-/* 맡긴 일 공간(tasks-view.tsx, 2026-12-03 첫 판). 목록은 코드 목록(side-nav.css snav)을 그대로 쓰고, 여기는 가운데 화면만.
+/* 맡긴 일 공간(tasks-view.tsx, 2026-12-03 첫 판). 목록은 코드 목록(workshop-list.css snav)을 그대로 쓰고, 여기는 가운데 화면만.
    상자를 더하지 않는다 — 줄과 묶음 머리로(설계 4.2, NOTES 11-15). */
 .atks {
   grid-row: 3 / -1;

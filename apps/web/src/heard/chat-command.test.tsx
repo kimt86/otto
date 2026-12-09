@@ -2,7 +2,7 @@
 // 규칙으로 못 읽으면 대화로(routeWake null). DOM 이 없어 같은 함수(routeWake·commandActions)와 첫 그리기(CommandResultBody)로 본다.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sendAsk, type ChatSheetOpen } from "../ask-bar.tsx";
+import { sendAsk, type ChatSheetOpen } from "../shell/line-events.ts";
 import { CommandResultBody, routeWake } from "../chat-sheet.tsx";
 import { parseHash } from "../nav.ts";
 import { commandActions, commandsApi, type CommandOutcome } from "./commands.tsx";

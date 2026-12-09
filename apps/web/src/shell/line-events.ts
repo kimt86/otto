@@ -1,0 +1,93 @@
+// OTTO 줄과 대화·시키기 사이의 약속(window 이벤트) — docs/design.md §4.2·§5.6.
+// 옛 ask-bar.tsx 의 이벤트 부분을 그대로 옮겼다(입력칸 모양은 버리고 desk.tsx 가 새로 그린다).
+//   - 대화 열기: CHAT_SHEET_EVENT {text?, threadId?, context} — chat-sheet.tsx ChatSheetHost 가 받는다(폰은 시트, 넓은 화면은 OTTO 여백 단).
+//   - 시키기 열기: DISPATCH_EVENT {dispatch, text, context, projectId?, name?} — projects/dispatch-sheet.tsx DispatchHost 가 받는다(프로젝트 방 머리 등).
+//   - OTTO 줄 채우기: LINE_FILL_EVENT {text} — 예시 줄·SlotLine 을 누르면 OTTO 줄에 글이 채워진다.
+import { isDispatchText } from "../projects/dispatch-model.ts";
+import { chatThreadOfHash, parseHash, screenOf, tabOf, type Route, type Tab } from "../nav.ts";
+
+/** 대화 열림 이벤트 이름(CustomEvent<ChatSheetOpen>) */
+export const CHAT_SHEET_EVENT = "otto:chat-sheet";
+/** 시키기 화면 열림 이벤트 이름(CustomEvent<DispatchOpen>) */
+export const DISPATCH_EVENT = "otto:dispatch";
+/** OTTO 줄 채우기 이벤트 이름(CustomEvent<{ text: string }>) */
+export const LINE_FILL_EVENT = "otto:line-fill";
+
+/** 대화 맥락: 지금 보는 자리와 화면 id(nav.ts screenOf) — core 비서는 <view> 로 받는다(NOTES U04) */
+export type AskContext = { tab: Tab; screen: string };
+
+/**
+ * 대화를 여는 까닭: OTTO 줄에서 보낸 글(text) 또는 찾기에서 고른 지난 대화(threadId).
+ * routed: OTTO 줄이 이미 말 명령 규칙(POST /api/commands)을 거쳤다 — 대화 쪽이 다시 묻지 않는다.
+ */
+export type ChatSheetOpen = { text?: string; threadId?: string; context: AskContext; routed?: boolean };
+
+/** 시키기 화면을 여는 까닭: 「#이름 …」 글 그대로. 프로젝트 방 머리 입력은 projectId·name 을 주고 text 는 시킬 글만 */
+export type DispatchOpen = { dispatch: true; text: string; context: AskContext; projectId?: string; name?: string };
+
+/** 지금 화면 → 대화 맥락 */
+export const askContext = (r: Route): AskContext => ({ tab: tabOf(r), screen: screenOf(r) });
+
+const defaultTarget = (): EventTarget | null => (typeof window === "undefined" ? null : window);
+
+/** 대화 열림 이벤트를 낸다(받는 쪽이 없어도 그대로). 낸 내용을 돌려준다 */
+export function openChatSheet(detail: ChatSheetOpen, target: EventTarget | null = defaultTarget()): ChatSheetOpen {
+  target?.dispatchEvent(new CustomEvent<ChatSheetOpen>(CHAT_SHEET_EVENT, { detail }));
+  return detail;
+}
+
+/** 대화 열림 이벤트를 듣는다(끄는 함수를 돌려준다) */
+export function onChatSheet(fn: (d: ChatSheetOpen) => void, target: EventTarget | null = defaultTarget()): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<ChatSheetOpen>).detail);
+  target?.addEventListener(CHAT_SHEET_EVENT, h);
+  return () => target?.removeEventListener(CHAT_SHEET_EVENT, h);
+}
+
+/** 알림 주소(#/today?thread=<id>)면 그 대화를 연다. 연 대화 id(아니면 null) */
+export function openChatThreadFromHash(hash: string, context: AskContext, target: EventTarget | null = defaultTarget()): string | null {
+  const threadId = chatThreadOfHash(hash);
+  if (!threadId) return null;
+  openChatSheet({ threadId, context }, target);
+  return threadId;
+}
+
+/** 지난 대화 하나를 연다(승인 카드 「이 요청이 나온 대화 보기」 등) — 맥락은 지금 주소의 화면 */
+export function openThreadSheet(threadId: string, hash: string = typeof location === "undefined" ? "" : location.hash, target: EventTarget | null = defaultTarget()): ChatSheetOpen {
+  return openChatSheet({ threadId, context: askContext(parseHash(hash).route) }, target);
+}
+
+/** 시키기 화면 열림 이벤트를 낸다 */
+export function openDispatch(detail: DispatchOpen, target: EventTarget | null = defaultTarget()): DispatchOpen {
+  target?.dispatchEvent(new CustomEvent<DispatchOpen>(DISPATCH_EVENT, { detail }));
+  return detail;
+}
+
+/** 시키기 화면 열림 이벤트를 듣는다(끄는 함수를 돌려준다) */
+export function onDispatch(fn: (d: DispatchOpen) => void, target: EventTarget | null = defaultTarget()): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<DispatchOpen>).detail);
+  target?.addEventListener(DISPATCH_EVENT, h);
+  return () => target?.removeEventListener(DISPATCH_EVENT, h);
+}
+
+/**
+ * 글 하나를 바로 대화·시키기로 넘긴다(말 명령 규칙 없이 — 들은 것 「이걸로 대화」 등 화면 안 단추가 쓴다).
+ * 빈 글이면 null. 「#이름 …」 이면 시키기, 아니면 대화. OTTO 줄의 네 갈래는 route-line.ts routeLine.
+ */
+export function sendAsk(text: string, route: Route, target: EventTarget | null = defaultTarget()): ChatSheetOpen | DispatchOpen | null {
+  const t = text.trim();
+  if (!t) return null;
+  if (isDispatchText(t)) return openDispatch({ dispatch: true, text: t, context: askContext(route) }, target);
+  return openChatSheet({ text: t, context: askContext(route) }, target);
+}
+
+/** OTTO 줄에 글을 채운다(예시 줄·빈 자리 줄). 줄이 받아 초점을 준다 */
+export function fillLine(text: string, target: EventTarget | null = defaultTarget()): void {
+  target?.dispatchEvent(new CustomEvent<{ text: string }>(LINE_FILL_EVENT, { detail: { text } }));
+}
+
+/** OTTO 줄 채우기 이벤트를 듣는다 */
+export function onLineFill(fn: (text: string) => void, target: EventTarget | null = defaultTarget()): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<{ text: string }>).detail.text);
+  target?.addEventListener(LINE_FILL_EVENT, h);
+  return () => target?.removeEventListener(LINE_FILL_EVENT, h);
+}

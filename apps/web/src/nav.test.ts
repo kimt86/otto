@@ -1,7 +1,7 @@
 // OTTO 탭·주소(nav.ts) — docs/migration.md U17 받아들임: 탭 순서·경로, 모르는 주소는 오늘, 작업실 탭 규칙(마지막 화면 · 다시 누르면 목록).
 // 모모 nav.test 의 공간·예전 주소 시험은 OTTO 틀로 바꿈(옛 모모 꼴 알림 주소 옮겨 적기만 남김).
 import { describe, expect, it } from "vitest";
-import { openChatThreadFromHash } from "./ask-bar.tsx";
+import { openChatThreadFromHash } from "./shell/line-events.ts";
 import {
   chatThreadHash,
   chatThreadOfHash,

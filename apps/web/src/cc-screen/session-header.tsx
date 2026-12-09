@@ -6,7 +6,7 @@
 // 폰: 상태는 메타 줄 앞 점으로(배지 대신), 모델 묶음은 테두리 없는 44px 단추들, 중단은 아이콘만(44px).
 // opencode 모드에선 「중단」을 숨긴다(멈추기는 opencode 띠에).
 import type { CcSession } from "../api.ts";
-import { ConnDot } from "../conn-dot.tsx";
+import { ConnWord } from "../shell/status-dot.tsx";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import { ctxText, SessionLabel } from "../sessions.tsx";
 import { Button, Icon, SDot, StateBadge, stateLabel } from "../ui/index.ts";
@@ -133,7 +133,7 @@ export function SessionHeader({
           </h1>
           {d && !narrow && <StateBadge state={d} />}
           {/* 좁은 화면은 앱 머리줄(연결 점)이 없다 — 여기서 실시간 연결을 보인다(S3 고침 5) */}
-          {back && <ConnDot inline />}
+          {back && <ConnWord />}
         </div>
         {session && d && (
           <p className="ccs-head__meta">

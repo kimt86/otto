@@ -3,7 +3,7 @@
 // 「이걸로 대화」는 그 보고를 첫 글로 새 대화를 만들어 대화 시트에서 연다(대화 주소는 없다 — docs/frame.md).
 import { useCallback, useEffect, useState } from "react";
 import { api, type Approval, type CcSession, type Message } from "./api.ts";
-import { openChatSheet } from "./ask-bar.tsx";
+import { openChatSheet } from "./shell/line-events.ts";
 import { NewsFeed } from "./news-feed.tsx";
 import { SessionsContext } from "./sessions.tsx";
 import { continueReport } from "./threads.tsx";

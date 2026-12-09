@@ -4,8 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDeep, parentHash, parseHash, tabOf, tabPathHash } from "../nav.ts";
 import { paletteIdOf } from "../palette.ts";
-import { sideNavOf } from "../side-nav.tsx";
-import { TabScreen, sideListOf } from "../App.tsx";
+import { TabScreen } from "../App.tsx";
 import { customApps, FALLBACK_APPS, findApp, registryApps } from "./apps.ts";
 import { ColInput } from "./col-form.tsx";
 import { textBlock, type Block } from "./doc-blocks.ts";
@@ -41,8 +40,6 @@ describe("주소 #/records(기록 탭)", () => {
   it("폰: 첫 화면(앱 목록)은 깊이 0, 앱 화면은 깊이 1 — 넓은 화면 왼쪽 목록도 앱 안쪽에서만", () => {
     expect(isDeep(parseHash("#/records").route)).toBe(false);
     expect(isDeep(parseHash("#/records/memo").route)).toBe(true);
-    expect(sideNavOf(parseHash("#/records").route)).toBeNull();
-    expect(sideNavOf(parseHash("#/records/memo").route)).toBe("records");
   });
   it("⌘K 최근 자리", () => {
     expect(paletteIdOf(parseHash("#/records").route)).toMatch(/records/);
@@ -162,15 +159,13 @@ describe("#/records/:app — 그 앱 화면 자리", () => {
   it("레지스트리를 읽기 전에 앱 주소로 열면 「읽는 중」(첫 화면으로 튕기지 않게)", () => {
     expect(renderToStaticMarkup(<RecordsSpace path={["memo"]} />)).toContain("기록 앱 목록을 읽는 중");
   });
-  it("넓은 화면 왼쪽 목록: 기록 첫 화면 · 앱들(지금 앱 강조) — App sideListOf 가 기록 탭에 단다", async () => {
+  it("기록 앱 목록: 기록 첫 화면 · 앱들(지금 앱 강조) — 옛 넓은 화면 옆 목록 칸은 없앴다(docs/design.md §4.3)", async () => {
     installFakeApi();
     await loadSpace(true);
     const h = renderToStaticMarkup(<RecordsList current="memo" />);
     expect(hrefs(h)).toEqual(["#/records", ...spaceState().apps.map((a) => `#/records/${a.key}`)]);
     expect(h).toMatch(/snav__item--on" href="#\/records\/memo"/);
     expect(h).not.toContain("#/records/todo");
-    expect(renderToStaticMarkup(<>{sideListOf(parseHash("#/records/memo").route)}</>)).toBe(h);
-    expect(sideListOf(parseHash("#/heard").route)).toBeUndefined();
   });
   it("목록 줄 제목·아래 글 — 제목 칸, 날짜(~ 끝 날짜)", () => {
     const travel = REGISTRY.find((a) => a.app === "travel")!;

@@ -4,14 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { TokenSummary } from "@otto/shared/cc-tokens";
 import type { Approval, CcHost, OcState, TranscriptPage } from "./api.ts";
-import { Frame, screenTitle, type FrameProps } from "./App.tsx";
+import { screenTitle } from "./App.tsx";
+import { Frame, type FrameProps } from "./shell/frame.tsx";
 import { ses } from "./cc-screen/test-fixtures.ts";
 import { Transcript } from "./cc-screen/transcript.tsx";
 import { ocTabView } from "./cc-screen/oc-tab.tsx";
 import { sessionUsageRows } from "./cc-screen/session-usage-tab.tsx";
 import { isDeep, parseHash, sessionHash, tabOf } from "./nav.ts";
-import { SideNav, sideNavOf } from "./side-nav.tsx";
-import { workshopBare, WorkshopList, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData, type WorkshopPane } from "./workshop.tsx";
+import { workshopBare, WorkshopList, workshopPane, WorkshopScreen, type WorkshopActions, type WorkshopData, type WorkshopPane } from "./workshop.tsx";
 
 const now = Date.parse("2026-10-21T01:05:00Z");
 const host = { name: "mbp", connected: true } as CcHost;
@@ -44,31 +44,18 @@ const act: WorkshopActions = {
 const pane = (hash: string): WorkshopPane => workshopPane(parseHash(hash).route)!;
 const list = (o: { hash?: string; data?: Partial<WorkshopData>; page?: boolean } = {}) =>
   renderToStaticMarkup(
-    <SideNav tab="workshop" page={!!o.page}>
+    <nav className="snav snav--workshop" aria-label="작업실 목록">
       <WorkshopList pane={pane(o.hash ?? sessionHash("mbp", "a1"))} data={data(o.data)} now={now} page={!!o.page} act={act} />
-    </SideNav>,
+    </nav>,
   );
 const tasks = { data: null, reload: () => {} };
-const frame = (hash: string, o: Partial<FrameProps> = {}) => {
+const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) => {
   const route = parseHash(hash).route;
   const p = workshopPane(route);
-  const wide = o.wide ?? true;
+  const { wide: w, ...rest } = o;
+  const wide = w ?? true;
   return renderToStaticMarkup(
-    <Frame
-      route={route}
-      wide={wide}
-      badges={{ home: null, momo: null, ccWorking: 0, ccWaiting: 0, ccError: false, g2Off: false, nanalog: 0, settingsDot: false }}
-      keyLabel="⌘K"
-      now={now}
-      usageKey={0}
-      onSearch={() => {}}
-      onMore={() => {}}
-      onBack={() => {}}
-      onError={() => {}}
-      bare={workshopBare(p, wide)}
-      sideList={p ? workshopSideList({ pane: p, data: data(), now, act, tasks }) : undefined}
-      {...o}
-    >
+    <Frame route={route} layout={wide ? "wide" : "phone"} onBack={() => {}} bare={workshopBare(p, wide)} {...rest}>
       {p ? <WorkshopScreen pane={p} wide={wide} data={data()} now={now} refreshKey={0} tasks={tasks} onBack={() => {}} act={act} /> : undefined}
     </Frame>,
   );
@@ -84,9 +71,8 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     for (const t of ["문서", "메모", "아티팩트", "사용량", "opencode"]) expect(tabNames(side), t).toContain(t);
     // 앱 머리줄(「세션」 ‹ 뒤로)은 그리지 않는다 — 세션 머리가 맨 위
     expect(h).not.toContain('class="topbar');
-    // 왼쪽 목록은 세션 목록
-    expect(h).toContain('aria-label="작업실 목록"');
-    expect(h).toContain("snav__grp--active");
+    // 옛 옆 목록 칸은 없다(docs/design.md §4.3 — 넓은 화면 왼쪽은 목차 단)
+    expect(h).not.toContain('aria-label="작업실 목록"');
   });
   it("폰: 위 탭 줄에 대화와 함께 같은 탭, 앱 머리줄 없이 세션 머리의 ‹ 뒤로", () => {
     const h = frame("#/workshop/session/mbp/a1", { wide: false });
@@ -101,7 +87,6 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     const r = parseHash("#/workshop/session/mbp/a1").route;
     expect(tabOf(r)).toBe("workshop");
     expect(isDeep(r)).toBe(true);
-    expect(sideNavOf(r)).toBe("workshop");
     expect(pane("#/workshop/session/mbp/a1")).toEqual({ kind: "session", host: "mbp", sessionId: "a1" });
     expect(pane("#/workshop/session/mbp/a1/docs/a.md")).toEqual({ kind: "session", host: "mbp", sessionId: "a1", doc: "a.md" });
     expect(pane("#/workshop/projects")).toEqual({ kind: "projects" });
@@ -132,10 +117,12 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
 });
 
 describe("작업실 칸 화면", () => {
-  it("폰 세션 첫 자리는 세션 목록이 화면 전체", () => {
-    const html = frame("#/workshop/sessions", { wide: false });
-    expect(html).toContain('class="snav snav--workshop snav--page"');
-    expect(html).toContain("snav__grp--active");
+  it("세션 첫 자리는 세션 목록이 화면 전체(폰·넓은 화면 모두 — 옆 목록 칸이 없어서)", () => {
+    for (const wide of [true, false]) {
+      const html = frame("#/workshop/sessions", { wide });
+      expect(html).toContain('class="snav snav--workshop snav--page"');
+      expect(html).toContain("snav__grp--active");
+    }
   });
   it("작업실 첫 화면(#/workshop/projects)은 프로젝트 목록이 화면 전체(U42b — 세션 목록 아님)", () => {
     for (const wide of [true, false]) {
@@ -144,10 +131,9 @@ describe("작업실 칸 화면", () => {
       expect(html).not.toContain("snav__grp--active");
     }
   });
-  it("프로젝트 방(#/workshop/projects/<id>): 넓은 화면은 왼쪽 옆 목록에 프로젝트 목록이 늘 있고, 머리 이름은 「프로젝트」", () => {
+  it("프로젝트 방(#/workshop/projects/<id>): 옆 목록 칸 없이 방만(프로젝트 이름은 목차 단), 머리 이름은 「프로젝트」", () => {
     const h = frame("#/workshop/projects/p1");
-    expect(h).toContain('aria-label="작업실 목록"');
-    expect(h).toContain("proj-list proj-list--compact");
+    expect(h).not.toContain('aria-label="작업실 목록"');
     expect(h).not.toContain("snav__grp--active");
     expect(screenTitle(parseHash("#/workshop/projects/p1").route)).toBe("프로젝트");
     expect(isDeep(parseHash("#/workshop/projects/p1").route)).toBe(true);
