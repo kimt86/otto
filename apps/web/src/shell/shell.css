@@ -39,6 +39,9 @@ body:has(.shell) {
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
+  /* 본문 단은 제 바탕(--paper)을 칠한다 — 자리 바꿈 스냅샷이 글만 든 투명 판이 아니라 한 장의 지면이 되게.
+     투명하면 제 바탕을 칠한 줄(계획 목표 줄 등)만 네모 판으로 떠서, 판 색이 다른 뿌리 위에서 얼룩이 졌다(J5-2) */
+  background: var(--paper);
   view-transition-name: shell-main;
 }
 .shell-screen {
@@ -1215,18 +1218,58 @@ div.shell-me__row {
   margin-left: var(--s-2);
 }
 
-/* ── 자리 바꿈 전환(View Transitions) — 본문 단만 교차 페이드 + 8px ── */
+/* ── 자리 바꿈 전환(View Transitions) — 본문 단 한 장이 통째로 교차 페이드 + 8px ──
+   본문 단 스냅샷은 바탕까지 든 불투명한 한 장이다. 두 장을 plus-lighter 로 더하면 겹친 곳은 정확히 섞이고,
+   8px 어긋난 띠는 한 장만 남아 뿌리(같은 --paper)가 비쳐 메운다 — 네모 경계·번쩍임 없이 판 전체가 한 번에 바뀐다(J5-2).
+   뿌리(목차·여백 단·틀 바탕)와 데스크도 같은 시간·곡선으로 넘어간다. */
+::view-transition-group(*) {
+  animation-duration: var(--m-settle-d);
+  animation-timing-function: var(--m-settle-e);
+}
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(shell-desk),
+::view-transition-new(shell-desk) {
+  animation-duration: var(--m-settle-d);
+  animation-timing-function: var(--m-settle-e);
+}
+::view-transition-image-pair(shell-main) {
+  isolation: isolate;
+}
 ::view-transition-old(shell-main) {
   animation: shell-vt-out var(--m-settle) both;
+  mix-blend-mode: plus-lighter;
 }
 ::view-transition-new(shell-main) {
   animation: shell-vt-in var(--m-settle) both;
+  mix-blend-mode: plus-lighter;
 }
 @keyframes shell-vt-out {
   to { opacity: 0; transform: translateY(-8px); }
 }
 @keyframes shell-vt-in {
   from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes shell-vt-fade-out {
+  to { opacity: 0; }
+}
+
+/* 판 색이 넘어가는 자리 바꿈(저녁판 먹지 ↔ 다른 자리 종이 — frame.tsx placeTransition 이 <html data-vt="turn">):
+   뿌리·본문 단·데스크가 모두 --m-turn 한 곡선으로 제자리 교차 페이드한다. 8px 어긋남을 빼야 띠에 비치는 뿌리가
+   본문 단과 다른 색으로 보이지 않는다. 저녁판으로 넘어갈 때(.today--turning)와 같은 700ms 이다. */
+:root[data-vt="turn"]::view-transition-group(*),
+:root[data-vt="turn"]::view-transition-old(root),
+:root[data-vt="turn"]::view-transition-new(root),
+:root[data-vt="turn"]::view-transition-old(shell-desk),
+:root[data-vt="turn"]::view-transition-new(shell-desk) {
+  animation-duration: var(--m-turn-d);
+  animation-timing-function: var(--m-turn-e);
+}
+:root[data-vt="turn"]::view-transition-old(shell-main) {
+  animation: shell-vt-fade-out var(--m-turn) both;
+}
+:root[data-vt="turn"]::view-transition-new(shell-main) {
+  animation: d-fade var(--m-turn) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1257,10 +1300,33 @@ div.shell-me__row {
   .shell-line__mic--on::before {
     animation: none;
   }
+  /* 줄인 움직임: 이동 없이 120ms 페이드만(판 색이 넘어갈 때도 — motion.css 가 --m-turn-d 를 120ms 로 줄인다) */
+  ::view-transition-group(*),
+  :root[data-vt="turn"]::view-transition-group(*) {
+    animation: none;
+  }
+  /* 이름 붙은 규칙(shell-main 등)이 (*) 보다 셈이 높아 이름마다 다시 적는다 */
+  ::view-transition-old(*),
+  :root[data-vt="turn"]::view-transition-old(*),
+  ::view-transition-old(root),
+  :root[data-vt="turn"]::view-transition-old(root),
   ::view-transition-old(shell-main),
-  ::view-transition-new(shell-main) {
-    animation-name: d-fade;
-    animation-duration: var(--m-quick-d);
+  :root[data-vt="turn"]::view-transition-old(shell-main),
+  ::view-transition-old(shell-desk),
+  :root[data-vt="turn"]::view-transition-old(shell-desk) {
+    animation: shell-vt-fade-out var(--m-quick-d) linear both;
+    mix-blend-mode: plus-lighter;
+  }
+  ::view-transition-new(*),
+  :root[data-vt="turn"]::view-transition-new(*),
+  ::view-transition-new(root),
+  :root[data-vt="turn"]::view-transition-new(root),
+  ::view-transition-new(shell-main),
+  :root[data-vt="turn"]::view-transition-new(shell-main),
+  ::view-transition-new(shell-desk),
+  :root[data-vt="turn"]::view-transition-new(shell-desk) {
+    animation: d-fade var(--m-quick-d) linear both;
+    mix-blend-mode: plus-lighter;
   }
 }
 

@@ -7,7 +7,7 @@ import { parseHash, TABS, type Route } from "../nav.ts";
 import { lensList, mergeEntries, type LensDef } from "../records/lens-types.ts";
 import { ContentsColumn } from "./contents-column.tsx";
 import { deskState, dotState, IntentChips, placeholderOf, Desk } from "./desk.tsx";
-import { Frame, layoutOf, navKey, nextFold, REVEAL_EVENT, revealAfterNav, revealSelector, watchNav } from "./frame.tsx";
+import { Frame, layoutOf, navKey, nextFold, placeTransition, placeVtMode, REVEAL_EVENT, revealAfterNav, revealSelector, VT_ATTR, watchNav } from "./frame.tsx";
 import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
@@ -727,5 +727,84 @@ describe("기록장 렌즈 약속(records/lens-types.ts)", () => {
       { lens: lens("vault", 9, true), entries: [e("v", "2026-12-09", "23:00")] },
     ]);
     expect(out.map((x) => x.id)).toEqual(["c", "b", "a"]);
+  });
+});
+
+describe("자리 바꿈 전환(J5-2) — 본문 단 한 장이 통째로, 판 색이 넘어가면 --m-turn", () => {
+  /** 가짜 문서: .shell 바탕색을 bg 로 돌려주고, startViewTransition 은 콜백을 바로 부른다 */
+  function fakeDoc(bg: { now: string }, vt = true) {
+    const attrs = new Map<string, string>();
+    let done: () => void = () => {};
+    const finished = new Promise<void>((r) => (done = r));
+    const doc = {
+      documentElement: {
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        removeAttribute: (k: string) => attrs.delete(k),
+      },
+      querySelector: (s: string) => (s === ".shell" ? { bg } : null),
+      ...(vt ? { startViewTransition: (f: () => void) => (f(), { finished }) } : {}),
+    };
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("getComputedStyle", (el: { bg: { now: string } }) => ({ backgroundColor: el.bg.now }));
+    return { attrs, done: () => done() };
+  }
+
+  it("판 색이 바뀌면 turn, 같거나 모르면 없음(순수)", () => {
+    expect(placeVtMode("rgb(27, 25, 21)", "rgb(246, 242, 234)")).toBe("turn");
+    expect(placeVtMode("rgb(246, 242, 234)", "rgb(246, 242, 234)")).toBeNull();
+    expect(placeVtMode("", "rgb(246, 242, 234)")).toBeNull();
+  });
+
+  it("저녁판(먹지) → 계획(종이): 바뀐 뒤 색을 재서 <html data-vt=turn> 을 달고, 전환이 끝나면 뗀다", async () => {
+    const bg = { now: "rgb(27, 25, 21)" };
+    const { attrs, done } = fakeDoc(bg);
+    let changed = false;
+    placeTransition(() => {
+      changed = true;
+      bg.now = "rgb(246, 242, 234)";
+    }, "today", "plan");
+    expect(changed).toBe(true);
+    expect(attrs.get(VT_ATTR)).toBe("turn");
+    done();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attrs.has(VT_ATTR)).toBe(false);
+  });
+
+  it("같은 판 색끼리(밝은 오늘 → 계획)는 turn 이 아니다 · 같은 자리면 전환 없이 바로 바꾼다", () => {
+    const { attrs } = fakeDoc({ now: "rgb(246, 242, 234)" });
+    placeTransition(() => {}, "today", "plan");
+    expect(attrs.has(VT_ATTR)).toBe(false);
+    let n = 0;
+    placeTransition(() => n++, "plan", "plan");
+    expect(n).toBe(1);
+  });
+
+  it("View Transitions 가 없으면 바로 바꾼다", () => {
+    fakeDoc({ now: "x" }, false);
+    let n = 0;
+    placeTransition(() => n++, "today", "plan");
+    expect(n).toBe(1);
+  });
+
+  it("CSS: 본문 단이 제 바탕을 칠하고, 두 장을 plus-lighter 로 더하며, turn 은 --m-turn 제자리 페이드, 줄인 움직임은 120ms 페이드만", () => {
+    const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
+    // 스냅샷이 글만 든 투명 판이면 바탕 칠한 줄만 네모로 떴다 — 본문 단 자체가 --paper 한 장
+    expect(css).toMatch(/\.shell-main \{[^}]*background: var\(--paper\);[^}]*view-transition-name: shell-main;/);
+    expect(css).toMatch(/::view-transition-old\(shell-main\) \{[^}]*shell-vt-out var\(--m-settle\)[^}]*mix-blend-mode: plus-lighter/);
+    expect(css).toMatch(/::view-transition-new\(shell-main\) \{[^}]*shell-vt-in var\(--m-settle\)[^}]*mix-blend-mode: plus-lighter/);
+    // 판 색이 넘어갈 때: 뿌리·데스크도 같은 --m-turn, 본문 단은 어긋남 없이 페이드
+    expect(css).toMatch(/:root\[data-vt="turn"\]::view-transition-group\(\*\),[^{]*::view-transition-new\(shell-desk\) \{[^}]*animation-duration: var\(--m-turn-d\);[^}]*animation-timing-function: var\(--m-turn-e\)/);
+    expect(css).toMatch(/:root\[data-vt="turn"\]::view-transition-old\(shell-main\) \{[^}]*shell-vt-fade-out var\(--m-turn\)/);
+    expect(css).toMatch(/:root\[data-vt="turn"\]::view-transition-new\(shell-main\) \{[^}]*d-fade var\(--m-turn\)/);
+    expect(css).toMatch(/@keyframes shell-vt-fade-out \{\s*to \{ opacity: 0; \}/);
+    // 줄인 움직임: 이름 붙은 규칙까지 모두 120ms 페이드(이동 없음)
+    const reduce = css.slice(css.indexOf("/* 줄인 움직임: 이동 없이 120ms 페이드만"));
+    for (const n of ["*", "root", "shell-main", "shell-desk"]) {
+      expect(reduce).toContain(`:root[data-vt="turn"]::view-transition-old(${n})`);
+      expect(reduce).toContain(`::view-transition-new(${n})`);
+    }
+    expect(reduce).toMatch(/::view-transition-old\(shell-desk\) \{\s*animation: shell-vt-fade-out var\(--m-quick-d\) linear both;/);
+    expect(reduce).toMatch(/::view-transition-new\(shell-desk\) \{\s*animation: d-fade var\(--m-quick-d\) linear both;/);
+    expect(reduce).toMatch(/::view-transition-group\(\*\),[^{]*\{\s*animation: none;/);
   });
 });
