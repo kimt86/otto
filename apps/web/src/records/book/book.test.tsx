@@ -17,7 +17,7 @@ import bodyLens, { bodyEntry } from "../lenses/body/lens.tsx";
 import wordsLens, { wordsEntry } from "../lenses/words/lens.tsx";
 import { customLens } from "../lenses/custom/lens.tsx";
 import { LensEmpty } from "./lens-head.tsx";
-import { magSize, manWon } from "./zoom-month.tsx";
+import { magSize, manWon, quietWeeks, sortEvents, textEm } from "./zoom-month.tsx";
 import { onDeskReceipt, showDeskReceipt } from "../../shell/line-events.ts";
 import { summariesOf } from "../../shell/summaries.ts";
 import type { TodayView } from "../../today/today-api.ts";
@@ -270,6 +270,46 @@ describe("그림", () => {
     expect(h).toContain("치과 정기 검진");
     expect(h).toContain("book-month__cell--today");
     expect(text(h)).toContain("기록한 날 2일 · 3줄");
+  });
+  it("달 줌 일정(J3-4): 일정이 여럿인 날은 첫 일정 + 「+2」, 종일 일정이 먼저, 글 폭 어림값을 칸에 넘긴다", () => {
+    const evs = [
+      { date: "2026-12-09", title: "크루 저녁", time: "19:00" },
+      { date: "2026-12-09", title: "도윤 결혼식" },
+      { date: "2026-12-09", title: "치과", time: "10:00" },
+      { date: "2026-12-10", title: "영화" },
+    ];
+    const h = renderToStaticMarkup(<ZoomMonth month="2026-12" entries={[]} events={evs} lens={null} lenses={BASE_LENSES} today="2026-12-09" onPickDay={() => {}} />);
+    expect((h.match(/class="book-month__more"/g) ?? []).length).toBe(1);
+    expect(h).toContain(">+2</span>");
+    expect(h.match(/class="book-month__ev"[^>]*>([^<]*)</g)?.map((x) => x.replace(/^.*>|<$/g, ""))).toEqual(["도윤 결혼식", "영화"]);
+    expect(h).toContain(`--ev-w:${textEm("도윤 결혼식")}em`);
+    expect(h).toContain("일정 도윤 결혼식, 치과, 크루 저녁");
+    expect(sortEvents(evs.slice(0, 3)).map((x) => x.title)).toEqual(["도윤 결혼식", "치과", "크루 저녁"]);
+  });
+  it("달 줌 일정 글 폭 어림(J3-4): 한글 0.85em, 대문자 0.68em, 빈칸 0.24em", () => {
+    expect(textEm("영화")).toBe(1.7);
+    expect(textEm("OTTO 데모")).toBe(4.66);
+    expect(textEm("")).toBe(0);
+  });
+  it("달 줌 조용한 주(J3-4): 일정도 기록도 없는 주만 --quiet, 빈 칸은 셈에서 뺀다", () => {
+    const busy = new Set(["2027-01-01", "2027-01-06"]);
+    const cells = monthGrid("2027-01");
+    expect(quietWeeks(cells, (d) => busy.has(d))).toEqual([false, false, true, true, true]);
+    const h = renderToStaticMarkup(<ZoomMonth month="2027-01" entries={[E("a", "money", "2027-01-01")]} events={[{ date: "2027-01-06", title: "건강 검진" }]} lens={null} lenses={BASE_LENSES} today="2026-12-09" onPickDay={() => {}} />);
+    expect((h.match(/book-month__cell--quiet/g) ?? []).length).toBe(21);
+  });
+  it("달 줌 CSS(J3-4): zoom-month.css 로 떼어 냈고, 일정 글은 글자 단위로 끊어 한 줄만 보이며 잘린 글만 페이드한다", () => {
+    const css = readFileSync(join(import.meta.dirname, "zoom-month.css"), "utf8");
+    const book = readFileSync(join(import.meta.dirname, "book.css"), "utf8");
+    expect(book).not.toMatch(/\.book-month/);
+    const ev = css.match(/\.book-month__ev \{[^}]*\}/)?.[0] ?? "";
+    expect(ev).toMatch(/word-break: break-all/);
+    expect(ev).toMatch(/height: 0\.875rem;[\s\S]*overflow: hidden/);
+    expect(ev).not.toMatch(/white-space: nowrap/);
+    expect(ev).toMatch(/--fade: clamp\(0px, \(var\(--ev-w, 0px\) - 100%\) \* 1000/);
+    expect(css).toMatch(/@media \(max-width: 1099px\) \{\s*\.book-month__cell--quiet \{\s*min-height: 0;/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/font-weight:\s*(7|8|9)00/);
   });
   it("해 줌: 12달 줄 × 31칸 점(한 해가 한 화면), 앞날은 비운 고리", () => {
     const h = renderToStaticMarkup(<ZoomYear year="2026" entries={[E("a", "money", "2026-03-02")]} lens={null} today="2026-12-09" onPickMonth={() => {}} />);
