@@ -1,14 +1,22 @@
-// 새 Claude Code 세션 띄우기(리디자인 S2b — 설계서 §5.2 중 OTTO 에 맞는 것). 맥의 herdr 에 새 탭을 만들고 그 폴더에서 Claude Code 를 띄운다(relay: new-session.ts).
+// 새 Claude Code 세션 띄우기 — 맥의 herdr 에 새 탭을 만들고 그 폴더에서 Claude Code 를 띄운다(relay: new-session.ts).
+// 꼴은 docs/design.md §3 Sheet(아래에서 오르는 시트, full) + Field(밑줄 입력) + 낱말 고르기 + 주 단추 하나(J1-1, 2026-12-09 새로 짬).
 // 목록에는 Claude Code 가 이미 신뢰한 폴더가 보이고, 처음 여는 폴더는 경로를 직접 쓴다. 신뢰 질문이 뜨면 승인함에 카드로 온다 —
-// 사용자가 「신뢰하고 열기」를 누르면 그때 세션이 열린다(2026-10-26 신뢰카드. OTTO 는 신뢰 질문에 답하지 않음).
-// 사용자가 직접 누르는 것이라 승인 없이 바로 가고, 감사 로그에 남는다. 창은 공용 시트(PC 가운데 창 · 폰 아래 시트, Esc·뒤 막으로 닫힘).
+// 사용자가 「신뢰하고 열기」를 누르면 그때 세션이 열린다(OTTO 는 신뢰 질문에 답하지 않음). 사용자가 직접 누르는 것이라 승인 없이 바로 가고, 감사 로그에 남는다.
 import { useEffect, useMemo, useState } from "react";
 import { api, AuthError, type CcHost } from "./api.ts";
 import { shortPath } from "./sessions.tsx";
-import { Button, Callout, Sheet, Tabs, toast } from "./ui/index.ts";
+import { Button, Field, Sheet, WordLinks } from "./design/index.ts";
+import { toast } from "./ui/index.ts";
 import { Dictate } from "./dictate-button.tsx";
+import "./tasks.css";
 
 type Folder = { path: string; recent: boolean };
+
+/** 폴더 찾기 칸 → 직접 쓴 경로(/… 또는 ~/…)면 끝 / 를 뗀 경로, 아니면 null */
+export function typedPathOf(q: string): string | null {
+  const t = q.trim();
+  return /^(\/|~(\/|$))/.test(t) ? t.replace(/\/+$/, "") || "/" : null;
+}
 
 export function NewSessionSheet({
   hosts,
@@ -47,8 +55,7 @@ export function NewSessionSheet({
   }, [host, onError]);
 
   const q = filter.trim();
-  /** 경로를 직접 쓰는 중(/… 또는 ~/…) */
-  const typedPath = /^(\/|~(\/|$))/.test(q) ? q.replace(/\/+$/, "") || "/" : null;
+  const typedPath = typedPathOf(q);
   const shown = useMemo(() => {
     const all = folders ?? [];
     if (!q) return all;
@@ -66,12 +73,12 @@ export function NewSessionSheet({
       const r = await api.ccStartSession(host, target, prompt.trim() || undefined, name.trim() || undefined);
       if (r.trust) {
         // 신뢰 질문 → 승인함 카드. 세션은 사용자가 「신뢰하고 열기」를 누른 뒤에 열린다
-        toast("신뢰 질문을 카드로 보냈습니다", { tone: "warn", body: `${shortPath(target)} — 승인함에서 「신뢰하고 열기」를 누르면 세션이 열립니다`, timeout: 6000 });
+        toast("신뢰 질문을 승인함에 보냈어요", { tone: "warn", body: `${shortPath(target)} — 「신뢰하고 열기」를 누르면 세션이 열려요`, timeout: 6000 });
         onStarted(host, null, r.note);
         location.hash = "#/workshop/approvals";
         return;
       }
-      toast("세션을 띄웠습니다", { tone: "success", body: r.note ?? (r.sessionId ? shortPath(target) : `${shortPath(target)} — 목록에 곧 나타납니다`), timeout: 3500 });
+      toast("세션을 띄웠어요", { tone: "success", body: r.note ?? (r.sessionId ? shortPath(target) : `${shortPath(target)} — 목록에 곧 나타나요`), timeout: 3500 });
       onStarted(host, r.sessionId, r.note);
     } catch (e) {
       if (e instanceof AuthError) onError(e);
@@ -83,110 +90,76 @@ export function NewSessionSheet({
   return (
     <Sheet
       open
+      detent="full"
       onClose={() => !busy && onClose()}
+      eyebrow="작업실"
       title="새 세션"
-      subtitle="호스트의 herdr 에 새 탭을 열고 Claude Code 를 띄웁니다."
-      footer={
-        <>
-          <span className="ccs-new__target">{target ? shortPath(target) : "폴더를 고르세요"}</span>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            취소
-          </Button>
-          <Button variant="primary" icon="sessions" busy={busy} disabled={!target} onClick={() => void start()}>
+      foot={
+        <div className="tasks-sheet__foot">
+          <p className="t-caption tasks-sheet__target">{target ? shortPath(target) : "폴더를 골라 주세요"}</p>
+          <WordLinks items={[{ label: "그만", onClick: onClose, disabled: busy }]} />
+          <Button busy={busy} disabled={!target} onClick={() => void start()}>
             세션 띄우기
           </Button>
-        </>
+        </div>
       }
     >
-      {hosts.length > 1 && (
-        <div className="ccs-field">
-          <span className="ccs-field__label">호스트</span>
-          <Tabs mode="filter" label="호스트" items={hosts.map((h) => ({ id: h.name, label: h.name }))} value={host} onChange={setHost} />
-        </div>
-      )}
+      <div className="tasks-sheet">
+        <p className="t-body tasks-sheet__lead">맥의 herdr 에 새 탭을 열고 그 폴더에서 Claude Code 를 띄워요.</p>
+        {hosts.length > 1 && (
+          <section className="tasks-pick" aria-labelledby="newsession-host">
+            <h3 className="t-label tasks-pick__name" id="newsession-host">
+              어느 맥
+            </h3>
+            <WordLinks className="tasks-pick__words" items={hosts.map((h) => ({ label: h.name, current: host === h.name, disabled: busy, onClick: () => setHost(h.name) }))} />
+          </section>
+        )}
 
-      <div className="ccs-field">
-        <label className="ccs-field__label" htmlFor="newsession-filter">
-          폴더
-        </label>
-        <input
-          id="newsession-filter"
-          className="ccs-input"
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value);
-            setPicked(null);
-          }}
-          placeholder="찾기, 또는 경로 직접 쓰기(~/Projects/…)"
-          autoCapitalize="off"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          disabled={busy}
-        />
-        <ul className="ccs-folders" aria-label="폴더 목록">
-          {folders === null && <li className="ccs-folders__empty">폴더를 불러오는 중…</li>}
-          {typedPath && !typedIsListed && (
-            <li>
-              <button type="button" className="ccs-folder" aria-pressed={picked === null} onClick={() => setPicked(null)} disabled={busy}>
-                <span className="ccs-folder__path">{typedPath}</span>
-                <span className="ccs-folder__tag">직접 쓴 경로</span>
-              </button>
-            </li>
-          )}
-          {shown.map((f) => (
-            <li key={f.path}>
-              <button type="button" className="ccs-folder" onClick={() => setPicked(f.path)} disabled={busy} aria-pressed={target === f.path}>
-                <span className="ccs-folder__path">{shortPath(f.path)}</span>
-                {f.recent && <span className="ccs-folder__tag">최근</span>}
-              </button>
-            </li>
-          ))}
-          {folders !== null && shown.length === 0 && !typedPath && <li className="ccs-folders__empty">맞는 폴더가 없습니다.</li>}
-        </ul>
-      </div>
-      <Callout>처음 여는 폴더는 신뢰 질문이 카드로 옵니다. 목록에는 이미 신뢰한 폴더가 보이고, 처음 여는 폴더는 경로를 직접 쓰세요 — 승인함 카드에서 「신뢰하고 열기」를 누르면 세션이 열립니다(OTTO 는 대신 답하지 않습니다).</Callout>
-
-      <div className="ccs-field">
-        <label className="ccs-field__label" htmlFor="newsession-name">
-          이름 <span className="ccs-field__opt">(비워 두면 Claude Code 가 지은 제목)</span>
-        </label>
-        <input
-          id="newsession-name"
-          className="ccs-input"
-          value={name}
-          maxLength={60}
-          placeholder="예: otto-g2-plugin"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          onChange={(e) => setName(e.target.value.replace(/[\r\n]/g, "").replace(/^\/+/, ""))}
-          disabled={busy}
-        />
-      </div>
-
-      <div className="ccs-field">
-        <label className="ccs-field__label" htmlFor="newsession-prompt">
-          첫 지시 <span className="ccs-field__opt">(비워 두면 띄우기만)</span>
-        </label>
-        <Dictate>
-          <textarea
-            id="newsession-prompt"
-            className="ccs-input ccs-input--area"
-            rows={3}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="예: 테스트가 깨지는 원인을 찾아서 고쳐 줘"
-            disabled={busy}
+        <div>
+          <Field
+            label="폴더"
+            value={filter}
+            onChange={(v) => {
+              setFilter(v);
+              setPicked(null);
+            }}
+            type="search"
+            placeholder="찾기 또는 ~/Projects/…"
+            note="처음 여는 폴더는 경로를 직접 써요. 신뢰 질문이 승인함에 오고, 「신뢰하고 열기」를 누르면 열려요."
           />
-        </Dictate>
-      </div>
+          <ul className="tasks-folders" aria-label="폴더 목록" aria-busy={folders === null || undefined}>
+            {typedPath && !typedIsListed && (
+              <li>
+                <button type="button" className="tasks-folder" aria-pressed={picked === null} onClick={() => setPicked(null)} disabled={busy}>
+                  <span className="tasks-folder__path">{typedPath}</span>
+                  <span className="tasks-folder__tag t-caption">직접 쓴 경로</span>
+                </button>
+              </li>
+            )}
+            {shown.map((f) => (
+              <li key={f.path}>
+                <button type="button" className="tasks-folder" onClick={() => setPicked(f.path)} disabled={busy} aria-pressed={target === f.path}>
+                  <span className="tasks-folder__path">{shortPath(f.path)}</span>
+                  {f.recent && <span className="tasks-folder__tag t-caption">최근</span>}
+                </button>
+              </li>
+            ))}
+            {folders !== null && shown.length === 0 && !typedPath && <li className="t-caption tasks-folders__none">맞는 폴더가 없어요.</li>}
+          </ul>
+        </div>
 
-      {problem && (
-        <Callout tone="red" icon="alert">
-          {problem}
-        </Callout>
-      )}
+        <Field label="이름" value={name} onChange={(v) => setName(v.replace(/[\r\n]/g, "").replace(/^\/+/, "").slice(0, 60))} placeholder="비워 두면 Claude Code 가 지어요" />
+        <Dictate className="tasks-sheet__dict">
+          <Field label="첫 지시" value={prompt} onChange={setPrompt} multiline placeholder="비워 두면 띄우기만 해요" />
+        </Dictate>
+
+        {problem && (
+          <p className="tasks-sheet__problem" role="alert">
+            <span className="t-label t-seal">확인 필요</span>
+            <span className="t-caption">{problem}</span>
+          </p>
+        )}
+      </div>
     </Sheet>
   );
 }
