@@ -21,6 +21,7 @@ import {
   lockAxis,
   Masthead,
   nextItem,
+  railScrollTo,
   Numeral,
   OttoDot,
   Page,
@@ -339,6 +340,26 @@ describe("상자 금지(§1)", () => {
   it("움직임 줄이기에서 들어옴 움직임은 페이드만", () => {
     const motion = readFileSync(join(import.meta.dirname, "motion.css"), "utf8");
     expect(motion).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.d-enter > \* \{\s*animation-name: d-fade;/);
+  });
+});
+
+describe("J3-1 렌즈 줄 끝", () => {
+  const pad = { start: 24, end: 24 };
+  it("오른쪽 여백 밖 낱말은 끝이 여백 안쪽 선(폭 - 24)에 맞게 민다", () => {
+    // 줄 폭 346, 「영상 글」이 434~477(스크롤 0 기준) — 끝이 322 에 오려면 155.x → 156
+    expect(railScrollTo({ scrollLeft: 124, clientWidth: 346, scrollWidth: 740 }, { left: 434.6, right: 477.2 }, pad)).toBe(156);
+  });
+  it("왼쪽 여백 밖 낱말은 앞이 24 에 오게 당긴다", () => {
+    expect(railScrollTo({ scrollLeft: 200, clientWidth: 346, scrollWidth: 740 }, { left: 97.9, right: 110.9 }, pad)).toBe(73);
+  });
+  it("이미 여백 안이면 그대로(null), 끝 낱말은 끝까지 민 자리에서 멈춘다", () => {
+    expect(railScrollTo({ scrollLeft: 0, clientWidth: 346, scrollWidth: 740 }, { left: 24, right: 50 }, pad)).toBeNull();
+    expect(railScrollTo({ scrollLeft: 0, clientWidth: 346, scrollWidth: 740 }, { left: 677, right: 716 }, pad)).toBe(394);
+  });
+  it("LensRail 은 scrollIntoView 를 쓰지 않는다(scroll-snap 이 끼어들어 끝 낱말을 잘랐다)", () => {
+    const src = readFileSync(join(import.meta.dirname, "rails.tsx"), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    expect(src).not.toContain("scrollIntoView");
+    expect(src).toContain("railScrollTo(");
   });
 });
 

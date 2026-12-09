@@ -131,6 +131,27 @@
   z-index: 5;
   margin-top: calc(-1 * var(--s-3));
   background: var(--paper);
+  container-type: inline-size;
+}
+/* 렌즈 줄 끝(J3-1): 낱말이 넘치면 줄 양 끝 여백(--gutter) 안에서 종이로 걷힌다 — 글자 한가운데서 딱 잘리지 않게.
+   마스크 두 겹: 아래 1px 은 늘 그대로(괘선은 끝까지 또렷), 그 위는 좌우 여백만큼 페이드. 여백 안쪽 낱말은 언제나 온전한 먹.
+   scroll-snap(start)은 켜진 낱말을 오른쪽 여백 안으로 데려오는 스크롤을 왼쪽 맞춤 자리로 되돌려 끝 낱말을 잘랐다 — 이 줄에서는 끈다 */
+.book-lenses .d-rail {
+  scroll-snap-type: none;
+  -webkit-mask-image: linear-gradient(black, black), linear-gradient(to right, transparent, black var(--gutter), black calc(100% - var(--gutter)), transparent);
+  mask-image: linear-gradient(black, black), linear-gradient(to right, transparent, black var(--gutter), black calc(100% - var(--gutter)), transparent);
+  -webkit-mask-size: 100% 1px, 100% 100%;
+  mask-size: 100% 1px, 100% 100%;
+  -webkit-mask-position: 0 100%, 0 0;
+  mask-position: 0 100%, 0 0;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+/* 본문 폭이 넉넉하면(넓은 화면의 640 단) 낱말 틈을 16 으로 좁혀 기본 렌즈 열둘이 한 줄에 다 선다 */
+@container (min-width: 560px) {
+  .book-lenses .d-rail {
+    gap: var(--s-4);
+  }
 }
 
 /* ── 날 줌 흐름 ───────────────────────────────────── */
@@ -202,6 +223,11 @@
   background: linear-gradient(var(--paper) 14px, transparent);
 }
 .book-day__date::before {
+  display: none;
+}
+/* 방금 넣은 줄이 맨 위면(J3-1) 자락을 걷는다 — 붙지 않은 날 머리 밑의 종이 14px 이 물든 바탕 위에 네모 틈으로 남았다.
+   물이 머무는 몇 초 동안만이고(fresh 는 6초 뒤 풀림), 그사이 머리가 붙으면 아래 scroll-state 자락이 따로 덮는다 */
+.book-day__head:has(+ .book-rows > .book-row--fresh:first-child)::after {
   display: none;
 }
 @supports (container-type: scroll-state) {
