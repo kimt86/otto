@@ -68,3 +68,9 @@
 - 고침: 백업 ~/otto-cutover/momo-data-20261210-0021/voice 를 data/voice 로 복사(파일 142개, cp -Rn, DB 안 건드림 — 그래도 otto-before-voice-0212.db 백업). DATA_DIRS 에 voice. VoiceSamples 는 요청마다 파일을 읽어 core 재시작 없이 바로 보인다.
 - 모모 data 의 samples·model-eval·backups 는 OTTO 코드가 읽지 않는다(grep: "samples" 는 voice/samples 뿐, backups 는 OTTO 가 제 것을 새로 씀). 옮기지 않음.
 - 새 data/ 폴더를 읽는 코드를 넣으면 DATA_DIRS 와 cutover.md 4절도 본다(cutover-doc 시험이 4절 목록 ⊇ DATA_DIRS 를 확인).
+
+## C1-2 — 화면 첫 그림 2초: cc.sessions() 의 모델 집계가 세션 수만큼 돌았다(2026-12-10)
+- 원인(CPU 프로파일): TokenStore.lastModels(cc_tokens 14일치 GROUP BY, 운영 4만 줄에 한 번 약 30ms)가 cc.sessions()/cc.session() 부를 때마다 돈다. ProjectsService.syncAll → 세션마다 observe → joinSplit 이 cc.sessions() 를 다시 불러 세션 21개면 한 요청에 20여 번. 브리핑 myTurn 은 세션마다 cc.session() 으로 같은 집계를 다시 돌려 2분(PREVIEW_TTL_MS)마다 /api/today 가 0.35~0.5초 튀었다.
+- 고침: members/syncAll 이 세션 목록을 한 번 읽어 observe·joinSplit 에 넘긴다. CcService.models() 가 lastModels 를 3초(MODEL_CACHE_MS) 받아 둔다(앱에서 바꾼 모델은 switched 를 먼저 보니 바로 보인다). 인덱스는 안 더함(받아 두기로 충분).
+- 측정(운영 DB 사본 시험 서버, 세션 21개): /api/projects 2.4초 → 8.5~9.3ms(첫 번째 뺀 5번). /api/today 8초 간격 17번(첫 번째 뺀) 2.8~64.8ms, 2분 넘게 튐 없음. #/today 작업실 카드가 navigation 뒤 205~224ms.
+- 함정: 시험 commands.test.ts·record-calendar-command.test.ts 4개가 8ffbb86(Google 다시 부름 1·2·4·8초) 뒤로 5초 시간 초과로 실패한다 — 이 고침 전에도 같다(git stash 로 확인).

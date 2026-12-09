@@ -505,6 +505,33 @@ describe("프롬프트 전송", () => {
     expect(repo.listAudit()[0]).toMatchObject({ action: "cc.model.failed" });
   });
 
+  it("모델 집계(lastModels)는 받아 둔다(C1-2): 한 요청에서 sessions()·session() 을 여러 번 불러도 1번만", async () => {
+    const r = await relay({});
+    await r.next((m) => m.t === "welcome");
+    for (let i = 0; i < 5; i++) r.send({ t: "herdr", at: T(1), pane: { pane: `w1:p${i}`, tabId: null, sessionId: `s${i}`, status: "idle", cwd: "/p", title: `세션${i}` } });
+    await sleep();
+    let n = 0;
+    cc.setModelSource(() => {
+      n++;
+      return new Map([["mbp/s1", { model: "claude-opus-5-5", at: T(3) }]]);
+    });
+    const all = cc.sessions();
+    expect(all.length).toBe(5);
+    for (const s of all) cc.session(s.host, s.sessionId);
+    cc.sessions();
+    expect(cc.session("mbp", "s1")?.model).toBe("Opus 5.5");
+    expect(n).toBe(1);
+    // 받아 둔 시간이 지나면 다시 센다
+    const real = Date.now;
+    Date.now = () => real() + 10_000;
+    try {
+      cc.sessions();
+    } finally {
+      Date.now = real;
+    }
+    expect(n).toBe(2);
+  });
+
   it("권한 모드 바꾸기(11-10): 일하는 중에도 mode.set, 결과·감사 로그. 답 기다림·보기 전용·옛 relay 는 거절", async () => {
     const r = await relay({ caps: [CAP_MODE] });
     await r.next((m) => m.t === "welcome");

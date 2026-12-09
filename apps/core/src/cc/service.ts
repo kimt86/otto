@@ -172,6 +172,8 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** 끝난 세션을 보드에 남겨 두는 시간 */
 const ENDED_VISIBLE_MS = 24 * 3600_000;
+/** 세션마다 마지막 모델(cc_tokens 집계) 받아 두는 시간 — 새 답의 모델이 늦어도 이만큼만 늦게 보인다(C1-2) */
+const MODEL_CACHE_MS = 3_000;
 
 /** 계정 사용량(5시간·7일). 세션마다 같은 값이 오므로 가장 새 것을 둔다. */
 export type StoredLimits = UsageLimits & { at: string; host: string };
@@ -379,7 +381,7 @@ export class CcService implements RelaySink {
   // ── 조회 ─────────────────────────────
 
   sessions(now = Date.now()): (CcSession & { hostConnected: boolean; workspace: string | null; model: string | null; effort: EffortLevel | null; version: string | null })[] {
-    const last = this.lastModels?.() ?? new Map();
+    const last = this.models();
     return this.repo
       .listCcSessions(new Date(now - ENDED_VISIBLE_MS).toISOString())
       .map((s) => ({ ...s, hostConnected: this.hub.isConnected(s.host), workspace: this.workspaceOf(s.host, s.sessionId), model: this.modelOf(s.host, s.sessionId, last), effort: this.effortOf(s.host, s.sessionId), version: this.versionOf(s.host, s.sessionId) }));
@@ -388,7 +390,7 @@ export class CcService implements RelaySink {
   /** 세션 하나(끝난 지 오래된 것도 — DB 에 있는 대로). 읽기만. */
   session(host: string, sessionId: string): (CcSession & { workspace: string | null; model: string | null; effort: EffortLevel | null; version: string | null }) | undefined {
     const s = this.repo.getCcSession(host, sessionId);
-    return s && { ...s, workspace: this.workspaceOf(host, sessionId), model: this.modelOf(host, sessionId, this.lastModels?.() ?? new Map()), effort: this.effortOf(host, sessionId), version: this.versionOf(host, sessionId) };
+    return s && { ...s, workspace: this.workspaceOf(host, sessionId), model: this.modelOf(host, sessionId, this.models()), effort: this.effortOf(host, sessionId), version: this.versionOf(host, sessionId) };
   }
 
   /**
@@ -430,7 +432,22 @@ export class CcService implements RelaySink {
   private lastModels: (() => Map<string, { model: string; at: string }>) | undefined;
   setModelSource(f: NonNullable<CcService["lastModels"]>, ids?: () => string[]): void {
     this.lastModels = f;
+    this.modelCache = undefined;
     if (ids) this.modelIds = ids;
+  }
+  /**
+   * lastModels 를 MODEL_CACHE_MS 동안 받아 둔다(C1-2). 한 번이 cc_tokens 14일치 GROUP BY(운영 4만 줄에 약 30ms)라
+   * 보고판·브리핑이 세션마다 session()/sessions() 를 부르면 요청 하나에 수백 ms~2초씩 이벤트 루프를 막았다.
+   * 앱에서 바꾼 모델(switched)은 따로 먼저 보므로 받아 둔 값이 늦어도 바꾼 결과는 바로 보인다.
+   */
+  private modelCache: { at: number; map: Map<string, { model: string; at: string }> } | undefined;
+  private models(): Map<string, { model: string; at: string }> {
+    if (!this.lastModels) return new Map();
+    const t = Date.now();
+    if (this.modelCache && t - this.modelCache.at >= 0 && t - this.modelCache.at < MODEL_CACHE_MS) return this.modelCache.map;
+    const map = this.lastModels();
+    this.modelCache = { at: t, map };
+    return map;
   }
   /** 요즘 본 모델 ID 들(TokenStore.recentModelIds) — 시트 버전의 바탕 */
   private modelIds: (() => string[]) | undefined;

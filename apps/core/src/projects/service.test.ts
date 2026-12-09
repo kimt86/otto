@@ -620,3 +620,41 @@ describe("도구 글(cc_projects — 모모 formatProjects)", () => {
     expect(formatProjects([])).toContain("없음");
   });
 });
+
+describe("세션 목록은 한 번만 읽는다(C1-2)", () => {
+  // cc.sessions() 는 부를 때마다 lastModels(cc_tokens 14일치 GROUP BY)를 한 번 돈다 — 세션마다 다시 부르면 /api/projects 가 2.4초 걸렸다
+  function counted(live: ProjSession[]) {
+    const s = setup();
+    let lastModels = 0;
+    const p = new ProjectsService({
+      repo: s.repo,
+      sessions: () => {
+        lastModels++;
+        return live;
+      },
+      now: () => NOW,
+      docTimeoutMs: 50,
+    });
+    return { p, calls: () => lastModels };
+  }
+  const many = Array.from({ length: 8 }, (_, i) => sess({ sessionId: `s${i}`, cwd: `/p/app${i % 3}/sub`, repoRoot: `/p/app${i % 3}` } as Partial<ProjSession> & { sessionId: string }));
+
+  it("보고판(list) 한 번에 lastModels 1번", async () => {
+    const { p, calls } = counted(many);
+    const b = await p.list();
+    expect(b.projects.length).toBeGreaterThan(0);
+    expect(calls()).toBe(1);
+  });
+
+  it("방(room)·내 차례·syncAll 도 1번씩", async () => {
+    const { p, calls } = counted(many);
+    p.syncAll();
+    expect(calls()).toBe(1);
+    p.myTurnByProject();
+    expect(calls()).toBe(2);
+    const id = p.syncAll().values().next().value as string;
+    const before = calls();
+    await p.room(id);
+    expect(calls() - before).toBe(1);
+  });
+});

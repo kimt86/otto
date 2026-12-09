@@ -263,7 +263,7 @@ export class ProjectsService {
    * 세션 하나를 본다: 프로젝트가 없으면 만들고(워크스페이스면 kind=workspace, 아니면 저장소 폴더로 kind=repo),
    * last_active_at 을 올리고, 보관한 프로젝트에 보관 뒤 시작한 세션이 오면 되살린다. 프로젝트 id(넣지 않는 세션이면 null).
    */
-  observe(s: ProjSession): string | null {
+  observe(s: ProjSession, all?: readonly ProjSession[]): string | null {
     if (!inProjects(s)) return null;
     const ws = s.workspace?.trim() || null;
     const root = projectRoot(s.cwd);
@@ -271,7 +271,7 @@ export class ProjectsService {
     // git 맨 위 폴더(relay 가 알려 준 것 — 없으면 예전처럼 세션 폴더). 워크스페이스 세션의 얕은 폴더는 줄로 붙이지 않으니 맨 위 폴더도 안 쓴다
     const top = root && !(ws && isShallowDir(root)) ? repoTop(s) : null;
     const now = this.now();
-    const merged = top ? this.joinSplit(s.host, top, now) : [];
+    const merged = top ? this.joinSplit(s.host, top, now, all) : [];
     const rows = this.allRepos();
     const hit = this.match(s.host, root, ws, rows, top);
     let id: string;
@@ -316,11 +316,12 @@ export class ProjectsService {
    *   - 줄이 다 빠진 쪽은 딸린 줄(목표 태그·할 일·맡긴 일·대본·회의록·후보)을 받는 쪽으로 옮기고 보관(지우지 않음).
    * 한 덩이(SAVEPOINT — 이어받기처럼 바깥 트랜잭션 안에서 불려도 된다). 바뀐 프로젝트 id(받는 쪽 먼저), 바뀐 것이 없으면 빈 목록.
    */
-  private joinSplit(host: string, top: string, now: number): string[] {
+  private joinSplit(host: string, top: string, now: number, all?: readonly ProjSession[]): string[] {
     const rows = this.allRepos().filter((r) => r.host === host);
     // 맨 위 폴더 안쪽의 독립 저장소(따로 clone·submodule): 지금 보이는 세션이 그 폴더를 자기 맨 위 폴더로 알려 주면 그 아래 줄은 갈린 것이 아니다
     const inner = new Set<string>();
-    for (const o of this.d.sessions()) {
+    // all: 부른 쪽(syncAll·members)이 이미 읽은 세션 목록 — 세션마다 다시 읽으면 cc.sessions()(cc_tokens 모델 집계)가 세션 수만큼 돈다(C1-2)
+    for (const o of all ?? this.d.sessions()) {
       if (o.host !== host) continue;
       const t = repoTop(o);
       if (t && t !== top && underPath(t, top)) inner.add(t);
@@ -413,11 +414,11 @@ export class ProjectsService {
     return out;
   }
 
-  /** 지금 보이는 세션 전부를 본다(시작할 때·목록 전에). 세션 키 → 프로젝트 id */
-  syncAll(): Map<string, string> {
+  /** 지금 보이는 세션 전부를 본다(시작할 때·목록 전에). 세션 키 → 프로젝트 id. all 을 주면 세션 목록을 다시 읽지 않는다 */
+  syncAll(all: readonly ProjSession[] = this.d.sessions()): Map<string, string> {
     const out = new Map<string, string>();
-    for (const s of this.d.sessions()) {
-      const id = this.observe(s);
+    for (const s of all) {
+      const id = this.observe(s, all);
       if (id) out.set(`${s.host}/${s.sessionId}`, id);
     }
     return out;
@@ -626,9 +627,11 @@ export class ProjectsService {
 
   /** 프로젝트별 세션(지금 보이는 것 — 저절로 만들기·되살리기를 먼저 돈다) */
   private members(): Map<string, ProjSession[]> {
-    const map = this.syncAll();
+    // 세션 목록은 한 번만 읽는다(C1-2 — 세션마다 다시 읽어 /api/projects 가 2.4초 걸렸다)
+    const all = this.d.sessions();
+    const map = this.syncAll(all);
     const out = new Map<string, ProjSession[]>();
-    for (const s of this.d.sessions()) {
+    for (const s of all) {
       const id = map.get(`${s.host}/${s.sessionId}`);
       if (!id) continue;
       let l = out.get(id);
