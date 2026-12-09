@@ -11,7 +11,7 @@ import { Frame, layoutOf, nextFold } from "./frame.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
 import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
-import { lineApi, placeIntent, previewBranches, readIntent, realDeps, routeLine, undoReceipt } from "./route-line.ts";
+import { lineApi, lineReceipt, placeIntent, previewBranches, readIntent, realDeps, routeLine, undoReceipt } from "./route-line.ts";
 import { StatusDotView, MeRows } from "./status-dot.tsx";
 import { orderProjects, summariesOf } from "./summaries.ts";
 import { roomOf, withRoomToken, type LineController } from "./use-line.ts";
@@ -59,13 +59,26 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
       url === "/api/commands"
         ? { status: 200, body: { status: "unknown", notice: "" } }
         : url === "/api/records/line"
-          ? { status: 201, body: { line: { id: 41, text: "x", via: "text", receivedAt: "", status: "applied" }, made: [], notice: "돈·먹은 것에 넣었어요" } }
+          ? {
+              status: 201,
+              // 실제 /api/records/line 응답 꼴(core records/line.ts finish) — notice 는 낡은 앱 이름이라 화면이 쓰지 않는다
+              body: {
+                line: { id: 41, text: "점심 김치찌개 12,000원", via: "text", receivedAt: "", status: "applied" },
+                made: [
+                  { app: "ledger", id: 3, text: "가계부(지출 12,000원 식비 김치찌개)" },
+                  { app: "meal", id: 5, text: "식사(점심 김치찌개)" },
+                ],
+                notice: "가계부(지출 12,000원 식비 김치찌개) · 식사(점심 김치찌개)에 넣었어요",
+                records: [],
+              },
+            }
           : { status: 201, body: { todo: { id: 9, title: "우유 사기" }, created: true } },
     );
     const w = await routeLine("점심 김치찌개 12,000원", { intent: "write", route: route("#/records"), projects });
     expect(calls.map((c) => c.url)).toEqual(["/api/commands", "/api/records/line"]);
     expect(calls[1]!.body).toEqual({ text: "점심 김치찌개 12,000원", via: "text" });
     expect(w).toMatchObject({ kind: "receipt", what: "돈·먹은 것에 넣었어요", undo: { kind: "line", id: 41 } });
+    expect(JSON.stringify(w)).not.toMatch(/가계부|식사|\(/);
     const t = await routeLine("우유 사기", { intent: "todo", route: route("#/today"), projects });
     expect(calls.slice(2).map((c) => c.url)).toEqual(["/api/commands", "/api/todos"]);
     expect(t).toMatchObject({ kind: "receipt", undo: { kind: "todo", id: 9 } });
@@ -96,9 +109,25 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
   it("영수증 되돌리기: 명령·기록 줄·할 일이 각자의 되돌리기 API", async () => {
     const calls = fakeFetch((url) => ({ status: 200, body: url.includes("commands") ? { status: "undone", notice: "치과를 지웠어요" } : url.includes("records") ? { line: {}, deleted: 2, notice: "두 줄을 지웠어요" } : { ok: true } }));
     expect(await undoReceipt({ kind: "command", id: 7 })).toBe("치과를 지웠어요");
-    expect(await undoReceipt({ kind: "line", id: 41 })).toBe("두 줄을 지웠어요");
+    expect(await undoReceipt({ kind: "line", id: 41 })).toBe("되돌렸어요 · 2개 지움");
     expect(await undoReceipt({ kind: "todo", id: 9 })).toBe("할 일을 지웠어요");
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/commands/7/undo", "POST /api/records/line/41/undo", "DELETE /api/todos/9"]);
+    expect(await undoReceipt({ kind: "photo", id: 4 })).toBe("사진을 뺐어요");
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/commands/7/undo", "POST /api/records/line/41/undo", "DELETE /api/todos/9", "DELETE /api/photos/4"]);
+  });
+
+  it("명령 길이 기록 한 줄을 넣어도(실제 /api/commands 응답 꼴) 영수증은 「돈·먹은 것에 넣었어요」", async () => {
+    const notice = "가계부(지출 5,000원 식비 라면) · 식사(저녁 라면)에 넣었어요";
+    fakeFetch(() => ({ status: 200, body: { status: "done", notice, run: { id: 6, action: "records.line", notice, reversible: true, status: "done", via: "input" }, told: true } }));
+    const o = await routeLine("저녁 라면 5000원", { intent: "write", route: route("#/records"), projects });
+    expect(o).toEqual({ kind: "receipt", what: "돈·먹은 것에 넣었어요", open: "#/records", undo: { kind: "command", id: 6 } });
+  });
+
+  it("기록 영수증은 갈래(app)만 뽑아 삶의 결 이름으로 짓는다 — 낡은 앱 이름·괄호 내용 없음", () => {
+    const line = { id: 2, text: "", via: "text", receivedAt: "", status: "applied" } as never;
+    expect(lineReceipt({ ok: true, line, made: [{ app: "meal", id: 1, text: "식사(점심)" }, { app: "ledger", id: 2, text: "가계부(지출)" }], notice: "x" })).toMatchObject({ what: "돈·먹은 것에 넣었어요" });
+    expect(lineReceipt({ ok: true, line, made: [{ app: "workout", id: 1, text: "운동(달리기)" }, { app: "workout", id: 2, text: "운동" }], notice: "x" })).toMatchObject({ what: "몸에 넣었어요" });
+    expect(lineReceipt({ ok: true, line, made: [{ app: "my-plants", id: 1, text: "식물(물)" }], notice: "x" })).toMatchObject({ what: "기록에 넣었어요" });
+    expect(lineReceipt({ ok: false, line: null, notice: "어디에 넣을지 못 알아들었어요 — 기록 앱에서 직접 넣어 주세요" })).toEqual({ kind: "fail", text: "어디에 넣을지 못 알아들었어요" });
   });
 
   it("빈 글은 아무것도 부르지 않는다", async () => {
@@ -169,6 +198,7 @@ const fakeLine = (o: Partial<LineController> = {}): LineController => ({
   pickSimilar: () => {},
   closeDispatch: () => {},
   send: async () => {},
+  attach: async () => {},
   inputRef: { current: null },
   room: null,
   ...o,
@@ -227,10 +257,14 @@ describe("데스크(§4.2)", () => {
     expect(h).toContain("main 세션으로 보냅니다");
     expect(h).toContain("취소");
   });
-  it("뜻 칩 줄에 # 프로젝트 · @ 날짜", () => {
+  it("뜻 칩 줄에 # 프로젝트 · @ 날짜 · + 사진·파일(낱말이 보인다)", () => {
     const h = renderToStaticMarkup(<IntentChips line={fakeLine()} />);
     expect(h).toContain('aria-label="# 프로젝트"');
     expect(h).toContain('aria-label="@ 날짜"');
+    expect(h).toContain('aria-label="+ 사진·파일"');
+    expect(h).toMatch(/>프로젝트</);
+    expect(h).toMatch(/>날짜</);
+    expect(h).toContain('type="file"');
   });
 });
 
@@ -314,6 +348,21 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(nextFold(s, 30, 40, false).folded).toBe(false);
     expect(nextFold(s, 60, 40, true).folded).toBe(false);
   });
+  it("긴 영수증도 되돌리기는 화면 안(320·390): 데스크 위 칸이 minmax(0,1fr) 이고 글만 말줄임", () => {
+    const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
+    const above = css.match(/\.shell-desk__above \{[^}]*\}/)?.[0] ?? "";
+    expect(above).toContain("grid-template-columns: minmax(0, 1fr)");
+    const rec = css.match(/\.shell-desk__above > \.d-receipt--floating \{[^}]*\}/)?.[0] ?? "";
+    expect(rec).toContain("min-width: 0");
+    expect(rec).toContain("max-width: 100%");
+    expect(css).toMatch(/\.shell-desk__above \.d-receipt__what > \.t-ui \{[^}]*text-overflow: ellipsis/);
+    // 갈래 잇는 선은 세로 1px, 갈래 이름은 꺾이지 않는다
+    expect(css).toMatch(/\.shell-branch__tie \{[^}]*width: 1px/);
+    expect(css).toMatch(/\.shell-branch__label \{[^}]*white-space: nowrap/);
+    // 여백 단 OTTO 줄은 상자 없음(위 괘선만)
+    expect(css).toMatch(/\.shell-desk--dock \.shell-desk__card \{[^}]*border-radius: 0;[^}]*box-shadow: none;[^}]*border-top: 1px solid var\(--rule\)/);
+  });
+
   it("넓은 화면 CSS: 목차 단 232 · 여백 단 360(토큰 변수, 색 값 직접 쓰기 없음)", () => {
     const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
     expect(css).toContain("--contents-w: 232px");

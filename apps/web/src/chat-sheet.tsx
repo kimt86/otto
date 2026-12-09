@@ -18,6 +18,7 @@ import { ConvMenu, convTitle } from "./threads.tsx";
 import { Button } from "./ui/button.tsx";
 import { Sheet } from "./design/sheet.tsx";
 import { WordLinks } from "./design/words.tsx";
+import { Icon } from "./design/icon.tsx";
 import { CommandRunList, commandActions, commandsApi, isWakeText, runOfEvent, upsertRun, type CommandOutcome, type CommandRunView, type CommandsApi } from "./heard/commands.tsx";
 import { onCore } from "./heard/core-events.ts";
 
@@ -315,16 +316,22 @@ export function ChatSheetHost({
 
   useEffect(() => onOpenChange?.(view !== null), [view !== null, onOpenChange]);
   const ctx = view?.context ?? nowContext;
+  // 머리 오른쪽은 「지난 대화 · 새 대화」 둘만(design.md §5.6). 이름·지우기는 ⋯ 뒤로. 늘 열린 여백 단에는 「닫기」가 없다
   const words = (
+    <span className="chatsheet__acts">
       <WordLinks
         className="chatsheet__words"
         items={[
           ...(onHistory ? [{ label: "지난 대화", onClick: onHistory }] : []),
-          ...(view?.kind === "thread" && thread ? [{ label: "이름·지우기", onClick: () => setMenu(true) }] : []),
           { label: "새 대화", onClick: startNew, disabled: !view || view.kind === "new" || view.kind === "creating" },
-          ...(variant === "margin" && view ? [{ label: "닫기", onClick: () => setView(null) }] : []),
         ]}
       />
+      {view?.kind === "thread" && thread && (
+        <button type="button" className="chatsheet__more" aria-label="이름 바꾸기·지우기" title="이름 바꾸기·지우기" onClick={() => setMenu(true)}>
+          <Icon name="more" size={18} />
+        </button>
+      )}
+    </span>
   );
   const eyebrow = ctx ? contextEyebrow(ctx) : "OTTO";
   const body = view && (
@@ -372,13 +379,8 @@ export function ChatSheetHost({
           {foot}
         </section>
       ) : (
-        <Sheet open={view !== null} onClose={() => setView(null)} detent="peek" foot={foot} eyebrow={eyebrow}>
-          {view && (
-            <>
-              <div className="chatsheet__head chatsheet__head--sheet">{words}</div>
-              {body}
-            </>
-          )}
+        <Sheet open={view !== null} onClose={() => setView(null)} detent="peek" foot={foot} eyebrow={eyebrow} actions={view ? words : undefined}>
+          {body}
         </Sheet>
       )}
       {menu && (

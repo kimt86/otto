@@ -4,6 +4,7 @@
 //   2. 그 밖은 먼저 말 명령 규칙(POST /api/commands, via:"input"). 읽었으면 바로 실행하고 영수증에 되돌리기(POST /api/commands/:id/undo).
 //   3. 못 읽었고 뜻 칩이 「적기」면 기록 한 줄(POST /api/records/line → 되돌리기 POST /api/records/line/:id/undo).
 //      뜻 칩이 「할 일」이면 할 일 한 줄(POST /api/todos → 되돌리기 DELETE /api/todos/:id) — 추천값, docs/open-items/D1-F2.md.
+//   +. 뜻 칩 줄의 `+ 사진·파일` 은 사진을 올려 사진 갈래에 넣는다(POST /api/photos → 되돌리기 DELETE /api/photos/:id). 파일(PDF 등)은 아직 — open-items.
 //   4. 나머지는 대화(CHAT_SHEET_EVENT → chat-sheet.tsx 가 /api/threads·/api/otto 쪽으로), 지금 화면이 맥락.
 // 뜻 칩의 미리 읽기는 화면 규칙(readIntent): 물음표·물음 말끝 → 묻기, `#` → 시키기, 금액·끼니·운동 낱말 → 적기, 「~해 줘」·날짜+할 일 낱말 → 할 일.
 // 기본 칩은 자리를 따른다(placeIntent): 기록 = 적기, 작업실 프로젝트 방 = 시키기, 그 밖 = 묻기.
@@ -81,7 +82,7 @@ export function previewBranches(text: string): Branch[] {
 }
 
 /** 영수증 되돌리기 꼬리표 */
-export type Undo = { kind: "command"; id: number } | { kind: "line"; id: number } | { kind: "todo"; id: number };
+export type Undo = { kind: "command"; id: number } | { kind: "line"; id: number } | { kind: "todo"; id: number } | { kind: "photo"; id: number };
 
 /** 한 번 보낸 결과 — 데스크가 상태(receipt·countdown·answering)로 그린다 */
 export type LineOutcome =
@@ -113,6 +114,9 @@ export const lineApi = {
   undoCommand: (id: number) => commandsApi.undo(id),
   undoLine: (id: number) => recordsApi.undoLine(id),
   undoTodo: (id: number) => call<{ ok: true }>(`/api/todos/${id}`, { method: "DELETE" }),
+  /** + 사진·파일: 사진을 올려 사진 갈래에 넣는다(POST /api/photos) → 되돌리기 DELETE /api/photos/:id */
+  attachPhoto: (file: File) => recordsApi.uploadPhoto(file),
+  undoPhoto: (id: number) => call<unknown>(`/api/photos/${id}`, { method: "DELETE" }),
   dispatch: (key: string, text: string, o: { dryRun?: boolean }) => dispatchTo(key, text, o),
 };
 
@@ -141,13 +145,57 @@ export function commandReceipt(o: CommandOutcome): LineOutcome | null {
   if (o.status === "asked") return { kind: "asked", text: o.notice };
   if (o.status === "failed") return { kind: "fail", text: o.notice };
   const run = o.run;
-  return { kind: "receipt", what: o.notice, ...(run && run.status === "done" && run.reversible ? { undo: { kind: "command", id: run.id } as Undo } : {}) };
+  // 기록 한 줄을 명령 길이 넣었으면 영수증 글은 갈래 이름으로(서버 notice 의 낡은 앱 이름·괄호 내용을 쓰지 않는다)
+  const what = run?.action === "records.line" ? grainsLine(appsOfNotice(o.notice)) : o.notice;
+  return { kind: "receipt", what, ...(run?.action === "records.line" ? { open: "#/records" } : {}), ...(run && run.status === "done" && run.reversible ? { undo: { kind: "command", id: run.id } as Undo } : {}) };
 }
 
-/** 기록 한 줄 결과 → 영수증 「돈·먹은 것에 넣었어요」 */
+/** 기록 앱 key → 삶의 결 이름(docs/design.md §6 렌즈 낱말). 모르는 앱(내가 만든 것)은 「기록」 */
+const APP_GRAIN: Record<string, string> = {
+  ledger: "돈",
+  workout: "몸",
+  meal: "먹은 것",
+  diary: "글",
+  memo: "글",
+  reading: "읽은 것",
+  travel: "다닌 곳",
+  photos: "사진",
+  videos: "영상 글",
+  calendar: "일정",
+};
+/** 갈래 순서(렌즈 줄 순서) */
+const GRAIN_ORDER = ["돈", "몸", "먹은 것", "글", "읽은 것", "사진", "다닌 곳", "영상 글", "일정", "기록"];
+export const grainNameOf = (app: string): string => APP_GRAIN[app] ?? "기록";
+/** core 레지스트리의 기록 앱 이름(낡은 이름) → app key — 명령 길 notice 에서 갈래만 뽑을 때 */
+const LABEL_APP: Record<string, string> = { 가계부: "ledger", 식사: "meal", 운동: "workout", 일기: "diary", 메모: "memo", 독서: "reading", 여행: "travel", 사진: "photos", "영상 글": "videos", 캘린더: "calendar" };
+/** 「가계부(…) · 식사(…)에 넣었어요」 → ["ledger","meal"] (명령 API 결과는 made 를 주지 않아서 — open-items) */
+export function appsOfNotice(notice: string): string[] {
+  const head = notice.split("에 넣었어요")[0] ?? "";
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of head) {
+    if (ch === "(") {
+      if (depth === 0 && cur.trim()) out.push(cur.replace(/^\s*·\s*/, "").trim());
+      depth++;
+      cur = "";
+    } else if (ch === ")") depth = Math.max(0, depth - 1);
+    else if (depth === 0) cur += ch;
+  }
+  return out.map((l) => LABEL_APP[l] ?? l);
+}
+const grainsLine = (apps: string[]): string => {
+  const names = [...new Set(apps.map(grainNameOf))].sort((a, b) => GRAIN_ORDER.indexOf(a) - GRAIN_ORDER.indexOf(b));
+  return names.length ? `${names.join("·")}에 넣었어요` : "기록에 넣었어요";
+};
+
+/**
+ * 기록 한 줄 결과 → 영수증 「돈·먹은 것에 넣었어요」.
+ * 서버 notice(「가계부(지출 12,000원 …) · 식사(…)에 넣었어요」)는 쓰지 않는다 — made 의 갈래(app)만 뽑아 화면에서 짓는다.
+ */
 export function lineReceipt(r: LineSendResult): LineOutcome {
-  if (!r.ok) return { kind: "fail", text: r.notice || "어디에 넣을지 못 알아들었어요" };
-  return { kind: "receipt", what: r.notice || "기록에 넣었어요", undo: { kind: "line", id: r.line.id }, open: "#/records" };
+  if (!r.ok) return { kind: "fail", text: "어디에 넣을지 못 알아들었어요" };
+  return { kind: "receipt", what: grainsLine(r.made.map((m) => m.app)), undo: { kind: "line", id: r.line.id }, open: "#/records" };
 }
 
 /**
@@ -189,9 +237,16 @@ export async function routeLine(
 }
 
 /** 영수증 되돌리기 — 맞는 되돌리기 API 를 부른다. 결과 알림 글 */
-export async function undoReceipt(u: Undo, api: Pick<typeof lineApi, "undoCommand" | "undoLine" | "undoTodo"> = lineApi): Promise<string> {
+export async function undoReceipt(u: Undo, api: Pick<typeof lineApi, "undoCommand" | "undoLine" | "undoTodo" | "undoPhoto"> = lineApi): Promise<string> {
+  if (u.kind === "photo") {
+    await api.undoPhoto(u.id);
+    return "사진을 뺐어요";
+  }
   if (u.kind === "command") return (await api.undoCommand(u.id)).notice || "되돌렸어요";
-  if (u.kind === "line") return (await api.undoLine(u.id)).notice || "되돌렸어요";
+  if (u.kind === "line") {
+    const r = await api.undoLine(u.id);
+    return r.deleted > 0 ? `되돌렸어요 · ${r.deleted}개 지움` : "되돌렸어요";
+  }
   await api.undoTodo(u.id);
   return "할 일을 지웠어요";
 }

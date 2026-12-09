@@ -38,6 +38,7 @@ export function Sheet({
   onDetentChange,
   children,
   foot,
+  actions,
 }: {
   open: boolean;
   onClose: () => void;
@@ -48,6 +49,8 @@ export function Sheet({
   children?: ReactNode;
   /** 아래 붙는 자리(OTTO 줄 등) */
   foot?: ReactNode;
+  /** 머리 오른쪽 낱말 링크(대화: 「지난 대화 · 새 대화」). 주면 머리가 한 줄이 되고 「닫기」는 화면 읽기용으로만 남는다(아래로 끌기·바깥 누르기·Esc 로 닫음) */
+  actions?: ReactNode;
 }) {
   const [detent, setDetent] = useState<Detent>(detentProp);
   useEffect(() => setDetent(detentProp), [detentProp]);
@@ -143,16 +146,17 @@ export function Sheet({
         <button type="button" className="d-sheet__grip" onClick={() => go(next)} aria-label={next === "peek" ? "작게" : "더 크게"}>
           <span />
         </button>
-        <div className="d-sheet__head">
-          <div>
-            {eyebrow !== undefined && <p className="t-label">{eyebrow}</p>}
+        <div className={`d-sheet__head${actions !== undefined ? " d-sheet__head--line" : ""}`}>
+          <div className="d-sheet__headtext">
+            {eyebrow !== undefined && <p className="t-label d-sheet__eyebrow">{eyebrow}</p>}
             {title !== undefined && (
               <h2 className="t-title d-sheet__title" id={headId}>
                 {title}
               </h2>
             )}
           </div>
-          <button type="button" className="d-word" onClick={onClose}>
+          {actions}
+          <button type="button" className={`d-word${actions !== undefined ? " d-sheet__close--quiet" : ""}`} onClick={onClose}>
             <span className="d-word__text">닫기</span>
           </button>
         </div>

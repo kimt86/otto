@@ -41,6 +41,10 @@ body:has(.shell) {
 .shell-screen {
   min-height: 100%;
 }
+/* 폰: 오른쪽 위 상태 점 자리(44px)를 비운다 — 화면 첫 줄(머리·단추)이 점 아래로 들어가지 않게 */
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-screen > :first-child {
+  padding-right: max(var(--hit), var(--gutter, 0px));
+}
 /* 아직 새로 짜지 않은 화면 자리(옛 tabscreen)도 데스크에 가리지 않게 */
 .shell[data-desk] .tabscreen {
   padding-bottom: calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-5));
@@ -159,11 +163,29 @@ body:has(.shell) {
 }
 .shell-desk__above {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
   margin-bottom: var(--s-2);
 }
 .shell-desk__above:empty {
   display: none;
+}
+/* 영수증: 글은 말줄임, 되돌리기는 늘 오른쪽 화면 안에 */
+.shell-desk__above > .d-receipt--floating {
+  min-width: 0;
+  max-width: 100%;
+}
+.shell-desk__above .d-receipt__open,
+.shell-desk__above .d-receipt__what {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.shell-desk__above .d-receipt__what > .t-ui {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* OTTO 줄 48px: 점 · 입력 · 마이크 */
@@ -202,6 +224,11 @@ body:has(.shell) {
   line-height: 24px;
   overflow-y: auto;
   scrollbar-width: none;
+}
+/* 다섯 줄을 넘으면 안 여백 12px 는 지키고 넘친 윗줄은 살짝 페이드 */
+.shell-line__input[data-tall] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 12px);
+  mask-image: linear-gradient(to bottom, transparent 0, black 12px);
 }
 .shell-line__input:focus-visible {
   outline: none;
@@ -379,12 +406,12 @@ body:has(.shell) {
   display: none;
 }
 .shell-chips__sep {
-  padding: 0 6px;
+  padding: 0 4px;
   color: var(--rule);
 }
 .shell-chips__gap {
   flex: 1;
-  min-width: var(--s-3);
+  min-width: var(--s-2);
 }
 .shell-chip {
   position: relative;
@@ -416,18 +443,52 @@ body:has(.shell) {
   background: var(--seal);
 }
 .shell-chip--token {
-  width: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 3px;
   color: var(--ink-2);
+}
+.shell-chip--token + .shell-chip--token {
+  margin-left: 2px;
+}
+.shell-chip__sym {
   font-family: var(--font-serif);
   font-size: 1.0625rem;
+  line-height: 1;
+}
+.shell-chip__word {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.shell-chip--token:hover .shell-chip__word {
+  color: var(--ink-2);
+}
+/* 좁은 폰(데스크 안 360 아래): 기호 뒤 낱말을 접는다(이름은 aria-label·title 로 남음) */
+.shell-desk__under {
+  container-type: inline-size;
+}
+@container (max-width: 359px) {
+  .shell-chip__word {
+    display: none;
+  }
+  .shell-chips__sep {
+    padding: 0 3px;
+  }
+  .shell-chip--token {
+    min-width: 28px;
+    justify-content: center;
+  }
 }
 
 /* 기록 자리 갈래 미리보기 */
 .shell-branches {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-4);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
   padding: var(--s-3) 18px 0;
   animation: d-rise var(--m-settle) both;
 }
@@ -437,19 +498,29 @@ body:has(.shell) {
   align-items: center;
   gap: 6px;
 }
+.shell-branch {
+  max-width: 100%;
+}
 .shell-branch__label {
+  flex: none;
   color: var(--ink-3);
+  white-space: nowrap;
 }
 .shell-branch__text {
+  min-width: 0;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+/* 두 갈래 점 사이 세로 1px 선(한 입력에서 나왔음) — 점(6px) 가운데에 맞춘다 */
 .shell-branch__tie {
   position: absolute;
-  left: -14px;
-  top: 50%;
-  width: 10px;
-  height: 1px;
-  background: var(--rule);
+  left: 2.5px;
+  bottom: calc(50% + 3px);
+  width: 1px;
+  height: calc(var(--s-2) + 100% - 6px);
+  background: var(--ink-3);
 }
 
 /* 데스크 위 한 줄(시키기 셈·고르기·OTTO 한 마디) */
@@ -532,12 +603,35 @@ body:has(.shell) {
 }
 
 /* 단 안에 붙은 데스크(넓은 화면 여백 단·대화 시트 발) */
+/* 단 안에서는 상자 없이 위 1px 괘선 + 줄만(design.md §4.2 「테두리 상자 없음」) */
 .shell-desk--dock .shell-desk__card {
-  border-radius: var(--r-3);
-  box-shadow: 0 0 0 1px var(--rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-top: 1px solid var(--rule);
+  transition: border-color var(--m-quick);
 }
-.shell-desk--dock .shell-desk__card:focus-within {
-  box-shadow: 0 0 0 1px var(--ink-3);
+.shell-desk--dock[data-state="writing"] .shell-desk__card,
+.shell-desk--dock[data-state="listening"] .shell-desk__card {
+  box-shadow: none;
+  border-top-color: var(--ink-3);
+}
+.shell-desk--dock .shell-line {
+  padding-left: 0;
+}
+.shell-desk--dock .shell-chips,
+.shell-desk--dock .shell-branches {
+  padding-left: 0;
+}
+.shell-desk--dock .shell-notice,
+.shell-desk--dock .shell-say,
+.shell-desk--dock .d-receipt--floating {
+  padding-left: 0;
+  padding-right: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  border-top: 1px solid var(--rule);
 }
 
 /* ── 넓은 화면(§4.3) ─────────────────────────────── */
@@ -791,7 +885,7 @@ body:has(.shell) {
 }
 .chat-margin > .shell-desk {
   flex: none;
-  padding: var(--s-3) var(--s-4) var(--s-4);
+  padding: 0 var(--s-5) var(--s-4);
 }
 .chatsheet__head {
   flex: none;
@@ -808,11 +902,38 @@ body:has(.shell) {
   margin-bottom: var(--s-2);
 }
 .chatsheet__eyebrow {
+  flex: 0 1 auto;
+  min-width: 0;
   margin: 0;
   color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chatsheet__acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
 }
 .chatsheet__words {
   margin: 0;
+  white-space: nowrap;
+}
+.chatsheet__more {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: var(--hit);
+  margin-right: -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.chatsheet__more:hover {
+  color: var(--ink);
 }
 .chat-margin__body {
   flex: 1;
@@ -831,6 +952,10 @@ body:has(.shell) {
 .chat-margin .composer,
 .d-sheet .chatsheet .composer {
   display: none;
+}
+/* 시트 발의 OTTO 줄: 발이 이미 위 괘선을 가진다 */
+.d-sheet__foot .shell-desk--dock .shell-desk__card {
+  border-top: 0;
 }
 
 /* 여백 단이 비었을 때: 오늘 OTTO 가 먼저 한 말 + 제안 */
@@ -1032,4 +1157,34 @@ div.shell-me__row {
     animation-name: d-fade;
     animation-duration: var(--m-quick-d);
   }
+}
+
+/* 대화 안 OTTO 점: 낡은 28~40px 동그라미 대신 lead 첫 줄 앞의 작은 점(10px). 대화 본문 새 모양은 뒤 단위(open-items) */
+.chatsheet .ccs-avatar--momo {
+  width: 14px;
+  font-size: 1rem;
+  height: 1.6em;
+  margin-top: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  overflow: visible;
+  align-self: flex-start;
+}
+.chatsheet .ccs-avatar--momo .d-otto {
+  flex: none;
+}
+.chatsheet .ccs-reply {
+  gap: var(--s-3);
+}
+/* OTTO 답은 말풍선 없이 글 그대로 — 점이 첫 줄 가운데에 오도록 줄 높이를 맞춘다 */
+.chatsheet .msg--momo .ccs-reply__main {
+  padding-top: 0;
+}
+.chatsheet .msg--momo .ccs-bubble {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: 1rem;
+  line-height: 1.6;
 }

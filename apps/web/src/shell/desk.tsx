@@ -188,8 +188,13 @@ export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTT
     const el = ref.current;
     if (!el) return;
     el.style.height = "0px";
-    const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
-    el.style.height = `${Math.min(el.scrollHeight, lh * 5 + 2)}px`;
+    const cs = getComputedStyle(el);
+    const lh = parseFloat(cs.lineHeight) || 24;
+    // 최대 5줄 + 위아래 안 여백(첫 줄이 데스크 윗모서리에 붙지 않게)
+    const max = lh * 5 + (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    if (el.scrollHeight > max + 1) el.setAttribute("data-tall", "");
+    else el.removeAttribute("data-tall");
   }, [line.text, ref]);
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -225,9 +230,10 @@ export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTT
   );
 }
 
-/** 뜻 칩 줄: 적기 · 할 일 · 묻기 · 시키기 + # 프로젝트 · @ 날짜. 누를 때 줄의 초점을 지킨다 */
+/** 뜻 칩 줄: 적기 · 할 일 · 묻기 · 시키기 + # 프로젝트 · @ 날짜 · + 사진. 누를 때 줄의 초점을 지킨다 */
 export function IntentChips({ line }: { line: LineController }) {
   const keep = (e: { preventDefault: () => void }) => e.preventDefault();
+  const file = useRef<HTMLInputElement | null>(null);
   const insert = (token: string) => {
     const el = line.inputRef.current;
     const t = line.text;
@@ -254,12 +260,29 @@ export function IntentChips({ line }: { line: LineController }) {
         </Fragment>
       ))}
       <span className="shell-chips__gap" />
-      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => insert("#")} aria-label="# 프로젝트">
-        #
+      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => insert("#")} aria-label="# 프로젝트" title="프로젝트에 시키기">
+        <span className="shell-chip__sym">#</span>
+        <span className="shell-chip__word">프로젝트</span>
       </button>
-      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => insert("@")} aria-label="@ 날짜">
-        @
+      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => insert("@")} aria-label="@ 날짜" title="날짜 붙이기">
+        <span className="shell-chip__sym">@</span>
+        <span className="shell-chip__word">날짜</span>
       </button>
+      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => file.current?.click()} aria-label="+ 사진·파일" title="사진 넣기">
+        <span className="shell-chip__sym">+</span>
+        <span className="shell-chip__word">사진</span>
+      </button>
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          if (f) void line.attach(f);
+        }}
+      />
     </div>
   );
 }

@@ -61,6 +61,8 @@ export interface LineController {
   pickSimilar: (id: string, name: string) => void;
   closeDispatch: () => void;
   send: (override?: string) => Promise<void>;
+  /** + 사진·파일: 사진 올려 넣기(영수증 「사진에 넣었어요 — 되돌리기」) */
+  attach: (file: File) => Promise<void>;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   room: Named | null;
 }
@@ -170,6 +172,28 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
     [text, busy, room, intent, projects, apply, onError, show],
   );
 
+  const attach = useCallback(
+    async (file: File) => {
+      if (busy) return;
+      if (!file.type.startsWith("image/")) {
+        show({ what: "지금은 사진만 넣을 수 있어요", fail: true });
+        return;
+      }
+      setBusy(true);
+      setReceipt(null);
+      try {
+        const id = await lineApi.attachPhoto(file);
+        show({ what: "사진에 넣었어요", undo: { kind: "photo", id }, open: "#/records" });
+      } catch (e) {
+        if (e instanceof AuthError) onError(e);
+        show({ what: e instanceof Error ? e.message : String(e), fail: true });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, onError, show],
+  );
+
   const undo = useCallback(() => {
     const r = receipt;
     if (!r?.undo) return;
@@ -209,6 +233,7 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
     },
     closeDispatch,
     send,
+    attach,
     inputRef,
     room,
   };

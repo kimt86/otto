@@ -901,6 +901,30 @@ button.d-row__line:active {
 .d-sheet__title {
   margin: var(--s-1) 0 0;
 }
+/* 머리 한 줄: 눈썹 글 + 오른쪽 낱말 링크(대화 시트) */
+.d-sheet__head--line {
+  align-items: center;
+  min-height: var(--hit);
+  padding-bottom: var(--s-1);
+}
+.d-sheet__headtext {
+  min-width: 0;
+}
+.d-sheet__head--line .d-sheet__eyebrow {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.d-sheet__close--quiet {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .d-sheet__body {
   flex: 1;
   overflow-y: auto;
