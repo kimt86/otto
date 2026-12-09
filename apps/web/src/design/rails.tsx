@@ -26,14 +26,67 @@ export function nextItem<T extends string>(items: readonly RailItem<T>[], curren
   return to < 0 ? null : items[to]!.id;
 }
 
-/** 가로로 미는 낱말 줄. 켜진 낱말 ink + 아래 인주 점 4px. 켜진 낱말이 보이게 스크롤한다 */
+/**
+ * 켜진 낱말이 여백(scroll-padding) 안에 온전히 들어오게 하는 가로 스크롤 값. 이미 들어와 있으면 null.
+ * item 의 left·right 는 지금 스크롤 값을 더한 줄 안쪽 좌표(scrollLeft 0 기준)다.
+ * scrollIntoView 는 scroll-snap(start)이 끼어들면 낱말을 다시 왼쪽 맞춤 자리로 되돌려 오른쪽 끝 낱말이 잘렸다(J3-1).
+ */
+export function railScrollTo(view: { scrollLeft: number; clientWidth: number; scrollWidth: number }, item: { left: number; right: number }, pad: { start: number; end: number }): number | null {
+  const max = Math.max(0, view.scrollWidth - view.clientWidth);
+  const lo = item.left - pad.start; // 이보다 크면 낱말 앞이 왼쪽 여백 밖
+  const hi = item.right + pad.end - view.clientWidth; // 이보다 작으면 낱말 끝이 오른쪽 여백 밖
+  let to = view.scrollLeft;
+  if (to > lo) to = lo;
+  else if (to < hi) to = hi;
+  // 낱말 쪽으로 반올림 — 0.x px 이라도 여백 밖으로 남지 않게
+  to = Math.max(0, Math.min(max, to > view.scrollLeft ? Math.ceil(to) : Math.floor(to)));
+  return Math.abs(to - view.scrollLeft) < 1 ? null : to;
+}
+
+/** 켜진 낱말을 여백 안으로. 처음(그리고 글꼴·폭이 바뀐 뒤)은 바로, 누른 뒤는 부드럽게 */
+function revealOn(rail: HTMLElement, smooth: boolean) {
+  const el = rail.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!el || typeof rail.scrollTo !== "function") return;
+  const box = rail.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const cs = getComputedStyle(rail);
+  const px = (v: string) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : 0);
+  const left = r.left - box.left - rail.clientLeft + rail.scrollLeft;
+  const to = railScrollTo(
+    { scrollLeft: rail.scrollLeft, clientWidth: rail.clientWidth, scrollWidth: rail.scrollWidth },
+    { left, right: left + r.width },
+    { start: px(cs.scrollPaddingLeft), end: px(cs.scrollPaddingRight) },
+  );
+  if (to === null) return;
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  rail.scrollTo({ left: to, behavior: smooth && !still ? "smooth" : "auto" });
+}
+
+/** 가로로 미는 낱말 줄. 켜진 낱말 ink + 아래 인주 점 4px. 켜진 낱말이 여백 안에 온전히 보이게 스크롤한다 */
 export function LensRail<T extends string>({ items, value, onChange, label }: { items: readonly RailItem<T>[]; value: T; onChange: (id: T) => void; label: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const shown = useRef(false);
   useEffect(() => {
-    const el = ref.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const rail = ref.current;
+    if (!rail) return;
     // 낱말이 늦게 붙어도(내가 만든 렌즈 등) 켜진 낱말을 다시 보이게
+    revealOn(rail, shown.current);
+    shown.current = true;
   }, [value, items.length]);
+  useEffect(() => {
+    const rail = ref.current;
+    if (!rail) return;
+    // 글꼴이 늦게 와 낱말 폭이 바뀌거나 줄 폭이 바뀌면 다시 맞춘다
+    let gone = false;
+    void document.fonts?.ready.then(() => !gone && revealOn(rail, false));
+    if (typeof ResizeObserver !== "function") return () => void (gone = true);
+    const ro = new ResizeObserver(() => revealOn(rail, false));
+    ro.observe(rail);
+    return () => {
+      gone = true;
+      ro.disconnect();
+    };
+  }, []);
   const onKey = (e: KeyboardEvent) => {
     const to = nextItem(items, value, e.key);
     if (!to || e.key === "ArrowUp" || e.key === "ArrowDown") return;

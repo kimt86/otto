@@ -326,6 +326,19 @@ describe("지운 것·화면 글", () => {
       expect(root, id).not.toMatch(/(margin|padding)-top|margin:|padding:/);
     }
   });
+  it("렌즈 줄(J3-1): 넘친 낱말은 양 끝 여백에서 페이드, 괘선 1px 은 마스크 밖, snap 은 끔, 넓은 단은 틈 16", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    const rule = css.match(/\.book-lenses \.d-rail \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("scroll-snap-type: none");
+    expect(rule).toMatch(/mask-image: linear-gradient\(black, black\), linear-gradient\(to right, transparent, black var\(--gutter\), black calc\(100% - var\(--gutter\)\), transparent\)/);
+    expect(rule).toMatch(/mask-size: 100% 1px, 100% 100%/);
+    expect(css).toMatch(/\.book-lenses \{[^}]*container-type: inline-size/);
+    expect(css).toMatch(/@container \(min-width: 560px\) \{\s*\.book-lenses \.d-rail \{\s*gap: var\(--s-4\)/);
+  });
+  it("방금 넣은 줄이 맨 위면 날 머리 자락을 걷어 물든 바탕이 괘선 바로 아래부터 선다(J3-1)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    expect(css).toMatch(/\.book-day__head:has\(\+ \.book-rows > \.book-row--fresh:first-child\)::after \{\s*display: none/);
+  });
   it("붙은 날 머리 아래에 종이 자락이 있어 줄 괘선이 먹 괘선과 두 줄로 겹쳐 보이지 않는다(J2-6)", () => {
     const css = readFileSync(join(dir, "book.css"), "utf8");
     expect(css).toMatch(/\.book-day__head::after[\s\S]*?top: calc\(100% \+ 1px\)/);
