@@ -12,6 +12,7 @@ import { Button, Lead, Masthead, OttoDot, Receipt, SlotLine, WordLinks, MOTION, 
 import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { INTERVIEW_HASH } from "../plan/plan-model.ts";
 import { fillLine } from "../shell/line-events.ts";
+import { FoldedDay, foldDay, useDayFold } from "./day-fold.tsx";
 import { DayLine, emptyDayUi, type DayActions, type DayUi } from "./day-line.tsx";
 import { LadderLine, type ReachNote } from "./ladder-line.tsx";
 import { todayApi, type BriefingKind, type Level, type TodayApi, type TodayStrip, type TodayTodo, type TodayView } from "./today-api.ts";
@@ -388,7 +389,7 @@ function MorningLead({ s, time, act }: { s: TodayStrip; time: string | null; act
   );
 }
 
-function EveningLead({ s, view, time, act }: { s: TodayStrip; view: TodayView; time: string | null; act: TodayActions }) {
+function EveningLead({ s, view, time, act, onClose }: { s: TodayStrip; view: TodayView; time: string | null; act: TodayActions; onClose?: (() => void) | undefined }) {
   const lines = leadSentences(s.body);
   const reviews = reviewLinks(s, view.ladder?.levels ?? []);
   const ids = s.candidates.items.map((c) => c.id);
@@ -447,9 +448,18 @@ function EveningLead({ s, view, time, act }: { s: TodayStrip; view: TodayView; t
         </p>
       )}
       {reviews.length > 0 && <WordLinks className="today-lead__review" items={reviews.map((r) => ({ label: r.level === "week" ? "이번 주 돌아보기 시작" : "이번 달 돌아보기 시작", href: r.href, seal: true }))} />}
+      {onClose && <WordLinks className="today-lead__close" items={[{ label: "오늘 닫기", onClick: onClose, seal: true }]} />}
     </section>
   );
 }
+
+/** 접힌 장의 요약 한 줄: 일정·끝낸 일·내일로 넘긴 일 수(리드와 겹치지 않게 숫자만) */
+export const foldLine = (view: TodayView, doneCount: number): string => {
+  const events = view.events?.length ?? 0;
+  const left = view.ladder?.todos.length ?? 0;
+  const parts = [events ? `일정 ${events}` : "", `끝낸 일 ${doneCount}`, left ? `내일로 ${left}` : ""].filter(Boolean);
+  return `${parts.join(" · ")}.`;
+};
 
 function PlanEmptyLead() {
   return (
@@ -543,6 +553,7 @@ export function TodayBody({
   rhythm = null,
   pinnedTheme = false,
   turning = false,
+  fold = null,
 }: {
   view: TodayView;
   ui?: TodayUi;
@@ -553,6 +564,8 @@ export function TodayBody({
   pinnedTheme?: boolean;
   /** 판이 막 바뀜(turn 을 그린다) */
   turning?: boolean;
+  /** 하루 접기(§6-4) — 저녁판에서만 「오늘 닫기」 */
+  fold?: { closed: boolean; close(): void; open(): void } | null;
 }) {
   const m = mastheadOf(view.date);
   const levels = view.ladder?.levels ?? [];
@@ -569,7 +582,7 @@ export function TodayBody({
     <PlanEmptyLead />
   ) : view.strip ? (
     evening ? (
-      <EveningLead s={view.strip} view={view} time={rhythm?.evening ?? null} act={act} />
+      <EveningLead s={view.strip} view={view} time={rhythm?.evening ?? null} act={act} onClose={fold && !fold.closed ? fold.close : undefined} />
     ) : (
       <MorningLead s={view.strip} time={rhythm?.morning ?? null} act={act} />
     )
@@ -591,6 +604,9 @@ export function TodayBody({
           <div className="today__cols">
             <div className="today__col today__col--day">
               {lead}
+              {fold?.closed ? (
+                <FoldedDay head={`${m.label} · 닫은 하루`} line={foldLine(view, Object.keys(ui.day.done).length)} onOpen={fold.open} />
+              ) : (
               <DayLine
                 events={events}
                 todos={todos}
@@ -602,6 +618,7 @@ export function TodayBody({
                 onRetry={act.reload}
                 after={<BottomLinks view={view} ui={ui} act={act} />}
               />
+              )}
               <Candidates n={view.ladder?.candidates ?? 0} ui={ui} act={act} />
             </div>
             <div className="today__col today__col--side">
@@ -849,6 +866,7 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
   const kind = view?.strip?.kind;
   const prevKind = useRef(kind);
   const [turning, setTurning] = useState(false);
+  const dayFold = useDayFold(view?.date ?? kstDate(nowMs));
   useEffect(() => {
     if (prevKind.current && kind && prevKind.current !== kind && !prefersReducedMotion()) {
       setTurning(true);
@@ -864,5 +882,14 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
   const weekend = wd === "토요일" || wd === "일요일";
   const r = rhythm ? (weekend ? rhythm.weekend : rhythm.weekday) : null;
   const pinned = typeof document !== "undefined" && document.documentElement.hasAttribute("data-theme");
-  return <TodayBody view={view} ui={ui} act={act} nowMs={nowMs} rhythm={r ? { morning: r.briefing, evening: r.wrap } : null} pinnedTheme={pinned} turning={turning} />;
+  const fold = {
+    closed: dayFold.closed,
+    open: dayFold.open,
+    close: () => {
+      const day = document.querySelector<HTMLElement>(".today__col--day [data-part='day']") ?? document.querySelector<HTMLElement>(".today__col--day");
+      const head = `${mastheadOf(view.date).label} · 닫은 하루`;
+      void foldDay(day, { head, line: foldLine(view, Object.keys(ui.day.done).length) }).then(dayFold.close);
+    },
+  };
+  return <TodayBody view={view} ui={ui} act={act} nowMs={nowMs} rhythm={r ? { morning: r.briefing, evening: r.wrap } : null} pinnedTheme={pinned} turning={turning} fold={fold} />;
 }

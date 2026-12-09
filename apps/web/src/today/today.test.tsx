@@ -210,6 +210,24 @@ describe("저녁판", () => {
     expect(pinned).not.toContain("d-dark");
     expect(pinned).toContain("저녁판");
   });
+
+  it("하루 접기(§6-4): 저녁판 끝에 「오늘 닫기」(인주 낱말), 닫으면 하루 줄 대신 날 머리 + 요약 한 줄 + 「기록에서 보기 · 다시 펼치기」", () => {
+    const ev: TodayStrip = { ...morning(), kind: "evening", auto: "evening", suggestions: [], body: "잘 닫은 하루예요. 내일은 조금 일찍.", reached: [], gaps: [] };
+    const fold = { closed: false, close: () => {}, open: () => {} };
+    const s = renderToStaticMarkup(<TodayBody view={view({ strip: ev })} act={noop} nowMs={NOW} fold={fold} />);
+    expect(s).toMatch(/today-lead__close[^>]*><button[^>]*d-word--seal[^>]*><span class="d-word__text">오늘 닫기/);
+    expect(s).toContain('data-part="day"');
+    const closed = renderToStaticMarkup(<TodayBody view={view({ strip: ev })} act={noop} nowMs={NOW} fold={{ ...fold, closed: true }} />);
+    expect(closed).not.toContain("오늘 닫기");
+    expect(closed).not.toContain('data-part="day"');
+    expect(closed).toContain('data-part="day-folded"');
+    expect(closed).toContain("닫은 하루");
+    expect(closed).toMatch(/today-fold__line">[^<]*끝낸 일 0[^<]*\.</);
+    expect(closed).toContain('href="#/records"');
+    expect(closed).toContain("다시 펼치기");
+    // 아침판에는 닫기가 없다
+    expect(renderToStaticMarkup(<TodayBody view={view({ strip: morning() })} act={noop} nowMs={NOW} fold={fold} />)).not.toContain("오늘 닫기");
+  });
 });
 
 // ── 닿음(§6-3) ─────────────────────────────
