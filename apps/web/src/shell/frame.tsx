@@ -72,6 +72,103 @@ export function placeTransition(change: () => void, from: string, to: string): v
   doc.startViewTransition(() => flushSync(change));
 }
 
+// ── 주소가 바뀌면 덮개를 닫는다(J4-6) ─────────────────────────────
+// 찾기 지면과 「나와 OTTO」 시트는 지면 위를 덮는 한 장이다. 알림·결과 줄·뒤로 가기로 주소가 바뀌었는데 덮개만 남아
+// 뒤 화면이 바뀐 것을 가리면 어디로 왔는지 모른다. 그래서 주소(자리·조각·물음)가 바뀌면 덮개를 닫는다.
+
+/** 주소 비교 열쇠(순수): 앞 「#」·「#/」과 끝 「/」를 떼고, 빈 주소는 오늘 */
+export const navKey = (hash: string): string => hash.replace(/^#\/?/, "").replace(/\/+$/, "") || "today";
+
+/** 주소 바뀜 지켜보기: hashchange·popstate 에서 열쇠가 달라졌을 때만 onNav. 끄개를 돌려준다(시험은 EventTarget 으로 부른다) */
+export function watchNav(target: EventTarget, read: () => string, onNav: (from: string, to: string) => void): () => void {
+  let last = navKey(read());
+  const on = () => {
+    const now = navKey(read());
+    if (now === last) return;
+    const from = last;
+    last = now;
+    onNav(from, now);
+  };
+  target.addEventListener("hashchange", on);
+  target.addEventListener("popstate", on);
+  return () => {
+    target.removeEventListener("hashchange", on);
+    target.removeEventListener("popstate", on);
+  };
+}
+
+/** 주소가 바뀌면 close 를 부른다(찾기 지면·「나와 OTTO」 시트 닫기) */
+export function useCloseOnNav(close: () => void): void {
+  const ref = useRef(close);
+  ref.current = close;
+  useEffect(() => watchNav(window, () => location.hash, () => ref.current()), []);
+}
+
+// ── 간 자리의 그 줄 보이기(J4-6) ─────────────────────────────
+// 찾기 결과의 기록 줄을 누르면 기록장의 그 날로 가고, 그 줄을 화면 가운데로 데려와 인주 물을 잠깐 들인다.
+// 기록장은 줄에 data-entry 를 단다. 어떤 id 꼴이 그 줄인지는 찾는 쪽이 안다(find.tsx recordLineIds).
+
+export const REVEAL_EVENT = "otto:reveal";
+/** 줄이 그려지길 기다리는 시간(기록장은 14일씩 읽는다) */
+export const REVEAL_WAIT_MS = 5000;
+/** 인주 물이 머무는 시간(CSS shell-reveal 과 같다) */
+export const REVEAL_WASH_MS = 3200;
+
+/** 다음 지면에서 이 줄(data-entry 가운데 하나)을 보여 달라 */
+export function revealAfterNav(ids: string[]): void {
+  if (!ids.length || typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: ids }));
+}
+
+/** data-entry 고르개(순수) */
+export const revealSelector = (ids: string[]): string => ids.map((id) => `[data-entry="${id.replace(/["\\]/g, "\\$&")}"]`).join(",");
+
+/** 보여 달라는 줄을 기다렸다가 가운데로 데려와 물들인다. 옛 지면의 같은 줄이 잠깐 남아 있어도 새로 그려진 줄로 다시 옮긴다 */
+export function useRevealLine(): void {
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let unwash: ReturnType<typeof setTimeout> | undefined;
+    let marked: HTMLElement | null = null;
+    const stop = () => {
+      clearInterval(timer);
+      timer = undefined;
+    };
+    const wash = (el: HTMLElement) => {
+      marked?.removeAttribute("data-reveal");
+      marked = el;
+      el.setAttribute("data-reveal", "");
+      el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      clearTimeout(unwash);
+      unwash = setTimeout(() => el.removeAttribute("data-reveal"), REVEAL_WASH_MS);
+    };
+    const on = (e: Event) => {
+      const ids = (e as CustomEvent<string[]>).detail;
+      if (!Array.isArray(ids) || !ids.length) return;
+      stop();
+      const sel = revealSelector(ids);
+      const start = Date.now();
+      let foundAt = 0;
+      timer = setInterval(() => {
+        // 주소가 바뀌고 지면이 맨 위로 돌아간 뒤에 본다(옛 지면의 같은 줄을 잡지 않게)
+        if (Date.now() - start < 300) return;
+        const el = document.querySelector<HTMLElement>(sel);
+        if (el && el !== marked) {
+          wash(el);
+          foundAt = Date.now();
+        }
+        // 찾은 뒤 0.9초 더 보고(지면이 다시 그려질 수 있다) 그친다. 끝내 없으면 기다림 끝에 그친다
+        if ((foundAt && Date.now() - foundAt > 900) || Date.now() - start > REVEAL_WAIT_MS) stop();
+      }, 150);
+    };
+    window.addEventListener(REVEAL_EVENT, on);
+    return () => {
+      window.removeEventListener(REVEAL_EVENT, on);
+      stop();
+      clearTimeout(unwash);
+    };
+  }, []);
+}
+
 /** 깊이 1 화면의 위 한 줄 「← 기록」(머리 막대 대신 지면 안 낱말) */
 export function BackLine({ route, onBack }: { route: Route; onBack: () => void }) {
   const t = tabOf(route);

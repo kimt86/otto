@@ -1293,3 +1293,29 @@ div.shell-me__row {
   font-size: 1rem;
   line-height: 1.6;
 }
+
+/* 찾기에서 고른 줄(J4-6): 그 자리 줄에 인주 물이 잠깐 들었다 빠진다. 괘선은 그대로 두고 바탕만 좌우 12px 넓힌다(box-shadow).
+   시간은 frame.tsx REVEAL_WASH_MS 와 같다 */
+[data-entry][data-reveal] {
+  scroll-margin: 96px 0 160px;
+  animation: shell-reveal 3.2s var(--m-settle-e) both;
+}
+[data-entry][data-reveal] .d-swipe__top {
+  background: transparent;
+}
+@keyframes shell-reveal {
+  0%, 70% {
+    background-color: var(--seal-wash);
+    box-shadow: calc(-1 * var(--s-3)) 0 0 var(--seal-wash), var(--s-3) 0 0 var(--seal-wash);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: calc(-1 * var(--s-3)) 0 0 transparent, var(--s-3) 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-entry][data-reveal] {
+    animation: none;
+    background-color: var(--seal-wash);
+  }
+}

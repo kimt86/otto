@@ -7,7 +7,8 @@ import { parseHash, TABS, type Route } from "../nav.ts";
 import { lensList, mergeEntries, type LensDef } from "../records/lens-types.ts";
 import { ContentsColumn } from "./contents-column.tsx";
 import { deskState, IntentChips, placeholderOf, Desk } from "./desk.tsx";
-import { Frame, layoutOf, nextFold } from "./frame.tsx";
+import { Frame, layoutOf, navKey, nextFold, REVEAL_EVENT, revealAfterNav, revealSelector, watchNav } from "./frame.tsx";
+import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
 import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
@@ -499,6 +500,88 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(css).toContain("--margin-w: 360px");
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).not.toMatch(/font-weight:\s*(700|800|900|bold)/);
+  });
+});
+
+describe("주소가 바뀌면 덮개를 닫는다(J4-6)", () => {
+  /** 가짜 창: 주소와 hashchange·popstate 를 손으로 일으킨다 */
+  const fakeWindow = (hash: string) => {
+    const t = new EventTarget();
+    const w = { t, hash, go: (h: string, ev: "hashchange" | "popstate" = "hashchange") => ((w.hash = h), t.dispatchEvent(new Event(ev))) };
+    return w;
+  };
+
+  it("주소 열쇠: 앞 #/·끝 / 를 떼고, 빈 주소는 오늘", () => {
+    expect(navKey("#/records")).toBe("records");
+    expect(navKey("#/records/")).toBe("records");
+    expect(navKey("")).toBe("today");
+    expect(navKey("#/")).toBe("today");
+    expect(navKey("#/today?thread=7")).toBe("today?thread=7");
+  });
+
+  it("찾기를 연 채 주소가 #/records 로 바뀌면(알림·결과 줄) 닫는다 — 같은 주소로 다시 쓴 것은 닫지 않는다", () => {
+    const w = fakeWindow("#/today");
+    let find = true;
+    let me = true;
+    const seen: [string, string][] = [];
+    const off = watchNav(w.t, () => w.hash, (from, to) => {
+      seen.push([from, to]);
+      find = false;
+      me = false;
+    });
+    w.go("#/today/");
+    expect(find && me).toBe(true);
+    w.go("#/records");
+    expect(find).toBe(false);
+    expect(me).toBe(false);
+    expect(seen).toEqual([["today", "records"]]);
+    off();
+    find = true;
+    w.go("#/plan");
+    expect(find).toBe(true);
+  });
+
+  it("뒤로 가기(popstate)·조각만 바뀐 주소(#/records → #/records/money)도 닫는다", () => {
+    const w = fakeWindow("#/records");
+    let closed = 0;
+    watchNav(w.t, () => w.hash, () => closed++);
+    w.go("#/records/money");
+    w.go("#/today", "popstate");
+    // 같은 바뀜에 hashchange 가 뒤따라 와도 한 번만
+    w.t.dispatchEvent(new Event("hashchange"));
+    expect(closed).toBe(2);
+  });
+
+  it("찾기 결과의 기록 줄: 기록장 그 날의 주소로 가고, 기록장 줄 id 후보로 그 줄을 찾는다", () => {
+    const today = "2026-12-09";
+    expect(recordDayHash("2026-12-03", today)).toBe("#/records/all/day/2026-12-03");
+    expect(recordDayHash(today, today)).toBe("#/records");
+    expect(recordDayHash("", today)).toBe("#/records");
+    const [it1] = recordItems([{ app: "ledger", label: "가계부", titleField: "memo", dateField: "date" }], {
+      ledger: [{ id: 7, sourceLineId: null, extId: null, createdAt: "2026-12-03T03:00:00.000Z", updatedAt: "2026-12-03T03:00:00.000Z", memo: "동네 빵집 식빵", amount: 4500, date: "2026-12-03" } as never],
+    }, today);
+    expect(it1!.href).toBe("#/records/all/day/2026-12-03");
+    expect(parseHash(it1!.href!).route).toMatchObject({ view: "tab", tab: "records", path: ["all", "day", "2026-12-03"] });
+    expect(recordLineIds(it1!.id)).toEqual(["ledger:7", "money:7", "ledger-7"]);
+    expect(recordLineIds("r:diary/3")).toEqual(["diary:3", "words:3", "diary-3"]);
+    expect(recordLineIds("p:1")).toEqual([]);
+    expect(revealSelector(["ledger:7", 'x"y'])).toBe('[data-entry="ledger:7"],[data-entry="x\\"y"]');
+  });
+
+  it("줄 보이기 요청은 창 사건으로 간다(빈 목록은 보내지 않는다)", () => {
+    const t = new EventTarget();
+    vi.stubGlobal("window", t);
+    const got: unknown[] = [];
+    t.addEventListener(REVEAL_EVENT, (e) => got.push((e as CustomEvent).detail));
+    revealAfterNav([]);
+    revealAfterNav(["ledger:7"]);
+    expect(got).toEqual([["ledger:7"]]);
+  });
+
+  it("인주 물 CSS: data-entry 줄에만, 옆으로 넓힌 바탕은 box-shadow(괘선은 그대로)", () => {
+    const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
+    expect(css).toContain("[data-entry][data-reveal]");
+    expect(css).toMatch(/@keyframes shell-reveal[\s\S]*box-shadow/);
   });
 });
 

@@ -6,9 +6,12 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records/records-api.ts";
 import { loadRecent, PALETTE_KINDS, pushRecent, RECENT_MAX, recentItems, searchPalette, type PaletteAction, type PaletteItem } from "../palette.ts";
 import { api, type Message } from "../api.ts";
-import { TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { TABS, tabPathHash, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { GrainDot } from "../design/marks.tsx";
 import { fillLine } from "../shell/line-events.ts";
+import { revealAfterNav } from "../shell/frame.tsx";
+import { APP_LENS } from "../records/book/base-lenses.ts";
+import { todayIso } from "../records/book/dates.ts";
 import "./otto.css";
 
 // ── 기록 결과 ─────────────────────────────
@@ -34,8 +37,22 @@ export function shortDate(d: string): string {
   return m ? `${Number(m[2])}월 ${Number(m[3])}일` : "";
 }
 
-/** 기록 줄 → 찾기 결과(순수). 보관함 같은 모르는 앱은 버린다 */
-export function recordItems(apps: Pick<RecordAppInfo, "app" | "label" | "titleField" | "dateField">[], rows: Record<string, RecordData[]>): PaletteItem[] {
+/** 기록 결과 → 기록장 그 날의 주소(순수). 오늘이거나 날짜를 모르면 기록장 첫 장(J4-6) */
+export function recordDayHash(date: string, today: string): string {
+  return /^\d{4}-\d\d-\d\d$/.test(date) && date !== today ? tabPathHash("records", "all", "day", date) : tabPathHash("records");
+}
+
+/** 찾기 결과 id 「r:<앱>/<번호>」 → 기록장 줄 id 후보(순수). 기본 렌즈 「ledger:7」, 렌즈 폴더 「money:7」, 글 「diary-7」 */
+export function recordLineIds(findId: string): string[] {
+  const m = /^r:([^/]+)\/(.+)$/.exec(findId);
+  if (!m) return [];
+  const [, app, id] = m as unknown as [string, string, string];
+  const lens = APP_LENS[app];
+  return [`${app}:${id}`, ...(lens ? [`${lens}:${id}`] : []), `${app}-${id}`];
+}
+
+/** 기록 줄 → 찾기 결과(순수). 보관함 같은 모르는 앱은 버린다. 누르면 기록장의 그 날로 가서 그 줄을 보인다 */
+export function recordItems(apps: Pick<RecordAppInfo, "app" | "label" | "titleField" | "dateField">[], rows: Record<string, RecordData[]>, today = todayIso()): PaletteItem[] {
   const out: PaletteItem[] = [];
   for (const a of apps) {
     const lens = RECORD_LENS[a.app];
@@ -54,7 +71,7 @@ export function recordItems(apps: Pick<RecordAppInfo, "app" | "label" | "titleFi
         ...(amount ? { hint: amount } : {}),
         grain: lens.grain,
         keywords: [a.label, lens.word, str(r.category), str(r.memo), str(r.food), body, str(r.place), date].join(" "),
-        href: "#/records",
+        href: recordDayHash(date, today),
       });
     }
   }
@@ -67,7 +84,7 @@ export async function loadRecordItems(now = Date.now(), a: Pick<typeof recordsAp
   const from = new Date(now - 180 * 86_400_000 + 9 * 3600_000).toISOString().slice(0, 10);
   const mine = apps.filter((x) => x.table && RECORD_LENS[x.app]);
   const lists = await Promise.all(mine.map((x) => a.list(x.app, { from, limit: 300 }).then((r) => [x.app, r.records] as const).catch(() => [x.app, [] as RecordData[]] as const)));
-  return recordItems(mine, Object.fromEntries(lists));
+  return recordItems(mine, Object.fromEntries(lists), todayIso(now));
 }
 
 // ── 지난 대화 이름 ─────────────────────────────
@@ -275,7 +292,11 @@ export function FindBody({
     pushRecent(it.id);
     onClose();
     if (it.action) onAction(it.action);
-    else if (it.href) location.hash = it.href;
+    else if (it.href) {
+      // 기록 줄: 그 날로 가서 그 줄을 가운데로(주소가 같아도 줄은 보인다). 찾기 지면은 위에서 닫혔다
+      if (it.kind === "record") revealAfterNav(recordLineIds(it.id));
+      location.hash = it.href;
+    }
   };
   const ask = () => {
     const t = q.trim();
