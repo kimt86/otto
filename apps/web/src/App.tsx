@@ -1,21 +1,15 @@
-// OTTO 앱 틀(docs/migration.md U17 — 모모 App.tsx 리디자인 A 틀을 바탕으로 다시 짬, docs/decisions.md O-12·O-13, docs/frame.md).
-// 탭 다섯 「오늘 · 계획 · 기록 · 작업실 · 들은 것」 + 탭 밖 설정. 주소는 nav.ts.
-// 넓은 화면(≥900px): 왼쪽 아이콘 줄(rail.tsx — 표지 · 탭 다섯 · 찾기 · 계정·사용량 고리 · 연결 점 · 설정 톱니) + (작업실·기록 안쪽이면) 탭 안 왼쪽 목록(side-nav.tsx) + 화면.
-// 폰: 화면마다 머리(‹ 뒤로 · 이름 · 연결 점 · 더보기) + 아래 탭 다섯(tabbar.tsx). 더보기 시트(phone-more.tsx)는 찾기·계정·사용량·연결·설정.
-// 모든 탭 화면 아래 입력칸(ask-bar.tsx): 보내면 대화 시트 열림 이벤트에 맥락 {tab, screen} 을 싣는다 — 시트 안은 U18.
-// 탭 화면 자리(TabScreen)는 빈 틀이다 — 뒤 단위가 tab·path 를 보고 화면을 채운다(U35a 오늘 · U36 계획(plan/plan-view.tsx PlanSpace) · U37a 기록 · U40~U42b 작업실 · U43 들은 것, 설정 U19).
+// OTTO 앱(docs/design.md §4 「앱 뼈대」, docs/decisions.md O-13·O-20). 자리 다섯 「오늘 · 계획 · 기록 · 작업실 · 들은 것」 + 「나와 OTTO」(설정). 주소는 nav.ts.
+// 틀은 shell/: 폰은 지면 + 떠 있는 데스크(OTTO 줄 + 자리 줄, desk.tsx) + 오른쪽 위 상태 점(status-dot.tsx),
+// 넓은 화면은 목차 단(contents-column.tsx) · 본문 단 · OTTO 여백 단(margin-column.tsx — 대화가 늘 열림). 틀 모양은 shell/frame.tsx Frame.
+// 입력은 앱 전체에 OTTO 줄 하나(shell/use-line.ts): 「#이름 …」 시키기 → 말 명령 → 적기·할 일 → 대화(shell/route-line.ts).
+// 대화(chat-sheet.tsx ChatSheetHost)는 폰에서 아래 시트(peek), 넓은 화면에서 여백 단 안. 지난 대화·찾기는 ⌘K 찾기 창(command-palette.tsx).
 // 작업실(U41): 세션 화면·세션 목록·승인함·사용량·아티팩트·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
-// 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고(projects-view useProjectBoard) 작업실 목록·⌘K·시키기 이름 맞추기에 같이 쓴다.
-// 「#이름 …」 입력칸 글은 시키기 화면(projects/dispatch-sheet.tsx DispatchHost)이 받는다.
-// ⌘K(Ctrl+K)는 찾기 창(command-palette.tsx — 지난 대화 · 프로젝트 · 세션 · 화면). 탭 링크는 탭별 마지막 자리로, 이미 그 탭이면 첫 화면(작업실은 목록 — nav.ts tabLinkHash).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+// 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고 작업실 목록·찾기·시키기 이름 맞추기에 같이 쓴다.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, type Approval, type CcHost, type CcSession, type Thread } from "./api.ts";
-import { AppPanel } from "./app-panel.tsx";
-import { AskBar, askContext, hasAskBar, openChatSheet, openChatThreadFromHash } from "./ask-bar.tsx";
 import { ChatSheetHost } from "./chat-sheet.tsx";
-import { spaceBadges, type SpaceBadges } from "./badges.ts";
+import { spaceBadges } from "./badges.ts";
 import { CommandPalette, paletteAfterKey, paletteKeyLabel } from "./command-palette.tsx";
-import { ConnDot } from "./conn-dot.tsx";
 import { EventsConnection, setGlobalConnection } from "./events.ts";
 import { approvalToast, sessionToast, type LiveToast, type Viewing } from "./live-toasts.ts";
 import { countMarks } from "./marks.ts";
@@ -27,13 +21,13 @@ import { useTaskList } from "./tasks-view.tsx";
 import { DispatchHost } from "./projects/dispatch-sheet.tsx";
 import { CreateProjectSheet, useProjectBoard } from "./projects/projects-view.tsx";
 import { allProjects, projectHash } from "./projects/room-model.ts";
-import { workshopBare, workshopPane, WorkshopScreen, workshopSideList, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
+import { workshopBare, workshopPane, WorkshopScreen, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
 import { HeardScreen, heardEvent } from "./heard-screen.tsx";
 import { coreHandlers, relayCore } from "./heard/core-events.ts";
 import { dataHandlers, joinHandlers, relayData } from "./live-data.ts";
 import { TodayScreen } from "./today/today-view.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
-import { RecordsList, RecordsSpace } from "./records/space.tsx";
+import { RecordsSpace } from "./records/space.tsx";
 import {
   chatThreadOfHash,
   isDeep,
@@ -50,30 +44,30 @@ import {
   tabLinkHash,
   tabOf,
   type Route,
-  type Tab,
   type TabId,
   type TabMemory,
 } from "./nav.ts";
-import { NavResizer } from "./nav-resizer.tsx";
 import { actionList, convItems, paletteIdOf, projectItems, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
-import { PhoneMore } from "./phone-more.tsx";
-import { Rail } from "./rail.tsx";
 import { SettingsView } from "./settings.tsx";
-import { SideNav, sideNavOf } from "./side-nav.tsx";
 import { useEdgeBack } from "./swipe.ts";
-import { BackButton, TabBar } from "./tabbar.tsx";
-import { Banner } from "./ui/notice.tsx";
-import { Button } from "./ui/button.tsx";
 import { Crash } from "./ui/crash.tsx";
-import { Icon } from "./ui/icon.tsx";
-import { Sheet } from "./ui/sheet.tsx";
 import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
+import { ContentsColumn } from "./shell/contents-column.tsx";
+import { Desk } from "./shell/desk.tsx";
+import { Frame, placeTransition, useLayout, useScrollFold, type Layout } from "./shell/frame.tsx";
+import { askContext, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
+import { MarginEmpty } from "./shell/margin-column.tsx";
+import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
+import { MeSheet, StatusDot } from "./shell/status-dot.tsx";
+import { useSummaries } from "./shell/summaries.ts";
+import { useLine } from "./shell/use-line.ts";
+import "./shell/shell.css";
 
-/** 작업실 안 칸 머리 이름(폰 머리줄) */
+/** 작업실 안 칸 이름 */
 const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "아티팩트", aside: "맡긴 일" };
 
-/** 화면 머리 이름 */
+/** 화면 이름(화면 읽기·찾기) */
 export function screenTitle(r: Route): string {
   if (r.view === "session") return "세션";
   if (r.view === "tab" && r.tab === "workshop") {
@@ -88,14 +82,14 @@ export function screenTitle(r: Route): string {
   }
   if (r.view === "settings") {
     const g = settingsGroup(r);
-    return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? "설정") : "설정";
+    return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? "나와 OTTO") : "나와 OTTO";
   }
   return tabLabel(r.tab);
 }
 
 /**
- * 탭 화면 자리(빈 틀): 뒤 단위가 tab·path 를 보고 여기에 화면을 넣는다. data-tab·data-screen 은 입력칸 맥락과 같은 값.
- * 설정 「앱」 묶음은 모모 app-panel(테마·버전·완전히 새로 받기)을 그대로 둔다 — 나머지 설정 묶음은 U19.
+ * 자리 화면: tab·path 를 보고 화면을 고른다. data-tab·data-screen 은 OTTO 줄이 대화 맥락으로 싣는 값과 같다.
+ * 작업실은 App 이 자료를 들고 WorkshopScreen 을 children 으로 넣는다.
  */
 export function TabScreen({
   route,
@@ -109,24 +103,17 @@ export function TabScreen({
   now?: number;
   onBack?: () => void;
   onError?: (e: unknown) => void;
-  /** 새 앱 버전이 올라옴(설정 첫 화면 「확인할 것」) */
   newBuild?: boolean;
   refreshKey?: number;
 }) {
   const ctx = askContext(route);
   const label = screenTitle(route);
-  let body: ReactNode = <p className="tabscreen__empty">{label} 화면은 곧 여기에 놓입니다.</p>;
-  if (route.view === "tab" && route.tab === "today") {
-    body = <TodayScreen onError={onError} />;
-  } else if (route.view === "tab" && route.tab === "plan") {
-    body = <PlanSpace path={route.path} onError={onError} />;
-  } else if (route.view === "tab" && route.tab === "heard") {
-    body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
-  } else if (route.view === "tab" && route.tab === "records") {
-    body = <RecordsSpace path={route.path} now={now} onError={onError} />;
-  } else if (route.view === "settings") {
-    body = <SettingsView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
-  }
+  let body: ReactNode = null;
+  if (route.view === "tab" && route.tab === "today") body = <TodayScreen onError={onError} />;
+  else if (route.view === "tab" && route.tab === "plan") body = <PlanSpace path={route.path} onError={onError} />;
+  else if (route.view === "tab" && route.tab === "heard") body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
+  else if (route.view === "tab" && route.tab === "records") body = <RecordsSpace path={route.path} now={now} onError={onError} />;
+  else if (route.view === "settings") body = <SettingsView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
   return (
     <section className={`tabscreen tabscreen--${ctx.tab}`} data-tab={ctx.tab} data-screen={ctx.screen} aria-label={label}>
       {body}
@@ -134,91 +121,16 @@ export function TabScreen({
   );
 }
 
-export interface FrameProps {
-  route: Route;
-  wide: boolean;
-  badges: SpaceBadges;
-  /** OTTO 가 보고를 쓰는 중(폰 오늘 탭 점) */
-  busy?: boolean;
-  keyLabel: string;
-  now: number;
-  usageKey: number;
-  /** 새 앱 버전이 올라옴 */
-  newBuild?: boolean;
-  /** 폰에서 글 쓰는 중(키보드) — 아래 탭을 숨긴다 */
-  typing?: boolean;
-  /** 탭 링크 주소(nav.ts tabLinkHash) */
-  hashOf?: (t: TabId) => string;
-  onTab?: () => void;
-  onSearch: () => void;
-  onMore: () => void;
-  onBack: () => void;
-  /** 폰: 지금 탭에 옆 목록이 있으면 탭을 눌러 목록 시트를 연다 */
-  onList?: () => void;
-  onError: (e: unknown) => void;
-  /** 오래 가는 상태 띠(새 버전·로그인 만료) */
-  notice?: ReactNode;
-  /** 화면 자리(없으면 빈 틀 TabScreen) */
-  children?: ReactNode;
-  /** 옆 목록 안(뒤 단위) */
-  sideList?: ReactNode;
-  /** 화면 칸(폰 왼쪽 가장자리 밀기 — swipe.ts) */
-  mainRef?: RefObject<HTMLElement | null>;
-  /** 앱 머리줄을 그리지 않는다(세션 화면처럼 화면이 제 머리를 그릴 때 — workshop.tsx workshopBare) */
-  bare?: boolean;
-}
-
-/** 탭 안 옆 목록 안(뒤 단위가 탭마다 채움): 기록은 앱 목록(U37a). 없으면 SideNav 의 빈 자리 */
-export function sideListOf(route: Route): ReactNode {
-  if (route.view === "tab" && route.tab === "records") return <RecordsList current={route.path[0] ?? null} />;
-  return undefined;
-}
-
-/** 앱 틀(상태 없음 — 시험이 그대로 그린다): 아이콘 줄 · 옆 목록 · 머리 · 화면 · 입력칸 · 아래 탭 */
-export function Frame(p: FrameProps) {
-  const { route, wide } = p;
-  const tab: Tab = tabOf(route);
-  const deep = isDeep(route);
-  const listTab = wide ? sideNavOf(route) : null;
-  const ask = hasAskBar(route);
-  const title = screenTitle(route);
+/** 오래 가는 상태 한 줄(새 버전·로그인 만료) — 상자 없이 caption + 낱말 */
+export function NoticeLine({ text, action, onAction, busy = false }: { text: string; action: string; onAction: () => void; busy?: boolean }) {
   return (
-    <div className={`app app--frame${deep ? " app--deep" : ""}${p.typing ? " app--typing" : ""}${listTab ? " app--list" : ""}`} data-tab={tab}>
-      {wide && <Rail current={tab} hashOf={p.hashOf} onTab={p.onTab} badges={p.badges} keyLabel={p.keyLabel} now={p.now} usageKey={p.usageKey} onSearch={p.onSearch} onError={p.onError} />}
-      <main className="chat" ref={p.mainRef}>
-        {(!wide || deep) && !p.bare && (
-          <header className={`topbar${!wide ? " topbar--tools" : ""}`}>
-            {deep ? <BackButton onBack={p.onBack} /> : <span className="topbar__new" aria-hidden="true" />}
-            <h1 className="topbar__title">
-              <span className="topbar__name">{title}</span>
-            </h1>
-            {!wide && (
-              <span className="topbar__tools">
-                <ConnDot />
-                <button type="button" className="btn btn--quiet topbar__tool" onClick={p.onMore} aria-label="더보기" aria-haspopup="dialog">
-                  <Icon name="more" size={20} />
-                  {p.badges.settingsDot && <span className="topbar__tool-dot" role="img" aria-label="확인할 것 있음" />}
-                </button>
-              </span>
-            )}
-          </header>
-        )}
-        {p.notice && <div className="notice">{p.notice}</div>}
-        <div className="frame__screen">
-          <Crash where={tab} home={parentHash(route)} resetKey={JSON.stringify(route.view === "settings" ? [...route.query] : route)}>
-            {p.children ?? <TabScreen route={route} now={p.now} onBack={p.onBack} onError={p.onError} newBuild={!!p.newBuild} refreshKey={p.usageKey} />}
-          </Crash>
-        </div>
-        {ask && <AskBar key={tab} route={route} />}
-      </main>
-      {listTab && (
-        <>
-          <SideNav tab={listTab}>{p.sideList ?? sideListOf(route)}</SideNav>
-          <NavResizer />
-        </>
-      )}
-      {!wide && <TabBar current={tab} hashOf={p.hashOf} onTab={p.onTab} badges={p.badges} busy={!!p.busy} onList={p.onList} />}
-    </div>
+    <p className="shell-noticeline" role="status">
+      <span className="shell-noticeline__dot" aria-hidden="true" />
+      <span className="t-caption">{text}</span>
+      <button type="button" className="d-word d-word--seal" onClick={onAction} disabled={busy}>
+        <span className="d-word__text">{action}</span>
+      </button>
+    </p>
   );
 }
 
@@ -236,19 +148,7 @@ function routeFromHash(): Route {
   return route;
 }
 
-/** PC(≥900px): 왼쪽 아이콘 줄·옆 목록 */
-function useWide(): boolean {
-  const [wide, setWide] = useState(() => typeof matchMedia !== "undefined" && matchMedia("(min-width: 900px)").matches);
-  useEffect(() => {
-    const m = matchMedia("(min-width: 900px)");
-    const on = () => setWide(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return wide;
-}
-
-/** iOS 키보드가 올라오면 visualViewport 높이에 맞춰 앱 높이를 줄인다(입력칸이 가려지지 않게) */
+/** iOS 키보드가 올라오면 visualViewport 높이에 맞춰 앱 높이를 줄인다(OTTO 줄이 가려지지 않게) */
 function useViewportHeight() {
   useEffect(() => {
     const vv = window.visualViewport;
@@ -284,36 +184,23 @@ function writeLast() {
   }
 }
 
-/** 폰에서 글 칸에 들어가 있나(키보드) */
-function useTyping(): boolean {
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    const isField = (el: Element | null) =>
-      el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "range", "button", "submit", "file", "color"].includes(el.type));
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const onIn = (e: FocusEvent) => {
-      clearTimeout(t);
-      if (isField(e.target as Element)) setTyping(true);
-    };
-    const onOut = () => {
-      clearTimeout(t);
-      t = setTimeout(() => setTyping(isField(document.activeElement)), 120);
-    };
-    document.addEventListener("focusin", onIn);
-    document.addEventListener("focusout", onOut);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("focusin", onIn);
-      document.removeEventListener("focusout", onOut);
-    };
-  }, []);
-  return typing;
+/** 넓은 화면 여백 단 접기(⌘\) — 이 기기에 기억 */
+const MARGIN_KEY = "otto.marginClosed";
+function readMarginClosed(): boolean {
+  try {
+    return localStorage.getItem(MARGIN_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
+
+/** 데스크를 그릴까: 세션 화면은 제 입력창이 있어 빠진다 */
+export const hasDesk = (r: Route): boolean => r.view !== "session";
 
 export function App() {
   useViewportHeight();
-  const wide = useWide();
-  const typing = useTyping();
+  const layout: Layout = useLayout();
+  const wide = layout === "wide";
   const [route, setRoute] = useState<Route>(() => {
     const back = restoreHash(location.hash, readLast(), Date.now());
     if (back) history.replaceState(null, "", back);
@@ -322,9 +209,9 @@ export function App() {
   const routeRef = useRef(route);
   routeRef.current = route;
   const tab = tabOf(route);
-  /** 앱 안에서 깊이 1 로 들어왔으면 ‹ 뒤로는 history.back(), 알림 등으로 바로 열었으면 탭 첫 화면으로 */
+  /** 앱 안에서 깊이 1 로 들어왔으면 뒤로는 history.back(), 알림 등으로 바로 열었으면 자리 첫 화면으로 */
   const backable = useRef(false);
-  /** 탭별 마지막 자리와, 탭 링크를 누른 시각(그렇게 깊이 1 로 들어오면 ‹ 뒤로는 앞 탭이 아니라 그 탭 첫 화면) */
+  /** 자리별 마지막 자리와, 자리 낱말을 누른 시각(그렇게 깊이 1 로 들어오면 뒤로는 앞 자리가 아니라 그 자리 첫 화면) */
   const [tabMem, setTabMem] = useState<TabMemory>(() => loadTabMemory());
   const tabJumpAt = useRef(0);
   const onTab = useCallback(() => {
@@ -332,8 +219,9 @@ export function App() {
   }, []);
   const [now, setNow] = useState(Date.now());
   const [palette, setPalette] = useState(false);
-  const [more, setMore] = useState(false);
-  const [phoneList, setPhoneList] = useState(false);
+  const [me, setMe] = useState(false);
+  const [marginClosed, setMarginClosed] = useState(readMarginClosed);
+  const [chatOpen, setChatOpen] = useState(false);
   const [newer, setNewer] = useState<Build | null>(null);
   const [updating, setUpdating] = useState(false);
   const [needLogin, setNeedLogin] = useState(false);
@@ -372,11 +260,10 @@ export function App() {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [googleReconnect, setGoogleReconnect] = useState(false);
   const [usageKey, setUsageKey] = useState(0);
-  /** 대화·승인 이벤트 신호 — 대화 시트가 열린 대화를 다시 읽는다(U18) */
+  /** 대화·승인 이벤트 신호 — 열린 대화를 다시 읽는다(U18) */
   const [chatSignal, setChatSignal] = useState(0);
-  /** 구독 토큰이 없어 OTTO 가 답할 수 없음(/api/status agentAuthConfigured 가 false 일 때만 — 지금 core 는 이 칸을 안 낸다) — 대화 시트 빨간 띠 */
+  /** 구독 토큰이 없어 OTTO 가 답할 수 없음(/api/status agentAuthConfigured 가 false 일 때만) */
   const [agentMissing, setAgentMissing] = useState(false);
-  useEffect(() => setPhoneList(false), [route]);
 
   const handleError = useCallback((e: unknown) => {
     if (e instanceof AuthError) setNeedLogin(true);
@@ -386,19 +273,23 @@ export function App() {
     }
   }, []);
 
-  // 알림 주소 #/today?thread=<id> → 그 대화를 대화 시트로(열고 나면 #/today 로 바꿔 적어 다시 열리지 않게). 처음 열 때도 한 번 본다
+  // 알림 주소 #/today?thread=<id> → 그 대화를 연다(열고 나면 #/today 로 바꿔 적어 다시 열리지 않게). 처음 열 때도 한 번 본다
   useEffect(() => {
     const openThread = () => {
       if (!chatThreadOfHash(location.hash)) return;
-      const route = parseHash(location.hash).route;
-      openChatThreadFromHash(location.hash, askContext(route));
+      const r = parseHash(location.hash).route;
+      openChatThreadFromHash(location.hash, askContext(r));
       history.replaceState(null, "", TODAY_HASH);
     };
-    openThread();
+    // 대화 쪽(ChatSheetHost)이 먼저 귀를 열도록 한 박자 뒤
+    const t = setTimeout(openThread, 0);
     window.addEventListener("hashchange", openThread);
-    return () => window.removeEventListener("hashchange", openThread);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("hashchange", openThread);
+    };
   }, []);
-  // 주소 → 화면
+  // 주소 → 화면(자리가 바뀌면 본문 단만 교차 페이드 — View Transitions)
   useEffect(() => {
     const onHash = () => {
       const next = routeFromHash();
@@ -406,12 +297,12 @@ export function App() {
       const jumped = Date.now() - tabJumpAt.current < 1000;
       tabJumpAt.current = 0;
       backable.current = !jumped && isDeep(next) && (isDeep(prev) ? backable.current : true);
-      setRoute(next);
+      placeTransition(() => setRoute(next), tabOf(prev), tabOf(next));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  // 보던 화면·탭별 마지막 자리·⌘K 최근에 간 곳 적기
+  // 보던 화면·자리별 마지막 자리·찾기 최근에 간 곳 적기
   useEffect(() => {
     writeLast();
     setTabMem((m) => {
@@ -431,8 +322,14 @@ export function App() {
     if (backable.current) history.back();
     else location.hash = parentHash(routeRef.current);
   }, []);
-  const mainRef = useRef<HTMLElement>(null);
-  useEdgeBack(mainRef, isDeep(route) && !wide, back);
+  const mainRef = useRef<HTMLDivElement>(null);
+  useEdgeBack(mainRef, isDeep(route) && layout === "phone", back);
+  const routeKey = route.view === "tab" ? `${route.tab}/${route.path.join("/")}` : route.view === "session" ? `s/${route.host}/${route.sessionId}` : "settings";
+  const folded = useScrollFold(mainRef, routeKey);
+  // 자리를 옮기면 본문 단을 맨 위로
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [routeKey]);
 
   // 새 버전 확인: 열 때, 앱이 다시 앞으로 나올 때, 10분마다
   useEffect(() => {
@@ -447,7 +344,6 @@ export function App() {
     };
   }, []);
 
-  // 배지 자료: 기다리는 승인 · 코드 세션 · Google 다시 연결 · 지난 대화(⌘K)
   /** 화면 안 알림 토스트(live-toasts.ts): 지금 보는 세션은 빼고, 누르면 그 자리로 */
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
@@ -511,71 +407,74 @@ export function App() {
   }, [loadPending, loadSessions, loadShells, loadThreads]);
   const bumpChat = useCallback(() => setChatSignal((n) => n + 1), []);
   useEffect(() => {
-    // 들은 것 첫 화면·대화 상세·대화 시트가 받는 이벤트(명령 결과·회의록 권함·후보함 — U44)는 window "otto:core" 로 알린다
+    // 들은 것 첫 화면·대화 상세·대화가 받는 이벤트(명령 결과·회의록 권함·후보함 — U44)는 window "otto:core" 로 알린다
     const core = coreHandlers((e) => relayCore(e));
     // 열린 오늘·계획·기록 화면이 다시 읽는 자료 변경(G3-2)은 window "otto:data" 로(replay 는 빼고)
     const data = dataHandlers((e) => relayData(e));
     const conn = new EventsConnection(
       "/api/events",
-      joinHandlers({
-        ...core,
-        "approval.created": (_ev, info) => {
-          loadPending(!info.replay);
-          bumpChat();
-          setCcKey((k) => k + 1);
+      joinHandlers(
+        {
+          ...core,
+          "approval.created": (_ev, info) => {
+            loadPending(!info.replay);
+            bumpChat();
+            setCcKey((k) => k + 1);
+          },
+          "approval.updated": () => {
+            loadPending();
+            bumpChat();
+            setCcKey((k) => k + 1);
+          },
+          "chat.turn_started": bumpChat,
+          "chat.turn_completed": bumpChat,
+          "chat.thread_created": loadThreads,
+          "chat.thread_updated": loadThreads,
+          "cc.session_updated": (ev, info) => {
+            loadSessions();
+            setCcKey((k) => k + 1);
+            bumpProjects(true);
+            if (info.replay) return;
+            const d = JSON.parse(ev.data as string) as { host?: string; sessionId?: string; state?: string; prevState?: string | null };
+            const s = sessionsRef.current.find((x) => x.host === d.host && x.sessionId === d.sessionId);
+            showLive(sessionToast(d, s, viewing()));
+          },
+          "cc.host_updated": () => {
+            loadSessions();
+            setCcKey((k) => k + 1);
+          },
+          // 세션 메모(메모 탭·목록 메모 수)
+          "cc.notes_updated": () => setCcKey((k) => k + 1),
+          "cc.opencode_updated": (ev) => {
+            const d = JSON.parse(ev.data as string) as { host?: string; sessionId?: string };
+            const r = routeRef.current;
+            if (r.view === "session" && r.host === d.host && r.sessionId === d.sessionId) setOcKey((k) => k + 1);
+          },
+          "cc.shells_changed": loadShells,
+          "drafts.updated": () => setDraftsKey((k) => k + 1),
+          "tasks.updated": () => setTasksKey((k) => k + 1),
+          "projects.updated": () => bumpProjects(),
+          "talk.project": (ev, info) => {
+            bumpProjects();
+            core["talk.project"]!(ev, info);
+          },
+          "tasks.script_updated": () => setTasksKey((k) => k + 1),
+          "tasks.master": () => setTasksKey((k) => k + 1),
+          "cc.usage_updated": () => setUsageKey((k) => k + 1),
+          // 들은 것: 대화 줄 · 안 칸 자료(자막은 몇 초마다 와도 이 화면이 열려 있을 때만 받는다)
+          "candidates.changed": (ev, info) => {
+            heardEvent("talk");
+            core["candidates.changed"]!(ev, info);
+          },
+          "g2.talk_summarized": () => heardEvent("talk"),
+          "g2.updated": () => heardEvent("pane"),
+          "g2.caption": () => heardEvent("pane"),
+          "g2.conversation_closed": () => heardEvent("pane"),
+          "g2.conversation_judged": () => heardEvent("pane"),
+          "g2.suggestion": () => heardEvent("pane"),
         },
-        "approval.updated": () => {
-          loadPending();
-          bumpChat();
-          setCcKey((k) => k + 1);
-        },
-        "chat.turn_started": bumpChat,
-        "chat.turn_completed": bumpChat,
-        "chat.thread_created": loadThreads,
-        "chat.thread_updated": loadThreads,
-        "cc.session_updated": (ev, info) => {
-          loadSessions();
-          setCcKey((k) => k + 1);
-          bumpProjects(true);
-          if (info.replay) return;
-          const d = JSON.parse(ev.data as string) as { host?: string; sessionId?: string; state?: string; prevState?: string | null };
-          const s = sessionsRef.current.find((x) => x.host === d.host && x.sessionId === d.sessionId);
-          showLive(sessionToast(d, s, viewing()));
-        },
-        "cc.host_updated": () => {
-          loadSessions();
-          setCcKey((k) => k + 1);
-        },
-        // 세션 메모(메모 탭·목록 메모 수)
-        "cc.notes_updated": () => setCcKey((k) => k + 1),
-        "cc.opencode_updated": (ev) => {
-          const d = JSON.parse(ev.data as string) as { host?: string; sessionId?: string };
-          const r = routeRef.current;
-          if (r.view === "session" && r.host === d.host && r.sessionId === d.sessionId) setOcKey((k) => k + 1);
-        },
-        "cc.shells_changed": loadShells,
-        "drafts.updated": () => setDraftsKey((k) => k + 1),
-        "tasks.updated": () => setTasksKey((k) => k + 1),
-        "projects.updated": () => bumpProjects(),
-        "talk.project": (ev, info) => {
-          bumpProjects();
-          core["talk.project"]!(ev, info);
-        },
-        "tasks.script_updated": () => setTasksKey((k) => k + 1),
-        "tasks.master": () => setTasksKey((k) => k + 1),
-        "cc.usage_updated": () => setUsageKey((k) => k + 1),
-        // 들은 것 탭: 대화 카드 · 안 칸 자료(자막은 몇 초마다 와도 이 화면이 열려 있을 때만 받는다)
-        "candidates.changed": (ev, info) => {
-          heardEvent("talk");
-          core["candidates.changed"]!(ev, info);
-        },
-        "g2.talk_summarized": () => heardEvent("talk"),
-        "g2.updated": () => heardEvent("pane"),
-        "g2.caption": () => heardEvent("pane"),
-        "g2.conversation_closed": () => heardEvent("pane"),
-        "g2.conversation_judged": () => heardEvent("pane"),
-        "g2.suggestion": () => heardEvent("pane"),
-      }, data),
+        data,
+      ),
       {
         onReopen: () => {
           loadPending(true);
@@ -606,9 +505,25 @@ export function App() {
     };
   }, [loadPending, loadSessions, loadShells, loadThreads, bumpChat, showLive, viewing, bumpProjects]);
 
-  // ⌘K·Ctrl+K: 어디서나 찾기 창(터미널 안 Ctrl+K 는 셸 것)
+  const openSearch = useCallback(() => {
+    loadThreads();
+    setPalette(true);
+  }, [loadThreads]);
+  // ⌘K·Ctrl+K: 어디서나 찾기(터미널 안 Ctrl+K 는 셸 것). ⌘\: 넓은 화면 여백 단 접기
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        setMarginClosed((c) => {
+          try {
+            localStorage.setItem(MARGIN_KEY, c ? "0" : "1");
+          } catch {
+            // 막힌 저장소
+          }
+          return !c;
+        });
+        return;
+      }
       const next = paletteAfterKey(e, e.target as Element | null, palette);
       if (next === palette) return;
       e.preventDefault();
@@ -619,12 +534,14 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [palette, loadThreads]);
 
-  // 기다리는 승인을 세션별로 센다(세션 줄 「답하기」·배지)
+  // 기다리는 승인을 세션별로 센다(세션 줄 「답하기」·자리 알림)
   const bySession = useMemo(() => countMarks(pending, new Set(sessions.map(sessionKey)), new Set()).bySession, [pending, sessions]);
+  const summaries = useSummaries(true, projKey + ccKey);
   const badges = useMemo(
     () => spaceBadges(pending, sessions, bySession, { unread: 0, g2Off: false, newBuild: !!newer, googleReconnect }),
     [pending, sessions, bySession, newer, googleReconnect],
   );
+  const alerts = useMemo(() => placeAlerts(badges, { listening: summaries.listening, planDue: summaries.planDue }), [badges, summaries.listening, summaries.planDue]);
 
   const projectBoard = useProjectBoard(projKey, silentUnlessAuth(handleError));
   const projectList = useMemo(() => allProjects(projectBoard.board), [projectBoard.board]);
@@ -638,7 +555,14 @@ export function App() {
     else if (a.type === "newSession") setNewSession(true);
   }, []);
   const hashOf = useCallback((t: TabId) => tabLinkHash(t, tab, tabMem), [tab, tabMem]);
-  const listTab = sideNavOf(route);
+  const toTop = useCallback(() => mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }), []);
+
+  // OTTO 줄 하나(데스크·여백 단·대화 시트 발이 함께 쓴다)
+  const line = useLine({ route, projects: projectList, onError: handleError });
+  const openFrom = useCallback((href: string) => {
+    if (href === "chat") openChatSheet({ context: askContext(routeRef.current) });
+    else location.hash = href;
+  }, []);
 
   // 작업실(U41 — workshop.tsx): 터미널 창 열기·닫기·끄기, 세션 상황 새로 받기
   const openShell = useCallback((host: string, shellId: string, fromSession?: string) => {
@@ -688,10 +612,7 @@ export function App() {
     projectsKey: projKey + tasksKey,
   };
   const wsAct: WorkshopActions = {
-    onNewSession: () => {
-      setPhoneList(false);
-      setNewSession(true);
-    },
+    onNewSession: () => setNewSession(true),
     onRefresh: refreshCc,
     onReload: () => {
       loadSessions();
@@ -701,103 +622,106 @@ export function App() {
     onKillShell: killShell,
     onApprovalChange: () => loadPending(),
     onError: handleError,
-    onCreateProject: () => {
-      setPhoneList(false);
-      setNewProject(true);
-    },
+    onCreateProject: () => setNewProject(true),
     onReloadProjects: projectBoard.reload,
   };
-  const sideList = listTab === "workshop" ? workshopSideList({ pane: wsPane, data: wsData, now, act: wsAct, tasks }) : undefined;
+  const wideLike = layout !== "phone";
   const screen = wsPane ? (
-    <WorkshopScreen pane={wsPane} wide={wide} data={wsData} now={now} refreshKey={ccKey} ocKey={ocKey} draftsKey={draftsKey} tasks={tasks} tasksKey={tasksKey} onBack={back} act={wsAct} />
-  ) : undefined;
+    <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} ocKey={ocKey} draftsKey={draftsKey} tasks={tasks} tasksKey={tasksKey} onBack={back} act={wsAct} />
+  ) : (
+    <TabScreen route={route} now={now} onBack={back} onError={handleError} newBuild={!!newer} refreshKey={usageKey} />
+  );
 
-  const notice =
-    needLogin || newer ? (
-      needLogin ? (
-        <Banner
-          tone="red"
-          icon="lock"
-          action={
-            // 새로 고침은 서비스 워커가 저장된 화면을 띄워 로그인 화면으로 안 간다 → 서비스 워커가 안 가로채는 /api/login 으로
-            <Button size="sm" variant="primary" onClick={() => location.assign("/api/login")}>
-              다시 로그인
-            </Button>
-          }
-        >
-          로그인이 만료되었습니다.
-        </Banner>
-      ) : (
-        <Banner
-          tone="accent"
-          icon="download"
-          action={
-            <Button
-              size="sm"
-              variant="primary"
-              busy={updating}
-              onClick={() => {
-                setUpdating(true);
-                void updateAndReload(newer);
-              }}
-            >
-              업데이트
-            </Button>
-          }
-        >
-          {updateStuck() ? "새 버전이 올라왔습니다. 안 바뀌면 설정 → 앱 → 「완전히 새로 받기」." : "새 버전이 올라왔습니다."}
-        </Banner>
-      )
+  const notice = needLogin ? (
+    // 새로 고침은 서비스 워커가 저장된 화면을 띄워 로그인 화면으로 안 간다 → 서비스 워커가 안 가로채는 /api/login 으로
+    <NoticeLine text="로그인이 끝났어요." action="다시 로그인" onAction={() => location.assign("/api/login")} />
+  ) : newer ? (
+    <NoticeLine
+      text={updateStuck() ? "새 버전이 있어요. 안 바뀌면 나와 OTTO → 앱 → 「완전히 새로 받기」." : "새 버전이 있어요."}
+      action="업데이트"
+      busy={updating}
+      onAction={() => {
+        setUpdating(true);
+        void updateAndReload(newer);
+      }}
+    />
+  ) : null;
+
+  const showDesk = hasDesk(route);
+  const marginOn = wide && !marginClosed && route.view !== "session";
+  const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
+  const places = <PlaceRow current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
+  const chatHost = (variant: "sheet" | "margin", foot?: ReactNode) => (
+    <ChatSheetHost
+      variant={variant}
+      signal={chatSignal}
+      googleBroken={googleReconnect}
+      agentMissing={agentMissing}
+      onChanged={loadThreads}
+      onApprovalChange={() => loadPending()}
+      onError={handleError}
+      context={askContext(route)}
+      onOpenChange={setChatOpen}
+      onHistory={openSearch}
+      {...(foot !== undefined ? { foot } : {})}
+      {...(variant === "margin" ? { empty: <MarginEmpty tab={tab} now={now} /> } : {})}
+    />
+  );
+  const deskFloat =
+    showDesk && !marginOn && !(chatOpen && !wide) ? (
+      <Desk line={line} tab={tab} folded={folded} onOpen={openFrom} {...(layout === "phone" ? { places } : {})} />
     ) : null;
 
   return (
     <SessionsContext.Provider value={sessions}>
       <Frame
         route={route}
-        wide={wide}
-        badges={badges}
-        keyLabel={keyLabel}
-        now={now}
-        usageKey={usageKey}
-        newBuild={!!newer}
-        typing={typing}
-        hashOf={hashOf}
-        onTab={onTab}
-        onSearch={() => {
-          loadThreads();
-          setPalette(true);
-        }}
-        onMore={() => setMore(true)}
-        onBack={back}
-        {...(listTab && !wide ? { onList: () => setPhoneList(true) } : {})}
-        onError={handleError}
+        layout={layout}
         notice={notice}
         mainRef={mainRef}
-        bare={workshopBare(wsPane, wide)}
-        sideList={sideList}
+        bare={workshopBare(wsPane, wideLike)}
+        folded={folded}
+        onBack={back}
+        contents={
+          <ContentsColumn
+            current={tab}
+            currentProject={projectId}
+            lines={alerts.workshop?.kind === "count" ? { ...summaries.lines, workshop: alerts.workshop.label } : summaries.lines}
+            alerts={alerts}
+            projects={summaries.projects}
+            hashOf={hashOf}
+            onPick={onTab}
+            onAgain={toTop}
+            onMe={() => setMe(true)}
+            alert={badges.settingsDot}
+          />
+        }
+        margin={marginOn ? chatHost("margin", <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" />) : undefined}
+        desk={deskFloat}
+        status={<StatusDot alert={badges.settingsDot} onClick={() => setMe(true)} />}
       >
-        {screen}
+        <Crash where={tab} home={parentHash(route)} resetKey={JSON.stringify(route.view === "settings" ? [...route.query] : route)}>
+          {screen}
+        </Crash>
       </Frame>
+      {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" /> : undefined)}
       <ToastHost />
-      {!wide && listTab && (
-        <Sheet open={phoneList} onClose={() => setPhoneList(false)} title={`${tabLabel(listTab)} 목록`}>
-          {phoneList && <SideNav tab={listTab}>{sideList ?? sideListOf(route)}</SideNav>}
-        </Sheet>
-      )}
-      {!wide && (
-        <PhoneMore
-          open={more}
-          now={now}
-          usageKey={usageKey}
-          settingsDot={badges.settingsDot}
-          onSearch={() => {
-            loadThreads();
-            setPalette(true);
-          }}
-          onClose={() => setMore(false)}
-          onError={handleError}
-        />
-      )}
+      <MeSheet
+        open={me}
+        onClose={() => setMe(false)}
+        now={now}
+        usageKey={usageKey}
+        keyLabel={wideLike ? keyLabel : null}
+        newBuild={!!newer}
+        googleReconnect={googleReconnect}
+        onSearch={openSearch}
+        onUpdate={() => {
+          if (!newer) return;
+          setUpdating(true);
+          void updateAndReload(newer);
+        }}
+        onError={handleError}
+      />
       <CommandPalette open={palette} items={paletteItems} onClose={() => setPalette(false)} onAction={onPaletteAction} />
       <DispatchHost projects={projectList} onError={handleError} />
       <CreateProjectSheet
@@ -811,7 +735,6 @@ export function App() {
         }}
         onError={handleError}
       />
-      <ChatSheetHost signal={chatSignal} googleBroken={googleReconnect} agentMissing={agentMissing} onChanged={loadThreads} onApprovalChange={() => loadPending()} onError={handleError} />
       {newSession && (
         <NewSessionSheet
           hosts={hosts.filter((h) => h.connected)}

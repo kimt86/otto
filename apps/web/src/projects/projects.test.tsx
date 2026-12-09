@@ -5,7 +5,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocItem, TaskChat } from "../api.ts";
-import { CHAT_SHEET_EVENT, DISPATCH_EVENT, onChatSheet, onDispatch, sendAsk, type ChatSheetOpen, type DispatchOpen } from "../ask-bar.tsx";
+import { CHAT_SHEET_EVENT, DISPATCH_EVENT, onChatSheet, onDispatch, sendAsk, type ChatSheetOpen, type DispatchOpen } from "../shell/line-events.ts";
 import { parseHash } from "../nav.ts";
 import { projectItems, searchPalette } from "../palette.ts";
 import { workshopPane } from "../workshop.tsx";

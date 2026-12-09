@@ -33,7 +33,7 @@ export function useThreads(signal: number, onError: (e: unknown) => void) {
   return { side: supported ? threads.filter((t) => !t.main) : [], supported, loaded, reload };
 }
 
-/** 소식의 보고에서 새 대화를 만들고(보고가 첫 글) 그 대화를 연다 — 「이걸로 대화」. onOpen 은 보통 대화 시트 열기(ask-bar openChatSheet) */
+/** 소식의 보고에서 새 대화를 만들고(보고가 첫 글) 그 대화를 연다 — 「이걸로 대화」. onOpen 은 보통 대화 시트 열기(shell/line-events.ts openChatSheet) */
 export async function continueReport(messageId: string, onError: (e: unknown) => void, onOpen: (threadId: string) => void): Promise<void> {
   try {
     const t = await api.createThread(messageId);

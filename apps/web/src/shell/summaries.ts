@@ -1,0 +1,75 @@
+// 목차 단의 살아 있는 요약 — docs/design.md §4.3. 자리마다 caption 한 줄(「할 일 3 · 일정 2」「이번 주 2/4」…)과 프로젝트 이름 목록.
+// GET /api/today 하나로 만든다(오늘 할 일·일정·사다리·작업실 보고판·안경 상태·기록 빈 곳). 자료가 바뀌면(otto:data) 다시 읽는다.
+import { useCallback, useEffect, useState } from "react";
+import { useLiveRefresh, type DataType } from "../live-data.ts";
+import type { TabId } from "../nav.ts";
+import { todayApi, type TodayView } from "../today/today-api.ts";
+
+export interface ContentsProject {
+  id: string;
+  name: string;
+  myTurn: number;
+  quiet: boolean;
+}
+
+export interface Summaries {
+  lines: Record<TabId, string>;
+  projects: ContentsProject[];
+  listening: boolean;
+  planDue: boolean;
+}
+
+export const EMPTY_SUMMARIES: Summaries = {
+  lines: { today: "", plan: "", records: "", workshop: "", heard: "" },
+  projects: [],
+  listening: false,
+  planDue: false,
+};
+
+/** /api/today → 자리별 요약(순수) */
+export function summariesOf(v: TodayView): Summaries {
+  const todos = v.ladder?.todos.length ?? 0;
+  const events = (v.events ?? []).filter((e) => !e.ended).length;
+  const today = todos || events ? [todos ? `할 일 ${todos}` : "", events ? `일정 ${events}` : ""].filter(Boolean).join(" · ") : "오늘은 비어 있어요";
+  const week = v.ladder?.levels.find((l) => l.level === "week");
+  const month = v.ladder?.levels.find((l) => l.level === "month");
+  const plan = week && week.count ? `이번 주 ${week.reached}/${week.count}` : month && month.count ? `이번 달 ${month.reached}/${month.count}` : "아직 계획이 없어요";
+  const gaps = v.strip?.gaps ?? [];
+  const records = gaps.length ? `아직 ${gaps.slice(0, 2).map((g) => g.label).join(" · ")}${gaps.length > 2 ? ` 외 ${gaps.length - 2}` : ""}` : v.strip ? "오늘 다 적었어요" : "";
+  const projects = (v.board?.projects ?? []).map((p) => ({ id: p.id, name: p.name, myTurn: p.myTurn, quiet: p.folded }));
+  const mine = projects.reduce((n, p) => n + p.myTurn, 0);
+  const moving = projects.filter((p) => !p.quiet).length;
+  const workshop = mine ? `내 차례 ${mine}` : moving ? `움직이는 것 ${moving}` : projects.length ? "조용해요" : "";
+  const g2 = v.g2;
+  const listening = g2?.state === "listening";
+  const heard = listening ? "듣는 중" : g2 && g2.talksToday ? `오늘 대화 ${g2.talksToday}` : "쉬는 중";
+  return {
+    lines: { today, plan, records, workshop, heard },
+    projects: orderProjects(projects),
+    listening,
+    planDue: !!(v.strip?.review && (v.strip.review.week || v.strip.review.month)),
+  };
+}
+
+/** 내 차례 → 움직이는 것 → 조용한 것 */
+export function orderProjects(ps: ContentsProject[]): ContentsProject[] {
+  const rank = (p: ContentsProject) => (p.myTurn > 0 ? 0 : p.quiet ? 2 : 1);
+  return [...ps].sort((a, b) => rank(a) - rank(b));
+}
+
+const LIVE: readonly DataType[] = ["todos.changed", "plan.changed", "records.changed", "records.line", "command.run"];
+
+/** 목차 단 요약 읽기. on 이 false(폰)면 읽지 않는다. signal 이 바뀌면(프로젝트·세션 소식) 다시 */
+export function useSummaries(on: boolean, signal: number): Summaries {
+  const [s, setS] = useState<Summaries>(EMPTY_SUMMARIES);
+  const load = useCallback(() => {
+    if (!on) return;
+    return todayApi
+      .today()
+      .then((v) => setS(summariesOf(v)))
+      .catch(() => {});
+  }, [on]);
+  useEffect(() => void load(), [load, signal]);
+  useLiveRefresh(LIVE, () => load(), { onVisible: true, key: "shell-contents" });
+  return s;
+}

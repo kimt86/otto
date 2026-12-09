@@ -260,7 +260,7 @@ describe("S3 측정 뒤 고침", () => {
     expect(screen({ wide: true, layout: "mid", selected: { host: "mbp", sessionId: "busy" } })).not.toContain("ccs-resizer");
     expect(screen({ layout: "narrow", selected: { host: "mbp", sessionId: "busy" } })).not.toContain("ccs-resizer");
   });
-  it("고침 5: 폰 세션 머리(앱 머리줄이 없는 곳)에 실시간 연결 점, 넓은 화면은 앱 머리줄에 있어 안 넣는다", () => {
+  it("고침 5: 폰 세션 머리에 실시간 연결 낱말(이어지지 않았을 때만 — D1-F2 상태 점 낱말), 넓은 화면은 목차 단 상태 점이 있어 안 넣는다", () => {
     const head = (back: boolean) =>
       renderToStaticMarkup(
         <SessionHeader
@@ -277,7 +277,7 @@ describe("S3 측정 뒤 고침", () => {
           onMore={() => {}}
         />,
       );
-    expect(head(true)).toMatch(/class="ui-conn ui-conn--connecting ui-conn--inline" role="status"/);
-    expect(head(false)).not.toContain("ui-conn");
+    expect(head(true)).toMatch(/class="shell-connword t-caption" role="status">붙는 중</);
+    expect(head(false)).not.toContain("shell-connword");
   });
 });

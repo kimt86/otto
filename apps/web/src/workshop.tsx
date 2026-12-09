@@ -15,13 +15,13 @@ import { CcList } from "./cc-screen/cc-list.tsx";
 import { useKeepScroll } from "./keep-scroll.ts";
 import type { Route } from "./nav.ts";
 import type { HostShells } from "./sessions.tsx";
-import { SideNav } from "./side-nav.tsx";
 import type { ProjectBoard } from "./projects/projects-api.ts";
 import { ProjectListView, ProjectRoom } from "./projects/projects-view.tsx";
 import { TaskList, TasksSpace, type TaskListData } from "./tasks-view.tsx";
 import { tasksRoute, type TasksRoute } from "./tasks-nav.ts";
 import "./cc-screen/cc-screen.css";
 import "./tasks.css";
+import "./workshop-list.css";
 
 /** 작업실 안 칸 */
 export type WorkshopPane =
@@ -200,18 +200,20 @@ export function WorkshopScreen({
         <ProjectRoom id={pane.id} now={now} hosts={data.hosts.filter((h) => h.connected)} signal={data.projectsKey ?? 0} onReloadList={act.onReloadProjects ?? noop} onError={act.onError} />
       </ListPage>
     );
-  // 폰 세션 첫 자리: 세션 목록이 화면 전체
-  if (pane.kind === "sessions" && !wide)
+  // 세션 첫 자리: 세션 목록이 화면 전체(넓은 화면도 — 옆 목록 칸은 없앴다, docs/design.md §4.3)
+  if (pane.kind === "sessions")
     return (
       <ListPage>
-        <SideNav tab="workshop" page>
-          <WorkshopList pane={pane} data={data} now={now} page act={act} />
-        </SideNav>
+        <nav className="snav snav--workshop snav--page" aria-label="작업실 목록">
+          <div className="snav__scroll">
+            <WorkshopList pane={pane} data={data} now={now} page act={act} />
+          </div>
+        </nav>
       </ListPage>
     );
   if (pane.kind === "aside")
     return <TasksSpace route={pane.route} list={tasks.data} wide={wide} signal={tasksKey} now={now} onListChanged={tasks.reload} onError={act.onError} />;
-  const ccPane = pane.kind === "session" || pane.kind === "sessions" ? "sessions" : pane.kind;
+  const ccPane = pane.kind === "session" ? "sessions" : pane.kind;
   return (
     <CcScreen
       sessions={data.sessions}

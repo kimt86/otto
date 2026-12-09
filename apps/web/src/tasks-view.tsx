@@ -44,7 +44,7 @@ import {
   shownProfiles,
 } from "./tasks-model.ts";
 import { Badge, Button, Empty, Icon, Skeleton, Spinner, toast } from "./ui/index.ts";
-import "./side-nav.css";
+import "./workshop-list.css";
 import "./tasks.css";
 
 export interface TaskListData {

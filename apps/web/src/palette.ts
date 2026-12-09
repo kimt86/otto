@@ -10,7 +10,10 @@ import { sessionKey } from "./sessions.tsx";
 import type { ProjectView } from "./projects/projects-api.ts";
 import { projectHash } from "./projects/room-model.ts";
 import type { IconName } from "./ui/icon.tsx";
-import { TAB_ICON } from "./rail.tsx";
+import type { TabId } from "./nav.ts";
+
+/** 찾기 창의 자리 표지(옛 아이콘 줄에서 옮김 — 찾기 창 모양을 새로 짜는 단위가 정리한다) */
+const TAB_ICON: Record<TabId, IconName> = { today: "home", plan: "calendar", records: "grid", workshop: "briefcase", heard: "glasses" };
 
 export type PaletteKind = "session" | "conv" | "project" | "screen" | "action";
 /** 결과 묶음 순서와 이름 */

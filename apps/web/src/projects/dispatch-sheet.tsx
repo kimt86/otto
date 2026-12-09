@@ -1,8 +1,8 @@
-// 「프로젝트에 시키기」 화면(U42b): 입력칸 「#이름 …」(ask-bar DISPATCH_EVENT)이나 프로젝트 방 머리 입력칸에서 연다.
+// 「프로젝트에 시키기」 화면(U42b): 입력칸 「#이름 …」(shell/line-events.ts DISPATCH_EVENT)이나 프로젝트 방 머리 입력칸에서 연다.
 // 흐름은 dispatch-model.ts DispatchFlow — 고르기(dryRun) → 확신이면 5초 셈(취소·지금 보내기) / 아니면 후보 단추 / 없는 이름이면 비슷한 이름.
 // 시트를 닫으면 셈이 멈추고 보내지 않는다.
 import { useEffect, useRef, useState } from "react";
-import { onDispatch } from "../ask-bar.tsx";
+import { onDispatch } from "../shell/line-events.ts";
 import { sessionHash } from "../nav.ts";
 import { taskChatHash } from "../tasks-nav.ts";
 import { Button } from "../ui/button.tsx";

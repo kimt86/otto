@@ -1,0 +1,107 @@
+// 목차 단(넓은 화면 왼쪽 232px) — docs/design.md §4.3.
+// 위 워드마크 OTTO. `01 오늘 … 05 들은 것`(번호 serif caption ink-3, 이름 serif 19). 켜진 자리 앞 인주 점.
+// 자리마다 아래 caption 한 줄 살아 있는 요약. 그 아래 괘선, 프로젝트 이름 목록(내 차례는 인주 점, 조용한 것은 ink-3).
+// 맨 아래 상태 점 + 「나와 OTTO」. 아이콘 없음.
+import { TABS, type Tab, type TabId } from "../nav.ts";
+import { projectHash } from "../projects/room-model.ts";
+import { Wordmark } from "../design/otto-dot.tsx";
+import type { PlaceAlert } from "./place-row.tsx";
+import { StatusDot } from "./status-dot.tsx";
+import type { ContentsProject } from "./summaries.ts";
+
+/** 프로젝트 목록에 보일 수(넘치면 「모든 프로젝트 N」) */
+export const CONTENTS_PROJECTS = 9;
+
+export function ContentsColumn({
+  current,
+  currentProject,
+  lines,
+  alerts,
+  projects,
+  hashOf,
+  onPick,
+  onAgain,
+  onMe,
+  alert,
+}: {
+  current: Tab;
+  /** 지금 연 프로젝트 방 id */
+  currentProject: string | null;
+  lines: Record<TabId, string>;
+  alerts: Record<TabId, PlaceAlert>;
+  projects: ContentsProject[];
+  hashOf: (t: TabId) => string;
+  onPick?: () => void;
+  onAgain?: () => void;
+  onMe: () => void;
+  /** 상태 점 옆 「확인할 것」(새 버전·Google 다시 연결) */
+  alert: boolean;
+}) {
+  const shown = projects.slice(0, CONTENTS_PROJECTS);
+  return (
+    <nav className="shell-contents" aria-label="목차">
+      <a className="shell-contents__mark" href="#/today" aria-label="OTTO — 오늘" onClick={onPick}>
+        <Wordmark />
+      </a>
+      <ol className="shell-contents__places">
+        {TABS.map((t, i) => {
+          const on = current === t.tab;
+          const a = alerts[t.tab];
+          const href = hashOf(t.tab);
+          return (
+            <li key={t.tab}>
+              <a
+                className={`shell-toc${on ? " shell-toc--on" : ""}`}
+                href={href}
+                aria-current={on ? "page" : undefined}
+                onClick={(e) => {
+                  if (on && href === location.hash) {
+                    e.preventDefault();
+                    onAgain?.();
+                    return;
+                  }
+                  onPick?.();
+                }}
+              >
+                <span className="shell-toc__no" aria-hidden="true">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <span className="shell-toc__name">
+                  {t.label}
+                  {a?.kind === "count" ? <span className="shell-toc__count">{a.n}</span> : a ? <span className={`shell-toc__alert${a.kind === "breathe" ? " shell-toc__alert--breathe" : ""}`} aria-label={a.label} role="img" /> : null}
+                </span>
+                {lines[t.tab] && <span className="shell-toc__sum">{lines[t.tab]}</span>}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+      {shown.length > 0 && (
+        <div className="shell-contents__projects">
+          <p className="t-label shell-contents__eyebrow">프로젝트</p>
+          <ul>
+            {shown.map((p) => (
+              <li key={p.id}>
+                <a className={`shell-proj${p.myTurn > 0 ? " shell-proj--mine" : ""}${p.quiet ? " shell-proj--quiet" : ""}${currentProject === p.id ? " shell-proj--on" : ""}`} href={projectHash(p.id)} aria-current={currentProject === p.id ? "page" : undefined}>
+                  <span className="shell-proj__name">{p.name}</span>
+                  {p.myTurn > 0 && <span className="shell-proj__turn">내 차례</span>}
+                </a>
+              </li>
+            ))}
+          </ul>
+          {projects.length > shown.length && (
+            <a className="shell-contents__more t-caption" href="#/workshop/projects">
+              모든 프로젝트 {projects.length}
+            </a>
+          )}
+        </div>
+      )}
+      <div className="shell-contents__foot">
+        <StatusDot alert={alert} onClick={onMe} />
+        <button type="button" className="shell-contents__me" onClick={onMe} aria-haspopup="dialog">
+          나와 OTTO
+        </button>
+      </div>
+    </nav>
+  );
+}

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Approval, Message } from "./api.ts";
-import { onChatSheet, sendAsk, type ChatSheetOpen } from "./ask-bar.tsx";
+import { onChatSheet, sendAsk, type ChatSheetOpen } from "./shell/line-events.ts";
 import { ApprovalCard, decideApproval } from "./approvals.tsx";
 import { CHAT_CONTINUE_MS, contextLabel, continueThreadId, parseLastThread, readLastThread, resolveOpen, saveLastThread, sheetTitle } from "./chat-sheet.tsx";
 import { parseHash } from "./nav.ts";
@@ -283,7 +283,7 @@ describe("화면 글에 「모모」가 없다", () => {
 
   it("옮긴 화면 파일의 글(주석 빼고)", () => {
     const dir = import.meta.dirname;
-    const files = ["otto-chat.ts", "otto-chat.tsx", "otto-attach.ts", "mo-parts.tsx", "chat-parts.tsx", "threads.tsx", "side-conversation.tsx", "approvals.tsx", "dictate.ts", "dictate-button.tsx", "chat-sheet.tsx", "ask-bar.tsx"];
+    const files = ["otto-chat.ts", "otto-chat.tsx", "otto-attach.ts", "mo-parts.tsx", "chat-parts.tsx", "threads.tsx", "side-conversation.tsx", "approvals.tsx", "dictate.ts", "dictate-button.tsx", "chat-sheet.tsx"];
     expect(readdirSync(dir)).toEqual(expect.arrayContaining(files));
     for (const f of files) {
       const code = readFileSync(join(dir, f), "utf8")

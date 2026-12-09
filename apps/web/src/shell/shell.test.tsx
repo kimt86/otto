@@ -1,0 +1,376 @@
+// 앱 뼈대(D1-F2 — docs/design.md §4): 줄 하나로 모든 길(route-line) · 뜻 칩 미리 읽기 · 데스크 · 자리 줄 · 목차 단 · 세 단 틀 · 스크롤 접힘 · 렌즈 약속.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseHash, TABS, type Route } from "../nav.ts";
+import { lensList, mergeEntries, type LensDef } from "../records/lens-types.ts";
+import { ContentsColumn } from "./contents-column.tsx";
+import { deskState, IntentChips, placeholderOf, Desk } from "./desk.tsx";
+import { Frame, layoutOf, nextFold } from "./frame.tsx";
+import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
+import { plainLead, todaysWords } from "./margin-column.tsx";
+import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
+import { lineApi, placeIntent, previewBranches, readIntent, realDeps, routeLine, undoReceipt } from "./route-line.ts";
+import { StatusDotView, MeRows } from "./status-dot.tsx";
+import { orderProjects, summariesOf } from "./summaries.ts";
+import { roomOf, withRoomToken, type LineController } from "./use-line.ts";
+import type { TodayView } from "../today/today-api.ts";
+
+const route = (h: string): Route => parseHash(h).route;
+
+/** 가짜 fetch: 부른 주소·몸을 적고 정해 둔 답을 준다 */
+function fakeFetch(answer: (url: string, init: RequestInit) => { status: number; body: unknown }) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  const f = vi.fn(async (url: string, init: RequestInit = {}) => {
+    calls.push({ url, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : null });
+    const a = answer(url, init);
+    return new Response(JSON.stringify(a.body), { status: a.status, headers: { "content-type": "application/json" } });
+  });
+  vi.stubGlobal("fetch", f);
+  return calls;
+}
+afterEach(() => vi.unstubAllGlobals());
+
+const projects = [{ id: "p1", name: "OTTO 새 화면", archivedAt: null }];
+
+describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부른다", () => {
+  it("1. #이름 … 은 시키기: 명령 API 를 부르지 않고 프로젝트 id 로 고르기 시작", async () => {
+    const calls = fakeFetch(() => ({ status: 200, body: {} }));
+    const o = await routeLine("#OTTO 새 화면 데스크 그림자 줄여 줘", { intent: "ask", route: route("#/today"), projects });
+    expect(o).toEqual({ kind: "dispatch", key: "p1", name: "OTTO 새 화면", body: "데스크 그림자 줄여 줘" });
+    expect(calls).toEqual([]);
+    // 고르기 자체는 DispatchFlow 가 POST /api/projects/:id/dispatch {dryRun}
+    const c2 = fakeFetch(() => ({ status: 200, body: { project: { id: "p1", name: "x" }, options: [], confident: false } }));
+    await lineApi.dispatch("p1", "데스크", { dryRun: true });
+    expect(c2[0]).toMatchObject({ url: "/api/projects/p1/dispatch", method: "POST", body: { text: "데스크", dryRun: true } });
+  });
+
+  it("2. 말 명령으로 읽으면 POST /api/commands(via input) 하나로 끝, 영수증에 되돌리기", async () => {
+    const calls = fakeFetch(() => ({ status: 200, body: { status: "done", notice: "내일 15:00 치과를 넣었어요", run: { id: 7, status: "done", action: "calendar_add", notice: "", reversible: true, via: "input" } } }));
+    const o = await routeLine("내일 3시 치과", { intent: "ask", route: route("#/today"), projects });
+    expect(calls.map((c) => c.url)).toEqual(["/api/commands"]);
+    expect(calls[0]!.body).toMatchObject({ text: "내일 3시 치과", via: "input" });
+    expect(o).toEqual({ kind: "receipt", what: "내일 15:00 치과를 넣었어요", undo: { kind: "command", id: 7 } });
+  });
+
+  it("3. 못 읽었고 칩이 적기면 POST /api/records/line, 할 일이면 POST /api/todos", async () => {
+    const calls = fakeFetch((url) =>
+      url === "/api/commands"
+        ? { status: 200, body: { status: "unknown", notice: "" } }
+        : url === "/api/records/line"
+          ? { status: 201, body: { line: { id: 41, text: "x", via: "text", receivedAt: "", status: "applied" }, made: [], notice: "돈·먹은 것에 넣었어요" } }
+          : { status: 201, body: { todo: { id: 9, title: "우유 사기" }, created: true } },
+    );
+    const w = await routeLine("점심 김치찌개 12,000원", { intent: "write", route: route("#/records"), projects });
+    expect(calls.map((c) => c.url)).toEqual(["/api/commands", "/api/records/line"]);
+    expect(calls[1]!.body).toEqual({ text: "점심 김치찌개 12,000원", via: "text" });
+    expect(w).toMatchObject({ kind: "receipt", what: "돈·먹은 것에 넣었어요", undo: { kind: "line", id: 41 } });
+    const t = await routeLine("우유 사기", { intent: "todo", route: route("#/today"), projects });
+    expect(calls.slice(2).map((c) => c.url)).toEqual(["/api/commands", "/api/todos"]);
+    expect(t).toMatchObject({ kind: "receipt", undo: { kind: "todo", id: 9 } });
+  });
+
+  it("4. 나머지는 대화: 대화 이벤트에 글·맥락·routed(대화 쪽이 명령을 다시 묻지 않게)", async () => {
+    fakeFetch(() => ({ status: 200, body: { status: "unknown", notice: "" } }));
+    const got: ChatSheetOpen[] = [];
+    const t = new EventTarget();
+    onChatSheet((d) => got.push(d), t);
+    const o = await routeLine("이번 달 어디까지 왔어?", { intent: "ask", route: route("#/plan") , projects }, { ...realDeps, chat: (d) => void t.dispatchEvent(new CustomEvent(CHAT_SHEET_EVENT, { detail: d })) });
+    expect(got).toEqual([{ text: "이번 달 어디까지 왔어?", context: { tab: "plan", screen: "plan" }, routed: true }]);
+    expect(o?.kind).toBe("chat");
+  });
+
+  it("명령 API 가 잠깐 실패해도 다음 길로 간다", async () => {
+    fakeFetch((url) => (url === "/api/commands" ? { status: 500, body: { message: "x" } } : { status: 201, body: { line: { id: 1, text: "", via: "text", receivedAt: "", status: "applied" }, made: [], notice: "넣었어요" } }));
+    expect(await routeLine("달리기 5km", { intent: "write", route: route("#/records"), projects })).toMatchObject({ kind: "receipt", undo: { kind: "line", id: 1 } });
+  });
+
+  it("읽기 답·확인 필요·실패는 영수증 꼴로", async () => {
+    fakeFetch(() => ({ status: 200, body: { status: "read", notice: "", text: "오늘 일정은 셋이에요." } }));
+    expect(await routeLine("오늘 일정 뭐야", { intent: "ask", route: route("#/today"), projects })).toEqual({ kind: "answer", text: "오늘 일정은 셋이에요." });
+    fakeFetch(() => ({ status: 200, body: { status: "failed", notice: "캘린더가 끊겼어요" } }));
+    expect(await routeLine("내일 3시 치과", { intent: "ask", route: route("#/today"), projects })).toEqual({ kind: "fail", text: "캘린더가 끊겼어요" });
+  });
+
+  it("영수증 되돌리기: 명령·기록 줄·할 일이 각자의 되돌리기 API", async () => {
+    const calls = fakeFetch((url) => ({ status: 200, body: url.includes("commands") ? { status: "undone", notice: "치과를 지웠어요" } : url.includes("records") ? { line: {}, deleted: 2, notice: "두 줄을 지웠어요" } : { ok: true } }));
+    expect(await undoReceipt({ kind: "command", id: 7 })).toBe("치과를 지웠어요");
+    expect(await undoReceipt({ kind: "line", id: 41 })).toBe("두 줄을 지웠어요");
+    expect(await undoReceipt({ kind: "todo", id: 9 })).toBe("할 일을 지웠어요");
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/commands/7/undo", "POST /api/records/line/41/undo", "DELETE /api/todos/9"]);
+  });
+
+  it("빈 글은 아무것도 부르지 않는다", async () => {
+    const calls = fakeFetch(() => ({ status: 200, body: {} }));
+    expect(await routeLine("   ", { intent: "ask", route: route("#/today"), projects })).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("화면 안 단추의 바로 보내기(sendAsk): #이름 은 시키기 이벤트, 그 밖은 대화 이벤트", () => {
+    const t = new EventTarget();
+    expect(sendAsk("#otto 고쳐 줘", route("#/today"), t)).toMatchObject({ dispatch: true });
+    expect(sendAsk("안녕", route("#/heard"), t)).toEqual({ text: "안녕", context: { tab: "heard", screen: "heard" } });
+  });
+});
+
+describe("뜻 칩 — 자리 기본값과 미리 읽기", () => {
+  it("기본 칩: 기록 = 적기, 작업실 프로젝트 방 = 시키기, 그 밖 = 묻기", () => {
+    expect(placeIntent(route("#/records"))).toBe("write");
+    expect(placeIntent(route("#/workshop/projects/p1"))).toBe("order");
+    expect(placeIntent(route("#/workshop/projects"))).toBe("ask");
+    expect(placeIntent(route("#/today"))).toBe("ask");
+  });
+  it("미리 읽기: # → 시키기 · 물음 → 묻기 · 금액·끼니·운동 → 적기 · 할 일 꼴 → 할 일", () => {
+    expect(readIntent("#otto 고쳐", "ask")).toBe("order");
+    expect(readIntent("이번 달 식비 얼마야?", "write")).toBe("ask");
+    expect(readIntent("점심 김치찌개 12,000원", "ask")).toBe("write");
+    expect(readIntent("5km 32분 달렸어", "ask")).toBe("write");
+    expect(readIntent("내일 보험 서류 제출하기", "ask")).toBe("todo");
+    expect(readIntent("우유 사기", "ask")).toBe("todo");
+    expect(readIntent("밀린 것 정리해 줘", "ask")).toBe("ask");
+    expect(readIntent("테스트 돌려 줘", "order")).toBe("order");
+    expect(readIntent("", "write")).toBe("write");
+  });
+  it("기록 자리 갈래 미리보기: 「점심 김치찌개 12,000원」 → 먹은 것 · 점심 김치찌개 / 돈 · 식비 12,000", () => {
+    expect(previewBranches("점심 김치찌개 12,000원")).toEqual([
+      { grain: "food", label: "먹은 것", text: "점심 김치찌개" },
+      { grain: "money", label: "돈", text: "식비 12,000" },
+    ]);
+    expect(previewBranches("택시 3만원")).toEqual([{ grain: "money", label: "돈", text: "30,000" }]);
+    expect(previewBranches("오늘 기분 좋음")).toEqual([]);
+  });
+  it("프로젝트 방에서 시키기는 #이름 을 앞에 붙인다", () => {
+    const room = roomOf(route("#/workshop/projects/p1"), projects);
+    expect(room?.name).toBe("OTTO 새 화면");
+    expect(withRoomToken("그림자 줄여", room, "order")).toBe("#OTTO 새 화면 그림자 줄여");
+    expect(withRoomToken("#다른 것 해", room, "order")).toBe("#다른 것 해");
+    expect(withRoomToken("요약해 줘", room, "ask")).toBe("요약해 줘");
+  });
+});
+
+const fakeLine = (o: Partial<LineController> = {}): LineController => ({
+  text: "",
+  setText: () => {},
+  intent: "ask",
+  picked: false,
+  pickIntent: () => {},
+  focused: false,
+  setFocused: () => {},
+  busy: false,
+  receipt: null,
+  clearReceipt: () => {},
+  fail: () => {},
+  undo: () => {},
+  dispatch: null,
+  cancelDispatch: () => {},
+  dispatchNow: () => {},
+  pickOption: () => {},
+  pickSimilar: () => {},
+  closeDispatch: () => {},
+  send: async () => {},
+  inputRef: { current: null },
+  room: null,
+  ...o,
+});
+const none = { home: null, momo: null, ccWorking: 0, ccWaiting: 0, ccError: false, g2Off: false, nanalog: 0, settingsDot: false };
+const hashOf = (t: string) => `#/${t}`;
+
+describe("데스크(§4.2)", () => {
+  it("상태: 듣는 중 > 셈 > 쓰는 중 > 영수증 > 쉼", () => {
+    const base = { listening: false, dispatch: null, focused: false, text: "", receipt: null };
+    expect(deskState(base)).toBe("idle");
+    expect(deskState({ ...base, receipt: { key: 1, what: "x" } })).toBe("receipt");
+    expect(deskState({ ...base, focused: true, receipt: { key: 1, what: "x" } })).toBe("writing");
+    expect(deskState({ ...base, listening: true, focused: true })).toBe("listening");
+  });
+  it("자리표시는 자리마다 한 줄", () => {
+    expect(TABS.map((t) => placeholderOf(t.tab, null))).toEqual(["OTTO 에게", "목표를 이야기하기", "한 줄 적기", "#프로젝트 에 시키기", "들은 것을 묻기"]);
+    expect(placeholderOf("workshop", { name: "이사 준비" })).toBe("#이사 준비 에 시키기");
+  });
+  it("쉼: OTTO 점 + 명조 자리표시 + 마이크, 아래 자리 줄 낱말 다섯(아이콘 탭 없음)", () => {
+    const places = <PlaceRow current="records" alerts={placeAlerts(none)} hashOf={hashOf as never} />;
+    const h = renderToStaticMarkup(<Desk line={fakeLine()} tab="records" places={places} onOpen={() => {}} />);
+    expect(h).toContain('data-state="idle"');
+    expect(h).toContain('class="d-otto"');
+    expect(h).toContain('placeholder="한 줄 적기"');
+    expect(h).toContain("shell-line__mic");
+    const words = [...h.matchAll(/class="shell-place__word">([^<]+)</g)].map((m) => m[1]);
+    expect(words).toEqual(["오늘", "계획", "기록", "작업실", "들은 것"]);
+    expect(h).toMatch(/class="shell-place shell-place--on" href="#\/records" aria-current="page"/);
+    expect(h).not.toContain("<svg class=\"d-icon\" width=\"21\"");
+  });
+  it("쓰는 중: 자리 줄 자리에 뜻 칩 줄 「적기 · 할 일 · 묻기 · 시키기」, 글이 있으면 마이크가 보내기로, 기록 자리면 갈래 미리보기", () => {
+    const h = renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "점심 김치찌개 12,000원", intent: "write" })} tab="records" places={<p>자리</p>} onOpen={() => {}} />);
+    expect(h).toContain('data-state="writing"');
+    expect(h).not.toContain("<p>자리</p>");
+    const chips = [...h.matchAll(/role="radio" aria-checked="(true|false)"[^>]*>([^<]+)</g)].map((m) => `${m[2]}${m[1] === "true" ? "*" : ""}`);
+    expect(chips).toEqual(["적기*", "할 일", "묻기", "시키기"]);
+    expect(h).toContain('aria-label="보내기"');
+    expect(h).toContain("shell-branches");
+    expect(h).toContain("식비 12,000");
+  });
+  it("영수증: 넣은 것 + 되돌리기, 실패는 「확인 필요 · 다시」", () => {
+    const ok = renderToStaticMarkup(<Desk line={fakeLine({ receipt: { key: 1, what: "돈·먹은 것에 넣었어요", undo: { kind: "line", id: 1 } } })} tab="today" onOpen={() => {}} />);
+    expect(ok).toContain('data-state="receipt"');
+    expect(ok).toContain("돈·먹은 것에 넣었어요");
+    expect(ok).toContain("되돌리기");
+    const bad = renderToStaticMarkup(<Desk line={fakeLine({ receipt: { key: 2, what: "못 넣었어요", fail: true, retry: "x" } })} tab="today" onOpen={() => {}} />);
+    expect(bad).toContain("확인 필요");
+    expect(bad).toContain("다시");
+  });
+  it("셈: OTTO 점 countdown + 「main 세션으로 보냅니다 · 취소」", () => {
+    const plan = { project: { id: "p1", name: "otto" }, text: "x", confident: true, score: 1, via: "rule" as const, reason: "", dryRun: true, sent: null, options: [{ target: "session" as const, session: { host: "h", sessionId: "s", name: "main", state: "idle" }, newSession: null, label: "" }] };
+    const h = renderToStaticMarkup(<Desk line={fakeLine({ dispatch: { phase: "countdown", plan, left: 5 } })} tab="workshop" onOpen={() => {}} />);
+    expect(h).toContain('data-state="countdown"');
+    expect(h).toContain('data-state="countdown"');
+    expect(h).toContain("main 세션으로 보냅니다");
+    expect(h).toContain("취소");
+  });
+  it("뜻 칩 줄에 # 프로젝트 · @ 날짜", () => {
+    const h = renderToStaticMarkup(<IntentChips line={fakeLine()} />);
+    expect(h).toContain('aria-label="# 프로젝트"');
+    expect(h).toContain('aria-label="@ 날짜"');
+  });
+});
+
+describe("자리 줄(§4.2)", () => {
+  it("알림: 작업실 = 내 차례 수(caption 숫자), 들은 것 = 듣는 중 숨쉼, 오늘 = 승인·소식 점", () => {
+    const a = placeAlerts({ ...none, home: { n: 2, label: "내 차례 2개", warn: true }, momo: { n: 1, label: "승인 대기 1건" } }, { listening: true });
+    expect(a.workshop).toEqual({ kind: "count", n: 2, label: "내 차례 2" });
+    expect(a.heard).toEqual({ kind: "breathe", label: "듣는 중" });
+    expect(a.today).toEqual({ kind: "dot", label: "승인 대기 1건" });
+    expect(a.plan).toBeNull();
+    const h = renderToStaticMarkup(<PlaceRow current="today" alerts={a} hashOf={hashOf as never} />);
+    expect(h).toContain('<span class="shell-place__count" aria-hidden="true">2</span>');
+    expect(h).toContain("shell-place__alert--breathe");
+  });
+  it("좌우로 밀면 옆 자리(끝이면 없음)", () => {
+    expect(neighborPlace("today", 1)).toBe("plan");
+    expect(neighborPlace("today", -1)).toBeNull();
+    expect(neighborPlace("heard", 1)).toBeNull();
+    expect(neighborPlace("settings", 1)).toBeNull();
+  });
+});
+
+describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", () => {
+  const contents = <ContentsColumn current="today" currentProject={null} lines={{ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "", workshop: "내 차례 1", heard: "듣는 중" }} alerts={placeAlerts(none)} projects={[{ id: "p1", name: "OTTO 새 화면", myTurn: 1, quiet: false }, { id: "p2", name: "가족 사진첩", myTurn: 0, quiet: true }]} hashOf={hashOf as never} onMe={() => {}} alert={false} />;
+  it("폰: 지면 + 상태 점 + 데스크, 목차 단·여백 단 없음", () => {
+    const h = renderToStaticMarkup(
+      <Frame route={route("#/today")} layout="phone" onBack={() => {}} contents={contents} margin={<p>여백</p>} desk={<div className="shell-desk" />} status={<StatusDotView state="open" />}>
+        <p>지면</p>
+      </Frame>,
+    );
+    expect(h).toContain('data-layout="phone"');
+    expect(h).toContain("shell-status");
+    expect(h).not.toContain("shell-contents");
+    expect(h).not.toContain("여백");
+    for (const old of ["topbar", "tabbar", "rail", "snav", "askbar"]) expect(h).not.toContain(`class="${old}`);
+  });
+  it("넓은 화면: 목차 단 · 본문 단 · OTTO 여백 단, 떠 있는 입력 없음. 세션 화면은 여백 단 없이", () => {
+    const h = renderToStaticMarkup(
+      <Frame route={route("#/today")} layout="wide" onBack={() => {}} contents={contents} margin={<p>여백</p>}>
+        <p>지면</p>
+      </Frame>,
+    );
+    expect(h).toContain("data-margin");
+    expect(h).toContain('<nav class="shell-contents" aria-label="목차">');
+    expect(h).toContain('<aside class="shell-margin" aria-label="OTTO">');
+    expect(h).not.toContain("shell-desk--float");
+    expect(h).not.toContain("shell-main__status");
+    const s = renderToStaticMarkup(
+      <Frame route={route("#/workshop/session/mbp/a1")} layout="wide" onBack={() => {}} contents={contents} margin={<p>여백</p>} bare>
+        <p>세션</p>
+      </Frame>,
+    );
+    expect(s).not.toContain("shell-margin");
+    expect(s).toContain("data-session");
+  });
+  it("목차 단: 워드마크 · 01 오늘 … 05 들은 것 + 요약, 프로젝트(내 차례 인주), 나와 OTTO", () => {
+    const h = renderToStaticMarkup(contents);
+    expect(h).toContain("d-wordmark");
+    expect([...h.matchAll(/shell-toc__no" aria-hidden="true">(\d+)</g)].map((m) => m[1])).toEqual(["01", "02", "03", "04", "05"]);
+    expect(h).toContain("할 일 3 · 일정 2");
+    expect(h).toMatch(/shell-toc shell-toc--on" href="#\/today"/);
+    expect(h).toContain("shell-proj shell-proj--mine");
+    expect(h).toContain("shell-proj shell-proj--quiet");
+    expect(h).toContain("나와 OTTO");
+  });
+  it("깊이 1 화면은 지면 안 「← 자리」 한 줄(세션처럼 제 머리를 그리면 없음)", () => {
+    const h = renderToStaticMarkup(<Frame route={route("#/records/memo")} layout="phone" onBack={() => {}} />);
+    expect(h).toContain("shell-back");
+    expect(h).toContain("<span>기록</span>");
+    expect(renderToStaticMarkup(<Frame route={route("#/records")} layout="phone" onBack={() => {}} />)).not.toContain("shell-back");
+  });
+  it("꼴 나눔: 700 아래 폰, 1100 아래 중간, 그 위 넓은", () => {
+    expect([390, 699, 700, 1099, 1100, 1440].map(layoutOf)).toEqual(["phone", "phone", "mid", "mid", "wide", "wide"]);
+  });
+  it("스크롤 접힘: 아래로 24px 넘게 → 접힘, 위로 → 폄, 끝에 닿음 → 폄", () => {
+    let s = { folded: false, anchor: 0 };
+    s = nextFold(s, 10, 0, false);
+    expect(s.folded).toBe(false);
+    s = nextFold(s, 40, 10, false);
+    expect(s.folded).toBe(true);
+    expect(nextFold(s, 30, 40, false).folded).toBe(false);
+    expect(nextFold(s, 60, 40, true).folded).toBe(false);
+  });
+  it("넓은 화면 CSS: 목차 단 232 · 여백 단 360(토큰 변수, 색 값 직접 쓰기 없음)", () => {
+    const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
+    expect(css).toContain("--contents-w: 232px");
+    expect(css).toContain("--margin-w: 360px");
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/font-weight:\s*(700|800|900|bold)/);
+  });
+});
+
+describe("상태 점 · 「나와 OTTO」", () => {
+  it("줄 = 이름 + 오른쪽 지금 값(연결은 낱말)", () => {
+    const usage = { percent: 46, stage: "ok" as never, title: "", time: "14:05 기준", windows: [{ label: "5시간", text: "46%", stage: "ok" as never, percent: 46, resetAt: "오후 4:20", short: "16:20" }] };
+    const h = renderToStaticMarkup(<MeRows conn="reconnecting" usage={usage} accounts={null} accountValue={null} keyLabel={null} newBuild googleReconnect={false} open="usage" onToggle={() => {}} onSearch={() => {}} onHistory={() => {}} onSettings={() => {}} onUpdate={() => {}} />);
+    for (const w of ["새 버전이 있어요", "찾기", "지난 대화", "연결", "끊김 · 다시 붙는 중", "사용량", "5시간 46%", "오후 4:20 초기화", "설정"]) expect(h).toContain(w);
+    expect(h).not.toContain("Claude 계정");
+  });
+});
+
+describe("살아 있는 요약(/api/today)", () => {
+  it("할 일·일정 · 이번 주 n/m · 기록 빈 곳 · 내 차례 · 듣는 중", () => {
+    const v = {
+      events: [{ ended: false }, { ended: true }, { ended: false }],
+      ladder: { todos: [{}, {}, {}], levels: [{ level: "week", count: 4, reached: 2 }], candidates: 0 },
+      strip: { gaps: [{ app: "diary", label: "일기" }, { app: "meal", label: "식사" }, { app: "x", label: "운동" }], review: null },
+      board: { projects: [{ id: "a", name: "조용", myTurn: 0, folded: true }, { id: "b", name: "내것", myTurn: 1, folded: false }, { id: "c", name: "움직임", myTurn: 0, folded: false }], others: null },
+      g2: { state: "listening", battery: null, talksToday: 2 },
+    } as unknown as TodayView;
+    const s = summariesOf(v);
+    expect(s.lines).toEqual({ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "아직 일기 · 식사 외 1", workshop: "내 차례 1", heard: "듣는 중" });
+    expect(s.projects.map((p) => p.name)).toEqual(["내것", "움직임", "조용"]);
+    expect(s.listening).toBe(true);
+    expect(orderProjects([])).toEqual([]);
+  });
+});
+
+describe("OTTO 여백 단 빈 상태", () => {
+  it("오늘 OTTO 가 한 말만 새 것부터 셋, 마크다운 걷어냄", () => {
+    const now = Date.parse("2026-12-09T03:00:00Z");
+    const m = (id: string, at: string, content: string, role: "user" | "assistant" = "assistant") => ({ id, threadId: "t", role, content, status: "complete" as const, model: null, meta: null, createdAt: at });
+    const w = todaysWords([m("0", "2026-12-08T10:00:00Z", "어제"), m("1", "2026-12-08T22:31:00Z", "**좋은 아침**이에요. 일정이 셋. 넷째 문장. 다섯째."), m("2", "2026-12-09T01:00:00Z", "나", "user")], now);
+    expect(w).toEqual([{ id: "1", at: "07:31", text: "좋은 아침이에요. 일정이 셋. 넷째 문장." }]);
+    expect(plainLead("- [링크](http://x) 하나")).toBe("링크 하나");
+  });
+});
+
+describe("기록장 렌즈 약속(records/lens-types.ts)", () => {
+  const lens = (id: string, order: number, hidden = false): LensDef => ({ id, label: id, grain: `--grain-${id}`, order, load: async () => [], Line: () => null, ...(hidden ? { hidden } : {}) });
+  it("glob 결과를 order 차례로, 같은 id 는 하나", () => {
+    expect(lensList({ "./lenses/b/lens.tsx": { default: lens("body", 2) }, "./lenses/m/lens.tsx": { default: lens("money", 1) }, "./lenses/m2/lens.tsx": { default: lens("money", 0) } }).map((l) => l.id)).toEqual(["money", "body"]);
+  });
+  it("전부 렌즈는 날짜·시각 새 것 먼저, 보관함은 섞지 않는다", () => {
+    const e = (id: string, date: string, time?: string) => ({ id, lens: "x", date, title: id, raw: null, ...(time ? { time } : {}) });
+    const out = mergeEntries([
+      { lens: lens("money", 1), entries: [e("a", "2026-12-08", "09:00"), e("b", "2026-12-09", "08:00")] },
+      { lens: lens("body", 2), entries: [e("c", "2026-12-09", "19:00")] },
+      { lens: lens("vault", 9, true), entries: [e("v", "2026-12-09", "23:00")] },
+    ]);
+    expect(out.map((x) => x.id)).toEqual(["c", "b", "a"]);
+  });
+});

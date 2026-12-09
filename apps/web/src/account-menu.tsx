@@ -4,7 +4,6 @@
 //   「다시 확인」, 7일이 다 차면 바꿀지 묻기 켜고 끄기.
 // 바꾸면 core 가 claude-swap 으로 세션 로그인을 바꾸고 ~/.otto-relay/account 를 고친다(core accounts.ts, research/2026-11-03-계정-설정폴더/기준-swap.md).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { RingMark } from "./ring-mark.tsx";
 import "./accounts.css";
 import { ACCOUNT_EVENT, accountMark, accountUsageLine, announceAccount, shortName, SWITCH_NOTE, weeklyFull } from "./accounts.ts";
 import { api, AuthError, type AccountsState } from "./api.ts";
@@ -130,91 +129,6 @@ export function AccountRows({ state, switchTo, compact }: { state: AccountsState
         );
       })}
     </ul>
-  );
-}
-
-/**
- * 넓은 화면 계정 단추 + 펼침. compact(2026-11-12 리디자인 A — 왼쪽 아이콘 줄 rail.tsx): 표지 글자만, 둘레에 7일 사용률 고리(11-14 「고리」 — 확인 필요는 점),
- * 펼침은 단추 오른쪽 아래로 열린다(accounts.css .fhead__acct--rail).
- */
-export function AccountMenu({
-  onError,
-  compact = false,
-  ring,
-  single,
-}: {
-  onError: (e: unknown) => void;
-  compact?: boolean;
-  /** 아이콘 줄: 표지 둘레 고리(7일 사용률 · 단계) */
-  ring?: { percent: number | null; stage: string } | undefined;
-  /** 계정이 하나뿐일 때 단추 대신 그릴 것(아이콘 줄 — 고리만). 없으면 아무것도 안 그린다 */
-  single?: ReactNode;
-}) {
-  const { state, load, switchTo } = useAccounts(onError);
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    void load();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    const onDown = (e: PointerEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onDown);
-    };
-  }, [open, load]);
-  // 계정이 하나뿐이거나 옛 core(목록 없음)면 단추를 그리지 않는다
-  if (!state || state.accounts.length < 2) return single ?? null;
-  const i = Math.max(0, state.accounts.findIndex((a) => a.current));
-  const cur = state.accounts[i]!;
-  const warn = !!state.swapError || !!state.trouble || !!state.switchFailed || !!cur.problem;
-  return (
-    <div className={`fhead__acct${compact ? " fhead__acct--rail" : ""}`} ref={box}>
-      <button
-        type="button"
-        className={`fhead__acct-btn${open ? " fhead__acct-btn--on" : ""}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={`Claude 계정: ${accountMark(i)} ${cur.email} — 바꾸기`}
-        title={`Claude 계정 ${cur.email}`}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {compact ? (
-          <>
-            {/* 아이콘 줄: 표지 둘레에 7일 사용률 고리(이름·상자 없이 — 11-14) */}
-            {ring ? (
-              <RingMark percent={ring.percent} stage={ring.stage}>
-                <AccountMark i={i} small />
-              </RingMark>
-            ) : (
-              <AccountMark i={i} small />
-            )}
-            {warn && <span className="fhead__acct-warn" role="img" aria-label="확인 필요" />}
-          </>
-        ) : (
-          <>
-            <AccountMark i={i} small />
-            <span className="fhead__acct-name">{shortName(cur.email)}</span>
-            {warn && <Badge tone="amber">확인 필요</Badge>}
-            <Icon name="chevronDown" size={14} />
-          </>
-        )}
-      </button>
-      {open && (
-        <div className="acct-pop" role="dialog" aria-label="Claude 계정">
-          <p className="acct-pop__title">Claude 계정</p>
-          <AccountNotice state={state} />
-          <AccountRows state={state} switchTo={switchTo} compact />
-          <p className="acct-pop__note">{SWITCH_NOTE}.</p>
-          <a className="acct-pop__link" href="#/settings/account" onClick={() => setOpen(false)}>
-            설정 › 계정
-            <Icon name="chevronRight" size={14} />
-          </a>
-        </div>
-      )}
-    </div>
   );
 }
 
