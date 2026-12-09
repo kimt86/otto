@@ -29,6 +29,9 @@ export const DEMO_LINES: [string, string][] = [
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** 지어낸 대화가 이어진 분 — 머리 경과 시간(22:5x)·회의 감지 줄(「23분째」)·「방금 대화」 범위가 모두 이 값을 쓴다 */
+export const DEMO_TALK_MIN = 23;
+
 export function demoCaption(i: number, startMs: number): LiveCaption {
   const [speaker, text] = DEMO_LINES[i % DEMO_LINES.length]!;
   const at = startMs + i * 4_000;
@@ -44,7 +47,7 @@ export function demoInterim(i: number, now: number): LiveCaption {
 
 /** 처음 보이는 판: 확정 문장 shown 개 + 말하는 중 한 문장 */
 export function demoSnapshot(now: number, shown = 6): LiveSnapshot {
-  const startMs = now - 23 * 60_000;
+  const startMs = now - DEMO_TALK_MIN * 60_000;
   const capStart = now - shown * 4_000;
   const device: LiveDevice = {
     deviceId: DEMO_DEVICE,
@@ -110,7 +113,7 @@ export function demoStart(now: number): HeardAction[] {
   return [
     { t: "snapshot", s: demoSnapshot(now) },
     { t: "runs", runs: demoRuns(now) },
-    { t: "core", e: { type: "meeting.suggest", data: { groupId: DEMO_GROUP, minutes: 12, speakers: 3 }, replay: false } },
+    { t: "core", e: { type: "meeting.suggest", data: { groupId: DEMO_GROUP, minutes: DEMO_TALK_MIN, speakers: 3 }, replay: false } },
   ];
 }
 
@@ -148,7 +151,7 @@ export interface DemoTalk {
 export function demoTalk(now: number): DemoTalk {
   return {
     id: DEMO_TALK_ID,
-    startedAt: iso(now - 23 * 60_000),
+    startedAt: iso(now - DEMO_TALK_MIN * 60_000),
     endedAt: iso(now),
     title: "들은 것 화면 시안 맞추기",
     summary: "자막을 크게 두고 나머지는 아래로 내리기로 했어요. 금요일까지 시안을 하나 더 만들고, 목요일 세 시에 짧게 맞춰 봐요.",

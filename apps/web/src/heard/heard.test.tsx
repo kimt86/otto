@@ -10,7 +10,7 @@ import { heardScreen, parseHash } from "../nav.ts";
 import { DemoJustNow, deviceGuide, deviceState, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
 import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
 import { DeviceBody, HintsBody, SETTINGS_PARTS, secText } from "./listen-settings.tsx";
-import { DEMO_GROUP, DEMO_LINES, demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
+import { DEMO_GROUP, DEMO_LINES, DEMO_TALK_MIN, demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
 import { receiptText } from "./commands.tsx";
 import { LeafCommands } from "./side-leaf.tsx";
@@ -460,5 +460,23 @@ describe("미리 보기 듣기(J1-7)", () => {
   it("「방금 대화」 장은 굴러 올 때 인주 괘선 위에 숨 쉴 자리를 둔다", () => {
     const css = readFileSync(new URL("./heard.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.heard-justnow \{[^}]*scroll-margin-top/);
+  });
+
+  it("회의 감지 줄의 분이 머리 경과 시간·「방금 대화」 범위와 같은 대화 길이를 쓴다(22:55 옆에 「12분째」 금지)", () => {
+    const acts = demoStart(NOW);
+    const snap = acts.find((a) => a.t === "snapshot");
+    const meet = acts.find((a) => a.t === "core");
+    const started = snap && snap.t === "snapshot" ? snap.s.devices[0]!.conversation!.startedAt : "";
+    expect(Math.round((NOW - Date.parse(started)) / 60_000)).toBe(DEMO_TALK_MIN);
+    expect(meet && meet.t === "core" ? (meet.e.data as { minutes: number }).minutes : 0).toBe(DEMO_TALK_MIN);
+    expect(Math.round((NOW - Date.parse(demoTalk(NOW).startedAt)) / 60_000)).toBe(DEMO_TALK_MIN);
+  });
+});
+
+describe("폰 여백(J1-7 다듬기)", () => {
+  it("들은 것 자리의 옛 폭 제한·안쪽 여백을 걷고, 상태 점 자리는 표제 줄에만 — 듣기 단추가 가운데", () => {
+    const css = readFileSync(new URL("./heard.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.tabscreen\.tabscreen--heard \{[^}]*max-width: none;[^}]*margin: 0;[^}]*padding: 0 !important;/);
+    expect(css).toMatch(/\.heard \.d-page__head \{\s*padding-right: calc\(var\(--hit\) - var\(--gutter\)\);/);
   });
 });

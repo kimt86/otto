@@ -1,6 +1,19 @@
 /* 들은 것 — docs/design.md §5.5. 쉬는 중 지면 · 듣는 중 판 · 곁 지면 · 대화 지면 · 방금 대화 · 듣기 설정 시트.
    상자 없음: 여백·괘선·글자 크기로만 나눈다. 색은 토큰만(design/tokens.css). 판(.d-dark)은 늘 어두운 토큰. */
 
+/* 「들은 것」을 담는 자리(App.tsx .tabscreen)의 옛 폭 제한·안쪽 여백(폰 상태 점 44px)을 걷는다 — 지면 여백(좌우 24)은 .d-page 가 맡는다.
+   폰 상태 점 자리(44px)는 표제 줄에만 준다(today.css 의 .tabscreen--today, me.css 의 .tabscreen--settings 와 같은 꼴).
+   이걸 안 하면 폰 390 에서 듣기 단추 중심이 22px 왼쪽으로 치우친다. */
+.tabscreen.tabscreen--heard {
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
+  padding: 0 !important;
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .heard .d-page__head {
+  padding-right: calc(var(--hit) - var(--gutter));
+}
+
 .heard-seal {
   color: var(--seal);
 }
