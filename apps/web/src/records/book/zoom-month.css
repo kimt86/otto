@@ -142,8 +142,134 @@
   color: var(--ink-3);
 }
 
-/* 폰: 일정도 기록도 없는 주는 날짜 숫자만 — 줄 높이를 낮춰 한 달이 첫 화면에 든다 */
+/* 폰 일정 표시(J4-5): 칸 안에 글 대신 ink-3 짧은 가로선 하나(일정 있음) + 여럿이면 선 옆 숫자.
+   칸 폭(약 48px)에 든 글은 낱말 중간에서 잘려 깨진 글처럼 보였다 — 제목은 아래 「이 달 일정」 목록에서 온전히 읽는다. */
+.book-month__tick {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 0.875rem;
+}
+.book-month__tick-line {
+  width: 14px;
+  height: 1.5px;
+  border-radius: var(--r-round);
+  background: var(--ink-3);
+}
+.book-month__tick-n {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 0.875rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* 「이 달 일정」 줄 목록(J4-5, 폰에서만): 날짜(명조 숫자 + 요일) | 제목 온전히 · 오른쪽 시각.
+   한 날의 일정은 한 묶음(날 사이에만 괘선), 날짜는 그 묶음 첫 줄에. 묶음을 누르면 그날 줄로. */
+.book-month__agenda {
+  margin-top: var(--s-7);
+}
+.book-month__agenda-head {
+  margin: 0;
+  padding-bottom: var(--s-2);
+  border-bottom: 1px solid var(--rule-strong);
+  color: var(--ink-3);
+}
+.book-month__agenda-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.book-month__aday {
+  border-bottom: 1px solid var(--rule);
+}
+.book-month__aday-btn {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--s-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s-3) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity var(--m-quick);
+}
+.book-month__aday-btn:active {
+  opacity: 0.6;
+}
+.book-month__adate {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.book-month__adate-n {
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.625rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
+}
+.book-month__adate-w {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--ink-3);
+}
+.book-month__aevs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.book-month__aev {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.book-month__aev-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.625rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.book-month__aev-time {
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.book-month__aday--past .book-month__adate-n,
+.book-month__aday--past .book-month__aev-t {
+  color: var(--ink-2);
+}
+.book-month__aday--today .book-month__adate-n,
+.book-month__aday--today .book-month__adate-w {
+  color: var(--seal);
+}
+
+/* 폰: 칸 안 일정 글은 숨기고 가로선, 아래 목록을 보인다.
+   일정도 기록도 없는 주는 날짜 숫자만 — 줄 높이를 낮춰 한 달이 첫 화면에 든다 */
 @media (max-width: 1099px) {
+  .book-month__evs {
+    display: none;
+  }
+  .book-month__tick {
+    display: flex;
+  }
   .book-month__cell--quiet {
     min-height: 0;
     padding-bottom: var(--s-3);
@@ -153,8 +279,11 @@
   }
 }
 
-/* 넓은 화면 */
+/* 넓은 화면: 칸이 넓어 제목이 칸 안에서 읽힌다 — 목록은 두지 않는다 */
 @media (min-width: 1100px) {
+  .book-month__agenda {
+    display: none;
+  }
   .book-month__cell {
     min-height: 96px;
   }

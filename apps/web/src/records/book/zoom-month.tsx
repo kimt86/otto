@@ -3,11 +3,13 @@
 // 렌즈의 점 크기는 값의 제곱근 눈금(가장 큰 날 = 14px) — 한 날이 아주 커도 다른 날의 크기 차이가 읽힌다. 돈은 점 아래 만 원 단위 숫자(「71」「2.1」).
 // 일정(캘린더 기록)은 날 칸 아래 글자 한 줄 — 칸 폭에 드는 글자까지만 온전히 보이고(글자 단위로 줄을 끊어 둘째 줄부터 숨김),
 // 잘렸을 때만 끝 글자가 페이드된다. 일정이 여럿인 날은 그 줄 오른쪽 끝에 「+2」. 일정도 기록도 없는 주는 줄 높이가 낮다(J3-4).
-// 날을 누르면 그날 줄로(날 줌).
+// 폰(칸 폭이 좁은 <1100px, J4-5): 칸 안의 일정 글은 낱말 중간에서 잘려 깨진 글처럼 보이므로 숨기고, 칸에는 ink-3 짧은 가로선(일정 있음)과
+// 여럿이면 선 옆 숫자만 둔다. 제목은 달 한 장 아래 「이 달 일정」 줄 목록(날짜 명조 + 제목 온전히)에서 읽는다. 넓은 화면은 목록 없이 칸 안 글 그대로.
+// 날(또는 목록의 줄)을 누르면 그날 줄로(날 줌).
 import type { CSSProperties } from "react";
 import type { Entry, LensDef } from "../lens-types.ts";
 import { dayValues, grainsOfDay, shade } from "./book-data.ts";
-import { monthGrid } from "./dates.ts";
+import { monthGrid, weekdayKo } from "./dates.ts";
 import { grainName } from "./lens-registry.ts";
 import { grainVar } from "../../design/index.ts";
 import "./zoom-month.css";
@@ -101,6 +103,12 @@ export function ZoomMonth({ month, entries, events, lens, lenses, today, onPickD
               </span>
               {lens?.id === "money" && lvl > 0 && <span className="book-month__val">{manWon(values.get(d) ?? 0)}</span>}
               {ev[0] && (
+                <span className="book-month__tick" aria-hidden="true">
+                  <span className="book-month__tick-line" />
+                  {ev.length > 1 && <span className="book-month__tick-n">{ev.length}</span>}
+                </span>
+              )}
+              {ev[0] && (
                 <span className="book-month__evs" aria-hidden="true">
                   <span className="book-month__ev" style={{ "--ev-w": `${textEm(ev[0].title)}em` } as CSSProperties}>
                     {ev[0].title}
@@ -112,10 +120,42 @@ export function ZoomMonth({ month, entries, events, lens, lenses, today, onPickD
           );
         })}
       </div>
+      {events.some((x) => x.date.startsWith(month)) && <MonthAgenda month={month} events={events} today={today} onPickDay={onPickDay} />}
       <p className="book-month__foot t-caption">
         {days ? `기록한 날 ${days}일 · ${entries.filter((e) => e.date.startsWith(month)).length}줄` : "이 달은 아직 비어 있어요."}
         {events.length > 0 && ` · 일정 ${events.length}`}
       </p>
+    </section>
+  );
+}
+
+/** 「이 달 일정」 줄 목록(폰에서만 보인다 — zoom-month.css). 날짜 순, 한 날 안은 종일 먼저·시각 순. 날짜는 그날 첫 줄에만. */
+export function MonthAgenda({ month, events, today, onPickDay }: { month: string; events: CalEvent[]; today: string; onPickDay: (date: string) => void }) {
+  const byDay = new Map<string, CalEvent[]>();
+  for (const x of [...events].filter((x) => x.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date))) byDay.set(x.date, [...(byDay.get(x.date) ?? []), x]);
+  return (
+    <section className="book-month__agenda" aria-label="이 달 일정">
+      <h3 className="book-month__agenda-head t-label">이 달 일정</h3>
+      <ul className="book-month__agenda-list">
+        {[...byDay].map(([d, es]) => (
+          <li key={d} className={`book-month__aday${d === today ? " book-month__aday--today" : ""}${d < today ? " book-month__aday--past" : ""}`}>
+            <button type="button" className="book-month__aday-btn" aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일 ${weekdayKo(d)} · 일정 ${es.length}`} onClick={() => onPickDay(d)}>
+              <span className="book-month__adate" aria-hidden="true">
+                <span className="book-month__adate-n">{Number(d.slice(8))}</span>
+                <span className="book-month__adate-w">{weekdayKo(d)}</span>
+              </span>
+              <span className="book-month__aevs">
+                {sortEvents(es).map((x, i) => (
+                  <span key={i} className="book-month__aev">
+                    <span className="book-month__aev-t">{x.title}</span>
+                    <span className="book-month__aev-time">{x.time ?? "종일"}</span>
+                  </span>
+                ))}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

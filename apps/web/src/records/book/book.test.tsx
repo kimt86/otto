@@ -30,7 +30,7 @@ import { mergeLenses } from "./lens-registry.ts";
 import { DefaultLine } from "./line.tsx";
 import { SplitPreview } from "./split-preview.tsx";
 import { landPlan } from "./split-land.ts";
-import { ZoomMonth } from "./zoom-month.tsx";
+import { MonthAgenda, ZoomMonth } from "./zoom-month.tsx";
 import { ZoomYear } from "./zoom-year.tsx";
 
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -301,16 +301,44 @@ describe("그림", () => {
     const h = renderToStaticMarkup(<ZoomMonth month="2027-01" entries={[E("a", "money", "2027-01-01")]} events={[{ date: "2027-01-06", title: "건강 검진" }]} lens={null} lenses={BASE_LENSES} today="2026-12-09" onPickDay={() => {}} />);
     expect((h.match(/book-month__cell--quiet/g) ?? []).length).toBe(21);
   });
-  it("달 줌 CSS(J3-4): zoom-month.css 로 떼어 냈고, 일정 글은 글자 단위로 끊어 한 줄만 보이며 잘린 글만 페이드한다", () => {
+  it("달 줌 폰 일정(J4-5): 칸에는 가로선 + 여럿이면 숫자, 아래 「이 달 일정」 목록에 제목 온전히(날짜 순·종일 먼저), 날짜는 그날 첫 줄에만", () => {
+    const evs = [
+      { date: "2026-12-11", title: "도윤 결혼식", time: "13:00" },
+      { date: "2026-12-09", title: "크루 저녁", time: "19:00" },
+      { date: "2026-12-09", title: "디자인 리뷰" },
+      { date: "2026-11-30", title: "지난달 일정" },
+    ];
+    const picked: string[] = [];
+    const h = renderToStaticMarkup(<ZoomMonth month="2026-12" entries={[]} events={evs} lens={null} lenses={BASE_LENSES} today="2026-12-09" onPickDay={(d) => picked.push(d)} />);
+    expect((h.match(/class="book-month__tick"/g) ?? []).length).toBe(2);
+    expect(h.match(/class="book-month__tick-n">(\d+)</g)).toEqual([`class="book-month__tick-n">2<`]);
+    expect(h.match(/class="book-month__aev-t">([^<]*)</g)?.map((x) => x.replace(/^.*>|<$/g, ""))).toEqual(["디자인 리뷰", "크루 저녁", "도윤 결혼식"]);
+    expect(h.match(/class="book-month__aev-time">([^<]*)</g)?.map((x) => x.replace(/^.*>|<$/g, ""))).toEqual(["종일", "19:00", "13:00"]);
+    expect((h.match(/class="book-month__adate-n"/g) ?? []).length).toBe(2);
+    expect(h).toContain("book-month__aday book-month__aday--today");
+    expect(h).toContain(`aria-label="12월 11일 금 · 일정 1"`);
+    expect(h).not.toContain("지난달 일정");
+    const none = renderToStaticMarkup(<ZoomMonth month="2026-12" entries={[]} events={[]} lens={null} lenses={BASE_LENSES} today="2026-12-09" onPickDay={() => {}} />);
+    expect(none).not.toContain("book-month__agenda");
+    const one = renderToStaticMarkup(<MonthAgenda month="2026-12" events={[evs[0]!]} today="2026-12-09" onPickDay={() => {}} />);
+    expect(text(one)).toBe("이 달 일정 11 금 도윤 결혼식 13:00");
+  });
+  it("달 줌 CSS(J4-5): 폰은 칸 안 일정 글을 숨기고 가로선·목록, 넓은 화면은 칸 안 글(페이드)만 — 목록 없음", () => {
     const css = readFileSync(join(import.meta.dirname, "zoom-month.css"), "utf8");
     const book = readFileSync(join(import.meta.dirname, "book.css"), "utf8");
     expect(book).not.toMatch(/\.book-month/);
+    const phone = css.match(/@media \(max-width: 1099px\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(phone).toMatch(/\.book-month__evs \{\s*display: none;/);
+    expect(phone).toMatch(/\.book-month__tick \{\s*display: flex;/);
+    expect(phone).toMatch(/\.book-month__cell--quiet \{\s*min-height: 0;/);
+    const wide = css.match(/@media \(min-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(wide).toMatch(/\.book-month__agenda \{\s*display: none;/);
+    expect(css.match(/\.book-month__tick \{[^}]*\}/)?.[0]).toMatch(/display: none/);
+    expect(css.match(/\.book-month__tick-line \{[^}]*\}/)?.[0]).toMatch(/background: var\(--ink-3\)/);
+    expect(css.match(/\.book-month__aday-btn \{[^}]*\}/)?.[0]).toMatch(/min-height: 44px/);
     const ev = css.match(/\.book-month__ev \{[^}]*\}/)?.[0] ?? "";
     expect(ev).toMatch(/word-break: break-all/);
-    expect(ev).toMatch(/height: 0\.875rem;[\s\S]*overflow: hidden/);
-    expect(ev).not.toMatch(/white-space: nowrap/);
     expect(ev).toMatch(/--fade: clamp\(0px, \(var\(--ev-w, 0px\) - 100%\) \* 1000/);
-    expect(css).toMatch(/@media \(max-width: 1099px\) \{\s*\.book-month__cell--quiet \{\s*min-height: 0;/);
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).not.toMatch(/font-weight:\s*(7|8|9)00/);
   });
