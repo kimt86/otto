@@ -6,6 +6,8 @@
 //   PATCH  /api/plan/goals/:id {text?, measure?, parentId?, status?}   체크 끝냄·되돌림, 목표 고치기·위 목표 묶기/풀기·내려놓기(dropped) — F1-1
 //   DELETE /api/plan/goals/:id                       지우기(F1-1)
 //   PUT    /api/plan/life {direction, areas:[{name, vision}]}   인생 층 손 고침(숫자 칸 없음 — F1-1)
+//   GET    /api/plan/beats?date=                      진척의 결: 셀 수 있는 목표마다 눈금 칸 값(주 요일 7 · 달 주 칸 · 해 12달 — D2-2)
+//   GET    /api/todos?view=open&goal= · view=done&from=&to=   목표에 닿아 있는 할 일(줄기를 켰을 때 — D2-2)
 //   GET    /api/projects?archived=1                   묶인 프로젝트 요즘 상황 한 줄(작업실 보고판 그대로 — projects-api.ts)
 //   GET    /api/plan/interview                        마지막 인터뷰(확정 안 한 것)
 //   POST   /api/plan/interview {scope?}               시작(201) · 이어 가기(200)
@@ -173,6 +175,16 @@ export interface ConfirmResult {
   cap: CapState;
 }
 
+/** 목표에 닿아 있는 할 일 한 줄(core todos 의 일부 칸) */
+export interface GoalTodo {
+  id: number;
+  title: string;
+  goalId: string | null;
+  status: string;
+  dueDate: string | null;
+  doneAt: string | null;
+}
+
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export const planApi = {
@@ -183,6 +195,15 @@ export const planApi = {
   removeGoal: (id: string) => call<{ ok: true }>(`/api/plan/goals/${encodeURIComponent(id)}`, { method: "DELETE" }),
   saveLife: (input: LifeInput) => call<LifePlan>("/api/plan/life", json("PUT", input)),
   board: (): Promise<ProjectBoard> => projectsApi.board(),
+  beats: (date?: string) => call<{ date: string; beats: Record<string, (number | null)[]> }>(`/api/plan/beats${date ? `?date=${encodeURIComponent(date)}` : ""}`),
+  /** 목표에 닿아 있는 할 일: 열린 것 + 그 기간에 끝낸 것 */
+  goalTodos: async (goalId: string, period: { start: string; end: string }): Promise<GoalTodo[]> => {
+    const [open, done] = await Promise.all([
+      call<{ todos: GoalTodo[] }>(`/api/todos?view=open&goal=${encodeURIComponent(goalId)}&limit=20`),
+      call<{ todos: GoalTodo[] }>(`/api/todos?view=done&from=${period.start}&to=${period.end}&limit=200`),
+    ]);
+    return [...done.todos.filter((t) => t.goalId === goalId), ...open.todos];
+  },
   interviewLatest: () => call<{ interview: InterviewView | null }>("/api/plan/interview"),
   interviewStart: (input: { scope?: InterviewScope } = {}) => call<{ resumed: boolean; interview: InterviewView }>("/api/plan/interview", json("POST", input)),
   interviewAnswer: (threadId: string, answer: unknown, questionId?: string) =>

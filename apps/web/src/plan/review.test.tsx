@@ -1,11 +1,11 @@
-// 돌아보기 화면(U36b) 받아들임: 못 이룬 목표마다 세 단추 + 권하는 것 표시, 내려놓기는 바로 API, 줄이기는 줄인 값 입력 뒤 API,
-// 알게 된 것 저장은 저장 API, 한두 마디 + 끝내기는 완료 API, 월 돌아보기에 보관 권함 줄. 자료는 모두 가짜(가짜 API).
-// G3-1: 중간 보기에 고르기·끝내기 단추가 없고 남은 날 글, 안 끝낸 지난 기간 링크, 보관 단추는 보관 API 한 번.
+// 돌아보기(D2-2, docs/design.md §5.2) 받아들임: 전체 화면 지면, 위에 4칸 눈금, 네 걸음 ① 한 것(OTTO 초안을 편지처럼, 고칠 수 있음)
+// ② 못 이룬 목표마다 「이어가기 · 줄이기 · 내려놓기」(OTTO 권함은 점선 밑줄) ③ 다음 ④ 알게 된 것(누르면 「기억함」), 끝에 주 단추 「이대로 닫기」.
+// 중간 보기(기간 마지막 날 전)에는 낱말이 흐리게 놓이고 고르기·닫기가 없다. 안 끝낸 지난 기간 링크, 보관 권함은 보관 API 한 번. 자료는 모두 가짜.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PlanSpace } from "./plan-view.tsx";
 import type { MissedGoal, PendingReview, Review, ReviewApi, ReviewLevel } from "./review-api.ts";
-import { parseShrink, ReviewBody, reviewActions, type ArchivedMap, type ReviewActions, type ShrinkMap } from "./review-view.tsx";
+import { letterTo, parseShrink, ReviewBody, reviewActions, type ArchivedMap, type ReviewActions, type ShrinkMap } from "./review-view.tsx";
 
 const missed = (id: string, text: string, o: Partial<MissedGoal> = {}): MissedGoal => ({
   id,
@@ -72,50 +72,65 @@ function setup(r: Review) {
   return { api, s, act, onError };
 }
 
-const html = (r: Review, shrink: ShrinkMap = {}, note = "", more: { pending?: PendingReview[]; archived?: ArchivedMap } = {}) =>
-  renderToStaticMarkup(<ReviewBody review={r} shrink={shrink} note={note} act={setup(r).act} {...more} />);
+const html = (r: Review, step = 0, more: { shrink?: ShrinkMap; note?: string; pending?: PendingReview[]; archived?: ArchivedMap; writing?: boolean } = {}) =>
+  renderToStaticMarkup(<ReviewBody review={r} shrink={more.shrink ?? {}} note={more.note ?? ""} act={setup(r).act} ui={{ step, writing: !!more.writing }} {...(more.pending ? { pending: more.pending } : {})} {...(more.archived ? { archived: more.archived } : {})} />);
 const row = (h: string, id: string) => h.slice(h.indexOf(`data-missed="${id}"`), h.indexOf("</li>", h.indexOf(`data-missed="${id}"`)));
 
-describe("돌아보기 화면 — 그리기", () => {
-  it("초안의 못 이룬 목표마다 세 단추가 있고 권하는 것에 표시가 붙는다", () => {
-    const h = html(review("week"));
+describe("돌아보기 — 그리기", () => {
+  it("전체 화면 지면 + 4칸 눈금, ① 한 것은 OTTO 초안을 편지처럼(머리·서명) 놓고 고칠 수 있다", () => {
+    const r = review("week", {}, { body: "러닝 3번을 채웠어요.\n일기는 하나 모자랐어요." });
+    const h = html(r);
+    expect(h).toContain('class="plan-full"');
+    expect(h.match(/plan-ticks__tick/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(h).toContain('aria-current="step"');
+    expect(h).toContain("data-letter");
+    expect(h).toContain("12월 둘째 주에게");
+    expect(h).toContain('<p class="t-lead">러닝 3번을 채웠어요.</p>');
+    expect(h).toContain("OTTO");
+    expect(h).toContain("고치기");
+    expect(h).toContain("책 한 권 읽기");
+    // 고치는 중이면 명조 글쓰기 칸, 내가 고친 글이 편지가 된다
+    const w = html(r, 0, { writing: true, note: "내가 다시 쓴 편지" });
+    expect(w).toContain("<textarea");
+    expect(w).toContain("내가 다시 쓴 편지");
+    expect(letterTo(review("month"))).toBe("12월에게");
+  });
+
+  it("② 못 이룬 목표마다 「이어가기 · 줄이기 · 내려놓기」 낱말, OTTO 권함은 점선(suggested), 셀 수 없으면 줄이기 없음", () => {
+    const h = html(review("week"), 1);
     const g1 = row(h, "g1");
-    for (const c of ["carry", "shrink", "drop"]) expect(g1).toContain(`data-act="${c}"`);
-    expect(g1).toMatch(/data-choice="shrink" data-recommend=""/);
-    expect(g1).not.toMatch(/data-choice="carry" data-recommend/);
-    expect(row(h, "g2")).toMatch(/data-choice="carry" data-recommend=""/);
-    expect(g1).toContain("권함");
-    // 셀 수 없는 목표는 줄이기가 없다
-    expect(row(h, "g3")).not.toContain('data-act="shrink"');
-    for (const t of ["한 것", "못 한 것", "다음 주 목표 제안", "알게 된 것", "끝내기"]) expect(h).toContain(t);
-    expect(h).toContain("data-untouched");
+    for (const w of ["이어가기", "줄이기", "내려놓기"]) expect(g1).toContain(w);
+    expect(g1).toMatch(/d-word--suggested"[^>]*aria-label="줄이기\(OTTO 권함\)"/);
+    expect(row(h, "g2")).toMatch(/d-word--suggested"[^>]*aria-label="이어가기\(OTTO 권함\)"/);
+    expect(row(h, "g3")).not.toContain("줄이기");
+    expect(h).not.toContain("d-button"); // 주 단추는 끝 걸음에만
   });
 
-  it("월 돌아보기에 보관 권함 프로젝트 줄이 보이고 주에는 없다", () => {
+  it("③ 다음 목표와 안 닿은 것 한 마디, 달이면 보관 권함, ④ 알게 된 것 + 주 단추 「이대로 닫기」", () => {
+    const n = html(review("week"), 2);
+    expect(n).toContain('data-next="g1"');
+    expect(n).toContain("운동 3번");
+    expect(n).toContain("data-untouched");
     const archive = [{ projectId: "p1", name: "가짜 프로젝트", quietDays: 41, lastActiveAt: null }];
-    const m = html(review("month", {}, { archive }));
-    expect(m).toContain("보관 권함");
-    expect(m).toContain('data-archive="p1"');
-    expect(m).toContain("가짜 프로젝트");
-    expect(html(review("week", {}, { archive }))).not.toContain("data-archive");
+    expect(html(review("month", {}, { archive }), 2)).toContain('data-archive="p1"');
+    expect(html(review("week", {}, { archive }), 2)).not.toContain("data-archive");
+    const l = html(review("week"), 3);
+    expect(l).toContain("화요일에 가장 많이 끝냈어요.");
+    expect(l).toContain("기억하기");
+    expect(l).toContain("이대로 닫기");
+    expect(l.match(/class="d-button/g)).toHaveLength(1);
   });
 
-  it("줄이기 칸이 열리면 줄인 값 입력이 보이고, 끝난 돌아보기는 단추가 막힌다", () => {
-    expect(html(review("week"), { g1: "3" })).toContain('data-shrink="g1"');
-    expect(html(review("week"))).not.toContain("data-shrink=");
-    const d = html(review("week", { status: "done", note: "수고했어" }));
+  it("줄이기 칸·고른 것·기억함·끝난 돌아보기", () => {
+    expect(html(review("week"), 1, { shrink: { g1: "3" } })).toContain('data-shrink="g1"');
+    const r = review("week", { decisions: { goals: {}, learnings: { l1234abcd: { factId: 1, text: "x" } } } }, { missed: [missed("g1", "운동 4번", { decided: { choice: "drop", nextId: null, at: "x" } })] });
+    expect(html(r, 1)).toContain('data-decided="drop"');
+    expect(html(r, 1)).toContain("내려놓았어요");
+    expect(html(r, 3)).toContain("기억함");
+    const d = html(review("week", { status: "done", note: "수고했어" }), 3);
     expect(d).toContain("data-finished");
     expect(d).toContain("수고했어");
-    expect(d).not.toContain("data-finish>");
-  });
-
-  it("고른 목표는 단추 대신 고른 것을 보이고, 저장한 알게 된 것은 저장 단추가 없다", () => {
-    const r = review("week", { decisions: { goals: {}, learnings: { l1234abcd: { factId: 1, text: "x" } } } }, { missed: [missed("g1", "운동 4번", { decided: { choice: "drop", nextId: null, at: "x" } })] });
-    const h = html(r);
-    expect(h).toContain('data-decided="drop"');
-    expect(h).not.toContain('data-act="drop"');
-    expect(h).toContain("data-saved");
-    expect(h).not.toContain("data-save-learning");
+    expect(d).not.toContain("이대로 닫기");
   });
 });
 
@@ -183,10 +198,10 @@ describe("돌아보기 화면 — 단추 일", () => {
 });
 
 describe("돌아보기 주소", () => {
-  it("#/plan/review/<level>/<시작일> 은 돌아보기 화면을 연다", () => {
+  it("#/plan/review/<level>/<시작일> 은 돌아보기 지면을 연다", () => {
     const api = { open: vi.fn(), decide: vi.fn(), saveLearning: vi.fn(), finish: vi.fn(), archiveProject: vi.fn() } satisfies ReviewApi;
     expect(api.open).not.toHaveBeenCalled(); // 정적 그림에서는 effect 가 안 돈다
-    expect(renderToStaticMarkup(<PlanSpace path={["review", "month", "2026-12-01"]} />)).toContain("돌아보기를 불러오는 중");
+    expect(renderToStaticMarkup(<PlanSpace path={["review", "month", "2026-12-01"]} />)).toContain('aria-label="돌아보기"');
   });
 });
 
@@ -194,24 +209,20 @@ describe("G3-1 중간 보기·지난 기간·보관", () => {
   const early = (level: ReviewLevel = "week") =>
     review(
       level,
-      { early: true, daysLeft: 5 },
-      { early: true, daysLeft: 5, next: [], learnings: [], missed: [missed("g1", "운동 4번", { recommend: "carry", why: "1/4 — 아직 5일 남았어요.", choices: [], shrinkTo: null })] },
+      { early: true, daysLeft: 4 },
+      { early: true, daysLeft: 4, next: [], learnings: [], missed: [missed("g1", "운동 4번", { recommend: "carry", why: "1/4 — 아직 4일 남았어요.", choices: [], shrinkTo: null })] },
     );
 
-  it("중간 보기에는 고르기·끝내기·알게 된 것 단추가 없고 남은 날 한 줄이 있다", () => {
+  it("중간 보기: 눈썹 글에 남은 날, 낱말은 흐리게(권함 점선은 보임), 닫기 없음", () => {
     const h = html(early());
-    expect(h).toContain("data-early");
-    expect(h).toContain("이번 주는 5일 남았어요 — 끝나는 날(일요일) 저녁에 마무리해요.");
-    expect(h).not.toContain("data-act=");
-    expect(h).not.toContain("data-finish");
-    expect(h).not.toContain("한두 마디");
-    expect(h).not.toContain("data-save-learning");
-    expect(h).not.toContain('data-sec="next"');
-    expect(h).toContain("아직 5일 남았어요.");
-    // 월 중간 보기는 「이번 달」
-    expect(html(early("month"))).toContain("이번 달은 5일 남았어요");
-    // 끝날 날이 되면(early 아님) 단추가 다시 그려진다
-    expect(html(review("week", { early: false, daysLeft: 0 }))).toContain("data-finish");
+    expect(h).toContain("나흘 남음, 미리 보기");
+    const m = html(early(), 1);
+    expect(row(m, "g1")).toMatch(/disabled=""/);
+    expect(row(m, "g1")).toContain("d-word--suggested");
+    expect(m).toContain("일요일 저녁에 고를 수 있어요");
+    expect(html(early(), 3)).not.toContain("이대로 닫기");
+    expect(html(early(), 3)).toContain("계획으로");
+    expect(html(review("week", { early: false, daysLeft: 0 }), 3)).toContain("이대로 닫기");
   });
 
   it("중간 보기에서는 단추 일이 API 를 부르지 않는다", async () => {
@@ -229,12 +240,12 @@ describe("G3-1 중간 보기·지난 기간·보관", () => {
       { level: "week", periodStart: "2026-11-30", periodEnd: "2026-12-06", url: "/#/plan/review/week/2026-11-30" },
       { level: "month", periodStart: "2026-11-01", periodEnd: "2026-11-30", url: "/#/plan/review/month/2026-11-01" },
     ];
-    const h = html(early(), {}, "", { pending });
+    const h = html(early(), 0, { pending });
     expect(h).toContain('href="#/plan/review/week/2026-11-30"');
     expect(h).toContain("지난 주 돌아보기 마무리하기");
     expect(h).toContain('href="#/plan/review/month/2026-11-01"');
     expect(h).toContain("지난 달 돌아보기 마무리하기");
-    expect(html(early())).not.toContain("data-pending");
+    expect(html(early())).not.toContain("마무리하기");
   });
 
   it("보관 권함 줄마다 「보관」 단추, 누르면 보관 API 를 한 번 부르고 「보관했어요」", async () => {
@@ -243,16 +254,16 @@ describe("G3-1 중간 보기·지난 기간·보관", () => {
       { projectId: "p2", name: "가짜 실험", quietDays: 33, lastActiveAt: null },
     ];
     const r = review("month", { early: true, daysLeft: 20 }, { archive, early: true, daysLeft: 20 });
-    const h = html(r);
-    expect(h.match(/data-archive-act/g)).toHaveLength(2);
+    const h = html(r, 2);
+    expect(h.match(/>보관</g)).toHaveLength(2);
     const { api, s, act } = setup(r);
     await act.archive("p1");
     await act.archive("p1");
     expect(api.archiveProject).toHaveBeenCalledTimes(1);
     expect(api.archiveProject).toHaveBeenCalledWith("p1");
     expect(s.archived).toEqual({ p1: true });
-    const after = html(r, {}, "", { archived: s.archived });
+    const after = html(r, 2, { archived: s.archived });
     expect(after).toContain("보관했어요");
-    expect(after.match(/data-archive-act/g)).toHaveLength(1);
+    expect(after.match(/>보관</g)).toHaveLength(1);
   });
 });

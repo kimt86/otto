@@ -9,6 +9,7 @@ import { RecordRegistry } from "../records/registry.ts";
 import { RecordStore } from "../records/store.ts";
 import { WORKOUT_APP } from "../records/workout.ts";
 import { checkMeasure, draftByRules, draftMeasure, explain, levelFromText, MeasureError, type MeasureModel } from "./measure.ts";
+import { beatPeriods } from "./beats.ts";
 import { periodOf } from "./period.ts";
 import { PlanError, PlanStore } from "./store.ts";
 
@@ -310,6 +311,34 @@ describe("상한·층·묶기", () => {
     expect(o.levels.month.goals).toEqual([]);
     expect(o.levels.year.goals.map((g) => g.text)).toEqual(["올해 책 12권"]);
     expect(o.life).toEqual({ direction: "", areas: [], updatedAt: null });
+  });
+});
+
+describe("진척의 결(D2-2 beats)", () => {
+  it("눈금 칸: 주 요일 7 · 달은 월~일로 자른 주 칸 · 해 12달", () => {
+    expect(beatPeriods("week", { start: "2026-12-07", end: "2026-12-13" }).map((p) => p.start)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+    expect(beatPeriods("month", { start: "2026-12-01", end: "2026-12-31" })).toEqual([
+      { start: "2026-12-01", end: "2026-12-06" },
+      { start: "2026-12-07", end: "2026-12-13" },
+      { start: "2026-12-14", end: "2026-12-20" },
+      { start: "2026-12-21", end: "2026-12-27" },
+      { start: "2026-12-28", end: "2026-12-31" },
+    ]);
+    const y = beatPeriods("year", { start: "2028-01-01", end: "2028-12-31" });
+    expect(y).toHaveLength(12);
+    expect(y[1]).toEqual({ start: "2028-02-01", end: "2028-02-29" });
+  });
+
+  it("셀 수 있는 목표만, 칸마다 센 값 · 안 온 칸은 null(시계 2026-12-09 수)", async () => {
+    const w = (await plan.create({ text: "이번 주 운동 4번" })).goal;
+    const c = (await plan.create({ text: "이번 주 대청소", level: "week", measure: { source: "check" } })).goal;
+    workout("2026-12-07");
+    workout("2026-12-09");
+    workout("2026-12-09", "weight");
+    const r = plan.beats();
+    expect(r.date).toBe("2026-12-09");
+    expect(r.beats[w.id]).toEqual([1, 0, 2, null, null, null, null]);
+    expect(r.beats[c.id]).toBeUndefined();
   });
 });
 

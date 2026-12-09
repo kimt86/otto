@@ -1,290 +1,1006 @@
-/* 계획 탭(#/plan — U36)과 계획 인터뷰(#/plan/interview).
-   값은 styles.css 토큰만(글자 --fs-*, 모서리 --r-*, 색 var(--…)) — tokens.test 가 직접 값을 센다.
-   덩어리 머리에 개수 없음, 메타는 쉼표(모모 NOTES 23행). OTTO 한 마디는 주 색 글머리. */
+/* 계획 「고도」 · 돌아보기 · 인터뷰 — docs/design.md §5.2·§6-3. 클래스 접두 plan-.
+   상자 없음: 구분은 여백과 1px 괘선. 색·글꼴·지속 시간은 토큰 변수만(hex 금지).
+   한 장의 긴 지면: 아래로 갈수록(높이 오를수록) 글이 커지고 여백이 넓어지고 숫자가 사라진다. */
 
+/* ── 지면 틀: [줄기 단 + 본문] [고도 눈금] ─────────────────────────── */
 .plan {
+  --stem: 32px;
+  --scale-w: 40px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--scale-w);
+  width: 100%;
+  max-width: calc(var(--stem) + var(--measure) + var(--scale-w) + var(--s-7));
+  margin: 0 auto;
+  padding-left: var(--s-2);
+}
+/* 옛 화면 칸(.tabscreen)의 폭 제한·안쪽 여백을 걷는다 — 계획은 오른쪽 가장자리까지 쓴다(고도 눈금) */
+.shell[data-tab="plan"] .shell-screen > .tabscreen.tabscreen--plan:first-child {
+  max-width: none;
+  padding: 0;
+}
+.plan--loading {
+  min-height: 60vh;
+}
+:is(.plan, .plan-full) .plan-paper {
+  position: relative;
+  min-width: 0;
+  padding: var(--s-7) var(--s-2) calc(var(--desk-h, 116px) + env(safe-area-inset-bottom) + var(--s-8)) 0;
+}
+:is(.plan, .plan-full) .plan-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding-left: var(--stem);
+  margin-bottom: var(--s-6);
+}
+:is(.plan, .plan-full) .plan-head__date {
+  margin: 0;
+}
+
+/* 고도 눈금: 오른쪽 가장자리에 붙어 따라온다 */
+:is(.plan, .plan-full) .plan-scale {
+  position: sticky;
+  top: 34vh;
+  align-self: start;
+  justify-self: end;
+  margin-top: 34vh;
+  padding-right: var(--s-1);
+}
+:is(.plan, .plan-full) .plan-scale .d-scale {
+  position: relative;
+}
+:is(.plan, .plan-full) .plan-scale .d-scale::before {
+  content: "";
+  position: absolute;
+  top: 22px;
+  bottom: 22px;
+  right: 5px;
+  width: 1px;
+  background: var(--rule);
+}
+:is(.plan, .plan-full) .plan-scale .d-scale__item {
+  position: relative;
+  font-family: var(--font-serif);
+  font-size: 0.875rem;
+}
+:is(.plan, .plan-full) .plan-scale .d-scale__tick {
+  position: relative;
+  z-index: 1;
+  background: var(--ink-3);
+}
+
+/* ── 층 ───────────────────────────────────────── */
+:is(.plan, .plan-full) .plan-layers > * + * {
+  margin-top: var(--s-8);
+}
+:is(.plan, .plan-full) .plan-layer {
+  padding-left: var(--stem);
+  scroll-margin-top: var(--s-6);
+}
+:is(.plan, .plan-full) .plan-layer .d-chapter__meta {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+:is(.plan, .plan-full) .plan-layer--month,
+:is(.plan, .plan-full) .plan-layer--year,
+:is(.plan, .plan-full) .plan-layer--nextYear {
+  padding-top: var(--s-4);
+}
+:is(.plan, .plan-full) .plan-goals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:is(.plan, .plan-full) .plan-goals__item {
+  position: relative;
+  list-style: none;
+}
+
+/* ── 목표 한 줄 ─────────────────────────────── */
+:is(.plan, .plan-full) .plan-goal {
+  position: relative;
+  padding: var(--s-5) 0;
+  background: var(--paper);
+  transition: opacity var(--m-settle);
+}
+:is(.plan, .plan-full) .plan-goal--week {
+  border-bottom: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-goal--month {
+  padding: var(--s-6) 0;
+}
+:is(.plan, .plan-full) .plan-goal--year,
+:is(.plan, .plan-full) .plan-layer--nextYear .plan-goal {
+  padding: var(--s-6) 0 var(--s-7);
+}
+:is(.plan, .plan-full) .plan-goal__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+:is(.plan, .plan-full) .plan-goal__line {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--hit);
+  display: flex;
+  align-items: flex-start;
+  padding: 6px 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+:is(.plan, .plan-full) .plan-goal__text {
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+:is(.plan, .plan-full) .plan-goal__strike {
+  background-image: linear-gradient(var(--ink-3), var(--ink-3));
+  background-repeat: no-repeat;
+  background-position: 0 58%;
+  background-size: 0 1px;
+  transition: background-size 240ms var(--m-settle-e), color var(--m-settle);
+}
+/* 셀 수 있는 목표가 닿으면 숫자가 솔, 끝냄 고리 목표는 줄이 그어진다 */
+:is(.plan, .plan-full) .plan-goal--done .plan-count {
+  color: var(--pine);
+}
+:is(.plan, .plan-full) .plan-goal--done:has(.plan-ring--done) .plan-goal__strike {
+  background-size: 100% 1px;
+  color: var(--ink-3);
+}
+
+/* 셀 수 없는 목표: 문장 앞 고리 ◦ */
+:is(.plan, .plan-full) .plan-ring {
+  flex: none;
+  position: relative;
+  width: var(--hit);
+  height: var(--hit);
+  margin: 0 calc(-1 * var(--s-3)) 0 calc(-1 * var(--s-3));
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+:is(.plan, .plan-full) .plan-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+  transition: background-color var(--m-quick), box-shadow var(--m-quick);
+}
+:is(.plan, .plan-full) .plan-ring--done::before {
+  background: var(--pine);
+  box-shadow: none;
+}
+
+/* 세는 꼴: 점 줄 + 3/4 */
+:is(.plan, .plan-full) .plan-goal__dots {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin: var(--s-2) 0 var(--s-3);
+}
+:is(.plan, .plan-full) .plan-goal__dots .d-dots--week {
+  max-width: 224px;
+}
+:is(.plan, .plan-full) .plan-goal__dots .d-dots__dot {
+  width: 9px;
+  height: 9px;
+}
+:is(.plan, .plan-full) .plan-goal__dots .d-dots__day {
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+}
+:is(.plan, .plan-full) .plan-count {
+  flex: none;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+:is(.plan, .plan-full) .plan-count--lead {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  letter-spacing: -0.01em;
+}
+:is(.plan, .plan-full) .plan-count--small {
+  font-size: 1.0625rem;
+  line-height: 2rem;
+  color: var(--ink-2);
+}
+:is(.plan, .plan-full) .plan-count__slash {
+  margin: 0 2px;
+  color: var(--ink-3);
+}
+:is(.plan, .plan-full) .plan-count__unit {
+  margin-left: 2px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+:is(.plan, .plan-full) .plan-count--over {
+  color: var(--seal);
+}
+
+/* 달: 주 눈금 진척 선 */
+:is(.plan, .plan-full) .plan-goal__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  margin-top: var(--s-4);
+}
+:is(.plan, .plan-full) .plan-goal__progress .d-progress {
+  flex: 1;
+}
+:is(.plan, .plan-full) .plan-goal--over .d-progress .d-progress__fill {
+  background: var(--seal);
+}
+
+/* 해: 열두 달 띠 — 달마다 한 만큼 먹이 짙어진다 */
+:is(.plan, .plan-full) .plan-band {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: var(--s-4);
+  max-width: 420px;
+}
+:is(.plan, .plan-full) .plan-band__cell {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 16px 16px 32px;
+  align-items: center;
+  gap: var(--s-1);
 }
-.plan-pad {
-  padding: var(--sp-page);
+:is(.plan, .plan-full) .plan-band__cell i {
+  display: block;
+  width: 100%;
+  height: 12px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
 }
-.plan-title {
-  margin: 0;
-  font-size: var(--fs-2);
-  font-weight: 700;
+:is(.plan, .plan-full) .plan-band__cell[data-shade="1"] i {
+  background: color-mix(in srgb, var(--ink) 22%, var(--paper));
 }
-.plan-sub {
-  margin: 8px 0 4px;
-  font-size: var(--fs-4);
-  font-weight: 700;
-  color: var(--text-2);
+:is(.plan, .plan-full) .plan-band__cell[data-shade="2"] i {
+  background: color-mix(in srgb, var(--ink) 42%, var(--paper));
 }
-.plan-muted {
-  margin: 0;
-  color: var(--text-3);
-  font-size: var(--fs-4);
+:is(.plan, .plan-full) .plan-band__cell[data-shade="3"] i {
+  background: color-mix(in srgb, var(--ink) 66%, var(--paper));
 }
-.plan-small {
-  color: var(--text-2);
-  font-size: var(--fs-5);
+:is(.plan, .plan-full) .plan-band__cell[data-shade="4"] i {
+  background: var(--ink);
 }
-.plan-warn {
-  color: var(--amber);
+:is(.plan, .plan-full) .plan-band__cell[data-shade="future"] i {
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+:is(.plan, .plan-full) .plan-band__m {
+  min-height: 0.875rem;
+  font-family: var(--font-serif);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+:is(.plan, .plan-full) .plan-band__cell--now .plan-band__m {
+  color: var(--seal);
+  font-weight: 600;
+}
+:is(.plan, .plan-full) .plan-band__cell--now i {
+  box-shadow: inset 0 -2px 0 var(--seal);
 }
 
-/* 덩어리 */
-.plan-block {
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
+/* 세는 법 · 위 목표 · 묶인 프로젝트 */
+:is(.plan, .plan-full) .plan-goal__how,
+:is(.plan, .plan-full) .plan-goal__up {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-3);
 }
-.plan-block__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px 4px 4px;
+:is(.plan, .plan-full) .plan-goal__up {
+  margin-top: var(--s-1);
 }
-.plan-block__toggle {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--h-ctl);
-  padding: 6px 8px;
+:is(.plan, .plan-full) .plan-goal__explain {
+  padding: 0;
+  margin: 0;
   border: 0;
-  border-radius: var(--r);
-  background: transparent;
-  color: var(--text);
+  background: none;
   font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+:is(.plan, .plan-full) .plan-goal__project {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+}
+:is(.plan, .plan-full) .plan-goal__pname {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ── 줄기 ───────────────────────────────────── */
+:is(.plan, .plan-full) .plan-stems {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+:is(.plan, .plan-full) .plan-stem {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  transition: stroke var(--m-settle), opacity var(--m-settle);
+}
+:is(.plan, .plan-full) .plan-stems--lit .plan-stem {
+  stroke: var(--rule);
+}
+:is(.plan, .plan-full) .plan-stems--lit .plan-stem--lit {
+  stroke: var(--seal);
+  stroke-width: 1.5;
+  stroke-dasharray: calc(var(--len) * 1px);
+  stroke-dashoffset: calc(var(--len) * 1px);
+  animation: plan-draw 420ms var(--m-settle-e) forwards;
+  animation-delay: calc(var(--step) * 150ms);
+}
+@keyframes plan-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+:is(.plan, .plan-full) .plan-node {
+  position: absolute;
+  left: calc(var(--x) - var(--stem) - 3.5px);
+  /* 첫 줄 글자 가운데: 위 여백 + 줄 단추 안 여백 6 + 행간 반 */
+  top: calc(var(--s-5) + 6px + 15.5px - 3.5px);
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-round);
+  background: var(--ink);
+  transition: background-color var(--m-settle), transform var(--m-land);
+}
+:is(.plan, .plan-full) .plan-goals__item--month > .plan-node,
+:is(.plan, .plan-full) .plan-goals__item--year > .plan-node {
+  top: calc(var(--s-6) + 6px + 16px - 3.5px);
+}
+.plan.plan--lit .plan-node:not(.plan-node--lit):not(.plan-node--loose) {
+  background: var(--rule);
+}
+:is(.plan, .plan-full) .plan-node--loose {
+  left: calc(-7px - 3.5px);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+:is(.plan, .plan-full) .plan-node--lit {
+  background: var(--seal);
+  box-shadow: none;
+  transform: scale(1.35);
+}
+:is(.plan, .plan-full) .plan-node--life {
+  top: 21px;
+  width: calc(var(--w) + 7px);
+  height: 1px;
+  border-radius: 0;
+  background: var(--ink-3);
+  transform: none;
+}
+:is(.plan, .plan-full) .plan-node--life.plan-node--lit {
+  height: 1.5px;
+  background: var(--seal);
+}
+.plan.plan--lit .plan-goal:not([data-lit]) {
+  opacity: 0.38;
+}
+.plan.plan--lit .plan-layer--life:not([data-lit]) .plan-life__direction {
+  opacity: 0.38;
+}
+:is(.plan, .plan-full) .plan-goal[data-selected] .plan-goal__text {
+  color: var(--ink);
+}
+
+/* ── 켠 목표 아래 「닿아 있는 것」 ─────────────────── */
+:is(.plan, .plan-full) .plan-touch {
+  margin-top: var(--s-4);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+  animation: d-rise var(--m-rise) both;
+}
+:is(.plan, .plan-full) .plan-touch__head {
+  color: var(--seal);
+  margin: 0 0 var(--s-2);
+}
+:is(.plan, .plan-full) .plan-touch__days {
+  margin: 0 0 var(--s-2);
+}
+:is(.plan, .plan-full) .plan-touch__todos {
+  list-style: none;
+  margin: 0 0 var(--s-2);
+  padding: 0;
+}
+:is(.plan, .plan-full) .plan-touch__todo {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 36px;
+}
+:is(.plan, .plan-full) .plan-touch__ring {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+:is(.plan, .plan-full) .plan-touch__todo--done {
+  color: var(--ink-3);
+}
+:is(.plan, .plan-full) .plan-touch__todo--done .plan-touch__title {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+:is(.plan, .plan-full) .plan-touch__todo--done .plan-touch__ring {
+  background: var(--pine);
+  box-shadow: none;
+}
+:is(.plan, .plan-full) .plan-touch .d-lead {
+  margin: var(--s-3) 0;
+}
+
+/* ── 더하기 · 고치기 ─────────────────────────── */
+:is(.plan, .plan-full) .plan-add {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  margin-top: var(--s-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+:is(.plan, .plan-full) .plan-add:hover {
+  color: var(--ink);
+}
+:is(.plan, .plan-full) .plan-add__plus {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+:is(.plan, .plan-full) .plan-adding,
+:is(.plan, .plan-full) .plan-edit {
+  margin: var(--s-4) 0 var(--s-2);
+  animation: d-rise var(--m-rise) both;
+}
+:is(.plan, .plan-full) .plan-adding > .d-words,
+:is(.plan, .plan-full) .plan-edit > .d-words {
+  margin-top: var(--s-2);
+}
+:is(.plan, .plan-full) .plan-adding__text {
+  margin: 0 0 var(--s-4);
+  color: var(--ink);
+}
+:is(.plan, .plan-full) .plan-adding__cap {
+  margin: var(--s-2) 0 0;
+}
+:is(.plan, .plan-full) .plan-fix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: var(--s-2) 0 var(--s-3);
+}
+:is(.plan, .plan-full) .plan-fix__target {
+  max-width: 140px;
+}
+:is(.plan, .plan-full) .plan-fix__parents .t-label {
+  margin: 0;
+}
+:is(.plan, .plan-full) .plan-fix__parents .d-word {
+  white-space: normal;
+  text-align: left;
+}
+:is(.plan, .plan-full) .plan-layer .d-lead {
+  margin-top: var(--s-5);
+}
+
+/* ── 인생: 숫자 없음, 넓은 여백, display 방향 문장 ─────────── */
+:is(.plan, .plan-full) .plan-layer--life {
+  padding-top: var(--s-9);
+  padding-bottom: var(--s-9);
+}
+:is(.plan, .plan-full) .plan-life__eyebrow {
+  margin: 0 0 var(--s-6);
+}
+:is(.plan, .plan-full) .plan-life__direction {
+  position: relative;
+}
+:is(.plan, .plan-full) .plan-life__big {
+  margin: 0 0 var(--s-5);
+  color: var(--ink);
+  word-break: keep-all;
+  text-wrap: balance;
+}
+:is(.plan, .plan-full) .plan-life__rest {
+  margin: var(--s-5) 0 0;
+  color: var(--ink-2);
+}
+:is(.plan, .plan-full) .plan-life__areas {
+  margin: var(--s-8) 0 0;
+}
+:is(.plan, .plan-full) .plan-life__area {
+  margin-bottom: var(--s-6);
+}
+:is(.plan, .plan-full) .plan-life__area dt {
+  margin-bottom: var(--s-2);
+  color: var(--ink-3);
+}
+:is(.plan, .plan-full) .plan-life__area dd {
+  margin: 0;
+  color: var(--ink-2);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+:is(.plan, .plan-full) .plan-life__links {
+  margin-top: var(--s-5);
+}
+:is(.plan, .plan-full) .plan-life--edit > * + * {
+  margin-top: var(--s-5);
+}
+:is(.plan, .plan-full) .plan-life__edit-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+
+/* 빈 지면 */
+:is(.plan, .plan-full) .plan-empty {
+  padding: var(--s-8) 0 0 var(--stem);
+}
+:is(.plan, .plan-full) .plan-empty .d-empty__action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+/* 내려놓기 영수증: 데스크 위 */
+:is(.plan, .plan-full) .plan-receipt {
+  position: fixed;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: calc(var(--desk-h, 116px) + env(safe-area-inset-bottom) + var(--s-3));
+  z-index: 15;
+  padding: 0 var(--s-4);
+  background: var(--paper-raised);
+  border-radius: var(--r-2);
+  box-shadow: var(--lift-desk);
+  animation: d-rise var(--m-rise) both;
+}
+
+/* ── 전체 화면 지면(돌아보기·인터뷰) ─────────────────── */
+.plan-full {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--paper);
+  animation: d-fade var(--m-rise) both;
+}
+:is(.plan, .plan-full) .plan-full__top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 56px;
+  padding: env(safe-area-inset-top) var(--gutter) 0;
+}
+:is(.plan, .plan-full) .plan-full__back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--hit);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+:is(.plan, .plan-full) .plan-full__right {
+  justify-self: end;
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+:is(.plan, .plan-full) .plan-ticks {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:is(.plan, .plan-full) .plan-ticks__tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+:is(.plan, .plan-full) .plan-ticks__tick i {
+  display: block;
+  width: 26px;
+  height: 2px;
+  background: var(--rule);
+  transition: background-color var(--m-settle);
+}
+:is(.plan, .plan-full) .plan-ticks__tick--past i {
+  background: var(--ink-2);
+}
+:is(.plan, .plan-full) .plan-ticks__tick--on i {
+  background: var(--seal);
+}
+:is(.plan, .plan-full) .plan-full__page {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: 100%;
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: var(--s-6) var(--gutter) var(--s-8);
+}
+:is(.plan, .plan-full) .plan-full__page--center {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+:is(.plan, .plan-full) .plan-full__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  width: 100%;
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: var(--s-2) var(--gutter) calc(env(safe-area-inset-bottom) + var(--s-3));
+  border-top: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-full__foot:has(.plan-answer) {
+  border-top: 0;
+}
+
+/* 돌아보기 */
+:is(.plan, .plan-full) .plan-rv__eyebrow {
+  margin: 0 0 var(--s-5);
+}
+:is(.plan, .plan-full) .plan-rv__step {
+  animation: d-rise var(--m-rise) both;
+}
+:is(.plan, .plan-full) .plan-rv-step > .d-lead {
+  margin-bottom: var(--s-6);
+}
+:is(.plan, .plan-full) .plan-rv-pending {
+  margin-bottom: var(--s-5);
+}
+:is(.plan, .plan-full) .plan-rv-title {
+  margin: 0 0 var(--s-5);
+}
+:is(.plan, .plan-full) .plan-letter {
+  padding: var(--s-6) 0 var(--s-4);
+  border-top: 2px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-letter__to {
+  margin: 0 0 var(--s-4);
+}
+:is(.plan, .plan-full) .plan-letter__body p {
+  margin: 0 0 var(--s-4);
+  color: var(--ink);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+:is(.plan, .plan-full) .plan-letter__sign {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin: var(--s-4) 0 0;
+  font-family: var(--font-serif);
+  letter-spacing: 0.12em;
+  color: var(--ink-2);
+}
+:is(.plan, .plan-full) .plan-letter .d-field__input {
+  min-height: 12rem;
+  resize: vertical;
+}
+:is(.plan, .plan-full) .plan-rv-facts {
+  margin-top: var(--s-6);
+}
+:is(.plan, .plan-full) .plan-rv-fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin: 0;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-rv-fact__num {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  color: var(--pine);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+:is(.plan, .plan-full) .plan-rv-facts__line {
+  margin: var(--s-3) 0 0;
+}
+:is(.plan, .plan-full) .plan-rv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid var(--rule-strong);
+}
+:is(.plan, .plan-full) .plan-rv-missed,
+:is(.plan, .plan-full) .plan-rv-next,
+:is(.plan, .plan-full) .plan-rv-learning {
+  padding: var(--s-5) 0;
+  border-bottom: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-rv-missed__text,
+:is(.plan, .plan-full) .plan-rv-next .t-lead {
+  margin: 0;
+  color: var(--ink);
+}
+:is(.plan, .plan-full) .plan-rv-missed__progress {
+  margin: var(--s-1) 0 var(--s-2);
+}
+:is(.plan, .plan-full) .plan-rv-choices {
+  column-gap: var(--s-3);
+}
+:is(.plan, .plan-full) .plan-rv-missed__rec {
+  margin: 0;
+}
+:is(.plan, .plan-full) .plan-rv-missed__decided {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  margin: 0;
+}
+:is(.plan, .plan-full) .plan-rv-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--pine);
+}
+:is(.plan, .plan-full) .plan-rv-shrink {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-4);
+  margin-top: var(--s-2);
+}
+:is(.plan, .plan-full) .plan-rv-shrink .d-field {
+  max-width: 120px;
+}
+:is(.plan, .plan-full) .plan-rv-note {
+  margin: var(--s-4) 0;
+}
+:is(.plan, .plan-full) .plan-rv-next .t-caption {
+  margin: var(--s-1) 0 0;
+}
+:is(.plan, .plan-full) .plan-rv-untouched,
+:is(.plan, .plan-full) .plan-rv-archive {
+  margin-top: var(--s-7);
+}
+:is(.plan, .plan-full) .plan-rv-archive__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-2);
+  margin: 0;
+  border-bottom: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-rv-archive__row .d-word,
+:is(.plan, .plan-full) .plan-rv-archive__done {
+  margin-left: auto;
+}
+:is(.plan, .plan-full) .plan-rv-learning {
+  padding: 0;
+}
+:is(.plan, .plan-full) .plan-rv-learning__line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  width: 100%;
+  padding: var(--s-5) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
   text-align: left;
   cursor: pointer;
 }
-.plan-block__toggle:hover {
-  background: var(--surface-2);
+:is(.plan, .plan-full) .plan-rv-learning__line:disabled {
+  cursor: default;
 }
-.plan-block__label {
-  font-size: var(--fs-3);
-  font-weight: 700;
+:is(.plan, .plan-full) .plan-rv-learning__state {
+  color: var(--ink-3);
 }
-.plan-block__body,
-.plan-life {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 4px 14px 14px;
-}
-
-/* 목표 줄 */
-.plan-goals {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.plan-goal {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
-}
-.plan-goal:last-child {
-  border-bottom: 0;
-}
-.plan-goal__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-3);
-}
-.plan-goal__check {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
-}
-.plan-goal__n {
-  margin-left: auto;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-.plan-goal--done .plan-goal__text {
-  color: var(--text-3);
-}
-.plan-goal__proj {
-  padding-left: 26px;
-  color: var(--text-2);
-  font-size: var(--fs-5);
-  text-decoration: none;
-}
-.plan-goal__proj:hover {
-  color: var(--accent-ink);
-}
-
-/* OTTO 한 마디 */
-.plan-otto {
-  margin: 0;
-  font-size: var(--fs-4);
-  color: var(--text);
-}
-.plan-otto__who {
-  margin-right: 4px;
-  color: var(--accent-ink);
-  font-weight: 700;
-}
-.plan-otto--warn {
-  padding: 6px 10px;
-  border-radius: var(--r);
-  background: var(--amber-soft);
-}
-
-/* 더하기 */
-.plan-add {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.plan-add--confirm {
-  padding: 10px;
-  border-radius: var(--r);
-  background: var(--surface-2);
-}
-.plan-add__goal {
-  margin: 0;
-  font-weight: 700;
-}
-.plan-add__fix,
-.plan-add__btns,
-.plan-add__parents,
-.iv-q__choices {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.plan-input {
-  width: 100%;
-  min-height: var(--h-ctl);
-  padding: 6px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-3);
-  box-sizing: border-box;
-}
-.plan-input--num {
-  width: 80px;
-}
-.plan-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: var(--h-ctl);
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-4);
-  cursor: pointer;
-}
-.plan-chip--on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.plan-chip__tag {
-  color: var(--accent-ink);
-  font-size: var(--fs-5);
-}
-
-/* 인생 */
-.plan-life__dir {
-  margin: 0;
-  font-size: var(--fs-3);
-}
-.plan-life__areas,
-.iv-draft__areas,
-.iv-draft__goals,
-.iv-q__goals {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.plan-life__area {
-  display: flex;
-  gap: 10px;
-  font-size: var(--fs-4);
-}
-.plan-life__name {
-  min-width: 64px;
-  font-weight: 700;
-}
-.plan-life__vision {
-  color: var(--text-2);
+:is(.plan, .plan-full) .plan-rv-learning__state--saved {
+  color: var(--pine);
 }
 
 /* 인터뷰 */
-.iv-start,
-.iv-q,
-.iv-draft,
-.iv-done {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+:is(.plan, .plan-full) .plan-iv-q,
+:is(.plan, .plan-full) .plan-iv-start {
+  animation: d-rise var(--m-rise) both;
 }
-.iv-q__goals li {
+:is(.plan, .plan-full) .plan-iv-q__who,
+:is(.plan, .plan-full) .plan-iv-start > .t-label {
   display: flex;
-  flex-direction: column;
-}
-.iv-q__goal {
-  font-weight: 700;
-}
-.iv-draft__area,
-.iv-draft__goal {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-5);
+  font-variant-numeric: tabular-nums lining-nums;
 }
-.iv-draft__name {
-  width: 120px;
+:is(.plan, .plan-full) .plan-iv-q__text {
+  margin: 0;
+  max-width: 15em;
+  word-break: keep-all;
+  text-wrap: balance;
 }
-.iv-draft__goal .plan-input {
+:is(.plan, .plan-full) .plan-iv-q__choices {
+  margin-top: var(--s-6);
+  column-gap: var(--s-4);
+}
+:is(.plan, .plan-full) .plan-iv-q__goals {
+  list-style: none;
+  margin: var(--s-6) 0 var(--s-3);
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-iv-q__goals li {
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-iv-q__goals p {
+  margin: 0;
+}
+:is(.plan, .plan-full) .plan-iv-start .t-display {
+  margin: 0 0 var(--s-4);
+}
+:is(.plan, .plan-full) .plan-iv-start .t-lead {
+  margin: 0 0 var(--s-6);
+  max-width: 28em;
+}
+:is(.plan, .plan-full) .plan-iv-start__go {
+  margin-bottom: var(--s-3);
+}
+:is(.plan, .plan-full) .plan-answer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  background: var(--paper-raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--lift-desk);
+}
+:is(.plan, .plan-full) .plan-answer__dot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 40px;
+}
+:is(.plan, .plan-full) .plan-answer__input {
   flex: 1;
+  min-width: 0;
+  max-height: calc(5 * 1.9375rem);
+  padding: var(--s-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  resize: none;
+  field-sizing: content;
+}
+:is(.plan, .plan-full) .plan-answer__input:focus {
+  outline: none;
+}
+:is(.plan, .plan-full) .plan-answer__input::placeholder {
+  color: var(--ink-3);
+}
+:is(.plan, .plan-full) .plan-answer__send {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  color: var(--on-seal);
+  cursor: pointer;
+  transition: transform var(--m-quick), background-color var(--m-quick);
+}
+:is(.plan, .plan-full) .plan-answer__send:active {
+  transform: scale(0.94);
+}
+:is(.plan, .plan-full) .plan-answer__send:disabled {
+  background: var(--paper-sunk);
+  color: var(--ink-3);
+  cursor: default;
+}
+:is(.plan, .plan-full) .plan-iv-draft__title {
+  margin: var(--s-3) 0 var(--s-7);
+}
+:is(.plan, .plan-full) .plan-iv-draft__sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  margin-bottom: var(--s-7);
+}
+:is(.plan, .plan-full) .plan-iv-draft__area,
+:is(.plan, .plan-full) .plan-iv-draft__goal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+:is(.plan, .plan-full) .plan-iv-draft__go {
+  padding-bottom: var(--s-6);
 }
 
-/* 목표 고치기·인생 손 고침(F1-1) */
-.plan-goal__edit {
-  margin-left: auto;
-  color: var(--text-3);
+/* ── 넓은 화면 ─────────────────────────────── */
+@media (min-width: 1100px) {
+  .plan {
+    --scale-w: 72px;
+    padding-left: 0;
+  }
+  :is(.plan, .plan-full) .plan-paper {
+    padding-top: var(--s-8);
+  }
+  :is(.plan, .plan-full) .plan-goal__dots .d-dots--week {
+    max-width: 280px;
+  }
+  :is(.plan, .plan-full) .plan-life__big {
+    max-width: 14em;
+  }
+  :is(.plan, .plan-full) .plan-full__page {
+    padding-top: var(--s-8);
+  }
+  :is(.plan, .plan-full) .plan-receipt {
+    left: auto;
+    right: var(--s-6);
+    bottom: var(--s-6);
+    width: 420px;
+  }
 }
-.plan-goal__n + .plan-goal__edit {
-  margin-left: 0;
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.plan, .plan-full) .plan-stems--lit .plan-stem--lit {
+    animation: none;
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+  :is(.plan, .plan-full) .plan-node--lit {
+    transform: none;
+  }
 }
-.plan-goal__edit:hover {
-  color: var(--text);
-}
-.plan-edit {
-  margin-top: 4px;
-}
-.plan-edit__gap {
-  flex: 1;
-}
-.plan-edit__grow {
-  flex: 1;
-}
-.plan-life.plan-edit {
-  padding: 4px 14px 14px;
+
+/* 중간 보기: 고르는 낱말은 흐리게 놓되 OTTO 권함 점선은 보인다 */
+:is(.plan, .plan-full) .plan-rv-choices .d-word:disabled.d-word--suggested .d-word__text {
+  text-decoration: underline dashed;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--ink-3);
 }
