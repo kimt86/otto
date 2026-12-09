@@ -313,6 +313,24 @@ describe("지운 것·화면 글", () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).not.toMatch(/font-weight:\s*(7|8|9)00/);
   });
+  it("대표 자리 위 여백은 book.css 한 곳(--s-5)에서 정하고 첫 자식의 위 여백은 0, 렌즈 대표 자리 뿌리는 위 여백을 따로 두지 않는다(J2-6)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    expect(css).toMatch(/\.book-top \{\s*padding-top: var\(--s-5\);/);
+    expect(css).toMatch(/\.book-top > :first-child \{\s*margin-top: 0;\s*padding-top: 0;/);
+    const lensDir = join(dir, "..", "lenses");
+    for (const id of readdirSync(lensDir)) {
+      const f = join(lensDir, id, "lens.css");
+      let lc = "";
+      try { lc = readFileSync(f, "utf8"); } catch { continue; }
+      const root = lc.match(new RegExp(`\\.[a-z]+-head \\{[^}]*\\}`))?.[0] ?? "";
+      expect(root, id).not.toMatch(/(margin|padding)-top|margin:|padding:/);
+    }
+  });
+  it("붙은 날 머리 아래에 종이 자락이 있어 줄 괘선이 먹 괘선과 두 줄로 겹쳐 보이지 않는다(J2-6)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    expect(css).toMatch(/\.book-day__head::after[\s\S]*?top: calc\(100% \+ 1px\)/);
+    expect(css).toMatch(/@container scroll-state\(stuck: top\)/);
+  });
   it("낡은 기록 화면(space·kit·record-list·app-flow·apps·line-input·records-space.css·캘린더 화면)은 지웠다", () => {
     const rec = readdirSync(join(dir, ".."));
     for (const f of ["space.tsx", "kit.tsx", "record-list.tsx", "app-flow.ts", "apps.ts", "line-input.tsx", "records-space.css"]) expect(rec).not.toContain(f);
