@@ -124,3 +124,20 @@ describe("가짜 데이터 — 기록 렌즈 B(D2-5 다듬기)", () => {
     expect(count("SELECT COUNT(*) n FROM rec_diary WHERE title = '여백이 일을 한다'")).toBe(1);
   });
 });
+
+describe("가짜 relay 「모든 파일」", () => {
+  it("목록에 보이는 파일은 모두 글이 있고, 폴더 항목은 모두 열린다", async () => {
+    const { demoRelay } = await import("./demo-relay.ts");
+    const f = demoRelay(Date.parse("2026-12-09T03:00:00Z"));
+    for (const [root, dirs] of Object.entries(f.dirs ?? {})) {
+      const texts = f.docs[root]!.texts;
+      for (const [dir, entries] of Object.entries(dirs)) {
+        for (const e of entries) {
+          const p = dir ? `${dir}/${e.name}` : e.name;
+          if (e.dir) expect(dirs[p]?.length, p).toBeGreaterThan(0);
+          else expect(Buffer.byteLength(texts[p] ?? ""), p).toBe(e.size);
+        }
+      }
+    }
+  });
+});

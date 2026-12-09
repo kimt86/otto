@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_MEMO, CAP_STATUS_DOC, type CoreToRelay, type DocItem, type PermRequest, type TranscriptItem } from "@otto/shared";
+import { CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_MEMO, CAP_STATUS_DOC, type CoreToRelay, type DocItem, type PermRequest, type TranscriptItem } from "@otto/shared";
 import type { Reply } from "./hub.ts";
 
 export const DEMO_RELAY_FILE = "demo-relay.json";
@@ -31,6 +31,11 @@ export interface DemoRelayFixture {
   memos?: Record<string, Record<string, string>>;
   /** 저장소 폴더 → 폴더 경로("" 는 뿌리) → 항목(「모든 파일」 미리 보기) */
   dirs?: Record<string, Record<string, { name: string; dir: boolean; size: number }[]>>;
+  /**
+   * 저장소 폴더 → 경로 → 덧붙일 글: 그 파일을 처음 저장하려 할 때 「세션이 그사이 고친 것」처럼 디스크 글 끝에 이것을 붙이고 conflict 로 답한다
+   * (고치기 → 저장 → 「디스크가 바뀜」 → 다시 불러오기 흐름을 미리 보기에서 보이게). 두 번째 저장부터는 그대로 받는다
+   */
+  liveEdits?: Record<string, Record<string, string>>;
 }
 
 /** 미리 보기에서 할 수 없는 일의 답 */
@@ -49,13 +54,20 @@ export function readDemoFixture(dataDir: string): DemoRelayFixture | null {
   return JSON.parse(fs.readFileSync(p, "utf8")) as DemoRelayFixture;
 }
 
-/** 가짜 relay 가 아는 기능(live·터미널·편집·모델 바꾸기는 모른다 — 화면이 그 칸을 감춘다) */
-export const DEMO_CAPS = [CAP_STATUS_DOC, CAP_DOCS, CAP_FILES, CAP_MEMO, CAP_COMMANDS];
+/** 가짜 relay 가 아는 기능(live·터미널·모델 바꾸기는 모른다 — 화면이 그 칸을 감춘다). 파일 고치기는 이 프로세스 안에서만 남는다 */
+export const DEMO_CAPS = [CAP_STATUS_DOC, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_MEMO, CAP_COMMANDS];
 
 /** 요청 하나에 답하는 함수. 대화 기록은 이 함수 안에서 늘어난다(보낸 말) */
 export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (m: CoreToRelay) => Reply {
   const logs = new Map<string, TranscriptItem[]>(Object.entries(f.transcripts).map(([k, v]) => [k, [...v]]));
-  const docsOf = (cwd: string) => Object.entries(f.docs).find(([root]) => under(cwd, root))?.[1];
+  // 문서 글은 고칠 수 있게 복사해 둔다(저장한 때는 그 시각)
+  const docs = Object.entries(f.docs).map(([root, d]) => ({
+    root,
+    items: d.items.map((i) => ({ ...i })),
+    files: new Map(Object.entries(d.texts).map(([k, t]) => [k, { text: t, mtime: new Date(now() - 3600_000).toISOString() }])),
+    live: new Map(Object.entries(f.liveEdits?.[root] ?? {})),
+  }));
+  const docsOf = (cwd: string) => docs.find((d) => under(cwd, d.root));
   const memos = new Map<string, Map<string, { text: string; mtime: string }>>(
     Object.entries(f.memos ?? {}).map(([root, m]) => [root, new Map(Object.entries(m).map(([k, v]) => [k, { text: v, mtime: new Date(now() - 2 * 3600_000).toISOString() }]))]),
   );
@@ -79,9 +91,29 @@ export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (
       case "docs.list":
         return { ok: true, items: docsOf(m.cwd)?.items ?? [] };
       case "docs.read": {
-        const t = docsOf(m.cwd)?.texts[m.path];
-        if (t === undefined) return { ok: true, status: "missing" };
-        return { ok: true, status: "ok", text: t, size: Buffer.byteLength(t), mtime: new Date(now() - 3600_000).toISOString(), sha256: sha(t) };
+        const cur = docsOf(m.cwd)?.files.get(m.path);
+        if (!cur) return { ok: true, status: "missing" };
+        return { ok: true, status: "ok", text: cur.text, size: Buffer.byteLength(cur.text), mtime: cur.mtime, sha256: sha(cur.text) };
+      }
+      case "docs.write": {
+        const d = docsOf(m.cwd);
+        const cur = d?.files.get(m.path);
+        if (!d || !cur) return { ok: true, status: "missing" };
+        const mtime = new Date(now()).toISOString();
+        // 세션이 그사이 고친 것처럼(한 번만): 디스크 글을 바꾸고 저장은 거절
+        const add = d.live.get(m.path);
+        if (add !== undefined) {
+          d.live.delete(m.path);
+          cur.text = `${cur.text.replace(/\n*$/, "\n")}${add}`;
+          cur.mtime = mtime;
+        }
+        if (m.base !== sha(cur.text)) return { ok: true, status: "conflict", sha256: sha(cur.text) };
+        cur.text = m.text;
+        cur.mtime = mtime;
+        const size = Buffer.byteLength(m.text);
+        const item = d.items.find((i) => i.path === m.path);
+        if (item) Object.assign(item, { size, mtime });
+        return { ok: true, status: "ok", size, mtime, sha256: sha(m.text) };
       }
       case "status.doc": {
         const s = statusOf(m.cwd);

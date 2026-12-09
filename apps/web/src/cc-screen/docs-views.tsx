@@ -10,6 +10,7 @@ import { docRawUrl, type DocItem } from "../api.ts";
 import { CodeBlock } from "../code-block.tsx";
 import { docsHash } from "../nav.ts";
 import { EmptyLine, Icon } from "../design/index.ts";
+import { useDir } from "./use-docs.ts";
 import {
   baseOf,
   canDownload,
@@ -448,6 +449,38 @@ export function FolderView({ folder, ctx }: { folder: ResearchFolder; ctx: DocCt
             </a>
           </li>
         ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * 레포 폴더 하나(문서 묶음 밖 — 「모든 파일」의 폴더를 주소로 열 때, 예: worklog/ · apps/web): 항목을 줄로.
+ * 폴더도 파일도 아니면 한 문장 + 「목록으로」.
+ */
+export function DirView({ path, ctx, listHash, reloadKey, onError }: { path: string; ctx: DocCtx; listHash: string; reloadKey: number; onError: (e: unknown) => void }) {
+  const dir = path.replace(/\/+$/, "");
+  const st = useDir(ctx.host, ctx.sessionId, dir, reloadKey, onError);
+  if (st.kind === "loading") return <div className="sdoc-wait sdoc-wait--body" role="status" aria-label="불러오는 중" />;
+  const entries = st.kind === "ok" && st.dir.status === "ok" ? st.dir.entries : [];
+  if (!entries.length) return <Quiet sentence="지금은 레포에 없는 파일이에요. 지워졌거나 이름이 바뀌었을 수 있어요." action={<Word label="목록으로" href={listHash} />} />;
+  return (
+    <div className="sdoc-folder">
+      <p className="t-caption sdoc-folder__meta">폴더 · 항목 {entries.length}</p>
+      <ul className="sdoc-lines">
+        {entries.map((e) => {
+          const p = dir ? `${dir}/${e.name}` : e.name;
+          return (
+            <li key={`${e.dir ? "d" : "f"}:${e.name}`}>
+              <a className="sdoc-row" href={docsHash(ctx.host, ctx.sessionId, p)}>
+                <span className="sdoc-row__main">
+                  <span className="t-body sdoc-row__title">{e.dir ? `${e.name}/` : e.name}</span>
+                </span>
+                {!e.dir && <span className="t-caption sdoc-row__tail">{sizeText(e.size)}</span>}
+              </a>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

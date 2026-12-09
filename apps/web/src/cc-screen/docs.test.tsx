@@ -501,6 +501,9 @@ describe("사이드바 A안", () => {
     const none = renderToStaticMarkup(<DocList items={items} ctx={ctx} selected="" found={[]} />);
     expect(none).toContain("맞는 문서가 없어요.");
     expect(none).not.toMatch(/없음|비어 있음/);
+    // 한 문장 + 한 행동: 「찾기 지우기」(입력을 비울 함수를 줄 때)
+    expect(none).not.toContain("찾기 지우기");
+    expect(renderToStaticMarkup(<DocList items={items} ctx={ctx} selected="" found={[]} onClearFind={() => {}} />)).toContain("찾기 지우기");
   });
 
   it("파일 목록 접기(11-26): 고른 파일이 있으면 목록 줄에 「접기」, 접어 두었으면 목록을 빼고 보기 머리에 「펴기」. 고른 파일이 없으면 늘 펼침", () => {

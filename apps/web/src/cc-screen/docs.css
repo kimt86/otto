@@ -353,6 +353,8 @@
 a.sdoc-path {
   text-decoration: underline 1px var(--rule);
   text-underline-offset: 3px;
+  /* 누름 칸만 44px(인라인 padding-block 은 줄 배치를 밀지 않는다) */
+  padding-block: 15px;
 }
 a.sdoc-path:hover {
   color: var(--ink);
@@ -499,6 +501,12 @@ a.sdoc-path:hover {
   padding: var(--s-6) 0;
   color: var(--ink-2);
 }
+.sdoc-quiet > p {
+  margin: 0;
+}
+.sdoc-quiet__act {
+  margin-top: var(--s-2) !important;
+}
 .sdoc-cut {
   margin: 0 0 var(--s-5);
 }
@@ -591,9 +599,26 @@ a.sdoc-path:hover {
 .sdoc-md li > ol {
   margin: var(--s-1) 0 0;
 }
+/* 할 일(- [ ]): OS 체크상자 대신 — 안 한 것은 6px 빈 점, 한 것은 글 위 1px 줄 긋기 + ink-3(design §2.4) */
 .sdoc-md input[type="checkbox"] {
-  margin: 0 var(--s-2) 0 calc(-1 * var(--s-5));
-  accent-color: var(--seal);
+  appearance: none;
+  position: absolute;
+  left: calc(-1 * var(--s-5) + 3px);
+  top: calc(0.8em - 3px);
+  width: 6px;
+  height: 6px;
+  margin: 0;
+  border: 1px solid var(--ink-3);
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: none;
+}
+.sdoc-md input[type="checkbox"]:checked {
+  background: var(--ink-3);
+}
+.sdoc-md li:has(> input[type="checkbox"]:checked) {
+  color: var(--ink-3);
+  text-decoration: line-through 1px var(--ink-3);
 }
 .sdoc-md a {
   color: var(--ink);
@@ -691,6 +716,7 @@ a.sdoc-path:hover {
 .sdoc-current__ask {
   text-decoration: underline 1px;
   text-underline-offset: 3px;
+  padding-block: 15px;
 }
 
 /* 칸: label 머리(괘선 위) + 본문 */

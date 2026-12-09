@@ -168,6 +168,14 @@
   font-size: 0.9375rem;
   color: var(--ink-2);
 }
+/* 줄 덮개를 못 그린 것(PDF·글·빈 판): 상자 없이 caption 낱말만 */
+.sart-cover--thumb.sart-cover--word {
+  background: none;
+  align-items: center;
+}
+.sart-cover--thumb.sart-cover--word::after {
+  content: none;
+}
 .sart-cover--thumb .sart-cover__word {
   padding: var(--s-1) var(--s-2);
   font-size: 0.6875rem;

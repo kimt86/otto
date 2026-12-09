@@ -110,4 +110,11 @@ describe("아티팩트 탭: 이 세션 것", () => {
     expect(html).toContain("같은 프로젝트의 다른 것 1");
     expect(html).toContain('aria-expanded="false"');
   });
+  it("줄 덮개: 견본 페이지는 격자와 같은 1/4 축소 iframe, 덮개 없는 것은 상자 없이 낱말", () => {
+    const page = { ...list[1]!, cover: { v: 1, name: "m.html", kind: "page" as const } };
+    const pdf = { ...list[1]!, id: "pdf1234567", cover: { v: 1, name: "a.pdf", kind: "pdf" as const } };
+    const html = renderToStaticMarkup(<ArtifactsList groups={{ mine: [page, pdf], project: [] }} now={Date.parse("2026-11-26")} onOpen={() => {}} onRefresh={() => {}} />);
+    expect(html).toMatch(/<span class="sart-cover sart-cover--thumb"><iframe class="sart-cover__page"/);
+    expect(html).toContain('<span class="sart-cover sart-cover--thumb sart-cover--word"><span class="t-caption sart-cover__word">PDF</span>');
+  });
 });

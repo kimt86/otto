@@ -34,7 +34,7 @@ import {
   type TreeNode,
   type TreeSection,
 } from "./docs-model.ts";
-import { BackWord, BinaryNote, currentSummary, DownloadWord, FolderView, ImageView, MediaView, PdfView, Quiet, TextDoc, type DocCtx } from "./docs-views.tsx";
+import { BackWord, BinaryNote, currentSummary, DirView, DownloadWord, FolderView, ImageView, MediaView, PdfView, Quiet, TextDoc, type DocCtx } from "./docs-views.tsx";
 import { FileEditor, type Saved } from "./docs-edit.tsx";
 import { cachedEntry, resetDirCache, useDir, useDocsList, useDocTails, useDocText, type DocsFail, type DocTails } from "./use-docs.ts";
 import "./docs.css";
@@ -371,6 +371,7 @@ export function DocList({
   reloadKey = 0,
   now = Date.now(),
   onError = () => {},
+  onClearFind,
 }: {
   items: DocItem[];
   ctx: DocCtx;
@@ -382,6 +383,8 @@ export function DocList({
   reloadKey?: number;
   now?: number;
   onError?: (e: unknown) => void;
+  /** 찾기 빈 상태의 행동 「찾기 지우기」 — 입력을 비우고 목차로 */
+  onClearFind?: () => void;
 }) {
   const g = useMemo<DocGroups>(() => groupDocs(items), [items]);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -430,8 +433,9 @@ export function DocList({
   const treeRef = useRef<HTMLDivElement>(null);
   const rowEl = (key: string) => treeRef.current?.querySelector<HTMLElement>(`[role="treeitem"][data-key="${CSS.escape(key)}"]`) ?? null;
   // 고른 문서(주소·근거 링크·뒤로 포함)가 바뀌거나 목차가 보이게 되면 그 줄을 목차 칸 안으로
+  // 목록 주소(고른 문서 없음)로 올 때는 맨 위에서 시작 — 켜진 줄 표시만 두고 굴리지 않는다
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || !current) return;
     const el = rowEl(selected) ?? rowEl(`${FS_FILE}${selected}`);
     if (el) revealRow(el);
   }, [selected, current, found === null, items.length > 0]);
@@ -503,7 +507,16 @@ export function DocList({
         if (k) setFocusKey(k);
       }}
     >
-      {found && found.length === 0 && <p className="t-lead sdoc-quiet">맞는 문서가 없어요. 파일 이름·경로·제목 한 조각으로 찾아요.</p>}
+      {found && found.length === 0 && (
+        <div className="sdoc-quiet">
+          <p className="t-lead">맞는 문서가 없어요. 파일 이름·경로·제목 한 조각으로 찾아요.</p>
+          {onClearFind && (
+            <p className="sdoc-quiet__act">
+              <WordLink label="찾기 지우기" onClick={onClearFind} />
+            </p>
+          )}
+        </div>
+      )}
       {sections
         .filter((s) => s.nodes.length > 0)
         .map((s) => (
@@ -571,6 +584,8 @@ function FileView({
   editing,
   onEditing,
   onEditable,
+  onMissing,
+  listHash,
   onError,
   onSaved,
 }: {
@@ -583,6 +598,9 @@ function FileView({
   editing: boolean;
   onEditing: (on: boolean) => void;
   onEditable: (can: boolean) => void;
+  /** 파일로는 없음(폴더 주소이거나 지워짐) — 머리의 고침·크기 줄을 거둔다 */
+  onMissing?: (missing: boolean) => void;
+  listHash: string;
   onError: (e: unknown) => void;
   onSaved?: () => void;
 }) {
@@ -595,6 +613,8 @@ function FileView({
   const shown = f && f.status === "ok" ? (saved ? { ...f, text: saved.text, sha256: saved.sha256 } : f) : null;
   const canEdit = !!shown && canEditFile(shown);
   useEffect(() => onEditable(canEdit), [canEdit, onEditable]);
+  const missing = text.kind === "ok" && text.file.status === "missing";
+  useEffect(() => onMissing?.(missing), [missing, onMissing]);
   const sized = { path, size: item?.size ?? meta?.size ?? 0 };
   if (isImageExt(path)) return <ImageView item={sized} ctx={ctx} />;
   if (isPdfExt(path)) return <PdfView item={sized} ctx={ctx} />;
@@ -603,7 +623,8 @@ function FileView({
   if (text.kind === "idle" || text.kind === "loading") return <div className="sdoc-wait sdoc-wait--body" role="status" aria-label="문서 불러오는 중" />;
   if (text.kind === "fail") return <Quiet sentence={failSentence(text.fail, ctx.host)} />;
   const file = text.file;
-  if (file.status === "missing") return <Quiet sentence="지금은 레포에 없는 파일이에요. 지워졌거나 이름이 바뀌었을 수 있어요." />;
+  // 파일로는 없으면 폴더인지 본다(「모든 파일」의 폴더·문서 속 worklog/ 같은 링크)
+  if (file.status === "missing") return <DirView path={path} ctx={ctx} listHash={listHash} reloadKey={reloadKey} onError={onError} />;
   if (file.status === "denied" && file.binary) return <BinaryNote item={{ path, size: file.size ?? meta?.size ?? 0 }} ctx={ctx} />;
   if (file.status === "denied") return <Quiet sentence={`열 수 없는 파일이에요 — ${file.reason}`} />;
   const body = shown!;
@@ -693,18 +714,22 @@ export function DocsTab({
   // 고치기: 저장 안 한 글이 있으면 다시 열 때 고치는 지면으로 이어서
   const [editing, setEditing] = useState(() => !!docPath && !!editDrafts.get(draftKey(ctx.host, ctx.sessionId, docPath)));
   const [editable, setEditable] = useState(false);
+  const [missing, setMissing] = useState(false);
   const seenDoc = useRef(docPath);
   useEffect(() => {
     if (seenDoc.current === docPath) return;
     seenDoc.current = docPath;
     setEditing(!!docPath && !!editDrafts.get(draftKey(ctx.host, ctx.sessionId, docPath)));
     setEditable(false);
+    setMissing(false);
   }, [docPath, ctx.host, ctx.sessionId]);
 
-  // 문서를 바꾸면 읽기 칸을 맨 위로
+  // 문서를 바꾸면 읽기 칸을 맨 위로. 목록 주소로 오면 목차도 맨 위(「지금」 인용문·기준 문서부터)
   const viewRef = useRef<HTMLElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     viewRef.current?.scrollTo?.({ top: 0 });
+    if (!docPath) sideRef.current?.scrollTo?.({ top: 0 });
   }, [docPath]);
 
   // `/` 로 찾기 칸(입력칸에 쓰는 중이 아닐 때). 폰에서 읽기만 보일 땐 목차로 가서
@@ -780,11 +805,11 @@ export function DocsTab({
     );
 
   const listHash = docsHash(ctx.host, ctx.sessionId);
-  const viewName = folder ? folderTitle(folder.name) : item ? docTitle(item) : baseOf(docPath);
+  const viewName = folder ? folderTitle(folder.name) : item ? docTitle(item) : baseOf(docPath.replace(/\/+$/, ""));
   const sib = docPath && !folder ? siblingsOf(groups, docPath) : { prev: null, next: null };
   const crumbs = docPath ? crumbsOf(docPath) : [];
   const sized = item ?? meta;
-  const dl = !folder && docPath && sized && canDownload({ path: docPath, size: sized.size }) ? { path: docPath, size: sized.size } : null;
+  const dl = !folder && !missing && docPath && sized && canDownload({ path: docPath, size: sized.size }) ? { path: docPath, size: sized.size } : null;
   const reload = () => {
     refresh();
     resetDirCache();
@@ -845,7 +870,7 @@ export function DocsTab({
         </ol>
       </nav>
       <h1 className="t-display sdoc-title">{viewName}</h1>
-      {sized && !folder && (
+      {sized && !folder && !missing && (
         <p className="t-caption sdoc-head__meta">
           {whenText(sized.mtime, now)} 고침 · {sizeText(sized.size)}
           {item && item.size > DOC_RAW_MAX && <span className="t-seal"> · 20MB 넘음</span>}
@@ -858,7 +883,7 @@ export function DocsTab({
   return (
     <div className="sdoc" ref={setRoot}>
       <div className={`sdoc__grid${docPath ? " sdoc__grid--doc" : ""}${withLead ? " sdoc__grid--lead" : ""}${folded ? " sdoc__grid--folded" : ""}`}>
-        <div className="sdoc-side" id="sdoc-side">
+        <div className="sdoc-side" id="sdoc-side" ref={sideRef}>
           <div className="sdoc-side__in">
             <div className="sdoc-findbar">
               <label className="sdoc-find">
@@ -908,7 +933,9 @@ export function DocsTab({
                 </ul>
               ) : (
                 // 문서 체계가 없는 레포도 「모든 파일」은 보인다
-                <DocList items={items} ctx={ctx} selected={docPath || lastDoc.current} current={docPath} found={found} tails={tails} jump={jump} reloadKey={reloadKey} now={now} onError={onError} />
+                <DocList items={items} ctx={ctx} selected={docPath || lastDoc.current} current={docPath} found={found} tails={tails} jump={jump} reloadKey={reloadKey} now={now} onError={onError}
+                  onClearFind={() => setQuery("")}
+                />
               )}
             </nav>
           </div>
@@ -943,6 +970,8 @@ export function DocsTab({
                   editing={editing}
                   onEditing={setEditing}
                   onEditable={setEditable}
+                  onMissing={setMissing}
+                  listHash={listHash}
                   onError={onError}
                   onSaved={refresh}
                 />

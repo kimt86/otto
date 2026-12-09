@@ -36,6 +36,20 @@ describe("가짜 relay 답", () => {
     expect(ans({ t: "status.doc", cmdId: "c", cwd: "/Users/demo/p" })).toMatchObject({ ok: true, doc: { path: "/Users/demo/p/CURRENT.md", text: "# 상태" } });
     expect(ans({ t: "session.exit", cmdId: "c", pane: SID })).toEqual({ ok: false, error: DEMO_CANNOT });
   });
+  it("파일 고치기: 쓰기를 알고, liveEdits 파일은 첫 저장만 「디스크가 바뀜」(conflict), 지금 판으로 다시 저장하면 받는다", () => {
+    expect(DEMO_CAPS).toContain("files.write");
+    const ans = demoAnswer({ ...fx, liveEdits: { "/Users/demo/p": { "CURRENT.md": "- 세션이 덧붙임\n" } } });
+    const r0 = ans({ t: "docs.read", cmdId: "c", cwd: "/Users/demo/p", path: "CURRENT.md" });
+    const base = r0.ok && "sha256" in r0 ? r0.sha256! : "";
+    const c = ans({ t: "docs.write", cmdId: "w", cwd: "/Users/demo/p", path: "CURRENT.md", text: "# 새 글", base });
+    expect(c).toMatchObject({ ok: true, status: "conflict" });
+    const r1 = ans({ t: "docs.read", cmdId: "c", cwd: "/Users/demo/p", path: "CURRENT.md" });
+    expect(r1).toMatchObject({ status: "ok", text: "# 상태\n- 세션이 덧붙임\n" });
+    const now = r1.ok && "sha256" in r1 ? r1.sha256! : "";
+    expect(ans({ t: "docs.write", cmdId: "w", cwd: "/Users/demo/p", path: "CURRENT.md", text: "# 새 글", base: now })).toMatchObject({ ok: true, status: "ok", size: 9 });
+    expect(ans({ t: "docs.read", cmdId: "c", cwd: "/Users/demo/p", path: "CURRENT.md" })).toMatchObject({ text: "# 새 글" });
+    expect(ans({ t: "docs.write", cmdId: "w", cwd: "/Users/demo/p", path: "없음.md", text: "x", base: now })).toEqual({ ok: true, status: "missing" });
+  });
   it("승인 하나: 지금 시각 + 9시간 기다림", () => {
     const r = demoPermRequest(fx.perms![0]!, Date.parse("2026-12-09T01:00:00Z"));
     expect(r).toMatchObject({ t: "perm.request", reqId: "demo-perm-0001", sessionId: SID, toolName: "Bash", deadline: "2026-12-09T10:00:00.000Z" });

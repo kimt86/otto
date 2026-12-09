@@ -126,6 +126,79 @@ const WORKLOG_MD = `# 12-09 작업 일지
 - 줄마다 30ms 차
 `;
 
+const CODE_FILES: Record<string, string> = {
+  "package.json": `{
+  "name": "otto-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "test": "vitest run",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0"
+  }
+}
+`,
+  "apps/web/index.html": `<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>otto-ui</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+`,
+  "apps/web/vite.config.ts": `import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+// 화면 글꼴은 woff2 조각만 싣는다
+export default defineConfig({
+  plugins: [react()],
+  build: { target: "es2022", assetsInlineLimit: 0 },
+  server: { port: 5173 },
+});
+`,
+  "apps/web/src/main.tsx": `import { createRoot } from "react-dom/client";
+import { App } from "./App.tsx";
+import "./tokens.css";
+
+createRoot(document.getElementById("root")!).render(<App />);
+`,
+  "apps/web/src/tokens.css": `:root {
+  --paper: #f6f1e7;
+  --ink: #1f1b16;
+  --ink-3: #8a8276;
+  --seal: #c8553d;
+  --rule: rgba(31, 27, 22, 0.12);
+}
+`,
+};
+
+/** 경로 → 글 목록으로 폴더 목록(「모든 파일」)을 엮는다: 폴더 먼저, 이름 순 */
+export function dirsOf(texts: Record<string, string>): Record<string, { name: string; dir: boolean; size: number }[]> {
+  const out = new Map<string, Map<string, { name: string; dir: boolean; size: number }>>();
+  const at = (dir: string) => out.get(dir) ?? out.set(dir, new Map()).get(dir)!;
+  for (const [p, t] of Object.entries(texts)) {
+    const parts = p.split("/");
+    parts.forEach((name, i) => {
+      const dir = parts.slice(0, i).join("/");
+      const last = i === parts.length - 1;
+      at(dir).set(name, { name, dir: !last, size: last ? Buffer.byteLength(t) : 0 });
+    });
+  }
+  return Object.fromEntries(
+    [...out].map(([dir, m]) => [dir, [...m.values()].sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))]),
+  );
+}
+
 function doc(path: string, kind: DocItem["kind"], text: string, minsAgo: number, base: number, o: { date?: string; summary?: string } = {}): [DocItem, string] {
   const title = /^# (.+)$/m.exec(text)?.[1] ?? null;
   return [
@@ -148,6 +221,8 @@ export function demoRelay(base: number): DemoRelayFixture {
     doc("research/2026-12-06-글꼴/계획.md", "research", RESEARCH_PLAN, 4300, base, { date: "2026-12-06" }),
     doc("research/2026-12-06-글꼴/측정.md", "research", "# 측정\n\n| 글꼴 | 조각 | 바이트 |\n|---|---|---|\n| Noto Serif KR | 10 | 382,124 |\n| Newsreader | 1 | 132,000 |\n| Wanted Sans | 14 | 297,520 |\n", 4200, base, { date: "2026-12-06" }),
   ];
+  // 문서 목록 밖 파일(「모든 파일」에서 열림 — JSON·코드도 글 보기)
+  const ottoTexts: Record<string, string> = { ...Object.fromEntries(ottoDocs.map(([d, t]) => [d.path, t])), ...CODE_FILES };
   const crewDocs = [doc("CURRENT.md", "state", "# CURRENT\n\n## 요약\n모임 사진첩 칸을 붙였다. 사진 크기 줄이기가 남았다.\n", 45, base)];
   return {
     host: HOST,
@@ -189,7 +264,7 @@ export function demoRelay(base: number): DemoRelayFixture {
       ]),
     },
     docs: {
-      [OTTO_REPO]: { items: ottoDocs.map(([d]) => d), texts: Object.fromEntries(ottoDocs.map(([d, t]) => [d.path, t])) },
+      [OTTO_REPO]: { items: ottoDocs.map(([d]) => d), texts: ottoTexts },
       [CREW_REPO]: { items: crewDocs.map(([d]) => d), texts: Object.fromEntries(crewDocs.map(([d, t]) => [d.path, t])) },
     },
     memos: {
@@ -199,28 +274,9 @@ export function demoRelay(base: number): DemoRelayFixture {
         "링크 모음.md": "# 링크 모음\n\n- 글꼴 견본: research/2026-12-06-글꼴/계획.md\n- 색 대비 계산은 node 로 다시 잰다\n",
       },
     },
-    dirs: {
-      [OTTO_REPO]: {
-        "": [
-          { name: "apps", dir: true, size: 0 },
-          { name: "docs", dir: true, size: 0 },
-          { name: "research", dir: true, size: 0 },
-          { name: "worklog", dir: true, size: 0 },
-          { name: "CLAUDE.md", dir: false, size: 96 },
-          { name: "CURRENT.md", dir: false, size: 812 },
-          { name: "NOTES.md", dir: false, size: 1240 },
-          { name: "README.md", dir: false, size: 402 },
-          { name: "package.json", dir: false, size: 1180 },
-        ],
-        apps: [{ name: "web", dir: true, size: 0 }],
-        "apps/web": [
-          { name: "src", dir: true, size: 0 },
-          { name: "index.html", dir: false, size: 620 },
-          { name: "vite.config.ts", dir: false, size: 1460 },
-        ],
-        docs: [{ name: "record-drafts.md", dir: false, size: 512 }],
-      },
-    },
+    // 「모든 파일」: 글이 있는 파일로만 폴더를 엮는다 — 목록에 보이는 파일은 모두 열린다
+    dirs: { [OTTO_REPO]: dirsOf(ottoTexts) },
+    liveEdits: { [OTTO_REPO]: { [`worklog/${today}.md`]: "- (세션이 방금 덧붙임) 저녁판 대비를 다시 쟀다\n" } },
     statusDocs: { [OTTO_REPO]: CURRENT_MD, [CREW_REPO]: crewDocs[0]![1] },
     perms: [
       {

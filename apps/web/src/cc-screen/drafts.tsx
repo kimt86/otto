@@ -67,12 +67,12 @@ export function Cover({ d, size = "card" }: { d: DraftSummary; size?: "card" | "
   const c = d.cover;
   const img = c && (c.thumb || c.kind === "image");
   return (
-    <span className={`sart-cover sart-cover--${size}${img || (c?.kind === "page" && size === "card") ? "" : " sart-cover--word"}`}>
+    <span className={`sart-cover sart-cover--${size}${img || c?.kind === "page" ? "" : " sart-cover--word"}`}>
       {img ? (
         // 미리보기판이 있으면 작은 그림(영상은 첫 장면), 없으면 그림 원본(옛 core·만드는 중)
         <img src={draftFileUrl(d.id, c.v, c.name, c.thumb ? "thumb" : undefined)} alt="" loading="lazy" decoding="async" />
-      ) : c?.kind === "page" && size === "card" ? (
-        // 견본 페이지: 그 페이지를 1/4 로 줄여 덮개로(같은 sandbox — OTTO 출처를 주지 않는다). 누르기·초점은 받지 않는다
+      ) : c?.kind === "page" ? (
+        // 견본 페이지: 그 페이지를 1/4 로 줄여 덮개로(격자 덮개·세션 옆 판 56px 줄 덮개 모두 — 한 목록 안에서 꼴이 갈리지 않게)(같은 sandbox — OTTO 출처를 주지 않는다). 누르기·초점은 받지 않는다
         <iframe className="sart-cover__page" src={draftFileUrl(d.id, c.v, c.name)} title="" tabIndex={-1} aria-hidden="true" sandbox={DRAFT_IFRAME_SANDBOX} loading="lazy" referrerPolicy="no-referrer" />
       ) : (
         <span className="t-caption sart-cover__word">{c ? KIND_WORD[c.kind] : "빈 판"}</span>
