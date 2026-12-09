@@ -11,7 +11,7 @@ import { Frame, layoutOf, nextFold } from "./frame.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
 import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
-import { lineApi, lineReceipt, placeIntent, previewBranches, readIntent, realDeps, routeLine, undoReceipt } from "./route-line.ts";
+import { lineApi, lineReceipt, placeIntent, previewBranches, readIntent, realDeps, routeLine, splitTodoWhen, undoReceipt } from "./route-line.ts";
 import { StatusDotView, MeRows } from "./status-dot.tsx";
 import { orderProjects, summariesOf } from "./summaries.ts";
 import { roomOf, withRoomToken, type LineController } from "./use-line.ts";
@@ -161,6 +161,51 @@ describe("뜻 칩 — 자리 기본값과 미리 읽기", () => {
     expect(readIntent("테스트 돌려 줘", "order")).toBe("order");
     expect(readIntent("", "write")).toBe("write");
   });
+  it("날짜·시각 낱말 + 명사형/「-기」 끝 + 물음 아님 → 할 일(J1-5) — 「…할 일로 넣어줘」 없이 한 번에", () => {
+    // 할 일
+    expect(readIntent("내일 오전 10시 세탁소 들르기", "ask")).toBe("todo");
+    expect(readIntent("모레 3시 치과", "ask")).toBe("todo");
+    expect(readIntent("금요일 보고서 제출", "ask")).toBe("todo");
+    expect(readIntent("12월 20일 카드값 내기", "ask")).toBe("todo");
+    expect(readIntent("15일 관리비 이체", "ask")).toBe("todo");
+    expect(readIntent("내일 저녁 7시 동창 모임", "ask")).toBe("todo");
+    expect(readIntent("내일 점심 약속", "write")).toBe("todo");
+    expect(readIntent("오늘 오후 2시 은행 들르기", "ask")).toBe("todo");
+    // 할 일 아님
+    expect(readIntent("이번 달 식비 얼마야?", "ask")).toBe("ask");
+    expect(readIntent("내일 회의 몇 시야", "ask")).toBe("ask");
+    expect(readIntent("내일 3시 회의 있어?", "ask")).toBe("ask");
+    expect(readIntent("점심 김치찌개 12,000원", "write")).toBe("write");
+    expect(readIntent("오늘 점심 김치찌개", "write")).toBe("write");
+    expect(readIntent("오늘 5km 달렸어", "ask")).toBe("write");
+    expect(readIntent("내일 비 온대", "ask")).toBe("ask");
+    expect(readIntent("어제 3시에 회의 했음", "ask")).toBe("ask");
+    expect(readIntent("오늘 회의 길었어", "write")).toBe("write");
+  });
+  it("할 일 날짜·시각 떼기: 제목에서 빼고 마감으로(오늘 2026-12-09 수)", () => {
+    const today = "2026-12-09";
+    expect(splitTodoWhen("내일 오전 10시 세탁소 들르기", today)).toEqual({ title: "세탁소 들르기", dueDate: "2026-12-10", dueTime: "10:00", when: "내일 10:00" });
+    expect(splitTodoWhen("모레 3시 치과", today)).toEqual({ title: "치과", dueDate: "2026-12-11", dueTime: "15:00", when: "모레 15:00" });
+    expect(splitTodoWhen("금요일까지 보고서 제출", today)).toEqual({ title: "보고서 제출", dueDate: "2026-12-11", dueTime: null, when: "금요일" });
+    expect(splitTodoWhen("다음 주 월요일 오후 2시 반 미용실", today)).toEqual({ title: "미용실", dueDate: "2026-12-14", dueTime: "14:30", when: "다음 주 월요일 14:30" });
+    expect(splitTodoWhen("1월 3일 카드값 내기", today)).toEqual({ title: "카드값 내기", dueDate: "2027-01-03", dueTime: null, when: "1월 3일" });
+    expect(splitTodoWhen("5일 관리비 이체", today)).toEqual({ title: "관리비 이체", dueDate: "2027-01-05", dueTime: null, when: "1월 5일" });
+    expect(splitTodoWhen("저녁 8시 약 먹기", today)).toEqual({ title: "약 먹기", dueDate: "2026-12-09", dueTime: "20:00", when: "오늘 20:00" });
+    expect(splitTodoWhen("우유 사기", today)).toEqual({ title: "우유 사기", dueDate: null, dueTime: null, when: "" });
+    expect(splitTodoWhen("할 일: 내일 18:30 택배 받기", today)).toEqual({ title: "택배 받기", dueDate: "2026-12-10", dueTime: "18:30", when: "내일 18:30" });
+    // 다 떼면 제목이 없으니 글 그대로
+    expect(splitTodoWhen("내일 3시", today).title).toBe("내일 3시");
+  });
+  it("할 일로 보내면 POST /api/todos 에 제목·dueDate·dueTime, 영수증은 「세탁소 들르기 · 내일 10:00 — 되돌리기」", async () => {
+    const calls = fakeFetch((url) => (url === "/api/commands" ? { status: 200, body: { status: "unknown", notice: "" } } : { status: 201, body: { todo: { id: 12, title: "세탁소 들르기" }, created: true } }));
+    const o = await routeLine("내일 오전 10시 세탁소 들르기", { intent: "todo", route: route("#/today"), projects, today: "2026-12-09" });
+    expect(calls.map((c) => c.url)).toEqual(["/api/commands", "/api/todos"]);
+    expect(calls[1]!.body).toEqual({ title: "세탁소 들르기", dueDate: "2026-12-10", dueTime: "10:00" });
+    expect(o).toEqual({ kind: "receipt", what: "세탁소 들르기", where: "내일 10:00", undo: { kind: "todo", id: 12 }, open: "#/today" });
+    const u = await routeLine("우유 사기", { intent: "todo", route: route("#/today"), projects, today: "2026-12-09" });
+    expect(calls[3]!.body).toEqual({ title: "우유 사기" });
+    expect(u).toMatchObject({ what: "세탁소 들르기", where: "할 일" });
+  });
   it("기록 자리 갈래 미리보기: 「점심 김치찌개 12,000원」 → 먹은 것 · 점심 김치찌개 / 돈 · 식비 12,000", () => {
     expect(previewBranches("점심 김치찌개 12,000원")).toEqual([
       { grain: "food", label: "먹은 것", text: "점심 김치찌개" },
@@ -295,6 +340,17 @@ describe("자리 줄(§4.2)", () => {
     expect(h).toContain('<span class="shell-place__count" aria-hidden="true">2</span>');
     expect(h).toContain("shell-place__alert--breathe");
   });
+  it("켜진 자리에는 알림 점을 그리지 않는다 — 켜짐 점 하나만(J1-5). 낭독에는 알림이 남는다", () => {
+    const a = placeAlerts({ ...none, momo: { n: 1, label: "승인 대기 1건" } }, { listening: true });
+    const on = renderToStaticMarkup(<PlaceRow current="today" alerts={a} hashOf={hashOf as never} />);
+    const today = on.match(/<a[^>]*aria-current="page"[^>]*>.*?<\/a>/)![0];
+    expect(today).not.toContain("shell-place__alert");
+    expect(today).toContain('aria-label="오늘 — 승인 대기 1건"');
+    // 꺼진 자리(들은 것)는 그대로 숨쉼 점
+    expect(on).toContain("shell-place__alert--breathe");
+    const off = renderToStaticMarkup(<PlaceRow current="plan" alerts={a} hashOf={hashOf as never} />);
+    expect(off).toMatch(/오늘<span class="shell-place__alert"/);
+  });
   it("좌우로 밀면 옆 자리(끝이면 없음)", () => {
     expect(neighborPlace("today", 1)).toBe("plan");
     expect(neighborPlace("today", -1)).toBeNull();
@@ -345,6 +401,12 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(h).toContain("shell-proj shell-proj--mine");
     expect(h).toContain("shell-proj shell-proj--quiet");
     expect(h).toContain("나와 OTTO");
+    // 켜진 자리(오늘)에는 알림 점 없이 낭독 글만, 꺼진 자리(계획)는 알림 점(J1-5)
+    const alerted = renderToStaticMarkup(
+      <ContentsColumn current="today" currentProject={null} lines={{ today: "", plan: "", records: "", workshop: "", heard: "" }} alerts={placeAlerts({ ...none, momo: { n: 1, label: "승인 대기 1건" } }, { planDue: true })} projects={[]} hashOf={hashOf as never} onMe={() => {}} alert={false} />,
+    );
+    expect(alerted).toContain('오늘<span class="d-sr"> — 승인 대기 1건</span>');
+    expect(alerted).toContain('계획<span class="shell-toc__alert" aria-label="돌아볼 때" role="img"></span>');
   });
   it("깊이 1 화면은 지면 안 「← 자리」 한 줄(세션처럼 제 머리를 그리면 없음)", () => {
     const h = renderToStaticMarkup(<Frame route={route("#/plan/review")} layout="phone" onBack={() => {}} />);

@@ -184,11 +184,28 @@ body:has(.shell) {
   min-width: 0;
   overflow: hidden;
 }
+.shell-desk__above .d-receipt__open {
+  display: flex;
+  align-items: center;
+}
+.shell-desk__above .d-receipt__what {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+}
+/* 넣은 것(제목)만 말줄임 — 어디에(「내일 10:00」)·되돌리기는 늘 다 보인다(J1-5) */
 .shell-desk__above .d-receipt__what > .t-ui {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.shell-desk__above .d-receipt__where {
+  flex: none;
+  white-space: pre;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
 
 /* OTTO 줄 48px: 점 · 입력 · 마이크 */

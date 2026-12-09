@@ -7,6 +7,8 @@
 //   +. 뜻 칩 줄의 `+ 사진·파일` 은 사진을 올려 사진 갈래에 넣는다(POST /api/photos → 되돌리기 DELETE /api/photos/:id). 파일(PDF 등)은 아직 — open-items.
 //   4. 나머지는 대화(CHAT_SHEET_EVENT → chat-sheet.tsx 가 /api/threads·/api/otto 쪽으로), 지금 화면이 맥락.
 // 뜻 칩의 미리 읽기는 화면 규칙(readIntent): 물음표·물음 말끝 → 묻기, `#` → 시키기, 금액·끼니·운동 낱말 → 적기, 「~해 줘」·날짜+할 일 낱말 → 할 일.
+//   날짜·시각 낱말(오늘·내일·모레·요일·N시·N일) + 명사형/「-기」 끝 + 물음 아님 → 할 일(「내일 오전 10시 세탁소 들르기」 — J1-5).
+//   할 일로 보낼 때는 날짜·시각을 떼어 dueDate·dueTime 으로 넣고 제목에서 뺀다(splitTodoWhen).
 // 기본 칩은 자리를 따른다(placeIntent): 기록 = 적기, 작업실 프로젝트 방 = 시키기, 그 밖 = 묻기.
 // 줄에 직접 친 글은 「오토야」 없이도 쓰기를 바로 실행한다(명령 API 에 wake:true). 되돌릴 수 없는 일만 core 가 먼저 묻는다(O-14).
 import { AuthError, call } from "../api.ts";
@@ -40,21 +42,134 @@ const BODY = /(\d+(\.\d+)?\s*(km|㎞|킬로|분|회|세트|kg))|달렸|뛰었|�
 const DIARY = /^(일기|메모|기록)\s*[:：]/;
 const QUESTION = /[?？]\s*$|(뭐야|뭐지|뭐였|얼마야|얼마지|얼마였|언제야|어디야|어때|있어\?|할까|될까|몇\s*(개|번|시|분|원)|알려\s*줘|보여\s*줘)\s*[.!]?\s*$/;
 const TODO = /(해야\s*(해|돼|함|지)|하기\s*$|챙기기|사기\s*$|보내기\s*$|까지\s*\S+|^할\s*일\s*[:：]?)|(오늘|내일|모레|다음\s*주|[월화수목금토일]요일)\s.*(하기|사기|보내기|전화|예약|제출|마감)/;
+/** 날짜·시각 낱말 — 할 일 꼴을 읽는 단서 */
+const WHEN_WORD = /(?<![가-힣])(오늘|내일|낼|모레|글피|다음\s*주|담주|이번\s*주)(?![가-힣])|[월화수목금토일]요일|\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}|\d{1,2}\s*일(?![가-힣])|\d{1,2}\s*월\s*\d{1,2}\s*일/;
+/** 앞날 낱말 — 끼니·운동 낱말이 있어도 기록보다 할 일로 먼저 읽는다(「내일 점심 약속」) */
+const FUTURE_WORD = /(?<![가-힣])(내일|낼|모레|글피|다음\s*주|담주)(?![가-힣])|[월화수목금토일]요일|\d{1,2}\s*월\s*\d{1,2}\s*일/;
+/** 동사·형용사 말끝(명사형이 아닌 끝) — 「내일 비 온대」「내일 회의 길었어」는 할 일 아님 */
+const VERB_END = /(다|요|어|아|야|해|지|네|까|니|래|자|죠|게|데|고|서|면|며|나|군|걸|대|든|줘|와|워|봐|라|냐|ㅋ|ㅎ|함|됨)$/;
+/** 할 일 꼴: 날짜·시각 낱말 + 「-기」 또는 명사형 끝, 과거(-었·-았·했) 없음 */
+function whenTodo(t: string): boolean {
+  if (!WHEN_WORD.test(t) || /(었|았|였|했)/.test(t)) return false;
+  const last = t.replace(/[\s.!~。]+$/, "").split(/\s+/).pop() ?? "";
+  if (!/[가-힣]$/.test(last)) return false;
+  return /기$/.test(last) || !VERB_END.test(last);
+}
 const ORDER = /(해\s*줘|해\s*주세요|해\s*줄래|만들어\s*줘|고쳐\s*줘|정리해\s*줘|돌려\s*줘|올려\s*줘)\s*[.!]?\s*$/;
 
 /**
  * 뜻 칩 미리 읽기(화면 규칙, 순수). 글이 비었거나 규칙에 안 걸리면 base(자리 기본 칩).
- * 우선순위: `#` → 시키기 · 물음 → 묻기 · 「일기:」·금액·끼니·운동 → 적기 · 할 일 꼴 → 할 일 · 「~해 줘」 → 시키기(작업실) / 묻기(그 밖).
+ * 우선순위: `#` → 시키기 · 물음 → 묻기 · 「일기:」·금액 → 적기 · 앞날 낱말 + 할 일 꼴 → 할 일 · 끼니·운동 → 적기
+ * · 할 일 꼴(「-기」·「해야 해」·날짜·시각 + 명사형 끝) → 할 일 · 「~해 줘」 → 시키기(작업실) / 묻기(그 밖).
  */
 export function readIntent(text: string, base: Intent): Intent {
   const t = text.trim();
   if (!t) return base;
   if (/^[#＃]\S/.test(t)) return "order";
   if (QUESTION.test(t)) return "ask";
-  if (DIARY.test(t) || MONEY.test(t) || MEAL.test(t) || BODY.test(t)) return "write";
-  if (TODO.test(t)) return "todo";
+  if (DIARY.test(t) || MONEY.test(t)) return "write";
+  if (FUTURE_WORD.test(t) && whenTodo(t)) return "todo";
+  if (MEAL.test(t) || BODY.test(t)) return "write";
+  if (TODO.test(t) || whenTodo(t)) return "todo";
   if (ORDER.test(t)) return base === "order" ? "order" : "ask";
   return base;
+}
+
+/** 할 일 한 줄에서 뗀 날짜·시각 — 제목·마감 날(YYYY-MM-DD)·시각(HH:MM)·영수증 낱말(「내일 10:00」) */
+export type TodoWhen = { title: string; dueDate: string | null; dueTime: string | null; when: string };
+
+const WEEK = "일월화수목금토";
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const addDay = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** 한국 날짜 YYYY-MM-DD */
+export const kstToday = (now: number = Date.now()): string => new Date(now + 9 * 3600_000).toISOString().slice(0, 10);
+/** 날짜 말 뒤 조사(에·까지·에는·안에·전에) */
+const JOSA = "(?:까지는|까지|에는|에|은|는|\\s*안에|\\s*전에)?";
+
+/**
+ * 할 일 한 줄 → 제목 + 마감(화면 규칙, 순수 — core command/parse.ts takeDate·takeTime 과 같은 읽기).
+ * 「내일 오전 10시 세탁소 들르기」 → {title:「세탁소 들르기」, dueDate: 내일, dueTime:"10:00", when:「내일 10:00」}.
+ * 시각만 있으면 오늘. 오전·오후가 없는 1~7시는 오후. 못 읽으면 글 그대로 제목.
+ */
+export function splitTodoWhen(text: string, today: string): TodoWhen {
+  let rest = ` ${text.trim().replace(/^할\s*일\s*[:：]\s*/, "")} `;
+  const cut = (re: RegExp): RegExpMatchArray | null => {
+    const m = rest.match(re);
+    if (!m || m.index === undefined) return null;
+    rest = `${rest.slice(0, m.index)} ${rest.slice(m.index + m[0].length)}`;
+    return m;
+  };
+  let dueDate: string | null = null;
+  let label = "";
+  const rel = cut(new RegExp(`(?<![가-힣])(오늘|내일|낼|모레|글피)${JOSA}(?![가-힣])`));
+  if (rel) {
+    const w = rel[1]!;
+    dueDate = addDay(today, w === "오늘" ? 0 : w === "내일" || w === "낼" ? 1 : w === "모레" ? 2 : 3);
+    label = w === "낼" ? "내일" : w;
+  }
+  if (!dueDate) {
+    const md = cut(new RegExp(`(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일${JOSA}(?![가-힣])`));
+    if (md && +md[1]! >= 1 && +md[1]! <= 12 && +md[2]! >= 1 && +md[2]! <= 31) {
+      let y = +today.slice(0, 4);
+      let d = `${y}-${pad2(+md[1]!)}-${pad2(+md[2]!)}`;
+      if (d < today) d = `${++y}-${pad2(+md[1]!)}-${pad2(+md[2]!)}`;
+      dueDate = d;
+      label = `${+md[1]!}월 ${+md[2]!}일`;
+    }
+  }
+  if (!dueDate) {
+    const wd = cut(new RegExp(`(이번\\s*주|다음\\s*주|담주)?\\s*([일월화수목금토])요일${JOSA}(?![가-힣])`));
+    if (wd) {
+      const target = WEEK.indexOf(wd[2]!);
+      const cur = new Date(`${today}T00:00:00Z`).getUTCDay();
+      const next = !!wd[1] && !/이번/.test(wd[1]);
+      if (next) {
+        const monday = addDay(today, (8 - (cur === 0 ? 7 : cur)) % 7 || 7);
+        dueDate = addDay(monday, (target + 6) % 7);
+      } else dueDate = addDay(today, (target - cur + 7) % 7);
+      label = `${next ? "다음 주 " : ""}${wd[2]}요일`;
+    }
+  }
+  if (!dueDate) {
+    // 「15일」만 — 이번 달 그날(지났으면 다음 달)
+    const dm = cut(new RegExp(`(?<![\\d월])(\\d{1,2})\\s*일${JOSA}(?![가-힣])`));
+    if (dm && +dm[1]! >= 1 && +dm[1]! <= 31) {
+      let y = +today.slice(0, 4);
+      let mo = +today.slice(5, 7);
+      if (+dm[1]! < +today.slice(8, 10)) {
+        mo++;
+        if (mo > 12) (mo = 1), y++;
+      }
+      dueDate = `${y}-${pad2(mo)}-${pad2(+dm[1]!)}`;
+      label = `${mo}월 ${+dm[1]!}일`;
+    }
+  }
+  let dueTime: string | null = null;
+  const tm =
+    cut(/(오전|오후|아침|저녁|밤|낮|새벽)?\s*(\d{1,2}):(\d{2})(?:에|까지|부터)?(?![가-힣\d])/) ??
+    cut(/(오전|오후|아침|저녁|밤|낮|새벽)?\s*(\d{1,2})\s*시(?!간)\s*(?:(\d{1,2})\s*분|(반))?(?:에|까지|부터)?(?![가-힣])/);
+  if (tm) {
+    let h = +tm[2]!;
+    const min = tm[4] === "반" ? 30 : tm[3] ? +tm[3] : 0;
+    const ampm = tm[1];
+    if (h <= 24 && min <= 59) {
+      if (ampm && /오후|저녁|밤|낮/.test(ampm)) {
+        if (h < 12) h += 12;
+      } else if (ampm && /오전|아침|새벽/.test(ampm)) {
+        if (h === 12) h = 0;
+      } else if (!tm[0].includes(":") && h >= 1 && h <= 7) h += 12;
+      if (h === 24) h = 0;
+      dueTime = `${pad2(h)}:${pad2(min)}`;
+      if (!dueDate) {
+        dueDate = today;
+        label = "오늘";
+      }
+    }
+  }
+  const title = rest.replace(/\s+/g, " ").replace(/^[\s,·]+|[\s,·]+$/g, "").trim();
+  // 다 떼고 남은 제목이 없으면 글 그대로(「내일 3시」만 친 경우)
+  if (!title) return { title: text.trim(), dueDate: null, dueTime: null, when: "" };
+  return { title, dueDate, dueTime, when: [label, dueTime].filter(Boolean).join(" ") };
 }
 
 /** 기록 자리 갈래 미리보기(화면 규칙): 「점심 김치찌개 12,000원」 → 먹은 것 · 점심 김치찌개 / 돈 · 식비 12,000 */
@@ -99,18 +214,26 @@ export type LineOutcome =
   /** 대화로 넘김 */
   | { kind: "chat"; open: ChatSheetOpen };
 
+/** POST /api/todos 몸 — 마감은 읽었을 때만 */
+export type TodoInput = { title: string; dueDate?: string; dueTime?: string };
+
+/** 할 일 영수증: 「세탁소 들르기 · 내일 10:00 — 되돌리기」(제목은 말줄임, 어디에는 늘 보인다) */
+export function todoReceipt(w: TodoWhen, r: { todo: { id: number; title: string } }): LineOutcome {
+  return { kind: "receipt", what: r.todo.title, where: w.when || "할 일", undo: { kind: "todo", id: r.todo.id }, open: "#/today" };
+}
+
 /** 길 고르기가 부르는 것(시험은 가짜를 넣는다). 기본은 진짜 API */
 export interface LineDeps {
   command: (text: string) => Promise<CommandOutcome>;
   recordLine: (text: string) => Promise<LineSendResult>;
-  todo: (title: string) => Promise<{ todo: { id: number; title: string }; created: boolean }>;
+  todo: (t: TodoInput) => Promise<{ todo: { id: number; title: string }; created: boolean }>;
   chat: (d: ChatSheetOpen) => void;
 }
 
 export const lineApi = {
   command: (text: string) => commandsApi.handle(text),
   recordLine: (text: string) => recordsApi.sendLine(text, "text"),
-  todo: (title: string) => call<{ todo: { id: number; title: string }; created: boolean }>("/api/todos", { method: "POST", body: JSON.stringify({ title }) }),
+  todo: (t: TodoInput) => call<{ todo: { id: number; title: string }; created: boolean }>("/api/todos", { method: "POST", body: JSON.stringify(t) }),
   undoCommand: (id: number) => commandsApi.undo(id),
   undoLine: (id: number) => recordsApi.undoLine(id),
   undoTodo: (id: number) => call<{ ok: true }>(`/api/todos/${id}`, { method: "DELETE" }),
@@ -204,7 +327,7 @@ export function lineReceipt(r: LineSendResult): LineOutcome {
  */
 export async function routeLine(
   text: string,
-  o: { intent: Intent; route: Route; projects: { id: string; name: string; archivedAt: string | null }[]},
+  o: { intent: Intent; route: Route; projects: { id: string; name: string; archivedAt: string | null }[]; /** 한국 날짜(시험이 고정) */ today?: string },
   deps: LineDeps = realDeps,
 ): Promise<LineOutcome | null> {
   const t = text.trim();
@@ -227,8 +350,9 @@ export async function routeLine(
   // 3. 적기·할 일
   if (o.intent === "write") return lineReceipt(await deps.recordLine(t));
   if (o.intent === "todo") {
-    const r = await deps.todo(t);
-    return { kind: "receipt", what: `할 일 「${r.todo.title}」 넣었어요`, undo: { kind: "todo", id: r.todo.id }, open: "#/today" };
+    const w = splitTodoWhen(t, o.today ?? kstToday());
+    const r = await deps.todo({ title: w.title, ...(w.dueDate ? { dueDate: w.dueDate } : {}), ...(w.dueTime ? { dueTime: w.dueTime } : {}) });
+    return todoReceipt(w, r);
   }
   // 4. 대화
   const open: ChatSheetOpen = { text: t, context, routed: true };
