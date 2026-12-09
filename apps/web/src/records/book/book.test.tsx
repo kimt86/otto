@@ -7,7 +7,20 @@ import { describe, expect, it } from "vitest";
 import type { Entry, LensDef, LensModule } from "../lens-types.ts";
 import { BASE_LENSES, entryId, timeOf } from "./base-lenses.ts";
 import { bookHash, parseBookPath, RecordsBook } from "./book.tsx";
-import { daySummary, freshIds, groupByDay, joinKo, leadSentence, loadEntries, pairEdges, shade, todaySlots } from "./book-data.ts";
+import { askWords, daySummary, foldDay, freshIds, groupByDay, joinKo, leadSentence, loadEntries, pairEdges, shade, sourceOf, todaySlots } from "./book-data.ts";
+import type { RecordData } from "../records-api.ts";
+import type { CustomRowData, CustomSpecInfo } from "../extra-api.ts";
+import { rowFrom } from "../lenses/kit/data.ts";
+import moneyLens, { moneyEntry } from "../lenses/money/lens.tsx";
+import foodLens, { foodEntry } from "../lenses/food/lens.tsx";
+import bodyLens, { bodyEntry } from "../lenses/body/lens.tsx";
+import wordsLens, { wordsEntry } from "../lenses/words/lens.tsx";
+import { customLens } from "../lenses/custom/lens.tsx";
+import { LensEmpty } from "./lens-head.tsx";
+import { magSize, manWon } from "./zoom-month.tsx";
+import { onDeskReceipt, showDeskReceipt } from "../../shell/line-events.ts";
+import { summariesOf } from "../../shell/summaries.ts";
+import type { TodayView } from "../../today/today-api.ts";
 import { addDays, dayHeadText, monthGrid, shiftMonth } from "./dates.ts";
 import { DayHead } from "./day-head.tsx";
 import { mergeLenses } from "./lens-registry.ts";
@@ -101,12 +114,106 @@ describe("흐름 셈", () => {
     expect(leadSentence([], 0)).toBe("오늘 첫 줄을 기다리고 있어요.");
     expect(joinKo(["아침", "점심", "일기"])).toBe("아침, 점심과 일기");
   });
-  it("방금 넣은 줄: records.line 의 made {app,id} → 줄 id(「ledger:7」 꼴, 렌즈 폴더가 다른 id 를 써도 raw.record.id 로)", () => {
+  it("농담 네 단", () => {
+    expect([0, 1, 3, 6, 8].map((v) => shade(v, 8))).toEqual([0, 1, 2, 3, 4]);
+  });
+});
+
+// 실제 렌즈(lenses/money·food·body·words)의 줄 — 렌즈 load 가 내는 꼴 그대로(rowFrom → moneyEntry 등). 지어낸 자료.
+const rec = (id: number, o: Record<string, unknown>): RecordData => ({ id, sourceLineId: null, extId: null, createdAt: "2026-12-08T03:40:00.000Z", updatedAt: "", date: "2026-12-08", ...o }) as RecordData;
+const money = (id: number, amount: number, kind = "expense", line?: number) => moneyEntry(rowFrom(rec(id, { kind, amount, memo: "점심", category: "식비", ...(line ? { sourceLineId: line } : {}) })));
+const meal = (id: number, slot: string, line?: number) => foodEntry(rowFrom(rec(id, { slot, food: "김치찌개", ...(line ? { sourceLineId: line } : {}) })));
+const REAL = [moneyLens, bodyLens, foodLens, wordsLens];
+
+describe("실제 렌즈 줄로 — 장부가 렌즈 raw 꼴을 짐작하던 곳(freshIds·daySummary·todaySlots·지우기)", () => {
+  it("방금 넣은 줄: made {ledger:245, meal:107} → 렌즈 줄 id 「money:245」「food:107」(D2-4 렌즈 load 꼴)", () => {
+    const es = [money(245, 12000, "expense", 9), meal(107, "lunch", 9), money(246, 3000), wordsEntry("diary", rec(5, { title: "하루" }))!];
+    expect(es.map((e) => e.id)).toEqual(["money:245", "food:107", "money:246", "diary-5"]);
+    expect([...freshIds([{ app: "ledger", id: 245 }, { app: "meal", id: 107 }], es)].sort()).toEqual(["food:107", "money:245"]);
+    expect([...freshIds([{ app: "diary", id: 5 }], es)]).toEqual(["diary-5"]);
+    // 앱이 다르면 번호가 같아도 아니다
+    expect([...freshIds([{ app: "workout", id: 245 }], es)]).toEqual([]);
+  });
+  it("기본 렌즈 꼴(「ledger:7」·raw.record.id)도 그대로 맞춘다", () => {
     const es = [E(entryId("ledger", 7), "money", "d"), E("food-12", "food", "d", undefined, { raw: { record: { id: 12 } } }), E("ledger:8", "money", "d")];
     expect([...freshIds([{ app: "ledger", id: 7 }, { app: "meal", id: 12 }], es)].sort()).toEqual(["food-12", "ledger:7"]);
   });
-  it("농담 네 단", () => {
-    expect([0, 1, 3, 6, 8].map((v) => shade(v, 8))).toEqual([0, 1, 2, 3, 4]);
+  it("날 머리 요약: 「지출 34,500 · 달리기 7.7km · 세 끼 · 일기」 — 수입은 지출에 안 들고, 끼니는 Row 의 slot 으로 센다", () => {
+    const run = bodyEntry(rowFrom(rec(30, { kind: "run", distanceM: 7700, durationS: 2700 })));
+    const es = [money(1, 30000), money(2, 4500), money(3, 900000, "income"), run, meal(11, "breakfast"), meal(12, "lunch"), meal(13, "dinner"), wordsEntry("diary", rec(4, { title: "하루" }))!];
+    expect(daySummary(es, REAL)).toBe("지출 34,500 · 달리기 7.7km · 세 끼 · 일기");
+    expect(daySummary([meal(11, "snack")], REAL)).toBe("간식");
+    expect(daySummary([meal(11, "lunch"), meal(12, "dinner")], REAL)).toBe("두 끼");
+    expect(daySummary([bodyEntry(rowFrom(rec(31, { kind: "weight", title: "하체" })))], REAL)).toBe("웨이트");
+  });
+  it("오늘 빈 자리·리드: 실제 먹은 것 줄(아침·점심)이 있으면 저녁만 묻는다", () => {
+    const slots = todaySlots([meal(1, "breakfast"), meal(2, "lunch")], [{ app: "diary" }], 20);
+    expect(slots.map((s) => s.label)).toEqual(["저녁", "일기"]);
+    expect(leadSentence(slots, 2)).toBe("저녁과 일기가 아직이에요.");
+    expect(askWords(todaySlots([], [{ app: "ledger" }], 8))).toEqual([]);
+  });
+  it("지우기: 렌즈 폴더 줄도 core 기록 {앱, 번호}를 안다(돈 = ledger, 글 = raw.app)", () => {
+    expect(sourceOf(money(245, 1))).toEqual({ app: "ledger", id: "245" });
+    expect(sourceOf(meal(9, "lunch"))).toEqual({ app: "meal", id: "9" });
+    expect(sourceOf(wordsEntry("memo", rec(3, { title: "메모" }))!)).toEqual({ app: "memo", id: "3" });
+    expect(sourceOf(E("x", "seen", "d"))).toBeNull();
+  });
+});
+
+describe("접은 줄 — 같은 날 같은 렌즈의 한 줄짜리 셋 이상", () => {
+  const water: CustomSpecInfo = { format: 1, cols: [{ key: "date", header: "날짜", kind: "date" }, { key: "amount", header: "양", kind: "number", unit: "ml" }], date: "date" };
+  const lens = customLens({ id: 3, name: "물 마시기", spec: water });
+  const row = (id: number, amount: number, time: string): Entry => {
+    const r: CustomRowData = { id, appId: 3, date: "2026-12-08", data: { date: "2026-12-08", amount }, createdAt: "2026-12-08T00:00:00.000Z", updatedAt: "" };
+    return { id: `c-3-${id}`, lens: lens.id, date: "2026-12-08", time, title: `${amount}ml`, raw: { appId: 3, spec: water, row: r } };
+  };
+  const es = [money(1, 9000), row(1, 250, "15:00"), row(2, 300, "12:00"), row(3, 350, "09:00"), row(4, 400, "08:00"), row(5, 300, "07:00")];
+  it("「물 마시기 다섯 번 · 1,600ml」 한 줄로, 첫 자리에", () => {
+    const ps = foldDay("2026-12-08", es, [...REAL, lens]);
+    expect(ps.map((p) => (p.kind === "fold" ? `접음:${p.text}` : p.entry.id))).toEqual(["money:1", "접음:물 마시기 다섯 번 · 1,600ml"]);
+    expect(daySummary(es, [...REAL, lens])).toBe("지출 9,000 · 물 마시기 1,600ml");
+  });
+  it("펼치면 접은 줄 아래 다섯 줄이 잇달아, 방금 넣은 줄이 들면 접지 않는다, 둘이면 접지 않는다", () => {
+    const open = foldDay("2026-12-08", es, [...REAL, lens], new Set(["2026-12-08|c-3"]));
+    expect(open.map((p) => p.kind)).toEqual(["row", "fold", "row", "row", "row", "row", "row"]);
+    expect(foldDay("2026-12-08", es, [...REAL, lens], new Set(), new Set(["c-3-2"])).every((p) => p.kind === "row")).toBe(true);
+    expect(foldDay("2026-12-08", es.slice(0, 3), [...REAL, lens]).every((p) => p.kind === "row")).toBe(true);
+  });
+});
+
+describe("빈 렌즈·영수증·달 줌 크기", () => {
+  it("줄 없는 렌즈는 「0 줄」 큰 숫자 대신 한 문장 + 예시 줄, 숨긴 렌즈는 잠겼다는 말만", () => {
+    const t = text(renderToStaticMarkup(<LensEmpty lens={lens("read", 50, { label: "읽은 것" })} />));
+    expect(t).toContain("읽은 것 줄이 아직 없어요.");
+    expect(t).toContain("120쪽까지 읽었어");
+    expect(t).not.toMatch(/0\s*줄/);
+    const v = text(renderToStaticMarkup(<LensEmpty lens={lens("vault", 1000, { label: "보관함", hidden: true })} />));
+    expect(v).toContain("보관함은 잠겨 있어요.");
+    expect(v).not.toMatch(/\d\s*줄/);
+    expect(moneyLens.quietWhenEmpty).toBe(true);
+  });
+  it("지우기 영수증은 데스크 한 자리로 — 데스크가 받으면 true, 되돌리기 함수도 함께", () => {
+    const target = new EventTarget();
+    expect(showDeskReceipt({ what: "x" }, target)).toBe(false);
+    const got: string[] = [];
+    let undone = 0;
+    const off = onDeskReceipt((d) => (got.push(d.what), d.onUndo?.()), target);
+    expect(showDeskReceipt({ what: "컨디션 한 줄을 지웠어요", onUndo: () => undone++ }, target)).toBe(true);
+    expect(got).toEqual(["컨디션 한 줄을 지웠어요"]);
+    expect(undone).toBe(1);
+    off();
+  });
+  it("달 줌 렌즈 점: 제곱근 눈금(4~14px), 돈은 만 원 단위 caption", () => {
+    expect(magSize(0, 100)).toBe(0);
+    expect(magSize(100, 100)).toBe(14);
+    expect(magSize(25, 100)).toBe(9);
+    expect(magSize(1, 100)).toBe(5);
+    expect([710550, 21000, 2900, 300].map(manWon)).toEqual(["71", "2.1", "0.3", "0.1"]);
+  });
+  it("목차 단 기록 줄은 기록장 리드와 같은 셈(ask)을 쓴다 — 빈 곳이 있으면 「다 적었어요」라 하지 않는다", () => {
+    const v = { strip: { gaps: [] } } as unknown as TodayView;
+    expect(summariesOf(v, ["아침", "일기"]).lines.records).toBe("아직 아침 · 일기");
+    expect(summariesOf(v, []).lines.records).toBe("오늘 다 적었어요");
   });
 });
 

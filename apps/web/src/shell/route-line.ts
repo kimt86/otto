@@ -82,7 +82,7 @@ export function previewBranches(text: string): Branch[] {
 }
 
 /** 영수증 되돌리기 꼬리표 */
-export type Undo = { kind: "command"; id: number } | { kind: "line"; id: number } | { kind: "todo"; id: number } | { kind: "photo"; id: number };
+export type Undo = { kind: "command"; id: number } | { kind: "line"; id: number } | { kind: "todo"; id: number } | { kind: "photo"; id: number } | { kind: "local"; run: () => void };
 
 /** 한 번 보낸 결과 — 데스크가 상태(receipt·countdown·answering)로 그린다 */
 export type LineOutcome =
@@ -238,6 +238,10 @@ export async function routeLine(
 
 /** 영수증 되돌리기 — 맞는 되돌리기 API 를 부른다. 결과 알림 글 */
 export async function undoReceipt(u: Undo, api: Pick<typeof lineApi, "undoCommand" | "undoLine" | "undoTodo" | "undoPhoto"> = lineApi): Promise<string> {
+  if (u.kind === "local") {
+    u.run();
+    return "되돌렸어요";
+  }
   if (u.kind === "photo") {
     await api.undoPhoto(u.id);
     return "사진을 뺐어요";

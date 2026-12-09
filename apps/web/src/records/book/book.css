@@ -3,7 +3,7 @@
 
 /* ── 머리 ─────────────────────────────────────────── */
 .book-head {
-  margin-bottom: var(--s-5);
+  margin-bottom: var(--s-3);
 }
 .book-head__top {
   display: flex;
@@ -54,8 +54,31 @@
   margin: 0;
   flex: none;
 }
-.book--month .book-lenses,
-.book--year .book-lenses {
+/* 표제 자리(대표 자리·달·해 표제): 렌즈 줄 바로 아래 — 렌즈 줄은 어느 렌즈·줌에서도 같은 높이 */
+.book-top {
+  padding-top: var(--s-4);
+  margin-bottom: var(--s-5);
+}
+.book-top > .book-title,
+.book-top > .book-lenshead,
+.book-top > .book-lensempty {
+  margin-top: 0;
+}
+/* 지난 날을 골라 들어옴: 대표 자리를 한 줄로 — 그날 날 머리가 바로 아래 */
+.book-top--past {
+  margin-bottom: calc(-1 * var(--s-4));
+}
+.book-title--past {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+.book-title--past .book-title__eyebrow {
+  margin: 0;
+}
+/* 줄이 없는 렌즈의 대표 자리 */
+.book-lensempty {
   margin-top: var(--s-5);
 }
 .book-title__meta {
@@ -99,7 +122,7 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  margin-top: var(--s-6);
+  margin-top: calc(-1 * var(--s-3));
   background: var(--paper);
 }
 
@@ -570,7 +593,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 12px;
+  height: 14px;
 }
 .book-month__dot {
   width: 5px;
@@ -582,30 +605,17 @@
   border-radius: var(--r-round);
   background: var(--g);
 }
-.book-month__mag--1 {
-  width: 4px;
-  height: 4px;
-  opacity: 0.5;
-}
-.book-month__mag--2 {
-  width: 6px;
-  height: 6px;
-  opacity: 0.7;
-}
-.book-month__mag--3 {
-  width: 9px;
-  height: 9px;
-  opacity: 0.85;
-}
-.book-month__mag--4 {
-  width: 12px;
-  height: 12px;
-}
+/* 일정 글자: 말줄임 없이 칸 폭만큼 보이고 오른쪽이 페이드로 사라진다 */
 .book-month__ev {
+  align-self: stretch;
   max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
+  text-align: left;
+  padding-left: 3px;
+  letter-spacing: -0.02em;
+  -webkit-mask-image: linear-gradient(to right, black 78%, transparent);
+  mask-image: linear-gradient(to right, black 78%, transparent);
   font-family: var(--font-sans);
   font-size: 0.6875rem;
   line-height: 0.875rem;
@@ -901,4 +911,37 @@
 .book-row--open.book-row--tie-down::after,
 .book-row--open + .book-row--tie-up::before {
   display: none;
+}
+
+/* 접은 줄: 같은 날 같은 렌즈의 한 줄짜리 셋 이상 → 「물 마시기 다섯 번 · 1,600ml」 */
+.book-fold {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.book-fold__text {
+  color: var(--ink);
+}
+.book-fold__hint {
+  flex: none;
+  color: var(--ink-3);
+}
+.book-row--fold-open .book-fold__text {
+  color: var(--ink-2);
+}
+
+/* 펼친 줄이 데스크 뒤로 잘리지 않게 */
+.book-row {
+  scroll-margin-top: 64px;
+  scroll-margin-bottom: calc(var(--desk-h, 116px) + env(safe-area-inset-bottom) + var(--s-5));
+}
+
+/* 달 줌(렌즈): 값 크기 점 아래 caption(돈은 만 원 단위) */
+.book-month__val {
+  font-family: var(--font-sans);
+  font-size: 0.625rem;
+  line-height: 0.75rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }

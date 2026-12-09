@@ -1,6 +1,9 @@
 // 대표 자리 — docs/design.md §5.3 「렌즈」. 렌즈가 Head 를 주면 그것을, 아니면 이 기본 대표 자리:
 // 눈썹 글 「돈 · 12월」 + 큰 숫자(돈 = 이번 달 지출, 그 밖 = 이번 달 줄 수) + caption 비교 한 줄 + 최근 14일 막대(Spark, 오늘만 인주).
-import { Numeral, Spark } from "../../design/index.ts";
+// 줄이 없는 렌즈·숨긴 렌즈는 큰 숫자 「0 줄」과 빈 막대를 그리지 않는다 — 한 문장 + 예시 줄(누르면 OTTO 줄에 채움)의 빈 상태(LensEmpty).
+import { EmptyLine, Numeral, Spark } from "../../design/index.ts";
+import { fillLine } from "../../shell/line-events.ts";
+import { josa } from "../delete-queue.ts";
 import type { DateRange, Entry, LensDef } from "../lens-types.ts";
 import { dayValues } from "./book-data.ts";
 import { addDays, monthOf } from "./dates.ts";
@@ -43,6 +46,30 @@ export function FallbackHead({ lens, entries, today }: { lens: LensDef; range: D
           <span>오늘</span>
         </span>
       </div>
+    </div>
+  );
+}
+
+/** 기본 대표 자리를 그릴 줄이 있나(숨긴 렌즈·줄 0 이면 빈 상태) */
+export const hasFallbackBody = (lens: LensDef, entries: Entry[]) => !lens.hidden && entries.length > 0;
+
+/** 렌즈마다 예시 한 줄(누르면 OTTO 줄에 채움) */
+const EXAMPLE: Record<string, string> = {
+  money: "점심 김치찌개 12,000원",
+  body: "5km 32분 달렸어",
+  food: "아침 토스트와 커피",
+  words: "일기: 오래 미뤄 둔 책상 정리를 했다",
+  read: "『바다의 책』 120쪽까지 읽었어",
+  place: "제주 3박 4일 다녀왔어",
+};
+
+/** 줄이 없는 렌즈의 대표 자리: 한 문장 + 예시 줄 하나 */
+export function LensEmpty({ lens, onFill = fillLine }: { lens: LensDef; onFill?: (text: string) => void }) {
+  if (lens.hidden) return <div className="book-lensempty"><EmptyLine sentence={`${lens.label}${josa(lens.label, "은", "는")} 잠겨 있어요.`} sub="흐름과 찾기에는 섞이지 않아요." /></div>;
+  const ex = EXAMPLE[lens.id] ?? `${lens.label} `;
+  return (
+    <div className="book-lensempty">
+      <EmptyLine sentence={`${lens.label} 줄이 아직 없어요.`} sub="OTTO 줄에 한 줄 적으면 여기에 쌓여요." examples={[ex.trim()]} onExample={() => onFill(ex)} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // 장부의 셈(순수) — 렌즈 load 합치기, 날마다 묶기, 날 머리 요약, 빈 자리, 대표 자리 리드 문장, 방금 넣은 줄 찾기.
 import { josa } from "../delete-queue.ts";
-import { mergeEntries, type DateRange, type Entry, type LensDef } from "../lens-types.ts";
+import { koCount, mergeEntries, type DateRange, type Entry, type LensDef } from "../lens-types.ts";
 import { APP_LENS, entryId, isSpend } from "./base-lenses.ts";
 import { lineRaw, won } from "./line.tsx";
 
@@ -69,31 +69,41 @@ export function pairEdges(es: Entry[], i: number): { up: boolean; down: boolean 
   return { up: es[i - 1]?.pairId === e.pairId, down: es[i + 1]?.pairId === e.pairId };
 }
 
-const COUNT_WORD = ["", "한", "두", "세", "네", "다섯"];
+/** 기본 렌즈(lineRaw)·렌즈 폴더(Row — values.slot) 어느 꼴이든 끼니 낱말(「아침」). 끼니가 아니면 undefined */
+const SLOT_WORD: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
+export function mealWord(e: Entry): string | undefined {
+  const v = (e.raw as { values?: Record<string, unknown> } | null)?.values;
+  if (v && typeof v === "object" && typeof v["slot"] === "string") return SLOT_WORD[v["slot"]] ?? "간식";
+  return lineRaw(e).word;
+}
 
-/** 날 머리 요약: 「지출 34,500 · 달리기 · 세 끼 · 일기」 */
+/** 렌즈 요약이 없는 렌즈의 낱말(기본 렌즈 raw 꼴) */
+function fallbackSummary(id: string, list: Entry[], lens: LensDef | undefined): string {
+  if (id === "money") {
+    const spend = list.filter(isSpend).reduce((a, e) => a + (e.amount ?? 0), 0);
+    return spend ? `지출 ${won(spend)}` : "돈";
+  }
+  if (id === "food") {
+    const meals = new Set(list.map(mealWord).filter((w) => w === "아침" || w === "점심" || w === "저녁")).size;
+    return meals >= 2 ? `${koCount(meals)} 끼` : meals === 1 ? list.map(mealWord).find((w) => w !== "간식")! : "간식";
+  }
+  const words = [...new Set(list.map((e) => lineRaw(e).word ?? lens?.label ?? "기록"))];
+  return words.slice(0, 2).join(" · ");
+}
+
+/** 날 머리 요약: 「지출 34,500 · 달리기 7.7km · 세 끼 · 일기」 — 렌즈 순서대로, 렌즈가 summary 를 주면 그것 */
 export function daySummary(es: Entry[], lenses: LensDef[]): string {
-  const parts: string[] = [];
   const by = new Map<string, Entry[]>();
   for (const e of es) by.set(e.lens, [...(by.get(e.lens) ?? []), e]);
   const order = [...by.keys()].sort((a, b) => (lenses.find((l) => l.id === a)?.order ?? 999) - (lenses.find((l) => l.id === b)?.order ?? 999));
-  for (const id of order) {
-    const list = by.get(id)!;
-    const lens = lenses.find((l) => l.id === id);
-    if (id === "money") {
-      const spend = list.filter(isSpend).reduce((a, e) => a + (e.amount ?? 0), 0);
-      parts.push(spend ? `지출 ${won(spend)}` : "돈");
-      continue;
-    }
-    if (id === "food") {
-      const meals = list.filter((e) => ["아침", "점심", "저녁"].includes(lineRaw(e).word ?? "")).length;
-      parts.push(meals ? `${COUNT_WORD[Math.min(meals, 5)]} 끼` : "간식");
-      continue;
-    }
-    const words = [...new Set(list.map((e) => lineRaw(e).word ?? lens?.label ?? "기록"))];
-    parts.push(words.slice(0, 2).join(" · "));
-  }
-  return parts.filter(Boolean).join(" · ");
+  return order
+    .map((id) => {
+      const list = by.get(id)!;
+      const lens = lenses.find((l) => l.id === id);
+      return lens?.summary ? lens.summary(list) : fallbackSummary(id, list, lens);
+    })
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** 오늘 장의 빈 자리 하나 */
@@ -110,7 +120,7 @@ export interface Slot {
  * gaps 의 app 은 core 앱 이름(ledger·diary).
  */
 export function todaySlots(todayEntries: Entry[], gaps: { app: string }[], hour: number): Slot[] {
-  const have = new Set(todayEntries.filter((e) => e.lens === "food").map((e) => lineRaw(e).word));
+  const have = new Set(todayEntries.filter((e) => e.lens === "food").map(mealWord));
   const out: Slot[] = [];
   for (const [w, h] of [["아침", 9], ["점심", 13], ["저녁", 19]] as const) if (hour >= h && !have.has(w)) out.push({ label: w, fill: `${w} `, grain: "food" });
   for (const g of gaps) {
@@ -128,9 +138,12 @@ export function joinKo(words: string[]): string {
   return `${head}${josa(head, "과", "와")} ${words.at(-1)!}`;
 }
 
+/** 빈 자리 중 묻는 것(지출은 「없을 수도 있는 날」이라 묻지 않는다) — 리드 문장과 목차 단 요약이 같이 쓴다 */
+export const askWords = (slots: Slot[]): string[] => slots.filter((s) => s.label !== "지출").map((s) => s.label);
+
 /** 전부 렌즈 대표 자리의 OTTO 한 문장 */
 export function leadSentence(slots: Slot[], todayCount: number): string {
-  const ask = slots.filter((s) => s.label !== "지출").map((s) => s.label);
+  const ask = askWords(slots);
   if (ask.length) {
     const j = joinKo(ask);
     return `${j}${josa(j, "이", "가")} 아직이에요.`;
@@ -139,14 +152,68 @@ export function leadSentence(slots: Slot[], todayCount: number): string {
   return "오늘 장이 잘 채워지고 있어요.";
 }
 
-/** 방금 넣은 기록(records.line 의 made) → 장부 줄 id 집합 */
+/** 줄 뒤의 core 기록 번호 — 기본 렌즈(raw.record.id)·렌즈 폴더 Row·다닌 곳(raw.id)·글 렌즈(raw.record.id) */
+function recordIdOf(e: Entry): string | undefined {
+  const r = e.raw as { id?: unknown; record?: { id?: unknown } } | null;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return undefined;
+  const id = r.record && typeof r.record === "object" ? r.record.id : r.id;
+  return typeof id === "number" || typeof id === "string" ? String(id) : undefined;
+}
+
+/** 렌즈 → core 기록 앱(렌즈 하나가 앱 하나인 것만 — 글은 raw.app 으로 안다. 읽은 것 줄은 책의 사건이라 밀어 지우지 않는다) */
+const LENS_APP: Record<string, string> = { money: "ledger", body: "workout", food: "meal", place: "travel" };
+
+/** 줄 뒤의 core 기록 {앱, 번호} — 지우기·방금 넣은 줄 찾기. 모르면 null */
+export function sourceOf(e: Entry): { app: string; id: string } | null {
+  const id = recordIdOf(e);
+  const app = lineRaw(e).app ?? LENS_APP[e.lens];
+  return id !== undefined && app ? { app, id } : null;
+}
+
+/**
+ * 방금 넣은 기록(records.line 의 made {app,id}) → 장부 줄 id 집합.
+ * 줄 id 꼴은 렌즈마다 다르다: 기본 렌즈 「ledger:7」, 렌즈 폴더 「money:7」(APP_LENS), 글 「diary-7」. 그 밖은 렌즈가 맞고 원본 번호가 같으면.
+ */
 export function freshIds(made: { app: string; id: number }[], entries: Entry[]): Set<string> {
   const out = new Set<string>();
   for (const m of made) {
-    const want = entryId(m.app, m.id);
+    const lens = APP_LENS[m.app];
+    const want = new Set([entryId(m.app, m.id), ...(lens ? [entryId(lens, m.id)] : []), `${m.app}-${m.id}`]);
     for (const e of entries) {
-      const rec = lineRaw(e).record as { id?: unknown } | undefined;
-      if (e.id === want || (APP_LENS[m.app] === e.lens && rec?.id === m.id && (lineRaw(e).app ?? m.app) === m.app)) out.add(e.id);
+      if (want.has(e.id)) out.add(e.id);
+      else if (lens === e.lens && recordIdOf(e) === String(m.id) && (lineRaw(e).app ?? m.app) === m.app) out.add(e.id);
+    }
+  }
+  return out;
+}
+
+/** 줄 묶음 하나: 줄 하나 또는 접은 줄(같은 렌즈 한 줄짜리 셋 이상) */
+export type DayPiece = { kind: "row"; entry: Entry } | { kind: "fold"; key: string; lens: string; text: string; entries: Entry[]; open: boolean };
+
+/**
+ * 한 날의 줄을 접는다 — 렌즈가 fold 를 주고, 그날 그 렌즈의 짝 없는 줄에 대해 글을 내면 그 줄들을 첫 자리에 한 줄로(design.md §5.3 추천값).
+ * open 에 든 열쇠(「날짜|렌즈」)는 펼친 묶음 — 접은 줄(open) 바로 아래 그 줄들을 잇달아 둔다. 방금 넣은 줄이 든 묶음은 접지 않는다.
+ */
+export function foldDay(date: string, es: Entry[], lenses: LensDef[], open: ReadonlySet<string> = new Set(), fresh: ReadonlySet<string> = new Set()): DayPiece[] {
+  const by = new Map<string, Entry[]>();
+  for (const e of es) if (!e.pairId) by.set(e.lens, [...(by.get(e.lens) ?? []), e]);
+  const folds = new Map<string, { key: string; text: string; entries: Entry[]; open: boolean }>();
+  for (const [id, list] of by) {
+    const key = `${date}|${id}`;
+    const fold = lenses.find((l) => l.id === id)?.fold;
+    if (!fold || list.some((e) => fresh.has(e.id))) continue;
+    const text = fold(list);
+    if (text) folds.set(id, { key, text, entries: list, open: open.has(key) });
+  }
+  const out: DayPiece[] = [];
+  const placed = new Set<string>();
+  for (const e of es) {
+    const f = !e.pairId ? folds.get(e.lens) : undefined;
+    if (!f) out.push({ kind: "row", entry: e });
+    else if (!placed.has(e.lens)) {
+      placed.add(e.lens);
+      out.push({ kind: "fold", key: f.key, lens: e.lens, text: f.text, entries: f.entries, open: f.open });
+      if (f.open) for (const x of f.entries) out.push({ kind: "row", entry: x });
     }
   }
   return out;

@@ -166,6 +166,12 @@ function Head() {
   );
 }
 
+/** 날 머리 요약 — 「일기」「메모 2」 */
+export function wordsSummary(entries: Entry[]): string {
+  const memo = entries.filter((e) => (e.raw as WordsRaw).app === "memo").length;
+  return [entries.some((e) => (e.raw as WordsRaw).app === "diary") ? "일기" : "", memo ? (memo > 1 ? `메모 ${memo}` : "메모") : ""].filter(Boolean).join(" · ");
+}
+
 const words: LensDef = {
   id: "words",
   label: "글",
@@ -176,6 +182,7 @@ const words: LensDef = {
   Line,
   Editor,
   dayValue: (entries) => entries.filter((e) => (e.raw as WordsRaw).app === "diary").length,
+  summary: wordsSummary,
 };
 
 export default words;

@@ -29,6 +29,7 @@ import {
   weekDots,
   matchesFilter,
   KIND_TABS,
+  kmOne,
   weekIndex,
   weekRange,
   weightErrors,
@@ -464,6 +465,22 @@ export function bodyDayValue(entries: Entry[]): number {
   return entries.filter((e) => kindOf(rowOfEntry(e)) !== "body").length;
 }
 
+/** 날 머리 요약 — 「달리기 7.7km」「웨이트」, 둘까지. 몸 재기만 있으면 「체중」 */
+export function bodySummary(entries: Entry[]): string {
+  const rows = entries.map(rowOfEntry);
+  const out: string[] = [];
+  const runs = rows.filter((r) => kindOf(r) === "run");
+  if (runs.length) {
+    const m = runs.reduce((a, r) => a + (numOf(r, "distanceM") ?? 0), 0);
+    out.push(m ? `달리기 ${kmOne(m)}km` : "달리기");
+  }
+  if (rows.some((r) => kindOf(r) === "weight")) out.push("웨이트");
+  const other = rows.find((r) => kindOf(r) === "other");
+  if (other) out.push(str(other, "title").trim() || "운동");
+  if (!out.length && rows.length) out.push("체중");
+  return out.slice(0, 2).join(" · ");
+}
+
 const lens: LensDef = {
   id: LENS,
   label: "몸",
@@ -474,6 +491,8 @@ const lens: LensDef = {
   Line: BodyLine,
   Editor: BodyEditor,
   editorOwnsActs: true,
+  quietWhenEmpty: true,
   dayValue: bodyDayValue,
+  summary: bodySummary,
 };
 export default lens;

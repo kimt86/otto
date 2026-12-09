@@ -43,7 +43,7 @@ function Line({ entry }: { entry: Entry }) {
   );
 }
 
-function Editor({ entry, onDone }: { entry: Entry; onDone(): void }) {
+function Editor({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onDelete?(): void }) {
   const r = entry.raw as RecordData;
   const [v, setV] = useState({ title: str(r.title), place: str(r.place), startDate: str(r.startDate), endDate: str(r.endDate), note: str(r.note) });
   const [err, setErr] = useState<string | null>(null);
@@ -75,6 +75,7 @@ function Editor({ entry, onDone }: { entry: Entry; onDone(): void }) {
           {
             label: "지우기",
             onClick: async () => {
+              if (onDelete) return onDelete();
               await recordsApi.remove("travel", r.id);
               lensChanged("place");
               onDone();

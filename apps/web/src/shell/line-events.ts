@@ -3,6 +3,7 @@
 //   - 대화 열기: CHAT_SHEET_EVENT {text?, threadId?, context} — chat-sheet.tsx ChatSheetHost 가 받는다(폰은 시트, 넓은 화면은 OTTO 여백 단).
 //   - 시키기 열기: DISPATCH_EVENT {dispatch, text, context, projectId?, name?} — projects/dispatch-sheet.tsx DispatchHost 가 받는다(프로젝트 방 머리 등).
 //   - OTTO 줄 채우기: LINE_FILL_EVENT {text} — 예시 줄·SlotLine 을 누르면 OTTO 줄에 글이 채워진다.
+//   - 데스크 영수증: DESK_RECEIPT_EVENT {what, onUndo?} — 화면 안 일(기록장 줄 지우기 등)의 영수증도 데스크 위 한 자리에 띄운다(한 번에 하나).
 import { isDispatchText } from "../projects/dispatch-model.ts";
 import { chatThreadOfHash, parseHash, screenOf, tabOf, type Route, type Tab } from "../nav.ts";
 
@@ -78,6 +79,28 @@ export function sendAsk(text: string, route: Route, target: EventTarget | null =
   if (!t) return null;
   if (isDispatchText(t)) return openDispatch({ dispatch: true, text: t, context: askContext(route) }, target);
   return openChatSheet({ text: t, context: askContext(route) }, target);
+}
+
+/** 데스크 영수증 이벤트 이름(CustomEvent<DeskReceiptOpen>) */
+export const DESK_RECEIPT_EVENT = "otto:desk-receipt";
+
+/** 화면이 데스크에 띄우는 영수증 — onUndo 를 주면 「되돌리기」 */
+export type DeskReceiptOpen = { what: string; fail?: boolean; ttl?: number; onUndo?: () => void };
+
+/** 데스크 위에 영수증을 띄운다. 받은 데스크가 있으면 true(없으면 화면이 제자리에 띄운다) */
+export function showDeskReceipt(detail: DeskReceiptOpen, target: EventTarget | null = defaultTarget()): boolean {
+  if (!target) return false;
+  return !target.dispatchEvent(new CustomEvent<DeskReceiptOpen>(DESK_RECEIPT_EVENT, { detail, cancelable: true }));
+}
+
+/** 데스크 영수증 이벤트를 듣는다(받으면 preventDefault 로 「받았다」를 알린다) */
+export function onDeskReceipt(fn: (d: DeskReceiptOpen) => void, target: EventTarget | null = defaultTarget()): () => void {
+  const h = (e: Event) => {
+    e.preventDefault();
+    fn((e as CustomEvent<DeskReceiptOpen>).detail);
+  };
+  target?.addEventListener(DESK_RECEIPT_EVENT, h);
+  return () => target?.removeEventListener(DESK_RECEIPT_EVENT, h);
 }
 
 /** OTTO 줄에 글을 채운다(예시 줄·빈 자리 줄). 줄이 받아 초점을 준다 */

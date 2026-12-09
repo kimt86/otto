@@ -187,6 +187,7 @@ const photo: LensDef = {
   Line,
   Editor,
   dayValue: (entries) => entries.reduce((n, e) => n + (e.raw as PhotoInfo[]).length, 0),
+  summary: (entries) => `사진 ${entries.reduce((n, e) => n + (e.raw as PhotoInfo[]).length, 0)}장`,
 };
 
 export default photo;

@@ -1,6 +1,6 @@
 // 줄 펼침 틀 — docs/design.md §5.3 「고치기」.
 // 줄을 누르면 그 자리에서 펼쳐진다. 렌즈가 Editor 를 주면 그것을, 아니면 기본 칸(레지스트리 칸 정의 → 밑줄 Field·낱말 고르기)을 그린다.
-// 아래 낱말 `지우기 · 날짜 옮기기 · 접기`(왼쪽 밀기 = 지우기와 같은 일 — 원칙 7).
+// 아래 낱말 `지우기 · 날짜 옮기기 · 접기`(왼쪽 밀기 = 지우기와 같은 일 — 원칙 7). 렌즈 Editor 가 있으면 조작 줄은 Editor 만 그린다(두 번 나오지 않게).
 // 고치기는 바뀐 칸만 PATCH(record-save.ts saveChanged).
 import { useEffect, useMemo, useState } from "react";
 import { Field, WordLink, WordLinks } from "../../design/index.ts";
@@ -105,8 +105,7 @@ export function RowExpand({ entry, lens, onClose, onDelete, onSaved }: { entry: 
   if (lens?.Editor)
     return (
       <div className="book-expand">
-        <lens.Editor entry={entry} onDone={onClose} />
-        {!lens.editorOwnsActs && <WordLinks className="book-expand__acts" items={[{ label: "지우기", onClick: onDelete }, { label: "접기", onClick: onClose }]} />}
+        <lens.Editor entry={entry} onDone={onClose} onDelete={onDelete} />
       </div>
     );
 

@@ -420,6 +420,13 @@ export function moneyDayValue(entries: Entry[]): number {
   return entries.reduce((s, e) => (kindOf(rowOfEntry(e)) === "expense" ? s + num(rowOfEntry(e)) : s), 0);
 }
 
+/** 날 머리 요약 — 「지출 34,500」(지출이 없으면 「수입」「이체」) */
+export function moneySummary(entries: Entry[]): string {
+  const spend = moneyDayValue(entries);
+  if (spend) return `지출 ${plain(spend)}`;
+  return entries.some((e) => kindOf(rowOfEntry(e)) === "income") ? "수입" : entries.length ? "이체" : "";
+}
+
 const lens: LensDef = {
   id: LENS,
   label: "돈",
@@ -430,6 +437,8 @@ const lens: LensDef = {
   Line: MoneyLine,
   Editor: MoneyEditor,
   editorOwnsActs: true,
+  quietWhenEmpty: true,
   dayValue: moneyDayValue,
+  summary: moneySummary,
 };
 export default lens;

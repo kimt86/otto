@@ -10,17 +10,17 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { EmptyLine, GrainDot, Lead, LensRail, Receipt, SwipeRow, WordLink, type RailItem } from "../../design/index.ts";
 import { onData } from "../../live-data.ts";
 import { tabPathHash } from "../../nav.ts";
-import { fillLine } from "../../shell/line-events.ts";
+import { fillLine, showDeskReceipt } from "../../shell/line-events.ts";
 import { DeleteQueue, josa } from "../delete-queue.ts";
 import { LENS_CHANGED, LENS_OPEN } from "../writing/lens-kit.ts";
 import { customApi, photosApi } from "../extra-api.ts";
 import type { DateRange, Entry, LensDef } from "../lens-types.ts";
 import { errText } from "../model.ts";
 import { recordsApi } from "../records-api.ts";
-import { daySummary, freshIds, groupByDay, leadSentence, loadEntries, pairEdges, todaySlots } from "./book-data.ts";
-import { addDays, monthEnd, monthOf, monthStart, shiftMonth, todayIso } from "./dates.ts";
+import { daySummary, foldDay, freshIds, groupByDay, leadSentence, loadEntries, pairEdges, sourceOf, todaySlots } from "./book-data.ts";
+import { addDays, dayHeadText, monthEnd, monthOf, monthStart, shiftMonth, todayIso } from "./dates.ts";
 import { DayHead } from "./day-head.tsx";
-import { FallbackHead } from "./lens-head.tsx";
+import { FallbackHead, hasFallbackBody, LensEmpty } from "./lens-head.tsx";
 import { grainName, useLenses } from "./lens-registry.ts";
 import { lineRaw } from "./line.tsx";
 import { MonthScale } from "./month-scale.tsx";
@@ -184,22 +184,24 @@ const customRow = (e: Entry): { appId: number; rowId: number } | null => {
 async function removeEntry(e: Entry): Promise<void> {
   const c = customRow(e);
   if (c) return void (await customApi.removeRow(c.appId, c.rowId));
-  const r = lineRaw(e);
-  const rec = r.record as { id?: number } | undefined;
-  if (!r.app || rec?.id === undefined) throw new Error("이 줄은 여기서 지울 수 없어요");
-  if (r.app.startsWith("custom-")) return void (await customApi.removeRow(Number(r.app.slice(7)), rec.id));
-  if (r.app === "photos") return void (await photosApi.remove(rec.id));
-  await recordsApi.remove(r.app, rec.id);
+  const src = sourceOf(e);
+  if (!src) throw new Error("이 줄은 여기서 지울 수 없어요");
+  if (src.app.startsWith("custom-")) return void (await customApi.removeRow(Number(src.app.slice(7)), Number(src.id)));
+  if (src.app === "photos") return void (await photosApi.remove(Number(src.id)));
+  await recordsApi.remove(src.app, src.id);
 }
-const deletable = (e: Entry) => {
-  if (customRow(e)) return true;
-  const r = lineRaw(e);
-  return !!r.app && r.app !== "videos" && (r.record as { id?: unknown } | undefined)?.id !== undefined;
-};
+const deletable = (e: Entry) => !!customRow(e) || (sourceOf(e)?.app ?? "videos") !== "videos";
 
 /** 줄 하나: 시각 · 결 점 · [렌즈 Line]. 누르면 펼침, 왼쪽 밀기 = 지우기 */
 function BookRow({ entry, lens, up, down, fresh, open, index, onToggle, onDelete, onSaved }: { entry: Entry; lens: LensDef | undefined; up: boolean; down: boolean; fresh: boolean; open: boolean; index: number; onToggle: () => void; onDelete: () => void; onSaved: () => void }) {
   const Line = lens?.Line;
+  const li = useRef<HTMLLIElement>(null);
+  // 펼친 줄이 데스크 뒤로 잘리지 않게 — 데스크 높이만큼 아래 여백을 두고 보이는 데로(CSS scroll-margin-bottom)
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => li.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 60);
+    return () => clearTimeout(t);
+  }, [open]);
   const line = (
     <button type="button" className="book-row__line" aria-expanded={open} onClick={onToggle}>
       <span className="book-row__time">{entry.time ?? ""}</span>
@@ -210,7 +212,7 @@ function BookRow({ entry, lens, up, down, fresh, open, index, onToggle, onDelete
     </button>
   );
   return (
-    <li className={`book-row${fresh ? " d-fresh book-row--fresh" : ""}${open ? " book-row--open" : ""}${up ? " book-row--tie-up" : ""}${down ? " book-row--tie-down" : ""}`} data-entry={entry.id} style={{ "--i": index } as CSSProperties}>
+    <li ref={li} className={`book-row${fresh ? " d-fresh book-row--fresh" : ""}${open ? " book-row--open" : ""}${up ? " book-row--tie-up" : ""}${down ? " book-row--tie-down" : ""}`} data-entry={entry.id} style={{ "--i": index } as CSSProperties}>
       {deletable(entry) ? <SwipeRow left={{ label: "지우기", onAct: onDelete }}>{line}</SwipeRow> : line}
       {open && <RowExpand entry={entry} lens={lens} onClose={onToggle} onDelete={onDelete} onSaved={onSaved} />}
     </li>
@@ -233,6 +235,14 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [made, setMade] = useState<{ app: string; id: number }[] | null>(null);
   const [, force] = useState(0);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const toggleFold = (key: string) =>
+    setUnfolded((u) => {
+      const n = new Set(u);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
   const [receipt, setReceipt] = useState<{ key: number; what: string; fail?: boolean } | null>(null);
   const until = place.zoom === "day" && place.at && place.at < today ? place.at : today;
 
@@ -271,6 +281,16 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     };
   }, []);
 
+  // 영수증은 데스크 위 한 자리에(갈라 넣기 영수증과 겹치지 않게 한 번에 하나). 데스크가 없으면(시험) 제자리에
+  const queueRef = useRef<DeleteQueue<Entry> | null>(null);
+  const say = (what: string, fail = false) => {
+    const undo = !fail ? () => queueRef.current?.undo() : undefined;
+    if (showDeskReceipt({ what, ttl: fail ? 9000 : 4000, ...(fail ? { fail } : {}), ...(undo ? { onUndo: undo } : {}) })) return;
+    setReceipt({ key: Date.now(), what, ...(fail ? { fail } : {}) });
+  };
+  const sayRef = useRef(say);
+  sayRef.current = say;
+
   // 지우기 대기열(4초 되돌리기)
   const queue = useMemo(
     () =>
@@ -282,17 +302,18 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
         },
         reload: async () => setRev((r) => r + 1),
         onChange: () => force((n) => n + 1),
-        onError: (e) => setReceipt({ key: Date.now(), what: errText(e), fail: true }),
+        onError: (e) => sayRef.current(errText(e), true),
       }),
     [],
   );
+  queueRef.current = queue;
   useEffect(() => () => void queue.flush(), [queue]);
   const del = (e: Entry) => {
     const l = lenses.find((x) => x.id === e.lens);
     queue.remove([e]);
     setOpen(null);
     const w = l?.label ?? "기록";
-    setReceipt({ key: Date.now(), what: `${w} 한 줄을 지웠어요` });
+    say(`${w} 한 줄을 지웠어요`);
   };
 
   const flow = useFlow(lenses, lensId, until, rev, onError, place.zoom === "day");
@@ -468,11 +489,24 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
         </p>
       </div>
     );
+  } else if (until !== today) {
+    // 지난 날을 골라 들어옴: 대표 자리는 한 줄로 접고 그날 날 머리가 바로 아래에 붙는다
+    title = (
+      <div className="book-title book-title--past">
+        <p className="t-label book-title__eyebrow">
+          {lens ? `${lens.label} · ` : ""}
+          {dayHeadText(until)}부터
+        </p>
+        <WordLink label="↑ 오늘로" onClick={() => go({ lens: lensId, zoom: "day" })} />
+      </div>
+    );
+  } else if (lens?.hidden && !lens.Head) {
+    title = null;
   } else if (lens) {
     title = lens.Head ? (
-      headData && headRange ? <lens.Head range={headRange} entries={headData.entries} /> : <div className="book-lenshead book-lenshead--wait" />
+      headData && headRange ? lens.quietWhenEmpty && !headData.entries.length ? <LensEmpty lens={lens} /> : <lens.Head range={headRange} entries={headData.entries} /> : <div className="book-lenshead book-lenshead--wait" />
     ) : headData && headRange ? (
-      <FallbackHead lens={lens} range={headRange} entries={headData.entries} today={today} />
+      hasFallbackBody(lens, headData.entries) ? <FallbackHead lens={lens} range={headRange} entries={headData.entries} today={today} /> : <LensEmpty lens={lens} />
     ) : (
       <div className="book-lenshead book-lenshead--wait" />
     );
@@ -480,8 +514,8 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     const n = todayEntries.length;
     title = (
       <div className="book-title">
-        <h1 className="t-display book-title__big">{until !== today ? "지난 장" : n ? `오늘 ${n}줄` : "오늘은 아직 빈 장"}</h1>
-        {until === today && flow.loaded && <Lead>{leadSentence(slots, n)}</Lead>}
+        <h1 className="t-display book-title__big">{n ? `오늘 ${n}줄` : "오늘은 아직 빈 장"}</h1>
+        {flow.loaded && <Lead>{leadSentence(slots, n)}</Lead>}
       </div>
     );
   }
@@ -522,11 +556,11 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
           <p className="t-label">기록장</p>
           {zoomWords}
         </div>
-        {title}
       </header>
       <div className="book-lenses">
         <LensRail items={rail} value={lensId === NEW_LENS ? "+" : lensId} onChange={pickLens} label="렌즈" />
       </div>
+      {title && <div className={`book-top book-top--${place.zoom}${place.zoom === "day" && until !== today ? " book-top--past" : ""}`}>{title}</div>}
 
       {lens?.hidden && lens.Head && place.zoom === "day" ? null : lens?.hidden && !lens.Head && place.zoom === "day" ? (
         <EmptyLine sentence="보관함은 잠겨 있어요." sub="흐름과 찾기에는 섞이지 않아요." />
@@ -540,13 +574,10 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
         zoomData ? <ZoomYear year={yearKey} entries={zoomData.entries} lens={lens} today={today} onPickMonth={(m) => go({ lens: lensId, zoom: "month", at: m })} /> : <div className="book-year book-year--wait" />
       ) : (
         <div className="book-flow">
+          {(lensId === "all" || flow.entries.length > 0) && (
           <div className="book-flow__scale">
             <MonthScale months={scaleMonths} current={seenMonth} thisYear={thisYear} onPick={(m) => go({ lens: lensId, zoom: "day", ...(m === monthOf(today) ? {} : { at: monthEnd(m) }) })} />
           </div>
-          {until !== today && (
-            <p className="book-flow__back">
-              <WordLink label="↑ 오늘로" onClick={() => go({ lens: lensId, zoom: "day" })} />
-            </p>
           )}
           {flow.failed.length > 0 && (
             <p className="t-caption book-flow__fail">
@@ -558,8 +589,30 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
             <section key={d.date} className="book-day" data-date={d.date} aria-label={d.date}>
               <DayHead date={d.date} today={d.date === today} summary={daySummary(d.entries, lenses)} />
               <ol className="book-rows d-enter">
-                {d.entries.map((e, i) => {
-                  const edge = pairEdges(d.entries, i);
+                {foldDay(d.date, d.entries, lenses, unfolded, fresh).map((p, i, ps) => {
+                  if (p.kind === "fold") {
+                    const l = lenses.find((x) => x.id === p.lens);
+                    return (
+                      <li key={`fold-${p.key}`} className={`book-row book-row--fold${p.open ? " book-row--fold-open" : ""}`}>
+                        <button type="button" className="book-row__line" aria-expanded={p.open} onClick={() => toggleFold(p.key)}>
+                          <span className="book-row__time">{p.entries[0]?.time ?? ""}</span>
+                          <span className="book-row__dot">
+                            <GrainDot grain={grainName(l?.grain ?? "--ink-3")} label={l?.label ?? "기록"} />
+                          </span>
+                          <span className="book-row__body book-fold">
+                            <span className="book-fold__text t-body">{p.text}</span>
+                            <span className="book-fold__hint t-caption">{p.open ? "접기" : "펴기"}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  }
+                  const e = p.entry;
+                  const nb = (j: number) => {
+                    const q = ps[j];
+                    return q?.kind === "row" ? q.entry : undefined;
+                  };
+                  const edge = pairEdges([nb(i - 1), e, nb(i + 1)].filter((x): x is Entry => !!x), nb(i - 1) ? 1 : 0);
                   return (
                     <BookRow
                       key={e.id}
@@ -580,7 +633,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
               {d.date === today && <SlotLines slots={slots} />}
             </section>
           ))}
-          {flow.loaded && !flow.entries.length && lensId !== "all" && <p className="t-caption book-flow__quiet">지난 2주에는 {lens?.label ?? "이 렌즈"} 줄이 없어요.</p>}
+          {flow.loaded && !flow.entries.length && lens && !lens.hidden && headData && (lens.Head ? !(lens.quietWhenEmpty && !headData.entries.length) : hasFallbackBody(lens, headData.entries)) && <p className="t-caption book-flow__quiet">지난 2주에는 {lens?.label ?? "이 렌즈"} 줄이 없어요.</p>}
           <div ref={sentinel} className="book-flow__end" aria-hidden="true">
             {flow.done ? "" : flow.loaded ? <span className="book-flow__more" /> : null}
           </div>

@@ -6,7 +6,7 @@ import { DispatchFlow, sentHref, type DispatchState } from "../projects/dispatch
 import type { DispatchOption } from "../projects/projects-api.ts";
 import { sessionHash, type Route } from "../nav.ts";
 import { taskChatHash } from "../tasks-nav.ts";
-import { onLineFill, openChatSheet, askContext } from "./line-events.ts";
+import { onDeskReceipt, onLineFill, openChatSheet, askContext } from "./line-events.ts";
 import { lineApi, placeIntent, readIntent, routeLine, undoReceipt, type Intent, type LineOutcome, type Undo } from "./route-line.ts";
 
 export type Receipt = {
@@ -116,6 +116,15 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
     [],
   );
 
+  // 화면 안 일의 영수증(기록장 줄 지우기 등) — 데스크 위 한 자리에
+  useEffect(
+    () =>
+      onDeskReceipt((d) =>
+        show({ what: d.what, ...(d.fail ? { fail: true } : {}), ...(d.ttl ? { ttl: d.ttl } : {}), ...(d.onUndo ? { undo: { kind: "local", run: d.onUndo } as Undo } : {}) }),
+      ),
+    [show],
+  );
+
   const closeDispatch = useCallback(() => {
     flow.current?.close();
     flow.current = null;
@@ -207,6 +216,7 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
     if (!r?.undo) return;
     const u = r.undo;
     setReceipt(null);
+    if (u.kind === "local") return u.run();
     undoReceipt(u, lineApi)
       .then((notice) => show({ what: notice }))
       .catch((e: unknown) => {

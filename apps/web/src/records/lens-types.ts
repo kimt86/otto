@@ -39,12 +39,19 @@ export interface LensDef {
   Head?: FC<{ range: DateRange; entries: Entry[] }>;
   /** 줄 조판 */
   Line: FC<{ entry: Entry }>;
-  /** 펼친 칸 */
-  Editor?: FC<{ entry: Entry; onDone(): void }>;
-  /** Editor 가 제 낱말 줄(지우기 · 날짜 옮기기 · 접기)을 그린다 — 펼침 틀이 「지우기 · 접기」를 또 붙이지 않는다(돈·몸·먹은 것의 LineEditor) */
+  /** 펼친 칸 — 조작 줄(저장·지우기·접기)은 Editor 가 그린다(펼침 틀은 Editor 가 있으면 조작 줄을 붙이지 않는다).
+   *  onDelete 를 받으면 지우기는 그것으로(장부의 4초 되돌리기 대기열 + 데스크 영수증) */
+  Editor?: FC<{ entry: Entry; onDone(): void; onDelete?(): void }>;
+  /** 옛 표시(지금은 Editor 가 있으면 늘 Editor 가 조작 줄을 그린다) */
   editorOwnsActs?: boolean;
   /** 달·해 줌의 농담 */
   dayValue?(entries: Entry[]): number;
+  /** 날 머리 요약 낱말 — 그날 이 렌즈 줄들로(「지출 34,500」「세 끼」「달리기 7.7km」). 없으면 렌즈 이름 */
+  summary?(entries: Entry[]): string;
+  /** 같은 날 이 렌즈의 한 줄짜리가 셋 이상일 때 접은 한 줄(「물 마시기 다섯 번 · 1,600ml」). 접지 않으면 null */
+  fold?(entries: Entry[]): string | null;
+  /** 줄이 하나도 없으면(대표 자리 구간 — 지난달부터 오늘) 대표 자리 대신 장부의 빈 상태(한 문장 + 예시 줄)를 쓴다 — 「0 원」과 빈 막대를 그리지 않게 */
+  quietWhenEmpty?: boolean;
   /** 보관함: 전부 렌즈에 섞지 않음 */
   hidden?: boolean;
 }
@@ -82,3 +89,7 @@ export function mergeEntries(byLens: { lens: LensDef; entries: Entry[] }[], all 
     .flatMap((x) => x.entries)
     .sort((a, b) => (a.date === b.date ? (b.time ?? "").localeCompare(a.time ?? "") : b.date.localeCompare(a.date)));
 }
+
+const KO_COUNT = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+/** 세는 말 「세 끼」「다섯 번」의 앞 낱말(열 넘으면 숫자) */
+export const koCount = (n: number): string => KO_COUNT[n] ?? String(n);

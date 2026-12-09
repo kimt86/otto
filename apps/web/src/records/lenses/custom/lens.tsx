@@ -9,7 +9,7 @@ import { Numeral, Spark } from "../../../design/marks.tsx";
 import { Button, EmptyLine, Lead, WordLink, WordLinks } from "../../../design/words.tsx";
 import { saveCustomRow, rowOfCustom, rowSub, rowText } from "../../custom/custom-flow.ts";
 import { customApi, type CustomColDef, type CustomRowData, type CustomSpecInfo } from "../../extra-api.ts";
-import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
+import { koCount, type DateRange, type Entry, type LensDef } from "../../lens-types.ts";
 import type { Value, Values } from "../../model.ts";
 import { recordsApi, type CustomAppInfo } from "../../records-api.ts";
 import { addDays, cached, inRange, lensChanged, localStamp, num, openLens, todayIso } from "../../writing/lens-kit.ts";
@@ -81,11 +81,16 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
     });
   };
 
+  /** 줄 아래 caption — 시각은 줄 앞에 이미 있다(같은 말이면 두 번 쓰지 않는다) */
+  const subOf = (entry: Entry) => {
+    const raw = unitsOnce(rowSub(spec, rowOfCustom(spec, (entry.raw as CustomRaw).row)), spec);
+    return raw === entry.time ? "" : raw;
+  };
+  const total = (entries: Entry[]) => dayTotal(spec, entries.map((e) => (e.raw as CustomRaw).row));
+  const counted = !!m && m.kind !== "rating";
+
   const Line = ({ entry }: { entry: Entry }) => {
-    const { row } = entry.raw as CustomRaw;
-    const raw = unitsOnce(rowSub(spec, rowOfCustom(spec, row)), spec);
-    // 시각은 줄 앞에 이미 있다 — 같은 말이면 두 번 쓰지 않는다
-    const sub = raw === entry.time ? "" : raw;
+    const sub = subOf(entry);
     return (
       <span className="mine-line">
         <span className="mine-line__title">{entry.title}</span>
@@ -94,7 +99,7 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
     );
   };
 
-  const Editor = ({ entry, onDone }: { entry: Entry; onDone(): void }) => <RowForm appId={appId} spec={spec} row={(entry.raw as CustomRaw).row} onDone={onDone} />;
+  const Editor = ({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onDelete?(): void }) => <RowForm appId={appId} spec={spec} row={(entry.raw as CustomRaw).row} onDone={onDone} {...(onDelete ? { onDelete } : {})} />;
 
   const Head = () => {
     const today = todayIso();
@@ -140,7 +145,11 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
     Head,
     Line,
     Editor,
-    dayValue: (entries) => dayTotal(spec, entries.map((e) => (e.raw as CustomRaw).row)),
+    dayValue: total,
+    /** 「물 마시기 1,600ml」(세는 칸이 숫자일 때) */
+    summary: (entries) => (counted ? `${name} ${num(total(entries))}${unit}` : name),
+    /** 한 줄짜리가 셋 이상이면 「물 마시기 다섯 번 · 1,600ml」 한 줄로 */
+    fold: (entries) => (entries.length >= 3 && entries.every((e) => !subOf(e) && e.title.length <= 20) ? `${name} ${koCount(entries.length)} 번${counted ? ` · ${num(total(entries))}${unit}` : ""}` : null),
   };
 }
 
@@ -189,7 +198,7 @@ function ColInput({ c, value, onChange }: { c: CustomColDef; value: Value | unde
 }
 
 /** 줄 칸 고치기·새 줄 — 다 쓰면 저장(바뀐 칸만) */
-function RowForm({ appId, spec, row, onDone }: { appId: number; spec: CustomSpecInfo; row: CustomRowData | null; onDone(): void }) {
+function RowForm({ appId, spec, row, onDone, onDelete }: { appId: number; spec: CustomSpecInfo; row: CustomRowData | null; onDone(): void; onDelete?(): void }) {
   const today = todayIso();
   const now = new Date();
   const init: Values = row ? rowOfCustom(spec, row).values : { ...(spec.date ? { [spec.date]: today } : {}) };
@@ -222,6 +231,7 @@ function RowForm({ appId, spec, row, onDone }: { appId: number; spec: CustomSpec
                 {
                   label: "지우기",
                   onClick: async () => {
+                    if (onDelete) return onDelete();
                     await customApi.removeRow(appId, row.id);
                     lensChanged(customLensId(appId));
                     onDone();

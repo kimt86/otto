@@ -4,7 +4,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Field, SlotLine } from "../../../design/index.ts";
 import { fillLine } from "../../../shell/line-events.ts";
-import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
+import { koCount, type DateRange, type Entry, type LensDef } from "../../lens-types.ts";
 import type { Row } from "../../model.ts";
 import { addDays, entryOf, listRows, localTime, numOf, numText, patchChanged, rowOfEntry, str, todayStr } from "../kit/data.ts";
 import { FieldPair, LineEditor, WordPick } from "../kit/editor.tsx";
@@ -195,6 +195,14 @@ export function FoodHead({ range, entries }: { range: DateRange; entries: Entry[
 /** 달·해 줌의 농담 — 그날 적은 끼니 수 */
 export const foodDayValue = (entries: Entry[]) => entries.length;
 
+/** 날 머리 요약 — 끼니(아침·점심·저녁)가 둘 넘으면 「세 끼」, 하나면 그 끼니, 없으면 「간식」 */
+export function foodSummary(entries: Entry[]): string {
+  const main = [...new Set(entries.map((e) => str(rowOfEntry(e), "slot")).filter((s) => (MAIN_SLOTS as readonly string[]).includes(s)))];
+  if (main.length >= 2) return `${koCount(main.length)} 끼`;
+  if (main.length === 1) return SLOT_LABEL[main[0]!]!;
+  return entries.length ? "간식" : "";
+}
+
 const lens: LensDef = {
   id: LENS,
   label: "먹은 것",
@@ -205,6 +213,8 @@ const lens: LensDef = {
   Line: FoodLine,
   Editor: FoodEditor,
   editorOwnsActs: true,
+  quietWhenEmpty: true,
   dayValue: foodDayValue,
+  summary: foodSummary,
 };
 export default lens;

@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useLiveRefresh, type DataType } from "../live-data.ts";
 import type { TabId } from "../nav.ts";
 import { todayApi, type TodayView } from "../today/today-api.ts";
+import { askWords, todaySlots } from "../records/book/book-data.ts";
+import { todayIso } from "../records/book/dates.ts";
+import { recordsApi } from "../records/records-api.ts";
 
 export interface ContentsProject {
   id: string;
@@ -26,16 +29,19 @@ export const EMPTY_SUMMARIES: Summaries = {
   planDue: false,
 };
 
-/** /api/today → 자리별 요약(순수) */
-export function summariesOf(v: TodayView): Summaries {
+/**
+ * /api/today → 자리별 요약(순수). ask 는 기록장 리드 문장과 같은 셈(todaySlots → askWords)으로 낸 「아직 없는 것」 —
+ * 주면 기록 줄은 그것으로 쓴다(기록장 「아침과 일기가 아직이에요.」와 어긋나지 않게). 없으면 /api/today 의 strip.gaps.
+ */
+export function summariesOf(v: TodayView, ask?: string[] | null): Summaries {
   const todos = v.ladder?.todos.length ?? 0;
   const events = (v.events ?? []).filter((e) => !e.ended).length;
   const today = todos || events ? [todos ? `할 일 ${todos}` : "", events ? `일정 ${events}` : ""].filter(Boolean).join(" · ") : "오늘은 비어 있어요";
   const week = v.ladder?.levels.find((l) => l.level === "week");
   const month = v.ladder?.levels.find((l) => l.level === "month");
   const plan = week && week.count ? `이번 주 ${week.reached}/${week.count}` : month && month.count ? `이번 달 ${month.reached}/${month.count}` : "아직 계획이 없어요";
-  const gaps = v.strip?.gaps ?? [];
-  const records = gaps.length ? `아직 ${gaps.slice(0, 2).map((g) => g.label).join(" · ")}${gaps.length > 2 ? ` 외 ${gaps.length - 2}` : ""}` : v.strip ? "오늘 다 적었어요" : "";
+  const gaps = ask ?? (v.strip?.gaps ?? []).map((g) => g.label);
+  const records = gaps.length ? `아직 ${gaps.slice(0, 2).join(" · ")}${gaps.length > 2 ? ` 외 ${gaps.length - 2}` : ""}` : ask || v.strip ? "오늘 다 적었어요" : "";
   const projects = (v.board?.projects ?? []).map((p) => ({ id: p.id, name: p.name, myTurn: p.myTurn, quiet: p.folded }));
   const mine = projects.reduce((n, p) => n + p.myTurn, 0);
   const moving = projects.filter((p) => !p.quiet).length;
@@ -57,6 +63,16 @@ export function orderProjects(ps: ContentsProject[]): ContentsProject[] {
   return [...ps].sort((a, b) => rank(a) - rank(b));
 }
 
+const SLOT_WORD: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
+
+/** 기록장 리드와 같은 「아직 없는 것」 — 오늘 끼니(meal) + core 빈 곳(/api/records/gaps) + 지금 시각 */
+export async function recordAsk(now: number = Date.now()): Promise<string[]> {
+  const date = todayIso(now);
+  const [g, m] = await Promise.all([recordsApi.gaps(date), recordsApi.list("meal", { from: date, to: date, limit: 50 })]);
+  const meals = m.records.map((r) => ({ id: `meal:${r.id}`, lens: "food", date, title: "", raw: { word: SLOT_WORD[String(r.slot ?? "")] ?? "간식" } }));
+  return askWords(todaySlots(meals, g.gaps, new Date(now).getHours()));
+}
+
 const LIVE: readonly DataType[] = ["todos.changed", "plan.changed", "records.changed", "records.line", "command.run"];
 
 /** 들은 것 미리 보기(#/heard/live?demo)가 「듣는 중」인 동안 자리 줄도 듣는 중으로 보이게(가짜 — 서버에는 안 감) */
@@ -70,9 +86,8 @@ export function useSummaries(on: boolean, signal: number): Summaries {
   const [s, setS] = useState<Summaries>(EMPTY_SUMMARIES);
   const load = useCallback(() => {
     if (!on) return;
-    return todayApi
-      .today()
-      .then((v) => setS(summariesOf(v)))
+    return Promise.all([todayApi.today(), recordAsk().catch(() => null)])
+      .then(([v, ask]) => setS(summariesOf(v, ask)))
       .catch(() => {});
   }, [on]);
   useEffect(() => void load(), [load, signal]);
