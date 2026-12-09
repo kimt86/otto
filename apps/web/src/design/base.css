@@ -87,6 +87,24 @@ samp {
 :root[data-sheet="open"] .d-behind {
   transform: scale(0.97);
 }
+/* 어두운 판(Stage) 위에서 연 시트(.d-sheet-layer.d-dark): 뒤 화면이 물러나며 드러나는 문서 바탕도 먹으로 —
+   밝은 테마에서 세션 화면 가장자리가 밝은 종이로 번쩍이지 않게(J4-3) */
+html:has(body > .d-sheet-layer.d-dark),
+body:has(> .d-sheet-layer.d-dark) {
+  background: var(--stage);
+}
+/* 넓은 화면: 판 안에 놓인 시트는 판 자리만 덮는다 — 뒤 화면이 물러나면 판 가장자리에 밝은 종이 띠가 드러나므로 물러나지 않는다 */
+@media (min-width: 700px) {
+  :root[data-sheet="open"]:has(.d-sheet-layer--within) .d-behind {
+    transform: none;
+  }
+}
+/* 폰은 세션 화면(Stage)이 화면 틀(.shell) 전체를 채운다 — 틀의 종이 바탕도 같이 먹으로 */
+@media (max-width: 699px) {
+  body:has(> .d-sheet-layer.d-dark) .shell {
+    background: var(--stage);
+  }
+}
 
 /* 테마가 바뀌는 프레임에만(ui/theme.ts holdThemeFlip): 색 전이를 모두 멈춰 지면·머리·줄이 한 번에 같은 --paper 로 바뀌게 한다.
    .shell 의 저녁판 turn 전이가 테마 변경에 끼어 sticky 머리·줄과 줄무늬가 지던 것(J3-5) */

@@ -22,3 +22,8 @@ export const ses = (sessionId: string, state: CcSession["state"], o: Partial<CcS
   hostConnected: true,
   ...o,
 });
+
+/** 낱말 줄: [이름, 막힘, 오른쪽 낱말] */
+export const choiceLines = (h: string) =>
+  [...h.matchAll(/<button type="button" class="ccs-mline__in"( disabled="")?[^>]*><span class="ccs-mline__label t-body-strong">([^<]+)<\/span>(?:<span class="ccs-mline__hint t-caption">[^<]*<\/span>)?(?:<span class="ccs-mline__aside t-caption">([^<]+)<\/span>)?/g)].map((m) => [m[2], !!m[1], m[3] ?? ""]);
+

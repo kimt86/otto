@@ -5,7 +5,9 @@
 import { useEffect, useState } from "react";
 import { MODE_LABEL, SETTABLE_MODES, type PermissionMode, type SettableMode } from "@otto/shared/cc-mode";
 import { api, AuthError, ConflictError, type CcSession } from "../api.ts";
-import { Button, Callout, Icon, Sheet, SheetItem, toast } from "../ui/index.ts";
+import { toast } from "../ui/index.ts";
+import { Sheet } from "../design/index.ts";
+import { ChoiceBody, MenuLine } from "./session-sheets.tsx";
 
 const MODE_HINT: Record<SettableMode, string> = {
   auto: "안전 분류기가 보고 알아서 진행 — 위험한 것만 막거나 묻는다",
@@ -72,44 +74,26 @@ export function ModeSheet({
     }
   };
   return (
-    <Sheet
-      open={open}
-      onClose={() => !busy && onClose()}
-      size="sm"
-      title="권한 모드"
-      subtitle={`지금 ${mode ? MODE_LABEL[mode] : "모름(화면을 아직 못 읽음)"}, 이 세션만 바꿔요.`}
-      footer={
-        <Button variant="ghost" onClick={onClose} disabled={!!busy}>
-          닫기
-        </Button>
-      }
-    >
-      {block ? (
-        <Callout tone="amber" icon="alert">
-          {block}
-        </Callout>
-      ) : (
-        <Callout icon="info">
-          auto 인데도 물을 때가 있습니다: Claude Code 의 내장 안전 검사(큰 지우기 등 사람만 승인)와, 안전 분류기가 연속 3번·한 세션 20번 막으면 잠시 묻기로 바뀌는 때(그때 승인하면 auto 로 돌아옴). 이럴 땐 모드는 그대로 auto 입니다.
-        </Callout>
-      )}
-      <div className="ccs-model-list" role="group" aria-label="권한 모드">
-        {SETTABLE_MODES.map((m) => (
-          <SheetItem
-            key={m}
-            {...(mode === m ? { icon: "check" as const } : busy === m ? { icon: "refresh" as const } : {})}
-            label={mode === m ? `${MODE_LABEL[m]}, 지금` : busy === m ? `${MODE_LABEL[m]}, 바꾸는 중…` : MODE_LABEL[m]}
-            hint={MODE_HINT[m]}
-            disabled={!!block || !!busy || mode === m}
-            onClick={() => void pick(m)}
-          />
-        ))}
-      </div>
-      {problem && (
-        <p className="ccs-field__hint ccs-field__hint--bad" role="alert">
-          {problem}
-        </p>
-      )}
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이 세션의 권한 모드" title={mode ? MODE_LABEL[mode] : "권한 모드"} halfAt={0.76} dark>
+      <ModeChoices s={s} mode={mode} ocOn={ocOn} busy={busy} problem={problem} onPick={(m) => void pick(m)} />
     </Sheet>
+  );
+}
+
+/** 권한 모드 시트 안(시험이 그대로 그린다): 넷, 지금 모드 줄은 「지금」으로 막힌다 */
+export function ModeChoices({ s, mode, ocOn, busy = null, problem = null, onPick }: { s: CcSession; mode: PermissionMode | null; ocOn: boolean; busy?: SettableMode | null; problem?: string | null; onPick: (m: SettableMode) => void }) {
+  const block = modeBlock(s, ocOn);
+  return (
+    <ChoiceBody
+      label="권한 모드"
+      note={mode ? "이 세션만 바꿔요." : "지금 모드는 화면을 아직 못 읽어 몰라요. 이 세션만 바꿔요."}
+      block={block}
+      problem={problem}
+      more="auto 인데도 물을 때가 있어요. Claude Code 의 내장 안전 검사(큰 지우기 등은 사람만 승인)와, 안전 분류기가 연속 3번·한 세션 20번 막으면 잠시 묻기로 바뀌는 때예요(그때 승인하면 auto 로 돌아와요). 이럴 땐 모드는 그대로 auto 예요."
+    >
+      {SETTABLE_MODES.map((m) => (
+        <MenuLine key={m} label={MODE_LABEL[m]} hint={MODE_HINT[m]} current={mode === m} aside={busy === m ? "바꾸는 중" : undefined} disabled={!!block || !!busy || mode === m} onClick={() => onPick(m)} />
+      ))}
+    </ChoiceBody>
   );
 }
