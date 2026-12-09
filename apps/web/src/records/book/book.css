@@ -54,15 +54,29 @@
   margin: 0;
   flex: none;
 }
-/* 표제 자리(대표 자리·달·해 표제): 렌즈 줄 바로 아래 — 렌즈 줄은 어느 렌즈·줌에서도 같은 높이 */
+/* 표제 자리(대표 자리·달·해 표제): 렌즈 줄 바로 아래 — 렌즈 줄은 어느 렌즈·줌에서도 같은 높이.
+   세로 리듬(J2-6): 렌즈 줄 아랫선 → 대표 자리 첫 글 줄의 틈은 여기 padding-top 한 곳(--s-5)에서만 정한다.
+   렌즈가 주는 대표 자리(첫 자식)의 위 여백·안쪽 여백은 모두 0 — 렌즈를 바꿔도 눈썹 글이 같은 높이에 선다. */
 .book-top {
-  padding-top: var(--s-4);
+  padding-top: var(--s-5);
   margin-bottom: var(--s-5);
 }
-.book-top > .book-title,
-.book-top > .book-lenshead,
-.book-top > .book-lensempty {
+.book-top > :first-child {
   margin-top: 0;
+  padding-top: 0;
+}
+/* 「전부」의 표제는 display 글꼴이라 글자 상자 위 빈 몫이 눈썹 글(label)보다 크다 — 그만큼 올려 첫 글 줄을 맞춘다 */
+.book-top > .book-title > .book-title__big:first-child {
+  margin-top: -4px;
+}
+/* 대표 자리 머리 줄(눈썹 글 + 오른쪽 낱말 전환·요약): 줄 높이는 눈썹 글 한 줄(label 14)로 고정 —
+   오른쪽 낱말의 누름 칸(44)과 caption 은 가운데 맞춤으로 위아래에 같은 만큼 넘쳐 나간다 */
+.book-top .lens-head__top {
+  min-height: 0;
+  height: 0.875rem;
+}
+.book-top .lens-head__top + .lens-head__figure {
+  margin-top: 14px;
 }
 /* 지난 날을 골라 들어옴: 대표 자리를 한 줄로 — 그날 날 머리가 바로 아래 */
 .book-top--past {
@@ -77,18 +91,11 @@
 .book-title--past .book-title__eyebrow {
   margin: 0;
 }
-/* 줄이 없는 렌즈의 대표 자리 */
-.book-lensempty {
-  margin-top: var(--s-5);
-}
 .book-title__meta {
   color: var(--ink-3);
 }
 
 /* 대표 자리(기본) */
-.book-lenshead {
-  margin-top: var(--s-3);
-}
 .book-lenshead--wait {
   min-height: 228px;
 }
@@ -177,6 +184,37 @@
   padding: var(--s-4) 0 var(--s-2);
   background: var(--paper);
   border-bottom: 1px solid var(--rule-strong);
+}
+/* 붙은 날 머리 아래 종이 자락(J2-6): 흐름을 내릴 때 줄 괘선이 먹 괘선 바로 밑을 지나며 괘선 두 줄로 겹쳐 보이지 않게
+   먹 괘선 아래 14px 은 종이로 덮고 16px 까지 걷힌다. 붙지 않았을 때는 첫 줄의 위 안쪽 여백(16) 안이라 보이지 않는다.
+   붙은 것을 CSS 가 알 수 있는 브라우저(scroll-state)에서는 붙었을 때만 자락을 34px(종이 22 + 걷힘 12)로 늘려 밑을 지나는 글도 부드럽게 걷는다 */
+.book-day__head::after,
+.book-day__date::before {
+  content: "";
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.book-day__head::after {
+  height: var(--s-4);
+  background: linear-gradient(var(--paper) 14px, transparent);
+}
+.book-day__date::before {
+  display: none;
+}
+@supports (container-type: scroll-state) {
+  .book-day__head {
+    container-type: scroll-state;
+  }
+  @container scroll-state(stuck: top) {
+    .book-day__date::before {
+      display: block;
+      height: 34px;
+      background: linear-gradient(var(--paper) 22px, transparent);
+    }
+  }
 }
 .book-day__date {
   display: inline-flex;
