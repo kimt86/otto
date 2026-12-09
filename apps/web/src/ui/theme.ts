@@ -64,7 +64,38 @@ export function setTextSize(size: TextSize): void {
   applyTextSize(size, document);
 }
 
+// ── 테마가 바뀌는 그 순간에는 색 전이를 멈춘다(J3-5) ──
+// 까닭: .shell 은 저녁판 turn 때문에 background-color 를 --m-turn(700ms)으로 옮긴다. 테마(시스템·손으로)가 바뀌면 토큰은 한 번에
+// 바뀌는데 .shell 바탕만 700ms 동안 옛 색에 남아, --paper 를 직접 칠한 sticky 머리·줄(.book-lenses·.book-day__head·.d-swipe__top)과
+// 줄무늬가 졌다. 테마가 바뀌는 프레임에만 <html data-theme-flip> 을 달아 base.css 가 모든 transition 을 끄고, 두 프레임 뒤 뗀다.
+// 저녁판 turn(.shell.d-dark 토글)은 테마 변경이 아니므로 그대로 움직인다.
+export const THEME_FLIP_ATTR = "data-theme-flip";
+
+/** 이번 테마 변경을 전이 없이 한 번에 칠한다. 다음다음 프레임에 표지를 뗀다 */
+export function holdThemeFlip(doc: Document = document): void {
+  const root = doc.documentElement;
+  root.setAttribute(THEME_FLIP_ATTR, "");
+  const win = doc.defaultView;
+  if (!win || typeof win.requestAnimationFrame !== "function") {
+    root.removeAttribute(THEME_FLIP_ATTR);
+    return;
+  }
+  // 표지가 달린 채로 새 색을 계산해 두게 한다(이 계산에서 transition 이 시작되지 않는다)
+  void win.getComputedStyle(root).backgroundColor;
+  win.requestAnimationFrame(() => win.requestAnimationFrame(() => root.removeAttribute(THEME_FLIP_ATTR)));
+}
+
+/** 앱이 열린 채 시스템 밝은·어두운이 바뀔 때도 같은 처리를 한다. 떼는 함수를 돌려준다 */
+export function watchSystemTheme(win: Window = window): () => void {
+  if (typeof win.matchMedia !== "function") return () => {};
+  const mq = win.matchMedia("(prefers-color-scheme: dark)");
+  const onChange = () => holdThemeFlip(win.document);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
 export function setTheme(choice: ThemeChoice): void {
+  holdThemeFlip(document);
   try {
     if (choice === "system") localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, choice);

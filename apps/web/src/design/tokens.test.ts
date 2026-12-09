@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { THEME_COLOR } from "../ui/theme.ts";
+import { holdThemeFlip, THEME_COLOR, THEME_FLIP_ATTR, watchSystemTheme } from "../ui/theme.ts";
 import { MOTION } from "./spring.ts";
 
 const SRC = join(import.meta.dirname, "..");
@@ -106,6 +106,69 @@ describe("테마(밝은·어두운·시스템)", () => {
   it("색 테마 여러 벌은 없다", () => {
     expect(tokens).not.toContain("data-color-theme");
     expect(readFileSync(join(SRC, "ui", "theme.ts"), "utf8")).not.toMatch(/colorTheme|COLOR_THEME/);
+  });
+});
+
+// J3-5: 앱이 열린 채 테마가 바뀔 때 지면 바탕과 sticky 머리·줄이 같은 --paper 로 한 번에 바뀐다.
+// 옛 .shell 의 background-color 700ms 전이가 테마 변경에 끼어 바탕만 옛 색에 남아 줄무늬가 졌다.
+describe("테마가 바뀌는 순간(얼룩 없음)", () => {
+  const block = (css: string, sel: string) => blockAfter(css, sel);
+  it(".shell 은 바탕색을 옮기지 않는다(§2.4 transform·opacity 만)", () => {
+    const shell = readFileSync(join(SRC, "shell", "shell.css"), "utf8");
+    expect(block(shell, "\n.shell {")).not.toMatch(/transition[^;]*(background|all)/);
+  });
+  it("--paper 를 칠하는 곳에 background 전이를 두지 않는다(design·shell·records)", () => {
+    for (const f of [join("shell", "shell.css"), join("records", "book", "book.css"), join("design", "base.css"), join("design", "parts.css")]) {
+      const css = readFileSync(join(SRC, f), "utf8");
+      for (const m of css.matchAll(/\{([^{}]*)\}/g)) {
+        const body = m[1]!;
+        if (/background(-color)?:\s*var\(--paper\)/.test(body)) expect(body, f).not.toMatch(/transition:[^;]*background/);
+      }
+    }
+  });
+  it("base.css: <html data-theme-flip> 동안 모든 transition 을 끈다", () => {
+    const base = readFileSync(join(import.meta.dirname, "base.css"), "utf8");
+    expect(THEME_FLIP_ATTR).toBe("data-theme-flip");
+    expect(base).toMatch(/:root\[data-theme-flip\] \*,[^{]*\{\s*transition: none !important;/);
+  });
+  it("holdThemeFlip: 표지를 달고 두 프레임 뒤 뗀다. 창이 없으면 바로 뗀다", () => {
+    const attrs = new Set<string>();
+    const frames: (() => void)[] = [];
+    const win = { requestAnimationFrame: (f: () => void) => frames.push(f), getComputedStyle: () => ({ backgroundColor: "" }) };
+    const doc = {
+      documentElement: { setAttribute: (k: string) => attrs.add(k), removeAttribute: (k: string) => attrs.delete(k) },
+      defaultView: win,
+    } as unknown as Document;
+    holdThemeFlip(doc);
+    expect(attrs.has(THEME_FLIP_ATTR)).toBe(true);
+    frames.shift()!();
+    expect(attrs.has(THEME_FLIP_ATTR)).toBe(true);
+    frames.shift()!();
+    expect(attrs.has(THEME_FLIP_ATTR)).toBe(false);
+    holdThemeFlip({ ...doc, defaultView: null } as unknown as Document);
+    expect(attrs.has(THEME_FLIP_ATTR)).toBe(false);
+  });
+  it("watchSystemTheme: 시스템 밝은·어두운이 바뀌면 holdThemeFlip, 떼면 듣지 않는다", () => {
+    const attrs = new Set<string>();
+    let listener: (() => void) | null = null;
+    const mq = { addEventListener: (_: string, f: () => void) => (listener = f), removeEventListener: () => (listener = null) };
+    const win = {
+      matchMedia: (q: string) => (expect(q).toBe("(prefers-color-scheme: dark)"), mq),
+      requestAnimationFrame: () => 0,
+      getComputedStyle: () => ({ backgroundColor: "" }),
+    } as unknown as Window;
+    (win as unknown as { document: unknown }).document = {
+      documentElement: { setAttribute: (k: string) => attrs.add(k), removeAttribute: (k: string) => attrs.delete(k) },
+      defaultView: win,
+    };
+    const off = watchSystemTheme(win);
+    listener!();
+    expect(attrs.has(THEME_FLIP_ATTR)).toBe(true);
+    off();
+    expect(listener).toBeNull();
+  });
+  it("main.tsx 가 시스템 테마 변경을 듣는다", () => {
+    expect(readFileSync(join(SRC, "main.tsx"), "utf8")).toMatch(/watchSystemTheme\(\);/);
   });
 });
 

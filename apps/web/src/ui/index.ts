@@ -7,5 +7,5 @@ export { Banner, Callout, Empty, Skeleton } from "./notice.tsx";
 export { toast, dismissToast, toasts, ToastHost, ToastList, ToastStore, type ToastOptions, type ToastTone, type ToastItem } from "./toast.tsx";
 export { Tabs, nextTab, type TabItem } from "./marks.tsx";
 export { Sheet, SheetItem } from "./sheet.tsx";
-export { readTheme, setTheme, applyTheme, themeColors, THEME_CHOICES, THEME_KEY, THEME_COLOR, type ThemeChoice } from "./theme.ts";
+export { readTheme, setTheme, applyTheme, themeColors, holdThemeFlip, watchSystemTheme, THEME_FLIP_ATTR, THEME_CHOICES, THEME_KEY, THEME_COLOR, type ThemeChoice } from "./theme.ts";
 export { Crash, crashText, isChunkError, reloadForNewVersion } from "./crash.tsx";
