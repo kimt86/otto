@@ -12,9 +12,11 @@ const crashed = (error: Error, where = "nanalog/vault") => {
 };
 
 describe("오류 카드", () => {
-  it("그리다 죽으면 「다시 불러오기 · 홈으로」 카드와 오류 글(따옴표 안은 지움)", () => {
+  it("그리다 죽으면 워드마크 + 한 문장 + 「다시 불러오기」(주 단추) · 「홈으로」(낱말)와 오류 글(따옴표 안은 지움)", () => {
     const html = renderToStaticMarkup(crashed(new SyntaxError(`Unexpected token 'p', "pw-secret-1" is not valid JSON`)).render());
-    expect(html).toContain("화면을 그리다 문제가 생겼어요");
+    expect(html).toContain("이 화면을 그리다 멈췄어요.");
+    expect(html).toContain("d-wordmark");
+    expect(html.match(/class="d-button/g)).toHaveLength(1);
     expect(html).toContain("다시 불러오기");
     expect(html).toContain("홈으로");
     expect(html).toContain("SyntaxError: Unexpected token …, … is not valid JSON");

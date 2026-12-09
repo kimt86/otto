@@ -92,7 +92,7 @@ describe("세션·설정", () => {
     expect(s.canonical).toBeNull();
     expect(tabOf(s.route)).toBe("settings");
     expect(screenOf(s.route)).toBe("settings/app");
-    expect(isDeep(s.route)).toBe(true);
+    expect(isDeep(s.route)).toBe(false); // 나와 OTTO 는 한 장 — 옛 묶음 주소는 그 줄을 펼칠 뿐(D2-9)
     expect(parseHash("#/settings/nope").canonical).toBe("#/settings");
     expect(parseHash("#/settings?section=push").canonical).toBe("#/settings/push");
     expect(isDeep(parseHash("#/settings").route)).toBe(false);

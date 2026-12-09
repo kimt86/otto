@@ -37,6 +37,33 @@ export function applyTheme(choice: ThemeChoice, doc: Document = document): void 
   }
 }
 
+// ── 글자 크기(보통/크게) — docs/design.md §2.2: html font-size 16/18, 글자 단계는 rem ──
+export type TextSize = "normal" | "large";
+export const TEXT_SIZE_KEY = "otto.textSize";
+
+export function readTextSize(): TextSize {
+  try {
+    return localStorage.getItem(TEXT_SIZE_KEY) === "large" ? "large" : "normal";
+  } catch {
+    return "normal";
+  }
+}
+
+export function applyTextSize(size: TextSize, doc: Document = document): void {
+  if (size === "large") doc.documentElement.setAttribute("data-text-size", "large");
+  else doc.documentElement.removeAttribute("data-text-size");
+}
+
+export function setTextSize(size: TextSize): void {
+  try {
+    if (size === "normal") localStorage.removeItem(TEXT_SIZE_KEY);
+    else localStorage.setItem(TEXT_SIZE_KEY, size);
+  } catch {
+    // 이번 실행 동안만
+  }
+  applyTextSize(size, document);
+}
+
 export function setTheme(choice: ThemeChoice): void {
   try {
     if (choice === "system") localStorage.removeItem(THEME_KEY);

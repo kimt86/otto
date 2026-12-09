@@ -196,6 +196,57 @@
   margin-top: var(--s-3);
   padding-left: 22px;
 }
+.today-lead__close {
+  margin-top: var(--s-4);
+  padding-left: 22px;
+}
+
+/* 하루 접기(§6-4): 접힌 장 = 날 머리 + 요약 한 줄, 위아래 괘선만 */
+.today-fold {
+  margin-top: var(--s-6);
+  padding: var(--s-5) 0;
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
+  animation: d-rise var(--m-rise-d) var(--m-rise-e) both;
+}
+.today-fold__head {
+  color: var(--ink-3);
+}
+.today-fold__line {
+  margin-top: var(--s-2);
+  color: var(--ink);
+}
+.today-fold__acts {
+  margin-top: var(--s-4);
+}
+.today-fold__flying {
+  position: fixed;
+  z-index: 80;
+  padding: var(--s-4) var(--s-5);
+  background: var(--paper-raised);
+  border-top: 1px solid var(--rule-strong);
+  box-shadow: var(--lift-desk);
+  pointer-events: none;
+  transform-origin: center;
+}
+.today-fold__flying .t-body {
+  margin-top: var(--s-1);
+}
+/* 장이 들어간 「기록」 낱말에 인주 점이 톡 */
+.today-fold__landed {
+  position: relative;
+}
+.today-fold__landed::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: -8px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  animation: d-fade var(--m-settle-d) var(--m-settle-e) both;
+}
 
 /* 계획이 없을 때: 리드 한 문장 + 주 단추 */
 .today-lead--empty {
@@ -1015,7 +1066,8 @@ button.today-add:hover {
 }
 .today__col--day > .today-lead { order: 1; }
 .today__col--side > .today-ladder { order: 2; }
-.today__col--day > .today-day { order: 3; }
+.today__col--day > .today-day,
+.today__col--day > .today-fold { order: 3; }
 .today__col--day > .today-cands { order: 4; }
 .today__col--side > .today-ws,
 .today__col--side > .today-ws__error { order: 5; margin-top: var(--s-5); }

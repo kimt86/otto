@@ -1912,3 +1912,30 @@ docs/design.md §5.2·§6-3 을 구현하면서 문서가 정하지 않은 것�
 - **세션 이름 규칙**: 시킨 글에 세션 이름(워크스페이스 앞머리 뗀 것, 두 글자 이상, 영문은 낱말 경계)이 하나만 들면 모델 없이 그 세션으로 확신(5초 셈). 규칙이 웹·앱 일로 확신하면 Aside 가 이긴다.
 - **5초 셈 고리**: 줄의 OTTO 점 하나에만. 알림 줄은 「… 세션으로 보냅니다 · 취소」 문장만(「지금」 단추 뺌).
 - **업데이트 알림 줄**: 오른쪽에 상태 점 칸(44px)만큼 비워 「업데이트」와 겹치지 않게.
+
+
+### D2-9 나와 OTTO · 남은 화면 · 마지막 정리 — 정한 기본값과 남은 일(2026-12-09)
+#### 정한 기본값(사용자에게 묻지 않고 정함)
+
+- **소식(news) 묶음은 설정에서 뺐다.** 옛 `#/settings/news` 는 「리듬 → 아침 브리핑」 줄을 펼쳐 연다. 브리핑에 넣을 소식 고르기는 그 줄 안에 두지 않았다(가설: 거의 안 바꾸는 값). `news-feed.tsx`·`news-waiting.tsx` 는 이제 화면에서 쓰는 곳이 없다(시험 trust-card·news-feed 만 씀) — 지울지 다시 붙일지는 다음 단위.
+- **옛 설정 주소는 그 줄을 펼친 채 연다**(`#/settings/connect` → Google 캘린더, `account` → Claude 계정, `usage` → 사용량, `memory` → 기억, `otto` → 허락 받기, `push` → 푸시, `app` → 버전, `log` → OTTO 가 한 일). `?fact=<id>` 는 기억 줄의 그 사실을 펼친다. 설정은 깊이 1 이 아니다(뒤로 줄 없음).
+- **테마는 낱말 셋(시스템 따름 · 밝은 · 어두운)만**, 색 견본 그림은 두지 않았다. 글자 크기는 보통·크게 두 단(`otto.textSize`, `:root[data-text-size="large"]` = 18px). 기기마다 저장.
+- **시각 조작**: 큰 숫자(serif) 시·분 두 칸, 위아래로 끌기(28px 한 칸)·위아래 흐린 이웃 숫자 누르기·↑↓ 키. 분은 5분 칸(어긋난 값은 먼저 칸에 맞춤). 저장은 마지막 손댄 뒤 0.8초에 한 번.
+- **토스트 자리**: 폰은 데스크 위, 넓은 화면은 목차 단(232px)을 뺀 본문 가운데 아래 32px. 실패 토스트는 인주 「확인 필요」 눈썹 글.
+- **로그인 끝남**은 배너가 아니라 화면을 덮는 문(워드마크 + 「로그인이 끝났어요.」 + 「다시 로그인」 하나).
+- **Google 클라이언트 보안 비밀번호** 칸은 `type="password"`(design/field.tsx 에 password 를 더함).
+- **하루 접기(§6-4)**: 저녁판 리드 끝 「오늘 닫기」(인주 낱말) → 하루 줄이 가운데로 접히고(turn 700ms) 날 머리 + 요약 한 줄 장이 지금 보이는 「기록」 낱말(폰 자리 줄·넓은 화면 목차 단)로 줄어들며 들어가고 인주 점이 톡. 닫은 날은 이 기기 `otto.dayClosed` 에 적고, 오늘 화면은 접힌 장(「기록에서 보기 · 다시 펼치기」)으로 보인다. 요약 줄은 리드와 겹치지 않게 숫자만(「일정 6 · 끝낸 일 0 · 내일로 13.」). 움직임 줄이기면 바로 접힌 장.
+
+#### 남은 일
+
+- **「기록을 열면 그 장이 흐름 맨 위」**: 기록 흐름(D2-3)이 아직 master 에 없다. 합친 뒤 records 흐름 맨 위에 `otto.dayClosed` 날의 장을 놓는다.
+- **legacy-vars.css 는 지우지 못했다.** D2-2·D2-3·D2-5·D2-7 이 아직 안 합쳐졌다. 합친 뒤(2026-12-09, master = D2-1·D2-4·D2-6·D2-8 + 이 단위) 옛 변수 참조 **2,389곳 · 31개 파일**(design/legacy-vars.css 자신은 뺌; 셈 = legacy-vars.css 에 정의된 106개 변수의 `var(--x)` 출현):
+  design/legacy/legacy.css 1298, records/records-space.css 226, g2-live.css 148, tasks.css 125, records/custom/custom.css 72, records/videos/videos.css 67, workshop-list.css 65, chat-parts.css 54, plan/plan.css 53, heard-home.css 39, talks-day.css 37, records/calendar/calendar.css 35, heard/heard-now.css 30, records/diary/diary.css 27, phone-mic.css 24, records/travel/travel.css 19, records/vault/vault.css 17, candidates/candidates.css 11, records/reading/reading.css 10, records/photos/photos.css 9, records/apps.ts 5, dictate.css 4, records/space.test.tsx 3, records/screens.test.tsx 2, records/calendar/calendar-data.ts 2, plan/review.css 2, shell/shell.css 1, records/space.tsx 1, records/memo/memo-model.ts 1, records/calendar/calendar.test.tsx 1, records/calendar/calendar-model.ts 1.
+  me/·ui/gate·ui/notice·ui/toast·ui/crash 는 0.
+- **tokens.css 밖 hex 색**(css·ts·tsx, 시험 뺌): records/records-space.css 87, design/legacy-vars.css 2, design/legacy/legacy.css 2, cc-screen/cc-screen.css 1(주석 글), ui/theme.ts 1(주소창 meta 색 — tokens.css 와 같은 값인지 tokens.test 가 본다; vitest 에서 css `?raw` 가 빈 글이라 토큰에서 읽게 바꾸지 못함), shell-view.tsx 1(xterm 기본값 — CSS 변수를 못 받음).
+- **font-weight 700 이상**: g2-live.css 10, plan/plan.css 7, workshop-list.css 4, records/records-space.css 4, heard-home.css 3, tasks.css 2, records/calendar/calendar.css 1, records/vault/vault.css 1. 모두 아직 안 합친 단위의 화면.
+- **자홍 값**: design/legacy/legacy.css 93, design/legacy-vars.css 4(이름 `--plum` 등). 옛 다리를 지울 때 함께 사라진다.
+- **insights-view.tsx** 는 들은 것 화면(talks-view·talks-day·talk-refs)이 쓰므로 들은 것 단위(D2-7)에 남겼다.
+- `fold.tsx`(g2-device 가 씀), `mo-parts`(tasks-view·news-waiting 이 씀)는 그 화면 단위가 정리한다.
+- 전체 `pnpm test` 를 돌릴 때 core `modules/drafts.test.ts`·`modules/photos.test.ts`(실제 리스너) 가 한 번 실패했고 따로 돌리면 15/15 통과했다 — 부하 때 흔들리는 시험(가설).
+- 합칠 때: 세션 화면 불러오는 자리 시험은 D2-6 쪽(`ccs-log__loading` aria-busy)을 따랐고, 미리 보기 씨앗의 「나와 OTTO」 기억 단락은 가짜 relay(22) 뒤 23번으로 붙였다.

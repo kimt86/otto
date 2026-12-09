@@ -67,26 +67,30 @@ describe("버튼", () => {
   });
 });
 
-describe("배너·callout·빈 상태·skeleton", () => {
-  it("배너: 빨강은 alert, 나머지는 status. 버튼 자리", () => {
+describe("알림 줄·빈 상태·불러오는 자리(「오늘호」 꼴 — 상자·아이콘 없음)", () => {
+  it("배너: 빨강은 alert, 나머지는 status. 황·빨강은 인주 「확인 필요」 눈썹 글 + caption 한 줄, 행동 자리", () => {
     expect(html(<Banner tone="red">오류</Banner>)).toContain('role="alert"');
     const h = html(<Banner tone="amber" action={<button>승인함 열기</button>}>승인 대기 2건</Banner>);
-    expect(h).toContain('class="ui-banner tone-amber" role="status"');
-    expect(h).toContain('ui-banner__action"><button>승인함 열기</button>');
+    expect(h).toContain('class="note" role="status"');
+    expect(h).toContain('<span class="note__flag">확인 필요</span>승인 대기 2건');
+    expect(h).toContain('note__action"><button>승인함 열기</button>');
+    expect(html(<Banner tone="accent">안내</Banner>)).not.toContain("확인 필요");
+    expect(h).not.toMatch(/<svg|tone-/);
   });
 
-  it("callout·빈 상태", () => {
-    expect(html(<Callout tone="amber">주의</Callout>)).toContain('class="ui-callout tone-amber"');
+  it("callout·빈 상태(명조 한 문장 + 글 + 행동)", () => {
+    expect(html(<Callout tone="amber">주의</Callout>)).toContain("확인 필요");
     const e = html(<Empty icon="sessions" title="세션이 없습니다" actions={<button>새 세션</button>}>새 세션을 띄워 보세요.</Empty>);
-    expect(e).toContain('ui-empty__title">세션이 없습니다<');
-    expect(e).toContain('ui-empty__text">새 세션을 띄워 보세요.<');
-    expect(e).toContain('ui-empty__actions"><button>새 세션</button>');
+    expect(e).toContain('t-lead quiet-empty__title">세션이 없습니다<');
+    expect(e).toContain('quiet-empty__text">새 세션을 띄워 보세요.<');
+    expect(e).toContain('quiet-empty__actions"><button>새 세션</button>');
+    expect(e).not.toContain("<svg");
   });
 
-  it("skeleton: 높이는 React style(CSSOM), 여러 줄이면 마지막 줄이 짧다, 화면 읽기에 '불러오는 중'", () => {
-    expect(html(<Skeleton height={168} />)).toBe('<span class="ui-skeleton" role="status" aria-label="불러오는 중" style="height:168px"></span>');
+  it("불러오는 자리: 글자 없이 괘선, 높이는 React style(CSSOM), 여러 줄이면 마지막 줄이 짧다, 화면 읽기에 '불러오는 중'", () => {
+    expect(html(<Skeleton height={168} />)).toBe('<span class="quiet-wait__line" role="status" aria-label="불러오는 중" style="height:168px"></span>');
     const l = html(<Skeleton lines={3} height={14} />);
-    expect(l.match(/class="ui-skeleton"/g)).toHaveLength(3);
+    expect(l.match(/class="quiet-wait__line"/g)).toHaveLength(3);
     expect(l).toContain("width:62%");
   });
 });
@@ -137,7 +141,7 @@ describe("토스트", () => {
     expect(s.snapshot().filter((t) => t.key === "cc:A").map((t) => t.title)).toEqual(["세션 A 오류"]);
   });
 
-  it("마크업: tone 아이콘·본문·동작 버튼·닫기, 누를 수 있는 글", () => {
+  it("마크업: 영수증 한 줄(OTTO 점·제목 · 본문 — 동작 낱말·닫기), 실패는 「확인 필요」, 누를 수 있는 글", () => {
     const h = renderToStaticMarkup(
       <ToastList
         onDismiss={() => {}}
@@ -147,12 +151,14 @@ describe("토스트", () => {
         ]}
       />,
     );
-    expect(h).toContain('class="ui-toasts" aria-live="polite"');
-    expect(h).toContain('ui-toast__body">세션에 지시를 보냈습니다<');
-    expect(h).toMatch(/ui-toast__action"><span class="ui-btn__in"><span class="ui-btn__label">취소</);
+    expect(h).toContain('class="toasts" aria-live="polite"');
+    expect(h).toContain('toast__body">세션에 지시를 보냈습니다<');
+    expect(h).toMatch(/toast__action"><span class="d-word__text">취소</);
     expect(h).toContain('aria-label="닫기"');
-    expect(h).toContain('class="ui-toast tone-error" role="alert"');
-    expect(h).toContain("ui-toast__text--click");
+    expect(h).toContain('class="toast toast--error" role="alert"');
+    expect(h).toContain('toast__flag">확인 필요<');
+    expect(h).toContain("toast__text--click");
+    expect(h).toContain('data-state="done"');
   });
 
   it("동작 버튼·닫기는 닫고 실행", () => {

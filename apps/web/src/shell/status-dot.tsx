@@ -1,9 +1,9 @@
 // 상태 점과 「나와 OTTO」 시트 — docs/design.md §4.1·§5.7.
 // 상태 점(8px): 이어짐 ink-3 · 끊김 인주 빈 고리 · 다시 붙는 중 숨쉼. 폰은 오른쪽 위, 넓은 화면은 목차 단 맨 아래.
-// 누르면 「나와 OTTO」 시트: 찾기 · 지난 대화 · 연결 · 사용량 · 계정 · 설정(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
-// 설정 묶음 화면(리듬·연결·모양…)은 #/settings 가 그린다(설정 단위). 이 시트는 들어가는 길이다.
+// 누르면 「나와 OTTO」 시트: 찾기 · 지난 대화 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
+// 설정 전부(OTTO 가 아는 나·리듬·연결·모양·계정·고급)는 #/settings 의 「나와 OTTO」 한 장(me/me.tsx). 이 시트는 들어가는 길이다.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { AccountNotice, AccountRows, useAccounts } from "../account-menu.tsx";
+import { AccountList, AccountNotice, useAccounts } from "../me/account-list.tsx";
 import { SWITCH_NOTE } from "../accounts.ts";
 import { connState, subscribeConn, type ConnState } from "../events.ts";
 import { SETTINGS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
@@ -33,7 +33,7 @@ export function StatusDot({ alert = false, onClick }: { alert?: boolean; onClick
 }
 
 /** 사용량 한 줄 값: 「5시간 46% · 7일 71%」 */
-export const usageValue = (m: RingModel): string => m.windows.map((w) => `${w.label} ${w.text}`).join(" · ");
+export const usageValue = (m: RingModel): string => (m.windows.every((w) => w.percent === null) ? "아직 못 읽었어요" : m.windows.map((w) => `${w.label} ${w.text}`).join(" · "));
 
 type Open = "usage" | "account" | null;
 
@@ -91,17 +91,25 @@ export function MeRows({
           </button>
         </li>
         <li>
-          <div className="shell-me__row" role="group" aria-label={`연결 ${CONN_WORD[conn]}`}>
-            <span className="shell-me__name t-body">연결</span>
-            <span className={`shell-me__value${conn === "open" ? " shell-me__value--ink" : conn === "reconnecting" ? " shell-me__value--seal" : ""}`}>{CONN_WORD[conn]}</span>
-          </div>
+          <button type="button" className="shell-me__row" onClick={onSettings}>
+            <span className="shell-me__name t-body">설정</span>
+            <span className="shell-me__value">기억 · 리듬 · 연결 · 모양</span>
+          </button>
         </li>
-        {googleReconnect && (
-          <li>
-            <button type="button" className="shell-me__row" onClick={onSettings}>
-              <span className="shell-me__name t-body">Google 캘린더</span>
-              <span className="shell-me__value shell-me__value--seal">다시 연결하기</span>
-            </button>
+        {accountValue !== null && (
+          <li className={open === "account" ? "shell-me__open" : undefined}>
+            {accounts !== null ? (
+              <button type="button" className="shell-me__row" aria-expanded={open === "account"} onClick={() => onToggle(open === "account" ? null : "account")}>
+                <span className="shell-me__name t-body">Claude 계정</span>
+                <span className="shell-me__value">{accountValue}</span>
+              </button>
+            ) : (
+              <div className="shell-me__row" role="group" aria-label={`Claude 계정 ${accountValue}`}>
+                <span className="shell-me__name t-body">Claude 계정</span>
+                <span className="shell-me__value">{accountValue}</span>
+              </div>
+            )}
+            {open === "account" && accounts !== null && <div className="shell-me__detail">{accounts}</div>}
           </li>
         )}
         <li className={open === "usage" ? "shell-me__open" : undefined}>
@@ -131,21 +139,20 @@ export function MeRows({
             </div>
           )}
         </li>
-        {accounts !== null && (
-          <li className={open === "account" ? "shell-me__open" : undefined}>
-            <button type="button" className="shell-me__row" aria-expanded={open === "account"} onClick={() => onToggle(open === "account" ? null : "account")}>
-              <span className="shell-me__name t-body">Claude 계정</span>
-              <span className="shell-me__value">{accountValue ?? ""}</span>
+        <li>
+          <div className="shell-me__row" role="group" aria-label={`연결 ${CONN_WORD[conn]}`}>
+            <span className="shell-me__name t-body">연결</span>
+            <span className={`shell-me__value${conn === "open" ? " shell-me__value--ink" : conn === "reconnecting" ? " shell-me__value--seal" : ""}`}>{CONN_WORD[conn]}</span>
+          </div>
+        </li>
+        {googleReconnect && (
+          <li>
+            <button type="button" className="shell-me__row" onClick={onSettings}>
+              <span className="shell-me__name t-body">Google 캘린더</span>
+              <span className="shell-me__value shell-me__value--seal">다시 연결하기</span>
             </button>
-            {open === "account" && <div className="shell-me__detail">{accounts}</div>}
           </li>
         )}
-        <li>
-          <button type="button" className="shell-me__row" onClick={onSettings}>
-            <span className="shell-me__name t-body">설정</span>
-            <span className="shell-me__value">리듬 · 연결 · 모양 · 기억</span>
-          </button>
-        </li>
       </ul>
     </div>
   );
@@ -192,7 +199,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
   const accounts = many ? (
     <div>
       <AccountNotice state={state} />
-      <AccountRows state={state} switchTo={switchTo} compact />
+      <AccountList state={state} switchTo={switchTo} compact />
       <p className="t-caption">{SWITCH_NOTE}.</p>
     </div>
   ) : null;

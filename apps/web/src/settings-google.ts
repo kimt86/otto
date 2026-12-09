@@ -1,11 +1,13 @@
-// 설정 → 연결 → Google 카드(리디자인 S2c, 설계서 §5.8 을 OTTO에 맞게)의 계산(순수 함수). 화면은 settings.tsx.
+// 나와 OTTO → 연결 → Google 캘린더 줄의 계산(순수 함수). 화면은 me/links.tsx(GooglePanel).
 //   - 단계 배지: 준비 안 됨 · 기다리는 중 · 연결됨 · 끊김/연결 실패 · 연결 안 됨
 //   - 권한을 사람 말로(받은 범위, 연결 전이면 OTTO가 받을 범위)
 //   - "OTTO가 할 수 없는 것": OTTO 정책 API(GET /api/settings 의 actions)에 없는 Google 일
 //   - 동의를 기다리는 동안 4초마다 상태를 받고 10분이면 그만 — 끝났는지 판단
 import type { GoogleStatus, Settings } from "./api.ts";
-import type { IconName } from "./ui/icon.tsx";
-import type { Tone } from "./design/legacy/legacy-ui.tsx";
+/** 단계 이름의 결(화면은 낱말 색으로만 쓴다 — 색 점 없음) */
+type Tone = "gray" | "blue" | "green" | "red";
+/** 권한 글의 갈래 이름(옛 아이콘 이름 — 화면에는 그리지 않는다) */
+type IconName = string;
 
 export type GooglePhase = "unconfigured" | "waiting" | "connected" | "broken" | "disconnected";
 

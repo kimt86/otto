@@ -201,7 +201,7 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
     expect(html).toContain("최근 끝난 세션 1개");
     expect(html).toContain(">여러 세션에 보내기</button>");
     const loading = list({ data: { loaded: false, sessions: [], hosts: [] } });
-    expect(loading).toContain("ui-skeleton");
+    expect(loading).toContain("quiet-wait__line");
     expect(loading).not.toContain("연결된 호스트가 없습니다");
     expect(list({ data: { sessions: [], hosts: [] } })).toContain("연결된 호스트가 없습니다");
   });

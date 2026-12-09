@@ -48,9 +48,10 @@ import {
   type TabMemory,
 } from "./nav.ts";
 import { actionList, convItems, paletteIdOf, projectItems, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
-import { SettingsView } from "./settings.tsx";
+import { MeView } from "./me/me.tsx";
 import { useEdgeBack } from "./swipe.ts";
 import { Crash } from "./ui/crash.tsx";
+import { Gate } from "./ui/gate.tsx";
 import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
 import { ContentsColumn } from "./shell/contents-column.tsx";
@@ -112,7 +113,7 @@ export function TabScreen({
   else if (route.view === "tab" && route.tab === "plan") body = <PlanSpace path={route.path} onError={onError} />;
   else if (route.view === "tab" && route.tab === "heard") body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
   else if (route.view === "tab" && route.tab === "records") body = <RecordsBook path={route.path} now={now} onError={onError} />;
-  else if (route.view === "settings") body = <SettingsView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
+  else if (route.view === "settings") body = <MeView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
   return (
     <section className={`tabscreen tabscreen--${ctx.tab}`} data-tab={ctx.tab} data-screen={ctx.screen} aria-label={label}>
       {body}
@@ -633,12 +634,9 @@ export function App() {
     <TabScreen route={route} now={now} onBack={back} onError={handleError} newBuild={!!newer} refreshKey={usageKey} />
   );
 
-  const notice = needLogin ? (
-    // 새로 고침은 서비스 워커가 저장된 화면을 띄워 로그인 화면으로 안 간다 → 서비스 워커가 안 가로채는 /api/login 으로
-    <NoticeLine text="로그인이 끝났어요." action="다시 로그인" onAction={() => location.assign("/api/login")} />
-  ) : newer ? (
+  const notice = needLogin ? null : newer ? (
     <NoticeLine
-      text={updateStuck() ? "새 버전이 있어요. 안 바뀌면 나와 OTTO → 앱 → 「완전히 새로 받기」." : "새 버전이 있어요."}
+      text={updateStuck() ? "새 버전이 있어요. 안 바뀌면 나와 OTTO → 버전 → 「완전히 새로 받기」." : "새 버전이 있어요."}
       action="업데이트"
       busy={updating}
       onAction={() => {
@@ -707,6 +705,11 @@ export function App() {
       </Frame>
       {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" /> : undefined)}
       <ToastHost />
+      {needLogin && (
+        // 로그인 화면(docs/design.md §5.7): 워드마크 + 한 문장 + 행동 하나. 새로 고침은 서비스 워커가 저장된 화면을 띄워 로그인으로 안 가므로
+        // 서비스 워커가 안 가로채는 /api/login 으로 간다
+        <Gate sentence="로그인이 끝났어요." sub="다시 들어오면 하던 곳에서 이어서 볼 수 있어요." action="다시 로그인" onAction={() => location.assign("/api/login")} cover />
+      )}
       <MeSheet
         open={me}
         onClose={() => setMe(false)}
