@@ -1,9 +1,11 @@
 // 떠 있는 터미널 창 — 화면 위에 떠서 세션·대화를 보면서 같이 쓴다. 창 안은 shell-view.tsx 의 어두운 판 그대로.
 // 폰: 화면 전체. 넓은 화면: 오른쪽 아래 창(「크게」면 본문 단 전체).
 // 내려 두면 오른쪽 가장자리에 낱말 「터미널」 손잡이만 남고(셸 연결은 유지), 누르면 다시 올라온다. 닫으면 창만 닫히고 셸은 맥에 남는다.
+// 손잡이 점은 셸 상태를 따른다: 이어짐이면 숨 쉬는 인주 점, 끊김이면 빈 인주 고리(머리 줄 상태 낱말과 같은 꼴), 끝남이면 ink-3 점.
 import { lazy, Suspense, useState } from "react";
 import { WordLink } from "./design/index.ts";
 import "./shell-view.css";
+import type { ShellStatus } from "./shell-view.tsx";
 
 // 터미널(xterm)은 무거워서 열 때만 내려받는다
 const ShellView = lazy(() => import("./shell-view.tsx").then((m) => ({ default: m.ShellView })));
@@ -32,6 +34,18 @@ export function DockControls({ large, onLarge, onClose }: { large: boolean; onLa
   );
 }
 
+const TAB_STATE: Record<ShellStatus, string> = { connecting: "잇는 중", open: "이어짐", closed: "끊김", exited: "끝남" };
+
+/** 내려 둔 손잡이의 점 — 이어짐일 때만 숨 쉰다 */
+export function ShellTabDot({ status }: { status: ShellStatus }) {
+  return (
+    <>
+      <span className={`shdock__tabdot shdock__tabdot--${status}`} aria-hidden="true" />
+      <span className="d-sr">{TAB_STATE[status]}</span>
+    </>
+  );
+}
+
 export function ShellDock({
   dock,
   minimized,
@@ -50,6 +64,7 @@ export function ShellDock({
   onError: (e: unknown) => void;
 }) {
   const [large, setLarge] = useState(false);
+  const [status, setStatus] = useState<ShellStatus>("connecting");
   return (
     <>
       <div className={`d-dark shdock${large ? " shdock--large" : ""}${minimized ? " shdock--min" : ""}`} role="dialog" aria-label="터미널" aria-hidden={minimized}>
@@ -63,6 +78,8 @@ export function ShellDock({
             onShellId={onShellId}
             onMinimize={onMinimize}
             backLabel="내려 두기"
+            place="dock"
+            onStatus={setStatus}
             controls={<DockControls large={large} onLarge={setLarge} onClose={onClose} />}
             onError={onError}
           />
@@ -70,7 +87,7 @@ export function ShellDock({
       </div>
       {minimized && (
         <button type="button" className="d-dark shdock__tab" onClick={onRestore} aria-label="터미널 다시 올리기">
-          <span className="shdock__tabdot" aria-hidden="true" />
+          <ShellTabDot status={status} />
           <span>터미널</span>
         </button>
       )}

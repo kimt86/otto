@@ -1,6 +1,8 @@
 // 터미널 — docs/design.md §5.4 「세션 화면」의 터미널 보기. 늘 어두운 판(Stage) 한 장.
 // 판 위에 머리 한 줄(← 프로젝트 / 세션 / 터미널 · 상태 낱말)이 늘 있어서, 끊겨도 끝나도 돌아가는 길이 보인다.
-// 그 아래 도구 한 줄(맥 이름 · 「작게 · 크게 · 끝내기」), 가운데 xterm, 폰이면 맨 아래 명령 줄과 열쇠 줄(term-keys.tsx).
+// 그 아래 도구 한 줄(맥 이름 · 「글자 − · ＋」 · 「셸 끝내기」 · 창 낱말), 가운데 xterm, 폰이면 맨 아래 명령 줄과 열쇠 줄(term-keys.tsx).
+// 세션 옆 판에 들어간 좁은 화면(터치 또는 폭 600px 이하)에서는 머리와 도구를 한 줄로 합친다(「← 터미널 · 상태」 + 「글자 − · ＋」).
+// 이어지지 않은 동안(잇는 중·끊김·끝남)에는 「셸 끝내기」·명령 줄·열쇠 줄을 내놓지 않는다 — 누를 수 없는 것은 보이지 않는다.
 //
 // 쓰는 곳: 세션 옆 판 「터미널」(cc-screen/terminal-tab.tsx)과 떠 있는 터미널 창(shell-dock.tsx).
 // 동작: 맥에서 relay 가 띄운 zsh 에 직접 친다. 창을 내려 두는 동안(hidden)에도 연결은 유지한다.
@@ -14,7 +16,7 @@ import "./shell-view.css";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { api, AuthError, ConflictError } from "./api.ts";
-import { Icon, OttoDot, WordLinks, type WordLinkProps } from "./design/index.ts";
+import { Icon, OttoDot, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
 import { useSessionOf } from "./sessions.tsx";
 import { TermKeys } from "./term-keys.tsx";
 import { isSwipeDown } from "./swipe.ts";
@@ -114,10 +116,12 @@ export function ShellHead({
   backLabel: string;
   onBack: () => void;
 }) {
+  const down = backLabel === "내려 두기";
   return (
     <header className="shv__head">
       <button type="button" className="shv__back" onClick={onBack} aria-label={`${backLabel} — ${[project, session].filter(Boolean).join(" / ") || "터미널"}`}>
-        <Icon name="back" size={20} />
+        {/* 떠 있는 창의 ← 는 「뒤로」가 아니라 「내려 두기」 — 같은 화살표를 아래로 돌려 뜻과 맞춘다(아이콘 열넷 밖은 만들지 않는다) */}
+        <Icon name="back" size={20} className={down ? "shv__backicon shv__backicon--down" : "shv__backicon"} />
         <span className="shv__crumbs">
           {project && <span className="shv__project">{project}</span>}
           {project && session && (
@@ -141,19 +145,43 @@ export function ShellHead({
   );
 }
 
-/** 도구 줄: 왼쪽 맥 이름, 오른쪽 낱말(작게 · 크게 · 끝내기) + 창 낱말(controls) */
-export function ShellTools({ host, live, onZoom, onKill, controls }: { host: string; live: boolean; onZoom: (d: number) => void; onKill: () => void; controls?: ReactNode }) {
-  const words: WordLinkProps[] = [
-    { label: "작게", ariaLabel: "글자 작게", onClick: () => onZoom(-1) },
-    { label: "크게", ariaLabel: "글자 크게", onClick: () => onZoom(1) },
+/**
+ * 도구 줄: 왼쪽 맥 이름, 오른쪽 낱말 묶음들.
+ * 「글자 − · ＋」(글자 크기 한 묶음) │ 「셸 끝내기」(이어졌을 때만) │ 창 낱말(controls). 묶음 사이는 가운뎃점이 아니라 틈과 세로 괘선.
+ */
+export function ShellTools({
+  host,
+  status,
+  onZoom,
+  onKill,
+  controls,
+}: {
+  host: string;
+  status: ShellStatus;
+  onZoom: (d: number) => void;
+  onKill: () => void;
+  controls?: ReactNode;
+}) {
+  const zoom: WordLinkProps[] = [
+    { label: "−", ariaLabel: "글자 작게", onClick: () => onZoom(-1) },
+    { label: "＋", ariaLabel: "글자 크게", onClick: () => onZoom(1) },
   ];
-  if (live) words.push({ label: "끝내기", ariaLabel: "이 셸 끝내기", onClick: onKill });
   return (
     <div className="shv__tools">
       <span className="t-caption shv__host">{host}</span>
       <div className="shv__words">
-        <WordLinks items={words} className="shv__wordlist" />
-        {controls && <span className="shv__controls">{controls}</span>}
+        <div className="shv__group shv__zoom">
+          <span className="t-caption shv__zoomlabel" aria-hidden="true">
+            글자
+          </span>
+          <WordLinks items={zoom} className="shv__wordlist" />
+        </div>
+        {status === "open" && (
+          <div className="shv__group">
+            <WordLink label="셸 끝내기" ariaLabel="이 셸 끝내기" onClick={onKill} />
+          </div>
+        )}
+        {controls && <div className="shv__group shv__controls">{controls}</div>}
       </div>
     </div>
   );
@@ -207,7 +235,9 @@ export function ShellView({
   onMinimize,
   controls,
   onError,
+  onStatus,
   backLabel = "대화로",
+  place = "side",
 }: {
   host: string;
   shellId: string;
@@ -219,9 +249,13 @@ export function ShellView({
   onShellId: (id: string) => void;
   /** 머리 줄 ← 와 「대화로」: 세션 보기로 돌아가기(떠 있는 창이면 내려 두기) */
   onMinimize: () => void;
-  /** 도구 줄 오른쪽 끝에 붙는 창 낱말(크게·닫기 등) */
-  controls?: ReactNode;
+  /** 도구 줄 오른쪽 끝에 붙는 창 낱말(창 크게·닫기 · 창으로). 함수면 상태를 받아 그린다(이어졌을 때만 보이는 낱말) */
+  controls?: ReactNode | ((status: ShellStatus) => ReactNode);
   onError: (e: unknown) => void;
+  /** 상태가 바뀔 때(떠 있는 창의 손잡이 점이 따라간다) */
+  onStatus?: (s: ShellStatus) => void;
+  /** 세션 옆 판(side)인지 떠 있는 창(dock)인지. 좁은 세션 옆 판은 머리·도구를 한 줄로 합친다 */
+  place?: "side" | "dock";
   /** 돌아가는 곳의 이름. 세션 옆 판은 「대화로」, 떠 있는 창은 「내려 두기」 */
   backLabel?: string;
 }) {
@@ -233,6 +267,17 @@ export function ShellView({
   const [ctrl, setCtrl] = useState(false);
   const [gen, setGen] = useState(0);
   const [visible, setVisible] = useState(() => typeof document === "undefined" || !document.hidden);
+  const [narrow, setNarrow] = useState(() => hasWindow() && window.matchMedia("(max-width: 600px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 600px)");
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const merged = place === "side" && (touch || narrow);
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
+  useEffect(() => onStatusRef.current?.(status), [status]);
 
   const session = useSessionOf(host, fromSession);
   const project = session ? workspaceName(session) || null : null;
@@ -254,6 +299,13 @@ export function ShellView({
   const onShellIdRef = useRef(onShellId);
   onShellIdRef.current = onShellId;
 
+  /** 끊기거나 끝나면 쌓인 입력을 버린다 — 다시 이었을 때 한꺼번에 셸로 들어가 뜻하지 않은 명령이 돌지 않게 */
+  const drop = useCallback(() => {
+    ready.current = false;
+    queue.current = "";
+    setLine("");
+  }, []);
+
   const flush = useCallback(async () => {
     if (sending.current || !queue.current || !ready.current) return;
     sending.current = true;
@@ -263,7 +315,7 @@ export function ShellView({
       await api.shellInput(host, shellId.current, data);
     } catch (e) {
       if (e instanceof ConflictError) {
-        ready.current = false;
+        drop();
         setReason("셸이 닫혔습니다");
         setStatus("closed");
       } else onError(e);
@@ -271,7 +323,7 @@ export function ShellView({
       sending.current = false;
       if (queue.current && ready.current) void flush();
     }
-  }, [host, onError]);
+  }, [host, onError, drop]);
 
   const send = useCallback(
     (data: string) => {
@@ -382,7 +434,7 @@ export function ShellView({
       t.write(r.data);
     });
     const finish = (kind: "exit" | "closed") => (e: Event) => {
-      ready.current = false;
+      drop();
       setReason((JSON.parse((e as MessageEvent).data) as { reason: string }).reason);
       setStatus(kind === "exit" ? "exited" : "closed");
       es.close();
@@ -392,6 +444,7 @@ export function ShellView({
     es.onerror = () => {
       ready.current = false;
       if (es.readyState === EventSource.CLOSED) {
+        drop();
         setStatus("closed");
         setReason((r) => r ?? "연결이 끊겼습니다");
         api.status().catch((err: unknown) => err instanceof AuthError && onError(err));
@@ -401,7 +454,7 @@ export function ShellView({
       ready.current = false;
       es.close();
     };
-  }, [host, visible, gen, flush, onError, fromSession]);
+  }, [host, visible, gen, flush, onError, fromSession, drop]);
 
   // 창을 다시 올리면 자판을 바로 받게(PC). 폰은 명령 줄을 누를 때 자판이 뜬다.
   useEffect(() => {
@@ -451,7 +504,9 @@ export function ShellView({
     });
 
   const kill = () => {
-    ready.current = false;
+    // 아직 진짜 ID 를 못 받았거나 이어지지 않았으면 core 에 묻지 않는다(「요청이 거절됨 (400)」 토스트가 뜨던 탓)
+    if (shellId.current === "new" || !ready.current) return;
+    drop();
     api.shellKill(host, shellId.current).catch(onError);
   };
   const retry = () => setGen((g) => g + 1);
@@ -463,7 +518,7 @@ export function ShellView({
 
   return (
     <section
-      className={`d-dark d-stage shv${touch ? " shv--touch" : ""}`}
+      className={`d-dark d-stage shv shv--${place}${touch ? " shv--touch" : ""}${merged ? " shv--merged" : ""}`}
       aria-label="터미널"
       // 폰: 머리 줄을 아래로 밀면 돌아가기(머리의 ← 와 같은 일)
       onTouchStart={(e) => {
@@ -478,14 +533,14 @@ export function ShellView({
       }}
     >
       <ShellHead project={project} session={sessionName} status={status} backLabel={backLabel} onBack={onMinimize} />
-      <ShellTools host={host} live={status !== "exited"} onZoom={zoom} onKill={kill} controls={controls} />
+      <ShellTools host={host} status={status} onZoom={zoom} onKill={kill} controls={typeof controls === "function" ? controls(status) : controls} />
 
       <div className="shv__screen" onClick={focusInput}>
         <div className="shv__fill" ref={box} />
         <ShellNotice status={status} reason={reason} host={host} backLabel={backLabel} onRetry={retry} onFresh={fresh} onBack={onMinimize} />
       </div>
 
-      {touch && (
+      {touch && status === "open" && (
         <div className="shv__foot">
           <label className="shv__line">
             <span className="shv__prompt" aria-hidden="true">

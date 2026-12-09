@@ -1,11 +1,12 @@
 // J2-1: 터미널 화면(shell-view · term-keys · shell-dock)을 새 디자인으로 — 늘 돌아가는 길, 끊김은 명조 한 문장 + 낱말 링크.
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ShellHead, ShellNotice, ShellTools, shellNotice, STATUS_WORD } from "./shell-view.tsx";
 import { TermKeys } from "./term-keys.tsx";
-import { DockControls } from "./shell-dock.tsx";
+import { DockControls, ShellTabDot } from "./shell-dock.tsx";
 
 const noop = () => {};
 const css = readFileSync(path.join(import.meta.dirname, "shell-view.css"), "utf8");
@@ -76,16 +77,27 @@ describe("끊긴 판 — 명조 한 문장 + 낱말 링크", () => {
 });
 
 describe("도구 줄과 창 낱말", () => {
-  it("「작게 · 크게 · 끝내기」 낱말, 아이콘·네모 단추 없음", () => {
-    const h = renderToStaticMarkup(<ShellTools host="demo-studio" live onZoom={noop} onKill={noop} />);
-    expect(h).toContain(">작게<");
-    expect(h).toContain(">크게<");
-    expect(h).toContain(">끝내기<");
+  const tools = (status: "connecting" | "open" | "closed" | "exited", controls?: ReactNode) =>
+    renderToStaticMarkup(<ShellTools host="demo-studio" status={status} onZoom={noop} onKill={noop} controls={controls} />);
+
+  it("글자 크기는 「글자 − · ＋」 한 묶음, 이어지면 「셸 끝내기」 — 아이콘·네모 단추 없음", () => {
+    const h = tools("open");
+    expect(h).toContain(">글자<");
+    expect(h).toContain('aria-label="글자 작게"');
+    expect(h).toContain('aria-label="글자 크게"');
+    expect(h).toContain(">셸 끝내기<");
     expect(h).not.toContain("<svg");
-    expect(h).not.toContain("가+");
+    expect(h).not.toContain("btn");
+    // 묶음 사이는 가운뎃점이 아니라 괘선(shv__group) — 글자 묶음 안의 점 하나만
+    expect(h.match(/d-words__sep/g)).toHaveLength(1);
   });
-  it("끝난 셸에는 「끝내기」가 없다", () => {
-    expect(renderToStaticMarkup(<ShellTools host="h" live={false} onZoom={noop} onKill={noop} />)).not.toContain("끝내기");
+  it("끊김·잇는 중·끝남에는 끝내기 낱말이 없다(누르면 「요청이 거절됨 (400)」 이 뜨던 막다른 길)", () => {
+    for (const st of ["connecting", "closed", "exited"] as const) expect(tools(st)).not.toContain("끝내기");
+  });
+  it("창 낱말은 따로 묶인다 — 줄 끝에 가운뎃점이 홀로 남지 않는다", () => {
+    const h = tools("open", <DockControls large={false} onLarge={noop} onClose={noop} />);
+    expect(h).toMatch(/class="shv__group shv__controls"/);
+    expect(h).not.toMatch(/·<\/span><\/span><\/div><\/div>$/);
   });
   it("떠 있는 창: 「창 크게 · 닫기」 낱말", () => {
     const h = renderToStaticMarkup(<DockControls large={false} onLarge={noop} onClose={noop} />);
@@ -93,6 +105,25 @@ describe("도구 줄과 창 낱말", () => {
     expect(h).toContain(">닫기<");
     expect(h).not.toContain("<svg");
     expect(renderToStaticMarkup(<DockControls large onLarge={noop} onClose={noop} />)).toContain(">창 작게<");
+  });
+  it("내려 둔 손잡이 점: 이어짐만 숨 쉬고, 끊김은 빈 고리", () => {
+    expect(renderToStaticMarkup(<ShellTabDot status="open" />)).toContain("shdock__tabdot--open");
+    expect(renderToStaticMarkup(<ShellTabDot status="closed" />)).toContain(">끊김<");
+    expect(css).toMatch(/\.shdock__tabdot--open \{[^}]*d-breathe/);
+    expect(css).not.toMatch(/\.shdock__tabdot \{[^}]*d-breathe/);
+    expect(css).toMatch(/\.shdock__tabdot--closed \{[^}]*box-shadow: inset 0 0 0 1\.5px var\(--seal\)/);
+  });
+});
+
+describe("머리 줄 화살표와 좁은 세션 옆 판", () => {
+  it("떠 있는 창(내려 두기)의 ← 는 아래로 돈다", () => {
+    expect(renderToStaticMarkup(<ShellHead project={null} session={null} status="open" backLabel="내려 두기" onBack={noop} />)).toContain("shv__backicon--down");
+    expect(renderToStaticMarkup(<ShellHead project={null} session={null} status="open" backLabel="대화로" onBack={noop} />)).not.toContain("--down");
+  });
+  it("좁은 세션 옆 판은 머리·도구를 한 줄로 합치고 프로젝트/세션 이름·맥 이름을 감춘다", () => {
+    expect(css).toMatch(/\.shv--merged > \.shv__head \{[^}]*grid-area: 1 \/ 1;/);
+    expect(css).toMatch(/\.shv--merged > \.shv__tools \{[^}]*grid-area: 1 \/ 2;/);
+    expect(css).toMatch(/\.shv--merged \.shv__project,\s*\.shv--merged \.shv__session,\s*\.shv--merged \.shv__sep,\s*\.shv--merged \.shv__host \{\s*display: none;/);
   });
 });
 

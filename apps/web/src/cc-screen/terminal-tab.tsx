@@ -2,8 +2,7 @@
 // 처음엔 「터미널 열기」를 눌러야 연다(셸을 맥에 띄우는 일이라). 연 셸은 세션마다 기억해 탭을 오가도 이어 붙는다(셸은 맥에 남음).
 // 「창으로 띄우기」는 같은 셸을 떠 있는 터미널 창(shell-dock.tsx)으로 연다 — 떠 있는 창도 그대로 쓸 수 있다.
 import { lazy, Suspense, useState } from "react";
-import { Button } from "../ui/index.ts";
-import { Button as DButton, Chapter } from "../design/index.ts";
+import { Button as DButton, Chapter, WordLink } from "../design/index.ts";
 
 const ShellView = lazy(() => import("../shell-view.tsx").then((m) => ({ default: m.ShellView })));
 
@@ -51,7 +50,7 @@ export function TerminalTab({
     );
   return (
     <div className="ccs-term">
-      <Suspense fallback={<div className="conversation term" />}>
+      <Suspense fallback={<div className="d-dark d-stage shv" />}>
         <ShellView
           host={host}
           shellId={shellId}
@@ -62,17 +61,18 @@ export function TerminalTab({
             setShellId(id);
           }}
           onMinimize={onBackToChat}
-          controls={
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="external"
-              title="떠 있는 창으로 띄우기"
-              onClick={() => {
-                onPopOut(shellId);
-                onBackToChat();
-              }}
-            />
+          // 「창으로」는 이어졌을 때만(끊긴 셸을 창으로 옮겨도 할 수 있는 일이 없다)
+          controls={(status) =>
+            status === "open" ? (
+              <WordLink
+                label="창으로"
+                ariaLabel="떠 있는 창으로 띄우기"
+                onClick={() => {
+                  onPopOut(shellId);
+                  onBackToChat();
+                }}
+              />
+            ) : null
           }
           onError={onError}
         />

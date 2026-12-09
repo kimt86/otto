@@ -15,6 +15,18 @@
   min-width: 0;
   overflow: hidden;
 }
+.shv__head {
+  grid-row: 1;
+}
+.shv__tools {
+  grid-row: 2;
+}
+.shv__screen {
+  grid-row: 3;
+}
+.shv__foot {
+  grid-row: 4;
+}
 
 /* ── 머리 줄: ← 프로젝트 / 세션 / 터미널 · 상태 낱말 ── */
 .shv__head {
@@ -50,6 +62,13 @@
 .shv__back:hover > svg {
   color: var(--seal);
   transform: translateX(-2px);
+}
+/* 떠 있는 창: ← 는 「내려 두기」 — 같은 화살표를 아래로 */
+.shv__back > .shv__backicon--down {
+  transform: rotate(-90deg);
+}
+.shv__back:hover > .shv__backicon--down {
+  transform: rotate(-90deg) translateX(-2px);
 }
 .shv__back:focus-visible {
   outline: 2px solid var(--seal);
@@ -120,7 +139,7 @@
   box-shadow: inset 0 0 0 1.5px var(--seal);
 }
 
-/* ── 도구 줄: 맥 이름 · 「작게 · 크게 · 끝내기」 + 창 낱말 ── */
+/* ── 도구 줄: 맥 이름 · 「글자 − · ＋」 │ 「셸 끝내기」 │ 창 낱말 ── */
 .shv__tools {
   display: flex;
   align-items: center;
@@ -140,21 +159,64 @@
   flex: none;
   display: flex;
   align-items: center;
-  column-gap: var(--s-2);
 }
 .shv__words .d-word {
   color: var(--ink-2);
   font-size: 0.8125rem;
 }
-.shv__controls {
+/* 묶음 사이는 가운뎃점이 아니라 틈 + 세로 괘선(같은 무게 낱말이 한 줄로 늘어서지 않게) */
+.shv__group {
   display: inline-flex;
   align-items: center;
   column-gap: var(--s-2);
 }
-.shv__controls::before {
-  content: "·";
+.shv__group + .shv__group {
+  margin-left: var(--s-3);
+}
+.shv__group + .shv__group::before {
+  content: "";
+  align-self: center;
+  width: 1px;
+  height: 1em;
+  margin-right: var(--s-1);
+  background: var(--rule);
+}
+.shv__zoomlabel {
   color: var(--ink-3);
+}
+.shv__zoom .d-word {
+  min-width: calc(var(--hit) * 0.6);
+  justify-content: center;
   font-size: 0.9375rem;
+}
+
+/* 세션 옆 판의 좁은 화면: 머리와 도구를 한 줄로 — 왼쪽 「← 터미널 · 상태」, 오른쪽 낱말. 프로젝트/세션 이름은 바로 위 세션 머리에 있어 감춘다 */
+.shv--merged {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.shv--merged > .shv__head {
+  grid-area: 1 / 1;
+  padding-right: var(--s-4);
+}
+.shv--merged > .shv__tools {
+  grid-area: 1 / 2;
+  padding: 0 var(--s-4) 0 0;
+}
+.shv--merged > .shv__screen {
+  grid-area: 2 / 1 / 3 / -1;
+}
+.shv--merged > .shv__foot {
+  grid-area: 3 / 1 / 4 / -1;
+}
+.shv--merged .shv__project,
+.shv--merged .shv__session,
+.shv--merged .shv__sep,
+.shv--merged .shv__host {
+  display: none;
+}
+.shv--merged .shv__group + .shv__group {
+  margin-left: var(--s-2);
 }
 
 /* ── 화면: xterm 과 그 위 안내 ───────────────────────── */
@@ -358,7 +420,7 @@
   }
 }
 
-/* 내려 둔 창의 손잡이: 오른쪽 가장자리에 낱말 「터미널」 + 숨 쉬는 인주 점(셸이 맥에서 살아 있음) */
+/* 내려 둔 창의 손잡이: 오른쪽 가장자리에 낱말 「터미널」 + 상태 점(이어짐이면 숨 쉬는 인주, 끊김이면 빈 인주 고리, 끝남이면 ink-3) */
 .shdock__tab {
   position: fixed;
   right: 0;
@@ -387,14 +449,21 @@
   width: 6px;
   height: 6px;
   border-radius: var(--r-round);
+  background: var(--ink-3);
+}
+.shdock__tabdot--open {
   background: var(--seal);
   animation: d-breathe var(--m-breathe) infinite;
+}
+.shdock__tabdot--closed {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--seal);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .shv__notice,
   .shv__state--connecting::before,
-  .shdock__tabdot {
+  .shdock__tabdot--open {
     animation: none;
   }
   .shv__notice {
@@ -409,5 +478,9 @@
   }
   .shv__back:hover > svg {
     transform: none;
+  }
+  .shv__back > .shv__backicon--down,
+  .shv__back:hover > .shv__backicon--down {
+    transform: rotate(-90deg);
   }
 }
