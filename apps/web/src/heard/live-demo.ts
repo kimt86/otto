@@ -1,9 +1,11 @@
 // 듣는 중 미리 보기(가짜 자막) — 안경·마이크 없이 「듣는 중」 판이 어떻게 보이는지 본다.
 //   #/heard/live?demo   지어낸 대화가 4초마다 한 문장씩 흐른다(요점·명령 결과·회의록 권함 포함).
 //   #/heard?demo=ended  오늘 가장 최근 대화를 「방금 끝난 대화」로 보인다(프로젝트 권함·후보).
+//   뒤 작업이 꺼진 core(미리 보기·시험 — /api/status background:false)에서는 들은 것 「듣기」 단추가 곧장 #/heard/live?demo 로 간다.
 //   흐름: 듣는 중 → 접기(#/heard?demo, 단추 「듣는 중」·자리 줄 숨쉼) → 다시 펴기 → 그만 듣기(자막이 접히며 #/heard?demo=ended).
 // 화면 상태는 heardReduce 가 접는 것과 같은 액션만 쓴다 — 서버에는 아무것도 쓰지 않는다.
 // 자료는 모두 지어낸 것(사람·곳 이름 포함).
+import type { Candidate } from "../candidates/candidates-api.ts";
 import type { LiveCaption, LiveDevice, LiveSnapshot, LiveState } from "../g2-live.ts";
 import type { CommandRunView } from "./commands.tsx";
 import type { HeardAction } from "./heard-home-model.ts";
@@ -130,6 +132,44 @@ export function demoStep(step: number, now: number, shown = 6): HeardAction[] {
 export function demoStop(now: number): HeardAction[] {
   return [{ t: "snapshot", s: { at: iso(now), devices: [] } }];
 }
+
+/** 「방금 대화」 미리 보기: 방금 흐른 지어낸 회의를 끝난 한 장으로(제목·요점·후보). 서버에는 없는 대화라 번호는 음수 */
+export const DEMO_TALK_ID = -DEMO_GROUP;
+
+export interface DemoTalk {
+  id: number;
+  startedAt: string;
+  endedAt: string;
+  title: string;
+  summary: string;
+  summaryState: "ready";
+}
+
+export function demoTalk(now: number): DemoTalk {
+  return {
+    id: DEMO_TALK_ID,
+    startedAt: iso(now - 23 * 60_000),
+    endedAt: iso(now),
+    title: "들은 것 화면 시안 맞추기",
+    summary: "자막을 크게 두고 나머지는 아래로 내리기로 했어요. 금요일까지 시안을 하나 더 만들고, 목요일 세 시에 짧게 맞춰 봐요.",
+    summaryState: "ready",
+  };
+}
+
+/** 지어낸 회의에서 나온 후보 셋(번호는 음수 — 서버에 보내지 않는다) */
+export function demoCandidates(now: number): Candidate[] {
+  const day = (d: number) => new Date(now + 9 * 3600_000 + d * 86_400_000).toISOString().slice(0, 10);
+  const base = { talkRef: `talk:${DEMO_TALK_ID}`, talk: null, projectId: null, projectName: null, status: "pending" as const, todoId: null, recordLineId: null, createdAt: iso(now), decidedAt: null };
+  return [
+    { ...base, id: -1, kind: "todo", text: "들은 것 시안 하나 더 만들기", dueDate: day(2), dueTime: null },
+    { ...base, id: -2, kind: "promise", text: "목요일 세 시에 시안 맞춰 보기", dueDate: day(1), dueTime: "15:00" },
+    { ...base, id: -3, kind: "todo", text: "숫자 요약 칸 같이 보기", dueDate: null, dueTime: null },
+  ];
+}
+
+/** 미리 보기 core 인가: 뒤 작업이 꺼져 있으면(OTTO_BACKGROUND=off — 미리 보기·시험 모드) 듣기 단추가 지어낸 대화로 간다.
+ *  운영 core 는 뒤 작업이 늘 켜져 있다. 옛 core(값 없음)는 운영으로 본다 */
+export const isPreviewCore = (s: { background?: unknown } | null | undefined): boolean => s?.background === false;
 
 /** 주소에 ?demo 가 있나(미리 보기 전용) */
 export function demoMode(hash: string): "live" | "ended" | null {

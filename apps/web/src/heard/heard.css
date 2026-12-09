@@ -301,6 +301,8 @@
   margin-top: var(--s-6);
   padding-top: var(--s-3);
   border-top: 2px solid var(--seal);
+  /* 그만 듣기 뒤 이 장으로 굴러 올 때 인주 괘선 위에 숨 쉴 자리 */
+  scroll-margin-top: var(--s-6);
   animation: d-rise var(--m-rise) both;
 }
 .heard-justnow__head {

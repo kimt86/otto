@@ -406,8 +406,49 @@ function MorningLead({ s, time, act }: { s: TodayStrip; time: string | null; act
   );
 }
 
+const NATIVE = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"];
+/** 「가지」 앞 수: 1~99 는 고유어(한·두·…·열두·스무·서른…), 그 위는 숫자 */
+export function nativeCount(n: number): string {
+  if (n < 1 || n > 99 || !Number.isInteger(n)) return String(n);
+  const TENS = ["", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"];
+  const t = Math.floor(n / 10);
+  const o = n % 10;
+  if (t === 2 && o === 0) return "스무";
+  return `${TENS[t]}${NATIVE[o]}`;
+}
+
+/** 저녁판 리드 — 규칙으로 쓴 셈 나열(「끝낸 일 2개 — …」) 대신 화면이 편지처럼 세 문장 안으로 쓴다.
+ *  0 은 말하지 않는다: 닿은 일이 없으면 「목표에 닿은 일은 없었고」, 남은 일이 없으면 그 문장을 뺀다. 후보·빈 기록은 아래 줄이 따로 말한다. */
+export function eveningLetter(o: { reached: number; notReached: number; left: number }): string[] {
+  const done = o.reached + o.notReached;
+  const n = (k: number) => (k >= 1 && k <= 99 ? `${nativeCount(k)} 가지` : `${k}가지`);
+  const out: string[] = [];
+  if (done === 0) out.push(o.left > 0 ? "오늘은 끝낸 일 없이 하루를 닫아요." : "오늘은 정해 둔 일 없이 조용히 지나갔어요.");
+  else if (o.reached === done) out.push(`오늘은 ${n(done)}를 끝냈고, 모두 목표에 닿았어요.`);
+  else out.push(`오늘은 ${n(done)}를 끝냈어요.`);
+  const leftWords = o.left > 0 ? `${n(o.left)}가 내일로 넘어가요.` : "";
+  if (done > 0 && o.reached === 0) out.push(leftWords ? `목표에 닿은 일은 없었고, ${leftWords}` : "목표에 닿은 일은 없었어요.");
+  else {
+    if (done > 0 && o.reached < done) out.push(`그중 ${n(o.reached)}가 목표에 닿았어요.`);
+    if (leftWords) out.push(done === 0 ? `${n(o.left)}는 내일 다시 펼쳐요.` : leftWords);
+  }
+  if (done > 0 && o.left === 0) out.push("남은 일 없이 깨끗하게 닫혀요.");
+  return out.slice(0, 3);
+}
+
+/** 저녁판 리드 문장: 모델이 쓴 글이면 그 글, 규칙 글(셈 나열)이면 화면이 쓴 편지 */
+export function eveningLines(s: TodayStrip, view: TodayView): string[] {
+  if (s.by === "model") {
+    const lines = leadSentences(s.body);
+    if (lines.length) return lines;
+  }
+  const m = /남은 할 일 (\d+)개/.exec(s.body);
+  const left = m ? Number(m[1]) : (view.ladder?.todos.length ?? 0);
+  return eveningLetter({ reached: s.reached.length, notReached: s.notReached.length, left });
+}
+
 function EveningLead({ s, view, time, act, onClose }: { s: TodayStrip; view: TodayView; time: string | null; act: TodayActions; onClose?: (() => void) | undefined }) {
-  const lines = leadSentences(s.body);
+  const lines = eveningLines(s, view);
   const reviews = reviewLinks(s, view.ladder?.levels ?? []);
   const ids = s.candidates.items.map((c) => c.id);
   return (

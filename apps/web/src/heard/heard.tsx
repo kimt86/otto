@@ -4,7 +4,7 @@
 //   대화 지면 #/heard/talks/<번호>(talk-page.tsx) · 지난 대화 #/heard/talks(/day/<날짜>) · 듣기 설정 시트(listen-settings.tsx — #/heard/device 등 예전 주소는 시트를 그 갈래에 연다).
 // 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(HeardRestBody)은 상태가 없어 시험이 그대로 그린다.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { api, type GlanceTalk, type TalkDay, type TalkDayData, type Today } from "../api.ts";
+import { api, call, type GlanceTalk, type TalkDay, type TalkDayData, type Today } from "../api.ts";
 import { candidatesApi, type Candidate } from "../candidates/candidates-api.ts";
 import { Chapter, Lead, Page, WordLink, WordLinks } from "../design/index.ts";
 import { G2_LIVE_HASH, HEARD_HASH, heardScreen, talkDayHash, talkHash, TALKS_HASH } from "../nav.ts";
@@ -28,9 +28,9 @@ import {
 } from "./heard-home-model.ts";
 import { ListenSettings, type SettingsPart } from "./listen-settings.tsx";
 import { LiveStage } from "./live-stage.tsx";
-import { demoMode, demoStart, demoStep, demoStop } from "./live-demo.ts";
+import { demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { setDemoListening } from "../shell/summaries.ts";
-import { dayLabel, JustNow, rangeText, TalkPage } from "./talk-page.tsx";
+import { dayLabel, JustNow, JustNowBody, rangeText, TalkPage } from "./talk-page.tsx";
 import "./heard.css";
 
 export const HEARD_EVENT = "otto:heard";
@@ -56,7 +56,8 @@ export function todayEyebrow(now: number): string {
 export const JUST_MS = 20 * 60_000;
 
 /** 기기마다 단추 아래 한 줄(구현 말투 없이) */
-export function deviceGuide(c: MicChoice, connected: boolean): string {
+export function deviceGuide(c: MicChoice, connected: boolean, preview = false): string {
+  if (preview) return "미리 보기예요. 누르면 지어낸 대화가 자막으로 흘러요.";
   if (c === "phone") return connected ? "이 폰의 마이크로 들어요. 화면을 끄면 멈춰요." : "이 브라우저에서는 마이크를 쓸 수 없어요.";
   if (c === "glasses") return connected ? "안경에서 OTTO 를 열면 바로 들어요." : "안경이 아직 이어지지 않았어요. 누르면 연결을 도와드릴게요.";
   return connected ? "바깥 마이크를 켜면 바로 들어요." : "바깥 마이크가 아직 이어지지 않았어요.";
@@ -204,6 +205,8 @@ export interface HeardRestProps {
   justId: number | null;
   justSlot?: ReactNode;
   talksError?: boolean;
+  /** 미리 보기 core(듣기 단추가 지어낸 대화로 간다) */
+  preview?: boolean;
   onChoose: (c: MicChoice) => void;
   onListen: () => void;
   onSettings: () => void;
@@ -229,7 +232,7 @@ export function HeardRestBody(p: HeardRestProps) {
         ) : (
           <>
             <DeviceWords choice={p.choice} connected={p.connected} onChoose={p.onChoose} />
-            <p className="t-caption heard-listen__guide">{deviceGuide(p.choice, p.connected[p.choice])}</p>
+            <p className="t-caption heard-listen__guide">{deviceGuide(p.choice, p.connected[p.choice], p.preview)}</p>
           </>
         )}
         <PhoneMicNote s={p.phone} onTakeover={p.onTakeover} onCancel={p.onCancelMic} onRetry={p.onRetryMic} />
@@ -342,6 +345,44 @@ export function PastTalks({ date, talkKey, onError }: { date: string | null; tal
   return <PastTalksBody days={days} date={date} more={!date && list.length > n} onMore={() => setN((x) => x + DAYS_FIRST)} />;
 }
 
+// ───────── 미리 보기 「방금 대화」 ─────────
+
+/** 지어낸 회의가 끝난 뒤 한 장: 제목·요점·프로젝트 권함·후보. 넣기·버리기·붙이기는 이 화면 안에서만 바뀐다(서버에 안 감) */
+export function DemoJustNow({ now, projects, onClose }: { now: number; projects: { id: string; name: string }[]; onClose: () => void }) {
+  const [t] = useState(() => demoTalk(now));
+  const [cands, setCands] = useState(() => demoCandidates(now));
+  const [attached, setAttached] = useState<string | null | undefined>(undefined);
+  const decide = (id: number, status: "accepted" | "dropped") => setCands((xs) => xs.map((c) => (c.id === id ? { ...c, status } : c)));
+  return (
+    <div
+      className="heard-demo-just"
+      onClickCapture={(e) => {
+        // 서버에 없는 대화라 제목 링크(대화 지면)는 열지 않는다
+        if ((e.target as Element).closest?.("a.heard-justnow__title")) e.preventDefault();
+      }}
+    >
+      <JustNowBody
+        t={t}
+        cands={cands.filter((c) => c.status === "pending")}
+        act={{ accept: async (id) => decide(id, "accepted"), drop: async (id) => decide(id, "dropped") }}
+        projects={projects}
+        attached={attached}
+        onAttach={(p) => setAttached(p ? p.name : null)}
+        onOther={() => setAttached(null)}
+        onClose={onClose}
+      />
+    </div>
+  );
+}
+
+/** 「방금 대화」 한 장을 첫 화면 위쪽으로(그만 듣기 뒤 — 듣기 단추 아래에 묻히지 않게) */
+export function revealJustNow(): void {
+  const el = document.querySelector<HTMLElement>("[data-block='just-now']");
+  if (!el) return;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+}
+
 // ───────── 들은 것 첫 화면(훅) ─────────
 
 const CHOICE_KEY = "otto.heard.mic";
@@ -412,6 +453,8 @@ export function HeardHome({
   /** 그만 듣기 → 판이 접히는 중(자막이 아래로 접히는 turn 전환) */
   const [closing, setClosing] = useState(false);
   const [demo, setDemo] = useState<"live" | "ended" | null>(() => (typeof location === "undefined" ? null : demoMode(location.hash)));
+  /** 미리 보기 core 면 듣기 단추가 지어낸 대화로 간다 */
+  const [preview, setPreview] = useState(false);
   const phone = usePhoneMic();
   const phoneOn = phone.kind === "on" || phone.kind === "busy" || phone.kind === "starting";
   const layout = useLayout();
@@ -435,6 +478,15 @@ export function HeardHome({
     return () => clearInterval(t);
   }, [demo]);
   useEffect(() => onCore((e) => dispatch({ t: "core", e })), []);
+  useEffect(() => {
+    let live = true;
+    void call<{ background?: boolean }>("/api/status")
+      .then((r) => live && setPreview(isPreviewCore(r)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     const t = setInterval(() => setTick(Date.now()), 10_000);
     return () => clearInterval(t);
@@ -482,13 +534,12 @@ export function HeardHome({
       live = false;
     };
   }, [day, talkKey, err, reload]);
-  // 미리 보기 「방금 끝난 대화」: 오늘 가장 최근 대화를 끝난 회의로(프로젝트 권함 둘)
+  // 미리 보기 「방금 대화」: 열리면 첫 화면 위쪽으로 데려온다(듣기 단추 아래에 묻히지 않게)
   useEffect(() => {
-    if (demo !== "ended" || !s.talks?.length || s.ended.length) return;
-    const t = s.talks[0]!;
-    const ps = [...projects.entries()].slice(0, 2).map(([id, name]) => ({ id, name }));
-    if (ps.length) dispatch({ t: "core", e: { type: "meeting.ended", data: { groupId: t.id, projects: ps }, replay: false } });
-  }, [demo, s.talks, s.ended.length, projects]);
+    if (demo !== "ended") return;
+    const t = setTimeout(revealJustNow, 120);
+    return () => clearTimeout(t);
+  }, [demo]);
 
   const act = useMemo(() => heardActions(heardApi, { dispatch, onError: err, busy: setBusy }), [err]);
   const cmd = useMemo(() => commandActions(commandsApi, { onRun: (run) => dispatch({ t: "run", run }), onError: err, busy: setUndoBusy }), [err]);
@@ -510,7 +561,8 @@ export function HeardHome({
   const tags = useMemo(() => talkTags(s.talks ?? [], meetings, pending, (id) => projects.get(id) ?? null), [s.talks, meetings, pending, projects]);
   const ended = s.ended.find((e) => e.groupId !== justClosed) ?? null;
   const recent = recentTalk(s.talks, at);
-  const justId = ended?.groupId ?? (recent && recent.id !== justClosed ? recent.id : null);
+  const justId = demo === "ended" ? null : (ended?.groupId ?? (recent && recent.id !== justClosed ? recent.id : null));
+  const demoProjects = useMemo(() => [...projects.entries()].slice(0, 2).map(([id, name]) => ({ id, name })), [projects]);
 
   const stageOpen = (listening || forceLive || demo === "live" || closing) && !folded;
   const fold = useCallback(() => {
@@ -549,6 +601,12 @@ export function HeardHome({
       setFolded(false);
       return;
     }
+    if (preview) {
+      // 미리 보기: 안경·마이크 없이 지어낸 대화가 자막으로 흐르는 판
+      setFolded(false);
+      location.hash = `${G2_LIVE_HASH}?demo`;
+      return;
+    }
     if (choice === "phone") void phoneMic.start();
     else setSettings("device");
   };
@@ -569,8 +627,22 @@ export function HeardHome({
         connected={connected}
         tags={tags}
         justId={justId}
-        justSlot={justId !== null ? <JustNow key={justId} talkId={justId} projects={ended?.projects ?? []} onError={err} onClose={() => setJustClosed(justId)} /> : null}
+        justSlot={
+          demo === "ended" ? (
+            <DemoJustNow
+              now={at}
+              projects={demoProjects}
+              onClose={() => {
+                setDemo(null);
+                location.hash = HEARD_HASH;
+              }}
+            />
+          ) : justId !== null ? (
+            <JustNow key={justId} talkId={justId} projects={ended?.projects ?? []} onError={err} onClose={() => setJustClosed(justId)} />
+          ) : null
+        }
         talksError={talksError}
+        preview={preview}
         onChoose={(c) => {
           setChoice(c);
           saveChoice(c);
