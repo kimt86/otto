@@ -1,0 +1,563 @@
+// 기록장 — docs/design.md §5.3. 기록은 날짜로 꿰인 장부 한 권이고 세 축(줄·렌즈·줌)으로만 본다. 앱 격자·종류마다 다른 화면은 없다.
+//   머리: 눈썹 「기록장」 + 오른쪽 줌 낱말 「날 · 달 · 해」 → 표제(대표 자리) → 낱말 렌즈 줄(LensRail).
+//   날 줌: 오늘이 위, 아래로 과거가 끝없이(14일씩 더 읽음). 날 머리(명조 「12월 8일 화」 + 요약) 아래 줄(시각 · 결 점 · 내용 · 오른쪽 숫자).
+//          오늘 장에는 아직 없는 종류가 빈 자리 줄(SlotLine). 오른쪽 가장자리 달 눈금(MonthScale)을 문지르면 그 달로 뛴다.
+//   달 줌: 달 한 장(예전 「캘린더」). 해 줌: 12달 × 날 점 격자.
+//   적기는 OTTO 줄 하나(데스크). 보낸 줄이 갈라져 들어오면(core records.line 이벤트 made) 오늘 맨 위에 seal-wash 로 앉는다(split-land.ts).
+//   고치기는 줄을 눌러 그 자리에서 펼침(row-expand.tsx). 왼쪽 밀기 = 지우기(영수증 되돌리기 4초).
+// 주소: #/records(/<렌즈>(/day|month|year(/<날|달|해>))) — 렌즈는 all 또는 렌즈 id. 예) #/records/money/month/2026-12
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { EmptyLine, GrainDot, Lead, LensRail, Receipt, SwipeRow, WordLink, type RailItem } from "../../design/index.ts";
+import { onData } from "../../live-data.ts";
+import { tabPathHash } from "../../nav.ts";
+import { fillLine } from "../../shell/line-events.ts";
+import { DeleteQueue, josa } from "../delete-queue.ts";
+import { customApi, photosApi } from "../extra-api.ts";
+import type { DateRange, Entry, LensDef } from "../lens-types.ts";
+import { errText } from "../model.ts";
+import { recordsApi } from "../records-api.ts";
+import { daySummary, freshIds, groupByDay, leadSentence, loadEntries, pairEdges, todaySlots } from "./book-data.ts";
+import { addDays, monthEnd, monthOf, monthStart, shiftMonth, todayIso } from "./dates.ts";
+import { DayHead } from "./day-head.tsx";
+import { FallbackHead } from "./lens-head.tsx";
+import { grainName, useLenses } from "./lens-registry.ts";
+import { lineRaw } from "./line.tsx";
+import { MonthScale } from "./month-scale.tsx";
+import { RowExpand } from "./row-expand.tsx";
+import { SlotLines, useGaps } from "./slot-lines.tsx";
+import { landPieces } from "./split-land.ts";
+import { ZoomMonth, type CalEvent } from "./zoom-month.tsx";
+import { ZoomYear } from "./zoom-year.tsx";
+import "./book.css";
+
+export type Zoom = "day" | "month" | "year";
+export interface BookPlace {
+  lens: string;
+  zoom: Zoom;
+  /** 날 줌: 흐름 맨 위 날 · 달 줌: 「2026-12」 · 해 줌: 「2026」 */
+  at?: string;
+}
+
+/** 주소 조각 → 자리(순수) */
+export function parseBookPath(path: string[]): BookPlace {
+  const lens = path[0] && /^[a-z0-9-]+$/.test(path[0]) ? path[0] : "all";
+  const zoom: Zoom = path[1] === "month" || path[1] === "year" ? path[1] : "day";
+  const at = path[2];
+  const ok = at && (zoom === "day" ? /^\d{4}-\d\d-\d\d$/ : zoom === "month" ? /^\d{4}-\d\d$/ : /^\d{4}$/).test(at);
+  return { lens, zoom, ...(ok ? { at } : {}) };
+}
+
+/** 자리 → 주소(순수) */
+export function bookHash(p: BookPlace): string {
+  if (p.zoom === "day" && !p.at) return p.lens === "all" ? tabPathHash("records") : tabPathHash("records", p.lens);
+  return tabPathHash("records", p.lens, p.zoom, ...(p.at ? [p.at] : []));
+}
+
+const go = (p: BookPlace) => {
+  location.hash = bookHash(p);
+};
+
+const CHUNK = 14;
+const MAX_CHUNKS = 52;
+
+/** 날 줌 흐름의 자료: 14일씩 읽어 쌓는다. rev 가 바뀌면 읽은 구간을 다시 읽는다 */
+function useFlow(lenses: LensDef[], lens: string, until: string, rev: number, onError: (e: unknown) => void, enabled = true) {
+  const [chunks, setChunks] = useState<{ range: DateRange; entries: Entry[] }[]>([]);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [ms, setMs] = useState<number | null>(null);
+  const only = lens === "all" ? undefined : lens;
+  const key = `${lens}|${until}|${lenses.map((l) => l.id).join(",")}|${enabled}`;
+  const keyRef = useRef(key);
+  const chunksRef = useRef(chunks);
+  chunksRef.current = chunks;
+
+  const rangeAt = (i: number): DateRange => ({ from: addDays(until, -(i + 1) * CHUNK + 1), to: addDays(until, -i * CHUNK) });
+
+  // 처음·자리 바뀜: 첫 14일
+  useEffect(() => {
+    keyRef.current = key;
+    let live = true;
+    setChunks([]);
+    if (!enabled) return;
+    setBusy(true);
+    const r = rangeAt(0);
+    loadEntries(lenses, r, only)
+      .then((l) => {
+        if (!live) return;
+        setChunks([{ range: r, entries: l.entries }]);
+        setFailed(l.failed);
+        setMs(l.ms);
+      })
+      .catch((e: unknown) => live && onError(e))
+      .finally(() => live && setBusy(false));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  // 바뀜(이벤트): 읽은 구간을 그대로 다시
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const k = keyRef.current;
+    const ranges = chunksRef.current.map((c) => c.range);
+    if (!ranges.length) return;
+    void Promise.all(ranges.map((r) => loadEntries(lenses, r, only))).then((ls) => {
+      if (keyRef.current !== k) return;
+      setChunks(ranges.map((range, i) => ({ range, entries: ls[i]!.entries })));
+      setFailed([...new Set(ls.flatMap((l) => l.failed))]);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rev]);
+
+  const more = useCallback(() => {
+    if (busy || chunksRef.current.length >= MAX_CHUNKS || !chunksRef.current.length) return;
+    const k = keyRef.current;
+    const r = rangeAt(chunksRef.current.length);
+    setBusy(true);
+    loadEntries(lenses, r, only)
+      .then((l) => {
+        if (keyRef.current !== k) return;
+        setChunks((cs) => (cs.some((c) => c.range.from === r.from) ? cs : [...cs, { range: r, entries: l.entries }]));
+      })
+      .catch(() => {})
+      .finally(() => setBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy, key]);
+
+  const entries = useMemo(() => chunks.flatMap((c) => c.entries), [chunks]);
+  const oldest = chunks.at(-1)?.range.from ?? until;
+  return { entries, loaded: chunks.length > 0, busy, failed, ms, more, oldest, done: chunks.length >= MAX_CHUNKS };
+}
+
+/** 한 구간(달·해·대표 자리)의 자료 */
+function useRange(lenses: LensDef[], lens: string, range: DateRange | null, rev: number) {
+  const [state, setState] = useState<{ key: string; entries: Entry[]; ms: number } | null>(null);
+  const key = range ? `${lens}|${range.from}|${range.to}|${lenses.map((l) => l.id).join(",")}|${rev}` : "";
+  useEffect(() => {
+    if (!range) return;
+    let live = true;
+    loadEntries(lenses, range, lens === "all" ? undefined : lens)
+      .then((l) => live && setState({ key, entries: l.entries, ms: l.ms }))
+      .catch(() => live && setState({ key, entries: [], ms: 0 }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return state && state.key === key ? state : null;
+}
+
+/** 일정(캘린더 기록) — 달 줌의 날 칸 글자 한 줄 */
+function useEvents(month: string | null, rev: number): CalEvent[] {
+  const [ev, setEv] = useState<CalEvent[]>([]);
+  useEffect(() => {
+    if (!month) return;
+    let live = true;
+    recordsApi
+      .list("calendar", { from: monthStart(month), to: monthEnd(month), limit: 500 })
+      .then(({ records }) => live && setEv(records.map((r) => ({ date: String(r.date ?? ""), title: String(r.title ?? ""), ...(r.startTime ? { time: String(r.startTime) } : {}) })).filter((x) => x.date && x.title)))
+      .catch(() => live && setEv([]));
+    return () => {
+      live = false;
+    };
+  }, [month, rev]);
+  return ev;
+}
+
+/** 줄 지우기(앱마다 맞는 API) */
+async function removeEntry(e: Entry): Promise<void> {
+  const r = lineRaw(e);
+  const rec = r.record as { id?: number } | undefined;
+  if (!r.app || rec?.id === undefined) throw new Error("이 줄은 여기서 지울 수 없어요");
+  if (r.app.startsWith("custom-")) return void (await customApi.removeRow(Number(r.app.slice(7)), rec.id));
+  if (r.app === "photos") return void (await photosApi.remove(rec.id));
+  await recordsApi.remove(r.app, rec.id);
+}
+const deletable = (e: Entry) => {
+  const r = lineRaw(e);
+  return !!r.app && r.app !== "videos" && (r.record as { id?: unknown } | undefined)?.id !== undefined;
+};
+
+/** 줄 하나: 시각 · 결 점 · [렌즈 Line]. 누르면 펼침, 왼쪽 밀기 = 지우기 */
+function BookRow({ entry, lens, up, down, fresh, open, index, onToggle, onDelete, onSaved }: { entry: Entry; lens: LensDef | undefined; up: boolean; down: boolean; fresh: boolean; open: boolean; index: number; onToggle: () => void; onDelete: () => void; onSaved: () => void }) {
+  const Line = lens?.Line;
+  const line = (
+    <button type="button" className="book-row__line" aria-expanded={open} onClick={onToggle}>
+      <span className="book-row__time">{entry.time ?? ""}</span>
+      <span className="book-row__dot">
+        <GrainDot grain={grainName(lens?.grain ?? "--ink-3")} label={lens?.label ?? "기록"} />
+      </span>
+      <span className="book-row__body">{Line ? <Line entry={entry} /> : entry.title}</span>
+    </button>
+  );
+  return (
+    <li className={`book-row${fresh ? " d-fresh book-row--fresh" : ""}${open ? " book-row--open" : ""}${up ? " book-row--tie-up" : ""}${down ? " book-row--tie-down" : ""}`} data-entry={entry.id} style={{ "--i": index } as CSSProperties}>
+      {deletable(entry) ? <SwipeRow left={{ label: "지우기", onAct: onDelete }}>{line}</SwipeRow> : line}
+      {open && <RowExpand entry={entry} lens={lens} onClose={onToggle} onDelete={onDelete} onSaved={onSaved} />}
+    </li>
+  );
+}
+
+const EXAMPLES = ["점심 김치찌개 12,000원", "5km 32분 달렸어", "일기: 오래 미뤄 둔 책상 정리를 했다"];
+
+export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { path: string[]; now?: number; onError?: (e: unknown) => void }) {
+  const lenses = useLenses();
+  const place = parseBookPath(path);
+  const today = todayIso(now);
+  const lens = place.lens === "all" ? null : (lenses.find((l) => l.id === place.lens) ?? null);
+  const lensId = lens ? lens.id : "all";
+  const [rev, setRev] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [made, setMade] = useState<{ app: string; id: number }[] | null>(null);
+  const [, force] = useState(0);
+  const [receipt, setReceipt] = useState<{ key: number; what: string; fail?: boolean } | null>(null);
+  const until = place.zoom === "day" && place.at && place.at < today ? place.at : today;
+
+  // 바뀜 이벤트: 기록이 바뀌면 다시 읽고, 한 줄이 갈라져 들어왔으면 그 줄들을 방금 넣은 줄로
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const bump = () => {
+      clearTimeout(t);
+      t = setTimeout(() => setRev((r) => r + 1), 250);
+    };
+    const off = onData((e) => {
+      if (e.type === "records.line") {
+        const m = Array.isArray(e.data.made) ? (e.data.made as { app: string; id: number }[]) : [];
+        if (e.data.status === "applied" && m.length) setMade(m);
+        bump();
+      } else if (e.type === "records.changed") bump();
+    });
+    return () => {
+      clearTimeout(t);
+      off();
+    };
+  }, []);
+
+  // 지우기 대기열(4초 되돌리기)
+  const queue = useMemo(
+    () =>
+      new DeleteQueue<Entry>({
+        delayMs: 4000,
+        keyOf: (e) => e.id,
+        commit: async (items) => {
+          for (const e of items) await removeEntry(e);
+        },
+        reload: async () => setRev((r) => r + 1),
+        onChange: () => force((n) => n + 1),
+        onError: (e) => setReceipt({ key: Date.now(), what: errText(e), fail: true }),
+      }),
+    [],
+  );
+  useEffect(() => () => void queue.flush(), [queue]);
+  const del = (e: Entry) => {
+    const l = lenses.find((x) => x.id === e.lens);
+    queue.remove([e]);
+    setOpen(null);
+    const w = l?.label ?? "기록";
+    setReceipt({ key: Date.now(), what: `${w} 한 줄을 지웠어요` });
+  };
+
+  const flow = useFlow(lenses, lensId, until, rev, onError, place.zoom === "day");
+  const gaps = useGaps(today, rev);
+  const todayEntries = flow.entries.filter((e) => e.date === today && !queue.isHidden(e.id));
+  const slots = lensId === "all" && until === today ? todaySlots(todayEntries, gaps, new Date(now).getHours()) : [];
+
+  // 방금 넣은 줄 찾기 → seal-wash + 날아와 앉기
+  useEffect(() => {
+    if (!made || !flow.loaded) return;
+    const ids = freshIds(made, flow.entries);
+    if (!ids.size) return;
+    setMade(null);
+    setFresh(ids);
+    const t = setTimeout(() => setFresh(new Set()), 6000);
+    return () => clearTimeout(t);
+  }, [made, flow.entries, flow.loaded]);
+  useLayoutEffect(() => {
+    if (!fresh.size) return;
+    const pieces = [...fresh]
+      .map((id) => {
+        const el = document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`);
+        const e = flow.entries.find((x) => x.id === id);
+        const l = lenses.find((x) => x.id === e?.lens);
+        if (!el || !e) return null;
+        const r = el.getBoundingClientRect();
+        return { text: e.title, grain: l?.grain ?? "--ink-3", to: { left: r.left, top: r.top, width: r.width, height: r.height } };
+      })
+      .filter((p): p is NonNullable<typeof p> => !!p);
+    void landPieces(pieces);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fresh]);
+
+  // 빈 장부: 첫 14일이 비었으면 한 해를 더 보고 정한다
+  const [emptyBook, setEmptyBook] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!flow.loaded || lensId !== "all") return;
+    if (flow.entries.length) return setEmptyBook(false);
+    let live = true;
+    loadEntries(lenses, { from: addDays(today, -365), to: today })
+      .then((l) => live && setEmptyBook(l.entries.length === 0))
+      .catch(() => live && setEmptyBook(false));
+    return () => {
+      live = false;
+    };
+  }, [flow.loaded, flow.entries.length, lensId, lenses, today]);
+
+  // 더 읽기: 흐름 끝이 보이면
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((xs) => xs.some((x) => x.isIntersecting) && flow.more(), { rootMargin: "600px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [flow.more, place.zoom]);
+
+  // 달 눈금: 지금 보는 날의 달
+  const [seenMonth, setSeenMonth] = useState(monthOf(until));
+  useEffect(() => setSeenMonth(monthOf(until)), [until]);
+  useEffect(() => {
+    if (place.zoom !== "day") return;
+    let raf = 0;
+    const on = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const heads = document.querySelectorAll<HTMLElement>(".book-day[data-date]");
+        let cur: string | null = null;
+        for (const h of heads) if (h.getBoundingClientRect().top < 160) cur = h.dataset.date!;
+        if (cur) setSeenMonth(monthOf(cur));
+      });
+    };
+    addEventListener("scroll", on, { passive: true, capture: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      removeEventListener("scroll", on, { capture: true });
+    };
+  }, [place.zoom]);
+
+  // 달·해 줌·대표 자리 자료
+  const monthKey = place.zoom === "month" ? (place.at ?? monthOf(today)) : null;
+  const yearKey = place.zoom === "year" ? (place.at ?? today.slice(0, 4)) : null;
+  const zoomRange: DateRange | null = monthKey ? { from: monthStart(monthKey), to: monthEnd(monthKey) } : yearKey ? { from: `${yearKey}-01-01`, to: `${yearKey}-12-31` } : null;
+  const zoomData = useRange(lenses, lensId, zoomRange, rev);
+  const headRange: DateRange | null = lens && place.zoom === "day" ? { from: monthStart(shiftMonth(monthOf(today), -1)), to: today } : null;
+  const headData = useRange(lenses, lensId, headRange, rev);
+  const events = useEvents(monthKey, rev);
+
+  const rail: RailItem<string>[] = [
+    { id: "all", label: "전부" },
+    ...lenses.filter((l) => !l.hidden).map((l) => ({ id: l.id, label: l.label })),
+    { id: "+", label: "+" },
+    ...lenses.filter((l) => l.hidden).map((l) => ({ id: l.id, label: l.label })),
+  ];
+  const pickLens = (id: string) => {
+    if (id === "+") return fillLine("새로 기록하고 싶은 것: ");
+    setOpen(null);
+    go({ lens: id, zoom: place.zoom, ...(place.zoom !== "day" && place.at ? { at: place.at } : {}) });
+  };
+  const zoomTo = (z: Zoom) => go({ lens: lensId, zoom: z, ...(z === "month" ? { at: monthOf(place.zoom === "day" ? seenMonth + "-01" : today) } : {}) });
+
+  const days = groupByDay(
+    flow.entries.filter((e) => !queue.isHidden(e.id)),
+    fresh,
+  );
+  if (lensId === "all" && until === today && !days.some((d) => d.date === today)) days.unshift({ date: today, entries: [] });
+
+  // ── 머리 ─────────────────────────────
+  const zoomWords = (
+    <p className="d-words book-zoom" role="group" aria-label="줌">
+      {(["day", "month", "year"] as const).map((z, i) => (
+        <span key={z}>
+          {i > 0 && <span className="d-words__sep" aria-hidden="true"> · </span>}
+          <button type="button" className="d-word" aria-pressed={place.zoom === z} onClick={() => zoomTo(z)}>
+            <span className="d-word__text">{z === "day" ? "날" : z === "month" ? "달" : "해"}</span>
+          </button>
+        </span>
+      ))}
+    </p>
+  );
+
+  let title: React.ReactNode;
+  if (place.zoom === "month" && monthKey) {
+    const prev = shiftMonth(monthKey, -1);
+    const next = shiftMonth(monthKey, 1);
+    const days = zoomData ? new Set(zoomData.entries.filter((e) => e.date.startsWith(monthKey)).map((e) => e.date)).size : 0;
+    title = (
+      <div className="book-title book-title--row">
+        <div>
+          <p className="t-label book-title__eyebrow">
+            {monthKey.slice(0, 4)}
+            {lens ? ` · ${lens.label}` : ""}
+          </p>
+          <h1 className="t-display book-title__big">
+            <span className="book-title__num">{Number(monthKey.slice(5))}</span>월
+          </h1>
+        </div>
+        <p className="d-words book-title__nav">
+          <WordLink label={`← ${Number(prev.slice(5))}월`} onClick={() => go({ lens: lensId, zoom: "month", at: prev })} />
+          {next <= monthOf(today) && (
+            <>
+              <span className="d-words__sep" aria-hidden="true"> · </span>
+              <WordLink label={`${Number(next.slice(5))}월 →`} onClick={() => go({ lens: lensId, zoom: "month", at: next })} />
+            </>
+          )}
+        </p>
+        <span className="d-sr">기록한 날 {days}일</span>
+      </div>
+    );
+  } else if (place.zoom === "year" && yearKey) {
+    const n = new Set(zoomData?.entries.map((e) => e.date)).size;
+    title = (
+      <div className="book-title book-title--row">
+        <div>
+          <p className="t-label book-title__eyebrow">
+            {lens ? `${lens.label} · ` : ""}
+            {zoomData ? `기록한 날 ${n}일` : "한 해"}
+          </p>
+          <h1 className="t-display book-title__big">
+            <span className="book-title__num">{yearKey}</span>
+          </h1>
+        </div>
+        <p className="d-words book-title__nav">
+          <WordLink label={`← ${Number(yearKey) - 1}`} onClick={() => go({ lens: lensId, zoom: "year", at: String(Number(yearKey) - 1) })} />
+          {Number(yearKey) < Number(today.slice(0, 4)) && (
+            <>
+              <span className="d-words__sep" aria-hidden="true"> · </span>
+              <WordLink label={`${Number(yearKey) + 1} →`} onClick={() => go({ lens: lensId, zoom: "year", at: String(Number(yearKey) + 1) })} />
+            </>
+          )}
+        </p>
+      </div>
+    );
+  } else if (lens) {
+    title = lens.Head ? (
+      headData && headRange ? <lens.Head range={headRange} entries={headData.entries} /> : <div className="book-lenshead book-lenshead--wait" />
+    ) : headData && headRange ? (
+      <FallbackHead lens={lens} range={headRange} entries={headData.entries} today={today} />
+    ) : (
+      <div className="book-lenshead book-lenshead--wait" />
+    );
+  } else {
+    const n = todayEntries.length;
+    title = (
+      <div className="book-title">
+        <h1 className="t-display book-title__big">{until !== today ? "지난 장" : n ? `오늘 ${n}줄` : "오늘은 아직 빈 장"}</h1>
+        {until === today && flow.loaded && <Lead>{leadSentence(slots, n)}</Lead>}
+      </div>
+    );
+  }
+
+  const thisYear = today.slice(0, 4);
+  const scaleMonths = Array.from({ length: 12 }, (_, i) => shiftMonth(monthOf(today), -i));
+
+  if (emptyBook && lensId === "all" && place.zoom === "day") {
+    return (
+      <main className="d-page book book--empty" aria-label="기록">
+        <header className="book-head">
+          <div className="book-head__top">
+            <p className="t-label">기록장</p>
+          </div>
+        </header>
+        <EmptyLine big sentence="첫 줄을 적어 보세요." sub="한 줄이면 돈·먹은 것·몸으로 저절로 갈라져 들어가요." />
+        <ul className="book-examples" aria-label="예시">
+          {EXAMPLES.map((x) => (
+            <li key={x}>
+              <button type="button" className="book-example" onClick={() => fillLine(x)}>
+                <span className="book-row__time" aria-hidden="true" />
+                <span className="book-row__dot" aria-hidden="true">
+                  <GrainDot grain="ink-3" />
+                </span>
+                <span className="book-example__text t-body">{x}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </main>
+    );
+  }
+
+  return (
+    <main className={`d-page book book--${place.zoom}`} aria-label="기록" data-load-ms={flow.ms ?? undefined} data-zoom-ms={zoomData?.ms ?? undefined}>
+      <header className="book-head">
+        <div className="book-head__top">
+          <p className="t-label">기록장</p>
+          {zoomWords}
+        </div>
+        {title}
+      </header>
+      <div className="book-lenses">
+        <LensRail items={rail} value={lensId} onChange={pickLens} label="렌즈" />
+      </div>
+
+      {lens?.hidden && !lens.Head && place.zoom === "day" ? (
+        <EmptyLine sentence="보관함은 잠겨 있어요." sub="흐름과 찾기에는 섞이지 않아요." />
+      ) : place.zoom === "month" && monthKey ? (
+        zoomData ? (
+          <ZoomMonth month={monthKey} entries={zoomData.entries} events={events} lens={lens} lenses={lenses} today={today} onPickDay={(d) => go({ lens: lensId, zoom: "day", at: d })} />
+        ) : (
+          <div className="book-month book-month--wait" />
+        )
+      ) : place.zoom === "year" && yearKey ? (
+        zoomData ? <ZoomYear year={yearKey} entries={zoomData.entries} lens={lens} today={today} onPickMonth={(m) => go({ lens: lensId, zoom: "month", at: m })} /> : <div className="book-year book-year--wait" />
+      ) : (
+        <div className="book-flow">
+          <div className="book-flow__scale">
+            <MonthScale months={scaleMonths} current={seenMonth} thisYear={thisYear} onPick={(m) => go({ lens: lensId, zoom: "day", ...(m === monthOf(today) ? {} : { at: monthEnd(m) }) })} />
+          </div>
+          {until !== today && (
+            <p className="book-flow__back">
+              <WordLink label="↑ 오늘로" onClick={() => go({ lens: lensId, zoom: "day" })} />
+            </p>
+          )}
+          {flow.failed.length > 0 && (
+            <p className="t-caption book-flow__fail">
+              {flow.failed.join("·")}
+              {josa(flow.failed.at(-1)!, "을", "를")} 아직 못 읽었어요 · <WordLink label="다시" onClick={() => setRev((r) => r + 1)} />
+            </p>
+          )}
+          {days.map((d) => (
+            <section key={d.date} className="book-day" data-date={d.date} aria-label={d.date}>
+              <DayHead date={d.date} today={d.date === today} summary={daySummary(d.entries, lenses)} />
+              <ol className="book-rows d-enter">
+                {d.entries.map((e, i) => {
+                  const edge = pairEdges(d.entries, i);
+                  return (
+                    <BookRow
+                      key={e.id}
+                      entry={e}
+                      lens={lenses.find((l) => l.id === e.lens)}
+                      up={edge.up}
+                      down={edge.down}
+                      fresh={fresh.has(e.id)}
+                      open={open === e.id}
+                      index={i}
+                      onToggle={() => setOpen((o) => (o === e.id ? null : e.id))}
+                      onDelete={() => del(e)}
+                      onSaved={() => setRev((r) => r + 1)}
+                    />
+                  );
+                })}
+              </ol>
+              {d.date === today && <SlotLines slots={slots} />}
+            </section>
+          ))}
+          {flow.loaded && !flow.entries.length && lensId !== "all" && <p className="t-caption book-flow__quiet">지난 2주에는 {lens?.label ?? "이 렌즈"} 줄이 없어요.</p>}
+          <div ref={sentinel} className="book-flow__end" aria-hidden="true">
+            {flow.done ? "" : flow.loaded ? <span className="book-flow__more" /> : null}
+          </div>
+        </div>
+      )}
+      {receipt && (
+        <div className="book-receipt">
+          <Receipt key={receipt.key} floating what={receipt.what} fail={!!receipt.fail} ttlMs={4000} {...(!receipt.fail && queue.pending ? { onUndo: () => (queue.undo(), setReceipt(null)) } : {})} onExpire={() => setReceipt(null)} />
+        </div>
+      )}
+    </main>
+  );
+}

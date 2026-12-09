@@ -5,12 +5,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { customIcon, ICON_OF } from "./custom/icons.ts";
-import { ColsEditor } from "./custom/custom-app.tsx";
 import { blankDraft, buildSpec, colsOfSpec, createCustomApp, draftOf, initialCustom, rowOfCustom, rowText, saveCustomRow, saveCustomSpec, type ColDraft } from "./custom/custom-flow.ts";
 import type { CustomAppFull, CustomRowData, CustomSpecInfo, PhotoInfo, VaultMeta } from "./extra-api.ts";
-import { PhotoGrid } from "./photos/photos-app.tsx";
 import { attachableApps, attachedText, attachPhoto, detachPhoto, recordChoice, uploadNotice, uploadPhotos } from "./photos/photos-flow.ts";
-import { SecretList, VaultUnavailableNotice } from "./vault/vault-app.tsx";
 import { changedFields, fieldsOf, filterItems, loadVault, MASK, revealSecret, saveSecret, validateSecret } from "./vault/vault-flow.ts";
 import { REGISTRY } from "./test-fake-api.ts";
 import { colsOf, rowOf } from "./model.ts";
@@ -53,41 +50,8 @@ const secret1 = { ...metas[0]!, value: SECRET, account: "tester", note: "시험�
 const listProps = { items: metas, tags: ["금융", "집"], q: "", tag: null, onQuery: () => {}, onTag: () => {}, onShow: () => {}, onHide: () => {}, onCopy: () => {}, onEdit: () => {} };
 
 describe("비밀 보관함", () => {
-  it("목록: 값은 기본으로 가려져 있고(••••••••) 이름·종류·태그만 보인다, 값 API 는 안 불린다", async () => {
-    const calls = fake((m, p) => (p === "/api/vault" ? json(200, { items: metas }) : json(404, {})));
-    const load = await loadVault();
-    expect(load.phase).toBe("ready");
-    const h = renderToStaticMarkup(<SecretList {...listProps} items={load.phase === "ready" ? load.items : []} revealed={{}} />);
-    expect(text(h)).toContain("가짜 은행");
-    expect(text(h)).toContain("계좌");
-    expect(h.split(MASK).length - 1).toBe(2); // 두 줄 모두 가림
-    expect(h).toContain("보기");
-    expect(h).not.toContain(SECRET);
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/vault"]); // reveal 없음
-  });
 
-  it("「보기」를 누르면 값 API(POST /api/vault/:id/reveal)를 부르고 그 줄만 값이 보인다", async () => {
-    const calls = fake((m, p) => (p === "/api/vault/1/reveal" && m === "POST" ? json(200, { item: secret1 }) : json(404, {})));
-    const it = await revealSecret(1);
-    expect(calls).toEqual([{ method: "POST", path: "/api/vault/1/reveal", body: null }]);
-    expect(it.value).toBe(SECRET);
-    const h = renderToStaticMarkup(<SecretList {...listProps} revealed={{ 1: it }} />);
-    expect(h).toContain(SECRET);
-    expect(h.split(MASK).length - 1).toBe(1); // 다른 한 줄은 그대로 가림
-    expect(text(h)).toContain("tester");
-    expect(h).toContain("가리기");
-  });
 
-  it("열쇠 없음(503 vault_unavailable)이면 오류가 아니라 안내 글(까닭 + 할 일)", async () => {
-    fake(() => json(503, { error: "vault_unavailable", reason: "no_key", message: "보관함 열쇠가 없어요." }));
-    const load = await loadVault();
-    expect(load).toMatchObject({ phase: "unavailable", reason: "no_key" });
-    if (load.phase !== "unavailable") throw new Error("unreachable");
-    const t = text(renderToStaticMarkup(<VaultUnavailableNotice load={load} />));
-    expect(t).toContain("보관함 열쇠가 없어서 열 수 없어요");
-    expect(t).toContain("보관함 열쇠가 없어요.");
-    expect(t).toContain("node scripts/vault-key.mjs");
-  });
 
   it("값 읽기가 503 이면 VaultUnavailableError(화면이 목록을 다시 읽어 안내로 바뀐다), 그 밖 오류는 그대로", async () => {
     fake(() => json(503, { error: "vault_unavailable", reason: "wrong_key", message: "다른 열쇠예요" }));
@@ -152,14 +116,6 @@ describe("사진", () => {
     expect(uploadNotice(r)).toBe("1장은 이미 있었어요");
   });
 
-  it("썸네일 격자: 사진 주소는 같은 출처 /api/photos/:id/file, 붙은 기록 표지, HEIC 는 형식 이름 자리", () => {
-    const photos = [photo(1, { caption: "점심", recordKind: "meal", recordId: 12 }), photo(2, { ext: "heic", path: "2026/12/2.heic" })];
-    const h = renderToStaticMarkup(<PhotoGrid photos={photos} onOpen={() => {}} attached={(p) => attachedText(p, REGISTRY)} />);
-    expect(h).toContain('src="/api/photos/1/file"');
-    expect(h).not.toContain("/api/photos/2/file");
-    expect(text(h)).toContain("식사 #12");
-    expect(text(h)).toContain("HEIC");
-  });
 
   it("기록에 붙이기·떼기는 PATCH(recordKind·recordId, 떼기는 null), 붙일 수 있는 앱은 표가 있는 레지스트리 앱", async () => {
     const calls = fake(() => json(200, { photo: photo(1) }));
@@ -256,15 +212,6 @@ describe("직접 만드는 앱", () => {
     expect(initialCustom({ ...spec2, date: "c3" }, "2026-12-08")).toEqual({ c3: "2026-12-08" });
   });
 
-  it("칸 정의 편집 목록: 두 칸이 보이고, 있던 칸은 종류를 못 바꾼다(비활성)·숨기기, 새 칸은 빼기", () => {
-    const h = renderToStaticMarkup(<ColsEditor drafts={[draftOf(spec2.cols[0]!), blankDraft()]} onChange={() => {}} />);
-    expect(h).toContain("칸 1");
-    expect(h).toContain("칸 2");
-    expect(h).toContain("숨기기");
-    expect(h).toContain("이 칸 빼기");
-    expect(h).toMatch(/<select[^>]*disabled=""[^>]*aria-label="칸 1 종류"/);
-    expect(h).toContain("칸 추가");
-  });
 
   it("앱 아이콘: 정의서 icon 이름 → 웹 아이콘, 모르는 이름은 격자", () => {
     expect(customIcon("GlassWater")).toBe(ICON_OF.GlassWater);

@@ -3,7 +3,7 @@
 // 화면 밖 함수로 떼어 가짜 API 로 시험한다.
 import { photosApi, type PhotoInfo, type PhotosApi } from "../extra-api.ts";
 import { colsOf, rowOf } from "../model.ts";
-import { cellText } from "../record-list.tsx";
+import { cellText } from "../model.ts";
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records-api.ts";
 
 export interface UploadResult {

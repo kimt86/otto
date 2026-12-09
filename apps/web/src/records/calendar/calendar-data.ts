@@ -6,7 +6,7 @@
 // 하나가 실패해도 나머지는 보인다(그 까닭은 notes 한 줄씩). Google 이 연결 안 됐으면 기록만 + 안내 한 줄 — 오류가 아니다.
 import { useEffect, useState } from "react";
 import { AuthError, call, NotFoundError } from "../../api.ts";
-import { errText } from "../kit.tsx";
+import { errText } from "../model.ts";
 import { rowOf } from "../model.ts";
 import { recordsApi, type CustomAppInfo, type RecordAppInfo } from "../records-api.ts";
 import { OVERLAY_APPS, type CustomPart, type Overlay, type OutsideEvent } from "./calendar-model.ts";

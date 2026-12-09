@@ -109,7 +109,8 @@ describe("화면 id(입력칸 맥락)와 깊이", () => {
     expect(isDeep(tab("today"))).toBe(false);
     expect(isDeep(tab("workshop", "projects"))).toBe(false);
     expect(isDeep(tab("workshop", "usage"))).toBe(true);
-    expect(isDeep(tab("records", "memo"))).toBe(true);
+    expect(isDeep(tab("records", "money", "month"))).toBe(false); // 기록장은 렌즈·줌도 한 지면
+    expect(isDeep(tab("plan", "review"))).toBe(true);
     expect(parentHash(tab("records", "memo"))).toBe("#/records");
     expect(parentHash(tab("workshop", "drafts", "abcdef12"))).toBe(WORKSHOP_LIST_HASH);
   });

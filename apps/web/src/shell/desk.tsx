@@ -10,10 +10,10 @@ import { optionText, sendSentence, type DispatchState } from "../projects/dispat
 import type { DispatchOption } from "../projects/projects-api.ts";
 import type { Tab } from "../nav.ts";
 import { Icon } from "../design/icon.tsx";
-import { GrainDot } from "../design/marks.tsx";
 import { OttoDot, type OttoState } from "../design/otto-dot.tsx";
 import { Receipt as ReceiptLine } from "../design/words.tsx";
-import { INTENTS, previewBranches, type Intent } from "./route-line.ts";
+import { SplitPreview } from "../records/book/split-preview.tsx";
+import { INTENTS, type Intent } from "./route-line.ts";
 import type { LineController, Receipt } from "./use-line.ts";
 
 export type DeskState = "idle" | "writing" | "listening" | "receipt" | "countdown";
@@ -287,23 +287,8 @@ export function IntentChips({ line }: { line: LineController }) {
   );
 }
 
-/** 기록 자리 갈래 미리보기: ● 먹은 것 · 점심 김치찌개 / ● 돈 · 식비 12,000 */
-export function BranchPreview({ text }: { text: string }) {
-  const bs = previewBranches(text);
-  if (!bs.length) return null;
-  return (
-    <div className="shell-branches" aria-label="어디에 들어가나">
-      {bs.map((b, i) => (
-        <span key={b.grain} className="shell-branch">
-          {i > 0 && <span className="shell-branch__tie" aria-hidden="true" />}
-          <GrainDot grain={b.grain} />
-          <span className="shell-branch__label t-caption">{b.label}</span>
-          <span className="shell-branch__text t-caption">{b.text}</span>
-        </span>
-      ))}
-    </div>
-  );
-}
+/** 기록 자리 갈래 미리보기(조각 둘) — 기록장 단위(records/book/split-preview.tsx)가 그린다 */
+export const BranchPreview = SplitPreview;
 
 const optLabel = (o: DispatchOption) => o.label?.trim() || optionText(o);
 

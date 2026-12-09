@@ -27,7 +27,7 @@ import { coreHandlers, relayCore } from "./heard/core-events.ts";
 import { dataHandlers, joinHandlers, relayData } from "./live-data.ts";
 import { TodayScreen } from "./today/today.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
-import { RecordsSpace } from "./records/space.tsx";
+import { RecordsBook } from "./records/book/book.tsx";
 import {
   chatThreadOfHash,
   isDeep,
@@ -111,7 +111,7 @@ export function TabScreen({
   if (route.view === "tab" && route.tab === "today") body = <TodayScreen onError={onError} />;
   else if (route.view === "tab" && route.tab === "plan") body = <PlanSpace path={route.path} onError={onError} />;
   else if (route.view === "tab" && route.tab === "heard") body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
-  else if (route.view === "tab" && route.tab === "records") body = <RecordsSpace path={route.path} now={now} onError={onError} />;
+  else if (route.view === "tab" && route.tab === "records") body = <RecordsBook path={route.path} now={now} onError={onError} />;
   else if (route.view === "settings") body = <SettingsView query={route.query} refreshKey={refreshKey} newBuild={newBuild} onError={onError} />;
   return (
     <section className={`tabscreen tabscreen--${ctx.tab}`} data-tab={ctx.tab} data-screen={ctx.screen} aria-label={label}>
