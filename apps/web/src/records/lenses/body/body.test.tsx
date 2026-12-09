@@ -109,6 +109,17 @@ describe("몸 렌즈 — 대표 자리", () => {
     expect(h.match(/d-dots__cell--today/g)).toHaveLength(1);
     expect(text(h)).toContain("이번 주 · 12.7 – 12.13");
   });
+  it("목표가 러닝만 세면 러닝 날만 채운 점, 다른 운동 날(월 웨이트)은 작은 점 + 「움직인 날 2 · 러닝 1번」", () => {
+    const run = { ...goal(1, 3), measure: { source: "workout", filter: { kind: "run" }, agg: "count", period: "week", target: 3 } } as unknown as Goal;
+    const r = renderToStaticMarkup(<BodyHeadBody rows={rows} today="2026-12-09" goal={run} lifts={null} />);
+    expect(r.match(/d-dots__dot--on/g)).toHaveLength(1);
+    expect(r.match(/d-dots__dot--soft/g)).toHaveLength(1);
+    expect(text(r)).toContain("움직인 날 2 · 러닝 1번");
+    expect(r).toContain("이번 주 7일 중 2일 운동, 그중 러닝 1일");
+    // 종류를 가리지 않는 목표면 작은 점·caption 없음
+    expect(h).not.toContain("d-dots__dot--soft");
+    expect(text(h)).not.toContain("움직인 날");
+  });
   it("목표가 없으면 이번 주 횟수", () => {
     const g = renderToStaticMarkup(<BodyHeadBody rows={rows} today="2026-12-09" goal={null} lifts={null} />);
     expect(g).toContain('aria-label="이번 주 운동 2번"');

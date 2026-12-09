@@ -6,6 +6,9 @@
 .body-head__week {
   margin-top: var(--s-5);
 }
+.body-head__moved {
+  margin: var(--s-3) 0 0;
+}
 .body-head__charts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -52,7 +55,8 @@
   animation: body-rise var(--m-rise) both;
   animation-delay: calc(min(var(--i, 0), 8) * 30ms);
 }
-.body-lifts td:first-child {
+/* 무게·횟수(60kg ×8)는 한 줄로 — 줄바꿈은 종목 이름 쪽에서 */
+.body-lifts td.lens-table__num {
   white-space: nowrap;
 }
 .body-lifts__date {

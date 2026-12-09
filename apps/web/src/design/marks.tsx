@@ -61,14 +61,15 @@ export function Progress({ value, max, label, ticks, count = true }: { value: nu
 const WEEK = ["월", "화", "수", "목", "금", "토", "일"];
 
 /** 점 줄 ●●●○. week 면 요일 일곱 칸 눈금 위(오늘 칸에 인주 밑점) */
-export function DotRow({ filled, total, week, today, label }: { filled: boolean[] | number; total?: number; week?: boolean; today?: number; label?: string }) {
+/** 점 줄. soft 칸은 채운 점이 아니라 고리 안 작은 점(세는 것에는 안 들지만 무언가 있던 날 — 목표 밖 운동) */
+export function DotRow({ filled, total, week, today, label, soft }: { filled: boolean[] | number; total?: number; week?: boolean; today?: number; label?: string; soft?: boolean[] }) {
   const marks = Array.isArray(filled) ? filled : Array.from({ length: total ?? 0 }, (_, i) => i < filled);
   const n = marks.filter(Boolean).length;
   return (
     <div className={`d-dots${week ? " d-dots--week" : ""}`} role="img" aria-label={label ?? `${marks.length}칸 중 ${n}칸`}>
       {marks.map((on, i) => (
         <span key={i} className={`d-dots__cell${today === i ? " d-dots__cell--today" : ""}`}>
-          <span className={`d-dots__dot${on ? " d-dots__dot--on" : ""}`} />
+          <span className={`d-dots__dot${on ? " d-dots__dot--on" : soft?.[i] ? " d-dots__dot--soft" : ""}`} />
           {week && <span className="d-dots__day t-caption">{WEEK[i % 7]}</span>}
         </span>
       ))}

@@ -1,10 +1,12 @@
 // 줄 고치기 틀 — docs/design.md §5.3 「고치기」. 줄을 누르면 그 자리에서 펼쳐져 칸이 밑줄형 Field 로 보이고,
-// 아래 한 줄 「저장 · 지우기 · 날짜 옮기기」(낱말). 지우기는 바로 지우지 않고 4초 동안 「되돌리기」를 준 뒤 DELETE(영수증 되돌리기 4초).
+// 아래 한 줄 「지우기 · 날짜 옮기기」 + 오른쪽 「접기」(낱말). 고친 칸이 있으면 접기·Enter·다른 줄 누름이 모두 저장하고 접는다
+// (말없이 버리지 않는다 — 실패하면 펼친 채 까닭 caption). 고친 것이 있으면 오른쪽 낱말이 「그만 · 저장」 — 그만 = 버리고 접기, 저장 = 저장하고 접기. 지우기는 바로 지우지 않고 4초 동안 「되돌리기」를 준 뒤 DELETE(영수증 되돌리기 4초).
 // 렌즈는 칸(children)과 저장(onSave)만 준다. 돈·몸·먹은 것 렌즈가 같이 쓴다.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Field, Receipt, WordLinks } from "../../../design/index.ts";
 import type { Row } from "../../model.ts";
 import { recordsApi } from "../../records-api.ts";
+import { lensChanged } from "../../writing/lens-kit.ts";
 import { str } from "./data.ts";
 import "./kit.css";
 
@@ -75,30 +77,67 @@ export function LineEditor({
   const pending = useRef<ReturnType<typeof scheduleDelete> | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
-  // 펼친 줄이 닫히면(다른 줄을 눌러) 예약한 지우기는 그대로 한다
-  useEffect(() => () => pending.current?.flush(), []);
+  const latest = useRef({ dirty, onSave });
+  latest.current = { dirty, onSave };
+  /** 이미 접었나(저장하고 접음·그만·지움) — 접힌 뒤 다시 저장하지 않게 */
+  const closed = useRef(false);
+  /** 저장한 뒤 — 흐름·대표 자리가 다시 읽게 */
+  const saved = () => lensChanged(app);
+  // 펼친 줄이 닫히면(다른 줄을 눌러): 예약한 지우기는 그대로 하고, 고친 칸은 저장한다
+  useEffect(
+    () => () => {
+      pending.current?.flush();
+      if (closed.current || !latest.current.dirty) return;
+      closed.current = true;
+      void latest.current.onSave().then(
+        (why) => !why && saved(),
+        () => {},
+      );
+    },
+    [],
+  );
 
-  const run = async (fn: () => Promise<string | null>) => {
+  const run = async (fn: () => Promise<string | null>, didSave = false) => {
     setBusy(true);
     setErr(null);
     try {
       const why = await fn();
       if (why) setErr(why);
-      else done.current();
+      else {
+        closed.current = true;
+        if (didSave) saved();
+        done.current();
+      }
     } catch (e) {
       setErr(errOf(e));
     } finally {
       setBusy(false);
     }
   };
+  /** 접기 — 고친 것이 있으면 저장하고 접는다 */
+  const fold = () => {
+    if (busy) return;
+    if (dirty) void run(onSave, true);
+    else {
+      closed.current = true;
+      done.current();
+    }
+  };
+  /** 그만 — 고친 것을 버리고 접는다 */
+  const discard = () => {
+    closed.current = true;
+    done.current();
+  };
 
   const remove = () => {
+    closed.current = true;
     setMode("gone");
     pending.current = scheduleDelete(() => {
       pending.current = null;
       void api.remove(app, row.id).then(
         () => done.current(),
         (e: unknown) => {
+          closed.current = false;
           setMode("edit");
           setErr(errOf(e));
         },
@@ -114,6 +153,7 @@ export function LineEditor({
           onUndo={() => {
             pending.current?.cancel();
             pending.current = null;
+            closed.current = false;
             setMode("edit");
           }}
         />
@@ -124,30 +164,50 @@ export function LineEditor({
     <div className={`lens-edit${className ? ` ${className}` : ""}`} aria-busy={busy || undefined}>
       {mode === "move" ? (
         <div className="lens-edit__fields">
-          <Field label="옮길 날짜" type="date" value={date} onChange={setDate} autoFocus onSubmit={() => void run(() => moveDate(app, row, date, api))} />
+          <Field label="옮길 날짜" type="date" value={date} onChange={setDate} autoFocus onSubmit={() => void run(() => moveDate(app, row, date, api), true)} />
         </div>
       ) : (
-        <div className="lens-edit__fields">{children}</div>
+        <div
+          className="lens-edit__fields"
+          onKeyDown={(e) => {
+            // Enter = 접기(고친 것이 있으면 저장하고). 여러 줄 칸·한글 조합 중은 빼고
+            const t = e.target as HTMLElement;
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || t.tagName !== "INPUT") return;
+            e.preventDefault();
+            fold();
+          }}
+        >
+          {children}
+        </div>
       )}
       {err && <p className="t-caption t-seal lens-edit__err">{err}</p>}
       <div className="lens-edit__acts">
         {mode === "move" ? (
           <WordLinks
             items={[
-              { label: "옮기기", seal: true, disabled: busy, onClick: () => void run(() => moveDate(app, row, date, api)) },
+              { label: "옮기기", seal: true, disabled: busy, onClick: () => void run(() => moveDate(app, row, date, api), true) },
               { label: "그만", onClick: () => setMode("edit") },
             ]}
           />
         ) : (
           <WordLinks
             items={[
-              ...(dirty ? [{ label: busy ? "저장하는 중" : "저장", seal: true, disabled: busy, onClick: () => void run(onSave) }] : []),
               { label: "지우기", onClick: remove, disabled: busy },
               { label: "날짜 옮기기", onClick: () => setMode("move"), disabled: busy },
             ]}
           />
         )}
-        <WordLinks items={[{ label: "접기", onClick: () => done.current() }]} className="lens-edit__close" />
+        {mode === "move" ? null : dirty ? (
+          <WordLinks
+            className="lens-edit__close"
+            items={[
+              { label: "그만", onClick: discard, disabled: busy, ariaLabel: "고친 것 버리고 접기" },
+              { label: busy ? "저장하는 중" : "저장", seal: true, onClick: fold, disabled: busy, ariaLabel: "저장하고 접기" },
+            ]}
+          />
+        ) : (
+          <WordLinks items={[{ label: "접기", onClick: fold }]} className="lens-edit__close" />
+        )}
       </div>
     </div>
   );

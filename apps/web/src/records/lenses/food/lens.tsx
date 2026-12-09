@@ -132,6 +132,7 @@ export function FoodHeadBody({ rows, date, today, onFill = fillLine }: { rows: R
           <h3 className="t-label">이번 주</h3>
           <span className="t-caption">아침 · 점심 · 저녁</span>
         </div>
+        <div className="food-week__body">
         <div className="food-week__grid" role="img" aria-label={`이번 주 ${week.flat().filter(Boolean).length}끼 적음`}>
           {week.map((day, i) => (
             <div key={i} className={`food-week__day${i === todayAt ? " food-week__day--today" : ""}${addDays(monday, i) > today ? " food-week__day--ahead" : ""}`}>
@@ -149,6 +150,7 @@ export function FoodHeadBody({ rows, date, today, onFill = fillLine }: { rows: R
             {stats.avgProtein != null && ` · 단백질 ${fmtNum(stats.avgProtein, 0)}g`}
           </p>
         )}
+        </div>
       </section>
     </>
   );
@@ -202,6 +204,7 @@ const lens: LensDef = {
   Head: FoodHead,
   Line: FoodLine,
   Editor: FoodEditor,
+  editorOwnsActs: true,
   dayValue: foodDayValue,
 };
 export default lens;

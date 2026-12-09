@@ -146,14 +146,26 @@ export function MoneyBars({ data, today, label, height = 72 }: { data: number[];
           </span>
         )}
       </figcaption>
-      {cut.length > 0 && (
-        <p className="t-caption money-bars__cutnote">
-          잘린 막대 · {cut.map((i) => `${i + 1}일 ${plain(data[i]!)}`).join(" · ")}
-        </p>
-      )}
+      {cut.length > 0 && <p className="t-caption money-bars__cutnote">{cutNote(cut, data)}</p>}
     </figure>
   );
 }
+
+/** 잘라 그린 막대 설명 — 「1일 710,550원은 줄여 그렸어요」 */
+export const cutNote = (cut: number[], data: number[]) => `${cut.map((i) => `${i + 1}일 ${plain(data[i]!)}원`).join(" · ")}은 줄여 그렸어요`;
+
+/** 큰 숫자의 폭(글자 크기 배수) — 명조 숫자는 한 자리 0.56em, 쉼표 0.26em, 부호 0.6em(390px 폰에서 잰 값).
+ *  CSS 가 이 값으로 「읽는 폭 ÷ 폭」과 72px 중 작은 쪽을 고른다 — 1,767,150 은 약 56px, 13,176,878 은 약 50px 로 줄어 단위 「원」까지 화면 안에 든다 */
+export function figureEm(text: string): number {
+  let em = 0;
+  for (const ch of text) em += /\d/.test(ch) ? 0.56 : ch === "," ? 0.26 : 0.6;
+  return Math.round(em * 100) / 100;
+}
+const Figure = ({ text, children }: { text: string; children: React.ReactNode }) => (
+  <div className="lens-head__figure money-head__figure" style={{ "--fig-em": figureEm(text) } as CSSProperties}>
+    {children}
+  </div>
+);
 
 type View = "flow" | "assets";
 
@@ -206,9 +218,9 @@ export function MoneyHeadBody({
         </p>
         {toggle}
       </div>
-      <div className="lens-head__figure money-head__figure">
+      <Figure text={plain(t.out)}>
         <Numeral value={plain(t.out)} unit="원" label={`${mLabel(month)} 지출 ${plain(t.out)}원`} />
-      </div>
+      </Figure>
       {cmp && <p className={`t-body lens-head__note${cmp.diff < 0 ? " money-head__note--less" : ""}`}>{cmp.text}</p>}
       {(t.in > 0 || transfers > 0) && (
         <p className="t-caption money-head__in">
@@ -257,15 +269,16 @@ function AssetsBody({ rows, today, toggle }: { rows: Row[]; today: string; toggl
   const series = netSeries(mb).slice(-12);
   const last = series.length - 1;
   const delta = last >= 1 ? series[last]! - series[last - 1]! : 0;
+  const netText = `${split.net < 0 ? "−" : ""}${plain(split.net)}`;
   return (
     <>
       <div className="lens-head__top">
         <p className="t-label lens-head__eyebrow">순자산</p>
         {toggle}
       </div>
-      <div className="lens-head__figure money-head__figure">
-        <Numeral value={`${split.net < 0 ? "−" : ""}${plain(split.net)}`} unit="원" label={`순자산 ${split.net < 0 ? "마이너스 " : ""}${plain(split.net)}원`} />
-      </div>
+      <Figure text={netText}>
+        <Numeral value={netText} unit="원" label={`순자산 ${split.net < 0 ? "마이너스 " : ""}${plain(split.net)}원`} />
+      </Figure>
       {last >= 1 && <p className="t-body lens-head__note">지난달 끝보다 {deltaText(delta)}</p>}
       {series.length > 1 && (
         <div className="money-head__spark">
@@ -315,7 +328,7 @@ function AssetsBody({ rows, today, toggle }: { rows: Row[]; today: string; toggl
             </tbody>
           </table>
         )}
-        <p className="t-caption money-accounts__note">거래에서 센 잔액이에요. 결제 수단·이체에 나온 이름이 곧 계정이에요.</p>
+        <p className="t-caption money-accounts__note">거래에서 센 잔액이에요.</p>
       </section>
     </>
   );
@@ -338,6 +351,28 @@ function useLedger(dep: unknown): { rows: Row[] | null; error: string | null } {
   return { rows, error };
 }
 
+interface SwipeState {
+  view: View;
+  month: string;
+  /** 판 폭(넘김 판정 35%) */
+  width: number;
+  go: (m: string) => void;
+}
+
+/** 대표 자리 좌우 밀기 = 앞뒤 달. 최신 상태는 read() 로 읽는다(만든 뒤에 바뀌어도). 놓으면 늘 setX(0) */
+export function monthSwipe(read: () => SwipeState, setX: (x: number) => void) {
+  return createDrag({
+    axis: "x",
+    onMove: ({ dx }) => setX(dx * 0.35),
+    onEnd: ({ dx, velocity }) => {
+      setX(0);
+      const s = read();
+      if (s.view !== "flow" || !shouldCommit(dx, s.width, velocity)) return;
+      s.go(shiftMonth(s.month, dx > 0 ? -1 : 1));
+    },
+  });
+}
+
 export function MoneyHead({ range, entries }: { range: DateRange; entries: Entry[] }) {
   const today = todayStr();
   const { rows, error } = useLedger(entries);
@@ -350,15 +385,12 @@ export function MoneyHead({ range, entries }: { range: DateRange; entries: Entry
     setMonth(m);
   };
   const box = useRef<HTMLElement>(null);
-  const drag = createDrag({
-    axis: "x",
-    onMove: ({ dx }) => setX(dx * 0.35),
-    onEnd: ({ dx, velocity }) => {
-      setX(0);
-      if (view !== "flow" || !shouldCommit(dx, box.current?.offsetWidth ?? 320, velocity)) return;
-      go(shiftMonth(shown, dx > 0 ? -1 : 1));
-    },
-  });
+  // 밀기는 한 번만 만든다 — 렌더마다 새로 만들면 첫 움직임의 setX 로 다시 그려질 때 시작점을 잃어 뒤 움직임·놓기가 버려진다
+  const latest = useRef<SwipeState>({ view, month: shown, width: 320, go });
+  latest.current = { view, month: shown, width: 320, go };
+  const dragRef = useRef<ReturnType<typeof monthSwipe> | null>(null);
+  dragRef.current ??= monthSwipe(() => ({ ...latest.current, width: box.current?.offsetWidth ?? 320 }), setX);
+  const drag = dragRef.current;
   return (
     <section
       ref={box}
@@ -397,6 +429,7 @@ const lens: LensDef = {
   Head: MoneyHead,
   Line: MoneyLine,
   Editor: MoneyEditor,
+  editorOwnsActs: true,
   dayValue: moneyDayValue,
 };
 export default lens;

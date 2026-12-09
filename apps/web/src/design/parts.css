@@ -594,6 +594,9 @@ button.d-row__line:active {
   background: var(--ink);
   box-shadow: none;
 }
+.d-dots__dot--soft {
+  background: radial-gradient(circle, var(--ink-3) 0 2px, transparent 2.5px);
+}
 .d-dots__cell--today .d-dots__day {
   color: var(--seal);
   font-weight: 600;

@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "../../model.ts";
 import { installFakeApi } from "../../test-fake-api.ts";
 import { changedFields, listRows, PAGE_LIMIT, patchChanged } from "../kit/data.ts";
-import { moveDate, scheduleDelete } from "../kit/editor.tsx";
-import lens, { barCeiling, loadMoney, MoneyBars, MoneyEditor, MoneyHeadBody, MoneyLine, moneyDayValue, moneyEntry } from "./lens.tsx";
+import { RowExpand } from "../../book/row-expand.tsx";
+import { LineEditor, moveDate, scheduleDelete } from "../kit/editor.tsx";
+import lens, { barCeiling, cutNote, figureEm, loadMoney, monthSwipe, MoneyBars, MoneyEditor, MoneyHeadBody, MoneyLine, moneyDayValue, moneyEntry } from "./lens.tsx";
 import {
   accountBalances,
   amountText,
@@ -133,7 +134,9 @@ describe("돈 렌즈 — 대표 자리", () => {
   it("날짜별 막대: 오늘(9일)만 인주, 지나지 않은 날은 바닥 점, 월세처럼 튀는 날은 잘라 caption 으로", () => {
     expect(h.match(/money-bars__bar--today/g)).toHaveLength(1);
     expect(h.match(/money-bars__nil--ahead/g)).toHaveLength(22);
-    expect(text(h)).toContain("잘린 막대 · 1일 650,000");
+    expect(text(h)).toContain("1일 650,000원은 줄여 그렸어요");
+    expect(text(h)).not.toContain("잘린 막대");
+    expect(cutNote([0, 14], [710550, ...Array(13).fill(0), 900000])).toBe("1일 710,550원 · 15일 900,000원은 줄여 그렸어요");
     expect(text(h)).toContain("오늘");
     expect(barCeiling([0, 10, 12, 9, 11, 500]).cut).toEqual([5]);
     expect(barCeiling([10, 20, 30]).cut).toEqual([]);
@@ -157,6 +160,56 @@ describe("돈 렌즈 — 대표 자리", () => {
     expect(text(a)).toContain("적금 통장 500,000");
     expect(text(a)).toContain("갚을 것");
     expect(text(a)).toContain("신용카드 1,000");
+    expect(text(a)).toContain("거래에서 센 잔액이에요.");
+    expect(text(a)).not.toContain("곧 계정");
+  });
+  it("큰 숫자는 읽는 폭에 맞춰 줄인다 — 숫자 폭(--fig-em)을 흐름·자산 모두에 싣는다(8~10자리)", () => {
+    expect([figureEm("853,900"), figureEm("1,767,150"), figureEm("13,176,878"), figureEm("−22,517,450")]).toEqual([3.62, 4.44, 5, 5.6]);
+    // 390px 폰 읽는 폭 282px − 단위 24px = 258px: 다섯 자리는 72px 그대로, 여섯 자리 71px, 여덟 자리 52px, 열 자리 40px
+    const px = (t: string) => Math.min(72, 258 / figureEm(t));
+    expect(px("85,390")).toBe(72);
+    expect(Math.round(px("853,900"))).toBe(71);
+    expect(Math.round(px("13,176,878"))).toBe(52);
+    expect(Math.round(px("1,317,687,800"))).toBe(40);
+    const big = (amount: number) => renderToStaticMarkup(<MoneyHeadBody rows={[L("2026-12-02", "expense", amount, { category: "주거·통신" })]} month="2026-12" today="2026-12-09" view="flow" />);
+    expect(big(13_176_878)).toContain("--fig-em:5");
+    expect(big(131_768_780)).toContain("--fig-em:5.56");
+    expect(big(1_317_687_800)).toContain("--fig-em:6.38");
+    const assets = (amount: number) => renderToStaticMarkup(<MoneyHeadBody rows={[L("2026-10-01", "transfer", amount, { category: "은행 통장", method: "기초 잔액" })]} month="2026-12" today="2026-12-09" view="assets" />);
+    expect(assets(22_517_450)).toContain("--fig-em:5");
+    expect(assets(222_517_450)).toContain("--fig-em:5.56");
+    expect(assets(2_225_174_500)).toContain("--fig-em:6.38");
+  });
+  it("좌우 밀기: 한 번 만든 밀기로 누름 → 여러 번 움직임 → 놓기면 달이 바뀌고 밀린 거리는 0 으로 돌아온다", () => {
+    const xs: number[] = [];
+    const went: string[] = [];
+    let month = "2026-12";
+    const read = () => ({ view: "flow" as const, month, width: 390, go: (m: string) => (went.push(m), (month = m)) });
+    const d = monthSwipe(read, (x) => xs.push(x));
+    const p = (x: number) => ({ clientX: x, clientY: 400, pointerId: 1 });
+    d.onPointerDown({ ...p(60), button: 0 });
+    for (const x of [80, 120, 180, 240, 320]) d.onPointerMove(p(x));
+    d.onPointerUp(p(320));
+    expect(went).toEqual(["2026-11"]);
+    expect(xs.length).toBeGreaterThan(2);
+    expect(xs.at(-1)).toBe(0);
+    // 같은 밀기로 다시(왼쪽 → 다음 달), 짧게 밀면 안 넘기고 0 으로
+    d.onPointerDown({ ...p(320), button: 0 });
+    for (const x of [300, 200, 100, 40]) d.onPointerMove(p(x));
+    d.onPointerUp(p(40));
+    expect(went).toEqual(["2026-11", "2026-12"]);
+    d.onPointerDown({ ...p(200), button: 0 });
+    d.onPointerMove(p(215));
+    d.onPointerUp(p(216));
+    expect(xs.at(-1)).toBe(0);
+    expect(went).toHaveLength(2);
+    // 자산 보기에서는 달을 넘기지 않는다
+    const a = monthSwipe(() => ({ ...read(), view: "assets" as const }), (x) => xs.push(x));
+    a.onPointerDown({ ...p(60), button: 0 });
+    for (const x of [100, 200, 320]) a.onPointerMove(p(x));
+    a.onPointerUp(p(320));
+    expect(went).toHaveLength(2);
+    expect(xs.at(-1)).toBe(0);
   });
   it("막대는 SVG 하나에 날마다 하나", () => {
     const b = renderToStaticMarkup(<MoneyBars data={[1, 2, 3]} label="시험" />);
@@ -181,6 +234,23 @@ describe("돈 렌즈 — 줄·고치기·읽기", () => {
     expect(e.match(/class="d-field"/g)?.length).toBe(5);
     expect(text(e)).not.toContain("저장");
     expect(e).toContain('aria-pressed="true">지출');
+  });
+  it("장부에서 펼치면 낱말 줄은 하나 — 펼침 틀이 「지우기 · 접기」를 또 붙이지 않는다", () => {
+    expect(lens.editorOwnsActs).toBe(true);
+    const x = renderToStaticMarkup(<RowExpand entry={moneyEntry(L("2026-12-08", "expense", 12000, { memo: "택시" }))} lens={lens} onClose={() => {}} onDelete={() => {}} onSaved={() => {}} />);
+    expect(text(x).match(/지우기/g)).toHaveLength(1);
+    expect(text(x).match(/접기/g)).toHaveLength(1);
+  });
+  it("고친 칸이 있으면 오른쪽 낱말이 「그만 · 저장」(저장 = 저장하고 접기), 없으면 「접기」 하나", () => {
+    const row = L("2026-12-08", "expense", 12000);
+    const clean = renderToStaticMarkup(<LineEditor app="ledger" row={row} title="t" dirty={false} onSave={async () => null} onDone={() => {}}><span /></LineEditor>);
+    expect(text(clean)).toContain("접기");
+    expect(text(clean)).not.toMatch(/그만|저장/);
+    const dirty = renderToStaticMarkup(<LineEditor app="ledger" row={row} title="t" dirty onSave={async () => null} onDone={() => {}}><span /></LineEditor>);
+    expect(text(dirty)).toContain("지우기 · 날짜 옮기기");
+    expect(dirty).toContain('aria-label="저장하고 접기"');
+    expect(dirty).toContain('aria-label="고친 것 버리고 접기"');
+    expect(text(dirty)).not.toContain("접기 ");
   });
   it("저장은 바뀐 칸만 PATCH(같은 값·빈 값끼리는 안 보냄), 날짜 옮기기는 date 하나", async () => {
     const api = installFakeApi();

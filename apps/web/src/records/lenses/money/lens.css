@@ -157,3 +157,17 @@
     transform: none;
   }
 }
+
+/* 큰 숫자는 읽는 폭에 맞춘다 — 72px(넓은 화면 96px)와 「폭 ÷ 숫자 폭(--fig-em, lens.tsx figureEm)」 중 작은 쪽. 24px 는 단위 「원」과 틈 */
+.money-head__figure {
+  container-type: inline-size;
+}
+.money-head__figure .t-numeral-xl {
+  font-size: min(4.5rem, calc((100cqw - 24px) / var(--fig-em, 1)));
+  line-height: 1;
+}
+@media (min-width: 1100px) {
+  .money-head__figure .t-numeral-xl {
+    font-size: min(6rem, calc((100cqw - 24px) / var(--fig-em, 1)));
+  }
+}

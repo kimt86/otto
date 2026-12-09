@@ -98,10 +98,14 @@
   flex-direction: column;
   gap: var(--s-1);
 }
+/* 낱말 셋(지출·수입·이체)은 반 폭 칸에서도 한 줄로 — 넓으면 벌어지고 좁으면 틈을 줄인다 */
 .lens-pick__words {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--s-5);
+  gap: 0 clamp(var(--s-2), 4cqw, var(--s-5));
+}
+.lens-pick {
+  container-type: inline-size;
 }
 .lens-pick__word {
   position: relative;

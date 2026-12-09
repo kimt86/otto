@@ -41,6 +41,8 @@ export interface LensDef {
   Line: FC<{ entry: Entry }>;
   /** 펼친 칸 */
   Editor?: FC<{ entry: Entry; onDone(): void }>;
+  /** Editor 가 제 낱말 줄(지우기 · 날짜 옮기기 · 접기)을 그린다 — 펼침 틀이 「지우기 · 접기」를 또 붙이지 않는다(돈·몸·먹은 것의 LineEditor) */
+  editorOwnsActs?: boolean;
   /** 달·해 줌의 농담 */
   dayValue?(entries: Entry[]): number;
   /** 보관함: 전부 렌즈에 섞지 않음 */

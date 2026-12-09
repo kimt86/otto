@@ -106,7 +106,7 @@ export function RowExpand({ entry, lens, onClose, onDelete, onSaved }: { entry: 
     return (
       <div className="book-expand">
         <lens.Editor entry={entry} onDone={onClose} />
-        <WordLinks className="book-expand__acts" items={[{ label: "지우기", onClick: onDelete }, { label: "접기", onClick: onClose }]} />
+        {!lens.editorOwnsActs && <WordLinks className="book-expand__acts" items={[{ label: "지우기", onClick: onDelete }, { label: "접기", onClick: onClose }]} />}
       </div>
     );
 

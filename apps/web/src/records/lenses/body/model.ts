@@ -196,10 +196,13 @@ export function bodyTitle(r: Row): string {
 
 const dayAfter = (from: string, i: number) => new Date(new Date(`${from}T00:00:00Z`).getTime() + i * 86_400_000).toISOString().slice(0, 10);
 
-/** 그 주(월~일) 날마다 운동했나(몸 재기 빼고) */
-export function weekDots(rows: Row[], today: string): boolean[] {
+/** 목표가 세는 줄인가 — 목표의 filter(예: kind run) 칸이 모두 같으면 */
+export const matchesFilter = (filter: Record<string, string> | undefined) => (r: Row) => !filter || Object.entries(filter).every(([k, v]) => str(r, k) === v);
+
+/** 그 주(월~일) 날마다 운동했나(몸 재기 빼고). only 를 주면 그것에 드는 줄만 */
+export function weekDots(rows: Row[], today: string, only: (r: Row) => boolean = () => true): boolean[] {
   const { from } = weekRange(today);
-  return Array.from({ length: 7 }, (_, i) => dayAfter(from, i)).map((d) => rows.some((r) => kindOf(r) !== "body" && str(r, "date") === d));
+  return Array.from({ length: 7 }, (_, i) => dayAfter(from, i)).map((d) => rows.some((r) => kindOf(r) !== "body" && str(r, "date") === d && only(r)));
 }
 
 /** 오늘이 그 주 몇째 칸(월 0 … 일 6) */

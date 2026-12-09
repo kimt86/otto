@@ -27,6 +27,8 @@ import {
   setsPayload,
   weekCount,
   weekDots,
+  matchesFilter,
+  KIND_TABS,
   weekIndex,
   weekRange,
   weightErrors,
@@ -297,9 +299,15 @@ const one = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 /** 대표 자리의 몸(상태 없음 — 시험이 그대로 그린다) */
 export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today: string; goal: Goal | null; lifts: LiftTop[] | null }) {
   const wr = weekRange(today);
-  const dots = weekDots(rows, today);
+  const moved = weekDots(rows, today);
   const count = weekCount(rows, today);
   const prog = goal?.progress.kind === "count" ? goal.progress : null;
+  // 목표가 한 종류만 세면(러닝 주 3번) 그 종류 날만 채운 점, 다른 운동 날은 작은 점 — 큰 숫자와 점 줄이 같은 것을 센다
+  const filter = prog && goal && goal.measure.source !== "check" ? goal.measure.filter : undefined;
+  const dots = filter ? weekDots(rows, today, matchesFilter(filter)) : moved;
+  const soft = moved.map((m, i) => m && !dots[i]);
+  const movedDays = moved.filter(Boolean).length;
+  const goalWord = filter?.kind ? (KIND_TABS.find((t) => t.id === filter.kind)?.label ?? filter.kind) : "목표";
   const runs = runSeries(rows, 12);
   const weights = weightSeries(rows).slice(-12);
   const lastRun = runs.at(-1);
@@ -307,6 +315,7 @@ export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today:
   const lastW = weights.at(-1);
   const firstW = weights[0];
   const cur = prog ? (prog.current ?? count) : count;
+  const movedNote = filter && soft.some(Boolean) ? `움직인 날 ${movedDays} · ${goalWord} ${Math.round(cur)}번` : null;
   return (
     <>
       <div className="lens-head__top">
@@ -323,7 +332,8 @@ export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today:
       </div>
       <p className="t-lead lens-head__note body-head__goal">{goal ? goal.text : "이번 주 운동"}</p>
       <div className="body-head__week">
-        <DotRow week filled={dots} today={weekIndex(today)} label={`이번 주 7일 중 ${dots.filter(Boolean).length}일 운동`} />
+        <DotRow week filled={dots} soft={soft} today={weekIndex(today)} label={`이번 주 7일 중 ${movedDays}일 운동${filter ? `, 그중 ${goalWord} ${dots.filter(Boolean).length}일` : ""}`} />
+        {movedNote && <p className="t-caption body-head__moved">{movedNote}</p>}
       </div>
 
       {(runs.length > 1 || weights.length > 1) && (
@@ -463,6 +473,7 @@ const lens: LensDef = {
   Head: BodyHead,
   Line: BodyLine,
   Editor: BodyEditor,
+  editorOwnsActs: true,
   dayValue: bodyDayValue,
 };
 export default lens;

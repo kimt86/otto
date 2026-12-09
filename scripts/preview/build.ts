@@ -392,36 +392,50 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   repo.setKv("preview.ledger.opening", JSON.stringify({ asOf: day(-90), balances: { "은행 통장": 4_850_000, 현금: 120_000, 신용카드: -620_000, "적금 통장": 6_400_000, "증권 계좌": 3_150_000 } }));
   const L = (n: number, kind: "expense" | "income" | "transfer", amount: number, category: string, method: string, memo: string, time = "20:00") =>
     rec("ledger", n, { date: day(n), kind, amount, category, method, memo }, time);
+  // 처음 잔액은 「기초 잔액」 이체 줄로도 적는다 — 자산 보기는 거래에서 잔액을 세므로(기초 잔액은 자본이라 계정에서 빠짐). 빚(카드)은 반대 방향
+  for (const [acct, v] of Object.entries({ "은행 통장": 4_850_000, 현금: 120_000, 신용카드: -620_000, "적금 통장": 6_400_000, "증권 계좌": 3_150_000 }))
+    v > 0 ? L(-90, "transfer", v, acct, "기초 잔액", "처음 잔액", "00:00") : L(-90, "transfer", -v, "기초 잔액", acct, "처음 잔액", "00:00");
+  // 카드값은 지난달 카드 쓴 돈 그대로(15일) — 카드 잔액은 이번 달 쓴 만큼 갚을 것으로 남는다
+  const cardByMonth = new Map<string, number>([[day(-90).slice(0, 7), 620_000]]);
+  const cardL: typeof L = (n, kind, amount, category, method, memo, time) => {
+    if (kind === "expense" && method === "신용카드") cardByMonth.set(day(n).slice(0, 7), (cardByMonth.get(day(n).slice(0, 7)) ?? 0) + amount);
+    return L(n, kind, amount, category, method, memo, time);
+  };
   const lunchIds = new Map<number, number>();
   for (let n = -89; n <= 0; n++) {
     const wd = dow(n);
     const weekday = wd >= 1 && wd <= 5;
     if (n === 0 && !isPast(0, "12:00")) continue;
     // 점심
-    if (weekday && R.chance(0.7)) lunchIds.set(n, L(n, "expense", R.round(8000, 14000, 500), "식비", R.chance(0.8) ? "신용카드" : "현금", R.pick(["김치찌개", "제육덮밥", "쌀국수", "돈가스", "비빔밥", "샐러드", "칼국수"]), "12:40"));
+    if (weekday && R.chance(0.7)) lunchIds.set(n, cardL(n, "expense", R.round(8000, 14000, 500), "식비", R.chance(0.8) ? "신용카드" : "현금", R.pick(["김치찌개", "제육덮밥", "쌀국수", "돈가스", "비빔밥", "샐러드", "칼국수"]), "12:40"));
     // 커피
-    if (R.chance(0.55)) L(n, "expense", R.pick([4500, 5000, 5500, 6000]), "식비", "신용카드", R.pick(["아메리카노", "라테", "콜드브루"]), "09:10");
+    if (R.chance(0.55)) cardL(n, "expense", R.pick([4500, 5000, 5500, 6000]), "식비", "신용카드", R.pick(["아메리카노", "라테", "콜드브루"]), "09:10");
     // 교통
-    if (weekday) L(n, "expense", R.pick([1500, 1550, 2900, 3100]), "교통", "신용카드", R.pick(["지하철", "버스", "지하철 왕복"]), "08:30");
-    if (R.chance(0.12)) L(n, "expense", R.round(9000, 24000, 100), "교통", "신용카드", "택시", "23:10");
+    if (weekday) cardL(n, "expense", R.pick([1500, 1550, 2900, 3100]), "교통", "신용카드", R.pick(["지하철", "버스", "지하철 왕복"]), "08:30");
+    if (R.chance(0.12)) cardL(n, "expense", R.round(9000, 24000, 100), "교통", "신용카드", "택시", "23:10");
     // 저녁·외식
-    if (!weekday && R.chance(0.6)) L(n, "expense", R.round(18000, 62000, 1000), "식비", "신용카드", R.pick(["가족 외식", "친구랑 저녁", "배달 치킨", "초밥"]), "19:30");
+    if (!weekday && R.chance(0.6)) cardL(n, "expense", R.round(18000, 62000, 1000), "식비", "신용카드", R.pick(["가족 외식", "친구랑 저녁", "배달 치킨", "초밥"]), "19:30");
     // 생활·문화
-    if (R.chance(0.18)) L(n, "expense", R.round(6000, 48000, 100), "생활", "신용카드", R.pick(["생활용품", "세제·휴지", "마트 장보기", "약국"]), "18:20");
-    if (R.chance(0.08)) L(n, "expense", R.round(12000, 35000, 1000), "문화·여가", "신용카드", R.pick(["영화", "책", "전시", "음악 구독"]), "21:00");
-    if (R.chance(0.05)) L(n, "expense", R.round(20000, 80000, 1000), "건강", "신용카드", R.pick(["병원", "러닝 양말", "영양제"]), "17:00");
+    if (R.chance(0.18)) cardL(n, "expense", R.round(6000, 48000, 100), "생활", "신용카드", R.pick(["생활용품", "세제·휴지", "마트 장보기", "약국"]), "18:20");
+    if (R.chance(0.08)) cardL(n, "expense", R.round(12000, 35000, 1000), "문화·여가", "신용카드", R.pick(["영화", "책", "전시", "음악 구독"]), "21:00");
+    if (R.chance(0.05)) cardL(n, "expense", R.round(20000, 80000, 1000), "건강", "신용카드", R.pick(["병원", "러닝 양말", "영양제"]), "17:00");
     const dom = Number(day(n).slice(8, 10));
     if (dom === 25) {
       L(n, "income", 4_200_000, "월급", "은행 통장", "월급", "09:00");
       L(n, "transfer", 1_000_000, "적금 통장", "은행 통장", "자동 저축", "09:05");
       L(n, "transfer", 300_000, "증권 계좌", "은행 통장", "적립식 투자", "09:06");
     }
-    if (dom === 15) L(n, "transfer", R.round(780_000, 1_100_000, 10), "신용카드", "은행 통장", "카드값", "10:00");
-    if (dom === 1) {
-      L(n, "expense", 650_000, "주거·통신", "은행 통장", "월세", "10:00");
-      L(n, "expense", 59_000, "주거·통신", "은행 통장", "휴대폰·인터넷", "10:01");
+    if (dom === 15) {
+      const prev = new Date(`${day(n).slice(0, 7)}-01T00:00:00Z`);
+      prev.setUTCMonth(prev.getUTCMonth() - 1);
+      const owed = cardByMonth.get(prev.toISOString().slice(0, 7)) ?? 0;
+      if (owed > 0) L(n, "transfer", owed, "신용카드", "은행 통장", "카드값", "10:00");
     }
-    if (dom === 10) L(n, "expense", 132_000, "주거·통신", "은행 통장", "관리비", "10:00");
+    if (dom === 1) {
+      cardL(n, "expense", 650_000, "주거·통신", "은행 통장", "월세", "10:00");
+      cardL(n, "expense", 59_000, "주거·통신", "은행 통장", "휴대폰·인터넷", "10:01");
+    }
+    if (dom === 10) cardL(n, "expense", 132_000, "주거·통신", "은행 통장", "관리비", "10:00");
     if (dom === 20 && R.chance(0.7)) L(n, "income", R.round(150_000, 600_000, 10_000), "기타 수입", "은행 통장", R.pick(["영상 글 원고료", "중고 거래", "강의료"]), "15:00");
     if (R.chance(0.03)) L(n, "transfer", 50_000, "현금", "은행 통장", "현금 인출", "13:00");
   }
