@@ -32,6 +32,10 @@ export interface InsightTalk extends GlanceTalk {
   counts: InsightCounts | null;
   /** 찾기가 원문에서 걸렸을 때 그 문장 둘레(화면에만) */
   match?: { at: string; text: string };
+  /** OTTO 가 붙인 제목(정리 v2 title — 정리 전이면 null). 들은 것 화면의 대화 줄 표제 */
+  title?: string | null;
+  /** 대화 종류(정리 v2 kind — meeting·call·errand…). 정리 전이면 null */
+  kind?: string | null;
 }
 
 export interface InsightList {
@@ -106,6 +110,10 @@ export interface InsightDetail extends InsightTalk {
   canRetry: boolean;
   insights: { points: ResolvedItem[]; decisions: ResolvedItem[]; todos: ResolvedTodo[]; questions: ResolvedQa[]; truncated: boolean } | null;
   hints: InsightHint[];
+  /** 종류별 칸(정리 v2 record — 회의면 주제·사람·정한 것·다음). 들은 것 대화 지면의 「회의록」. 없으면 null */
+  record?: Record<string, string | string[]> | null;
+  /** 어디서·어떤 상황 한 줄(정리 v2 scene). 없으면 null */
+  scene?: string | null;
   /** 대화별 원문(문장 번호 포함) */
   items: { id: number; startedAt: string; endedAt: string; segments: { id: number; startAt: string; speaker: string | null; text: string }[] }[];
 }
@@ -254,6 +262,8 @@ export class InsightsService {
         questions: ins.questions.map((x) => ({ text: x.text, answer: x.answer, refs: ref(x.refs), answerRefs: ref(x.answerRefs) })),
         truncated: ins.truncated,
       },
+      record: ins?.record ?? null,
+      scene: ins?.scene ?? null,
       hints: hints.map((h) => ({
         id: h.id,
         scene: h.scene,
@@ -337,6 +347,8 @@ export class InsightsService {
       summary: v.summary,
       summaryState: v.summaryState,
       counts: i || hints ? { points: i?.points.length ?? 0, decisions: i?.decisions.length ?? 0, todos: i?.todos.length ?? 0, questions: i?.questions.length ?? 0, hints } : null,
+      title: i?.title?.trim() || null,
+      kind: i?.kind ?? null,
     };
   }
 }

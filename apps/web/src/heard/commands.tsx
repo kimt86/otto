@@ -5,8 +5,7 @@
 //   POST /api/commands/:id/undo   되돌리기 → {status:"undone", notice, run}
 // 버스 command.run {id, status, action, notice, reversible, via, threadId, createdAt} 는 App 이 core-events.ts 로 알린다.
 import { call } from "../api.ts";
-import { Button } from "../ui/button.tsx";
-import "./heard-now.css";
+import { Icon } from "../design/icon.tsx";
 
 export type CommandStatus = "done" | "undone" | "asked" | "failed";
 export type CommandVia = "glass" | "phone" | "input";
@@ -120,18 +119,22 @@ export function runMeta(r: CommandRunView): string {
   return parts.filter(Boolean).join(", ");
 }
 
-/** 명령 결과 한 줄: 알림 글 · 메타 · 「되돌리기」(바로 실행된 되돌릴 수 있는 것만) */
+/** 명령 결과 한 줄 — 영수증 꼴(docs/design.md §3 Receipt): 「알림 글 · 14:05, 안경 — 되돌리기」(바로 실행된 되돌릴 수 있는 것만 되돌리기) */
 export function CommandRunRow({ run, busy = null, onUndo }: { run: CommandRunView; busy?: number | null; onUndo: (id: number) => void }) {
   return (
-    <li className={`cmdrun cmdrun--${run.status}`} data-run={run.id}>
-      <div className="cmdrun__main">
-        <span className="cmdrun__text">{run.notice}</span>
-        <small className="cmdrun__meta">{runMeta(run)}</small>
-      </div>
+    <li className={`d-receipt cmdrun cmdrun--${run.status}${run.status === "failed" ? " d-receipt--fail" : ""}`} data-run={run.id}>
+      <span className="d-receipt__what cmdrun__main">
+        {run.status === "failed" && <span className="t-label t-seal d-receipt__fail">확인 필요</span>}
+        <span className="t-ui cmdrun__text">{run.notice}</span>
+        <span className="t-caption d-receipt__where cmdrun__meta"> · {runMeta(run)}</span>
+      </span>
       {canUndo(run) && (
-        <Button size="sm" variant="secondary" icon="undo" busy={busy === run.id} disabled={busy !== null} data-undo={run.id} onClick={() => onUndo(run.id)}>
-          되돌리기
-        </Button>
+        <span className="d-receipt__acts">
+          <button type="button" className="d-receipt__act" disabled={busy !== null} aria-busy={busy === run.id || undefined} data-undo={run.id} onClick={() => onUndo(run.id)}>
+            <Icon name="undo" size={16} />
+            되돌리기
+          </button>
+        </span>
       )}
     </li>
   );

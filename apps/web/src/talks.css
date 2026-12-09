@@ -1,8 +1,0 @@
-/* 하루 대화 기록·대화 상세(talks-day.tsx — F1-4) 공용 규칙. 옛 들은 대화 카드(talks-view.tsx)는 없어졌다(F2-3 에서 카드 규칙 걷음).
-   접두어 tk = talk. 토큰은 styles.css :root, 공용 부품은 ui/ui.css. 폰(<900px): 글 16px·누르는 칸 44px. HTML style 속성은 쓰지 않는다(CSP). */
-
-/* ── 상세·기록 화면 ── */
-.tkp__column {
-  gap: 16px;
-}
-

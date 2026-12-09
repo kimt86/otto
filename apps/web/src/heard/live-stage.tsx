@@ -1,0 +1,181 @@
+// 듣는 중 — docs/design.md §5.5. 화면 전체 어두운 판(Stage). 자막이 주인공이다.
+//   가장 새 문장이 판 아래 1/3 에 명조 28/40, 앞 문장은 위로 밀리며 ink-2 → ink-3 → 사라진다. 번역은 원문 아래 caption, 화자는 줄 앞 label.
+//   위: 왼쪽 「접기」 · 가운데 숨쉬는 인주 점 + 경과 시간 · 오른쪽 「그만 듣기」. 그 아래 회의록 권함 한 줄(자막을 가리지 않는다).
+//   폰: 아래 곁 지면(side-leaf.tsx) 「요점 · 명령 · 후보」. 판을 아래로 당기면 접힌다(「접기」와 같은 일).
+//   넓은 화면: 자막 본문 단 + 오른쪽 여백 단(요점·명령·후보를 다 편다).
+import { useEffect, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { createDrag, Stage, WordLink } from "../design/index.ts";
+import { isForeign, isTurn, type LiveCaption, type LiveDevice } from "../g2-live.ts";
+import { micElapsed } from "../phone-mic.ts";
+import type { MeetingAsk } from "./heard-home-model.ts";
+import { SideColumn, SideLeaf, type SideLeafProps } from "./side-leaf.tsx";
+
+/** 판에 남기는 문장 수(그 위는 흐려져 사라진다) */
+export const STAGE_LINES = 6;
+
+export interface StageLine {
+  key: string;
+  c: LiveCaption;
+  /** 0 = 가장 새 문장 */
+  age: number;
+  interim: boolean;
+  /** 화자가 바뀐 첫 줄 */
+  turn: boolean;
+}
+
+/** 확정 문장 끝 몇 개 + 말하는 중 문장 → 판의 줄(순수) */
+export function stageLines(d: Pick<LiveDevice, "captions" | "interim"> | null, max = STAGE_LINES): StageLine[] {
+  if (!d) return [];
+  const interim = d.interim && d.interim.text.trim() ? d.interim : null;
+  const finals = d.captions.slice(-(interim ? max - 1 : max));
+  const all = interim ? [...finals, interim] : finals;
+  const before = d.captions[d.captions.length - finals.length - 1];
+  return all.map((c, i) => ({
+    key: `${c.id}:${c.at}${c === interim ? ":i" : ""}`,
+    c,
+    age: all.length - 1 - i,
+    interim: c === interim,
+    turn: isTurn(i === 0 ? before : all[i - 1], c),
+  }));
+}
+
+export interface LiveStageProps extends SideLeafProps {
+  /** 경과의 시작(대화 시작·폰 마이크 켠 때). 없으면 시각을 그리지 않는다 */
+  since: number | null;
+  now: number;
+  /** 듣는 기기 낱말(「안경」·「폰」) + 한 줄 상태(배터리 등) */
+  source: string;
+  asks: MeetingAsk[];
+  busy: string | null;
+  wide: boolean;
+  /** 아직 듣는 중이 아님(주소로 열었는데 소리가 없다) */
+  waiting?: boolean;
+  /** 그만 듣기를 눌렀는데 여기서 끌 수 없는 기기 */
+  stopNote?: string | null;
+  onFold: () => void;
+  onStop: () => void;
+  onAcceptMeeting: (groupId: number) => void;
+  onDismissMeeting: (groupId: number) => void;
+}
+
+function MeetingLine({ asks, busy, onAccept, onDismiss }: { asks: MeetingAsk[]; busy: string | null; onAccept: (id: number) => void; onDismiss: (id: number) => void }) {
+  const m = asks[asks.length - 1];
+  if (!m) return null;
+  if (m.accepted)
+    return (
+      <p className="heard-stage__ask t-caption" data-meeting={m.groupId}>
+        <span className="heard-stage__askdot" aria-hidden="true" />
+        회의록을 쓰는 중이에요. 대화가 끝나면 저절로 멈춰요.
+      </p>
+    );
+  return (
+    <p className="heard-stage__ask t-caption" data-meeting={m.groupId}>
+      <span>
+        회의 같아요{m.minutes ? ` · ${m.minutes}분째` : ""}
+        {m.speakers ? ` · ${m.speakers}명` : ""}. 회의록 쓸까요?
+      </span>
+      <span className="heard-stage__askacts">
+        <span aria-hidden="true">—</span>
+        <WordLink label="쓰기" seal disabled={busy !== null} onClick={() => onAccept(m.groupId)} />
+        <WordLink label="괜찮아요" disabled={busy !== null} onClick={() => onDismiss(m.groupId)} />
+      </span>
+    </p>
+  );
+}
+
+/** 자막 판(상태 없음) */
+export function Captions({ lines, waiting }: { lines: StageLine[]; waiting?: boolean | undefined }) {
+  if (!lines.length)
+    return (
+      <div className="heard-stage__captions heard-stage__captions--empty">
+        <p className="heard-stage__wait">{waiting ? "말이 들리면 여기에 바로 떠요." : "듣고 있어요. 말이 들리면 여기에 떠요."}</p>
+      </div>
+    );
+  return (
+    <div className="heard-stage__captions" aria-live="polite" data-block="captions">
+      <ol className="heard-stage__lines">
+        {lines.map((l) => (
+          <li key={l.key} className={`heard-cap${l.interim ? " heard-cap--interim" : ""}`} data-age={Math.min(l.age, 4)} data-caption={l.interim ? "interim" : l.c.id}>
+            {l.turn && l.c.speaker && <span className="t-label heard-cap__who">화자 {l.c.speaker}</span>}
+            <span className="heard-cap__text">
+              {l.c.text}
+              {l.interim && <i className="heard-cap__caret" aria-hidden="true" />}
+            </span>
+            {l.c.ko && isForeign(l.c) && <span className="t-caption heard-cap__ko">{l.c.ko}</span>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** 상태 없는 판(시험이 그대로 그린다) */
+type DragHandlers = Pick<ReturnType<typeof createDrag>, "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel">;
+
+export function LiveStageBody(p: LiveStageProps & { pull?: number; drag?: DragHandlers }) {
+  const lines = stageLines(p.device);
+  const elapsed = p.since !== null ? micElapsed(Math.max(0, p.now - p.since)) : null;
+  return (
+    <Stage className={`heard-stage${p.wide ? " heard-stage--wide" : ""}`} label="듣는 중">
+      <div className="heard-stage__main" style={p.pull ? ({ "--pull": `${p.pull}px` } as CSSProperties) : undefined} data-pulled={p.pull ? "" : undefined} {...(p.drag ?? {})}>
+        <header className="heard-stage__top">
+          <div className="heard-stage__fold">
+            <WordLink label="접기" onClick={p.onFold} />
+          </div>
+          <div className="heard-stage__clock" role="status" aria-label={elapsed ? `듣는 중, ${elapsed}` : "듣는 중"}>
+            <span className="heard-stage__dot" aria-hidden="true" />
+            {elapsed && <span className="heard-stage__time">{elapsed}</span>}
+            <span className="t-caption heard-stage__source">{p.source}</span>
+          </div>
+          <div className="heard-stage__stop">
+            <WordLink label="그만 듣기" onClick={p.onStop} />
+          </div>
+        </header>
+        <MeetingLine asks={p.asks} busy={p.busy} onAccept={p.onAcceptMeeting} onDismiss={p.onDismissMeeting} />
+        {p.stopNote && <p className="t-caption heard-stage__note">{p.stopNote}</p>}
+        <Captions lines={lines} waiting={p.waiting} />
+      </div>
+      {p.wide ? <SideColumn device={p.device} runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} /> : <SideLeaf device={p.device} runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} />}
+    </Stage>
+  );
+}
+
+/** 판(훅): 1초마다 시각을 새로, 판을 아래로 당기면 접는다. 판이 떠 있는 동안 뒤 화면은 스크롤하지 않는다 */
+export function LiveStage(p: Omit<LiveStageProps, "now"> & { now: number }) {
+  const [now, setNow] = useState(p.now);
+  const [pull, setPull] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.stage = "open";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") p.onFold();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      delete root.dataset.stage;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [p.onFold]);
+  const drag = createDrag({
+    axis: "y",
+    canStart: ({ dy }) => dy > 0 && !p.wide,
+    onMove: ({ dy }) => setPull(Math.max(0, dy * 0.6)),
+    onEnd: ({ dy, velocity }) => {
+      setPull(0);
+      if (dy > 140 || velocity > 700) p.onFold();
+    },
+  });
+  if (typeof document === "undefined") return null;
+  // 틀(.shell-main)의 쌓임 맥락에 갇히지 않게 body 아래로 — 데스크·목차 단 위를 덮는다
+  return createPortal(
+    <div className="heard-stage-layer">
+      <LiveStageBody {...p} now={Math.max(now, p.now)} pull={pull} drag={drag} />
+    </div>,
+    document.body,
+  );
+}

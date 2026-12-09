@@ -204,6 +204,23 @@ describe("대화 정리 목록: 기간·보관 기한·찾기·더 보기", () =
     expect(new Set([...a.talks, ...b.talks].map((t) => t.id)).size).toBe(25);
   });
 
+  it("정리 v2 제목·종류는 목록 줄에, 종류별 칸(회의록)·장소는 상세에 — 들은 것 화면의 표제·회의록", async () => {
+    const v2 = JSON.stringify({ ...JSON.parse(ANSWER), kind: "meeting", title: "팀 회의 — 시험 일정", record: { topic: "시험 일정", people: ["가람", "나래"], points: [], decided: ["플러그인부터"], next: [] } });
+    const { conv, insights, summarizer } = setup({ ask: async () => v2 });
+    const c = conv(200, 20);
+    insights.list();
+    await summarizer.idle();
+    expect(insights.list().talks[0]).toMatchObject({ title: "팀 회의 — 시험 일정", kind: "meeting" });
+    const d = insights.detail(c.id)!;
+    expect(d.record).toMatchObject({ topic: "시험 일정", people: ["가람", "나래"], decided: ["플러그인부터"] });
+    // 제목이 없는 답이면 제목은 null(종류는 parse 가 other 로 채운다)
+    const old = setup();
+    old.conv(200, 20);
+    old.insights.list();
+    await old.summarizer.idle();
+    expect(old.insights.list().talks[0]).toMatchObject({ title: null, kind: "other" });
+  });
+
   it("안경 힌트 기록을 묶음에 붙인다(상세·수)", async () => {
     const { conv, insights, repo } = setup();
     const c = conv(100, 5);

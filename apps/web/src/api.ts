@@ -664,6 +664,10 @@ export interface GlanceTalk {
   counts?: InsightCounts | null;
   /** 찾기가 원문에서 걸렸을 때 그 문장 둘레 */
   match?: { at: string; text: string };
+  /** OTTO 가 붙인 제목(정리 전·옛 core 는 없음) */
+  title?: string | null;
+  /** 대화 종류(meeting·call·errand·work·family·other·noise) */
+  kind?: string | null;
 }
 export interface Glance {
   now: string;
@@ -731,6 +735,9 @@ export interface InsightDetail extends GlanceTalk {
     truncated: boolean;
   } | null;
   hints: InsightHint[];
+  /** 종류별 칸(회의면 주제·사람·정한 것·다음) — 옛 core 는 없음 */
+  record?: Record<string, string | string[]> | null;
+  scene?: string | null;
   items: { id: number; startedAt: string; endedAt: string; segments: { id: number; startAt: string; speaker: string | null; text: string }[] }[];
 }
 
