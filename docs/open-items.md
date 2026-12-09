@@ -1872,3 +1872,25 @@ docs/design.md §5.2·§6-3 을 구현하면서 문서가 정하지 않은 것�
 - 고도 눈금을 손가락으로 문지를 때의 느낌(iOS PWA)은 확인하지 못했다.
 - 목표가 많을 때(lane 다섯 넘음) 줄기가 겹쳐 보일 수 있다.
 - 다가오는 해 층은 core 가 줄 때(12월이거나 다음 해 목표가 있을 때)만 놓인다. design.md 의 「60일 안」과는 core 규칙이 다르다.
+
+### D2-5 기록 렌즈 B — 추천값으로 정한 것 (2026-12-09)
+
+- **읽은 쪽**: core 에 쪽 칸이 없어 한 줄 평 끝 「읽은/전체쪽」(예 `164/320쪽`)으로 둔다. 추천: core rec_reading 에 `page`·`pages` 칸을 만들고 옮긴다.
+- **내가 만든 렌즈 초안**: 웹에서 규칙으로 만든다(`lenses/custom/draft.ts` — 커피→잔, 물→ml, 명상→분, 기분→다섯 점, 그 밖→번). 추천: 나중에 OTTO(모델) 초안으로 바꾸고, 규칙은 끊겼을 때 대신 쓴다.
+- **동적 렌즈 약속**: `LensModule.more?()` 가 렌즈를 더 돌려준다(`moreLenses(mods)`). 기록장(D2-3)도 이것을 부른다.
+- **보관함**: `hidden` + `load` 는 늘 빈 목록이라 흐름·전부·찾기에 오지 않는다. 연 뒤에도 값은 가리고 누르는 동안만 보인다. 5분 손대지 않거나 화면이 가려지면 다시 잠근다.
+- **임시 기록장**: `records/writing/interim-book.tsx` 는 D2-3 의 `records/book` 이 들어오면 지운다. 합칠 때 space.tsx 충돌은 D2-3 쪽으로 푼다.
+- **col-form.tsx** 는 다른 단위(D2-3·D2-4)가 아직 써서 남겼다. 순수 함수는 `records/fields.ts` 로 옮겼다.
+- **photos-flow.ts** 는 지웠다(기록 목록 의존). 사진 렌즈가 HEIC 미리 보기 판단을 직접 한다.
+- 렌즈 줄(Entry)은 `amount` 를 쓰지 않는다.
+- 기록장이 들을 사건: `otto:lens-open`(렌즈 열기) · `otto:lens-changed`(다시 읽기).
+- 대표 자리(Head)가 있는 렌즈는 줄이 0개여도 빈 화면 문장을 띄우지 않는다(기록장 쪽 약속 — D2-3 에 전한다).
+- 미리 보기 씨앗(`scripts/preview`)에 가짜 사진 25장(색 띠 PNG)과 읽는 책 쪽수를 넣었다.
+
+#### 합칠 때 정한 것
+- 임시 기록장(`records/writing/interim-book.tsx`)은 지우고 렌즈 B 를 D2-3 기록장(`records/book`)에 꽂았다. 옛 주소 별칭(diary→words 등)은 `parseBookPath` 로 옮겼다.
+- `records/fields.ts` 는 D2-3 의 `records/record-save.ts` 와 같은 내용이라 지우고 record-save 를 쓴다.
+- 기록장이 `more()`(내가 만든 렌즈)를 부르고 `otto:lens-changed`(렌즈 목록·흐름 다시 읽기)·`otto:lens-open`(렌즈로 옮기기)을 듣는다. 렌즈 줄 「+」는 만들기 지면(렌즈 id `new`)을 연다.
+- 대표 자리가 있는 숨은 렌즈(보관함·「+」)는 날 줌에서 흐름을 그리지 않는다.
+- 내가 만든 렌즈 줄(raw `{ appId, row }`)은 기록장에서 밀어 지울 수 있다. 읽은 것·다닌 곳 줄은 여기서 지우지 않는다(책·여행 하나를 통째로 지우게 되므로).
+

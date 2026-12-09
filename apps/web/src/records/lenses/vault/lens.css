@@ -1,0 +1,130 @@
+/* 보관함(D2-5). 접두 vault-. 잠금 지면은 가운데 한 장, 연 뒤에는 이름 줄 + 가린 값. */
+.vault-lock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-4);
+  padding: var(--s-7) 0 var(--s-8);
+}
+.vault-lock__mark {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--r-round);
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+.vault-lock__title {
+  margin-top: var(--s-2);
+}
+.vault-lock__lead {
+  color: var(--ink-2);
+  word-break: keep-all;
+  text-wrap: pretty;
+  margin-bottom: var(--s-3);
+}
+.vault-lock__note {
+  color: var(--ink-3);
+}
+
+.vault-open {
+  margin-bottom: var(--s-7);
+}
+.vault-open__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px solid var(--rule-strong);
+}
+.vault-open__eyebrow {
+  color: var(--ink-3);
+}
+.vault-open__n {
+  color: var(--ink);
+  margin-left: var(--s-1);
+}
+.vault-open__how {
+  margin: var(--s-3) 0 var(--s-5);
+  color: var(--ink-3);
+}
+.vault-open__off,
+.vault-open__empty {
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.vault-open__guide {
+  margin-top: var(--s-3);
+  color: var(--ink-3);
+  word-break: keep-all;
+}
+
+.vault-group + .vault-group {
+  margin-top: var(--s-6);
+}
+.vault-group__label {
+  color: var(--ink-3);
+  padding-bottom: var(--s-2);
+  border-bottom: 1px solid var(--rule);
+}
+.vault-group__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vault-item {
+  padding: var(--s-4) 0 var(--s-2);
+  border-bottom: 1px solid var(--rule);
+}
+.vault-item__head {
+  display: grid;
+  gap: 2px;
+}
+.vault-item__meta {
+  color: var(--ink-3);
+}
+.vault-item__value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+/* 누르고 있는 동안만 값 — 손을 떼면 바로 가린다. 글자를 고르지 못하게 */
+.vault-hold {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.vault-hold__value {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color var(--m-quick);
+}
+.vault-hold.is-held .vault-hold__value {
+  color: var(--seal);
+  letter-spacing: 0.02em;
+}
+.vault-hold__hint {
+  flex: none;
+  color: var(--ink-3);
+}

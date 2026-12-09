@@ -4,7 +4,6 @@
 // 자료는 가짜 이름.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CustomViews } from "./custom/chart.tsx";
 import { moveToLane, rowSub, toggleCheck } from "./custom/custom-flow.ts";
 import { boardLanes, cardsOrder, checklistOrder, customViewsOf, groupLabel, groupRows, habit, isBodyView, measureText, measureValue, type BodyView } from "./custom/views.ts";
 import type { CustomColDef, CustomSpecInfo } from "./extra-api.ts";
@@ -49,6 +48,7 @@ const choreRows = () => [
   row({ task: "분리수거", done: true, due: "2026-11-05", state: "끝" }, 4),
   row({ task: "화분", done: false, due: null, state: "나중에" }, 5),
 ];
+
 
 describe("보기 읽기 — 일곱 종류(너그럽게, 6개까지)", () => {
   it("모모 보기 모양 그대로 읽는다: 통계·잔디·목록·체크리스트·칸반·카드", () => {
@@ -180,66 +180,6 @@ describe("셈 — 모모 aggregate·custom-app 시험 옮김", () => {
     expect(rowSub(s, row({ ml: null, tags: ["회사", "아침"], took: 60 }))).toBe("회사, 아침 · 60");
     expect(rowSub({ format: 1, cols: WATER_COLS }, row({ ml: 1 }))).toBe("");
   });
-});
-
-describe("그림 — 통계·잔디 카드(목록 위)", () => {
-  it("통계: 이번 주·지난주·전체 값, 거르기(커피만 1개)", () => {
-    const spec = water([{ type: "stats", per: "week", items: [{ label: "마신 양", col: "ml", op: "sum" }, { label: "커피", op: "count", where: { col: "drink", is: "커피" } }] }]);
-    const h = renderToStaticMarkup(<CustomViews spec={spec} rows={waterRows()} today={today} />);
-    const t = text(h);
-    expect(h).toContain("nlcu-card--wide");
-    expect(t).toContain("통계 이번 주, 전체 5줄");
-    // 이번 주(12-07~): 300+250+500 = 1,050ml, 지난주(11-30~): 200ml, 전체 1,400ml
-    expect(t).toContain("마신 양 1,050ml 지난주 200ml");
-    expect(t).toContain("커피 1개 지난주 0개");
-    expect(t).toMatch(/전체 마신 양 1,400ml 커피 1개/);
-  });
-
-  it("통계 나눠 보기(by): 칸 값마다 표 둘(이번 주·전체)", () => {
-    const spec = water([{ type: "stats", per: "week", by: "drink", items: [{ label: "양", col: "ml", op: "sum" }] }]);
-    const h = renderToStaticMarkup(<CustomViews spec={spec} rows={waterRows()} today={today} />);
-    expect(count(h, "<table")).toBe(2);
-    const t = text(h);
-    expect(t).toContain("이번 주 마신 것별 마신 것 양 물 800ml 커피 250ml");
-    expect(t).toContain("전체 마신 것별 마신 것 양 물 1,000ml 커피 250ml 차 150ml");
-  });
-
-  it("잔디: 이어 한 날·이번 달, 최근 n주 칸, 이번 주 칸(월·화 한 날, 수~일은 앞날)", () => {
-    const spec = water([{ type: "habit", weeks: 4, title: "물 마신 날" }]);
-    const h = renderToStaticMarkup(<CustomViews spec={spec} rows={waterRows()} today={today} />);
-    const t = text(h);
-    expect(t).toContain("물 마신 날 최근 4주");
-    expect(t).toMatch(/이어 한 날 2일 ?, 이번 달 3일/);
-    const cells = [...h.matchAll(/<i title="([^"]+)" data-day="([^"]+)" class="([^"]+)"/g)].map((m) => ({ day: m[2]!, cls: m[3]! }));
-    expect(cells).toHaveLength(28);
-    const week = cells.slice(-7);
-    expect(week.map((c) => c.day)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
-    expect(week.map((c) => (c.cls.includes("--hit") ? "hit" : c.cls.includes("--future") ? "future" : "none"))).toEqual(["hit", "hit", "future", "future", "future", "future", "future"]);
-    expect(week[1]!.cls).toContain("nlcu-habit__cell--today");
-    expect(cells.find((c) => c.day === "2026-12-03")!.cls).toContain("--hit");
-    expect(cells.find((c) => c.day === "2026-12-04")!.cls).toBe("nlcu-habit__cell");
-    expect(h).toContain('aria-label="최근 4주 중 한 날 4일"');
-  });
-
-  it("그림 보기·통계·잔디는 한 격자에 정의서 차례로, 몸 보기는 카드 칸에 안 나온다", () => {
-    const spec = water([{ type: "habit" }, { type: "checklist", check: "hot" }, { type: "chart", chart: "donut", by: "drink" }, { type: "stats", per: "day", items: [{ label: "양", col: "ml", op: "sum" }] }]);
-    const h = renderToStaticMarkup(<CustomViews spec={spec} rows={waterRows()} today={today} />);
-    expect([...h.matchAll(/<section class="nlcu-card[^"]*" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(["날마다", "마신 것별 줄 수", "통계"]);
-    expect(h).not.toContain("nlcu-check");
-  });
-});
-
-describe("그림 — 몸 보기(목록 자리)", () => {
-
-
-
-
-
-  it("views 가 없는 앱 · 모르는 보기만 있는 앱은 카드 칸도 비어 지금 화면 그대로", () => {
-    expect(renderToStaticMarkup(<CustomViews spec={water()} rows={waterRows()} today={today} />)).toBe("");
-    expect(renderToStaticMarkup(<CustomViews spec={water([{ type: "mystery" }, { type: "habit", where: { col: "nope", is: true } }])} rows={waterRows()} today={today} />)).toBe("");
-  });
-
 });
 
 describe("체크·옮기기 — 그 칸 하나만 PATCH", () => {

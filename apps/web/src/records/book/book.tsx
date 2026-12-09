@@ -12,6 +12,7 @@ import { onData } from "../../live-data.ts";
 import { tabPathHash } from "../../nav.ts";
 import { fillLine } from "../../shell/line-events.ts";
 import { DeleteQueue, josa } from "../delete-queue.ts";
+import { LENS_CHANGED, LENS_OPEN } from "../writing/lens-kit.ts";
 import { customApi, photosApi } from "../extra-api.ts";
 import type { DateRange, Entry, LensDef } from "../lens-types.ts";
 import { errText } from "../model.ts";
@@ -39,8 +40,11 @@ export interface BookPlace {
 }
 
 /** 주소 조각 → 자리(순수) */
+/** 옛 기록 주소(#/records/diary 등) → 렌즈 */
+export const LENS_ALIAS: Record<string, string> = { diary: "words", memo: "words", reading: "read", photos: "photo", travel: "place", videos: "seen", "custom-new": "new" };
+
 export function parseBookPath(path: string[]): BookPlace {
-  const lens = path[0] && /^[a-z0-9-]+$/.test(path[0]) ? path[0] : "all";
+  const lens = path[0] && /^[a-z0-9-]+$/.test(path[0]) ? (LENS_ALIAS[path[0]] ?? path[0]) : "all";
   const zoom: Zoom = path[1] === "month" || path[1] === "year" ? path[1] : "day";
   const at = path[2];
   const ok = at && (zoom === "day" ? /^\d{4}-\d\d-\d\d$/ : zoom === "month" ? /^\d{4}-\d\d$/ : /^\d{4}$/).test(at);
@@ -171,7 +175,15 @@ function useEvents(month: string | null, rev: number): CalEvent[] {
 }
 
 /** 줄 지우기(앱마다 맞는 API) */
+/** 내가 만든 렌즈(lenses/custom)의 줄: raw = { appId, row } */
+const customRow = (e: Entry): { appId: number; rowId: number } | null => {
+  const r = e.raw as { appId?: unknown; row?: { id?: unknown } } | null;
+  return r && typeof r === "object" && typeof r.appId === "number" && typeof r.row?.id === "number" ? { appId: r.appId, rowId: r.row.id } : null;
+};
+
 async function removeEntry(e: Entry): Promise<void> {
+  const c = customRow(e);
+  if (c) return void (await customApi.removeRow(c.appId, c.rowId));
   const r = lineRaw(e);
   const rec = r.record as { id?: number } | undefined;
   if (!r.app || rec?.id === undefined) throw new Error("이 줄은 여기서 지울 수 없어요");
@@ -180,6 +192,7 @@ async function removeEntry(e: Entry): Promise<void> {
   await recordsApi.remove(r.app, rec.id);
 }
 const deletable = (e: Entry) => {
+  if (customRow(e)) return true;
   const r = lineRaw(e);
   return !!r.app && r.app !== "videos" && (r.record as { id?: unknown } | undefined)?.id !== undefined;
 };
@@ -203,6 +216,9 @@ function BookRow({ entry, lens, up, down, fresh, open, index, onToggle, onDelete
     </li>
   );
 }
+
+/** 렌즈 줄 「+」가 여는 만들기 지면(lenses/custom 의 기본 렌즈 id) */
+const NEW_LENS = "new";
 
 const EXAMPLES = ["점심 김치찌개 12,000원", "5km 32분 달렸어", "일기: 오래 미뤄 둔 책상 정리를 했다"];
 
@@ -237,6 +253,21 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     return () => {
       clearTimeout(t);
       off();
+    };
+  }, []);
+
+  // 렌즈가 보내는 사건: 다시 읽기(otto:lens-changed) · 다른 렌즈로 옮기기(otto:lens-open — 내가 만든 렌즈를 막 만든 뒤)
+  useEffect(() => {
+    const changed = () => setRev((r) => r + 1);
+    const opened = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) go({ lens: id, zoom: "day" });
+    };
+    window.addEventListener(LENS_CHANGED, changed);
+    window.addEventListener(LENS_OPEN, opened);
+    return () => {
+      window.removeEventListener(LENS_CHANGED, changed);
+      window.removeEventListener(LENS_OPEN, opened);
     };
   }, []);
 
@@ -354,10 +385,12 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     { id: "all", label: "전부" },
     ...lenses.filter((l) => !l.hidden).map((l) => ({ id: l.id, label: l.label })),
     { id: "+", label: "+" },
-    ...lenses.filter((l) => l.hidden).map((l) => ({ id: l.id, label: l.label })),
+    ...lenses.filter((l) => l.hidden && l.id !== NEW_LENS).map((l) => ({ id: l.id, label: l.label })),
   ];
+  const hasNew = lenses.some((l) => l.id === NEW_LENS);
   const pickLens = (id: string) => {
-    if (id === "+") return fillLine("새로 기록하고 싶은 것: ");
+    if (id === "+" && hasNew) id = NEW_LENS;
+    else if (id === "+") return fillLine("새로 기록하고 싶은 것: ");
     setOpen(null);
     go({ lens: id, zoom: place.zoom, ...(place.zoom !== "day" && place.at ? { at: place.at } : {}) });
   };
@@ -492,10 +525,10 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
         {title}
       </header>
       <div className="book-lenses">
-        <LensRail items={rail} value={lensId} onChange={pickLens} label="렌즈" />
+        <LensRail items={rail} value={lensId === NEW_LENS ? "+" : lensId} onChange={pickLens} label="렌즈" />
       </div>
 
-      {lens?.hidden && !lens.Head && place.zoom === "day" ? (
+      {lens?.hidden && lens.Head && place.zoom === "day" ? null : lens?.hidden && !lens.Head && place.zoom === "day" ? (
         <EmptyLine sentence="보관함은 잠겨 있어요." sub="흐름과 찾기에는 섞이지 않아요." />
       ) : place.zoom === "month" && monthKey ? (
         zoomData ? (

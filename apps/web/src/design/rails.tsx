@@ -32,7 +32,8 @@ export function LensRail<T extends string>({ items, value, onChange, label }: { 
   useEffect(() => {
     const el = ref.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [value]);
+    // 낱말이 늦게 붙어도(내가 만든 렌즈 등) 켜진 낱말을 다시 보이게
+  }, [value, items.length]);
   const onKey = (e: KeyboardEvent) => {
     const to = nextItem(items, value, e.key);
     if (!to || e.key === "ArrowUp" || e.key === "ArrowDown") return;

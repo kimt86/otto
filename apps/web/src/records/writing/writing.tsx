@@ -1,0 +1,284 @@
+// 일기·메모 전체 화면 지면(D2-5, docs/design.md §5.3 「고치기」): 읽기 지면 ↔ 글쓰기 지면.
+// 지면 = 명조 lead(19/31), 읽는 폭 640. 조작은 위 한 줄뿐(← 닫기 · 날짜 · 고치기/다 썼어요). 상자·테두리 없음.
+// 글쓰기는 멈추면 0.9초 뒤 저절로 저장(바뀐 칸만), 닫을 때도 남은 것을 저장한다. 지우기는 위 한 줄에서 한 번 더 묻는다.
+// 영상 글 읽기도 같은 지면을 쓴다(ReadingSurface — 본문 마크다운만).
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Icon } from "../../design/icon.tsx";
+import { WordLink } from "../../design/words.tsx";
+import { fromMarkdown, type Block } from "../doc-blocks.ts";
+import { longDayLabel } from "./lens-kit.ts";
+import { charCount, saveWriting, type WritingDoc } from "./writing-model.ts";
+import "./writing.css";
+
+const NOUN: Record<WritingDoc["app"], string> = { diary: "일기", memo: "메모" };
+const SAVE_WAIT = 900;
+
+type SaveState = "saved" | "dirty" | "saving" | "failed";
+
+/** 본문 블록을 지면 글로(제목 단계·목록·사진·잠긴 블록은 원문 caption) */
+export function DocBody({ md, imgSrc = (s) => s }: { md: string; imgSrc?: (src: string) => string }) {
+  const blocks = fromMarkdown(md);
+  const out: ReactNode[] = [];
+  let bullets: Block[] = [];
+  const flush = () => {
+    if (!bullets.length) return;
+    out.push(
+      <ul className="writing-body__list t-lead" key={`u${out.length}`}>
+        {bullets.map((b, i) => (
+          <li key={i}>{b.kind === "text" ? b.text : null}</li>
+        ))}
+      </ul>,
+    );
+    bullets = [];
+  };
+  blocks.forEach((b, i) => {
+    if (b.kind === "text" && b.bullet) {
+      bullets.push(b);
+      return;
+    }
+    flush();
+    if (b.kind === "text") {
+      if (!b.text.trim()) return;
+      if (b.style.startsWith("HEADING")) out.push(<h2 key={i} className="t-title writing-body__head">{b.text}</h2>);
+      else
+        out.push(
+          <p key={i} className="t-lead writing-body__p">
+            {b.text}
+          </p>,
+        );
+    } else if (b.kind === "image") out.push(<img key={i} className="writing-body__img" src={imgSrc(b.src)} alt={b.alt} loading="lazy" />);
+    else out.push(<pre key={i} className="t-caption writing-body__raw">{b.raw}</pre>);
+  });
+  flush();
+  return <div className="writing-body">{out}</div>;
+}
+
+/** 위 한 줄 + 지면. 포털로 body 에 붙어 데스크·자리 줄을 덮는다 */
+function Surface({ label, top, children, onClose }: { label: string; top: ReactNode; children: ReactNode; onClose: () => void }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  const scroller = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close.current();
+    };
+    window.addEventListener("keydown", onKey);
+    document.documentElement.dataset.writing = "open";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      delete document.documentElement.dataset.writing;
+    };
+  }, []);
+  const node = (
+    <div className="writing" role="dialog" aria-modal="true" aria-label={label} ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}>
+      <div className={`writing-top${scrolled ? " writing-top--ruled" : ""}`}>{top}</div>
+      <div className="writing-sheet">{children}</div>
+    </div>
+  );
+  return typeof document === "undefined" ? node : createPortal(node, document.body);
+}
+
+function TopBack({ onClose }: { onClose: () => void }) {
+  return (
+    <button type="button" className="writing-top__back" onClick={onClose} aria-label="닫기">
+      <Icon name="back" size={20} />
+      <span className="t-ui">기록</span>
+    </button>
+  );
+}
+
+/** 읽기 전용 지면(영상 글 등) */
+export function ReadingSurface({ eyebrow, title, meta, md, imgSrc, onClose, actions }: { eyebrow: string; title: string; meta?: string; md: string; imgSrc?: (s: string) => string; onClose: () => void; actions?: ReactNode }) {
+  return (
+    <Surface
+      label={title}
+      onClose={onClose}
+      top={
+        <>
+          <TopBack onClose={onClose} />
+          <span className="writing-top__mid t-caption">{eyebrow}</span>
+          <span className="writing-top__acts">{actions}</span>
+        </>
+      }
+    >
+      <p className="t-label writing-eyebrow">{eyebrow}</p>
+      <h1 className="t-display writing-title">{title}</h1>
+      {meta && <p className="t-caption writing-meta">{meta}</p>}
+      <DocBody md={md} {...(imgSrc ? { imgSrc } : {})} />
+    </Surface>
+  );
+}
+
+/**
+ * 일기·메모 지면. start="read" 면 읽기 지면으로 열고 「고치기」로 글쓰기. 새 글(id null)은 바로 글쓰기.
+ * onSaved 는 저장될 때마다(흐름이 다시 읽게), onDelete 는 「지우기」를 확인한 뒤.
+ */
+export function WritingSurface({
+  doc,
+  start = "read",
+  onClose,
+  onSaved,
+  onDelete,
+  save = saveWriting,
+}: {
+  doc: WritingDoc;
+  start?: "read" | "write";
+  onClose: () => void;
+  onSaved?: (d: WritingDoc) => void;
+  onDelete?: (d: WritingDoc) => Promise<void> | void;
+  save?: typeof saveWriting;
+}) {
+  const [mode, setMode] = useState<"read" | "write">(doc.id === null ? "write" : start);
+  const [draft, setDraft] = useState(doc);
+  const [state, setState] = useState<SaveState>("saved");
+  const [asking, setAsking] = useState(false);
+  const saved = useRef(doc);
+  const latest = useRef(doc);
+  latest.current = draft;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inflight = useRef<Promise<void> | null>(null);
+  const body = useRef<HTMLTextAreaElement>(null);
+
+  const flush = useCallback(async () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (inflight.current) await inflight.current;
+    const before = saved.current;
+    const after = latest.current;
+    if (before.title === after.title && before.body === after.body && before.date === after.date && before.id !== null) {
+      setState("saved");
+      return;
+    }
+    setState("saving");
+    const run = (async () => {
+      try {
+        const next = await save(before, after);
+        saved.current = next;
+        if (next.id !== latest.current.id) setDraft((d) => ({ ...d, id: next.id }));
+        setState(latest.current.title === next.title && latest.current.body === next.body ? "saved" : "dirty");
+        if (next.id !== null) onSaved?.(next);
+      } catch {
+        setState("failed");
+      }
+    })();
+    inflight.current = run;
+    await run;
+    inflight.current = null;
+  }, [save, onSaved]);
+
+  const change = (patch: Partial<WritingDoc>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    setState("dirty");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), SAVE_WAIT);
+  };
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+
+  // 본문 칸은 글을 따라 자란다
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft.body, mode]);
+
+  const close = async () => {
+    if (mode === "write" && state !== "saved") await flush();
+    onClose();
+  };
+  const done = async () => {
+    await flush();
+    if (latest.current.id === null) onClose();
+    else setMode("read");
+  };
+  const noun = NOUN[doc.app];
+  const stateText = state === "saving" ? "저장 중" : state === "dirty" ? "적는 중" : state === "failed" ? "저장 못 함" : draft.id === null ? "" : "저장됨";
+
+  const top = asking ? (
+    <>
+      <span className="writing-top__ask t-ui">이 {noun}를 지울까요?</span>
+      <span className="writing-top__acts">
+        <WordLink
+          label="지우기"
+          seal
+          onClick={async () => {
+            await onDelete?.(latest.current);
+            onClose();
+          }}
+        />
+        <span className="d-words__sep" aria-hidden="true">
+          ·
+        </span>
+        <WordLink label="그만" onClick={() => setAsking(false)} />
+      </span>
+    </>
+  ) : (
+    <>
+      <TopBack onClose={() => void close()} />
+      <span className="writing-top__mid t-caption">{longDayLabel(draft.date)}</span>
+      <span className="writing-top__acts">
+        {mode === "read" ? (
+          <>
+            {onDelete && draft.id !== null && <WordLink label="지우기" onClick={() => setAsking(true)} />}
+            {onDelete && draft.id !== null && (
+              <span className="d-words__sep" aria-hidden="true">
+                ·
+              </span>
+            )}
+            <WordLink label="고치기" onClick={() => setMode("write")} />
+          </>
+        ) : (
+          <>
+            {stateText && (
+              <span className={`t-caption writing-top__state${state === "failed" ? " t-seal" : ""}`} role="status">
+                {stateText}
+              </span>
+            )}
+            <WordLink label="다 썼어요" onClick={() => void done()} />
+          </>
+        )}
+      </span>
+    </>
+  );
+
+  return (
+    <Surface label={`${noun} — ${longDayLabel(draft.date)}`} top={top} onClose={() => void close()}>
+      {mode === "read" ? (
+        <article className="writing-read">
+          <p className="t-label writing-eyebrow">
+            {noun}
+            {doc.time ? ` · ${doc.time}` : ""}
+          </p>
+          {draft.title && <h1 className="t-display writing-title">{draft.title}</h1>}
+          {doc.meta && <p className="t-caption writing-meta">{doc.meta}</p>}
+          {draft.body.trim() ? <DocBody md={draft.body} /> : <p className="t-lead t-ink-3">아직 본문이 없어요.</p>}
+        </article>
+      ) : (
+        <div className="writing-write">
+          <p className="t-label writing-eyebrow">{draft.id === null ? `새 ${noun}` : noun}</p>
+          <input
+            className="t-title writing-write__title"
+            value={draft.title}
+            placeholder="제목"
+            aria-label="제목"
+            onChange={(e) => change({ title: e.target.value })}
+          />
+          <textarea
+            ref={body}
+            className="t-lead writing-write__body"
+            value={draft.body}
+            placeholder={doc.app === "diary" ? "오늘은 어땠나요" : "적어 둘 것"}
+            aria-label="본문"
+            autoFocus={doc.id === null || start === "write"}
+            onChange={(e) => change({ body: e.target.value })}
+          />
+          <p className="t-caption writing-write__count" aria-live="off">
+            {charCount(draft.body).toLocaleString("ko-KR")}자
+          </p>
+        </div>
+      )}
+    </Surface>
+  );
+}

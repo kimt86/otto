@@ -1,0 +1,97 @@
+/* 영상 글 렌즈(D2-5). 접두 seen-. 큰 숫자 하나 + 새 영상 줄. */
+.seen-head {
+  margin-bottom: var(--s-7);
+}
+.seen-head__eyebrow {
+  color: var(--ink-3);
+  margin-bottom: var(--s-2);
+}
+.seen-head__count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+.seen-head__of {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.seen-head__progress {
+  margin-top: var(--s-4);
+}
+.seen-head__goal {
+  margin-top: var(--s-2);
+  color: var(--ink-3);
+}
+
+.seen-new {
+  margin-top: var(--s-7);
+  border-top: 2px solid var(--rule-strong);
+  padding-top: var(--s-3);
+}
+.seen-new__label {
+  color: var(--ink-3);
+}
+.seen-new__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.seen-new__row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: var(--row-min);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.seen-new__main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.seen-new__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  word-break: keep-all;
+}
+.seen-new__sub {
+  color: var(--ink-3);
+}
+.seen-new__act {
+  flex: none;
+}
+.seen-new__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  color: var(--ink-2);
+}
+
+/* 줄 */
+.seen-line {
+  display: block;
+}
+.seen-line__title {
+  display: block;
+  word-break: keep-all;
+}
+.seen-line__sub {
+  display: block;
+  color: var(--ink-3);
+}
+.seen-edit {
+  padding: var(--s-2) 0;
+}
+.seen-edit__summary {
+  color: var(--ink-2);
+  margin-bottom: var(--s-2);
+  word-break: keep-all;
+}
