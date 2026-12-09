@@ -79,9 +79,12 @@ export async function approveFromLine(a: Approval, onChange: (a: Approval) => vo
 }
 
 /** 접힌 한 줄: 인주 점 · 무엇을 기다리나 · 엿보기(mono) — 허락 · 보기 */
-export function FoldLine({ a, more, onChange, onOpen }: { a: Approval; more: number; onChange: (a: Approval) => void; onOpen: () => void }) {
+/** 위험 권한을 접힌 줄에서 한 번 눌렀을 때 제목 자리에 보이는 까닭(펼친 지면의 경고와 같은 말) */
+export const FOLD_DANGER_TEXT = "지우는 명령이 들어 있어요";
+
+export function FoldLine({ a, more, onChange, onOpen, initialArmed = false }: { a: Approval; more: number; onChange: (a: Approval) => void; onOpen: () => void; initialArmed?: boolean }) {
   const [busy, setBusy] = useState(false);
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useState(initialArmed);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 4000);
@@ -100,16 +103,22 @@ export function FoldLine({ a, more, onChange, onOpen }: { a: Approval; more: num
     setArmed(false);
   };
   return (
-    <div className="ccs-fold" data-approval-id={a.id}>
+    <div className={armed ? "ccs-fold ccs-fold--armed" : "ccs-fold"} data-approval-id={a.id}>
       <button type="button" className="ccs-fold__open" onClick={onOpen} aria-expanded="false" aria-label={`${line.title} — 펼치기`}>
         <span className="ccs-fold__dot" aria-hidden="true" />
-        <span className="ccs-fold__title">{line.title}</span>
-        {line.peek && <span className="ccs-fold__peek">{line.peek}</span>}
-        {more > 0 && <span className="ccs-fold__count">외 {more}</span>}
+        {armed ? <span className="ccs-fold__title ccs-fold__title--warn">{FOLD_DANGER_TEXT}</span> : <span className="ccs-fold__title">{line.title}</span>}
+        {!armed && line.peek && <span className="ccs-fold__peek">{line.peek}</span>}
+        {!armed && more > 0 && <span className="ccs-fold__count">외 {more}</span>}
       </button>
-      <span className="ccs-fold__dash" aria-hidden="true">
-        —
+      {/* 까닭을 읽어 주는 칸: 늘 있어야 바뀐 글을 알린다 */}
+      <span className="d-sr" aria-live="polite">
+        {armed ? `${FOLD_DANGER_TEXT}. 한 번 더 누르면 허락해요.` : ""}
       </span>
+      {!armed && (
+        <span className="ccs-fold__dash" aria-hidden="true">
+          —
+        </span>
+      )}
       {answerable ? (
         <WordLinks
           className="ccs-fold__acts"

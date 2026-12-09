@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Approval } from "../api.ts";
 import { ConflictError } from "../api.ts";
-import { ApprovalRise, approveFromLine, FOLD_AWAY, FOLD_BOTTOM, foldAfterScroll, foldAnswerable, foldOnView } from "./approval-rise.tsx";
+import { ApprovalRise, approveFromLine, FOLD_AWAY, FOLD_BOTTOM, FOLD_DANGER_TEXT, FoldLine, foldAfterScroll, foldAnswerable, foldOnView } from "./approval-rise.tsx";
 
 const card = (o: Partial<Approval> = {}): Approval => ({
   id: "ap1",
@@ -102,6 +102,25 @@ describe("접힌 줄의 허락 누름", () => {
     expect(calls).toEqual([["ap1", "approve"]]);
     expect(got.map((a) => a.status)).toEqual(["approved"]);
   });
+  it("위험 명령을 한 번 누른 줄(armed): 제목 자리에 인주색 까닭, 알림 칸에 읽어 줄 글, 「—」·엿보기 없이 「한 번 더」", () => {
+    const rm = card({ payload: { host: "mbp", sessionId: "s1", toolName: "Bash", danger: true }, summary: "Claude Code 권한 · 시안-세션: Bash rm -rf dist" });
+    const html = renderToStaticMarkup(<FoldLine a={rm} more={1} onChange={noop} onOpen={noop} initialArmed />);
+    expect(FOLD_DANGER_TEXT).toBe("지우는 명령이 들어 있어요");
+    expect(html).toContain('class="ccs-fold ccs-fold--armed"');
+    expect(html).toContain(`<span class="ccs-fold__title ccs-fold__title--warn">${FOLD_DANGER_TEXT}</span>`);
+    expect(html).toMatch(/aria-live="polite">지우는 명령이 들어 있어요\. 한 번 더 누르면 허락해요\.<\/span>/);
+    expect(html).toContain(">한 번 더</span>");
+    expect(html).not.toContain("ccs-fold__dash");
+    expect(html).not.toContain("ccs-fold__peek");
+    expect(html).not.toContain('<span class="ccs-fold__title">');
+  });
+  it("누르기 전(armed 아님): 원래 제목, 알림 칸은 비어 있다", () => {
+    const html = renderToStaticMarkup(<FoldLine a={card()} more={0} onChange={noop} onOpen={noop} />);
+    expect(html).toContain("Bash 허락을 기다려요");
+    expect(html).toContain('aria-live="polite"></span>');
+    expect(html).toContain("ccs-fold__dash");
+    expect(html).not.toContain(FOLD_DANGER_TEXT);
+  });
   it("이미 다른 곳에서 답했으면 그 카드로 바꾼다", async () => {
     const got: Approval[] = [];
     const ok = await approveFromLine(card(), (a) => got.push(a), async () => {
@@ -122,6 +141,13 @@ describe("지면 CSS", () => {
   it("접힌 줄의 낱말(허락·보기)은 44px 누름 칸", () => {
     expect(rule(".ccs-fold__acts .d-word")).toMatch(/min-width:\s*var\(--hit\)/);
     expect(rule(".ccs-fold__open")).toMatch(/min-height:\s*var\(--hit\)/);
+  });
+  it("허락·보기 낱말 둘레에 틈(좌우 --s-1), 좁은 줄에서는 명령 엿보기를 통째로 숨긴다", () => {
+    expect(rule(".ccs-fold__acts .d-word")).toMatch(/padding:\s*0 var\(--s-1\)/);
+    expect(rule(".ccs-fold")).toMatch(/container-type:\s*inline-size/);
+    expect(css).toMatch(/@container \(max-width: 459px\) \{\s*\.ccs-fold__peek \{\s*display: none;/);
+    expect(rule(".ccs-fold__title--warn")).toMatch(/color:\s*var\(--seal\)/);
+    expect(css).toMatch(/@container \(max-width: 359px\) \{\s*\.ccs-fold__dash \{\s*display: none;/);
   });
   it("접힘·펼침 움직임은 --m-settle 의 transform·opacity 만", () => {
     expect(rule(".ccs-rise--shift .ccs-rise__card")).toMatch(/ccs-unfold var\(--m-settle\)/);

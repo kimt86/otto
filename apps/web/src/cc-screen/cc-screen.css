@@ -910,8 +910,11 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 
 /* 접힌 한 줄: 인주 점 · 「Bash 허락을 기다려요」 · 명령 엿보기(mono, 말줄임) — 허락 · 보기.
-   줄 전체가 펼침 단추이고, 「허락」은 따로 누르는 44px 칸이다. 아래 줄(입력)과 한 장으로 붙는다. */
+   줄 전체가 펼침 단추이고, 「허락」은 따로 누르는 44px 칸이다. 아래 줄(입력)과 한 장으로 붙는다.
+   엿보기는 약 12자(96px)를 못 얻는 좁은 줄(폰 세로)에서는 통째로 숨긴다 — 「rm -…」 같은 뜻 없는 조각을 남기지 않게.
+   위험 명령을 한 번 누르면(--armed) 제목 자리가 인주색 까닭으로 바뀌고 「—」는 빠진다. */
 .ccs-fold {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -957,6 +960,13 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   line-height: 1.25rem;
   white-space: nowrap;
 }
+.ccs-fold__title--warn {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--seal);
+}
 .ccs-fold__peek {
   flex: 1 1 auto;
   min-width: 0;
@@ -967,6 +977,23 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   color: var(--ink-3);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+@container (max-width: 459px) {
+  .ccs-fold__peek {
+    display: none;
+  }
+}
+/* 아주 좁은 줄(320px 폰): 「—」를 빼고 제목이 말줄임으로 줄어든다 — 「—」가 제목 위에 겹치지 않게 */
+@container (max-width: 359px) {
+  .ccs-fold__dash {
+    display: none;
+  }
+  .ccs-fold__title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 .ccs-fold__count {
   flex: none;
@@ -985,6 +1012,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-fold__acts .d-word {
   justify-content: center;
   min-width: var(--hit);
+  padding: 0 var(--s-1);
 }
 .ccs-fold__acts .d-word--seal {
   font-weight: 600;
