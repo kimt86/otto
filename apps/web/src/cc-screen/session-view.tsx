@@ -31,7 +31,7 @@ import { EffortSheet } from "./effort-sheet.tsx";
 import { installedOf, sessionOutdated, sessionRestartable, UpdateSheet } from "./update.tsx";
 import { CloseSheet, MoreSheet, RenameSheet, type SheetKind } from "./session-sheets.tsx";
 import { sessionSteps, useStepSwipe } from "./session-strip.tsx";
-import { ApprovalRise } from "./approval-rise.tsx";
+import { ApprovalRise, useRiseFold } from "./approval-rise.tsx";
 import { SideResizer, useSideWidth } from "./side-resizer.tsx";
 import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline } from "./side-panel.tsx";
 import { MemoTab } from "./memo-tab.tsx";
@@ -172,6 +172,9 @@ export function SessionView({
   const panelShown = !!session && shownPanel === "info";
   const timeline = useTimeline(host, sessionId, panelShown, session?.stateAt);
   const hasCards = d.cards.length > 0;
+  // 폰 승인 지면 접기(J2-4): 대화를 위로 굴리거나 다른 보기에 있으면 한 줄로 — 넓은 화면은 늘 펼침
+  const mainRef = useRef<HTMLDivElement>(null);
+  const riseFold = useRiseFold(mainRef, tab === "chat" ? "chat" : "other", !wide);
 
   const interrupt = async () => {
     if (!session) return;
@@ -353,7 +356,7 @@ export function SessionView({
         ref={bodyRef}
         style={sidePanel && side.width !== null ? ({ "--side-w": `${side.width}px` } as CSSProperties) : undefined}
       >
-        <div className="ccs-main">
+        <div className="ccs-main" ref={mainRef}>
           {!docLead && tabsBar}
           {tab === "chat" ? (
             <div className="ccs-pane" id="ccs-pane-chat" role="tabpanel" {...swipe}>
@@ -381,8 +384,8 @@ export function SessionView({
                   </Transcript>
                 )}
               </SessionPathContext.Provider>
-              {/* 이 세션에서 기다리는 승인·질문 카드: 입력창 바로 위에 붙는다(12-03 회청방 — 기록을 굴려도 그 자리). 다른 탭에서는 위 칸(.ccs-top) */}
-              <ApprovalRise cards={d.cards} onChange={d.updateCard} />
+              {/* 이 세션에서 기다리는 승인·질문 카드: 입력창 바로 위에 붙는다(기록을 굴려도 그 자리). 폰에서 위로 굴리면 한 줄로 접힌다(J2-4) */}
+              <ApprovalRise cards={d.cards} onChange={d.updateCard} fold={riseFold} />
               {session && ocState ? (
                 // opencode 모드: 같은 prompt 길(core 가 opencode 로 가름). Claude Code 쪽이 보낼 수 없는 세션이어도 core 가 판단한다
                 <PromptComposer
@@ -424,10 +427,10 @@ export function SessionView({
                 {panelBody(tab)}
               </div>
               {/* 다른 보기(정보·문서…)에서도 승인 지면은 늘 세션에게 말하는 줄 바로 위 — 머리 위로 뜨지 않는다(J1-2).
-                  메모·터미널은 제 입력이 있어 줄은 두지 않고 지면만 같은 자리(맨 아래)에 */}
+                  메모·터미널은 제 입력이 있어 줄은 두지 않고 지면만 같은 자리(맨 아래)에. 폰에서는 한 줄로 접힌 채 시작한다(J2-4) */}
               {(hasCards || otherLine) && (
                 <div className="ccs-dockline">
-                  <ApprovalRise cards={d.cards} onChange={d.updateCard} />
+                  <ApprovalRise cards={d.cards} onChange={d.updateCard} fold={riseFold} />
                   {otherLine && session && <PromptComposer s={session} live={live} onError={onError} onSent={afterSend} />}
                 </div>
               )}
