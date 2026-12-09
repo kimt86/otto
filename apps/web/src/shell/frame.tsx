@@ -61,15 +61,36 @@ export function useScrollFold(ref: RefObject<HTMLElement | null>, resetKey: stri
   return folded;
 }
 
-/** 자리 바꿈 전환: View Transitions API 가 있으면 그것으로(본문 단만 교차 페이드 + 8px), 없으면 CSS 교차 페이드 */
+/** 자리 바꿈 전환이 판 색을 넘기는가(순수): 바뀌기 전·뒤 틀 바탕색이 다르면 「turn」 — 저녁판(먹지) ↔ 다른 자리(종이) */
+export const placeVtMode = (before: string, after: string): "turn" | null => (before && after && before !== after ? "turn" : null);
+
+/** 전환 중에만 <html data-vt> 를 달아 shell.css 가 판 색이 넘어가는 자리 바꿈을 --m-turn 으로 그리게 한다 */
+export const VT_ATTR = "data-vt";
+
+type VtDoc = Document & { startViewTransition?: (f: () => void) => { finished: Promise<unknown> } };
+
+/** 자리 바꿈 전환: View Transitions API 가 있으면 그것으로(본문 단 한 장이 통째로 교차 페이드 + 8px), 없으면 바로 바꾼다.
+ *  판 색이 다른 두 화면 사이(저녁판 ↔ 다른 자리)면 뿌리·본문 단·데스크가 같은 --m-turn 으로 한꺼번에 넘어간다(J5-2).
+ *  줄인 움직임이어도 View Transitions 를 쓴다 — shell.css 가 120ms 페이드만 남긴다. */
 export function placeTransition(change: () => void, from: string, to: string): void {
-  const doc = typeof document === "undefined" ? null : (document as Document & { startViewTransition?: (f: () => void) => unknown });
-  const reduce = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!doc?.startViewTransition || from === to || reduce) {
+  const doc = typeof document === "undefined" ? null : (document as VtDoc);
+  if (!doc?.startViewTransition || from === to) {
     change();
     return;
   }
-  doc.startViewTransition(() => flushSync(change));
+  const html = doc.documentElement;
+  const paper = () => {
+    const shell = doc.querySelector(".shell");
+    return shell && typeof getComputedStyle === "function" ? getComputedStyle(shell).backgroundColor : "";
+  };
+  const before = paper();
+  const vt = doc.startViewTransition(() => {
+    // flushSync 는 사라지는 화면의 effect 정리(저녁판이 shell 뿌리에 단 d-dark 떼기)까지 마친다 — 그 뒤 색을 잰다
+    flushSync(change);
+    if (placeVtMode(before, paper()) === "turn") html.setAttribute(VT_ATTR, "turn");
+    else html.removeAttribute(VT_ATTR);
+  });
+  void vt?.finished?.finally(() => html.removeAttribute(VT_ATTR));
 }
 
 // ── 주소가 바뀌면 덮개를 닫는다(J4-6) ─────────────────────────────
