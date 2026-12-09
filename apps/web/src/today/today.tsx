@@ -79,9 +79,8 @@ export const emptyUi = (): TodayUi => ({
 
 /** 오늘 화면 영수증이 데스크에 머무는 시간(§5.1 — 본문을 덜 가리게 4초) */
 export const RECEIPT_TTL_MS = 4000;
-/** 데스크 한 줄에 「되돌리기」와 함께 들어가는 글자 수(390px 데스크·360px 여백 단 기준). 「어디」는 그 가운데 14자까지 */
-const RECEIPT_CHARS = 22;
-const WHERE_MAX = 14;
+/** 「어디」에 붙은 목표 글은 이만큼까지(「끝냄」「내일로」 같은 앞말은 늘 다 보인다) */
+const GOAL_MAX = 12;
 /** 앞에서부터 n 자(넘치면 끝을 「…」로) */
 const clip = (s: string, n: number): string => {
   const c = [...s];
@@ -89,15 +88,15 @@ const clip = (s: string, n: number): string => {
 };
 
 /**
- * 데스크 영수증 한 줄 「무엇 · 어디」. 데스크 영수증 이벤트는 글 하나만 받으므로 둘을 잇는다.
- * 말줄임은 여기서 미리 나눠 한다 — 데스크는 끝만 자르므로 그대로 넘기면 「끝냄」「내일로」가 먼저 잘린다.
- * 「어디」를 먼저 지키고(14자까지) 남은 만큼 제목에 준다(제목은 적어도 6자).
+ * 데스크 영수증 두 토막 「무엇」「어디」. OTTO 줄 영수증과 같은 위계로 그리도록 나눠 넘긴다.
+ * 제목 말줄임은 데스크가 실제 폭으로 한다(제목만 ellipsis, 「어디」는 다 보임) — 여기서 글자 수로 자르지 않는다.
+ * 「어디」가 목표 글을 품으면(「끝냄 ↑ 목표」) 목표 글만 12자쯤으로 줄인다.
  */
-export function receiptLine(what: string, where?: string): string {
+export function receiptLine(what: string, where?: string): { what: string; where?: string } {
   const t = what.trim();
-  if (!where) return clip(t, RECEIPT_CHARS);
-  const w = clip(where.trim(), WHERE_MAX);
-  return `${clip(t, Math.max(6, RECEIPT_CHARS - [...w].length - 1))} · ${w}`;
+  if (!where?.trim()) return { what: t };
+  const m = /^(.*↑ )(.+?)(에 묶었어요)?$/.exec(where.trim());
+  return { what: t, where: m ? `${m[1]}${clip(m[2]!, GOAL_MAX)}${m[3] ?? ""}` : where.trim() };
 }
 
 // ── 단추 일(시험이 가짜 API 로 부른다) ─────────────────────────────
@@ -149,7 +148,7 @@ export function todayActions(
   let rk = 0;
   const day = (f: (x: DayUi) => DayUi) => o.ui((u) => ({ ...u, day: f(u.day) }));
   const receipt = (r: Omit<NonNullable<TodayUi["receipt"]>, "key">) => {
-    const sent = o.desk?.({ what: receiptLine(r.what, r.where), ttl: RECEIPT_TTL_MS, ...(r.fail ? { fail: true } : {}), ...(r.undo ? { onUndo: r.undo } : {}) });
+    const sent = o.desk?.({ ...receiptLine(r.what, r.where), ttl: RECEIPT_TTL_MS, ...(r.fail ? { fail: true } : {}), ...(r.undo ? { onUndo: r.undo } : {}) });
     o.ui((u) => ({ ...u, receipt: sent ? null : { key: ++rk, ...r } }));
   };
   const fail = (e: unknown) => o.onError(e);

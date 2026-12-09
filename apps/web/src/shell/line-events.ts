@@ -84,8 +84,8 @@ export function sendAsk(text: string, route: Route, target: EventTarget | null =
 /** 데스크 영수증 이벤트 이름(CustomEvent<DeskReceiptOpen>) */
 export const DESK_RECEIPT_EVENT = "otto:desk-receipt";
 
-/** 화면이 데스크에 띄우는 영수증 — onUndo 를 주면 「되돌리기」 */
-export type DeskReceiptOpen = { what: string; fail?: boolean; ttl?: number; onUndo?: () => void };
+/** 화면이 데스크에 띄우는 영수증 「무엇 · 어디」 — onUndo 를 주면 「되돌리기」 */
+export type DeskReceiptOpen = { what: string; where?: string; fail?: boolean; ttl?: number; onUndo?: () => void };
 
 /** 데스크 위에 영수증을 띄운다. 받은 데스크가 있으면 true(없으면 화면이 제자리에 띄운다) */
 export function showDeskReceipt(detail: DeskReceiptOpen, target: EventTarget | null = defaultTarget()): boolean {

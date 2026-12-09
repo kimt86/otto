@@ -120,7 +120,7 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
   useEffect(
     () =>
       onDeskReceipt((d) =>
-        show({ what: d.what, ...(d.fail ? { fail: true } : {}), ...(d.ttl ? { ttl: d.ttl } : {}), ...(d.onUndo ? { undo: { kind: "local", run: d.onUndo } as Undo } : {}) }),
+        show({ what: d.what, ...(d.where ? { where: d.where } : {}), ...(d.fail ? { fail: true } : {}), ...(d.ttl ? { ttl: d.ttl } : {}), ...(d.onUndo ? { undo: { kind: "local", run: d.onUndo } as Undo } : {}) }),
       ),
     [show],
   );

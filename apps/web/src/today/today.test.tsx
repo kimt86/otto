@@ -413,7 +413,7 @@ describe("영수증 — 데스크 윗단 한 자리(OTTO 줄 영수증과 같은
     const h = harness(d.desk);
     await h.act.done(h.v().ladder!.todos.find((x) => x.id === 7)!);
     expect(d.got).toHaveLength(1);
-    expect(d.now()!.what).toMatch(/ · 끝냄$/);
+    expect(d.now()!.where).toBe("끝냄");
     expect(d.now()!.ttl).toBe(4000);
     expect(d.now()!.onUndo).toBeTypeOf("function");
     expect(h.ui().receipt).toBeNull();
@@ -431,7 +431,7 @@ describe("영수증 — 데스크 윗단 한 자리(OTTO 줄 영수증과 같은
     const h = harness(d.desk);
     const t = h.v().ladder!.todos.find((x) => x.id === 7)!;
     await h.act.tomorrow(t);
-    expect(d.now()!.what).toMatch(/ · 내일로$/);
+    expect(d.now()!.where).toBe("내일로");
     d.now()!.onUndo!();
     await tick();
     expect(h.calls.filter((c) => c.startsWith("update"))).toEqual(["update:7:2026-12-09", `update:7:${t.dueDate ?? "null"}`]);
@@ -441,7 +441,7 @@ describe("영수증 — 데스크 윗단 한 자리(OTTO 줄 영수증과 같은
     const d = fakeDesk();
     const h = harness(d.desk);
     await h.act.setDate(h.v().ladder!.todos.find((x) => x.id === 7)!, "2026-12-15");
-    expect(d.now()!.what).toMatch(/ · 12월 15일로$/);
+    expect(d.now()!.where).toBe("12월 15일로");
     expect(d.now()!.onUndo).toBeTypeOf("function");
     expect(h.ui().receipt).toBeNull();
   });
@@ -452,7 +452,7 @@ describe("영수증 — 데스크 윗단 한 자리(OTTO 줄 영수증과 같은
     await h.act.done(h.v().ladder!.todos.find((x) => x.id === 7)!);
     await h.act.tomorrow(h.v().ladder!.todos.find((x) => x.id === 8)!);
     expect(d.got).toHaveLength(2);
-    expect(d.now()!.what).toMatch(/내일로$/);
+    expect(d.now()!.where).toBe("내일로");
     expect(h.ui().receipt).toBeNull();
   });
 
@@ -467,15 +467,14 @@ describe("영수증 — 데스크 윗단 한 자리(OTTO 줄 영수증과 같은
     expect(/\.today-receipt \.d-receipt--floating \{[^}]*\}/.exec(css)?.[0]).toMatch(/box-shadow: none/);
   });
 
-  it("receiptLine: 긴 제목은 제목 쪽에서 줄여 「어디」가 잘리지 않는다", () => {
-    expect(receiptLine("빨래", "끝냄")).toBe("빨래 · 끝냄");
-    expect(receiptLine("빨래")).toBe("빨래");
-    const long = receiptLine("동네 도서관에 빌린 책 세 권 돌려주고 새 책 빌리기", "내일로");
-    expect(long.endsWith("… · 내일로")).toBe(true);
-    expect([...long].length).toBeLessThanOrEqual(22 + 3);
-    // 목표에 닿은 끝냄: 「어디」(끝냄 ↑ 목표)는 14자까지, 제목은 적어도 6자
-    const goal = receiptLine("기록 화면 시안 하나 고르기", "끝냄 ↑ 기록 화면 시안 확정");
-    expect(goal).toBe("기록 화면… · 끝냄 ↑ 기록 화면 시안…");
+  it("receiptLine: 「무엇」「어디」를 나눠 넘기고 제목은 글자 수로 자르지 않는다(데스크가 실제 폭으로 자른다)", () => {
+    expect(receiptLine("빨래", "끝냄")).toEqual({ what: "빨래", where: "끝냄" });
+    expect(receiptLine("빨래")).toEqual({ what: "빨래" });
+    const longTitle = "동네 도서관에 빌린 책 세 권 돌려주고 새 책 빌리기";
+    expect(receiptLine(longTitle, "내일로")).toEqual({ what: longTitle, where: "내일로" });
+    // 목표에 닿은 끝냄: 「끝냄 ↑」은 다 보이고 목표 글만 12자쯤으로
+    expect(receiptLine("기록 화면 시안 하나 고르기", "끝냄 ↑ 기록 화면 시안 확정하고 공유하기")).toEqual({ what: "기록 화면 시안 하나 고르기", where: "끝냄 ↑ 기록 화면 시안 확정…" });
+    expect(receiptLine("빨래", "끝냄 ↑ 집안일")).toEqual({ what: "빨래", where: "끝냄 ↑ 집안일" });
   });
 });
 
