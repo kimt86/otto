@@ -44,6 +44,14 @@ export function projectIdOf(name: string, projects: { id: string; name: string; 
   return hit?.id ?? null;
 }
 
+/** 셈 문장: 「main 세션으로 보냅니다」 · 「새 세션으로 보냅니다」 · 「Aside 로 보냅니다」(docs/design.md §5.4) */
+export function sendSentence(o: DispatchOption): string {
+  if (o.target === "aside") return "Aside 로 보냅니다";
+  if (o.session) return `${o.session.name} 세션으로 보냅니다`;
+  const dir = o.newSession.cwd.split("/").filter(Boolean).pop();
+  return dir ? `새 세션(${dir})으로 보냅니다` : "새 세션으로 보냅니다";
+}
+
 export type DispatchState =
   | { phase: "planning"; name: string; body: string }
   | { phase: "not_found"; name: string; body: string; similar: SimilarName[]; message: string }

@@ -1,21 +1,19 @@
-// 세션 화면 머리(2026-11-12 리디자인 A ② R10 — 시안 「세션 화면」, 12-03 리디자인 8): (폰이면 ‹ 뒤로) 대표 이미지(project-icon.tsx — 없으면 안 그림) + 워크스페이스 알약 + 이름 · 상태 배지
-//   / git 묶음(⎇ 호스트, 브랜치 — 보이기만, title 에 폴더) · 모델 묶음(모델 | effort | 권한 모드 — 조각마다 그 시트를 바로 연다) · 재시작·업데이트 · 컨텍스트 %.
-//   12-03 「git, 모델 관련 정보는 분리해」: 예전엔 한 덩어리 단추(→ 세션 설정 시트 → 각 시트)였다. 세션 설정 시트는 없앴다(업데이트는 머리 「재시작·업데이트」 칩).
-//     auto 가 아니면 모드 조각이 노랑(「수동(auto 꺼짐)」).
-// 오른쪽: 세션 정보 토글(ⓘ, 1100px 아래) · 「중단」(일하는 중·승인 대기일 때만 — 급할 때 한 번에) · ⋯ 더보기(이름 바꾸기·중단·opencode·터미널·종료·지우기).
-// 폰: 상태는 메타 줄 앞 점으로(배지 대신), 모델 묶음은 테두리 없는 44px 단추들, 중단은 아이콘만(44px).
-// opencode 모드에선 「중단」을 숨긴다(멈추기는 opencode 띠에).
+// 세션 화면 머리 — docs/design.md §5.4 「세션 화면」. 어두운 판(Stage) 위 한 줄: 「← 프로젝트 / 세션 이름 · 상태 낱말」 + 오른쪽 ‹ › · 중단 · ⋯.
+//   상태는 낱말(「내 차례」 인주 · 「도는 중」 숨쉬는 점 · 「기다림」 · 「끝남」 ink-3). 배지·알약·아이콘 상자 없음.
+//   그 아래 caption 한 줄(mono, 가로로 흐름): git 묶음(호스트·브랜치 — 보이기만) · 모델 묶음(모델 · effort · 권한 모드 — 낱말마다 그 시트를 연다)
+//   · 재시작·업데이트 · 컨텍스트 %. auto 가 아니면 모드 낱말이 인주(「수동(auto 꺼짐)」).
+// 「중단」은 일하는 중·승인 대기일 때만(급할 때 한 번에), opencode 모드에선 숨긴다. 종료·이름 바꾸기 등은 ⋯ 안.
 import type { CcSession } from "../api.ts";
 import { ConnWord } from "../shell/status-dot.tsx";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import { ctxText, SessionLabel } from "../sessions.tsx";
-import { Button, Icon, SDot, StateBadge, stateLabel } from "../ui/index.ts";
+import { Icon } from "../design/icon.tsx";
 import { level } from "../usage.ts";
 import type { CcLayout } from "./layout.ts";
 import { displayState, runningSubagents } from "./list-model.ts";
+import type { DisplayState } from "../design/legacy/legacy-ui.tsx";
 import { modeChipText } from "./mode-sheet.tsx";
 import { UpdateChip } from "./update.tsx";
-import { ProjectIcon } from "./project-icon.tsx";
 import { EFFORT_LABEL } from "@otto/shared/cc-effort";
 import type { PermissionMode } from "@otto/shared/cc-mode";
 import { workspaceName } from "@otto/shared/workspace";
@@ -58,6 +56,33 @@ export const summaryText = (parts: SumPart[]) => parts.map((p) => p.text).join("
 const KEY_LABEL = { model: "모델", effort: "effort", mode: "권한 모드" } as const;
 const partClass = (p: SumPart) => `ccs-head__part${p.strong ? " ccs-head__part--b" : ""}${p.warn ? " ccs-head__part--warn" : ""}`;
 
+/** 상태 낱말(docs/design.md §5.4) */
+export const STATE_WORD: Record<DisplayState, string> = {
+  needs_attention: "내 차례",
+  working: "도는 중",
+  waiting_input: "기다림",
+  idle: "쉬는 중",
+  done: "끝남",
+  error: "확인 필요",
+  ended: "닫힘",
+  unknown: "모름",
+};
+
+export function StateWordCc({ state }: { state: DisplayState }) {
+  return (
+    <span className={`ccs-state ccs-state--${state}`} data-state={state}>
+      {state === "working" && <span className="ccs-state__pulse" aria-hidden="true" />}
+      {STATE_WORD[state]}
+    </span>
+  );
+}
+
+/** 옆 세션 ‹ › (좌우 밀기의 보이는 길) */
+export interface SessionSteps {
+  prev: { href: string; name: string } | null;
+  next: { href: string; name: string } | null;
+}
+
 export function SessionHeader({
   session,
   now,
@@ -75,17 +100,18 @@ export function SessionHeader({
   onSettings,
   update,
   mode = null,
+  steps,
 }: {
   /** undefined: 불러오는 중, null: 없는 세션 */
   session: CcSession | null | undefined;
   now: number;
   layout: CcLayout;
-  /** ‹ 뒤로를 보일까(좁은 화면) */
+  /** ← 뒤로를 보일까(좁은 화면) */
   back: boolean;
   showHost: boolean;
   /** 지시를 보낼 수 있는 세션(중단·종료 버튼) */
   sendable: boolean;
-  /** 옛 ⓘ 「세션 정보」 토글 — 11-26 부터 정보는 탭이라 넘기지 않으면 단추도 없다 */
+  /** 「정보」 낱말 토글 — 넘기지 않으면 낱말도 없다 */
   infoOpen?: boolean;
   onBack: () => void;
   /** 넓은 화면 문서 탭: 왼쪽 세션 목록 접기·펴기 */
@@ -95,12 +121,14 @@ export function SessionHeader({
   onMore: () => void;
   /** 「중단」 숨기기(opencode 모드 — Claude Code 에 Esc 를 보내지 않게) */
   hideStop?: boolean;
-  /** 모델 묶음 조각을 누름 — 그 시트(모델·effort·권한 모드)를 바로 연다. 없으면 조각은 글자만 */
+  /** 모델 묶음 낱말을 누름 — 그 시트(모델·effort·권한 모드)를 바로 연다. 없으면 낱말은 글자만 */
   onSettings?: ((k: "model" | "effort" | "mode") => void) | undefined;
-  /** 세션 업데이트(11-12): 세션 판이 설치된 판(installed)보다 낮을 때 「업데이트」 칩. 없으면 칩도 없음 */
+  /** 세션 업데이트: 세션 판이 설치된 판(installed)보다 낮을 때 「업데이트」. 없으면 낱말도 없음 */
   update?: { installed: string | null; outdated: boolean; onOpen: () => void } | undefined;
   /** 화면 상태 줄의 권한 모드(못 읽었으면 null) */
   mode?: PermissionMode | null;
+  /** 옆 세션 ‹ › */
+  steps?: SessionSteps | undefined;
 }) {
   const narrow = layout === "narrow";
   const d = session ? displayState(session, now) : null;
@@ -108,90 +136,111 @@ export function SessionHeader({
   const bots = session ? runningSubagents(session) : 0;
   const stoppable = session?.state === "working" || session?.state === "needs_attention";
   const ended = session?.state === "ended";
-  // 한 줄 머리(2026-12-01): 워크스페이스는 이름 알약에 있으니 빼고, 두 칸(900~1099px)·폰은 effort 값만
+  // 워크스페이스는 이름 앞(「otto-ui / 기록 화면 시안」)에 있으니 빼고, 두 칸(900~1099px)·폰은 effort 값만
   const sum = session ? headSummary(session, mode, { showHost, narrow: layout !== "wide", noWorkspace: true }) : [];
   const git = sum.filter((p) => p.group === "git");
   const cfg = sum.filter((p) => p.group === "model");
+  const hasMeta = !!session && !!d && (git.length > 0 || cfg.length > 0 || (!!update && !ended) || !!ctx);
   return (
     <header className={`ccs-head${narrow ? "" : " ccs-head--one"}`}>
-      {back && <Button variant="ghost" icon="back" title="세션 목록" onClick={onBack} className="ccs-head__back" />}
-      {listToggle && (
-        <Button
-          variant="ghost"
-          icon="sessions"
-          title={listToggle.open ? "사이드바 접기(문서 읽는 칸 넓히기)" : "사이드바 펴기"}
-          aria-expanded={listToggle.open}
-          onClick={listToggle.onToggle}
-          className="ccs-head__list"
-        />
-      )}
-      <div className="ccs-head__text">
+      <div className="ccs-head__line">
+        {back && (
+          <button type="button" className="ccs-head__back" onClick={onBack} aria-label="세션 목록" title="세션 목록">
+            <Icon name="back" size={20} />
+          </button>
+        )}
+        {listToggle && (
+          <button type="button" className="ccs-head__word ccs-head__list" aria-expanded={listToggle.open} onClick={listToggle.onToggle} aria-label={listToggle.open ? "사이드바 접기(문서 읽는 칸 넓히기)" : "사이드바 펴기"}>
+            {listToggle.open ? "목록 접기" : "목록"}
+          </button>
+        )}
         <div className="ccs-head__title">
-          {session && <ProjectIcon s={session} className="pico--head" />}
           <h1 className="ccs-head__name" title={session ? sessionDisplayName(session) : undefined}>
             {session ? <SessionLabel s={session} /> : session === null ? "세션을 찾을 수 없습니다" : "세션"}
           </h1>
-          {d && !narrow && <StateBadge state={d} />}
-          {/* 좁은 화면은 앱 머리줄(연결 점)이 없다 — 여기서 실시간 연결을 보인다(S3 고침 5) */}
+          {d && <StateWordCc state={d} />}
+          {/* 좁은 화면은 목차 단(연결 점)이 없다 — 여기서 실시간 연결을 보인다 */}
           {back && <ConnWord />}
         </div>
-        {session && d && (
-          <p className="ccs-head__meta">
-            {narrow && <SDot state={d} pulse={d === "working"} label={stateLabel(d)} />}
-            {git.length > 0 && (
-              <span className="ccs-head__git" title={[session.host, session.cwd, session.branch].filter(Boolean).join(", ")}>
-                <Icon name="branch" size={12} />
-                {git.map((p, i) => (
-                  <span key={i} className={partClass(p)}>
-                    {p.text}
+        {session && (
+          <div className="ccs-head__tools">
+            {steps && (steps.prev || steps.next) && (
+              <span className="ccs-head__steps" role="group" aria-label="옆 세션">
+                {steps.prev ? (
+                  <a className="ccs-head__step" href={steps.prev.href} aria-label={`앞 세션 ${steps.prev.name}`} title={steps.prev.name}>
+                    ‹
+                  </a>
+                ) : (
+                  <span className="ccs-head__step ccs-head__step--off" aria-hidden="true">
+                    ‹
                   </span>
-                ))}
-              </span>
-            )}
-            {cfg.length > 0 && (
-              <span className="ccs-head__cfg" role="group" aria-label="모델 설정">
-                {cfg.map((p) =>
-                  onSettings && p.key ? (
-                    <button
-                      key={p.key}
-                      type="button"
-                      className={`ccs-head__set ${partClass(p)}`}
-                      onClick={() => onSettings(p.key!)}
-                      aria-haspopup="dialog"
-                      aria-label={`${KEY_LABEL[p.key]} 바꾸기 — 지금 ${p.text}`}
-                      title={`${KEY_LABEL[p.key]} 바꾸기`}
-                    >
-                      {p.text}
-                    </button>
-                  ) : (
-                    <span key={p.key} className={`ccs-head__set ${partClass(p)}`}>
-                      {p.text}
-                    </span>
-                  ),
+                )}
+                {steps.next ? (
+                  <a className="ccs-head__step" href={steps.next.href} aria-label={`다음 세션 ${steps.next.name}`} title={steps.next.name}>
+                    ›
+                  </a>
+                ) : (
+                  <span className="ccs-head__step ccs-head__step--off" aria-hidden="true">
+                    ›
+                  </span>
                 )}
               </span>
             )}
-            {update && !ended && <UpdateChip s={session} installed={update.installed} outdated={update.outdated} onOpen={update.onOpen} />}
-            {ctx && <span className={`ctx ctx--${level(ctx.percent)}`}>{ctxText(ctx)}</span>}
-          </p>
+            {layout !== "wide" && onInfo && (
+              <button type="button" className="ccs-head__word ccs-head__info" title={bots ? `세션 정보, 서브 에이전트 ${bots}개 실행 중` : "세션 정보"} aria-pressed={!!infoOpen} onClick={onInfo}>
+                정보
+                {bots > 0 && <span className="ccs-head__dot" aria-hidden="true" />}
+              </button>
+            )}
+            {/* 일하는 중일 때만 「중단」이 머리에(급할 때 한 번에). 종료·opencode·이름 바꾸기는 ⋯ 안 */}
+            {sendable && !hideStop && stoppable && (
+              <button type="button" className="ccs-head__word ccs-head__stop" title="중단 — Esc를 보냅니다" aria-label="중단" onClick={onInterrupt}>
+                {narrow ? <Icon name="pause" size={18} /> : "중단"}
+              </button>
+            )}
+            <button type="button" className="ccs-head__more" title="더보기" aria-label="더보기" aria-haspopup="dialog" onClick={onMore}>
+              <Icon name="more" size={20} />
+            </button>
+          </div>
         )}
       </div>
-      {session && (
-        <div className="ccs-head__tools">
-          {layout !== "wide" && onInfo && (
-            <span className="ccs-head__info">
-              <Button variant="ghost" icon="info" title={bots ? `세션 정보, 서브 에이전트 ${bots}개 실행 중` : "세션 정보"} aria-pressed={infoOpen} onClick={onInfo} />
-              {bots > 0 && <span className="ccs-head__dot" aria-hidden="true" />}
+      {hasMeta && session && (
+        <p className="ccs-head__meta">
+          {git.length > 0 && (
+            <span className="ccs-head__git" title={[session.host, session.cwd, session.branch].filter(Boolean).join(", ")}>
+              {git.map((p, i) => (
+                <span key={i} className={partClass(p)}>
+                  {p.text}
+                </span>
+              ))}
             </span>
           )}
-          {/* 일하는 중일 때만 「중단」이 머리에(급할 때 한 번에). 종료·opencode·이름 바꾸기는 ⋯ 안 */}
-          {sendable && !hideStop && stoppable && (
-            <Button variant="secondary" icon="stop" title="중단 — Esc를 보냅니다" aria-label="중단" onClick={onInterrupt}>
-              {narrow ? undefined : "중단"}
-            </Button>
+          {cfg.length > 0 && (
+            <span className="ccs-head__cfg" role="group" aria-label="모델 설정">
+              {cfg.map((p) =>
+                onSettings && p.key ? (
+                  <button
+                    key={p.key}
+                    type="button"
+                    className={`ccs-head__set ${partClass(p)}`}
+                    onClick={() => onSettings(p.key!)}
+                    aria-haspopup="dialog"
+                    aria-label={`${KEY_LABEL[p.key]} 바꾸기 — 지금 ${p.text}`}
+                    title={`${KEY_LABEL[p.key]} 바꾸기`}
+                  >
+                    {p.text}
+                  </button>
+                ) : (
+                  <span key={p.key} className={`ccs-head__set ${partClass(p)}`}>
+                    {p.text}
+                  </span>
+                ),
+              )}
+            </span>
           )}
-          <Button variant="ghost" icon="more" title="더보기" aria-label="더보기" aria-haspopup="dialog" onClick={onMore} />
-        </div>
+          {update && !ended && <UpdateChip s={session} installed={update.installed} outdated={update.outdated} onOpen={update.onOpen} />}
+          {ctx && <span className={`ctx ctx--${level(ctx.percent)}`}>{ctxText(ctx)}</span>}
+        </p>
       )}
     </header>
   );

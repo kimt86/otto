@@ -15,7 +15,6 @@ import { ShellsCard } from "./running-shells.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
 import { ApprovalCard } from "../approvals.tsx";
-import { CardDock } from "../chat-parts.tsx";
 import { sessionKey } from "../sessions.tsx";
 import { Banner, Empty, LinkButton, Tabs, toast } from "../ui/index.ts";
 import { activityOf } from "./activity.ts";
@@ -31,7 +30,8 @@ import { ModelSheet } from "./model-sheet.tsx";
 import { EffortSheet } from "./effort-sheet.tsx";
 import { installedOf, sessionOutdated, sessionRestartable, UpdateSheet } from "./update.tsx";
 import { CloseSheet, MoreSheet, RenameSheet, type SheetKind } from "./session-sheets.tsx";
-import { SessionStrip } from "./session-strip.tsx";
+import { sessionSteps, useStepSwipe } from "./session-strip.tsx";
+import { ApprovalRise } from "./approval-rise.tsx";
 import { SideResizer, useSideWidth } from "./side-resizer.tsx";
 import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline, RoomHead } from "./side-panel.tsx";
 import { MemoTab } from "./memo-tab.tsx";
@@ -206,6 +206,9 @@ export function SessionView({
     }
   };
 
+  const steps = sessionSteps(sessions, `${host}/${sessionId}`, pendingBySession);
+  const swipe = useStepSwipe(steps);
+
   // 사라진 세션(설계서 §5.4): 머리는 뒤로 + 제목만, 본문은 빈 상태 + 「세션 목록으로」
   if (session === null)
     return (
@@ -284,6 +287,7 @@ export function SessionView({
       onSettings={(k) => (k === "model" ? setModelOpen(true) : k === "effort" ? setEffortOpen(true) : setModeOpen(true))}
       update={session && sessionRestartable(session, hosts) ? { installed: installedOf(session, hosts), outdated: !!outdated, onOpen: () => setUpdateOpen(true) } : undefined}
       mode={liveMode}
+      steps={steps}
     />
   );
   const errband = session?.state === "error" && session.lastError && (
@@ -291,16 +295,17 @@ export function SessionView({
       <Banner tone="red">{session.lastError}</Banner>
     </div>
   );
-  const strip = narrow && session && <SessionStrip sessions={sessions} current={sessionKey(session)} pendingBySession={pendingBySession} now={now} />;
+  // 옆 세션은 머리 한 줄의 ‹ › 와 대화 칸 좌우 밀기(옛 알약 칩 줄은 없앴다)
+  const strip = null;
   // 좁은 화면 위 탭 줄(대화 + 패널 탭). 넓은 화면은 탭 줄이 패널 안에 있고 가운데는 대화만
   const tabsBar = wide ? null : (
     <div className="ccs-tabs ccs-tabs--all">
-      <Tabs<SessionTab> label="세션 보기" value={tab} onChange={setTab} items={MAIN_TABS.map((t) => ({ ...t, controls: `ccs-pane-${t.id}` }))} />
+      <Tabs<SessionTab> label="세션 보기" value={tab} onChange={setTab} items={MAIN_TABS.map(({ id, label }) => ({ id, label, controls: `ccs-pane-${id}` }))} />
     </div>
   );
   const panelBar = (
     <div className="ccs-sidetabs">
-      <Tabs<PanelTab> label="세션 패널" value={panelTab} onChange={setTab} items={PANEL_TABS.map((t) => ({ ...t, controls: `ccs-pane-${t.id}` }))} />
+      <Tabs<PanelTab> label="세션 패널" value={panelTab} onChange={setTab} items={PANEL_TABS.map(({ id, label }) => ({ id, label, controls: `ccs-pane-${id}` }))} />
     </div>
   );
   /** 패널 탭 하나의 내용(넓은 화면 오른쪽 · 좁은 화면 위 탭) */
@@ -358,7 +363,7 @@ export function SessionView({
         <div className="ccs-main">
           {!docLead && tabsBar}
           {tab === "chat" ? (
-            <div className="ccs-pane" id="ccs-pane-chat" role="tabpanel">
+            <div className="ccs-pane" id="ccs-pane-chat" role="tabpanel" {...swipe}>
               {ocState && (
                 <OcBand state={ocState} problem={oc.problem} showCc={showCc} stopping={ocStopping} onShowCc={setShowCc} onStop={() => void stopOc()} />
               )}
@@ -383,7 +388,7 @@ export function SessionView({
                 )}
               </SessionPathContext.Provider>
               {/* 이 세션에서 기다리는 승인·질문 카드: 입력창 바로 위에 붙는다(12-03 회청방 — 기록을 굴려도 그 자리). 다른 탭에서는 위 칸(.ccs-top) */}
-              <CardDock>{cards}</CardDock>
+              <ApprovalRise cards={d.cards} onChange={d.updateCard} />
               {session && ocState ? (
                 // opencode 모드: 같은 prompt 길(core 가 opencode 로 가름). Claude Code 쪽이 보낼 수 없는 세션이어도 core 가 판단한다
                 <PromptComposer

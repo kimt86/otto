@@ -16,7 +16,7 @@
   container-name: doctab;
 }
 .doc-tab--msg {
-  padding: 16px var(--sp-page);
+  padding: 16px var(--s-5);
   overflow-y: auto;
 }
 .doc-tab__grid {
@@ -24,7 +24,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--rule);
   margin-top: 10px;
 }
 /* 왼쪽: 찾기 줄(고정) + 목록 칸(굴림). 목록 칸 안에서는 Tab 이 한 번만 멈춘다(트리) */
@@ -33,7 +33,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--rule);
 }
 .doc-list {
   /* 묶음 머리 높이(붙은 머리). 트리 행·브라우저 굴림(scroll-padding) 둘 다 쓴다 */
@@ -53,7 +53,7 @@
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px var(--sp-page) 32px;
+  padding: 14px var(--s-5) 32px;
 }
 .doc-view__back,
 .doc-view__mini {
@@ -75,11 +75,11 @@
     border-right: 0;
   }
   .doc-list {
-    padding: 0 var(--sp-page) 24px;
+    padding: 0 var(--s-5) 24px;
   }
   .doc-list__bar {
-    padding-left: var(--sp-page);
-    padding-right: calc(var(--sp-page) - 6px);
+    padding-left: var(--s-5);
+    padding-right: calc(var(--s-5) - 6px);
   }
   .doc-tab__grid--doc .doc-side {
     display: none;
@@ -128,11 +128,11 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: var(--h-ctl);
-    margin: -14px calc(-1 * var(--sp-page)) calc(14px - var(--h-ctl));
-    padding: 0 var(--sp-page) 0 calc(var(--sp-page) - 8px);
-    border-bottom: 1px solid var(--border);
-    background: var(--bg);
+    height: var(--hit);
+    margin: -14px calc(-1 * var(--s-5)) calc(14px - var(--hit));
+    padding: 0 var(--s-5) 0 calc(var(--s-5) - 8px);
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
     visibility: hidden;
     opacity: 0;
     transform: translateY(-6px);
@@ -158,11 +158,11 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  min-height: var(--h-ctl);
+  min-height: var(--hit);
   padding: 0 8px 0 2px;
-  color: var(--accent-ink);
+  color: var(--seal);
   text-decoration: none;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .doc-view__mininame {
@@ -170,13 +170,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   font-weight: 650;
 }
 .doc-view__mininame::before {
   content: "·";
   margin-right: 6px;
-  color: var(--text-3);
+  color: var(--ink-3);
   font-weight: 400;
 }
 
@@ -194,46 +194,46 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: var(--h-ctl);
+  min-height: var(--hit);
   padding: 0 8px 0 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--text-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink-3);
 }
 .doc-find:focus-within {
-  border-color: var(--accent);
-  box-shadow: var(--ring);
+  border-color: var(--seal);
+  box-shadow: 0 0 0 1.5px var(--seal);
 }
 .doc-find input {
   flex: 1;
   min-width: 0;
-  min-height: calc(var(--h-ctl) - 2px);
+  min-height: calc(var(--hit) - 2px);
   padding: 0;
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
-  font-size: var(--fs-input);
+  font-size: 1rem;
 }
 .doc-find input:focus-visible {
   box-shadow: none;
 }
 .doc-find input::placeholder {
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 .doc-find__key {
   flex: none;
   min-width: 18px;
   padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  font-family: var(--mono);
-  font-size: var(--fs-3xs);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
   line-height: 16px;
   text-align: center;
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 @media (hover: none) {
   .doc-find__key {
@@ -255,17 +255,17 @@
   height: var(--doc-gh);
   margin: 0;
   padding: 0 8px;
-  background: var(--bg);
+  background: var(--paper);
   /* 밑으로 들어가는 행이 반쯤 잘려 비치지 않게 구분선(A2 다듬기 3). 높이를 늘리지 않게 그림자로 */
-  box-shadow: 0 1px 0 var(--border);
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  color: var(--text-2);
+  box-shadow: 0 1px 0 var(--rule);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-2);
   text-transform: none;
 }
 .doc-group__n {
   font-weight: 500;
-  color: var(--text-3);
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .doc-tree ul {
@@ -279,40 +279,40 @@
   gap: 7px;
   width: 100%;
   min-width: 0;
-  min-height: var(--h-ctl-sm);
+  min-height: 36px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-1);
   background: transparent;
-  color: var(--text);
+  color: var(--ink);
   text-align: left;
   text-decoration: none;
   font: inherit;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 .doc-li > svg {
   flex: none;
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 .doc-li:hover {
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 .doc-li--on {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--seal-wash);
+  color: var(--seal);
 }
 .doc-li--on > svg {
-  color: var(--accent);
+  color: var(--seal);
 }
 .doc-li__date {
   flex: none;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .doc-li--on .doc-li__date {
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 .doc-li__name {
   flex: 0 1 auto;
@@ -328,11 +328,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .doc-li--on .doc-li__sub {
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 /* 찾기 결과: 「폴더/ 이름 제목」. 좁으면 제목 → 폴더 앞쪽 순으로 줄이고 이름은 남긴다(A2 다듬기 5) */
 .doc-li__dir {
@@ -341,12 +341,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
   margin-right: -5px;
 }
 .doc-li--on .doc-li__dir {
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 .doc-li--find .doc-li__name {
   flex: 0 1 auto;
@@ -359,60 +359,60 @@
 .doc-li__n {
   flex: none;
   margin-left: auto;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .doc-li__tail--hot {
-  color: var(--amber);
+  color: var(--seal);
   font-weight: 650;
 }
 .doc-li--more,
 .doc-li--sub {
-  color: var(--text-2);
+  color: var(--ink-2);
 }
 .doc-li--more .doc-li__name,
 .doc-li--sub .doc-li__name {
   font-weight: 500;
-  font-size: var(--fs-xs);
+  font-size: 0.75rem;
 }
 .doc-tree__note {
   margin: 4px 8px 8px;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .doc-fo__head {
   display: flex;
   align-items: center;
   min-width: 0;
-  background: var(--bg);
+  background: var(--paper);
 }
 /* 편 폴더 머리는 그 폴더를 굴리는 동안 묶음 머리 아래에 붙는다 */
 .doc-fo--open > .doc-fo__head {
   position: sticky;
   top: var(--doc-gh);
   z-index: 1;
-  box-shadow: 0 1px 0 var(--border);
+  box-shadow: 0 1px 0 var(--rule);
 }
 /* 편 폴더 안 행: 브라우저가 굴릴 때 묶음 머리(scroll-padding) + 폴더 머리(펴기 단추 높이) 아래로 */
 .doc-fo__items .doc-li {
-  scroll-margin-top: var(--h-ctl-sm);
+  scroll-margin-top: 36px;
 }
 .doc-fo__toggle {
   flex: none;
-  width: var(--h-ctl-sm);
-  height: var(--h-ctl-sm);
+  width: 36px;
+  height: 36px;
   display: inline-grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-1);
   background: transparent;
-  color: var(--text-3);
+  color: var(--ink-3);
   cursor: pointer;
 }
 .doc-fo__toggle:hover {
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 @media (hover: none) {
   .doc-fo__toggle:hover {
@@ -425,9 +425,9 @@
 }
 /* 자식은 폴더 아이콘보다 오른쪽에서 시작한다(펴기 단추 폭 + 들여쓰기) */
 .doc-tree .doc-fo__items {
-  margin-left: calc(var(--h-ctl-sm) + 4px);
+  margin-left: calc(36px + 4px);
   padding-left: 6px;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--rule);
 }
 
 /* 보기 */
@@ -438,17 +438,17 @@
   gap: 8px 12px;
   padding-bottom: 10px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--rule);
 }
 .doc-view__back {
   align-items: center;
   gap: 2px;
-  min-height: var(--h-ctl);
+  min-height: var(--hit);
   padding: 0 8px 0 2px;
-  border-radius: var(--r-sm);
-  color: var(--accent-ink);
+  border-radius: var(--r-1);
+  color: var(--seal);
   text-decoration: none;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   font-weight: 600;
   flex-basis: 100%;
 }
@@ -458,7 +458,7 @@
 }
 .doc-view__name {
   margin: 2px 0 0;
-  font-size: var(--fs-h3, 1.05rem);
+  font-size: 1rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -469,9 +469,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-family: var(--mono);
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .doc-crumbs li {
   display: inline-flex;
@@ -482,21 +482,21 @@
 .doc-crumbs li + li::before {
   content: "/";
   margin: 0 5px;
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 .doc-crumbs a {
-  color: var(--text-2);
+  color: var(--ink-2);
   text-decoration: none;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-1);
 }
 .doc-crumbs a:hover {
-  color: var(--accent-ink);
+  color: var(--seal);
   text-decoration: underline;
 }
 .doc-view__meta {
   margin: 3px 0 0;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .doc-view__tools {
   display: flex;
@@ -522,22 +522,22 @@
   .ccs-session--narrow .doc-view__mini {
     top: -8px;
     margin-top: -8px;
-    margin-bottom: calc(8px - var(--h-ctl));
+    margin-bottom: calc(8px - var(--hit));
   }
   /* 보기 칸 맨 위의 세션 머리·칩 줄·탭: 칸 여백을 밀어내 폭 전체로. 아래 간격은 예전 배치(탭 아래 4px·구분선·보기 위 8px)와 같게 */
   .doc-view__lead {
-    margin: -8px calc(-1 * var(--sp-page)) 8px;
+    margin: -8px calc(-1 * var(--s-5)) 8px;
     padding-bottom: 4px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--rule);
   }
   /* 한 줄 머리는 그 아래(보기 머리 자리)에서 시작해 흐름 높이를 차지하지 않는다 */
   .ccs-session--narrow .doc-view--lead .doc-view__mini {
     margin-top: 0;
-    margin-bottom: calc(-1 * var(--h-ctl));
+    margin-bottom: calc(-1 * var(--hit));
   }
   /* 폰: 경로 조각도 누르는 칸 44px */
   .doc-crumbs ol {
-    font-size: var(--fs-xs);
+    font-size: 0.75rem;
   }
   .doc-crumbs a,
   .doc-crumbs [aria-current] {
@@ -555,11 +555,11 @@
 }
 .doc-muted {
   margin: 0 0 10px;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .doc-md {
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .doc-md h1,
@@ -571,27 +571,27 @@
 .doc-md img {
   max-width: 100%;
   height: auto;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-1);
 }
 .doc-md__img {
   display: inline-block;
   max-width: 100%;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
   cursor: zoom-in;
 }
 .doc-md__imglink {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: var(--fs-xs);
-  color: var(--text-2);
+  font-size: 0.75rem;
+  color: var(--ink-2);
 }
 .doc-md__deadlink {
   text-decoration: underline dotted;
-  color: var(--text-2);
+  color: var(--ink-2);
 }
 .doc-code .cb {
   margin: 0;
@@ -617,51 +617,51 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: var(--h-ctl-sm);
+  min-height: 36px;
   padding: 0 10px;
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
+  border-radius: var(--r-round);
+  background: var(--paper-sunk);
+  color: var(--ink-2);
+  font-size: 0.75rem;
   text-decoration: none;
 }
 .doc-notes__counts b {
-  color: var(--text);
+  color: var(--ink);
 }
 .doc-notes__lines {
-  font-size: var(--fs-xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .doc-notes__lines--over {
-  color: var(--amber);
+  color: var(--seal);
   font-weight: 650;
 }
 .doc-search {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: var(--h-ctl);
+  min-height: var(--hit);
   padding: 0 10px;
   margin-bottom: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--text-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink-3);
 }
 .doc-search input {
   flex: 1;
-  min-height: var(--h-ctl);
+  min-height: var(--hit);
   min-width: 0;
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
-  font-size: var(--fs-input);
+  font-size: 1rem;
 }
 .doc-search:focus-within {
-  border-color: var(--accent);
+  border-color: var(--seal);
 }
 .doc-notes__sec + .doc-notes__sec {
   margin-top: 16px;
@@ -671,7 +671,7 @@
   align-items: center;
   gap: 6px;
   margin: 0 0 6px;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
   scroll-margin-top: 12px;
 }
 .doc-notes__list {
@@ -681,8 +681,8 @@
 }
 .doc-note {
   padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--fs-sm);
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.8125rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -690,34 +690,34 @@
   display: inline-block;
   margin-right: 6px;
   padding: 0 6px;
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-family: var(--mono);
-  font-size: var(--fs-2xs);
+  border-radius: var(--r-round);
+  background: var(--paper-sunk);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
   line-height: 1.7;
   vertical-align: 1px;
 }
 .doc-inline code {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 0.88em;
   padding: 0 3px;
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
 }
 .doc-note__ev {
   display: block;
   margin-top: 3px;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .doc-note__evlabel {
   margin-right: 5px;
   font-weight: 600;
 }
 .doc-note__evlink {
-  font-family: var(--mono);
-  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  color: var(--seal);
 }
 
 /* CURRENT */
@@ -745,40 +745,40 @@
   min-width: 0;
 }
 .ui-card.doc-ccard--hot {
-  border-color: var(--amber);
-  background: var(--amber-soft);
+  border-color: var(--seal);
+  background: var(--seal-wash);
 }
 .doc-ccard__n {
-  font-size: var(--fs-2xs);
+  font-size: 0.75rem;
   font-weight: 500;
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 .doc-ccard__title {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 0 0 8px;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
 }
 .doc-ccard__body .doc-md {
-  font-size: var(--fs-xs);
+  font-size: 0.75rem;
 }
 
 /* worklog */
 .doc-oneline {
   margin-bottom: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--accent-soft);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--r);
-  background: var(--accent-soft);
+  border: 1px solid var(--seal-wash);
+  border-left: 3px solid var(--seal);
+  border-radius: var(--r-1);
+  background: var(--seal-wash);
 }
 .doc-oneline__label {
   display: block;
   margin-bottom: 4px;
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--seal);
 }
 .doc-toc {
   display: flex;
@@ -789,21 +789,21 @@
 .doc-toc__link {
   display: inline-flex;
   align-items: center;
-  min-height: var(--h-ctl-sm);
+  min-height: 36px;
   padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-round);
+  color: var(--ink-2);
+  font-size: 0.75rem;
   text-decoration: none;
 }
 .doc-toc__link:hover {
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  border-color: var(--seal);
+  color: var(--seal);
 }
 .doc-toc__link--hot {
-  border-color: var(--amber);
-  color: var(--amber);
+  border-color: var(--seal);
+  color: var(--seal);
 }
 
 /* research 폴더 */
@@ -816,31 +816,31 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: var(--h-ctl);
+  min-height: var(--hit);
   padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
   text-decoration: none;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
 }
 .doc-file:hover {
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 .doc-file > svg {
   flex: none;
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 .doc-file__name {
   flex: 1;
   min-width: 0;
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 .doc-file__size {
   flex: none;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 
 /* 그림·PDF */
@@ -848,25 +848,25 @@
   display: block;
   max-width: 100%;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
   cursor: zoom-in;
 }
 .doc-image__btn img {
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: var(--r);
+  border-radius: var(--r-1);
 }
 .doc-pdf {
   display: grid;
   justify-items: start;
   gap: 10px;
   padding: 16px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r);
-  color: var(--text-2);
+  border: 1px dashed var(--ink-3);
+  border-radius: var(--r-1);
+  color: var(--ink-2);
 }
 .doc-pdf p {
   margin: 0;
@@ -900,7 +900,7 @@
 }
 .doc-li--fs > .ui-icon:first-child {
   flex: none;
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 .doc-li--fsfile {
   padding-left: calc(8px + 13px + 7px + var(--lvl, 0) * 14px);
@@ -916,8 +916,8 @@
 .doc-media video {
   width: 100%;
   max-height: 70vh;
-  border-radius: var(--r-md);
-  background: var(--term-bg);
+  border-radius: var(--r-1);
+  background: var(--stage);
 }
 .doc-media audio {
   width: min(100%, 480px);
@@ -946,25 +946,25 @@
   gap: 8px;
   margin: -14px 0 0;
   padding: 14px 0 8px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
 }
 .doc-edit__state {
   flex: 1;
   min-width: 0;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 .doc-edit__area {
   display: block;
   width: 100%;
   min-height: 60dvh;
   padding: 12px 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--text);
-  font: 13px/1.6 var(--mono);
+  border: 1px solid var(--ink-3);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
+  font: 13px/1.6 var(--font-mono);
   tab-size: 4;
   resize: vertical;
 }
@@ -975,19 +975,19 @@
 }
 .doc-edit__area:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: var(--ring);
+  border-color: var(--seal);
+  box-shadow: 0 0 0 1.5px var(--seal);
 }
 .doc-edit__area[readonly] {
   opacity: 0.7;
 }
 .doc-edit__disk details {
   margin-top: 8px;
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
 }
 .doc-edit__disk summary {
   cursor: pointer;
-  color: var(--text-2);
+  color: var(--ink-2);
   min-height: 32px;
   display: flex;
   align-items: center;
@@ -997,10 +997,10 @@
   overflow: auto;
   margin: 6px 0;
   padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  font: 12.5px/1.55 var(--mono);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
+  font: 12.5px/1.55 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1012,7 +1012,7 @@
 @container doctab (max-width: 719px) {
   /* 폰: iOS 가 16px 밑 입력칸을 확대하지 않게, 단추는 44px */
   .doc-edit__area {
-    font-size: var(--fs-3);
+    font-size: 1rem;
     padding: 10px 12px;
   }
   .doc-edit__tools .ui-btn,

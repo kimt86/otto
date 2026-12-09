@@ -9,7 +9,9 @@ import { onDispatch } from "../shell/line-events.ts";
 import { sessionHash } from "../nav.ts";
 import { taskChatHash } from "../tasks-nav.ts";
 import { toast } from "../ui/toast.tsx";
-import { DISPATCH_COUNTDOWN_S, DispatchFlow, optionText, projectIdOf, sentHref, splitDispatch, type DispatchState } from "./dispatch-model.ts";
+import { DISPATCH_COUNTDOWN_S, DispatchFlow, optionText, projectIdOf, sendSentence, sentHref, splitDispatch, type DispatchState } from "./dispatch-model.ts";
+
+export { sendSentence };
 import type { DispatchOption } from "./projects-api.ts";
 import "./workshop.css";
 
@@ -28,13 +30,6 @@ export function startDispatch(text: string, projects: Named[], flow: DispatchFlo
 }
 
 const optLabel = (o: DispatchOption) => o.label?.trim() || optionText(o);
-
-/** 셈 문장: 「main 세션으로 보냅니다」 · 「새 세션으로 보냅니다」 · 「Aside 로 보냅니다」 */
-export function sendSentence(o: DispatchOption): string {
-  if (o.target === "aside") return "Aside 로 보냅니다";
-  if (o.session) return `${o.session.name} 세션으로 보냅니다`;
-  return "새 세션으로 보냅니다";
-}
 
 /** 한 장 안(상태만 그린다 — 시험이 그대로 그림) */
 export function DispatchCountdown({

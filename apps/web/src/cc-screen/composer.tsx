@@ -15,6 +15,8 @@ import { attachError, extOf, formatSize, isImageFile, MAX_FILES, middleEllipsis,
 import { MAX_IMAGES, prepareImage } from "../prompt-image.ts";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import { Button, Icon, Kbd, toast } from "../ui/index.ts";
+import { OttoDot } from "../design/otto-dot.tsx";
+import { openChatSheet } from "../shell/line-events.ts";
 import { bandOf, isFillKey, isStopKey, suggestionOf, tipsOf } from "./live.ts";
 import { DoneLine, LiveBand } from "./live-band.tsx";
 import type { LiveData } from "./use-live.ts";
@@ -326,6 +328,10 @@ export function PromptComposer({
           onRemoveFile={(id) => setFiles((xs) => xs.filter((x) => x.id !== id))}
         />
         <div className="ccs-composer__row">
+          {/* 세션에게 말하는 줄: OTTO 점이 네모 ■(docs/design.md §5.4) */}
+          <span className="ccs-composer__mark">
+            <OttoDot square size={10} label="세션에게 말하는 줄" />
+          </span>
           {!textOnly && (
             <>
               <Button
@@ -468,6 +474,14 @@ export function PromptComposer({
         </p>
       )}
       <p className="ccs-composer__hint">
+        {/* 줄의 상대: 세션에게 ⇄ OTTO 에게(누르면 OTTO 대화가 이 세션을 맥락으로 열린다) */}
+        <span className="ccs-composer__to" role="group" aria-label="누구에게">
+          <span className="ccs-composer__to-on">세션에게</span>
+          <span aria-hidden="true">⇄</span>
+          <button type="button" className="ccs-composer__to-otto" onClick={() => openChatSheet({ context: { tab: "workshop", screen: `session/${s.host}/${s.sessionId}` } })}>
+            OTTO 에게
+          </button>
+        </span>
         {textOnly ? (
           <span className="ccs-composer__hint-att">
             <Icon name="bot" size={13} />
