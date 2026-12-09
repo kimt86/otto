@@ -133,3 +133,38 @@ export function parseDuration(header: string, text: string): [number | null, str
   const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})$/.exec(t);
   return m ? [Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]), null] : [null, `${header}: 시간(시:분:초)을 읽을 수 없어요`];
 }
+
+/** 오류 → 글 */
+export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const WEEK_KO = ["일", "월", "화", "수", "목", "금", "토"];
+/** 2026년 11월 9일 월요일 — 날짜가 아니면 null */
+export const fullDay = (d: unknown) =>
+  typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) ? `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 ${WEEK_KO[new Date(`${d}T00:00:00`).getDay()]}요일` : null;
+
+/** 칸 값 → 보일 글(빈 값이면 null). 비밀 값은 가린다(낡은 record-list.tsx 에서 옮김 — 화면부는 지웠다) */
+export function cellText(c: Col, v: Value | undefined): string | null {
+  if (v == null || v === "" || (Array.isArray(v) && !v.length)) return null;
+  switch (c.kind) {
+    case "date":
+      return fullDay(v) ?? String(v);
+    case "duration":
+      return typeof v === "number" ? fmtDuration(v) : String(v);
+    case "check":
+      return v === true ? "✓" : null;
+    case "list":
+      return Array.isArray(v) ? v.join(", ") : String(v);
+    case "number":
+      return typeof v === "number" ? `${v.toLocaleString("ko-KR")}${c.unit ? ` ${c.unit}` : ""}` : String(v);
+    case "select":
+      return selectLabel(c, String(v));
+    case "doc":
+      return "본문";
+    case "ref":
+      return `${String(v)}번`;
+    case "secret":
+      return "••••••••";
+    default:
+      return String(v);
+  }
+}

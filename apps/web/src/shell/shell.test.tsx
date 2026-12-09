@@ -237,7 +237,7 @@ describe("데스크(§4.2)", () => {
     const chips = [...h.matchAll(/role="radio" aria-checked="(true|false)"[^>]*>([^<]+)</g)].map((m) => `${m[2]}${m[1] === "true" ? "*" : ""}`);
     expect(chips).toEqual(["적기*", "할 일", "묻기", "시키기"]);
     expect(h).toContain('aria-label="보내기"');
-    expect(h).toContain("shell-branches");
+    expect(h).toContain("book-split");
     expect(h).toContain("식비 12,000");
   });
   it("영수증: 넣은 것 + 되돌리기, 실패는 「확인 필요 · 다시」", () => {
@@ -331,9 +331,11 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(h).toContain("나와 OTTO");
   });
   it("깊이 1 화면은 지면 안 「← 자리」 한 줄(세션처럼 제 머리를 그리면 없음)", () => {
-    const h = renderToStaticMarkup(<Frame route={route("#/records/memo")} layout="phone" onBack={() => {}} />);
+    const h = renderToStaticMarkup(<Frame route={route("#/plan/review")} layout="phone" onBack={() => {}} />);
     expect(h).toContain("shell-back");
-    expect(h).toContain("<span>기록</span>");
+    expect(h).toContain("<span>계획</span>");
+    // 기록장은 렌즈·줌도 한 지면(깊이 0)
+    expect(renderToStaticMarkup(<Frame route={route("#/records/money/month/2026-12")} layout="phone" onBack={() => {}} />)).not.toContain("shell-back");
     expect(renderToStaticMarkup(<Frame route={route("#/records")} layout="phone" onBack={() => {}} />)).not.toContain("shell-back");
   });
   it("꼴 나눔: 700 아래 폰, 1100 아래 중간, 그 위 넓은", () => {
@@ -356,9 +358,10 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(rec).toContain("min-width: 0");
     expect(rec).toContain("max-width: 100%");
     expect(css).toMatch(/\.shell-desk__above \.d-receipt__what > \.t-ui \{[^}]*text-overflow: ellipsis/);
-    // 갈래 잇는 선은 세로 1px, 갈래 이름은 꺾이지 않는다
-    expect(css).toMatch(/\.shell-branch__tie \{[^}]*width: 1px/);
-    expect(css).toMatch(/\.shell-branch__label \{[^}]*white-space: nowrap/);
+    // 갈래 잇는 선은 세로 1px, 갈래 이름은 꺾이지 않는다(갈래 미리보기는 기록장 book.css)
+    const book = readFileSync(join(import.meta.dirname, "..", "records", "book", "book.css"), "utf8");
+    expect(book).toMatch(/\.book-split__piece \+ \.book-split__piece \.book-split__dot::before \{[^}]*width: 1px/);
+    expect(book).toMatch(/\.book-split__where \{[^}]*white-space: nowrap/);
     // 여백 단 OTTO 줄은 상자 없음(위 괘선만)
     expect(css).toMatch(/\.shell-desk--dock \.shell-desk__card \{[^}]*border-radius: 0;[^}]*box-shadow: none;[^}]*border-top: 1px solid var\(--rule\)/);
   });

@@ -1,0 +1,214 @@
+// 기록장(D2-3) 시험 — 장부 한 권: 주소·흐름 셈·날 머리·빈 자리·방금 넣은 줄·렌즈 모음·달·해 줌·갈래 미리보기.
+// apps/web 시험에는 DOM 이 없어 정적 그림(renderToStaticMarkup)과 순수 셈으로 본다(NOTES 함정). 자료는 모두 지어낸 것.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { Entry, LensDef, LensModule } from "../lens-types.ts";
+import { BASE_LENSES, entryId, timeOf } from "./base-lenses.ts";
+import { bookHash, parseBookPath, RecordsBook } from "./book.tsx";
+import { daySummary, freshIds, groupByDay, joinKo, leadSentence, loadEntries, pairEdges, shade, todaySlots } from "./book-data.ts";
+import { addDays, dayHeadText, monthGrid, shiftMonth } from "./dates.ts";
+import { DayHead } from "./day-head.tsx";
+import { mergeLenses } from "./lens-registry.ts";
+import { DefaultLine } from "./line.tsx";
+import { SplitPreview } from "./split-preview.tsx";
+import { landPlan } from "./split-land.ts";
+import { ZoomMonth } from "./zoom-month.tsx";
+import { ZoomYear } from "./zoom-year.tsx";
+
+const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const E = (id: string, lens: string, date: string, time?: string, o: Partial<Entry> = {}): Entry => ({ id, lens, date, ...(time ? { time } : {}), title: id, raw: {}, ...o });
+const lens = (id: string, order: number, extra: Partial<LensDef> = {}): LensDef => ({ id, label: id, grain: `--grain-${id}`, order, load: async () => [], Line: DefaultLine, ...extra });
+
+describe("주소 — 렌즈·줌은 같은 지면의 주소", () => {
+  it("#/records → 전부·날, 렌즈·달·해·날 고정", () => {
+    expect(parseBookPath([])).toEqual({ lens: "all", zoom: "day" });
+    expect(parseBookPath(["money"])).toEqual({ lens: "money", zoom: "day" });
+    expect(parseBookPath(["all", "month", "2026-12"])).toEqual({ lens: "all", zoom: "month", at: "2026-12" });
+    expect(parseBookPath(["body", "year", "2026"])).toEqual({ lens: "body", zoom: "year", at: "2026" });
+    expect(parseBookPath(["all", "day", "2026-12-03"])).toEqual({ lens: "all", zoom: "day", at: "2026-12-03" });
+    expect(parseBookPath(["all", "month", "엉터리"])).toEqual({ lens: "all", zoom: "month" });
+  });
+  it("자리 → 주소가 되돌아온다", () => {
+    for (const p of [{ lens: "all", zoom: "day" }, { lens: "money", zoom: "day" }, { lens: "all", zoom: "month", at: "2026-12" }, { lens: "food", zoom: "year", at: "2026" }] as const) {
+      const h = bookHash(p);
+      expect(parseBookPath(h.replace("#/records", "").split("/").filter(Boolean))).toEqual(p);
+    }
+    expect(bookHash({ lens: "all", zoom: "day" })).toBe("#/records");
+  });
+});
+
+describe("날짜", () => {
+  it("날 머리 글 「12월 8일 화」, 날 더하기, 달 옮기기", () => {
+    expect(dayHeadText("2026-12-08")).toBe("12월 8일 화");
+    expect(addDays("2026-12-01", -1)).toBe("2026-11-30");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+  });
+  it("달 한 장은 월요일 시작 7열(2026-12: 1일이 화요일 → 앞 빈 칸 하나)", () => {
+    const g = monthGrid("2026-12");
+    expect(g.length % 7).toBe(0);
+    expect(g[0]).toBeNull();
+    expect(g[1]).toBe("2026-12-01");
+    expect(g.filter(Boolean)).toHaveLength(31);
+  });
+  it("시각: 시각 칸이 있으면 그것, 아니면 만든 때가 같은 날일 때만", () => {
+    expect(timeOf("2026-12-08", "2026-12-08T03:40:00", "06:40")).toBe("06:40");
+    expect(timeOf("2026-12-08", "2026-12-08T03:40:00")).toBe("03:40");
+    expect(timeOf("2026-12-01", "2026-12-08T03:40:00")).toBeUndefined();
+  });
+});
+
+describe("흐름 셈", () => {
+  it("렌즈 load 를 합친다 — 하나가 실패해도 나머지는 그리고, 실패는 낱말로", async () => {
+    const ok = lens("money", 1, { label: "돈", load: async () => [E("ledger:1", "money", "2026-12-08", "08:30")] });
+    const bad = lens("body", 2, { label: "몸", load: async () => Promise.reject(new Error("x")) });
+    const hidden = lens("vault", 9, { hidden: true, load: async () => [E("v:1", "vault", "2026-12-08")] });
+    let t = 0;
+    const r = await loadEntries([ok, bad, hidden], { from: "2026-12-01", to: "2026-12-09" }, undefined, () => (t += 5));
+    expect(r.entries.map((e) => e.id)).toEqual(["ledger:1"]);
+    expect(r.failed).toEqual(["몸"]);
+    expect(r.ms).toBe(5);
+    expect((await loadEntries([ok, hidden], { from: "2026-12-01", to: "2026-12-09" }, "vault")).entries.map((e) => e.id)).toEqual(["v:1"]);
+  });
+  it("날마다 묶기: 새 날 먼저, 방금 넣은 줄 → 늦은 시각, 짝(pairId)은 붙는다", () => {
+    const es = [E("a", "money", "2026-12-08", "08:30"), E("b", "food", "2026-12-09", "12:00", { pairId: "line:1" }), E("c", "body", "2026-12-09", "13:00"), E("d", "money", "2026-12-09", "07:00", { pairId: "line:1" }), E("e", "words", "2026-12-09", "09:00")];
+    const days = groupByDay(es, new Set(["e"]));
+    expect(days.map((d) => d.date)).toEqual(["2026-12-09", "2026-12-08"]);
+    expect(days[0]!.entries.map((e) => e.id)).toEqual(["e", "c", "b", "d"]);
+    expect(pairEdges(days[0]!.entries, 2)).toEqual({ up: false, down: true });
+    expect(pairEdges(days[0]!.entries, 3)).toEqual({ up: true, down: false });
+  });
+  it("날 머리 요약: 「지출 34,500 · 달리기 · 세 끼 · 일기」(수입·이체는 지출에 안 든다)", () => {
+    const L = BASE_LENSES;
+    const es = [
+      E("ledger:1", "money", "d", undefined, { amount: 30000, raw: { record: { kind: "expense" } } }),
+      E("ledger:2", "money", "d", undefined, { amount: 4500, raw: { record: { kind: "expense" } } }),
+      E("ledger:3", "money", "d", undefined, { amount: 900000, raw: { record: { kind: "income" } } }),
+      E("workout:1", "body", "d", undefined, { raw: { word: "달리기" } }),
+      ...["아침", "점심", "저녁"].map((w, i) => E(`meal:${i}`, "food", "d", undefined, { raw: { word: w } })),
+      E("diary:1", "words", "d", undefined, { raw: { word: "일기" } }),
+    ];
+    expect(daySummary(es, L)).toBe("지출 34,500 · 달리기 · 세 끼 · 일기");
+  });
+  it("오늘 빈 자리: 때가 지난 끼니 + core 빈 곳(일기·지출). 리드 문장은 「저녁과 일기가 아직이에요.」", () => {
+    const today = [E("meal:1", "food", "d", undefined, { raw: { word: "아침" } }), E("meal:2", "food", "d", undefined, { raw: { word: "점심" } })];
+    const slots = todaySlots(today, [{ app: "diary" }, { app: "ledger" }], 20);
+    expect(slots.map((s) => s.label)).toEqual(["저녁", "일기", "지출"]);
+    expect(slots.find((s) => s.label === "일기")!.fill).toBe("일기: ");
+    expect(leadSentence(slots, 2)).toBe("저녁과 일기가 아직이에요.");
+    expect(todaySlots([], [], 8)).toEqual([]);
+    expect(leadSentence([], 0)).toBe("오늘 첫 줄을 기다리고 있어요.");
+    expect(joinKo(["아침", "점심", "일기"])).toBe("아침, 점심과 일기");
+  });
+  it("방금 넣은 줄: records.line 의 made {app,id} → 줄 id(「ledger:7」 꼴, 렌즈 폴더가 다른 id 를 써도 raw.record.id 로)", () => {
+    const es = [E(entryId("ledger", 7), "money", "d"), E("food-12", "food", "d", undefined, { raw: { record: { id: 12 } } }), E("ledger:8", "money", "d")];
+    expect([...freshIds([{ app: "ledger", id: 7 }, { app: "meal", id: 12 }], es)].sort()).toEqual(["food-12", "ledger:7"]);
+  });
+  it("농담 네 단", () => {
+    expect([0, 1, 3, 6, 8].map((v) => shade(v, 8))).toEqual([0, 1, 2, 3, 4]);
+  });
+});
+
+describe("렌즈 모음", () => {
+  it("렌즈 폴더가 같은 id 의 기본 렌즈를 이기고, Line 이 없으면 기본 줄, 순서는 order", () => {
+    const folder: Record<string, LensModule> = { "../lenses/money/lens.tsx": { default: { ...lens("money", 10), label: "돈(폴더)" } }, "../lenses/coffee/lens.tsx": { default: { ...lens("coffee", 5), Line: undefined as never } } };
+    const out = mergeLenses(folder, [lens("money", 10), lens("body", 20)]);
+    expect(out.map((l) => `${l.id}:${l.label}`)).toEqual(["coffee:coffee", "money:돈(폴더)", "body:body"]);
+    expect(out[0]!.Line).toBe(DefaultLine);
+  });
+  it("렌즈 폴더에 custom 이 있으면 내가 만든 렌즈 기본꼴을 더하지 않는다", () => {
+    const folder: Record<string, LensModule> = { "../lenses/custom/lens.tsx": { default: lens("custom", 100) } };
+    expect(mergeLenses(folder, [], [lens("custom-1", 101)]).map((l) => l.id)).toEqual(["custom"]);
+    expect(mergeLenses({}, [], [lens("custom-1", 101)]).map((l) => l.id)).toEqual(["custom-1"]);
+  });
+  it("기본 렌즈 줄: 렌즈 줄 낱말 차례 「돈 · 몸 · 먹은 것 · 글 · 읽은 것 · 사진 · 다닌 곳 · 영상 글」, 보관함은 숨김", () => {
+    expect(BASE_LENSES.filter((l) => !l.hidden).map((l) => l.label)).toEqual(["돈", "몸", "먹은 것", "글", "읽은 것", "사진", "다닌 곳", "영상 글"]);
+    expect(BASE_LENSES.find((l) => l.id === "vault")!.hidden).toBe(true);
+  });
+});
+
+describe("그림", () => {
+  it("장부 첫 그림: 앱 격자 없이 「기록장」 + 「날 · 달 · 해」 + 낱말 렌즈 줄(전부·돈·…·+·보관함)", () => {
+    const h = renderToStaticMarkup(<RecordsBook path={[]} now={Date.parse("2026-12-09T10:00:00")} />);
+    const t = text(h);
+    expect(t).toContain("기록장");
+    expect(t).toMatch(/날 · 달 · 해/);
+    const rail = [...h.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
+    expect(rail.slice(0, 3)).toEqual(["전부", "돈", "몸"]);
+    expect(rail.slice(-2)).toEqual(["+", "보관함"]);
+    expect(t).not.toContain("앱");
+    expect(h).not.toContain("d-card");
+  });
+  it("날 머리: 명조 「12월 8일 화」 + 오른쪽 요약, 오늘은 인주 점", () => {
+    const h = renderToStaticMarkup(<DayHead date="2026-12-08" today summary="지출 34,500 · 달리기" />);
+    expect(text(h)).toContain("12월 8일 화");
+    expect(text(h)).toContain("지출 34,500 · 달리기");
+    expect(h).toContain("book-day__now");
+  });
+  it("기본 줄: 눈썹 낱말 + 내용 + caption + 오른쪽 숫자(수입은 솔)", () => {
+    const h = renderToStaticMarkup(<DefaultLine entry={E("ledger:1", "money", "d", "08:30", { title: "지하철", amount: 2900, raw: { sub: "교통 · 신용카드" } })} />);
+    expect(text(h)).toBe("지하철 교통 · 신용카드 2,900");
+    const inc = renderToStaticMarkup(<DefaultLine entry={E("ledger:2", "money", "d", undefined, { title: "월급", raw: { trail: "+3,000,000", tone: "in" } })} />);
+    expect(inc).toContain("book-line__trail--in");
+    expect(renderToStaticMarkup(<DefaultLine entry={E("meal:1", "food", "d", undefined, { title: "김치찌개", raw: { kicker: "점심" } })} />)).toContain("book-line__kicker");
+  });
+  it("달 줌: 7열 격자에 날짜 숫자와 결 점, 일정 한 줄, 오늘 표시", () => {
+    const L = BASE_LENSES;
+    const es = [E("ledger:1", "money", "2026-12-08"), E("meal:1", "food", "2026-12-08"), E("diary:1", "words", "2026-12-03")];
+    const h = renderToStaticMarkup(<ZoomMonth month="2026-12" entries={es} events={[{ date: "2026-12-09", title: "치과 정기 검진" }]} lens={null} lenses={L} today="2026-12-09" onPickDay={() => {}} />);
+    expect((h.match(/role="gridcell"/g) ?? []).length).toBe(31);
+    expect(text(h)).toContain("월 화 수 목 금 토 일");
+    expect((h.match(/book-month__dot/g) ?? []).length).toBe(3);
+    expect(h).toContain("치과 정기 검진");
+    expect(h).toContain("book-month__cell--today");
+    expect(text(h)).toContain("기록한 날 2일 · 3줄");
+  });
+  it("해 줌: 12달 줄 × 31칸 점(한 해가 한 화면), 앞날은 비운 고리", () => {
+    const h = renderToStaticMarkup(<ZoomYear year="2026" entries={[E("a", "money", "2026-03-02")]} lens={null} today="2026-12-09" onPickMonth={() => {}} />);
+    expect((h.match(/book-year__row/g) ?? []).length).toBeGreaterThanOrEqual(12);
+    expect((h.match(/class="book-year__d[ "]/g) ?? []).length).toBe(12 * 31);
+    expect(h).toContain("book-year__d--today");
+    expect(h).toContain("book-year__d--future");
+  });
+  it("갈래 미리보기: 「점심 김치찌개 12,000원」 → 조각 둘(먹은 것 · 점심 김치찌개 / 돈 · 식비 12,000)", () => {
+    const h = renderToStaticMarkup(<SplitPreview text="점심 김치찌개 12,000원" />);
+    expect((h.match(/book-split__piece"/g) ?? []).length).toBe(2);
+    expect(text(h)).toBe("먹은 것 점심 김치찌개 돈 식비 12,000");
+    expect(renderToStaticMarkup(<SplitPreview text="오늘 기분 좋음" />)).toBe("");
+  });
+  it("갈라 넣기 길: 조각마다 OTTO 줄 위로 떠올라 갈라졌다가 제 줄의 내용 칸으로", () => {
+    const plan = landPlan({ left: 12, top: 700, width: 366, height: 96 }, [
+      { text: "김치찌개", grain: "--grain-money", to: { left: 24, top: 340, width: 342, height: 78 } },
+      { text: "점심 김치찌개", grain: "--grain-food", to: { left: 24, top: 418, width: 342, height: 58 } },
+    ]);
+    expect(plan[0]!.y0).toBeLessThan(700);
+    expect(plan[0]!.y0).not.toBe(plan[1]!.y0);
+    expect(plan.map((p) => p.x1)).toEqual([82, 82]);
+    expect(plan[1]!.delay).toBeGreaterThan(plan[0]!.delay);
+  });
+});
+
+describe("지운 것·화면 글", () => {
+  const dir = import.meta.dirname;
+  const src = readdirSync(dir).filter((f) => /\.(tsx?|css)$/.test(f) && !f.includes(".test."));
+  it("화면 글에 「앱」이 없다(주석 빼고)", () => {
+    const bad = src.filter((f) => /\.tsx?$/.test(f)).flatMap((f) =>
+      readFileSync(join(dir, f), "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l) && /["'`>][^"'`<]*앱/.test(l))
+        .map((l) => `${f}: ${l.trim()}`),
+    );
+    expect(bad).toEqual([]);
+  });
+  it("book.css 는 색 값(hex)을 직접 쓰지 않고, 700 굵기가 없다", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/font-weight:\s*(7|8|9)00/);
+  });
+  it("낡은 기록 화면(space·kit·record-list·app-flow·apps·line-input·records-space.css·캘린더 화면)은 지웠다", () => {
+    const rec = readdirSync(join(dir, ".."));
+    for (const f of ["space.tsx", "kit.tsx", "record-list.tsx", "app-flow.ts", "apps.ts", "line-input.tsx", "records-space.css"]) expect(rec).not.toContain(f);
+    expect(readdirSync(join(dir, "..", "calendar"))).not.toContain("calendar-app.tsx");
+  });
+});

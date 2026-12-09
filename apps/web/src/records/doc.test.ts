@@ -1,6 +1,6 @@
-// 본문 마크다운 ↔ 블록(doc-blocks.ts)·본문 기록 저장(doc-save.ts)·고치기는 바뀐 칸만(col-form.tsx saveChanged) — 가짜 API.
+// 본문 마크다운 ↔ 블록(doc-blocks.ts)·본문 기록 저장(doc-save.ts)·고치기는 바뀐 칸만(record-save.ts saveChanged) — 가짜 API.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { changedValues, createRecord, saveChanged } from "./col-form.tsx";
+import { changedValues, createRecord, saveChanged } from "./record-save.ts";
 import { fromMarkdown, mediaOf, textBlock, toMarkdown } from "./doc-blocks.ts";
 import { saveDocEntry } from "./doc-save.ts";
 import { colsOf } from "./model.ts";

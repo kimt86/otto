@@ -243,6 +243,8 @@ export const isDeep = (r: Route): boolean => {
   if (r.view === "session") return true;
   if (r.view === "settings") return r.query.has("section");
   if (r.tab === "workshop") return !(r.path.length === 1 && r.path[0] === "projects");
+  // 기록장은 한 권이라 렌즈·줌(#/records/money/month/…)도 같은 지면 — 깊이 0(docs/design.md §5.3)
+  if (r.tab === "records") return false;
   return r.path.length > 0;
 };
 
