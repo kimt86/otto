@@ -23,6 +23,9 @@ import "./otto.css";
 
 type RunRow = CommandRunView & { kind?: string; summary?: string };
 
+/** 대화 시트 peek 높이(화면 비율): 아래 OTTO 줄(뜻 칩 포함)을 빼고도 내 말 칩 + 답 네댓 줄 + 영수증 한 줄이 보이게(J1-6, docs/open-items/J1-6.md) */
+export const CONV_PEEK = 0.46;
+
 /**
  * 한 턴 보내고 흘러오는 답을 붙인다(SSE — api.ts sendMessage). user: 서버가 저장한 내 글, draft: 답 초안 고치기.
  */
@@ -131,6 +134,7 @@ export function TurnList({
   freshId = null,
   now = Date.now(),
   onStop,
+  onRetry,
 }: {
   turns: Turn[];
   draft: Draft | null;
@@ -141,23 +145,42 @@ export function TurnList({
   freshId?: string | null;
   now?: number;
   onStop?: () => void;
+  /** 답하지 못한 OTTO 말의 「다시」 — 그 앞 내 말을 다시 보낸다 */
+  onRetry?: (text: string) => void;
 }) {
   const waiting = draft !== null || remoteBusy;
+  // peek(답 하나): 마지막 OTTO 말과 그 앞 내 말(칩 한 줄) — 무엇에 대한 답인지 보인다. 기다리는 동안은 보낸 말 칩 + 생각 중 줄
   let shown = turns;
+  let briefMe: string | null = null;
   if (compact) {
-    if (draft) shown = [];
-    else {
-      const lastOtto = [...turns].reverse().find((t) => t.kind !== "me");
-      shown = lastOtto ? [lastOtto] : turns.slice(-1);
+    if (draft) {
+      shown = [];
+      briefMe = draft.userText || null;
+    } else {
+      let at = -1;
+      for (let i = turns.length - 1; i >= 0; i--)
+        if (turns[i]!.kind !== "me") {
+          at = i;
+          break;
+        }
+      const lastOtto = at >= 0 ? turns[at]! : null;
+      const mine = lastOtto ? [...turns.slice(0, at)].reverse().find((t) => t.kind === "me") : turns.at(-1);
+      shown = lastOtto ? [lastOtto] : [];
+      if (mine?.kind === "me") briefMe = mine.m.content;
     }
   }
-  // peek 에서 답을 기다리는 동안: 내 말은 caption 한 줄로 줄이고 생각 중 줄이 본문 안에 보인다. 답 글이 오기 시작하면 내 말도 접는다(답 하나만)
-  const briefMine = compact && !!draft && !!draft.userText && draft.text.length === 0;
   // 펼친 대화: 서버가 내 말을 저장하면(savedId) 저장된 칩이 같은 자리에 보이므로 보내는 중 칩은 접는다
   const showMine = !compact && !!draft && !!draft.userText && !draft.savedId;
+  // 「다시」: OTTO 말 바로 앞 내 말
+  const retryOf = (i: number): (() => void) | undefined => {
+    if (!onRetry || waiting) return undefined;
+    const me = [...shown.slice(0, i)].reverse().find((t) => t.kind === "me");
+    const text = me?.kind === "me" ? me.m.content : briefMe;
+    return text ? () => onRetry(text) : undefined;
+  };
   const out: ReactNode[] = [];
   let day = "";
-  for (const t of shown) {
+  shown.forEach((t, i) => {
     const k = dayKey(t.at);
     if (!compact && k && k !== day) {
       day = k;
@@ -169,11 +192,13 @@ export function TurnList({
       );
     }
     if (t.kind === "me") out.push(<MeLine key={t.id} m={t.m} />);
-    else if (t.kind === "otto") out.push(<OttoLine key={t.id} m={t.m} receipts={t.receipts} googleBroken={googleBroken} fresh={t.id === freshId} {...(acts ? { acts } : {})} />);
+    else if (t.kind === "otto")
+      out.push(<OttoLine key={t.id} m={t.m} receipts={t.receipts} googleBroken={googleBroken} fresh={t.id === freshId} onRetry={retryOf(i)} {...(acts ? { acts } : {})} />);
     else out.push(<Receipts key={t.id} items={t.receipts} {...(acts ? { acts } : {})} />);
-  }
+  });
   return (
     <div className="otto-turns" data-compact={compact ? "" : undefined}>
+      {briefMe && <MeBrief text={briefMe} pending={!!draft} />}
       {out}
       {draft && showMine && (
         <MeLine
@@ -187,7 +212,6 @@ export function TurnList({
           }}
         />
       )}
-      {draft && briefMine && <MeBrief text={draft.userText} />}
       {waiting && <DraftLine draft={draft} remote={remoteBusy && !draft} {...(onStop ? { onStop } : {})} />}
     </div>
   );
@@ -381,6 +405,7 @@ function ThreadView({
         googleBroken={googleBroken}
         freshId={freshId}
         onStop={() => void api.interrupt(id).catch(onError)}
+        onRetry={(t) => void send(t)}
       />
       {note && <p className="t-caption otto-conv__note">{note}</p>}
       <div ref={end} className="otto-conv__end" />
@@ -602,7 +627,7 @@ export function OttoConversationHost({
   ) : (
     <div className="otto-turns" data-compact={compact ? "" : undefined}>
       {compact && view.kind === "creating" ? (
-        <MeBrief text={view.text} />
+        <MeBrief text={view.text} pending />
       ) : (
         <MeLine
           pending
@@ -619,7 +644,7 @@ export function OttoConversationHost({
         <DraftLine draft={null} />
       ) : (
         <p className="otto-says__fail otto-conv__failed" role="alert">
-          <span className="t-label">확인 필요</span> 대화를 열지 못했어요 · {view.error}
+          <span className="t-label">확인 필요</span> 대화를 열지 못했어요 · 잠시 뒤 다시 보내 주세요
         </p>
       )}
     </div>
@@ -640,7 +665,7 @@ export function OttoConversationHost({
       </section>
     );
   return (
-    <Sheet open={view !== null} onClose={closeSheet} detent={detent} onDetentChange={setDetent} foot={foot} eyebrow={label} actions={view ? words : undefined}>
+    <Sheet open={view !== null} onClose={closeSheet} detent={detent} onDetentChange={setDetent} foot={foot} eyebrow={label} actions={view ? words : undefined} peekAt={CONV_PEEK}>
       <div className="otto-conv" data-detent={detent}>
         {missing}
         {body}

@@ -1,6 +1,7 @@
 // 시트와 어두운 판 — docs/design.md §2.3·§3 Sheet·Stage.
 // Sheet: 아래에서 오른다. 멈춤 자리 peek(30%)·half·full(92%). 윗모서리 24, 손잡이 36×4. 아래로 끌어 닫는다(손가락 1:1, 놓으면 스프링).
-// 뜨는 동안 <html data-sheet="open"> — 뒤 화면(.d-behind)이 0.97 로 물러나고 overlay 가 깔린다. 시트 위 시트는 쓰지 않는다.
+// half·full 로 뜨는 동안 <html data-sheet="open"> — 뒤 화면(.d-behind)이 0.97 로 물러나고 overlay 가 깔린다. 시트 위 시트는 쓰지 않는다.
+// peek 은 「화면은 그대로 보인다」(§5.6): <html data-sheet="peek"> — 덮개·scale 없이 뒤 화면을 그대로 보이고 누를 수 있다(시트 판만 손을 받는다).
 // 손잡이 끌기의 보이는 길: 머리 오른쪽 「닫기」 낱말, 손잡이를 누르면 다음 멈춤 자리.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -12,8 +13,8 @@ export const DETENTS: Record<Detent, number> = { peek: 0.3, half: 0.55, full: 0.
 const ORDER: Detent[] = ["peek", "half", "full"];
 
 /** 놓은 높이(화면 비율)와 속도로 갈 멈춤 자리. 닫을 만큼 내렸으면 null */
-export function pickDetent(ratio: number, velocityDown: number, from: Detent): Detent | null {
-  const fromH = DETENTS[from];
+export function pickDetent(ratio: number, velocityDown: number, from: Detent, heights: Record<Detent, number> = DETENTS): Detent | null {
+  const fromH = heights[from];
   // 맨 아래 멈춤 자리보다 더 내려 넘김 판정을 넘으면 닫는다
   if (from === "peek" && shouldCommit(fromH - ratio, fromH, velocityDown)) return null;
   if (velocityDown > 500) {
@@ -25,7 +26,7 @@ export function pickDetent(ratio: number, velocityDown: number, from: Detent): D
     return ORDER[Math.min(ORDER.length - 1, i + 1)]!;
   }
   let best: Detent = "peek";
-  for (const d of ORDER) if (Math.abs(DETENTS[d] - ratio) < Math.abs(DETENTS[best] - ratio)) best = d;
+  for (const d of ORDER) if (Math.abs(heights[d] - ratio) < Math.abs(heights[best] - ratio)) best = d;
   return best;
 }
 
@@ -39,6 +40,7 @@ export function Sheet({
   children,
   foot,
   actions,
+  peekAt,
 }: {
   open: boolean;
   onClose: () => void;
@@ -51,7 +53,10 @@ export function Sheet({
   foot?: ReactNode;
   /** 머리 오른쪽 낱말 링크(대화: 「지난 대화 · 새 대화」). 주면 머리가 한 줄이 되고 「닫기」는 화면 읽기용으로만 남는다(아래로 끌기·바깥 누르기·Esc 로 닫음) */
   actions?: ReactNode;
+  /** peek 높이(화면 비율) — 아래에 OTTO 줄이 붙는 대화 시트는 답 한 덩이가 보이게 조금 높다. 기본 DETENTS.peek */
+  peekAt?: number;
 }) {
+  const H: Record<Detent, number> = peekAt ? { ...DETENTS, peek: Math.min(peekAt, DETENTS.half - 0.05) } : DETENTS;
   const [detent, setDetent] = useState<Detent>(detentProp);
   useEffect(() => setDetent(detentProp), [detentProp]);
   const [offset, setOffset] = useState(0); // 멈춤 자리에서 아래로 내려간 px
@@ -73,8 +78,6 @@ export function Sheet({
   onCloseRef.current = onClose;
   useEffect(() => {
     if (!shown) return;
-    const root = document.documentElement;
-    root.dataset.sheet = "open";
     const prev = document.activeElement as HTMLElement | null;
     // 처음 보일 때 한 번만 판에 초점. 초점이 이미 시트 안(foot 의 OTTO 줄 포함)에 있으면 옮기지 않는다
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
@@ -83,16 +86,25 @@ export function Sheet({
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      delete root.dataset.sheet;
       window.removeEventListener("keydown", onKey);
       prev?.focus?.({ preventScroll: true });
     };
   }, [shown]);
+  // 뒤 화면 물러남: half·full 만. peek 은 뒤 화면 그대로(덮개·scale 없음)
+  const peek = detent === "peek";
+  useEffect(() => {
+    if (!shown) return;
+    const root = document.documentElement;
+    root.dataset.sheet = peek ? "peek" : "open";
+    return () => {
+      delete root.dataset.sheet;
+    };
+  }, [shown, peek]);
   useEffect(() => () => stop.current(), []);
   // 닫힘: 아래로 내려간 뒤 없앤다
   useEffect(() => {
     if (open || !shown) return;
-    const h = DETENTS[detent] * vh();
+    const h = H[detent] * vh();
     stop.current();
     stop.current = animateSpring({ from: offset, to: h, onUpdate: setOffset, onDone: () => setShown(false) });
   }, [open]);
@@ -107,19 +119,19 @@ export function Sheet({
     canStart: ({ dy }) => (dy < 0 ? detent !== "full" : (body.current?.scrollTop ?? 0) <= 0),
     onStart: () => stop.current(),
     onMove: ({ dy }) => {
-      const h = DETENTS[detent] * vh();
-      const top = (DETENTS.full - DETENTS[detent]) * vh();
+      const h = H[detent] * vh();
+      const top = (H.full - H[detent]) * vh();
       setOffset(clampRubber(dy, -top, h, vh()));
     },
     onEnd: ({ dy, velocity }) => {
-      const ratio = DETENTS[detent] - dy / vh();
-      const to = pickDetent(ratio, velocity, detent);
+      const ratio = H[detent] - dy / vh();
+      const to = pickDetent(ratio, velocity, detent, H);
       if (to === null) {
         onClose();
         return;
       }
       // 새 멈춤 자리 기준으로 지금 위치를 다시 잡고 0 으로 스프링
-      const from = dy - (DETENTS[detent] - DETENTS[to]) * vh();
+      const from = dy - (H[detent] - H[to]) * vh();
       go(to);
       setOffset(from);
       stop.current();
@@ -128,15 +140,15 @@ export function Sheet({
   });
 
   if (!shown || typeof document === "undefined") return null;
-  const style = { "--sheet-h": `${DETENTS[detent] * 100}dvh`, transform: offset ? `translate3d(0, ${offset}px, 0)` : undefined } as CSSProperties;
+  const style = { "--sheet-h": `${H[detent] * 100}dvh`, transform: offset ? `translate3d(0, ${offset}px, 0)` : undefined } as CSSProperties;
   const next = ORDER[(ORDER.indexOf(detent) + 1) % ORDER.length]!;
   return createPortal(
-    <div className={`d-sheet-layer${open ? " d-sheet-layer--open" : ""}`}>
-      <div className="d-sheet-overlay" onClick={onClose} aria-hidden="true" />
+    <div className={`d-sheet-layer${open ? " d-sheet-layer--open" : ""}`} data-detent={detent}>
+      <div className="d-sheet-overlay" onClick={peek ? undefined : onClose} aria-hidden="true" />
       <div
         className="d-sheet"
         role="dialog"
-        aria-modal="true"
+        aria-modal={peek ? undefined : "true"}
         aria-labelledby={title !== undefined ? headId : undefined}
         tabIndex={-1}
         ref={panel}

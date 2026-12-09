@@ -263,3 +263,55 @@ export function dayKey(iso: string): string {
   const t = Date.parse(iso);
   return Number.isNaN(t) ? "" : new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
 }
+
+// ── 답하지 못한 때(J1-6) ─────────────────────────────
+// 모델·인증 실패 글(「Not logged in · Please run /login」 등 SDK 가 답 자리에 넣는 영어 날 글)은 OTTO 목소리(명조)로 보이지 않는다.
+// 그 자리에 인주 label 「확인 필요」 + caption 한 줄(docs/design.md §3 오류 공통 규칙). core agent/model-failure.ts·accounts.ts 와 같은 낱말.
+
+const LOGIN_RE = /not logged in|login expired|please run \/login|authentication_failed|failed to authenticate|invalid (?:api|x-api) key|oauth token|apikeyhelper/i;
+const LIMIT_RE = /hit your [\w\s-]{0,20}limit|usage limit|limit reached|rate[ _-]?limit|out of (?:extra )?usage|\b429\b/i;
+const RAW_RE = /^API Error\b|\boverloaded(?:_error)?\b|credit balance is too low|^Error:|ECONN|ETIMEDOUT|session_closed|thread_busy/i;
+
+/** 답 글 전체가 영어 날 실패 글인가(한글이 있거나 300자를 넘으면 아님 — 대화 속 「rate limit」 같은 말은 그대로) */
+export function isRawFailureText(s: string): boolean {
+  const t = s.trim();
+  if (!t || t.length > 300 || /[가-힣]/.test(t)) return false;
+  return LOGIN_RE.test(t) || LIMIT_RE.test(t) || RAW_RE.test(t);
+}
+
+export type FailureKind = "login" | "limit" | "google" | "cut";
+export interface Failure {
+  kind: FailureKind;
+  /** caption 한 줄(쉬운 말) */
+  text: string;
+  /** 답 글을 감출까(글 전체가 날 실패 글) */
+  hideBody: boolean;
+}
+
+export const FAILURE_TEXT: Record<FailureKind, string> = {
+  login: "구독 연결이 없어 답하지 못해요",
+  limit: "사용 한도에 닿아 지금은 답하지 못해요",
+  google: "Google 연결이 끊겨 끝까지 못 했어요",
+  cut: "답이 중간에 끊겼어요",
+};
+
+/**
+ * OTTO 말 하나가 답하지 못한 말인가. 못 했으면 그 종류와 쉬운 말, 아니면 null.
+ *   - 글 전체가 날 실패 글(SDK 가 API 오류로 끝낸 턴 — 상태는 complete 로 저장됨)
+ *   - 상태 error(meta.error 는 내부 말이라 보이지 않는다)
+ */
+export function failureOf(m: Pick<Message, "status" | "content" | "meta">, o: { googleBroken?: boolean; needsGoogle?: (s: string | null) => boolean } = {}): Failure | null {
+  const raw = isRawFailureText(m.content);
+  if (m.status !== "error" && !raw) return null;
+  const err = typeof m.meta?.error === "string" ? m.meta.error : "";
+  const all = `${err}\n${raw ? m.content : ""}`;
+  const hideBody = raw || m.content.trim() === "(응답 실패)";
+  const kind: FailureKind = LOGIN_RE.test(all)
+    ? "login"
+    : LIMIT_RE.test(all)
+      ? "limit"
+      : m.status === "error" && (o.googleBroken || o.needsGoogle?.(err) || o.needsGoogle?.(m.content))
+        ? "google"
+        : "cut";
+  return { kind, text: FAILURE_TEXT[kind], hideBody };
+}

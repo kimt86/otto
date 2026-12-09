@@ -13,6 +13,7 @@ import { memoryTools, MEMORY_GROUP } from "../agent/memory-tools.ts";
 import { modelFor } from "../agent/models.ts";
 import { ToolRegistry, type WakeWriter } from "../agent/registry.ts";
 import { agentDirs, AgentRuntime, childEnv, promptHash } from "../agent/runtime.ts";
+import { PreviewLook, previewAnswersOn, previewQuery, previewReply } from "../agent/preview-answers.ts";
 import type { QueryFn } from "../agent/session.ts";
 import { chatRoutes } from "../api/chat.ts";
 import { memoryRoutes } from "../api/memory.ts";
@@ -86,13 +87,39 @@ declare module "../core.ts" {
   }
 }
 
-/** queryFn: 시험이 가짜 SDK 를 넣는다(기본은 Agent SDK query) */
+/**
+ * 미리 보기 답(J1-6): 시험 모드·preview 폴더이고 Claude 열쇠가 없으면 제안 문장에 지어낸 답(가짜 DB 에서 센 숫자)을 흘린다.
+ * 쓰기가 붙은 답의 할 일은 말 명령 서비스로 진짜 넣는다(그 대화의 영수증 줄 · 되돌리기). agent/preview-answers.ts
+ */
+function previewQueryFor(ctx: CoreCtx): QueryFn {
+  const look = new PreviewLook(ctx.repo.db);
+  return previewQuery({
+    reply: (q) => previewReply(q, look),
+    write: async (question, todo) => {
+      const row = ctx.repo.db.prepare("SELECT thread_id AS id FROM messages WHERE role = 'user' AND content = ? ORDER BY created_at DESC LIMIT 1").get(question) as { id: string } | undefined;
+      const cmds = ctx.services.get("commands");
+      if (!row || !cmds) return;
+      const { when, ...payload } = todo;
+      await cmds.runWrite({
+        utterance: question,
+        via: "input",
+        wake: true,
+        action: "todos.add",
+        proposal: { summary: `할 일: ${todo.title} (${when})`, detail: `마감 ${when}`, payload },
+        notice: "넣었어요",
+        threadId: row.id,
+      });
+    },
+  });
+}
+
+/** queryFn: 시험이 가짜 SDK 를 넣는다(기본은 Agent SDK query, 미리 보기 답이 켜진 때는 previewQueryFor) */
 export function createAgentModule(o: { queryFn?: QueryFn } = {}): OttoModule {
   let svc: AgentService | null = null;
   return {
     name: "agent",
     setup(ctx) {
-      svc = new AgentService(ctx, o.queryFn ?? (query as QueryFn));
+      svc = new AgentService(ctx, o.queryFn ?? (previewAnswersOn(ctx.cfg) ? previewQueryFor(ctx) : (query as QueryFn)));
       ctx.services.provide("agent", svc);
     },
     routes: {

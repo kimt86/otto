@@ -865,6 +865,17 @@ button.d-row__line:active {
   opacity: 1;
   animation: d-fade var(--m-rise) both;
 }
+/* peek: 덮개 없음 — 뒤 화면이 그대로 또렷하고 누를 수 있다(시트 판만 손을 받는다). half·full 로 올리면 덮개가 서서히 깔린다 */
+.d-sheet-layer[data-detent="peek"] {
+  pointer-events: none;
+}
+.d-sheet-layer[data-detent="peek"] .d-sheet {
+  pointer-events: auto;
+}
+.d-sheet-layer--open[data-detent="peek"] .d-sheet-overlay {
+  opacity: 0;
+  animation: none;
+}
 .d-sheet {
   position: absolute;
   left: 0;
