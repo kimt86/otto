@@ -1,20 +1,39 @@
-// opencode 로 이어 하기(2026-11-04, research/2026-11-04-opencode-이어하기/계획.md 「웹」 · 기준.md O1~O8).
-// - 머리 단추: available 일 때만 「opencode 로 이어 하기」, 켰으면 「Claude Code 로 돌아가기」(POST …/opencode {on}).
-// - 켰을 때 대화 탭: opencode 띠(표지 「opencode · DeepSeek」 · 모델 · 상태 · 누적 $ · 옮긴 칸 수 · 「Claude Code 기록 보기」) + opencode 대화
-//   (handoff 는 「Claude Code 대화 N칸을 옮김」 한 줄로 접고 펼침, 내 말풍선 · opencode 답 · 도구 줄).
-// - 바뀜은 bus cc.opencode_updated(App 이 그 세션이면 signal 을 올림) → GET 다시. 일하는 중·권한 기다림이면 3초마다도 읽는다(알림을 놓쳐도 O2 5초 안).
-// 켜기 전(on:false)에는 단추 말고는 아무것도 그리지 않는다(O8).
+// opencode 로 이어 하기 — docs/design.md §5.4 「세션 화면」 문법으로 새로 짰다(J2-3).
+// 기능의 뜻은 그대로다(research/2026-11-04-opencode-이어하기 기준 O1~O8):
+// - 켜고 끄기: POST …/opencode {on}. ⋯ 시트의 줄과 옆 판 「opencode」 보기(oc-tab.tsx)가 같은 길(toggleOpencode)을 쓴다.
+// - 켰을 때 대화 보기: 위에 상자 없는 띠 한 줄(OcBand) + opencode 대화(OcTranscript).
+//   대화 조판은 세션 대화(turn.tsx)와 같다 — 내 말은 오른쪽 --paper-sunk 칩(RequestBubble 그대로), 답은 왼쪽 맨 글(ReplyText, 고딕 본문),
+//   도구는 caption mono 한 줄(연달으면 「도구 3  read · edit · shell」 묶음), 옮긴 것은 「옮긴 것」 도구 줄처럼 접힌 한 줄.
+// - 바뀜은 bus cc.opencode_updated(App 이 signal 을 올림) → GET 다시. 일하는 중·허락 기다림이면 3초마다도 읽는다(O2).
+// 켜기 전(on:false)에는 대화 보기에 아무것도 그리지 않는다(O8). 화면 글은 해요체 — core 가 준 까닭 글도 haeyo() 로 맞춘다.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, NotFoundError, type OcMessage, type OcState } from "../api.ts";
-import { Banner, Button, Empty, Icon, toast } from "../ui/index.ts";
-import { Spin } from "./side-panel.tsx";
-import { ReplyText } from "./turn.tsx";
-import { MeBubble, ReplyRow, ToolChip, toolChipLabel, toolChipNames } from "../chat-parts.tsx";
-import { handoffLine, OC_TOOL_STATUS, ocCostText, ocModelShort, ocStatusView, ocTag, ocTail, ocTime } from "./opencode-model.ts";
+import { EmptyLine, WordLinks, type WordLinkProps } from "../design/index.ts";
+import { toast } from "../ui/index.ts";
+import { bubbleTime } from "../chat-parts.tsx";
+import { ReplyText, RequestBubble } from "./turn.tsx";
+import { handoffLine, OC_TOOL_STATUS, ocCostText, ocModelShort, ocStatusView, ocTag, ocTail } from "./opencode-model.ts";
 import "./opencode.css";
 
-/** 일하는 중·권한 기다림일 때 다시 읽는 간격 */
+/** 일하는 중·허락 기다림일 때 다시 읽는 간격 */
 export const OC_POLL_MS = 3000;
+
+/**
+ * 「~습니다/~ㅂ니다」 글을 해요체로(core·opencode 가 준 까닭 글을 화면 말투에 맞춘다). 모르는 꼴은 그대로 둔다.
+ * 낱말 끝(뒤가 한글이 아님)에서만 바꾼다.
+ */
+const HAEYO: [RegExp, string][] = [
+  [/아닙니다(?![가-힣])/g, "아니에요"],
+  [/합니다(?![가-힣])/g, "해요"],
+  [/됩니다(?![가-힣])/g, "돼요"],
+  [/입니다(?![가-힣])/g, "이에요"],
+  [/않습니다(?![가-힣])/g, "않아요"],
+  [/좋습니다(?![가-힣])/g, "좋아요"],
+  [/습니다(?![가-힣])/g, "어요"],
+];
+export function haeyo(text: string): string {
+  return HAEYO.reduce((t, [re, to]) => t.replace(re, to), text);
+}
 
 export interface OcData {
   /** null: 아직 못 받음·옛 core(404)·이 세션엔 없음 */
@@ -42,7 +61,7 @@ export function useOpencode(host: string, sessionId: string, signal: number, onE
       if (n !== seq.current) return;
       if (e instanceof AuthError) onError(e);
       else if (e instanceof NotFoundError) setState(null);
-      else setProblem(`opencode 상태를 읽지 못했습니다 — ${e instanceof Error ? e.message : String(e)}`);
+      else setProblem(`opencode 상태를 읽지 못했어요 — ${haeyo(e instanceof Error ? e.message : String(e))}`);
     }
   }, [host, sessionId, onError]);
   const apply = useCallback((s: OcState) => {
@@ -67,22 +86,37 @@ export async function toggleOpencode(host: string, sessionId: string, on: boolea
   try {
     const s = await api.setCcOpencode(host, sessionId, on);
     apply(s);
-    if (on) toast("opencode 모드를 켰습니다", { tone: "success", body: "첫 명령을 보낼 때 이 세션 대화를 opencode 로 옮기고 명령을 전달합니다.", timeout: 5000 });
-    else toast("Claude Code 로 돌아갔습니다", { tone: "info", body: "이제 명령은 원래 Claude Code 세션으로 갑니다.", timeout: 4000 });
+    if (on) toast("opencode 로 이어 해요", { tone: "success", body: "첫 명령을 보낼 때 이 세션 대화를 opencode 로 옮기고 명령을 넘겨요.", timeout: 5000 });
+    else toast("Claude Code 로 돌아왔어요", { tone: "info", body: "이제 명령은 원래 Claude Code 세션으로 가요.", timeout: 4000 });
   } catch (e) {
     if (e instanceof AuthError) onError(e);
-    else toast(on ? "opencode 모드를 켜지 못했습니다" : "Claude Code 로 돌아가지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+    else toast(on ? "opencode 로 잇지 못했어요" : "Claude Code 로 돌아가지 못했어요", { tone: "error", body: haeyo(e instanceof Error ? e.message : String(e)) });
   }
 }
 
-/** ⋯ 메뉴 「opencode 로 이어 하기」·「Claude Code 로 돌아가기」 줄의 설명 한 줄(2026-11-12 — 예전 머리 단추의 title) */
+/** ⋯ 시트 「opencode 로 이어 하기」·「Claude Code 로 돌아가기」 줄과 opencode 보기의 설명 한 줄 */
 export function ocToggleHint(state: OcState): string {
   return state.on
-    ? "opencode 모드를 끄고 원래 Claude Code 세션으로 명령을 보냅니다(만든 opencode 세션은 남아 다시 켜면 이어 씁니다)"
-    : `${ocTag(state.model)} — 첫 명령 때 이 세션 대화를 opencode 로 옮기고 이어 합니다(원래 세션은 건드리지 않음)`;
+    ? "원래 Claude Code 세션으로 명령을 보내요. 만든 opencode 세션은 남아 다시 켜면 이어 써요."
+    : `${ocTag(state.model)} — 첫 명령 때 이 세션 대화를 opencode 로 옮겨 이어 해요. 원래 세션은 건드리지 않아요.`;
 }
 
-/** opencode 띠: 표지 · 모델 · 상태 · 누적 $ · 옮긴 칸 수 · 기록 보기 전환 · (일하는 중) 멈추기. error 면 까닭 한 줄 */
+/** 상태 낱말(띠·보기 공통): 일하는 중이면 숨쉬는 인주 점, 허락 기다림·오류는 인주 글, 끝남은 솔 */
+export function OcStateWord({ state }: { state: OcState }) {
+  const st = ocStatusView(state);
+  const tone = state.status === "busy" ? "run" : state.status === "permission" || state.status === "error" ? "seal" : st.tone === "green" ? "pine" : "quiet";
+  return (
+    <span className={`ccs-ocstate ccs-ocstate--${tone}`}>
+      {tone === "run" && <span className="ccs-ocstate__pulse" aria-hidden="true" />}
+      {state.status === "permission" ? "허락 기다림" : st.text}
+    </span>
+  );
+}
+
+/**
+ * 대화 보기 위 opencode 띠: 상자 없이 두 줄. 인주 눈썹 글 「opencode · DeepSeek」 + caption 「모델 · 상태 · 누적 $ · 옮긴 칸」,
+ * 오른쪽에 낱말 「멈추기 · Claude Code 기록」. 까닭(오류·못 쓰게 됨)은 인주 「확인 필요」 caption 한 줄.
+ */
 export function OcBand({
   state,
   problem,
@@ -98,128 +132,154 @@ export function OcBand({
   onShowCc: (v: boolean) => void;
   onStop: () => void;
 }) {
-  const st = ocStatusView(state);
-  const why = state.status === "error" ? (state.error ?? "opencode 가 오류를 알렸습니다") : !state.available && state.reason ? state.reason : null;
+  const why = state.status === "error" ? haeyo(state.error ?? "opencode 가 오류를 알렸어요") : !state.available && state.reason ? haeyo(state.reason) : null;
+  const words: WordLinkProps[] = [];
+  if (state.status === "busy") words.push({ label: stopping ? "멈추는 중" : "멈추기", onClick: onStop, disabled: stopping, ariaLabel: "멈추기 — opencode 가 하는 일을 멈춰요" });
+  words.push({ label: showCc ? "opencode 대화" : "Claude Code 기록", onClick: () => onShowCc(!showCc), ariaLabel: showCc ? "opencode 대화로 돌아가기" : "원래 Claude Code 기록 보기" });
   return (
-    <div className="ccs-ocband" aria-label="opencode 모드">
-      <div className="ccs-ocband__row">
-        <span className="ccs-ocband__tag" title={state.model}>
-          <Icon name="bot" size={14} />
-          {ocTag(state.model)}
-        </span>
-        <code className="ccs-ocband__model" title={state.model}>
-          {ocModelShort(state.model)}
-        </code>
-        <span className={`ccs-ocband__state ccs-ocband__state--${st.tone}`} role="status">
-          {state.status === "busy" ? <Spin size={12} /> : <span className={`ccs-ocband__dot ccs-ocband__dot--${st.tone}`} aria-hidden="true" />}
-          {st.text}
-        </span>
-        <span className="ccs-ocband__cost" title="이 opencode 세션의 누적 비용(opencode 가 준 값)">
-          누적 {ocCostText(state.cost)}
-        </span>
-        {state.handoff && (
-          <span className="ccs-ocband__handoff" title={`${state.handoff.chars.toLocaleString()}자, ${new Date(state.handoff.at).toLocaleString("ko-KR")}`}>
-            옮긴 칸 {state.handoff.turns.toLocaleString()}
-          </span>
+    <div className="ccs-ocband" aria-label="opencode 로 이어 하는 중">
+      <div className="ccs-ocband__in">
+        <div className="ccs-ocband__row">
+          <div className="ccs-ocband__who">
+            <p className="t-label ccs-ocband__tag" title={state.model}>
+              {ocTag(state.model)}
+            </p>
+            <p className="t-caption ccs-ocband__facts">
+              <code className="ccs-ocband__model" title={state.model}>
+                {ocModelShort(state.model)}
+              </code>
+              <span aria-hidden="true"> · </span>
+              <span className="ccs-ocband__fact" role="status">
+                <OcStateWord state={state} />
+              </span>
+              <span aria-hidden="true"> · </span>
+              <span className="ccs-ocband__fact" title="이 opencode 세션의 누적 비용(opencode 가 준 값)">누적 {ocCostText(state.cost)}</span>
+              {state.handoff && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span className="ccs-ocband__fact" title={`${state.handoff.chars.toLocaleString()}자`}>옮긴 칸 {state.handoff.turns.toLocaleString()}</span>
+                </>
+              )}
+            </p>
+          </div>
+          <WordLinks className="ccs-ocband__words" items={words} />
+        </div>
+        {why && (
+          <p className="t-caption ccs-ocband__why" role="alert">
+            <span className="t-label t-seal">확인 필요</span> {why}
+          </p>
         )}
-        <span className="ccs-ocband__tools">
-          {state.status === "busy" && (
-            <Button size="sm" variant="secondary" icon="stop" title="멈추기 — opencode 가 하는 일을 멈춥니다" busy={stopping} disabled={stopping} onClick={onStop}>
-              멈추기
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" icon={showCc ? "bot" : "chat"} aria-pressed={showCc} onClick={() => onShowCc(!showCc)}>
-            {showCc ? "opencode 대화 보기" : "Claude Code 기록 보기"}
-          </Button>
-        </span>
+        {problem && <p className="t-caption ccs-ocband__why">{problem}</p>}
+        {showCc && <p className="t-caption ccs-ocband__note">원래 Claude Code 세션 기록이에요(읽기만). 아래 줄에 쓰면 opencode 로 가요.</p>}
       </div>
-      {why && (
-        <Banner tone="red" className="ccs-ocband__why">
-          {why}
-        </Banner>
-      )}
-      {problem && <p className="ccs-ocband__problem">{problem}</p>}
-      {showCc && <p className="ccs-ocband__note">원래 Claude Code 세션 기록입니다(읽기만). 입력창에 쓰면 opencode 로 갑니다.</p>}
     </div>
   );
 }
 
-/** 도구 한 줄(이름 · 명령·경로 한 줄). 결과 원문은 core 가 주지 않는다 */
-function OcTool({ t }: { t: NonNullable<OcMessage["tools"]>[number] }) {
-  const k = OC_TOOL_STATUS[t.status] ?? "running";
+type OcTool = NonNullable<OcMessage["tools"]>[number];
+const stepKind = (t: OcTool) => OC_TOOL_STATUS[t.status] ?? "running";
+
+/** 줄 끝 상태 낱말(turn.tsx 와 같은 꼴): 도는 중(숨쉬는 점) · 실패(인주). 끝난 줄은 없음 */
+function StepState({ running, failed }: { running: boolean; failed: number }) {
+  if (running)
+    return (
+      <span className="ccs-tl__state ccs-tl__state--run">
+        <span className="ccs-tl__pulse" aria-hidden="true" />
+        도는 중
+      </span>
+    );
+  if (failed) return <span className="ccs-tl__state ccs-tl__state--bad">{failed > 1 ? `실패 ${failed}` : "실패"}</span>;
+  return null;
+}
+
+/** 도구 한 줄(이름 + 명령·경로). 결과 원문은 core 가 주지 않아 펼치지 않는다 */
+function OcToolLine({ t }: { t: OcTool }) {
+  const k = stepKind(t);
   return (
-    <div className={`ccs-toolrow ccs-octool ccs-toolrow--${k}`}>
-      <div className="ccs-toolrow__head ccs-octool__head">
-        <span className={`ccs-toolrow__icon ccs-toolrow__icon--${k}`} role="img" aria-label={k === "running" ? "도는 중" : k === "ok" ? "성공" : "실패"}>
-          {k === "running" ? <Spin size={12} /> : <Icon name={k === "ok" ? "check" : "x"} size={13} />}
-        </span>
-        <span className="ccs-toolrow__name">{t.name}</span>
-        <span className="ccs-toolrow__sum">
-          <span className="ccs-toolrow__mono" title={t.line}>
+    <div className="ccs-tl ccs-octool" data-status={k}>
+      <div className="ccs-tl__line">
+        <span className="ccs-tl__name">{t.name}</span>
+        <span className="ccs-tl__sum">
+          <span className="ccs-tl__mono" title={t.line}>
             {t.line}
           </span>
         </span>
+        <StepState running={k === "running"} failed={k === "failed" ? 1 : 0} />
       </div>
     </div>
   );
 }
 
-/** 도구 줄 묶음 칩(12-04 — Claude Code 대화의 ToolGroup 과 같은 문법): 「도구 N개를 썼습니다」, 누르면 도구마다 한 줄 */
-export function OcToolGroup({ tools }: { tools: NonNullable<OcMessage["tools"]> }) {
-  const st = tools.map((t) => OC_TOOL_STATUS[t.status] ?? "running");
-  const running = st.includes("running");
-  const failed = st.filter((k) => k === "failed").length;
+/** 묶음 줄의 도구 이름(나온 차례, 겹치면 한 번, 넷부터 「외 n」) */
+function toolNames(tools: OcTool[]): string {
+  const names = [...new Set(tools.map((t) => t.name))];
+  return names.length > 3 ? `${names.slice(0, 3).join(" · ")} 외 ${names.length - 3}` : names.join(" · ");
+}
+
+/** 도구 줄들: 하나면 그 줄, 여럿이면 묶음 한 줄 「도구 3  read · edit · shell」(누르면 도구마다 한 줄) — turn.tsx ToolGroup 과 같은 문법 */
+export function OcToolGroup({ tools }: { tools: OcTool[] }) {
+  if (tools.length === 1) return <OcToolLine t={tools[0]!} />;
+  const kinds = tools.map(stepKind);
+  const running = kinds.includes("running");
+  const failed = kinds.filter((k) => k === "failed").length;
   return (
-    <ToolChip label={toolChipLabel(tools.length, running, failed, tools[0]?.name)} names={toolChipNames(tools.map((t) => t.name))} running={running} failed={failed > 0}>
-      {tools.map((t, i) => (
-        <OcTool key={i} t={t} />
-      ))}
-    </ToolChip>
+    <details className="ccs-tl ccs-tl--group" data-status={running ? "running" : failed ? "failed" : "ok"}>
+      <summary className="ccs-tl__line" aria-label={`도구 ${tools.length}개 — ${toolNames(tools)}${running ? ", 도는 중" : ""}${failed ? `, 실패 ${failed}` : ""}`}>
+        <span className="ccs-tl__name">도구 {tools.length}</span>
+        <span className="ccs-tl__sum">{toolNames(tools)}</span>
+        <StepState running={running} failed={failed} />
+      </summary>
+      <div className="ccs-tl__steps">
+        {tools.map((t, i) => (
+          <OcToolLine key={i} t={t} />
+        ))}
+      </div>
+    </details>
   );
 }
 
 /** opencode 대화 한 칸 */
-export function OcMessageView({ m, state, now }: { m: OcMessage; state: OcState; now: number }) {
+export function OcMessageView({ m, state }: { m: OcMessage; state: OcState; now?: number }) {
   if (m.role === "handoff")
     return (
-      <details className="ccs-ochandoff">
-        <summary className="ccs-ochandoff__head">
-          <Icon name="chevronRight" size={14} className="ccs-ochandoff__chev" />
-          <span className="ccs-ochandoff__title">{handoffLine(state.handoff)}</span>
-          {state.handoff && <span className="ccs-ochandoff__meta">{state.handoff.chars.toLocaleString()}자</span>}
-          <span className="ccs-ochandoff__meta">{ocTime(m.at, now)}</span>
+      <details className="ccs-tl ccs-ochandoff">
+        <summary className="ccs-tl__line">
+          <span className="ccs-tl__name">옮긴 것</span>
+          <span className="ccs-tl__sum">
+            <span className="ccs-tl__text">{handoffLine(state.handoff)}</span>
+            {state.handoff && <span className="ccs-tl__mono">{state.handoff.chars.toLocaleString()}자</span>}
+          </span>
         </summary>
-        <div className="ccs-ochandoff__body">
-          <p className="ccs-ochandoff__label">옮긴 글 앞부분</p>
-          <pre className="ccs-toolrow__pre">{m.text}</pre>
+        <div className="ccs-tl__body">
+          <p className="ccs-tl__label t-label">옮긴 글 앞부분</p>
+          <pre className="ccs-tl__pre">{m.text}</pre>
         </div>
       </details>
     );
-  if (m.role === "user")
-    return (
-      <MeBubble>
-        <div className="ccs-req__text">{m.text}</div>
-      </MeBubble>
-    );
-  const meta = [ocTime(m.at, now), m.done && m.cost !== undefined ? ocCostText(m.cost) : ""].filter(Boolean).join(", ");
+  if (m.role === "user") return <RequestBubble request={{ text: m.text, images: [] }} at={m.at} onPhoto={() => {}} />;
+  const meta = [bubbleTime(m.at), m.done && m.cost !== undefined ? ocCostText(m.cost) : ""].filter(Boolean).join(" · ");
   return (
-    <ReplyRow
-      className="ccs-reply--oc"
-      avatar={
-        <span className="ccs-avatar ccs-avatar--oc" title="opencode" aria-label="opencode" role="img">
-          <Icon name="bot" size={15} />
-        </span>
-      }
-      after={meta && <p className="ccs-ocmeta">{meta}</p>}
-    >
+    <div className="ccs-cc ccs-cc--oc">
       {m.tools && m.tools.length > 0 && <OcToolGroup tools={m.tools} />}
       {m.text && <ReplyText text={m.text} />}
-    </ReplyRow>
+      {meta && <p className="t-caption ccs-ocmeta">{meta}</p>}
+    </div>
   );
 }
 
-/** opencode 대화(오래된 것부터). 맨 아래를 보고 있으면 새 칸이 붙을 때 따라 내려간다. children: 대화 아래(승인 카드 칸) */
-export function OcTranscript({ state, now, stickSignal, children }: { state: OcState; now: number; stickSignal: number; children?: ReactNode }) {
+/** 대화를 차례(내 말 하나 + 그 뒤 답들)로 묶는다. 옮긴 것은 혼자 한 차례 */
+function groupTurns(messages: OcMessage[]): OcMessage[][] {
+  const out: OcMessage[][] = [];
+  for (const m of messages) {
+    const last = out[out.length - 1];
+    if (!last || m.role !== "assistant" || last[0]!.role === "handoff") out.push([m]);
+    else last.push(m);
+  }
+  return out;
+}
+
+/** opencode 대화(오래된 것부터). 맨 아래를 보고 있으면 새 칸이 붙을 때 따라 내려간다. children: 대화 아래 */
+export function OcTranscript({ state, now: _now, stickSignal, children }: { state: OcState; now: number; stickSignal: number; children?: ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const lastTop = useRef(0);
@@ -243,26 +303,28 @@ export function OcTranscript({ state, now, stickSignal, children }: { state: OcS
     <div className="ccs-log ccs-log--oc" ref={scroller} onScroll={onScroll} role="log" aria-label="opencode 대화">
       <div className="ccs-log__column">
         {state.messages.length === 0 ? (
-          <Empty icon="bot" title="opencode 로 이어 할 준비가 됐습니다">
-            첫 명령을 보내면 이 세션의 Claude Code 대화(마지막 압축 뒤)를 opencode 로 옮기고 명령을 전달합니다. 원래 Claude Code 세션은 건드리지 않습니다.
-          </Empty>
+          <EmptyLine
+            sentence="첫 명령을 보내면 opencode 가 이어 받아요."
+            sub="이 세션의 Claude Code 대화(마지막 압축 뒤)를 옮겨 넘기고, 원래 세션은 그대로 둬요."
+          />
         ) : (
-          state.messages.map((m) => (
-            <div key={m.id} className="ccs-turn">
-              <OcMessageView m={m} state={state} now={now} />
+          groupTurns(state.messages).map((g) => (
+            <div key={g[0]!.id} className="ccs-turn">
+              {g.map((m) => (
+                <OcMessageView key={m.id} m={m} state={state} />
+              ))}
             </div>
           ))
         )}
         {tail === "busy" && (
-          <p className="ccs-octail" role="status">
-            <Spin size={13} />
-            opencode 가 일하는 중
+          <p className="t-caption ccs-octail" role="status">
+            <span className="ccs-ocstate__pulse" aria-hidden="true" />
+            opencode 가 일하는 중이에요
           </p>
         )}
         {tail === "permission" && (
-          <p className="ccs-octail ccs-octail--perm" role="status">
-            <Icon name="shield" size={14} />
-            권한 기다림 — 아래 승인 카드에서 허용하거나 거절하세요
+          <p className="t-caption ccs-octail ccs-octail--turn" role="status">
+            허락을 기다려요 · 아래 지면에서 허락하거나 거절해 주세요
           </p>
         )}
         {children}

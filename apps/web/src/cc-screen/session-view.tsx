@@ -338,7 +338,7 @@ export function SessionView({
       case "usage":
         return <SessionUsageTab s={session} refreshKey={refreshKey} onError={onError} />;
       case "oc":
-        return <OcTab state={oc.state} problem={oc.problem} busy={ocToggling} onToggle={(on) => void toggleOc(on)} />;
+        return <OcTab state={oc.state} problem={oc.problem} busy={ocToggling} onToggle={(on) => void toggleOc(on)} onToChat={wide ? undefined : () => setTab("chat")} />;
     }
   };
   // 대화가 아닌 보기의 맨 아래 줄: 제 입력이 없는 보기(정보·문서·아티팩트·사용량·opencode)에서 보낼 수 있으면

@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ConflictError, NotFoundError, type OcMessage, type OcState } from "../api.ts";
 import { PromptComposer } from "./composer.tsx";
-import { OcBand, OcMessageView, ocToggleHint, OcTranscript, toggleOpencode } from "./opencode.tsx";
+import { readFileSync } from "node:fs";
+import { OcTab } from "./oc-tab.tsx";
+import { haeyo, OcBand, OcMessageView, ocToggleHint, OcTranscript, toggleOpencode } from "./opencode.tsx";
 import { handoffLine, OC_TEXT_ONLY, ocActive, ocCostText, ocLastTurn, ocModelShort, ocSentWatch, ocStatusView, ocTag, ocToggleShown, ocVendor } from "./opencode-model.ts";
 import { SessionHeader } from "./session-header.tsx";
 import { MoreMenu } from "./session-sheets.tsx";
@@ -147,10 +149,10 @@ describe("켜기 전: 지금 화면 그대로(O8)", () => {
     expect(menu()).not.toMatch(/opencode/i);
     const off = menu({ oc: { on: false, hint: ocToggleHint(oc()), busy: false, onToggle: () => {} } });
     expect(off).toContain('ccs-mline__label t-body-strong">opencode 로 이어 하기<');
-    expect(off).toContain("opencode · DeepSeek — 첫 명령 때 이 세션 대화를 opencode 로 옮기고 이어 합니다");
+    expect(off).toContain("opencode · DeepSeek — 첫 명령 때 이 세션 대화를 opencode 로 옮겨 이어 해요");
     const on = menu({ oc: { on: true, hint: ocToggleHint(ON), busy: false, onToggle: () => {} } });
     expect(on).toContain('ccs-mline__label t-body-strong">Claude Code 로 돌아가기<');
-    expect(on).toContain("원래 Claude Code 세션으로 명령을 보냅니다");
+    expect(on).toContain("원래 Claude Code 세션으로 명령을 보내요");
   });
 
   it("입력창(oc 없음)은 첨부 단추 그대로, 줄 밖 설명문(끌어다 놓기·Enter 안내)은 없다", () => {
@@ -162,88 +164,172 @@ describe("켜기 전: 지금 화면 그대로(O8)", () => {
   });
 });
 
-describe("켰을 때: 띠", () => {
+describe("켰을 때: 띠(상자 없는 두 줄)", () => {
   const band = (s: OcState, o: { showCc?: boolean; problem?: string } = {}) =>
     renderToStaticMarkup(<OcBand state={s} problem={o.problem ?? null} showCc={o.showCc ?? false} stopping={false} onShowCc={() => {}} onStop={() => {}} />);
 
-  it("표지 · 모델 · 상태 · 누적 $ · 옮긴 칸 수 · 「Claude Code 기록 보기」", () => {
+  it("표지 · 모델 · 상태 · 누적 $ · 옮긴 칸 수 · 낱말 「Claude Code 기록」 — 낡은 알약·배너·아이콘 없음", () => {
     const html = band(ON);
     expect(html).toContain("opencode · DeepSeek");
     expect(html).toContain(">deepseek-v4.1-flash<");
     expect(html).toContain("끝남");
     expect(html).toContain("누적 $0.0123");
     expect(html).toContain("옮긴 칸 12");
-    expect(html).toContain("Claude Code 기록 보기");
+    expect(html).toContain("Claude Code 기록");
+    expect(html).toContain("d-word");
     expect(html).not.toContain("멈추기");
     expect(html).not.toContain('role="alert"');
+    for (const no of ["ui-banner", "ui-btn", "<svg", "ccs-ocband__tools"]) expect(html).not.toContain(no);
   });
 
-  it("일하는 중이면 「멈추기」, 권한 기다림 글, 기록 보기 중이면 「opencode 대화 보기」와 안내", () => {
-    expect(band(oc({ on: true, status: "busy", ocSessionId: "s" }))).toMatch(/일하는 중[\s\S]*멈추기/);
-    expect(band(oc({ on: true, status: "permission", ocSessionId: "s" }))).toContain("권한 기다림");
+  it("일하는 중이면 숨쉬는 점 + 「멈추기」, 허락 기다림 글, 기록 보기 중이면 「opencode 대화」와 안내", () => {
+    const busy = band(oc({ on: true, status: "busy", ocSessionId: "s" }));
+    expect(busy).toMatch(/ccs-ocstate__pulse[\s\S]*일하는 중[\s\S]*멈추기/);
+    expect(band(oc({ on: true, status: "permission", ocSessionId: "s" }))).toContain("허락 기다림");
     const cc = band(ON, { showCc: true });
-    expect(cc).toContain("opencode 대화 보기");
-    expect(cc).toContain('aria-pressed="true"');
-    expect(cc).toContain("원래 Claude Code 세션 기록입니다");
+    expect(cc).toContain("opencode 대화");
+    expect(cc).toContain("원래 Claude Code 세션 기록이에요");
   });
 
-  it("error 면 까닭 한 줄(빨간 띠), 못 쓰게 된 세션은 reason", () => {
+  it("error 면 인주 「확인 필요」 caption 한 줄(해요체로), 못 쓰게 된 세션은 reason", () => {
     const err = band(oc({ on: true, status: "error", ocSessionId: "s", error: "opencode 서버에 닿지 않습니다(127.0.0.1:4096)" }));
     expect(err).toContain("오류");
-    expect(err).toMatch(/role="alert"[\s\S]*opencode 서버에 닿지 않습니다\(127\.0\.0\.1:4096\)/);
-    expect(band(oc({ on: true, status: "ready", available: false, reason: "이 맥의 세션이 아닙니다" }))).toContain("이 맥의 세션이 아닙니다");
-    expect(band(ON, { problem: "opencode 상태를 읽지 못했습니다 — x" })).toContain("opencode 상태를 읽지 못했습니다");
+    expect(err).toMatch(/role="alert"[\s\S]*확인 필요[\s\S]*opencode 서버에 닿지 않아요\(127\.0\.0\.1:4096\)/);
+    expect(band(oc({ on: true, status: "ready", available: false, reason: "이 맥의 세션이 아닙니다" }))).toContain("이 맥의 세션이 아니에요");
+    expect(band(ON, { problem: "opencode 상태를 읽지 못했어요 — x" })).toContain("opencode 상태를 읽지 못했어요");
   });
 
-  it("「멈추기」·「기록 보기」 단추는 onStop·onShowCc(뒤집은 값)", () => {
+  it("「멈추기」·「기록」 낱말은 onStop·onShowCc(뒤집은 값)", () => {
     const onStop = vi.fn();
     const onShowCc = vi.fn();
     const bs = buttons(OcBand({ state: oc({ on: true, status: "busy", ocSessionId: "s" }), showCc: false, stopping: false, onShowCc, onStop }));
-    (bs.find((b) => String(b.props.title ?? "").startsWith("멈추기"))!.props.onClick as () => void)();
-    (bs.find((b) => b.props["aria-pressed"] === false)!.props.onClick as () => void)();
+    (bs.find((b) => String(b.props["aria-label"] ?? "").startsWith("멈추기"))!.props.onClick as () => void)();
+    (bs.find((b) => String(b.props["aria-label"] ?? "").includes("Claude Code 기록"))!.props.onClick as () => void)();
     expect(onStop).toHaveBeenCalledTimes(1);
     expect(onShowCc).toHaveBeenCalledWith(true);
   });
 });
 
-describe("켰을 때: opencode 대화", () => {
+describe("켰을 때: opencode 대화(세션 대화와 같은 조판)", () => {
   const log = (s: OcState) => renderToStaticMarkup(<OcTranscript state={s} now={NOW} stickSignal={0} />);
 
-  it("handoff 는 「Claude Code 대화 N칸을 옮김」 한 줄로 접힘(펼치면 앞부분), 내 말풍선 · opencode 답 · 도구 줄 차례대로", () => {
+  it("옮긴 것은 도구 줄처럼 접힌 한 줄, 내 말은 --paper-sunk 칩(.ccs-me), 답은 맨 글(.ccs-cc), 도구는 묶음 한 줄 — 말풍선·얼굴 없음", () => {
     const html = log(ON);
-    expect(html).toMatch(/<details class="ccs-ochandoff">[\s\S]*Claude Code 대화 12칸을 옮김[\s\S]*4,321자/);
-    expect(html).not.toMatch(/<details class="ccs-ochandoff" open/);
+    expect(html).toMatch(/<details class="ccs-tl ccs-ochandoff">[\s\S]*옮긴 것[\s\S]*Claude Code 대화 12칸을 옮김[\s\S]*4,321자/);
+    expect(html).not.toMatch(/<details class="ccs-tl ccs-ochandoff" open/);
     expect(html).toContain("사용자: 시험 고쳐 줘");
     const order = ["Claude Code 대화 12칸을 옮김", "git 상태 보고 남은 일 정리해 줘", "~/Projects/momo/CURRENT.md", "git status --short", "pnpm -r test", "두 가지"].map((t) => html.indexOf(t));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain('class="ccs-req__bubble"');
-    expect(html).toContain('aria-label="opencode"');
+    expect(html).toContain('class="ccs-me__chip"');
+    expect(html).toContain('class="ccs-cc ccs-cc--oc"');
     expect(html).toContain("<strong>두 가지</strong>");
-    // 도구 줄: 이름 + 한 줄, 상태별 모양
-    expect(html).toContain('ccs-toolrow__name">read<');
-    expect(html.match(/ccs-toolrow__name">shell</g)).toHaveLength(2);
-    expect(html).toContain("ccs-toolrow--ok");
-    expect(html).toContain("ccs-toolrow--failed");
-    expect(html).toContain("ccs-toolrow--running");
-    // 끝난 답의 비용
+    for (const no of ["ccs-req__bubble", "ccs-reply", "ccs-avatar", "ccs-tools", "ccs-toolrow", "<svg"]) expect(html).not.toContain(no);
+    // 도구 묶음: 「도구 3  read · shell」 + 도는 중·실패
+    expect(html).toMatch(/ccs-tl__name">도구 3<\/span><span class="ccs-tl__sum">read · shell</);
+    expect(html.match(/class="ccs-tl ccs-octool"/g)).toHaveLength(3);
+    expect(html).toContain("도는 중");
+    expect(html).toContain("실패");
+    // 끝난 답의 비용(시각 · 비용 caption)
     expect(html).toContain("$0.0021");
     expect(html).not.toContain("ccs-octail");
   });
 
-  it("끝의 기다림 줄: 일하는 중 · 권한 기다림", () => {
-    expect(log({ ...ON, status: "busy" })).toContain("opencode 가 일하는 중");
-    expect(log({ ...ON, status: "permission" })).toContain("권한 기다림 — 아래 승인 카드에서 허용하거나 거절하세요");
+  it("내 말 하나와 그 뒤 답이 한 차례(.ccs-turn)로 묶인다", () => {
+    const html = log(ON);
+    expect(html.match(/class="ccs-turn"/g)).toHaveLength(2);
   });
 
-  it("아직 대화가 없으면 옮기기 안내", () => {
-    expect(log(oc({ on: true, status: "ready" }))).toContain("첫 명령을 보내면 이 세션의 Claude Code 대화(마지막 압축 뒤)를 opencode 로 옮기고");
+  it("끝의 기다림 줄: 일하는 중 · 허락 기다림(해요체)", () => {
+    expect(log({ ...ON, status: "busy" })).toContain("opencode 가 일하는 중이에요");
+    expect(log({ ...ON, status: "permission" })).toContain("허락을 기다려요 · 아래 지면에서 허락하거나 거절해 주세요");
   });
 
-  it("안 끝난 답은 비용을 안 보이고, 글이 없는 도구만 칸도 그린다", () => {
+  it("아직 대화가 없으면 EmptyLine 한 문장 + 옮기기 안내", () => {
+    const html = log(oc({ on: true, status: "ready" }));
+    expect(html).toContain("d-empty");
+    expect(html).toContain("첫 명령을 보내면 opencode 가 이어 받아요.");
+    expect(html).toContain("이 세션의 Claude Code 대화(마지막 압축 뒤)를 옮겨 넘기고");
+  });
+
+  it("안 끝난 답은 비용을 안 보이고, 글이 없는 도구 하나도 한 줄로 그린다", () => {
     const html = renderToStaticMarkup(<OcMessageView m={{ id: "a2", role: "assistant", at: at(5), text: "", tools: [{ name: "edit", line: "src/a.ts", status: "running" }], cost: 0.01 }} state={ON} now={NOW} />);
     expect(html).toContain("src/a.ts");
+    expect(html).toContain('ccs-tl__name">edit<');
     expect(html).not.toContain("$0.0100");
+  });
+});
+
+describe("말투·모양 규칙", () => {
+  it("haeyo: core·opencode 의 「~습니다」 까닭 글을 해요체로", () => {
+    expect(haeyo("이 맥의 세션이 아닙니다")).toBe("이 맥의 세션이 아니에요");
+    expect(haeyo("opencode 기능이 꺼져 있습니다(OTTO_OPENCODE_URL=off)")).toBe("opencode 기능이 꺼져 있어요(OTTO_OPENCODE_URL=off)");
+    expect(haeyo("opencode 서버에 닿지 않습니다")).toBe("opencode 서버에 닿지 않아요");
+    expect(haeyo("OpenRouter 키를 거절했습니다")).toBe("OpenRouter 키를 거절했어요");
+    expect(haeyo("확인이 필요합니다")).toBe("확인이 필요해요");
+  });
+
+  it("opencode 화면 글(tsx 의 따옴표 글)에 「~습니다」 말투가 없다", () => {
+    for (const f of ["opencode.tsx", "oc-tab.tsx"]) {
+      const src = readFileSync(new URL(`./${f}`, import.meta.url), "utf8").replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "").replace(/\[\/[^\]]*\]/g, "");
+      const lits = src.match(/"[^"\n]*"|`[^`]*`|>[^<>{}\n]+</g) ?? [];
+      expect(lits.filter((l) => /[습읍]니다|입니다|됩니다/.test(l)), f).toEqual([]);
+    }
+  });
+
+  it("opencode.css 는 토큰만 쓰고 모모에서 온 말풍선·칩·띠 상자 규칙이 없다", () => {
+    const css = readFileSync(new URL("./opencode.css", import.meta.url), "utf8");
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/\d+ms\b|cubic-bezier/);
+    for (const no of ["ccs-avatar", "ccs-req", "ccs-bubble", "ccs-tools", "ccs-toolrow", "ccs-octoggle", "seal-wash", "dashed", "border-radius: var(--r-1)", "--h-ctl"]) expect(css).not.toContain(no);
+  });
+});
+
+describe("opencode 보기(옆 판·폰 보기)", () => {
+  const tab = (st: OcState | null, o: { toChat?: boolean; busy?: boolean } = {}) =>
+    renderToStaticMarkup(<OcTab state={st} problem={null} busy={o.busy ?? false} onToggle={() => {}} onToChat={o.toChat ? () => {} : undefined} />);
+
+  it("못 쓰면 EmptyLine: 명조 한 문장 + 해요체 까닭 + 낱말 「대화로」, 지면은 .ccs-oc(좌우 --gutter)", () => {
+    const html = tab(oc({ available: false, reason: "이 맥의 세션이 아닙니다" }), { toChat: true });
+    expect(html).toMatch(/^<section class="ccs-oc"/);
+    expect(html).toContain('class="d-empty"');
+    expect(html).toContain('t-lead d-empty__sentence">이 세션은 opencode 로 이어 할 수 없어요.<');
+    expect(html).toContain("이 맥의 세션이 아니에요.");
+    expect(html).toMatch(/d-word[^>]*><span class="d-word__text">대화로</);
+    expect(html).not.toMatch(/습니다/);
+    for (const no of ["ui-empty", "ui-card", "ui-badge", "<svg"]) expect(html).not.toContain(no);
+  });
+
+  it("상태가 없으면 같은 꼴, 넓은 화면(onToChat 없음)은 「대화로」를 두지 않는다", () => {
+    const html = tab(null);
+    expect(html).toContain("opencode 상태를 아직 받지 못했어요.");
+    expect(html).not.toContain("대화로");
+  });
+
+  it("꺼져 있으면 명조 한 문장 + 괘선 줄(상태·모델·쓴 돈) + 주 단추 「opencode 로 이어 하기」", () => {
+    const html = tab(oc());
+    expect(html).toContain("지금은 Claude Code 가 이 세션을 맡고 있어요.");
+    expect(html).toMatch(/상태[\s\S]*꺼짐 — Claude Code 로 보내요[\s\S]*모델[\s\S]*deepseek-v4\.1-flash[\s\S]*쓴 돈[\s\S]*\$0/);
+    expect(html).toMatch(/class="d-button"[^>]*><span>opencode 로 이어 하기</);
+    expect(html).not.toContain("Claude Code 로 돌아가기");
+  });
+
+  it("켜져 있으면 옮긴 것 줄 + 낱말 「Claude Code 로 돌아가기 · 대화로」, 오류는 인주 「확인 필요」 한 줄", () => {
+    const html = tab({ ...ON, status: "error", error: "OpenRouter 키를 거절했습니다" }, { toChat: true });
+    expect(html).toContain("opencode 가 멈췄어요.");
+    expect(html).toContain("Claude Code 대화 12칸을 옮김 · 4,321자");
+    expect(html).toMatch(/Claude Code 로 돌아가기[\s\S]*대화로/);
+    expect(html).not.toContain("d-button");
+    expect(html).toMatch(/role="alert"[\s\S]*확인 필요[\s\S]*OpenRouter 키를 거절했어요/);
+  });
+
+  it("단추·낱말은 onToggle(뒤집은 값)", () => {
+    const onToggle = vi.fn();
+    const off = buttons(OcTab({ state: oc(), problem: null, busy: false, onToggle }));
+    (off[0]!.props.onClick as () => void)();
+    const on = buttons(OcTab({ state: ON, problem: null, busy: false, onToggle }));
+    (on[0]!.props.onClick as () => void)();
+    expect(onToggle.mock.calls).toEqual([[true], [false]]);
   });
 });
 

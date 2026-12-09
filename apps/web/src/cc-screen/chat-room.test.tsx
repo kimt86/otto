@@ -120,14 +120,14 @@ describe("Claude 의 말 · 내 말", () => {
 });
 
 describe("opencode 대화", () => {
-  it("도구 줄은 공통 묶음 칩 하나 — 펼치면 도구마다 한 줄, 도는 중·실패 수", async () => {
+  it("도구 줄은 세션 대화와 같은 묶음 한 줄 「도구 3  read · shell」 — 펼치면 도구마다 한 줄, 도는 중·실패 수", async () => {
     const { OcToolGroup } = await import("./opencode.tsx");
     const html = renderToStaticMarkup(
       <OcToolGroup tools={[{ name: "read", line: "a.md", status: "completed" }, { name: "shell", line: "ls", status: "error" }, { name: "shell", line: "pnpm test", status: "running" }]} />,
     );
-    expect(html).toMatch(/^<details class="ccs-tools ccs-tools--running ccs-tools--failed"><summary class="ccs-tools__chip">/);
-    expect(html).toContain("도구 3개를 쓰는 중, 실패 1개");
-    expect(html.match(/class="ccs-toolrow ccs-octool /g)).toHaveLength(3);
+    expect(html).toMatch(/^<details class="ccs-tl ccs-tl--group" data-status="running"><summary class="ccs-tl__line"/);
+    expect(html).toContain('aria-label="도구 3개 — read · shell, 도는 중, 실패 1"');
+    expect(html.match(/class="ccs-tl ccs-octool"/g)).toHaveLength(3);
   });
 });
 
