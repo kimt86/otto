@@ -1030,12 +1030,19 @@ button.today-add:hover {
   text-underline-offset: 3px;
 }
 
-/* ── 영수증(데스크 위에 붙어 머문다) ─────────────────── */
+/* ── 영수증 ───────────────────────────────────────────
+   영수증은 데스크 윗단 한 자리에 뜬다(showDeskReceipt — OTTO 줄 영수증과 같은 줄·같은 모양, 한 번에 하나).
+   아래는 데스크가 없을 때(시험 등)만 쓰는 제자리 줄: 떠 있는 알약이 아니라 흐름 끝 괘선 사이 한 줄이라 본문을 가리지 않는다. */
 .today-receipt {
-  position: sticky;
-  z-index: 5;
-  bottom: calc(var(--desk-h, 0px) + env(safe-area-inset-bottom) - var(--s-2));
   margin-top: var(--s-5);
+}
+.today-receipt .d-receipt--floating {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
 }
 
 .today-skeleton {

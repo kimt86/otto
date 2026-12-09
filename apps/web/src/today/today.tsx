@@ -11,7 +11,7 @@ import { candidatesApi, type Candidate, type CandidatesApi } from "../candidates
 import { Button, Lead, Masthead, OttoDot, Receipt, SlotLine, WordLinks, MOTION, prefersReducedMotion } from "../design/index.ts";
 import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { INTERVIEW_HASH } from "../plan/plan-model.ts";
-import { fillLine } from "../shell/line-events.ts";
+import { fillLine, showDeskReceipt, type DeskReceiptOpen } from "../shell/line-events.ts";
 import { FoldedDay, foldDay, useDayFold } from "./day-fold.tsx";
 import { DayLine, emptyDayUi, type DayActions, type DayUi } from "./day-line.tsx";
 import { LadderLine, type ReachNote } from "./ladder-line.tsx";
@@ -57,7 +57,7 @@ export interface TodayUi {
   upOpen: boolean;
   upcoming: { id: number; title: string; dueDate: string | null; dueTime: string | null }[] | null;
   upcomingCount: number | null;
-  /** 떠 있는 영수증 */
+  /** 제자리 영수증 — 데스크가 없을 때만(시험 등). 데스크가 있으면 늘 null 이고 영수증은 데스크 윗단 한 자리에 뜬다 */
   receipt: { key: number; what: string; where?: string; undo?: () => void; fail?: boolean } | null;
 }
 
@@ -74,6 +74,31 @@ export const emptyUi = (): TodayUi => ({
   upcomingCount: null,
   receipt: null,
 });
+
+// ── 영수증 ─────────────────────────────
+
+/** 오늘 화면 영수증이 데스크에 머무는 시간(§5.1 — 본문을 덜 가리게 4초) */
+export const RECEIPT_TTL_MS = 4000;
+/** 데스크 한 줄에 「되돌리기」와 함께 들어가는 글자 수(390px 데스크·360px 여백 단 기준). 「어디」는 그 가운데 14자까지 */
+const RECEIPT_CHARS = 22;
+const WHERE_MAX = 14;
+/** 앞에서부터 n 자(넘치면 끝을 「…」로) */
+const clip = (s: string, n: number): string => {
+  const c = [...s];
+  return c.length > n ? `${c.slice(0, Math.max(1, n - 1)).join("").trimEnd()}…` : s;
+};
+
+/**
+ * 데스크 영수증 한 줄 「무엇 · 어디」. 데스크 영수증 이벤트는 글 하나만 받으므로 둘을 잇는다.
+ * 말줄임은 여기서 미리 나눠 한다 — 데스크는 끝만 자르므로 그대로 넘기면 「끝냄」「내일로」가 먼저 잘린다.
+ * 「어디」를 먼저 지키고(14자까지) 남은 만큼 제목에 준다(제목은 적어도 6자).
+ */
+export function receiptLine(what: string, where?: string): string {
+  const t = what.trim();
+  if (!where) return clip(t, RECEIPT_CHARS);
+  const w = clip(where.trim(), WHERE_MAX);
+  return `${clip(t, Math.max(6, RECEIPT_CHARS - [...w].length - 1))} · ${w}`;
+}
 
 // ── 단추 일(시험이 가짜 API 로 부른다) ─────────────────────────────
 
@@ -117,11 +142,16 @@ export function todayActions(
     onError: (e: unknown) => void;
     /** 끝낸 할 일이 목표에 닿으면 — 인주 점이 그 층으로 land(화면만) */
     land?: (todoId: number, level: Level) => Promise<void> | void;
+    /** 데스크 윗단 영수증(OTTO 줄 영수증과 같은 한 자리). 받았으면 true — 없거나 false 면 제자리에 그린다 */
+    desk?: (r: DeskReceiptOpen) => boolean;
   },
 ): TodayActions {
   let rk = 0;
   const day = (f: (x: DayUi) => DayUi) => o.ui((u) => ({ ...u, day: f(u.day) }));
-  const receipt = (r: Omit<NonNullable<TodayUi["receipt"]>, "key">) => o.ui((u) => ({ ...u, receipt: { key: ++rk, ...r } }));
+  const receipt = (r: Omit<NonNullable<TodayUi["receipt"]>, "key">) => {
+    const sent = o.desk?.({ what: receiptLine(r.what, r.where), ttl: RECEIPT_TTL_MS, ...(r.fail ? { fail: true } : {}), ...(r.undo ? { onUndo: r.undo } : {}) });
+    o.ui((u) => ({ ...u, receipt: sent ? null : { key: ++rk, ...r } }));
+  };
   const fail = (e: unknown) => o.onError(e);
   const date = () => o.get()?.date ?? kstDate();
 
@@ -236,7 +266,7 @@ export function todayActions(
             o.ui((u) => (u.reach?.key === t.id ? { ...u, reach: { ...u.reach, landed: true } } : u));
           }
         }
-        receipt({ what: t.title, where: hit ? `끝냄 · ↑ ${hit.goal.text}` : "끝냄", undo: () => void self.undo(t.id) });
+        receipt({ what: t.title, where: hit ? `끝냄 ↑ ${hit.goal.text}` : "끝냄", undo: () => void self.undo(t.id) });
         if (!hit) void o.reload();
       } catch (e) {
         day((x) => {
@@ -262,15 +292,18 @@ export function todayActions(
         fail(e);
       }
     },
-    async tomorrow(t) {
-      const to = nextDay(date());
+    tomorrow(t) {
+      return self.setDate(t, nextDay(date()));
+    },
+    async setDate(t, to) {
       try {
         const r = await d.todos.update(t.id, { dueDate: to });
         o.view((v) => withUpdated(v, r.todo));
-        day((x) => ({ ...x, open: null, dating: null }));
+        day((x) => ({ ...x, dating: null, open: r.todo.dueDate && r.todo.dueDate > date() ? null : x.open }));
         receipt({
           what: t.title,
-          where: "내일로 옮겼어요",
+          where: to === nextDay(date()) ? "내일로" : `${Number(to.slice(5, 7))}월 ${Number(to.slice(8, 10))}일로`,
+          // 되돌리기 = 옮기기 전 날짜로(날짜가 없던 할 일은 다시 없음으로)
           undo: () =>
             void d.todos
               .update(t.id, { dueDate: t.dueDate })
@@ -281,17 +314,6 @@ export function todayActions(
               })
               .catch(fail),
         });
-        o.reload();
-      } catch (e) {
-        fail(e);
-      }
-    },
-    async setDate(t, to) {
-      try {
-        const r = await d.todos.update(t.id, { dueDate: to });
-        o.view((v) => withUpdated(v, r.todo));
-        day((x) => ({ ...x, dating: null, open: r.todo.dueDate && r.todo.dueDate > date() ? null : x.open }));
-        receipt({ what: t.title, where: `${Number(to.slice(5, 7))}월 ${Number(to.slice(8, 10))}일로 옮겼어요` });
         o.reload();
       } catch (e) {
         fail(e);
@@ -695,12 +717,13 @@ export function TodayBody({
             <BottomLinks view={view} ui={ui} act={act} />
           </div>
         )}
+        {/* 데스크가 없을 때만(시험 등) 제자리 한 줄 — 떠 있는 알약이 아니라 괘선 사이 줄로 흐름 끝에 놓인다 */}
         {ui.receipt && (
           <div className="today-receipt">
             <Receipt
               key={ui.receipt.key}
               floating
-              ttlMs={4000}
+              ttlMs={RECEIPT_TTL_MS}
               what={ui.receipt.what}
               {...(ui.receipt.where ? { where: ui.receipt.where } : {})}
               {...(ui.receipt.fail ? { fail: true } : {})}
@@ -935,6 +958,7 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
         swap: loader.swap,
         onError: onErr,
         land: landDot,
+        desk: (r) => showDeskReceipt(r),
       }),
     [deps, reload, loader, onErr],
   );
