@@ -66,8 +66,7 @@ export function useSession(
         setCards(
           list.filter((a) => {
             const p = a.payload as { host?: string; sessionId?: string } | undefined;
-            // opencode 권한 카드(cc.opencode_permission, 2026-11-04)도 이 세션 것이면 같은 카드 칸에 — core 가 source 를 무엇으로 두든
-            return (a.source === "cc" || a.action === "cc.opencode_permission") && p?.host === host && p?.sessionId === sessionId;
+            return a.source === "cc" && p?.host === host && p?.sessionId === sessionId;
           }),
         ),
       )

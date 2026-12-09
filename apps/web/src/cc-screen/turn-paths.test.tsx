@@ -1,5 +1,5 @@
 // 세션 답 글(ReplyBlock)·도구 줄(ToolRow)의 경로 링크 — 모모 path-links.test 중 turn.tsx 를 쓰던 시험(U17 이 미뤄 둔 것).
-// turn.tsx 가 U40 에서 opencode.tsx 의 import 닫힘으로 먼저 왔으므로 여기서 되살린다.
+// turn.tsx 가 U40 에서 (지금은 지운) opencode.tsx 의 import 닫힘으로 먼저 왔으므로 여기서 되살린다.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SessionPathContext } from "./path-links.tsx";

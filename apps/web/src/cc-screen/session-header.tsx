@@ -2,7 +2,7 @@
 //   상태는 낱말(「내 차례」 인주 · 「도는 중」 숨쉬는 점 · 「기다림」 · 「끝남」 ink-3). 배지·알약·아이콘 상자 없음.
 //   그 아래 caption 한 줄(mono, 가로로 흐름): git 묶음(호스트·브랜치 — 보이기만) · 모델 묶음(모델 · effort · 권한 모드 — 낱말마다 그 시트를 연다)
 //   · 재시작·업데이트 · 컨텍스트 %. auto 가 아니면 모드 낱말이 인주(「수동(auto 꺼짐)」).
-// 「중단」은 일하는 중·승인 대기일 때만(급할 때 한 번에), opencode 모드에선 숨긴다. 종료·이름 바꾸기 등은 ⋯ 안.
+// 「중단」은 일하는 중·승인 대기일 때만(급할 때 한 번에). 종료·이름 바꾸기 등은 ⋯ 안.
 import type { CcSession } from "../api.ts";
 import { ConnWord } from "../shell/status-dot.tsx";
 import { sessionDisplayName } from "@otto/shared/workspace";
@@ -104,7 +104,6 @@ export function SessionHeader({
   onInfo,
   onInterrupt,
   onMore,
-  hideStop = false,
   onSettings,
   update,
   mode = null,
@@ -127,8 +126,6 @@ export function SessionHeader({
   onInfo?: (() => void) | undefined;
   onInterrupt: () => void;
   onMore: () => void;
-  /** 「중단」 숨기기(opencode 모드 — Claude Code 에 Esc 를 보내지 않게) */
-  hideStop?: boolean;
   /** 모델 묶음 낱말을 누름 — 그 시트(모델·effort·권한 모드)를 바로 연다. 없으면 낱말은 글자만 */
   onSettings?: ((k: "model" | "effort" | "mode") => void) | undefined;
   /** 세션 업데이트: 세션 판이 설치된 판(installed)보다 낮을 때 「업데이트」. 없으면 낱말도 없음 */
@@ -207,8 +204,8 @@ export function SessionHeader({
                 {bots > 0 && <span className="ccs-head__dot" aria-hidden="true" />}
               </button>
             )}
-            {/* 일하는 중일 때만 「중단」이 머리에(급할 때 한 번에). 종료·opencode·이름 바꾸기는 ⋯ 안 */}
-            {sendable && !hideStop && stoppable && (
+            {/* 일하는 중일 때만 「중단」이 머리에(급할 때 한 번에). 종료·이름 바꾸기는 ⋯ 안 */}
+            {sendable && stoppable && (
               <button type="button" className="ccs-head__word ccs-head__stop" title="중단 — Esc를 보냅니다" aria-label="중단" onClick={onInterrupt}>
                 {narrow ? <Icon name="pause" size={18} /> : "중단"}
               </button>

@@ -58,17 +58,17 @@ describe("머리 「재시작」·「업데이트」 칩", () => {
 
 describe("확인 창·설치 띠", () => {
   it("확인 창: 지금 판 → 설치 판, 같은 세션으로 이어짐 안내, 일하는 중이면 막힘", () => {
-    const h = renderToStaticMarkup(<UpdateSheet open s={ses("a1", "waiting_input", { version: "2.1.316" })} installed="2.1.322" ocOn={false} onClose={() => {}} onChanged={() => {}} onError={() => {}} />);
+    const h = renderToStaticMarkup(<UpdateSheet open s={ses("a1", "waiting_input", { version: "2.1.316" })} installed="2.1.322" onClose={() => {}} onChanged={() => {}} onError={() => {}} />);
     expect(h).toContain("지금 Claude Code 2.1.316 → 설치된 2.1.322");
     expect(h).toContain("같은 세션으로 이어지고");
     expect(h).toContain("다시 띄우기");
     expect(h).not.toContain('disabled=""');
-    const w = renderToStaticMarkup(<UpdateSheet open s={ses("a1", "working", { version: "2.1.316" })} installed="2.1.322" ocOn={false} onClose={() => {}} onChanged={() => {}} onError={() => {}} />);
+    const w = renderToStaticMarkup(<UpdateSheet open s={ses("a1", "working", { version: "2.1.316" })} installed="2.1.322" onClose={() => {}} onChanged={() => {}} onError={() => {}} />);
     expect(w).toContain("일하는 중이라 지금은");
     expect(w).toContain('disabled=""');
   });
   it("같은 판이면 확인 창이 「세션 재시작」 — 「새 판」 말 없이, 같은 세션으로 이어짐 안내", () => {
-    const h = renderToStaticMarkup(<UpdateSheet open s={ses("a1", "waiting_input", { version: "2.1.322" })} installed="2.1.322" ocOn={false} onClose={() => {}} onChanged={() => {}} onError={() => {}} />);
+    const h = renderToStaticMarkup(<UpdateSheet open s={ses("a1", "waiting_input", { version: "2.1.322" })} installed="2.1.322" onClose={() => {}} onChanged={() => {}} onError={() => {}} />);
     expect(h).toContain("세션 재시작");
     expect(h).toContain("Claude Code 2.1.322 그대로 다시 띄웁니다");
     expect(h).toContain("같은 세션으로 이어지고");

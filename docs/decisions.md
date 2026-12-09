@@ -113,3 +113,8 @@
 - 모양: 종이·먹 + 인주 한 색, 밝은·어두운 두 벌(색 테마 여러 벌 삭제). 글꼴은 Noto Serif KR·Newsreader(명조)와 Wanted Sans(고딕), 셋 다 OFL-1.1 로 확인했고 자체 호스팅한다. OTTO 표식은 인주 점 하나.
 - 자세히: docs/design.md.
 - 2026-12-10 고침: 세션 화면·터미널의 「늘 어두운 판」을 걷고 종이 판(테마를 따름)으로 바꿨다. 까닭: 사용자 보고 「세션 화면이 다크모드로 나와」 — 밝은 테마에서 세션 화면만 먹지로 떠 앱 한 장에서 튀었다. 듣는 중 판·사진 크게 보기는 어두운 판 그대로.
+
+## O-21 opencode 삭제 (2026-12-10 사용자)
+- 사용자 요청 「opencode 기능은 삭제해줘」. Claude Code 세션을 opencode 로 넘겨 이어 하기, 세션 화면의 opencode 탭·띠·더보기 줄, opencode 권한 카드, `/api/cc/sessions/:host/:id/opencode`, core 뒤 작업(opencode serve 살피기), OTTO_OPENCODE_* 설정, scripts/opencode-serve.sh·cc-to-opencode.mjs·com.akadia.otto-opencode 틀을 지웠다.
+- DB 표 `cc_opencode`(v21)는 운영 데이터가 있어 지우지 않고 코드에서 안 쓴다(NOTES.md).
+- 모모의 launchd app.momo.opencode 와 Keychain otto-opencode-server 는 OTTO 가 건드리지 않는다. 끄고 지우는 것은 사용자가 정한다.

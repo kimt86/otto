@@ -8,7 +8,6 @@ import type { EventBus } from "../events/bus.ts";
 import { hashToken, newRelayToken, type RelayHub } from "../cc/hub.ts";
 import type { CcService } from "../cc/service.ts";
 import type { CcSummarizer } from "../cc/summary.ts";
-import type { OpencodeService } from "../cc/opencode.ts";
 import type { ShellEvent, ShellService } from "../cc/shell.ts";
 
 /** files: 첨부 파일(선택, 아무 형식 — PDF 는 내용 검사). 형식이 틀리면 400 과 한국어 까닭(message) — 사진·글도 같게(2026-10-21 S3 고침) */
@@ -69,10 +68,8 @@ export function ccRoutes(deps: {
   hub: RelayHub;
   shells?: ShellService;
   summarizer?: CcSummarizer;
-  /** opencode 로 이어 하기(cc/opencode.ts): 그 세션이 opencode 모드면 보내기·멈추기를 opencode 로 */
-  opencode?: Pick<OpencodeService, "enabled" | "sendPrompt" | "interrupt">;
 }): Hono {
-  const { repo, bus, cc, hub, shells, summarizer, opencode } = deps;
+  const { repo, bus, cc, hub, shells, summarizer } = deps;
   const app = new Hono();
 
   // ── OTTO 전용 셸 ── 사용자가 웹에서 맥 zsh 에 직접 명령을 친다(cc/shell.ts)
@@ -209,11 +206,6 @@ export function ccRoutes(deps: {
     // 까닭은 늘 한국어로 알려 준다(웹이 한 줄로 보인다) — 사진 개수·형식도(S3 측정: 5장이면 message 가 없었다)
     if (!parsed.success) return c.json({ error: "bad_request", message: promptIssueMessage(parsed.error.issues) }, 400);
     const { text, images, files } = parsed.data;
-    // opencode 모드 세션(11-04): Claude Code 대신 opencode 로(첫 명령이면 그 세션 기록을 옮긴 뒤). 실패는 같은 409 모양 — 웹이 글을 입력칸에 남긴다
-    if (opencode?.enabled(c.req.param("host"), c.req.param("sessionId"))) {
-      const r = await opencode.sendPrompt(c.req.param("host"), c.req.param("sessionId"), text, "me", { images: images.length, files: files.length });
-      return r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.error }, 409);
-    }
     // PDF(형식 이름이나 확장자)만 내용을 본다 — 다른 파일은 형식을 묻지 않는다
     const notPdf = files.find((f) => isPdfFile(f) && !isPdfData(f.data));
     if (notPdf) return c.json({ error: "bad_request", message: `${notPdf.name}: PDF 파일이 아닙니다(내용이 %PDF- 로 시작하지 않음)` }, 400);
@@ -223,10 +215,6 @@ export function ccRoutes(deps: {
 
   /** 보드에서 사용자가 누르는 "멈추기" — 세션에 Esc 한 번. 감사 로그에 남는다. */
   app.post("/cc/sessions/:host/:sessionId/interrupt", async (c) => {
-    if (opencode?.enabled(c.req.param("host"), c.req.param("sessionId"))) {
-      const o = await opencode.interrupt(c.req.param("host"), c.req.param("sessionId"), "me");
-      return o.ok ? c.json({ ok: true }) : c.json({ ok: false, message: o.error }, 409);
-    }
     const r = await cc.interruptSession(c.req.param("host"), c.req.param("sessionId"), "me");
     return r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -242,7 +230,6 @@ export function ccRoutes(deps: {
   app.post("/cc/sessions/:host/:sessionId/model", async (c) => {
     const parsed = ModelBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ ok: false, message: "모델은 opus·fable·sonnet·haiku 중 하나여야 합니다" }, 400);
-    if (opencode?.enabled(c.req.param("host"), c.req.param("sessionId"))) return c.json({ ok: false, message: "opencode 로 이어 하는 중이라 Claude Code 모델을 바꿀 수 없습니다" }, 409);
     const r = await cc.setModel(c.req.param("host"), c.req.param("sessionId"), parsed.data.family, "me", parsed.data.label);
     return r.ok ? c.json({ ok: true, model: r.model, changed: r.changed }) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -252,7 +239,6 @@ export function ccRoutes(deps: {
    * 답: { ok, sessionId, version?, mode?, modeRestored?, restored?{model,effort}, note? }. 못 하면 409 + 까닭.
    */
   app.post("/cc/sessions/:host/:sessionId/restart", async (c) => {
-    if (opencode?.enabled(c.req.param("host"), c.req.param("sessionId"))) return c.json({ ok: false, message: "opencode 로 이어 하는 중이라 Claude Code 세션을 다시 띄울 수 없습니다" }, 409);
     const r = await cc.restartSession(c.req.param("host"), c.req.param("sessionId"), "me");
     return r.ok ? c.json(r) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -272,7 +258,6 @@ export function ccRoutes(deps: {
   app.post("/cc/sessions/:host/:sessionId/effort", async (c) => {
     const parsed = EffortBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ ok: false, message: "effort 는 low·medium·high·xhigh·max 중 하나여야 합니다" }, 400);
-    if (opencode?.enabled(c.req.param("host"), c.req.param("sessionId"))) return c.json({ ok: false, message: "opencode 로 이어 하는 중이라 Claude Code effort 를 바꿀 수 없습니다" }, 409);
     const r = await cc.setEffort(c.req.param("host"), c.req.param("sessionId"), parsed.data.level, "me");
     return r.ok ? c.json({ ok: true, level: r.level, changed: r.changed }) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -284,7 +269,6 @@ export function ccRoutes(deps: {
   app.post("/cc/sessions/:host/:sessionId/mode", async (c) => {
     const parsed = ModeBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ ok: false, message: "모드는 auto·default·acceptEdits·plan 중 하나여야 합니다" }, 400);
-    if (opencode?.enabled(c.req.param("host"), c.req.param("sessionId"))) return c.json({ ok: false, message: "opencode 로 이어 하는 중이라 Claude Code 모드를 바꿀 수 없습니다" }, 409);
     const r = await cc.setMode(c.req.param("host"), c.req.param("sessionId"), parsed.data.mode, "me");
     return r.ok ? c.json({ ok: true, mode: r.mode, changed: r.changed }) : c.json({ ok: false, message: r.error, ...(r.mode ? { mode: r.mode } : {}) }, 409);
   });

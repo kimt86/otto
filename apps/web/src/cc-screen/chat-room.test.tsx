@@ -24,7 +24,7 @@ describe("도구 묶음", () => {
     expect(g.map((x) => (x.kind === "tools" ? x.steps.map((s) => s.name).join("+") : x.part.kind))).toEqual(["Read+Bash", "text", "Edit"]);
   });
 
-  it("opencode 칩 글(공통 부품): 몇 개를 썼는지, 도는 중, 실패 수", () => {
+  it("도구 칩 글(공통 부품): 몇 개를 썼는지, 도는 중, 실패 수", () => {
     expect(toolGroupLabel([step("1", "Bash"), step("2", "Read")])).toBe("도구 2개를 썼습니다");
     expect(toolGroupLabel([step("1", "Bash", "failed")])).toBe("Bash 를 썼습니다, 실패");
     expect(toolGroupNames(["A", "B", "C", "D", "E"].map((n, i) => step(String(i), n)))).toBe("A, B, C 외 2");
@@ -116,18 +116,6 @@ describe("Claude 의 말 · 내 말", () => {
 
   it("답 글 나누기(공통 부품 splitBlocks)는 OTTO 대화가 그대로 쓴다", () => {
     expect(splitBlocks("첫 글\n\n```ts\nconst a = 1;\n```").map((s) => s.kind)).toEqual(["prose", "code"]);
-  });
-});
-
-describe("opencode 대화", () => {
-  it("도구 줄은 세션 대화와 같은 묶음 한 줄 「도구 3  read · shell」 — 펼치면 도구마다 한 줄, 도는 중·실패 수", async () => {
-    const { OcToolGroup } = await import("./opencode.tsx");
-    const html = renderToStaticMarkup(
-      <OcToolGroup tools={[{ name: "read", line: "a.md", status: "completed" }, { name: "shell", line: "ls", status: "error" }, { name: "shell", line: "pnpm test", status: "running" }]} />,
-    );
-    expect(html).toMatch(/^<details class="ccs-tl ccs-tl--group" data-status="running"><summary class="ccs-tl__line"/);
-    expect(html).toContain('aria-label="도구 3개 — read · shell, 도는 중, 실패 1"');
-    expect(html.match(/class="ccs-tl ccs-octool"/g)).toHaveLength(3);
   });
 });
 

@@ -2,7 +2,6 @@
 import os from "node:os";
 import path from "node:path";
 import type { ModelTier } from "@otto/shared";
-import { DEFAULT_MODEL as DEFAULT_OPENCODE_MODEL } from "./cc/opencode-handoff.ts";
 import { retentionConfig, type RetentionConfig } from "./g2/retention.ts";
 
 export type AccessMode = "enforce" | "off";
@@ -11,7 +10,6 @@ export type AccessMode = "enforce" | "off";
 export const KEYCHAIN_PREFIX = "otto-";
 export const KEYCHAIN_NAMES = {
   claudeOauthToken: `${KEYCHAIN_PREFIX}claude-oauth-token`,
-  opencodeServer: `${KEYCHAIN_PREFIX}opencode-server`,
   openrouter: `${KEYCHAIN_PREFIX}openrouter`,
   sonioxApiKey: `${KEYCHAIN_PREFIX}soniox-api-key`,
   /** 머문 곳 이름(Kakao Local REST) — run-core.sh 가 env 로 넘김(U14 가 씀) */
@@ -91,17 +89,6 @@ export interface Config {
   };
   /** G2 원래 소리·자막 보관 기한 — 기본 dry-run */
   retention: RetentionConfig;
-  /** opencode 로 이어 하기 */
-  opencode: {
-    /** opencode serve 주소. OTTO_OPENCODE_URL=off 면 null(기능 꺼짐) */
-    url: string | null;
-    /** 서버 암호(시험용 — 없으면 운영은 Keychain otto-opencode-server) */
-    password: string | undefined;
-    /** 새로 켤 때의 모델(provider/model) */
-    model: string;
-    /** Claude Code 기록 폴더 */
-    claudeProjects: string;
-  };
   /** 들은 것 받아쓰기(U11): Soniox 키(run-core.sh 가 Keychain otto-soniox-api-key → env)와 로컬 whisper·qwen 서버 */
   listen: ListenConfig;
   /** 맡긴 일: Aside CLI 절대 경로(OTTO_ASIDE_BIN=off 면 null — 기능 꺼짐)와 한 차례 상한 */
@@ -153,12 +140,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       maxOpenSessions: Number(env.OTTO_AGENT_MAX_OPEN ?? 3),
     },
     retention: retentionConfig(env),
-    opencode: {
-      url: env.OTTO_OPENCODE_URL === "off" ? null : (env.OTTO_OPENCODE_URL || "http://127.0.0.1:4096").replace(/\/+$/, ""),
-      password: env.OTTO_OPENCODE_PASSWORD || undefined,
-      model: env.OTTO_OPENCODE_MODEL || DEFAULT_OPENCODE_MODEL,
-      claudeProjects: env.OTTO_CLAUDE_PROJECTS ? path.resolve(env.OTTO_CLAUDE_PROJECTS) : path.join(os.homedir(), ".claude", "projects"),
-    },
     listen: {
       sonioxApiKey: env.OTTO_SONIOX_API_KEY ?? "",
       whisperPort: Number(env.OTTO_WHISPER_PORT ?? WHISPER_PORT_DEFAULT),

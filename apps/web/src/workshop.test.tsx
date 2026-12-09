@@ -3,12 +3,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { TokenSummary } from "@otto/shared/cc-tokens";
-import type { Approval, CcHost, OcState, TranscriptPage } from "./api.ts";
+import type { Approval, CcHost, TranscriptPage } from "./api.ts";
 import { screenTitle } from "./App.tsx";
 import { Frame, type FrameProps } from "./shell/frame.tsx";
 import { ses } from "./cc-screen/test-fixtures.ts";
 import { Transcript } from "./cc-screen/transcript.tsx";
-import { ocTabView } from "./cc-screen/oc-tab.tsx";
 import { sessionUsageRows } from "./cc-screen/session-usage-tab.tsx";
 import { isDeep, parseHash, sessionHash, tabOf } from "./nav.ts";
 import { workshopBare, WorkshopList, workshopPane, WorkshopScreen, type WorkshopActions, type WorkshopData, type WorkshopPane } from "./workshop.tsx";
@@ -63,7 +62,7 @@ const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) =
 const tabNames = (html: string) => [...html.matchAll(/role="tab"[^>]*>(?:<svg[^]*?<\/svg>)?([^<]+)</g)].map((m) => m[1]);
 
 describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
-  it("세션 화면을 열고 옆 칸 낱말 줄에 문서·메모·아티팩트·사용량이 보인다(넓은 화면, opencode 는 쓸 수 있을 때만 — J1-2)", () => {
+  it("세션 화면을 열고 옆 칸 낱말 줄에 문서·메모·아티팩트·사용량이 보인다(넓은 화면 — J1-2)", () => {
     const h = frame("#/workshop/session/mbp/a1");
     expect(h).toContain('class="ccs-session ccs-session--');
     expect(h).toContain('<aside class="ccs-side ccs-side--info" aria-label="세션 패널"');
@@ -237,7 +236,7 @@ describe("대화 기록 글은 길어도 접지 않는다(모모 NOTES 23행 11-
   });
 });
 
-describe("옆 칸 「사용량」·「opencode」 탭(OTTO U41)", () => {
+describe("옆 칸 「사용량」 탭(OTTO U41)", () => {
   it("사용량: 컨텍스트 · 이 세션(상위 10개 안이면 양) · 이 프로젝트 · 전체", () => {
     const sums = (n: number) => ({ input: n, cacheWrite: 0, output: 0, cacheRead: 0, records: 1 });
     const t = {
@@ -252,15 +251,5 @@ describe("옆 칸 「사용량」·「opencode」 탭(OTTO U41)", () => {
     expect(rows[2]!.value).toContain("세션 3개");
     expect(sessionUsageRows(ses("b1", "done", { workspace: "otto" }), t)[0]).toEqual({ label: "이 세션(이번 주기)", value: "상위 10개 밖" });
     expect(sessionUsageRows(ses("b1", "done"), null)).toEqual([]);
-  });
-  it("opencode: 상태 없음 · 못 씀(까닭) · 켜짐/꺼짐 + 단추 설명", () => {
-    expect(ocTabView(null)).toEqual({ kind: "none" });
-    const base: OcState = { available: true, on: false, model: "openrouter/deepseek/deepseek-v4.1-flash", ocSessionId: null, status: "off", cost: 0, messages: [] };
-    expect(ocTabView({ ...base, available: false, reason: "opencode 서버가 꺼져 있습니다" })).toEqual({ kind: "unavailable", reason: "opencode 서버가 꺼져 있어요." });
-    const off = ocTabView(base);
-    expect(off.kind === "ok" && off.on).toBe(false);
-    const on = ocTabView({ ...base, on: true, status: "busy", cost: 0.5 });
-    expect(on).toMatchObject({ kind: "ok", on: true, status: { text: "일하는 중" }, cost: "$0.5000", lead: "opencode 가 이 세션을 이어 받아 일하는 중이에요." });
-    expect(off).toMatchObject({ lead: "지금은 Claude Code 가 이 세션을 맡고 있어요." });
   });
 });

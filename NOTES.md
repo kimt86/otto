@@ -115,3 +115,10 @@
 - 고침: `Stage tone="paper"`(`.d-stage--paper`, `.d-dark` 없음) · Sheet `within`(판 자리 가두기만, 색은 테마) · 터미널 바탕 `--paper`, xterm 색은 `--paper/--ink/--seal` 을 읽고 테마가 바뀌면 다시 읽는다. ANSI 16색은 종이 위 한 벌(종이 #F5F2EA 대비 최소 4.80 — yellow)과 먹지 위 한 벌.
 - 함정: Sheet 의 `dark` 는 「어두운 색」과 「판 자리에 가두기」 두 일을 함께 했다. 판을 종이로 바꿀 때 `dark` 만 빼면 넓은 화면에서 시트가 목차 단까지 덮는다 — `within` 으로 나눴다.
 - 검증 길: 시험 core 는 dist 를 apps/web/dist 에서만 읽는다(env 없음). 배포 전에 보려면 `vite build --outDir <임시>` 를 작은 정적+프록시 서버(/api 는 시험 core 로)로 낸다. 대화 기록이 찬 세션은 scripts/preview/seed.ts 의 demo-studio 호스트로 본다.
+
+## 2026-12-10 opencode 기능 삭제(사용자 요청 — decisions O-21)
+- 남긴 DB 표: `cc_opencode`(마이그레이션 v21, db.ts). 코드는 읽지도 쓰지도 않는다. 운영 DB 에 1줄(enabled 0) — 지우지 않았다. 지우려면 새 마이그레이션 `DROP TABLE cc_opencode` 를 따로(되돌릴 수 없으니 먼저 묻기).
+- 남긴 승인 기록: approvals 의 action `cc.opencode_permission` 줄(운영 DB 에 approved 79·withdrawn 11, 기다림 0 — 2026-12-10 잼). 지난 기록이라 그대로.
+- db/fixtures/momo-schema-v26.sql 의 `cc_opencode` 는 모모 스키마 사본이라 그대로.
+- 운영 바깥(건드리지 않음): Keychain `otto-opencode-server`, 모모 launchd `app.momo.opencode`(opencode serve 127.0.0.1:4096). OTTO 는 더 부르지 않는다. 끄고 지우는 것은 사용자.
+- 지운 env: OTTO_OPENCODE_URL·OTTO_OPENCODE_PASSWORD·OTTO_OPENCODE_MODEL·OTTO_CLAUDE_PROJECTS(opencode 만 썼다). 운영 .env 에 남아 있어도 읽지 않으니 무해.

@@ -274,45 +274,6 @@ export interface CcNote {
   sentAt: string | null;
 }
 
-/**
- * opencode 로 이어 하기(2026-11-04, research/2026-11-04-opencode-이어하기/계획.md 계약). GET·POST …/opencode 의 응답.
- * available: 이 세션에 쓸 수 있나(core 설정·이 맥의 기록 파일) — 웹은 이 값으로만 단추를 띄운다(따로 추측하지 않음).
- */
-export interface OcState {
-  available: boolean;
-  /** available false 의 까닭(한국어 한 줄) */
-  reason?: string;
-  /** opencode 모드 */
-  on: boolean;
-  /** "openrouter/deepseek/deepseek-v4.1-flash" */
-  model: string;
-  ocSessionId: string | null;
-  /** ready = 켰고 쉬는 중 */
-  status: "off" | "ready" | "busy" | "permission" | "error";
-  /** 서버 꺼짐·키 없음·모델 오류 한 줄(status error 때) */
-  error?: string;
-  /** 누적 $ (assistant cost 합) */
-  cost: number;
-  /** 옮긴 것 */
-  handoff?: { turns: number; chars: number; at: string };
-  /** 오래된 것부터, 최근 200개까지 */
-  messages: OcMessage[];
-}
-
-export interface OcMessage {
-  id: string;
-  role: "handoff" | "user" | "assistant";
-  /** ISO */
-  at: string;
-  /** handoff 는 앞 300자, assistant 는 답 글(reasoning 제외) */
-  text: string;
-  /** line = 명령·경로 한 줄(비밀값 가림, 200자) */
-  tools?: { name: string; line: string; status: "running" | "completed" | "error" }[];
-  cost?: number;
-  /** assistant 답이 끝났나 */
-  done?: boolean;
-}
-
 export interface CcSubagent {
   id: string;
   /** agent_type(Explore·general-purpose 등) */
@@ -1489,11 +1450,6 @@ export const api = {
   taskScriptRun: (id: number) => call<{ run: TaskScriptRun }>(`/api/aside/scripts/${id}/run`, { method: "POST" }),
   /** 다른 세션 메모를 이 세션으로 옮기기 */
   ccNoteMove: (id: number, host: string, sessionId: string) => call<{ note: CcNote }>(`/api/cc/notes/${id}/move`, { method: "POST", body: JSON.stringify({ host, sessionId }) }),
-  /** opencode 로 이어 하기 상태(계획.md 계약). 옛 core 는 404(NotFoundError) — 단추를 숨긴다 */
-  ccOpencode: (host: string, sessionId: string) => call<OcState>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/opencode`),
-  /** 켜기(on true — 옮기기는 첫 명령 때 core 가) · 끄기(Claude Code 로 돌아가기). 감사 로그는 core 가 */
-  setCcOpencode: (host: string, sessionId: string, on: boolean) =>
-    call<OcState>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/opencode`, { method: "POST", body: JSON.stringify({ on }) }),
   ccHide: (host: string, sessionId: string) => call<{ ok: true }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/hide`, { method: "POST" }),
   /** 시안 게시판(2026-11-02) — 옛 core 는 404 */
   drafts: () => call<{ drafts: DraftSummary[] }>("/api/drafts"),

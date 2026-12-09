@@ -1,5 +1,5 @@
 // 세션 화면 머리·코드 첫 화면 줄의 창들: ⋯ 더보기(시트 — 설계서 §5.1 「세션 메뉴」) · 세션 설정(머리 한 줄 요약 → 모델·effort·모드·업데이트) · 이름 바꾸기 · 종료 확인 · 목록에서 지우기(ended.tsx 의 HideSheet).
-// 첫 화면 줄에서 열면(S3 고침 2) 맨 위에 「열기」. 「중단」은 둘 다(세션 화면 머리의 「중단」은 일하는 중에만 보인다), 세션 화면에선 「opencode 로 이어 하기」도 여기(2026-11-12).
+// 첫 화면 줄에서 열면(S3 고침 2) 맨 위에 「열기」. 「중단」은 둘 다(세션 화면 머리의 「중단」은 일하는 중에만 보인다).
 // 이름 바꾸기는 세션에 /rename(Claude Code·herdr 에도 보이는 진짜 이름 — OTTO 방식), 종료는 쉬는 세션에 /exit(대화 기록은 남음).
 // 종료 전에 core 에 막힐 까닭(권한 카드 기다림·작업 중)을 물어 보이고 버튼을 막는다. 사용자가 직접 누르는 것이라 승인 없이, 감사 로그에 남는다.
 import { useEffect, useState, type ReactNode } from "react";
@@ -54,7 +54,6 @@ export function MoreSheet({
   onOpen,
   onInterrupt,
   onPopOut,
-  oc,
   views,
   onClose,
 }: {
@@ -69,8 +68,6 @@ export function MoreSheet({
   /** 카드 메뉴: 중단(Esc) — 작업 중·승인 대기일 때만 */
   onInterrupt?: () => void;
   onPopOut?: () => void;
-  /** 세션 화면: 「opencode 로 이어 하기」·「Claude Code 로 돌아가기」(2026-11-12 — 머리 단추를 여기로). 없으면 줄도 없음 */
-  oc?: { on: boolean; hint: string; busy: boolean; onToggle: (on: boolean) => void } | undefined;
   /** 폰 세션 화면: 보기 목차(대화·정보·터미널·문서…) — 위 탭 줄 대신 */
   views?: { now: SessionTab; items: { id: SessionTab; label: string }[]; onPick: (t: SessionTab) => void } | undefined;
   onClose: () => void;
@@ -78,7 +75,7 @@ export function MoreSheet({
   void narrow;
   return (
     <Sheet open={open} onClose={onClose} eyebrow={workspaceName(s) || s.host} title={sessionOwnTitle(s)} halfAt={views ? 0.74 : 0.64} within>
-      <MoreMenu s={s} canManage={canManage} onPick={onPick} onOpen={onOpen} onInterrupt={onInterrupt} onPopOut={onPopOut} oc={oc} views={views} onClose={onClose} />
+      <MoreMenu s={s} canManage={canManage} onPick={onPick} onOpen={onOpen} onInterrupt={onInterrupt} onPopOut={onPopOut} views={views} onClose={onClose} />
     </Sheet>
   );
 }
@@ -91,7 +88,6 @@ export function MoreMenu({
   onOpen,
   onInterrupt,
   onPopOut,
-  oc,
   views,
   onClose,
 }: {
@@ -101,7 +97,6 @@ export function MoreMenu({
   onOpen?: (() => void) | undefined;
   onInterrupt?: (() => void) | undefined;
   onPopOut?: (() => void) | undefined;
-  oc?: { on: boolean; hint: string; busy: boolean; onToggle: (on: boolean) => void } | undefined;
   views?: { now: SessionTab; items: { id: SessionTab; label: string }[]; onPick: (t: SessionTab) => void } | undefined;
   onClose: () => void;
 }) {
@@ -111,11 +106,7 @@ export function MoreMenu({
     onClose();
     f();
   };
-  // 「opencode」 보기는 낱말 줄에 세우지 않는다 — 뜻 모를 낱말이 혼자 줄을 넘겨 떠 있었다(J4-3).
-  // 대신 아래 줄 묶음의 동작 줄: 이어 하는 중이면 「opencode 상태 보기」, 그 보기를 보는 중이면 「지금」.
-  const words = views?.items.filter((v) => v.id !== "oc") ?? [];
-  const ocView = views?.items.some((v) => v.id === "oc") ? views : undefined;
-  const ocStatus = ocView && (oc?.on || ocView.now === "oc");
+  const words = views?.items ?? [];
   return (
     <>
       {views && words.length > 0 && (
@@ -140,8 +131,6 @@ export function MoreMenu({
               onClick={run(onInterrupt)}
             />
           )}
-          {oc && <MenuLine label={oc.on ? "Claude Code 로 돌아가기" : "opencode 로 이어 하기"} hint={oc.hint} disabled={oc.busy} onClick={run(() => oc.onToggle(!oc.on))} />}
-          {ocStatus && <MenuLine label="opencode 상태 보기" hint="이어 받은 쪽 · 모델 · 쓴 돈" current={ocView.now === "oc"} onClick={run(() => ocView.onPick("oc"))} />}
           {onPopOut && (
             <MenuLine
               label="떠 있는 터미널 창으로 열기"

@@ -21,10 +21,9 @@ export function modeChipText(mode: PermissionMode): string {
   return mode === "auto" ? "auto" : `${MODE_LABEL[mode]}(auto 꺼짐)`;
 }
 
-/** 지금 못 바꾸는 까닭(바꿀 수 있으면 null) — core setMode 와 같은 규칙(일하는 중에는 된다) + opencode·relay 끊김 */
-export function modeBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected">, ocOn: boolean): string | null {
+/** 지금 못 바꾸는 까닭(바꿀 수 있으면 null) — core setMode 와 같은 규칙(일하는 중에는 된다) + relay 끊김 */
+export function modeBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected">): string | null {
   if (s.state === "ended") return "끝난 세션입니다.";
-  if (ocOn) return "opencode 로 이어 하는 중이라 Claude Code 모드를 바꿀 수 없습니다.";
   if (!s.viaHerdr) return "herdr 밖에서 도는 세션이라 바꿀 수 없습니다(보기 전용).";
   if (!s.hostConnected) return "relay 연결이 끊겨 지금은 바꿀 수 없습니다.";
   if (s.state === "needs_attention") return "권한·질문에 답을 기다리는 중이라 지금은 바꿀 수 없습니다. 먼저 답하세요.";
@@ -35,7 +34,6 @@ export function ModeSheet({
   open,
   s,
   mode,
-  ocOn,
   onClose,
   onChanged,
   onError,
@@ -44,7 +42,6 @@ export function ModeSheet({
   s: CcSession;
   /** 화면 상태 줄에서 읽은 지금 모드(못 읽었으면 null) */
   mode: PermissionMode | null;
-  ocOn: boolean;
   onClose: () => void;
   onChanged: () => void;
   onError: (e: unknown) => void;
@@ -54,7 +51,7 @@ export function ModeSheet({
   useEffect(() => {
     if (open) setProblem(null);
   }, [open]);
-  const block = modeBlock(s, ocOn);
+  const block = modeBlock(s);
   const pick = async (m: SettableMode) => {
     if (busy || block) return;
     setBusy(m);
@@ -75,14 +72,14 @@ export function ModeSheet({
   };
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이 세션의 권한 모드" title={mode ? MODE_LABEL[mode] : "권한 모드"} halfAt={0.76} within>
-      <ModeChoices s={s} mode={mode} ocOn={ocOn} busy={busy} problem={problem} onPick={(m) => void pick(m)} />
+      <ModeChoices s={s} mode={mode} busy={busy} problem={problem} onPick={(m) => void pick(m)} />
     </Sheet>
   );
 }
 
 /** 권한 모드 시트 안(시험이 그대로 그린다): 넷, 지금 모드 줄은 「지금」으로 막힌다 */
-export function ModeChoices({ s, mode, ocOn, busy = null, problem = null, onPick }: { s: CcSession; mode: PermissionMode | null; ocOn: boolean; busy?: SettableMode | null; problem?: string | null; onPick: (m: SettableMode) => void }) {
-  const block = modeBlock(s, ocOn);
+export function ModeChoices({ s, mode, busy = null, problem = null, onPick }: { s: CcSession; mode: PermissionMode | null; busy?: SettableMode | null; problem?: string | null; onPick: (m: SettableMode) => void }) {
+  const block = modeBlock(s);
   return (
     <ChoiceBody
       label="권한 모드"

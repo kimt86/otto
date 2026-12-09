@@ -8,8 +8,6 @@
 // 아래에 안내 줄 한 줄. 띠가 보이면 입력창 옆 중지 버튼은 숨긴다. 입력창 Esc = 중지, Tab·→ = 채우기(폰은 버튼만).
 // 슬래시 명령(2차 B): 입력창 글 전체가 `/단어` 면 위에 명령·스킬 목록(listbox). ↑↓ 옮기기, Enter·Tab 넣기(보내지 않음), Esc 닫기(중지보다 먼저),
 // 폰은 누르면 넣기. 넣은 `/이름 ` 뒤가 비면 인자 안내를 입력창 안에 흐리게.
-// opencode 모드(oc, 2026-11-04): 같은 prompt 길로 보낸다(core 가 가름). 글만 — 첨부 단추·끌어다 놓기 없음, 파일을 붙이면 까닭 한 줄.
-// Claude Code 슬래시 목록·화면 진행 띠·추천은 쓰지 않고, 중지는 opencode 가 일하는 중일 때만. 실패하면 지금처럼 글을 남기고 까닭 한 줄.
 import { useEffect, useRef, useState } from "react";
 import { useDraft } from "../drafts.ts";
 import { api, AuthError, type CcSession, type PromptFile, type PromptImage } from "../api.ts";
@@ -26,7 +24,6 @@ import type { LiveData } from "./use-live.ts";
 import { argHintOf, filterCommands, insertText, moveActive, slashKey, slashQuery, type SlashMatch } from "./slash.ts";
 import { SLASH_LIST_ID, SlashList, slashOptionId } from "./slash-list.tsx";
 import { useCommands } from "./use-commands.ts";
-import { OC_TEXT_ONLY, ocSentWatch } from "./opencode-model.ts";
 import { sendBlock, sentPreview } from "./send-rules.ts";
 import { DictateButton } from "../dictate-button.tsx";
 
@@ -88,14 +85,11 @@ export { sendBlock, sentPreview };
 export function PromptComposer({
   s,
   live,
-  oc,
   onSent,
   onError,
 }: {
   s: CcSession;
   live?: LiveData;
-  /** opencode 모드: 글만, 중지는 busy 일 때. failed = 마지막 명령이 실패한 까닭(status error), lastUserId = 대화의 마지막 내 명령 id, answered = 그 뒤 끝난 답이 있음 */
-  oc?: { busy: boolean; failed?: string | null; lastUserId?: string | null; answered?: boolean } | undefined;
   onSent: () => void;
   onError: (e: unknown) => void;
 }) {
@@ -119,21 +113,7 @@ export function PromptComposer({
   const coarse = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
   const suggestion = live ? suggestionOf(live.status, s, text, dismissed) : null;
   const tips = live ? tipsOf(live.status) : null;
-  const textOnly = !!oc;
-  // opencode 는 명령을 일단 받아 두고 실패(키 없음·키 거절 등)를 나중에 알린다 — 보낸 그 명령이 실패로 끝나면 글을 입력칸에 되돌린다(O6, 11-04 측정 M2)
-  const [ocSent, setOcSent] = useState<{ text: string; before: string | null } | null>(null);
-  const ocFailed = oc?.failed ?? null;
-  const ocLastUser = oc?.lastUserId ?? null;
-  useEffect(() => {
-    if (!ocSent || !oc) return;
-    const w = ocSentWatch(ocSent, oc);
-    if (w === "restore") {
-      if (!textRef.current.trim()) setText(ocSent.text);
-      setProblem(`보내지 못했습니다 — ${ocFailed} (보낸 글을 입력칸에 되돌렸습니다)`);
-      setOcSent(null);
-    } else if (w === "clear") setOcSent(null);
-  }, [ocSent, ocFailed, ocLastUser, oc?.answered, oc?.busy, setText]);
-  const q = textOnly ? null : slashQuery(text);
+  const q = slashQuery(text);
   const cmds = useCommands(s.host, s.sessionId, q !== null, onError);
   const listOpen = q !== null && slashClosed !== text;
   const matches = listOpen ? filterCommands(cmds.items, q) : [];
@@ -161,10 +141,6 @@ export function PromptComposer({
   /** 사진·파일을 나눠 붙인다. 한도를 넘거나 빈 파일은 빼고 까닭 한 줄 */
   const addFiles = async (picked: File[]) => {
     if (busy !== "idle" || !picked.length) return;
-    if (textOnly) {
-      setProblem(OC_TEXT_ONLY);
-      return;
-    }
     const plan = planAttach(picked, { images: images.length, fileBytes: files.map((p) => p.size) });
     setProblem(plan.error);
     if (!plan.images.length && !plan.files.length) return;
@@ -193,7 +169,7 @@ export function PromptComposer({
   // 화면이 막 끝났는데(완료 줄을 보이는 6초) 세션 상태가 아직 「작업 중」이면 대신 보이는 띠(noline)보다 완료 줄을 먼저
   const band = rawBand?.kind === "fallback" && rawBand.source === "noline" && live?.done ? null : rawBand;
   // 띠는 화면이 작업 중이라고 하면 세션 상태와 상관없이 중지를 단다(hook 이 늦게 와도)
-  const canStop = oc ? oc.busy : ((s.state === "working" || s.state === "needs_attention") && s.stateAt !== stoppedAt) || band?.kind === "live";
+  const canStop = ((s.state === "working" || s.state === "needs_attention") && s.stateAt !== stoppedAt) || band?.kind === "live";
 
   const interrupt = async (after: "cancel" | "stop") => {
     try {
@@ -202,7 +178,7 @@ export function PromptComposer({
       live?.markStopped();
       toast(after === "cancel" ? "보낸 지시를 취소했습니다" : "멈췄습니다", {
         tone: "info",
-        body: oc ? "opencode 에 멈추기를 보냈습니다." : after === "cancel" ? "Claude가 막 시작한 일을 멈췄습니다." : "하던 일을 멈추라고 보냈습니다.",
+        body: after === "cancel" ? "Claude가 막 시작한 일을 멈췄습니다." : "하던 일을 멈추라고 보냈습니다.",
         timeout: 3500,
       });
       onSent();
@@ -234,7 +210,6 @@ export function PromptComposer({
       setText("");
       setImages([]);
       setFiles([]);
-      if (oc) setOcSent({ text: sent, before: oc.lastUserId ?? null });
       // 보낸 뒤에는 그 추천을 지운다(원문 5절)
       if (live?.status.kind === "ok" && live.status.live.suggestion) setDismissed(live.status.live.suggestion);
       live?.refresh();
@@ -292,9 +267,8 @@ export function PromptComposer({
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
-        // 글만 받는 모드: 놓아도 브라우저가 파일을 열지 않게 막고(놓으면 까닭 한 줄), 「여기에 놓으면」 칸은 띄우지 않는다
-        e.dataTransfer.dropEffect = textOnly ? "none" : "copy";
-        if (!textOnly) setDropping(true);
+        e.dataTransfer.dropEffect = "copy";
+        setDropping(true);
       }}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
@@ -334,30 +308,26 @@ export function PromptComposer({
           <span className="ccs-composer__mark">
             <OttoDot square size={10} label="세션에게 말하는 줄" />
           </span>
-          {!textOnly && (
-            <>
-              <button
-                type="button"
-                className="ccs-composer__icon"
-                aria-label={full ? "더 붙일 수 없습니다(사진 4장, 파일 3개)" : "첨부 (사진 4장, 파일 3개, 파일 하나 25MB)"}
-                title={full ? "더 붙일 수 없습니다" : "첨부"}
-                onClick={() => fileRef.current?.click()}
-                disabled={full || busy !== "idle"}
-              >
-                <Icon name="attach" size={20} />
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                multiple
-                hidden
-                onChange={(e) => {
-                  void addFiles([...(e.target.files ?? [])]);
-                  e.target.value = "";
-                }}
-              />
-            </>
-          )}
+          <button
+            type="button"
+            className="ccs-composer__icon"
+            aria-label={full ? "더 붙일 수 없습니다(사진 4장, 파일 3개)" : "첨부 (사진 4장, 파일 3개, 파일 하나 25MB)"}
+            title={full ? "더 붙일 수 없습니다" : "첨부"}
+            onClick={() => fileRef.current?.click()}
+            disabled={full || busy !== "idle"}
+          >
+            <Icon name="attach" size={20} />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              void addFiles([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
           <div className="ccs-composer__field">
             {suggestion && (
               <div ref={ghostRef} className="ccs-composer__ghost" aria-hidden="true" data-suggestion="">
@@ -376,7 +346,7 @@ export function PromptComposer({
               rows={1}
               value={text}
               placeholder={
-                oc ? (oc.busy ? "opencode 가 일하는 중" : "opencode 에 지시하기") : suggestion ? "" : s.state === "working" ? "다음 지시 쌓아 두기" : "이 세션에 지시하기"
+                suggestion ? "" : s.state === "working" ? "다음 지시 쌓아 두기" : "이 세션에 지시하기"
               }
               onChange={(e) => setText(e.target.value)}
               onFocus={() => setSlashClosed(null)}
@@ -389,8 +359,6 @@ export function PromptComposer({
               onPaste={(e) => {
                 const pasted = [...e.clipboardData.files];
                 if (!pasted.length) return;
-                // 글만 받는 모드: 글이 같이 오면 글만 붙이고, 파일뿐이면 까닭 한 줄
-                if (textOnly && e.clipboardData.getData("text/plain")) return;
                 // 엑셀·워드에서 글과 그림이 같이 오면 글만(설계서 §5.4)
                 if (e.clipboardData.getData("text/html").includes("urn:schemas-microsoft-com:office")) return;
                 e.preventDefault();
@@ -498,11 +466,7 @@ export function PromptComposer({
             OTTO 에게
           </button>
         </span>
-        {textOnly ? (
-          <span className="ccs-composer__hint-att">opencode — 글만 보내요</span>
-        ) : (
-          attachedCount > 0 && <span className="ccs-composer__hint-att">첨부 {attachedCount} · 사진 4장, 파일 3개까지</span>
-        )}
+        {attachedCount > 0 && <span className="ccs-composer__hint-att">첨부 {attachedCount} · 사진 4장, 파일 3개까지</span>}
       </p>
     </form>
   );

@@ -110,7 +110,6 @@ export const KEYCHAIN_PAIRS: readonly { momo: string | null; otto: string; note?
   { momo: "momo.relay-token", otto: "otto-relay-token" },
   { momo: "momo-openrouter", otto: "otto-openrouter" },
   { momo: "momo-aside-openrouter", otto: "otto-aside-openrouter", note: "값 꼴이 다름(OTTO 는 비밀 저장소 꼴) — 그대로 복사 금지" },
-  { momo: "momo-opencode-server", otto: "otto-opencode-server" },
   { momo: null, otto: "otto-vault-key", note: "새로 — node scripts/vault-key.mjs" },
 ];
 

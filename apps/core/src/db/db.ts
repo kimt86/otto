@@ -495,6 +495,7 @@ export const MIGRATIONS: string[] = [
   // v21 — opencode 로 이어 하기(2026-11-04, research/2026-11-04-opencode-이어하기/계획.md): Claude Code 세션마다 opencode 모드(enabled)와
   // 첫 명령 때 만든 opencode 세션(oc_session_id)·모델·옮긴 칸 수·글자 수. 끄면 enabled 0(행과 oc 세션은 남김 — 다시 켜면 이어 씀).
   // 되돌리기: DROP TABLE cc_opencode; PRAGMA user_version = 20; (옛 core 는 이 표를 모른 채 그대로 돈다 — opencode 모드만 안 보임)
+  // 2026-12-10 opencode 기능 삭제(사용자): 코드는 이 표를 더 읽지도 쓰지도 않는다. 운영 데이터가 있어 표는 지우지 않고 마이그레이션도 그대로 둔다(NOTES.md).
   `
   CREATE TABLE cc_opencode (
     host           TEXT NOT NULL,

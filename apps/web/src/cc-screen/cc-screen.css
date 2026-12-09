@@ -87,8 +87,7 @@
 }
 .ccs-pane--info,
 .ccs-pane--art,
-.ccs-pane--usage,
-.ccs-pane--oc {
+.ccs-pane--usage {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1611,15 +1610,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   scroll-padding-inline: var(--s-5);
   border-bottom: 0;
 }
-/* 낱말 여섯(정보…사용량)이 다 들지 않는 폭(약 336px 아래), opencode 가 서면 약 420px 아래 */
+/* 낱말 여섯(정보…사용량)이 다 들지 않는 폭(약 336px 아래) */
 @container (max-width: 340px) {
   .ccs-sidetabs .d-rail {
-    padding-right: var(--s-7);
-    mask-image: linear-gradient(to right, black calc(100% - var(--s-6)), transparent);
-  }
-}
-@container (max-width: 420px) {
-  .ccs-sidetabs .d-rail:has([data-id="oc"]) {
     padding-right: var(--s-7);
     mask-image: linear-gradient(to right, black calc(100% - var(--s-6)), transparent);
   }
@@ -1633,8 +1626,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-side--info .ccs-side__body,
 .ccs-side--art .ccs-side__body,
-.ccs-side--usage .ccs-side__body,
-.ccs-side--oc .ccs-side__body {
+.ccs-side--usage .ccs-side__body {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1849,26 +1841,19 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   color: var(--seal);
 }
 
-/* 옆 판의 사용량·opencode 낱말 */
-.ccs-usagetab,
-.ccs-octab {
+/* 옆 판의 사용량 낱말 */
+.ccs-usagetab {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--s-3);
   padding: var(--s-5);
 }
-.ccs-usagetab .ccs-info,
-.ccs-octab .ccs-info {
+.ccs-usagetab .ccs-info {
   width: 100%;
 }
 .ccs-usagetab__row {
   display: contents;
-}
-.ccs-octab__hint {
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--ink-2);
 }
 
 /* 터미널 보기: 판 가장자리까지 한 장(테두리 없음). 아직 안 열었으면 가운데 한 문장 */
@@ -1910,7 +1895,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   background: var(--paper);
 }
 
-/* opencode 대화(opencode.tsx)는 공통 대화 부품(chat-parts)을 쓴다 — 판 위에서는 얼굴·말풍선 상자·화살표를 걷는다 */
+/* 공통 대화 부품(chat-parts) — 판 위에서는 얼굴·말풍선 상자·화살표를 걷는다 */
 .ws-stage .ccs-avatar,
 .ws-stage .ccs-tools__chev {
   display: none;

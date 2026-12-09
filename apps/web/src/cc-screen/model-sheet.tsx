@@ -18,10 +18,9 @@ const FAMILY_HINT: Record<ModelFamily, string> = {
   haiku: "가장 빠른 답",
 };
 
-/** 지금 못 바꾸는 까닭(바꿀 수 있으면 null) — core setModel 과 같은 규칙 + opencode·relay 끊김 */
-export function modelBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected">, ocOn: boolean): string | null {
+/** 지금 못 바꾸는 까닭(바꿀 수 있으면 null) — core setModel 과 같은 규칙 + relay 끊김 */
+export function modelBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected">): string | null {
   if (s.state === "ended") return "끝난 세션입니다.";
-  if (ocOn) return "opencode 로 이어 하는 중이라 Claude Code 모델을 바꿀 수 없습니다.";
   if (!s.viaHerdr) return "herdr 밖에서 도는 세션이라 바꿀 수 없습니다(보기 전용).";
   if (!s.hostConnected) return "relay 연결이 끊겨 지금은 바꿀 수 없습니다.";
   if (s.state === "needs_attention") return "권한·질문에 답을 기다리는 중이라 지금은 바꿀 수 없습니다. 먼저 답하세요.";
@@ -29,7 +28,7 @@ export function modelBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnec
   return null;
 }
 
-export function ModelSheet({ open, s, ocOn, onClose, onChanged, onError, initialLabels = {}, initialRows = [] }: { open: boolean; s: CcSession; ocOn: boolean; onClose: () => void; onChanged: () => void; onError: (e: unknown) => void; initialLabels?: Partial<Record<ModelFamily, string>>; initialRows?: string[] }) {
+export function ModelSheet({ open, s, onClose, onChanged, onError, initialLabels = {}, initialRows = [] }: { open: boolean; s: CcSession; onClose: () => void; onChanged: () => void; onError: (e: unknown) => void; initialLabels?: Partial<Record<ModelFamily, string>>; initialRows?: string[] }) {
   /** 바꾸는 중인 줄(종류 또는 판 이름) */
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -56,7 +55,7 @@ export function ModelSheet({ open, s, ocOn, onClose, onChanged, onError, initial
       live = false;
     };
   }, [open]);
-  const block = modelBlock(s, ocOn);
+  const block = modelBlock(s);
   const pick = async (f: ModelFamily, label?: string) => {
     if (busy || block) return;
     setBusy(label ?? f);
@@ -75,7 +74,7 @@ export function ModelSheet({ open, s, ocOn, onClose, onChanged, onError, initial
   };
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이 세션의 모델" title={s.model ?? "모델 바꾸기"} halfAt={0.68} within>
-      <ModelChoices s={s} ocOn={ocOn} labels={labels} rows={rows} pickable={pickable} busy={busy} problem={problem} onPick={(f, label) => void pick(f, label)} />
+      <ModelChoices s={s} labels={labels} rows={rows} pickable={pickable} busy={busy} problem={problem} onPick={(f, label) => void pick(f, label)} />
     </Sheet>
   );
 }
@@ -83,7 +82,6 @@ export function ModelSheet({ open, s, ocOn, onClose, onChanged, onError, initial
 /** 모델 시트 안(시험이 그대로 그린다): 판 줄을 알면 판마다 한 줄, 아니면 종류 넷. 지금 줄은 「지금」으로 막힌다 */
 export function ModelChoices({
   s,
-  ocOn,
   labels = {},
   rows = [],
   pickable = rows.length > 0,
@@ -92,7 +90,6 @@ export function ModelChoices({
   onPick,
 }: {
   s: CcSession;
-  ocOn: boolean;
   labels?: Partial<Record<ModelFamily, string>>;
   rows?: string[];
   pickable?: boolean;
@@ -101,7 +98,7 @@ export function ModelChoices({
   onPick: (f: ModelFamily, label?: string) => void;
 }) {
   const nameOf = (f: ModelFamily) => labels[f] ?? MODEL_FAMILY_LABEL[f];
-  const block = modelBlock(s, ocOn);
+  const block = modelBlock(s);
   const now = familyOf(s.model);
   return (
     <ChoiceBody

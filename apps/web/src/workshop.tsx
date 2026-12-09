@@ -142,7 +142,6 @@ export function WorkshopScreen({
   data,
   now,
   refreshKey,
-  ocKey = 0,
   draftsKey = 0,
   tasks,
   tasksKey = 0,
@@ -154,7 +153,6 @@ export function WorkshopScreen({
   data: WorkshopData;
   now: number;
   refreshKey: number;
-  ocKey?: number;
   draftsKey?: number;
   tasks: { data: TaskListData | null; reload: () => void };
   tasksKey?: number;
@@ -216,7 +214,6 @@ export function WorkshopScreen({
       wide={wide}
       now={now}
       refreshKey={refreshKey}
-      ocKey={ocKey}
       dockShell={data.dockShell}
       onNewSession={act.onNewSession}
       onOpenShell={act.onOpenShell}

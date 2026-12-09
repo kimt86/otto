@@ -236,8 +236,6 @@ export function App() {
   const [newSession, setNewSession] = useState(false);
   /** 작업실 화면을 다시 읽게 하는 신호(세션·승인·메모 이벤트) */
   const [ccKey, setCcKey] = useState(0);
-  /** 보고 있는 세션에 cc.opencode_updated 가 오면 오른다 */
-  const [ocKey, setOcKey] = useState(0);
   /** 새 시안·새 판(drafts.updated) */
   const [draftsKey, setDraftsKey] = useState(0);
   /** 맡긴 일 목록·화면(tasks.*) */
@@ -445,11 +443,6 @@ export function App() {
           },
           // 세션 메모(메모 탭·목록 메모 수)
           "cc.notes_updated": () => setCcKey((k) => k + 1),
-          "cc.opencode_updated": (ev) => {
-            const d = JSON.parse(ev.data as string) as { host?: string; sessionId?: string };
-            const r = routeRef.current;
-            if (r.view === "session" && r.host === d.host && r.sessionId === d.sessionId) setOcKey((k) => k + 1);
-          },
           "cc.shells_changed": loadShells,
           "drafts.updated": () => setDraftsKey((k) => k + 1),
           "tasks.updated": () => setTasksKey((k) => k + 1),
@@ -638,7 +631,7 @@ export function App() {
   };
   const wideLike = layout !== "phone";
   const screen = wsPane ? (
-    <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} ocKey={ocKey} draftsKey={draftsKey} tasks={tasks} tasksKey={tasksKey} onBack={back} act={wsAct} />
+    <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} draftsKey={draftsKey} tasks={tasks} tasksKey={tasksKey} onBack={back} act={wsAct} />
   ) : (
     <TabScreen route={route} now={now} onBack={back} onError={handleError} newBuild={!!newer} refreshKey={usageKey} />
   );

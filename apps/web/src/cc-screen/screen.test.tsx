@@ -139,7 +139,7 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     expect(html).not.toContain("ccs-side");
     expect(html).not.toContain('aria-label="세션 정보');
   });
-  it("세 칸(≥1100): 가운데는 대화만, 옆 판 낱말 줄(LensRail) 정보·터미널·문서·메모·아티팩트·사용량 — opencode 는 쓸 수 있을 때만, 처음은 정보", () => {
+  it("세 칸(≥1100): 가운데는 대화만, 옆 판 낱말 줄(LensRail) 정보·터미널·문서·메모·아티팩트·사용량, 처음은 정보", () => {
     const html = screen({ wide: true, layout: "wide", selected: sel });
     expect(html).toContain("ccs-session--wide");
     expect(html).toContain('class="ccs-side ccs-side--info"');
@@ -218,12 +218,12 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     expect(summaryText(headSummary({ ...s, state: "ended" }, "auto", { showHost: false, narrow: false }))).toBe("momo, main");
     expect(headSummary(s, "auto", { showHost: false, narrow: false, noWorkspace: true }).map((p) => `${p.group}:${p.key ?? ""}`)).toEqual(["git:", "model:model", "model:effort", "model:mode"]);
   });
-  it("⋯ 더보기(세션 화면): 이름 바꾸기 · 중단 · opencode 로 이어 하기 · 터미널 · 세션 종료 · 목록에서 지우기", () => {
+  it("⋯ 더보기(세션 화면): 이름 바꾸기 · 중단 · 터미널 · 세션 종료 · 목록에서 지우기", () => {
     const h = renderToStaticMarkup(
-      <MoreMenu s={sessions[0]!} canManage onPick={() => {}} onInterrupt={() => {}} onPopOut={() => {}} oc={{ on: false, hint: "옮겨 이어 합니다", busy: false, onToggle: () => {} }} onClose={() => {}} />,
+      <MoreMenu s={sessions[0]!} canManage onPick={() => {}} onInterrupt={() => {}} onPopOut={() => {}} onClose={() => {}} />,
     );
     // 낱말 줄(이름 + caption) — 아이콘 줄·상자 단추 없음, 지우기는 인주 낱말
-    expect([...h.matchAll(/ccs-mline__label t-body-strong">([^<]+)</g)].map((m) => m[1])).toEqual(["이름 바꾸기", "중단", "opencode 로 이어 하기", "떠 있는 터미널 창으로 열기", "세션 종료", "목록에서 지우기"]);
+    expect([...h.matchAll(/ccs-mline__label t-body-strong">([^<]+)</g)].map((m) => m[1])).toEqual(["이름 바꾸기", "중단", "떠 있는 터미널 창으로 열기", "세션 종료", "목록에서 지우기"]);
     expect(h).toContain('class="ccs-mline ccs-mline--seal"');
     expect(h).not.toContain("ui-sheet-item");
     expect(h).not.toContain("<svg");
@@ -234,27 +234,6 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     expect(phone).not.toContain("ccs-views__sep");
     expect(phone).not.toContain("d-word--dot");
     expect(phone).toContain('aria-pressed="true"');
-  });
-  it("⋯ 더보기(폰, J4-3): 「opencode」는 보기 낱말 줄에 혼자 서지 않고 아래 동작 줄로 — 이어 하는 중이면 「opencode 상태 보기」", () => {
-    const items = [
-      { id: "chat" as const, label: "대화" },
-      { id: "info" as const, label: "정보" },
-      { id: "oc" as const, label: "opencode" },
-    ];
-    const menu = (on: boolean, now: "chat" | "oc" = "chat") =>
-      renderToStaticMarkup(
-        <MoreMenu s={sessions[0]!} canManage onPick={() => {}} onClose={() => {}} oc={{ on, hint: "옮겨 이어 합니다", busy: false, onToggle: () => {} }} views={{ now, items, onPick: () => {} }} />,
-      );
-    const words = (h: string) => [...(/class="ccs-views">([^]*?)<\/p>/.exec(h)?.[1] ?? "").matchAll(/d-word__text">([^<]+)</g)].map((m) => m[1]);
-    const lines = (h: string) => [...h.matchAll(/ccs-mline__label t-body-strong">([^<]+)</g)].map((m) => m[1]);
-    expect(words(menu(false))).toEqual(["대화", "정보"]);
-    expect(lines(menu(false))).toContain("opencode 로 이어 하기");
-    expect(lines(menu(false))).not.toContain("opencode 상태 보기");
-    const on = menu(true);
-    expect(words(on)).toEqual(["대화", "정보"]);
-    expect(lines(on)).toEqual(expect.arrayContaining(["Claude Code 로 돌아가기", "opencode 상태 보기"]));
-    // 그 보기를 보는 중이면 그 줄이 「지금」
-    expect(menu(true, "oc")).toMatch(/ccs-mline ccs-mline--now"><button[^>]*aria-current="true"><span class="ccs-mline__label t-body-strong">opencode 상태 보기/);
   });
   it("불러오는 동안 기록 자리는 글자·회색 상자 없이 빈 자리(aria-busy)", () => {
     const h = screen({ selected: sel });

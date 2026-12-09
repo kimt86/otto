@@ -6,11 +6,10 @@
 //   승인·질문 카드는 패널이 아니라 대화창에 둔다(2026-11-02 「질문 카드 우측 사이드바 말고 세션 대화창에」) — 12-03 부터 입력창 바로 위(.ccs-dock),
 //   좁은 화면에서 대화가 아닌 탭을 볼 때는 탭 줄 위(.ccs-top) — 어느 탭에서도 보인다. 파일 탭은 주소에 고른 파일이 남는다(docsHash) — 넓은 화면에선 패널의 파일 탭이 열린다.
 // 「여기까지」 띠(2026-12-01)는 12-04 요청으로 지웠다.
-// OTTO 작업실(U41): 패널 탭에 「사용량」(session-usage-tab.tsx)·「opencode」(oc-tab.tsx)를 더하고 파일 탭 이름을 「문서」로(panel-tabs.ts).
+// OTTO 작업실(U41): 패널 탭에 「사용량」(session-usage-tab.tsx)을 더하고 파일 탭 이름을 「문서」로(panel-tabs.ts).
 // 진행 표시(1차 A+C): 대화 탭에서 Claude Code 화면을 주기로 읽어(use-live.ts) 입력창 위에 진행 띠를 둔다. 예전 탭 줄의 「작업 중 · N 시작」 칩은
 // 화면을 못 읽을 때 대신 보이는 띠(live.ts bandOf fallback)로 합쳤다.
-// opencode 로 이어 하기(2026-11-04, opencode.tsx): core 가 available 이라 할 때만 머리에 켜기 단추. 켜면 대화 탭이 opencode 띠 + opencode 대화
-// (원래 기록은 띠의 「Claude Code 기록 보기」), 입력창은 같은 prompt 길로 글만, 머리 「중단」은 숨기고 멈추기는 띠에. 켜기 전엔 지금 화면 그대로.
+// opencode 로 이어 하기(2026-11-04)는 2026-12-10 사용자 요청으로 뺐다.
 import { ShellsCard } from "./running-shells.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
@@ -44,9 +43,6 @@ import { Transcript } from "./transcript.tsx";
 import { useSession } from "./use-session.ts";
 import { PendingReply } from "./turn.tsx";
 import { SessionPathContext } from "./path-links.tsx";
-import { OcBand, ocToggleHint, OcTranscript, toggleOpencode, useOpencode } from "./opencode.tsx";
-import { ocActive, ocLastTurn, ocToggleShown } from "./opencode-model.ts";
-import { OcTab } from "./oc-tab.tsx";
 import { SessionUsageTab } from "./session-usage-tab.tsx";
 
 
@@ -56,7 +52,6 @@ export function SessionView({
   docPath,
   listToggle,
   refreshKey,
-  ocKey = 0,
   layout,
   back,
   showHost,
@@ -76,8 +71,6 @@ export function SessionView({
   /** 넓은 화면 문서 탭: 왼쪽 세션 목록 접기·펴기(머리 단추). 없으면 단추도 없음 */
   listToggle?: { open: boolean; onToggle: () => void } | undefined;
   refreshKey: number;
-  /** cc.opencode_updated 가 이 세션에 오면 오른다(App) — opencode 상태 다시 읽기 */
-  ocKey?: number | undefined;
   layout: CcLayout;
   /** 좁은 화면: 머리에 ‹ 뒤로 */
   back: boolean;
@@ -149,18 +142,11 @@ export function SessionView({
   const sendable = !!session && blocked === null;
   const narrow = layout === "narrow";
   const sideOpen = sideAlwaysOpen(layout);
-  // opencode 모드(켰을 때만 대화 탭이 바뀐다 — 켜기 전엔 단추 말고 그대로, O8)
-  const oc = useOpencode(host, sessionId, ocKey, onError);
-  const ocState = ocActive(oc.state) ? oc.state : null;
-  const ocOn = ocState !== null;
-  const [showCc, setShowCc] = useState(false);
-  const [ocToggling, setOcToggling] = useState(false);
-  const [ocStopping, setOcStopping] = useState(false);
-  // 화면 진행 상태: 보낼 수 있는 세션(끝남·herdr 밖·relay 끊김이 아님)이고 대화가 보일 때만 읽는다(넓은 화면은 늘 — opencode 모드에선 Claude Code 화면을 읽지 않는다)
+  // 화면 진행 상태: 보낼 수 있는 세션(끝남·herdr 밖·relay 끊김이 아님)이고 대화가 보일 때만 읽는다(넓은 화면은 늘)
   const live = useLive(
     host,
     sessionId,
-    { enabled: sendable && tab === "chat" && !ocOn, offReason: blocked ?? (ocOn ? "opencode 모드입니다" : "대화 탭이 아닙니다"), working, stateAt: session?.stateAt },
+    { enabled: sendable && tab === "chat", offReason: blocked ?? "대화 탭이 아닙니다", working, stateAt: session?.stateAt },
     onError,
   );
   // 보낼 수 없는 세션이 작업 중이면(herdr 밖 등) 입력창 대신 줄 위에 대신 보이는 띠
@@ -186,26 +172,6 @@ export function SessionView({
     } catch (e) {
       if (e instanceof AuthError) onError(e);
       else toast("중단하지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
-    }
-  };
-
-  const toggleOc = async (on: boolean) => {
-    setOcToggling(true);
-    await toggleOpencode(host, sessionId, on, oc.apply, onError);
-    setOcToggling(false);
-    setShowCc(false);
-  };
-  const stopOc = async () => {
-    setOcStopping(true);
-    try {
-      await api.ccInterrupt(host, sessionId);
-      toast("멈췄습니다", { tone: "info", body: "opencode 에 멈추기를 보냈습니다.", timeout: 2500 });
-      setTimeout(() => void oc.reload(), 600);
-    } catch (e) {
-      if (e instanceof AuthError) onError(e);
-      else toast("멈추지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setOcStopping(false);
     }
   };
 
@@ -271,7 +237,6 @@ export function SessionView({
       listToggle={listToggle}
       onInterrupt={() => void interrupt()}
       onMore={() => setSheet("more")}
-      hideStop={ocOn}
       onSettings={(k) => (k === "model" ? setModelOpen(true) : k === "effort" ? setEffortOpen(true) : setModeOpen(true))}
       update={session && sessionRestartable(session, hosts) ? { installed: installedOf(session, hosts), outdated: !!outdated, onOpen: () => setUpdateOpen(true) } : undefined}
       mode={liveMode}
@@ -295,9 +260,9 @@ export function SessionView({
         <WordLink label="다른 보기" onClick={() => setSheet("more")} />
       </p>
     );
-  // 넓은 화면 옆 판의 낱말 줄(LensRail — 켜진 낱말 ink + 아래 인주 점). opencode 는 쓸 수 있거나 켜져 있을 때만 낱말이 선다.
+  // 넓은 화면 옆 판의 낱말 줄(LensRail — 켜진 낱말 ink + 아래 인주 점).
   // 늘 한 줄 — 판이 좁으면 간격을 줄이고 가로로 밀며 끝이 흐려진다(cc-screen.css .ccs-sidetabs)
-  const panelWords = PANEL_TABS.filter((t) => t.id !== "oc" || ocToggleShown(oc.state) || panelTab === "oc").map(({ id, label }) => ({ id, label }));
+  const panelWords = PANEL_TABS.map(({ id, label }) => ({ id, label }));
   const panelBar = (
     <div className="ccs-sidetabs">
       <LensRail<PanelTab> label="세션 옆 판" items={panelWords} value={panelTab} onChange={setTab} />
@@ -337,12 +302,10 @@ export function SessionView({
         return <ArtifactsTab s={session} refreshKey={refreshKey} now={now} onError={onError} />;
       case "usage":
         return <SessionUsageTab s={session} refreshKey={refreshKey} onError={onError} />;
-      case "oc":
-        return <OcTab state={oc.state} problem={oc.problem} busy={ocToggling} onToggle={(on) => void toggleOc(on)} onToChat={wide ? undefined : () => setTab("chat")} />;
     }
   };
-  // 대화가 아닌 보기의 맨 아래 줄: 제 입력이 없는 보기(정보·문서·아티팩트·사용량·opencode)에서 보낼 수 있으면
-  const otherLine = !!session && tab !== "chat" && tab !== "memo" && tab !== "term" && blocked === null && !ocState;
+  // 대화가 아닌 보기의 맨 아래 줄: 제 입력이 없는 보기(정보·문서·아티팩트·사용량)에서 보낼 수 있으면
+  const otherLine = !!session && tab !== "chat" && tab !== "memo" && tab !== "term" && blocked === null;
   // 폰 문서 보기: 머리·칩 줄·탭을 DocsTab 보기 칸 맨 위로. 오류 띠·승인 카드 줄(.ccs-top)은 칸 밖(위)에 남아 늘 보인다(A1·A2 와 같게)
   const docLead = narrow && tab === "docs" && !!docPath && docLeadOk;
 
@@ -360,49 +323,25 @@ export function SessionView({
           {!docLead && tabsBar}
           {tab === "chat" ? (
             <div className="ccs-pane" id="ccs-pane-chat" role="tabpanel" {...swipe}>
-              {ocState && (
-                <OcBand state={ocState} problem={oc.problem} showCc={showCc} stopping={ocStopping} onShowCc={setShowCc} onStop={() => void stopOc()} />
-              )}
               {/* 글·도구 줄 속 세션 폴더 안 파일 경로 → 이 세션 파일 탭(path-links.tsx) */}
               <SessionPathContext.Provider value={pathCtx}>
-                {ocState && !showCc ? (
-                  <OcTranscript state={ocState} now={now} stickSignal={stickSignal}>
-                  </OcTranscript>
-                ) : (
-                  <Transcript
-                    page={d.page}
-                    problem={d.problem}
-                    missing={false}
-                    loadingOlder={d.loadingOlder}
-                    stickSignal={stickSignal}
-                    onOlder={(keep) => void d.older(keep)}
-                    onRetry={d.retry}
-                    askCard={d.cards.some((c) => Array.isArray((c.payload as { questions?: unknown } | undefined)?.questions))}
-                  >
-                    {/* 질문·권한 창 위 답 글이 기록에 아직 없으면 화면에서 읽은 것으로(2026-10-30) */}
-                    {pending && <PendingReply text={pending} />}
-                  </Transcript>
-                )}
+                <Transcript
+                  page={d.page}
+                  problem={d.problem}
+                  missing={false}
+                  loadingOlder={d.loadingOlder}
+                  stickSignal={stickSignal}
+                  onOlder={(keep) => void d.older(keep)}
+                  onRetry={d.retry}
+                  askCard={d.cards.some((c) => Array.isArray((c.payload as { questions?: unknown } | undefined)?.questions))}
+                >
+                  {/* 질문·권한 창 위 답 글이 기록에 아직 없으면 화면에서 읽은 것으로(2026-10-30) */}
+                  {pending && <PendingReply text={pending} />}
+                </Transcript>
               </SessionPathContext.Provider>
               {/* 이 세션에서 기다리는 승인·질문 카드: 입력창 바로 위에 붙는다(기록을 굴려도 그 자리). 폰에서 위로 굴리면 한 줄로 접힌다(J2-4) */}
               <ApprovalRise cards={d.cards} onChange={d.updateCard} fold={riseFold} />
-              {session && ocState ? (
-                // opencode 모드: 같은 prompt 길(core 가 opencode 로 가름). Claude Code 쪽이 보낼 수 없는 세션이어도 core 가 판단한다
-                <PromptComposer
-                  s={session}
-                  oc={{
-                    busy: ocState.status === "busy" || ocState.status === "permission",
-                    failed: ocState.status === "error" ? (ocState.error ?? "opencode 가 일을 끝내지 못했습니다") : null,
-                    ...ocLastTurn(ocState.messages),
-                  }}
-                  onError={onError}
-                  onSent={() => {
-                    setStickSignal((n) => n + 1);
-                    setTimeout(() => void oc.reload(), 600);
-                  }}
-                />
-              ) : (
-                session &&
+              {session &&
                 (blocked === null ? (
                   <PromptComposer
                     s={session}
@@ -418,8 +357,7 @@ export function SessionView({
                     {offBand && <LiveBand band={offBand} canStop={false} stopping={false} onStop={() => {}} />}
                     <p className="ccs-composer__off">{blocked}</p>
                   </div>
-                ))
-              )}
+                ))}
             </div>
           ) : (
             <>
@@ -455,17 +393,16 @@ export function SessionView({
             canManage={sendable}
             narrow={narrow}
             onPick={(k) => setSheet(k)}
-            {...(ocOn ? {} : { onInterrupt: () => void interrupt() })}
+            onInterrupt={() => void interrupt()}
             onPopOut={() => onPopOutShell("new")}
-            {...(narrow ? { views: { now: tab, items: MAIN_TABS.filter((t) => t.id !== "oc" || ocToggleShown(oc.state) || tab === "oc").map(({ id, label }) => ({ id, label })), onPick: (t: SessionTab) => setTab(t) } } : {})}
-            oc={ocToggleShown(oc.state) ? { on: oc.state.on, hint: ocToggleHint(oc.state), busy: ocToggling, onToggle: (on) => void toggleOc(on) } : undefined}
+            {...(narrow ? { views: { now: tab, items: MAIN_TABS.map(({ id, label }) => ({ id, label })), onPick: (t: SessionTab) => setTab(t) } } : {})}
             onClose={() => setSheet(null)}
           />
           <RenameSheet open={sheet === "rename"} s={session} onClose={() => setSheet(null)} onError={onError} />
-          <ModeSheet open={modeOpen} s={session} mode={liveMode} ocOn={ocOn} onClose={() => setModeOpen(false)} onChanged={() => live.refresh()} onError={onError} />
-          <ModelSheet open={modelOpen} s={session} ocOn={ocOn} onClose={() => setModelOpen(false)} onChanged={onReload} onError={onError} />
-          <EffortSheet open={effortOpen} s={session} ocOn={ocOn} onClose={() => setEffortOpen(false)} onChanged={onReload} onError={onError} />
-          <UpdateSheet open={updateOpen} s={session} installed={installedOf(session, hosts)} ocOn={ocOn} onClose={() => setUpdateOpen(false)} onChanged={onReload} onError={onError} />
+          <ModeSheet open={modeOpen} s={session} mode={liveMode} onClose={() => setModeOpen(false)} onChanged={() => live.refresh()} onError={onError} />
+          <ModelSheet open={modelOpen} s={session} onClose={() => setModelOpen(false)} onChanged={onReload} onError={onError} />
+          <EffortSheet open={effortOpen} s={session} onClose={() => setEffortOpen(false)} onChanged={onReload} onError={onError} />
+          <UpdateSheet open={updateOpen} s={session} installed={installedOf(session, hosts)} onClose={() => setUpdateOpen(false)} onChanged={onReload} onError={onError} />
           <CloseSheet
             open={sheet === "close"}
             s={session}

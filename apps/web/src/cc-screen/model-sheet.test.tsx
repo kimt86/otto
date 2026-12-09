@@ -20,22 +20,21 @@ describe("머리의 지금 모델(12-03 리디자인 8 — 모델 묶음 안)", 
 });
 
 describe("못 바꾸는 까닭", () => {
-  it("쉬는 herdr 세션만 — 일하는 중·답 기다림·보기 전용·relay 끊김·opencode·끝남은 까닭 한 줄", () => {
-    expect(modelBlock(ses("a", "waiting_input"), false)).toBeNull();
-    expect(modelBlock(ses("a", "done"), false)).toBeNull();
-    expect(modelBlock(ses("a", "working"), false)).toContain("일하는 중");
-    expect(modelBlock(ses("a", "needs_attention"), false)).toContain("답을 기다리는 중");
-    expect(modelBlock(ses("a", "waiting_input", { viaHerdr: false }), false)).toContain("보기 전용");
-    expect(modelBlock(ses("a", "waiting_input", { hostConnected: false }), false)).toContain("relay");
-    expect(modelBlock(ses("a", "waiting_input"), true)).toContain("opencode");
-    expect(modelBlock(ses("a", "ended"), false)).toContain("끝난");
+  it("쉬는 herdr 세션만 — 일하는 중·답 기다림·보기 전용·relay 끊김·끝남은 까닭 한 줄", () => {
+    expect(modelBlock(ses("a", "waiting_input"))).toBeNull();
+    expect(modelBlock(ses("a", "done"))).toBeNull();
+    expect(modelBlock(ses("a", "working"))).toContain("일하는 중");
+    expect(modelBlock(ses("a", "needs_attention"))).toContain("답을 기다리는 중");
+    expect(modelBlock(ses("a", "waiting_input", { viaHerdr: false }))).toContain("보기 전용");
+    expect(modelBlock(ses("a", "waiting_input", { hostConnected: false }))).toContain("relay");
+    expect(modelBlock(ses("a", "ended"))).toContain("끝난");
   });
 });
 
 describe("판 고르기(11-12)", () => {
   it("판 줄(rows)을 알면 판마다 한 줄 — 지금 판(Fable 5.1)은 「지금」으로 막히고 Fable 5.2 는 고를 수 있다", () => {
     const rows = ["Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5", "Fable 5.1"];
-    const h = renderToStaticMarkup(<ModelChoices s={ses("a1", "waiting_input", { model: "Fable 5.1" })} ocOn={false} rows={rows} onPick={() => {}} />);
+    const h = renderToStaticMarkup(<ModelChoices s={ses("a1", "waiting_input", { model: "Fable 5.1" })} rows={rows} onPick={() => {}} />);
     expect(choiceLines(h)).toEqual([
       ["Opus 5.5", false, ""],
       ["Fable 5.2", false, ""],
@@ -48,7 +47,7 @@ describe("판 고르기(11-12)", () => {
 
 describe("모델 바꾸기 시트(J4-3 — 어두운 판의 낱말 줄)", () => {
   const sheet = (s = ses("a1", "waiting_input", { model: "Opus 5.5" }), extra: { labels?: Record<string, string>; busy?: string } = {}) =>
-    renderToStaticMarkup(<ModelChoices s={s} ocOn={false} {...extra} onPick={() => {}} />);
+    renderToStaticMarkup(<ModelChoices s={s} {...extra} onPick={() => {}} />);
   it("넷(Opus·Fable·Sonnet·Haiku), 지금 모델 줄은 인주 「지금」으로 막힘, 이 세션만·확인은 OTTO 가 「예」 안내 — 상자·아이콘 없음", () => {
     const h = sheet();
     expect(choiceLines(h)).toEqual([

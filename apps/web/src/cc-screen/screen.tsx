@@ -43,7 +43,6 @@ export function CcScreen({
   layout: forced,
   now,
   refreshKey,
-  ocKey,
   dockShell,
   onNewSession,
   onOpenShell,
@@ -77,8 +76,6 @@ export function CcScreen({
   layout?: CcLayout;
   now: number;
   refreshKey: number;
-  /** 보고 있는 세션에 cc.opencode_updated 가 오면 오른다(세션 화면 opencode 상태 다시 읽기) */
-  ocKey?: number;
   dockShell: { host: string; shellId: string } | null;
   onNewSession: () => void;
   /** 터미널 창. fromSession: 그 세션 폴더에서 새로 열 때 */
@@ -123,7 +120,6 @@ export function CcScreen({
       sessionId={selected.sessionId}
       docPath={selected.doc}
       refreshKey={refreshKey}
-      ocKey={ocKey}
       layout={layout}
       back={!wide}
       showHost={hosts.length > 1}

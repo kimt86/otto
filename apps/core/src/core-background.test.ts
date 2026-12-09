@@ -1,7 +1,7 @@
 // G1-7: 뒤 작업을 켠 채 「실제 MODULES 전체」를 한 프로세스에서 올리고 내리는 길(바꿔치기 날 launchd 가 처음 밟는 길)의 시험.
 // core.test.ts 의 「켜져 있으면 background 가 불린다」 시험은 가짜 모듈 둘로 본다. 여기는 실제 모듈 전부를 등록 순서대로
 // setup → routes → 리스너 → attach → background 까지 올리고, 리듬 스케줄러 tick 한 번 뒤 stop 한다.
-// 바깥은 전부 끈다: 포트는 28800~28809 칸만, 데이터는 임시 폴더, 비밀은 memory, Aside·opencode·whisper/qwen·소리 분류·yt-dlp·ffmpeg 는
+// 바깥은 전부 끈다: 포트는 28800~28809 칸만, 데이터는 임시 폴더, 비밀은 memory, Aside·whisper/qwen·소리 분류·yt-dlp·ffmpeg 는
 // env 로 끄거나 없는 경로로 돌리고, 하위 프로세스(child_process)·바깥 fetch 는 기록해 0건임을 본다.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import net from "node:net";
@@ -24,8 +24,8 @@ vi.mock("node:child_process", async (orig) => {
 import { startCore, type RunningCore } from "./core.ts";
 import { MODULES } from "./modules/index.ts";
 
-/** 이 시험이 쓰는 포트 칸(28800~28809). web·machine·relay + 가짜 opencode 주소(아무도 안 듣는 포트) */
-const PORTS = { web: 28800, machine: 28801, relay: 28802, opencode: 28803 };
+/** 이 시험이 쓰는 포트 칸(28800~28809). web·machine·relay */
+const PORTS = { web: 28800, machine: 28801, relay: 28802 };
 
 const listening = (port: number) =>
   new Promise<boolean>((resolve) => {
@@ -91,11 +91,8 @@ describe("뒤 작업을 켠 실제 모듈 전체", () => {
       OTTO_TEST_MODE: "1",
       OTTO_ACCESS: "off",
       OTTO_BACKGROUND: "on",
-      // Aside·opencode(진짜 4096 이 아니라 시험 포트 — 아무도 안 들음)·받아쓰기 서버·소리 분류·영상·미리보기
+      // Aside·받아쓰기 서버·소리 분류·영상·미리보기
       OTTO_ASIDE_BIN: "off",
-      OTTO_OPENCODE_URL: `http://127.0.0.1:${PORTS.opencode}`,
-      OTTO_OPENCODE_PASSWORD: "test-only",
-      OTTO_CLAUDE_PROJECTS: path.join(dir, "claude-projects"),
       OTTO_WHISPER_BIN: path.join(none, "whisper-server"),
       OTTO_QWEN_PYTHON: path.join(none, "python"),
       OTTO_G2_SOUND: "off",

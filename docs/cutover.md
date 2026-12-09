@@ -83,7 +83,7 @@ ls -l ~/Projects/momo/data/momo.db-wal 2>/dev/null                     # 0 바�
 ## 3. Keychain — momo.* → otto-* 짝 표(값은 사용자가 넣는다)
 
 이름만 적는다. 값은 화면·로그·셸 기록·프로세스 인자에 남기지 않는다. 계정 이름은 모두 `otto`.
-저장 꼴이 두 가지다: 「글」 = 값 그대로(run-core.sh·opencode-serve.sh·accounts.ts 가 `security … -w` 로 읽음), 「b64」 = core 비밀 저장소 꼴(값의 base64 — apps/core/src/secrets/keychain.ts). 모모도 같은 꼴(계정만 momo)이라 Keychain 에 든 글자를 **풀지 않고 그대로** 옮기면 된다:
+저장 꼴이 두 가지다: 「글」 = 값 그대로(run-core.sh·accounts.ts 가 `security … -w` 로 읽음), 「b64」 = core 비밀 저장소 꼴(값의 base64 — apps/core/src/secrets/keychain.ts). 모모도 같은 꼴(계정만 momo)이라 Keychain 에 든 글자를 **풀지 않고 그대로** 옮기면 된다:
 
 ```sh
 # 모모 항목 글자를 그대로 OTTO 이름으로(값은 화면·인자에 안 나옴 — printf 는 셸 안 명령, security -i 는 표준입력)
@@ -106,15 +106,15 @@ security add-generic-password -U -s otto-soniox-api-key -a otto -w
 | momo.nanalog-oauth-grant | otto-nanalog-oauth-grant | b64 | `node scripts/cutover/copy-nanalog-keys.mjs` |
 | momo.webpush-vapid | otto-webpush-vapid | b64 | 구독은 비우므로 새 열쇠여도 됨(비워 두면 core 가 만든다) |
 | momo.relay-token | otto-relay-token | 글 | 12절 `pnpm relay:install` 이 물어서 넣음 |
-| momo-openrouter | otto-openrouter | 글 | opencode-serve.sh·비서 |
+| momo-openrouter | otto-openrouter | 글 | 비서 |
 | momo-aside-openrouter | otto-aside-openrouter | b64 | 값 꼴이 다름(모모는 글, OTTO 는 비밀 저장소 꼴) — copy_kc 금지, 아래 node 한 줄로 |
-| momo-opencode-server | otto-opencode-server | 글 | 13절 opencode serve 가 그대로 도니 같은 값 |
 | (없음) | otto-vault-key | b64 | 새로 — `node scripts/vault-key.mjs`(복구 문구는 `--export-once` 로 종이에) |
 
 - otto-aside-openrouter(글 → b64, 값은 찍지 않음):
   ```sh
   cd ~/Projects/otto && node --input-type=module -e "import { execFileSync } from 'node:child_process'; import { KeychainSecrets } from './apps/core/src/secrets/keychain.ts'; const v = execFileSync('security', ['find-generic-password', '-s', 'momo-aside-openrouter', '-w'], { encoding: 'utf8' }).trim(); await new KeychainSecrets().set('otto-aside-openrouter', v);"
   ```
+- momo-opencode-server → otto-opencode-server 줄은 2026-12-10 opencode 기능을 지우며 뺐다(이미 만든 otto-opencode-server 는 쓰는 곳이 없다 — 지우는 것은 사용자).
 - 이 표는 `scripts/cutover/inherit/run.ts` KEYCHAIN_PAIRS 와 같다(이어받기도 끝에 이 표를 출력한다 — 시험 `scripts/cutover/cutover-doc.test.ts` 가 둘이 같은지 본다).
 - 확인: `security find-generic-password -s otto-claude-oauth-token >/dev/null && echo 있음`(값은 찍지 않는다).
 - 계정 목록(C3-1): 저장소의 `config/accounts.json` 은 자리표시자(acct-a·b·c@example.com)라 그대로 쓰면 claude-swap 이 아는 메일과 달라 계정 바꾸기·자동 전환(primary → fallback)이 돌지 않는다. 실제 목록은 커밋하지 않는 `config/accounts.local.json` 에 두고, core 는 그것이 있으면 먼저 읽는다(`OTTO_ACCOUNTS_FILE` 이 있으면 그것이 우선). 모모 설정(읽기만)에서 만든다 — id·email·auto 그대로, keychain 이름만 otto-*:
@@ -168,7 +168,7 @@ tail -f ~/Library/Logs/otto/core.log                 # 「web http://127.0.0.1:8
 ```
 
 - com.akadia.otto-relay 는 12절 `pnpm relay:install <호스트> --load` 가 plist 를 쓰고 등록한다(저장소에서 launchctl 을 부르는 곳은 relay install --load 한 곳뿐).
-- opencode LaunchAgent 는 새로 등록하지 않는다(13절). `scripts/launchd/com.akadia.otto-opencode.plist.template` 은 나중에 모모 것을 걷을 때 쓴다.
+- opencode LaunchAgent 는 등록하지 않는다(13절). OTTO 의 opencode 기능은 2026-12-10 지웠다(plist 틀도 지움).
 
 ## 7. Cloudflare — 터널 ingress·DNS·Access 앱
 
@@ -236,7 +236,7 @@ grep -c '127.0.0.1:8810' ~/.claude/settings.json   # 1 이상
 
 ## 13. 그대로 두는 것
 
-- **opencode LaunchAgent**(모모 app.momo.opencode — opencode serve 127.0.0.1:4096): 그대로. OTTO core 가 같은 주소로 붙는다(otto-opencode-server 에 같은 값).
+- **opencode LaunchAgent**(모모 app.momo.opencode — opencode serve 127.0.0.1:4096): 그대로. OTTO 는 2026-12-10 opencode 기능을 지워 더 붙지 않는다. 끄고 걷는 것은 사용자가 정한다.
 - **herdr LaunchAgent**(com.akadia.herdr·com.akadia.herdr-attach, 모모 scripts/launchd/herdr-attach-once.py): 그대로. OTTO 로 옮기지 않았다(docs/migration.md §2.1).
 - 모모 plist 파일·저장소·data/·momo.akadia.app DNS·ingress 줄·Access 앱·OAuth 리디렉트: 한 주 동안 그대로(되돌리기용).
 

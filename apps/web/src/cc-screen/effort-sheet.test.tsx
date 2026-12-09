@@ -19,7 +19,7 @@ describe("머리의 지금 effort(2026-11-12 리디자인 A ② — 모델 묶�
 });
 
 describe("effort 바꾸기 시트", () => {
-  const sheet = (s = ses("a1", "waiting_input", { model: "Fable 5.2", effort: "medium" }), ocOn = false) => renderToStaticMarkup(<EffortChoices s={s} ocOn={ocOn} onPick={() => {}} />);
+  const sheet = (s = ses("a1", "waiting_input", { model: "Fable 5.2", effort: "medium" })) => renderToStaticMarkup(<EffortChoices s={s} onPick={() => {}} />);
   it("다섯(low~max), 지금 단계 줄은 「지금」으로 막힘, 이 세션만 안내", () => {
     const h = sheet();
     expect(choiceLines(h)).toEqual([
@@ -32,10 +32,9 @@ describe("effort 바꾸기 시트", () => {
     expect(h).toContain("이 세션만 바뀌어요");
     expect(h).toContain("다음에 보내는 글부터");
   });
-  it("못 바꾸면 까닭 한 줄과 모든 줄 막힘(일하는 중·opencode)", () => {
+  it("못 바꾸면 까닭 한 줄과 모든 줄 막힘(일하는 중)", () => {
     const w = sheet(ses("a1", "working", { effort: "high" }));
     expect(w).toContain("일하는 중이라 지금은 바꿀 수 없습니다");
     expect(choiceLines(w).every(([, d]) => d)).toBe(true);
-    expect(sheet(undefined, true)).toContain("opencode 로 이어 하는 중이라 Claude Code effort 를 바꿀 수 없습니다");
   });
 });

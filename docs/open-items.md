@@ -27,7 +27,7 @@
 - 웹 푸시 구독 · 이어받을 때 비운다(사용자가 otto.akadia.app 에서 다시 켬) · 주소(origin)가 바뀌면 옛 구독을 못 쓴다.
 - G2 플러그인 · 같은 화면, 서버 주소만 otto-api 로 바꾼 새 판. 기기 토큰은 kv `g2.devices` 해시를 이어받아 다시 짝 맺지 않는다 · frame 들은 것 회의 2 「연결만 옮긴다」.
 - MCP 도구 · 모모 도구 그대로 + OTTO 할 일·기록 읽기 도구 둘(todo_list·records_read), 쓰기 도구는 넣지 않음 · 테오가 회의 중 할 일·기록을 볼 수 있게 하되 바깥에서 쓰는 길은 열지 않는다.
-- opencode serve·herdr LaunchAgent · 모모 것(app.momo.opencode, com.akadia.herdr*)을 그대로 같이 쓴다 · 모모 전용이 아니고, 바꾸면 운영 설정을 건드리게 된다. 이름 정리는 바꿔치기 뒤.
+- opencode serve·herdr LaunchAgent · 모모 것(app.momo.opencode, com.akadia.herdr*)을 그대로 같이 쓴다 · 모모 전용이 아니고, 바꾸면 운영 설정을 건드리게 된다. 이름 정리는 바꿔치기 뒤. (2026-12-10: OTTO 의 opencode 기능을 지워 opencode serve 는 더 쓰지 않는다 — decisions O-21.)
 - org_* 표(모모 팀장 체계 — 코드 없음) · 표만 남기고 코드는 옮기지 않는다 · 모모에서도 쓰는 코드가 없다(db.ts 에만 있음).
 - 나날로그 lib · 웹 앱 화면에는 옮기지 않고, 가져오기 스크립트(U47)가 읽는 부분만 scripts/cutover/nanalog-read/ 로 복사 · 기록 원본이 OTTO DB 라(O-15) 시트 형식 코드가 앱에 필요 없다.
 - 시험 수 셈 · 모모 시험 수는 grep 셈(it/test 줄)으로 쟀다 · vitest 를 모모 폴더에서 돌리지 않으려고(모모 저장소는 읽기만). vitest 실행 수와 조금 다르다.
@@ -974,7 +974,7 @@
 - otto-api Access · Access 앱을 두지 않는다(경로별 Bearer·일회용 state). 모모의 /relay 서비스 토큰 Access 앱도 OTTO 에는 필요 없음 · OTTO relay 는 127.0.0.1:8802 직접(모모 D-13 과 같음).
 - Keychain 꼴 · 짝 표에 「글」(값 그대로 — run-core.sh·opencode-serve.sh·accounts.ts 가 security -w 로 읽음)과 「b64」(core KeychainSecrets) 칸을 둠. 옮기기는 Keychain 글자를 풀지 않고 그대로 `printf … | security -i`(copy_kc) — 모모도 같은 꼴(계정만 momo). otto-aside-openrouter 만 꼴이 달라 node 한 줄(KeychainSecrets.set). 처음 계획 §5.4 의 otto-opencode 는 코드 이름 otto-opencode-server 로 바로잡음.
 - 안경 · 「기기 토큰 그대로」는 kv g2.devices 해시를 이어받는다는 뜻. 새 패키지(app.akadia.otto)가 저장소를 따로 쓰면 첫 연결에 4자리 번호가 한 번 뜰 수 있다고 runbook 에 적음(가설 — 실제 Even Hub 저장소 동작은 바꿔치기 날 확인).
-- opencode·herdr · 모모 LaunchAgent(app.momo.opencode·com.akadia.herdr·herdr-attach)를 그대로 두고 OTTO 는 같은 opencode 주소(127.0.0.1:4096)에 붙음. com.akadia.otto-opencode 템플릿은 나중에 모모를 걷을 때.
+- opencode·herdr · 모모 LaunchAgent(app.momo.opencode·com.akadia.herdr·herdr-attach)를 그대로 두고 OTTO 는 같은 opencode 주소(127.0.0.1:4096)에 붙음. com.akadia.otto-opencode 템플릿은 나중에 모모를 걷을 때. (2026-12-10 opencode 기능을 지워 끝난 항목 — decisions O-21.)
 - dry-run Google · 언제나 가짜(합성 나날로그·할 일) — 사용자 사본 모드에서도. 실제 Google 미리 보기는 각 가져오기 스크립트의 기본 --dry-run · 「바깥 네트워크 0」 조건과 맞추고, 사본 모드가 Keychain 을 읽지 않게.
 - dry-run 네 스크립트 · 임시 OTTO data 에 `--apply`(각 스크립트 자체 --dry-run 이 아니라) · 그 DB 로 서버를 띄워 가져온 줄이 API 에 보이는지까지 보려고. 임시 폴더는 끝나면 지움(--keep 이면 남김 — core.log·otto.db 확인용).
 - dry-run 사용자 사본 · `--momo-db` 는 ~/Projects/momo/data/ 안 파일이면 거절(사본만). `--momo-data` 를 안 주면 빈 폴더(사본 DB 옆 폴더를 통째로 세지 않게).
@@ -2103,7 +2103,7 @@ docs/design.md §5.4 「세션 화면」을 따라 `cc-screen.css` 를 처음부
 - 시험 모드(가짜 데이터) 세션 셋 × 390·1440, 문서 보기(`…/docs/CURRENT.md`) × 390·1440 에서 DOM 으로 센 값: ⌄·⌃ 0, ⓘ·접힌 정보 카드 0, 잘린 낱말 0, 자리표시 줄 1, 「Esc·Enter·Shift」 글 0. 승인 지면 아래 끝 = 입력 줄 위 끝(803px, 두 폭 모두).
 
 #### 남은 것
-- opencode 대화(opencode.tsx)는 공통 말풍선 부품(chat-parts)을 그대로 쓴다. 판 위에서 얼굴·말풍선 상자·화살표만 CSS 로 걷었다. 마크업을 세션 대화와 같은 꼴(ccs-me·ccs-cc·ccs-tl)로 옮기는 것은 다음 단위.
+- opencode 대화(opencode.tsx)는 공통 말풍선 부품(chat-parts)을 그대로 쓴다. 판 위에서 얼굴·말풍선 상자·화살표만 CSS 로 걷었다. 마크업을 세션 대화와 같은 꼴(ccs-me·ccs-cc·ccs-tl)로 옮기는 것은 다음 단위. (2026-12-10 opencode 기능을 지워 끝난 항목 — decisions O-21.)
 - 터미널 보기(terminal-tab.tsx)의 빈 상태는 아직 옛 `Empty`(아이콘 + 단추) 꼴이다.
 - 문서·메모·아티팩트·사용량 보기 안쪽은 J1-3·J1-4 몫.
 
@@ -2195,7 +2195,7 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - 남은 것: 세션 옆 판의 「떠 있는 창으로 띄우기」 단추는 `cc-screen/terminal-tab.tsx` 의 옛 ui Button 아이콘이다. 범위 밖이라 그대로 두었다. 낱말 「창으로」로 바꾸는 일은 cc-screen 단위에서 한다.
 - 남은 것: 폰 세션 화면에서는 세션 머리, 「터미널 · 대화로 · 다른 보기」 줄, 터미널 머리 줄이 겹쳐 세 층이 된다. cc-screen 쪽에서 터미널 보기일 때 보기 줄을 숨기면 한 층 줄어든다(가설, 아직 안 봄).
 
-### J2-3 opencode 보기 지면 — 정한 기본값
+### J2-3 opencode 보기 지면 — 정한 기본값 (2026-12-10 opencode 기능 삭제로 지난 항목 — decisions O-21)
 
 - opencode 보기(`.ccs-oc`)는 정보·문서 보기와 같은 지면이다: 좌우 `--gutter`(폰 24), 위 24, 폭 최대 `--measure`.
   390·1440 스크린샷에서 글 왼쪽 선이 「문서」 보기와 같은 x 였다(폰 24px, 넓은 화면 옆 판 안 24px).
@@ -2207,7 +2207,7 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - 대화 조판은 세션 대화(turn.tsx)와 같다: 내 말은 `RequestBubble` 그대로, 답은 `.ccs-cc` 맨 글(고딕 본문), 도구는 `.ccs-tl` 한 줄·묶음, 옮긴 것은 「옮긴 것」 도구 줄처럼 접힘.
   opencode 도구는 결과 원문이 없어 펼치지 않는다. 시각은 세션 대화와 같은 「오후 2:15」 꼴.
 - 상태 낱말 「권한 기다림」은 화면에서 「허락 기다림」으로 쓴다(승인 지면의 「허락」과 같은 말). opencode-model.ts 의 글은 범위 밖이라 그대로 두었다.
-- core·opencode 가 주는 까닭 글(「이 맥의 세션이 아닙니다」 등)은 웹에서 `haeyo()` 로 해요체로 바꿔 보인다. core 글을 고치면 이 변환은 없어도 된다.
+- core·opencode 가 주는 까닭 글(「이 맥의 세션이 아닙니다」 등)은 웹에서 `haeyo()` 로 해요체로 바꿔 보인다. core 글을 고치면 이 변환은 없어도 된다. (2026-12-10 opencode 기능을 지워 끝난 항목 — decisions O-21.)
 - 남은 것: cc-screen.css 의 `.ccs-octab`·`.ws-stage .ccs-avatar` 규칙은 이제 쓰지 않는다. 다른 단위와 겹치지 않게 이 단위에서는 지우지 않았다.
 
 ### J2-6 기록 렌즈 대표 자리의 세로 리듬
@@ -2426,3 +2426,9 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - 자리 바꿈 교차 페이드 중간(110ms)에 글 많은 두 지면이 겹쳐 잠깐 탁하다 — 나가는 장을 더 빨리 뺀다.
 - 기록 날 머리 sticky 아래로 앞 줄 꼬리가 흐리게 비친다. 영상 글 「● · 만드는 중」의 떠 있는 가운뎃점. 가짜 자료 고정 메모 시각이 늘 지금. 식비 물음 답에 엉뚱한 「할 일 넣음」 영수증.
 - 손가락 끌기 물리는 헤드리스로 확인하지 못했다 — 실기기에서 본다.
+
+## opencode 삭제(2026-12-10 사용자 — decisions O-21)
+- 위에 남은 opencode 항목(U09·U10·U40·U41·J2-3·J4-3 등)은 지난 기록이다. 코드·화면·API·설정·시험에서 opencode 를 모두 지웠다.
+- DB 표 `cc_opencode` · 지우지 않고 코드에서 안 씀 · 운영 데이터가 있고 표를 지우면 되돌리기 어렵다(마이그레이션 v21 도 그대로).
+- 남은 opencode 권한 카드(`cc.opencode_permission`) · 따로 지우지 않음 · core 시작 때 cc 카드 정리(recover)에서 더는 빼지 않으므로 기다리는 것이 있으면 「withdrawn」으로 닫힌다.
+- 웹 세션 화면에서 opencode 를 끌어내리며 입력창은 늘 Claude Code 길(첨부·슬래시 목록 있음), 「중단」·모델·모드·effort·업데이트 시트의 opencode 막음은 없앴다.

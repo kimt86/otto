@@ -23,7 +23,7 @@ describe("머리의 권한 모드(2026-11-12 리디자인 A ② — 한 줄 요�
 
 describe("권한 모드 시트", () => {
   it("넷(자동·수동·편집 자동 허용·계획), 지금 모드 줄은 「지금」으로 막힘, 「auto 인데도 묻는 때」 안내", () => {
-    const h = renderToStaticMarkup(<ModeChoices s={ses("a1", "working")} mode="default" ocOn={false} onPick={() => {}} />);
+    const h = renderToStaticMarkup(<ModeChoices s={ses("a1", "working")} mode="default" onPick={() => {}} />);
     expect(choiceLines(h)).toEqual([
       ["자동(auto)", false, ""],
       ["수동", true, "지금"],
@@ -34,15 +34,14 @@ describe("권한 모드 시트", () => {
     expect(h).toContain("이 세션만 바꿔요");
     expect(h).not.toContain("ui-callout");
     // 지금 모드를 못 읽었으면 그렇다고 한 줄
-    expect(renderToStaticMarkup(<ModeChoices s={ses("a1", "working")} mode={null} ocOn={false} onPick={() => {}} />)).toContain("화면을 아직 못 읽어 몰라요");
+    expect(renderToStaticMarkup(<ModeChoices s={ses("a1", "working")} mode={null} onPick={() => {}} />)).toContain("화면을 아직 못 읽어 몰라요");
   });
-  it("못 바꾸는 까닭: 일하는 중은 된다, 답 기다림·보기 전용·relay 끊김·opencode·끝남은 막음", () => {
-    expect(modeBlock(ses("a", "working"), false)).toBeNull();
-    expect(modeBlock(ses("a", "waiting_input"), false)).toBeNull();
-    expect(modeBlock(ses("a", "needs_attention"), false)).toContain("답을 기다리는 중");
-    expect(modeBlock(ses("a", "waiting_input", { viaHerdr: false }), false)).toContain("보기 전용");
-    expect(modeBlock(ses("a", "waiting_input", { hostConnected: false }), false)).toContain("relay");
-    expect(modeBlock(ses("a", "waiting_input"), true)).toContain("opencode");
-    expect(modeBlock(ses("a", "ended"), false)).toContain("끝난");
+  it("못 바꾸는 까닭: 일하는 중은 된다, 답 기다림·보기 전용·relay 끊김·끝남은 막음", () => {
+    expect(modeBlock(ses("a", "working"))).toBeNull();
+    expect(modeBlock(ses("a", "waiting_input"))).toBeNull();
+    expect(modeBlock(ses("a", "needs_attention"))).toContain("답을 기다리는 중");
+    expect(modeBlock(ses("a", "waiting_input", { viaHerdr: false }))).toContain("보기 전용");
+    expect(modeBlock(ses("a", "waiting_input", { hostConnected: false }))).toContain("relay");
+    expect(modeBlock(ses("a", "ended"))).toContain("끝난");
   });
 });

@@ -287,33 +287,6 @@ const now = () => new Date().toISOString();
 
 type Row = Record<string, unknown>;
 
-/** opencode 로 이어 하기(v21): Claude Code 세션마다 opencode 모드와 첫 명령 때 만든 opencode 세션 */
-export interface CcOpencode {
-  host: string;
-  sessionId: string;
-  ocSessionId: string | null;
-  model: string;
-  enabled: boolean;
-  handoffTurns: number | null;
-  handoffChars: number | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-function toCcOpencode(r: Row): CcOpencode {
-  return {
-    host: r.host as string,
-    sessionId: r.session_id as string,
-    ocSessionId: (r.oc_session_id as string | null) ?? null,
-    model: r.model as string,
-    enabled: Number(r.enabled) === 1,
-    handoffTurns: r.handoff_turns === null || r.handoff_turns === undefined ? null : Number(r.handoff_turns),
-    handoffChars: r.handoff_chars === null || r.handoff_chars === undefined ? null : Number(r.handoff_chars),
-    createdAt: r.created_at as string,
-    updatedAt: r.updated_at as string,
-  };
-}
-
 /** 세션 메모(v20): 세션 것(host + sessionId), 쓸 때의 폴더·워크스페이스. doneAt = 「했음」, sentAt = 마지막으로 세션에 보낸 때 */
 export interface CcNote {
   id: number;
@@ -1075,44 +1048,6 @@ export class Repo {
 
   deleteCcNote(id: number): boolean {
     return this.db.prepare("DELETE FROM cc_notes WHERE id = ?").run(id).changes === 1;
-  }
-
-  // ── opencode 로 이어 하기(v21) ──
-  getCcOpencode(host: string, sessionId: string): CcOpencode | undefined {
-    const r = this.db.prepare("SELECT * FROM cc_opencode WHERE host = ? AND session_id = ?").get(host, sessionId) as Row | undefined;
-    return r ? toCcOpencode(r) : undefined;
-  }
-
-  /** opencode 모드를 켜거나 끈다. 처음 켤 때 행을 만들고(model 은 그때 설정값), 그 뒤엔 enabled·updated_at 만 바꾼다 */
-  setCcOpencodeEnabled(host: string, sessionId: string, enabled: boolean, model: string, at = now()): CcOpencode {
-    const r = this.db
-      .prepare(
-        `INSERT INTO cc_opencode (host, session_id, oc_session_id, model, enabled, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?)
-         ON CONFLICT(host, session_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at RETURNING *`,
-      )
-      .get(host, sessionId, model, enabled ? 1 : 0, at, at) as Row;
-    return toCcOpencode(r);
-  }
-
-  /** 첫 명령 때 만든 opencode 세션과 옮긴 칸·글자 수를 적는다(model 은 만든 세션의 모델). 행이 없으면 undefined */
-  setCcOpencodeSession(host: string, sessionId: string, o: { ocSessionId: string; model: string; turns: number; chars: number }, at = now()): CcOpencode | undefined {
-    const r = this.db
-      .prepare("UPDATE cc_opencode SET oc_session_id = ?, model = ?, handoff_turns = ?, handoff_chars = ?, updated_at = ? WHERE host = ? AND session_id = ? RETURNING *")
-      .get(o.ocSessionId, o.model, o.turns, o.chars, at, host, sessionId) as Row | undefined;
-    return r ? toCcOpencode(r) : undefined;
-  }
-
-  /** opencode 모드를 켠 세션 중 opencode 세션이 있는 것(core 시작 때 권한 요청 살피기를 이어 감) */
-  listCcOpencodeEnabled(): CcOpencode[] {
-    return (this.db.prepare("SELECT * FROM cc_opencode WHERE enabled = 1 AND oc_session_id IS NOT NULL").all() as Row[]).map(toCcOpencode);
-  }
-
-  /** 이 행동·payload.permId 로 만든 가장 최근 승인 카드(상태 무관) — opencode 권한 요청마다 카드는 하나 */
-  latestApprovalByPermId(action: string, permId: string): Approval | undefined {
-    const r = this.db
-      .prepare("SELECT * FROM approvals WHERE action = ? AND json_extract(payload, '$.permId') = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
-      .get(action, permId) as Row | undefined;
-    return r ? toApproval(r) : undefined;
   }
 
   putCcSession(s: CcSession): void {

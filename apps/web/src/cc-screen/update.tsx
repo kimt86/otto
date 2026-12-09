@@ -39,12 +39,12 @@ export function UpdateChip({ s, installed, outdated, onOpen }: { s: CcSession; i
   );
 }
 
-export function UpdateSheet({ open, s, installed, ocOn, onClose, onChanged, onError }: { open: boolean; s: CcSession; installed: string | null; ocOn: boolean; onClose: () => void; onChanged: () => void; onError: (e: unknown) => void }) {
+export function UpdateSheet({ open, s, installed, onClose, onChanged, onError }: { open: boolean; s: CcSession; installed: string | null; onClose: () => void; onChanged: () => void; onError: (e: unknown) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   /** 옛 판이면 「업데이트」, 같은 판이면 「재시작」 — 하는 일은 같고 글만 다르다 */
   const outdated = isOlder(s.version, installed);
-  const block = modelBlock(s, ocOn)?.replace("모델을 바꿀", "다시 띄울").replace("바꿀 수 없습니다", "다시 띄울 수 없습니다") ?? null;
+  const block = modelBlock(s)?.replace("모델을 바꿀", "다시 띄울").replace("바꿀 수 없습니다", "다시 띄울 수 없습니다") ?? null;
   const go = async () => {
     if (busy || block) return;
     setBusy(true);

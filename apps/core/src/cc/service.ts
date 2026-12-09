@@ -84,8 +84,6 @@ export const ACTION_RENAME_SESSION = "claude_code.rename_session";
 export const ACTION_TRUST = "claude_code.trust";
 /** 세션 결정 질문 카드(cc/decisions.ts) — 세션이 「정해 주실 것」을 남기면 core 가 올린다. 답하면 그 세션에 글로 보낸다 */
 export const ACTION_DECIDE = "claude_code.decide";
-/** opencode 권한 카드(cc/opencode.ts 가 올림). relay 끊김·core 재시작에도 닫지 않는다 */
-export const ACTION_OC_PERMISSION = "cc.opencode_permission";
 /** 결정 카드가 기다리는 시간 — 그 전에 세션에 새 요청이 가거나 세션이 끝나면 거둔다 */
 const DECIDE_TTL_MS = 24 * 3600_000;
 
@@ -374,8 +372,7 @@ export class CcService implements RelaySink {
   /** core 시작: 이전 실행에서 남은 권한 요청 카드는 relay 쪽 요청이 이미 사라졌으니 닫는다 */
   recover(): void {
     // 결정 카드는 relay 쪽 기다림이 없어 재시작 뒤에도 답할 수 있다 — 남긴다
-    // opencode 권한 카드(cc/opencode.ts)는 relay 를 거치지 않고 opencode 서버 쪽 요청이 살아 있다 — 남긴다
-    for (const a of this.repo.listPendingCc()) if (a.action !== ACTION_DECIDE && a.action !== ACTION_OC_PERMISSION) this.approvals.close(a.id, "withdrawn", "core", "core 재시작 — 터미널에서 결정하세요");
+    for (const a of this.repo.listPendingCc()) if (a.action !== ACTION_DECIDE) this.approvals.close(a.id, "withdrawn", "core", "core 재시작 — 터미널에서 결정하세요");
   }
 
   // ── 조회 ─────────────────────────────
@@ -674,7 +671,7 @@ export class CcService implements RelaySink {
     if (!s.viaHerdr || !s.pane) return fail("herdr 밖에서 도는 세션이라 다시 띄울 수 없습니다(보기 전용)");
     if (s.state === "needs_attention") return fail("권한·질문에 답을 기다리는 중이라 지금은 할 수 없습니다. 먼저 답하세요.");
     if (s.state === "working") return fail("일하는 중이라 지금은 할 수 없습니다. 끝나거나 멈춘 뒤에 하세요.");
-    if (this.repo.listPendingCc(host).some((a) => a.action !== ACTION_OC_PERMISSION && (a.payload as Partial<PermissionPayload>).sessionId === sessionId)) return fail("답을 기다리는 카드가 있어 지금은 할 수 없습니다. 먼저 답하세요.");
+    if (this.repo.listPendingCc(host).some((a) => (a.payload as Partial<PermissionPayload>).sessionId === sessionId)) return fail("답을 기다리는 카드가 있어 지금은 할 수 없습니다. 먼저 답하세요.");
     if (this.restarting.has(key) || this.switching.has(key) || this.effortSwitching.has(key)) return fail("이미 이 세션을 바꾸는 중입니다");
     this.restarting.add(key);
     const wasVersion = this.versionOf(host, sessionId);
@@ -732,9 +729,6 @@ export class CcService implements RelaySink {
    * 감사 로그에는 사진 장수, PDF 이름·크기(바이트)만 남긴다(내용은 남기지 않음).
    */
   async sendPrompt(host: string, sessionId: string, text: string, actor: CcActor, images: PromptImage[] = [], files: PromptFile[] = []): Promise<Delivery> {
-    // opencode 모드 세션(11-04): OTTO가 보내는 것(@ 직접·cc_send_prompt 카드·결정 카드 답)도 Claude Code 대신 opencode 로 — 켠 동안 원래 세션엔 아무것도 안 감(O1)
-    const route = this.promptRoute;
-    if (route?.enabled(host, sessionId)) return route.send(host, sessionId, text, actor, { images: images.length, files: files.length });
     const s = this.repo.getCcSession(host, sessionId);
     const attached = {
       ...(images.length ? { images: images.length } : {}),
@@ -776,19 +770,12 @@ export class CcService implements RelaySink {
   }
 
   /** 닫으면 안 되는 까닭(없으면 null). 웹에서 확인 대화를 띄우기 전에도 쓴다. */
-  /** opencode 모드 갈림(main.ts 가 OpencodeService 로 채움) */
-  private promptRoute: { enabled(host: string, sessionId: string): boolean; send(host: string, sessionId: string, text: string, actor: CcActor, attached: { images: number; files: number }): Promise<Delivery> } | undefined;
-  setPromptRoute(r: NonNullable<CcService["promptRoute"]>): void {
-    this.promptRoute = r;
-  }
-
   closeCheck(host: string, sessionId: string): string | null {
     const s = this.repo.getCcSession(host, sessionId);
     if (!s) return "세션을 찾을 수 없습니다";
     if (s.state === "ended") return "이미 끝난 세션입니다";
     if (!s.viaHerdr || !s.pane) return "herdr 밖에서 도는 세션이라 닫을 수 없습니다(보기 전용)";
-    // opencode 권한 카드는 Claude Code 세션을 닫는 것과 상관없다(opencode 세션은 따로 돈다)
-    const pendingCards = this.repo.listPendingCc(host).filter((a) => a.action !== ACTION_OC_PERMISSION && (a.payload as Partial<PermissionPayload>).sessionId === sessionId).length;
+    const pendingCards = this.repo.listPendingCc(host).filter((a) => (a.payload as Partial<PermissionPayload>).sessionId === sessionId).length;
     return closeBlock(s, { pendingCards });
   }
 
@@ -1361,8 +1348,7 @@ export class CcService implements RelaySink {
 
   hostDown(host: string): void {
     // 신뢰 카드는 남긴다: relay 가 잠깐 끊겼다 붙어도 그 대기는 relay 에 살아 있고, 아니면 답할 때 실패·만료로 정리된다
-    // opencode 권한 카드는 relay 와 상관없다(core 가 opencode 서버에 직접 답함) — 남긴다
-    for (const a of this.repo.listPendingCc(host)) if (a.action !== ACTION_TRUST && a.action !== ACTION_DECIDE && a.action !== ACTION_OC_PERMISSION) this.approvals.close(a.id, "withdrawn", "core", "relay 연결이 끊김 — 터미널에서 결정하세요");
+    for (const a of this.repo.listPendingCc(host)) if (a.action !== ACTION_TRUST && a.action !== ACTION_DECIDE) this.approvals.close(a.id, "withdrawn", "core", "relay 연결이 끊김 — 터미널에서 결정하세요");
     this.bus.publish("cc.host_updated", { host, connected: false });
   }
 

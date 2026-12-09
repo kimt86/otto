@@ -8,7 +8,7 @@ const SRC = path.resolve(import.meta.dirname, "..");
 
 /**
  * U40 이 옮긴 파일(웹 src 기준). 시험 파일도 포함 — 시험도 U41 부품 없이 돈다.
- * docs.test·opencode.test 는 U41 이 미뤄 둔 조각(CcScreen·SessionView·PromptComposer 마크업)을 되살려 이 목록에서 뺐다.
+ * docs.test 는 U41 이 미뤄 둔 조각(CcScreen·SessionView·PromptComposer 마크업)을 되살려 이 목록에서 뺐다.
  */
 export const U40_FILES = [
   "cc-screen/activity.ts",
@@ -22,8 +22,6 @@ export const U40_FILES = [
   "cc-screen/list-model.ts",
   "cc-screen/memo-model.ts",
   "cc-screen/memo-tab.tsx",
-  "cc-screen/opencode-model.ts",
-  "cc-screen/opencode.tsx",
   "cc-screen/panel-tabs.ts",
   "cc-screen/project-icon.tsx",
   "cc-screen/running-shells.tsx",

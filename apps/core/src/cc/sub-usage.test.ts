@@ -44,7 +44,7 @@ describe("구독 사용량(SubUsageStore)", () => {
       // 쌓기 전(창 시작 11-13 ~ 첫 표본 11-17T00:00Z): demo-app 300 · acmeco 100 → 20% 를 15 · 5
       rec("a", "2026-11-14T01:00:00.000Z", { output: 300 }),
       rec("b", "2026-11-15T01:00:00.000Z", { output: 100, project: "acmeco", sessionId: "s2" }),
-      // 두 번째 구간(11-17T00:00 ~ 06:00Z): 4% → demo-app s1 1 · demo-app s3 3, opencode 모델은 몫 없음
+      // 두 번째 구간(11-17T00:00 ~ 06:00Z): 4% → demo-app s1 1 · demo-app s3 3, Claude 가 아닌 모델은 몫 없음
       rec("c", "2026-11-17T01:00:00.000Z", { output: 100 }),
       rec("d", "2026-11-17T02:00:00.000Z", { output: 300, sessionId: "s3" }),
       rec("e", "2026-11-17T03:00:00.000Z", { output: 9999, model: "deepseek/deepseek-v4-pro", project: "oc", sessionId: "s4" }),

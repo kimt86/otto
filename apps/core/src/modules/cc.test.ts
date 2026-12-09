@@ -1,6 +1,6 @@
 // 코드 세션 모듈(U09) 시험: 실제 core(포트 0·임시 데이터·메모리 비밀)의 relay 리스너에 가짜 relay 를 붙여
 // hello 토큰 확인·(host, seq) 한 번만 처리·OTTO 가 띄우거나 보내면 승인 카드·사용자가 직접 보내면 카드 없이 감사 로그·
-// cc 도구 등록·OTTO_BACKGROUND=off 면 opencode serve 를 부르지 않음을 본다.
+// cc 도구 등록을 본다.
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,7 +12,6 @@ import { hashToken } from "../cc/hub.ts";
 import { ACTION_SEND_PROMPT, ACTION_START_SESSION } from "../cc/service.ts";
 import { CC_GROUP } from "../cc/tools.ts";
 import { startCore, type RunningCore } from "../core.ts";
-import { createCcModule, type CcModuleOptions } from "./cc.ts";
 import { MODULES } from "./index.ts";
 
 const TOKEN = "t".repeat(43);
@@ -39,10 +38,8 @@ function testEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   };
 }
 
-/** 이 시험의 cc 모듈(옵션)로 MODULES 의 cc 를 바꾼 core */
-async function start(o: { env?: Record<string, string>; cc?: CcModuleOptions } = {}): Promise<RunningCore> {
-  const modules = MODULES.map((m) => (m.name === "cc" ? createCcModule(o.cc ?? {}) : m));
-  const c = await startCore({ env: testEnv(o.env), modules, log: () => {} });
+async function start(o: { env?: Record<string, string> } = {}): Promise<RunningCore> {
+  const c = await startCore({ env: testEnv(o.env), modules: MODULES, log: () => {} });
   running.push(c);
   return c;
 }
@@ -210,34 +207,5 @@ describe("cc 도구 등록(U04 레지스트리)", () => {
     const imports = src.split("\n").filter((l) => /^\s*import\b/.test(l));
     expect(imports.some((l) => /projects/.test(l))).toBe(false);
     expect(src).not.toMatch(/ProjectsService|formatProjects/);
-  });
-});
-
-describe("opencode serve 와 뒤 작업 스위치", () => {
-  async function withEnabled(background: "on" | "off") {
-    const calls: string[] = [];
-    const fetchSpy = async (url: string) => {
-      calls.push(url);
-      return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
-    };
-    const dataDir = mkdtempSync(path.join(tmpdir(), "otto-cc-oc-"));
-    // 켠 세션(opencode 세션 있음)을 먼저 DB 에 넣어 둔다 — start() 가 살피기를 시작할 거리
-    const { Repo } = await import("../db/repo.ts");
-    const { openDb } = await import("../db/db.ts");
-    const pre = new Repo(openDb(path.join(dataDir, "otto.db")));
-    pre.setCcOpencodeEnabled("mbp", "s1", true, "openrouter/x");
-    pre.setCcOpencodeSession("mbp", "s1", { ocSessionId: "ses_1", model: "openrouter/x", turns: 0, chars: 0 });
-    pre.db.close();
-    await start({ env: { OTTO_DATA_DIR: dataDir, OTTO_BACKGROUND: background, OTTO_OPENCODE_URL: "http://127.0.0.1:9", OTTO_OPENCODE_PASSWORD: "pw" }, cc: { opencodeFetch: fetchSpy, opencodePollMs: 10 } });
-    await sleep(150);
-    return calls;
-  }
-
-  it("OTTO_BACKGROUND=off 면 opencode serve 를 한 번도 부르지 않는다", async () => {
-    expect(await withEnabled("off")).toEqual([]);
-  });
-
-  it("켜져 있으면 켠 세션을 살피러 opencode serve 를 부른다(대조)", async () => {
-    expect((await withEnabled("on")).length).toBeGreaterThan(0);
   });
 });

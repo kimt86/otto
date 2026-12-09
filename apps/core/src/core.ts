@@ -3,7 +3,7 @@
 // 한 줄만 더한다(단위 사이 충돌을 줄임 — docs/migration.md §7 머리).
 //
 // 안전 스위치(docs/open-items.md 「뒤 작업 끔 스위치」):
-//  - OTTO_BACKGROUND=off: 어떤 모듈의 background 도 부르지 않는다(계정 자동 전환·영상 감시·스케줄러·whisper/qwen·소리 분류·opencode·Aside 등).
+//  - OTTO_BACKGROUND=off: 어떤 모듈의 background 도 부르지 않는다(계정 자동 전환·영상 감시·스케줄러·whisper/qwen·소리 분류·Aside 등).
 //  - OTTO_SECRETS=memory: Keychain 구현을 만들지도 부르지도 않는다(메모리 비밀 저장소).
 //  - 바인드 주소는 127.0.0.1 만. Access 끔(OTTO_ACCESS=off)은 바인드 127.0.0.1 + 시험 모드(OTTO_TEST_MODE=1)일 때만.
 import { mkdirSync } from "node:fs";
