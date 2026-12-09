@@ -293,7 +293,7 @@ export function SessionView({
       </p>
     );
   // 넓은 화면 옆 판의 낱말 줄(LensRail — 켜진 낱말 ink + 아래 인주 점). opencode 는 쓸 수 있거나 켜져 있을 때만 낱말이 선다.
-  // 판이 좁으면 줄을 바꿔 낱말이 잘리지 않는다(cc-screen.css .ccs-sidetabs)
+  // 늘 한 줄 — 판이 좁으면 간격을 줄이고 가로로 밀며 끝이 흐려진다(cc-screen.css .ccs-sidetabs)
   const panelWords = PANEL_TABS.filter((t) => t.id !== "oc" || ocToggleShown(oc.state) || panelTab === "oc").map(({ id, label }) => ({ id, label }));
   const panelBar = (
     <div className="ccs-sidetabs">

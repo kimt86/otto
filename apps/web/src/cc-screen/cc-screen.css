@@ -1396,19 +1396,33 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   min-height: 0;
   background: var(--paper);
 }
-/* 낱말 줄: 판이 좁으면 줄을 바꿔 낱말이 잘리지 않는다 */
+/* 낱말 줄: 늘 한 줄, 낱말 사이 16. 판이 좁아 다 못 들면 가로로 밀고 오른쪽 끝이 흐려진다(머리가 두 층이 되지 않게) */
 .ccs-sidetabs {
   flex: none;
-  padding: var(--s-3) var(--s-5) 0;
+  container-type: inline-size;
+  padding: var(--s-3) 0 0;
   border-bottom: 1px solid var(--rule);
 }
 .ccs-sidetabs .d-rail {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0 var(--s-4);
   margin: 0;
-  padding: 0;
-  overflow: visible;
+  padding: 0 var(--s-5);
+  scroll-padding-inline: var(--s-5);
   border-bottom: 0;
+}
+/* 낱말 여섯(정보…사용량)이 다 들지 않는 폭(약 336px 아래), opencode 가 서면 약 420px 아래 */
+@container (max-width: 340px) {
+  .ccs-sidetabs .d-rail {
+    padding-right: var(--s-7);
+    mask-image: linear-gradient(to right, black calc(100% - var(--s-6)), transparent);
+  }
+}
+@container (max-width: 420px) {
+  .ccs-sidetabs .d-rail:has([data-id="oc"]) {
+    padding-right: var(--s-7);
+    mask-image: linear-gradient(to right, black calc(100% - var(--s-6)), transparent);
+  }
 }
 .ccs-side__body {
   flex: 1;
@@ -1634,16 +1648,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-info__warn {
   color: var(--seal);
 }
-.ccs-info .sname__ws {
-  padding: 0;
-  font-size: inherit;
-  color: var(--ink-3);
-  background: none;
-}
-.ccs-info .sname__ws + .sname__title::before {
-  content: " / ";
-  color: var(--ink-3);
-}
 
 /* 옆 판의 사용량·opencode 낱말 */
 .ccs-usagetab,
@@ -1677,12 +1681,25 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   border-top: 1px solid var(--rule);
   background: var(--stage);
 }
+/* 아직 안 열었으면: 정보 렌즈와 같은 안 여백(24)에서 위부터 시작하는 작은 장 하나 */
 .ccs-term--empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
+  padding: var(--s-5) var(--s-5) var(--s-7);
+  overflow-y: auto;
   border-top: 0;
   background: none;
+}
+.ccs-term--empty > .d-chapter {
+  padding-top: 0;
+  border-top: 0;
+}
+.ccs-term__note {
+  max-width: 34em;
+  margin: 0;
+  color: var(--ink-2);
+}
+.ccs-term__act {
+  margin-top: var(--s-5);
 }
 .ccs-term .topbar.topbar--session {
   min-height: var(--hit);
@@ -1781,15 +1798,13 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   margin: 0 0 var(--s-1);
   color: var(--ink-3);
 }
+/* 보기 낱말: 구분점 없이 간격 16 만으로 나눈다. 고른 낱말은 밑줄 하나 */
 .ccs-views {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--s-2);
+  gap: 0 var(--s-4);
   margin: 0;
-}
-.ccs-views__sep {
-  color: var(--ink-3);
 }
 .ccs-views .d-word {
   min-height: 36px;

@@ -2,7 +2,8 @@
 // 처음엔 「터미널 열기」를 눌러야 연다(셸을 맥에 띄우는 일이라). 연 셸은 세션마다 기억해 탭을 오가도 이어 붙는다(셸은 맥에 남음).
 // 「창으로 띄우기」는 같은 셸을 떠 있는 터미널 창(shell-dock.tsx)으로 연다 — 떠 있는 창도 그대로 쓸 수 있다.
 import { lazy, Suspense, useState } from "react";
-import { Button, Empty } from "../ui/index.ts";
+import { Button } from "../ui/index.ts";
+import { Button as DButton, Chapter } from "../design/index.ts";
 
 const ShellView = lazy(() => import("../shell-view.tsx").then((m) => ({ default: m.ShellView })));
 
@@ -32,25 +33,20 @@ export function TerminalTab({
   if (blocked)
     return (
       <div className="ccs-term ccs-term--empty">
-        <Empty icon="terminal" title="터미널을 열 수 없습니다">
-          {blocked}
-        </Empty>
+        <Chapter small title="터미널">
+          <p className="t-body ccs-term__note">터미널을 열 수 없어요. {blocked}</p>
+        </Chapter>
       </div>
     );
   if (shellId === null)
     return (
       <div className="ccs-term ccs-term--empty">
-        <Empty
-          icon="terminal"
-          title="터미널"
-          actions={
-            <Button variant="primary" icon="terminal" onClick={() => setShellId("new")}>
-              터미널 열기
-            </Button>
-          }
-        >
-          세션 폴더에서 새 셸을 엽니다(Claude 화면이 아닙니다). 셸은 맥에 남아 탭을 오가도 이어집니다.
-        </Empty>
+        <Chapter small title="터미널">
+          <p className="t-body ccs-term__note">세션 폴더에서 새 셸을 열어요. Claude 화면과는 따로예요. 연 셸은 맥에 남아서 탭을 오가도 이어져요.</p>
+          <div className="ccs-term__act">
+            <DButton onClick={() => setShellId("new")}>터미널 열기</DButton>
+          </div>
+        </Chapter>
       </div>
     );
   return (

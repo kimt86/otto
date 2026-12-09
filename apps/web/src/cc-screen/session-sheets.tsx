@@ -2,7 +2,7 @@
 // 첫 화면 줄에서 열면(S3 고침 2) 맨 위에 「열기」. 「중단」은 둘 다(세션 화면 머리의 「중단」은 일하는 중에만 보인다), 세션 화면에선 「opencode 로 이어 하기」도 여기(2026-11-12).
 // 이름 바꾸기는 세션에 /rename(Claude Code·herdr 에도 보이는 진짜 이름 — OTTO 방식), 종료는 쉬는 세션에 /exit(대화 기록은 남음).
 // 종료 전에 core 에 막힐 까닭(권한 카드 기다림·작업 중)을 물어 보이고 버튼을 막는다. 사용자가 직접 누르는 것이라 승인 없이, 감사 로그에 남는다.
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, AuthError, type CcSession } from "../api.ts";
 import { sessionNameError } from "../cc.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
@@ -98,15 +98,8 @@ export function MoreMenu({
         <section className="ccs-mgroup" aria-label="보기">
           <p className="t-label ccs-mgroup__label">보기</p>
           <p className="ccs-views">
-            {views.items.map((v, i) => (
-              <Fragment key={v.id}>
-                {i > 0 && (
-                  <span className="ccs-views__sep" aria-hidden="true">
-                    ·
-                  </span>
-                )}
-                <WordLink label={v.label} current={v.id === views.now} dot={v.id === views.now} onClick={run(() => views.onPick(v.id))} />
-              </Fragment>
+            {views.items.map((v) => (
+              <WordLink key={v.id} label={v.label} current={v.id === views.now} onClick={run(() => views.onPick(v.id))} />
             ))}
           </p>
         </section>

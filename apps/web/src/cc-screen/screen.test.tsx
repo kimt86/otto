@@ -229,6 +229,10 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     // 폰: 맨 위 「보기」 목차(대화·정보·터미널…)
     const phone = renderToStaticMarkup(<MoreMenu s={sessions[0]!} canManage onPick={() => {}} onClose={() => {}} views={{ now: "chat", items: [{ id: "chat", label: "대화" }, { id: "info", label: "정보" }], onPick: () => {} }} />);
     expect(phone).toMatch(/class="ccs-views"[^]*대화[^]*정보/);
+    // 보기 낱말은 구분점 없이 간격만, 고른 낱말은 밑줄(aria-pressed) 하나 — 인주 점 없음
+    expect(phone).not.toContain("ccs-views__sep");
+    expect(phone).not.toContain("d-word--dot");
+    expect(phone).toContain('aria-pressed="true"');
   });
   it("불러오는 동안 기록 자리는 글자·회색 상자 없이 빈 자리(aria-busy)", () => {
     const h = screen({ selected: sel });

@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { docTitle, firstParagraph, headingIs, mdSections, SECTION_NAMES } from "@otto/shared/cc-docs";
 import { api, NotFoundError, type CcLiveSubagent, type CcSession, type CcStatusDoc, type CcStatusSummary, type CcSubagent, type CcTimelineItem } from "../api.ts";
-import { ago, SessionLabel, shortPath, VIEW_ONLY_WHY } from "../sessions.tsx";
+import { ago, shortPath, VIEW_ONLY_WHY } from "../sessions.tsx";
+import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { Chapter, WordLink } from "../design/index.ts";
 import { durationText } from "./activity.ts";
 import { displayState, taskLineOf } from "./list-model.ts";
@@ -427,6 +428,14 @@ export function CurrentCardView({
   );
 }
 
+/** 세션 장 이름 줄: 「워크스페이스 / 세션 이름」 글 한 줄(구분 빗금 하나). 둘이 같거나 하나뿐이면 하나만 */
+export function infoName(s: CcSession): string {
+  const ws = workspaceName(s);
+  const own = sessionOwnName(s);
+  if (!ws) return own || s.sessionId.slice(0, 8) || "세션";
+  return own && own.toLowerCase() !== ws.toLowerCase() ? `${ws} / ${own}` : ws;
+}
+
 /** 세션 — 이름·호스트·폴더·브랜치·pane·컨텍스트·시각·ID. 접지 않는다(늘 펼친 줄) */
 export function InfoCard({ s, now }: { s: CcSession; now: number }) {
   const full = (iso: string) => new Date(iso).toLocaleString("ko-KR");
@@ -436,9 +445,7 @@ export function InfoCard({ s, now }: { s: CcSession; now: number }) {
         <dt>상태</dt>
         <dd>{STATE_WORD[displayState(s, now)]}</dd>
         <dt>이름</dt>
-        <dd>
-          <SessionLabel s={s} />
-        </dd>
+        <dd>{infoName(s)}</dd>
         {s.name && s.title && s.title !== s.name && (
           <>
             <dt>터미널 제목</dt>
