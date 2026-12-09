@@ -22,7 +22,7 @@ import { DispatchHost } from "./projects/dispatch-countdown.tsx";
 import { CreateProjectSheet, useProjectBoard } from "./projects/workshop-list.tsx";
 import { allProjects, projectHash } from "./projects/room-model.ts";
 import { workshopBare, workshopPane, WorkshopScreen, type WorkshopActions, type WorkshopData } from "./workshop.tsx";
-import { HeardScreen, heardEvent } from "./heard-screen.tsx";
+import { HeardScreen, heardEvent } from "./heard/heard.tsx";
 import { coreHandlers, relayCore } from "./heard/core-events.ts";
 import { dataHandlers, joinHandlers, relayData } from "./live-data.ts";
 import { TodayScreen } from "./today/today.tsx";

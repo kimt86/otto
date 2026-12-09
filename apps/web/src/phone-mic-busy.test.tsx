@@ -1,7 +1,7 @@
 // 폰 마이크 — 소리를 보내는 기기는 한 번에 하나(12-07): hello kind "phone", busy → 확인 시트(대체/취소), replaced·4004 → 꺼짐 + 안내, 마이크·Wake Lock 정리
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PhoneMicView } from "./phone-mic-button.tsx";
+import { PhoneMicNote } from "./heard/heard.tsx";
 import { busyTitle, phoneMic, REPLACED_CODE, replacedText } from "./phone-mic.ts";
 
 vi.mock("./api.ts", () => ({ api: { g2WebMic: async () => ({ deviceId: "web-phone-mic", token: "tok", path: "/api/g2/web-mic/stream" }) } }));
@@ -140,19 +140,20 @@ describe("폰 마이크 — 한 번에 하나", () => {
   });
 });
 
-describe("단추 줄 — busy·넘어감", () => {
-  const view = (s: Parameters<typeof PhoneMicView>[0]["s"]) => renderToStaticMarkup(<PhoneMicView s={s} now={0} onStart={() => {}} onStop={() => {}} onTakeover={() => {}} />);
-  it("busy: 「안경이 이미 듣는 중입니다. 대체할까요?」 시트에 취소·대체", () => {
+describe("폰 마이크 알림 — busy·넘어감(heard/heard.tsx PhoneMicNote)", () => {
+  const view = (st: Parameters<typeof PhoneMicNote>[0]["s"]) => renderToStaticMarkup(<PhoneMicNote s={st} onTakeover={() => {}} onCancel={() => {}} onRetry={() => {}} />);
+  it("busy: 「안경이 이미 듣는 중입니다. 대체할까요?」 + 대체 · 취소", () => {
     const html = view({ kind: "busy", active: { kind: "glasses", deviceId: "g", since: "" } });
-    expect(html).toContain("안경이 이미 듣는 중입니다. 대체할까요?");
-    expect(html).toContain("취소");
-    expect(html).toContain("대체</span>");
+    expect(html).toContain("안경이 이미 듣는 중입니다.");
+    expect(html).toContain("대체할까요?");
+    expect(html).toContain(">취소<");
+    expect(html).toContain(">대체<");
     expect(busyTitle({ kind: "external", deviceId: "t", since: "" })).toBe("다른 도구가 이미 듣는 중입니다");
   });
-  it("꺼짐 + 까닭: 안내 한 줄과 다시 켜는 단추", () => {
+  it("꺼짐 + 까닭: 안내 한 줄(role status)", () => {
     const html = view({ kind: "off", note: replacedText("glasses") });
     expect(html).toContain("안경(으)로 넘어가 폰 마이크를 멈췄습니다.");
-    expect(html).toContain("폰 마이크로 듣기</button>");
+    expect(html).toContain('role="status"');
     expect(replacedText(null)).toBe("다른 기기로 넘어가 폰 마이크를 멈췄습니다.");
   });
 });

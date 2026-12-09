@@ -41,10 +41,10 @@ describe("vite build (임시 outDir)", () => {
     expect(html).not.toContain("모모");
   });
 
-  it("들은 것 화면 css(talks·talks-day·g2-live·heard-home)가 묶음에 들어간다(U43 — 복사만 하고 import 를 빠뜨리지 않게)", () => {
+  it("들은 것 화면 css(heard/heard.css)가 묶음에 들어간다(import 를 빠뜨리지 않게)", () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".css") ? [join(d, e.name)] : []));
     const css = walk(out).map((f) => readFileSync(f, "utf8")).join("\n");
-    for (const sel of [".tkl-glass", ".tkl-more__btn", ".tkd-day", ".tkd-sheet", ".glv-head", ".hsec"]) expect(css, sel).toContain(sel);
+    for (const sel of [".heard-listen__button", ".heard-stage__captions", ".heard-leaf", ".heard-talk__title", ".heard-set__row"]) expect(css, sel).toContain(sel);
   });
 
   describe("디자인 토큰·글꼴이 묶음에 들어간다(docs/design.md §2)", () => {

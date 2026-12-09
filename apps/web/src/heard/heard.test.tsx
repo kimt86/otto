@@ -1,0 +1,340 @@
+// 들은 것 새 화면(docs/design.md §5.5 — 단위 D2-7): 쉬는 중 지면 · 듣는 중 판 · 곁 지면 · 대화 지면 · 방금 대화 · 듣기 설정 · 주소.
+// 시험 자료는 모두 지어낸 것. 판은 live-demo.ts 의 가짜 자막을 heardReduce 로 접어 그린다.
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { G2Status, GlanceTalk, InsightDetail } from "../api.ts";
+import { TabScreen } from "../App.tsx";
+import type { Candidate } from "../candidates/candidates-api.ts";
+import { heardScreen, parseHash } from "../nav.ts";
+import { HeardRestBody, JUST_MS, PastTalksBody, recentTalk, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
+import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
+import { DeviceBody, HintsBody, SETTINGS_PARTS } from "./listen-settings.tsx";
+import { DEMO_GROUP, DEMO_LINES, demoMode, demoStart, demoStep } from "./live-demo.ts";
+import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
+import { JustNowBody, TalkPageBody, candidateMeta, recordRows } from "./talk-page.tsx";
+
+const NOW = Date.parse("2026-12-09T03:00:00Z"); // 12:00 KST
+
+const talk = (id: number, startKst: string, mins: number, o: Partial<GlanceTalk> = {}): GlanceTalk => {
+  const s = Date.parse(`2026-12-09T${startKst}:00+09:00`);
+  return {
+    id,
+    startedAt: new Date(s).toISOString(),
+    endedAt: new Date(s + mins * 60_000).toISOString(),
+    conversations: 1,
+    segments: 8,
+    chars: 400,
+    state: "done",
+    summary: "지어낸 요약 한 문장.",
+    summaryState: "ready",
+    ...o,
+  };
+};
+const TALKS = [
+  talk(31, "10:40", 25, { title: "가람이와 점심 약속", summary: "다음 주 수요일 점심을 같이 하기로 함." }),
+  talk(22, "09:10", 40, { title: "주간 회의 — 화면 시안", kind: "meeting", summary: "시안 둘 중 줄 중심으로 가기로 함." }),
+  talk(17, "08:05", 6, { title: "빵집 주문", summary: "식빵 두 개를 주문함." }),
+];
+
+const noop = () => {};
+const restProps = (s: HeardHomeState, o: Partial<HeardRestProps> = {}): HeardRestProps => ({
+  now: NOW,
+  s,
+  listening: false,
+  phone: { kind: "off" },
+  choice: "glasses",
+  connected: { glasses: false, phone: true, external: false },
+  tags: new Map(),
+  justId: null,
+  onChoose: noop,
+  onListen: noop,
+  onSettings: noop,
+  onTakeover: noop,
+  onCancelMic: noop,
+  onRetryMic: noop,
+  ...o,
+});
+
+const demoInterimText = (() => {
+  const w = DEMO_LINES[6]![1].split(" ");
+  return w.slice(0, Math.max(2, Math.ceil(w.length / 2))).join(" ");
+})();
+
+describe("쉬는 중", () => {
+  const s = heardReduce(initialHeard(), { t: "talks", talks: TALKS });
+  const tags = new Map([
+    [22, { project: "새 화면", candidates: 2, minutes: true }],
+    [31, { candidates: 1 }],
+  ]);
+  const html = renderToStaticMarkup(<HeardRestBody {...restProps(s, { tags })} />);
+
+  it("표제 「들은 것」 → 듣기 단추 → 기기 낱말 셋(연결 안 된 것은 「연결 안 됨」) — 「켜기 — 기기 칸」·세그먼트 탭 없음", () => {
+    expect(html).toContain("들은 것");
+    expect(html).toContain(todayEyebrow(NOW));
+    expect(html).toContain('class="heard-listen__button" data-state="idle"');
+    expect(html).toContain(">듣기</span>");
+    for (const w of ["안경", "폰", "바깥 마이크"]) expect(html).toContain(`>${w}</span>`);
+    expect(html.match(/연결 안 됨/g)).toHaveLength(2);
+    expect(html).toContain('aria-checked="true" class="heard-devices__word heard-devices__word--on heard-devices__word--off" data-mic="glasses"');
+    for (const no of ["켜기 — 기기 칸", "기기 칸", "hh-pick", "segment", "tkl-foot"]) expect(html).not.toContain(no);
+  });
+
+  it("오늘 대화 줄: 시각 범위 · 명조 제목 · 요점 · label(프로젝트 · 후보 N · 회의록)", () => {
+    expect(html).toContain("09:10–09:50 · 40분");
+    expect(html).toContain('<span class="heard-talk__title">주간 회의 — 화면 시안</span>');
+    expect(html).toContain("시안 둘 중 줄 중심으로 가기로 함.");
+    expect(html).toMatch(/새 화면<\/span>.*후보 2<\/span>.*회의록/);
+    expect(html).toContain('href="#/heard/talks/22"');
+    expect(html).toContain("대화 3 · 1시간 11분");
+    // 맨 아래 낱말 링크
+    expect(html).toContain("지난 대화");
+    expect(html).toContain("듣기 설정");
+  });
+
+  it("빈 DB: 단추·기기 낱말 + 「오늘은 아직 들은 것이 없어요.」 한 문장", () => {
+    const empty = renderToStaticMarkup(<HeardRestBody {...restProps(heardReduce(initialHeard(), { t: "talks", talks: [] }))} />);
+    expect(empty).toContain(">듣기</span>");
+    expect(empty).toContain("오늘은 아직 들은 것이 없어요.");
+    expect(empty).not.toContain("heard-talk__link");
+  });
+
+  it("듣는 중인데 접었으면 단추가 「듣는 중」, 기기 낱말 대신 마지막 문장", () => {
+    let st = initialHeard();
+    for (const a of demoStart(NOW)) st = heardReduce(st, a);
+    const h = renderToStaticMarkup(<HeardRestBody {...restProps(st, { listening: true })} />);
+    expect(h).toContain('data-state="listening"');
+    expect(h).toContain(`「${demoInterimText}」`);
+    expect(h).not.toContain("heard-devices");
+  });
+
+  it("방금 대화로 보이는 것은 오늘 줄에서 뺀다 · label 모으기 · 방금 끝난 대화 고르기", () => {
+    const h = renderToStaticMarkup(<HeardRestBody {...restProps(s, { justId: 31, justSlot: <p>방금</p> })} />);
+    expect(h).not.toContain('data-talk="31"');
+    const meetings: MeetingRow[] = [{ groupId: 22, startedAt: "", speakers: 3, acceptedAt: "2026-12-09T00:20:00Z", dismissedAt: null, endedAt: null, projectSuggestions: [], projectId: "p1" }];
+    const cand = { id: 1, kind: "todo", text: "x", dueDate: null, dueTime: null, talkRef: "talk:31", talk: { id: 31, startedAt: "", title: null }, projectId: null, projectName: "이사", status: "pending" } as Candidate;
+    const t = talkTags(TALKS, meetings, [cand], (id) => (id === "p1" ? "새 화면" : null));
+    expect(t.get(22)).toEqual({ project: "새 화면", candidates: 0, minutes: true });
+    expect(t.get(31)).toEqual({ project: "이사", candidates: 1, minutes: false });
+    expect(recentTalk(TALKS, Date.parse(TALKS[0]!.endedAt) + JUST_MS - 1)?.id).toBe(31);
+    expect(recentTalk(TALKS, Date.parse(TALKS[0]!.endedAt) + JUST_MS + 1)).toBeNull();
+  });
+});
+
+describe("듣는 중 판(시험용 자막)", () => {
+  let st = initialHeard();
+  for (const a of demoStart(NOW)) st = heardReduce(st, a);
+  const props = (o: Partial<LiveStageProps> = {}): LiveStageProps => ({
+    device: st.live!.device,
+    runs: st.runs,
+    undoBusy: null,
+    onUndo: noop,
+    since: NOW - 23 * 60_000,
+    now: NOW,
+    source: "안경으로 듣는 중 · 배터리 72%",
+    asks: st.asks,
+    busy: null,
+    wide: false,
+    onFold: noop,
+    onStop: noop,
+    onAcceptMeeting: noop,
+    onDismissMeeting: noop,
+    ...o,
+  });
+
+  it("가장 새 문장(말하는 중)이 age 0, 앞 문장일수록 age 가 커진다 — 판에 남는 것은 여섯", () => {
+    const lines = stageLines(st.live!.device);
+    expect(lines).toHaveLength(6);
+    expect(lines.at(-1)).toMatchObject({ age: 0, interim: true });
+    expect(lines[0]!.age).toBe(5);
+    // 한 걸음 지나면 말하던 문장이 확정되고 새 문장이 말하는 중
+    let s2 = st;
+    for (const a of demoStep(0, NOW + 4_000)) s2 = heardReduce(s2, a);
+    const l2 = stageLines(s2.live!.device);
+    expect(l2.at(-2)!.c.text).toBe(DEMO_LINES[6]![1]);
+    expect(l2.at(-2)!.interim).toBe(false);
+    expect(l2.at(-1)!.interim).toBe(true);
+  });
+
+  it("폰: 위 「접기 · 경과 · 그만 듣기」, 회의록 권함 한 줄(쓰기), 자막, 아래 곁 지면 「요점 · 명령 · 후보」", () => {
+    const h = renderToStaticMarkup(<LiveStageBody {...props()} />);
+    expect(h).toContain("d-dark d-stage heard-stage");
+    expect(h).toContain(">접기<");
+    expect(h).toContain(">그만 듣기<");
+    expect(h).toContain("23:00");
+    expect(h).toContain("회의록 쓸까요?");
+    expect(h).toContain(">쓰기<");
+    expect(h).toContain(`data-meeting="${DEMO_GROUP}"`);
+    expect(h).toContain('data-age="0" data-caption="interim"');
+    expect(h).toContain("heard-cap__caret");
+    expect(h).toMatch(/요점 3.*명령 2.*후보 2/);
+    expect(h).toContain("heard-leaf");
+    expect(h).not.toContain("heard-side");
+  });
+
+  it("명령 갈래: 영수증 줄에 「되돌리기」", () => {
+    const h = renderToStaticMarkup(<LiveStageBody {...props()} />);
+    // 처음 갈래는 명령 결과가 있으면 명령
+    expect(h).toContain('data-run="880002"');
+    expect(h).toContain("목요일 15:00 시안 맞춰 보기를 일정에 넣었어요");
+    expect(h).toContain("되돌리기");
+  });
+
+  it("넓은 화면: 자막 본문 단 + 오른쪽 여백 단에 요점·명령·후보를 다 편다", () => {
+    const h = renderToStaticMarkup(<LiveStageBody {...props({ wide: true })} />);
+    expect(h).toContain("heard-stage--wide");
+    expect(h).toContain('class="heard-side"');
+    for (const w of ["요점", "명령", "후보"]) expect(h).toContain(`aria-label="${w}"`);
+    expect(h).toContain("자막은 크게, 나머지는 아래로");
+    expect(h).toContain("금요일까지 들은 것 시안 하나 더");
+    expect(h).not.toContain("heard-leaf__grip");
+  });
+
+  it("소리가 아직 없으면(주소로 열었을 때) 기다리는 한 문장", () => {
+    const h = renderToStaticMarkup(<LiveStageBody {...props({ device: null, runs: [], asks: [], waiting: true, since: null })} />);
+    expect(h).toContain("말이 들리면 여기에 바로 떠요.");
+  });
+
+  it("미리 보기 주소", () => {
+    expect(demoMode("#/heard/live?demo")).toBe("live");
+    expect(demoMode("#/heard?demo=ended")).toBe("ended");
+    expect(demoMode("#/heard/live")).toBeNull();
+  });
+});
+
+const detail = (o: Partial<InsightDetail> = {}): InsightDetail => ({
+  ...talk(22, "09:10", 40),
+  title: "주간 회의 — 화면 시안",
+  kind: "meeting",
+  summary: "시안 둘 중 줄 중심으로 가기로 함. 금요일에 다시 본다.",
+  insightsState: "ready",
+  retryAt: null,
+  canRetry: false,
+  insights: { points: [{ text: "줄 중심이 하루를 한눈에", refs: [] }], decisions: [{ text: "줄 중심 시안으로", refs: [] }], todos: [], questions: [], truncated: false },
+  hints: [],
+  record: { topic: "화면 시안", people: ["가람", "나래"], decided: ["줄 중심 시안으로"], next: [] },
+  scene: "회의실",
+  items: [
+    {
+      id: 22,
+      startedAt: "",
+      endedAt: "",
+      segments: [
+        { id: 1, startAt: "2026-12-09T00:10:00Z", speaker: "1", text: "두 시안 다 봤어요." },
+        { id: 2, startAt: "2026-12-09T00:10:20Z", speaker: "2", text: "줄 중심이 좋겠어요." },
+        { id: 3, startAt: "2026-12-09T00:10:40Z", speaker: "2", text: "금요일에 다시 봐요." },
+      ],
+    },
+  ],
+  ...o,
+});
+const cand = (id: number, status: Candidate["status"], text: string): Candidate => ({
+  id,
+  kind: "todo",
+  text,
+  dueDate: "2026-12-11",
+  dueTime: "11:00",
+  talkRef: "talk:22",
+  talk: null,
+  projectId: null,
+  projectName: null,
+  status,
+  todoId: null,
+  recordLineId: null,
+  createdAt: "",
+  decidedAt: null,
+});
+
+describe("대화 지면", () => {
+  const act = { accept: async () => {}, drop: async () => {} };
+  it("요점 lead → 회의록 → 나온 후보(넣기·버리기) → 받아쓴 글(화자 label + body), 머리에 「프로젝트에 붙이기」", () => {
+    const h = renderToStaticMarkup(<TalkPageBody t={detail()} cands={[cand(5, "pending", "시안 다듬기"), cand(6, "accepted", "회의실 잡기")]} act={act} />);
+    expect(h).toContain("프로젝트에 붙이기");
+    const order = ["시안 둘 중 줄 중심으로 가기로 함.", ">회의록<", "함께한 사람", ">나온 후보<", "시안 다듬기", ">받아쓴 글<", "화자 1", "두 시안 다 봤어요."].map((x) => h.indexOf(x));
+    expect(order.every((x) => x >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(h).toContain(">넣기<");
+    expect(h).toContain(">버리기<");
+    expect(h).toContain(">넣음<");
+    expect(h).toContain("기다리는 것 1");
+    // 같은 화자가 이어 말하면 label 은 한 번
+    expect(h.match(/화자 2/g)).toHaveLength(1);
+  });
+  it("회의록 칸 이름·후보 한 줄 글", () => {
+    expect(recordRows({ topic: "a", people: [], next: ["금요일"] }).map((r) => r.label)).toEqual(["주제", "다음"]);
+    expect(candidateMeta(cand(1, "pending", "x"))).toBe("할 일 · 12월 11일 11:00");
+  });
+  it("방금 대화: 제목 · 요점 · 「○○에 붙이기 · 다른 곳 · 붙이지 않기」 · 후보마다 넣기·버리기", () => {
+    const h = renderToStaticMarkup(
+      <JustNowBody t={detail()} cands={[cand(5, "pending", "시안 다듬기")]} act={act} projects={[{ id: "p1", name: "새 화면" }]} attached={undefined} onAttach={noop} onOther={noop} onClose={noop} />,
+    );
+    expect(h).toContain("방금 대화 · 09:10–09:50 · 40분");
+    expect(h).toContain("주간 회의 — 화면 시안");
+    expect(h).toContain("새 화면에 붙이기");
+    expect(h).toContain("다른 곳");
+    expect(h).toContain("붙이지 않기");
+    expect(h).toContain("후보 1");
+    expect(h).toContain(">넣기<");
+  });
+  it("지난 대화: 날마다 장, 하루 주소면 앞뒤 날 링크", () => {
+    const h = renderToStaticMarkup(<PastTalksBody days={[{ date: "2026-12-08", talks: TALKS, prev: "2026-12-07", next: "2026-12-09" }]} date="2026-12-08" more={false} />);
+    expect(h).toContain("12월 8일 화");
+    expect(h).toContain('href="#/heard/talks/day/2026-12-07"');
+    expect(h).toContain('data-day="2026-12-08"');
+  });
+});
+
+describe("듣기 설정 시트", () => {
+  it("갈래 다섯: 기기 · 힌트 · 소리·장소 · 목소리 · 받아쓴 원문", () => {
+    expect(SETTINGS_PARTS.map((p) => p.label)).toEqual(["기기", "힌트", "소리·장소", "목소리", "받아쓴 원문"]);
+  });
+  it("기기: 연결 요청은 「허용」, 붙은 안경은 낱말 상태(이어짐·끊김) + 「해제」 — 색 점 없음", () => {
+    const st = {
+      latest: null,
+      translate: { available: false, on: false },
+      hud: null,
+      devices: [{ id: "g2-x", createdAt: "", lastSeenAt: null, connected: true }],
+      pending: [{ code: "4821", deviceId: "g2-y", at: new Date(NOW - 60_000).toISOString() }],
+      live: [],
+    } as unknown as G2Status;
+    const h = renderToStaticMarkup(<DeviceBody st={st} now={NOW} confirming={null} onApprove={noop} onAskRevoke={noop} onRevoke={noop} />);
+    expect(h).toContain("새 안경이 연결을 기다려요");
+    expect(h).toContain("번호 4821");
+    expect(h).toContain(">허용<");
+    expect(h).toContain(">이어짐<");
+    expect(h).toContain(">해제<");
+  });
+  it("힌트: 점수 낱말 셋(고른 것 aria-pressed)", () => {
+    const h = renderToStaticMarkup(
+      <HintsBody
+        hints={[{ id: 1, scene: "commitment", conversationId: 2, kind: "task", title: "시안 보내기", due: null, dueTime: null, confidence: 0.9, quote: "", rule: "", saidAt: "2026-12-09T01:00:00Z", createdAt: "", lagMs: null, shown: "glasses", shownAt: null, acceptedAt: null, score: "good", scoredAt: null }]}
+        settings={{ glasses: true, intervalMin: 0, showSec: 10 }}
+        onScore={noop}
+      />,
+    );
+    expect(h).toContain('aria-pressed="true">잘했다');
+    expect(h).toContain("보통");
+    expect(h).toContain("10:00 · 할 일 · 안경에 띄움");
+  });
+});
+
+describe("주소 → 들은 것 화면", () => {
+  it("#/heard 첫 화면 · 대화 번호 · 지난 대화 · 예전 안 칸(시트 갈래) · #/heard/live", () => {
+    const sc = (h: string) => {
+      const r = parseHash(h).route;
+      return r.view === "tab" && r.tab === "heard" ? heardScreen(r.path) : null;
+    };
+    expect(sc("#/heard")).toEqual({ kind: "day", date: null });
+    expect(sc("#/heard/talks/72")).toEqual({ kind: "talk", id: 72 });
+    expect(sc("#/heard/talks")).toEqual({ kind: "all" });
+    expect(sc("#/heard/device")).toEqual({ kind: "pane", pane: "device" });
+    expect(sc("#/heard/talks/raw")).toEqual({ kind: "pane", pane: "raw" });
+    expect(sc("#/heard/live")).toEqual({ kind: "pane", pane: "live" });
+    expect(parseHash("#/g2/hints").canonical).toBe("#/heard/hints");
+  });
+  it("틀이 들은 것 첫 화면을 그린다(옛 화면 클래스 없음)", () => {
+    const h = renderToStaticMarkup(<TabScreen route={parseHash("#/heard").route} now={NOW} />);
+    expect(h).toContain('data-tab="heard"');
+    expect(h).toContain("heard-listen__button");
+    for (const no of ["tkl-page", "hh-start", "hsec", "glv-now", "pmic"]) expect(h).not.toContain(no);
+  });
+});

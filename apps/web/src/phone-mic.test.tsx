@@ -2,7 +2,7 @@
 import { mulawDecode } from "@otto/shared/mulaw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PhoneMicView } from "./phone-mic-button.tsx";
+import { ListenButton, PhoneMicNote } from "./heard/heard.tsx";
 import { AutoGain, encodeMicFrame, floatToPcm16, FrameQueue, FRAME_MS, MAX_QUEUE_MS, GAIN_MAX, GAIN_TARGET, micElapsed, micErrorText, MIC_RATE, Resampler, rms } from "./phone-mic.ts";
 
 describe("프레임(core g2/stream.ts decodeFrame 이 읽는 모양)", () => {
@@ -116,25 +116,23 @@ describe("글", () => {
   });
 });
 
-describe("단추 줄", () => {
-  const view = (s: Parameters<typeof PhoneMicView>[0]["s"], live = false) => renderToStaticMarkup(<PhoneMicView s={s} now={1_000_000} live={live} onStart={() => {}} onStop={() => {}} />);
-  it("꺼짐: 「폰 마이크로 듣기」, 켜는 중엔 못 누름, 오류는 까닭 + 다시", () => {
-    expect(view({ kind: "off" })).toContain("폰 마이크로 듣기</button>");
-    expect(view({ kind: "starting" })).toMatch(/disabled=""[^>]*>.*마이크 켜는 중…/);
-    const bad = view({ kind: "error", message: "마이크 쓰기를 허락하지 않았습니다." });
-    expect(bad).toContain("폰 마이크로 다시 듣기");
-    expect(bad).toContain('role="alert"');
+describe("듣기 단추와 폰 마이크 알림(heard/heard.tsx)", () => {
+  const note = (st: Parameters<typeof PhoneMicNote>[0]["s"]) => renderToStaticMarkup(<PhoneMicNote s={st} onTakeover={() => {}} onCancel={() => {}} onRetry={() => {}} />);
+  it("단추: 쉬는 중 「듣기」, 켜는 중엔 못 누름, 듣는 중 「듣는 중」", () => {
+    expect(renderToStaticMarkup(<ListenButton state="idle" onPress={() => {}} />)).toContain(">듣기</span>");
+    expect(renderToStaticMarkup(<ListenButton state="starting" onPress={() => {}} />)).toMatch(/disabled=""[^>]*>.*켜는 중/);
+    expect(renderToStaticMarkup(<ListenButton state="listening" onPress={() => {}} />)).toContain("듣는 중");
   });
-  it("듣는 중: 경과 · 소리 크기 · 「실시간 보기」 · 「멈추기」 · 화면 끄면 멈춘다는 안내. 다시 붙는 중이면 그 말", () => {
-    const on = view({ kind: "on", since: 1_000_000 - 187_000, link: "ready", level: 0.4 });
-    expect(on).toContain("폰 마이크로 듣는 중");
-    expect(on).toContain("3:07");
-    expect(on).toContain('style="width:40%"');
-    expect(on).toContain('href="#/heard/live"');
-    expect(on).toContain("멈추기");
-    expect(on).toContain("화면을 끄거나 다른 앱으로 가면 듣기가 멈춥니다");
-    expect(view({ kind: "on", since: 1_000_000, link: "connecting", level: 0 })).toContain("OTTO에 다시 붙는 중…");
-    // 실시간 보기 화면 안에서는 그 링크를 뺀다
-    expect(view({ kind: "on", since: 1_000_000, link: "ready", level: 0 }, true)).not.toContain('href="#/heard/live"');
+  it("오류는 「확인 필요」 + 까닭 + 다시(role alert), 꺼짐·켜짐에는 알림 없음", () => {
+    const bad = note({ kind: "error", message: "마이크 쓰기를 허락하지 않았습니다." });
+    expect(bad).toContain('role="alert"');
+    expect(bad).toContain("확인 필요");
+    expect(bad).toContain("마이크 쓰기를 허락하지 않았습니다.");
+    expect(bad).toContain(">다시<");
+    expect(note({ kind: "off" })).toBe("");
+    expect(note({ kind: "on", since: 0, link: "ready", level: 0.4 })).toBe("");
+  });
+  it("경과 시각은 m:ss(듣는 중 판 위)", () => {
+    expect(micElapsed(187_000)).toBe("3:07");
   });
 });

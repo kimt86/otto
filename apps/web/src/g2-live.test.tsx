@@ -1,4 +1,4 @@
-// 앱에서 안경 실시간 보기(2026-11-12): 받은 것 접기(g2-live.ts) · 「듣는 중」 줄(g2-live-link.tsx) · 첫 그리기(g2-live-view.tsx — 서버 렌더, effect 는 안 돈다).
+// 앱에서 안경 실시간 보기(2026-11-12): 받은 것 접기(g2-live.ts) · 보이는 글 · 주소. 판 그리기는 heard/heard.test.tsx.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,8 +19,6 @@ import {
   type LiveModel,
   type LiveState,
 } from "./g2-live.ts";
-import { LiveNowLink, showLiveLink } from "./g2-live-link.tsx";
-import { G2Live } from "./g2-live-view.tsx";
 import { parseHash } from "./nav.ts";
 
 const NOW = Date.parse("2026-11-12T06:30:00.000Z"); // 15:30 KST
@@ -165,24 +163,9 @@ describe("보이는 글", () => {
   });
 });
 
-describe("「듣는 중」 줄과 주소", () => {
-  it("안경에서 소리가 들어오는 동안만 보인다(조용함·멈춤·끊김·못 읽음이면 없음)", () => {
-    expect(showLiveLink({ state: "listening", battery: 70, talksToday: 1 })).toBe(true);
-    for (const s of ["quiet", "paused", "off"] as const) expect(showLiveLink({ state: s, battery: null, talksToday: 0 })).toBe(false);
-    expect(showLiveLink(null)).toBe(false);
-    expect(showLiveLink(undefined)).toBe(false);
-    const h = renderToStaticMarkup(<LiveNowLink g2={{ state: "listening", battery: 70, talksToday: 1 }} />);
-    expect(h).toContain('href="#/heard/live"');
-    expect(h).toContain("지금 듣는 중");
-    expect(renderToStaticMarkup(<LiveNowLink g2={{ state: "quiet", battery: 70, talksToday: 1 }} />)).toBe("");
-  });
-
+describe("주소", () => {
   it("#/heard/live 는 들은 것 안 칸(깊이 1), 예전 #/g2/live 는 새 주소로 옮겨 적는다", () => {
     expect(parseHash("#/heard/live")).toEqual({ route: { view: "tab", tab: "heard", path: ["live"] }, canonical: null });
     expect(parseHash("#/g2/live").canonical).toBe("#/heard/live");
-  });
-
-  it("처음 그리기는 붙는 중(스냅숏 전)", () => {
-    expect(renderToStaticMarkup(<G2Live />)).toContain("실시간 자막에 붙는 중");
   });
 });

@@ -1,0 +1,618 @@
+// 들은 것 #/heard — docs/design.md §5.5 「들은 것」. 모모·나날로그의 화면을 옮기지 않고 새로 짰다.
+//   쉬는 중:  표제 「들은 것」 → 듣기 단추(지름 96 인주 점, 숨쉼) → 기기 낱말 셋(안경 · 폰 · 바깥 마이크) → 「방금 대화」(끝난 직후) → 오늘 대화 줄 → 「지난 대화 · 듣기 설정」.
+//   듣는 중:  화면 전체 어두운 판(live-stage.tsx). 접으면 쉬는 중 지면으로 돌아오고 듣기 단추가 「듣는 중」이 된다(누르면 다시 판).
+//   대화 지면 #/heard/talks/<번호>(talk-page.tsx) · 지난 대화 #/heard/talks(/day/<날짜>) · 듣기 설정 시트(listen-settings.tsx — #/heard/device 등 예전 주소는 시트를 그 갈래에 연다).
+// 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(HeardRestBody)은 상태가 없어 시험이 그대로 그린다.
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { api, type GlanceTalk, type TalkDay, type TalkDayData, type Today } from "../api.ts";
+import { candidatesApi, type Candidate } from "../candidates/candidates-api.ts";
+import { Chapter, Lead, Page, WordLink, WordLinks } from "../design/index.ts";
+import { G2_LIVE_HASH, HEARD_HASH, heardScreen, talkDayHash, talkHash, TALKS_HASH } from "../nav.ts";
+import { busyTitle, micSupported, phoneMic, type PhoneMicState } from "../phone-mic.ts";
+import { useLayout } from "../shell/frame.tsx";
+import { talkLine } from "../talk-lines.ts";
+import { commandActions, commandsApi } from "./commands.tsx";
+import { onCore } from "./core-events.ts";
+import {
+  heardActions,
+  heardApi,
+  heardReduce,
+  initialHeard,
+  isListening,
+  kstToday,
+  MIC_CHOICES,
+  openLiveFeed,
+  todayRuns,
+  type HeardHomeState,
+  type MeetingRow,
+  type MicChoice,
+} from "./heard-home-model.ts";
+import { ListenSettings, type SettingsPart } from "./listen-settings.tsx";
+import { LiveStage } from "./live-stage.tsx";
+import { demoMode, demoStart, demoStep } from "./live-demo.ts";
+import { dayLabel, JustNow, rangeText, TalkPage } from "./talk-page.tsx";
+import "./heard.css";
+
+export const HEARD_EVENT = "otto:heard";
+export type HeardEventKind = "talk" | "pane" | "all";
+
+/** App → 들은 것 화면: core 이벤트가 왔다(talk = 대화 정리, pane = 안 칸 자료, all = 다시 붙음) */
+export function heardEvent(kind: HeardEventKind): void {
+  window.dispatchEvent(new CustomEvent(HEARD_EVENT, { detail: kind }));
+}
+
+/** 지금 폰 마이크 상태(앱에 하나) */
+export const usePhoneMic = (): PhoneMicState => useSyncExternalStore(phoneMic.subscribe, () => phoneMic.get(), () => phoneMic.get());
+
+const KST = 9 * 3600_000;
+const DOW_LONG = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+/** 「12월 9일 수요일」 */
+export function todayEyebrow(now: number): string {
+  const d = new Date(now + KST);
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${DOW_LONG[d.getUTCDay()]}`;
+}
+
+/** 끝난 지 이만큼 안이면 「방금 대화」 한 장으로 보인다 */
+export const JUST_MS = 20 * 60_000;
+
+/** 기기마다 단추 아래 한 줄(구현 말투 없이) */
+export function deviceGuide(c: MicChoice, connected: boolean): string {
+  if (c === "phone") return connected ? "이 폰의 마이크로 들어요. 화면을 끄면 멈춰요." : "이 브라우저에서는 마이크를 쓸 수 없어요.";
+  if (c === "glasses") return connected ? "안경에서 OTTO 를 열면 바로 들어요." : "안경이 아직 이어지지 않았어요. 누르면 연결을 도와드릴게요.";
+  return connected ? "바깥 마이크를 켜면 바로 들어요." : "바깥 마이크가 아직 이어지지 않았어요.";
+}
+
+// ───────── 조각 ─────────
+
+/** 듣기 단추: 지름 96 인주 점. 쉬는 중 「듣기」(숨쉼), 듣는 중 「듣는 중」(파문), 켜는 중 「켜는 중」 */
+export function ListenButton({ state, onPress }: { state: "idle" | "starting" | "listening"; onPress: () => void }) {
+  const text = state === "listening" ? "듣는 중" : state === "starting" ? "켜는 중" : "듣기";
+  return (
+    <button type="button" className="heard-listen__button" data-state={state} onClick={onPress} disabled={state === "starting"} aria-label={state === "listening" ? "듣는 중 — 자막 보기" : text} data-heard-start="">
+      <span className="heard-listen__ring" aria-hidden="true" />
+      <span className="heard-listen__face">{text}</span>
+    </button>
+  );
+}
+
+/** 기기 낱말 셋: 고른 것만 ink + 인주 점, 이어지지 않은 것은 ink-3 + 「연결 안 됨」 */
+export function DeviceWords({ choice, connected, onChoose }: { choice: MicChoice; connected: Record<MicChoice, boolean>; onChoose: (c: MicChoice) => void }) {
+  return (
+    <div className="heard-devices" role="radiogroup" aria-label="듣는 기기">
+      {MIC_CHOICES.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          role="radio"
+          aria-checked={choice === c.id}
+          className={`heard-devices__word${choice === c.id ? " heard-devices__word--on" : ""}${connected[c.id] ? "" : " heard-devices__word--off"}`}
+          data-mic={c.id}
+          onClick={() => onChoose(c.id)}
+        >
+          <span className="t-ui heard-devices__name">{c.label}</span>
+          <span className="t-caption heard-devices__state">{connected[c.id] ? "\u00a0" : "연결 안 됨"}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 폰 마이크 알림 한 줄: 다른 기기가 듣는 중(대체 · 취소) · 오류(확인 필요 · 다시) · 꺼진 까닭 */
+export function PhoneMicNote({ s, onTakeover, onCancel, onRetry }: { s: PhoneMicState; onTakeover: () => void; onCancel: () => void; onRetry: () => void }) {
+  if (s.kind === "busy")
+    return (
+      <div className="heard-micnote" role="alertdialog" aria-label="대체할까요">
+        <Lead>{`${busyTitle(s.active)}. 대체할까요?`}</Lead>
+        <p className="t-caption heard-micnote__sub">소리를 보내는 기기는 한 번에 하나예요. 대체하면 듣던 기기는 멈춰요.</p>
+        <WordLinks
+          items={[
+            { label: "대체", seal: true, onClick: onTakeover },
+            { label: "취소", onClick: onCancel },
+          ]}
+        />
+      </div>
+    );
+  if (s.kind === "error")
+    return (
+      <p className="heard-micnote heard-micnote--line" role="alert">
+        <span className="t-label heard-seal">확인 필요</span>
+        <span className="t-caption">{s.message}</span>
+        <WordLink label="다시" onClick={onRetry} />
+      </p>
+    );
+  if (s.kind === "off" && s.note)
+    return (
+      <p className="heard-micnote heard-micnote--line t-caption" role="status">
+        {s.note}
+      </p>
+    );
+  return null;
+}
+
+/** 대화 한 줄의 label: 프로젝트 이름 · 「후보 N」 · 「회의록」 */
+export interface TalkTags {
+  project?: string | null;
+  candidates?: number;
+  minutes?: boolean;
+}
+
+/** 대화 줄: 시각 범위(caption) · OTTO 가 붙인 제목(명조 19) · 요점 한 문장(ink-2) · label */
+export function TalkRow({ t, tags = {}, index = 0 }: { t: GlanceTalk; tags?: TalkTags | undefined; index?: number }) {
+  const title = t.title?.trim() || null;
+  const sum = t.summary ?? talkLine(t);
+  return (
+    <li className="heard-talk" style={{ "--i": index } as CSSProperties}>
+      <a className="heard-talk__link" href={talkHash(t.id)} data-talk={t.id}>
+        <span className="t-caption heard-talk__when">{rangeText(t)}</span>
+        <span className="heard-talk__title">{title ?? sum}</span>
+        {title && <span className="t-body heard-talk__sum">{sum}</span>}
+        {(tags.project || tags.candidates || tags.minutes) && (
+          <span className="t-label heard-talk__tags">
+            {[
+              tags.project ? <span key="p">{tags.project}</span> : null,
+              tags.candidates ? (
+                <span key="c" className="heard-seal">
+                  후보 {tags.candidates}
+                </span>
+              ) : null,
+              tags.minutes ? <span key="m">회의록</span> : null,
+            ]
+              .filter(Boolean)
+              .flatMap((x, i) => (i ? [<span key={`s${i}`} aria-hidden="true" className="heard-talk__sep">·</span>, x] : [x]))}
+          </span>
+        )}
+      </a>
+    </li>
+  );
+}
+
+// ───────── 쉬는 중 지면(상태 없음) ─────────
+
+export interface HeardRestProps {
+  now: number;
+  s: HeardHomeState;
+  listening: boolean;
+  phone: PhoneMicState;
+  choice: MicChoice;
+  connected: Record<MicChoice, boolean>;
+  /** 대화 번호 → label */
+  tags: Map<number, TalkTags>;
+  /** 「방금 대화」로 따로 보이는 대화(오늘 줄에서 뺀다) */
+  justId: number | null;
+  justSlot?: ReactNode;
+  talksError?: boolean;
+  onChoose: (c: MicChoice) => void;
+  onListen: () => void;
+  onSettings: () => void;
+  onTakeover: () => void;
+  onCancelMic: () => void;
+  onRetryMic: () => void;
+  onReloadTalks?: () => void;
+}
+
+export function HeardRestBody(p: HeardRestProps) {
+  const talks = (p.s.talks ?? []).filter((t) => t.id !== p.justId);
+  const caps = p.s.live?.device?.captions ?? [];
+  const last = p.s.live?.device?.interim?.text || caps[caps.length - 1]?.text || "";
+  const btn = p.listening ? "listening" : p.phone.kind === "starting" ? "starting" : "idle";
+  const total = (p.s.talks ?? []).reduce((n, t) => n + Math.max(0, Date.parse(t.endedAt) - Date.parse(t.startedAt)), 0);
+  const totalMin = Math.round(total / 60_000);
+  return (
+    <Page className="heard" eyebrow={todayEyebrow(p.now)} title="들은 것" label="들은 것">
+      <section className="heard-listen" data-block="heard-start" data-listening={p.listening ? "1" : "0"} aria-label="듣기">
+        <ListenButton state={btn} onPress={p.onListen} />
+        {p.listening ? (
+          <p className="heard-listen__last">{last ? `「${last}」` : "듣고 있어요."}</p>
+        ) : (
+          <>
+            <DeviceWords choice={p.choice} connected={p.connected} onChoose={p.onChoose} />
+            <p className="t-caption heard-listen__guide">{deviceGuide(p.choice, p.connected[p.choice])}</p>
+          </>
+        )}
+        <PhoneMicNote s={p.phone} onTakeover={p.onTakeover} onCancel={p.onCancelMic} onRetry={p.onRetryMic} />
+      </section>
+
+      {p.justSlot}
+
+      <section className="heard-today" aria-label="오늘 들은 것" data-block="today-talks">
+        <div className="heard-today__head">
+          <h2 className="t-label">오늘</h2>
+          {talks.length > 0 && (
+            <span className="t-caption">
+              대화 {(p.s.talks ?? []).length}
+              {totalMin > 0 ? ` · ${totalMin < 60 ? `${totalMin}분` : `${Math.floor(totalMin / 60)}시간 ${totalMin % 60}분`}` : ""}
+            </span>
+          )}
+        </div>
+        {p.talksError ? (
+          <p className="t-caption heard-today__error">
+            오늘 대화를 아직 못 읽었어요 · <WordLink label="다시" onClick={() => p.onReloadTalks?.()} />
+          </p>
+        ) : p.s.talks === null ? null : talks.length ? (
+          <ol className="heard-talks d-enter">
+            {talks.map((t, i) => (
+              <TalkRow key={t.id} t={t} tags={p.tags.get(t.id)} index={i} />
+            ))}
+          </ol>
+        ) : (
+          <p className="t-lead heard-quiet heard-today__empty">오늘은 아직 들은 것이 없어요.</p>
+        )}
+      </section>
+
+      <WordLinks
+        className="heard-foot"
+        items={[
+          { label: "지난 대화", href: TALKS_HASH },
+          { label: "듣기 설정", onClick: p.onSettings },
+        ]}
+      />
+    </Page>
+  );
+}
+
+// ───────── 지난 대화 ─────────
+
+const DAYS_FIRST = 3;
+
+export function PastTalksBody({ days, date, more, onMore }: { days: TalkDayData[]; date: string | null; more: boolean; onMore?: () => void }) {
+  const one = date ? days[0] : null;
+  return (
+    <Page className="heard heard-past" eyebrow="지난 대화" title={one ? dayLabel(`${one.date}T03:00:00Z`) : "날마다 들은 것"} label="지난 대화">
+      {days.length === 0 && <p className="t-lead heard-quiet">아직 남은 대화가 없어요.</p>}
+      {days.map((d) => (
+        <Chapter key={d.date} title={one ? "대화" : dayLabel(`${d.date}T03:00:00Z`)} small={!!one} meta={`대화 ${d.talks.length}`} className="heard-past__day">
+          <ol className="heard-talks" data-day={d.date}>
+            {d.talks.map((t, i) => (
+              <TalkRow key={t.id} t={t} index={i} />
+            ))}
+          </ol>
+        </Chapter>
+      ))}
+      {one ? (
+        <WordLinks
+          className="heard-foot"
+          items={[
+            ...(one.prev ? [{ label: `← ${dayLabel(`${one.prev}T03:00:00Z`)}`, href: talkDayHash(one.prev) }] : []),
+            ...(one.next ? [{ label: `${dayLabel(`${one.next}T03:00:00Z`)} →`, href: talkDayHash(one.next) }] : []),
+            { label: "모든 날", href: TALKS_HASH },
+          ]}
+        />
+      ) : (
+        more && <WordLinks className="heard-foot" items={[{ label: "앞 날 더 보기", onClick: () => onMore?.() }]} />
+      )}
+    </Page>
+  );
+}
+
+export const loadTalkDay = (d: string): Promise<TalkDayData> =>
+  api.talkDay(d).then((r) => ({ date: r.date ?? d, talks: Array.isArray(r.talks) ? r.talks : [], prev: r.prev ?? null, next: r.next ?? null }));
+
+export function PastTalks({ date, talkKey, onError }: { date: string | null; talkKey: number; onError: (e: unknown) => void }) {
+  const [days, setDays] = useState<TalkDayData[] | null>(null);
+  const [list, setList] = useState<TalkDay[]>([]);
+  const [n, setN] = useState(DAYS_FIRST);
+  const err = useRef(onError);
+  err.current = onError;
+  useEffect(() => {
+    let live = true;
+    const go = async () => {
+      if (date) return [await loadTalkDay(date)];
+      const r = await api.talkDays(30);
+      const ds = Array.isArray(r.days) ? r.days : [];
+      if (live) setList(ds);
+      return Promise.all(ds.slice(0, n).map((d) => loadTalkDay(d.date)));
+    };
+    go()
+      .then((x) => live && setDays(x))
+      .catch((e: unknown) => {
+        if (!live) return;
+        setDays([]);
+        err.current(e);
+      });
+    return () => {
+      live = false;
+    };
+  }, [date, n, talkKey]);
+  if (!days) return <Page className="heard heard-past" eyebrow="지난 대화" title=" " label="지난 대화" />;
+  return <PastTalksBody days={days} date={date} more={!date && list.length > n} onMore={() => setN((x) => x + DAYS_FIRST)} />;
+}
+
+// ───────── 들은 것 첫 화면(훅) ─────────
+
+const CHOICE_KEY = "otto.heard.mic";
+const readChoice = (): MicChoice => {
+  try {
+    const v = typeof localStorage === "undefined" ? null : localStorage.getItem(CHOICE_KEY);
+    return v === "phone" || v === "external" || v === "glasses" ? v : "glasses";
+  } catch {
+    return "glasses";
+  }
+};
+const saveChoice = (c: MicChoice) => {
+  try {
+    localStorage.setItem(CHOICE_KEY, c);
+  } catch {
+    /* 사생활 보호 창 — 기억만 안 됨 */
+  }
+};
+
+/** 대화마다 label 모으기(순수): 회의 기록·프로젝트·기다리는 후보 */
+export function talkTags(talks: readonly GlanceTalk[], meetings: readonly MeetingRow[], pending: readonly Candidate[], projectName: (id: string) => string | null): Map<number, TalkTags> {
+  const m = new Map<number, TalkTags>();
+  for (const t of talks) {
+    const meet = meetings.find((x) => x.groupId === t.id);
+    const cs = pending.filter((c) => c.talk?.id === t.id || c.talkRef === `talk:${t.id}`);
+    const project = (meet?.projectId ? projectName(meet.projectId) : null) ?? cs.find((c) => c.projectName)?.projectName ?? null;
+    m.set(t.id, { project, candidates: cs.length, minutes: !!meet?.acceptedAt || t.kind === "meeting" });
+  }
+  return m;
+}
+
+/** 오늘 대화 가운데 방금 끝난 것(끝난 지 JUST_MS 안) */
+export function recentTalk(talks: readonly GlanceTalk[] | null, now: number): GlanceTalk | null {
+  return (talks ?? []).find((t) => t.state === "done" && now - Date.parse(t.endedAt) < JUST_MS && now >= Date.parse(t.endedAt)) ?? null;
+}
+
+export function HeardHome({
+  now,
+  g2,
+  talkKey,
+  forceLive,
+  part,
+  onError,
+}: {
+  now: number;
+  g2: Today["g2"] | undefined;
+  talkKey: number;
+  /** #/heard/live — 판을 연다 */
+  forceLive: boolean;
+  /** 듣기 설정 시트를 그 갈래에(예전 주소) */
+  part: SettingsPart | null;
+  onError: (e: unknown) => void;
+}) {
+  const [s, dispatch] = useReducer(heardReduce, undefined, initialHeard);
+  const [choice, setChoice] = useState<MicChoice>(readChoice);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [undoBusy, setUndoBusy] = useState<number | null>(null);
+  const [tick, setTick] = useState(now);
+  const [folded, setFolded] = useState(false);
+  const [settings, setSettings] = useState<SettingsPart | "open" | null>(null);
+  const [stopNote, setStopNote] = useState<string | null>(null);
+  const [meetings, setMeetings] = useState<MeetingRow[]>([]);
+  const [pending, setPending] = useState<Candidate[]>([]);
+  const [projects, setProjects] = useState<Map<string, string>>(new Map());
+  const [talksError, setTalksError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [justClosed, setJustClosed] = useState<number | null>(null);
+  const [demo, setDemo] = useState<"live" | "ended" | null>(() => (typeof location === "undefined" ? null : demoMode(location.hash)));
+  const phone = usePhoneMic();
+  const phoneOn = phone.kind === "on" || phone.kind === "busy" || phone.kind === "starting";
+  const layout = useLayout();
+  const errRef = useRef(onError);
+  errRef.current = onError;
+  const err = useCallback((e: unknown) => errRef.current(e), []);
+
+  useEffect(() => {
+    const on = () => setDemo(demoMode(location.hash));
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  // 미리 보기(가짜 자막): 실시간 연결 대신 지어낸 대화를 4초마다 한 문장씩
+  useEffect(() => {
+    if (demo !== "live") return openLiveFeed(dispatch);
+    for (const a of demoStart(Date.now())) dispatch(a);
+    let step = 0;
+    const t = setInterval(() => {
+      for (const a of demoStep(step++, Date.now())) dispatch(a);
+    }, 4_000);
+    return () => clearInterval(t);
+  }, [demo]);
+  useEffect(() => onCore((e) => dispatch({ t: "core", e })), []);
+  useEffect(() => {
+    const t = setInterval(() => setTick(Date.now()), 10_000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    void commandsApi
+      .recent(30)
+      .then((r) => dispatch({ t: "runs", runs: r.runs }))
+      .catch(() => {});
+    void heardApi
+      .meetings()
+      .then((r) => {
+        setMeetings(r.meetings);
+        dispatch({ t: "meetings", meetings: r.meetings, now: Date.now() });
+      })
+      .catch(() => {});
+    void api
+      .projects()
+      .then((r) => setProjects(new Map(r.projects.map((p) => [p.key, p.name]))))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    void candidatesApi
+      .pending()
+      .then((r) => setPending(Array.isArray(r.candidates) ? r.candidates : []))
+      .catch(() => {});
+  }, [talkKey]);
+  const day = kstToday(now);
+  useEffect(() => {
+    let live = true;
+    heardApi
+      .todayTalks(day)
+      .then((r) => {
+        if (!live) return;
+        setTalksError(false);
+        dispatch({ t: "talks", talks: Array.isArray(r.talks) ? r.talks : [] });
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        setTalksError(true);
+        dispatch({ t: "talks", talks: [] });
+        err(e);
+      });
+    return () => {
+      live = false;
+    };
+  }, [day, talkKey, err, reload]);
+  // 미리 보기 「방금 끝난 대화」: 오늘 가장 최근 대화를 끝난 회의로(프로젝트 권함 둘)
+  useEffect(() => {
+    if (demo !== "ended" || !s.talks?.length || s.ended.length) return;
+    const t = s.talks[0]!;
+    const ps = [...projects.entries()].slice(0, 2).map(([id, name]) => ({ id, name }));
+    if (ps.length) dispatch({ t: "core", e: { type: "meeting.ended", data: { groupId: t.id, projects: ps }, replay: false } });
+  }, [demo, s.talks, s.ended.length, projects]);
+
+  const act = useMemo(() => heardActions(heardApi, { dispatch, onError: err, busy: setBusy }), [err]);
+  const cmd = useMemo(() => commandActions(commandsApi, { onRun: (run) => dispatch({ t: "run", run }), onError: err, busy: setUndoBusy }), [err]);
+  const at = Math.max(now, tick);
+  const listening = isListening(s.live, g2, phoneOn, at);
+
+  // 새로 듣기 시작하면 판을 다시 편다
+  const was = useRef(listening);
+  useEffect(() => {
+    if (listening && !was.current) setFolded(false);
+    was.current = listening;
+  }, [listening]);
+
+  const connected: Record<MicChoice, boolean> = {
+    glasses: !!g2 && g2.state !== "off",
+    phone: typeof window !== "undefined" && micSupported(),
+    external: false,
+  };
+  const tags = useMemo(() => talkTags(s.talks ?? [], meetings, pending, (id) => projects.get(id) ?? null), [s.talks, meetings, pending, projects]);
+  const ended = s.ended.find((e) => e.groupId !== justClosed) ?? null;
+  const recent = recentTalk(s.talks, at);
+  const justId = ended?.groupId ?? (recent && recent.id !== justClosed ? recent.id : null);
+
+  const stageOpen = (listening || forceLive || demo === "live") && !folded;
+  const fold = useCallback(() => {
+    setFolded(true);
+    setStopNote(null);
+    if (location.hash.startsWith(G2_LIVE_HASH)) location.hash = HEARD_HASH;
+  }, []);
+  const stop = () => {
+    if (demo === "live") {
+      setDemo(null);
+      location.hash = HEARD_HASH;
+      return;
+    }
+    if (phoneOn) {
+      phoneMic.stop();
+      fold();
+      return;
+    }
+    setStopNote("안경의 마이크는 안경에서 멈춰요. OTTO 를 닫거나 케이스에 넣어 주세요.");
+  };
+  const listen = () => {
+    if (listening) {
+      setFolded(false);
+      return;
+    }
+    if (choice === "phone") void phoneMic.start();
+    else setSettings("device");
+  };
+  const d = s.live?.device ?? null;
+  const since = phone.kind === "on" ? phone.since : d?.conversation ? Date.parse(d.conversation.startedAt) : null;
+  const source = phone.kind === "on" ? "폰으로 듣는 중" : d ? ["안경으로 듣는 중", d.battery !== null ? `배터리 ${d.battery}%` : ""].filter(Boolean).join(" · ") : "";
+  const settingsPart: SettingsPart | null = part ?? (settings && settings !== "open" ? settings : null);
+  const settingsOpen = part !== null || settings !== null;
+
+  return (
+    <>
+      <HeardRestBody
+        now={at}
+        s={s}
+        listening={listening}
+        phone={phone}
+        choice={choice}
+        connected={connected}
+        tags={tags}
+        justId={justId}
+        justSlot={justId !== null ? <JustNow key={justId} talkId={justId} projects={ended?.projects ?? []} onError={err} onClose={() => setJustClosed(justId)} /> : null}
+        talksError={talksError}
+        onChoose={(c) => {
+          setChoice(c);
+          saveChoice(c);
+        }}
+        onListen={listen}
+        onSettings={() => setSettings("open")}
+        onTakeover={() => phoneMic.takeover()}
+        onCancelMic={() => phoneMic.stop()}
+        onRetryMic={() => void phoneMic.start()}
+        onReloadTalks={() => setReload((k) => k + 1)}
+      />
+      {stageOpen && (
+        <LiveStage
+          now={at}
+          device={d}
+          runs={todayRuns(s.runs, at).filter((r) => r.notice.trim())}
+          undoBusy={undoBusy}
+          onUndo={(id) => void cmd.undo(id)}
+          since={since}
+          source={source}
+          asks={s.asks}
+          busy={busy}
+          wide={layout === "wide"}
+          waiting={!listening}
+          stopNote={stopNote}
+          onFold={fold}
+          onStop={stop}
+          onAcceptMeeting={(id) => void act.acceptMeeting(id)}
+          onDismissMeeting={(id) => void act.dismissMeeting(id)}
+        />
+      )}
+      <ListenSettings
+        open={settingsOpen}
+        part={settingsPart}
+        onError={err}
+        onClose={() => {
+          setSettings(null);
+          if (part !== null) location.hash = HEARD_HASH;
+        }}
+      />
+    </>
+  );
+}
+
+// ───────── 들은 것 자리(주소 → 화면) ─────────
+
+export function HeardScreen({ path, now, onError }: { path: string[]; now: number; onBack?: () => void; onError: (e: unknown) => void }) {
+  const screen = heardScreen(path);
+  const [talkKey, setTalkKey] = useState(0);
+  const [g2, setG2] = useState<Today["g2"] | undefined>(undefined);
+
+  useEffect(() => {
+    const on = (e: Event) => {
+      const kind = (e as CustomEvent<HeardEventKind>).detail;
+      if (kind === "talk" || kind === "all") setTalkKey((k) => k + 1);
+    };
+    window.addEventListener(HEARD_EVENT, on);
+    return () => window.removeEventListener(HEARD_EVENT, on);
+  }, []);
+  // 안경 상태(/api/today g2): 열 때·대화가 바뀔 때·1분마다
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      void api
+        .today()
+        .then((t) => live && setG2(t.g2))
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [talkKey]);
+
+  if (screen.kind === "talk") {
+    // 대화 지면이 바뀌면(다른 번호) 처음부터
+    return <TalkPage key={screen.id} id={screen.id} onError={onError} />;
+  }
+  if (screen.kind === "all") return <PastTalks date={null} talkKey={talkKey} onError={onError} />;
+  if (screen.kind === "day" && screen.date) return <PastTalks key={screen.date} date={screen.date} talkKey={talkKey} onError={onError} />;
+  const pane = screen.kind === "pane" ? screen.pane : null;
+  return <HeardHome now={now} g2={g2} talkKey={talkKey} forceLive={pane === "live"} part={pane && pane !== "live" ? pane : null} onError={onError} />;
+}
+

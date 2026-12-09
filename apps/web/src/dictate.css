@@ -1,17 +1,19 @@
-/* 입력창 마이크 단추(dictate-button.tsx) — 모양은 ui-btn(ghost, 듣는 중엔 danger) */
+/* 입력칸 마이크 단추(dictate-button.tsx) — 듣는 중이면 인주 고리가 숨쉰다(docs/design.md §2 토큰만) */
 .dict-btn--on {
-  animation: dict-ring 1.6s ease-in-out infinite;
+  color: var(--seal);
+  animation: dict-ring var(--m-breathe) infinite;
 }
 .dict-btn--starting {
-  color: var(--red-fill);
+  color: var(--seal);
+  opacity: 0.7;
 }
 @keyframes dict-ring {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--red-fill) 45%, transparent);
+    box-shadow: 0 0 0 0 var(--seal-wash);
   }
   50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--red-fill) 0%, transparent);
+    box-shadow: 0 0 0 5px var(--seal-wash);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -20,7 +22,7 @@
   }
 }
 
-/* 입력창을 감싸 오른쪽 위 귀퉁이에 단추(Dictate) — 오른쪽 아래는 크기 조절 손잡이 자리 */
+/* 입력칸을 감싸 오른쪽 위 귀퉁이에 단추(Dictate) — 오른쪽 아래는 크기 조절 손잡이 자리 */
 .dict-wrap {
   position: relative;
   min-width: 0;
@@ -29,10 +31,10 @@
 .dict-wrap > input {
   box-sizing: border-box;
   width: 100%;
-  padding-right: calc(var(--h-ctl-sm, 28px) + 10px);
+  padding-right: calc(var(--hit) + var(--s-1));
 }
 .dict-wrap__btn.ui-btn {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: var(--s-1);
+  right: var(--s-1);
 }
