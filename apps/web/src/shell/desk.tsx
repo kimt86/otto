@@ -445,18 +445,21 @@ export function Desk({ line, tab, places, folded = false, onOpen, variant = "flo
   const under = writing ? <IntentChips line={line} /> : places;
   return (
     <div className={`shell-desk shell-desk--${variant}`} data-state={state} data-folded={folded && !writing ? "" : undefined}>
-      <div className="shell-desk__above" aria-live="polite">
-        <DispatchNotice line={line} />
-        {!line.dispatch && <DeskReceipt line={line} onOpen={onOpen} />}
-      </div>
-      <div className="shell-desk__card">
-        {writing && tab === "records" && <BranchPreview text={line.text} />}
-        <OttoLine line={line} placeholder={placeholderOf(tab, line.room, !!line.token)} state={state} micId={micId} onFail={line.fail} />
-        {under !== undefined && under !== null && (
-          <div className="shell-desk__under" aria-hidden={folded && !writing ? true : undefined}>
-            {under}
-          </div>
-        )}
+      {/* 영수증·시키기 한 줄과 데스크는 한 장(괘선 하나로 나눔) — 둘 사이 틈으로 뒤 본문이 비치지 않게(J2-5) */}
+      <div className="shell-desk__sheet">
+        <div className="shell-desk__above" aria-live="polite">
+          <DispatchNotice line={line} />
+          {!line.dispatch && <DeskReceipt line={line} onOpen={onOpen} />}
+        </div>
+        <div className="shell-desk__card">
+          {writing && tab === "records" && <BranchPreview text={line.text} />}
+          <OttoLine line={line} placeholder={placeholderOf(tab, line.room, !!line.token)} state={state} micId={micId} onFail={line.fail} />
+          {under !== undefined && under !== null && (
+            <div className="shell-desk__under" aria-hidden={folded && !writing ? true : undefined}>
+              {under}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

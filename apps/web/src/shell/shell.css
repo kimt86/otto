@@ -152,6 +152,32 @@ body:has(.shell) {
 .shell-desk--float > * {
   pointer-events: auto;
 }
+/* 폰: 데스크 뒤에 --paper 페이드를 깐다 — 데스크 아래 여백(8 + safe-area)과 데스크 윗모서리 둘레로
+   뒤 본문 글·사진 조각이 비치지 않게. 누름은 그대로 본문으로 지나간다(J2-5) */
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-desk--float::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: calc(-1 * var(--s-3));
+  right: calc(-1 * var(--s-3));
+  top: calc(-1 * var(--s-5));
+  bottom: calc(-1 * (var(--s-2) + env(safe-area-inset-bottom)));
+  background: linear-gradient(to bottom, transparent, var(--paper) var(--s-5));
+  pointer-events: none;
+}
+/* 한 장: 위 영수증·시키기 한 줄 + 아래 OTTO 줄·자리 줄. 면·모서리·그림자는 이 장 하나에만 */
+.shell-desk--float .shell-desk__sheet {
+  position: relative;
+  background: var(--paper-raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--lift-desk);
+  overflow: hidden;
+  transition: box-shadow var(--m-settle);
+}
+.shell-desk--float[data-state="writing"] .shell-desk__sheet,
+.shell-desk--float[data-state="listening"] .shell-desk__sheet {
+  box-shadow: var(--lift-desk), 0 0 0 1px var(--rule);
+}
 .shell-desk__card {
   position: relative;
   background: var(--paper-raised);
@@ -164,6 +190,13 @@ body:has(.shell) {
 .shell-desk[data-state="listening"] .shell-desk__card {
   box-shadow: var(--lift-desk), 0 0 0 1px var(--rule);
 }
+.shell-desk--float .shell-desk__card,
+.shell-desk--float[data-state="writing"] .shell-desk__card,
+.shell-desk--float[data-state="listening"] .shell-desk__card {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
 .shell-desk__above {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -172,6 +205,31 @@ body:has(.shell) {
 }
 .shell-desk__above:empty {
   display: none;
+}
+/* 떠 있는 데스크: 위 한 줄은 장 안 윗칸 — 틈 없이 괘선 하나로 OTTO 줄과 나눈다.
+   장은 아래에 붙어 있으니 윗칸이 펼쳐지며 데스크에서 영수증이 올라 나오는 꼴이 된다 */
+.shell-desk--float .shell-desk__above {
+  gap: 0;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.shell-desk--float .shell-desk__above > * {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: shell-unfold var(--m-rise) both;
+}
+.shell-desk--float .shell-desk__above > * + * {
+  border-top: 1px solid var(--rule);
+}
+.shell-desk--float .shell-desk__above .d-receipt--floating {
+  padding: 0 var(--s-4) 0 18px;
+}
+@keyframes shell-unfold {
+  from { max-height: 0; opacity: 0; }
+  60% { opacity: 1; }
+  to { max-height: 160px; opacity: 1; }
 }
 /* 영수증: 글은 말줄임, 되돌리기는 늘 오른쪽 화면 안에 */
 .shell-desk__above > .d-receipt--floating {
@@ -1173,6 +1231,7 @@ div.shell-me__row {
 @media (prefers-reduced-motion: reduce) {
   .shell-desk__under,
   .shell-desk__card,
+  .shell-desk__sheet,
   .shell-place,
   .shell-place__word,
   .shell-status__dot {
@@ -1187,7 +1246,8 @@ div.shell-me__row {
     animation: none;
   }
   .shell-notice,
-  .shell-say {
+  .shell-say,
+  .shell-desk--float .shell-desk__above > * {
     animation-name: d-fade;
   }
   .shell-status[data-conn="connecting"] .shell-status__dot,
