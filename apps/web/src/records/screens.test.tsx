@@ -13,11 +13,9 @@ import { installFakeApi, REGISTRY, type FakeApi } from "./test-fake-api.ts";
 import { renderSettled } from "./render-settled.ts";
 import { CalendarBody } from "./calendar/calendar-app.tsx";
 import { buildItems, eventsOn, itemsByDay, monthCells, occursOn, shiftMonth as calShift, timeText } from "./calendar/calendar-model.ts";
-import { DiaryFeed, EmojiPick } from "./diary/diary-app.tsx";
 import { byMonth, filterEntries, matchEntry, monthCounts, topTags } from "./diary/diary-model.ts";
 import { LedgerBody } from "./ledger/ledger-app.tsx";
 import { dayTotal, groupByDay, inMonth, openMonth, shiftMonth, signed, spendByCategory, totals, won } from "./ledger/ledger-model.ts";
-import { MemoBoard } from "./memo/memo-app.tsx";
 import { cardColor, filterMemos, labelsOf, splitPinned } from "./memo/memo-model.ts";
 import { previewLines } from "./preview.ts";
 
@@ -115,19 +113,6 @@ describe("일기", () => {
     expect(filterEntries(rows, null, "가짜친구").map((r) => r.id)).toEqual(["3"]);
     expect(topTags(rows, 2)).toEqual([["날씨", 2], ["운동", 1]]);
   });
-  it("피드 그림: 달 머리·카드(제목·본문 미리보기·태그)·더 보기 없음, 일기 주소는 #/records/diary/e/<번호>", () => {
-    const h = renderToStaticMarkup(<DiaryFeed rows={rows} />);
-    expect(h).toContain('href="#/records/diary/e/1"');
-    expect(text(h)).toContain("2026년 12월 2편");
-    expect(text(h)).toContain("첫눈");
-    expect(text(h)).toContain("오늘 첫눈이 왔다.");
-    expect(text(h)).toContain("• 우산");
-    expect(h).toContain("빈 일기");
-    expect(text(renderToStaticMarkup(<DiaryFeed rows={rows} q="우산" />))).toContain("본문에서 찾았어요");
-    expect(text(renderToStaticMarkup(<DiaryFeed rows={rows} q="없는말" />))).toContain("찾는 일기가 없어요");
-    expect(text(renderToStaticMarkup(<DiaryFeed rows={[]} />))).toContain("아직 일기가 없어요");
-    expect(renderToStaticMarkup(<EmojiPick label="기분" options={["🙂", "😐"]} value="🤔" onChange={() => {}} />)).toContain('aria-label="🤔"'); // 목록 밖 값도 보인다
-  });
   it("저장이 마크다운 본문을 보낸다 — 새 일기는 POST {본문 bodyMd}, 있던 일기는 바뀐 칸(본문)만 PATCH", async () => {
     const api = installFakeApi();
     const cols = colsOf(info("diary"));
@@ -217,18 +202,6 @@ describe("메모", () => {
     expect(cardColor("javascript:")).toBe("var(--surface)");
     expect(previewLines(fromMarkdown("- 가\n- 나\n\n끝"))).toEqual(["• 가", "• 나", "끝"]);
   });
-  it("판 그림: 고정됨 · 다른 메모 묶음, 카드(제목·미리보기·라벨·색), 빈 메모, 안내", () => {
-    const h = renderToStaticMarkup(<MemoBoard rows={rows} labels={labelsOf(rows)} />);
-    expect(text(h)).toContain("고정됨 1개");
-    expect(text(h)).toContain("다른 메모 2개");
-    expect(h).toContain('href="#/records/memo/e/2"');
-    expect(h).toContain("background:var(--memo-yellow)");
-    expect(text(h)).toContain("우유 계란");
-    expect(text(h)).toContain("• 가");
-    expect(text(h)).toContain("빈 메모");
-    expect(text(renderToStaticMarkup(<MemoBoard rows={rows} labels={[]} q="없는말" />))).toContain("찾는 메모가 없어요");
-    expect(text(renderToStaticMarkup(<MemoBoard rows={[]} labels={[]} />))).toContain("아직 메모가 없어요");
-  });
   it("목록을 읽고(GET) 새 메모를 만든다(POST — 본문 bodyMd 마크다운), 고치면 바뀐 칸만 PATCH", async () => {
     const api = installFakeApi();
     seed(api, "memo", [{ title: "장보기", pinned: false, bodyMd: "우유" }]);
@@ -239,26 +212,5 @@ describe("메모", () => {
     expect(writes(api)[0]).toEqual({ method: "POST", path: "/api/records/memo", body: { fields: { title: "새", pinned: false, bodyMd: "새 글" } } });
     await saveForm(info("memo"), row!, { ...row!.values, pinned: true });
     expect(writes(api)[1]).toEqual({ method: "PATCH", path: "/api/records/memo/1", body: { fields: { pinned: true } } });
-  });
-});
-
-describe("앱 화면 자리 — #/records/:app 이 이 화면들을 연다", () => {
-  it("APP_SCREENS 에 가계부·일기·캘린더·메모가 있고, 각 앱 화면이 받은 뒤 그려진다(공통 목록 화면 아님)", async () => {
-    // U38 이 운동·식사·독서·여행·영상 글을 더했다(screens-u38.test.tsx)
-    expect(Object.keys(APP_SCREENS).sort()).toEqual(["calendar", "diary", "ledger", "meal", "memo", "reading", "travel", "videos", "workout"]);
-    installFakeApi();
-    await loadSpace(true);
-    const heads: Record<string, string> = { ledger: "새 거래", diary: "새 일기", calendar: "새 일정", memo: "새 메모" };
-    for (const [key, add] of Object.entries(heads)) {
-      const h = await renderSettled(<RecordsSpace path={[key]} />);
-      expect([key, h.includes(`data-app="${key}"`), text(h).includes(add), text(h).includes("새 기록")]).toEqual([key, true, true, false]);
-    }
-  });
-  it("일기·메모 주소 /new 는 본문 편집 화면(DocEntry), 없는 번호는 안내", async () => {
-    installFakeApi();
-    await loadSpace(true);
-    // 읽기 전(첫 그림)은 읽는 중
-    expect(text(await renderSettled(<RecordsSpace path={["memo", "new"]} />))).toContain("메모를 읽는 중");
-    expect(text(await renderSettled(<RecordsSpace path={["diary", "e", "99"]} />))).toContain("일기를 읽는 중");
   });
 });

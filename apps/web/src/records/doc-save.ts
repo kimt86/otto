@@ -4,7 +4,7 @@
 //   새 기록: POST /api/records/:app {칸들 + 본문}(빈 칸은 뺌).
 //   있던 기록: 칸과 본문을 읽은 값과 맞대어 **바뀐 칸만** PATCH(모모 NOTES 21행 — 못 읽은 칸을 빈칸으로 덮지 않게). 바뀐 게 없으면 서버에 가지 않는다.
 // 문서 충돌 고르기(ConflictDialog)는 없다 — 원본이 DB 한 곳이고, 다른 기기에서 고친 것은 PATCH 가 바꾼 칸만 덮는다(같은 칸이면 나중 것이 이긴다, 가설: 1인용이라 충분).
-import { blank, changedValues } from "./col-form.tsx";
+import { blank, changedValues } from "./fields.ts";
 import { fromMarkdown, toMarkdown, type Block } from "./doc-blocks.ts";
 import type { Col, Values } from "./model.ts";
 import { recordsApi, type RecordData } from "./records-api.ts";

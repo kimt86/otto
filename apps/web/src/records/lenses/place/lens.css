@@ -1,0 +1,98 @@
+/* 다닌 곳 렌즈(D2-5). 접두 place-. 여행 이름은 명조, 날짜는 caption. */
+.place-head {
+  margin-bottom: var(--s-7);
+}
+.place-head__empty {
+  color: var(--ink-2);
+}
+.place-next {
+  margin-bottom: var(--s-6);
+}
+.place-next__eyebrow {
+  color: var(--ink-3);
+  margin-bottom: var(--s-2);
+}
+.place-next__eyebrow.t-seal {
+  color: var(--seal);
+}
+.place-next__d {
+  font-family: var(--font-serif);
+  font-size: 4.5rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums lining-nums;
+  margin-bottom: var(--s-3);
+}
+.place-next__dl {
+  font-style: italic;
+  margin-right: 0.04em;
+}
+.place-next__name {
+  word-break: keep-all;
+}
+.place-next__when {
+  margin-top: var(--s-1);
+  color: var(--ink-2);
+}
+.place-head__year {
+  padding-bottom: var(--s-3);
+  border-bottom: 2px solid var(--rule-strong);
+  color: var(--ink-3);
+}
+.place-year {
+  margin-top: var(--s-5);
+}
+.place-year__label {
+  color: var(--ink-3);
+  margin-bottom: var(--s-1);
+}
+.place-year__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place-trip {
+  display: grid;
+  gap: 2px;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.place-trip__name {
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.75rem;
+  word-break: keep-all;
+}
+.place-trip__when {
+  color: var(--ink-3);
+}
+
+/* 줄 */
+.place-line {
+  display: block;
+}
+.place-line__name {
+  display: block;
+  font-weight: 600;
+  word-break: keep-all;
+}
+.place-line__at {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.place-line__when {
+  display: block;
+  color: var(--ink-3);
+}
+
+/* 펼친 칸 */
+.place-edit {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-3) 0 var(--s-2);
+}
+.place-edit__dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-4);
+}

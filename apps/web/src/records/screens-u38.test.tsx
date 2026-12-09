@@ -14,9 +14,7 @@ import { PaceReadout, saveWeight, SetsEditor, WorkoutList, weightTitle } from ".
 import { addSet, blankSet, bodyLine, draftsOf, dropSet, fmtDur, fmtKm, fmtPace, kindTabOf, ofKind, paceOf, parseDurationText, patchSet, runPace, setsPayload, setsSummary, volumeKg, weekCount, weekRange, weightDelta, weightErrors } from "./workout/workout-model.ts";
 import { MealBody } from "./meal/meal-app.tsx";
 import { defaultMonth, groupByDay as mealDays, guessSlot, monthStats, shiftMonth as mealShift } from "./meal/meal-model.ts";
-import { BookList } from "./reading/reading-app.tsx";
 import { filterBooks, finishedIn, period, pickStatus, sortBooks, statusCounts } from "./reading/reading-model.ts";
-import { TripList } from "./travel/travel-app.tsx";
 import { durationLabel, filterTrips, groupByYear, nights, rangeLabel, tagsOf, validateTrip } from "./travel/travel-model.ts";
 
 beforeEach(() => resetSpace());
@@ -245,15 +243,6 @@ describe("독서", () => {
     expect(pickStatus("reading", { started: "", finished: "" }, "2026-12-08")).toEqual({ started: "2026-12-08", finished: "" });
     expect(pickStatus("done", { started: "", finished: "2026-01-01" }, "2026-12-08").finished).toBe("2026-01-01");
   });
-  it("목록 그림: 제목·저자·상태 이름·기간·별점", () => {
-    const h = text(renderToStaticMarkup(<BookList rows={sortBooks(rows)} onOpen={() => {}} emptyText="없음" />));
-    expect(h).toContain("가 책");
-    expect(h).toContain("김");
-    expect(h).toContain("읽는 중");
-    expect(h).toContain("완독");
-    expect(h).toContain("2026.10.1 ~ 2026.11.2");
-    expect(text(renderToStaticMarkup(<BookList rows={[]} onOpen={() => {}} emptyText="아직 적은 책이 없어요." />))).toContain("아직 적은 책이 없어요.");
-  });
   it("만들기(POST)·고치기(바뀐 칸만 PATCH)", async () => {
     const api = installFakeApi();
     seed(api, "reading", [{ title: "책", status: "reading" }]);
@@ -286,16 +275,6 @@ describe("여행", () => {
     expect(validateTrip({ title: "x", startDate: "2026-05-04", endDate: "2026-05-01" })).toEqual(["종료일이 시작일보다 앞이에요"]);
     expect(validateTrip({ title: "x", startDate: "2026-05-01", endDate: "2026-05-04" })).toEqual([]);
   });
-  it("목록 그림: 연도 묶음·기간·태그, 줄은 그 여행 주소(#/records/travel/e/<번호>)", () => {
-    const h = renderToStaticMarkup(<TripList rows={rows} tags={tagsOf(rows)} />);
-    expect(text(h)).toContain("2026년");
-    expect(text(h)).toContain("제주");
-    expect(text(h)).toContain("2026.5.1 – 5.4 · 3박 4일, 제주도");
-    expect(text(h)).toContain("#가족");
-    expect(h).toContain('href="#/records/travel/e/1"');
-    expect(text(renderToStaticMarkup(<TripList rows={[]} tags={[]} />))).toContain("아직 여행이 없어요");
-    expect(text(renderToStaticMarkup(<TripList rows={rows} tags={[]} q="없는말" />))).toContain("찾는 여행이 없어요");
-  });
   it("만들기(POST)·고치기(바뀐 칸만 PATCH)", async () => {
     const api = installFakeApi();
     seed(api, "travel", [{ title: "제주", startDate: "2026-05-01" }]);
@@ -304,28 +283,6 @@ describe("여행", () => {
     expect(writes(api)[0]).toEqual({ method: "POST", path: "/api/records/travel", body: { fields: { title: "부산", startDate: "2026-09-01" } } });
     await saveForm(info("travel"), row!, { ...row!.values, endDate: "2026-05-04" });
     expect(writes(api)[1]).toEqual({ method: "PATCH", path: "/api/records/travel/1", body: { fields: { endDate: "2026-05-04" } } });
-  });
-});
-
-describe("앱 화면 자리 — 다섯이 더 열린다", () => {
-  it("APP_SCREENS 에 운동·식사·독서·여행·영상 글이 있고 모두 공통 목록 화면이 아니라 제 화면이다", async () => {
-    expect(Object.keys(APP_SCREENS).sort()).toEqual(["calendar", "diary", "ledger", "meal", "memo", "reading", "travel", "videos", "workout"]);
-    installFakeApi();
-    await loadSpace(true);
-    const heads: Record<string, string> = { workout: "새 웨이트", meal: "새 끼니", reading: "책 추가", travel: "새 여행" };
-    for (const [key, add] of Object.entries(heads)) {
-      const h = await renderSettled(<RecordsSpace path={[key]} />);
-      expect([key, h.includes(`data-app="${key}"`), text(h).includes(add), text(h).includes("새 기록")]).toEqual([key, true, true, false]);
-    }
-    const v = text(await renderSettled(<RecordsSpace path={["videos"]} />));
-    expect(v).toContain("새 영상");
-    expect(v).not.toContain("준비 중");
-  });
-  it("기록 홈 앱 목록에 「영상 글」이 있다", async () => {
-    installFakeApi();
-    await loadSpace(true);
-    expect(spaceState().apps.map((a) => a.name)).toContain("영상 글");
-    expect(text(renderToStaticMarkup(<RecordsSpace path={[]} />))).toContain("영상 글");
   });
 });
 

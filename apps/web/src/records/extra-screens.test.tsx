@@ -5,17 +5,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { customIcon, ICON_OF } from "./custom/icons.ts";
-import { ColsEditor } from "./custom/custom-app.tsx";
 import { blankDraft, buildSpec, colsOfSpec, createCustomApp, draftOf, initialCustom, rowOfCustom, rowText, saveCustomRow, saveCustomSpec, type ColDraft } from "./custom/custom-flow.ts";
 import type { CustomAppFull, CustomRowData, CustomSpecInfo, PhotoInfo, VaultMeta } from "./extra-api.ts";
-import { PhotoGrid } from "./photos/photos-app.tsx";
-import { attachableApps, attachedText, attachPhoto, detachPhoto, recordChoice, uploadNotice, uploadPhotos } from "./photos/photos-flow.ts";
-import { SecretList, VaultUnavailableNotice } from "./vault/vault-app.tsx";
 import { changedFields, fieldsOf, filterItems, loadVault, MASK, revealSecret, saveSecret, validateSecret } from "./vault/vault-flow.ts";
 import { REGISTRY } from "./test-fake-api.ts";
 import { colsOf, rowOf } from "./model.ts";
-import { MediaView, posterSrc } from "./media.tsx";
-import { Viewer } from "./viewer.tsx";
 import { textBlock } from "./doc-blocks.ts";
 
 interface Call {
@@ -53,41 +47,8 @@ const secret1 = { ...metas[0]!, value: SECRET, account: "tester", note: "시험�
 const listProps = { items: metas, tags: ["금융", "집"], q: "", tag: null, onQuery: () => {}, onTag: () => {}, onShow: () => {}, onHide: () => {}, onCopy: () => {}, onEdit: () => {} };
 
 describe("비밀 보관함", () => {
-  it("목록: 값은 기본으로 가려져 있고(••••••••) 이름·종류·태그만 보인다, 값 API 는 안 불린다", async () => {
-    const calls = fake((m, p) => (p === "/api/vault" ? json(200, { items: metas }) : json(404, {})));
-    const load = await loadVault();
-    expect(load.phase).toBe("ready");
-    const h = renderToStaticMarkup(<SecretList {...listProps} items={load.phase === "ready" ? load.items : []} revealed={{}} />);
-    expect(text(h)).toContain("가짜 은행");
-    expect(text(h)).toContain("계좌");
-    expect(h.split(MASK).length - 1).toBe(2); // 두 줄 모두 가림
-    expect(h).toContain("보기");
-    expect(h).not.toContain(SECRET);
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/vault"]); // reveal 없음
-  });
 
-  it("「보기」를 누르면 값 API(POST /api/vault/:id/reveal)를 부르고 그 줄만 값이 보인다", async () => {
-    const calls = fake((m, p) => (p === "/api/vault/1/reveal" && m === "POST" ? json(200, { item: secret1 }) : json(404, {})));
-    const it = await revealSecret(1);
-    expect(calls).toEqual([{ method: "POST", path: "/api/vault/1/reveal", body: null }]);
-    expect(it.value).toBe(SECRET);
-    const h = renderToStaticMarkup(<SecretList {...listProps} revealed={{ 1: it }} />);
-    expect(h).toContain(SECRET);
-    expect(h.split(MASK).length - 1).toBe(1); // 다른 한 줄은 그대로 가림
-    expect(text(h)).toContain("tester");
-    expect(h).toContain("가리기");
-  });
 
-  it("열쇠 없음(503 vault_unavailable)이면 오류가 아니라 안내 글(까닭 + 할 일)", async () => {
-    fake(() => json(503, { error: "vault_unavailable", reason: "no_key", message: "보관함 열쇠가 없어요." }));
-    const load = await loadVault();
-    expect(load).toMatchObject({ phase: "unavailable", reason: "no_key" });
-    if (load.phase !== "unavailable") throw new Error("unreachable");
-    const t = text(renderToStaticMarkup(<VaultUnavailableNotice load={load} />));
-    expect(t).toContain("보관함 열쇠가 없어서 열 수 없어요");
-    expect(t).toContain("보관함 열쇠가 없어요.");
-    expect(t).toContain("node scripts/vault-key.mjs");
-  });
 
   it("값 읽기가 503 이면 VaultUnavailableError(화면이 목록을 다시 읽어 안내로 바뀐다), 그 밖 오류는 그대로", async () => {
     fake(() => json(503, { error: "vault_unavailable", reason: "wrong_key", message: "다른 열쇠예요" }));
@@ -129,55 +90,6 @@ describe("비밀 보관함", () => {
 
 // ── 사진 ─────────────────────────────
 const photo = (id: number, o: Partial<PhotoInfo> = {}): PhotoInfo => ({ id, path: `2026/12/${id}.jpg`, ext: "jpg", mime: "image/jpeg", bytes: 10, takenAt: null, width: null, height: null, caption: "", recordKind: null, recordId: null, createdAt: "", ...o });
-
-describe("사진", () => {
-  it("사진을 고르면 장마다 업로드 API(POST /api/photos multipart)를 부른다, 한 장이 실패해도 나머지는 계속", async () => {
-    const calls = fake((_m, _p, body) => {
-      const name = (body as FormData).get("file") instanceof File ? ((body as FormData).get("file") as File).name : "";
-      return name === "bad.jpg" ? json(400, { message: "사진 형식이 아니에요" }) : json(201, { photo: photo(name === "a.jpg" ? 1 : 2), created: true });
-    });
-    const files = ["a.jpg", "bad.jpg", "b.jpg"].map((n) => new File(["x"], n, { type: "image/jpeg" }));
-    const r = await uploadPhotos(files);
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /api/photos", "POST /api/photos", "POST /api/photos"]);
-    expect(calls[0]!.body).toBeInstanceOf(FormData);
-    expect(r.added.map((p) => p.id)).toEqual([1, 2]);
-    expect(r.failed).toEqual([{ name: "bad.jpg", message: "사진 형식이 아니에요 (400)" }]);
-    expect(uploadNotice(r)).toBe("2장 올렸어요, 1장은 못 올렸어요");
-  });
-
-  it("같은 사진을 다시 올리면(200) 「이미 있었어요」", async () => {
-    fake(() => json(200, { photo: photo(1), created: false }));
-    const r = await uploadPhotos([new File(["x"], "a.jpg")]);
-    expect(r.same).toHaveLength(1);
-    expect(uploadNotice(r)).toBe("1장은 이미 있었어요");
-  });
-
-  it("썸네일 격자: 사진 주소는 같은 출처 /api/photos/:id/file, 붙은 기록 표지, HEIC 는 형식 이름 자리", () => {
-    const photos = [photo(1, { caption: "점심", recordKind: "meal", recordId: 12 }), photo(2, { ext: "heic", path: "2026/12/2.heic" })];
-    const h = renderToStaticMarkup(<PhotoGrid photos={photos} onOpen={() => {}} attached={(p) => attachedText(p, REGISTRY)} />);
-    expect(h).toContain('src="/api/photos/1/file"');
-    expect(h).not.toContain("/api/photos/2/file");
-    expect(text(h)).toContain("식사 #12");
-    expect(text(h)).toContain("HEIC");
-  });
-
-  it("기록에 붙이기·떼기는 PATCH(recordKind·recordId, 떼기는 null), 붙일 수 있는 앱은 표가 있는 레지스트리 앱", async () => {
-    const calls = fake(() => json(200, { photo: photo(1) }));
-    await attachPhoto(1, "ledger", 11);
-    await detachPhoto(1);
-    expect(calls).toEqual([
-      { method: "PATCH", path: "/api/photos/1", body: { recordKind: "ledger", recordId: 11 } },
-      { method: "PATCH", path: "/api/photos/1", body: { recordKind: null, recordId: null } },
-    ]);
-    expect(attachableApps(REGISTRY).map((a) => a.app)).not.toContain("videos");
-    expect(attachableApps(REGISTRY).map((a) => a.app)).toContain("ledger");
-  });
-
-  it("기록 고르기 줄 이름은 날짜 · 제목", () => {
-    const ledger = REGISTRY.find((a) => a.app === "ledger")!;
-    expect(recordChoice(ledger, { id: 11, sourceLineId: null, extId: null, createdAt: "", updatedAt: "", date: "2026-12-08", kind: "expense", amount: 12000, memo: "김치찌개" })).toEqual({ id: 11, label: "2026년 12월 8일 화요일 · 김치찌개" });
-  });
-});
 
 // ── 직접 만드는 앱 ─────────────────────────────
 const spec2: CustomSpecInfo = { format: 1, cols: [{ key: "c1", header: "물 마신 양", kind: "number", unit: "ml", required: true }, { key: "c2", header: "때", kind: "select", options: ["아침", "점심"] }], date: undefined as never, icon: "GlassWater", hue: "sky", views: [{ type: "bar" }] };
@@ -256,15 +168,6 @@ describe("직접 만드는 앱", () => {
     expect(initialCustom({ ...spec2, date: "c3" }, "2026-12-08")).toEqual({ c3: "2026-12-08" });
   });
 
-  it("칸 정의 편집 목록: 두 칸이 보이고, 있던 칸은 종류를 못 바꾼다(비활성)·숨기기, 새 칸은 빼기", () => {
-    const h = renderToStaticMarkup(<ColsEditor drafts={[draftOf(spec2.cols[0]!), blankDraft()]} onChange={() => {}} />);
-    expect(h).toContain("칸 1");
-    expect(h).toContain("칸 2");
-    expect(h).toContain("숨기기");
-    expect(h).toContain("이 칸 빼기");
-    expect(h).toMatch(/<select[^>]*disabled=""[^>]*aria-label="칸 1 종류"/);
-    expect(h).toContain("칸 추가");
-  });
 
   it("앱 아이콘: 정의서 icon 이름 → 웹 아이콘, 모르는 이름은 격자", () => {
     expect(customIcon("GlassWater")).toBe(ICON_OF.GlassWater);
@@ -275,19 +178,5 @@ describe("직접 만드는 앱", () => {
     const ledger = REGISTRY.find((a) => a.app === "ledger")!;
     expect(colsOf(ledger).length).toBeGreaterThan(0);
     expect(rowOf(ledger, { id: 1, sourceLineId: null, extId: null, createdAt: "", updatedAt: "" }).id).toBe("1");
-  });
-});
-
-describe("본문 속 첨부 동영상·녹음", () => {
-  it("동영상 카드: 첫 장면 기억을 살피기 전엔 동영상을 받지 않는다(재생 단추만), 녹음도 마찬가지", () => {
-    const v = renderToStaticMarkup(<MediaView m={{ kind: "video", src: "/api/photos/file/2026/12/ab.mp4", name: "IMG_9.mov" }} />);
-    expect(posterSrc("/api/x")).toBe("/api/x#t=0.1");
-    expect(v).not.toContain("<video");
-    expect(v).toContain("IMG_9.mov 재생");
-    expect(renderToStaticMarkup(<MediaView m={{ kind: "audio", src: "/api/x/a.m4a", name: "녹음.m4a" }} />)).not.toContain("<video");
-  });
-  it("본문 보기는 첨부 줄을 이 카드로 그린다", () => {
-    const h = renderToStaticMarkup(<Viewer blocks={[textBlock("[IMG_9.mov](/api/photos/file/2026/12/ab.mp4)")]} />);
-    expect(h).toContain("IMG_9.mov 재생");
   });
 });

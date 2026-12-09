@@ -8,14 +8,12 @@ import { TabScreen } from "../App.tsx";
 import { customApps, FALLBACK_APPS, findApp, registryApps } from "./apps.ts";
 import { ColInput } from "./col-form.tsx";
 import { textBlock, type Block } from "./doc-blocks.ts";
-import { editKey, toItems } from "./editor.tsx";
 import { colsOf, rowOf, type Col, type Row } from "./model.ts";
 import { cellText, matchRow, RecordView, viewItems } from "./record-list.tsx";
 import { renderSettled } from "./render-settled.ts";
 import { gapsSay, HomeBody, RecordsList, RecordsSpace, rowSub, rowTitle } from "./space.tsx";
 import { loadSpace, resetSpace, setSpaceDeps, spaceState } from "./space-store.ts";
 import { CUSTOM, installFakeApi, REGISTRY } from "./test-fake-api.ts";
-import { groupBlocks, Viewer } from "./viewer.tsx";
 
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const hrefs = (h: string) => [...h.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
@@ -124,28 +122,9 @@ describe("기록 첫 화면 — 한 줄 입력 + 앱 격자", () => {
     expect(text(h)).toContain("다시 보기");
     expect(text(h)).toContain("가계부");
   });
-  it("탭 화면 자리(App TabScreen)가 #/records 에서 기록 첫 화면을 그린다 — 넓은 화면은 머리 없이(폰 머리만)", async () => {
-    await ready();
-    const h = renderToStaticMarkup(<TabScreen route={parseHash("#/records").route} />);
-    expect(h).toContain('class="tabscreen tabscreen--records"');
-    expect(h).toContain("nlh-apps");
-    expect(h).toContain('class="nlh-head"');
-    expect(h).not.toContain("snav");
-  });
 });
 
 describe("#/records/:app — 그 앱 화면 자리", () => {
-  it("표가 있는 레지스트리 앱은 공통 목록 화면(머리 = 앱 이름, 앱 색), 목록은 GET /api/records/<앱>", async () => {
-    const api = installFakeApi();
-    api.records.set("reading", [{ id: 5, sourceLineId: null, extId: null, createdAt: "", updatedAt: "", title: "가짜 책", started: "2026-12-01" }]);
-    await loadSpace(true);
-    const h = await renderSettled(<RecordsSpace path={["reading"]} />);
-    expect(h).toContain('data-app="reading"');
-    expect(h).toContain("nls--reading");
-    expect(h).toContain("--nl-hue:var(--hue-reading, var(--accent))");
-    expect(h).toMatch(/<h1 class="nlk-head__title">.*독서<\/h1>/);
-    expect(h).toContain("독서 기록을 읽는 중"); // 첫 그림은 읽는 중(목록은 effect 뒤)
-  });
   it("메모·가계부·일기·캘린더 등 모든 표 앱이 자기 자리를 연다, 영상 글(U38)·보관함·직접 만드는 앱(U39)도 「준비 중」이 아니다, 모르는 앱은 안내", async () => {
     installFakeApi();
     await loadSpace(true);
@@ -157,7 +136,7 @@ describe("#/records/:app — 그 앱 화면 자리", () => {
     expect(renderToStaticMarkup(<RecordsSpace path={["todo"]} />)).toContain("그런 앱이 없어요(todo)");
   });
   it("레지스트리를 읽기 전에 앱 주소로 열면 「읽는 중」(첫 화면으로 튕기지 않게)", () => {
-    expect(renderToStaticMarkup(<RecordsSpace path={["memo"]} />)).toContain("기록 앱 목록을 읽는 중");
+    expect(renderToStaticMarkup(<RecordsSpace path={["ledger"]} />)).toContain("기록 앱 목록을 읽는 중");
   });
   it("기록 앱 목록: 기록 첫 화면 · 앱들(지금 앱 강조) — 옛 넓은 화면 옆 목록 칸은 없앴다(docs/design.md §4.3)", async () => {
     installFakeApi();
@@ -216,41 +195,5 @@ describe("공통 기록 부품", () => {
     expect(viewItems(cols, row.values).map((x) => x.c.key)).toEqual(["a", "b", "d"]);
     // Sheet 는 dialog 라 정적 그림엔 열린 내용이 없다 — 칸 목록은 viewItems 로 확인
     expect(renderToStaticMarkup(<RecordView title="비밀" cols={cols} values={row.values} onEdit={() => {}} onClose={() => {}} />)).toContain("dialog");
-  });
-  it("본문 보기 — 이어진 목록은 하나, 빈 문단은 간격 하나(앞뒤 버림), 표는 첫 줄 머리글, 링크·사진은 같은 출처·https 만", () => {
-    const bs: Block[] = [textBlock(""), textBlock("가", "HEADING_1"), textBlock(""), textBlock(""), textBlock("하나", "NORMAL_TEXT", true), textBlock("둘", "NORMAL_TEXT", true), textBlock("")];
-    expect(groupBlocks(bs).map((g) => g.kind)).toEqual(["one", "gap", "list"]);
-    const h = renderToStaticMarkup(
-      <Viewer
-        blocks={[
-          textBlock("주소 https://example.com/a 보기 [사진 글](/api/photos/3/file) [나쁜](javascript:alert(1))"),
-          { kind: "locked", label: "표", raw: "| 머리 | 둘 |\n| --- | --- |\n| 값 | 2 |", rows: [["머리", "둘"], ["값", "2"]] },
-          { kind: "locked", label: "코드", raw: "```\nx\n```", preview: "x" },
-          { kind: "image", src: "/api/photos/4/file", alt: "" },
-          { kind: "image", src: "javascript:alert(1)", alt: "" },
-        ]}
-      />,
-    );
-    expect(h).toContain('<a href="https://example.com/a" target="_blank"');
-    expect(h).toContain('<a href="/api/photos/3/file" rel="noreferrer">사진 글</a>');
-    expect(h).not.toContain('href="javascript');
-    expect(h).toContain("<th>머리</th>");
-    expect(h).toContain("<td>값</td>");
-    expect(h).toContain('<pre class="nlv-other">x</pre>');
-    expect(h).toContain('<img class="nlp-img" src="/api/photos/4/file"');
-    expect(h).not.toContain('src="javascript');
-  });
-  it("편집기 키 — Enter 나누기(목록은 잇기) · 맨 앞 Backspace 붙이기 · 끝 Delete 붙이기", () => {
-    const items = toItems([textBlock("안녕하세요"), textBlock("목록", "NORMAL_TEXT", true)]);
-    const split = editKey(items, 0, "Enter", false, 2, 2, "안녕하세요")!;
-    expect(split.items.map((i) => (i.block as { text: string }).text)).toEqual(["안녕", "하세요", "목록"]);
-    expect(editKey(items, 0, "Enter", true, 2, 2, "안녕하세요")).toBeNull(); // Shift+Enter 는 글상자 안 줄바꿈
-    const listSplit = editKey(items, 1, "Enter", false, 2, 2, "목록")!;
-    expect(listSplit.items[2]!.block).toMatchObject({ kind: "text", bullet: true });
-    const join = editKey(items, 1, "Backspace", false, 0, 0, "목록")!;
-    expect(join.items.map((i) => (i.block as { text: string }).text)).toEqual(["안녕하세요목록"]);
-    expect(join.focus).toEqual({ key: items[0]!.key, at: 5 });
-    const del = editKey(items, 0, "Delete", false, 5, 5, "안녕하세요")!;
-    expect(del.items).toHaveLength(1);
   });
 });

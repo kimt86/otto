@@ -4,8 +4,6 @@
 // 자료는 가짜 이름.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CustomBody, SEARCH_PICK } from "./custom/bodies.tsx";
-import { CustomViews } from "./custom/chart.tsx";
 import { moveToLane, rowSub, toggleCheck } from "./custom/custom-flow.ts";
 import { boardLanes, cardsOrder, checklistOrder, customViewsOf, groupLabel, groupRows, habit, isBodyView, measureText, measureValue, type BodyView } from "./custom/views.ts";
 import type { CustomColDef, CustomSpecInfo } from "./extra-api.ts";
@@ -51,13 +49,6 @@ const choreRows = () => [
   row({ task: "화분", done: false, due: null, state: "나중에" }, 5),
 ];
 
-const noop = () => {};
-const body = (spec: CustomSpecInfo, rows: Row[], initial?: string) =>
-  renderToStaticMarkup(
-    <CustomBody spec={spec} views={customViewsOf(spec).filter(isBodyView)} rows={rows} today={today} onOpen={noop} onToggle={noop} onMove={noop} {...(initial ? { initial } : {})}>
-      <p>찾기 목록</p>
-    </CustomBody>,
-  );
 
 describe("보기 읽기 — 일곱 종류(너그럽게, 6개까지)", () => {
   it("모모 보기 모양 그대로 읽는다: 통계·잔디·목록·체크리스트·칸반·카드", () => {
@@ -188,136 +179,6 @@ describe("셈 — 모모 aggregate·custom-app 시험 옮김", () => {
     expect(rowSub(s, row({ ml: 300, tags: null, took: null }))).toBe("300ml");
     expect(rowSub(s, row({ ml: null, tags: ["회사", "아침"], took: 60 }))).toBe("회사, 아침 · 60");
     expect(rowSub({ format: 1, cols: WATER_COLS }, row({ ml: 1 }))).toBe("");
-  });
-});
-
-describe("그림 — 통계·잔디 카드(목록 위)", () => {
-  it("통계: 이번 주·지난주·전체 값, 거르기(커피만 1개)", () => {
-    const spec = water([{ type: "stats", per: "week", items: [{ label: "마신 양", col: "ml", op: "sum" }, { label: "커피", op: "count", where: { col: "drink", is: "커피" } }] }]);
-    const h = renderToStaticMarkup(<CustomViews spec={spec} rows={waterRows()} today={today} />);
-    const t = text(h);
-    expect(h).toContain("nlcu-card--wide");
-    expect(t).toContain("통계 이번 주, 전체 5줄");
-    // 이번 주(12-07~): 300+250+500 = 1,050ml, 지난주(11-30~): 200ml, 전체 1,400ml
-    expect(t).toContain("마신 양 1,050ml 지난주 200ml");
-    expect(t).toContain("커피 1개 지난주 0개");
-    expect(t).toMatch(/전체 마신 양 1,400ml 커피 1개/);
-  });
-
-  it("통계 나눠 보기(by): 칸 값마다 표 둘(이번 주·전체)", () => {
-    const spec = water([{ type: "stats", per: "week", by: "drink", items: [{ label: "양", col: "ml", op: "sum" }] }]);
-    const h = renderToStaticMarkup(<CustomViews spec={spec} rows={waterRows()} today={today} />);
-    expect(count(h, "<table")).toBe(2);
-    const t = text(h);
-    expect(t).toContain("이번 주 마신 것별 마신 것 양 물 800ml 커피 250ml");
-    expect(t).toContain("전체 마신 것별 마신 것 양 물 1,000ml 커피 250ml 차 150ml");
-  });
-
-  it("잔디: 이어 한 날·이번 달, 최근 n주 칸, 이번 주 칸(월·화 한 날, 수~일은 앞날)", () => {
-    const spec = water([{ type: "habit", weeks: 4, title: "물 마신 날" }]);
-    const h = renderToStaticMarkup(<CustomViews spec={spec} rows={waterRows()} today={today} />);
-    const t = text(h);
-    expect(t).toContain("물 마신 날 최근 4주");
-    expect(t).toMatch(/이어 한 날 2일 ?, 이번 달 3일/);
-    const cells = [...h.matchAll(/<i title="([^"]+)" data-day="([^"]+)" class="([^"]+)"/g)].map((m) => ({ day: m[2]!, cls: m[3]! }));
-    expect(cells).toHaveLength(28);
-    const week = cells.slice(-7);
-    expect(week.map((c) => c.day)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
-    expect(week.map((c) => (c.cls.includes("--hit") ? "hit" : c.cls.includes("--future") ? "future" : "none"))).toEqual(["hit", "hit", "future", "future", "future", "future", "future"]);
-    expect(week[1]!.cls).toContain("nlcu-habit__cell--today");
-    expect(cells.find((c) => c.day === "2026-12-03")!.cls).toContain("--hit");
-    expect(cells.find((c) => c.day === "2026-12-04")!.cls).toBe("nlcu-habit__cell");
-    expect(h).toContain('aria-label="최근 4주 중 한 날 4일"');
-  });
-
-  it("그림 보기·통계·잔디는 한 격자에 정의서 차례로, 몸 보기는 카드 칸에 안 나온다", () => {
-    const spec = water([{ type: "habit" }, { type: "checklist", check: "hot" }, { type: "chart", chart: "donut", by: "drink" }, { type: "stats", per: "day", items: [{ label: "양", col: "ml", op: "sum" }] }]);
-    const h = renderToStaticMarkup(<CustomViews spec={spec} rows={waterRows()} today={today} />);
-    expect([...h.matchAll(/<section class="nlcu-card[^"]*" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(["날마다", "마신 것별 줄 수", "통계"]);
-    expect(h).not.toContain("nlcu-check");
-  });
-});
-
-describe("그림 — 몸 보기(목록 자리)", () => {
-  it("체크리스트: 남은 것(날짜 순) 다음 끝낸 것(늦은 것부터), 체크 상태가 aria-checked 로", () => {
-    const h = body(chores([{ type: "checklist", check: "done" }]), choreRows());
-    const t = text(h);
-    expect(t).toContain("남은 것 3개");
-    expect(t).toContain("끝냄 2개");
-    const order = [...h.matchAll(/aria-label="([^"]+) — 끝냄"/g)].map((m) => m[1]);
-    expect(order).toEqual(["설거지", "청소", "화분", "분리수거", "빨래"]);
-    expect(count(h, 'role="checkbox" aria-checked="false"')).toBe(3);
-    expect(count(h, 'role="checkbox" aria-checked="true"')).toBe(2);
-    expect(t).toContain("설거지 12월 8일");
-    // 보기 고르기: 정의서 보기 + 찾기, 처음은 첫 보기
-    expect(h).toMatch(/role="radio" aria-checked="true" class="nlk-seg__opt nlk-seg__opt--on">체크리스트</);
-    expect(t).toContain("찾기");
-    expect(t).not.toContain("찾기 목록");
-  });
-
-  it("칸반: 고를 값마다 열과 그 열의 줄, 카드마다 상태 바꾸기 고르기(지금 값 골라짐)", () => {
-    const h = body(chores([{ type: "board", by: "state" }]), choreRows());
-    const lanes = [...h.matchAll(/<section class="nlcu-lane" aria-label="([^"]+)">([\s\S]*?)<\/section>/g)].map((m) => [m[1], [...m[2]!.matchAll(/nlr-row__title">([^<]+)</g)].map((x) => x[1])]);
-    expect(lanes).toEqual([
-      ["할 것", ["청소"]],
-      ["하는 중", ["설거지"]],
-      ["끝", ["빨래", "분리수거"]],
-      ["나중에", ["화분"]],
-    ]);
-    expect(count(h, 'aria-label="상태 바꾸기"')).toBe(5);
-    expect(h).toContain('<option value="나중에" selected="">나중에</option>');
-  });
-
-  it("카드: 날짜 늦은 것부터 격자, 날짜 글", () => {
-    const h = body(chores([{ type: "cards" }]), choreRows());
-    expect([...h.matchAll(/nlcu-ccard"[^>]*><span class="nlr-row__title">([^<]+)</g)].map((m) => m[1])).toEqual(["청소", "설거지", "분리수거", "빨래", "화분"]);
-    expect(text(h)).toContain("청소 12월 10일");
-  });
-
-  it("목록: 날마다 묶고 묶음 합계, 줄 이름 틀 {drink} {ml}·덧글 {tags}", () => {
-    const h = body(water([{ type: "list", total: { col: "ml", op: "sum" } }]), waterRows());
-    const t = text(h);
-    expect(t).toContain("오늘 · 12월 8일 화요일 550ml");
-    expect(t).toContain("어제 · 12월 7일 월요일 500ml");
-    expect(t).toContain("커피 250ml 회사");
-  });
-
-  it("「찾기」를 고르면 지금 찾기 목록(children), 몸 보기가 없거나 줄이 없으면 찾기 목록만(고르기 없음)", () => {
-    expect(text(body(chores([{ type: "cards" }]), choreRows(), SEARCH_PICK))).toContain("찾기 목록");
-    expect(body(chores([]), choreRows())).toBe("<p>찾기 목록</p>");
-    expect(body(chores([{ type: "board", by: "nope" }, { type: "mystery" }]), choreRows())).toBe("<p>찾기 목록</p>");
-    expect(body(chores([{ type: "cards" }]), [])).toBe("<p>찾기 목록</p>");
-    expect(body({ format: 1, cols: CHORE_COLS }, choreRows())).toBe("<p>찾기 목록</p>");
-  });
-
-  it("views 가 없는 앱 · 모르는 보기만 있는 앱은 카드 칸도 비어 지금 화면 그대로", () => {
-    expect(renderToStaticMarkup(<CustomViews spec={water()} rows={waterRows()} today={today} />)).toBe("");
-    expect(renderToStaticMarkup(<CustomViews spec={water([{ type: "mystery" }, { type: "habit", where: { col: "nope", is: true } }])} rows={waterRows()} today={today} />)).toBe("");
-  });
-
-  it("모든 보기가 빈 줄·날짜만 있는 줄·이상한 값 줄에서 깨지지 않는다(모모 「예시 정의서의 모든 보기」)", () => {
-    const all = [
-      { type: "list", total: { col: "ml", op: "avg" } },
-      { type: "stats", per: "month", by: "drink", items: [{ label: "마지막", col: "drink", op: "last" }] },
-      { type: "habit", where: { col: "hot", is: true } },
-      { type: "checklist", check: "hot" },
-      { type: "board", by: "drink" },
-      { type: "cards" },
-    ];
-    const spec = water(all);
-    const views = customViewsOf(spec);
-    expect(views).toHaveLength(6);
-    for (const rows of [[], [row({ day: today })], [row({ day: "어제쯤", drink: "주스", ml: "많이" as unknown as number, hot: "예" as unknown as boolean })]]) {
-      expect(() => renderToStaticMarkup(<CustomViews spec={spec} rows={rows} today={today} />)).not.toThrow();
-      for (let i = 0; i < 4; i++)
-        expect(() =>
-          renderToStaticMarkup(
-            <CustomBody spec={spec} views={views.filter(isBodyView) as BodyView[]} rows={rows} today={today} onOpen={noop} onToggle={noop} onMove={noop} initial={String(i)}>
-              <p />
-            </CustomBody>,
-          ),
-        ).not.toThrow();
-    }
   });
 });
 

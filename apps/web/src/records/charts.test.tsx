@@ -3,7 +3,6 @@
 // apps/web 시험에는 DOM 이 없어 정적 그림(renderToStaticMarkup)으로 본다(NOTES 함정). 자료는 가짜 이름.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BarChart, CustomViews, donutArcs, topOf, unitOf, viewTitle } from "./custom/chart.tsx";
 import { bucketLabel, bucketOf, chartViewsOf, lastBuckets, measure, pctText, series, sharesOf, splitRows } from "./custom/views.ts";
 import type { CustomColDef, CustomSpecInfo } from "./extra-api.ts";
 import type { Row, Values } from "./model.ts";
@@ -212,65 +211,5 @@ describe("만든 앱 보기 — 셈(모모 aggregate 시험 옮김)", () => {
     ]);
     expect(sharesOf(five(), COLS[1]!, { col: "ml", op: "sum" }).map((s) => pctText(s.share))).toEqual(["71%", "29%"]);
     expect(sharesOf([row({ drink: "물", ml: 0 })], COLS[1]!, { col: "ml", op: "sum" })).toEqual([]);
-  });
-  it("도넛 조각 자리는 12시부터 이어 붙고, 위 끝은 큰 값·목표의 1.15배", () => {
-    expect(donutArcs([0.6, 0.4], 100)).toEqual([
-      { len: 60, start: 0 },
-      { len: 40, start: 60 },
-    ]);
-    expect(topOf([100, 200], 2000)).toBeCloseTo(2300);
-    expect(topOf([])).toBeCloseTo(1.15);
-  });
-  it("단위·제목 — 줄 수는 개, 시간 칸은 분, 제목이 없으면 모양에서", () => {
-    const s = spec();
-    expect(unitOf(s, { op: "count" })).toEqual({ unit: "개", scale: 1 });
-    expect(unitOf(s, { col: "ml", op: "sum" })).toEqual({ unit: "ml", scale: 1 });
-    expect(unitOf(s, { col: "took", op: "sum" })).toEqual({ unit: "분", scale: 1 / 60 });
-    expect(viewTitle(s, { kind: "donut", by: "drink", value: { op: "count" } })).toBe("마신 것별 줄 수");
-    expect(viewTitle(s, { kind: "bar", per: "week", value: { col: "ml", op: "sum" } })).toBe("주마다 양");
-  });
-});
-
-describe("만든 앱 보기 — 그림", () => {
-  it("도넛 보기 하나와 줄 5개를 주면 값별 몫이 그려진다", () => {
-    const h = renderToStaticMarkup(<CustomViews spec={spec([{ type: "chart", chart: "donut", by: "drink" }])} rows={five()} today={today} />);
-    expect(count(h, "nlcu-donut__seg")).toBe(2);
-    expect(h).toContain('stroke-dasharray="165.88 276.46"'); // 둘레 2π·44 의 60%
-    expect(h).toContain('stroke-dashoffset="-165.88"'); // 둘째 조각은 첫째 끝에서
-    const t = text(h);
-    expect(t).toContain("마신 것별 줄 수 전체 5줄");
-    expect(t).toContain("물 3개 60%");
-    expect(t).toContain("커피 2개 40%");
-    expect(h).toContain('aria-label="마신 것별 줄 수: 물 3개 60%, 커피 2개 40%"');
-  });
-  it("views 가 없으면 아무것도 그리지 않는다(지금 화면 그대로), 그릴 수 없는 보기만 있어도 같다", () => {
-    expect(renderToStaticMarkup(<CustomViews spec={spec()} rows={five()} today={today} />)).toBe("");
-    expect(renderToStaticMarkup(<CustomViews spec={spec([{ type: "list", tab: 0 }, { type: "bar" }])} rows={five()} today={today} />)).toBe("");
-  });
-  it("막대(목표선)·나눈 선(범례) — 모모 custom-app.test 「차트」", () => {
-    const h = renderToStaticMarkup(
-      <CustomViews
-        spec={spec([
-          { type: "chart", per: "day", value: { col: "ml", op: "sum" }, goal: 500 },
-          { type: "chart", chart: "line", per: "week", value: { op: "count" }, by: "drink" },
-        ])}
-        rows={five()}
-        today={today}
-      />,
-    );
-    expect(h).toContain("nlcu-chart__goal");
-    expect(text(h)).toContain("날마다 양 14일, 목표 500ml 넘긴 때 2번");
-    expect(count(h, "nlcu-chart__bar")).toBe(14);
-    expect(h).toContain('aria-label="11.25(수) 0ml');
-    expect(count(h, "<polyline")).toBe(2);
-    expect(text(h)).toContain("주마다 개수 12주");
-    expect(h).toContain("nlcu-legend__sw nlcu-c1");
-  });
-  it("도넛에 그릴 값이 없으면 안내 글", () => {
-    expect(text(renderToStaticMarkup(<CustomViews spec={spec([{ type: "donut", by: "drink" }])} rows={[]} today={today} />))).toContain("아직 그릴 값이 없어요");
-  });
-  it("막대 값이 0 이면 숫자 글을 안 적는다", () => {
-    const h = renderToStaticMarkup(<BarChart bars={[{ label: "a", value: 0 }, { label: "b", value: 3 }]} unit="개" />);
-    expect(count(h, "nlcu-chart__num")).toBe(1);
   });
 });

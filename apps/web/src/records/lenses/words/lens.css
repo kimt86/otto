@@ -1,0 +1,130 @@
+/* 글 렌즈(D2-5). 접두 words-. 상자 없음 — 숫자·띠·명조 한 줄. */
+.words-head {
+  margin-bottom: var(--s-7);
+}
+.words-head__eyebrow {
+  color: var(--ink-3);
+  margin-bottom: var(--s-2);
+}
+.words-head__count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin-bottom: var(--s-5);
+}
+.words-head__of {
+  color: var(--ink-3);
+}
+
+/* 달 칸 띠: 날마다 가는 칸 하나. 쓴 날 먹, 안 쓴 지난날 짧은 괘선, 올 날 비움, 오늘 아래 인주 점 */
+.words-strip {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  gap: 3px;
+  height: 40px;
+  align-items: end;
+}
+.words-strip__day {
+  position: relative;
+  height: 100%;
+  border-radius: 1px;
+  background: linear-gradient(var(--rule), var(--rule)) bottom / 100% 1px no-repeat;
+}
+.words-strip__day.is-on {
+  background: var(--ink);
+}
+.words-strip__day.is-future {
+  background: linear-gradient(var(--rule), var(--rule)) bottom / 100% 1px no-repeat;
+  opacity: 0.45;
+}
+.words-strip__day.is-today::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.words-strip__day.is-today.is-on {
+  background: var(--seal);
+}
+.words-strip__ticks {
+  position: relative;
+  height: 18px;
+  margin-top: var(--s-3);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.words-strip__ticks span {
+  position: absolute;
+  left: calc((var(--d) - 1) / var(--n) * 100%);
+}
+
+/* 지난해 오늘 — 명조 한 줄 */
+.words-ago {
+  display: block;
+  width: 100%;
+  margin: var(--s-7) 0 0;
+  padding: var(--s-5) 0 var(--s-4);
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.words-ago__label {
+  display: block;
+  color: var(--ink-3);
+  margin-bottom: var(--s-2);
+}
+.words-ago__text {
+  display: block;
+  color: var(--ink);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.words-ago__date {
+  display: block;
+  margin-top: var(--s-2);
+  color: var(--ink-3);
+}
+.words-ago:active {
+  opacity: 0.7;
+}
+.words-head__acts {
+  margin-top: var(--s-4);
+}
+
+/* 줄 */
+.words-line {
+  display: block;
+}
+.words-line__preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.words-line__meta {
+  display: block;
+  margin-top: var(--s-1);
+  color: var(--ink-3);
+}
+.words-line__memo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  word-break: keep-all;
+}
+.words-line__memo-body {
+  color: var(--ink-2);
+}

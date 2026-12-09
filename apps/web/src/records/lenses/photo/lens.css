@@ -1,0 +1,145 @@
+/* 사진 렌즈(D2-5). 접두 photo-. 사진은 모서리 4, 틀·그림자 없음. */
+.photo-head {
+  margin-bottom: var(--s-7);
+}
+.photo-head__top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  margin-bottom: var(--s-5);
+}
+.photo-head__eyebrow {
+  grid-column: 1 / -1;
+  color: var(--ink-3);
+  margin-bottom: var(--s-2);
+}
+.photo-head__count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-family: var(--font-serif);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.photo-head__n {
+  font-size: 4.5rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.photo-head__unit {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.photo-head__last {
+  color: var(--ink-3);
+  padding-bottom: var(--s-2);
+}
+.photo-head__empty {
+  color: var(--ink-2);
+}
+.photo-head__acts {
+  margin-top: var(--s-3);
+}
+
+/* 모자이크 — 정사각 칸 셋(넓은 화면 넷), 큰 칸 2×2, 넓은 칸 2×1 */
+.photo-mosaic-wrap {
+  container-type: inline-size;
+}
+.photo-mosaic {
+  --cols: 3;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  grid-auto-rows: calc((100cqw - (var(--cols) - 1) * 3px) / var(--cols));
+  grid-auto-flow: dense;
+  gap: 3px;
+}
+.photo-mosaic__tile {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
+  animation: d-fade var(--m-rise) both;
+  animation-delay: calc(min(var(--i, 0), 8) * var(--m-stagger, 30ms));
+}
+.photo-mosaic__tile.is-big {
+  grid-row: span 2;
+  grid-column: span 2;
+}
+.photo-mosaic__tile.is-wide {
+  grid-column: span 2;
+}
+.photo-mosaic__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-thumb--none {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--ink-3);
+  background: var(--paper-sunk);
+}
+@container (min-width: 560px) {
+  .photo-mosaic {
+    --cols: 4;
+  }
+}
+
+/* 줄: 사진 띠 높이 72 */
+.photo-line {
+  display: block;
+  min-width: 0;
+}
+.photo-line__cap {
+  display: block;
+  color: var(--ink-2);
+  margin-bottom: var(--s-2);
+}
+.photo-line__strip {
+  display: flex;
+  gap: var(--s-1);
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, black 85%, transparent);
+}
+.photo-line__img {
+  flex: none;
+  height: 72px;
+  width: auto;
+  max-width: 128px;
+  aspect-ratio: auto;
+  object-fit: cover;
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
+}
+.photo-line__img.photo-thumb--none {
+  width: 72px;
+}
+.photo-line__more {
+  align-self: center;
+  padding: 0 var(--s-2);
+  color: var(--ink-3);
+}
+
+/* 펼친 칸 */
+.photo-editor {
+  display: grid;
+  gap: var(--s-5);
+}
+.photo-edit {
+  margin: 0;
+}
+.photo-edit__img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  border-radius: var(--r-1);
+}
+.photo-edit__cap {
+  margin-top: var(--s-2);
+}

@@ -1,0 +1,121 @@
+/* 내가 만든 렌즈(D2-5). 접두 mine-. 다른 렌즈와 같은 꼴 — 큰 숫자 + 가는 막대 + 줄. */
+.mine-head {
+  margin-bottom: var(--s-7);
+}
+.mine-head__eyebrow {
+  color: var(--ink-3);
+  margin-bottom: var(--s-2);
+}
+.mine-head__avg {
+  margin: var(--s-2) 0 var(--s-5);
+  color: var(--ink-3);
+}
+.mine-head__days {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--s-2);
+  color: var(--ink-3);
+}
+.mine-head__acts {
+  margin-top: var(--s-4);
+}
+.mine-head .d-spark {
+  width: 100%;
+}
+
+/* 줄 */
+.mine-line {
+  display: block;
+}
+.mine-line__title {
+  display: block;
+}
+.mine-line__sub {
+  display: block;
+  color: var(--ink-3);
+}
+
+/* 칸 고치기 */
+.mine-form {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-3) 0 var(--s-2);
+}
+.mine-form__pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-4);
+}
+.mine-form__label {
+  flex-basis: 100%;
+  color: var(--ink-3);
+}
+.mine-dot {
+  display: inline-grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  margin: 0 -10px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.mine-dot span {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  transition: background-color var(--m-quick), box-shadow var(--m-quick);
+}
+.mine-dot.is-on span {
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+/* + 새 렌즈 */
+.mine-new {
+  padding: var(--s-5) 0 var(--s-7);
+}
+.mine-new__eyebrow {
+  color: var(--ink-3);
+  margin-bottom: var(--s-2);
+}
+.mine-new__q {
+  margin-bottom: var(--s-6);
+  word-break: keep-all;
+}
+.mine-new__ask {
+  display: grid;
+  gap: var(--s-2);
+  margin-bottom: var(--s-6);
+}
+.mine-draft {
+  display: grid;
+  gap: var(--s-5);
+  animation: d-rise var(--m-rise) both;
+}
+.mine-draft__cols {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--rule-strong);
+}
+.mine-draft__col {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: var(--row-min);
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.mine-draft__kind {
+  color: var(--ink-3);
+}
+.mine-draft__acts {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+}

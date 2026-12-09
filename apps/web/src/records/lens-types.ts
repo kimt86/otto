@@ -50,6 +50,14 @@ export interface LensDef {
 /** 렌즈 모듈 꼴(import.meta.glob 결과의 값) */
 export interface LensModule {
   default: LensDef;
+  /** 렌즈를 더 낸다 — DB 에서 오는 렌즈(내가 만든 렌즈, D2-5 lenses/custom). 렌즈 줄을 그릴 때 부르고, 실패하면 없는 셈 */
+  more?: () => Promise<LensDef[]>;
+}
+
+/** glob 결과의 more() 를 모두 불러 한 목록으로(순서는 order). 하나가 실패해도 나머지는 낸다 */
+export async function moreLenses(mods: Record<string, LensModule>): Promise<LensDef[]> {
+  const lists = await Promise.all(Object.values(mods).map((m) => (typeof m?.more === "function" ? m.more().catch(() => []) : Promise.resolve([]))));
+  return lists.flat().sort((a, b) => a.order - b.order);
 }
 
 /** glob 결과 → 순서대로 놓인 렌즈 목록(순수). 같은 id 가 둘이면 앞 것 */

@@ -3,7 +3,7 @@
 // 규칙(core records/custom.ts 와 같다): 칸 key 는 영어 소문자로 시작하는 소문자·숫자·_ 31자까지(화면은 c1·c2… 를 만들어 준다), 있던 칸은 지우지 않고 숨김(hidden)으로,
 //   종류는 만든 뒤 못 바꾼다, 칸은 20개까지, select 는 고를 값 1~30개, 본문(doc) 칸은 하나까지. 줄 입력의 doc 칸은 입력 판에서 긴 글(longtext)로 쓴다.
 // 화면 밖 함수로 떼어 가짜 API 로 시험한다.
-import { changedValues, missing, tidy } from "../col-form.tsx";
+import { changedValues, missing, tidy } from "../fields.ts";
 import { customApi, type CustomApi, type CustomAppFull, type CustomColDef, type CustomData, type CustomKind, type CustomRowData, type CustomSpecInfo } from "../extra-api.ts";
 import { localToday, type Col, type ColKind, type Row, type Values } from "../model.ts";
 

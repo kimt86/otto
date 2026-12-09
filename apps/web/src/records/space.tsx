@@ -43,22 +43,17 @@ export interface VaultScreenProps {
   path: string[];
   onError: (e: unknown) => void;
 }
-const VaultScreen = lazy(() => import("./vault/vault-app.tsx"));
-const PhotosScreen = lazy(() => import("./photos/photos-app.tsx"));
-const CustomScreen = lazy(() => import("./custom/custom-app.tsx"));
-const CustomCreateScreen = lazy(() => import("./custom/custom-app.tsx").then((m) => ({ default: m.CustomCreate })));
+// D2-5: 글·읽은 것·사진·다닌 곳·영상 글·보관함·내가 만든 렌즈는 렌즈(records/lenses/*)로 옮겼다. records/book(D2-3)이 오기 전까지 임시 틀이 띄운다.
+const InterimBook = lazy(() => import("./writing/interim-book.tsx").then((m) => ({ default: m.InterimBook })));
+/** 임시 틀이 맡는 주소 — 기록 첫 화면 · 렌즈 id · 옛 앱 이름(diary 등) · 내가 만든 렌즈(c-<번호>) */
+const INTERIM_KEYS = new Set(["all", "words", "read", "photo", "place", "seen", "vault", "new", "diary", "memo", "reading", "photos", "travel", "videos", "custom-new"]);
 
 /** 앱 이름 → 화면(처음 열 때 받는다 — React.lazy). 뒤 단위(U37b 가계부·일기·캘린더·메모, U38, U39)가 한 줄씩 더한다 */
 export const APP_SCREENS: Record<string, LazyExoticComponent<ComponentType<AppScreenProps>>> = {
   ledger: lazy(() => import("./ledger/ledger-app.tsx")),
-  diary: lazy(() => import("./diary/diary-app.tsx")),
   calendar: lazy(() => import("./calendar/calendar-app.tsx")),
-  memo: lazy(() => import("./memo/memo-app.tsx")),
   workout: lazy(() => import("./workout/workout-app.tsx")),
   meal: lazy(() => import("./meal/meal-app.tsx")),
-  reading: lazy(() => import("./reading/reading-app.tsx")),
-  travel: lazy(() => import("./travel/travel-app.tsx")),
-  videos: lazy(() => import("./videos/videos-view.tsx")),
 };
 
 /** 앱 한 줄(왼쪽 목록) */
@@ -323,8 +318,6 @@ export function GenericApp({ app, info, onError }: AppScreenProps) {
   );
 }
 
-const CUSTOM_NEW: RecApp = { key: "custom-new", name: "새 앱 만들기", desc: "", icon: "grid", hue: "var(--accent)" };
-
 /** 기록 탭 화면(App 의 TabScreen 이 path 를 준다) */
 export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { path: string[]; now?: number; onError?: (e: unknown) => void }) {
   const space = useRecordsSpace();
@@ -334,8 +327,7 @@ export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { p
   const [key, ...rest] = path;
   const app = key ? findApp(key, space.apps) : null;
   let body: ReactNode;
-  if (!key) body = <Home space={space} now={now} onError={onError} />;
-  else if (key === "custom-new") body = <CustomCreateScreen app={CUSTOM_NEW} path={rest} onError={onError} />;
+  if (!key || INTERIM_KEYS.has(key) || /^c-\d+$/.test(key) || app?.custom) body = <InterimBook path={app?.custom ? [`c-${app.custom.id}`] : path} />;
   else if (space.phase === "loading" && !app?.info)
     body = (
       <div className="nls__pad">
@@ -351,9 +343,6 @@ export function RecordsSpace({ path, now = Date.now(), onError = () => {} }: { p
         </div>
       </>
     );
-  else if (app.key === "vault") body = <VaultScreen app={app} path={rest} onError={onError} />;
-  else if (app.key === "photos") body = <PhotosScreen app={app} path={rest} onError={onError} />;
-  else if (app.custom) body = <CustomScreen app={app} path={rest} onError={onError} />;
   else if (app.info && APP_SCREENS[app.key]) {
     const Screen = APP_SCREENS[app.key]!;
     body = <Screen app={app} info={app.info} path={rest} onError={onError} />;

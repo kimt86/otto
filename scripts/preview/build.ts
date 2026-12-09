@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { openDb } from "../../apps/core/src/db/db.ts";
 import { Repo } from "../../apps/core/src/db/repo.ts";
+import { PhotoStore } from "../../apps/core/src/photos/store.ts";
 import { PlanStore } from "../../apps/core/src/plan/store.ts";
 import { ProjectsService } from "../../apps/core/src/projects/service.ts";
 import { CustomStore } from "../../apps/core/src/records/custom.ts";
@@ -20,6 +21,7 @@ import { RecordRegistry } from "../../apps/core/src/records/registry.ts";
 import { RecordStore } from "../../apps/core/src/records/store.ts";
 import { WORKOUT_APP, WorkoutStore } from "../../apps/core/src/records/workout.ts";
 import { TodoStore } from "../../apps/core/src/todos/store.ts";
+import { SCENES, scenePng } from "./photos.ts";
 
 export interface BuildOptions {
   dataDir: string;
@@ -489,8 +491,9 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     { title: "작은 도구의 힘", author: "서은재", status: "done", started: -70, finished: -45, rating: 4, note: "도구는 손에 맞아야 쓴다." },
     { title: "달리는 사람의 문장", author: "김하율", status: "done", started: -90, finished: -62, rating: 4 },
     { title: "숫자로 보는 생활비", author: "이도해", status: "done", started: -30, finished: -3, rating: 3, note: "고정비부터 줄이자." },
-    { title: "디자인의 빈자리", author: "정무진", status: "reading", started: -9 },
-    { title: "밤의 도시 산책", author: "오세린", status: "reading", started: -2 },
+    // 읽는 책의 쪽수는 한 줄 평 끝 「읽은/전체쪽」(D2-5 읽은 것 렌즈 — core 에 쪽 칸이 생기면 옮긴다)
+    { title: "디자인의 빈자리", author: "정무진", status: "reading", started: -9, note: "여백이 일을 한다는 말이 좋다 164/320쪽" },
+    { title: "밤의 도시 산책", author: "오세린", status: "reading", started: -2, note: "48/236쪽" },
     { title: "기억하는 기계", author: "박지안", status: "want" },
     { title: "오래 일하는 몸", author: "최라온", status: "want" },
     { title: "단순한 집", author: "윤솔", status: "want" },
@@ -642,6 +645,21 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     if (!R.chance(0.8)) continue;
     const r = custom.createRow(mood.id, { date: day(n), sleep: R.round(5.5, 8, 0.5), energy: R.int(2, 5), focus: R.int(2, 5), ...(R.chance(0.3) ? { note: R.pick(["개운함", "오후에 졸림", "러닝 덕에 맑음", "회의가 많았다"]) } : {}) });
     backdate("custom_rows", r.id, at(n, "09:00"));
+  }
+
+  // ── 12b. 사진(D2-5 사진 렌즈 — 색 띠로 그린 가짜 PNG, 실제 사진 아님) ─────────────────────────────
+  log("사진");
+  const photos = new PhotoStore({ repo, dataDir: o.dataDir });
+  fs.rmSync(path.join(o.dataDir, "photos"), { recursive: true, force: true });
+  let shot = 0;
+  for (const [n, k] of [[0, 2], [-1, 3], [-3, 1], [-5, 4], [-6, 2], [-9, 1], [-12, 3], [-16, 2], [-20, 1], [-25, 3], [-27, 2], [-34, 2]] as const) {
+    for (let i = 0; i < k; i++) {
+      const t = `${String(9 + ((shot * 5) % 11)).padStart(2, "0")}:${String((shot * 17) % 60).padStart(2, "0")}`;
+      if (!isPast(n, t)) continue;
+      const scene = SCENES[shot % SCENES.length]!;
+      photos.add({ bytes: scenePng(scene, 1000 + shot), takenAt: at(n, t), ...(i === 0 && scene.caption ? { caption: scene.caption } : {}) });
+      shot++;
+    }
   }
 
   // ── 13. 영상 글(글 폴더 md) ─────────────────────────────

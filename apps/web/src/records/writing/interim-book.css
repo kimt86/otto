@@ -1,0 +1,65 @@
+/* 임시 기록장 틀(D2-5 — records/book 이 들어오면 지운다). 접두 ibook-. */
+.ibook {
+  width: 100%;
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: var(--s-7) var(--gutter) calc(var(--desk-h, 132px) + env(safe-area-inset-bottom) + var(--s-7));
+}
+.ibook-top {
+  margin-bottom: var(--s-5);
+}
+.ibook-top__eyebrow {
+  color: var(--ink-3);
+  margin-bottom: var(--s-2);
+}
+.ibook-rail {
+  margin: 0 calc(-1 * var(--gutter)) var(--s-7);
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--rule);
+}
+.ibook-head {
+  animation: d-rise var(--m-rise) both;
+}
+.ibook-all {
+  margin-bottom: var(--s-7);
+}
+.ibook-all__n {
+  margin-bottom: var(--s-4);
+}
+.ibook-day {
+  margin-bottom: var(--s-7);
+}
+.ibook-day__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding-bottom: var(--s-2);
+  border-bottom: 2px solid var(--rule-strong);
+}
+.ibook-day__date {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.75rem;
+  font-weight: 500;
+}
+.ibook-day__sum {
+  color: var(--ink-3);
+}
+.ibook-day__rows {
+  margin: 0;
+  padding: 0;
+}
+.ibook-lead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 4px;
+}
+.ibook-lead__time {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+  min-height: 18px;
+}
