@@ -1,6 +1,6 @@
 // 「오토야」 말 명령 규칙 파서 시험(U29). 오늘 = 2026-12-08(화).
 import { describe, expect, it } from "vitest";
-import { parseCommand, takeTime } from "./parse.ts";
+import { isQuestion, parseCommand, takeTime } from "./parse.ts";
 
 const TODAY = "2026-12-08";
 const p = (t: string) => parseCommand(t, TODAY);
@@ -255,5 +255,35 @@ describe("목표 말·날짜 있는 읽기·기간 마감 (H4-1)", () => {
     // 반복 말과 함께면 끝 날짜라 null(H3-1 규칙)
     expect(p("이번 달까지 매일 운동 할 일 추가")).toBeNull();
     expect(p("매주 월요일 분리수거 다음 주까지 할 일 추가")).toBeNull();
+  });
+});
+
+describe("묻는 말은 기록·할 일로 읽지 않는다(J5-1)", () => {
+  it("「이번 주 러닝 몇 번 했어?」「오늘 몇 km 뛰었지?」 → null(기록 한 줄 아님 — 대화로)", () => {
+    expect(p("이번 주 러닝 몇 번 했어?")).toBeNull();
+    expect(p("오늘 몇 km 뛰었지?")).toBeNull();
+    // 물음표가 없어도 물음 낱말 + 말끝이면 묻는 말
+    expect(p("오늘 몇 km 뛰었지")).toBeNull();
+    expect(p("이번 달 식비 얼마야")).toBeNull();
+    expect(p("점심 12,000원 맞아?")).toBeNull();
+  });
+  it("묻는 말은 메일·프로젝트·할 일·일정도 만들지 않는다", () => {
+    expect(p("엄마한테 메일 보냈어?")).toBeNull();
+    expect(p("이사 준비 프로젝트 만들어야 할까?")).toBeNull();
+    expect(p("내일 3시 치과 넣어 줄래?")).toBeNull();
+  });
+  it("읽기는 물음 꼴이어도 그대로", () => {
+    expect(p("내일 일정 뭐야?")).toMatchObject({ kind: "calendar_read", date: "2026-12-09" });
+    expect(p("오늘 할 일 뭐 있어?")).toEqual({ kind: "todo_read" });
+  });
+  it("쓰기·기록은 그대로 — 「점심 김치찌개 12,000원」은 기록, 「내일 3시 치과 넣어 줘」는 일정", () => {
+    expect(p("점심 김치찌개 12,000원")).toEqual({ kind: "record", text: "점심 김치찌개 12,000원" });
+    expect(p("5km 32분 뛰었어")).toEqual({ kind: "record", text: "5km 32분 뛰었어" });
+    expect(p("내일 3시 치과 넣어 줘")).toMatchObject({ kind: "calendar_add", title: "치과", time: "15:00" });
+    expect(p("우유 사기 추가해")).toMatchObject({ kind: "todo_add", title: "우유 사기" });
+  });
+  it("isQuestion: 물음표·물음 말끝·물음 낱말 + 말끝", () => {
+    for (const q of ["이번 주 러닝 몇 번 했어?", "오늘 몇 km 뛰었지", "오늘 일정 뭐야", "운동 했나", "어디서 뛰었어"]) expect(isQuestion(q), q).toBe(true);
+    for (const s of ["점심 김치찌개 12,000원", "5km 32분 뛰었어", "내일 3시 치과 예약 전화하기", "어머니 선물 50,000원", "점심 김치찌개 12,000원이야", ""]) expect(isQuestion(s), s).toBe(false);
   });
 });

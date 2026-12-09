@@ -50,6 +50,22 @@ describe("미리 보기 답", () => {
     expect(previewReply("이번 달 식비 얼마야?", new PreviewLook(null, () => NOW))!.text).toContain("21만 4,500원");
   });
 
+  it("J5-1: 「이번 주 러닝 몇 번 했어?」「오늘 몇 km 뛰었지?」는 가짜 DB 의 달리기를 세어 답한다(쓰기 없음)", () => {
+    const d = db();
+    const w = d.prepare("INSERT INTO rec_workout (date, kind, title, distance_m, created_at, updated_at) VALUES (?, ?, ?, ?, '', '')");
+    w.run("2026-12-07", "run", "달리기", 5000); // 월
+    w.run("2026-12-09", "run", "달리기", 6400); // 오늘(수)
+    w.run("2026-12-09", "weight", "스쿼트", null);
+    const look = new PreviewLook(d, () => NOW);
+    const week = previewReply("이번 주 러닝 몇 번 했어?", look)!;
+    expect(week.text).toContain("**2번**");
+    expect(week.text).toContain("11.4km");
+    expect(week.todo).toBeUndefined();
+    const today = previewReply("오늘 몇 km 뛰었지?", look)!;
+    expect(today.text).toContain("**6.4km**");
+    expect(today.todo).toBeUndefined();
+  });
+
   it("가짜 SDK: 답은 문장 조각으로 흘리고 쓰기를 부른 뒤 끝낸다. 모르는 물음은 「Not logged in」 API 오류 턴(is_error)", async () => {
     const look = new PreviewLook(db(), () => NOW);
     const wrote: string[] = [];

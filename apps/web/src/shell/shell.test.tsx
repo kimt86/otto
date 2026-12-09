@@ -12,7 +12,7 @@ import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
 import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
-import { lineApi, lineReceipt, placeIntent, previewBranches, readIntent, realDeps, routeLine, shortWhen, splitTodoWhen, undoReceipt } from "./route-line.ts";
+import { isQuestion, lineApi, lineReceipt, placeIntent, previewBranches, readIntent, realDeps, routeLine, shortWhen, splitTodoWhen, undoReceipt } from "./route-line.ts";
 import { StatusDotView, MeRows } from "./status-dot.tsx";
 import { orderProjects, summariesOf } from "./summaries.ts";
 import { roomOf, withRoomToken, type LineController } from "./use-line.ts";
@@ -102,9 +102,48 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
 
   it("읽기 답·확인 필요·실패는 영수증 꼴로", async () => {
     fakeFetch(() => ({ status: 200, body: { status: "read", notice: "", text: "오늘 일정은 셋이에요." } }));
-    expect(await routeLine("오늘 일정 뭐야", { intent: "ask", route: route("#/today"), projects })).toEqual({ kind: "answer", text: "오늘 일정은 셋이에요." });
+    expect(await routeLine("오늘 일정 확인해 줘", { intent: "ask", route: route("#/today"), projects })).toEqual({ kind: "answer", text: "오늘 일정은 셋이에요." });
     fakeFetch(() => ({ status: 200, body: { status: "failed", notice: "캘린더가 끊겼어요" } }));
     expect(await routeLine("내일 3시 치과", { intent: "ask", route: route("#/today"), projects })).toEqual({ kind: "fail", text: "캘린더가 끊겼어요" });
+  });
+
+  it("물음 꼴은 명령 API 를 부르지 않고 바로 대화로 — 기록·할 일이 늘지 않는다(J5-1)", async () => {
+    const calls = fakeFetch(() => ({ status: 200, body: { status: "done", notice: "운동(러닝)에 넣었어요", run: { id: 3, status: "done", action: "records.line", notice: "", reversible: true, via: "input" } } }));
+    for (const [q, at] of [
+      ["이번 주 러닝 몇 번 했어?", "#/today"],
+      ["오늘 몇 km 뛰었지?", "#/records"],
+      ["오늘 몇 km 뛰었지", "#/records"],
+    ] as const) {
+      const got: ChatSheetOpen[] = [];
+      const intent = readIntent(q, placeIntent(route(at)));
+      expect(intent, q).toBe("ask");
+      const o = await routeLine(q, { intent, route: route(at), projects }, { ...realDeps, chat: (d) => void got.push(d) });
+      expect(o?.kind, q).toBe("chat");
+      expect(got.map((g) => g.text)).toEqual([q]);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("쓰기는 그대로: 「점심 김치찌개 12,000원」은 돈·먹은 것, 「내일 3시 치과 예약 전화하기」는 할 일 + 되돌리기(J5-1)", async () => {
+    const calls = fakeFetch((url) =>
+      url === "/api/commands"
+        ? { status: 200, body: { status: "unknown", notice: "" } }
+        : url === "/api/records/line"
+          ? { status: 201, body: { line: { id: 50, text: "", via: "text", receivedAt: "", status: "applied" }, made: [{ app: "ledger", id: 1, text: "" }, { app: "meal", id: 2, text: "" }], notice: "x" } }
+          : { status: 201, body: { todo: { id: 12, title: "치과 예약 전화하기" }, created: true } },
+    );
+    expect(isQuestion("점심 김치찌개 12,000원")).toBe(false);
+    expect(isQuestion("내일 3시 치과 예약 전화하기")).toBe(false);
+    const meal = "점심 김치찌개 12,000원";
+    const w = await routeLine(meal, { intent: readIntent(meal, placeIntent(route("#/today"))), route: route("#/today"), projects });
+    expect(w).toMatchObject({ kind: "receipt", what: "돈·먹은 것에 넣었어요", undo: { kind: "line", id: 50 } });
+    const todo = "내일 3시 치과 예약 전화하기";
+    const intent = readIntent(todo, placeIntent(route("#/today")));
+    expect(intent).toBe("todo");
+    const t = await routeLine(todo, { intent, route: route("#/today"), projects, today: "2026-12-09" });
+    expect(t).toMatchObject({ kind: "receipt", what: "치과 예약 전화하기", where: "내일 15:00", undo: { kind: "todo", id: 12 } });
+    expect(calls.map((c) => c.url)).toEqual(["/api/commands", "/api/records/line", "/api/commands", "/api/todos"]);
+    expect(calls[3]!.body).toEqual({ title: "치과 예약 전화하기", dueDate: "2026-12-10", dueTime: "15:00" });
   });
 
   it("영수증 되돌리기: 명령·기록 줄·할 일이 각자의 되돌리기 API", async () => {
