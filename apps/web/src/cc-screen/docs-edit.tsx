@@ -149,7 +149,7 @@ export function FileEditor({
   const note = (label: string, body: ReactNode, action?: ReactNode) => (
     <p className="t-caption sdoc-edit__note">
       <span className="t-label t-seal">{label}</span> {body}
-      {action && <> {action}</>}
+      {action && <span className="sdoc-edit__act">{action}</span>}
     </p>
   );
   const word = (label: string, onClick: () => void, o: { seal?: boolean; disabled?: boolean; title?: string } = {}) => (

@@ -48,37 +48,62 @@ const CHECK_ICON = (
   </svg>
 );
 
-type PreProps = ComponentPropsWithoutRef<"pre"> & { node?: unknown };
+type PreProps = ComponentPropsWithoutRef<"pre"> & { node?: unknown; copyAs?: "icon" | "word" };
 
-/** react-markdown 의 pre 자리 */
-export function CodeBlock({ node: _node, children, ...rest }: PreProps) {
+/** 낱말 복사 단추의 글: 평소 「복사」, 복사 뒤 「복사됨」 — 문서 지면은 아이콘 대신 낱말(design.md §2.6 한 벌 밖이라) */
+export const copyWord = (state: CopyState) => (state === "copied" ? "복사됨" : state === "failed" ? "복사 못 함" : "복사");
+
+/** react-markdown 의 pre 자리. copyAs="word" 면 복사를 낱말로, 긴 줄이 오른쪽으로 넘치면 오른 끝에 페이드(cb--more) */
+export function CodeBlock({ node: _node, children, copyAs = "icon", ...rest }: PreProps) {
   const ref = useRef<HTMLPreElement>(null);
   const [state, setState] = useState<CopyState>("idle");
+  const [more, setMore] = useState(false);
   useEffect(() => {
     if (state === "idle") return;
     const t = setTimeout(() => setState("idle"), 2000);
     return () => clearTimeout(t);
   }, [state]);
+  // 가로로 더 밀 수 있으면 표시 — 끝까지 밀면 걷는다
+  const measure = () => {
+    const el = ref.current;
+    if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  };
+  useEffect(() => {
+    if (copyAs !== "word") return;
+    measure();
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [copyAs, children]);
+  const word = copyAs === "word";
   // 언어 이름(```ts → language-ts) — 머리줄 왼쪽에 작게
   const first = Array.isArray(children) ? children[0] : children;
   const cls = isValidElement<{ className?: string }>(first) ? (first.props.className ?? "") : "";
   const lang = /language-([\w+-]+)/.exec(cls)?.[1];
   const copy = async () => setState((await copyText(blockText(ref.current?.textContent ?? ""))) ? "copied" : "failed");
   return (
-    <div className="cb">
+    <div className={`cb${word ? " cb--word" : ""}${more ? " cb--more" : ""}`}>
       <div className="cb__bar">
         <span className="cb__lang">{lang ?? ""}</span>
-        <button
-          type="button"
-          className={`cb__copy${state === "copied" ? " cb__copy--done" : state === "failed" ? " cb__copy--failed" : ""}`}
-          onClick={() => void copy()}
-          aria-label={copyLabel(state)}
-          title={copyLabel(state)}
-        >
-          {state === "copied" ? CHECK_ICON : COPY_ICON}
-        </button>
+        {word ? (
+          <button type="button" className="d-word cb__word" onClick={() => void copy()} aria-label={copyLabel(state)}>
+            <span className="d-word__text">{copyWord(state)}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`cb__copy${state === "copied" ? " cb__copy--done" : state === "failed" ? " cb__copy--failed" : ""}`}
+            onClick={() => void copy()}
+            aria-label={copyLabel(state)}
+            title={copyLabel(state)}
+          >
+            {state === "copied" ? CHECK_ICON : COPY_ICON}
+          </button>
+        )}
       </div>
-      <pre ref={ref} className="cb__pre" {...rest}>
+      <pre ref={ref} className="cb__pre" onScroll={word ? measure : undefined} {...rest}>
         {children}
       </pre>
       <span className="visually-hidden" role="status" aria-live="polite">

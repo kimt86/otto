@@ -2,7 +2,7 @@
 // 읽기 지면: 명조 표제 아래 본문(첫 문단 lead 명조, 나머지 body 고딕), 폭 640, 상자·배지·아이콘 없이 여백과 1px 괘선만.
 // 마크다운은 안전한 부분집합 → React DOM(원문 HTML 은 그리지 않음). 장비 글은 모두 React 글자 마디로만 넣는다(HTML 문자열로 넣지 않음).
 // 종류별 보기: CURRENT(요약 인용 + 칸), NOTES(칸별 줄 + 찾기), worklog(한 줄 답 + 바로가기), research 폴더, 그림·PDF·소리/영상·글 파일.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { MD_PLUGINS } from "../markdown-links.ts";
 import { headingIs, isAudioExt, isMarkdownExt, isVideoExt, mdSections, SECTION_NAMES } from "@otto/shared/cc-docs";
@@ -111,7 +111,7 @@ export function DocMarkdown({ text, docPath, ctx, ids = false, lead = false }: {
       (Tag: "h1" | "h2" | "h3" | "h4") =>
       ({ node: _n, children }: { node?: unknown; children?: ReactNode }) => <Tag {...(ids ? { id: headingId(textOf(children)) } : {})}>{children}</Tag>;
     return {
-      pre: CodeBlock,
+      pre: DocCodeBlock,
       h1: heading("h1"),
       h2: heading("h2"),
       h3: heading("h3"),
@@ -524,12 +524,17 @@ export function MediaView({ item, ctx }: { item: Pick<DocItem, "path" | "size">;
   );
 }
 
+/** 문서 지면의 코드 블록: 복사는 낱말 */
+function DocCodeBlock(props: ComponentProps<typeof CodeBlock>) {
+  return <CodeBlock {...props} copyAs="word" />;
+}
+
 /** 글 파일(마크다운이 아닌 것): 확장자로 언어를 붙인 코드 블록 */
 export function CodeView({ text, path }: { text: string; path: string }) {
   const lang = langOf(path);
   return (
     <div className="sdoc-code">
-      <CodeBlock>
+      <CodeBlock copyAs="word">
         <code className={`language-${lang}`}>{text}</code>
       </CodeBlock>
     </div>

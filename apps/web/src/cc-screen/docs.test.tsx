@@ -43,7 +43,7 @@ import { DocList, DocsTab, fsAncestors } from "./docs-tab.tsx";
 import { primeDirCache, resetDocsCache } from "./use-docs.ts";
 import { SessionHeader } from "./session-header.tsx";
 import { CcScreen } from "./screen.tsx";
-import { CurrentView, DocMarkdown, NotesView, TextDoc, WorklogView } from "./docs-views.tsx";
+import { CodeView, CurrentView, DocMarkdown, NotesView, TextDoc, WorklogView } from "./docs-views.tsx";
 import { currentView, SubagentsCard } from "./side-panel.tsx";
 import { askItems } from "./docs-model.ts";
 import { askQuestions, askReply } from "./ask-sheet.tsx";
@@ -680,5 +680,28 @@ describe("파일 탭 「모든 파일」", () => {
   it("위 폴더들", () => {
     expect(fsAncestors("a/b/c.ts")).toEqual(["a", "a/b"]);
     expect(fsAncestors("c.ts")).toEqual([]);
+  });
+});
+
+describe("J1-3 다듬기: 코드 글 보기·고치기 칸·누름 칸", () => {
+  const css = readFileSync(new URL("./docs.css", import.meta.url), "utf8");
+  it("코드·JSON 글 보기: 복사는 아이콘 대신 낱말 「복사」, 상자 없이 괘선만", () => {
+    const html = renderToStaticMarkup(<CodeView text={'{ "name": "x" }'} path="package.json" />);
+    expect(html).toContain("cb--word");
+    expect(html).toContain(">복사</span>");
+    expect(html).not.toContain("<svg");
+    expect(html).not.toContain("cb__copy");
+    expect(css).toMatch(/\.sdoc-code \.cb \{[^}]*border: 0;[^}]*border-radius: 0;/);
+    expect(css).toMatch(/\.cb--more::after \{[^}]*width: 24px;/);
+  });
+  it("글 칸은 눌러도 테두리 상자가 서지 않는다(위 괘선이 짙어짐)", () => {
+    expect(css).toMatch(/\.sdoc-edit__area:focus-visible \{\s*outline: none;/);
+    expect(css).toMatch(/\.sdoc-edit:has\(\.sdoc-edit__area:focus\) \.sdoc-edit__bar \{\s*border-bottom-color: var\(--rule-strong\);/);
+    expect(readFileSync(new URL("./memo.css", import.meta.url), "utf8")).toMatch(/\.smemo-edit:focus-visible \{\s*outline: none;/);
+  });
+  it("경로 조각 링크·충돌 행동은 누름 칸 44px", () => {
+    expect(css).toMatch(/\.sdoc-crumbs a::after \{[^}]*height: var\(--hit\);/);
+    expect(css).not.toMatch(/\.sdoc-edit__note \.d-word \{[^}]*min-height: 0/);
+    expect(readFileSync(new URL("./docs-edit.tsx", import.meta.url), "utf8")).toContain('className="sdoc-edit__act"');
   });
 });

@@ -115,6 +115,9 @@
   caret-color: var(--seal);
   word-break: keep-all;
 }
+.smemo-edit:focus-visible {
+  outline: none;
+}
 .smemo-edit::placeholder {
   color: var(--ink-3);
 }
