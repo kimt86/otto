@@ -1,8 +1,8 @@
-// 가계부 화면의 작은 셈(U37b — 모모 nanalog/ledger/ledger-model.ts 를 줄여 다시 씀). 화면에서 떼어 시험한다.
+// 돈 렌즈의 셈(U37b 가계부 셈을 D2-4 에서 렌즈 폴더로 옮김 — 화면부는 버리고 셈만). 화면에서 떼어 시험한다.
 // 모모 가계부는 복식 시트(거래·계정·잔액 수식)였다. OTTO 가계부(U22)는 한 줄 = 지출·수입·이체 하나(rec_ledger: 날짜·종류·금액·범주·결제 수단·내용·메모)라
 // 계정 표가 없다. 계정 잔액(G1-3)은 거래에서 센다 — 결제 수단·이체 범주에 나온 이름 = 계정(가져오기 convert.ts ledgerOf 가 복식 거래를 그렇게 바꿔 넣음).
 // 셈은 모두 이 파일의 순수 함수.
-import type { Row } from "../model.ts";
+import type { Row } from "../../model.ts";
 
 export type LedgerKind = "expense" | "income" | "transfer";
 
@@ -238,3 +238,64 @@ export function niceTicks(lo: number, hi: number, n = 4): number[] {
 
 /** 26.3(여러 해) · 3월(한 해) */
 export const monthTick = (m: string, years: boolean) => (years ? `${m.slice(2, 4)}.${Number(m.slice(5, 7))}` : `${Number(m.slice(5, 7))}월`);
+
+// ── 돈 렌즈 대표 자리(D2-4) ──
+
+/** 그 달 날짜별 지출(1일부터 끝 날까지, 이체·수입은 넣지 않음) */
+export function spendByDay(rows: Row[], month: string): number[] {
+  const n = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const out = Array<number>(n).fill(0);
+  for (const r of rows) {
+    const d = str(r, "date");
+    if (!d.startsWith(month) || kindOf(r) !== "expense") continue;
+    const i = Number(d.slice(8, 10)) - 1;
+    if (i >= 0 && i < n) out[i]! += num(r);
+  }
+  return out;
+}
+
+/** 그 달 지출을 day 일까지(포함) */
+export function spendThrough(rows: Row[], month: string, day: number): number {
+  return spendByDay(rows, month)
+    .slice(0, Math.max(0, day))
+    .reduce((s, v) => s + v, 0);
+}
+
+/**
+ * 지난달 대비 한 줄 — 이번 달이면 「지난달 이맘때보다 8만 적음」(오늘 날짜까지끼리), 지난 달이면 「11월보다 8만 많음」(달 전체끼리).
+ * 앞 달에 지출이 하나도 없으면 null(견줄 것이 없음). 차이가 만 원 안쪽이면 「지난달 이맘때와 비슷함」
+ */
+export function compareLine(rows: Row[], month: string, today: string): { text: string; diff: number } | null {
+  const prev = shiftMonth(month, -1);
+  const current = today.slice(0, 7) === month;
+  const prevDays = new Date(Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5, 7)), 0)).getUTCDate();
+  const upTo = current ? Number(today.slice(8, 10)) : 31;
+  const a = spendThrough(rows, month, upTo);
+  const b = spendThrough(rows, prev, Math.min(upTo, prevDays));
+  if (!b && !totals(inMonth(rows, prev)).out) return null;
+  const diff = a - b;
+  const who = current ? "지난달 이맘때" : `${Number(prev.slice(5, 7))}월`;
+  if (Math.abs(diff) < 10_000) return { text: `${who}와 비슷함`, diff };
+  return { text: `${who}보다 ${shortWon(Math.abs(diff))} ${diff < 0 ? "적음" : "많음"}`, diff };
+}
+
+/** 분류별 지출 위 count 개 + 나머지는 「그 밖」 하나로 */
+export function topCategories(rows: Row[], count = 6): [string, number][] {
+  const all = spendByCategory(rows);
+  if (all.length <= count) return all;
+  const rest = all.slice(count - 1).reduce((s, [, v]) => s + v, 0);
+  return [...all.slice(0, count - 1), ["그 밖", rest]];
+}
+
+/** 줄 오른쪽 금액 글(원 없이) — 지출 12,000 · 수입 +50,000 · 이체 100,000 */
+export const amountText = (r: Row) => `${kindOf(r) === "income" ? "+" : ""}${Math.abs(Math.round(num(r))).toLocaleString("ko-KR")}`;
+
+/** 줄 아래 글 — 지출·수입은 분류 · 결제 수단, 이체는 「이체 · 보내는 곳 → 받는 곳」 */
+export function moneySub(r: Row): string {
+  if (kindOf(r) === "transfer") {
+    const from = str(r, "method").trim();
+    const to = str(r, "category").trim();
+    return ["이체", from || to ? `${from || "?"} → ${to || "?"}` : ""].filter(Boolean).join(" · ");
+  }
+  return lineSub(r);
+}

@@ -118,6 +118,7 @@
 - `apps/web/src/tabbar*`·`apps/web/src/rail*`·`apps/web/src/side-nav*`·`apps/web/src/phone-more*`·`apps/web/src/conn-dot*`·`apps/web/src/ring-mark*`·`apps/web/src/nav-resizer*`·`apps/web/src/nav-width*`·`apps/web/src/frame.test.tsx` — 앱 뼈대 새로 짬(D1-F2, docs/design.md §4): 머리 막대·아이콘 탭·레일·옆 목록 칸 대신 데스크(OTTO 줄 + 자리 줄)·목차 단·OTTO 여백 단. 새 코드는 apps/web/src/shell/(open-items/D1-F2.md)
 - `apps/web/src/side-conversation.tsx`·`apps/web/src/command-palette.tsx` — OTTO 대화 경험 새로 짬(D2-8, docs/design.md §5.6): 여백 단 대화·⌘K 찾기 시트를 말풍선 없는 대화·영수증 줄·찾기로. 새 코드는 apps/web/src/otto/(docs/open-items.md 「디자인 개편」 D2-8)
 - `apps/web/src/home.css` — 오늘 화면 새로 짬(D2-1 「오늘호」, docs/design.md §5.1·§6-2·§6-3): 모모 홈 꼴 대신 제호·리드·하루 줄·사다리 줄. 새 코드는 apps/web/src/today/today.tsx·today.css(docs/open-items.md 「디자인 개편」 D2-1)
+- `apps/web/src/nanalog/ledger/*`·`apps/web/src/nanalog/meal/meal-app.tsx`·`apps/web/src/nanalog/meal/meal.css`·`apps/web/src/nanalog/workout/workout-app.tsx`·`apps/web/src/nanalog/workout/workout.css` — 기록 렌즈 A 새로 짬(D2-4, docs/design.md §5.3): 가계부·식사·운동 앱 화면 대신 기록장의 돈·먹은 것·몸 렌즈. 셈은 apps/web/src/records/lenses/money·food·body/model.ts 로 옮겼고 화면은 같은 폴더 lens.tsx(docs/open-items.md 「디자인 개편」 D2-4)
 - org_* 표 관련 코드 — 모모에도 코드 없음(표만 마이그레이션 9)
 
 ## 3. 새로 만드는 것

@@ -1,0 +1,115 @@
+/* 먹은 것 렌즈(D2-4) — docs/design.md §5.3. 세 끼 칸(끼니 낱말 + 명조 메뉴, 빈 끼니는 점선) · 이번 주 점 격자. 접두 food- */
+
+.food-head__sum {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.food-slots {
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--rule-strong);
+}
+.food-slot {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0;
+  min-height: 72px;
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--rule);
+  animation: food-rise var(--m-rise) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 30ms);
+}
+.food-slot__label {
+  color: var(--ink-3);
+  padding-top: 0.5rem;
+}
+.food-slot__meals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.food-slot__meal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.food-slot__food {
+  font-weight: 400;
+}
+.food-slot--empty {
+  display: block;
+  padding: 0;
+}
+.food-slot--empty .d-slot {
+  min-height: 72px;
+  padding: var(--s-4) 0;
+  border-bottom: 0;
+  align-items: center;
+  gap: 0;
+}
+.food-slot--empty .d-slot__label {
+  flex: none;
+  width: 44px;
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.food-slot--empty .d-slot__fill {
+  transform: none;
+}
+.food-slot--empty .d-slot__hint {
+  margin-left: var(--s-3);
+}
+
+.food-week__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  max-width: 336px;
+  margin-top: var(--s-4);
+}
+.food-week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.food-week__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.food-week__dot--on {
+  background: var(--grain-food);
+  box-shadow: none;
+}
+.food-week__day--ahead .food-week__dot {
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.food-week__name {
+  margin-top: var(--s-1);
+}
+.food-week__day--today .food-week__name {
+  color: var(--seal);
+  font-weight: 600;
+}
+.food-week__month {
+  margin: var(--s-5) 0 0;
+}
+
+@keyframes food-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .food-slot {
+    animation: d-fade 120ms both;
+  }
+}

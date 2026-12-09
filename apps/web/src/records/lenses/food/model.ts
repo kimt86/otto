@@ -1,6 +1,6 @@
-// 식사 화면의 작은 셈(U38 — 모모 lib meal/meal.ts 를 OTTO 칸에 맞춰 다시 씀). 하루로 묶기·달 통계·끼니 짐작. 화면에서 떼어 시험한다.
+// 먹은 것 렌즈의 셈(U38 식사 셈을 D2-4 에서 렌즈 폴더로 옮김 — 화면부는 버리고 셈만). 하루로 묶기·달 통계·끼니 짐작·끼니 칸.
 // OTTO 식사 칸: 날짜·끼니(slot 영어 코드)·메뉴(food)·칼로리(kcal)·단백질(proteinG)·영양 정보(nutri)·장소·만족도·메모. 사진 칸은 없다(U39 사진 화면).
-import type { Row } from "../model.ts";
+import type { Row } from "../../model.ts";
 
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
 export const numOf = (r: Row, k: string): number | null => {
@@ -87,3 +87,39 @@ export function shiftMonth(m: string, delta: number): string {
 }
 
 export const fmtNum = (n: number, digits: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: digits });
+
+// ── 먹은 것 렌즈(D2-4) ──
+
+/** 오늘 장에 늘 보이는 끼니 셋(간식은 있을 때만) */
+export const MAIN_SLOTS = ["breakfast", "lunch", "dinner"] as const;
+
+/** 그날 끼니 칸 — 세 끼는 비어도 자리를 지키고(빈 칸 = SlotLine), 간식·모르는 끼니는 있을 때만 */
+export function daySlots(rows: Row[], date: string): { slot: string; label: string; meals: Row[] }[] {
+  const that = rows.filter((r) => str(r, "date") === date);
+  const of = (s: string) => that.filter((r) => (str(r, "slot") || "snack") === s).sort((a, b) => Number(a.id) - Number(b.id));
+  const out = MAIN_SLOTS.map((s) => ({ slot: s as string, label: SLOT_LABEL[s]!, meals: of(s) }));
+  const extra = [...new Set(that.map((r) => str(r, "slot") || "snack"))].filter((s) => !(MAIN_SLOTS as readonly string[]).includes(s));
+  for (const s of extra.sort((a, b) => SLOT_ORDER.indexOf(a) - SLOT_ORDER.indexOf(b))) out.push({ slot: s, label: SLOT_LABEL[s] ?? s, meals: of(s) });
+  return out;
+}
+
+/** 그 주(월~일) 날마다 세 끼를 먹었나 — [날][아침·점심·저녁] */
+export function weekMeals(rows: Row[], monday: string): boolean[][] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(new Date(`${monday}T00:00:00Z`).getTime() + i * 86_400_000).toISOString().slice(0, 10);
+    return MAIN_SLOTS.map((s) => rows.some((r) => str(r, "date") === d && str(r, "slot") === s));
+  });
+}
+
+/** 하루 합 — 칼로리·단백질(적은 것만) */
+export function dayTotals(rows: Row[], date: string): { kcal: number | null; protein: number | null } {
+  const d = groupByDay(rows, date.slice(0, 7)).find((x) => x.date === date);
+  return { kcal: d?.kcal ?? null, protein: d?.protein ?? null };
+}
+
+/** 줄 아래 글 — 칼로리 · 단백질 · 곳 */
+export function mealSub(r: Row): string {
+  const k = numOf(r, "kcal");
+  const p = numOf(r, "proteinG");
+  return [k != null ? `${fmtNum(k, 0)}kcal` : "", p != null ? `단백질 ${fmtNum(p, 0)}g` : "", str(r, "place")].filter(Boolean).join(" · ");
+}

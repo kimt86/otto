@@ -15,8 +15,6 @@ import { CalendarBody } from "./calendar/calendar-app.tsx";
 import { buildItems, eventsOn, itemsByDay, monthCells, occursOn, shiftMonth as calShift, timeText } from "./calendar/calendar-model.ts";
 import { DiaryFeed, EmojiPick } from "./diary/diary-app.tsx";
 import { byMonth, filterEntries, matchEntry, monthCounts, topTags } from "./diary/diary-model.ts";
-import { LedgerBody } from "./ledger/ledger-app.tsx";
-import { dayTotal, groupByDay, inMonth, openMonth, shiftMonth, signed, spendByCategory, totals, won } from "./ledger/ledger-model.ts";
 import { MemoBoard } from "./memo/memo-app.tsx";
 import { cardColor, filterMemos, labelsOf, splitPinned } from "./memo/memo-model.ts";
 import { previewLines } from "./preview.ts";
@@ -29,69 +27,6 @@ const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const rec = (app: string, id: number, f: Record<string, unknown>) => rowOf(info(app), { id, sourceLineId: null, extId: null, createdAt: "", updatedAt: "", ...f } as never);
 const seed = (api: FakeApi, app: string, list: Record<string, unknown>[]) => api.records.set(app, list.map((f, i) => ({ id: i + 1, sourceLineId: null, extId: null, createdAt: "", updatedAt: "", ...f }) as never));
 const writes = (api: FakeApi) => api.calls.filter((c) => c.method !== "GET");
-
-describe("가계부", () => {
-  const L = (id: number, date: string, kind: string, amount: number, o: Record<string, unknown> = {}) => rec("ledger", id, { date, kind, amount, ...o });
-  const rows = [
-    L(1, "2026-12-08", "expense", 12000, { category: "식비", memo: "김치찌개" }),
-    L(2, "2026-12-08", "expense", 3000, { category: "교통", memo: "버스" }),
-    L(3, "2026-12-05", "income", 50000, { category: "기타 수입", memo: "용돈" }),
-    L(4, "2026-12-03", "transfer", 100000, { memo: "저축" }),
-    L(5, "2026-11-20", "expense", 8000, { category: "식비" }),
-  ];
-  it("셈: 달 거르기·합(이체는 합에 안 넣음)·범주별 지출·날짜 묶기·날 머리 합", () => {
-    const dec = inMonth(rows, "2026-12");
-    expect(dec).toHaveLength(4);
-    expect(totals(dec)).toEqual({ out: 15000, in: 50000, net: 35000 });
-    expect(spendByCategory(dec)).toEqual([["식비", 12000], ["교통", 3000]]);
-    expect(groupByDay(dec).map(([d, rs]) => [d, rs.map((r) => r.id)])).toEqual([["2026-12-08", ["2", "1"]], ["2026-12-05", ["3"]], ["2026-12-03", ["4"]]]);
-    expect(dayTotal(dec.slice(0, 2))).toEqual({ kind: "out", sum: 15000 });
-    expect(dayTotal([dec[2]!])).toEqual({ kind: "in", sum: 50000 });
-    expect(dayTotal([dec[3]!])).toBeNull();
-    expect(won(-3000)).toBe("−3,000원");
-    expect(signed(rows[0]!)).toBe("−12,000원");
-    expect(signed(rows[2]!)).toBe("+50,000원");
-  });
-  it("달: 이번 달에 거래가 없으면 마지막 거래가 있는 달, 달 넘기기는 해를 넘는다", () => {
-    expect(openMonth(rows, "2026-12-20")).toBe("2026-12");
-    expect(openMonth(rows, "2027-02-01")).toBe("2026-12");
-    expect(openMonth([], "2027-02-01")).toBe("2027-02");
-    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
-    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
-  });
-  it("화면 몸: 요약·범주·날짜별 거래가 보인다, 거래가 없으면 안내", () => {
-    const h = renderToStaticMarkup(<LedgerBody rows={rows} month="2026-12" onOpen={() => {}} />);
-    const t = text(h);
-    expect(t).toContain("지출 15,000원");
-    expect(t).toContain("수입 50,000원");
-    expect(t).toContain("차이 35,000원");
-    expect(t).toContain("김치찌개");
-    expect(t).toContain("−12,000원");
-    expect(t).toContain("+50,000원");
-    expect(t).toContain("범주별 지출");
-    expect(text(renderToStaticMarkup(<LedgerBody rows={rows} month="2026-10" onOpen={() => {}} />))).toContain("이 달에 거래가 없어요");
-  });
-  it("줄을 고치면 바뀐 칸만 PATCH 로 보낸다(같은 값·빈 값끼리는 안 보냄, 바뀐 게 없으면 서버에 가지 않음)", async () => {
-    const api = installFakeApi();
-    seed(api, "ledger", [{ date: "2026-12-08", kind: "expense", amount: 12000, category: "식비", memo: "김치찌개", note: null }]);
-    const [row] = await loadRows(info("ledger"));
-    expect(api.calls[0]).toMatchObject({ method: "GET", path: "/api/records/ledger?limit=5000" });
-    expect(row!.values.amount).toBe(12000);
-    expect(await saveForm(info("ledger"), row!, { ...row!.values, amount: 13000, note: "" })).toBeNull();
-    expect(writes(api)).toEqual([{ method: "PATCH", path: "/api/records/ledger/1", body: { fields: { amount: 13000 } } }]);
-    // 바뀐 게 없으면 보내지 않는다
-    await saveForm(info("ledger"), row!, { ...row!.values });
-    expect(writes(api)).toHaveLength(1);
-  });
-  it("새 거래는 POST(빈 칸은 뺀다), 꼭 채울 칸이 비면 서버에 가지 않고 까닭을 돌려준다", async () => {
-    const api = installFakeApi();
-    expect(await saveForm(info("ledger"), null, { date: "2026-12-09", kind: "expense", amount: 4500, memo: "커피", note: "" })).toBeNull();
-    expect(writes(api)).toEqual([{ method: "POST", path: "/api/records/ledger", body: { fields: { date: "2026-12-09", kind: "expense", amount: 4500, memo: "커피" } } }]);
-    const why = await saveForm(info("ledger"), null, { date: "2026-12-09", kind: "expense", amount: null });
-    expect(why).toContain("금액");
-    expect(writes(api)).toHaveLength(1);
-  });
-});
 
 describe("일기", () => {
   const D = (id: number, date: string, o: Record<string, unknown> = {}) => rec("diary", id, { date, ...o });
@@ -243,12 +178,12 @@ describe("메모", () => {
 });
 
 describe("앱 화면 자리 — #/records/:app 이 이 화면들을 연다", () => {
-  it("APP_SCREENS 에 가계부·일기·캘린더·메모가 있고, 각 앱 화면이 받은 뒤 그려진다(공통 목록 화면 아님)", async () => {
+  it("APP_SCREENS 에 일기·캘린더·메모가 있고(가계부는 D2-4 에서 돈 렌즈로), 각 앱 화면이 받은 뒤 그려진다(공통 목록 화면 아님)", async () => {
     // U38 이 운동·식사·독서·여행·영상 글을 더했다(screens-u38.test.tsx)
-    expect(Object.keys(APP_SCREENS).sort()).toEqual(["calendar", "diary", "ledger", "meal", "memo", "reading", "travel", "videos", "workout"]);
+    expect(Object.keys(APP_SCREENS).sort()).toEqual(["calendar", "diary", "memo", "reading", "travel", "videos"]);
     installFakeApi();
     await loadSpace(true);
-    const heads: Record<string, string> = { ledger: "새 거래", diary: "새 일기", calendar: "새 일정", memo: "새 메모" };
+    const heads: Record<string, string> = { diary: "새 일기", calendar: "새 일정", memo: "새 메모" };
     for (const [key, add] of Object.entries(heads)) {
       const h = await renderSettled(<RecordsSpace path={[key]} />);
       expect([key, h.includes(`data-app="${key}"`), text(h).includes(add), text(h).includes("새 기록")]).toEqual([key, true, true, false]);

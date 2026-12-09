@@ -1,7 +1,7 @@
-// 운동 화면의 작은 셈(U38 — 모모 nanalog lib workout 의 페이스·시간·세트 셈을 OTTO 칸에 맞춰 다시 씀). 화면에서 떼어 시험한다.
+// 몸 렌즈의 셈(U38 운동 셈을 D2-4 에서 렌즈 폴더로 옮김 — 화면부는 버리고 셈만. 모모 nanalog lib workout 의 페이스·시간·세트 셈을 OTTO 칸에 맞춰 다시 씀).
 // 운동 한 번 = 기록 한 줄(kind: weight·run·body·other). 웨이트는 종목·세트(rec_workout_sets), 러닝은 거리(distanceM, m)·시간(durationS, 초)·페이스.
-import type { Row } from "../model.ts";
-import type { WorkoutSetData } from "../records-api.ts";
+import type { Row } from "../../model.ts";
+import type { WorkoutSetData } from "../../records-api.ts";
 
 export type WorkoutKind = "weight" | "run" | "body" | "other";
 /** 탭 순서 — 웨이트·러닝·몸·그 밖 */
@@ -159,4 +159,96 @@ export function weekRange(date: string): { from: string; to: string } {
 export function weekCount(rows: Row[], today: string): number {
   const { from, to } = weekRange(today);
   return rows.filter((r) => kindOf(r) !== "body" && str(r, "date") >= from && str(r, "date") <= to).length;
+}
+
+// ── 몸 렌즈(D2-4) ──
+
+/** 가져온 기록(워치·건강 앱) — 줄에 caption 「워치에서」 */
+export const fromWatch = (r: Row) => ["health", "garmin", "import"].includes(str(r, "source"));
+
+/** 1km 당 초 → 6′26″/km(줄 조판용 프라임 기호) */
+export function primePace(secPerKm: number | null): string {
+  if (secPerKm == null || !Number.isFinite(secPerKm) || secPerKm <= 0) return "";
+  const t = Math.round(secPerKm);
+  return `${Math.floor(t / 60)}′${String(t % 60).padStart(2, "0")}″/km`;
+}
+
+/** 거리 m → 5.0(소수 하나, km 없이) */
+export const kmOne = (m: number | null) => (m == null ? "" : (m / 1000).toFixed(1));
+
+/** 러닝 줄 글 — 「달리기 5.0km · 32:10 · 6′26″/km」 */
+export function runLine(r: Row): string {
+  const m = numOf(r, "distanceM");
+  const s = numOf(r, "durationS");
+  const pace = primePace(paceOf(m == null ? null : m / 1000, s)) || runPace(r).replace(/'/g, "′").replace(/"/g, "″");
+  return [`달리기${m != null ? ` ${kmOne(m)}km` : ""}`, fmtDur(s), pace].filter(Boolean).join(" · ");
+}
+
+/** 몸 렌즈 한 줄의 제목 */
+export function bodyTitle(r: Row): string {
+  const k = kindOf(r);
+  if (k === "run") return runLine(r);
+  if (k === "body") return bodyLine(r).replace(/, /g, " · ") || "몸 재기";
+  const t = str(r, "title").trim();
+  if (k === "weight") return t ? `웨이트 · ${t}` : "웨이트";
+  return t || "운동";
+}
+
+const dayAfter = (from: string, i: number) => new Date(new Date(`${from}T00:00:00Z`).getTime() + i * 86_400_000).toISOString().slice(0, 10);
+
+/** 그 주(월~일) 날마다 운동했나(몸 재기 빼고) */
+export function weekDots(rows: Row[], today: string): boolean[] {
+  const { from } = weekRange(today);
+  return Array.from({ length: 7 }, (_, i) => dayAfter(from, i)).map((d) => rows.some((r) => kindOf(r) !== "body" && str(r, "date") === d));
+}
+
+/** 오늘이 그 주 몇째 칸(월 0 … 일 6) */
+export const weekIndex = (today: string) => (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+
+/** 최근 count 번 달린 거리(km, 옛것 → 새것) */
+export function runSeries(rows: Row[], count = 12): { date: string; km: number }[] {
+  return rows
+    .filter((r) => kindOf(r) === "run" && numOf(r, "distanceM") != null && str(r, "date"))
+    .sort((a, b) => -newestFirst(a, b))
+    .slice(-count)
+    .map((r) => ({ date: str(r, "date"), km: numOf(r, "distanceM")! / 1000 }));
+}
+
+/** 체중 재기(kg, 옛것 → 새것) */
+export function weightSeries(rows: Row[]): { date: string; kg: number }[] {
+  return rows
+    .filter((r) => numOf(r, "weightKg") != null && str(r, "date"))
+    .sort((a, b) => -newestFirst(a, b))
+    .map((r) => ({ date: str(r, "date"), kg: numOf(r, "weightKg")! }));
+}
+
+export interface LiftTop {
+  exercise: string;
+  /** 가장 최근 그 종목을 한 날 */
+  date: string;
+  /** 그날 가장 무거운 세트 */
+  weightKg: number | null;
+  reps: number | null;
+  /** 그 앞 번보다 늘어난 무게(kg, 앞 번이 없으면 null) */
+  delta: number | null;
+}
+
+/** 웨이트 종목별 최근 무게 — 운동과 그 세트에서. 종목은 최근에 한 순서 */
+export function latestLifts(workouts: { date: string; sets: WorkoutSetData[] }[]): LiftTop[] {
+  const sorted = [...workouts].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const seen = new Map<string, LiftTop>();
+  const prevOf = new Map<string, number | null>();
+  for (const w of sorted) {
+    const by = new Map<string, WorkoutSetData[]>();
+    for (const s of w.sets) by.set(s.exercise, [...(by.get(s.exercise) ?? []), s]);
+    for (const [ex, ss] of by) {
+      const top = ss.reduce((m, s) => ((s.weightKg ?? -1) > (m.weightKg ?? -1) ? s : m), ss[0]!);
+      if (!seen.has(ex)) seen.set(ex, { exercise: ex, date: w.date, weightKg: top.weightKg ?? null, reps: top.reps ?? null, delta: null });
+      else if (!prevOf.has(ex)) prevOf.set(ex, top.weightKg ?? null);
+    }
+  }
+  return [...seen.values()].map((l) => {
+    const p = prevOf.get(l.exercise);
+    return { ...l, delta: p == null || l.weightKg == null ? null : Math.round((l.weightKg - p) * 10) / 10 };
+  });
 }

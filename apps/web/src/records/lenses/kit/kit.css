@@ -1,0 +1,232 @@
+/* 렌즈 A 공통(D2-4) — 줄 조판 · 고치기 틀 · 대표 자리 뼈. 토큰만 쓴다(docs/design.md §2). 접두 lens- */
+
+/* ── 줄 조판 ───────────────────────────── */
+.lens-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  width: 100%;
+}
+.lens-line__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lens-line__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.lens-line__kicker {
+  flex: none;
+  color: var(--ink-3);
+}
+.lens-line__title {
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.lens-line__sub {
+  display: block;
+}
+.lens-line__num {
+  flex: none;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.625rem;
+  font-weight: 400;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.01em;
+}
+.lens-line__num--pine {
+  color: var(--pine);
+}
+.lens-line__num--quiet {
+  color: var(--ink-3);
+}
+.lens-line__unit {
+  margin-left: 2px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
+/* ── 고치기 틀(그 자리에서 펼침) ───────────────────── */
+.lens-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-top: var(--s-2);
+}
+.lens-edit__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.lens-edit__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-5);
+}
+.lens-edit__acts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+.lens-edit__acts .d-words {
+  margin: 0;
+}
+.lens-edit__close {
+  margin-left: auto;
+}
+.lens-edit__err {
+  margin: 0;
+}
+.lens-edit--gone {
+  padding: 0;
+}
+
+/* 고를 낱말 한 줄(종류·끼니) — 켜진 것 ink + 인주 밑점, 꺼진 것 ink-3 */
+.lens-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.lens-pick__words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-5);
+}
+.lens-pick__word {
+  position: relative;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.lens-pick__word[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lens-pick__word[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+
+/* ── 대표 자리 뼈 ───────────────────────────── */
+.lens-head {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-6) 0 var(--s-7);
+}
+.lens-head__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: var(--hit);
+}
+.lens-head__top .d-words {
+  margin: 0;
+}
+.lens-head__eyebrow {
+  color: var(--ink-3);
+}
+.lens-head__figure {
+  margin-top: var(--s-2);
+}
+.lens-head__note {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+}
+.lens-head__section {
+  margin-top: var(--s-7);
+}
+.lens-head__section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--rule);
+}
+.lens-head__section-title .t-caption {
+  font-variant-numeric: tabular-nums;
+}
+.lens-head__error {
+  margin-top: var(--s-4);
+}
+
+/* 괘선만 있는 표(웨이트 세트·자산·종목별 무게) */
+.lens-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.lens-table th {
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule-strong);
+  text-align: left;
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+.lens-table td {
+  height: var(--hit);
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+  vertical-align: middle;
+}
+.lens-table .lens-table__num {
+  text-align: right;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+}
+.lens-table th.lens-table__num {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+}
+.lens-table__cell {
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  outline: none;
+}
+.lens-table__cell:focus {
+  border-bottom-color: var(--seal);
+}
+.lens-table__num .lens-table__cell {
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lens-edit {
+    animation: none;
+  }
+}
