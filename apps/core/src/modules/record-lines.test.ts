@@ -63,6 +63,20 @@ describe("한 줄 API", () => {
     expect((await call("POST", "/records/line", { text: "  " })).status).toBe(400);
   });
 
+  it("묻는 말 꼴은 force 없이는 아무것도 만들지 않는다 — 422 question, 줄·기록 0(J5-1 다듬기)", async () => {
+    const before = { lines: count("record_lines"), workout: count("rec_workout"), ledger: count("rec_ledger"), meal: count("rec_meal") };
+    for (const q of ["오늘 운동 했나", "어제 5km 뛰었나", "오늘 러닝 30분 했니", "점심값 12,000원 맞나요", "오늘 몇 km 뛰었지?"]) {
+      const r = await call("POST", "/records/line", { text: q });
+      expect(r.status, q).toBe(422);
+      expect(r.body, q).toMatchObject({ error: "question", line: null });
+    }
+    expect({ lines: count("record_lines"), workout: count("rec_workout"), ledger: count("rec_ledger"), meal: count("rec_meal") }).toEqual(before);
+    // 사람이 「적기」를 직접 고르면 화면이 force 를 보낸다 — 그때는 넣는다
+    const f = await call("POST", "/records/line", { text: "어제 5km 뛰었나", force: true });
+    expect(f.status).toBe(201);
+    expect(count("rec_workout")).toBe(before.workout + 1);
+  });
+
   it("앱 이름 line 은 쓸 수 없다(경로 겹침)", () => {
     expect(() => core.ctx.services.get("records.registry")!.register({ app: "line", label: "x", icon: "x", fields: [] })).toThrow(/겹침/);
   });

@@ -5,6 +5,7 @@
 //      단 물음 꼴(isQuestion — 물음표·물음 말끝)은 명령 규칙을 건너뛴다(J5-1): 「이번 주 러닝 몇 번 했어?」가 운동 기록으로 들어가던 것.
 //      묻기 칩이면 바로 대화로, 사람이 적기·할 일 칩을 직접 골랐으면 그 칩을 따른다.
 //   3. 못 읽었고 뜻 칩이 「적기」면 기록 한 줄(POST /api/records/line → 되돌리기 POST /api/records/line/:id/undo).
+//      core 는 물음 꼴이면 force 없이 아무것도 만들지 않는다(422 question) — 물음 꼴에 사람이 「적기」를 고르면 force:true.
 //      뜻 칩이 「할 일」이면 할 일 한 줄(POST /api/todos → 되돌리기 DELETE /api/todos/:id) — 추천값, docs/open-items/D1-F2.md.
 //   +. 뜻 칩 줄의 `+ 사진·파일` 은 사진을 올려 사진 갈래에 넣는다(POST /api/photos → 되돌리기 DELETE /api/photos/:id). 파일(PDF 등)은 아직 — open-items.
 //   4. 나머지는 대화(CHAT_SHEET_EVENT → chat-sheet.tsx 가 /api/threads·/api/otto 쪽으로), 지금 화면이 맥락.
@@ -14,6 +15,7 @@
 //   할 일로 보낼 때는 날짜·시각을 떼어 dueDate·dueTime 으로 넣고 제목에서 뺀다(splitTodoWhen).
 // 기본 칩은 자리를 따른다(placeIntent): 기록 = 적기, 작업실 프로젝트 방 = 시키기, 그 밖 = 묻기.
 // 줄에 직접 친 글은 「오토야」 없이도 쓰기를 바로 실행한다(명령 API 에 wake:true). 되돌릴 수 없는 일만 core 가 먼저 묻는다(O-14).
+import { askTrim, isQuestion as sharedIsQuestion } from "@otto/shared/ask";
 import { AuthError, call } from "../api.ts";
 import { commandsApi, type CommandOutcome } from "../heard/commands.tsx";
 import { isDispatchText, projectIdOf, splitDispatch } from "../projects/dispatch-model.ts";
@@ -43,16 +45,14 @@ const MONEY = /(\d[\d,]*\s*(원|만\s*원|천\s*원|만원|천원)|₩\s*\d)/;
 const MEAL = /(아침|점심|저녁|간식|야식|브런치)\s*\S|먹었|마셨/;
 const BODY = /(\d+(\.\d+)?\s*(km|㎞|킬로|분|회|세트|kg))|달렸|뛰었|걸었|운동|헬스|스쿼트|벤치/;
 const DIARY = /^(일기|메모|기록)\s*[:：]/;
-/** 물음 꼴(물음표·물음 말끝) — core command/parse.ts isQuestion 과 같은 뜻의 화면 쪽 읽기 */
-const QUESTION = /[?？]\s*$|(뭐야|뭐지|뭐였|얼마야|얼마지|얼마였|언제야|어디야|어때|있어\?|할까|될까|몇\s*(개|번|시|분|원)|알려\s*줘|보여\s*줘)\s*[.!]?\s*$/;
-/** 물음 낱말(몇·얼마·언제·어디·뭐 …) + 반말·존댓말 끝 — 물음표 없는 「오늘 몇 km 뛰었지」(core ASK_WORD·ASK_WORD_END 와 같음) */
-const ASK_WORD = /(?<![가-힣])(몇|얼마|언제|어디|누구|누가|무슨|뭐|무엇|왜|어떻게)/;
-const ASK_WORD_END = /(어|지|니|냐|나|까|야|요|래)\s*$/;
-/** 물음 꼴인가(J5-1) — 이 꼴이면 뜻 칩은 묻기, 명령 규칙(POST /api/commands)은 부르지 않는다 */
+/** 화면 쪽 덧붙임 물음 끝 — 「알려 줘·보여 줘·뭐였·얼마였·몇 개/번/시/분/원」(core 명령 규칙은 「알려 줘」를 읽기 명령으로 따로 읽는다) */
+const WEB_ASK_TAIL = /(뭐였|얼마였|있어\?|몇\s*(개|번|시|분|원)|알려\s*줘|보여\s*줘)\s*$/;
+/**
+ * 물음 꼴인가(J5-1) — 이 꼴이면 뜻 칩은 묻기, 명령 규칙(POST /api/commands)은 부르지 않는다.
+ * 바탕은 core 와 같은 함수(@otto/shared/ask isQuestion — 물음표·물음 말끝·물음 낱말 + 말끝), 그 위에 화면 쪽 덧붙임.
+ */
 export function isQuestion(text: string): boolean {
-  const t = text.trim().replace(/[.!~。]+$/, "").trim();
-  if (!t) return false;
-  return QUESTION.test(t) || (ASK_WORD.test(t) && ASK_WORD_END.test(t));
+  return sharedIsQuestion(text) || WEB_ASK_TAIL.test(askTrim(text));
 }
 const TODO = /(해야\s*(해|돼|함|지)|하기\s*$|챙기기|사기\s*$|보내기\s*$|까지\s*\S+|^할\s*일\s*[:：]?)|(오늘|내일|모레|다음\s*주|[월화수목금토일]요일)\s.*(하기|사기|보내기|전화|예약|제출|마감)/;
 /** 「N일」 뒤에 오면 날짜가 아니라 기간·차례인 말(「3일 동안」「3일째」「3일 전」) — 「N일 뒤·후」는 상대 날짜로 따로 읽는다 */
@@ -270,14 +270,15 @@ export const kstNow = (now: number = Date.now()): string => new Date(now + 9 * 3
 /** 길 고르기가 부르는 것(시험은 가짜를 넣는다). 기본은 진짜 API */
 export interface LineDeps {
   command: (text: string) => Promise<CommandOutcome>;
-  recordLine: (text: string) => Promise<LineSendResult>;
+  /** force: 물음 꼴인데 사람이 「적기」 칩을 직접 골랐다 — core 의 물음 가리기를 건너뛴다 */
+  recordLine: (text: string, o?: { force?: boolean }) => Promise<LineSendResult>;
   todo: (t: TodoInput) => Promise<{ todo: { id: number; title: string }; created: boolean }>;
   chat: (d: ChatSheetOpen) => void;
 }
 
 export const lineApi = {
   command: (text: string) => commandsApi.handle(text),
-  recordLine: (text: string) => recordsApi.sendLine(text, "text"),
+  recordLine: (text: string, o?: { force?: boolean }) => recordsApi.sendLine(text, "text", o),
   todo: (t: TodoInput) => call<{ todo: { id: number; title: string }; created: boolean }>("/api/todos", { method: "POST", body: JSON.stringify(t) }),
   undoCommand: (id: number) => commandsApi.undo(id),
   undoLine: (id: number) => recordsApi.undoLine(id),
@@ -396,14 +397,25 @@ export async function routeLine(
     if (fromCmd) return fromCmd;
   }
   // 3. 적기·할 일
-  if (o.intent === "write") return lineReceipt(await deps.recordLine(t));
+  //    물음 꼴인데 칩이 「적기」면 사람이 직접 고른 것(readIntent 는 물음 꼴에 묻기를 준다) — force 로 core 의 물음 가리기를 건너뛴다.
+  //    core 도 물음 꼴이면 force 없이는 아무것도 만들지 않는다(둘째 겹 — 화면 규칙이 어긋나도 기록이 새지 않게)
+  if (o.intent === "write") {
+    const r = await (isQuestion(t) ? deps.recordLine(t, { force: true }) : deps.recordLine(t));
+    // core 가 묻는 말로 돌려보냈으면(화면 규칙이 놓친 물음) 대화로 — 아무것도 만들지 않았다
+    if (!r.ok && r.question) return toChat(t, context, deps);
+    return lineReceipt(r);
+  }
   if (o.intent === "todo") {
     const w = splitTodoWhen(t, o.today ?? kstToday(), o.now ?? (o.today ? undefined : kstNow()));
     const r = await deps.todo({ title: w.title, ...(w.dueDate ? { dueDate: w.dueDate } : {}), ...(w.dueTime ? { dueTime: w.dueTime } : {}) });
     return todoReceipt(w, r);
   }
   // 4. 대화
-  const open: ChatSheetOpen = { text: t, context, routed: true };
+  return toChat(t, context, deps);
+}
+
+function toChat(text: string, context: AskContext, deps: LineDeps): LineOutcome {
+  const open: ChatSheetOpen = { text, context, routed: true };
   deps.chat(open);
   return { kind: "chat", open };
 }

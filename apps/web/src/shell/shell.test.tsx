@@ -12,7 +12,8 @@ import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
 import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
-import { isQuestion, lineApi, lineReceipt, placeIntent, previewBranches, readIntent, realDeps, routeLine, shortWhen, splitTodoWhen, undoReceipt } from "./route-line.ts";
+import { isQuestion as sharedIsQuestion } from "@otto/shared/ask";
+import { isQuestion, lineApi, lineReceipt, type LineDeps, placeIntent, previewBranches, readIntent, realDeps, routeLine, shortWhen, splitTodoWhen, undoReceipt } from "./route-line.ts";
 import { StatusDotView, MeRows } from "./status-dot.tsx";
 import { orderProjects, summariesOf } from "./summaries.ts";
 import { roomOf, withRoomToken, type LineController } from "./use-line.ts";
@@ -122,6 +123,47 @@ describe("줄 하나로 모든 길(route-line) — 네 길이 맞는 API 를 부
       expect(got.map((g) => g.text)).toEqual([q]);
     }
     expect(calls).toEqual([]);
+  });
+
+  it("기록 자리(기본 칩 적기)에서 물음표 없는 물음은 명령·기록 0번, 대화 1번(J5-1 다듬기)", async () => {
+    const at = route("#/records");
+    expect(placeIntent(at)).toBe("write");
+    for (const q of ["오늘 운동 했나", "어제 5km 뛰었나", "점심값 12,000원 맞나요", "오늘 러닝 30분 했니"]) {
+      const n = { command: 0, recordLine: 0, todo: 0, chat: 0 };
+      const deps: LineDeps = {
+        command: async () => (n.command++, { status: "unknown", notice: "" } as never),
+        recordLine: async () => (n.recordLine++, { ok: false, line: null, notice: "" }),
+        todo: async () => (n.todo++, { todo: { id: 1, title: "" }, created: true }),
+        chat: () => void n.chat++,
+      };
+      const intent = readIntent(q, placeIntent(at));
+      expect(intent, q).toBe("ask");
+      const o = await routeLine(q, { intent, route: at, projects }, deps);
+      expect(o?.kind, q).toBe("chat");
+      expect(n, q).toEqual({ command: 0, recordLine: 0, todo: 0, chat: 1 });
+    }
+  });
+
+  it("물음 꼴에 사람이 「적기」를 직접 고르면 force 로 넣고, core 가 물음으로 돌려보내면 대화로(J5-1 다듬기)", async () => {
+    const calls = fakeFetch(() => ({ status: 201, body: { line: { id: 8, text: "", via: "text", receivedAt: "", status: "applied" }, made: [{ app: "workout", id: 1, text: "" }], notice: "x" } }));
+    const o = await routeLine("어제 5km 뛰었나", { intent: "write", route: route("#/records"), projects });
+    expect(calls.map((c) => c.url)).toEqual(["/api/records/line"]);
+    expect(calls[0]!.body).toEqual({ text: "어제 5km 뛰었나", via: "text", force: true });
+    expect(o).toMatchObject({ kind: "receipt", undo: { kind: "line", id: 8 } });
+    // 화면 규칙이 놓친 물음을 core 가 422 question 으로 돌려보내면 — 아무것도 안 만들었고 대화로
+    fakeFetch((url) => (url === "/api/commands" ? { status: 200, body: { status: "unknown", notice: "" } } : { status: 422, body: { error: "question", line: null, notice: "묻는 말은 기록으로 넣지 않아요" } }));
+    const got: ChatSheetOpen[] = [];
+    const q = await routeLine("달리기 5km 했던가", { intent: "write", route: route("#/records"), projects }, { ...realDeps, chat: (d) => void got.push(d) });
+    expect(q?.kind).toBe("chat");
+    expect(got.map((g) => g.text)).toEqual(["달리기 5km 했던가"]);
+  });
+
+  it("화면 isQuestion 은 core 와 같은 함수(@otto/shared/ask) 위에 화면 덧붙임만 더한다", () => {
+    for (const s of ["이번 주 러닝 몇 번 했어?", "오늘 몇 km 뛰었지", "오늘 운동 했나", "어제 5km 뛰었나", "점심값 12,000원 맞나요", "점심 김치찌개 12,000원", "내일 3시 치과 예약 전화하기", "5km 32분 뛰었어", ""]) {
+      expect(isQuestion(s), s).toBe(sharedIsQuestion(s));
+    }
+    expect(isQuestion("오늘 일정 알려 줘")).toBe(true);
+    expect(sharedIsQuestion("오늘 일정 알려 줘")).toBe(false);
   });
 
   it("쓰기는 그대로: 「점심 김치찌개 12,000원」은 돈·먹은 것, 「내일 3시 치과 예약 전화하기」는 할 일 + 되돌리기(J5-1)", async () => {

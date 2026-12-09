@@ -23,7 +23,8 @@
     "./cc-mode": "./src/cc-mode.ts",
     "./cc-tokens": "./src/cc-tokens.ts",
     "./cc-tokens-scan": "./src/cc-tokens-scan.ts",
-    "./calendar-repeat": "./src/calendar-repeat.ts"
+    "./calendar-repeat": "./src/calendar-repeat.ts",
+    "./ask": "./src/ask.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

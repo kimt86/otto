@@ -72,7 +72,7 @@ export interface MadeRecord {
   text: string;
 }
 /** 한 줄 보내기 결과 — ok: 넣음(line.status applied), 아니면 못 알아들음(줄은 failed 로 남음) */
-export type LineSendResult = { ok: true; line: LineInfo; made: MadeRecord[]; notice: string } | { ok: false; line: LineInfo | null; notice: string };
+export type LineSendResult = { ok: true; line: LineInfo; made: MadeRecord[]; notice: string } | { ok: false; line: LineInfo | null; notice: string; /** core 가 묻는 말 꼴이라 돌려보냄(422 question) */ question?: boolean };
 export interface UndoInfo {
   line: LineInfo;
   deleted: number;
@@ -102,12 +102,13 @@ const q = (o: ListQuery) => {
 };
 
 /** 한 줄 보내기 — 422(못 알아들음)는 오류가 아니라 결과라 call 대신 바로 읽는다 */
-async function sendLine(text: string, via: "text" | "voice" = "text"): Promise<LineSendResult> {
-  const res = await fetch("/api/records/line", { method: "POST", redirect: "manual", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, via }) });
+/** force: 물음 꼴이어도 넣는다(사람이 「적기」를 직접 고름) — 없으면 core 가 물음 꼴을 422 question 으로 돌려보낸다 */
+async function sendLine(text: string, via: "text" | "voice" = "text", o?: { force?: boolean }): Promise<LineSendResult> {
+  const res = await fetch("/api/records/line", { method: "POST", redirect: "manual", headers: { "content-type": "application/json" }, body: JSON.stringify(o?.force ? { text, via, force: true } : { text, via }) });
   if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
-  const body = (await res.json().catch(() => null)) as { line?: LineInfo; made?: MadeRecord[]; notice?: string; message?: string } | null;
+  const body = (await res.json().catch(() => null)) as { error?: string; line?: LineInfo; made?: MadeRecord[]; notice?: string; message?: string } | null;
   if (res.status === 201 && body?.line) return { ok: true, line: body.line, made: body.made ?? [], notice: body.notice ?? "" };
-  if (res.status === 422) return { ok: false, line: body?.line ?? null, notice: body?.notice ?? "어디에 넣을지 못 알아들었어요" };
+  if (res.status === 422) return { ok: false, line: body?.line ?? null, notice: body?.notice ?? "어디에 넣을지 못 알아들었어요", ...(body?.error === "question" ? { question: true } : {}) };
   throw new Error(body?.message ? `${body.message} (${res.status})` : `한 줄을 넣지 못했어요 (${res.status})`);
 }
 

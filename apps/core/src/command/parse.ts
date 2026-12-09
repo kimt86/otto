@@ -20,6 +20,7 @@
 //    만들지 않는다(null → 대화). 「이번 주 러닝 몇 번 했어?」가 숫자 꼴 기록 한 줄로 읽혀 빈 운동 기록을 넣던 것. 메일·프로젝트 만들기도 같다.
 //  - 기간 마감(H4-1): 「이번 주 안에·까지」→ 그 주 일요일, 「다음 주까지」→ 다음 주 일요일, 「이번 달 안에·말까지」→ 말일
 // 시각만 있고 오전·오후가 없으면 1~7시는 오후로 본다(약속 시각 관례 — 「3시 치과」 = 15:00).
+import { isQuestion } from "@otto/shared/ask";
 import { parseLineByRules } from "../records/line-parse.ts";
 import { formatRepeat, nextDate, type RepeatRule, type Weekday } from "../todos/repeat.ts";
 import { periodOf, type Level } from "../plan/period.ts";
@@ -41,24 +42,11 @@ export type CommandIntent =
 
 const WEEKDAYS = "일월화수목금토";
 
-/** 물음표로 끝남 */
-const ASK_MARK = /[?？]\s*$/;
-/** 물음 말끝 — 물음표 없이도 묻는 말(「오늘 일정 뭐야」「점심 얼마였어」「운동 했나」) */
-const ASK_TAIL = /(뭐야|뭐지|뭐였어|뭐였지|얼마야|얼마지|얼마였어|얼마였지|언제야|언제지|어디야|어디지|어때|할까|될까|했나|했니|했냐|었나|았나|였나|었니|았니|인가|인가요|일까|나요)\s*$/
-/** 물음 낱말(몇·얼마·언제·어디·누구·무슨·뭐·무엇·왜·어떻게) — 말끝이 반말·존댓말 끝이면 묻는 말(「오늘 몇 km 뛰었지」「몇 번 했어」) */
-const ASK_WORD = /(?<![가-힣])(몇|얼마|언제|어디|누구|누가|무슨|뭐|무엇|왜|어떻게)/;
-const ASK_WORD_END = /(어|지|니|냐|나|까|야|요|래)\s*$/;
-
 /**
  * 묻는 말인가(J5-1). 묻는 말은 읽기(일정·할 일 알려 줘) 말고는 아무것도 만들지 않는다 — 기록·할 일·일정·목표·프로젝트·메일 모두.
- * web shell/route-line.ts QUESTION 과 같은 뜻(화면은 물음 꼴이면 명령 API 를 아예 부르지 않는다).
+ * 판정은 @otto/shared/ask 한 곳에 — web shell/route-line.ts 와 POST /api/records/line 이 같은 함수를 쓴다.
  */
-export function isQuestion(text: string): boolean {
-  const t = text.trim().replace(/[.!~。]+$/, "").trim();
-  if (!t) return false;
-  if (ASK_MARK.test(t) || ASK_TAIL.test(t)) return true;
-  return ASK_WORD.test(t) && ASK_WORD_END.test(t);
-}
+export { isQuestion };
 
 /** 날짜 하나 앞뒤로(YYYY-MM-DD, 날짜만) */
 export function addDays(date: string, days: number): string {

@@ -58,3 +58,7 @@
 ## 스크린샷 함정 — 서비스 워커(2026-12-09, J1-4 다듬기)
 - CDP 로 찍을 때 같은 user-data-dir 를 다시 쓰면 서비스 워커가 옛 번들을 내준다(「새 버전이 있어요」 띠가 뜨고 고친 것이 안 보임). `Network.setBypassServiceWorker {bypass:true}` + `Network.setCacheDisabled` 를 켜고 찍는다.
 - `captureBeyondViewport` 로 창보다 긴 자리를 찍으면 넓은 화면(1440)에서 같은 화면이 바둑판으로 겹쳐 찍힐 때가 있다(본문 단이 따로 굴러서 — 가설). 창 높이를 늘려 찍는다.
+
+## J5-1 다듬기 — 물음 꼴 판정은 한 곳(2026-12-09)
+- 함정: core parse.ts 와 web route-line.ts 가 물음 말끝을 따로 적어 어긋났다. web 에 「했나·었나·나요」가 없어 기록 자리(기본 칩 적기)에서 「오늘 운동 했나」가 POST /api/records/line 으로 흘러 운동 기록이 생겼다. 주석은 「같은 뜻」이라 적혀 있었다.
+- 지금: packages/shared/src/ask.ts isQuestion 하나를 core(명령 규칙·POST /api/records/line)와 web 이 같이 쓴다. records/line 은 물음 꼴이면 force 없이 422 question(둘째 겹).
