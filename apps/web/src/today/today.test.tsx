@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { BoardProject, TodayStrip, TodayView } from "./today-api.ts";
+import type { BoardProject, BriefingKind, TodayStrip, TodayView } from "./today-api.ts";
 import { dayPlan, keepDoneInPlace, ladderWords, leadSentences, mastheadOf, planEmpty, revealDelta } from "./today-model.ts";
 import type { DeskReceiptOpen } from "../shell/line-events.ts";
 import { emptyUi, eveningLetter, eveningLines, nativeCount, receiptLine, TodayBody, todayActions, todayLoader, type TodayActions, type TodayDeps, type TodayUi } from "./today.tsx";
@@ -486,6 +486,26 @@ describe("받기", () => {
     l.swap(null);
     await new Promise((r) => setTimeout(r, 0));
     expect(args).toEqual(["evening", undefined]);
+  });
+  it("미리 보기 뒤 다시 열어도 먼저 그린 판과 받은 판이 같다(J5-2: 계획→오늘에서 먹지→종이로 튀지 않게)", async () => {
+    // 가짜 core: 고른 판이 있으면 그 판, 없으면 저절로(아침)
+    const api = { today: async (k?: BriefingKind) => view({ strip: { ...morning(), kind: k ?? "morning" } }) };
+    const pick = { current: null as BriefingKind | null };
+    let last: TodayView | null = null;
+    const first = todayLoader(api, { seq: { current: 0 }, onView: (v) => (last = v), onError: () => {}, pick });
+    first.swap("evening");
+    await new Promise((r) => setTimeout(r, 0));
+    const drawn = last as TodayView | null;
+    expect(drawn?.strip?.kind).toBe("evening");
+    // 자리를 다녀와 새 화면이 같은 pick 칸으로 다시 받는다
+    let got: TodayView | null = null;
+    await todayLoader(api, { seq: { current: 0 }, onView: (v) => (got = v), onError: () => {}, pick }).reload();
+    expect((got as TodayView | null)?.strip?.kind).toBe(drawn?.strip?.kind);
+    // 아침판으로 되돌리면 다음 열기도 아침
+    first.swap(null);
+    await new Promise((r) => setTimeout(r, 0));
+    await todayLoader(api, { seq: { current: 0 }, onView: (v) => (got = v), onError: () => {}, pick }).reload();
+    expect((got as TodayView | null)?.strip?.kind).toBe("morning");
   });
 });
 

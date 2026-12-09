@@ -774,13 +774,19 @@ export function TodaySkeleton({ nowMs }: { nowMs: number }) {
 
 // ── 받기 ─────────────────────────────
 
-/** 오늘 한 장 받기 + 판 바꾸기(F2-5). 고른 판(null 이면 저절로)을 들고 있다가 받을 때마다 넘긴다. 늦게 온 옛 응답은 seq 로 버린다 */
-export function todayLoader(api: Pick<TodayApi, "today">, o: { seq: { current: number }; onView: (v: TodayView) => void; onError: (e: unknown) => void }) {
-  let pick: BriefingKind | null = null;
+/**
+ * 오늘 한 장 받기 + 판 바꾸기(F2-5). 고른 판(null 이면 저절로)을 들고 있다가 받을 때마다 넘긴다. 늦게 온 옛 응답은 seq 로 버린다.
+ * pick 을 넘기면 고른 판을 그 칸에 둔다 — 화면은 모듈 칸을 넘겨, 자리를 다녀와도 미리 보기 판이 이어진다(J5-2: 먼저 그린 판과 받은 판의 색이 같아야 자리 바꿈이 한 방향으로 넘어간다).
+ */
+export function todayLoader(
+  api: Pick<TodayApi, "today">,
+  o: { seq: { current: number }; onView: (v: TodayView) => void; onError: (e: unknown) => void; pick?: { current: BriefingKind | null } },
+) {
+  const pick = o.pick ?? { current: null };
   const reload = (): Promise<void> => {
     const n = ++o.seq.current;
     return api
-      .today(pick ?? undefined)
+      .today(pick.current ?? undefined)
       .then((v) => {
         if (n !== o.seq.current) return;
         o.onView(v);
@@ -790,7 +796,7 @@ export function todayLoader(api: Pick<TodayApi, "today">, o: { seq: { current: n
   return {
     reload,
     swap(k: BriefingKind | null) {
-      pick = k;
+      pick.current = k;
       void reload();
     },
   };
@@ -804,6 +810,8 @@ export function todayLive(o: { reload: () => unknown; busy: () => boolean } & Pi
 
 /** 지난번 받은 한 장(다시 열면 이것을 먼저 그린다) */
 let lastToday: TodayView | null = null;
+/** 고른 판(미리 보기). lastToday 와 짝 — 다시 열어 받는 판이 먼저 그린 판과 같도록 화면이 닫혀도 남긴다 */
+const todayPick: { current: BriefingKind | null } = { current: null };
 export const rememberToday = (v: TodayView | null) => void (lastToday = v);
 
 /** 판 시각(리듬 설정) — 한 번 받아 둔다 */
@@ -920,6 +928,7 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
           setView(v);
         },
         onError: onErr,
+        pick: todayPick,
       }),
     [api, onErr],
   );
