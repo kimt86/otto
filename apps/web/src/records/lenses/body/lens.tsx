@@ -8,7 +8,7 @@ import { planApi, type Goal, type PlanOverview } from "../../../plan/plan-api.ts
 import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
 import type { Row } from "../../model.ts";
 import { workoutApi, type WorkoutApi, type WorkoutSetData } from "../../records-api.ts";
-import { addDays, entryOf, listRows, localTime, numOf, numText, patchChanged, rowOfEntry, shortDate, str, todayStr } from "../kit/data.ts";
+import { addDays, entryOf, latestDate, listRows, numOf, numText, patchChanged, rowOfEntry, sameDayTime, shortDate, str, todayStr } from "../kit/data.ts";
 import { FieldPair, LineEditor } from "../kit/editor.tsx";
 import { LensLine } from "../kit/line.tsx";
 import {
@@ -45,7 +45,7 @@ const LENS = "body";
 // ── 줄 ──
 
 /** 시각: 운동은 시작 시각, 없으면 손으로 넣은 시각(가져온 것은 넣은 시각이 뜻이 없어 비운다) */
-const timeOf = (r: Row) => str(r, "startTime").slice(0, 5) || (fromWatch(r) ? undefined : localTime(r.createdAt));
+const timeOf = (r: Row) => str(r, "startTime").slice(0, 5) || (fromWatch(r) ? undefined : sameDayTime(str(r, "date"), r.createdAt));
 
 export function bodyEntry(r: Row): Entry {
   return entryOf(LENS, r, bodyTitle(r), { time: timeOf(r), amount: numOf(r, "distanceM") ?? numOf(r, "weightKg") ?? undefined });
@@ -492,6 +492,7 @@ const lens: LensDef = {
   Editor: BodyEditor,
   editorOwnsActs: true,
   quietWhenEmpty: true,
+  latest: (before: string) => latestDate(APP, before),
   dayValue: bodyDayValue,
   summary: bodySummary,
 };

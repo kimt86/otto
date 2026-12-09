@@ -6,7 +6,7 @@ import { Field, SlotLine } from "../../../design/index.ts";
 import { fillLine } from "../../../shell/line-events.ts";
 import { koCount, type DateRange, type Entry, type LensDef } from "../../lens-types.ts";
 import type { Row } from "../../model.ts";
-import { addDays, entryOf, listRows, localTime, numOf, numText, patchChanged, rowOfEntry, str, todayStr } from "../kit/data.ts";
+import { addDays, entryOf, latestDate, listRows, numOf, numText, patchChanged, rowOfEntry, sameDayTime, str, todayStr } from "../kit/data.ts";
 import { FieldPair, LineEditor, WordPick } from "../kit/editor.tsx";
 import { LensLine } from "../kit/line.tsx";
 import { weekRange } from "../body/model.ts";
@@ -24,7 +24,7 @@ const foodOf = (r: Row) => str(r, "food").trim() || "무엇을 먹었는지 안 
 // ── 줄 ──
 
 export function foodEntry(r: Row): Entry {
-  return entryOf(LENS, r, `${slotLabel(r)} ${foodOf(r)}`, { time: localTime(r.createdAt), amount: numOf(r, "kcal") ?? undefined });
+  return entryOf(LENS, r, `${slotLabel(r)} ${foodOf(r)}`, { time: sameDayTime(str(r, "date"), r.createdAt), amount: numOf(r, "kcal") ?? undefined });
 }
 
 export async function loadFood(range: DateRange): Promise<Entry[]> {
@@ -214,6 +214,7 @@ const lens: LensDef = {
   Editor: FoodEditor,
   editorOwnsActs: true,
   quietWhenEmpty: true,
+  latest: (before: string) => latestDate(APP, before),
   dayValue: foodDayValue,
   summary: foodSummary,
 };

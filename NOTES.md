@@ -74,3 +74,9 @@
 - 고침: members/syncAll 이 세션 목록을 한 번 읽어 observe·joinSplit 에 넘긴다. CcService.models() 가 lastModels 를 3초(MODEL_CACHE_MS) 받아 둔다(앱에서 바꾼 모델은 switched 를 먼저 보니 바로 보인다). 인덱스는 안 더함(받아 두기로 충분).
 - 측정(운영 DB 사본 시험 서버, 세션 21개): /api/projects 2.4초 → 8.5~9.3ms(첫 번째 뺀 5번). /api/today 8초 간격 17번(첫 번째 뺀) 2.8~64.8ms, 2분 넘게 튐 없음. #/today 작업실 카드가 navigation 뒤 205~224ms.
 - 함정: 시험 commands.test.ts·record-calendar-command.test.ts 4개가 8ffbb86(Google 다시 부름 1·2·4·8초) 뒤로 5초 시간 초과로 실패한다 — 이 고침 전에도 같다(git stash 로 확인).
+
+## C1-3 가져온 줄의 시각 00:53 · 지난 줄 있는 렌즈의 「아직 없어요」 (2026-12-10)
+- 측정: 운영 rec_ledger 11,258줄의 created_at 이 모두 2026-12-09T15:53Z(가져오기 시각). 마지막 날짜 가계부 2026-10-26, 운동 2026-08-24.
+- 고침(웹만): 렌즈 줄 시각은 kit/data.ts sameDayTime — 만든 날(이 기기 날짜)이 기록 날짜와 같을 때만(돈·몸·먹은 것). base-lenses timeOf·글·내가 만든 렌즈는 이미 같은 규칙이었다.
+- 대표 자리 구간(지난달 1일~오늘)이 비면 book.tsx useLastDate 가 그 앞 마지막 날짜를 찾아 「요즘 N주에는 … 줄이 없어요 · 마지막 M월 D일」(예시 줄 뺌). LensDef.latest(돈·몸·먹은 것: /api/records/<앱>?to=…&limit=1 한 줄), 없으면 한 해를 읽는다.
+- 함정(가설, 안 고침): 운영 DB 사본 시험 서버 1440px 몸 렌즈에서 /api/records/workout?from&to 한 번이 22.9초·7.6초 걸려 대표 자리가 15초 넘게 기다림으로 보였다. 같은 요청을 다음에 부르면 1~2ms. 넓은 화면에서 동시에 도는 다른 읽기가 core 를 붙잡은 것으로 보인다.

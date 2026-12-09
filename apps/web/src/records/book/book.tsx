@@ -177,6 +177,29 @@ function useRange(lenses: LensDef[], lens: string, range: DateRange | null, rev:
 }
 
 /**
+ * before(포함)까지 이 렌즈의 마지막 줄 날짜. before 가 null 이면 읽지 않는다(null).
+ * 읽는 중 undefined · 없으면 null. 렌즈가 latest 를 주면 그것(한 줄만), 아니면 한 해를 읽어 가장 늦은 날.
+ */
+function useLastDate(lenses: LensDef[], lens: LensDef | null | undefined, before: string | null, rev: number): string | null | undefined {
+  const key = lens && before ? `${lens.id}|${before}|${rev}` : "";
+  const [state, setState] = useState<{ key: string; last: string | null } | null>(null);
+  useEffect(() => {
+    if (!lens || !before) return;
+    let live = true;
+    const find = lens.latest
+      ? lens.latest(before)
+      : loadEntries(lenses, { from: addDays(before, -365), to: before }, lens.id).then((l) => l.entries.reduce<string | null>((m, e) => (!m || e.date > m ? e.date : m), null));
+    find.then((d) => live && setState({ key, last: d })).catch(() => live && setState({ key, last: null }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (!key) return null;
+  return state?.key === key ? state.last : undefined;
+}
+
+/**
  * 구간 자료 보기: 열쇠가 같으면 그것, rev(다시 읽기)만 바뀌었으면 새 자료가 올 때까지 앞 자료를 그대로(대표 자리가 내려갔다 다시 붙지 않게 —
  * 글쓰기 지면을 연 대표 자리가 자동 저장 → 다시 읽기 때 닫히던 일, D2-5 고칠 점 1). 렌즈·구간이 바뀌면 null(기다림).
  */
@@ -448,6 +471,9 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   const zoomData = useRange(lenses, lensId, zoomRange, rev);
   const headRange: DateRange | null = lens && place.zoom === "day" ? { from: monthStart(shiftMonth(monthOf(today), -1)), to: today } : null;
   const headData = useRange(lenses, lensId, headRange, rev);
+  // 대표 자리 구간이 비었으면 그 앞 마지막 줄 날짜(「아직 없어요」 대신 「마지막 10월 26일」)
+  const headEmpty = !!lens && !lens.hidden && (!lens.Head || !!lens.quietWhenEmpty) && !!headData && !!headRange && headData.entries.length === 0;
+  const last = useLastDate(lenses, lens, headEmpty && headRange ? addDays(headRange.from, -1) : null, rev);
   // 전부 렌즈의 이번 달 한눈 — 두 단이 설 수 있는 폭(≥1333)에서만 읽는다(좁은 화면은 CSS 로도 숨는다)
   const wide = useMedia(SPLIT_MEDIA);
   const glanceRange: DateRange | null = wide && !lens && place.zoom === "day" && until === today ? { from: monthStart(monthOf(today)), to: today } : null;
@@ -561,9 +587,9 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     title = null;
   } else if (lens) {
     title = lens.Head ? (
-      headData && headRange ? lens.quietWhenEmpty && !headData.entries.length ? <LensEmpty lens={lens} /> : <lens.Head range={headRange} entries={headData.entries} /> : <div className="book-lenshead book-lenshead--wait" />
+      headData && headRange ? lens.quietWhenEmpty && !headData.entries.length ? last === undefined ? <div className="book-lenshead book-lenshead--wait" /> : <LensEmpty lens={lens} last={last} range={headRange} /> : <lens.Head range={headRange} entries={headData.entries} /> : <div className="book-lenshead book-lenshead--wait" />
     ) : headData && headRange ? (
-      hasFallbackBody(lens, headData.entries) ? <FallbackHead lens={lens} range={headRange} entries={headData.entries} today={today} /> : <LensEmpty lens={lens} />
+      hasFallbackBody(lens, headData.entries) ? <FallbackHead lens={lens} range={headRange} entries={headData.entries} today={today} /> : last === undefined && !lens.hidden ? <div className="book-lenshead book-lenshead--wait" /> : <LensEmpty lens={lens} last={last} range={headRange} />
     ) : (
       <div className="book-lenshead book-lenshead--wait" />
     );

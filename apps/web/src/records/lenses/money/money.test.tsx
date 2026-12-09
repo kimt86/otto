@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "../../model.ts";
 import { installFakeApi } from "../../test-fake-api.ts";
-import { changedFields, listRows, PAGE_LIMIT, patchChanged } from "../kit/data.ts";
+import { changedFields, latestDate, listRows, PAGE_LIMIT, patchChanged, sameDayTime } from "../kit/data.ts";
 import { RowExpand } from "../../book/row-expand.tsx";
 import { LineEditor, moveDate, scheduleDelete } from "../kit/editor.tsx";
 import lens, { barCeiling, cutNote, figureEm, loadMoney, monthSwipe, MoneyBars, MoneyEditor, MoneyHeadBody, MoneyLine, moneyDayValue, moneyEntry } from "./lens.tsx";
@@ -214,6 +214,24 @@ describe("돈 렌즈 — 대표 자리", () => {
   it("막대는 SVG 하나에 날마다 하나", () => {
     const b = renderToStaticMarkup(<MoneyBars data={[1, 2, 3]} label="시험" />);
     expect(b.match(/<rect class="money-bars__bar/g)).toHaveLength(3);
+  });
+});
+
+describe("돈 렌즈 — 줄의 시각(C1-3)", () => {
+  const at = (y: number, m: number, d: number, h: number, mi: number) => new Date(y, m - 1, d, h, mi).toISOString();
+  it("오늘 적은 줄은 만든 시각이 그대로, 가져온 줄(만든 날 ≠ 기록 날)은 시각이 없다", () => {
+    expect(moneyEntry({ ...L("2026-12-10", "expense", 9000), createdAt: at(2026, 12, 10, 12, 34) }).time).toBe("12:34");
+    expect(moneyEntry({ ...L("2026-10-26", "expense", 9000), createdAt: at(2026, 12, 10, 0, 53) }).time).toBeUndefined();
+    expect(moneyEntry(L("2026-10-26", "expense", 9000)).time).toBeUndefined();
+    expect(sameDayTime("2026-12-10", "엉터리")).toBeUndefined();
+  });
+  it("마지막 줄 날짜는 to 까지 한 줄만 읽는다", async () => {
+    const calls: unknown[] = [];
+    const api = { list: async (app: string, q: unknown) => (calls.push([app, q]), { records: [{ id: 1, date: "2026-10-26" } as never] }) };
+    expect(await latestDate("ledger", "2026-10-31", api as never)).toBe("2026-10-26");
+    expect(calls).toEqual([["ledger", { to: "2026-10-31", limit: 1 }]]);
+    expect(await latestDate("ledger", "2026-10-31", { list: async () => ({ records: [] }) } as never)).toBeNull();
+    expect(typeof lens.latest).toBe("function");
   });
 });
 

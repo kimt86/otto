@@ -52,6 +52,8 @@ export interface LensDef {
   fold?(entries: Entry[]): string | null;
   /** 줄이 하나도 없으면(대표 자리 구간 — 지난달부터 오늘) 대표 자리 대신 장부의 빈 상태(한 문장 + 예시 줄)를 쓴다 — 「0 원」과 빈 막대를 그리지 않게 */
   quietWhenEmpty?: boolean;
+  /** 이 날까지 가장 늦은 줄의 날짜(대표 자리 구간이 비었을 때 「마지막 10월 26일」). 없으면 장부가 한 해를 읽어 찾는다 */
+  latest?(before: string): Promise<string | null>;
   /** 보관함: 전부 렌즈에 섞지 않음 */
   hidden?: boolean;
 }

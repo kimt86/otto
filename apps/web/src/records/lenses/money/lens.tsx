@@ -7,7 +7,7 @@ import { Field, Numeral, Progress, Spark, WordLinks } from "../../../design/inde
 import { createDrag, shouldCommit } from "../../../design/gesture.ts";
 import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
 import type { Row } from "../../model.ts";
-import { daysInMonth, entryOf, listRows, localTime, numText, patchChanged, plain, rowOfEntry, str, todayStr } from "../kit/data.ts";
+import { daysInMonth, entryOf, latestDate, listRows, numText, patchChanged, plain, rowOfEntry, sameDayTime, str, todayStr } from "../kit/data.ts";
 import { FieldPair, LineEditor, WordPick } from "../kit/editor.tsx";
 import { LensLine } from "../kit/line.tsx";
 import {
@@ -41,7 +41,7 @@ const mLabel = (m: string) => `${Number(m.slice(5, 7))}월`;
 // ── 줄 ──
 
 export function moneyEntry(r: Row): Entry {
-  return entryOf(LENS, r, lineTitle(r), { time: localTime(r.createdAt), amount: num(r) });
+  return entryOf(LENS, r, lineTitle(r), { time: sameDayTime(str(r, "date"), r.createdAt), amount: num(r) });
 }
 
 export async function loadMoney(range: DateRange): Promise<Entry[]> {
@@ -438,6 +438,7 @@ const lens: LensDef = {
   Editor: MoneyEditor,
   editorOwnsActs: true,
   quietWhenEmpty: true,
+  latest: (before: string) => latestDate(APP, before),
   dayValue: moneyDayValue,
   summary: moneySummary,
 };

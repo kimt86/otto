@@ -19,7 +19,7 @@ import foodLens, { foodEntry } from "../lenses/food/lens.tsx";
 import bodyLens, { bodyEntry } from "../lenses/body/lens.tsx";
 import wordsLens, { wordsEntry } from "../lenses/words/lens.tsx";
 import { customLens } from "../lenses/custom/lens.tsx";
-import { LensEmpty } from "./lens-head.tsx";
+import { emptySentence, LensEmpty } from "./lens-head.tsx";
 import { magSize, manWon, quietWeeks, sortEvents, textEm } from "./zoom-month.tsx";
 import { onDeskReceipt, showDeskReceipt } from "../../shell/line-events.ts";
 import { summariesOf } from "../../shell/summaries.ts";
@@ -195,6 +195,15 @@ describe("빈 렌즈·영수증·달 줌 크기", () => {
     expect(v).toContain("보관함은 잠겨 있어요.");
     expect(v).not.toMatch(/\d\s*줄/);
     expect(moneyLens.quietWhenEmpty).toBe(true);
+  });
+  it("요즘 구간에 줄이 없어도 지난 줄이 있으면 「아직 없어요」 대신 마지막 날(C1-3)", () => {
+    const range = { from: "2026-11-01", to: "2026-12-10" };
+    const t = text(renderToStaticMarkup(<LensEmpty lens={lens("money", 10, { label: "돈" })} last="2026-10-26" range={range} />));
+    expect(t).toContain("요즘 5주에는 돈 줄이 없어요 · 마지막 10월 26일");
+    expect(t).not.toContain("아직 없어요");
+    expect(t).not.toContain("김치찌개");
+    expect(emptySentence("몸", "2025-08-24", range)).toBe("요즘 5주에는 몸 줄이 없어요 · 마지막 2025년 8월 24일");
+    expect(emptySentence("몸", null, range)).toBe("몸 줄이 아직 없어요.");
   });
   it("지우기 영수증은 데스크 한 자리로 — 데스크가 받으면 true, 되돌리기 함수도 함께", () => {
     const target = new EventTarget();

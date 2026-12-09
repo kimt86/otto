@@ -63,13 +63,27 @@ const EXAMPLE: Record<string, string> = {
   place: "제주 3박 4일 다녀왔어",
 };
 
-/** 줄이 없는 렌즈의 대표 자리: 한 문장 + 예시 줄 하나 */
-export function LensEmpty({ lens, onFill = fillLine }: { lens: LensDef; onFill?: (text: string) => void }) {
+/** 구간에 줄이 없을 때 머리 한 문장 — 지난 줄이 있으면 「요즘 5주에는 돈 줄이 없어요 · 마지막 10월 26일」, 없으면 「돈 줄이 아직 없어요.」 */
+export function emptySentence(label: string, last: string | null | undefined, range: DateRange | null | undefined): string {
+  if (!last || !range) return `${label} 줄이 아직 없어요.`;
+  const days = Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86_400_000) + 1;
+  const weeks = Math.max(1, Math.floor(days / 7));
+  const year = last.slice(0, 4) !== range.to.slice(0, 4) ? `${last.slice(0, 4)}년 ` : "";
+  return `요즘 ${weeks}주에는 ${label} 줄이 없어요 · 마지막 ${year}${Number(last.slice(5, 7))}월 ${Number(last.slice(8, 10))}일`;
+}
+
+/** 줄이 없는 렌즈의 대표 자리: 한 문장 + 예시 줄 하나. 지난 줄이 있으면(last) 「아직 없어요」 대신 마지막 날을 말하고 예시는 뺀다 */
+export function LensEmpty({ lens, onFill = fillLine, last, range }: { lens: LensDef; onFill?: (text: string) => void; last?: string | null | undefined; range?: DateRange | null | undefined }) {
   if (lens.hidden) return <div className="book-lensempty"><EmptyLine sentence={`${lens.label}${josa(lens.label, "은", "는")} 잠겨 있어요.`} sub="흐름과 찾기에는 섞이지 않아요." /></div>;
   const ex = EXAMPLE[lens.id] ?? `${lens.label} `;
+  const past = !!last && !!range;
   return (
     <div className="book-lensempty">
-      <EmptyLine sentence={`${lens.label} 줄이 아직 없어요.`} sub="OTTO 줄에 한 줄 적으면 여기에 쌓여요." examples={[ex.trim()]} onExample={() => onFill(ex)} />
+      <EmptyLine
+        sentence={emptySentence(lens.label, last, range)}
+        sub="OTTO 줄에 한 줄 적으면 여기에 쌓여요."
+        {...(past ? {} : { examples: [ex.trim()], onExample: () => onFill(ex) })}
+      />
     </div>
   );
 }

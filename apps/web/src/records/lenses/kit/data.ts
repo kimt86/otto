@@ -38,6 +38,21 @@ export function localTime(iso: string | null | undefined): string | undefined {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** 만든 때의 시각 — 만든 날(이 기기 날짜)이 기록 날짜와 같을 때만. 가져온 줄(만든 때 = 가져온 때)은 시각이 없다 */
+export function sameDayTime(date: string, iso: string | null | undefined): string | undefined {
+  if (!iso || !date) return undefined;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return undefined;
+  return todayStr(d) === date ? localTime(iso) : undefined;
+}
+
+/** 이 날까지(포함) 가장 늦은 기록 날짜 — 목록은 날짜 최신 먼저라 한 줄만 읽는다. 없으면 null */
+export async function latestDate(app: string, to: string, api: ListApi = recordsApi): Promise<string | null> {
+  const r = await api.list(app, { to, limit: 1 });
+  const d = r.records[0]?.["date"];
+  return typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) ? d : null;
+}
+
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
 export const numOf = (r: Row, k: string): number | null => {
   const v = r.values[k];
