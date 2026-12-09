@@ -1,4 +1,4 @@
-// OTTO 대화의 계산(순수 함수 — 모모 momo-chat.ts 에서 옮김, U18). 화면은 otto-chat.tsx, 대화 시트는 chat-sheet.tsx.
+// OTTO 대화의 계산(순수 함수 — 모모 momo-chat.ts 에서 옮김, U18). 대화 얼굴은 otto/(conversation.tsx·turn.tsx — D2-8).
 //   - 도구 줄: 답 아래 "사용한 도구"(서버 계약 7 `tools` — 2026-10-21 이후 답에만). 이름 → 아이콘·글.
 //   - 결과물 카드: 실제로 만들어진 문서·초안·일정·할 일·링크(계약 7 `artifacts`).
 //   - 오류 상자: 끊긴 답의 오류 글이 Google 연결 문제로 보이면 「설정 열기」.
@@ -134,7 +134,7 @@ export const SUGGESTIONS: { icon: IconName; title: string; text: string }[] = [
   { icon: "mail", title: "메일 확인", text: "답장해야 할 메일 있어?" },
 ];
 
-/** 대화 id → 그 대화 화면(side-conversation.tsx)이 열리자마자 보낼 첫 글 — 홈 입력칸(home-view.tsx)이 대화를 만들며 넣는다 */
+/** 대화 id → 그 대화(otto/conversation.tsx ThreadView)가 열리자마자 보낼 첫 글 — 홈 입력칸(home-view.tsx)이 대화를 만들며 넣는다 */
 export const pendingFirst = new Map<string, { text: string; attachments: OttoAttachment[] }>();
 
 /** 「브리핑」 칩: 다른 칩과 달리 입력칸에 채우지 않고 바로 브리핑을 부른다(POST /api/otto/briefing) */

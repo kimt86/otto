@@ -1,9 +1,10 @@
-// 대화 시트·입력칸의 「오토야 …」(U44 — O-14 받는 쪽): 말 명령 규칙으로 먼저 보내고, 결과 줄에 「되돌리기」, 누르면 undo API.
-// 규칙으로 못 읽으면 대화로(routeWake null). DOM 이 없어 같은 함수(routeWake·commandActions)와 첫 그리기(CommandResultBody)로 본다.
+// 대화 시트·OTTO 줄의 「오토야 …」(U44 — O-14 받는 쪽, 얼굴은 D2-8 otto/): 말 명령 규칙으로 먼저 보내고, 영수증 줄에 「되돌리기」, 누르면 undo API.
+// 규칙으로 못 읽으면 대화로(routeWake null). DOM 이 없어 같은 함수(routeWake·commandActions)와 첫 그리기(CommandResult)로 본다.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendAsk, type ChatSheetOpen } from "../shell/line-events.ts";
-import { CommandResultBody, routeWake } from "../chat-sheet.tsx";
+import { CommandResult } from "../otto/conversation.tsx";
+import { routeWake } from "../otto/conversation-model.ts";
 import { parseHash } from "../nav.ts";
 import { commandActions, commandsApi, type CommandOutcome } from "./commands.tsx";
 
@@ -41,10 +42,10 @@ describe("대화 시트에서 「오토야 내일 3시 치과 넣어」", () => 
     expect(calls[0]).toEqual({ url: "/api/commands", method: "POST", body: { text: "오토야 내일 3시 치과 넣어", via: "input", wake: true } });
 
     const v = { kind: "command" as const, text: opened[0]!.text!, context: opened[0]!.context, outcome };
-    const html = renderToStaticMarkup(<CommandResultBody v={v} onUndo={() => {}} onChat={() => {}} />);
+    const html = renderToStaticMarkup(<CommandResult v={v} acts={{ onUndo: () => {} }} onChat={() => {}} />);
     expect(html).toContain('data-block="command-result"');
     expect(html).toContain("오토야 내일 3시 치과 넣어");
-    expect(html).toContain("내일 15:00 치과 넣었어요");
+    expect(html).toContain("일정 넣음");
     expect(html).toContain('data-undo="12"');
     expect(html).toContain(">되돌리기<");
     expect(html).toContain("대화로 이어 가기");
@@ -53,16 +54,18 @@ describe("대화 시트에서 「오토야 내일 3시 치과 넣어」", () => 
     const act = commandActions(commandsApi, { onRun: (run, notice) => (after = { ...after!, status: run.status, notice, run }), onError: (e) => { throw e; } });
     await act.undo(12);
     expect(calls[1]).toEqual({ url: "/api/commands/12/undo", method: "POST", body: {} });
-    const undone = renderToStaticMarkup(<CommandResultBody v={{ ...v, outcome: after }} onUndo={() => {}} onChat={() => {}} />);
+    const undone = renderToStaticMarkup(<CommandResult v={{ ...v, outcome: after }} acts={{ onUndo: () => {} }} onChat={() => {}} />);
     expect(undone).not.toContain('data-undo="12"');
     expect(undone).toContain("되돌림");
   });
 
-  it("처리 중이면 「명령 처리 중」, 확인 카드로 간 것은 단추 없이 알림 글", () => {
+  it("처리 중이면 OTTO 점 생각 중 줄(점 세 개 없음), 확인 카드로 간 것은 되돌리기 없이 OTTO 한 마디", () => {
     const ctx = { tab: "today" as const, screen: "today" };
-    expect(renderToStaticMarkup(<CommandResultBody v={{ kind: "command", text: "오토야 메일 보내", context: ctx, outcome: null }} onUndo={() => {}} onChat={() => {}} />)).toContain("명령 처리 중");
+    const wait = renderToStaticMarkup(<CommandResult v={{ kind: "command", text: "오토야 메일 보내", context: ctx, outcome: null }} onChat={() => {}} />);
+    expect(wait).toContain('data-state="thinking"');
+    expect(wait).not.toMatch(/…|\.\.\./);
     const asked = renderToStaticMarkup(
-      <CommandResultBody v={{ kind: "command", text: "오토야 메일 보내", context: ctx, outcome: { status: "asked", notice: "되돌릴 수 없는 일이라 확인 카드를 올렸어요", run: { ...RUN, id: 13, status: "asked", reversible: false } } }} onUndo={() => {}} onChat={() => {}} />,
+      <CommandResult v={{ kind: "command", text: "오토야 메일 보내", context: ctx, outcome: { status: "asked", notice: "되돌릴 수 없는 일이라 확인 카드를 올렸어요", run: { ...RUN, id: 13, status: "asked", reversible: false } } }} acts={{ onUndo: () => {} }} onChat={() => {}} />,
     );
     expect(asked).not.toContain("data-undo");
     expect(asked).toContain("확인 카드");

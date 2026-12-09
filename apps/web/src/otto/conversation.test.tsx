@@ -1,0 +1,211 @@
+// OTTO 대화(D2-8, docs/design.md §5.6): 대화 줄 짓기·영수증·되돌리기가 부르는 API·이어 쓸 대화·peek 조판·자리별 제안.
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, type Approval, type Message } from "../api.ts";
+import { commandsApi, type CommandRunView } from "../heard/commands.tsx";
+import { pendingFirst } from "../otto-chat.ts";
+import {
+  buildTurns,
+  CHAT_CONTINUE_MS,
+  contextEyebrow,
+  continueThreadId,
+  dayHead,
+  parseLastThread,
+  receiptOfApproval,
+  receiptOfRun,
+  resolveOpen,
+  sentencesOf,
+  splitSummary,
+} from "./conversation-model.ts";
+import { receiptActions, sendPendingFirst, TurnList } from "./conversation.tsx";
+import { ReceiptLine } from "./receipt-line.tsx";
+import { Suggestions, TodaysWords } from "./suggestions.tsx";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const T = "t1";
+const msg = (id: string, role: "user" | "assistant", content: string, createdAt: string): Message => ({ id, threadId: T, role, content, status: "complete", model: null, meta: null, createdAt });
+const run = (o: Partial<CommandRunView & { kind: string; summary: string }> = {}) => ({
+  id: 7,
+  status: "done" as const,
+  action: "todo.create",
+  notice: "넣었어요",
+  reversible: true,
+  via: "input" as const,
+  threadId: T,
+  createdAt: "2026-12-08T12:51:00.000Z",
+  kind: "write",
+  summary: "할 일: 들은 것 화면 와이어 그리기 (내일 10:00)",
+  ...o,
+});
+const approval = (o: Partial<Approval> = {}): Approval =>
+  ({
+    id: "ap1",
+    source: "agent",
+    threadId: T,
+    action: "calendar.create",
+    summary: "일정 넣기: 하람이랑 장거리 러닝 (토 07:30)",
+    detail: "",
+    status: "pending",
+    decidedBy: null,
+    createdAt: "2026-12-09T00:40:00.000Z",
+    expiresAt: "2026-12-16T00:40:00.000Z",
+    decidedAt: null,
+    ...o,
+  }) as Approval;
+
+const MSGS = [
+  msg("u1", "user", "들은 것 화면 와이어 내일 10시에 넣어 줘", "2026-12-08T12:50:30.000Z"),
+  msg("a1", "assistant", "넣었어요. 내일 10시에 「들은 것 화면 와이어 그리기」가 있어요.", "2026-12-08T12:51:00.500Z"),
+  msg("u2", "user", "오늘 점심 어디였지?", "2026-12-09T00:05:00.000Z"),
+  msg("a2", "assistant", "12시 반, **성수동 국숫집**이에요.", "2026-12-09T00:05:10.000Z"),
+];
+
+describe("대화 줄 짓기", () => {
+  it("OTTO 가 한 일(명령)은 그 시각 바로 뒤 OTTO 말 아래 영수증, 확인이 필요한 쓰기(승인)는 같은 꼴로 끝에", () => {
+    const turns = buildTurns(MSGS, [run(), run({ id: 8, threadId: "other" }), run({ id: 9, kind: "read" })], [approval()], T);
+    expect(turns.map((t) => t.kind)).toEqual(["me", "otto", "me", "otto", "receipts"]);
+    const a1 = turns[1]!;
+    expect(a1.kind === "otto" && a1.receipts.map((r) => r.key)).toEqual(["run:7"]);
+    const last = turns[4]!;
+    expect(last.kind === "receipts" && last.receipts[0]).toMatchObject({ state: "asked", approvalId: "ap1", what: "일정 넣을까요" });
+  });
+  it("영수증 글: 「할 일 넣음 · 들은 것 화면 와이어 그리기 · 내일 10:00」, 되돌린 것은 되돌리기 없음, 못 한 것은 「못 함」", () => {
+    expect(splitSummary("할 일: 러닝 (내일 07:00 알림)")).toEqual(["할 일", "러닝 · 내일 07:00 알림"]);
+    expect(receiptOfRun(run())).toMatchObject({ what: "할 일 넣음", where: "들은 것 화면 와이어 그리기 · 내일 10:00", state: "done", runId: 7 });
+    expect(receiptOfRun(run({ status: "undone" }))).not.toHaveProperty("runId");
+    expect(receiptOfRun(run({ status: "failed" }))!.what).toBe("할 일 못 함");
+    expect(receiptOfRun(run({ summary: "", action: "google.calendar_create_event", notice: "내일 15:00 치과 넣었어요" }))).toMatchObject({ what: "일정 넣음", where: "내일 15:00 치과" });
+    expect(receiptOfApproval(approval({ status: "approved" }))!.what).toBe("일정 넣음");
+    expect(receiptOfApproval(approval({ status: "withdrawn" }))).toBeNull();
+  });
+  it("흘러오는 글은 문장으로 가른다(마지막은 덜 온 문장)", () => {
+    expect(sentencesOf("오늘은 둘이에요. 11시 리뷰! 그리고 3시")).toEqual(["오늘은 둘이에요. ", "11시 리뷰! ", "그리고 3시"]);
+  });
+  it("날 머리: 오늘은 없음, 어제는 「어제」, 그 전은 「12월 7일 월」", () => {
+    const now = Date.parse("2026-12-09T03:00:00.000Z");
+    expect(dayHead("2026-12-09T00:05:00.000Z", now)).toBeNull();
+    expect(dayHead("2026-12-08T12:51:00.000Z", now)).toBe("어제");
+    expect(dayHead("2026-12-07T03:00:00.000Z", now)).toBe("12월 7일 월");
+  });
+});
+
+describe("조판(말풍선 없음)", () => {
+  const now = Date.parse("2026-12-09T03:00:00.000Z");
+  const turns = buildTurns(MSGS, [run()], [approval()], T);
+  it("펼친 대화: 말풍선 0, 내 말은 오른쪽 칩, OTTO 말은 명조 + 인주 점, 그 아래 괘선 사이 영수증 「할 일 넣음 · … — 되돌리기」, 확인 줄 「넣기 · 그만」", () => {
+    const h = renderToStaticMarkup(<TurnList turns={turns} draft={null} now={now} acts={{ onUndo: () => {}, onApprove: () => {}, onDeny: () => {} }} />);
+    for (const old of ["ccs-bubble", "ccs-avatar", "msg--", "chatsheet", "mo-"]) expect(h).not.toContain(old);
+    expect(h.match(/class="otto-me__chip"/g)).toHaveLength(2);
+    expect(h.match(/class="otto-says__dot"/g)).toHaveLength(2);
+    expect(h).toContain("할 일 넣음");
+    expect(h).toContain('data-undo="7"');
+    expect(h).toContain(">되돌리기<");
+    expect(h).toContain('data-approve="ap1"');
+    expect(h).toContain(">그만<");
+    expect(h).toContain(">어제<");
+  });
+  it("peek: 마지막 답 하나만(내 말·앞 대화는 접힘)", () => {
+    const h = renderToStaticMarkup(<TurnList compact turns={buildTurns(MSGS, [], [], T)} draft={null} now={now} />);
+    expect(h).toContain("성수동 국숫집");
+    expect(h).not.toContain("otto-me__chip");
+    expect(h).not.toContain("들은 것 화면");
+  });
+  it("답을 기다리는 동안: 내 말 칩 + OTTO 점 thinking 줄(점 세 개 없음). peek 에서 글이 오기 시작하면 내 말은 접힌다", () => {
+    const wait = renderToStaticMarkup(<TurnList compact turns={[]} draft={{ threadId: T, userText: "오늘 일정", text: "", tool: null, tools: [], phase: "waiting" }} />);
+    expect(wait).toContain(">오늘 일정<");
+    expect(wait).toContain('data-state="thinking"');
+    const flowing = renderToStaticMarkup(<TurnList compact turns={[]} draft={{ threadId: T, userText: "오늘 일정", text: "셋이에요. 먼저", tool: null, tools: [], phase: "streaming" }} />);
+    expect(flowing).not.toContain(">오늘 일정<");
+    expect(flowing.match(/otto-sentence/g)).toHaveLength(2);
+  });
+  it("되돌린 영수증은 글 위로 줄 + 「되돌림」, 되돌리기 없음", () => {
+    const h = renderToStaticMarkup(<ReceiptLine r={receiptOfRun(run({ status: "undone" }))!} acts={{ onUndo: () => {} }} />);
+    expect(h).toContain("otto-receipt__word--off");
+    expect(h).toContain("되돌림");
+    expect(h).not.toContain("data-undo");
+  });
+});
+
+describe("영수증 단추가 부르는 API", () => {
+  function fakeFetch(body: (url: string) => unknown) {
+    const calls: { url: string; method: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? "GET" });
+        return Response.json(body(url));
+      }),
+    );
+    return calls;
+  }
+  it("되돌리기 = POST /api/commands/:id/undo, 넣기 = POST /api/approvals/:id/approve, 그만 = POST /api/approvals/:id/deny", async () => {
+    const calls = fakeFetch((url) => (url.includes("/commands/") ? { status: "undone", notice: "되돌렸어요", run: { ...run(), status: "undone" } } : { ...approval(), status: url.endsWith("approve") ? "approved" : "denied" }));
+    const runs: CommandRunView[] = [];
+    const aps: Approval[] = [];
+    const busy: (string | null)[] = [];
+    const acts = receiptActions({ undo: commandsApi.undo, approve: api.approve, deny: api.deny, onRun: (r) => runs.push(r), onApproval: (a) => aps.push(a), onError: (e) => { throw e; }, setBusy: (k) => busy.push(k) });
+    acts.onUndo(7);
+    await vi.waitFor(() => expect(runs).toHaveLength(1));
+    acts.onApprove("ap1");
+    await vi.waitFor(() => expect(aps).toHaveLength(1));
+    acts.onDeny("ap1");
+    await vi.waitFor(() => expect(aps).toHaveLength(2));
+    expect(calls).toEqual([
+      { url: "/api/commands/7/undo", method: "POST" },
+      { url: "/api/approvals/ap1/approve", method: "POST" },
+      { url: "/api/approvals/ap1/deny", method: "POST" },
+    ]);
+    expect(runs[0]!.status).toBe("undone");
+    expect(aps.map((a) => a.status)).toEqual(["approved", "denied"]);
+    expect(busy).toEqual(["run:7", null, "ap:ap1", null, "ap:ap1", null]);
+  });
+});
+
+describe("어느 대화에 이어 쓰나", () => {
+  const ctx = { tab: "today" as const, screen: "today" };
+  it("30분 안이면 앞 대화, 지나면 새 대화. 망가진 저장 값은 없는 것으로", () => {
+    const now = 1_000_000_000;
+    expect(continueThreadId({ threadId: "a", at: now - 60_000 }, now)).toBe("a");
+    expect(continueThreadId({ threadId: "a", at: now - CHAT_CONTINUE_MS }, now)).toBeNull();
+    expect(parseLastThread("{")).toBeNull();
+    expect(parseLastThread(JSON.stringify({ threadId: "a", at: 5 }))).toEqual({ threadId: "a", at: 5 });
+  });
+  it("글이면 그 대화의 첫 글로 맡기고(pendingFirst), 대화 번호면 그 대화, 빈 글이면 새 대화(제안 셋)", async () => {
+    const createThread = vi.fn(async () => ({ id: "new1" }));
+    const v = await resolveOpen({ text: " 오늘 일정 ", context: ctx }, { last: null, now: 0, nonce: 1, createThread });
+    expect(v).toEqual({ kind: "thread", threadId: "new1", context: ctx, nonce: 1 });
+    expect(pendingFirst.get("new1")).toEqual({ text: "오늘 일정", attachments: [] });
+    pendingFirst.delete("new1");
+    expect(await resolveOpen({ threadId: "x", context: ctx }, { last: null, now: 0, nonce: 2, createThread })).toMatchObject({ kind: "thread", threadId: "x" });
+    expect(await resolveOpen({ context: ctx }, { last: null, now: 0, nonce: 3, createThread })).toEqual({ kind: "new", context: ctx });
+    expect(createThread).toHaveBeenCalledTimes(1);
+  });
+  it("앞 대화가 아직 답하는 중이면 보내지 않고 OTTO 줄에 글을 돌려준다", async () => {
+    const send = vi.fn(async () => {});
+    const fill = vi.fn();
+    const r = await sendPendingFirst({ text: "다시", attachments: [] }, { load: async () => ({ id: T, title: "", createdAt: "", updatedAt: "", busy: true }), send, fill, busy: () => {} });
+    expect(r).toBe("busy");
+    expect(send).not.toHaveBeenCalled();
+    expect(fill).toHaveBeenCalledWith("다시");
+  });
+  it("맥락 눈썹 글", () => {
+    expect(contextEyebrow(ctx)).toBe("오늘을 보며");
+    expect(contextEyebrow({ tab: "settings", screen: "settings" })).toBe("나와 OTTO를 보며");
+  });
+});
+
+describe("빈 대화", () => {
+  it("자리별 제안 문장 셋 — 오늘·기록·계획이 다르다", () => {
+    const pick = (tab: "today" | "records" | "plan") => [...renderToStaticMarkup(<Suggestions tab={tab} />).matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]);
+    expect(pick("today")).toContain("오늘 뭐부터 할까요?");
+    expect(pick("records")).toContain("이번 달 식비 얼마야?");
+    expect(pick("plan")).toContain("이번 주 목표 같이 잡자");
+    expect(pick("today")).toHaveLength(3);
+  });
+  it("오늘 OTTO 가 먼저 한 말: 시각 + 명조 문장, 첫 말만 숨쉬는 점", () => {
+    const h = renderToStaticMarkup(<TodaysWords words={[{ id: "1", at: "09:05", text: "점심은 12시 반이에요." }, { id: "2", at: "07:31", text: "좋은 아침이에요." }]} />);
+    expect(h).toContain("09:05");
+    expect(h.match(/data-state="idle"/g)).toHaveLength(1);
+  });
+});

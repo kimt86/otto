@@ -1,5 +1,5 @@
 // OTTO 대화 부품(모모 momo-chat.tsx 에서 옮김, U18): 대화(Conversation)·답(OttoMessage)·답 초안(DraftReply)·입력창(Composer).
-// OTTO 에서는 모든 탭 아래 입력칸에서 올라오는 대화 시트(chat-sheet.tsx → side-conversation.tsx) 안에서 쓴다. 목록·이름 바꾸기는 threads.tsx.
+// 낡은 얼굴(D2-8): OTTO 대화는 otto/ 로 새로 짰다. 이 파일은 아직 다른 화면(맡긴 일 입력창·소식·세션 시험)이 쓰는 동안만 남는다 — 그 단위가 걷어 내면 지운다(docs/open-items/D2-8.md).
 // 메시지: 내 말(오른쪽 말풍선) / OTTO 답 = [보고 배지] → 사용한 도구 줄 → 본문(마크다운) → 결과물 카드 → [오류 상자] → 참고한 기억.
 // 도구 줄·결과물은 서버 계약 7(`tools`·`artifacts`) — 없으면 숨김(2026-10-21 이전 답).
 // 입력창(Composer): 위에 예시 칩(suggest), `@` 로 세션을 고르면 그 세션에 바로 보냄, `#` 로 프로젝트에 시키기(home), 첨부(attach), 받아쓰기 단추.
