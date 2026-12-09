@@ -94,3 +94,4 @@
 - 고침: 21개를 `cp -n -p` 로 복사(cmp 21/21 같음, DB 는 안 고침). 사본 설정 폴더 + cwd=OTTO agent-workdir 에서 12/7 대화 1개를 `--resume` → 「No conversation found」 대신 「Not logged in」(토큰을 안 줘서 — 세션 찾기는 통과). 이어받기(run.ts 6b)는 threads 가 가리키는 파일만 옮긴다.
 - 안전망: runtime 이 이 글로 끝난 턴(답 글 없음)을 만나면 thread 를 새 SDK 세션 id 로 바꾸고(감사 `agent.resume_missing`), DB 최근 원문(recentTail)을 씨앗으로 같은 턴을 한 번 다시 보낸다. 실패 이벤트는 저장하지 않는다.
 - 함정 2: 옛 jsonl 을 OTTO 폴더에 넣으면 토큰 읽기(AgentTokenReader, 35일 안 수정 파일)가 모모 때 이미 「모모」 호스트로 센 응답을 「OTTO」로 또 센다 → `-p` 로 수정 시각을 지키고, 읽기 쪽에서 「모모」에 같은 msg_id 가 있으면 뺀다(TokenStore.withoutLegacy).
+- 실제로 걸렸다: 파일을 먼저 복사하고 배포를 나중에 해서, 그 사이 옛 core 의 토큰 읽기가 cc_tokens 에 호스트 「OTTO」 133줄(2026-11-04~12-07, input+cache_write+output 1,365,365)을 겹쳐 넣었다. 행 지우기는 하지 않았다 — 지우려면(사용자 확인 뒤) `DELETE FROM cc_tokens WHERE host='OTTO' AND msg_id IN (SELECT msg_id FROM cc_tokens WHERE host='모모')`. 다음부터는 읽기 쪽 고침을 먼저 배포하고 파일을 옮긴다.
