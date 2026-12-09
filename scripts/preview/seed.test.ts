@@ -97,6 +97,41 @@ describe("가짜 데이터", () => {
   });
 });
 
+describe("가짜 데이터 — 어색한 줄 없애기(J5-5)", () => {
+  /** 렌즈마다 찾기 결과 줄의 제목 칸(otto/find.tsx recordItems 가 쓰는 칸) */
+  const TITLE_OF: [string, string][] = [
+    ["rec_ledger", "memo"],
+    ["rec_diary", "title"],
+    ["rec_workout", "title"],
+    ["rec_calendar", "title"],
+    ["rec_memo", "title"],
+    ["rec_reading", "title"],
+    ["rec_travel", "title"],
+  ];
+  /** 같은 렌즈 안에서 같은 제목이 몇 번 나오나(많은 순) — where 로 좁힌다 */
+  const dupes = (table: string, col: string, where = "1 = 1") =>
+    db.prepare(`SELECT ${col} AS t, COUNT(*) AS n FROM ${table} WHERE ${col} IS NOT NULL AND ${col} <> '' AND ${where} GROUP BY ${col} HAVING n > 2 ORDER BY n DESC`).all() as { t: string; n: number }[];
+
+  it("찾기 「러닝」: 어느 렌즈에서도 같은 제목이 두 번 넘게 나오지 않는다", () => {
+    for (const [table, col] of TITLE_OF) expect(dupes(table, col, `${col} LIKE '%러닝%'`), table).toEqual([]);
+  });
+
+  it("일기·워치 운동·지난 일정 제목은 날마다 다르다(같은 렌즈 안 겹침 2번까지)", () => {
+    expect(dupes("rec_diary", "title")).toEqual([]);
+    expect(dupes("rec_workout", "title", "source = 'health'")).toEqual([]);
+    expect(dupes("rec_calendar", "title", "repeat IS NULL")).toEqual([]);
+    expect(dupes("rec_ledger", "memo", "category = '건강'")).toEqual([]);
+  });
+
+  it("명령 줄의 알림 글에 넣은 것의 이름이 있다(「넣었어요」만 있는 줄이 없다)", () => {
+    const runs = db.prepare("SELECT notice, created_at AS at FROM command_runs WHERE kind = 'write'").all() as { notice: string; at: string }[];
+    expect(runs.length).toBeGreaterThan(0);
+    for (const r of runs) expect(r.notice, r.notice).toMatch(/「.+」|\(.+\)에 넣었어요$/);
+    // 오늘(한국 날짜) 시킨 일이 있어 듣는 중 미리 보기 명령 칸에 지어낸 회의 명령과 같이 선다
+    expect(runs.filter((r) => r.at >= "2026-12-08T15:00:00Z").length).toBeGreaterThanOrEqual(2);
+  });
+});
+
 describe("인자", () => {
   it("--data-dir 가 없거나 운영 data/ 자체면 거절", () => {
     expect(() => parseArgs([])).toThrow(/data-dir/);

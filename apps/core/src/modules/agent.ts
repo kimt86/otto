@@ -106,7 +106,7 @@ function previewQueryFor(ctx: CoreCtx): QueryFn {
         wake: true,
         action: "todos.add",
         proposal: { summary: `할 일: ${todo.title} (${when})`, detail: `마감 ${when}`, payload },
-        notice: "넣었어요",
+        notice: `할 일에 「${todo.title}」 넣었어요`,
         threadId: row.id,
       });
     },
