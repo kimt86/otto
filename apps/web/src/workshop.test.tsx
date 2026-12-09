@@ -63,12 +63,12 @@ const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) =
 const tabNames = (html: string) => [...html.matchAll(/role="tab"[^>]*>(?:<svg[^]*?<\/svg>)?([^<]+)</g)].map((m) => m[1]);
 
 describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
-  it("세션 화면을 열고 옆 칸에 문서·메모·아티팩트·사용량·opencode 탭이 보인다(넓은 화면)", () => {
+  it("세션 화면을 열고 옆 칸 낱말 줄에 문서·메모·아티팩트·사용량이 보인다(넓은 화면, opencode 는 쓸 수 있을 때만 — J1-2)", () => {
     const h = frame("#/workshop/session/mbp/a1");
     expect(h).toContain('class="ccs-session ccs-session--');
     expect(h).toContain('<aside class="ccs-side ccs-side--info" aria-label="세션 패널"');
     const side = h.slice(h.indexOf('aria-label="세션 패널"'));
-    for (const t of ["문서", "메모", "아티팩트", "사용량", "opencode"]) expect(tabNames(side), t).toContain(t);
+    for (const t of ["문서", "메모", "아티팩트", "사용량"]) expect(tabNames(side), t).toContain(t);
     // 앱 머리줄(「세션」 ‹ 뒤로)은 그리지 않는다 — 세션 머리가 맨 위
     expect(h).not.toContain('class="topbar');
     // 옛 옆 목록 칸은 없다(docs/design.md §4.3 — 넓은 화면 왼쪽은 목차 단)

@@ -77,7 +77,7 @@ export function ModeSheet({
       onClose={() => !busy && onClose()}
       size="sm"
       title="권한 모드"
-      subtitle={`지금 ${mode ? MODE_LABEL[mode] : "모름(화면을 아직 못 읽음)"}, 이 세션만 — 세션에 Shift+Tab 을 보내 바꿉니다.`}
+      subtitle={`지금 ${mode ? MODE_LABEL[mode] : "모름(화면을 아직 못 읽음)"}, 이 세션만 바꿔요.`}
       footer={
         <Button variant="ghost" onClick={onClose} disabled={!!busy}>
           닫기

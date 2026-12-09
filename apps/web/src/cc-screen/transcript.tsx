@@ -112,7 +112,7 @@ export function Transcript({
                 <WordLink label={loadingOlder ? "이전 기록 읽는 중" : "이전 기록 더 보기"} onClick={older} disabled={loadingOlder} />
               </p>
             ) : (
-              <p className="ccs-notice">세션의 처음입니다</p>
+              <p className="ccs-log__start t-label">세션의 처음</p>
             )}
             {turns.map((t) => (
               <div key={t.id} className="ccs-turn">

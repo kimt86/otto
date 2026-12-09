@@ -116,8 +116,8 @@ describe("켜기 전: 지금 화면 그대로(O8)", () => {
     // 옆 칸 「opencode」 탭 이름(OTTO U41)만 있다 — 띠·단추·안내 글은 없다
     expect(html.replace(/<button[^>]*role="tab"[^>]*>(?:<svg[^]*?<\/svg>)?opencode<\/button>/, "")).not.toMatch(/opencode/i);
     expect(html).toContain('aria-label="중단"');
-    expect(html).toContain('title="첨부 (사진 4장, 파일 3개, 파일 하나 25MB)"');
-    expect(html).toContain('placeholder="작업 중 — 보내면 다음 차례로 쌓입니다"');
+    expect(html).toContain('aria-label="첨부 (사진 4장, 파일 3개, 파일 하나 25MB)"');
+    expect(html).toContain('placeholder="다음 지시 쌓아 두기"');
   });
 
   it("머리에는 opencode 단추가 없다(2026-11-12 — ⋯ 메뉴로), opencode 모드에선 「중단」을 숨긴다", () => {
@@ -153,10 +153,10 @@ describe("켜기 전: 지금 화면 그대로(O8)", () => {
     expect(on).toContain("원래 Claude Code 세션으로 명령을 보냅니다");
   });
 
-  it("입력창(oc 없음)은 첨부 단추·첨부 안내 그대로", () => {
+  it("입력창(oc 없음)은 첨부 단추 그대로, 줄 밖 설명문(끌어다 놓기·Enter 안내)은 없다", () => {
     const html = renderToStaticMarkup(<PromptComposer s={ses("a", "done")} onSent={() => {}} onError={() => {}} />);
-    expect(html).toContain("ccs-composer__hint-att");
-    expect(html).toContain("파일은 끌어다 놓거나 붙여넣어도 첨부됩니다");
+    expect(html).not.toContain("ccs-composer__hint-att");
+    for (const no of ["끌어다 놓거나", "Enter", "Shift", "ui-kbd"]) expect(html).not.toContain(no);
     expect(html).toContain('type="file"');
     expect(html).not.toContain("opencode");
   });
@@ -253,12 +253,12 @@ describe("켰을 때: 입력창은 글만", () => {
     const html = render(false);
     expect(html).not.toContain('type="file"');
     expect(html).not.toContain("첨부 (사진 4장");
-    expect(html).toContain("opencode 모드 — 글만 보냅니다(사진·파일 첨부 없음)");
-    expect(html).toContain('placeholder="opencode 에 지시하기…"');
+    expect(html).toContain("opencode — 글만 보내요");
+    expect(html).toContain('placeholder="opencode 에 지시하기"');
     expect(html).not.toContain("중지 — 지금 하는 일을 멈춥니다");
     const busy = render(true);
-    expect(busy).toContain('placeholder="opencode 가 일하는 중 — 멈추려면 Esc"');
-    expect(busy).toContain('aria-label="중지 — 지금 하는 일을 멈춥니다 (Esc)"');
+    expect(busy).toContain('placeholder="opencode 가 일하는 중"');
+    expect(busy).toContain('aria-label="중지 — 지금 하는 일을 멈춥니다"');
   });
   it("파일을 붙일 때 까닭은 core 409 글과 같다", () => {
     expect(OC_TEXT_ONLY).toBe("opencode 모드에서는 글만 보냅니다");

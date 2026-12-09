@@ -1,34 +1,28 @@
-// 세션 화면 오른쪽 패널 — 한 흐름(2026-11-01 시안 패널 A, research/2026-11-01-cc-화면-다시/계획.md G5):
-// ① 「지금」 카드(진한 바탕: 상태 · 경과 · 컨텍스트% · 지금 한 줄 · 마지막 지시 한 줄) ② 기다리는 카드 띠(「답하기」 → 그 카드)
-// ③ 서브 에이전트(실행 중: 설명 · 종류 · 경과 · 지금 도구 / 끝난 것은 접힘) ④ 「지금까지의 흐름」(Stop 마다 haiku 기록 최근 5개 + 바뀐 파일 칩)
-// ⑤ 현재 상태(CURRENT.md 요약 + 진행 중 제목 3개 + 답할 것 + 전체 보기) ⑥ 세션 정보(접힘). 「모모에게 요약」 단추는 없앴다(흐름이 늘 자동).
-// 값이 없는 칸은 숨긴다(계약의 새 칸은 모두 선택 — 옛 core·relay 면 그 칸만 빠진다).
-// ≥1100px 은 오른쪽 칸, 900~1099px 는 대화 위로 접어 올리고, <900 은 ⓘ 로 펼친다(session-view.tsx).
+// 세션 옆 판 「정보」 — docs/design.md §5.4(J1-2 새 얼굴). 상자·카드·아이콘·접힌 카드 없이 작은 장(Chapter small) 한 흐름:
+//   지금(상태 낱말 · 경과 · 컨텍스트 caption + 지금 한 줄 lead 명조 + 마지막 지시) → 도는 쉘(running-shells.tsx) → 서브 에이전트
+//   → 지금까지의 흐름(시각 칸 + 줄) → 현재 상태(CURRENT.md 요약 + 진행 중 + 「전체 보기」) → 세션(이름·호스트·폴더… 늘 펼친 줄).
+// 값이 없는 장은 그리지 않는다(계약의 새 칸은 모두 선택 — 옛 core·relay 면 그 장만 빠진다).
+// ≥1100px 은 오른쪽 판의 「정보」 낱말, 그보다 좁으면 ⋯ 시트의 「보기」에서 연다(session-view.tsx).
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { docTitle, firstParagraph, headingIs, mdSections, SECTION_NAMES } from "@otto/shared/cc-docs";
-import { api, NotFoundError, type Approval, type CcLiveSubagent, type CcSession, type CcStatusDoc, type CcStatusSummary, type CcSubagent, type CcTimelineItem } from "../api.ts";
-import { briefTitle, collapsedLine } from "../approvals.tsx";
+import { api, NotFoundError, type CcLiveSubagent, type CcSession, type CcStatusDoc, type CcStatusSummary, type CcSubagent, type CcTimelineItem } from "../api.ts";
 import { ago, SessionLabel, shortPath, VIEW_ONLY_WHY } from "../sessions.tsx";
-import { Badge, Card, Icon, StateBadge, stateLabel } from "../ui/index.ts";
+import { Chapter, WordLink } from "../design/index.ts";
 import { durationText } from "./activity.ts";
 import { displayState, taskLineOf } from "./list-model.ts";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { baseName } from "./turns.ts";
-import { ProjectIcon } from "./project-icon.tsx";
-import { sessionDisplayName, sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { askItems, parseCurrent, plain, type AskItem } from "./docs-model.ts";
 import { AskSheet } from "./ask-sheet.tsx";
 import { docsHash } from "../nav.ts";
+import { STATE_WORD } from "./session-header.tsx";
 
 const BUILTIN_AGENTS = new Set(["general-purpose", "Explore", "Plan", "statusline-setup", "output-style-setup"]);
 
-/** 도는 고리(작업 중 표시 — 움직임 줄이기면 멈춤) */
-export function Spin({ size = 13 }: { size?: number }) {
-  return (
-    <svg className="ccs-spin" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-      <path d="M21 12a9 9 0 1 1-9-9" />
-    </svg>
-  );
+/** 도는 중 표시: 숨쉬는 점 하나(움직임 줄이기면 멈춤). 예전 도는 고리 자리 */
+export function Spin({ size = 12 }: { size?: number }) {
+  const d = Math.max(5, Math.min(8, Math.round(size / 2)));
+  return <span className="ccs-spin" style={{ width: d, height: d }} aria-hidden="true" />;
 }
 
 /** 한 줄로(줄바꿈·연속 빈칸을 하나로) */
@@ -37,91 +31,36 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 /** 지시 줄을 처음에 보이는 길이 — 넘으면 「더 보기」로 다 보인다(말줄임으로 숨기지 않는다) */
 export const PROMPT_PEEK = 280;
 
-/**
- * 방 정보 머리: 대표 이미지 · 세션 이름, 프로젝트 — 정보 탭 맨 위 한 줄.
- * 리디자인 7(12-03 「오른쪽 패널에서도 쓸데없는 프로필 사진 영역이 너무 많이 차지한다」): 56px 글자 얼굴과 가운데 세로 쌓기를 없앴다.
- */
-export function RoomHead({ s }: { s: CcSession }) {
-  const project = workspaceName(s);
-  return (
-    <header className="ccs-room">
-      <ProjectIcon s={s} className="pico--room" />
-      {/* 프로젝트는 옆에 따로 있어 세션 자체의 이름만(없으면 보이는 이름 그대로) */}
-      <h2 className="ccs-room__name">{sessionOwnName(s) || sessionDisplayName(s)}</h2>
-      <p className="ccs-room__project">{project}</p>
-    </header>
-  );
+/** 지금 장의 caption 한 줄: 상태 낱말 · 경과 · 컨텍스트 */
+export function nowMeta(s: CcSession, now: number): string {
+  const working = s.state === "working";
+  const since = working ? `${durationText(now - Date.parse(s.stateAt))}째` : ago(s.stateAt, now);
+  const ctx = s.ctx && s.state !== "ended" ? Math.round(s.ctx.percent) : null;
+  return [working ? "일하는 중" : STATE_WORD[displayState(s, now)], since, ctx !== null ? `컨텍스트 ${ctx}%` : ""].filter(Boolean).join(" · ");
 }
 
-/** ① 「지금」 카드 — 밝은 연보라 바탕(11-01 「색이 너무 튄다, 글자도 크게 안 해도 돼, … 으로 줄이지 마」) */
+/** 지금 — 상태 caption + 지금 한 줄(lead 명조) + 마지막 지시(길면 「더 보기」) */
 export function NowCard({ s, now }: { s: CcSession; now: number }) {
   const [full, setFull] = useState(false);
   const view = s.lastPrompt ? promptView(s.lastPrompt) : null;
   const src = view ? promptSourceLabel(view) : null;
   const long = !!view && view.text.length > PROMPT_PEEK;
-  const d = displayState(s, now);
   const working = s.state === "working";
-  const since = working ? durationText(now - Date.parse(s.stateAt)) : ago(s.stateAt, now);
-  const ctx = s.ctx && s.state !== "ended" ? Math.round(s.ctx.percent) : null;
   const line = taskLineOf(s);
   return (
-    <section className={`ccs-now${working ? " ccs-now--working" : ""}`} aria-label="지금">
-      <div className="ccs-now__top">
-        {working ? <Spin /> : <span className={`ui-sdot st-${d}`} aria-hidden="true" />}
-        <span className="ccs-now__state">
-          {working ? "일하는 중" : stateLabel(d)}, {since}
-        </span>
-        {ctx !== null && <span className="ccs-now__ctx">컨텍스트 {ctx}%</span>}
-      </div>
-      <p className="ccs-now__line">{line ?? (working ? "일하는 중" : "아직 지시가 없습니다")}</p>
+    <Chapter small title="지금" meta={nowMeta(s, now)} className={`ccs-pn ccs-pn--now${working ? " ccs-pn--working" : ""}`}>
+      <p className="ccs-pn__lead t-lead">
+        {working && <Spin />}
+        {line ?? (working ? "일하는 중" : "아직 지시가 없어요")}
+      </p>
       {view && view.text && (
-        <div className="ccs-now__prompt">
-          <span className="ccs-now__src">{src ?? "지시"}</span>
-          <p className="ccs-now__ptext">{long && !full ? `${view.text.slice(0, PROMPT_PEEK)} …` : view.text}</p>
-          {long && (
-            <button type="button" className="ccs-now__more" aria-expanded={full} onClick={() => setFull((v) => !v)}>
-              {full ? "접기" : `더 보기 (${view.text.length.toLocaleString()}자)`}
-            </button>
-          )}
+        <div className="ccs-pn__prompt">
+          <p className="ccs-pn__src t-label">{src ?? "마지막 지시"}</p>
+          <p className="ccs-pn__ptext">{long && !full ? `${view.text.slice(0, PROMPT_PEEK)} …` : view.text}</p>
+          {long && <WordLink label={full ? "접기" : `더 보기 · ${view.text.length.toLocaleString()}자`} onClick={() => setFull((v) => !v)} />}
         </div>
       )}
-    </section>
-  );
-}
-
-const hasQuestions = (a: Approval) => Array.isArray((a.payload as { questions?: unknown } | undefined)?.questions);
-
-/** 띠 제목: 질문만이면 「질문 n개」, 허용 요청만이면 「허용 요청 n개」, 섞이면 「카드 n개」 */
-export function waitLabel(cards: Approval[]): string {
-  const ask = cards.filter(hasQuestions).length;
-  const kind = ask === cards.length ? "질문" : ask === 0 ? "허용 요청" : "카드";
-  return `${kind} ${cards.length}개가 답을 기다림`;
-}
-
-/** 첫 카드 한 줄: 질문 글(질문 카드) · 「허용 요청 · 도구」(권한 카드) */
-export function waitPeek(a: Approval): string {
-  const qs = (a.payload as { questions?: { question: string }[] } | undefined)?.questions;
-  if (Array.isArray(qs) && qs.length) {
-    const b = briefTitle(a);
-    return b.questionInTitle ? b.title : oneLine(qs[0]!.question);
-  }
-  return collapsedLine(a).title;
-}
-
-/** ② 기다리는 카드 띠: 누르면 카드를 펼친다 */
-export function WaitBand({ cards, onAnswer }: { cards: Approval[]; onAnswer: () => void }) {
-  if (!cards.length) return null;
-  return (
-    <button type="button" className="ccs-waitband" onClick={onAnswer} aria-label={`${waitLabel(cards)} — 답하기`}>
-      <span className="ccs-waitband__mark" aria-hidden="true">
-        ?
-      </span>
-      <span className="ccs-waitband__text">
-        <span className="ccs-waitband__title">{waitLabel(cards)}</span>
-        <span className="ccs-waitband__peek">{waitPeek(cards[0]!)}</span>
-      </span>
-      <span className="ccs-waitband__go">답하기</span>
-    </button>
+    </Chapter>
   );
 }
 
@@ -154,50 +93,44 @@ export function SubagentsCard({ subagents, tools }: { subagents: CcSubagent[] | 
     const took = durationText(end - Date.parse(a.startedAt));
     const tool = live ? toolLine(toolOf.get(a.id)) : null;
     return (
-      <li key={a.id} className={`ccs-agent${live ? "" : " ccs-agent--done"}`}>
-        <span className={`ccs-agent__mark${live ? " ccs-agent__mark--live" : ""}`} role="img" aria-label={live ? "실행 중" : "끝남"} title={live ? "실행 중" : "끝남"}>
-          {live ? <Spin size={14} /> : <Icon name="checkCircle" size={15} />}
+      <li key={a.id} className={`ccs-pn__row${live ? " ccs-pn__row--live" : " ccs-pn__row--done"}`}>
+        <span className="ccs-pn__when" role="img" aria-label={live ? "실행 중" : "끝남"}>
+          {live ? <Spin /> : "끝"}
         </span>
-        <span className="ccs-agent__main">
-          <span className="ccs-agent__top">
-            {a.description && <span className="ccs-agent__desc">{a.description}</span>}
-            {a.type && (
-              <code className={`ccs-agent__type${BUILTIN_AGENTS.has(a.type) ? "" : " ccs-agent__type--custom"}`} title={`종류: ${a.type}`}>
+        <span className="ccs-pn__body">
+          <span className="ccs-pn__title">
+            {a.description || a.type || "서브 에이전트"}
+            {a.type && a.description && (
+              <code className={`ccs-pn__kind${BUILTIN_AGENTS.has(a.type) ? "" : " ccs-pn__kind--custom"}`} title={`종류: ${a.type}`}>
                 {a.type}
               </code>
             )}
           </span>
           <span
-            className={`ccs-agent__time${live ? " ccs-agent__time--live" : ""}`}
+            className="ccs-pn__note"
             title={a.endedAt ? `${new Date(a.startedAt).toLocaleString("ko-KR")} 시작, ${new Date(a.endedAt).toLocaleString("ko-KR")} 끝남` : `시작 ${new Date(a.startedAt).toLocaleString("ko-KR")}`}
           >
-            {live ? (tool ? `지금, ${tool}, ${took}째` : `${took}째`) : `${took} 걸림`}
+            {live ? (tool ? `지금 ${tool} · ${took}째` : `${took}째`) : `${took} 걸림`}
           </span>
         </span>
       </li>
     );
   };
   return (
-    <Card
-      as="section"
-      className="ccs-side-card"
+    <Chapter
+      small
       title="서브 에이전트"
-      icon="bot"
-      actions={running.length ? <span className="ccs-side-card__note tone-text-blue">{running.length}개 일하는 중</span> : <span className="ccs-side-card__note">모두 끝남, {done.length}</span>}
+      meta={running.length ? `${running.length}개 일하는 중` : `모두 끝남 · ${done.length}`}
+      className="ccs-pn"
+      {...(done.length ? { link: { label: showDone ? "끝난 것 접기" : `끝난 것 ${done.length}`, onClick: () => setShowDone((v) => !v) } } : {})}
     >
-      <ul className="ccs-agents">
-        {running.map(row)}
-        {done.length > 0 && (
-          <li className={`ccs-agents__sep${running.length ? "" : " ccs-agents__sep--top"}`}>
-            <button type="button" className="ccs-agents__fold" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
-              <Icon name={showDone ? "chevronDown" : "chevronRight"} size={14} />
-              끝난 것 {done.length}개 {showDone ? "접기" : "보기"}
-            </button>
-          </li>
-        )}
-        {showDone && done.map(row)}
-      </ul>
-    </Card>
+      {(running.length > 0 || showDone) && (
+        <ul className="ccs-pn__rows">
+          {running.map(row)}
+          {showDone && done.map(row)}
+        </ul>
+      )}
+    </Chapter>
   );
 }
 
@@ -257,58 +190,48 @@ export function FlowCard({ timeline, files, s, now }: { timeline: Timeline; file
   if (!ok && !files.length) return null;
   const chips = files.slice(0, FILE_CHIPS);
   return (
-    <section className="ui-card ccs-side-card ccs-flow" aria-label={ok ? "지금까지의 흐름" : "바뀐 파일"}>
-      <div className="ccs-flow__head">
-        <h3 className="ccs-flow__title">{ok ? "지금까지의 흐름" : "바뀐 파일"}</h3>
-        {ok && <span className="ccs-flow__note">자동 요약, 턴마다</span>}
-      </div>
+    <Chapter small title={ok ? "지금까지의 흐름" : "바뀐 파일"} meta={ok ? "턴마다 저절로 적혀요" : undefined} className="ccs-pn ccs-pn--flow">
       {showList ? (
-        <ol className="ccs-flow__list">
+        <ol className="ccs-pn__rows">
           {items.map((it, i) => {
             const last = i === items.length - 1 && nowLine === null;
             return (
-              <li key={`${it.at}-${i}`} className={`ccs-flow__item${last ? " ccs-flow__item--now" : ""}`}>
-                <span className="ccs-flow__rail" aria-hidden="true">
-                  <span className="ccs-flow__dot" />
-                </span>
-                <span className="ccs-flow__text">
-                  <b className="ccs-flow__t">{it.title}</b>
-                  <span className="ccs-flow__d">
-                    <time dateTime={it.at} title={new Date(it.at).toLocaleString("ko-KR")}>
-                      {flowTime(it.at, now)}
-                    </time>
-                    {it.detail ? `, ${it.detail}` : ""}
-                  </span>
+              <li key={`${it.at}-${i}`} className={`ccs-pn__row${last ? " ccs-pn__row--now" : ""}`}>
+                <time className="ccs-pn__when" dateTime={it.at} title={new Date(it.at).toLocaleString("ko-KR")}>
+                  {flowTime(it.at, now)}
+                </time>
+                <span className="ccs-pn__body">
+                  <span className="ccs-pn__title">{it.title}</span>
+                  {it.detail && <span className="ccs-pn__note">{it.detail}</span>}
                 </span>
               </li>
             );
           })}
           {nowLine !== null && (
-            <li className="ccs-flow__item ccs-flow__item--now">
-              <span className="ccs-flow__rail" aria-hidden="true">
-                <span className="ccs-flow__dot" />
-              </span>
-              <span className="ccs-flow__text">
-                <b className="ccs-flow__t">{nowLine}</b>
-                <span className="ccs-flow__d">지금, {durationText(now - Date.parse(s.stateAt))}째</span>
+            <li className="ccs-pn__row ccs-pn__row--now">
+              <span className="ccs-pn__when">지금</span>
+              <span className="ccs-pn__body">
+                <span className="ccs-pn__title">{nowLine}</span>
+                <span className="ccs-pn__note">{durationText(now - Date.parse(s.stateAt))}째</span>
               </span>
             </li>
           )}
         </ol>
       ) : ok ? (
-        <p className="ccs-side-empty">턴이 끝날 때마다 여기에 한 줄씩 쌓입니다.</p>
+        <p className="ccs-pn__empty t-caption">턴이 끝날 때마다 여기에 한 줄씩 쌓여요.</p>
       ) : null}
       {chips.length > 0 && (
-        <div className="ccs-flow__files" aria-label={`바뀐 파일 ${files.length}`}>
-          {chips.map((f) => (
-            <span key={f} className="ccs-flow__file" title={f}>
+        <p className="ccs-pn__files" aria-label={`바뀐 파일 ${files.length}`}>
+          {chips.map((f, i) => (
+            <span key={f} className="ccs-pn__file" title={f}>
+              {i > 0 && <span aria-hidden="true"> · </span>}
               {baseName(f)}
             </span>
           ))}
-          {files.length > chips.length && <span className="ccs-flow__file ccs-flow__file--more">외 {files.length - chips.length}개</span>}
-        </div>
+          {files.length > chips.length && <span className="ccs-pn__file ccs-pn__file--more"> 외 {files.length - chips.length}</span>}
+        </p>
       )}
-    </section>
+    </Chapter>
   );
 }
 
@@ -468,23 +391,15 @@ export function CurrentCardView({
   sheet?: ReactNode;
 }) {
   const more = view.doingCount - view.doing.length;
+  const meta = [view.name, view.stale ? "오래됨" : view.at ? `${ago(view.at, now)} 갱신` : ""].filter(Boolean).join(" · ");
   return (
-    <section className="ui-card ccs-side-card ccs-current" aria-label="현재 상태">
-      <div className="ccs-current__head">
-        <h3 className="ccs-current__title">현재 상태</h3>
-        <span className="ccs-current__name" title={shortPath(path)}>
-          {view.name}
-        </span>
-        {view.stale ? (
-          <Badge tone="amber">오래됨</Badge>
-        ) : (
-          view.at && (
-            <span className="ccs-current__date" title={new Date(view.at).toLocaleString("ko-KR")}>
-              {ago(view.at, now)} 갱신
-            </span>
-          )
-        )}
-      </div>
+    <Chapter
+      small
+      title="현재 상태"
+      meta={<span title={shortPath(path)}>{meta}</span>}
+      className={`ccs-pn ccs-pn--current${view.stale ? " ccs-pn--stale" : ""}`}
+      link={{ label: more > 0 ? `전체 보기 · 외 ${more}` : "전체 보기", href }}
+    >
       {view.summary.length > 0 && (
         <p className="ccs-current__sum" title={view.summarySource === "haiku" ? "문서에 요약 칸이 없어 OTTO 가 만든 요약" : undefined}>
           {view.summary.join(" ")}
@@ -493,97 +408,77 @@ export function CurrentCardView({
       {view.doing.length > 0 && (
         <ul className="ccs-current__doing" aria-label={`진행 중 ${view.doingCount}`}>
           {view.doing.map((d, i) => (
-            <li key={i} className="ccs-current__row">
-              <span className={`ccs-current__dot${i === 0 ? " ccs-current__dot--lead" : ""}`} aria-hidden="true" />
+            <li key={i} className={`ccs-current__row${i === 0 ? " ccs-current__row--lead" : ""}`}>
               <span className="ccs-current__rt">{d.title}</span>
               {d.note && <span className="ccs-current__note">{d.note}</span>}
             </li>
           ))}
         </ul>
       )}
-      {view.summary.length === 0 && view.doing.length === 0 && <p className="ccs-current__empty">진행 중인 일이 없습니다</p>}
-      {truncated && <p className="ccs-doc__cut">… (200KB 를 넘어 앞부분만 읽음)</p>}
-      <div className="ccs-current__foot">
-        {view.ask > 0 &&
-          (onAnswer ? (
-            <button type="button" className="ccs-current__ask" onClick={onAnswer}>
-              답할 것 {view.ask}개
-            </button>
-          ) : (
-            <span className="ccs-current__ask ccs-current__ask--text">답할 것 {view.ask}개</span>
-          ))}
-        <a className="ccs-current__link" href={href}>
-          전체 보기{more > 0 ? `, 진행 중 외 ${more}개` : ""}
-          <Icon name="chevronRight" size={14} />
-        </a>
-      </div>
+      {view.summary.length === 0 && view.doing.length === 0 && <p className="ccs-pn__empty t-caption">진행 중인 일이 없어요</p>}
+      {truncated && <p className="ccs-pn__empty t-caption">200KB 를 넘어 앞부분만 읽었어요</p>}
+      {view.ask > 0 && (
+        <p className="ccs-current__ask">
+          {onAnswer ? <WordLink seal label={`답할 것 ${view.ask}`} onClick={onAnswer} /> : <span className="ccs-current__ask-text">답할 것 {view.ask}</span>}
+        </p>
+      )}
       {sheet}
-    </section>
+    </Chapter>
   );
 }
 
-/** ⑥ 세션 정보(접힘 — 머리를 누르면 펼침) */
-export function InfoCard({ s, now, defaultOpen = false }: { s: CcSession; now: number; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
+/** 세션 — 이름·호스트·폴더·브랜치·pane·컨텍스트·시각·ID. 접지 않는다(늘 펼친 줄) */
+export function InfoCard({ s, now }: { s: CcSession; now: number }) {
   const full = (iso: string) => new Date(iso).toLocaleString("ko-KR");
   return (
-    <section className="ui-card ccs-side-card ccs-info-card" aria-label="세션 정보">
-      <button type="button" className="ccs-info-card__head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <Icon name="info" size={15} />
-        <span className="ccs-info-card__title">세션 정보</span>
-        <Icon name={open ? "chevronUp" : "chevronDown"} size={15} />
-      </button>
-      {open && (
-        <dl className="ccs-info">
-          <dt>상태</dt>
-          <dd>
-            <StateBadge state={displayState(s, now)} />
-          </dd>
-          <dt>이름</dt>
-          <dd>
-            <SessionLabel s={s} />
-          </dd>
-          {s.name && s.title && s.title !== s.name && (
-            <>
-              <dt>터미널 제목</dt>
-              <dd>{s.title}</dd>
-            </>
-          )}
-          <dt>호스트</dt>
-          <dd>
-            {s.host}
-            {!s.hostConnected && <Badge tone="amber">연결 끊김</Badge>}
-          </dd>
-          <dt>폴더</dt>
-          <dd className="ccs-info__mono">{s.cwd ? shortPath(s.cwd) : "-"}</dd>
-          {s.branch && (
-            <>
-              <dt>브랜치</dt>
-              <dd className="ccs-info__mono">{s.branch}</dd>
-            </>
-          )}
-          <dt>pane</dt>
-          <dd className="ccs-info__mono">{s.viaHerdr && s.pane ? s.pane : !s.viaHerdr ? `없음 — ${VIEW_ONLY_WHY}` : "없음 (herdr 밖, 보기 전용)"}</dd>
-          {s.ctx && s.state !== "ended" && (
-            <>
-              <dt>컨텍스트</dt>
-              <dd>{Math.round(s.ctx.percent)}%</dd>
-            </>
-          )}
-          <dt>시작</dt>
-          <dd title={full(s.startedAt)}>{ago(s.startedAt, now)}</dd>
-          <dt>마지막 활동</dt>
-          <dd title={full(s.updatedAt)}>{ago(s.updatedAt, now)}</dd>
-          {s.endedAt && (
-            <>
-              <dt>끝남</dt>
-              <dd title={full(s.endedAt)}>{ago(s.endedAt, now)}</dd>
-            </>
-          )}
-          <dt>세션 ID</dt>
-          <dd className="ccs-info__mono ccs-info__id">{s.sessionId}</dd>
-        </dl>
-      )}
-    </section>
+    <Chapter small title="세션" className="ccs-pn ccs-pn--info">
+      <dl className="ccs-info">
+        <dt>상태</dt>
+        <dd>{STATE_WORD[displayState(s, now)]}</dd>
+        <dt>이름</dt>
+        <dd>
+          <SessionLabel s={s} />
+        </dd>
+        {s.name && s.title && s.title !== s.name && (
+          <>
+            <dt>터미널 제목</dt>
+            <dd>{s.title}</dd>
+          </>
+        )}
+        <dt>호스트</dt>
+        <dd>
+          {s.host}
+          {!s.hostConnected && <span className="ccs-info__warn"> · 연결 끊김</span>}
+        </dd>
+        <dt>폴더</dt>
+        <dd className="ccs-info__mono">{s.cwd ? shortPath(s.cwd) : "-"}</dd>
+        {s.branch && (
+          <>
+            <dt>브랜치</dt>
+            <dd className="ccs-info__mono">{s.branch}</dd>
+          </>
+        )}
+        <dt>pane</dt>
+        <dd className="ccs-info__mono">{s.viaHerdr && s.pane ? s.pane : !s.viaHerdr ? `없음 — ${VIEW_ONLY_WHY}` : "없음 (herdr 밖, 보기 전용)"}</dd>
+        {s.ctx && s.state !== "ended" && (
+          <>
+            <dt>컨텍스트</dt>
+            <dd>{Math.round(s.ctx.percent)}%</dd>
+          </>
+        )}
+        <dt>시작</dt>
+        <dd title={full(s.startedAt)}>{ago(s.startedAt, now)}</dd>
+        <dt>마지막 활동</dt>
+        <dd title={full(s.updatedAt)}>{ago(s.updatedAt, now)}</dd>
+        {s.endedAt && (
+          <>
+            <dt>끝남</dt>
+            <dd title={full(s.endedAt)}>{ago(s.endedAt, now)}</dd>
+          </>
+        )}
+        <dt>세션 ID</dt>
+        <dd className="ccs-info__mono ccs-info__id">{s.sessionId}</dd>
+      </dl>
+    </Chapter>
   );
 }

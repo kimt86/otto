@@ -615,11 +615,12 @@ describe("답해야 할 것 답하기", () => {
     const html = renderToStaticMarkup(<SubagentsCard subagents={[a("1", "running", "도는 일"), a("2", "done", "끝난 일"), a("3", "done", "끝난 일 둘")]} />);
     expect(html).toContain("도는 일");
     expect(html).not.toContain("끝난 일");
-    expect(html).toMatch(/aria-expanded="false"[^>]*>.*끝난 것 2개 보기/);
+    // 끝난 것은 장 머리 오른쪽 낱말 「끝난 것 2」(누르면 펼침) — 화살표·접힌 줄 없음
+    expect(html).toMatch(/<span class="d-word__text">끝난 것 2<\/span>/);
+    expect(html).not.toContain("chevron");
     const allDone = renderToStaticMarkup(<SubagentsCard subagents={[a("2", "done", "끝난 일")]} />);
-    expect(allDone).toContain("모두 끝남, 1");
-    expect(allDone).toContain("ccs-agents__sep--top");
-    expect(allDone).not.toContain("ccs-agent__desc");
+    expect(allDone).toContain("모두 끝남 · 1");
+    expect(allDone).not.toContain("ccs-pn__rows");
   });
 });
 

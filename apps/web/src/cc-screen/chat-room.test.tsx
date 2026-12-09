@@ -1,15 +1,14 @@
-// 대화방 구조(2026-12-03 회청방): 말풍선 · 도구 묶음 칩 · 말풍선 밖 첨부 카드 · 입력창 위 카드 · 프로젝트 얼굴 · 방 정보 머리.
+// 세션 대화 얼굴(J1-2, docs/design.md §5.4): 말풍선·얼굴·알약 칩·화살표 없음. 내 말 칩 · Claude 맨 글 · 도구 mono 한 줄 · 질문 · 줄 위 지면.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { CcSession } from "../api.ts";
-import { RoomHead } from "./side-panel.tsx";
-import { bubbleTime, ReplyBlock, ReplyText, RequestBubble, ToolGroup } from "./turn.tsx";
+import { bubbleTime, groupNames, ReplyBlock, ReplyText, RequestBubble, ToolGroup } from "./turn.tsx";
 import { groupReply, splitBlocks, toolGroupLabel, toolGroupNames, toTurns, type ToolStep } from "./turns.ts";
 
 const step = (id: string, name: string, status: ToolStep["status"] = "ok", result: string | null = "ok"): ToolStep => ({ id, name, summary: `${name} 요약`, input: "{}", status, result });
 const here = import.meta.dirname;
+const read = (f: string) => readFileSync(join(here, f), "utf8");
 
 describe("도구 묶음", () => {
   it("연달은 도구 줄은 한 묶음, 글·질문·알림이 끼면 끊긴다", () => {
@@ -25,56 +24,54 @@ describe("도구 묶음", () => {
     expect(g.map((x) => (x.kind === "tools" ? x.steps.map((s) => s.name).join("+") : x.part.kind))).toEqual(["Read+Bash", "text", "Edit"]);
   });
 
-  it("칩 글: 몇 개를 썼는지, 도는 중이면 「쓰는 중」, 실패 수, 도구 이름은 셋까지", () => {
+  it("opencode 칩 글(공통 부품): 몇 개를 썼는지, 도는 중, 실패 수", () => {
     expect(toolGroupLabel([step("1", "Bash"), step("2", "Read")])).toBe("도구 2개를 썼습니다");
-    expect(toolGroupLabel([step("1", "Bash"), step("2", "Read", "running", null)])).toBe("도구 2개를 쓰는 중");
-    // 하나뿐이면 수 대신 그 도구 이름(6단위), 이름은 칩 글에 있으므로 이름 칸은 비운다
-    expect(toolGroupLabel([step("1", "Bash")])).toBe("Bash 를 썼습니다");
-    expect(toolGroupLabel([step("1", "Bash", "running", null)])).toBe("Bash 를 쓰는 중");
     expect(toolGroupLabel([step("1", "Bash", "failed")])).toBe("Bash 를 썼습니다, 실패");
-    expect(toolGroupNames([step("1", "Bash")])).toBe("");
-    expect(toolGroupLabel([step("1", "Bash"), step("2", "Bash", "failed")])).toBe("도구 2개를 썼습니다, 실패 1개");
-    expect(toolGroupNames([step("1", "Bash"), step("2", "Bash"), step("3", "mcp__momo__notify")])).toBe("Bash, momo · notify");
     expect(toolGroupNames(["A", "B", "C", "D", "E"].map((n, i) => step(String(i), n)))).toBe("A, B, C 외 2");
   });
 
-  it("칩은 접힌 details — 펼치면 도구마다 한 줄이 그대로(이름·요약·입력·결과), 아티팩트 페이지 주소는 칩에도", () => {
+  it("도구 하나는 그 줄 그대로 — caption mono 한 줄(이름 · 요약), 화살표·아이콘 상자 없음, 줄을 누르면 그 자리에서 입력·결과", () => {
+    const html = renderToStaticMarkup(<ToolGroup steps={[step("1", "Bash")]} />);
+    expect(html).toMatch(/^<details class="ccs-tl" data-status="ok"><summary class="ccs-tl__line"><span class="ccs-tl__name">Bash<\/span>/);
+    expect(html).not.toContain("썼습니다");
+    for (const no of ["chevron", "ccs-tools", "ui-icon", "<svg", "⌄"]) expect(html).not.toContain(no);
+    expect(html).toContain('class="ccs-tl__body"');
+  });
+
+  it("여럿은 묶음 한 줄 「도구 N  이름 · 이름」 — 펼치면 도구마다 한 줄, 도는 중·실패는 줄 끝 낱말, 아티팩트 주소는 접혀 있어도", () => {
     const html = renderToStaticMarkup(
-      <ToolGroup steps={[step("1", "Bash"), { ...step("2", "Artifact"), result: "올렸습니다 https://claude.ai/artifact/abc-123" }]} />,
+      <ToolGroup steps={[step("1", "Bash"), { ...step("2", "Artifact"), result: "올렸습니다 https://claude.ai/artifact/abc-123" }, step("3", "Read", "running", null), step("4", "Bash", "failed")]} />,
     );
-    expect(html).toMatch(/^<details class="ccs-tools"><summary class="ccs-tools__chip">/);
-    expect(html).not.toContain("<details class=\"ccs-tools\" open");
-    expect(html).toContain("도구 2개를 썼습니다");
-    expect(html.match(/<details class="ccs-toolrow /g)).toHaveLength(2);
-    expect(html).toContain('<a class="ccs-tools__open" href="https://claude.ai/artifact/abc-123"');
+    expect(html).toMatch(/^<details class="ccs-tl ccs-tl--group" data-status="running">/);
+    expect(html).toContain('<span class="ccs-tl__name">도구 4</span>');
+    expect(html).toContain("도는 중");
+    expect(html).toContain("실패");
+    expect(html.match(/<details class="ccs-tl" data-status=/g)).toHaveLength(4);
+    expect(html).toContain('<a class="ccs-tl__open" href="https://claude.ai/artifact/abc-123"');
+    expect(groupNames([step("1", "Bash"), step("2", "Bash"), step("3", "Read")])).toBe("Bash · Read");
+    expect(groupNames(["A", "B", "C", "D", "E"].map((n, i) => step(String(i), n)))).toBe("A · B · C 외 2");
   });
 });
 
-describe("말풍선과 첨부 카드", () => {
-  it("맨 앞 줄에서 시작하는 코드 블록과 빈 줄 뒤 표는 말풍선 밖으로, 나머지 글은 말풍선으로 — 내용은 빠지지 않는다", () => {
-    const md = "첫 글\n\n```ts\nconst a = 1;\n\n| 표 | 아님 |\n```\n가운데 글\n\n| 칸 | 값 |\n|---|---|\n| a | 1 |\n\n끝 글";
-    const segs = splitBlocks(md);
-    expect(segs.map((s) => s.kind)).toEqual(["prose", "code", "prose", "table", "prose"]);
-    expect(segs[1]!.text).toBe("```ts\nconst a = 1;\n\n| 표 | 아님 |\n```");
-    expect(segs[3]!.text).toBe("| 칸 | 값 |\n|---|---|\n| a | 1 |");
-    for (const piece of ["첫 글", "const a = 1;", "가운데 글", "| a | 1 |", "끝 글"]) expect(segs.map((s) => s.text).join("\n")).toContain(piece);
-  });
-
-  it("목록 안에 들여쓴 코드, 글 속 | 는 떼지 않는다. 닫히지 않은 ``` 는 끝까지 코드", () => {
-    expect(splitBlocks("- 항목\n  ```sh\n  ls\n  ```\n- a | b 는 표가 아님").map((s) => s.kind)).toEqual(["prose"]);
-    expect(splitBlocks("글\n```\n끝이 없는 코드\n줄").map((s) => s.kind)).toEqual(["prose", "code"]);
-    expect(splitBlocks("")).toEqual([]);
-  });
-
-  it("답 글: 글은 ccs-bubble, 코드·표는 ccs-attach(코드 복사 단추·표 그대로)", () => {
+describe("Claude 의 말 · 내 말", () => {
+  it("답 글은 한 덩어리 맨 글 — 코드 블록(복사 단추)과 표(가로로 굴리는 칸)는 본문 안, 말풍선·첨부 카드 없음", () => {
     const html = renderToStaticMarkup(<ReplyText text={"고쳤습니다\n\n```ts\nconst a = 1;\n```\n\n| 칸 | 값 |\n|---|---|\n| a | 1 |"} />);
-    expect(html.match(/class="ccs-bubble"/g)).toHaveLength(1);
-    expect(html).toMatch(/<div class="ccs-attach ccs-attach--code"><div class="ccs-reply__text sd__reply"><div class="cb">/);
-    expect(html).toMatch(/<div class="ccs-attach ccs-attach--table"><div class="ccs-reply__text sd__reply"><table>/);
-    expect(html.indexOf("ccs-bubble")).toBeLessThan(html.indexOf("ccs-attach--code"));
+    expect(html).toMatch(/^<div class="ccs-prose"><p>고쳤습니다<\/p>/);
+    expect(html).toContain('<div class="cb">');
+    expect(html).toContain('<div class="ccs-prose__table"><table>');
+    for (const no of ["ccs-bubble", "ccs-attach"]) expect(html).not.toContain(no);
   });
 
-  it("한 차례의 답은 얼굴 한 번 — 말풍선이 여럿이어도", () => {
+  it("긴 답도 접지 않는다(11-19 「접는거 없애」) — 더보기·펼치기 없음, 본문 규칙에 높이 제한 없음", () => {
+    const html = renderToStaticMarkup(<ReplyText text={`${"가나다 ".repeat(3000)}끝`} />);
+    expect(html).toContain("끝");
+    for (const no of ["더 보기", "더보기", "펼치기", "<details"]) expect(html).not.toContain(no);
+    const css = read("cc-screen.css");
+    const prose = css.slice(css.indexOf("\n.ccs-prose {"), css.indexOf("}", css.indexOf("\n.ccs-prose {")));
+    expect(prose).not.toMatch(/max-height|line-clamp|overflow:\s*hidden/);
+  });
+
+  it("한 차례의 답에 얼굴·아바타가 없다", () => {
     const [turn] = toTurns([
       { kind: "user", id: "u", at: "", text: "해 줘", images: [] },
       { kind: "assistant", id: "a", at: "", text: "하나" },
@@ -82,100 +79,77 @@ describe("말풍선과 첨부 카드", () => {
       { kind: "assistant", id: "b", at: "", text: "둘" },
     ]);
     const html = renderToStaticMarkup(<ReplyBlock turn={turn!} />);
-    expect(html.match(/class="ccs-avatar"/g)).toHaveLength(1);
-    expect(html.match(/class="ccs-bubble"/g)).toHaveLength(2);
-    expect(html.match(/class="ccs-tools/g)!.length).toBeGreaterThan(0);
+    expect(html).toMatch(/^<div class="ccs-cc">/);
+    expect(html).not.toContain("ccs-avatar");
+    expect(html.match(/class="ccs-prose"/g)).toHaveLength(2);
+    expect(html).toContain("ccs-tl");
   });
 
-  it("긴 답도 말풍선 안에서 접지 않는다(11-19 「접는거 없애」) — 더보기·펼치기 단추 없음", () => {
-    const html = renderToStaticMarkup(<ReplyText text={`${"가나다 ".repeat(3000)}끝`} />);
-    expect(html).toContain("끝");
-    for (const no of ["더 보기", "더보기", "펼치기", "ccs-fold", "<details"]) expect(html).not.toContain(no);
-    const css = readFileSync(join(here, "cc-screen.css"), "utf8");
-    const bubble = css.slice(css.indexOf("\n.ccs-bubble {"), css.indexOf("}", css.indexOf("\n.ccs-bubble {")));
-    expect(bubble).not.toMatch(/max-height|line-clamp|overflow:\s*hidden/);
-  });
-
-  it("내 말풍선 옆에 보낸 시각, 시각을 모르면 없음", () => {
+  it("내 말: 오른쪽 칩 + 아래 시각(모르면 없음), 첨부 파일은 아이콘 없이 이름", () => {
     const at = new Date(2026, 11, 3, 10, 42).toISOString();
     expect(bubbleTime(at)).toBe("오전 10:42");
     expect(bubbleTime(new Date(2026, 11, 3, 0, 5).toISOString())).toBe("오전 12:05");
     expect(bubbleTime(new Date(2026, 11, 3, 15, 0).toISOString())).toBe("오후 3:00");
     expect(bubbleTime("")).toBe("");
     const req = { text: "좋아", images: [] };
-    expect(renderToStaticMarkup(<RequestBubble request={req} at={at} onPhoto={() => {}} />)).toContain('class="ccs-req__time"');
-    expect(renderToStaticMarkup(<RequestBubble request={req} onPhoto={() => {}} />)).not.toContain("ccs-req__time");
+    const html = renderToStaticMarkup(<RequestBubble request={req} at={at} onPhoto={() => {}} />);
+    expect(html).toMatch(/^<div class="ccs-me"><div class="ccs-me__chip"><div class="ccs-me__text">좋아<\/div><\/div><time class="ccs-me__time"/);
+    expect(renderToStaticMarkup(<RequestBubble request={req} onPhoto={() => {}} />)).not.toContain("ccs-me__time");
+    const withFile = renderToStaticMarkup(<RequestBubble request={{ text: "봐 줘\n\n첨부 파일: /tmp/a/b.pdf", images: [] }} onPhoto={() => {}} />);
+    expect(withFile).toContain("b.pdf");
+    expect(withFile).not.toContain("<svg");
   });
 
-  it("기다리는 질문 카드가 있으면 기록은 물음·선택지를 또 그리지 않고 한 줄만(카드와 겹치지 않게)", () => {
+  it("기다리는 질문 지면이 있으면 기록은 물음·선택지를 또 그리지 않고 한 줄만", () => {
     const [turn] = toTurns([
       { kind: "user", id: "u", at: "", text: "해 줘", images: [] },
       { kind: "tool", id: "t", at: "", toolUseId: "x", name: "AskUserQuestion", summary: "어느 쪽?", input: JSON.stringify({ questions: [{ question: "어느 쪽으로 할까요?", header: "방향", options: [{ label: "가", description: "" }, { label: "나", description: "" }], multiSelect: false }] }) },
     ]);
     const withCard = renderToStaticMarkup(<ReplyBlock turn={turn!} askCard />);
-    expect(withCard).toContain("입력창 위 승인 카드에서 답할 수 있습니다");
+    expect(withCard).toContain("아래 지면에서 답할 수 있어요");
     expect(withCard).not.toContain("어느 쪽으로 할까요?");
     const noCard = renderToStaticMarkup(<ReplyBlock turn={turn!} />);
     expect(noCard).toContain("어느 쪽으로 할까요?");
+    expect(noCard).toContain("가 · 나");
     expect(noCard).toContain("터미널에서 답하세요");
+  });
+
+  it("답 글 나누기(공통 부품 splitBlocks)는 OTTO 대화가 그대로 쓴다", () => {
+    expect(splitBlocks("첫 글\n\n```ts\nconst a = 1;\n```").map((s) => s.kind)).toEqual(["prose", "code"]);
   });
 });
 
 describe("opencode 대화", () => {
-  it("도구 줄은 Claude Code 대화처럼 묶음 칩 하나 — 펼치면 도구마다 한 줄, 도는 중·실패 수", async () => {
+  it("도구 줄은 공통 묶음 칩 하나 — 펼치면 도구마다 한 줄, 도는 중·실패 수", async () => {
     const { OcToolGroup } = await import("./opencode.tsx");
     const html = renderToStaticMarkup(
       <OcToolGroup tools={[{ name: "read", line: "a.md", status: "completed" }, { name: "shell", line: "ls", status: "error" }, { name: "shell", line: "pnpm test", status: "running" }]} />,
     );
     expect(html).toMatch(/^<details class="ccs-tools ccs-tools--running ccs-tools--failed"><summary class="ccs-tools__chip">/);
     expect(html).toContain("도구 3개를 쓰는 중, 실패 1개");
-    expect(html).toContain('<span class="ccs-tools__names">read, shell</span>');
     expect(html.match(/class="ccs-toolrow ccs-octool /g)).toHaveLength(3);
   });
 });
 
-describe("카드 자리 · 얼굴", () => {
-  it("이 세션의 승인·질문은 어느 보기에서나 같은 지면(ApprovalRise) — 옛 승인 카드(ApprovalCard)·기록 안(.ccs-chatcards)에는 두지 않는다", () => {
-    const src = readFileSync(join(here, "session-view.tsx"), "utf8");
+describe("지면 자리", () => {
+  it("승인·질문은 늘 세션에게 말하는 줄 바로 위 — 대화에서 한 곳, 다른 보기에서는 맨 아래 줄(.ccs-dockline) 위 한 곳. 머리 아래(.ccs-top)에는 두지 않는다", () => {
+    const src = read("session-view.tsx");
     expect(src).not.toContain("ccs-chatcards");
     expect(src).not.toContain("<ApprovalCard");
-    // 대화: 입력 줄 바로 위 한 곳 + 다른 보기(정보·문서…): 머리 아래 같은 지면 — 둘뿐
+    expect(src).not.toContain('className="ccs-top"');
     expect(src.match(/<ApprovalRise /g)).toHaveLength(2);
-    expect(src).toContain('{!sidePanel && tab !== "chat" && hasCards && (');
-    // 자리: 기록(SessionPathContext) 뒤, 입력창(PromptComposer) 앞
+    // 대화: 기록 뒤, 입력 줄 앞
+    const chat = src.indexOf("<ApprovalRise ");
+    expect(src.lastIndexOf("</SessionPathContext.Provider>", chat)).toBeGreaterThan(0);
+    expect(src.indexOf("<PromptComposer", chat)).toBeGreaterThan(chat);
+    // 다른 보기: 보기 칸 뒤 맨 아래 줄 안에서 지면 → 줄
     const dock = src.lastIndexOf("<ApprovalRise ");
-    expect(src.lastIndexOf("</SessionPathContext.Provider>", dock)).toBeGreaterThan(0);
+    expect(src.lastIndexOf('className="ccs-dockline"', dock)).toBeGreaterThan(src.lastIndexOf("{panelBody(tab)}", dock));
     expect(src.indexOf("<PromptComposer", dock)).toBeGreaterThan(dock);
   });
 
-  it("방 정보 머리 한 줄(리디자인 7): 글자 얼굴 없이 세션 이름 · 프로젝트(대표 이미지는 있을 때만)", () => {
-    const s = { host: "mbp", sessionId: "abcdef0123", cwd: "/Users/x/Projects/momo", workspace: "momo", name: "입력창 PDF 첨부", title: null } as unknown as CcSession;
-    const html = renderToStaticMarkup(<RoomHead s={s} />);
-    expect(html).toMatch(/<header class="ccs-room"><h2 class="ccs-room__name">입력창 PDF 첨부<\/h2><p class="ccs-room__project">momo<\/p><\/header>/);
-  });
-
-  it("말풍선 색은 새 토큰을 쓴다 — 말풍선 규칙은 chat-parts.css 한 곳(U41: cc-screen.css 에서 겹치는 규칙을 뺌)", () => {
-    const css = readFileSync(join(here, "../chat-parts.css"), "utf8");
-    const own = readFileSync(join(here, "cc-screen.css"), "utf8");
-    for (const sel of [".ccs-req__bubble {", ".ccs-bubble {", ".ccs-tools__chip {", ".ccs-dock {"]) expect(own, sel).not.toContain(`\n${sel}`);
-    // 옛 변수 다리(--bubble-me …)는 D2-9 에서 지웠다 — 말풍선은 새 토큰(종이·먹)을 쓴다
-    for (const t of ["--paper-sunk", "--ink"]) expect(css, t).toContain(`var(${t}`);
-    for (const t of ["--bubble-me", "--on-bubble-me", "--bubble-cl", "--on-bubble-cl"]) expect(css, t).not.toContain(`var(${t}`);
-  });
-});
-
-// ── 2단위(12-04): OTTO 와의 대화도 같은 부품 ─────────────────────────
-describe("대화방 공통 부품(chat-parts.tsx) — 세션 대화와 OTTO 대화가 같이 쓴다", () => {
-  const read = (f: string) => readFileSync(join(import.meta.dirname, f), "utf8");
-  it("말풍선·답 한 차례·답 글·도구 칩·카드 자리의 마크업은 chat-parts 한 곳에만 있다(복제 없음)", () => {
-    for (const f of ["turn.tsx", "opencode.tsx", "session-view.tsx", "../otto-chat.tsx"]) {
-      const src = read(f);
-      for (const cls of ['className="ccs-req"', 'className="ccs-req__bubble"', 'className="ccs-reply__body"', "ccs-attach--", 'className="ccs-tools__chip"', 'className="ccs-top ccs-dock"']) expect(src, `${f} ${cls}`).not.toContain(cls);
-    }
-    const parts = read("../chat-parts.tsx");
-    for (const cls of ["ccs-req__bubble", "ccs-reply__body", "ccs-attach--", "ccs-tools__chip", "ccs-top ccs-dock"]) expect(parts).toContain(cls);
-    expect(read("turn.tsx")).toMatch(/<MeBubble[\s\S]*<ReplyRow[\s\S]*<MdBubbles[\s\S]*<ToolChip/);
-    // 옛 OTTO 대화(otto-chat.tsx Conversation·OttoMessage)는 D2-9 에서 지웠다 — 남은 내 말풍선도 같은 부품
+  it("세션 화면 마크업에는 공통 말풍선 부품을 쓰지 않는다(OTTO 대화는 그대로 씀)", () => {
+    expect(read("turn.tsx")).not.toMatch(/<MeBubble|<ReplyRow|<MdBubbles|<ToolChip/);
     expect(read("../otto-chat.tsx")).toMatch(/<MeBubble/);
   });
 });

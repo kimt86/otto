@@ -118,14 +118,16 @@ describe("띠", () => {
     ]);
   });
 
-  it("그린 띠: 장비 글은 글자로만(태그가 되지 않음), 중지 버튼과 Esc", () => {
+  it("그린 진행 줄: 장비 글은 글자로만(태그가 되지 않음), 낱말 「멈추기」 — Esc 글자는 없다(키는 그대로)", () => {
     const evil = { ...WORKING, verb: '<img src=x onerror="alert(1)">', tokens: "<b>9</b>" };
     const html = renderToStaticMarkup(<LiveBand band={bandOf(ok(evil), ses("a", "working"), null, AT)!} canStop stopping={false} onStop={() => {}} />);
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<b>");
     expect(html).toContain("&lt;img src=x");
-    expect(html).toContain("중지");
-    expect(html).toContain('<kbd class="ui-kbd">Esc</kbd>');
+    expect(html).toContain("멈추기");
+    expect(html).toContain('aria-label="중지 — 지금 하는 일을 멈춥니다"');
+    expect(html).not.toContain("Esc");
+    expect(html).not.toContain("ui-btn");
     expect(html).toContain('data-live="live"');
     const fb = renderToStaticMarkup(
       <LiveBand band={bandOf({ kind: "unavailable", why: "old", reason: "relay 업데이트가 필요합니다", fails: 0 }, ses("a", "working"), null, AT)!} canStop={false} stopping={false} onStop={() => {}} />,
@@ -133,7 +135,8 @@ describe("띠", () => {
     expect(fb).toContain("ccs-live--fallback");
     expect(fb).toContain('data-source="unread"');
     expect(fb).toContain('title="Claude Code 화면을 읽지 못해 세션 상태로 대신 보입니다 — relay 업데이트가 필요합니다"');
-    expect(fb).not.toContain("중지");
+    expect(fb).not.toContain("멈추기");
+    expect(fb).toContain("ccs-live__pulse");
   });
 });
 
@@ -241,10 +244,11 @@ describe("입력창에 그린 모양", () => {
   const liveData = (status: LiveStatus, o: Partial<LiveData> = {}): LiveData => ({ status, done: null, stoppedAt: null, markStopped: () => {}, refresh: () => {}, ...o });
   const render = (s: Parameters<typeof PromptComposer>[0]["s"], live?: LiveData) => renderToStaticMarkup(<PromptComposer s={s} {...(live ? { live } : {})} onSent={() => {}} onError={() => {}} />);
 
-  it("쉬는 세션 + 흐린 추천: 겹침 글과 「Tab 채우기」, 자리 표시 글은 비움, 안내 줄", () => {
+  it("쉬는 세션 + 흐린 추천: 겹침 글과 낱말 「채우기」(Tab 글자 없음), 자리 표시 글은 비움, 안내 줄", () => {
     const html = render(ses("a", "done"), liveData(ok(DONE_SUG)));
     expect(html).toContain('class="ccs-composer__ghost" aria-hidden="true" data-suggestion="">드라이브에서 악보 찾아봐<');
-    expect(html).toMatch(/ccs-composer__fill[^>]*>.*Tab.*채우기/);
+    expect(html).toMatch(/class="ccs-composer__fill"[^>]*>채우기<\/button>/);
+    expect(html).not.toContain("ui-kbd");
     expect(html).toContain('placeholder=""');
     expect(html).toContain('class="ccs-composer__tips" title="✔ Update installed, Restart to apply"');
     expect(html).not.toContain("ccs-live");
@@ -256,11 +260,11 @@ describe("입력창에 그린 모양", () => {
     // 띠 안 중지(글자 있는 버튼 — title 만) 하나, 입력창 옆 아이콘 중지(aria-label)는 없음
     expect(html.match(/중지 — 지금 하는 일을 멈춥니다/g)).toHaveLength(1);
     expect(html).toContain("ccs-live__stop");
-    expect(html).not.toContain('aria-label="중지 — 지금 하는 일을 멈춥니다 (Esc)"');
+    expect(html).not.toContain("ccs-composer__stop");
     expect(html).not.toContain("ccs-composer__ghost");
     // 띠가 없으면(화면 읽기 전·옛 웹 흐름) 예전처럼 입력창 옆 아이콘 중지
     const plain = render(ses("a", "working"));
-    expect(plain).toContain('aria-label="중지 — 지금 하는 일을 멈춥니다 (Esc)"');
+    expect(plain).toContain('class="ccs-composer__icon ccs-composer__stop" aria-label="중지 — 지금 하는 일을 멈춥니다"');
     expect(plain).not.toContain("ccs-live");
   });
 

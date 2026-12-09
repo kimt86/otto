@@ -118,7 +118,7 @@ export function MoreMenu({
           {onInterrupt && (
             <MenuLine
               label="중단"
-              hint={!canManage ? "지금은 보낼 수 없는 세션이에요" : stoppable ? "Esc 를 보내요" : "도는 중일 때만 멈출 수 있어요"}
+              hint={!canManage ? "지금은 보낼 수 없는 세션이에요" : stoppable ? "하던 일을 바로 멈춰요" : "도는 중일 때만 멈출 수 있어요"}
               disabled={!canManage || !stoppable}
               onClick={run(onInterrupt)}
             />
