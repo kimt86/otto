@@ -164,22 +164,29 @@
   color: var(--ink-2);
   font-size: 0.8125rem;
 }
-/* 묶음 사이는 가운뎃점이 아니라 틈 + 세로 괘선(같은 무게 낱말이 한 줄로 늘어서지 않게) */
+/* 묶음 사이는 가운뎃점이 아니라 틈 + 세로 괘선(같은 무게 낱말이 한 줄로 늘어서지 않게).
+   괘선 양쪽 틈은 같은 값(--shv-gap) — 왼쪽은 묶음의 margin-left, 오른쪽은 묶음 안 column-gap */
+.shv__words {
+  --shv-gap: var(--s-3);
+}
 .shv__group {
   display: inline-flex;
   align-items: center;
-  column-gap: var(--s-2);
+  column-gap: var(--shv-gap);
 }
 .shv__group + .shv__group {
-  margin-left: var(--s-3);
+  margin-left: var(--shv-gap);
 }
 .shv__group + .shv__group::before {
   content: "";
   align-self: center;
   width: 1px;
   height: 1em;
-  margin-right: var(--s-1);
+  margin: 0;
   background: var(--rule);
+}
+.shv__zoom {
+  column-gap: var(--s-2);
 }
 .shv__zoomlabel {
   color: var(--ink-3);
@@ -188,6 +195,10 @@
   min-width: calc(var(--hit) * 0.6);
   justify-content: center;
   font-size: 0.9375rem;
+}
+/* 세션 옆 판(좁은 판)은 「글자」 딱지를 감춘다 — 맥 이름·「터미널」이 잘리지 않게. − · ＋ 의 뜻은 aria-label 이 말한다 */
+.shv--side .shv__zoomlabel {
+  display: none;
 }
 
 /* 세션 옆 판의 좁은 화면: 머리와 도구를 한 줄로 — 왼쪽 「← 터미널 · 상태」, 오른쪽 낱말. 프로젝트/세션 이름은 바로 위 세션 머리에 있어 감춘다 */
@@ -215,8 +226,18 @@
 .shv--merged .shv__host {
   display: none;
 }
-.shv--merged .shv__group + .shv__group {
-  margin-left: var(--s-2);
+.shv--merged .shv__crumbs {
+  overflow: visible;
+}
+/* 합친 줄: 도구 쪽을 줄여 「← 터미널 ● 이어짐」이 잘리지 않게(360 폭까지) */
+.shv--merged .shv__words {
+  --shv-gap: var(--s-2);
+}
+.shv--merged .shv__zoom .d-word {
+  min-width: calc(var(--hit) * 0.5);
+}
+.shv--merged .shv__zoom .d-words {
+  column-gap: var(--s-1);
 }
 
 /* ── 화면: xterm 과 그 위 안내 ───────────────────────── */

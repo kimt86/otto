@@ -155,12 +155,15 @@ export function ShellTools({
   onZoom,
   onKill,
   controls,
+  compact = false,
 }: {
   host: string;
   status: ShellStatus;
   onZoom: (d: number) => void;
   onKill: () => void;
   controls?: ReactNode;
+  /** 좁은 세션 옆 판에서 머리와 한 줄로 합쳤을 때: 「셸 끝내기」를 「끝내기」로(합친 줄에는 「닫기」가 없어 헷갈리지 않는다) */
+  compact?: boolean;
 }) {
   const zoom: WordLinkProps[] = [
     { label: "−", ariaLabel: "글자 작게", onClick: () => onZoom(-1) },
@@ -178,7 +181,7 @@ export function ShellTools({
         </div>
         {status === "open" && (
           <div className="shv__group">
-            <WordLink label="셸 끝내기" ariaLabel="이 셸 끝내기" onClick={onKill} />
+            <WordLink label={compact ? "끝내기" : "셸 끝내기"} ariaLabel="이 셸 끝내기" onClick={onKill} />
           </div>
         )}
         {controls && <div className="shv__group shv__controls">{controls}</div>}
@@ -533,7 +536,7 @@ export function ShellView({
       }}
     >
       <ShellHead project={project} session={sessionName} status={status} backLabel={backLabel} onBack={onMinimize} />
-      <ShellTools host={host} status={status} onZoom={zoom} onKill={kill} controls={typeof controls === "function" ? controls(status) : controls} />
+      <ShellTools host={host} status={status} onZoom={zoom} onKill={kill} compact={merged} controls={typeof controls === "function" ? controls(status) : controls} />
 
       <div className="shv__screen" onClick={focusInput}>
         <div className="shv__fill" ref={box} />
