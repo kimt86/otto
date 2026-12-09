@@ -59,6 +59,12 @@ export function orderProjects(ps: ContentsProject[]): ContentsProject[] {
 
 const LIVE: readonly DataType[] = ["todos.changed", "plan.changed", "records.changed", "records.line", "command.run"];
 
+/** 들은 것 미리 보기(#/heard/live?demo)가 「듣는 중」인 동안 자리 줄도 듣는 중으로 보이게(가짜 — 서버에는 안 감) */
+export const DEMO_LISTEN_EVENT = "otto:demo-listening";
+export function setDemoListening(on: boolean): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(DEMO_LISTEN_EVENT, { detail: on }));
+}
+
 /** 목차 단 요약 읽기. on 이 false(폰)면 읽지 않는다. signal 이 바뀌면(프로젝트·세션 소식) 다시 */
 export function useSummaries(on: boolean, signal: number): Summaries {
   const [s, setS] = useState<Summaries>(EMPTY_SUMMARIES);
@@ -71,5 +77,11 @@ export function useSummaries(on: boolean, signal: number): Summaries {
   }, [on]);
   useEffect(() => void load(), [load, signal]);
   useLiveRefresh(LIVE, () => load(), { onVisible: true, key: "shell-contents" });
-  return s;
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => setDemo(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(DEMO_LISTEN_EVENT, on);
+    return () => window.removeEventListener(DEMO_LISTEN_EVENT, on);
+  }, []);
+  return demo && !s.listening ? { ...s, listening: true, lines: { ...s.lines, heard: "듣는 중" } } : s;
 }

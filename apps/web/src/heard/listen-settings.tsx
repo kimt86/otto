@@ -296,6 +296,11 @@ function NameWords({ names, value, onPick }: { names: string[]; value: string | 
   );
 }
 
+/** 목소리 조각 길이: 소수 한 자리(2.6999… → 「2.7초」, 3 → 「3초」) */
+export function secText(sec: number): string {
+  return `${Number((Math.round(sec * 10) / 10).toFixed(1))}초`;
+}
+
 export function VoicesBody({ data, onName }: { data: G2Voices; onName: (ids: string[], n: string | null) => void }) {
   const groups: [string, G2Voices["samples"]][] = [];
   for (const s of data.samples) {
@@ -320,7 +325,7 @@ export function VoicesBody({ data, onName }: { data: G2Voices; onName: (ids: str
                 <span className="heard-set__name">
                   {s.text && <span className="t-body">「{s.text}…」</span>}
                   <span className="t-caption">
-                    {hm(new Date(s.at).toISOString())} · {s.dur}초
+                    {hm(new Date(s.at).toISOString())} · {secText(s.dur)}
                   </span>
                 </span>
                 <audio className="heard-set__audio" controls preload="none" src={`/api/g2/voices/${s.id}/audio`} />

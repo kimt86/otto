@@ -1,4 +1,4 @@
-// 대화 정리 #/now/talks(docs/insights.md)의 계산(순수 함수). 화면은 insights-view.tsx.
+// 대화 정리 #/now/talks(docs/insights.md)의 계산(순수 함수). 화면은 들은 것 대화 지면(heard/talk-page.tsx).
 // 기간 칩 → 한국 날짜 범위, 목록을 날짜 머리로 묶기, 항목 수 글, 할 일 줄의 상태(올릴 수 있나·승인 기다림 등). 시각은 모두 한국 시각.
 import type { GlanceTalk, InsightCounts, InsightDetail, InsightTodo } from "./api.ts";
 

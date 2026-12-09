@@ -957,8 +957,19 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     [3, "15:05"],
     [4, "17:10"],
   ];
+  // 아직 안 온 시각이면: 리뷰(회의록·OTTO 새 화면·후보 2)·통화·점심 셋은 오늘 지금보다 앞(1시간 40분 전부터 50분 간격)으로 당긴다 —
+  // 오전에 seed 해도 들은 것 「오늘」에 대화 줄 셋이 보이게. 그래도 자리가 없으면(새벽) 어제로.
+  let pulled = 0;
   for (const [i, t] of todaySlots) {
-    if (!putTalk(talks[i]!, atMs(0, t))) putTalk(talks[i]!, atMs(-1, t));
+    if (putTalk(talks[i]!, atMs(0, t))) continue;
+    if (i < 3) {
+      const early = base - (100 + pulled * 50) * 60_000;
+      if (early >= atMs(0, "00:30") && putTalk(talks[i]!, early)) {
+        pulled++;
+        continue;
+      }
+    }
+    putTalk(talks[i]!, atMs(-1, t));
   }
   putTalk(talks[5]!, atMs(-2, "19:10"));
   // 지금 조금 전(오늘이고 아침 6시 뒤일 때만) — 아침에 열어도 오늘 들은 것이 비지 않게
@@ -1135,7 +1146,8 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   const insCand = db.prepare("INSERT INTO candidates (kind, text, due_date, due_time, talk_ref, project_id, status, created_at, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   for (const g of talkGroups.slice(0, 6)) {
     g.talk.todos.forEach((t, i) => {
-      const pending = i === 0 || R.chance(0.5);
+      // 회의(리뷰)의 후보는 둘 다 기다림 — 오늘 줄 label 「후보 2」
+      const pending = i === 0 || g.talk.kind === "meeting" || R.chance(0.5);
       insCand.run(
         g.talk.events?.length && i === 1 ? "promise" : "todo",
         t.text,

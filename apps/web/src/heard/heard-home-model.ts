@@ -1,4 +1,4 @@
-// 들은 것 첫 화면(#/heard — U44, docs/frame.md 「들은 것 탭 첫 화면」)의 상태와 단추 일. 화면은 heard-home.tsx(몸은 상태 없는 HeardHomeBody).
+// 들은 것 첫 화면(#/heard — U44, docs/frame.md 「들은 것 탭 첫 화면」)의 상태와 단추 일. 화면은 heard.tsx(몸은 상태 없는 HeardRestBody).
 //   듣는 중이면 실시간: 자막·요점(/api/g2/live SSE — g2-live.ts 접기 그대로) · 명령 결과와 되돌리기 · 회의록 권함 단추.
 //   아니면: 켜기 단추(기기 고르기: 안경·폰·바깥 마이크)와 오늘 대화 목록(/api/insights/talks?from=오늘&to=오늘).
 //   어느 쪽이든: 오늘 명령 결과 줄(알림을 눌러 들어와도 되돌리기가 보이게), 회의가 끝나면 프로젝트 권함 확인.

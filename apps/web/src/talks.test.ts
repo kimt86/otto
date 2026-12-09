@@ -57,7 +57,7 @@ describe("대화 묶음 → 줄(talkLines)", () => {
   });
   it("요약 전·이어지는 중은 상태 글(흐리게), 이어지는 중 길이는 「지금」", () => {
     const [live] = talkLines([talk({ state: "live", summary: null, summaryState: "pending" })]);
-    expect(live).toMatchObject({ took: "지금", text: "이어지는 중 — 끝나면 요약합니다", dim: true });
+    expect(live).toMatchObject({ took: "지금", text: "이어지는 중 — 끝나면 요점을 붙일게요", dim: true });
     const [short] = talkLines([talk({ summary: null, summaryState: "short", segments: 3 })]);
     expect(short).toMatchObject({ text: "짧은 대화, 3문장", dim: true });
   });

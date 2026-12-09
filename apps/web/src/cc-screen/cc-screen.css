@@ -3062,7 +3062,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
   background: none;
 }
 
-/* ── 세션 목록 점(cc-list.tsx — 모모는 home.css 의 규칙을 같이 썼다. OTTO 는 오늘 화면(U35a)과 따로라 여기 한 번 더, heard-home.css 와 같은 값) ── */
+/* ── 세션 목록 점(cc-list.tsx — 모모는 home.css 의 규칙을 같이 썼다. OTTO 는 오늘 화면(U35a)과 따로라 여기 한 번 더) ── */
 .hr__dot {
   flex: none;
   width: 8px;

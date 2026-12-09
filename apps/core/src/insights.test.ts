@@ -98,7 +98,10 @@ describe("대화 정리: 한 묶음 한 번", () => {
   it("목록에 보이면 한 번 불러 요약과 항목을 함께 받는다 — 한눈에·목록·상세 어디서도 다시 안 부른다", async () => {
     const { conv, insights, summarizer, asked, repo } = setup();
     const c = conv(200, 20);
-    expect(insights.list().talks[0]!.summaryState).toBe("pending");
+    const pending = insights.list().talks[0]!;
+    expect(pending.summaryState).toBe("pending");
+    // 정리 전에는 받아쓴 첫 문장을 함께(들은 것 줄의 제목 자리)
+    expect(pending.first).toBe(repo.listSegments(c.id)[0]!.text);
     await summarizer.idle();
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain("[1 ");
@@ -115,6 +118,7 @@ describe("대화 정리: 한 묶음 한 번", () => {
     expect(d.insights!.todos.map((t) => [t.text, t.who, t.due])).toEqual([["시안 보내기", "me", "2026-10-22"]]);
     expect(d.insights!.questions[0]).toMatchObject({ text: "다음 시험 날짜는?", answer: "다음 주 화요일" });
     expect(insights.list().talks[0]!.counts).toEqual({ points: 1, decisions: 1, todos: 1, questions: 1, hints: 0 });
+    expect(insights.list().talks[0]!.first).toBeUndefined();
     // 저장된 것: 요약과 항목(글 + 문장 번호)뿐 — 원문 글은 없다
     const row = repo.getTalkSummary(c.id)!;
     expect(row.insights).not.toContain("그럼 실기기");

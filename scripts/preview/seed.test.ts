@@ -64,6 +64,28 @@ describe("가짜 데이터", () => {
     expect(all).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
   });
 
+  it("오전에 만들어도 오늘 대화가 셋 이상(지금보다 앞), 회의 리뷰에는 회의록·프로젝트·기다리는 후보 둘", async () => {
+    const d2 = fs.mkdtempSync(path.join(os.tmpdir(), "otto-preview-"));
+    const morning = Date.parse("2026-12-09T01:15:00Z"); // 한국 10:15
+    try {
+      const r2 = await buildPreview({ dataDir: d2, now: morning });
+      const db2 = new DatabaseSync(r2.dbPath);
+      try {
+        const today = (db2.prepare("SELECT id, ended_at FROM listen_conversations WHERE started_at >= '2026-12-08T15:00:00Z'").all() as { id: number; ended_at: string }[]);
+        expect(today.length).toBeGreaterThanOrEqual(3);
+        expect(today.every((c) => Date.parse(c.ended_at) < morning)).toBe(true);
+        const meet = db2.prepare("SELECT group_id AS g, project_id AS p FROM listen_meetings").get() as { g: number; p: string };
+        expect(today.some((c) => c.id === meet.g)).toBe(true);
+        expect(meet.p).toBeTruthy();
+        expect((db2.prepare("SELECT COUNT(*) AS n FROM candidates WHERE talk_ref = ? AND status = 'pending'").get(`talk:${meet.g}`) as { n: number }).n).toBe(2);
+      } finally {
+        db2.close();
+      }
+    } finally {
+      fs.rmSync(d2, { recursive: true, force: true });
+    }
+  });
+
   it("같은 기준 시각·씨앗이면 같은 데이터", async () => {
     const d2 = fs.mkdtempSync(path.join(os.tmpdir(), "otto-preview-"));
     try {

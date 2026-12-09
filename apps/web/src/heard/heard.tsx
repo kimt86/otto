@@ -10,7 +10,6 @@ import { Chapter, Lead, Page, WordLink, WordLinks } from "../design/index.ts";
 import { G2_LIVE_HASH, HEARD_HASH, heardScreen, talkDayHash, talkHash, TALKS_HASH } from "../nav.ts";
 import { busyTitle, micSupported, phoneMic, type PhoneMicState } from "../phone-mic.ts";
 import { useLayout } from "../shell/frame.tsx";
-import { talkLine } from "../talk-lines.ts";
 import { commandActions, commandsApi } from "./commands.tsx";
 import { onCore } from "./core-events.ts";
 import {
@@ -29,7 +28,8 @@ import {
 } from "./heard-home-model.ts";
 import { ListenSettings, type SettingsPart } from "./listen-settings.tsx";
 import { LiveStage } from "./live-stage.tsx";
-import { demoMode, demoStart, demoStep } from "./live-demo.ts";
+import { demoMode, demoStart, demoStep, demoStop } from "./live-demo.ts";
+import { setDemoListening } from "../shell/summaries.ts";
 import { dayLabel, JustNow, rangeText, TalkPage } from "./talk-page.tsx";
 import "./heard.css";
 
@@ -64,18 +64,27 @@ export function deviceGuide(c: MicChoice, connected: boolean): string {
 
 // ───────── 조각 ─────────
 
-/** 듣기 단추: 지름 96 인주 점. 쉬는 중 「듣기」(숨쉼), 듣는 중 「듣는 중」(파문), 켜는 중 「켜는 중」 */
+/** 듣기 단추: 지름 96 인주 점. 쉬는 중 「듣기」(숨쉼), 듣는 중(판을 접었을 때) 「듣는 중 — 펴기」(파문), 켜는 중 「켜는 중」 */
 export function ListenButton({ state, onPress }: { state: "idle" | "starting" | "listening"; onPress: () => void }) {
   const text = state === "listening" ? "듣는 중" : state === "starting" ? "켜는 중" : "듣기";
   return (
     <button type="button" className="heard-listen__button" data-state={state} onClick={onPress} disabled={state === "starting"} aria-label={state === "listening" ? "듣는 중 — 자막 보기" : text} data-heard-start="">
       <span className="heard-listen__ring" aria-hidden="true" />
-      <span className="heard-listen__face">{text}</span>
+      <span className="heard-listen__face">
+        <span className="heard-listen__word">{text}</span>
+        {state === "listening" && <span className="heard-listen__sub">펴기</span>}
+      </span>
     </button>
   );
 }
 
-/** 기기 낱말 셋: 고른 것만 ink + 인주 점, 이어지지 않은 것은 ink-3 + 「연결 안 됨」 */
+/** 기기 낱말 아래 상태 낱말(세 칸 모두 한 줄 — 높이가 같다) */
+export function deviceState(c: MicChoice, connected: boolean): string {
+  if (!connected) return c === "phone" ? "마이크 없음" : "연결 안 됨";
+  return c === "phone" ? "이 폰" : "이어짐";
+}
+
+/** 기기 낱말 셋: 고른 것만 ink + 낱말 왼쪽 인주 점, 아래에 상태 낱말(이어지지 않은 것은 「연결 안 됨」) */
 export function DeviceWords({ choice, connected, onChoose }: { choice: MicChoice; connected: Record<MicChoice, boolean>; onChoose: (c: MicChoice) => void }) {
   return (
     <div className="heard-devices" role="radiogroup" aria-label="듣는 기기">
@@ -90,7 +99,7 @@ export function DeviceWords({ choice, connected, onChoose }: { choice: MicChoice
           onClick={() => onChoose(c.id)}
         >
           <span className="t-ui heard-devices__name">{c.label}</span>
-          <span className="t-caption heard-devices__state">{connected[c.id] ? "\u00a0" : "연결 안 됨"}</span>
+          <span className="t-caption heard-devices__state">{deviceState(c.id, connected[c.id])}</span>
         </button>
       ))}
     </div>
@@ -136,29 +145,43 @@ export interface TalkTags {
   minutes?: boolean;
 }
 
-/** 대화 줄: 시각 범위(caption) · OTTO 가 붙인 제목(명조 19) · 요점 한 문장(ink-2) · label */
+/** 요점이 아직 없는 대화의 label 낱말(해요체). 요점이 있으면 null */
+export function talkStatus(t: Pick<GlanceTalk, "state" | "summary" | "summaryState" | "segments">): string | null {
+  if (t.summary) return null;
+  if (t.state === "live") return "이어지는 중 · 끝나면 요점을 붙일게요";
+  if (t.state === "settling" || t.summaryState === "pending" || t.summaryState === "none") return "정리 중 · 곧 요점을 붙일게요";
+  if (t.summaryState === "short") return `짧은 대화 · ${t.segments}문장`;
+  if (t.summaryState === "retry") return "요점을 못 붙였어요 · 잠시 뒤 다시 해 볼게요";
+  return "요점을 못 붙였어요";
+}
+
+/** 대화 줄: 시각 범위(caption) · OTTO 가 붙인 제목(명조 19) · 요점 한 문장(ink-2) · label.
+ *  요점·제목이 아직 없으면 제목 자리에 받아쓴 첫 문장(ink-2)을 두고 「정리 중」은 label 줄로 내린다 */
 export function TalkRow({ t, tags = {}, index = 0 }: { t: GlanceTalk; tags?: TalkTags | undefined; index?: number }) {
   const title = t.title?.trim() || null;
-  const sum = t.summary ?? talkLine(t);
+  const status = talkStatus(t);
+  const head = title ?? t.summary ?? (t.first?.trim() ? `「${t.first.trim()}」` : null);
+  const pending = !title && !t.summary;
+  const sum = title ? (t.summary ?? null) : null;
+  const words: ReactNode[] = [
+    status ? <span key="st">{status}</span> : null,
+    tags.project ? <span key="p">{tags.project}</span> : null,
+    tags.candidates ? (
+      <span key="c" className="heard-seal">
+        후보 {tags.candidates}
+      </span>
+    ) : null,
+    tags.minutes ? <span key="m">회의록</span> : null,
+  ].filter(Boolean);
   return (
-    <li className="heard-talk" style={{ "--i": index } as CSSProperties}>
+    <li className={`heard-talk${pending ? " heard-talk--pending" : ""}`} style={{ "--i": index } as CSSProperties}>
       <a className="heard-talk__link" href={talkHash(t.id)} data-talk={t.id}>
         <span className="t-caption heard-talk__when">{rangeText(t)}</span>
-        <span className="heard-talk__title">{title ?? sum}</span>
-        {title && <span className="t-body heard-talk__sum">{sum}</span>}
-        {(tags.project || tags.candidates || tags.minutes) && (
+        {head && <span className="heard-talk__title">{head}</span>}
+        {sum && <span className="t-body heard-talk__sum">{sum}</span>}
+        {words.length > 0 && (
           <span className="t-label heard-talk__tags">
-            {[
-              tags.project ? <span key="p">{tags.project}</span> : null,
-              tags.candidates ? (
-                <span key="c" className="heard-seal">
-                  후보 {tags.candidates}
-                </span>
-              ) : null,
-              tags.minutes ? <span key="m">회의록</span> : null,
-            ]
-              .filter(Boolean)
-              .flatMap((x, i) => (i ? [<span key={`s${i}`} aria-hidden="true" className="heard-talk__sep">·</span>, x] : [x]))}
+            {words.flatMap((x, i) => (i ? [<span key={`s${i}`} aria-hidden="true" className="heard-talk__sep">·</span>, x] : [x]))}
           </span>
         )}
       </a>
@@ -214,6 +237,7 @@ export function HeardRestBody(p: HeardRestProps) {
 
       {p.justSlot}
 
+      {!(p.justId !== null && talks.length === 0 && !p.talksError) && (
       <section className="heard-today" aria-label="오늘 들은 것" data-block="today-talks">
         <div className="heard-today__head">
           <h2 className="t-label">오늘</h2>
@@ -238,6 +262,7 @@ export function HeardRestBody(p: HeardRestProps) {
           <p className="t-lead heard-quiet heard-today__empty">오늘은 아직 들은 것이 없어요.</p>
         )}
       </section>
+      )}
 
       <WordLinks
         className="heard-foot"
@@ -384,6 +409,8 @@ export function HeardHome({
   const [talksError, setTalksError] = useState(false);
   const [reload, setReload] = useState(0);
   const [justClosed, setJustClosed] = useState<number | null>(null);
+  /** 그만 듣기 → 판이 접히는 중(자막이 아래로 접히는 turn 전환) */
+  const [closing, setClosing] = useState(false);
   const [demo, setDemo] = useState<"live" | "ended" | null>(() => (typeof location === "undefined" ? null : demoMode(location.hash)));
   const phone = usePhoneMic();
   const phoneOn = phone.kind === "on" || phone.kind === "busy" || phone.kind === "starting";
@@ -485,16 +512,29 @@ export function HeardHome({
   const recent = recentTalk(s.talks, at);
   const justId = ended?.groupId ?? (recent && recent.id !== justClosed ? recent.id : null);
 
-  const stageOpen = (listening || forceLive || demo === "live") && !folded;
+  const stageOpen = (listening || forceLive || demo === "live" || closing) && !folded;
   const fold = useCallback(() => {
     setFolded(true);
     setStopNote(null);
-    if (location.hash.startsWith(G2_LIVE_HASH)) location.hash = HEARD_HASH;
+    // 미리 보기는 접어도 ?demo 를 지킨다(쉬는 지면이 「듣는 중」으로 보이게)
+    if (location.hash.startsWith(G2_LIVE_HASH)) location.hash = demoMode(location.hash) === "live" ? `${HEARD_HASH}?demo` : HEARD_HASH;
   }, []);
+  // 미리 보기가 듣는 중이면 자리 줄 「들은 것」도 숨쉰다
+  useEffect(() => {
+    setDemoListening(demo === "live" && listening);
+  }, [demo, listening]);
+  useEffect(() => () => setDemoListening(false), []);
   const stop = () => {
     if (demo === "live") {
-      setDemo(null);
-      location.hash = HEARD_HASH;
+      // 자막이 접히는 전환 뒤 「방금 대화」 한 장으로
+      setClosing(true);
+      setTimeout(() => {
+        for (const a of demoStop(Date.now())) dispatch(a);
+        setClosing(false);
+        setFolded(false);
+        setDemo("ended");
+        location.hash = `${HEARD_HASH}?demo=ended`;
+      }, 520);
       return;
     }
     if (phoneOn) {
@@ -554,6 +594,7 @@ export function HeardHome({
           asks={s.asks}
           busy={busy}
           wide={layout === "wide"}
+          closing={closing}
           waiting={!listening}
           stopNote={stopNote}
           onFold={fold}

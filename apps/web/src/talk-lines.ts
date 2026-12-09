@@ -40,8 +40,8 @@ export function talkWhen(t: Pick<GlanceTalk, "startedAt" | "endedAt" | "state">,
 /** 요약 자리 글 */
 export function talkLine(t: Pick<GlanceTalk, "state" | "summary" | "summaryState" | "segments">): string {
   if (t.summary) return t.summary;
-  if (t.state === "live") return "이어지는 중 — 끝나면 요약합니다";
-  if (t.state === "settling") return "정리 중 — 잠시 뒤 요약합니다";
+  if (t.state === "live") return "이어지는 중 — 끝나면 요점을 붙일게요";
+  if (t.state === "settling") return "정리 중 — 곧 요점을 붙일게요";
   if (t.summaryState === "short") return `짧은 대화, ${t.segments}문장`;
   if (t.summaryState === "failed") return `요약 못 함, ${t.segments}문장`;
   if (t.summaryState === "retry") return `요약 못 함, 잠시 뒤 다시, ${t.segments}문장`;

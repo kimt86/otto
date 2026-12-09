@@ -152,7 +152,67 @@ export function Transcript({ t, limit }: { t: Pick<InsightDetail, "items">; limi
 
 // ───────── 프로젝트에 붙이기 ─────────
 
-function ProjectPick({ talkId, suggested, onDone, onError }: { talkId: number; suggested?: { id: string; name: string }[]; onDone: (name: string | null) => void; onError: (e: unknown) => void }) {
+/** 붙일 프로젝트 고르기: 한 줄에 하나(body + hairline), 지금 붙은 것에 인주 점, 맨 아래 「붙이지 않기 · 그만」 */
+export function ProjectPickBody({
+  projects,
+  current,
+  busy,
+  onPick,
+  onCancel,
+}: {
+  projects: { id: string; name: string; suggested?: boolean }[];
+  current: string | null;
+  busy: boolean;
+  onPick: (p: { id: string; name: string } | null) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="heard-pick" role="group" aria-label="붙일 프로젝트">
+      <ul className="heard-pick__list">
+        {projects.map((p) => (
+          <li key={p.id}>
+            <button
+              type="button"
+              className={`heard-pick__row${p.id === current ? " heard-pick__row--on" : ""}`}
+              aria-pressed={p.id === current}
+              disabled={busy}
+              data-project={p.id}
+              onClick={() => onPick({ id: p.id, name: p.name })}
+            >
+              <span className="heard-pick__dot" aria-hidden="true" />
+              <span className="t-body heard-pick__name">{p.name}</span>
+              {p.suggested && <span className="t-caption heard-pick__hint">OTTO 가 권함</span>}
+            </button>
+          </li>
+        ))}
+        {projects.length === 0 && <li className="t-caption heard-pick__none">아직 프로젝트가 없어요.</li>}
+      </ul>
+      <WordLinks
+        className="heard-pick__foot"
+        items={[
+          { label: "붙이지 않기", disabled: busy, onClick: () => onPick(null) },
+          { label: "그만", disabled: busy, onClick: onCancel },
+        ]}
+      />
+    </div>
+  );
+}
+
+function ProjectPick({
+  talkId,
+  current,
+  suggested,
+  onDone,
+  onCancel,
+  onError,
+}: {
+  talkId: number;
+  current: string | null;
+  suggested?: { id: string; name: string }[];
+  onDone: (p: { id: string; name: string } | null) => void;
+  onCancel: () => void;
+  onError: (e: unknown) => void;
+}) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -165,30 +225,21 @@ function ProjectPick({ talkId, suggested, onDone, onError }: { talkId: number; s
       live = false;
     };
   }, []);
-  const pick = async (id: string | null, name: string | null) => {
+  const pick = async (p: { id: string; name: string } | null) => {
     setBusy(true);
     try {
-      await heardApi.pickProject(talkId, id);
-      onDone(name);
+      await heardApi.pickProject(talkId, p?.id ?? null);
+      onDone(p);
     } catch (e) {
       onError(e);
     } finally {
       setBusy(false);
     }
   };
-  const top = suggested ?? [];
-  const rest = (projects ?? []).filter((p) => !top.some((s) => s.id === p.key)).slice(0, 8);
-  return (
-    <div className="heard-pick" role="group" aria-label="붙일 프로젝트">
-      <WordLinks
-        items={[
-          ...top.map((p) => ({ label: p.name, seal: true, disabled: busy, onClick: () => void pick(p.id, p.name) })),
-          ...rest.map((p) => ({ label: p.name, disabled: busy, onClick: () => void pick(p.key, p.name) })),
-          { label: "붙이지 않기", disabled: busy, onClick: () => void pick(null, null) },
-        ]}
-      />
-    </div>
-  );
+  if (!projects) return null;
+  const top = (suggested ?? []).map((p) => ({ ...p, suggested: true }));
+  const rest = projects.filter((p) => !top.some((s) => s.id === p.key)).slice(0, 8).map((p) => ({ id: p.key, name: p.name }));
+  return <ProjectPickBody projects={[...top, ...rest]} current={current} busy={busy} onPick={(p) => void pick(p)} onCancel={onCancel} />;
 }
 
 // ───────── 대화 지면 ─────────
@@ -260,7 +311,17 @@ export function TalkPageBody({
       label="대화"
     >
       <div className="heard-talkpage__attach">
-        {attached ? <span className="t-caption">{attached}에 붙였어요</span> : <WordLink label={picking ? "그만" : "프로젝트에 붙이기"} onClick={() => onPick?.()} />}
+        {picking ? (
+          <p className="t-label heard-talkpage__picking">붙일 프로젝트</p>
+        ) : attached ? (
+          <p className="heard-talkpage__attached">
+            <span className="heard-pick__dot heard-pick__dot--on" aria-hidden="true" />
+            <span className="t-caption">{attached}에 붙어 있어요</span>
+            <WordLink label="바꾸기" onClick={() => onPick?.()} />
+          </p>
+        ) : (
+          <WordLink label="프로젝트에 붙이기" onClick={() => onPick?.()} />
+        )}
       </div>
       {picking && pickSlot}
 
@@ -315,8 +376,22 @@ export function TalkPage({ id, onError }: { id: number; now?: number; onBack?: (
   const { t, problem } = useTalkDetail(id, onError);
   const c = useTalkCandidates(id, onError);
   const [picking, setPicking] = useState(false);
-  const [attached, setAttached] = useState<string | null>(null);
+  const [attached, setAttached] = useState<{ id: string; name: string } | null>(null);
   const [full, setFull] = useState(false);
+  // 지금 붙은 프로젝트(회의 기록의 projectId → 이름)
+  useEffect(() => {
+    let live = true;
+    Promise.all([heardApi.meetings(), api.projects()])
+      .then(([m, p]) => {
+        const pid = m.meetings.find((x) => x.groupId === id)?.projectId ?? null;
+        const name = pid ? p.projects.find((x) => x.key === pid)?.name : null;
+        if (live && pid && name) setAttached((a) => a ?? { id: pid, name });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id]);
   if (!t)
     return (
       <Page className="heard-talkpage" eyebrow="대화" title={problem ? "대화를 못 읽었어요" : " "} label="대화">
@@ -330,15 +405,17 @@ export function TalkPage({ id, onError }: { id: number; now?: number; onBack?: (
       candBusy={c.busy}
       act={c.act}
       picking={picking}
-      attached={attached}
+      attached={attached?.name ?? null}
       onPick={() => setPicking((v) => !v)}
       pickSlot={
         <ProjectPick
           talkId={id}
+          current={attached?.id ?? null}
           onError={onError}
-          onDone={(name) => {
+          onCancel={() => setPicking(false)}
+          onDone={(p) => {
             setPicking(false);
-            setAttached(name);
+            setAttached(p);
           }}
         />
       }
@@ -392,14 +469,16 @@ export function JustNowBody({
         <p className="t-caption heard-justnow__attached">{attached ? `${attached}에 붙였어요.` : "프로젝트에 붙이지 않았어요."}</p>
       ) : (
         first && (
-          <WordLinks
-            className="heard-justnow__project"
-            items={[
-              { label: `${first.name}에 붙이기`, seal: true, onClick: () => onAttach(first) },
-              { label: "다른 곳", onClick: onOther },
-              { label: "붙이지 않기", onClick: () => onAttach(null) },
-            ]}
-          />
+          <div className="heard-justnow__project" role="group" aria-label="프로젝트에 붙이기">
+            <WordLink label={`${first.name}에 붙이기`} seal onClick={() => onAttach(first)} />
+            <WordLinks
+              className="heard-justnow__other"
+              items={[
+                { label: "다른 곳", onClick: onOther },
+                { label: "붙이지 않기", onClick: () => onAttach(null) },
+              ]}
+            />
+          </div>
         )
       )}
       {pending.length > 0 && (

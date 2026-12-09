@@ -668,6 +668,8 @@ export interface GlanceTalk {
   title?: string | null;
   /** 대화 종류(meeting·call·errand·work·family·other·noise) */
   kind?: string | null;
+  /** 요약·제목이 아직 없을 때 받아쓴 첫 문장(옛 core 는 없음) */
+  first?: string | null;
 }
 export interface Glance {
   now: string;

@@ -36,6 +36,8 @@ export interface InsightTalk extends GlanceTalk {
   title?: string | null;
   /** 대화 종류(정리 v2 kind — meeting·call·errand…). 정리 전이면 null */
   kind?: string | null;
+  /** 요약·제목이 아직 없을 때 받아쓴 첫 문장(들은 것 줄이 정리 중에도 무슨 대화인지 보이게) */
+  first?: string | null;
 }
 
 export interface InsightList {
@@ -331,7 +333,12 @@ export class InsightsService {
     const hints = this.s.repo.suggestionsForConversations(gs.flatMap((g) => g.conversationIds));
     const byConv = new Map<number, number>();
     for (const h of hints) if (h.conversationId !== null) byConv.set(h.conversationId, (byConv.get(h.conversationId) ?? 0) + 1);
-    return gs.map((g) => this.card(g, this.s.summarizer.view(g), g.conversationIds.reduce((n, id) => n + (byConv.get(id) ?? 0), 0)));
+    return gs.map((g) => {
+      const c = this.card(g, this.s.summarizer.view(g), g.conversationIds.reduce((n, id) => n + (byConv.get(id) ?? 0), 0));
+      if (c.summary || c.title) return c;
+      const seg = g.conversationIds.length ? this.s.repo.listSegments(g.conversationIds[0]!).find((x) => x.text.trim()) : undefined;
+      return { ...c, first: seg ? clip(seg.text.trim()) : null };
+    });
   }
 
   private card(g: TalkGroup, v: ReturnType<TalkSummarizer["view"]>, hints: number): InsightTalk {

@@ -1,6 +1,7 @@
 // 듣는 중 미리 보기(가짜 자막) — 안경·마이크 없이 「듣는 중」 판이 어떻게 보이는지 본다.
 //   #/heard/live?demo   지어낸 대화가 4초마다 한 문장씩 흐른다(요점·명령 결과·회의록 권함 포함).
 //   #/heard?demo=ended  오늘 가장 최근 대화를 「방금 끝난 대화」로 보인다(프로젝트 권함·후보).
+//   흐름: 듣는 중 → 접기(#/heard?demo, 단추 「듣는 중」·자리 줄 숨쉼) → 다시 펴기 → 그만 듣기(자막이 접히며 #/heard?demo=ended).
 // 화면 상태는 heardReduce 가 접는 것과 같은 액션만 쓴다 — 서버에는 아무것도 쓰지 않는다.
 // 자료는 모두 지어낸 것(사람·곳 이름 포함).
 import type { LiveCaption, LiveDevice, LiveSnapshot, LiveState } from "../g2-live.ts";
@@ -21,7 +22,7 @@ export const DEMO_LINES: [string, string][] = [
   ["3", "그 전에 목요일 오후에 한 번 짧게 맞춰 봐요."],
   ["1", "목요일 세 시 괜찮아요. 회의실은 제가 잡을게요."],
   ["2", "그럼 오늘 정한 건 메모로 남겨 둘게요."],
-  ["1", "고마워요. 다음엔 숫자 요약 칸도 같이 봐요."],
+  ["3", "고마워요. 다음엔 숫자 요약 칸도 같이 봐요."],
 ];
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -123,6 +124,11 @@ export function demoStep(step: number, now: number, shown = 6): HeardAction[] {
     { t: "live", e: { t: "caption", deviceId: DEMO_DEVICE, c: interim } },
     { t: "state", devices: [{ ...st, lastFrameAt: iso(now) }] },
   ];
+}
+
+/** 미리 보기를 멈출 때: 판의 기기를 비운다(가짜 듣는 중이 남지 않게) */
+export function demoStop(now: number): HeardAction[] {
+  return [{ t: "snapshot", s: { at: iso(now), devices: [] } }];
 }
 
 /** 주소에 ?demo 가 있나(미리 보기 전용) */

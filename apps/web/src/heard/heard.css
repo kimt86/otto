@@ -53,6 +53,22 @@
   font-weight: 500;
   letter-spacing: 0.02em;
 }
+.heard-listen__button[data-state="listening"] .heard-listen__face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 1.0625rem;
+}
+.heard-listen__sub {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  opacity: 0.82;
+}
 /* 둘레 고리: 쉬는 중 숨쉼, 듣는 중 파문 */
 .heard-listen__ring,
 .heard-listen__ring::before {
@@ -126,20 +142,17 @@
   color: var(--ink);
 }
 .heard-devices__word--on .heard-devices__name {
-  font-weight: 600;
-}
-.heard-devices__name {
   position: relative;
-  padding-bottom: 9px;
 }
-.heard-devices__word--on .heard-devices__name::after {
+/* 고른 낱말: 인주 점을 낱말 왼쪽에(가운데 맞춤은 그대로 — 점은 바깥에 매단다) */
+.heard-devices__word--on .heard-devices__name::before {
   content: "";
   position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
+  left: -11px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
   border-radius: var(--r-round);
   background: var(--seal);
 }
@@ -147,13 +160,15 @@
   color: var(--ink-2);
 }
 .heard-devices__state {
-  margin-top: 6px;
+  margin-top: 4px;
   font-size: 0.6875rem;
   line-height: 0.875rem;
+  color: var(--ink-3);
 }
 .heard-listen__guide {
   max-width: 30ch;
-  margin-top: var(--s-4);
+  /* t-caption 의 margin: 0 이 뒤에 와도 띄움이 남게 padding 으로(기기 낱말 줄과 한 덩어리로 안 보이게 14px) */
+  padding-top: 14px;
   text-wrap: balance;
 }
 .heard-listen__last {
@@ -245,6 +260,14 @@
   text-wrap: pretty;
   transition: color var(--m-quick);
 }
+.heard-talk--pending .heard-talk__title {
+  color: var(--ink-2);
+  font-weight: 400;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .heard-talk__link:hover .heard-talk__title {
   color: var(--ink-2);
 }
@@ -304,13 +327,27 @@
   color: var(--ink);
   text-decoration: none;
 }
+/* 프로젝트 권함: 첫 줄 인주 낱말 하나, 둘째 줄 「다른 곳 · 붙이지 않기」(한 덩어리 — 점이 줄 끝에 매달리지 않는다).
+   보이는 줄 간격은 좁게(32), 누름 칸은 44 를 지킨다(위아래 -6 으로 겹친다) */
 .heard-justnow__project {
-  margin-top: var(--s-3);
-  padding-left: calc(10px + var(--s-3));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: var(--s-4);
+}
+.heard-justnow__project .d-word {
+  margin-block: -6px;
+}
+.heard-justnow .heard-justnow__other {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  margin-top: var(--s-1);
+}
+.heard-justnow__other .d-word {
+  color: var(--ink-2);
 }
 .heard-justnow__attached {
-  margin-top: var(--s-3);
-  padding-left: calc(10px + var(--s-3));
+  padding-top: var(--s-4);
 }
 .heard-justnow__cands {
   margin-top: var(--s-5);
@@ -369,6 +406,9 @@
 }
 .heard-talkpage__attach {
   margin-bottom: var(--s-6);
+}
+.heard-talkpage__attach:has(+ .heard-pick) {
+  margin-bottom: var(--s-3);
 }
 .heard-talkpage__lead {
   margin-bottom: var(--s-8);
@@ -448,14 +488,79 @@
 .heard-more {
   margin-top: var(--s-3);
 }
+/* 프로젝트 고르기: 한 줄에 하나(body + hairline), 지금 붙은 것에 인주 점, 맨 아래 「붙이지 않기 · 그만」 */
 .heard-pick {
-  margin: calc(-1 * var(--s-4)) 0 var(--s-6);
-  padding-bottom: var(--s-3);
+  margin: 0 0 var(--s-7);
+  animation: d-rise var(--m-rise) both;
+}
+.heard-pick__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+.heard-pick__list > li {
   border-bottom: 1px solid var(--rule);
 }
-.heard-pick .d-words {
-  flex-wrap: wrap;
-  row-gap: 0;
+.heard-pick__row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--m-quick);
+}
+.heard-pick__row:active {
+  opacity: 0.7;
+}
+.heard-pick__row:disabled {
+  color: var(--ink-3);
+}
+.heard-pick__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.heard-pick__row--on .heard-pick__dot,
+.heard-pick__dot--on {
+  background: var(--seal);
+  box-shadow: none;
+}
+.heard-pick__row--on .heard-pick__name {
+  font-weight: 600;
+}
+.heard-pick__name {
+  flex: 1;
+  min-width: 0;
+}
+.heard-pick__hint {
+  color: var(--seal);
+}
+.heard-pick__none {
+  padding: var(--s-4) 0;
+}
+.heard-pick .heard-pick__foot {
+  margin-top: var(--s-2);
+  flex-wrap: nowrap;
+}
+.heard-talkpage__picking {
+  color: var(--ink);
+}
+.heard-talkpage__attached {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
 }
 
 /* ── 듣는 중 판 ──────────────────────────────────── */
@@ -469,6 +574,31 @@
   height: 100dvh;
   overflow: hidden;
   animation: heard-turn-in var(--m-turn) both;
+}
+/* 그만 듣기: 자막이 아래로 접히고 판이 걷힌다(turn 전환의 거꾸로) */
+.heard-stage--closing {
+  animation: heard-turn-out 520ms var(--ease-out, ease-in) both;
+}
+.heard-stage--closing .heard-stage__lines {
+  transform-origin: 50% 100%;
+  animation: heard-fold-lines 360ms ease-in both;
+}
+@keyframes heard-turn-out {
+  0%,
+  45% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+@keyframes heard-fold-lines {
+  to {
+    opacity: 0;
+    transform: scaleY(0.2) translateY(40px);
+  }
 }
 @keyframes heard-turn-in {
   from {
@@ -492,27 +622,32 @@
 }
 .heard-stage__top {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + var(--s-2));
+  top: calc(env(safe-area-inset-top) + var(--s-3));
   left: var(--gutter);
   right: var(--gutter);
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
   z-index: 2;
 }
-.heard-stage__stop {
-  justify-self: end;
+.heard-stage__acts {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  margin-top: -10px;
 }
-.heard-stage__fold .d-word,
-.heard-stage__stop .d-word {
+.heard-stage__acts .d-word {
   color: var(--ink-2);
 }
+/* 왼쪽 한 덩어리: 점 · 경과 시간(같은 줄) / 출처 caption(시간 아래, 시간과 같은 왼쪽 선) */
 .heard-stage__clock {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: 8px auto;
   align-items: center;
-  justify-items: center;
-  column-gap: var(--s-2);
+  justify-items: start;
+  column-gap: 10px;
+  row-gap: 2px;
 }
 .heard-stage__dot {
   width: 8px;
@@ -523,15 +658,16 @@
 }
 .heard-stage__time {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1.25rem;
   line-height: 1.5rem;
   font-variant-numeric: tabular-nums lining-nums;
   color: var(--ink);
 }
 .heard-stage__source {
-  grid-column: 1 / -1;
+  grid-column: 2;
   font-size: 0.6875rem;
   line-height: 0.875rem;
+  color: var(--ink-3);
 }
 .heard-stage__ask,
 .heard-stage__note {
@@ -823,12 +959,25 @@
 }
 
 /* ── 듣기 설정 시트 ───────────────────────────────── */
-.heard-set__index {
-  flex-wrap: wrap;
-  margin-bottom: var(--s-5);
+/* 갈래 낱말 줄: 머리 바로 아래에 통째로 붙는다(반쯤 잘려 보이지 않게 — 배경 + 아래 hairline, 한 줄 가로 밀기) */
+.heard-set .heard-set__index {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--gutter)) var(--s-5);
+  padding: 0 var(--gutter);
+  background: var(--paper-raised);
+  border-bottom: 1px solid var(--rule);
+}
+.heard-set .heard-set__index::-webkit-scrollbar {
+  display: none;
 }
 .heard-set__part {
-  scroll-margin-top: var(--s-4);
+  scroll-margin-top: calc(var(--hit) + var(--s-4));
 }
 .heard-set__part + .heard-set__part {
   margin-top: var(--s-7);

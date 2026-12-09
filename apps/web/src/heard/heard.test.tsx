@@ -6,12 +6,12 @@ import type { G2Status, GlanceTalk, InsightDetail } from "../api.ts";
 import { TabScreen } from "../App.tsx";
 import type { Candidate } from "../candidates/candidates-api.ts";
 import { heardScreen, parseHash } from "../nav.ts";
-import { HeardRestBody, JUST_MS, PastTalksBody, recentTalk, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
+import { deviceState, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
 import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
-import { DeviceBody, HintsBody, SETTINGS_PARTS } from "./listen-settings.tsx";
-import { DEMO_GROUP, DEMO_LINES, demoMode, demoStart, demoStep } from "./live-demo.ts";
+import { DeviceBody, HintsBody, SETTINGS_PARTS, secText } from "./listen-settings.tsx";
+import { DEMO_GROUP, DEMO_LINES, demoMode, demoStart, demoStep, demoStop } from "./live-demo.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
-import { JustNowBody, TalkPageBody, candidateMeta, recordRows } from "./talk-page.tsx";
+import { JustNowBody, ProjectPickBody, TalkPageBody, candidateMeta, recordRows } from "./talk-page.tsx";
 
 const NOW = Date.parse("2026-12-09T03:00:00Z"); // 12:00 KST
 
@@ -89,6 +89,36 @@ describe("쉬는 중", () => {
     // 맨 아래 낱말 링크
     expect(html).toContain("지난 대화");
     expect(html).toContain("듣기 설정");
+  });
+
+  it("기기 낱말 셋 모두 아래 상태 낱말이 있다(높이가 같다) — 고른 것은 낱말 왼쪽 인주 점", () => {
+    expect(html.match(/heard-devices__state">[^<]+</g)).toHaveLength(3);
+    expect(html).toContain('heard-devices__state">이 폰<');
+    expect(deviceState("glasses", true)).toBe("이어짐");
+    expect(deviceState("phone", false)).toBe("마이크 없음");
+  });
+
+  it("정리 중인 대화: 제목 자리는 받아쓴 첫 문장(ink-2), 「정리 중」은 label 줄로", () => {
+    const t = talk(40, "11:30", 4, { state: "settling", summary: null, summaryState: "pending", title: null, first: "회의실 예약 됐어요?" });
+    const h = renderToStaticMarkup(<TalkRow t={t} tags={{ project: "새 화면" }} />);
+    expect(h).toContain("heard-talk heard-talk--pending");
+    expect(h).toContain('<span class="heard-talk__title">「회의실 예약 됐어요?」</span>');
+    expect(h).toMatch(/heard-talk__tags"><span>정리 중 · 곧 요점을 붙일게요<\/span>.*새 화면/);
+    expect(h).not.toContain("요약합니다");
+    expect(talkStatus(talk(1, "10:00", 3))).toBeNull();
+  });
+
+  it("방금 대화가 오늘 하나뿐인 대화를 차지하면 「오늘」 칸을 감춘다(없다고 말하지 않는다)", () => {
+    const one = heardReduce(initialHeard(), { t: "talks", talks: [TALKS[0]!] });
+    const h = renderToStaticMarkup(<HeardRestBody {...restProps(one, { justId: 31, justSlot: <p>방금</p> })} />);
+    expect(h).not.toContain("오늘은 아직 들은 것이 없어요.");
+    expect(h).not.toContain('data-block="today-talks"');
+  });
+
+  it("접힌 듣는 중 단추: 「듣는 중 — 펴기」", () => {
+    const h = renderToStaticMarkup(<ListenButton state="listening" onPress={noop} />);
+    expect(h).toContain(">듣는 중</span>");
+    expect(h).toContain('heard-listen__sub">펴기<');
   });
 
   it("빈 DB: 단추·기기 낱말 + 「오늘은 아직 들은 것이 없어요.」 한 문장", () => {
@@ -169,6 +199,24 @@ describe("듣는 중 판(시험용 자막)", () => {
     expect(h).toMatch(/요점 3.*명령 2.*후보 2/);
     expect(h).toContain("heard-leaf");
     expect(h).not.toContain("heard-side");
+  });
+
+  it("머리: 왼쪽 한 덩어리(점 · 경과 시간 · 그 아래 출처), 오른쪽 「접기」「그만 듣기」", () => {
+    const h = renderToStaticMarkup(<LiveStageBody {...props()} />);
+    expect(h).toMatch(/heard-stage__clock[^>]*><span class="heard-stage__dot"[^>]*><\/span><span class="heard-stage__time">23:00<\/span><span class="t-caption heard-stage__source">/);
+    expect(h).toMatch(/heard-stage__acts">.*접기.*그만 듣기/);
+    expect(renderToStaticMarkup(<LiveStageBody {...props({ closing: true })} />)).toContain("heard-stage--closing");
+  });
+
+  it("가짜 자막이 한 바퀴 돌아도 화자가 바뀌어 label 이 붙는다 · 멈추면 판의 기기를 비운다", () => {
+    expect(DEMO_LINES.at(-1)![0]).not.toBe(DEMO_LINES[0]![0]);
+    let s2 = st;
+    for (let k = 0; k < DEMO_LINES.length - 6; k++) for (const a of demoStep(k, NOW + (k + 1) * 4_000)) s2 = heardReduce(s2, a);
+    const wrap = stageLines(s2.live!.device).find((l) => l.c.text.startsWith("그럼 이번 분기"));
+    expect(wrap?.turn).toBe(true);
+    let s3 = s2;
+    for (const a of demoStop(NOW)) s3 = heardReduce(s3, a);
+    expect(s3.live?.device ?? null).toBeNull();
   });
 
   it("명령 갈래: 영수증 줄에 「되돌리기」", () => {
@@ -275,6 +323,21 @@ describe("대화 지면", () => {
     expect(h).toContain("후보 1");
     expect(h).toContain(">넣기<");
   });
+  it("프로젝트 고르기: 한 줄에 하나, 지금 붙은 것에 인주 점, 맨 아래 「붙이지 않기 · 그만」", () => {
+    const h = renderToStaticMarkup(
+      <ProjectPickBody projects={[{ id: "p1", name: "새 화면", suggested: true }, { id: "p2", name: "이사" }]} current="p2" busy={false} onPick={noop} onCancel={noop} />,
+    );
+    expect(h.match(/class="heard-pick__row/g)).toHaveLength(2);
+    expect(h).toContain('heard-pick__row heard-pick__row--on" aria-pressed="true"');
+    expect(h).toMatch(/heard-pick__foot.*붙이지 않기.*그만/);
+    expect(h.indexOf("붙이지 않기")).toBeGreaterThan(h.indexOf("이사"));
+  });
+  it("방금 대화 권함: 인주 낱말 한 줄 + 「다른 곳 · 붙이지 않기」 한 덩어리", () => {
+    const h = renderToStaticMarkup(
+      <JustNowBody t={detail()} cands={[]} act={act} projects={[{ id: "p1", name: "OTTO 새 화면" }]} attached={undefined} onAttach={noop} onOther={noop} onClose={noop} />,
+    );
+    expect(h).toMatch(/heard-justnow__project".*OTTO 새 화면에 붙이기.*heard-justnow__other.*다른 곳.*붙이지 않기/);
+  });
   it("지난 대화: 날마다 장, 하루 주소면 앞뒤 날 링크", () => {
     const h = renderToStaticMarkup(<PastTalksBody days={[{ date: "2026-12-08", talks: TALKS, prev: "2026-12-07", next: "2026-12-09" }]} date="2026-12-08" more={false} />);
     expect(h).toContain("12월 8일 화");
@@ -284,6 +347,11 @@ describe("대화 지면", () => {
 });
 
 describe("듣기 설정 시트", () => {
+  it("목소리 길이는 소수 한 자리", () => {
+    expect(secText(2.6999999999999997)).toBe("2.7초");
+    expect(secText(3.5999999999999996)).toBe("3.6초");
+    expect(secText(3)).toBe("3초");
+  });
   it("갈래 다섯: 기기 · 힌트 · 소리·장소 · 목소리 · 받아쓴 원문", () => {
     expect(SETTINGS_PARTS.map((p) => p.label)).toEqual(["기기", "힌트", "소리·장소", "목소리", "받아쓴 원문"]);
   });

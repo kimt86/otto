@@ -1,6 +1,6 @@
 // 듣는 중 — docs/design.md §5.5. 화면 전체 어두운 판(Stage). 자막이 주인공이다.
 //   가장 새 문장이 판 아래 1/3 에 명조 28/40, 앞 문장은 위로 밀리며 ink-2 → ink-3 → 사라진다. 번역은 원문 아래 caption, 화자는 줄 앞 label.
-//   위: 왼쪽 「접기」 · 가운데 숨쉬는 인주 점 + 경과 시간 · 오른쪽 「그만 듣기」. 그 아래 회의록 권함 한 줄(자막을 가리지 않는다).
+//   위: 왼쪽 숨쉬는 인주 점 + 경과 시간(명조, 같은 줄) · 그 아래 출처 caption, 오른쪽 「접기」 「그만 듣기」. 그 아래 회의록 권함 한 줄(자막을 가리지 않는다).
 //   폰: 아래 곁 지면(side-leaf.tsx) 「요점 · 명령 · 후보」. 판을 아래로 당기면 접힌다(「접기」와 같은 일).
 //   넓은 화면: 자막 본문 단 + 오른쪽 여백 단(요점·명령·후보를 다 편다).
 import { useEffect, useState, type CSSProperties } from "react";
@@ -49,6 +49,8 @@ export interface LiveStageProps extends SideLeafProps {
   asks: MeetingAsk[];
   busy: string | null;
   wide: boolean;
+  /** 그만 듣기 뒤 판이 접히는 중(자막이 아래로 접힌다) */
+  closing?: boolean;
   /** 아직 듣는 중이 아님(주소로 열었는데 소리가 없다) */
   waiting?: boolean;
   /** 그만 듣기를 눌렀는데 여기서 끌 수 없는 기기 */
@@ -117,18 +119,16 @@ export function LiveStageBody(p: LiveStageProps & { pull?: number; drag?: DragHa
   const lines = stageLines(p.device);
   const elapsed = p.since !== null ? micElapsed(Math.max(0, p.now - p.since)) : null;
   return (
-    <Stage className={`heard-stage${p.wide ? " heard-stage--wide" : ""}`} label="듣는 중">
+    <Stage className={`heard-stage${p.wide ? " heard-stage--wide" : ""}${p.closing ? " heard-stage--closing" : ""}`} label="듣는 중">
       <div className="heard-stage__main" style={p.pull ? ({ "--pull": `${p.pull}px` } as CSSProperties) : undefined} data-pulled={p.pull ? "" : undefined} {...(p.drag ?? {})}>
         <header className="heard-stage__top">
-          <div className="heard-stage__fold">
-            <WordLink label="접기" onClick={p.onFold} />
-          </div>
           <div className="heard-stage__clock" role="status" aria-label={elapsed ? `듣는 중, ${elapsed}` : "듣는 중"}>
             <span className="heard-stage__dot" aria-hidden="true" />
-            {elapsed && <span className="heard-stage__time">{elapsed}</span>}
-            <span className="t-caption heard-stage__source">{p.source}</span>
+            <span className="heard-stage__time">{elapsed ?? "듣는 중"}</span>
+            {p.source && <span className="t-caption heard-stage__source">{p.source}</span>}
           </div>
-          <div className="heard-stage__stop">
+          <div className="heard-stage__acts">
+            <WordLink label="접기" onClick={p.onFold} />
             <WordLink label="그만 듣기" onClick={p.onStop} />
           </div>
         </header>
