@@ -46,12 +46,15 @@ export function placeholderOf(tab: Tab, room: { name: string } | null, token = f
   }
 }
 
-/** OTTO 점 상태: 듣는 중 · 셈 · 보내는 중(생각) · 쓰는 중 · 쉼 */
-function dotState(s: DeskState, busy: boolean, dispatch: DispatchState | null): OttoState {
+/**
+ * OTTO 점 상태: 듣는 중 · 셈 · 보내는 중(생각) · 쓰는 중 · 쉼.
+ * 쓰는 중(점 옆 인주 세로선)은 글자가 하나라도 있을 때만 — 빈 줄에 초점만 있으면 입력 커서와 나란히 서 커서가 둘로 보인다(J5-4).
+ */
+export function dotState(s: DeskState, busy: boolean, dispatch: DispatchState | null, text: string): OttoState {
   if (s === "listening") return "listening";
   if (s === "countdown") return "countdown";
   if (busy || dispatch?.phase === "planning" || dispatch?.phase === "sending") return "thinking";
-  if (s === "writing") return "typing";
+  if (s === "writing" && text.trim()) return "typing";
   return "idle";
 }
 
@@ -218,7 +221,7 @@ export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTT
   return (
     <form className="shell-line" onSubmit={onSubmit} aria-label={label}>
       <span className="shell-line__dot">
-        <OttoDot state={dotState(state, line.busy, line.dispatch)} size={14} label="" />
+        <OttoDot state={dotState(state, line.busy, line.dispatch, line.text)} size={14} label="" />
       </span>
       {line.token && (
         <button
