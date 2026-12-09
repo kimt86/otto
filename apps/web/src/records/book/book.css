@@ -933,3 +933,85 @@
     animation-duration: 1ms;
   }
 }
+
+/* ── 폰 본문 폭(J5-3) ─────────────────────────────── */
+/* 셸이 폰에서 화면 칸(.tabscreen) 오른쪽에 상태 점 자리 44px 를 비운다(shell.css). 기록장은 그 자리를 머리 줄에만 준다 —
+   칸 전체에 두면 달·해 줌과 대표 자리가 x 24~322 로 묶여 오른쪽에 68px 빈 띠가 남고 달력이 왼쪽으로 쏠려 보였다.
+   이제 본문은 x 24~366(좌우 여백 24 같음)이고, 날 줌의 달 눈금은 오른쪽 여백 24 안(366~390)에 선다 — 줄과 겹치지 않는다.
+   셸 규칙(무게 0,5,0)을 이기려고 .shell[data-tab] 에서 시작한다(plan.css 와 같은 꼴). */
+.shell[data-tab] .shell-screen > .tabscreen.tabscreen--records:has(> .book) {
+  padding-right: 0;
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .book-head__top {
+  padding-right: calc(var(--hit) - var(--gutter));
+}
+
+/* ── 아주 넓은 화면: 대표 자리 왼 단 · 흐름 오른 단(J5-3) ── */
+/* 본문 단이 1100 을 넘으면(목차 232 + 본문 단 1100 + OTTO 여백 단 360 → 화면 1693 부터, 여백 단을 접었으면 1333 부터)
+   한 단 640 지면은 양옆에 약 360px 씩 빈 띠를 남겼다. 대표 자리(큰 숫자·막대·분류, 달·해 표제)를 왼 단에 붙여 두고
+   흐름·달 한 장·해 격자를 오른 단에 둔다. 머리 줄과 렌즈 줄은 두 단을 가로질러 어느 렌즈·줌에서도 같은 높이.
+   지면은 오늘처럼 최대 1180 + 좌우 72(오른쪽 72 는 날 줌 달 눈금 자리). .d-page 를 이기려고 .d-page.book 무게로 쓴다.
+   화면 폭과 여백 단 유무 둘 다로 갈리므로 미디어 쿼리는 셸에 스위치 변수만 놓고, 규칙은 한 벌로 그 변수를 읽는다.
+   container-type 은 쓰지 않는다 — 고정 위치인 문지름 글자·지우기 영수증의 기준 상자가 바뀔 수 있다. */
+@media (min-width: 1333px) {
+  .shell[data-layout="wide"]:not([data-margin]) {
+    --book-split: grid;
+    --book-split-max: calc(1180px + 2 * var(--s-8));
+    --book-split-pad: var(--s-8);
+    --book-split-stick: sticky;
+    --book-split-maxh: calc(100dvh - 45px);
+    --book-split-ovf: hidden auto;
+  }
+}
+@media (min-width: 1693px) {
+  .shell[data-layout="wide"][data-margin] {
+    --book-split: grid;
+    --book-split-max: calc(1180px + 2 * var(--s-8));
+    --book-split-pad: var(--s-8);
+    --book-split-stick: sticky;
+    --book-split-maxh: calc(100dvh - 45px);
+    --book-split-ovf: hidden auto;
+  }
+}
+/* 스위치가 꺼져 있으면(폰·중간·1440) display: block 이라 아래 grid-* 는 아무 일도 하지 않는다 */
+.d-page.book:has(> .book-top) {
+  display: var(--book-split, block);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  column-gap: var(--s-8);
+  align-items: start;
+  max-width: var(--book-split-max, calc(var(--measure) + 2 * var(--gutter)));
+  padding-left: var(--book-split-pad, var(--gutter));
+  padding-right: var(--book-split-pad, var(--gutter));
+}
+.d-page.book:has(> .book-top) > * {
+  grid-column: 2;
+  grid-row: 3;
+  min-width: 0;
+}
+.d-page.book:has(> .book-top) > .book-head {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.d-page.book:has(> .book-top) > .book-lenses {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+/* 왼 단: 렌즈 줄(45) 바로 아래에 붙는다. 화면보다 길면 단 안에서만 스크롤(막대 없이) */
+.d-page.book:has(> .book-top) > .book-top {
+  grid-column: 1;
+  position: var(--book-split-stick, static);
+  top: 45px;
+  max-height: var(--book-split-maxh, none);
+  overflow: var(--book-split-ovf, visible);
+  scrollbar-width: none;
+}
+/* 달·해 줌의 표제는 한 줄(「12월」 ← 11월)뿐이라 왼 단에 두면 단이 통째로 빈다 — 표제와 달 한 장·해 격자가 1180 을 다 쓴다 */
+.d-page.book:is(.book--month, .book--year):has(> .book-top) > * {
+  grid-column: 1 / -1;
+  grid-row: auto;
+}
+.d-page.book:is(.book--month, .book--year):has(> .book-top) > .book-top {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
