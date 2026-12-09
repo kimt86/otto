@@ -24,10 +24,15 @@
 }
 
 /* ── 목록 ── */
+/* 좌우 여백은 감싼 작업실 지면(.ws-page, 좌우 24)이 맡는다 — 낱말 줄 아래 세션·승인함·사용량과 표제 왼선이 같다(J4-4). 위는 사용량 머리와 같은 48 */
 .sart-list {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: var(--s-6) var(--gutter) var(--s-9);
+  padding: var(--s-7) 0 var(--s-9);
+}
+/* 넓은 화면: 덮개 격자는 읽는 폭(640)에 묶이지 않고 본문 단 폭을 채운다(빈 띠 없이, docs/design.md 사용자 피드백 12-09) */
+@media (min-width: 1100px) {
+  .ws-page:has(> .ccs > .ccs-page > .sart > .sart-list) {
+    max-width: none;
+  }
 }
 .sart-list__title {
   margin-top: var(--s-2);
@@ -58,7 +63,7 @@
 .sart-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-6) var(--s-5);
+  gap: var(--s-7) var(--s-5);
   margin: var(--s-5) 0 0;
   padding: 0;
   list-style: none;
@@ -81,7 +86,6 @@
 .sart-tile__in {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
   color: inherit;
   text-decoration: none;
 }
@@ -98,8 +102,27 @@
   overflow: hidden;
   word-break: keep-all;
 }
+/* 줄 조판: 덮개 아래 제목(body-strong) → 설명(caption ink-2) → 올린 세션·판·때(caption ink-3). 상자 없이 글줄만 */
 .sart-tile__title {
-  margin-top: var(--s-2);
+  margin-top: var(--s-3);
+  line-height: 1.375rem;
+}
+.sart-tile__title,
+.sart-tile__desc,
+.sart-tile__meta {
+  text-wrap: pretty;
+}
+.sart-tile__desc {
+  margin-top: var(--s-1);
+}
+/* 판·때는 한 덩어리(「32분 / 전」으로 끊기지 않게) */
+.sart-tile__when {
+  white-space: nowrap;
+}
+.sart-tile__meta {
+  margin-top: var(--s-1);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 .sart-tile__in:hover .sart-tile__title,
 .sart-row:hover .sart-row__title {
@@ -110,7 +133,7 @@
   color: var(--ink-2);
 }
 
-/* 덮개: 사진 모서리 4, 테두리 없음 */
+/* 덮개: 사진과 같은 규칙 — 테두리 없이 paper-sunk 바탕 + 모서리 4(J4-4 에서 안쪽 1px 괘선을 걷어냄) */
 .sart-cover {
   position: relative;
   display: block;
@@ -118,22 +141,19 @@
   border-radius: var(--r-1);
   background: var(--paper-sunk);
 }
-/* 종이색 시안이 바탕에 녹지 않게 안쪽 머리카락 괘선 한 줄(사진 모서리) */
-.sart-cover::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--rule);
-  pointer-events: none;
-}
+/* 시안은 대개 종이색 화면이라 바탕에 녹는다 — 테두리 대신 paper-sunk 바닥 위에 지면을 얹듯 위·좌우를 띄우고 아래는 잘라 둔다(--mat) */
 .sart-cover--card {
+  --mat: var(--s-4);
   aspect-ratio: 4 / 5;
 }
 .sart-cover--thumb {
+  --mat: var(--s-1);
   flex: none;
   width: 56px;
   height: 56px;
+}
+.sart-cover:not(.sart-cover--word) {
+  padding: var(--mat) var(--mat) 0;
 }
 .sart-cover img {
   display: block;
@@ -148,10 +168,10 @@
 }
 .sart-cover__page {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 400%;
-  height: 400%;
+  top: var(--mat);
+  left: var(--mat);
+  width: calc((100% - 2 * var(--mat)) * 4);
+  height: calc((100% - var(--mat)) * 4);
   border: 0;
   transform: scale(0.25);
   transform-origin: 0 0;
@@ -172,9 +192,6 @@
 .sart-cover--thumb.sart-cover--word {
   background: none;
   align-items: center;
-}
-.sart-cover--thumb.sart-cover--word::after {
-  content: none;
 }
 .sart-cover--thumb .sart-cover__word {
   padding: var(--s-1) var(--s-2);
@@ -201,15 +218,10 @@
 
 /* ── 시안 하나 ── */
 .sart-page {
-  max-width: calc(var(--measure) + 2 * var(--gutter));
+  max-width: var(--measure);
   margin: 0 auto;
-  padding: var(--s-2) var(--gutter) var(--s-9);
+  padding: var(--s-2) 0 var(--s-9);
   animation: d-rise var(--m-rise) both;
-}
-.sart--side .sart-page,
-.sart--window .sart-page {
-  padding-left: 0;
-  padding-right: 0;
 }
 .sart-page__bar,
 .sart-bar {

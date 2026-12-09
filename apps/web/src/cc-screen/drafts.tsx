@@ -1,4 +1,5 @@
 // 작업실 「아티팩트」 지면 #/workshop/drafts(J1-3 에서 「오늘호」 꼴로 새로 짬: 명조 표제 · 프로젝트마다 장 · 덮개 격자(테두리 없이 사진 모서리 4) · 시안 하나는 읽기 지면).
+// J4-4: 좌우 여백은 작업실 지면(.ws-page)의 24 하나만 — 다른 칸과 표제 왼선이 같다. 덮개는 paper-sunk 바닥 + 모서리 4, 1px 테두리 없음.
 // (처음: 2026-11-02 — 원격에서 맥 화면을 못 보니 다른 세션이 만든 시안을 앱에서 보게.
 // 11-03 「시안 → 자료로 이름 바꾸고 프로젝트별로 묶어」, 11-09 「자료 → 아티팩트」 — 주소는 그대로). 올리기는 이 맥의 세션이 scripts/draft.mjs 로(core 는 읽기만).
 // 목록 = 프로젝트(올린 세션의 저장소)별 묶음 — 새로 고친 묶음 먼저, 묶음 안도 새로 고친 것 먼저, 프로젝트 없는 옛 것은 맨 끝 「그 밖」.
@@ -115,7 +116,10 @@ export function DraftListBody({ list, now }: { list: DraftSummary[]; now: number
                   <span className="t-body-strong sart-tile__title">{d.title}</span>
                   {d.desc && <span className="t-caption sart-tile__desc">{d.desc}</span>}
                   <span className="t-caption sart-tile__meta">
-                    {d.from ? `${d.from} · ` : ""}v{d.versions} · {ago(d.updatedAt, now)}
+                    {d.from ? `${d.from} · ` : ""}
+                    <span className="sart-tile__when">
+                      v{d.versions} · {ago(d.updatedAt, now)}
+                    </span>
                   </span>
                 </a>
               </li>

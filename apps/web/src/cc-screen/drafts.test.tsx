@@ -1,4 +1,5 @@
 // Claude Code 「시안」 칸 첫 그리기: 목록·시안 하나·HTML 은 sandbox iframe(allow-same-origin 없음)·주소
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Draft, DraftSummary } from "../api.ts";
@@ -185,5 +186,35 @@ describe("빨리 뜨게(11-09 미리보기판)", () => {
 
   it("길이 글", () => {
     expect([durText(5.6), durText(202.04), durText(598), durText(3725)]).toEqual(["0:06", "3:22", "9:58", "1:02:05"]);
+  });
+});
+
+// J4-4: 좌우 여백은 작업실 지면(.ws-page 24) 하나 — 세션·승인함·사용량과 표제 왼선이 같다. 덮개는 테두리 없이 paper-sunk + 모서리 4
+describe("아티팩트 지면 여백·덮개(J4-4)", () => {
+  const css = readFileSync(new URL("./drafts.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+  it("목록·시안 하나는 좌우 여백을 따로 더하지 않는다(48 → 24)", () => {
+    expect(rule(".sart-list")).toMatch(/padding: var\(--s-7\) 0 /);
+    expect(rule(".sart-page")).toMatch(/padding: var\(--s-2\) 0 /);
+    expect(css).not.toMatch(/\.sart-(list|page) \{[^}]*--gutter/);
+  });
+  it("넓은 화면은 본문 단 폭을 채운다(읽는 폭 640 에 묶지 않음)", () => {
+    expect(css).toMatch(/@media \(min-width: 1100px\) \{\s*\.ws-page:has\(> \.ccs > \.ccs-page > \.sart > \.sart-list\) \{\s*max-width: none;/);
+  });
+  it("덮개: 1px 테두리·안쪽 괘선 없이 paper-sunk 바닥 + 모서리 4", () => {
+    const cover = rule(".sart-cover");
+    expect(cover).toContain("background: var(--paper-sunk)");
+    expect(cover).toContain("border-radius: var(--r-1)");
+    expect(css).not.toMatch(/\.sart-cover[^{]*\{[^}]*(border: 1px|box-shadow)/);
+    expect(css).not.toContain(".sart-cover::after");
+  });
+  it("타일은 줄 조판: 덮개 → 제목 → 설명 → 판·때(끊기지 않는 한 덩어리)", () => {
+    const h = renderToStaticMarkup(
+      <DraftListBody now={NOW} list={[{ id: "a1", title: "가짜 시안", desc: "설명 한 줄", from: "견본 세션", project: "sample", createdAt: draft.createdAt, updatedAt: draft.updatedAt, versions: 3, cover: null }]} />,
+    );
+    const order = ["sart-cover", "sart-tile__title", "sart-tile__desc", "sart-tile__meta", "sart-tile__when"].map((c) => h.search(new RegExp(`class="[^"]*\\b${c}\\b`)));
+    expect(order.every((x) => x >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(h).toMatch(/<span class="sart-tile__when">v3 · /);
   });
 });
