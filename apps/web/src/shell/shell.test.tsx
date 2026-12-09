@@ -11,7 +11,7 @@ import { Frame, layoutOf, nextFold } from "./frame.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
 import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
-import { lineApi, lineReceipt, placeIntent, previewBranches, readIntent, realDeps, routeLine, splitTodoWhen, undoReceipt } from "./route-line.ts";
+import { lineApi, lineReceipt, placeIntent, previewBranches, readIntent, realDeps, routeLine, shortWhen, splitTodoWhen, undoReceipt } from "./route-line.ts";
 import { StatusDotView, MeRows } from "./status-dot.tsx";
 import { orderProjects, summariesOf } from "./summaries.ts";
 import { roomOf, withRoomToken, type LineController } from "./use-line.ts";
@@ -182,6 +182,22 @@ describe("뜻 칩 — 자리 기본값과 미리 읽기", () => {
     expect(readIntent("어제 3시에 회의 했음", "ask")).toBe("ask");
     expect(readIntent("오늘 회의 길었어", "write")).toBe("write");
   });
+  it("묻기 유지(J1-5 다듬기): 물음표 없는 짧은 조회·혼잣말은 할 일이 아니다", () => {
+    for (const t of ["오늘 날씨", "내일 날씨", "오늘 일정", "내일 계획", "오늘 매출", "오늘 한 일", "오늘 기분 별로", "오늘 너무 피곤", "내일 일요일", "오늘 회의", "이번 주 할 일", "3일 동안 여행"])
+      expect([t, readIntent(t, "ask")]).toEqual([t, "ask"]);
+    expect(readIntent("이번 달 식비 얼마야?", "ask")).toBe("ask");
+    // 기록 자리는 적기 그대로
+    expect(readIntent("점심 김치찌개 12,000원", "write")).toBe("write");
+    expect(readIntent("오늘 기분 별로", "write")).toBe("write");
+    // 할 일은 그대로
+    expect(readIntent("내일 오전 10시 세탁소 들르기", "ask")).toBe("todo");
+    expect(readIntent("오늘 우체국 가기", "ask")).toBe("todo");
+    expect(readIntent("3일 뒤 병원 예약", "ask")).toBe("todo");
+    // 오늘 + 시각 + 과거 말끝 없음 → 끼니 낱말보다 할 일 먼저
+    expect(readIntent("오늘 저녁 7시 하람이랑 저녁", "ask")).toBe("todo");
+    expect(readIntent("오늘 저녁 7시 하람이랑 저녁", "write")).toBe("todo");
+    expect(readIntent("오늘 점심 김치찌개", "write")).toBe("write");
+  });
   it("할 일 날짜·시각 떼기: 제목에서 빼고 마감으로(오늘 2026-12-09 수)", () => {
     const today = "2026-12-09";
     expect(splitTodoWhen("내일 오전 10시 세탁소 들르기", today)).toEqual({ title: "세탁소 들르기", dueDate: "2026-12-10", dueTime: "10:00", when: "내일 10:00" });
@@ -193,6 +209,15 @@ describe("뜻 칩 — 자리 기본값과 미리 읽기", () => {
     expect(splitTodoWhen("저녁 8시 약 먹기", today)).toEqual({ title: "약 먹기", dueDate: "2026-12-09", dueTime: "20:00", when: "오늘 20:00" });
     expect(splitTodoWhen("우유 사기", today)).toEqual({ title: "우유 사기", dueDate: null, dueTime: null, when: "" });
     expect(splitTodoWhen("할 일: 내일 18:30 택배 받기", today)).toEqual({ title: "택배 받기", dueDate: "2026-12-10", dueTime: "18:30", when: "내일 18:30" });
+    // 기간·차례 「N일 동안·째·간·전」은 날짜가 아니다, 「N일 뒤·후」는 오늘부터
+    expect(splitTodoWhen("3일 동안 여행", today)).toEqual({ title: "3일 동안 여행", dueDate: null, dueTime: null, when: "" });
+    expect(splitTodoWhen("3일째 운동", today).dueDate).toBeNull();
+    expect(splitTodoWhen("3일 뒤 병원 예약", today)).toEqual({ title: "병원 예약", dueDate: "2026-12-12", dueTime: null, when: "3일 뒤" });
+    expect(splitTodoWhen("15일 전에 관리비 이체", today)).toMatchObject({ title: "관리비 이체", dueDate: "2026-12-15" });
+    // 날짜 낱말 없이 시각만 — 지났으면 내일, 아직이면 오늘. 「오늘」이라고 말하면 그대로
+    expect(splitTodoWhen("10시 세탁소", today, "13:10")).toEqual({ title: "세탁소", dueDate: "2026-12-10", dueTime: "10:00", when: "내일 10:00" });
+    expect(splitTodoWhen("3시 회의", today, "13:10")).toMatchObject({ dueDate: "2026-12-09", when: "오늘 15:00" });
+    expect(splitTodoWhen("오늘 10시 세탁소", today, "13:10")).toMatchObject({ dueDate: "2026-12-09", when: "오늘 10:00" });
     // 다 떼면 제목이 없으니 글 그대로
     expect(splitTodoWhen("내일 3시", today).title).toBe("내일 3시");
   });
@@ -205,6 +230,11 @@ describe("뜻 칩 — 자리 기본값과 미리 읽기", () => {
     const u = await routeLine("우유 사기", { intent: "todo", route: route("#/today"), projects, today: "2026-12-09" });
     expect(calls[3]!.body).toEqual({ title: "우유 사기" });
     expect(u).toMatchObject({ what: "세탁소 들르기", where: "할 일" });
+  });
+  it("영수증 언제 낱말: 「다음 주 월요일 15:30」 → 「다음 주 월 15:30」, 요일만은 그대로", () => {
+    expect(shortWhen("다음 주 월요일 15:30")).toBe("다음 주 월 15:30");
+    expect(shortWhen("금요일")).toBe("금요일");
+    expect(shortWhen("내일 10:00")).toBe("내일 10:00");
   });
   it("기록 자리 갈래 미리보기: 「점심 김치찌개 12,000원」 → 먹은 것 · 점심 김치찌개 / 돈 · 식비 12,000", () => {
     expect(previewBranches("점심 김치찌개 12,000원")).toEqual([
