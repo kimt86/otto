@@ -2,7 +2,8 @@
 // 지면 한 장: display 「세션」 → 장 「내 차례 · 도는 중 · 쉬는 중 · 끝남」(빈 장은 그리지 않는다).
 // 줄은 프로젝트 방 띠와 같은 부품(FaceLine): 세션 이름 + 상태 낱말 + 마지막 한 줄(caption mono 「otto-ui · 하는 일」).
 // 한 세션은 한 번만 나온다(옛 「진행 중」 상자 + 저장소 묶음의 겹침을 없앰). 「답하기」 알약 대신 인주 낱말 「내 차례」.
-// 맨 아래 낱말 링크: 새 세션 · 새로 고침 / 승인함 · 사용량 · 아티팩트 · 맡긴 일. 맥이 없으면 한 문장 + 「설정에서 잇기」.
+// 맨 위 코드 칸 낱말 줄(CcNav — 세션이 켜짐, 승인함 수는 인주 숫자) → 눈썹 · 표제 · 장마다 수 한 줄 · 새 세션 · 새로 고침(J1-4).
+// 맥이 없으면 한 문장 + 「설정에서 잇기」.
 import { useState } from "react";
 import type { Approval, CcHost, CcSession } from "../api.ts";
 import { Chapter, EmptyLine, WordLink, WordLinks, type WordLinkProps } from "../design/index.ts";
@@ -12,6 +13,7 @@ import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
 import { HideSheet } from "../cc-screen/ended.tsx";
 import { BroadcastSheet } from "../cc-screen/broadcast.tsx";
 import { canSend, isLive } from "../cc-screen/list-model.ts";
+import { CcNav } from "../cc-screen/toolbar.tsx";
 import { sessionHash } from "../sessions.tsx";
 import { FaceLine, type LineFace, type LineState } from "./room.tsx";
 import { agoWord } from "./workshop-list.tsx";
@@ -83,8 +85,11 @@ export function SessionsPage({ sessions, hosts, pending, pendingBySession, loade
   };
   return (
     <article className="ws-sessions" aria-label="모든 세션">
+      <CcNav pane="sessions" approvals={ccPending.length} />
       <header className="ws-sessions__head">
+        <p className="t-label ws-sessions__eyebrow">Claude Code</p>
         <h1 className="t-display ws-sessions__title">세션</h1>
+        {chapters.length > 0 && <p className="t-caption ws-sessions__sum">{chapters.map((c) => `${c.title} ${c.faces.length}`).join(" · ")}</p>}
         <WordLinks
           className="ws-sessions__tools"
           items={[
@@ -114,16 +119,6 @@ export function SessionsPage({ sessions, hosts, pending, pendingBySession, loade
           ))}
         </div>
       )}
-      <footer className="ws-sessions__foot">
-        <WordLinks
-          items={[
-            { label: `승인함${ccPending.length ? ` ${ccPending.length}` : ""}`, href: "#/workshop/approvals", ...(ccPending.length ? { seal: true } : {}) },
-            { label: "사용량", href: "#/workshop/usage" },
-            { label: "아티팩트", href: "#/workshop/drafts" },
-            { label: "맡긴 일", href: "#/workshop/aside" },
-          ]}
-        />
-      </footer>
       <HideSheet targets={hide} onClose={() => setHide(null)} onDone={onReload} />
       <BroadcastSheet open={sending} choices={sendable} targets={[]} showHost={hosts.length > 1} onClose={() => setSending(false)} onSent={() => {}} onError={onError} />
     </article>

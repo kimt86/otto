@@ -5,8 +5,9 @@ import { freshTokens, type TokenSummary } from "@otto/shared/cc-tokens";
 import { api, AuthError, NotFoundError, type CcSession } from "../api.ts";
 import { WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { ctxText } from "../sessions.tsx";
-import { Empty, LinkButton, Skeleton } from "../ui/index.ts";
+import { WordLink } from "../design/index.ts";
 import { tokenShort } from "./usage.tsx";
+import "./usage.css";
 
 /** 이 세션이 속한 프로젝트 이름 후보(relay 는 저장소 폴더 이름을 프로젝트로 적는다) */
 const projectNames = (s: Pick<CcSession, "workspace" | "cwd">): string[] => {
@@ -51,24 +52,22 @@ export function SessionUsageTab({ s, refreshKey, onError }: { s: CcSession; refr
   }, [refreshKey, onError]);
   const rows = sessionUsageRows(s, data);
   return (
-    <section className="ui-card ccs-side-card ccs-usagetab" aria-label="사용량">
-      {state === "loading" && !rows.length ? (
-        <Skeleton height={80} />
-      ) : rows.length ? (
-        <dl className="ccs-info">
+    <section className="ccu-tab" aria-label="사용량">
+      {rows.length ? (
+        <dl className="ccu-tab__rows">
           {rows.map((r) => (
-            <div key={r.label} className="ccs-usagetab__row">
+            <div key={r.label} className="ccu-tab__row t-body">
               <dt>{r.label}</dt>
               <dd>{r.value}</dd>
             </div>
           ))}
         </dl>
-      ) : (
-        <Empty icon="chart" title={state === "old" ? "OTTO 서버가 아직 옛 버전입니다" : "사용량을 읽지 못했습니다"} />
+      ) : state === "loading" ? null : (
+        <p className="t-body ccu-tab__none">{state === "old" ? "OTTO 서버가 아직 옛 판이에요." : "사용량을 아직 못 읽었어요."}</p>
       )}
-      <LinkButton size="sm" variant="ghost" icon="chart" href={WORKSHOP_USAGE_HASH}>
-        사용량 화면에서 자세히
-      </LinkButton>
+      <p className="ccu-tab__more">
+        <WordLink label="사용량 화면에서 자세히" href={WORKSHOP_USAGE_HASH} />
+      </p>
     </section>
   );
 }

@@ -1,0 +1,59 @@
+/* 작업실 코드 칸 낱말 줄(toolbar.tsx CcNav, J1-4). LensRail 과 같은 꼴: 낱말만, 켜진 것 하나 ink 600 + 아래 인주 점.
+   승인함의 기다리는 수는 낱말 오른쪽 위 인주 caption 숫자. 아래 1px 괘선이 지면과 낱말 줄을 가른다. */
+.ccn {
+  display: flex;
+  margin-top: calc(-1 * var(--s-5));
+  gap: var(--s-5);
+  margin-left: calc(-1 * var(--gutter));
+  margin-right: calc(-1 * var(--gutter));
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.ccn::-webkit-scrollbar {
+  display: none;
+}
+.ccn__item {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  padding-right: 2px;
+  color: var(--ink-3);
+  text-decoration: none;
+  transition: color var(--m-quick);
+}
+.ccn__item:hover {
+  color: var(--ink);
+}
+.ccn__item:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -1.5px 0 var(--seal);
+}
+.ccn__item--on {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ccn__item--on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -3px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.ccn__count {
+  align-self: flex-start;
+  margin: 8px 0 0 2px;
+  color: var(--seal);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

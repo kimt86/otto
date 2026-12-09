@@ -1,5 +1,6 @@
 // 승인 카드. 쓰기 행동은 모두 여기서 사용자가 결정한다.
-// 리디자인 S2b(설계서 §5.5): 머리(아이콘 상자 + 제목 + 메타) · 이유 상자(위험이면 빨강) · 명령 상자 · 발(힌트 + 거절·허용).
+// J1-4(2026-12-09): docs/design.md 지면 말투로 새로 그림 — 상자·아이콘 원·배지 없음. 눈썹 글(세션·때·상태) → lead 명조 질문 →
+// 명령(왼쪽 2px 먹 선) → 주 단추 「허락」 + 낱말 「거절」. 위험은 빨강 상자가 아니라 인주 눈썹 글 「항상 묻는 행동」.
 // Claude 의 질문은 선택지 줄 + 직접 쓰기. compact(세션 화면 오른쪽 패널)는 여백을 줄이고, collapsible(폰)은 한 줄 요약으로 접혀 시작한다.
 // 승인함(Claude Code 메뉴 안 칸)은 cc-screen/approvals-pane.tsx.
 // 새 세션 폴더 신뢰 질문(claude_code.trust, 2026-10-26)은 따로 그린다: 경로·살펴본 것(hooks·MCP 는 경고색) · 「열지 않기」/「신뢰하고 열기」.
@@ -14,7 +15,8 @@ import { trustLines, trustRisky, type TrustSpot } from "@otto/shared/cc-trust";
 import { ago, SessionLabel, sessionHash, useSessionOf } from "./sessions.tsx";
 import { docsHash } from "./nav.ts";
 import { pathTarget, SessionPathContext } from "./cc-screen/path-links.tsx";
-import { Badge, Button, Icon, type IconName } from "./ui/index.ts";
+import type { IconName } from "./ui/index.ts";
+import { Button, WordLink } from "./design/index.ts";
 import { drafts } from "./drafts.ts";
 import "./approvals.css";
 import { Dictate } from "./dictate-button.tsx";
@@ -138,6 +140,12 @@ export function parseCcDetail(detail: string): { fields: Record<string, string>;
   return { fields, body: body.join("\n").trim(), dangerReason };
 }
 
+/** 정책의 위험 까닭을 사람 말로(「위험 패턴: \\brm…」 같은 정규식은 보이지 않는다) */
+export function plainDanger(reason: string): string {
+  if (/위험 패턴|\\b|[[\]*+]{2,}/.test(reason)) return /rm|삭제|지우/.test(reason) ? "지우는 명령이 들어 있어요. 되돌리기 어려워요." : "되돌리기 어려운 명령일 수 있어요.";
+  return reason;
+}
+
 /** "세션: 이름 (w1:p3)" → 이름 */
 const sessionNameOf = (v: string | undefined) => v?.replace(/\s*\([^()]*\)\s*$/, "").trim() || null;
 
@@ -253,7 +261,7 @@ export function QuestionForm({
   blocked?: boolean;
   /** 결정 브리프: 「추천대로 답하기」 · 직접 쓰기는 여러 줄 */
   recommend?: boolean;
-  /** 「나중에」(답하지 않고 접어 둠). 없으면 단추 없음 */
+  /** 「나중에」(답하지 않고 접어 둠). 없으면 낱말 없음 */
   onLater?: () => void;
   /** 질문이 하나이고 그 글이 머리 제목일 때: 질문 글 대신 이 이름표(「고를 길」) */
   soloLegend?: string;
@@ -296,15 +304,11 @@ export function QuestionForm({
         {questions.map((q, i) => (
           <fieldset key={i} className="apc-q" disabled={busy !== null}>
             <legend className={`apc-q__text${solo ? " apc-q__text--label" : ""}`}>
-              {q.header && !solo && (
-                <Badge tone="accent" className="apc-q__header">
-                  {q.header}
-                </Badge>
-              )}
+              {q.header && !solo && <span className="apc-q__header t-label">{q.header}</span>}
               {solo ? soloLegend : <LinkText text={q.question} />}
             </legend>
             {q.detail && <p className="apc-q__detail"><LinkText text={q.detail} /></p>}
-            {q.multiSelect && <p className="apc-q__hint">여러 개 고를 수 있습니다</p>}
+            {q.multiSelect && <p className="apc-q__hint">여러 개 고를 수 있어요</p>}
             <div className="apc-opts">
               {q.options.map((o) => {
                 const on = picks[i]!.includes(o.label);
@@ -318,6 +322,7 @@ export function QuestionForm({
                       onChange={() => pick(i, o.label, q.multiSelect)}
                       className="apc-opt__input"
                     />
+                    <span className={`apc-opt__mark${q.multiSelect ? " apc-opt__mark--multi" : ""}`} aria-hidden="true" />
                     <span className="apc-opt__text">
                       <span className="apc-opt__label">
                         {r.text}
@@ -329,19 +334,17 @@ export function QuestionForm({
                 );
               })}
             </div>
-            {recommend ? (
-              <Dictate>
+            <Dictate>
+              {recommend ? (
                 <textarea
                   className="apc-other apc-other--area"
                   rows={2}
                   value={other[i]}
                   onChange={(e) => write(i, e.target.value, q.multiSelect)}
-                  placeholder={q.multiSelect ? "보기에 없는 것 더하기" : "직접 쓰기 — 다른 생각을 적어 보내기"}
+                  placeholder={q.multiSelect ? "보기에 없는 것 더하기" : "직접 쓰기"}
                   aria-label={`${q.header || "질문"} 직접 쓰기`}
                 />
-              </Dictate>
-            ) : (
-<Dictate>
+              ) : (
                 <input
                   className="apc-other"
                   value={other[i]}
@@ -349,26 +352,18 @@ export function QuestionForm({
                   placeholder={q.multiSelect ? "보기에 없는 것 더하기" : "직접 쓰기"}
                   aria-label={`${q.header || "질문"} 직접 쓰기`}
                 />
-              </Dictate>
-            )}
+              )}
+            </Dictate>
           </fieldset>
         ))}
       </div>
       <div className="apc-foot">
-        {hint && <span className="apc-foot__hint">{hint}</span>}
-        <span className="apc-foot__btns">
-          {onLater && (
-            <Button variant="secondary" onClick={onLater} disabled={busy !== null} title="답하지 않고 접어 둡니다(카드는 그대로 기다립니다)">
-              나중에
-            </Button>
-          )}
-          <Button variant="ghost" onClick={onSkip} disabled={busy !== null} busy={busy === "deny"}>
-            {skipLabel}
-          </Button>
-          <Button variant="primary" type="submit" icon="check" disabled={!ready || blocked} busy={busy === "approve"} {...(recommend ? { className: "apc-foot__main" } : {})}>
-            {byRec ? "추천대로 답하기" : submitLabel}
-          </Button>
-        </span>
+        <Button type="submit" disabled={!ready || blocked} busy={busy === "approve"}>
+          {byRec ? "추천대로 답하기" : submitLabel}
+        </Button>
+        <WordLink label={skipLabel} onClick={onSkip} disabled={busy !== null} />
+        {onLater && <WordLink label="나중에" onClick={onLater} disabled={busy !== null} />}
+        {hint && <span className="apc-foot__hint t-caption">{hint}</span>}
       </div>
     </form>
   );
@@ -379,6 +374,42 @@ export function decideApproval(id: string, kind: "approve" | "deny", answers?: R
   return kind === "approve" ? api.approve(id, answers) : api.deny(id);
 }
 
+/** 허락·거절 발: 주 단추(「허락」 — 위험한 것을 confirmDanger 로 받으면 한 번 더) + 낱말 「거절」 · 「나중에」 */
+function DecideFoot({
+  busy,
+  armed,
+  approveLabel,
+  denyLabel = "거절",
+  hint,
+  onApprove,
+  onDeny,
+  onLater,
+}: {
+  busy: "approve" | "deny" | null;
+  armed: boolean;
+  approveLabel: string;
+  denyLabel?: string;
+  hint: string | null;
+  onApprove: () => void;
+  onDeny: () => void;
+  onLater?: () => void;
+}) {
+  return (
+    <div className="apc-foot">
+      <Button onClick={onApprove} disabled={busy !== null} busy={busy === "approve"}>
+        {armed ? "한 번 더 눌러 허락" : approveLabel}
+      </Button>
+      <WordLink label={denyLabel} onClick={onDeny} disabled={busy !== null} />
+      {onLater && <WordLink label="나중에" onClick={onLater} disabled={busy !== null} />}
+      {hint && <span className="apc-foot__hint t-caption">{hint}</span>}
+    </div>
+  );
+}
+
+/**
+ * 승인 카드 한 장 — docs/design.md 지면 말투(J1-4): 상자·아이콘 원·배지 없이
+ * 눈썹 글(세션 · 때 · 상태, 위험이면 인주 「항상 묻는 행동」) → lead 명조 질문 → 명령(왼쪽 2px 먹 선) → 주 단추 「허락」 + 낱말.
+ */
 export function ApprovalCard({
   approval,
   onChange,
@@ -392,19 +423,19 @@ export function ApprovalCard({
   approval: Approval;
   onChange: (a: Approval) => void;
   showThreadLink?: boolean;
-  /** 위험 표시(danger) 권한은 허용을 두 번 눌러야(앞뒤 맥락 없이 누르는 곳 — 한눈에 등) */
+  /** 위험 표시(danger) 권한은 허락을 두 번 눌러야(앞뒤 맥락 없이 누르는 곳 — 한눈에 등) */
   confirmDanger?: boolean;
-  /** 세션 화면 오른쪽 패널: 여백을 줄이고, 이유 상자는 위험할 때만, 힌트 줄 없음 */
+  /** 세션 화면 위 지면: 여백을 줄이고, 힌트 줄 없음 */
   compact?: boolean;
   /** 폰: 한 줄 요약으로 접힌 채 시작(누르면 펼침) */
   collapsible?: boolean;
-  /** 다른 자리(한눈에 줄 등)에서 이 카드를 찾아 왔다 — 강조 테두리 */
+  /** 다른 자리(한눈에 줄 등)에서 이 카드를 찾아 왔다 — 왼쪽 인주 선 */
   focused?: boolean;
   /** 결정 브리프 「나중에」: 없으면 카드가 스스로 한 줄 요약으로 접힌다(세션 패널은 띠로 돌아가게 넘긴다) */
   onLater?: () => void;
 }) {
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
-  /** 위험한 허용을 한 번 눌러 둔 상태(4초 안에 한 번 더) */
+  /** 위험한 허락을 한 번 눌러 둔 상태(4초 안에 한 번 더) */
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(!collapsible);
   const bodyId = useId();
@@ -458,35 +489,39 @@ export function ApprovalCard({
   const hint = !pending || compact ? null : trust ? "10분 안에 답이 없으면 탭을 닫습니다" : isCc(a) ? "터미널에서 먼저 답해도 됩니다" : null;
   const tone = danger ? "red" : pending ? "amber" : "quiet";
   const later = onLater ?? (() => setOpen(false));
+  const approve = () => {
+    if (confirmDanger && danger && !armed) setArmed(true);
+    else void act("approve");
+  };
+  const sessionLink =
+    p.host && p.sessionId ? (
+      <a
+        className={`apc-meta__session${session ? "" : " apc-meta__session--text"}`}
+        href={sessionHash({ host: p.host, sessionId: p.sessionId })}
+        title={session ? sessionDisplayName(session) : (sessionName ?? undefined)}
+      >
+        {session ? <SessionLabel s={session} /> : (sessionName ?? "세션")}
+      </a>
+    ) : null;
+  const errorLine = error && (
+    <p className="apc-error t-caption" role="alert">
+      확인 필요 · {error}
+    </p>
+  );
 
   // 접힌 한 줄: 폰은 처음부터, 그 밖은 결정 브리프 「나중에」를 누른 뒤
   if (!open && pending) {
     const line = collapsedLine(a);
     return (
-      <button
-        type="button"
-        className={`apc-summary${danger ? " apc-summary--danger" : ""}`}
-        aria-expanded={false}
-        onClick={() => setOpen(true)}
-      >
-        <span className={`apc-icon apc-icon--sm tone-${head.tone}`} aria-hidden="true">
-          <Icon name={head.icon} size={15} />
-        </span>
+      <button type="button" className={`apc-summary${danger ? " apc-summary--danger" : ""}`} aria-expanded={false} onClick={() => setOpen(true)}>
         <span className="apc-summary__text">
-          <span className="apc-summary__title">
+          <span className="apc-summary__title t-label">
+            {danger && <span className="t-seal">항상 묻는 행동 · </span>}
             {line.title}
-            {danger && (
-              <Badge tone="red" className="apc-badge-sm">
-                항상 묻는 행동
-              </Badge>
-            )}
           </span>
           <span className={`apc-summary__peek${questions ? "" : " apc-summary__peek--mono"}`}>{line.peek}</span>
         </span>
-        <span className="apc-summary__open">
-          {questions || trust ? "답하기" : "펼치기"}
-          <Icon name="chevronDown" size={15} />
-        </span>
+        <span className="apc-summary__open t-ui">{questions || trust ? "답하기" : "펼치기"}</span>
       </button>
     );
   }
@@ -495,42 +530,22 @@ export function ApprovalCard({
     const ctx = contextOf(a);
     const bt = briefTitle(a);
     return (
-      <article
-        className={`apc apc--${tone} apc--brief${compact ? " apc--compact" : ""}${focused ? " apc--focus" : ""}`}
-        aria-label={a.summary}
-        id={bodyId}
-        data-approval-id={a.id}
-      >
+      <article className={`apc apc--${tone} apc--brief${compact ? " apc--compact" : ""}${focused ? " apc--focus" : ""}`} aria-label={a.summary} id={bodyId} data-approval-id={a.id}>
         <header className="apc-head apc-bhead">
-          <span className={`apc-icon apc-icon--fill tone-${head.tone}`} aria-hidden="true">
-            <Icon name={head.icon} size={compact ? 16 : 18} />
-          </span>
-          <div className="apc-head__text">
-            <h3 className="apc-title">
-              <span className="apc-title__text">{bt.title}</span>
-              {head.tool && <code className="apc-tool">{head.tool}</code>}
-              {danger && <Badge tone="red">항상 묻는 행동</Badge>}
-            </h3>
-            <p className="apc-who">
-              {p.host && p.sessionId ? (
-                <a
-                  className={`apc-meta__session${session ? "" : " apc-meta__session--text"}`}
-                  href={sessionHash({ host: p.host, sessionId: p.sessionId })}
-                  title={session ? sessionDisplayName(session) : (sessionName ?? undefined)}
-                >
-                  {session ? <SessionLabel s={session} /> : (sessionName ?? "세션")}
-                </a>
-              ) : (
-                <span className="apc-meta__session apc-meta__session--text">{sessionName ?? "Claude Code"}</span>
-              )}
-              <time className="apc-who__when" dateTime={a.createdAt} title={new Date(a.createdAt).toLocaleString("ko-KR")}>
-                {ago(a.createdAt, now)}
-              </time>
-            </p>
-          </div>
-          <span className={`apc-left${danger ? " apc-left--bad" : ""}`} title={new Date(a.expiresAt).toLocaleString("ko-KR")}>
-            {busy === "approve" ? "전달하는 중" : remainingShort(a.expiresAt, now)}
-          </span>
+          <p className="apc-who t-label">
+            {danger && <span className="apc-who__danger t-seal">항상 묻는 행동</span>}
+            {sessionLink ?? <span className="apc-meta__session apc-meta__session--text">{sessionName ?? "Claude Code"}</span>}
+            <time className="apc-who__when" dateTime={a.createdAt} title={new Date(a.createdAt).toLocaleString("ko-KR")}>
+              {ago(a.createdAt, now)}
+            </time>
+            <span className={`apc-left${danger ? " apc-left--bad" : ""}`} title={new Date(a.expiresAt).toLocaleString("ko-KR")}>
+              {busy === "approve" ? "전달하는 중" : remainingShort(a.expiresAt, now)}
+            </span>
+          </p>
+          <h3 className="apc-title t-lead">
+            <span className="apc-title__text">{bt.title}</span>
+            {head.tool && <code className="apc-tool">{head.tool}</code>}
+          </h3>
         </header>
         <div className={`apc-brief${ctx ? "" : " apc-brief--solo"}`}>
           {ctx && <BriefContext ctx={ctx} host={p.host ?? null} sessionId={p.sessionId ?? null} cwd={session?.cwd ?? null} />}
@@ -551,46 +566,15 @@ export function ApprovalCard({
               <>
                 <div className="apc-body">
                   <p className="apc-q__text apc-q__text--label">할 일</p>
-                  {danger && (
-                    <p className="apc-reason apc-reason--danger">
-                      <Icon name="alert" size={15} />
-                      {parsed?.dangerReason ?? "항상 묻는 행동입니다"}
-                    </p>
-                  )}
+                  {danger && <p className="apc-reason apc-reason--danger">{parsed?.dangerReason ? plainDanger(parsed.dangerReason) : "항상 묻는 행동입니다"}</p>}
                   {parsed?.body ? <pre className="apc-cmd">{parsed.body}</pre> : a.detail ? <div className="apc-detail"><LinkText text={a.detail} /></div> : null}
                 </div>
-                <div className="apc-foot">
-                  {hint && <span className="apc-foot__hint">{hint}</span>}
-                  <span className="apc-foot__btns">
-                    <Button variant="secondary" onClick={later} disabled={busy !== null} title="답하지 않고 접어 둡니다(카드는 그대로 기다립니다)">
-                      나중에
-                    </Button>
-                    <Button variant="danger-ghost" icon="x" disabled={busy !== null} busy={busy === "deny"} onClick={() => void act("deny")}>
-                      거절
-                    </Button>
-                    <Button
-                      variant={armed ? "danger" : "primary"}
-                      icon="check"
-                      disabled={busy !== null}
-                      busy={busy === "approve"}
-                      onClick={() => {
-                        if (confirmDanger && danger && !armed) setArmed(true);
-                        else void act("approve");
-                      }}
-                    >
-                      {armed ? "한 번 더 눌러 허용" : "허용"}
-                    </Button>
-                  </span>
-                </div>
+                <DecideFoot busy={busy} armed={armed} approveLabel="허락" hint={hint} onApprove={approve} onDeny={() => void act("deny")} onLater={later} />
               </>
             )}
           </div>
         </div>
-        {error && (
-          <p className="apc-error" role="alert">
-            {error}
-          </p>
-        )}
+        {errorLine}
       </article>
     );
   }
@@ -603,39 +587,20 @@ export function ApprovalCard({
       data-approval-id={a.id}
     >
       <header className="apc-head">
-        <span className={`apc-icon tone-${head.tone}`} aria-hidden="true">
-          <Icon name={head.icon} size={compact ? 16 : 18} />
-        </span>
-        <div className="apc-head__text">
-          <h3 className="apc-title">
-            <span className="apc-title__text">{head.title}</span>
-            {head.tool && <code className="apc-tool">{head.tool}</code>}
-            {danger && !trust && <Badge tone="red">항상 묻는 행동</Badge>}
-          </h3>
-          {/* 세션 줄은 따로(워크스페이스 구분 E): 메타 줄의 말줄임이 워크스페이스 알약을 통째로 「…」로 바꾸지 않게.
-              알약은 줄지 않고 세션 이름이 먼저 줄어든다 */}
-          {isCc(a) && p.host && p.sessionId ? (
-            <p className="apc-who">
-              <a
-                className={`apc-meta__session${session ? "" : " apc-meta__session--text"}`}
-                href={sessionHash({ host: p.host, sessionId: p.sessionId })}
-                title={session ? sessionDisplayName(session) : (sessionName ?? undefined)}
-              >
-                {session ? <SessionLabel s={session} /> : (sessionName ?? "세션")}
-              </a>
-            </p>
-          ) : null}
-          <p className="apc-meta">
-            {isCc(a) && host && <span className="apc-meta__keep">{host}</span>}
-            <time className="apc-meta__keep" dateTime={a.createdAt} title={new Date(a.createdAt).toLocaleString("ko-KR")}>
-              {ago(a.createdAt, now)}
-            </time>
-            <span className={`apc-state apc-state--${state.tone}`}>{busy === "approve" ? (isCc(a) ? "전달하는 중" : "실행하는 중") : state.text}</span>
-          </p>
-        </div>
-        {collapsible && pending && (
-          <Button variant="ghost" size="sm" icon="chevronUp" title="접기" onClick={() => setOpen(false)} aria-expanded={true} aria-controls={bodyId} />
-        )}
+        <p className="apc-meta t-label">
+          {danger && !trust && <span className="apc-meta__danger t-seal">항상 묻는 행동</span>}
+          {isCc(a) && sessionLink}
+          {isCc(a) && host && <span className="apc-meta__keep">{host}</span>}
+          <time className="apc-meta__keep" dateTime={a.createdAt} title={new Date(a.createdAt).toLocaleString("ko-KR")}>
+            {ago(a.createdAt, now)}
+          </time>
+          <span className={`apc-state apc-state--${state.tone}`}>{busy === "approve" ? (isCc(a) ? "전달하는 중" : "실행하는 중") : state.text}</span>
+        </p>
+        <h3 className="apc-title t-lead">
+          <span className="apc-title__text">{head.title}</span>
+          {head.tool && <code className="apc-tool">{head.tool}</code>}
+        </h3>
+        {collapsible && pending && <WordLink label="접기" onClick={() => setOpen(false)} />}
       </header>
 
       {questions && pending ? (
@@ -647,12 +612,7 @@ export function ApprovalCard({
           <div className="apc-body">
             {parsed ? (
               <>
-                {danger && pending && (
-                  <p className="apc-reason apc-reason--danger">
-                    <Icon name="alert" size={15} />
-                    {parsed.dangerReason ?? "항상 묻는 행동입니다"}
-                  </p>
-                )}
+                {danger && pending && <p className="apc-reason apc-reason--danger">{parsed.dangerReason ? plainDanger(parsed.dangerReason) : "항상 묻는 행동입니다"}</p>}
                 {parsed.body && <pre className={`apc-cmd${pending ? "" : " apc-cmd--done"}`}>{parsed.body}</pre>}
               </>
             ) : (
@@ -673,40 +633,15 @@ export function ApprovalCard({
             )}
             {showThreadLink && a.threadId && (
               // OTTO 는 대화 주소가 없다 — 그 대화를 대화 시트로 연다(U18)
-              <button type="button" className="apc-thread" onClick={() => openThreadSheet(a.threadId!)}>
-                이 요청이 나온 대화 보기
-              </button>
+              <p className="apc-thread">
+                <WordLink label="이 요청이 나온 대화 보기" onClick={() => openThreadSheet(a.threadId!)} />
+              </p>
             )}
           </div>
-          {pending && (
-            <div className="apc-foot">
-              {hint && <span className="apc-foot__hint">{hint}</span>}
-              <span className="apc-foot__btns">
-                <Button variant="danger-ghost" icon="x" disabled={busy !== null} busy={busy === "deny"} onClick={() => void act("deny")}>
-                  거절
-                </Button>
-                <Button
-                  variant={armed ? "danger" : "primary"}
-                  icon="check"
-                  disabled={busy !== null}
-                  busy={busy === "approve"}
-                  onClick={() => {
-                    if (confirmDanger && danger && !armed) setArmed(true);
-                    else void act("approve");
-                  }}
-                >
-                  {armed ? "한 번 더 눌러 허용" : isCc(a) ? "허용" : "승인하고 실행"}
-                </Button>
-              </span>
-            </div>
-          )}
+          {pending && <DecideFoot busy={busy} armed={armed} approveLabel={isCc(a) ? "허락" : "허락하고 실행"} hint={hint} onApprove={approve} onDeny={() => void act("deny")} />}
         </>
       )}
-      {error && (
-        <p className="apc-error" role="alert">
-          {error}
-        </p>
-      )}
+      {errorLine}
     </article>
   );
 }
@@ -717,7 +652,6 @@ function BriefLink({ l, host, sessionId, cwd }: { l: ApprovalContext["links"][nu
   if (l.url)
     return (
       <a className="apc-ctx__link" href={l.url} target="_blank" rel="noreferrer noopener" title={l.url}>
-        <Icon name="external" size={14} />
         <span className="apc-ctx__link-text">{l.label}</span>
       </a>
     );
@@ -728,13 +662,11 @@ function BriefLink({ l, host, sessionId, cwd }: { l: ApprovalContext["links"][nu
   if (l.path && rel && h && sid)
     return (
       <a className="apc-ctx__link apc-ctx__link--file" href={docsHash(h, sid, rel)} title={`파일 탭에서 열기 — ${rel}`}>
-        <Icon name="file" size={14} />
         <span className="apc-ctx__link-text">{l.label}</span>
       </a>
     );
   return (
     <span className="apc-ctx__link apc-ctx__link--plain" title={l.path}>
-      <Icon name="file" size={14} />
       <span className="apc-ctx__link-text">{l.label}</span>
     </span>
   );
@@ -752,19 +684,19 @@ export function briefPath(path: string, cwd: string | null): string | null {
   return p;
 }
 
-/** 맥락 칸: 왜 묻나(1~2문장) · 알아낸 것(3줄까지) · 근거(링크) */
+/** 맥락 칸: 왜 묻나(1~2문장) · 알아낸 것(3줄까지) · 근거(링크) — label 눈썹 글 + 본문, 상자 없음 */
 function BriefContext({ ctx, host, sessionId, cwd }: { ctx: ApprovalContext; host: string | null; sessionId: string | null; cwd: string | null }) {
   return (
     <div className="apc-ctx" aria-label="맥락">
       {ctx.why && (
         <div className="apc-ctx__part">
-          <p className="apc-ctx__h">왜 묻나</p>
+          <p className="apc-ctx__h t-label">왜 묻나</p>
           <p className="apc-ctx__why">{ctx.why}</p>
         </div>
       )}
       {ctx.found.length > 0 && (
         <div className="apc-ctx__part">
-          <p className="apc-ctx__h">알아낸 것</p>
+          <p className="apc-ctx__h t-label">알아낸 것</p>
           <ul className="apc-ctx__found">
             {ctx.found.map((f, i) => (
               <li key={i}>{f}</li>
@@ -774,7 +706,7 @@ function BriefContext({ ctx, host, sessionId, cwd }: { ctx: ApprovalContext; hos
       )}
       {ctx.links.length > 0 && (
         <div className="apc-ctx__part">
-          <p className="apc-ctx__h">근거</p>
+          <p className="apc-ctx__h t-label">근거</p>
           <div className="apc-ctx__links">
             {ctx.links.map((l, i) => (
               <BriefLink key={i} l={l} host={host} sessionId={sessionId} cwd={cwd} />
@@ -786,7 +718,7 @@ function BriefContext({ ctx, host, sessionId, cwd }: { ctx: ApprovalContext; hos
   );
 }
 
-/** 신뢰 질문 카드 본문: 실제 경로, 살펴본 것(본문 없이 있는지·개수만 — hooks·MCP 는 경고색), 「열지 않기」/「신뢰하고 열기」 */
+/** 신뢰 질문 본문: 실제 경로, 살펴본 것(본문 없이 있는지·개수만 — hooks·MCP 는 인주 「주의」), 「신뢰하고 열기」 + 「열지 않기」 */
 function TrustBody({
   a,
   trust,
@@ -817,7 +749,7 @@ function TrustBody({
           <ul className="apc-trust__list" aria-label="살펴본 것">
             {lines.map((l, i) => (
               <li key={i} className={`apc-trust__item${l.warn ? " apc-trust__item--warn" : ""}`}>
-                <Icon name={l.warn ? "alert" : "check"} size={14} />
+                <span className="apc-trust__mark t-label">{l.warn ? "주의" : "봄"}</span>
                 <span>{l.text}</span>
               </li>
             ))}
@@ -825,58 +757,7 @@ function TrustBody({
         )}
         {a.execResult && <p className={`apc-result${a.execStatus === "failed" ? " apc-result--bad" : ""}`}>{a.execResult.text}</p>}
       </div>
-      {pending && (
-        <div className="apc-foot">
-          {hint && <span className="apc-foot__hint">{hint}</span>}
-          <span className="apc-foot__btns">
-            <Button variant="danger-ghost" icon="x" disabled={busy !== null} busy={busy === "deny"} onClick={() => onAct("deny")}>
-              열지 않기
-            </Button>
-            <Button variant="primary" icon="check" disabled={busy !== null} busy={busy === "approve"} onClick={() => onAct("approve")}>
-              신뢰하고 열기
-            </Button>
-          </span>
-        </div>
-      )}
+      {pending && <DecideFoot busy={busy} armed={false} approveLabel="신뢰하고 열기" denyLabel="열지 않기" hint={hint} onApprove={() => onAct("approve")} onDeny={() => onAct("deny")} />}
     </>
-  );
-}
-
-export function ApprovalsView({ refreshKey, onError }: { refreshKey: number; onError: (e: unknown) => void }) {
-  const [items, setItems] = useState<Approval[] | null>(null);
-
-  useEffect(() => {
-    api.approvals().then(setItems).catch(onError);
-  }, [refreshKey, onError]);
-
-  if (!items) return <div className="page" />;
-  const pending = items.filter((a) => a.status === "pending");
-  const decided = items.filter((a) => a.status !== "pending");
-  const update = (n: Approval) => setItems((xs) => xs && xs.map((x) => (x.id === n.id ? n : x)));
-
-  return (
-    <div className="page">
-      <div className="column">
-        <section>
-          <h2 className="page__h">승인 대기</h2>
-          {pending.length === 0 && <p className="page__empty">기다리는 요청이 없습니다.</p>}
-          <div className="stack">
-            {pending.map((a) => (
-              <ApprovalCard key={a.id} approval={a} onChange={update} showThreadLink />
-            ))}
-          </div>
-        </section>
-        {decided.length > 0 && (
-          <section>
-            <h2 className="page__h">최근 결정</h2>
-            <div className="stack">
-              {decided.map((a) => (
-                <ApprovalCard key={a.id} approval={a} onChange={update} showThreadLink />
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
-    </div>
   );
 }

@@ -138,7 +138,7 @@ describe("G1 승인 카드 — 결정 브리프(시안 승인 B)", () => {
     expect(html).toContain("apc--brief");
     expect(html).toContain("도구 실행 허용");
     expect(html).toContain('<pre class="apc-cmd">pnpm build</pre>');
-    for (const b of [">나중에<", ">거절<", ">허용<"]) expect(html).toContain(b);
+    for (const b of [">나중에<", ">거절<", ">허락<"]) expect(html).toContain(b);
     const trust = renderToStaticMarkup(<ApprovalCard approval={ask({ action: "claude_code.trust" }, { questions: undefined, cwd: "/x" })} onChange={() => {}} />);
     expect(trust).not.toContain("apc--brief");
   });

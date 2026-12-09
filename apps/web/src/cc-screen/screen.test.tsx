@@ -103,13 +103,20 @@ describe("넓은 화면(세션 화면·승인함의 세션 목록은 앱 왼쪽 
     const html = screen({ wide: true, pane: "approvals" });
     // 칸 고르기는 아이콘 탭 막대가 아니라 낱말 줄 「세션 · 승인함 · 사용량 · 아티팩트」(D2-6 — 폰·넓은 화면 같게)
     expect(html).not.toContain("ccs-nav__opt");
-    expect(screen({ pane: "approvals" })).toMatch(/class="ws-index ccs-wnav"[^]*href="#\/workshop\/approvals" aria-current="page"/);
-    expect(html).toContain('<h1 class="t-display ws-sessions__title">승인함</h1>');
+    // J1-4: 켜진 낱말은 지금 화면(승인함) 하나뿐 — 기다리는 수는 낱말을 칠하지 않고 인주 숫자로
+    const nav = screen({ pane: "approvals" });
+    expect(nav).toMatch(/<nav class="ccn"[^]*class="ccn__item t-ui ccn__item--on" href="#\/workshop\/approvals" aria-current="page"[^>]*>승인함<span class="ccn__count" aria-hidden="true">2<\/span>/);
+    expect(nav.match(/ccn__item--on/g)).toHaveLength(1);
+    const usageNav = screen({ pane: "usage" });
+    expect(usageNav.match(/ccn__item--on/g)).toHaveLength(1);
+    expect(usageNav).toMatch(/ccn__item--on" href="#\/workshop\/usage"/);
+    expect(usageNav).not.toContain("d-word--seal");
+    expect(html).toContain('<h1 class="t-display apx-head__title">승인함</h1>');
     expect(html).toContain("기다리는 것 2");
     expect(html).toContain("OTTO 가 대신 정한 것");
     // 옛 둥근 카드(apc) 없이, 권한 요청 한 장마다 세션 화면과 같은 지면 글(질문 + 「허락」 + 「거절」)
     expect(html).not.toMatch(/class="apc apc--amber/);
-    expect(html.match(/<li class="ws-inbox__card/g)).toHaveLength(2);
+    expect(html.match(/<li class="apx-card/g)).toHaveLength(2);
   });
 });
 

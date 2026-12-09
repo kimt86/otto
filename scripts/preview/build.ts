@@ -27,6 +27,7 @@ import { MemorySecrets } from "../../apps/core/src/memory-secrets.ts";
 import { PREVIEW_VAULT_KEY_FILE } from "../../apps/core/src/vault/preview-key.ts";
 import { demoRelay } from "./demo-relay.ts";
 import { DEMO_ACCOUNTS_FILE, type DemoAccountsFixture } from "../../apps/core/src/demo-accounts.ts";
+import { tokenWeight } from "../../apps/core/src/cc/sub-usage.ts";
 import { SCENES, scenePng } from "./photos.ts";
 
 export interface BuildOptions {
@@ -1496,6 +1497,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     ],
   };
   fs.writeFileSync(path.join(o.dataDir, DEMO_ACCOUNTS_FILE), JSON.stringify(demoAccounts, null, 1));
+  seedUsage(db, base);
 
   // ── 23. 나와 OTTO: 기억이 찬 모습(D2-9) — 사실 더·닫힌 사실·하루 요약·교대·지금 챙기는 것·핵심 기억 파일 ──
   ([
@@ -1611,4 +1613,86 @@ function toneWav(sec: number, hz: number): Buffer {
     buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * hz * i) / rate) * 6000 * env), 44 + i * 2);
   }
   return buf;
+}
+
+/**
+ * 사용량 화면(#/workshop/usage)이 찬 얼굴로 보이게 — Claude Code 토큰 기록(cc_tokens) 30일치와 지금 계정(acct-a) 7일 사용률 표본(cc_limit_samples).
+ * 표본의 % 는 이번 창 시작부터 쌓인 견적 무게에 비례해 오르고 마지막이 71%(demo-accounts 의 acct-a 와 같은 값)다.
+ * 그제 새벽 한 번은 토큰 없이 2% 가 올라 「기록 없는 사용」 줄이 생긴다. 지난 두 창은 끝 % 63·86, 그 앞 창은 표본이 없다(「% 기록 없음」).
+ * 프로젝트 이름은 지어낸 저장소 이름. 다른 칸의 난수가 바뀌지 않게 따로 씨앗을 쓴다.
+ */
+function seedUsage(db: ReturnType<typeof openDb>, base: number) {
+  const R = rng(20261209 + 77);
+  const WEEK = 7 * DAY_MS;
+  const ACCOUNT = "acct-a";
+  const reset = base + (52 * 60 + 20) * 60_000;
+  const winStart = reset - WEEK;
+  // 프로젝트 → 세션들(otto-ui·run-crew 는 가짜 relay 세션이라 이름이 붙는다) · 무게 · 모델
+  const projects: { project: string; host: string; sessions: string[]; weight: number; models: string[] }[] = [
+    { project: "otto-ui", host: PREVIEW_HOST, sessions: [DEMO_SESS.otto1, DEMO_SESS.otto2, DEMO_SESS.otto3], weight: 1, models: ["claude-opus-5-5", "claude-opus-5-5", "claude-sonnet-5-5"] },
+    { project: "run-crew", host: PREVIEW_HOST, sessions: [DEMO_SESS.crew1, DEMO_SESS.crew2], weight: 0.45, models: ["claude-sonnet-5-5", "claude-opus-5-5"] },
+    { project: "blog-notes", host: PREVIEW_HOST, sessions: [randomUUID(), randomUUID()], weight: 0.28, models: ["claude-sonnet-5-5"] },
+    { project: "moving-plan", host: PREVIEW_HOST, sessions: [randomUUID()], weight: 0.12, models: ["claude-haiku-5-5", "claude-sonnet-5-5"] },
+    { project: "OTTO 앱", host: "OTTO", sessions: [randomUUID()], weight: 0.08, models: ["claude-haiku-5-5"] },
+  ];
+  const ins = db.prepare(
+    "INSERT INTO cc_tokens (host, msg_id, session_id, project, model, at, input, cache_write, cache_read, output, sub) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+  );
+  const events: { t: number; w: number }[] = [];
+  const todayKst = new Date(base + KST_MS).toISOString().slice(0, 10);
+  /** 오늘에서 n 날, 한국 h 시 */
+  const kstAt = (n: number, h: number) => Date.parse(`${todayKst}T${String(h).padStart(2, "0")}:00:00+09:00`) + n * DAY_MS;
+  // 「기록 없는 사용」 틈: 그제 새벽 01:00–04:00(토큰은 9시부터라 이 틈에 없다)
+  const gapStart = kstAt(-2, 1);
+  const gapEnd = kstAt(-2, 4);
+  let msg = 0;
+  for (let n = -29; n <= 0; n++) {
+    // 날마다 바쁜 정도가 다르다(주말은 덜)
+    const dow = new Date(kstAt(n, 12) + KST_MS).getUTCDay();
+    const busy = (dow === 0 || dow === 6 ? 0.45 : 1) * (0.6 + R.next() * 0.9);
+    for (let h = 9; h <= 23; h++) {
+      const t0 = kstAt(n, h);
+      if (t0 + 3600_000 > base) continue;
+      for (const p of projects) {
+        if (!R.chance(Math.min(0.92, 0.55 * p.weight * busy + 0.08))) continue;
+        const sid = R.pick(p.sessions);
+        const model = R.pick(p.models);
+        const k = p.weight * busy;
+        const t = t0 + R.int(0, 59) * 60_000;
+        const input = Math.round(R.int(800, 6000) * (0.5 + k));
+        const cacheWrite = Math.round(R.int(8000, 42000) * (0.5 + k));
+        const cacheRead = Math.round(R.int(180_000, 1_400_000) * (0.4 + k));
+        const output = Math.round(R.int(1500, 12_000) * (0.5 + k));
+        ins.run(p.host, `preview-${++msg}`, sid, p.project, model, new Date(t).toISOString(), input, cacheWrite, cacheRead, output);
+        if (t > winStart) events.push({ t, w: tokenWeight(model, { input, cacheWrite, cacheRead, output }) });
+      }
+    }
+  }
+  events.sort((a, b) => a.t - b.t);
+  const total = events.reduce((a, e) => a + e.w, 0) || 1;
+  const sample = db.prepare("INSERT INTO cc_limit_samples (account, at, percent, resets_at, seen_at, cur) VALUES (?, ?, ?, ?, ?, 1)");
+  // 지난 두 창: 창 끝 무렵 표본 하나씩(30일 보기의 주기 줄)
+  for (const [k, p] of [
+    [2, 63],
+    [1, 86],
+  ] as [number, number][]) {
+    const r = reset - k * WEEK;
+    const iso = new Date(r - 5 * 3600_000).toISOString();
+    sample.run(ACCOUNT, iso, p, new Date(r).toISOString(), iso);
+  }
+  // 이번 창: 3시간마다(+ 틈의 양 끝) 그때까지 쌓인 무게 비율 × 69, 틈 뒤로는 + 2
+  const times = new Set<number>([gapStart, gapEnd, base - 15 * 60_000]);
+  for (let t = winStart + 3 * 3600_000; t < base - 20 * 60_000; t += 3 * 3600_000) times.add(t);
+  const resetIso = new Date(reset).toISOString();
+  let cum = 0;
+  let i = 0;
+  let last = -1;
+  for (const t of [...times].filter((x) => x > winStart && x < base).sort((a, b) => a - b)) {
+    while (i < events.length && events[i]!.t <= t) cum += events[i++]!.w;
+    const pct = Math.round(((69 * cum) / total + (t >= gapEnd ? 2 : 0)) * 10) / 10;
+    if (pct <= last) continue;
+    last = pct;
+    const iso = new Date(t).toISOString();
+    sample.run(ACCOUNT, iso, pct, resetIso, iso);
+  }
 }
