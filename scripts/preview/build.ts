@@ -640,10 +640,13 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   // ── 11. 운동(워치 가져오기·손으로 적은 웨이트·몸 재기) ─────────────────────────────
   log("운동");
   const runs: Record<string, unknown>[] = [];
+  // 지난주(월~일)는 화·목·토 세 번을 빼지 않는다 — 목표 「러닝 3번」을 「이룸」(done)으로 두므로 센 값도 3 이상이어야
+  // 돌아보기 편지(「이뤘어요」)와 표(3/3)가 같은 말을 한다. 그 앞 주들만 15% 쉰다.
+  const lastWeekStart = -((dow(0) + 6) % 7) - 7;
   for (let n = -89; n <= 0; n++) {
     const wd = dow(n);
     const planned = wd === 2 || wd === 4 || wd === 6 || (wd === 0 && R.chance(0.4));
-    if (!planned || (n < -7 && !R.chance(0.85))) continue;
+    if (!planned || (n < lastWeekStart && !R.chance(0.85))) continue;
     const start = wd === 6 ? "07:30" : "06:40";
     if (!isPast(n, start)) continue;
     const km = wd === 6 ? R.round(10, 16, 0.1) : R.round(5, 8.5, 0.1);
@@ -1348,7 +1351,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     "INSERT INTO plan_reviews (level, period_start, period_end, draft_json, user_note, decisions_json, status, created_at, updated_at, done_at) VALUES (?, ?, ?, ?, ?, '{}', 'done', ?, ?, ?)",
   );
   // 지난주는 일부러 닫지 않는다 — 계획 지면 「지난 주 돌아보기」 인주 점 → 네 걸음 → 「이대로 닫기」가 살아 있게.
-  // 줄을 넣지 않으면 core 가 열 때 그 주 목표(러닝 3번 이룸, 일기 7편·러닝 40km·스케치·책 한 권 못 이룸)와 할 일·기록으로 초안을 만든다.
+  // 줄을 넣지 않으면 core 가 열 때 그 주 목표(러닝 3번 이룸 — 지난주 화·목·토는 늘 뜀, 일기 7편·러닝 40km·스케치 못 이룸, 책 한 권은 그 주에 끝낸 책이 들면 이룸)와 할 일·기록으로 초안을 만든다.
   const pm = plan.get(goals.pmRun!);
   if (pm) {
     const draft = {

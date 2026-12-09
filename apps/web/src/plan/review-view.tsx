@@ -66,6 +66,54 @@ const joinAnd = (xs: string[]): string => {
   const prev = head[head.length - 1]!;
   return `${head.join(", ")}${endsWithBatchim(prev.replace(/[「」]/g, "")) ? "과" : "와"} ${xs[xs.length - 1]}`;
 };
+type DoneGoal = Review["draft"]["done"]["goals"][number];
+
+/** 진척 글 「3/4」 · 「12.4/50km」 · 「12,000/300,000원」 읽기. 「끝냄」·「?/2」처럼 못 읽으면 null */
+export function parseProgress(text: string): { current: number; target: number; unit: string } | null {
+  const m = /^\s*([\d.,]+)\s*\/\s*([\d.,]+)\s*(\S*)\s*$/.exec(text);
+  if (!m) return null;
+  const current = Number(m[1]!.replace(/,/g, ""));
+  const target = Number(m[2]!.replace(/,/g, ""));
+  return Number.isFinite(current) && Number.isFinite(target) ? { current, target, unit: m[3] ?? "" } : null;
+}
+
+/** 정말 이룬 목표인가: 센 값이 있으면 목표값 이상일 때만(「2/3」은 손으로 끝냄을 눌렀어도 이룬 것이 아님).
+ *  못 읽는 진척(체크 목표 「끝냄」)과 「원」 목표(쓰는 돈 상한 — 목표값 이하가 이룸일 수 있다)는 core 판단을 믿는다 */
+export function reachedGoal(g: Pick<DoneGoal, "progress">): boolean {
+  const p = parseProgress(g.progress);
+  if (!p || p.unit === "원") return true;
+  return p.current >= p.target;
+}
+
+/** 못 미친 채 끝낸 목표의 모자란 양 단위: 진척 글 단위(km·시간), 없으면 목표 글의 세는 말(「러닝 3번」 → 번) */
+const shortUnit = (g: DoneGoal, p: { target: number; unit: string }): string => {
+  if (p.unit) return p.unit;
+  const m = new RegExp(`${p.target}\\s*([${[...COUNTERS].join("")}])`).exec(g.text);
+  return m?.[1] ?? "";
+};
+
+/** 낫표 안이 이 글자 수 이하면 「…」+조사 전체를 한 덩어리로(폰 lead 한 줄 ≈ 18자라 넘치지 않는다) */
+const GLUE_WHOLE = 14;
+
+/** 낫표 묶음 + 조사를 줄바꿈 없는 덩어리로 가른다 — 「책 한 권 끝내기」 뒤에서 줄이 바뀌어 다음 줄이 「를」로 시작하지 않게.
+ *  낫표 안이 짧으면(GLUE_WHOLE 이하) 「…」+조사 전체, 길면 낫표 안 마지막 낱말 + 」 + 조사만 묶어 좁은 폭에서도 넘치지 않는다.
+ *  덩어리(glue)는 화면에서 white-space: nowrap span 이 된다.
+ *  (U+2060 WORD JOINER 는 Chrome 의 keep-all 에서 」 뒤 끊김을 막지 못했다 — 2026-12-09 390px 스크린샷) */
+export function glueParticles(text: string): { text: string; glue: boolean }[] {
+  const out: { text: string; glue: boolean }[] = [];
+  const re = /「([^」]*)」[가-힣]+/g;
+  let at = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const inner = m[1]!;
+    const cut = inner.length <= GLUE_WHOLE ? m.index : m.index + 1 + inner.lastIndexOf(" ") + 1;
+    if (cut > at) out.push({ text: text.slice(at, cut), glue: false });
+    out.push({ text: text.slice(cut, m.index + m[0].length), glue: true });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at), glue: false });
+  return out;
+}
+
 /** 편지에 못 이룬 목표를 몇 개까지 문장으로 쓰나(나머지는 ② 장에) */
 const LETTER_MISSED = 3;
 
@@ -98,12 +146,19 @@ export function letterOf(r: Review, today?: string): string {
   const paras: string[] = [];
   const head: string[] = [];
   if (early) head.push(`${dayWord(daysLeft)} 남았어요.`);
-  const won = d.done.goals.map((g) => `「${g.text}」`);
+  // 이룬 목표는 센 값이 목표값 이상인 것만 — 표의 솔색(이룸)과 같은 조건(reachedGoal)
+  const reached = d.done.goals.filter(reachedGoal);
+  const won = reached.map((g) => `「${g.text}」`);
   if (won.length) {
-    const last = d.done.goals[d.done.goals.length - 1]!.text;
+    const last = reached[reached.length - 1]!.text;
     head.push(`${joinAnd(won)}${object(last)} 이뤘어요.`);
   }
   if (head.length) paras.push(head.join(" "));
+  // 끝냄으로 두었지만 목표값에 못 미친 것 — 이뤘다고 하지 않고 모자란 양을 말한다
+  const short = d.done.goals.flatMap((g) => {
+    const p = reachedGoal(g) ? null : parseProgress(g.progress);
+    return p ? [`「${g.text}」${topic(g.text)} ${amount(p.target - p.current, shortUnit(g, p))} 모자란 채로 끝냈어요.`] : [];
+  });
   const miss = d.missed.slice(0, LETTER_MISSED).map((m) => {
     const q = `「${m.text}」${topic(m.text)}`;
     if (m.decided) return `${q} ${m.decided.choice === "carry" ? "이어가기로 했어요" : m.decided.choice === "shrink" ? "줄여서 이어가기로 했어요" : "내려놓았어요"}.`;
@@ -114,7 +169,7 @@ export function letterOf(r: Review, today?: string): string {
   });
   const more = d.missed.length - LETTER_MISSED;
   if (more > 0) miss.push(`나머지 ${NATIVE[more] ?? `${more}개`}${endsWithBatchim(NATIVE[more] ?? "개") ? "은" : "는"} 다음 장에 적어 두었어요.`);
-  if (miss.length) paras.push(miss.join(" "));
+  if (short.length || miss.length) paras.push([...short, ...miss].join(" "));
   if (!paras.length) return d.done.todos > 0 || d.done.records.length > 0 ? `${word}에는 목표에 닿은 것은 없지만, 손이 간 일은 아래에 적어 두었어요.` : `${word}에 남은 것이 아직 없어요.`;
   if (early) paras.push(`${LAST_DAY[r.level]} 저녁에 같이 돌아봐요.`);
   else if (r.status !== "done" && d.missed.some((m) => !m.decided)) paras.push(d.missed.length > 1 ? "못 이룬 것은 하나씩 어떻게 할지 정해 봐요." : "못 이룬 것은 어떻게 할지 정해 봐요.");
@@ -363,7 +418,15 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
             <div className="plan-letter__body">
               {letter.split(/\n+/).map((p, i) => (
                 <p key={i} className="t-lead">
-                  {p}
+                  {glueParticles(p).map((seg, j) =>
+                    seg.glue ? (
+                      <span key={j} className="plan-letter__glue">
+                        {seg.text}
+                      </span>
+                    ) : (
+                      seg.text
+                    ),
+                  )}
                 </p>
               ))}
             </div>
@@ -375,12 +438,15 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
         </article>
         {(d.done.goals.length > 0 || facts.length > 0) && (
           <div className="plan-rv-facts">
-            {d.done.goals.map((g) => (
-              <p key={g.id} className="t-body plan-rv-fact" data-done-goal={g.id}>
-                <span className="plan-rv-fact__text">{g.text}</span>
-                <span className="plan-rv-fact__num">{g.progress}</span>
-              </p>
-            ))}
+            {d.done.goals.map((g) => {
+              const ok = reachedGoal(g);
+              return (
+                <p key={g.id} className="t-body plan-rv-fact" data-done-goal={g.id} data-reached={ok ? "" : undefined}>
+                  <span className="plan-rv-fact__text">{g.text}</span>
+                  <span className={`plan-rv-fact__num${ok ? " plan-rv-fact__num--reached" : ""}`}>{g.progress}</span>
+                </p>
+              );
+            })}
             {facts.length > 0 && <p className="t-caption plan-rv-facts__line">{facts.join(" · ")}</p>}
           </div>
         )}
