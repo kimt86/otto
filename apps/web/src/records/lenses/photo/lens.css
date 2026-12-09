@@ -1,28 +1,25 @@
 /* 사진 렌즈(D2-5). 접두 photo-. 사진은 모서리 4, 틀·그림자 없음. */
 .photo-head {
-  margin-bottom: var(--s-7);
+  margin-bottom: var(--s-4);
 }
-.photo-head__top {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: end;
-  margin-bottom: var(--s-5);
-}
-.photo-head__eyebrow {
-  grid-column: 1 / -1;
-  color: var(--ink-3);
-  margin-bottom: var(--s-2);
+.photo-head__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-bottom: var(--s-4);
 }
 .photo-head__count {
   display: flex;
   align-items: baseline;
   gap: var(--s-2);
+  margin: 0;
   font-family: var(--font-serif);
   font-variant-numeric: tabular-nums lining-nums;
 }
 .photo-head__n {
   font-size: 4.5rem;
-  line-height: 1;
+  line-height: 1.04;
   letter-spacing: -0.03em;
 }
 .photo-head__unit {
@@ -31,14 +28,13 @@
   font-weight: 500;
   color: var(--ink-2);
 }
-.photo-head__last {
-  color: var(--ink-3);
-  padding-bottom: var(--s-2);
-}
 .photo-head__empty {
   color: var(--ink-2);
 }
 .photo-head__acts {
+  margin: 0;
+}
+.photo-head__more {
   margin-top: var(--s-3);
 }
 
@@ -56,6 +52,10 @@
 }
 .photo-mosaic__tile {
   position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
   margin: 0;
   overflow: hidden;
   border-radius: var(--r-1);
@@ -84,10 +84,94 @@
   color: var(--ink-3);
   background: var(--paper-sunk);
 }
+/* 대표 자리: 넷 칸 — 2×2 한 장 + 네 장이 두 줄에(폰 첫 화면의 반 안) */
+.photo-mosaic.is-head {
+  --cols: 4;
+}
 @container (min-width: 560px) {
   .photo-mosaic {
     --cols: 4;
   }
+  .photo-mosaic.is-head {
+    --cols: 6;
+  }
+}
+.photo-mosaic__tile:active {
+  opacity: 0.85;
+}
+
+/* 크게 보기 지면 — 먹 바탕 한 장, 위 닫기·장 수, 아래 날짜·설명 */
+.photo-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--ink);
+  color: var(--paper);
+  animation: d-fade var(--m-settle) both;
+  touch-action: pan-y;
+  user-select: none;
+}
+.photo-stage__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: env(safe-area-inset-top) var(--gutter) 0;
+}
+.photo-stage__close {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.photo-stage__n {
+  color: color-mix(in srgb, var(--paper) 60%, transparent);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.photo-stage__frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.photo-stage__img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.photo-stage__prev,
+.photo-stage__next {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.photo-stage__prev {
+  left: 0;
+  cursor: w-resize;
+}
+.photo-stage__next {
+  right: 0;
+  cursor: e-resize;
+}
+.photo-stage__cap {
+  padding: var(--s-4) var(--gutter) calc(var(--s-6) + env(safe-area-inset-bottom));
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+}
+.photo-stage__date {
+  color: color-mix(in srgb, var(--paper) 60%, transparent);
+}
+.photo-stage__text {
+  margin-top: var(--s-2);
+  color: inherit;
 }
 
 /* 줄: 사진 띠 높이 72 */

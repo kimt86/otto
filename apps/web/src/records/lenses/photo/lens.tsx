@@ -1,7 +1,8 @@
 // 사진 렌즈(D2-5, docs/design.md §5.3).
 // 대표 자리: 사진 모자이크(최근 것부터, 첫 장과 몇 장은 크게) + 「이번 달 N장 · 사진 넣기」. 사진은 모서리 4, 상자·테두리 없음.
 // 줄: 그날 사진을 한 줄로 묶어 caption 「사진 6장」 + 높이 72 사진 띠. 펼침: 그날 사진마다 설명 고치기·지우기.
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Field } from "../../../design/field.tsx";
 import { WordLink, WordLinks } from "../../../design/words.tsx";
 import { photoFileUrl, photosApi, type PhotoInfo } from "../../extra-api.ts";
@@ -125,10 +126,68 @@ export function tileOf(p: PhotoInfo, i: number): "big" | "wide" | "one" {
   return "one";
 }
 
+/** 대표 자리에서 먼저 보이는 장 수(2×2 한 장 + 네 장 — 폰 첫 화면의 반 안) */
+export const HEAD_TILES = 5;
+
+/** 사진 크게 보기 지면: 좌우로 밀어 넘기고, 아래 날짜·설명. Esc·닫기로 닫는다 */
+export function Stage({ photos, at, onClose }: { photos: PhotoInfo[]; at: number; onClose: () => void }) {
+  const [i, setI] = useState(at);
+  const start = useRef<number | null>(null);
+  const p = photos[i];
+  const go = (d: number) => setI((x) => Math.max(0, Math.min(photos.length - 1, x + d)));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowRight") go(1);
+      else if (e.key === "ArrowLeft") go(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose]);
+  if (!p) return null;
+  const s = photoStamp(p);
+  const node = (
+    <div
+      className="photo-stage"
+      role="dialog"
+      aria-modal="true"
+      aria-label="사진 크게 보기"
+      onPointerDown={(e: RPointerEvent) => (start.current = e.clientX)}
+      onPointerUp={(e: RPointerEvent) => {
+        const dx = start.current === null ? 0 : e.clientX - start.current;
+        start.current = null;
+        if (Math.abs(dx) > 48) go(dx < 0 ? 1 : -1);
+      }}
+    >
+      <div className="photo-stage__top">
+        <button type="button" className="photo-stage__close t-ui" onClick={onClose}>
+          닫기
+        </button>
+        <span className="t-caption photo-stage__n">
+          {i + 1} / {photos.length}
+        </span>
+      </div>
+      <div className="photo-stage__frame">
+        <Thumb p={p} className="photo-stage__img" />
+        {i > 0 && <button type="button" className="photo-stage__prev" aria-label="앞 사진" onClick={() => go(-1)} />}
+        {i < photos.length - 1 && <button type="button" className="photo-stage__next" aria-label="다음 사진" onClick={() => go(1)} />}
+      </div>
+      <div className="photo-stage__cap">
+        {s && <p className="t-label photo-stage__date">{`${s.date.slice(0, 4)}년 ${dayLabel(s.date)} · ${s.time}`}</p>}
+        {p.caption && <p className="t-lead photo-stage__text">{p.caption}</p>}
+      </div>
+    </div>
+  );
+  return typeof document === "undefined" ? node : createPortal(node, document.body);
+}
+
 function Head() {
   const today = todayIso();
   const photos = useLoad(() => all(), []);
   const [busy, setBusy] = useState(false);
+  const [all15, setAll15] = useState(false);
+  const [stage, setStage] = useState<number | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const list = [...(photos.data?.photos ?? [])].sort((a, b) => {
     const x = photoStamp(a);
@@ -136,8 +195,8 @@ function Head() {
     return `${y?.date}${y?.time}`.localeCompare(`${x?.date}${x?.time}`);
   });
   const month = list.filter((p) => photoStamp(p)?.date.startsWith(today.slice(0, 7))).length;
-  const shown = list.slice(0, 15);
-  const last = shown[0] ? photoStamp(shown[0]) : null;
+  const shown = list.slice(0, all15 ? 24 : HEAD_TILES);
+  const last = list[0] ? photoStamp(list[0]) : null;
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
     setBusy(true);
@@ -150,29 +209,41 @@ function Head() {
   };
   return (
     <section className="photo-head" aria-label="사진">
-      <div className="photo-head__top">
-        <p className="t-label photo-head__eyebrow">{Number(today.slice(5, 7))}월 · 사진</p>
+      <p className="t-label lens-eyebrow photo-head__eyebrow">
+        {Number(today.slice(5, 7))}월 · 사진{last ? ` · 마지막 ${dayLabel(last.date)}` : ""}
+      </p>
+      <div className="photo-head__row">
         <p className="photo-head__count">
           <span className="photo-head__n">{photos.data ? month : "–"}</span>
           <span className="photo-head__unit">장</span>
         </p>
-        {last && <p className="t-caption photo-head__last">마지막 · {dayLabel(last.date)}</p>}
+        <WordLinks className="photo-head__acts" items={[{ label: busy ? "올리는 중" : "사진 넣기", seal: true, disabled: busy, onClick: () => file.current?.click() }]} />
       </div>
       {shown.length > 0 ? (
         <div className="photo-mosaic-wrap">
-        <div className="photo-mosaic">
-          {shown.map((p, i) => (
-            <figure key={p.id} className={`photo-mosaic__tile is-${tileOf(p, i)}`} style={{ "--i": i } as CSSProperties}>
-              <Thumb p={p} className="photo-mosaic__img" />
-            </figure>
-          ))}
-        </div>
+          <div className={`photo-mosaic${all15 ? " is-all" : " is-head"}`}>
+            {shown.map((p, i) => (
+              <button
+                type="button"
+                key={p.id}
+                className={`photo-mosaic__tile is-${all15 ? tileOf(p, i) : i === 0 ? "big" : "one"}`}
+                style={{ "--i": i } as CSSProperties}
+                onClick={() => setStage(i)}
+                aria-label={`${p.caption || "사진"} — 크게 보기`}
+              >
+                <Thumb p={p} className="photo-mosaic__img" />
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         photos.data && <p className="t-lead photo-head__empty">찍은 사진을 넣으면 날짜 자리에 놓여요.</p>
       )}
+      {list.length > HEAD_TILES && (
+        <WordLinks className="photo-head__more" items={[{ label: all15 ? "접기" : `모두 보기 · ${list.length}장`, onClick: () => setAll15((x) => !x) }]} />
+      )}
       <input ref={file} className="d-sr" type="file" accept="image/*" multiple onChange={(e) => void upload(e.currentTarget.files)} tabIndex={-1} aria-hidden="true" />
-      <WordLinks className="photo-head__acts" items={[{ label: busy ? "올리는 중" : "사진 넣기", disabled: busy, onClick: () => file.current?.click() }]} />
+      {stage !== null && <Stage photos={list} at={stage} onClose={() => setStage(null)} />}
     </section>
   );
 }

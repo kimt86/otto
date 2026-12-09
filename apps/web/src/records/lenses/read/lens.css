@@ -1,16 +1,15 @@
 /* 읽은 것 렌즈(D2-5). 접두 read-. 책 이름은 명조, 쪽수는 진척 선. */
 .read-head {
-  margin-bottom: var(--s-7);
+  margin-bottom: var(--s-4);
 }
 .read-head__eyebrow {
   color: var(--ink-3);
-  margin-bottom: var(--s-4);
 }
 .read-head__empty {
   color: var(--ink-2);
 }
 .read-book {
-  padding-bottom: var(--s-6);
+  padding-bottom: var(--s-3);
 }
 .read-book + .read-book {
   padding-top: var(--s-5);
@@ -40,33 +39,65 @@
   margin: 0;
 }
 
+/* 읽는 책이 더 있으면 접은 한 줄 */
+.read-more {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.read-more__n {
+  flex: none;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 4px;
+}
+.read-more__titles {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+
+/* 올해 목표 한 줄: label 왼쪽 · 숫자 오른쪽, 아래 진척 선, 그 아래(10) 읽고 싶은 책 */
 .read-year {
   margin-top: var(--s-5);
-  padding-top: var(--s-5);
-  border-top: 2px solid var(--rule-strong);
+}
+.read-year__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin: 0 0 var(--s-2);
 }
 .read-year__label {
   color: var(--ink-3);
 }
 .read-year__num {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-2);
-  margin: var(--s-2) 0 var(--s-3);
   font-family: var(--font-serif);
   font-variant-numeric: tabular-nums lining-nums;
 }
 .read-year__n {
-  font-size: 2.75rem;
+  font-size: 1.75rem;
   line-height: 1;
   letter-spacing: -0.02em;
 }
 .read-year__of {
-  font-size: 1.25rem;
+  font-size: 1rem;
   color: var(--ink-3);
 }
 .read-year__want {
-  margin-top: var(--s-4);
+  margin-top: 10px;
   color: var(--ink-3);
   word-break: keep-all;
 }
@@ -107,8 +138,10 @@
   font-size: 1.25rem;
   color: var(--ink-3);
 }
+/* 상태 낱말 넷은 한 줄에 */
 .read-edit__status {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2) var(--s-5);
+  flex-wrap: nowrap;
+  gap: var(--s-1) var(--s-3);
+  white-space: nowrap;
 }

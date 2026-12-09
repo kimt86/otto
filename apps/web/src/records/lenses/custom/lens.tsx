@@ -113,7 +113,7 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
     const avg = week.reduce((a, b) => a + b, 0) / 7;
     return (
       <section className="mine-head" aria-label={name}>
-        <p className="t-label mine-head__eyebrow">{name} · 오늘</p>
+        <p className="t-label lens-eyebrow mine-head__eyebrow">{name} · 오늘</p>
         <div className="mine-head__count">
           <Numeral value={data.data ? num(todayValue) : "–"} unit={unit} label={`오늘 ${name} ${num(todayValue)}${unit}`} />
         </div>
@@ -280,7 +280,7 @@ function NewLens() {
   };
   return (
     <section className="mine-new" aria-label="새 렌즈">
-      <p className="t-label mine-new__eyebrow">새 렌즈</p>
+      <p className="t-label lens-eyebrow mine-new__eyebrow">새 렌즈</p>
       <h2 className="t-display mine-new__q">무엇을 세고 싶으세요?</h2>
       <div className="mine-new__ask">
         <Field label="세고 싶은 것" hideLabel serif value={text} placeholder="커피 잔 수를 기록하고 싶어" onChange={setText} onSubmit={propose} />

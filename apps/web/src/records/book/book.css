@@ -932,8 +932,9 @@
 }
 
 /* 펼친 줄이 데스크 뒤로 잘리지 않게 */
+/* 위: 렌즈 줄(45) + 붙어 있는 날 머리(약 57)만큼 — 펼친 줄 제목이 날 머리 밑에 가려지지 않게(D2-5 고칠 점 12) */
 .book-row {
-  scroll-margin-top: 64px;
+  scroll-margin-top: 120px;
   scroll-margin-bottom: calc(var(--desk-h, 116px) + env(safe-area-inset-bottom) + var(--s-5));
 }
 
@@ -944,4 +945,13 @@
   line-height: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+
+/* 대표 자리 공통 리듬(D2-5 고칠 점 5): 렌즈 대표 자리의 eyebrow label 아래 14, 큰 숫자는 글자 키만큼의 줄 높이(음수 여백 없음) */
+.book-top .lens-eyebrow {
+  display: block;
+  margin: 0 0 14px;
+}
+.book-top .t-numeral-xl {
+  line-height: 1.04;
 }

@@ -131,7 +131,8 @@ export class VideoBlog {
     this.library = new PostLibrary(d.postsDir);
     this.now = d.now ?? (() => new Date());
     this.log = d.log ?? (() => {});
-    this.jobs = [];
+    // 작업 목록은 처음부터 읽어 둔다(뒤 작업이 꺼진 미리 보기에서도 「만드는 중」이 보이게). 끊긴 일 정리는 init() 이 한다
+    this.jobs = readJson<Job[]>(this.jobsFile, []);
   }
 
   /** 처음 켤 때: 채널·최근 목록 가져오기, 끊긴 일 정리, 남은 차례 이어 하기 */

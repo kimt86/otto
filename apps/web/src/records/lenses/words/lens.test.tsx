@@ -84,3 +84,40 @@ describe("글 렌즈 — 그림", () => {
     expect(h).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
 });
+
+describe("글 렌즈 — 새 글 → 자동 저장 → 계속 쓰기(D2-5 고칠 점 1)", () => {
+  it("대표 자리에서 연 글쓰기 지면은 Head 밖에 있어, 자동 저장 뒤 다시 그려도(다시 마운트돼도) 열린 채 저장된 글로 이어진다", async () => {
+    const { wordsSurface } = await import("./lens.tsx");
+    const { blankDoc } = await import("../../writing/writing-model.ts");
+    const { lensChanged } = await import("../../writing/lens-kit.ts");
+    installFakeApi();
+    const Head = words.Head!;
+    const range = { from: "2026-11-01", to: "2026-12-09" };
+    wordsSurface.set({ doc: blankDoc("memo", "2026-12-09"), start: "write" });
+    expect(renderToStaticMarkup(<Head range={range} entries={[]} />)).toContain("writing-write__body");
+    // 첫 자동 저장: 번호가 붙은 글로 바꿔 두고 흐름에 다시 읽기를 알린다
+    wordsSurface.saved({ app: "memo", id: 41, date: "2026-12-09", title: "", body: "첫 문장" });
+    lensChanged("words");
+    const again = renderToStaticMarkup(<Head range={range} entries={[]} />);
+    expect(again).toContain("writing-write__body");
+    expect(again).toContain("첫 문장");
+    expect(wordsSurface.get()?.doc.id).toBe(41);
+    wordsSurface.set(null);
+    expect(renderToStaticMarkup(<Head range={range} entries={[]} />)).not.toContain("writing-write__body");
+  });
+  it("기록장 구간 자료는 다시 읽는 동안(rev 만 바뀜) 앞 자료를 그대로 — 대표 자리가 내려갔다 붙지 않는다. 렌즈·구간이 바뀌면 기다림", async () => {
+    const { rangeView } = await import("../../book/book.tsx");
+    const st = { key: "words|2026-11-01|2026-12-09|money,words|0", entries: [] };
+    expect(rangeView(st, "words|2026-11-01|2026-12-09|money,words|0")).toBe(st);
+    expect(rangeView(st, "words|2026-11-01|2026-12-09|money,words|1")).toBe(st);
+    expect(rangeView(st, "read|2026-11-01|2026-12-09|money,words|1")).toBeNull();
+    expect(rangeView(st, "")).toBeNull();
+    expect(rangeView(null, "words|a|b|c|1")).toBeNull();
+  });
+  it("달 칸 띠: 높이 14 작은 칸 — 빈 날 hairline, 쓴 날 먹, 오늘 인주(굵은 막대 아님)", async () => {
+    const css = (await import("node:fs")).readFileSync(new URL("./lens.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.words-strip \{[^}]*height: 14px;/);
+    expect(css).not.toMatch(/height: 40px/);
+    expect(css).toMatch(/\.words-strip__day\.is-today\.is-on \{[^}]*background: var\(--seal\)/);
+  });
+});

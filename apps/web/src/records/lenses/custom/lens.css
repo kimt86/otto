@@ -4,7 +4,6 @@
 }
 .mine-head__eyebrow {
   color: var(--ink-3);
-  margin-bottom: var(--s-2);
 }
 .mine-head__avg {
   margin: var(--s-2) 0 var(--s-5);
@@ -80,7 +79,6 @@
 }
 .mine-new__eyebrow {
   color: var(--ink-3);
-  margin-bottom: var(--s-2);
 }
 .mine-new__q {
   margin-bottom: var(--s-6);

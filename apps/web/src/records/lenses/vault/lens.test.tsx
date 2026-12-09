@@ -49,9 +49,22 @@ describe("보관함 — 잠금 지면", () => {
     expect(h).toContain("vault-hold");
   });
   it("열쇠가 없으면(503) 오류 상자 대신 한 문장 + 할 일", () => {
-    const h = renderToStaticMarkup(<Unlocked load={{ phase: "unavailable", reason: "no_key", message: "", guide: "열쇠를 만들어 주세요" }} onLock={() => {}} />);
-    expect(text(h)).toContain("보관함 열쇠를 읽지 못했어요.");
-    expect(text(h)).toContain("열쇠를 만들어 주세요");
+    const h = renderToStaticMarkup(<Unlocked load={{ phase: "unavailable", reason: "no_key", message: "", guide: "맥에서 `node scripts/vault-key.mjs` 로 열쇠를 만들어 주세요" }} onLock={() => {}} onReload={() => {}} />);
+    expect(h).toContain('class="t-display vault-off__title"');
+    expect(text(h)).toContain("보관함 열쇠가 아직 없어요.");
+    // 명령은 백틱째가 아니라 mono 조판
+    expect(h).toContain('<code class="vault-code">node scripts/vault-key.mjs</code>');
+    expect(h).not.toContain("`");
+    expect(text(h)).toContain("다시 열기");
+    const bad = renderToStaticMarkup(<Unlocked load={{ phase: "unavailable", reason: "key_error", message: "", guide: "확인해 주세요" }} onLock={() => {}} />);
+    expect(text(bad)).toContain("보관함 열쇠를 읽지 못했어요.");
+  });
+  it("연 지면: 줄 caption 에는 종류를 다시 쓰지 않고 태그만, 「+ 넣기」가 「잠그기」 옆에", () => {
+    const h = renderToStaticMarkup(<Unlocked load={{ phase: "ready", items: [item(1, "은행 앱", "password", ["은행"]), item(2, "생활비 카드", "card")] }} onLock={() => {}} />);
+    expect(text(h)).not.toContain("비밀번호 · 은행");
+    expect(text(h)).not.toContain("카드 · 카드");
+    expect(h).toContain('vault-item__meta">은행<');
+    expect(text(h)).toMatch(/\+ 넣기 · 잠그기/);
   });
   it("종류 묶음은 보관함 종류 차례, 같은 종류는 이름순, 모르는 종류는 그 밖", () => {
     const g = groupByKind([item(1, "나", "card"), item(2, "가", "card"), item(3, "x", "password"), item(4, "y", "weird" as never)]);

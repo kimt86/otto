@@ -35,3 +35,18 @@ describe("사진 렌즈", () => {
     expect(photo.hidden).toBeFalsy();
   });
 });
+
+describe("사진 — 크게 보기(D2-5 고칠 점 8)", () => {
+  it("Stage: 누른 사진을 크게, 「3 / 5」, 날짜·설명, 앞뒤로 넘기는 자리", async () => {
+    const { Stage, HEAD_TILES } = await import("./lens.tsx");
+    expect(HEAD_TILES).toBeLessThanOrEqual(6);
+    const ps = [1, 2, 3, 4, 5].map((i) => P(i, `2026-12-0${i}T03:00:00`, i === 3 ? { caption: "한강 노을" } : {}));
+    const h = renderToStaticMarkup(<Stage photos={ps} at={2} onClose={() => {}} />);
+    expect(h).toContain('role="dialog"');
+    expect(h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain("3 / 5");
+    expect(h).toContain('src="/api/photos/3/file"');
+    expect(h).toContain("한강 노을");
+    expect(h).toContain("photo-stage__prev");
+    expect(h).toContain("photo-stage__next");
+  });
+});

@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../../design/icon.tsx";
 import { WordLink } from "../../design/words.tsx";
 import { fromMarkdown, type Block } from "../doc-blocks.ts";
-import { longDayLabel } from "./lens-kit.ts";
+import { dayLabel, longDayLabel } from "./lens-kit.ts";
 import { charCount, saveWriting, type WritingDoc } from "./writing-model.ts";
 import "./writing.css";
 
@@ -217,7 +217,7 @@ export function WritingSurface({
   ) : (
     <>
       <TopBack onClose={() => void close()} />
-      <span className="writing-top__mid t-caption">{longDayLabel(draft.date)}</span>
+      <span className="writing-top__mid t-caption">{mode === "write" ? dayLabel(draft.date) : longDayLabel(draft.date)}</span>
       <span className="writing-top__acts">
         {mode === "read" ? (
           <>
@@ -231,9 +231,15 @@ export function WritingSurface({
           </>
         ) : (
           <>
-            {stateText && (
-              <span className={`t-caption writing-top__state${state === "failed" ? " t-seal" : ""}`} role="status">
-                {stateText}
+            {(stateText || draft.body.trim()) && (
+              <span className="t-caption writing-top__state">
+                {stateText && (
+                  <span className={state === "failed" ? "t-seal" : undefined} role="status">
+                    {stateText}
+                  </span>
+                )}
+                {stateText && draft.body.trim() ? " · " : ""}
+                {draft.body.trim() && <span className="writing-top__count">{charCount(draft.body).toLocaleString("ko-KR")}자</span>}
               </span>
             )}
             <WordLink label="다 썼어요" onClick={() => void done()} />
@@ -274,9 +280,7 @@ export function WritingSurface({
             autoFocus={doc.id === null || start === "write"}
             onChange={(e) => change({ body: e.target.value })}
           />
-          <p className="t-caption writing-write__count" aria-live="off">
-            {charCount(draft.body).toLocaleString("ko-KR")}자
-          </p>
+          <div className="writing-write__rest" aria-hidden="true" onClick={() => body.current?.focus()} />
         </div>
       )}
     </Surface>

@@ -104,7 +104,25 @@ describe("글쓰기 지면 — 그림", () => {
     expect(h).toContain('placeholder="오늘은 어땠나요"');
     expect(text(h)).toContain("다 썼어요");
     expect(text(h)).toContain("새 일기");
-    expect(text(h)).toContain("0자");
+    // 빈 새 글은 글자 수를 띄우지 않는다(글자 수는 위 조작 줄, 저장 상태 옆) — 지면 가운데 뜬 「0자」가 없다
+    expect(text(h)).not.toContain("0자");
+    expect(h).not.toContain("writing-write__count");
+  });
+  it("글쓰기 지면 글자 수는 위 조작 줄 「저장됨 · 12자」 자리에, 본문 칸에는 고리 대신 인주 캐럿만", async () => {
+    const doc = { app: "diary" as const, id: 3, date: "2026-12-09", title: "산책", body: "한강을 걸었다. 바람이 찼다." };
+    const h = renderToStaticMarkup(<WritingSurface doc={doc} start="write" onClose={() => {}} />);
+    const top = h.slice(h.indexOf("writing-top"), h.indexOf("writing-sheet"));
+    expect(text(top)).toMatch(/저장됨 · \d+자/);
+    const css = (await import("node:fs")).readFileSync(new URL("./writing.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.writing \.writing-write__body:focus-visible[^{]*\{\s*outline: none;/);
+    expect(css).toMatch(/caret-color: var\(--seal\)/);
+  });
+  it("읽기 지면: 빈 줄로 나눈 긴 글은 문단마다 <p>(14문단 → 14개), 문단 사이 여백은 0.9em", async () => {
+    const md = Array.from({ length: 14 }, (_, i) => `${i + 1}번째 문단이다. 여백이 일을 한다.`).join("\n\n");
+    const h = renderToStaticMarkup(<DocBody md={md} />);
+    expect((h.match(/writing-body__p/g) ?? []).length).toBe(14);
+    const css = (await import("node:fs")).readFileSync(new URL("./writing.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.writing-body \.writing-body__p \{\s*margin: 0 0 0\.9em;/);
   });
   it("본문 블록: 제목 단계는 title, 표 같은 잠긴 블록은 원문", () => {
     const h = renderToStaticMarkup(<DocBody md={"# 큰 제목\n\n| a | b |\n|---|---|\n| 1 | 2 |"} />);

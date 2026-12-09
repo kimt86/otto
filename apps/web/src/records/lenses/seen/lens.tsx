@@ -101,10 +101,10 @@ function Head() {
   };
   return (
     <section className="seen-head" aria-label="영상 글">
-      <p className="t-label seen-head__eyebrow">{year} · 영상 글</p>
+      <p className="t-label lens-eyebrow seen-head__eyebrow">{year} · 영상 글</p>
       <div className="seen-head__count">
-        <Numeral value={shown ?? "–"} unit="편" label={`올해 영상 글 ${shown ?? 0}편${target ? `, 목표 ${target}편` : ""}`} />
-        {target ? <span className="seen-head__of">/ {target}</span> : null}
+        <Numeral value={shown ?? "–"} {...(target ? {} : { unit: "편" })} label={`올해 영상 글 ${shown ?? 0}편${target ? `, 목표 ${target}편` : ""}`} />
+        {target ? <span className="seen-head__of">/ {target}편</span> : null}
       </div>
       {target && shown !== null ? (
         <div className="seen-head__progress">

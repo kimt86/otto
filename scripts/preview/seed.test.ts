@@ -33,7 +33,7 @@ describe("가짜 데이터", () => {
       "plan_reviews", "notifications", "threads", "messages", "aside_chats", "memory_facts", "approvals",
     ];
     for (const t of want) expect(r.counts[t] ?? 0, t).toBeGreaterThan(0);
-    expect(r.counts.vault_items ?? 0).toBe(0);
+    expect(r.counts.vault_items ?? 0).toBeGreaterThanOrEqual(5); // 지어낸 열쇠로 잠근 지어낸 항목(D2-5)
     expect(r.posts).toBeGreaterThan(10);
     expect(fs.readdirSync(path.join(dir, "blog")).length).toBeGreaterThan(0);
     expect(fs.existsSync(path.join(dir, "voice", "samples.json"))).toBe(true);
@@ -102,5 +102,25 @@ describe("인자", () => {
     expect(() => parseArgs([])).toThrow(/data-dir/);
     expect(() => parseArgs(["--data-dir", path.resolve(import.meta.dirname, "../../data")])).toThrow(/운영/);
     expect(parseArgs(["--data-dir", "/tmp/x", "--seed", "3"]).seed).toBe(3);
+  });
+});
+
+describe("가짜 데이터 — 기록 렌즈 B(D2-5 다듬기)", () => {
+  it("보관함: 지어낸 열쇠 파일과 지어낸 항목 다섯 개 이상(값은 암호문)", () => {
+    expect(fs.existsSync(path.join(dir, "preview-vault.key"))).toBe(true);
+    expect(count("SELECT COUNT(*) n FROM vault_items")).toBeGreaterThanOrEqual(5);
+  });
+  it("영상 글: 글이 안 된 새 영상 셋(하나는 만드는 중), 제목에 「(2)」 꼬리 없음", () => {
+    const latest = JSON.parse(fs.readFileSync(path.join(dir, "videos", "latest.json"), "utf8")) as Record<string, { videos: unknown[] }>;
+    expect(Object.values(latest).flatMap((c) => c.videos).length).toBe(3);
+    const jobs = JSON.parse(fs.readFileSync(path.join(dir, "videos", "jobs.json"), "utf8")) as { status: string }[];
+    expect(jobs.map((j) => j.status)).toEqual(["running"]);
+    const titles = fs.readdirSync(path.join(dir, "blog"), { recursive: true }).map(String).filter((f) => f.endsWith(".md"));
+    expect(titles.length).toBeGreaterThan(10);
+    expect(titles.some((f) => /\(\d+\)\.md$/.test(f))).toBe(false);
+  });
+  it("일기: 한 해 전 같은 날 일기(「지난해 오늘」)와 빈 줄로 나눈 긴 일기", () => {
+    expect(count("SELECT COUNT(*) n FROM rec_diary WHERE date = '2025-12-09'")).toBe(1);
+    expect(count("SELECT COUNT(*) n FROM rec_diary WHERE title = '여백이 일을 한다'")).toBe(1);
   });
 });

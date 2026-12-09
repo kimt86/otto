@@ -88,7 +88,7 @@ const STATUS: [string, string][] = [
 ];
 
 /** 펼친 칸: 읽은 쪽 / 전체 쪽 · 상태 · 한 줄 평 */
-export function BookEditor({ record, onDone }: { record: RecordData; onDone(): void }) {
+export function BookEditor({ record, onDone, onDelete }: { record: RecordData; onDone(): void; onDelete?(): void }) {
   const p = pagesOf(str(record.note));
   const [page, setPage] = useState(p ? String(p.page) : "");
   const [total, setTotal] = useState(p ? String(p.total) : "");
@@ -133,13 +133,13 @@ export function BookEditor({ record, onDone }: { record: RecordData; onDone(): v
       </div>
       <Field label="한 줄 평" value={note} onChange={setNote} serif />
       {err && <p className="t-caption t-seal">확인 필요 · {err}</p>}
-      <WordLinks items={[{ label: busy ? "저장 중" : "저장", seal: true, disabled: busy, onClick: () => void save() }, { label: "그만", onClick: onDone }]} />
+      <WordLinks items={[{ label: busy ? "저장 중" : "저장", seal: true, disabled: busy, onClick: () => void save() }, ...(onDelete ? [{ label: "지우기", onClick: onDelete }] : []), { label: "접기", onClick: onDone }]} />
     </div>
   );
 }
 
-function Editor({ entry, onDone }: { entry: Entry; onDone(): void }) {
-  return <BookEditor record={(entry.raw as ReadRaw).record} onDone={onDone} />;
+function Editor({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onDelete?(): void }) {
+  return <BookEditor record={(entry.raw as ReadRaw).record} onDone={onDone} {...(onDelete ? { onDelete } : {})} />;
 }
 
 /** 며칠째 읽나(시작일부터, 오늘 포함) */
@@ -164,10 +164,15 @@ export function Book({ r, today }: { r: RecordData; today: string }) {
   );
 }
 
+/**
+ * 대표 자리(폰 첫 화면의 반 안): 지금 읽는 책 한 권(최근에 시작한 것) + 「외 1권」 접기 + 올해 목표 한 줄 + 읽고 싶은 책 caption.
+ * 읽는 책이 여럿이면 접힌 줄을 눌러 나머지를 편다.
+ */
 function Head() {
   const today = todayIso();
   const books = useLoad(() => all(), []);
   const goal = useLoad(() => loadYearGoal("reading"), []);
+  const [more, setMore] = useState(false);
   const rows = books.data?.records ?? [];
   const reading = rows.filter((r) => str(r.status) === "reading").sort((a, b) => str(b.started).localeCompare(str(a.started)));
   const want = rows.filter((r) => str(r.status) === "want");
@@ -180,18 +185,32 @@ function Head() {
         <p className="t-lead read-head__empty">읽는 책을 적으면 여기서 쪽수가 쌓여요.</p>
       </section>
     );
+  const [first, ...rest] = reading;
   return (
     <section className="read-head" aria-label="읽은 것">
-      {reading.length > 0 && <p className="t-label read-head__eyebrow">읽는 중 {reading.length}</p>}
-      {reading.map((r) => (
-        <Book key={r.id} r={r} today={today} />
-      ))}
+      {first && (
+        <>
+          <p className="t-label lens-eyebrow read-head__eyebrow">읽는 중</p>
+          <Book r={first} today={today} />
+          {rest.length > 0 &&
+            (more ? (
+              rest.map((r) => <Book key={r.id} r={r} today={today} />)
+            ) : (
+              <button type="button" className="read-more" onClick={() => setMore(true)} aria-expanded={false}>
+                <span className="t-ui read-more__n">외 {rest.length}권</span>
+                <span className="t-caption read-more__titles">{rest.map((r) => str(r.title)).join(", ")}</span>
+              </button>
+            ))}
+        </>
+      )}
       {books.data && (
         <div className="read-year">
-          <p className="t-label read-year__label">{year} · 다 읽은 책</p>
-          <p className="read-year__num">
-            <span className="read-year__n">{doneYear}</span>
-            {target ? <span className="read-year__of">/ {target}권</span> : <span className="read-year__of">권</span>}
+          <p className="read-year__line">
+            <span className="t-label read-year__label">{year} 다 읽은 책</span>
+            <span className="read-year__num">
+              <span className="read-year__n">{doneYear}</span>
+              <span className="read-year__of">{target ? ` / ${target}권` : "권"}</span>
+            </span>
           </p>
           {target ? <Progress value={doneYear} max={target} count={false} label={`올해 목표 ${target}권 가운데 ${doneYear}권`} /> : null}
           {want.length > 0 && (

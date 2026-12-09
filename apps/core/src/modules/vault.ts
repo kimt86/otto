@@ -3,7 +3,9 @@
 // 기록 모듈 뒤(record_lines 를 source_line_id 로 가리킴), agent 뒤(도구 등록).
 import { vaultRoutes } from "../api/vault.ts";
 import type { OttoModule } from "../core.ts";
+import { previewVaultSecrets } from "../vault/preview-key.ts";
 import { VaultService } from "../vault/service.ts";
+export { PREVIEW_VAULT_KEY_FILE, previewVaultSecrets } from "../vault/preview-key.ts";
 import { VAULT_GROUP, VAULT_GUIDE, vaultTools } from "../vault/tools.ts";
 
 declare module "../core.ts" {
@@ -16,7 +18,7 @@ declare module "../core.ts" {
 export const vaultModule: OttoModule = {
   name: "vault",
   setup(ctx) {
-    const vault = new VaultService({ repo: ctx.repo, secrets: ctx.secrets, bus: ctx.bus });
+    const vault = new VaultService({ repo: ctx.repo, secrets: previewVaultSecrets(ctx.secrets, ctx.cfg), bus: ctx.bus });
     ctx.services.provide("vault", vault);
     ctx.services.get("agent")?.tools.registerTools(VAULT_GROUP, vaultTools(vault), { guide: VAULT_GUIDE });
   },

@@ -1,5 +1,5 @@
 // 다닌 곳 렌즈(D2-5, docs/design.md §5.3) — 여행 기록.
-// 대표 자리: 다가오는 여행이 있으면 「D-13」 큰 숫자 + 이름, 아래 여행별 묶음(해마다 label, 여행 이름 명조 + 날짜 범위).
+// 대표 자리: 다가오는 여행이 있으면 「D-13」 큰 숫자 + 이름, 아래 올해 요약 한 줄. 여행별 묶음은 흐름(줄)에서만.
 // 줄: 곳 이름 + 날짜 범위(「12.4 – 12.6 · 2박 3일」). 펼침: 이름·곳·날짜·메모를 그 자리에서 고친다.
 import { useState } from "react";
 import { Field } from "../../../design/field.tsx";
@@ -105,18 +105,6 @@ export function tripGroups(rows: RecordData[], today: string) {
   return { upcoming, now, years: [...years] };
 }
 
-function Trip({ r }: { r: RecordData }) {
-  return (
-    <li className="place-trip">
-      <span className="place-trip__name">{str(r.title)}</span>
-      <span className="t-caption place-trip__when">
-        {rangeLabel(str(r.startDate) || null, str(r.endDate) || null)}
-        {str(r.note) ? ` · ${str(r.note)}` : ""}
-      </span>
-    </li>
-  );
-}
-
 function Head() {
   const today = todayIso();
   const trips = useLoad(() => all(), []);
@@ -124,6 +112,8 @@ function Head() {
   const g = tripGroups(trips.data.records, today);
   const next = g.upcoming[0];
   const yearCount = trips.data.records.filter((r) => str(r.startDate).startsWith(today.slice(0, 4)) && str(r.startDate) <= today).length;
+  // 대표 자리는 다가오는(지금 가 있는) 여행과 올해 요약 한 줄만 — 여행별 묶음은 흐름에만(D2-5 고칠 점 7)
+  const lastTrip = g.years[0]?.[1][0];
   if (!trips.data.records.length)
     return (
       <section className="place-head">
@@ -134,13 +124,13 @@ function Head() {
     <section className="place-head" aria-label="다닌 곳">
       {g.now[0] ? (
         <div className="place-next">
-          <p className="t-label t-seal place-next__eyebrow">지금 가 있는 곳</p>
+          <p className="t-label t-seal lens-eyebrow place-next__eyebrow">지금 가 있는 곳</p>
           <p className="t-display place-next__name">{str(g.now[0].title)}</p>
           <p className="t-caption place-next__when">{rangeLabel(str(g.now[0].startDate), str(g.now[0].endDate) || null)}</p>
         </div>
       ) : next ? (
         <div className="place-next">
-          <p className="t-label place-next__eyebrow">다가오는 여행</p>
+          <p className="t-label lens-eyebrow place-next__eyebrow">다가오는 여행</p>
           <p className="place-next__d" aria-label={`${daysUntil(str(next.startDate), today)}일 남음`}>
             <span className="place-next__dl">D</span>−{daysUntil(str(next.startDate), today)}
           </p>
@@ -153,18 +143,9 @@ function Head() {
       ) : null}
       <p className="t-caption place-head__year">
         {today.slice(0, 4)}년에 다녀온 곳 {yearCount}
+        {lastTrip ? ` · 마지막 ${str(lastTrip.title)}` : ""}
         {g.upcoming.length > 1 ? ` · 앞으로 ${g.upcoming.length}` : ""}
       </p>
-      {g.years.map(([y, rows]) => (
-        <div className="place-year" key={y}>
-          <p className="t-label place-year__label">{y}</p>
-          <ul className="place-year__list">
-            {rows.map((r) => (
-              <Trip key={r.id} r={r} />
-            ))}
-          </ul>
-        </div>
-      ))}
     </section>
   );
 }

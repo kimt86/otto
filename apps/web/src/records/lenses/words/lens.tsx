@@ -1,7 +1,7 @@
 // 글 렌즈(D2-5, docs/design.md §5.3) — 일기·메모.
 // 줄: 일기 = 명조 lead 두 줄 미리 보기 + caption 제목·기분. 메모 = 글 그대로. 누르면 전체 화면 읽기 지면(records/writing).
 // 대표 자리: 이번 달 쓴 날이 찍힌 달 칸 띠 + 「지난해 오늘」(없으면 반년·석 달·한 달 전 오늘) 한 줄 + 「오늘 일기 쓰기 · 메모 쓰기」.
-import { useState, type CSSProperties } from "react";
+import { useSyncExternalStore, type CSSProperties } from "react";
 import { Numeral } from "../../../design/marks.tsx";
 import { WordLinks } from "../../../design/words.tsx";
 import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
@@ -100,9 +100,33 @@ export function agoPick(today: string, diaries: RecordData[]): { label: string; 
   return null;
 }
 
+/**
+ * 대표 자리에서 연 글쓰기 지면 — 대표 자리(Head) 밖, 모듈에 둔다. 자동 저장 → 흐름 다시 읽기로 Head 가 다시 그려져도 지면이 닫히지 않게(D2-5 고칠 점 1).
+ * 저장될 때마다 doc 을 저장된 것(번호 붙은 것)으로 바꿔 두되 알리지는 않는다(열린 지면은 제 초안을 그대로 쓴다).
+ */
+export type OpenWriting = { doc: WritingDoc; start: "read" | "write" } | null;
+let openNow: OpenWriting = null;
+const subs = new Set<() => void>();
+export const wordsSurface = {
+  get: (): OpenWriting => openNow,
+  set(v: OpenWriting) {
+    openNow = v;
+    for (const f of subs) f();
+  },
+  /** 저장된 글로 바꿔 두기(다시 그리지 않음) */
+  saved(d: WritingDoc) {
+    if (openNow) openNow = { doc: d, start: "write" };
+  },
+  subscribe(f: () => void) {
+    subs.add(f);
+    return () => void subs.delete(f);
+  },
+};
+
 function Head() {
   const today = todayIso();
-  const [open, setOpen] = useState<{ doc: WritingDoc; start: "read" | "write" } | null>(null);
+  const open = useSyncExternalStore(wordsSurface.subscribe, wordsSurface.get, wordsSurface.get);
+  const setOpen = wordsSurface.set;
   const month = useLoad(() => recordsApi.list("diary", { from: `${today.slice(0, 7)}-01`, to: `${today.slice(0, 7)}-31`, limit: 100 }), [today]);
   const ago = useLoad(() => cached(`words:ago:${today}`, 60_000, () => recordsApi.list("diary", { from: addMonths(today, -12), to: addMonths(today, -1), limit: 500 })), [today]);
   const rows = month.data?.records ?? [];
@@ -112,7 +136,7 @@ function Head() {
   const m = Number(today.slice(5, 7));
   return (
     <section className="words-head" aria-label="글">
-      <p className="t-label words-head__eyebrow">{m}월 · 일기 쓴 날</p>
+      <p className="t-label lens-eyebrow words-head__eyebrow">{m}월 · 일기 쓴 날</p>
       <div className="words-head__count">
         <Numeral value={month.data ? marks.written : "–"} unit="일" label={`${m}월에 일기를 ${marks.written}일 썼어요`} />
         <span className="t-caption words-head__of">지난 {marks.passed}일 가운데</span>
@@ -155,7 +179,8 @@ function Head() {
           doc={open.doc}
           start={open.start}
           onClose={() => setOpen(null)}
-          onSaved={() => {
+          onSaved={(d) => {
+            wordsSurface.saved(d);
             forget("words:");
             lensChanged("words");
           }}

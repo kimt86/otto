@@ -120,3 +120,25 @@ describe("보관함 도구", () => {
     expect((await tools.invoke("vault", "vault_read", { id: 999 }, { threadId: "t1" })).isError).toBe(true);
   });
 });
+
+describe("미리 보기 보관함 열쇠(D2-5 고칠 점 10)", () => {
+  it("시험 모드이거나 폴더 이름이 preview* 일 때만 그 폴더의 preview-vault.key 를 읽고, 그 밖에는 비밀 저장소 그대로", async () => {
+    const { previewVaultSecrets, PREVIEW_VAULT_KEY_FILE } = await import("./vault.ts");
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "otto-vk-"));
+    const prev = path.join(root, "preview");
+    const real = path.join(root, "data");
+    for (const d of [prev, real]) {
+      fs.mkdirSync(d);
+      fs.writeFileSync(path.join(d, PREVIEW_VAULT_KEY_FILE), "v1:fake\n");
+    }
+    const store = { get: async (n: string) => (n === "otto-vault-key" ? "from-keychain" : "other") };
+    expect(await previewVaultSecrets(store, { dataDir: prev, testMode: false }).get("otto-vault-key")).toBe("v1:fake");
+    expect(await previewVaultSecrets(store, { dataDir: prev, testMode: false }).get("x")).toBe("other");
+    expect(await previewVaultSecrets(store, { dataDir: real, testMode: false }).get("otto-vault-key")).toBe("from-keychain");
+    expect(await previewVaultSecrets(store, { dataDir: real, testMode: true }).get("otto-vault-key")).toBe("v1:fake");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+});

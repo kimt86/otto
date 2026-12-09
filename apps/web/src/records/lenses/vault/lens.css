@@ -45,8 +45,59 @@
   margin-left: var(--s-1);
 }
 .vault-open__how {
-  margin: var(--s-3) 0 var(--s-5);
+  margin: var(--s-4) 0 var(--s-5);
   color: var(--ink-3);
+}
+.vault-open__acts {
+  margin: 0;
+}
+
+/* 열쇠 없음: display 한 문장 + 안내(명령은 mono) + 행동 하나 */
+.vault-off {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-4);
+  padding: var(--s-5) 0 var(--s-7);
+}
+.vault-off__title {
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.vault-off__guide {
+  color: var(--ink-2);
+  word-break: keep-all;
+  max-width: var(--measure);
+}
+.vault-code {
+  display: inline-block;
+  padding: 0 0.35em;
+  margin: 0 0.1em;
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.vault-off__acts {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  margin-top: var(--s-2);
+}
+
+/* 새 항목 넣기 */
+.vault-add {
+  display: grid;
+  gap: var(--s-4);
+  padding: 0 0 var(--s-5);
+  margin-bottom: var(--s-5);
+  border-bottom: 1px solid var(--rule);
+}
+.vault-add__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
 }
 .vault-open__off,
 .vault-open__empty {
@@ -73,12 +124,15 @@
   list-style: none;
 }
 .vault-item {
-  padding: var(--s-4) 0 var(--s-2);
+  padding: var(--s-3) 0 0;
   border-bottom: 1px solid var(--rule);
 }
+/* 이름(왼쪽) · 태그(오른쪽) 한 줄, 아래 가린 값 한 줄 */
 .vault-item__head {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
 }
 .vault-item__meta {
   color: var(--ink-3);

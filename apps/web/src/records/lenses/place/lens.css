@@ -1,24 +1,24 @@
 /* 다닌 곳 렌즈(D2-5). 접두 place-. 여행 이름은 명조, 날짜는 caption. */
 .place-head {
-  margin-bottom: var(--s-7);
+  margin-bottom: var(--s-4);
 }
 .place-head__empty {
   color: var(--ink-2);
 }
 .place-next {
-  margin-bottom: var(--s-6);
+  margin-bottom: var(--s-5);
 }
 .place-next__eyebrow {
   color: var(--ink-3);
-  margin-bottom: var(--s-2);
 }
 .place-next__eyebrow.t-seal {
   color: var(--seal);
 }
 .place-next__d {
+  margin: 0 0 var(--s-2);
   font-family: var(--font-serif);
   font-size: 4.5rem;
-  line-height: 1;
+  line-height: 1.04;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums lining-nums;
   margin-bottom: var(--s-3);
@@ -35,38 +35,10 @@
   color: var(--ink-2);
 }
 .place-head__year {
-  padding-bottom: var(--s-3);
-  border-bottom: 2px solid var(--rule-strong);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
   color: var(--ink-3);
 }
-.place-year {
-  margin-top: var(--s-5);
-}
-.place-year__label {
-  color: var(--ink-3);
-  margin-bottom: var(--s-1);
-}
-.place-year__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.place-trip {
-  display: grid;
-  gap: 2px;
-  padding: var(--s-3) 0;
-  border-bottom: 1px solid var(--rule);
-}
-.place-trip__name {
-  font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.75rem;
-  word-break: keep-all;
-}
-.place-trip__when {
-  color: var(--ink-3);
-}
-
 /* 줄 */
 .place-line {
   display: block;

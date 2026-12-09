@@ -1,10 +1,9 @@
 /* 영상 글 렌즈(D2-5). 접두 seen-. 큰 숫자 하나 + 새 영상 줄. */
 .seen-head {
-  margin-bottom: var(--s-7);
+  margin-bottom: var(--s-4);
 }
 .seen-head__eyebrow {
   color: var(--ink-3);
-  margin-bottom: var(--s-2);
 }
 .seen-head__count {
   display: flex;
@@ -13,7 +12,7 @@
 }
 .seen-head__of {
   font-family: var(--font-serif);
-  font-size: 2rem;
+  font-size: 1.5rem;
   line-height: 1;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums lining-nums;
@@ -27,7 +26,7 @@
 }
 
 .seen-new {
-  margin-top: var(--s-7);
+  margin-top: var(--s-6);
   border-top: 2px solid var(--rule-strong);
   padding-top: var(--s-3);
 }

@@ -1,7 +1,7 @@
 // 미리 보기 가짜 데이터(2026-12-09 사용자 「가라 데이터로 채워서 어떻게 보일지 제대로 보여줘」).
 // buildPreview({ dataDir }) 가 그 폴더에 core 와 같은 방식(openDb — 마이그레이션 포함)으로 otto.db 를 새로 만들고 앱의 모든 화면이 살아 보이게 채운다.
 //   - 날짜는 부른 때 기준(지난 90일 ~ 앞으로 30일, 한국 날짜). 같은 now·같은 씨앗이면 같은 데이터(난수는 씨앗 고정).
-//   - 사람·회사·가게 이름은 모두 지어낸 것이다. 실제 계정·연락처·메일은 넣지 않는다. 보관함(vault)은 열쇠가 없으니 비워 둔다.
+//   - 사람·회사·가게 이름은 모두 지어낸 것이다. 실제 계정·연락처·메일은 넣지 않는다. 보관함(vault)은 지어낸 열쇠(<dataDir>/preview-vault.key)로 지어낸 항목을 잠가 둔다 — core 는 미리 보기·시험 폴더에서만 이 파일을 읽는다.
 //   - 스키마가 바뀌어도 덜 깨지게 검사가 있는 저장소 함수(PlanStore·TodoStore·RecordStore·WorkoutStore·CustomStore·ProjectsService·ingestHealth)를 먼저 쓰고,
 //     저장소 함수가 없는 표(들은 것·OTTO 대화·알림·브리핑·돌아보기·후보·세션·맡긴 일)만 SQL 로 넣는다.
 //   - 영상 글은 <dataDir>/blog 아래 md 파일(OTTO_VIDEO_BLOG_DIR 로 가리킨다), 목소리 샘플은 <dataDir>/voice(짧은 소리 파일을 만들어 둔다).
@@ -21,6 +21,10 @@ import { RecordRegistry } from "../../apps/core/src/records/registry.ts";
 import { RecordStore } from "../../apps/core/src/records/store.ts";
 import { WORKOUT_APP, WorkoutStore } from "../../apps/core/src/records/workout.ts";
 import { TodoStore } from "../../apps/core/src/todos/store.ts";
+import { formatKey, generateKey } from "../../apps/core/src/vault/crypto.ts";
+import { VaultService } from "../../apps/core/src/vault/service.ts";
+import { MemorySecrets } from "../../apps/core/src/memory-secrets.ts";
+import { PREVIEW_VAULT_KEY_FILE } from "../../apps/core/src/vault/preview-key.ts";
 import { demoRelay } from "./demo-relay.ts";
 import { SCENES, scenePng } from "./photos.ts";
 
@@ -532,6 +536,49 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     }
   }
 
+  // 「지난해 오늘」 줄(글 렌즈 대표 자리)이 보이게: 한 해·반년·석 달·한 달 전 같은 날 일기
+  {
+    const sameDay = (months: number) => {
+      const d = new Date(`${todayStr}T00:00:00Z`);
+      const dd = d.getUTCDate();
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() - months);
+      const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      d.setUTCDate(Math.min(dd, last));
+      return Math.round((d.getTime() - todayMs) / DAY_MS);
+    };
+    const agoBits: [number, string, string, string, string][] = [
+      [12, "첫눈", "올해 첫눈이 왔다. 출근길에 우산 없이 걸었는데 생각보다 춥지 않았다. 내년 이맘때는 무엇을 하고 있을까 적어 둔다 — 매일 조금씩 기록하는 사람.", "😌", "🌨️"],
+      [6, "장마 시작", "장마가 시작됐다. 러닝 대신 집에서 스트레칭. 반년 뒤의 나에게: 아침 30분은 지키고 있니?", "😐", "🌧️"],
+      [3, "가을 하늘", "하늘이 높다. 점심 먹고 한 바퀴 걸었다. 미뤄 둔 책을 다시 펴기로.", "🙂", "☀️"],
+    ];
+    for (const [m, title, body, mood, weather] of agoBits) {
+      const n = sameDay(m);
+      const has = db.prepare(`SELECT 1 FROM ${registry.get("diary")!.table} WHERE date = ?`).get(day(n));
+      if (has) continue;
+      rec("diary", n, { date: day(n), title, bodyMd: body, mood, weather, tags: [], people: [], place: "집" }, "23:10");
+      diaryCount++;
+    }
+  }
+  // 긴 일기 한 편(읽기 지면의 문단 나눔이 보이게 — 빈 줄로 나눈 문단 여럿)
+  {
+    const n = -2;
+    const long = [
+      "아침에 눈을 뜨니 창밖이 아직 어두웠다. 알람보다 십 분 일찍 깼고, 그 십 분을 그냥 누워서 보냈다.",
+      "출근길 버스에서 어제 읽다 만 책을 폈다. 여백이 일을 한다는 문장에서 한참 멈췄다. 화면도 그렇고 하루도 그렇다.",
+      "점심은 회사 앞 국숫집. 늘 먹던 것 말고 처음 보는 메뉴를 골랐는데 생각보다 좋았다. 작은 모험.",
+      "오후 회의는 길었다. 결론은 짧았다. 회의록을 한 줄로 줄이는 연습을 해 보자고 마음먹었다.",
+      "퇴근하고 한강까지 걸었다. 바람이 차서 금방 돌아왔지만, 걷는 동안 머리가 조용해졌다.",
+      "저녁엔 내일 할 일을 세 개만 적었다. 세 개면 충분하다.",
+    ].join("\n\n");
+    const has = db.prepare(`SELECT id FROM ${registry.get("diary")!.table} WHERE date = ?`).get(day(n)) as { id: number } | undefined;
+    if (has) records.update("diary", Number(has.id), { title: "여백이 일을 한다", bodyMd: long } as never);
+    else {
+      rec("diary", n, { date: day(n), title: "여백이 일을 한다", bodyMd: long, mood: "🙂", weather: "⛅", tags: ["독서"], people: [], place: "회사" }, "23:10");
+      diaryCount++;
+    }
+  }
+
   // ── 8. 독서 ─────────────────────────────
   log("독서");
   const books: { title: string; author: string; status: string; started?: number; finished?: number; rating?: number; note?: string }[] = [
@@ -724,6 +771,28 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     ["화면 하나에 하나만", "첫 화면이 한 가지 일만 할 때 생기는 일."],
     ["아침 30분 지키기", "아침을 지키면 저녁이 편하다."],
     ["돈 걱정을 줄이는 숫자 세 개", "비상금 개월 수 · 저축률 · 고정비 비율."],
+    ["손으로 쓰는 계획표가 남는 이유", "적는 손이 기억을 붙잡는다."],
+    ["주말 장거리 달리기 준비", "전날 저녁과 당일 아침에 할 것."],
+    ["구독 서비스 정리하는 날", "석 달 안 쓴 것부터 끊는다."],
+    ["책상 위를 비우는 습관", "물건 하나가 생각 하나를 잡아먹는다."],
+    ["회의록을 한 줄로", "결정과 다음 할 일만 남기기."],
+    ["겨울 러닝 옷 고르기", "세 겹이면 충분하다."],
+    ["집에서 만드는 작은 자동화", "버튼 하나로 끝나는 일 다섯 가지."],
+    ["한 달 식비 돌아보기", "외식과 장보기의 비율."],
+    ["읽은 책을 오래 기억하는 법", "한 줄 평과 다시 펴 볼 쪽."],
+    ["알림을 줄이면 생기는 시간", "꼭 필요한 알림 세 개만."],
+    ["오후 세 시의 산책", "졸음 대신 걷기."],
+    ["작은 팀의 도구 고르기", "모두가 쓰는 것 하나가 좋은 것 열보다 낫다."],
+    ["사진 정리를 미루지 않는 법", "찍은 날 한 장만 고르기."],
+    ["여행 짐을 반으로", "두 번 입을 옷만 챙긴다."],
+    ["비 오는 날의 실내 운동", "매트 하나로 30분."],
+    ["저축 자동이체의 힘", "월급날 바로 떼어 두기."],
+    ["메모 앱을 하나로 합친 이야기", "흩어진 메모는 없는 메모다."],
+    ["잠들기 전 십 분", "화면 대신 종이."],
+    ["첫 하프 마라톤 회고", "21km 에서 배운 페이스."],
+    ["가계부 앱 없이 가계부 쓰기", "한 줄로 적고 나중에 묶는다."],
+    ["좋은 질문을 적어 두는 습관", "답보다 질문이 오래 간다."],
+    ["올해의 도구 다섯 가지", "매일 손이 간 것만."],
   ] as const;
   for (let n = -88, i = 0; n <= 0; n += R.int(2, 5), i++) {
     const [title, summary] = postTopics[i % postTopics.length]!;
@@ -732,7 +801,8 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     postDates.push(date);
     const dir = path.join(blogDir, ch);
     fs.mkdirSync(dir, { recursive: true });
-    const t = `${title}${i >= postTopics.length ? ` (${Math.floor(i / postTopics.length) + 1})` : ""}`;
+    // 제목 끝에 「(2)」 같은 꼬리를 붙이지 않는다 — 주제가 넉넉해 한 철에 같은 제목이 거의 안 겹친다
+    const t: string = title;
     const front = [
       "---",
       `title: "${t}"`,
@@ -759,6 +829,31 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     ].join("\n");
     fs.writeFileSync(path.join(dir, `${date}_${t.replace(/[\\/:*?"<>|]/g, "")}.md`), front);
   }
+  // 아직 글이 안 된 새 영상(영상 글 렌즈 대표 자리의 「새 영상」 줄): 셋 — 하나는 만드는 중
+  {
+    const vdir = path.join(o.dataDir, "videos");
+    fs.mkdirSync(vdir, { recursive: true });
+    const seenAt = (n: number, t: string) => new Date(atMs(n, t)).toISOString().slice(0, 16);
+    const fresh = [
+      { ch: 0, id: "demonew0001", title: "책상 하나로 만드는 작업실", duration: 842, seen: seenAt(0, "07:00") },
+      { ch: 1, id: "demonew0002", title: "겨울 새벽 러닝 루틴", duration: 1124, seen: seenAt(0, "07:00") },
+      { ch: 2, id: "demonew0003", title: "연말 정산 전에 볼 숫자 다섯", duration: 1530, seen: seenAt(-1, "07:00") },
+    ];
+    const latest: Record<string, { name: string; at: string; videos: { id: string; title: string; duration: number; rank: number; seen: string }[] }> = {};
+    fresh.forEach((v, rank) => {
+      const cid = `youtube:demo-${v.ch}`;
+      const c = (latest[cid] ??= { name: channels[v.ch]!, at: v.seen, videos: [] });
+      c.videos.push({ id: v.id, title: v.title, duration: v.duration, rank, seen: v.seen });
+    });
+    fs.writeFileSync(path.join(vdir, "latest.json"), JSON.stringify(latest, null, 2) + "\n");
+    const running = fresh[1]!;
+    const startedAt = new Date(base - 4 * 60_000).toISOString();
+    fs.writeFileSync(
+      path.join(vdir, "jobs.json"),
+      JSON.stringify([{ videoId: running.id, title: running.title, channelId: `youtube:demo-${running.ch}`, channel: channels[running.ch]!, mode: "subtitle", status: "running", step: "자막 읽는 중", error: null, requestedAt: startedAt, startedAt, finishedAt: null, post: null, note: null }], null, 2) + "\n",
+    );
+  }
+
   // 채널 설정(아카디브에서 가져오지 않게 미리 둔다)
   fs.mkdirSync(path.join(o.dataDir, "videos"), { recursive: true });
   fs.writeFileSync(
@@ -1435,6 +1530,25 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   fs.mkdirSync(memDir, { recursive: true });
   fs.writeFileSync(path.join(memDir, "profile.md"), "# 나\n- 서울 성동구에 산다. 아침형, 6시 반에 일어난다.\n- 일은 제품 디자인과 개발을 같이 한다.\n- 러닝 크루에서 주 3~4번 뛴다.\n");
   fs.writeFileSync(path.join(memDir, "style.md"), "# 말투\n- 짧게, 결론 먼저. 숫자는 앞에.\n- 존댓말, 이모지 없음.\n");
+
+  // ── 24. 보관함(지어낸 열쇠·지어낸 항목 — 값도 모두 지어낸 것) ─────────────────────────────
+  log("보관함");
+  {
+    const keyText = formatKey(generateKey());
+    fs.writeFileSync(path.join(o.dataDir, PREVIEW_VAULT_KEY_FILE), keyText + "\n", { mode: 0o600 });
+    const mem = new MemorySecrets();
+    await mem.set("otto-vault-key", keyText);
+    const vault = new VaultService({ repo, secrets: mem });
+    const items: { title: string; kind: "password" | "pin" | "card" | "bank" | "key"; tags: string[]; value: string; account?: string }[] = [
+      { title: "은행 앱", kind: "password", tags: ["은행"], value: "demo-Bank-2026!", account: "demo-user" },
+      { title: "집 공유기 home-5g", kind: "password", tags: ["집"], value: "demo-wifi-5g-pass" },
+      { title: "현관 도어락", kind: "pin", tags: ["집"], value: "4826" },
+      { title: "생활비 카드", kind: "card", tags: ["생활비"], value: "0000 1111 2222 3333" },
+      { title: "모임 통장", kind: "bank", tags: ["크루"], value: "000-00-000000 (지어낸 번호)" },
+      { title: "크루 홈페이지 관리자", kind: "key", tags: ["크루"], value: "demo-token-not-real" },
+    ];
+    for (const it of items) await vault.create({ title: it.title, kind: it.kind, tags: it.tags, value: it.value, ...(it.account ? { account: it.account } : {}) }, { actor: "preview" });
+  }
 
   // ── 끝: 표별 행 수 ─────────────────────────────
   clock = base;

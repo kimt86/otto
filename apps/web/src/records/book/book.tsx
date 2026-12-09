@@ -154,7 +154,18 @@ function useRange(lenses: LensDef[], lens: string, range: DateRange | null, rev:
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return state && state.key === key ? state : null;
+  return rangeView(state, key);
+}
+
+/**
+ * 구간 자료 보기: 열쇠가 같으면 그것, rev(다시 읽기)만 바뀌었으면 새 자료가 올 때까지 앞 자료를 그대로(대표 자리가 내려갔다 다시 붙지 않게 —
+ * 글쓰기 지면을 연 대표 자리가 자동 저장 → 다시 읽기 때 닫히던 일, D2-5 고칠 점 1). 렌즈·구간이 바뀌면 null(기다림).
+ */
+export function rangeView<T extends { key: string }>(state: T | null, key: string): T | null {
+  if (!state || !key) return null;
+  if (state.key === key) return state;
+  const base = (k: string) => k.slice(0, k.lastIndexOf("|"));
+  return base(state.key) === base(key) ? state : null;
 }
 
 /** 일정(캘린더 기록) — 달 줌의 날 칸 글자 한 줄 */

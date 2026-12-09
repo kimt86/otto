@@ -81,3 +81,16 @@ describe("읽은 것 — 펼친 칸", () => {
     expect(read).toMatchObject({ id: "read", label: "읽은 것", grain: "--grain-read" });
   });
 });
+
+describe("읽은 것 — 펼친 칸 조작 한 줄(D2-5 고칠 점 12)", () => {
+  it("상태 낱말 넷은 한 줄(줄바꿈 없음), 조작은 「저장 · 지우기 · 접기」 한 줄", async () => {
+    const { BookEditor } = await import("./lens.tsx");
+    const r = { id: 1, sourceLineId: null, extId: null, createdAt: "", updatedAt: "", title: "밤의 도시 산책", status: "reading", note: "48/236쪽" } as never;
+    const h = renderToStaticMarkup(<BookEditor record={r} onDone={() => {}} onDelete={() => {}} />);
+    const t = h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(t).toMatch(/저장 · 지우기 · 접기/);
+    expect(t).not.toContain("그만");
+    const css = (await import("node:fs")).readFileSync(new URL("./lens.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.read-edit__status \{[^}]*flex-wrap: nowrap;/);
+  });
+});
