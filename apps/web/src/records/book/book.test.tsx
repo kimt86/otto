@@ -3,10 +3,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { act, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import { installMiniDom, type MiniElement } from "../../design/mini-dom.ts";
 import type { Entry, LensDef, LensModule } from "../lens-types.ts";
 import { BASE_LENSES, entryId, timeOf } from "./base-lenses.ts";
-import { bookHash, parseBookPath, RecordsBook } from "./book.tsx";
+import { bookHash, FRESH_MS, parseBookPath, RecordsBook, useFreshFade } from "./book.tsx";
 import { askWords, daySummary, foldDay, freshIds, groupByDay, joinKo, leadSentence, loadEntries, pairEdges, shade, sourceOf, todaySlots } from "./book-data.ts";
 import type { RecordData } from "../records-api.ts";
 import type { CustomRowData, CustomSpecInfo } from "../extra-api.ts";
@@ -378,6 +381,40 @@ describe("지운 것·화면 글", () => {
   it("방금 넣은 줄이 맨 위면 날 머리 자락을 걷어 물든 바탕이 괘선 바로 아래부터 선다(J3-1)", () => {
     const css = readFileSync(join(dir, "book.css"), "utf8");
     expect(css).toMatch(/\.book-day__head:has\(\+ \.book-rows > \.book-row--fresh:first-child\)::after \{\s*display: none/);
+  });
+  it("방금 넣은 줄의 괘선은 본문 단 폭 그대로, 물든 바탕만 box-shadow 로 좌우 12px(J3-1 다듬기)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    const rule = css.match(/\.book-row\.book-row--fresh \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("animation-name: book-row-wash");
+    expect(rule).not.toMatch(/margin|padding/);
+    expect(css).toMatch(/@keyframes book-row-wash \{[\s\S]*?box-shadow: calc\(-1 \* var\(--s-3\)\) 0 0 var\(--seal-wash\), var\(--s-3\) 0 0 var\(--seal-wash\)/);
+  });
+  it("방금 넣은 줄 표시(book-row--fresh)는 6초 뒤 풀린다 — 다른 상태가 바뀌어도 타이머가 지워지지 않는다(J3-1 다듬기)", async () => {
+    vi.useFakeTimers();
+    const dom = installMiniDom();
+    try {
+      let bump = () => {};
+      function Host() {
+        const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set(["money:1"]));
+        const [, setN] = useState(0);
+        bump = () => setN((n) => n + 1);
+        useFreshFade(fresh, setFresh);
+        return <li className={`book-row${fresh.has("money:1") ? " d-fresh book-row--fresh" : ""}`} />;
+      }
+      const root = createRoot(dom.doc.body as unknown as HTMLElement);
+      await act(async () => root.render(<Host />));
+      const li = () => (dom.doc.body as unknown as MiniElement).childNodes[0] as MiniElement;
+      expect(li().className).toContain("book-row--fresh");
+      await act(async () => bump());
+      await act(async () => void vi.advanceTimersByTime(FRESH_MS - 1));
+      expect(li().className).toContain("book-row--fresh");
+      await act(async () => void vi.advanceTimersByTime(1));
+      expect(li().className).toBe("book-row");
+      await act(async () => root.unmount());
+    } finally {
+      dom.restore();
+      vi.useRealTimers();
+    }
   });
   it("붙은 날 머리 아래에 종이 자락이 있어 줄 괘선이 먹 괘선과 두 줄로 겹쳐 보이지 않는다(J2-6)", () => {
     const css = readFileSync(join(dir, "book.css"), "utf8");

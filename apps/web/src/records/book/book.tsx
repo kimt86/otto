@@ -205,6 +205,17 @@ async function removeEntry(e: Entry): Promise<void> {
 const deletable = (e: Entry) => !!customRow(e) || (sourceOf(e)?.app ?? "videos") !== "videos";
 
 /** 줄 하나: 시각 · 결 점 · [렌즈 Line]. 누르면 펼침, 왼쪽 밀기 = 지우기 */
+/** 방금 넣은 줄 표시(fresh)를 FRESH_MS 뒤 푼다(J3-1 다듬기).
+ *  타이머는 fresh 에만 매인다 — 전에는 made 를 비우는 effect 안에 있어 의존값이 바뀌자 cleanup 이 타이머를 바로 지웠고, fresh 가 풀리지 않았다. */
+export const FRESH_MS = 6000;
+export function useFreshFade(fresh: ReadonlySet<string>, setFresh: (s: ReadonlySet<string>) => void, ms = FRESH_MS) {
+  useEffect(() => {
+    if (!fresh.size) return;
+    const t = setTimeout(() => setFresh(new Set()), ms);
+    return () => clearTimeout(t);
+  }, [fresh, setFresh, ms]);
+}
+
 function BookRow({ entry, lens, up, down, fresh, open, index, onToggle, onDelete, onSaved }: { entry: Entry; lens: LensDef | undefined; up: boolean; down: boolean; fresh: boolean; open: boolean; index: number; onToggle: () => void; onDelete: () => void; onSaved: () => void }) {
   const Line = lens?.Line;
   const li = useRef<HTMLLIElement>(null);
@@ -348,9 +359,8 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     if (!ids.size) return;
     setMade(null);
     setFresh(ids);
-    const t = setTimeout(() => setFresh(new Set()), 6000);
-    return () => clearTimeout(t);
   }, [made, flow.entries, flow.loaded]);
+  useFreshFade(fresh, setFresh);
   useLayoutEffect(() => {
     if (!fresh.size) return;
     const pieces = [...fresh]

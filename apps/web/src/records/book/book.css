@@ -226,7 +226,7 @@
   display: none;
 }
 /* 방금 넣은 줄이 맨 위면(J3-1) 자락을 걷는다 — 붙지 않은 날 머리 밑의 종이 14px 이 물든 바탕 위에 네모 틈으로 남았다.
-   물이 머무는 몇 초 동안만이고(fresh 는 6초 뒤 풀림), 그사이 머리가 붙으면 아래 scroll-state 자락이 따로 덮는다 */
+   fresh 가 풀리는 6초 동안만이고(useFreshFade — 6초 뒤 ::after 가 block 으로 돌아오는 것을 잼), 그사이 머리가 붙으면 아래 scroll-state 자락이 따로 덮는다 */
 .book-day__head:has(+ .book-rows > .book-row--fresh:first-child)::after {
   display: none;
 }
@@ -286,9 +286,21 @@
 .book-row .d-swipe__top {
   background: var(--paper);
 }
-.book-row--fresh {
-  margin: 0 calc(-1 * var(--s-3));
-  padding: 0 var(--s-3);
+/* 방금 넣은 줄(J3-1 다듬기): 괘선은 늘 본문 단 폭에 두고, 물든 바탕만 좌우 12px 넓힌다.
+   음수 margin·padding 으로 넓히면 아래 괘선도 함께 12px 씩 튀어나와 물이 빠진 뒤에도 남았다.
+   바탕은 box-shadow 로 옆을 채워 d-wash 와 함께 뺀다(::before·::after 는 짝 잇는 선이 쓴다) */
+.book-row.book-row--fresh {
+  animation-name: book-row-wash;
+}
+@keyframes book-row-wash {
+  0%, 80% {
+    background-color: var(--seal-wash);
+    box-shadow: calc(-1 * var(--s-3)) 0 0 var(--seal-wash), var(--s-3) 0 0 var(--seal-wash);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: calc(-1 * var(--s-3)) 0 0 transparent, var(--s-3) 0 0 transparent;
+  }
 }
 .book-row--fresh .d-swipe__top {
   background: transparent;
@@ -343,10 +355,6 @@
 .book-row--tie-up::before {
   top: 0;
   height: calc(var(--s-4) + 9px);
-}
-.book-row--fresh.book-row--tie-down::after,
-.book-row--fresh.book-row--tie-up::before {
-  left: calc(46.5px + var(--s-3));
 }
 .book-row--open .book-row__line {
   padding-bottom: var(--s-2);
