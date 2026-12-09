@@ -1,0 +1,223 @@
+/* 문(로그인·오류)·알림 줄·빈 상태·불러오는 자리·한마디(토스트) — 「오늘호」 꼴(docs/design.md §3·§5.7).
+   상자·아이콘 상자·붉은 바탕 없음. 색은 tokens.css 변수만, 지속 시간은 motion.css 변수만. */
+
+/* ── 문: 워드마크 + 한 문장 + 행동 하나 ── */
+.gate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: min(70vh, 640px);
+  padding: var(--s-8) var(--gutter);
+  background: var(--paper);
+  color: var(--ink);
+}
+.gate--cover {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  min-height: 0;
+  animation: d-fade var(--m-settle) both;
+}
+.gate__inner {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.gate__mark {
+  margin: 0 0 var(--s-8);
+}
+.gate__sentence {
+  margin: 0;
+  color: var(--ink);
+}
+.gate__sub {
+  margin: var(--s-4) 0 0;
+  color: var(--ink-2);
+  max-width: 30em;
+  word-break: keep-all;
+}
+.gate__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-5);
+  margin-top: var(--s-7);
+}
+.gate__detail {
+  display: block;
+  margin-top: var(--s-7);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--ink-3);
+  word-break: break-all;
+}
+
+/* ── 알림 줄(옛 Banner·Callout): caption 한 줄 ── */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-4);
+  padding: var(--s-2) 0;
+}
+.note__text {
+  margin: 0;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.note__flag {
+  margin-right: var(--s-2);
+  color: var(--seal);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+/* ── 빈 상태(옛 Empty): 명조 한 문장 ── */
+.quiet-empty {
+  padding: var(--s-7) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.quiet-empty__title {
+  margin: 0;
+  color: var(--ink);
+}
+.quiet-empty__text {
+  margin: 0;
+  color: var(--ink-2);
+  max-width: 34em;
+}
+.quiet-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+  margin-top: var(--s-2);
+}
+
+/* ── 불러오는 자리: 가는 괘선 ── */
+.quiet-wait {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.quiet-wait__line {
+  display: block;
+  max-width: 100%;
+  border-bottom: 1px solid var(--rule);
+  animation: d-fade var(--m-rise) both;
+}
+
+/* ── 한마디(토스트): 떠 있는 영수증 한 줄 ── */
+.toasts {
+  position: fixed;
+  z-index: 80;
+  left: 50%;
+  bottom: calc(var(--desk-h, 116px) + env(safe-area-inset-bottom) + var(--s-5));
+  width: min(560px, calc(100vw - 2 * var(--s-3)));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  pointer-events: none;
+}
+@media (min-width: 1100px) {
+  .toasts {
+    left: calc(232px + (100vw - 232px - 360px) / 2);
+    bottom: var(--s-6);
+  }
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-4);
+  border-radius: var(--r-3);
+  background: var(--paper-raised);
+  box-shadow: var(--lift-desk);
+  color: var(--ink);
+  pointer-events: auto;
+  animation: d-rise var(--m-rise) both;
+  transition: opacity var(--m-settle), transform var(--m-settle);
+}
+.toast--leaving {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.toast__mark {
+  flex: none;
+  display: inline-flex;
+}
+.toast--error .toast__mark,
+.toast--warn .toast__mark {
+  display: none;
+}
+.toast__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--s-2) 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  word-break: keep-all;
+}
+.toast__text--click {
+  cursor: pointer;
+}
+.toast__flag {
+  margin-right: var(--s-2);
+  color: var(--seal);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.toast__title {
+  font-weight: 500;
+}
+.toast__body {
+  color: var(--ink-2);
+}
+.toast__body::before {
+  content: " · ";
+  color: var(--ink-3);
+}
+.toast__action {
+  flex: none;
+}
+.toast__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.toast__close:hover {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: d-fade var(--m-quick-d) both;
+  }
+  .toast--leaving {
+    transform: none;
+  }
+}

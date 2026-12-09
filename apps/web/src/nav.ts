@@ -237,11 +237,12 @@ export function screenOf(r: Route): string {
 
 /**
  * 깊이 1 화면: 위에 ‹ 뒤로, 폰에선 아래 탭을 숨긴다. 탭 첫 화면(조각 없음)과 작업실 목록은 깊이 0.
- * 세션 · 설정 묶음 · 탭 안 하위 화면(기록 앱, 들은 것 대화 등)은 깊이 1.
+ * 세션 · 탭 안 하위 화면(기록 앱, 들은 것 대화 등)은 깊이 1.
  */
 export const isDeep = (r: Route): boolean => {
   if (r.view === "session") return true;
-  if (r.view === "settings") return r.query.has("section");
+  // 나와 OTTO 는 한 장(옛 묶음 주소는 그 줄을 펼칠 뿐 — docs/design.md §5.7)
+  if (r.view === "settings") return false;
   if (r.tab === "workshop") return !(r.path.length === 1 && r.path[0] === "projects");
   return r.path.length > 0;
 };

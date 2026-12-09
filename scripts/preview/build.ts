@@ -1317,10 +1317,66 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     new Date(base + 7 * DAY_MS).toISOString(),
   );
 
+  // ── 22. 나와 OTTO: 기억이 찬 모습(D2-9) — 사실 더·닫힌 사실·하루 요약·교대·지금 챙기는 것·핵심 기억 파일 ──
+  ([
+    ["person", "서윤", "서윤은 회사 디자인 팀장, 금요일 오후엔 회의를 잡지 않는다", "서윤 디자인 금요일", -3],
+    ["preference", "커피", "오후 3시 넘어서는 디카페인만 마신다", "커피 디카페인 오후", -2],
+    ["project", "otto", "OTTO 새 디자인은 「조용한 잡지」 쪽으로 간다 — 상자 없이 글과 괘선", "otto 디자인 잡지", -1],
+    ["place", "성수동 국숫집", "점심 약속은 주로 성수동 국숫집 — 걸어서 10분", "성수 국수 점심", -5],
+    ["thing", "러닝화", "러닝화는 600km 쯤 바꾼다, 지금 것은 3월에 샀다", "러닝화 교체 600", -9],
+    ["event", "하프 마라톤", "11월 하프 마라톤 기록 1:52:40 — 목표는 1:45", "하프 기록 목표", -18],
+    ["person", "엄마", "엄마 생신은 음력이라 해마다 날이 바뀐다 — 1월 초에 확인", "엄마 생신 음력", -25],
+    ["preference", "브리핑", "아침 브리핑은 세 줄 넘지 않게, 숫자는 맨 앞에", "브리핑 짧게 숫자", -32],
+  ] as [string, string, string, string, number][]).forEach(([kind, subject, text, kw, n]) => {
+    const t = at(n, "21:10");
+    insFact.run(kind, subject, text, kw, t, t);
+  });
+  db.prepare(
+    "INSERT INTO memory_facts (kind, subject, text, keywords, said_by, source_type, source_id, created_by, created_at, valid_from, valid_to) VALUES ('plan', '이사', '2월 말에 이사 — 강 건너 쪽', '이사 2월', 'me', 'chat', NULL, 'otto', ?, ?, ?)",
+  ).run(at(-80, "20:00"), at(-80, "20:00"), at(-60, "21:00"));
+  const insDigest = db.prepare("INSERT INTO memory_digests (day, text, updated_at, through_at) VALUES (?, ?, ?, ?)");
+  for (const [n, text] of [
+    [-1, "디자인 리뷰 준비로 하루를 썼다. 저녁에 크루 러닝 10km, 기분 좋음.\n· 하람과 토요일 장거리 약속\n· 들은 것 화면 와이어를 내일로"],
+    [-2, "작업실 세션 셋이 돌았고 둘이 끝났다. 점심은 성수동 국숫집.\n· 이사 업체 견적 비교 맡김"],
+    [-3, "비 와서 러닝 건너뜀. 일기 길게 씀.\n· 서윤과 금요일 회의 피하기로"],
+  ] as [number, string][]) {
+    const day = at(n, "12:00").slice(0, 10);
+    insDigest.run(day, text, at(n + 1, "03:30"), at(n, "23:59"));
+  }
+  const insShift = db.prepare(
+    "INSERT INTO momo_shifts (thread_id, sdk_session_id, started_at, ended_at, start_reason, end_reason, seed, seed_chars, prompt_hash, last_tokens, through_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, 'preview', ?, ?)",
+  );
+  insShift.run(thread.id, randomUUID(), at(-2, "03:30"), at(-1, "03:30"), "daily", "daily", 4200, 61000, at(-2, "03:30"));
+  insShift.run(thread.id, randomUUID(), at(-1, "03:30"), at(0, "03:30"), "daily", "daily", 4800, 88000, at(-1, "03:30"));
+  insShift.run(thread.id, randomUUID(), at(0, "03:30"), null, "daily", null, 5100, 23000, at(0, "03:30"));
+  repo.setKv(
+    "momo.working",
+    JSON.stringify({
+      text: "이번 주는 새 디자인을 끝내는 주. 목요일 11시 디자인 리뷰가 가장 큰 일.\n토요일 아침 하람과 장거리 러닝 — 금요일 밤엔 일찍 재우기.\n이사 업체 견적 셋이 오면 비교표로 정리해 보여 주기.",
+      at: at(0, "03:31"),
+      through: at(0, "03:30"),
+    }),
+  );
+  const memDir = path.join(o.dataDir, "memory");
+  fs.mkdirSync(memDir, { recursive: true });
+  fs.writeFileSync(path.join(memDir, "profile.md"), "# 나\n- 서울 성동구에 산다. 아침형, 6시 반에 일어난다.\n- 일은 제품 디자인과 개발을 같이 한다.\n- 러닝 크루에서 주 3~4번 뛴다.\n");
+  fs.writeFileSync(path.join(memDir, "style.md"), "# 말투\n- 짧게, 결론 먼저. 숫자는 앞에.\n- 존댓말, 이모지 없음.\n");
+
   // ── 끝: 표별 행 수 ─────────────────────────────
   clock = base;
   // 가짜 데이터를 넣으며 쌓인 감사 기록은 지운다(설정 화면의 「한 일」에 씨앗 넣기가 수백 줄로 보이지 않게)
   db.exec("DELETE FROM audit_log");
+  // 「OTTO 가 한 일」이 비지 않게 몇 줄만 다시(가짜 — 지어낸 일)
+  const insAudit = db.prepare("INSERT INTO audit_log (ts, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)");
+  for (const [n, t, actor, action, target, detail] of [
+    [0, "03:30", "core", "otto.shift", "otto", { summary: "새벽 교대" }],
+    [-1, "21:51", "agent", "action.executed", "todo.create", { summary: "할 일: 들은 것 화면 와이어 그리기 (내일 10:00)" }],
+    [-1, "09:12", "agent", "action.executed", "record.line", { summary: "가계부: 커피 5,000원 (식비)" }],
+    [-2, "18:20", "me", "approval.approved", "calendar.create", { summary: "일정 넣기: 크루 러닝 (목 19:30)" }],
+    [-3, "08:02", "me", "settings.rhythm", "rhythm", { summary: "아침 브리핑 07:30" }],
+  ] as [number, string, string, string, string, Record<string, string>][]) {
+    if (isPast(n, t)) insAudit.run(at(n, t), actor, action, target, JSON.stringify(detail));
+  }
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
   const counts: Record<string, number> = {};
   for (const t of tables) {

@@ -1,10 +1,9 @@
-// 설정 리듬 칸 화면 시험(U30, 가짜 API): 칸을 고치면 PUT /api/settings/rhythm 이 나가고, 다시 열면(GET) 고친 값이 읽혀 칸에 보인다.
-// apps/web 시험엔 DOM 이 없어 저장은 rhythm.ts 함수로, 그리기는 RhythmForm 을 static 으로 본다.
-import { renderToStaticMarkup } from "react-dom/server";
+// 리듬 저장 시험(U30, 가짜 API): 칸을 고치면 PUT /api/settings/rhythm 이 나가고, 다시 열면(GET) 고친 값이 읽힌다.
+// 화면(큰 숫자 시각 — me/time-dial.tsx)은 me/me.test.tsx 가 본다. 여기는 rhythm.ts 함수만.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type RhythmPatch, type RhythmSettings, type RhythmState } from "./api.ts";
+import { rhythmValues } from "./me/me-model.ts";
 import { commitDraft, editDraft, fieldValue, nextLine, patchFor, saveRhythmField, shownValue, type RhythmDrafts, type RhythmField } from "./rhythm.ts";
-import { RhythmForm } from "./settings.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -34,14 +33,12 @@ function fakeServer() {
   return { fetchMock, puts };
 }
 
-const draw = (state: RhythmState) => renderToStaticMarkup(<RhythmForm state={state} onSave={() => {}} />);
-const inputValue = (h: string, name: string) => new RegExp(`name="${name}"[^>]*value="([^"]*)"|value="([^"]*)"[^>]*name="${name}"`).exec(h)?.slice(1).find(Boolean);
 
 describe("설정 리듬 칸", () => {
   it("평일 브리핑 시각을 08:00 으로 바꾸면 PUT 이 나가고 다시 열면 08:00 이 읽힌다", async () => {
     const f = fakeServer();
     const first = await api.rhythm();
-    expect(inputValue(draw(first), "weekdayBriefing")).toBe("07:30");
+    expect(rhythmValues(first.settings).briefing).toBe("평일 07:30 · 주말 09:00");
     const r = await saveRhythmField(api, first.settings, "weekdayBriefing", "08:00");
     expect(r).toMatchObject({ ok: true });
     expect(f.puts).toEqual([{ weekday: { briefing: "08:00" } }]);
@@ -50,10 +47,9 @@ describe("설정 리듬 칸", () => {
     // 다시 열기
     const again = await api.rhythm();
     expect(again.settings.weekday.briefing).toBe("08:00");
-    const h = draw(again);
-    expect(inputValue(h, "weekdayBriefing")).toBe("08:00");
-    expect(inputValue(h, "weekdayWrap")).toBe("21:30");
-    expect(h).toContain("다음 브리핑 12월 9일 08:00");
+    expect(rhythmValues(again.settings).briefing).toBe("평일 08:00 · 주말 09:00");
+    expect(rhythmValues(again.settings).wrap).toBe("매일 21:30");
+    expect(nextLine(again)).toContain("다음 브리핑 12월 9일 08:00");
   });
 
   it("조용 시간·하루 상한 칸도 같은 식으로 저장된다", async () => {
@@ -67,10 +63,7 @@ describe("설정 리듬 칸", () => {
     expect(f.puts).toEqual([{ quiet: { from: "23:00" } }, { quiet: { to: "06:30" } }, { suggestCap: 5 }, { weekend: { briefing: "10:00" } }]);
     const again = await api.rhythm();
     expect(again.settings).toMatchObject({ quiet: { from: "23:00", to: "06:30" }, suggestCap: 5, weekend: { briefing: "10:00" } });
-    const h = draw(again);
-    expect(inputValue(h, "quietFrom")).toBe("23:00");
-    expect(inputValue(h, "quietTo")).toBe("06:30");
-    expect(h).toMatch(/<option value="5" selected="">5개<\/option>/);
+    expect(rhythmValues(again.settings)).toMatchObject({ quiet: "23:00 – 06:30", cap: "하루 5번까지", briefing: "평일 07:30 · 주말 10:00" });
   });
 
   it("같은 값·틀린 값은 PUT 을 보내지 않는다", async () => {
@@ -120,15 +113,11 @@ describe("설정 리듬 칸", () => {
     expect(results).toEqual([null]);
   });
 
-  it("칸 묶음: 평일·주말·조용 시간·하루 상한, 불러오기 전엔 입력 없음", () => {
+  it("다음 예정 한 줄", () => {
     const st: RhythmState = {
       settings: { weekday: { briefing: "07:30", wrap: "21:30" }, weekend: { briefing: "09:00", wrap: "21:30" }, midweek: "12:00", quiet: { from: "22:30", to: "07:00" }, suggestCap: 3 },
       next: { briefing: "2026-12-08T22:30:00Z", wrap: "2026-12-08T12:30:00Z", midweek: "2026-12-09T03:00:00Z" },
     };
-    const h = draw(st);
-    for (const g of ["평일", "주말", "조용 시간", "하루 상한"]) expect(h).toContain(`<b>${g}</b>`);
-    expect(h.match(/type="time"/g)).toHaveLength(6);
     expect(nextLine(st)).toBe("다음 브리핑 12월 9일 07:30, 다음 정리 12월 8일 21:30");
-    expect(renderToStaticMarkup(<RhythmForm state={null} onSave={() => {}} />)).not.toContain("<input");
   });
 });

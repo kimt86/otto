@@ -203,7 +203,7 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     expect([...h.matchAll(/ui-sheet-item__label">([^<]+)</g)].map((m) => m[1])).toEqual(["이름 바꾸기", "중단", "opencode 로 이어 하기", "떠 있는 터미널 창으로 열기", "세션 종료", "목록에서 지우기"]);
   });
   it("불러오는 동안 기록 자리는 skeleton", () => {
-    expect(screen({ selected: sel })).toContain("ui-skeleton");
+    expect(screen({ selected: sel })).toContain("quiet-wait__line");
   });
 });
 

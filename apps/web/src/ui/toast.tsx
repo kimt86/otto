@@ -1,9 +1,12 @@
-// 토스트(설계서 §4.5·§5.0.10): 앱 전체에 하나(<ToastHost /> 를 App 에 한 번). 어디서나 toast("제목", { body, tone, action }).
-// 카드(아이콘 + 제목·본문 + [동작 버튼] + 닫기). 기본 6초 뒤 사라짐(timeout 0 이면 안 사라짐), 한꺼번에 4개까지(넘으면 오래된 것부터).
-// 동작 버튼(예: 「취소」)을 누르면 닫고 실행. onClick 이 있으면 글 영역을 누를 수 있고 누르면 닫힌다.
-// 자리: PC 오른쪽 위, 폰 위(머리줄 아래) — 폰 아래쪽은 입력창·탭 막대·키보드 자리라서.
+// 한마디(토스트): 앱 전체에 하나(<ToastHost /> 를 App 에 한 번). 어디서나 toast("제목", { body, tone, action }).
+// 꼴은 「오늘호」 영수증 줄(docs/design.md §3 Receipt): 떠 있는 종이 한 줄 「제목 · 본문 — 동작」. 아이콘·색 상자 없음.
+// 실패는 앞에 인주 눈썹 글 「확인 필요」, 됨은 OTTO 점 한 번 톡. 기본 6초 뒤 사라짐(timeout 0 이면 안 사라짐), 한꺼번에 4개까지.
+// 동작(예: 「되돌리기」)을 누르면 닫고 실행. onClick 이 있으면 글을 누를 수 있고 누르면 닫힌다.
+// 자리: 폰은 데스크 바로 위, 넓은 화면은 본문 단 아래 가운데(데스크 자리).
 import { useSyncExternalStore } from "react";
-import { Icon, type IconName } from "./icon.tsx";
+import { Icon } from "../design/icon.tsx";
+import { OttoDot } from "../design/otto-dot.tsx";
+import "./quiet.css";
 
 export type ToastTone = "info" | "success" | "error" | "warn";
 
@@ -28,8 +31,6 @@ export interface ToastItem extends ToastOptions {
 export const TOAST_MAX = 4;
 export const TOAST_TIMEOUT = 6000;
 const LEAVE_MS = 250;
-
-const ICON: Record<ToastTone, IconName> = { info: "info", success: "checkCircle", error: "xCircle", warn: "alert" };
 
 type Listener = () => void;
 
@@ -100,17 +101,20 @@ export const dismissToast = (id: number) => toasts.dismiss(id);
 export function ToastView({ t, onDismiss }: { t: ToastItem; onDismiss: (id: number) => void }) {
   const text = (
     <>
-      <span className="ui-toast__title">{t.title}</span>
-      {t.body && <span className="ui-toast__body">{t.body}</span>}
+      {(t.tone === "error" || t.tone === "warn") && <span className="toast__flag">{t.tone === "error" ? "확인 필요" : "알림"}</span>}
+      <span className="toast__title">{t.title}</span>
+      {t.body && <span className="toast__body">{t.body}</span>}
     </>
   );
   return (
-    <div className={`ui-toast tone-${t.tone}${t.leaving ? " leaving" : ""}`} role={t.tone === "error" ? "alert" : undefined}>
-      <Icon name={ICON[t.tone]} size={18} className="ui-toast__icon" />
+    <div className={`toast toast--${t.tone}${t.leaving ? " toast--leaving" : ""}`} role={t.tone === "error" ? "alert" : undefined}>
+      <span className="toast__mark" aria-hidden="true">
+        <OttoDot state={t.tone === "success" ? "done" : "idle"} size={8} label="" />
+      </span>
       {t.onClick ? (
         <button
           type="button"
-          className="ui-toast__text ui-toast__text--click"
+          className="toast__text toast__text--click"
           onClick={() => {
             onDismiss(t.id);
             t.onClick?.();
@@ -119,26 +123,22 @@ export function ToastView({ t, onDismiss }: { t: ToastItem; onDismiss: (id: numb
           {text}
         </button>
       ) : (
-        <div className="ui-toast__text">{text}</div>
+        <p className="toast__text">{text}</p>
       )}
       {t.action && (
         <button
           type="button"
-          className="ui-btn ui-btn--secondary ui-btn--sm ui-toast__action"
+          className="d-word d-word--seal toast__action"
           onClick={() => {
             onDismiss(t.id);
             t.action?.onClick();
           }}
         >
-          <span className="ui-btn__in">
-            <span className="ui-btn__label">{t.action.label}</span>
-          </span>
+          <span className="d-word__text">{t.action.label}</span>
         </button>
       )}
-      <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ui-toast__close" aria-label="닫기" title="닫기" onClick={() => onDismiss(t.id)}>
-        <span className="ui-btn__in">
-          <Icon name="x" size={15} />
-        </span>
+      <button type="button" className="toast__close" aria-label="닫기" title="닫기" onClick={() => onDismiss(t.id)}>
+        <Icon name="close" size={16} />
       </button>
     </div>
   );
@@ -146,7 +146,7 @@ export function ToastView({ t, onDismiss }: { t: ToastItem; onDismiss: (id: numb
 
 export function ToastList({ items, onDismiss }: { items: ToastItem[]; onDismiss: (id: number) => void }) {
   return (
-    <div className="ui-toasts" aria-live="polite" aria-relevant="additions">
+    <div className="toasts" aria-live="polite" aria-relevant="additions">
       {items.map((t) => (
         <ToastView key={t.id} t={t} onDismiss={onDismiss} />
       ))}

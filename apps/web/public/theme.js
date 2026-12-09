@@ -9,6 +9,10 @@
     v = null;
   }
   var root = document.documentElement;
+  // 글자 크기 보통/크게(src/ui/theme.ts TEXT_SIZE_KEY)
+  try {
+    if (localStorage.getItem("otto.textSize") === "large") root.setAttribute("data-text-size", "large");
+  } catch (e) {}
   if (v !== "light" && v !== "dark") v = null;
   if (v) root.setAttribute("data-theme", v);
   var metas = document.querySelectorAll('meta[name="theme-color"]');

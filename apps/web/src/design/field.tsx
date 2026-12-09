@@ -22,7 +22,7 @@ export function Field({
   onSubmit?: (v: string) => void;
   placeholder?: string;
   multiline?: boolean;
-  type?: "text" | "number" | "date" | "time" | "search";
+  type?: "text" | "number" | "date" | "time" | "search" | "password";
   inputMode?: "text" | "numeric" | "decimal" | "search";
   /** 명조로 적는 칸(목표 문장·일기) */
   serif?: boolean;

@@ -116,6 +116,8 @@
 - `scripts/nanalog-sync*` — O-16
 - `apps/web/src/styles.css`·`apps/web/src/frame.css`·`apps/web/src/momo.css`·`apps/web/src/momo-screens.css`·`apps/web/src/color-themes.css`·`apps/web/scripts/gen-color-themes.ts`·`apps/web/src/ui/ui.css`·`apps/web/src/ui/card.tsx`·`apps/web/src/ui/badge.tsx`·`apps/web/src/ui/tabs.tsx`·`apps/web/src/ui/color-theme*` — 디자인 개편 「오늘호」(docs/design.md §7, O-20). 새 토큰·부품은 apps/web/src/design/, 갈아타는 동안의 임시 다리는 design/legacy-vars.css·design/legacy/(open-items/D1-F1.md)
 - `apps/web/src/tabbar*`·`apps/web/src/rail*`·`apps/web/src/side-nav*`·`apps/web/src/phone-more*`·`apps/web/src/conn-dot*`·`apps/web/src/ring-mark*`·`apps/web/src/nav-resizer*`·`apps/web/src/nav-width*`·`apps/web/src/frame.test.tsx` — 앱 뼈대 새로 짬(D1-F2, docs/design.md §4): 머리 막대·아이콘 탭·레일·옆 목록 칸 대신 데스크(OTTO 줄 + 자리 줄)·목차 단·OTTO 여백 단. 새 코드는 apps/web/src/shell/(open-items/D1-F2.md)
+- `apps/web/src/settings.tsx`·`apps/web/src/settings-groups*`·`apps/web/src/settings-mcp*`·`apps/web/src/memory-view.tsx`·`apps/web/src/account-menu*`·`apps/web/src/accounts.css`·`apps/web/src/app-panel.tsx`·`apps/web/src/momo-views.test.tsx` — 설정 화면 새로 짬(D2-9, docs/design.md §5.7): 묶음 화면·카드 대신 한 장 「나와 OTTO」(줄 = 이름 + 지금 값, 그 자리에서 펼침). 새 코드는 apps/web/src/me/, 계산(settings-google·memory·accounts·health-ingest-api)은 그대로(open-items/D2-9.md)
+- `apps/web/src/command-palette.tsx`·`apps/web/src/side-conversation.tsx` — OTTO 대화 경험 새로 짬(D2-8): 찾기는 shell 찾기, 옆 대화는 여백 단 대화(open-items/D2-8.md)
 - org_* 표 관련 코드 — 모모에도 코드 없음(표만 마이그레이션 9)
 
 ## 3. 새로 만드는 것

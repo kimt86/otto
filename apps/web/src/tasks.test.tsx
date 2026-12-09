@@ -181,7 +181,7 @@ describe("마스터 · 가져온 대화(12-03 셋째 판)", () => {
   it("#/workshop/aside/master 는 마스터 화면(읽는 동안 자리)", () => {
     const h = renderToStaticMarkup(<TasksSpace route={{ master: true }} list={{ available: true, chats: [], scripts: [] }} wide signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
     expect(h).toContain("마스터");
-    expect(h).toContain("ui-skeleton");
+    expect(h).toContain("quiet-wait__line");
   });
   it("masterItems: 잇단 맡김은 띠 하나, 빈 마스터 글은 건너뜀, 카드 없는 도구 줄은 뺌", () => {
     const L = (id: number, role: MasterLine["role"], text = "", card: MasterLine["card"] = null): MasterLine => ({ id, role, text, card, createdAt: "2026-12-03T04:00:00Z" });
@@ -215,7 +215,7 @@ describe("목록", () => {
   it("Aside 가 없으면 알림, 비었으면 안내, 읽는 중이면 자리", () => {
     expect(renderToStaticMarkup(<TaskList data={{ available: false, chats: [], scripts: [] }} current={{}} now={now} />)).toContain("맥서버에 Aside 가 없어");
     expect(renderToStaticMarkup(<TaskList data={{ available: true, chats: [], scripts: [] }} current={{}} now={now} />)).toContain("아직 맡긴 일이 없습니다");
-    expect(renderToStaticMarkup(<TaskList data={null} current={{}} now={now} />)).toContain("ui-skeleton");
+    expect(renderToStaticMarkup(<TaskList data={null} current={{}} now={now} />)).toContain("quiet-wait__line");
   });
   it("폰 #/workshop/aside 는 목록 화면, 넓은 화면 #/workshop/aside 는 새로 맡기기", () => {
     const list = { available: true, chats: [chat("a")], scripts: [] };

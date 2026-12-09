@@ -1,8 +1,9 @@
-// 설정 → 연결 → Google 카드(리디자인 S2c): 단계 배지, 권한을 사람 말로, OTTO가 할 수 없는 것(정책 API), 동의 기다리기(4초·10분).
+// 나와 OTTO → 연결 → Google 캘린더 줄: 단계, 권한을 사람 말로, OTTO가 할 수 없는 것(정책 API), 동의 기다리기(4초·10분), 펼친 자리(me/links.tsx GooglePanel).
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { GoogleStatus, Settings } from "./api.ts";
-import { GoogleCard } from "./settings.tsx";
+import { GooglePanel } from "./me/links.tsx";
+import { googleWord } from "./me/me-model.ts";
 import {
   autoWrites,
   cannotDo,
@@ -111,11 +112,19 @@ describe("동의 기다리기", () => {
   });
 });
 
-describe("Google 카드 그리기", () => {
-  const card = (s: Settings) => renderToStaticMarkup(<GoogleCard settings={s} onSettings={() => {}} reload={async () => null} />);
+describe("Google 캘린더 줄 — 값 낱말과 펼친 자리", () => {
+  const panel = (s: Settings) => renderToStaticMarkup(<GooglePanel settings={s} onSettings={() => {}} reload={async () => null} flash={null} />);
 
-  it("연결됨: 배지·계정·쓰는 권한(받은 범위)·빠진 권한·할 수 없는 것·발(다시 연결)", () => {
-    const h = card(
+  it("값 낱말: 준비하기 · 연결하기 · 이어짐 · 끊김(인주) — 색 점 없음", () => {
+    expect(googleWord(g({ clientConfigured: false }), true)).toEqual({ word: "준비하기", tone: "word" });
+    expect(googleWord(g(), true)).toEqual({ word: "연결하기", tone: "word" });
+    expect(googleWord(g({ connected: true }), true)).toEqual({ word: "이어짐", tone: "ink" });
+    expect(googleWord(g({ needsReconnect: true }), true).tone).toBe("seal");
+    expect(googleWord(null, false).word).toBe("");
+  });
+
+  it("이어짐: 계정·쓰는 권한(받은 범위)·빠진 권한·하지 않는 것·「다시 잇기 · 끊기」", () => {
+    const h = panel(
       settings(
         g({
           connected: true,
@@ -127,37 +136,32 @@ describe("Google 카드 그리기", () => {
         }),
       ),
     );
-    expect(h).toContain(">연결됨<");
     expect(h).toContain("me@example.com");
     expect(h).toContain("쓰는 권한");
     expect(h).toContain("일정 만들기·바꾸기·지우기(승인 뒤)");
     expect(h).not.toContain("메일 읽기·찾기");
-    expect(h).toContain("동의 화면에서 빠진 권한이 있습니다");
+    expect(h).toContain("빠진 권한");
     expect(h).toContain("Drive 파일 찾기·읽기·만들기·고치기");
-    expect(h).toContain("OTTO가 할 수 없는 것");
+    expect(h).toContain("OTTO 가 하지 않는 것");
     expect(h).toContain("메일 지우기·라벨·보관");
-    expect(h).toContain("자동 실행으로 정한 1개만 예외");
-    expect(h).toContain("다시 연결");
+    expect(h).toContain("다시 잇기");
+    expect(h).toContain("끊기");
+    expect(h).not.toMatch(/ui-card|mo-dot|tone-red/);
   });
 
-  it("준비 안 됨: OAuth 클라이언트 입력 칸과 「다시 확인」, 권한 칸은 없음", () => {
-    const h = card(settings(g({ clientConfigured: false })));
-    expect(h).toContain(">준비 안 됨<");
+  it("준비 안 됨: OAuth 클라이언트 두 칸(밑줄 입력)", () => {
+    const h = panel(settings(g({ clientConfigured: false })));
     expect(h).toContain("클라이언트 ID");
-    expect(h).toContain("다시 확인");
-    expect(h).not.toContain("OTTO가 할 수 없는 것");
+    expect(h).toContain("클라이언트 보안 비밀번호");
+    expect(h).toContain("d-field__input");
   });
 
-  it("끊김: 빨간 안내 + 오류 글, 버튼은 「다시 연결」. 연결 전: 「연결하면 허용할 권한」 + 「Google 계정 연결」", () => {
-    const broken = card(settings(g({ connected: false, needsReconnect: true, connectedAt: "2026-10-15T00:00:00Z", lastError: "invalid_grant" })));
-    expect(broken).toContain(">끊김<");
-    expect(broken).toContain("Google 연결이 끊겼습니다");
+  it("끊김: 한 문장 + 오류 글(caption) + 「다시 잇기」. 연결 전: 「Google 계정 잇기」(인주)", () => {
+    const broken = panel(settings(g({ connected: false, needsReconnect: true, connectedAt: "2026-10-15T00:00:00Z", lastError: "invalid_grant" })));
+    expect(broken).toContain("Google 연결이 끊겼어요");
     expect(broken).toContain("invalid_grant");
-    expect(broken).toContain("다시 연결");
-    const fresh = card(settings(g()));
-    expect(fresh).toContain(">연결 안 됨<");
-    expect(fresh).toContain("연결하면 허용할 권한");
-    expect(fresh).toContain("메일 읽기·찾기");
-    expect(fresh).toContain("Google 계정 연결");
+    expect(broken).toContain("다시 잇기");
+    const fresh = panel(settings(g()));
+    expect(fresh).toMatch(/d-word--seal[^>]*><span class="d-word__text">Google 계정 잇기/);
   });
 });
