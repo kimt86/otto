@@ -8,7 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BoardProject, TodayStrip, TodayView } from "./today-api.ts";
 import { dayPlan, ladderWords, leadSentences, mastheadOf, planEmpty } from "./today-model.ts";
-import { emptyUi, eveningLetter, eveningLines, nativeCount, TodayBody, todayActions, todayLoader, type TodayActions, type TodayDeps, type TodayUi } from "./today.tsx";
+import type { DeskReceiptOpen } from "../shell/line-events.ts";
+import { emptyUi, eveningLetter, eveningLines, nativeCount, receiptLine, TodayBody, todayActions, todayLoader, type TodayActions, type TodayDeps, type TodayUi } from "./today.tsx";
 import type { Todo } from "./todos-api.ts";
 
 // 2026-12-08 10:00 KST
@@ -291,7 +292,7 @@ const todo = (id: number, goalId: string | null): Todo => ({
   overdue: false,
 });
 
-function harness() {
+function harness(desk?: (r: DeskReceiptOpen) => boolean) {
   let v: TodayView | null = view();
   // 가짜 core: 할 일로 세는 목표(w1)는 끝낸 할 일 수만큼 오르고, 기록으로 세는 목표(w2)는 그대로
   const server = { w1: 2 };
@@ -302,7 +303,7 @@ function harness() {
     today: { acceptSuggestion: async () => ({}) as never, bulkCandidates: async () => ({ results: [], pending: 0 }) },
     todos: {
       create: async () => ({}) as never,
-      update: async () => ({}) as never,
+      update: async (id, patch) => (calls.push(`update:${id}:${patch.dueDate ?? "null"}`), { todo: { ...todo(id, null), dueDate: patch.dueDate ?? null } }),
       done: async (id) => {
         calls.push(`done:${id}`);
         if (id === 8) server.w1 += 1;
@@ -328,6 +329,7 @@ function harness() {
       throw e;
     },
     land: (id, level) => void landed.push(`${id}→${level}`),
+    ...(desk ? { desk } : {}),
   });
   return { act, calls, landed, v: () => v!, ui: () => ui };
 }
@@ -394,6 +396,86 @@ describe("닿음 — 묶인 할 일을 끝내면 주 목표 숫자가 오른다"
     await new Promise((r) => setTimeout(r, 0));
     expect(h.calls.filter((c) => c !== "reload")).toEqual(["done:7", "reopen:7"]);
     expect(h.ui().day.done[7]).toBeUndefined();
+  });
+});
+
+describe("영수증 — 데스크 윗단 한 자리(OTTO 줄 영수증과 같은 줄)", () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  /** 가짜 데스크: 한 번에 하나만 들고 있다(새 것이 옛 것을 바꾼다) */
+  const fakeDesk = () => {
+    const got: DeskReceiptOpen[] = [];
+    let now: DeskReceiptOpen | null = null;
+    return { got, now: () => now, desk: (r: DeskReceiptOpen) => (got.push(r), (now = r), true) };
+  };
+
+  it("끝냄 → 데스크에 「무엇 · 어디」 한 줄 + 되돌리기, 화면 안 영수증은 없다", async () => {
+    const d = fakeDesk();
+    const h = harness(d.desk);
+    await h.act.done(h.v().ladder!.todos.find((x) => x.id === 7)!);
+    expect(d.got).toHaveLength(1);
+    expect(d.now()!.what).toMatch(/ · 끝냄$/);
+    expect(d.now()!.ttl).toBe(4000);
+    expect(d.now()!.onUndo).toBeTypeOf("function");
+    expect(h.ui().receipt).toBeNull();
+    const s = html(h.v(), h.ui());
+    expect(s).not.toContain("today-receipt");
+    expect(s).not.toContain("d-receipt");
+    d.now()!.onUndo!();
+    await tick();
+    expect(h.calls.filter((c) => c !== "reload")).toEqual(["done:7", "reopen:7"]);
+    expect(h.ui().day.done[7]).toBeUndefined();
+  });
+
+  it("내일로 → 「무엇 · 내일로」, 되돌리기는 옮기기 전 날짜로", async () => {
+    const d = fakeDesk();
+    const h = harness(d.desk);
+    const t = h.v().ladder!.todos.find((x) => x.id === 7)!;
+    await h.act.tomorrow(t);
+    expect(d.now()!.what).toMatch(/ · 내일로$/);
+    d.now()!.onUndo!();
+    await tick();
+    expect(h.calls.filter((c) => c.startsWith("update"))).toEqual(["update:7:2026-12-09", `update:7:${t.dueDate ?? "null"}`]);
+  });
+
+  it("날짜 바꿈 → 「무엇 · 12월 15일로」 + 되돌리기", async () => {
+    const d = fakeDesk();
+    const h = harness(d.desk);
+    await h.act.setDate(h.v().ladder!.todos.find((x) => x.id === 7)!, "2026-12-15");
+    expect(d.now()!.what).toMatch(/ · 12월 15일로$/);
+    expect(d.now()!.onUndo).toBeTypeOf("function");
+    expect(h.ui().receipt).toBeNull();
+  });
+
+  it("한 번에 하나: 잇달아 끝내면 데스크의 한 자리가 새 영수증으로 바뀐다", async () => {
+    const d = fakeDesk();
+    const h = harness(d.desk);
+    await h.act.done(h.v().ladder!.todos.find((x) => x.id === 7)!);
+    await h.act.tomorrow(h.v().ladder!.todos.find((x) => x.id === 8)!);
+    expect(d.got).toHaveLength(2);
+    expect(d.now()!.what).toMatch(/내일로$/);
+    expect(h.ui().receipt).toBeNull();
+  });
+
+  it("데스크가 없으면(받는 쪽 없음) 제자리 한 줄 — 떠 있는 알약 꼴이 아니다", async () => {
+    const h = harness(() => false);
+    await h.act.done(h.v().ladder!.todos.find((x) => x.id === 7)!);
+    expect(h.ui().receipt?.where).toBe("끝냄");
+    expect(html(h.v(), h.ui())).toContain("today-receipt");
+    const css = readFileSync(new URL("./today.css", import.meta.url), "utf8");
+    const own = /\.today-receipt \{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(own).not.toMatch(/sticky|fixed/);
+    expect(/\.today-receipt \.d-receipt--floating \{[^}]*\}/.exec(css)?.[0]).toMatch(/box-shadow: none/);
+  });
+
+  it("receiptLine: 긴 제목은 제목 쪽에서 줄여 「어디」가 잘리지 않는다", () => {
+    expect(receiptLine("빨래", "끝냄")).toBe("빨래 · 끝냄");
+    expect(receiptLine("빨래")).toBe("빨래");
+    const long = receiptLine("동네 도서관에 빌린 책 세 권 돌려주고 새 책 빌리기", "내일로");
+    expect(long.endsWith("… · 내일로")).toBe(true);
+    expect([...long].length).toBeLessThanOrEqual(22 + 3);
+    // 목표에 닿은 끝냄: 「어디」(끝냄 ↑ 목표)는 14자까지, 제목은 적어도 6자
+    const goal = receiptLine("기록 화면 시안 하나 고르기", "끝냄 ↑ 기록 화면 시안 확정");
+    expect(goal).toBe("기록 화면… · 끝냄 ↑ 기록 화면 시안…");
   });
 });
 
