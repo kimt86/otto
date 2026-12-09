@@ -1,0 +1,237 @@
+/* 「여러 세션에 보내기」 시트(J2-2) — docs/design.md §1·§3. 상자 없이 여백·괘선·글 크기로만 나눈다. 접두 .bcast- */
+
+.bcast {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding-top: var(--s-2);
+}
+
+/* 맨 위: 「내 차례만 · 모두 · 모두 풀기」 + 고른 수 */
+.bcast-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--s-4);
+  border-bottom: 1px solid var(--rule);
+}
+.bcast-presets__count {
+  margin: 0;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.bcast-num {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  color: var(--ink-2);
+}
+.bcast-num--on {
+  color: var(--seal);
+}
+
+/* 프로젝트 묶음 */
+.bcast-bunches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+.bcast-bunch__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin: 0;
+  padding-bottom: var(--s-2);
+  border-bottom: 2px solid var(--rule-strong);
+}
+.bcast-bunch__name {
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.bcast-bunch__count {
+  flex: none;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.bcast-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bcast-lines > li {
+  border-bottom: 1px solid var(--rule);
+}
+
+/* 세션 줄: 줄 전체가 누름 칸 */
+.bcast-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: var(--s-4) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--m-quick);
+}
+.bcast-row:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.bcast-row:disabled {
+  cursor: default;
+}
+.bcast-row--fixed {
+  cursor: default;
+}
+.bcast-row:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+/* 빈 고리 → 인주 점 */
+.bcast-mark {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 6px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  transition: box-shadow var(--m-quick);
+}
+.bcast-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--seal);
+  transform: scale(0);
+  transition: transform var(--m-land);
+}
+.bcast-mark--on {
+  box-shadow: inset 0 0 0 1.5px var(--seal);
+}
+.bcast-mark--on::after {
+  transform: scale(1);
+}
+
+.bcast-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.bcast-row__title {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.625rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  transition: color var(--m-quick);
+}
+.bcast-row--on .bcast-row__title {
+  color: var(--ink);
+  font-weight: 600;
+}
+.bcast-row__note {
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.bcast-row__mine,
+.bcast-row__fail {
+  color: var(--seal);
+  font-weight: 600;
+}
+.bcast-row__state {
+  color: var(--ink-2);
+}
+.bcast-row__sent {
+  color: var(--pine);
+  font-weight: 600;
+}
+
+/* 시트 아래 붙는 자리: 지시 + 주 단추 */
+.bcast-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+/* 넓은 화면: 주 단추는 오른쪽 끝에 글 폭만큼 */
+@media (min-width: 700px) {
+  .bcast-foot .d-button {
+    align-self: flex-end;
+    width: auto;
+    min-width: 240px;
+  }
+}
+
+/* 지시 — 밑줄형 입력(Field 꼴) */
+.bcast-say {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.bcast-say__label {
+  color: var(--ink-3);
+}
+.bcast-say__input {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  max-height: 30dvh;
+  field-sizing: content;
+  margin: 0;
+  padding: var(--s-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule-strong);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  resize: none;
+  outline: none;
+  transition: border-color var(--m-quick);
+}
+.bcast-say__input::placeholder {
+  color: var(--ink-3);
+}
+.bcast-say__input:focus {
+  border-bottom-color: var(--seal);
+}
+
+@media (min-width: 1100px) {
+  .bcast-row:hover:not(:disabled) .bcast-mark:not(.bcast-mark--on) {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bcast-mark::after {
+    transition: none;
+  }
+  .bcast-row:active:not(:disabled) {
+    transform: none;
+  }
+}
