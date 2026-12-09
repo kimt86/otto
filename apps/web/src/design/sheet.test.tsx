@@ -62,3 +62,86 @@ describe("Sheet 어두운 판(J4-3)", () => {
     await act(async () => root.unmount());
   });
 });
+
+describe("Sheet 시트끼리 넘어가기(J4-3 다듬기)", () => {
+  // 폰 세션 화면: Stage(390×844)가 뒤 화면(.d-behind) 안에 있다. 첫 시트가 떠 있으면 뒤 화면이 scale(0.97)·origin 50% 0 으로 물러나 있다
+  function stageInBehind(dom: { doc: MiniDocument }, scaled: () => boolean) {
+    const behind = dom.doc.createElement("div");
+    behind.className = "shell-main d-behind";
+    const stage = dom.doc.createElement("section");
+    stage.className = "d-dark d-stage";
+    behind.appendChild(stage);
+    dom.doc.body.appendChild(behind);
+    const rect = () => {
+      const s = scaled() ? 0.97 : 1;
+      const width = 390 * s;
+      const left = (390 - width) / 2;
+      return { x: left, y: 0, left, top: 0, right: left + width, bottom: 844 * s, width, height: 844 * s };
+    };
+    for (const el of [behind, stage]) {
+      Object.assign(el, { offsetWidth: 390, offsetHeight: 844, getBoundingClientRect: rect });
+    }
+    Object.assign(stage, { closest: (sel: string) => (sel === ".d-behind" ? behind : sel === ".d-stage" ? stage : null) });
+    Object.assign(dom.doc, { querySelector: (sel: string) => (sel === ".d-stage" ? stage : null) });
+    return { behind, stage };
+  }
+  function layers(n: unknown, out: MiniElement[] = []): MiniElement[] {
+    const el = n as MiniElement;
+    if (el.nodeType === 1 && el.className.split(" ").includes("d-sheet-layer")) out.push(el);
+    for (const c of el.childNodes ?? []) layers(c, out);
+    return out;
+  }
+
+  it("다른 시트가 떠 있어 Stage 가 물러나 있어도 새 dark 시트의 층 상자는 Stage 의 원래 크기·자리(0,0,390×844)다", async () => {
+    const dom = installMiniDom();
+    restore = dom.restore;
+    const html = dom.doc.documentElement;
+    stageInBehind(dom, () => html.dataset.sheet === "open");
+    const host = dom.doc.createElement("div");
+    dom.doc.body.appendChild(host);
+    const root = createRoot(host as unknown as HTMLElement);
+    await act(async () => root.render(<Sheet open onClose={() => {}} dark><p>더보기</p></Sheet>));
+    expect(html.dataset.sheet).toBe("open");
+    await act(async () =>
+      root.render(
+        <>
+          <Sheet open onClose={() => {}} dark><p>더보기</p></Sheet>
+          <Sheet open onClose={() => {}} dark><p>이름 바꾸기</p></Sheet>
+        </>,
+      ),
+    );
+    const second = layers(dom.doc.body)[1]!;
+    expect(parseFloat(second.style.left!)).toBeCloseTo(0, 5);
+    expect(parseFloat(second.style.top!)).toBeCloseTo(0, 5);
+    expect(second.style.width).toBe("390px");
+    expect(second.style.height).toBe("844px");
+    await act(async () => root.unmount());
+  });
+
+  it("닫히는 시트가 사라져도 남은 시트가 있으면 data-sheet 를 지우지 않는다 — 둘째 시트 동안 뒤 화면이 물러나 있다", async () => {
+    const dom = installMiniDom();
+    restore = dom.restore;
+    const html = dom.doc.documentElement;
+    const host = dom.doc.createElement("div");
+    dom.doc.body.appendChild(host);
+    const root = createRoot(host as unknown as HTMLElement);
+    await act(async () => root.render(<Sheet key="more" open onClose={() => {}}><p>더보기</p></Sheet>));
+    await act(async () =>
+      root.render(
+        <>
+          <Sheet key="more" open onClose={() => {}}><p>더보기</p></Sheet>
+          <Sheet key="rename" open onClose={() => {}}><p>이름 바꾸기</p></Sheet>
+        </>,
+      ),
+    );
+    // 더보기 시트가 닫혀 없어진다(닫힘 스프링이 끝난 자리)
+    await act(async () => root.render(<><Sheet key="rename" open onClose={() => {}}><p>이름 바꾸기</p></Sheet></>));
+    expect(html.dataset.sheet).toBe("open");
+    // peek 시트만 남으면 peek, 모두 닫히면 지운다
+    await act(async () => root.render(<><Sheet key="rename" open onClose={() => {}} detent="peek"><p>이름 바꾸기</p></Sheet></>));
+    expect(html.dataset.sheet).toBe("peek");
+    await act(async () => root.render(<></>));
+    expect(html.dataset.sheet).toBeUndefined();
+    await act(async () => root.unmount());
+  });
+});

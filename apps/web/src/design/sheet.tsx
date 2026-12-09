@@ -1,6 +1,6 @@
 // 시트와 어두운 판 — docs/design.md §2.3·§3 Sheet·Stage.
 // Sheet: 아래에서 오른다. 멈춤 자리 peek(30%)·half·full(92%). 윗모서리 24, 손잡이 36×4. 아래로 끌어 닫는다(손가락 1:1, 놓으면 스프링).
-// half·full 로 뜨는 동안 <html data-sheet="open"> — 뒤 화면(.d-behind)이 0.97 로 물러나고 overlay 가 깔린다. 시트 위 시트는 쓰지 않는다.
+// half·full 로 뜨는 동안 <html data-sheet="open"> — 뒤 화면(.d-behind)이 0.97 로 물러나고 overlay 가 깔린다. 시트 위 시트는 쓰지 않는다(시트끼리 넘어가는 동안 잠깐 둘이 겹칠 뿐).
 // peek 은 「화면은 그대로 보인다」(§5.6): <html data-sheet="peek"> — 덮개·scale 없이 뒤 화면을 그대로 보이고 누를 수 있다(시트 판만 손을 받는다).
 // 손잡이 끌기의 보이는 길: 머리 오른쪽 「닫기」 낱말, 손잡이를 누르면 다음 멈춤 자리.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -34,6 +34,41 @@ export function pickDetent(ratio: number, velocityDown: number, from: Detent, he
 export function sheetHeights(peekAt?: number, halfAt?: number): Record<Detent, number> {
   const half = halfAt ? Math.min(halfAt, DETENTS.full - 0.1) : DETENTS.half;
   return { peek: Math.min(peekAt ?? DETENTS.peek, half - 0.05), half, full: DETENTS.full };
+}
+
+// 떠 있는 시트들의 뒤 화면 표시. 하나라도 half·full 이면 open, peek 만 있으면 peek, 없으면 지운다
+const openSheets = new Map<object, "peek" | "open">();
+function syncSheetMark() {
+  const root = document.documentElement;
+  const marks = [...openSheets.values()];
+  if (marks.includes("open")) root.dataset.sheet = "open";
+  else if (marks.length > 0) root.dataset.sheet = "peek";
+  else delete root.dataset.sheet;
+}
+
+type Box = { left: number; top: number; width: number; height: number };
+/** Stage 의 변형 없는 상자. 다른 시트가 떠 있어 뒤 화면(.d-behind)이 scale(0.97)로 물러나 있어도 원래 크기·자리를 준다(J4-3 다듬기).
+ *  크기는 offsetWidth/offsetHeight(변형 무관), 자리는 .d-behind 의 배율과 transform-origin 으로 되돌려 계산한다.
+ *  재는 동안 transform 을 빼지 않는다 — 물러나는 전이를 끊지 않기 위해서 */
+export function stageBox(stage: Element): Box | null {
+  const sr = stage.getBoundingClientRect();
+  const el = stage as HTMLElement;
+  const width = el.offsetWidth || sr.width;
+  const height = el.offsetHeight || sr.height;
+  const behind = stage.closest?.(".d-behind") as HTMLElement | null | undefined;
+  if (!behind || !behind.offsetWidth) return { left: sr.left, top: sr.top, width, height };
+  const br = behind.getBoundingClientRect();
+  const s = br.width / behind.offsetWidth;
+  if (!(s > 0) || Math.abs(s - 1) < 1e-4) return { left: sr.left, top: sr.top, width, height };
+  // transform-origin(계산값은 px). 읽지 못하면 base.css 의 「50% 0」
+  const origin = String((window.getComputedStyle?.(behind) as CSSStyleDeclaration | undefined)?.transformOrigin ?? "").split(" ");
+  const ox = origin[0]?.endsWith("px") ? parseFloat(origin[0]) : behind.offsetWidth / 2;
+  const oy = origin[1]?.endsWith("px") ? parseFloat(origin[1]) : 0;
+  const left0 = br.left - ox * (1 - s);
+  const top0 = br.top - oy * (1 - s);
+  // 되돌린 자리의 부동소수 찌꺼기(1e-5px 따위)는 0.01px 에서 자른다
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return { left: r2(left0 + (sr.left - br.left) / s), top: r2(top0 + (sr.top - br.top) / s), width, height };
 }
 
 export function Sheet({
@@ -107,30 +142,38 @@ export function Sheet({
   }, [shown]);
   // 뒤 화면 물러남: half·full 만. peek 은 뒤 화면 그대로(덮개·scale 없음)
   const peek = detent === "peek";
+  // 시트끼리 넘어갈 때(⋯ 더보기 → 이름 바꾸기) 닫히는 시트의 정리가 새 시트의 표시를 지우지 않도록 열린 시트를 모두 세어 정한다
+  const sheetKey = useRef({});
   useEffect(() => {
     if (!shown) return;
-    const root = document.documentElement;
-    root.dataset.sheet = peek ? "peek" : "open";
+    const key = sheetKey.current;
+    openSheets.set(key, peek ? "peek" : "open");
+    syncSheetMark();
     return () => {
-      delete root.dataset.sheet;
+      openSheets.delete(key);
+      syncSheetMark();
     };
   }, [shown, peek]);
   useEffect(() => () => stop.current(), []);
-  // 어두운 시트의 자리: 열 때의 Stage 상자(창 크기가 바뀌면 다시 잰다)
-  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  // 어두운 시트의 자리: Stage 의 변형 없는 상자(창 크기가 바뀌면 다시 잰다)
+  const [box, setBox] = useState<Box | null>(null);
   useEffect(() => {
     if (!shown || !dark || typeof document === "undefined") return;
     const active = document.activeElement;
     const stage = (active && active !== document.body ? active.closest?.(".d-stage") : null) ?? document.querySelector?.(".d-stage");
     if (!stage?.getBoundingClientRect) return;
     const measure = () => {
-      const r = stage.getBoundingClientRect();
-      setBox(r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null);
+      const r = stageBox(stage);
+      setBox(r && r.width > 0 && r.height > 0 ? r : null);
     };
     measure();
+    // 뒤 화면(.d-behind)이 물러나거나 돌아오는 변형이 끝날 때도 다시 잰다 — 변형을 뺀 값이라 같아야 하지만 자리 이동(스크롤 등)을 따라간다
+    const behind = stage.closest?.(".d-behind");
     window.addEventListener("resize", measure);
+    behind?.addEventListener?.("transitionend", measure);
     return () => {
       window.removeEventListener("resize", measure);
+      behind?.removeEventListener?.("transitionend", measure);
       setBox(null);
     };
   }, [shown, dark]);
