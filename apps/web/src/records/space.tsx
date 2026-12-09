@@ -48,14 +48,11 @@ const PhotosScreen = lazy(() => import("./photos/photos-app.tsx"));
 const CustomScreen = lazy(() => import("./custom/custom-app.tsx"));
 const CustomCreateScreen = lazy(() => import("./custom/custom-app.tsx").then((m) => ({ default: m.CustomCreate })));
 
-/** 앱 이름 → 화면(처음 열 때 받는다 — React.lazy). 뒤 단위(U37b 가계부·일기·캘린더·메모, U38, U39)가 한 줄씩 더한다 */
+/** 앱 이름 → 화면(처음 열 때 받는다 — React.lazy). 가계부·운동·식사는 D2-4 에서 기록장 렌즈(lenses/money·body·food)로 옮겨 여기서 뺐다(낡은 공간에서는 공통 목록으로 열린다) */
 export const APP_SCREENS: Record<string, LazyExoticComponent<ComponentType<AppScreenProps>>> = {
-  ledger: lazy(() => import("./ledger/ledger-app.tsx")),
   diary: lazy(() => import("./diary/diary-app.tsx")),
   calendar: lazy(() => import("./calendar/calendar-app.tsx")),
   memo: lazy(() => import("./memo/memo-app.tsx")),
-  workout: lazy(() => import("./workout/workout-app.tsx")),
-  meal: lazy(() => import("./meal/meal-app.tsx")),
   reading: lazy(() => import("./reading/reading-app.tsx")),
   travel: lazy(() => import("./travel/travel-app.tsx")),
   videos: lazy(() => import("./videos/videos-view.tsx")),

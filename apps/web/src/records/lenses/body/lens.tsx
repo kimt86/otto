@@ -1,0 +1,468 @@
+// 몸 렌즈 — docs/design.md §5.3. 기록장의 같은 흐름에서 운동·몸 재기 줄만 남기고 맨 위 대표 자리를 바꾼다.
+// 대표 자리: 이번 주 큰 숫자 「3/4」(주 목표에 묶여 있으면 — 없으면 이번 주 횟수) + 요일 7칸 점 줄 + 달린 거리·체중 가는 선 + 웨이트 종목별 최근 무게(괘선 표).
+// 줄: 「달리기 5.0km · 32:10 · 6′26″/km」, 웨이트는 펼치면 종목·무게·횟수 표(괘선만), 가져온 것은 caption 「워치에서」.
+// 셈은 model.ts(U38 운동 셈을 옮김), 읽기·쓰기는 /api/records/workout · 세트는 /api/workouts/:id(/sets).
+import { useEffect, useState, type CSSProperties } from "react";
+import { DotRow, Field, Numeral, Spark, WordLinks } from "../../../design/index.ts";
+import { planApi, type Goal, type PlanOverview } from "../../../plan/plan-api.ts";
+import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
+import type { Row } from "../../model.ts";
+import { workoutApi, type WorkoutApi, type WorkoutSetData } from "../../records-api.ts";
+import { addDays, entryOf, listRows, localTime, numOf, numText, patchChanged, rowOfEntry, shortDate, str, todayStr } from "../kit/data.ts";
+import { FieldPair, LineEditor } from "../kit/editor.tsx";
+import { LensLine } from "../kit/line.tsx";
+import {
+  addSet,
+  blankSet,
+  bodyTitle,
+  draftsOf,
+  dropSet,
+  fmtDur,
+  fromWatch,
+  kindOf,
+  latestLifts,
+  parseDurationText,
+  patchSet,
+  runSeries,
+  setsPayload,
+  weekCount,
+  weekDots,
+  weekIndex,
+  weekRange,
+  weightErrors,
+  weightSeries,
+  type LiftTop,
+  type SetDraft,
+} from "./model.ts";
+import "./lens.css";
+
+const APP = "workout";
+const LENS = "body";
+
+// ── 줄 ──
+
+/** 시각: 운동은 시작 시각, 없으면 손으로 넣은 시각(가져온 것은 넣은 시각이 뜻이 없어 비운다) */
+const timeOf = (r: Row) => str(r, "startTime").slice(0, 5) || (fromWatch(r) ? undefined : localTime(r.createdAt));
+
+export function bodyEntry(r: Row): Entry {
+  return entryOf(LENS, r, bodyTitle(r), { time: timeOf(r), amount: numOf(r, "distanceM") ?? numOf(r, "weightKg") ?? undefined });
+}
+
+export async function loadBody(range: DateRange): Promise<Entry[]> {
+  return (await listRows(APP, range)).map(bodyEntry);
+}
+
+/** 줄 아래 caption — 제목(러닝)·태그·측정 기계, 가져온 것은 「워치에서」 */
+export function bodySub(r: Row): string {
+  const k = kindOf(r);
+  const bits: string[] = [];
+  if (k === "run" && str(r, "title").trim()) bits.push(str(r, "title").trim());
+  if (k === "weight" || k === "other") {
+    const d = numOf(r, "durationS");
+    if (d) bits.push(`${Math.round(d / 60)}분`);
+    const tags = Array.isArray(r.values.tags) ? (r.values.tags as string[]) : [];
+    if (tags.length && k === "other") bits.push(tags.join(" · "));
+  }
+  if (k === "body" && str(r, "device")) bits.push(str(r, "device"));
+  if (fromWatch(r)) bits.push("워치에서");
+  return bits.join(" · ");
+}
+
+export function BodyLine({ entry }: { entry: Entry }) {
+  const r = rowOfEntry(entry);
+  return <LensLine title={bodyTitle(r)} sub={bodySub(r)} />;
+}
+
+// ── 고치기 ──
+
+type Sets = Pick<WorkoutApi, "get" | "setSets">;
+
+/** 웨이트 저장 — 제목·메모는 바뀐 칸만 PATCH, 세트가 바뀌었으면 PUT …/sets 에 통째로(U38 saveWeight 와 같은 규칙) */
+export async function saveWeightEdit(row: Row, input: { title: string; note: string; sets: SetDraft[]; original: WorkoutSetData[] }, deps: { sets?: Pick<WorkoutApi, "setSets">; patch?: Parameters<typeof patchChanged>[3] } = {}): Promise<string | null> {
+  const errs = weightErrors(str(row, "date"), input.sets);
+  if (errs.length) return errs[0]!;
+  await patchChanged(APP, row, { title: input.title.trim(), note: input.note.trim() }, deps.patch);
+  const next = setsPayload(input.sets);
+  if (JSON.stringify(next) !== JSON.stringify(setsPayload(draftsOf(input.original)))) await (deps.sets ?? workoutApi).setSets(row.id, next);
+  return null;
+}
+
+/** 세트 표 — 괘선만. 칸은 글자처럼 보이다가 누르면 인주 밑줄(고치기) */
+export function SetsTable({ sets, onChange }: { sets: SetDraft[]; onChange?: (s: SetDraft[]) => void }) {
+  const ro = !onChange;
+  const cell = (i: number, key: "exercise" | "weightKg" | "reps", label: string) => {
+    const s = sets[i]!;
+    const v = key === "exercise" ? s.exercise : s[key] == null ? "" : String(s[key]);
+    if (ro) return v || "—";
+    return (
+      <input
+        className="lens-table__cell"
+        aria-label={`${i + 1}세트 ${label}`}
+        value={v}
+        inputMode={key === "exercise" ? "text" : "decimal"}
+        onChange={(e) => {
+          const t = e.target.value;
+          if (key === "exercise") onChange(patchSet(sets, i, { exercise: t }));
+          else {
+            const n = numText(t);
+            onChange(patchSet(sets, i, { [key]: n === null || Number.isNaN(n) ? null : n }));
+          }
+        }}
+      />
+    );
+  };
+  return (
+    <table className="lens-table body-sets">
+      <thead>
+        <tr>
+          <th scope="col" className="body-sets__no">
+            세트
+          </th>
+          <th scope="col">종목</th>
+          <th scope="col" className="lens-table__num">
+            kg
+          </th>
+          <th scope="col" className="lens-table__num">
+            회
+          </th>
+          {!ro && (
+            <th scope="col" className="body-sets__drop">
+              <span className="d-sr">빼기</span>
+            </th>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {sets.map((s, i) => (
+          <tr key={i}>
+            <td className="t-caption body-sets__no">{i + 1}</td>
+            <td className="t-body">{cell(i, "exercise", "종목")}</td>
+            <td className="lens-table__num">{cell(i, "weightKg", "무게")}</td>
+            <td className="lens-table__num">{cell(i, "reps", "횟수")}</td>
+            {!ro && (
+              <td className="body-sets__drop">
+                <button type="button" className="t-caption body-sets__x" aria-label={`${i + 1}세트 빼기`} onClick={() => onChange(dropSet(sets, i))}>
+                  빼기
+                </button>
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function WeightEditor({ r, onDone, api = workoutApi }: { r: Row; onDone(): void; api?: Sets }) {
+  const [original, setOriginal] = useState<WorkoutSetData[] | null>(null);
+  const [sets, setSets] = useState<SetDraft[]>([]);
+  const [title, setTitle] = useState(str(r, "title"));
+  const [note, setNote] = useState(str(r, "note"));
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get(r.id).then(
+      (w) => {
+        if (!live) return;
+        setOriginal(w.workout.sets);
+        setSets(draftsOf(w.workout.sets));
+      },
+      (e: unknown) => live && setErr(e instanceof Error ? e.message : String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, r.id]);
+  const dirty = original !== null && (title.trim() !== str(r, "title") || note.trim() !== str(r, "note") || JSON.stringify(setsPayload(sets)) !== JSON.stringify(setsPayload(draftsOf(original))));
+  return (
+    <LineEditor app={APP} row={r} title={bodyTitle(r)} dirty={dirty} onSave={() => saveWeightEdit(r, { title, note, sets, original: original ?? [] }, { sets: api })} onDone={onDone}>
+      {original === null ? (
+        <p className="t-caption">{err ? `세트를 못 읽었어요 · ${err}` : " "}</p>
+      ) : (
+        <>
+          <SetsTable sets={sets} onChange={setSets} />
+          <WordLinks items={[{ label: "+ 세트", onClick: () => setSets(sets.length ? addSet(sets) : [blankSet()]) }]} className="body-sets__add" />
+        </>
+      )}
+      <FieldPair>
+        <Field label="제목" value={title} onChange={setTitle} />
+        <Field label="메모" value={note} onChange={setNote} />
+      </FieldPair>
+    </LineEditor>
+  );
+}
+
+function RunEditor({ r, onDone }: { r: Row; onDone(): void }) {
+  const m = numOf(r, "distanceM");
+  const [km, setKm] = useState(m == null ? "" : String(Number((m / 1000).toFixed(2))));
+  const [time, setTime] = useState(fmtDur(numOf(r, "durationS")));
+  const [title, setTitle] = useState(str(r, "title"));
+  const [note, setNote] = useState(str(r, "note"));
+  const dirty = km !== (m == null ? "" : String(Number((m / 1000).toFixed(2)))) || time !== fmtDur(numOf(r, "durationS")) || title !== str(r, "title") || note !== str(r, "note");
+  const save = async () => {
+    const k = numText(km);
+    if (k !== null && (Number.isNaN(k) || k < 0)) return "거리를 km 숫자로 적어 주세요";
+    const [sec, why] = parseDurationText(time);
+    if (why) return why;
+    await patchChanged(APP, r, { distanceM: k === null ? null : Math.round(k * 1000), durationS: sec, title: title.trim(), note: note.trim() });
+    return null;
+  };
+  return (
+    <LineEditor app={APP} row={r} title={bodyTitle(r)} dirty={dirty} onSave={save} onDone={onDone}>
+      <FieldPair>
+        <Field label="거리 · km" value={km} onChange={setKm} inputMode="decimal" autoFocus />
+        <Field label="시간" value={time} onChange={setTime} note="분:초 또는 시:분:초" />
+      </FieldPair>
+      <FieldPair>
+        <Field label="제목" value={title} onChange={setTitle} />
+        <Field label="메모" value={note} onChange={setNote} />
+      </FieldPair>
+    </LineEditor>
+  );
+}
+
+function MeasureEditor({ r, onDone }: { r: Row; onDone(): void }) {
+  const keys = [
+    ["weightKg", "체중 · kg"],
+    ["muscleKg", "골격근 · kg"],
+    ["fatPct", "체지방률 · %"],
+  ] as const;
+  const init = Object.fromEntries(keys.map(([k]) => [k, numOf(r, k) == null ? "" : String(numOf(r, k))])) as Record<(typeof keys)[number][0], string>;
+  const [v, setV] = useState(init);
+  const [note, setNote] = useState(str(r, "note"));
+  const dirty = JSON.stringify(v) !== JSON.stringify(init) || note !== str(r, "note");
+  const save = async () => {
+    const out: Record<string, number | null> = {};
+    for (const [k, label] of keys) {
+      const n = numText(v[k]);
+      if (n !== null && Number.isNaN(n)) return `${label.split(" ")[0]}을 숫자로 적어 주세요`;
+      out[k] = n;
+    }
+    await patchChanged(APP, r, { ...out, note: note.trim() });
+    return null;
+  };
+  return (
+    <LineEditor app={APP} row={r} title={bodyTitle(r)} dirty={dirty} onSave={save} onDone={onDone}>
+      <div className="body-measure">
+        {keys.map(([k, label]) => (
+          <Field key={k} label={label} value={v[k]} onChange={(t) => setV({ ...v, [k]: t })} inputMode="decimal" />
+        ))}
+      </div>
+      <Field label="메모" value={note} onChange={setNote} />
+    </LineEditor>
+  );
+}
+
+function OtherEditor({ r, onDone }: { r: Row; onDone(): void }) {
+  const [title, setTitle] = useState(str(r, "title"));
+  const [time, setTime] = useState(fmtDur(numOf(r, "durationS")));
+  const [note, setNote] = useState(str(r, "note"));
+  const dirty = title !== str(r, "title") || time !== fmtDur(numOf(r, "durationS")) || note !== str(r, "note");
+  const save = async () => {
+    const [sec, why] = parseDurationText(time);
+    if (why) return why;
+    await patchChanged(APP, r, { title: title.trim(), durationS: sec, note: note.trim() });
+    return null;
+  };
+  return (
+    <LineEditor app={APP} row={r} title={bodyTitle(r)} dirty={dirty} onSave={save} onDone={onDone}>
+      <FieldPair>
+        <Field label="무엇을" value={title} onChange={setTitle} autoFocus />
+        <Field label="시간" value={time} onChange={setTime} />
+      </FieldPair>
+      <Field label="메모" value={note} onChange={setNote} />
+    </LineEditor>
+  );
+}
+
+export function BodyEditor({ entry, onDone }: { entry: Entry; onDone(): void }) {
+  const r = rowOfEntry(entry);
+  const k = kindOf(r);
+  if (k === "weight") return <WeightEditor r={r} onDone={onDone} />;
+  if (k === "run") return <RunEditor r={r} onDone={onDone} />;
+  if (k === "body") return <MeasureEditor r={r} onDone={onDone} />;
+  return <OtherEditor r={r} onDone={onDone} />;
+}
+
+// ── 대표 자리 ──
+
+/** 이번 주 운동을 세는 주 목표(첫째 것) — 운동 기록을 세는 count 목표만 */
+export function weekGoalOf(o: PlanOverview | null): Goal | null {
+  const goals = o?.levels.week?.goals ?? [];
+  return goals.find((g) => g.status !== "dropped" && g.measure.source === "workout" && g.progress.kind === "count") ?? null;
+}
+
+const one = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+
+/** 대표 자리의 몸(상태 없음 — 시험이 그대로 그린다) */
+export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today: string; goal: Goal | null; lifts: LiftTop[] | null }) {
+  const wr = weekRange(today);
+  const dots = weekDots(rows, today);
+  const count = weekCount(rows, today);
+  const prog = goal?.progress.kind === "count" ? goal.progress : null;
+  const runs = runSeries(rows, 12);
+  const weights = weightSeries(rows).slice(-12);
+  const lastRun = runs.at(-1);
+  const avgRun = runs.length ? runs.reduce((s, r) => s + r.km, 0) / runs.length : 0;
+  const lastW = weights.at(-1);
+  const firstW = weights[0];
+  const cur = prog ? (prog.current ?? count) : count;
+  return (
+    <>
+      <div className="lens-head__top">
+        <p className="t-label lens-head__eyebrow">
+          이번 주 · {shortDate(wr.from)} – {shortDate(wr.to)}
+        </p>
+      </div>
+      <div className="lens-head__figure body-head__figure">
+        {prog ? (
+          <Numeral value={`${Math.round(cur)}/${prog.target}`} label={`이번 주 목표 ${prog.target}번 중 ${Math.round(cur)}번`} {...(prog.achieved ? { tone: "pine" as const } : {})} />
+        ) : (
+          <Numeral value={count} unit="번" label={`이번 주 운동 ${count}번`} />
+        )}
+      </div>
+      <p className="t-lead lens-head__note body-head__goal">{goal ? goal.text : "이번 주 운동"}</p>
+      <div className="body-head__week">
+        <DotRow week filled={dots} today={weekIndex(today)} label={`이번 주 7일 중 ${dots.filter(Boolean).length}일 운동`} />
+      </div>
+
+      {(runs.length > 1 || weights.length > 1) && (
+        <div className="body-head__charts">
+          {runs.length > 1 && (
+            <figure className="body-chart">
+              <figcaption className="body-chart__cap">
+                <span className="t-label">달린 거리</span>
+                <span className="body-chart__n">
+                  {one(lastRun!.km)}
+                  <span className="body-chart__u">km</span>
+                </span>
+              </figcaption>
+              <Spark kind="line" data={runs.map((r) => r.km)} highlight={runs.length - 1} grain="body" height={56} label={`최근 ${runs.length}번 달린 거리, 마지막 ${one(lastRun!.km)}km`} />
+              <p className="t-caption body-chart__foot">
+                최근 {runs.length}번 · 평균 {one(avgRun)}km
+              </p>
+            </figure>
+          )}
+          {weights.length > 1 && (
+            <figure className="body-chart">
+              <figcaption className="body-chart__cap">
+                <span className="t-label">체중</span>
+                <span className="body-chart__n">
+                  {one(lastW!.kg)}
+                  <span className="body-chart__u">kg</span>
+                </span>
+              </figcaption>
+              <Spark kind="line" data={weights.map((w) => w.kg)} highlight={weights.length - 1} grain="body" height={56} label={`체중 ${weights.length}번 잰 값, 마지막 ${one(lastW!.kg)}kg`} />
+              <p className="t-caption body-chart__foot">
+                {shortDate(firstW!.date)}보다 {lastW!.kg - firstW!.kg <= 0 ? "−" : "+"}
+                {one(Math.abs(lastW!.kg - firstW!.kg))}kg
+              </p>
+            </figure>
+          )}
+        </div>
+      )}
+
+      {lifts && lifts.length > 0 && (
+        <section className="lens-head__section" aria-label="웨이트 종목별 최근 무게">
+          <table className="lens-table body-lifts">
+            <thead>
+              <tr>
+                <th scope="col">웨이트</th>
+                <th scope="col" className="lens-table__num">
+                  최근
+                </th>
+                <th scope="col" className="lens-table__num">
+                  앞 번
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {lifts.slice(0, 6).map((l, i) => (
+                <tr key={l.exercise} style={{ "--i": i } as CSSProperties}>
+                  <td>
+                    <span className="t-body">{l.exercise}</span>
+                    <span className="t-caption body-lifts__date"> {shortDate(l.date)}</span>
+                  </td>
+                  <td className="lens-table__num">
+                    {l.weightKg ?? "—"}
+                    <span className="body-chart__u">kg</span>
+                    {l.reps != null && <span className="body-lifts__reps"> ×{l.reps}</span>}
+                  </td>
+                  <td className={`lens-table__num body-lifts__delta${l.delta && l.delta > 0 ? " t-pine" : ""}`}>{l.delta == null ? "" : l.delta === 0 ? "같음" : `${l.delta > 0 ? "+" : "−"}${Math.abs(l.delta)}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** 대표 자리 자료 — 최근 120일 운동 + 이번 주 목표 + 최근 웨이트 넷의 세트. 흐름 줄이 바뀌면 다시 읽는다 */
+function useBodyHead(dep: unknown, today: string) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [goal, setGoal] = useState<Goal | null>(null);
+  const [lifts, setLifts] = useState<LiftTop[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const rs = await listRows(APP, { from: addDays(today, -120), to: today });
+        if (!live) return;
+        setRows(rs);
+        setError(null);
+        const recent = rs.filter((r) => kindOf(r) === "weight").sort((a, b) => (str(a, "date") < str(b, "date") ? 1 : -1)).slice(0, 4);
+        const got = await Promise.all(recent.map((r) => workoutApi.get(r.id).then((w) => ({ date: str(r, "date"), sets: w.workout.sets }), () => null)));
+        if (live) setLifts(latestLifts(got.filter((x): x is { date: string; sets: WorkoutSetData[] } => x !== null)));
+      } catch (e) {
+        if (live) setError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    planApi.overview(today).then(
+      (o) => live && setGoal(weekGoalOf(o)),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [dep, today]);
+  return { rows, goal, lifts, error };
+}
+
+export function BodyHead({ entries }: { range: DateRange; entries: Entry[] }) {
+  const today = todayStr();
+  const { rows, goal, lifts, error } = useBodyHead(entries, today);
+  return (
+    <section className="lens-head body-head" aria-label="몸">
+      {rows ? (
+        <BodyHeadBody rows={rows} today={today} goal={goal} lifts={lifts} />
+      ) : error ? (
+        <p className="t-caption lens-head__error">운동 기록을 아직 못 읽었어요 · {error}</p>
+      ) : (
+        <div className="lens-head__top">
+          <p className="t-label lens-head__eyebrow">이번 주</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** 달·해 줌의 농담 — 그날 운동 횟수(몸 재기 빼고) */
+export function bodyDayValue(entries: Entry[]): number {
+  return entries.filter((e) => kindOf(rowOfEntry(e)) !== "body").length;
+}
+
+const lens: LensDef = {
+  id: LENS,
+  label: "몸",
+  grain: "--grain-body",
+  order: 20,
+  load: loadBody,
+  Head: BodyHead,
+  Line: BodyLine,
+  Editor: BodyEditor,
+  dayValue: bodyDayValue,
+};
+export default lens;

@@ -1,4 +1,4 @@
-// G1-4 시험: 운동 추이 그래프(workout/chart.tsx)와 직접 만드는 앱 보기(custom/views.ts·chart.tsx — 막대·선·도넛).
+// G1-4 시험: 직접 만드는 앱 보기(custom/views.ts·chart.tsx — 막대·선·도넛). 운동 추이 그래프 시험은 D2-4 에서 몸 렌즈 시험(lenses/body/body.test.tsx)으로 바뀌었다.
 // 모모 시험 중 옮긴 것: lib custom/custom.test 「기간 열쇠」·「기간마다 — 빈 기간도 자리를 지킨다」·「나누기」, custom-app.test 「차트(막대·목표선)·선 차트」.
 // apps/web 시험에는 DOM 이 없어 정적 그림(renderToStaticMarkup)으로 본다(NOTES 함정). 자료는 가짜 이름.
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,7 +7,6 @@ import { BarChart, CustomViews, donutArcs, topOf, unitOf, viewTitle } from "./cu
 import { bucketLabel, bucketOf, chartViewsOf, lastBuckets, measure, pctText, series, sharesOf, splitRows } from "./custom/views.ts";
 import type { CustomColDef, CustomSpecInfo } from "./extra-api.ts";
 import type { Row, Values } from "./model.ts";
-import { bodyTrends, niceTicks, paceText, runTrends, TOO_FEW, trendOf, WorkoutTrends } from "./workout/chart.tsx";
 
 let n = 0;
 const row = (values: Values, id = ++n): Row => ({ id: String(id), values, problems: [], sourceLineId: null, createdAt: null, updatedAt: null });
@@ -16,93 +15,6 @@ const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").r
 const tableRows = (h: string) => [...h.matchAll(/<tr><th scope="row">([^<]+)<\/th><td>([^<]*)(?:<!-- -->)?([^<]*)<\/td><\/tr>/g)].map((m) => [m[1], text(`${m[2]}${m[3]}`).trim()]);
 const count = (h: string, s: string) => h.split(s).length - 1;
 
-describe("운동 추이 — 셈", () => {
-  it("눈금: 1·2·2.5·5·10 걸음, cover 면 맨 위가 끝값을 덮는다(모모 niceTicks)", () => {
-    expect(niceTicks(0, 10, 4)).toEqual([0, 2.5, 5, 7.5, 10]);
-    expect(niceTicks(0, 11, 3, true)).toEqual([0, 5, 10, 15]);
-    expect(niceTicks(70.2, 72.9, 3)).toEqual([71, 72]);
-    expect(niceTicks(3, 3)).toEqual([3]);
-  });
-  it("줄 → 날짜순 점, 날짜·값 없는 줄은 뺀다, 같은 날은 만든 순서", () => {
-    const rows = [row({ date: "2026-12-07", v: 3 }, 5), row({ date: "2026-12-01", v: 1 }, 9), row({ date: "", v: 9 }, 10), row({ date: "2026-12-07", v: 2 }, 4), row({ date: "2026-12-03", v: null }, 6)];
-    expect(trendOf(rows, (r) => (typeof r.values.v === "number" ? r.values.v : null))).toEqual([
-      { x: "2026-12-01", y: 1 },
-      { x: "2026-12-07", y: 2 },
-      { x: "2026-12-07", y: 3 },
-    ]);
-  });
-  it("러닝: 거리 km·페이스(1km 당 초), 거리·시간이 없으면 페이스 점 없음", () => {
-    const rows = [row({ date: "2026-12-05", kind: "run", distanceM: 10000, durationS: 3000 }), row({ date: "2026-12-01", kind: "run", distanceM: 5000, durationS: 1800 }), row({ date: "2026-12-07", kind: "run", distanceM: 3000, durationS: null })];
-    const [dist, pace] = runTrends(rows);
-    expect(dist!.points).toEqual([
-      { x: "2026-12-01", y: 5 },
-      { x: "2026-12-05", y: 10 },
-      { x: "2026-12-07", y: 3 },
-    ]);
-    expect(pace!.points).toEqual([
-      { x: "2026-12-01", y: 360 },
-      { x: "2026-12-05", y: 300 },
-    ]);
-    expect(paceText(365)).toBe(`6'05"`);
-  });
-  it("몸: 체중은 늘, 골격근·체지방률은 값이 있을 때만", () => {
-    const rows = [row({ date: "2026-12-08", kind: "body", weightKg: 71.2 }), row({ date: "2026-12-01", kind: "body", weightKg: 72, fatPct: 18 })];
-    expect(bodyTrends(rows).map((s) => [s.key, s.points.length])).toEqual([
-      ["weight", 2],
-      ["fatpct", 1],
-    ]);
-  });
-});
-
-describe("운동 추이 — 그림", () => {
-  it("러닝 줄 여러 개를 주면 날짜순 거리·페이스 점이 그려진다", () => {
-    const rows = [row({ date: "2026-12-07", kind: "run", distanceM: 5000, durationS: 1800 }), row({ date: "2026-12-01", kind: "run", distanceM: 10000, durationS: 3000 }), row({ date: "2026-12-04", kind: "run", distanceM: 7500, durationS: 2700 })];
-    const h = renderToStaticMarkup(<WorkoutTrends rows={rows} kind="run" />);
-    expect(count(h, "<svg")).toBe(2);
-    expect(count(h, "<polyline")).toBe(2);
-    expect(count(h, "<circle")).toBe(6);
-    expect(h).toContain('aria-label="거리 추이"');
-    expect(h).toContain('aria-label="페이스 추이"');
-    // 숨긴 표 = 날짜순 점: 거리 셋 다음 페이스 셋
-    expect(tableRows(h)).toEqual([
-      ["2026-12-01", "10km"],
-      ["2026-12-04", "7.5km"],
-      ["2026-12-07", "5km"],
-      ["2026-12-01", `5'00"/km`],
-      ["2026-12-04", `6'00"/km`],
-      ["2026-12-07", `6'00"/km`],
-    ]);
-    // 페이스는 빠를수록 위: 5'00"(첫 점)이 6'00"보다 y 가 작다
-    const pacePts = /class="nlw-chart__line" fill="none" points="([^"]+)"/g;
-    const lines = [...h.matchAll(pacePts)].map((m) => m[1]!.split(" ").map((p) => Number(p.split(",")[1])));
-    expect(lines[1]![0]!).toBeLessThan(lines[1]![1]!);
-    // 거리는 큰 값이 위: 10km(첫 점) y 가 5km(끝 점) 보다 작다
-    expect(lines[0]![0]!).toBeLessThan(lines[0]![2]!);
-    expect(text(h)).toContain(`최근 26.12.7 6'00" /km`);
-  });
-  it("몸 줄을 주면 체중 추이가 그려진다", () => {
-    const rows = [row({ date: "2026-12-08", kind: "body", weightKg: 71.2, muscleKg: 33, fatPct: 18 }), row({ date: "2026-11-20", kind: "body", weightKg: 72.4, muscleKg: 32.6, fatPct: 19.1 }), row({ date: "2026-12-01", kind: "body", weightKg: 72 })];
-    const h = renderToStaticMarkup(<WorkoutTrends rows={rows} kind="body" />);
-    expect(h).toContain('aria-label="체중 추이"');
-    expect(h).toMatch(/aria-label="체중 추이, 마지막 26\.12\.8 71\.2kg"/);
-    expect(tableRows(h).slice(0, 3)).toEqual([
-      ["2026-11-20", "72.4kg"],
-      ["2026-12-01", "72kg"],
-      ["2026-12-08", "71.2kg"],
-    ]);
-    // 골격근·체지방률은 점이 둘이라 그려지고, 세 그래프 모두 선
-    expect(count(h, "<polyline")).toBe(3);
-  });
-  it("줄이 1개 이하이면 그래프 대신 빈 안내(0개면 아무것도 없음), 계열 하나만 모자라면 그 칸만 안내", () => {
-    const one = renderToStaticMarkup(<WorkoutTrends rows={[row({ date: "2026-12-08", kind: "run", distanceM: 5000, durationS: 1800 })]} kind="run" />);
-    expect(one).not.toContain("<svg");
-    expect(text(one)).toContain(TOO_FEW);
-    expect(renderToStaticMarkup(<WorkoutTrends rows={[]} kind="body" />)).toBe("");
-    const h = renderToStaticMarkup(<WorkoutTrends rows={[row({ date: "2026-12-08", kind: "body", weightKg: 71 }), row({ date: "2026-12-01", kind: "body", weightKg: 72, fatPct: 18 })]} kind="body" />);
-    expect(count(h, "<svg")).toBe(1);
-    expect(h).toContain("nlw-chart--empty");
-  });
-});
 
 // ── 직접 만드는 앱 보기 ──
 

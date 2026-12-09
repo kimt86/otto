@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { relayData, type DataEvent } from "../live-data.ts";
 import { manualTimers } from "../test-timers.ts";
 import { loadRows, recordsLive } from "./app-flow.ts";
-import { LedgerBody } from "./ledger/ledger-app.tsx";
 import type { Row } from "./model.ts";
 import { homeAppsEvent } from "./space.tsx";
 import { installFakeApi, REGISTRY } from "./test-fake-api.ts";
@@ -42,7 +41,7 @@ describe("열린 가계부가 core 변경 이벤트에 다시 읽기(G3-2)", () 
     s.t.flush();
     await settle();
     expect(s.reads()).toBe(1);
-    expect(text(renderToStaticMarkup(<LedgerBody rows={s.st.rows} month="2026-12" onOpen={() => {}} />))).toContain("가짜 간식");
+    expect(s.st.rows.map((r) => r.values.memo)).toContain("가짜 간식");
   });
 
   it("한 줄 기록(records.line → 가계부)과 그 기록의 records.changed 가 연달아 와도 한 번", async () => {

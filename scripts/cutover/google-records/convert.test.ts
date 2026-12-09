@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { textBlock, type Block } from "../nanalog-read/doc/blocks.ts";
 import { monthlyBalances, parseAccounts, parseTransactions, worthSeries } from "../nanalog-read/ledger/ledger.ts";
-import { accountBalances, splitBySign } from "../../../apps/web/src/records/ledger/ledger-model.ts";
+import { accountBalances, splitBySign } from "../../../apps/web/src/records/lenses/money/model.ts";
 import { blocksToMarkdown, extIdOf, ledgerOf, parseWeightBody, weightNote } from "./convert.ts";
 
 describe("parseWeightBody — 웨이트 본문 → 세트", () => {

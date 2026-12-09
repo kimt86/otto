@@ -116,6 +116,7 @@
 - `scripts/nanalog-sync*` — O-16
 - `apps/web/src/styles.css`·`apps/web/src/frame.css`·`apps/web/src/momo.css`·`apps/web/src/momo-screens.css`·`apps/web/src/color-themes.css`·`apps/web/scripts/gen-color-themes.ts`·`apps/web/src/ui/ui.css`·`apps/web/src/ui/card.tsx`·`apps/web/src/ui/badge.tsx`·`apps/web/src/ui/tabs.tsx`·`apps/web/src/ui/color-theme*` — 디자인 개편 「오늘호」(docs/design.md §7, O-20). 새 토큰·부품은 apps/web/src/design/, 갈아타는 동안의 임시 다리는 design/legacy-vars.css·design/legacy/(open-items/D1-F1.md)
 - `apps/web/src/tabbar*`·`apps/web/src/rail*`·`apps/web/src/side-nav*`·`apps/web/src/phone-more*`·`apps/web/src/conn-dot*`·`apps/web/src/ring-mark*`·`apps/web/src/nav-resizer*`·`apps/web/src/nav-width*`·`apps/web/src/frame.test.tsx` — 앱 뼈대 새로 짬(D1-F2, docs/design.md §4): 머리 막대·아이콘 탭·레일·옆 목록 칸 대신 데스크(OTTO 줄 + 자리 줄)·목차 단·OTTO 여백 단. 새 코드는 apps/web/src/shell/(open-items/D1-F2.md)
+- `apps/web/src/nanalog/ledger/*`·`apps/web/src/nanalog/meal/meal-app.tsx`·`apps/web/src/nanalog/meal/meal.css`·`apps/web/src/nanalog/workout/workout-app.tsx`·`apps/web/src/nanalog/workout/workout.css` — 기록 렌즈 A 새로 짬(D2-4, docs/design.md §5.3): 가계부·식사·운동 앱 화면 대신 기록장의 돈·먹은 것·몸 렌즈. 셈은 apps/web/src/records/lenses/money·food·body/model.ts 로 옮겼고 화면은 같은 폴더 lens.tsx(open-items/D2-4.md)
 - org_* 표 관련 코드 — 모모에도 코드 없음(표만 마이그레이션 9)
 
 ## 3. 새로 만드는 것
