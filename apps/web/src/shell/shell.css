@@ -15,7 +15,7 @@ body:has(.shell) {
   --contents-w: 232px;
   --margin-w: 360px;
   position: relative;
-  height: var(--app-h, 100dvh);
+  height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);

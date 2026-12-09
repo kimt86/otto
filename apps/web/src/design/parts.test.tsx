@@ -1,5 +1,5 @@
 // 디자인 부품(docs/design.md §3)의 마크업·접근성과 손동작·스프링 계산.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -350,8 +350,9 @@ describe("D1-F1 다듬기", () => {
     expect(css).toMatch(/\.d-otto\[data-state="countdown"\] \{[^}]*width: calc\(var\(--dot\) \* 2\)/);
     expect(css).toMatch(/\.d-otto__ring \{[^}]*inset: 0/);
   });
-  it("낡은 탭 막대 배지는 바탕과 글자색이 다르다", () => {
-    const cover = readFileSync(join(import.meta.dirname, "legacy", "legacy-cover.css"), "utf8");
-    expect(cover).toMatch(/\.ui-count\.tabbar__badge\.tabbar__badge--warn \{\s*background: var\(--seal\);\s*color: var\(--on-seal\)/);
+  it("낡은 전역 CSS(design/legacy·legacy-vars)는 없다 — D2-9 에서 지웠다", () => {
+    for (const f of ["legacy-vars.css", "legacy/legacy.css", "legacy/legacy-cover.css", "legacy/legacy-ui.tsx"]) expect(existsSync(join(import.meta.dirname, f)), f).toBe(false);
+    const main = readFileSync(join(import.meta.dirname, "..", "main.tsx"), "utf8");
+    expect(main).not.toMatch(/legacy/);
   });
 });

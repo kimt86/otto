@@ -1,5 +1,4 @@
 // 대화방 구조(2026-12-03 회청방): 말풍선 · 도구 묶음 칩 · 말풍선 밖 첨부 카드 · 입력창 위 카드 · 프로젝트 얼굴 · 방 정보 머리.
-import { Conversation, OttoMessage } from "../otto-chat.tsx";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -155,11 +154,13 @@ describe("카드 자리 · 얼굴", () => {
     expect(html).toMatch(/<header class="ccs-room"><h2 class="ccs-room__name">입력창 PDF 첨부<\/h2><p class="ccs-room__project">momo<\/p><\/header>/);
   });
 
-  it("말풍선 색은 색 테마 토큰을 쓴다 — 말풍선 규칙은 chat-parts.css 한 곳(U41: cc-screen.css 에서 겹치는 규칙을 뺌)", () => {
+  it("말풍선 색은 새 토큰을 쓴다 — 말풍선 규칙은 chat-parts.css 한 곳(U41: cc-screen.css 에서 겹치는 규칙을 뺌)", () => {
     const css = readFileSync(join(here, "../chat-parts.css"), "utf8");
     const own = readFileSync(join(here, "cc-screen.css"), "utf8");
     for (const sel of [".ccs-req__bubble {", ".ccs-bubble {", ".ccs-tools__chip {", ".ccs-dock {"]) expect(own, sel).not.toContain(`\n${sel}`);
-    for (const t of ["--bubble-me", "--on-bubble-me", "--bubble-cl", "--on-bubble-cl", "--attach", "--ask"]) expect(css, t).toContain(`var(${t}`);
+    // 옛 변수 다리(--bubble-me …)는 D2-9 에서 지웠다 — 말풍선은 새 토큰(종이·먹)을 쓴다
+    for (const t of ["--paper-sunk", "--ink"]) expect(css, t).toContain(`var(${t}`);
+    for (const t of ["--bubble-me", "--on-bubble-me", "--bubble-cl", "--on-bubble-cl"]) expect(css, t).not.toContain(`var(${t}`);
   });
 });
 
@@ -174,22 +175,7 @@ describe("대화방 공통 부품(chat-parts.tsx) — 세션 대화와 OTTO 대�
     const parts = read("../chat-parts.tsx");
     for (const cls of ["ccs-req__bubble", "ccs-reply__body", "ccs-attach--", "ccs-tools__chip", "ccs-top ccs-dock"]) expect(parts).toContain(cls);
     expect(read("turn.tsx")).toMatch(/<MeBubble[\s\S]*<ReplyRow[\s\S]*<MdBubbles[\s\S]*<ToolChip/);
-    expect(read("../otto-chat.tsx")).toMatch(/<ToolChip[\s\S]*<ReplyRow[\s\S]*<MdBubbles[\s\S]*<MeBubble/);
-  });
-  it("OTTO 답: 얼굴 한 번 + 글은 말풍선, 표·코드는 첨부 카드 — 대화도 소식 카드도 같은 부품(6단위)", () => {
-    const m = { id: "a", threadId: "t", role: "assistant" as const, content: "일정입니다.\n\n| 날 | 일 |\n| --- | --- |\n| 월 | 회의 |\n\n```sh\nls\n```\n\n끝.", status: "complete" as const, model: null, meta: null, createdAt: "2026-12-04T01:00:00Z" };
-    const h = renderToStaticMarkup(<OttoMessage m={m} />);
-    expect(h.match(/class="ccs-avatar ccs-avatar--momo"/g)).toHaveLength(1);
-    expect([...h.matchAll(/<div class="(ccs-bubble|ccs-attach ccs-attach--\w+)"/g)].map((x) => x[1])).toEqual(["ccs-bubble", "ccs-attach ccs-attach--table", "ccs-attach ccs-attach--code", "ccs-bubble"]);
-    expect(h).not.toContain('class="msg__body"');
-  });
-  it("OTTO 대화: 기다리는 승인은 입력창 위에만(dockPending) — 기록에는 결정된 카드만", () => {
-    const appr = (id: string, status: "pending" | "executed") => ({ id, threadId: "t", status, kind: "calendar_create_event", summary: `카드 ${id}`, detail: "", createdAt: "2026-12-04T01:00:00Z", expiresAt: "2026-12-05T01:00:00Z", decidedAt: null, result: null, error: null }) as never;
-    const props = { messages: [], hasMore: false, loadingOlder: false, loaded: true, onOlder: () => {}, onApprovalChange: () => {}, draft: null, reporting: false };
-    const both = renderToStaticMarkup(<Conversation {...props} approvals={[appr("p", "pending"), appr("d", "executed")]} />);
-    expect(both).toContain("카드 p");
-    const docked = renderToStaticMarkup(<Conversation {...props} approvals={[appr("p", "pending"), appr("d", "executed")]} dockPending />);
-    expect(docked).not.toContain("카드 p");
-    expect(docked).toContain("카드 d");
+    // 옛 OTTO 대화(otto-chat.tsx Conversation·OttoMessage)는 D2-9 에서 지웠다 — 남은 내 말풍선도 같은 부품
+    expect(read("../otto-chat.tsx")).toMatch(/<MeBubble/);
   });
 });

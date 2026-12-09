@@ -26,6 +26,7 @@ import { VaultService } from "../../apps/core/src/vault/service.ts";
 import { MemorySecrets } from "../../apps/core/src/memory-secrets.ts";
 import { PREVIEW_VAULT_KEY_FILE } from "../../apps/core/src/vault/preview-key.ts";
 import { demoRelay } from "./demo-relay.ts";
+import { DEMO_ACCOUNTS_FILE, type DemoAccountsFixture } from "../../apps/core/src/demo-accounts.ts";
 import { SCENES, scenePng } from "./photos.ts";
 
 export interface BuildOptions {
@@ -1485,6 +1486,16 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   // ── 22. 가짜 relay(세션 대화·문서·승인 하나) ─────────────────────────────
   log("가짜 relay");
   fs.writeFileSync(path.join(o.dataDir, "demo-relay.json"), JSON.stringify(demoRelay(base), null, 1));
+  // 가짜 계정 사용량(core demo-accounts.ts) — 5시간·7일 진척과 초기화 시각이 찬 얼굴로. 시각은 「지금부터 몇 분 뒤」
+  const demoAccounts: DemoAccountsFixture = {
+    active: "acct-a",
+    accounts: [
+      { id: "acct-a", fiveHour: { pct: 46, resetsInMin: 134 }, sevenDay: { pct: 71, resetsInMin: 60 * 52 + 20 }, spend: { used: 12.4, limit: 50, currency: "USD" } },
+      { id: "acct-b", fiveHour: { pct: 8, resetsInMin: 271 }, sevenDay: { pct: 23, resetsInMin: 60 * 101 } },
+      { id: "acct-c", sevenDay: { pct: 54, resetsInMin: 60 * 77 + 40 } },
+    ],
+  };
+  fs.writeFileSync(path.join(o.dataDir, DEMO_ACCOUNTS_FILE), JSON.stringify(demoAccounts, null, 1));
 
   // ── 23. 나와 OTTO: 기억이 찬 모습(D2-9) — 사실 더·닫힌 사실·하루 요약·교대·지금 챙기는 것·핵심 기억 파일 ──
   ([

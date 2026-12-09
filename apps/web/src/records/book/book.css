@@ -955,3 +955,37 @@
 .book-top .t-numeral-xl {
   line-height: 1.04;
 }
+
+/* 오늘 화면에서 닫은 하루(§6-4 하루 접기의 끝): 날 머리 아래 「닫은 하루 · 일정 6 · 끝낸 일 0 · 내일로 13」 한 줄.
+   방금 닫고 들어왔으면 4초 동안 인주 씻김 바탕이 옅어진다(접은 장이 여기로 들어왔다는 것이 이어지게) */
+.book-day__closed {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin: 0;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+}
+.book-day__closed .t-label {
+  color: var(--seal);
+}
+.book-day__closed--fresh {
+  animation: book-closed-wash 4s var(--m-settle-e) both;
+}
+@keyframes book-closed-wash {
+  0%,
+  60% {
+    background: var(--seal-wash);
+    box-shadow: -8px 0 0 var(--seal-wash), 8px 0 0 var(--seal-wash);
+  }
+  100% {
+    background: transparent;
+    box-shadow: -8px 0 0 transparent, 8px 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-day__closed--fresh {
+    animation-duration: 1ms;
+  }
+}

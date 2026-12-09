@@ -7,6 +7,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import "./shell-view.css";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, AuthError, ConflictError } from "./api.ts";
 import { TermKeys } from "./term-keys.tsx";
@@ -58,11 +59,11 @@ function loadCodingFont(): Promise<boolean> {
     .catch(() => false);
 }
 
-/** xterm 색: 색 테마의 터미널 토큰(--term-*)을 읽는다(12-04) — 터미널을 연 뒤 테마를 바꾸면 다시 열 때 따른다 */
+/** xterm 색: 터미널은 늘 어두운 판(Stage) — --stage·--on-stage 토큰을 읽는다. xterm 은 CSS 변수를 못 읽어 값으로 넘기고, 못 읽을 때의 값만 여기 둔다(docs/open-items.md D2-9) */
 export function termTheme(): { background: string; foreground: string; selectionBackground: string } {
   const css = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => css?.getPropertyValue(name).trim() || fallback;
-  return { background: v("--term-bg", "#0d0d0d"), foreground: v("--term-text", "#ffffff"), selectionBackground: v("--term-line", "#3d3d3d") };
+  return { background: v("--stage", "#0E0D0B"), foreground: v("--on-stage", "#ECE7DB"), selectionBackground: "rgba(236, 231, 219, 0.2)" };
 }
 
 export function ShellView({

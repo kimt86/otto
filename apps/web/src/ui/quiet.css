@@ -114,22 +114,23 @@
   animation: d-fade var(--m-rise) both;
 }
 
-/* ── 한마디(토스트): 떠 있는 영수증 한 줄 ── */
+/* ── 한마디(토스트): 영수증 한 줄(§3 Receipt) — 괘선 사이 한 줄, 데스크 바로 위에 붙어 6초. 둥근 카드·그림자 없음 ── */
 .toasts {
   position: fixed;
   z-index: 80;
-  left: 50%;
-  bottom: calc(var(--desk-h, 116px) + env(safe-area-inset-bottom) + var(--s-5));
-  width: min(560px, calc(100vw - 2 * var(--s-3)));
-  transform: translateX(-50%);
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: calc(var(--desk-h, 116px) + env(safe-area-inset-bottom) - var(--s-3));
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
   pointer-events: none;
 }
 @media (min-width: 1100px) {
   .toasts {
     left: calc(232px + (100vw - 232px - 360px) / 2);
+    right: auto;
+    width: min(560px, calc(100vw - 232px - 360px - 2 * var(--s-5)));
+    transform: translateX(-50%);
     bottom: var(--s-6);
   }
 }
@@ -138,14 +139,17 @@
   align-items: center;
   gap: var(--s-3);
   min-height: var(--hit);
-  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-4);
-  border-radius: var(--r-3);
-  background: var(--paper-raised);
-  box-shadow: var(--lift-desk);
+  padding: 0 0 0 var(--s-4);
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
   color: var(--ink);
   pointer-events: auto;
   animation: d-rise var(--m-rise) both;
   transition: opacity var(--m-settle), transform var(--m-settle);
+}
+.toast + .toast {
+  border-top: 0;
 }
 .toast--leaving {
   opacity: 0;
@@ -164,6 +168,9 @@
   min-width: 0;
   margin: 0;
   padding: var(--s-2) 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   background: none;
   border: 0;
   text-align: left;
@@ -172,6 +179,11 @@
   font-size: 0.9375rem;
   line-height: 1.25rem;
   word-break: keep-all;
+}
+/* 실패·알림은 까닭을 끝까지 읽게 꺾는다 */
+.toast--error .toast__text,
+.toast--warn .toast__text {
+  white-space: normal;
 }
 .toast__text--click {
   cursor: pointer;

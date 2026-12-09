@@ -171,7 +171,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 .doc-view__mininame::before {
   content: "·";
@@ -365,7 +365,7 @@
 }
 .doc-li__tail--hot {
   color: var(--seal);
-  font-weight: 650;
+  font-weight: 600;
 }
 .doc-li--more,
 .doc-li--sub {
@@ -635,7 +635,7 @@
 }
 .doc-notes__lines--over {
   color: var(--seal);
-  font-weight: 650;
+  font-weight: 600;
 }
 .doc-search {
   display: flex;

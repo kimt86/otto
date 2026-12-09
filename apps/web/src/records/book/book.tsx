@@ -20,6 +20,7 @@ import { recordsApi } from "../records-api.ts";
 import { daySummary, foldDay, freshIds, groupByDay, leadSentence, loadEntries, pairEdges, sourceOf, todaySlots } from "./book-data.ts";
 import { addDays, dayHeadText, monthEnd, monthOf, monthStart, shiftMonth, todayIso } from "./dates.ts";
 import { DayHead } from "./day-head.tsx";
+import { JUST_CLOSED_MS, readClosedDay } from "../../today/day-fold.tsx";
 import { FallbackHead, hasFallbackBody, LensEmpty } from "./lens-head.tsx";
 import { grainName, useLenses } from "./lens-registry.ts";
 import { lineRaw } from "./line.tsx";
@@ -247,6 +248,14 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   const [made, setMade] = useState<{ app: string; id: number }[] | null>(null);
   const [, force] = useState(0);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  // 오늘 화면에서 닫은 하루(§6-4) — 그 날 머리에 요약 줄. 방금 닫고 들어왔으면 인주 씻김 4초
+  const [closedDay] = useState(readClosedDay);
+  const [justClosed, setJustClosed] = useState(() => !!closedDay && Date.now() - closedDay.at < JUST_CLOSED_MS);
+  useEffect(() => {
+    if (!justClosed) return;
+    const t = setTimeout(() => setJustClosed(false), 4000);
+    return () => clearTimeout(t);
+  }, [justClosed]);
   const toggleFold = (key: string) =>
     setUnfolded((u) => {
       const n = new Set(u);
@@ -433,6 +442,11 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     fresh,
   );
   if (lensId === "all" && until === today && !days.some((d) => d.date === today)) days.unshift({ date: today, entries: [] });
+  // 하루 접기(§6-4)로 닫은 날: 흐름에 그 날이 없으면 머리만이라도 맨 위 제자리에(날짜 순)
+  if (lensId === "all" && closedDay && closedDay.date <= until && !days.some((d) => d.date === closedDay.date) && (!days.length || closedDay.date > days[days.length - 1]!.date)) {
+    days.push({ date: closedDay.date, entries: [] });
+    days.sort((a, b) => (a.date < b.date ? 1 : -1));
+  }
 
   // ── 머리 ─────────────────────────────
   const zoomWords = (
@@ -599,6 +613,12 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
           {days.map((d) => (
             <section key={d.date} className="book-day" data-date={d.date} aria-label={d.date}>
               <DayHead date={d.date} today={d.date === today} summary={daySummary(d.entries, lenses)} />
+              {lensId === "all" && closedDay?.date === d.date && (
+                <p className={`book-day__closed${justClosed ? " book-day__closed--fresh" : ""}`} data-part="closed-day">
+                  <span className="t-label">닫은 하루</span>
+                  <span className="t-ui">{closedDay.line.replace(/\.$/, "")}</span>
+                </p>
+              )}
               <ol className="book-rows d-enter">
                 {foldDay(d.date, d.entries, lenses, unfolded, fresh).map((p, i, ps) => {
                   if (p.kind === "fold") {

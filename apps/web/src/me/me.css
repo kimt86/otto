@@ -6,6 +6,18 @@
   margin-bottom: var(--s-5);
 }
 
+/* 「나와 OTTO」를 담는 자리(App.tsx .tabscreen)의 옛 폭 제한·안쪽 여백(16px·상태 점 44px)을 걷는다 — 지면 여백(좌우 24)은 .d-page 가 맡는다.
+   폰 상태 점 자리(44px)는 표제 줄에만 준다(today.css 의 .tabscreen--today 와 같은 꼴). */
+.tabscreen.tabscreen--settings {
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
+  padding: 0 !important;
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .me .d-page__head {
+  padding-right: calc(var(--hit) - var(--gutter));
+}
+
 /* OTTO 한 마디 */
 .me-lead {
   margin-bottom: var(--s-8);
@@ -135,12 +147,22 @@
 .me-num {
   font-variant-numeric: tabular-nums lining-nums;
 }
-.me-mono,
+.me-mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  word-break: break-all;
+}
 .me-code {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   line-height: 1.25rem;
   word-break: break-all;
+}
+/* 문장 안 짧은 코드(config/policy.yaml)는 낱말 중간에서 꺾이지 않게 */
+.me-code--keep {
+  white-space: nowrap;
+  word-break: normal;
 }
 .me-code {
   display: inline;
@@ -371,15 +393,17 @@
 }
 
 /* ── 큰 숫자 시각 ── */
+/* 평일·주말(시작·끝)은 폰에서도 가로로 나란히 — 342px 칸에 두 다이얼(각 약 9rem)이 들어간다 */
 .me-dials {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--s-7);
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: start;
+  column-gap: var(--s-6);
   row-gap: var(--s-3);
   padding-top: var(--s-2);
 }
 .me-dials__note {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   max-width: 34em;
 }
 .me-dial {
@@ -398,14 +422,14 @@
   align-items: center;
 }
 .me-dial__peek {
-  min-width: var(--hit);
-  height: 28px;
+  min-width: max(var(--hit), 2.75rem);
+  height: 1.75rem;
   padding: 0;
   background: none;
   border: 0;
   font-family: var(--font-serif);
   font-size: 1.0625rem;
-  line-height: 28px;
+  line-height: 1.75rem;
   color: var(--ink-3);
   opacity: 0.55;
   font-variant-numeric: tabular-nums lining-nums;
@@ -419,7 +443,7 @@
   visibility: hidden;
 }
 .me-dial__num {
-  min-width: 56px;
+  min-width: 3.5rem;
   padding: 0 var(--s-1);
   font-family: var(--font-serif);
   font-size: 2.125rem;
@@ -768,14 +792,55 @@
 }
 .me-audit__row {
   display: grid;
-  grid-template-columns: 76px 1fr;
+  grid-template-columns: 6.5em 1fr;
+  grid-template-rows: auto 1fr;
   column-gap: var(--s-3);
-  padding: var(--s-2) 0;
+  padding: var(--s-3) 0;
   border-bottom: 1px solid var(--rule);
+}
+.me-audit__who {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
 }
 .me-audit__what {
   grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+/* ── 허락 받기: 묶음 label 왼쪽 · 「모두 물음」과 그 일들 오른쪽 ── */
+.me-policy {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.me-policy__group {
+  display: grid;
+  grid-template-columns: 6.5em 1fr;
+  column-gap: var(--s-3);
+  align-items: baseline;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.me-policy__lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.me-policy__line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  word-break: keep-all;
 }
 
 .me-foot {
@@ -790,4 +855,10 @@
   .me-fact__body {
     animation: d-fade var(--m-quick-d) both;
   }
+}
+.me-policy__item {
+  white-space: nowrap;
+}
+.me-policy__item + .me-policy__item::before {
+  content: "· ";
 }

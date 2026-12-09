@@ -48,3 +48,9 @@
 - [2026-12-08] 함정: todos·plan·candidates 저장소는 core 시계(ctx.now)를 받아야 한다 — 안 받으면 buildCore 시계를 고정한 시험에서 「오늘 끝낸 할 일」(done_at)·주 목표 기간이 실제 날짜로 찍혀 저녁 정리 재료가 빈다 — apps/core/src/modules/todos.ts·plan.ts·candidates.ts / 함정: MODULES 는 process.env 를 읽어 buildCore 의 env 가 모듈 기본값에 안 닿는다 — 영상 글 폴더 기본 ~/video-blog 의 실제 글이 돌아보기 기록 수에 섞였다(W9). core 시험은 src/test-setup.ts 가 OTTO_VIDEO_BLOG_DIR 를 임시 폴더로, 홈을 읽는 새 기본값도 거기에 — apps/core/vitest.config.ts
 - [2026-12-08] 함정: 화면의 다시 읽기를 이벤트마다 바로 부르면 「오토야」 명령 하나(todos.changed·command.run·candidates.changed)에 세 번 읽고, 누르는 중인 낙관적 변경을 옛 응답이 덮을 수 있다 — 묶음·busy 미룸 + todayLoader seq 로 막는다. 시험은 DOM 이 없어 todayLive·planLive·recordsLive 를 가짜 EventTarget·손 타이머(test-timers.ts)로 부른다 — apps/web/src/today/today.test.tsx·plan/plan.test.tsx·records/live.test.tsx
 - [2026-12-08] 함정(H3-3): docs/report.md 시험 총합은 표의 패키지 숫자 합과 같아야 한다 — 숫자를 고칠 때(advisor 고침이 시험을 더할 때도, H4-4) 머리 줄·표·재실행 줄·CURRENT 요약·open-items 줄 수(wc -l)를 같은 커밋에서 함께 고친다 — docs/report.md, pnpm -r --workspace-concurrency=1 test
+
+## D2-9 다듬기 (2026-12-09)
+- 함정: App.tsx 의 `.tabscreen` 은 옛 legacy.css 에서 padding 20px 16px · max-width 640 을 받았고, shell.css 의 `.shell-screen > :first-child{padding-right:44px}` 까지 겹쳐 「나와 OTTO」 본문 칸이 390px 폰에서 282px(왼 40·오른 68)였다. 새 지면(.d-page)이 좌우 24 를 맡으므로 화면마다 `.tabscreen.tabscreen--<탭>` 의 padding 을 0 !important 로 걷는다(today·settings). legacy.css 를 지운 뒤에는 옛 padding 은 없지만 shell.css 의 44px 는 남는다.
+- legacy.css 를 지울 때: 화면 코드의 문자열에 나오는 클래스만 남기는 postcss 추림(약 1,040줄) → 옛 변수를 토큰 값으로 풀어 쓰는 화면 CSS 옆으로 옮김. 남긴 규칙 확인은 오늘·계획·기록·작업실(목록·맡긴 일·사용량·아티팩트·세션 넓은 화면)·들은 것·설정 스크린샷으로 했다.
+- 하루 접기: 긴 하루 줄(1,100px)을 제 가운데로 접으면 그 점이 화면 밖이라 빈 화면만 보였다. 접는 선을 「보이는 부분의 위쪽」으로 잡고, 접히는 뒤 절반에 날 머리 장을 그 선에서 띄워야 빈 구간이 없다.
+- 미리 보기 core 는 OTTO_SECRETS=keychain 이라 fake-cswap 경로를 안 쓴다 — 가짜 사용량은 데이터 폴더의 demo-accounts.json 으로(demo-relay.json 과 같은 꼴).

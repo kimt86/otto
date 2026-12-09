@@ -6,7 +6,7 @@ import { promptView } from "@otto/shared/cc-prompt";
 import type { CcSession, CcState } from "../api.ts";
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { sessionTitle } from "../sessions.tsx";
-import type { DisplayState } from "../design/legacy/legacy-ui.tsx";
+import type { DisplayState } from "../ui/marks.tsx";
 
 /** 입력 대기가 이보다 오래되면 「유휴」로 보인다(설계서 idle) */
 export const IDLE_MS = 30 * 60_000;

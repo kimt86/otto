@@ -224,10 +224,11 @@
   z-index: 80;
   padding: var(--s-4) var(--s-5);
   background: var(--paper-raised);
+  color: var(--ink);
   border-top: 1px solid var(--rule-strong);
   box-shadow: var(--lift-desk);
   pointer-events: none;
-  transform-origin: center;
+  transform-origin: center top;
 }
 .today-fold__flying .t-body {
   margin-top: var(--s-1);
@@ -1096,7 +1097,7 @@ button.today-add:hover {
   .today__col--side {
     position: sticky;
     top: var(--s-5);
-    max-height: calc(var(--app-h, 100dvh) - 2 * var(--s-5));
+    max-height: calc(100dvh - 2 * var(--s-5));
     overflow-y: auto;
     scrollbar-width: none;
     padding-bottom: var(--s-6);

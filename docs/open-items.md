@@ -1936,19 +1936,19 @@ docs/design.md §5.2·§6-3 을 구현하면서 문서가 정하지 않은 것�
 - **Google 클라이언트 보안 비밀번호** 칸은 `type="password"`(design/field.tsx 에 password 를 더함).
 - **하루 접기(§6-4)**: 저녁판 리드 끝 「오늘 닫기」(인주 낱말) → 하루 줄이 가운데로 접히고(turn 700ms) 날 머리 + 요약 한 줄 장이 지금 보이는 「기록」 낱말(폰 자리 줄·넓은 화면 목차 단)로 줄어들며 들어가고 인주 점이 톡. 닫은 날은 이 기기 `otto.dayClosed` 에 적고, 오늘 화면은 접힌 장(「기록에서 보기 · 다시 펼치기」)으로 보인다. 요약 줄은 리드와 겹치지 않게 숫자만(「일정 6 · 끝낸 일 0 · 내일로 13.」). 움직임 줄이기면 바로 접힌 장.
 
-#### 남은 일
+#### 남은 일 — D2-9 다듬기(advisor 고칠 점 12개) 뒤 다시 셈(2026-12-09, master)
 
-- **「기록을 열면 그 장이 흐름 맨 위」**: 기록 흐름(D2-3)이 아직 master 에 없다. 합친 뒤 records 흐름 맨 위에 `otto.dayClosed` 날의 장을 놓는다.
-- **legacy-vars.css 는 지우지 못했다.** D2-2·D2-3·D2-5·D2-7 이 아직 안 합쳐졌다. 합친 뒤(2026-12-09, master = D2-1·D2-4·D2-6·D2-8 + 이 단위) 옛 변수 참조 **2,389곳 · 31개 파일**(design/legacy-vars.css 자신은 뺌; 셈 = legacy-vars.css 에 정의된 106개 변수의 `var(--x)` 출현):
-  design/legacy/legacy.css 1298, records/records-space.css 226, g2-live.css 148, tasks.css 125, records/custom/custom.css 72, records/videos/videos.css 67, workshop-list.css 65, chat-parts.css 54, plan/plan.css 53, heard-home.css 39, talks-day.css 37, records/calendar/calendar.css 35, heard/heard-now.css 30, records/diary/diary.css 27, phone-mic.css 24, records/travel/travel.css 19, records/vault/vault.css 17, candidates/candidates.css 11, records/reading/reading.css 10, records/photos/photos.css 9, records/apps.ts 5, dictate.css 4, records/space.test.tsx 3, records/screens.test.tsx 2, records/calendar/calendar-data.ts 2, plan/review.css 2, shell/shell.css 1, records/space.tsx 1, records/memo/memo-model.ts 1, records/calendar/calendar.test.tsx 1, records/calendar/calendar-model.ts 1.
-  me/·ui/gate·ui/notice·ui/toast·ui/crash 는 0.
-- **tokens.css 밖 hex 색**(css·ts·tsx, 시험 뺌): records/records-space.css 87, design/legacy-vars.css 2, design/legacy/legacy.css 2, cc-screen/cc-screen.css 1(주석 글), ui/theme.ts 1(주소창 meta 색 — tokens.css 와 같은 값인지 tokens.test 가 본다; vitest 에서 css `?raw` 가 빈 글이라 토큰에서 읽게 바꾸지 못함), shell-view.tsx 1(xterm 기본값 — CSS 변수를 못 받음).
-- **font-weight 700 이상**: g2-live.css 10, plan/plan.css 7, workshop-list.css 4, records/records-space.css 4, heard-home.css 3, tasks.css 2, records/calendar/calendar.css 1, records/vault/vault.css 1. 모두 아직 안 합친 단위의 화면.
-- **자홍 값**: design/legacy/legacy.css 93, design/legacy-vars.css 4(이름 `--plum` 등). 옛 다리를 지울 때 함께 사라진다.
-- **insights-view.tsx** 는 들은 것 화면(talks-view·talks-day·talk-refs)이 쓰므로 들은 것 단위(D2-7)에 남겼다.
-- `fold.tsx`(g2-device 가 씀), `mo-parts`(tasks-view·news-waiting 이 씀)는 그 화면 단위가 정리한다.
+- **옛 다리 넷을 지웠다**: `design/legacy-vars.css`·`design/legacy/legacy.css`(7,714줄)·`legacy-cover.css`·`legacy-ui.tsx`(+시험). 지우기 전 셈 = legacy-vars 에 정의된 106개 변수의 `var(--x)` 출현이 design/legacy 밖 261곳·9개 파일(tasks.css 125, workshop-list.css 65, chat-parts.css 54, candidates.css 11, calendar-data.ts 2, today.css 1, shell.css 1, memo-model.ts 1, calendar-model.ts 1 — heard-home.css 는 이미 없었다). 모두 새 토큰 값으로 바꿔 지금 **0곳**.
+- **legacy.css 에서 아직 쓰는 규칙**(화면 글에 나오는 클래스만 남긴 것, 약 1,040줄)은 새 토큰으로 바꿔 쓰는 화면 옆으로 옮겼다 — 머리 주석 「옛 앱에서 옮겨 온 규칙」: `tasks.css`(맡긴 일 입력창·말풍선), `shell-view.css`(터미널·터미널 독, 새 파일), `chat-parts.css`(코드 블록·마크다운·도구 줄), `sessions.css`(세션 이름 줄, 새 파일), `approvals.css`(승인함 지면). 이 화면들을 새로 짤 때 걷는다(남은 일).
+- **옛 공용 부품**(단추·시트·배지·탭·카드·KPI)은 `ui/kit.css`(새로 씀)·`ui/marks.tsx`(옛 legacy-ui 의 이름 그대로, 새 꼴): 알약 배지 → 눈썹 글 낱말(.ui-word), 도는 돌·글자 로딩 → OTTO 점 thinking, 단추는 주 단추만 인주 면·나머지 밑줄 낱말.
+- **지운 죽은 화면**: news-feed.tsx·news-feed.ts·news-waiting.tsx·news-feed.test.tsx·threads.tsx·fold.tsx, otto-chat.tsx 의 옛 대화(Conversation·OttoMessage·답 초안 등 — 입력창 Composer·UserMessage 만 남김), sessions.tsx 의 옛 세션 줄·사용량 막대. insights-view.tsx 는 D2-7 에서 이미 지워졌다.
+- **tokens.css 밖 hex 색 — 예외 둘만 남김**: `ui/theme.ts` THEME_COLOR(주소창 meta 색 — vitest 에서 css `?raw` 가 빈 글이라 토큰에서 읽지 못함, tokens.test 가 같은 값인지 본다), `shell-view.tsx` xterm 기본값(xterm 은 CSS 변수를 못 받아 --stage·--on-stage 를 읽고, 못 읽을 때의 값만 hex). CSS 는 0.
+- **font-weight 600 넘는 값 0**(650·680·720 도 600 으로). **자홍 값 0**.
+- **허락 받기는 아직 화면에서 못 고친다** — 정책 바꾸기 API 가 없다(config/policy.yaml 을 손으로). 묶음별 「모두 물음」으로 읽기만 쉽게 했다. 추천: 묶음 줄을 누르면 「바로 하기」 낱말 — core 에 정책 쓰기 API(승인 필요)를 더한 뒤.
+- **미리 보기 가짜 계정 사용량**: 가짜 데이터 폴더의 `demo-accounts.json`(scripts/preview/build.ts 가 씀)을 core `demo-accounts.ts` 가 읽어 claude-swap 대신 답한다. 운영 데이터 폴더에는 이 파일이 없어 아무 일도 안 한다.
+- **하루 접기 끝**: 닫을 때 요약 줄을 `otto.dayClosedNote`({date, line, at})에 함께 적고, 기록 흐름(전부)의 그 날 머리 아래 「닫은 하루 · 일정 6 · 끝낸 일 1 · 내일로 13」 한 줄. 닫고 2분 안에 기록을 열면 인주 씻김 4초.
+- **한마디(토스트)**: 둥근 카드 → 괘선 사이 한 줄(데스크 위에 붙어 6초). 데스크가 접혀 낮아진 폰 화면에서는 한 줄과 데스크 사이가 약 40px 빈다(데스크 높이 변수 --desk-h 가 접힘을 모름) — 다음 다듬기.
 - 전체 `pnpm test` 를 돌릴 때 core `modules/drafts.test.ts`·`modules/photos.test.ts`(실제 리스너) 가 한 번 실패했고 따로 돌리면 15/15 통과했다 — 부하 때 흔들리는 시험(가설).
-- 합칠 때: 세션 화면 불러오는 자리 시험은 D2-6 쪽(`ccs-log__loading` aria-busy)을 따랐고, 미리 보기 씨앗의 「나와 OTTO」 기억 단락은 가짜 relay(22) 뒤 23번으로 붙였다.
 
 ### D2-5 다듬기 — advisor 고칠 점 13개 뒤 남은 것 (2026-12-09)
 - **글쓰기 지면에서 기분·날씨·장소 고치기**: 아직 길이 없다(읽기 지면 메타 caption 만). 추천: 조작 한 줄에 「기분 · 날씨 · 곳」 낱말을 두고 누르면 그 자리 아래 고르기 줄이 펴지게 — 다음 다듬기 몫.

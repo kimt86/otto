@@ -1,4 +1,4 @@
-// 옛 공용 부품(아이콘·버튼·알림·시트·토스트·테마)의 실제 마크업과 동작. 카드·배지·탭은 design/legacy/legacy-ui.test.tsx.
+// 옛 공용 부품(아이콘·버튼·알림·시트·토스트·테마)의 실제 마크업과 동작. 카드·배지·탭은 ui/marks.test.tsx.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Button, LinkButton } from "./button.tsx";
@@ -59,7 +59,9 @@ describe("버튼", () => {
     expect(h).toContain("disabled");
     expect(h).toContain('aria-busy="true"');
     expect(h).toContain("ui-btn--busy");
-    expect(h).toContain("ui-spinner");
+    // 도는 돌 대신 OTTO 점 thinking
+    expect(h).toContain('data-state="thinking"');
+    expect(h).not.toContain("ui-spinner");
   });
 
   it("링크 모양 버튼은 a", () => {

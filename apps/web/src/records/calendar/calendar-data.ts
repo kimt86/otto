@@ -39,7 +39,7 @@ export const realApi: Api = {
 };
 
 const HUE_NAME = /^[a-z]+$/;
-const customColor = (c: CustomAppInfo) => (typeof c.spec.hue === "string" && HUE_NAME.test(c.spec.hue) ? `var(--hue-c-${c.spec.hue}, var(--accent))` : "var(--accent)");
+const customColor = (c: CustomAppInfo) => (typeof c.spec.hue === "string" && HUE_NAME.test(c.spec.hue) ? `var(--hue-c-${c.spec.hue}, var(--seal))` : "var(--seal)");
 
 /**
  * [from, to] 에 얹을 것 전부 — registry 는 기록 레지스트리(GET /api/records/apps), customs 는 직접 만든 앱 목록.

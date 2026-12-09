@@ -11,6 +11,9 @@ import { AccountList, AccountNotice, AccountPrep } from "./account-list.tsx";
 import { factFromQuery, meLead, MeView, rowFromQuery, usageValue } from "./me.tsx";
 import {
   asideWord,
+  auditActor,
+  auditSorted,
+  auditValue,
   dragSteps,
   factsValue,
   glassesWord,
@@ -20,6 +23,7 @@ import {
   mcpWord,
   neighbor,
   pairValue,
+  policyGroups,
   policyValue,
   pushWord,
   rhythmValues,
@@ -28,6 +32,7 @@ import {
 } from "./me-model.ts";
 import { FactLine, FactsPanel } from "./memory-list.tsx";
 import { SettingRow } from "./setting-row.tsx";
+import { AuditPanel, auditSay, PolicyPanel } from "./more.tsx";
 import { CountDial, TimeDial } from "./time-dial.tsx";
 
 const RS = { weekday: { briefing: "07:30", wrap: "21:30" }, weekend: { briefing: "09:00", wrap: "21:30" }, midweek: "12:00", quiet: { from: "22:30", to: "07:00" }, suggestCap: 3 };
@@ -259,5 +264,61 @@ describe("마무리 — 지운 화면·낡은 꼴이 돌아오지 않는다", ()
       expect(t, f).not.toMatch(/font-weight:\s*(7|8|9)00|font-weight:\s*bold/);
       expect(t, f).not.toMatch(/ui\/button|ui\/icon|legacy-ui|ui\/notice/);
     }
+  });
+});
+
+describe("D2-9 다듬기 — 허락 받기 묶음 · OTTO 가 한 일 · 폰 여백", () => {
+  const act = (id: string, label: string, mode = "ask") => ({ id, kind: "write", label, mode });
+  it("허락 받기: 쓰는 일을 일정·할 일·메일·Drive·문서·시트·Claude Code·OTTO 기록으로 묶고, 묶음 이름을 뗀 짧은 말로", () => {
+    const g = policyGroups([
+      act("google.calendar_create_event", "일정 만들기"),
+      act("google.calendar_delete_event", "일정 지우기", "auto"),
+      act("google.gmail_send", "메일 보내기"),
+      act("claude_code.send_prompt", "Claude Code 세션에 보내기"),
+      act("otto.account_switch", "Claude 계정 바꾸기"),
+      act("todos.add", "할 일 만들기"),
+      { id: "google.drive_search", kind: "read", label: "Drive 검색", mode: "read" },
+    ]);
+    expect(g).toEqual([
+      { label: "일정", ask: ["만들기"], auto: ["지우기"] },
+      { label: "메일", ask: ["보내기"], auto: [] },
+      { label: "Claude Code", ask: ["세션에 보내기", "Claude 계정 바꾸기"], auto: [] },
+      { label: "OTTO 기록", ask: ["할 일 만들기"], auto: [] },
+    ]);
+  });
+  it("허락 받기 펼침: 묶음마다 「모두 물음」 한 줄(바로 하는 것만 따로), 정책 파일 이름은 꺾이지 않는 코드", () => {
+    const settings = { actions: [act("google.calendar_create_event", "일정 만들기"), act("google.calendar_delete_event", "일정 지우기", "auto"), act("google.gmail_send", "메일 보내기")], policy: { error: null, unknownAutoApprove: [], ttlHours: 24 } } as never;
+    const h = renderToStaticMarkup(<PolicyPanel settings={settings} />);
+    expect(h).toContain('class="me-code me-code--keep">config/policy.yaml');
+    expect(h.match(/me-policy__group/g)).toHaveLength(2);
+    expect(h).toContain(">바로 함<");
+    expect(h).toContain(">나머지 물음<");
+    expect(h).toContain(">모두 물음<");
+  });
+  it("OTTO 가 한 일: 값은 한도가 아니라 「오늘 2 · 마지막 11:14」, 목록은 최근 먼저, 주체는 사람 말", () => {
+    const now = Date.parse("2026-12-09T03:00:00Z"); // KST 12:00
+    const rows = [
+      { id: 1, ts: "2026-12-08T09:00:00Z", actor: "me", action: "settings.rhythm", target: "rhythm", detail: { summary: "주말 브리핑 09:15" } },
+      { id: 2, ts: "2026-12-09T02:14:00Z", actor: "agent", action: "action.executed", target: "todo.create", detail: { summary: "할 일: 서류" } },
+      { id: 3, ts: "2026-12-08T18:30:00Z", actor: "core", action: "otto.shift", target: "otto", detail: {} },
+    ];
+    expect(auditValue(rows, now)).toBe("오늘 2 · 마지막 11:14");
+    expect(auditValue([rows[0]!], now)).toBe("마지막 12.8 18:00");
+    expect(auditValue([], now)).toBe("아직 없음");
+    expect(auditSorted(rows).map((r) => r.id)).toEqual([2, 3, 1]);
+    expect(auditActor("core")).toBe("OTTO");
+    expect(auditActor("me")).toBe("나");
+    expect(auditSay(rows[0]!)).toBe("리듬 바꿈 — 주말 브리핑 09:15");
+    expect(auditSay(rows[2]!)).toBe("교대");
+    const h = renderToStaticMarkup(<AuditPanel rows={rows} />);
+    expect(h).not.toMatch(/>rhythm<|core · |todo\.create/);
+    expect(h.indexOf("할 일: 서류")).toBeLessThan(h.indexOf("주말 브리핑"));
+  });
+  it("폰 여백: 설정 자리의 옛 폭 제한·안쪽 여백을 걷고, 상태 점 자리는 표제 줄에만", () => {
+    const css = readFileSync(join(import.meta.dirname, "me.css"), "utf8");
+    expect(css).toMatch(/\.tabscreen\.tabscreen--settings \{[^}]*max-width: none;[^}]*padding: 0 !important;/);
+    expect(css).toMatch(/\.me \.d-page__head \{\s*padding-right: calc\(var\(--hit\) - var\(--gutter\)\);/);
+    // 평일·주말 다이얼은 가로로 나란히
+    expect(css).toMatch(/\.me-dials \{[^}]*grid-template-columns: repeat\(2, max-content\)/);
   });
 });

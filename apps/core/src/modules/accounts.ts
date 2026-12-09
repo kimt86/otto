@@ -33,6 +33,7 @@ import { isLimitText, limitResetAt, onModelLimit } from "../agent/ask.ts";
 import { tokenRoutes } from "../api/tokens.ts";
 import { usageRoutes } from "../api/usage.ts";
 import { SubUsageStore } from "../cc/sub-usage.ts";
+import { demoSwap, readDemoAccounts } from "../demo-accounts.ts";
 import type { CoreCtx, OttoModule } from "../core.ts";
 
 /** 구독 표본 지우기: 처음 90초 뒤, 그 뒤 6시간마다(모모 main) */
@@ -328,6 +329,8 @@ export function createAccountsModule(o: AccountsModuleOptions = {}): OttoModule 
       const list = loadAccounts(file);
       const policy = loadAutoPolicy(file, list.map((a) => a.id));
       const subUsage = new SubUsageStore(repo);
+      // 미리 보기 가짜 데이터 폴더면(demo-accounts.json — scripts/preview/build.ts) claude-swap 대신 그 파일로 사용량을 답한다
+      const demo = o.swap ? null : readDemoAccounts(cfg.dataDir);
       ctl = new AccountsController(ctx, {
         policy,
         subUsage,
@@ -338,7 +341,7 @@ export function createAccountsModule(o: AccountsModuleOptions = {}): OttoModule 
             file: o.accountFile ?? paths.accountFile,
             ...(o.keychain ? { keychain: o.keychain } : paths.fake ? { keychain: { read: () => null, has: () => true } } : {}),
             fallbackToken: cfg.claudeOauthToken,
-            swap: o.swap ?? cswapCli(paths.cswap),
+            swap: o.swap ?? (demo ? demoSwap(demo, list, now) : cswapCli(paths.cswap)),
             now,
             onExternal: (from, to) => {
               const agent = services.get("agent");

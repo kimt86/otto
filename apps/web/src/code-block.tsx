@@ -1,6 +1,7 @@
 // 대화 속 코드 블록(```)마다 머리줄에 복사 버튼 — 폰에서 긴 지시문을 길게 눌러 고르기 어려워서(2026-10-20 사용자).
 // 버튼은 복사 아이콘(두 겹 사각형)만. 누르면 그 블록 글만 클립보드로, 아이콘이 체크로 2초 바뀌고 화면 읽기 프로그램에도 알린다.
 import { isValidElement, useEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
+import "./chat-parts.css";
 
 /** 블록 글: 마크다운이 붙이는 마지막 줄바꿈 하나는 뺀다 */
 export const blockText = (raw: string) => raw.replace(/\n$/, "");

@@ -12,7 +12,7 @@ import { Icon } from "../design/icon.tsx";
 import { level } from "../usage.ts";
 import type { CcLayout } from "./layout.ts";
 import { displayState, runningSubagents } from "./list-model.ts";
-import type { DisplayState } from "../design/legacy/legacy-ui.tsx";
+import type { DisplayState } from "../ui/marks.tsx";
 import { modeChipText } from "./mode-sheet.tsx";
 import { UpdateChip } from "./update.tsx";
 import { EFFORT_LABEL } from "@otto/shared/cc-effort";

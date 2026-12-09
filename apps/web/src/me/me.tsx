@@ -4,11 +4,11 @@
 // 연결 상태는 낱말(이어짐 ink · 끊김 인주 · 「연결하기」 밑줄). 시각은 큰 숫자를 끌거나 이웃 숫자를 누르는 조작(time-dial.tsx).
 // 옛 주소 #/settings/<묶음> 은 그 묶음의 줄을 펼친 채 연다(Google 동의에서 돌아오는 ?google=… · 기억 칩 ?fact=<id>).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type MemoryData, type OttoShift, type OttoWorking, type PushState, type RhythmState, type Settings } from "../api.ts";
+import { api, type AuditEntry, type MemoryData, type OttoShift, type OttoWorking, type PushState, type RhythmState, type Settings } from "../api.ts";
 import { healthIngestApi, type HealthIngestState } from "../health-ingest-api.ts";
 import { recentFacts } from "../memory.ts";
 import type { SettingsGroup } from "../nav.ts";
-import { nextLine, saveRhythmField, type RhythmField } from "../rhythm.ts";
+import { fieldValue, nextLine, saveRhythmField, type RhythmField } from "../rhythm.ts";
 import { usageRing } from "../usage.ts";
 import { Chapter, Page } from "../design/page.tsx";
 import { Lead } from "../design/words.tsx";
@@ -20,6 +20,7 @@ import { GooglePanel, HealthPanel, HostsPanel, McpPanel, PushPanel, pushSupporte
 import { CorePanel, FactsPanel, TidyPanel, WorkingPanel } from "./memory-list.tsx";
 import {
   asideWord,
+  auditValue,
   coreValue,
   factsValue,
   glassesWord,
@@ -89,6 +90,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
   const [health, setHealth] = useState<HealthIngestState | null | undefined>(undefined);
   const [mcp, setMcp] = useState<Awaited<ReturnType<typeof api.mcpTokens>> | null | undefined>(undefined);
   const [push, setPush] = useState<PushState | null>(null);
+  const [audit, setAudit] = useState<AuditEntry[] | null>(null);
   const [mineState, setMine] = useState<string | null | undefined>(undefined);
   const myPush = useMyPush();
   const mine = mineState === undefined ? myPush : mineState;
@@ -137,6 +139,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       .then((r) => setAside(r.available))
       .catch(() => setAside(false));
     api.g2().then(setG2).catch(quiet);
+    api.audit(60).then(setAudit).catch(quiet);
   }, [refreshKey, loadSettings, loadMemory, loadMind, loadHosts, loadHealth, loadMcp, loadPush, quiet]);
 
   // 옛 주소로 다시 들어오면(같은 화면, 다른 묶음) 그 줄을 편다
@@ -182,10 +185,30 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     timers.current[f] = setTimeout(async () => {
       const cur = rhythmRef.current;
       if (!cur) return;
+      const before = fieldValue(cur.settings, f);
       const r = await saveRhythmField(api, cur.settings, f, v);
       if (r && r.ok) {
         setRhythm(r.state);
-        toast("리듬을 바꿨어요", { tone: "success", body: nextLine(r.state), key: "rhythm" });
+        // 영수증 한 줄 + 「되돌리기」(바꾸기 전 값으로 다시 저장)
+        toast("리듬을 바꿨어요", {
+          tone: "success",
+          body: nextLine(r.state),
+          key: "rhythm",
+          ...(before !== v
+            ? {
+                action: {
+                  label: "되돌리기",
+                  onClick: () =>
+                    void saveRhythmField(api, r.state.settings, f, before).then((back) => {
+                      if (back?.ok) {
+                        setRhythm(back.state);
+                        toast("되돌렸어요", { tone: "success", body: nextLine(back.state), key: "rhythm" });
+                      } else if (back) toast("되돌리지 못했어요", { tone: "error", body: back.error, key: "rhythm" });
+                    }),
+                },
+              }
+            : {}),
+        });
       } else if (r && !r.ok) toast("리듬을 저장하지 못했어요", { tone: "error", body: r.error, key: "rhythm" });
       setDraft((d) => {
         const { [f]: _gone, ...rest } = d;
@@ -398,7 +421,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     ],
     more: [
       row("policy", "허락 받기", policy, settings && <PolicyPanel settings={settings} />, "OTTO 가 밖에 쓰기 전에 묻는 일"),
-      row("audit", "OTTO 가 한 일", "최근 60줄", open === "audit" ? <AuditPanel onError={onError} /> : <span />),
+      row("audit", "OTTO 가 한 일", auditValue(audit, Date.now()), <AuditPanel rows={audit} />),
       row("version", "버전", newBuild ? { word: "새 버전 있음", tone: "seal" } : "최신", <VersionPanel />),
     ],
   };

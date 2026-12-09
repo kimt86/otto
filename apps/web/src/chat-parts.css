@@ -9,9 +9,9 @@
   max-height: 55%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px var(--sp-page);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
+  padding: 12px var(--s-5);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper-sunk);
 }
 .ccs-cards {
   display: flex;
@@ -25,17 +25,17 @@
 .ccs-req__bubble {
   max-width: min(78%, 640px);
   padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--seal) 22%, transparent);
   border-radius: 14px 14px 4px 14px;
-  background: var(--accent-soft);
-  font-size: var(--fs-body);
+  background: var(--seal-wash);
+  font-size: 0.9375rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 /* 다른 세션 메시지·서브 에이전트 보고의 보낸 쪽 한마디(2026-11-01) */
 .ccs-req__src {
   margin: 0 0 4px;
-  font-size: var(--fs-tiny);
+  font-size: 0.6875rem;
   font-weight: 600;
   opacity: 0.75;
 }
@@ -51,7 +51,7 @@
 .ccs-req__photo {
   padding: 0;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-1);
   overflow: hidden;
   background: none;
   line-height: 0;
@@ -65,10 +65,10 @@
 }
 .ccs-req__photo--missing {
   padding: 18px 22px;
-  border: 1px dashed var(--border-strong);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
+  border: 1px dashed var(--ink-3);
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 0.75rem;
   line-height: 1;
   cursor: default;
 }
@@ -86,10 +86,10 @@
   gap: 4px;
   max-width: 100%;
   padding: 3px 9px;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: var(--fs-xs);
+  border-radius: var(--r-round);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -108,8 +108,8 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--accent-fill);
-  color: var(--on-fill);
+  background: var(--seal);
+  color: var(--on-seal);
 }
 .ccs-reply__main {
   flex: 1;
@@ -124,7 +124,7 @@
   overflow-wrap: anywhere;
 }
 .ccs-reply__text {
-  font-size: var(--fs-body);
+  font-size: 0.9375rem;
 }
 .ccs-req {
   align-items: flex-end;
@@ -133,18 +133,18 @@
 .ccs-req__time {
   flex: none;
   padding-bottom: 4px;
-  font-size: var(--fs-2xs);
-  color: var(--text-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
   white-space: nowrap;
 }
 .ccs-req__bubble {
   border: 0;
   border-radius: 18px 18px 6px 18px;
-  background: var(--bubble-me, var(--accent-soft));
-  color: var(--on-bubble-me, var(--text));
+  background: var(--paper-sunk);
+  color: var(--ink);
 }
 .ccs-req__file {
-  color: var(--text);
+  color: var(--ink);
 }
 .ccs-reply {
   --reply-indent: 40px;
@@ -162,11 +162,11 @@
   max-width: min(100%, 700px);
   padding: 10px 14px;
   border-radius: 18px 18px 18px 6px;
-  background: var(--bubble-cl, var(--surface));
-  color: var(--on-bubble-cl, var(--text));
+  background: transparent;
+  color: var(--ink);
 }
 .ccs-bubble .sd__reply code {
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 .ccs-bubble .sd__reply pre code {
   background: none;
@@ -176,10 +176,10 @@
   align-self: stretch;
   min-width: 0;
   margin-left: calc(-1 * var(--reply-indent));
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--attach, var(--surface));
-  color: var(--text);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
+  color: var(--ink);
   overflow: hidden;
 }
 /* 답의 첫 조각이면 얼굴과 겹치지 않게 얼굴 옆에서 시작 */
@@ -226,10 +226,10 @@
   min-height: 26px;
   margin: 0 auto;
   padding: 2px 9px 2px 12px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
+  border-radius: var(--r-round);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink-2);
+  font-size: 0.75rem;
   list-style: none;
   cursor: pointer;
 }
@@ -237,31 +237,31 @@
   display: none;
 }
 .ccs-tools__chip:hover {
-  background: color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
 }
 .ccs-tools__chip:focus-visible {
   outline: none;
-  box-shadow: var(--ring);
+  box-shadow: 0 0 0 1.5px var(--seal);
 }
 .ccs-tools__label {
   flex: none;
   font-weight: 600;
-  color: var(--text);
+  color: var(--ink);
 }
 .ccs-tools--failed .ccs-tools__label {
-  color: var(--red);
+  color: var(--seal);
 }
 .ccs-tools__names {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--mono);
-  font-size: var(--fs-2xs);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
 }
 .ccs-tools__open {
   flex: none;
-  color: var(--accent-ink);
+  color: var(--seal);
   font-weight: 600;
   text-decoration: none;
 }
@@ -288,9 +288,9 @@
 .ccs-ask {
   align-self: stretch;
   padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--ask, var(--surface));
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper-raised);
 }
 p.ccs-ask--waiting {
   display: flex;
@@ -299,14 +299,14 @@ p.ccs-ask--waiting {
   align-self: flex-start;
   margin: 0;
   border-radius: 18px 18px 18px 6px;
-  color: var(--amber);
-  font-size: var(--fs-sm);
+  color: var(--seal);
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
 /* 입력창 바로 위 승인·질문 카드(위 칸 .ccs-top 의 높이 규칙은 그대로 쓴다 — 폰에서 펼치면 카드가 먼저, 발은 붙어 있다) */
 .ccs-dock {
-  padding: 4px var(--sp-page) 10px;
+  padding: 4px var(--s-5) 10px;
   border-bottom: 0;
   background: none;
 }
@@ -336,5 +336,190 @@ p.ccs-ask--waiting {
   }
   .ccs-dock {
     padding: 4px 12px 8px;
+  }
+}
+
+/* ── 옛 앱에서 옮겨 온 규칙(D2-9 legacy.css 걷어내기) ──
+   이 화면은 아직 새로 짜지 않아 옛 배치를 그대로 쓴다. 값은 새 토큰으로 바꿨다(색 hex·700 굵기·옛 변수 없음).
+   이 화면을 새로 짤 때 이 묶음을 걷는다(docs/open-items.md D2-9). */
+
+.cb {
+  margin: 0 0 0.8em;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  overflow: hidden;
+}
+.cb__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 2px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.cb__lang {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+.cb__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--seal);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cb__copy:active {
+  background: var(--rule);
+}
+.cb__copy:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
+}
+.cb .cb__pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.sd__reply {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.sd__reply > :first-child {
+  margin-top: 0;
+}
+.sd__reply > :last-child {
+  margin-bottom: 0;
+}
+.sd__reply p,
+.sd__reply ul,
+.sd__reply ol,
+.sd__reply blockquote,
+.sd__reply pre,
+.sd__reply table {
+  margin: 0 0 0.75em;
+}
+.sd__reply ul,
+.sd__reply ol {
+  padding-left: 1.35em;
+}
+.sd__reply li + li {
+  margin-top: 0.15em;
+}
+.sd__reply h1,
+.sd__reply h2,
+.sd__reply h3,
+.sd__reply h4 {
+  margin: 1.1em 0 0.45em;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.sd__reply h1 {
+  font-size: 1.1875rem;
+}
+.sd__reply h2 {
+  font-size: 1.1875rem;
+}
+.sd__reply h3,
+.sd__reply h4 {
+  font-size: 0.9375rem;
+}
+.sd__reply strong {
+  font-weight: 600;
+}
+.sd__reply a {
+  color: var(--seal);
+}
+.sd__reply blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--seal-wash);
+  color: var(--ink-2);
+}
+.sd__reply hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 1.2em 0;
+}
+.sd__reply code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  padding: 0 4px;
+}
+.sd__reply pre {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.sd__reply pre code {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.sd__reply table {
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  display: block;
+  overflow-x: auto;
+}
+.sd__reply th,
+.sd__reply td {
+  border-bottom: 1px solid var(--rule);
+  padding: 5px 12px 5px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.sd__reply th {
+  font-weight: 600;
+  border-bottom-color: var(--ink-2);
+}
+.tools {
+  border-left: 2px solid var(--rule);
+  padding-left: 12px;
+  margin-left: 2px;
+}
+.tool summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  padding: 3px 0;
+  list-style: none;
+}
+.tool summary::-webkit-details-marker {
+  display: none;
+}
+.tool summary::before {
+  content: "›";
+  flex: none;
+  width: 0.7em;
+  color: var(--ink-2);
+  transition: transform 0.15s;
+}
+.tool details[open] > summary::before {
+  transform: rotate(90deg);
+}
+@media (max-width: 899px) {
+.cb__copy {
+    width: 44px;
+    height: 44px;
   }
 }

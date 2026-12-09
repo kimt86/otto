@@ -1,9 +1,10 @@
-// Claude Code 세션 표시 부품: 상태 표(STATE)·이름·세션 줄·사용량 막대. 목록 화면은 cc-view.tsx(Claude Code 탭)·now-view.tsx(한눈에).
+// Claude Code 세션 표시 부품: 상태 표(STATE)·이름·컨텍스트 글. (옛 세션 줄·사용량 막대는 D2-9 에서 지웠다)
 // 세션을 누르면 상세 화면(#/workshop/session/<호스트>/<세션>) — session-detail.tsx.
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { createContext, useContext } from "react";
-import type { CcSession, CcState, ShellInfo, UsageLimits } from "./api.ts";
-import { level, tokensText, untilText } from "./usage.ts";
+import type { CcSession, CcState, ShellInfo } from "./api.ts";
+import { tokensText } from "./usage.ts";
+import "./sessions.css";
 
 /** 보기 전용 세션의 까닭 한 줄 — 모모 웹 터미널에서 띄운 claude 도 herdr 밖이라 보기만 된다(2026-10-26 조사) */
 export const VIEW_ONLY_WHY = "herdr 밖에서 띄운 세션(웹 터미널·다른 터미널)이라 보기만 됩니다.";
@@ -78,75 +79,9 @@ export const TERM_ICON = (
 
 export type HostShells = { host: string; connected: boolean; shells: ShellInfo[] };
 
-/** 세션 줄(Claude Code 탭): 상태 점·이름(팀원이면 "팀원 #5")·승인 수 또는 n분 전 / 상태·폴더·호스트·컨텍스트 */
-export function SessionRow({ s, now, pending, current, many, tag }: { s: CcSession; now: number; pending: number; current: boolean; many: boolean; tag?: string }) {
-  const st = STATE[s.state];
-  const folder = s.cwd?.split("/").filter(Boolean).pop() ?? "";
-  const sub = [stateLabel(s), folder !== workspaceName(s) ? folder : "", many ? s.host : "", !s.viaHerdr ? "보기 전용" : ""].filter(Boolean).join(", ");
-  const ctx = s.ctx && s.state !== "ended" ? s.ctx : null;
-  return (
-    <a
-      className={`ccrow ccrow--${st.tone} ${current ? "ccrow--current" : ""}`}
-      href={sessionHash(s)}
-      aria-current={current ? "page" : undefined}
-      title={[shortPath(s.cwd), !s.viaHerdr ? VIEW_ONLY_WHY : ""].filter(Boolean).join(", ")}
-    >
-      <span className="ccrow__dot" aria-hidden="true" />
-      <span className="ccrow__title">
-        <SessionLabel s={s} />
-        {tag && <span className="ccrow__tag">{tag}</span>}
-      </span>
-      {pending > 0 ? (
-        <span className="badge" aria-label={`승인 대기 ${pending}건`}>
-          {pending}
-        </span>
-      ) : (
-        <time className="ccrow__when">{ago(s.updatedAt, now)}</time>
-      )}
-      <span className="ccrow__sub">
-        {sub}
-        {ctx && <span className={`ctx ctx--${level(ctx.percent)}`}>, 컨텍스트 {Math.round(ctx.percent)}%</span>}
-      </span>
-    </a>
-  );
-}
-
 /** 컨텍스트 한 줄: "컨텍스트 47% · 466k/1M" */
 export function ctxText(c: NonNullable<CcSession["ctx"]>): string {
   const t = c.tokens !== undefined && c.window ? `, ${tokensText(c.tokens)}/${tokensText(c.window)}` : "";
   return `컨텍스트 ${Math.round(c.percent)}%${t}`;
 }
 
-/**
- * 사이드바 아래 계정 사용량: 5시간·7일 막대, 쓴 비율, 초기화까지 남은 시간.
- * 값은 Claude Code 상태줄이 다시 그려질 때 들어온다 — 오래된 값이면 언제 기준인지 같이 보인다.
- */
-export function UsageMeter({ limits, now }: { limits: UsageLimits | null; now: number }) {
-  if (!limits || (!limits.fiveHour && !limits.sevenDay)) return null;
-  const rows = [
-    ["5시간", limits.fiveHour],
-    ["7일", limits.sevenDay],
-  ] as const;
-  const stale = now - Date.parse(limits.at) > 30 * 60_000;
-  return (
-    <section className="usage" aria-label="Claude 사용량">
-      {rows.map(([label, w]) => {
-        if (!w) return null;
-        const reset = w.resetsAt ? untilText(w.resetsAt, now) : null;
-        const past = !!w.resetsAt && reset === null;
-        const pct = Math.round(w.percent);
-        return (
-          <div key={label} className={`usage__row usage__row--${past ? "reset" : level(w.percent)}`}>
-            <span className="usage__label">{label}</span>
-            <span className="usage__bar" aria-hidden="true">
-              <span style={{ width: `${past ? 0 : Math.min(100, w.percent)}%` }} />
-            </span>
-            <span className="usage__pct">{past ? "초기화됨" : `${pct}%`}</span>
-            <span className="usage__reset">{past ? "" : reset ? `${reset} 뒤 초기화` : ""}</span>
-          </div>
-        );
-      })}
-      {stale && <p className="usage__at">{ago(limits.at, now)} 기준</p>}
-    </section>
-  );
-}

@@ -1,7 +1,9 @@
-// 버튼(설계서 §4.5): 변형 primary·secondary·ghost·danger·danger-ghost, 크기 sm·md·lg, 아이콘, busy(누른 일이 끝날 때까지 돌이 돎).
-// 글자가 없으면 정사각형 아이콘 버튼이 되고 title 이 aria-label 이 된다. 높이는 토큰(--h-ctl…): PC 34/28/40px, 폰 44px.
+// 버튼: 변형 primary(인주 면 — 화면에 하나)·secondary·ghost·danger·danger-ghost(바탕 없는 낱말), 크기 sm·md·lg, 아이콘, busy(누른 일이 끝날 때까지 OTTO 점 thinking).
+// 글자가 없으면 아이콘 버튼(44px 칸)이 되고 title 이 aria-label 이 된다. 모양은 ui/kit.css(docs/design.md §3 Button·WordLink).
 import { useCallback, useEffect, useRef, useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { OttoDot } from "../design/otto-dot.tsx";
 import { Icon, type IconName } from "./icon.tsx";
+import "./kit.css";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -48,7 +50,11 @@ export function Button({ variant = "secondary", size = "md", icon, title, childr
       <Inner icon={icon} size={size}>
         {children}
       </Inner>
-      {busy && <span className="ui-spinner ui-btn__spin" aria-hidden="true" />}
+      {busy && (
+        <span className="ui-btn__spin" aria-hidden="true">
+          <OttoDot state="thinking" size={10} label="" />
+        </span>
+      )}
     </button>
   );
 }

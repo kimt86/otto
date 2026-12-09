@@ -1,8 +1,8 @@
-// 임시 다리 design/legacy/legacy-ui.tsx(옛 ui/ 카드·배지·탭)의 마크업 — 낡은 화면이 남아 있는 동안 이름과 동작이 그대로인지.
-// 옛 ui/ui.test.tsx 에서 옮겼다. 모양은 legacy-cover.css 가 「상자 없음」으로 덮는다.
+// ui/marks.tsx(옛 ui/ 카드·배지·탭의 「오늘호」 꼴, D2-9)의 마크업 — 작업실 세션 화면이 쓰는 이름과 동작이 그대로인지,
+// 알약 배지·도는 돌이 다시 들어오지 않는지. 모양은 ui/kit.css.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Badge, Card, Count, Kpi, KpiRow, nextTab, SDot, SectionTitle, STATE, StateBadge, stateLabel, Tabs } from "./legacy-ui.tsx";
+import { Badge, Card, Count, Spinner, Kpi, KpiRow, nextTab, SDot, SectionTitle, STATE, StateBadge, stateLabel, Tabs } from "./marks.tsx";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
@@ -34,7 +34,9 @@ describe("배지·상태", () => {
   });
 
   it("badge 는 tone·아이콘, count 는 0 이면 안 그림·99 넘으면 99+", () => {
-    expect(html(<Badge tone="accent" icon="sparkle">자동</Badge>)).toMatch(/class="ui-badge tone-accent"><svg.*자동<\/span>$/);
+    // 알약이 아니라 눈썹 글 낱말(.ui-word)
+    expect(html(<Badge tone="accent" icon="sparkle">자동</Badge>)).toMatch(/class="ui-word tone-accent"><svg.*자동<\/span>$/);
+    expect(html(<Badge>자동</Badge>)).not.toContain("ui-badge");
     expect(html(<Count n={0} />)).toBe("");
     expect(html(<Count n={3} label="승인 대기 3개" />)).toBe('<span class="ui-count" aria-label="승인 대기 3개" role="img">3</span>');
     expect(html(<Count n={120} />)).toContain(">99+<");
@@ -43,6 +45,16 @@ describe("배지·상태", () => {
   it("sdot: 이름을 주면 화면 읽기에, 아니면 꾸밈", () => {
     expect(html(<SDot state="error" label="오류" />)).toBe('<span class="ui-sdot st-error" role="img" aria-label="오류"></span>');
     expect(html(<SDot state="working" pulse />)).toBe('<span class="ui-sdot st-working pulse" aria-hidden="true"></span>');
+  });
+});
+
+describe("기다림", () => {
+  it("도는 돌·글자 로딩 대신 OTTO 점 thinking", () => {
+    const h = html(<Spinner label="불러오는 중" />);
+    expect(h).toContain('role="status"');
+    expect(h).toContain('aria-label="불러오는 중"');
+    expect(h).toContain('data-state="thinking"');
+    expect(h).not.toContain("ui-spinner");
   });
 });
 

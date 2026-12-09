@@ -133,7 +133,7 @@
 }
 .ccs-line--current .ccs-line__name {
   color: var(--seal);
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccs-line--ended {
   color: var(--ink-2);
@@ -174,7 +174,7 @@
   background: var(--paper-sunk);
   color: var(--ink);
   font-size: 0.6875rem;
-  font-weight: 650;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -195,7 +195,7 @@
   color: var(--ink);
   font: inherit;
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
@@ -342,7 +342,7 @@
   gap: 6px;
   margin: 0 8px 4px;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink-2);
 }
 .ccs-shell {
@@ -419,7 +419,7 @@
 .ccs-board__title {
   margin: 0;
   font-size: 1.1875rem;
-  font-weight: 720;
+  font-weight: 600;
 }
 .ccs-board__sub {
   margin: 2px 0 0;
@@ -543,7 +543,7 @@
 .ccs-card__title {
   margin: 0;
   font-size: 1rem;
-  font-weight: 680;
+  font-weight: 600;
   line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -614,7 +614,7 @@
 }
 .ccs-card__who {
   margin-right: 6px;
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccs-card__who--claude {
   color: var(--ink-3);
@@ -1164,7 +1164,7 @@ body.resizing * {
 .ccs-activity__label {
   margin: 0;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink-2);
 }
 .ccs-activity__doing {
@@ -1231,7 +1231,7 @@ body.resizing * {
   text-decoration: line-through;
 }
 .ccs-todo--in_progress {
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccs-todo--in_progress .ui-sdot {
   margin: 0 3px;
@@ -1300,7 +1300,7 @@ body.resizing * {
   color: var(--ink);
   font: inherit;
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
@@ -1409,7 +1409,7 @@ body.resizing * {
 .ccs-toolrow__open:hover {
   text-decoration: underline;
 }
-/* Claude 아바타: 12-03 색 테마를 따라 주 색 바탕(전에는 토큰 밖 고정 주황 #d97757) */
+/* Claude 아바타: 12-03 색 테마를 따라 주 색 바탕(전에는 토큰 밖 고정 주황) */
 
 /* 도구 줄(설계서 §5.4): 아이콘 상자 · 이름 · 요약 · 펼치면 입력/결과 */
 .ccs-toolrow {
@@ -1460,7 +1460,7 @@ body.resizing * {
   flex: none;
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccs-toolrow__sum {
   flex: 1;
@@ -1511,7 +1511,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
   gap: 6px;
   margin: 6px 0 0;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink-2);
 }
 .ccs-toolrow__pre {
@@ -1638,7 +1638,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
   white-space: nowrap;
 }
 .ccs-live__verb {
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccs-live__elapsed,
 .ccs-live__tokens {
@@ -1705,7 +1705,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
   background: color-mix(in srgb, var(--seal-wash) 92%, transparent);
   color: var(--seal);
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 600;
   pointer-events: none;
 }
 .ccs-composer__row {
@@ -2387,7 +2387,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
 .ccs-wrow__n {
   flex: none;
   font-size: 0.6875rem;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--seal);
 }
 
@@ -2413,7 +2413,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
 }
 .ccs-idle__head--on {
   color: var(--seal);
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccs-idle__name {
   min-width: 0;
@@ -2597,7 +2597,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
 .ccs-waitband__go {
   flex: none;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--seal);
 }
 /* ④ 지금까지의 흐름 */
@@ -2729,7 +2729,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
   font-size: 0.6875rem;
   line-height: 20px;
 }
-.ccs-current__head > .ui-badge {
+.ccs-current__head > .ui-word {
   margin-left: auto;
 }
 .ccs-current__sum {
@@ -2807,7 +2807,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
   color: var(--seal);
   font: inherit;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 .ccs-current__ask--text {
@@ -2845,7 +2845,7 @@ a.ccs-toolrow__mono.ccs-pathlink:hover {
 .ccs-info-card__title {
   flex: 1;
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccs-info-card > .ccs-info {
   padding: 4px 14px 12px;

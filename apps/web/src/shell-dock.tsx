@@ -3,6 +3,7 @@
 // PC: 오른쪽 아래 창(크게 누르면 본문 전체). 폰: 화면 전체.
 import { lazy, Suspense, useState } from "react";
 import { TERM_ICON } from "./sessions.tsx";
+import "./shell-view.css";
 
 // 터미널(xterm)은 무거워서 열 때만 내려받는다
 const ShellView = lazy(() => import("./shell-view.tsx").then((m) => ({ default: m.ShellView })));

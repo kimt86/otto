@@ -1,17 +1,19 @@
-// 임시 다리: 옛 ui/ 의 카드·배지·탭(docs/design.md §3 「낡은 ui/ 의 card·badge·tabs 는 지운다」).
-// 아직 새로 짜지 않은 화면(설정·기억·세션 화면 등)이 쓰는 이름을 그대로 두되, 모양은 design/legacy/legacy-cover.css 가
-// 「상자 없음」으로 덮는다(카드 → 위 괘선, 알약 배지 → 눈썹 글, 탭 → 낱말 줄). 새 화면은 쓰지 않는다 — design/ 부품을 쓴다.
-// 화면 단위가 다 옮기면 이 파일을 지운다.
+// 옛 공용 부품의 「오늘호」 꼴 — 낱말 표지(옛 배지)·세션 상태·숫자·상태 점·기다림·키·지면 덩어리(옛 카드)·묶음 머리·숫자 칸·낱말 줄(옛 탭).
+// D2-9 에서 design/legacy/legacy-ui.tsx 를 지우며 옮겼다. 이름과 동작은 그대로(작업실 세션 화면들이 쓴다), 모양은 ui/kit.css:
+// 알약 배지 → 눈썹 글 낱말(.ui-word), 숫자 알약 → 인주 숫자, 도는 돌·글자 로딩 → OTTO 점 thinking(§2.5), 카드 → 위 괘선 한 줄, 탭 → 낱말 줄.
+// 새 화면은 design/ 부품을 먼저 쓴다(docs/design.md §3).
 import type { KeyboardEvent, ReactNode } from "react";
-import type { CcState } from "../../api.ts";
-import { Icon, type IconName } from "../../ui/icon.tsx";
+import type { CcState } from "../api.ts";
+import { OttoDot } from "../design/otto-dot.tsx";
+import { Icon, type IconName } from "./icon.tsx";
+import "./kit.css";
 
-// ── 옛 ui/badge.tsx ──
+// ── 낱말 표지 ──
 export type Tone = "blue" | "green" | "amber" | "red" | "gray" | "accent" | "muted";
 
 export function Badge({ tone = "gray", icon, children, title, className }: { tone?: Tone; icon?: IconName; children: ReactNode; title?: string; className?: string }) {
   return (
-    <span className={`ui-badge tone-${tone}${className ? ` ${className}` : ""}`} title={title}>
+    <span className={`ui-word tone-${tone}${className ? ` ${className}` : ""}`} title={title}>
       {icon && <Icon name={icon} size={13} />}
       {children}
     </span>
@@ -38,7 +40,7 @@ export function StateBadge({ state, className }: { state: DisplayState | (string
   const st = stateOf(state);
   const { label, tone } = STATE[st];
   return (
-    <span className={`ui-badge ui-state tone-${tone}${className ? ` ${className}` : ""}`}>
+    <span className={`ui-word ui-state tone-${tone}${className ? ` ${className}` : ""}`}>
       <span className={`ui-sdot st-${st}${st === "working" ? " pulse" : ""}`} aria-hidden="true" />
       {label}
     </span>
@@ -68,11 +70,12 @@ export function SDot({ state, pulse = false, label }: { state: DisplayState | (s
 /** 상태 → 이름(세션 줄 title 등) */
 export const stateLabel = (s: string) => STATE[stateOf(s)].label;
 
+/** 기다림: 도는 돌 대신 OTTO 점 thinking(§2.5). label 이 있으면 화면 읽기에 그 이름 */
 export function Spinner({ small = false, label }: { small?: boolean; label?: string }) {
-  return label ? (
-    <span className={`ui-spinner${small ? " ui-spinner--sm" : ""}`} role="status" aria-label={label} />
-  ) : (
-    <span className={`ui-spinner${small ? " ui-spinner--sm" : ""}`} aria-hidden="true" />
+  return (
+    <span className="ui-spin" role={label ? "status" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <OttoDot state="thinking" size={small ? 8 : 10} label="" />
+    </span>
   );
 }
 
@@ -80,7 +83,7 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="ui-kbd">{children}</kbd>;
 }
 
-// ── 옛 ui/card.tsx ──
+// ── 지면 덩어리(옛 카드) ──
 export function Card({
   as: Tag = "div",
   title,
@@ -195,7 +198,7 @@ export function KpiRow({ children, label }: { children: ReactNode; label?: strin
   );
 }
 
-// ── 옛 ui/tabs.tsx ──
+// ── 낱말 줄(옛 탭) ──
 export interface TabItem<T extends string> {
   id: T;
   label: string;

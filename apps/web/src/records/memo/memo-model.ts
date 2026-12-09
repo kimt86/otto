@@ -7,7 +7,7 @@ export const list = (r: Row, k: string) => (r.values[k] as string[] | null) ?? [
 
 /** 색 코드(레지스트리 MEMO_COLORS 값) → 카드 바탕. 기본(빈 값)이나 모르는 색은 표면색 */
 export const MEMO_COLOR_CODES = ["yellow", "green", "blue", "purple", "red", "gray"] as const;
-export const cardColor = (code: string | null | undefined) => (code && (MEMO_COLOR_CODES as readonly string[]).includes(code) ? `var(--memo-${code})` : "var(--surface)");
+export const cardColor = (code: string | null | undefined) => (code && (MEMO_COLOR_CODES as readonly string[]).includes(code) ? `var(--memo-${code})` : "var(--paper)");
 
 /** 최신 먼저 — 날짜, 같으면 나중에 만든 것(번호 큰 것). 날짜 없는 줄은 맨 뒤 */
 export function newestFirst(a: Row, b: Row): number {

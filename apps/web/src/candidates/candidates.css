@@ -10,26 +10,26 @@
 .cand-muted {
   margin: 0;
   padding: 6px 10px;
-  color: var(--text-3);
-  font-size: var(--fs-4);
+  color: var(--ink-3);
+  font-size: 0.8125rem;
 }
 .cand-small {
-  color: var(--text-2);
-  font-size: var(--fs-5);
+  color: var(--ink-2);
+  font-size: 0.75rem;
 }
 .cand-row {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: var(--r);
+  border-radius: var(--r-1);
 }
 .cand-row:hover {
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 .cand-row--accepted .cand-row__text,
 .cand-row--dropped .cand-row__text {
-  color: var(--text-3);
+  color: var(--ink-3);
 }
 .cand-row--dropped .cand-row__text {
   text-decoration: line-through;
@@ -42,18 +42,18 @@
   flex: 1;
 }
 .cand-row__text {
-  font-size: var(--fs-3);
+  font-size: 0.9375rem;
 }
 .cand-row__src {
-  color: var(--text-3);
-  font-size: var(--fs-5);
+  color: var(--ink-3);
+  font-size: 0.75rem;
   text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cand-row__src:hover {
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 .cand-row__acts {
   display: flex;

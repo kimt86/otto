@@ -474,7 +474,9 @@ function EveningLead({ s, view, time, act, onClose }: { s: TodayStrip; view: Tod
 export const foldLine = (view: TodayView, doneCount: number): string => {
   const events = view.events?.length ?? 0;
   const left = view.ladder?.todos.length ?? 0;
-  const parts = [events ? `일정 ${events}` : "", `끝낸 일 ${doneCount}`, left ? `내일로 ${left}` : ""].filter(Boolean);
+  // 끝낸 일: 저녁판 리드가 센 것(닿은 일 + 안 닿은 일)과 이 화면에서 방금 끝낸 것 중 큰 쪽 — 리드 「끝낸 일 1개」와 어긋나지 않게
+  const stripDone = (view.strip?.reached?.length ?? 0) + (view.strip?.notReached?.length ?? 0);
+  const parts = [events ? `일정 ${events}` : "", `끝낸 일 ${Math.max(doneCount, stripDone)}`, left ? `내일로 ${left}` : ""].filter(Boolean);
   return `${parts.join(" · ")}.`;
 };
 
@@ -984,7 +986,8 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
     close: () => {
       const day = document.querySelector<HTMLElement>(".today__col--day [data-part='day']") ?? document.querySelector<HTMLElement>(".today__col--day");
       const head = `${mastheadOf(view.date).label} · 닫은 하루`;
-      void foldDay(day, { head, line: foldLine(view, Object.keys(ui.day.done).length) }).then(dayFold.close);
+      const line = foldLine(view, Object.keys(ui.day.done).length);
+      void foldDay(day, { head, line }).then(() => dayFold.close(line));
     },
   };
   return <TodayBody view={view} ui={ui} act={act} nowMs={nowMs} rhythm={r ? { morning: r.briefing, evening: r.wrap } : null} pinnedTheme={pinned} turning={turning} fold={fold} />;

@@ -106,7 +106,7 @@ export const SOURCE_HUE: Record<Source, string> = {
   meal: "var(--hue-meal)",
   travel: "var(--hue-travel)",
   reading: "var(--hue-reading)",
-  custom: "var(--accent)",
+  custom: "var(--seal)",
 };
 
 /** 켜고 끄는 종류(일정 기록은 늘 보인다) */

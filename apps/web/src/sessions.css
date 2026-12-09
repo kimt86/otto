@@ -1,0 +1,44 @@
+/* 세션 이름 줄(sessions.tsx SessionLabel)·컨텍스트 글. */
+/* ── 옛 앱에서 옮겨 온 규칙(D2-9 legacy.css 걷어내기) ──
+   이 화면은 아직 새로 짜지 않아 옛 배치를 그대로 쓴다. 값은 새 토큰으로 바꿨다(색 hex·700 굵기·옛 변수 없음).
+   이 화면을 새로 짤 때 이 묶음을 걷는다(docs/open-items.md D2-9). */
+
+.ctx {
+  font-variant-numeric: tabular-nums;
+}
+.ctx--warn {
+  color: var(--seal);
+}
+.ctx--high {
+  color: var(--seal);
+  font-weight: 600;
+}
+.sname {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4em;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.sname__ws {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 0.42em;
+  border-radius: var(--r-1);
+  background: color-mix(in srgb, var(--seal) 13%, transparent);
+  color: var(--seal);
+  font-weight: 600;
+  font-size: 0.92em;
+  letter-spacing: -0.01em;
+}
+.sname__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

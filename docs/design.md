@@ -424,7 +424,7 @@ export interface LensDef {
 ## 8. 구현 규칙
 
 - 폴더: `apps/web/src/design/`(토큰·글꼴·모션·부품), `apps/web/src/shell/`(데스크·목차 단·여백 단·시트·길 고르기), 화면은 지금 폴더 이름(`today/`·`plan/`·`records/`·`projects/`·`heard/`)을 그대로 쓴다.
-- 갈아타는 동안: F1 이 낡은 변수 이름을 새 토큰에 잇는 `design/legacy-vars.css` 를 둔다. 아직 안 바꾼 화면이 깨지지 않게 하는 임시 다리다. 화면 단위는 제 화면에서 낡은 변수를 다 없앤다. 마지막에 참조가 0 인 것을 `grep` 으로 보고 지운다.
+- 갈아타는 동안 두었던 임시 다리(`design/legacy-vars.css`·`design/legacy/`)는 D2-9 에서 참조 0 을 `grep` 으로 보고 지웠다. 옛 공용 부품은 `ui/kit.css`·`ui/marks.tsx` 의 새 꼴, 아직 새로 짜지 않은 터미널·맡긴 일 입력창의 규칙은 그 화면 CSS 옆에 「옛 앱에서 옮겨 온 규칙」으로 남아 있다(docs/open-items.md D2-9).
 - 화면 CSS 는 화면 폴더에 한 파일씩. 클래스 접두는 화면 이름(`.today-…`). 전역 선택자는 `design/` 에만.
 - 확인: 폰 390×844 와 넓은 화면 1440×900, 밝은·어두운, 가짜 데이터(`scripts/preview/`)가 찬 상태로 스크린샷을 찍는다. `--virtual-time-budget` 한 줄 방식은 이 앱에서 끝나지 않았다(가설: 열린 SSE). `--remote-debugging-port` + CDP `Page.captureScreenshot` 으로 찍는다.
 - 화면마다 확인할 것: 테두리 카드 0, 자홍·회색 바탕 0, 아이콘 탭 0, 700 굵기 0, hex 색 직접 쓰기 0(`design/tokens.css` 밖), 누름 칸 44px 이상, `prefers-reduced-motion` 에서 이동 없음.

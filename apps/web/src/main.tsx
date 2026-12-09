@@ -9,12 +9,9 @@ import { checkAfterReload, dropFreshParam } from "./version.ts";
 import "@fontsource-variable/noto-serif-kr/wght.css";
 import "@fontsource-variable/newsreader/opsz.css";
 import "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css";
-// 디자인 토큰·글자 단계·움직임·바탕·부품(design/). 그다음 임시 다리 — 낡은 변수 이름 → 새 토큰, 낡은 전역 규칙과 「상자 없음」 덮개.
-// 화면 단위가 다 옮기면 legacy 셋을 지운다(docs/design.md §8).
+// 디자인 토큰·글자 단계·움직임·바탕·부품(design/). 옛 전역 CSS(모모 styles.css 를 옮긴 것)와 옛 변수 다리는 D2-9 에서 지웠다.
 import "./design/design.css";
-import "./design/legacy-vars.css";
-import "./design/legacy/legacy.css";
-import "./design/legacy/legacy-cover.css";
+import "./ui/kit.css";
 
 registerSW({ immediate: true });
 // 「업데이트」로 다시 연 주소의 표지(?fresh=)를 지운다(version.ts FRESH_PARAM)

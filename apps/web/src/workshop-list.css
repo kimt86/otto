@@ -40,7 +40,7 @@
   top: 0;
   z-index: 1;
   padding-top: 10px;
-  background: var(--surface);
+  background: var(--paper);
 }
 /* 묶음 머리: 큰 메뉴 이름(누르면 그 메뉴 첫 화면) + 오른쪽 단추 */
 .snav__head {
@@ -49,7 +49,7 @@
   gap: 2px;
   min-height: 38px;
   padding-right: 2px;
-  border-radius: var(--r);
+  border-radius: var(--r-1);
 }
 .snav__title {
   flex: 1;
@@ -59,14 +59,14 @@
   gap: 8px;
   min-height: 38px;
   padding: 0 8px;
-  border-radius: var(--r);
-  color: var(--text);
-  font-size: var(--fs-card);
-  font-weight: 700;
+  border-radius: var(--r-1);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
   text-decoration: none;
 }
 .snav__title:hover {
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 .snav__title > span:not(.ui-count):not(.snav__dot) {
   min-width: 0;
@@ -75,11 +75,11 @@
   white-space: nowrap;
 }
 .snav__head--on .snav__title > .ui-icon {
-  color: var(--accent);
+  color: var(--seal);
 }
 .snav__title[aria-current="page"] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--seal-wash);
+  color: var(--seal);
 }
 .snav__tools {
   display: inline-flex;
@@ -98,19 +98,19 @@
   min-height: 34px;
   margin-top: 2px;
   padding: 0 10px;
-  border-radius: var(--r-sm);
-  color: var(--text-2);
-  font-size: var(--fs-sm);
+  border-radius: var(--r-1);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
   font-weight: 550;
   text-decoration: none;
 }
 .snav__item:hover {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--paper-sunk);
+  color: var(--ink);
 }
 .snav__item--on {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--seal-wash);
+  color: var(--seal);
 }
 .snav__item > .ui-count {
   margin-left: auto;
@@ -120,7 +120,7 @@
   margin: 0;
   min-height: 44px;
   padding: 0 18px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--rule);
   border-radius: 0;
 }
 /* G2 줄(2026-10-28)은 설정 줄 바로 위 — 둘 사이 선은 하나만 */
@@ -131,16 +131,16 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--seal);
 }
 .snav__dot--bad {
-  background: var(--red);
+  background: var(--seal);
 }
 .snav__dot--wait {
   display: inline-block;
   margin-left: 4px;
   vertical-align: 1px;
-  background: var(--amber-fill);
+  background: var(--seal);
 }
 .snav__loading {
   display: flex;
@@ -163,17 +163,17 @@
 }
 .conv-menu__label {
   grid-column: 1 / -1;
-  font-size: var(--fs-xs);
+  font-size: 0.75rem;
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--ink-2);
 }
 
 /* ── 코드 목록(2026-11-12 리디자인 A ② — 시안 「세션 화면」 .list): 묶음 머리 + 한 줄짜리 세션 줄 + 맨 아래 작은 링크 ── */
 .snav__title--back {
   gap: 4px;
   padding-left: 4px;
-  color: var(--accent-ink);
-  font-size: var(--fs-sm);
+  color: var(--seal);
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 /* 프로젝트(워크스페이스) 묶음 머리 — 이름 + 답을 기다리는 수 */
@@ -181,29 +181,29 @@
 .snav__grp--active {
   margin: 8px 0 4px;
   padding: 2px 4px 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  border-radius: var(--r-lg);
-  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--seal) 35%, transparent);
+  border-radius: var(--r-1);
+  background: var(--seal-wash);
 }
 .snav__grp--active .snav__grph {
   margin-top: 8px;
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 /* 옅은 바탕(accent-soft) 위에서는 일하는 중 점의 같은 색 테두리가 안 보여 테두리를 진하게 */
 .snav__grp--active .hr__dot--spin {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--seal) 28%, transparent);
 }
 .snav__grp--active .snav__li:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--seal) 10%, transparent);
 }
 .snav__grph {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 14px 8px 4px;
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: 700;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 .snav__li {
   display: flex;
@@ -211,18 +211,18 @@
   gap: 8px;
   min-height: 32px;
   padding: 0 8px;
-  border-radius: var(--r);
-  color: var(--text);
-  font-size: var(--fs-sm);
+  border-radius: var(--r-1);
+  color: var(--ink);
+  font-size: 0.8125rem;
   text-decoration: none;
 }
 .snav__li:hover {
-  background: var(--surface-2);
+  background: var(--paper-sunk);
 }
 .snav__li--on {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-weight: 700;
+  background: var(--seal-wash);
+  color: var(--seal);
+  font-weight: 600;
 }
 .snav__li > .hr__dot {
   width: 7px;
@@ -242,8 +242,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-2);
-  font-size: var(--fs-2xs);
+  color: var(--ink-2);
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .snav__links {
@@ -252,23 +252,23 @@
   gap: 4px 14px;
   margin: 18px 8px 0;
   padding-top: 10px;
-  border-top: 1px solid var(--border);
-  font-size: var(--fs-xs);
+  border-top: 1px solid var(--rule);
+  font-size: 0.75rem;
 }
 .snav__links a {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-height: 24px;
-  color: var(--text-2);
+  color: var(--ink-2);
   text-decoration: none;
 }
 .snav__links a:hover,
 .snav__links a[aria-current="page"] {
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 .snav__links a[aria-current="page"] {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ── 다음 할 일(2026-12-01 시안 2 「할 일 줄」,
@@ -280,16 +280,16 @@ cc-screen/cc-list.tsx): 목록 맨 위 옅은 회색 칸,
 .cct {
   margin: 6px 0 6px;
   padding: 8px 6px 4px;
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
 }
 /* 상자: 기다림(답하기·세션이 기다림) = 주황 실선 {
   flex: none;
   width: 14px;
   height: 14px;
   margin-top: 2px;
-  border: 1.6px solid var(--amber);
-  border-radius: var(--r-sm);
+  border: 1.6px solid var(--seal);
+  border-radius: var(--r-1);
 }
 /* 세션 줄 두 줄: 이름 줄 + 아래 작은 한 줄(물음 · 지금 하는 일 · 세션이 한 일) */
 .snav__li--two {
@@ -311,8 +311,8 @@ cc-screen/cc-list.tsx): 목록 맨 위 옅은 회색 칸,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-2);
-  font-size: var(--fs-2xs);
+  color: var(--ink-2);
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .snav__lisub {
@@ -320,24 +320,24 @@ cc-screen/cc-list.tsx): 목록 맨 위 옅은 회색 칸,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .snav__li--on .snav__lisub {
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 .snav__linkbtn {
   min-height: 24px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-2);
+  color: var(--ink-2);
   font: inherit;
   cursor: pointer;
 }
 .snav__linkbtn:hover {
-  color: var(--accent-ink);
+  color: var(--seal);
 }
 .snav__sec--cc .ccs-update,
 .snav__sec--cc > .ui-banner {
@@ -347,7 +347,7 @@ cc-screen/cc-list.tsx): 목록 맨 위 옅은 회색 칸,
 누르는 칸은 44px. 높이는 글만큼(옆 칸처럼 칸 안 스크롤이 아니라 화면이 스크롤) */
 .snav--page {
   border-right: 0;
-  background: var(--bg);
+  background: var(--paper);
   padding: 0 8px 24px;
 }
 /* 스크롤은 감싼 칸(App .ccs-listpage)이 맡는다 */
@@ -362,18 +362,18 @@ cc-screen/cc-list.tsx): 목록 맨 위 옅은 회색 칸,
   overflow: visible;
 }
 .snav--page .snav__sec--cc > .snav__head {
-  background: var(--bg);
+  background: var(--paper);
 }
 .snav--page .cct {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--paper);
+  border: 1px solid var(--rule);
 }
 .snav--page .snav__li--two {
   min-height: 48px;
-  font-size: var(--fs-body);
+  font-size: 0.9375rem;
 }
 .snav--page .snav__lisub {
-  font-size: var(--fs-sm);
+  font-size: 0.8125rem;
 }
 /* 폰은 앱 머리줄에 이미 「코드」 — 목록 머리의 이름·아이콘은 숨기고 오류 점과 단추만 */
 .snav--page .cct__title > .ui-icon,
@@ -388,14 +388,14 @@ cc-screen/cc-list.tsx): 목록 맨 위 옅은 회색 칸,
   margin: 6px 0 10px;
   padding: 6px 0 2px;
   border: 0;
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
+  border-radius: var(--r-1);
+  background: var(--paper-sunk);
 }
 
 /* 목록이 아직 비었을 때(뒤 단위가 채우기 전) */
 .snav__empty {
   margin: 0;
   padding: 8px 16px;
-  color: var(--text-2);
-  font-size: var(--fs-5);
+  color: var(--ink-2);
+  font-size: 0.75rem;
 }

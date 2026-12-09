@@ -197,3 +197,55 @@ export function policyValue(s: Pick<Settings, "actions" | "policy"> | null): Lin
   const auto = writes.filter((a) => a.mode === "auto").length;
   return { word: auto ? `쓰기 ${writes.length} · 바로 ${auto}` : `쓰기 ${writes.length} · 모두 물음`, tone: "ink" };
 }
+
+/** 허락 받기 묶음(§5.7) — 쓰는 일을 어디에 쓰는지로 나눈다. 순서 그대로 그린다 */
+const POLICY_GROUPS: { label: string; test: (id: string) => boolean; strip: string[] }[] = [
+  { label: "일정", test: (id) => id.startsWith("google.calendar_"), strip: ["일정 "] },
+  { label: "할 일", test: (id) => id.startsWith("google.tasks_"), strip: ["할 일 "] },
+  { label: "메일", test: (id) => id.startsWith("google.gmail_"), strip: ["메일 "] },
+  { label: "Drive", test: (id) => id.startsWith("google.drive_"), strip: ["Drive "] },
+  { label: "문서", test: (id) => id.startsWith("google.docs_"), strip: ["문서 "] },
+  { label: "시트", test: (id) => id.startsWith("google.sheets_"), strip: ["시트 "] },
+  { label: "Claude Code", test: (id) => id.startsWith("claude_code.") || id === "otto.account_switch", strip: ["Claude Code "] },
+  { label: "OTTO 기록", test: () => true, strip: [] },
+];
+
+export interface PolicyGroup {
+  label: string;
+  /** 묻는 일 이름(묶음 이름을 뗀 짧은 말) */
+  ask: string[];
+  /** 바로 하는 일 이름 */
+  auto: string[];
+}
+
+export function policyGroups(actions: { id: string; kind: string; label: string; mode: string }[]): PolicyGroup[] {
+  const out = POLICY_GROUPS.map((g) => ({ label: g.label, ask: [] as string[], auto: [] as string[] }));
+  for (const a of actions) {
+    if (a.kind !== "write") continue;
+    const i = POLICY_GROUPS.findIndex((g) => g.test(a.id));
+    const g = POLICY_GROUPS[i]!;
+    const p = g.strip.find((x) => a.label.startsWith(x));
+    const name = p ? a.label.slice(p.length) : a.label;
+    out[i]![a.mode === "auto" ? "auto" : "ask"].push(name);
+  }
+  return out.filter((g) => g.ask.length + g.auto.length > 0);
+}
+
+// ── OTTO 가 한 일 ─────────────────────────────────
+
+/** 하는 이: 나 · Claude Code · 터미널, 그 밖(core·agent·정책·만료)은 모두 OTTO */
+export const auditActor = (actor: string): string => ({ me: "나", cc: "Claude Code", terminal: "터미널" })[actor] ?? "OTTO";
+
+/** 최근 먼저 */
+export const auditSorted = <T extends { ts: string; id: number }>(rows: T[]): T[] => [...rows].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts) || b.id - a.id);
+
+const kstDay = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+
+/** 줄 값: 「오늘 2 · 마지막 11:14」, 오늘 없으면 「마지막 12.8 18:30」 */
+export function auditValue(rows: { ts: string; id: number }[] | null, now: number): string {
+  if (!rows) return "";
+  if (!rows.length) return "아직 없음";
+  const last = auditSorted(rows)[0]!;
+  const today = rows.filter((r) => kstDay(Date.parse(r.ts)) === kstDay(now)).length;
+  return today ? `오늘 ${today} · 마지막 ${shortWhen(last.ts).split(" ")[1]}` : `마지막 ${shortWhen(last.ts)}`;
+}

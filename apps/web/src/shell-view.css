@@ -1,0 +1,294 @@
+/* 터미널(shell-view.tsx)·터미널 독(shell-dock.tsx). 터미널 판은 늘 어두운 Stage. */
+/* ── 옛 앱에서 옮겨 온 규칙(D2-9 legacy.css 걷어내기) ──
+   이 화면은 아직 새로 짜지 않아 옛 배치를 그대로 쓴다. 값은 새 토큰으로 바꿨다(색 hex·700 굵기·옛 변수 없음).
+   이 화면을 새로 짤 때 이 묶음을 걷는다(docs/open-items.md D2-9). */
+
+.topbar {
+  grid-area: top;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  padding: env(safe-area-inset-top) 6px 0;
+  min-height: calc(52px + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+.topbar__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btn {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--r-1);
+}
+.btn--quiet {
+  padding: 8px 10px;
+  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn--quiet:hover {
+  color: var(--ink);
+}
+.btn--send {
+  flex: none;
+  background: var(--seal);
+  color: var(--on-seal);
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--r-1);
+}
+.btn--send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+@media (min-width: 900px) {
+.topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0 24px;
+  }
+}
+@media (min-width: 900px) {
+.topbar__title {
+    text-align: left;
+  }
+}
+a.btn--send {
+  text-decoration: none;
+  display: inline-block;
+}
+.dock {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 40;
+  height: 100dvh;
+  display: grid;
+  grid-template-areas: "top" "conv" "composer";
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--paper);
+}
+.dock__large {
+  display: none;
+}
+@media (min-width: 900px) {
+.dock {
+    inset: auto 20px calc(20px + 0px) auto;
+    width: min(760px, calc(100vw - 64px - 40px));
+    height: min(540px, calc(100dvh - 40px - 0px));
+    border: 1px solid var(--rule);
+    border-radius: var(--r-1);
+    overflow: hidden;
+    box-shadow: var(--lift-desk);
+  }
+}
+@media (min-width: 900px) {
+.dock__large {
+    display: inline-flex;
+  }
+}
+@media (min-width: 900px) {
+.dock .topbar.topbar--session {
+    min-height: 46px;
+    padding: 0 6px 0 4px;
+  }
+}
+.dock-tab {
+  position: fixed;
+  right: 0;
+  bottom: calc(110px + env(safe-area-inset-bottom));
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 10px 0 0 10px;
+  padding: 10px 12px 10px 10px;
+  background: var(--stage);
+  color: var(--on-stage);
+  font-size: 0.8125rem;
+  box-shadow: var(--lift-desk);
+  cursor: pointer;
+}
+.dock-tab:hover {
+  padding-right: 16px;
+}
+.topbar.topbar--session {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+}
+@media (min-width: 900px) {
+.topbar.topbar--session {
+    padding: 0 16px;
+  }
+}
+.sd__heading {
+  min-width: 0;
+}
+.sd__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sd__sub {
+  margin: 1px 0 0;
+  display: flex;
+  gap: 10px;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.topbar--session .topbar__title {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.topbar--session .sd__sub {
+  justify-content: center;
+}
+@media (min-width: 900px) {
+.topbar--session .sd__sub {
+    justify-content: flex-start;
+  }
+}
+.sd__sub > span {
+  flex: none;
+}
+.sd__sub > span:not(.sd__state) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sd__state {
+  font-weight: 500;
+}
+.topbar.topbar--term {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+}
+.term__zoom {
+  display: flex;
+  gap: 2px;
+  padding-right: 4px;
+}
+.term__zoom .btn {
+  padding: 6px 7px;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.term__status--open .sd__state {
+  color: var(--seal);
+}
+.term__status--closed .sd__state {
+  color: var(--seal);
+}
+.term__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: color-mix(in srgb, var(--stage) 84%, transparent);
+  color: var(--on-stage);
+  text-align: center;
+  font-size: 0.9375rem;
+}
+.term__overlay p {
+  margin: 0;
+  max-width: 40ch;
+}
+.term__keys {
+  display: flex;
+  gap: 6px;
+}
+.term__line {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem; /* iOS 확대 방지 */
+  padding: 9px 12px;
+  outline: none;
+}
+.term__line:focus {
+  border-color: var(--seal);
+}
+.term__scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.term__scroll::-webkit-scrollbar {
+  display: none;
+}
+.term__key {
+  flex: none;
+  min-width: 44px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.term__key:active {
+  background: var(--seal);
+  border-color: var(--seal);
+  color: var(--on-seal);
+}
+.term__key--enter {
+  min-width: 56px;
+  font-size: 1.1875rem;
+}
+.term__key:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 1px;
+}
+@media (min-width: 900px) {
+.term__key {
+    height: 34px;
+  }
+}
+.term__fill {
+  position: absolute;
+  inset: 6px 4px 4px 8px;
+}
+.term__fill .xterm {
+  height: 100%;
+}
+.term__zoom .term__kill {
+  color: var(--seal);
+}
+@media (max-width: 899px) {
+.btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
