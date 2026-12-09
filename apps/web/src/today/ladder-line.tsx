@@ -2,10 +2,25 @@
 // 한 층을 누르면 그 자리에서 펼쳐져 목표 문장과 진척 선이 보인다(한 번에 한 층). 목표가 없는 층은 그리지 않는다.
 // 닿음(§6-3): 묶인 할 일을 끝내고 다시 받은 진행값이 올랐을 때만, 사다리 줄 자리에서 「닿음 ↑ 목표 1/3」 한 줄이 교차 페이드로 겹친다(같은 높이 —
 //   아래 줄이 밀리지 않는다). 인주 점이 그 숫자에 land 한 뒤(today.tsx landDot) 숫자가 굴러 오른다. 앉은 뒤 숫자는 펼친 목표 줄과 같은 값(levels)에서 읽는다.
-import { Fragment } from "react";
-import { Numeral, Progress } from "../design/index.ts";
+// 폰에서 한 층을 펼치면 펼친 목표 문장·진척 선·숫자가 떠 있는 데스크 위로 다 보이게 스크롤을 내린다(revealLadder — 사다리 줄은 화면 안에 남긴다).
+import { Fragment, useEffect, useRef } from "react";
+import { Numeral, Progress, prefersReducedMotion } from "../design/index.ts";
 import type { LadderLevel, Level } from "./today-api.ts";
-import { ladderWords, progressPair } from "./today-model.ts";
+import { ladderWords, progressPair, revealDelta } from "./today-model.ts";
+
+/** 펼친 사다리 덩어리가 데스크 뒤에 숨으면 스크롤 상자(.shell-main)를 그만큼 내린다. 데스크가 없으면(넓은 화면·시험) 그대로 */
+export function revealLadder(part: HTMLElement): void {
+  const box = part.closest<HTMLElement>(".shell-main");
+  const desk = document.querySelector<HTMLElement>(".shell-desk__card");
+  if (!box || !desk) return;
+  const view = box.getBoundingClientRect();
+  const d = desk.getBoundingClientRect();
+  const p = part.getBoundingClientRect();
+  // 넓은 화면은 데스크가 OTTO 여백 단 맨 아래라 사다리와 겹치지 않는다 — 가로로 겹칠 때만 잰다
+  if (d.top <= view.top || d.right <= p.left || d.left >= p.right) return;
+  const by = revealDelta(p, view.top, Math.min(d.top, view.bottom));
+  if (by > 0) box.scrollBy({ top: by, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
 
 export interface ReachNote {
   /** 다시 그리기 열쇠 */
@@ -61,11 +76,20 @@ export function LadderLine({
   reach?: ReachNote | null;
 }) {
   const words = ladderWords(levels, date);
-  if (!words.length) return null;
   const opened = open ? levels.find((l) => l.level === open && l.count > 0) : undefined;
+  const part = useRef<HTMLElement>(null);
+  const openedLevel = opened?.level ?? null;
+  // 펼친 줄이 그려진 다음 틀(높이가 정해진 뒤)에 잰다. 펼침 rise(settle) 는 transform 이라 덩어리 높이에 들지 않는다
+  useEffect(() => {
+    if (!openedLevel || !part.current || typeof window === "undefined") return;
+    const el = part.current;
+    const id = requestAnimationFrame(() => revealLadder(el));
+    return () => cancelAnimationFrame(id);
+  }, [openedLevel]);
+  if (!words.length) return null;
   const shown = reach ? reachProgress(reach, levels) : "";
   return (
-    <section className="today-ladder" data-part="ladder" aria-label="계획 사다리">
+    <section className="today-ladder" data-part="ladder" aria-label="계획 사다리" ref={part}>
       <div className={`today-ladder__band${reach ? (reach.leaving ? " is-leaving" : " is-reach") : ""}`}>
       <p className="today-ladder__line" aria-hidden={reach && !reach.leaving ? true : undefined}>
         {words.map((w, i) => (

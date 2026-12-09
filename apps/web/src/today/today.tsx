@@ -19,6 +19,7 @@ import { todayApi, type BriefingKind, type Level, type TodayApi, type TodayStrip
 import {
   editionLabel,
   goalOf,
+  keepDoneInPlace,
   kstDate,
   leadSentences,
   mastheadOf,
@@ -27,6 +28,7 @@ import {
   planEmpty,
   reviewLinks,
   stripSwapTarget,
+  todoBefore,
   withoutCandidates,
   withSuggestions,
 } from "./today-model.ts";
@@ -128,6 +130,13 @@ export interface TodayDeps {
 
 export const defaultDeps: TodayDeps = { today: todayApi, todos: todosApi, candidates: candidatesApi };
 
+/** 끝낸 줄 기억을 지운다(되살림·실패) */
+const forget = (x: DayUi, id: number): DayUi => {
+  const { [id]: _done, ...done } = x.done;
+  const { [id]: _after, ...after } = x.after;
+  return { ...x, done, after };
+};
+
 export function todayActions(
   d: TodayDeps,
   o: {
@@ -146,6 +155,8 @@ export function todayActions(
   },
 ): TodayActions {
   let rk = 0;
+  // 끝낸 줄의 바로 앞 할 일(ui.day.after 와 같은 값) — 되살릴 때 받은 목록에서 그 자리에 다시 넣으려고 바로 읽는다
+  const anchors = new Map<number, number | null>();
   const day = (f: (x: DayUi) => DayUi) => o.ui((u) => ({ ...u, day: f(u.day) }));
   const receipt = (r: Omit<NonNullable<TodayUi["receipt"]>, "key">) => {
     const sent = o.desk?.({ ...receiptLine(r.what, r.where), ttl: RECEIPT_TTL_MS, ...(r.fail ? { fail: true } : {}), ...(r.undo ? { onUndo: r.undo } : {}) });
@@ -243,7 +254,11 @@ export function todayActions(
       let skip = false;
       day((x) => {
         skip = x.busy === t.id || !!x.done[t.id];
-        return skip ? x : { ...x, busy: t.id, done: { ...x.done, [t.id]: t }, open: x.open === t.id ? null : x.open };
+        if (skip) return x;
+        // 끝낸 줄이 그어진 채 제자리에 남게 지금 보이는 차례에서 바로 앞 할 일을 기억한다
+        const after = todoBefore(keepDoneInPlace(o.get()?.ladder?.todos ?? [], x.done, x.after), t.id);
+        anchors.set(t.id, after);
+        return { ...x, busy: t.id, done: { ...x.done, [t.id]: t }, after: { ...x.after, [t.id]: after }, open: x.open === t.id ? null : x.open };
       });
       if (skip) return;
       const before = o.get();
@@ -268,10 +283,7 @@ export function todayActions(
         receipt({ what: t.title, where: hit ? `끝냄 ↑ ${hit.goal.text}` : "끝냄", undo: () => void self.undo(t.id) });
         if (!hit) void o.reload();
       } catch (e) {
-        day((x) => {
-          const { [t.id]: _gone, ...rest } = x.done;
-          return { ...x, done: rest };
-        });
+        day((x) => forget(x, t.id));
         fail(e);
       } finally {
         day((x) => ({ ...x, busy: x.busy === t.id ? null : x.busy }));
@@ -280,10 +292,16 @@ export function todayActions(
     async undo(id) {
       try {
         const r = await d.todos.reopen(id);
-        o.view((v) => withUpdated(v, r.todo));
-        day((x) => {
-          const { [id]: _gone, ...rest } = x.done;
-          return { ...x, done: rest };
+        // 되살린 줄도 그어졌던 그 자리에 선만 지워진 채 남는다(맨 뒤로 튀지 않게)
+        const at = anchors.get(id) ?? null;
+        anchors.delete(id);
+        day((x) => forget(x, id));
+        o.view((v) => {
+          const w = withUpdated(v, r.todo);
+          const back = w.ladder?.todos.find((x) => x.id === id);
+          if (!w.ladder || !back) return w;
+          const rest = w.ladder.todos.filter((x) => x.id !== id);
+          return { ...w, ladder: { ...w.ladder, todos: keepDoneInPlace(rest, { [id]: back }, { [id]: at }) } };
         });
         o.ui((u) => ({ ...u, receipt: null, reach: u.reach?.key === id ? null : u.reach }));
         o.reload();
