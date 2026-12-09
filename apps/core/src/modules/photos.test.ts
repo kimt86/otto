@@ -135,7 +135,7 @@ describe("사진 API", () => {
   });
 });
 
-// 실제 리스너(시험 포트 칸 28840~28842): 주소에 그대로 쓴 ../ 는 node 서버가 라우팅 전에 접으므로 날 요청 줄로 보낸다
+// 실제 리스너(포트 0 — 운영체제가 빈 포트를 준다. 고정 포트는 다른 프로세스와 겹쳐 EADDRINUSE 로 깨졌다): 주소에 그대로 쓴 ../ 는 node 서버가 라우팅 전에 접으므로 날 요청 줄로 보낸다
 describe("사진 API — 실제 리스너", () => {
   /** 날 HTTP 요청 줄을 보내고 상태 줄·몸을 받는다(fetch 는 ../ 를 미리 접어 버린다) */
   const rawGet = (port: number, target: string) =>
@@ -150,7 +150,7 @@ describe("사진 API — 실제 리스너", () => {
   it("/api/photos/../../etc 같은 경로는 400(날 요청 줄 그대로)", async () => {
     const d = mkdtempSync(path.join(tmpdir(), "otto-photos-live-"));
     const live = await startCore({
-      env: { OTTO_DATA_DIR: d, OTTO_WEB_PORT: "28840", OTTO_MACHINE_PORT: "28841", OTTO_RELAY_PORT: "28842", OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off" },
+      env: { OTTO_DATA_DIR: d, OTTO_WEB_PORT: "0", OTTO_MACHINE_PORT: "0", OTTO_RELAY_PORT: "0", OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off" },
       modules: MODULES,
       log: () => {},
     });

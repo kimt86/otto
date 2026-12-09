@@ -126,7 +126,7 @@ describe("아티팩트 모듈 background", () => {
   });
 });
 
-// 실제 리스너(시험 포트 칸 28843~28845 — photos.test 가 28840~28842): 주소에 그대로 쓴 ../ 는 node 서버가 라우팅 전에 접으므로 날 요청 줄로 보낸다
+// 실제 리스너(포트 0 — 운영체제가 빈 포트를 준다. 고정 포트는 다른 프로세스와 겹쳐 EADDRINUSE 로 깨졌다): 주소에 그대로 쓴 ../ 는 node 서버가 라우팅 전에 접으므로 날 요청 줄로 보낸다
 describe("아티팩트 API — 실제 리스너", () => {
   const rawGet = (port: number, target: string) =>
     new Promise<{ status: number; body: string }>((resolve, reject) => {
@@ -142,7 +142,7 @@ describe("아티팩트 API — 실제 리스너", () => {
     writeFileSync(path.join(d, "secret.txt"), "TOP-SECRET-FAKE");
     const { id } = newDraft(draftsDirOf(d), { title: "t" }, [srcFile(d, "a.txt", "hello")]);
     const live = await startCore({
-      env: { OTTO_DATA_DIR: d, OTTO_WEB_PORT: "28843", OTTO_MACHINE_PORT: "28844", OTTO_RELAY_PORT: "28845", OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off" },
+      env: { OTTO_DATA_DIR: d, OTTO_WEB_PORT: "0", OTTO_MACHINE_PORT: "0", OTTO_RELAY_PORT: "0", OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off" },
       modules: MODULES,
       log: () => {},
     });
