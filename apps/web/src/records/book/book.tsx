@@ -24,6 +24,7 @@ import { JUST_CLOSED_MS, readClosedDay } from "../../today/day-fold.tsx";
 import { FallbackHead, hasFallbackBody, LensEmpty } from "./lens-head.tsx";
 import { grainName, useLenses } from "./lens-registry.ts";
 import { lineRaw } from "./line.tsx";
+import { MonthGlance } from "./month-glance.tsx";
 import { MonthScale } from "./month-scale.tsx";
 import { RowExpand } from "./row-expand.tsx";
 import { SlotLines, useGaps } from "./slot-lines.tsx";
@@ -141,6 +142,23 @@ function useFlow(lenses: LensDef[], lens: string, until: string, rev: number, on
 }
 
 /** 한 구간(달·해·대표 자리)의 자료 */
+/** 기록장이 두 단으로 설 수 있는 가장 좁은 화면(book.css — 여백 단을 접은 넓은 화면 1333) */
+const SPLIT_MEDIA = "(min-width: 1333px)";
+
+function useMedia(q: string): boolean {
+  const has = typeof window !== "undefined" && typeof window.matchMedia === "function";
+  const [on, setOn] = useState(() => has && window.matchMedia(q).matches);
+  useEffect(() => {
+    if (!has) return;
+    const mq = window.matchMedia(q);
+    const f = () => setOn(mq.matches);
+    f();
+    mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, [q, has]);
+  return on;
+}
+
 function useRange(lenses: LensDef[], lens: string, range: DateRange | null, rev: number) {
   const [state, setState] = useState<{ key: string; entries: Entry[]; ms: number } | null>(null);
   const key = range ? `${lens}|${range.from}|${range.to}|${lenses.map((l) => l.id).join(",")}|${rev}` : "";
@@ -430,6 +448,10 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   const zoomData = useRange(lenses, lensId, zoomRange, rev);
   const headRange: DateRange | null = lens && place.zoom === "day" ? { from: monthStart(shiftMonth(monthOf(today), -1)), to: today } : null;
   const headData = useRange(lenses, lensId, headRange, rev);
+  // 전부 렌즈의 이번 달 한눈 — 두 단이 설 수 있는 폭(≥1333)에서만 읽는다(좁은 화면은 CSS 로도 숨는다)
+  const wide = useMedia(SPLIT_MEDIA);
+  const glanceRange: DateRange | null = wide && !lens && place.zoom === "day" && until === today ? { from: monthStart(monthOf(today)), to: today } : null;
+  const glanceData = useRange(lenses, "all", glanceRange, rev);
   const events = useEvents(monthKey, rev);
 
   const rail: RailItem<string>[] = [
@@ -551,6 +573,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
       <div className="book-title">
         <h1 className="t-display book-title__big">{n ? `오늘 ${n}줄` : "오늘은 아직 빈 장"}</h1>
         {flow.loaded && <Lead>{leadSentence(slots, n)}</Lead>}
+        {glanceData && <MonthGlance month={monthOf(today)} entries={glanceData.entries} today={today} onPickMonth={() => go({ lens: "all", zoom: "month", at: monthOf(today) })} onPickDay={(d) => go({ lens: "all", zoom: "day", ...(d === today ? {} : { at: d }) })} />}
       </div>
     );
   }

@@ -959,8 +959,12 @@
     --book-split-max: calc(1180px + 2 * var(--s-8));
     --book-split-pad: var(--s-8);
     --book-split-stick: sticky;
-    --book-split-maxh: calc(100dvh - 45px);
+    /* 여백 단을 접으면 데스크가 본문 단 아래에 떠 있다(--desk-h 88) — 왼 단 끝이 그 밑에 가리지 않게 그만큼 줄인다 */
+    --book-split-maxh: calc(100dvh - 45px - var(--desk-h, 116px) - env(safe-area-inset-bottom) - var(--s-5));
     --book-split-ovf: hidden auto;
+    --book-split-on: block;
+    --book-split-fadepad: var(--s-5);
+    --book-split-fade: linear-gradient(black calc(100% - var(--s-5)), transparent);
   }
 }
 @media (min-width: 1693px) {
@@ -971,6 +975,9 @@
     --book-split-stick: sticky;
     --book-split-maxh: calc(100dvh - 45px);
     --book-split-ovf: hidden auto;
+    --book-split-on: block;
+    --book-split-fadepad: var(--s-5);
+    --book-split-fade: linear-gradient(black calc(100% - var(--s-5)), transparent);
   }
 }
 /* 스위치가 꺼져 있으면(폰·중간·1440) display: block 이라 아래 grid-* 는 아무 일도 하지 않는다 */
@@ -996,7 +1003,9 @@
   grid-column: 1 / -1;
   grid-row: 2;
 }
-/* 왼 단: 렌즈 줄(45) 바로 아래에 붙는다. 화면보다 길면 단 안에서만 스크롤(막대 없이) */
+/* 왼 단: 렌즈 줄(45) 바로 아래에 붙는다. 화면보다 길면(낮은 창) 단 안에서만 스크롤(막대 없이) —
+   막대가 없으니 아래 끝 24px 을 종이로 걷어(렌즈 줄 끝과 같은 mask-image) 더 있다는 것을 보인다.
+   같은 24px 을 단 아래 안쪽 여백으로 두어, 넘치지 않을 때·끝까지 내렸을 때는 빈 여백만 걷혀 글이 흐려지지 않는다 */
 .d-page.book:has(> .book-top) > .book-top {
   grid-column: 1;
   position: var(--book-split-stick, static);
@@ -1004,14 +1013,118 @@
   max-height: var(--book-split-maxh, none);
   overflow: var(--book-split-ovf, visible);
   scrollbar-width: none;
+  padding-bottom: var(--book-split-fadepad, 0px);
+  -webkit-mask-image: var(--book-split-fade, none);
+  mask-image: var(--book-split-fade, none);
 }
-/* 달·해 줌의 표제는 한 줄(「12월」 ← 11월)뿐이라 왼 단에 두면 단이 통째로 빈다 — 표제와 달 한 장·해 격자가 1180 을 다 쓴다 */
-.d-page.book:is(.book--month, .book--year):has(> .book-top) > * {
+/* 한 단으로 두는 때 — 머리·렌즈 줄은 그대로 1180 을 가로지르고(렌즈를 바꿔도 줄이 움직이지 않게) 나머지는 아래로 쌓는다.
+   · 달·해 줌: 표제가 한 줄(「12월」 ← 11월)뿐이라 표제와 달 한 장·해 격자가 1180 을 다 쓴다.
+   · 지난 날을 골라 들어옴(.book-top--past): 「돈 · 12월 5일 토부터 ↑ 오늘로」 한 줄을 두 단을 가로지르는 줄로 올리고
+     흐름은 가운데 한 단(640)에 둔다 — 왼 단에 두면 한 줄 아래가 끝까지 비었다.
+   · 흐름이 없는 렌즈(보관함 잠김·열림 등): 대표 자리만 있으니 가르지 않고 가운데 한 단(640)에 둔다 — 오른 단이 통째로 비었다. */
+.d-page.book:is(.book--month, .book--year):has(> .book-top) > *,
+.d-page.book:has(> .book-top--past) > *,
+.d-page.book.book--day:has(> .book-top):not(:has(> .book-flow)) > * {
   grid-column: 1 / -1;
   grid-row: auto;
 }
-.d-page.book:is(.book--month, .book--year):has(> .book-top) > .book-top {
+.d-page.book:is(.book--month, .book--year):has(> .book-top) > .book-top,
+.d-page.book:has(> .book-top--past) > .book-top,
+.d-page.book.book--day:has(> .book-top):not(:has(> .book-flow)) > .book-top {
   position: static;
   max-height: none;
   overflow: visible;
+  padding-bottom: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.d-page.book:has(> .book-top--past) > .book-flow,
+.d-page.book.book--day:has(> .book-top):not(:has(> .book-flow)) > :not(.book-head, .book-lenses) {
+  justify-self: center;
+  width: 100%;
+  max-width: var(--measure);
+}
+/* 지난 날 한 줄도 흐름과 같은 가운데 640 에 — 그 아래 날 머리와 왼끝이 맞게 */
+.d-page.book:has(> .book-top--past) > .book-top--past {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 100%;
+  max-width: var(--measure);
+}
+
+/* 전부 렌즈 왼 단의 이번 달 한눈: 두 단일 때만 보인다(폰·중간·1440 은 지금 모양 그대로) */
+.book-glance {
+  display: var(--book-split-on, none);
+  margin-top: var(--s-7);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+.book-glance__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.book-glance__head .t-label {
+  margin: 0;
+}
+.book-glance__sum {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.book-glance__head:hover .book-glance__sum {
+  color: var(--ink-2);
+}
+.book-glance__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: var(--s-1);
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.book-glance__wd {
+  padding-bottom: var(--s-2);
+  color: var(--ink-3);
+  text-align: center;
+}
+.book-glance__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 0 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  cursor: pointer;
+}
+.book-glance__day:disabled {
+  cursor: default;
+}
+.book-glance__n {
+  font-family: var(--font-serif);
+  font-size: 0.75rem;
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.book-glance__day--has .book-glance__n {
+  color: var(--ink-2);
+}
+.book-glance__day--today .book-glance__n {
+  color: var(--ink);
+  font-weight: 600;
+}
+.book-glance__day:not(:disabled):hover .book-glance__n {
+  color: var(--ink);
 }

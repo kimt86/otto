@@ -31,6 +31,7 @@ import { DefaultLine } from "./line.tsx";
 import { SplitPreview } from "./split-preview.tsx";
 import { landPlan } from "./split-land.ts";
 import { MonthAgenda, ZoomMonth } from "./zoom-month.tsx";
+import { glanceSum, MonthGlance } from "./month-glance.tsx";
 import { ZoomYear } from "./zoom-year.tsx";
 
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -472,9 +473,44 @@ describe("지운 것·화면 글", () => {
     expect(top).toContain("grid-column: 1;");
     expect(top).toContain("position: var(--book-split-stick, static)");
     expect(top).toContain("top: 45px");
-    expect(css).toMatch(/\.d-page\.book:is\(\.book--month, \.book--year\):has\(> \.book-top\) > \* \{\s*grid-column: 1 \/ -1;/);
+    expect(css).toMatch(/\.d-page\.book:is\(\.book--month, \.book--year\):has\(> \.book-top\) > \*,[^{]*\{\s*grid-column: 1 \/ -1;/);
     // container-type 을 지면에 두지 않는다(고정 위치 문지름 글자·영수증의 기준 상자)
     expect(css).not.toMatch(/\.d-page\.book[^{]*\{[^}]*container-type/);
+  });
+  it("여백 단을 접은 두 단: 왼 단 높이에서 떠 있는 데스크만큼 뺀다 — 여백 단이 있으면 그대로(J5-3 다듬기)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    const closed = css.match(/\.shell\[data-layout="wide"\]:not\(\[data-margin\]\) \{[^}]*\}/)?.[0] ?? "";
+    expect(closed).toContain("--book-split-maxh: calc(100dvh - 45px - var(--desk-h, 116px) - env(safe-area-inset-bottom) - var(--s-5));");
+    const open = css.match(/\.shell\[data-layout="wide"\]\[data-margin\] \{[^}]*\}/)?.[0] ?? "";
+    expect(open).toContain("--book-split-maxh: calc(100dvh - 45px);");
+  });
+  it("왼 단 아래 끝 24px 은 종이로 걷히고 같은 만큼 안쪽 여백 — 두 단일 때만(J5-3 다듬기)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    expect(css.match(/--book-split-fade: linear-gradient\(black calc\(100% - var\(--s-5\)\), transparent\);/g)?.length).toBe(2);
+    expect(css.match(/--book-split-fadepad: var\(--s-5\);/g)?.length).toBe(2);
+    const top = css.match(/\.d-page\.book:has\(> \.book-top\) > \.book-top \{[^}]*\}/)?.[0] ?? "";
+    expect(top).toContain("mask-image: var(--book-split-fade, none)");
+    expect(top).toContain("padding-bottom: var(--book-split-fadepad, 0px)");
+  });
+  it("흐름이 없는 렌즈·지난 날은 가르지 않는다 — 가운데 한 단 640, 머리·렌즈 줄만 가로지름(J5-3 다듬기)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    const span = /\.d-page\.book:is\(\.book--month, \.book--year\):has\(> \.book-top\) > \*,\s*\.d-page\.book:has\(> \.book-top--past\) > \*,\s*\.d-page\.book\.book--day:has\(> \.book-top\):not\(:has\(> \.book-flow\)\) > \* \{\s*grid-column: 1 \/ -1;/;
+    expect(css).toMatch(span);
+    expect(css).toMatch(/\.d-page\.book:has\(> \.book-top--past\) > \.book-top--past \{\s*grid-column: 1 \/ -1;\s*justify-self: center;\s*width: 100%;\s*max-width: var\(--measure\);/);
+    expect(css).toMatch(/\.d-page\.book:has\(> \.book-top--past\) > \.book-flow,\s*\.d-page\.book\.book--day:has\(> \.book-top\):not\(:has\(> \.book-flow\)\) > :not\(\.book-head, \.book-lenses\) \{\s*justify-self: center;\s*width: 100%;\s*max-width: var\(--measure\);/);
+    // 이번 달 한눈은 두 단일 때만 보인다
+    expect(css).toMatch(/\.book-glance \{\s*display: var\(--book-split-on, none\);/);
+  });
+  it("전부 렌즈의 이번 달 한눈: 월요일 시작 7열, 기록한 날·줄 수, 오늘은 인주, 앞날은 누를 수 없다(J5-3 다듬기)", () => {
+    const es = [E("a", "money", "2026-12-01", "09:00"), E("b", "food", "2026-12-01", "12:00"), E("c", "body", "2026-12-08", "07:00"), E("d", "money", "2026-11-30", "09:00")];
+    expect(glanceSum("2026-12", es)).toEqual({ days: 2, lines: 3 });
+    const h = renderToStaticMarkup(<MonthGlance month="2026-12" entries={es} today="2026-12-09" onPickMonth={() => {}} onPickDay={() => {}} />);
+    expect(text(h)).toContain("12월 기록한 날 2일 · 3줄");
+    expect((h.match(/book-glance__wd"/g) ?? []).length).toBe(7);
+    expect((h.match(/class="book-glance__day/g) ?? []).length).toBe(31);
+    expect((h.match(/book-year__d--today/g) ?? []).length).toBe(1);
+    expect((h.match(/disabled=""/g) ?? []).length).toBe(22);
+    expect(h).toContain('aria-label="1일 · 2줄"');
   });
   it("낡은 기록 화면(space·kit·record-list·app-flow·apps·line-input·records-space.css·캘린더 화면)은 지웠다", () => {
     const rec = readdirSync(join(dir, ".."));
