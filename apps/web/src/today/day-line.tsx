@@ -1,0 +1,280 @@
+// 하루 줄 — docs/design.md §5.1-4·§6-2. 일정과 오늘 할 일을 한 시간축에 섞는다. 왼쪽 44px 칸에 시각.
+//   - 일정: 시각 + 제목(body-strong) + caption 한 줄(「10:00–11:00 · 38분 뒤」). 지난 것은 ink-3, 하는 중은 시각이 인주.
+//   - 할 일: 빈 고리 ◦ + 제목 + caption 「otto · ↑ 주 3회 운동」. 줄을 누르면 줄 긋기(끝냄) — 영수증에 되돌리기.
+//     오른쪽 밀기 = 끝냄, 왼쪽 밀기 = 내일로. 같은 일이 ⋯ 로 펼친 줄의 낱말에도 있다(§1-7).
+//   - 지금 선: 지금 시각 자리에 인주 1px 가로선 + 「지금 10:42」. 열면 화면 위 1/3 에 오게 스크롤(today.tsx). 분마다 옮긴다.
+//   - 시각 없는 할 일은 지금 선 바로 아래 「언제든」 묶음. 맨 끝 줄 「+ 할 일」(누르면 그 줄이 Field).
+import { useState, type CSSProperties } from "react";
+import { Field, Icon, SwipeRow, WordLinks } from "../design/index.ts";
+import type { LadderLevel, TodayEvent, TodayTodo } from "./today-api.ts";
+import { clock, dayPlan, durationText, goalOf, kstMinute, todoMeta, untilText, type DayItem } from "./today-model.ts";
+import type { TodoSuggestion } from "./todos-api.ts";
+
+export interface DayUi {
+  /** 이 화면에서 끝낸 줄(그어진 채 제자리에 남는다) */
+  done: Record<number, TodayTodo>;
+  /** 방금 넣은 줄(인주 물 4초) */
+  fresh: number[];
+  /** 펼친 할 일 */
+  open: number | null;
+  /** 날짜 고르기를 연 할 일 */
+  dating: number | null;
+  /** 「어디에 닿나」: 할 일 번호 → 권함(받는 중 null) */
+  reach: { id: number; items: TodoSuggestion[] | null } | null;
+  adding: boolean;
+  /** 「언제든」을 다 펼쳤나(처음엔 ANYTIME_SHOWN 개까지) */
+  allAnytime: boolean;
+  /** 누르는 중(두 번 누름 막기) */
+  busy: number | "add" | null;
+}
+
+export const emptyDayUi = (): DayUi => ({ done: {}, fresh: [], open: null, dating: null, reach: null, adding: false, allAnytime: false, busy: null });
+
+/** 「언제든」 묶음에 처음 보이는 줄 수(넘으면 「N개 더」) — 다가오는 일정이 너무 밀려 내려가지 않게 */
+export const ANYTIME_SHOWN = 5;
+
+export interface DayActions {
+  done(t: TodayTodo): void;
+  undo(id: number): void;
+  tomorrow(t: TodayTodo): void;
+  setDate(t: TodayTodo, date: string): void;
+  open(id: number | null): void;
+  dating(id: number | null): void;
+  reach(t: TodayTodo): void;
+  link(t: TodayTodo, s: TodoSuggestion): void;
+  adding(on: boolean): void;
+  add(title: string): Promise<boolean>;
+  allAnytime(): void;
+}
+
+function EventLine({ item, nowMin, next }: { item: Extract<DayItem, { kind: "event" }>; nowMin: number; next: boolean }) {
+  const e = item.event;
+  const until = next ? untilText(Math.max(0, item.minute - nowMin)) : null;
+  const end = e.end ? kstMinute(e.end) : null;
+  const span = end !== null && end > item.minute ? durationText(end - item.minute) : null;
+  const meta = item.live ? ["하는 중", end !== null ? `${clock(end)}까지` : null].filter(Boolean).join(" · ") : item.past ? null : [span, until].filter(Boolean).join(" · ");
+  return (
+    <li className={`today-ev${item.past ? " is-past" : ""}${item.live ? " is-live" : ""}${next ? " is-next" : ""}`} data-event={e.title}>
+      <span className="today-time">{clock(item.minute)}</span>
+      <span className="today-ev__main">
+        <span className="t-body-strong today-ev__title">{e.title}</span>
+        {meta && <span className="t-caption today-ev__meta">{meta}</span>}
+      </span>
+    </li>
+  );
+}
+
+function TodoLine({ t, levels, ui, act, done, fresh }: { t: TodayTodo; levels: LadderLevel[]; ui: DayUi; act: DayActions; done: boolean; fresh: boolean }) {
+  const meta = todoMeta(t, levels);
+  const time = !t.overdue && t.dueTime ? t.dueTime.slice(0, 5) : "";
+  const open = ui.open === t.id && !done;
+  const goal = goalOf(levels, t.goalId);
+  const reach = ui.reach?.id === t.id ? ui.reach : null;
+  const busy = ui.busy === t.id;
+  return (
+    <li
+      className={`today-todo${done ? " is-done" : ""}${fresh ? " d-fresh" : ""}${open ? " is-open" : ""}${t.overdue ? " is-late" : ""}`}
+      data-todo={t.id}
+      data-goal={t.goalId ?? undefined}
+    >
+      <SwipeRow {...(done ? {} : { right: { label: "끝냄", seal: true, onAct: () => act.done(t) }, left: { label: "내일로", onAct: () => act.tomorrow(t) } })}>
+        <div className="today-todo__line">
+          <span className="today-time">{time}</span>
+          <button
+            type="button"
+            className="today-ring"
+            aria-label={done ? `${t.title} 되살리기` : `${t.title} 끝냄`}
+            aria-pressed={done}
+            disabled={busy}
+            onClick={() => (done ? act.undo(t.id) : act.done(t))}
+          >
+            <i aria-hidden="true" />
+          </button>
+          <button type="button" className="today-todo__body" disabled={busy || done} onClick={() => act.done(t)} aria-label={`${t.title} — 누르면 끝냄`}>
+            <span className="t-body today-todo__title">
+              <span className="today-todo__strike">{t.title}</span>
+            </span>
+            {meta && <span className="t-caption today-todo__meta">{meta}</span>}
+          </button>
+          {!done && (
+            <button type="button" className="today-todo__more" aria-label={`${t.title} 더보기`} aria-expanded={open} onClick={() => act.open(open ? null : t.id)}>
+              <Icon name="more" size={18} />
+            </button>
+          )}
+        </div>
+      </SwipeRow>
+      {open && (
+        <div className="today-todo__detail">
+          <WordLinks
+            items={[
+              { label: "끝냄", onClick: () => act.done(t), seal: true },
+              { label: "내일로", onClick: () => act.tomorrow(t) },
+              { label: "날짜", onClick: () => act.dating(ui.dating === t.id ? null : t.id), current: ui.dating === t.id },
+              { label: "어디에 닿나", onClick: () => act.reach(t), current: !!reach },
+            ]}
+          />
+          {ui.dating === t.id && (
+            <div className="today-todo__date">
+              <Field label="날짜" type="date" value={t.dueDate ?? ""} onChange={(d) => d && act.setDate(t, d)} />
+            </div>
+          )}
+          {reach && (
+            <div className="today-todo__reach">
+              {goal ? (
+                <p className="today-todo__stem">
+                  <span className="today-todo__stem-line" aria-hidden="true" />
+                  <span className="t-label">{goal.level.label}</span>
+                  <span className="today-todo__stem-goal">{goal.goal.text}</span>
+                  <span className="t-caption">{goal.goal.progress}</span>
+                </p>
+              ) : reach.items === null ? null : reach.items.length ? (
+                reach.items.map((s) => (
+                  <p className="today-todo__ask" key={`${s.kind}:${s.id}`}>
+                    <span className="today-todo__ask-text">‘{s.text}’에 묶을까요?</span>
+                    <WordLinks items={[{ label: "묶기", seal: true, onClick: () => act.link(t, s) }]} />
+                  </p>
+                ))
+              ) : (
+                <p className="t-caption">아직 닿는 목표가 없어요.</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Item({ item, nowMin, next, levels, ui, act }: { item: DayItem; nowMin: number; next: string | null; levels: LadderLevel[]; ui: DayUi; act: DayActions }) {
+  if (item.kind === "event") return <EventLine item={item} nowMin={nowMin} next={item.key === next} />;
+  const t = item.todo;
+  return <TodoLine t={t} levels={levels} ui={ui} act={act} done={!!ui.done[t.id]} fresh={ui.fresh.includes(t.id)} />;
+}
+
+function AddLine({ ui, act }: { ui: DayUi; act: DayActions }) {
+  const [text, setText] = useState("");
+  if (!ui.adding)
+    return (
+      <button type="button" className="today-add" onClick={() => act.adding(true)}>
+        <span className="today-time" aria-hidden="true" />
+        <Icon name="plus" size={16} />
+        <span className="t-ui">할 일</span>
+      </button>
+    );
+  return (
+    <div className="today-add today-add--field">
+      <span className="today-time" aria-hidden="true" />
+      <div className="today-add__field">
+        <Field
+          label="할 일"
+          hideLabel
+          value={text}
+          autoFocus
+          onChange={setText}
+          onSubmit={(v) =>
+            void act.add(v).then((ok) => {
+              if (ok) setText("");
+            })
+          }
+        />
+      </div>
+      <button
+        type="button"
+        className="today-add__close"
+        aria-label="그만"
+        onClick={() => {
+          setText("");
+          act.adding(false);
+        }}
+      >
+        <Icon name="close" size={16} />
+      </button>
+    </div>
+  );
+}
+
+export function DayLine({
+  events,
+  todos,
+  levels,
+  nowMs,
+  ui,
+  act,
+  error,
+  onRetry,
+  after,
+}: {
+  events: TodayEvent[];
+  todos: TodayTodo[];
+  levels: LadderLevel[];
+  nowMs: number;
+  ui: DayUi;
+  act: DayActions;
+  /** 일정을 못 읽은 까닭(있으면 caption 한 줄) */
+  error?: string | undefined;
+  onRetry?: () => void;
+  /** 맨 아래 낱말 링크 줄 */
+  after?: React.ReactNode;
+}) {
+  const nowMin = kstMinute(nowMs);
+  // 끝낸 줄은 받은 목록에서 빠져도 그어진 채 제자리에 남긴다
+  const shown = [...todos, ...Object.values(ui.done).filter((d) => !todos.some((t) => t.id === d.id))];
+  const plan = dayPlan(events, shown, nowMin);
+  const empty = !events.length && !shown.length;
+  const items = (xs: DayItem[]) => xs.map((x) => <Item key={x.key} item={x} nowMin={nowMin} next={plan.next} levels={levels} ui={ui} act={act} />);
+  // 지금 선 위치: 하루 안에서의 몫(밤 시각은 흐리게 — 눈금 대신 caption 만)
+  const style = { "--now": `${(nowMin / 1440) * 100}%` } as CSSProperties;
+  return (
+    <section className="today-day" data-part="day" aria-label="하루" style={style}>
+      {plan.allDay.length > 0 && (
+        <p className="today-day__allday">
+          <span className="t-label">종일</span>
+          <span className="t-ui">{plan.allDay.map((e) => e.title).join(" · ")}</span>
+        </p>
+      )}
+      <ol className="today-day__list">
+        {items(plan.before)}
+        <li className="today-now" data-now={clock(nowMin)} aria-label={`지금 ${clock(nowMin)}`}>
+          <span className="t-label today-now__label">지금 {clock(nowMin)}</span>
+          <span className="today-now__rule" aria-hidden="true" />
+        </li>
+        {empty && <li className="today-day__empty t-caption">오늘은 비어 있어요.</li>}
+        {plan.anytime.length > 0 && (
+          <li className="today-day__group" aria-hidden="true">
+            <span className="t-label">언제든</span>
+          </li>
+        )}
+        {items(ui.allAnytime ? plan.anytime : plan.anytime.slice(0, ANYTIME_SHOWN))}
+        {!ui.allAnytime && plan.anytime.length > ANYTIME_SHOWN && (
+          <li className="today-day__more">
+            <button type="button" className="today-day__more-btn" onClick={act.allAnytime}>
+              <span className="t-ui">{plan.anytime.length - ANYTIME_SHOWN}개 더</span>
+              <span className="t-caption">{plan.anytime.slice(ANYTIME_SHOWN).map((x) => (x.kind === "todo" ? x.todo.title : "")).join(" · ")}</span>
+            </button>
+          </li>
+        )}
+        {plan.after.length > 0 && plan.anytime.length > 0 && (
+          <li className="today-day__group" aria-hidden="true">
+            <span className="t-label">이따가</span>
+          </li>
+        )}
+        {items(plan.after)}
+      </ol>
+      <AddLine ui={ui} act={act} />
+      {error && (
+        <p className="t-caption today-day__error">
+          일정을 아직 못 읽었어요
+          {onRetry && (
+            <>
+              {" · "}
+              <button type="button" className="today-inline" onClick={onRetry}>
+                다시
+              </button>
+            </>
+          )}
+        </p>
+      )}
+      {after}
+    </section>
+  );
+}
