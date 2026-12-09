@@ -4,9 +4,12 @@
 // 아래: 「OTTO 가 대신 한 판단」 — 감사 로그(/api/audit, 최근 500줄)에서 cc.permission.auto_allowed·delivery_failed 만 골라 표로.
 import { useEffect, useState } from "react";
 import { api, AuthError, type Approval, type AuditEntry } from "../api.ts";
-import { ApprovalCard } from "../approvals.tsx";
+import { parseCcDetail } from "../approvals.tsx";
 import { ago } from "../sessions.tsx";
-import { Badge, Card, Empty, SectionTitle, Skeleton, type Tone } from "../ui/index.ts";
+import type { Tone } from "../ui/index.ts";
+import { Chapter, WordLink } from "../design/index.ts";
+import { RiseOne } from "./approval-rise.tsx";
+import "../projects/workshop.css";
 
 /** 자동 판단 표에 넣는 감사 로그 행동과 배지 */
 export const AUTO_ACTIONS: Record<string, { label: string; tone: Tone }> = {
@@ -26,10 +29,21 @@ export function focusCardOf(hash: string): string | null {
   return i < 0 ? null : new URLSearchParams(hash.slice(i + 1)).get("card") || null;
 }
 
+/** 승인 한 장 위 눈썹 글: 「otto-ui / 기록 화면 시안 · 9시간 남음」 */
+function cardEyebrow(a: Approval, now: number): string {
+  const p = (a.payload ?? {}) as { host?: string; sessionId?: string };
+  const fields = parseCcDetail(a.detail).fields;
+  const who = fields["세션"]?.replace(/\s*\([^)]*\)\s*$/, "").replace(" · ", " / ") ?? p.host ?? "";
+  const left = a.expiresAt ? Date.parse(a.expiresAt) - now : 0;
+  const leftWord = left > 3600_000 ? `${Math.floor(left / 3600_000)}시간 남음` : left > 60_000 ? `${Math.floor(left / 60_000)}분 남음` : "";
+  return [who, leftWord].filter(Boolean).join(" · ");
+}
+
 export function ApprovalsPane({ pending, now, refreshKey, onChange, onError }: { pending: Approval[]; now: number; refreshKey: number; onChange: () => void; onError: (e: unknown) => void }) {
   const cards = pending.filter((a) => a.source === "cc" && a.status === "pending");
   const [log, setLog] = useState<AuditEntry[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
   // 주소가 바뀌면 App 이 다시 그리므로 여기서 읽으면 된다
   const focus = typeof location === "undefined" ? null : focusCardOf(location.hash);
   const focusShown = focus !== null && cards.some((a) => a.id === focus);
@@ -55,89 +69,58 @@ export function ApprovalsPane({ pending, now, refreshKey, onChange, onError }: {
     return () => {
       alive = false;
     };
-  }, [refreshKey, onError]);
+  }, [refreshKey, again, onError]);
 
   return (
-    <div className="ccs-inbox">
-      <div className="ccs-inbox__inner">
-        <header className="ccs-board__head">
-          <div className="ccs-board__titles">
-            <h2 className="ccs-board__title">승인</h2>
-            <p className="ccs-board__sub">Claude Code가 묻는 것과 OTTO 가 대신 판단한 것</p>
-          </div>
-        </header>
+    <article className="ws-inbox" aria-label="승인함">
+      <header className="ws-sessions__head ws-inbox__head">
+        <h1 className="t-display ws-sessions__title">승인함</h1>
+        <p className="t-body ws-inbox__sub">세션이 묻는 것과 OTTO 가 대신 정한 것.</p>
+      </header>
 
-        <SectionTitle icon="approvals">대기 중 {cards.length}건</SectionTitle>
+      <Chapter title={cards.length ? <span className="t-seal">기다리는 것 {cards.length}</span> : "기다리는 것"} className="ws-inbox__ch">
         {cards.length === 0 ? (
-          <Card>
-            <Empty icon="checkCircle" title="기다리는 승인이 없습니다">
-              세션이 권한이나 답을 물으면 여기에 카드가 올라오고 알림이 갑니다.
-            </Empty>
-          </Card>
+          <p className="t-lead ws-inbox__none">지금 기다리는 승인이 없어요.</p>
         ) : (
-          <div className="ccs-inbox__cards">
+          <ul className="ws-inbox__cards">
             {cards.map((a) => (
-              <ApprovalCard key={a.id} approval={a} onChange={onChange} confirmDanger focused={a.id === focus} />
+              <li key={a.id} className={`ws-inbox__card${a.id === focus ? " ws-inbox__card--focus" : ""}`} data-approval-id={a.id}>
+                <RiseOne a={a} onChange={() => onChange()} eyebrow={cardEyebrow(a, now)} />
+              </li>
             ))}
-          </div>
+          </ul>
         )}
+      </Chapter>
 
-        <div className="ccs-inbox__auto">
-          <SectionTitle icon="sparkle">OTTO 가 대신 한 판단</SectionTitle>
-        </div>
-        <Card>
-          {problem ? (
-            <Empty icon="alert" title="기록을 불러오지 못했습니다">
-              {problem}
-            </Empty>
-          ) : log === null ? (
-            <div className="ccs-inbox__loading">
-              <Skeleton height={120} />
-            </div>
-          ) : log.length === 0 ? (
-            <Empty icon="sparkle" title="아직 없습니다">
-              정책이 읽기 전용 도구·테스트 명령을 대신 허용하면 여기에 남습니다.
-            </Empty>
-          ) : (
-            <div className="ccs-table-wrap">
-              <table className="ccs-table">
-                <thead>
-                  <tr>
-                    <th scope="col">시각</th>
-                    <th scope="col">판단</th>
-                    <th scope="col">대상</th>
-                    <th scope="col">내용</th>
-                    <th scope="col">근거</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {log.map((e) => {
-                    const b = AUTO_ACTIONS[e.action]!;
-                    const what = str(e.detail.what) || str(e.detail.cwd) || str(e.detail.error);
-                    return (
-                      <tr key={e.id}>
-                        <td className="ccs-table__when" title={new Date(e.ts).toLocaleString("ko-KR")}>
-                          {ago(e.ts, now)}
-                        </td>
-                        <td>
-                          <Badge tone={b.tone}>{b.label}</Badge>
-                        </td>
-                        <td className="ccs-table__mono ccs-table__target" title={e.target}>
-                          {e.target}
-                        </td>
-                        <td className="ccs-table__mono ccs-table__what" title={what}>
-                          {[str(e.detail.tool), what].filter(Boolean).join("  ")}
-                        </td>
-                        <td className="ccs-table__reason">{str(e.detail.reason)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      </div>
-    </div>
+      <Chapter title="OTTO 가 대신 정한 것" className="ws-inbox__ch">
+        {problem ? (
+          <p className="t-caption ws-inbox__fail">
+            기록을 아직 못 읽었어요 · <WordLink label="다시" onClick={() => setAgain((n) => n + 1)} />
+          </p>
+        ) : log === null ? (
+          <div className="ws-sessions__wait" aria-busy="true" />
+        ) : log.length === 0 ? (
+          <p className="t-body ws-inbox__none-sub">정책이 읽기 전용 도구·시험 명령을 대신 허락하면 여기에 남아요.</p>
+        ) : (
+          <ul className="ws-band__lines">
+            {log.slice(0, 40).map((e) => {
+              const b = AUTO_ACTIONS[e.action]!;
+              const what = str(e.detail.what) || str(e.detail.cwd) || str(e.detail.error);
+              return (
+                <li key={e.id} className="ws-line">
+                  <span className="ws-line__in">
+                    <span className="ws-line__top">
+                      <span className="ws-line__title t-body-strong">{str(e.detail.tool) || e.target}</span>
+                      <span className={`ws-state t-label${b.tone === "red" ? " ws-state--check" : " ws-state--done"}`}>{b.label}</span>
+                    </span>
+                    <span className="ws-line__last">{[what, ago(e.ts, now), str(e.detail.reason)].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Chapter>
+    </article>
   );
 }

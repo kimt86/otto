@@ -13,6 +13,7 @@ import { toast } from "../ui/toast.tsx";
 import { projectsApi, type GoalBrief, type OneLine, type ProjectSessionLine, type ProjectView } from "./projects-api.ts";
 import { docsSession, roomBands, taggableGoals, tagViews, type Band, type BandInput, type BandKey, type BandLine, type TagView } from "./room-model.ts";
 import { agoWord } from "./workshop-list.tsx";
+import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
 import "./workshop.css";
 
 // ── 줄의 얼굴 ─────────────────────────────
@@ -72,7 +73,9 @@ export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: Proje
       const cc = raw ? (o.live ?? []).find((s) => s.host === raw.host && s.sessionId === raw.sessionId) : undefined;
       const state: LineState = l.myTurn ? "mine" : raw ? (SESSION_WORD[raw.state] ?? null) : null;
       const last = (cc?.taskLine ?? cc?.lastMessage ?? cc?.lastPrompt ?? "").replace(/\s+/g, " ").trim();
-      return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), myTurn: l.myTurn };
+      // 방이 이미 그 프로젝트라 「otto-ui · 」 저장소 앞머리는 뗀다 — 세션 이름만
+      const title = cc ? sessionOwnTitle(cc) : l.title.replace(/^[^·]+ · /, "");
+      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), myTurn: l.myTurn };
     }
     const { state, rest } = fromSub(l);
     return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(rest ? { last: rest } : {}), myTurn: l.myTurn };
@@ -89,6 +92,30 @@ export function StateWord({ state }: { state: LineState }) {
   );
 }
 
+/** 띠 줄 하나: 제목 + 상태 낱말, 아래 마지막 한 줄(caption mono). 내 차례는 인주 물. 방 띠·모든 세션 화면이 같이 쓴다 */
+export function FaceLine({ f }: { f: LineFace }) {
+  const body = (
+    <>
+      <span className="ws-line__top">
+        <span className="ws-line__title t-body-strong">{f.title}</span>
+        <StateWord state={f.state} />
+      </span>
+      {f.last && <span className="ws-line__last">{f.last}</span>}
+    </>
+  );
+  return (
+    <li className={`ws-line${f.myTurn ? " ws-line--mine" : ""}`} data-turn={f.myTurn ? "1" : "0"}>
+      {f.href ? (
+        <a className="ws-line__in" href={f.href}>
+          {body}
+        </a>
+      ) : (
+        <span className="ws-line__in">{body}</span>
+      )}
+    </li>
+  );
+}
+
 function BandChapter({ band, faces }: { band: Band; faces: LineFace[] }) {
   return (
     <section className={`ws-band ws-band--${band.key}`} id={`ws-band-${band.key}`} data-band={band.key} aria-labelledby={`ws-band-${band.key}-h`}>
@@ -100,28 +127,9 @@ function BandChapter({ band, faces }: { band: Band; faces: LineFace[] }) {
       </div>
       {faces.length > 0 && (
         <ul className="ws-band__lines">
-          {faces.map((f) => {
-            const body = (
-              <>
-                <span className="ws-line__top">
-                  <span className="ws-line__title t-body-strong">{f.title}</span>
-                  <StateWord state={f.state} />
-                </span>
-                {f.last && <span className="ws-line__last t-caption">{f.last}</span>}
-              </>
-            );
-            return (
-              <li key={f.id} className={`ws-line${f.myTurn ? " ws-line--mine" : ""}`} data-turn={f.myTurn ? "1" : "0"}>
-                {f.href ? (
-                  <a className="ws-line__in" href={f.href}>
-                    {body}
-                  </a>
-                ) : (
-                  <span className="ws-line__in">{body}</span>
-                )}
-              </li>
-            );
-          })}
+          {faces.map((f) => (
+            <FaceLine key={f.id} f={f} />
+          ))}
         </ul>
       )}
     </section>
@@ -330,7 +338,9 @@ export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, 
   const tags = tagViews(room.goalTags, goals);
   const faces: Record<string, LineFace[]> = {};
   for (const b of bands) faces[b.key] = lineFaces(b.key, b.lines, { sessions: room.sessions, live: live ?? ctx });
-  const turns = bands.reduce((n, b) => n + b.lines.filter((l) => l.myTurn).length, 0);
+  // 내 차례는 띠마다 풀어 쓴다(「세션 1 · 회의록 1 · 할 일 1」) — 목록·자리 줄의 「내 차례 N」(세션 기준)과 한 숫자로 엇갈리지 않게
+  const turnParts = bands.map((b) => ({ label: b.label, n: b.lines.filter((l) => l.myTurn).length })).filter((x) => x.n > 0);
+  const turns = turnParts.length;
   const when = now !== undefined ? agoWord(room.lastAt, now) : "";
   return (
     <article className="ws-room" aria-label={`프로젝트 ${room.name}`}>
@@ -339,7 +349,7 @@ export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, 
         <h1 className="t-display ws-room__name">{room.name}</h1>
         {(turns > 0 || when) && (
           <p className="t-caption ws-room__meta">
-            {turns > 0 && <span className="ws-room__turns">내 차례 {turns}</span>}
+            {turns > 0 && <span className="ws-room__turns">내 차례 — {turnParts.map((x) => `${x.label} ${x.n}`).join(" · ")}</span>}
             {turns > 0 && when && <span aria-hidden="true"> · </span>}
             {when && <span>{when} 움직임</span>}
           </p>

@@ -6,7 +6,7 @@ import { ses } from "./test-fixtures.ts";
 import { CcScreen, refreshMessage } from "./screen.tsx";
 import { startHref } from "./cc-start.tsx";
 import { headSummary, SessionHeader, summaryText } from "./session-header.tsx";
-import { MoreSheet } from "./session-sheets.tsx";
+import { MoreMenu } from "./session-sheets.tsx";
 import { ReplyBlock, RequestBubble, ToolRow } from "./turn.tsx";
 import { toTurns } from "./turns.ts";
 import { sendBlock } from "./composer.tsx";
@@ -101,24 +101,30 @@ describe("넓은 화면(세션 화면·승인함의 세션 목록은 앱 왼쪽 
   });
   it("승인함 칸(#/workshop/approvals): 대기 카드 + 「OTTO 가 대신 한 판단」", () => {
     const html = screen({ wide: true, pane: "approvals" });
-    // 넓은 화면의 칸 고르기는 왼쪽 목록 아래 「승인함」 링크 — 화면 안 칸 막대는 폰만
+    // 칸 고르기는 아이콘 탭 막대가 아니라 낱말 줄 「세션 · 승인함 · 사용량 · 아티팩트」(D2-6 — 폰·넓은 화면 같게)
     expect(html).not.toContain("ccs-nav__opt");
-    expect(screen({ pane: "approvals" })).toMatch(/ccs-nav__opt" href="#\/workshop\/approvals" aria-current="page"/);
-    expect(html).toContain("대기 중 2건");
-    expect(html).toContain("OTTO 가 대신 한 판단");
-    expect(html.match(/class="apc apc--amber/g)).toHaveLength(2);
+    expect(screen({ pane: "approvals" })).toMatch(/class="ws-index ccs-wnav"[^]*href="#\/workshop\/approvals" aria-current="page"/);
+    expect(html).toContain('<h1 class="t-display ws-sessions__title">승인함</h1>');
+    expect(html).toContain("기다리는 것 2");
+    expect(html).toContain("OTTO 가 대신 정한 것");
+    // 옛 둥근 카드(apc) 없이, 권한 요청 한 장마다 세션 화면과 같은 지면 글(질문 + 「허락」 + 「거절」)
+    expect(html).not.toMatch(/class="apc apc--amber/);
+    expect(html.match(/<li class="ws-inbox__card/g)).toHaveLength(2);
   });
 });
 
 describe("세션 화면 배치(계획 D3·M2)", () => {
   const sel = { host: "mbp", sessionId: "busy" };
   const tabNames = (html: string) => [...html.matchAll(/role="tab"[^>]*>(?:<svg[^]*?<\/svg>)?([^<]+)</g)].map((m) => m[1]);
-  it("폰: 목록 대신 세션 화면, ‹ 세션 목록, 위 탭 [대화][정보][터미널][문서][메모][아티팩트][사용량][opencode](11-26 · OTTO U41), ⓘ 없음", () => {
+  it("폰: 목록 대신 세션 화면, ‹ 세션 목록, 위 탭 줄 없음(대화가 기본 — 나머지 보기는 ⋯ 시트의 「보기」 목차, D2-6), ⓘ 없음", () => {
     const html = screen({ selected: sel, layout: "narrow" });
     expect(html).not.toContain("ccs-list");
     expect(html).toContain("ccs-session--narrow");
     expect(html).toContain('aria-label="세션 목록"');
-    expect(tabNames(html)).toEqual(["대화", "정보", "터미널", "문서", "메모", "아티팩트", "사용량", "opencode"]);
+    expect(tabNames(html)).toEqual([]);
+    expect(html).toContain('id="ccs-pane-chat"');
+    // 옆 세션 ‹ › 는 폰에서 감춘다(좌우 밀기)
+    expect(html).not.toContain("ccs-head__steps");
     expect(html).not.toContain("ccs-side");
     expect(html).not.toContain('aria-label="세션 정보');
   });
@@ -198,12 +204,21 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
   });
   it("⋯ 더보기(세션 화면): 이름 바꾸기 · 중단 · opencode 로 이어 하기 · 터미널 · 세션 종료 · 목록에서 지우기", () => {
     const h = renderToStaticMarkup(
-      <MoreSheet open s={sessions[0]!} canManage narrow={false} onPick={() => {}} onInterrupt={() => {}} onPopOut={() => {}} oc={{ on: false, hint: "옮겨 이어 합니다", busy: false, onToggle: () => {} }} onClose={() => {}} />,
+      <MoreMenu s={sessions[0]!} canManage onPick={() => {}} onInterrupt={() => {}} onPopOut={() => {}} oc={{ on: false, hint: "옮겨 이어 합니다", busy: false, onToggle: () => {} }} onClose={() => {}} />,
     );
-    expect([...h.matchAll(/ui-sheet-item__label">([^<]+)</g)].map((m) => m[1])).toEqual(["이름 바꾸기", "중단", "opencode 로 이어 하기", "떠 있는 터미널 창으로 열기", "세션 종료", "목록에서 지우기"]);
+    // 낱말 줄(이름 + caption) — 아이콘 줄·상자 단추 없음, 지우기는 인주 낱말
+    expect([...h.matchAll(/ccs-mline__label t-body-strong">([^<]+)</g)].map((m) => m[1])).toEqual(["이름 바꾸기", "중단", "opencode 로 이어 하기", "떠 있는 터미널 창으로 열기", "세션 종료", "목록에서 지우기"]);
+    expect(h).toContain('class="ccs-mline ccs-mline--seal"');
+    expect(h).not.toContain("ui-sheet-item");
+    expect(h).not.toContain("<svg");
+    // 폰: 맨 위 「보기」 목차(대화·정보·터미널…)
+    const phone = renderToStaticMarkup(<MoreMenu s={sessions[0]!} canManage onPick={() => {}} onClose={() => {}} views={{ now: "chat", items: [{ id: "chat", label: "대화" }, { id: "info", label: "정보" }], onPick: () => {} }} />);
+    expect(phone).toMatch(/class="ccs-views"[^]*대화[^]*정보/);
   });
-  it("불러오는 동안 기록 자리는 skeleton", () => {
-    expect(screen({ selected: sel })).toContain("ui-skeleton");
+  it("불러오는 동안 기록 자리는 글자·회색 상자 없이 빈 자리(aria-busy)", () => {
+    const h = screen({ selected: sel });
+    expect(h).toContain('class="ccs-log__loading" aria-busy="true"');
+    expect(h).not.toContain("ui-skeleton");
   });
 });
 

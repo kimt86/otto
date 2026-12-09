@@ -121,7 +121,8 @@ body:has(.shell) {
   align-items: center;
   gap: var(--s-2);
   margin: 0;
-  padding: calc(env(safe-area-inset-top) + var(--s-1)) var(--gutter) var(--s-1);
+  /* 오른쪽 위 상태 점(44px 칸) 자리를 비운다 — 「업데이트」 위에 점이 겹치지 않게 */
+  padding: calc(env(safe-area-inset-top) + var(--s-1)) calc(var(--hit) + var(--s-2)) var(--s-1) var(--gutter);
   border-bottom: 1px solid var(--rule);
   color: var(--ink-2);
 }
@@ -209,6 +210,28 @@ body:has(.shell) {
 }
 .shell-line__dot .d-otto[data-state="countdown"] {
   margin: 0 -7px;
+}
+.shell-line__token {
+  flex: none;
+  align-self: center;
+  max-width: 45%;
+  margin: 0 -6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.shell-line__token:hover {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
 }
 .shell-line__input {
   flex: 1 1 0;

@@ -65,6 +65,9 @@ export interface LineController {
   attach: (file: File) => Promise<void>;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   room: Named | null;
+  /** 줄 맨 앞에 꽂힌 #이름 토큰(방에서). 지웠으면 null */
+  token: Named | null;
+  dropToken: () => void;
 }
 
 export function useLine({ route, projects, onError }: { route: Route; projects: Named[]; onError: (e: unknown) => void }): LineController {
@@ -78,7 +81,12 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
   const keyRef = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const room = useMemo(() => roomOf(route, projects), [route, projects]);
-  const base = placeIntent(route);
+  // 방에 들어오면 줄 맨 앞에 #이름 토큰이 꽂힌다. 백스페이스(또는 토큰을 누름)로 지우면 평소 OTTO(뜻 칩 「묻기」)
+  const [tokenOff, setTokenOff] = useState(false);
+  useEffect(() => setTokenOff(false), [room?.id]);
+  const token = room && !tokenOff ? room : null;
+  const place = placeIntent(route);
+  const base: Intent = token ? "order" : place === "order" ? "ask" : place;
   const intent = picked ?? readIntent(text, base);
   const routeRef = useRef(route);
   routeRef.current = route;
@@ -156,7 +164,7 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
     async (override?: string) => {
       const raw = (override ?? text).trim();
       if (!raw || busy) return;
-      const t = withRoomToken(raw, room, intent);
+      const t = withRoomToken(raw, token, intent);
       setBusy(true);
       setText("");
       setReceipt(null);
@@ -169,7 +177,7 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
         setBusy(false);
       }
     },
-    [text, busy, room, intent, projects, apply, onError, show],
+    [text, busy, token, intent, projects, apply, onError, show],
   );
 
   const attach = useCallback(
@@ -236,6 +244,11 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
     attach,
     inputRef,
     room,
+    token,
+    dropToken: () => {
+      setTokenOff(true);
+      setPicked(null);
+    },
   };
 }
 

@@ -47,7 +47,8 @@ export function projectIdOf(name: string, projects: { id: string; name: string; 
 /** 셈 문장: 「main 세션으로 보냅니다」 · 「새 세션으로 보냅니다」 · 「Aside 로 보냅니다」(docs/design.md §5.4) */
 export function sendSentence(o: DispatchOption): string {
   if (o.target === "aside") return "Aside 로 보냅니다";
-  if (o.session) return `${o.session.name} 세션으로 보냅니다`;
+  // 「otto-ui · main」 → 「main 세션으로」(방·줄이 이미 그 프로젝트)
+  if (o.session) return `${o.session.name.replace(/^[^·]+ · /, "")} 세션으로 보냅니다`;
   const dir = o.newSession.cwd.split("/").filter(Boolean).pop();
   return dir ? `새 세션(${dir})으로 보냅니다` : "새 세션으로 보냅니다";
 }

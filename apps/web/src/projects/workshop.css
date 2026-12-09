@@ -329,6 +329,8 @@ a.ws-line__in:hover .ws-line__title {
 .ws-line__last {
   font-family: var(--font-mono);
   font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -500,4 +502,78 @@ a.ws-line__in:hover .ws-line__title {
   .ws-state__pulse {
     animation: none;
   }
+}
+
+/* ── 모든 세션(#/workshop/sessions) ── */
+.ws-sessions__head {
+  padding-top: var(--s-5);
+}
+.ws-sessions__eyebrow {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.ws-sessions__title {
+  margin: 0;
+}
+.ws-sessions__tools {
+  margin-top: var(--s-2);
+}
+.ws-sessions__chapters {
+  margin-top: var(--s-7);
+}
+.ws-sessions__ch + .ws-sessions__ch {
+  margin-top: var(--s-7);
+}
+.ws-sessions__wait {
+  min-height: 40vh;
+}
+.ws-sessions__foot {
+  margin-top: var(--s-7);
+  padding-bottom: var(--s-5);
+}
+.ws-sessions .d-empty {
+  margin-top: var(--s-7);
+}
+
+/* ── 승인함(#/workshop/approvals) ── */
+.ws-inbox__sub {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+}
+.ws-inbox__ch {
+  margin-top: var(--s-7);
+}
+.ws-inbox__none {
+  margin: var(--s-4) 0 0;
+  color: var(--ink-2);
+}
+.ws-inbox__none-sub,
+.ws-inbox__fail {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-3);
+}
+.ws-inbox__cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-inbox__card {
+  padding: var(--s-5) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.ws-inbox__card .ccs-rise__card {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.ws-inbox__card--focus {
+  box-shadow: inset 2px 0 0 var(--seal);
+  padding-left: var(--s-4);
+}
+/* 작업실 코드 칸 낱말 줄(승인함·사용량·아티팩트 위) */
+.ccs-wnav {
+  position: static;
+  margin-top: 0;
+  margin-bottom: var(--s-2);
 }

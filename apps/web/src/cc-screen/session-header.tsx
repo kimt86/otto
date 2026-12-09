@@ -6,7 +6,8 @@
 import type { CcSession } from "../api.ts";
 import { ConnWord } from "../shell/status-dot.tsx";
 import { sessionDisplayName } from "@otto/shared/workspace";
-import { ctxText, SessionLabel } from "../sessions.tsx";
+import { ctxText } from "../sessions.tsx";
+import { sessionOwnName } from "@otto/shared/workspace";
 import { Icon } from "../design/icon.tsx";
 import { level } from "../usage.ts";
 import type { CcLayout } from "./layout.ts";
@@ -55,6 +56,13 @@ export const summaryText = (parts: SumPart[]) => parts.map((p) => p.text).join("
 
 const KEY_LABEL = { model: "모델", effort: "effort", mode: "권한 모드" } as const;
 const partClass = (p: SumPart) => `ccs-head__part${p.strong ? " ccs-head__part--b" : ""}${p.warn ? " ccs-head__part--warn" : ""}`;
+
+/** 머리의 세션 이름(프로젝트 이름은 따로 — 같으면 세션 ID 앞 8자) */
+export function sessionOwnTitle(s: CcSession): string {
+  const own = sessionOwnName(s);
+  const ws = workspaceName(s);
+  return own && own.toLowerCase() !== ws.toLowerCase() ? own : own || s.sessionId.slice(0, 8);
+}
 
 /** 상태 낱말(docs/design.md §5.4) */
 export const STATE_WORD: Record<DisplayState, string> = {
@@ -134,7 +142,9 @@ export function SessionHeader({
   const d = session ? displayState(session, now) : null;
   const ctx = session?.ctx && session.state !== "ended" ? session.ctx : null;
   const bots = session ? runningSubagents(session) : 0;
-  const stoppable = session?.state === "working" || session?.state === "needs_attention";
+  // 「‖ 중단」은 도는 중일 때만(내 차례에 인주 ‖ 가 뜨면 경고처럼 보인다 — 승인 대기 중 멈추기는 ⋯ 안 「중단」)
+  const stoppable = d === "working";
+  const proj = session ? workspaceName(session) : "";
   const ended = session?.state === "ended";
   // 워크스페이스는 이름 앞(「otto-ui / 기록 화면 시안」)에 있으니 빼고, 두 칸(900~1099px)·폰은 effort 값만
   const sum = session ? headSummary(session, mode, { showHost, narrow: layout !== "wide", noWorkspace: true }) : [];
@@ -155,16 +165,21 @@ export function SessionHeader({
           </button>
         )}
         <div className="ccs-head__title">
-          <h1 className="ccs-head__name" title={session ? sessionDisplayName(session) : undefined}>
-            {session ? <SessionLabel s={session} /> : session === null ? "세션을 찾을 수 없습니다" : "세션"}
-          </h1>
+          {/* 「프로젝트 / 세션 이름」: 폰은 프로젝트를 이름 위 mono caption 으로 올려 이름이 한 줄을 다 쓴다 */}
+          <div className="ccs-head__names">
+            {proj && <p className="ccs-head__proj">{proj}</p>}
+            <h1 className="ccs-head__name" title={session ? sessionDisplayName(session) : undefined}>
+              {session ? sessionOwnTitle(session) : session === null ? "세션을 찾을 수 없습니다" : "세션"}
+            </h1>
+          </div>
           {d && <StateWordCc state={d} />}
           {/* 좁은 화면은 목차 단(연결 점)이 없다 — 여기서 실시간 연결을 보인다 */}
           {back && <ConnWord />}
         </div>
         {session && (
           <div className="ccs-head__tools">
-            {steps && (steps.prev || steps.next) && (
+            {/* 옆 세션 ‹ › 는 넓은 화면만 — 폰은 대화 칸 좌우 밀기 */}
+            {!narrow && steps && (steps.prev || steps.next) && (
               <span className="ccs-head__steps" role="group" aria-label="옆 세션">
                 {steps.prev ? (
                   <a className="ccs-head__step" href={steps.prev.href} aria-label={`앞 세션 ${steps.prev.name}`} title={steps.prev.name}>

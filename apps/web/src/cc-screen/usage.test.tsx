@@ -148,8 +148,10 @@ describe("기간 고르기(U40 받아들임)", () => {
   it("사용량 화면은 기간 「이번 주기·오늘·30일」 세 단추를 이 차례로 내고, 처음엔 이번 주기", () => {
     expect([...USAGE_RANGES]).toEqual(["cycle", "today", "30d"]);
     const h = renderToStaticMarkup(<UsagePane refreshKey={0} now={NOW} onError={() => {}} />);
-    expect(h).toContain('role="group" aria-label="기간"');
-    const opts = [...h.matchAll(/<button[^>]*class="ccu-range__opt"[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1]]);
+    // 기간은 낱말 토글(D2-6 — 알약 세그먼트 없음): 켜진 것 aria-pressed + 인주 점
+    expect(h).toContain('class="d-words ccu-range"');
+    expect(h).not.toContain("ccu-range__opt");
+    const opts = [...h.matchAll(/<button[^>]*class="d-word[^"]*"[^>]*aria-pressed="(true|false)"[^>]*><span class="d-word__text">([^<]+)<\/span><\/button>/g)].map((m) => [m[2], m[1]]);
     expect(opts).toEqual([
       ["이번 주기", "true"],
       ["오늘", "false"],

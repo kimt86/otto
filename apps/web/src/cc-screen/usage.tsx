@@ -10,6 +10,8 @@ import { freshTokens, totalTokens, type SubUsageSummary, type TokenRange, type T
 import { api, AuthError, NotFoundError, type UsageStatus } from "../api.ts";
 import { sessionHash } from "../nav.ts";
 import { Empty, Skeleton } from "../ui/index.ts";
+import { WordLinks } from "../design/index.ts";
+import "../projects/workshop.css";
 import { resetClock, untilText } from "../usage.ts";
 import "./usage.css";
 
@@ -142,21 +144,14 @@ export function UsagePane({ refreshKey, now, onError }: { refreshKey: number; no
   return (
     <div className="ccu">
       <div className="ccu__column">
-        <div className="ccu-top">
-          <h2 className="ccu__h">사용량</h2>
+        <header className="ws-sessions__head ccu-head">
+          <h1 className="t-display ws-sessions__title">사용량</h1>
           <Accounts usage={usage} sub={data?.sub ?? null} />
-        </div>
-        <div>
-          <div className="ccu-range" role="group" aria-label="기간">
-            {USAGE_RANGES.map((r) => (
-              <button key={r} type="button" className="ccu-range__opt" aria-pressed={r === range} onClick={() => pick(r)}>
-                {RANGE_LABEL[r]}
-              </button>
-            ))}
-          </div>
-        </div>
-        {failed && <p className="ccu__fail">못 불러왔습니다 — {failed}</p>}
-        {!data || data.range !== range ? <Skeleton height={260} label="사용량 불러오는 중" /> : <UsageBody data={data} usage={usage} now={now ?? Date.now()} />}
+        </header>
+        {/* 기간은 낱말 토글(켜진 것 ink + 인주 점) — 알약 세그먼트 없음 */}
+        <WordLinks className="ccu-range" items={USAGE_RANGES.map((r) => ({ label: RANGE_LABEL[r], current: r === range, dot: r === range, onClick: () => pick(r) }))} />
+        {failed && <p className="t-caption ccu__fail">사용량을 아직 못 읽었어요 · {failed}</p>}
+        {!data || data.range !== range ? <div className="ws-sessions__wait" aria-busy="true" aria-label="사용량을 읽는 중" /> : <UsageBody data={data} usage={usage} now={now ?? Date.now()} />}
       </div>
     </div>
   );

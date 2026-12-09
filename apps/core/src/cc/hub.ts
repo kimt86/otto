@@ -149,7 +149,7 @@ export type DocRawReply =
   | { ok: false; status: "missing" }
   | { ok: false; status: "denied"; reason: string; size?: number }
   | { ok: false; oldRelay?: boolean; error: string };
-type Reply = Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocsListReply | DocReadReply | DocRawReply | DocDirReply | DocIconReply | DocWriteReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
+export type Reply = Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocsListReply | DocReadReply | DocRawReply | DocDirReply | DocIconReply | DocWriteReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
 /** relay 가 화면 진행 상태를 읽어 답하기를 기다리는 시간(원문 3.3절) */
 export const LIVE_WAIT_MS = 5000;
 /** relay 가 명령·스킬 목록을 읽어 답하기를 기다리는 시간 */
@@ -167,6 +167,9 @@ interface Waiter {
   timer: NodeJS.Timeout;
 }
 
+/** 소켓 없는 호스트가 요청 하나에 내는 답(hub 의 Reply 모양 그대로) */
+export type LocalAnswer = (m: CoreToRelay) => Reply | Promise<Reply>;
+
 export class RelayHub {
   private readonly repo: Repo;
   private sink: RelaySink | undefined;
@@ -177,6 +180,8 @@ export class RelayHub {
   /** 호스트별로 지금 붙은 relay 가 hello 에서 알린 기능(caps) */
   private readonly caps = new Map<string, Set<string>>();
   private readonly waiters = new Map<string, Waiter>();
+  /** 소켓 없이 core 안에서 답하는 호스트(미리 보기 가짜 relay — cc/demo-relay.ts). 운영 데이터에는 없다 */
+  private readonly locals = new Map<string, { caps: Set<string>; answer: LocalAnswer }>();
   private server: Server | undefined;
   private wss: WebSocketServer | undefined;
   private closed = false;
@@ -250,13 +255,23 @@ export class RelayHub {
     const open = [...this.conns.values()];
     this.conns.clear();
     this.caps.clear();
+    this.locals.clear();
     for (const ws of open) ws.close(1001, "core 종료");
     this.wss?.close();
     this.server?.close();
   }
 
   isConnected(host: string): boolean {
-    return this.conns.has(host);
+    return this.conns.has(host) || this.locals.has(host);
+  }
+
+  /**
+   * 소켓 없이 core 안에서 답하는 호스트를 붙인다(미리 보기 가짜 relay). 요청은 answer 가 바로 답한다.
+   * 같은 이름의 진짜 relay 가 붙어 있으면 그쪽이 먼저다.
+   */
+  attachLocal(host: string, caps: readonly string[], answer: LocalAnswer): void {
+    this.locals.set(host, { caps: new Set(caps), answer });
+    this.sink?.hostUp(host);
   }
 
   /** 해제한 호스트를 바로 끊는다 */
@@ -271,7 +286,7 @@ export class RelayHub {
 
   /** 그 호스트에 붙은 relay 가 이 기능을 아는지 */
   hasCap(host: string, cap: string): boolean {
-    return this.caps.get(host)?.has(cap) ?? false;
+    return (this.caps.get(host) ?? this.locals.get(host)?.caps)?.has(cap) ?? false;
   }
 
   /** repoRoot 는 hello caps cc.repoRoot 를 알린 relay 것만 받는다(F2-4 — 아니면 칸을 떼어 예전처럼 cwd 로 묶이게) */
@@ -475,6 +490,8 @@ export class RelayHub {
 
   private request<R extends Reply>(host: string, key: string, m: CoreToRelay, timeoutMs: number): Promise<R> {
     const ws = this.conns.get(host);
+    const local = ws ? undefined : this.locals.get(host);
+    if (local) return Promise.resolve(local.answer(m)).then((r) => r as R, (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }) as R);
     if (!ws) return Promise.resolve({ ok: false, error: `${host} relay 가 연결되어 있지 않습니다` } as R);
     return new Promise((resolve) => {
       const timer = setTimeout(() => {

@@ -119,6 +119,17 @@ describe("고르기", () => {
     expect(r.options.map((o) => o.target)).toEqual(["session", "aside"]);
   });
 
+  it("지시에 세션 이름이 들면(「main 에서 …」) 갈래 낱말·모델 없이도 그 세션으로 확신(D2-6)", async () => {
+    const { svc } = setup({ model: null, sessions: [session("s1", { name: "otto · main" }), session("s2", { name: "otto · 리뷰" })] });
+    const r = await svc.plan("otto", "main 에서 그림자 줄여 줘");
+    expect(r.confident).toBe(true);
+    expect(r.via).toBe("rule");
+    expect(r.options).toEqual([expect.objectContaining({ target: "session", session: expect.objectContaining({ sessionId: "s1" }) })]);
+    // 웹·앱 일로 규칙이 확신하면 이름이 있어도 Aside
+    const web = await svc.plan("otto", "main 에서 쿠팡 영수증 받아줘");
+    expect(web.options[0]!.target).toBe("aside");
+  });
+
   it("규칙 낱말이 있으면 모델을 부르지 않는다", async () => {
     const classify = vi.fn(async () => null);
     const { svc } = setup({ model: { classify } });

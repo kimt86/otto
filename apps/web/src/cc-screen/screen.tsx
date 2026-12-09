@@ -138,17 +138,17 @@ export function CcScreen({
     />
   ) : pane === "drafts" ? (
     <div className="ccs-page">
-      {!wide && <CcNav pane="drafts" approvals={ccPending.length} />}
+      <CcNav pane="drafts" approvals={ccPending.length} />
       <DraftsPane draftId={draft ?? null} refreshKey={draftsKey ?? 0} now={now} onError={onError} />
     </div>
   ) : pane === "usage" ? (
     <div className="ccs-page">
-      {!wide && <CcNav pane="usage" approvals={ccPending.length} />}
+      <CcNav pane="usage" approvals={ccPending.length} />
       <UsagePane refreshKey={refreshKey} now={now} onError={onError} />
     </div>
   ) : pane === "approvals" ? (
     <div className="ccs-page">
-      {!wide && <CcNav pane="approvals" approvals={ccPending.length} />}
+      <CcNav pane="approvals" approvals={ccPending.length} />
       <ApprovalsPane pending={ccPending} now={now} refreshKey={refreshKey} onChange={onApprovalChange ?? (() => {})} onError={onError} />
     </div>
   ) : (

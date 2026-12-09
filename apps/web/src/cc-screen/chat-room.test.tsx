@@ -136,14 +136,15 @@ describe("opencode 대화", () => {
 });
 
 describe("카드 자리 · 얼굴", () => {
-  it("이 세션의 승인·질문은 입력 줄 바로 위로 올라오는 지면(ApprovalRise) 한 곳 — 기록 안(.ccs-chatcards)에는 더 두지 않는다", () => {
+  it("이 세션의 승인·질문은 어느 보기에서나 같은 지면(ApprovalRise) — 옛 승인 카드(ApprovalCard)·기록 안(.ccs-chatcards)에는 두지 않는다", () => {
     const src = readFileSync(join(here, "session-view.tsx"), "utf8");
     expect(src).not.toContain("ccs-chatcards");
-    expect(src.match(/<ApprovalRise /g)).toHaveLength(1);
-    // 대화 탭에서는 위 칸에 또 그리지 않는다
-    expect(src).toContain('{!sidePanel && tab !== "chat" && cards && <div className="ccs-top">{cards}</div>}');
+    expect(src).not.toContain("<ApprovalCard");
+    // 대화: 입력 줄 바로 위 한 곳 + 다른 보기(정보·문서…): 머리 아래 같은 지면 — 둘뿐
+    expect(src.match(/<ApprovalRise /g)).toHaveLength(2);
+    expect(src).toContain('{!sidePanel && tab !== "chat" && hasCards && (');
     // 자리: 기록(SessionPathContext) 뒤, 입력창(PromptComposer) 앞
-    const dock = src.indexOf("<ApprovalRise ");
+    const dock = src.lastIndexOf("<ApprovalRise ");
     expect(src.lastIndexOf("</SessionPathContext.Provider>", dock)).toBeGreaterThan(0);
     expect(src.indexOf("<PromptComposer", dock)).toBeGreaterThan(dock);
   });

@@ -18,6 +18,7 @@ import { ccRoutes } from "../api/cc.ts";
 import { ccNoteRoutes } from "../api/cc-notes.ts";
 import { ccOpencodeRoutes } from "../api/cc-opencode.ts";
 import { DECIDE_LLM_SYSTEM, decideLlmPrompt, parseLlmDecisions } from "../cc/decisions.ts";
+import { DEMO_CAPS, demoAnswer, demoPermRequest, readDemoFixture } from "../cc/demo-relay.ts";
 import { RelayHub } from "../cc/hub.ts";
 import { OpencodeService } from "../cc/opencode.ts";
 import { CcService } from "../cc/service.ts";
@@ -146,8 +147,21 @@ export function createCcModule(o: CcModuleOptions = {}): OttoModule {
         return app;
       },
     },
-    attach(servers) {
+    attach(servers, ctx) {
       b!.hub.attach(servers.relay);
+      // 미리 보기 가짜 데이터 폴더면(demo-relay.json — scripts/preview/build.ts) 가짜 호스트를 연결됨으로 붙인다
+      let demo = null;
+      try {
+        demo = readDemoFixture(ctx.cfg.dataDir);
+      } catch (e) {
+        ctx.log(`미리 보기 가짜 relay 파일을 읽지 못함: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      if (demo) {
+        b!.hub.attachLocal(demo.host, DEMO_CAPS, demoAnswer(demo));
+        const now = Date.now();
+        for (const p of demo.perms ?? []) if (!ctx.repo.findPendingCcByReq(p.reqId)) b!.cc.permRequest(demo.host, demoPermRequest(p, now));
+        ctx.log(`미리 보기 가짜 relay: ${demo.host}`);
+      }
     },
     background(ctx) {
       const { opencode, tokens } = b!;

@@ -21,6 +21,7 @@ import { RecordRegistry } from "../../apps/core/src/records/registry.ts";
 import { RecordStore } from "../../apps/core/src/records/store.ts";
 import { WORKOUT_APP, WorkoutStore } from "../../apps/core/src/records/workout.ts";
 import { TodoStore } from "../../apps/core/src/todos/store.ts";
+import { demoRelay } from "./demo-relay.ts";
 import { SCENES, scenePng } from "./photos.ts";
 
 export interface BuildOptions {
@@ -45,6 +46,14 @@ const DAY_MS = 86_400_000;
 const KST_MS = 9 * 3600_000;
 export const PREVIEW_HOST = "demo-studio";
 export const GLASSES_DEVICE = "g2-demo";
+/** 가짜 코드 세션 ID(relay 와 같은 UUID 모양이어야 세션 화면 API 가 받는다) */
+export const DEMO_SESS = {
+  otto1: "0d7e5c1a-6b2f-4c8e-9a11-0000000a0001",
+  otto2: "0d7e5c1a-6b2f-4c8e-9a11-0000000a0002",
+  otto3: "0d7e5c1a-6b2f-4c8e-9a11-0000000a0003",
+  crew1: "0d7e5c1a-6b2f-4c8e-9a11-0000000b0001",
+  crew2: "0d7e5c1a-6b2f-4c8e-9a11-0000000b0002",
+} as const;
 export const PHONE_DEVICE = "web-phone-mic";
 
 /** 씨앗 고정 난수(mulberry32) */
@@ -194,13 +203,16 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   db.prepare("INSERT OR IGNORE INTO project_goal_tags (project_id, goal_id, suggested, created_at) VALUES (?, ?, 1, ?)").run(P.blog!, goals.yOtto!, new Date(base - 3600_000).toISOString());
   clock = base;
 
+  // 가짜 호스트(맥) — core 가 demo-relay.json 을 보고 「연결됨」으로 붙인다. 토큰은 아무도 모르는 무작위 값의 해시
+  repo.createHost(PREVIEW_HOST, randomUUID().replace(/-/g, ""));
   // 코드 세션(내 차례·작업 중·끝남) — relay 가 없어도 DB 에서 보인다
   const session = (o2: { id: string; cwd: string; title: string; state: string; minsAgo: number; prompt: string; message: string; taskLine: string; situation?: { asked: string; did: string; wait: string | null; next: string | null } }) => {
     const t = new Date(base - o2.minsAgo * 60_000).toISOString();
     const s = {
       host: PREVIEW_HOST,
       sessionId: o2.id,
-      pane: null,
+      // 가짜 relay(core cc/demo-relay.ts)가 보낸 말을 그 세션 기록에 붙이는 열쇠 — 끝난 세션은 칸이 없다
+      pane: o2.state === "done" || o2.state === "ended" ? null : o2.id,
       tabId: null,
       title: o2.title,
       cwd: o2.cwd,
@@ -218,9 +230,10 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
       updatedAt: t,
       endedAt: o2.state === "ended" ? t : null,
     };
-    db.prepare("INSERT INTO cc_sessions (host, session_id, pane, state, updated_at, data, task_line, task_line_at, situation) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)").run(
+    db.prepare("INSERT INTO cc_sessions (host, session_id, pane, state, updated_at, data, task_line, task_line_at, situation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
       PREVIEW_HOST,
       o2.id,
+      s.pane,
       o2.state,
       t,
       JSON.stringify(s),
@@ -230,7 +243,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     );
   };
   session({
-    id: "demo-sess-otto-1",
+    id: DEMO_SESS.otto1,
     cwd: "/Users/demo/Projects/otto-ui",
     title: "기록 화면 시안",
     state: "needs_attention",
@@ -241,7 +254,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     situation: { asked: "기록 화면을 두 시안으로 만들어 달라고 함", did: "타임라인형·카드형 시안을 만들고 스크린샷을 남김", wait: "시안 하나 고르기", next: null },
   });
   session({
-    id: "demo-sess-otto-2",
+    id: DEMO_SESS.otto2,
     cwd: "/Users/demo/Projects/otto-ui",
     title: "오늘 화면 움직임",
     state: "working",
@@ -250,8 +263,19 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     message: "카드 등장 움직임을 바꾸는 중이에요.",
     taskLine: "오늘 화면 카드 움직임 다듬는 중",
   });
+  // 쉬는 세션 「main」 — 방에서 「main 에서 …」 시키기가 5초 셈(확신)으로 가는 장면
   session({
-    id: "demo-sess-crew-1",
+    id: DEMO_SESS.otto3,
+    cwd: "/Users/demo/Projects/otto-ui",
+    title: "main",
+    state: "waiting_input",
+    minsAgo: 25,
+    prompt: "타입 검사 돌려 줘",
+    message: "타입 검사를 통과했어요. 다음 일을 기다려요.",
+    taskLine: "타입 검사 통과",
+  });
+  session({
+    id: DEMO_SESS.crew1,
     cwd: "/Users/demo/Projects/run-crew",
     title: "사진첩 칸",
     state: "waiting_input",
@@ -262,7 +286,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     situation: { asked: "모임 사진첩 칸을 만들어 달라고 함", did: "사진 격자와 올리기 단추를 붙임", wait: null, next: "사진 크기 줄이기 붙이기" },
   });
   session({
-    id: "demo-sess-crew-2",
+    id: DEMO_SESS.crew2,
     cwd: "/Users/demo/Projects/run-crew",
     title: "신청 폼",
     state: "done",
@@ -1356,6 +1380,10 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     new Date(base - 20 * 60_000).toISOString(),
     new Date(base + 7 * DAY_MS).toISOString(),
   );
+
+  // ── 22. 가짜 relay(세션 대화·문서·승인 하나) ─────────────────────────────
+  log("가짜 relay");
+  fs.writeFileSync(path.join(o.dataDir, "demo-relay.json"), JSON.stringify(demoRelay(base), null, 1));
 
   // ── 끝: 표별 행 수 ─────────────────────────────
   clock = base;

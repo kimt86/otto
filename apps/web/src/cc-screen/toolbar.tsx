@@ -1,29 +1,28 @@
 // Claude Code 화면 도구: 폰 칸 막대(세션 · 승인함 · 사용량 · 아티팩트) · 새로고침(계약 8) · 새 세션. (상태 칩·찾기 칸은 2026-11-12 리디자인 A ② 로 없앰 — 찾기는 ⌘K)
-import type { ReactNode } from "react";
-import { Button, Count, Icon, useBusy } from "../ui/index.ts";
+import { Fragment, type ReactNode } from "react";
+import { WordLink } from "../design/index.ts";
+import { Button, Icon, useBusy } from "../ui/index.ts";
 
-/** Claude Code 메뉴 안 칸: 세션(#/workshop/sessions) · 승인함(#/workshop/approvals). 링크라 주소가 바뀐다. children: 오른쪽 끝 도구(넓은 목록의 새로고침·새 세션) */
-export function CcNav({ pane, approvals, children }: { pane: "sessions" | "approvals" | "usage" | "drafts"; approvals: number; children?: ReactNode }) {
+/** 작업실 코드 칸 낱말 줄 「세션 · 승인함 · 사용량 · 아티팩트」(방의 띠 이름 줄과 같은 꼴, 줄바꿈 없음). children 은 받지 않는다(옛 막대 도구 자리) */
+export function CcNav({ pane, approvals }: { pane: "sessions" | "approvals" | "usage" | "drafts"; approvals: number; children?: ReactNode }) {
+  const items = [
+    { key: "sessions", label: "세션", href: "#/workshop/sessions" },
+    { key: "approvals", label: approvals ? `승인함 ${approvals}` : "승인함", href: "#/workshop/approvals" },
+    { key: "usage", label: "사용량", href: "#/workshop/usage" },
+    { key: "drafts", label: "아티팩트", href: "#/workshop/drafts" },
+  ] as const;
   return (
-    <nav className="ccs-nav" aria-label="코드 칸">
-      <a className="ccs-nav__opt" href="#/workshop/sessions" aria-current={pane === "sessions" ? "page" : undefined}>
-        <Icon name="sessions" size={16} />
-        세션
-      </a>
-      <a className="ccs-nav__opt" href="#/workshop/approvals" aria-current={pane === "approvals" ? "page" : undefined}>
-        <Icon name="approvals" size={16} />
-        승인함
-        <Count n={approvals} label={`승인 대기 ${approvals}건`} />
-      </a>
-      <a className="ccs-nav__opt" href="#/workshop/usage" aria-current={pane === "usage" ? "page" : undefined}>
-        <Icon name="chart" size={16} />
-        사용량
-      </a>
-      <a className="ccs-nav__opt" href="#/workshop/drafts" aria-current={pane === "drafts" ? "page" : undefined}>
-        <Icon name="image" size={16} />
-        아티팩트
-      </a>
-      {children && <span className="ccs-nav__tools">{children}</span>}
+    <nav className="ws-index ccs-wnav" aria-label="코드 칸">
+      {items.map((x, i) => (
+        <Fragment key={x.key}>
+          {i > 0 && (
+            <span className="ws-index__sep" aria-hidden="true">
+              ·
+            </span>
+          )}
+          <WordLink label={x.label} href={x.href} current={pane === x.key} dot={pane === x.key} {...(x.key === "approvals" && approvals ? { seal: true } : {})} />
+        </Fragment>
+      ))}
     </nav>
   );
 }

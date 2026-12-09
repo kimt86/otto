@@ -4,9 +4,8 @@
 .ccu {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
   overflow-x: hidden;
-  padding: 20px 16px calc(32px + env(safe-area-inset-bottom));
+  padding: 0;
   container: ccu / inline-size;
 }
 .ccu__column {
@@ -56,7 +55,7 @@
 }
 .ccu-accts .ccu-accts__cur {
   color: var(--ink);
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccu-accts__cur::before {
   content: "";
@@ -69,10 +68,7 @@
 
 /* 기간 */
 .ccu-range {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--r-round);
-  background: var(--rule);
+  margin: 0;
 }
 .ccu-range__opt {
   min-height: 36px;
@@ -89,7 +85,7 @@
 .ccu-range__opt[aria-pressed="true"] {
   background: var(--paper);
   color: var(--ink);
-  font-weight: 650;
+  font-weight: 600;
   box-shadow: none;
 }
 .ccu-range__opt:focus-visible,
@@ -113,10 +109,11 @@
   flex-wrap: wrap;
 }
 .ccu-big {
-  font-size: 60px;
-  font-weight: 760;
-  letter-spacing: -0.035em;
-  line-height: 0.95;
+  font-family: var(--font-serif);
+  font-size: 4.5rem;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 .ccu-hero__of {
   color: var(--ink-2);
@@ -125,7 +122,7 @@
 .ccu-hero__left {
   margin-left: auto;
   font-size: 1rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccu-tag {
   font-size: 0.6875rem;
@@ -248,7 +245,7 @@
   color: var(--ink-2);
 }
 .ccu-hero__five b {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink);
 }
 .ccu-hero__five b.ccu-warn {
@@ -283,7 +280,7 @@
   white-space: nowrap;
 }
 .ccu-cyc__cur > :first-child {
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccu-cyc em {
   font-style: normal;
@@ -506,7 +503,7 @@
 .ccu-days__col--today .ccu-days__tok,
 .ccu-days__col--today .ccu-days__pct {
   fill: var(--ink);
-  font-weight: 650;
+  font-weight: 600;
 }
 .ccu-days__axis {
   display: flex;
@@ -547,7 +544,7 @@
 }
 .ccu-note b {
   color: var(--ink-2);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 @container ccu (min-width: 860px) {
@@ -564,4 +561,16 @@
     min-height: 40px;
     font-size: 1rem;
   }
+}
+
+/* 새 지면(D2-6): 띠·막대는 모서리 없이, 굵기 600 까지 */
+.ccu-band__svg rect {
+  rx: 0;
+  ry: 0;
+}
+.ccu .ccu-head {
+  padding-top: 0;
+}
+.ccu-accts {
+  margin-top: var(--s-3);
 }

@@ -60,7 +60,8 @@ describe("마크업: SessionLabel", () => {
         onMore={() => {}}
       />,
     );
-    expect(head).toMatch(/ccs-head__name" title="app-w-bot · main"><span class="sname"><span class="sname__ws">app-w-bot<\/span><span class="sname__title">main<\/span>/);
+    // 프로젝트(워크스페이스)는 이름 위 mono caption, 이름 칸은 세션 이름만(D2-6 — 폰에서 이름이 잘리지 않게)
+    expect(head).toMatch(/<p class="ccs-head__proj">app-w-bot<\/p><h1 class="ccs-head__name" title="app-w-bot · main">main<\/h1>/);
   });
   it("세션 이름이 없으면(ID 앞자리뿐) 워크스페이스 이름이 줄 이름 — 아래에 또 적지 않는다", () => {
     const [r] = ccRows([ses("1234567890", "done", { name: "", title: "", workspace: "momo" })], [], new Map(), now, false).idle;

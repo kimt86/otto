@@ -10,8 +10,11 @@ import { TABS, type Tab, type TabId } from "../nav.ts";
 export type PlaceAlert = { kind: "dot"; label: string } | { kind: "count"; n: number; label: string } | { kind: "breathe"; label: string } | null;
 
 /** 배지 → 자리 알림(순수) */
-export function placeAlerts(b: Pick<SpaceBadges, "home" | "momo" | "ccWaiting" | "ccError" | "nanalog">, o: { listening?: boolean; planDue?: boolean } = {}): Record<TabId, PlaceAlert> {
-  const myTurn = b.home?.warn ? b.home.n : b.ccWaiting;
+export function placeAlerts(
+  b: Pick<SpaceBadges, "home" | "momo" | "ccWaiting" | "ccError" | "nanalog">,
+  o: { listening?: boolean; planDue?: boolean; /** 프로젝트 보고판의 내 차례 합(작업실 목록 「내 차례 N」과 같은 기준). 있으면 이 숫자 */ myTurn?: number | null } = {},
+): Record<TabId, PlaceAlert> {
+  const myTurn = o.myTurn ?? (b.home?.warn ? b.home.n : b.ccWaiting);
   return {
     today: b.momo ? { kind: "dot", label: b.momo.label } : null,
     plan: o.planDue ? { kind: "dot", label: "돌아볼 때" } : null,

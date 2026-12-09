@@ -24,6 +24,8 @@ export interface SessionData {
   older: (beforePrepend: () => void) => Promise<void>;
   /** 새로 붙은 것 읽기 */
   poll: () => Promise<void>;
+  /** 첫 쪽을 다시 읽는다(못 읽었을 때 「다시」) */
+  retry: () => void;
   updateCard: (a: Approval) => void;
 }
 
@@ -78,6 +80,9 @@ export function useSession(
 
   // 세션 열기 시간(임시 측정 — open-timing.ts): 첫 쪽을 받아 그린 뒤 한 번 core 로그로
   const timing = useRef<(Omit<OpenTiming, "painted" | "res" | "upMin" | "dom" | "lag"> & { meter: { stop: () => number } }) | null>(null);
+  /** 「다시」: 첫 쪽을 새로 읽는다 */
+  const [again, setAgain] = useState(0);
+  const retry = useCallback(() => setAgain((n) => n + 1), []);
   useEffect(() => {
     setPage(null);
     setProblem(null);
@@ -101,7 +106,7 @@ export function useSession(
       timing.current?.meter.stop();
       timing.current = null;
     };
-  }, [host, sessionId, fail]);
+  }, [host, sessionId, fail, again]);
   useEffect(() => {
     const t = timing.current;
     if (!page || !t) return;
@@ -158,5 +163,5 @@ export function useSession(
     }
   };
 
-  return { session, vanished: seen.current, page, problem, cards, loadingOlder, older, poll, updateCard };
+  return { session, vanished: seen.current, page, problem, cards, loadingOlder, older, poll, retry, updateCard };
 }

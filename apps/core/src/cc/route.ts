@@ -41,7 +41,7 @@ export interface RouteResult {
   candidates: RouteChoice[];
   /** 「새 세션」을 띄울 곳(호스트가 붙어 있는 가장 최근 세션의 저장소 폴더). 없으면 null */
   newSession: { host: string; cwd: string } | null;
-  via: "model" | "fallback" | "none";
+  via: "rule" | "model" | "fallback" | "none";
   /** 보낼 수 있는 세션 수 */
   sendable: number;
 }
@@ -161,6 +161,24 @@ export function fallbackRoute(sessions: RouteSession[], why: string): Pick<Route
   return { pick: null, reason: why, confident: false, candidates: recent.slice(0, ROUTE_CANDIDATES_MAX).map(choice) };
 }
 
+/** 「otto-ui · main」 → 「main」(워크스페이스 앞머리를 뗀 세션 이름) */
+const ownName = (s: Pick<RouteSession, "name">) => s.name.replace(/^[^·]+ · /, "").trim();
+
+/** 지시 글에 이름이 든 세션이 하나뿐이면 그 세션(이름 두 글자 이상, 낱말 경계 — 영문은 앞뒤가 글자가 아니어야) */
+export function namedSession(command: string, ranked: RouteSession[]): RouteSession | null {
+  const t = command.toLowerCase();
+  const hit = ranked.filter((s) => {
+    const n = ownName(s).toLowerCase();
+    if (n.length < 2) return false;
+    const i = t.indexOf(n);
+    if (i < 0) return false;
+    const before = t[i - 1] ?? " ";
+    const after = t[i + n.length] ?? " ";
+    return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after);
+  });
+  return hit.length === 1 ? hit[0]! : null;
+}
+
 /** 저장소 폴더(projects.ts projectRoot 와 같은 규칙 — 팀원 작업 폴더 꼬리를 뗀다) */
 const rootOf = (cwd: string) => {
   const p = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd;
@@ -194,6 +212,9 @@ export class ProjectRouter {
     const newSession = newSessionPlace(all);
     const base = { newSession, sendable: ranked.length };
     if (ranked.length === 0) return { pick: null, reason: "이 프로젝트에 보낼 수 있는 세션이 없습니다", confident: false, candidates: [], via: "none", ...base };
+    // 지시에 세션 이름이 그대로 있으면(「main 에서 …」) 모델 없이 그 세션 — 한 세션만 맞을 때만
+    const named = namedSession(command, ranked);
+    if (named) return { pick: choice(named), reason: `지시에 세션 이름 「${ownName(named)}」이 있습니다`, confident: true, candidates: [choice(named), ...ranked.filter((x) => x !== named).slice(0, ROUTE_CANDIDATES_MAX - 1).map(choice)], via: "rule", ...base };
     if (!this.d.ask) return { ...fallbackRoute(ranked, "OTTO가 고를 수 없어 최근 세션을 보여 줍니다"), via: "fallback", ...base };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), this.d.timeoutMs ?? ROUTE_TIMEOUT_MS)));

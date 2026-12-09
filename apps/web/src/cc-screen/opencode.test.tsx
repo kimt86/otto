@@ -8,7 +8,7 @@ import { PromptComposer } from "./composer.tsx";
 import { OcBand, OcMessageView, ocToggleHint, OcTranscript, toggleOpencode } from "./opencode.tsx";
 import { handoffLine, OC_TEXT_ONLY, ocActive, ocCostText, ocLastTurn, ocModelShort, ocSentWatch, ocStatusView, ocTag, ocToggleShown, ocVendor } from "./opencode-model.ts";
 import { SessionHeader } from "./session-header.tsx";
-import { MoreSheet } from "./session-sheets.tsx";
+import { MoreMenu } from "./session-sheets.tsx";
 import { SessionView } from "./session-view.tsx";
 import { ses } from "./test-fixtures.ts";
 
@@ -143,13 +143,13 @@ describe("켜기 전: 지금 화면 그대로(O8)", () => {
   });
 
   it("⋯ 메뉴: oc 가 없으면 줄도 없다, 있으면 「opencode 로 이어 하기」·켰으면 「Claude Code 로 돌아가기」(설명 한 줄)", () => {
-    const menu = (o: Partial<Parameters<typeof MoreSheet>[0]> = {}) => renderToStaticMarkup(<MoreSheet open s={ses("a", "working")} canManage narrow={false} onPick={() => {}} onClose={() => {}} {...o} />);
+    const menu = (o: Partial<Parameters<typeof MoreMenu>[0]> = {}) => renderToStaticMarkup(<MoreMenu s={ses("a", "working")} canManage onPick={() => {}} onClose={() => {}} {...o} />);
     expect(menu()).not.toMatch(/opencode/i);
     const off = menu({ oc: { on: false, hint: ocToggleHint(oc()), busy: false, onToggle: () => {} } });
-    expect(off).toContain('ui-sheet-item__label">opencode 로 이어 하기<');
+    expect(off).toContain('ccs-mline__label t-body-strong">opencode 로 이어 하기<');
     expect(off).toContain("opencode · DeepSeek — 첫 명령 때 이 세션 대화를 opencode 로 옮기고 이어 합니다");
     const on = menu({ oc: { on: true, hint: ocToggleHint(ON), busy: false, onToggle: () => {} } });
-    expect(on).toContain('ui-sheet-item__label">Claude Code 로 돌아가기<');
+    expect(on).toContain('ccs-mline__label t-body-strong">Claude Code 로 돌아가기<');
     expect(on).toContain("원래 Claude Code 세션으로 명령을 보냅니다");
   });
 

@@ -78,7 +78,6 @@ function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; 
         {line && <span className="ws-proj__line t-body">{line}</span>}
         {meta && <span className="ws-proj__meta t-caption">{meta}</span>}
         {goal && <span className="ws-proj__goal t-caption">{goal}</span>}
-        {p.myTurn > 0 && <span className="ws-proj__turn t-label">내 차례{p.myTurn > 1 ? ` ${p.myTurn}` : ""}</span>}
       </a>
     </li>
   );
@@ -126,7 +125,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
   return (
     <div className="ws-list" data-ready={board ? "1" : "0"}>
       <header className="ws-list__head">
-        <p className="t-label ws-list__eyebrow">{board && total ? `프로젝트 ${total}${turns ? ` · 내 차례 ${turns}` : ""}` : "프로젝트"}</p>
+        <p className="t-label ws-list__eyebrow">{board && total ? `프로젝트 ${total}` : "프로젝트"}</p>
         <h1 className="t-display ws-list__title">작업실</h1>
       </header>
       {!board ? null : !total ? (

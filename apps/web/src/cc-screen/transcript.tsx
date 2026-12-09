@@ -2,7 +2,7 @@
 // 맨 아래를 보고 있으면 새 내용이 붙을 때 따라 내려가고, 위로 올리면 멈춘다. 상태: 로딩 skeleton · 못 읽음 · 기록 0 · 없는 세션.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptPage } from "../api.ts";
-import { Button, Empty, Skeleton } from "../ui/index.ts";
+import { WordLink } from "../design/index.ts";
 import { RequestBubble, ReplyBlock } from "./turn.tsx";
 import { toTurns } from "./turns.ts";
 
@@ -14,6 +14,7 @@ export function Transcript({
   stickSignal,
   onOlder,
   askCard = false,
+  onRetry,
   children,
 }: {
   page: TranscriptPage | null;
@@ -27,6 +28,8 @@ export function Transcript({
   onOlder: (keep: () => void) => void;
   /** 이 세션에 기다리는 질문 카드가 있는지(없으면 답 없는 질문에 터미널을 가리킨다) */
   askCard?: boolean;
+  /** 못 읽었을 때 「다시」 */
+  onRetry?: () => void;
   /** 기록 아래에 붙는 것(작업 중 · 알림 한 줄) */
   children?: ReactNode;
 }) {
@@ -60,6 +63,8 @@ export function Transcript({
       if (stick.current && keepFromBottom.current === null) el.scrollTop = el.scrollHeight;
     });
     ro.observe(col);
+    // 대화 칸 자체가 줄어도(줄 위로 승인 지면이 오르거나 높이가 바뀜) 바닥 근처였으면 다시 바닥에 붙인다 — 무엇을 허락하는지 맥락이 보이게
+    ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
@@ -81,25 +86,31 @@ export function Transcript({
     <div className="ccs-log" ref={scroller} onScroll={onScroll} role="log" aria-label="대화 기록">
       <div className="ccs-log__column" ref={column}>
         {missing ? null : problem ? (
-          <Empty icon="alert" title="대화 기록을 읽지 못했습니다">
-            {problem}
-          </Empty>
-        ) : !page ? (
-          <div className="ccs-log__loading" aria-busy="true">
-            <Skeleton height={60} />
-            <Skeleton height={120} />
-            <Skeleton height={60} />
+          <div className="ccs-log__fail">
+            <p className="t-lead ccs-log__fail-line">대화 기록을 아직 못 읽었어요.</p>
+            <p className="t-caption ccs-log__fail-why">
+              {problem}
+              {onRetry && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <WordLink label="다시" onClick={onRetry} />
+                </>
+              )}
+            </p>
           </div>
+        ) : !page ? (
+          <div className="ccs-log__loading" aria-busy="true" aria-label="대화 기록을 읽는 중" />
         ) : turns.length === 0 ? (
-          <Empty icon="chat" title="아직 대화가 없습니다">
-            아래 입력창으로 첫 지시를 보내 보세요.
-          </Empty>
+          <div className="ccs-log__fail">
+            <p className="t-lead ccs-log__fail-line">아직 대화가 없어요.</p>
+            <p className="t-caption ccs-log__fail-why">아래 줄로 첫 지시를 보내 보세요.</p>
+          </div>
         ) : (
           <>
             {page.start > 0 ? (
-              <Button variant="ghost" size="sm" icon="chevronUp" className="ccs-older" onClick={older} busy={loadingOlder}>
-                이전 기록 더 보기
-              </Button>
+              <p className="ccs-older">
+                <WordLink label={loadingOlder ? "이전 기록 읽는 중" : "이전 기록 더 보기"} onClick={older} disabled={loadingOlder} />
+              </p>
             ) : (
               <p className="ccs-notice">세션의 처음입니다</p>
             )}

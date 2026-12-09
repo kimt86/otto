@@ -201,6 +201,8 @@ const fakeLine = (o: Partial<LineController> = {}): LineController => ({
   attach: async () => {},
   inputRef: { current: null },
   room: null,
+  token: null,
+  dropToken: () => {},
   ...o,
 });
 const none = { home: null, momo: null, ccWorking: 0, ccWaiting: 0, ccError: false, g2Off: false, nanalog: 0, settingsDot: false };
@@ -216,7 +218,18 @@ describe("데스크(§4.2)", () => {
   });
   it("자리표시는 자리마다 한 줄", () => {
     expect(TABS.map((t) => placeholderOf(t.tab, null))).toEqual(["OTTO 에게", "목표를 이야기하기", "한 줄 적기", "#프로젝트 에 시키기", "들은 것을 묻기"]);
-    expect(placeholderOf("workshop", { name: "이사 준비" })).toBe("#이사 준비 에 시키기");
+    // 방: 토큰이 줄 앞에 그려지면 자리표시는 그 뒤 말만, 토큰을 지우면 평소 OTTO
+    expect(placeholderOf("workshop", { name: "이사 준비" }, true)).toBe("에 시키기");
+    expect(placeholderOf("workshop", { name: "이사 준비" })).toBe("OTTO 에게");
+  });
+  it("방: 줄 맨 앞에 #이름 토큰을 실제로 그린다(누르면 지움)", () => {
+    const room = { id: "p1", name: "OTTO 새 화면", archivedAt: null };
+    const h = renderToStaticMarkup(<Desk line={fakeLine({ room, token: room, intent: "order" })} tab="workshop" onOpen={() => {}} />);
+    expect(h).toMatch(/class="shell-line__token"[^>]*>#OTTO 새 화면</);
+    expect(h).toContain('placeholder="에 시키기"');
+    const off = renderToStaticMarkup(<Desk line={fakeLine({ room, token: null })} tab="workshop" onOpen={() => {}} />);
+    expect(off).not.toContain("shell-line__token");
+    expect(off).toContain('placeholder="OTTO 에게"');
   });
   it("쉼: OTTO 점 + 명조 자리표시 + 마이크, 아래 자리 줄 낱말 다섯(아이콘 탭 없음)", () => {
     const places = <PlaceRow current="records" alerts={placeAlerts(none)} hashOf={hashOf as never} />;
@@ -256,6 +269,9 @@ describe("데스크(§4.2)", () => {
     expect(h).toContain('data-state="countdown"');
     expect(h).toContain("main 세션으로 보냅니다");
     expect(h).toContain("취소");
+    // 고리는 줄의 OTTO 점 하나만(알림 줄에는 고리 없음)
+    expect(h.match(/class="d-otto__ring"/g)?.length).toBe(1);
+    expect(h).not.toContain(">지금<");
   });
   it("뜻 칩 줄에 # 프로젝트 · @ 날짜 · + 사진·파일(낱말이 보인다)", () => {
     const h = renderToStaticMarkup(<IntentChips line={fakeLine()} />);

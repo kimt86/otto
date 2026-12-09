@@ -28,8 +28,10 @@ export function deskState(o: { listening: boolean; dispatch: DispatchState | nul
 }
 
 /** 자리표시(한 줄을 넘지 않는다) */
-export function placeholderOf(tab: Tab, room: { name: string } | null): string {
-  if (room) return `#${room.name} 에 시키기`;
+export function placeholderOf(tab: Tab, room: { name: string } | null, token = false): string {
+  // 토큰이 줄 앞에 그려져 있으면 그 뒤에 이어지는 말만(「#OTTO 새 화면」 + 「에 시키기」)
+  if (room && token) return "에 시키기";
+  if (room) return "OTTO 에게";
   switch (tab) {
     case "plan":
       return "목표를 이야기하기";
@@ -206,12 +208,33 @@ export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTT
       void line.send();
     }
     if (e.key === "Escape") ref.current?.blur();
+    // 맨 앞에서 백스페이스: #이름 토큰을 지운다(평소 OTTO 로)
+    const el = ref.current;
+    if (e.key === "Backspace" && line.token && el && el.selectionStart === 0 && el.selectionEnd === 0) {
+      e.preventDefault();
+      line.dropToken();
+    }
   };
   return (
     <form className="shell-line" onSubmit={onSubmit} aria-label={label}>
       <span className="shell-line__dot">
         <OttoDot state={dotState(state, line.busy, line.dispatch)} size={14} label="" />
       </span>
+      {line.token && (
+        <button
+          type="button"
+          className="shell-line__token"
+          aria-label={`#${line.token.name} 에 시키는 중 — 누르거나 맨 앞에서 지우면 평소 OTTO`}
+          title="지우기"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            line.dropToken();
+            ref.current?.focus();
+          }}
+        >
+          #{line.token.name}
+        </button>
+      )}
       <textarea
         ref={ref}
         className={`shell-line__input${line.text ? "" : " shell-line__input--empty"}`}
@@ -306,15 +329,12 @@ export function DispatchNotice({ line }: { line: LineController }) {
   if (s.phase === "countdown") {
     const o = s.plan.options[0]!;
     return (
+      // 고리는 줄의 OTTO 점 하나에만(여기는 문장 + 「취소」) — docs/design.md §4.2 countdown
       <div className="shell-notice shell-notice--count" role="status">
-        <OttoDot state="countdown" size={10} label="" countdownMs={s.left * 1000} />
         <span className="shell-notice__what t-ui">{sendSentence(o)}</span>
         <span className="shell-notice__acts">
           <button type="button" className="shell-notice__act" onClick={line.cancelDispatch}>
             취소
-          </button>
-          <button type="button" className="shell-notice__act shell-notice__act--seal" onClick={line.dispatchNow}>
-            지금
           </button>
         </span>
       </div>
@@ -431,7 +451,7 @@ export function Desk({ line, tab, places, folded = false, onOpen, variant = "flo
       </div>
       <div className="shell-desk__card">
         {writing && tab === "records" && <BranchPreview text={line.text} />}
-        <OttoLine line={line} placeholder={placeholderOf(tab, line.room)} state={state} micId={micId} onFail={line.fail} />
+        <OttoLine line={line} placeholder={placeholderOf(tab, line.room, !!line.token)} state={state} micId={micId} onFail={line.fail} />
         {under !== undefined && under !== null && (
           <div className="shell-desk__under" aria-hidden={folded && !writing ? true : undefined}>
             {under}

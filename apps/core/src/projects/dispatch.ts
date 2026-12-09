@@ -106,6 +106,9 @@ export interface DispatchResult extends DispatchPlan {
   sent: DispatchSent | null;
 }
 
+/** 지시에 세션 이름이 들었을 때의 점수(확신 — 5초 셈) */
+const NAMED_SESSION_SCORE = 0.9;
+
 export class DispatchError extends Error {
   readonly status: 400 | 404 | 409;
   readonly code: string;
@@ -204,6 +207,13 @@ export class DispatchService {
         sessionSure = true;
       }
       if (route.via !== "none") reason = `${reason} · ${route.reason}`;
+      // 지시에 세션 이름이 그대로 있으면(「main 에서 …」) 갈래도 세션 — 웹·앱 일이라고 규칙이 확신한 때만 빼고
+      if (route.via === "rule" && route.confident && sessionSure && !(via === "rule" && target === "aside" && score >= CONFIDENT_SCORE)) {
+        target = "session";
+        score = Math.max(score, NAMED_SESSION_SCORE);
+        via = "rule";
+        reason = route.reason;
+      }
     }
     const asideOpt: DispatchOption = { target: "aside", label: ASIDE_LABEL };
 

@@ -8,7 +8,7 @@ import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import type { ProjSession } from "../projects/rules.ts";
 import { ProjectsService } from "../projects/service.ts";
-import { fallbackRoute, newSessionPlace, parseRoute, ProjectRouter, rankRoute, ROUTE_SYSTEM, routePrompt, routeTier, type RouteSession } from "./route.ts";
+import { fallbackRoute, namedSession, newSessionPlace, parseRoute, ProjectRouter, rankRoute, ROUTE_SYSTEM, routePrompt, routeTier, type RouteSession } from "./route.ts";
 
 const NOW = Date.parse("2026-12-05T03:00:00Z");
 const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
@@ -199,5 +199,19 @@ describe("POST /api/projects/:key/route", () => {
     expect((await post("/projects/proj/route/log", { event: "sent", how: "auto", host: "mbp", sessionId: "a", chars: 12 })).status).toBe(200);
     expect((await post("/projects/proj/route/log", { event: "nope" })).status).toBe(400);
     expect(repo.listAudit(5).find((x) => x.action === "project.route.sent")?.detail).toEqual({ how: "auto", host: "mbp", sessionId: "a", chars: 12 });
+  });
+});
+
+describe("세션 이름 규칙(D2-6)", () => {
+  it("지시에 세션 이름이 그대로 있으면 모델 없이 그 세션(확신, via rule) — 둘 이상 맞거나 영문 낱말 안이면 아님", async () => {
+    const list = [sess("main", { name: "otto-ui · main" }), sess("b", { name: "otto-ui · 기록 화면 시안", state: "needs_attention" })];
+    expect(namedSession("main 에서 그림자 줄여 줘", list)?.sessionId).toBe("main");
+    expect(namedSession("기록 화면 시안 이어서 해 줘", list)?.sessionId).toBe("b");
+    expect(namedSession("domain 이름 바꿔 줘", list)).toBeNull();
+    expect(namedSession("그림자 줄여 줘", list)).toBeNull();
+    let calls = 0;
+    const r = await new ProjectRouter({ ask: async () => (calls++, null) }).route("main 에서 그림자 줄여 줘", list);
+    expect(calls).toBe(0);
+    expect(r).toMatchObject({ confident: true, via: "rule", pick: { sessionId: "main" } });
   });
 });

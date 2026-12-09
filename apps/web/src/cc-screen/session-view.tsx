@@ -14,16 +14,16 @@
 import { ShellsCard } from "./running-shells.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
-import { ApprovalCard } from "../approvals.tsx";
 import { sessionKey } from "../sessions.tsx";
-import { Banner, Empty, LinkButton, Tabs, toast } from "../ui/index.ts";
+import { Banner, Tabs, toast } from "../ui/index.ts";
+import { WordLink } from "../design/index.ts";
 import { activityOf } from "./activity.ts";
 import { PromptComposer, sendBlock } from "./composer.tsx";
 import { bandOf, pendingReplyOf } from "./live.ts";
 import { LiveBand } from "./live-band.tsx";
 import { useLive } from "./use-live.ts";
 import { HideSheet } from "./ended.tsx";
-import { approvalsCollapsed, sideAlwaysOpen, type CcLayout } from "./layout.ts";
+import { sideAlwaysOpen, type CcLayout } from "./layout.ts";
 import { SessionHeader } from "./session-header.tsx";
 import { ModeSheet } from "./mode-sheet.tsx";
 import { ModelSheet } from "./model-sheet.tsx";
@@ -224,32 +224,18 @@ export function SessionView({
           onInterrupt={() => {}}
           onMore={() => {}}
         />
-        {d.vanished ? (
-          <Empty icon="trash" title="목록에서 빠진 세션입니다" actions={<LinkButton variant="primary" icon="back" href="#/workshop/sessions">세션 목록으로</LinkButton>}>
-            다른 화면이나 기기에서 지웠거나, 끝난 지 오래돼 목록에서 빠졌습니다. 호스트의 대화 기록 파일은 그대로 남아 있습니다.
-          </Empty>
-        ) : (
-          <Empty icon="search" title="세션을 찾을 수 없습니다" actions={<LinkButton variant="primary" icon="back" href="#/workshop/sessions">세션 목록으로</LinkButton>}>
-            끝난 지 오래됐거나(24시간), 목록에서 지웠거나, 호스트가 삭제되었습니다.
-          </Empty>
-        )}
+        <div className="ccs-log__fail ccs-gone">
+          <p className="t-lead ccs-log__fail-line">{d.vanished ? "목록에서 빠진 세션이에요." : "세션을 찾지 못했어요."}</p>
+          <p className="t-caption ccs-log__fail-why">
+            {d.vanished ? "다른 기기에서 지웠거나 끝난 지 오래됐어요. 맥의 대화 기록 파일은 그대로 있어요." : "끝난 지 하루가 지났거나, 목록에서 지웠거나, 맥 연결을 해제했어요."}
+          </p>
+          <p className="ccs-gone__act">
+            <WordLink label="세션 목록으로" href="#/workshop/sessions" />
+          </p>
+        </div>
       </section>
     );
 
-  const cards =
-    hasCards ? (
-      <div className="ccs-cards" id="ccs-cards" aria-label="이 세션의 승인 카드">
-        {d.cards.map((a) => (
-          <ApprovalCard
-            key={a.id}
-            approval={a}
-            onChange={d.updateCard}
-            compact
-            collapsible={approvalsCollapsed(layout)}
-          />
-        ))}
-      </div>
-    ) : null;
   // 정보 탭(2026-11-01 패널 A 한 흐름 — 세션 메모장은 메모 탭으로 11-26)
   const infoBody = session ? (
     <>
@@ -298,11 +284,15 @@ export function SessionView({
   // 옆 세션은 머리 한 줄의 ‹ › 와 대화 칸 좌우 밀기(옛 알약 칩 줄은 없앴다)
   const strip = null;
   // 좁은 화면 위 탭 줄(대화 + 패널 탭). 넓은 화면은 탭 줄이 패널 안에 있고 가운데는 대화만
-  const tabsBar = wide ? null : (
-    <div className="ccs-tabs ccs-tabs--all">
-      <Tabs<SessionTab> label="세션 보기" value={tab} onChange={setTab} items={MAIN_TABS.map(({ id, label }) => ({ id, label, controls: `ccs-pane-${id}` }))} />
-    </div>
-  );
+  // 폰은 대화가 기본이고 나머지 보기(정보·터미널·문서…)는 ⋯ 시트의 「보기」 목차에서 연다. 대화가 아닌 보기에서는 머리 아래 한 줄 「정보 · 대화로」
+  const tabsBar =
+    wide || tab === "chat" ? null : (
+      <p className="ccs-viewline">
+        <span className="t-label ccs-viewline__now">{MAIN_TABS.find((t) => t.id === tab)?.label}</span>
+        <WordLink label="대화로" onClick={() => setTab("chat")} />
+        <WordLink label="다른 보기" onClick={() => setSheet("more")} />
+      </p>
+    );
   const panelBar = (
     <div className="ccs-sidetabs">
       <Tabs<PanelTab> label="세션 패널" value={panelTab} onChange={setTab} items={PANEL_TABS.map(({ id, label }) => ({ id, label, controls: `ccs-pane-${id}` }))} />
@@ -354,7 +344,12 @@ export function SessionView({
       {!docLead && header}
       {errband}
       {!docLead && strip}
-      {!sidePanel && tab !== "chat" && cards && <div className="ccs-top">{cards}</div>}
+      {/* 다른 보기에서도 같은 승인 지면(ApprovalRise) — 탭에 따라 모양이 달라지지 않게 머리 아래에 */}
+      {!sidePanel && tab !== "chat" && hasCards && (
+        <div className="ccs-top">
+          <ApprovalRise cards={d.cards} onChange={d.updateCard} />
+        </div>
+      )}
       <div
         className="ccs-session__body"
         ref={bodyRef}
@@ -380,6 +375,7 @@ export function SessionView({
                     loadingOlder={d.loadingOlder}
                     stickSignal={stickSignal}
                     onOlder={(keep) => void d.older(keep)}
+                    onRetry={d.retry}
                     askCard={d.cards.some((c) => Array.isArray((c.payload as { questions?: unknown } | undefined)?.questions))}
                   >
                     {/* 질문·권한 창 위 답 글이 기록에 아직 없으면 화면에서 읽은 것으로(2026-10-30) */}
@@ -450,6 +446,7 @@ export function SessionView({
             onPick={(k) => setSheet(k)}
             {...(ocOn ? {} : { onInterrupt: () => void interrupt() })}
             onPopOut={() => onPopOutShell("new")}
+            {...(narrow ? { views: { now: tab, items: MAIN_TABS.map(({ id, label }) => ({ id, label })), onPick: (t: SessionTab) => setTab(t) } } : {})}
             oc={ocToggleShown(oc.state) ? { on: oc.state.on, hint: ocToggleHint(oc.state), busy: ocToggling, onToggle: (on) => void toggleOc(on) } : undefined}
             onClose={() => setSheet(null)}
           />

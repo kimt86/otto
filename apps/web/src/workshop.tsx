@@ -10,12 +10,12 @@ import type { ReactNode } from "react";
 import type { Approval, CcHost, CcSession } from "./api.ts";
 import { CcScreen } from "./cc-screen/screen.tsx";
 import { CcList } from "./cc-screen/cc-list.tsx";
-import { useKeepScroll } from "./keep-scroll.ts";
 import type { Route } from "./nav.ts";
 import type { HostShells } from "./sessions.tsx";
 import type { ProjectBoard } from "./projects/projects-api.ts";
 import { ProjectList } from "./projects/workshop-list.tsx";
 import { ProjectRoom } from "./projects/room.tsx";
+import { SessionsPage } from "./projects/sessions-page.tsx";
 import { Stage } from "./design/index.ts";
 import { TasksSpace, type TaskListData } from "./tasks-view.tsx";
 import { tasksRoute, type TasksRoute } from "./tasks-nav.ts";
@@ -135,18 +135,6 @@ function WsPage({ room = false, children }: { room?: boolean; children: ReactNod
   return <div className={`ws-page${room ? " ws-page--room" : ""}`}>{children}</div>;
 }
 
-/** 폰 세션 첫 자리·프로젝트 목록 자리: 세션 목록이 화면 전체(스크롤 자리를 지킨다 — 모모 리디자인 7) */
-function ListPage({ children }: { children: ReactNode }) {
-  const ref = useKeepScroll<HTMLDivElement>("workshop-list-page");
-  return (
-    <div className="ccs">
-      <div className="ccs-page ccs-listpage" ref={ref}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 /** 작업실 가운데 화면 */
 export function WorkshopScreen({
   pane,
@@ -195,13 +183,20 @@ export function WorkshopScreen({
   // 세션 첫 자리: 세션 목록이 화면 전체(넓은 화면도 — 옆 목록 칸은 없앴다, docs/design.md §4.3)
   if (pane.kind === "sessions")
     return (
-      <ListPage>
-        <nav className="snav snav--workshop snav--page" aria-label="작업실 목록">
-          <div className="snav__scroll">
-            <WorkshopList pane={pane} data={data} now={now} page act={act} />
-          </div>
-        </nav>
-      </ListPage>
+      <WsPage>
+        <SessionsPage
+          sessions={data.sessions}
+          hosts={data.hosts}
+          pending={data.pending}
+          pendingBySession={data.pendingBySession}
+          loaded={data.loaded}
+          now={now}
+          onNewSession={act.onNewSession}
+          onRefresh={act.onRefresh}
+          onReload={act.onReload}
+          onError={act.onError}
+        />
+      </WsPage>
     );
   if (pane.kind === "aside")
     return <TasksSpace route={pane.route} list={tasks.data} wide={wide} signal={tasksKey} now={now} onListChanged={tasks.reload} onError={act.onError} />;
@@ -232,8 +227,8 @@ export function WorkshopScreen({
       onError={act.onError}
     />
   );
-  // 세션 화면은 늘 어두운 판(Stage — 밝은 테마에서도). 승인함·사용량·아티팩트 칸은 종이 지면
-  if (pane.kind !== "session") return screen;
+  // 세션 화면은 늘 어두운 판(Stage — 밝은 테마에서도). 승인함·사용량·아티팩트 칸은 종이 지면(좌우 24 — 목록·방과 같은 지면)
+  if (pane.kind !== "session") return <WsPage>{screen}</WsPage>;
   return (
     <Stage className="ws-stage" label="세션">
       {screen}

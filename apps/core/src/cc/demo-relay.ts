@@ -1,0 +1,129 @@
+// 미리 보기 가짜 relay(D2-6): 가짜 데이터 폴더에 demo-relay.json 이 있으면 그 호스트를 「연결됨」으로 붙이고
+// 대화 기록·문서 목록·문서 글·상태 문서·승인 하나를 그 파일에서 답한다. 소켓 없이 core 안에서 답한다(RelayHub.attachLocal).
+// 파일은 scripts/preview/build.ts 가 가짜 데이터와 함께 만든다. 운영 데이터 폴더에는 이 파일이 없어 아무 일도 안 한다.
+// 보낸 말은 기록 끝에 내 말 + 「미리 보기라 세션이 실제로 돌지는 않아요」 답으로 붙는다(새로 고치면 처음으로).
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_MEMO, CAP_STATUS_DOC, type CoreToRelay, type DocItem, type PermRequest, type TranscriptItem } from "@otto/shared";
+import type { Reply } from "./hub.ts";
+
+export const DEMO_RELAY_FILE = "demo-relay.json";
+
+export interface DemoPerm {
+  reqId: string;
+  sessionId: string;
+  cwd: string;
+  toolName: string;
+  toolInput: Record<string, unknown>;
+}
+
+export interface DemoRelayFixture {
+  host: string;
+  /** 세션 ID → 대화 기록 */
+  transcripts: Record<string, TranscriptItem[]>;
+  /** 저장소 폴더 → 문서 목록과 글 */
+  docs: Record<string, { items: DocItem[]; texts: Record<string, string> }>;
+  /** 저장소 폴더 → CURRENT.md 글 */
+  statusDocs?: Record<string, string>;
+  perms?: DemoPerm[];
+}
+
+/** 미리 보기에서 할 수 없는 일의 답 */
+export const DEMO_CANNOT = "미리 보기에서는 할 수 없어요";
+
+const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+
+/** cwd 가 그 폴더이거나 그 아래면 */
+function under(cwd: string, root: string): boolean {
+  return cwd === root || cwd.startsWith(`${root}/`);
+}
+
+export function readDemoFixture(dataDir: string): DemoRelayFixture | null {
+  const p = path.join(dataDir, DEMO_RELAY_FILE);
+  if (!fs.existsSync(p)) return null;
+  return JSON.parse(fs.readFileSync(p, "utf8")) as DemoRelayFixture;
+}
+
+/** 가짜 relay 가 아는 기능(live·터미널·편집·모델 바꾸기는 모른다 — 화면이 그 칸을 감춘다) */
+export const DEMO_CAPS = [CAP_STATUS_DOC, CAP_DOCS, CAP_FILES, CAP_MEMO, CAP_COMMANDS];
+
+/** 요청 하나에 답하는 함수. 대화 기록은 이 함수 안에서 늘어난다(보낸 말) */
+export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (m: CoreToRelay) => Reply {
+  const logs = new Map<string, TranscriptItem[]>(Object.entries(f.transcripts).map(([k, v]) => [k, [...v]]));
+  const docsOf = (cwd: string) => Object.entries(f.docs).find(([root]) => under(cwd, root))?.[1];
+  const statusOf = (cwd: string) => Object.entries(f.statusDocs ?? {}).find(([root]) => under(cwd, root));
+  let n = 0;
+  return (m) => {
+    switch (m.t) {
+      case "transcript": {
+        const items = logs.get(m.sessionId) ?? [];
+        const end = items.length;
+        if (m.after !== undefined) return { ok: true, page: { items: items.slice(m.after), start: Math.min(m.after, end), end } };
+        if (m.before !== undefined) {
+          const start = Math.max(0, m.before - m.limit);
+          return { ok: true, page: { items: items.slice(start, m.before), start, end: m.before } };
+        }
+        const start = Math.max(0, end - m.limit);
+        return { ok: true, page: { items: items.slice(start), start, end } };
+      }
+      case "docs.list":
+        return { ok: true, items: docsOf(m.cwd)?.items ?? [] };
+      case "docs.read": {
+        const t = docsOf(m.cwd)?.texts[m.path];
+        if (t === undefined) return { ok: true, status: "missing" };
+        return { ok: true, status: "ok", text: t, size: Buffer.byteLength(t), mtime: new Date(now() - 3600_000).toISOString(), sha256: sha(t) };
+      }
+      case "status.doc": {
+        const s = statusOf(m.cwd);
+        return { ok: true, doc: s ? { path: `${s[0]}/CURRENT.md`, text: s[1], mtime: new Date(now() - 1800_000).toISOString() } : null };
+      }
+      case "docs.dir":
+        return { ok: true, status: "ok", entries: [], truncated: false };
+      case "docs.icon":
+        return { ok: true, path: null };
+      case "memo":
+        return m.op === "list" ? { ok: true, status: "ok", items: [] } : { ok: false, error: DEMO_CANNOT };
+      case "commands":
+        return { ok: true, items: [] };
+      case "shell.list":
+        return { ok: true, shells: [] };
+      case "session.folders":
+        return { ok: true, folders: [] };
+      case "perm.decision":
+      case "refresh":
+      case "interrupt":
+        return { ok: true };
+      case "prompt": {
+        // pane → 세션: 가짜 데이터 세션은 pane 이 없어 첫 기록에 붙인다(보낸 세션을 모를 때는 답만)
+        const at = new Date(now()).toISOString();
+        const sid = [...logs.keys()].find((k) => k === m.pane) ?? null;
+        if (sid) {
+          const items = logs.get(sid)!;
+          n++;
+          items.push({ kind: "user", id: `demo-u${n}`, at, text: m.text, images: [] });
+          items.push({ kind: "assistant", id: `demo-a${n}`, at, text: "미리 보기라 세션이 실제로 돌지는 않아요. 보낸 말은 여기까지 닿았어요." });
+        }
+        return { ok: true };
+      }
+      default:
+        return { ok: false, error: DEMO_CANNOT };
+    }
+  };
+}
+
+/** 가짜 승인(권한 요청) 하나 — 붙을 때마다 지금 시각으로 */
+export function demoPermRequest(p: DemoPerm, now: number): PermRequest {
+  return {
+    t: "perm.request",
+    reqId: p.reqId,
+    at: new Date(now).toISOString(),
+    sessionId: p.sessionId,
+    pane: p.sessionId,
+    cwd: p.cwd,
+    permissionMode: "default",
+    toolName: p.toolName,
+    toolInput: p.toolInput,
+    deadline: new Date(now + 9 * 3600_000).toISOString(),
+  };
+}

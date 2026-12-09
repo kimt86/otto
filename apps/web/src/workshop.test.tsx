@@ -74,9 +74,10 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     // 옛 옆 목록 칸은 없다(docs/design.md §4.3 — 넓은 화면 왼쪽은 목차 단)
     expect(h).not.toContain('aria-label="작업실 목록"');
   });
-  it("폰: 위 탭 줄에 대화와 함께 같은 탭, 앱 머리줄 없이 세션 머리의 ‹ 뒤로", () => {
+  it("폰: 위 탭 줄 없이 대화(나머지 보기는 ⋯ 시트 목차), 앱 머리줄 없이 세션 머리의 ‹ 뒤로", () => {
     const h = frame("#/workshop/session/mbp/a1", { wide: false });
-    expect(tabNames(h)).toEqual(["대화", "정보", "터미널", "문서", "메모", "아티팩트", "사용량", "opencode"]);
+    expect(tabNames(h)).toEqual([]);
+    expect(h).toContain('id="ccs-pane-chat"');
     expect(h).not.toContain('class="topbar');
     expect(h).toContain('aria-label="세션 목록"');
   });
@@ -117,11 +118,18 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
 });
 
 describe("작업실 칸 화면", () => {
-  it("세션 첫 자리는 세션 목록이 화면 전체(폰·넓은 화면 모두 — 옆 목록 칸이 없어서)", () => {
+  it("모든 세션(#/workshop/sessions): display 「세션」 + 장(내 차례 → 도는 중 → …), 한 세션은 한 번만, 알약·상자 없음(D2-6)", () => {
     for (const wide of [true, false]) {
       const html = frame("#/workshop/sessions", { wide });
-      expect(html).toContain('class="snav snav--workshop snav--page"');
-      expect(html).toContain("snav__grp--active");
+      expect(html).toContain('<h1 class="t-display ws-sessions__title">세션</h1>');
+      expect(html).not.toContain("snav__grp--active");
+      expect(html).not.toContain("snav__badge");
+      // 줄은 방의 세션 줄 부품(ws-line), 같은 세션 열쇠가 두 번 나오지 않는다
+      const hrefs = [...html.matchAll(/<a class="ws-line__in" href="([^"]+)"/g)].map((m) => m[1]);
+      expect(hrefs.length).toBeGreaterThan(0);
+      expect(new Set(hrefs).size).toBe(hrefs.length);
+      // 맨 아래 낱말 링크
+      expect(html).toMatch(/ws-sessions__foot[^]*승인함[^]*사용량[^]*아티팩트[^]*맡긴 일/);
     }
   });
   it("작업실 첫 화면(#/workshop/projects)은 작업실 목록 지면(display 「작업실」 — 세션 목록 아님)", () => {
@@ -138,9 +146,9 @@ describe("작업실 칸 화면", () => {
     expect(screenTitle(parseHash("#/workshop/projects/p1").route)).toBe("프로젝트");
     expect(isDeep(parseHash("#/workshop/projects/p1").route)).toBe(true);
   });
-  it("넓은 화면 승인함·사용량은 세션 화면 틀(CcScreen) 안", () => {
-    expect(frame("#/workshop/approvals")).toContain("ccs-inbox");
-    expect(frame("#/workshop/usage")).toContain(`class="ccs ccs--wide"`);
+  it("승인함·사용량은 작업실 종이 지면(ws-page, 좌우 24) 안의 세션 화면 틀(CcScreen)", () => {
+    expect(frame("#/workshop/approvals")).toMatch(/class="ws-page"[^]*class="ws-inbox"/);
+    expect(frame("#/workshop/usage")).toMatch(/class="ws-page"><div class="ccs ccs--wide"/);
   });
 });
 
