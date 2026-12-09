@@ -103,3 +103,8 @@
 - 함정: 시험(vitest)과 미리 보기도 기본 경로를 읽으므로 로컬 파일이 생기면 실제 계정이 섞이고 acct-* 를 기대하는 시험이 깨진다(account-auto 4개가 실제로 깨졌다). core 시험은 test-setup 이 `process.env.OTTO_ACCOUNTS_FILE` 을 자리표시자로 가두고(시험 env 를 따로 넘겨도 모듈이 process.env 를 본다), 미리 보기 폴더(demo-accounts.json 있음)는 자리표시자를 읽는다.
 - 되돌리기: `config/accounts.local.json` 을 치우고 kickstart 하면 예전처럼 자리표시자를 읽는다.
 
+
+## 2026-12-10 모모 나날로그 초안 → 일기
+- scripts/cutover/import-momo-drafts.mjs(본체 momo-drafts/run.ts, 기본 dry-run·--apply): kv `nanalog.draft:<날짜>` 중 '일기' 행이 있는 날은 쓰지 않고 rec_diary 와 본문만 대 본다. 없는 날은 회의록·액션 아이템·일정 후보·확인 필요 메모를 절로 묶어 일기 한 줄(ext_id `momo-draft:<날짜>`, 태그 「모모 초안」, created_at = 초안 createdAt). status 'removed' 는 뺀다.
+- 함정: 초안 일기 행의 날짜 칸은 시트 일련번호(숫자)일 수 있고, 본문 칸·body.text 가 모두 빈 행이 있다(2026-10-29) — 그때는 제목만 대 본다.
+- 되돌리기: `DELETE FROM rec_diary WHERE ext_id LIKE 'momo-draft:%'`.
