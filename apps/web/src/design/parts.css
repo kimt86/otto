@@ -272,6 +272,13 @@ button.d-row__line:active {
   column-gap: var(--s-2);
   margin: 0;
 }
+.d-words__item {
+  display: inline-flex;
+  align-items: center;
+  /* 점 앞뒤 간격을 같게: 낱말 사이 간격(부모 column-gap)을 그대로 */
+  column-gap: inherit;
+  min-width: 0;
+}
 .d-words__sep {
   color: var(--ink-3);
   font-size: 0.9375rem;

@@ -41,6 +41,7 @@ const RECORD_SOURCES: { source: SourceId; label: string }[] = [
 
 const UPPER: Record<ReviewLevel, Level[]> = { week: ["month", "year"], month: ["year"] };
 const PERIOD_WORD: Record<ReviewLevel, string> = { week: "이번 주", month: "이번 달" };
+const PAST_WORD: Record<ReviewLevel, string> = { week: "그 주", month: "그 달" };
 const NEXT_WORD: Record<ReviewLevel, string> = { week: "다음 주", month: "다음 달" };
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -279,7 +280,9 @@ export class ReviewService {
         return { fromId: m.id, text: choice === "shrink" && m.target !== null && target !== null ? shrinkText(m.text, m.target, target) : m.text, choice, target };
       });
     // 중간 보기에서는 알게 된 것을 내지 않는다(「…에 그쳤어요」·「…를 이뤘어요」는 끝난 기간의 말)
-    const learnings = (early ? [] : this.learnings(level, goals, doneGoals.length, todos, missed)).map((text) => {
+    // 지난 기간을 늦게 열면 「이번 주」가 아니라 「그 주」로 말한다
+    const word = this.today() > period.end ? PAST_WORD[level] : PERIOD_WORD[level];
+    const learnings = (early ? [] : this.learnings(word, goals, doneGoals.length, todos, missed)).map((text) => {
       const key = learningKey(text);
       return { key, text, factId: decisions.learnings[key]?.factId ?? null };
     });
@@ -351,18 +354,18 @@ export class ReviewService {
   }
 
   /** 알게 된 것 1~2개(규칙): 가장 많이 끝낸 요일, 못 이룬 목표의 실제 속도, 목표 이룬 수 */
-  private learnings(level: ReviewLevel, goals: Goal[], doneCount: number, todos: { done_at: string }[], missed: MissedGoal[]): string[] {
+  private learnings(word: string, goals: Goal[], doneCount: number, todos: { done_at: string }[], missed: MissedGoal[]): string[] {
     const out: string[] = [];
     if (todos.length >= 3) {
       const by = new Array<number>(7).fill(0);
       for (const t of todos) by[weekdayOfIso(t.done_at)]!++;
       const max = Math.max(...by);
       const top = by.flatMap((n, i) => (n === max ? [i] : []));
-      if (top.length === 1) out.push(`할 일을 가장 많이 끝낸 요일은 ${WEEKDAY[top[0]!]}요일이에요(${PERIOD_WORD[level]} ${max}개).`);
+      if (top.length === 1) out.push(`할 일을 가장 많이 끝낸 요일은 ${WEEKDAY[top[0]!]}요일이에요(${word} ${max}개).`);
     }
     const slow = missed.find((m) => m.measurable && m.current !== null && m.target !== null && m.current > 0 && m.current < m.target);
-    if (slow) out.push(`「${slow.text}」${sentenceTopic(slow.text, slow.unit)} ${PERIOD_WORD[level]} ${withUnit(slow.current!, slow.unit)}에 그쳤어요 — 지금 속도는 ${withUnit(slow.current!, slow.unit)} 안팎이에요.`);
-    if (out.length < MAX_LEARNINGS && goals.length) out.push(`${PERIOD_WORD[level]} 목표 ${goals.length}개 중 ${doneCount}개를 이뤘어요.`);
+    if (slow) out.push(`「${slow.text}」${sentenceTopic(slow.text, slow.unit)} ${word} ${withUnit(slow.current!, slow.unit)}에 그쳤어요 — 지금 속도는 ${withUnit(slow.current!, slow.unit)} 안팎이에요.`);
+    if (out.length < MAX_LEARNINGS && goals.length) out.push(`${word} 목표 ${goals.length}개 중 ${doneCount}개를 이뤘어요.`);
     return out.slice(0, MAX_LEARNINGS);
   }
 

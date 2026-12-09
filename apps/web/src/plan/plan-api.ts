@@ -9,6 +9,7 @@
 //   GET    /api/plan/beats?date=                      진척의 결: 셀 수 있는 목표마다 눈금 칸 값(주 요일 7 · 달 주 칸 · 해 12달 — D2-2)
 //   GET    /api/todos?view=open&goal= · view=done&from=&to=   목표에 닿아 있는 할 일(줄기를 켰을 때 — D2-2)
 //   GET    /api/projects?archived=1                   묶인 프로젝트 요즘 상황 한 줄(작업실 보고판 그대로 — projects-api.ts)
+//   GET    /api/plan/reviews/pending                  안 끝낸 바로 앞 주·달 — 이번 주·달 층 머리에 「지난 주 돌아보기」 + 인주 점
 //   GET    /api/plan/interview                        마지막 인터뷰(확정 안 한 것)
 //   POST   /api/plan/interview {scope?}               시작(201) · 이어 가기(200)
 //   POST   /api/plan/interview/:threadId/answer {answer, questionId}
@@ -185,6 +186,14 @@ export interface GoalTodo {
   doneAt: string | null;
 }
 
+/** 안 끝낸 지난 기간 돌아보기(review-api.ts PendingReview 와 같은 모양) */
+export interface PendingReviewRef {
+  level: "week" | "month";
+  periodStart: string;
+  periodEnd: string;
+  url: string;
+}
+
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export const planApi = {
@@ -204,6 +213,8 @@ export const planApi = {
     ]);
     return [...done.todos.filter((t) => t.goalId === goalId), ...open.todos];
   },
+  /** 안 끝낸 바로 앞 주·달(돌아보기 줄을 만들지 않음) */
+  pendingReviews: () => call<{ pending: PendingReviewRef[] }>("/api/plan/reviews/pending"),
   interviewLatest: () => call<{ interview: InterviewView | null }>("/api/plan/interview"),
   interviewStart: (input: { scope?: InterviewScope } = {}) => call<{ resumed: boolean; interview: InterviewView }>("/api/plan/interview", json("POST", input)),
   interviewAnswer: (threadId: string, answer: unknown, questionId?: string) =>

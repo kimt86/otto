@@ -83,19 +83,23 @@ export const capSentence = (label: string, count: number): string => `${label} �
 
 // ── 줄기 ─────────────────────────────
 // 목표마다 마디가 있고, 묶인 위 목표로 선이 이어진다. 올해(와 다가오는 해) 목표는 인생 방향 문장으로 이어진다(인생 문장이 있을 때).
-// 묶이지 않고 아래로 묶인 것도 없는 목표는 선이 없다(마디만 빈 고리).
-// 줄기마다 lane(가로 자리)이 하나: 뿌리(가장 위 목표)가 같으면 같은 lane.
+// 묶이지 않고 아래로 묶인 것도 없는 목표는 선이 없다(마디만 빈 고리 — 가장자리 쪽 자리).
+// lane(가로 자리)은 가는 곳의 높이로 정한다 — 많아야 셋: 0 = 달로 가는 선(글 쪽), 1 = 해로 가는 선, 2 = 인생으로 가는 줄기(가장자리 쪽).
+// 같은 높이로 가는 선은 한 lane 을 같이 쓴다: 아래 층의 가지들이 위로 갈수록 바깥 줄기로 합쳐진다(올해 목표들은 한 줄기로 인생까지).
+// 선은 자기 lane 으로 곧게 올라가 위 목표 높이에서 위 목표 마디 쪽으로 꺾인다. 켜면 그 사슬만 인주.
 
 export const LIFE_NODE = "life";
 
 export interface StemMap {
   /** 목표 id → 바로 위 마디 id(위 목표 또는 LIFE_NODE). 선이 없으면 없음 */
   up: Map<string, string>;
-  /** 마디 id → lane(0 부터). 선이 없는 목표는 없음 */
+  /** 마디 id → lane(0~2). 선이 없는 목표는 없음 */
   lane: Map<string, number>;
-  /** lane 수 */
+  /** 쓰는 lane 수(0~3) */
   lanes: number;
 }
+
+const LANE_OF: Record<Level | "life", number> = { week: 0, month: 0, year: 1, life: 2 };
 
 export function stemsOf(ov: PlanOverview): StemMap {
   const goals = goalsOnPage(ov);
@@ -107,33 +111,16 @@ export function stemsOf(ov: PlanOverview): StemMap {
     else if (g.level === "year" && hasLife) up.set(g.id, LIFE_NODE);
   }
   const hasChild = new Set(up.values());
-  const rootOf = (id: string): string => {
-    let cur = id;
-    for (let i = 0; i < 8; i++) {
-      const p = up.get(cur);
-      if (!p || p === LIFE_NODE) return cur;
-      cur = p;
-    }
-    return cur;
-  };
-  // 뿌리 차례: 위 층부터(올해 → 이번 달 → 이번 주), 같은 층은 놓인 차례
-  const ORDER: Record<Level, number> = { year: 0, month: 1, week: 2 };
-  const roots: Goal[] = [];
-  for (const g of goals) {
-    const r = rootOf(g.id);
-    const lined = up.has(g.id) || hasChild.has(g.id);
-    if (!lined) continue;
-    const rg = byId.get(r)!;
-    if (!roots.includes(rg)) roots.push(rg);
-  }
-  roots.sort((a, b) => ORDER[a.level] - ORDER[b.level] || goals.indexOf(a) - goals.indexOf(b));
-  const laneOfRoot = new Map(roots.map((g, i) => [g.id, i]));
+  // 위로 가는 선이 없으면(아래에서만 묶임) 자기 층의 바로 위 높이 lane 에 선다: 달 → 해 lane, 해 → 인생 lane
+  const SELF: Record<Level, number> = { week: 0, month: 1, year: 2 };
   const lane = new Map<string, number>();
   for (const g of goals) {
-    if (!up.has(g.id) && !hasChild.has(g.id)) continue;
-    lane.set(g.id, laneOfRoot.get(rootOf(g.id))!);
+    const p = up.get(g.id);
+    if (p) lane.set(g.id, p === LIFE_NODE ? LANE_OF.life : LANE_OF[byId.get(p)!.level]);
+    else if (hasChild.has(g.id)) lane.set(g.id, SELF[g.level]);
   }
-  return { up, lane, lanes: roots.length };
+  const lanes = lane.size ? Math.max(...lane.values()) + 1 : 0;
+  return { up, lane, lanes };
 }
 
 /** 켠 목표의 줄기: 그 목표 + 위로 인생까지 + 아래로 묶인 목표 전부 */
@@ -157,10 +144,11 @@ export function chainOf(stems: StemMap, id: string): Set<string> {
   return out;
 }
 
-/** lane 의 가로 자리(줄기 단 안, px) */
-export const LANE_X0 = 5;
-export const LANE_GAP = 4;
-export const laneX = (lane: number): number => LANE_X0 + (lane % 5) * LANE_GAP;
+/** lane 의 가로 자리(줄기 단 안, px): 글 쪽부터 20 · 15 · 10 — 셋 다 글 왼쪽 여백 안, 글과는 12px 넘게 띈다 */
+export const LANE_XS = [20, 15, 10] as const;
+export const laneX = (lane: number): number => LANE_XS[Math.max(0, Math.min(2, lane))]!;
+/** 묶이지 않은 목표의 빈 고리 자리: 가장자리 쪽(인생 줄기 자리 — 그 층에서는 비어 있다) */
+export const LOOSE_X = 10;
 
 // ── 세는 꼴 ─────────────────────────────
 

@@ -476,6 +476,10 @@ describe("G3-1 중간 보기·놓친 지난 기간", () => {
     const g = await goal(t, { text: "운동 4번", level: "week", date: "2026-12-07" });
     await workout(t, "2026-12-08");
     t.set("2026-12-14T09:00:00"); // 월요일
+    // 계획 지면용: 돌아보기 줄을 만들지 않고 안 끝낸 지난 주만 알린다
+    const only = await t.call("GET", "/plan/reviews/pending");
+    expect(only.status).toBe(200);
+    expect((only.body.pending as { level: string; periodStart: string }[]).filter((p) => p.level === "week")).toEqual([{ level: "week", periodStart: "2026-12-07", periodEnd: "2026-12-13", url: "/#/plan/review/week/2026-12-07" }]);
     const now = await t.call("GET", "/plan/reviews?level=week");
     expect((now.body.review as Review).periodStart).toBe("2026-12-14");
     expect(now.body.pending).toEqual([{ level: "week", periodStart: "2026-12-07", periodEnd: "2026-12-13", url: "/#/plan/review/week/2026-12-07" }]);

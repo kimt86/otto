@@ -153,7 +153,11 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     { key: "mOtto", text: "OTTO 새 화면 미리 보기 내놓기", level: "month", date: todayStr, measure: { source: "check" }, parent: "yOtto", sort: 3 },
     { key: "mEat", text: "외식비 35만 원 이하", level: "month", date: todayStr, measure: { source: "expense", filter: { category: "식비" }, agg: "sum", field: "amount", period: "month", target: 350000, direction: "atMost" }, parent: "ySave", sort: 4 },
     { key: "pwRun", text: "러닝 3번", level: "week", date: day(-7), measure: { source: "workout", filter: { kind: "run" }, agg: "count", period: "week", target: 3 }, parent: "mRun", status: "done", sort: 1 },
-    { key: "pwDiary", text: "일기 5편", level: "week", date: day(-7), measure: { source: "diary", agg: "count", period: "week", target: 5 }, sort: 2 },
+    { key: "pwDiary", text: "일기 7편", level: "week", date: day(-7), measure: { source: "diary", agg: "count", period: "week", target: 7 }, sort: 2 },
+    // 지난주의 못 이룬 목표 — 돌아보기(아직 닫지 않음)에서 이어가기·줄이기·내려놓기를 실제로 고르는 장면이 살아 있게
+    { key: "pwLong", text: "러닝 40km", level: "week", date: day(-7), measure: { source: "workout", filter: { kind: "run" }, agg: "sum", field: "distance", period: "week", target: 40 }, sort: 3 },
+    { key: "pwBook", text: "책 한 권 끝내기", level: "week", date: day(-7), measure: { source: "reading", agg: "count", period: "week", target: 1 }, sort: 5 },
+    { key: "pwSketch", text: "기록 화면 스케치 두 장", level: "week", date: day(-7), measure: { source: "check" }, sort: 4 },
     { key: "wRun", text: "러닝 3번(한 번은 10km)", level: "week", date: todayStr, measure: { source: "workout", filter: { kind: "run" }, agg: "count", period: "week", target: 3 }, parent: "mRun", sort: 1 },
     { key: "wDiary", text: "일기 5편 쓰기", level: "week", date: todayStr, measure: { source: "diary", agg: "count", period: "week", target: 5 }, sort: 2 },
     { key: "wOtto", text: "기록 화면 시안 확정", level: "week", date: todayStr, measure: { source: "check" }, parent: "mOtto", sort: 3 },
@@ -343,6 +347,11 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     "부모님께 전화", "장보기", "이력서 갱신", "영상 글 초안 쓰기", "자동 이체 날짜 바꾸기", "노트북 백업", "화분 물 주기", "택배 반품", "주간 계획 세우기",
     "사진 백업", "카드 명세서 확인", "OTTO 아이콘 다듬기", "회의 메모 정리", "헬스장 재등록", "우유 사기",
   ];
+  const goalTitles: Record<string, string[]> = {
+    wRun: ["러닝화 끈 갈기", "인터벌 코스 정하기", "러닝 기록 시계 충전", "크루 러닝 사진 올리기"],
+    wOtto: ["기록 화면 시안 A 다듬기", "OTTO 색 시안 정리", "기록 화면 글꼴 고르기"],
+    mOtto: ["OTTO 아이콘 다듬기", "보고판 카드 모양 확정", "미리 보기 주소 정리"],
+  };
   let doneCount = 0;
   for (let n = -85; n <= 0; n++) {
     const k = n >= -6 ? R.int(1, 3) : R.chance(0.6) ? R.int(0, 2) : 0;
@@ -350,9 +359,10 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
       const doneAt = atMs(n, hm(R.int(9, 22), R.int(0, 59)));
       if (doneAt > base) continue;
       clock = doneAt - R.int(1, 4) * DAY_MS;
-      const title = R.pick(doneTitles);
-      const proj = R.chance(0.3) ? R.pick(["otto", "crew", "move", "blog"]) : undefined;
       const g = R.chance(0.25) ? R.pick(["wOtto", "wRun", "mOtto"]) : undefined;
+      // 목표에 묶인 할 일은 그 목표에 맞는 일로(「러닝 3번」에 「장보기」가 닿아 보이지 않게)
+      const title = g ? R.pick(goalTitles[g]!) : R.pick(doneTitles);
+      const proj = g === "wRun" ? undefined : R.chance(0.3) ? R.pick(["otto", "crew", "move", "blog"]) : undefined;
       const r = todos.create({ title, dueDate: day(n), ...(proj ? { projectId: P[proj] } : {}), ...(g && goals[g] ? { goalId: goals[g] } : {}) });
       clock = doneAt;
       todos.complete(r.todo.id);
@@ -1239,24 +1249,8 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   const insReview = db.prepare(
     "INSERT INTO plan_reviews (level, period_start, period_end, draft_json, user_note, decisions_json, status, created_at, updated_at, done_at) VALUES (?, ?, ?, ?, ?, '{}', 'done', ?, ?, ?)",
   );
-  const pw = plan.get(goals.pwRun!);
-  if (pw) {
-    const draft = {
-      level: "week",
-      period: { start: pw.periodStart, end: pw.periodEnd },
-      done: { goals: [{ id: pw.id, text: pw.text, progress: "3/3" }], todos: 14, todoTitles: ["보고판 카드 모양 확정", "러닝화 주문", "크루 공지 쓰기"], records: [{ source: "workout", label: "운동", count: 5 }, { source: "diary", label: "일기", count: 4 }] },
-      missed: [],
-      next: [],
-      learnings: [],
-      untouched: { flagged: false, todos: 14, records: 9, touched: 11, upperGoals: 4, line: null },
-      archive: [],
-      body: "러닝 3번을 채웠고 할 일 14개를 끝냈어요. 일기는 4편으로 목표(5편)에 하나 모자랐어요.",
-      early: false,
-      daysLeft: 0,
-    };
-    const t = new Date(Date.parse(`${pw.periodEnd}T21:30:00+09:00`)).toISOString();
-    insReview.run("week", pw.periodStart, pw.periodEnd, JSON.stringify(draft), "일기는 자기 전에 한 줄이라도.", t, t, t);
-  }
+  // 지난주는 일부러 닫지 않는다 — 계획 지면 「지난 주 돌아보기」 인주 점 → 네 걸음 → 「이대로 닫기」가 살아 있게.
+  // 줄을 넣지 않으면 core 가 열 때 그 주 목표(러닝 3번 이룸, 일기 7편·러닝 40km·스케치·책 한 권 못 이룸)와 할 일·기록으로 초안을 만든다.
   const pm = plan.get(goals.pmRun!);
   if (pm) {
     const draft = {
@@ -1294,7 +1288,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   note(-1, "22:00", "wrap", "저녁 정리", "할 일 넷 끝 · 후보 3개 남음", "/today");
   note(-2, "12:00", "midweek", "주 중간 점검", "러닝 1/3 · 일기 2/5", "/plan");
   note(-3, "21:00", "command", "말로 시킨 일 끝", "「내일 아침 7시에 러닝 알림」을 넣었어요", "/otto");
-  note(-7, "21:30", "review", "지난주 돌아보기", "러닝 3번 채움 · 일기 하나 모자람", "/plan");
+  note(-3, "21:30", "review", "지난주 돌아보기", "러닝 3번 채움 · 못 이룬 목표 넷을 고를 차례", `/plan/review/week/${plan.get(goals.pwRun!)?.periodStart ?? ""}`);
 
   // ── 19. OTTO 와의 지난 대화 ─────────────────────────────
   log("OTTO 대화");

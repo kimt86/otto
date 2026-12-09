@@ -11,7 +11,7 @@ import { parseHash } from "../nav.ts";
 import type { ProjectBoard } from "../projects/projects-api.ts";
 import type { ConfirmResult, CreateResult, DraftPatch, Goal, GoalPatch, InterviewView, Level, LifeInput, LifePlan, Measure, MeasureDraft, PlanApi, PlanOverview } from "./plan-api.ts";
 import { IDLE, startEdit, withCheck, withTarget, type EditState, type LifeEdit } from "./plan-model.ts";
-import { capSentence, chainOf, countWord, dayWord, leftText, LIFE_NODE, periodLine, progressParts, shortWon, stemsOf, touchedDays, weekDots, yearBand } from "./altitude.ts";
+import { capSentence, chainOf, countWord, dayWord, laneX, leftText, LIFE_NODE, LOOSE_X, periodLine, progressParts, shortWon, stemsOf, touchedDays, weekDots, yearBand } from "./altitude.ts";
 import { emptyAdd, emptyUi, planActions, PlanBody, type AddMap, type Beats, type PlanActions, type PlanUi } from "./plan-view.tsx";
 import { draftPatch, EMPTY_ANSWER, InterviewBody, interviewActions, togglePick, type AnswerState, type DraftEdit, type InterviewActions } from "./interview-view.tsx";
 
@@ -124,6 +124,7 @@ function fakePlan(goals: Goal[] = [], life: LifePlan = { direction: "", areas: [
     board: vi.fn(async (): Promise<ProjectBoard> => ({ now: 0, projects: [], quietOver30d: [] })),
     beats: vi.fn(async () => ({ date: "2026-12-08", beats: {} as Beats })),
     goalTodos: vi.fn(async (_id: string, _p: { start: string; end: string }) => [] as Awaited<ReturnType<PlanApi["goalTodos"]>>),
+    pendingReviews: vi.fn(async () => ({ pending: [] as Awaited<ReturnType<PlanApi["pendingReviews"]>>["pending"] })),
     interviewLatest: vi.fn(async () => ({ interview: s.interview })),
     interviewStart: vi.fn(async () => {
       s.interview = iv({ step: "areas", question: Q.areas });
@@ -269,7 +270,12 @@ describe("고도 — 셈", () => {
     expect(st.up.get("y1")).toBe(LIFE_NODE);
     expect(st.up.has("w2")).toBe(false);
     expect(st.lane.has("w2")).toBe(false); // 선 없음
-    expect(st.lane.get("w1")).toBe(st.lane.get("y1"));
+    // lane 은 가는 높이로: 달로 가는 선 0 · 해로 가는 선 1 · 인생 줄기 2 — 많아야 셋, 올해 목표들은 한 줄기로 합친다
+    expect([st.lane.get("w1"), st.lane.get("m1"), st.lane.get("y1")]).toEqual([0, 1, 2]);
+    expect(st.lanes).toBeLessThanOrEqual(3);
+    expect(laneX(0)).toBeGreaterThan(laneX(2)); // 인생 줄기가 가장자리 쪽
+    expect(36 - laneX(0) - 3.5).toBeGreaterThanOrEqual(12); // 마디와 글(줄기 단 36px) 사이 12px 넘게
+    expect(LOOSE_X).toBe(laneX(2)); // 빈 고리는 가장자리 쪽(그 층엔 인생 줄기가 없다)
     expect([...chainOf(st, "m1")].sort()).toEqual(["life", "m1", "w1", "y1"]);
     expect([...chainOf(st, "w2")]).toEqual(["w2"]);
     // 인생 문장이 없으면 올해 목표는 선이 없다

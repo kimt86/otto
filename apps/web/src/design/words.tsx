@@ -1,5 +1,5 @@
 // 글이 UI 다 — 낱말 링크·주 단추·OTTO 문장·빈 상태·빈 자리·영수증(docs/design.md §3).
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./icon.tsx";
 import { OttoDot, type OttoState } from "./otto-dot.tsx";
 
@@ -35,20 +35,22 @@ export function WordLink({ label, onClick, href, seal, suggested, dot, disabled,
   );
 }
 
-/** 낱말 링크 여럿을 「 · 」 로 잇는다 */
+/** 낱말 링크 여럿을 「 · 」 로 잇는다. 점은 뒤 낱말 앞에 묶는다(줄이 바뀌어도 줄 끝에 점이 매달리지 않게) */
 export function WordLinks({ items, className }: { items: WordLinkProps[]; className?: string }) {
   return (
     <p className={`d-words${className ? ` ${className}` : ""}`}>
-      {items.map((it, i) => (
-        <Fragment key={i}>
-          {i > 0 && (
+      {items.map((it, i) =>
+        i === 0 ? (
+          <WordLink key={i} {...it} />
+        ) : (
+          <span key={i} className="d-words__item">
             <span className="d-words__sep" aria-hidden="true">
               ·
             </span>
-          )}
-          <WordLink {...it} />
-        </Fragment>
-      ))}
+            <WordLink {...it} />
+          </span>
+        ),
+      )}
     </p>
   );
 }

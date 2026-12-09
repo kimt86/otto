@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PlanSpace } from "./plan-view.tsx";
 import type { MissedGoal, PendingReview, Review, ReviewApi, ReviewLevel } from "./review-api.ts";
-import { letterTo, parseShrink, ReviewBody, reviewActions, type ArchivedMap, type ReviewActions, type ShrinkMap } from "./review-view.tsx";
+import { endsWithBatchim, letterOf, letterTo, parseShrink, periodWord, ReviewBody, reviewActions, type ArchivedMap, type ReviewActions, type ShrinkMap } from "./review-view.tsx";
 
 const missed = (id: string, text: string, o: Partial<MissedGoal> = {}): MissedGoal => ({
   id,
@@ -72,20 +72,27 @@ function setup(r: Review) {
   return { api, s, act, onError };
 }
 
-const html = (r: Review, step = 0, more: { shrink?: ShrinkMap; note?: string; pending?: PendingReview[]; archived?: ArchivedMap; writing?: boolean } = {}) =>
-  renderToStaticMarkup(<ReviewBody review={r} shrink={more.shrink ?? {}} note={more.note ?? ""} act={setup(r).act} ui={{ step, writing: !!more.writing }} {...(more.pending ? { pending: more.pending } : {})} {...(more.archived ? { archived: more.archived } : {})} />);
+const TODAY = "2026-12-09";
+const html = (r: Review, step = 0, more: { shrink?: ShrinkMap; note?: string; pending?: PendingReview[]; archived?: ArchivedMap; writing?: boolean; today?: string } = {}) =>
+  renderToStaticMarkup(
+    <ReviewBody review={r} shrink={more.shrink ?? {}} note={more.note ?? ""} act={setup(r).act} ui={{ step, writing: !!more.writing }} today={more.today ?? TODAY} {...(more.pending ? { pending: more.pending } : {})} {...(more.archived ? { archived: more.archived } : {})} />,
+  );
 const row = (h: string, id: string) => h.slice(h.indexOf(`data-missed="${id}"`), h.indexOf("</li>", h.indexOf(`data-missed="${id}"`)));
 
 describe("돌아보기 — 그리기", () => {
   it("전체 화면 지면 + 4칸 눈금, ① 한 것은 OTTO 초안을 편지처럼(머리·서명) 놓고 고칠 수 있다", () => {
-    const r = review("week", {}, { body: "러닝 3번을 채웠어요.\n일기는 하나 모자랐어요." });
-    const h = html(r);
+    const r = review("week", { early: false, daysLeft: 0 }, { body: "이번 주 한 것: 이룬 목표 1개, 끝낸 할 일 3개." });
+    const h = html(r, 0, { today: "2026-12-13" });
     expect(h).toContain('class="plan-full"');
     expect(h.match(/plan-ticks__tick/g)?.length).toBeGreaterThanOrEqual(4);
     expect(h).toContain('aria-current="step"');
     expect(h).toContain("data-letter");
     expect(h).toContain("12월 둘째 주에게");
-    expect(h).toContain('<p class="t-lead">러닝 3번을 채웠어요.</p>');
+    // 편지는 OTTO 가 문장으로 쓴다(core 규칙 글의 쌍점 나열을 그대로 놓지 않는다)
+    expect(h).toContain('<p class="t-lead">「책 한 권 읽기」를 이뤘어요.</p>');
+    expect(h).toContain("「운동 4번」은 셋 모자랐어요.");
+    expect(h).toContain("「방 정리」는 끝내지 못했어요.");
+    expect(h).not.toContain("한 것:");
     expect(h).toContain("OTTO");
     expect(h).toContain("고치기");
     expect(h).toContain("책 한 권 읽기");
@@ -94,6 +101,9 @@ describe("돌아보기 — 그리기", () => {
     expect(w).toContain("<textarea");
     expect(w).toContain("내가 다시 쓴 편지");
     expect(letterTo(review("month"))).toBe("12월에게");
+    // 그 달 1일이 든 주가 첫째 주: 11.30–12.6 은 12월 첫째 주
+    expect(letterTo(review("week", { periodStart: "2026-11-30", periodEnd: "2026-12-06" }))).toBe("12월 첫째 주에게");
+    expect(letterTo(review("week", { periodStart: "2026-11-23", periodEnd: "2026-11-29" }))).toBe("11월 다섯째 주에게"); // 11.1(일)이 든 10.26–11.1 이 11월 첫째 주
   });
 
   it("② 못 이룬 목표마다 「이어가기 · 줄이기 · 내려놓기」 낱말, OTTO 권함은 점선(suggested), 셀 수 없으면 줄이기 없음", () => {
@@ -265,5 +275,48 @@ describe("G3-1 중간 보기·지난 기간·보관", () => {
     const after = html(r, 2, { archived: s.archived });
     expect(after).toContain("보관했어요");
     expect(after.match(/>보관</g)).toHaveLength(1);
+  });
+});
+
+describe("D2-2 다듬기 — 편지·지난 주·걸음 이름", () => {
+  it("중간 보기 편지는 「N일 남았어요」로 시작하는 문장이고 쌍점 나열·「0개」·caption 숫자 되풀이가 없다", () => {
+    const r = review(
+      "week",
+      { early: true, daysLeft: 4 },
+      {
+        early: true,
+        daysLeft: 4,
+        done: { goals: [], todos: 6, todoTitles: [], records: [{ source: "workout", label: "운동", count: 2 }, { source: "diary", label: "일기", count: 2 }] },
+        missed: [missed("g1", "러닝 3번", { current: 1, target: 3, unit: "번" }), missed("g2", "일기 5편 쓰기", { current: 2, target: 5, unit: "편" })],
+        body: "중간 보기: 이번 주는 아직 4일 남았어요.\n이번 주 한 것: 이룬 목표 0개, 끝낸 할 일 6개.",
+      },
+    );
+    const letter = letterOf(r, TODAY);
+    expect(letter.split("\n")[0]).toMatch(/^나흘 남았어요\./);
+    expect(letter).toContain("「러닝 3번」은 두 번 남았어요.");
+    expect(letter).toContain("「일기 5편 쓰기」는 세 편 남았어요.");
+    expect(letter).toContain("일요일 저녁에 같이 돌아봐요.");
+    expect(letter).not.toMatch(/:|0개|중간 보기|6/);
+    const h = html(r);
+    expect(h).toContain("끝낸 할 일 6 · 운동 2 · 일기 2"); // 숫자는 caption 줄에만
+  });
+
+  it("지난 주는 「지난 주 돌아보기」, ④ 빈 문장도 지난 주, 뒤로 낱말은 걸음 이름 그대로(「← 다음 목표」)", () => {
+    const r = review("week", { periodStart: "2026-11-30", periodEnd: "2026-12-06", early: false, daysLeft: 0 }, { learnings: [] });
+    expect(periodWord(r, TODAY)).toBe("지난 주");
+    expect(periodWord(review("week"), TODAY)).toBe("이번 주");
+    expect(periodWord(review("week", { periodStart: "2026-11-16", periodEnd: "2026-11-22" }), TODAY)).toBe("그 주");
+    expect(html(r)).toContain("지난 주 돌아보기 · 11.30 – 12.6");
+    const last = html(r, 3);
+    expect(last).toContain("지난 주에 OTTO 가 짚은 것은 아직 없어요.");
+    expect(last).toContain("← 다음 목표");
+    expect(html(r, 1)).toContain("다음 목표 →");
+  });
+
+  it("받침: 끝 괄호 덧말을 떼고, 숫자는 읽는 소리로", () => {
+    expect(endsWithBatchim("러닝 3번(한 번은 10km)")).toBe(true);
+    expect(endsWithBatchim("일기 5편 쓰기")).toBe(false);
+    expect(endsWithBatchim("러닝 10")).toBe(true);
+    expect(endsWithBatchim("책 2")).toBe(false);
   });
 });

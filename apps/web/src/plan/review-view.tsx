@@ -15,7 +15,7 @@ export const CHOICE_TEXT: Record<Choice, string> = { carry: "이어가기", shri
 const CHOICE_DONE: Record<Choice, string> = { carry: "이어가기로 했어요", shrink: "줄이기로 했어요", drop: "내려놓았어요" };
 const LEVEL_WORD: Record<ReviewLevel, string> = { week: "주", month: "달" };
 const LAST_DAY: Record<ReviewLevel, string> = { week: "일요일", month: "말일" };
-export const STEPS = ["한 것", "못 이룬 것", "다음", "알게 된 것"] as const;
+export const STEPS = ["한 것", "못 이룬 것", "다음 목표", "알게 된 것"] as const;
 
 /** 중간 보기인가 — 응답 맨 위 칸 먼저, 없으면 초안 칸 */
 export const isEarly = (r: Review): boolean => r.status !== "done" && (r.early ?? r.draft.early ?? false);
@@ -32,14 +32,103 @@ export function parseShrink(text: string, goal: Pick<MissedGoal, "target">): num
   return n;
 }
 
-/** 편지에 놓을 글: 내가 고친 글(note)이 있으면 그것, 없으면 OTTO 초안 */
-export const letterText = (r: Review, note: string): string => (note.trim() ? note : r.draft.body);
+/** 편지에 놓을 글: 내가 고친 글(note)이 있으면 그것, 없으면 OTTO 가 쓰는 편지(letterOf) */
+export const letterText = (r: Review, note: string, today?: string): string => (note.trim() ? note : letterOf(r, today));
 
-/** 편지 머리 한 줄: 「12월 둘째 주에게」 */
+/** 받침(끝 글자): 끝 괄호 덧말은 떼고 본다. 숫자는 읽는 소리로(1·3·6·7·8·0 받침 있음), 그 밖(로마자 등)은 없음 */
+export function endsWithBatchim(text: string): boolean {
+  const t = text.trim().replace(/\s*\([^)]*\)$/, "").replace(/[」』"'.!?\s]+$/, "");
+  const ch = t.charCodeAt(t.length - 1);
+  if (ch >= 0xac00 && ch <= 0xd7a3) return (ch - 0xac00) % 28 !== 0;
+  const c = t[t.length - 1] ?? "";
+  if (/[0-9]/.test(c)) return "013678".includes(c);
+  return false;
+}
+const topic = (w: string) => (endsWithBatchim(w) ? "은" : "는");
+const object = (w: string) => (endsWithBatchim(w) ? "을" : "를");
+
+const NATIVE = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+/** 세는 말 앞 꼴(한 번 · 두 편 · 세 장) */
+const NATIVE_MOD = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+const COUNTERS = new Set(["번", "편", "개", "권", "장", "끼", "곳", "명"]);
+/** 남은·모자란 양: 세는 말이면 「두 번」, 잰 단위면 「12.5km」, 없으면 고유어(열까지) */
+const amount = (n: number, unit: string): string => {
+  const v = Math.round(n * 10) / 10;
+  const small = Number.isInteger(v) && v >= 1 && v <= 10;
+  if (unit && COUNTERS.has(unit)) return small ? `${NATIVE_MOD[v]} ${unit}` : `${v.toLocaleString("ko-KR")}${unit}`;
+  if (unit) return `${v.toLocaleString("ko-KR")}${unit}`;
+  return small ? NATIVE[v]! : `${v}개`;
+};
+/** 「A」, 「B」와 「C」 — 마지막 둘은 와/과로 잇는다 */
+const joinAnd = (xs: string[]): string => {
+  if (xs.length < 2) return xs.join("");
+  const head = xs.slice(0, -1);
+  const prev = head[head.length - 1]!;
+  return `${head.join(", ")}${endsWithBatchim(prev.replace(/[「」]/g, "")) ? "과" : "와"} ${xs[xs.length - 1]}`;
+};
+/** 편지에 못 이룬 목표를 몇 개까지 문장으로 쓰나(나머지는 ② 장에) */
+const LETTER_MISSED = 3;
+
+/** 오늘(브라우저 날짜) YYYY-MM-DD */
+const localToday = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const addDaysIso = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** 그 기간을 부르는 말: 「이번 주」 · 「지난 주」 · 그보다 앞이면 「그 주」(달도 같게) */
+export function periodWord(r: Pick<Review, "level" | "periodStart" | "periodEnd">, today: string = localToday()): string {
+  const w = LEVEL_WORD[r.level];
+  if (today >= r.periodStart && today <= r.periodEnd) return `이번 ${w}`;
+  if (today > r.periodEnd) {
+    const prevEnd = r.level === "week" ? addDaysIso(today, -7) : addDaysIso(`${today.slice(0, 8)}01`, -1);
+    if (r.periodEnd >= (r.level === "week" ? addDaysIso(prevEnd, -6) : `${prevEnd.slice(0, 8)}01`) && r.periodStart <= prevEnd) return `지난 ${w}`;
+    return `그 ${w}`;
+  }
+  return `이번 ${w}`;
+}
+
+/** OTTO 가 쓰는 편지(규칙 글 — 모델 없음). 쌍점 나열·「0개」 없이 문장으로: 남은 날 → 이룬 것 → 못 이룬 것(남은·모자란 양) → 맺음.
+ *  끝낸 할 일·기록 수는 편지 아래 caption 줄에만 둔다(같은 숫자를 두 번 말하지 않게) */
+export function letterOf(r: Review, today?: string): string {
+  const d = r.draft;
+  const early = isEarly(r);
+  const daysLeft = r.daysLeft ?? d.daysLeft ?? 0;
+  const word = periodWord(r, today);
+  const paras: string[] = [];
+  const head: string[] = [];
+  if (early) head.push(`${dayWord(daysLeft)} 남았어요.`);
+  const won = d.done.goals.map((g) => `「${g.text}」`);
+  if (won.length) {
+    const last = d.done.goals[d.done.goals.length - 1]!.text;
+    head.push(`${joinAnd(won)}${object(last)} 이뤘어요.`);
+  }
+  if (head.length) paras.push(head.join(" "));
+  const miss = d.missed.slice(0, LETTER_MISSED).map((m) => {
+    const q = `「${m.text}」${topic(m.text)}`;
+    if (m.decided) return `${q} ${m.decided.choice === "carry" ? "이어가기로 했어요" : m.decided.choice === "shrink" ? "줄여서 이어가기로 했어요" : "내려놓았어요"}.`;
+    if (!m.measurable || m.current === null || m.target === null) return early ? `${q} 아직이에요.` : `${q} 끝내지 못했어요.`;
+    const gap = m.target - m.current;
+    if (gap <= 0) return `${q} 선을 넘었어요.`;
+    return early ? `${q} ${amount(gap, m.unit ?? "")} 남았어요.` : `${q} ${amount(gap, m.unit ?? "")} 모자랐어요.`;
+  });
+  const more = d.missed.length - LETTER_MISSED;
+  if (more > 0) miss.push(`나머지 ${NATIVE[more] ?? `${more}개`}${endsWithBatchim(NATIVE[more] ?? "개") ? "은" : "는"} 다음 장에 적어 두었어요.`);
+  if (miss.length) paras.push(miss.join(" "));
+  if (!paras.length) return d.done.todos > 0 || d.done.records.length > 0 ? `${word}에는 목표에 닿은 것은 없지만, 손이 간 일은 아래에 적어 두었어요.` : `${word}에 남은 것이 아직 없어요.`;
+  if (early) paras.push(`${LAST_DAY[r.level]} 저녁에 같이 돌아봐요.`);
+  else if (r.status !== "done" && d.missed.some((m) => !m.decided)) paras.push(d.missed.length > 1 ? "못 이룬 것은 하나씩 어떻게 할지 정해 봐요." : "못 이룬 것은 어떻게 할지 정해 봐요.");
+  return paras.join("\n");
+}
+
+/** 편지 머리 한 줄: 「12월 둘째 주에게」. 그 달 1일이 든 주가 첫째 주 — 11.30–12.6 은 12월 첫째 주 */
 export function letterTo(r: Review): string {
+  if (r.level === "month") return `${Number(r.periodStart.slice(5, 7))}월에게`;
+  const end = addDaysIso(r.periodStart, 6);
+  // 주 안에 다음 달 1일이 들면 그 달의 첫째 주
+  if (end.slice(5, 7) !== r.periodStart.slice(5, 7)) return `${Number(end.slice(5, 7))}월 첫째 주에게`;
   const m = Number(r.periodStart.slice(5, 7));
-  if (r.level === "month") return `${m}월에게`;
-  // 그 달 1일이 든 주가 첫째 주(주는 월~일)
+  // 주는 월~일. 그 달 1일의 요일(월 = 0)
   const first = (new Date(`${r.periodStart.slice(0, 8)}01T00:00:00Z`).getUTCDay() + 6) % 7;
   const nth = Math.floor((Number(r.periodStart.slice(8, 10)) - 1 + first) / 7);
   return `${m}월 ${["첫째", "둘째", "셋째", "넷째", "다섯째"][nth] ?? `${nth + 1}번째`} 주에게`;
@@ -214,7 +303,6 @@ function Missed({ g, shrink, done, early, busy, act }: { g: MissedGoal; shrink: 
           }))}
         />
       )}
-      {!g.decided && !early && <p className="t-caption plan-rv-missed__rec">점선은 OTTO 가 권하는 것</p>}
       {open && (
         <div className="plan-rv-shrink" data-shrink={g.id}>
           <Field label="줄인 값" type="number" inputMode="numeric" value={shrink[g.id] ?? ""} onChange={(t) => act.setShrink(g.id, t)} onSubmit={() => void act.shrink(g)} />
@@ -241,9 +329,11 @@ export interface ReviewBodyProps {
   archived?: ArchivedMap;
   ui?: ReviewUi;
   setUi?: (u: ReviewUi) => void;
+  /** 오늘(시험용) — 「이번 주」·「지난 주」를 가른다 */
+  today?: string;
 }
 
-export function ReviewBody({ review, shrink, note, busy = false, act, pending = [], archived = {}, ui = { step: 0, writing: false }, setUi = () => {} }: ReviewBodyProps) {
+export function ReviewBody({ review, shrink, note, busy = false, act, pending = [], archived = {}, ui = { step: 0, writing: false }, setUi = () => {}, today = localToday() }: ReviewBodyProps) {
   if (!review) return <FullPage label="돌아보기" ticks={STEPS}>{null}</FullPage>;
   const d = review.draft;
   const done = review.status === "done";
@@ -252,8 +342,9 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
   const word = LEVEL_WORD[review.level];
   const step = Math.max(0, Math.min(3, ui.step));
   const go = (i: number) => setUi({ step: Math.max(0, Math.min(3, i)), writing: false });
-  const eyebrow = `${review.level === "week" ? "이번 주" : "이번 달"} 돌아보기 · ${md(review.periodStart)} – ${md(review.periodEnd)}${early ? ` · ${dayWord(daysLeft)} 남음, 미리 보기` : ""}`;
-  const letter = done ? d.body : letterText(review, note);
+  const pword = periodWord(review, today);
+  const eyebrow = `${pword} 돌아보기 · ${md(review.periodStart)} – ${md(review.periodEnd)}${early ? ` · ${dayWord(daysLeft)} 남음, 미리 보기` : ""}`;
+  const letter = letterText(review, done ? "" : note, today);
   const facts = [...(d.done.todos > 0 ? [`끝낸 할 일 ${d.done.todos}`] : []), ...d.done.records.map((r) => `${r.label} ${r.count}`)];
 
   let body: React.ReactNode;
@@ -270,7 +361,7 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
             <Field label="편지 고치기" hideLabel serif multiline autoFocus value={letter} onChange={(t) => act.setNote(t)} />
           ) : (
             <div className="plan-letter__body">
-              {(letter || `이번 ${word}에 남은 것이 아직 없어요.`).split(/\n+/).map((p, i) => (
+              {letter.split(/\n+/).map((p, i) => (
                 <p key={i} className="t-lead">
                   {p}
                 </p>
@@ -300,7 +391,7 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
       <section className="plan-rv-step" data-step="missed" data-sec="missed">
         <h1 className="t-title plan-rv-title">{early ? "아직 못 이룬 것" : "못 이룬 것"}</h1>
         {d.missed.length === 0 ? (
-          <Lead>{[`못 이룬 목표가 없어요.`, `이번 ${word}는 다 닿았어요.`]}</Lead>
+          <Lead>{[`못 이룬 목표가 없어요.`, `${pword}는 다 닿았어요.`]}</Lead>
         ) : (
           <ul className="plan-rv-list">
             {d.missed.map((g) => (
@@ -309,6 +400,7 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
           </ul>
         )}
         {early && d.missed.length > 0 && <p className="t-caption plan-rv-note">{LAST_DAY[review.level]} 저녁에 고를 수 있어요. 점선은 OTTO 가 권하는 것.</p>}
+        {!early && !done && d.missed.some((g) => !g.decided) && <p className="t-caption plan-rv-note plan-rv-missed__rec">점선은 OTTO 가 권하는 것</p>}
       </section>
     );
   else if (step === 2)
@@ -361,7 +453,7 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
       <section className="plan-rv-step" data-step="learnings" data-sec="learnings">
         <h1 className="t-title plan-rv-title">알게 된 것</h1>
         {d.learnings.length === 0 ? (
-          <p className="t-body t-ink-2 plan-rv-note">이번 {word}에 OTTO 가 짚은 것은 아직 없어요.</p>
+          <p className="t-body t-ink-2 plan-rv-note">{pword}에 OTTO 가 짚은 것은 아직 없어요.</p>
         ) : (
           <ul className="plan-rv-list">
             {d.learnings.map((l) => {

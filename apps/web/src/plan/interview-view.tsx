@@ -146,7 +146,7 @@ function AnswerLine({ q, answer, busy, act }: { q: InterviewQuestion; answer: An
   return (
     <form className="plan-answer" onSubmit={submit} data-answer>
       <span className="plan-answer__dot">
-        <OttoDot state={busy ? "thinking" : answer.text ? "typing" : "idle"} size={12} label="" />
+        <OttoDot state={busy ? "thinking" : "idle"} size={12} label="" />
       </span>
       <textarea
         className="plan-answer__input t-lead"

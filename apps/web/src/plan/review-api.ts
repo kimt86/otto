@@ -1,5 +1,6 @@
 // 돌아보기 화면(U36b)의 데이터 층. core rhythm/review.ts(U32)·api/reviews.ts 와 모양을 같게 둔다(바꾸면 둘 다).
 //   GET  /api/plan/reviews?level=week|month&date=        그 날이 든 기간의 돌아보기 {review, pending}
+//   GET  /api/plan/reviews/pending                       안 끝낸 바로 앞 주·달만 {pending} — 계획 지면 「지난 주 돌아보기」 인주 점(만들지 않음)
 //        review.early·daysLeft — 기간 마지막 날 전이면 중간 보기(고르기·저장·끝내기 409), pending — 안 끝낸 바로 앞 주·달(G3-1)
 //   POST /api/plan/reviews/:id/goals/:goalId {choice, target?}   못 이룬 목표 고르기 → {review, goal, next}
 //   POST /api/plan/reviews/:id/learnings/:key/save        알게 된 것 → 기억(memory_facts) {review, factId, created}
@@ -22,6 +23,8 @@ export interface MissedGoal {
   text: string;
   progress: string;
   measurable: boolean;
+  /** 합 목표의 단위(km·시간·원) — 횟수 목표는 "" (옛 초안엔 없음) */
+  unit?: string;
   current: number | null;
   target: number | null;
   recommend: Choice;
