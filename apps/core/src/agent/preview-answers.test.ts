@@ -43,6 +43,7 @@ describe("미리 보기 답", () => {
     expect(r.text).toContain("**4만 6,000원**");
     expect(r.text).toContain("2번");
     expect(r.text).toContain("친구랑 저녁 3만 4,000원");
+    expect(r.text).not.toContain("\n");
     expect(r.todo).toEqual({ title: "점심 도시락 싸기", dueDate: kstDay(NOW, 1), dueTime: "08:00", when: "내일 08:00" });
     expect(previewReply("내일 날씨 어때?", look)).toBeNull();
     // 표가 없어도 지어낸 값으로 답한다

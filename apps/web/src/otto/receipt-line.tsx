@@ -2,7 +2,6 @@
 //   「할 일 넣음 · 내일 15:00 치과 — 되돌리기」. 확인이 필요한 쓰기는 같은 꼴 + 「넣기 · 그만」. 대화 안에서는 계속 남는다.
 //   되돌린 것은 글 위로 줄이 그어지고 「되돌림」, 못 한 것은 인주 눈썹 글 「확인 필요」.
 import type { ReceiptView } from "./conversation-model.ts";
-import { Icon } from "../design/icon.tsx";
 
 export interface ReceiptActs {
   onUndo?: (runId: number) => void;
@@ -20,43 +19,41 @@ export interface ReceiptFail {
 }
 
 /**
- * 「들은 것 화면 와이어 그리기 · 내일 10:00」 → 가운뎃점이 줄 끝·줄 머리에 홀로 남지 않게 「· 내일 10:00」을 한 덩이로.
- * 뒤쪽 짧은 조각(12자까지)은 통째로, 첫 조각·긴 조각은 점과 첫 낱말만 묶는다(앞 낱말 바로 뒤에 붙어 있게).
+ * 「들은 것 화면 와이어 그리기 · 내일 10:00」 → [넣은 것, 시각 덩어리]. 괘선 사이 한 줄을 지키려고
+ * 넣은 것만 말줄임으로 줄고 뒤 조각(시각·자리)은 줄지 않는 한 덩어리다(J1-6 다듬기).
  */
-export function DotJoined({ text, lead = false }: { text: string; lead?: boolean }) {
-  const parts = text.split(" · ");
+export function splitWhere(where: string): [string, string] {
+  const parts = where.split(" · ");
+  return [parts[0] ?? "", parts.slice(1).join(" · ")];
+}
+
+/** 영수증 한 줄의 글: 「할 일 넣음 · 점심 도시락 싸기 · 내일 08:00」 — 넣은 것만 말줄임, 시각은 한 덩어리 */
+export function ReceiptWhat({ word, where, off = false, flag = false }: { word: string; where: string; off?: boolean; flag?: boolean }) {
+  const [title, when] = splitWhere(where);
+  const offCls = off ? " otto-receipt__word--off" : "";
   return (
-    <>
-      {parts.map((p, i) => {
-        if (i === 0 && !lead) return <span key={i}>{p}</span>;
-        const sep = " ";
-        if (i > 0 && p.length <= 12)
-          return (
-            <span key={i}>
-              {sep}
-              <span className="otto-nb">
-                <span aria-hidden="true">·</span>
-                {"\u00a0"}
-                {p}
-              </span>
-            </span>
-          );
-        const sp = p.indexOf(" ");
-        const head = sp > 0 ? p.slice(0, sp) : p;
-        const rest = sp > 0 ? p.slice(sp) : "";
-        return (
-          <span key={i}>
-            {sep}
-            <span className="otto-nb">
-              <span aria-hidden="true">·</span>
-              {"\u00a0"}
-              {head}
-            </span>
-            {rest}
-          </span>
-        );
-      })}
-    </>
+    <p className="otto-receipt__what">
+      {flag && <span className="t-label otto-receipt__flag">확인 필요</span>}
+      <span className={`otto-receipt__word${offCls}`}>{word}</span>
+      {title && (
+        <span className={`otto-receipt__title${offCls}`} title={title}>
+          {" "}
+          <span className="otto-receipt__dot" aria-hidden="true">
+            ·
+          </span>{" "}
+          {title}
+        </span>
+      )}
+      {when && (
+        <span className={`otto-receipt__when${offCls}`}>
+          {" "}
+          <span className="otto-receipt__dot" aria-hidden="true">
+            ·
+          </span>{" "}
+          {when}
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -67,15 +64,7 @@ export function ReceiptLine({ r, acts = {} }: { r: ReceiptView; acts?: ReceiptAc
   return (
     <>
       <div className="otto-receipt" data-state={r.state} data-receipt={r.key} aria-busy={busy || undefined}>
-        <p className="otto-receipt__what">
-          {r.state === "failed" && <span className="t-label otto-receipt__flag">확인 필요</span>}
-          <span className={`otto-receipt__word${off ? " otto-receipt__word--off" : ""}`}>{r.what}</span>
-          {r.where && (
-            <span className={`otto-receipt__where${off ? " otto-receipt__word--off" : ""}`}>
-              <DotJoined text={r.where} lead />
-            </span>
-          )}
-        </p>
+        <ReceiptWhat word={r.what} where={r.where} off={off} flag={r.state === "failed"} />
         <span className="otto-receipt__acts">
           {r.state === "done" && r.runId !== undefined && acts.onUndo && (
             <>
@@ -83,7 +72,6 @@ export function ReceiptLine({ r, acts = {} }: { r: ReceiptView; acts?: ReceiptAc
                 —
               </span>
               <button type="button" className="otto-receipt__act" disabled={busy} data-undo={r.runId} onClick={() => acts.onUndo?.(r.runId!)}>
-                <Icon name="undo" size={14} />
                 되돌리기
               </button>
             </>

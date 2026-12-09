@@ -13,7 +13,7 @@ import { SessionsContext } from "../sessions.tsx";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import { OttoDot } from "../design/otto-dot.tsx";
 import { failureOf, hhmm, isRawFailureText, sentencesOf, type Failure, type ReceiptView } from "./conversation-model.ts";
-import { Receipts, type ReceiptActs } from "./receipt-line.tsx";
+import { Receipts, ReceiptWhat, type ReceiptActs } from "./receipt-line.tsx";
 
 /** OTTO 말 마크다운 → 지면 조판(상자 없음). 링크는 https 만 새 창 */
 const MD: Components = {
@@ -185,13 +185,7 @@ export function OttoLine({
             const url = safeUrl(a.url);
             return (
               <div key={i} className="otto-receipt" data-state="made">
-                <p className="otto-receipt__what">
-                  <span className="otto-receipt__word">{ARTIFACT[a.kind].label} 만듦</span>
-                  <span className="otto-receipt__where">
-                    <span aria-hidden="true"> · </span>
-                    {a.title}
-                  </span>
-                </p>
+                <ReceiptWhat word={`${ARTIFACT[a.kind].label} 만듦`} where={a.title} />
                 {url && (
                   <span className="otto-receipt__acts">
                     <span className="otto-receipt__dash" aria-hidden="true">

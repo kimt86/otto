@@ -146,15 +146,10 @@ export function previewReply(question: string, look: PreviewLook): PreviewReply 
       const f = look.food();
       const sum = f?.sum ?? 214_500;
       const count = f?.count ?? 23;
-      const goal = 350_000;
-      const left = goal - sum;
-      const top = f?.top ? ` 가장 큰 한 건은 ${f.top.memo} ${won(f.top.amount)}이었어요.` : "";
+      // peek(답 하나)에 다 들어가게 세 문장 — 390 폭 명조 4줄 안(J1-6 다듬기)
+      const top = f?.top ? ` 가장 큰 건 ${f.top.memo} ${won(f.top.amount)}이에요.` : "";
       return {
-        text:
-          `이번 달 식비는 지금까지 **${won(sum)}**이에요. 점심·커피·외식을 합쳐 ${count}번 썼어요.${top}\n\n` +
-          (left > 0
-            ? `외식비 목표(35만 원 이하)까지 ${won(left)} 남았어요. 이 흐름이면 달 끝에 조금 넉넉하게 닿아요. 내일 점심은 도시락으로 할 일에 넣어 둘게요.`
-            : `외식비 목표(35만 원 이하)를 ${won(-left)} 넘었어요. 남은 날은 점심을 도시락으로 바꿔 볼까요? 내일 할 일에 넣어 둘게요.`),
+        text: `이번 달 식비는 **${won(sum)}** · ${count}번이에요.${top} 내일 점심 도시락을 할 일에 넣었어요.`,
         todo: { title: "점심 도시락 싸기", dueDate: tomorrow, dueTime: "08:00", when: "내일 08:00" },
       };
     }

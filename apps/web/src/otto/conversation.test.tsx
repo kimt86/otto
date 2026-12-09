@@ -22,10 +22,10 @@ import {
   sentencesOf,
   splitSummary,
 } from "./conversation-model.ts";
-import { CONV_PEEK, receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
+import { CONV_PEEK, hiddenUnder, receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
 import { installMiniDom, type MiniDocument, type MiniElement } from "../design/mini-dom.ts";
 import { Sheet, type Detent } from "../design/sheet.tsx";
-import { DotJoined, ReceiptLine } from "./receipt-line.tsx";
+import { ReceiptLine, ReceiptWhat, splitWhere } from "./receipt-line.tsx";
 import { Suggestions, TodaysWords } from "./suggestions.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -163,10 +163,50 @@ describe("조판(말풍선 없음)", () => {
     expect(saved.match(/class="otto-me__chip"/g)).toHaveLength(1);
     expect(saved).not.toContain("data-pending");
   });
-  it("영수증의 가운뎃점은 뒤 낱말과 한 덩이(「· 내일 10:00」 nowrap)", () => {
-    const h = renderToStaticMarkup(<DotJoined lead text="들은 것 화면 와이어 그리기 · 내일 10:00" />);
-    expect(h).toContain('<span class="otto-nb"><span aria-hidden="true">·</span>\u00a0내일 10:00</span>');
-    expect(h).toContain('<span class="otto-nb"><span aria-hidden="true">·</span>\u00a0들은</span> 것 화면 와이어 그리기');
+  it("영수증은 괘선 사이 한 줄: 넣은 것만 말줄임, 시각은 한 덩어리(줄 머리에 가운뎃점이 홀로 오지 않음)", () => {
+    expect(splitWhere("들은 것 화면 와이어 그리기 · 내일 10:00")).toEqual(["들은 것 화면 와이어 그리기", "내일 10:00"]);
+    expect(splitWhere("러닝")).toEqual(["러닝", ""]);
+    const h = renderToStaticMarkup(<ReceiptWhat word="할 일 넣음" where="점심 도시락 싸기 · 내일 08:00" />);
+    expect(h).toMatch(/class="otto-receipt__title"[^>]*>.*점심 도시락 싸기<\/span>/);
+    expect(h).toMatch(/class="otto-receipt__when"> <span class="otto-receipt__dot" aria-hidden="true">·<\/span> 내일 08:00<\/span>/);
+    const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.otto-receipt__what \{[^}]*white-space: nowrap;/);
+    expect(css).toMatch(/\.otto-receipt__title \{[^}]*text-overflow: ellipsis;/);
+    // 좁으면 시각은 아래 caption 줄로, 가운뎃점 없이
+    expect(css).toMatch(/\.otto-receipt__when \.otto-receipt__dot \{\s*display: none;/);
+  });
+  it("방금 온 답의 영수증도 다시 읽은 답과 같은 폭(괘선에 음수 여백 없음 — 물빛만 ::before 로 번짐)", () => {
+    const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
+    const fresh = /\.otto-turn--otto\[data-fresh\] \+ \.otto-receipts \.otto-receipt\[data-state="done"\] \{([^}]*)\}/.exec(css)![1]!;
+    expect(fresh).not.toMatch(/margin/);
+    expect(fresh).not.toMatch(/padding/);
+  });
+  it("peek: 영수증은 답 글과 떼어 아래 끝 자리(sticky)에 늘 보이고, 답 글만 그 위에서 잘린다", () => {
+    const h = renderToStaticMarkup(<TurnList compact turns={turns} draft={null} now={now} acts={{ onUndo: () => {} }} onMore={() => {}} />);
+    const foot = h.indexOf('class="otto-peek-foot"');
+    expect(foot).toBeGreaterThan(h.indexOf("성수동 국숫집"));
+    // 영수증(확인 줄 「넣기」)은 foot 안에만
+    expect(h.indexOf('data-approve="ap1"')).toBeGreaterThan(foot);
+    expect(h.match(/data-approve="ap1"/g)).toHaveLength(1);
+    const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.otto-peek-foot \{\s*position: sticky;\s*bottom: 0;/);
+    // 답을 기다리는 동안은 foot 없음
+    expect(renderToStaticMarkup(<TurnList compact turns={turns} draft={{ threadId: T, userText: "더", text: "", tool: null, tools: [], phase: "waiting" }} onMore={() => {}} />)).not.toContain("otto-peek-foot");
+  });
+  it("peek 넘침: 답 글 아래 끝이 foot 에 가려질 때만 페이드 + 「더 보기」", () => {
+    expect(hiddenUnder({ bottom: 700 }, { top: 680 })).toBe(true);
+    expect(hiddenUnder({ bottom: 668 }, { top: 680 })).toBe(false);
+    expect(hiddenUnder(null, { top: 680 })).toBe(false);
+    const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.otto-peek-foot\[data-over\]::before \{[^}]*height: 28px;/);
+  });
+  it("peek 에서 답하지 못한 때: 영어 날 오류 글 없이 인주 「확인 필요」 한 줄, 영수증 자리 없음", () => {
+    const fail = buildTurns([msg("u1", "user", "내일 날씨 어때?", "2026-12-09T00:05:00.000Z"), { ...msg("a1", "assistant", "Not logged in · Please run /login", "2026-12-09T00:05:02.000Z"), status: "error" }], [], [], T);
+    const h = renderToStaticMarkup(<TurnList compact turns={fail} draft={null} now={now} onRetry={() => {}} />);
+    expect(h).not.toMatch(/Not logged|Please run|\/login/i);
+    expect(h).toContain('<span class="t-label otto-fail__label">확인 필요</span>');
+    expect(h).not.toContain("otto-says__body");
+    expect(h).not.toContain("otto-peek-foot");
   });
   it("되돌린 영수증은 글 위로 줄 + 「되돌림」, 되돌리기 없음", () => {
     const h = renderToStaticMarkup(<ReceiptLine r={receiptOfRun(run({ status: "undone" }))!} acts={{ onUndo: () => {} }} />);

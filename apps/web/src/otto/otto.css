@@ -30,6 +30,67 @@
   margin: calc(var(--s-2) * -1) 0 0;
 }
 
+/* peek 아래 끝: 영수증은 답 글과 떼어 늘 보이고(sticky), 답이 넘치면 그 위로 paper-raised 페이드 + caption 「더 보기」 */
+.otto-peek-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--paper-raised);
+}
+.otto-peek-foot[data-over]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 28px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--paper-raised) 0%, transparent), var(--paper-raised));
+  pointer-events: none;
+}
+/* peek 은 영수증이 시트 아래 끝(OTTO 줄 바로 위)에 붙게 본문 아래 여백을 줄인다 */
+.d-sheet__body:has(> .otto-conv[data-detent="peek"]) {
+  padding-bottom: var(--s-2);
+}
+.otto-peek-foot .otto-receipts {
+  margin-top: 0;
+}
+.otto-peek-foot__more {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 1;
+  min-height: var(--hit);
+  padding: 0 0 0 var(--s-4);
+  border: 0;
+  background: linear-gradient(to right, transparent, var(--paper-raised) var(--s-4));
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+/* 시트에서 위로 넘긴 글: 머리 줄 아래로 글자가 반만 잘려 보이지 않게 위쪽에도 같은 페이드(넘긴 만큼만 나타난다) */
+@supports (animation-timeline: scroll()) {
+  .d-sheet__body > .otto-conv::before {
+    content: "";
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: block;
+    height: 28px;
+    margin-bottom: -28px;
+    background: linear-gradient(to top, color-mix(in srgb, var(--paper-raised) 0%, transparent), var(--paper-raised));
+    pointer-events: none;
+    animation: otto-top-fade linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 28px;
+  }
+  @keyframes otto-top-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
 /* 날 머리: label + 남은 폭을 채우는 괘선 */
 .otto-day {
   display: flex;
@@ -446,13 +507,6 @@
   padding: 0 var(--s-3);
   background: var(--seal-wash);
 }
-/* 가운뎃점과 뒤 낱말 한 덩이(점이 줄 끝·줄 머리에 홀로 남지 않게) */
-.otto-nb {
-  white-space: nowrap;
-}
-.otto-nb > [aria-hidden] {
-  color: var(--ink-3);
-}
 /* 단추가 실패한 영수증: 그 줄 아래 인주 label + caption 한 줄(상자·빨강 없음) */
 .otto-receipt__fail {
   display: flex;
@@ -468,23 +522,72 @@
 .otto-receipt__fail .t-caption {
   color: var(--ink-2);
 }
+/* 방금 온 답의 영수증: 괘선은 다시 읽은 답과 같은 폭(OTTO 말 왼쪽 끝 ~ 여백 끝). 인주 물빛만 뒤 판(::before)으로 좌우 8px 번진다 */
 .otto-turn--otto[data-fresh] + .otto-receipts .otto-receipt[data-state="done"] {
-  margin: 0 calc(var(--s-2) * -1);
-  padding: 0 var(--s-2);
+  position: relative;
+  isolation: isolate;
+}
+.otto-turn--otto[data-fresh] + .otto-receipts .otto-receipt[data-state="done"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--s-2) * -1);
+  z-index: -1;
+  pointer-events: none;
   animation: d-wash 4s var(--m-settle-e) both;
 }
+/* 괘선 사이 한 줄: 넣은 것만 말줄임으로 줄고, 낱말·시각은 줄지 않는 덩어리 */
 .otto-receipt__what {
+  flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0 0.3em;
   margin: 0;
   padding: var(--s-2) 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  word-break: keep-all;
+  white-space: nowrap;
   font-family: var(--font-sans);
   font-size: 0.875rem;
   line-height: 1.25rem;
+}
+.otto-receipt__word,
+.otto-receipt__when,
+.otto-receipt__flag {
+  flex: none;
+}
+.otto-receipt__title {
+  flex: 0 1 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+.otto-receipt__when {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.otto-receipt__dot {
+  color: var(--ink-3);
+}
+/* 한 줄이 좁으면(여백 단 등) 넣은 것을 줄이지 않고 시각을 그 아래 caption 한 줄로(가운뎃점 없이) */
+.otto-receipt {
+  container-type: inline-size;
+}
+@container (max-width: 310px) {
+  .otto-receipt__what {
+    flex-wrap: wrap;
+  }
+  .otto-receipt__title {
+    flex: 1 1 0;
+  }
+  .otto-receipt__when {
+    flex-basis: 100%;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    color: var(--ink-3);
+  }
+  .otto-receipt__when .otto-receipt__dot {
+    display: none;
+  }
 }
 .otto-receipt__flag {
   margin-right: var(--s-2);
@@ -493,9 +596,6 @@
 .otto-receipt__word {
   color: var(--ink);
   font-weight: 600;
-}
-.otto-receipt__where {
-  color: var(--ink-2);
 }
 .otto-receipt__word--off {
   color: var(--ink-3);

@@ -15,7 +15,7 @@ import { fillLine, onChatSheet, type AskContext, type ChatSheetOpen } from "../s
 import { Sheet, type Detent } from "../design/sheet.tsx";
 import { WordLinks } from "../design/words.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
-import { buildTurns, contextEyebrow, continueThreadId, dayHead, dayKey, readLastThread, receiptOfRun, resolveOpen, routeWake, saveLastThread, type ConvView, type Turn } from "./conversation-model.ts";
+import { buildTurns, contextEyebrow, continueThreadId, dayHead, dayKey, readLastThread, receiptOfRun, resolveOpen, routeWake, saveLastThread, type ConvView, type ReceiptView, type Turn } from "./conversation-model.ts";
 import { Receipts, type ReceiptActs, type ReceiptFail } from "./receipt-line.tsx";
 import { DraftLine, MeBrief, MeLine, OttoLine } from "./turn.tsx";
 import { MarginQuiet, Suggestions } from "./suggestions.tsx";
@@ -23,8 +23,8 @@ import "./otto.css";
 
 type RunRow = CommandRunView & { kind?: string; summary?: string };
 
-/** 대화 시트 peek 높이(화면 비율): 아래 OTTO 줄(뜻 칩 포함)을 빼고도 내 말 칩 + 답 네댓 줄 + 영수증 한 줄이 보이게(J1-6, docs/open-items/J1-6.md) */
-export const CONV_PEEK = 0.46;
+/** 대화 시트 peek 높이(화면 비율): 아래 OTTO 줄(뜻 칩 포함)을 빼고도 내 말 칩 + 답 네 줄 + 영수증 한 줄이 보이게(J1-6, docs/open-items/J1-6.md). Sheet 가 half-0.05 로 묶는다 */
+export const CONV_PEEK = 0.5;
 
 /**
  * 한 턴 보내고 흘러오는 답을 붙인다(SSE — api.ts sendMessage). user: 서버가 저장한 내 글, draft: 답 초안 고치기.
@@ -135,6 +135,7 @@ export function TurnList({
   now = Date.now(),
   onStop,
   onRetry,
+  onMore,
 }: {
   turns: Turn[];
   draft: Draft | null;
@@ -147,6 +148,8 @@ export function TurnList({
   onStop?: () => void;
   /** 답하지 못한 OTTO 말의 「다시」 — 그 앞 내 말을 다시 보낸다 */
   onRetry?: (text: string) => void;
+  /** peek 에서 답이 넘칠 때 「더 보기」(half 로) */
+  onMore?: () => void;
 }) {
   const waiting = draft !== null || remoteBusy;
   // peek(답 하나): 마지막 OTTO 말과 그 앞 내 말(칩 한 줄) — 무엇에 대한 답인지 보인다. 기다리는 동안은 보낸 말 칩 + 생각 중 줄
@@ -179,6 +182,7 @@ export function TurnList({
     return text ? () => onRetry(text) : undefined;
   };
   const out: ReactNode[] = [];
+  let peekReceipts: ReceiptView[] = [];
   let day = "";
   shown.forEach((t, i) => {
     const k = dayKey(t.at);
@@ -192,8 +196,11 @@ export function TurnList({
       );
     }
     if (t.kind === "me") out.push(<MeLine key={t.id} m={t.m} />);
-    else if (t.kind === "otto")
-      out.push(<OttoLine key={t.id} m={t.m} receipts={t.receipts} googleBroken={googleBroken} fresh={t.id === freshId} onRetry={retryOf(i)} {...(acts ? { acts } : {})} />);
+    else if (t.kind === "otto") {
+      // peek: 영수증은 답 글과 떼어 시트 아래(OTTO 줄 바로 위)에 늘 보이게 — 답 글만 그 위에서 잘린다
+      if (compact) peekReceipts = t.receipts;
+      out.push(<OttoLine key={t.id} m={t.m} receipts={compact ? [] : t.receipts} googleBroken={googleBroken} fresh={t.id === freshId} onRetry={retryOf(i)} {...(acts ? { acts } : {})} />);
+    }
     else out.push(<Receipts key={t.id} items={t.receipts} {...(acts ? { acts } : {})} />);
   });
   return (
@@ -213,6 +220,48 @@ export function TurnList({
         />
       )}
       {waiting && <DraftLine draft={draft} remote={remoteBusy && !draft} {...(onStop ? { onStop } : {})} />}
+      {compact && !waiting && (peekReceipts.length > 0 || onMore) && <PeekFoot receipts={peekReceipts} {...(acts ? { acts } : {})} {...(onMore ? { onMore } : {})} />}
+    </div>
+  );
+}
+
+/** 넘침 재기: 답 글(foot 바로 앞)의 아래 끝이 아래에 붙은 자리에 가려졌나 */
+export function hiddenUnder(above: { bottom: number } | null | undefined, foot: { top: number }): boolean {
+  return !!above && above.bottom > foot.top + 2;
+}
+
+/**
+ * peek 아래 끝(OTTO 줄 바로 위)에 붙는 자리: 영수증 줄(늘 보임) + 답이 넘칠 때만 paper-raised 페이드와 caption 「더 보기」(half 로).
+ * 시트 본문(.d-sheet__body) 안에서 sticky 로 아래에 붙는다.
+ */
+export function PeekFoot({ receipts, acts, onMore }: { receipts: ReceiptView[]; acts?: ReceiptActs; onMore?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const body = ref.current?.closest?.(".d-sheet__body") as HTMLElement | null | undefined;
+    if (!body) return;
+    const check = () => {
+      const f = ref.current;
+      if (f) setOver(hiddenUnder(f.previousElementSibling?.getBoundingClientRect(), f.getBoundingClientRect()));
+    };
+    check();
+    body.addEventListener("scroll", check, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    ro?.observe(body);
+    if (body.firstElementChild) ro?.observe(body.firstElementChild);
+    return () => {
+      body.removeEventListener("scroll", check);
+      ro?.disconnect();
+    };
+  }, []);
+  return (
+    <div ref={ref} className="otto-peek-foot" data-over={over ? "" : undefined}>
+      {over && onMore && (
+        <button type="button" className="t-caption otto-peek-foot__more" onClick={onMore}>
+          더 보기
+        </button>
+      )}
+      <Receipts items={receipts} {...(acts ? { acts } : {})} />
     </div>
   );
 }
@@ -230,6 +279,7 @@ function ThreadView({
   onSent,
   onNew,
   onError,
+  onMore,
 }: {
   id: string;
   context: ChatContext | undefined;
@@ -242,6 +292,7 @@ function ThreadView({
   onSent: (threadId: string) => void;
   onNew: () => void;
   onError: (e: unknown) => void;
+  onMore?: () => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -406,6 +457,7 @@ function ThreadView({
         freshId={freshId}
         onStop={() => void api.interrupt(id).catch(onError)}
         onRetry={(t) => void send(t)}
+        {...(onMore ? { onMore } : {})}
       />
       {note && <p className="t-caption otto-conv__note">{note}</p>}
       <div ref={end} className="otto-conv__end" />
@@ -612,6 +664,7 @@ export function OttoConversationHost({
       onSent={(tid) => saveLastThread({ threadId: tid, at: Date.now() })}
       onNew={startNew}
       onError={onError}
+      onMore={() => setDetent("half")}
     />
   ) : view.kind === "new" ? (
     <Suggestions tab={view.context.tab} />
