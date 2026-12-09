@@ -1,4 +1,5 @@
 // Claude Code 화면(리디자인 S2b)의 실제 마크업(react-dom/server). 효과(API 읽기)는 돌지 않는다.
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Approval, CcHost } from "../api.ts";
@@ -314,5 +315,37 @@ describe("S3 측정 뒤 고침", () => {
       );
     expect(head(true)).toMatch(/class="shell-connword t-caption" role="status">붙는 중</);
     expect(head(false)).not.toContain("shell-connword");
+  });
+});
+
+/** cc-screen.css 의 한 선택자 규칙 몸통(주석 뺌) — 화면 시험이 DOM 없이 돌므로 선언을 직접 본다 */
+const ccCss = readFileSync(new URL("./cc-screen.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const ruleBody = (sel: string) => {
+  const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [...ccCss.matchAll(new RegExp(`(?:^|[}\\s])${esc}\\s*\\{([^{}]*)\\}`, "g"))].map((m) => m[1]!).join(";");
+};
+
+describe("세션 머리 위 여백(J3-3)", () => {
+  it("폰 머리는 safe-area + 16px 에서 시작한다 — 다른 깊은 화면의 「← 뒤로」 글과 같은 높이", () => {
+    expect(ruleBody(".ccs-head")).toMatch(/padding:\s*calc\(env\(safe-area-inset-top\) \+ var\(--s-4\)\)/);
+  });
+  it("넓은 화면 머리는 지금 배치(위 16px)를 그대로 둔다", () => {
+    expect(ruleBody(".ccs-head--one")).toMatch(/padding:\s*var\(--s-4\) var\(--s-5\) var\(--s-3\) var\(--s-6\)/);
+  });
+  it("머리 괘선 아래 종이색 페이드가 대화 첫 줄을 덮고, 누름은 통과한다", () => {
+    const fade = ruleBody(".ccs-head::after");
+    expect(fade).toMatch(/top:\s*100%/);
+    expect(fade).toMatch(/linear-gradient\(var\(--paper\)/);
+    expect(fade).toMatch(/pointer-events:\s*none/);
+    expect(ruleBody(".ccs-head")).toMatch(/position:\s*relative/);
+  });
+  it("뒤로·더보기·상태 점은 44px 누름 칸이고, 상태 점은 머리 줄 가운데로 내려온다", () => {
+    expect(ruleBody(".ccs-head__more")).toMatch(/width:\s*var\(--hit\);\s*height:\s*var\(--hit\)/);
+    expect(ruleBody(".shell[data-session] .shell-main__status")).toMatch(/top:\s*calc\(env\(safe-area-inset-top\) \+ var\(--s-4\)/);
+    const phone = renderToStaticMarkup(
+      <SessionHeader session={ses("head-gap", "needs_attention")} now={Date.now()} layout="narrow" back showHost={false} sendable onBack={() => {}} onInterrupt={() => {}} onMore={() => {}} />,
+    );
+    expect(phone).toContain('class="ccs-head__back"');
+    expect(phone).toContain('class="ccs-head__more"');
   });
 });

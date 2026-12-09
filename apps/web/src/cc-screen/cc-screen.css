@@ -142,11 +142,26 @@ body.resizing * {
 
 /* ═══ 머리 한 줄 「← 프로젝트 / 세션 이름 · 상태 낱말 … ‹ › 중단 ⋯」 ════════ */
 
+/* 폰 머리 위 여백: 눈썹 글(프로젝트 · 상태 낱말)이 다른 깊은 화면의 「← 뒤로」 글과 같은 높이(safe-area + 16px)에서 시작한다 */
 .ccs-head {
+  position: relative;
+  z-index: 2;
   flex: none;
   display: grid;
-  padding: calc(env(safe-area-inset-top) + var(--s-2)) var(--s-4) var(--s-3) var(--s-5);
+  padding: calc(env(safe-area-inset-top) + var(--s-4)) var(--s-4) var(--s-3) var(--s-5);
   border-bottom: 1px solid var(--rule);
+}
+/* 머리 괘선 아래 종이색 페이드 — 대화가 괘선 밑으로 반쯤 잘려 걸리지 않고 스며 사라진다(누름은 아래로 통과) */
+.ccs-head::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: var(--s-5);
+  margin-top: 1px;
+  background: linear-gradient(var(--paper), color-mix(in srgb, var(--paper) 0%, transparent));
+  pointer-events: none;
 }
 .ccs-head--one {
   padding: var(--s-4) var(--s-5) var(--s-3) var(--s-6);
@@ -2292,6 +2307,10 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   /* 머리 오른쪽에 틀의 상태 점(44px) 자리 */
   .ccs-head {
     padding-right: calc(var(--hit) + var(--s-1));
+  }
+  /* 세션 화면에선 틀의 상태 점을 머리 줄(← · ⋯)과 같은 가운데 높이로 내린다: 머리 위 여백 16px + 두 줄 제목(58px)의 반 − 점 칸(44px)의 반 */
+  .shell[data-session] .shell-main__status {
+    top: calc(env(safe-area-inset-top) + var(--s-4) + 29px - var(--hit) / 2);
   }
   /* 폰 머리: 상태 낱말은 프로젝트 눈썹 줄 끝으로 올려 세션 이름이 한 줄을 다 쓴다 */
   .ccs-head__title {
