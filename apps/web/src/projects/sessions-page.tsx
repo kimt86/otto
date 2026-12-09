@@ -15,12 +15,25 @@ import { BroadcastSheet } from "../cc-screen/broadcast.tsx";
 import { canSend, isLive } from "../cc-screen/list-model.ts";
 import { CcNav } from "../cc-screen/toolbar.tsx";
 import { sessionHash } from "../sessions.tsx";
+import { collapsedLine } from "../approvals.tsx";
 import { FaceLine, type LineFace, type LineState } from "./room.tsx";
 import { agoWord } from "./workshop-list.tsx";
 import "./workshop.css";
 
+/** 내 차례 줄의 둘째 줄: 무엇을 기다리나(사람 말) · 언제 — 명령은 줄을 눌러 들어가서 본다 */
+export function waitLine(r: CcRow, cards: Approval[], now: number): string {
+  const card = r.key.startsWith("a:") ? cards.find((a) => `a:${a.id}` === r.key) : cards.find((a) => {
+    const p = (a.payload ?? {}) as { host?: string; sessionId?: string };
+    return r.s && p.host === r.s.host && p.sessionId === r.s.sessionId;
+  });
+  const ws = r.s ? workspaceName(r.s) : "";
+  if (!card) return [ws, "답을 기다려요", r.s ? agoWord(Date.parse(r.s.updatedAt), now) : ""].filter(Boolean).join(" · ");
+  const more = cards.filter((a) => a !== card && r.s && (a.payload as { sessionId?: string } | undefined)?.sessionId === r.s.sessionId).length;
+  return [ws, `${collapsedLine(card).title}${more ? ` 외 ${more}개` : ""}`, agoWord(Date.parse(card.createdAt), now)].filter(Boolean).join(" · ");
+}
+
 /** 줄 하나의 얼굴(순수) */
-export function sessionFace(r: CcRow, now: number): LineFace {
+export function sessionFace(r: CcRow, now: number, cards: Approval[] = []): LineFace {
   const s = r.s;
   const state: LineState = r.group === "waiting" ? "mine" : r.group === "working" ? "running" : r.dot === "bad" ? "check" : s && !isLive(s) ? "done" : "wait";
   const ws = s ? workspaceName(s) : "";
@@ -31,7 +44,7 @@ export function sessionFace(r: CcRow, now: number): LineFace {
     title: s ? sessionOwnTitle(s) : r.name,
     href: r.href,
     state,
-    last: [ws, text, r.group === "working" ? "" : when].filter(Boolean).join(" · "),
+    last: r.group === "waiting" ? waitLine(r, cards, now) : [ws, text, r.group === "working" ? "" : when].filter(Boolean).join(" · "),
     myTurn: r.group === "waiting",
   };
 }
@@ -64,7 +77,7 @@ export function SessionsPage({ sessions, hosts, pending, pendingBySession, loade
   const rows = ccRows(sessions, ccPending, pendingBySession, now, hosts.length > 1);
   const connected = hosts.some((h) => h.connected);
   const chapters: { key: string; title: string; faces: LineFace[]; link?: WordLinkProps }[] = [
-    { key: "mine", title: `내 차례`, faces: rows.waiting.map((r) => sessionFace(r, now)) },
+    { key: "mine", title: `내 차례`, faces: rows.waiting.map((r) => sessionFace(r, now, ccPending)) },
     { key: "running", title: "도는 중", faces: rows.working.map((r) => sessionFace(r, now)) },
     { key: "rest", title: "쉬는 중", faces: rows.idle.map((r) => sessionFace(r, now)) },
     {

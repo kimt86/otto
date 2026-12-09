@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { freshTokens, totalTokens, type SubUsageSummary, type TokenRange, type TokenSummary } from "@otto/shared/cc-tokens";
 import { api, AuthError, NotFoundError, type UsageStatus } from "../api.ts";
 import { sessionHash } from "../nav.ts";
-import { Chapter, EmptyLine, LensRail, Numeral } from "../design/index.ts";
+import { Chapter, EmptyLine, LensRail, Numeral, WordLinks } from "../design/index.ts";
 import { resetClock, untilText } from "../usage.ts";
 import "./usage.css";
 
@@ -54,6 +54,9 @@ const mdhm = (iso: string) => {
   return `${k.getUTCMonth() + 1}/${k.getUTCDate()}(${WD[k.getUTCDay()]}) ${String(k.getUTCHours()).padStart(2, "0")}:${String(k.getUTCMinutes()).padStart(2, "0")}`;
 };
 const modelName = (m: string) => m.replace(/^claude-/, "");
+/** core 가 OTTO 에이전트 기록에 붙이는 프로젝트 이름(apps/core/src/cc/tokens.ts AGENT_PROJECT) → 화면 이름 */
+export const AGENT_PROJECT = "OTTO 앱";
+export const projectName = (p: string) => (p === AGENT_PROJECT ? "OTTO 대화" : p);
 const accountName = (email: string) => email.split("@")[0] || email;
 
 /** 글자 폭 어림(한글·넓은 글자 1em, 그 밖 0.6em)으로 maxPx 안에 자르기 */
@@ -212,9 +215,12 @@ const SPLITS: readonly { id: Split; label: string }[] = [
 const REST = "(rest)";
 
 type SessionLike = { name: string | null; workspace: string | null; project: string; sessionId: string };
-const sessionLabel = (s: SessionLike) => (s.name ? (s.workspace && s.workspace !== s.name ? `${s.workspace} · ${s.name}` : s.name) : `${s.project} · ${s.sessionId.slice(0, 8)}`);
+const sessionLabel = (s: SessionLike) => (s.name ? (s.workspace && s.workspace !== s.name ? `${s.workspace} · ${s.name}` : s.name) : `${projectName(s.project)} · ${s.sessionId.slice(0, 8)}`);
 /** 세션 줄 아래 작은 글의 프로젝트: 이름에 이미 보이면 빼고 */
-const sessionProject = (label: string, project: string) => (label === project || label.startsWith(`${project} · `) ? null : project);
+const sessionProject = (label: string, project: string) => {
+  const p = projectName(project);
+  return label === p || label.startsWith(`${p} · `) ? null : p;
+};
 const metaOf = (...xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(" · ") || undefined;
 
 /** 나눠 보기 줄. hasPct 면 한도 % 로 줄 세우고 100% 눈금, 아니면 토큰으로 */
@@ -236,7 +242,7 @@ function buildRows(split: Split, tokens: TokenSummary, sub: SubUsageSummary | nu
       ];
       const rows: Row[] = main.map((p) => ({
         key: p.project,
-        name: p.project,
+        name: projectName(p.project),
         pct: p.percent,
         fresh: projFresh(p.project),
         w: p.percent / 100,
@@ -246,7 +252,7 @@ function buildRows(split: Split, tokens: TokenSummary, sub: SubUsageSummary | nu
       rows.sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
       if (rest.length) {
         const rp = rest.reduce((a, p) => a + p.pct, 0);
-        rows.push({ key: REST, name: `그 밖 ${rest.length}개`, pct: rp, fresh: rest.reduce((a, p) => a + projFresh(p.name), 0), w: rp / 100, quiet: true, meta: rest.map((p) => p.name).join(", ") });
+        rows.push({ key: REST, name: `그 밖 ${rest.length}개`, pct: rp, fresh: rest.reduce((a, p) => a + projFresh(p.name), 0), w: rp / 100, quiet: true, meta: rest.map((p) => projectName(p.name)).join(", ") });
       }
       return rows;
     }
@@ -254,12 +260,12 @@ function buildRows(split: Split, tokens: TokenSummary, sub: SubUsageSummary | nu
     const maxF = Math.max(...list.map(freshTokens), 1);
     return list.map((p) => ({
       key: p.project,
-      name: p.project,
+      name: projectName(p.project),
       pct: null,
       fresh: freshTokens(p),
       w: freshTokens(p) / maxF,
       meta: `세션 ${full(p.sessions)}개`,
-      title: `${p.project}: 새로 처리 ${full(freshTokens(p))}, 합계 ${full(totalTokens(p))}, 응답 ${full(p.responses)}개`,
+      title: `${projectName(p.project)}: 새로 처리 ${full(freshTokens(p))}, 합계 ${full(totalTokens(p))}, 응답 ${full(p.responses)}개`,
     }));
   }
   if (split === "session") {
@@ -339,20 +345,47 @@ export function UsageBody({ data, usage, now, split: initialSplit = "project" }:
             </div>
           ))}
         </dl>
-        <p className="t-caption ccu-note">
-          {hasPct && (
-            <>
-              <span className="ccu-note__strong">프로젝트·세션·날·모델의 %는 추정입니다.</span> 계정 사용률이 오른 만큼을 그 사이 토큰 기록에 나눴습니다(모델 단가 × 토큰으로 무게를 줌). 구독 한도가 실제로 세는 방식은 공개돼 있지 않습니다.
-              {anyEst && sinceIso && ` 사용률은 ${mdhm(sinceIso)}부터 쌓기 시작해, 그 전에 오른 몫은 그 주기 토큰 기록에 한 번에 나눈 값입니다.`}
-              {(sub?.untracked ?? 0) > 0 && " 「기록 없는 사용」은 토큰 기록이 없는 사이에 오른 몫(다른 기기·claude.ai 등)입니다."} 계정을 바꾼 무렵은 두 계정의 토큰이 섞일 수 있습니다.{" "}
-            </>
-          )}
-          새로 처리 = 입력 + 캐시 쓰기 + 출력. 캐시 읽기는 긴 대화에서 앞 맥락을 다시 읽는 양이라 따로 셉니다. 기록을 남기지 않는 실행(claude -p --no-session-persistence)은 세지 못합니다.
-          {tokens.hosts.length > 0 &&
-            ` 마지막 기록: ${tokens.hosts.map((h) => `${h.host} ${new Date(h.lastAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}`).join(", ")}.`}
-        </p>
+        <HowNote hasPct={hasPct} lines={howLines(tokens, sub, hasPct, anyEst, sinceIso)} />
       </Chapter>
     </>
+  );
+}
+
+/** 「어떻게 셈하나」를 눌렀을 때 펼치는 줄(순수 — 시험이 본다) */
+export function howLines(tokens: TokenSummary, sub: SubUsageSummary | null, hasPct: boolean, anyEst: boolean, sinceIso: string | null): string[] {
+  const out: string[] = [];
+  if (hasPct) {
+    out.push("모델 단가 × 토큰으로 무게를 줘 나눠요. 구독 한도가 실제로 세는 방식은 공개돼 있지 않아요.");
+    if (anyEst && sinceIso) out.push(`사용률은 ${mdhm(sinceIso)}부터 쌓았어요. 그 전에 오른 몫은 그 주기 토큰 기록에 한 번에 나눴어요.`);
+    if ((sub?.untracked ?? 0) > 0) out.push("「기록 없는 사용」은 토큰 기록이 없는 사이에 오른 몫이에요(다른 기기·claude.ai 등).");
+    out.push("계정을 바꾼 무렵은 두 계정의 토큰이 섞일 수 있어요.");
+  }
+  out.push("새로 처리는 입력 + 캐시 쓰기 + 출력이에요. 캐시 읽기는 긴 대화에서 앞 맥락을 다시 읽는 양이라 따로 세요.");
+  out.push("기록을 남기지 않는 한 번짜리 실행은 세지 못해요.");
+  if (tokens.hosts.length > 0)
+    out.push(`마지막 기록: ${tokens.hosts.map((h) => `${h.host} ${mdhm(h.lastAt)}`).join(", ")}`);
+  return out;
+}
+
+/** 맨 아래 안내: caption 두 문장 + 「어떻게 셈하나」(누르면 나머지 줄) */
+function HowNote({ hasPct, lines }: { hasPct: boolean; lines: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="ccu-how">
+      <p className="t-caption ccu-note">
+        {hasPct ? "프로젝트·세션·날·모델의 %는 추정이에요. 계정 사용률이 오른 만큼을 토큰 기록에 나눴어요." : "토큰은 세션 기록에서 셌어요. 한도 %는 사용률 기록이 쌓이면 보여요."}
+      </p>
+      <WordLinks className="ccu-how__link" items={[{ label: open ? "접기" : "어떻게 셈하나", onClick: () => setOpen((o) => !o) }]} />
+      {open && (
+        <ul className="ccu-how__lines">
+          {lines.map((l) => (
+            <li key={l} className="t-caption">
+              {l}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -371,7 +404,7 @@ function Hero({ data, sub, usage, now }: { data: UsageData; sub: SubUsageSummary
   const projs = (sub?.since ? sub.byProject : []).filter((p) => p.percent > 0);
   const parts = [
     ...(todayPct !== null && headline !== null && headline - todayPct > 0 ? [`어제까지 ${pct(headline - todayPct)}`] : []),
-    ...projs.map((p) => `${p.project} ${pct(p.percent)}`),
+    ...projs.map((p) => `${projectName(p.project)} ${pct(p.percent)}`),
     ...(sub?.since && sub.untracked > 0 ? [`${UNTRACKED} ${pct(sub.untracked)}`] : []),
   ];
   const label = `7일 한도 100% 중 ${headline === null ? "확인 안 됨" : `${pct(headline)} 사용`}${parts.length ? ` — ${parts.join(", ")}` : !sub?.since && headline !== null ? " — 나눈 기록 없음" : ""}`;
@@ -387,6 +420,11 @@ function Hero({ data, sub, usage, now }: { data: UsageData; sub: SubUsageSummary
         )}
       </div>
       <Meter value={headline} today={todayPct} label={label} />
+      {todayPct !== null && headline !== null && (
+        <p className="t-caption ccu-hero__share">
+          선은 이번 주기 {pct(headline)} 가운데 <span className="ccu-hero__share-today">오늘 {pct(todayPct)}</span>를 먹색으로 그려요.
+        </p>
+      )}
       <div className="ccu-hero__lines">
         {resetsAt && left && (
           <p className="t-body ccu-hero__reset">

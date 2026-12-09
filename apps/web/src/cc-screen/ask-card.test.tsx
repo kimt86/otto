@@ -89,7 +89,8 @@ describe("app-w 질문 카드(2026-10-23 실제 payload)", () => {
       expect(text).toContain(o.description);
     }
     expect(text).not.toContain("(Recommended)");
-    expect(text).toContain("지금은 감수, 별도 계정은 다음추천");
+    // 추천은 그 보기 줄 오른쪽 인주 label 「추천」
+    expect(renderToStaticMarkup(<ApprovalCard approval={card} onChange={() => {}} />)).toMatch(/apv-opt apv-opt--rec[^]*지금은 감수, 별도 계정은 다음[^]*t-label t-seal apv-opt__rec">추천</);
     expect(text).toContain("추천대로 답하기");
     expect(text).toContain("나중에");
   });

@@ -83,22 +83,19 @@ describe("G1 승인 카드 — 결정 브리프(시안 승인 B)", () => {
     expect(remainingShort("2026-11-05T03:00:00Z", NOW)).toBe("4일 남음");
     expect(briefTitle(ask())).toEqual({ title: "찢김을 어떤 길로 풀까요?", questionInTitle: true });
     const html = renderToStaticMarkup(<ApprovalCard approval={ask({}, { context: CTX })} onChange={() => {}} />);
-    expect(html).toContain("apc--brief");
-    expect(html).toMatch(/<span class="apc-title__text">찢김을 어떤 길로 풀까요\?<\/span>/);
+    expect(html).toMatch(/d-lead__first">찢김을 어떤 길로 풀까요\?</);
     expect(html).toContain('href="#/workshop/session/mbp/s4"');
-    expect(html).toContain('class="apc-left"');
     expect(html).toContain("고를 길");
   });
-  it("맥락이 있으면 두 칸(맥락 | 선택): 왜 묻나 · 알아낸 것 · 근거(주소는 새 창, 세션 폴더 안 경로는 파일 탭, 밖은 글만)", () => {
+  it("맥락이 있으면 고를 줄 위에: 왜 묻나 · 알아낸 것 · 근거(주소는 낱말 링크, 세션 폴더 안 경로는 파일 탭, 밖은 글만)", () => {
     const html = renderToStaticMarkup(<ApprovalCard approval={ask({}, { context: CTX })} onChange={() => {}} />);
-    expect(html).toContain('class="apc-brief"');
-    expect(html.indexOf("apc-ctx")).toBeLessThan(html.indexOf("apc-pick"));
+    expect(html.indexOf("apv-ctx")).toBeLessThan(html.indexOf("apv-ask"));
     for (const t of ["왜 묻나", "알아낸 것", "근거", CTX.why, "서 있을 땐 시안과 잘 맞음"]) expect(html).toContain(t);
     expect(html).not.toContain("넷째 줄은 버림");
-    expect(html).toMatch(/<a class="apc-ctx__link" href="https:\/\/claude.ai\/x" target="_blank" rel="noreferrer noopener"/);
+    expect(html).toMatch(/<a class="d-word" href="https:\/\/claude.ai\/x">/);
     expect(html).not.toContain("javascript:");
     // 세션 목록에 없는 세션이라 폴더를 모름 → 경로는 글만(링크 아님)
-    expect(html).toContain("apc-ctx__link apc-ctx__link--plain");
+    expect(html).toContain("t-caption apv-plain");
     expect(html).not.toContain('href="#/workshop/session/mbp/s4/docs');
   });
   it("근거 경로 → 파일 탭 상대 경로: 폴더 안 절대·상대·폴더 없는 이름, 밖·..·~ 는 null", () => {
@@ -111,14 +108,13 @@ describe("G1 승인 카드 — 결정 브리프(시안 승인 B)", () => {
   });
   it("맥락이 없는 카드(옛 카드·못 만듦)는 선택 칸만", () => {
     const html = renderToStaticMarkup(<ApprovalCard approval={ask()} onChange={() => {}} />);
-    expect(html).toContain('class="apc-brief apc-brief--solo"');
-    expect(html).not.toContain("apc-ctx");
+    expect(html).not.toContain("apv-ctx");
     expect(html).not.toContain("왜 묻나");
   });
   it("선택 칸: 추천 보기 강조 · 직접 쓰기(여러 줄) · 「나중에」 · 「추천대로 답하기」", () => {
     const html = renderToStaticMarkup(<ApprovalCard approval={ask()} onChange={() => {}} />);
-    expect(html).toContain("apc-opt apc-opt--rec");
-    expect(html).toMatch(/부드럽게 휘는 뼈대<span class="apc-opt__rec">추천<\/span>/);
+    expect(html).toContain("apv-opt apv-opt--rec");
+    expect(html).toMatch(/부드럽게 휘는 뼈대<\/span>[^]*?apv-opt__rec">추천</);
     expect(html).toContain("<textarea");
     expect(html).toContain(">나중에<");
     expect(html).toContain(">추천대로 답하기<");
@@ -126,24 +122,19 @@ describe("G1 승인 카드 — 결정 브리프(시안 승인 B)", () => {
     const noRec = ask({}, { questions: [{ question: "몇 줄?", header: "", multiSelect: false, options: [{ label: "3줄", description: "" }] }] });
     expect(renderToStaticMarkup(<ApprovalCard approval={noRec} onChange={() => {}} />)).toContain(">답 보내기<");
   });
-  it("바깥 폭 560px(안쪽 558px) 이상이면 두 칸, 아래면 한 칸(@container)", () => {
-    const css = readFileSync(join(import.meta.dirname, "..", "approvals.css"), "utf8");
-    expect(css).toMatch(/\.apc--brief\s*\{[^}]*container-type:\s*inline-size/);
-    expect(css).toMatch(/@container apc \(min-width: 558px\)\s*\{\s*\.apc-brief:not\(\.apc-brief--solo\)\s*\{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-    expect(css).toMatch(/\.apc-brief\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
-  });
-  it("권한 카드도 브리프 머리 + 할 일(명령) + 나중에 · 거절 · 허용. 신뢰 카드·OTTO 대화 승인은 예전 모양", () => {
+  it("권한 카드: 사람 말 질문 + 명령 + 나중에 · 거절 · 허락(「할 일」 label·구현 말투 없음)", () => {
     const perm = ask({ summary: "Claude Code 권한 · 빌드: Bash", detail: "호스트: mbp\n세션: 빌드 (w1:p3)\n도구: Bash\n\npnpm build" }, { questions: undefined, toolName: "Bash" });
     const html = renderToStaticMarkup(<ApprovalCard approval={perm} onChange={() => {}} />);
-    expect(html).toContain("apc--brief");
-    expect(html).toContain("도구 실행 허용");
-    expect(html).toContain('<pre class="apc-cmd">pnpm build</pre>');
-    for (const b of [">나중에<", ">거절<", ">허락<"]) expect(html).toContain(b);
-    const trust = renderToStaticMarkup(<ApprovalCard approval={ask({ action: "claude_code.trust" }, { questions: undefined, cwd: "/x" })} onChange={() => {}} />);
-    expect(trust).not.toContain("apc--brief");
+    expect(html).toContain("Bash 를 실행해도 될까요?");
+    expect(html).not.toMatch(/도구 실행 허용|>할 일</);
+    expect(html).toContain('<pre class="apv-cmd">pnpm build</pre>');
+    for (const b of [">나중에<", ">거절<", ">허락<", ">자세히<"]) expect(html).toContain(b);
   });
-  it("결정된 카드는 브리프가 아니다(예전 모양으로 상태만)", () => {
-    expect(renderToStaticMarkup(<ApprovalCard approval={ask({ status: "approved", execStatus: "succeeded" })} onChange={() => {}} />)).not.toContain("apc--brief");
+  it("결정된 카드는 영수증 한 줄(고를 줄 없음)", () => {
+    const html = renderToStaticMarkup(<ApprovalCard approval={ask({ status: "approved", execStatus: "succeeded" })} onChange={() => {}} />);
+    expect(html).toContain("d-receipt");
+    expect(html).toContain("답함");
+    expect(html).not.toContain("apv-ask");
   });
 });
 

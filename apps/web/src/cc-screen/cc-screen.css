@@ -871,45 +871,12 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 .ccs-rise__card + .ccs-rise__card {
   margin-top: var(--s-2);
 }
-.ccs-rise__card[data-kind="card"] {
-  padding: var(--s-2);
-}
-.ccs-rise__card .apc:not(.apc--decided) .apc-foot {
+.ccs-rise__card .apv--pending .apv-acts {
   position: sticky;
   bottom: 0;
   z-index: 1;
+  padding-bottom: var(--s-2);
   background: var(--paper-raised);
-}
-.ccs-rise__eyebrow {
-  margin: 0 0 var(--s-2);
-}
-.ccs-rise__q {
-  margin: 0;
-  color: var(--ink);
-  word-break: keep-all;
-}
-.ccs-rise__what {
-  max-height: 7.5em;
-  margin: var(--s-3) 0 0;
-  padding-left: var(--s-3);
-  overflow: auto;
-  border-left: 2px solid var(--rule);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-  color: var(--ink-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.ccs-rise__danger {
-  margin: var(--s-2) 0 0;
-  color: var(--seal);
-}
-.ccs-rise__acts {
-  display: flex;
-  align-items: center;
-  gap: var(--s-5);
-  margin-top: var(--s-4);
 }
 .ccs-rise__more {
   margin: var(--s-1) 0 0;

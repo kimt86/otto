@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { SubUsageSummary, TokenSummary } from "@otto/shared/cc-tokens";
 import type { UsageStatus } from "../api.ts";
 import { parseHash } from "../nav.ts";
-import { dayBars, fit, pct, readRange, tokenShort, USAGE_RANGES, UsageBody, UsagePane, type UsageData } from "./usage.tsx";
+import { dayBars, fit, howLines, pct, readRange, tokenShort, USAGE_RANGES, UsageBody, UsagePane, type UsageData } from "./usage.tsx";
 
 const NOW = Date.parse("2026-11-18T03:00:00Z"); // KST 11-18(수) 12:00
 const sums = (input: number, cacheWrite: number, cacheRead: number, output: number, responses = 1) => ({ input, cacheWrite, cacheRead, output, responses });
@@ -90,15 +90,18 @@ describe("작업실 사용량(J1-4 지면 한 장)", () => {
     expect(h).not.toContain("5시간");
     // 날마다: % 위·토큰 아래, 시작·초기화 시각
     has(h, ["한도 %와 토큰", "11/11(수) 23:00 시작", "11/18(수) 23:00 초기화"]);
-    // 토큰 내역·추정 안내 한 문단
-    has(h, ["캐시 쓰기", "7.9B", "30,256개", "프로젝트·세션·날·모델의 %는 추정입니다.", "11/18(수) 11:40부터 쌓기 시작해", "「기록 없는 사용」은"]);
+    // 토큰 내역 · 추정 안내는 caption 두 문장 + 「어떻게 셈하나」(구현 말투는 펼쳐야 보인다)
+    has(h, ["캐시 쓰기", "7.9B", "30,256개", "프로젝트·세션·날·모델의 %는 추정이에요. 계정 사용률이 오른 만큼을 토큰 기록에 나눴어요.", "어떻게 셈하나"]);
+    expect(h).not.toMatch(/no-session-persistence|마지막 기록|OTTO 앱/);
+    const how = howLines(cycle.tokens, cycle.sub, true, true, "2026-11-18T02:40:00Z").join(" ");
+    has(how, ["11/18(수) 11:40부터 쌓았어요", "「기록 없는 사용」은", "캐시 읽기는"]);
     // CSP: style 속성 없음
     expect(h).not.toMatch(/ style="/);
   });
 
   it("세션 줄: % 순 + 그 세션 토큰, 이름 있는 세션만 링크 / 모델 줄: Claude 아닌 모델은 0%", () => {
     const s = html(cycle, usage, "session");
-    has(s, ["많이 쓴 세션 10개", "sample · sample-client", 'href="#/workshop/session/mbp/s1"', "새로 처리 31.0M", "OTTO 앱 · m1234567", "0.1% 미만", "새로 처리 1.1M"]);
+    has(s, ["많이 쓴 세션 10개", "sample · sample-client", 'href="#/workshop/session/mbp/s1"', "새로 처리 31.0M", "OTTO 대화 · m1234567", "0.1% 미만", "새로 처리 1.1M"]);
     expect(s).not.toContain("#/workshop/session/OTTO");
     const m = html(cycle, usage, "model");
     has(m, ["opus-5-5", "90%", "deepseek/deepseek-v4-pro", "0%"]);
@@ -112,6 +115,8 @@ describe("작업실 사용량(J1-4 지면 한 장)", () => {
   it("오늘: 오늘 쓴 몫(추정) — 진척 선에서 어제까지는 ink-3, 오늘 몫이 먹. 날마다는 이번 주기 막대", () => {
     const todaySub: SubUsageSummary = { ...sub, range: "today", from: "2026-11-18", total: 4.1, untracked: 0, byDay: [{ date: "2026-11-18", percent: 4.1, est: false, projects: {} }], byProject: [{ project: "sample", percent: 4.1, sessions: 1 }] };
     const h = html({ range: "today", tokens: { ...tokens, range: "today", from: "2026-11-18" }, sub: todaySub, cycleTokens: tokens, cycleSub: sub });
+    // 선 아래 한 줄이 선의 뜻을 말한다(큰 숫자 4.1% 와 선의 끝 92% 가 어긋나 보이지 않게)
+    has(h, ["이번 주기 92% 가운데", "오늘 4.1%"]);
     has(h, ['aria-label="4.1%"', "오늘 쓴 몫 · 추정", "어제까지 88%", "8%</span> 남음", "11/11(수) 23:00 시작", 'class="ccu-meter__past"', 'class="ccu-meter__fill" x="87.9" y="2" width="4.1"']);
   });
 
@@ -126,7 +131,7 @@ describe("작업실 사용량(J1-4 지면 한 장)", () => {
     };
     const h = html({ range: "30d", tokens: { ...tokens, range: "30d" }, sub: sub30 });
     has(h, ["176M", "30일 동안 새로 처리한 토큰", "11/11 – 11/18", "이번 주기", "새로 처리 216M", "92%", "11/4 – 11/11", "% 기록 없음", "11/18부터 쌓기 시작해", "새로 처리한 토큰"]);
-    expect(h).not.toContain("%는 추정입니다");
+    expect(h).not.toContain("%는 추정이에요");
   });
 
   it("사용률 표본이 없으면(옛 core 포함) 토큰만, 이번 주기 대신 최근 7일이면 그렇게 적는다", () => {

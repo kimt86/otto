@@ -80,13 +80,13 @@ describe("마크업: SessionLabel", () => {
       expiresAt: "2026-10-21T01:10:00Z",
     } as unknown as Parameters<typeof ApprovalCard>[0]["approval"];
     const plain = renderToStaticMarkup(<ApprovalCard approval={a} onChange={() => {}} />);
-    expect(plain).toContain('apc-meta__session apc-meta__session--text" href="#/workshop/session/mbp/s4" title="main">main</a>');
+    expect(plain).toContain('<a class="apv-who" href="#/workshop/session/mbp/s4">main</a>');
     const withList = renderToStaticMarkup(
       <SessionsContext.Provider value={six}>
         <ApprovalCard approval={a} onChange={() => {}} />
       </SessionsContext.Provider>,
     );
-    expect(withList).toContain('title="math-room · main"><span class="sname"><span class="sname__ws">math-room</span><span class="sname__title">main</span>');
+    expect(withList).toContain('<a class="apv-who" href="#/workshop/session/mbp/s4">math-room / main</a>');
   });
 });
 

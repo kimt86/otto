@@ -92,6 +92,9 @@ export function StateWord({ state }: { state: LineState }) {
   );
 }
 
+/** 한글이 든 둘째 줄은 사람 말(ui 글꼴 caption), 경로·명령만 mono */
+const HANGUL = /[\uac00-\ud7a3]/;
+
 /** 띠 줄 하나: 제목 + 상태 낱말, 아래 마지막 한 줄(caption mono). 내 차례는 인주 물. 방 띠·모든 세션 화면이 같이 쓴다 */
 export function FaceLine({ f }: { f: LineFace }) {
   const body = (
@@ -100,7 +103,7 @@ export function FaceLine({ f }: { f: LineFace }) {
         <span className="ws-line__title t-body-strong">{f.title}</span>
         <StateWord state={f.state} />
       </span>
-      {f.last && <span className="ws-line__last">{f.last}</span>}
+      {f.last && <span className={`ws-line__last${HANGUL.test(f.last) ? " ws-line__last--words t-caption" : ""}`}>{f.last}</span>}
     </>
   );
   return (

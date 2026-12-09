@@ -1,509 +1,309 @@
-/* 승인 카드(approvals.tsx, 접두 apc-)와 승인함 지면(cc-screen/approvals-pane.tsx, 접두 apx-) — J1-4 에서 docs/design.md 말투로 새로 씀.
-   상자·아이콘 원·배지·빨강 판 없음. 눈썹 글(label) · lead 명조 질문 · 왼쪽 2px 먹 선 명령 · 주 단추 하나 + 낱말.
-   위험은 인주 눈썹 글. 색은 토큰만. */
+/* 승인 한 건(approvals.tsx, 접두 apv-)과 승인함 지면(cc-screen/approvals-pane.tsx, 접두 apx-).
+   J1-4 다듬기(2026-12-09)에서 design 부품(Row · Lead · WordLinks · Receipt) 위에 처음부터 다시 씀.
+   상자·배지·색 판 없음. 줄 머리(때 · 세션) → lead 명조 질문 → 명령은 왼쪽 2px 괘선 mono → 인주 caption 경고 → 주 단추 + 낱말.
+   색은 토큰만. */
 
-/* ── 카드 한 장 ─────────────────────────────────────── */
-.apc {
+/* ═══ 한 건 ═══════════════════════════════════════════════ */
+.apv {
   position: relative;
   min-width: 0;
-  color: var(--ink);
 }
-.apc--focus {
+.apv--focus {
   box-shadow: inset 2px 0 0 var(--seal);
   padding-left: var(--s-4);
 }
-.apc--decided .apc-title {
-  color: var(--ink-2);
+.apv .d-row:last-child {
+  border-bottom: 0;
 }
-.apc-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  min-width: 0;
-}
-.apc-head > .d-word {
-  align-self: flex-start;
-}
-
-/* 눈썹 글: 세션 · 호스트 · 때 · 상태 — 낱말 사이 가운뎃점 */
-.apc-meta,
-.apc-who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--s-2);
-  margin: 0;
-  min-width: 0;
-  color: var(--ink-3);
-}
-.apc-meta > * + *::before,
-.apc-who > * + *::before {
-  content: "·";
-  margin-right: var(--s-2);
-  color: var(--ink-3);
-  font-weight: 400;
-}
-.apc-meta__keep,
-.apc-who__when {
-  flex: none;
-}
-.apc-meta__session {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* 줄 머리의 세션 이름은 낱말 글 크기, ink-2 */
+.apv-who {
   color: var(--ink-2);
   text-decoration: none;
-}
-.apc-meta__session:hover {
-  color: var(--ink);
-}
-.apc-meta__session--text {
-  color: var(--ink-2);
-}
-.apc-state--bad,
-.apc-left--bad {
-  color: var(--seal);
-}
-.apc-state--ok {
-  color: var(--ink-2);
-}
-.apc-left {
-  flex: none;
-}
-
-/* 묻는 문장(lead 명조) + 도구 이름(고정폭) */
-.apc-title {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-1) var(--s-2);
-  word-break: keep-all;
-  text-wrap: pretty;
-}
-.apc-title__text {
-  min-width: 0;
-}
-.apc-tool {
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  color: var(--ink-2);
-}
-
-/* 본문 */
-.apc-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  margin-top: var(--s-4);
-  min-width: 0;
-}
-.apc--compact .apc-body {
-  margin-top: var(--s-3);
-}
-.apc-reason {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
-  color: var(--ink-2);
-}
-.apc-reason--danger {
-  color: var(--seal);
-}
-.apc-cmd {
-  margin: 0;
-  padding: var(--s-1) 0 var(--s-1) var(--s-4);
-  border-left: 2px solid var(--rule-strong);
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  line-height: 1.375rem;
-  color: var(--ink);
-  white-space: pre-wrap;
-  word-break: break-all;
-  max-height: 14rem;
-  overflow: auto;
-}
-.apc-cmd--done,
-.apc-detail--done {
-  color: var(--ink-3);
-  border-left-color: var(--rule);
-}
-.apc-detail {
   font-size: 0.9375rem;
-  line-height: 1.5rem;
-  color: var(--ink-2);
-  white-space: pre-wrap;
-  word-break: keep-all;
 }
-.apc-result {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--ink-2);
-}
-.apc-result a {
-  color: var(--ink);
+a.apv-who:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
-.apc-result--bad,
-.apc-error {
-  color: var(--seal);
+.apv-tool {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--ink-3);
 }
-.apc-error {
-  margin: var(--s-3) 0 0;
-}
-.apc-thread {
-  margin: 0;
+.apv-open {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
-/* 신뢰 질문 */
-.apc-trust__path {
-  display: block;
-  padding-left: var(--s-4);
-  border-left: 2px solid var(--rule-strong);
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  line-height: 1.375rem;
-  word-break: break-all;
+/* 펼친 얼굴: Lead 아래 몸은 Lead 글줄에 맞춰 들여 쓴다(점 10 + 사이 12) */
+.apv-face {
+  min-width: 0;
 }
-.apc-trust__path--done {
-  color: var(--ink-3);
-  border-left-color: var(--rule);
-}
-.apc-trust__lead,
-.apc-trust__then {
-  margin: 0;
-  font-size: 0.9375rem;
-  line-height: 1.5rem;
-  color: var(--ink-2);
+.apv-face .d-lead__text {
   word-break: keep-all;
 }
-.apc-trust__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--rule);
+.apv-body {
+  padding-left: calc(10px + var(--s-3));
+  min-width: 0;
 }
-.apc-trust__item {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  padding: var(--s-2) 0;
-  border-bottom: 1px solid var(--rule);
-  font-size: 0.9375rem;
-  color: var(--ink-2);
-}
-.apc-trust__mark {
-  flex: none;
-  width: 2.5em;
-  color: var(--ink-3);
-}
-.apc-trust__item--warn {
-  color: var(--ink);
-}
-.apc-trust__item--warn .apc-trust__mark {
-  color: var(--seal);
+.apv--compact .d-row__detail {
+  padding-left: 0;
 }
 
-/* 발: 주 단추 하나 + 낱말 + 힌트 */
-.apc-foot {
+/* 명령: 왼쪽 2px 괘선 + mono. 길면 일곱 줄에서 굴린다 */
+.apv-cmd {
+  max-height: 10.5em;
+  margin: var(--s-3) 0 0;
+  padding: 0 0 0 var(--s-3);
+  overflow: auto;
+  border-left: 2px solid var(--rule-strong);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.apv-detail {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.apv-warn {
+  margin: var(--s-2) 0 0;
+}
+.apv-error {
+  margin: var(--s-3) 0 0;
+}
+.apv-hint {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-3);
+}
+.apv-mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+/* 발: 주 단추 하나 + 낱말 줄 */
+.apv-acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2) var(--s-5);
+  column-gap: var(--s-5);
+  row-gap: var(--s-1);
   margin-top: var(--s-5);
 }
-.apc--compact .apc-foot {
-  margin-top: var(--s-4);
-}
-.apc-foot__hint {
-  flex-basis: 100%;
-  color: var(--ink-3);
+.apv-acts .d-words {
+  margin: 0;
 }
 
-/* ── 질문(선택지) ───────────────────────────────────── */
-.apc-ask {
-  min-width: 0;
+/* 「자세히」로 덧붙는 caption 줄 — 이름 칸 4em + 값 */
+.apv-more {
+  margin: var(--s-4) 0 0;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+  animation: d-fade var(--m-settle) both;
 }
-.apc-q {
+.apv-more__line {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: var(--s-1) 0;
+}
+.apv-more__k {
+  color: var(--ink-3);
+}
+.apv-more__v {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* 답한 뒤: 영수증 한 줄(+ 결과 caption) */
+.apv--done .d-receipt {
+  animation: d-fade var(--m-settle) both;
+}
+.apv-result {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+}
+.apv-thread {
+  margin-top: var(--s-2);
+}
+
+/* ═══ 질문: 고를 줄 + 직접 쓰기 ═══════════════════════════ */
+.apv-ask {
+  margin-top: var(--s-4);
+}
+.apv-q {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  min-width: 0;
 }
-.apc-q + .apc-q {
+.apv-q + .apv-q {
   margin-top: var(--s-6);
 }
-.apc-q__text {
+.apv-q__legend {
+  display: block;
   padding: 0;
   margin-bottom: var(--s-2);
-  font-family: var(--font-serif);
-  font-size: 1.1875rem;
-  line-height: 1.9375rem;
   color: var(--ink);
-  word-break: keep-all;
 }
-.apc-q__text--label {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--ink-3);
-}
-.apc-q__header {
+.apv-q__header {
   display: block;
+  color: var(--ink-3);
   margin-bottom: var(--s-1);
-  color: var(--ink-3);
 }
-.apc-q__detail {
+.apv-q__detail {
   margin: 0 0 var(--s-2);
-  font-size: 0.9375rem;
-  line-height: 1.5rem;
   color: var(--ink-2);
-  word-break: keep-all;
 }
-.apc-q__hint {
-  margin: 0 0 var(--s-2);
-  font-size: 0.8125rem;
-  color: var(--ink-3);
-}
-.apc-opts {
+.apv-opts {
   border-top: 1px solid var(--rule);
 }
-.apc-opt {
+.apv-opt {
   position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--s-3);
-  min-height: 52px;
+  min-height: var(--row-min);
   padding: var(--s-3) 0;
   border-bottom: 1px solid var(--rule);
   cursor: pointer;
-  transition: background-color var(--m-quick);
 }
-.apc-opt--on {
-  background: var(--seal-wash);
-  margin: 0 calc(-1 * var(--s-3));
-  padding-left: var(--s-3);
-  padding-right: var(--s-3);
-}
-.apc-opt__input {
+.apv-opt__input {
   position: absolute;
   opacity: 0;
-  width: 1px;
-  height: 1px;
+  pointer-events: none;
 }
-/* 고리 ◦ → 고르면 안이 찬 인주 점 */
-.apc-opt__mark {
+/* 점 칸: 비면 가는 고리, 고르면 먹 점(여럿 고르기는 네모) */
+.apv-opt__mark {
   flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 4px;
-  border-radius: var(--r-round);
-  box-shadow: inset 0 0 0 1.5px var(--ink-3);
-  transition: box-shadow var(--m-quick), background-color var(--m-quick);
+  width: 10px;
+  height: 10px;
+  margin-top: 0.45rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--ink-3);
 }
-.apc-opt__mark--multi {
-  border-radius: var(--r-1);
+.apv-opt__mark--multi {
+  border-radius: 2px;
 }
-.apc-opt--on .apc-opt__mark {
-  box-shadow: inset 0 0 0 1.5px var(--seal), inset 0 0 0 4px var(--seal-wash);
-  background: var(--seal);
+.apv-opt--on .apv-opt__mark {
+  background: var(--ink);
+  box-shadow: none;
 }
-.apc-opt__input:focus-visible + .apc-opt__mark {
-  box-shadow: inset 0 0 0 1.5px var(--seal), 0 0 0 3px var(--seal-wash);
+.apv-opt__input:focus-visible + .apv-opt__mark {
+  outline: 2px solid var(--seal);
+  outline-offset: 3px;
 }
-.apc-opt__text {
+.apv-opt__body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
 }
-.apc-opt__label {
-  font-size: 1rem;
-  line-height: 1.5rem;
-  font-weight: 500;
-  color: var(--ink);
-  word-break: keep-all;
-}
-.apc-opt__rec {
-  margin-left: var(--s-2);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--seal);
-}
-.apc-opt__desc {
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
+.apv-opt__label {
   color: var(--ink-2);
-  word-break: keep-all;
 }
-/* 직접 쓰기: 밑줄형(Field 꼴) */
-.apc-other {
+.apv-opt--on .apv-opt__label {
+  color: var(--ink);
+  font-weight: 600;
+}
+.apv-opt__desc {
+  color: var(--ink-3);
+}
+.apv-opt__rec {
+  flex: none;
+  margin-top: 0.3rem;
+}
+.apv-write {
+  box-sizing: border-box;
   width: 100%;
   margin-top: var(--s-3);
   padding: var(--s-2) 0;
   border: 0;
   border-bottom: 1px solid var(--rule-strong);
   border-radius: 0;
-  background: transparent;
+  background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 1rem;
-  line-height: 1.5rem;
+  font-size: 0.9375rem;
+  resize: vertical;
 }
-.apc-other::placeholder {
-  color: var(--ink-3);
-}
-.apc-other:focus {
+.apv-write:focus {
   outline: none;
   border-bottom-color: var(--seal);
 }
-.apc-other--area {
-  resize: vertical;
-  min-height: 3.5rem;
-}
-
-/* ── 접힌 한 줄(폰) ─────────────────────────────────── */
-.apc-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--s-4);
-  width: 100%;
-  min-height: 56px;
-  padding: var(--s-3) 0;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  background: none;
-  color: var(--ink);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-.apc-summary__text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-width: 0;
-}
-.apc-summary__title {
+.apv-write::placeholder {
   color: var(--ink-3);
 }
-.apc-summary__peek {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.9375rem;
-  color: var(--ink);
-}
-.apc-summary__peek--mono {
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-}
-.apc-summary__open {
-  flex: none;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-}
-.apc-summary--danger .apc-summary__open {
-  color: var(--seal);
-}
 
-/* ── 결정 브리프: 맥락 | 고르기(넓으면 두 단) ───────── */
-.apc--brief {
-  container-type: inline-size;
-  container-name: apc;
-}
-.apc-bhead {
-  margin-bottom: var(--s-2);
-}
-.apc-brief {
+/* ═══ 맥락(왜 묻나 · 알아낸 것 · 근거) ═══════════════════ */
+.apv-ctx {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-6);
-}
-@container apc (min-width: 558px) {
-  .apc-brief:not(.apc-brief--solo) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s-7);
-  }
-}
-.apc-ctx {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
+  gap: var(--s-4);
   margin-top: var(--s-4);
-  min-width: 0;
 }
-.apc-ctx__part {
-  min-width: 0;
-}
-.apc-ctx__h {
-  margin: 0 0 var(--s-2);
+.apv-ctx__h {
+  margin: 0 0 var(--s-1);
   color: var(--ink-3);
 }
-.apc-ctx__why {
+.apv-ctx__why {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.625rem;
-  color: var(--ink);
-  word-break: keep-all;
-}
-.apc-ctx__found {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--rule);
-}
-.apc-ctx__found li {
-  padding: var(--s-2) 0;
-  border-bottom: 1px solid var(--rule);
-  font-size: 0.9375rem;
-  line-height: 1.5rem;
   color: var(--ink-2);
-  word-break: keep-all;
 }
-.apc-ctx__links {
+.apv-ctx__found {
+  margin: 0;
+  padding-left: 1em;
+  color: var(--ink-2);
+}
+.apv-ctx__links {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-1) var(--s-4);
+  column-gap: var(--s-4);
+  margin: 0;
 }
-.apc-ctx__link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--hit);
-  min-width: 0;
-  color: var(--ink);
-  font-size: 0.9375rem;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-  text-decoration-color: var(--rule-strong);
-}
-.apc-ctx__link:hover {
-  text-decoration-color: var(--seal);
-}
-.apc-ctx__link--plain {
+.apv-plain {
   color: var(--ink-2);
-  text-decoration: none;
-}
-.apc-ctx__link-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 28ch;
-}
-.apc-pick {
-  min-width: 0;
 }
 
-/* ── 승인함 지면(#/workshop/approvals) ─────────────── */
+/* ═══ 신뢰 질문 ═════════════════════════════════════════ */
+.apv-trust {
+  margin-top: var(--s-3);
+}
+.apv-trust__path {
+  margin: 0;
+  padding-left: var(--s-3);
+  border-left: 2px solid var(--rule-strong);
+  color: var(--ink);
+}
+.apv-trust__lead,
+.apv-trust__then {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+}
+.apv-trust__list {
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.apv-trust__item {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  gap: var(--s-2);
+  padding: var(--s-1) 0;
+  color: var(--ink-2);
+}
+.apv-trust__mark {
+  color: var(--ink-3);
+}
+
+/* ═══ 승인함 지면 ═══════════════════════════════════════ */
 .apx {
   min-width: 0;
 }
@@ -525,75 +325,36 @@
 .apx-ch + .apx-ch {
   margin-top: var(--s-8);
 }
-.apx-none {
-  margin: var(--s-2) 0 0;
-  color: var(--ink-2);
+.apx-list,
+.apx-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.apx-item + .apx-item {
+  margin-top: var(--s-5);
+}
+.apx-item .apv--pending {
+  padding-bottom: var(--s-4);
+  border-bottom: 1px solid var(--rule);
 }
 .apx-quiet,
 .apx-fail {
-  margin: var(--s-2) 0 0;
+  margin: var(--s-3) 0 0;
   color: var(--ink-3);
 }
 .apx-wait {
-  min-height: 120px;
+  min-height: 96px;
 }
-.apx-cards {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.apx-tool {
+  color: var(--ink);
 }
-.apx-card {
-  padding: var(--s-5) 0 var(--s-6);
-  border-bottom: 1px solid var(--rule);
-}
-.apx-card:last-child {
-  border-bottom: 0;
-}
-.apx-card:first-child {
-  padding-top: var(--s-2);
-}
-.apx-card .ccs-rise__card {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-.apx-card--focus {
-  box-shadow: inset 2px 0 0 var(--seal);
-  padding-left: var(--s-4);
-}
-.apx-log {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.apx-log__row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  padding: var(--s-4) 0;
-  border-bottom: 1px solid var(--rule);
-  min-width: 0;
-}
-.apx-log__top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s-4);
-}
-.apx-log__state {
-  flex: none;
-  color: var(--ink-3);
-}
-.apx-log__what {
+.apx-what {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
-  line-height: 1.25rem;
   color: var(--ink-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
-.apx-log__meta {
-  color: var(--ink-3);
+.apx-ch .d-empty {
+  padding: var(--s-4) 0 var(--s-5);
 }

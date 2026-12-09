@@ -114,9 +114,12 @@ describe("넓은 화면(세션 화면·승인함의 세션 목록은 앱 왼쪽 
     expect(html).toContain('<h1 class="t-display apx-head__title">승인함</h1>');
     expect(html).toContain("기다리는 것 2");
     expect(html).toContain("OTTO 가 대신 정한 것");
-    // 옛 둥근 카드(apc) 없이, 권한 요청 한 장마다 세션 화면과 같은 지면 글(질문 + 「허락」 + 「거절」)
-    expect(html).not.toMatch(/class="apc apc--amber/);
-    expect(html.match(/<li class="apx-card/g)).toHaveLength(2);
+    // 승인 한 건 = design Row(늘 펼침) + Lead 질문 + 「허락」 + 낱말. 옛 apc 카드·세그먼트 탭·색 점 없음
+    expect(html).not.toMatch(/class="apc[ -]/);
+    expect(html.match(/<li class="apx-item">/g)).toHaveLength(2);
+    expect(html.match(/class="apv apv--danger apv--pending"|class="apv apv--pending"/g)?.length).toBe(2);
+    expect(html).toContain("d-row d-row--open");
+    expect(html).toContain("내가 정한 것");
   });
 });
 

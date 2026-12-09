@@ -58,42 +58,42 @@ describe("신뢰 질문 카드", () => {
     expect(isCcTrust(card())).toBe(true);
     expect(text).toContain(TRUST_TITLE);
     expect(text).toContain("/Users/a/Projects/new");
-    expect(text).toContain("mbp");
     expect(text).toContain("hooks 있음 (.claude/settings.json)");
     expect(text).toContain("MCP 서버 2개 (.mcp.json)");
-    expect(text).toContain("이름 「new-work」과 첫 요청은 열린 뒤에 보냅니다.");
+    expect(text).toContain("이름 「new-work」과 첫 요청은 열린 뒤에 보내요.");
     expect(text).toContain("열지 않기");
     expect(text).toContain("신뢰하고 열기");
     expect(text).not.toContain("허용");
-    expect(html.match(/apc-trust__item--warn/g)).toHaveLength(2);
-    expect(html).toContain("apc--red");
+    expect(html.match(/apv-trust__item--warn/g)).toHaveLength(2);
+    expect(html).toContain("apv apv--danger apv--pending");
     expect(cardHead(card())).toMatchObject({ icon: "alert", tone: "red", title: TRUST_TITLE });
   });
 
   it("경고 없는 폴더: 경고색 없이 「실행할 설정 파일 없음」", () => {
     const html = renderToStaticMarkup(<ApprovalCard approval={card({}, false)} onChange={() => {}} />);
-    expect(html).not.toContain("apc-trust__item--warn");
+    expect(html).not.toContain("apv-trust__item--warn");
     expect(textOf(html)).toContain("Claude Code 가 실행할 설정 파일 없음");
     expect(cardHead(card({}, false))).toMatchObject({ icon: "folder", tone: "accent" });
   });
 
-  it("결정된 카드: 만료·거절·열었음·실패 글, 단추 없음", () => {
+  it("결정된 카드: 그 자리에 영수증 한 줄(만료·거절·열었음·실패), 단추 없음", () => {
     const cases: [Partial<Approval>, string][] = [
-      [{ status: "expired", decidedBy: "timeout" }, "만료 — 탭을 닫았습니다"],
-      [{ status: "denied", decidedBy: "me" }, "열지 않음 — 탭을 닫았습니다"],
-      [{ status: "approved", execStatus: "succeeded", execResult: { text: "신뢰하고 세션을 열었습니다 (session_id: s20)" } }, "신뢰하고 열었음"],
+      [{ status: "expired", decidedBy: "timeout" }, "시간이 지나 닫음"],
+      [{ status: "denied", decidedBy: "me" }, "열지 않음"],
+      [{ status: "approved", execStatus: "succeeded", execResult: { text: "신뢰하고 세션을 열었습니다 (session_id: s20)" } }, "신뢰하고 엶"],
       [{ status: "approved", execStatus: "failed", execResult: { text: "화면이 신뢰 질문이 아니라 아무 키도 누르지 않았습니다" } }, "열지 못함"],
     ];
     for (const [over, label] of cases) {
       const text = textOf(renderToStaticMarkup(<ApprovalCard approval={card(over)} onChange={() => {}} />));
       expect(text).toContain(label);
+      expect(renderToStaticMarkup(<ApprovalCard approval={card(over)} onChange={() => {}} />)).toContain("d-receipt");
       expect(text).not.toContain("신뢰하고 열기");
       if (over.execResult) expect(text).toContain(over.execResult.text);
     }
   });
 
   it("폰 접힌 줄", () => {
-    expect(collapsedLine(card())).toEqual({ title: "신뢰 질문", peek: "/Users/a/Projects/new" });
+    expect(collapsedLine(card())).toEqual({ title: "폴더 신뢰를 기다려요", peek: "/Users/a/Projects/new" });
     const html = renderToStaticMarkup(<ApprovalCard approval={card()} onChange={() => {}} collapsible />);
     expect(textOf(html)).toContain("답하기");
   });
@@ -101,8 +101,8 @@ describe("신뢰 질문 카드", () => {
   it("승인함 카드: focused 면 강조 테두리, 늘 data-approval-id", () => {
     const on = renderToStaticMarkup(<ApprovalCard approval={card()} onChange={() => {}} focused />);
     const off = renderToStaticMarkup(<ApprovalCard approval={card()} onChange={() => {}} />);
-    expect(on).toContain("apc--focus");
-    expect(off).not.toContain("apc--focus");
+    expect(on).toContain("apv--focus");
+    expect(off).not.toContain("apv--focus");
     expect(off).toContain('data-approval-id="tr1"');
   });
 

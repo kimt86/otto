@@ -129,7 +129,7 @@
   fill: var(--rule);
 }
 .ccu-meter__fill {
-  fill: var(--rule-strong);
+  fill: var(--ink);
 }
 .ccu-meter__past {
   fill: var(--ink-3);
@@ -359,9 +359,30 @@
   line-height: 1.25rem;
   word-break: keep-all;
 }
-.ccu-note__strong {
-  color: var(--ink-2);
-  font-weight: 600;
+.ccu-how .ccu-note {
+  max-width: 34em;
+}
+.ccu-how__link {
+  margin: var(--s-1) 0 0;
+}
+.ccu-how__lines {
+  margin: var(--s-2) 0 0;
+  padding: var(--s-3) 0 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-3);
+}
+.ccu-how__lines li {
+  padding: var(--s-1) 0;
+  word-break: keep-all;
+}
+/* 오늘 보기: 선 아래 「주기 71% 가운데 오늘 5.9%」 */
+.ccu-hero__share {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-3);
+}
+.ccu-hero__share-today {
+  color: var(--ink);
 }
 
 /* 세션 옆 칸 「사용량」 탭(session-usage-tab.tsx) */

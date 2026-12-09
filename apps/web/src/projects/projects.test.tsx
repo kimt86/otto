@@ -409,3 +409,23 @@ describe("프로젝트 목록과 보관", () => {
     expect(h).toContain("가짜 한 줄");
   });
 });
+
+describe("모든 세션 — 내 차례 둘째 줄(J1-4 다듬기)", () => {
+  it("허락 요청은 명령 대신 사람 말 「Bash 허락을 기다려요 · 방금」", async () => {
+    const { waitLine } = await import("./sessions-page.tsx");
+    const now = Date.parse("2026-12-09T03:00:00Z");
+    const s = { host: "mbp", sessionId: "s1", workspace: "otto-ui", cwd: "/p/otto-ui", name: "기록 화면 시안", updatedAt: "2026-12-09T02:59:40Z" };
+    const card = {
+      id: "a1",
+      source: "cc",
+      action: "claude_code.permission",
+      summary: "Claude Code 권한 · otto-ui · 기록 화면 시안: Bash rm -rf apps/web/dist",
+      detail: "세션: otto-ui · 기록 화면 시안 (w1:p1)\n도구: Bash\n\nrm -rf apps/web/dist",
+      payload: { host: "mbp", sessionId: "s1", toolName: "Bash", danger: true },
+      createdAt: "2026-12-09T02:59:50Z",
+    };
+    const line = waitLine({ key: "mbp/s1", s } as never, [card as never], now);
+    expect(line).toMatch(/Bash 허락을 기다려요 · 방금$/);
+    expect(line).not.toContain("rm -rf");
+  });
+});
