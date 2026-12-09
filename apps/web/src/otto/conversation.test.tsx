@@ -22,9 +22,9 @@ import {
   sentencesOf,
   splitSummary,
 } from "./conversation-model.ts";
-import { CONV_PEEK, hiddenUnder, receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
+import { CONV_HALF, CONV_PEEK, hiddenUnder, moreDetent, receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
 import { installMiniDom, type MiniDocument, type MiniElement } from "../design/mini-dom.ts";
-import { Sheet, type Detent } from "../design/sheet.tsx";
+import { Sheet, sheetHeights, type Detent } from "../design/sheet.tsx";
 import { ReceiptLine, ReceiptWhat, splitWhere } from "./receipt-line.tsx";
 import { Suggestions, TodaysWords } from "./suggestions.tsx";
 
@@ -199,6 +199,25 @@ describe("조판(말풍선 없음)", () => {
     expect(hiddenUnder(null, { top: 680 })).toBe(false);
     const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.otto-peek-foot\[data-over\]::before \{[^}]*height: 28px;/);
+  });
+  it("peek 아래 끝에 틈 없음: 본문 아래 여백 0, 그 여백은 foot 안(paper-raised)으로 — 가려진 답 글이 비치지 않는다", () => {
+    const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.d-sheet__body:has\(> \.otto-conv\[data-detent="peek"\]\) \{\s*padding-bottom: 0;\s*\}/);
+    expect(css).toMatch(/\.otto-peek-foot \{[^}]*padding-bottom: var\(--s-2\);[^}]*background: var\(--paper-raised\);/);
+  });
+  it("「더 보기」는 페이드 위에 겹치지 않고 영수증 괘선 바로 위 자기 줄(오른쪽 맞춤, paper-raised)", () => {
+    const css = readFileSync(new URL("./otto.css", import.meta.url), "utf8");
+    const more = css.match(/\.otto-peek-foot__more \{[^}]*\}/)?.[0] ?? "";
+    expect(more).not.toMatch(/position: absolute/);
+    expect(more).toContain("background: var(--paper-raised)");
+    expect(css).toMatch(/\.otto-peek-foot__morerow \{[^}]*justify-content: flex-end;[^}]*background: var\(--paper-raised\);/);
+  });
+  it("「더 보기」: half 는 peek 과 뚜렷이 다르고(0.5 → 0.7), 답+영수증이 half 에 안 들어가면 full", () => {
+    expect(sheetHeights(CONV_PEEK, CONV_HALF)).toEqual({ peek: 0.5, half: 0.7, full: 0.92 });
+    expect(sheetHeights()).toEqual({ peek: 0.3, half: 0.55, full: 0.92 });
+    // 폰 844: peek 본문 233 → half 본문 ≈ 233 + 0.2×844 = 401.8
+    expect(moreDetent(300, 233, 844)).toBe("half");
+    expect(moreDetent(451, 233, 844)).toBe("full");
   });
   it("peek 에서 답하지 못한 때: 영어 날 오류 글 없이 인주 「확인 필요」 한 줄, 영수증 자리 없음", () => {
     const fail = buildTurns([msg("u1", "user", "내일 날씨 어때?", "2026-12-09T00:05:00.000Z"), { ...msg("a1", "assistant", "Not logged in · Please run /login", "2026-12-09T00:05:02.000Z"), status: "error" }], [], [], T);

@@ -30,11 +30,13 @@
   margin: calc(var(--s-2) * -1) 0 0;
 }
 
-/* peek 아래 끝: 영수증은 답 글과 떼어 늘 보이고(sticky), 답이 넘치면 그 위로 paper-raised 페이드 + caption 「더 보기」 */
+/* peek 아래 끝: 영수증은 답 글과 떼어 늘 보이고(sticky), 답이 넘치면 그 위로 paper-raised 페이드 + 자기 줄의 caption 「더 보기」.
+   foot 은 본문 아래 끝에 바로 붙는다(본문 아래 여백 0) — 여백이 있으면 그 틈으로 가려진 답 글이 비친다. 그 여백은 foot 안쪽(paper-raised)으로 옮겼다 */
 .otto-peek-foot {
   position: sticky;
   bottom: 0;
   z-index: 1;
+  padding-bottom: var(--s-2);
   background: var(--paper-raised);
 }
 .otto-peek-foot[data-over]::before {
@@ -47,27 +49,33 @@
   background: linear-gradient(to bottom, color-mix(in srgb, var(--paper-raised) 0%, transparent), var(--paper-raised));
   pointer-events: none;
 }
-/* peek 은 영수증이 시트 아래 끝(OTTO 줄 바로 위)에 붙게 본문 아래 여백을 줄인다 */
 .d-sheet__body:has(> .otto-conv[data-detent="peek"]) {
-  padding-bottom: var(--s-2);
+  padding-bottom: 0;
 }
 .otto-peek-foot .otto-receipts {
   margin-top: 0;
 }
+/* 「더 보기」는 페이드 띠 위가 아니라 영수증 괘선 바로 위 자기 줄(오른쪽 맞춤, paper-raised 꽉 채움) — 답 글자를 반쯤 가리지 않는다 */
+.otto-peek-foot__morerow {
+  display: flex;
+  justify-content: flex-end;
+  background: var(--paper-raised);
+}
 .otto-peek-foot__more {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  z-index: 1;
-  min-height: var(--hit);
+  min-height: 28px;
   padding: 0 0 0 var(--s-4);
   border: 0;
-  background: linear-gradient(to right, transparent, var(--paper-raised) var(--s-4));
+  background: var(--paper-raised);
   color: var(--ink-2);
   text-decoration: underline;
   text-decoration-color: var(--rule-strong);
   text-underline-offset: 4px;
   cursor: pointer;
+}
+/* 「더 보기」로 펼친 뒤 답 첫 줄이 위쪽 페이드(28px) 아래에 오게 */
+.otto-conv .otto-turn--otto,
+.otto-conv .otto-turn--fail {
+  scroll-margin-top: 28px;
 }
 /* 시트에서 위로 넘긴 글: 머리 줄 아래로 글자가 반만 잘려 보이지 않게 위쪽에도 같은 페이드(넘긴 만큼만 나타난다) */
 @supports (animation-timeline: scroll()) {

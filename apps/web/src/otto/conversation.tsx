@@ -12,7 +12,7 @@ import { onCore } from "../heard/core-events.ts";
 import type { Tab } from "../nav.ts";
 import { applyTurnEvent, newDraft, pendingFirst, type Draft } from "../otto-chat.ts";
 import { fillLine, onChatSheet, type AskContext, type ChatSheetOpen } from "../shell/line-events.ts";
-import { Sheet, type Detent } from "../design/sheet.tsx";
+import { Sheet, sheetHeights, type Detent } from "../design/sheet.tsx";
 import { WordLinks } from "../design/words.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
 import { buildTurns, contextEyebrow, continueThreadId, dayHead, dayKey, readLastThread, receiptOfRun, resolveOpen, routeWake, saveLastThread, type ConvView, type ReceiptView, type Turn } from "./conversation-model.ts";
@@ -25,6 +25,17 @@ type RunRow = CommandRunView & { kind?: string; summary?: string };
 
 /** 대화 시트 peek 높이(화면 비율): 아래 OTTO 줄(뜻 칩 포함)을 빼고도 내 말 칩 + 답 네 줄 + 영수증 한 줄이 보이게(J1-6, docs/open-items/J1-6.md). Sheet 가 half-0.05 로 묶는다 */
 export const CONV_PEEK = 0.5;
+/** 대화 시트 half 높이: peek(0.5)과 눈에 띄게 다르게(J1-6 다듬기). 「더 보기」가 이 높이로 올린다 */
+export const CONV_HALF = 0.7;
+
+/**
+ * 「더 보기」가 올릴 자리: 답+영수증(need, px)이 half 본문에 다 들어가면 half, 아니면 full.
+ * half 본문 높이 = 지금 peek 본문 높이 + 두 자리 차이(화면 비율 × 화면 높이).
+ */
+export function moreDetent(need: number, peekBody: number, vh: number): Detent {
+  const H = sheetHeights(CONV_PEEK, CONV_HALF);
+  return need > peekBody + (H.half - H.peek) * vh ? "full" : "half";
+}
 
 /**
  * 한 턴 보내고 흘러오는 답을 붙인다(SSE — api.ts sendMessage). user: 서버가 저장한 내 글, draft: 답 초안 고치기.
@@ -257,13 +268,21 @@ export function PeekFoot({ receipts, acts, onMore }: { receipts: ReceiptView[]; 
   return (
     <div ref={ref} className="otto-peek-foot" data-over={over ? "" : undefined}>
       {over && onMore && (
-        <button type="button" className="t-caption otto-peek-foot__more" onClick={onMore}>
-          더 보기
-        </button>
+        <div className="otto-peek-foot__morerow">
+          <button type="button" className="t-caption otto-peek-foot__more" onClick={onMore}>
+            더 보기
+          </button>
+        </div>
       )}
       <Receipts items={receipts} {...(acts ? { acts } : {})} />
     </div>
   );
+}
+
+/** 안쪽의 마지막 OTTO 답(답하지 못한 줄 포함) */
+function lastAnswer(root: Element | null | undefined): HTMLElement | null {
+  const all = root?.querySelectorAll?.(".otto-turn--otto:not(.otto-turn--draft), .otto-turn--fail");
+  return all && all.length ? (all[all.length - 1] as HTMLElement) : null;
 }
 
 /** 대화 하나: 읽기 · 보내기 · 영수증 · 실시간 명령 결과 */
@@ -292,7 +311,8 @@ function ThreadView({
   onSent: (threadId: string) => void;
   onNew: () => void;
   onError: (e: unknown) => void;
-  onMore?: () => void;
+  /** 「더 보기」: 올릴 자리(half·full) */
+  onMore?: (d: Detent) => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -425,8 +445,28 @@ function ThreadView({
   // 새 줄이 오면 맨 아래로
   // peek(답 하나)은 그 답의 처음이 보이게, 펼친 대화는 맨 아래로
   const top = useRef<HTMLDivElement>(null);
+  const focusAnswer = useRef(false);
+  // 「더 보기」: 답+영수증이 half 에 다 들어가는지 재서 half 또는 full 로, 펼친 뒤 그 답 첫 줄로
+  const more = onMore
+    ? () => {
+        const body = top.current?.closest?.(".d-sheet__body") as HTMLElement | null | undefined;
+        const ans = lastAnswer(body);
+        const rc = body?.querySelector?.(".otto-peek-foot .otto-receipts");
+        const need = (ans?.getBoundingClientRect().height ?? 0) + (rc?.getBoundingClientRect().height ?? 0) + 48;
+        focusAnswer.current = true;
+        onMore(body && typeof window !== "undefined" ? moreDetent(need, body.clientHeight, window.innerHeight) : "half");
+      }
+    : undefined;
   useEffect(() => {
     // peek 에서 답을 기다리는 동안은 생각 중 줄(맨 아래)이 보이게, 답이 오면 그 처음이 보이게
+    // 「더 보기」로 펼쳤으면 그 답의 첫 줄이 본문 위 끝에 오게(맨 아래로 붙으면 답 앞머리가 사라진다)
+    if (!compact && focusAnswer.current) {
+      focusAnswer.current = false;
+      const go = () => lastAnswer(top.current?.parentElement)?.scrollIntoView?.({ block: "start" });
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(go);
+      else go();
+      return;
+    }
     if (compact && !(draft && !draft.text)) top.current?.scrollIntoView?.({ block: "start" });
     else end.current?.scrollIntoView?.({ block: "end" });
   }, [turns.length, draft?.text.length, draft?.phase, compact]);
@@ -457,7 +497,7 @@ function ThreadView({
         freshId={freshId}
         onStop={() => void api.interrupt(id).catch(onError)}
         onRetry={(t) => void send(t)}
-        {...(onMore ? { onMore } : {})}
+        {...(more ? { onMore: more } : {})}
       />
       {note && <p className="t-caption otto-conv__note">{note}</p>}
       <div ref={end} className="otto-conv__end" />
@@ -664,7 +704,7 @@ export function OttoConversationHost({
       onSent={(tid) => saveLastThread({ threadId: tid, at: Date.now() })}
       onNew={startNew}
       onError={onError}
-      onMore={() => setDetent("half")}
+      onMore={setDetent}
     />
   ) : view.kind === "new" ? (
     <Suggestions tab={view.context.tab} />
@@ -718,7 +758,7 @@ export function OttoConversationHost({
       </section>
     );
   return (
-    <Sheet open={view !== null} onClose={closeSheet} detent={detent} onDetentChange={setDetent} foot={foot} eyebrow={label} actions={view ? words : undefined} peekAt={CONV_PEEK}>
+    <Sheet open={view !== null} onClose={closeSheet} detent={detent} onDetentChange={setDetent} foot={foot} eyebrow={label} actions={view ? words : undefined} peekAt={CONV_PEEK} halfAt={CONV_HALF}>
       <div className="otto-conv" data-detent={detent}>
         {missing}
         {body}

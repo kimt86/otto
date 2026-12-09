@@ -30,6 +30,12 @@ export function pickDetent(ratio: number, velocityDown: number, from: Detent, he
   return best;
 }
 
+/** 멈춤 자리 높이: half 는 full-0.1 을, peek 은 half-0.05 를 넘지 않는다 */
+export function sheetHeights(peekAt?: number, halfAt?: number): Record<Detent, number> {
+  const half = halfAt ? Math.min(halfAt, DETENTS.full - 0.1) : DETENTS.half;
+  return { peek: Math.min(peekAt ?? DETENTS.peek, half - 0.05), half, full: DETENTS.full };
+}
+
 export function Sheet({
   open,
   onClose,
@@ -41,6 +47,7 @@ export function Sheet({
   foot,
   actions,
   peekAt,
+  halfAt,
 }: {
   open: boolean;
   onClose: () => void;
@@ -55,8 +62,10 @@ export function Sheet({
   actions?: ReactNode;
   /** peek 높이(화면 비율) — 아래에 OTTO 줄이 붙는 대화 시트는 답 한 덩이가 보이게 조금 높다. 기본 DETENTS.peek */
   peekAt?: number;
+  /** half 높이(화면 비율) — peek 이 높은 대화 시트는 half 도 그만큼 올려 두 자리가 눈에 띄게 다르다. 기본 DETENTS.half */
+  halfAt?: number;
 }) {
-  const H: Record<Detent, number> = peekAt ? { ...DETENTS, peek: Math.min(peekAt, DETENTS.half - 0.05) } : DETENTS;
+  const H = sheetHeights(peekAt, halfAt);
   const [detent, setDetent] = useState<Detent>(detentProp);
   useEffect(() => setDetent(detentProp), [detentProp]);
   const [offset, setOffset] = useState(0); // 멈춤 자리에서 아래로 내려간 px
