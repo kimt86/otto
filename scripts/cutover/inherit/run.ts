@@ -6,7 +6,7 @@
 //   3. projects 채우기: cc_sessions 의 data(JSON — CcSession)에서 cwd·workspace 를 읽어 ProjectsService.observe(U20 규칙 그대로)로.
 //   4. push_subscriptions 비우기(주소가 otto.akadia.app 로 바뀌어 옛 구독은 못 씀).
 //   5. 대기 중인 listen_suggestions(약속 장면, 아직 안 담고 「틀림」 아님) → candidates(task → todo, event → promise, talk_ref 「suggestion:<id>」).
-//   6. data/ 의 memory·g2·videos·drafts·agent-workdir(+ momo-uploads·models) 복사 — 이름이 account 로 시작하는 파일·폴더는 뺀다.
+//   6. data/ 의 memory·g2·videos·drafts·agent-workdir(+ momo-uploads·models·voice) 복사 — 이름이 account 로 시작하는 파일·폴더는 뺀다.
 //   7. Keychain 짝 표(모모 이름 → OTTO 이름, 값 없음)를 출력.
 // --dry-run(기본): 사본을 os 임시 폴더에 만들어 1~5 를 돌려 줄 수를 세고 지운다. data/ 는 파일 수·크기만 센다. OTTO data 폴더에는 아무것도 만들지 않는다.
 // --apply: OTTO data 폴더에 「otto.db.inherit-tmp」로 만들어 끝까지 돈 뒤 otto.db 로 이름을 바꾼다(중간에 실패하면 지움). 이미 otto.db 가 있으면 --force 없이는 멈춘다.
@@ -24,8 +24,12 @@ import { projectRoot, type ProjSession } from "../../../apps/core/src/projects/r
 export const DB_FILE = "otto.db";
 const TMP_SUFFIX = ".inherit-tmp";
 
-/** 옮길 data/ 아래 폴더. 앞 다섯은 docs/migration.md §4.3, momo-uploads(대화 첨부 — messages 가 가리킴)·models(Silero 모델)는 U46 기본값(docs/open-items/U46.md) */
-export const DATA_DIRS = ["memory", "g2", "videos", "drafts", "agent-workdir", "momo-uploads", "models"] as const;
+/**
+ * 옮길 data/ 아래 폴더. 앞 다섯은 docs/migration.md §4.3, momo-uploads(대화 첨부 — messages 가 가리킴)·models(Silero 모델)는 U46 기본값(docs/open-items/U46.md),
+ * voice(목소리 샘플·붙인 이름 — g2/voices.ts 가 읽음)는 바꿔치기 뒤 빠진 것을 찾아 더함(C1-1).
+ * 모모 data 의 samples·model-eval·backups 는 OTTO 코드가 읽지 않아 옮기지 않는다(backups 는 OTTO 가 제 것을 새로 씀).
+ */
+export const DATA_DIRS = ["memory", "g2", "videos", "drafts", "agent-workdir", "momo-uploads", "models", "voice"] as const;
 
 /** 빼는 이름: 계정 상태 파일(account·account.json 등 — 계정 상태는 relay 쪽) */
 export const isExcluded = (name: string): boolean => /^account/i.test(name);

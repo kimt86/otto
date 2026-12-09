@@ -62,3 +62,9 @@
 ## J5-1 다듬기 — 물음 꼴 판정은 한 곳(2026-12-09)
 - 함정: core parse.ts 와 web route-line.ts 가 물음 말끝을 따로 적어 어긋났다. web 에 「했나·었나·나요」가 없어 기록 자리(기본 칩 적기)에서 「오늘 운동 했나」가 POST /api/records/line 으로 흘러 운동 기록이 생겼다. 주석은 「같은 뜻」이라 적혀 있었다.
 - 지금: packages/shared/src/ask.ts isQuestion 하나를 core(명령 규칙·POST /api/records/line)와 web 이 같이 쓴다. records/line 은 물음 꼴이면 force 없이 422 question(둘째 겹).
+
+## C1-1 — 모모 data/voice 가 바꿔치기 때 빠졌다(2026-12-10)
+- 함정: 이어받기 DATA_DIRS 는 migration.md §4.3 목록(+U46 기본값)만 보고 정해, OTTO 코드가 실제로 읽는 data/ 폴더(g2/voices.ts → <data>/voice)를 대조하지 않았다. 바꿔치기 뒤 목소리 샘플 138개·이름 87개가 「들은 것 → 목소리」에서 사라졌다.
+- 고침: 백업 ~/otto-cutover/momo-data-20261210-0021/voice 를 data/voice 로 복사(파일 142개, cp -Rn, DB 안 건드림 — 그래도 otto-before-voice-0212.db 백업). DATA_DIRS 에 voice. VoiceSamples 는 요청마다 파일을 읽어 core 재시작 없이 바로 보인다.
+- 모모 data 의 samples·model-eval·backups 는 OTTO 코드가 읽지 않는다(grep: "samples" 는 voice/samples 뿐, backups 는 OTTO 가 제 것을 새로 씀). 옮기지 않음.
+- 새 data/ 폴더를 읽는 코드를 넣으면 DATA_DIRS 와 cutover.md 4절도 본다(cutover-doc 시험이 4절 목록 ⊇ DATA_DIRS 를 확인).

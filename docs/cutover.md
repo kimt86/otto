@@ -127,7 +127,7 @@ node scripts/cutover/inherit-momo.mjs --momo-db ~/Projects/momo/data/momo.db --o
 ```
 
 - 모모 DB 는 `immutable=1` 로 읽기만 하고 `.backup` 으로 복사한다. 모모 DB 는 바뀌지 않는다.
-- 하는 일: 마이그레이션 27~ · projects 채우기 · push_subscriptions 비우기 · 대기 제안 → 후보함 · data/ 의 memory·g2·videos·drafts·agent-workdir·momo-uploads·models 복사(account* 제외).
+- 하는 일: 마이그레이션 27~ · projects 채우기 · push_subscriptions 비우기 · 대기 제안 → 후보함 · data/ 의 memory·g2·videos·drafts·agent-workdir·momo-uploads·models·voice 복사(account* 제외). 모모 data 의 samples·model-eval·backups 는 OTTO 가 읽지 않아 옮기지 않는다.
 - 이미 `data/otto.db` 가 있으면 멈춘다(`--force` 는 다시 할 때만).
 
 ## 5. 기록·보관함 가져오기(나날로그 Google → OTTO DB)

@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { KEYCHAIN_PAIRS } from "./inherit/run.ts";
+import { DATA_DIRS, KEYCHAIN_PAIRS } from "./inherit/run.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../..");
@@ -51,6 +51,13 @@ describe("docs/cutover.md", () => {
     expect(rows.length - 1).toBe(KEYCHAIN_PAIRS.length); // 머리 줄 하나 빼고
     // 값은 적지 않는다 — -w 뒤에 값이 붙은 add 명령이 없다(copy_kc 의 printf 자리 %s 만 허용 — 값은 표준입력으로)
     expect(s).not.toMatch(/add-generic-password[^\n]*-w (?!%s)\S/);
+  });
+
+  it("이어받기 절: 이어받기 DATA_DIRS 의 모든 폴더가 복사 목록에 있다", () => {
+    const s = section(doc(), /이어받기/);
+    const line = s.split("\n").find((l) => l.includes("복사(account* 제외)"));
+    expect(line).toBeTruthy();
+    for (const d of DATA_DIRS) expect(line!, d).toContain(d);
   });
 
   it("되돌리는 법 절: OTTO 끄기·모모 다시 켜기·백업으로 되돌리기", () => {

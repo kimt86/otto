@@ -95,6 +95,9 @@ function makeMomoData(root: string) {
   w("drafts/fake-draft.html", "<p>가짜</p>");
   w("agent-workdir/note.txt", "가짜");
   w("agent-workdir/account.json", '{"fake":"account-state"}');
+  w("voice/labels.json", '{"v1":"가짜 이름"}');
+  w("voice/samples.json", "[]");
+  w("voice/samples/v1.wav", "fake-wav");
   w("account", "fake-account-state");
   w("claude-config/fake.json", "{}");
 }
@@ -164,7 +167,7 @@ describe("inherit-momo --apply", () => {
     expect(fs.readdirSync(ottoData).filter((f) => f.includes("inherit-tmp"))).toEqual([]);
   });
 
-  it("data/ 의 memory·g2·videos·drafts·agent-workdir 를 복사하고 account 파일·다른 폴더는 뺀다", async () => {
+  it("data/ 의 memory·g2·videos·drafts·agent-workdir·voice 를 복사하고 account 파일·다른 폴더는 뺀다", async () => {
     await run(["--apply"]);
     expect(fs.readFileSync(path.join(ottoData, "memory/profile.md"), "utf8")).toBe("# 가짜 기억\n");
     expect(fs.existsSync(path.join(ottoData, "g2/conversations/1.jsonl"))).toBe(true);
@@ -172,6 +175,10 @@ describe("inherit-momo --apply", () => {
     expect(fs.existsSync(path.join(ottoData, "drafts/fake-draft.html"))).toBe(true);
     expect(fs.existsSync(path.join(ottoData, "agent-workdir/note.txt"))).toBe(true);
     expect(fs.existsSync(path.join(ottoData, "agent-workdir/account.json"))).toBe(false);
+    // 목소리 샘플·붙인 이름(g2/voices.ts 가 <data>/voice 를 읽음) — 바꿔치기 때 빠졌던 것(C1-1)
+    expect(fs.readFileSync(path.join(ottoData, "voice/labels.json"), "utf8")).toBe('{"v1":"가짜 이름"}');
+    expect(fs.existsSync(path.join(ottoData, "voice/samples.json"))).toBe(true);
+    expect(fs.readFileSync(path.join(ottoData, "voice/samples/v1.wav"), "utf8")).toBe("fake-wav");
     expect(fs.existsSync(path.join(ottoData, "account"))).toBe(false);
     expect(fs.existsSync(path.join(ottoData, "claude-config"))).toBe(false);
     // 원본 data 는 그대로
@@ -211,6 +218,7 @@ describe("inherit-momo --dry-run", () => {
     expect(out).toContain("미리 보기");
     expect(out).toContain("messages: 3");
     expect(out).toContain("memory/: 파일 1개");
+    expect(out).toContain("voice/: 파일 3개");
     expect(out).toContain("momo.claude-oauth-token → otto-claude-oauth-token");
     expect(sha(momoDb)).toBe(before);
   });
