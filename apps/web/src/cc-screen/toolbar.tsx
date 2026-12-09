@@ -1,28 +1,39 @@
 // Claude Code 화면 도구: 폰 칸 막대(세션 · 승인함 · 사용량 · 아티팩트) · 새로고침(계약 8) · 새 세션. (상태 칩·찾기 칸은 2026-11-12 리디자인 A ② 로 없앰 — 찾기는 ⌘K)
-import { Fragment, type ReactNode } from "react";
-import { WordLink } from "../design/index.ts";
+import type { ReactNode } from "react";
 import { Button, Icon, useBusy } from "../ui/index.ts";
+import "./codenav.css";
 
-/** 작업실 코드 칸 낱말 줄 「세션 · 승인함 · 사용량 · 아티팩트」(방의 띠 이름 줄과 같은 꼴, 줄바꿈 없음). children 은 받지 않는다(옛 막대 도구 자리) */
-export function CcNav({ pane, approvals }: { pane: "sessions" | "approvals" | "usage" | "drafts"; approvals: number; children?: ReactNode }) {
-  const items = [
-    { key: "sessions", label: "세션", href: "#/workshop/sessions" },
-    { key: "approvals", label: approvals ? `승인함 ${approvals}` : "승인함", href: "#/workshop/approvals" },
-    { key: "usage", label: "사용량", href: "#/workshop/usage" },
-    { key: "drafts", label: "아티팩트", href: "#/workshop/drafts" },
-  ] as const;
+/**
+ * 작업실 코드 칸 낱말 줄 「세션 · 승인함 · 사용량 · 아티팩트 · 맡긴 일」(J1-4 — docs/design.md §3 LensRail 꼴).
+ * 켜진 낱말은 지금 화면 하나뿐: ink 600 + 아래 인주 점 4px. 나머지는 ink-3, 밑줄 없음.
+ * 승인함에 기다리는 것이 있으면 낱말 오른쪽 위에 인주 caption 숫자(데스크 자리 줄의 알림과 같은 꼴) — 낱말을 켜진 것처럼 칠하지 않는다.
+ */
+export const CODE_NAV = [
+  { key: "sessions", label: "세션", href: "#/workshop/sessions" },
+  { key: "approvals", label: "승인함", href: "#/workshop/approvals" },
+  { key: "usage", label: "사용량", href: "#/workshop/usage" },
+  { key: "drafts", label: "아티팩트", href: "#/workshop/drafts" },
+  { key: "aside", label: "맡긴 일", href: "#/workshop/aside" },
+] as const;
+export type CodePane = (typeof CODE_NAV)[number]["key"];
+
+export function CcNav({ pane, approvals }: { pane: CodePane; approvals: number; children?: ReactNode }) {
   return (
-    <nav className="ws-index ccs-wnav" aria-label="코드 칸">
-      {items.map((x, i) => (
-        <Fragment key={x.key}>
-          {i > 0 && (
-            <span className="ws-index__sep" aria-hidden="true">
-              ·
-            </span>
-          )}
-          <WordLink label={x.label} href={x.href} current={pane === x.key} dot={pane === x.key} {...(x.key === "approvals" && approvals ? { seal: true } : {})} />
-        </Fragment>
-      ))}
+    <nav className="ccn" aria-label="코드 칸">
+      {CODE_NAV.map((x) => {
+        const on = pane === x.key;
+        const count = x.key === "approvals" && approvals > 0 ? approvals : 0;
+        return (
+          <a key={x.key} className={`ccn__item t-ui${on ? " ccn__item--on" : ""}`} href={x.href} aria-current={on ? "page" : undefined} aria-label={count ? `${x.label} ${count}개 기다림` : undefined}>
+            {x.label}
+            {count > 0 && (
+              <span className="ccn__count" aria-hidden="true">
+                {count}
+              </span>
+            )}
+          </a>
+        );
+      })}
     </nav>
   );
 }

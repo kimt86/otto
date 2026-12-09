@@ -151,7 +151,10 @@ describe("승인 카드(설계서 §5.5)", () => {
     expect(html).toContain(">빌드 정리<");
     expect(html).toContain("터미널에서 먼저 답해도 됩니다");
     expect(html).toContain(">거절<");
-    expect(html).toContain(">허용<");
+    expect(html).toContain(">허락<");
+    // J1-4 지면 말투: 아이콘 원·배지·빨강 상자 없이 인주 눈썹 글
+    expect(html).not.toMatch(/ui-badge|apc-icon|ui-btn/);
+    expect(html).toContain('apc-who__danger t-seal">항상 묻는 행동<');
   });
   it("권한 카드 이름: 운영(core)의 claude_code.permission 이 기본, 옛 cc.permission 도 같은 모양", () => {
     expect(base.action).toBe("claude_code.permission");
@@ -216,10 +219,10 @@ describe("승인 카드(설계서 §5.5)", () => {
     expect(html).toContain('<p class="apc-q__detail">core 재시작이 필요합니다.</p>');
     expect(html).toContain("직접 쓰기");
   });
-  it("OTTO 대화 승인(일정 등)은 요약을 제목으로, 「승인하고 실행」", () => {
+  it("OTTO 대화 승인(일정 등)은 요약을 제목으로, 「허락하고 실행」", () => {
     const html = renderToStaticMarkup(<ApprovalCard approval={{ ...base, source: "agent", action: "calendar.create", summary: "일정 추가: 치과", detail: "시작: 금 15:00", payload: undefined }} onChange={() => {}} />);
     expect(html).toContain("일정 추가: 치과");
-    expect(html).toContain("승인하고 실행");
+    expect(html).toContain("허락하고 실행");
     expect(html).not.toContain("항상 묻는 행동");
   });
 });

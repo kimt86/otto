@@ -148,8 +148,7 @@ export function CcScreen({
     </div>
   ) : pane === "approvals" ? (
     <div className="ccs-page">
-      <CcNav pane="approvals" approvals={ccPending.length} />
-      <ApprovalsPane pending={ccPending} now={now} refreshKey={refreshKey} onChange={onApprovalChange ?? (() => {})} onError={onError} />
+      <ApprovalsPane nav pending={ccPending} now={now} refreshKey={refreshKey} onChange={onApprovalChange ?? (() => {})} onError={onError} />
     </div>
   ) : (
     <div className="ccs-page">

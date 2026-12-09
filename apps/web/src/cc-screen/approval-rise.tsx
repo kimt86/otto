@@ -5,13 +5,8 @@
 import { useState, type ReactNode } from "react";
 import { ConflictError, type Approval } from "../api.ts";
 import { Button, WordLink } from "../design/index.ts";
-import { ApprovalCard, briefTitle, cardHead, decideApproval, isCcPermission, parseCcDetail } from "../approvals.tsx";
-
-/** 정책의 위험 까닭을 사람 말로(「위험 패턴: \\brm…」 같은 정규식은 보이지 않는다) */
-export function plainDanger(reason: string): string {
-  if (/위험 패턴|\\b|[[\]*+]{2,}/.test(reason)) return /rm|삭제|지우/.test(reason) ? "지우는 명령이 들어 있어요. 되돌리기 어려워요." : "되돌리기 어려운 명령일 수 있어요.";
-  return reason;
-}
+import { ApprovalCard, briefTitle, cardHead, decideApproval, isCcPermission, parseCcDetail, plainDanger } from "../approvals.tsx";
+export { plainDanger };
 
 /** 권한 요청 한 장의 글(순수): 묻는 문장 · 무엇(명령) · 위험 까닭 */
 export function riseText(a: Approval): { eyebrow: string; question: string; what: string; danger: string | null } {

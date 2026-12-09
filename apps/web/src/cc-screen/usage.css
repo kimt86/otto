@@ -1,576 +1,403 @@
-/* Claude Code 「사용량」 칸(cc-screen/usage.tsx). 2026-11-18 시안 A 「한도 띠」로 한 장 — research/2026-11-18-사용량-리디자인/a.html.
-   토큰은 styles.css :root(다크는 거기서 바뀜). HTML style 속성은 쓰지 않는다(CSP) — 막대·띠 크기는 SVG 속성, 색은 클래스.
-   넓은 칸(칸 폭 860px 이상, @container ccu)은 목록 | 날마다·토큰 내역 두 칸, 좁으면 한 칸. 폰(<900px): 누르는 칸 40px 이상. */
+/* 작업실 「사용량」(usage.tsx) — docs/design.md 지면 말투로 새로 씀(J1-4).
+   상자·색 띠·알약 없음. 큰 숫자 하나가 주인공, 나머지는 괘선·가는 선·caption.
+   선·막대 길이는 SVG 속성(CSP), 눈금 자리는 여기 클래스. 색은 토큰만. */
 .ccu {
-  flex: 1;
-  min-height: 0;
-  overflow-x: hidden;
-  padding: 0;
-  container: ccu / inline-size;
-}
-.ccu__column {
-  max-width: 1080px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
   min-width: 0;
 }
-.ccu__h {
-  margin: 0;
-  font-size: 1.1875rem;
-  font-weight: 600;
-}
-.ccu__fail {
-  margin: 0;
-  color: var(--seal);
-  font-size: 0.8125rem;
-}
-.ccu-warn {
-  color: var(--seal);
+.ccu-num {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* 머리: 제목 · 계정(지금 계정 진하게, 다른 계정 작게) */
-.ccu-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  flex-wrap: wrap;
+/* 머리: 눈썹 글 · display 표제 · 계정 한 줄 */
+.ccu-head {
+  padding-top: var(--s-7);
+  margin-bottom: var(--s-6);
+}
+.ccu-head__eyebrow {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.ccu-head__title {
+  margin: 0;
 }
 .ccu-accts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0;
+  gap: var(--s-1) var(--s-4);
+  margin: var(--s-3) 0 0;
   padding: 0;
   list-style: none;
-  font-size: 0.8125rem;
-  color: var(--ink-2);
+  color: var(--ink-3);
 }
 .ccu-accts li {
-  display: flex;
+  display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--s-2);
 }
-.ccu-accts .ccu-accts__cur {
+.ccu-accts__cur {
   color: var(--ink);
-  font-weight: 600;
 }
-.ccu-accts__cur::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--pine);
-  align-self: center;
+.ccu-accts__now {
+  color: var(--ink-3);
 }
-
-/* 기간 */
-.ccu-range {
-  margin: 0;
+.ccu-range .d-rail {
+  border-bottom: 0;
 }
-.ccu-range__opt {
-  min-height: 36px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: var(--r-round);
-  background: transparent;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 1rem;
-  cursor: pointer;
+.ccu-hero__until {
   white-space: nowrap;
+  color: var(--ink-2);
 }
-.ccu-range__opt[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: none;
+.ccu-fail {
+  margin: var(--s-4) 0 0;
+  color: var(--seal);
 }
-.ccu-range__opt:focus-visible,
-.ccu-tabs button:focus-visible,
-.ccu-row__link:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 1.5px var(--seal);
+.ccu-wait {
+  min-height: 40vh;
 }
 
-/* 큰 숫자 · 띠 · 초기화 줄 */
+/* 주인공: 큰 % · 남은 몫 · 진척 선 · 초기화 */
 .ccu-hero {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
+  margin: var(--s-7) 0 var(--s-8);
+}
+.ccu-hero__eyebrow {
+  margin: 0;
+  color: var(--ink-3);
 }
 .ccu-hero__row {
   display: flex;
   align-items: baseline;
-  gap: 6px 10px;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-top: var(--s-2);
 }
-.ccu-big {
+.ccu-hero__row .d-numeral__unit {
   font-family: var(--font-serif);
-  font-size: 4.5rem;
-  font-weight: 400;
-  letter-spacing: -0.03em;
+  font-size: 2rem;
   line-height: 1;
-}
-.ccu-hero__of {
+  font-weight: 400;
   color: var(--ink-2);
-  font-size: 1rem;
+  margin-left: calc(-1 * var(--s-1));
 }
 .ccu-hero__left {
-  margin-left: auto;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.ccu-tag {
-  font-size: 0.6875rem;
-  color: var(--ink-3);
-  border: 1px dashed var(--ink-3);
-  border-radius: var(--r-1);
-  padding: 0 5px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
   white-space: nowrap;
 }
-.ccu-band {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+.ccu-hero__left .ccu-num {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  color: inherit;
 }
-.ccu-band__svg {
-  display: block;
-  width: 100%;
-}
-.ccu-band__track {
-  fill: var(--rule);
-}
-.ccu-band__past {
-  fill: color-mix(in srgb, var(--seal) 26%, var(--rule));
-}
-.ccu-band__untracked {
-  fill: var(--rule);
-}
-.ccu-band__hbg {
-  fill: var(--rule);
-}
-.ccu-band__hline {
-  fill: color-mix(in srgb, var(--ink-3) 55%, transparent);
-}
-.ccu-band__t text {
-  fill: var(--ink);
-  font-family: var(--font-sans);
-  pointer-events: none;
-}
-.ccu-band__t--light text {
-  fill: var(--on-seal);
-}
-.ccu-band__pct {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.ccu-band__warn {
-  stroke: var(--seal);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-  opacity: 0.8;
-}
-/* 띠·목록 같은 색 차례(진한 것부터) */
-.ccu-sw--0 {
-  fill: var(--seal);
-  background: var(--seal);
-}
-.ccu-sw--1 {
-  fill: color-mix(in srgb, var(--seal) 80%, var(--paper));
-  background: color-mix(in srgb, var(--seal) 80%, var(--paper));
-}
-.ccu-sw--2 {
-  fill: color-mix(in srgb, var(--seal) 62%, var(--paper));
-  background: color-mix(in srgb, var(--seal) 62%, var(--paper));
-}
-.ccu-sw--3 {
-  fill: color-mix(in srgb, var(--seal) 46%, var(--paper));
-  background: color-mix(in srgb, var(--seal) 46%, var(--paper));
-}
-.ccu-sw--4 {
-  fill: color-mix(in srgb, var(--seal) 34%, var(--paper));
-  background: color-mix(in srgb, var(--seal) 34%, var(--paper));
-}
-.ccu-sw--5 {
-  fill: color-mix(in srgb, var(--seal) 22%, var(--paper));
-  background: color-mix(in srgb, var(--seal) 22%, var(--paper));
-}
-.ccu-sw--untracked {
-  background: repeating-linear-gradient(135deg, var(--ink-3) 0 2px, transparent 2px 4px);
-}
-.ccu-scale {
-  position: relative;
-  height: 16px;
-  font-size: 0.6875rem;
-  color: var(--ink-3);
-}
-.ccu-scale span {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-.ccu-scale .ccu-scale__0 {
-  left: 0;
-  transform: none;
-}
-.ccu-scale__50 {
-  left: 50%;
-}
-.ccu-scale__80 {
-  left: 80%;
-  color: var(--seal);
-}
-.ccu-scale .ccu-scale__100 {
-  right: 0;
-  transform: none;
+.ccu-hero__left:not(.t-seal) .ccu-num {
+  color: var(--ink);
 }
 .ccu-hero__lines {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-1);
+  margin-top: var(--s-5);
 }
 .ccu-hero__reset {
   margin: 0;
-  font-size: 1rem;
+  color: var(--ink);
 }
 .ccu-hero__five {
   margin: 0;
-  font-size: 0.8125rem;
   color: var(--ink-2);
 }
-.ccu-hero__five b {
-  font-weight: 600;
+.ccu-hero__five .ccu-num {
   color: var(--ink);
+  font-weight: 600;
 }
-.ccu-hero__five b.ccu-warn {
+.ccu-hero__five .ccu-num.t-seal {
   color: var(--seal);
 }
-.ccu-hero__note {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--ink-3);
-  line-height: 1.6;
-}
 
-/* 30일: 주기마다 한 줄 */
-.ccu-cyc {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+/* 진척 선: 1px 괘선 위 쓴 만큼 2px 먹(SVG 6px 높이 가운데) · 80 경고 인주 점 */
+.ccu-meter {
+  position: relative;
+  margin-top: var(--s-4);
+  padding-bottom: 22px;
 }
-.ccu-cyc li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 84px;
-  gap: 5px 14px;
-  align-items: baseline;
-  font-size: 1rem;
-}
-.ccu-cyc li > :first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ccu-cyc__cur > :first-child {
-  font-weight: 600;
-}
-.ccu-cyc em {
-  font-style: normal;
-  color: var(--ink-3);
-  font-size: 0.75rem;
-  text-align: right;
-  white-space: nowrap;
-}
-.ccu-cyc strong {
-  text-align: right;
-}
-.ccu-cyc__bar {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 10px;
+.ccu-meter__svg {
   display: block;
+  width: 100%;
+  overflow: visible;
 }
-.ccu-cyc__fill--old {
-  opacity: 0.55;
+.ccu-meter__track {
+  fill: var(--rule);
+}
+.ccu-meter__fill {
+  fill: var(--rule-strong);
+}
+.ccu-meter__past {
+  fill: var(--ink-3);
+}
+.ccu-meter__warn {
+  position: absolute;
+  top: 0;
+  left: 80%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.ccu-meter__scale {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10px;
+  color: var(--ink-3);
+}
+.ccu-meter__scale > span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ccu-meter__s0 {
+  left: 0;
+}
+.ccu-meter__s80 {
+  left: 80%;
+  transform: translateX(-50%);
+  color: var(--seal);
+}
+.ccu-meter__s100 {
+  right: 0;
 }
 
-/* 아래: 목록 | 날마다·토큰 내역 */
-.ccu-grid {
-  display: grid;
-  gap: 28px;
-  min-width: 0;
+/* 장 */
+.ccu-ch + .ccu-ch {
+  margin-top: var(--s-8);
 }
-.ccu-list,
-.ccu-side {
-  min-width: 0;
+.ccu-split {
+  margin-bottom: var(--s-1);
 }
-.ccu-side {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-.ccu-tabs {
-  display: flex;
-  gap: 22px;
-  border-bottom: 1px solid var(--rule);
-}
-.ccu-tabs button {
-  border: 0;
-  background: none;
-  padding: 10px 0 9px;
-  min-height: 44px;
-  font: inherit;
-  font-size: 1rem;
-  color: var(--ink-3);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-.ccu-tabs button[aria-pressed="true"] {
-  color: var(--ink);
-  font-weight: 600;
-  border-bottom-color: var(--ink);
-}
-.ccu-list__empty {
-  padding: 16px 0;
-}
-.ccu-rows {
-  list-style: none;
+.ccu-split .d-rail {
   margin: 0;
   padding: 0;
 }
-.ccu-rowhead,
-.ccu-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 78px 64px;
-  column-gap: 10px;
-  align-items: baseline;
-}
-.ccu-rowhead--tok,
-.ccu-row--tok {
-  grid-template-columns: minmax(0, 1fr) 72px;
-}
-.ccu-rowhead {
-  font-size: 0.75rem;
+.ccu-quiet {
+  margin: 0;
   color: var(--ink-3);
-  padding: 12px 0 6px;
 }
-.ccu-rowhead span + span,
-.ccu-row__pct,
-.ccu-row__tok {
-  text-align: right;
+
+/* 나눠 보기 줄: 이름 · 오른쪽 % · 가는 선 · caption */
+.ccu-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
+/* 줄 사이 괘선은 따로 긋지 않는다 — 줄 맨 아래 가는 선(track 1px)이 괘선을 겸하고, 쓴 만큼만 2px 먹 */
 .ccu-row {
-  padding: 12px 0 13px;
-  border-top: 1px solid var(--rule);
-  row-gap: 6px;
+  padding-top: var(--s-4);
 }
-.ccu-row__name {
-  font-weight: 600;
+.ccu-row__top {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 28px;
 }
 .ccu-row__link {
-  display: block;
   min-width: 0;
   color: var(--ink);
   text-decoration: none;
-  border-radius: var(--r-1);
 }
-.ccu-row__link:hover .ccu-row__label {
+.ccu-row__link:hover .ccu-row__name {
   text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
-.ccu-row__label {
+.ccu-row__link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--seal);
+}
+.ccu-row__name {
+  display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ccu-row__name small {
-  flex: none;
-  font-weight: 400;
-  font-size: 0.75rem;
-  color: var(--ink-3);
-}
-.ccu-sw {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--r-1);
-}
-.ccu-row__pct {
-  font-weight: 600;
-  white-space: nowrap;
-}
-.ccu-row__tok {
+.ccu-row__name--quiet {
   color: var(--ink-2);
-  font-size: 1rem;
-  white-space: nowrap;
+  font-weight: 500;
 }
-.ccu-row__bar {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 5px;
-  display: block;
+.ccu-row__now {
+  color: var(--seal);
+  margin-left: var(--s-2);
 }
-.ccu-row__track {
-  fill: var(--rule);
+.ccu-row__num {
+  flex: none;
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.75rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
 }
-.ccu-row__fill {
-  fill: var(--seal);
-}
-.ccu-row__fill--untracked {
-  fill: var(--ink-3);
-  opacity: 0.6;
+.ccu-row__none {
+  flex: none;
+  color: var(--ink-3);
 }
 .ccu-row__meta {
-  grid-column: 1 / -1;
-  font-size: 0.75rem;
+  margin: var(--s-1) 0 0;
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ccu-cycles {
+  margin-top: var(--s-6);
+}
+.ccu-line {
+  display: block;
+  width: 100%;
+  margin-top: var(--s-3);
+}
+.ccu-line__track {
+  fill: var(--rule);
+}
+.ccu-line__fill {
+  fill: var(--rule-strong);
+}
+.ccu-line__fill--quiet {
+  fill: var(--ink-3);
+}
 
-.ccu-sec {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.ccu-sec__h {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.ccu-sec__note {
-  margin-left: 4px;
-  color: var(--ink-3);
-  font-size: 0.75rem;
-  font-weight: 400;
-}
-
-/* 날마다 */
+/* 날마다: 먹 막대, 오늘만 인주 */
 .ccu-days {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
 }
 .ccu-days__svg {
   display: block;
   width: 100%;
+  overflow: visible;
 }
-.ccu-days__hit {
-  fill: transparent;
+.ccu-days__base {
+  stroke: var(--rule);
+  stroke-width: 1;
 }
 .ccu-days__bar {
+  fill: var(--ink-2);
+}
+.ccu-days__col--today .ccu-days__bar {
   fill: var(--seal);
-  opacity: 0.45;
-}
-.ccu-days__col--on .ccu-days__bar {
-  opacity: 0.8;
-}
-.ccu-days__col--today .ccu-days__bar,
-.ccu-days__col:hover .ccu-days__bar {
-  opacity: 1;
 }
 .ccu-days__pct,
-.ccu-days__tok,
-.ccu-days__wd {
+.ccu-days__wd,
+.ccu-days__tok {
   font-family: var(--font-sans);
-  font-size: 0.6875rem;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .ccu-days__pct {
-  fill: var(--ink-2);
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  fill: var(--ink);
 }
-.ccu-days__wd,
+.ccu-days__wd {
+  fill: var(--ink-2);
+}
 .ccu-days__tok {
   fill: var(--ink-3);
 }
 .ccu-days__col--today .ccu-days__wd,
-.ccu-days__col--today .ccu-days__tok,
 .ccu-days__col--today .ccu-days__pct {
-  fill: var(--ink);
+  fill: var(--seal);
   font-weight: 600;
 }
 .ccu-days__axis {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--s-2);
+  margin: var(--s-3) 0 0;
   color: var(--ink-3);
-  font-size: 0.6875rem;
-  border-top: 1px solid var(--rule);
-  padding-top: 4px;
 }
 
-/* 토큰 내역 */
+/* 토큰: 새로 처리(serif) + 내역 줄 */
 .ccu-kv {
   margin: 0;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px 16px;
-  font-size: 1rem;
+}
+.ccu-kv__lead,
+.ccu-kv__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  border-bottom: 1px solid var(--rule);
+}
+.ccu-kv__lead {
+  padding: var(--s-2) 0 var(--s-3);
+}
+.ccu-kv__row {
+  padding: var(--s-3) 0;
+  font-size: 0.9375rem;
+  color: var(--ink-2);
 }
 .ccu-kv dt {
-  color: var(--ink-2);
+  margin: 0;
 }
 .ccu-kv dd {
   margin: 0;
-  text-align: right;
-  font-weight: 600;
+  color: var(--ink);
 }
-.ccu-kv .ccu-kv__sum {
-  border-top: 1px solid var(--rule);
-  padding-top: 6px;
+.ccu-kv__big {
+  font-family: var(--font-serif);
+  font-size: 2.125rem;
+  line-height: 2.625rem;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums lining-nums;
 }
-
 .ccu-note {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.6;
+  margin: var(--s-6) 0 0;
   color: var(--ink-3);
+  line-height: 1.25rem;
+  word-break: keep-all;
 }
-.ccu-note b {
+.ccu-note__strong {
   color: var(--ink-2);
   font-weight: 600;
 }
 
-@container ccu (min-width: 860px) {
-  .ccu-big {
-    font-size: 88px;
-  }
-  .ccu-grid {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    gap: 56px;
-  }
+/* 세션 옆 칸 「사용량」 탭(session-usage-tab.tsx) */
+.ccu-tab {
+  padding: var(--s-4) 0;
 }
-@media (max-width: 899px) {
-  .ccu-range__opt {
-    min-height: 40px;
-    font-size: 1rem;
-  }
+.ccu-tab__rows {
+  margin: 0;
+}
+.ccu-tab__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.ccu-tab__row dt {
+  color: var(--ink-2);
+}
+.ccu-tab__row dd {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+  text-align: right;
+}
+.ccu-tab__none {
+  margin: 0;
+  color: var(--ink-3);
+}
+.ccu-tab__more {
+  margin-top: var(--s-2);
 }
 
-/* 새 지면(D2-6): 띠·막대는 모서리 없이, 굵기 600 까지 */
-.ccu-band__svg rect {
-  rx: 0;
-  ry: 0;
-}
-.ccu .ccu-head {
-  padding-top: 0;
-}
-.ccu-accts {
-  margin-top: var(--s-3);
+@media (min-width: 1100px) {
+  .ccu-hero__row .d-numeral__unit {
+    font-size: 2.75rem;
+  }
 }

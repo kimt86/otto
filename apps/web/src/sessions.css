@@ -1,22 +1,19 @@
-/* 세션 이름 줄(sessions.tsx SessionLabel)·컨텍스트 글. */
-/* ── 옛 앱에서 옮겨 온 규칙(D2-9 legacy.css 걷어내기) ──
-   이 화면은 아직 새로 짜지 않아 옛 배치를 그대로 쓴다. 값은 새 토큰으로 바꿨다(색 hex·700 굵기·옛 변수 없음).
-   이 화면을 새로 짤 때 이 묶음을 걷는다(docs/open-items.md D2-9). */
+/* 세션 이름 줄(sessions.tsx SessionLabel)·컨텍스트 글, 모든 세션 지면(projects/sessions-page.tsx) 머리 — J1-4 에서 새로 씀.
+   저장소 이름은 알약이 아니라 앞에 놓인 ink-3 낱말(「otto-ui / 기록 화면 시안」). */
 
 .ctx {
   font-variant-numeric: tabular-nums;
 }
-.ctx--warn {
+.ctx--warn,
+.ctx--high {
   color: var(--seal);
 }
 .ctx--high {
-  color: var(--seal);
   font-weight: 600;
 }
 .sname {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.4em;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -25,20 +22,37 @@
 }
 .sname__ws {
   flex: none;
-  max-width: 100%;
+  max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 0.42em;
-  border-radius: var(--r-1);
-  background: color-mix(in srgb, var(--seal) 13%, transparent);
-  color: var(--seal);
-  font-weight: 600;
-  font-size: 0.92em;
-  letter-spacing: -0.01em;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.sname__ws::after {
+  content: " / ";
+  white-space: pre;
+  color: var(--rule-strong);
+  opacity: 0.35;
 }
 .sname__title {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 모든 세션 지면 머리: 낱말 줄 아래 48 띄워 눈썹 · display 표제 · 장마다 수 · 도구 */
+.ws-sessions > .ws-sessions__head {
+  padding-top: var(--s-7);
+}
+.ws-sessions > .ws-sessions__head .ws-sessions__eyebrow {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.ws-sessions__sum {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+}
+.ws-sessions > .ws-sessions__head .ws-sessions__tools {
+  margin-top: var(--s-3);
 }

@@ -128,8 +128,10 @@ describe("작업실 칸 화면", () => {
       const hrefs = [...html.matchAll(/<a class="ws-line__in" href="([^"]+)"/g)].map((m) => m[1]);
       expect(hrefs.length).toBeGreaterThan(0);
       expect(new Set(hrefs).size).toBe(hrefs.length);
-      // 맨 아래 낱말 링크
-      expect(html).toMatch(/ws-sessions__foot[^]*승인함[^]*사용량[^]*아티팩트[^]*맡긴 일/);
+      // 맨 위 코드 칸 낱말 줄(J1-4): 켜진 낱말은 「세션」 하나, 승인함·사용량·아티팩트·맡긴 일은 꺼진 낱말
+      expect(html).toMatch(/<nav class="ccn" aria-label="코드 칸">[^]*승인함[^]*사용량[^]*아티팩트[^]*맡긴 일/);
+      expect(html).toMatch(/<a class="ccn__item t-ui ccn__item--on" href="#\/workshop\/sessions" aria-current="page">세션<\/a>/);
+      expect(html).not.toContain("ws-sessions__foot");
     }
   });
   it("작업실 첫 화면(#/workshop/projects)은 작업실 목록 지면(display 「작업실」 — 세션 목록 아님)", () => {
@@ -147,7 +149,7 @@ describe("작업실 칸 화면", () => {
     expect(isDeep(parseHash("#/workshop/projects/p1").route)).toBe(true);
   });
   it("승인함·사용량은 작업실 종이 지면(ws-page, 좌우 24) 안의 세션 화면 틀(CcScreen)", () => {
-    expect(frame("#/workshop/approvals")).toMatch(/class="ws-page"[^]*class="ws-inbox"/);
+    expect(frame("#/workshop/approvals")).toMatch(/class="ws-page"[^]*class="apx"/);
     expect(frame("#/workshop/usage")).toMatch(/class="ws-page"><div class="ccs ccs--wide"/);
   });
 });
