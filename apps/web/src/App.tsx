@@ -56,7 +56,7 @@ import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
 import { ContentsColumn } from "./shell/contents-column.tsx";
 import { Desk } from "./shell/desk.tsx";
-import { Frame, placeTransition, useLayout, useScrollFold, type Layout } from "./shell/frame.tsx";
+import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, useScrollFold, type Layout } from "./shell/frame.tsx";
 import { askContext, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
 import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
 import { MeSheet, StatusDot } from "./shell/status-dot.tsx";
@@ -505,6 +505,15 @@ export function App() {
     };
   }, [loadPending, loadSessions, loadShells, loadThreads, bumpChat, showLive, viewing, bumpProjects]);
 
+  // 주소가 바뀌면(알림·결과 줄·뒤로 가기) 덮개를 닫는다 — 찾기 지면이 남아 바뀐 뒤 화면을 가리지 않게(J4-6)
+  useCloseOnNav(
+    useCallback(() => {
+      setPalette(false);
+      setMe(false);
+    }, []),
+  );
+  // 찾기에서 고른 기록 줄을 기록장에서 가운데로 데려와 물들인다
+  useRevealLine();
   const openSearch = useCallback(() => {
     loadThreads();
     setPalette(true);
