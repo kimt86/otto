@@ -3,11 +3,12 @@
 // 「목표 없음」 줄·접이 화살표·테두리 카드 없음. 빈 DB 는 리드 한 문장 + 「인터뷰 시작」 하나.
 // 닿음: 목표에 묶인 할 일을 끝내면 (다시 받은 core 셈으로) 그 목표 숫자가 오르고, 안 묶인 것·기록으로 세는 목표는 그대로.
 // DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 todayActions 를 가짜 API 로 부른다. 시험 자료는 모두 지어낸 것.
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BoardProject, TodayStrip, TodayView } from "./today-api.ts";
 import { dayPlan, ladderWords, leadSentences, mastheadOf, planEmpty } from "./today-model.ts";
-import { emptyUi, TodayBody, todayActions, todayLoader, type TodayActions, type TodayDeps, type TodayUi } from "./today.tsx";
+import { emptyUi, eveningLetter, eveningLines, nativeCount, TodayBody, todayActions, todayLoader, type TodayActions, type TodayDeps, type TodayUi } from "./today.tsx";
 import type { Todo } from "./todos-api.ts";
 
 // 2026-12-08 10:00 KST
@@ -404,5 +405,64 @@ describe("받기", () => {
     l.swap(null);
     await new Promise((r) => setTimeout(r, 0));
     expect(args).toEqual(["evening", undefined]);
+  });
+});
+
+// ── J1-7 잔손질 ─────────────────────────────
+
+describe("저녁판 리드 — 셈 나열 대신 편지(J1-7)", () => {
+  it("끝낸 둘·닿은 것 없음·남은 열둘 → 두 문장, 「0개」·쌍점·대시 없음", () => {
+    expect(eveningLetter({ reached: 0, notReached: 2, left: 12 })).toEqual(["오늘은 두 가지를 끝냈어요.", "목표에 닿은 일은 없었고, 열두 가지가 내일로 넘어가요."]);
+  });
+  it("여러 경우 모두 세 문장 안, 0 은 말하지 않는다", () => {
+    for (const reached of [0, 1, 3])
+      for (const notReached of [0, 2])
+        for (const left of [0, 1, 20, 140]) {
+          const l = eveningLetter({ reached, notReached, left });
+          expect(l.length).toBeGreaterThan(0);
+          expect(l.length).toBeLessThanOrEqual(3);
+          expect(l.join(" ")).not.toMatch(/(^|[^\d])0 ?(개|가지)|[:：]|—|–/);
+        }
+    expect(eveningLetter({ reached: 3, notReached: 0, left: 0 })).toEqual(["오늘은 세 가지를 끝냈고, 모두 목표에 닿았어요.", "남은 일 없이 깨끗하게 닫혀요."]);
+    expect(eveningLetter({ reached: 2, notReached: 3, left: 7 })).toEqual(["오늘은 다섯 가지를 끝냈어요.", "그중 두 가지가 목표에 닿았어요.", "일곱 가지가 내일로 넘어가요."]);
+    expect(eveningLetter({ reached: 0, notReached: 0, left: 4 })).toEqual(["오늘은 끝낸 일 없이 하루를 닫아요.", "네 가지는 내일 다시 펼쳐요."]);
+    expect(nativeCount(1)).toBe("한");
+    expect(nativeCount(20)).toBe("스무");
+    expect(nativeCount(21)).toBe("스물한");
+    expect(nativeCount(140)).toBe("140");
+    expect(eveningLetter({ reached: 0, notReached: 1, left: 140 })[1]).toBe("목표에 닿은 일은 없었고, 140가지가 내일로 넘어가요.");
+  });
+  it("규칙 글(셈 나열)이면 화면이 편지를 쓰고, 모델 글이면 그 글을 쓴다", () => {
+    const rules: TodayStrip = {
+      ...morning(),
+      kind: "evening",
+      auto: "evening",
+      suggestions: [],
+      by: "rules",
+      body: "오늘 끝낸 일 2개 — 목표에 닿은 일 0개, 안 닿은 일 2개예요.\n남은 할 일 12개예요.\n남은 후보 10개가 있어요.",
+      notReached: [
+        { id: 1, title: "가짜 하나", goalId: null, goalText: null },
+        { id: 2, title: "가짜 둘", goalId: null, goalText: null },
+      ],
+    };
+    const s = renderToStaticMarkup(<TodayBody view={view({ strip: rules })} act={noop} nowMs={NOW} />);
+    expect(s).toContain("오늘은 두 가지를 끝냈어요.");
+    expect(s).toContain("열두 가지가 내일로 넘어가요.");
+    expect(s).not.toContain("0개");
+    expect(eveningLines({ ...rules, by: "model", body: "잘 닫은 하루예요. 내일은 조금 일찍." }, view())).toEqual(["잘 닫은 하루예요.", "내일은 조금 일찍."]);
+  });
+});
+
+describe("펼친 줄·맨 아래 괘선(J1-7)", () => {
+  const css = readFileSync(new URL("./today.css", import.meta.url), "utf8");
+  it("할 일 밀기 줄은 스크롤 상자가 아니다(overflow: clip) — ⋯ 에 초점이 가도 시각이 옆으로 밀려 잘리지 않는다", () => {
+    expect(css).toMatch(/\.today-todo \.d-swipe \{\s*overflow: clip;/);
+    // ⋯ 누름 칸이 줄 밖으로 삐지지 않는다(오른쪽 음수 여백 없음)
+    const more = /\.today-todo__more \{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(more).not.toMatch(/margin:[^;]*-12px/);
+  });
+  it("맨 아래 낱말 링크 위에 괘선을 또 긋지 않는다(조용한 프로젝트 줄 뒤 빈 괘선 칸 0)", () => {
+    const later = /\.today-later \{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(later).not.toContain("border-top");
   });
 });

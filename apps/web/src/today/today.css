@@ -597,6 +597,11 @@
 .today-todo .d-swipe__top {
   background: transparent;
 }
+/* 밀기 줄은 overflow: hidden 이면 스크롤 상자라, 줄 밖으로 삐져 나온 것이 초점을 받으면(⋯ 누름) 브라우저가 줄 안을 옆으로 굴려
+   시각이 「1:00」으로 잘렸다. clip 은 스크롤 상자가 아니라 굴러가지 않는다(§5.1 「바탕만 12px 넓어지고 글 자리는 그대로」) */
+.today-todo .d-swipe {
+  overflow: clip;
+}
 .today-todo.d-fresh .d-swipe__top {
   background: transparent;
 }
@@ -703,10 +708,11 @@
 .today-todo__more {
   flex: none;
   display: grid;
-  place-items: center;
   width: var(--hit);
   height: var(--hit);
-  margin: -5px -12px -5px 0;
+  /* 누름 칸 44 는 줄 안에 두고(밖으로 삐지지 않게) 점 셋만 오른 끝에 붙인다 */
+  place-items: center end;
+  margin: -5px 0 -5px 0;
   padding: 0;
   border: 0;
   background: none;
@@ -830,11 +836,10 @@ button.today-add:hover {
 }
 
 /* 맨 아래 「내일부터 6 · 밀린 것 2」 — 화면 맨 아래(§5.1-7) */
+/* 맨 아래 낱말 링크 — 위 덩어리의 마지막 괘선이 닫아 주므로 괘선을 또 긋지 않는다(빈 괘선 칸 없음) */
 .today-later {
   order: 6;
-  margin-top: var(--s-6);
-  padding-top: var(--s-3);
-  border-top: 1px solid var(--rule);
+  margin-top: var(--s-5);
 }
 .today-later__list {
   margin: 0;

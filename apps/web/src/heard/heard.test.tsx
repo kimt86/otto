@@ -1,15 +1,16 @@
 // 들은 것 새 화면(docs/design.md §5.5 — 단위 D2-7): 쉬는 중 지면 · 듣는 중 판 · 곁 지면 · 대화 지면 · 방금 대화 · 듣기 설정 · 주소.
 // 시험 자료는 모두 지어낸 것. 판은 live-demo.ts 의 가짜 자막을 heardReduce 로 접어 그린다.
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { G2Status, GlanceTalk, InsightDetail } from "../api.ts";
 import { TabScreen } from "../App.tsx";
 import type { Candidate } from "../candidates/candidates-api.ts";
 import { heardScreen, parseHash } from "../nav.ts";
-import { deviceState, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
+import { DemoJustNow, deviceGuide, deviceState, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
 import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
 import { DeviceBody, HintsBody, SETTINGS_PARTS, secText } from "./listen-settings.tsx";
-import { DEMO_GROUP, DEMO_LINES, demoMode, demoStart, demoStep, demoStop } from "./live-demo.ts";
+import { DEMO_GROUP, DEMO_LINES, demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
 import { JustNowBody, ProjectPickBody, TalkPageBody, candidateMeta, recordRows } from "./talk-page.tsx";
 
@@ -404,5 +405,41 @@ describe("주소 → 들은 것 화면", () => {
     expect(h).toContain('data-tab="heard"');
     expect(h).toContain("heard-listen__button");
     for (const no of ["tkl-page", "hh-start", "hsec", "glv-now", "pmic"]) expect(h).not.toContain(no);
+  });
+});
+
+// ── J1-7: 미리 보기에서 듣기 → 지어낸 대화 판 → 그만 듣기 → 「방금 대화」 ──
+describe("미리 보기 듣기(J1-7)", () => {
+  it("뒤 작업이 꺼진 core(미리 보기·시험)만 미리 보기로 본다 — 옛 core(값 없음)·운영은 아님", () => {
+    expect(isPreviewCore({ background: false })).toBe(true);
+    expect(isPreviewCore({ background: true })).toBe(false);
+    expect(isPreviewCore({})).toBe(false);
+    expect(isPreviewCore(null)).toBe(false);
+  });
+
+  it("미리 보기면 듣기 단추 아래 안내가 「지어낸 대화」를 말하고, 연결 도움말은 말하지 않는다", () => {
+    expect(deviceGuide("glasses", false, true)).toContain("지어낸 대화");
+    const h = renderToStaticMarkup(<HeardRestBody {...restProps(initialHeard(), { preview: true })} />);
+    expect(h).toContain("지어낸 대화가 자막으로 흘러요");
+    expect(h).not.toContain("연결을 도와드릴게요");
+  });
+
+  it("그만 듣기 뒤 「방금 대화」 한 장: 방금 흐른 회의의 제목·요점·프로젝트 권함·후보 셋(서버에 없는 음수 번호)", () => {
+    const h = renderToStaticMarkup(<DemoJustNow now={NOW} projects={[{ id: "p1", name: "지어낸 앱" }]} onClose={() => {}} />);
+    expect(h).toContain('data-block="just-now"');
+    expect(h).toContain("들은 것 화면 시안 맞추기");
+    expect(h).toContain("자막을 크게 두고");
+    expect(h).toContain("지어낸 앱에 붙이기");
+    expect(h).toContain("후보 3");
+    expect(h).toContain("목요일 세 시에 시안 맞춰 보기");
+    expect(demoTalk(NOW).id).toBeLessThan(0);
+    expect(demoCandidates(NOW).every((c) => c.id < 0 && c.status === "pending")).toBe(true);
+    // 후보가 지어낸 회의 자막과 같은 이야기
+    expect(DEMO_LINES.some(([, line]) => line.includes("목요일 세 시"))).toBe(true);
+  });
+
+  it("「방금 대화」 장은 굴러 올 때 인주 괘선 위에 숨 쉴 자리를 둔다", () => {
+    const css = readFileSync(new URL("./heard.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.heard-justnow \{[^}]*scroll-margin-top/);
   });
 });
