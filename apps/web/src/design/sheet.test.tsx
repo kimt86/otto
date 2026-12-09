@@ -49,3 +49,16 @@ describe("Sheet 초점", () => {
     await act(async () => root.unmount());
   });
 });
+
+describe("Sheet 어두운 판(J4-3)", () => {
+  it("dark 면 포털된 층 전체가 .d-dark — 세션 화면(Stage) 위 시트가 밝은 종이로 뜨지 않는다. 주지 않으면 테마를 따른다", async () => {
+    const dom = installMiniDom();
+    restore = dom.restore;
+    const root = createRoot(dom.doc.body as unknown as HTMLElement);
+    await act(async () => root.render(<Sheet open onClose={() => {}} dark><p>x</p></Sheet>));
+    expect(find(dom.doc.body, "d-sheet-layer")!.className.split(" ")).toContain("d-dark");
+    await act(async () => root.render(<Sheet open onClose={() => {}}><p>x</p></Sheet>));
+    expect(find(dom.doc.body, "d-sheet-layer")!.className.split(" ")).not.toContain("d-dark");
+    await act(async () => root.unmount());
+  });
+});

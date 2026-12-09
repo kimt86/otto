@@ -1950,16 +1950,21 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   margin: 0 0 var(--s-1);
   color: var(--ink-3);
 }
-/* 보기 낱말: 구분점 없이 간격 16 만으로 나눈다. 고른 낱말은 밑줄 하나 */
+/* 보기 낱말: 구분점 없이 네 칸 격자 — 일곱 낱말이 4 + 3 두 줄로 가지런히 선다(한 낱말이 혼자 줄을 넘기지 않게, J4-3).
+   고른 낱말은 ink + 밑줄 하나, 나머지는 ink-2 */
 .ccs-views {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--s-4);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 var(--s-3);
   margin: 0;
 }
 .ccs-views .d-word {
-  min-height: 36px;
+  justify-self: start;
+  min-height: var(--hit);
+  color: var(--ink-2);
+}
+.ccs-views .d-word[aria-pressed="true"] {
+  color: var(--ink);
 }
 .ccs-mlines {
   margin: 0;
@@ -1972,7 +1977,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-mline__in {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s-4);
+  row-gap: 2px;
   width: 100%;
   min-height: var(--row-min);
   padding: var(--s-3) 0;
@@ -1995,6 +2002,61 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 }
 .ccs-mline--seal .ccs-mline__in:not(:disabled) .ccs-mline__label {
   color: var(--seal);
+}
+.ccs-mline__label,
+.ccs-mline__hint {
+  grid-column: 1;
+  word-break: keep-all;
+}
+/* 오른쪽 낱말: 「지금」(인주 = 지금 — 앞에 인주 점 하나) · 「바꾸는 중」 */
+.ccs-mline__aside {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--ink-2);
+}
+.ccs-mline--now .ccs-mline__aside {
+  color: var(--seal);
+}
+.ccs-mline--now .ccs-mline__aside::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+/* 지금 줄은 막혀 있어도 흐리지 않는다 — 고른 것이 가장 또렷해야 한다 */
+.ccs-mline--now .ccs-mline__in:disabled .ccs-mline__label {
+  color: var(--ink);
+}
+
+/* 세션 설정 시트(모델·모드·effort) 안: 안내 caption → 낱말 줄 → 덧붙임 설명. 상자 없음 */
+.ccs-choice {
+  display: grid;
+  gap: var(--s-4);
+}
+.ccs-choice__note,
+.ccs-choice__more,
+.ccs-choice__block {
+  margin: 0;
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.ccs-choice__note {
+  color: var(--ink-2);
+}
+.ccs-choice__more {
+  color: var(--ink-3);
+}
+.ccs-choice__block {
+  color: var(--seal);
+}
+.ccs-choice__flag {
+  display: block;
+  margin-bottom: 2px;
 }
 .ccs-sform {
   display: grid;

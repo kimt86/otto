@@ -887,11 +887,27 @@ button.d-row__line:active {
   display: flex;
   flex-direction: column;
   background: var(--paper-raised);
+  color: var(--ink);
   border-radius: var(--r-3) var(--r-3) 0 0;
   box-shadow: var(--lift-sheet);
   outline: none;
   animation: d-sheet-in var(--m-rise) both;
   touch-action: pan-x;
+}
+/* 어두운 판 안에 놓인 시트(J4-3): 넓은 화면에서는 멈춤 자리 높이까지 내용만큼만 — 빈 판이 길게 남지 않게 */
+.d-sheet-layer--within {
+  right: auto;
+  bottom: auto;
+  overflow: hidden;
+}
+@media (min-width: 700px) {
+  .d-sheet-layer--within .d-sheet {
+    height: auto;
+    max-height: var(--sheet-h, 55dvh);
+  }
+  .d-sheet-layer--within .d-sheet__body {
+    min-height: 0;
+  }
 }
 @keyframes d-sheet-in {
   from { transform: translateY(100%); }

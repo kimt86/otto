@@ -4,7 +4,9 @@
 import { useEffect, useState } from "react";
 import { EFFORT_HINT, EFFORT_LABEL, EFFORT_LEVELS, type EffortLevel } from "@otto/shared/cc-effort";
 import { api, AuthError, type CcSession } from "../api.ts";
-import { Button, Callout, Icon, Sheet, SheetItem, toast } from "../ui/index.ts";
+import { toast } from "../ui/index.ts";
+import { Sheet } from "../design/index.ts";
+import { ChoiceBody, MenuLine } from "./session-sheets.tsx";
 import { modelBlock } from "./model-sheet.tsx";
 
 export function EffortSheet({ open, s, ocOn, onClose, onChanged, onError }: { open: boolean; s: CcSession; ocOn: boolean; onClose: () => void; onChanged: () => void; onError: (e: unknown) => void }) {
@@ -13,8 +15,7 @@ export function EffortSheet({ open, s, ocOn, onClose, onChanged, onError }: { op
   useEffect(() => {
     if (open) setProblem(null);
   }, [open]);
-  const block = modelBlock(s, ocOn)?.replace("모델을", "effort 를") ?? null;
-  const now = s.effort ?? null;
+  const block = effortBlock(s, ocOn);
   const pick = async (l: EffortLevel) => {
     if (busy || block) return;
     setBusy(l);
@@ -32,42 +33,26 @@ export function EffortSheet({ open, s, ocOn, onClose, onChanged, onError }: { op
     }
   };
   return (
-    <Sheet
-      open={open}
-      onClose={() => !busy && onClose()}
-      size="sm"
-      title="effort 바꾸기"
-      subtitle={`지금 ${now ?? "모름"}${s.model ? `, ${s.model}` : ""}, 이 세션만 바뀝니다(새 세션 기본값은 그대로).`}
-      footer={
-        <Button variant="ghost" onClick={onClose} disabled={!!busy}>
-          닫기
-        </Button>
-      }
-    >
-      {block ? (
-        <Callout tone="amber" icon="alert">
-          {block}
-        </Callout>
-      ) : (
-        <Callout icon="info">높을수록 더 깊게 생각하고 토큰을 더 씁니다. 다음에 보내는 글부터 적용됩니다.</Callout>
-      )}
-      <div className="ccs-model-list" role="group" aria-label="effort">
-        {EFFORT_LEVELS.map((l) => (
-          <SheetItem
-            key={l}
-            {...(now === l ? { icon: "check" as const } : busy === l ? { icon: "refresh" as const } : {})}
-            label={now === l ? `${EFFORT_LABEL[l]}, 지금` : busy === l ? `${EFFORT_LABEL[l]}, 바꾸는 중…` : EFFORT_LABEL[l]}
-            hint={EFFORT_HINT[l]}
-            disabled={!!block || !!busy || now === l}
-            onClick={() => void pick(l)}
-          />
-        ))}
-      </div>
-      {problem && (
-        <p className="ccs-field__hint ccs-field__hint--bad" role="alert">
-          {problem}
-        </p>
-      )}
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow={s.model ? `이 세션의 effort · ${s.model}` : "이 세션의 effort"} title={s.effort ?? "effort"} halfAt={0.8} dark>
+      <EffortChoices s={s} ocOn={ocOn} busy={busy} problem={problem} onPick={(l) => void pick(l)} />
     </Sheet>
+  );
+}
+
+/** 지금 못 바꾸는 까닭 — 모델과 같은 규칙(일하는 중·답 기다림·보기 전용·opencode·relay 끊김) */
+export function effortBlock(s: CcSession, ocOn: boolean): string | null {
+  return modelBlock(s, ocOn)?.replace("모델을", "effort 를") ?? null;
+}
+
+/** effort 시트 안(시험이 그대로 그린다): 다섯 단계, 지금 단계 줄은 「지금」으로 막힌다 */
+export function EffortChoices({ s, ocOn, busy = null, problem = null, onPick }: { s: CcSession; ocOn: boolean; busy?: EffortLevel | null; problem?: string | null; onPick: (l: EffortLevel) => void }) {
+  const block = effortBlock(s, ocOn);
+  const now = s.effort ?? null;
+  return (
+    <ChoiceBody label="effort" note="이 세션만 바뀌어요. 새 세션·모델 기본값은 그대로예요." block={block} problem={problem} more="높을수록 더 깊게 생각하고 토큰을 더 써요. 다음에 보내는 글부터 적용돼요.">
+      {EFFORT_LEVELS.map((l) => (
+        <MenuLine key={l} label={EFFORT_LABEL[l]} hint={EFFORT_HINT[l]} current={now === l} aside={busy === l ? "바꾸는 중" : undefined} disabled={!!block || !!busy || now === l} onClick={() => onPick(l)} />
+      ))}
+    </ChoiceBody>
   );
 }

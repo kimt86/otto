@@ -48,6 +48,7 @@ export function Sheet({
   actions,
   peekAt,
   halfAt,
+  dark = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -64,6 +65,11 @@ export function Sheet({
   peekAt?: number;
   /** half 높이(화면 비율) — peek 이 높은 대화 시트는 half 도 그만큼 올려 두 자리가 눈에 띄게 다르다. 기본 DETENTS.half */
   halfAt?: number;
+  /** 어두운 판(Stage — 세션 화면·듣는 중) 위에서 여는 시트: 시스템·손으로 고른 테마와 무관하게 어두운 토큰(.d-dark)으로 그린다.
+   *  시트는 document.body 로 포털되어 Stage 의 .d-dark 를 물려받지 못하므로 부르는 쪽이 알려 준다(J4-3).
+   *  층(덮개·시트)은 그 Stage 의 자리 안에만 놓인다 — 넓은 화면에서 목차 단을 덮지 않고 어두운 판 안에서 열린다.
+   *  Stage 는 연 단추가 든 판(초점), 없으면 화면의 첫 .d-stage. 둘 다 없으면 화면 전체 */
+  dark?: boolean;
 }) {
   const H = sheetHeights(peekAt, halfAt);
   const [detent, setDetent] = useState<Detent>(detentProp);
@@ -110,6 +116,24 @@ export function Sheet({
     };
   }, [shown, peek]);
   useEffect(() => () => stop.current(), []);
+  // 어두운 시트의 자리: 열 때의 Stage 상자(창 크기가 바뀌면 다시 잰다)
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  useEffect(() => {
+    if (!shown || !dark || typeof document === "undefined") return;
+    const active = document.activeElement;
+    const stage = (active && active !== document.body ? active.closest?.(".d-stage") : null) ?? document.querySelector?.(".d-stage");
+    if (!stage?.getBoundingClientRect) return;
+    const measure = () => {
+      const r = stage.getBoundingClientRect();
+      setBox(r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      setBox(null);
+    };
+  }, [shown, dark]);
   // 닫힘: 아래로 내려간 뒤 없앤다
   useEffect(() => {
     if (open || !shown) return;
@@ -152,7 +176,11 @@ export function Sheet({
   const style = { "--sheet-h": `${H[detent] * 100}dvh`, transform: offset ? `translate3d(0, ${offset}px, 0)` : undefined } as CSSProperties;
   const next = ORDER[(ORDER.indexOf(detent) + 1) % ORDER.length]!;
   return createPortal(
-    <div className={`d-sheet-layer${open ? " d-sheet-layer--open" : ""}`} data-detent={detent}>
+    <div
+      className={`d-sheet-layer${open ? " d-sheet-layer--open" : ""}${dark ? " d-dark" : ""}${box ? " d-sheet-layer--within" : ""}`}
+      data-detent={detent}
+      style={box ? { left: box.left, top: box.top, width: box.width, height: box.height } : undefined}
+    >
       <div className="d-sheet-overlay" onClick={peek ? undefined : onClose} aria-hidden="true" />
       <div
         className="d-sheet"

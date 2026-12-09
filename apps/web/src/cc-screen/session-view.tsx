@@ -457,7 +457,7 @@ export function SessionView({
             onPick={(k) => setSheet(k)}
             {...(ocOn ? {} : { onInterrupt: () => void interrupt() })}
             onPopOut={() => onPopOutShell("new")}
-            {...(narrow ? { views: { now: tab, items: MAIN_TABS.map(({ id, label }) => ({ id, label })), onPick: (t: SessionTab) => setTab(t) } } : {})}
+            {...(narrow ? { views: { now: tab, items: MAIN_TABS.filter((t) => t.id !== "oc" || ocToggleShown(oc.state) || tab === "oc").map(({ id, label }) => ({ id, label })), onPick: (t: SessionTab) => setTab(t) } } : {})}
             oc={ocToggleShown(oc.state) ? { on: oc.state.on, hint: ocToggleHint(oc.state), busy: ocToggling, onToggle: (on) => void toggleOc(on) } : undefined}
             onClose={() => setSheet(null)}
           />

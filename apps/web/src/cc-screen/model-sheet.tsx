@@ -6,7 +6,9 @@
 import { useEffect, useState } from "react";
 import { familyOf, MODEL_FAMILIES, MODEL_FAMILY_LABEL, type ModelFamily } from "@otto/shared/cc-model";
 import { api, AuthError, type CcSession } from "../api.ts";
-import { Button, Callout, Icon, Sheet, SheetItem, toast } from "../ui/index.ts";
+import { toast } from "../ui/index.ts";
+import { Sheet } from "../design/index.ts";
+import { ChoiceBody, MenuLine } from "./session-sheets.tsx";
 
 /** 고르는 줄 아래 한 줄(Claude Code 선택 창 설명을 옮김) */
 const FAMILY_HINT: Record<ModelFamily, string> = {
@@ -54,9 +56,7 @@ export function ModelSheet({ open, s, ocOn, onClose, onChanged, onError, initial
       live = false;
     };
   }, [open]);
-  const nameOf = (f: ModelFamily) => labels[f] ?? MODEL_FAMILY_LABEL[f];
   const block = modelBlock(s, ocOn);
-  const now = familyOf(s.model);
   const pick = async (f: ModelFamily, label?: string) => {
     if (busy || block) return;
     setBusy(label ?? f);
@@ -74,57 +74,63 @@ export function ModelSheet({ open, s, ocOn, onClose, onChanged, onError, initial
     }
   };
   return (
-    <Sheet
-      open={open}
-      onClose={() => !busy && onClose()}
-      size="sm"
-      title="모델 바꾸기"
-      subtitle={`지금 ${s.model ?? "모름"}, 이 세션만 바뀝니다(새 세션 기본값은 그대로).`}
-      footer={
-        <Button variant="ghost" onClick={onClose} disabled={!!busy}>
-          닫기
-        </Button>
-      }
-    >
-      {block ? (
-        <Callout tone="amber" icon="alert">
-          {block}
-        </Callout>
-      ) : (
-        <Callout icon="info">대화 도중에 바꾸면 다음 답은 대화 전체를 새 모델로 다시 읽어 느리고 토큰을 더 씁니다. Claude Code 가 묻는 확인은 OTTO 가 「예」로 넘깁니다.</Callout>
-      )}
-      <div className="ccs-model-list" role="group" aria-label="모델">
-        {rows.length
-          ? rows.map((label) => {
-              const f = familyOf(label)!;
-              const cur = s.model === label;
-              return (
-                <SheetItem
-                  key={label}
-                  {...(cur ? { icon: "check" as const } : busy === label ? { icon: "refresh" as const } : {})}
-                  label={cur ? `${label}, 지금` : busy === label ? `${label}, 바꾸는 중…` : label}
-                  hint={FAMILY_HINT[f]}
-                  disabled={!!block || !!busy || cur}
-                  onClick={() => void pick(f, label)}
-                />
-              );
-            })
-          : MODEL_FAMILIES.map((f) => (
-              <SheetItem
-                key={f}
-                {...(now === f ? { icon: "check" as const } : busy === f ? { icon: "refresh" as const } : {})}
-                label={now === f && s.model ? `${s.model}, 지금` : busy === f ? `${nameOf(f)}, 바꾸는 중…` : nameOf(f)}
-                hint={FAMILY_HINT[f]}
-                disabled={!!block || !!busy || now === f}
-                onClick={() => void pick(f, pickable && /\d/.test(nameOf(f)) ? nameOf(f) : undefined)}
-              />
-            ))}
-      </div>
-      {problem && (
-        <p className="ccs-field__hint ccs-field__hint--bad" role="alert">
-          {problem}
-        </p>
-      )}
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이 세션의 모델" title={s.model ?? "모델 바꾸기"} halfAt={0.68} dark>
+      <ModelChoices s={s} ocOn={ocOn} labels={labels} rows={rows} pickable={pickable} busy={busy} problem={problem} onPick={(f, label) => void pick(f, label)} />
     </Sheet>
+  );
+}
+
+/** 모델 시트 안(시험이 그대로 그린다): 판 줄을 알면 판마다 한 줄, 아니면 종류 넷. 지금 줄은 「지금」으로 막힌다 */
+export function ModelChoices({
+  s,
+  ocOn,
+  labels = {},
+  rows = [],
+  pickable = rows.length > 0,
+  busy = null,
+  problem = null,
+  onPick,
+}: {
+  s: CcSession;
+  ocOn: boolean;
+  labels?: Partial<Record<ModelFamily, string>>;
+  rows?: string[];
+  pickable?: boolean;
+  busy?: string | null;
+  problem?: string | null;
+  onPick: (f: ModelFamily, label?: string) => void;
+}) {
+  const nameOf = (f: ModelFamily) => labels[f] ?? MODEL_FAMILY_LABEL[f];
+  const block = modelBlock(s, ocOn);
+  const now = familyOf(s.model);
+  return (
+    <ChoiceBody
+      label="모델"
+      note="이 세션만 바뀌어요. 새 세션 기본값은 그대로예요."
+      block={block}
+      problem={problem}
+      more="대화 도중에 바꾸면 다음 답은 대화 전체를 새 모델로 다시 읽어 느리고 토큰을 더 써요. Claude Code 가 묻는 확인은 OTTO 가 「예」로 넘겨요."
+    >
+      {rows.length
+        ? rows.map((label) => {
+            const f = familyOf(label)!;
+            const cur = s.model === label;
+            return <MenuLine key={label} label={label} hint={FAMILY_HINT[f]} current={cur} aside={busy === label ? "바꾸는 중" : undefined} disabled={!!block || !!busy || cur} onClick={() => onPick(f, label)} />;
+          })
+        : MODEL_FAMILIES.map((f) => {
+            const cur = now === f;
+            return (
+              <MenuLine
+                key={f}
+                label={cur && s.model ? s.model : nameOf(f)}
+                hint={FAMILY_HINT[f]}
+                current={cur}
+                aside={busy === f ? "바꾸는 중" : undefined}
+                disabled={!!block || !!busy || cur}
+                onClick={() => onPick(f, pickable && /\d/.test(nameOf(f)) ? nameOf(f) : undefined)}
+              />
+            );
+          })}
+    </ChoiceBody>
   );
 }
