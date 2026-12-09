@@ -1085,13 +1085,15 @@ button.today-add:hover {
 
 /* ── 넓은 본문 단: 왼 「하루」 + 오른 「사다리·작업실」 두 단 ── */
 @container (min-width: 760px) {
-  .today__page {
-    max-width: calc(480px + 400px + var(--s-7) + 2 * var(--gutter));
+  /* .d-page 의 읽는 폭(688)을 이기려고 두 클래스로 쓴다(parts.css 가 뒤에 실려 같은 무게면 진다) */
+  .d-page.today__page {
+    /* 두 단이 본문 단 폭을 따라 넓어진다(왼 하루 : 오른 사다리 = 6 : 5, 다 합쳐 1180 까지) */
+    max-width: calc(1180px + 2 * var(--gutter));
     padding-top: var(--s-7);
   }
   .today__cols {
     display: grid;
-    grid-template-columns: minmax(0, 480fr) minmax(0, 400fr);
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
     gap: 0 var(--s-7);
     align-items: start;
   }
