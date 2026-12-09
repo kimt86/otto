@@ -125,6 +125,30 @@ describe("머리 줄 화살표와 좁은 세션 옆 판", () => {
     expect(css).toMatch(/\.shv--merged > \.shv__tools \{[^}]*grid-area: 1 \/ 2;/);
     expect(css).toMatch(/\.shv--merged \.shv__project,\s*\.shv--merged \.shv__session,\s*\.shv--merged \.shv__sep,\s*\.shv--merged \.shv__host \{\s*display: none;/);
   });
+  it("합친 줄에서는 「셸 끝내기」를 「끝내기」로 줄이고, 「터미널」은 줄지 않는다", () => {
+    const h = renderToStaticMarkup(<ShellTools host="demo-studio" status="open" onZoom={noop} onKill={noop} compact />);
+    expect(h).toContain(">끝내기<");
+    expect(h).not.toContain(">셸 끝내기<");
+    expect(h).toContain('aria-label="이 셸 끝내기"');
+    expect(css).toMatch(/\.shv__here \{[^}]*flex: none;/);
+    expect(css).toMatch(/\.shv--merged \.shv__crumbs \{[^}]*overflow: visible;/);
+  });
+  it("세션 옆 판은 「글자」 딱지를 감춰 맥 이름·「터미널」 자리를 남긴다", () => {
+    expect(css).toMatch(/\.shv--side \.shv__zoomlabel \{\s*display: none;/);
+  });
+  it("묶음 사이 괘선 양쪽 틈은 같은 값(--shv-gap) — 왼쪽 margin-left, 오른쪽 column-gap", () => {
+    expect(css).toMatch(/\.shv__group \{[^}]*column-gap: var\(--shv-gap\);/);
+    expect(css).toMatch(/\.shv__group \+ \.shv__group \{[^}]*margin-left: var\(--shv-gap\);/);
+    expect(css).toMatch(/\.shv__group \+ \.shv__group::before \{[^}]*margin: 0;/);
+    // − · ＋ 는 글자 폭만(상자 여유가 괘선 왼쪽 틈만 넓히지 않게), 누르는 자리는 ::after 로 넓힌다
+    expect(css).toMatch(/\.shv__zoom \.d-word \{\s*min-width: 0;/);
+    expect(css).toMatch(/\.shv__zoom \.d-word::after \{[^}]*position: absolute;/);
+  });
+  it("shell-view.css 에 옛 앱 규칙·hex 색·700 굵기가 없다", () => {
+    expect(css).not.toMatch(/옛 앱/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/font-weight:\s*(700|bold)/);
+  });
 });
 
 describe("열쇠 줄 — 낱말·괘선 꼴", () => {

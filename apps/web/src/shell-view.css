@@ -191,10 +191,16 @@
 .shv__zoomlabel {
   color: var(--ink-3);
 }
+/* − · ＋ 는 글자 폭만 차지하게 한다 — 상자 여유가 괘선 왼쪽 틈만 넓혀 괘선 양쪽 틈이 달라 보이던 것.
+   누르는 자리는 ::after 로 좌우 --s-2 씩 넓힌다(이웃 낱말·괘선 너머로는 넘지 않는다) */
 .shv__zoom .d-word {
-  min-width: calc(var(--hit) * 0.6);
-  justify-content: center;
+  min-width: 0;
   font-size: 0.9375rem;
+}
+.shv__zoom .d-word::after {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--s-2) * -1);
 }
 /* 세션 옆 판(좁은 판)은 「글자」 딱지를 감춘다 — 맥 이름·「터미널」이 잘리지 않게. − · ＋ 의 뜻은 aria-label 이 말한다 */
 .shv--side .shv__zoomlabel {
@@ -232,12 +238,6 @@
 /* 합친 줄: 도구 쪽을 줄여 「← 터미널 ● 이어짐」이 잘리지 않게(360 폭까지) */
 .shv--merged .shv__words {
   --shv-gap: var(--s-2);
-}
-.shv--merged .shv__zoom .d-word {
-  min-width: calc(var(--hit) * 0.5);
-}
-.shv--merged .shv__zoom .d-words {
-  column-gap: var(--s-1);
 }
 
 /* ── 화면: xterm 과 그 위 안내 ───────────────────────── */
