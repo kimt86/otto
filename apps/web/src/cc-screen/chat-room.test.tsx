@@ -146,6 +146,9 @@ describe("지면 자리", () => {
     const dock = src.lastIndexOf("<ApprovalRise ");
     expect(src.lastIndexOf('className="ccs-dockline"', dock)).toBeGreaterThan(src.lastIndexOf("{panelBody(tab)}", dock));
     expect(src.indexOf("<PromptComposer", dock)).toBeGreaterThan(dock);
+    // 폰(J2-4): 두 자리 모두 같은 접기 조절 — 대화 칸·다른 보기 칸 굴림을 보는 훅, 넓은 화면은 끔
+    expect(src.match(/<ApprovalRise cards=\{d\.cards\} onChange=\{d\.updateCard\} fold=\{riseFold\} \/>/g)).toHaveLength(2);
+    expect(src).toContain('useRiseFold(mainRef, tab === "chat" ? "chat" : "other", !wide)');
   });
 
   it("세션 화면 마크업에는 공통 말풍선 부품을 쓰지 않는다(OTTO 대화는 그대로 씀)", () => {
