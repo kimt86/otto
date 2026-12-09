@@ -450,6 +450,32 @@ describe("지운 것·화면 글", () => {
     expect(css).toMatch(/\.book-day__head::after[\s\S]*?top: calc\(100% \+ 1px\)/);
     expect(css).toMatch(/@container scroll-state\(stuck: top\)/);
   });
+  it("폰: 상태 점 자리(44)는 머리 줄에만 — 본문은 좌우 여백 24 로 같고 달 눈금은 오른쪽 여백 24 안(J5-3)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    expect(css).toMatch(/\.shell\[data-tab\] \.shell-screen > \.tabscreen\.tabscreen--records:has\(> \.book\) \{\s*padding-right: 0;/);
+    expect(css).toMatch(/\.shell:not\(\[data-layout="mid"\]\):not\(\[data-layout="wide"\]\) \.book-head__top \{\s*padding-right: calc\(var\(--hit\) - var\(--gutter\)\);/);
+    const scale = css.match(/\.book-scale \{[^}]*\}/)?.[0] ?? "";
+    expect(scale).toMatch(/right: calc\(-1 \* var\(--gutter\)\)/);
+    expect(scale).toMatch(/width: var\(--gutter\)/);
+  });
+  it("본문 단 1100 넘음: 대표 자리 왼 단 sticky · 흐름 오른 단, 최대 1180, 달·해 줌은 한 단 전폭(J5-3)", () => {
+    const css = readFileSync(join(dir, "book.css"), "utf8");
+    // 여백 단 있음 232+1100+360 → 1693, 없음 232+1100 → 1333
+    expect(css).toMatch(/@media \(min-width: 1333px\) \{\s*\.shell\[data-layout="wide"\]:not\(\[data-margin\]\) \{\s*--book-split: grid;/);
+    expect(css).toMatch(/@media \(min-width: 1693px\) \{\s*\.shell\[data-layout="wide"\]\[data-margin\] \{\s*--book-split: grid;/);
+    expect(css.match(/--book-split-max: calc\(1180px \+ 2 \* var\(--s-8\)\);/g)?.length).toBe(2);
+    const page = css.match(/\.d-page\.book:has\(> \.book-top\) \{[^}]*\}/)?.[0] ?? "";
+    expect(page).toContain("display: var(--book-split, block)");
+    expect(page).toContain("max-width: var(--book-split-max, calc(var(--measure) + 2 * var(--gutter)))");
+    expect(css).toMatch(/\.d-page\.book:has\(> \.book-top\) > \.book-lenses \{\s*grid-column: 1 \/ -1;\s*grid-row: 2;/);
+    const top = css.match(/\.d-page\.book:has\(> \.book-top\) > \.book-top \{[^}]*\}/)?.[0] ?? "";
+    expect(top).toContain("grid-column: 1;");
+    expect(top).toContain("position: var(--book-split-stick, static)");
+    expect(top).toContain("top: 45px");
+    expect(css).toMatch(/\.d-page\.book:is\(\.book--month, \.book--year\):has\(> \.book-top\) > \* \{\s*grid-column: 1 \/ -1;/);
+    // container-type 을 지면에 두지 않는다(고정 위치 문지름 글자·영수증의 기준 상자)
+    expect(css).not.toMatch(/\.d-page\.book[^{]*\{[^}]*container-type/);
+  });
   it("낡은 기록 화면(space·kit·record-list·app-flow·apps·line-input·records-space.css·캘린더 화면)은 지웠다", () => {
     const rec = readdirSync(join(dir, ".."));
     for (const f of ["space.tsx", "kit.tsx", "record-list.tsx", "app-flow.ts", "apps.ts", "line-input.tsx", "records-space.css"]) expect(rec).not.toContain(f);
