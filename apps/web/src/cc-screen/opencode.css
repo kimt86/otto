@@ -1,215 +1,174 @@
-/* opencode 로 이어 하기(2026-11-04, opencode.tsx) — 색·글꼴은 지금 토큰 그대로. Claude Code 세션(주황 아바타)과 헷갈리지 않게
-   opencode 쪽은 남보라(accent) 띠·표지와 짙은 아바타. 폰(<900px)은 단추 44px(토큰 --h-ctl-sm), 띠는 줄바꿈해 가로 넘침 없음 */
+/* opencode 로 이어 하기 — J2-3 에서 처음부터 다시 씀(docs/design.md §5.4 세션 화면).
+   상자·말풍선·알약·아이콘 없음. 대화 줄은 cc-screen.css 의 세션 대화 조판(.ccs-me 칩 · .ccs-cc 맨 글 · .ccs-tl 도구 줄)을 그대로 쓴다.
+   여기에는 opencode 만의 것 — 띠 한 줄, 상태 낱말, 답 아래 caption, 기다림 줄, opencode 보기 지면 — 만 둔다. 값은 tokens 변수만. */
 
-/* 머리 단추: 켰을 때는 accent 테두리로 지금 모드를 알린다 */
-.ccs-octoggle--on {
-  border-color: color-mix(in srgb, var(--seal) 45%, var(--ink-3));
+/* ── 상태 낱말 ─────────────────────────────────── */
+.ccs-ocstate {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-weight: 500;
+}
+.ccs-ocstate--run {
+  color: var(--ink);
+}
+.ccs-ocstate--seal {
   color: var(--seal);
 }
+.ccs-ocstate--pine {
+  color: var(--pine);
+}
+.ccs-ocstate--quiet {
+  color: var(--ink-2);
+}
+.ccs-ocstate__pulse {
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  animation: d-breathe var(--m-breathe) infinite;
+}
 
-/* 띠 */
+/* ── 띠: 대화 기록과 같은 단(폭 680, 가운데) 위 두 줄 + 아래 괘선 ── */
 .ccs-ocband {
   flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 10px var(--s-5) 0;
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--seal) 30%, var(--rule));
-  border-radius: var(--r-1);
-  background: var(--seal-wash);
-  min-width: 0;
+  padding: 0 var(--gutter);
+}
+.ccs-ocband__in {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: var(--s-3) 0 var(--s-2);
+  border-bottom: 1px solid var(--rule);
 }
 .ccs-ocband__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  justify-content: space-between;
+  gap: 0 var(--s-5);
+}
+.ccs-ocband__who {
   min-width: 0;
-  font-size: 0.75rem;
-  color: var(--ink-2);
+  display: grid;
+  gap: var(--s-1);
 }
 .ccs-ocband__tag {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-  color: var(--on-seal);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  color: var(--seal);
+}
+.ccs-ocband__facts {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.ccs-ocband__fact {
+  white-space: nowrap;
 }
 .ccs-ocband__model {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--ink-2);
 }
-.ccs-ocband__state {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 600;
-}
-.ccs-ocband__state--blue {
-  color: var(--ink);
-}
-.ccs-ocband__state--amber {
-  color: var(--seal);
-}
-.ccs-ocband__state--red {
-  color: var(--seal);
-}
-.ccs-ocband__state--green {
-  color: var(--pine);
-}
-.ccs-ocband__state--gray {
-  color: var(--ink-2);
-}
-.ccs-ocband__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.ccs-ocband__cost,
-.ccs-ocband__handoff {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.ccs-ocband__tools {
-  margin-left: auto;
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.ccs-ocband__why .ui-banner__text {
-  overflow-wrap: anywhere;
-}
-.ccs-ocband__problem,
+.ccs-ocband__why,
 .ccs-ocband__note {
-  margin: 0;
-  font-size: 0.75rem;
+  margin-top: var(--s-1);
   color: var(--ink-2);
   overflow-wrap: anywhere;
-}
-.ccs-ocband__problem {
-  color: var(--seal);
 }
 
-/* opencode 답: 아바타는 짙은 남보라(Claude 는 주황). cc-screen.css 보다 먼저 읽힐 수 있어 두 클래스로 */
-.ccs-avatar.ccs-avatar--oc {
-  background: var(--seal);
-  color: var(--on-seal);
-}
+/* ── 대화 ───────────────────────────────────────── */
+/* 답 아래 시각·비용: 내 말 칩 아래 시각과 같은 caption */
 .ccs-ocmeta {
-  margin: 4px 0 0;
   font-size: 0.6875rem;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
 }
-/* 도구 줄은 펼침 없음(결과 원문을 받지 않음) */
-.ccs-octool .ccs-octool__head {
+/* 도구 줄은 펼침이 없다(결과 원문을 받지 않음) — 누르는 칸 모양을 걷는다 */
+.ccs-octool > .ccs-tl__line {
   cursor: default;
 }
-.ccs-octool .ccs-octool__head:hover {
-  background: none;
-}
-.ccs-octool .ccs-toolrow__mono {
-  font-size: 0.75rem;
-}
-
-/* 옮긴 것: 한 줄로 접고 펼침 */
-.ccs-ochandoff {
-  align-self: center;
-  width: min(100%, 560px);
-  border: 1px dashed var(--ink-3);
-  border-radius: var(--r-1);
-  background: var(--paper);
-  min-width: 0;
-}
-.ccs-ochandoff__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 5px 10px;
-  list-style: none;
-  cursor: pointer;
-  font-size: 0.75rem;
-  color: var(--ink-2);
-}
-.ccs-ochandoff__head::-webkit-details-marker {
-  display: none;
-}
-.ccs-ochandoff__chev {
-  flex: none;
-  color: var(--ink-3);
-  transition: transform 0.12s ease;
-}
-.ccs-ochandoff[open] .ccs-ochandoff__chev {
-  transform: rotate(90deg);
-}
-.ccs-ochandoff__title {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-  color: var(--ink);
-}
-.ccs-ochandoff__meta {
-  flex: none;
-  font-size: 0.75rem;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.ccs-ochandoff__body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 4px 10px 10px;
-  border-top: 1px solid var(--rule);
-}
-.ccs-ochandoff__label {
-  margin: 0;
-  font-size: 0.75rem;
+.ccs-octool > .ccs-tl__line:hover {
   color: var(--ink-3);
 }
-.ccs-ochandoff .ccs-toolrow__pre {
+.ccs-ochandoff .ccs-tl__pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
 /* 대화 끝 기다림 줄 */
 .ccs-octail {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--ink);
+  gap: var(--s-2);
+  color: var(--ink-2);
 }
-.ccs-octail--perm {
+.ccs-octail--turn {
   color: var(--seal);
 }
 
-@media (max-width: 899px) {
-  .ccs-ocband {
-    margin: 8px 16px 0;
-  }
-  .ccs-ocband {
-    gap: 6px;
-    padding: 6px 8px;
-  }
-  .ccs-ocband__tools .ui-btn {
-    min-height: 44px;
+/* ── opencode 보기: 정보·문서 보기와 같은 지면(좌우 --gutter) ── */
+.ccs-oc {
+  padding: var(--s-5) var(--gutter) var(--s-7);
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+}
+.ccs-oc > .d-empty {
+  padding-top: var(--s-2);
+}
+.ccs-oc__lead {
+  margin-top: var(--s-2);
+  color: var(--ink);
+}
+.ccs-oc__facts {
+  margin: var(--s-5) 0 0;
+  border-top: 1px solid var(--rule);
+}
+.ccs-oc__fact {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.ccs-oc__fact dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.ccs-oc__mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+.ccs-oc__num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ccs-oc__warn {
+  margin-top: var(--s-4);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.ccs-oc__hint {
+  margin-top: var(--s-4);
+  max-width: 34em;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.ccs-oc__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
+  margin-top: var(--s-6);
+}
+.ccs-oc__act:empty {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ccs-ocstate__pulse {
+    animation: none;
   }
 }

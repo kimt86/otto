@@ -256,10 +256,11 @@ describe("옆 칸 「사용량」·「opencode」 탭(OTTO U41)", () => {
   it("opencode: 상태 없음 · 못 씀(까닭) · 켜짐/꺼짐 + 단추 설명", () => {
     expect(ocTabView(null)).toEqual({ kind: "none" });
     const base: OcState = { available: true, on: false, model: "openrouter/deepseek/deepseek-v4.1-flash", ocSessionId: null, status: "off", cost: 0, messages: [] };
-    expect(ocTabView({ ...base, available: false, reason: "opencode 서버가 꺼져 있습니다" })).toEqual({ kind: "unavailable", reason: "opencode 서버가 꺼져 있습니다" });
+    expect(ocTabView({ ...base, available: false, reason: "opencode 서버가 꺼져 있습니다" })).toEqual({ kind: "unavailable", reason: "opencode 서버가 꺼져 있어요." });
     const off = ocTabView(base);
     expect(off.kind === "ok" && off.on).toBe(false);
     const on = ocTabView({ ...base, on: true, status: "busy", cost: 0.5 });
-    expect(on).toMatchObject({ kind: "ok", on: true, status: { text: "일하는 중" }, cost: "$0.5000" });
+    expect(on).toMatchObject({ kind: "ok", on: true, status: { text: "일하는 중" }, cost: "$0.5000", lead: "opencode 가 이 세션을 이어 받아 일하는 중이에요." });
+    expect(off).toMatchObject({ lead: "지금은 Claude Code 가 이 세션을 맡고 있어요." });
   });
 });
