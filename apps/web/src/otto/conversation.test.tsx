@@ -1,4 +1,7 @@
 // OTTO 대화(D2-8, docs/design.md §5.6): 대화 줄 짓기·영수증·되돌리기가 부르는 API·이어 쓸 대화·peek 조판·자리별 제안.
+import { readFileSync } from "node:fs";
+import { act, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Approval, type Message } from "../api.ts";
@@ -10,6 +13,8 @@ import {
   contextEyebrow,
   continueThreadId,
   dayHead,
+  failureOf,
+  isRawFailureText,
   parseLastThread,
   receiptOfApproval,
   receiptOfRun,
@@ -17,11 +22,23 @@ import {
   sentencesOf,
   splitSummary,
 } from "./conversation-model.ts";
-import { receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
+import { CONV_PEEK, receiptActions, receiptFailText, sendPendingFirst, TurnList } from "./conversation.tsx";
+import { installMiniDom, type MiniDocument, type MiniElement } from "../design/mini-dom.ts";
+import { Sheet, type Detent } from "../design/sheet.tsx";
 import { DotJoined, ReceiptLine } from "./receipt-line.tsx";
 import { Suggestions, TodaysWords } from "./suggestions.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
+
+function findEl(n: unknown, cls: string): MiniElement | null {
+  const el = n as MiniElement;
+  if (el.nodeType === 1 && el.className.split(" ").includes(cls)) return el;
+  for (const c of el.childNodes ?? []) {
+    const f = findEl(c, cls);
+    if (f) return f;
+  }
+  return null;
+}
 
 const T = "t1";
 const msg = (id: string, role: "user" | "assistant", content: string, createdAt: string): Message => ({ id, threadId: T, role, content, status: "complete", model: null, meta: null, createdAt });
@@ -116,13 +133,15 @@ describe("조판(말풍선 없음)", () => {
     expect(h).toContain(">그만<");
     expect(h).toContain(">어제<");
   });
-  it("peek: 마지막 답 하나만(내 말·앞 대화는 접힘)", () => {
+  it("peek: 마지막 답 하나 + 그 앞 내 말 칩 한 줄(무엇에 대한 답인지) — 앞 대화는 접힘", () => {
     const h = renderToStaticMarkup(<TurnList compact turns={buildTurns(MSGS, [], [], T)} draft={null} now={now} />);
     expect(h).toContain("성수동 국숫집");
+    expect(h).toContain('<span class="otto-me-brief__chip">오늘 점심 어디였지?</span>');
     expect(h).not.toContain("otto-me__chip");
     expect(h).not.toContain("들은 것 화면");
+    expect(h.indexOf("otto-me-brief")).toBeLessThan(h.indexOf("성수동"));
   });
-  it("peek 에서 답을 기다리는 동안: 내 말은 칩 대신 caption 한 줄, 그 아래 OTTO 점 thinking 줄 + 「그만」(점 세 개 없음). 글이 오기 시작하면 내 말은 접힌다", () => {
+  it("peek 에서 답을 기다리는 동안·흘러오는 동안: 내 말 칩 한 줄이 늘 위에, 그 아래 OTTO 점 thinking 줄 + 「그만」(점 세 개 없음), 글은 문장마다", () => {
     const wait = renderToStaticMarkup(<TurnList compact onStop={() => {}} turns={[]} draft={{ threadId: T, userText: "오늘 일정", text: "", tool: null, tools: [], phase: "waiting" }} />);
     expect(wait).toContain(">오늘 일정<");
     expect(wait).not.toContain("otto-me__chip");
@@ -131,7 +150,7 @@ describe("조판(말풍선 없음)", () => {
     expect(wait).toContain(">그만<");
     expect(wait.indexOf("otto-me-brief")).toBeLessThan(wait.indexOf("otto-thinking"));
     const flowing = renderToStaticMarkup(<TurnList compact turns={[]} draft={{ threadId: T, userText: "오늘 일정", text: "셋이에요. 먼저", tool: null, tools: [], phase: "streaming" }} />);
-    expect(flowing).not.toContain(">오늘 일정<");
+    expect(flowing).toContain(">오늘 일정<");
     expect(flowing.match(/otto-sentence/g)).toHaveLength(2);
   });
   it("펼친 대화: 보내는 중 칩은 저장된 칩과 같은 틀(시각 칸 자리 포함), 서버가 저장하면(savedId) 보내는 중 칩은 접힌다", () => {
@@ -154,6 +173,85 @@ describe("조판(말풍선 없음)", () => {
     expect(h).toContain("otto-receipt__word--off");
     expect(h).toContain("되돌림");
     expect(h).not.toContain("data-undo");
+  });
+});
+
+describe("답하지 못한 때(J1-6) — 영어 날 오류는 화면 어디에도 없다", () => {
+  const fail = (o: Partial<Message>) => ({ ...msg("a9", "assistant", "", "2026-12-09T00:06:00.000Z"), ...o });
+  it("「Not logged in · Please run /login」 답: 명조 OTTO 말 대신 인주 label 「확인 필요 · 구독 연결이 없어 답하지 못해요 · 다시」", () => {
+    const turns = buildTurns([MSGS[2]!, fail({ content: "Not logged in · Please run /login" })], [], [], T);
+    const retried: string[] = [];
+    for (const compact of [false, true]) {
+      const h = renderToStaticMarkup(<TurnList compact={compact} turns={turns} draft={null} onRetry={(t) => retried.push(t)} />);
+      expect(h).not.toMatch(/Not logged|\/login|Please run/i);
+      expect(h).toContain('<span class="t-label otto-fail__label">확인 필요</span>');
+      expect(h).toContain("구독 연결이 없어 답하지 못해요");
+      expect(h).toContain(">다시<");
+      expect(h).not.toContain("otto-says__body");
+    }
+    expect(failureOf(turns[1]!.kind === "otto" ? turns[1]!.m : fail({}))).toMatchObject({ kind: "login", hideBody: true });
+  });
+  it("상태 error 의 내부 글(meta.error)·「(응답 실패)」도 보이지 않는다 — 한도·끊김·Google 은 쉬운 말", () => {
+    const cases: [Partial<Message>, string][] = [
+      [{ status: "error", content: "(응답 실패)", meta: { error: "API Error: 529 overloaded_error" } }, "답이 중간에 끊겼어요"],
+      [{ status: "complete", content: "You've hit your session limit · resets 6:30pm" }, "사용 한도에 닿아 지금은 답하지 못해요"],
+      [{ status: "error", content: "", meta: { error: "세션이 예기치 않게 끝남" } }, "답이 중간에 끊겼어요"],
+    ];
+    for (const [o, text] of cases) {
+      const h = renderToStaticMarkup(<TurnList turns={buildTurns([fail(o)], [], [], T)} draft={null} />);
+      expect(h).toContain(text);
+      expect(h).not.toMatch(/API Error|overloaded|hit your|응답 실패|예기치/);
+    }
+    // 한국어 답 속 「rate limit」 같은 말은 실패가 아니다
+    expect(isRawFailureText("rate limit 이 뭐예요? 요청 수 상한이에요.")).toBe(false);
+    expect(failureOf(msg("a", "assistant", "좋아요.", "2026-12-09T00:00:00.000Z"))).toBeNull();
+  });
+  it("흘러오는 글이 날 실패 글이면 OTTO 목소리로 흘리지 않는다(생각 중 줄만)", () => {
+    const h = renderToStaticMarkup(<TurnList compact turns={[]} draft={{ threadId: T, userText: "안녕", text: "Not logged in · Please run /login", tool: null, tools: [], phase: "streaming" }} />);
+    expect(h).not.toContain("Not logged");
+    expect(h).toContain('data-state="thinking"');
+  });
+});
+
+describe("peek 시트는 화면을 가리지 않는다(§5.6 「화면은 그대로 보인다」)", () => {
+  it("peek: 덮개 층이 data-detent=peek(덮개 투명·손 통과), 뒤 화면 scale 없음(html data-sheet=peek), aria-modal 없음. half 로 올리면 data-sheet=open + aria-modal", async () => {
+    const dom = installMiniDom();
+    const doc: MiniDocument = dom.doc;
+    try {
+      let setD: (d: Detent) => void = () => {};
+      function Host() {
+        const [d, set] = useState<Detent>("peek");
+        setD = set;
+        return (
+          <Sheet open onClose={() => {}} detent={d} peekAt={CONV_PEEK}>
+            <p>답</p>
+          </Sheet>
+        );
+      }
+      const root = createRoot(doc.body as unknown as HTMLElement);
+      await act(async () => root.render(<Host />));
+      const layer = findEl(doc.body, "d-sheet-layer")!;
+      const panel = findEl(doc.body, "d-sheet")!;
+      expect(layer.getAttribute("data-detent")).toBe("peek");
+      expect(doc.documentElement.dataset.sheet).toBe("peek");
+      expect(panel.getAttribute("aria-modal")).toBeNull();
+      await act(async () => setD("half"));
+      expect(findEl(doc.body, "d-sheet-layer")!.getAttribute("data-detent")).toBe("half");
+      expect(doc.documentElement.dataset.sheet).toBe("open");
+      expect(findEl(doc.body, "d-sheet")!.getAttribute("aria-modal")).toBe("true");
+      await act(async () => root.unmount());
+      expect(doc.documentElement.dataset.sheet).toBeUndefined();
+    } finally {
+      dom.restore();
+    }
+  });
+  it("CSS: peek 덮개는 투명·손 통과, 뒤 화면 물러남(scale)은 data-sheet=open 일 때만", () => {
+    const parts = readFileSync(new URL("../design/parts.css", import.meta.url), "utf8");
+    expect(parts).toMatch(/\.d-sheet-layer\[data-detent="peek"\]\s*\{\s*pointer-events: none;/);
+    expect(parts).toMatch(/\.d-sheet-layer--open\[data-detent="peek"\] \.d-sheet-overlay\s*\{\s*opacity: 0;/);
+    const base = readFileSync(new URL("../design/base.css", import.meta.url), "utf8");
+    expect(base).toMatch(/:root\[data-sheet="open"\] \.d-behind/);
+    expect(base).not.toMatch(/data-sheet="peek"\] \.d-behind/);
   });
 });
 

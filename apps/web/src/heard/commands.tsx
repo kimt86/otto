@@ -103,7 +103,7 @@ export function commandActions(
   };
 }
 
-const VIA_KO: Record<CommandVia, string> = { glass: "안경", phone: "폰 마이크", input: "입력칸" };
+const VIA_KO: Record<CommandVia, string> = { glass: "안경", phone: "폰 마이크", input: "OTTO 줄" };
 const hhmm = (iso: string | undefined): string => {
   if (!iso) return "";
   const t = Date.parse(iso);
@@ -119,14 +119,118 @@ export function runMeta(r: CommandRunView): string {
   return parts.filter(Boolean).join(", ");
 }
 
-/** 명령 결과 한 줄 — 영수증 꼴(docs/design.md §3 Receipt): 「알림 글 · 14:05, 안경 — 되돌리기」(바로 실행된 되돌릴 수 있는 것만 되돌리기) */
+// ── 영수증 글(J1-6) ─────────────────────────────
+// core 알림 글(「가계부(지출 12,000원 식비 김치찌개) · 식사(점심 김치찌개)에 넣었어요」)을 그대로 놓지 않고
+// 렌즈 낱말로 영수증 꼴 「김치찌개 12,000 · 돈·먹은 것」을 만든다(docs/design.md §3 Receipt — 「넣은 것 · 어디에」).
+
+/** core 기록 종류 이름 → 렌즈 낱말(docs/design.md §2.1 삶의 결) */
+const LENS_OF: Record<string, string> = {
+  가계부: "돈",
+  식사: "먹은 것",
+  운동: "몸",
+  몸: "몸",
+  건강: "몸",
+  일기: "글",
+  메모: "글",
+  독서: "읽은 것",
+  여행: "다닌 곳",
+  사진: "다닌 곳",
+  캘린더: "일정",
+  일정: "일정",
+  "할 일": "할 일",
+};
+/** 행동 id → 자리 낱말(알림 글에서 종류를 못 읽을 때) */
+const LENS_OF_ACTION: [RegExp, string][] = [
+  [/^todos?\./, "할 일"],
+  [/^calendar\./, "일정"],
+  [/^record/, "기록"],
+  [/^memo/, "글"],
+];
+const DONE_TAIL = /\s*(?:을|를|에|은|는)?\s*(?:넣었어요|적었어요|만들었어요|바꿨어요|했어요|지웠어요)[.!]?\s*$/;
+const KIND_WORDS = new Set(["지출", "수입", "이체"]);
+const SLOT_WORDS = new Set(["아침", "점심", "저녁", "간식"]);
+
+/** 괄호 밖의 「 · 」로만 가른다 */
+function splitTop(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (c === "(") depth++;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    if (depth === 0 && s.startsWith(" · ", i)) {
+      out.push(cur);
+      cur = "";
+      i += 2;
+      continue;
+    }
+    cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+/** 「12,000원」 → 「12,000」(원·만 원 글을 숫자 자리로) */
+const amountOf = (body: string): string | null => /([\d,]+(?:\.\d+)?)\s*원/.exec(body)?.[1] ?? null;
+
+/**
+ * 명령 한 줄 → 영수증 글 { what: 넣은 것, where: 어디에 }. 순수 — 시험이 본다.
+ *   「가계부(지출 12,000원 식비 김치찌개) · 식사(점심 김치찌개)에 넣었어요」 → { what: "김치찌개 12,000", where: "돈·먹은 것" }
+ *   기록 꼴이 아니면 알림 글 끝의 「~을 넣었어요」를 떼고, 어디는 행동 id 로(「할 일」「일정」).
+ */
+export function receiptText(r: Pick<CommandRunView, "notice" | "action" | "status">): { what: string; where: string } {
+  const notice = r.notice.trim().replace(DONE_TAIL, "").trim();
+  const parts = splitTop(notice).map((p) => {
+    const m = /^([^()]+?)\s*\((.*)\)$/.exec(p);
+    return m ? { label: m[1]!.trim(), body: m[2]!.trim() } : { label: p, body: "" };
+  });
+  const known = parts.length > 0 && parts.every((p) => p.body && LENS_OF[p.label] !== undefined);
+  const undone = r.status === "undone" ? " · 되돌림" : "";
+  if (!known) {
+    const raw = r.notice.trim();
+    // 「목요일 15:00 시안 맞춰 보기를 일정에 넣었어요」 → 시안 맞춰 보기 · 일정
+    const into = /^(.+?)(?:을|를)\s+([^\s()]+)에\s+(?:넣었어요|적었어요|만들었어요)[.!]?$/.exec(raw);
+    // 「할 일에 「회의실 잡기」」 → 회의실 잡기 · 할 일
+    const quoted = /^(.+?)에\s+「(.+)」/.exec(raw);
+    if (into) return { what: into[1]!.trim(), where: `${LENS_OF[into[2]!] ?? into[2]!}${undone}` };
+    if (quoted) return { what: quoted[2]!.trim(), where: `${LENS_OF[quoted[1]!.trim()] ?? quoted[1]!.trim()}${undone}` };
+    const where = LENS_OF_ACTION.find(([re]) => re.test(r.action))?.[1] ?? "";
+    return { what: notice || r.notice, where: `${where}${where ? undone : undone.replace(/^ · /, "")}` };
+  }
+  const names: string[] = [];
+  /** 내용 없는 가계부 줄의 범주(「식비」) — 다른 이름이 없을 때만 */
+  const fallback: string[] = [];
+  let amount: string | null = null;
+  for (const p of parts) {
+    const words = p.body.split(/\s+/).filter(Boolean);
+    if (p.label === "가계부") {
+      amount ??= amountOf(p.body);
+      // 지출 12,000원 식비 김치찌개 → 범주(첫 낱말) 뒤가 내용. 내용이 없으면 범주
+      const rest = words.filter((w) => !KIND_WORDS.has(w) && !/원$/.test(w));
+      const memo = rest.slice(1).join(" ");
+      if (memo) names.push(memo);
+      else if (rest[0]) fallback.push(rest[0]);
+    } else if (p.label === "식사") {
+      const food = words.filter((w) => !SLOT_WORDS.has(w)).join(" ");
+      if (food) names.push(food);
+    } else names.push(p.body);
+  }
+  const uniq = [...new Set(names)];
+  // 돈과 먹은 것이 같은 것(김치찌개)이면 한 번만 — 다르면 앞 것만(영수증은 한 줄)
+  const what = [uniq[0] ?? fallback[0] ?? "", amount ?? ""].filter(Boolean).join(" ");
+  const where = [...new Set(parts.map((p) => LENS_OF[p.label]!))].join("·");
+  return { what, where: `${where}${undone}` };
+}
+
+/** 명령 결과 한 줄 — 영수증 꼴(docs/design.md §3 Receipt): 「김치찌개 12,000 · 돈·먹은 것 — 되돌리기」(바로 실행된 되돌릴 수 있는 것만 되돌리기) */
 export function CommandRunRow({ run, busy = null, onUndo }: { run: CommandRunView; busy?: number | null; onUndo: (id: number) => void }) {
   return (
     <li className={`d-receipt cmdrun cmdrun--${run.status}${run.status === "failed" ? " d-receipt--fail" : ""}`} data-run={run.id}>
       <span className="d-receipt__what cmdrun__main">
         {run.status === "failed" && <span className="t-label t-seal d-receipt__fail">확인 필요</span>}
-        <span className="t-ui cmdrun__text">{run.notice}</span>
-        <span className="t-caption d-receipt__where cmdrun__meta"> · {runMeta(run)}</span>
+        <span className="t-ui cmdrun__text">{receiptText(run).what}</span>
+        <span className="t-caption d-receipt__where cmdrun__meta"> · {[receiptText(run).where, hhmm(run.createdAt)].filter(Boolean).join(" · ")}</span>
       </span>
       {canUndo(run) && (
         <span className="d-receipt__acts">

@@ -11,6 +11,8 @@ import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from 
 import { DeviceBody, HintsBody, SETTINGS_PARTS, secText } from "./listen-settings.tsx";
 import { DEMO_GROUP, DEMO_LINES, demoMode, demoStart, demoStep, demoStop } from "./live-demo.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
+import { receiptText } from "./commands.tsx";
+import { LeafCommands } from "./side-leaf.tsx";
 import { JustNowBody, ProjectPickBody, TalkPageBody, candidateMeta, recordRows } from "./talk-page.tsx";
 
 const NOW = Date.parse("2026-12-09T03:00:00Z"); // 12:00 KST
@@ -219,12 +221,29 @@ describe("듣는 중 판(시험용 자막)", () => {
     expect(s3.live?.device ?? null).toBeNull();
   });
 
-  it("명령 갈래: 영수증 줄에 「되돌리기」", () => {
+  it("명령 갈래: 영수증 꼴 「넣은 것 · 어디에 — 되돌리기」(core 알림 글을 그대로 놓지 않음)", () => {
     const h = renderToStaticMarkup(<LiveStageBody {...props()} />);
     // 처음 갈래는 명령 결과가 있으면 명령
     expect(h).toContain('data-run="880002"');
-    expect(h).toContain("목요일 15:00 시안 맞춰 보기를 일정에 넣었어요");
+    expect(h).toContain('<span class="t-ui">목요일 15:00 시안 맞춰 보기</span><span class="t-caption d-receipt__where"> · 일정</span>');
+    expect(h).toContain('<span class="t-ui">회의실 잡기</span><span class="t-caption d-receipt__where"> · 할 일</span>');
+    expect(h).not.toContain("넣었어요");
     expect(h).toContain("되돌리기");
+  });
+
+  it("영수증 글(J1-6): 기록 알림은 렌즈 낱말로 — 「가계부」「식사(」「입력칸」 없이 「김치찌개 12,000 · 돈·먹은 것」", () => {
+    const base = { action: "record.line", status: "done" as const };
+    expect(receiptText({ ...base, notice: "가계부(지출 12,000원 식비 김치찌개) · 식사(점심 김치찌개)에 넣었어요" })).toEqual({ what: "김치찌개 12,000", where: "돈·먹은 것" });
+    expect(receiptText({ ...base, notice: "가계부(지출 5,000원 식비) · 식사(점심 김밥)에 넣었어요" })).toEqual({ what: "김밥 5,000", where: "돈·먹은 것" });
+    expect(receiptText({ ...base, status: "undone", notice: "운동(러닝 5km 32분)에 넣었어요" })).toEqual({ what: "러닝 5km 32분", where: "몸 · 되돌림" });
+    expect(receiptText({ action: "todos.add", status: "done", notice: "내일 15:00 치과 넣었어요" })).toEqual({ what: "내일 15:00 치과", where: "할 일" });
+    const h = renderToStaticMarkup(
+      <LeafCommands runs={[{ id: 1, status: "done", action: "record.line", notice: "가계부(지출 12,000원 식비 김치찌개) · 식사(점심 김치찌개)에 넣었어요", reversible: true, via: "input", createdAt: "2026-12-09T03:48:00.000Z" }]} undoBusy={null} onUndo={() => {}} />,
+    );
+    expect(h).toContain("김치찌개 12,000");
+    expect(h).toContain("돈·먹은 것");
+    expect(h).toContain("되돌리기");
+    for (const raw of ["가계부", "식사(", "입력칸", "넣었어요"]) expect(h).not.toContain(raw);
   });
 
   it("넓은 화면: 자막 본문 단 + 오른쪽 여백 단에 요점·명령·후보를 다 편다", () => {

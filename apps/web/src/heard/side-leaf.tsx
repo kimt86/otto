@@ -5,7 +5,7 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { createDrag, LensRail, Receipt, type RailItem } from "../design/index.ts";
 import { hintLabel, listedHints, type LiveDevice } from "../g2-live.ts";
-import { canUndo, runMeta, type CommandRunView } from "./commands.tsx";
+import { canUndo, receiptText, type CommandRunView } from "./commands.tsx";
 
 export type LeafTab = "points" | "commands" | "candidates";
 
@@ -48,7 +48,7 @@ export function LeafCommands({ runs, undoBusy, onUndo }: Pick<SideLeafProps, "ru
     <div className="heard-leaf__receipts" data-block="command-runs">
       {runs.map((r) => (
         <div key={r.id} className={`heard-leaf__receipt${r.status === "undone" ? " heard-leaf__receipt--undone" : ""}`} data-run={r.id} aria-busy={undoBusy === r.id || undefined}>
-          <Receipt what={r.notice} where={runMeta(r)} fail={r.status === "failed"} {...(canUndo(r) && undoBusy === null ? { onUndo: () => onUndo(r.id) } : {})} />
+          <Receipt what={receiptText(r).what} where={receiptText(r).where} fail={r.status === "failed"} {...(canUndo(r) && undoBusy === null ? { onUndo: () => onUndo(r.id) } : {})} />
         </div>
       ))}
     </div>
