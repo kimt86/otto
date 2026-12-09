@@ -33,7 +33,7 @@ export function EffortSheet({ open, s, ocOn, onClose, onChanged, onError }: { op
     }
   };
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow={s.model ? `이 세션의 effort · ${s.model}` : "이 세션의 effort"} title={s.effort ?? "effort"} halfAt={0.8} dark>
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow={s.model ? `이 세션의 effort · ${s.model}` : "이 세션의 effort"} title={s.effort ?? "effort"} halfAt={0.8} within>
       <EffortChoices s={s} ocOn={ocOn} busy={busy} problem={problem} onPick={(l) => void pick(l)} />
     </Sheet>
   );

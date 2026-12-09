@@ -61,6 +61,14 @@ describe("Sheet 어두운 판(J4-3)", () => {
     expect(find(dom.doc.body, "d-sheet-layer")!.className.split(" ")).not.toContain("d-dark");
     await act(async () => root.unmount());
   });
+  it("within 이면 판 자리에 가두되 색은 테마를 따른다(.d-dark 없음) — 종이 판인 세션 화면 위 시트", async () => {
+    const dom = installMiniDom();
+    restore = dom.restore;
+    const root = createRoot(dom.doc.body as unknown as HTMLElement);
+    await act(async () => root.render(<Sheet open onClose={() => {}} within><p>x</p></Sheet>));
+    expect(find(dom.doc.body, "d-sheet-layer")!.className.split(" ")).not.toContain("d-dark");
+    await act(async () => root.unmount());
+  });
 });
 
 describe("Sheet 시트끼리 넘어가기(J4-3 다듬기)", () => {

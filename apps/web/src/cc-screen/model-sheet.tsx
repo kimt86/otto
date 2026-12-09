@@ -74,7 +74,7 @@ export function ModelSheet({ open, s, ocOn, onClose, onChanged, onError, initial
     }
   };
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이 세션의 모델" title={s.model ?? "모델 바꾸기"} halfAt={0.68} dark>
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이 세션의 모델" title={s.model ?? "모델 바꾸기"} halfAt={0.68} within>
       <ModelChoices s={s} ocOn={ocOn} labels={labels} rows={rows} pickable={pickable} busy={busy} problem={problem} onPick={(f, label) => void pick(f, label)} />
     </Sheet>
   );

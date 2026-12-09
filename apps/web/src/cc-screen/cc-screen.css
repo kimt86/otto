@@ -1,5 +1,5 @@
 /* 작업실 세션 화면 — docs/design.md §5.4 「세션 화면」(J1-2 에서 처음부터 다시 씀).
-   늘 어두운 판(Stage, .ws-stage) 한 장. 상자·카드·알약·아이콘 상자·접이식 화살표 없이 글자 크기·여백·1px 괘선으로만 나눈다.
+   종이 판(Stage tone="paper", .ws-stage) 한 장 — 테마를 따른다. 상자·카드·알약·아이콘 상자·접이식 화살표 없이 글자 크기·여백·1px 괘선으로만 나눈다.
    차례: 판 → 머리 한 줄 → 대화(내 말 칩 · Claude 맨 글 · 도구 mono 한 줄 · 질문) → 줄 위 지면(승인) → 세션에게 말하는 줄
         → 옆 판(낱말 줄 + 작은 장) → 시트 안 낱말 줄·입력 → 작업실 목록 조각(끝난 세션·도는 쉘) → 움직임 줄이기.
    값은 design/tokens.css 변수만 쓴다(색 hex·글꼴 이름·지속 시간 직접 쓰기 없음).
@@ -1879,7 +1879,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   min-height: 0;
   overflow: hidden;
   border-top: 1px solid var(--rule);
-  background: var(--stage);
+  background: var(--paper);
 }
 /* 아직 안 열었으면: 정보 렌즈와 같은 안 여백(24)에서 위부터 시작하는 작은 장 하나 */
 .ccs-term--empty {

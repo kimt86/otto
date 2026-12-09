@@ -67,8 +67,8 @@ export function ShellDock({
   const [status, setStatus] = useState<ShellStatus>("connecting");
   return (
     <>
-      <div className={`d-dark shdock${large ? " shdock--large" : ""}${minimized ? " shdock--min" : ""}`} role="dialog" aria-label="터미널" aria-hidden={minimized}>
-        <Suspense fallback={<div className="d-dark d-stage shv" />}>
+      <div className={`shdock${large ? " shdock--large" : ""}${minimized ? " shdock--min" : ""}`} role="dialog" aria-label="터미널" aria-hidden={minimized}>
+        <Suspense fallback={<div className="d-stage d-stage--paper shv" />}>
           <ShellView
             key={dock.seq}
             host={dock.host}
@@ -86,7 +86,7 @@ export function ShellDock({
         </Suspense>
       </div>
       {minimized && (
-        <button type="button" className="d-dark shdock__tab" onClick={onRestore} aria-label="터미널 다시 올리기">
+        <button type="button" className="shdock__tab" onClick={onRestore} aria-label="터미널 다시 올리기">
           <ShellTabDot status={status} />
           <span>터미널</span>
         </button>

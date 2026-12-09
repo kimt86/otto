@@ -50,7 +50,7 @@ export function TerminalTab({
     );
   return (
     <div className="ccs-term">
-      <Suspense fallback={<div className="d-dark d-stage shv" />}>
+      <Suspense fallback={<div className="d-stage d-stage--paper shv" />}>
         <ShellView
           host={host}
           shellId={shellId}

@@ -77,7 +77,7 @@ export function MoreSheet({
 }) {
   void narrow;
   return (
-    <Sheet open={open} onClose={onClose} eyebrow={workspaceName(s) || s.host} title={sessionOwnTitle(s)} halfAt={views ? 0.74 : 0.64} dark>
+    <Sheet open={open} onClose={onClose} eyebrow={workspaceName(s) || s.host} title={sessionOwnTitle(s)} halfAt={views ? 0.74 : 0.64} within>
       <MoreMenu s={s} canManage={canManage} onPick={onPick} onOpen={onOpen} onInterrupt={onInterrupt} onPopOut={onPopOut} oc={oc} views={views} onClose={onClose} />
     </Sheet>
   );
@@ -195,7 +195,7 @@ export function RenameSheet({ open, s, onClose, onError }: { open: boolean; s: C
         ? "지금 이름과 같습니다."
         : `「${sessionTitle(s)}」 → 「${next}」${s.state === "working" ? " — 작업 중이라 하던 차례가 끝난 뒤 바뀝니다" : ""}`;
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이름 바꾸기" title={sessionOwnTitle(s)} detent="full" dark>
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이름 바꾸기" title={sessionOwnTitle(s)} detent="full" within>
       <div className="ccs-sform">
         <p className="t-caption ccs-sform__note">세션에 /rename 을 보내요 — Claude Code·herdr 에도 보이는 이름이에요.</p>
         <Field
@@ -259,7 +259,7 @@ export function CloseSheet({ open, s, onClose, onClosed, onError }: { open: bool
     }
   };
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="세션 종료" title={sessionOwnTitle(s)} dark>
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="세션 종료" title={sessionOwnTitle(s)} within>
       <div className="ccs-sform">
         <p className="t-lead ccs-sform__lead">Claude Code 에 /exit 를 보내 끝낼까요?</p>
         <p className="t-body ccs-sform__body">하던 일은 멈춰요. 대화 기록은 남고 터미널에서 claude --resume 으로 이어 할 수 있어요.</p>

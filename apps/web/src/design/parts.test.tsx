@@ -264,6 +264,10 @@ describe("OTTO 점·Stage·아이콘", () => {
   it("Stage: 어두운 토큰을 강제하는 판", () => {
     expect(html(<Stage label="듣는 중">x</Stage>)).toBe('<section class="d-dark d-stage" aria-label="듣는 중">x</section>');
   });
+  it("Stage tone=paper: 세션 화면의 종이 판 — 어두운 토큰을 강제하지 않고 테마를 따른다(2026-12-10)", () => {
+    expect(html(<Stage tone="paper" label="세션">x</Stage>)).toBe('<section class="d-stage d-stage--paper" aria-label="세션">x</section>');
+    expect(css).toMatch(/\.d-stage--paper \{[^}]*background: var\(--paper\)/);
+  });
   it("아이콘 한 벌 열넷: 20px 격자, 선 1.5, 둥근 끝, 채움 없음", () => {
     expect(ICON_SET).toHaveLength(14);
     for (const n of ICON_SET) {

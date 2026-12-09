@@ -101,7 +101,7 @@ export function AskSheet({
     }
   };
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow={docName} title="답해야 할 것" halfAt={0.82} dark>
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow={docName} title="답해야 할 것" halfAt={0.82} within>
       <p className="t-caption ccs-choice__note">고른 답을 한 번에 세션으로 보내요. 「나중에」는 그대로 둬요.</p>
       {/* 열 때마다 새로(지난번 고른 답이 남지 않게) */}
       {open && (

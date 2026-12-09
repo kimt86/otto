@@ -1,5 +1,5 @@
 /* 터미널(shell-view.tsx · term-keys.tsx)과 떠 있는 터미널 창(shell-dock.tsx) — docs/design.md §5.4.
-   늘 어두운 판(.d-dark .d-stage) 한 장. 상자 없음: 머리·도구·명령·열쇠 줄은 1px 괘선으로만 가른다.
+   종이 판(.d-stage.d-stage--paper — 테마를 따른다) 한 장. 상자 없음: 머리·도구·명령·열쇠 줄은 1px 괘선으로만 가른다.
    색·글꼴·지속 시간은 토큰 변수만. 굵기는 400·500·600. 클래스 접두: shv(터미널) · tk(열쇠 줄) · shdock(떠 있는 창). */
 
 /* ── 판 ───────────────────────────────────────────── */
@@ -266,7 +266,7 @@
   flex-direction: column;
   align-items: flex-start;
   padding: clamp(var(--s-6), 14%, var(--s-9)) var(--s-5) var(--s-5);
-  background: color-mix(in srgb, var(--stage) 94%, transparent);
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
   cursor: default;
   animation: d-rise var(--m-rise) both;
 }
@@ -403,7 +403,7 @@
   inset: 0;
   z-index: 40;
   display: flex;
-  background: var(--stage);
+  background: var(--paper);
   transition: opacity var(--m-settle), transform var(--m-settle), visibility 0s;
 }
 .shdock > .shv {
@@ -454,7 +454,7 @@
   padding: 0 var(--s-4) 0 var(--s-4);
   border: 0;
   border-radius: var(--r-3) 0 0 var(--r-3);
-  background: var(--stage);
+  background: var(--paper-raised);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 0.9375rem;

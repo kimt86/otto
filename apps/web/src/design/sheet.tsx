@@ -84,6 +84,7 @@ export function Sheet({
   peekAt,
   halfAt,
   dark = false,
+  within = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -105,6 +106,8 @@ export function Sheet({
    *  층(덮개·시트)은 그 Stage 의 자리 안에만 놓인다 — 넓은 화면에서 목차 단을 덮지 않고 어두운 판 안에서 열린다.
    *  Stage 는 연 단추가 든 판(초점), 없으면 화면의 첫 .d-stage. 둘 다 없으면 화면 전체 */
   dark?: boolean;
+  /** 판(Stage) 자리 안에만 여는 시트 — dark 와 같지만 색은 테마를 따른다(종이 판인 세션 화면 위 시트) */
+  within?: boolean;
 }) {
   const H = sheetHeights(peekAt, halfAt);
   const [detent, setDetent] = useState<Detent>(detentProp);
@@ -158,7 +161,7 @@ export function Sheet({
   // 어두운 시트의 자리: Stage 의 변형 없는 상자(창 크기가 바뀌면 다시 잰다)
   const [box, setBox] = useState<Box | null>(null);
   useEffect(() => {
-    if (!shown || !dark || typeof document === "undefined") return;
+    if (!shown || !(dark || within) || typeof document === "undefined") return;
     const active = document.activeElement;
     const stage = (active && active !== document.body ? active.closest?.(".d-stage") : null) ?? document.querySelector?.(".d-stage");
     if (!stage?.getBoundingClientRect) return;
@@ -176,7 +179,7 @@ export function Sheet({
       behind?.removeEventListener?.("transitionend", measure);
       setBox(null);
     };
-  }, [shown, dark]);
+  }, [shown, dark, within]);
   // 닫힘: 아래로 내려간 뒤 없앤다
   useEffect(() => {
     if (open || !shown) return;
@@ -266,10 +269,11 @@ export function Sheet({
   );
 }
 
-/** 어두운 판(듣는 중·세션). 안에서는 어두운 테마 토큰을 강제한다 */
-export function Stage({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
+/** 판(듣는 중·세션) 한 장. tone "dark"(기본 — 듣는 중)는 안에서 어두운 테마 토큰을 강제한다.
+ *  tone "paper"(세션 화면 — 2026-12-10 사용자 보고 「세션 화면이 다크모드로 나와」)는 테마를 따르는 종이 판: 밝은 테마면 종이, 어두운 테마면 먹지 */
+export function Stage({ children, className, label, tone = "dark" }: { children: ReactNode; className?: string; label?: string; tone?: "dark" | "paper" }) {
   return (
-    <section className={`d-dark d-stage${className ? ` ${className}` : ""}`} aria-label={label}>
+    <section className={`${tone === "dark" ? "d-dark " : ""}d-stage${tone === "paper" ? " d-stage--paper" : ""}${className ? ` ${className}` : ""}`} aria-label={label}>
       {children}
     </section>
   );

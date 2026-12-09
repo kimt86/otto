@@ -108,3 +108,9 @@
 - scripts/cutover/import-momo-drafts.mjs(본체 momo-drafts/run.ts, 기본 dry-run·--apply): kv `nanalog.draft:<날짜>` 중 '일기' 행이 있는 날은 쓰지 않고 rec_diary 와 본문만 대 본다. 없는 날은 회의록·액션 아이템·일정 후보·확인 필요 메모를 절로 묶어 일기 한 줄(ext_id `momo-draft:<날짜>`, 태그 「모모 초안」, created_at = 초안 createdAt). status 'removed' 는 뺀다.
 - 함정: 초안 일기 행의 날짜 칸은 시트 일련번호(숫자)일 수 있고, 본문 칸·body.text 가 모두 빈 행이 있다(2026-10-29) — 그때는 제목만 대 본다.
 - 되돌리기: `DELETE FROM rec_diary WHERE ext_id LIKE 'momo-draft:%'`.
+
+## 2026-12-10 세션 화면이 밝은 테마에서 먹지로 뜸
+- 원인: design.md §5.4 가 세션 화면을 `Stage`(늘 어두운 판, `.d-dark` 로 어두운 토큰 강제)로 정했고, workshop.tsx 가 세션 칸을 Stage 로 감쌌다. 터미널(shell-view·shell-dock)도 `.d-dark` + `--stage` 바탕을 박아 두었다. 시스템 다크를 따라 앱 전체가 어두워지는 것은 설계대로(테마 두 벌 + 시스템 따름)이고, 문제는 밝은 테마에서 세션 화면만 어두운 것.
+- 고침: `Stage tone="paper"`(`.d-stage--paper`, `.d-dark` 없음) · Sheet `within`(판 자리 가두기만, 색은 테마) · 터미널 바탕 `--paper`, xterm 색은 `--paper/--ink/--seal` 을 읽고 테마가 바뀌면 다시 읽는다. ANSI 16색은 종이 위 한 벌(종이 #F5F2EA 대비 최소 4.80 — yellow)과 먹지 위 한 벌.
+- 함정: Sheet 의 `dark` 는 「어두운 색」과 「판 자리에 가두기」 두 일을 함께 했다. 판을 종이로 바꿀 때 `dark` 만 빼면 넓은 화면에서 시트가 목차 단까지 덮는다 — `within` 으로 나눴다.
+- 검증 길: 시험 core 는 dist 를 apps/web/dist 에서만 읽는다(env 없음). 배포 전에 보려면 `vite build --outDir <임시>` 를 작은 정적+프록시 서버(/api 는 시험 core 로)로 낸다. 대화 기록이 찬 세션은 scripts/preview/seed.ts 의 demo-studio 호스트로 본다.

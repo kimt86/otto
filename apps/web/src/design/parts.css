@@ -979,6 +979,10 @@ button.d-row__line:active {
   background: var(--stage);
   color: var(--ink);
 }
+/* 종이 판(세션 화면): 판 자리·시트 가두기는 같고 색은 테마를 따른다 */
+.d-stage--paper {
+  background: var(--paper);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .d-otto__dot,

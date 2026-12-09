@@ -74,7 +74,7 @@ export function ModeSheet({
     }
   };
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이 세션의 권한 모드" title={mode ? MODE_LABEL[mode] : "권한 모드"} halfAt={0.76} dark>
+    <Sheet open={open} onClose={() => !busy && onClose()} eyebrow="이 세션의 권한 모드" title={mode ? MODE_LABEL[mode] : "권한 모드"} halfAt={0.76} within>
       <ModeChoices s={s} mode={mode} ocOn={ocOn} busy={busy} problem={problem} onPick={(m) => void pick(m)} />
     </Sheet>
   );
