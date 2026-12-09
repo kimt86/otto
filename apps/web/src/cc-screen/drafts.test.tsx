@@ -53,7 +53,10 @@ describe("시안 칸", () => {
       />,
     );
     for (const t of ['href="#/workshop/drafts/abcdef1234"', "썸네일 시안", "두 가지 안", "sample-youtube", "v2", "/api/drafts/abcdef1234/v/2/%EC%83%88%20%EC%95%88.png"]) expect([t, html.includes(t)]).toEqual([t, true]);
-    expect(renderToStaticMarkup(<DraftListBody now={NOW} list={[]} />)).toContain("아직 올라온 아티팩트가 없습니다");
+    const empty = renderToStaticMarkup(<DraftListBody now={NOW} list={[]} />);
+    // 빈 상태는 한 문장 + 덧말(「~ 없음」 줄을 늘어놓지 않는다)
+    expect(empty).toContain("세션이 올린 시안이 아직 없어요.");
+    expect(empty).not.toMatch(/없음/);
   });
 
   it("시안 하나: 마지막 판을 먼저, 판 고르기, 그림·영상·HTML, 새 창·받기", () => {
@@ -98,6 +101,25 @@ describe("시안 전용 보기(2026-11-05)", () => {
   });
 });
 
+describe("오늘호 꼴(J1-3)", () => {
+  it("목록: 명조 표제·프로젝트 장·덮개 격자, 견본 페이지는 sandbox 축소 덮개, 상자·배지 꼴 없음", () => {
+    const html = renderToStaticMarkup(
+      <DraftListBody now={NOW} list={[{ id: "page123456", title: "움직임 견본", desc: null, from: null, project: "otto", createdAt: draft.createdAt, updatedAt: draft.updatedAt, versions: 1, cover: { v: 1, name: "m.html", kind: "page" } }]} />,
+    );
+    expect(html).toContain('<h2 class="t-display sart-list__title">아티팩트</h2>');
+    expect(html).toContain('<h3 class="t-title sart-group__name">otto</h3>');
+    expect(html).toMatch(/<iframe class="sart-cover__page"[^>]*sandbox="allow-scripts allow-popups allow-forms allow-modals allow-downloads"/);
+    expect(html).toContain('tabindex="-1" aria-hidden="true"');
+    expect(html).not.toMatch(/ui-card|ui-badge|ui-chip|ccd-/);
+  });
+  it("시안 하나: 판은 낱말 줄(지금 판 aria-pressed), 위 줄 「← 아티팩트 목록」", () => {
+    const html = renderToStaticMarkup(<DraftBody draft={draft} now={NOW} />);
+    expect(html).toMatch(/aria-pressed="true"[^>]*><span class="d-word__text">v2</);
+    expect(html).toMatch(/aria-pressed="false"[^>]*><span class="d-word__text">v1</);
+    expect(html).toContain('class="d-word sart-back" href="#/workshop/drafts"');
+  });
+});
+
 describe("빨리 뜨게(11-09 미리보기판)", () => {
   const pv = { w: 1920, h: 1080, dur: 202.04, thumb: true, view: false, poster: true, play: true };
   const withPv: Draft = {
@@ -129,7 +151,7 @@ describe("빨리 뜨게(11-09 미리보기판)", () => {
 
   it("그림: 본문은 가벼운 판, 누르면 원본", () => {
     const html = renderToStaticMarkup(<DraftBody draft={withPv} now={NOW} />);
-    expect(html).toMatch(/<a href="\/api\/drafts\/abcdef1234\/v\/3\/%ED%81%B0\.png"[^>]*><img class="ccd-file__img" src="\/api\/drafts\/abcdef1234\/v\/3\/%ED%81%B0\.png\?p=view"/);
+    expect(html).toMatch(/<a href="\/api\/drafts\/abcdef1234\/v\/3\/%ED%81%B0\.png"[^>]*><img class="sart-file__img" src="\/api\/drafts\/abcdef1234\/v\/3\/%ED%81%B0\.png\?p=view"/);
   });
 
   it("미리보기판이 아직 없거나(null) 옛 core(칸 없음)면 원본 그대로·포스터 없음", () => {
@@ -156,7 +178,9 @@ describe("빨리 뜨게(11-09 미리보기판)", () => {
     expect(html).toContain('src="/api/drafts/img1234567/v/1/b.png?p=thumb"');
     expect(html).toContain('src="/api/drafts/old1234567/v/1/c.png"');
     expect(html).not.toContain("d.mp4");
-    expect(html.match(/ccd-card__play/g)).toHaveLength(1);
+    expect(html.match(/sart-cover__play/g)).toHaveLength(1);
+    // 덮개 없는 영상은 아이콘이 아니라 종류 낱말
+    expect(html).toContain(">영상</span>");
   });
 
   it("길이 글", () => {

@@ -1,221 +1,190 @@
-/* 세션 「메모」 탭(memo-tab.tsx, 11-26): 메모 탭 줄 · 편집/미리보기 + 서식 줄 · 편집 칸(남은 높이 다) · 발 줄 */
-.ccm {
+/* 세션 「메모」 지면 — J1-3(docs/design.md 「오늘호」: 일기·메모는 전체 화면 글쓰기 지면, lead 명조, 폭 640, 조작은 위 한 줄). 접두 .smemo-.
+   위: 메모 이름 낱말 줄(켜진 것 ink + 인주 점) · 「쓰기 · 읽기」 · 서식 낱말. 가운데: 테두리 없는 명조 글쓰기. 아래: caption 한 줄 + 낱말. */
+
+.smemo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  color: var(--ink);
+}
+.smemo__in {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  height: 100%;
-  padding: 10px 12px 12px;
+  min-height: 100%;
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: var(--s-2) var(--gutter) var(--s-7);
+  animation: d-rise var(--m-rise) both;
 }
 
-/* 메모 탭 줄: 넘치면 옆으로 민다 */
-.ccm-tabs {
+/* 메모 이름 줄: 가로로 미는 낱말 + 「+ 새 메모」 */
+.smemo-names {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: var(--s-4);
+  border-bottom: 1px solid var(--rule);
+}
+.smemo-names .d-rail {
+  flex: 1;
+  min-width: 0;
+}
+.smemo-new {
+  flex: none;
+  gap: var(--s-1);
+  color: var(--ink-2);
+}
+
+.smemo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-top: var(--s-2);
+}
+.smemo-state {
+  font-variant-numeric: tabular-nums;
+}
+.smemo-state--dirty,
+.smemo-state--saving {
+  color: var(--ink-2);
+}
+
+/* 서식 낱말: 작은 caption 낱말들, 넘치면 옆으로 민다 */
+.smemo-fmt {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin: 0 calc(-1 * var(--s-2));
   overflow-x: auto;
   scrollbar-width: none;
   border-bottom: 1px solid var(--rule);
-  flex: none;
+  /* 넘치는 낱말은 오른쪽 끝에서 흐려진다(옆으로 밀어 본다) */
+  mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-6)), transparent);
 }
-.ccm-tabs::-webkit-scrollbar {
+.smemo-fmt::-webkit-scrollbar {
   display: none;
 }
-.ccm-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 180px;
-  min-height: 36px;
-  padding: 4px 10px;
+.smemo-fmt__w {
+  flex: none;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--s-2);
   border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
   background: none;
-  color: var(--ink-2);
-  font: inherit;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
   font-size: 0.8125rem;
-  white-space: nowrap;
+  line-height: 1.125rem;
+  font-weight: 500;
   cursor: pointer;
+  transition: color var(--m-quick);
+}
+.smemo-fmt__w:hover,
+.smemo-fmt__w:focus-visible {
+  color: var(--ink);
+}
+.smemo-fmt__w:active {
+  transform: scale(0.97);
+}
+.smemo-fmt__mic {
   flex: none;
-}
-.ccm-tab:hover {
-  color: var(--ink);
-}
-.ccm-tab--on {
-  color: var(--ink);
-  font-weight: 600;
-  border-bottom-color: var(--seal);
-}
-.ccm-tab__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ccm-tab__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--seal);
-  flex: none;
-}
-.ccm-tab--new {
-  color: var(--seal);
-}
-.ccm-tab:focus-visible {
-  outline: 2px solid 0 0 0 1.5px var(--seal);
-  outline-offset: -2px;
-}
-
-/* 보기 · 서식 · 저장 상태 */
-.ccm-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  flex: none;
-}
-.ccm-mode {
-  display: inline-flex;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-round);
-  padding: 2px;
-  background: var(--paper-sunk);
-}
-.ccm-mode button {
-  border: 0;
-  background: none;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 0.75rem;
-  padding: 3px 10px;
-  border-radius: var(--r-round);
-  cursor: pointer;
-}
-.ccm-mode button.on {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: none;
-  font-weight: 600;
-}
-.ccm-fmt {
-  display: inline-flex;
-  gap: 1px;
-}
-.ccm-fmt__b {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--r-1);
-  background: none;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-.ccm-fmt__b:hover {
-  background: var(--paper-sunk);
-  color: var(--ink);
-}
-.ccm-fmt__b:focus-visible,
-.ccm-mode button:focus-visible {
-  outline: 2px solid 0 0 0 1.5px var(--seal);
-  outline-offset: 1px;
-}
-.ccm-fmt__b--h2 {
-  font-weight: 600;
-}
-.ccm-fmt__b--bold {
-  font-weight: 600;
-}
-.ccm-fmt__b--italic {
-  font-style: italic;
-  font-family: Georgia, serif;
-}
-.ccm-state {
   margin-left: auto;
-  font-size: 0.75rem;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-.ccm-state--dirty,
-.ccm-state--saving {
-  color: var(--seal);
-}
-.ccm-state--conflict,
-.ccm-state--error {
-  color: var(--seal);
-  font-weight: 600;
-}
-.ccm-conflict__acts {
-  display: inline-flex;
-  gap: 6px;
-  flex-wrap: wrap;
 }
 
-/* 편집 칸: 남은 높이를 다 쓴다(패널·폰 탭 모두) */
-.ccm-edit {
-  flex: 1 1 auto;
-  min-height: 240px;
+.smemo-note {
+  margin: var(--s-3) 0 0;
+}
+.smemo-note .d-words {
+  margin-top: var(--s-1);
+}
+
+/* 글쓰기 지면: 테두리 없는 명조 */
+.smemo-edit {
+  flex: 1;
   width: 100%;
-  resize: none;
-  padding: 12px 14px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-1);
-  background: var(--paper);
+  min-height: 52vh;
+  margin-top: var(--s-5);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 1rem;
-  line-height: 1.65;
-  tab-size: 2;
-}
-.ccm-edit:focus {
+  resize: none;
   outline: none;
-  border-color: var(--seal);
-  box-shadow: 0 0 0 3px var(--seal-wash);
+  caret-color: var(--seal);
+  word-break: keep-all;
 }
-.ccm-view {
-  flex: 1 1 auto;
-  min-height: 240px;
-  overflow: auto;
-  padding: 4px 4px 12px;
-}
-.ccm-view__empty {
+.smemo-edit::placeholder {
   color: var(--ink-3);
+}
+.smemo-view {
+  flex: 1;
+  margin-top: var(--s-5);
 }
 
-.ccm-foot {
+.smemo-foot {
   display: flex;
-  align-items: center;
-  gap: 4px;
   flex-wrap: wrap;
-  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  margin-top: var(--s-5);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--rule);
 }
-.ccm-foot__meta {
-  margin-right: auto;
-  font-size: 0.75rem;
-  color: var(--ink-3);
+.smemo-foot__meta {
+  font-variant-numeric: tabular-nums;
 }
-.ccm-foot__over {
-  color: var(--seal);
+.smemo-foot__acts .d-word:not(.d-word--seal) {
+  color: var(--ink-2);
 }
-.ccm-preview {
-  max-height: 40vh;
+
+/* 기다리는 자리: 숨 쉬는 괘선 */
+.smemo-wait {
+  height: var(--s-9);
+  border-bottom: 1px solid var(--rule);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+
+/* 시트 속 */
+.smemo-sheet {
+  padding: 0 var(--gutter) var(--s-6);
+}
+.smemo-sheet__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-5);
+  margin: var(--s-6) 0 0;
+}
+.smemo-send__to {
+  margin: 0 0 var(--s-3);
+}
+.smemo-send__name {
+  margin-left: var(--s-1);
+  color: var(--ink);
+  font-weight: 500;
+}
+.smemo-send__text {
+  max-height: 36vh;
   overflow: auto;
-  margin: 8px 0;
-  padding: 10px 12px;
-  border-radius: var(--r-1);
-  background: var(--paper-sunk);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
+  margin: 0;
+  padding: 2px 0 2px var(--s-4);
+  border-left: 2px solid var(--rule-strong);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
+  color: var(--ink);
   white-space: pre-wrap;
-  word-break: break-word;
+  word-break: keep-all;
 }
-.ccm-rename {
-  margin-bottom: 6px;
-}
-.ccm-hint {
-  margin: 0 0 8px;
-  font-size: 0.75rem;
-  color: var(--ink-3);
+
+@media (prefers-reduced-motion: reduce) {
+  .smemo__in {
+    animation: d-fade var(--m-quick) both;
+  }
+  .smemo-wait {
+    animation: none;
+  }
 }

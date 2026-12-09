@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CcSession, DraftSummary } from "../api.ts";
 import { ArtifactsList, projectOfCwd, sessionArtifacts } from "./artifacts-tab.tsx";
-import { MemoSendSheet } from "./memo-tab.tsx";
+import { FORMATS, MemoSendBody } from "./memo-tab.tsx";
 import { applyFormat, checkCount, formatKey, memoSendBlock, memoTitle, newMemoName, toMemoName } from "./memo-model.ts";
 
 describe("메모 이름", () => {
@@ -60,6 +60,12 @@ describe("서식 넣기", () => {
   });
 });
 
+describe("메모 지면 꼴(J1-3)", () => {
+  it("서식은 아이콘 없이 낱말 여덟", () => {
+    expect(FORMATS.map((f) => f.label)).toEqual(["제목", "굵게", "기울임", "목록", "할 일", "인용", "코드", "링크"]);
+  });
+});
+
 describe("세션에 보내기", () => {
   const s = { state: "waiting_input", viaHerdr: true, hostConnected: true, host: "mbp" } as const;
   it("보낼 수 있으면 null, 질문·권한 창이 떠 있으면 까닭", () => {
@@ -70,7 +76,7 @@ describe("세션에 보내기", () => {
   });
   it("확인 창: 보낼 글을 그대로 보이고, 막혔으면 보내기를 못 누른다", () => {
     const html = renderToStaticMarkup(
-      <MemoSendSheet text={"- 다음에 할 일\n- 둘"} s={{ host: "mbp", sessionId: "x", name: "momo", title: "t" } as CcSession} block="지금 질문·권한 창이 떠 있어" onClose={() => {}} onSend={async () => {}} />,
+      <MemoSendBody text={"- 다음에 할 일\n- 둘"} s={{ host: "mbp", sessionId: "x", name: "momo", title: "t" } as CcSession} block="지금 질문·권한 창이 떠 있어" onClose={() => {}} onSend={() => {}} />,
     );
     expect(html).toContain("- 다음에 할 일\n- 둘");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*보내기/);
@@ -99,8 +105,9 @@ describe("아티팩트 탭: 이 세션 것", () => {
   });
   it("목록: 없으면 안내, 같은 프로젝트 것은 접힌 칸", () => {
     const html = renderToStaticMarkup(<ArtifactsList groups={{ mine: [], project: [list[1]!] }} now={Date.parse("2026-11-26")} onOpen={() => {}} onRefresh={() => {}} />);
-    expect(html).toContain("이 세션이 올린 아티팩트가 없습니다");
-    expect(html).toContain("같은 프로젝트의 다른 아티팩트 1");
+    expect(html).toContain("이 세션이 올린 아티팩트는 아직 없어요.");
+    expect(html).toContain('href="#/workshop/drafts"');
+    expect(html).toContain("같은 프로젝트의 다른 것 1");
     expect(html).toContain('aria-expanded="false"');
   });
 });

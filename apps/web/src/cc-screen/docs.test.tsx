@@ -100,8 +100,10 @@ describe("목록 묶기", () => {
 
   it("목록 마크업: 묶음 제목, 고른 문서 aria-current, 주소에 문서 경로", () => {
     const html = renderToStaticMarkup(<DocList items={[it0("CURRENT.md"), it0("worklog/2026-10-26-가.md", { summary: "한 줄" }), it0("research/2026-10-26-x/a.md")]} ctx={ctx} selected="research/2026-10-26-x/a.md" />);
-    expect(html).toContain("상태·노트·규칙");
-    expect(html).toContain("worklog");
+    expect(html).toContain("기준 문서");
+    expect(html).toContain("작업 일지");
+    // 잘 아는 파일은 우리말 이름, 줄 밑은 mono 경로
+    expect(html).toContain('<span class="sdoc-row__title">지금 상태</span>');
     expect(html).toContain(`href="${docsHash("mbp", "s1", "worklog/2026-10-26-가.md").replace(/&/g, "&amp;")}"`);
     // 고른 문서가 든 폴더는 펼쳐져 있다
     expect(html).toMatch(/aria-current="page"[^>]*>|<a[^>]*aria-current="page"/);
@@ -171,14 +173,16 @@ describe("NOTES", () => {
     const n = parseNotes(NOTES)!;
     const html = renderToStaticMarkup(<NotesView doc={n} docPath="NOTES.md" ctx={ctx} />);
     expect(html).toContain("15/100줄");
-    expect(html).not.toContain("100줄 넘음");
-    expect(html).toContain('class="doc-date">2026-10-15<');
+    expect(html).not.toContain("넘음");
+    expect(html).toMatch(/<time class="sdoc-note__date" dateTime="2026-10-15">[^<]+</);
     expect(html).toContain(`href="${docsHash("mbp", "s1", "research/2026-10-22-워크스페이스-구분/herdr-조사/메모.txt")}"`);
     expect(html).toContain(`href="${docsHash("mbp", "s1", "research/2026-10-26-cc-진행표시")}"`);
     expect(html).toContain('type="search"');
-    expect(html).toMatch(/결정 <b>2<\/b>/);
+    expect(html).toMatch(/결정 <span class="sdoc-num">2<\/span>/);
+    // 상자·배지 없이: 굵기 700·ui-card 없음
+    expect(html).not.toMatch(/doc-date|ui-badge|<b>/);
     const long = parseNotes(`${NOTES}\n${Array.from({ length: 90 }, (_, i) => `- [2026-10-01] x${i}`).join("\n")}`)!;
-    expect(renderToStaticMarkup(<NotesView doc={long} docPath="NOTES.md" ctx={ctx} />)).toContain("100줄 넘음");
+    expect(renderToStaticMarkup(<NotesView doc={long} docPath="NOTES.md" ctx={ctx} />)).toMatch(/t-seal[^>]*>\d+\/100줄 — 넘음/);
   });
 });
 
@@ -209,11 +213,17 @@ describe("CURRENT", () => {
   });
 
   it("보기: 「사용자가 답해야 하는 것」 강조·개수, 오래됨 배지", () => {
-    const html = renderToStaticMarkup(<CurrentView doc={parseCurrent(CUR.replace("2026-10-26", "2026-10-20"), NOW)!} docPath="CURRENT.md" ctx={ctx} />);
-    expect(html).toContain("doc-ccard--hot");
-    expect(html).toContain("답해야 할 것 2개");
+    const html = renderToStaticMarkup(<CurrentView text={CUR.replace("2026-10-26", "2026-10-20")} docPath="CURRENT.md" ctx={ctx} now={NOW} />);
+    expect(html).toContain("sdoc-sec--mine");
+    expect(html).toContain("내 차례 · 답할 것");
+    expect(html).toContain("답할 것 2");
     expect(html).toContain("오래됨");
-    expect(html).toContain("마지막 갱신 2026-10-20");
+    // 비어 있는 칸은 그리지 않는다(「비어 있음」 줄 없음)
+    const thin = renderToStaticMarkup(<CurrentView text={"## 요약\n한 줄 상태.\n\n## 진행 중\n\n## 남은 일\n- 하나\n"} docPath="CURRENT.md" ctx={ctx} now={NOW} />);
+    expect(thin).toContain('<blockquote class="t-lead sdoc-quote">한 줄 상태.</blockquote>');
+    expect(thin).not.toContain("진행 중");
+    expect(thin).not.toMatch(/비어 있음|없음/);
+    expect(html).toMatch(/10\.20 갱신/);
   });
 
   it("현재 상태 카드 요약: 갱신·오래됨·답해야 할 것·진행 중 앞 3줄, HANDOFF 는 제목·첫 문단", () => {
@@ -332,12 +342,12 @@ describe("주소(해시)", () => {
 
 describe("상태 안내", () => {
   it("끝난 세션·장비 오프라인은 묻지 않고 안내", () => {
-    expect(renderToStaticMarkup(<DocsTab session={ses("s1", "ended")} docPath="" now={NOW} onError={() => {}} />)).toContain("끝난 세션입니다");
-    expect(renderToStaticMarkup(<DocsTab session={ses("s1", "waiting_input", { hostConnected: false })} docPath="" now={NOW} onError={() => {}} />)).toContain("장비가 오프라인입니다");
+    expect(renderToStaticMarkup(<DocsTab session={ses("s1", "ended")} docPath="" now={NOW} onError={() => {}} />)).toContain("끝난 세션이라 레포 문서를 열지 않아요.");
+    expect(renderToStaticMarkup(<DocsTab session={ses("s1", "waiting_input", { hostConnected: false })} docPath="" now={NOW} onError={() => {}} />)).toContain("mbp 와 연결이 끊겨 문서를 못 읽어요.");
     const loading = renderToStaticMarkup(<DocsTab session={ses("s1", "waiting_input")} docPath="CURRENT.md" now={NOW} onError={() => {}} />);
-    expect(loading).toContain("파일 목록 불러오는 중");
-    // 고른 문서가 있으면 보기 머리에 「‹ 목록」(좁은 칸에서만 보임)
-    expect(loading).toContain('class="doc-view__back"');
+    expect(loading).toContain("문서 목록 불러오는 중");
+    // 고른 문서가 있으면 위 줄에 「← 목록」(좁은 칸에서만 보임)
+    expect(loading).toMatch(/class="sdoc-bar__back"><a class="d-word sdoc-back"/);
   });
 });
 
@@ -472,22 +482,25 @@ describe("사이드바 A안", () => {
     expect(html).toContain('aria-level="2"');
     // 핵심 꼬리: 답 3, NOTES 104/100(넘음 강조)
     expect(html).toContain(">답 3<");
-    expect(html).toContain('doc-li__tail doc-li__tail--hot">104/100<');
-    // worklog 줄: MM-DD + 날짜 지운 제목, 요약은 title 로
-    expect(html).toContain('<time class="doc-li__date" dateTime="2026-10-26">10-26</time><span class="doc-li__name">보고 0</span>');
-    expect(html).toMatch(/title="worklog\/2026-10-26-w0\.md\n요약 0"/);
-    expect(html).toContain("모두 보기 (9)");
+    expect(html).toContain('sdoc-row__tail t-seal">104/100<');
+    // worklog 줄: 날짜 지운 제목 + 날짜 · 요약, 경로·요약은 title 로
+    expect(html).toContain('<span class="sdoc-row__title">보고 0</span>');
+    expect(html).toMatch(/title="worklog\/2026-10-26-w0\.md\n[^"]*요약 0"/);
+    expect(html).toContain("2개 더 보기");
     expect(html).not.toContain("TEMPLATE");
-    expect(html).toContain("하위 폴더 2개, 파일 3개 → 폴더 보기");
+    expect(html).toContain("하위 폴더 2 · 파일 3 — 폴더 보기");
     // 꼬리를 못 읽으면 비운다
-    expect(renderToStaticMarkup(<DocList items={items} ctx={ctx} selected="" />)).not.toContain("doc-li__tail");
+    expect(renderToStaticMarkup(<DocList items={items} ctx={ctx} selected="" />)).not.toContain("sdoc-row__tail");
     // 찾기 결과: 「경로 + 제목」 한 줄
     const found = renderToStaticMarkup(<DocList items={items} ctx={ctx} selected="" found={findDocs(items, "계획")} />);
-    expect(found).toContain("찾기 결과 2개");
-    // 같은 이름을 가르는 폴더를 이름 앞에(research/ 는 뺌, A2 다듬기 5)
-    expect(found).toContain('<span class="doc-li__dir">2026-10-26-x/</span><span class="doc-li__name">계획.md</span><span class="doc-li__sub">계획 제목</span>');
-    expect(found).toContain("doc-li doc-li--find");
-    expect(renderToStaticMarkup(<DocList items={items} ctx={ctx} selected="" found={[]} />)).toContain("맞는 문서가 없습니다");
+    expect(found).toContain("찾은 문서");
+    // 찾은 줄: 문서 제목 + mono 경로(같은 이름은 경로로 갈린다)
+    expect(found).toContain('<span class="sdoc-row__title">계획 제목</span>');
+    expect(found).toContain(`${F}/계획.md`);
+    // 빈 결과: 줄 목록 대신 한 문장
+    const none = renderToStaticMarkup(<DocList items={items} ctx={ctx} selected="" found={[]} />);
+    expect(none).toContain("맞는 문서가 없어요.");
+    expect(none).not.toMatch(/없음|비어 있음/);
   });
 
   it("파일 목록 접기(11-26): 고른 파일이 있으면 목록 줄에 「접기」, 접어 두었으면 목록을 빼고 보기 머리에 「펴기」. 고른 파일이 없으면 늘 펼침", () => {
@@ -497,16 +510,16 @@ describe("사이드바 A안", () => {
     g.localStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
     try {
       const open = renderToStaticMarkup(<DocsTab session={ses("s1", "waiting_input")} docPath="CURRENT.md" now={NOW} onError={() => {}} />);
-      expect(open).toContain('title="파일 목록 접기"');
-      expect(open).not.toContain("doc-tab__grid--folded");
-      expect(open).not.toContain('title="파일 목록 펴기"');
+      expect(open).toContain(">목차 접기<");
+      expect(open).not.toContain("sdoc__grid--folded");
+      expect(open).not.toContain(">목차 펴기<");
       m.set("otto.docs.treeHidden", "1");
       const folded = renderToStaticMarkup(<DocsTab session={ses("s1", "waiting_input")} docPath="CURRENT.md" now={NOW} onError={() => {}} />);
-      expect(folded).toContain("doc-tab__grid--folded");
-      expect(folded).toContain('title="파일 목록 펴기"');
+      expect(folded).toContain("sdoc__grid--folded");
+      expect(folded).toContain(">목차 펴기<");
       const none = renderToStaticMarkup(<DocsTab session={ses("s1", "waiting_input")} docPath="" now={NOW} onError={() => {}} />);
-      expect(none).not.toContain("doc-tab__grid--folded");
-      expect(none).not.toContain("파일 목록 접기");
+      expect(none).not.toContain("sdoc__grid--folded");
+      expect(none).not.toContain("목차 접기");
     } finally {
       if (before) g.localStorage = before;
       else delete g.localStorage;
@@ -517,7 +530,7 @@ describe("사이드바 A안", () => {
     const html = renderToStaticMarkup(<DocsTab session={ses("s1", "waiting_input")} docPath={`${F}/계획.md`} now={NOW} onError={() => {}} compactable />);
     expect(html).toContain('aria-keyshortcuts="/"');
     expect(html).toContain('aria-label="경로"');
-    expect(html).toContain('class="doc-view__mini" aria-hidden="true"');
+    expect(html).toContain('class="sdoc-mini" aria-hidden="true"');
     expect(html).toContain('<span aria-current="location">계획.md</span>');
   });
 
@@ -632,7 +645,7 @@ describe("파일 탭 「모든 파일」", () => {
     expect(loading).toContain("불러오는 중");
     primeDirCache("mbp", "s1", "", { status: "ok", entries: [E("src", true, 0), E("logo.png", false, 2048), E("Makefile")], truncated: false });
     const html = renderToStaticMarkup(<DocList items={[it0("CURRENT.md")]} ctx={ctx} selected="" />);
-    expect(html.indexOf("상태·노트·규칙")).toBeLessThan(html.indexOf("모든 파일"));
+    expect(html.indexOf("기준 문서")).toBeLessThan(html.indexOf("모든 파일"));
     expect(html).toMatch(/<button[^>]*role="treeitem"[^>]*aria-level="1"[^>]*aria-expanded="false"[^>]*data-key="dir:src"/);
     expect(html).toContain(`href="${docsHash("mbp", "s1", "logo.png")}"`);
     expect(html).toContain("2KB");
@@ -648,7 +661,7 @@ describe("파일 탭 「모든 파일」", () => {
     expect(html).toMatch(/data-key="dir:apps"[^>]*>/);
     expect(html).toMatch(/aria-expanded="true"[^>]*data-key="dir:apps\/web"/);
     expect(html).toMatch(/aria-level="3"[^>]*aria-selected="true"[^>]*data-key="fs:apps\/web\/a.ts" data-parent="dir:apps\/web"/);
-    expect(html).toContain("앞 1개만 보입니다");
+    expect(html).toContain("앞 1개까지만 보여요.");
     resetDocsCache();
   });
   it("찾는 중에는 「모든 파일」을 숨기고, 폴더 못 읽음·빈 폴더 안내", () => {

@@ -1,12 +1,13 @@
-// 세션 「아티팩트」 탭(2026-11-26 「아티팩트도 우측 패널에 전용 탭 — 해당 세션에서 만든 자료 볼 수 있게」).
+// 세션 「아티팩트」 지면(J1-3 에서 「오늘호」 꼴로 새로 짬: label 머리 + 줄(덮개 56 · 제목 · caption 판·때), 같은 프로젝트 것은 낱말 한 줄로 접음).
+// (처음: 2026-11-26 「아티팩트도 우측 패널에 전용 탭 — 해당 세션에서 만든 자료 볼 수 있게」).
 // 이 세션이 scripts/draft.mjs 로 올린 것(meta sessions 에 세션 ID — 11-26부터) + 그 전 것은 올린 이름(from)이 이 세션 이름과 같은 것.
 // 아래에 같은 프로젝트의 다른 아티팩트를 접어 둔다. 누르면 패널 안에서 열고(판 고르기·파일 보기는 코드 › 아티팩트 화면과 같은 부품), 「크게 보기」는 그 화면으로.
 import { useEffect, useState } from "react";
-import { api, AuthError, draftFileUrl, NotFoundError, type CcSession, type Draft, type DraftSummary } from "../api.ts";
+import { api, AuthError, NotFoundError, type CcSession, type Draft, type DraftSummary } from "../api.ts";
 import { workshopDraftHash } from "../nav.ts";
 import { ago } from "../sessions.tsx";
-import { Button, Empty, Icon, Skeleton } from "../ui/index.ts";
-import { DraftBody } from "./drafts.tsx";
+import { EmptyLine, WordLink } from "../design/index.ts";
+import { BackLink, Cover, DraftBody, Wait } from "./drafts.tsx";
 import { sessionOwnName } from "@otto/shared/workspace";
 import "./drafts.css";
 
@@ -44,7 +45,7 @@ export function ArtifactsTab({ s, refreshKey, now, onError }: { s: CcSession; re
       .catch((e) => {
         if (!alive) return;
         if (e instanceof AuthError) onError(e);
-        else setFailed(e instanceof NotFoundError ? "OTTO 서버가 아직 옛 버전입니다" : e instanceof Error ? e.message : String(e));
+        else setFailed(e instanceof NotFoundError ? "OTTO 서버가 아직 옛 판이에요" : e instanceof Error ? e.message : String(e));
       });
     return () => {
       alive = false;
@@ -54,16 +55,14 @@ export function ArtifactsTab({ s, refreshKey, now, onError }: { s: CcSession; re
   if (open) return <ArtifactView id={open} now={now} onBack={() => setOpen(null)} onError={onError} />;
   if (failed && !list)
     return (
-      <div className="cca">
-        <Empty icon="alert" title="아티팩트를 못 불러왔습니다" actions={<Button icon="refresh" onClick={() => setTick((n) => n + 1)}>다시</Button>}>
-          {failed}
-        </Empty>
+      <div className="sart sart--side">
+        <EmptyLine sentence={`아티팩트를 아직 못 읽었어요 — ${failed}`} action={<WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} />} />
       </div>
     );
   if (!list)
     return (
-      <div className="cca">
-        <Skeleton height={160} label="아티팩트 불러오는 중" />
+      <div className="sart sart--side">
+        <Wait label="아티팩트 불러오는 중" />
       </div>
     );
   return <ArtifactsList groups={sessionArtifacts(list, s)} now={now} onOpen={setOpen} onRefresh={() => setTick((n) => n + 1)} />;
@@ -74,44 +73,39 @@ export function ArtifactsList({ groups, now, onOpen, onRefresh }: { groups: { mi
   const [more, setMore] = useState(false);
   const row = (d: DraftSummary) => (
     <li key={d.id}>
-      <button type="button" className="cca-row" onClick={() => onOpen(d.id)}>
-        <span className="cca-row__cover">
-          {d.cover?.thumb || d.cover?.kind === "image" ? (
-            <img src={draftFileUrl(d.id, d.cover.v, d.cover.name, d.cover.thumb ? "thumb" : undefined)} alt="" loading="lazy" decoding="async" />
-          ) : (
-            <Icon name={d.cover?.kind === "video" ? "monitor" : "file"} size={20} />
-          )}
-        </span>
-        <span className="cca-row__text">
-          <span className="cca-row__title">{d.title}</span>
-          <span className="cca-row__meta">
-            v{d.versions}, {ago(d.updatedAt, now)}
+      <button type="button" className="sart-row" onClick={() => onOpen(d.id)}>
+        <Cover d={d} size="thumb" />
+        <span className="sart-row__text">
+          <span className="t-body sart-row__title">{d.title}</span>
+          <span className="t-caption sart-row__meta">
+            v{d.versions} · {ago(d.updatedAt, now)}
           </span>
         </span>
       </button>
     </li>
   );
   return (
-    <div className="cca">
-      <div className="cca-head">
-        <h3 className="cca-head__h">이 세션이 만든 것</h3>
-        <span className="cca-head__n">{groups.mine.length}</span>
-        <Button size="sm" variant="ghost" icon="refresh" title="다시 읽기" onClick={onRefresh} />
+    <div className="sart sart--side">
+      <div className="sart-side__head">
+        <h3 className="t-label sart-side__label">
+          이 세션이 만든 것<span className="sdoc-num"> {groups.mine.length}</span>
+        </h3>
+        <WordLink label="다시 읽기" onClick={onRefresh} />
       </div>
       {groups.mine.length ? (
-        <ul className="cca-list">{groups.mine.map(row)}</ul>
+        <ul className="sart-rows">{groups.mine.map(row)}</ul>
       ) : (
-        <p className="cca-empty">
-          이 세션이 올린 아티팩트가 없습니다. 세션이 <code>scripts/draft.mjs</code> 로 시안·자료를 올리면 여기에 보입니다.
-        </p>
+        <EmptyLine sentence="이 세션이 올린 아티팩트는 아직 없어요." sub="세션이 scripts/draft.mjs 로 시안을 올리면 여기 모여요." action={<WordLink label="모든 아티팩트 보기" href="#/workshop/drafts" />} />
       )}
       {groups.project.length > 0 && (
-        <section className="cca-more">
-          <button type="button" className="cca-more__head" aria-expanded={more} onClick={() => setMore((v) => !v)}>
-            <Icon name={more ? "chevronDown" : "chevronRight"} size={14} />
-            같은 프로젝트의 다른 아티팩트 {groups.project.length}
+        <section className="sart-more">
+          <button type="button" className="d-word sart-more__toggle" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+            <span className="d-word__text">
+              같은 프로젝트의 다른 것 {groups.project.length}
+              {more ? " — 접기" : ""}
+            </span>
           </button>
-          {more && <ul className="cca-list">{groups.project.map(row)}</ul>}
+          {more && <ul className="sart-rows">{groups.project.map(row)}</ul>}
         </section>
       )}
     </div>
@@ -136,32 +130,24 @@ function ArtifactView({ id, now, onBack, onError }: { id: string; now: number; o
     };
   }, [id, onError]);
   const back = (
-    <div className="cca-back">
-      <button type="button" className="ccd-page__back" onClick={onBack}>
-        <Icon name="chevronLeft" size={15} />
-        이 세션의 아티팩트
-      </button>
-      <a className="cca-back__big" href={workshopDraftHash(id)}>
-        크게 보기
-        <Icon name="external" size={13} />
-      </a>
-    </div>
+    <p className="sart-bar">
+      <BackLink label="이 세션의 것" onClick={onBack} />
+      <WordLink label="크게 보기" href={workshopDraftHash(id)} />
+    </p>
   );
   return (
-    <div className="cca ccd">
+    <div className="sart sart--side">
       {draft ? (
         <DraftBody draft={draft} now={now} back={back} />
       ) : failed ? (
         <>
           {back}
-          <Empty icon="alert" title="아티팩트를 못 불러왔습니다">
-            {failed}
-          </Empty>
+          <EmptyLine sentence={`아티팩트를 못 열었어요 — ${failed}`} />
         </>
       ) : (
         <>
           {back}
-          <Skeleton height={200} label="아티팩트 불러오는 중" />
+          <Wait label="아티팩트 불러오는 중" />
         </>
       )}
     </div>

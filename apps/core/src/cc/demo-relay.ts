@@ -27,6 +27,10 @@ export interface DemoRelayFixture {
   /** 저장소 폴더 → CURRENT.md 글 */
   statusDocs?: Record<string, string>;
   perms?: DemoPerm[];
+  /** 저장소 폴더 → 메모 이름 → 글(J1-3 — 메모 탭 미리 보기). 고친 글은 이 프로세스 안에서만 남는다 */
+  memos?: Record<string, Record<string, string>>;
+  /** 저장소 폴더 → 폴더 경로("" 는 뿌리) → 항목(「모든 파일」 미리 보기) */
+  dirs?: Record<string, Record<string, { name: string; dir: boolean; size: number }[]>>;
 }
 
 /** 미리 보기에서 할 수 없는 일의 답 */
@@ -52,6 +56,11 @@ export const DEMO_CAPS = [CAP_STATUS_DOC, CAP_DOCS, CAP_FILES, CAP_MEMO, CAP_COM
 export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (m: CoreToRelay) => Reply {
   const logs = new Map<string, TranscriptItem[]>(Object.entries(f.transcripts).map(([k, v]) => [k, [...v]]));
   const docsOf = (cwd: string) => Object.entries(f.docs).find(([root]) => under(cwd, root))?.[1];
+  const memos = new Map<string, Map<string, { text: string; mtime: string }>>(
+    Object.entries(f.memos ?? {}).map(([root, m]) => [root, new Map(Object.entries(m).map(([k, v]) => [k, { text: v, mtime: new Date(now() - 2 * 3600_000).toISOString() }]))]),
+  );
+  const memosOf = (cwd: string) => [...memos].find(([root]) => under(cwd, root))?.[1];
+  const dirsOf = (cwd: string) => Object.entries(f.dirs ?? {}).find(([root]) => under(cwd, root))?.[1];
   const statusOf = (cwd: string) => Object.entries(f.statusDocs ?? {}).find(([root]) => under(cwd, root));
   let n = 0;
   return (m) => {
@@ -78,12 +87,39 @@ export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (
         const s = statusOf(m.cwd);
         return { ok: true, doc: s ? { path: `${s[0]}/CURRENT.md`, text: s[1], mtime: new Date(now() - 1800_000).toISOString() } : null };
       }
-      case "docs.dir":
-        return { ok: true, status: "ok", entries: [], truncated: false };
+      case "docs.dir": {
+        const at = new Date(now() - 3 * 3600_000).toISOString();
+        const entries = (dirsOf(m.cwd)?.[m.path] ?? []).map((e) => ({ ...e, mtime: at }));
+        return { ok: true, status: "ok", entries, truncated: false };
+      }
       case "docs.icon":
         return { ok: true, path: null };
-      case "memo":
-        return m.op === "list" ? { ok: true, status: "ok", items: [] } : { ok: false, error: DEMO_CANNOT };
+      case "memo": {
+        const box = memosOf(m.cwd);
+        if (m.op === "list") return { ok: true, status: "ok", items: [...(box ?? [])].map(([name, v]) => ({ name, size: Buffer.byteLength(v.text), mtime: v.mtime })) };
+        if (!box || !m.name) return { ok: false, error: DEMO_CANNOT };
+        const cur = box.get(m.name);
+        if (m.op === "read") return cur ? { ok: true, status: "ok", name: m.name, text: cur.text, size: Buffer.byteLength(cur.text), mtime: cur.mtime, sha256: sha(cur.text) } : { ok: true, status: "missing" };
+        if (m.op === "write") {
+          if (m.base === null && cur) return { ok: true, status: "exists" };
+          if (m.base && cur && m.base !== sha(cur.text)) return { ok: true, status: "conflict", sha256: sha(cur.text) };
+          const text = m.text ?? "";
+          const mtime = new Date(now()).toISOString();
+          box.set(m.name, { text, mtime });
+          return { ok: true, status: "ok", name: m.name, size: Buffer.byteLength(text), mtime, sha256: sha(text) };
+        }
+        if (m.op === "rename" && cur && m.to) {
+          if (box.has(m.to)) return { ok: true, status: "exists" };
+          box.delete(m.name);
+          box.set(m.to, cur);
+          return { ok: true, status: "ok", name: m.to };
+        }
+        if (m.op === "trash" && cur) {
+          box.delete(m.name);
+          return { ok: true, status: "ok" };
+        }
+        return { ok: true, status: "missing" };
+      }
       case "commands":
         return { ok: true, items: [] };
       case "shell.list":
