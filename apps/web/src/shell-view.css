@@ -1,294 +1,413 @@
-/* 터미널(shell-view.tsx)·터미널 독(shell-dock.tsx). 터미널 판은 늘 어두운 Stage. */
-/* ── 옛 앱에서 옮겨 온 규칙(D2-9 legacy.css 걷어내기) ──
-   이 화면은 아직 새로 짜지 않아 옛 배치를 그대로 쓴다. 값은 새 토큰으로 바꿨다(색 hex·700 굵기·옛 변수 없음).
-   이 화면을 새로 짤 때 이 묶음을 걷는다(docs/open-items.md D2-9). */
+/* 터미널(shell-view.tsx · term-keys.tsx)과 떠 있는 터미널 창(shell-dock.tsx) — docs/design.md §5.4.
+   늘 어두운 판(.d-dark .d-stage) 한 장. 상자 없음: 머리·도구·명령·열쇠 줄은 1px 괘선으로만 가른다.
+   색·글꼴·지속 시간은 토큰 변수만. 굵기는 400·500·600. 클래스 접두: shv(터미널) · tk(열쇠 줄) · shdock(떠 있는 창). */
 
-.topbar {
-  grid-area: top;
+/* ── 판 ───────────────────────────────────────────── */
+.shv {
+  /* 세션 옆 판(.ccs-term 의 세 줄 격자)에 들어가도 한 장으로 판 전체를 덮는다 */
+  grid-area: 1 / 1 / -1 / -1;
+  position: relative;
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
-  align-items: center;
-  padding: env(safe-area-inset-top) 6px 0;
-  min-height: calc(52px + env(safe-area-inset-top));
-  border-bottom: 1px solid var(--rule);
-  background: var(--paper);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
-.topbar__title {
+
+/* ── 머리 줄: ← 프로젝트 / 세션 / 터미널 · 상태 낱말 ── */
+.shv__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: calc(var(--hit) + var(--s-2));
+  padding: 0 var(--s-5) 0 var(--s-2);
+  border-bottom: 1px solid var(--rule);
+}
+.shv__back {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
   margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  text-align: center;
+  padding: 0 var(--s-2);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.shv__back > svg {
+  flex: none;
+  color: var(--ink-2);
+  transition: transform var(--m-quick), color var(--m-quick);
+}
+.shv__back:hover > svg {
+  color: var(--seal);
+  transform: translateX(-2px);
+}
+.shv__back:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
+}
+.shv__crumbs {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.shv__project {
+  flex: 0 2 auto;
+  min-width: 2.5em;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.btn {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  border-radius: var(--r-1);
-}
-.btn--quiet {
-  padding: 8px 10px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
   color: var(--ink-2);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
-.btn--quiet:hover {
+.shv__session {
+  flex: 0 1 auto;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
   color: var(--ink);
 }
-.btn--send {
+.shv__sep {
   flex: none;
-  background: var(--seal);
-  color: var(--on-seal);
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+.shv__here {
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
   font-weight: 500;
-  padding: 7px 14px;
-  border-radius: var(--r-1);
+  color: var(--ink-2);
 }
-.btn--send:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-@media (min-width: 900px) {
-.topbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: 0 24px;
-  }
-}
-@media (min-width: 900px) {
-.topbar__title {
-    text-align: left;
-  }
-}
-a.btn--send {
-  text-decoration: none;
-  display: inline-block;
-}
-.dock {
-  position: fixed;
-  inset: 0 0 auto 0;
-  z-index: 40;
-  height: 100dvh;
-  display: grid;
-  grid-template-areas: "top" "conv" "composer";
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr);
-  background: var(--paper);
-}
-.dock__large {
-  display: none;
-}
-@media (min-width: 900px) {
-.dock {
-    inset: auto 20px calc(20px + 0px) auto;
-    width: min(760px, calc(100vw - 64px - 40px));
-    height: min(540px, calc(100dvh - 40px - 0px));
-    border: 1px solid var(--rule);
-    border-radius: var(--r-1);
-    overflow: hidden;
-    box-shadow: var(--lift-desk);
-  }
-}
-@media (min-width: 900px) {
-.dock__large {
-    display: inline-flex;
-  }
-}
-@media (min-width: 900px) {
-.dock .topbar.topbar--session {
-    min-height: 46px;
-    padding: 0 6px 0 4px;
-  }
-}
-.dock-tab {
-  position: fixed;
-  right: 0;
-  bottom: calc(110px + env(safe-area-inset-bottom));
-  z-index: 35;
+.shv__state {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 0;
-  border-radius: 10px 0 0 10px;
-  padding: 10px 12px 10px 10px;
-  background: var(--stage);
-  color: var(--on-stage);
-  font-size: 0.8125rem;
-  box-shadow: var(--lift-desk);
-  cursor: pointer;
 }
-.dock-tab:hover {
-  padding-right: 16px;
+.shv__state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--ink-3);
 }
-.topbar.topbar--session {
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+.shv__state--connecting::before {
+  animation: d-breathe var(--m-breathe) infinite;
 }
-@media (min-width: 900px) {
-.topbar.topbar--session {
-    padding: 0 16px;
-  }
+.shv__state--closed {
+  color: var(--seal);
 }
-.sd__heading {
+.shv__state--closed::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--seal);
+}
+
+/* ── 도구 줄: 맥 이름 · 「작게 · 크게 · 끝내기」 + 창 낱말 ── */
+.shv__tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: 0 var(--s-5);
+  border-bottom: 1px solid var(--rule);
+}
+.shv__host {
   min-width: 0;
-}
-.sd__title {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--font-mono);
 }
-.sd__sub {
-  margin: 1px 0 0;
-  display: flex;
-  gap: 10px;
-  font-size: 0.75rem;
-  font-weight: 400;
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.topbar--session .topbar__title {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-.topbar--session .sd__sub {
-  justify-content: center;
-}
-@media (min-width: 900px) {
-.topbar--session .sd__sub {
-    justify-content: flex-start;
-  }
-}
-.sd__sub > span {
+.shv__words {
   flex: none;
-}
-.sd__sub > span:not(.sd__state) {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sd__state {
-  font-weight: 500;
-}
-.topbar.topbar--term {
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-}
-.term__zoom {
   display: flex;
-  gap: 2px;
-  padding-right: 4px;
+  align-items: center;
+  column-gap: var(--s-2);
 }
-.term__zoom .btn {
-  padding: 6px 7px;
-  font-size: 0.8125rem;
+.shv__words .d-word {
   color: var(--ink-2);
+  font-size: 0.8125rem;
 }
-.term__status--open .sd__state {
-  color: var(--seal);
+.shv__controls {
+  display: inline-flex;
+  align-items: center;
+  column-gap: var(--s-2);
 }
-.term__status--closed .sd__state {
-  color: var(--seal);
+.shv__controls::before {
+  content: "·";
+  color: var(--ink-3);
+  font-size: 0.9375rem;
 }
-.term__overlay {
+
+/* ── 화면: xterm 과 그 위 안내 ───────────────────────── */
+.shv__screen {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  cursor: text;
+}
+.shv__fill {
+  position: absolute;
+  inset: var(--s-3) var(--s-3) var(--s-2) var(--s-4);
+}
+.shv__fill .xterm {
+  height: 100%;
+}
+.shv__fill .xterm-viewport {
+  background: transparent !important;
+}
+
+/* 끊김·끝남: 판 위 명조 한 문장 + 덧말 + 낱말 링크. 가운데 검은 빈터가 아니라 지면처럼 위 왼쪽에서 읽힌다 */
+.shv__notice {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 24px;
-  background: color-mix(in srgb, var(--stage) 84%, transparent);
-  color: var(--on-stage);
-  text-align: center;
-  font-size: 0.9375rem;
+  align-items: flex-start;
+  padding: clamp(var(--s-6), 14%, var(--s-9)) var(--s-5) var(--s-5);
+  background: color-mix(in srgb, var(--stage) 94%, transparent);
+  cursor: default;
+  animation: d-rise var(--m-rise) both;
 }
-.term__overlay p {
+.shv__notice--wait {
+  background: none;
+  padding-top: var(--s-5);
+  animation-name: d-fade;
+}
+.shv__sentence {
   margin: 0;
-  max-width: 40ch;
-}
-.term__keys {
-  display: flex;
-  gap: 6px;
-}
-.term__line {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-1);
-  background: var(--paper);
+  max-width: 22em;
   color: var(--ink);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.shv__sub {
+  margin: var(--s-2) 0 0;
+  max-width: 34em;
+  word-break: keep-all;
+}
+.shv__acts {
+  margin-top: var(--s-4);
+}
+
+/* ── 폰: 명령 줄 + 열쇠 줄 ─────────────────────────── */
+.shv__foot {
+  border-top: 1px solid var(--rule);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.shv__line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: calc(var(--hit) + var(--s-1));
+  padding: 0 var(--s-5);
+  border-bottom: 1px solid var(--rule);
+  transition: border-color var(--m-quick);
+}
+.shv__line:focus-within {
+  border-bottom-color: var(--seal);
+}
+.shv__prompt {
+  flex: none;
   font-family: var(--font-mono);
-  font-size: 0.9375rem; /* iOS 확대 방지 */
-  padding: 9px 12px;
+  font-size: 1rem;
+  color: var(--seal);
+}
+.shv__input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--hit);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--seal);
+  font-family: var(--font-mono);
+  font-size: 1rem; /* iOS 확대 방지(16px) */
   outline: none;
 }
-.term__line:focus {
-  border-color: var(--seal);
+
+/* 열쇠 줄: 상자 없는 키 이름 + 사이 세로 괘선. 「실행」은 오른쪽 끝 고정 */
+.tk {
+  display: flex;
+  align-items: stretch;
+  min-height: var(--hit);
 }
-.term__scroll {
+.tk__scroll {
   flex: 1;
   min-width: 0;
   display: flex;
-  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
+  mask-image: linear-gradient(to right, black calc(100% - var(--s-5)), transparent);
 }
-.term__scroll::-webkit-scrollbar {
+.tk__scroll::-webkit-scrollbar {
   display: none;
 }
-.term__key {
+.tk__key {
   flex: none;
-  min-width: 44px;
-  height: 38px;
-  padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-1);
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.8125rem;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  margin: 0;
+  padding: 0 var(--s-3);
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
+  transition: color var(--m-quick);
 }
-.term__key:active {
-  background: var(--seal);
-  border-color: var(--seal);
-  color: var(--on-seal);
+.tk__key + .tk__key {
+  box-shadow: inset 1px 0 0 var(--rule);
 }
-.term__key--enter {
-  min-width: 56px;
-  font-size: 1.1875rem;
+.tk__key:first-child {
+  padding-left: var(--s-5);
 }
-.term__key:focus-visible {
-  outline: 2px solid var(--seal);
-  outline-offset: 1px;
-}
-@media (min-width: 900px) {
-.term__key {
-    height: 34px;
-  }
-}
-.term__fill {
-  position: absolute;
-  inset: 6px 4px 4px 8px;
-}
-.term__fill .xterm {
-  height: 100%;
-}
-.term__zoom .term__kill {
+.tk__key:active {
   color: var(--seal);
 }
-@media (max-width: 899px) {
-.btn {
-    min-height: 44px;
-    min-width: 44px;
+.tk__key:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
+}
+.tk__key--word {
+  color: var(--ink-3);
+}
+.tk__key--toggle[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--seal);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.tk__key--enter {
+  padding: 0 var(--s-5);
+  box-shadow: inset 1px 0 0 var(--rule);
+  color: var(--seal);
+  font-weight: 600;
+}
+
+/* ── 떠 있는 터미널 창 ─────────────────────────────── */
+.shdock {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  background: var(--stage);
+  transition: opacity var(--m-settle), transform var(--m-settle), visibility 0s;
+}
+.shdock > .shv {
+  flex: 1;
+}
+/* 내려 두어도 셸 연결과 xterm 크기는 그대로(그리기만 숨김) */
+.shdock--min {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(var(--s-4));
+  pointer-events: none;
+  transition: opacity var(--m-settle), transform var(--m-settle), visibility 0s var(--m-settle-d);
+}
+.shdock__size {
+  display: none;
+}
+@media (min-width: 900px) {
+  .shdock {
+    inset: auto var(--s-5) var(--s-5) auto;
+    width: min(760px, calc(100vw - var(--contents-w, 232px) - var(--s-7)));
+    height: min(540px, calc(100dvh - var(--s-7)));
+    border-radius: var(--r-3);
+    overflow: hidden;
+    box-shadow: var(--lift-desk);
+  }
+  .shdock--large {
+    inset: var(--s-5) var(--s-5) var(--s-5) calc(var(--contents-w, 232px) + var(--s-5));
+    width: auto;
+    height: auto;
+  }
+  .shdock__size {
+    display: inline-flex;
+    align-items: center;
+    column-gap: var(--s-2);
+  }
+}
+
+/* 내려 둔 창의 손잡이: 오른쪽 가장자리에 낱말 「터미널」 + 숨 쉬는 인주 점(셸이 맥에서 살아 있음) */
+.shdock__tab {
+  position: fixed;
+  right: 0;
+  bottom: calc(var(--desk-h, 0px) + var(--s-5) + env(safe-area-inset-bottom));
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  padding: 0 var(--s-4) 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-3) 0 0 var(--r-3);
+  background: var(--stage);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  box-shadow: var(--lift-desk);
+  cursor: pointer;
+  transition: padding var(--m-quick);
+}
+.shdock__tab:hover {
+  padding-right: var(--s-5);
+}
+.shdock__tabdot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shv__notice,
+  .shv__state--connecting::before,
+  .shdock__tabdot {
+    animation: none;
+  }
+  .shv__notice {
+    animation: d-fade var(--m-quick-d) both;
+  }
+  .shdock,
+  .shdock--min {
+    transform: none;
+  }
+  .shv__back > svg {
+    transition: none;
+  }
+  .shv__back:hover > svg {
+    transform: none;
   }
 }
