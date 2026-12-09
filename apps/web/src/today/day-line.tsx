@@ -3,7 +3,8 @@
 //   - 할 일: 빈 고리 ◦ + 제목 + caption 「otto · ↑ 주 3회 운동」. 줄을 누르면 줄 긋기(끝냄) — 영수증에 되돌리기.
 //     오른쪽 밀기 = 끝냄, 왼쪽 밀기 = 내일로. 같은 일이 ⋯ 로 펼친 줄의 낱말에도 있다(§1-7).
 //   - 지금 선: 지금 시각 자리에 인주 1px 가로선 + 「지금 10:42」. 열면 화면 위 1/3 에 오게 스크롤(today.tsx). 분마다 옮긴다.
-//   - 시각 없는 할 일은 지금 선 바로 아래 「언제든」 묶음. 맨 끝 줄 「+ 할 일」(누르면 그 줄이 Field).
+//   - 지금 선 바로 아래: 밀린 것은 「밀린 것 3」 한 줄로 묶고(누르면 펼침), 시각 없는 할 일은 「언제든」 3줄 + 「N개 더」.
+//     다음 시각 줄 하나가 첫 화면에 들어오게 하려는 것. 맨 끝 줄 「+ 할 일」(누르면 그 줄이 Field).
 import { useState, type CSSProperties } from "react";
 import { Field, Icon, SwipeRow, WordLinks } from "../design/index.ts";
 import type { LadderLevel, TodayEvent, TodayTodo } from "./today-api.ts";
@@ -24,14 +25,16 @@ export interface DayUi {
   adding: boolean;
   /** 「언제든」을 다 펼쳤나(처음엔 ANYTIME_SHOWN 개까지) */
   allAnytime: boolean;
+  /** 「밀린 것 N」 묶음을 펼쳤나 */
+  lateOpen: boolean;
   /** 누르는 중(두 번 누름 막기) */
   busy: number | "add" | null;
 }
 
-export const emptyDayUi = (): DayUi => ({ done: {}, fresh: [], open: null, dating: null, reach: null, adding: false, allAnytime: false, busy: null });
+export const emptyDayUi = (): DayUi => ({ done: {}, fresh: [], open: null, dating: null, reach: null, adding: false, allAnytime: false, lateOpen: false, busy: null });
 
 /** 「언제든」 묶음에 처음 보이는 줄 수(넘으면 「N개 더」) — 다가오는 일정이 너무 밀려 내려가지 않게 */
-export const ANYTIME_SHOWN = 5;
+export const ANYTIME_SHOWN = 3;
 
 export interface DayActions {
   done(t: TodayTodo): void;
@@ -45,6 +48,8 @@ export interface DayActions {
   adding(on: boolean): void;
   add(title: string): Promise<boolean>;
   allAnytime(): void;
+  /** 「밀린 것 N」 묶음 펼침·접힘 */
+  lateOpen(): void;
 }
 
 function EventLine({ item, nowMin, next }: { item: Extract<DayItem, { kind: "event" }>; nowMin: number; next: boolean }) {
@@ -168,6 +173,7 @@ function AddLine({ ui, act }: { ui: DayUi; act: DayActions }) {
         <Field
           label="할 일"
           hideLabel
+          placeholder="할 일을 적어요"
           value={text}
           autoFocus
           onChange={setText}
@@ -202,7 +208,6 @@ export function DayLine({
   act,
   error,
   onRetry,
-  after,
 }: {
   events: TodayEvent[];
   todos: TodayTodo[];
@@ -213,14 +218,16 @@ export function DayLine({
   /** 일정을 못 읽은 까닭(있으면 caption 한 줄) */
   error?: string | undefined;
   onRetry?: () => void;
-  /** 맨 아래 낱말 링크 줄 */
-  after?: React.ReactNode;
 }) {
   const nowMin = kstMinute(nowMs);
   // 끝낸 줄은 받은 목록에서 빠져도 그어진 채 제자리에 남긴다
   const shown = [...todos, ...Object.values(ui.done).filter((d) => !todos.some((t) => t.id === d.id))];
   const plan = dayPlan(events, shown, nowMin);
   const empty = !events.length && !shown.length;
+  // 밀린 것(끝내지 않은 것)은 한 줄로 묶는다. 이 화면에서 막 끝낸 밀린 것은 그어진 채 「언제든」에 남는다
+  const isLate = (x: DayItem) => x.kind === "todo" && x.todo.overdue && !ui.done[x.todo.id];
+  const late = plan.anytime.filter(isLate);
+  const anytime = plan.anytime.filter((x) => !isLate(x));
   const items = (xs: DayItem[]) => xs.map((x) => <Item key={x.key} item={x} nowMin={nowMin} next={plan.next} levels={levels} ui={ui} act={act} />);
   // 지금 선 위치: 하루 안에서의 몫(밤 시각은 흐리게 — 눈금 대신 caption 만)
   const style = { "--now": `${(nowMin / 1440) * 100}%` } as CSSProperties;
@@ -239,21 +246,31 @@ export function DayLine({
           <span className="today-now__rule" aria-hidden="true" />
         </li>
         {empty && <li className="today-day__empty t-caption">오늘은 비어 있어요.</li>}
-        {plan.anytime.length > 0 && (
+        {late.length > 0 && (
+          <li className={`today-day__late${ui.lateOpen ? " is-open" : ""}`} data-group="late">
+            <button type="button" className="today-day__late-btn" aria-expanded={ui.lateOpen} onClick={act.lateOpen}>
+              <span className="t-label">밀린 것</span>
+              <span className="today-day__late-n">{late.length}</span>
+              {!ui.lateOpen && <span className="t-caption today-day__late-titles">{late.map((x) => (x.kind === "todo" ? x.todo.title : "")).join(" · ")}</span>}
+            </button>
+          </li>
+        )}
+        {ui.lateOpen && items(late)}
+        {anytime.length > 0 && (
           <li className="today-day__group" aria-hidden="true">
             <span className="t-label">언제든</span>
           </li>
         )}
-        {items(ui.allAnytime ? plan.anytime : plan.anytime.slice(0, ANYTIME_SHOWN))}
-        {!ui.allAnytime && plan.anytime.length > ANYTIME_SHOWN && (
+        {items(ui.allAnytime ? anytime : anytime.slice(0, ANYTIME_SHOWN))}
+        {!ui.allAnytime && anytime.length > ANYTIME_SHOWN && (
           <li className="today-day__more">
             <button type="button" className="today-day__more-btn" onClick={act.allAnytime}>
-              <span className="t-ui">{plan.anytime.length - ANYTIME_SHOWN}개 더</span>
-              <span className="t-caption">{plan.anytime.slice(ANYTIME_SHOWN).map((x) => (x.kind === "todo" ? x.todo.title : "")).join(" · ")}</span>
+              <span className="t-ui">{anytime.length - ANYTIME_SHOWN}개 더</span>
+              <span className="t-caption">{anytime.slice(ANYTIME_SHOWN).map((x) => (x.kind === "todo" ? x.todo.title : "")).join(" · ")}</span>
             </button>
           </li>
         )}
-        {plan.after.length > 0 && plan.anytime.length > 0 && (
+        {plan.after.length > 0 && (anytime.length > 0 || late.length > 0) && (
           <li className="today-day__group" aria-hidden="true">
             <span className="t-label">이따가</span>
           </li>
@@ -274,7 +291,6 @@ export function DayLine({
           )}
         </p>
       )}
-      {after}
     </section>
   );
 }

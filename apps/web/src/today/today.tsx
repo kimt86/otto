@@ -4,7 +4,7 @@
 // 저녁 정리 판이면 지면이 종이 → 먹지로 넘어간다(turn). 테마를 손으로 정했으면 색은 두고 label·리드만 바뀐다.
 // 몸(TodayBody)은 상태 없는 부품(시험은 정적 그림), 단추 일은 todayActions(시험은 가짜 API 로 부른다).
 // 자료: today-api.ts(한 장) · todos-api.ts(할 일) · candidates-api.ts(후보). 계산: today-model.ts·todo-model.ts.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api as coreApi } from "../api.ts";
 import { candidateActions, type CandidateActions } from "../candidates/candidate-box.tsx";
 import { candidatesApi, type Candidate, type CandidatesApi } from "../candidates/candidates-api.ts";
@@ -27,7 +27,6 @@ import {
   reviewLinks,
   stripSwapTarget,
   withoutCandidates,
-  withReached,
   withSuggestions,
 } from "./today-model.ts";
 import { withCreated, withDone, withUpdated, upcomingOf } from "./todo-model.ts";
@@ -86,6 +85,8 @@ export interface TodayActions extends DayActions {
   quiet(): void;
   cands(): void;
   upcoming(): void;
+  /** 「밀린 것 N」: 하루 줄의 밀린 것 묶음을 펼치고 그 자리로 가서 인주 물로 표시 */
+  late(): void;
   cand: CandidateActions;
   closeReceipt(): void;
   reload(): void;
@@ -109,7 +110,8 @@ export function todayActions(
     ui: UiFn;
     /** 지금 받아 둔 한 장(없으면 null) */
     get: () => TodayView | null;
-    reload: () => void;
+    /** 다시 받기. 끝나면 get() 이 새 한 장을 돌려준다 */
+    reload: () => Promise<void> | void;
     swap?: (k: BriefingKind | null) => void;
     onError: (e: unknown) => void;
     /** 끝낸 할 일이 목표에 닿으면 — 인주 점이 그 층으로 land(화면만) */
@@ -180,6 +182,14 @@ export function todayActions(
     upcoming() {
       o.ui((u) => ({ ...u, upOpen: !u.upOpen }));
     },
+    late() {
+      const ids = (o.get()?.ladder?.todos ?? []).filter((t) => t.overdue).map((t) => t.id);
+      day((x) => ({ ...x, lateOpen: true, fresh: [...x.fresh, ...ids] }));
+      if (typeof document === "undefined") return;
+      requestAnimationFrame(() =>
+        document.querySelector("[data-group=late]")?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" }),
+      );
+    },
     cand: candidateActions(d.candidates, {
       onDecided: (c, todo) => {
         o.ui((u) => ({ ...u, cands: (u.cands ?? []).filter((x) => x.id !== c.id) }));
@@ -212,17 +222,21 @@ export function todayActions(
         const r = await d.todos.done(t.id);
         o.view((v) => withDone(v, t.id, r.next));
         if (hit) {
-          // 인주 점이 사다리 층으로 날아가 앉은 뒤 숫자가 굴러 오른다
-          const old = hit.goal.progress;
-          o.ui((u) => ({ ...u, reach: { key: t.id, level: hit.level.level, goalText: hit.goal.text, progress: old } }));
-          await o.land?.(t.id, hit.level.level);
-          o.view((v) => withReached(v, t.goalId));
+          // 진행값은 화면에서 셈하지 않는다 — 다시 받은 core 셈이 올랐을 때만 닿음을 그린다(기록으로 세는 목표는 할 일 끝냄으로 오르지 않는다)
+          await o.reload();
           const now = o.get();
           const after = now?.ladder ? goalOf(now.ladder.levels, t.goalId) : null;
-          o.ui((u) => (u.reach?.key === t.id ? { ...u, reach: { ...u.reach, progress: after?.goal.progress ?? old } } : u));
+          const old = hit.goal.progress;
+          if (after && after.goal.progress !== old) {
+            const reach = { key: t.id, level: hit.level.level, goalId: hit.goal.id, goalText: hit.goal.text, from: old, landed: false };
+            o.ui((u) => ({ ...u, reach }));
+            // 인주 점이 닿음 한 줄의 숫자에 앉은 뒤 숫자가 굴러 오른다
+            await o.land?.(t.id, hit.level.level);
+            o.ui((u) => (u.reach?.key === t.id ? { ...u, reach: { ...u.reach, landed: true } } : u));
+          }
         }
         receipt({ what: t.title, where: hit ? `끝냄 · ↑ ${hit.goal.text}` : "끝냄", undo: () => void self.undo(t.id) });
-        o.reload();
+        if (!hit) void o.reload();
       } catch (e) {
         day((x) => {
           const { [t.id]: _gone, ...rest } = x.done;
@@ -316,6 +330,9 @@ export function todayActions(
     },
     allAnytime() {
       day((x) => ({ ...x, allAnytime: true }));
+    },
+    lateOpen() {
+      day((x) => ({ ...x, lateOpen: !x.lateOpen }));
     },
     async add(raw) {
       const title = raw.replace(/\s+/g, " ").trim().slice(0, 300);
@@ -506,10 +523,8 @@ function BottomLinks({ view, ui, act }: { view: TodayView; ui: TodayUi; act: Tod
       ? [
           {
             label: `밀린 것 ${late}`,
-            onClick: () => {
-              if (typeof document === "undefined") return;
-              document.querySelector(".today-todo.is-late")?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
-            },
+            onClick: act.late,
+            ...(ui.day.lateOpen ? { current: true } : {}),
           },
         ]
       : []),
@@ -600,11 +615,14 @@ export function TodayBody({
                 act={act}
                 error={view.events === null ? (view.errors.events ?? "") || "못 읽음" : undefined}
                 onRetry={act.reload}
-                after={<BottomLinks view={view} ui={ui} act={act} />}
               />
               <Candidates n={view.ladder?.candidates ?? 0} ui={ui} act={act} />
             </div>
             <div className="today__col today__col--side">
+              {/* 넓은 두 단에서는 제호가 오른 단 맨 위에 붙어 늘 보인다(§5.1 여는 자리). 폰에서는 숨는다 */}
+              <div className="today-masthead today-masthead--side" aria-hidden="true">
+                <Masthead eyebrow={m.eyebrow} title={m.numeral} titleLabel={m.label} below={<YearRule date={view.date} />} />
+              </div>
               <LadderLine levels={levels} date={view.date} open={ui.level} onToggle={act.level} reach={ui.reach} />
               {view.board ? (
                 <WorkshopNews board={view.board} quietOpen={ui.quietOpen} onQuiet={act.quiet} />
@@ -614,6 +632,7 @@ export function TodayBody({
                 </p>
               ) : null}
             </div>
+            <BottomLinks view={view} ui={ui} act={act} />
           </div>
         )}
         {ui.receipt && (
@@ -621,6 +640,7 @@ export function TodayBody({
             <Receipt
               key={ui.receipt.key}
               floating
+              ttlMs={4000}
               what={ui.receipt.what}
               {...(ui.receipt.where ? { where: ui.receipt.where } : {})}
               {...(ui.receipt.fail ? { fail: true } : {})}
@@ -689,14 +709,59 @@ export const rememberToday = (v: TodayView | null) => void (lastToday = v);
 /** 판 시각(리듬 설정) — 한 번 받아 둔다 */
 let rhythmCache: { weekday: { briefing: string; wrap: string }; weekend: { briefing: string; wrap: string } } | null = null;
 
-/** 인주 점 하나가 할 일 고리에서 사다리 층 낱말로 날아가 앉는다(§6-3). 움직임 줄이기면 건너뛴다 */
-export function landDot(todoId: number, level: Level): Promise<void> {
-  if (typeof document === "undefined" || prefersReducedMotion()) return Promise.resolve();
+/**
+ * 여는 자리: 지금 선이 화면 위 1/3 에 오게 하는 scrollTop 을 장 경계(덩어리·하루 줄 줄의 윗선)에 맞춘다. 움직일 필요가 없으면 null.
+ * 넓은 두 단(오른 단이 옆에 있음)은 지금 선이 첫 화면 안에 있으면 움직이지 않는다.
+ */
+export function openingStop(box: HTMLElement, line: HTMLElement): number | null {
+  const base = box.getBoundingClientRect().top - box.scrollTop;
+  const top = (el: Element) => el.getBoundingClientRect().top - base;
+  const h = box.clientHeight;
+  const nowTop = top(line);
+  const side = document.querySelector(".today__col--side");
+  const twoCols = !!side && getComputedStyle(side).display !== "contents";
+  if (twoCols && nowTop < h * 0.8) return null;
+  const want = nowTop - h / 3;
+  if (want <= 0) return null;
+  const marks = [...box.querySelectorAll(".today__col--day > [data-part], .today-day__list > li, .today-day__allday")].map(top).filter((y) => y <= nowTop - 48);
+  if (!marks.length) return null;
+  const best = marks.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+  const to = Math.max(0, best - 12);
+  return to > 8 ? to : null;
+}
+
+/** --m-turn(700ms, cubic-bezier(.65,0,.35,1) ≈ easeInOutCubic)으로 scrollTop 을 옮긴다. 손이 닿으면 멈춘다 */
+function glide(box: HTMLElement, to: number, stopped: () => boolean) {
+  if (prefersReducedMotion()) {
+    box.scrollTop = to;
+    return;
+  }
+  const from = box.scrollTop;
+  const t0 = performance.now();
+  const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+  const step = (t: number) => {
+    if (stopped()) return;
+    const k = Math.min(1, (t - t0) / MOTION.turn.ms);
+    box.scrollTop = from + (to - from) * ease(k);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+/** 인주 점 하나가 할 일 고리에서 닿음 한 줄의 숫자(사다리 줄 자리)로 날아가 앉는다(§6-3). 움직임 줄이기·숫자가 화면 밖이면 건너뛴다 */
+export async function landDot(todoId: number, level: Level): Promise<void> {
+  if (typeof document === "undefined" || prefersReducedMotion()) return;
+  // 닿음 한 줄이 그려지고 교차 페이드가 시작된 뒤
+  await frame();
+  await frame();
   const from = document.querySelector(`[data-todo="${todoId}"] .today-ring`);
-  const to = document.querySelector(`[data-ladder="${level}"] .today-ladder__num`);
-  if (!from || !to) return Promise.resolve();
+  const to = document.querySelector(".today-ladder__reach .today-ladder__reach-num") ?? document.querySelector(`[data-ladder="${level}"] .today-ladder__num`);
+  if (!from || !to) return;
   const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
+  if (b.bottom < 0 || b.top > window.innerHeight) return;
   const dot = document.createElement("span");
   dot.className = "today-flying";
   const x0 = a.left + a.width / 2;
@@ -721,7 +786,7 @@ export function landDot(todoId: number, level: Level): Promise<void> {
   return new Promise((done) => {
     anim.onfinish = () => {
       dot.remove();
-      const target = to.closest<HTMLElement>(".today-ladder__word");
+      const target = to.closest<HTMLElement>(".today-ladder__reach, .today-ladder__word");
       target?.classList.remove("is-landed");
       void target?.offsetWidth;
       target?.classList.add("is-landed");
@@ -750,6 +815,8 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
         seq,
         onView: (v) => {
           rememberToday(v);
+          // 끝냄 뒤 「다시 받은 진행값」을 바로 읽을 수 있게(닿음) — 그리기를 기다리지 않는다
+          viewRef.current = v;
           setView(v);
         },
         onError: onErr,
@@ -804,7 +871,7 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
           }),
         ui: setUi,
         get: () => viewRef.current,
-        reload: () => void reload(),
+        reload,
         swap: loader.swap,
         onError: onErr,
         land: landDot,
@@ -823,27 +890,56 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
     const t = setTimeout(() => setUi((u) => ({ ...u, day: { ...u.day, fresh: [] } })), 5000);
     return () => clearTimeout(t);
   }, [ui.day.fresh]);
-  // 닿음 한 줄은 6초 머문다
+  // 닿음 한 줄은 앉은 뒤 4초 머물고, 교차 페이드로 사다리 줄에 자리를 돌려준다
   useEffect(() => {
-    if (!ui.reach) return;
+    if (!ui.reach?.landed || ui.reach.leaving) return;
     const k = ui.reach.key;
-    const t = setTimeout(() => setUi((u) => (u.reach?.key === k ? { ...u, reach: null } : u)), 6000);
-    return () => clearTimeout(t);
-  }, [ui.reach?.key]);
+    const t = setTimeout(() => setUi((u) => (u.reach?.key === k ? { ...u, reach: { ...u.reach, leaving: true } } : u)), 4000);
+    const t2 = setTimeout(() => setUi((u) => (u.reach?.key === k ? { ...u, reach: null } : u)), 4000 + MOTION.settle.ms + 40);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(t2);
+    };
+  }, [ui.reach?.key, ui.reach?.landed]);
 
-  // 열면 지금 선이 화면 위 1/3 에 오게(처음 한 번)
+  // 첫 화면(§5.1 「여는 자리」): 제호·리드가 rise 로 들어온 것을 보여 준 뒤, 폰은 --m-turn 으로 지금 선이 위 1/3 쯤 오게 내려간다.
+  // 멈추는 자리는 덩어리·줄의 윗선(장 경계)이라 맨 위에 글이 잘려 걸리지 않는다. 넓은 두 단은 지금 선이 첫 화면에 보이면 움직이지 않는다(제호가 남는다).
   const scrolled = useRef(false);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!view || scrolled.current || typeof document === "undefined") return;
-    const line = document.querySelector<HTMLElement>(".today-now");
-    if (!line) return;
+    if (!document.querySelector(".today-now")) return;
     scrolled.current = true;
-    const box = line.closest<HTMLElement>(".shell-main") ?? (document.scrollingElement as HTMLElement | null);
-    if (!box) return;
-    const top = line.getBoundingClientRect().top - (box === document.scrollingElement ? 0 : box.getBoundingClientRect().top);
-    const want = top - box.clientHeight / 3;
-    if (want > 0) box.scrollTop += want;
+    let stop = false;
+    const cancel = () => void (stop = true);
+    const box = document.querySelector<HTMLElement>(".shell-main");
+    box?.addEventListener("wheel", cancel, { passive: true, once: true });
+    box?.addEventListener("touchstart", cancel, { passive: true, once: true });
+    const t = setTimeout(() => {
+      const line = document.querySelector<HTMLElement>(".today-now");
+      if (stop || !box || !line) return;
+      const to = openingStop(box, line);
+      if (to !== null) glide(box, to, () => stop);
+    }, MOTION.rise.ms + 700);
+    return () => {
+      clearTimeout(t);
+      box?.removeEventListener("wheel", cancel);
+      box?.removeEventListener("touchstart", cancel);
+    };
   }, [view]);
+
+  // 저녁판이면 지면뿐 아니라 데스크·영수증·목차까지 같은 먹지 토큰을 받게 shell 뿌리에 건다(§6-2)
+  const darkRoot = !!view && evenColors(typeof document !== "undefined" && document.documentElement.hasAttribute("data-theme"), view.strip?.kind);
+  useEffect(() => {
+    const root = typeof document === "undefined" ? null : document.querySelector<HTMLElement>(".shell");
+    if (!root) return;
+    root.classList.toggle("d-dark", darkRoot);
+    if (darkRoot) root.dataset.edition = "evening";
+    else delete root.dataset.edition;
+    return () => {
+      root.classList.remove("d-dark");
+      delete root.dataset.edition;
+    };
+  }, [darkRoot]);
 
   // 저녁판으로 넘어가는 순간(열려 있는 동안)만 turn 을 그린다
   const kind = view?.strip?.kind;

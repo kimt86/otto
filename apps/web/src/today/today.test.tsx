@@ -1,12 +1,12 @@
 // 오늘 「오늘호」(docs/design.md §5.1·§6-2·§6-3) 받아들임.
 // 제호(날짜 숫자·365 눈금) → 리드(아침·저녁판) → 사다리 한 줄 → 하루 줄(일정 + 할 일 한 시간축, 지금 선, 「언제든」) → 후보 → 작업실 소식.
 // 「목표 없음」 줄·접이 화살표·테두리 카드 없음. 빈 DB 는 리드 한 문장 + 「인터뷰 시작」 하나.
-// 닿음: 목표에 묶인 할 일을 끝내면 그 목표 숫자가 오르고, 안 묶인 것은 그대로.
+// 닿음: 목표에 묶인 할 일을 끝내면 (다시 받은 core 셈으로) 그 목표 숫자가 오르고, 안 묶인 것·기록으로 세는 목표는 그대로.
 // DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 todayActions 를 가짜 API 로 부른다. 시험 자료는 모두 지어낸 것.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BoardProject, TodayStrip, TodayView } from "./today-api.ts";
-import { dayPlan, ladderWords, leadSentences, mastheadOf, planEmpty, withReached } from "./today-model.ts";
+import { dayPlan, ladderWords, leadSentences, mastheadOf, planEmpty } from "./today-model.ts";
 import { emptyUi, TodayBody, todayActions, todayLoader, type TodayActions, type TodayDeps, type TodayUi } from "./today.tsx";
 import type { Todo } from "./todos-api.ts";
 
@@ -56,12 +56,23 @@ function view(o: Partial<TodayView> = {}): TodayView {
       levels: [
         { level: "year", label: "올해", period: { start: "2026-01-01", end: "2026-12-31" }, count: 5, reached: 2, goals: [{ id: "y1", text: "책 24권", progress: "20/24", done: false }] },
         { level: "month", label: "이번 달", period: { start: "2026-12-01", end: "2026-12-31" }, count: 3, reached: 1, goals: [{ id: "m1", text: "몸 다시 만들기", progress: "체크 전", done: false }] },
-        { level: "week", label: "이번 주", period: { start: "2026-12-07", end: "2026-12-13" }, count: 4, reached: 3, goals: [{ id: "w1", text: "운동 4번", progress: "2/4", done: false }] },
+        {
+          level: "week",
+          label: "이번 주",
+          period: { start: "2026-12-07", end: "2026-12-13" },
+          count: 4,
+          reached: 3,
+          goals: [
+            { id: "w1", text: "운동 4번", progress: "2/4", done: false },
+            { id: "w2", text: "러닝 3번", progress: "1/3", done: false },
+          ],
+        },
       ],
       todos: [
         { id: 7, title: "가짜 보고서 쓰기", overdue: false, dueDate: "2026-12-08", dueTime: null, goalId: null, projectId: "p1", projectName: "가짜앱" },
         { id: 8, title: "가짜 달리기 5km", overdue: false, dueDate: "2026-12-08", dueTime: "18:00", goalId: "w1", projectId: null, projectName: null },
         { id: 9, title: "가짜 밀린 일", overdue: true, dueDate: "2026-12-06", dueTime: null, goalId: null, projectId: null, projectName: null },
+        { id: 10, title: "가짜 러닝 8km", overdue: false, dueDate: "2026-12-08", dueTime: "07:00", goalId: "w2", projectId: null, projectName: null },
       ],
       candidates: 2,
     },
@@ -147,16 +158,34 @@ describe("하루 줄", () => {
   it("일정과 할 일이 한 시간축: 지난 일정 → 지금 선 → 언제든(밀린 것 먼저) → 이따가(시각 있는 할 일·다가오는 일정)", () => {
     const v = view();
     const p = dayPlan(v.events!, v.ladder!.todos, 600);
-    expect(p.before.map((x) => x.key)).toEqual([expect.stringContaining("e0")]);
+    expect(p.before.filter((x) => x.kind === "event").map((x) => x.key)).toEqual([expect.stringContaining("e0")]);
     expect(p.anytime.map((x) => (x.kind === "todo" ? x.todo.id : 0))).toEqual([9, 7]);
+    expect(p.before.some((x) => x.kind === "todo" && x.todo.id === 10)).toBe(true);
     expect(p.after.map((x) => (x.kind === "todo" ? `t${x.todo.id}` : x.event.title))).toEqual(["가짜 치과", "t8"]);
     const s = html(v);
     const now = at(s, 'data-now="10:00"');
     expect(at(s, "가짜 팀 회의")).toBeLessThan(now);
     expect(now).toBeLessThan(at(s, "언제든"));
     expect(at(s, "언제든")).toBeLessThan(at(s, "가짜 치과"));
-    expect(s).toContain("밀림 12.6");
     expect(s).toContain("↑ 운동 4번");
+    // 밀린 것은 「밀린 것 1」 한 줄로 묶이고, 펼치면 「밀림 12.6」 줄이 보인다
+    expect(s).toContain('data-group="late"');
+    expect(s).not.toContain("밀림 12.6");
+    expect(html(v, { ...emptyUi(), day: { ...emptyUi().day, lateOpen: true } })).toContain("밀림 12.6");
+  });
+
+  it("「언제든」은 3줄까지, 나머지는 「N개 더」로 접힌다", () => {
+    const v = view();
+    v.ladder!.todos = Array.from({ length: 6 }, (_, i) => ({ id: 100 + i, title: `가짜 언제든 ${i}`, overdue: false, dueDate: "2026-12-08", dueTime: null, goalId: null, projectId: null, projectName: null }));
+    const s = html(v);
+    expect(s).toContain("가짜 언제든 2");
+    expect(s).not.toContain('data-todo="103"');
+    expect(s).toContain("3개 더");
+  });
+
+  it("「내일부터 · 밀린 것」 낱말 링크는 화면 맨 아래(작업실 뒤)", () => {
+    const s = html(view());
+    expect(at(s, 'data-part="workshop"')).toBeLessThan(at(s, "밀린 것 1"));
   });
 
   it("일정·할 일이 없으면 지금 선 아래 「오늘은 비어 있어요.」", () => {
@@ -178,6 +207,12 @@ describe("작업실 소식", () => {
     expect(ws).toContain("조용한 프로젝트");
     expect(ws).not.toContain("조용한일");
     expect(ws.indexOf("그 밖")).toBeLessThan(ws.indexOf("가짜앱"));
+  });
+
+  it("세션 줄은 이름을 늘어놓지 않고 「세션 1 · 내 차례 1」로 줄인다", () => {
+    const s = html(view());
+    expect(s).toContain("세션 1 · 내 차례 1");
+    expect(s).not.toContain("화면 고치기 · 내 차례");
   });
 
   it("프로젝트가 없으면 장을 그리지 않는다", () => {
@@ -239,6 +274,8 @@ const todo = (id: number, goalId: string | null): Todo => ({
 
 function harness() {
   let v: TodayView | null = view();
+  // 가짜 core: 할 일로 세는 목표(w1)는 끝낸 할 일 수만큼 오르고, 기록으로 세는 목표(w2)는 그대로
+  const server = { w1: 2 };
   let ui = emptyUi();
   const calls: string[] = [];
   const landed: string[] = [];
@@ -247,7 +284,11 @@ function harness() {
     todos: {
       create: async () => ({}) as never,
       update: async () => ({}) as never,
-      done: async (id) => (calls.push(`done:${id}`), { todo: todo(id, null), next: null }),
+      done: async (id) => {
+        calls.push(`done:${id}`);
+        if (id === 8) server.w1 += 1;
+        return { todo: todo(id, null), next: null };
+      },
       reopen: async (id) => (calls.push(`reopen:${id}`), { todo: { ...todo(id, null), status: "open" } }),
       link: async () => ({}) as never,
       suggest: async () => ({ goals: [], projects: [], by: "rules" }),
@@ -259,7 +300,11 @@ function harness() {
     view: (f) => (v = v ? f(v) : v),
     ui: (f) => (ui = f(ui)),
     get: () => v,
-    reload: () => {},
+    reload: async () => {
+      calls.push("reload");
+      const levels = v!.ladder!.levels.map((l) => ({ ...l, goals: l.goals.map((g) => (g.id === "w1" ? { ...g, progress: `${server.w1}/4` } : g)) }));
+      v = { ...v!, ladder: { ...v!.ladder!, levels } };
+    },
     onError: (e) => {
       throw e;
     },
@@ -268,21 +313,40 @@ function harness() {
   return { act, calls, landed, v: () => v!, ui: () => ui };
 }
 
-const weekGoal = (v: TodayView) => v.ladder!.levels.find((l) => l.level === "week")!.goals[0]!;
+const weekGoal = (v: TodayView, i = 0) => v.ladder!.levels.find((l) => l.level === "week")!.goals[i]!;
 
 describe("닿음 — 묶인 할 일을 끝내면 주 목표 숫자가 오른다", () => {
-  it("묶인 할 일(↑ 운동 4번) 끝냄 → 인주 점이 이번 주로 land, 목표 2/4 → 3/4, 영수증에 되돌리기", async () => {
+  it("묶인 할 일(↑ 운동 4번) 끝냄 → 다시 받은 core 셈으로 2/4 → 3/4, 인주 점이 이번 주로 land, 영수증에 되돌리기", async () => {
     const h = harness();
     const t = h.v().ladder!.todos.find((x) => x.id === 8)!;
     await h.act.done(t);
-    expect(h.calls).toEqual(["done:8"]);
+    expect(h.calls).toEqual(["done:8", "reload"]);
     expect(h.landed).toEqual(["8→week"]);
     expect(weekGoal(h.v()).progress).toBe("3/4");
-    expect(h.ui().reach).toMatchObject({ level: "week", goalText: "운동 4번", progress: "3/4" });
+    expect(h.ui().reach).toMatchObject({ level: "week", goalId: "w1", goalText: "운동 4번", from: "2/4", landed: true });
     expect(h.ui().day.done[8]).toBeTruthy();
     expect(h.v().ladder!.todos.some((x) => x.id === 8)).toBe(false);
     expect(h.ui().receipt?.where).toContain("운동 4번");
     expect(h.ui().receipt?.undo).toBeTypeOf("function");
+  });
+
+  it("닿음 한 줄 숫자 = 펼친 목표 줄 숫자(둘 다 다시 받은 진행값)", async () => {
+    const h = harness();
+    await h.act.done(h.v().ladder!.todos.find((x) => x.id === 8)!);
+    const s = html(h.v(), { ...h.ui(), level: "week" });
+    const reach = /class="today-ladder__reach[^"]*"[^>]*data-progress="([^"]+)"/.exec(s)?.[1];
+    const line = /data-goal-line="w1"[\s\S]*?data-progress="([^"]+)"/.exec(s)?.[1];
+    expect(reach).toBe("3/4");
+    expect(line).toBe(reach);
+  });
+
+  it("기록으로 세는 목표(↑ 러닝 3번)에 묶인 할 일 끝냄 → core 셈이 그대로라 숫자를 올려 보이지 않는다", async () => {
+    const h = harness();
+    await h.act.done(h.v().ladder!.todos.find((x) => x.id === 10)!);
+    expect(weekGoal(h.v(), 1).progress).toBe("1/3");
+    expect(h.landed).toEqual([]);
+    expect(h.ui().reach).toBeNull();
+    expect(h.ui().day.done[10]).toBeTruthy();
   });
 
   it("안 묶인 할 일 끝냄 → 줄만 그어지고 숫자·사다리는 그대로", async () => {
@@ -295,13 +359,13 @@ describe("닿음 — 묶인 할 일을 끝내면 주 목표 숫자가 오른다"
     expect(h.ui().day.done[7]).toBeTruthy();
   });
 
-  it("다 차면 층의 닿은 수도 오른다, 셀 수 없는 목표는 그대로", () => {
-    const v = view();
-    v.ladder!.levels[2]!.goals[0]!.progress = "3/4";
-    const r = withReached(v, "w1");
-    expect(weekGoal(r)).toMatchObject({ progress: "4/4", done: true });
-    expect(r.ladder!.levels[2]!.reached).toBe(4);
-    expect(withReached(view(), "m1")).toEqual(view());
+  it("닿음 한 줄은 사다리 줄 자리에 겹친다(흐름에 끼지 않음 — 띠 안)", async () => {
+    const h = harness();
+    await h.act.done(h.v().ladder!.todos.find((x) => x.id === 8)!);
+    const s = html(h.v(), h.ui());
+    const band = s.slice(at(s, "today-ladder__band"));
+    expect(band.indexOf("today-ladder__line")).toBeLessThan(band.indexOf("today-ladder__reach"));
+    expect(s).toContain("today-ladder__band is-reach");
   });
 
   it("되돌리기 → 되살리기 API, 그은 줄이 다시 열린다", async () => {
@@ -309,7 +373,7 @@ describe("닿음 — 묶인 할 일을 끝내면 주 목표 숫자가 오른다"
     await h.act.done(h.v().ladder!.todos.find((x) => x.id === 7)!);
     h.ui().receipt!.undo!();
     await new Promise((r) => setTimeout(r, 0));
-    expect(h.calls).toEqual(["done:7", "reopen:7"]);
+    expect(h.calls.filter((c) => c !== "reload")).toEqual(["done:7", "reopen:7"]);
     expect(h.ui().day.done[7]).toBeUndefined();
   });
 });

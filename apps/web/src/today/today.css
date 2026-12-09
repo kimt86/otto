@@ -217,8 +217,12 @@
 .today-ladder {
   margin-bottom: var(--s-6);
 }
+.today-ladder__band {
+  position: relative;
+}
 .today-ladder__line {
   display: flex;
+  transition: opacity var(--m-settle);
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--s-2);
@@ -289,17 +293,30 @@
   color: var(--ink-3);
   font-variant-numeric: tabular-nums lining-nums;
 }
-.today-ladder__word.is-landed .today-ladder__num {
+.today-ladder__word.is-landed .today-ladder__num,
+.today-ladder__reach.is-landed .today-ladder__reach-num {
   animation: d-tap var(--m-land) both;
 }
+/* 닿음 한 줄: 사다리 줄 자리에 겹쳐 교차 페이드(같은 높이 — 아래 줄은 움직이지 않는다, §2.4·§6-3) */
+.today-ladder__band.is-reach .today-ladder__line {
+  opacity: 0;
+}
 .today-ladder__reach {
+  position: absolute;
+  inset: 1px calc(-1 * var(--s-3));
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--s-3);
   margin: 0;
-  padding: var(--s-3) var(--s-3);
-  margin-inline: calc(-1 * var(--s-3));
-  border-bottom: 1px solid var(--rule);
+  padding: 0 var(--s-3);
+  background: var(--seal-wash);
+  animation: d-fade var(--m-settle) both;
+}
+.today-ladder__band.is-leaving .today-ladder__reach {
+  animation: today-fade-out var(--m-settle) both;
+}
+@keyframes today-fade-out {
+  to { opacity: 0; }
 }
 .today-ladder__reach-text {
   flex: 1;
@@ -485,6 +502,40 @@
 .today-now + .today-day__group {
   padding-top: var(--s-3);
 }
+/* 「밀린 것 3」 한 줄(누르면 펼침) */
+.today-day__late {
+  border-bottom: 1px solid var(--rule);
+}
+.today-day__late-btn {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: var(--s-3) 0 var(--s-3) var(--today-time-w);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.today-day__late-btn .t-label {
+  flex: none;
+  color: var(--seal);
+}
+.today-day__late-n {
+  flex: none;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.today-day__late-titles {
+  min-width: 0;
+  margin-left: var(--s-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
 /* 할 일 */
 .today-todo {
@@ -497,13 +548,29 @@
 .today-todo.d-fresh .d-swipe__top {
   background: transparent;
 }
-.today-todo.d-fresh,
-.today-todo.is-open {
-  margin-inline: calc(-1 * var(--s-3));
-  padding-inline: var(--s-3);
+/* 인주 물·펼친 바탕은 줄 밖으로 12px 넓히되 글 자리는 그대로(바탕만 ::before) */
+.today-todo {
+  isolation: isolate;
 }
-.today-todo.is-open {
+.today-todo.d-fresh {
+  animation: none;
+}
+.today-todo.d-fresh::before,
+.today-todo.is-open::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--s-3));
+}
+.today-todo.d-fresh::before {
+  animation: d-wash 5s var(--m-settle-e) both;
+}
+.today-todo.is-open::before {
+  animation: none;
   background: var(--paper-sunk);
+}
+.today-todo.is-open .d-swipe__top {
+  background: transparent;
 }
 .today-todo__line {
   display: flex;
@@ -710,10 +777,12 @@ button.today-add:hover {
   cursor: pointer;
 }
 
-/* 맨 아래 「내일부터 6 · 밀린 것 2」 */
+/* 맨 아래 「내일부터 6 · 밀린 것 2」 — 화면 맨 아래(§5.1-7) */
 .today-later {
-  margin-top: var(--s-3);
-  padding-left: var(--today-time-w);
+  order: 6;
+  margin-top: var(--s-6);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
 }
 .today-later__list {
   margin: 0;
@@ -724,7 +793,6 @@ button.today-add:hover {
 .today-later__list li {
   display: flex;
   align-items: baseline;
-  margin-left: calc(-1 * var(--today-time-w));
   padding: var(--s-2) 0;
   border-bottom: 1px solid var(--rule);
   color: var(--ink-2);
@@ -909,7 +977,7 @@ button.today-add:hover {
 .today-receipt {
   position: sticky;
   z-index: 5;
-  bottom: calc(var(--desk-h, 0px) + env(safe-area-inset-bottom) + var(--s-3));
+  bottom: calc(var(--desk-h, 0px) + env(safe-area-inset-bottom) - var(--s-2));
   margin-top: var(--s-5);
 }
 
@@ -952,6 +1020,11 @@ button.today-add:hover {
 .today__col--side > .today-ws,
 .today__col--side > .today-ws__error { order: 5; margin-top: var(--s-5); }
 
+/* 오른 단 제호는 넓은 두 단에서만 */
+.today-masthead--side {
+  display: none;
+}
+
 /* ── 넓은 본문 단: 왼 「하루」 + 오른 「사다리·작업실」 두 단 ── */
 @container (min-width: 760px) {
   .today__page {
@@ -966,6 +1039,27 @@ button.today-add:hover {
   }
   .today__col {
     display: block;
+  }
+  /* 오른 단(제호·사다리·작업실)은 붙어 있다 — 하루 줄을 내려도 날짜와 사다리가 보인다. 길면 단 안에서 스크롤 */
+  .today__col--side {
+    position: sticky;
+    top: var(--s-5);
+    max-height: calc(var(--app-h, 100dvh) - 2 * var(--s-5));
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding-bottom: var(--s-6);
+  }
+  .today__page:has(.today__cols) > .today-masthead {
+    display: none;
+  }
+  .today__page:has(.today__cols) .today-masthead--side {
+    display: block;
+  }
+  .today__col--side .today-masthead--side .d-masthead {
+    margin-bottom: var(--s-6);
+  }
+  .today-later {
+    grid-column: 1;
   }
   .today__col--side > .today-ws {
     margin-top: 0;

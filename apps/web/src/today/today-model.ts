@@ -264,25 +264,6 @@ export function goalOf(levels: LadderLevel[], goalId: string | null): { level: L
   return null;
 }
 
-/**
- * 묶인 할 일을 끝낸 뒤 바로 보이게(§6-3 닿음): 그 목표의 셈을 하나 올리고, 다 차면 층의 닿은 수도 하나 올린다.
- * 셀 수 없는 목표(체크)·이미 닿은 목표·안 묶인 할 일은 그대로다. 다음 받기(/api/today)가 core 셈으로 덮는다.
- */
-export function withReached(v: TodayView, goalId: string | null): TodayView {
-  if (!v.ladder || !goalId) return v;
-  const hit = goalOf(v.ladder.levels, goalId);
-  if (!hit) return v;
-  const pair = progressPair(hit.goal.progress);
-  if (!pair || hit.goal.done) return v;
-  const value = Math.round((pair.value + 1) * 10) / 10;
-  const done = value >= pair.max;
-  const progress = `${value}/${pair.max}${pair.unit}`;
-  const levels = v.ladder.levels.map((l) =>
-    l !== hit.level ? l : { ...l, reached: l.reached + (done ? 1 : 0), goals: l.goals.map((g) => (g.id === goalId ? { ...g, progress, done } : g)) },
-  );
-  return { ...v, ladder: { ...v.ladder, levels } };
-}
-
 // ── 하루 줄 ─────────────────────────────
 
 export type DayItem =

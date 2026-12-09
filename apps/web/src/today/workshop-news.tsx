@@ -3,7 +3,7 @@
 // 24시간 조용한 것은 「조용한 프로젝트 4」 한 줄(누르면 이름만 펼친다). 프로젝트가 하나도 없으면 장을 그리지 않는다.
 import { Chapter } from "../design/index.ts";
 import type { BoardProject, TodayBoard } from "./today-api.ts";
-import { boardOrder, boardSessionHash, othersHash, projectHash, sessionOrder, stateText } from "./today-model.ts";
+import { boardOrder, boardSessionHash, othersHash, projectHash } from "./today-model.ts";
 
 /** 「그 밖」 한 줄 글: 「맡긴 일 2 · 하는 중 1 · 확인 카드 1」 */
 export function othersWords(o: NonNullable<TodayBoard["others"]>): string {
@@ -15,15 +15,17 @@ export function othersWords(o: NonNullable<TodayBoard["others"]>): string {
   return parts.join(" · ");
 }
 
-/** 세션 줄 caption: 「화면 고치기 · 내 차례 / 시험 돌리기 · 도는 중 · 회의록 2」 */
+/** 세션 줄 caption: 「세션 3 · 내 차례 1 · 회의록 2」 — 세션 이름은 늘어놓지 않는다(한 줄에 잘리지 않게) */
 export function sessionWords(p: BoardProject): string {
-  const parts = sessionOrder(p)
-    .slice(0, 2)
-    .map((s) => [s.name, s.myTurn ? "내 차례" : stateText(s.state)].filter(Boolean).join(" · "));
-  if (p.sessions.length > 2) parts.push(`세션 ${p.sessions.length - 2} 더`);
+  const parts: string[] = [];
+  if (p.sessions.length) parts.push(`세션 ${p.sessions.length}`);
+  const mine = p.sessions.filter((s) => s.myTurn).length;
+  if (mine) parts.push(`내 차례 ${mine}`);
+  const working = p.sessions.filter((s) => !s.myTurn && s.state === "working").length;
+  if (working) parts.push(`도는 중 ${working}`);
   if (p.notes) parts.push(p.notes.live ? "회의 중" : `회의록 ${p.notes.count}`);
   if (p.asideRunning) parts.push(`맡긴 일 ${p.asideRunning}`);
-  return parts.join("  /  ");
+  return parts.join(" · ");
 }
 
 /** 내 차례면 그 세션 주소, 아니면 프로젝트 방 */
