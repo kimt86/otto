@@ -80,3 +80,9 @@
 - 고침(웹만): 렌즈 줄 시각은 kit/data.ts sameDayTime — 만든 날(이 기기 날짜)이 기록 날짜와 같을 때만(돈·몸·먹은 것). base-lenses timeOf·글·내가 만든 렌즈는 이미 같은 규칙이었다.
 - 대표 자리 구간(지난달 1일~오늘)이 비면 book.tsx useLastDate 가 그 앞 마지막 날짜를 찾아 「요즘 N주에는 … 줄이 없어요 · 마지막 M월 D일」(예시 줄 뺌). LensDef.latest(돈·몸·먹은 것: /api/records/<앱>?to=…&limit=1 한 줄), 없으면 한 해를 읽는다.
 - 함정(가설, 안 고침): 운영 DB 사본 시험 서버 1440px 몸 렌즈에서 /api/records/workout?from&to 한 번이 22.9초·7.6초 걸려 대표 자리가 15초 넘게 기다림으로 보였다. 같은 요청을 다음에 부르면 1~2ms. 넓은 화면에서 동시에 도는 다른 읽기가 core 를 붙잡은 것으로 보인다.
+
+## C1-4 Google 다시 부르기가 사람 앞 길을 15초 붙잡음 (2026-12-10)
+- 측정: 8ffbb86 뒤 `pnpm -r --workspace-concurrency=1 test` exit 1 — apps/core 1970개 중 4개 TestTimeoutError 5000ms(가짜 Google 500 을 흉내 내는 말 명령·카드 실행 시험).
+- 까닭: GoogleApi 가 429·5xx 에 1·2·4·8초(합 15초) 기다려 다시 불렀다. 운영에서도 Google 5xx 때 말 명령·확인 카드 실행이 15초 뒤에야 failed.
+- 고침: GoogleApi 넷째 인자 retryDelaysMs(기본 RETRY_DELAYS_MS 1·2·4·8초 — 일괄 가져오기용). core GoogleConnector 는 모두 INTERACTIVE_RETRY_DELAYS_MS(0.25·0.75초, 합 1초)를 쓴다. 시험은 5xx 때 3초 안에 failed 인지 본다.
+- 함정(가설, 안 고침): 일정 만들기 같은 POST 도 5xx 에 다시 부른다. Google 이 실제로는 만들고 5xx 를 돌려준 경우 같은 일정이 두 번 생길 수 있다.

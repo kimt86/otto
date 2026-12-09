@@ -311,8 +311,12 @@ describe("확인 카드가 남는 경우", () => {
 
   it("바로 실행이 실패하면 엔진이 안경 한 줄을 보냈다고 told 로 알린다(안경에 두 번 안 뜨게)", async () => {
     const t = await make();
+    const started = Date.now();
     const r = await t.commands.handle({ text: "오토야 내일 15:00 고장 넣어", via: "glass", wake: true });
     expect(r).toMatchObject({ status: "failed", told: true });
+    // Google 5xx: 사람 앞 길은 다시 부르기를 1초 안으로(C1-4) — 일괄 기본값(15초)이면 여기서 걸린다
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(t.calendarPosts()).toHaveLength(3);
     expect(t.hud).toHaveLength(1);
     expect(t.rows()[0]).toMatchObject({ status: "failed" });
     // 확인 카드는 엔진이 알리지 않는다 → 부른 쪽(g2 toOtto)이 한 줄
@@ -439,7 +443,9 @@ describe("확인 카드로 간 명령의 결과 되비치기(F1-5)", () => {
     const t = await make();
     await t.commands.handle({ text: "내일 15:00 고장 넣어", via: "glass", wake: false });
     const [card] = t.core.ctx.repo.listApprovals({ status: "pending", limit: 10 });
+    const started = Date.now();
     await t.core.ctx.approvals.approve(card!.id);
+    expect(Date.now() - started).toBeLessThan(3000);
     expect(t.rows()[0]).toMatchObject({ status: "failed", decided_by: "me" });
     expect(String(t.rows()[0]!.notice)).toContain("못 했어요");
     expect(events(t)).toHaveLength(2);

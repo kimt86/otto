@@ -22,22 +22,31 @@ export interface RequestOptions {
 type FetchFn = typeof fetch;
 
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
-const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
+/** 일괄 작업(가져오기 등) 기본: 1·2·4·8초 — 다 합쳐 15초까지 기다린다 */
+export const RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 4000, 8000];
+/**
+ * 사람이 답을 기다리는 길(말 명령·확인 카드 실행·화면 조회): 0.25·0.75초 — 다 합쳐 1초까지.
+ * 기본값(15초)을 core 에 그대로 쓰면 Google 5xx 때 말 명령이 15초 뒤에야 failed 로 답했다(C1-4, 2026-12-10).
+ */
+export const INTERACTIVE_RETRY_DELAYS_MS: readonly number[] = [250, 750];
 
 export class GoogleApi {
   private readonly auth: Pick<GoogleAuth, "accessToken" | "markOk">;
   private readonly fetchFn: FetchFn;
 
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly retryDelaysMs: readonly number[];
 
   constructor(
     auth: Pick<GoogleAuth, "accessToken" | "markOk">,
     fetchFn: FetchFn = fetch,
     sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+    retryDelaysMs: readonly number[] = RETRY_DELAYS_MS,
   ) {
     this.auth = auth;
     this.fetchFn = fetchFn;
     this.sleep = sleep;
+    this.retryDelaysMs = retryDelaysMs;
   }
 
   async request<T = unknown>(method: string, url: string, opts: RequestOptions = {}): Promise<T> {
@@ -58,11 +67,11 @@ export class GoogleApi {
     let res = await send(false);
     // access token 이 서버 쪽에서 먼저 무효화된 경우 한 번만 새로 받아 재시도
     if (res.status === 401) res = await send(true);
-    // 잠깐의 장애(429·500·502·503·504)는 1·2·4·8초 기다려 네 번까지 다시 부른다.
+    // 잠깐의 장애(429·500·502·503·504)는 retryDelaysMs 만큼 기다려 다시 부른다(기본 1·2·4·8초, 사람 앞 길은 0.25·0.75초).
     // 바꿔치기 날 나날로그 가져오기가 한 번의 503 으로 통째 멈춘 일이 있다(2026-12-10).
-    for (let i = 0; i < RETRY_DELAYS_MS.length && RETRY_STATUS.has(res.status); i++) {
+    for (let i = 0; i < this.retryDelaysMs.length && RETRY_STATUS.has(res.status); i++) {
       await res.body?.cancel().catch(() => {});
-      await this.sleep(RETRY_DELAYS_MS[i]!);
+      await this.sleep(this.retryDelaysMs[i]!);
       res = await send(false);
     }
     if (res.status === 401) throw new GoogleAuthError("Google 인증 실패 — 설정에서 다시 연결 필요");

@@ -10,6 +10,7 @@ import {
   GoogleApiError,
   GoogleAuth,
   GoogleAuthError,
+  INTERACTIVE_RETRY_DELAYS_MS,
   googleActions,
   policyId,
   type GoogleAction,
@@ -74,6 +75,14 @@ export function describeGoogleError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/**
+ * core 의 Google 호출은 모두 사람이 답을 기다리는 길(말 명령·확인 카드 실행·오늘 화면·HUD)이라 잠깐의 장애 다시 부르기를 1초 안으로 줄인다.
+ * 일괄 가져오기(scripts/cutover)는 GoogleApi 기본값(1·2·4·8초)을 그대로 쓴다. (C1-4)
+ */
+function interactiveApi(auth: GoogleAuth, fetchFn: typeof fetch | undefined) {
+  return new GoogleApi(auth, fetchFn, undefined, INTERACTIVE_RETRY_DELAYS_MS);
+}
+
 export class GoogleConnector {
   readonly auth: GoogleAuth;
   private readonly actions: GoogleAction[];
@@ -85,7 +94,7 @@ export class GoogleConnector {
     this.auth = new GoogleAuth({ secrets: deps.secrets, redirectUri: deps.redirectUri, ownerEmail: deps.ownerEmail, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
     this.fetchFn = deps.fetch;
     this.auth.onStatusChange = () => deps.bus.publish("google.status_changed", {});
-    this.actions = googleActions(new GoogleApi(this.auth, deps.fetch));
+    this.actions = googleActions(interactiveApi(this.auth, deps.fetch));
     this.approvals = deps.approvals;
     for (const a of this.actions) {
       this.approvals.register({
@@ -107,7 +116,7 @@ export class GoogleConnector {
 
   /** 다음 일정을 보려고 기본 캘린더의 일정 목록(G2 HUD) — 읽기만 */
   async events(timeMin: string, timeMax: string, max = 10) {
-    const r = await listEvents(new GoogleApi(this.auth, this.fetchFn), { calendarId: "primary", timeMin, timeMax, max });
+    const r = await listEvents(interactiveApi(this.auth, this.fetchFn), { calendarId: "primary", timeMin, timeMax, max });
     return r.items ?? [];
   }
 
@@ -117,7 +126,7 @@ export class GoogleConnector {
    * research/2026-10-23-모모탭/A-메모.md). 기한으로 고르기는 core(today.ts)가 한다.
    */
   async openTasks() {
-    const api = new GoogleApi(this.auth, this.fetchFn);
+    const api = interactiveApi(this.auth, this.fetchFn);
     const lists = ((await listTaskLists(api)).items ?? []).slice(0, 10);
     const per = await Promise.all(
       lists.map(async (l) =>

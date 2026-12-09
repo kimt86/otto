@@ -110,7 +110,10 @@ describe("말 명령 일정 읽기 — 기록 캘린더도(H3-2)", () => {
 
   it("(e) Google 실패 + records 서비스 없음 → 기존처럼 failed", async () => {
     const t = await make({ google: "fail", records: false });
+    const started = Date.now();
     expect((await t.ask("오토야 오늘 일정 뭐 있어")).status).toBe("failed");
+    // Google 5xx 때 말 명령은 몇 초 안에 failed(C1-4: 다시 부르기 0.25·0.75초)
+    expect(Date.now() - started).toBeLessThan(3000);
   });
 
   it("(e') Google 미연결 + records 서비스 없음 → 기존처럼 failed(Google 다시 연결 필요)", async () => {
