@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BoardProject, TodayStrip, TodayView } from "./today-api.ts";
-import { dayPlan, ladderWords, leadSentences, mastheadOf, planEmpty } from "./today-model.ts";
+import { dayPlan, keepDoneInPlace, ladderWords, leadSentences, mastheadOf, planEmpty, revealDelta } from "./today-model.ts";
 import type { DeskReceiptOpen } from "../shell/line-events.ts";
 import { emptyUi, eveningLetter, eveningLines, nativeCount, receiptLine, TodayBody, todayActions, todayLoader, type TodayActions, type TodayDeps, type TodayUi } from "./today.tsx";
 import type { Todo } from "./todos-api.ts";
@@ -545,5 +545,114 @@ describe("펼친 줄·맨 아래 괘선(J1-7)", () => {
   it("맨 아래 낱말 링크 위에 괘선을 또 긋지 않는다(조용한 프로젝트 줄 뒤 빈 괘선 칸 0)", () => {
     const later = /\.today-later \{[^}]*\}/.exec(css)?.[0] ?? "";
     expect(later).not.toContain("border-top");
+  });
+});
+
+describe("끝낸 할 일은 제자리에 그어진 채 남는다(J4-1)", () => {
+  const anytimeTodos = () =>
+    Array.from({ length: 6 }, (_, i) => ({ id: 100 + i, title: `가짜 언제든 ${i}`, overdue: false, dueDate: "2026-12-08", dueTime: null, goalId: null, projectId: null, projectName: null }));
+  /** 하루 줄에 그려진 할 일 번호 차례 */
+  const order = (s: string) => [...s.matchAll(/data-todo="(\d+)"/g)].map((m) => Number(m[1]));
+  const doneIds = (s: string) => [...s.matchAll(/class="today-todo is-done[^"]*" data-todo="(\d+)"/g)].map((m) => Number(m[1]));
+  const setup = () => {
+    const h = harness();
+    h.v().ladder!.todos = anytimeTodos();
+    return h;
+  };
+
+  it("「언제든」 첫 줄을 끝내면 core 가 목록에서 빼도 그 줄은 같은 자리에 그어진 채 남고, 아래 줄 차례는 그대로", async () => {
+    const h = setup();
+    const before = order(html(h.v(), h.ui()));
+    await h.act.done(h.v().ladder!.todos[0]!);
+    expect(h.v().ladder!.todos.some((x) => x.id === 100)).toBe(false);
+    const s = html(h.v(), h.ui());
+    expect(order(s)).toEqual(before);
+    expect(order(s).slice(0, 3)).toEqual([100, 101, 102]);
+    expect(doneIds(s)).toEqual([100]);
+  });
+
+  it("잇달아 끝내도(둘째 → 첫째) 차례가 바뀌지 않는다", async () => {
+    const h = setup();
+    const before = order(html(h.v(), h.ui()));
+    await h.act.done(h.v().ladder!.todos[1]!);
+    await h.act.done(h.v().ladder!.todos[0]!);
+    const s = html(h.v(), h.ui());
+    expect(order(s)).toEqual(before);
+    expect(doneIds(s)).toEqual([100, 101]);
+  });
+
+  it("「N개 더」의 수와 캡션 제목에 끝낸 일이 없다", async () => {
+    const h = setup();
+    await h.act.done(h.v().ladder!.todos[0]!);
+    const s = html(h.v(), h.ui());
+    const more = s.slice(at(s, "today-day__more"), at(s, "today-day__more") + 300).split("</li>")[0]!;
+    expect(more).toContain("3개 더");
+    expect(more).toContain("가짜 언제든 3 · 가짜 언제든 4 · 가짜 언제든 5");
+    expect(more).not.toContain("가짜 언제든 0");
+    // 접힌 줄 가운데 끝낸 것이 있어도(다른 데서 끝냄) 수·제목에서 빠진다
+    const v = view();
+    v.ladder!.todos = anytimeTodos().filter((t) => t.id !== 104);
+    const t104 = anytimeTodos()[4]!;
+    const s2 = html(v, { ...emptyUi(), day: { ...emptyUi().day, done: { 104: t104 }, after: { 104: 103 } } });
+    expect(s2).toContain("2개 더");
+    expect(s2.slice(at(s2, "today-day__more")).split("</li>")[0]).not.toContain("가짜 언제든 4");
+  });
+
+  it("되돌리기 → 선이 지워지고 그 줄은 맨 뒤로 튀지 않고 같은 자리", async () => {
+    const h = setup();
+    const before = order(html(h.v(), h.ui()));
+    await h.act.done(h.v().ladder!.todos[0]!);
+    h.ui().receipt!.undo!();
+    await new Promise((r) => setTimeout(r, 0));
+    const s = html(h.v(), h.ui());
+    expect(doneIds(s)).toEqual([]);
+    expect(order(s)).toEqual(before);
+  });
+
+  it("막 끝낸 밀린 것은 펼친 「밀린 것」 묶음 안 제자리에 남고, 묶음 수에서는 빠진다", async () => {
+    const h = harness();
+    h.v().ladder!.todos = [
+      { id: 1, title: "가짜 밀린 하나", overdue: true, dueDate: "2026-12-05", dueTime: null, goalId: null, projectId: null, projectName: null },
+      { id: 2, title: "가짜 밀린 둘", overdue: true, dueDate: "2026-12-06", dueTime: null, goalId: null, projectId: null, projectName: null },
+      ...anytimeTodos().slice(0, 2),
+    ];
+    h.act.lateOpen();
+    const before = order(html(h.v(), h.ui()));
+    await h.act.done(h.v().ladder!.todos[0]!);
+    const s = html(h.v(), h.ui());
+    expect(order(s)).toEqual(before);
+    expect(s).toMatch(/today-day__late-n">1</);
+  });
+
+  it("줄 긋기 꼴: 끝낸 줄은 글 위로 1px 선이 다 그어지고 글이 ink-3(§2.4)", () => {
+    const css = readFileSync(new URL("./today.css", import.meta.url), "utf8");
+    const rule = /\.today-todo\.is-done \.today-todo__strike \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain("background-size: 100% 1px");
+    expect(rule).toContain("var(--ink-3)");
+  });
+
+  it("keepDoneInPlace: 앞 할 일 뒤에 다시 넣고, 앞 할 일이 사라졌으면 맨 뒤", () => {
+    const [a, b, c, d] = anytimeTodos();
+    expect(keepDoneInPlace([a!, d!], { [b!.id]: b!, [c!.id]: c! }, { [b!.id]: a!.id, [c!.id]: b!.id }).map((t) => t.id)).toEqual([100, 101, 102, 103]);
+    expect(keepDoneInPlace([b!, c!], { [a!.id]: a! }, { [a!.id]: null }).map((t) => t.id)).toEqual([100, 101, 102]);
+    expect(keepDoneInPlace([a!, b!], { [d!.id]: d! }, { [d!.id]: 999 }).map((t) => t.id)).toEqual([100, 101, 103]);
+  });
+});
+
+describe("사다리 펼침이 데스크 뒤에 숨지 않는다(J4-1)", () => {
+  it("펼친 덩어리 아랫선이 데스크 윗선 16px 위에 오도록 내린다", () => {
+    // 보이는 칸 0~844, 데스크 윗선 744, 펼친 사다리 600~1100 → 1100-(744-16)=372 만큼
+    expect(revealDelta({ top: 600, bottom: 1100 }, 0, 744)).toBe(372);
+  });
+  it("다 보이면 그대로(0)", () => {
+    expect(revealDelta({ top: 300, bottom: 700 }, 0, 744)).toBe(0);
+  });
+  it("덩어리가 보이는 칸보다 길면 사다리 줄(윗선)이 위로 넘지 않을 만큼만", () => {
+    expect(revealDelta({ top: 600, bottom: 1600 }, 0, 744)).toBe(584);
+  });
+  it("사다리 줄 부품이 펼침 뒤 데스크까지 재어 스크롤한다(ref + revealLadder)", () => {
+    const src = readFileSync(new URL("./ladder-line.tsx", import.meta.url), "utf8");
+    expect(src).toContain("revealLadder(el)");
+    expect(src).toContain(".shell-desk__card");
   });
 });

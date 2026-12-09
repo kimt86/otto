@@ -332,3 +332,47 @@ export function durationText(min: number): string {
   const r = min % 60;
   return r ? `${h}시간 ${r}분` : `${h}시간`;
 }
+
+// ── 막 끝낸 할 일 제자리 ─────────────────────────────
+
+/**
+ * 이 화면에서 막 끝낸 할 일을 받은 목록에 다시 끼워 넣는다 — 그어진 채 원래 자리에 남게(§2.4 줄 긋기).
+ * core 는 끝낸 일을 오늘 목록에서 빼므로, 끝낼 때 기억한 「바로 앞 할 일」(after) 뒤에 넣는다(null 이면 맨 앞).
+ * 앞 할 일도 끝낸 것이면 그것이 먼저 들어간 뒤에 넣는다. 앞 할 일이 아예 사라졌으면 맨 뒤.
+ */
+export function keepDoneInPlace(todos: TodayTodo[], done: Record<number, TodayTodo>, after: Record<number, number | null>): TodayTodo[] {
+  const out = [...todos];
+  let wait = Object.values(done).filter((d) => !out.some((t) => t.id === d.id));
+  while (wait.length) {
+    const left: TodayTodo[] = [];
+    for (const d of wait) {
+      const a = after[d.id] ?? null;
+      const i = a === null ? -1 : out.findIndex((t) => t.id === a);
+      if (a !== null && i < 0) left.push(d);
+      else out.splice(i + 1, 0, d);
+    }
+    if (left.length === wait.length) {
+      // 앞 할 일을 더는 찾을 수 없음 — 맨 뒤에
+      out.push(...left);
+      break;
+    }
+    wait = left;
+  }
+  return out;
+}
+
+/**
+ * 사다리 한 층을 펼친 뒤 스크롤 상자를 얼마나 내릴까(px, 0 이면 그대로). 폰에서 펼친 목표 문장·진척 선·숫자가 떠 있는 데스크 뒤에 숨지 않게
+ * 펼친 덩어리 아랫선을 데스크 윗선보다 pad 위로 올린다. 다만 사다리 줄(덩어리 윗선)이 보이는 칸 위로 넘어가지 않을 만큼만.
+ */
+export function revealDelta(part: { top: number; bottom: number }, viewTop: number, deskTop: number, pad = 16): number {
+  const need = part.bottom - (deskTop - pad);
+  const room = part.top - (viewTop + pad);
+  return Math.max(0, Math.round(Math.min(need, room)));
+}
+
+/** 할 일 하나의 바로 앞 할 일 번호(맨 앞이면 null) */
+export function todoBefore(todos: TodayTodo[], id: number): number | null {
+  const i = todos.findIndex((t) => t.id === id);
+  return i <= 0 ? null : todos[i - 1]!.id;
+}
