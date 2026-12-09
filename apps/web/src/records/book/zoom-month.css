@@ -143,9 +143,11 @@
 }
 
 /* 폰 일정 표시(J4-5): 칸 안에 글 대신 ink-3 짧은 가로선 하나(일정 있음) + 여럿이면 선 옆 숫자.
-   칸 폭(약 48px)에 든 글은 낱말 중간에서 잘려 깨진 글처럼 보였다 — 제목은 아래 「이 달 일정」 목록에서 온전히 읽는다. */
+   칸 폭(약 48px)에 든 글은 낱말 중간에서 잘려 깨진 글처럼 보였다 — 제목은 아래 「이 달 일정」 목록에서 온전히 읽는다.
+   가로선은 칸 바닥에 붙인다(margin-top: auto): 돈 렌즈 값 caption 이 있는 날만 선이 밀려 한 주의 선이 삐뚤던 것을 막는다. */
 .book-month__tick {
   display: none;
+  margin-top: auto;
   align-items: center;
   justify-content: center;
   gap: 3px;

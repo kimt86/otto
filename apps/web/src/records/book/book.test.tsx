@@ -334,6 +334,7 @@ describe("그림", () => {
     const wide = css.match(/@media \(min-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
     expect(wide).toMatch(/\.book-month__agenda \{\s*display: none;/);
     expect(css.match(/\.book-month__tick \{[^}]*\}/)?.[0]).toMatch(/display: none/);
+    expect(css.match(/\.book-month__tick \{[^}]*\}/)?.[0]).toMatch(/margin-top: auto/);
     expect(css.match(/\.book-month__tick-line \{[^}]*\}/)?.[0]).toMatch(/background: var\(--ink-3\)/);
     expect(css.match(/\.book-month__aday-btn \{[^}]*\}/)?.[0]).toMatch(/min-height: 44px/);
     const ev = css.match(/\.book-month__ev \{[^}]*\}/)?.[0] ?? "";
