@@ -1,10 +1,13 @@
-// 파일 탭 편집(11-12 「OTTO 앱 파일에서 편집할 수 있는 파일 형식은 편집 가능하게」): 읽기 범위와 같은 글 파일(잘리지 않은 256KB 이하·UTF-8)만.
-// core 가 writable 을 준 때(relay 가 쓰기를 앎)만 「편집」 단추. 저장은 사용자가 직접 누르는 것이라 승인 카드 없음(core 감사 로그에 경로·바이트·해시만).
+// 문서 지면 고치기(11-12 「편집할 수 있는 파일 형식은 편집 가능하게」, J1-3 에서 「오늘호」 꼴로 새로 짬): 읽기 범위와 같은 글 파일(잘리지 않은 256KB 이하·UTF-8)만.
+// 꼴: 위 한 줄(상태 caption + 낱말 「그만 · 저장」), 알림은 caption 한 줄(인주 label), 확인은 아래에서 오르는 시트. 상자·배지 없음.
+// core 가 writable 을 준 때(relay 가 쓰기를 앎)만 읽기 지면 위 줄에 「고치기」. 저장은 사용자가 직접 누르는 것이라 승인 카드 없음(core 감사 로그에 경로·바이트·해시만).
 // 불러온 때 sha256(base)을 함께 보내 그사이 디스크가 바뀌었으면(세션이 고쳤을 수 있음) 저장을 거절 → 「다시 불러오기」: 새 판을 기준으로 바꾸되 편집 칸의 내 글은 그대로.
 // 저장 안 한 글은 파일마다 기억하고(editDrafts), 링크로 나가려 하면 묻고, 창을 닫으려 하면 브라우저가 묻는다.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isMarkdownExt } from "@otto/shared/cc-docs";
 import { api, AuthError } from "../api.ts";
-import { Banner, Button, Sheet, toast } from "../ui/index.ts";
+import { toast } from "../ui/index.ts";
+import { Button, Sheet } from "../design/index.ts";
 import { draftKey, editDrafts, fromEditor, sizeText, toEditor } from "./docs-model.ts";
 import { DictateButton } from "../dictate-button.tsx";
 
@@ -98,7 +101,7 @@ export function FileEditor({
       const r = await api.ccDocWrite(host, sessionId, path, out, base);
       if (r.status === "ok") {
         editDrafts.delete(key);
-        toast("저장했습니다", { tone: "success", body: `${path}, ${sizeText(r.size)}`, timeout: 2500 });
+        toast("저장했어요", { tone: "success", body: `${path} · ${sizeText(r.size)}`, timeout: 2500 });
         onSaved({ text: out, sha256: r.sha256, size: r.size, mtime: r.mtime });
         return;
       }
@@ -143,80 +146,57 @@ export function FileEditor({
     onClose();
   };
 
+  const note = (label: string, body: ReactNode, action?: ReactNode) => (
+    <p className="t-caption sdoc-edit__note">
+      <span className="t-label t-seal">{label}</span> {body}
+      {action && <> {action}</>}
+    </p>
+  );
+  const word = (label: string, onClick: () => void, o: { seal?: boolean; disabled?: boolean; title?: string } = {}) => (
+    <button type="button" className={`d-word${o.seal ? " d-word--seal" : ""}`} onClick={onClick} disabled={o.disabled} title={o.title}>
+      <span className="d-word__text">{label}</span>
+    </button>
+  );
+
   return (
-    <div className="doc-edit" ref={rootRef}>
-      <div className="doc-edit__tools" role="toolbar" aria-label="편집">
-        <span className="doc-edit__state" aria-live="polite">
-          {st.kind === "saving" ? "저장하는 중…" : st.kind === "reloading" ? "불러오는 중…" : dirty ? "고침, 저장 안 함" : "바뀐 것 없음"}
+    <div className="sdoc-edit" ref={rootRef}>
+      <div className="sdoc-edit__bar" role="toolbar" aria-label="편집">
+        <span className={`t-caption sdoc-edit__state${dirty ? " sdoc-edit__state--dirty" : ""}`} aria-live="polite">
+          {st.kind === "saving" ? "저장하는 중" : st.kind === "reloading" ? "지금 판을 읽는 중" : dirty ? "고침, 저장 안 함" : "바뀐 것 없음"}
         </span>
-        <DictateButton target={() => areaRef.current} size="sm" disabled={busy} />
-        <Button size="sm" variant="ghost" onClick={() => (dirty ? setAsk({ kind: "cancel" }) : discard())} disabled={busy}>
-          취소
-        </Button>
-        <Button size="sm" variant="primary" icon="check" onClick={() => void save()} busy={st.kind === "saving"} disabled={!dirty || busy || st.kind === "conflict"} title="저장(⌘S)">
-          저장
-        </Button>
+        <span className="sdoc-edit__acts">
+          <DictateButton target={() => areaRef.current} size="sm" disabled={busy} />
+          {word("그만", () => (dirty ? setAsk({ kind: "cancel" }) : discard()), { disabled: busy })}
+          {word("저장", () => void save(), { seal: true, disabled: !dirty || busy || st.kind === "conflict", title: "저장(⌘S)" })}
+        </span>
       </div>
-      {init && st.kind === "idle" && dirty && (
-        <Banner tone="accent" icon="pencil">
-          저장하지 않은 글이 있어 이어서 엽니다.
-        </Banner>
-      )}
-      {st.kind === "conflict" && (
-        <Banner
-          tone="amber"
-          action={
-            <Button size="sm" variant="secondary" icon="refresh" onClick={() => void reload()}>
-              다시 불러오기
-            </Button>
-          }
-        >
-          <b>그사이 디스크의 파일이 바뀌어 저장하지 않았습니다</b> — 세션이 고쳤을 수 있습니다. 편집 칸의 내 글은 그대로 있습니다. 「다시 불러오기」로 지금 판을 본 뒤 저장하세요.
-        </Banner>
-      )}
+      {init && st.kind === "idle" && dirty && note("이어서", "저장하지 않은 글이 있어 이어서 엽니다.")}
+      {st.kind === "conflict" &&
+        note("확인 필요", "그사이 디스크의 파일이 바뀌어 저장하지 않았어요. 세션이 고쳤을 수 있어요. 내 글은 그대로 있어요.", word("지금 판 다시 불러오기", () => void reload()))}
       {st.kind === "reloaded" && (
-        <div className="doc-edit__disk">
-          <Banner tone="accent" icon="info">
-            지금 판을 불러왔습니다. 편집 칸에는 <b>내 글</b>이 그대로 있고, 저장하면 지금 판을 덮어씁니다.
-          </Banner>
+        <div className="sdoc-edit__disk">
+          {note("지금 판", "지금 판을 불러왔어요. 칸에는 내 글이 그대로 있고, 저장하면 지금 판을 덮어써요.")}
           <details>
-            <summary>지금 디스크 판 보기</summary>
-            <pre className="doc-edit__diskbody">{st.disk}</pre>
-            <div className="doc-edit__diskact">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setMine(text);
-                  setText(st.disk);
-                }}
-              >
-                편집 칸을 지금 판으로 바꾸기
-              </Button>
-              {mine !== null && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setText(mine);
-                    setMine(null);
-                  }}
-                >
-                  내 글로 되돌리기
-                </Button>
-              )}
-            </div>
+            <summary className="t-ui">지금 디스크 판 보기</summary>
+            <pre className="sdoc-edit__diskbody">{st.disk}</pre>
+            <p className="d-words">
+              {word("칸을 지금 판으로 바꾸기", () => {
+                setMine(text);
+                setText(st.disk);
+              })}
+              {mine !== null &&
+                word("내 글로 되돌리기", () => {
+                  setText(mine);
+                  setMine(null);
+                })}
+            </p>
           </details>
         </div>
       )}
-      {st.kind === "error" && (
-        <Banner tone="red" action={<Button size="sm" variant="secondary" icon="refresh" onClick={() => void reload()}>다시 불러오기</Button>}>
-          {st.message}
-        </Banner>
-      )}
+      {st.kind === "error" && note("확인 필요", st.message, word("다시 불러오기", () => void reload()))}
       <textarea
         ref={areaRef}
-        className="doc-edit__area"
+        className={`sdoc-edit__area ${isMarkdownExt(path) ? "t-body" : "sdoc-edit__area--code"}`}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -233,42 +213,24 @@ export function FileEditor({
         wrap="soft"
         readOnly={st.kind === "saving"}
       />
-      <Sheet
-        open={ask !== null}
-        onClose={() => setAsk(null)}
-        size="sm"
-        title={ask?.kind === "cancel" ? "고친 글을 버릴까요?" : "저장하지 않은 글이 있습니다"}
-        footer={
-          ask?.kind === "cancel" ? (
-            <>
-              <Button variant="secondary" onClick={() => setAsk(null)}>
-                계속 고치기
-              </Button>
-              <Button variant="danger" onClick={discard}>
-                버리기
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="secondary" onClick={() => leave(false)}>
-                나가기
-              </Button>
-              <Button variant="primary" onClick={() => setAsk(null)}>
-                계속 고치기
-              </Button>
-            </>
-          )
-        }
-      >
+      <Sheet open={ask !== null} onClose={() => setAsk(null)} detent="peek" eyebrow="고친 글" title={ask?.kind === "cancel" ? "고친 글을 버릴까요?" : "저장하지 않은 글이 있어요"}>
         {ask?.kind === "cancel" ? (
-          <p>저장하지 않은 고침이 사라집니다.</p>
+          <div className="sdoc-ask">
+            <p className="t-lead">저장하지 않은 고침이 사라져요.</p>
+            <p className="sdoc-ask__acts">
+              <Button onClick={() => setAsk(null)}>계속 고치기</Button>
+              {word("버리기", discard)}
+            </p>
+          </div>
         ) : (
-          <>
-            <p>「나가기」를 고르면 이 창을 닫기 전까지 고친 글을 기억했다가, 이 파일을 다시 열 때 이어서 보여 줍니다.</p>
-            <Button variant="danger-ghost" size="sm" onClick={() => leave(true)}>
-              고친 글을 버리고 나가기
-            </Button>
-          </>
+          <div className="sdoc-ask">
+            <p className="t-lead">나가도 이 창을 닫기 전까지 고친 글을 기억했다가, 이 파일을 다시 열면 이어서 보여 줘요.</p>
+            <p className="sdoc-ask__acts">
+              <Button onClick={() => setAsk(null)}>계속 고치기</Button>
+              {word("나가기", () => leave(false))}
+              {word("버리고 나가기", () => leave(true))}
+            </p>
+          </div>
         )}
       </Sheet>
     </div>

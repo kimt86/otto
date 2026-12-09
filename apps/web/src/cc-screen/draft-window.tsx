@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { api, AuthError, NotFoundError, type Draft } from "../api.ts";
 import { EventsConnection } from "../events.ts";
-import { Empty, Icon, Skeleton } from "../ui/index.ts";
-import { DraftBody } from "./drafts.tsx";
+import { EmptyLine } from "../design/index.ts";
+import { BackLink, DraftBody, Wait } from "./drafts.tsx";
 import "./drafts.css";
 
 export function closeDraftView(id: string): void {
@@ -49,20 +49,13 @@ export function DraftWindow({ id }: { id: string }) {
       alive = false;
     };
   }, [id, key]);
-  const close = (
-    <button type="button" className="ccd-page__back ccd-view__close" onClick={() => closeDraftView(id)}>
-      <Icon name="chevronLeft" size={15} />
-      닫기
-    </button>
-  );
+  const close = <BackLink label="닫기" onClick={() => closeDraftView(id)} />;
   return (
-    <div className="ccd-view">
+    <div className="sart sart--window">
       {failed && !draft ? (
-        <Empty icon="alert" title="아티팩트를 못 불러왔습니다" actions={close}>
-          {failed}
-        </Empty>
+        <EmptyLine sentence={`아티팩트를 못 열었어요 — ${failed}`} action={close} />
       ) : !draft ? (
-        <Skeleton height={320} label="아티팩트 불러오는 중" />
+        <Wait label="아티팩트 불러오는 중" />
       ) : (
         <DraftBody draft={draft} now={now} back={close} />
       )}

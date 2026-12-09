@@ -1,13 +1,14 @@
-// 코드 메뉴 「아티팩트」 칸 #/workshop/drafts(2026-11-02 — 원격에서 맥 화면을 못 보니 다른 세션이 만든 시안을 앱에서 보게.
+// 작업실 「아티팩트」 지면 #/workshop/drafts(J1-3 에서 「오늘호」 꼴로 새로 짬: 명조 표제 · 프로젝트마다 장 · 덮개 격자(테두리 없이 사진 모서리 4) · 시안 하나는 읽기 지면).
+// (처음: 2026-11-02 — 원격에서 맥 화면을 못 보니 다른 세션이 만든 시안을 앱에서 보게.
 // 11-03 「시안 → 자료로 이름 바꾸고 프로젝트별로 묶어」, 11-09 「자료 → 아티팩트」 — 주소는 그대로). 올리기는 이 맥의 세션이 scripts/draft.mjs 로(core 는 읽기만).
 // 목록 = 프로젝트(올린 세션의 저장소)별 묶음 — 새로 고친 묶음 먼저, 묶음 안도 새로 고친 것 먼저, 프로젝트 없는 옛 것은 맨 끝 「그 밖」.
 // 아티팩트 하나 = 판 고르기 + 파일(그림·영상·HTML·PDF·글).
 // 11-09 빨리 뜨게(「너무 오래 걸려, 영상도 재생 버튼만 띡」): core 미리보기판(draft-previews.ts)이 있으면 목록 표지는 작은 그림(영상은 첫 장면),
 // 본문 그림은 가벼운 판(누르면 원본), 영상은 포스터·길이·크기를 먼저 보이고 moov 를 앞으로 옮긴 판으로 재생. 받기는 늘 원본.
 // HTML·SVG·글은 남이 만든 내용이라 sandbox iframe(allow-same-origin 없음 — 불투명 출처)으로만 띄운다. core 응답에도 CSP sandbox 가 붙는다.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { api, AuthError, draftFileUrl, NotFoundError, type Draft, type DraftFile, type DraftSummary } from "../api.ts";
-import { Empty, Icon, Skeleton } from "../ui/index.ts";
+import { EmptyLine, Icon, WordLink } from "../design/index.ts";
 import { ago } from "../sessions.tsx";
 import "./drafts.css";
 
@@ -22,13 +23,22 @@ export const durText = (sec: number) => {
   return hms[0] ? `${hms[0]}:${String(hms[1]).padStart(2, "0")}:${String(hms[2]).padStart(2, "0")}` : `${hms[1]}:${String(hms[2]).padStart(2, "0")}`;
 };
 
+/** 덮개 없는 아티팩트의 종류 낱말 */
+export const KIND_WORD: Record<DraftFile["kind"], string> = { image: "그림", video: "영상", page: "페이지", pdf: "PDF", text: "글" };
+
 export function DraftsPane({ draftId, refreshKey, now, onError }: { draftId: string | null; refreshKey: number; now: number; onError: (e: unknown) => void }) {
-  return <div className="ccd">{draftId ? <DraftPage key={draftId} id={draftId} refreshKey={refreshKey} now={now} onError={onError} /> : <DraftList refreshKey={refreshKey} now={now} onError={onError} />}</div>;
+  return <div className="sart">{draftId ? <DraftPage key={draftId} id={draftId} refreshKey={refreshKey} now={now} onError={onError} /> : <DraftList refreshKey={refreshKey} now={now} onError={onError} />}</div>;
+}
+
+/** 기다리는 자리: 글자 대신 숨 쉬는 괘선(화면 읽기에는 이름) */
+export function Wait({ label }: { label: string }) {
+  return <div className="sart-wait" role="status" aria-label={label} />;
 }
 
 function DraftList({ refreshKey, now, onError }: { refreshKey: number; now: number; onError: (e: unknown) => void }) {
   const [list, setList] = useState<DraftSummary[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
     api
@@ -41,61 +51,71 @@ function DraftList({ refreshKey, now, onError }: { refreshKey: number; now: numb
       .catch((e) => {
         if (!alive) return;
         if (e instanceof AuthError) onError(e);
-        else setFailed(e instanceof NotFoundError ? "OTTO 서버가 아직 옛 버전입니다" : errText(e));
+        else setFailed(e instanceof NotFoundError ? "OTTO 서버가 아직 옛 판이에요" : errText(e));
       });
     return () => {
       alive = false;
     };
-  }, [refreshKey, onError]);
-  if (failed && !list)
-    return (
-      <Empty icon="alert" title="아티팩트를 못 불러왔습니다">
-        {failed}
-      </Empty>
-    );
-  if (!list) return <Skeleton height={180} label="아티팩트 불러오는 중" />;
+  }, [refreshKey, tick, onError]);
+  if (failed && !list) return <EmptyLine sentence={`아티팩트를 아직 못 읽었어요 — ${failed}`} action={<WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} />} />;
+  if (!list) return <Wait label="아티팩트 불러오는 중" />;
   return <DraftListBody list={list} now={now} />;
 }
 
-/** 목록 그리기(서버 렌더 시험이 바로 부른다) */
+/** 덮개: 작은 판이 있으면 그것(영상은 첫 장면 + 재생 표시), 그림이면 원본, 그 밖은 종류 낱말 */
+export function Cover({ d, size = "card" }: { d: DraftSummary; size?: "card" | "thumb" }) {
+  const c = d.cover;
+  const img = c && (c.thumb || c.kind === "image");
+  return (
+    <span className={`sart-cover sart-cover--${size}${img || (c?.kind === "page" && size === "card") ? "" : " sart-cover--word"}`}>
+      {img ? (
+        // 미리보기판이 있으면 작은 그림(영상은 첫 장면), 없으면 그림 원본(옛 core·만드는 중)
+        <img src={draftFileUrl(d.id, c.v, c.name, c.thumb ? "thumb" : undefined)} alt="" loading="lazy" decoding="async" />
+      ) : c?.kind === "page" && size === "card" ? (
+        // 견본 페이지: 그 페이지를 1/4 로 줄여 덮개로(같은 sandbox — OTTO 출처를 주지 않는다). 누르기·초점은 받지 않는다
+        <iframe className="sart-cover__page" src={draftFileUrl(d.id, c.v, c.name)} title="" tabIndex={-1} aria-hidden="true" sandbox={DRAFT_IFRAME_SANDBOX} loading="lazy" referrerPolicy="no-referrer" />
+      ) : (
+        <span className="t-caption sart-cover__word">{c ? KIND_WORD[c.kind] : "빈 판"}</span>
+      )}
+      {c?.kind === "video" && c.thumb && (
+        <span className="sart-cover__play" aria-label="영상">
+          <Icon name="play" size={size === "card" ? 18 : 14} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** 목록 그리기(서버 렌더 시험이 바로 부른다): 표제 「아티팩트」 → 프로젝트마다 장(이름 명조) → 덮개 격자(덮개 + 제목 + 설명 + caption) */
 export function DraftListBody({ list, now }: { list: DraftSummary[]; now: number }) {
   if (!list.length)
     return (
-      <Empty icon="image" title="아직 올라온 아티팩트가 없습니다">
-        Claude 세션이 시안·아티팩트를 올리면 프로젝트별로 여기에 보입니다.
-      </Empty>
+      <div className="sart-list">
+        <p className="t-label sart-list__eyebrow">작업실</p>
+        <h2 className="t-display sart-list__title">아티팩트</h2>
+        <EmptyLine sentence="세션이 올린 시안이 아직 없어요." sub="세션이 scripts/draft.mjs 로 그림·견본 페이지를 올리면 프로젝트마다 여기에 모여요." />
+      </div>
     );
+  const groups = groupByProject(list);
   return (
-    <>
-      <h2 className="ccd__h">아티팩트</h2>
-      {groupByProject(list).map((g) => (
-        <section key={g.project ?? ""} className="ccd-group" aria-label={`${g.label} 아티팩트 ${g.items.length}개`}>
-          <h3 className="ccd-group__h">
-            <Icon name="folder" size={16} />
-            {g.label}
-            <span className="ccd-group__n">{g.items.length}</span>
-          </h3>
-          <ul className="ccd-grid">
-            {g.items.map((d) => (
-              <li key={d.id}>
-                <a className="ccd-card" href={`#/workshop/drafts/${d.id}`}>
-                  <span className="ccd-card__cover">
-                    {d.cover?.thumb || d.cover?.kind === "image" ? (
-                      // 미리보기판이 있으면 작은 그림(영상은 첫 장면), 없으면 그림 원본(옛 core·만드는 중)
-                      <img src={draftFileUrl(d.id, d.cover.v, d.cover.name, d.cover.thumb ? "thumb" : undefined)} alt="" loading="lazy" decoding="async" />
-                    ) : (
-                      <Icon name={d.cover?.kind === "video" ? "monitor" : "file"} size={28} />
-                    )}
-                    {d.cover?.kind === "video" && d.cover.thumb && (
-                      <span className="ccd-card__play" aria-label="영상">
-                        <Icon name="play" size={18} />
-                      </span>
-                    )}
-                  </span>
-                  <span className="ccd-card__title">{d.title}</span>
-                  {d.desc && <span className="ccd-card__desc">{d.desc}</span>}
-                  <span className="ccd-card__meta">
-                    {d.from ? `${d.from}, ` : ""}v{d.versions}, {ago(d.updatedAt, now)}
+    <div className="sart-list">
+      <p className="t-label sart-list__eyebrow">작업실 · {list.length}개</p>
+      <h2 className="t-display sart-list__title">아티팩트</h2>
+      {groups.map((g) => (
+        <section key={g.project ?? ""} className="sart-group" aria-label={`${g.label} 아티팩트 ${g.items.length}개`}>
+          <header className="sart-group__head">
+            <h3 className="t-title sart-group__name">{g.label}</h3>
+            <span className="t-caption sart-group__n">{g.items.length}개</span>
+          </header>
+          <ul className="sart-grid">
+            {g.items.map((d, i) => (
+              <li key={d.id} className="sart-tile" style={{ "--i": Math.min(i, 8) } as CSSProperties}>
+                <a className="sart-tile__in" href={`#/workshop/drafts/${d.id}`}>
+                  <Cover d={d} />
+                  <span className="t-body-strong sart-tile__title">{d.title}</span>
+                  {d.desc && <span className="t-caption sart-tile__desc">{d.desc}</span>}
+                  <span className="t-caption sart-tile__meta">
+                    {d.from ? `${d.from} · ` : ""}v{d.versions} · {ago(d.updatedAt, now)}
                   </span>
                 </a>
               </li>
@@ -103,7 +123,7 @@ export function DraftListBody({ list, now }: { list: DraftSummary[]; now: number
           </ul>
         </section>
       ))}
-    </>
+    </div>
   );
 }
 
@@ -135,58 +155,74 @@ function DraftPage({ id, refreshKey, now, onError }: { id: string; refreshKey: n
       .catch((e) => {
         if (!alive) return;
         if (e instanceof AuthError) onError(e);
-        else setFailed(e instanceof NotFoundError ? "없는 아티팩트입니다" : errText(e));
+        else setFailed(e instanceof NotFoundError ? "없는 아티팩트예요" : errText(e));
       });
     return () => {
       alive = false;
     };
   }, [id, refreshKey, onError]);
-  if (failed && !draft)
-    return (
-      <Empty icon="alert" title="아티팩트를 못 불러왔습니다" actions={<a href="#/workshop/drafts">아티팩트 목록으로</a>}>
-        {failed}
-      </Empty>
-    );
-  if (!draft) return <Skeleton height={320} label="아티팩트 불러오는 중" />;
+  if (failed && !draft) return <EmptyLine sentence={`아티팩트를 못 열었어요 — ${failed}`} action={<WordLink label="아티팩트 목록으로" href="#/workshop/drafts" />} />;
+  if (!draft) return <Wait label="아티팩트 불러오는 중" />;
   return <DraftBody draft={draft} now={now} />;
 }
 
-/** 시안 하나 그리기: 판을 고르면 그 판 파일. 처음엔 마지막 판 — 새 판이 오면 마지막 판을 따라간다(옛 판을 고른 동안은 그대로) */
+/** 「← 이름」 낱말(아이콘은 한 벌의 back 하나) */
+export function BackLink({ href, label, onClick }: { href?: string; label: string; onClick?: () => void }) {
+  const body = (
+    <>
+      <Icon name="back" size={18} />
+      <span className="d-word__text">{label}</span>
+    </>
+  );
+  return href !== undefined ? (
+    <a className="d-word sart-back" href={href}>
+      {body}
+    </a>
+  ) : (
+    <button type="button" className="d-word sart-back" onClick={onClick}>
+      {body}
+    </button>
+  );
+}
+
+/**
+ * 시안 하나: 위 한 줄(← 아티팩트 목록 — back 을 주면 그것) → label 프로젝트 → 명조 표제 → 설명(lead) → caption 올린 세션·때 → 판 낱말 줄 → 판 메모 → 파일들.
+ * 처음엔 마지막 판 — 새 판이 오면 마지막 판을 따라간다(옛 판을 고른 동안은 그대로).
+ */
 export function DraftBody({ draft, now, back }: { draft: Draft; now: number; back?: ReactNode }) {
   const [picked, setPicked] = useState<number | null>(null);
   const last = draft.versions.at(-1)!;
   const v = draft.versions.find((x) => x.n === picked) ?? last;
   return (
-    <article className="ccd-page">
-      {back === undefined ? (
-        <a className="ccd-page__back" href="#/workshop/drafts">
-          <Icon name="chevronLeft" size={15} />
-          아티팩트 목록
-        </a>
-      ) : (
-        back
-      )}
-      <h2 className="ccd__h">{draft.title}</h2>
-      {draft.desc && <p className="ccd-page__desc">{draft.desc}</p>}
-      <p className="ccd-page__meta">
-        {draft.from ? `${draft.from}, ` : ""}
+    <article className="sart-page">
+      <div className="sart-page__bar">{back === undefined ? <BackLink href="#/workshop/drafts" label="아티팩트 목록" /> : back}</div>
+      {draft.project && <p className="t-label sart-page__eyebrow">{draft.project}</p>}
+      <h2 className="t-display sart-page__title">{draft.title}</h2>
+      {draft.desc && <p className="t-lead sart-page__desc">{draft.desc}</p>}
+      <p className="t-caption sart-page__meta">
+        {draft.from ? `${draft.from} · ` : ""}
         {ago(v.at, now)} 올림
       </p>
       {draft.versions.length > 1 && (
-        <div className="ccd-versions" role="group" aria-label="판">
-          {[...draft.versions].reverse().map((x) => (
-            <button key={x.n} type="button" className="ccd-versions__opt" aria-pressed={x.n === v.n} onClick={() => setPicked(x.n === last.n ? null : x.n)}>
-              v{x.n}
-            </button>
+        <p className="d-words sart-versions" role="group" aria-label="판">
+          {[...draft.versions].reverse().map((x, i) => (
+            <span key={x.n} className="d-words__item">
+              {i > 0 && (
+                <span className="d-words__sep" aria-hidden="true">
+                  ·
+                </span>
+              )}
+              <WordLink label={`v${x.n}`} current={x.n === v.n} onClick={() => setPicked(x.n === last.n ? null : x.n)} ariaLabel={`${x.n}판${x.n === last.n ? "(마지막)" : ""}`} />
+            </span>
           ))}
-        </div>
+        </p>
       )}
-      {v.note && <p className="ccd-page__note">{v.note}</p>}
-      <div className="ccd-files">
+      {v.note && <p className="t-body sart-page__note">{v.note}</p>}
+      <div className="sart-files">
         {v.files.map((f) => (
           <FileView key={`${v.n}/${f.name}`} id={draft.id} n={v.n} file={f} />
         ))}
-        {v.files.length === 0 && <p className="ccd-page__note">이 판의 파일을 찾지 못했습니다.</p>}
+        {v.files.length === 0 && <EmptyLine sentence="이 판의 파일을 찾지 못했어요." />}
       </div>
     </article>
   );
@@ -196,17 +232,17 @@ function FileView({ id, n, file }: { id: string; n: number; file: DraftFile }) {
   const url = draftFileUrl(id, n, file.name);
   const pv = file.preview ?? null;
   return (
-    <section className="ccd-file" aria-label={file.name}>
+    <figure className={`sart-file sart-file--${file.kind}`} aria-label={file.name}>
       {file.kind === "image" ? (
         // 본문은 가벼운 판(있으면), 누르면 원본
         <a href={url} target="_blank" rel="noreferrer" title="누르면 원본">
-          <img className="ccd-file__img" src={pv?.view ? draftFileUrl(id, n, file.name, "view") : url} alt={file.name} loading="lazy" decoding="async" />
+          <img className="sart-file__img" src={pv?.view ? draftFileUrl(id, n, file.name, "view") : url} alt={file.name} loading="lazy" decoding="async" />
         </a>
       ) : file.kind === "video" ? (
         // 포스터(첫 장면)를 먼저, 재생은 moov 를 앞으로 옮긴 판(있으면). width·height 로 자리를 먼저 잡는다.
         // 포스터가 있으면 미리 받지 않는다(preload none — 길이·크기는 미리보기 정보에 있고, 미리 받기가 포스터와 망을 나눠 써 포스터가 늦었다: 측정 11-09)
         <video
-          className="ccd-file__video"
+          className="sart-file__video"
           src={pv?.play ? draftFileUrl(id, n, file.name, "play") : url}
           poster={pv?.poster ? draftFileUrl(id, n, file.name, "poster") : undefined}
           width={pv?.w || undefined}
@@ -217,20 +253,31 @@ function FileView({ id, n, file }: { id: string; n: number; file: DraftFile }) {
         />
       ) : file.kind === "pdf" ? (
         // 브라우저 PDF 뷰어는 sandbox 틀 안에서 뜨지 않는다. PDF 는 OTTO 출처의 스크립트로 돌지 않으니 sandbox 없이(core 도 PDF 엔 sandbox CSP 를 안 붙임)
-        <iframe className="ccd-file__frame ccd-file__frame--pdf" src={url} title={file.name} loading="lazy" referrerPolicy="no-referrer" />
+        <iframe className="sart-file__frame sart-file__frame--pdf" src={url} title={file.name} loading="lazy" referrerPolicy="no-referrer" />
       ) : (
-        <iframe className={`ccd-file__frame ccd-file__frame--${file.kind}`} src={url} title={file.name} sandbox={DRAFT_IFRAME_SANDBOX} loading="lazy" referrerPolicy="no-referrer" />
+        <iframe className={`sart-file__frame sart-file__frame--${file.kind}`} src={url} title={file.name} sandbox={DRAFT_IFRAME_SANDBOX} loading="lazy" referrerPolicy="no-referrer" />
       )}
-      <div className="ccd-file__bar">
-        <span className="ccd-file__name">{file.name}</span>
-        {file.kind === "video" && pv?.dur ? <span className="ccd-file__dur num">{durText(pv.dur)}</span> : null}
-        {pv?.w && pv.h ? <span className="ccd-file__dim num">{`${pv.w}×${pv.h}`}</span> : null}
-        <span className="ccd-file__size num">{sizeText(file.size)}</span>
-        <a href={url} target="_blank" rel="noreferrer">
-          새 창
-        </a>
-        <a href={`${url}?download=1`}>받기</a>
-      </div>
-    </section>
+      <figcaption className="sart-file__cap">
+        <span className="t-caption sart-file__meta">
+          <span className="sart-file__name">{file.name}</span>
+          {file.kind === "video" && pv?.dur ? ` · ${durText(pv.dur)}` : ""}
+          {pv?.w && pv.h ? ` · ${pv.w}×${pv.h}` : ""}
+          {` · ${sizeText(file.size)}`}
+        </span>
+        <span className="d-words sart-file__acts">
+          <a className="d-word" href={url} target="_blank" rel="noreferrer">
+            <span className="d-word__text">새 창</span>
+          </a>
+          <span className="d-words__item">
+            <span className="d-words__sep" aria-hidden="true">
+              ·
+            </span>
+            <a className="d-word" href={`${url}?download=1`}>
+              <span className="d-word__text">받기</span>
+            </a>
+          </span>
+        </span>
+      </figcaption>
+    </figure>
   );
 }

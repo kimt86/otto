@@ -50,7 +50,7 @@ const DESIGN_MD = `# 기록 화면 — 두 시안
 타임라인은 「하루를 읽는」 느낌이 살고, 카드는 한눈에 숫자가 보인다.
 `;
 
-const CURRENT_MD = `# CURRENT
+const CURRENT_MD = `# CURRENT — 마지막 갱신 2026-12-09
 
 ## 요약
 오늘·계획·기록 세 화면을 새 디자인 언어로 다시 짜는 중.
@@ -60,6 +60,61 @@ const CURRENT_MD = `# CURRENT
 ### 기록 화면 · 시안
 - 지금: 타임라인형·카드형 시안 비교
 - 다음: 고른 쪽으로 다듬기
+- 자세히: docs/record-drafts.md
+
+### 오늘 화면 · 움직임
+- 지금: 줄이 들어올 때 rise 한 가지로 맞추는 중
+- 다음: 지금 선이 내려가는 순간 다듬기
+- 자세히: worklog/
+
+## 남은 일
+- 들은 것 화면 와이어
+- 어두운 테마 대비 다시 재기
+
+## 사용자가 답해야 하는 것
+- 기록 화면을 타임라인형으로 갈지(추천: 타임라인형 — 하루를 읽는 느낌이 산다)
+`;
+
+const NOTES_MD = `# NOTES
+
+오래 갈 사실만 적는다 — 100줄 상한.
+
+## 결정
+- [2026-12-02] 상자 대신 여백과 1px 괘선으로만 나눈다 — docs/record-drafts.md
+- [2026-12-05] 숫자는 어디서나 tabular-nums — worklog/2026-12-05.md
+- [2026-12-08] 움직임은 rise·settle·land 셋만 쓴다
+
+## 기준값
+- [2026-12-06] 첫 화면 글꼴 전송량 0.8MB(명조 표제가 많은 화면) — research/2026-12-06-글꼴/측정.md
+- [2026-12-07] 폰 첫 화면 그리기 420ms
+
+## 함정
+- [2026-12-04] 헤드리스 Chrome 은 열린 SSE 때문에 시간 예산이 끝나지 않는다 — research/2026-12-06-글꼴/
+`;
+
+const RESEARCH_PLAN = `# 글꼴 세 벌 견주기
+
+명조 둘과 고딕 하나를 함께 쓸 때 첫 화면이 얼마나 무거워지는지 잰다.
+
+## 잰 것
+- Noto Serif KR 10조각
+- Newsreader 1조각
+- Wanted Sans 14조각
+
+## 알아낸 것
+조각은 화면에 나온 글자 범위만 받는다. 두 번째부터는 서비스 워커가 담아 둔 것을 쓴다.
+`;
+
+const README_MD = `# otto-ui
+
+하루를 읽는 앱의 새 얼굴. 종이와 먹, 인주 한 색.
+
+## 띄우기
+\`pnpm dev\` 뒤 http://localhost:5173 을 연다.
+
+## 폴더
+- \`apps/web\` — 화면
+- \`docs/\` — 설계와 결정
 `;
 
 const WORKLOG_MD = `# 12-09 작업 일지
@@ -85,7 +140,13 @@ export function demoRelay(base: number): DemoRelayFixture {
     doc("CURRENT.md", "state", CURRENT_MD, 30, base),
     doc("docs/record-drafts.md", "notes", DESIGN_MD, 50, base),
     doc(`worklog/${today}.md`, "worklog", WORKLOG_MD, 5, base, { date: today, summary: "오늘 화면 등장 움직임을 rise 한 가지로 맞췄다." }),
+    doc("NOTES.md", "notes", NOTES_MD, 240, base),
     doc("CLAUDE.md", "rule", "# 작업 규칙\n\n- 문서는 한국어, 식별자는 영어.\n- 시험이 통과한 것만 올린다.\n", 600, base),
+    doc("README.md", "other", README_MD, 2000, base),
+    doc("worklog/2026-12-08.md", "worklog", "# 지금 선 그리기\n\n## 한 줄 답\n지금 시각에 인주 1px 선을 걸고 분마다 옮긴다.\n\n## 무엇을 했나\n- 하루 줄에 지금 선을 넣음\n- 지난 일은 ink-3 로 가라앉힘\n", 1500, base, { date: "2026-12-08", summary: "지금 시각에 인주 1px 선을 걸었다." }),
+    doc("worklog/2026-12-05.md", "worklog", "# 숫자 글꼴 맞추기\n\n## 한 줄 답\n숫자는 어디서나 tabular-nums 로 맞췄다.\n", 5800, base, { date: "2026-12-05", summary: "숫자는 어디서나 tabular-nums." }),
+    doc("research/2026-12-06-글꼴/계획.md", "research", RESEARCH_PLAN, 4300, base, { date: "2026-12-06" }),
+    doc("research/2026-12-06-글꼴/측정.md", "research", "# 측정\n\n| 글꼴 | 조각 | 바이트 |\n|---|---|---|\n| Noto Serif KR | 10 | 382,124 |\n| Newsreader | 1 | 132,000 |\n| Wanted Sans | 14 | 297,520 |\n", 4200, base, { date: "2026-12-06" }),
   ];
   const crewDocs = [doc("CURRENT.md", "state", "# CURRENT\n\n## 요약\n모임 사진첩 칸을 붙였다. 사진 크기 줄이기가 남았다.\n", 45, base)];
   return {
@@ -130,6 +191,35 @@ export function demoRelay(base: number): DemoRelayFixture {
     docs: {
       [OTTO_REPO]: { items: ottoDocs.map(([d]) => d), texts: Object.fromEntries(ottoDocs.map(([d, t]) => [d.path, t])) },
       [CREW_REPO]: { items: crewDocs.map(([d]) => d), texts: Object.fromEntries(crewDocs.map(([d, t]) => [d.path, t])) },
+    },
+    memos: {
+      [OTTO_REPO]: {
+        "다음에 할 일.md": "# 다음에 할 일\n\n- [x] 기록 화면 시안 두 개 만들기\n- [ ] 타임라인형으로 갈지 정하기\n- [ ] 지금 선 움직임 다듬기\n- [ ] 어두운 테마 대비 다시 재기\n\n> 저녁판으로 넘어갈 때 종이가 먹지로 바뀌는 순간을 한 번 더 본다.\n",
+        "회의 메모.md": "# 회의 메모 — 12월 9일\n\n오늘 화면은 **하루를 읽는** 느낌이 먼저다. 숫자는 크게 하나만.\n\n## 정한 것\n- 카드 그림자를 없앤다\n- 줄마다 30ms 차로 들어온다\n",
+        "링크 모음.md": "# 링크 모음\n\n- 글꼴 견본: research/2026-12-06-글꼴/계획.md\n- 색 대비 계산은 node 로 다시 잰다\n",
+      },
+    },
+    dirs: {
+      [OTTO_REPO]: {
+        "": [
+          { name: "apps", dir: true, size: 0 },
+          { name: "docs", dir: true, size: 0 },
+          { name: "research", dir: true, size: 0 },
+          { name: "worklog", dir: true, size: 0 },
+          { name: "CLAUDE.md", dir: false, size: 96 },
+          { name: "CURRENT.md", dir: false, size: 812 },
+          { name: "NOTES.md", dir: false, size: 1240 },
+          { name: "README.md", dir: false, size: 402 },
+          { name: "package.json", dir: false, size: 1180 },
+        ],
+        apps: [{ name: "web", dir: true, size: 0 }],
+        "apps/web": [
+          { name: "src", dir: true, size: 0 },
+          { name: "index.html", dir: false, size: 620 },
+          { name: "vite.config.ts", dir: false, size: 1460 },
+        ],
+        docs: [{ name: "record-drafts.md", dir: false, size: 512 }],
+      },
     },
     statusDocs: { [OTTO_REPO]: CURRENT_MD, [CREW_REPO]: crewDocs[0]![1] },
     perms: [
