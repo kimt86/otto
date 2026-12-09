@@ -1,13 +1,17 @@
 // 맡긴 일(Aside) — 작업실 안 #/workshop/aside(tasks-nav.ts). docs/design.md §3 부품과 §5.4 작업실 말투로 새로 짠 화면(J1-1, 2026-12-09).
 // 모양은 옛 화면(떠 있는 + 단추·회색 판 줄·색 상태 점·테두리 입력창)에서 아무것도 가져오지 않았다. 자료·호출은 tasks-model.ts·api.ts 그대로.
-//   목록(TaskList): display 「맡긴 일」 + 낱말 링크(새로 맡기기 · 마스터 · 새로 읽기) → 장 「도는 중」 → 장 「지난 일」(프로필이 둘 이상이면 label 소제목) → 장 「대본」.
+//   목록(TaskList): display 「맡긴 일」 + OTTO 문장(「확인할 일」을 누르면 그 장으로) + 낱말 링크(새로 맡기기 · 마스터 · 새로 읽기)
+//     → 인주 label 장 「확인 필요 n」(내 차례가 맨 위, §5.4) → 장 「도는 중」 → 장 「지난 일」(프로필이 둘 이상이면 label 소제목) → 장 「대본」.
 //     줄 = 제목(body-strong) + 상태 낱말(도는 중 + 숨쉬는 점 / 끝남 ink-3 / 확인 필요 인주 / 멈춤) + caption 한 줄(프로필 · 프로젝트 · 언제).
-//   새로 맡기기(TaskNew): display 질문 「무엇을 맡길까요?」 아래 명조 밑줄 입력 한 칸 → 「누구에게」 낱말 고르기 → 「어느 프로젝트」 낱말 고르기 → 주 단추 「맡기기」.
+//   새로 맡기기(TaskNew): display 질문 「무엇을 맡길까요?」 아래 명조 밑줄 입력 한 칸(글이 있으면 밑줄 오른쪽 인주 ↑ — 폰에서 키보드 위로 바로 보냄)
+//     → 「누구에게」 낱말 고르기 → 「어느 프로젝트」 한 줄(「OTTO 권함 · 바꾸기」, 누르면 최근 넷 + 더 보기) → 주 단추 「~에게 맡기기」.
 //     프로젝트를 「OTTO 권함」(기본)으로 두면 보낼 때 권함을 받아 OTTO 문장(Lead)으로 한 번 묻는다(권함이 없으면 「그 밖」으로 바로, O-19).
-//   대화(TaskChatView): 내 말은 오른쪽 paper-sunk 칩, Aside 답은 왼쪽 본문 + label 「Aside · 시각」. 도는 중이면 숨쉬는 점 + 지난 시간 + 중간 글.
+//   대화(TaskChatView): 머리에 상태 낱말 + (확인 필요면) 까닭 한 줄 + 낱말 「이어서 말하기」(입력으로 뛰어 초점). 도는 중·확인 필요면 마지막 줄로 열린다.
+//     내 말은 오른쪽 paper-sunk 칩, Aside 답은 왼쪽 본문 + label 「Aside · 시각」. 도는 중이면 숨쉬는 점 + 지난 시간(중간 글이 마지막 답과 같으면 뺀다).
 //     입력은 지면 끝 밑줄 한 줄(TaskLine): 도는 중이면 끼어들기(steer), 끝났으면 이어 말하기. 답에 ```js 가 있으면 낱말 「대본으로 저장」.
-//   대본(TaskScriptView): 이름 Field · 코드(paper-sunk 바닥, mono) · 낱말 링크(저장 · 되돌리기 · 만든 대화 · 지우기) · 주 단추 「실행」 · 장 「실행 기록」.
-//   마스터(MasterView): 대화와 같은 꼴. 잇단 맡김은 「두 곳에 맡김」 묶음 줄(누구 · 무엇 · 상태 낱말).
+//   대본(TaskScriptView): 이름 Field · 코드(paper-sunk 바닥, mono, 글 따라 자라는 높이) · 낱말 링크(저장 · 되돌리기 · 만든 대화 · 지우기) · 주 단추 「실행」 · 장 「실행 기록」.
+//   마스터(MasterView): 대화와 같은 꼴. 눈썹 글은 사람 말(「여러 프로필에 나눠 맡기기」), 모델 이름은 「모델」을 눌렀을 때만.
+//     잇단 맡김은 「두 곳에 맡김」 묶음 줄(누구 · 무엇 · 상태 낱말).
 // 바뀌면 core 가 tasks.updated · tasks.script_updated 를 내고 App 이 signal 을 올린다(다시 읽음).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import Markdown from "react-markdown";
@@ -245,15 +249,48 @@ const COUNT_WORD = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일�
 /** 1~10 은 낱말(하나·둘…), 그 위는 「11개」 */
 export const countWord = (n: number) => COUNT_WORD[n] ?? `${n}개`;
 
-/** 목록 머리의 OTTO 한두 문장(지금 도는 것 · 확인할 것). 할 말이 없으면 null */
-export function listSay(data: TaskListData, running: number): string | null {
+/** 「확인 필요」 장의 id(OTTO 문장의 「확인할 일」이 이리로 뛴다) */
+export const CHECK_ID = "tasks-check";
+
+/** 목록 머리의 OTTO 문장 조각: 도는 것 · 확인할 것(「확인할 일」 낱말과 그 뒤) · 할 일 없음 */
+function listSayParts(data: TaskListData, running: number): { run: string; check: [string, string] | null; idle: string } {
   const check = data.chats.filter((c) => c.status === "failed").length;
   const m = data.master?.running ? 1 : 0;
-  const parts: string[] = [];
-  if (running + m) parts.push(`지금 도는 일이 ${countWord(running + m)} 있어요.`);
-  if (check) parts.push(`확인할 일${running + m ? "도" : "이"} ${countWord(check)} 있어요.`);
-  if (!parts.length && data.chats.length) parts.push("도는 일은 없어요. 맡긴 일은 모두 끝났어요.");
-  return parts.length ? parts.join(" ") : null;
+  return {
+    run: running + m ? `지금 도는 일이 ${countWord(running + m)} 있어요.` : "",
+    check: check ? [`확인할 일${running + m ? "도" : "이"}`, ` ${countWord(check)} 있어요.`] : null,
+    idle: !running && !m && !check && data.chats.length ? "도는 일은 없어요. 맡긴 일은 모두 끝났어요." : "",
+  };
+}
+
+/** 목록 머리의 OTTO 한두 문장(지금 도는 것 · 확인할 것). 할 말이 없으면 null */
+export function listSay(data: TaskListData, running: number): string | null {
+  const x = listSayParts(data, running);
+  const s = [x.run, x.check ? x.check.join("") : "", x.idle].filter(Boolean).join(" ");
+  return s || null;
+}
+
+/** OTTO 문장. 「확인할 일」은 낱말 링크 — 누르면 「확인 필요」 장으로 뛴다 */
+function ListSay({ data, running }: { data: TaskListData; running: number }) {
+  const x = listSayParts(data, running);
+  if (!x.run && !x.check && !x.idle) return null;
+  const jump = x.check ? (
+    <>
+      <button
+        type="button"
+        className="tasks-jump"
+        onClick={() => {
+          const el = document.getElementById(CHECK_ID);
+          if (typeof el?.scrollIntoView === "function") el.scrollIntoView({ block: "start", behavior: "smooth" });
+        }}
+      >
+        {x.check[0]}
+      </button>
+      {x.check[1]}
+    </>
+  ) : null;
+  if (x.idle) return <Lead>{x.idle}</Lead>;
+  return <Lead>{x.run ? [x.run, jump] : [jump]}</Lead>;
 }
 
 /** 빈 목록 예시(누르면 새로 맡기기 입력칸에 채움) */
@@ -283,7 +320,10 @@ export function TaskList({
   };
   const projName = (id: string | null) => (id ? (projects.find((x) => x.key === id)?.name ?? "") : "");
   const g = data ? chatGroups(data.chats) : null;
-  const groups = g ? (p ? profileGroups(g.rest, shown, def) : [{ profile: null, items: g.rest }]).filter((x) => x.items.length > 0) : [];
+  // 확인 필요(실패)는 내 차례 — 「지난 일」 묶음에서 빼서 맨 위 장으로
+  const checks = g ? g.rest.filter((c) => c.status === "failed") : [];
+  const past = g ? g.rest.filter((c) => c.status !== "failed") : [];
+  const groups = g ? (p ? profileGroups(past, shown, def) : [{ profile: null, items: past }]).filter((x) => x.items.length > 0) : [];
   const live = g?.running ?? [];
   const master = data?.master ?? null;
   const empty = !!data && data.chats.length === 0 && data.scripts.length === 0;
@@ -300,7 +340,7 @@ export function TaskList({
         title="맡긴 일"
         below={
           <>
-            {data && listSay(data, live.length) && <Lead>{listSay(data, live.length)!}</Lead>}
+            {data && <ListSay data={data} running={live.length} />}
             <WordLinks className="tasks-head__links" items={links} />
             {data && !data.available && <p className="t-caption tasks-head__note">지금은 Aside 에 닿지 않아요. 지난 일과 대본은 읽을 수 있어요.</p>}
           </>
@@ -320,6 +360,21 @@ export function TaskList({
         />
       ) : (
         <div className="tasks-chapters">
+          {checks.length > 0 && (
+            <Chapter id={CHECK_ID} small title={`확인 필요 ${checks.length}`} className="tasks-ch tasks-ch--check">
+              <ul className="tasks-lines">
+                {checks.map((c) => (
+                  <TaskRow
+                    key={c.id}
+                    href={taskChatHash(c.id)}
+                    on={current.chat === c.id}
+                    title={c.title}
+                    last={join([c.error, nameOf(c.account), projName(c.projectId), ago(c.updatedAt, now)])}
+                  />
+                ))}
+              </ul>
+            </Chapter>
+          )}
           {(live.length > 0 || master?.running) && (
             <Chapter title="도는 중" className="tasks-ch tasks-ch--live">
               <ul className="tasks-lines">
@@ -360,7 +415,7 @@ export function TaskList({
                           on={current.chat === c.id}
                           title={c.title}
                           state={chatState(c.status)}
-                          last={join([SOURCE_WORD[c.source], c.status === "failed" ? c.error : "", projName(c.projectId), ago(c.updatedAt, now)])}
+                          last={join([SOURCE_WORD[c.source], projName(c.projectId), ago(c.updatedAt, now)])}
                         />
                       ))}
                     </ul>
@@ -465,8 +520,12 @@ export function TaskLine({ draftKey, label, placeholder, disabled = false, onSen
 
 // ── 새로 맡기기 ─────────────────────────────
 
+/** 「바꾸기」를 펼쳤을 때 처음 보일 프로젝트 수(최근 것부터 — 나머지는 「더 보기」) */
+export const PICK_ROWS = 4;
+
 /**
- * 「어느 프로젝트 일인가요」: OTTO 권함(기본 — 보낼 때 권함을 받아 묻는다) · 그 밖 · 프로젝트 하나를 낱말로 고른다.
+ * 「어느 프로젝트 일인가요」: 기본은 한 줄(「OTTO 권함 · 바꾸기」). 「바꾸기」를 누르면 OTTO 권함 · 그 밖 · 최근 프로젝트 넷 · 더 보기.
+ * 낱말 사이 점은 줄 머리에서 잘린다(.tasks-pick__clip) — 둘째 줄이 「· 」로 시작하지 않게.
  * pending 이 있으면(보낼 때 권함이 나옴) OTTO 가 문장으로 묻고 권한 프로젝트 · 그 밖으로 · 그만 낱말을 보인다.
  */
 export function ProjectPicker({
@@ -477,6 +536,7 @@ export function ProjectPicker({
   onPick,
   onCancel,
   disabled,
+  defaultOpen = false,
 }: {
   projects: { key: string; name: string }[];
   value: string;
@@ -485,7 +545,11 @@ export function ProjectPicker({
   onPick: (projectId: string | null) => void;
   onCancel: () => void;
   disabled?: boolean | undefined;
+  /** 처음부터 펼쳐 둘지(기본은 한 줄로 접음) */
+  defaultOpen?: boolean;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [all, setAll] = useState(false);
   if (pending)
     return (
       <div className="tasks-ask" role="group" aria-label="OTTO 권함">
@@ -504,19 +568,40 @@ export function ProjectPicker({
         </Lead>
       </div>
     );
+  const chosen = value === PROJECT_AUTO ? "OTTO 권함" : value === PROJECT_NONE ? "그 밖" : (projects.find((x) => x.key === value)?.name ?? "OTTO 권함");
+  // 최근 넷(고른 것이 그 밖에 있으면 끝에 하나 더) — 「더 보기」를 누르면 모두
+  const head = projects.slice(0, PICK_ROWS);
+  const picked = projects.find((x) => x.key === value);
+  const few = picked && !head.includes(picked) ? [...head, picked] : head;
+  // 하나만 숨게 되면 「1개 더 보기」 대신 그냥 다 보인다
+  const list = all || projects.length - few.length < 2 ? projects : few;
+  const hidden = projects.length - list.length;
   return (
     <section className="tasks-pick" aria-labelledby="tasks-pick-proj">
       <h2 className="t-label tasks-pick__name" id="tasks-pick-proj">
         어느 프로젝트
       </h2>
-      <WordLinks
-        className="tasks-pick__words"
-        items={[
-          { label: "OTTO 권함", current: value === PROJECT_AUTO, disabled: !!disabled, onClick: () => onChange(PROJECT_AUTO) },
-          { label: "그 밖", ariaLabel: "그 밖(프로젝트 없음)", current: value === PROJECT_NONE, disabled: !!disabled, onClick: () => onChange(PROJECT_NONE) },
-          ...projects.map((x) => ({ label: x.name, current: value === x.key, disabled: !!disabled, onClick: () => onChange(x.key) })),
-        ]}
-      />
+      {!open ? (
+        <WordLinks
+          className="tasks-pick__words"
+          items={[
+            { label: chosen, current: true, disabled: !!disabled, onClick: () => setOpen(true) },
+            { label: "바꾸기", disabled: !!disabled, onClick: () => setOpen(true) },
+          ]}
+        />
+      ) : (
+        <div className="tasks-pick__clip">
+          <WordLinks
+            className="tasks-pick__words tasks-pick__words--all"
+            items={[
+              { label: "OTTO 권함", current: value === PROJECT_AUTO, disabled: !!disabled, onClick: () => onChange(PROJECT_AUTO) },
+              { label: "그 밖", ariaLabel: "그 밖(프로젝트 없음)", current: value === PROJECT_NONE, disabled: !!disabled, onClick: () => onChange(PROJECT_NONE) },
+              ...list.map((x) => ({ label: x.name, current: value === x.key, disabled: !!disabled, onClick: () => onChange(x.key) })),
+              ...(hidden > 0 ? [{ label: `${hidden}개 더 보기`, onClick: () => setAll(true) }] : []),
+            ]}
+          />
+        </div>
+      )}
       <p className="t-caption tasks-pick__note">{value === PROJECT_AUTO ? "보낼 때 OTTO 가 맞는 프로젝트를 한 번 물어요." : value === PROJECT_NONE ? "프로젝트에 묶지 않아요." : "이 프로젝트 방 「맡긴 일」에 함께 보여요."}</p>
     </section>
   );
@@ -610,7 +695,13 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
               }
             }}
           />
-          <DictateButton target={() => area.current} className="tasks-new__mic" disabled={busy || !!pending} />
+          {text.trim() && !pending ? (
+            <button type="submit" className="tasks-say__send tasks-new__send" aria-label={toMaster ? "마스터에게 맡기기" : curName ? `${curName} 에게 맡기기` : "맡기기"} disabled={busy || blocked}>
+              <Icon name="send" size={18} />
+            </button>
+          ) : (
+            <DictateButton target={() => area.current} className="tasks-new__mic" disabled={busy || !!pending} />
+          )}
         </div>
         {!list ? (
           <Wait />
@@ -633,7 +724,7 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
             )}
             {!toMaster && (
               <ProjectPicker
-                projects={projects.map((x) => ({ key: x.key, name: x.name }))}
+                projects={[...projects].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0)).map((x) => ({ key: x.key, name: x.name }))}
                 value={proj}
                 onChange={setProj}
                 pending={pending}
@@ -765,15 +856,27 @@ export function TaskMessageView({ m, title, chatId, onSaved, onError }: { m: Tas
   );
 }
 
-/** 처음 열 때는 머리부터 읽고, 그 뒤 말이 늘면 끝(입력 줄)이 보이게 */
-function useScrollOnMore(end: React.RefObject<HTMLElement | null>, count: number) {
+/**
+ * 말이 늘면 끝(입력 줄)이 보이게. 처음 열 때는 atEnd 면(도는 중 · 확인 필요 — 지금 일이 끝에 있다) 끝에서, 아니면 머리부터.
+ */
+function useScrollOnMore(end: React.RefObject<HTMLElement | null>, count: number, atEnd = false) {
   const seen = useRef<number | null>(null);
   useEffect(() => {
     if (count === 0) return;
-    if (seen.current !== null && count > seen.current && typeof end.current?.scrollIntoView === "function") end.current.scrollIntoView({ block: "end", behavior: "smooth" });
+    const el = end.current;
+    const first = seen.current === null;
+    if (typeof el?.scrollIntoView === "function" && ((first && atEnd) || (!first && count > seen.current!))) el.scrollIntoView({ block: "end", behavior: first ? "auto" : "smooth" });
     seen.current = count;
-  }, [end, count]);
+  }, [end, count, atEnd]);
 }
+
+/** 입력 줄로 뛰어 초점(머리의 「이어서 말하기」) */
+const focusLine = (draftKey: string) => {
+  const t = document.getElementById(`tasks-say-${draftKey}`);
+  if (!(t instanceof HTMLTextAreaElement)) return;
+  if (typeof t.scrollIntoView === "function") t.scrollIntoView({ block: "center", behavior: "smooth" });
+  t.focus({ preventScroll: true });
+};
 
 /** 도는 중: 숨쉬는 점 · 지난 시간 · Aside 중간 글 */
 function Working({ since, text, label = "도는 중" }: { since: string | null; text?: string | null; label?: string }) {
@@ -788,6 +891,37 @@ function Working({ since, text, label = "도는 중" }: { since: string | null; 
       <StateText state="running">{sec !== null ? `${label} · ${sinceText(sec)}` : label}</StateText>
       {text && <p className="t-body tasks-working__text">{text}</p>}
     </li>
+  );
+}
+
+/** 도는 중 줄의 중간 글: 마지막 Aside 답과 같으면 null(같은 문장을 두 번 쓰지 않는다) */
+export function workingText(chat: Pick<TaskChat, "progress">, messages: TaskMessage[]): string | null {
+  const lastSaid = [...messages].reverse().find((m) => m.role === "aside")?.text.trim() ?? "";
+  return chat.progress && chat.progress.trim() !== lastSaid ? chat.progress : null;
+}
+
+/** 대화 머리: 눈썹 글 · 표제 · 상태 낱말 줄. 확인 필요면 까닭 한 줄 + 낱말 「이어서 말하기」(입력으로 뛴다) */
+export function ChatHead({ chat, profiles, onStop, onJump }: { chat: TaskChat; profiles?: AsideProfiles | null | undefined; onStop?: () => void; onJump?: () => void }) {
+  const running = chat.status === "running";
+  const state = chatState(chat.status);
+  const gone = isGoneChat(chat);
+  return (
+    <Head
+      eyebrow={join([profileLabel(profiles, chat.account), SOURCE_WORD[chat.source]])}
+      title={chat.title}
+      size={chat.title.length > 18 ? "title" : "display"}
+      below={
+        <>
+          <p className="tasks-head__state">
+            {!running && <StateText state={state} />}
+            <span className="t-caption">{dayTime(chat.createdAt)} 시작</span>
+            {running && <WordLink label="멈추기" {...(onStop ? { onClick: onStop } : {})} />}
+            {state === "check" && !gone && <WordLink label="이어서 말하기" {...(onJump ? { onClick: onJump } : {})} />}
+          </p>
+          {state === "check" && chat.error && <p className="t-body tasks-head__why">{chat.error}</p>}
+        </>
+      }
+    />
   );
 }
 
@@ -810,9 +944,9 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
       });
   }, [id]);
   useEffect(() => load(), [load, signal]);
-  // 새 말이 오면 끝(입력 줄)이 보이게
+  // 새 말이 오면 끝(입력 줄)이 보이게. 도는 중 · 확인 필요는 처음부터 끝에서 연다
   const count = data ? data.messages.length + (data.chat.progress ? 1 : 0) : 0;
-  useScrollOnMore(end, count);
+  useScrollOnMore(end, count, data ? data.chat.status === "running" || data.chat.status === "failed" : false);
 
   if (missing)
     return (
@@ -839,33 +973,22 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
         onListChanged();
       })
       .catch(onError);
-  const state = chatState(chat.status);
+  const draftKey = `tasks:${chat.id}`;
   return (
     <article className="ws-page tasks tasks--chat" aria-label={chat.title}>
-      <Head
-        eyebrow={join([profileLabel(profiles, chat.account), SOURCE_WORD[chat.source]])}
-        title={chat.title}
-        size={chat.title.length > 18 ? "title" : "display"}
-        below={
-          <p className="tasks-head__state">
-            {!running && <StateText state={state} />}
-            <span className="t-caption">{dayTime(chat.createdAt)} 시작</span>
-            {running && <WordLink label="멈추기" onClick={() => void act(api.taskStop(chat.id), "멈추라고 했어요")} />}
-          </p>
-        }
-      />
+      <ChatHead chat={chat} profiles={profiles} onStop={() => void act(api.taskStop(chat.id), "멈추라고 했어요")} onJump={() => focusLine(draftKey)} />
       <ol className="tasks-talk">
         {messages.map((m) => (
           <TaskMessageView key={m.id} m={m} title={chat.title} chatId={chat.id} onSaved={onListChanged} onError={onError} />
         ))}
-        {running && <Working since={chat.turnAt} text={chat.progress} />}
+        {running && <Working since={chat.turnAt} text={workingText(chat, messages)} />}
       </ol>
       <div ref={end} className="tasks-end">
         {gone ? (
           <GoneLine chat={chat} messages={messages} />
         ) : (
           <TaskLine
-            draftKey={`tasks:${chat.id}`}
+            draftKey={draftKey}
             label={running ? "끼어들어 말하기" : "이어서 말하기"}
             placeholder={running ? "끼어들어 말하기" : "이어서 말하기"}
             onSend={(t) => void (running ? act(api.taskSteer(chat.id, t), "끼어들어 말했어요") : act(api.taskSay(chat.id, t)))}
@@ -937,6 +1060,9 @@ export function TaskScriptView({
   const [code, setCode] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState<"" | "save" | "run" | "delete">("");
+  const codeRef = useRef<HTMLTextAreaElement>(null);
+  // 코드 칸은 손잡이 없이 글 따라 자란다(60줄까지, 넘으면 그 안에서 민다)
+  useGrow(codeRef, code ?? data?.script.code ?? "", 60);
   const err = useRef(onError);
   err.current = onError;
   const load = useCallback(() => {
@@ -1033,11 +1159,12 @@ export function TaskScriptView({
           </label>
           <textarea
             id={`tasks-code-${script.id}`}
+            ref={codeRef}
             className="tasks-code"
             value={curCode}
             spellCheck={false}
             onChange={(e) => setCode(e.target.value)}
-            rows={Math.min(24, Math.max(6, curCode.split("\n").length + 1))}
+            rows={4}
           />
         </div>
         <WordLinks
@@ -1144,11 +1271,11 @@ export function MasterView({ signal, list, onError }: { signal: number; list: Ta
   }, []);
   useEffect(() => load(), [load, signal]);
   const count = data ? data.lines.length + (data.running ? 1 : 0) : 0;
-  useScrollOnMore(end, count);
+  useScrollOnMore(end, count, !!data?.running);
   if (!data)
     return (
       <article className="ws-page tasks">
-        <Head title="마스터" />
+        <Head eyebrow="여러 프로필에 나눠 맡기기" title="마스터" />
         <Wait />
       </article>
     );
@@ -1163,7 +1290,7 @@ export function MasterView({ signal, list, onError }: { signal: number; list: Ta
   return (
     <article className="ws-page tasks tasks--chat" aria-label="마스터">
       <Head
-        eyebrow={`OpenRouter · ${data.model}`}
+        eyebrow="여러 프로필에 나눠 맡기기"
         title="마스터"
         below={
           <WordLinks
@@ -1190,6 +1317,7 @@ export function MasterView({ signal, list, onError }: { signal: number; list: Ta
             void act(api.masterModel(model.trim()), "모델을 바꿨어요").then(() => setModelOpen(false));
           }}
         >
+          <p className="t-caption tasks-model__now">지금 모델 · {data.model}</p>
           <Field label="OpenRouter 모델" value={model} onChange={setModel} onSubmit={() => undefined} />
           <WordLinks
             className="tasks-model__picks"

@@ -1,5 +1,6 @@
 // 맡긴 일(#/workshop/aside) — 순수 함수 · 새 지면(J1-1, docs/design.md §3·§5.4) · 답 그리기 · 입력 한 줄 · 프로젝트 고르기 · 새 세션 시트 · 주소.
 // 새 화면 약속: 떠 있는 + 단추·회색 판 줄·색 상태 점·테두리 입력창·「Enter/Shift」 안내 줄·「맥서버」 말이 없다. 상태는 낱말(도는 중·끝남·확인 필요·멈춤).
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AsideProfiles, MasterLine, TaskChat, TaskMessage, TaskScript } from "./api.ts";
@@ -19,7 +20,7 @@ import {
   shownProfiles,
 } from "./tasks-model.ts";
 import { TASKS_HASH, taskChatHash, taskScriptHash, tasksRoute } from "./tasks-nav.ts";
-import { ASIDE_GONE, countWord, isGoneChat, listSay, masterItems, ProjectPicker, StateText, TaskLine, TaskList, TaskMessageView, TasksSpace } from "./tasks-view.tsx";
+import { ASIDE_GONE, ChatHead, CHECK_ID, countWord, isGoneChat, listSay, masterItems, PICK_ROWS, ProjectPicker, StateText, TaskLine, TaskList, TaskMessageView, TasksSpace, workingText } from "./tasks-view.tsx";
 import { typedPathOf } from "./new-session.tsx";
 import { parseHash } from "./nav.ts";
 
@@ -165,18 +166,28 @@ describe("목록 지면", () => {
     ],
     scripts: [script(1, { lastRun: { id: 1, scriptId: 1, status: "ok", output: "", error: null, ms: 1200, startedAt: "2026-12-03T04:58:00Z", endedAt: "2026-12-03T04:58:02Z" } }), script(2)],
   };
-  it("명조 표제 「맡긴 일」 + OTTO 한 문장 + 낱말 링크, 장 「도는 중 · 지난 일 · 대본」 차례", () => {
+  it("명조 표제 「맡긴 일」 + OTTO 문장 + 낱말 링크, 장 「확인 필요 n · 도는 중 · 지난 일 · 대본」 차례", () => {
     const h = renderToStaticMarkup(<TaskList data={data} current={{ chat: "b" }} now={now} projects={[{ key: "p-move", name: "이사 준비" }]} />);
     expectNewFace(h);
     expect(h).toMatch(/<h1 class="t-display tasks-head__title">맡긴 일<\/h1>/);
     expect(h).toContain("지금 도는 일이 하나 있어요.");
+    // 「확인할 일」은 그 장으로 뛰는 낱말
+    expect(h).toMatch(/<button type="button" class="tasks-jump">확인할 일도<\/button> 하나 있어요\./);
     expect(h).toMatch(/class="d-word d-word--seal" href="#\/workshop\/aside\/new"><span class="d-word__text">새로 맡기기/);
     expect(h).toContain('aria-label="Aside 대화 새로 읽기"');
-    expect(h).toMatch(/t-title d-chapter__title[^>]*>도는 중<.*대화 b.*열어 보는 중.*t-title d-chapter__title[^>]*>지난 일<.*대화 c.*확인 필요.*직접 · 로그인 필요.*대화 a.*끝남.*이사 준비.*대화 d.*멈춤.*t-title d-chapter__title[^>]*>대본<.*대본 1.*성공 · 1\.2초.*대본 2.*아직 안 돌림/s);
+    expect(h).toMatch(
+      new RegExp(
+        `id="${CHECK_ID}".*t-label d-chapter__title[^>]*>확인 필요 1<.*대화 c.*로그인 필요.*t-title d-chapter__title[^>]*>도는 중<.*대화 b.*열어 보는 중.*t-title d-chapter__title[^>]*>지난 일<.*대화 a.*끝남.*이사 준비.*대화 d.*멈춤.*t-title d-chapter__title[^>]*>대본<.*대본 1.*성공 · 1\\.2초.*대본 2.*아직 안 돌림`,
+        "s",
+      ),
+    );
+    expect(h).toContain("tasks-ch--check");
+    // 확인 필요 줄은 「지난 일」에 다시 나오지 않는다
+    expect(h.split("대화 c").length - 1).toBe(1);
     // 지금 연 줄 · 상태는 낱말(도는 중 장 안에서는 숨쉬는 점만)
     expect(h).toContain('href="#/workshop/aside/c/b" aria-current="page"');
     expect(h).toContain('href="#/workshop/aside/s/1"');
-    expect(h).toContain('data-state="check"');
+    expect(h).toContain('data-state="done"');
     expect(h).toContain("tasks-line__pulse");
   });
   it("프로필이 둘 이상이면 「지난 일」 안에 label 소제목, 다섯 줄 넘으면 「n개 더」, 닫힌 프로필은 대화가 없으면 숨김", () => {
@@ -231,6 +242,9 @@ describe("새로 맡기기", () => {
     expect(h).not.toContain("Profile 4");
     expect(h.match(/class="d-button/g)).toHaveLength(1);
     expect(h).toContain("first01 에게 맡기기");
+    // 프로젝트는 한 줄로 접힘 · 글이 없으면 밑줄 오른쪽은 마이크(↑ 아님)
+    expect(h).toContain(">바꾸기<");
+    expect(h).not.toContain("tasks-new__send");
   });
   it("Aside 에 닿지 않으면 caption 한 줄, 단추는 꺼짐", () => {
     const h = renderToStaticMarkup(<TasksSpace route={{ fresh: true }} list={{ ...list, available: false }} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
@@ -270,6 +284,30 @@ describe("대화 말", () => {
   });
 });
 
+describe("대화 머리", () => {
+  const m = (o: Partial<TaskMessage>): TaskMessage => ({ id: 1, chatId: "c", role: "aside", kind: "answer", text: "", createdAt: "2026-12-03T04:00:00Z", ...o });
+  it("확인 필요: 인주 상태 낱말 옆에 낱말 「이어서 말하기」, 아래 까닭 한 줄", () => {
+    const h = renderToStaticMarkup(<ChatHead chat={chat("c", { status: "failed", error: "로그인이 풀려 있어요." })} />);
+    expectNewFace(h);
+    expect(h).toMatch(/tasks-state--check t-label" data-state="check">확인 필요<.*>이어서 말하기<.*t-body tasks-head__why">로그인이 풀려 있어요\.</s);
+    expect(h).toMatch(/<a class="tasks-head__crumb" href="#\/workshop\/aside">맡긴 일<\/a>/);
+  });
+  it("Aside 가 지운 대화는 「이어서 말하기」 없이 까닭만, 도는 중이면 「멈추기」", () => {
+    const gone = renderToStaticMarkup(<ChatHead chat={chat("g", { status: "failed", error: `${ASIDE_GONE}.` })} />);
+    expect(gone).not.toContain("이어서 말하기");
+    expect(gone).toContain("tasks-head__why");
+    const run = renderToStaticMarkup(<ChatHead chat={chat("r", { status: "running" })} />);
+    expect(run).toContain(">멈추기<");
+    expect(run).not.toContain("tasks-head__why");
+  });
+  it("workingText: 중간 글이 마지막 Aside 답과 같으면 빼고, 다르면 둔다", () => {
+    const said = [m({ role: "me", text: "찾아 줘" }), m({ text: "대회 두 곳을 찾았어요" })];
+    expect(workingText({ progress: "대회 두 곳을 찾았어요" }, said)).toBeNull();
+    expect(workingText({ progress: "코스를 비교하는 중" }, said)).toBe("코스를 비교하는 중");
+    expect(workingText({ progress: null }, said)).toBeNull();
+  });
+});
+
 describe("입력 한 줄(TaskLine)", () => {
   it("밑줄 입력 + 마이크/보내기, 안내 줄(Enter·Shift) 없음, 자리표시는 받은 대로", () => {
     const h = renderToStaticMarkup(<TaskLine draftKey="t-line" label="이어서 말하기" placeholder="끼어들어 말하기" onSend={() => {}} />);
@@ -291,6 +329,9 @@ describe("마스터", () => {
     const h = renderToStaticMarkup(<TasksSpace route={{ master: true }} list={{ available: true, chats: [], scripts: [] }} wide signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
     expect(h).toMatch(/t-display tasks-head__title">마스터</);
     expect(h).toContain("tasks-wait");
+    // 눈썹 글은 사람 말 — 모델 이름·OpenRouter 없음
+    expect(h).toContain("여러 프로필에 나눠 맡기기");
+    expect(h).not.toContain("OpenRouter");
   });
 });
 
@@ -300,12 +341,29 @@ describe("프로젝트 묶기", () => {
     expect(projectIdOf(PROJECT_NONE)).toBeNull();
     expect(projectIdOf("p-otto")).toBe("p-otto");
   });
-  it("고르기: 낱말 줄(OTTO 권함 · 그 밖 · 프로젝트), 고른 것만 켜짐, select 상자 없음", () => {
+  it("고르기: 기본은 한 줄 「OTTO 권함 · 바꾸기」(프로젝트 이름 없음)", () => {
     const h = renderToStaticMarkup(<ProjectPicker projects={[{ key: "p-otto", name: "otto" }]} value={PROJECT_AUTO} onChange={() => {}} pending={null} onPick={() => {}} onCancel={() => {}} />);
+    expect(h).toMatch(/aria-pressed="true"><span class="d-word__text">OTTO 권함<.*d-words__sep.*>바꾸기</s);
+    expect(h).not.toContain(">otto<");
+    expect(h).not.toContain("tasks-pick__clip");
+    const one = renderToStaticMarkup(<ProjectPicker projects={[{ key: "p-otto", name: "otto" }]} value="p-otto" onChange={() => {}} pending={null} onPick={() => {}} onCancel={() => {}} />);
+    expect(one).toMatch(/aria-pressed="true"><span class="d-word__text">otto<.*바꾸기/s);
+  });
+  it("펼치면: 최근 프로젝트 넷 + 「n개 더 보기」, 고른 것은 넷 밖이어도 보임, 점은 줄 머리에서 잘리는 칸 안", () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ key: `p${i}`, name: `프로젝트${i}` }));
+    const h = renderToStaticMarkup(<ProjectPicker projects={many} value="p7" onChange={() => {}} pending={null} onPick={() => {}} onCancel={() => {}} defaultOpen />);
+    expect(PICK_ROWS).toBe(4);
+    expect(h).toContain('class="tasks-pick__clip"');
+    expect(h).toMatch(/프로젝트0.*프로젝트3.*aria-pressed="true"><span class="d-word__text">프로젝트7<.*4개 더 보기/s);
+    expect(h).not.toContain("프로젝트4<");
+  });
+  it("고르기(펼침): 낱말 줄(OTTO 권함 · 그 밖 · 프로젝트), 고른 것만 켜짐, select 상자 없음", () => {
+    const h = renderToStaticMarkup(<ProjectPicker projects={[{ key: "p-otto", name: "otto" }]} value={PROJECT_AUTO} onChange={() => {}} pending={null} onPick={() => {}} onCancel={() => {}} defaultOpen />);
     expect(h).toMatch(/aria-pressed="true"><span class="d-word__text">OTTO 권함</);
     expect(h).toMatch(/aria-label="그 밖\(프로젝트 없음\)" aria-pressed="false"/);
     expect(h).toMatch(/aria-pressed="false"><span class="d-word__text">otto</);
     expect(h).not.toContain("<select");
+    expect(h).not.toContain("더 보기");
   });
   it("보낼 때 권함이 나오면 OTTO 문장으로 묻고 권한 프로젝트(인주) · 그 밖으로 · 그만", () => {
     const h = renderToStaticMarkup(
@@ -341,5 +399,70 @@ describe("새 세션 시트", () => {
     expect(typedPathOf("~")).toBe("~");
     expect(typedPathOf("otto")).toBeNull();
     expect(typedPathOf("~x")).toBeNull();
+  });
+});
+
+/** tasks.css 규칙(선택자 → 선언) — 화면 시험이 DOM 없이 도므로 계산된 값은 캐스케이드를 직접 따져 본다 */
+const css = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+function rules(src: string): { sel: string[]; decl: Record<string, string> }[] {
+  const out: { sel: string[]; decl: Record<string, string> }[] = [];
+  for (const m of src.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+    const decl: Record<string, string> = {};
+    for (const d of m[2]!.split(";")) {
+      const [k, ...v] = d.split(":");
+      if (k?.trim() && v.length) decl[k.trim()] = v.join(":").trim();
+    }
+    out.push({ sel: m[1]!.split(",").map((x) => x.trim()), decl });
+  }
+  return out;
+}
+/** 클래스 선택자 특이도(클래스·속성·가상클래스 수, 요소 수) — :where() 는 0 */
+const spec = (sel: string): [number, number] => {
+  const s = sel.replace(/:where\([^)]*\)/g, "");
+  const cls = (s.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g) ?? []).length;
+  const el = (s.match(/(^|[\s>+~])[a-z][\w-]*/g) ?? []).length;
+  return [cls, el];
+};
+const gt = (a: [number, number], b: [number, number]) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
+
+describe("tasks.css — 새 얼굴 약속", () => {
+  const tasks = rules(css("./tasks.css"));
+  const type = rules(css("./design/type.css"));
+  const find = (rs: typeof tasks, sel: string) => rs.filter((r) => r.sel.includes(sel));
+  it("「확인 필요」 상태 낱말의 계산된 색은 인주: .t-label(ink-3)보다 특이도가 높은 규칙이 --seal", () => {
+    const label = find(type, ".t-label").find((r) => r.decl.color)!;
+    expect(label.decl.color).toBe("var(--ink-3)");
+    const check = tasks.filter((r) => r.decl.color && r.sel.some((x) => x.includes("tasks-state--check")));
+    expect(check.length).toBeGreaterThan(0);
+    for (const r of check) {
+      expect(r.decl.color).toBe("var(--seal)");
+      for (const x of r.sel.filter((y) => y.includes("tasks-state--check"))) expect(gt(spec(x), spec(".t-label"))).toBe(true);
+    }
+    // 「확인 필요」 장 머리도 인주
+    expect(find(tasks, ".tasks-ch--check .d-chapter__title")[0]?.decl.color).toBe("var(--seal)");
+  });
+  it("굵기 700 이상 없음 · 답 속 소제목은 명조 600 · 표 머리 600", () => {
+    for (const r of tasks) {
+      const w = r.decl["font-weight"];
+      if (w) expect(w === "bold" || Number(w) >= 700).toBe(false);
+    }
+    const h = find(tasks, ".tasks-md h2")[0]!;
+    expect(h.decl["font-family"]).toBe("var(--font-serif)");
+    expect(h.decl["font-weight"]).toBe("600");
+    const th = tasks.filter((r) => r.sel.includes(".tasks-md th") && r.decl["font-weight"]);
+    expect(th.map((r) => r.decl["font-weight"])).toEqual(["600"]);
+  });
+  it("눈썹 글 되돌아가기 링크 누름 칸 44px(14 + 15·2), 코드 칸은 손잡이 없음", () => {
+    const crumb = find(tasks, ".tasks-head__crumb")[0]!;
+    expect(crumb.decl.padding).toBe("15px var(--s-2)");
+    expect(crumb.decl.margin).toBe("-15px calc(-1 * var(--s-2))");
+    expect(find(tasks, ".tasks-code")[0]!.decl.resize).toBe("none");
+  });
+  it("옛 화면 꼴 없음: 떠 있는 단추(position: fixed)·테두리 상자·그림자 없음", () => {
+    for (const r of tasks) {
+      expect(r.decl.position === "fixed").toBe(false);
+      expect(r.decl["box-shadow"] && !r.decl["box-shadow"].includes("var(--seal)")).toBeFalsy();
+      if (r.decl.border) expect(r.decl.border).toBe("0");
+    }
   });
 });

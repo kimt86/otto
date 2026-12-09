@@ -1423,13 +1423,83 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     ["하프 마라톤 대회 일정 찾아보기", "running", "대회 두 곳을 찾았고 코스를 비교하는 중", "crew", 1, "다음 달 하프 마라톤 대회 찾아 줘"],
     ["영상 글 태그 후보 뽑기", "done", "태그 후보 12개를 뽑았어요.", "blog", 30, "지난 글들에서 태그 후보를 뽑아 줘"],
   ];
+  const chatIds: Record<string, string> = {};
   for (const [title, status, progress, proj, hoursAgo, ask] of asides) {
     const id = randomUUID();
+    chatIds[title] = id;
     const t0 = new Date(base - hoursAgo * 3600_000).toISOString();
     const t1 = new Date(base - hoursAgo * 3600_000 + 20 * 60_000 > base ? base : base - hoursAgo * 3600_000 + 20 * 60_000).toISOString();
     insChat.run(id, title, status, progress, t1, t0, t1, P[proj] ?? null);
     insChatMsg.run(id, "me", ask, t0);
     insChatMsg.run(id, "aside", progress, t1);
+  }
+  // 끝난 일 하나에는 마크다운 답(소제목·표·코드)을 더 붙인다 — 답 꼴(명조 소제목·표 머리)을 미리 보기에서 보이게
+  const moveId = chatIds["이사 업체 세 곳 견적 비교표 만들기"]!;
+  const tMove = new Date(base - 20 * 3600_000 + 25 * 60_000).toISOString();
+  db.prepare("INSERT INTO aside_messages (chat_id, role, kind, text, created_at) VALUES (?, 'aside', 'answer', ?, ?)").run(
+    moveId,
+    [
+      "## 요약",
+      "",
+      "세 곳 모두 **다음 달 둘째 주 토요일**에 올 수 있어요. 사다리차는 두 곳만 포함이에요.",
+      "",
+      "| 업체 | 견적 | 사다리차 | 방문 견적 |",
+      "|---|---|---|---|",
+      "| 가람 이사 | 128만 원 | 포함 | 끝남 |",
+      "| 누리 익스프레스 | 141만 원 | 포함 | 끝남 |",
+      "| 다온 이사 | 135만 원 | 따로 9만 원 | 전화만 |",
+      "",
+      "### 다음에 할 일",
+      "",
+      "- 가람 이사에 계약금 10% 를 넣으면 날짜가 잡혀요.",
+      "- 누리 익스프레스는 이번 주 안에 답하면 5만 원을 깎아 준대요.",
+      "",
+      "```js",
+      "const rows = [...document.querySelectorAll('.quote-row')].map((r) => r.innerText);",
+      "console.log(rows.join('\\n'));",
+      "```",
+    ].join("\n"),
+    tMove,
+  );
+  // 확인 필요(실패) 하나
+  {
+    const id = randomUUID();
+    const t0 = new Date(base - 3 * 3600_000).toISOString();
+    const t1 = new Date(base - 3 * 3600_000 + 6 * 60_000).toISOString();
+    db.prepare("INSERT INTO aside_chats (id, aside_id, title, status, error, progress, turn_at, created_at, updated_at, account, source, synced_at, project_id) VALUES (?, NULL, ?, 'failed', ?, NULL, ?, ?, ?, NULL, 'otto', NULL, NULL)").run(
+      id,
+      "택배 반품 접수하기",
+      "로그인이 풀려 있어요. 쇼핑몰에 다시 로그인한 뒤 이어서 말해 주세요.",
+      t1,
+      t0,
+      t1,
+    );
+    insChatMsg.run(id, "me", "지난주 산 운동화 반품 접수해 줘", t0);
+    db.prepare("INSERT INTO aside_messages (chat_id, role, kind, text, created_at) VALUES (?, 'aside', 'error', ?, ?)").run(id, "로그인이 풀려 있어요. 쇼핑몰에 다시 로그인한 뒤 이어서 말해 주세요.", t1);
+  }
+  // 대본 하나 + 실행 기록 둘
+  {
+    const t0 = new Date(base - 19 * 3600_000).toISOString();
+    const r = db
+      .prepare("INSERT INTO aside_scripts (name, code, chat_id, created_at, updated_at, account) VALUES (?, ?, ?, ?, ?, NULL)")
+      .run("이사 견적 표 다시 읽기", "const rows = [...document.querySelectorAll('.quote-row')].map((r) => r.innerText);\nconsole.log(rows.join('\\n'));", moveId, t0, t0);
+    const sid = Number(r.lastInsertRowid);
+    const run = db.prepare("INSERT INTO aside_script_runs (script_id, status, output, error, ms, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const s1 = new Date(base - 18 * 3600_000).toISOString();
+    run.run(sid, "ok", "가람 이사 128만 원\n누리 익스프레스 141만 원\n다온 이사 135만 원", null, 4200, s1, new Date(Date.parse(s1) + 4200).toISOString());
+    const s2 = new Date(base - 2 * 3600_000).toISOString();
+    run.run(sid, "ok", "가람 이사 126만 원\n누리 익스프레스 141만 원\n다온 이사 135만 원", null, 3900, s2, new Date(Date.parse(s2) + 3900).toISOString());
+  }
+  // 마스터 대화 한 토막(내 말 → 두 곳에 맡김 → 모은 답)
+  {
+    const insM = db.prepare("INSERT INTO aside_master_messages (role, text, data, created_at) VALUES (?, ?, ?, ?)");
+    const m0 = base - 5 * 3600_000;
+    const iso = (min: number) => new Date(m0 + min * 60_000).toISOString();
+    insM.run("me", "두 계정 메일함에서 이번 달 청구서만 모아 줘", null, iso(0));
+    const card = (profile: string, task: string) => JSON.stringify({ card: { kind: "assign", chatId: null, profile, task, ok: true } });
+    insM.run("tool", "", card("개인", "개인 메일함에서 이번 달 청구서 찾기"), iso(1));
+    insM.run("tool", "", card("일", "일 메일함에서 이번 달 청구서 찾기"), iso(1));
+    insM.run("master", "두 곳에서 청구서 다섯 장을 찾았어요. 통신비·전기료·구독료 셋은 개인, 나머지 둘은 일 메일함이에요.", null, iso(14));
   }
   const insCmd = db.prepare(
     "INSERT INTO command_runs (utterance, via, wake, action, kind, summary, notice, args_json, result_json, reversible, status, created_at) VALUES (?, ?, 1, ?, ?, ?, ?, 'null', NULL, ?, 'done', ?)",
