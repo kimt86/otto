@@ -291,6 +291,8 @@ describe("계획 인터뷰 — 턴 루프", () => {
     v = await say(iv, v, "나중에", "skip");
     v = await say(iv, v, "내 일을 내가 고르며 산다");
     expect(v.question!.choices.map((c) => c.label)).toEqual(["2부 시작", "보류한 칸 먼저", "오늘은 여기까지"]);
+    v = await say(iv, v, "이거 버그야?");
+    expect(v).toMatchObject({ lastKind: "question_or_meta", question: { slot: "gate" } });
     v = await say(iv, v, "오늘은 여기까지", "choice");
     expect(v.paused).toBe(true);
     const before = repo.listMessages(v.threadId).length;

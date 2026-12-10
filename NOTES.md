@@ -168,3 +168,12 @@
 - 함정: 고르지 않은 기기는 lastFrameAt 이 멈추므로 「녹음 끊김」(checkSilent)·자동 후보 판정은 signalAt(버린 소리 포함)으로 — lastFrameAt 으로 두면 대기 기기가 2분 뒤 거짓 알림.
 - 함정: kind 를 적기 전에 짝 맺은 안경(g2-<16진>)은 micKind 가 바깥 마이크로 봤다 → ID 머리 g2-<16진> 이면 안경.
 - 함정: 같은 ms 에 붙은 두 기기는 claimAt 이 같아 자동이 먼저 것을 골랐다 → 같으면 나중에 붙은 것(>=).
+
+## 2026-12-10 계획 인터뷰 O-26
+- 결정: 말 종류 가드가 모델보다 먼저, 칸은 서버 검사를 넘은 갱신만, 한 메시지 규칙 어기면 write 한 번 → 대본 — decisions O-26, apps/core/src/plan/interview.ts·interview-rules.ts.
+- 측정(실제 opus, scripts/eval-plan-interview.ts 한 번, 8턴): 모델 턴 4.8~11.5초, 「글쎄, 잘 모르게」 → dont_know·reframe, 「…버근가?」 → question_or_meta·reask, 두 문장 모두 초안에 없음.
+- 함정: kv 상태가 v2 — v1(옛 고정 설문) 상태는 읽지 않는다(운영엔 확정된 v1 하나뿐이라 영향 없음).
+- 함정: 시험 파일끼리 import 하면 그 파일 시험이 두 번 돈다(실패 문장 상수를 두 시험 파일에 따로 둠).
+- 함정: gate 에서 「버그야?」를 「네」로 읽어 2부로 넘겼다(평가에서 찾음) → 가드가 잡으면 같은 보기를 다시.
+- 함정: if-then 나누기가 「~주에는 …」를 못 나눴다(미리 보기에서 찾음) → 「에는·엔·땐」 더함. 지난번 방향(3문장)을 칩으로 냈다가 검사에서 막혔다 → 검사를 넘을 때만 칩.
+- 미리 보기: seed.ts 로 폴더를 만들고 `node scripts/preview/interview-demo.ts --data-dir <폴더> [--at direction|gate|goals|draft]` 뒤 시험 core(OTTO_TEST_MODE=1·ACCESS off·SECRETS memory·BACKGROUND off, 288xx, OTTO_WEB_DIST_DIR=빌드)로 #/plan/interview.

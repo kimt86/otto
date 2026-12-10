@@ -873,6 +873,11 @@ export class PlanInterview {
       s.paused = true;
       this.say(s.threadId, "assistant", "여기까지 저장해 뒀어요. 다음에 열면 2부부터 이어 해요.", { slot: "gate", kind: "pause" });
       return;
+    } else if (!yesNoGate.isYes(text) && localKind(text)) {
+      // 「버그야?」「모르겠어」 같은 말은 2부로 넘기지 않고 같은 보기를 다시 보인다
+      s.lastKind = localKind(text);
+      this.ask(s, "gate", "gate", null, "script", text);
+      return;
     } else {
       this.slot(s, "gate").status = "set";
     }
