@@ -379,6 +379,12 @@ export function checkAnswerable(r: Reply & { proposal?: string | null }, mode: T
   const n = r.choices.length;
   if (mode === "propose") return n >= 1 || (r.proposal ?? "").trim() ? null : "초안 없이 물음(propose 에 보기·초안 없음)";
   if (mode === "gate" || mode === "reask" || mode === "more" || mode === "recap" || mode === "confirm") return null;
+  // O-28 검토: 좋았던 건지 걸린 건지 흐린 말, 보기가 질문의 답이 아님(「뭐가 달랐어요?」에 날짜 보기), 고르기 + 설명을 한 번에
+  if (/마음에\s*남/.test(q)) return "흐린 말(「마음에 남아요」 — 좋았던·아까웠던 쪽을 정해 묻기)";
+  if (/(뭐가|무엇이|무엇을|뭘|어떤\s*점)/.test(q) && !/언제/.test(q) && n >= 2 && r.choices.every((c) => /^\s*\d{1,2}\s*[/월.]\s*\d{0,2}/.test(c.label)))
+    return "보기가 질문의 답이 아님(무엇을 묻는데 날짜 보기)";
+  if (/(골라|고르|어느\s*(쪽|날|것)|가운데)/.test(q) && /(그리고|왜|이유|까닭|뭐가\s*(좋|달)|어땠는지)/.test(q) && /[,，]|고\s/.test(q) && /(골라|고르|어느).*(그리고|왜|이유|까닭|뭐가|어땠는지)/.test(q))
+    return "고르기와 설명을 한 질문에 묶음";
   if (ABSTRACT_RE.test(q) && n < 2) return `맨손 추상 질문(「${ABSTRACT_RE.exec(q)![0]}」에 보기·닻 없음)`;
   if (FAR_RE.test(q) && !/(1\s*년|일\s*년|내년)/.test(q)) return "먼 미래를 물음(1년 뒤 어느 하루로)";
   if (SCALE_RE.test(q) && n < 2) return SCALE_ANCHOR_RE.test(whole) ? null : "척도 양 끝을 말로 정하지 않음";
@@ -519,6 +525,56 @@ export interface ScriptContext {
   facts?: { text: string; source: string; sensitive?: boolean }[];
   /** O-28: 지금 영역에서 들은 구체 답(질문·답) — explore 몇째인지와 초안 재료 */
   notes?: { q: string; a: string }[];
+  /** O-28: 목표 칸에서 지금 후보를 낼 영역(남은 영역 맨 앞). 없으면 영역 없이 묻는다 */
+  goalArea?: string | null;
+}
+
+/** 운동 기록 「주 X회꼴」에서 한 칸 위 둘(플레이북 §4.3 — 기준선 + 한 칸). 주 7회는 내지 않는다(쉬는 날이 없는 목표) */
+export function weeklySteps(rate: number): number[] {
+  const up = [Math.floor(rate) + 1, Math.floor(rate) + 2].filter((n) => n <= 6);
+  return up.length ? up : [Math.min(6, Math.max(1, Math.round(rate)))];
+}
+
+/**
+ * 영역 하나의 올해 목표 후보(O-28, 플레이북 §4.3·C18 줄이기): 데이터 기준선이 있으면 「지금 → 목표」 설명을 붙이고,
+ * 셀 수 있는 꼴(운동 횟수·체중 kg·월급 밖 수입·책·일기)을 먼저. 첫 후보가 추천(작게 시작 — Tiny Habits).
+ */
+export function areaGoalCandidates(area: string, facts: { text: string; source: string; sensitive?: boolean }[], year: number): Choice[] {
+  const a = area.replace(/\s/g, "");
+  const out: Choice[] = [];
+  const fact = (re: RegExp) => facts.map((f) => re.exec(f.text)).find((m): m is RegExpExecArray => !!m);
+  if (/건강|몸|운동/.test(a)) {
+    const wk = fact(/주 ([\d.]+)회꼴/);
+    if (wk) {
+      const r = Number(wk[1]);
+      for (const n of weeklySteps(r)) out.push({ label: `주 ${n}회 운동`, value: `${year}년 주 ${n}회 운동하기`, description: `지금 주 ${r}회꼴(운동 기록) → 주 ${n}회` });
+    }
+    const kg = fact(/→ [\d/]+ ([\d.]+)kg/);
+    if (kg) {
+      const now = Number(kg[1]);
+      const goal = Math.round(now - 3);
+      out.splice(1, 0, { label: `체중 ${goal}kg`, value: `${year}년 말까지 체중 ${goal}kg 되기`, description: `지금 ${now}kg(몸 기록) → ${goal}kg` });
+    }
+    if (!out.length) out.push({ label: "주 2회 운동", value: `${year}년 주 2회 운동하기` }, { label: "운동 100번", value: `${year}년 운동 100번 하기` });
+  } else if (/돈|재정|경제|자산/.test(a)) {
+    const side = fact(/월급 밖 수입 (\d+)건/);
+    const n = side ? Math.max(4, Number(side[1]) * 4) : 4;
+    out.push({ label: `월급 밖 수입 ${n}번`, value: `${year}년 월급 밖 수입 ${n}번 만들기`, ...(side ? { description: `지금 석 달 ${side[1]}건(가계부) → 한 해 ${n}번` } : {}) });
+    out.push({ label: `월급 밖 수입 ${n * 2}번`, value: `${year}년 월급 밖 수입 ${n * 2}번 만들기` });
+  } else if (/배움|공부|학습|성장/.test(a)) {
+    out.push({ label: "책 12권", value: `${year}년 책 12권 읽기` }, { label: "책 24권", value: `${year}년 책 24권 읽기` });
+  } else if (/마음|정신|감정/.test(a)) {
+    out.push({ label: "일기 50편", value: `${year}년 일기 50편 쓰기` }, { label: "일기 100편", value: `${year}년 일기 100편 쓰기` });
+  } else if (/가족|부부|아이|육아/.test(a)) {
+    out.push({ label: "가족 나들이 달에 한 번", value: `${year}년 가족 나들이 12번 가기` }, { label: "가족 여행 두 번", value: `${year}년 가족 여행 두 번 가기` });
+  } else if (/취미|놀이|여가/.test(a)) {
+    const t = fact(/지난 석 달 (\S+) (\d+)번/);
+    if (t) out.push({ label: `${t[1]} 달에 두 번`, value: `${year}년 ${t[1]} 24번 하기`, description: `지금 석 달 ${t[2]}번(운동 기록) → 달에 두 번` });
+    out.push({ label: "대회 한 번", value: `${year}년 취미 대회 한 번 나가기` });
+  } else if (/일|직장|커리어|업무/.test(a)) {
+    out.push({ label: "작은 결과물 4개", value: `${year}년 일에서 작은 결과물 4개 내기` });
+  }
+  return out.filter((c) => validateGoal(c.value, year).ok).slice(0, 3).map((c) => (c.description ? c : withValueDescription(c)));
 }
 
 /** 보기 다듬기: 설명은 고르면 칸에 들어갈 글(value)과 같게 — 보기에 보이는 글과 적히는 글이 어긋나지 않게(O-26 보강) */
@@ -584,8 +640,8 @@ export function scriptHypotheses(slot: SlotInfo, ctx: ScriptContext): Choice[] {
     const wk = (ctx.facts ?? []).map((f) => /주 ([\d.]+)회꼴/.exec(f.text)).find((m): m is RegExpExecArray => !!m);
     if (wk) {
       const r = Number(wk[1]);
-      const base = Math.max(1, Math.ceil(r));
-      for (const n of [...new Set([base, base + 1])])
+      // 정수 기준선이면 「지금 주 6회꼴 → 주 6회」가 됐다(O-28 검토) — 늘 한 칸 위, 주 7회는 내지 않는다
+      for (const n of weeklySteps(r))
         out.push({
           label: `주 ${n}회 운동`,
           value: `${ctx.year}년 주 ${n}회 운동하기`,
@@ -677,6 +733,17 @@ export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, u
     return r(goodVisions(ctx).length ? "들은 모습들을 묶어 방향 문장을 써 봤어요." : null, "이 가운데 가까운 쪽을 골라 주시겠어요?", hyp);
   }
   if (k === "goals") {
+    const ga = ctx.goalArea;
+    const cands = ga ? areaGoalCandidates(ga, ctx.facts ?? [], ctx.year) : [];
+    // 모르겠어요·귀찮아 뒤: 추천 하나를 내밀고 이대로·고치기·안 정하기(플레이북 C24-3) — 목표 칸을 닫지 않는다
+    if (mode === "propose" && ga && cands[0])
+      return { ...r(`괜찮아요, ${josa(ga, "은", "는")} 제가 작게 하나 골라 볼게요.`, "이대로 둘까요?", [{ label: "이대로 좋아요", value: cands[0].value! }]), proposal: cands[0].value! };
+    if (ga && cands.length && (mode === "ask" || mode === "more" || mode === "propose"))
+      return r(
+        mode === "ask" ? `이제 ${ctx.year}년 한 해 몫을 정해요, 먼저 ${josa(ga, "이에요", "예요")}.` : `다음은 ${josa(ga, "이에요", "예요")}.`,
+        `${josa(ga, "은", "는")} ${ctx.year}년에 이 가운데 어느 정도가 알맞아 보여요?`,
+        mode === "more" ? [...cands, { label: "이 정도면 돼요", value: "이 정도면 돼요" }] : cands,
+      );
     if (mode === "more")
       return r(null, ctx.goals.length >= GOAL_SOFT_CAP - 1 ? "마지막으로 하나 더 넣을 목표가 있나요?" : "올해 목표로 하나 더 넣을 게 있나요?", [{ label: "이 정도면 돼요", value: "이 정도면 돼요" }]);
     if (mode === "reframe")
@@ -695,6 +762,11 @@ export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, u
     );
   }
   if (k === "measures") return r("목표마다 세는 법을 잡아 봤어요.", "이대로 세어도 될까요?", [{ label: "이대로 좋아요", value: "이대로 좋아요" }]);
+  // WOOP Outcome(O-28, 플레이북 C22): 장애물 앞에 바라는 결과를 그려 보기 — 한 번만
+  if (k === "outcome") {
+    const g = ctx.goals[0] ? `「${shorten(ctx.goals[0], 26)}」를 이룬` : "목표를 이룬";
+    return r(null, `${g} ${ctx.year}년 말이라면, 제일 좋은 건 뭘까요?`, opts("몸이 가벼워짐", "마음이 놓임", "가족이 알아봄", "스스로 뿌듯함"));
+  }
   if (k.startsWith("obstacle:")) {
     const g = shorten(slot.goal ?? "", 30);
     if (mode === "plan")
@@ -791,8 +863,9 @@ function areaSeqRaw(area: string, facts: { text: string; source: string; sensiti
       f
         ? {
             lead: said,
-            question: "돌아보면 잘 쓴 돈이었어요?",
-            choices: opts("대체로 잘 썼어", "아까운 게 꽤 있어", "보통이야"),
+            // 평가하는 예/아니오(「잘 쓴 돈이었어요?」)가 아니라 하나를 꼽게(O-28 검토)
+            question: "그 가운데 돌아보면 아까웠던 것 하나만 꼽는다면요?",
+            choices: opts("외식·배달", "충동 구매", "구독·수수료", "아까운 건 없어"),
           }
         : {
             question: "지난달 쓴 돈 가운데 제일 아까웠던 것 하나만 꼽는다면요?",
@@ -929,6 +1002,28 @@ function areaSeqRaw(area: string, facts: { text: string; source: string; sensiti
  * 모델 없이 쓰는 모습 초안: 1년 뒤 장면 답(있으면) 또는 들은 답 둘을 사용자 말 그대로 잇는다. 검사를 못 넘으면 null(그때는 한 번 더 묻는다).
  * 모델이 있을 때는 모델이 사용자 낱말로 2~3문장 초안을 쓴다(research-2 §6 ③).
  */
+/**
+ * 조각 답을 문장 끝으로(O-28 검토 — 「…찍혀 있으면.」이 초안이 됐다): 「있으면」→「있는 모습」, 「하면·되면」→「하는·되는 모습」,
+ * 그 밖의 「~면」은 「~면 좋겠다」, 「~고·~서·~는데·~지만」으로 끊긴 말은 「~는 모습」으로 닫는다.
+ */
+export function asSentence(t: string): string {
+  const x = t.trim();
+  if (/있으면$/.test(x)) return x.replace(/있으면$/, "있는 모습");
+  if (/없으면$/.test(x)) return x.replace(/없으면$/, "없는 모습");
+  if (/(하|되)면$/.test(x)) return x.replace(/(하|되)면$/, "$1는 모습");
+  if (/면$/.test(x)) return `${x} 좋겠다`;
+  if (/(고|서|는데|지만|도록)$/.test(x)) return `${neun(x.replace(/(고|서|는데|지만|도록)$/, ""))} 모습`;
+  return x;
+}
+
+/** 동사 줄기 + 「는」: ㄹ 받침은 떨어진다(놀 → 노는, 살 → 사는) */
+function neun(stem: string): string {
+  const ch = stem.slice(-1);
+  const code = ch.charCodeAt(0) - 0xac00;
+  if (code >= 0 && code <= 11171 && code % 28 === 8) return `${stem.slice(0, -1)}${String.fromCharCode(ch.charCodeAt(0) - 8)}는`;
+  return `${stem}는`;
+}
+
 export function scriptVision(notes: { q: string; a: string }[], area: string): string | null {
   const answers = notes.map((n) => squash(n.a)).filter((a) => coreLen(a) >= 4 && !looksLikeNonAnswer(a));
   const scene = notes
@@ -936,7 +1031,7 @@ export function scriptVision(notes: { q: string; a: string }[], area: string): s
     .map((n) => squash(n.a))
     .find((a) => coreLen(a) >= 4);
   const pick = scene ? [scene] : answers.slice(-2);
-  const t = pick.map((a) => a.replace(/[.!~]+$/, "")).join(". ");
+  const t = pick.map((a) => asSentence(a.replace(/[.!~]+$/, ""))).join(". ");
   if (!t) return null;
   const v = validateVision(`${t}.`, area);
   return v.ok ? v.value : null;

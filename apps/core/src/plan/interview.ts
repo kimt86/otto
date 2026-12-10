@@ -73,6 +73,8 @@ export type QuestionBy = "model" | "script" | "fixed";
 export const EXPLORE_MIN = 2;
 export const EXPLORE_MAX = 4;
 /** O-28 목표 후보 화면의 「이 영역은 올해 안 정하기」 — 칸에 적지 않고 다음 영역으로 */
+/** 세는 법 화면의 「고치기」 — 확정 화면에서 고친다 */
+export const MEASURE_FIX = "확정 화면에서 고치기";
 export const SKIP_AREA_GOAL = "올해는 안 정하기";
 export type SlotStatus = "open" | "set" | "held";
 
@@ -177,6 +179,8 @@ export interface InterviewView {
   /** 방금 사용자 말의 종류(화면이 「칸은 그대로예요」 같은 표시에) */
   lastKind: TurnKind | null;
   progress: { done: number; total: number };
+  /** O-28 끝맺음(플레이북 규칙 34 — SFBT 끝맺음 메시지): 구체적 인정 · 바라는 방향 확인 · 이번 주 제안 하나. 초안 단계에서만 */
+  closing: string[] | null;
   startedAt: string;
   updatedAt: string;
   confirmedAt: string | null;
@@ -260,6 +264,10 @@ interface State {
   notes?: Record<string, Note[]>;
   /** O-28: 지난 계획이 있어 「그대로 / 다시 보기」로 시작했나 */
   recap?: boolean;
+  /** O-28: WOOP Outcome — 목표를 이룬 연말에 제일 좋은 것(장애물 질문의 재료, 저장하지 않음) */
+  outcome?: string;
+  /** O-28: 목표를 정했거나 「올해는 안 정하기」로 넘긴 영역(목표 후보는 남은 영역 맨 앞부터) */
+  goalDone?: string[];
   paused: boolean;
   lastKind: TurnKind | null;
   answered: number;
@@ -313,7 +321,7 @@ const LIFE_KEYS = (k: string) => k === "recap" || k === "areas" || k === "direct
 const phaseOfKey = (k: string): 1 | 2 => (LIFE_KEYS(k) || k === "gate" ? 1 : 2);
 function stepOfKey(k: string): Exclude<InterviewStep, "draft" | "confirmed"> {
   if (k.startsWith("vision:")) return "vision";
-  if (k.startsWith("obstacle:")) return "obstacles";
+  if (k.startsWith("obstacle:") || k === "outcome") return "obstacles";
   return k as Exclude<InterviewStep, "draft" | "confirmed">;
 }
 
@@ -408,7 +416,8 @@ export class PlanInterview {
     if (s.scope === "all") out.push("gate");
     if (s.scope !== "life") {
       out.push("goals");
-      if (s.goals.length) out.push("measures", ...s.goals.slice(0, OBSTACLE_LIMIT).map((g) => `obstacle:${g.id}`));
+      // 장애물 앞에 연말 결과 한 번(O-28 — WOOP 의 Outcome: 바라는 결과를 그려 본 뒤에 장애물을 묻는다)
+      if (s.goals.length) out.push("measures", "outcome", ...s.goals.slice(0, OBSTACLE_LIMIT).map((g) => `obstacle:${g.id}`));
     }
     return out;
   }
@@ -434,8 +443,20 @@ export class PlanInterview {
     if (key === "gate") return { key, label: "1부 정리", explain: "1부를 마치고 2부로 넘어갈지 여쭙고 있어요." };
     if (key === "goals") return { key, label: `${y}년 목표`, explain: `${y}년 안에 이루고 싶은 목표를 여쭙고 있어요.` };
     if (key === "measures") return { key, label: "세는 법", explain: "목표마다 진척을 어떻게 셀지 확인하는 차례예요." };
+    if (key === "outcome") return { key, label: "바라는 결과", explain: `목표를 이룬 ${y}년 말에 제일 좋은 게 무엇일지 여쭙고 있어요.`, goal: s.goals[0]?.text ?? "" };
     const g = this.goalOf(s, key);
     return { key, label: `장애물 — ${g?.text ?? ""}`, explain: `「${g?.text ?? ""}」을 가로막을 만한 것과 그때 할 일을 여쭙고 있어요.`, goal: g?.text ?? "" };
+  }
+
+  /** O-28: 목표 후보를 낼 영역 — 고른 영역 가운데 아직 목표를 정하지도 넘기지도 않은 맨 앞(올해만 다시 하기처럼 영역이 없으면 null) */
+  private goalArea(s: State): string | null {
+    return s.areas.find((a) => !(s.goalDone ?? []).includes(a)) ?? null;
+  }
+
+  /** 지금 영역의 목표 차례를 마친다(목표를 적었거나 안 정하기) */
+  private finishGoalArea(s: State): void {
+    const a = this.goalArea(s);
+    if (a) s.goalDone = [...(s.goalDone ?? []), a];
   }
 
   private saved(s: State): ScriptContext["saved"] {
@@ -450,7 +471,13 @@ export class PlanInterview {
   private ctx(s: State, first = false, key?: string): ScriptContext {
     const area = key?.startsWith("vision:") ? key.slice(7) : null;
     return {
-      ...(area ? { facts: factsFor(s.brief, area), notes: s.notes?.[area] ?? [] } : key === "areas" ? { facts: this.headFacts(s) } : key === "goals" ? { facts: s.brief?.facts ?? [] } : {}),
+      ...(area
+        ? { facts: factsFor(s.brief, area), notes: s.notes?.[area] ?? [] }
+        : key === "areas"
+          ? { facts: this.headFacts(s) }
+          : key === "goals"
+            ? { facts: this.goalArea(s) ? factsFor(s.brief, this.goalArea(s)!) : (s.brief?.facts ?? []), goalArea: this.goalArea(s) }
+            : {}),
       year: s.year,
       visions: s.areas.map((a) => ({ area: a, statement: s.visions[a]?.statement ?? "" })),
       saved: this.saved(s),
@@ -803,7 +830,14 @@ export class PlanInterview {
       multi = true;
       preset = s.areas.length ? [...s.areas] : saved;
     } else if (key === "measures") {
-      if (!choices.some((c) => (c.value ?? c.label) === "이대로 좋아요")) choices = [{ label: "이대로 좋아요", value: "이대로 좋아요" }, ...choices].slice(0, 4);
+      if (!choices.some((c) => (c.value ?? c.label) === "이대로 좋아요")) choices = [{ label: "이대로 좋아요", value: "이대로 좋아요" }, ...choices].slice(0, 3);
+      // 고치기(O-28 검토): 세는 법은 확정 화면에서 목표마다 고친다 — 여기서는 그 자리로 미루고 넘어간다
+      if (!choices.some((c) => c.label === MEASURE_FIX)) choices = [...choices, { label: MEASURE_FIX, value: MEASURE_FIX, description: "확정 화면에서 목표마다 세는 법을 고칠 수 있어요" }];
+    } else if (key === "goals" && mode === "propose") {
+      // 모르겠어요 뒤 추천 하나(C24-3): 이대로 좋아요(값 = 추천) · 고쳐 쓰기(화면의 초안 단추) · 올해는 안 정하기
+      const v = squash(r.proposal ?? choices.find((c) => !isFinishWord(c.value ?? c.label) && c.label !== SKIP_AREA_GOAL)?.value ?? "");
+      proposal = v && validateGoal(v, s.year, s.areas).ok ? v : null;
+      choices = [...(proposal ? [{ label: "이대로 좋아요", value: proposal }] : []), { label: SKIP_AREA_GOAL, value: SKIP_AREA_GOAL }];
     } else if (key === "goals" && mode === "more") {
       // 끝내기 보기는 앱 것 하나만(모델의 「이제 됐어요」「이걸로 충분해요」는 뺀다). 후보가 있으면 「올해는 안 정하기」(플레이북 C17 — 안 하기도 메뉴에)
       choices = choices.filter((c) => !isFinishWord(c.value ?? c.label) && !isFinishWord(c.label) && c.label !== SKIP_AREA_GOAL).slice(0, 3);
@@ -874,6 +908,16 @@ export class PlanInterview {
    */
   private async speak(s: State, nx: { key: string; mode: TurnMode }, out: InterviewerOutput | null, kind: TurnKind, text: string, o: { note?: string | null; modelOk?: boolean } = {}): Promise<void> {
     if (nx.key === "gate" || (nx.key === "measures" && nx.mode === "ask")) return this.ask(s, nx.key, nx.mode, null, "fixed", text);
+    // 목표 차례(O-28): 이번 후보를 낼 영역을 서버가 정해 넘긴다 — 모델이 영역을 건너뛰거나 되풀이하지 않게
+    const ga = nx.key === "goals" ? this.goalArea(s) : null;
+    if (ga) {
+      const rest = s.areas.filter((a) => !(s.goalDone ?? []).includes(a));
+      const g =
+        nx.mode === "propose"
+          ? `목표 차례: 사용자가 모르겠다·귀찮다고 했다. 판정 없이 받고, 「${ga}」 영역의 작은 목표 하나를 proposal 에 넣어 「이대로 둘까요?」로 묻는다(보기는 앱이 「이대로 좋아요 · 올해는 안 정하기」를 붙인다).`
+          : `목표 차례: 이번 후보는 「${ga}」 영역 하나만(남은 영역 ${rest.join("·")}). 데이터 기준선이 있으면 「지금 → 목표」로.`;
+      o = { ...o, note: [o.note, g].filter(Boolean).join(" ") };
+    }
     const tries: string[] = [];
     if (out) {
       if (out.kind !== kind) tries.push(`turn: 종류 ${out.kind}≠${kind}`);
@@ -1039,9 +1083,11 @@ export class PlanInterview {
     this.slot(s, "recap").status = "set";
     const nx = this.advance(s);
     if (!nx) return this.makeDraft(s);
-    const kept = life.areas.filter((a) => !pick!.includes(a.name)).map((a) => a.name);
+    // 모습이 빈 영역은 「그대로」가 아니다(다시 본다) — 「취미·놀이는 그대로 둘게요」라 해 놓고 취미를 묻던 일(O-28 검토)
+    const kept = life.areas.filter((a) => !pick!.includes(a.name) && a.vision.trim()).map((a) => a.name);
+    const again = life.areas.filter((a) => !pick!.includes(a.name) && !a.vision.trim()).map((a) => a.name);
     await this.speak(s, nx, null, "answer", text, {
-      note: `사용자가 지난 계획에서 ${pick.length || extra.length ? `「${[...pick, ...extra].join("·")}」만 다시 보고` : "전부 그대로 두고"}${kept.length ? ` 「${kept.join("·")}」은 그대로 두기로 했다` : ""}. lead 한 문장으로 이것을 짧게 받고 다음 차례를 묻는다.`,
+      note: `사용자가 지난 계획에서 ${pick.length || extra.length ? `「${[...pick, ...extra].join("·")}」만 다시 보고` : "전부 그대로 두고"}${kept.length ? ` 「${kept.join("·")}」은 그대로 두기로 했다` : ""}.${again.length ? ` 「${again.join("·")}」은 지난번 모습이 비어 있어 앱이 다시 묻는다(그대로 둔다고 말하지 않는다).` : ""} lead 한 문장으로 이것을 짧게 받고 다음 차례를 묻는다.`,
     });
   }
 
@@ -1086,6 +1132,25 @@ export class PlanInterview {
         this.save(s);
         return this.view(s);
       }
+      if (key === "outcome") {
+        // WOOP Outcome(O-28): 답이면 장애물 질문의 재료로만 두고(저장 안 함), 모르겠어요·나중에도 넘어간다. 질문·메타만 한 번 다시
+        const k0 = f.intent === "choice" ? null : (f.intent === "skip" ? "skip" : f.intent === "dont_know" ? "dont_know" : localKind(text));
+        this.say(threadId, "user", text, { slot: key, kind: k0 ?? "answer" });
+        s.lastKind = k0 ?? "answer";
+        const st0 = this.slot(s, key);
+        if ((k0 === "question_or_meta" || k0 === "off_topic") && st0.metas < 1) {
+          st0.metas++;
+          this.ask(s, key, "reask", null, "script", text);
+        } else {
+          if (!k0 && validateObstaclePart(text).ok) s.outcome = text.slice(0, 200);
+          st0.status = "set";
+          const nx = this.advance(s);
+          if (!nx) this.makeDraft(s);
+          else await this.speak(s, nx, null, k0 ?? "answer", text, { note: s.outcome ? `사용자가 바란 연말 결과: 「${s.outcome}」. 이걸 짧게 반영하고, 그 결과를 막을 만한 내 안의 장면을 묻는다(WOOP Obstacle).` : null });
+        }
+        this.save(s);
+        return this.view(s);
+      }
       if (key === "recap") {
         this.say(threadId, "user", text, { slot: key, kind: "answer" });
         await this.recapAnswer(s, raw, text);
@@ -1113,9 +1178,10 @@ export class PlanInterview {
       // O-28 「올해는 안 정하기」: 목표로 적지 않고 다음 영역 후보로(영역 수만큼 넘기면 목표 칸을 닫는다)
       if (key === "goals" && squash(text) === SKIP_AREA_GOAL) {
         this.say(threadId, "user", text, { slot: key, kind: "skip_area" });
-        st.metas++;
         s.lastKind = "answer";
-        const nx = st.metas >= Math.max(1, s.areas.length) ? (this.close(s, key), this.advance(s)) : { key, mode: "more" as TurnMode };
+        this.finishGoalArea(s);
+        // 남은 영역이 있으면 그 영역 후보, 없으면 목표 칸을 닫는다(목표가 하나도 없으면 보류)
+        const nx = this.goalArea(s) ? { key, mode: (s.goals.length ? "more" : "ask") as TurnMode } : (s.goals.length ? (st.status = "set") : this.close(s, key), this.advance(s));
         if (!nx) this.makeDraft(s);
         else await this.speak(s, nx, null, "answer", text, { note: "사용자가 방금 영역의 목표는 올해 안 정하기로 했다. 판정 없이 받고, 아직 목표가 없는 다음 영역의 후보를 낸다." });
         this.save(s);
@@ -1249,7 +1315,10 @@ export class PlanInterview {
       } else if (wroteTarget) {
         st.last = flowText;
         if (key === "goals") {
-          if (w.goalsDone || s.goals.length >= GOAL_SOFT_CAP) st.status = "set";
+          // 영역마다 목표 하나 — 적었으면 다음 영역 후보로, 남은 영역이 없으면 목표 칸을 마친다(O-28)
+          const areaMode = !!this.goalArea(s);
+          if (areaMode) this.finishGoalArea(s);
+          if (w.goalsDone || s.goals.length >= GOAL_SOFT_CAP || (areaMode && !this.goalArea(s))) st.status = "set";
           else mode = "more";
         } else if (key.startsWith("obstacle:") && this.goalOf(s, key)?.obstacle?.if !== NO_OBSTACLE && !this.goalOf(s, key)?.obstacle?.then) {
           mode = "plan";
@@ -1258,7 +1327,17 @@ export class PlanInterview {
       } else if (key.startsWith("obstacle:") && t.mode === "plan" && isNoneText(text)) {
         st.status = "set";
         nextKey = null;
-      } else if (key === "goals" && t.mode === "more" && (kind === "dont_know" || kind === "skip" || isDoneText(text))) {
+      } else if (key === "goals" && kind === "dont_know" && this.goalArea(s)) {
+        // O-28 「귀찮아 대충 해줘」「모르겠어」: 목표 칸을 닫지 않는다 — 남은 영역마다 추천 하나(이대로·고치기·안 정하기, 플레이북 C24-3).
+        // 추천 앞에서 또 모르겠다면 그 영역은 안 정하기로 넘기고 다음 영역 추천
+        if (t.mode === "propose") this.finishGoalArea(s);
+        if (this.goalArea(s)) mode = "propose";
+        else {
+          if (s.goals.length) st.status = "set";
+          else this.close(s, key);
+          nextKey = null;
+        }
+      } else if (key === "goals" && t.mode === "more" && (kind === "skip" || isDoneText(text) || kind === "dont_know")) {
         st.status = "set";
         nextKey = null;
       } else if (kind === "question_or_meta" || kind === "off_topic") {
@@ -1527,6 +1606,7 @@ export class PlanInterview {
         }
       : null;
     const done = order.filter((k) => this.status(s, k) !== "open").length;
+    const ahead = s.scope !== "life" && !s.goals.length && s.step !== "draft" && s.step !== "confirmed";
     return {
       threadId: s.threadId,
       scope: s.scope,
@@ -1535,11 +1615,16 @@ export class PlanInterview {
       phase: cur ? phaseOfKey(cur) : s.scope === "life" ? 1 : 2,
       question,
       draft: this.buildDraft(s),
-      steps: order.map((k) => ({ key: k, label: this.info(s, k).label, phase: phaseOfKey(k), status: this.status(s, k), current: k === cur })),
+      // 목표가 아직 없으면 세는 법·장애물 차례가 order 에 없다 — 걸음 수가 「7/7」로 끝나 보이던 일(O-28 검토) → 자리만 미리 보인다
+      steps: [
+        ...order.map((k) => ({ key: k, label: this.info(s, k).label, phase: phaseOfKey(k), status: this.status(s, k), current: k === cur })),
+        ...(ahead ? [{ key: "measures", label: "세는 법", phase: 2 as const, status: "open" as const, current: false }, { key: "obstacles", label: "장애물", phase: 2 as const, status: "open" as const, current: false }] : []),
+      ],
       recap: this.recap(s),
       paused: s.paused,
       lastKind: s.lastKind,
-      progress: { done, total: order.length },
+      progress: { done, total: order.length + (ahead ? 2 : 0) },
+      closing: s.step === "draft" ? closingLines(s) : null,
       startedAt: s.startedAt,
       updatedAt: s.updatedAt,
       confirmedAt: s.confirmedAt,
@@ -1653,4 +1738,22 @@ export class PlanInterview {
 /** 모델 없을 때 영역 하나에 묻는 대본 질문 수(질문열 길이) */
 function scriptTurnCount(area: string, s: { brief?: DataBrief | null }): number {
   return areaSeq(area, factsFor(s.brief, area)).length;
+}
+
+const clip = (t: string, n: number): string => (t.length <= n ? t : `${t.slice(0, n - 1)}…`);
+
+/**
+ * 끝맺음 세 줄(O-28, 플레이북 규칙 34 · SFBT 매뉴얼 Session-ending message p.30–31):
+ * 들은 장면을 짚은 인정 한 줄 + 바라는 방향 확인 한 줄 + 이번 주 「해 보기」(장애물 then 이 있으면 그것) 또는 「알아채 보기」 하나.
+ */
+export function closingLines(s: Pick<State, "areas" | "notes" | "direction" | "goals">): string[] {
+  const out: string[] = [];
+  const heard = s.areas.map((a) => ({ a, n: (s.notes?.[a] ?? []).at(-1) })).find((x) => x.n && x.n.a.length >= 4);
+  if (heard) out.push(`「${clip(heard.n!.a, 28)}」 같은 장면을 꺼내 주셔서 ${heard.a}의 모습을 쓸 수 있었어요.`);
+  else if (s.goals.length) out.push(`올해 목표 ${s.goals.length}개를 하나씩 골라 주셨어요.`);
+  if (s.direction?.statement) out.push(`바라는 쪽은 「${clip(s.direction.statement, 40)}」로 적었어요.`);
+  const step = s.goals.find((g) => g.obstacle?.then);
+  if (step) out.push(`이번 주엔 막히는 날 「${clip(step.obstacle!.then, 30)}」를 한 번 해 보는 것부터요.`);
+  else if (s.goals[0]) out.push(`이번 주엔 「${clip(s.goals[0].text, 30)}」 쪽으로 한 걸음 간 순간이 있는지 알아채 보기만 해도 돼요.`);
+  return out;
 }

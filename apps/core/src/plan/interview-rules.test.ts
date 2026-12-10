@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 import {
   AREA_CHOICES,
+  areaGoalCandidates,
   areaSeq,
+  asSentence,
+  weeklySteps,
   checkAnswerable,
   isAcceptText,
   isKeepText,
@@ -334,5 +337,44 @@ describe("O-28 답하기 쉬운 질문 · 그대로 · 고쳐 쓰기", () => {
 
   it("if-then 화살표 꼴도 나눈다", () => {
     expect(splitIfThen("야근하고 늦게 들어온 날이면 → 씻고 10분 스트레칭만 한다")).toEqual({ if: "야근하고 늦게 들어온 날이면", then: "씻고 10분 스트레칭만 한다" });
+  });
+});
+
+describe("O-28 검토(Fable) 고침 — 목표 후보·조각 초안·보기 검사", () => {
+  it("기준선 한 칸 위: 정수 기준선도 올리고(주 6회꼴 → 주 7회는 안 냄), 소수는 내림 + 1", () => {
+    expect(weeklySteps(1.5)).toEqual([2, 3]);
+    expect(weeklySteps(2)).toEqual([3, 4]);
+    expect(weeklySteps(5)).toEqual([6]);
+    expect(weeklySteps(6)).toEqual([6]);
+    expect(weeklySteps(6.5)).toEqual([6]);
+  });
+
+  it("영역 목표 후보: 데이터 기준선 설명, 셀 수 있는 꼴(체중·월급 밖 수입), 첫 후보가 추천", () => {
+    const h = areaGoalCandidates("건강", [{ text: "지난 4주 운동 6번(러닝 3·테니스 2), 주 1.5회꼴", source: "운동 기록" }, { text: "체중 10/12 88.4kg → 12/8 86.9kg(2번 잼)", source: "몸 기록" }], 2027);
+    expect(h.map((c) => c.value)).toEqual(["2027년 주 2회 운동하기", "2027년 말까지 체중 84kg 되기", "2027년 주 3회 운동하기"]);
+    expect(h[1]!.description).toBe("지금 86.9kg(몸 기록) → 84kg");
+    const six = areaGoalCandidates("건강", [{ text: "지난 4주 운동 24번, 주 6회꼴", source: "운동 기록" }], 2027);
+    expect(six.map((c) => c.label)).toEqual(["주 6회 운동"]);
+    expect(six[0]!.description).not.toBe("지금 주 6회꼴(운동 기록) → 주 7회");
+    const m = areaGoalCandidates("돈", [{ text: "지난 석 달 수입 중 월급 밖 수입 2건 21만 원(메모: 블로그 광고·중고 판매)", source: "가계부" }], 2027);
+    expect(m[0]).toMatchObject({ value: "2027년 월급 밖 수입 8번 만들기", description: "지금 석 달 2건(가계부) → 한 해 8번" });
+    for (const a of ["가족", "배움", "마음", "취미·놀이", "일"]) expect(areaGoalCandidates(a, [], 2027).length, a).toBeGreaterThanOrEqual(1);
+  });
+
+  it("조각 답은 문장 끝으로(「…찍혀 있으면.」이 초안이 됐다)", () => {
+    expect(asSentence("월급 말고 들어오는 돈이 달마다 조금씩 찍혀 있으면")).toBe("월급 말고 들어오는 돈이 달마다 조금씩 찍혀 있는 모습");
+    expect(asSentence("주말마다 애들이랑 놀고")).toBe("주말마다 애들이랑 노는 모습");
+    expect(asSentence("저녁마다 같이 웃고")).toBe("저녁마다 같이 웃는 모습");
+    expect(asSentence("아침에 개운하게 일어나")).toBe("아침에 개운하게 일어나");
+    expect(scriptVision([{ q: "내년 이맘때 통장을 열면 뭐가 보일까요?", a: "월급 말고 들어오는 돈이 달마다 찍혀 있으면" }], "돈")).toBe("월급 말고 들어오는 돈이 달마다 찍혀 있는 모습.");
+  });
+
+  it("보기 검사: 흐린 「마음에 남아요」, 무엇을 묻는데 날짜 보기, 고르기 + 설명 한 번에", () => {
+    const r = (question: string, labels: string[]) => ({ lead: null, question, target: "vision:가족", choices: labels.map((label) => ({ label })) });
+    expect(checkAnswerable(r("지난달 돈 쓰는 걸 돌아보면 어느 쪽이 가장 마음에 남아요?", ["외식", "학원비"]), "explore")).toMatch(/흐린 말/);
+    expect(checkAnswerable(r("그날은 뭐가 달랐어요?", ["11/22 학예회", "11/30 생일"]), "explore")).toMatch(/날짜 보기/);
+    expect(checkAnswerable(r("그날은 뭐가 달랐어요?", ["일찍 퇴근함", "다 같이 모임"]), "explore")).toBeNull();
+    expect(checkAnswerable(r("지난 두 달 가운데 어느 날을 고르고, 그리고 뭐가 좋았는지 말해 주실래요?", ["학예회", "생일"]), "explore")).toMatch(/고르기와 설명/);
+    expect(checkAnswerable(r("지난 두 달 가족 일정 가운데 제일 좋았던 날은 언제였어요?", ["학예회", "생일"]), "explore")).toBeNull();
   });
 });

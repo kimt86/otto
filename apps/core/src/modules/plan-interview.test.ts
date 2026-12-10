@@ -98,6 +98,9 @@ describe("계획 인터뷰 API", () => {
     q = await put(["운동 100번", "책 24권", "일기 100편", "마음 편히", "가족 여행", "새 언어 배우기"].join("\n"));
     expect(q.question.slot).toBe("measures");
     q = await ans("이대로 좋아요", { intent: "choice" });
+    // O-28 WOOP: 연말 결과 한 번
+    expect(q.question.slot).toBe("outcome");
+    q = await ans("마음이 놓임", { intent: "choice" });
     for (let i = 0; i < 3; i++) q = await ans("나중에", { intent: "skip" });
     const d = q;
     expect(d.step).toBe("draft");

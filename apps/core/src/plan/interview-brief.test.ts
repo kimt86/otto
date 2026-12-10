@@ -47,7 +47,7 @@ describe("데이터 요약", () => {
       `체중 10/12 88.4kg → 12/8 86.9kg(2번 잼)`,
     ]);
     expect(factsFor(b, "취미·놀이")[0]).toMatchObject({ text: "지난 석 달 테니스 1번, 마지막 12/2", source: "운동 기록" });
-    expect(factsFor(b, "돈").map((f) => f.text)).toEqual(["11월 지출 150만 원(2건), 가장 큰 항목 교육 120만 원", "11월 가장 큰 한 번: 11/3 학원비 120만 원", "지난 석 달 수입 중 월급 밖 수입 1건 12만 원"]);
+    expect(factsFor(b, "돈").map((f) => f.text)).toEqual(["11월 지출 150만 원(2건), 가장 큰 항목 교육 120만 원", "11월 가장 큰 한 번: 11/3 학원비 120만 원", "지난 석 달 수입 중 월급 밖 수입 1건 12만 원(메모: 블로그)"]);
     expect(factsFor(b, "일").map((f) => f.source)).toEqual(["달력", "할 일"]);
     expect(factsFor(b, "가족")[0]!.text).toBe("지난 두 달 가족 일정 1번(예: 11/29 아이 학예회)");
     expect(factsFor(b, "마음")[0]).toMatchObject({ text: "지난 30일 일기 1편(내용은 묻기 전엔 꺼내지 않음)", sensitive: true });

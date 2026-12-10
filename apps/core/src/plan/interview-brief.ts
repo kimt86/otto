@@ -129,7 +129,14 @@ function money(db: DatabaseSync, on: string): BriefFact[] {
   }
   const inc = all(db, "SELECT category, memo, amount FROM rec_ledger WHERE kind = 'income' AND currency = 'KRW' AND date BETWEEN ? AND ?", daysBefore(on, 89), on);
   const side = inc.filter((r) => !SALARY_RE.test(`${String(r.category)} ${String(r.memo)}`));
-  if (inc.length) out.push({ area: "돈", text: `지난 석 달 수입 중 월급 밖 수입 ${side.length}건${side.length ? ` ${won(side.reduce((a, r) => a + num(r.amount), 0))}` : ""}`, source: "가계부" });
+  // 메모가 있으면 무엇으로 번 돈인지까지(O-28 검토 — 메모에 「블로그 광고·중고 판매」가 있는데 「어떤 일로 생긴 돈이었어요?」를 물었다)
+  const memos = [...new Set(side.map((r) => String(r.memo || "").trim()).filter(Boolean))].slice(0, 3);
+  if (inc.length)
+    out.push({
+      area: "돈",
+      text: `지난 석 달 수입 중 월급 밖 수입 ${side.length}건${side.length ? ` ${won(side.reduce((a, r) => a + num(r.amount), 0))}` : ""}${memos.length ? `(메모: ${memos.join("·")})` : ""}`,
+      source: "가계부",
+    });
   return out;
 }
 
