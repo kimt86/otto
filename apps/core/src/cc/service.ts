@@ -12,14 +12,14 @@ import {
   type CcPolicyFile,
   type CcSession,
 } from "@otto/connector-claude-code";
-import { type EffortLevel, isOlder, CAP_MODEL_LABEL, AGENT_ID_RE, AskAnswers, CAP_FILES_WRITE, DOC_READ_MAX, b64Bytes, modelLabel, MODE_LABEL, type SettableMode, familyOf, newestLabels, MODEL_FAMILIES, type ModelFamily, LIVE_SUBAGENTS_MAX, docRawType, filePathShape, mergeCommands, SessionName, sessionDisplayName, StartCwd, TRUST_ACCEPT_KEY, trustLines, trustRisky, type AskQuestion, type HerdrPane, type HookEvent, type PermRequest, type PromptFile, type PromptImage, type RelayToCore, type TrustAsk, type TrustSpot, type UsageLimits } from "@otto/shared";
+import { type EffortLevel, isOlder, CAP_MODEL_LABEL, AGENT_ID_RE, AskAnswers, DOC_READ_MAX, b64Bytes, modelLabel, MODE_LABEL, type SettableMode, familyOf, newestLabels, MODEL_FAMILIES, type ModelFamily, LIVE_SUBAGENTS_MAX, docRawType, filePathShape, mergeCommands, SessionName, sessionDisplayName, StartCwd, TRUST_ACCEPT_KEY, trustLines, trustRisky, type AskQuestion, type HerdrPane, type HookEvent, type PermRequest, type PromptFile, type PromptImage, type RelayToCore, type TrustAsk, type TrustSpot, type UsageLimits } from "@otto/shared";
 import type { ApprovalService } from "../approvals/service.ts";
 import type { Approval, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { ProposalText } from "../agent/registry.ts";
 import { decisionQuestions, decisionReply, digestOf, findDecisions, mayAskUser, type Decision, type DecideQuestion } from "./decisions.ts";
 import { docSummaryLines, fallbackSituation, fallbackTaskLine, fallbackTimeline, SITUATION_HISTORY, skipPrompt, type CcAssistant, type CcContext, type SituationLines, type StatusSummary, type TimelineItem } from "./assist.ts";
-import type { EffortReply, InstallUpdateReply, RestartReply, CommandsReply, Delivery, DocDirReply, DocIconReply, DocRawReply, DocReadReply, DocsListReply, DocWriteReply, ExitReply, MemoCmd, MemoReply, FoldersReply, LiveReply, ModeReply, ModelReply, RelayHub, RelaySink, StatusDocReply, TranscriptReply } from "./hub.ts";
+import type { EffortReply, InstallUpdateReply, RestartReply, CommandsReply, Delivery, DocDirReply, DocIconReply, DocReadReply, ExitReply, MemoCmd, MemoReply, FoldersReply, LiveReply, ModeReply, ModelReply, RelayHub, RelaySink, StatusDocReply, TranscriptReply } from "./hub.ts";
 
 /** 같은 세션 화면을 이 시간 안에 다시 물으면 지난 값을 준다(여러 탭·기기가 같은 세션을 볼 때 relay 에 겹쳐 묻지 않게, 원문 3.3절) */
 export const LIVE_CACHE_MS = 500;
@@ -42,11 +42,6 @@ export interface ClaudeInstallInfo {
   at: string;
 }
 type NoDocs = { ok: false; notFound: true; error: string } | { ok: false; noCwd: true; error: string };
-export type SessionDocsReply = DocsListReply | NoDocs;
-export type SessionDocReadReply = DocReadReply | NoDocs;
-export type SessionDocRawReply = DocRawReply | NoDocs;
-export type SessionDocDirReply = DocDirReply | NoDocs;
-export type SessionDocWriteReply = DocWriteReply | NoDocs;
 export type SessionDocIconReply = DocIconReply | NoDocs;
 /** 대표 이미지 경로를 기억하는 시간(같은 호스트·폴더) */
 const ICON_CACHE_MS = 10 * 60_000;
@@ -220,7 +215,6 @@ export class CcService implements RelaySink {
   /** 명령 목록 캐시(키 host + 세션 폴더). 묻는 중이면 같은 약속을 나눠 쓰고, 실패는 기억하지 않는다 */
   private readonly commandsCache = new Map<string, { promise: Promise<CommandsReply>; doneAt: number | null }>();
   /** 문서 목록 캐시(키 host + 세션 폴더) */
-  private readonly docsCache = new Map<string, { promise: Promise<DocsListReply>; doneAt: number | null }>();
   /** 만료 처리를 이미 한 신뢰 카드(타이머·주기 정리가 겹쳐도 relay 에 한 번만) */
   private readonly trustExpired = new Set<string>();
   /** 카드 맥락·지금 한 줄·흐름·상태 요약을 만드는 haiku 쪽(setAssistant — main.ts 가 CcSummarizer 를 붙인다). 없으면 대신 글만 */
@@ -927,77 +921,13 @@ export class CcService implements RelaySink {
     return r.ok ? { ok: true, items: mergeCommands(r.items) } : r;
   }
 
-  /** 문서 탭이 읽을 세션 폴더(core 가 아는 cwd). 모르는·끝난 세션은 notFound, 폴더를 모르면 noCwd */
-  private docsCwd(host: string, sessionId: string): { ok: true; cwd: string } | { ok: false; notFound: true; error: string } | { ok: false; noCwd: true; error: string } {
+  /** 파일 탭·대표 이미지가 읽을 세션 폴더(core 가 아는 cwd). 모르는·끝난 세션은 notFound, 폴더를 모르면 noCwd */
+  docsCwd(host: string, sessionId: string): { ok: true; cwd: string } | { ok: false; notFound: true; error: string } | { ok: false; noCwd: true; error: string } {
     const s = this.repo.getCcSession(host, sessionId);
     if (!s) return { ok: false, notFound: true, error: "세션을 찾을 수 없습니다" };
     if (s.state === "ended") return { ok: false, notFound: true, error: "끝난 세션입니다" };
     if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, noCwd: true, error: "세션 폴더를 모릅니다" };
     return { ok: true, cwd: s.cwd };
-  }
-
-  /**
-   * 문서 목록(3차 D): 세션 폴더(core 가 아는 cwd)의 저장소 최상위 문서. 같은 호스트·폴더는 60초 기억하고(fresh 면 다시 읽음), 실패는 기억하지 않는다.
-   * 읽기만 — 감사 로그·성공 로그 없음.
-   */
-  async docs(host: string, sessionId: string, o: { fresh?: boolean } = {}, now = Date.now()): Promise<SessionDocsReply> {
-    const c = this.docsCwd(host, sessionId);
-    if (!c.ok) return c;
-    const key = `${host}\n${c.cwd}`;
-    const hit = this.docsCache.get(key);
-    let entry = !o.fresh && hit && (hit.doneAt === null || now - hit.doneAt < DOCS_CACHE_MS) ? hit : undefined;
-    // 새로 읽기를 눌러도 묻는 중인 것이 있으면 그것을 나눠 쓴다
-    if (o.fresh && hit && hit.doneAt === null) entry = hit;
-    if (!entry) {
-      if (this.docsCache.size > 200) for (const [k, v] of this.docsCache) if (v.doneAt !== null && now - v.doneAt >= DOCS_CACHE_MS) this.docsCache.delete(k);
-      const e: { promise: Promise<DocsListReply>; doneAt: number | null } = { promise: Promise.resolve({ ok: false, error: "" }), doneAt: null };
-      e.promise = this.hub.docsList(host, c.cwd).then((r) => {
-        e.doneAt = Date.now();
-        if (!r.ok && this.docsCache.get(key) === e) this.docsCache.delete(key);
-        return r;
-      });
-      this.docsCache.set(key, e);
-      entry = e;
-    }
-    return entry.promise;
-  }
-
-  /** 파일 글 하나(파일 탭 — 레포 안 아무 파일): 경로 모양을 먼저 보고(틀리면 relay 에 묻지 않고 denied), relay 가 실제 경로를 다시 검사해 읽는다 */
-  async docFile(host: string, sessionId: string, path: string): Promise<SessionDocReadReply> {
-    const c = this.docsCwd(host, sessionId);
-    if (!c.ok) return c;
-    const shape = filePathShape(path);
-    if (!shape.ok) return { ok: true, status: "denied", reason: shape.reason };
-    const r = await this.hub.docsRead(host, c.cwd, path);
-    // 편집 단추: relay 가 쓰기를 알고(옛 relay 는 docs.write 를 버림), 잘리지 않은 글 전체(sha256)일 때만
-    if (r.ok && r.status === "ok" && !r.truncated && r.sha256 && this.hub.hasCap(host, CAP_FILES_WRITE)) return { ...r, writable: true };
-    return r;
-  }
-
-  /**
-   * 글 파일 저장(파일 탭 편집, 11-12 사용자 「편집할 수 있는 파일 형식은 편집 가능하게」). 사용자가 웹에서 직접 누름 — 승인 카드 없음(@ 바로 보내기와 같은 결).
-   * relay 가 읽기와 같은 경로 검사를 다시 하고, 불러온 때 sha256(base)과 디스크가 같을 때만 덮어쓴다(아니면 conflict).
-   * 감사 로그 cc.file.write(거절 cc.file.write.rejected·실패 cc.file.write.failed)에는 경로·바이트 수·해시만 — 내용은 남기지 않는다.
-   */
-  async docWrite(host: string, sessionId: string, path: string, text: string, base: string, actor: "me"): Promise<SessionDocWriteReply> {
-    const c = this.docsCwd(host, sessionId);
-    if (!c.ok) return c;
-    const key = `${host}/${sessionId}`;
-    const bytes = Buffer.byteLength(text, "utf8");
-    const shape = filePathShape(path);
-    const pre: string | null = !shape.ok ? shape.reason : bytes > DOC_READ_MAX ? `${DOC_READ_MAX / 1024}KB 를 넘어 저장하지 않습니다` : text.includes("\0") ? "글에 NUL 문자가 있어 저장하지 않습니다" : null;
-    if (pre) {
-      this.repo.audit(actor, "cc.file.write.rejected", key, { path, bytes, base, status: "denied", reason: pre });
-      return { ok: true, status: "denied", reason: pre };
-    }
-    const r = await this.hub.docsWrite(host, c.cwd, path, text, base);
-    if (!r.ok) this.repo.audit(actor, "cc.file.write.failed", key, { path, bytes, base, error: r.error });
-    else if (r.status === "ok") {
-      this.repo.audit(actor, "cc.file.write", key, { path, bytes: r.size, base, sha256: r.sha256 });
-      // 목록의 크기·시각이 바뀌었다
-      this.docsCache.delete(`${host}\n${c.cwd}`);
-    } else this.repo.audit(actor, "cc.file.write.rejected", key, { path, bytes, base, status: r.status, ...(r.status === "denied" ? { reason: r.reason } : {}), ...(r.status === "conflict" && r.sha256 ? { now: r.sha256 } : {}) });
-    return r;
   }
 
   /**
@@ -1017,16 +947,6 @@ export class CcService implements RelaySink {
     else if (r.status === "ok") this.repo.audit(actor, `cc.memo.${what}`, key, { ...info, ...(r.sha256 ? { sha256: r.sha256 } : {}) });
     else this.repo.audit(actor, `cc.memo.${what}.rejected`, key, { ...info, status: r.status, ...(r.status === "denied" ? { reason: r.reason } : {}) });
     return r;
-  }
-
-  /** 원본 조각 하나. 형식(확장자)·경로 모양을 먼저 보고, relay 가 조각마다 다시 검사한다 */
-  async docRaw(host: string, sessionId: string, path: string, offset: number): Promise<SessionDocRawReply> {
-    const c = this.docsCwd(host, sessionId);
-    if (!c.ok) return c;
-    const shape = filePathShape(path);
-    if (!shape.ok) return { ok: false, status: "denied", reason: shape.reason };
-    if (!docRawType(path)) return { ok: false, status: "denied", reason: "이 형식은 받지 않습니다(svg·html 등 스크립트가 들 수 있는 형식)" };
-    return this.hub.docsRaw(host, c.cwd, path, offset);
   }
 
   /**
@@ -1060,17 +980,6 @@ export class CcService implements RelaySink {
     if (!t.ok) return { ok: false, error: t.error };
     if (!t.rel) return { ok: false, error: "파일 경로가 없다(폴더 목록은 cc_list_files)" };
     return this.hub.docsRead(host, t.cwd, t.rel);
-  }
-
-  /** 폴더 하나의 목록(파일 탭). path "" 는 레포 뿌리. 모양이 틀리면 relay 에 묻지 않고 denied */
-  async docDir(host: string, sessionId: string, path: string): Promise<SessionDocDirReply> {
-    const c = this.docsCwd(host, sessionId);
-    if (!c.ok) return c;
-    if (path !== "") {
-      const shape = filePathShape(path);
-      if (!shape.ok) return { ok: true, status: "denied", reason: shape.reason };
-    }
-    return this.hub.docsDir(host, c.cwd, path);
   }
 
   private iconCache = new Map<string, { promise: Promise<DocIconReply>; at: number }>();

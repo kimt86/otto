@@ -1,0 +1,237 @@
+// 파일 탭의 Hub 몫(O-24, 명세 docs/ref/teo-files-tab.md 2·4·5·6절): 경로 모양 검사 → relay(files 명령) → 모양 다시 검사 → 감사·스트리밍.
+// 세션 폴더는 core 가 아는 cwd(웹 값 아님). relay 는 같은 모양 검사와 실제 경로 검사를 한 번 더 한다(두 곳 검사 — 10절).
+// 비밀 이름 파일(isSecretFile): 사람이 파일 탭에서 직접 열면 열리되 응답은 no-store, 감사 files.secret.read(경로만). 자동 흐름(열쇠 보기·대화 글 경로)에서는 막는다.
+// HTML 글자 편집: 글 조각 표(html-text.ts — relay 와 같은 함수)로 받은 old 를 맞춰 보고 소스 범위 편집으로 바꿔 relay 에 보낸다. 저장되면 감사 file.edited(경로·바뀐 곳 수·크기만).
+import { createHash } from "node:crypto";
+import {
+  EDIT_FILE_MAX,
+  FILES_RAW_MAX,
+  FilesResultOf,
+  dirShape,
+  inGitDir,
+  isHtmlPath,
+  isSecretFile,
+  queryShape,
+  relPathShape,
+  type FilesOp,
+  type FilesResult,
+} from "@otto/shared";
+import { editsToSource, htmlPieces, isUtf8Text, type EditOne, type HtmlPiece } from "@otto/shared/html-text";
+import type { Repo } from "../db/repo.ts";
+import type { RelayHub } from "./hub.ts";
+import type { CcService } from "./service.ts";
+import { ViewTokens } from "./view-token.ts";
+
+/** 실패(웹 상태 코드로 바꾸는 것은 api/files.ts) */
+export type FilesFail =
+  | { fail: "bad"; message: string }
+  | { fail: "forbidden"; message: string }
+  | { fail: "missing"; message: string }
+  | { fail: "session"; message: string }
+  | { fail: "offline"; message: string }
+  | { fail: "old"; message: string }
+  | { fail: "too-large"; message: string; size: number }
+  | { fail: "type"; message: string }
+  | { fail: "changed"; message: string; sha256: string }
+  | { fail: "error"; message: string };
+type Ok<T> = { ok: true; v: T };
+type Out<T> = Ok<T> | ({ ok: false } & FilesFail);
+const fail = (f: FilesFail): { ok: false } & FilesFail => ({ ok: false, ...f });
+
+export const TOO_LARGE_MESSAGE = "20MB가 넘는 파일은 OTTO에서 받을 수 없습니다. 장비에서 여세요.";
+const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+export class FilesService {
+  readonly tokens: ViewTokens;
+  private readonly o: { cc: Pick<CcService, "docsCwd">; hub: Pick<RelayHub, "files" | "isConnected">; repo: Pick<Repo, "audit">; tokens?: ViewTokens };
+  constructor(o: { cc: Pick<CcService, "docsCwd">; hub: Pick<RelayHub, "files" | "isConnected">; repo: Pick<Repo, "audit">; tokens?: ViewTokens }) {
+    this.o = o;
+    this.tokens = o.tokens ?? new ViewTokens();
+  }
+
+  /** 세션 → 폴더. 모르는·끝난 세션은 session, 폴더 모름·relay 끊김은 offline */
+  private cwd(host: string, sessionId: string): Out<string> {
+    const c = this.o.cc.docsCwd(host, sessionId);
+    if (!c.ok) return "notFound" in c ? fail({ fail: "session", message: "세션을 찾을 수 없습니다" }) : fail({ fail: "offline", message: c.error });
+    if (!this.o.hub.isConnected(host)) return fail({ fail: "offline", message: "장비가 오프라인입니다" });
+    return { ok: true, v: c.cwd };
+  }
+
+  /** 보기 열쇠를 줄 세션인가(모르는·끝난 세션이 아님) */
+  sessionKnown(host: string, sessionId: string): boolean {
+    return this.o.cc.docsCwd(host, sessionId).ok;
+  }
+
+  /** relay 에 묻고 op 마다 모양을 다시 검사 */
+  private async ask<K extends FilesOp["op"]>(host: string, cwd: string, op: Extract<FilesOp, { op: K }>): Promise<Out<FilesResult<K>>> {
+    const r = await this.o.hub.files(host, cwd, op);
+    if (!r.ok) {
+      if (r.oldRelay) return fail({ fail: "old", message: r.error });
+      if (!this.o.hub.isConnected(host)) return fail({ fail: "offline", message: "장비가 오프라인입니다" });
+      return fail({ fail: "error", message: r.error });
+    }
+    const p = (FilesResultOf[op.op] as unknown as { safeParse(x: unknown): { success: boolean; data?: unknown } }).safeParse(r.r);
+    if (!p.success) return fail({ fail: "error", message: "장비의 답 모양이 맞지 않습니다" });
+    return { ok: true, v: p.data as FilesResult<K> };
+  }
+
+  private secretRead(host: string, sessionId: string, path: string, via: string): void {
+    // 경로만 남기고 내용은 남기지 않는다
+    this.o.repo.audit("me", "files.secret.read", `${host}/${sessionId}`, { path, via });
+  }
+
+  async list(host: string, sessionId: string, dir: string, fresh: boolean) {
+    const shape = dirShape(dir);
+    if (!shape.ok) return fail({ fail: "bad", message: shape.reason });
+    if (inGitDir(shape.parts)) return fail({ fail: "forbidden", message: ".git 안은 열지 않습니다" });
+    const c = this.cwd(host, sessionId);
+    if (!c.ok) return c;
+    const r = await this.ask(host, c.v, { op: "list", dir, ...(fresh ? { fresh: true } : {}) });
+    if (!r.ok) return r;
+    if (r.v.status === "missing") return fail({ fail: "missing", message: "폴더를 찾을 수 없습니다" });
+    if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
+    return { ok: true as const, v: r.v.list };
+  }
+
+  async find(host: string, sessionId: string, q: string) {
+    const shape = queryShape(q);
+    if (!shape.ok) return fail({ fail: "bad", message: shape.reason });
+    const c = this.cwd(host, sessionId);
+    if (!c.ok) return c;
+    const r = await this.ask(host, c.v, { op: "find", q });
+    if (!r.ok) return r;
+    if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
+    const { status: _s, ...v } = r.v;
+    return { ok: true as const, v };
+  }
+
+  /** 상대 경로 검사(파일) */
+  private fileShape(path: string): FilesFail | null {
+    const shape = relPathShape(path);
+    if (!shape.ok) return { fail: "bad", message: shape.reason };
+    if (inGitDir(shape.parts)) return { fail: "forbidden", message: ".git 안은 열지 않습니다" };
+    return null;
+  }
+
+  async file(host: string, sessionId: string, path: string) {
+    const bad = this.fileShape(path);
+    if (bad) return fail(bad);
+    const c = this.cwd(host, sessionId);
+    if (!c.ok) return c;
+    const r = await this.ask(host, c.v, { op: "read", path });
+    if (!r.ok) return r;
+    if (r.v.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다" });
+    if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
+    const secret = isSecretFile(path);
+    if (secret) this.secretRead(host, sessionId, path, "file");
+    return { ok: true as const, v: { path, text: r.v.text, size: r.v.size, mtime: r.v.mtime, truncated: r.v.truncated }, secret };
+  }
+
+  /**
+   * 원본 바이트 조각을 차례로 받는다(start 부터 end 까지, end 포함). 첫 조각을 받은 뒤에 크기·시각을 알려 주고, 나머지는 pull 로.
+   * auto: 자동 흐름(열쇠 보기) — relay 가 비밀 이름·git 밖 파일을 막는다. 크기·시각이 조각 사이에 바뀌면 끊는다.
+   */
+  async open(host: string, sessionId: string, path: string, o: { auto?: boolean; start?: number; max?: number } = {}) {
+    const bad = this.fileShape(path);
+    if (bad) return fail(bad);
+    if (o.auto && isSecretFile(path)) return fail({ fail: "forbidden", message: "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다" });
+    const c = this.cwd(host, sessionId);
+    if (!c.ok) return c;
+    const cwd = c.v;
+    const start = o.start ?? 0;
+    const first = await this.ask(host, cwd, { op: "raw", path, offset: start, ...(o.auto ? { auto: true } : {}) });
+    if (!first.ok) return first;
+    const f = first.v;
+    if (f.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다 — 지워졌거나 옮겨졌을 수 있습니다" });
+    if (f.status === "denied") return fail({ fail: "forbidden", message: f.reason });
+    if (f.status === "too-large" || f.size > (o.max ?? FILES_RAW_MAX)) return fail({ fail: "too-large", message: TOO_LARGE_MESSAGE, size: f.status === "too-large" ? f.size : f.size });
+    const { size, mtime } = f;
+    const firstChunk = Buffer.from(f.chunk, "base64");
+    const firstDone = f.done;
+    const ask = this.ask.bind(this);
+    /** start 부터 끝까지 조각을 내는 반복자 */
+    async function* chunks(): AsyncGenerator<Buffer> {
+      yield firstChunk;
+      let at = start + firstChunk.length;
+      let done = firstDone;
+      while (!done) {
+        const r = await ask(host, cwd, { op: "raw", path, offset: at, ...(o.auto ? { auto: true } : {}) });
+        if (!r.ok || r.v.status !== "ok") throw new Error("다음 조각을 받지 못함");
+        if (r.v.size !== size || r.v.mtime !== mtime) throw new Error("받는 도중 파일이 바뀜");
+        const b = Buffer.from(r.v.chunk, "base64");
+        if (b.length === 0 && !r.v.done) throw new Error("조각이 맞지 않음");
+        at += b.length;
+        done = r.v.done;
+        yield b;
+      }
+      if (at !== size) throw new Error("크기가 맞지 않음");
+    }
+    const secret = isSecretFile(path);
+    return { ok: true as const, v: { size, mtime, chunks, secret } };
+  }
+
+  /** 파일 전체(편집용 — 5MB 까지) */
+  private async whole(host: string, sessionId: string, path: string): Promise<Out<{ bytes: Buffer; size: number }>> {
+    const r = await this.open(host, sessionId, path, { max: EDIT_FILE_MAX });
+    if (!r.ok) return r.fail === "too-large" ? fail({ fail: "too-large", message: "5MB 가 넘는 HTML 은 편집할 수 없습니다", size: r.size }) : r;
+    const parts: Buffer[] = [];
+    for await (const b of r.v.chunks()) parts.push(b);
+    return { ok: true, v: { bytes: Buffer.concat(parts), size: r.v.size } };
+  }
+
+  /** 글 조각 표(6.4 — 1) */
+  async editMap(host: string, sessionId: string, path: string): Promise<Out<{ path: string; sha256: string; size: number; pieces: HtmlPiece[] }>> {
+    const bad = this.fileShape(path);
+    if (bad) return fail(bad);
+    if (!isHtmlPath(path)) return fail({ fail: "type", message: "html·htm 파일만 편집할 수 있습니다" });
+    if (isSecretFile(path)) return fail({ fail: "forbidden", message: "비밀 이름 파일은 편집할 수 없습니다" });
+    const w = await this.whole(host, sessionId, path);
+    if (!w.ok) return w;
+    const src = isUtf8Text(w.v.bytes);
+    if (src === null) return fail({ fail: "bad", message: "UTF-8 글이 아니거나 NUL 이 있어 편집할 수 없습니다" });
+    return { ok: true, v: { path, sha256: sha256(w.v.bytes), size: w.v.size, pieces: htmlPieces(src) } };
+  }
+
+  /** HTML 글자 저장(6.4 — 7~9) */
+  async edit(host: string, sessionId: string, path: string, baseSha256: string, edits: EditOne[]): Promise<Out<{ ok: true; sha256: string; size: number; before: number } | { unchanged: true }>> {
+    const bad = this.fileShape(path);
+    if (bad) return fail(bad);
+    if (!isHtmlPath(path)) return fail({ fail: "type", message: "html·htm 파일만 편집할 수 있습니다" });
+    if (isSecretFile(path)) return fail({ fail: "forbidden", message: "비밀 이름 파일은 편집할 수 없습니다" });
+    const w = await this.whole(host, sessionId, path);
+    if (!w.ok) return w;
+    const now = sha256(w.v.bytes);
+    if (now !== baseSha256) return fail({ fail: "changed", message: "파일이 그 사이 바뀌었습니다. 저장하지 않았습니다.", sha256: now });
+    const src = isUtf8Text(w.v.bytes);
+    if (src === null) return fail({ fail: "bad", message: "UTF-8 글이 아니거나 NUL 이 있어 편집할 수 없습니다" });
+    const conv = editsToSource(src, htmlPieces(src), edits);
+    if (!conv.ok) return fail({ fail: "bad", message: conv.reason });
+    if (conv.changed === 0 || conv.sourceEdits.length === 0) return { ok: true, v: { unchanged: true } };
+    const c = this.cwd(host, sessionId);
+    if (!c.ok) return c;
+    const r = await this.ask(host, c.v, { op: "edit", path, baseSha256, edits: conv.sourceEdits });
+    if (!r.ok) return r;
+    const v = r.v;
+    if (v.status === "changed") return fail({ fail: "changed", message: "파일이 그 사이 바뀌었습니다. 저장하지 않았습니다.", sha256: v.sha256 });
+    if (v.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다" });
+    if (v.status === "denied") return fail({ fail: "forbidden", message: v.reason });
+    if (v.status === "too-large") return fail({ fail: "too-large", message: "5MB 가 넘는 HTML 은 편집할 수 없습니다", size: v.size });
+    // 장비·경로·바뀐 곳 수·크기만(글 내용은 남기지 않는다)
+    this.o.repo.audit("me", "file.edited", `${host}/${sessionId}`, { host, path, edits: conv.changed, size: v.size, before: v.before });
+    return { ok: true, v: { ok: true, sha256: v.sha256, size: v.size, before: v.before } };
+  }
+
+  /** 대화 글 경로 후보 → 레포 파일(자동 흐름 규칙 — relay 가 비밀 이름·git 밖을 뺀다) */
+  async resolve(host: string, sessionId: string, paths: string[]) {
+    const c = this.cwd(host, sessionId);
+    if (!c.ok) return c;
+    const r = await this.ask(host, c.v, { op: "resolve", paths });
+    if (!r.ok) return r;
+    return { ok: true as const, v: { files: r.v.files.filter((f) => !isSecretFile(f.path)) } };
+  }
+
+  /** 비밀 파일 원본·보기를 사람이 열었을 때(감사만) */
+  noteSecret(host: string, sessionId: string, path: string, via: "raw" | "download" | "view"): void {
+    this.secretRead(host, sessionId, path, via);
+  }
+}

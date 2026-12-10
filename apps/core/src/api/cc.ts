@@ -22,8 +22,6 @@ const PromptBody = z
   })
   .refine((b) => b.text.length > 0 || b.images.length > 0 || b.files.length > 0, "보낼 내용이 없습니다");
 const HANGUL = /[가-힣]/;
-/** 파일 탭 편집 저장 본문: base 는 불러온 때 sha256(GET …/docs/file 의 sha256) */
-const DocWriteBody = z.object({ path: z.string().min(1).max(DOC_PATH_MAX), text: z.string().max(DOC_READ_MAX), base: Sha256 });
 
 /** 메모 저장 본문: base 는 불러온 때 sha256, null 이면 새로 만들기 */
 const MemoWriteBody = z.object({ name: MemoName, text: z.string().max(MEMO_MAX), base: Sha256.nullable() });
@@ -418,8 +416,8 @@ export function ccRoutes(deps: {
     return c.json({ error: "unavailable", message: r.error }, 500);
   });
 
-  // ── 문서 탭(3차 D) ── 세션 폴더(core 가 아는 cwd)의 저장소 최상위 문서를 relay 가 읽기 전용으로. 읽기만 — 감사 로그·성공 로그 없음.
-  // 공통: 형식이 틀리면 400, 모르는·끝난 세션 404, 옛 relay(docs 없음) 409 「relay 업데이트가 필요합니다」, relay 끊김·세션 폴더 모름 409, relay 실패·시간 초과 500.
+  // ── 메모·대표 이미지 공통 ── 세션 폴더(core 가 아는 cwd)를 relay 가 읽는다. 파일 탭(O-24)은 api/files.ts.
+  // 공통: 형식이 틀리면 400, 모르는·끝난 세션 404, 옛 relay 409 「relay 업데이트가 필요합니다」, relay 끊김·세션 폴더 모름 409, relay 실패·시간 초과 500.
   const docsTarget = (c: Context) => {
     const host = HostName.safeParse(c.req.param("host"));
     const sessionId = c.req.param("sessionId") ?? "";
@@ -474,124 +472,12 @@ export function ccRoutes(deps: {
     return memoOut(c, t.host, cc.memo(t.host, t.sessionId, { op: "trash", name: name.data }, "me"));
   });
 
-  /** 문서 목록 → { items: DocItem[] }. 호스트·폴더별 60초 기억, ?fresh=1 이면 다시 읽는다. 문서가 없는 레포는 빈 목록 */
-  app.get("/cc/sessions/:host/:sessionId/docs", async (c) => {
-    const t = docsTarget(c);
-    if (!t) return c.json({ error: "bad_request" }, 400);
-    const r = await cc.docs(t.host, t.sessionId, { fresh: c.req.query("fresh") === "1" });
-    return r.ok ? c.json({ items: r.items }) : docsFail(c, t.host, r);
-  });
-
-  /** 문서 글 → { status: "ok"|"missing"|"denied", reason?, text?, truncated?, size?, mtime? }(셋 다 200). 256KB 넘으면 앞부분 + truncated */
-  app.get("/cc/sessions/:host/:sessionId/docs/file", async (c) => {
-    const t = docsTarget(c);
-    if (!t) return c.json({ error: "bad_request" }, 400);
-    const r = await cc.docFile(t.host, t.sessionId, c.req.query("path") ?? "");
-    if (!r.ok) return docsFail(c, t.host, r);
-    const { ok: _ok, ...body } = r;
-    return c.json(body);
-  });
-
-  /**
-   * 글 파일 저장(파일 탭 편집, 11-12) → { status: "ok", size, mtime, sha256 } | { status: "conflict", sha256? } | { status: "missing" } | { status: "denied", reason }(넷 다 200).
-   * 사용자가 직접 누름 — 승인 카드 없음. 감사 로그에는 경로·바이트 수·해시만(core cc.file.write). 본문 형식이 틀리면 400, 옛 relay 409.
-   */
-  app.put("/cc/sessions/:host/:sessionId/docs/file", async (c) => {
-    const t = docsTarget(c);
-    if (!t) return c.json({ error: "bad_request" }, 400);
-    const body = DocWriteBody.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: "bad_request", message: "저장할 글의 형식이 맞지 않습니다" }, 400);
-    const r = await cc.docWrite(t.host, t.sessionId, body.data.path, body.data.text, body.data.base, "me");
-    if (!r.ok) return docsFail(c, t.host, r);
-    const { ok: _ok, ...out } = r;
-    return c.json(out);
-  });
-
-  /** 폴더 목록(파일 탭) → { status: "ok"|"missing"|"denied", entries?, truncated?, reason? }(셋 다 200). ?path= 비우면 레포 뿌리 */
-  app.get("/cc/sessions/:host/:sessionId/docs/dir", async (c) => {
-    const t = docsTarget(c);
-    if (!t) return c.json({ error: "bad_request" }, 400);
-    const r = await cc.docDir(t.host, t.sessionId, c.req.query("path") ?? "");
-    if (!r.ok) return docsFail(c, t.host, r);
-    const { ok: _ok, ...body } = r;
-    return c.json(body);
-  });
-
-  /** 프로젝트 대표 이미지(리디자인 7) → { path: 레포 기준 경로 | null }. 그림은 …/docs/raw?path= 로 받는다. 옛 relay 409 */
+  /** 프로젝트 대표 이미지(리디자인 7) → { path: 레포 기준 경로 | null }. 그림은 파일 탭 원본 길(…/files/raw?path=)로 받는다. 옛 relay 409 */
   app.get("/cc/sessions/:host/:sessionId/icon", async (c) => {
     const t = docsTarget(c);
     if (!t) return c.json({ error: "bad_request" }, 400);
     const r = await cc.docIcon(t.host, t.sessionId);
     return r.ok ? c.json({ path: r.path }) : docsFail(c, t.host, r);
-  });
-
-  /**
-   * 원본(PDF·그림·글 파일)을 relay 에게서 2MB 조각으로 받아 이어 흘려보낸다. 첫 조각을 받은 뒤에 응답을 시작한다(그 전 거절은 상태 코드로).
-   * 헤더: content-type(확장자로 정한 형식) · x-content-type-options nosniff · content-disposition(inline, ?download=1 이면 attachment, 한글 이름) · cache-control private.
-   * 조각 사이에 크기·mtime 이 바뀌면 끊는다. 없음 404, 범위 밖·형식(svg·html)·링크 403, 20MB 넘음 413.
-   */
-  app.get("/cc/sessions/:host/:sessionId/docs/raw", async (c) => {
-    const t = docsTarget(c);
-    if (!t) return c.json({ error: "bad_request" }, 400);
-    const path = c.req.query("path") ?? "";
-    const download = c.req.query("download") === "1";
-    const first = await cc.docRaw(t.host, t.sessionId, path, 0);
-    if (!first.ok) {
-      if ("status" in first) {
-        if (first.status === "missing") return c.json({ error: "missing", message: "파일이 없습니다" }, 404);
-        if (first.size !== undefined && first.size > DOC_RAW_MAX) return c.json({ error: "too_big", message: first.reason, size: first.size }, 413);
-        return c.json({ error: "denied", message: first.reason }, 403);
-      }
-      return docsFail(c, t.host, first);
-    }
-    const type = docRawType(path);
-    if (!type) return c.json({ error: "denied", message: "이 형식은 받지 않습니다" }, 403);
-    const { size, mtime } = first;
-    let offset = first.chunk.length;
-    let done = first.done;
-    if (!done && offset === 0) return c.json({ error: "unavailable", message: "파일을 받지 못했습니다" }, 500);
-    const stop = (ctl: ReadableStreamDefaultController<Uint8Array>, why: string) => {
-      console.log(`[otto-core] ${new Date().toISOString()} 원본 받기 끊음: ${why} (${offset}/${size}바이트)`);
-      done = true;
-      ctl.error(new Error(why));
-    };
-    const body = new ReadableStream<Uint8Array>({
-      start(ctl) {
-        if (first.chunk.length) ctl.enqueue(new Uint8Array(first.chunk));
-        if (done) {
-          if (offset === size) ctl.close();
-          else stop(ctl, "크기가 맞지 않음");
-        }
-      },
-      async pull(ctl) {
-        if (done) return;
-        const r = await cc.docRaw(t.host, t.sessionId, path, offset);
-        if (done) return;
-        if (!r.ok) return stop(ctl, "다음 조각을 받지 못함");
-        if (r.size !== size || r.mtime !== mtime) return stop(ctl, "받는 도중 파일이 바뀜");
-        if (offset + r.chunk.length > size || (r.chunk.length === 0 && !r.done)) return stop(ctl, "조각이 맞지 않음");
-        if (r.chunk.length) ctl.enqueue(new Uint8Array(r.chunk));
-        offset += r.chunk.length;
-        if (r.done) {
-          done = true;
-          if (offset === size) ctl.close();
-          else stop(ctl, "크기가 맞지 않음");
-        }
-      },
-      cancel() {
-        done = true;
-      },
-    });
-    return new Response(body, {
-      status: 200,
-      headers: {
-        "content-type": type,
-        "content-length": String(size),
-        "x-content-type-options": "nosniff",
-        "content-disposition": contentDisposition(path.slice(path.lastIndexOf("/") + 1), download),
-        "cache-control": "private",
-      },
-    });
   });
 
   /** 목록에서 지우기(계약 5): 끝난 세션만(그 밖은 409). 감사 로그에 남는다. */

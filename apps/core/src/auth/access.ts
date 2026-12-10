@@ -1,6 +1,6 @@
 // Cloudflare Access JWT 검증 — web 리스너 /api/* 의 이중 방어 (docs/DECISIONS.md D-04, D-12).
 // Access 가 앞단에서 막아 주더라도, 터널 설정 실수로 Access 없이 들어온 요청을 core 가 다시 거른다.
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { createLocalJWKSet, errors, jwtVerify, type JSONWebKeySet, type JWTVerifyGetKey } from "jose";
 import type { Config } from "../config.ts";
 
@@ -123,5 +123,20 @@ export function accessGuard(mode: Config["access"]["mode"], verify?: AccessVerif
       return c.json({ error: "unauthorized" }, 401);
     }
     return next();
+  };
+}
+
+/** 요청한 사람(Access 계정). 열쇠 보기(/v/ — core 의 /api 문지기 밖)가 「받은 곳에 묶기」에 쓴다(O-24). 끔(시험)이면 늘 "local", 검증 실패는 null */
+export type Identify = (c: Context) => Promise<string | null>;
+export function accessIdentity(mode: Config["access"]["mode"], verify?: AccessVerifier): Identify {
+  return async (c) => {
+    if (mode === "off") return c.req.header("cf-ray") ? null : "local";
+    const token = readToken(c.req.header("cf-access-jwt-assertion"), c.req.header("cookie"));
+    if (!token || !verify) return null;
+    try {
+      return (await verify(token)).email;
+    } catch {
+      return null;
+    }
   };
 }

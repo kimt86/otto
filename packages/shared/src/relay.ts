@@ -15,9 +15,8 @@
 //   core → refresh → relay → prompt.result        : herdr 상태를 지금 다시 보냄(snapshot) (relay caps refresh 일 때만)
 //   core → live → relay → live.result             : 세션 pane 의 Claude Code 화면을 읽어 푼 진행 상태(LiveState, cc-live.ts). 화면 원문은 보내지 않는다(relay caps cc.live 일 때만)
 //   core → commands → relay → commands.result     : 세션 폴더 기준 장비의 슬래시 명령·스킬 목록(CmdItem, cc-commands.ts). 이름·설명·인자 안내만 — 본문은 보내지 않는다(relay caps cc.commands 일 때만)
-//   core → docs.write → relay → docs.write.result : 파일 탭 편집 — 읽기 범위와 같은 글 파일만, 불러온 때 sha256 이 같을 때만 덮어씀(relay caps files.write 일 때만, 11-12)
-//   core → docs.list / docs.read / docs.raw → relay → *.result : 세션 레포(cwd 의 저장소 최상위)의 문서 목록·글 읽기(256KB)·원본 조각(2MB)(DocItem, cc-docs.ts).
-//                                                  문서 범위 안 파일만, 읽기 전용(relay caps docs 일 때만)
+//   core → docs.dir / docs.read → relay → *.result : OTTO 도구 cc_list_files·cc_read_file 의 레포 읽기(git 이 보는 파일만·비밀 이름 뺌, cc-docs.ts). 옛 문서 탭의 docs.list·docs.raw·docs.write 는 O-24 에서 지웠다
+//   core → files → relay → files.result : 세션 화면 파일 탭(O-24, files.ts) — list·find·read·raw·edit·resolve(relay caps files.tab 일 때만)
 //   session.start 에서 신뢰 질문이 뜨면(relay caps cc.trust) relay 는 탭을 둔 채 session.start.result(ok=false + trust)로 알린다(cc-trust.ts).
 //   core → model.set → relay → model.result : 코드 세션 모델을 그 세션만 바꾼다(/model 선택 창에서 고르고 s — cc-model.ts, relay caps cc.model 일 때만, 11-10)
 //   core → effort.set → relay → effort.result : 코드 세션 effort 를 그 세션만 바꾼다(/effort 슬라이더에서 고르고 s — cc-effort.ts, relay caps cc.effort 일 때만, 11-12)
@@ -41,7 +40,8 @@ import { PERMISSION_MODES, SETTABLE_MODES } from "./cc-mode.ts";
 import type { TokenRecord } from "./cc-tokens.ts";
 import { TRUST_COUNT_MAX, TRUST_ID_RE, TRUST_OUTCOMES, TRUST_SETTINGS_FILES, type TrustAsk, type TrustSpot } from "./cc-trust.ts";
 import { MEMO_LIST_MAX, MEMO_MAX, MemoItemSchema, MemoName } from "./cc-memo.ts";
-import { DOC_KINDS, DOC_MAX_ITEMS, DOC_PATH_MAX, DOC_RAW_CHUNK, DOC_RAW_MAX, DOC_READ_MAX, DOC_SUMMARY_MAX, DOC_TITLE_MAX, FILE_DIR_MAX, FILE_NAME_MAX, type DirEntry, type DocItem } from "./cc-docs.ts";
+import { DOC_PATH_MAX, DOC_READ_MAX, FILE_DIR_MAX, FILE_NAME_MAX, type DirEntry } from "./cc-docs.ts";
+import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_RAW_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, relPathShape, type FileEntry } from "./files.ts";
 
 export const RELAY_PROTOCOL = 1;
 
@@ -237,10 +237,11 @@ export const CAP_FILES = "files";
  */
 export const CAP_TRUST = "cc.trust";
 /**
- * 파일 탭 편집(2026-11-12 사용자 「편집할 수 있는 파일 형식은 편집 가능하게」): docs.write 를 알고, docs.read.result 에 sha256(글 파일 전체일 때)을 싣는 relay.
- * core 는 이 caps 가 있을 때만 docs.write 를 보내고 웹에 편집 단추(writable)를 보인다.
+ * 파일 탭(O-24, 2026-12-10 — Teo 파일 탭 방식): files 명령(list·find·read·raw·edit·resolve)을 아는 relay. 명세의 files·files-walk·files-download·files-edit·files-resolve
+ * 다섯 기능을 한 relay 판이 함께 알므로 caps 하나로 알린다(옛 core 의 hello caps 상한 20 안 — relay.test). core 는 이 caps 가 없으면 보내지 않고 409 「relay 를 업데이트해야 합니다」.
+ * 옛 글 파일 저장(files.write · docs.write)은 지웠다.
  */
-export const CAP_FILES_WRITE = "files.write";
+export const CAP_FILES_TAB = "files.tab";
 /**
  * 프로젝트 대표 이미지 찾기(docs.icon → docs.icon.result, 2026-12-03 리디자인 7 — 규칙은 cc-icon.ts)를 아는 relay.
  * core 는 이 caps 가 있을 때만 docs.icon 을 보낸다(없으면 웹은 이미지 없이 그린다).
@@ -310,19 +311,6 @@ void cmdItemSame;
 export const DocPath = z.string().min(1).max(DOC_PATH_MAX);
 /** 파일 내용 sha256(hex 64자) */
 export const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
-/** 문서 목록 한 줄(cc-docs.ts DocItem) 검사 */
-export const DocItemSchema = z.object({
-  path: DocPath,
-  kind: z.enum(DOC_KINDS as [DocItem["kind"], ...DocItem["kind"][]]),
-  size: z.number().int().nonnegative(),
-  mtime: z.string().max(40),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
-  title: z.string().min(1).max(DOC_TITLE_MAX).nullable(),
-  summary: z.string().min(1).max(DOC_SUMMARY_MAX).nullable(),
-  mime: z.string().min(1).max(100),
-  binary: z.boolean(),
-});
-export const DocItems = z.array(DocItemSchema).max(DOC_MAX_ITEMS);
 /** 폴더 목록 한 줄(cc-docs.ts DirEntry) 검사 */
 export const DirEntrySchema = z.object({
   name: z.string().min(1).max(FILE_NAME_MAX),
@@ -332,10 +320,86 @@ export const DirEntrySchema = z.object({
 });
 const dirEntrySame: Same<z.infer<typeof DirEntrySchema>, DirEntry> = true;
 void dirEntrySame;
-const docItemSame: Same<z.infer<typeof DocItemSchema>, DocItem> = true;
-void docItemSame;
-/** 원본 조각(base64)의 길이 상한: 2MB 를 base64 로 */
-export const DOC_RAW_CHUNK_B64_MAX = Math.ceil(DOC_RAW_CHUNK / 3) * 4;
+
+// ── 파일 탭(O-24, files.ts) ──
+/** 레포 상대 경로(모양 검사 — 장비 답도 같은 규칙으로 다시 본다) */
+const FileRel = z.string().min(1).max(FILES_PATH_MAX).refine((p) => relPathShape(p).ok);
+const Iso = z.string().max(40);
+const B64 = z.string().max(FILES_CHUNK_B64_MAX).regex(/^[A-Za-z0-9+/]*={0,2}$/);
+/** core → relay 파일 명령 하나. fresh: 색인 캐시를 비우고 다시 훑기. auto: 사람이 직접 누른 것이 아닌 자동 흐름(열쇠 보기 — 비밀 이름 막기 + git 이 보는 파일만) */
+export const FilesOp = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("list"), dir: z.string().max(FILES_PATH_MAX), fresh: z.boolean().optional() }),
+  z.object({ op: z.literal("find"), q: z.string().min(1).max(FILES_QUERY_MAX), fresh: z.boolean().optional() }),
+  z.object({ op: z.literal("read"), path: FileRel }),
+  z.object({ op: z.literal("raw"), path: FileRel, offset: z.number().int().nonnegative().max(FILES_RAW_MAX), auto: z.boolean().optional() }),
+  /** HTML 글자 편집: 소스 범위 편집(core 가 글 조각 표로 바꾼 것). relay 가 같은 함수(html-text.ts)로 다시 검사한다 */
+  z.object({
+    op: z.literal("edit"),
+    path: FileRel,
+    baseSha256: Sha256,
+    edits: z.array(z.object({ start: z.number().int().nonnegative(), end: z.number().int().nonnegative(), text: z.string().max(EDIT_TEXT_MAX * 8) })).min(1).max(EDIT_MAX),
+  }),
+  /** 대화 글 경로 후보 → 레포 파일(자동 흐름 규칙) */
+  z.object({ op: z.literal("resolve"), paths: z.array(z.string().min(1).max(RESOLVE_PATH_MAX)).max(RESOLVE_MAX) }),
+]);
+export type FilesOp = z.infer<typeof FilesOp>;
+export const FileEntrySchema = z.object({
+  name: z.string().min(1).max(FILES_NAME_MAX),
+  path: FileRel,
+  type: z.enum(["dir", "file"]),
+  size: z.number().int().nonnegative().optional(),
+  mtime: Iso.optional(),
+  kind: z.enum(["text", "pdf", "image", "binary"]).optional(),
+  locked: z.literal(true).optional(),
+  skipped: z.literal(true).optional(),
+  nested: z.literal(true).optional(),
+});
+const Denied = z.object({ status: z.literal("denied"), reason: z.string().max(500) });
+const Missing = z.object({ status: z.literal("missing") });
+const TooLarge = z.object({ status: z.literal("too-large"), size: z.number().int().nonnegative() });
+/** op 마다 files.result 의 r 모양 */
+export const FilesResultOf = {
+  list: z.discriminatedUnion("status", [
+    z.object({
+      status: z.literal("ok"),
+      list: z.object({
+        root: FolderPath,
+        git: z.boolean(),
+        dir: z.string().max(FILES_PATH_MAX),
+        entries: z.array(FileEntrySchema).max(FILES_DIR_MAX),
+        truncated: z.boolean(),
+        walk: z.literal(true).optional(),
+        partial: z.literal(true).optional(),
+      }),
+    }),
+    Missing,
+    Denied,
+  ]),
+  find: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), root: FolderPath, matches: z.array(FileEntrySchema).max(FILES_FIND_MAX), truncated: z.boolean(), partial: z.literal(true).optional() }),
+    Denied,
+  ]),
+  read: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), text: z.string().max(FILES_READ_MAX), size: z.number().int().nonnegative(), mtime: Iso, truncated: z.boolean(), kind: z.enum(["text", "pdf", "image", "binary"]) }),
+    Missing,
+    Denied,
+  ]),
+  raw: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), chunk: B64, size: z.number().int().nonnegative(), mtime: Iso, done: z.boolean() }),
+    Missing,
+    Denied,
+    TooLarge,
+  ]),
+  edit: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), sha256: Sha256, size: z.number().int().nonnegative(), before: z.number().int().nonnegative() }),
+    z.object({ status: z.literal("changed"), sha256: Sha256 }),
+    Missing,
+    Denied,
+    TooLarge,
+  ]),
+  resolve: z.object({ status: z.literal("ok"), files: z.array(z.object({ input: z.string().max(RESOLVE_PATH_MAX), path: FileRel })).max(RESOLVE_MAX) }),
+} as const;
+export type FilesResult<K extends keyof typeof FilesResultOf> = z.infer<(typeof FilesResultOf)[K]>;
 /** 신뢰 질문 대기 ID */
 export const TrustId = z.string().regex(TRUST_ID_RE);
 /** 살펴본 것 한 곳(cc-trust.ts TrustSpot) 검사 — 본문 칸은 없다 */
@@ -366,7 +430,7 @@ const trustAskSame: Same<z.infer<typeof TrustAskSchema>, TrustAsk> = true;
 void trustSpotSame;
 void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
 export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN];
 export const PDF_MIME = "application/pdf";
@@ -584,8 +648,6 @@ export const RelayToCore = z.discriminatedUnion("t", [
   z.object({ t: z.literal("live.result"), cmdId: z.string(), ok: z.boolean(), live: LiveState.optional(), error: z.string().max(500).optional() }),
   /** 장비의 슬래시 명령·스킬(내장 제외, cc-commands.ts 순서). ok=false 면 error(세션 폴더가 없음 등) */
   z.object({ t: z.literal("commands.result"), cmdId: z.string(), ok: z.boolean(), items: CmdItems.optional(), error: z.string().max(500).optional() }),
-  /** 세션 레포 문서 목록(cc-docs.ts 순서·상한). 문서가 없는 레포는 빈 목록(ok). ok=false 면 error(세션 폴더가 없음 등) */
-  z.object({ t: z.literal("docs.list.result"), cmdId: z.string(), ok: z.boolean(), items: DocItems.optional(), error: z.string().max(500).optional() }),
   /**
    * 문서 글 읽기: status ok(text — 256KB 넘으면 앞부분만 + truncated) / missing(없음) / denied(reason — 범위 밖·링크·글이 아님 등).
    * ok=false 는 relay 가 읽기 자체를 못 함(세션 폴더 없음 등, error)
@@ -607,10 +669,6 @@ export const RelayToCore = z.discriminatedUnion("t", [
     error: z.string().max(500).optional(),
   }),
   /**
-   * 글 파일 저장(relay caps files.write): status ok(새 size·mtime·sha256) / conflict(디스크 파일이 base 와 다름 — 쓰지 않음, 지금 sha256)
-   * / missing / denied(reason — 범위 밖·비밀·잘린 크기·글 아님 등). ok=false 는 relay 가 쓰기 자체를 못 함(error)
-   */
-  /**
    * 세션 메모(relay caps cc.memo): list 는 items, read 는 text·sha256·size·mtime, write·rename 은 새 sha256·size·mtime(rename 은 name 도), trash 는 status 만.
    * status conflict(쓰려는데 디스크가 base 와 다름 — 지금 sha256), exists(새로 만들거나 바꾸려는 이름이 이미 있음), missing, denied(reason). ok=false 는 error
    */
@@ -628,33 +686,8 @@ export const RelayToCore = z.discriminatedUnion("t", [
     sha256: Sha256.optional(),
     error: z.string().max(500).optional(),
   }),
-  z.object({
-    t: z.literal("docs.write.result"),
-    cmdId: z.string(),
-    ok: z.boolean(),
-    status: z.enum(["ok", "conflict", "missing", "denied"]).optional(),
-    reason: z.string().max(500).optional(),
-    size: z.number().int().nonnegative().optional(),
-    mtime: z.string().max(40).optional(),
-    sha256: Sha256.optional(),
-    error: z.string().max(500).optional(),
-  }),
-  /**
-   * 원본 조각: chunk(base64, 2MB 까지)는 offset 부터. size·mtime 은 조각마다 지금 파일 값(core 는 조각 사이에 바뀌면 끊는다), done 은 마지막 조각.
-   * ok=false 면 status(missing·denied)·reason 또는 error. 20MB 넘는 파일은 denied(size 를 함께 준다)
-   */
-  z.object({
-    t: z.literal("docs.raw.result"),
-    cmdId: z.string(),
-    ok: z.boolean(),
-    chunk: z.string().max(DOC_RAW_CHUNK_B64_MAX).regex(/^[A-Za-z0-9+/]*={0,2}$/).optional(),
-    size: z.number().int().nonnegative().optional(),
-    mtime: z.string().max(40).optional(),
-    done: z.boolean().optional(),
-    status: z.enum(["missing", "denied"]).optional(),
-    reason: z.string().max(500).optional(),
-    error: z.string().max(500).optional(),
-  }),
+  /** 파일 탭(caps files.tab): r 은 op 마다 모양이 다르다 — core 가 FilesResultOf[op] 로 다시 검사한다. ok=false 는 relay 가 일 자체를 못 함(error) */
+  z.object({ t: z.literal("files.result"), cmdId: z.string(), ok: z.boolean(), r: z.unknown().optional(), error: z.string().max(500).optional() }),
   /**
    * 폴더 목록(파일 탭): entries 는 폴더 먼저·이름 순, FILE_DIR_MAX 넘으면 앞부분 + truncated. `.git`·비밀 파일 이름은 빠진다.
    * status missing(없음)·denied(reason — 레포 밖 링크 등). ok=false 는 relay 가 읽기 자체를 못 함(error)
@@ -797,21 +830,17 @@ export const CoreToRelay = z.discriminatedUnion("t", [
   }),
   /** 슬래시 명령·스킬 목록: cwd 는 core 가 아는 세션 폴더(웹 값 아님). relay 는 ~/.claude 와 cwd→레포 뿌리의 .claude 를 읽기만 한다. 답은 commands.result */
   z.object({ t: z.literal("commands"), cmdId: z.string(), cwd: FolderPath }),
-  /** 문서 목록: cwd 는 core 가 아는 세션 폴더(웹 값 아님). relay 는 cwd 의 저장소 최상위(아니면 cwd)를 레포 뿌리로 읽기만 한다. 답은 docs.list.result */
-  z.object({ t: z.literal("docs.list"), cmdId: z.string(), cwd: FolderPath }),
   /** 문서 글 읽기(path 는 레포 뿌리 기준 상대 경로 — relay 가 모양·실제 경로를 다시 검사). 답은 docs.read.result */
   z.object({ t: z.literal("docs.read"), cmdId: z.string(), cwd: FolderPath, path: DocPath }),
-  /** 원본 조각 하나(offset 부터 2MB). relay 는 조각마다 처음부터 다시 검사한다. 답은 docs.raw.result */
-  z.object({ t: z.literal("docs.raw"), cmdId: z.string(), cwd: FolderPath, path: DocPath, offset: z.number().int().nonnegative().max(DOC_RAW_MAX) }),
   /** 폴더 목록(relay caps files 일 때만). path 는 레포 뿌리 기준 상대 경로, "" 는 레포 뿌리. 답은 docs.dir.result */
   z.object({ t: z.literal("docs.dir"), cmdId: z.string(), cwd: FolderPath, path: z.string().max(DOC_PATH_MAX) }),
   /** 프로젝트 대표 이미지 찾기(relay caps files.icon 일 때만 — 규칙은 cc-icon.ts). 답은 docs.icon.result */
   z.object({ t: z.literal("docs.icon"), cmdId: z.string(), cwd: FolderPath }),
   /**
-   * 글 파일 저장(relay caps files.write 일 때만): 읽기와 같은 경로 검사(docs.read 규칙 그대로)를 다시 하고, 있는 글 파일(256KB 이하)만 덮어쓴다(새 파일은 만들지 않음).
-   * base 는 불러온 때 sha256 — 디스크 파일이 다르면 쓰지 않고 conflict. text 는 UTF-8 로 256KB 까지(relay 가 바이트로 다시 잰다). 답은 docs.write.result
+   * 파일 탭(relay caps files.tab 일 때만 — O-24, files.ts). cwd 는 core 가 아는 세션 폴더(웹 값 아님). relay 는 git 맨 위 폴더(아니면 cwd)를 레포 뿌리로
+   * 경로 모양·실제 경로를 다시 검사한다. 답은 files.result(r 의 모양은 op 마다 — FilesResultOf)
    */
-  z.object({ t: z.literal("docs.write"), cmdId: z.string(), cwd: FolderPath, path: DocPath, text: z.string().max(DOC_READ_MAX), base: Sha256 }),
+  z.object({ t: z.literal("files"), cmdId: z.string(), cwd: FolderPath, op: FilesOp }),
   /**
    * 세션 메모 파일(relay caps cc.memo 일 때만, cc-memo.ts): 세션 저장소 뿌리(아니면 세션 폴더)의 .momo/memos/ 안 .md 만.
    * list · read(name) · write(name, text, base — null 이면 새로 만들기: 이미 있으면 exists) · rename(name → to) · trash(name → .trash/). 답은 memo.result

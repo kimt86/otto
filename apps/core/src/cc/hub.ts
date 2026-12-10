@@ -16,7 +16,6 @@ import {
   CAP_COMMANDS,
   CAP_DOCS,
   CAP_FILES,
-  CAP_FILES_WRITE,
   CAP_ICON,
   CAP_MEMO,
   CAP_TRUST,
@@ -27,7 +26,7 @@ import {
   CAP_MODE,
   CAP_REPO_ROOT,
   CAP_SHELL_BIN,
-  docPathShape,
+  CAP_FILES_TAB,
   CORE_CAPS,
   isPdfFile,
   PDF_MIME,
@@ -35,7 +34,7 @@ import {
   type CmdItem,
   type DirEntry,
   type MemoItem,
-  type DocItem,
+  type FilesOp,
   type HerdrPane,
   type HookEvent,
   type LiveState,
@@ -120,21 +119,11 @@ export type ModelReply = { ok: true; model: string; changed: boolean; labels?: s
 export type LiveReply = { ok: true; live: LiveState } | { ok: false; oldRelay?: boolean; error: string };
 /** 슬래시 명령 목록 답(장비 것만 — 내장은 CcService 가 앞에 붙인다). oldRelay: relay 가 cc.commands 를 모름(웹은 409, 내장 목록만) */
 export type CommandsReply = { ok: true; items: CmdItem[] } | { ok: false; oldRelay?: boolean; error: string };
-/** 문서 목록 답. oldRelay: relay 가 docs 를 모름(웹은 409 「relay 업데이트가 필요합니다」) */
-export type DocsListReply = { ok: true; items: DocItem[] } | { ok: false; oldRelay?: boolean; error: string };
-/** 문서 글 읽기 답: ok 는 relay 가 읽어 본 결과(status ok·missing·denied). ok=false 는 읽기 자체를 못 함 */
+/** 문서 글 읽기 답(OTTO 도구 cc_read_file): ok 는 relay 가 읽어 본 결과(status ok·missing·denied). ok=false 는 읽기 자체를 못 함 */
 export type DocReadReply =
-  /** writable: 웹에 편집 단추를 보여도 됨(core 가 붙임 — relay 가 files.write 를 알고, 잘리지 않은 글이고 sha256 이 있을 때) */
-  | { ok: true; status: "ok"; text: string; truncated?: boolean; size?: number; mtime?: string; sha256?: string; writable?: boolean }
+  | { ok: true; status: "ok"; text: string; truncated?: boolean; size?: number; mtime?: string }
   | { ok: true; status: "missing" }
   | { ok: true; status: "denied"; reason: string; binary?: boolean; size?: number }
-  | { ok: false; oldRelay?: boolean; error: string };
-/** 글 파일 저장 답(파일 탭 편집). conflict: 디스크가 base 와 다름(쓰지 않음, 지금 sha256). oldRelay: relay 가 files.write 를 모름 */
-export type DocWriteReply =
-  | { ok: true; status: "ok"; size: number; mtime: string; sha256: string }
-  | { ok: true; status: "conflict"; sha256?: string; size?: number; mtime?: string }
-  | { ok: true; status: "missing" }
-  | { ok: true; status: "denied"; reason: string }
   | { ok: false; oldRelay?: boolean; error: string };
 /** 세션 메모 파일 답(.momo/memos, 11-26). oldRelay: relay 가 cc.memo 를 모름 */
 export type MemoReply =
@@ -152,13 +141,9 @@ export type DocDirReply =
   | { ok: false; oldRelay?: boolean; error: string };
 /** 프로젝트 대표 이미지 답: path 는 레포 뿌리 기준 상대 경로(null = 없음). oldRelay: relay 가 files.icon 을 모름 */
 export type DocIconReply = { ok: true; path: string | null } | { ok: false; oldRelay?: boolean; error: string };
-/** 원본 조각 답(chunk 는 base64 를 푼 바이트) */
-export type DocRawReply =
-  | { ok: true; chunk: Buffer; size: number; mtime: string; done: boolean }
-  | { ok: false; status: "missing" }
-  | { ok: false; status: "denied"; reason: string; size?: number }
-  | { ok: false; oldRelay?: boolean; error: string };
-export type Reply = Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocsListReply | DocReadReply | DocRawReply | DocDirReply | DocIconReply | DocWriteReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
+/** 파일 탭 답(O-24): r 은 relay 가 보낸 그대로(모양 검사는 FilesService 가 op 마다 FilesResultOf 로). oldRelay: relay 가 files.tab 을 모름 */
+export type FilesReply = { ok: true; r: unknown } | { ok: false; oldRelay?: boolean; error: string };
+export type Reply = Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
 /** relay 가 화면 진행 상태를 읽어 답하기를 기다리는 시간(원문 3.3절) */
 export const LIVE_WAIT_MS = 5000;
 /** relay 가 명령·스킬 목록을 읽어 답하기를 기다리는 시간 */
@@ -352,33 +337,22 @@ export class RelayHub {
     return this.request(host, `cmds:${cmdId}`, { t: "commands", cmdId, cwd }, COMMANDS_WAIT_MS);
   }
 
-  /** 세션 폴더의 레포 문서 목록. relay 가 docs 를 알아야 한다 — 모르면 보내지 않는다. */
-  docsList(host: string, cwd: string): Promise<DocsListReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_DOCS)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 문서를 읽지 못합니다)` });
-    const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `docl:${cmdId}`, { t: "docs.list", cmdId, cwd }, DOCS_WAIT_MS);
-  }
-
   /** 문서 글 하나(256KB). path 는 레포 뿌리 기준 상대 경로 — relay 가 다시 검사한다 */
   docsRead(host: string, cwd: string, path: string): Promise<DocReadReply> {
     if (this.conns.has(host) && !this.hasCap(host, CAP_DOCS)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 문서를 읽지 못합니다)` });
-    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES) && !docPathShape(path).ok) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 문서 밖 파일을 읽지 못합니다)` });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 파일을 읽지 못합니다)` });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `docr:${cmdId}`, { t: "docs.read", cmdId, cwd, path }, DOCS_WAIT_MS);
   }
 
-  /** 원본 조각 하나(offset 부터 2MB) */
-  docsRaw(host: string, cwd: string, path: string, offset: number): Promise<DocRawReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_DOCS)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 문서를 읽지 못합니다)` });
-    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES) && !docPathShape(path).ok) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 문서 밖 파일을 받지 못합니다)` });
+  /**
+   * 파일 탭 명령 하나(O-24 — list·find·read·raw·edit·resolve). relay 가 files.tab 을 알아야 한다 — 모르면 보내지 않고 oldRelay(웹은 409 「relay 를 업데이트해야 합니다」).
+   * edit 은 쓰기라 조금 더 기다린다.
+   */
+  files(host: string, cwd: string, op: FilesOp): Promise<FilesReply> {
+    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES_TAB)) return Promise.resolve({ ok: false, oldRelay: true, error: `relay 를 업데이트해야 합니다(${host} relay 가 옛 버전이라 파일 탭을 모릅니다)` });
     const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `docw:${cmdId}`, { t: "docs.raw", cmdId, cwd, path, offset }, DOCS_WAIT_MS);
-  }
-  /** 글 파일 저장(파일 탭 편집). relay 가 files.write 를 알아야 한다 — 모르면 보내지 않는다(옛 relay 는 모르는 명령을 버려 시간만 넘김) */
-  docsWrite(host: string, cwd: string, path: string, text: string, base: string): Promise<DocWriteReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES_WRITE)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 파일을 저장하지 못합니다)` });
-    const cmdId = randomBytes(12).toString("base64url");
-    return this.request(host, `docs.w:${cmdId}`, { t: "docs.write", cmdId, cwd, path, text, base }, DOCS_WAIT_MS);
+    return this.request(host, `files:${cmdId}`, { t: "files", cmdId, cwd, op }, op.op === "edit" ? 30_000 : DOCS_WAIT_MS);
   }
 
   /** 세션 메모 파일(.momo/memos). relay 가 cc.memo 를 알아야 한다 — 모르면 보내지 않는다 */
@@ -680,9 +654,6 @@ export class RelayHub {
       case "commands.result":
         this.settle(`cmds:${m.cmdId}`, m.ok && m.items ? { ok: true, items: m.items } : { ok: false, error: m.error ?? "명령 목록을 읽지 못했습니다" });
         return;
-      case "docs.list.result":
-        this.settle(`docl:${m.cmdId}`, m.ok && m.items ? { ok: true, items: m.items } : { ok: false, error: m.error ?? "문서 목록을 읽지 못했습니다" });
-        return;
       case "docs.read.result":
         this.settle(
           `docr:${m.cmdId}`,
@@ -691,26 +662,10 @@ export class RelayHub {
             : m.status === "ok"
               ? m.text === undefined
                 ? { ok: false, error: "문서를 읽지 못했습니다" }
-                : { ok: true, status: "ok", text: m.text, ...(m.truncated ? { truncated: true } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.mtime ? { mtime: m.mtime } : {}), ...(m.sha256 && !m.truncated ? { sha256: m.sha256 } : {}) }
+                : { ok: true, status: "ok", text: m.text, ...(m.truncated ? { truncated: true } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.mtime ? { mtime: m.mtime } : {}) }
               : m.status === "denied"
                 ? { ok: true, status: "denied", reason: m.reason ?? "열 수 없는 문서입니다", ...(m.binary ? { binary: true } : {}), ...(m.size !== undefined ? { size: m.size } : {}) }
                 : { ok: true, status: "missing" },
-        );
-        return;
-      case "docs.write.result":
-        this.settle(
-          `docs.w:${m.cmdId}`,
-          !m.ok || !m.status
-            ? { ok: false, error: m.error ?? "파일을 저장하지 못했습니다" }
-            : m.status === "ok"
-              ? m.size !== undefined && m.mtime && m.sha256
-                ? { ok: true, status: "ok", size: m.size, mtime: m.mtime, sha256: m.sha256 }
-                : { ok: false, error: "파일을 저장했는지 알 수 없습니다" }
-              : m.status === "conflict"
-                ? { ok: true, status: "conflict", ...(m.sha256 ? { sha256: m.sha256 } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.mtime ? { mtime: m.mtime } : {}) }
-                : m.status === "denied"
-                  ? { ok: true, status: "denied", reason: m.reason ?? "저장할 수 없는 파일입니다" }
-                  : { ok: true, status: "missing" },
         );
         return;
       case "memo.result":
@@ -753,17 +708,8 @@ export class RelayHub {
       case "docs.icon.result":
         this.settle(`doci:${m.cmdId}`, m.ok ? { ok: true, path: m.path ?? null } : { ok: false, error: m.error ?? "대표 이미지를 찾지 못했습니다" });
         return;
-      case "docs.raw.result":
-        this.settle(
-          `docw:${m.cmdId}`,
-          m.ok && m.chunk !== undefined && m.size !== undefined && m.mtime && m.done !== undefined
-            ? { ok: true, chunk: Buffer.from(m.chunk, "base64"), size: m.size, mtime: m.mtime, done: m.done }
-            : m.status === "missing"
-              ? { ok: false, status: "missing" }
-              : m.status === "denied"
-                ? { ok: false, status: "denied", reason: m.reason ?? "받을 수 없는 파일입니다", ...(m.size !== undefined ? { size: m.size } : {}) }
-                : { ok: false, error: m.error ?? "파일을 받지 못했습니다" },
-        );
+      case "files.result":
+        this.settle(`files:${m.cmdId}`, m.ok ? { ok: true, r: m.r } : { ok: false, error: m.error ?? "파일을 읽지 못했습니다" });
         return;
       case "session.restart.result":
         this.settle(

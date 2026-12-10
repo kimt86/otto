@@ -1,0 +1,611 @@
+// 세션 화면 파일 탭의 장비 쪽(O-24, caps files.tab — 명세 docs/ref/teo-files-tab.md 2~6절). core 의 files 명령 → 세션 폴더를 직접 훑어 답한다.
+//
+// 뿌리: 세션 폴더(core 가 아는 cwd)의 git 맨 위 폴더, 없으면 cwd(git 레포가 아니어도 됨). 뿌리가 / ·홈·홈 위면 열지 않는다(OTTO 기본값 — 홈 전체가 열리지 않게).
+// 훑기(3.1·3.2): .gitignore 를 따르지 않고 점 파일도 보인다. 너비 우선, 5만 항목·32단계·10초에서 멈추고 partial. 한 폴더 2,000개(넘으면 truncated).
+//   .git·node_modules(대소문자 무시)는 이름만(skipped), 안에 .git 이 있는 하위 폴더는 따로 된 레포(skipped+nested). 링크는 따라가지 않는다 —
+//   파일 링크는 레포 안·.git 밖이면 열리고, 폴더 링크·레포 밖 링크는 잠금(locked). 경로 중간에 링크 폴더가 끼면 열지 않는다.
+//   색인은 5초 캐시, 레포 8개. 파일 읽기는 캐시 없이 파일 시스템을 다시 본다.
+// 읽기(4.2): 앞 256KB(truncated). 원본: 20MB(too-large), 2MB 조각. kind 는 확장자 + 앞 4KB.
+// 자동 흐름(auto — 열쇠 보기·대화 글 경로, 4.3): 비밀 이름 파일을 막고, git 레포면 git 이 보는 파일만(ls-files --cached --others --exclude-standard).
+// 편집(6.6): html·htm·일반 파일·5MB·UTF-8 → sha256 이 base 와 다르면 changed → 글 조각 표(html-text.ts, core 와 같은 함수)로 다시 검사 →
+//   같은 폴더에 임시 파일 O_EXCL + fsync → 권한·소유 맞춤 → 직전 sha256 한 번 더 → rename. 실패하면 임시 파일만 지운다. 하드 링크는 막지 않는다(rename).
+// 기록(log)에는 내용·경로를 남기지 않는다(종류·길이만).
+import { execFile } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { constants, type Dirent } from "node:fs";
+import { lstat, open, opendir, realpath, rename, stat, unlink, type FileHandle } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {
+  EDIT_FILE_MAX,
+  FILES_CHUNK,
+  FILES_DEPTH_MAX,
+  FILES_DIR_MAX,
+  FILES_FIND_MAX,
+  FILES_INDEX_CACHE_MS,
+  FILES_INDEX_REPOS,
+  FILES_RAW_MAX,
+  FILES_READ_MAX,
+  FILES_SNIFF_BYTES,
+  FILES_WALK_MAX,
+  FILES_WALK_MS,
+  RESOLVE_MAX,
+  candidateRel,
+  dirShape,
+  fileKindOf,
+  inGitDir,
+  isHtmlPath,
+  isSecretFile,
+  isSecretName,
+  relPathShape,
+  type FileEntry,
+  type FileKind,
+  type FilesList,
+  type FilesOp,
+  type FilesResult,
+} from "@otto/shared";
+import { applySourceEdits, isUtf8Text } from "@otto/shared/html-text";
+import { repoRoot } from "./commands.ts";
+
+export interface FilesOptions {
+  walkMax?: number;
+  depthMax?: number;
+  walkMs?: number;
+  dirMax?: number;
+  findMax?: number;
+  readMax?: number;
+  rawMax?: number;
+  chunk?: number;
+  cacheMs?: number;
+  editMax?: number;
+  now?: () => number;
+  /** 시험: 홈 폴더 */
+  home?: string;
+  /** 시험: rename 직전에 부름(충돌 흉내) */
+  beforeRename?: () => Promise<void>;
+}
+
+const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
+const inside = (child: string, parent: string) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+const toRel = (root: string, abs: string) => path.relative(root, abs).split(path.sep).join("/");
+const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+const cmpName = (a: string, b: string) => {
+  const x = a.toLowerCase();
+  const y = b.toLowerCase();
+  return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
+};
+const sortEntries = (xs: FileEntry[]) => xs.sort((a, b) => (a.type !== b.type ? (a.type === "dir" ? -1 : 1) : cmpName(a.name, b.name)));
+const SKIP_DIRS = new Set([".git", "node_modules"]);
+
+type Root = { ok: true; root: string; git: boolean } | { ok: false; error: string } | { ok: false; denied: string };
+
+/** 세션 폴더 → 뿌리(실제 경로) */
+export async function filesRoot(cwd: string, o: FilesOptions = {}): Promise<Root> {
+  if (!path.isAbsolute(cwd)) return { ok: false, error: "세션 폴더가 절대 경로가 아닙니다" };
+  let root: string;
+  try {
+    const real = await realpath(cwd);
+    if (!(await stat(real)).isDirectory()) return { ok: false, error: "세션 폴더가 폴더가 아닙니다" };
+    root = await realpath(await repoRoot(real));
+  } catch {
+    return { ok: false, error: "세션 폴더를 찾지 못했습니다" };
+  }
+  const home = await realpath(o.home ?? os.homedir()).catch(() => o.home ?? os.homedir());
+  if (root === path.parse(root).root || root === home || inside(home, root)) return { ok: false, denied: "홈 폴더나 장비 맨 위가 세션 폴더라 파일 탭을 열지 않습니다" };
+  const git = await lstat(path.join(root, ".git")).then(
+    () => true,
+    () => false,
+  );
+  return { ok: true, root, git };
+}
+
+// ── 색인(훑기) ──
+interface DirIndex {
+  entries: FileEntry[];
+  truncated: boolean;
+}
+interface RepoIndex {
+  at: number;
+  root: string;
+  git: boolean;
+  dirs: Map<string, DirIndex>;
+  /** 찾기용 파일 경로(훑은 것) */
+  files: string[];
+  partial: boolean;
+}
+
+/** 링크 하나 → 파일 항목(열 수 있으면) 또는 잠금 */
+async function linkEntry(root: string, abs: string, name: string, rel: string): Promise<FileEntry> {
+  try {
+    const real = await realpath(abs);
+    const st = await stat(real);
+    const relReal = toRel(root, real);
+    if (st.isFile() && inside(real, root) && !inGitDir(relReal.split("/"))) return { name, path: rel, type: "file" };
+    return { name, path: rel, type: st.isDirectory() ? "dir" : "file", locked: true };
+  } catch {
+    return { name, path: rel, type: "file", locked: true };
+  }
+}
+
+async function hasGit(abs: string): Promise<boolean> {
+  return lstat(path.join(abs, ".git")).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** 너비 우선 훑기 */
+async function walk(root: string, git: boolean, o: FilesOptions): Promise<RepoIndex> {
+  const now = o.now ?? Date.now;
+  const walkMax = o.walkMax ?? FILES_WALK_MAX;
+  const depthMax = o.depthMax ?? FILES_DEPTH_MAX;
+  const dirMax = o.dirMax ?? FILES_DIR_MAX;
+  const deadline = now() + (o.walkMs ?? FILES_WALK_MS);
+  const dirs = new Map<string, DirIndex>();
+  const files: string[] = [];
+  let count = 0;
+  let partial = false;
+  const queue: { rel: string; depth: number }[] = [{ rel: "", depth: 0 }];
+  for (let qi = 0; qi < queue.length; qi++) {
+    if (partial) break;
+    const { rel, depth } = queue[qi]!;
+    const abs = rel ? path.join(root, ...rel.split("/")) : root;
+    const out: FileEntry[] = [];
+    let truncated = false;
+    let d;
+    try {
+      d = await opendir(abs);
+    } catch {
+      dirs.set(rel, { entries: [], truncated: false });
+      continue;
+    }
+    try {
+      for await (const de of d as AsyncIterable<Dirent>) {
+        if (++count > walkMax || now() > deadline) {
+          partial = true;
+          break;
+        }
+        const name = de.name;
+        const crel = join(rel, name);
+        let e: FileEntry;
+        if (de.isSymbolicLink()) e = await linkEntry(root, path.join(abs, name), name, crel);
+        else if (de.isDirectory()) {
+          e = { name, path: crel, type: "dir" };
+          if (SKIP_DIRS.has(name.toLowerCase())) e.skipped = true;
+          else if (await hasGit(path.join(abs, name))) {
+            e.skipped = true;
+            e.nested = true;
+          } else if (depth + 1 > depthMax) partial = true;
+          else queue.push({ rel: crel, depth: depth + 1 });
+        } else if (de.isFile()) {
+          e = { name, path: crel, type: "file" };
+        } else e = { name, path: crel, type: "file", locked: true };
+        if (e.type === "file" && !e.locked) files.push(crel);
+        if (out.length < dirMax) out.push(e);
+        else truncated = true;
+      }
+    } finally {
+      await d.close().catch(() => {});
+    }
+    // 도중에 멈춘 폴더는 색인에 넣지 않는다(펼치면 그 폴더 하나를 바로 다시 읽는다 — 반쪽 목록을 보이지 않게)
+    if (!partial) dirs.set(rel, { entries: sortEntries(out), truncated });
+  }
+  return { at: now(), root, git, dirs, files, partial };
+}
+
+const indexCache = new Map<string, RepoIndex>();
+export function resetFilesCache(): void {
+  indexCache.clear();
+  lsCache.clear();
+}
+
+async function indexOf(root: string, git: boolean, fresh: boolean, o: FilesOptions): Promise<RepoIndex> {
+  const now = (o.now ?? Date.now)();
+  const hit = indexCache.get(root);
+  if (hit && !fresh && now - hit.at < (o.cacheMs ?? FILES_INDEX_CACHE_MS)) {
+    indexCache.delete(root);
+    indexCache.set(root, hit);
+    return hit;
+  }
+  const ix = await walk(root, git, o);
+  indexCache.delete(root);
+  indexCache.set(root, ix);
+  while (indexCache.size > FILES_INDEX_REPOS) indexCache.delete(indexCache.keys().next().value!);
+  return ix;
+}
+
+// ── 경로 검사 ──
+type Checked = { ok: true; real: string; abs: string; parts: string[] } | { ok: false; status: "missing" } | { ok: false; status: "denied"; reason: string };
+const LINK_LOCKED = "열 수 없는 링크입니다";
+
+/** 상대 경로 → 실제 파일. 경로 중간의 링크 폴더·레포 밖·.git 안은 거절 */
+export async function checkFile(root: string, rel: string): Promise<Checked> {
+  const shape = relPathShape(rel);
+  if (!shape.ok) return { ok: false, status: "denied", reason: shape.reason };
+  if (inGitDir(shape.parts)) return { ok: false, status: "denied", reason: ".git 안은 열지 않습니다" };
+  let cur = root;
+  for (let i = 0; i < shape.parts.length - 1; i++) {
+    cur = path.join(cur, shape.parts[i]!);
+    try {
+      const st = await lstat(cur);
+      if (st.isSymbolicLink()) return { ok: false, status: "denied", reason: LINK_LOCKED };
+      if (!st.isDirectory()) return { ok: false, status: "missing" };
+    } catch (e) {
+      const c = code(e);
+      return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: "경로를 읽지 못했습니다" };
+    }
+  }
+  const abs = path.join(root, ...shape.parts);
+  let st;
+  try {
+    st = await lstat(abs);
+  } catch (e) {
+    const c = code(e);
+    return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: "파일을 읽지 못했습니다" };
+  }
+  if (st.isSymbolicLink()) {
+    try {
+      const real = await realpath(abs);
+      if (!inside(real, root) || inGitDir(toRel(root, real).split("/"))) return { ok: false, status: "denied", reason: LINK_LOCKED };
+      if (!(await stat(real)).isFile()) return { ok: false, status: "denied", reason: LINK_LOCKED };
+      return { ok: true, real, abs, parts: shape.parts };
+    } catch {
+      return { ok: false, status: "denied", reason: LINK_LOCKED };
+    }
+  }
+  if (!st.isFile()) return { ok: false, status: "denied", reason: st.isDirectory() ? "폴더입니다" : "보통 파일이 아닙니다" };
+  return { ok: true, real: abs, abs, parts: shape.parts };
+}
+
+// git 이 보는 파일(자동 흐름 — 5초 캐시)
+const lsCache = new Map<string, { at: number; files: Set<string> | null }>();
+function gitFiles(root: string, o: FilesOptions): Promise<Set<string> | null> {
+  const now = (o.now ?? Date.now)();
+  const hit = lsCache.get(root);
+  if (hit && now - hit.at < (o.cacheMs ?? FILES_INDEX_CACHE_MS)) return Promise.resolve(hit.files);
+  // 저장소 설정의 fsmonitor·hooks 가 돌지 않게, GIT_* 환경변수는 넘기지 않는다(docs.ts gitIgnored 와 같은 까닭)
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  return new Promise((resolve) => {
+    execFile(
+      "git",
+      ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=off", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+      { timeout: 10_000, maxBuffer: 64 * 1024 * 1024, encoding: "buffer", env },
+      (err, stdout) => {
+        const files = err ? null : new Set(stdout.toString("utf8").split("\0").filter(Boolean));
+        lsCache.set(root, { at: (o.now ?? Date.now)(), files });
+        if (lsCache.size > FILES_INDEX_REPOS) lsCache.delete(lsCache.keys().next().value!);
+        resolve(files);
+      },
+    );
+  });
+}
+
+/** 자동 흐름 검사: 비밀 이름(마지막 이름 isSecretFile + 조각 어디든 옛 isSecretName) 막기, git 레포면 git 이 보는 파일만 */
+async function autoBlocked(root: string, git: boolean, rel: string, real: string, o: FilesOptions): Promise<string | null> {
+  const parts = rel.split("/");
+  if (isSecretFile(rel) || isSecretFile(real) || parts.some(isSecretName)) return "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다";
+  if (!git) return null;
+  const set = await gitFiles(root, o);
+  if (!set) return "git 으로 확인하지 못해 열지 않습니다";
+  return set.has(rel) ? null : "git 이 보지 않는 파일이라 이 길로는 열지 않습니다";
+}
+
+// ── 파일 읽기 ──
+async function openPlain(real: string): Promise<{ ok: true; fh: FileHandle; size: number; mtime: string; mode: number; uid: number; gid: number } | { ok: false; status: "missing" } | { ok: false; status: "denied"; reason: string }> {
+  let fh: FileHandle;
+  try {
+    fh = await open(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (e) {
+    const c = code(e);
+    if (c === "ENOENT" || c === "ENOTDIR") return { ok: false, status: "missing" };
+    return { ok: false, status: "denied", reason: c === "EISDIR" ? "폴더입니다" : "파일을 열지 못했습니다" };
+  }
+  try {
+    const st = await fh.stat();
+    if (!st.isFile()) {
+      await fh.close().catch(() => {});
+      return { ok: false, status: "denied", reason: "보통 파일이 아닙니다" };
+    }
+    return { ok: true, fh, size: st.size, mtime: st.mtime.toISOString(), mode: st.mode, uid: st.uid, gid: st.gid };
+  } catch {
+    await fh.close().catch(() => {});
+    return { ok: false, status: "denied", reason: "파일을 열지 못했습니다" };
+  }
+}
+
+async function readAt(fh: FileHandle, at: number, want: number): Promise<Buffer> {
+  const buf = Buffer.alloc(want);
+  let got = 0;
+  while (got < want) {
+    const { bytesRead } = await fh.read(buf, got, want - got, at + got);
+    if (!bytesRead) break;
+    got += bytesRead;
+  }
+  return got === want ? buf : buf.subarray(0, got);
+}
+
+/** 파일 항목에 크기·시각·kind 를 채운다(목록·찾기 결과만 — 한 번에 2,000개까지) */
+async function fillFile(root: string, e: FileEntry): Promise<FileEntry> {
+  if (e.type !== "file" || e.locked) return e;
+  const c = await checkFile(root, e.path);
+  if (!c.ok) return c.status === "denied" ? { ...e, locked: true } : e;
+  const f = await openPlain(c.real);
+  if (!f.ok) return f.status === "denied" ? { ...e, locked: true } : e;
+  try {
+    const head = await readAt(f.fh, 0, Math.min(f.size, FILES_SNIFF_BYTES));
+    return { ...e, size: f.size, mtime: f.mtime, kind: fileKindOf(e.name, head) };
+  } catch {
+    return { ...e, size: f.size, mtime: f.mtime, kind: "binary" };
+  } finally {
+    await f.fh.close().catch(() => {});
+  }
+}
+
+async function mapLimit<T, U>(xs: readonly T[], n: number, fn: (x: T) => Promise<U>): Promise<U[]> {
+  const out = new Array<U>(xs.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, xs.length) }, async () => {
+      for (let i = next++; i < xs.length; i = next++) out[i] = await fn(xs[i]!);
+    }),
+  );
+  return out;
+}
+
+/** 훑지 않은 폴더(깊이·상한 밖)를 펼칠 때: 그 폴더 하나만 바로 읽는다 */
+async function readOneDir(root: string, rel: string, dirMax: number): Promise<DirIndex> {
+  const abs = path.join(root, ...rel.split("/"));
+  const out: FileEntry[] = [];
+  let truncated = false;
+  const d = await opendir(abs);
+  try {
+    for await (const de of d as AsyncIterable<Dirent>) {
+      const name = de.name;
+      const crel = join(rel, name);
+      let e: FileEntry;
+      if (de.isSymbolicLink()) e = await linkEntry(root, path.join(abs, name), name, crel);
+      else if (de.isDirectory()) {
+        e = { name, path: crel, type: "dir" };
+        if (SKIP_DIRS.has(name.toLowerCase())) e.skipped = true;
+        else if (await hasGit(path.join(abs, name))) {
+          e.skipped = true;
+          e.nested = true;
+        }
+      } else e = de.isFile() ? { name, path: crel, type: "file" } : { name, path: crel, type: "file", locked: true };
+      if (out.length < dirMax) out.push(e);
+      else {
+        truncated = true;
+        break;
+      }
+    }
+  } finally {
+    await d.close().catch(() => {});
+  }
+  return { entries: sortEntries(out), truncated };
+}
+
+export async function listFiles(root: string, git: boolean, dir: string, fresh: boolean, o: FilesOptions = {}): Promise<FilesResult<"list">> {
+  const shape = dirShape(dir);
+  if (!shape.ok) return { status: "denied", reason: shape.reason };
+  if (inGitDir(shape.parts)) return { status: "denied", reason: ".git 안은 열지 않습니다" };
+  // 경로 조각마다: 링크 폴더·건너뛴 폴더는 열지 않는다
+  let cur = root;
+  for (let i = 0; i < shape.parts.length; i++) {
+    const name = shape.parts[i]!;
+    cur = path.join(cur, name);
+    try {
+      const st = await lstat(cur);
+      if (st.isSymbolicLink()) return { status: "denied", reason: LINK_LOCKED };
+      if (!st.isDirectory()) return { status: "missing" };
+    } catch {
+      return { status: "missing" };
+    }
+    if (SKIP_DIRS.has(name.toLowerCase())) return { status: "denied", reason: "너무 커서 훑지 않음" };
+    if (i < shape.parts.length && (await hasGit(cur))) return { status: "denied", reason: "따로 된 레포라 훑지 않음" };
+  }
+  const ix = await indexOf(root, git, fresh, o);
+  let d = ix.dirs.get(dir);
+  let unwalked = false;
+  if (!d) {
+    d = await readOneDir(root, dir, o.dirMax ?? FILES_DIR_MAX).catch(() => undefined);
+    if (!d) return { status: "missing" };
+    unwalked = true;
+  }
+  const entries = await mapLimit(d.entries, 32, (e) => fillFile(root, e));
+  const list: FilesList = { root, git, dir, entries, truncated: d.truncated, walk: true };
+  if (ix.partial || unwalked) list.partial = true;
+  return { status: "ok", list };
+}
+
+export async function findFiles(root: string, git: boolean, q: string, fresh: boolean, o: FilesOptions = {}): Promise<FilesResult<"find">> {
+  const ix = await indexOf(root, git, fresh, o);
+  const want = q.toLowerCase();
+  const max = o.findMax ?? FILES_FIND_MAX;
+  const hits: string[] = [];
+  let truncated = false;
+  for (const f of ix.files) {
+    if (!f.toLowerCase().includes(want)) continue;
+    if (hits.length >= max) {
+      truncated = true;
+      break;
+    }
+    hits.push(f);
+  }
+  const matches = await mapLimit(hits, 32, (p) => fillFile(root, { name: p.slice(p.lastIndexOf("/") + 1), path: p, type: "file" }));
+  return { status: "ok", root, matches, truncated, ...(ix.partial ? { partial: true as const } : {}) };
+}
+
+export async function readFileText(root: string, rel: string, o: FilesOptions = {}): Promise<FilesResult<"read">> {
+  const c = await checkFile(root, rel);
+  if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
+  const f = await openPlain(c.real);
+  if (!f.ok) return f.status === "missing" ? { status: "missing" } : { status: "denied", reason: f.reason };
+  try {
+    const max = o.readMax ?? FILES_READ_MAX;
+    const buf = await readAt(f.fh, 0, Math.min(f.size, max));
+    const truncated = f.size > buf.length;
+    let end = buf.length;
+    if (truncated) {
+      // 끝에서 잘린 UTF-8 글자는 뗀다
+      let i = end - 1;
+      while (i > 0 && (buf[i]! & 0xc0) === 0x80) i--;
+      const lead = buf[i]!;
+      const need = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+      if (end - i < need) end = i;
+    }
+    // 형식 판정은 자른 끝(글자 경계)까지로 — 앞부분만 보던 판정이 잘린 글자를 깨진 UTF-8 로 보지 않게
+    const kind: FileKind = fileKindOf(path.basename(c.real), buf.subarray(0, Math.min(end, FILES_SNIFF_BYTES)));
+    if (kind !== "text") return { status: "denied", reason: "글 파일이 아닙니다" };
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(buf.subarray(0, end));
+    } catch {
+      return { status: "denied", reason: "UTF-8 글이 아닙니다" };
+    }
+    if (text.includes("\0")) return { status: "denied", reason: "글 파일이 아닙니다" };
+    return { status: "ok", text, size: f.size, mtime: f.mtime, truncated, kind };
+  } finally {
+    await f.fh.close().catch(() => {});
+  }
+}
+
+export async function readFileRaw(root: string, git: boolean, rel: string, offset: number, auto: boolean, o: FilesOptions = {}): Promise<FilesResult<"raw">> {
+  const c = await checkFile(root, rel);
+  if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
+  if (auto) {
+    const why = await autoBlocked(root, git, rel, toRel(root, c.real), o);
+    if (why) return { status: "denied", reason: why };
+  }
+  const f = await openPlain(c.real);
+  if (!f.ok) return f.status === "missing" ? { status: "missing" } : { status: "denied", reason: f.reason };
+  try {
+    if (f.size > (o.rawMax ?? FILES_RAW_MAX)) return { status: "too-large", size: f.size };
+    if (offset > f.size) return { status: "denied", reason: "범위가 파일 밖입니다" };
+    const buf = await readAt(f.fh, offset, Math.min(o.chunk ?? FILES_CHUNK, f.size - offset));
+    return { status: "ok", chunk: buf.toString("base64"), size: f.size, mtime: f.mtime, done: offset + buf.length >= f.size };
+  } finally {
+    await f.fh.close().catch(() => {});
+  }
+}
+
+const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+/** HTML 글자 편집 저장(원자적) */
+export async function editHtml(root: string, rel: string, baseSha256: string, edits: { start: number; end: number; text: string }[], o: FilesOptions = {}): Promise<FilesResult<"edit">> {
+  const c = await checkFile(root, rel);
+  if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
+  if (!isHtmlPath(rel) || !isHtmlPath(c.real)) return { status: "denied", reason: "html·htm 파일만 고칠 수 있습니다" };
+  if (isSecretFile(rel) || isSecretFile(c.real)) return { status: "denied", reason: "비밀 이름 파일은 고칠 수 없습니다" };
+  const f = await openPlain(c.real);
+  if (!f.ok) return f.status === "missing" ? { status: "missing" } : { status: "denied", reason: f.reason };
+  let before: Buffer;
+  try {
+    if (f.size > (o.editMax ?? EDIT_FILE_MAX)) return { status: "too-large", size: f.size };
+    before = await readAt(f.fh, 0, f.size);
+  } finally {
+    await f.fh.close().catch(() => {});
+  }
+  const now = sha256(before);
+  if (now !== baseSha256) return { status: "changed", sha256: now };
+  const src = isUtf8Text(before);
+  if (src === null) return { status: "denied", reason: "UTF-8 글이 아니거나 NUL 이 있습니다" };
+  const applied = applySourceEdits(src, edits);
+  if (!applied.ok) return { status: "denied", reason: applied.reason };
+  const out = Buffer.from(applied.out, "utf8");
+  if (out.equals(before)) return { status: "ok", sha256: now, size: before.length, before: before.length };
+  const dir = path.dirname(c.real);
+  const tmp = path.join(dir, `.${path.basename(c.real)}.otto-edit-${randomBytes(6).toString("hex")}.tmp`);
+  let wrote = false;
+  try {
+    const t = await open(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, f.mode & 0o7777);
+    wrote = true;
+    try {
+      await t.writeFile(out);
+      await t.sync();
+      await t.chmod(f.mode & 0o7777);
+      await t.chown(f.uid, f.gid).catch((e: unknown) => {
+        // 내 파일이 아니면 소유를 바꿀 수 없다 — 같은 소유면 그대로 둔다
+        if (code(e) !== "EPERM") throw e;
+      });
+    } finally {
+      await t.close();
+    }
+    await o.beforeRename?.();
+    // 쓰기 직전 한 번 더: 그사이 다른 곳(Claude 등)이 고쳤으면 쓰지 않는다
+    const again = await openPlain(c.real);
+    if (!again.ok) {
+      await unlink(tmp).catch(() => {});
+      return again.status === "missing" ? { status: "missing" } : { status: "denied", reason: again.reason };
+    }
+    let cur: Buffer;
+    try {
+      cur = await readAt(again.fh, 0, again.size);
+    } finally {
+      await again.fh.close().catch(() => {});
+    }
+    const curSha = sha256(cur);
+    if (curSha !== baseSha256) {
+      await unlink(tmp).catch(() => {});
+      return { status: "changed", sha256: curSha };
+    }
+    await rename(tmp, c.real);
+    wrote = false;
+    return { status: "ok", sha256: sha256(out), size: out.length, before: before.length };
+  } catch (e) {
+    if (wrote) await unlink(tmp).catch(() => {});
+    if (code(e) === "EEXIST") return { status: "denied", reason: "임시 파일을 만들지 못했습니다" };
+    throw e;
+  }
+}
+
+/** 대화 글 경로 후보 → 레포 파일(자동 흐름 규칙) */
+export async function resolvePaths(root: string, git: boolean, paths: readonly string[], o: FilesOptions = {}): Promise<FilesResult<"resolve">> {
+  const files: { input: string; path: string }[] = [];
+  for (const input of paths.slice(0, RESOLVE_MAX)) {
+    const cand = candidateRel(input, root);
+    if (!cand) continue;
+    const c = await checkFile(root, cand.path);
+    if (!c.ok) continue;
+    if (await autoBlocked(root, git, cand.path, toRel(root, c.real), o)) continue;
+    files.push({ input, path: cand.path });
+  }
+  return { status: "ok", files };
+}
+
+export type FilesCommand = { t: "files"; cmdId: string; cwd: string; op: FilesOp };
+export type FilesReply = { t: "files.result"; cmdId: string; ok: boolean; r?: unknown; error?: string };
+
+/** core 의 files 명령 하나 → 답. 기록에는 종류·길이만 */
+export async function answerFiles(m: FilesCommand, log: (s: string) => void = () => {}, o: FilesOptions = {}): Promise<FilesReply> {
+  const ok = (r: unknown): FilesReply => ({ t: "files.result", cmdId: m.cmdId, ok: true, r });
+  try {
+    const root = await filesRoot(m.cwd, o);
+    if (!root.ok) {
+      if ("denied" in root) return ok(m.op.op === "resolve" ? { status: "ok", files: [] } : { status: "denied", reason: root.denied });
+      log(`파일 탭 뿌리 실패(${m.op.op}): ${root.error}`);
+      return { t: "files.result", cmdId: m.cmdId, ok: false, error: root.error };
+    }
+    const op = m.op;
+    switch (op.op) {
+      case "list":
+        return ok(await listFiles(root.root, root.git, op.dir, !!op.fresh, o));
+      case "find":
+        return ok(await findFiles(root.root, root.git, op.q, !!op.fresh, o));
+      case "read":
+        return ok(await readFileText(root.root, op.path, o));
+      case "raw":
+        return ok(await readFileRaw(root.root, root.git, op.path, op.offset, !!op.auto, o));
+      case "edit": {
+        const r = await editHtml(root.root, op.path, op.baseSha256, op.edits, o);
+        log(`HTML 글자 편집 ${r.status}(바뀐 곳 ${op.edits.length}, 경로 ${op.path.length}자)`);
+        return ok(r);
+      }
+      case "resolve":
+        return ok(await resolvePaths(root.root, root.git, op.paths, o));
+    }
+  } catch (e) {
+    const why = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+    log(`파일 탭 실패(${m.op.op}): ${why}`);
+    return { t: "files.result", cmdId: m.cmdId, ok: false, error: `파일을 읽지 못했습니다: ${why}` };
+  }
+}

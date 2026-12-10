@@ -1,7 +1,6 @@
 // 문서 탭(3차 D) 순수 규칙: 경로 모양·형식·머리글 맞추기·칸 나누기·제목·요약
 import { describe, expect, it } from "vitest";
 import {
-  DOC_RAW_CHUNK,
   docDate,
   docMime,
   docPathShape,
@@ -22,7 +21,7 @@ import {
   ownerSectionNames,
   SECTION_NAMES,
 } from "./cc-docs.ts";
-import { CoreToRelay, DOC_RAW_CHUNK_B64_MAX, RelayToCore } from "./relay.ts";
+import { CoreToRelay, RelayToCore } from "./relay.ts";
 
 describe("docPathShape: 문서 범위", () => {
   it("맨 위 5·worklog 바로 아래 md/pdf/그림·research 폴더 아래 3단계만", () => {
@@ -130,30 +129,17 @@ describe("마크다운 칸", () => {
   });
 });
 
-describe("relay 메시지 스키마(docs)", () => {
-  it("명령: cwd 절대 경로, path 1000자, offset 0~20MB", () => {
-    expect(CoreToRelay.safeParse({ t: "docs.list", cmdId: "c", cwd: "/p" }).success).toBe(true);
-    expect(CoreToRelay.safeParse({ t: "docs.list", cmdId: "c", cwd: "p" }).success).toBe(false);
+describe("relay 메시지 스키마(docs — OTTO 도구용 읽기)", () => {
+  it("명령: cwd 절대 경로, path 1000자", () => {
     expect(CoreToRelay.safeParse({ t: "docs.read", cmdId: "c", cwd: "/p", path: "CLAUDE.md" }).success).toBe(true);
+    expect(CoreToRelay.safeParse({ t: "docs.read", cmdId: "c", cwd: "p", path: "CLAUDE.md" }).success).toBe(false);
     expect(CoreToRelay.safeParse({ t: "docs.read", cmdId: "c", cwd: "/p", path: "" }).success).toBe(false);
-    expect(CoreToRelay.safeParse({ t: "docs.raw", cmdId: "c", cwd: "/p", path: "a.pdf", offset: 0 }).success).toBe(true);
-    expect(CoreToRelay.safeParse({ t: "docs.raw", cmdId: "c", cwd: "/p", path: "a.pdf", offset: 1.5 }).success).toBe(false);
-    expect(CoreToRelay.safeParse({ t: "docs.raw", cmdId: "c", cwd: "/p", path: "a.pdf", offset: 20 * 1024 * 1024 + 1 }).success).toBe(false);
+    expect(CoreToRelay.safeParse({ t: "docs.list", cmdId: "c", cwd: "/p" }).success).toBe(false);
   });
-
-  it("답: 글 256KB·조각 2MB(base64)·모르는 kind 거절", () => {
+  it("답: 글 256KB", () => {
     expect(RelayToCore.safeParse({ t: "docs.read.result", cmdId: "c", ok: true, status: "ok", text: "a".repeat(256 * 1024) }).success).toBe(true);
     expect(RelayToCore.safeParse({ t: "docs.read.result", cmdId: "c", ok: true, status: "ok", text: "a".repeat(256 * 1024 + 1) }).success).toBe(false);
     expect(RelayToCore.safeParse({ t: "docs.read.result", cmdId: "c", ok: true, status: "maybe" }).success).toBe(false);
-    const b64 = Buffer.alloc(DOC_RAW_CHUNK).toString("base64");
-    expect(b64.length).toBe(DOC_RAW_CHUNK_B64_MAX);
-    expect(RelayToCore.safeParse({ t: "docs.raw.result", cmdId: "c", ok: true, chunk: b64, size: 1, mtime: "x", done: true }).success).toBe(true);
-    expect(RelayToCore.safeParse({ t: "docs.raw.result", cmdId: "c", ok: true, chunk: `${b64}AAAA`, size: 1, mtime: "x", done: true }).success).toBe(false);
-    expect(RelayToCore.safeParse({ t: "docs.raw.result", cmdId: "c", ok: true, chunk: "<script>", size: 1, mtime: "x", done: true }).success).toBe(false);
-    const item = { path: "CLAUDE.md", kind: "rule", size: 1, mtime: "2026-10-26T00:00:00.000Z", date: null, title: null, summary: null, mime: "text/markdown", binary: false };
-    expect(RelayToCore.safeParse({ t: "docs.list.result", cmdId: "c", ok: true, items: [item] }).success).toBe(true);
-    expect(RelayToCore.safeParse({ t: "docs.list.result", cmdId: "c", ok: true, items: [{ ...item, kind: "secret" }] }).success).toBe(false);
-    expect(RelayToCore.safeParse({ t: "docs.list.result", cmdId: "c", ok: true, items: [{ ...item, title: "x".repeat(201) }] }).success).toBe(false);
   });
 });
 

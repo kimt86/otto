@@ -35,6 +35,7 @@ export * from "./relay.ts";
 export * from "./cc-live.ts";
 export * from "./cc-commands.ts";
 export * from "./cc-docs.ts";
+export * from "./files.ts";
 export * from "./cc-icon.ts";
 export * from "./cc-memo.ts";
 export * from "./cc-trust.ts";

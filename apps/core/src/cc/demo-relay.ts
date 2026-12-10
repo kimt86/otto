@@ -1,11 +1,12 @@
 // 미리 보기 가짜 relay(D2-6): 가짜 데이터 폴더에 demo-relay.json 이 있으면 그 호스트를 「연결됨」으로 붙이고
-// 대화 기록·문서 목록·문서 글·상태 문서·승인 하나를 그 파일에서 답한다. 소켓 없이 core 안에서 답한다(RelayHub.attachLocal).
+// 대화 기록·파일 탭(files 명령 — 목록·찾기·읽기·원본·HTML 글자 편집)·상태 문서·승인 하나를 그 파일에서 답한다. 소켓 없이 core 안에서 답한다(RelayHub.attachLocal).
 // 파일은 scripts/preview/build.ts 가 가짜 데이터와 함께 만든다. 운영 데이터 폴더에는 이 파일이 없어 아무 일도 안 한다.
 // 보낸 말은 기록 끝에 내 말 + 「미리 보기라 세션이 실제로 돌지는 않아요」 답으로 붙는다(새로 고치면 처음으로).
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_MEMO, CAP_STATUS_DOC, type CoreToRelay, type DocItem, type PermRequest, type TranscriptItem } from "@otto/shared";
+import { CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_MEMO, CAP_STATUS_DOC, baseName, fileKindOf, isSecretFile, type CoreToRelay, type DocItem, type FileEntry, type FilesOp, type PermRequest, type TranscriptItem } from "@otto/shared";
+import { applySourceEdits } from "@otto/shared/html-text";
 import type { Reply } from "./hub.ts";
 
 export const DEMO_RELAY_FILE = "demo-relay.json";
@@ -22,8 +23,8 @@ export interface DemoRelayFixture {
   host: string;
   /** 세션 ID → 대화 기록 */
   transcripts: Record<string, TranscriptItem[]>;
-  /** 저장소 폴더 → 문서 목록과 글 */
-  docs: Record<string, { items: DocItem[]; texts: Record<string, string> }>;
+  /** 저장소 폴더 → 파일 글(경로 → 글). items 는 옛 모양 호환으로만 남는다(읽지 않음) */
+  docs: Record<string, { items?: DocItem[]; texts: Record<string, string> }>;
   /** 저장소 폴더 → CURRENT.md 글 */
   statusDocs?: Record<string, string>;
   perms?: DemoPerm[];
@@ -32,7 +33,7 @@ export interface DemoRelayFixture {
   /** 저장소 폴더 → 폴더 경로("" 는 뿌리) → 항목(「모든 파일」 미리 보기) */
   dirs?: Record<string, Record<string, { name: string; dir: boolean; size: number }[]>>;
   /**
-   * 저장소 폴더 → 경로 → 덧붙일 글: 그 파일을 처음 저장하려 할 때 「세션이 그사이 고친 것」처럼 디스크 글 끝에 이것을 붙이고 conflict 로 답한다
+   * 저장소 폴더 → 경로 → 덧붙일 글: 그 파일(HTML)을 처음 저장하려 할 때 「세션이 그사이 고친 것」처럼 디스크 글 끝에 이것을 붙이고 changed 로 답한다
    * (고치기 → 저장 → 「디스크가 바뀜」 → 다시 불러오기 흐름을 미리 보기에서 보이게). 두 번째 저장부터는 그대로 받는다
    */
   liveEdits?: Record<string, Record<string, string>>;
@@ -55,7 +56,7 @@ export function readDemoFixture(dataDir: string): DemoRelayFixture | null {
 }
 
 /** 가짜 relay 가 아는 기능(live·터미널·모델 바꾸기는 모른다 — 화면이 그 칸을 감춘다). 파일 고치기는 이 프로세스 안에서만 남는다 */
-export const DEMO_CAPS = [CAP_STATUS_DOC, CAP_DOCS, CAP_FILES, CAP_FILES_WRITE, CAP_MEMO, CAP_COMMANDS];
+export const DEMO_CAPS = [CAP_STATUS_DOC, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_MEMO, CAP_COMMANDS];
 
 /** 요청 하나에 답하는 함수. 대화 기록은 이 함수 안에서 늘어난다(보낸 말) */
 export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (m: CoreToRelay) => Reply {
@@ -63,7 +64,6 @@ export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (
   // 문서 글은 고칠 수 있게 복사해 둔다(저장한 때는 그 시각)
   const docs = Object.entries(f.docs).map(([root, d]) => ({
     root,
-    items: d.items.map((i) => ({ ...i })),
     files: new Map(Object.entries(d.texts).map(([k, t]) => [k, { text: t, mtime: new Date(now() - 3600_000).toISOString() }])),
     live: new Map(Object.entries(f.liveEdits?.[root] ?? {})),
   }));
@@ -88,32 +88,12 @@ export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (
         const start = Math.max(0, end - m.limit);
         return { ok: true, page: { items: items.slice(start), start, end } };
       }
-      case "docs.list":
-        return { ok: true, items: docsOf(m.cwd)?.items ?? [] };
+      case "files":
+        return demoFiles(docsOf(m.cwd), m.op, now);
       case "docs.read": {
         const cur = docsOf(m.cwd)?.files.get(m.path);
         if (!cur) return { ok: true, status: "missing" };
-        return { ok: true, status: "ok", text: cur.text, size: Buffer.byteLength(cur.text), mtime: cur.mtime, sha256: sha(cur.text) };
-      }
-      case "docs.write": {
-        const d = docsOf(m.cwd);
-        const cur = d?.files.get(m.path);
-        if (!d || !cur) return { ok: true, status: "missing" };
-        const mtime = new Date(now()).toISOString();
-        // 세션이 그사이 고친 것처럼(한 번만): 디스크 글을 바꾸고 저장은 거절
-        const add = d.live.get(m.path);
-        if (add !== undefined) {
-          d.live.delete(m.path);
-          cur.text = `${cur.text.replace(/\n*$/, "\n")}${add}`;
-          cur.mtime = mtime;
-        }
-        if (m.base !== sha(cur.text)) return { ok: true, status: "conflict", sha256: sha(cur.text) };
-        cur.text = m.text;
-        cur.mtime = mtime;
-        const size = Buffer.byteLength(m.text);
-        const item = d.items.find((i) => i.path === m.path);
-        if (item) Object.assign(item, { size, mtime });
-        return { ok: true, status: "ok", size, mtime, sha256: sha(m.text) };
+        return { ok: true, status: "ok", text: cur.text, size: Buffer.byteLength(cur.text), mtime: cur.mtime };
       }
       case "status.doc": {
         const s = statusOf(m.cwd);
@@ -178,6 +158,73 @@ export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (
         return { ok: false, error: DEMO_CANNOT };
     }
   };
+}
+
+type DemoRepo = { root: string; files: Map<string, { text: string; mtime: string }>; live: Map<string, string> };
+
+/** 파일 탭 명령(O-24)에 가짜 레포 글로 답한다 — 폴더는 파일 경로에서 만든다 */
+function demoFiles(d: DemoRepo | undefined, op: FilesOp, now: () => number): Reply {
+  if (!d) return op.op === "resolve" ? { ok: true, r: { status: "ok", files: [] } } : { ok: true, r: { status: "denied", reason: DEMO_CANNOT } };
+  const entryOf = (p: string): FileEntry => {
+    const f = d.files.get(p);
+    if (!f) return { name: baseName(p), path: p, type: "dir" };
+    return { name: baseName(p), path: p, type: "file", size: Buffer.byteLength(f.text), mtime: f.mtime, kind: fileKindOf(p, Buffer.from(f.text)) };
+  };
+  const all = new Set<string>();
+  for (const p of d.files.keys()) {
+    const parts = p.split("/");
+    for (let i = 1; i <= parts.length; i++) all.add(parts.slice(0, i).join("/"));
+  }
+  const sorted = (xs: string[]) => xs.map(entryOf).sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === "dir" ? -1 : 1));
+  switch (op.op) {
+    case "list": {
+      if (op.dir && !all.has(op.dir)) return { ok: true, r: { status: "missing" } };
+      const kids = [...all].filter((p) => (op.dir ? p.startsWith(`${op.dir}/`) && !p.slice(op.dir.length + 1).includes("/") : !p.includes("/")));
+      return { ok: true, r: { status: "ok", list: { root: d.root, git: true, dir: op.dir, entries: sorted(kids), truncated: false, walk: true } } };
+    }
+    case "find": {
+      const q = op.q.toLowerCase();
+      const hit = [...all].filter((p) => baseName(p).toLowerCase().includes(q)).slice(0, 200);
+      return { ok: true, r: { status: "ok", root: d.root, matches: sorted(hit), truncated: false } };
+    }
+    case "read": {
+      const f = d.files.get(op.path);
+      if (!f) return { ok: true, r: { status: "missing" } };
+      return { ok: true, r: { status: "ok", text: f.text, size: Buffer.byteLength(f.text), mtime: f.mtime, truncated: false, kind: "text" } };
+    }
+    case "raw": {
+      const f = d.files.get(op.path);
+      if (!f) return { ok: true, r: { status: "missing" } };
+      if (op.auto && isSecretFile(op.path)) return { ok: true, r: { status: "denied", reason: "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다" } };
+      const b = Buffer.from(f.text);
+      return { ok: true, r: { status: "ok", chunk: b.subarray(op.offset).toString("base64"), size: b.length, mtime: f.mtime, done: true } };
+    }
+    case "edit": {
+      const f = d.files.get(op.path);
+      if (!f) return { ok: true, r: { status: "missing" } };
+      // 세션이 그사이 고친 것처럼(한 번만): 디스크 글을 바꾸고 저장은 거절
+      const add = d.live.get(op.path);
+      if (add !== undefined) {
+        d.live.delete(op.path);
+        f.text = f.text.replace(/<\/body>/i, `${add}</body>`);
+        f.mtime = new Date(now()).toISOString();
+      }
+      if (op.baseSha256 !== sha(f.text)) return { ok: true, r: { status: "changed", sha256: sha(f.text) } };
+      const r = applySourceEdits(f.text, op.edits);
+      if (!r.ok) return { ok: false, error: r.reason };
+      const before = Buffer.byteLength(f.text);
+      f.text = r.out;
+      f.mtime = new Date(now()).toISOString();
+      return { ok: true, r: { status: "ok", sha256: sha(f.text), size: Buffer.byteLength(f.text), before } };
+    }
+    case "resolve": {
+      const files = op.paths.flatMap((input) => {
+        const p = input.replace(/^\.\//, "").replace(/:\d+(?::\d+)?$/, "");
+        return d.files.has(p) && !isSecretFile(p) ? [{ input, path: p }] : [];
+      });
+      return { ok: true, r: { status: "ok", files } };
+    }
+  }
 }
 
 /** 가짜 승인(권한 요청) 하나 — 붙을 때마다 지금 시각으로 */

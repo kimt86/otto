@@ -14,6 +14,8 @@ export interface WebDeps {
   guard: MiddlewareHandler;
   /** /api 아래 붙일 라우터(모듈 목록 순서). 라우터 안 경로는 /api 를 뺀 것(예: /approvals) */
   api?: Hono[];
+  /** /api 밖 맨 위 경로(모듈의 webRoot — 스스로 인증한다. 파일 탭 열쇠 보기 /v/). 정적 파일보다 먼저 붙는다 */
+  root?: Hono[];
   /** 웹앱 빌드 폴더(apps/web/dist). 없으면 정적 파일을 내지 않는다 */
   webDistDir?: string;
   /** GET /api/status 에 보일 값 */
@@ -108,6 +110,8 @@ export function createWebApp(deps?: WebDeps): Hono {
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
   // 기계용 경로(/g2/stream·/g2/app/* — machine 리스너 몫)는 web 리스너에 없다. SPA 대체(index.html)로 떨어지지 않게 먼저 막는다(U14b)
   app.all("/g2/*", (c) => c.json({ error: "not_found" }, 404));
+  // 모듈의 맨 위 경로(/v/ 열쇠 보기 등). 정적 파일 보안 머리(아래 /* 미들웨어)보다 먼저라 그 머리가 덮어쓰지 않는다 — 제 머리를 스스로 붙인다
+  for (const r of deps.root ?? []) app.route("/", r);
 
   // 웹앱 정적 파일 (apps/web/dist). SPA 이므로 모르는 경로는 index.html.
   if (deps.webDistDir && existsSync(deps.webDistDir)) {

@@ -39,8 +39,10 @@ export interface LinkHandlers {
   onLive(cmdId: string, pane: string, o?: { sessionId?: string; agents?: string[] }): void;
   /** 세션 폴더 기준 슬래시 명령·스킬 목록(caps cc.commands) */
   onCommands(cmdId: string, cwd: string): void;
-  /** 세션 레포 문서 목록·읽기·원본 조각(caps docs) */
-  onDocs(m: Extract<CoreToRelay, { t: "docs.list" | "docs.read" | "docs.raw" | "docs.dir" | "docs.write" | "docs.icon" }>): void;
+  /** OTTO 도구의 레포 읽기·대표 이미지(caps docs·files·files.icon) */
+  onDocs(m: Extract<CoreToRelay, { t: "docs.read" | "docs.dir" | "docs.icon" }>): void;
+  /** 세션 화면 파일 탭(caps files.tab, O-24) */
+  onFiles?(m: Extract<CoreToRelay, { t: "files" }>): void;
   /** 세션 메모 파일(caps cc.memo) */
   onMemo?(m: Extract<CoreToRelay, { t: "memo" }>): void;
 }
@@ -255,13 +257,13 @@ export class CoreLink {
       case "commands":
         this.o.handlers.onCommands(m.cmdId, m.cwd);
         return;
-      case "docs.list":
       case "docs.read":
-      case "docs.raw":
       case "docs.dir":
       case "docs.icon":
-      case "docs.write":
         this.o.handlers.onDocs(m);
+        return;
+      case "files":
+        this.o.handlers.onFiles?.(m);
         return;
       case "memo":
         this.o.handlers.onMemo?.(m);

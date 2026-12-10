@@ -31,6 +31,7 @@ import { readRunningShells } from "./shell-tasks.ts";
 import { readSubagentTools } from "./subagent-tools.ts";
 import { listCommands } from "./commands.ts";
 import { answerDocs } from "./docs.ts";
+import { answerFiles } from "./files.ts";
 import { answerMemo } from "./memo.ts";
 import { UsageWatcher } from "./usage.ts";
 import { CORE_CAP_TOKENS, TokenSender } from "./tokens.ts";
@@ -405,9 +406,13 @@ const link: CoreLink = new CoreLink({
         (e: unknown) => send({ t: "commands.result", cmdId, ok: false, error: `명령 목록을 읽지 못했습니다: ${errText(e)}` }),
       );
     },
-    // 세션 레포 문서·파일(목록·글·원본 조각·폴더, 11-12 부터 글 파일 저장 docs.write). 기록에는 종류·개수·길이만(성공한 읽기는 남기지 않음)
+    // OTTO 도구 cc_list_files·cc_read_file 의 레포 읽기와 프로젝트 대표 이미지 찾기. 기록에는 종류·개수·길이만(성공한 읽기는 남기지 않음)
     onDocs: (m) => {
       void answerDocs(m, log).then(send);
+    },
+    // 세션 화면 파일 탭(O-24 — files.ts). 기록에는 종류·길이만
+    onFiles: (m) => {
+      void answerFiles(m, log).then(send);
     },
     // 세션 메모 파일(.momo/memos, 11-26). 기록에는 종류·길이만
     onMemo: (m) => {
