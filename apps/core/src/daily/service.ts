@@ -369,11 +369,30 @@ export class DailyService {
     const pos = positions({ day, slot, facts, history, answers, lowMood, count: plan.count, todayQids });
     const asks = await this.placePicks(day, slot, pos, facts);
     if (plan.why) this.d.repo.setKv(`daily.why.${day}`, plan.why);
+    // 줄인 날: 답하면 그날 바로 원래 수로 채운다(research §4.2 「답하면 다음 날 정상」을 그날부터)
+    if (plan.count < base && asks.length) this.d.repo.setKv(`daily.topup.${day}`, String(base));
     return { asks, created: asks.length > 0, push: plan.push && asks.length > 0, why: plan.why };
   }
 
   /** 자리마다 하나 고르기(모델 → 검증, 아니면 규칙 1등) 후 넣기 */
-  private async placePicks(day: string, slot: Slot, pos: ReturnType<typeof positions>, facts: DayFacts): Promise<Ask[]> {
+  /** 줄였던 저녁에 답이 오면 남은 자리를 채운다(한 번만) */
+  private async topUp(day: string): Promise<Ask[]> {
+    const want = Number(this.d.repo.getKv(`daily.topup.${day}`) ?? 0);
+    if (!want) return [];
+    const ev = this.asks(day, "evening");
+    if (ev.some((a) => a.status === "open")) return [];
+    this.d.repo.setKv(`daily.topup.${day}`, "0");
+    this.d.repo.setKv(`daily.why.${day}`, "");
+    const have = ev.filter((a) => a.kind === "question").length;
+    if (have >= want) return [];
+    const facts = this.facts(day);
+    const todayQids = this.asks(day).map((a) => a.qid);
+    const pos = positions({ day, slot: "evening", facts, history: this.history(day), answers: this.todayAnswers(day), lowMood: this.lowMood(day), count: want, todayQids }).slice(0, want - have);
+    const startSeq = Math.max(0, ...ev.map((a) => Math.floor(a.seq)));
+    return this.placePicks(day, "evening", pos, facts, startSeq);
+  }
+
+  private async placePicks(day: string, slot: Slot, pos: ReturnType<typeof positions>, facts: DayFacts, startSeq = 0): Promise<Ask[]> {
     if (!pos.length) return [];
     let picks: (string | undefined)[] = pos.map(() => undefined);
     let by: "model" | "rules" = "rules";
@@ -419,7 +438,7 @@ export class DailyService {
         this.insert({
           day,
           slot,
-          seq: i + 1,
+          seq: startSeq + i + 1,
           qid: chosen.item.id,
           kind: "question",
           text: chosen.text,
@@ -523,15 +542,18 @@ export class DailyService {
         });
       }
     }
-    if (!followup && !reflection) reflection = await this.reflect(a, answer);
+    if (!followup && !reflection) reflection = await this.reflect(a, answer, choice >= 0 && !input.text);
     this.db.prepare("UPDATE daily_asks SET status = 'answered', answer = ?, reflection = ?, meta_json = ?, answered_at = ? WHERE id = ?").run(answer, reflection, JSON.stringify(meta), at, id);
+    if (a.slot === "evening") await this.topUp(a.day);
     this.markDone(a.day);
     return { ask: this.ask(id)!, followup, crisis: null };
   }
 
   /** 반영 한 문장: 모델(가드 통과) → 아니면 규칙 */
-  private async reflect(a: Ask, answer: string): Promise<string> {
+  private async reflect(a: Ask, answer: string, pickedOnly = false): Promise<string> {
     const kind = a.meta.reflect ?? "plain";
+    // 보기만 고른 답은 화면에 이미 그 낱말이 있다 — 되풀이하지 않고 받았다는 말만(C2 단순 반영의 짧은 꼴)
+    if (pickedOnly && !(kind === "ifthen" && a.meta.ifPart)) return kind === "affirm" ? "해낸 일로 적어 둘게요." : "적어 둘게요.";
     if (this.model && !isNoneAnswer(answer)) {
       try {
         const got = parseFollow(await this.model.follow({ question: a.text, answer, candidate: null, reflect: kind, ifPart: a.meta.ifPart ?? null }));
@@ -593,7 +615,7 @@ export class DailyService {
       morning: morning.map(publicAsk),
       evening: evening.map(publicAsk),
       eveningAt: s.evening,
-      why: this.d.repo.getKv(`daily.why.${evDay}`) ?? null,
+      why: this.d.repo.getKv(`daily.why.${evDay}`) || null,
       crisis: this.crisisDay(today) || this.crisisDay(evDay) ? CRISIS_MESSAGE : null,
       draft: draft && draft.status === "draft" ? draftSummary(draft) : null,
       insights: this.insights("proposed"),

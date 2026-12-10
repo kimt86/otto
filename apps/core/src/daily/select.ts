@@ -137,7 +137,7 @@ export function triggerHolds(t: Trigger, f: DayFacts, a: TodayAnswers): boolean 
     case "few_records_today":
       return f.workoutsToday.length + f.mealsToday.length + f.spendToday.length + f.todosDoneToday.length <= 1;
     case "has_meal_today":
-      return f.mealsToday.length > 0;
+      return f.mealsToday.length >= 2;
     case "has_place_today":
       return f.calendarToday.some((e) => e.place);
     case "sunday":
@@ -220,6 +220,11 @@ export function fillItem(item: BankItem, f: DayFacts, a: TodayAnswers): Omit<Fil
 
 /** 쉬는 중인가: 같은 꼴(qid)을 cooldown 안에 물었거나, 두 번 건너뛰어 30일 쉬는 중 */
 export function resting(item: BankItem, day: string, history: PastAsk[]): boolean {
+  // 같은 결 묶음(family): 묶음 안 다른 질문을 7일 안(오늘 포함)에 썼으면 쉰다
+  if (item.family) {
+    const kin = new Set(BANK.filter((b) => b.family === item.family && b.id !== item.id).map((b) => b.id));
+    if (history.some((h) => kin.has(h.qid) && h.kind === "question" && h.day <= day && daysBetween(h.day, day) < 7)) return true;
+  }
   const mine = history.filter((h) => h.qid === item.id && h.kind === "question" && h.day < day);
   const last = mine.reduce<string | null>((m, h) => (m === null || h.day > m ? h.day : m), null);
   if (last && daysBetween(last, day) < item.cooldownDays) return true;

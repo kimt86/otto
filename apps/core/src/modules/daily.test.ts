@@ -181,6 +181,24 @@ describe("매일 질문", () => {
     expect(t.svc.asks("2026-12-11", "evening").length).toBeGreaterThanOrEqual(2);
   });
 
+  it("카드만 뜬 날에 답하면 그날 바로 원래 수로 채운다", async () => {
+    const t = await make("2026-12-01T21:00:10");
+    for (let i = 0; i < 4; i++) {
+      t.at(`${addDays("2026-12-01", i)}T21:00:10`);
+      await t.svc.tick();
+    }
+    const ev = t.svc.asks("2026-12-04", "evening");
+    expect(ev).toHaveLength(1);
+    expect((await t.call("GET", "/daily/today")).body.view.why).toBe("알림 없이 카드만 둘게요");
+    const one = ev[0]!;
+    const body = one.form === "choice" ? { choice: 0 } : one.form === "scale" ? { text: "5" } : { text: "그냥 그랬어" };
+    expect((await t.call("POST", `/daily/asks/${one.id}/answer`, body)).status).toBe(200);
+    const after = t.svc.asks("2026-12-04", "evening").filter((a) => a.kind === "question");
+    expect(after.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(after.map((a) => a.qid)).size).toBe(after.length);
+    expect((await t.call("GET", "/daily/today")).body.view.why).toBeNull();
+  });
+
   it("쉬기 물음에 답이 없으면 쉬고, 월요일에 다시 시작을 한 번 묻는다", async () => {
     const t = await make("2026-12-01T21:00:10");
     for (let i = 0; i < 8; i++) {

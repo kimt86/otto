@@ -184,7 +184,7 @@ function AskNow({ a, busy, act }: { a: DailyAsk; busy: boolean; act: DailyAction
           <textarea
             ref={box}
             className="daily-answer__input t-body"
-            rows={a.form === "choice" ? 1 : 2}
+            rows={1}
             value={text}
             aria-label="답"
             placeholder={a.form === "choice" ? "고르거나 직접 쓰기" : "짧게 적어도 돼요"}

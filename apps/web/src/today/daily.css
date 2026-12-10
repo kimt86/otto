@@ -123,7 +123,7 @@
 /* 글 답: 밑줄 한 줄 + 받아쓰기 + 답하기 */
 .daily-answer {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--s-2);
   margin: var(--s-4) 0 0;
   border-bottom: 1px solid var(--ink);
@@ -137,6 +137,9 @@
   color: var(--ink);
   resize: none;
   font: inherit;
+  field-sizing: content;
+  min-height: var(--hit);
+  max-height: 10rem;
 }
 .daily-answer__input:focus {
   outline: none;
