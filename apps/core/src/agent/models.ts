@@ -19,6 +19,8 @@ export const TASK_TIERS = {
   realtime: "light",
   /** 긴 글 쓰기(회의록·돌아보기 초안 다듬기) */
   write: "heavy",
+  /** 계획 인터뷰어 한 턴(말 가르기·칸 정리·다음 질문 — O-26) */
+  interview: "heavy",
 } as const satisfies Record<string, ModelTier>;
 
 export type ModelTask = keyof typeof TASK_TIERS;

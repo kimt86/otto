@@ -3,13 +3,13 @@
 // - 할 일 권하기(U21)의 목표 출처를 이 저장소의 진행 중 목표로 바꿔 끼운다.
 // - 버스 projects.updated(create·session·rename)를 구독해 새 프로젝트에 목표 태그를 권한다(버스 구독은 타이머·바깥 호출이 아니라
 //   OTTO_BACKGROUND=off 에서도 돈다 — projects 모듈과 같은 규칙).
-// - 계획 인터뷰(U33): 서비스 "plan.interview" + /api/plan/interview. 질문 다듬기는 열쇠(CLAUDE_CODE_OAUTH_TOKEN)가 있을 때만 light 모델 한 번,
-//   없으면 바탕 질문 그대로(시험은 열쇠 없음 — 가짜 모델은 plan/interview.test.ts 에서 직접 붙인다).
+// - 계획 인터뷰(U33 → O-26): 서비스 "plan.interview" + /api/plan/interview. 인터뷰어 한 턴은 heavy 등급(opus, 45초 상한) — 열쇠
+//   (CLAUDE_CODE_OAUTH_TOKEN)가 있고 시험 모드가 아닐 때만 붙인다. 없으면 대본 길(질문은 늘 나오고 답이 아닌 말은 쓰지 않음).
+//   시험은 가짜 InterviewerModel 을 setModel 로 직접 붙인다.
 // - 세는 법 light 모델(H2-2, plan/measure-model.ts): 규칙 초안이 못 읽은 목표 문장만 묻는다. 열쇠가 있고 시험 모드가 아닐 때만 붙인다
 //   (measureModelFor) — 없으면 규칙 → check. setup 에서는 만들기만 하고 바깥을 부르지 않는다(초안을 청할 때만 호출).
 // - 비서 도구 묶음 "plan"(F1-3, plan/tools.ts): 목표 읽기·만들기·고치기·내려놓기. 돌아보기 읽기(review_read)는 reviews 모듈이 이 묶음에 더한다.
 // 돌아보기(U32)·인터뷰 화면(U36)·브리핑(U31)·계획 탭(U36)은 "plan" 서비스를 쓴다.
-import { askOnce } from "../agent/ask.ts";
 import { modelFor } from "../agent/models.ts";
 import { agentDirs, childEnv } from "../agent/runtime.ts";
 import { planRoutes } from "../api/plan.ts";
@@ -18,7 +18,8 @@ import type { Config } from "../config.ts";
 import type { OttoModule } from "../core.ts";
 import type { MeasureModel } from "../plan/measure.ts";
 import { sdkMeasureModel } from "../plan/measure-model.ts";
-import { askInterviewModel, PlanInterview } from "../plan/interview.ts";
+import { PlanInterview } from "../plan/interview.ts";
+import { sdkInterviewerModel } from "../plan/interview-model.ts";
 import { PlanStore } from "../plan/store.ts";
 import { PLAN_GROUP, PLAN_GUIDE, planTools } from "../plan/tools.ts";
 
@@ -64,9 +65,8 @@ export function createPlanModule(): OttoModule {
       services.get("agent")?.tools.registerTools(PLAN_GROUP, planTools(store), { guide: PLAN_GUIDE });
       const { cfg } = ctx;
       const dirs = agentDirs(cfg);
-      const model = cfg.claudeOauthToken
-        ? askInterviewModel((system, prompt) => askOnce({ model: modelFor(cfg, "light"), cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir), timeoutMs: 20_000, effort: "low" }, system, prompt))
-        : null;
+      const model =
+        cfg.claudeOauthToken && !cfg.testMode ? sdkInterviewerModel({ model: modelFor(cfg, "interview"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir), timeoutMs: 45_000 }) : null;
       services.provide("plan.interview", new PlanInterview({ repo: ctx.repo, plan: store, model, log: ctx.log }));
     },
     routes: {

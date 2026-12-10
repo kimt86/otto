@@ -1,11 +1,11 @@
-// 계획 인터뷰 API 시험(U33): 실제 모듈 목록으로 core 를 만들고 /api/plan/interview 를 부른다. 모델은 가짜(서비스에 바로 붙임).
+// 계획 인터뷰 API 시험(U33 → O-26): 실제 모듈 목록으로 core 를 만들고 /api/plan/interview 를 부른다. 모델은 가짜(서비스에 바로 붙임).
 // 시계는 실제 시각이라 해는 응답의 interview.year 를 쓴다. 시험 자료는 모두 가짜.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildCore, type Core } from "../core.ts";
-import type { InterviewModel } from "../plan/interview.ts";
+import type { InterviewerModel } from "../plan/interview.ts";
 import { MODULES } from "./index.ts";
 
 let core: Core | null = null;
@@ -34,37 +34,54 @@ const call = async (c: Core, method: string, url: string, body?: unknown) => {
   return { status: r.status, body: (await r.json()) as Record<string, any> };
 };
 
-const fake: InterviewModel = { name: "fake", refine: async (i) => (i.step === "direction" ? "두 영역을 한 문장으로 묶어 볼까요?" : null) };
+/** 가짜 인터뷰어: 방향 칸을 처음 물을 때만 모델 말(나머지는 대본) */
+const fake: InterviewerModel = {
+  name: "fake",
+  turn: async (i) =>
+    i.target.key.startsWith("vision:") && i.task === "turn"
+      ? { kind: "answer", updates: [{ slot: i.target.key, statement: i.user }], reply: { lead: "그 모습이 또렷하네요.", question: "앞 모습들을 한 문장으로 묶으면 어느 쪽일까요?", target: i.branches?.written?.key ?? "" } }
+      : null,
+};
 
 describe("계획 인터뷰 API", () => {
-  it("시작 → 답 → 초안 고치기 → 확정, 확정 전에는 /plan/life 가 비어 있다, 같은 thread 로 이어 가기", async () => {
+  it("시작 → 말 → 1부 정리 → 2부 → 초안 고치기 → 확정, 확정 전에는 /plan/life 가 비어 있다, 이어 가기·보류부터", async () => {
     const c = await make();
     c.ctx.services.get("plan.interview")!.setModel(fake);
     expect((await call(c, "GET", "/plan/interview")).body.interview).toBeNull();
     const s = await call(c, "POST", "/plan/interview");
     expect(s.status).toBe(201);
     const iv = s.body.interview;
-    expect(iv.question).toMatchObject({ step: "areas" });
+    expect(iv.question).toMatchObject({ slot: "areas", multi: true });
     const id = iv.threadId as string;
     const year = iv.year as number;
-    let q = (await call(c, "POST", `/plan/interview/${id}/answer`, { answer: ["건강", "일"], questionId: iv.question.id })).body.interview;
-    expect(q.question).toMatchObject({ step: "vision", area: "건강" });
-    q = (await call(c, "POST", `/plan/interview/${id}/answer`, { answer: "가벼운 몸" })).body.interview;
+    const ans = async (answer: unknown, extra: Record<string, unknown> = {}) => (await call(c, "POST", `/plan/interview/${id}/answer`, { answer, ...extra })).body.interview;
+    let q = await ans(["건강", "일"], { intent: "choice", questionId: iv.question.id });
+    expect(q.question).toMatchObject({ slot: "vision:건강", area: "건강" });
+    q = await ans("나중에", { intent: "skip" });
     // 멈췄다 이어 가기
     const resumed = await call(c, "POST", "/plan/interview", { threadId: id });
     expect(resumed.status).toBe(200);
-    expect(resumed.body).toMatchObject({ resumed: true, interview: { question: { step: "vision", area: "일" } } });
+    expect(resumed.body).toMatchObject({ resumed: true, interview: { question: { slot: "vision:일" } } });
+    expect(resumed.body.interview.recap).toHaveLength(3);
     expect((await call(c, "GET", "/plan/interview")).body.interview.threadId).toBe(id);
-    q = (await call(c, "POST", `/plan/interview/${id}/answer`, { answer: "즐거운 일" })).body.interview;
-    expect(q.question).toMatchObject({ step: "direction", by: "model", text: "두 영역을 한 문장으로 묶어 볼까요?" });
-    expect((await call(c, "POST", `/plan/interview/${id}/answer`, { answer: "x", questionId: "areas:0" })).status).toBe(409);
-    await call(c, "POST", `/plan/interview/${id}/answer`, { answer: "가볍고 즐겁게" });
-    const goals = ["운동 100번", "책 24권", "일기 100편", "마음 편히", "가족 여행", "새 언어"];
-    q = (await call(c, "POST", `/plan/interview/${id}/answer`, { answer: goals.join("\n") })).body.interview;
-    expect(q.step).toBe("measures");
-    const d = (await call(c, "POST", `/plan/interview/${id}/answer`, { answer: "맞아요" })).body.interview;
+    q = await ans("즐겁게 만드는 일");
+    expect(q.question).toMatchObject({ slot: "direction", by: "model", lead: "그 모습이 또렷하네요." });
+    expect((await call(c, "POST", `/plan/interview/${id}/answer`, { answer: "x", questionId: "areas#0" })).status).toBe(409);
+    q = await ans("글쎄, 잘 모르게");
+    expect(q).toMatchObject({ lastKind: "dont_know", question: { slot: "direction", mode: "reframe" } });
+    q = await ans("즐겁게 일하며 가볍게 산다");
+    expect(q.question.slot).toBe("gate");
+    // 보류한 칸 먼저(건강의 모습)
+    q = (await call(c, "POST", `/plan/interview/${id}/resume`, { from: "held" })).body.interview;
+    expect(q.question.slot).toBe("vision:건강");
+    q = await ans("가벼운 몸");
+    q = await ans("2부 시작", { intent: "choice" });
+    q = await ans(["운동 100번", "책 24권", "일기 100편", "마음 편히", "가족 여행", "새 언어"].join("\n"));
+    expect(q.question.slot).toBe("measures");
+    q = await ans("이대로 좋아요", { intent: "choice" });
+    for (let i = 0; i < 3; i++) q = await ans("나중에", { intent: "skip" });
+    const d = q;
     expect(d.step).toBe("draft");
-    expect(Object.keys(d.draft).sort()).toEqual(["areas", "cap", "direction", "overCap", "scope", "year", "yearGoals"]);
     expect(d.draft.overCap).toBe(true);
     expect(d.draft.yearGoals[5].overCap).toBe(true);
     // 확정 전
@@ -75,7 +92,7 @@ describe("계획 인터뷰 API", () => {
     const e = await call(c, "PATCH", `/plan/interview/${id}/draft`, {
       direction: "고친 방향",
       areas: [{ name: "건강", vision: "고친 모습" }],
-      yearGoals: d.draft.yearGoals.slice(0, 4).map((g: { text: string; measure: unknown }, i: number) => (i === 0 ? { text: "올해 운동 120번" } : { text: g.text, measure: g.measure })),
+      yearGoals: d.draft.yearGoals.slice(0, 4).map((g: { text: string; measure: unknown }, i: number) => (i === 0 ? { text: "올해 운동 120번", obstacle: { if: "비 오면", then: "실내 자전거" } } : { text: g.text, measure: g.measure })),
     });
     expect(e.status).toBe(200);
     expect(e.body.interview.draft.overCap).toBe(false);
@@ -91,5 +108,6 @@ describe("계획 인터뷰 API", () => {
     expect((await call(c, "POST", "/plan/interview", { threadId: "nope" })).status).toBe(404);
     expect((await call(c, "POST", "/plan/interview", { scope: "decade" })).status).toBe(400);
     expect((await call(c, "POST", "/plan/interview/nope/answer", {})).status).toBe(400);
+    expect((await call(c, "POST", `/plan/interview/${id}/resume`, { from: "held" })).status).toBe(409);
   });
 });

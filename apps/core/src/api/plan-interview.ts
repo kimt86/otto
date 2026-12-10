@@ -1,12 +1,14 @@
-// 계획 인터뷰 API(U33) — web 리스너 /api/plan/interview 아래(Access 뒤). 사용자가 앱에서 직접 하는 일이라 승인 없이, 쓰기는 감사 로그(actor me).
+// 계획 인터뷰 API(U33 → O-26 턴 루프) — web 리스너 /api/plan/interview 아래(Access 뒤). 사용자가 앱에서 직접 하는 일이라 승인 없이, 쓰기는 감사 로그(actor me).
 //   GET    /plan/interview                         마지막 인터뷰(확정 안 한 것) {interview|null} — 화면의 「이어 하기」
 //   POST   /plan/interview                         시작 {threadId?, scope?(all·life·year), year?} → 201 새로 · 200 이어 가기 {resumed, interview}
 //   GET    /plan/interview/:threadId               지금 상태 {interview}
-//   POST   /plan/interview/:threadId/answer        답 {answer, questionId?} → {interview}(다음 질문 또는 초안)
-//   PATCH  /plan/interview/:threadId/draft         초안 고치기 {direction?, areas?:[{name,vision}], yearGoals?:[{text, measure?}]} → {interview}
+//   POST   /plan/interview/:threadId/answer        말 {answer(글|영역 배열), intent?(choice·dont_know·skip), questionId?} → {interview}(다음 질문 또는 초안)
+//   POST   /plan/interview/:threadId/resume        다시 열기 {from: held(보류 칸부터)|here(쉬던 자리)} → {interview}
+//   PATCH  /plan/interview/:threadId/draft         초안 고치기 {direction?, areas?:[{name,vision}], yearGoals?:[{text, measure?, obstacle?}]} → {interview}
 //   POST   /plan/interview/:threadId/confirm       확정 → {interview, life, goals, skipped, cap}(이때만 life_plan·life_areas·goals 에 씀)
 //   DELETE /plan/interview/:threadId               그만두기(상태만 지움)
-// interview 모양: {threadId, scope, year, step, question{id, step, text, choices?, area?, goals?}, draft{direction, areas[], yearGoals[{…, overCap}], cap, overCap}, progress}
+// interview 모양: plan/interview.ts InterviewView — {threadId, scope, year, step, phase, question{id, slot, mode, lead, text, choices[{label,description?,value?}], multi, preset, by, summary}|null,
+//   draft(실시간){direction, areas[{name,vision,quote,status}], yearGoals[{id,text,measure,explain,overCap,obstacle}], held[]}, steps[], recap[3], paused, lastKind, progress}
 import { Hono, type Context } from "hono";
 import { InterviewError, type PlanInterview } from "../plan/interview.ts";
 import { PlanError } from "../plan/store.ts";
@@ -63,7 +65,13 @@ export function planInterviewRoutes(iv: PlanInterview): Hono {
   app.post("/plan/interview/:threadId/answer", async (c) => {
     const b = await body(c);
     if (!b || !("answer" in b)) return c.json({ error: "invalid", message: "answer 가 필요해요" }, 400);
-    return run(c, async () => c.json({ interview: await iv.answer(c.req.param("threadId"), { answer: b.answer, questionId: b.questionId }) }));
+    return run(c, async () => c.json({ interview: await iv.answer(c.req.param("threadId"), b) }));
+  });
+
+  app.post("/plan/interview/:threadId/resume", async (c) => {
+    const b = await body(c);
+    if (!b) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    return run(c, async () => c.json({ interview: await iv.resume(c.req.param("threadId"), b) }));
   });
 
   app.patch("/plan/interview/:threadId/draft", async (c) => {

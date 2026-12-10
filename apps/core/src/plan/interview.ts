@@ -1,73 +1,138 @@
-// 계획 인터뷰(U33, docs/decisions.md O-03·O-08, docs/migration.md §3.1): OTTO 가 묻고 사용자가 답하면 초안을 만든다.
-// - 단계: 인생 영역 고르기(areas) → 영역마다 되고 싶은 모습(vision) → 방향 문장(direction) → 올해 목표(goals, 권장 상한 5)
-//   → 세는 법 확인(measures) → 초안(draft). 다시 하기 범위(scope): all(전부)·life(인생 층만)·year(올해 목표만).
-// - 질문 묶음은 아래 상수(QUESTIONS)가 바탕이고, 모델(InterviewModel)이 앞 답에 맞춰 다음 질문 글을 다듬는다.
-//   모델이 없거나 실패하거나 이상한 글을 주면 바탕 질문 그대로. 인생 층 질문(영역·모습·방향)에 숫자가 든 다듬은 글은 버린다(O-04 — 인생 층 숫자 없음).
-// - 상태는 대화(thread) 메타에 둔다: threads 표에 메타 칸이 없어 kv `plan.interview.<threadId>` 에 JSON 으로(docs/open-items.md U33).
-//   묻고 답한 글은 그 대화의 메시지로도 남긴다(대화 목록에서 다시 열 수 있게). 같은 thread 로 다시 시작하면 남은 질문부터.
-// - 결과는 초안(draft)으로만 보여 주고, 사용자가 고친 뒤 확정(confirm)해야 life_plan·life_areas·goals 에 쓴다(O-03 「사용자는 고치기만」).
+// 계획 인터뷰(O-26 — U33 를 다시 만듦, docs/decisions.md O-03·O-04·O-08·O-26, docs/ref/plan-interview-research.md).
+// 고정 설문을 걷고, 칸(slot)을 채우는 턴 루프로 바꿨다. 판단의 주인은 이 서버다(GPTCoach 단계 판정 체인 자리):
+//   1. 사용자 말을 먼저 가른다: answer·partial·dont_know·question_or_meta·correction·off_topic·skip.
+//      글 가드(localKind — 「모르겠어요」·질문/메타·나중에)가 잡으면 모델이 answer 라 해도 칸에 쓰지 않는다.
+//   2. 칸은 구조화된 갱신(SlotUpdate)으로만 바뀌고, 서버 검사(interview-rules validate*)를 넘어야 쓴다. 정리 문장(statement) + 사용자 원문(quote)을 함께 둔다.
+//   3. 깊이 예산: 칸마다 되묻기 2번(1번 구체적 장면 또는 「모르겠어요」면 형식 바꾸기, 2번 앞 답에서 끌어낸 가설 칩) → 그래도 안 되면 보류하고 넘어간다.
+//      답이 짧거나 같은 말을 되풀이하면 바로 가설 칩·보류로. 질문/메타는 먼저 답하고 지금 칸을 다시 설명해 다시 묻는다(칸 그대로, 되묻기로 세지 않음).
+//   4. 한 메시지 = 반영 한 문장 + 질문 하나(checkReply). 어기면 모델에 한 번 다시 쓰게 하고, 그래도 어기면 대본(scriptTurn).
+//   5. 1부(영역·모습·방향) 끝에 요약과 「2부로?」(gate), 2부(올해 목표·세는 법·장애물 if-then) 끝에 초안. 다시 열면 3줄 요약 + 보류 칸부터 할지.
+// - 모델(InterviewerModel)은 heavy 등급(opus) 한 턴. 없거나 늦거나 실패하면 대본 길(질문이 늘 나오고, 답이 아닌 말은 절대 쓰지 않음).
+// - 상태는 kv `plan.interview.<threadId>`(JSON v2 — v1 은 읽지 않는다), 묻고 답한 글은 그 대화(thread)의 메시지로도 남는다.
+// - 결과는 초안으로만 보여 주고, 사용자가 확정해야 life_plan·life_areas·goals 에 쓴다(O-03). 장애물은 kv `plan.goal.obstacle.<goalId>`.
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
+import {
+  AREA_CHOICES,
+  checkReply,
+  coreLen,
+  GOAL_SOFT_CAP,
+  isDoneText,
+  isYesText,
+  localKind,
+  META_BUDGET,
+  OBSTACLE_LIMIT,
+  parseAreaNames,
+  PROBE_BUDGET,
+  scriptTurn,
+  splitGoalLines,
+  splitIfThen,
+  squash,
+  validateDirection,
+  validateGoal,
+  validateObstaclePart,
+  validateVision,
+  WRITING_KINDS,
+  yesNoGate,
+  type Choice,
+  type Reply,
+  type ScriptContext,
+  type SlotInfo,
+  type TurnKind,
+  type TurnMode,
+} from "./interview-rules.ts";
+import { parseOutput, type BranchName, type InterviewerInput, type InterviewerModel, type InterviewerOutput, type SlotUpdate, type TurnNext } from "./interview-model.ts";
 import { checkMeasure, explain, isCheck, MeasureError, type Measure } from "./measure.ts";
 import { periodOf, today } from "./period.ts";
 import { PlanError, type CapState, type Goal, type LifePlan, type PlanStore } from "./store.ts";
 
+export { AREA_CHOICES } from "./interview-rules.ts";
+export type { InterviewerModel } from "./interview-model.ts";
+
 export type InterviewScope = "all" | "life" | "year";
 export const INTERVIEW_SCOPES: InterviewScope[] = ["all", "life", "year"];
-export type InterviewStep = "areas" | "vision" | "direction" | "goals" | "measures" | "draft" | "confirmed";
+export type InterviewStep = "areas" | "vision" | "direction" | "gate" | "goals" | "measures" | "obstacles" | "draft" | "confirmed";
+export type SlotStatus = "open" | "set" | "held";
 
-/** 영역 고르기 보기(고르지 않은 영역 이름도 받는다) */
-export const AREA_CHOICES = ["건강", "일", "가족", "관계", "돈", "배움", "마음", "취미·놀이"] as const;
-
-/** 질문 묶음(바탕 글). {area}·{year} 는 채워 넣는다. 모델은 이 글을 앞 답에 맞춰 다듬기만 한다 */
-export const QUESTIONS: Record<Exclude<InterviewStep, "draft" | "confirmed">, string> = {
-  areas: "인생에서 함께 살펴볼 영역을 골라 주세요. 보기에서 고르거나 직접 적어도 돼요.",
-  vision: "「{area}」에서 몇 년 뒤 어떤 모습이 되고 싶나요? 한두 줄로 적어 주세요.",
-  direction: "지금까지 적은 모습들을 한두 문장으로 묶으면 어떤 방향일까요?",
-  goals: "{year}년에 이루고 싶은 목표를 한 줄에 하나씩 적어 주세요. 다섯 개 안쪽을 권해요.",
-  measures: "목표마다 세는 법을 이렇게 잡았어요. 맞으면 「맞아요」, 바꿀 것이 있으면 알려 주세요.",
-};
-
-/** 영역 수 상한(LifeSchema 와 같은 12) · 올해 목표 문장 수 상한(권장 상한과 다른 막는 상한) */
 const MAX_AREAS = 12;
 const MAX_GOALS = 20;
-const LIFE_STEPS: InterviewStep[] = ["areas", "vision", "direction"];
 const kvKey = (threadId: string) => `plan.interview.${threadId}`;
 const LATEST_KEY = "plan.interview.latest";
+export const obstacleKey = (goalId: string) => `plan.goal.obstacle.${goalId}`;
+
+// ── 모양 ─────────────────────────────
+
+export interface Obstacle {
+  if: string;
+  then: string;
+}
 
 export interface InterviewQuestion {
-  /** 답할 때 돌려주면 다른 질문에 답이 붙는 것을 막는다(같은 thread 에서 두 화면이 답할 때) */
+  /** 답할 때 돌려주면 다른 질문에 답이 붙는 것을 막는다 */
   id: string;
   step: Exclude<InterviewStep, "draft" | "confirmed">;
+  /** 칸 키(areas · vision:<영역> · direction · gate · goals · measures · obstacle:<목표 id>) */
+  slot: string;
+  mode: TurnMode;
+  /** 반영 한 문장(질문/메타 때는 답) — 없을 수 있음 */
+  lead: string | null;
+  /** 질문 하나 */
   text: string;
-  /** 바탕 질문 글(모델이 다듬기 전) */
-  base: string;
-  /** 다듬은 쪽: list(상수 그대로) · model */
-  by: "list" | "model";
-  choices?: string[];
-  /** vision 단계: 어느 영역 */
+  /** 보기(AskUserQuestion 꼴 label+description) — 「잘 모르겠어요」·「나중에」는 화면이 늘 붙인다 */
+  choices: Choice[];
+  /** 여럿 고르기(영역) */
+  multi: boolean;
+  /** 미리 골라 둔 보기(지난번 영역) */
+  preset: string[];
+  /** 누가 썼나: model · script(대본) */
+  by: "model" | "script";
+  /** 단계 끝 요약 줄(gate) */
+  summary: string[] | null;
   area?: string;
-  /** measures 단계: 목표마다 세는 법 한 줄 */
-  goals?: { text: string; explain: string }[];
+  /** 세는 법 확인: 목표마다 세는 법 한 줄 */
+  goals?: { id: string; text: string; explain: string }[];
+}
+
+export interface DraftArea {
+  name: string;
+  vision: string;
+  quote: string;
+  status: SlotStatus;
 }
 
 export interface DraftGoal {
+  id: string;
   text: string;
+  quote: string;
   measure: Measure;
   explain: string;
-  /** 올해 권장 상한을 넘는 자리(이미 있는 올해 목표 + 초안 앞 목표 수 ≥ 상한) */
+  /** 올해 권장 상한을 넘는 자리 */
   overCap: boolean;
+  obstacle: Obstacle | null;
 }
 
 export interface InterviewDraft {
   year: number;
   scope: InterviewScope;
-  /** 인생 층(scope year 면 지금 저장된 것을 보여 주기만 — 확정해도 쓰지 않음). 숫자 칸 없음 */
+  /** 인생 층(scope year 면 지금 저장된 것을 보여 주기만). 숫자 칸 없음 */
   direction: string;
-  areas: { name: string; vision: string }[];
+  directionQuote: string;
+  directionStatus: SlotStatus;
+  areas: DraftArea[];
   yearGoals: DraftGoal[];
   cap: CapState;
   overCap: boolean;
+  /** 보류한 칸(초안의 빈칸) */
+  held: { key: string; label: string }[];
+}
+
+export interface InterviewStepDot {
+  key: string;
+  label: string;
+  phase: 1 | 2;
+  status: SlotStatus;
+  current: boolean;
 }
 
 export interface InterviewView {
@@ -75,58 +140,87 @@ export interface InterviewView {
   scope: InterviewScope;
   year: number;
   step: InterviewStep;
+  phase: 1 | 2;
   question: InterviewQuestion | null;
-  draft: InterviewDraft | null;
-  /** 답한 질문 수 / 지금 아는 전체 질문 수(영역을 고른 뒤에 늘어남) */
+  /** 실시간 초안(칸이 채워지는 대로) — 확정 전까지 아무 데도 쓰지 않음 */
+  draft: InterviewDraft;
+  steps: InterviewStepDot[];
+  /** 다시 열 때 보여 줄 세 줄 */
+  recap: string[];
+  /** 「오늘은 여기까지」로 쉬는 중 */
+  paused: boolean;
+  /** 방금 사용자 말의 종류(화면이 「칸은 그대로예요」 같은 표시에) */
+  lastKind: TurnKind | null;
   progress: { done: number; total: number };
   startedAt: string;
   updatedAt: string;
   confirmedAt: string | null;
 }
 
-interface GoalAnswer {
+interface Said {
+  statement: string;
+  quote: string;
+  by: "model" | "script" | "edit";
+}
+
+interface GoalItem {
+  id: string;
   text: string;
+  quote: string;
   measure: Measure;
+  obstacle: Obstacle | null;
+}
+
+interface SlotState {
+  status: SlotStatus;
+  probes: number;
+  metas: number;
+  last: string;
+}
+
+/** 한 턴 쓰기 표시: 누가 정리했나 · 목표 「이제 됐어요」 · 마지막 검사 실패 까닭 */
+interface WriteCtx {
+  by: Said["by"];
+  goalsDone: boolean;
+  why: string | null;
+}
+
+interface TurnState {
+  id: string;
+  target: string;
+  mode: TurnMode;
+  lead: string | null;
+  question: string;
+  choices: Choice[];
+  multi: boolean;
+  preset: string[];
+  by: "model" | "script";
+  summary: string[] | null;
 }
 
 interface State {
-  v: 1;
+  v: 2;
   threadId: string;
   scope: InterviewScope;
   year: number;
   step: InterviewStep;
   areas: string[];
-  visions: string[];
-  direction: string;
-  goals: GoalAnswer[];
-  question: InterviewQuestion | null;
-  /** 초안(draft 단계부터 — 초안 고치기가 여기를 바꾼다) */
-  draft: { direction: string; areas: { name: string; vision: string }[]; yearGoals: GoalAnswer[] } | null;
+  visions: Record<string, Said>;
+  direction: Said | null;
+  goals: GoalItem[];
+  slots: Record<string, SlotState>;
+  turn: TurnState | null;
+  paused: boolean;
+  lastKind: TurnKind | null;
   answered: number;
   startedAt: string;
   updatedAt: string;
   confirmedAt: string | null;
 }
 
-/** 다음 질문 다듬기 모델(가벼운 모델 한 번 — 시험은 가짜). null 이면 바탕 질문 그대로 */
-export interface InterviewModel {
-  readonly name: string;
-  refine(input: {
-    step: InterviewQuestion["step"];
-    base: string;
-    area?: string;
-    scope: InterviewScope;
-    year: number;
-    /** 지금까지 답(인생 층) */
-    answers: { areas: string[]; visions: { area: string; vision: string }[]; direction: string; goals: string[] };
-    /** 바로 앞 답 글 */
-    lastAnswer: string | null;
-  }): Promise<string | null>;
-}
-
-const lifeText = z.string().trim().min(1, "답이 비었어요").max(1000);
 const AreaSchema = z.object({ name: z.string().trim().min(1, "영역 이름이 없어요").max(40), vision: z.string().trim().max(1000).default("") }).strict();
-const DraftGoalInput = z.object({ text: z.string().trim().min(1, "목표 문장이 없어요").max(300), measure: z.unknown().optional() }).strict();
+const ObstacleSchema = z.object({ if: z.string().trim().max(300), then: z.string().trim().max(300) }).strict();
+const DraftGoalInput = z.object({ text: z.string().trim().min(1, "목표 문장이 없어요").max(300), measure: z.unknown().optional(), obstacle: ObstacleSchema.nullable().optional() }).strict();
 /** 초안 고치기: 준 칸만 통째로 바꾼다. 인생 층에 숫자 칸(target 등)은 strict 로 거절 */
 const DraftPatchSchema = z
   .object({
@@ -142,6 +236,11 @@ const StartSchema = z
     year: z.number().int().optional(),
   })
   .strict();
+const AnswerSchema = z.object({
+  answer: z.union([z.string().max(4000), z.array(z.string().max(200)).max(MAX_AREAS)]),
+  intent: z.enum(["choice", "dont_know", "skip"]).optional(),
+  questionId: z.string().max(200).optional(),
+});
 
 function check<T>(schema: z.ZodType<T>, v: unknown): T {
   const r = schema.safeParse(v);
@@ -160,61 +259,31 @@ export class InterviewError extends Error {
   }
 }
 
-/** 「건강, 일 · 가족」 같은 글 또는 배열 → 영역 이름 목록(겹침 뺌) */
-export function parseAreas(answer: unknown): string[] {
-  const raw = Array.isArray(answer) ? answer.map((x) => String(x ?? "")) : typeof answer === "string" ? answer.split(/[,，、\n/]|\s·\s|\s+및\s+/) : null;
-  if (!raw) throw new PlanError("invalid", "영역은 글이나 목록으로 주세요");
-  const out: string[] = [];
-  for (const a of raw.map((s) => s.trim()).filter(Boolean)) {
-    if (a.length > 40) throw new PlanError("invalid", "영역 이름은 40자까지예요");
-    if (!out.includes(a)) out.push(a);
-  }
-  if (!out.length) throw new PlanError("invalid", "영역을 하나 이상 골라 주세요");
-  if (out.length > MAX_AREAS) throw new PlanError("invalid", `영역은 ${MAX_AREAS}개까지예요`);
-  return out;
-}
-
-/** 목표 글(한 줄에 하나, 앞 번호·글머리 뺌) 또는 배열 → 목표 문장 목록 */
-export function parseGoals(answer: unknown): string[] {
-  const raw = Array.isArray(answer) ? answer.map((x) => String(x ?? "")) : typeof answer === "string" ? answer.split(/\n/) : null;
-  if (!raw) throw new PlanError("invalid", "목표는 글이나 목록으로 주세요");
-  const out = raw.map((s) => s.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, "").trim()).filter(Boolean);
-  if (!out.length) throw new PlanError("invalid", "목표를 하나 이상 적어 주세요");
-  if (out.length > MAX_GOALS) throw new PlanError("invalid", `목표는 ${MAX_GOALS}개까지 적을 수 있어요`);
-  for (const g of out) if (g.length > 300) throw new PlanError("invalid", "목표 문장은 300자까지예요");
-  return out;
-}
-
-/** 다듬은 질문 글 받기: 비었거나 너무 길면 버림. 인생 층 단계는 숫자가 들면 버림(숫자 목표를 묻지 않게) */
-export function acceptRefined(step: InterviewQuestion["step"], text: unknown): string | null {
-  if (typeof text !== "string") return null;
-  // 글 전체를 감싼 따옴표만 벗긴다(「건강」은 … 처럼 앞에 낫표로 시작하는 질문은 그대로)
-  let t = text.trim();
-  const wrapped = /^"([^"]*)"$|^'([^']*)'$|^「([^「」]*)」$|^『([^『』]*)』$/.exec(t);
-  if (wrapped) t = (wrapped[1] ?? wrapped[2] ?? wrapped[3] ?? wrapped[4] ?? "").trim();
-  if (!t || t.length > 300) return null;
-  if (LIFE_STEPS.includes(step) && /\d/.test(t)) return null;
-  return t;
+const LIFE_KEYS = (k: string) => k === "areas" || k === "direction" || k.startsWith("vision:");
+const phaseOfKey = (k: string): 1 | 2 => (LIFE_KEYS(k) || k === "gate" ? 1 : 2);
+function stepOfKey(k: string): Exclude<InterviewStep, "draft" | "confirmed"> {
+  if (k.startsWith("vision:")) return "vision";
+  if (k.startsWith("obstacle:")) return "obstacles";
+  return k as Exclude<InterviewStep, "draft" | "confirmed">;
 }
 
 export interface PlanInterviewDeps {
   repo: Repo;
   plan: PlanStore;
-  model?: InterviewModel | null;
+  model?: InterviewerModel | null;
   now?: () => number;
-  /** 모델 다듬기 기다림 상한(넘으면 바탕 질문) */
-  refineTimeoutMs?: number;
+  /** 모델 한 턴 기다림 상한(넘으면 대본) */
+  turnTimeoutMs?: number;
   log?: (m: string) => void;
 }
 
 export class PlanInterview {
   private readonly repo: Repo;
   private readonly plan: PlanStore;
-  private model: InterviewModel | null;
+  private model: InterviewerModel | null;
   private readonly now: () => number;
-  private readonly refineTimeoutMs: number;
+  private readonly turnTimeoutMs: number;
   private readonly log: (m: string) => void;
-  /** 같은 thread 에 답이 겹쳐 들어오지 않게(모델을 기다리는 동안) */
   private readonly busy = new Set<string>();
 
   constructor(d: PlanInterviewDeps) {
@@ -222,11 +291,11 @@ export class PlanInterview {
     this.plan = d.plan;
     this.model = d.model ?? null;
     this.now = d.now ?? Date.now;
-    this.refineTimeoutMs = d.refineTimeoutMs ?? 25_000;
+    this.turnTimeoutMs = d.turnTimeoutMs ?? 45_000;
     this.log = d.log ?? (() => {});
   }
 
-  setModel(m: InterviewModel | null): void {
+  setModel(m: InterviewerModel | null): void {
     this.model = m;
   }
 
@@ -234,7 +303,7 @@ export class PlanInterview {
     return new Date(this.now()).toISOString();
   }
 
-  /** 기본 해: 오늘(KST)의 해, 12월이면 다음 해(연말에 세우는 계획은 새해 것 — O-08 「2027 계획」) */
+  /** 기본 해: 오늘(KST)의 해, 12월이면 다음 해(O-08 「2027 계획」) */
   defaultYear(): number {
     const d = today(this.now());
     const y = Number(d.slice(0, 4));
@@ -248,7 +317,7 @@ export class PlanInterview {
     if (!raw) return null;
     try {
       const s = JSON.parse(raw) as State;
-      return s && s.v === 1 && s.threadId === threadId ? s : null;
+      return s && s.v === 2 && s.threadId === threadId ? s : null;
     } catch {
       return null;
     }
@@ -270,144 +339,317 @@ export class PlanInterview {
     this.repo.addMessage({ threadId, role, content, status: "complete", model: null, meta: { interview: meta } });
   }
 
-  // ── 질문 ─────────────────────────────
+  // ── 칸 ─────────────────────────────
 
-  /** 이 범위의 첫 단계 */
-  private firstStep(scope: InterviewScope): InterviewStep {
-    return scope === "year" ? "goals" : "areas";
+  private slot(s: State, key: string): SlotState {
+    return (s.slots[key] ??= { status: "open", probes: 0, metas: 0, last: "" });
   }
 
-  private total(s: State): number {
-    const life = s.scope === "year" ? 0 : 1 + Math.max(s.areas.length, 1) + 1;
-    const year = s.scope === "life" ? 0 : 2;
-    return life + year;
+  private status(s: State, key: string): SlotStatus {
+    return s.slots[key]?.status ?? "open";
   }
 
-  private baseQuestion(s: State): InterviewQuestion | null {
-    const step = s.step;
-    if (step === "draft" || step === "confirmed") return null;
-    const fill = (t: string, area?: string) => t.replace("{year}", String(s.year)).replace("{area}", area ?? "");
-    const id = `${step}:${s.answered}`;
-    if (step === "areas") return { id, step, text: QUESTIONS.areas, base: QUESTIONS.areas, by: "list", choices: [...AREA_CHOICES] };
-    if (step === "vision") {
-      const area = s.areas[s.visions.length]!;
-      const t = fill(QUESTIONS.vision, area);
-      return { id, step, text: t, base: t, by: "list", area };
+  /** 칸 차례. 장애물은 앞 목표 OBSTACLE_LIMIT 개만 */
+  private order(s: State): string[] {
+    const out: string[] = [];
+    if (s.scope !== "year") out.push("areas", ...s.areas.map((a) => `vision:${a}`), "direction");
+    if (s.scope === "all") out.push("gate");
+    if (s.scope !== "life") {
+      out.push("goals");
+      if (s.goals.length) out.push("measures", ...s.goals.slice(0, OBSTACLE_LIMIT).map((g) => `obstacle:${g.id}`));
     }
-    if (step === "direction") return { id, step, text: QUESTIONS.direction, base: QUESTIONS.direction, by: "list" };
-    if (step === "goals") {
-      const t = fill(QUESTIONS.goals);
-      return { id, step, text: t, base: t, by: "list" };
-    }
-    // measures: 목표마다 세는 법 한 줄. 상한을 넘으면 한 마디 더(막지는 않음)
-    const cap = this.yearCap(s.year, s.goals.length);
-    const lines = s.goals.map((g, i) => `${i + 1}. ${g.text} — ${explain(g.measure)}`);
-    const over = cap.overCap ? `\n올해 목표가 ${cap.count}개라 권장 상한 ${cap.cap}개를 넘어요. 하나 내려놓아도 좋아요.` : "";
-    const t = `${QUESTIONS.measures}\n${lines.join("\n")}${over}`;
-    return { id, step, text: t, base: t, by: "list", goals: s.goals.map((g) => ({ text: g.text, explain: explain(g.measure) })) };
+    return out;
   }
 
-  /** 바탕 질문 → 모델 다듬기(measures 는 세는 법 줄이 바뀌면 안 되므로 다듬지 않음) */
-  private async nextQuestion(s: State, lastAnswer: string | null): Promise<InterviewQuestion | null> {
-    const q = this.baseQuestion(s);
-    if (!q || !this.model || q.step === "measures") return q;
-    const model = this.model;
+  private nextOpen(s: State): string | null {
+    return this.order(s).find((k) => this.status(s, k) === "open") ?? null;
+  }
+
+  private goalOf(s: State, key: string): GoalItem | undefined {
+    const id = key.replace(/^(obstacle|measure|goal):/, "");
+    return s.goals.find((g) => g.id === id);
+  }
+
+  private info(s: State, key: string): SlotInfo {
+    const y = s.year;
+    if (key === "areas") return { key, label: "영역", explain: "인생에서 함께 살펴볼 영역을 고르는 차례예요." };
+    if (key.startsWith("vision:")) {
+      const area = key.slice(7);
+      return { key, label: `${area}의 모습`, explain: `${area}에서 몇 년 뒤 되고 싶은 모습을 여쭙고 있어요.`, area };
+    }
+    if (key === "direction") return { key, label: "방향", explain: "앞에 적은 모습들을 한두 문장으로 묶은 삶의 방향을 여쭙고 있어요." };
+    if (key === "gate") return { key, label: "1부 정리", explain: "1부를 마치고 2부로 넘어갈지 여쭙고 있어요." };
+    if (key === "goals") return { key, label: `${y}년 목표`, explain: `${y}년 안에 이루고 싶은 목표를 여쭙고 있어요.` };
+    if (key === "measures") return { key, label: "세는 법", explain: "목표마다 진척을 어떻게 셀지 확인하는 차례예요." };
+    const g = this.goalOf(s, key);
+    return { key, label: `장애물 — ${g?.text ?? ""}`, explain: `「${g?.text ?? ""}」을 가로막을 만한 것과 그때 할 일을 여쭙고 있어요.`, goal: g?.text ?? "" };
+  }
+
+  private saved(s: State): ScriptContext["saved"] {
+    const life = this.plan.life();
+    return {
+      direction: life.direction,
+      areas: life.areas.map((a) => ({ name: a.name, vision: a.vision })),
+      yearGoals: this.existingYearGoals(s.year).map((g) => g.text),
+    };
+  }
+
+  private ctx(s: State, first = false): ScriptContext {
+    return {
+      year: s.year,
+      visions: s.areas.map((a) => ({ area: a, statement: s.visions[a]?.statement ?? "" })),
+      saved: this.saved(s),
+      goals: s.goals.map((g) => g.text),
+      heldInPhase1: this.order(s).filter((k) => phaseOfKey(k) === 1 && this.status(s, k) === "held").length,
+      first,
+    };
+  }
+
+  /** 칸에 내용이 있나(되묻다 모르겠다 해도 앞 답을 버리지 않게) */
+  private hasContent(s: State, key: string): boolean {
+    if (key === "areas") return s.areas.length > 0;
+    if (key.startsWith("vision:")) return !!s.visions[key.slice(7)]?.statement;
+    if (key === "direction") return !!s.direction?.statement;
+    if (key === "goals") return s.goals.length > 0;
+    if (key === "measures") return true;
+    if (key.startsWith("obstacle:")) return !!this.goalOf(s, key)?.obstacle?.if;
+    return false;
+  }
+
+  /** 영역이 바뀌면 사라진 영역의 모습·칸을 지운다 */
+  private setAreas(s: State, names: string[]): void {
+    s.areas = names.slice(0, MAX_AREAS);
+    for (const k of Object.keys(s.visions)) if (!s.areas.includes(k)) delete s.visions[k];
+    for (const k of Object.keys(s.slots)) if (k.startsWith("vision:") && !s.areas.includes(k.slice(7))) delete s.slots[k];
+  }
+
+  /**
+   * 칸 갱신 하나 적용(검사를 넘을 때만). 지금 칸이면 "target", 앞 칸 고치기면 "other", 못 쓰면 null.
+   * answer·partial 은 지금 칸(세는 법 단계는 measure:<id>)만, correction 은 이미 지나온 칸도.
+   */
+  private async applyUpdate(s: State, u: SlotUpdate, current: string, kind: TurnKind, userText: string, w: WriteCtx): Promise<"target" | "other" | null> {
+    const k = squash(u.slot ?? "");
+    const isTarget = k === current || (current === "measures" && k.startsWith("measure:")) || (current === "goals" && k.startsWith("goal:"));
+    if (!isTarget) {
+      if (kind !== "correction") return null;
+      // 고치기는 이미 지나온 칸만(아직 안 온 칸을 미리 채우지 않음)
+      const known = this.order(s).includes(k) || k.startsWith("goal:") || k.startsWith("measure:");
+      if (!known) return null;
+    }
+    const quote = squash(u.quote ?? "").slice(0, 1000) || squash(userText).slice(0, 1000);
+    const hit = isTarget ? ("target" as const) : ("other" as const);
+    if (k === "areas") {
+      const names = parseAreaNames(u.names?.length ? u.names : (u.statement ?? ""), MAX_AREAS);
+      if (!names.length) return null;
+      this.setAreas(s, names);
+      return hit;
+    }
+    if (k.startsWith("vision:")) {
+      const area = k.slice(7);
+      if (!s.areas.includes(area)) return null;
+      const v = validateVision(u.statement);
+      if (!v.ok) return ((w.why = v.why), null);
+      s.visions[area] = { statement: v.value, quote, by: w.by };
+      if (!isTarget) this.slot(s, k).status = "set";
+      return hit;
+    }
+    if (k === "direction") {
+      const v = validateDirection(u.statement, s.areas);
+      if (!v.ok) return ((w.why = v.why), null);
+      s.direction = { statement: v.value, quote, by: w.by };
+      if (!isTarget) this.slot(s, k).status = "set";
+      return hit;
+    }
+    if (k === "goals") {
+      let added = 0;
+      for (const g of u.goals ?? []) {
+        const v = validateGoal(g.text, s.year, s.areas);
+        if (!v.ok) {
+          w.why = v.why;
+          continue;
+        }
+        if (s.goals.some((x) => x.text === v.value) || s.goals.length >= MAX_GOALS) continue;
+        s.goals.push({ id: randomUUID().slice(0, 8), text: v.value, quote: squash(g.quote ?? "").slice(0, 1000) || quote, measure: await this.yearDraft(v.value), obstacle: null });
+        added++;
+      }
+      if (u.done && s.goals.length) w.goalsDone = true;
+      return added || (u.done && s.goals.length) ? hit : null;
+    }
+    if (k.startsWith("goal:") || k.startsWith("measure:")) {
+      const g = this.goalOf(s, k);
+      if (!g) return null;
+      if (k.startsWith("measure:") && u.check) {
+        g.measure = { source: "check" };
+        return hit;
+      }
+      const v = validateGoal(u.text ?? u.statement, s.year, s.areas);
+      if (!v.ok) return ((w.why = v.why), null);
+      g.text = v.value;
+      g.measure = await this.yearDraft(v.value);
+      return hit;
+    }
+    if (k.startsWith("obstacle:")) {
+      const g = this.goalOf(s, k);
+      if (!g) return null;
+      const ifPart = u.if !== undefined ? validateObstaclePart(u.if) : null;
+      const thenPart = u.then !== undefined && u.then.trim() ? validateObstaclePart(u.then) : null;
+      const nextIf = ifPart?.ok ? ifPart.value : (g.obstacle?.if ?? "");
+      const nextThen = thenPart?.ok ? thenPart.value : (g.obstacle?.then ?? "");
+      if (!nextIf || (!ifPart?.ok && !thenPart?.ok)) return null;
+      g.obstacle = { if: nextIf, then: nextThen };
+      return hit;
+    }
+    return null;
+  }
+
+  /** 모델이 없을 때 글에서 바로 뽑는 갱신(검사는 applyUpdate 가 똑같이 한다) */
+  private scriptUpdates(s: State, key: string, text: string, raw: unknown, mode: TurnMode): SlotUpdate[] {
+    if (key === "areas") return [{ slot: "areas", names: parseAreaNames(raw, MAX_AREAS) }];
+    if (key.startsWith("vision:") || key === "direction") return [{ slot: key, statement: text, quote: text }];
+    if (key === "goals") {
+      if (mode === "more" && isDoneText(text)) return [{ slot: "goals", done: true }];
+      return [{ slot: "goals", goals: splitGoalLines(raw).map((t) => ({ text: t, quote: t })) }];
+    }
+    if (key.startsWith("obstacle:")) {
+      const g = this.goalOf(s, key);
+      if (mode === "plan" || (g?.obstacle?.if && !g.obstacle.then)) return [{ slot: key, then: text }];
+      const p = splitIfThen(text);
+      return [{ slot: key, if: p.if, ...(p.then ? { then: p.then } : {}) }];
+    }
+    return [];
+  }
+
+  // ── 모델 ─────────────────────────────
+
+  private history(threadId: string): InterviewerInput["history"] {
+    return this.repo
+      .listMessages(threadId)
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .slice(-14)
+      .map((m) => ({ role: m.role as "user" | "assistant", text: m.content.slice(0, 500) }));
+  }
+
+  private next(s: State, key: string, mode: TurnMode): TurnNext {
+    const i = this.info(s, key);
+    return { key, label: i.label, mode, explain: i.explain };
+  }
+
+  private modelInput(s: State, task: InterviewerInput["task"], text: string, extra: Pick<InterviewerInput, "branches" | "decided">): InterviewerInput {
+    const t = s.turn!;
+    const st = this.slot(s, t.target);
+    return {
+      task,
+      year: s.year,
+      today: today(this.now()),
+      scope: s.scope,
+      target: { ...this.info(s, t.target), mode: t.mode, lastQuestion: [t.lead, t.question].filter(Boolean).join(" "), probes: st.probes },
+      user: text,
+      ...extra,
+      slots: {
+        areas: s.areas,
+        visions: s.areas.map((a) => ({ area: a, statement: s.visions[a]?.statement ?? "", status: this.status(s, `vision:${a}`) })),
+        direction: { statement: s.direction?.statement ?? "", status: this.status(s, "direction") },
+        goals: s.goals.map((g) => ({ id: g.id, text: g.text, explain: explain(g.measure), obstacle: g.obstacle ? `${g.obstacle.if} → ${g.obstacle.then}` : null })),
+        held: this.order(s).filter((k) => this.status(s, k) === "held").map((k) => this.info(s, k).label),
+      },
+      saved: this.saved(s),
+      history: this.history(s.threadId),
+    };
+  }
+
+  private async callModel(input: InterviewerInput): Promise<InterviewerOutput | null> {
+    const m = this.model;
+    if (!m) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const refined = await Promise.race([
-        model.refine({
-          step: q.step,
-          base: q.base,
-          ...(q.area ? { area: q.area } : {}),
-          scope: s.scope,
-          year: s.year,
-          answers: {
-            areas: s.areas,
-            visions: s.visions.map((v, i) => ({ area: s.areas[i]!, vision: v })),
-            direction: s.direction,
-            goals: s.goals.map((g) => g.text),
-          },
-          lastAnswer,
-        }),
+      const raw = await Promise.race([
+        m.turn(input),
         new Promise<null>((res) => {
-          timer = setTimeout(() => res(null), this.refineTimeoutMs);
+          timer = setTimeout(() => res(null), this.turnTimeoutMs);
         }),
       ]);
-      const t = acceptRefined(q.step, refined);
-      return t ? { ...q, text: t, by: "model" } : q;
+      if (raw === null) {
+        this.log(`계획 인터뷰 모델 시간 초과(${this.turnTimeoutMs}ms) — 대본으로`);
+        return null;
+      }
+      const out = parseOutput(raw);
+      if (!out) this.log("계획 인터뷰 모델 답 모양이 틀림 — 대본으로");
+      return out;
     } catch (e) {
-      this.log(`계획 인터뷰 질문 다듬기 실패(바탕 질문으로): ${e instanceof Error ? e.message : String(e)}`);
-      return q;
+      this.log(`계획 인터뷰 모델 실패(대본으로): ${e instanceof Error ? e.message : String(e)}`);
+      return null;
     } finally {
       if (timer) clearTimeout(timer);
     }
   }
 
-  private async ask(s: State, lastAnswer: string | null): Promise<void> {
-    s.question = await this.nextQuestion(s, lastAnswer);
-    if (s.question) this.say(s.threadId, "assistant", s.question.text, { step: s.question.step, questionId: s.question.id });
+  // ── 차례 정하기 ─────────────────────────────
+
+  /** 이 칸을 다시 묻지 않고 넘길 때: 내용이 있으면 set, 없으면 held */
+  private close(s: State, key: string): void {
+    this.slot(s, key).status = this.hasContent(s, key) ? "set" : "held";
   }
 
-  // ── 초안 ─────────────────────────────
-
-  /** 올해 상한: 이미 있는(그 해 active·done) 올해 목표 + 초안 목표 수 */
-  private yearCap(year: number, draftCount: number, skipTexts: string[] = []): CapState {
-    const existing = this.existingYearGoals(year).filter((g) => !skipTexts.includes(g.text.trim())).length;
-    const cap = this.plan.caps().year;
-    const count = existing + draftCount;
-    return { level: "year", cap, count, overCap: count > cap };
+  /** 칸을 못 채운 말 뒤의 다음 꼴(되묻기 예산). null 이면 넘어감 */
+  private probeMode(s: State, key: string, kind: TurnKind, text: string): TurnMode | null {
+    const st = this.slot(s, key);
+    if (this.hasContent(s, key)) return null;
+    const repeat = !!st.last && squash(st.last) === squash(text);
+    const short = coreLen(text) <= 3 && kind !== "dont_know";
+    // 짧은 답·되풀이 = 되묻기를 멈출 신호: 칩을 아직 안 보였으면 바로 칩, 보였으면 보류
+    if (repeat || short) st.probes = st.probes < PROBE_BUDGET ? PROBE_BUDGET : PROBE_BUDGET + 1;
+    else st.probes++;
+    if (st.probes > PROBE_BUDGET) return null;
+    if (st.probes === PROBE_BUDGET) return "hypotheses";
+    return kind === "dont_know" ? "reframe" : "scene";
   }
 
-  private existingYearGoals(year: number): Goal[] {
-    return this.plan.list({ level: "year", date: `${year}-01-01` });
+  /** 다음 칸(또는 초안)으로: 새 칸은 ask, 목표 칸이 이어지면 more */
+  private advance(s: State): { key: string; mode: TurnMode } | null {
+    const k = this.nextOpen(s);
+    if (!k) return null;
+    if (k === "gate") return { key: k, mode: "gate" };
+    if (k === "goals" && s.goals.length) return { key: k, mode: "more" };
+    const g = k.startsWith("obstacle:") ? this.goalOf(s, k) : undefined;
+    if (g?.obstacle?.if && !g.obstacle.then) return { key: k, mode: "plan" };
+    return { key: k, mode: "ask" };
   }
 
-  private buildDraft(s: State): InterviewDraft | null {
-    if (!s.draft) return null;
-    const texts = s.draft.yearGoals.map((g) => g.text.trim());
-    const cap = this.yearCap(s.year, s.draft.yearGoals.length, texts);
-    const existing = cap.count - s.draft.yearGoals.length;
-    const life: LifePlan | null = s.scope === "year" ? this.plan.life() : null;
-    return {
-      year: s.year,
-      scope: s.scope,
-      direction: life ? life.direction : s.draft.direction,
-      areas: life ? life.areas.map((a) => ({ name: a.name, vision: a.vision })) : s.draft.areas.map((a) => ({ name: a.name, vision: a.vision })),
-      yearGoals: s.draft.yearGoals.map((g, i) => ({ text: g.text, measure: g.measure, explain: explain(g.measure), overCap: existing + i >= cap.cap })),
-      cap,
-      overCap: cap.overCap,
-    };
+  // ── 질문 내기 ─────────────────────────────
+
+  private decorate(s: State, key: string, mode: TurnMode, r: Reply): { choices: Choice[]; multi: boolean; preset: string[] } {
+    let choices = r.choices.slice(0, 4);
+    let multi = false;
+    let preset: string[] = [];
+    if (key === "areas") {
+      const saved = this.plan.life().areas.map((a) => a.name);
+      const extra = [...saved, ...s.areas].filter((a, i, all) => !(AREA_CHOICES as readonly string[]).includes(a) && all.indexOf(a) === i);
+      choices = [...AREA_CHOICES, ...extra].map((a) => ({ label: a }));
+      multi = true;
+      preset = s.areas.length ? [...s.areas] : saved;
+    } else if (key === "measures") {
+      if (!choices.some((c) => (c.value ?? c.label) === "이대로 좋아요")) choices = [{ label: "이대로 좋아요", value: "이대로 좋아요" }, ...choices].slice(0, 4);
+    } else if (key === "goals" && mode === "more") {
+      if (!choices.some((c) => isDoneText(c.value ?? c.label))) choices = [...choices.slice(0, 3), { label: "이 정도면 돼요", value: "이 정도면 돼요" }];
+    }
+    return { choices, multi, preset };
   }
 
-  private makeDraft(s: State): void {
-    s.draft = {
-      direction: s.scope === "year" ? "" : s.direction,
-      areas: s.scope === "year" ? [] : s.areas.map((name, i) => ({ name, vision: s.visions[i] ?? "" })),
-      yearGoals: s.scope === "life" ? [] : s.goals.map((g) => ({ ...g })),
-    };
-    s.step = "draft";
-    s.question = null;
-    const d = this.buildDraft(s)!;
-    const lines = [
-      ...(s.scope !== "year" ? [`방향: ${d.direction}`, ...d.areas.map((a) => `· ${a.name} — ${a.vision}`)] : []),
-      ...(s.scope !== "life" ? [`${s.year}년 목표:`, ...d.yearGoals.map((g, i) => `${i + 1}. ${g.text} (${g.explain})`)] : []),
-    ];
-    this.say(s.threadId, "assistant", `초안을 만들었어요. 고칠 곳을 고친 뒤 확정해 주세요.\n${lines.join("\n")}`, { step: "draft" });
-  }
-
-  private view(s: State): InterviewView {
-    return {
-      threadId: s.threadId,
-      scope: s.scope,
-      year: s.year,
-      step: s.step,
-      question: s.question,
-      draft: this.buildDraft(s),
-      progress: { done: s.answered, total: this.total(s) },
-      startedAt: s.startedAt,
-      updatedAt: s.updatedAt,
-      confirmedAt: s.confirmedAt,
-    };
+  /** 다음 질문을 정해 상태에 두고 대화에 남긴다. reply 가 없거나 규칙을 어기면 대본 */
+  private ask(s: State, key: string, mode: TurnMode, reply: Reply | null, by: "model" | "script", lastText = "", first = false): void {
+    let r = reply;
+    let who = by;
+    if (!r || r.target !== key || checkReply(r, mode, LIFE_KEYS(key))) {
+      if (r) this.log(`계획 인터뷰 말 규칙 어김(${r.target !== key ? `차례 ${r.target}≠${key}` : checkReply(r, mode, LIFE_KEYS(key))}) — 대본으로`);
+      r = scriptTurn(this.info(s, key), mode, this.ctx(s, first), lastText);
+      who = "script";
+    }
+    const d = this.decorate(s, key, mode, r);
+    const summary = key === "gate" ? this.summaryLines(s, 1) : null;
+    s.turn = { id: `${key}#${s.answered}`, target: key, mode, lead: r.lead, question: squash(r.question), choices: d.choices, multi: d.multi, preset: d.preset, by: who, summary };
+    s.step = stepOfKey(key);
+    if (summary) this.say(s.threadId, "assistant", `여기까지 정리했어요.\n${summary.join("\n")}`, { slot: key, kind: "summary" });
+    this.say(s.threadId, "assistant", [r.lead, r.question].filter(Boolean).join("\n"), { slot: key, mode, by: who, questionId: s.turn.id });
   }
 
   // ── 바깥 ─────────────────────────────
@@ -424,10 +666,7 @@ export class PlanInterview {
     return s && !s.confirmedAt ? this.view(s) : null;
   }
 
-  /**
-   * 시작. threadId 를 주고 그 대화에 인터뷰가 있으면 이어 간다(남은 질문부터 — 새 메시지를 더하지 않음).
-   * 없으면 새 대화(threadId 를 줬으면 그 대화)에 새 인터뷰. 확정한 인터뷰를 같은 대화로 다시 하려면 새로 시작(threadId 없이).
-   */
+  /** 시작(threadId 에 인터뷰가 있으면 이어 간다 — 새 메시지 없음). 첫 질문은 대본(빠르게) */
   async start(input: unknown = {}): Promise<{ resumed: boolean; interview: InterviewView }> {
     const f = check(StartSchema, input ?? {});
     if (f.threadId) {
@@ -435,31 +674,33 @@ export class PlanInterview {
       if (old) return { resumed: true, interview: this.view(old) };
       if (!this.repo.getThread(f.threadId)) throw new PlanError("not_found", `없는 대화: ${f.threadId}`);
     }
-    const base = this.defaultYear();
-    const year = f.year ?? base;
+    const year = f.year ?? this.defaultYear();
     const thisYear = Number(today(this.now()).slice(0, 4));
     if (year !== thisYear && year !== thisYear + 1) throw new PlanError("invalid", `해는 ${thisYear} 또는 ${thisYear + 1} 만`);
     const scope = f.scope ?? "all";
     const threadId = f.threadId ?? this.repo.createThread(scope === "year" ? `${year}년 계획 인터뷰` : "계획 인터뷰").id;
     const at = this.iso();
     const s: State = {
-      v: 1,
+      v: 2,
       threadId,
       scope,
       year,
-      step: this.firstStep(scope),
+      step: scope === "year" ? "goals" : "areas",
       areas: [],
-      visions: [],
-      direction: "",
+      visions: {},
+      direction: null,
       goals: [],
-      question: null,
-      draft: null,
+      slots: {},
+      turn: null,
+      paused: false,
+      lastKind: null,
       answered: 0,
       startedAt: at,
       updatedAt: at,
       confirmedAt: null,
     };
-    await this.ask(s, null);
+    const first = this.nextOpen(s)!;
+    this.ask(s, first, "ask", null, "script", "", true);
     this.save(s);
     this.repo.setKv(LATEST_KEY, threadId);
     this.repo.audit("me", "plan.interview.start", `thread:${threadId}`, { scope, year });
@@ -476,69 +717,321 @@ export class PlanInterview {
     }
   }
 
-  /** 답 하나 → 다음 질문(또는 초안). questionId 를 주면 지금 질문과 맞아야 한다 */
-  answer(threadId: string, input: { answer?: unknown; questionId?: unknown }): Promise<InterviewView> {
+  /**
+   * 사용자 말 한 번 → 가르기 → (답이면) 칸 쓰기 → 다음 질문(또는 초안).
+   * intent: choice(보기를 고름 — 답으로 본다) · dont_know(「잘 모르겠어요」 낱말) · skip(「나중에」 낱말).
+   */
+  answer(threadId: string, input: unknown): Promise<InterviewView> {
     return this.locked(threadId, async () => {
       const s = this.must(threadId);
-      if (s.step === "draft" || s.step === "confirmed" || !s.question) throw new InterviewError("conflict", s.step === "confirmed" ? "이미 확정한 인터뷰예요" : "질문이 끝났어요 — 초안을 고치거나 확정해 주세요");
-      if (input.questionId !== undefined && input.questionId !== s.question.id) throw new InterviewError("conflict", "다른 질문에 대한 답이에요 — 지금 질문을 다시 불러 주세요");
-      const a = input.answer;
-      let said: string;
-      switch (s.step) {
-        case "areas": {
-          s.areas = parseAreas(a);
-          s.visions = [];
-          said = s.areas.join(", ");
-          s.step = "vision";
-          break;
-        }
-        case "vision": {
-          said = check(lifeText, a);
-          s.visions.push(said);
-          if (s.visions.length >= s.areas.length) s.step = "direction";
-          break;
-        }
-        case "direction": {
-          said = check(lifeText, a);
-          s.direction = said;
-          s.step = s.scope === "life" ? "draft" : "goals";
-          break;
-        }
-        case "goals": {
-          const texts = parseGoals(a);
-          said = texts.join("\n");
-          s.goals = [];
-          for (const t of texts) s.goals.push({ text: t, measure: (await this.plan.draft(t, "year")).measure });
-          s.step = "measures";
-          break;
-        }
-        case "measures": {
-          said = this.applyMeasures(s, a);
-          s.step = "draft";
-          break;
-        }
-        default:
-          throw new InterviewError("conflict", "질문이 끝났어요");
-      }
-      this.say(threadId, "user", said, { step: s.question.step, questionId: s.question.id });
+      if (s.step === "draft" || s.step === "confirmed" || !s.turn) throw new InterviewError("conflict", s.step === "confirmed" ? "이미 확정한 인터뷰예요" : "질문이 끝났어요 — 초안을 고치거나 확정해 주세요");
+      const f = check(AnswerSchema, input);
+      const t = s.turn;
+      if (f.questionId !== undefined && f.questionId !== t.id) throw new InterviewError("conflict", "다른 질문에 대한 답이에요 — 지금 질문을 다시 불러 주세요");
+      const raw = f.answer;
+      const text = squash(Array.isArray(raw) ? raw.join(", ") : raw);
+      if (!text) throw new PlanError("invalid", "answer: 답이 비었어요");
+      const key = t.target;
       s.answered++;
-      if (s.step === "draft") this.makeDraft(s);
-      else await this.ask(s, said);
+
+      // 1부 끝(gate): 정해진 보기 — 모델 없이
+      if (key === "gate") {
+        this.say(threadId, "user", text, { slot: key, kind: "answer" });
+        this.gate(s, text);
+        this.save(s);
+        return this.view(s);
+      }
+
+      // 1. 가르기: 낱말(intent) > 글 가드 > 모델
+      const forced: TurnKind | null = f.intent === "dont_know" ? "dont_know" : f.intent === "skip" ? "skip" : null;
+      const guard = forced ?? (f.intent === "choice" ? null : localKind(text));
+      const st = this.slot(s, key);
+      const branches = this.branches(s, key);
+      const useModel = !!this.model && f.intent !== "choice" && !(key === "goals" && t.mode === "more" && isDoneText(text)) && !(key === "measures" && isYesText(text));
+      const out = useModel && !forced ? await this.callModel(this.modelInput(s, "turn", text, { branches })) : null;
+      let kind: TurnKind = guard ?? out?.kind ?? "answer";
+      // 모델이 answer 인데 글 가드가 답이 아니라고 하면 가드가 이긴다(실패 사례 회귀 — O-26)
+      this.say(threadId, "user", text, { slot: key, kind });
+
+      // 2. 칸 쓰기(answer·partial·correction 만)
+      let wroteTarget = false;
+      const w: WriteCtx = { by: out ? "model" : "script", goalsDone: false, why: null };
+      if (WRITING_KINDS.includes(kind)) {
+        const updates = out && f.intent !== "choice" ? out.updates : this.scriptUpdates(s, key, text, raw, t.mode);
+        for (const u of updates) if ((await this.applyUpdate(s, u, key, kind, text, w)) === "target") wroteTarget = true;
+        // 모델이 answer 라면서 칸을 못 채웠으면 글 그대로 한 번 더(같은 검사)
+        if (!wroteTarget && out && kind === "answer") {
+          w.by = "script";
+          for (const u of this.scriptUpdates(s, key, text, raw, t.mode)) if ((await this.applyUpdate(s, u, key, kind, text, w)) === "target") wroteTarget = true;
+        }
+        if (!wroteTarget && kind === "answer" && key !== "measures") kind = "partial";
+      }
+      s.lastKind = kind;
+
+      // 3. 차례
+      let nextKey: string | null = key;
+      let mode: TurnMode = t.mode;
+      if (key === "measures" && kind !== "question_or_meta" && kind !== "off_topic") {
+        st.status = "set";
+        nextKey = null;
+      } else if (wroteTarget) {
+        st.last = text;
+        if (key === "goals") {
+          if (w.goalsDone || s.goals.length >= GOAL_SOFT_CAP) st.status = "set";
+          else mode = "more";
+        } else if (key.startsWith("obstacle:") && !this.goalOf(s, key)?.obstacle?.then) {
+          mode = "plan";
+        } else if (kind === "partial" && st.probes < 1) {
+          st.probes++;
+          mode = "scene";
+        } else st.status = "set";
+        if (st.status === "set") nextKey = null;
+      } else if (key === "goals" && t.mode === "more" && (kind === "dont_know" || kind === "skip" || isDoneText(text))) {
+        st.status = "set";
+        nextKey = null;
+      } else if (kind === "question_or_meta" || kind === "off_topic") {
+        st.metas++;
+        if (st.metas >= META_BUDGET) {
+          this.close(s, key);
+          nextKey = null;
+        } else mode = "reask";
+      } else if (kind === "correction") {
+        // 앞 칸을 고쳤다 — 지금 칸은 그대로 다시
+      } else if (kind === "skip") {
+        this.close(s, key);
+        nextKey = null;
+      } else {
+        const pm = this.probeMode(s, key, kind, text);
+        st.last = text;
+        if (pm) mode = pm;
+        else {
+          this.close(s, key);
+          nextKey = null;
+        }
+      }
+
+      const nx = nextKey ? { key: nextKey, mode } : this.advance(s);
+      if (!nx) {
+        this.makeDraft(s);
+        this.save(s);
+        return this.view(s);
+      }
+      // 4. 다음 말: turn 답이 같은 종류·같은 차례면 그대로, 아니면 write 로 다시, 그래도 안 되면 대본
+      let reply: Reply | null = null;
+      let by: "model" | "script" = "script";
+      if (out && out.kind === kind && out.reply.target === nx.key && !checkReply(out.reply, nx.mode, LIFE_KEYS(nx.key))) {
+        reply = out.reply;
+        by = "model";
+      } else if (this.model && nx.key !== "gate" && (out || f.intent)) {
+        const wr = await this.callModel(this.modelInput(s, "write", text, { decided: { kind, next: this.next(s, nx.key, nx.mode), ...(w.why ? { note: `칸에 넣지 못한 까닭: ${w.why}` } : {}) } }));
+        if (wr && wr.reply.target === nx.key && !checkReply(wr.reply, nx.mode, LIFE_KEYS(nx.key))) {
+          reply = wr.reply;
+          by = "model";
+        } else if (wr) this.log(`계획 인터뷰 write 답도 규칙 어김 — 대본으로`);
+      }
+      this.ask(s, nx.key, nx.mode, reply, by, text);
       this.save(s);
       return this.view(s);
     });
   }
 
-  /** 세는 법 확인 답: 글(「맞아요」 등)이면 그대로, {measures:[Measure|"check"|null…]} 이면 준 자리만 바꿈 */
-  private applyMeasures(s: State, a: unknown): string {
-    if (typeof a === "string" || a === true) return typeof a === "string" && a.trim() ? a.trim() : "맞아요";
-    const list = (a as { measures?: unknown } | null)?.measures;
-    if (!Array.isArray(list) || list.length > s.goals.length) throw new PlanError("invalid", "세는 법 답은 「맞아요」 또는 {measures:[…]}(목표 수까지)");
-    list.forEach((m, i) => {
-      if (m === null || m === undefined) return;
-      s.goals[i]!.measure = this.yearMeasure(m === "check" ? { source: "check" } : m, i);
+  /** 종류마다 다음 차례(모델에 넘김) — 실제 차례는 answer 가 다시 정한다 */
+  private branches(s: State, key: string): Partial<Record<BranchName, TurnNext>> {
+    const t = s.turn!;
+    const st = this.slot(s, key);
+    const after = (): TurnNext | undefined => {
+      const save = st.status;
+      st.status = "set";
+      const nx = this.advance(s);
+      st.status = save;
+      return nx ? this.next(s, nx.key, nx.mode) : undefined;
+    };
+    const written: TurnNext | undefined =
+      key === "goals" ? this.next(s, "goals", "more") : key === "areas" ? { key: "vision:<고른 첫 영역>", label: "첫 영역의 모습", mode: "ask", explain: "고른 영역 가운데 첫 영역의 모습을 묻는다" } : after();
+    const probe = (k: TurnKind): TurnNext | undefined => {
+      if (this.hasContent(s, key)) return after();
+      const p = st.probes + 1;
+      if (p > PROBE_BUDGET) return after();
+      return this.next(s, key, p === PROBE_BUDGET ? "hypotheses" : k === "dont_know" ? "reframe" : "scene");
+    };
+    return {
+      ...(written ? { written } : {}),
+      ...(probe("dont_know") ? { dont_know: probe("dont_know")! } : {}),
+      ...(probe("partial") ? { partial: probe("partial")! } : {}),
+      question_or_meta: st.metas + 1 >= META_BUDGET ? (after() ?? this.next(s, key, "reask")) : this.next(s, key, "reask"),
+      off_topic: this.next(s, key, "reask"),
+      ...(after() ? { skip: after()! } : {}),
+      ...(t.mode === "more" ? { written: this.next(s, "goals", "more") } : {}),
+    };
+  }
+
+  /** 1부 끝 보기: 2부 시작 · 보류한 칸 먼저 · 오늘은 여기까지 */
+  private gate(s: State, text: string): void {
+    if (yesNoGate.isHeld(text)) {
+      this.reopenHeld(s, 1);
+    } else if (yesNoGate.isPause(text) && !yesNoGate.isYes(text)) {
+      s.paused = true;
+      this.say(s.threadId, "assistant", "여기까지 저장해 뒀어요. 다음에 열면 2부부터 이어 해요.", { slot: "gate", kind: "pause" });
+      return;
+    } else {
+      this.slot(s, "gate").status = "set";
+    }
+    s.paused = false;
+    const nx = this.advance(s);
+    if (!nx) this.makeDraft(s);
+    else this.ask(s, nx.key, nx.mode, null, "script", text);
+  }
+
+  private reopenHeld(s: State, phase?: 1 | 2): number {
+    let n = 0;
+    for (const k of this.order(s)) {
+      if (this.status(s, k) !== "held" || (phase && phaseOfKey(k) !== phase)) continue;
+      s.slots[k] = { status: "open", probes: 0, metas: 0, last: "" };
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * 다시 열기: from held 면 보류한 칸을 다시 열고 그 첫 칸부터(초안 단계여도 질문으로 돌아감), here 면 쉬던 자리 그대로.
+   * 쉬던 gate 에서 here 는 2부 시작과 같다.
+   */
+  resume(threadId: string, input: unknown): Promise<InterviewView> {
+    return this.locked(threadId, async () => {
+      const s = this.must(threadId);
+      if (s.step === "confirmed") throw new InterviewError("conflict", "이미 확정한 인터뷰예요");
+      const from = (input as { from?: unknown } | null)?.from;
+      if (from !== "held" && from !== "here") throw new PlanError("invalid", "from 은 held 또는 here");
+      if (from === "held") {
+        if (!this.reopenHeld(s)) throw new InterviewError("conflict", "보류한 칸이 없어요");
+        if (s.turn?.target === "gate") this.slot(s, "gate").status = "open";
+        s.paused = false;
+        const nx = this.advance(s)!;
+        this.ask(s, nx.key, nx.mode, null, "script");
+      } else if (s.paused && s.turn?.target === "gate") {
+        this.gate(s, "2부 시작");
+      } else s.paused = false;
+      this.save(s);
+      return this.view(s);
     });
-    return s.goals.map((g, i) => `${i + 1}. ${g.text} — ${explain(g.measure)}`).join("\n");
+  }
+
+  // ── 초안 ─────────────────────────────
+
+  private yearCap(year: number, draftCount: number, skipTexts: string[] = []): CapState {
+    const existing = this.existingYearGoals(year).filter((g) => !skipTexts.includes(g.text.trim())).length;
+    const cap = this.plan.caps().year;
+    const count = existing + draftCount;
+    return { level: "year", cap, count, overCap: count > cap };
+  }
+
+  private existingYearGoals(year: number): Goal[] {
+    return this.plan.list({ level: "year", date: `${year}-01-01` });
+  }
+
+  private async yearDraft(text: string): Promise<Measure> {
+    const m = (await this.plan.draft(text, "year")).measure;
+    return isCheck(m) ? m : { ...m, period: "year" };
+  }
+
+  private buildDraft(s: State): InterviewDraft {
+    const texts = s.goals.map((g) => g.text.trim());
+    const cap = this.yearCap(s.year, s.goals.length, texts);
+    const existing = cap.count - s.goals.length;
+    const life: LifePlan | null = s.scope === "year" ? this.plan.life() : null;
+    const held = this.order(s)
+      .filter((k) => k !== "gate" && this.status(s, k) === "held")
+      .map((k) => ({ key: k, label: this.info(s, k).label }));
+    return {
+      year: s.year,
+      scope: s.scope,
+      direction: life ? life.direction : (s.direction?.statement ?? ""),
+      directionQuote: life ? "" : (s.direction?.quote ?? ""),
+      directionStatus: life ? "set" : this.status(s, "direction"),
+      areas: life
+        ? life.areas.map((a) => ({ name: a.name, vision: a.vision, quote: "", status: "set" as const }))
+        : s.areas.map((a) => ({ name: a, vision: s.visions[a]?.statement ?? "", quote: s.visions[a]?.quote ?? "", status: this.status(s, `vision:${a}`) })),
+      yearGoals: s.goals.map((g, i) => ({ id: g.id, text: g.text, quote: g.quote, measure: g.measure, explain: explain(g.measure), overCap: existing + i >= cap.cap, obstacle: g.obstacle })),
+      cap,
+      overCap: cap.overCap,
+      held,
+    };
+  }
+
+  /** 단계 끝 요약(대본 — 칸에 들어간 것만) */
+  private summaryLines(s: State, phase: 1 | 2): string[] {
+    const d = this.buildDraft(s);
+    if (phase === 1)
+      return [
+        `영역: ${d.areas.map((a) => a.name).join(", ") || "(보류)"}`,
+        ...d.areas.map((a) => `· ${a.name} — ${a.vision || "(보류)"}`),
+        `방향: ${d.direction || "(보류)"}`,
+      ];
+    return d.yearGoals.map((g, i) => `${i + 1}. ${g.text} — ${g.explain}${g.obstacle ? ` / ${g.obstacle.if} → ${g.obstacle.then || "?"}` : ""}`);
+  }
+
+  private makeDraft(s: State): void {
+    s.step = "draft";
+    s.turn = null;
+    s.paused = false;
+    const lines = [...(s.scope !== "year" ? this.summaryLines(s, 1) : []), ...(s.scope !== "life" ? [`${s.year}년 목표:`, ...this.summaryLines(s, 2)] : [])];
+    const held = this.buildDraft(s).held;
+    this.say(
+      s.threadId,
+      "assistant",
+      `초안을 만들었어요. 항목마다 그대로·고치기·빼기를 골라 확정해 주세요.${held.length ? ` 보류한 칸 ${held.length}개는 빈칸으로 두었어요.` : ""}\n${lines.join("\n")}`,
+      { step: "draft" },
+    );
+  }
+
+  private recap(s: State): string[] {
+    const d = this.buildDraft(s);
+    const vs = d.areas.filter((a) => a.vision).length;
+    const l1 = s.scope === "year" ? `방향: ${d.direction || "아직 없어요"}` : d.areas.length || d.direction ? `방향 ${d.direction ? `「${d.direction}」` : "(아직)"} · 영역 ${d.areas.length}개 중 모습 ${vs}개` : "1부(영역·모습·방향)는 아직이에요";
+    const l2 = s.scope === "life" ? "올해 목표는 이번 범위가 아니에요" : d.yearGoals.length ? `${s.year}년 목표 ${d.yearGoals.length}개: ${d.yearGoals.map((g) => g.text).join(" · ")}` : `${s.year}년 목표는 아직이에요`;
+    const l3 = d.held.length ? `보류 ${d.held.length}칸: ${d.held.map((h) => h.label).join(", ")}` : s.turn ? `다음: ${this.info(s, s.turn.target).label}` : "질문을 다 마쳤어요";
+    return [l1, l2, l3];
+  }
+
+  private view(s: State): InterviewView {
+    const order = this.order(s).filter((k) => k !== "gate");
+    const cur = s.turn?.target ?? null;
+    const t = s.turn;
+    const question: InterviewQuestion | null = t
+      ? {
+          id: t.id,
+          step: stepOfKey(t.target),
+          slot: t.target,
+          mode: t.mode,
+          lead: t.lead,
+          text: t.question,
+          choices: t.choices,
+          multi: t.multi,
+          preset: t.preset,
+          by: t.by,
+          summary: t.summary,
+          ...(t.target.startsWith("vision:") ? { area: t.target.slice(7) } : {}),
+          ...(t.target === "measures" ? { goals: s.goals.map((g) => ({ id: g.id, text: g.text, explain: explain(g.measure) })) } : {}),
+        }
+      : null;
+    const done = order.filter((k) => this.status(s, k) !== "open").length;
+    return {
+      threadId: s.threadId,
+      scope: s.scope,
+      year: s.year,
+      step: s.step,
+      phase: cur ? phaseOfKey(cur) : s.scope === "life" ? 1 : 2,
+      question,
+      draft: this.buildDraft(s),
+      steps: order.map((k) => ({ key: k, label: this.info(s, k).label, phase: phaseOfKey(k), status: this.status(s, k), current: k === cur })),
+      recap: this.recap(s),
+      paused: s.paused,
+      lastKind: s.lastKind,
+      progress: { done, total: order.length },
+      startedAt: s.startedAt,
+      updatedAt: s.updatedAt,
+      confirmedAt: s.confirmedAt,
+    };
   }
 
   /** 세는 법 검사 + 세는 기간은 올해로 */
@@ -552,27 +1045,39 @@ export class PlanInterview {
     return isCheck(m) ? m : { ...m, period: "year" };
   }
 
-  /** 초안 고치기(초안 단계에서만): 준 칸을 통째로 바꾼다. 목표 문장을 바꾸고 세는 법을 안 주면 세는 법을 다시 초안 */
+  /** 초안 고치기(초안 단계에서만): 준 칸을 통째로 바꾼다. 사용자가 고친 글은 사용자 말이라 그대로 받는다(O-03 「사용자는 고치기만」) */
   editDraft(threadId: string, patch: unknown): Promise<InterviewView> {
     return this.locked(threadId, async () => {
       const s = this.must(threadId);
-      if (s.step !== "draft" || !s.draft) throw new InterviewError("conflict", s.step === "confirmed" ? "이미 확정한 인터뷰예요" : "아직 질문이 남았어요");
+      if (s.step !== "draft") throw new InterviewError("conflict", s.step === "confirmed" ? "이미 확정한 인터뷰예요" : "아직 질문이 남았어요");
       const f = check(DraftPatchSchema, patch);
       if (s.scope === "year" && (f.direction !== undefined || f.areas !== undefined)) throw new PlanError("invalid", "올해 계획만 다시 하는 중이에요 — 인생 층은 고치지 않아요");
       if (s.scope === "life" && f.yearGoals !== undefined) throw new PlanError("invalid", "인생 층만 다시 하는 중이에요 — 올해 목표는 고치지 않아요");
-      if (f.direction !== undefined) s.draft.direction = f.direction;
-      if (f.areas !== undefined) s.draft.areas = f.areas.map((a) => ({ name: a.name, vision: a.vision }));
-      if (f.yearGoals !== undefined) {
-        const before = s.draft.yearGoals;
-        const next: GoalAnswer[] = [];
-        for (const [i, g] of f.yearGoals.entries()) {
-          if (g.measure !== undefined) next.push({ text: g.text, measure: this.yearMeasure(g.measure, i) });
-          else {
-            const same = before.find((b) => b.text === g.text);
-            next.push({ text: g.text, measure: same ? same.measure : (await this.plan.draft(g.text, "year")).measure });
-          }
+      if (f.direction !== undefined) {
+        s.direction = { statement: f.direction, quote: s.direction?.quote ?? "", by: "edit" };
+        this.slot(s, "direction").status = f.direction ? "set" : "held";
+      }
+      if (f.areas !== undefined) {
+        this.setAreas(
+          s,
+          f.areas.map((a) => a.name),
+        );
+        for (const a of f.areas) {
+          s.visions[a.name] = { statement: a.vision, quote: s.visions[a.name]?.quote ?? "", by: "edit" };
+          this.slot(s, `vision:${a.name}`).status = a.vision ? "set" : "held";
         }
-        s.draft.yearGoals = next;
+        this.slot(s, "areas").status = f.areas.length ? "set" : "held";
+      }
+      if (f.yearGoals !== undefined) {
+        const before = s.goals;
+        const next: GoalItem[] = [];
+        for (const [i, g] of f.yearGoals.entries()) {
+          const same = before.find((b) => b.text === g.text);
+          const measure = g.measure !== undefined ? this.yearMeasure(g.measure, i) : same ? same.measure : await this.yearDraft(g.text);
+          const obstacle = g.obstacle !== undefined ? (g.obstacle && (g.obstacle.if || g.obstacle.then) ? g.obstacle : null) : (same?.obstacle ?? null);
+          next.push({ id: same?.id ?? randomUUID().slice(0, 8), text: g.text, quote: same?.quote ?? "", measure, obstacle });
+        }
+        s.goals = next;
       }
       this.save(s);
       this.repo.audit("me", "plan.interview.edit", `thread:${threadId}`, { fields: Object.keys(f).sort() });
@@ -581,20 +1086,22 @@ export class PlanInterview {
   }
 
   /**
-   * 확정: 초안을 life_plan·life_areas(scope all·life)와 goals(scope all·year — 그 해 올해 목표)에 쓴다.
-   * 올해 목표는 더하기만 한다: 그 해에 같은 문장의 목표(active·done)가 있으면 새로 만들지 않는다(다시 하기에서 겹치지 않게).
-   * 그 밖의 이미 있는 목표는 그대로 둔다(내려놓기는 계획 탭·돌아보기에서).
+   * 확정: 초안을 life_plan·life_areas(scope all·life)와 goals(scope all·year)에 쓴다.
+   * 보류한 칸은 지난번 값을 지킨다(방향을 보류했다고 저장된 방향을 빈 글로 덮지 않음). 올해 목표는 더하기만(같은 문장은 건너뜀).
    */
   confirm(threadId: string): Promise<{ interview: InterviewView; life: LifePlan; goals: Goal[]; skipped: string[]; cap: CapState }> {
     return this.locked(threadId, async () => {
       const s = this.must(threadId);
       if (s.step === "confirmed") throw new InterviewError("conflict", "이미 확정한 인터뷰예요");
-      if (s.step !== "draft" || !s.draft) throw new InterviewError("conflict", "아직 질문이 남았어요");
-      const d = s.draft;
-      if (s.scope !== "year" && !d.direction.trim() && !d.areas.length) throw new PlanError("invalid", "방향이나 영역이 하나는 있어야 해요");
-      // 쓰기 전에 모두 검사(중간에 실패해 반만 쓰이지 않게)
-      const goals = d.yearGoals.map((g, i) => ({ text: g.text.trim(), measure: this.yearMeasure(g.measure, i) }));
-      const life = s.scope === "year" ? this.plan.life() : this.plan.saveLife({ direction: d.direction, areas: d.areas }, "me");
+      if (s.step !== "draft") throw new InterviewError("conflict", "아직 질문이 남았어요");
+      const before = this.plan.life();
+      const direction = s.direction?.statement.trim() || before.direction;
+      const names = s.areas.length ? s.areas : before.areas.map((a) => a.name);
+      const areas = names.map((n) => ({ name: n, vision: s.visions[n]?.statement.trim() || before.areas.find((a) => a.name === n)?.vision || "" }));
+      if (s.scope === "life" && !direction.trim() && !areas.length) throw new PlanError("invalid", "방향이나 영역이 하나는 있어야 해요");
+      const goals = s.goals.map((g, i) => ({ text: g.text.trim(), measure: this.yearMeasure(g.measure, i), obstacle: g.obstacle }));
+      const lifeChanged = s.scope !== "year" && (direction.trim() || areas.length);
+      const life = lifeChanged ? this.plan.saveLife({ direction, areas }, "me") : before;
       const made: Goal[] = [];
       const skipped: string[] = [];
       if (s.scope !== "life") {
@@ -606,11 +1113,14 @@ export class PlanInterview {
             continue;
           }
           have.add(g.text);
-          made.push((await this.plan.create({ text: g.text, level: "year", date, measure: g.measure, sort: i }, "me")).goal);
+          const goal = (await this.plan.create({ text: g.text, level: "year", date, measure: g.measure, sort: i }, "me")).goal;
+          made.push(goal);
+          if (g.obstacle && (g.obstacle.if || g.obstacle.then)) this.repo.setKv(obstacleKey(goal.id), JSON.stringify({ ...g.obstacle, at: this.iso() }));
         }
       }
       s.step = "confirmed";
       s.confirmedAt = this.iso();
+      s.turn = null;
       this.save(s);
       this.say(threadId, "assistant", `계획을 저장했어요.${made.length ? ` 올해 목표 ${made.length}개를 넣었어요.` : ""}`, { step: "confirmed" });
       this.repo.audit("me", "plan.interview.confirm", `thread:${threadId}`, { scope: s.scope, year: s.year, goals: made.length, skipped: skipped.length });
@@ -626,21 +1136,4 @@ export class PlanInterview {
     this.repo.audit("me", "plan.interview.cancel", `thread:${threadId}`, {});
     return true;
   }
-}
-
-/** 가벼운 모델 한 번 묻기(ask)로 만든 다듬기 모델 — 모듈이 열쇠가 있을 때만 붙인다 */
-export function askInterviewModel(ask: (system: string, prompt: string) => Promise<string>): InterviewModel {
-  const system = [
-    "너는 1인 비서 OTTO 다. 사용자와 인생·올해 계획 인터뷰를 하고 있다.",
-    "주어진 바탕 질문을 사용자의 앞 답에 맞춰 한두 문장으로 다듬어라. 묻는 내용(무엇을 답해야 하는지)은 바꾸지 않는다.",
-    "인생 영역·되고 싶은 모습·방향 질문에는 숫자 목표를 묻지 않는다(숫자를 쓰지 않는다).",
-    "질문 글만 답한다. 따옴표·머리말·설명을 붙이지 않는다.",
-  ].join("\n");
-  return {
-    name: "light",
-    async refine(input) {
-      const prompt = JSON.stringify({ step: input.step, area: input.area ?? null, year: input.year, answers: input.answers, lastAnswer: input.lastAnswer, baseQuestion: input.base });
-      return (await ask(system, prompt)).trim().split(/\n{2,}/)[0] ?? null;
-    },
-  };
 }
