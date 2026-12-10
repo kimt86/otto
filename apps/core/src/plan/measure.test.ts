@@ -206,6 +206,11 @@ describe("sdkMeasureModel(가짜 queryFn)", () => {
 });
 
 describe("세는 법 — 계획 인터뷰 페르소나 평가에서 틀린 문장(O-28)", () => {
+  it("「블로그 광고 수입 12번 받기」·「중고 판매 수입」은 월급을 빼고 센다(월급 12번만으로 달성되지 않게)", () => {
+    expect(draftByRules("2027년에 블로그 광고 수입 12번 받기")).toMatchObject({ measure: { source: "income", filter: { except: "월급" }, agg: "count", target: 12 } });
+    expect(draftByRules("2027년에 중고 판매 수입 6번")).toMatchObject({ measure: { source: "income", filter: { except: "월급" } } });
+  });
+
   it("체중 84kg 되기 → 몸 기록 체중(마지막 값) 이하, 10kg 빼기는 기준이 없어 check", async () => {
     expect(draftByRules("2027년 말까지 체중 84kg 되기", "year")?.measure).toEqual({ source: "body", agg: "last", period: "year", target: 84, direction: "atMost" });
     expect(draftByRules("몸무게 84kg 까지", "year")?.measure).toMatchObject({ source: "body", target: 84 });

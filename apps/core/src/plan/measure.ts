@@ -441,7 +441,8 @@ export function bodyDeltaLike(text: string): boolean {
   return /\d\s*(?:kg|킬로)/i.test(text) && /빼|감량|줄이|줄여|덜어/.test(text) && !/(?:되기|까지|만들기|도달)/.test(text);
 }
 /** 「월급 밖 수입」·부수입·부업(O-28) — 월급 범주를 뺀 수입 */
-const SIDE_INCOME_WORDS = /월급\s*(?:밖|말고|외|빼고|이외)|부수입|부업|사이드|월급\s*아닌/;
+// 블로그·광고·중고 판매 수입도 월급 밖이다 — 「블로그 광고 수입 12번」이 월급까지 세어 월급만으로 달성되던 일(O-28 평가)
+const SIDE_INCOME_WORDS = /월급\s*(?:밖|말고|외|빼고|이외)|부수입|부업|사이드|월급\s*아닌|블로그|광고|중고|판매|프리랜스|외주|강의료|원고료/;
 
 function sourceOf(text: string): { source: SourceId; filter?: Record<string, string> } | null {
   if (BODY_WORDS.test(text) || (/\d\s*(?:kg|킬로그램)/i.test(text) && /되기|까지|만들기|도달/.test(text) && !WORKOUT_WORDS.test(text))) return { source: "body" };
