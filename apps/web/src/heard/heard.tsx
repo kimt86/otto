@@ -1,6 +1,6 @@
 // 들은 것 #/heard — docs/design.md §5.5 「들은 것」. 모모·나날로그의 화면을 옮기지 않고 새로 짰다.
 //   쉬는 중:  표제 「들은 것」 → 듣기 단추(지름 96 인주 점, 숨쉼) → 기기 낱말 셋(안경 · 폰 · 바깥 마이크) → 「방금 대화」(끝난 직후) → 오늘 대화 줄 → 「지난 대화 · 듣기 설정」.
-//   듣는 중:  화면 전체 어두운 판(live-stage.tsx). 접으면 쉬는 중 지면으로 돌아오고 듣기 단추가 「듣는 중」이 된다(누르면 다시 판).
+//   듣는 중:  화면 전체 종이 판(live-stage.tsx — 테마를 따름, O-25). 접으면 쉬는 중 지면으로 돌아오고 듣기 단추가 「듣는 중」이 된다(누르면 다시 판).
 //   대화 지면 #/heard/talks/<번호>(talk-page.tsx) · 지난 대화 #/heard/talks(/day/<날짜>) · 듣기 설정 시트(listen-settings.tsx — #/heard/device 등 예전 주소는 시트를 그 갈래에 연다).
 // 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(HeardRestBody)은 상태가 없어 시험이 그대로 그린다.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";

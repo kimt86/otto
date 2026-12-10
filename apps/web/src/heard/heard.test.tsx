@@ -190,7 +190,9 @@ describe("듣는 중 판(시험용 자막)", () => {
 
   it("폰: 위 「접기 · 경과 · 그만 듣기」, 회의록 권함 한 줄(쓰기), 자막, 아래 곁 지면 「요점 · 명령 · 후보」", () => {
     const h = renderToStaticMarkup(<LiveStageBody {...props()} />);
-    expect(h).toContain("d-dark d-stage heard-stage");
+    // 종이 판(O-25): 어두운 토큰을 강제하지 않고 테마를 따른다
+    expect(h).toContain("d-stage d-stage--paper heard-stage");
+    expect(h).not.toContain("d-dark");
     expect(h).toContain(">접기<");
     expect(h).toContain(">그만 듣기<");
     expect(h).toContain("23:00");
