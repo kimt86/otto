@@ -279,5 +279,6 @@ lsof -nP -iTCP:8780 -iTCP:8781 -iTCP:8782 -iTCP:8790 -sTCP:LISTEN
 - 모모 DB 가 이상하면 2절 백업으로: 모모를 멈춘 채 `cp ~/otto-cutover/momo-<STAMP>.db ~/Projects/momo/data/momo.db`(옆 -wal·-shm 은 먼저 치움).
 - Cloudflare: 모모 ingress·DNS·Access 는 지우지 않았으므로 할 일 없음. otto 두 줄을 빼려면 config.yml 을 2절 백업으로 되돌리고 cloudflared 를 다시 띄운다.
 - 푸시: 모모 PWA 에서 알림을 다시 켠다(OTTO 이어받기는 모모 구독을 건드리지 않았다).
-- 안경: Even Hub 에서 모모 플러그인을 다시 켠다. MCP: 클라이언트 주소를 momo-api 로.
+- 안경: 12-10 사용자 지시로 Even Hub 의 모모 앱(app.akadia.momo, 빌드 49개)을 지웠다. 되돌리려면 `~/otto-cutover/momo-g2-0.4.1.ehpk`(마지막 Beta 판)를 `evenhub create` 로 다시 올리고 Beta 로 promote·테스터 초대 뒤 폰에서 Install. MCP: 클라이언트 주소를 momo-api 로.
+- OTTO 안경 앱: 12-10 Even Hub 에 app.akadia.otto 를 `evenhub create` 로 새로 만들고 0.5.3 을 Beta 로 올렸다. 테스터 초대가 필요하다(계정 주인도 초대를 받아들여야 목록에 뜸 — 가설).
 - Keychain otto-* 는 남겨도 모모에 영향이 없다.
