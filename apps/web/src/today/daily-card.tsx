@@ -14,6 +14,12 @@ export interface DailyActions {
   skip(a: DailyAsk): void;
   accept(i: DailyInsight): void;
   reject(i: DailyInsight): void;
+  /** 「넘김」(이번엔 정하지 않음) */
+  pass?(i: DailyInsight): void;
+  /** 답 고치기 */
+  edit?(a: DailyAsk, p: { text?: string; choice?: number }): void;
+  /** 「그런 뜻이 아니었어요」 */
+  undoCrisis?(day: string): void;
 }
 
 const SLOT_LABEL = { morning: "아침 질문", evening: "저녁 질문" } as const;
@@ -46,6 +52,9 @@ export function DailyCard({ api = dailyApi, onError = () => {} }: { api?: DailyA
     skip: (a) => run(api.skip(a.id)),
     accept: (i) => run(api.accept(i.id).then(() => api.today())),
     reject: (i) => run(api.reject(i.id).then(() => api.today())),
+    pass: (i) => run(api.pass(i.id).then(() => api.today())),
+    edit: (a, p) => run(api.edit(a.id, p)),
+    undoCrisis: (day) => run(api.undoCrisis(day)),
   };
   if (!view) return null;
   return <DailyCardBody view={view} busy={busy} act={act} />;
@@ -76,13 +85,20 @@ export function DailyCardBody({ view, busy = false, act }: { view: DailyView; bu
               {l}
             </p>
           ))}
-          <WordLinks items={[{ label: "109 전화", href: "tel:109" }, { label: "1577-0199 전화", href: "tel:15770199" }]} />
+          <WordLinks items={[{ label: "109 전화", href: "tel:109" }, { label: "1577-0199 전화", href: "tel:15770199" }, { label: "119 전화", href: "tel:119" }]} />
+          {view.crisisDay && act.undoCrisis ? (
+            <p className="daily-ask__quiet">
+              <button type="button" className="d-word" data-undo-crisis disabled={busy} onClick={() => act.undoCrisis?.(view.crisisDay!)}>
+                <span className="d-word__text">그런 뜻이 아니었어요</span>
+              </button>
+            </p>
+          ) : null}
         </div>
       ) : null}
       {done.length > 0 && (
         <ol className="daily-done">
           {done.map((a) => (
-            <DoneLine key={a.id} a={a} />
+            <DoneLine key={a.id} a={a} busy={busy} act={act} />
           ))}
         </ol>
       )}
@@ -111,6 +127,7 @@ export function DailyCardBody({ view, busy = false, act }: { view: DailyView; bu
                   items={[
                     { label: "맞아요, 기억해 둬요", onClick: () => act.accept(i), disabled: busy },
                     { label: "아니에요", onClick: () => act.reject(i), disabled: busy },
+                    ...(act.pass ? [{ label: "넘김", onClick: () => act.pass?.(i), disabled: busy }] : []),
                   ]}
                 />
               </li>
@@ -122,7 +139,30 @@ export function DailyCardBody({ view, busy = false, act }: { view: DailyView; bu
   );
 }
 
-function DoneLine({ a }: { a: DailyAsk }) {
+/** 답한 줄: 「답 — 반영」 + 「고치기」(보기를 잘못 눌렀을 때 — 고친 답을 일기 초안·알게 된 것이 다시 읽는다) */
+function DoneLine({ a, busy = false, act }: { a: DailyAsk; busy?: boolean; act?: DailyActions }) {
+  const [editing, setEditing] = useState(false);
+  const canEdit = a.status === "answered" && a.kind !== "system" && a.closed !== "crisis" && !!act?.edit;
+  if (editing && act?.edit)
+    return (
+      <li className={`daily-done__item${a.kind === "followup" ? " daily-done__item--follow" : ""}`} data-editing>
+        <AnswerForm
+          a={a}
+          busy={busy}
+          initial={a.choices.includes(a.answer ?? "") ? "" : (a.answer ?? "")}
+          submitLabel="고쳐 두기"
+          onAnswer={(p) => {
+            act.edit?.(a, p);
+            setEditing(false);
+          }}
+        />
+        <p className="daily-ask__quiet">
+          <button type="button" className="d-word" disabled={busy} onClick={() => setEditing(false)}>
+            <span className="d-word__text">그대로 두기</span>
+          </button>
+        </p>
+      </li>
+    );
   return (
     <li className={`daily-done__item${a.kind === "followup" ? " daily-done__item--follow" : ""}`}>
       <p className="t-caption daily-done__q">{a.text}</p>
@@ -130,6 +170,15 @@ function DoneLine({ a }: { a: DailyAsk }) {
         <p className="t-body daily-done__a">
           {a.answer}
           {a.reflection ? <span className="daily-done__r"> — {a.reflection}</span> : null}
+          {a.edited ? <span className="t-caption daily-done__r"> · 고침</span> : null}
+          {canEdit ? (
+            <>
+              {" "}
+              <button type="button" className="d-word daily-done__edit" data-edit={a.id} disabled={busy} onClick={() => setEditing(true)}>
+                <span className="d-word__text">고치기</span>
+              </button>
+            </>
+          ) : null}
         </p>
       ) : (
         <p className="t-caption daily-done__a daily-done__a--skip">{a.status === "skipped" ? "건너뜀" : "닫힘"}</p>
@@ -139,21 +188,38 @@ function DoneLine({ a }: { a: DailyAsk }) {
 }
 
 function AskNow({ a, busy, act }: { a: DailyAsk; busy: boolean; act: DailyActions }) {
-  const [text, setText] = useState("");
+  return (
+    <div className="daily-ask" data-ask={a.qid}>
+      <AnswerForm a={a} busy={busy} onAnswer={(p) => act.answer(a, p)} />
+      {a.kind !== "system" && (
+        <p className="daily-ask__quiet">
+          <button type="button" className="d-word" disabled={busy} onClick={() => act.skip(a)}>
+            <span className="d-word__text">건너뛰기</span>
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** 질문 + 답 꼴(보기·점수·글) — 처음 답할 때와 고칠 때 같이 쓴다 */
+function AnswerForm({ a, busy, onAnswer, initial = "", submitLabel = "답하기" }: { a: DailyAsk; busy: boolean; onAnswer: (p: { text?: string; choice?: number }) => void; initial?: string; submitLabel?: string }) {
+  const [text, setText] = useState(initial);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const send = () => {
     const t = text.trim();
-    if (t) act.answer(a, { text: t });
+    if (t) onAnswer({ text: t });
   };
   return (
-    <div className="daily-ask" data-ask={a.qid}>
+    <>
       <p className="t-lead daily-ask__q">{a.text}</p>
+      {a.hint && <p className="t-caption daily-ask__hint">{a.hint}</p>}
       {a.source && <p className="t-caption daily-ask__src">출처 · {a.source}</p>}
       {a.form === "choice" && a.choices.length > 0 && (
         <ul className="daily-choices" data-choices>
           {a.choices.map((c, i) => (
             <li key={c}>
-              <button type="button" className="daily-choice t-ui" disabled={busy} onClick={() => act.answer(a, { choice: i })}>
+              <button type="button" className="daily-choice t-ui" disabled={busy} aria-pressed={a.answer === c ? true : undefined} onClick={() => onAnswer({ choice: i })}>
                 {c}
               </button>
             </li>
@@ -163,7 +229,7 @@ function AskNow({ a, busy, act }: { a: DailyAsk; busy: boolean; act: DailyAction
       {a.form === "scale" && (
         <div className="daily-scale" role="group" aria-label="0부터 10까지 점수" data-scale>
           {Array.from({ length: 11 }, (_v, n) => (
-            <button key={n} type="button" className="daily-scale__n t-ui" disabled={busy} onClick={() => act.answer(a, { text: String(n) })} aria-label={`${n}점`}>
+            <button key={n} type="button" className="daily-scale__n t-ui" disabled={busy} onClick={() => onAnswer({ text: String(n) })} aria-label={`${n}점`}>
               {n}
             </button>
           ))}
@@ -198,17 +264,10 @@ function AskNow({ a, busy, act }: { a: DailyAsk; busy: boolean; act: DailyAction
           />
           <DictateButton target={() => box.current} className="daily-answer__mic" size="sm" disabled={busy} />
           <button type="submit" className="daily-answer__send t-ui" disabled={busy || !text.trim()}>
-            답하기
+            {submitLabel}
           </button>
         </form>
       )}
-      {a.kind !== "system" && (
-        <p className="daily-ask__quiet">
-          <button type="button" className="d-word" disabled={busy} onClick={() => act.skip(a)}>
-            <span className="d-word__text">건너뛰기</span>
-          </button>
-        </p>
-      )}
-    </div>
+    </>
   );
 }

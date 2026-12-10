@@ -34,11 +34,11 @@ describe("일기 가드", () => {
     expect(checkSentence({ text: "5.2km 러닝을 31분 했다.", refs: ["r2"] }, map).ok).toBe(true);
   });
   it("꼴만 바뀐 같은 낱말(먹었다·뛰었고·김치찌개였고·썼다)은 통과한다 — 원형 맞추기", () => {
-    // 재료: r2 운동 「5.2km 러닝 31분」, r4 식사 「점심 김치찌개, 저녁 삼겹살」, r5 가계부
-    const id = (label: string) => sources.find((x) => x.label === label)!.id;
-    const meal = id("식사 기록");
-    const work = id("운동 기록");
-    const spend = id("가계부");
+    // 재료: r1 달력, r2 「오늘 한 일」 한 줄(운동 5.2km 러닝 31분 · 식사 점심 김치찌개, 저녁 삼겹살 · 지출)
+    const id = (label: string) => sources.find((x) => x.label.startsWith(label))!.id;
+    const meal = id("운동·식사");
+    const work = meal;
+    const spend = meal;
     const natural = [
       { text: "점심은 김치찌개였고 저녁엔 삼겹살을 먹었다.", refs: [meal] },
       { text: "5.2km를 31분 동안 뛰었다.", refs: [work] },
@@ -53,7 +53,7 @@ describe("일기 가드", () => {
     expect(natural.filter((n) => !checkSentence(n, map, { lemma: false }).ok).length).toBeGreaterThan(0);
   });
   it("원형 맞추기를 해도 넣은 감정·숫자·결론·지어낸 말은 그대로 막는다", () => {
-    const work = sources.find((x) => x.label === "운동 기록")!.id;
+    const work = "r2";
     expect(checkSentence({ text: "5.2km를 뛰고 뿌듯했다.", refs: [work] }, map).why).toMatch(/감정/);
     expect(checkSentence({ text: "7km를 뛰었다.", refs: [work] }, map).why).toMatch(/숫자/);
     expect(checkSentence({ text: "5.2km를 뛰었고 내일도 해야겠다.", refs: [work] }, map).why).toMatch(/결론/);
@@ -133,17 +133,29 @@ describe("초안 짜기", () => {
 describe("알게 된 것 후보", () => {
   it("분모를 쓰고, 데이터가 모자라면 만들지 않는다", () => {
     expect(weeklyCandidates([{ day: "2026-12-14", qid: "m06_energy", answer: "5" }], new Set())).toEqual([]);
+    // 요일: 답한 날 6일 이상·견줄 요일마다 3일 이상. 운동한 날 기분: 운동 안 한 날과 견준다(O-29 Fable 판정)
     const rows = [
+      { day: "2026-11-16", qid: "m06_energy", answer: "4" },
       { day: "2026-11-23", qid: "m06_energy", answer: "4" },
       { day: "2026-11-30", qid: "m06_energy", answer: "3" },
+      { day: "2026-11-19", qid: "m06_energy", answer: "7" },
+      { day: "2026-11-26", qid: "m06_energy", answer: "8" },
       { day: "2026-12-03", qid: "m06_energy", answer: "7" },
-      { day: "2026-12-10", qid: "m06_energy", answer: "8" },
       { day: "2026-12-14", qid: "e13_feeling_word", answer: "홀가분" },
       { day: "2026-12-16", qid: "e13_feeling_word", answer: "홀가분" },
       { day: "2026-12-18", qid: "e13_feeling_word", answer: "지침" },
+      { day: "2026-12-15", qid: "e13_feeling_word", answer: "지침" },
+      { day: "2026-12-17", qid: "e13_feeling_word", answer: "홀가분" },
+      { day: "2026-12-19", qid: "e13_feeling_word", answer: "지침" },
     ];
     const c = weeklyCandidates(rows, new Set(["2026-12-14", "2026-12-16", "2026-12-18"]));
-    expect(c.find((x) => x.key.startsWith("energy-low"))).toMatchObject({ text: expect.stringContaining("월요일"), basis: "아침 에너지를 답한 4일 가운데 월요일 2일" });
-    expect(c.find((x) => x.key.startsWith("mood-workout"))).toMatchObject({ sensitive: true, basis: "운동하고 기분을 답한 3일 가운데 2일" });
+    expect(c.find((x) => x.key.startsWith("energy-low"))).toMatchObject({ text: expect.stringContaining("월요일"), basis: expect.stringContaining("월요일 3일") });
+    expect(c.find((x) => x.key.startsWith("mood-workout"))).toMatchObject({ sensitive: true, basis: "운동한 날 3일 가운데 2일, 운동 안 한 날 3일 가운데 1일" });
+    // 두 날뿐인 요일은 말하지 않는다
+    expect(weeklyCandidates(rows.slice(1), new Set()).find((x) => x.key.startsWith("energy-low"))).toBeUndefined();
+    // 운동 안 한 날이 모자라면 견줄 수 없어 만들지 않는다
+    expect(weeklyCandidates(rows.slice(0, 9), new Set(["2026-12-14", "2026-12-16", "2026-12-18"])).find((x) => x.key.startsWith("mood-workout"))).toBeUndefined();
+    // 낱말 세기 후보는 없다
+    expect(c.some((x) => x.key.startsWith("good-word"))).toBe(false);
   });
 });

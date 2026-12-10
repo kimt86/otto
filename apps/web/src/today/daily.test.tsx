@@ -63,6 +63,38 @@ describe("매일 질문 자리", () => {
     expect(h).not.toMatch(/연속|일째|놓친|streak/);
   });
 
+  it("답한 줄에 「고치기」, 고친 답은 「고침」, 위기로 닫힌 답은 고치지 않는다(O-29 판정)", () => {
+    const act: DailyActions = { ...noop, edit: () => {}, undoCrisis: () => {}, pass: () => {} };
+    const v = view({ evening: [ask({ id: 1, status: "answered", answer: "홀가분", edited: true }), ask({ id: 2, status: "answered", answer: "x", closed: "crisis" })] });
+    const h = renderToStaticMarkup(<DailyCardBody view={v} act={act} />);
+    expect(h).toContain('data-edit="1"');
+    expect(h).not.toContain('data-edit="2"');
+    expect(h).toContain("· 고침");
+  });
+
+  it("거리두기 질문은 도움말을 질문과 따로 한 줄로", () => {
+    const h = html(view({ evening: [ask({ id: 5, qid: "e28_distancing", text: "힘든 하루였네요. 친구가 오늘 같은 날을 보냈다면 뭐라고 해 주겠어요?", form: "short", choices: [], hint: "한 줄이면 충분해요." })] }));
+    expect(h).toMatch(/class="t-caption daily-ask__hint">한 줄이면 충분해요\.</);
+    expect(h).not.toContain("data-choices");
+  });
+
+  it("위기 안내: 119 와 「그런 뜻이 아니었어요」, 알게 된 것에 「넘김」", () => {
+    const act: DailyActions = { ...noop, edit: () => {}, undoCrisis: () => {}, pass: () => {} };
+    const h = renderToStaticMarkup(
+      <DailyCardBody
+        view={view({
+          crisis: ["말해 줘서 고마워요.", "지금 위급하면 119 에 전화해 주세요."],
+          crisisDay: "2026-12-14",
+          insights: [{ id: 3, week: "2026-12-14", key: "k", text: "t", basis: "b", sensitive: false, status: "proposed" }],
+        })}
+        act={act}
+      />,
+    );
+    expect(h).toContain('href="tel:119"');
+    expect(h).toContain("그런 뜻이 아니었어요");
+    expect(h).toContain("넘김");
+  });
+
   it("글 질문도 그날 보기와 「다른 것 — 직접 쓰기」 칸을 같이 둔다", () => {
     const h = html(view({ evening: [ask({ id: 2, qid: "e27_good_thing", text: "오늘 잘된 일 하나는요?", form: "choice", choices: ["5.2km 러닝", "주간 회의", "일이 잘 풀렸다"] })] }));
     expect(h).toContain("data-choices");

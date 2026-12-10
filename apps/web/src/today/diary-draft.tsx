@@ -35,11 +35,6 @@ export function DiaryDraftScreen({ day, api = dailyApi, onError = () => {} }: { 
     return (
       <div className="diary-draft">
         <main className="d-page diary-draft__page">
-          <p className="diary-draft__back">
-            <a className="d-word" href="#/today">
-              <span className="d-word__text">← 오늘</span>
-            </a>
-          </p>
           <p className="t-lead">{dayKo(day)} 일기 초안이 없어요. 그날 답이 없었거나 7일이 지나 지웠어요.</p>
         </main>
       </div>
@@ -89,11 +84,7 @@ export function DiaryDraftBody({ draft, api = dailyApi, onError = () => {}, onCh
   return (
     <div className="diary-draft" data-screen="diary-draft">
       <main className="d-page diary-draft__page" aria-label={`${dayKo(draft.day)} 일기 초안`}>
-        <p className="diary-draft__back">
-          <a className="d-word" href="#/today">
-            <span className="d-word__text">← 오늘</span>
-          </a>
-        </p>
+        {/* 「← 오늘」은 틀의 뒤로 줄(shell BackLine)이 그린다 — 여기서 또 그리면 폰에 둘이 보였다(O-29 판정) */}
         <Masthead eyebrow="일기 초안 · 내 말로 모은 것" title={dayKo(draft.day)} size="display" />
         <p className="t-body diary-draft__lead">
           {done

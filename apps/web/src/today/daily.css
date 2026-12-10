@@ -57,6 +57,16 @@
   font-family: var(--font-serif);
   word-break: keep-all;
 }
+.daily-ask__hint {
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+}
+.daily-done__edit {
+  margin-left: var(--s-1);
+}
+.daily-choice[aria-pressed="true"] {
+  border-color: var(--ink);
+}
 .daily-ask__src {
   margin: var(--s-1) 0 0;
   color: var(--ink-3);

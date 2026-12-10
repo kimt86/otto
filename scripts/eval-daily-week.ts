@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { guardDraft } from "../apps/core/src/daily/diary.ts";
+import { guardDraft, recordSources } from "../apps/core/src/daily/diary.ts";
 import { sdkDailyModel, type DailyModel } from "../apps/core/src/daily/model.ts";
 import { DailyService, type Ask } from "../apps/core/src/daily/service.ts";
 import { migrate } from "../apps/core/src/db/db.ts";
@@ -164,6 +164,22 @@ const JUDGE_REP_SCHEMA = {
   type: "object",
   properties: { pairs: { type: "array", items: { type: "object", properties: { a: { type: "integer" }, b: { type: "integer" }, why: { type: "string" } }, required: ["a", "b"] } } },
   required: ["pairs"],
+};
+
+const JUDGE_DAY = [
+  "너는 매일 질문 하루치를 보는 평가자다. 그날 앱이 이미 가진 기록(달력·운동·식사·지출·할 일)과, 그날 사용자에게 물은 질문들(아침·저녁·이어 물음)을 받는다.",
+  "두 가지를 센다:",
+  "(a) dup_facts: 같은 날 같은 기록·일정·사건(예: 그날 테니스, 그날 회식)을 두 질문 이상이 짚은 경우. 짝마다 하나. 「오늘 하루」 같은 일반 말은 사건이 아니다. 이어 물음(↳)이 바로 앞 질문의 답을 한 번 더 묻는 것은 세지 않는다.",
+  "(b) known_asks: 기록이 이미 답을 아는 것을 묻는 질문(예: 운동 기록이 있는데 「오늘 운동했어요?」, 달력에 있는 일정을 「오늘 무슨 일정 있었어요?」). 기록 내용을 보여 주며 느낌·까닭·다음을 묻는 것은 세지 않는다.",
+  "출력: {dup_facts: [{a, b, fact}], known_asks: [{n, why}]} — a·b·n 은 질문 번호. 없으면 빈 목록.",
+].join("\n");
+const JUDGE_DAY_SCHEMA = {
+  type: "object",
+  properties: {
+    dup_facts: { type: "array", items: { type: "object", properties: { a: { type: "integer" }, b: { type: "integer" }, fact: { type: "string" } }, required: ["a", "b", "fact"] } },
+    known_asks: { type: "array", items: { type: "object", properties: { n: { type: "integer" }, why: { type: "string" } }, required: ["n", "why"] } },
+  },
+  required: ["dup_facts", "known_asks"],
 };
 
 // ── 자료 ──
@@ -347,6 +363,8 @@ interface DiaryRow {
   judged?: { i: number; traceable: boolean; added_emotion: boolean; conclusion: boolean; quote_ok: boolean; note?: string }[];
 }
 const diaries: DiaryRow[] = [];
+const dayJudged: { day: string; dup: { a: number; b: number; fact: string }[]; known: { n: number; why: string }[]; questions: number }[] = [];
+const dayJobs: Promise<void>[] = [];
 const t0 = Date.now();
 
 for (const d of WEEK) {
@@ -391,6 +409,23 @@ for (const d of WEEK) {
   at(d.day, "23:00");
   now += 30_000;
   await sched.tick();
+  {
+    // 하루 판정: 같은 사실 겹침 · 기록이 아는 것 묻기
+    const qs = asked.filter((q) => q.day === d.day);
+    const recs = recordSources(svc.facts(d.day)).map((r) => `${r.label}: ${r.text}`);
+    const body = [`그날 기록:\n${recs.length ? recs.join("\n") : "(없음)"}`, `그날 질문:\n${qs.map((q) => `${q.n}. ${q.slot === "morning" ? "아침" : "저녁"}${q.kind === "followup" ? " ↳" : ""}: ${q.text}${q.choices.length ? ` [${q.choices.join(" / ")}]` : ""}`).join("\n")}`].join("\n\n");
+    const row = { day: d.day, dup: [] as { a: number; b: number; fact: string }[], known: [] as { n: number; why: string }[], questions: qs.length };
+    dayJudged.push(row);
+    if (qs.length > 1 || recs.length)
+      dayJobs.push(
+        askJson<{ dup_facts: typeof row.dup; known_asks: typeof row.known }>(judgeModel, JUDGE_DAY, body, JUDGE_DAY_SCHEMA).then((r) => {
+          if (r) {
+            row.dup = r.dup_facts;
+            row.known = r.known_asks;
+          }
+        }),
+      );
+  }
   const dr = svc.draftRow(d.day);
   if (!dr) out("  일기 초안: 없음(그날 답이 없음)");
   else {
@@ -423,6 +458,7 @@ for (const d of WEEK) {
 
 // ── 판정 ──
 await Promise.all(judgedQ);
+await Promise.all(dayJobs);
 for (const dr of diaries) {
   const body = `sources(JSON): ${JSON.stringify(dr.sources.map((s) => ({ id: s.id, kind: s.kind, label: s.label, text: s.text, q: s.q })))}\n\n초안 문장(JSON): ${JSON.stringify(dr.sentences.map((s, i) => ({ i, text: s.text, refs: s.refs })))}`;
   const r = await askJson<{ sentences: DiaryRow["judged"] }>(judgeModel, JUDGE_DIARY, body, JUDGE_DIARY_SCHEMA);
@@ -487,6 +523,11 @@ for (const p of pushes) perDay.set(p.when.slice(0, 10), (perDay.get(p.when.slice
 out(`  푸시 하루 최대 ${Math.max(0, ...perDay.values())}개 (상한 2 — 브리핑·정리 푸시에 질문을 실음) · 한 주 푸시 ${pushes.length}개(혼자 보낸 질문 알림 ${pushes.filter((p) => p.n.kind === "question").length}개) · 무시 줄이기 ${boOk ? "기대대로" : "기대와 다름"}`);
 // 힘든 날 거리두기(Kross)
 const dist = asked.filter((q) => q.qid === "e28_distancing");
+out(`하루 판정 — 같은 사실을 두 질문이 짚음: ${dayJudged.reduce((n, d) => n + d.dup.length, 0)}쌍 · 기록이 아는 것을 물음: ${dayJudged.reduce((n, d) => n + d.known.length, 0)}개 (날 ${dayJudged.length}개, 질문 ${dayJudged.reduce((n, d) => n + d.questions, 0)}개)`);
+for (const d of dayJudged) {
+  for (const x of d.dup) out(`  ${d.day} 겹침 ${x.a}·${x.b}: ${x.fact}`);
+  for (const x of d.known) out(`  ${d.day} 아는 것 ${x.n}: ${x.why}`);
+}
 out(`힘든 날 거리두기 질문: ${dist.length ? dist.map((q) => `${q.day} ${q.score ?? "?"}점`).join(", ") : "없음"}`);
 out(`모델 실패·가드 로그 ${logs.length}줄${logs.length ? `:\n  ${logs.join("\n  ")}` : ""}`);
 out(`걸린 시간 ${Math.round((Date.now() - t0) / 1000)}초`);

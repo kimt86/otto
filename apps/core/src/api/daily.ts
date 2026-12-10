@@ -1,7 +1,9 @@
 // 매일 질문 API(O-29, web 리스너 /api 아래 — Access 뒤). 사용자가 앱에서 직접 하는 일이라 승인 없이.
 //   GET    /daily/today                  오늘 카드 {view} — 자리 시각이 지났으면 그 자리 질문을 만든다
 //   POST   /daily/asks/:id/answer        {text?, choice?} → {ask, followup, crisis, view}
+//   PUT    /daily/asks/:id/answer        {text?, choice?} 답 고치기 → {ask, view}
 //   POST   /daily/asks/:id/skip          → {ask, view}
+//   POST   /daily/crisis/:day/undo       「그런 뜻이 아니었어요」 — 위기 안내를 거두고 그날 질문을 다시 연다 → {view}
 //   GET    /daily/settings · PUT {morning?, evening?, mode?}
 //   GET    /daily/drafts                 확정 전 초안 목록
 //   GET    /daily/diary/:day             {draft} (문장마다 출처)
@@ -9,7 +11,7 @@
 //   POST   /daily/diary/:day/confirm     {sentences?, mood?} → 기록 일기(rec_diary)로 {draft, diaryId}
 //   POST   /daily/diary/:day/build       초안 다시 만들기 {force?}
 //   DELETE /daily/diary/:day             버리기
-//   POST   /daily/insights/:id/accept    {text?} 「맞아요」 → 기억 · POST /daily/insights/:id/reject 「아니에요」
+//   POST   /daily/insights/:id/accept    {text?} 「맞아요」 → 기억 · POST /daily/insights/:id/reject 「아니에요」 · POST /daily/insights/:id/pass 「넘김」
 import { Hono, type Context } from "hono";
 import { DailyError, draftPublic, type DailyService } from "../daily/service.ts";
 
@@ -69,6 +71,23 @@ export function dailyRoutes(svc: DailyService): Hono {
     }),
   );
 
+  app.put("/daily/asks/:id/answer", (c) =>
+    run(c, async () => {
+      const b = await body(c);
+      const ask = await svc.editAnswer(idOf(c), {
+        ...(typeof b.text === "string" ? { text: b.text } : {}),
+        ...(typeof b.choice === "number" ? { choice: b.choice } : {}),
+      });
+      return c.json({ ask, view: await svc.view() });
+    }),
+  );
+  app.post("/daily/crisis/:day/undo", (c) =>
+    run(c, async () => {
+      svc.undoCrisis(dayOf(c));
+      return c.json({ view: await svc.view() });
+    }),
+  );
+
   app.post("/daily/asks/:id/skip", (c) => run(c, async () => c.json({ ask: svc.skip(idOf(c)), view: await svc.view() })));
 
   app.get("/daily/settings", (c) => run(c, () => c.json({ settings: svc.settings() })));
@@ -118,6 +137,7 @@ export function dailyRoutes(svc: DailyService): Hono {
     }),
   );
   app.post("/daily/insights/:id/reject", (c) => run(c, () => c.json({ insight: svc.rejectInsight(idOf(c)) })));
+  app.post("/daily/insights/:id/pass", (c) => run(c, () => c.json({ insight: svc.passInsight(idOf(c)) })));
 
   return app;
 }

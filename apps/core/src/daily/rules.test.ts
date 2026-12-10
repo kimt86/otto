@@ -11,6 +11,7 @@ import {
   followFor,
   ignoredStreak,
   isCrisisText,
+  CRISIS_MESSAGE,
   isFreshStart,
   isHardText,
   isNoneAnswer,
@@ -19,7 +20,7 @@ import {
   type EveningHistory,
 } from "./rules.ts";
 import { dayChoices, eligible, fillItem, positions, resting, type PastAsk } from "./select.ts";
-import { addDays } from "./context.ts";
+import { addDays, goalRecordsFor, type DayFacts, type GoalLine } from "./context.ts";
 
 describe("은행", () => {
   it("id 가 겹치지 않고, 쉬는 기간은 모두 7일 이상, E-35 는 없다", () => {
@@ -27,7 +28,9 @@ describe("은행", () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(BANK.every((b) => b.cooldownDays >= 7)).toBe(true);
     expect(BANK.some((b) => b.no === 35)).toBe(false);
-    expect(BANK.filter((b) => b.slot === "morning").length).toBe(12);
+    expect(BANK.filter((b) => b.slot === "morning").length).toBe(11);
+    // 억지·목적 없는 질문은 뺐다(Fable 판정 O-29)
+    for (const gone of ["m08_people", "e37_place", "e39_unlike_me"]) expect(byId(gone)).toBeUndefined();
     expect(byId(DISTANCING.id)).toBe(DISTANCING);
   });
 
@@ -65,12 +68,13 @@ describe("은행", () => {
     expect(bare).toEqual([]);
     // 거리두기(Kross)만은 보기 없음 — 보기가 답을 이끈다
     expect(DISTANCING.choices ?? []).toEqual([]);
-    expect(DISTANCING.text).toMatch(/한 줄이면 충분해요/);
+    // 도움말은 질문과 따로(두 문장을 한 줄에 몰지 않는다)
+    expect(DISTANCING.text).not.toMatch(/한 줄이면/);
+    expect(DISTANCING.hint).toBe("한 줄이면 충분해요.");
     // 그날 것: 시간이 빨리 간 때 = 오늘 운동·달력, 이번 주 가장 잘 된 한 번 = 이번 주 운동 기록, 식사 = 먹은 것
     expect(fillItem(byId("e16_time_flew")!, f, {})!.choices.slice(0, 2)).toEqual(["5.2km 러닝", "주간 회의"]);
     expect(fillItem(byId("e29_best_one_week")!, f, {})!.choices).toEqual(["월 테니스", "화 5km 러닝", "수 테니스"]);
     expect(fillItem(byId("m03_hard_moment")!, f, {})!.choices[0]).toBe("오전 10시 주간 회의");
-    expect(dayChoices(byId("m08_people")!, f, { people: "아이 학원 상담" }, null)).toContain("선생님");
     expect(dayChoices(byId("m04_tiny_step")!, f, {}, f.goals[1]!)).toContain("팔 물건 사진 찍기");
   });
 
@@ -159,7 +163,44 @@ describe("고르기·돌림·쉬는 기간", () => {
     expect(ids).not.toContain("e36_meal");
     expect(ids).not.toContain("e21_spent_more");
     expect(ids).not.toContain("e17_drained");
-    expect(ids).not.toContain("e39_unlike_me");
+  });
+
+  it("하루 한 기록·일정에 질문 하나, 목표 기록이 있는 날엔 E-30 을 묻지 않는다, 보기는 목표 종류에 맞게", () => {
+    const day = "2026-12-14"; // 월요일
+    const f = richFacts(day);
+    const ev = positions({ day, slot: "evening", facts: f, history: [], answers: {}, count: 3 });
+    const top = ev.map((p) => p.candidates[0]!);
+    const seen = top.flatMap((x) => x.topics);
+    expect(new Set(seen).size, top.map((x) => x.item.id).join(",")).toBe(seen.length);
+    // 후보 안에서도 앞 자리가 짚은 것을 짚는 후보는 없다
+    for (let i = 1; i < ev.length; i++) for (const c of ev[i]!.candidates) for (const t of c.topics) expect(top.slice(0, i).flatMap((x) => x.topics)).not.toContain(t);
+    // 오늘 운동 기록(목표 쪽)이 있으면 E-30 은 오지 않는다
+    expect(eligible({ day, slot: "evening", facts: f, history: [], answers: {} }).map((x) => x.item.id)).not.toContain("e30_closer");
+    // 체중·러닝 목표에 「테니스」 보기는 없다
+    for (const g of f.goals) {
+      const tiny = dayChoices(byId("m04_tiny_step")!, f, {}, g);
+      if (!/테니스/.test(g.text)) expect(tiny.join(","), g.text).not.toMatch(/테니스/);
+    }
+    // 목표 쪽 기록 보기: 러닝 목표엔 러닝만, 체중 목표엔 운동 보기 없음
+    const run: GoalLine = { id: "g1", text: "올해 러닝 300km", short: "러닝 300km", obstacle: null, kind: "activity" };
+    const weight: GoalLine = { id: "g2", text: "올해 체중 77kg 되기", short: "체중 77kg 되기", obstacle: null, kind: "meal" };
+    const works = [{ name: "테니스", minutes: 60 }, { name: "5.2km 러닝", minutes: 31 }] as DayFacts["workoutsToday"];
+    expect(goalRecordsFor(run, f, works)).toEqual(["5.2km 러닝"]);
+    expect(goalRecordsFor(weight, f, works)).toEqual([]);
+  });
+
+  it("M-1 은 저녁 일정만, 주말에는 주말 보기", () => {
+    const day = "2026-12-14";
+    const lunchOnly = richFacts(day, { calendarToday: [{ title: "점심 약속", time: "12:00", place: "" }] });
+    expect(fillItem(byId("m01_cal_shift")!, lunchOnly, {})).toBeTruthy(); // 채울 수는 있지만
+    expect(eligible({ day, slot: "morning", facts: lunchOnly, history: [], answers: {} }).map((x) => x.item.id)).not.toContain("m01_cal_shift");
+    const evening = richFacts(day, { calendarToday: [{ title: "팀 회식", time: "19:00", place: "" }] });
+    expect(eligible({ day, slot: "morning", facts: evening, history: [], answers: {} }).map((x) => x.item.id)).toContain("m01_cal_shift");
+    const sat = "2026-12-19";
+    const satF = richFacts(sat, { calendarToday: [{ title: "가족 모임", time: "18:00", place: "" }] });
+    const ch = fillItem(byId("m01_cal_shift")!, satF, {})!.choices;
+    expect(ch.join(",")).not.toMatch(/퇴근|출근|점심때/);
+    expect(fillItem(byId("m03_hard_moment")!, satF, {})!.choices.join(",")).not.toMatch(/퇴근/);
   });
 });
 
@@ -195,6 +236,22 @@ describe("위기·힘든 마음·follow-up·반영", () => {
     expect(isCrisisText("배고파 죽는 줄 알았네")).toBe(false);
     expect(isCrisisText("러닝 5km 뛰었어")).toBe(false);
     expect(isHardText("오늘 진짜 최악이었어")).toBe(true);
+    // 과장·축구 말은 위기가 아니다, 「없어졌으면」은 위기다(Fable 판정 O-29)
+    expect(isCrisisText("죽고 싶을 만큼 배고파")).toBe(false);
+    expect(isCrisisText("죽을 만큼 졸려")).toBe(false);
+    expect(isCrisisText("목숨 걸고 뛰었다")).toBe(false);
+    expect(isCrisisText("자살골 넣음")).toBe(false);
+    expect(isCrisisText("다 그만두고 싶다 그냥 없어졌으면")).toBe(true);
+    expect(isCrisisText("내가 없어지면 좋겠어")).toBe(true);
+    expect(isCrisisText("죽고 싶을 만큼 배고픈데 사실 진짜 죽고 싶어")).toBe(true);
+    expect(isCrisisText("목숨을 끊고 싶다")).toBe(true);
+  });
+  it("힘든 마음: 부정·남의 울음·감동 눈물·지나간 일은 아니다", () => {
+    for (const t of ["별로 안 힘들었다", "힘들지 않았어", "아이가 울었다", "감동해서 눈물났다", "불안했는데 잘 끝남", "힘들었지만 괜찮아"]) expect(isHardText(t), t).toBe(false);
+    for (const t of ["오늘 너무 힘들었다", "지쳤어", "답답하고 짜증나", "불안해"]) expect(isHardText(t), t).toBe(true);
+    expect(CRISIS_MESSAGE.join(" ")).toMatch(/24시간 전화를 받아요/);
+    expect(CRISIS_MESSAGE.join(" ")).toMatch(/119/);
+    expect(CRISIS_MESSAGE.join(" ")).toMatch(/OTTO 에게 그냥 말해도 돼요/);
   });
   it("모르겠어요·없음은 답으로 받고 캐묻지 않는다", () => {
     expect(isNoneAnswer("없음")).toBe(true);

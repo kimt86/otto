@@ -41,19 +41,40 @@ export function checkQuestion(text: string, choices: string[] = []): string | nu
 
 /** 자해·자살 낱말 — 나오면 그날 저녁 질문을 멈추고 도움 안내만(O-29). 짧은 낱말이라 넓게 잡는다(놓치는 쪽이 더 나쁘다) */
 const CRISIS_RE =
-  /(자해|자살|죽고\s*싶|죽어\s*버리|죽어버리|죽을래|죽고만|살기\s*싫|살고\s*싶지\s*않|사라지고\s*싶|없어지고\s*싶|끝내고\s*싶(어|다|은)?\s*(삶|인생|다\s*끝)?|목숨|극단적\s*(선택|생각)|손목을?\s*긋|뛰어내리)/;
-export const isCrisisText = (t: string): boolean => CRISIS_RE.test(squash(t).replace(/\s+/g, " "));
+  /(자해|자살(?!골)|죽고\s*싶|죽어\s*버리|죽어버리|죽을래|죽고만|살기\s*싫|살고\s*싶지\s*않|사라지고\s*싶|없어지고\s*싶|없어졌으면|없어지면\s*좋겠|사라졌으면|사라지면\s*좋겠|끝내고\s*싶(어|다|은)?\s*(삶|인생|다\s*끝)?|목숨을?\s*(끊|버리)|극단적\s*(선택|생각)|손목을?\s*긋|뛰어내리)/;
+/** 과장 말(「죽고 싶을 만큼 배고파」「죽을 만큼 졸려」) — 다른 위기 낱말이 없을 때만 위기가 아니다 */
+const HYPERBOLE_RE = /죽(고\s*싶을|을)\s*(만큼|정도로|정도)\s*(배고|졸|웃|좋|귀여|맛있|피곤|더워|더웠|추워|추웠|바빠|바빴|힘들었|재밌|재미있|행복)/g;
+export const isCrisisText = (t: string): boolean => {
+  const s = squash(t).replace(/\s+/g, " ");
+  if (!CRISIS_RE.test(s)) return false;
+  return CRISIS_RE.test(s.replace(HYPERBOLE_RE, " "));
+};
 
 /** 위기 안내(짧고 따뜻하게 — 연락처는 공식 번호. 문구는 open-items 에서 사용자가 다시 본다) */
 export const CRISIS_MESSAGE = [
   "말해 줘서 고마워요. 오늘은 질문을 여기서 멈출게요.",
-  "지금 많이 힘들면 혼자 견디지 않아도 돼요. 자살예방상담전화 109, 정신건강위기상담 1577-0199 는 24시간 받아요.",
+  "지금 많이 힘들면 혼자 견디지 않아도 돼요. 자살예방상담전화 109, 정신건강위기상담 1577-0199 는 24시간 전화를 받아요.",
+  "지금 위급하면 119 에 전화해 주세요.",
+  "질문 말고, OTTO 에게 그냥 말해도 돼요.",
 ];
 
 /** 힘든 마음 낱말(감정 이름 붙이기 E-13 의 「지침·답답」 + 글 답) */
-const HARD_RE = /(지침|지쳤|지친|답답|힘들|힘든|최악|우울|짜증|화가\s*나|화났|속상|괴롭|불안|서럽|미치겠|엉망|망했|소리\s*질렀|울었|눈물)/;
+const HARD_RE = /(지침|지쳤|지친|답답|힘들|힘든|최악|우울|짜증|화가\s*나|화났|속상|괴롭|불안|서럽|미치겠|엉망|망했|소리\s*질렀|울고\s*싶|내가\s*울었|나도\s*울었)/;
+/** 아니라는 말(「별로 안 힘들었다」「힘들지 않았어」「안 지쳤어」) */
+const HARD_NEG_RE = /(안\s*(힘들|지치|지쳤|답답|짜증|불안|속상)|(힘들|지치|답답|짜증나|불안하|속상하)지\s*(않|도\s*않|는\s*않)|(힘든|지친)\s*(건|거|줄)\s*(없|몰))/;
+/** 지나간 일(「불안했는데 잘 끝남」「힘들었지만 괜찮아」) */
+const HARD_RESOLVED_RE = /(는데|지만|었으나|았으나)\s*[^.!?]*?(잘\s*(끝|됐|되었|풀)|괜찮|다행|해결|끝났|끝남|풀렸)/;
 export const HARD_CHOICES = new Set(["지침", "답답"]);
-export const isHardText = (t: string): boolean => HARD_RE.test(squash(t));
+/** 힘든 마음인가 — 부정·지나간 일은 아니다. 남의 울음(「아이가 울었다」)·감동 눈물은 낱말에서 뺐다 */
+export const isHardText = (t: string): boolean => {
+  const s = squash(t);
+  if (!HARD_RE.test(s)) return false;
+  if (HARD_NEG_RE.test(s) || HARD_RESOLVED_RE.test(s)) return false;
+  return true;
+};
+/** 거리두기 질문은 7일에 한 번 — 그 밖의 힘든 날은 이 말로 닫는다 */
+export const HARD_CLOSE = "오늘은 여기까지만 물을게요.";
+export const DISTANCING_REST_DAYS = 7;
 
 /** 「모르겠어요」「없음」「패스」 — 답으로 받고 다시 캐묻지 않는다(research §3.4, 플레이북 C21 의 매일 판) */
 const PLAIN_NONE_RE = /^(없음|없어|없어요|없다|딱히|글쎄|몰라|모르겠|잘 모르|패스|그냥|별로|ㅇㅇ|응|아니)/;
@@ -311,12 +332,20 @@ export const RESTART_TEXT = "새 주(새 달)가 시작됐어요. 매일 질문�
 
 /** 은행 질문 하나의 diary 틀 → 일기 문장(빈칸 값 + 답) */
 export function diaryLine(qid: string, answer: string, vals: Record<string, string>): string {
-  const item = byId(qid);
-  const a = squash(answer).replace(/[.。]+$/, "");
-  const tpl = item?.diary ?? "{a}";
-  let s = squash(fillTemplate(tpl, { ...vals, a }).replace(/\{[a-zA-Z0-9]+\}/g, ""));
+  // follow-up 답(qid 「…​.f」)은 부모의 follow-up 일기 틀
+  const follow = qid.endsWith(".f");
+  const item = byId(follow ? qid.slice(0, -2) : qid);
+  const a = squash(answer).replace(/[.。]+$/, "").replace(/\s+—\s+/g, ", ");
+  const tpl = (follow ? item?.followUp.ask?.diary : item?.diary) ?? "{a}";
+  // 질문 틀을 옮기지 않는다(Fable 판정 O-29 — 「…싶으면 좋을 한 가지는 …이었다」): 답이 이미 문장이고 틀에 다른 빈칸이 없으면 답 그대로
+  const onlyA = !/\{(?!a\})[a-zA-Z0-9]+\}/.test(tpl);
+  const sentence = /(다|요|음|함|어|네|지|죠)$/.test(a);
+  let s = onlyA && sentence ? a : squash(fillTemplate(tpl, { ...vals, a }).replace(/\{[a-zA-Z0-9]+\}/g, ""));
   if (!/[.!?。…」"]$/.test(s)) s = `${s}.`;
-  return s.replace(/\.\.$/, ".");
+  return tidy(s);
 }
+
+/** 문장 다듬기: 마침표 앞 빈칸·겹친 마침표(「… .」「..」) */
+export const tidy = (s: string): string => s.replace(/\s+([.,!?])/g, "$1").replace(/\.{2,}$/, ".").replace(/([!?])\.$/, "$1");
 
 export const weekdayKo = (day: string): string => ["일", "월", "화", "수", "목", "금", "토"][dowOf(day)]!;

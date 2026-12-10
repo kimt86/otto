@@ -10,7 +10,7 @@ import { stem } from "../memory/facts.ts";
 import { squash } from "../plan/interview-rules.ts";
 import { byId } from "./bank.ts";
 import { type DayFacts, won } from "./context.ts";
-import { diaryLine, emotionStemsIn } from "./rules.ts";
+import { diaryLine, emotionStemsIn, tidy } from "./rules.ts";
 
 export type SourceKind = "answer" | "record" | "heard" | "quote";
 /** 화면에 보이는 출처 이름 */
@@ -31,6 +31,8 @@ export interface DiarySource {
   vals?: Record<string, string>;
   /** 차례(아침 → 기록 → 들은 대화 → 저녁 → 내일) */
   order: number;
+  /** 모델 없이 쓸 때의 문장(기록·들은 말 — 「달력:」 같은 머리말 없이) */
+  line?: string;
 }
 
 export interface DraftSentence {
@@ -47,10 +49,13 @@ export const QUOTE_MAX = 2;
 /** 인용 후보에서 빼는 말: 남의 건강·돈·연애·가족 문제·험담·다툼·비밀(research §5.3) */
 const QUOTE_BLOCK_RE =
   /(병원|아파|아프|수술|진단|약\s*먹|암\b|임신|우울|정신과|상담\s*받|돈|월급|연봉|대출|빚|카드값|이자|주식|코인|얼마|만\s*원|이혼|헤어|사귀|연애|바람|남친|여친|애인|시댁|처가|장모|시어머니|싸웠|싸우|싸움|욕|미친|짜증나|재수\s*없|뒷담|험담|먼저\s*그랬|때렸|그만해|혼나|혼낼|울지\s*마|소리\s*질|비밀|기밀|비번|비밀번호|주민번호|계좌|전화번호|\d{3,}-\d{3,})/;
-/** 따옴표로 옮길 만한 한 문장인가(짧고, 한 문장, 막힌 말 없음) */
+/** 인사·맞장구(인용할 내용이 없는 말) */
+const SMALL_TALK_RE = /^(안녕|여보세요|네[\s,.!]|네$|예[\s,.!]|예$|아\s*네|감사|고맙|수고|잘\s*지내|반갑|그래요|맞아요|좋아요$|알겠|들어가세요|다음에\s*봬)/;
+/** 따옴표로 옮길 만한 한 문장인가(짧고, 한 문장, 막힌 말·인사 없음) */
 export function quotable(text: string): boolean {
   const t = squash(text);
-  if (t.length < 6 || t.length > 60) return false;
+  if (t.length < 8 || t.length > 60) return false;
+  if (SMALL_TALK_RE.test(t)) return false;
   if (QUOTE_BLOCK_RE.test(t)) return false;
   if ((t.match(/[.!?。？](?=\s)/g) ?? []).length >= 1) return false;
   return /[가-힣]/.test(t);
@@ -58,22 +63,59 @@ export function quotable(text: string): boolean {
 
 const SLOT_KO: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
 
-/** 그날 기록 → 사실 재료(평가 없이 숫자만 — 플레이북 C23, research §5.2 「숫자는 사실만」) */
+/** 그날 기록 → 사실 재료(평가 없이 숫자만 — 플레이북 C23, research §5.2 「숫자는 사실만」).
+ * 달력 하나 + 「오늘 한 일」 한 줄(운동·식사·몸·지출·끝낸 할 일을 한 문장으로 — 숫자를 늘어놓지 않는다, Fable 판정 O-29). */
 export function recordSources(f: DayFacts): DiarySource[] {
   const out: DiarySource[] = [];
-  let n = 0;
-  const add = (label: string, text: string) => out.push({ id: `r${++n}`, kind: "record", label, text, order: 20 + n });
   const timed = f.calendarToday.filter((e) => e.title);
-  if (timed.length) add("달력", timed.slice(0, 4).map((e) => `${e.time ? `${e.time} ` : ""}${e.title}`).join(", "));
-  if (f.workoutsToday.length) add("운동 기록", f.workoutsToday.map((w) => `${w.name}${w.minutes ? ` ${w.minutes}분` : ""}`).join(", "));
-  if (f.weightToday !== null) add("몸 기록", `체중 ${f.weightToday}kg`);
-  if (f.mealsToday.length) add("식사 기록", f.mealsToday.slice(0, 4).map((m) => `${SLOT_KO[m.slot] ?? ""} ${m.food}`.trim()).join(", "));
-  if (f.spendToday.length) {
-    const total = f.spendToday.reduce((a, s) => a + s.amount, 0);
-    const top = f.spendToday[0]!;
-    add("가계부", `지출 ${f.spendToday.length}건 ${won(total)}${f.spendToday.length > 1 ? `(가장 큰 것 ${top.memo || top.category} ${won(top.amount)})` : `(${top.memo || top.category})`}`);
+  if (timed.length) {
+    const items = timed.slice(0, 4);
+    out.push({
+      id: "r1",
+      kind: "record",
+      label: "달력",
+      text: items.map((e) => `${e.time ? `${e.time} ` : ""}${e.title}`).join(", "),
+      line: `${items.map((e) => e.title).join(", ")} 일정이 있었다.`,
+      order: 21,
+    });
   }
-  if (f.todosDoneToday.length) add("할 일", `끝낸 할 일 ${f.todosDoneToday.slice(0, 3).join(", ")}`);
+  const parts: string[] = [];
+  const lines: string[] = [];
+  const labels: string[] = [];
+  if (f.workoutsToday.length) {
+    const w = f.workoutsToday.map((x) => `${x.name}${x.minutes ? ` ${x.minutes}분` : ""}`).join(", ");
+    parts.push(w);
+    lines.push(`${w}을 했다`);
+    labels.push("운동");
+  }
+  if (f.mealsToday.length) {
+    const m = f.mealsToday.slice(0, 3).map((x) => `${SLOT_KO[x.slot] ?? ""} ${x.food}`.trim()).join(", ");
+    parts.push(m);
+    lines.push(`${m}을 먹었다`);
+    labels.push("식사");
+  }
+  if (f.spendToday.length) {
+    const total = f.spendToday.reduce((a, x) => a + x.amount, 0);
+    const top = [...f.spendToday].sort((a, b) => b.amount - a.amount)[0]!;
+    const what = top.memo || top.category;
+    parts.push(`지출 ${f.spendToday.length}건 ${won(total)}(가장 큰 것 ${what} ${won(top.amount)})`);
+    lines.push(f.spendToday.length > 1 ? `${won(total)}을 썼다(가장 큰 것은 ${what} ${won(top.amount)})` : `${what}에 ${won(total)}을 썼다`);
+    labels.push("가계부");
+  }
+  if (f.todosDoneToday.length) {
+    const t = f.todosDoneToday.slice(0, 2).join(", ");
+    parts.push(`끝낸 할 일 ${t}`);
+    lines.push(`${t}을 끝냈다`);
+    labels.push("할 일");
+  }
+  if (f.weightToday !== null) {
+    parts.push(`체중 ${f.weightToday}kg`);
+    labels.push("몸");
+  }
+  if (parts.length) {
+    const tail = f.weightToday !== null ? `${lines.length ? " " : ""}체중은 ${f.weightToday}kg.` : "";
+    out.push({ id: "r2", kind: "record", label: `${labels.join("·")} 기록`, text: parts.join(" · "), line: `${lines.length ? `${lines.join(", ")}.` : ""}${tail}`.trim(), order: 22 });
+  }
   return out;
 }
 
@@ -89,8 +131,12 @@ export function heardSources(f: DayFacts): DiarySource[] {
   let q = 0;
   for (const t of f.heard) {
     if (t.summary) out.push({ id: `h${++n}`, kind: "heard", label: `들은 대화 ${hm(t.at)}`, text: t.summary.slice(0, 140), order: 40 + n });
-    const line = t.lines.find((l) => quotable(l.text));
-    if (line && q < 4) out.push({ id: `q${++q}`, kind: "quote", label: `들은 말 ${hm(t.at)}`, text: squash(line.text), order: 40 + n + 0.5 });
+    // 인사·맞장구가 아니라 내용 있는 말 — 인용할 만한 말 가운데 가장 긴 것, 말한 사람(화자 번호)을 붙인다
+    const line = [...t.lines].filter((l) => quotable(l.text)).sort((a, b) => b.text.length - a.text.length)[0];
+    if (line && q < 4) {
+      const who = line.speaker ? `화자 ${line.speaker}` : "누군가";
+      out.push({ id: `q${++q}`, kind: "quote", label: `들은 말 ${hm(t.at)} · ${who}`, text: squash(line.text), line: `${hm(t.at)}에 ${who}에게서 「${squash(line.text).replace(/[.。]$/, "")}」라는 말을 들었다.`, order: 40 + n + 0.5 });
+    }
   }
   return out;
 }
@@ -109,7 +155,7 @@ export interface AnswerInput {
 /** 답 → 재료. 「모르겠어요·없음·건너뜀」은 재료가 아니다. 한 줄(E-34)이 맨 앞, 내일 걸음이 맨 끝 */
 export function answerSources(answers: AnswerInput[]): DiarySource[] {
   return answers
-    .filter((a) => (/\d/.test(a.answer) || squash(a.answer).replace(/[\s.,!?…~]/g, "").length >= 2) && !/^(없음|없어|몰라|모르겠|패스|글쎄|ㅇㅇ)/.test(squash(a.answer)))
+    .filter((a) => (/\d/.test(a.answer) || squash(a.answer).replace(/[\s.,!?…~]/g, "").length >= 2) && !/^(없음|없어|없었|몰라|모르겠|패스|글쎄|ㅇㅇ)/.test(squash(a.answer)))
     .map((a) => {
       const order =
         a.qid === "e34_one_line" ? 0 : a.slot === "morning" ? 10 + a.id / 1e6 : /^e(25|22|38)_/.test(a.qid) || /내일/.test(a.q) ? 90 + a.id / 1e6 : 60 + a.id / 1e6;
@@ -287,9 +333,9 @@ export function ruleSentence(s: DiarySource): DraftSentence {
     const text = item ? diaryLine(s.qid!, s.text, s.vals ?? {}) : /[.!?。…」]$/.test(s.text) ? s.text : `${s.text}.`;
     return { text, src: "answer", refs: [s.id], quote: false };
   }
-  if (s.kind === "quote") return { text: `들은 말: 「${s.text.replace(/[.。]$/, "")}」.`, src: "heard", refs: [s.id], quote: true };
-  if (s.kind === "heard") return { text: /[.!?。]$/.test(s.text) ? s.text : `${s.text}.`, src: "heard", refs: [s.id], quote: false };
-  return { text: `${s.label}: ${s.text}.`, src: "record", refs: [s.id], quote: false };
+  if (s.kind === "quote") return { text: tidy(s.line ?? `「${s.text.replace(/[.。]$/, "")}」라는 말을 들었다.`), src: "heard", refs: [s.id], quote: true };
+  if (s.kind === "heard") return { text: tidy(/[.!?。]$/.test(s.text) ? s.text : `${s.text}.`), src: "heard", refs: [s.id], quote: false };
+  return { text: tidy(s.line ?? `${s.text}.`), src: "record", refs: [s.id], quote: false };
 }
 
 /** 규칙만으로 쓴 초안(모델 없음): 한 줄 → 아침 → 기록 → 들은 대화(인용 둘까지) → 저녁 → 내일 */
@@ -337,7 +383,7 @@ export function guardDraft(
     if (c.ok && !(isQuote && quotes >= QUOTE_MAX)) {
       if (isQuote) quotes++;
       refs.forEach((x) => used.add(x));
-      out.push({ text: squash(r.text), src: srcOf(rs), refs, quote: isQuote, order: Math.min(...rs.map((x) => x?.order ?? 50)) });
+      out.push({ text: tidy(squash(r.text)), src: srcOf(rs), refs, quote: isQuote, order: Math.min(...rs.map((x) => x?.order ?? 50)) });
       continue;
     }
     dropped.push({ text: r.text, why: c.why ?? "인용이 둘을 넘음" });

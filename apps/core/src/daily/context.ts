@@ -278,4 +278,22 @@ export function goalRecordsOf(f: Pick<DayFacts, "goals" | "incomeToday" | "todos
   return out;
 }
 
+/** 운동 종목 낱말(목표 글에 종목이 있으면 그 종목 기록만 그 목표 쪽으로 본다) */
+const SPORT_RE = /(러닝|달리기|조깅|마라톤|테니스|수영|걷기|걸음|자전거|라이딩|헬스|요가|필라테스|등산|골프|축구|배드민턴|클라이밍)/;
+const SPORT_FAMILY: Record<string, RegExp> = { 러닝: /러닝|달리|조깅|km/, 달리기: /러닝|달리|조깅|km/, 조깅: /러닝|달리|조깅/, 마라톤: /러닝|달리|마라톤/, 걷기: /걷|산책|걸음/, 걸음: /걷|산책|걸음/, 자전거: /자전거|라이딩/, 라이딩: /자전거|라이딩/ };
+/**
+ * 목표 하나 쪽 오늘 기록(보기에 쓴다 — Fable 판정 O-29: 「체중 77kg 되기」「러닝 300km」에 [테니스] 보기를 내지 않는다).
+ * 활동 목표: 목표 글에 종목이 있으면 그 종목 기록만, 없으면 운동 기록 모두. 식사·체중 목표: 운동 기록은 보기로 내지 않는다. 돈 목표: 부수입.
+ */
+export function goalRecordsFor(goal: GoalLine, f: Pick<DayFacts, "incomeToday">, works: WorkLine[]): string[] {
+  if (goal.kind === "activity") {
+    const sport = SPORT_RE.exec(goal.text)?.[1];
+    if (!sport) return works.map((w) => w.name);
+    const fam = SPORT_FAMILY[sport] ?? new RegExp(sport);
+    return works.filter((w) => fam.test(w.name)).map((w) => w.name);
+  }
+  if (goal.kind === "money") return f.incomeToday.filter((i) => !i.salary).map((i) => i.memo || "부수입");
+  return [];
+}
+
 export const won = (n: number): string => (n >= 10_000 ? `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만 원` : `${Math.round(n).toLocaleString("ko-KR")}원`);

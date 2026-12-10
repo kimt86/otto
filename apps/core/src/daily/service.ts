@@ -13,7 +13,7 @@ import type { NotifyInput } from "../notify/engine.ts";
 import { squash } from "../plan/interview-rules.ts";
 import type { PlanStore } from "../plan/store.ts";
 import type { RecordStore } from "../records/store.ts";
-import { byId, DISTANCING, FOLLOW_PER_EVENING, FOLLOW_PER_MORNING, type BankItem, type Slot } from "./bank.ts";
+import { byId, DISTANCING, GENTLE_MORNING, FOLLOW_PER_EVENING, FOLLOW_PER_MORNING, type BankItem, type Slot } from "./bank.ts";
 import { addDays, dowOf, kstDayOf, mondayOf, readDayFacts, type DayFacts } from "./context.ts";
 import {
   answerSources,
@@ -35,6 +35,8 @@ import { parseDiary, parseFollow, parsePick, type DailyModel, type FollowInput }
 import {
   checkReflection,
   CRISIS_MESSAGE,
+  DISTANCING_REST_DAYS,
+  HARD_CLOSE,
   cutWords,
   keyPhrase,
   eveningPlan,
@@ -95,6 +97,12 @@ export interface AskMeta {
   closed?: "crisis" | "hard";
   /** 누가 골랐나 */
   pickedBy?: "model" | "rules";
+  /** 짚은 그날 기록·일정(하루 하나씩) */
+  topics?: string[];
+  /** 질문 밑 도움말 */
+  hint?: string | null;
+  /** 사용자가 답을 고친 때 */
+  editedAt?: string;
 }
 
 export interface DraftRow {
@@ -167,6 +175,8 @@ const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** 초안 보관 기간(확정하지 않은 초안은 7일 뒤 지움 — O-29) */
 export const DRAFT_KEEP_DAYS = 7;
+/** 정한 「알게 된 것」 key 가 쉬는 날 수(8주) */
+export const INSIGHT_REST_DAYS = 56;
 /** 저녁 답을 받는 끝(다음 날 03:00) */
 export const EVENING_GRACE = "03:00";
 /** 자리 시각에서 이만큼 지나면 그날 알림은 보내지 않는다(늦게 켜진 core 가 밤중에 알리지 않게) */
@@ -365,7 +375,13 @@ export class DailyService {
       }
       if (mode === "three" && !THREE_DAYS.has(dowOf(day))) return { asks: [], created: false, push: false, why: null };
       const facts = this.facts(day);
-      const pos = positions({ day, slot, facts, history: this.history(day), answers: {} });
+      // 위기 안내가 있었던 다음 날 아침은 한 줄만(Fable 판정 O-29)
+      if (this.crisisDay(addDays(day, -1))) {
+        const g = GENTLE_MORNING;
+        const a = this.insert({ day, slot, seq: 1, qid: g.id, kind: "question", text: g.text, form: "short", meta: { vals: {}, reflect: "plain", hint: g.hint ?? null } });
+        return { asks: [a], created: true, push: false, why: null };
+      }
+      const pos = positions({ day, slot, facts, history: this.history(day), answers: {}, known: this.knownKeys() });
       const asks = await this.placePicks(day, slot, pos, facts);
       return { asks, created: asks.length > 0, push: asks.length > 0, why: null };
     }
@@ -382,7 +398,7 @@ export class DailyService {
     }
     if (plan.count === 0) return { asks: [], created: false, push: false, why: null };
     const todayQids = this.asks(day, "morning").map((a) => a.qid);
-    const pos = positions({ day, slot, facts, history, answers, lowMood, count: plan.count, todayQids });
+    const pos = positions({ day, slot, facts, history, answers, lowMood, count: plan.count, todayQids, known: this.knownKeys() });
     const asks = await this.placePicks(day, slot, pos, facts);
     if (plan.why) this.d.repo.setKv(`daily.why.${day}`, plan.why);
     // 줄인 날: 답하면 그날 바로 원래 수로 채운다(research §4.2 「답하면 다음 날 정상」을 그날부터)
@@ -403,7 +419,7 @@ export class DailyService {
     if (have >= want) return [];
     const facts = this.facts(day);
     const todayQids = this.asks(day).map((a) => a.qid);
-    const pos = positions({ day, slot: "evening", facts, history: this.history(day), answers: this.todayAnswers(day), lowMood: this.lowMood(day), count: want, todayQids }).slice(0, want - have);
+    const pos = positions({ day, slot: "evening", facts, history: this.history(day), answers: this.todayAnswers(day), lowMood: this.lowMood(day), count: want, todayQids, known: this.knownKeys() }).slice(0, want - have);
     const startSeq = Math.max(0, ...ev.map((a) => Math.floor(a.seq)));
     return this.placePicks(day, "evening", pos, facts, startSeq);
   }
@@ -440,15 +456,18 @@ export class DailyService {
       if (c) cats.set(c, (cats.get(c) ?? 0) + 1);
     }
     const out: Ask[] = [];
+    // 하루 한 기록·일정에 질문 하나(이미 물은 것의 topics 는 meta 에)
+    const topics = new Set<string>(this.asks(day).flatMap((a) => a.meta.topics ?? []));
     pos.forEach((p, i) => {
       const ok = (id: string | undefined) => {
         const c = p.candidates.find((x) => x.item.id === id);
-        return c && !used.has(c.item.id) && (cats.get(c.item.category) ?? 0) < 2 ? c : undefined;
+        return c && !used.has(c.item.id) && (cats.get(c.item.category) ?? 0) < 2 && !c.topics.some((t) => topics.has(t)) ? c : undefined;
       };
       const modelPick = ok(picks[i]);
       const chosen = modelPick ?? p.candidates.map((c) => ok(c.item.id)).find(Boolean);
       if (!chosen) return;
       used.add(chosen.item.id);
+      chosen.topics.forEach((t) => topics.add(t));
       cats.set(chosen.item.category, (cats.get(chosen.item.category) ?? 0) + 1);
       out.push(
         this.insert({
@@ -462,7 +481,16 @@ export class DailyService {
           form: formOf(chosen.item.answerForm, chosen.choices),
           choices: chosen.choices,
           source: chosen.source,
-          meta: { vals: chosen.vals, goalId: chosen.goalId, role: p.role, reflect: chosen.item.followUp.reflect, ifPart: ifPartOf(chosen.item, chosen.vals), pickedBy: modelPick ? by : "rules" },
+          meta: {
+            vals: chosen.vals,
+            goalId: chosen.goalId,
+            role: p.role,
+            reflect: chosen.item.followUp.reflect,
+            ifPart: ifPartOf(chosen.item, chosen.vals),
+            pickedBy: modelPick ? by : "rules",
+            topics: chosen.topics,
+            ...(chosen.item.hint ? { hint: chosen.item.hint } : {}),
+          },
         }),
       );
     });
@@ -524,8 +552,16 @@ export class DailyService {
       this.d.repo.setKv(`daily.low.${a.day}`, "1");
       this.db.prepare("UPDATE daily_asks SET status = 'answered', answer = ?, reflection = NULL, meta_json = ?, answered_at = ? WHERE id = ?").run(answer, JSON.stringify(meta), at, id);
       this.closeOpen(a.day, "hard", "evening");
-      const already = this.asks(a.day, "evening").some((x) => x.qid === DISTANCING.id);
-      if (!already) followup = this.insert({ day: a.day, slot: "evening", seq: a.seq + 0.5, qid: DISTANCING.id, kind: "followup", parentId: a.id, text: DISTANCING.text, form: formOf(DISTANCING.answerForm, DISTANCING.choices ?? []), choices: DISTANCING.choices ?? [], meta: { reflect: "plain" } });
+      // 거리두기 질문은 7일에 한 번(같은 물음을 힘든 날마다 되풀이하지 않는다) — 그 밖의 날은 「오늘은 여기까지만」으로 닫는다
+      const recent = this.db
+        .prepare("SELECT 1 FROM daily_asks WHERE qid = ? AND day > ? AND day <= ? LIMIT 1")
+        .get(DISTANCING.id, addDays(a.day, -DISTANCING_REST_DAYS), a.day);
+      if (recent) {
+        this.db.prepare("UPDATE daily_asks SET reflection = ? WHERE id = ?").run(HARD_CLOSE, id);
+        this.markDone(a.day);
+        return { ask: this.ask(id)!, followup: null, crisis: null };
+      }
+      followup = this.insert({ day: a.day, slot: "evening", seq: a.seq + 0.5, qid: DISTANCING.id, kind: "followup", parentId: a.id, text: DISTANCING.text, form: "short", choices: [], meta: { reflect: "plain", hint: DISTANCING.hint ?? null } });
       return { ask: this.ask(id)!, followup, crisis: null };
     }
 
@@ -561,7 +597,7 @@ export class DailyService {
         });
       }
     }
-    if (!followup && !reflection) reflection = await this.reflect(a, answer, choice >= 0 && !input.text);
+    if (!followup && !reflection) reflection = item?.note ?? (await this.reflect(a, answer, choice >= 0 && !input.text));
     this.db.prepare("UPDATE daily_asks SET status = 'answered', answer = ?, reflection = ?, meta_json = ?, answered_at = ? WHERE id = ?").run(answer, reflection, JSON.stringify(meta), at, id);
     if (a.slot === "evening") await this.topUp(a.day);
     this.markDone(a.day);
@@ -569,10 +605,10 @@ export class DailyService {
   }
 
   /** 반영 한 문장: 모델(가드 통과) → 아니면 규칙 */
-  private async reflect(a: Ask, answer: string, pickedOnly = false): Promise<string> {
+  private async reflect(a: Ask, answer: string, pickedOnly = false): Promise<string | null> {
     const kind = a.meta.reflect ?? "plain";
-    // 보기만 고른 답은 화면에 이미 그 낱말이 있다 — 되풀이하지 않고 받았다는 말만(C2 단순 반영의 짧은 꼴)
-    if (pickedOnly && !(kind === "ifthen" && a.meta.ifPart)) return kind === "affirm" ? "해낸 일로 적어 둘게요." : "적어 둘게요.";
+    // 보기만 고른 답은 화면에 이미 그 낱말이 있다 — 반영을 붙이지 않는다(「적어 둘게요」 되풀이가 소음이라는 판정, O-29)
+    if (pickedOnly && !(kind === "ifthen" && a.meta.ifPart)) return null;
     if (this.model && !isNoneAnswer(answer)) {
       try {
         const input: FollowInput = { question: a.text, answer, candidate: null, reflect: kind, ifPart: a.meta.ifPart ?? null };
@@ -603,6 +639,60 @@ export class DailyService {
       this.d.log(`매일 질문: 반영 다시 쓰기 실패 — ${e instanceof Error ? e.message : String(e)}`);
     }
     return null;
+  }
+
+  /**
+   * 답 고치기(보기를 잘못 눌렀을 때 등): 답만 바꾸고 follow-up·반영은 새로 만들지 않는다(반영은 지운다).
+   * 일기 초안·알게 된 것은 이 답을 다시 읽는다 — 아직 손대지 않은 초안이면 다시 만든다.
+   */
+  async editAnswer(id: number, input: { text?: string; choice?: number }): Promise<Ask> {
+    const a = this.ask(id);
+    if (!a) throw new DailyError("not_found", "없는 질문이에요");
+    if (a.status !== "answered" || a.kind === "system") throw new DailyError("conflict", "답한 질문만 고칠 수 있어요");
+    if (a.meta.closed === "crisis") throw new DailyError("conflict", "이 답은 고칠 수 없어요");
+    let answer = squash(input.text ?? "");
+    const meta: AskMeta = { ...a.meta, editedAt: new Date(this.d.now()).toISOString() };
+    delete meta.choice;
+    if (typeof input.choice === "number") {
+      if (!Number.isInteger(input.choice) || input.choice < 0 || input.choice >= a.choices.length) throw new DailyError("invalid", "없는 보기예요");
+      meta.choice = input.choice;
+      answer = answer ? `${a.choices[input.choice]} — ${answer}` : a.choices[input.choice]!;
+    }
+    if (!answer) throw new DailyError("invalid", "답이 비었어요");
+    if (answer.length > 2000) throw new DailyError("invalid", "답이 너무 길어요");
+    if (isCrisisText(answer)) {
+      this.db.prepare("UPDATE daily_asks SET answer = ?, reflection = NULL, meta_json = ? WHERE id = ?").run(answer, JSON.stringify({ ...meta, closed: "crisis" }), id);
+      this.closeOpen(a.day, "crisis");
+      this.d.repo.setKv(`daily.crisis.${a.day}`, "1");
+      return this.ask(id)!;
+    }
+    this.db.prepare("UPDATE daily_asks SET answer = ?, reflection = NULL, meta_json = ? WHERE id = ?").run(answer, JSON.stringify(meta), id);
+    const d = this.draftRow(a.day);
+    if (d && d.status === "draft" && d.createdAt === d.updatedAt) await this.build(a.day, { force: true });
+    return this.ask(id)!;
+  }
+
+  /**
+   * 「그런 뜻이 아니었어요」: 위기 안내를 거두고 그날 흐름을 되돌린다 — 닫힌 질문을 다시 열고, 위기로 적힌 답은 보통 답으로.
+   * 초안을 「만들지 않았어요」로 적어 두었으면 지운다(밤에 다시 만든다).
+   */
+  undoCrisis(day: string): Ask[] {
+    if (!this.crisisDay(day)) throw new DailyError("conflict", "위기 안내가 없는 날이에요");
+    this.d.repo.setKv(`daily.crisis.${day}`, "");
+    for (const x of this.asks(day)) {
+      if (x.meta.closed !== "crisis") continue;
+      const { closed: _c, ...rest } = x.meta;
+      if (x.status === "expired") this.db.prepare("UPDATE daily_asks SET status = 'open', meta_json = ? WHERE id = ?").run(JSON.stringify(rest), x.id);
+      else this.db.prepare("UPDATE daily_asks SET meta_json = ? WHERE id = ?").run(JSON.stringify(rest), x.id);
+    }
+    this.db.prepare("DELETE FROM daily_drafts WHERE day = ? AND status = 'skipped'").run(day);
+    this.d.log(`매일 질문: ${day} 위기 안내 거둠(사용자 「그런 뜻이 아니었어요」)`);
+    return this.asks(day);
+  }
+
+  /** 「맞아요」 한 알게 된 것의 key(질문 고르기가 쓴다 — research §6) */
+  knownKeys(): string[] {
+    return (this.db.prepare("SELECT key FROM daily_insights WHERE status = 'accepted'").all() as Row[]).map((r) => str(r.key));
   }
 
   skip(id: number): Ask {
@@ -644,7 +734,8 @@ export class DailyService {
     const hm = kstHm(now);
     if (evDay === today && hm >= "05:00") await this.ensureSlot(today, "morning");
     if (evDay !== today || hm >= s.evening) await this.ensureSlot(evDay, "evening");
-    const morning = this.asks(today, "morning");
+    // 새벽(05:00 전)에는 아침 자리를 보이지 않는다 — 어제 저녁 자리만(미리 보기 시계 03:55 에 아침 질문이 보였다, O-29 판정)
+    const morning = hm >= "05:00" ? this.asks(today, "morning") : [];
     const evening = this.asks(evDay, "evening");
     const draft = this.draftRow(evDay) ?? (evDay !== addDays(today, -1) ? this.draftRow(addDays(today, -1)) : undefined);
     return {
@@ -657,6 +748,7 @@ export class DailyService {
       eveningAt: s.evening,
       why: this.d.repo.getKv(`daily.why.${evDay}`) || null,
       crisis: this.crisisDay(today) || this.crisisDay(evDay) ? CRISIS_MESSAGE : null,
+      crisisDay: this.crisisDay(evDay) ? evDay : this.crisisDay(today) ? today : null,
       draft: draft && draft.status === "draft" ? draftSummary(draft) : null,
       insights: this.insights("proposed"),
     };
@@ -708,7 +800,7 @@ export class DailyService {
     if (!r.created || !r.push) return null;
     const qs = r.asks.filter((x) => x.kind === "question");
     if (!qs.length) return null;
-    const lead = qs.length > 1 ? `${qs[0]!.text} (질문 ${qs.length}개)` : qs[0]!.text;
+    const lead = pushLead(slot, qs);
     return {
       lead,
       alone: { kind: "question", title: slot === "morning" ? "OTTO · 아침 질문" : "OTTO · 저녁 질문", body: lead, url: "/#/today", tag: `otto-daily-${slot}`, ref: `daily:${slot}:${day}` },
@@ -862,7 +954,12 @@ export class DailyService {
     this.d.repo.setKv(`daily.insights.${week}`, "1");
     this.db.prepare("UPDATE daily_insights SET status = 'passed', decided_at = ? WHERE status = 'proposed' AND week < ?").run(new Date(this.d.now()).toISOString(), week);
     const from = addDays(day, -27);
-    const rows = (this.db.prepare("SELECT day, qid, answer FROM daily_asks WHERE status = 'answered' AND kind = 'question' AND day BETWEEN ? AND ?").all(from, day) as Row[]).map((r) => ({
+    // 위기로 닫힌 답은 재료가 아니다
+    const rows = (
+      this.db
+        .prepare("SELECT day, qid, answer FROM daily_asks WHERE status = 'answered' AND kind = 'question' AND day BETWEEN ? AND ? AND COALESCE(json_extract(meta_json, '$.closed'), '') != 'crisis'")
+        .all(from, day) as Row[]
+    ).map((r) => ({
       day: str(r.day),
       qid: str(r.qid),
       answer: str(r.answer),
@@ -874,7 +971,11 @@ export class DailyService {
       /* 운동 표 없음 */
     }
     const at = new Date(this.d.now()).toISOString();
+    // 정한 key(맞아요·아니에요·넘김)는 8주 쉰다 — 값이 바뀌면 key 가 달라 다시 나온다
+    const restFrom = new Date(this.d.now() - INSIGHT_REST_DAYS * 86_400_000).toISOString();
+    const resting = new Set((this.db.prepare("SELECT key FROM daily_insights WHERE status IN ('accepted', 'rejected', 'passed') AND decided_at >= ?").all(restFrom) as Row[]).map((r) => str(r.key)));
     for (const c of weeklyCandidates(rows, workDays)) {
+      if (resting.has(c.key)) continue;
       this.db.prepare("INSERT OR IGNORE INTO daily_insights (week, key, text, basis, sensitive, status, created_at) VALUES (?, ?, ?, ?, ?, 'proposed', ?)").run(week, c.key, c.text, c.basis, c.sensitive ? 1 : 0, at);
     }
     return this.insights("proposed");
@@ -908,6 +1009,15 @@ export class DailyService {
     return this.insights().find((x) => x.id === id)!;
   }
 
+  /** 「넘김」: 이번엔 정하지 않는다(8주 쉼) */
+  passInsight(id: number): InsightRow {
+    const r = this.insights().find((x) => x.id === id);
+    if (!r) throw new DailyError("not_found", "없는 후보예요");
+    if (r.status !== "proposed") return r;
+    this.db.prepare("UPDATE daily_insights SET status = 'passed', decided_at = ? WHERE id = ?").run(new Date(this.d.now()).toISOString(), id);
+    return this.insights().find((x) => x.id === id)!;
+  }
+
   rejectInsight(id: number): InsightRow {
     const r = this.insights().find((x) => x.id === id);
     if (!r) throw new DailyError("not_found", "없는 후보예요");
@@ -930,6 +1040,10 @@ export interface PublicAsk {
   reflection: string | null;
   parentId: number | null;
   closed: string | null;
+  /** 질문 밑 도움말(「한 줄이면 충분해요」) */
+  hint: string | null;
+  /** 답을 고쳤나 */
+  edited: boolean;
 }
 
 export interface DailyView {
@@ -942,8 +1056,17 @@ export interface DailyView {
   eveningAt: string;
   why: string | null;
   crisis: string[] | null;
+  /** 위기 안내가 걸린 날(「그런 뜻이 아니었어요」가 되돌릴 날) */
+  crisisDay: string | null;
   draft: ReturnType<typeof draftSummary> | null;
   insights: InsightRow[];
+}
+
+/** 푸시 맨 앞 글. 잠금 화면: 돈·사람·할 일 질문이 끼면 글을 싣지 않고 수만(Fable 판정 O-29) */
+export function pushLead(slot: Slot, qs: { qid: string; text: string }[]): string {
+  const name = slot === "morning" ? "아침 질문" : "저녁 질문";
+  if (qs.some((x) => byId(x.qid)?.private)) return `${name} ${qs.length}개`;
+  return qs.length > 1 ? `${qs[0]!.text} (질문 ${qs.length}개)` : qs[0]!.text;
 }
 
 export const publicAsk = (a: Ask): PublicAsk => ({
@@ -959,6 +1082,8 @@ export const publicAsk = (a: Ask): PublicAsk => ({
   reflection: a.reflection,
   parentId: a.parentId,
   closed: a.meta.closed ?? null,
+  hint: a.meta.hint ?? null,
+  edited: !!a.meta.editedAt,
 });
 
 export const draftSummary = (d: DraftRow) => ({

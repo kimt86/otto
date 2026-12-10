@@ -17,6 +17,10 @@ export interface DailyAsk {
   reflection: string | null;
   parentId: number | null;
   closed: string | null;
+  /** 질문 밑 도움말 */
+  hint?: string | null;
+  /** 답을 고쳤나 */
+  edited?: boolean;
 }
 
 export interface DailyInsight {
@@ -50,6 +54,8 @@ export interface DailyView {
   eveningAt: string;
   why: string | null;
   crisis: string[] | null;
+  /** 위기 안내가 걸린 날(「그런 뜻이 아니었어요」) */
+  crisisDay?: string | null;
   draft: DraftSummary | null;
   insights: DailyInsight[];
 }
@@ -96,6 +102,8 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, ...(bod
 export const dailyApi = {
   today: () => call<{ view: DailyView }>("/api/daily/today").then((r) => r.view),
   answer: (id: number, a: { text?: string; choice?: number }) => call<AnswerResult>(`/api/daily/asks/${id}/answer`, json("POST", a)),
+  edit: (id: number, a: { text?: string; choice?: number }) => call<{ view: DailyView }>(`/api/daily/asks/${id}/answer`, json("PUT", a)).then((r) => r.view),
+  undoCrisis: (day: string) => call<{ view: DailyView }>(`/api/daily/crisis/${day}/undo`, json("POST", {})).then((r) => r.view),
   skip: (id: number) => call<{ view: DailyView }>(`/api/daily/asks/${id}/skip`, json("POST", {})).then((r) => r.view),
   draft: (day: string) => call<{ draft: DiaryDraft }>(`/api/daily/diary/${day}`).then((r) => r.draft),
   drafts: () => call<{ drafts: DraftSummary[] }>("/api/daily/drafts").then((r) => r.drafts),
@@ -104,6 +112,7 @@ export const dailyApi = {
   discard: (day: string) => call<{ draft: DiaryDraft }>(`/api/daily/diary/${day}`, json("DELETE")).then((r) => r.draft),
   accept: (id: number, text?: string) => call<{ insight: DailyInsight }>(`/api/daily/insights/${id}/accept`, json("POST", text ? { text } : {})).then((r) => r.insight),
   reject: (id: number) => call<{ insight: DailyInsight }>(`/api/daily/insights/${id}/reject`, json("POST", {})).then((r) => r.insight),
+  pass: (id: number) => call<{ insight: DailyInsight }>(`/api/daily/insights/${id}/pass`, json("POST", {})).then((r) => r.insight),
 };
 
 export type DailyApi = typeof dailyApi;
