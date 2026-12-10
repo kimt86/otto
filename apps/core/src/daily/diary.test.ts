@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { answerSources, capLength, checkSentence, guardDraft, heardSources, quotable, recordSources, ruleDraft, type DiarySource } from "./diary.ts";
 import { richFacts } from "./fixtures.test-helper.ts";
+import { causal, diaryLine } from "./rules.ts";
 import { weeklyCandidates } from "./insights.ts";
 
 const ans = answerSources([
@@ -122,8 +123,8 @@ describe("초안 짜기", () => {
   it("규칙 초안의 모든 문장이 가드를 넘고, 600자 안, 「달력:」 머리말·마침표 앞 빈칸이 없다", () => {
     const d = ruleDraft(sources);
     for (const s of d) expect(s.text).not.toMatch(/^[가-힣·\s]+:\s|\s\./);
-    // 인용엔 말한 사람이 붙는다
-    expect(d.filter((s) => s.quote).every((s) => /화자 \d/.test(s.text))).toBe(true);
+    // 화자 번호 같은 기계 말은 쓰지 않는다
+    expect(d.some((s) => /화자/.test(s.text))).toBe(false);
     for (const s of d) expect(checkSentence(s, map)).toEqual({ ok: true, why: null });
     expect(d.reduce((n, s) => n + s.text.length + 1, 0)).toBeLessThanOrEqual(600);
   });
@@ -131,6 +132,38 @@ describe("초안 짜기", () => {
     const long = Array.from({ length: 12 }, (_v, i) => ({ text: "가".repeat(60), src: i % 2 ? ("record" as const) : ("answer" as const), refs: [`x${i}`], quote: false }));
     const c = capLength(long, 400);
     expect(c.every((s) => s.src === "answer")).toBe(true);
+  });
+});
+
+describe("일기 문장 꼴(Fable 재판정)", () => {
+  it("보기 답은 질문의 뜻을 살린 문장으로, 이어 물음은 머리말 없이 부모 답과 한 문장", () => {
+    expect(causal("시간이 있었다")).toBe("시간이 있어서");
+    expect(causal("미리 정해 뒀다")).toBe("미리 정해 둬서");
+    expect(causal("꼼꼼히 챙겼다")).toBe("꼼꼼히 챙겨서");
+    expect(causal("가족")).toBeNull();
+    expect(diaryLine("e40_one_year_scene", "가족", { goal: "부수입 12번 만들기" })).toBe("부수입 12번 만들기를 이루면 가족에게 가장 먼저 말하고 싶다.");
+    expect(diaryLine("e27_good_thing.f", "시간이 있었다", { p: "6.0km 러닝" })).toBe("6.0km 러닝은 시간이 있어서 잘됐다.");
+    expect(diaryLine("e42_easy_person", "없었다", {})).toBe("오늘은 특별히 편했던 사람이 없었다.");
+    for (const qid of ["e19_like_me.f", "e27_good_thing.f", "e41_energy_up.f", "e30_closer", "e38_note_tomorrow"]) expect(diaryLine(qid, "끝까지 했다", { p: "러닝", goal: "g" })).not.toMatch(/^[가-힣 ]+:\s/);
+  });
+  it("거리두기 답은 「친구라면 「…」라고 해 줬을 거다」로만, 앞의 힘든 답은 그대로 따로", () => {
+    const src = answerSources([
+      { id: 7, slot: "evening", qid: "", q: "어떤 점이 좋았어요?", answer: "몰라 오늘 진짜 힘들었다 짜증났다", vals: {}, followup: true },
+      { id: 8, slot: "evening", qid: "e28_distancing", q: "친구가 오늘 같은 날을 보냈다면 뭐라고 해 주겠어요?", answer: "진짜 힘들었겠다 짜증날 만도 해 오늘은 그냥 푹 쉬어", vals: {}, followup: true },
+    ]);
+    const m = new Map(src.map((x) => [x.id, x]));
+    expect(ruleDraft(src).map((x) => x.text)).toEqual(["몰라 오늘 진짜 힘들었다 짜증났다.", "친구라면 「진짜 힘들었겠다 짜증날 만도 해 오늘은 그냥 푹 쉬어」라고 해 줬을 거다."]);
+    expect(checkSentence({ text: "친구라면 「진짜 힘들었겠다 짜증날 만도 해 오늘은 그냥 푹 쉬어」라고 해 줬을 거다.", refs: ["a8"] }, m).ok).toBe(true);
+    // 뜻을 바꿔 옮긴 모델 문장은 버린다
+    expect(checkSentence({ text: "진짜 힘들었다, 짜증날 만도 해.", refs: ["a8"] }, m).why).toBe("거리두기 답의 꼴");
+    expect(checkSentence({ text: "「진짜 힘들었겠다」라는 말을 화자 1이 했다.", refs: ["a8"] }, m).ok).toBe(false);
+  });
+  it("저녁에 쓸 답이 없으면 아침 답이라도 쓴다(답한 날엔 초안)", () => {
+    const src = answerSources([
+      { id: 1, slot: "morning", qid: "m07_done_one", q: "q", answer: "아이 수영 강습", vals: {}, followup: false },
+      { id: 2, slot: "evening", qid: "e13_feeling_word", q: "q", answer: "몰라", vals: {}, followup: false },
+    ]);
+    expect(src.map((x) => x.id)).toEqual(["a1"]);
   });
 });
 

@@ -134,8 +134,8 @@ export function heardSources(f: DayFacts): DiarySource[] {
     // 인사·맞장구가 아니라 내용 있는 말 — 인용할 만한 말 가운데 가장 긴 것, 말한 사람(화자 번호)을 붙인다
     const line = [...t.lines].filter((l) => quotable(l.text)).sort((a, b) => b.text.length - a.text.length)[0];
     if (line && q < 4) {
-      const who = line.speaker ? `화자 ${line.speaker}` : "누군가";
-      out.push({ id: `q${++q}`, kind: "quote", label: `들은 말 ${hm(t.at)} · ${who}`, text: squash(line.text), line: `${hm(t.at)}에 ${who}에게서 「${squash(line.text).replace(/[.。]$/, "")}」라는 말을 들었다.`, order: 40 + n + 0.5 });
+      // 화자 번호(「화자 1」)는 기계 말이라 일기에 쓰지 않는다 — 누구인지 모르면 「…라는 말을 들었다」(Fable 재판정)
+      out.push({ id: `q${++q}`, kind: "quote", label: `들은 말 ${hm(t.at)}`, text: squash(line.text), line: `${hm(t.at)}에 「${squash(line.text).replace(/[.。]$/, "")}」라는 말을 들었다.`, order: 40 + n + 0.5 });
     }
   }
   return out;
@@ -154,23 +154,30 @@ export interface AnswerInput {
 
 /** 답 → 재료. 「모르겠어요·없음·건너뜀」은 재료가 아니다. 한 줄(E-34)이 맨 앞, 내일 걸음이 맨 끝 */
 export function answerSources(answers: AnswerInput[]): DiarySource[] {
-  return answers
-    // 아침 답(계획·다짐)은 따로 쓰지 않는다 — 저녁 질문이 그것을 이어 물었으면(M-7 → E-15, M-6 → E-12) 그 저녁 문장 틀이 아침 것을 같이 쓴다(Fable 판정 O-29).
-    // 위기 다음 날 아침 한 줄(M-13)만은 그날 일기 재료다
-    .filter((a) => a.slot !== "morning" || a.qid === "m13_gentle_line")
-    .filter((a) => (/\d/.test(a.answer) || squash(a.answer).replace(/[\s.,!?…~]/g, "").length >= 2) && !/^(없음|없어|없었|몰라|모르겠|패스|글쎄|ㅇㅇ)/.test(squash(a.answer)))
-    .map((a) => {
-      const order =
-        a.qid === "e34_one_line" || a.qid === "m13_gentle_line" ? 0 : a.slot === "morning" ? 10 + a.id / 1e6 : /^e(25|22|38)_/.test(a.qid) || /내일/.test(a.q) ? 90 + a.id / 1e6 : 60 + a.id / 1e6;
-      return { id: `a${a.id}`, kind: "answer" as const, label: a.slot === "morning" ? "아침 질문" : a.followup ? "이어 물음" : "저녁 질문", text: squash(a.answer), q: a.q, qid: a.qid, vals: a.vals, order };
-    });
+  // 쓸 만한 답: 「없음·몰라」가 아니거나, 그 보기에 따로 일기 문장이 있는 것(E-42 「없었다」 → 「편했던 사람이 없었다」)
+  const good = (a: AnswerInput) => {
+    const t = squash(a.answer);
+    const item = byId(a.qid.replace(/\.f$/, ""));
+    const by = a.qid.endsWith(".f") ? item?.followUp.ask?.diaryBy : item?.diaryBy;
+    if (by?.[t]) return true;
+    return (/\d/.test(t) || t.replace(/[\s.,!?…~]/g, "").length >= 2) && !(/^(없음|없어|없었|몰라|모르겠|패스|글쎄|ㅇㅇ)/.test(t) && t.length <= 8); // 「몰라 오늘 진짜 힘들었다」는 답이다
+  };
+  // 아침 답(계획·다짐)은 따로 쓰지 않는다 — 저녁 질문이 이어 물었으면(M-7 → E-15) 그 저녁 문장 틀이 같이 쓴다(Fable 판정 O-29).
+  // 다만 저녁에 쓸 답이 없는 날은 아침 답이라도 쓴다(답한 날엔 초안이 있어야 한다 — Fable 재판정).
+  let keep = answers.filter((a) => (a.slot !== "morning" || a.qid === "m13_gentle_line") && good(a));
+  if (!keep.length) keep = answers.filter(good);
+  return keep.map((a) => {
+    const order =
+      a.qid === "e34_one_line" || a.qid === "m13_gentle_line" ? 0 : a.slot === "morning" ? 10 + a.id / 1e6 : /^e(25|22|38)_/.test(a.qid) || /내일/.test(a.q) ? 90 + a.id / 1e6 : 60 + a.id / 1e6;
+    return { id: `a${a.id}`, kind: "answer" as const, label: a.slot === "morning" ? "아침 질문" : a.followup ? "이어 물음" : "저녁 질문", text: squash(a.answer), q: a.q, qid: a.qid, vals: a.vals, order };
+  });
 }
 
 // ── 가드 ─────────────────────────────
 
 /** 일기에 붙여도 되는 이음말·뼈대 말(OTTO 가 이은 말 — 접속·순서만 허용, research §5.2) */
 const GLUE = new Set(
-  "오늘 하루 가장 제일 그리고 그래서 그런데 그러다 그때 그날 아침 아침에 점심 저녁 저녁에 밤 밤에 내일 내일은 했다 했고 있었다 있었고 갔다 왔다 나는 내가 나 다시 또 조금 좀 정도 것 거 일 때 중 쪽 동안 다음 뒤 앞 먼저 끝나고 하고 하기로 했다 기분은 기분 들은 말 대화 이야기 얘기 했다고 라고 한다 하는 하다 하면 했던 됐다 되었다 이다 였다 이었다 같다 것은 건 데 에서 에 은 는 이 가 을 를 와 과 도 만 처럼 보다 한 두 세 번 회 개 건 분 시 원 만 km kg 체중 지출 운동 기록 달력 식사 할 정한 정했다 남은 작은 오늘은 오늘도 해서 했지만 했는데 하려다 라는 라고 이라는 이라고 말을 말이 들었다 들었고 말했다 하더라 한다고 했다며"
+  "오늘 하루 가장 제일 그리고 그래서 그런데 그러다 그때 그날 아침 아침에 점심 저녁 저녁에 밤 밤에 내일 내일은 했다 했고 있었다 있었고 갔다 왔다 나는 내가 나 다시 또 조금 좀 정도 것 거 일 때 중 쪽 동안 다음 뒤 앞 먼저 끝나고 하고 하기로 했다 기분은 기분 들은 말 대화 이야기 얘기 했다고 라고 한다 하는 하다 하면 했던 됐다 되었다 이다 였다 이었다 같다 것은 건 데 에서 에 은 는 이 가 을 를 와 과 도 만 처럼 보다 한 두 세 번 회 개 건 분 시 원 만 km kg 체중 지출 운동 기록 달력 식사 할 정한 정했다 남은 작은 오늘은 오늘도 해서 했지만 했는데 하려다 라는 라고 이라는 이라고 친구라면 해 줬을 거다 말을 말이 들었다 들었고 말했다 하더라 한다고 했다며"
     .split(" "),
 );
 
@@ -292,6 +299,10 @@ export function checkSentence(s: { text: string; refs: string[] }, sources: Map<
   if (!s.refs.length) return { ok: false, why: "근거 없음" };
   const refs = s.refs.map((r) => sources.get(r));
   if (refs.some((r) => !r)) return { ok: false, why: "없는 근거" };
+  // 기계 말(화자 번호)은 쓰지 않는다
+  if (/화자\s*\d/.test(text)) return { ok: false, why: "화자 번호" };
+  // 거리두기 답은 「친구라면 「…」라고 해 줬을 거다」 꼴로만 — 내 말로 바꿔 적으면 뜻이 바뀐다(「…힘들었겠다」 → 「…힘들었다」, Fable 재판정)
+  if (refs.some((r) => r!.qid === "e28_distancing") && !/친구라면\s*「[^」]+」/.test(text)) return { ok: false, why: "거리두기 답의 꼴" };
   let src = refs.map((r) => `${r!.label} ${r!.text} ${r!.q ?? ""} ${r!.vals ? Object.values(r!.vals).join(" ") : ""}`).join(" ");
   // 같은 뜻의 다른 꼴: 「수 5.2km 러닝」의 수 = 수요일, 「19:30」 = 오후·저녁 7시 30분(재료에 이미 있는 값만 바꿔 적는다)
   src += ` ${[...src.matchAll(/(?:^|\s)([월화수목금토일])(?=\s)/g)].map((m) => `${m[1]}요일`).join(" ")}`;
@@ -332,7 +343,7 @@ const srcOf = (refs: (DiarySource | undefined)[]): DraftSentence["src"] => {
 /** 재료 하나 → 규칙 문장(모델이 없거나 모델 문장이 가드에 걸렸을 때) */
 export function ruleSentence(s: DiarySource): DraftSentence {
   if (s.kind === "answer") {
-    const item = s.qid ? byId(s.qid) : undefined;
+    const item = s.qid ? byId(s.qid.replace(/\.f$/, "")) : undefined;
     const text = item ? diaryLine(s.qid!, s.text, s.vals ?? {}) : /[.!?。…」]$/.test(s.text) ? s.text : `${s.text}.`;
     return { text, src: "answer", refs: [s.id], quote: false };
   }

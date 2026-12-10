@@ -103,6 +103,8 @@ export interface AskMeta {
   hint?: string | null;
   /** 사용자가 답을 고친 때 */
   editedAt?: string;
+  /** 규칙이 고를 질문이 없어 대신 넣은 질문 */
+  why?: "fallback";
 }
 
 export interface DraftRow {
@@ -175,6 +177,8 @@ const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** 초안 보관 기간(확정하지 않은 초안은 7일 뒤 지움 — O-29) */
 export const DRAFT_KEEP_DAYS = 7;
+/** 아침 한 줄 질문(고를 질문이 없는 날)의 보기 — 위기 다음 날에는 보기 없이 */
+const MORNING_LINE_CHOICES = ["푹 잤다", "조금 피곤하다", "바쁜 날이 될 것 같다", "느긋한 아침"];
 /** 정한 「알게 된 것」 key 가 쉬는 날 수(8주) */
 export const INSIGHT_REST_DAYS = 56;
 /** 저녁 답을 받는 끝(다음 날 03:00) */
@@ -382,7 +386,13 @@ export class DailyService {
         return { asks: [a], created: true, push: false, why: null };
       }
       const pos = positions({ day, slot, facts, history: this.history(day), answers: {}, known: this.knownKeys() });
-      const asks = await this.placePicks(day, slot, pos, facts);
+      let asks = await this.placePicks(day, slot, pos, facts);
+      // 아침은 늘 하나: 고를 질문이 없으면(모두 쉬는 중·그날 맞는 빈칸 없음) 쉬운 한 줄 질문으로, 까닭은 로그에(Fable 재판정 — 일요일 아침 0개)
+      if (!asks.length) {
+        this.d.log(`매일 질문: ${day} 아침 — 고를 질문 없음(후보 ${pos.length}자리), 한 줄 질문으로`);
+        const g = GENTLE_MORNING;
+        asks = [this.insert({ day, slot, seq: 1, qid: g.id, kind: "question", text: g.text, form: "choice", choices: MORNING_LINE_CHOICES, meta: { vals: {}, reflect: "plain", pickedBy: "rules", why: "fallback" } })];
+      }
       return { asks, created: asks.length > 0, push: asks.length > 0, why: null };
     }
     // 저녁
@@ -848,11 +858,19 @@ export class DailyService {
 
   /** 초안 재료(답 → 기록 → 들은 대화) */
   sources(day: string): DiarySource[] {
-    const answers: AnswerInput[] = this.asks(day)
+    const all = this.asks(day);
+    const byIdMap = new Map(all.map((a) => [a.id, a]));
+    const answers: AnswerInput[] = all
       .filter((a) => a.status === "answered" && a.kind !== "system" && a.answer && a.meta.closed !== "crisis")
-      .map((a) => ({ id: a.id, slot: a.slot, qid: a.qid.replace(/\.f$/, ""), q: a.text, answer: a.answer!, vals: a.meta.vals ?? {}, followup: a.kind === "followup" }));
-    // follow-up 답은 은행 일기 틀을 쓰지 않는다(부모 질문 틀과 다름)
-    const src = answerSources(answers).map((s) => (s.label === "이어 물음" ? { ...s, qid: "" } : s));
+      .map((a) => {
+        const parent = a.parentId ? byIdMap.get(a.parentId) : undefined;
+        // follow-up 답은 부모의 follow-up 일기 틀({p} = 부모 답, 「6.0km 러닝은 시간이 있어서 잘됐다」). 거리두기는 제 틀(「친구라면 「…」」).
+        // 힘든 말은 틀 없이 그 말 그대로 한 문장(Fable 판정 — 「아이 수영 강습은 진짜 힘들었다서 좋았다」 같은 꼴을 막는다)
+        const qid = a.qid === DISTANCING.id ? a.qid : isHardText(a.answer!) ? "" : a.kind === "followup" ? `${a.qid.replace(/\.f$/, "")}.f` : a.qid;
+        const vals = { ...(a.meta.vals ?? {}), ...(parent?.answer ? { p: keyPhrase(parent.answer, (parent.meta.choice ?? -1) >= 0, 20) ?? cutWords(parent.answer, 20) } : {}) };
+        return { id: a.id, slot: a.slot, qid, q: a.text, answer: a.answer!, vals, followup: a.kind === "followup" };
+      });
+    const src = answerSources(answers);
     const f = this.facts(day);
     return [...src, ...recordSources(f), ...heardSources(f)];
   }
@@ -874,7 +892,12 @@ export class DailyService {
     if (this.crisisDay(day)) return save({ status: "skipped", sentences: [], sources: [], mood: null, note: "오늘은 초안을 만들지 않았어요", by: "rules" });
     if (this.answeredCount(day) === 0) return null;
     const sources = this.sources(day);
-    if (!sources.some((s) => s.kind === "answer")) return null;
+    // 답한 날엔 초안을 만든다: 쓸 만한 답이 없으면(「몰라」만) 기록·들은 대화로, 그것도 없으면 그렇다고 한 줄(Fable 재판정)
+    let shortNote: string | null = null;
+    if (!sources.some((s) => s.kind === "answer")) {
+      if (!sources.length) return save({ status: "skipped", sentences: [], sources: [], mood: null, note: "답이 짧고 그날 기록도 없어 초안을 만들지 않았어요", by: "rules" });
+      shortNote = "답이 짧아 기록과 들은 대화로만 모았어요";
+    }
     let sentences: DraftSentence[] | null = null;
     let by: DraftRow["by"] = "rules";
     let note: string | null = null;
@@ -897,6 +920,7 @@ export class DailyService {
       }
     }
     sentences ??= ruleDraft(sources);
+    if (shortNote) note = note ? `${shortNote} · ${note}` : shortNote;
     const feel = this.asks(day, "evening").find((a) => a.qid === "e13_feeling_word" && a.status === "answered");
     const mood = feel?.meta.choice != null ? (MOOD_OF[feel.choices[feel.meta.choice] ?? ""] ?? null) : null;
     return save({ status: "draft", sentences, sources, mood, note, by });

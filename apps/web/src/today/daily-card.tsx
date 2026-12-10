@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WordLinks } from "../design/index.ts";
 import { DictateButton } from "../dictate-button.tsx";
+import { openChatSheet } from "../shell/line-events.ts";
 import { currentAsk, dailyApi, dayKo, slotOf, type DailyApi, type DailyAsk, type DailyInsight, type DailyView } from "./daily-api.ts";
 import "./daily.css";
 
@@ -86,6 +87,11 @@ export function DailyCardBody({ view, busy = false, act }: { view: DailyView; bu
             </p>
           ))}
           <WordLinks items={[{ label: "109 전화", href: "tel:109" }, { label: "1577-0199 전화", href: "tel:15770199" }, { label: "119 전화", href: "tel:119" }]} />
+          <p className="daily-ask__quiet">
+            <button type="button" className="d-word d-word--seal" data-crisis-chat onClick={() => openChatSheet({ context: { tab: "today", screen: "today" } })}>
+              <span className="d-word__text">OTTO 에게 말하기</span>
+            </button>
+          </p>
           {view.crisisDay && act.undoCrisis ? (
             <p className="daily-ask__quiet">
               <button type="button" className="d-word" data-undo-crisis disabled={busy} onClick={() => act.undoCrisis?.(view.crisisDay!)}>

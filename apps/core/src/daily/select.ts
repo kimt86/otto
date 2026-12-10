@@ -78,10 +78,23 @@ const isLastDays = (day: string, n: number) => {
   return next.slice(0, 7) !== day.slice(0, 7);
 };
 
+/**
+ * 장애물 글이 요일을 말하면 그 요일에만 묻는다(Fable 재판정 — 「주말에 애들 보느라…」를 평일에 묻지 않는다).
+ * 주말·토요일·일요일 → 주말만, 평일·출근·퇴근·야근·회사·회의 → 평일만, 「월요일」 같은 요일 이름 → 그 요일만. 말이 없으면 늘.
+ */
+export function obstacleFits(text: string, dow: number): boolean {
+  const days = [...text.matchAll(/([월화수목금토일])요일/g)].map((m) => "일월화수목금토".indexOf(m[1]!));
+  if (days.length) return days.includes(dow);
+  const weekend = dow === 0 || dow === 6;
+  if (/(주말|휴일)/.test(text)) return weekend;
+  if (/(평일|출근|퇴근|야근|회사|회의|업무)/.test(text)) return !weekend;
+  return true;
+}
+
 /** 목표 하나 고르기: 아침이 기댄 목표 → 장애물 있는 목표(장애물 질문) → 날마다 돌림 */
 function pickGoal(goals: GoalLine[], day: string, o: { want?: "obstacle" | "activity"; prefer?: string | null | undefined } = {}): GoalLine | null {
   let pool = goals;
-  if (o.want === "obstacle") pool = goals.filter((g) => g.obstacle);
+  if (o.want === "obstacle") pool = goals.filter((g) => g.obstacle && obstacleFits(g.obstacle.if, new Date(`${day}T00:00:00Z`).getUTCDay()));
   if (o.want === "activity") pool = goals.filter((g) => g.kind === "activity" || g.kind === "meal");
   if (!pool.length) return null;
   const pref = o.prefer ? pool.find((g) => g.id === o.prefer) : undefined;
@@ -244,7 +257,8 @@ const TINY: Record<GoalLine["kind"], string[]> = {
 export function dayChoices(item: BankItem, f: DayFacts, vals: Record<string, string>, goal: GoalLine | null): string[] {
   const base = item.choices ?? [];
   const weekend = f.dow === 0 || f.dow === 6;
-  const lead = (l: string[], max = 4) => uniq([...l, ...base]).slice(0, max);
+  // 그날 운동 장면이 보기 앞에 있으면 기본 보기의 「운동·운동했다」는 뺀다(「5.2km 러닝」과 「운동」이 겹친다 — Fable 재판정)
+  const lead = (l: string[], max = 4) => uniq([...l, ...base.filter((b) => !(f.workoutsToday.length && l.length && /^운동/.test(b)))]).slice(0, max);
   switch (item.id) {
     case "m01_cal_shift":
       // 저녁 일정이라 그 뒤는 없다 — 그 앞이나 다른 날
@@ -315,7 +329,8 @@ export function topicsOf(item: BankItem, f: DayFacts, vals: Record<string, strin
   const same = (c: string, name: string) => c === name || (c.endsWith("…") && name.startsWith(c.slice(0, -1)));
   for (const c of choices) {
     if (f.workoutsToday.some((w) => same(c, short(w.name)))) out.add("workout");
-    const ev = f.calendarToday.find((e) => same(c, short(e.title)));
+    // 「오후 6시 30분 아이 학원」처럼 시각을 붙여 줄인 보기도 그 일정이다
+    const ev = f.calendarToday.find((e) => same(c, short(e.title)) || (e.title.length >= 4 && c.includes(e.title.slice(0, 4))));
     if (ev) cal(ev.title);
     if (f.todosDoneToday.some((t) => same(c, short(t)))) out.add(`done:${c}`);
     if (f.oldTodo && same(c, short(f.oldTodo.title))) out.add("todo");
@@ -327,6 +342,7 @@ export function topicsOf(item: BankItem, f: DayFacts, vals: Record<string, strin
 export function fillItem(item: BankItem, f: DayFacts, a: TodayAnswers): Omit<Filled, "score"> | null {
   const { vals, goalId } = fillValues(item, f, a);
   const text = fillTemplate(item.text, vals);
+  if (/\{[a-zA-Z0-9]+\}/.test(text)) return null; // 못 채운 빈칸(요일에 안 맞는 장애물 등)
   const choices = dayChoices(item, f, vals, f.goals.find((g) => g.id === goalId) ?? null);
   if (checkQuestion(text, choices)) return null;
   return { item, text, choices, source: item.source ? fillTemplate(item.source, vals) : null, vals, goalId, topics: topicsOf(item, f, vals, choices) };
@@ -358,6 +374,8 @@ export function eligible(input: SelectInput): Omit<Filled, "score">[] {
     if (item.slot !== input.slot) continue;
     if (!item.trigger.every((t) => triggerHolds(t, input.facts, input.answers))) continue;
     if (input.lowMood && item.avoidIf.includes("low_mood_today")) continue;
+    // E-40(목표를 이룬 날 장면)은 힘든 말이 나온 날·주말 저녁엔 묻지 않는다(Fable 재판정 — 상상이 드는 질문이라 지친 저녁에 3점)
+    if (item.id === "e40_one_year_scene" && (input.lowMood || input.facts.dow === 0 || input.facts.dow === 6)) continue;
     if (resting(item, input.day, input.history)) continue;
     const f = fillItem(item, input.facts, input.answers);
     if (f) out.push(f);
@@ -425,14 +443,16 @@ export function positions(input: SelectInput): Position[] {
   const base = (x: Omit<Filled, "score">) => Math.min(sinceUsed(x.item.id, input.day, input.history), 30) / 30 + jitter(input.day, x.item.id) * 0.5 + (x.source ? 0.3 : 0);
   const out: Position[] = [];
   const take = (role: string, list: Filled[], fallback = true) => {
-    const free = (l: Filled[]) =>
+    const free = (l: Filled[], topicsOk = true) =>
       l
-        .filter((x) => !used.has(x.item.id) && (catToday.get(x.item.category) ?? 0) < 2 && !x.topics.some((t) => topicsUsed.has(t)))
+        .filter((x) => !used.has(x.item.id) && (catToday.get(x.item.category) ?? 0) < 2 && (!topicsOk || !x.topics.some((t) => topicsUsed.has(t))))
         .sort((a, b) => b.score - a.score)
         .slice(0, 5);
     let c = free(list);
     // 자리 조건에 맞는 것이 다 쉬는 중이면 남은 것 중에서(자리 수는 지킨다)
     if (!c.length && fallback) c = free(pool.map((x) => ({ ...x, score: base(x) })));
+    // 자리가 하나도 없게 되면(아침 보기가 그날 장면을 다 짚은 날) 하루 한 기록 규칙을 이 한 자리만 늦춘다 — 저녁을 비우지 않는다
+    if (!c.length && fallback && !out.length) c = free(pool.map((x) => ({ ...x, score: base(x) })), false);
     if (!c.length) return;
     out.push({ role, candidates: c });
     used.add(c[0]!.item.id);

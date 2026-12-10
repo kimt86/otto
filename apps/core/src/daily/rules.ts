@@ -332,18 +332,35 @@ export const RESTART_TEXT = "새 주(새 달)가 시작됐어요. 매일 질문�
 
 /** 은행 질문 하나의 diary 틀 → 일기 문장(빈칸 값 + 답) */
 export function diaryLine(qid: string, answer: string, vals: Record<string, string>): string {
-  // follow-up 답(qid 「…​.f」)은 부모의 follow-up 일기 틀
+  // follow-up 답(qid 「…​.f」)은 부모의 follow-up 일기 틀({p} = 부모 답)
   const follow = qid.endsWith(".f");
   const item = byId(follow ? qid.slice(0, -2) : qid);
   const a = squash(answer).replace(/[.。]+$/, "").replace(/\s+—\s+/g, ", ");
-  const tpl = (follow ? item?.followUp.ask?.diary : item?.diary) ?? "{a}";
-  // 질문 틀을 옮기지 않는다(Fable 판정 O-29 — 「…싶으면 좋을 한 가지는 …이었다」): 답이 이미 문장이고 틀에 다른 빈칸이 없으면 답 그대로
-  const onlyA = !/\{(?!a\})[a-zA-Z0-9]+\}/.test(tpl);
+  const by = follow ? item?.followUp.ask?.diaryBy : item?.diaryBy;
+  let tpl = by?.[a] ?? (follow ? item?.followUp.ask?.diary : item?.diary) ?? "{a}";
+  const aSeo = causal(a);
+  // 「…해서」 꼴이 필요한데 답이 그 꼴로 안 바뀌면(글 답) 틀 없이 답 그대로
+  if (tpl.includes("{aSeo}") && !aSeo) tpl = "{a}";
+  // 질문 틀을 옮기지 않는다(Fable 판정 O-29 — 「…싶으면 좋을 한 가지는 …이었다」): 답이 이미 긴 문장이고 틀에 다른 빈칸이 없으면 답 그대로
+  // 「{a}」로 옮기는 틀(거리두기 「친구라면 「…」라고」)은 늘 틀을 쓴다
+  const onlyA = !/\{(?!a\})[a-zA-Z0-9]+\}/.test(tpl) && !tpl.includes("「{a}」");
   // 짧은 답(「내일 한다」)은 문장이어도 틀이 있어야 뜻이 산다 — 열 글자 이상만 그대로
   const sentence = a.length >= 10 && /(다|요|음|함|어|네|지|죠)$/.test(a);
-  let s = onlyA && sentence ? a : squash(fillTemplate(tpl, { ...vals, a }).replace(/\{[a-zA-Z0-9]+\}/g, ""));
+  let s = onlyA && sentence ? a : squash(fillTemplate(tpl, { ...vals, a, ...(aSeo ? { aSeo } : {}) }).replace(/\{[a-zA-Z0-9]+\}/g, ""));
   if (!/[.!?。…」"]$/.test(s)) s = `${s}.`;
   return tidy(s);
+}
+
+/** 「…했다·있었다·뒀다」 → 「…해서·있어서·둬서」(일기 틀 「{aSeo} 잘됐다」). 「다」로 안 끝나면 null */
+export function causal(a: string): string | null {
+  const m = /^(.*)(.)다$/.exec(a);
+  if (!m) return null;
+  const c = m[2]!.charCodeAt(0) - 0xac00;
+  if (c < 0 || c > 11171) return null;
+  const jong = c % 28;
+  if (jong === 20) return `${m[1]}${String.fromCharCode(0xac00 + c - 20)}서`; // ㅆ 받침 떼기(했 → 해, 뒀 → 둬)
+  // 받침 없는 현재형(「옮긴다」 같은 꼴)은 바꾸지 않는다
+  return null;
 }
 
 /** 문장 다듬기: 마침표 앞 빈칸·겹친 마침표(「… .」「..」) */

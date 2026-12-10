@@ -19,7 +19,7 @@ import {
   ruleReflection,
   type EveningHistory,
 } from "./rules.ts";
-import { dayChoices, eligible, fillItem, positions, resting, type PastAsk } from "./select.ts";
+import { dayChoices, eligible, fillItem, obstacleFits, positions, resting, type PastAsk } from "./select.ts";
 import { addDays, goalRecordsFor, type DayFacts, type GoalLine } from "./context.ts";
 
 describe("은행", () => {
@@ -178,6 +178,7 @@ describe("고르기·돌림·쉬는 기간", () => {
     // 보기로 내민 그날 장면도 짚은 것으로 센다(아침 「이건 했다」 보기와 저녁 「잘된 일」 보기가 같은 일정을 내밀지 않게)
     const m07 = fillItem(byId("m07_done_one")!, f, {})!;
     expect(m07.topics.some((t) => t.startsWith("cal:"))).toBe(true);
+    expect(fillItem(byId("m03_hard_moment")!, f, {})!.topics.some((t) => t.startsWith("cal:"))).toBe(true);
     // 아침 보기의 오래된 할 일 = 저녁 E-26 과 같은 할 일(평가 9회째 하루 판정)
     if (f.oldTodo && m07.choices.includes(f.oldTodo.title.slice(0, 14).trim())) expect(m07.topics).toContain("todo");
     // 오늘 운동 기록(목표 쪽)이 있으면 E-30 은 오지 않는다
@@ -193,6 +194,18 @@ describe("고르기·돌림·쉬는 기간", () => {
     const works = [{ name: "테니스", minutes: 60 }, { name: "5.2km 러닝", minutes: 31 }] as DayFacts["workoutsToday"];
     expect(goalRecordsFor(run, f, works)).toEqual(["5.2km 러닝"]);
     expect(goalRecordsFor(weight, f, works)).toEqual([]);
+  });
+
+  it("요일을 말하는 장애물은 그 요일에만", () => {
+    expect(obstacleFits("주말에 애들 보느라 시간이 없으면", 6)).toBe(true);
+    expect(obstacleFits("주말에 애들 보느라 시간이 없으면", 2)).toBe(false);
+    expect(obstacleFits("야근하고 늦게 들어온 날이면", 0)).toBe(false);
+    expect(obstacleFits("수요일 회의가 길어지면", 3)).toBe(true);
+    expect(obstacleFits("수요일 회의가 길어지면", 4)).toBe(false);
+    expect(obstacleFits("비가 오면", 0)).toBe(true);
+    // 가짜 목표의 장애물 「야근하고 늦게 들어온 날이면」은 일요일엔 빈칸을 못 채워 질문이 오지 않는다
+    const sun = "2026-12-20";
+    expect(eligible({ day: sun, slot: "morning", facts: richFacts(sun), history: [], answers: {} }).some((x) => x.vals.obstacleIf)).toBe(false);
   });
 
   it("M-1 은 저녁 일정만, 주말에는 주말 보기", () => {

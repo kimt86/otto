@@ -246,6 +246,27 @@ describe("매일 질문", () => {
     expect((await t.call("PUT", `/daily/asks/${q.id}/answer`, { choice: 99 })).status).toBe(400);
   });
 
+  it("아침은 늘 하나: 고를 질문이 다 쉬는 날은 한 줄 질문(보기 있음), 까닭은 로그", async () => {
+    const t = await make("2026-12-20T09:00:10"); // 일요일
+    const { BANK } = await import("../daily/bank.ts");
+    const ins = t.db.prepare("INSERT INTO daily_asks (day, slot, seq, qid, kind, text, form, status, answer, created_at) VALUES ('2026-12-19', 'morning', ?, ?, 'question', 'q', 'short', 'answered', 'x', 'x')");
+    BANK.filter((b) => b.slot === "morning").forEach((b, i) => ins.run(i + 1, b.id));
+    await t.tick();
+    const m = t.svc.asks("2026-12-20", "morning");
+    expect(m.map((a) => a.qid)).toEqual(["m13_gentle_line"]);
+    expect(m[0]!.choices.length).toBeGreaterThan(1);
+  });
+
+  it("답한 날엔 초안: 아침 답 + 저녁 「없었다」만 있어도 만든다", async () => {
+    const t = await make("2026-12-19T23:00:10");
+    const ins = t.db.prepare("INSERT INTO daily_asks (day, slot, seq, qid, kind, text, form, choices_json, status, answer, meta_json, created_at) VALUES ('2026-12-19', ?, 1, ?, 'question', 'q', 'choice', '[]', 'answered', ?, '{}', 'x')");
+    ins.run("morning", "m07_done_one", "아이 수영 강습");
+    ins.run("evening", "e42_easy_person", "없었다");
+    const d = (await t.svc.build("2026-12-19"))!;
+    expect(d.status).toBe("draft");
+    expect(d.sentences.map((x) => x.text).join(" ")).toContain("편했던 사람이 없었다");
+  });
+
   it("잠금 화면: 돈·사람·할 일 질문이 있는 날은 푸시에 글 없이 「저녁 질문 N개」", async () => {
     expect(pushLead("evening", [{ qid: "e21_spent_more", text: "오늘 회식에 4.8만 원을 썼어요. 그만한 값이었어요?" }, { qid: "e13_feeling_word", text: "기분은요?" }])).toBe("저녁 질문 2개");
     expect(pushLead("evening", [{ qid: "e13_feeling_word", text: "기분은요?" }, { qid: "e41_energy_up", text: "기운은요?" }])).toBe("기분은요? (질문 2개)");

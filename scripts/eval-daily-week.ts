@@ -428,7 +428,9 @@ for (const d of WEEK) {
       );
   }
   const dr = svc.draftRow(d.day);
-  if (!dr) out("  일기 초안: 없음(그날 답이 없음)");
+  const answeredN = svc.asks(d.day).filter((a) => a.status === "answered" && a.kind !== "system").length;
+  if (!dr) out(`  일기 초안: 없음(${answeredN ? `답 ${answeredN}개가 있는데 초안이 없다 — 확인할 것` : "그날 답이 없음"})`);
+  else if (dr.status === "skipped") out(`  일기 초안: 만들지 않음 — ${dr.note ?? ""}`);
   else {
     const chars = dr.sentences.reduce((n, s) => n + s.text.length, 0);
     const quotes = dr.sentences.filter((s) => s.quote).length;

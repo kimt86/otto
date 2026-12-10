@@ -92,6 +92,7 @@ describe("매일 질문 자리", () => {
     );
     expect(h).toContain('href="tel:119"');
     expect(h).toContain("그런 뜻이 아니었어요");
+    expect(h).toContain("data-crisis-chat");
     expect(h).toContain("넘김");
   });
 
