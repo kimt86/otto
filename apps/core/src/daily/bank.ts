@@ -64,7 +64,11 @@ export type AvoidIf = "low_mood_today";
  */
 export interface FollowRule {
   when?: { choices?: number[]; re?: string; did?: boolean; noReason?: boolean; scaleDiff?: number; any?: boolean };
-  ask?: { text: string; choices?: string[]; form?: AnswerForm };
+  /**
+   * ask.text 의 {a} 는 답의 핵심 말(rules.keyPhrase — 보기 이름이나 짧은 답 그대로). 긴 글 답을 「…」로 잘라 되받지 않는다:
+   * 핵심 말을 못 뽑으면 noA(답을 되받지 않는 문장)를 묻는다. 보기는 고르기 쉽게(조사 2 §4 — 글 질문에도 그날에 맞춘 보기 + 직접 쓰기).
+   */
+  ask?: { text: string; noA?: string; choices?: string[]; form?: AnswerForm };
   reflect: "ifthen" | "affirm" | "plain";
 }
 
@@ -128,6 +132,7 @@ export const BANK: BankItem[] = [
     evidence: ["ifthen", "Parke2018"],
     goalLinked: true,
     text: "오늘 달력에 {eventTime} 「{event}」이 있네요. 그 일정 때문에 {activity}이 밀리면, 대신 언제 할까요?",
+    choices: ["점심때", "퇴근 뒤", "자기 전", "오늘은 쉰다"],
     source: "달력 · 오늘",
     diary: "{event} 때문에 {activity}이 밀리면 {a}에 하기로 했다.",
   }),
@@ -159,11 +164,16 @@ export const BANK: BankItem[] = [
     answerForm: "short",
     targetSec: 30,
     trigger: ["always"],
-    followUp: { when: { any: true }, ask: { text: "「{a}」에 걸리면, 그때 대신 할 작은 일 하나는요?" }, reflect: "ifthen" },
+    followUp: {
+      when: { any: true },
+      ask: { text: "「{a}」에 계획이 밀리면, 대신 할 작은 일 하나는요?", noA: "그때 계획이 밀리면, 대신 할 작은 일 하나는요?", choices: ["10분 걷기", "5분 스트레칭", "내일로 옮기기"] },
+      reflect: "ifthen",
+    },
     evidence: ["Parke2018"],
-    text: "오늘 하루 중 가장 걸릴 만한 때는 언제예요?",
-    choices: ["오전 회의", "점심 뒤", "퇴근 무렵", "저녁 집"],
-    diary: "아침에는 {a} 때가 가장 걸릴 것 같았다.",
+    text: "오늘 하루 중 계획이 가장 밀리기 쉬운 때는 언제예요?",
+    // 보기 앞쪽은 그날 달력(select.dayChoices), 나머지는 이것
+    choices: ["점심 뒤", "퇴근 무렵", "저녁 집에서"],
+    diary: "아침에는 {a}에 계획이 가장 밀릴 것 같았다.",
   }),
   B({
     id: "m04_tiny_step",
@@ -180,6 +190,7 @@ export const BANK: BankItem[] = [
     evidence: ["TinyHabits", "playbook-p9"],
     goalLinked: true,
     text: "오늘 「{goal}」 쪽으로 할 수 있는 가장 작은 한 가지는 뭐예요?",
+    // 보기는 목표 종류에 맞춘다(select.dayChoices — Tiny Habits 「아주 작게」의 예)
     source: "계획 · 올해 목표",
     diary: "{goal} 쪽으로 오늘 할 작은 일은 {a}.",
   }),
@@ -228,6 +239,8 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["Stoic-structure"],
     text: "오늘 끝날 때 '이건 했다' 싶으면 좋을 한 가지는요?",
+    // 보기 앞쪽은 오늘 달력·오래된 할 일(select.dayChoices)
+    choices: ["밀린 일 하나 끝내기", "운동 하나", "일찍 자기"],
     diary: "아침에 정한 '이건 했다' 하나는 {a}.",
   }),
   B({
@@ -242,11 +255,14 @@ export const BANK: BankItem[] = [
     trigger: ["has_people_today"],
     followUp: { reflect: "plain" },
     evidence: ["research-2-data"],
-    text: "없으면 '없음'도 괜찮아요. 오늘 달력의 「{people}」에서 챙기고 싶은 사람 한 명은요?",
+    text: "오늘 달력의 「{people}」, 그 자리에서 가장 챙기고 싶은 사람은 누구예요?",
+    // 보기는 일정 이름에 맞춘다(select.dayChoices)
+    choices: ["가족", "동료", "친구", "없음"],
     source: "달력 · 오늘",
   }),
   B({
     id: "m09_yesterday_progress",
+    family: "calendar_shift",
     no: 9,
     slot: "morning",
     category: "motivate",
@@ -272,7 +288,7 @@ export const BANK: BankItem[] = [
     answerForm: "choice",
     targetSec: 15,
     trigger: ["meal_goal"],
-    followUp: { when: { choices: [0, 1] }, ask: { text: "오늘 {a}은 뭐로 할까요?" }, reflect: "plain" },
+    followUp: { when: { choices: [0, 1] }, ask: { text: "오늘 {a}은 뭐로 할까요?", choices: ["샐러드", "밥 반 공기", "단백질 위주", "아직 모름"] }, reflect: "plain" },
     evidence: ["ifthen"],
     goalLinked: true,
     text: "오늘 식사 중 미리 정해 두고 싶은 끼니가 있어요?",
@@ -292,6 +308,7 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["research-1.10-assumed"],
     text: "이번 주 남은 날 중 가장 기대되는 때는요?",
+    // 보기는 이번 주 남은 요일(select.dayChoices)
   }),
   B({
     id: "m12_fresh_month",
@@ -308,6 +325,7 @@ export const BANK: BankItem[] = [
     goalLinked: true,
     cooldownDays: 28,
     text: "새 달이 시작됐어요. 이번 달 「{goal}」에서 바꿔 보고 싶은 것 하나만 고르면요?",
+    choices: ["횟수", "시간대", "방법", "그대로"],
     source: "계획 · 올해 목표",
   }),
 
@@ -338,7 +356,7 @@ export const BANK: BankItem[] = [
     answerForm: "scale",
     targetSec: 15,
     trigger: ["morning_energy_answered"],
-    followUp: { when: { scaleDiff: 3 }, ask: { text: "아침과 지금 사이, 오늘 무엇이 가장 크게 바꿨을까요?" }, reflect: "plain" },
+    followUp: { when: { scaleDiff: 3 }, ask: { text: "아침과 지금 사이, 오늘 무엇이 가장 크게 바꿨을까요?", choices: ["일", "잠·피로", "운동", "사람"] }, reflect: "plain" },
     evidence: ["P7", "Kocielnik2018-follow-previous"],
     text: "아침엔 에너지가 {m6}점이었어요(10 = 가장 가뿐). 지금은 몇 점이에요?",
     diary: "아침 에너지 {m6}점, 저녁엔 {a}점.",
@@ -353,9 +371,10 @@ export const BANK: BankItem[] = [
     answerForm: "short",
     targetSec: 30,
     trigger: ["morning_done_answered"],
-    followUp: { when: { did: true }, ask: { text: "오늘 그건 어떻게 해냈어요?" }, reflect: "affirm" },
+    followUp: { when: { did: true }, ask: { text: "「{m7}」, 오늘 어떻게 해냈어요?", noA: "오늘 그건 어떻게 해냈어요?", choices: ["시간을 미리 비웠다", "바로 시작했다", "누가 도와줬다"] }, reflect: "affirm" },
     evidence: ["Stoic-structure", "playbook-C7"],
     text: "아침에 '이건 했다' 싶은 걸로 「{m7}」을 말씀하셨어요. 오늘 어떻게 됐어요?",
+    choices: ["했다", "반쯤 했다", "못 했다"],
     diary: "아침에 정한 「{m7}」은 {a}.",
   }),
   B({
@@ -368,10 +387,13 @@ export const BANK: BankItem[] = [
     answerForm: "short",
     targetSec: 30,
     trigger: ["always"],
-    followUp: { when: { any: true }, ask: { text: "그때 뭘 하고 있었어요?" }, reflect: "plain" },
+    followUp: { reflect: "plain" },
     evidence: ["research-assumed-flow-scene"],
-    text: "오늘 가장 시간이 빨리 간 때는 언제였어요?",
-    diary: "시간이 가장 빨리 간 때는 {a}.",
+    // 보기를 시간대와 일로 섞지 않는다(평가 판정 — 「활동과 시간대가 섞여 생각이 필요」): 일로만 묻는다
+    text: "오늘 가장 시간이 빨리 간 일은 뭐였어요?",
+    // 보기 앞쪽은 오늘 달력·운동(select.dayChoices)
+    choices: ["회사 일", "가족과 시간", "혼자 쉬는 시간"],
+    diary: "시간이 가장 빨리 간 일은 {a}.",
   }),
   B({
     id: "e17_drained",
@@ -387,6 +409,7 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["Watkins2008-concrete"],
     text: "한 단어여도 돼요. 오늘 가장 기운을 뺀 일은 뭐였어요?",
+    choices: ["회의", "출퇴근 길", "야근", "집안일"],
     diary: "오늘 기운을 가장 뺀 일은 {a}.",
   }),
   B({
@@ -403,12 +426,14 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["research-2-data"],
     dataQuestion: true,
-    text: "오늘 달력의 「{people}」에서 기억나는 말 하나만 꼽으면요?",
+    text: "오늘 달력의 「{people}」, 다녀오고 나서 마음은 어땠어요?",
+    choices: ["가벼워졌다", "그대로다", "신경이 쓰인다", "아직 안 했다"],
     source: "달력 · 오늘",
-    diary: "{people}에서 기억나는 말은 {a}.",
+    diary: "「{people}」 뒤 마음은 {a}.",
   }),
   B({
     id: "e19_like_me",
+    family: "good_scene",
     no: 19,
     slot: "evening",
     category: "know",
@@ -417,10 +442,17 @@ export const BANK: BankItem[] = [
     answerForm: "short",
     targetSec: 60,
     trigger: ["always"],
-    followUp: { when: { any: true }, ask: { text: "「{a}」에서 어떤 점이 나다웠어요?" }, reflect: "plain" },
+    followUp: {
+      when: { any: true },
+      // 강점(VIA)은 「어떤 점이 좋았나」로 — 「나답다」는 판정이 추상적이라고 봤다(평가 O-29)
+      ask: { text: "「{a}」, 어떤 점이 좋았어요?", noA: "그 일은 어떤 점이 좋았어요?", choices: ["끝까지 했다", "꼼꼼히 챙겼다", "남을 도왔다", "재미있었다"] },
+      reflect: "plain",
+    },
     evidence: ["Seligman2005-strengths"],
-    text: "오늘 한 일 중에 '이건 나답다' 싶은 장면 하나만 꼽으면요?",
-    diary: "'이건 나답다' 싶은 일은 {a}.",
+    text: "오늘 한 일 중 내일 또 해도 좋겠다 싶은 일은요?",
+    // 보기 앞쪽은 오늘 달력·운동·끝낸 할 일(select.dayChoices)
+    choices: ["회사 일", "집안일", "사람 챙기기"],
+    diary: "내일 또 해도 좋겠다 싶은 일은 {a}.",
   }),
   B({
     id: "e20_workout_body",
@@ -487,10 +519,15 @@ export const BANK: BankItem[] = [
     answerForm: "short",
     targetSec: 30,
     trigger: ["goal_planned_no_record"],
-    followUp: { when: { re: "(있|응|네|어|막혔|못)" }, ask: { text: "다음에 같은 순간이 오면, 그때 뭘 할까요?" }, reflect: "ifthen" },
+    followUp: {
+      when: { re: "(있|응|네|어|막혔|못|잊)" },
+      ask: { text: "다음에 같은 순간이 오면, 그때 뭘 할까요?", choices: ["시간을 옮긴다", "더 작게 줄인다", "알림을 맞춘다"] },
+      reflect: "ifthen",
+    },
     evidence: ["WOOP", "playbook-C22"],
     goalLinked: true,
     text: "아침에 말한 작은 일, 오늘 하려다 막힌 순간이 있었어요?",
+    choices: ["막힌 순간이 있었다", "하려다 잊었다", "안 막혔다"],
     diary: "아침에 정한 작은 일은 {a}.",
   }),
   B({
@@ -504,7 +541,7 @@ export const BANK: BankItem[] = [
     answerForm: "choice",
     targetSec: 15,
     trigger: ["goal_obstacle"],
-    followUp: { when: { choices: [1] }, ask: { text: "다음에 그 상황이 오면, 그때 뭘 바꾸면 될까요?" }, reflect: "affirm" },
+    followUp: { when: { choices: [1] }, ask: { text: "다음에 그 상황이 오면, 그때 뭘 바꾸면 될까요?", choices: ["시간을 옮긴다", "더 작게 줄인다", "미리 준비해 둔다"] }, reflect: "affirm" },
     evidence: ["Gollwitzer2006", "Harkin2016"],
     goalLinked: true,
     text: "연간 계획의 장애물 「{obstacleIf}」, 오늘 나타났어요?",
@@ -531,6 +568,7 @@ export const BANK: BankItem[] = [
     evidence: ["TinyHabits", "playbook-C9", "playbook-C18"],
     goalLinked: true,
     text: "내일 「{goal}」 쪽으로 할 가장 작은 걸음은요?",
+    // 보기는 목표 종류에 맞춘다(select.dayChoices)
     source: "계획 · 올해 목표",
     diary: "내일은 {a}.",
   }),
@@ -552,6 +590,7 @@ export const BANK: BankItem[] = [
   }),
   B({
     id: "e27_good_thing",
+    family: "good_scene",
     no: 27,
     slot: "evening",
     category: "motivate",
@@ -560,9 +599,12 @@ export const BANK: BankItem[] = [
     answerForm: "short",
     targetSec: 30,
     trigger: ["always"],
-    followUp: { when: { noReason: true }, ask: { text: "그 일에는 뭐가 도왔을까요?" }, reflect: "affirm" },
+    // 3GT 의 「까닭」은 follow-up 으로 따로 묻는다(한 물음에 둘을 묻지 않는다 — 평가 판정 O-29)
+    followUp: { when: { noReason: true }, ask: { text: "「{a}」에는 뭐가 도왔을까요?", noA: "그 일에는 뭐가 도왔을까요?", choices: ["미리 정해 뒀다", "시간이 있었다", "누가 도와줬다", "컨디션이 좋았다"] }, reflect: "affirm" },
     evidence: ["Seligman2005-3GT", "Lyubomirsky2005-weekly"],
-    text: "오늘 잘된 일 하나와 그게 잘된 까닭은요?",
+    text: "오늘 잘된 일 하나는요?",
+    // 보기 앞쪽은 오늘 운동·끝낸 할 일·달력(select.dayChoices)
+    choices: ["일이 잘 풀렸다", "운동했다", "가족과 시간", "잘 먹었다"],
     diary: "오늘 잘된 일은 {a}.",
   }),
   B({
@@ -575,10 +617,15 @@ export const BANK: BankItem[] = [
     answerForm: "short",
     targetSec: 30,
     trigger: ["thu_to_sun", "goal_record_this_week"],
-    followUp: { when: { any: true }, ask: { text: "「{a}」 그날은 다른 날과 뭐가 달랐어요?" }, reflect: "affirm" },
+    followUp: {
+      when: { any: true },
+      ask: { text: "「{a}」, 그날은 다른 날과 뭐가 달랐어요?", noA: "그날은 다른 날과 뭐가 달랐어요?", choices: ["잠을 잘 잤다", "시간이 넉넉했다", "같이 한 사람", "몸이 가벼웠다"] },
+      reflect: "affirm",
+    },
     evidence: ["Harkin2016", "playbook-C7"],
     goalLinked: true,
     text: "이번 주 기록에 {weekRecord}이 {weekCount}번 있어요. 가장 잘 된 한 번은 언제였어요?",
+    // 보기는 이번 주 운동 기록 「화 테니스」(select.dayChoices)
     source: "기록 · 이번 주",
     diary: "이번 주 {weekRecord} 가운데 가장 잘 된 건 {a}.",
   }),
@@ -596,8 +643,10 @@ export const BANK: BankItem[] = [
     evidence: ["Amabile2011"],
     goalLinked: true,
     text: "없으면 '없음'도 괜찮아요. 오늘 「{goal}」에 아주 조금이라도 다가간 게 있어요?",
+    // 보기는 오늘 목표 쪽 기록 + 「없음」(기록이 없으면 「조금 했다」)
+    choices: ["조금 했다", "없음"],
     source: "계획 · 올해 목표",
-    diary: "{goal} 쪽으로는 {a}.",
+    diary: "{goal} 쪽으로 오늘 한 것: {a}.",
   }),
   B({
     id: "e32_month_change",
@@ -613,10 +662,12 @@ export const BANK: BankItem[] = [
     evidence: ["Harkin2016"],
     cooldownDays: 28,
     text: "운동 기록이 지난달엔 {lastMonthCount}번, 이번 달은 {thisMonthCount}번이에요. 뭐가 달라졌다고 느껴요?",
+    choices: ["시간이 생겼다", "날씨", "마음이 달라졌다", "잘 모르겠다"],
     source: "운동 기록 · 두 달",
   }),
   B({
     id: "e33_well_done",
+    family: "good_scene",
     no: 33,
     slot: "evening",
     category: "motivate",
@@ -628,6 +679,8 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["BreinesChen2012"],
     text: "오늘 스스로에게 '수고했다'고 할 만한 장면 하나는요?",
+    // 보기 앞쪽은 오늘 달력·끝낸 할 일(select.dayChoices)
+    choices: ["출근한 것", "끝까지 버틴 것", "집안일"],
     diary: "'수고했다' 할 만한 장면은 {a}.",
   }),
   B({
@@ -643,6 +696,7 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["MindfulDiary2024"],
     text: "한 단어여도 돼요. 오늘 하루를 한 줄로 쓰면요?",
+    choices: ["바쁜 하루", "무난한 하루", "긴 하루", "조용한 하루"],
     diary: "{a}",
   }),
   B({
@@ -676,9 +730,10 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["AppleJournal"],
     dataQuestion: true,
-    text: "달력을 보면 오늘 「{place}」에 다녀오셨네요. 그곳에서 기억나는 장면 하나는요?",
+    text: "달력을 보면 오늘 「{place}」에 다녀오셨네요. 그곳은 어땠어요?",
+    choices: ["좋았다", "그냥 그랬다", "별로였다", "붐볐다"],
     source: "달력 · 오늘",
-    diary: "{place}에서 기억나는 장면은 {a}.",
+    diary: "{place}은 {a}.",
   }),
   B({
     id: "e38_note_tomorrow",
@@ -693,6 +748,8 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["research-assumed"],
     text: "없으면 '없음'도 괜찮아요. 내일 아침의 나에게 남길 한마디는요?",
+    // 보기 앞쪽은 내일 달력(select.dayChoices)
+    choices: ["일찍 자자", "물 먼저 마시기", "없음"],
     diary: "내일의 나에게: {a}.",
   }),
   B({
@@ -709,6 +766,7 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["Watkins2008-scene"],
     text: "판단 말고 장면만요. 이번 주 가장 '나답지 않았던' 순간은요?",
+    choices: ["화를 낸 순간", "미룬 일", "말을 삼킨 순간", "없음"],
   }),
   B({
     id: "e40_one_year_scene",
@@ -724,7 +782,9 @@ export const BANK: BankItem[] = [
     evidence: ["BestPossibleSelf-small", "Madore-episodic"],
     goalLinked: true,
     cooldownDays: 28,
-    text: "1년 뒤 「{goal}」이 이뤄진 날 저녁, 그날 하루 중 한 장면만 그려 보면요?",
+    // 「1년 뒤 한 장면 그리기」는 판정이 추상적이라고 봤다(평가 O-29, 2점) — 이룬 날 저녁의 한 장면을 「누구에게 말하나」로 좁힌다
+    text: "「{goal}」을 이룬 날 저녁을 떠올리면, 가장 먼저 누구에게 말하고 싶어요?",
+    choices: ["가족", "친구", "동료", "나 혼자 알기"],
     source: "계획 · 올해 목표",
   }),
 ];
@@ -743,6 +803,8 @@ export const DISTANCING: BankItem = B({
   followUp: { reflect: "plain" },
   evidence: ["Kross2011-self-distancing", "BreinesChen2012"],
   text: "힘든 하루였네요. 친구가 오늘 같은 날을 보냈다면 뭐라고 해 주겠어요?",
+  // 보기는 말 꺼내기를 돕는 예시일 뿐 — 직접 쓰기가 먼저다(Kross 2011 은 스스로 말해 보기)
+  choices: ["오늘은 그냥 쉬어", "그럴 수 있어", "여기까지 한 것도 충분해"],
 });
 
 export const byId = (id: string): BankItem | undefined => (id === DISTANCING.id ? DISTANCING : BANK.find((b) => b.id === id));

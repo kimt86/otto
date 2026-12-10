@@ -63,6 +63,13 @@ describe("매일 질문 자리", () => {
     expect(h).not.toMatch(/연속|일째|놓친|streak/);
   });
 
+  it("글 질문도 그날 보기와 「다른 것 — 직접 쓰기」 칸을 같이 둔다", () => {
+    const h = html(view({ evening: [ask({ id: 2, qid: "e27_good_thing", text: "오늘 잘된 일 하나는요?", form: "choice", choices: ["5.2km 러닝", "주간 회의", "일이 잘 풀렸다"] })] }));
+    expect(h).toContain("data-choices");
+    expect(h).toContain("5.2km 러닝");
+    expect(h).toContain('placeholder="다른 것 — 직접 쓰기"');
+  });
+
   it("점수 질문은 0–10 열한 칸, 출처 한 줄", () => {
     const h = html(view({ morning: [ask({ qid: "m06_energy", form: "scale", choices: [], text: "10은 가장 가뿐한 아침…몇 점이에요?", source: "기록 · 어제" })] }));
     expect((h.match(/daily-scale__n/g) ?? []).length).toBe(11);

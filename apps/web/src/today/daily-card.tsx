@@ -187,7 +187,7 @@ function AskNow({ a, busy, act }: { a: DailyAsk; busy: boolean; act: DailyAction
             rows={1}
             value={text}
             aria-label="답"
-            placeholder={a.form === "choice" ? "고르거나 직접 쓰기" : "짧게 적어도 돼요"}
+            placeholder={a.form === "choice" ? "다른 것 — 직접 쓰기" : "짧게 적어도 돼요"}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

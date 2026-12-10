@@ -92,6 +92,8 @@ const answerOpen = async (slot: "morning" | "evening", n: number, texts: string[
 };
 
 repo.setKv("daily.mode", "on");
+// 미리 보기 core 는 질문 시각을 리듬(저녁 정리)에서 읽는다(O-29 알림 묶기) — 아침 화면이면 저녁 자리가 안 열리게 미뤄 둔다(이 미리 보기 폴더만)
+for (const k of ["rhythm.weekday.wrap", "rhythm.weekend.wrap"]) repo.setKv(k, at === "morning" ? "23:59" : "21:30");
 if (at === "morning") {
   repo.setKv("daily.evening", "23:59");
   await svc.ensureSlot(today, "morning");

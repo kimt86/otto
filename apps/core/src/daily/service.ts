@@ -1,7 +1,9 @@
 // 매일 질문 서비스(O-29): 아침 1개·저녁 2–3개 질문, follow-up·반영, 무시 줄이기, 밤 일기 초안, 주마다 「알게 된 것」 후보.
 // - 질문은 daily_asks 한 줄씩(아침·저녁 자리, follow-up 은 부모 바로 뒤 seq). 앱 물음(쉬기·다시 시작)은 kind=system.
-// - 시각: 아침 08:00·저녁 21:00(kv daily.morning·daily.evening). 저녁 답은 다음 날 03:00 까지 받는다(늦게 답해도 그날 일기).
-// - 알림: kind question, ref daily:<자리>:<날>(같은 ref 는 두 번 없음 → 다시 알리지 않음). 하루 둘까지(아침·저녁 하나씩). 일기 초안은 알리지 않는다.
+// - 시각: 리듬과 묶는다(O-29 고침 — 알림 묶기). 아침 질문 = 아침 브리핑 시각, 저녁 질문 = 저녁 정리 시각(slotTimes — 모듈이 리듬 설정에서 준다).
+//   slotTimes 가 없을 때(단위 시험·평가 단독)만 kv daily.morning·daily.evening(기본 08:00·21:00). 저녁 답은 다음 날 03:00 까지 받는다.
+// - 알림: 따로 보내지 않고 브리핑·저녁 정리 푸시 하나에 질문 글을 맨 앞에 싣는다(rideRhythm — 리듬 스케줄러가 부름). 그래서 하루 푸시는 둘을 넘지 않는다.
+//   브리핑·정리 초안이 없는 날(꺼짐·낼 것 없음)만 질문 알림을 혼자 보낸다(kind question, ref daily:<자리>:<날>). 일기 초안은 알리지 않는다.
 // - 위기 낱말: 그날 질문을 멈추고 도움 안내(rules.CRISIS_MESSAGE), 그날 초안은 만들지 않는다.
 // - 일기 확정: 기록 일기(rec_diary)에 ext_id otto-daily:<날>로 넣는다(따로 저장소를 두지 않음). 확정 전 초안은 7일 뒤 지운다.
 // - 알게 된 것: 사용자가 「맞아요」 한 것만 기억(memory_facts)에.
@@ -29,11 +31,12 @@ import {
   type DraftSentence,
 } from "./diary.ts";
 import { weeklyCandidates } from "./insights.ts";
-import { parseDiary, parseFollow, parsePick, type DailyModel } from "./model.ts";
+import { parseDiary, parseFollow, parsePick, type DailyModel, type FollowInput } from "./model.ts";
 import {
   checkReflection,
   CRISIS_MESSAGE,
   cutWords,
+  keyPhrase,
   eveningPlan,
   followFor,
   HARD_CHOICES,
@@ -136,6 +139,16 @@ export interface DailyDeps {
   notify: (n: NotifyInput) => Promise<unknown>;
   model: DailyModel | null;
   log: (m: string) => void;
+  /** 자리 시각(그날 아침 브리핑·저녁 정리 시각). 없으면 kv daily.morning·daily.evening */
+  slotTimes?: (day: string) => { morning: string; evening: string };
+}
+
+/** 리듬 푸시에 싣는 질문(rideRhythm) */
+export interface RhythmRide {
+  /** 푸시 본문 맨 앞에 둘 글(질문) */
+  lead: string;
+  /** 리듬 초안이 없어 혼자 보낼 때 */
+  alone: NotifyInput;
 }
 
 type Row = Record<string, unknown>;
@@ -180,15 +193,18 @@ export class DailyService {
 
   // ── 설정 ─────────────────────────────
 
-  settings(): { morning: string; evening: string; mode: DailyMode } {
+  settings(day = kstDayOf(this.d.now())): { morning: string; evening: string; mode: DailyMode; linked: boolean } {
     const kv = (k: string, d: string) => this.d.repo.getKv(k) ?? d;
+    const mode = kv("daily.mode", "on");
+    const md = mode === "three" || mode === "paused" ? mode : "on";
+    if (this.d.slotTimes) return { ...this.d.slotTimes(day), mode: md, linked: true };
     const m = kv("daily.morning", "08:00");
     const e = kv("daily.evening", "21:00");
-    const mode = kv("daily.mode", "on");
-    return { morning: HM_RE.test(m) ? m : "08:00", evening: HM_RE.test(e) ? e : "21:00", mode: mode === "three" || mode === "paused" ? mode : "on" };
+    return { morning: HM_RE.test(m) ? m : "08:00", evening: HM_RE.test(e) ? e : "21:00", mode: md, linked: false };
   }
 
   setSettings(p: { morning?: string; evening?: string; mode?: DailyMode }): ReturnType<DailyService["settings"]> {
+    if (this.d.slotTimes && (p.morning !== undefined || p.evening !== undefined)) throw new DailyError("invalid", "질문 시각은 아침 브리핑·저녁 정리 시각을 따라요(설정 › 리듬에서 바꿔요)");
     if (p.morning !== undefined) {
       if (!HM_RE.test(p.morning)) throw new DailyError("invalid", "아침 시각은 HH:MM");
       this.d.repo.setKv("daily.morning", p.morning);
@@ -305,7 +321,7 @@ export class DailyService {
         const n = Number(/\d+/.exec(a.answer)?.[0]);
         if (Number.isFinite(n) && n >= 0 && n <= 10) out.energy = n;
       }
-      if (a.qid === "m07_done_one") out.doneOne = cutWords(a.answer, 20);
+      if (a.qid === "m07_done_one") out.doneOne = keyPhrase(a.answer, (a.meta.choice ?? -1) >= 0, 20) ?? cutWords(a.answer, 20);
       if (a.qid === "m01_cal_shift" || a.qid === "m04_tiny_step") out.step = a.answer;
     }
     return out;
@@ -442,7 +458,8 @@ export class DailyService {
           qid: chosen.item.id,
           kind: "question",
           text: chosen.text,
-          form: chosen.item.answerForm,
+          // 글 질문도 보기가 둘 이상이면 고르기 꼴(화면은 늘 직접 쓰기를 같이 둔다 — 「다른 것」)
+          form: formOf(chosen.item.answerForm, chosen.choices),
           choices: chosen.choices,
           source: chosen.source,
           meta: { vals: chosen.vals, goalId: chosen.goalId, role: p.role, reflect: chosen.item.followUp.reflect, ifPart: ifPartOf(chosen.item, chosen.vals), pickedBy: modelPick ? by : "rules" },
@@ -496,7 +513,7 @@ export class DailyService {
     }
 
     const item = a.qid === DISTANCING.id ? DISTANCING : byId(a.qid);
-    const hard = a.slot === "evening" && ((a.qid === "e13_feeling_word" && choice >= 0 && HARD_CHOICES.has(a.choices[choice]!)) || (a.kind === "question" && isHardText(answer)));
+    const hard = a.slot === "evening" && ((a.qid === "e13_feeling_word" && choice >= 0 && HARD_CHOICES.has(a.choices[choice]!)) || (a.qid !== DISTANCING.id && isHardText(answer)));
     const followsInSlot = this.asks(a.day, a.slot).filter((x) => x.kind === "followup").length;
     const cap = a.slot === "evening" ? FOLLOW_PER_EVENING : FOLLOW_PER_MORNING;
     let followup: Ask | null = null;
@@ -508,26 +525,28 @@ export class DailyService {
       this.db.prepare("UPDATE daily_asks SET status = 'answered', answer = ?, reflection = NULL, meta_json = ?, answered_at = ? WHERE id = ?").run(answer, JSON.stringify(meta), at, id);
       this.closeOpen(a.day, "hard", "evening");
       const already = this.asks(a.day, "evening").some((x) => x.qid === DISTANCING.id);
-      if (!already) followup = this.insert({ day: a.day, slot: "evening", seq: a.seq + 0.5, qid: DISTANCING.id, kind: "followup", parentId: a.id, text: DISTANCING.text, form: "short", meta: { reflect: "plain" } });
+      if (!already) followup = this.insert({ day: a.day, slot: "evening", seq: a.seq + 0.5, qid: DISTANCING.id, kind: "followup", parentId: a.id, text: DISTANCING.text, form: formOf(DISTANCING.answerForm, DISTANCING.choices ?? []), choices: DISTANCING.choices ?? [], meta: { reflect: "plain" } });
       return { ask: this.ask(id)!, followup, crisis: null };
     }
 
     if (item && a.kind === "question" && followsInSlot < cap) {
-      const dec = followFor(item, answer, choice, { morningEnergy: this.todayAnswers(a.day).energy ?? null });
+      const dec = followFor(item, answer, choice, { morningEnergy: this.todayAnswers(a.day).energy ?? null, vals: a.meta.vals ?? {} });
       let ask = dec.ask;
       if (ask && this.model) {
         try {
-          const got = parseFollow(await this.model.follow({ question: a.text, answer, candidate: ask.text, reflect: dec.reflect, ifPart: a.meta.ifPart ?? null }));
+          const fin: FollowInput = { question: a.text, answer, candidate: ask.text, reflect: dec.reflect, ifPart: a.meta.ifPart ?? null };
+          const got = parseFollow(await this.model.follow(fin));
           if (got && !got.ask) {
             ask = null;
-            if (got.reflection && !checkReflection(got.reflection, answer, a.text)) reflection = got.reflection;
+            reflection = (await this.guardedReflection(fin, got.reflection, answer, a.text)) ?? ruleReflection(dec.reflect, answer, { ifPart: a.meta.ifPart ?? null, picked: choice >= 0 });
           }
         } catch (e) {
           this.d.log(`매일 질문: follow-up 모델 실패, 규칙으로 — ${e instanceof Error ? e.message : String(e)}`);
         }
       }
       if (ask) {
-        const ifPart = a.qid === "m03_hard_moment" ? `${cutWords(answer, 14)} 때` : a.qid === "e23_blocked" || a.qid === "e24_obstacle_showed" ? "같은 상황이 오면" : null;
+        const key = keyPhrase(answer, choice >= 0);
+        const ifPart = a.qid === "m03_hard_moment" ? (key ? `「${key}」에 계획이 밀리면` : "그때 계획이 밀리면") : a.qid === "e23_blocked" || a.qid === "e24_obstacle_showed" ? "같은 상황이 오면" : null;
         followup = this.insert({
           day: a.day,
           slot: a.slot,
@@ -556,13 +575,34 @@ export class DailyService {
     if (pickedOnly && !(kind === "ifthen" && a.meta.ifPart)) return kind === "affirm" ? "해낸 일로 적어 둘게요." : "적어 둘게요.";
     if (this.model && !isNoneAnswer(answer)) {
       try {
-        const got = parseFollow(await this.model.follow({ question: a.text, answer, candidate: null, reflect: kind, ifPart: a.meta.ifPart ?? null }));
-        if (got?.reflection && !checkReflection(got.reflection, answer, a.text)) return got.reflection;
+        const input: FollowInput = { question: a.text, answer, candidate: null, reflect: kind, ifPart: a.meta.ifPart ?? null };
+        const got = parseFollow(await this.model.follow(input));
+        const ok = await this.guardedReflection(input, got?.reflection ?? "", answer, a.text);
+        if (ok) return ok;
       } catch (e) {
         this.d.log(`매일 질문: 반영 모델 실패, 규칙으로 — ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    return ruleReflection(kind, answer, { ifPart: a.meta.ifPart ?? null });
+    return ruleReflection(kind, answer, { ifPart: a.meta.ifPart ?? null, picked: pickedOnly });
+  }
+
+  /** 모델 반영 가드: 걸리면 까닭을 주고 한 번만 다시 쓰게 한다. 또 걸리면 null(규칙 반영으로) */
+  private async guardedReflection(input: FollowInput, first: string, answer: string, question: string): Promise<string | null> {
+    if (!first) return null;
+    const why = checkReflection(first, answer, question);
+    if (!why) return first;
+    this.d.log(`매일 질문: 반영 가드 — ${why}, 한 번 다시 씀`);
+    if (!this.model) return null;
+    try {
+      const again = parseFollow(await this.model.follow({ ...input, candidate: null, retry: { reflection: first, why } }));
+      const r = again?.reflection ?? "";
+      const why2 = r ? checkReflection(r, answer, question) : "빈 반영";
+      if (!why2) return r;
+      this.d.log(`매일 질문: 반영 가드 — 다시 쓴 것도 ${why2}, 규칙 반영으로`);
+    } catch (e) {
+      this.d.log(`매일 질문: 반영 다시 쓰기 실패 — ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return null;
   }
 
   skip(id: number): Ask {
@@ -630,23 +670,14 @@ export class DailyService {
     const s = this.settings();
     this.expire(now);
     this.purgeDrafts(now);
+    // 리듬 스케줄러가 같은 차례 앞에서 rideRhythm 으로 자리를 만들었으면(브리핑·정리 푸시에 실림) 여기서는 건너뛴다.
+    // 리듬이 이 자리를 내지 않은 날(늦게 켜짐 등)만 여기서 자리를 만들고, 알림은 혼자 보낸다
     for (const slot of ["morning", "evening"] as const) {
       const at = atKst(today, slot === "morning" ? s.morning : s.evening);
-      const key = `daily.fired.${slot}.${today}`;
-      if (now < at || this.d.repo.getKv(key)) continue;
-      this.d.repo.setKv(key, "1");
-      const r = await this.ensureSlot(today, slot);
-      if (!r.created || !r.push || now - at > FIRE_WINDOW_MS) continue;
-      const q = r.asks.find((x) => x.kind === "question");
-      if (!q) continue;
-      await this.d.notify({
-        kind: "question",
-        title: slot === "morning" ? "OTTO · 아침 질문" : "OTTO · 저녁 질문",
-        body: slot === "morning" ? q.text : r.asks.length > 1 ? `${q.text} (질문 ${r.asks.length}개)` : q.text,
-        url: "/#/today",
-        tag: `otto-daily-${slot}`,
-        ref: `daily:${slot}:${today}`,
-      });
+      if (now < at) continue;
+      const ride = await this.claimSlot(today, slot);
+      if (!ride || now - at > FIRE_WINDOW_MS) continue;
+      await this.d.notify(ride.alone);
     }
     // 밤 일기 초안: 저녁을 다 끝내고 30분 뒤, 아니면 23:00(어제 것도 아직 없으면)
     for (const day of [addDays(today, -1), today]) {
@@ -657,6 +688,31 @@ export class DailyService {
     }
     // 알게 된 것: 일요일 저녁 시각 뒤 한 번
     if (dowOf(today) === 0 && kstHm(now) >= s.evening && !this.d.repo.getKv(`daily.insights.${mondayOf(today)}`)) this.buildInsights(today);
+  }
+
+  /**
+   * 리듬 푸시(아침 브리핑·저녁 정리)에 실을 질문 — 리듬 스케줄러가 그 푸시를 만들기 직전에 부른다(O-29 알림 묶기).
+   * 그 자리를 만들고(이미 만들었으면 null), 알림을 보내도 되는 날(무시 줄이기가 끄지 않은 날)이면 질문 글을 돌려준다.
+   */
+  async rideRhythm(kind: "briefing" | "wrap" | "midweek", day: string): Promise<RhythmRide | null> {
+    if (kind === "midweek") return null;
+    return this.claimSlot(day, kind === "briefing" ? "morning" : "evening");
+  }
+
+  /** 자리 하나를 한 번만 연다(kv daily.fired.<자리>.<날>). 알림을 보낼 날이면 실을 글·혼자 보낼 알림 */
+  private async claimSlot(day: string, slot: Slot): Promise<RhythmRide | null> {
+    const key = `daily.fired.${slot}.${day}`;
+    if (this.d.repo.getKv(key)) return null;
+    this.d.repo.setKv(key, "1");
+    const r = await this.ensureSlot(day, slot);
+    if (!r.created || !r.push) return null;
+    const qs = r.asks.filter((x) => x.kind === "question");
+    if (!qs.length) return null;
+    const lead = qs.length > 1 ? `${qs[0]!.text} (질문 ${qs.length}개)` : qs[0]!.text;
+    return {
+      lead,
+      alone: { kind: "question", title: slot === "morning" ? "OTTO · 아침 질문" : "OTTO · 저녁 질문", body: lead, url: "/#/today", tag: `otto-daily-${slot}`, ref: `daily:${slot}:${day}` },
+    };
   }
 
   /** 다음 날 03:00 이 지난 열린 질문은 닫는다(답이 없던 것으로) */
@@ -924,9 +980,11 @@ export const draftPublic = (d: DraftRow) => ({
 });
 
 /** if-then 반영의 if 자리(아침 M-1·저녁 E-22) */
+/** 글 질문이라도 보기가 둘 이상이면 고르기 꼴 */
+const formOf = (form: BankItem["answerForm"], choices: string[]): AskForm => (form === "scale" ? "scale" : choices.length >= 2 ? "choice" : form === "choice" ? "choice" : "short");
+
 function ifPartOf(item: BankItem, vals: Record<string, string>): string | null {
-  if (item.id === "m01_cal_shift" && vals.event) return `${vals.event} 때문에 운동이 밀리면`;
-  if (item.id === "e22_tomorrow_slot" && vals.tEvent) return `내일 ${vals.tEvent}`;
+  if (item.id === "m01_cal_shift" && vals.event) return `「${vals.event}」 때문에 운동이 밀리면`;
   return null;
 }
 

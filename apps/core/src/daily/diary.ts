@@ -121,13 +121,13 @@ export function answerSources(answers: AnswerInput[]): DiarySource[] {
 
 /** 일기에 붙여도 되는 이음말·뼈대 말(OTTO 가 이은 말 — 접속·순서만 허용, research §5.2) */
 const GLUE = new Set(
-  "오늘 하루 그리고 그래서 그런데 그러다 그때 그날 아침 아침에 점심 저녁 저녁에 밤 밤에 내일 내일은 했다 했고 있었다 있었고 갔다 왔다 나는 내가 나 다시 또 조금 좀 정도 것 거 일 때 중 쪽 동안 다음 뒤 앞 먼저 끝나고 하고 하기로 했다 기분은 기분 들은 말 대화 이야기 얘기 했다고 라고 한다 하는 하다 하면 했던 됐다 되었다 이다 였다 이었다 같다 것은 건 데 에서 에 은 는 이 가 을 를 와 과 도 만 처럼 보다 한 두 세 번 회 개 건 분 시 원 만 km kg 체중 지출 운동 기록 달력 식사 할 정한 정했다 남은 작은 오늘은 오늘도 해서 했지만 했는데 하려다 라는 라고 이라는 이라고 말을 말이 들었다 들었고 말했다 하더라 한다고 했다며"
+  "오늘 하루 가장 제일 그리고 그래서 그런데 그러다 그때 그날 아침 아침에 점심 저녁 저녁에 밤 밤에 내일 내일은 했다 했고 있었다 있었고 갔다 왔다 나는 내가 나 다시 또 조금 좀 정도 것 거 일 때 중 쪽 동안 다음 뒤 앞 먼저 끝나고 하고 하기로 했다 기분은 기분 들은 말 대화 이야기 얘기 했다고 라고 한다 하는 하다 하면 했던 됐다 되었다 이다 였다 이었다 같다 것은 건 데 에서 에 은 는 이 가 을 를 와 과 도 만 처럼 보다 한 두 세 번 회 개 건 분 시 원 만 km kg 체중 지출 운동 기록 달력 식사 할 정한 정했다 남은 작은 오늘은 오늘도 해서 했지만 했는데 하려다 라는 라고 이라는 이라고 말을 말이 들었다 들었고 말했다 하더라 한다고 했다며"
     .split(" "),
 );
 
 /** 결론·교훈·다짐·포장(사용자가 말하지 않았으면 금지 — MindfulDiary 사례, research §5.2) */
 const CONCLUSION_RE =
-  /(해야겠|해야지|해야\s*한다|하자\.|하자$|할\s*것이다|할\s*거다|겠다[.!]?$|겠지[.!]?$|깨달|배웠|교훈|앞으로는|다짐|소중한|소중했|의미\s*있는|의미있는|값진|보람찬|알찬\s*하루|감사한\s*하루|뜻깊|행복한\s*하루|좋은\s*하루|최고의\s*하루|성장|한\s*걸음\s*더|잊지\s*말|힘을\s*내|화이팅|파이팅)/;
+  /(^그래도\s|해야겠|해야지|해야\s*한다|하자\.|하자$|할\s*것이다|할\s*거다|겠다[.!]?$|겠지[.!]?$|깨달|배웠|교훈|앞으로는|다짐|소중한|소중했|의미\s*있는|의미있는|값진|보람찬|알찬\s*하루|감사한\s*하루|뜻깊|행복한\s*하루|좋은\s*하루|최고의\s*하루|성장|한\s*걸음\s*더|잊지\s*말|힘을\s*내|화이팅|파이팅)/;
 
 const numbersIn = (t: string): string[] => [...t.replace(/,(?=\d{3})/g, "").matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]);
 const contentWords = (t: string): string[] =>
@@ -137,6 +137,94 @@ const contentWords = (t: string): string[] =>
     .filter((w) => !GLUE.has(w))
     .map((w) => stem(w))
     .filter((w) => /[가-힣]/.test(w) && !/^\d/.test(w) && w.length >= 2 && !GLUE.has(w));
+
+// ── 낱말 원형 맞추기(O-29 평가 뒤: 「먹었다·뛰었고·김치찌개였고」처럼 꼴만 바뀐 같은 낱말이 가드에 걸려 초안이 딱딱해졌다) ──
+
+/** 떼어 볼 끝(조사·어미·이다) — 긴 것부터 */
+const SUFFIXES = [
+  "이었는데", "이었지만", "했었는데", "했었다", "했었고", "하였다", "했는데", "했지만", "었는데", "었지만", "았는데", "았지만", "였는데", "였지만",
+  "이었다", "이었고", "이었어", "이었던", "이라서", "이라고", "이라는",
+  "했다", "했고", "했어", "했음", "했던", "하고", "해서", "해도", "하며", "한다", "하는", "하면", "하다", "했네",
+  "었다", "었고", "었어", "었음", "었던", "았다", "았고", "았어", "았음", "았던", "였다", "였고", "였어", "였음", "였던",
+  "에서", "에게", "으로", "이랑", "까지", "부터", "처럼", "보다", "마다", "이나", "이다", "이고", "라서", "라고", "라는",
+  "는데", "지만", "면서", "니까", "어서", "아서", "으며", "으면", "다가", "고서", "려고", "려다",
+  "에는", "로는", "값", "엔", "로", "랑", "은", "는", "이", "가", "을", "를", "도", "만", "에", "와", "과", "의", "고", "다", "음", "게", "지", "던", "서", "며", "면", "네", "요",
+].sort((a, b) => b.length - a.length);
+
+const JONG_SS = 20; // 받침 ㅆ
+/** 「썼·봤·갔·됐·했·줬」 → 줄기 후보(쓰·보·가·되·하·주) */
+function unContract(syl: string): string[] {
+  const c = syl.charCodeAt(0) - 0xac00;
+  if (c < 0 || c > 11171 || c % 28 !== JONG_SS) return [];
+  const lead = Math.floor(c / 588);
+  const vowel = Math.floor((c % 588) / 28);
+  const mk = (v: number) => String.fromCharCode(0xac00 + lead * 588 + v * 28);
+  // 모음: ㅏ0 ㅐ1 ㅓ4 ㅕ6 ㅘ9 ㅙ10 ㅝ14 ㅡ18 ㅣ20 ㅗ8 ㅚ11 ㅜ13
+  const out = [mk(vowel)];
+  if (vowel === 4) out.push(mk(18)); // 썼 → 써 → 쓰
+  if (vowel === 6) out.push(mk(20)); // 켰 → 켜 → 키
+  if (vowel === 9) out.push(mk(8)); // 봤 → 보
+  if (vowel === 14) out.push(mk(13)); // 줬 → 주
+  if (vowel === 10) out.push(mk(11)); // 됐 → 되
+  if (vowel === 1) out.push(mk(0)); // 했 → 하
+  return out;
+}
+
+/** 낱말 하나의 원형 후보(낱말 그대로 + 끝을 뗀 것 + 줄인 꼴 푼 것) */
+export function lemmas(word: string): string[] {
+  const w = word.replace(/^[^가-힣a-zA-Z0-9]+|[^가-힣a-zA-Z0-9]+$/g, "");
+  const out = new Set<string>([w]);
+  let cur = [w];
+  for (let pass = 0; pass < 3; pass++) {
+    const next: string[] = [];
+    for (const t of cur) {
+      for (const sfx of SUFFIXES) {
+        if (t.length > sfx.length && t.endsWith(sfx)) {
+          const base = t.slice(0, -sfx.length);
+          if (!out.has(base)) next.push(base);
+          out.add(base);
+        }
+      }
+      const last = t.at(-1);
+      if (last) for (const u of unContract(last)) {
+        const base = t.slice(0, -1) + u;
+        if (!out.has(base)) next.push(base);
+        out.add(base);
+      }
+    }
+    cur = next;
+  }
+  return [...out].filter((x) => /[가-힣]/.test(x));
+}
+
+/** 기록 종류마다 그 기록을 말할 때 붙는 움직씨 줄기(「제육볶음을 먹었다」의 먹 — 재료 글에 없어도 그 기록의 뜻) */
+const RECORD_VERBS: [RegExp, string[]][] = [
+  [/운동/, ["뛰", "달리", "치", "하", "걷", "운동", "탔", "타"]],
+  [/식사/, ["먹", "마시"]],
+  [/가계부/, ["쓰", "내", "사", "샀"]],
+  [/달력/, ["가", "오", "다녀오", "있", "만나", "보"]],
+  [/몸/, ["재", "나오"]],
+  [/할\s*일/, ["끝내", "하", "마치"]],
+  [/들은|대화|말/, ["듣", "말하", "이야기하", "얘기하", "하"]],
+];
+
+/** 문장 낱말이 재료에 있나 — 원형 후보 하나라도 재료 글(띄어쓰기 뺀 것)에 있거나, 한 글자 줄기면 재료 낱말 원형과 같을 때 */
+function foundIn(word: string, hay: string, srcLemmas: Set<string>): boolean {
+  for (const l of lemmas(word)) {
+    if (l.length >= 2 && hay.includes(l)) return true;
+    if (srcLemmas.has(l)) return true;
+  }
+  return false;
+}
+
+/** 원형 맞추기용 내용 낱말(끝을 떼지 않은 낱말 — 뗄 것은 lemmas 가 후보로 만든다) */
+const rawContentWords = (t: string): string[] =>
+  t
+    .replace(/「[^」]*」|“[^”]*”|"[^"]*"/g, " ")
+    .split(/[\s,.!?·…:;()「」"'’”~\-]+/)
+    .filter((w) => w && !GLUE.has(w) && /[가-힣]/.test(w) && !/^\d/.test(w))
+    .filter((w) => !lemmas(w).some((l) => GLUE.has(l)) || w.length > 3)
+    .filter((w) => w.length >= 2);
 
 export interface SentenceCheck {
   ok: boolean;
@@ -148,14 +236,17 @@ export interface SentenceCheck {
  * ① refs 가 있고 모두 있는 재료 ② 숫자는 재료에 있는 숫자만 ③ 감정 낱말은 재료(답·질문)에 있는 것만 ④ 결론·교훈·다짐·포장 금지(재료에 같은 말이 없으면)
  * ⑤ 내용 낱말의 60% 이상이 재료에 있음 ⑥ 따옴표 안 글은 들은 말·답 재료의 글 그대로, 한 문장.
  */
-export function checkSentence(s: { text: string; refs: string[] }, sources: Map<string, DiarySource>): SentenceCheck {
+export function checkSentence(s: { text: string; refs: string[] }, sources: Map<string, DiarySource>, o: { lemma?: boolean } = {}): SentenceCheck {
   const text = squash(s.text);
   if (!text) return { ok: false, why: "빈 문장" };
   if (text.length > 200) return { ok: false, why: "문장이 김" };
   if (!s.refs.length) return { ok: false, why: "근거 없음" };
   const refs = s.refs.map((r) => sources.get(r));
   if (refs.some((r) => !r)) return { ok: false, why: "없는 근거" };
-  const src = refs.map((r) => `${r!.label} ${r!.text} ${r!.q ?? ""} ${r!.vals ? Object.values(r!.vals).join(" ") : ""}`).join(" ");
+  let src = refs.map((r) => `${r!.label} ${r!.text} ${r!.q ?? ""} ${r!.vals ? Object.values(r!.vals).join(" ") : ""}`).join(" ");
+  // 같은 뜻의 다른 꼴: 「수 5.2km 러닝」의 수 = 수요일, 「19:30」 = 오후·저녁 7시 30분(재료에 이미 있는 값만 바꿔 적는다)
+  src += ` ${[...src.matchAll(/(?:^|\s)([월화수목금토일])(?=\s)/g)].map((m) => `${m[1]}요일`).join(" ")}`;
+  src += ` ${[...src.matchAll(/\b(1[3-9]|2[0-3]):([0-5]\d)\b/g)].map((m) => `${Number(m[1]) - 12}시 ${Number(m[2])}분`).join(" ")}`;
   const srcNums = new Set(numbersIn(src));
   const badNum = numbersIn(text).find((n) => !srcNums.has(n) && !srcNums.has(String(Number(n))));
   if (badNum) return { ok: false, why: `재료에 없는 숫자(${badNum})` };
@@ -163,15 +254,22 @@ export function checkSentence(s: { text: string; refs: string[] }, sources: Map<
   if (added.length) return { ok: false, why: `넣지 않은 감정(${added.join("·")})` };
   const concl = CONCLUSION_RE.exec(text);
   if (concl && !src.includes(concl[0].replace(/[.!]$/, ""))) return { ok: false, why: `결론·다짐(${concl[0]})` };
-  const words = contentWords(text);
+  const lemma = o.lemma ?? true;
+  const words = lemma ? rawContentWords(text) : contentWords(text);
   if (words.length) {
     const hay = src.replace(/\s+/g, "");
-    const found = words.filter((w) => hay.includes(w) || hay.includes(w.slice(0, Math.max(2, w.length - 1))));
+    const srcLemmas = new Set<string>();
+    if (lemma) {
+      for (const t of src.split(/[\s,.!?·…:;()「」"'’”~\-]+/)) for (const l of lemmas(t)) srcLemmas.add(l);
+      for (const r of refs) for (const [re, verbs] of RECORD_VERBS) if (re.test(r!.label)) verbs.forEach((v) => srcLemmas.add(v));
+    }
+    const found = words.filter((w) => (lemma ? foundIn(w, hay, srcLemmas) : hay.includes(w) || hay.includes(w.slice(0, Math.max(2, w.length - 1)))));
     if (found.length / words.length < 0.6) return { ok: false, why: `재료에 없는 말(${words.filter((w) => !found.includes(w)).slice(0, 3).join("·")})` };
   }
   for (const m of text.matchAll(/「([^」]+)」|“([^”]+)”|"([^"]+)"/g)) {
     const inner = squash(m[1] ?? m[2] ?? m[3] ?? "");
-    const ok = refs.some((r) => (r!.kind === "quote" || r!.kind === "answer") && squash(r!.text).includes(inner));
+    // 들은 말·답 글 그대로, 또는 질문에 이미 「」로 있던 이름(목표·일정 — 「테니스 24번 치기」)
+    const ok = refs.some((r) => ((r!.kind === "quote" || r!.kind === "answer") && squash(r!.text).includes(inner)) || (r!.kind === "answer" && (r!.q ?? "").includes(`「${inner}」`)));
     if (!ok && inner.length > 3) return { ok: false, why: "재료에 없는 인용" };
   }
   return { ok: true, why: null };
@@ -224,6 +322,7 @@ export function capLength(list: DraftSentence[], max = DIARY_MAX_CHARS): DraftSe
 export function guardDraft(
   raw: { text: string; refs: string[] }[],
   sources: DiarySource[],
+  o: { lemma?: boolean } = {},
 ): { sentences: DraftSentence[]; dropped: { text: string; why: string }[] } {
   const map = new Map(sources.map((s) => [s.id, s]));
   const used = new Set<string>();
@@ -232,7 +331,7 @@ export function guardDraft(
   let quotes = 0;
   for (const r of raw) {
     const refs = (r.refs ?? []).filter((x) => typeof x === "string");
-    const c = checkSentence({ text: r.text, refs }, map);
+    const c = checkSentence({ text: r.text, refs }, map, o);
     const rs = refs.map((x) => map.get(x));
     const isQuote = rs.some((x) => x?.kind === "quote") && /「|“|"/.test(r.text);
     if (c.ok && !(isQuote && quotes >= QUOTE_MAX)) {

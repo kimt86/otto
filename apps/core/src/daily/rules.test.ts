@@ -4,6 +4,7 @@ import { BANK, byId, DISTANCING } from "./bank.ts";
 import { richFacts } from "./fixtures.test-helper.ts";
 import {
   checkQuestion,
+  checkFluency,
   checkReflection,
   eveningPlan,
   fillTemplate,
@@ -13,10 +14,11 @@ import {
   isFreshStart,
   isHardText,
   isNoneAnswer,
+  keyPhrase,
   ruleReflection,
   type EveningHistory,
 } from "./rules.ts";
-import { eligible, fillItem, positions, resting, type PastAsk } from "./select.ts";
+import { dayChoices, eligible, fillItem, positions, resting, type PastAsk } from "./select.ts";
 import { addDays } from "./context.ts";
 
 describe("은행", () => {
@@ -44,11 +46,30 @@ describe("은행", () => {
     const fails: string[] = [];
     for (const b of BANK) {
       if (!b.followUp.ask) continue;
-      const t = fillTemplate(b.followUp.ask.text, { a: "스트레칭" });
+      const t = fillTemplate(b.followUp.ask.text, { a: "스트레칭", m7: "보고서 넘기기" });
       const why = checkQuestion(t, b.followUp.ask.choices ?? []);
       if (why) fails.push(`${b.id}: ${why} — ${t}`);
     }
     expect(fails).toEqual([]);
+  });
+
+  it("글 질문도 보기가 둘 이상이다 — 그날 기록에 맞춘 보기가 앞에(평가 O-29: 3점 질문은 모두 보기 없는 글 질문이었다)", () => {
+    const f = richFacts();
+    const bare: string[] = [];
+    for (const b of BANK) {
+      if (b.answerForm === "scale") continue;
+      const x = fillItem(b, f, { energy: 6, doneOne: "보고서 초안 넘기기", step: "스트레칭" });
+      if (x && x.choices.length < 2) bare.push(b.id);
+      if (b.followUp.ask && b.followUp.ask.form !== "scale" && (b.followUp.ask.choices ?? []).length < 2) bare.push(`${b.id}.f`);
+    }
+    expect(bare).toEqual([]);
+    expect((DISTANCING.choices ?? []).length).toBeGreaterThanOrEqual(2);
+    // 그날 것: 시간이 빨리 간 때 = 오늘 운동·달력, 이번 주 가장 잘 된 한 번 = 이번 주 운동 기록, 식사 = 먹은 것
+    expect(fillItem(byId("e16_time_flew")!, f, {})!.choices.slice(0, 2)).toEqual(["5.2km 러닝", "주간 회의"]);
+    expect(fillItem(byId("e29_best_one_week")!, f, {})!.choices).toEqual(["월 테니스", "화 5km 러닝", "수 테니스"]);
+    expect(fillItem(byId("m03_hard_moment")!, f, {})!.choices[0]).toBe("오전 10시 주간 회의");
+    expect(dayChoices(byId("m08_people")!, f, { people: "아이 학원 상담" }, null)).toContain("선생님");
+    expect(dayChoices(byId("m04_tiny_step")!, f, {}, f.goals[1]!)).toContain("팔 물건 사진 찍기");
   });
 
   it("검사가 나쁜 질문을 거른다", () => {
@@ -176,8 +197,9 @@ describe("위기·힘든 마음·follow-up·반영", () => {
   it("모르겠어요·없음은 답으로 받고 캐묻지 않는다", () => {
     expect(isNoneAnswer("없음")).toBe(true);
     expect(isNoneAnswer("모르겠어")).toBe(true);
-    expect(followFor(byId("e16_time_flew")!, "몰라", -1).ask).toBeNull();
-    expect(followFor(byId("e16_time_flew")!, "점심 먹고 코딩할 때", -1).ask?.text).toBe("그때 뭘 하고 있었어요?");
+    expect(followFor(byId("e19_like_me")!, "몰라", -1).ask).toBeNull();
+    expect(followFor(byId("e19_like_me")!, "점심 먹고 코딩할 때", -1).ask?.text).toBe("「점심 먹고 코딩할 때」, 어떤 점이 좋았어요?");
+    expect(followFor(byId("e15_done_check")!, "했다", 0, { vals: { m7: "보고서 넘기기" } }).ask?.text).toBe("「보고서 넘기기」, 오늘 어떻게 해냈어요?");
   });
   it("3GT: 까닭이 있으면 묻지 않고, 없으면 「뭐가 도왔을까요」", () => {
     expect(followFor(byId("e27_good_thing")!, "보고서 넘김, 미리 해둬서", -1).ask).toBeNull();
@@ -187,8 +209,31 @@ describe("위기·힘든 마음·follow-up·반영", () => {
     expect(followFor(byId("e14_energy_again")!, "2", -1, { morningEnergy: 7 }).ask).not.toBeNull();
     expect(followFor(byId("e14_energy_again")!, "6", -1, { morningEnergy: 7 }).ask).toBeNull();
   });
+  it("follow-up 은 긴 답을 「…」로 잘라 되받지 않는다 — 핵심 말, 못 뽑으면 답 없는 문장", () => {
+    expect(keyPhrase("화요일 테니스")).toBe("화요일 테니스");
+    expect(keyPhrase("오후 3시 아이 학원 상담", true)).toBe("오후 3시 아이 학원 상담");
+    expect(keyPhrase("저녁 집, 애들 재우고 나면 아무것도 못 함")).toBe("저녁 집");
+    expect(keyPhrase("기억 잘 안나는데 그나마 화요일에 친 게 제일 좋았던 듯")).toBeNull();
+    const long = followFor(byId("e29_best_one_week")!, "기억 잘 안나는데 그나마 화요일에 친 게 제일 좋았던 듯", -1).ask!;
+    expect(long.text).toBe("그날은 다른 날과 뭐가 달랐어요?");
+    expect(long.text).not.toMatch(/…/);
+    expect(followFor(byId("e29_best_one_week")!, "화 테니스", 1).ask!.text).toBe("「화 테니스」, 그날은 다른 날과 뭐가 달랐어요?");
+    expect(followFor(byId("m03_hard_moment")!, "퇴근 무렵", 1).ask!.choices.length).toBeGreaterThanOrEqual(2);
+  });
+  it("반영 매끄러움 가드: 화살표·말줄임·겹친 조건·조사 어긋남·끝맺음", () => {
+    expect(checkFluency("「저녁 집 때이면 → 10분 걷기」로 적어 둘게요.")).not.toBeNull();
+    expect(checkFluency("「퇴근 무렵」에 계획이 밀리면 「10분 걷기」, 그렇게 정해 둘게요.")).toBeNull();
+    expect(checkFluency("「기억 잘 안나는데 그나마…」, 적어 둘게요.")).toMatch(/말줄임/);
+    expect(checkFluency("「테니스」을 쳤네요.")).toMatch(/조사/);
+    expect(checkFluency("「테니스」를 쳤네요.")).toBeNull();
+    expect(checkFluency("테니스 90분")).toMatch(/끝맺음/);
+    expect(checkReflection("「저녁 집 때이면 → 걷기」로 적어 둘게요.", "저녁 집", "q")).not.toBeNull();
+    // 규칙 반영은 늘 넘는다(긴 답은 되받지 않음)
+    for (const k of ["ifthen", "affirm", "plain"] as const)
+      for (const a of ["퇴근 무렵", "기억 잘 안나는데 그나마 화요일에 친 게 제일 좋았던 듯", "없음"]) expect(checkFluency(ruleReflection(k, a, { ifPart: "그때 계획이 밀리면" })), `${k} ${a}`).toBeNull();
+  });
   it("규칙 반영은 답 낱말 그대로, 모델 반영 가드는 충고·물음·감정 보태기를 거른다", () => {
-    expect(ruleReflection("ifthen", "퇴근하고 9시", { ifPart: "회식 때문에 운동이 밀리면" })).toBe("「회식 때문에 운동이 밀리면 → 퇴근하고 9시」로 적어 둘게요.");
+    expect(ruleReflection("ifthen", "퇴근하고 9시", { ifPart: "회식 때문에 운동이 밀리면" })).toBe("회식 때문에 운동이 밀리면 「퇴근하고 9시」, 그렇게 정해 둘게요.");
     expect(checkReflection("러닝 5km를 해내셨네요.", "러닝 5km", "오늘 잘된 일은?")).toBeNull();
     expect(checkReflection("뿌듯하셨겠어요.", "러닝 5km", "오늘 잘된 일은?")).toMatch(/감정/);
     expect(checkReflection("내일은 일찍 자 보세요.", "피곤", "q")).toMatch(/충고/);

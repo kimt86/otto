@@ -47,6 +47,8 @@ export interface DayFacts {
   workoutsYesterday: WorkLine[];
   /** 이번 주(월~오늘) 운동 횟수 */
   weekWorkouts: number;
+  /** 이번 주(월~오늘) 운동 — 날짜·이름(E-29 보기 「화 테니스」) */
+  weekWorkoutList: { day: string; name: string }[];
   /** 지난 7일(오늘 포함) 목표 쪽 기록 수 */
   goalActivity7d: number;
   lastMonthWorkouts: number;
@@ -231,6 +233,16 @@ export function readDayFacts(db: DatabaseSync, day: string, goals: { id: string;
     workoutsToday: safe(() => workouts(db, day), []),
     workoutsYesterday: safe(() => workouts(db, addDays(day, -1)), []),
     weekWorkouts: hasWork ? safe(() => num(one(db, "SELECT COUNT(*) AS n FROM rec_workout WHERE kind != 'body' AND date BETWEEN ? AND ?", mondayOf(day), day)?.n), 0) : 0,
+    weekWorkoutList: hasWork
+      ? safe(
+          () =>
+            all(db, "SELECT date, kind, title, distance_m FROM rec_workout WHERE kind != 'body' AND date BETWEEN ? AND ? ORDER BY date, id", mondayOf(day), day).map((r) => ({
+              day: str(r.date),
+              name: workName(str(r.kind), str(r.title), r.distance_m == null ? null : num(r.distance_m)),
+            })),
+          [],
+        )
+      : [],
     goalActivity7d,
     lastMonthWorkouts: hasWork ? safe(() => num(one(db, "SELECT COUNT(*) AS n FROM rec_workout WHERE kind != 'body' AND substr(date,1,7) = ?", lastMonthStart)?.n), 0) : 0,
     thisMonthWorkouts: hasWork ? safe(() => num(one(db, "SELECT COUNT(*) AS n FROM rec_workout WHERE kind != 'body' AND substr(date,1,7) = ? AND date <= ?", ymd, day)?.n), 0) : 0,

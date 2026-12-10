@@ -76,7 +76,7 @@ export interface FollowDecision {
 }
 
 /** 답이 follow-up 조건에 맞나(choiceIndex: 고른 보기 번호, 글 답이면 -1) */
-export function followFor(item: BankItem, answer: string, choiceIndex: number, ctx: { morningEnergy?: number | null } = {}): FollowDecision {
+export function followFor(item: BankItem, answer: string, choiceIndex: number, ctx: { morningEnergy?: number | null; vals?: Record<string, string> } = {}): FollowDecision {
   const f = item.followUp;
   const none = { ask: null, reflect: f.reflect };
   if (!f.ask || !f.when) return none;
@@ -93,8 +93,37 @@ export function followFor(item: BankItem, answer: string, choiceIndex: number, c
     hit = Number.isFinite(n) && ctx.morningEnergy != null && Math.abs(n - ctx.morningEnergy) >= w.scaleDiff;
   }
   if (!hit) return none;
-  const text = fillTemplate(f.ask.text, { a: cutWords(answer, 18) });
+  // 답을 되받을 때는 핵심 말만(보기 이름·짧은 답). 긴 글을 「…」로 잘라 되받지 않는다 — 못 뽑으면 답을 되받지 않는 문장(noA)
+  const key = keyPhrase(answer, choiceIndex >= 0);
+  const tpl = /\{a\}/.test(f.ask.text) && !key ? (f.ask.noA ?? null) : f.ask.text;
+  if (!tpl) return none;
+  let text = fillTemplate(tpl, { ...(ctx.vals ?? {}), a: key ?? "" });
+  // 부모 질문의 빈칸({m7} 등)을 못 채웠으면 답을 되받지 않는 문장으로
+  if (/\{[a-zA-Z0-9]+\}/.test(text) && f.ask.noA) text = fillTemplate(f.ask.noA, { ...(ctx.vals ?? {}), a: key ?? "" });
+  if (/\{[a-zA-Z0-9]+\}/.test(text)) return none;
   return { ask: { text, choices: f.ask.choices ?? [], form: f.ask.form === "scale" ? "scale" : f.ask.choices?.length ? "choice" : "short" }, reflect: f.reflect };
+}
+
+/** 이 길이를 넘는 글 답은 그대로 되받지 않는다 */
+export const KEY_MAX = 14;
+/** 핵심 말 앞에서 끊는 곳(문장부호·「근데」「그리고」). 「~는데」「~지만」 같은 이음 어미에서는 끊지 않는다(「기억 잘 안나」 같은 조각이 된다) */
+const CLAUSE_RE = /[,.!?·…~;]|\s(?:근데|그런데|그리고|그래서|하지만|그러다|그러고)\s/;
+/** 끝 어미(「~했음」「~였어」「~함」) — 핵심 말에서 뗀다 */
+const TAIL_RE = /\s*(?:이었|였|했|하였)?(?:어요|어|음|다|네|지|고|요)$/;
+
+/**
+ * 답의 핵심 말(follow-up·반영이 「」로 되받을 말). 보기를 골랐으면 보기 이름 그대로.
+ * 글 답은 짧으면 그대로, 길면 첫 마디(이음말 앞)에서 끝 어미를 뗀 것이 짧을 때만. 못 뽑으면 null(되받지 않는다).
+ */
+export function keyPhrase(answer: string, picked = false, max = KEY_MAX): string | null {
+  const s = squash(answer).replace(/[.。!~]+$/, "");
+  if (!s) return null;
+  if (picked) return s.split(" — ")[0]!.trim();
+  if (s.length <= max) return s;
+  const first = (s.split(CLAUSE_RE)[0] ?? "").trim();
+  const core = first.replace(TAIL_RE, "").trim();
+  if (core.length >= 2 && core.length <= max) return core;
+  return null;
 }
 
 // ── 반영 한 문장(플레이북 C2 단순 반영 · C5 인정, 원리 1 충고 없음) ─────────────────────────────
@@ -111,12 +140,32 @@ export const cutWords = (t: string, n: number): string => {
  * 모델 없이 쓰는 반영(답 낱말 그대로 — 감정·평가를 보태지 않는다).
  * ifthen: 답을 if-then 문장으로 돌려줌(research M-1·E-22) · affirm: 해낸 것을 짚음(C5 — 빈 칭찬 금지) · plain: 받아 적음(C2).
  */
-export function ruleReflection(kind: FollowRule["reflect"], answer: string, ctx: { ifPart?: string | null } = {}): string {
-  const a = cutWords(answer, 30);
+export function ruleReflection(kind: FollowRule["reflect"], answer: string, ctx: { ifPart?: string | null; picked?: boolean } = {}): string {
   if (isNoneAnswer(answer)) return "그렇게 적어 둘게요.";
-  if (kind === "ifthen" && ctx.ifPart) return `「${ctx.ifPart} → ${a}」로 적어 둘게요.`;
-  if (kind === "affirm") return `「${a}」, 오늘 해낸 일로 적어 둘게요.`;
-  return `「${a}」, 그렇게 적어 둘게요.`;
+  // 긴 글 답은 「…」로 잘라 되받지 않는다 — 핵심 말을 못 뽑으면 받았다는 말만
+  const k = keyPhrase(answer, ctx.picked ?? false, 24);
+  if (kind === "ifthen" && ctx.ifPart) return k ? `${ctx.ifPart} 「${k}」, 그렇게 정해 둘게요.` : `${ctx.ifPart} 할 일로 적어 둘게요.`;
+  if (kind === "affirm") return k ? `「${k}」, 오늘 해낸 일로 적어 둘게요.` : "오늘 해낸 일로 적어 둘게요.";
+  return k ? `「${k}」, 그렇게 적어 둘게요.` : "그렇게 적어 둘게요.";
+}
+
+/**
+ * 반영 문장이 매끄러운 한국어인가(모델 반영 — 평가에서 「저녁 집 때이면 → …」가 가드를 넘었다, O-29).
+ * 기호(→ · …)·겹친 조건(때이면)·「」 뒤 조사가 받침과 안 맞음·낫표 짝·영문·끝맺음을 본다. 어기면 까닭.
+ */
+export function checkFluency(text: string): string | null {
+  const s = squash(text);
+  if (/→|->|=>|⇒/.test(s)) return "기호(→)";
+  if (/…|\.\.\./.test(s)) return "말줄임(…)";
+  if (/(때이면|때면\s|이면이면|면이면|이면\s*→)/.test(s)) return "겹친 조건";
+  if ((s.match(/「/g) ?? []).length !== (s.match(/」/g) ?? []).length) return "낫표 짝";
+  if (/[A-Za-z]{3,}/.test(s)) return "영문";
+  for (const m of s.matchAll(/「([^」]+)」(이|가|을|를|은|는|과|와)(?![가-힣])/g)) {
+    if (josaFor(m[1]!, m[2]!) !== m[2]) return `조사(${m[1]}」${m[2]})`;
+  }
+  if (/(을를|를을|은는|는은)(?![가-힣])/.test(s)) return "겹친 조사";
+  if (!/(요|다|죠|네|게요|어요|군요)[.!]?$/.test(s)) return "끝맺음";
+  return null;
 }
 
 /** 감정 낱말(일기·반영 가드가 같이 씀) — 사용자가 하지 않은 감정은 보태지 않는다(research §5.2, MindfulDiary 사례) */
@@ -141,7 +190,7 @@ export function checkReflection(text: string, answer: string, question: string):
   if (EMPTY_PRAISE_RE.test(s)) return "빈 칭찬";
   const added = emotionStemsIn(s).filter((e) => !answer.includes(e) && !question.includes(e));
   if (added.length) return `답에 없는 감정(${added.join("·")})`;
-  return null;
+  return checkFluency(s);
 }
 
 // ── 빈칸 조사 맞추기 ─────────────────────────────

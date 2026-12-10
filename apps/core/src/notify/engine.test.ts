@@ -212,6 +212,23 @@ describe("리듬 스케줄러", () => {
     expect(s.pushed).toHaveLength(1);
   });
 
+  it("싣는 것(매일 질문 O-29): 정한 시각의 리듬 푸시 맨 앞에 싣고, 초안이 없으면 혼자, 「바로 한 번」에는 싣지 않는다", async () => {
+    const s = setup("2026-12-08T07:30:10", { provider: { draft: (k) => (k === "wrap" ? null : { title: "아침 브리핑", body: "할 일 3개" }) } });
+    const calls: string[] = [];
+    s.scheduler.addRider("질문", async (kind, day) => {
+      calls.push(`${kind} ${day}`);
+      return kind === "midweek" ? null : { lead: `${kind} 질문?`, alone: { kind: "question", title: "질문", body: `${kind} 질문?`, ref: `daily:${kind}:${day}` } };
+    });
+    await s.scheduler.tick();
+    expect(s.pushed.map((m) => m.body)).toEqual(["briefing 질문? · 할 일 3개"]);
+    s.set("2026-12-08T21:30:10");
+    await s.scheduler.tick();
+    // 저녁 정리 초안이 없는 날 → 질문 알림만 혼자
+    expect(s.pushed.map((m) => m.body)).toEqual(["briefing 질문? · 할 일 3개", "wrap 질문?"]);
+    await s.scheduler.fire("briefing", "2026-12-08");
+    expect(calls).toEqual(["briefing 2026-12-08", "wrap 2026-12-08"]);
+  });
+
   it("토요일 아침: 07:30 엔 아무것도, 09:00 에 브리핑", async () => {
     const s = setup("2026-12-12T07:30:00");
     await s.scheduler.tick();

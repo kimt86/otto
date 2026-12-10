@@ -33,6 +33,32 @@ describe("일기 가드", () => {
     expect(checkSentence({ text: "보고서를 넘겼다. 어제 미리 해둬서.", refs: ["a3"] }, map).ok).toBe(true);
     expect(checkSentence({ text: "5.2km 러닝을 31분 했다.", refs: ["r2"] }, map).ok).toBe(true);
   });
+  it("꼴만 바뀐 같은 낱말(먹었다·뛰었고·김치찌개였고·썼다)은 통과한다 — 원형 맞추기", () => {
+    // 재료: r2 운동 「5.2km 러닝 31분」, r4 식사 「점심 김치찌개, 저녁 삼겹살」, r5 가계부
+    const id = (label: string) => sources.find((x) => x.label === label)!.id;
+    const meal = id("식사 기록");
+    const work = id("운동 기록");
+    const spend = id("가계부");
+    const natural = [
+      { text: "점심은 김치찌개였고 저녁엔 삼겹살을 먹었다.", refs: [meal] },
+      { text: "5.2km를 31분 동안 뛰었다.", refs: [work] },
+      { text: "회식 2차에 4.8만 원을 썼다.", refs: [spend] },
+    ];
+    for (const n of natural) expect(checkSentence(n, map).ok, n.text).toBe(true);
+    // 달력 「19:00 팀 회식」 = 저녁 7시, 「점심엔」 = 점심에는
+    expect(checkSentence({ text: "저녁 7시에 팀 회식이 있었다.", refs: [id("달력")] }, map).ok).toBe(true);
+    expect(checkSentence({ text: "점심엔 김치찌개를 먹었다.", refs: [meal] }, map).ok).toBe(true);
+    expect(checkSentence({ text: "그래도 5.2km를 뛰었다.", refs: [work] }, map).why).toMatch(/결론/);
+    // 원형 맞추기를 끄면(예전 가드) 걸린다 — 평가의 바뀐 문장 수 비교에 쓴다
+    expect(natural.filter((n) => !checkSentence(n, map, { lemma: false }).ok).length).toBeGreaterThan(0);
+  });
+  it("원형 맞추기를 해도 넣은 감정·숫자·결론·지어낸 말은 그대로 막는다", () => {
+    const work = sources.find((x) => x.label === "운동 기록")!.id;
+    expect(checkSentence({ text: "5.2km를 뛰고 뿌듯했다.", refs: [work] }, map).why).toMatch(/감정/);
+    expect(checkSentence({ text: "7km를 뛰었다.", refs: [work] }, map).why).toMatch(/숫자/);
+    expect(checkSentence({ text: "5.2km를 뛰었고 내일도 해야겠다.", refs: [work] }, map).why).toMatch(/결론/);
+    expect(checkSentence({ text: "한강에서 친구와 자전거를 탔다.", refs: [work] }, map).why).toMatch(/재료에 없는 말/);
+  });
   it("근거 없는 문장·없는 근거는 버린다", () => {
     expect(checkSentence({ text: "보고서를 넘겼다.", refs: [] }, map).why).toBe("근거 없음");
     expect(checkSentence({ text: "보고서를 넘겼다.", refs: ["zz"] }, map).why).toBe("없는 근거");

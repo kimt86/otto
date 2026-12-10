@@ -19,6 +19,11 @@ export function richFacts(day = "2026-12-17", over: Partial<DayFacts> = {}): Day
     workoutsToday: [{ name: "5.2km 러닝", minutes: 31 }],
     workoutsYesterday: [{ name: "테니스", minutes: 60 }],
     weekWorkouts: 3,
+    weekWorkoutList: [
+      { day: "2026-12-14", name: "테니스" },
+      { day: "2026-12-15", name: "5km 러닝" },
+      { day: "2026-12-16", name: "테니스" },
+    ],
     goalActivity7d: 4,
     lastMonthWorkouts: 8,
     thisMonthWorkouts: 10,

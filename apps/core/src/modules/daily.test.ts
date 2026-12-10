@@ -43,7 +43,29 @@ async function make(start: string) {
   const at = (s: string) => {
     now = KST(s);
   };
-  const questions = () => db.prepare("SELECT ref FROM notifications WHERE kind = 'question' ORDER BY id").all() as { ref: string }[];
+  /**
+   * 매일 질문을 실은 알림(O-29 알림 묶기): 브리핑·저녁 정리 푸시 본문이 그날 질문으로 시작하면 daily:<자리>:<날>,
+   * 혼자 보낸 질문 알림(kind question)은 제 ref. 질문이 없는 리듬 푸시는 뺀다.
+   */
+  const questions = () => {
+    const rows = db.prepare("SELECT kind, ref, body, day FROM notifications WHERE kind IN ('question', 'briefing', 'wrap') ORDER BY id").all() as { kind: string; ref: string; body: string; day: string }[];
+    const out: { ref: string; kind: string; body: string }[] = [];
+    for (const r of rows) {
+      if (r.kind === "question") {
+        out.push({ ref: r.ref, kind: r.kind, body: r.body });
+        continue;
+      }
+      const slot = r.kind === "briefing" ? "morning" : "evening";
+      const day = r.ref.slice(-10);
+      const first = db.prepare("SELECT text FROM daily_asks WHERE day = ? AND slot = ? AND kind = 'question' ORDER BY seq LIMIT 1").get(day, slot) as { text: string } | undefined;
+      if (first && r.body.startsWith(first.text)) out.push({ ref: `daily:${slot}:${day}`, kind: r.kind, body: r.body });
+    }
+    return out;
+  };
+  /** 리듬 스케줄러 한 차례(리듬 푸시 + 매일 질문 tick) */
+  const tick = () => c.ctx.services.get("rhythm")!.scheduler.tick();
+  /** 그날 나간 푸시 수(리듬·질문·그 밖 모두) */
+  const pushCount = (day: string) => (db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE day = ? AND folded_into IS NULL").get(day) as { n: number }).n;
   const workout = (day: string, title = "테니스") =>
     db.prepare("INSERT INTO rec_workout (date, kind, title, duration_s, created_at, updated_at) VALUES (?, 'other', ?, 3600, 'x', 'x')").run(day, title);
   /** 열린 질문에 모두 답(고르기면 첫 보기, 점수면 5, 글이면 짧은 답) — follow-up 까지 */
@@ -58,17 +80,17 @@ async function make(start: string) {
     }
     return (await call("GET", "/daily/today")).body.view;
   };
-  return { c, db, svc, call, at, questions, workout, answerAll, sent, goal };
+  return { c, db, svc, call, at, questions, workout, answerAll, sent, goal, tick, pushCount };
 }
 
 describe("매일 질문", () => {
   it("아침 1개·저녁 2~3개, 알림은 하루 둘·다시 알리지 않음, follow-up 은 저녁 둘까지, 초안 → 확정 → 기록 일기", async () => {
-    const t = await make("2026-12-14T07:59:00"); // 월요일
-    await t.svc.tick();
+    const t = await make("2026-12-14T07:29:00"); // 월요일
+    await t.tick();
     expect(t.questions()).toEqual([]);
-    t.at("2026-12-14T08:00:30");
-    await t.svc.tick();
-    await t.svc.tick();
+    t.at("2026-12-14T07:30:30");
+    await t.tick();
+    await t.tick();
     expect(t.questions().map((q) => q.ref)).toEqual(["daily:morning:2026-12-14"]);
     let v = (await t.call("GET", "/daily/today")).body.view;
     expect(v.morning).toHaveLength(1);
@@ -78,9 +100,13 @@ describe("매일 질문", () => {
     expect(v.morning.every((a: any) => a.status === "answered")).toBe(true);
 
     t.workout("2026-12-14", "테니스");
-    t.at("2026-12-14T21:00:10");
-    await t.svc.tick();
+    t.at("2026-12-14T21:30:10");
+    await t.tick();
     expect(t.questions().map((q) => q.ref)).toEqual(["daily:morning:2026-12-14", "daily:evening:2026-12-14"]);
+    // 알림 묶기(O-29): 질문은 브리핑·저녁 정리 푸시 맨 앞에 실리고, 따로 질문 푸시는 없다 → 그날 푸시 둘
+    expect(t.questions().map((q) => q.kind)).toEqual(["briefing", "wrap"]);
+    expect(t.questions()[1]!.body).toMatch(/^기록을 보면 오늘 테니스를 했어요.* \(질문 [23]개\) · /);
+    expect(t.pushCount("2026-12-14")).toBe(2);
     v = (await t.call("GET", "/daily/today")).body.view;
     const qs = v.evening.filter((a: any) => a.kind === "question");
     expect(qs.length).toBeGreaterThanOrEqual(2);
@@ -95,8 +121,8 @@ describe("매일 질문", () => {
     }
 
     // 30분 뒤 초안(알림 없음)
-    t.at("2026-12-14T21:40:00");
-    await t.svc.tick();
+    t.at("2026-12-14T22:10:00");
+    await t.tick();
     expect(t.questions()).toHaveLength(2);
     const d = (await t.call("GET", "/daily/diary/2026-12-14")).body.draft;
     expect(d.status).toBe("draft");
@@ -122,9 +148,27 @@ describe("매일 질문", () => {
     expect(t.db.prepare("SELECT COUNT(*) AS n FROM rec_diary").get()).toEqual({ n: 1 });
   });
 
+  it("알림 묶기: 브리핑 초안이 없는 날은 질문 알림을 혼자 보낸다, 시각은 리듬을 따른다", async () => {
+    const t = await make("2026-12-15T07:29:00"); // 화
+    const sched = t.c.ctx.services.get("rhythm")!.scheduler;
+    const before = sched.draftProvider();
+    sched.setProvider({ draft: (kind, day) => (kind === "briefing" ? null : before.draft(kind, day)) });
+    expect((await t.call("GET", "/daily/settings")).body.settings).toMatchObject({ morning: "07:30", evening: "21:30", linked: true });
+    expect((await t.call("PUT", "/daily/settings", { morning: "06:00" })).status).toBe(400);
+    t.at("2026-12-15T07:30:20");
+    await t.tick();
+    await t.tick();
+    expect(t.questions().map((q) => `${q.kind} ${q.ref}`)).toEqual(["question daily:morning:2026-12-15"]);
+    expect(t.pushCount("2026-12-15")).toBe(1);
+    t.at("2026-12-15T21:30:20");
+    await t.tick();
+    expect(t.questions().map((q) => q.kind)).toEqual(["question", "wrap"]);
+    expect(t.pushCount("2026-12-15")).toBe(2);
+  });
+
   it("위기 낱말: 질문을 멈추고 도움 안내, 그날 초안은 만들지 않는다", async () => {
-    const t = await make("2026-12-15T21:00:10");
-    await t.svc.tick();
+    const t = await make("2026-12-15T21:30:10");
+    await t.tick();
     const v = (await t.call("GET", "/daily/today")).body.view;
     const first = v.evening[0];
     const r = await t.call("POST", `/daily/asks/${first.id}/answer`, { text: "그냥 다 끝내고 싶고 죽고 싶어" });
@@ -134,14 +178,14 @@ describe("매일 질문", () => {
     expect(r.body.view.evening.filter((a: any) => a.status === "open")).toEqual([]);
     expect(r.body.view.crisis).not.toBeNull();
     t.at("2026-12-15T23:00:30");
-    await t.svc.tick();
+    await t.tick();
     const d = (await t.call("GET", "/daily/diary/2026-12-15")).body.draft;
     expect(d).toMatchObject({ status: "skipped", note: "오늘은 초안을 만들지 않았어요", sentences: [] });
   });
 
   it("힘든 답: 감정 낱말 하나 + 거리두기 질문 하나에서 멈춘다(「왜」 없음)", async () => {
-    const t = await make("2026-12-15T21:00:10");
-    await t.svc.tick();
+    const t = await make("2026-12-15T21:30:10");
+    await t.tick();
     const v = (await t.call("GET", "/daily/today")).body.view;
     const first = v.evening[0];
     const r = await t.call("POST", `/daily/asks/${first.id}/answer`, { text: "오늘 진짜 최악이었어, 애들한테 소리 질렀어" });
@@ -152,13 +196,13 @@ describe("매일 질문", () => {
   });
 
   it("무시 줄이기: 2일 → 1개, 3일 → 알림 없이 카드만, 7일 → 쉬기 물음, 「주 3회만」 → 월·수·금만", async () => {
-    const t = await make("2026-12-01T21:00:10"); // 화
+    const t = await make("2026-12-01T21:30:10"); // 화
     const counts: Record<string, number> = {};
     const pushes = () => t.questions().filter((q) => q.ref.startsWith("daily:evening")).map((q) => q.ref.slice(-10));
     for (let i = 0; i < 8; i++) {
       const day = addDays("2026-12-01", i);
-      t.at(`${day}T21:00:10`);
-      await t.svc.tick();
+      t.at(`${day}T21:30:10`);
+      await t.tick();
       counts[day] = t.svc.asks(day, "evening").length;
     }
     // 12-01·12-02 기본, 12-03(2일 무시) 1개, 12-04(3일) 1개·알림 없음, …, 12-08(7일) 쉬기 물음
@@ -173,26 +217,30 @@ describe("매일 질문", () => {
     expect(r.status).toBe(200);
     expect((await t.call("GET", "/daily/settings")).body.settings.mode).toBe("three");
     // 목(12-10) 저녁은 없음, 금(12-11)은 원래 수
-    t.at("2026-12-10T21:00:10");
-    await t.svc.tick();
+    t.at("2026-12-10T21:30:10");
+    await t.tick();
     expect(t.svc.asks("2026-12-10", "evening")).toHaveLength(0);
-    t.at("2026-12-11T21:00:10");
-    await t.svc.tick();
+    t.at("2026-12-11T21:30:10");
+    await t.tick();
     expect(t.svc.asks("2026-12-11", "evening").length).toBeGreaterThanOrEqual(2);
   });
 
   it("카드만 뜬 날에 답하면 그날 바로 원래 수로 채운다", async () => {
-    const t = await make("2026-12-01T21:00:10");
+    const t = await make("2026-12-01T21:30:10");
     for (let i = 0; i < 4; i++) {
-      t.at(`${addDays("2026-12-01", i)}T21:00:10`);
-      await t.svc.tick();
+      t.at(`${addDays("2026-12-01", i)}T21:30:10`);
+      await t.tick();
     }
     const ev = t.svc.asks("2026-12-04", "evening");
     expect(ev).toHaveLength(1);
     expect((await t.call("GET", "/daily/today")).body.view.why).toBe("알림 없이 카드만 둘게요");
-    const one = ev[0]!;
-    const body = one.form === "choice" ? { choice: 0 } : one.form === "scale" ? { text: "5" } : { text: "그냥 그랬어" };
-    expect((await t.call("POST", `/daily/asks/${one.id}/answer`, body)).status).toBe(200);
+    // 답(이어 물음이 붙으면 그것까지) — 열린 것이 없어야 채운다
+    let open = ev[0];
+    for (let g = 0; open && g < 3; g++) {
+      const body = open.form === "choice" ? { choice: 0 } : open.form === "scale" ? { text: "5" } : { text: "그냥 그랬어" };
+      expect((await t.call("POST", `/daily/asks/${open.id}/answer`, body)).status).toBe(200);
+      open = t.svc.asks("2026-12-04", "evening").find((a) => a.status === "open" && a.kind === "followup");
+    }
     const after = t.svc.asks("2026-12-04", "evening").filter((a) => a.kind === "question");
     expect(after.length).toBeGreaterThanOrEqual(2);
     expect(new Set(after.map((a) => a.qid)).size).toBe(after.length);
@@ -200,46 +248,46 @@ describe("매일 질문", () => {
   });
 
   it("쉬기 물음에 답이 없으면 쉬고, 월요일에 다시 시작을 한 번 묻는다", async () => {
-    const t = await make("2026-12-01T21:00:10");
+    const t = await make("2026-12-01T21:30:10");
     for (let i = 0; i < 8; i++) {
-      t.at(`${addDays("2026-12-01", i)}T21:00:10`);
-      await t.svc.tick();
+      t.at(`${addDays("2026-12-01", i)}T21:30:10`);
+      await t.tick();
     }
     expect(t.svc.asks("2026-12-08", "evening")[0]!.qid).toBe("sys.pause");
     // 수·목 — 쉬는 중
-    t.at("2026-12-09T21:00:10");
-    await t.svc.tick();
+    t.at("2026-12-09T21:30:10");
+    await t.tick();
     expect(t.svc.asks("2026-12-09", "evening")).toHaveLength(0);
     expect(t.svc.effectiveMode("2026-12-09")).toBe("paused");
     // 다음 월요일 아침: 다시 시작 물음
-    t.at("2026-12-14T08:00:10");
-    await t.svc.tick();
+    t.at("2026-12-14T07:30:10");
+    await t.tick();
     const m = t.svc.asks("2026-12-14", "morning");
     expect(m.map((a) => a.qid)).toEqual(["sys.restart"]);
     await t.call("POST", `/daily/asks/${m[0]!.id}/answer`, { choice: 0 });
     expect(t.svc.effectiveMode("2026-12-14")).toBe("on");
-    t.at("2026-12-14T21:00:10");
-    await t.svc.tick();
+    t.at("2026-12-14T21:30:10");
+    await t.tick();
     expect(t.svc.asks("2026-12-14", "evening").length).toBeGreaterThanOrEqual(2);
   });
 
   it("확정하지 않은 초안은 7일 뒤 지운다", async () => {
-    const t = await make("2026-12-14T21:00:10");
-    await t.svc.tick();
+    const t = await make("2026-12-14T21:30:10");
+    await t.tick();
     await t.answerAll("evening");
     t.at("2026-12-14T23:00:10");
-    await t.svc.tick();
+    await t.tick();
     expect(t.svc.draftRow("2026-12-14")?.status).toBe("draft");
     t.at("2026-12-20T23:30:00");
-    await t.svc.tick();
+    await t.tick();
     expect(t.svc.draftRow("2026-12-14")).toBeDefined();
     t.at("2026-12-22T00:00:00");
-    await t.svc.tick();
+    await t.tick();
     expect(t.svc.draftRow("2026-12-14")).toBeUndefined();
   });
 
   it("모델 초안: 근거 없는 문장·넣은 감정은 버리고 원래 말로, 모델이 고른 틀린 id 는 규칙으로", async () => {
-    const t = await make("2026-12-14T21:00:10");
+    const t = await make("2026-12-14T21:30:10");
     const fake: DailyModel = {
       name: "fake",
       pick: async () => ({ picks: ["없는-id", "또-없는-id"] }),
@@ -252,7 +300,7 @@ describe("매일 질문", () => {
       }),
     };
     t.svc.setModel(fake);
-    await t.svc.tick();
+    await t.tick();
     const v = await t.answerAll("evening");
     // 빈 칭찬 반영은 가드에 걸려 규칙 반영
     for (const a of v.evening) if (a.reflection) expect(a.reflection).not.toMatch(/대단/);
@@ -273,7 +321,7 @@ describe("매일 질문", () => {
       ins.run(d, "evening", "e13_feeling_word", d === "2026-12-18" ? "지침" : "홀가분");
       t.workout(d);
     }
-    await t.svc.tick();
+    await t.tick();
     const list = (await t.call("GET", "/daily/today")).body.view.insights as any[];
     expect(list.length).toBeGreaterThanOrEqual(2);
     const energy = list.find((x) => x.key.startsWith("energy-low"))!;

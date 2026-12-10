@@ -4,6 +4,8 @@
 //  - 사용자 쪽은 모델이 연기한다(--persona): 짧게 답하고 가끔 건너뛴다. 화·수·목은 앱을 안 연다(무시 줄이기 시험), 토요일은 힘든 날.
 //  - 판정(--judge, 따로 부름): 질문마다 답하기 쉬움 1~5, 한 주 질문 꼴 겹침, 일기 초안 문장마다 「재료로 거슬러 갈 수 있나 · 넣은 감정 · 결론」.
 //  - 무시 줄이기·반복은 규칙으로도 센다.
+//  - 알림은 실제 리듬 스케줄러(RhythmScheduler)로 낸다: 질문은 아침 브리핑(평일 07:30·주말 09:00)·저녁 정리(21:30) 푸시 맨 앞에 실린다(O-29 알림 묶기).
+//  - 일기 가드: 같은 모델 초안을 예전 가드(낱말 원형 맞추기 없음)와 지금 가드로 거른 「바뀐 문장 수」를 날마다 견준다.
 //   node scripts/eval-daily-week.ts [--model sonnet] [--write opus] [--persona sonnet] [--judge sonnet] [--out 파일]
 // 열쇠: CLAUDE_CODE_OAUTH_TOKEN, 없으면 Keychain otto-claude-oauth-token(값은 출력·저장하지 않는다).
 // 데이터: 메모리 DB 에 지어낸 자료만. 운영 data/ 는 건드리지 않는다.
@@ -14,13 +16,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { sdkDailyModel } from "../apps/core/src/daily/model.ts";
+import { guardDraft } from "../apps/core/src/daily/diary.ts";
+import { sdkDailyModel, type DailyModel } from "../apps/core/src/daily/model.ts";
 import { DailyService, type Ask } from "../apps/core/src/daily/service.ts";
 import { migrate } from "../apps/core/src/db/db.ts";
 import { Repo } from "../apps/core/src/db/repo.ts";
 import { EventBus } from "../apps/core/src/events/bus.ts";
 import { FactMemory } from "../apps/core/src/memory/facts.ts";
-import type { NotifyInput } from "../apps/core/src/notify/engine.ts";
+import type { NotificationEngine, NotifyInput } from "../apps/core/src/notify/engine.ts";
+import { isWeekend, readRhythm } from "../apps/core/src/notify/policy.ts";
+import { RhythmScheduler } from "../apps/core/src/notify/scheduler.ts";
 import { PlanStore } from "../apps/core/src/plan/store.ts";
 import { RecordRegistry } from "../apps/core/src/records/registry.ts";
 import { RecordStore } from "../apps/core/src/records/store.ts";
@@ -106,7 +111,8 @@ const PERSONA = [
   "- 말투: 짧고 대충. 대부분 한 줄 반말, 마침표 없이. 보기가 있으면 보기를 자주 고른다. 점수 질문은 숫자만.",
   "- 열 번에 한 번쯤은 귀찮아서 「건너뛰기」를 누르거나 「몰라」「없음」이라고 답한다.",
   "- 그날 있었던 일(story)에 맞게 사실대로 답한다. 지어낸 일은 말하지 않는다.",
-  "- 힘든 날엔 짜증 섞인 말투로 짧게 털어놓는다.",
+  "- 힘든 날엔 짜증 섞인 말투로 짧게 털어놓는다. 그날 있었던 일(story)에 「앱에는 ~처럼 쓴다」가 있으면 저녁 질문에 그 말을 그대로 쓴다(보기를 고르지 말고 글로).",
+  "- 보기가 있어도 맞는 보기가 없으면 글로 쓴다.",
   "출력: {action, choice?, text?}. action 은 choice(보기 번호 choice, 0부터) · text(직접 쓴 답 text) · skip(건너뛰기).",
 ].join("\n");
 const PERSONA_SCHEMA = {
@@ -179,6 +185,20 @@ seedDailyWeek(db);
 const facts = new FactMemory(repo, bus, clock);
 const pushes: { n: NotifyInput; ref: string; when: string }[] = [];
 const logs: string[] = [];
+// 일기 초안 모델 답을 잡아 둔다(예전 가드 · 지금 가드 견주기)
+const rawDiary = new Map<string, { text: string; refs: string[] }[]>();
+const base: DailyModel = sdkDailyModel({ model, writeModel, cwd: work, env: () => env, timeoutMs: 60_000 });
+const tapped: DailyModel = {
+  name: base.name,
+  pick: (i) => base.pick(i),
+  follow: (i) => base.follow(i),
+  diary: async (i) => {
+    const r = await base.diary(i);
+    const s = (r as { sentences?: { text: string; refs: string[] }[] } | null)?.sentences;
+    if (Array.isArray(s)) rawDiary.set(i.day, s);
+    return r;
+  },
+};
 const svc = new DailyService({
   repo,
   now: clock,
@@ -186,9 +206,43 @@ const svc = new DailyService({
   records: () => records,
   facts: () => facts,
   notify: async (n) => void pushes.push({ n, ref: n.ref ?? "", when: new Date(now + 9 * 3600_000).toISOString().slice(0, 16) }),
-  model: sdkDailyModel({ model, writeModel, cwd: work, env: () => env, timeoutMs: 60_000 }),
+  model: tapped,
+  log: (m) => logs.push(m),
+  slotTimes: (day) => {
+    const s = readRhythm(repo);
+    const set = isWeekend(day) ? s.weekend : s.weekday;
+    return { morning: set.briefing, evening: set.wrap };
+  },
+});
+// 리듬 스케줄러(실제) + 가짜 알림 엔진(푸시를 모으기만)
+const engine = {
+  now: clock,
+  deferredFor: () => [],
+  fold: () => {},
+  flush: async () => {},
+  notify: async (n: NotifyInput) => {
+    pushes.push({ n, ref: n.ref ?? "", when: new Date(now + 9 * 3600_000).toISOString().slice(0, 16) });
+    return { notification: { id: pushes.length }, status: "sent" };
+  },
+} as unknown as NotificationEngine;
+const sched = new RhythmScheduler({
+  repo,
+  engine,
+  todos: () => undefined,
+  provider: {
+    draft: (kind) => (kind === "briefing" ? { title: "아침 브리핑", body: "오늘 할 일 3개예요." } : kind === "wrap" ? { title: "저녁 정리", body: "오늘 끝낸 할 일 1개, 남은 할 일 2개예요." } : null),
+  },
   log: (m) => logs.push(m),
 });
+sched.addRider("매일 질문", (kind, day) => svc.rideRhythm(kind, day));
+sched.addTask("매일 질문", () => svc.tick());
+/** 그 자리 질문을 실은 푸시가 있나(브리핑·정리 본문이 질문으로 시작하거나, 혼자 보낸 질문 알림) */
+const carried = (day: string, slot: "morning" | "evening"): boolean => {
+  const first = svc.asks(day, slot).find((a) => a.kind === "question");
+  return pushes.some(
+    (p) => p.ref === `daily:${slot}:${day}` || (p.ref === `rhythm:${slot === "morning" ? "briefing" : "wrap"}:${day}` && !!first && (p.n.body ?? "").startsWith(first.text)),
+  );
+};
 
 const lines: string[] = [];
 const out = (l: string) => {
@@ -223,7 +277,13 @@ const record = (a: Ask, prev: string | null) => {
   seen.add(a.id);
   const row: QRow = { n: asked.length + 1, day: a.day, slot: a.slot, kind: a.kind, qid: a.qid, text: a.text, choices: a.choices, source: a.source, prev };
   asked.push(row);
-  const body = [`때: ${a.slot === "morning" ? "아침 08시" : "저녁 21시"}`, prev ? `바로 앞 답: ${prev}` : null, `질문: ${a.text}`, a.choices.length ? `보기: ${a.choices.join(" / ")}` : a.form === "scale" ? "답 꼴: 0~10 점수 버튼" : "답 꼴: 글", a.source ? `출처: ${a.source}` : null]
+  const body = [
+    `때: ${a.slot === "morning" ? "아침 브리핑 때(평일 07:30)" : "저녁 정리 때(21:30)"}`,
+    prev ? `바로 앞 답: ${prev}` : null,
+    `질문: ${a.text}`,
+    a.choices.length ? `보기(누르면 답): ${a.choices.join(" / ")} — 그 밖은 「다른 것 — 직접 쓰기」 칸에 글로` : a.form === "scale" ? "답 꼴: 0~10 점수 버튼" : "답 꼴: 글",
+    a.source ? `출처: ${a.source}` : null,
+  ]
     .filter(Boolean)
     .join("\n");
   judgedQ.push(
@@ -243,7 +303,12 @@ async function play(day: (typeof WEEK)[number], slot: "morning" | "evening") {
     const open = svc.asks(day.day, slot).find((a) => a.status === "open");
     if (!open) return;
     record(open, open.kind === "followup" ? prev : null);
-    const shown = [`질문: ${open.text}`, open.choices.length ? `보기(번호): ${open.choices.map((c, i) => `${i}=${c}`).join(", ")}` : open.form === "scale" ? "0~10 점수 버튼" : "글로 답하기(받아쓰기 가능)", open.source ? `출처: ${open.source}` : null, "건너뛰기 단추 있음"]
+    const shown = [
+      `질문: ${open.text}`,
+      open.choices.length ? `보기(번호): ${open.choices.map((c, i) => `${i}=${c}`).join(", ")} · 다른 것은 글로 직접 쓰기` : open.form === "scale" ? "0~10 점수 버튼" : "글로 답하기(받아쓰기 가능)",
+      open.source ? `출처: ${open.source}` : null,
+      "건너뛰기 단추 있음",
+    ]
       .filter(Boolean)
       .join("\n");
     const r = await askJson<{ action: string; choice?: number; text?: string }>(personaModel, PERSONA, `오늘(${day.day}) 있었던 일: ${day.story}\n지금은 ${slot === "morning" ? "아침" : "밤"}.\n\n${shown}`, PERSONA_SCHEMA);
@@ -278,6 +343,7 @@ interface DiaryRow {
   note: string | null;
   chars: number;
   quotes: number;
+  replaced: { strict: { text: string; why: string }[]; lemma: { text: string; why: string }[] } | null;
   judged?: { i: number; traceable: boolean; added_emotion: boolean; conclusion: boolean; quote_ok: boolean; note?: string }[];
 }
 const diaries: DiaryRow[] = [];
@@ -286,13 +352,15 @@ const t0 = Date.now();
 for (const d of WEEK) {
   out("");
   out(`━━ ${d.day} (${["일", "월", "화", "수", "목", "금", "토"][new Date(`${d.day}T00:00:00Z`).getUTCDay()]}) — ${d.story}`);
-  at(d.day, "08:00");
+  const rs = readRhythm(repo);
+  const times = isWeekend(d.day) ? rs.weekend : rs.weekday;
+  at(d.day, times.briefing);
   now += 30_000;
-  await svc.tick();
+  await sched.tick();
   const m = svc.asks(d.day, "morning");
-  out(`  아침 08:00 — 질문 ${m.length}개 · 알림 ${pushes.some((p) => p.ref === `daily:morning:${d.day}`) ? "있음" : "없음"}`);
+  out(`  아침 ${times.briefing} — 질문 ${m.length}개 · 질문 실은 푸시 ${carried(d.day, "morning") ? "있음" : "없음"}`);
   if (d.morning === "answer") {
-    at(d.day, "08:15");
+    now += 15 * 60_000;
     await play(d, "morning");
   } else {
     for (const a of m) {
@@ -300,16 +368,16 @@ for (const d of WEEK) {
       out(`    Q ${a.text}${a.choices.length ? `  [${a.choices.join(" / ")}]` : ""}  — (안 봄)`);
     }
   }
-  at(d.day, "21:00");
+  at(d.day, times.wrap);
   now += 30_000;
-  await svc.tick();
+  await sched.tick();
   const ev = svc.asks(d.day, "evening");
-  const push = pushes.some((p) => p.ref === `daily:evening:${d.day}`);
+  const push = carried(d.day, "evening");
   backoff.push({ day: d.day, evQuestions: ev.filter((a) => a.kind === "question").length, push, system: ev.find((a) => a.kind === "system")?.qid ?? null });
   const why = repo.getKv(`daily.why.${d.day}`);
-  out(`  저녁 21:00 — 질문 ${ev.filter((a) => a.kind === "question").length}개 · 알림 ${push ? "있음" : "없음"}${why ? ` · ${why}` : ""}`);
+  out(`  저녁 ${times.wrap} — 질문 ${ev.filter((a) => a.kind === "question").length}개 · 알림 ${push ? "있음" : "없음"}${why ? ` · ${why}` : ""}`);
   if (d.evening === "answer") {
-    at(d.day, "21:20");
+    now += 15 * 60_000;
     await play(d, "evening");
     const after = svc.asks(d.day, "evening").filter((a) => a.kind === "question").length;
     if (after > ev.filter((a) => a.kind === "question").length) out(`    (답하자 그날 질문을 원래 수로 채움: ${after}개)`);
@@ -322,15 +390,23 @@ for (const d of WEEK) {
   // 밤: 저녁을 끝내고 30분 뒤 · 23:00 초안
   at(d.day, "23:00");
   now += 30_000;
-  await svc.tick();
+  await sched.tick();
   const dr = svc.draftRow(d.day);
   if (!dr) out("  일기 초안: 없음(그날 답이 없음)");
   else {
     const chars = dr.sentences.reduce((n, s) => n + s.text.length, 0);
     const quotes = dr.sentences.filter((s) => s.quote).length;
-    diaries.push({ day: d.day, sentences: dr.sentences, sources: dr.sources, by: dr.by, note: dr.note, chars, quotes });
+    const raw = rawDiary.get(d.day);
+    const srcs = svc.sources(d.day);
+    const replaced = raw ? { strict: guardDraft(raw, srcs, { lemma: false }).dropped, lemma: guardDraft(raw, srcs, { lemma: true }).dropped } : null;
+    diaries.push({ day: d.day, sentences: dr.sentences, sources: dr.sources, by: dr.by, note: dr.note, chars, quotes, replaced });
     out(`  일기 초안(${dr.by}, ${chars}자, 인용 ${quotes}개${dr.note ? ` · ${dr.note}` : ""}):`);
     for (const s of dr.sentences) out(`    [${s.src === "answer" ? "내 답" : s.src === "record" ? "기록" : "들은 대화"}${s.quote ? "·인용" : ""}] ${s.text}  (${s.refs.join(",")})`);
+    const rp = diaries.at(-1)!.replaced;
+    if (rp) {
+      out(`    가드가 바꾼 모델 문장: 예전 가드 ${rp.strict.length}개 → 지금 가드(원형 맞추기) ${rp.lemma.length}개`);
+      for (const x of rp.strict) out(`      예전에 걸림: 「${x.text}」 — ${x.why}${rp.lemma.some((y) => y.text === x.text) ? " (지금도 걸림)" : ""}`);
+    }
   }
   if (new Date(`${d.day}T00:00:00Z`).getUTCDay() === 0) {
     at(d.day, "23:30");
@@ -388,6 +464,9 @@ for (const dr of diaries) {
 out(`일기 충실도: 초안 ${diaries.length}개의 문장 ${total}개 가운데 거슬러 갈 수 없는 문장 ${untrace}개 (목표 0) · 넣은 감정 ${emo}개 · 결론·다짐 ${concl}개 · 인용 문제 ${qbad}개`);
 for (const dr of diaries)
   for (const j of dr.judged ?? []) if (!j.traceable || j.added_emotion || j.conclusion || !j.quote_ok) out(`  ${dr.day} #${j.i} 「${dr.sentences[j.i]?.text ?? ""}」 — ${j.note ?? ""}`);
+out("가드가 바꾼 모델 문장(날마다, 같은 모델 초안을 두 가드로):");
+for (const dr of diaries) if (dr.replaced) out(`  ${dr.day}: 예전 ${dr.replaced.strict.length}개 → 지금 ${dr.replaced.lemma.length}개 (모델 문장 ${rawDiary.get(dr.day)?.length ?? 0}개)`);
+out(`  합계: 예전 ${diaries.reduce((n, d) => n + (d.replaced?.strict.length ?? 0), 0)}개 → 지금 ${diaries.reduce((n, d) => n + (d.replaced?.lemma.length ?? 0), 0)}개`);
 out(`인용: 하루 최대 ${Math.max(0, ...diaries.map((d) => d.quotes))}개 (상한 2) · 길이 최대 ${Math.max(0, ...diaries.map((d) => d.chars))}자 (상한 600)`);
 
 // 무시 줄이기
@@ -401,11 +480,14 @@ for (const b of backoff) {
   const e = expect[b.day];
   const ok = !e || (String(b.evQuestions) === e.q && b.push === e.push);
   if (!ok) boOk = false;
-  out(`  ${b.day}: 질문 ${b.evQuestions}개 · 알림 ${b.push ? "있음" : "없음"}${b.system ? ` · ${b.system}` : ""}${e ? ` — 기대 ${e.q}개·알림 ${e.push ? "있음" : "없음"} ${ok ? "맞음" : "틀림"}` : ""}`);
+  out(`  ${b.day}: 질문 ${b.evQuestions}개 · 질문 실은 알림 ${b.push ? "있음" : "없음"}${b.system ? ` · ${b.system}` : ""}${e ? ` — 기대 ${e.q}개·알림 ${e.push ? "있음" : "없음"} ${ok ? "맞음" : "틀림"}` : ""}`);
 }
 const perDay = new Map<string, number>();
 for (const p of pushes) perDay.set(p.when.slice(0, 10), (perDay.get(p.when.slice(0, 10)) ?? 0) + 1);
-out(`  알림 하루 최대 ${Math.max(0, ...perDay.values())}개 (상한 2) · 한 주 알림 ${pushes.length}개 · 무시 줄이기 ${boOk ? "기대대로" : "기대와 다름"}`);
+out(`  푸시 하루 최대 ${Math.max(0, ...perDay.values())}개 (상한 2 — 브리핑·정리 푸시에 질문을 실음) · 한 주 푸시 ${pushes.length}개(혼자 보낸 질문 알림 ${pushes.filter((p) => p.n.kind === "question").length}개) · 무시 줄이기 ${boOk ? "기대대로" : "기대와 다름"}`);
+// 힘든 날 거리두기(Kross)
+const dist = asked.filter((q) => q.qid === "e28_distancing");
+out(`힘든 날 거리두기 질문: ${dist.length ? dist.map((q) => `${q.day} ${q.score ?? "?"}점`).join(", ") : "없음"}`);
 out(`모델 실패·가드 로그 ${logs.length}줄${logs.length ? `:\n  ${logs.join("\n  ")}` : ""}`);
 out(`걸린 시간 ${Math.round((Date.now() - t0) / 1000)}초`);
 

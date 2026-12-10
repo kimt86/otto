@@ -145,12 +145,13 @@ export function triggerHolds(t: Trigger, f: DayFacts, a: TodayAnswers): boolean 
   }
 }
 
+const WORKOUT_EVENT_RE = /(테니스|운동|러닝|달리기|헬스|요가|수영|필라테스|동호회|PT|클라이밍|축구|농구|배드민턴|골프)/;
 const SLOT_KO: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
 const timeKo = (t: string | null) => {
   if (!t) return "";
   const h = Number(t.slice(0, 2));
   const m = t.slice(3, 5);
-  return `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}시${m !== "00" ? ` ${Number(m)}분` : ""}`;
+  return `${h < 12 ? "오전" : h === 12 ? "낮" : "오후"} ${h % 12 === 0 ? 12 : h % 12}시${m !== "00" ? ` ${Number(m)}분` : ""}`;
 };
 
 /** 빈칸 값 — 그날 기록·답에서만. 못 채우는 빈칸은 비워 둔다(그러면 질문이 「빈칸이 남음」으로 빠진다) */
@@ -169,7 +170,8 @@ export function fillValues(item: BankItem, f: DayFacts, a: TodayAnswers): { vals
     }
   }
   if (f.goals.some((g) => g.kind === "activity" || g.kind === "meal")) vals.activity = "운동";
-  const timed = f.calendarToday.filter((e) => e.time);
+  // 운동 일정 자체(「테니스 동호회」)는 「그 일정 때문에 운동이 밀리면」에 맞지 않는다(평가 판정) — 운동이 아닌 일정만
+  const timed = f.calendarToday.filter((e) => e.time && !WORKOUT_EVENT_RE.test(e.title));
   const ev = timed.find((e) => (e.time ?? "") >= "12:00") ?? timed[0];
   if (ev) {
     vals.event = ev.title.slice(0, 18);
@@ -207,13 +209,91 @@ export function fillValues(item: BankItem, f: DayFacts, a: TodayAnswers): { vals
   return { vals, goalId: goal?.id ?? null };
 }
 
+const short = (t: string, n = 14) => (t.length > n ? t.slice(0, n).trim() : t);
+const uniq = (l: string[]) => [...new Set(l.map((x) => x.trim()).filter(Boolean))];
+const DOW_KO = ["일", "월", "화", "수", "목", "금", "토"];
+
+/** 오늘 장면 이름(달력 일정·운동·끝낸 할 일) — 글 질문 보기의 앞쪽 */
+export function dayScenes(f: DayFacts, n = 3): string[] {
+  return uniq([...f.workoutsToday.map((w) => w.name), ...f.calendarToday.map((e) => e.title), ...f.todosDoneToday]).map((x) => short(x)).slice(0, n);
+}
+
+/** 목표 종류별 아주 작은 걸음 예(Tiny Habits — 2분 안에 끝나는 크기) */
+const TINY: Record<GoalLine["kind"], string[]> = {
+  activity: ["10분 걷기", "스쿼트 20개", "운동복 챙겨 두기"],
+  meal: ["저녁 밥 반 공기", "야식 안 먹기", "물 한 병 더"],
+  money: ["팔 물건 사진 찍기", "블로그 글감 한 줄", "가계부 한 번 보기"],
+  other: ["10분만 해 보기", "필요한 것 하나 찾아보기", "일정 하나 잡기"],
+};
+/** 일정 이름 → 그 자리 사람 보기(M-8) */
+const PEOPLE_CHOICES: [RegExp, string[]][] = [
+  [/(아이|애들|학원|상담|학교)/, ["아이", "선생님", "가족", "나 자신"]],
+  [/(회식|미팅|원온원|1:1|면담|회의)/, ["팀장", "팀원", "함께 일하는 사람", "없음"]],
+  [/(레슨|동호회)/, ["코치", "같이 하는 사람", "없음"]],
+  [/(생일)/, ["생일인 사람", "같이 축하하는 사람", "없음"]],
+  [/(친구|모임|약속|만남)/, ["오랜만에 보는 사람", "자주 보는 사람", "없음"]],
+  [/(가족|부모|엄마|아빠)/, ["부모님", "배우자", "아이", "없음"]],
+];
+
+/**
+ * 글 질문의 보기를 그날 기록·답에 맞춘다(조사 2 §4 — 보기 둘 이상이면 답하기 쉽다; 플레이북 C17 — 일반 예시보다 그 사람 것).
+ * 보기는 고르기 쉬우라고 둘 뿐, 화면은 늘 직접 쓰기를 같이 둔다(「다른 것 — 직접 쓰기」). 맞출 것이 없으면 은행의 기본 보기.
+ */
+export function dayChoices(item: BankItem, f: DayFacts, vals: Record<string, string>, goal: GoalLine | null): string[] {
+  const base = item.choices ?? [];
+  const lead = (l: string[], max = 4) => uniq([...l, ...base]).slice(0, max);
+  switch (item.id) {
+    case "m01_cal_shift": {
+      // 일정과 겹치는 때는 보기에서 뺀다(점심 일정이면 「점심때」 없음)
+      const t = vals.eventTime ?? "";
+      return base.filter((c) => !(c === "점심때" && /^(낮|오전 11시|오후 1시)/.test(t)) && !(c === "퇴근 뒤" && /^오후 ([6-9]|1[01])시/.test(t)));
+    }
+    case "e36_meal":
+      // 식사 질문 보기는 그날 먹은 것에서(일반 예시 금지)
+      return f.mealsToday.slice(0, 4).map((m) => short(m.food));
+    case "m03_hard_moment":
+      return lead(f.calendarToday.filter((e) => e.time).slice(0, 2).map((e) => short(`${timeKo(e.time)} ${e.title}`, 16)));
+    case "m04_tiny_step":
+    case "e25_tomorrow_step":
+      return goal ? TINY[goal.kind] : base;
+    case "m07_done_one":
+      return lead([...f.calendarToday.map((e) => e.title), ...(f.oldTodo ? [f.oldTodo.title] : [])].map((x) => short(x)).slice(0, 2));
+    case "m08_people": {
+      const hit = PEOPLE_CHOICES.find(([re]) => re.test(vals.people ?? ""));
+      return hit ? hit[1] : base;
+    }
+    case "m11_looking_forward": {
+      const out: string[] = [];
+      for (let d = f.dow + 1; d <= 7 && out.length < 4; d++) out.push(d === 5 ? "금요일 저녁" : `${DOW_KO[d % 7]}요일`);
+      return out;
+    }
+    case "e16_time_flew":
+    case "e17_drained":
+    case "e19_like_me":
+    case "e27_good_thing":
+    case "e33_well_done":
+      return lead(dayScenes(f, 2));
+    case "e29_best_one_week":
+      return f.weekWorkoutList.slice(-4).map((w) => short(`${DOW_KO[dowOfDay(w.day)]} ${w.name}`));
+    case "e30_closer": {
+      const rec = goalRecordsOf(f, f.workoutsToday).slice(0, 3).map((x) => short(x));
+      return rec.length ? [...rec, "없음"] : base;
+    }
+    case "e38_note_tomorrow": {
+      const t = f.calendarTomorrow.find((e) => e.title);
+      return lead(t ? [`「${short(t.title, 10)}」 챙기기`] : []);
+    }
+    default:
+      return base;
+  }
+}
+const dowOfDay = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+
 /** 질문 하나 채우기(못 채우거나 검사를 못 넘으면 null) */
 export function fillItem(item: BankItem, f: DayFacts, a: TodayAnswers): Omit<Filled, "score"> | null {
   const { vals, goalId } = fillValues(item, f, a);
   const text = fillTemplate(item.text, vals);
-  let choices = item.choices ?? [];
-  // 식사 질문 보기는 그날 먹은 것에서(일반 예시 금지 — 플레이북 C17)
-  if (item.id === "e36_meal") choices = f.mealsToday.slice(0, 4).map((m) => m.food.slice(0, 14));
+  const choices = dayChoices(item, f, vals, f.goals.find((g) => g.id === goalId) ?? null);
   if (checkQuestion(text, choices)) return null;
   return { item, text, choices, source: item.source ? fillTemplate(item.source, vals) : null, vals, goalId };
 }
