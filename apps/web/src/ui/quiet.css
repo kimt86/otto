@@ -114,13 +114,24 @@
   animation: d-fade var(--m-rise) both;
 }
 
-/* ── 한마디(토스트): 영수증 한 줄(§3 Receipt) — 괘선 사이 한 줄, 데스크 바로 위에 붙어 6초. 둥근 카드·그림자 없음 ── */
+/* ── 한마디(토스트): 영수증 한 줄(§3 Receipt) — 괘선 사이 한 줄, 화면 위 가운데에 6초. 둥근 카드·그림자 없음.
+   12-10 사용자 「중앙하단은 거슬려 → 중앙 상단」: 입력창(데스크) 바로 위를 가리던 자리를 위로 옮겼다. ── */
+@keyframes toast-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 .toasts {
   position: fixed;
   z-index: 80;
   left: var(--s-3);
   right: var(--s-3);
-  bottom: calc(var(--desk-h, 116px) + env(safe-area-inset-bottom) - var(--s-3));
+  top: calc(env(safe-area-inset-top) + var(--s-2));
   display: flex;
   flex-direction: column;
   pointer-events: none;
@@ -131,7 +142,7 @@
     right: auto;
     width: min(560px, calc(100vw - 232px - 360px - 2 * var(--s-5)));
     transform: translateX(-50%);
-    bottom: var(--s-6);
+    top: var(--s-4);
   }
 }
 .toast {
@@ -145,7 +156,7 @@
   border-bottom: 1px solid var(--rule);
   color: var(--ink);
   pointer-events: auto;
-  animation: d-rise var(--m-rise) both;
+  animation: toast-drop var(--m-rise) both;
   transition: opacity var(--m-settle), transform var(--m-settle);
 }
 .toast + .toast {
@@ -153,7 +164,7 @@
 }
 .toast--leaving {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(-8px);
 }
 .toast__mark {
   flex: none;
