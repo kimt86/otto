@@ -1,4 +1,4 @@
-// 계획 인터뷰 API 시험(U33 → O-26): 실제 모듈 목록으로 core 를 만들고 /api/plan/interview 를 부른다. 모델은 가짜(서비스에 바로 붙임).
+// 계획 인터뷰 API 시험(U33 → O-26 → O-28): 실제 모듈 목록으로 core 를 만들고 /api/plan/interview 를 부른다. 모델은 가짜(서비스에 바로 붙임).
 // 시계는 실제 시각이라 해는 응답의 interview.year 를 쓴다. 시험 자료는 모두 가짜.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,12 +34,17 @@ const call = async (c: Core, method: string, url: string, body?: unknown) => {
   return { status: r.status, body: (await r.json()) as Record<string, any> };
 };
 
-/** 가짜 인터뷰어: 방향 칸을 처음 물을 때만 모델 말(나머지는 대본) */
+/** 가짜 인터뷰어(O-28): 「일」 영역에서 들은 답이 하나 넘으면 모습 초안을 내민다(나머지는 대본) */
 const fake: InterviewerModel = {
   name: "fake",
   turn: async (i) =>
-    i.target.key.startsWith("vision:") && i.task === "turn"
-      ? { kind: "answer", updates: [{ slot: i.target.key, statement: i.user }], reply: { lead: "그 모습이 또렷하네요.", question: "앞 모습들을 한 문장으로 묶으면 어느 쪽일까요?", target: i.branches?.written?.key ?? "" } }
+    i.task === "turn" && i.target.key === "vision:일" && (i.explore?.heard ?? 0) >= 1
+      ? {
+          kind: "answer",
+          ready: true,
+          updates: [],
+          reply: { lead: "만드는 일에서 시간 가는 줄 모르셨군요.", question: "이렇게 들렸는데, 맞게 들었어요?", target: "vision:일", mode: "propose", proposal: "뭔가 만들며 시간 가는 줄 모르고 일하는 모습" },
+        }
       : null,
 };
 
@@ -69,19 +74,26 @@ describe("계획 인터뷰 API", () => {
     expect(resumed.body).toMatchObject({ resumed: true, interview: { question: { slot: "vision:일" } } });
     expect(resumed.body.interview.recap).toHaveLength(3);
     expect((await call(c, "GET", "/plan/interview")).body.interview.threadId).toBe(id);
-    q = await ans("즐겁게 만드는 일");
-    expect(q.question).toMatchObject({ slot: "direction", by: "model", lead: "그 모습이 또렷하네요." });
+    q = await ans("뭔가 만들 때", { intent: "choice" });
+    expect(q.question).toMatchObject({ slot: "vision:일", mode: "explore", by: "script" });
+    q = await ans("회의 없이 만드는 데만 몰두한 날");
+    expect(q.question).toMatchObject({ slot: "vision:일", mode: "propose", by: "model", lead: "만드는 일에서 시간 가는 줄 모르셨군요.", proposal: "뭔가 만들며 시간 가는 줄 모르고 일하는 모습" });
     expect((await call(c, "POST", `/plan/interview/${id}/answer`, { answer: "x", questionId: "areas#0" })).status).toBe(409);
+    q = await ans("맞아");
+    expect(q.question).toMatchObject({ slot: "direction", mode: "propose" });
     q = await ans("글쎄, 잘 모르게");
     expect(q).toMatchObject({ lastKind: "dont_know", question: { slot: "direction", mode: "reframe" } });
     q = await ans("즐겁게 일하며 가볍게 산다");
     expect(q.question).toMatchObject({ slot: "direction", mode: "confirm" });
     q = await ans("그대로 적기", { intent: "choice" });
     expect(q.question.slot).toBe("gate");
-    // 보류한 칸 먼저(건강의 모습)
+    // 보류한 칸 먼저(건강의 모습) — 장면부터 다시
     q = (await call(c, "POST", `/plan/interview/${id}/resume`, { from: "held" })).body.interview;
-    expect(q.question.slot).toBe("vision:건강");
-    q = await ans("가벼운 몸");
+    expect(q.question).toMatchObject({ slot: "vision:건강", mode: "explore" });
+    for (const t of ["주말에 뛴 날", "야근한 주", "4~6점", "아침에 가볍게 일어나는 몸"]) if (q.question.mode === "explore") q = await ans(t);
+    expect(q.question).toMatchObject({ slot: "vision:건강", mode: "propose", proposal: "아침에 가볍게 일어나는 몸." });
+    q = await ans("좋아");
+    expect(q.question.slot).toBe("gate");
     q = await ans("2부 시작", { intent: "choice" });
     q = await put(["운동 100번", "책 24권", "일기 100편", "마음 편히", "가족 여행", "새 언어 배우기"].join("\n"));
     expect(q.question.slot).toBe("measures");

@@ -14,7 +14,9 @@ export const WRITING_KINDS: TurnKind[] = ["answer", "partial", "correction"];
 /** 질문 꼴: ask 처음 · scene 구체적 장면 · reframe 모르겠어요 1차(질문 형식 바꾸기) · hypotheses 가설 칩 · reask 질문/메타에 답하고 다시 묻기
  *  · more 목표 더 · plan 장애물 뒤 행동 · gate 1부 끝
  *  · confirm 모델 없이 받은 글을 칸에 쓰기 전에 「이렇게 적어 둘까요?」(O-26 보강 — 대본 길은 글을 바로 쓰지 않는다) */
-export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate" | "confirm";
+export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate" | "confirm" | "explore" | "propose" | "recap";
+/** O-28 꼴: explore 영역 하나를 구체 → 추상으로 살피는 질문(최근 장면·좋았던/힘들었던 때·척도·1년 뒤 하루) · propose OTTO 가 쓴 초안을 내밀고 고치게
+ *  · recap 지난 계획이 있을 때 영역마다 「그대로 / 다시 보기」 */
 
 export interface Choice {
   label: string;
@@ -49,13 +51,15 @@ export function sentenceCount(t: string): number {
   return /[.!?。？…]$/.test(s) ? Math.max(ends, 1) : ends + 1;
 }
 
-export const questionMarks = (t: string): number => (t.match(/[?？]/g) ?? []).length;
+/** 물음표 수 — 따옴표 안 인용(「'요즘 어떻게 살아?' 하고 물으면」)은 세지 않는다(O-28: 장면 닻 인용 때문에 방향 질문이 버려졌다) */
+export const questionMarks = (t: string): number => (t.replace(/'[^']*'|‘[^’]*’|"[^"]*"|“[^”]*”|「[^」]*」/g, "").match(/[?？]/g) ?? []).length;
 
 // ── 말 종류 가드 ─────────────────────────────
 
 const DONT_KNOW_RE = /(모르겠|모르게|몰라|모름|잘 모르|글쎄|생각(이)?\s*안\s*(나|해|들)|생각해 본 적(이)?\s*없|떠오르(지 않|는 게 없|질 않)|딱히|그냥 그래|애매하|아직 없|없는 것 같|ㅁㄹ|idk|dunno)/i;
 /** 미루기·못하겠다: 길이와 상관없이 답이 아니다(「그건 좀 더 생각해봐야 할 것 같아 지금 당장은 답하기가 어렵네」) */
-const DEFER_RE = /(생각(을|해)?\s*(좀\s*)?(더\s*)?해\s*봐야|생각해\s*볼게|생각\s*좀\s*해\s*볼|답하기(가)?\s*어려|대답하기(가)?\s*어려|답(을|하기)?\s*못\s*하겠|못\s*하겠|못하겠|귀찮|아무거나|아무\s*거나|아무렇게나|상관\s*없|정하기\s*어렵|고르기\s*어렵)/;
+const DEFER_RE =
+  /(생각(을|해)?\s*(좀\s*)?(더\s*)?해\s*봐야|생각해\s*볼게|생각\s*좀\s*해\s*볼|답하기(가)?\s*어려|대답하기(가)?\s*어려|답(을|하기)?\s*못\s*하겠|못\s*하겠|못하겠|귀찮|아무거나|아무\s*거나|아무렇게나|상관\s*없|정하기\s*어렵|고르기\s*어렵)/;
 /** 「모르겠/글쎄」로 시작하는 말은 길어도 답이 아니다 — 「잘 모르겠지만 ○○」처럼 지만 뒤에 말이 이어질 때만 빼고 */
 const DONT_KNOW_HEAD_RE = /^(음+\s*|흠+\s*|어+\s*|글쎄(요)?[\s,.…]*|솔직히\s*|사실\s*|잘\s*)*(모르겠|모르게|몰라|글쎄|잘\s*모르)/;
 const PIVOT_RE = /(모르겠|몰라)\S*(지만|어도|는데도)\s+(.+)$/;
@@ -71,7 +75,8 @@ const SKIP_RE = /^(나중에|다음에|넘어가|넘길|패스|스킵|건너뛰|
 const SKIP_ANY_RE = /(됐고|넘어가|넘어갑시다|다음\s*(거|것|질문|으로)|다음$|패스|스킵|건너뛰)/;
 const DONE_RE = /^(없어|없습니다|없네|없음|이 ?정도|그만|됐어|됐습니다|충분|끝|이게 다|다 ?했|여기까지|더는 없|더 없)/;
 /** 예: 낱말 뒤가 끝·띄어쓰기·문장 부호·「요」여야 한다(「어려워」가 「어」로 예가 되지 않게) */
-const YES_RE = /^(네|넵|예|응|어|좋아|좋습니다|좋네|맞아|맞습니다|그래|ㅇㅇ|ㅇㅋ|오케이|ok|okay|이대로|그대로|2부|시작|계속|진행)(요|해|해요|할게|할게요|하자|합시다|가자|갑시다|시작|좋아요|적기|적어|적어\s*줘)?(\s|[.,!~]|$)/i;
+const YES_RE =
+  /^(네|넵|예|응|어|좋아|좋습니다|좋네|맞아|맞습니다|그래|ㅇㅇ|ㅇㅋ|오케이|ok|okay|이대로|그대로|2부|시작|계속|진행)(요|해|해요|할게|할게요|하자|합시다|가자|갑시다|시작|좋아요|적기|적어|적어\s*줘)?(\s|[.,!~]|$)/i;
 const PAUSE_RE = /(여기까지|오늘은|그만|쉬었다|쉴래|나중에|다음에)/;
 const HELD_RE = /(보류)/;
 
@@ -252,6 +257,8 @@ export function splitGoalLines(answer: unknown): string[] {
 /** 「~하면/~때 ~한다」 → {if, then}. 못 나누면 if 만 */
 export function splitIfThen(text: string): { if: string; then: string } {
   const s = squash(text);
+  const arrow = /^(.+?)\s*(?:→|->|=>)\s*(.+)$/.exec(s);
+  if (arrow) return { if: arrow[1]!.trim(), then: arrow[2]!.trim() };
   const m = /^(.+?(?:면|때|때는|때면|땐|경우|에는|엔))[\s,]+(.+)$/.exec(s);
   return m ? { if: m[1]!.trim(), then: m[2]!.trim() } : { if: s, then: "" };
 }
@@ -269,21 +276,26 @@ export interface Reply {
   question: string;
   target: string;
   choices: Choice[];
+  /** O-28 propose: OTTO 가 쓴 초안(모습 문장) — 화면이 고칠 수 있는 제안으로 보인다 */
+  proposal?: string | null;
+  /** O-28: 질문이 기댄 데이터 출처(「운동 기록 · 지난 4주」) — 화면이 질문 밑에 작게 */
+  source?: string | null;
 }
 
 /**
- * 한 메시지 규칙 검사. 어기면 까닭(글), 지키면 null.
- * lead: 물음표 없음 · 한 문장(reask·reframe 은 두 문장까지 — 답하기·정상화 몫) · 충고 없음. question: 물음표 딱 하나·두 문장까지·「왜」 없음.
- * 인생 층 칸(areas·vision·direction)을 묻는 질문에는 숫자 목표(10kg·3번 …)를 넣지 않는다(O-04).
+ * 한 메시지 규칙 검사(O-26 → O-28 에서 느슨하게). 어기면 까닭(글), 지키면 null.
+ * lead: 물음표 없음 · 두 문장까지(반영 한 문장 + 데이터 한 줄 — reask·reframe·gate 는 세 문장) · 충고 없음.
+ * question: 물음표 딱 하나·두 문장까지·「왜」 없음·물음표 하나에 질문 둘 없음.
+ * O-28: 데이터로 짚는 질문(「지난 4주 운동 6번」)이 인생 층에서도 숫자를 쓰므로 「인생 층 숫자」 규칙은 「숫자 목표를 묻는 꼴」만 막는다
+ *  (실제 낭비: 모델 답이 이 규칙들에 걸려 대본으로 바뀐 턴이 대부분이었다 — 2026-12-11 사용자 세션).
  */
 export function checkReply(r: Reply, mode: TurnMode, lifeLayer: boolean): string | null {
   const lead = r.lead ? squash(r.lead) : "";
   const q = squash(r.question ?? "");
   if (lead) {
     if (questionMarks(lead)) return "lead 에 물음표";
-    const maxLead = mode === "reask" || mode === "reframe" || mode === "gate" ? 2 : 1;
-    if (sentenceCount(lead) > maxLead) return `lead 가 ${maxLead}문장을 넘음`;
-    if (lead.length > 200) return "lead 가 김";
+    if (sentenceCount(lead) > 3) return "lead 가 3문장을 넘음";
+    if (lead.length > 260) return "lead 가 김";
     if (ADVICE_RE.test(lead)) return "묻지 않은 충고";
   }
   if (!lead && mode === "reframe") return "모르겠어요 뒤 정상화 문장 없음";
@@ -292,17 +304,103 @@ export function checkReply(r: Reply, mode: TurnMode, lifeLayer: boolean): string
   if (questionMarks(q) !== 1) return "질문이 하나가 아님";
   if (!/[?？]["'」』)]*$/.test(q)) return "질문으로 끝나지 않음";
   if (sentenceCount(q) > 2) return "질문이 두 문장을 넘음";
-  if (q.length > 180) return "질문이 김";
+  if (q.length > 200) return "질문이 김";
   if (WHY_RE.test(q)) return "「왜」로 물음";
   if (DOUBLE_Q_RE.test(q)) return "물음표 하나에 질문 둘";
   if (/몇\s*점/.test(q) && /(오르|올라|높아|나아지)/.test(q)) return "척도 두 단계를 한 번에(몇 점 → 1점 오르면은 두 턴으로)";
-  if (ADVICE_RE.test(q.replace(/[?？].*$/, "").split(/[.!]\s/).slice(0, -1).join(" "))) return "묻지 않은 충고";
-  if (lifeLayer && LIFE_NUMBER_RE.test(q)) return "인생 층 질문에 숫자 목표";
+  if (
+    ADVICE_RE.test(
+      q
+        .replace(/[?？].*$/, "")
+        .split(/[.!]\s/)
+        .slice(0, -1)
+        .join(" "),
+    )
+  )
+    return "묻지 않은 충고";
+  if (lifeLayer && /목표/.test(q) && LIFE_NUMBER_RE.test(q)) return "인생 층 질문에 숫자 목표";
   if (r.choices.length > 4) return "보기가 넷을 넘음";
   for (const c of r.choices) if (!c.label.trim() || c.label.length > 30) return "보기 이름이 비었거나 김";
-  if (mode === "hypotheses" && (r.choices.length < 2 || r.choices.length > 3)) return "가설 칩은 2~3개";
+  if (mode === "hypotheses" && (r.choices.length < 2 || r.choices.length > 4)) return "가설 칩은 2~4개";
   return null;
 }
+
+/** 모델 답의 작은 흠은 고쳐 쓴다(버리지 않게): 보기 넷까지, 빈 보기·겹친 보기 빼기, 보기 이름 30자 자르기, lead 끝 물음표는 마침표로 */
+export function repairReply(r: Reply): Reply {
+  const seen = new Set<string>();
+  const choices = r.choices
+    .map((c) => ({
+      ...c,
+      label: squash(c.label).length > 30 ? `${squash(c.label).slice(0, 29)}…` : squash(c.label),
+    }))
+    .filter((c) => c.label && !seen.has(c.label) && (seen.add(c.label), true))
+    .slice(0, 4);
+  let lead = r.lead ? squash(r.lead).replace(/[?？](?=\s|$)/g, ".") : null;
+  // 반영 줄이 길면 앞 세 문장만(버리지 않고 자른다)
+  // 문장 끝 = 마침 부호 뒤 공백(「1.5회」의 점은 끝이 아니다)
+  if (lead && sentenceCount(lead) > 3)
+    lead = lead
+      .split(/(?<=[.!?。])\s+/)
+      .slice(0, 3)
+      .join(" ")
+      .trim();
+  return {
+    ...r,
+    lead: lead || null,
+    question: squash(r.question ?? ""),
+    choices,
+  };
+}
+
+// ── 답하기 쉬운 질문(O-28) ─────────────────────────────
+
+/** 맨손 추상 질문 꼴(research-2 §7 안티패턴): 바람·모습·방향·목표를 기준 없이 묻는다 */
+const ABSTRACT_RE =
+  /(어떤\s*모습|어떤\s*삶|무엇을\s*바라|뭘\s*바라|바라는\s*(게|것|모습|삶)|원하는\s*(모습|삶|게|것)|어디인가요|어디일까요|어떤\s*방향|어느\s*쪽으로\s*가는|목표가\s*(뭔|무엇)|무엇을\s*이루|이루고\s*싶은|어떻게\s*생각하|어떤\s*의미|가치는|중요한\s*(것|가치)은|어떤\s*사람이\s*되)/;
+/** 기간·장면·데이터 닻: 기억을 꺼낼 범위를 정해 주는 말(research-2 §4 원칙 2·3·7) */
+const ANCHOR_RE =
+  /(지난\s*(\d+|한|두|세|석|넉)?\s*(주|달|개월|해|번|일|주일)|지난주|지난달|지난번|어제|오늘|이번\s*(주|달)|그날|그때|그\s*순간|내년\s*(이맘때|이\s*맘때|봄|여름|가을|겨울|말)|1년\s*뒤|일\s*년\s*뒤|올해|평일|주말|아침|저녁|밤|점심|퇴근|출근|\d+\s*(월|일|주|번|회|kg|km|만\s*원|원|권|시간|분)|\d+\/\d+|기록|달력|가계부|일기|할\s*일)/;
+/** 척도의 양 끝을 말로 정했나(「10은 ○○, 0은 ○○」) */
+const SCALE_RE = /(몇\s*점|점수|\d+\s*점\s*만점)/;
+const SCALE_ANCHOR_RE = /(10\s*(점)?\s*(은|는|=|이면|이\s)|0\s*(점)?\s*(은|는|=|이면|이\s)|1\s*(점)?\s*(은|는|=)|만점(은|이)\s)/;
+/** 먼 미래(「몇 년 뒤」「5년 후」) — 1년 뒤 하루로 당긴다(research-2 원칙 7, Trope & Liberman) */
+const FAR_RE = /(몇\s*년\s*(뒤|후)|[2-9]\s*년\s*(뒤|후)|10\s*년\s*(뒤|후)|먼\s*미래|언젠가)/;
+
+/**
+ * 답하기 쉬운가(O-28, research-2 §4·§7). 어기면 까닭, 지키면 null.
+ * - 맨손 추상 질문(「어떤 모습」「무엇을 바라」「어디인가요」)은 보기 2개 이상이 있어야 한다.
+ * - 처음 묻는 질문(explore·ask·scene·reframe·plan)은 기간·장면·데이터 닻이 있거나 보기 2개 이상이어야 한다.
+ * - 척도는 양 끝을 말로 정하거나 보기로 준다. 「몇 년 뒤」는 묻지 않는다(초안 확인 때만 — propose).
+ * - propose 는 내미는 초안(proposal 또는 보기)이 있어야 한다.
+ */
+export function checkAnswerable(r: Reply & { proposal?: string | null }, mode: TurnMode): string | null {
+  const q = squash(`${r.question ?? ""}`);
+  const whole = squash(`${r.lead ?? ""} ${q}`);
+  const n = r.choices.length;
+  if (mode === "propose") return n >= 1 || (r.proposal ?? "").trim() ? null : "초안 없이 물음(propose 에 보기·초안 없음)";
+  if (mode === "gate" || mode === "reask" || mode === "more" || mode === "recap" || mode === "confirm") return null;
+  if (ABSTRACT_RE.test(q) && n < 2) return `맨손 추상 질문(「${ABSTRACT_RE.exec(q)![0]}」에 보기·닻 없음)`;
+  if (FAR_RE.test(q) && !/(1\s*년|일\s*년|내년)/.test(q)) return "먼 미래를 물음(1년 뒤 어느 하루로)";
+  if (SCALE_RE.test(q) && n < 2) return SCALE_ANCHOR_RE.test(whole) ? null : "척도 양 끝을 말로 정하지 않음";
+  if (n < 2 && !ANCHOR_RE.test(whole)) return "기간·장면·데이터 닻도 보기도 없음";
+  return null;
+}
+
+// ── 지난번 그대로(O-28) ─────────────────────────────
+
+const KEEP_RE =
+  /^(그대로|이것도\s*그대로|그것도\s*그대로|이것도|그것도|이건\s*그대로|지난번(이랑|과|하고|처럼)?\s*(같|똑같|그대로)|지난번\s*거|전(이랑|과)\s*(같|똑같)|똑같|변함\s*없|변한\s*(거|게)\s*없|바뀐\s*(거|게)\s*없|안\s*바뀌|같아|같음|유지|그대로\s*둬|그대로\s*가)/;
+/** 「그대로야」「이것도 그대로」「지난번이랑 같아」 — 지난 값이 있으면 묻지 않고 지킨다 */
+export const isKeepText = (t: string): boolean => {
+  const s = squash(t).replace(/^(음+|어+|응+|네|ㅇㅇ)[,.\s]*/, "");
+  return coreLen(s) <= 20 && KEEP_RE.test(s) && !/[?？]/.test(s) && !/(말고|바꿀|바꾸|다르|아니)/.test(s) && !isControlWord(s);
+};
+
+/** 내민 초안을 받아들이는 말(「맞아」「좋아」「이대로」「그대로」) */
+export const isAcceptText = (t: string): boolean =>
+  isYesText(t) ||
+  isKeepText(t) ||
+  (/^(맞(아|아요|네|습니다)|좋(아|아요|네|습니다)|괜찮(아|아요|네)|그거(로|요|야)|그걸로|오케|ㅇㅋ|이대로\s*좋)/.test(squash(t)) && coreLen(t) <= 12 && !/[?？]/.test(t));
 
 // ── 대본(모델이 없을 때) ─────────────────────────────
 
@@ -319,35 +417,71 @@ export interface SlotInfo {
 
 const AREA_HINTS: Record<string, Choice[]> = {
   건강: [
-    { label: "아프지 않고 오래 움직이는 몸", description: "나이 들어서도 하고 싶은 운동을 하는 모습" },
-    { label: "가볍고 잘 자는 생활", description: "몸이 가볍고 아침이 개운한 모습" },
+    {
+      label: "아프지 않고 오래 움직이는 몸",
+      description: "나이 들어서도 하고 싶은 운동을 하는 모습",
+    },
+    {
+      label: "가볍고 잘 자는 생활",
+      description: "몸이 가볍고 아침이 개운한 모습",
+    },
   ],
   일: [
-    { label: "내 일을 내가 고르는 삶", description: "시간과 일을 스스로 정하는 모습" },
+    {
+      label: "내 일을 내가 고르는 삶",
+      description: "시간과 일을 스스로 정하는 모습",
+    },
     { label: "잘하는 일로 인정받기", description: "실력이 이름이 되는 모습" },
   ],
   가족: [
-    { label: "편안하고 다정한 집", description: "집에 오면 마음이 놓이는 모습" },
-    { label: "함께 보내는 시간이 넉넉한 집", description: "같이 웃는 저녁이 많은 모습" },
+    {
+      label: "편안하고 다정한 집",
+      description: "집에 오면 마음이 놓이는 모습",
+    },
+    {
+      label: "함께 보내는 시간이 넉넉한 집",
+      description: "같이 웃는 저녁이 많은 모습",
+    },
   ],
   관계: [
-    { label: "오래 가는 친구 몇 명", description: "속 얘기를 나눌 사람이 곁에 있는 모습" },
+    {
+      label: "오래 가는 친구 몇 명",
+      description: "속 얘기를 나눌 사람이 곁에 있는 모습",
+    },
     { label: "먼저 챙기는 사람", description: "주변을 따뜻하게 챙기는 모습" },
   ],
   돈: [
-    { label: "돈 걱정 없는 생활", description: "하고 싶은 걸 값 때문에 접지 않는 모습" },
-    { label: "일하지 않아도 들어오는 돈", description: "시간을 돈과 바꾸지 않는 모습" },
+    {
+      label: "돈 걱정 없는 생활",
+      description: "하고 싶은 걸 값 때문에 접지 않는 모습",
+    },
+    {
+      label: "일하지 않아도 들어오는 돈",
+      description: "시간을 돈과 바꾸지 않는 모습",
+    },
   ],
   배움: [
-    { label: "꾸준히 새로 배우는 사람", description: "늘 배우는 게 하나는 있는 모습" },
-    { label: "흐름을 먼저 읽는 사람", description: "변화를 빨리 알아보는 모습" },
+    {
+      label: "꾸준히 새로 배우는 사람",
+      description: "늘 배우는 게 하나는 있는 모습",
+    },
+    {
+      label: "흐름을 먼저 읽는 사람",
+      description: "변화를 빨리 알아보는 모습",
+    },
   ],
   마음: [
-    { label: "쉽게 흔들리지 않는 마음", description: "일이 꼬여도 금방 돌아오는 모습" },
+    {
+      label: "쉽게 흔들리지 않는 마음",
+      description: "일이 꼬여도 금방 돌아오는 모습",
+    },
     { label: "나를 아끼는 사람", description: "스스로에게 다정한 모습" },
   ],
   "취미·놀이": [
-    { label: "푹 빠지는 놀이 하나", description: "시간 가는 줄 모르는 취미가 있는 모습" },
+    {
+      label: "푹 빠지는 놀이 하나",
+      description: "시간 가는 줄 모르는 취미가 있는 모습",
+    },
     { label: "몸으로 노는 즐거움", description: "땀 흘리며 노는 모습" },
   ],
 };
@@ -370,18 +504,25 @@ export interface ScriptContext {
   /** 적은 모습들(영역 순) */
   visions: { area: string; statement: string }[];
   /** 지난번 저장된 계획(있으면 「지난번엔 …」) */
-  saved: { direction: string; areas: { name: string; vision: string }[]; yearGoals: string[] };
+  saved: {
+    direction: string;
+    areas: { name: string; vision: string }[];
+    yearGoals: string[];
+  };
   /** 목표 칸: 지금까지 적은 올해 목표 */
   goals: string[];
   /** 1부에서 보류한 칸 수(gate 보기) */
   heldInPhase1: number;
   /** 첫 칸에서 인터뷰 소개를 붙일지 */
   first?: boolean;
+  /** O-28: 지금 영역의 데이터 사실(interview-brief) */
+  facts?: { text: string; source: string; sensitive?: boolean }[];
+  /** O-28: 지금 영역에서 들은 구체 답(질문·답) — explore 몇째인지와 초안 재료 */
+  notes?: { q: string; a: string }[];
 }
 
 /** 보기 다듬기: 설명은 고르면 칸에 들어갈 글(value)과 같게 — 보기에 보이는 글과 적히는 글이 어긋나지 않게(O-26 보강) */
-export const withValueDescription = (c: Choice): Choice =>
-  c.value && c.value !== c.label ? { ...c, description: c.value } : { label: c.label, ...(c.value ? { value: c.value } : {}) };
+export const withValueDescription = (c: Choice): Choice => (c.value && c.value !== c.label ? { ...c, description: c.value } : { label: c.label, ...(c.value ? { value: c.value } : {}) });
 
 /** 검사를 넘은 모습만(가설 칩 재료 — 「ㅇㅇ」 같은 말을 되쓰지 않게) */
 const goodVisions = (ctx: ScriptContext) => ctx.visions.filter((v) => v.statement.trim() && validateVision(v.statement, v.area).ok);
@@ -393,8 +534,14 @@ export function scriptHypotheses(slot: SlotInfo, ctx: ScriptContext): Choice[] {
     const saved = ctx.saved.areas.find((a) => a.name === area && validateVision(a.vision, area).ok);
     const hints = (
       AREA_HINTS[area] ?? [
-        { label: "지금보다 편안한 모습", description: "애쓰지 않아도 마음이 놓이는 모습" },
-        { label: "지금보다 자유로운 모습", description: "스스로 고르는 게 많은 모습" },
+        {
+          label: "지금보다 편안한 모습",
+          description: "애쓰지 않아도 마음이 놓이는 모습",
+        },
+        {
+          label: "지금보다 자유로운 모습",
+          description: "스스로 고르는 게 많은 모습",
+        },
       ]
     ).map((h) => ({ label: h.label, value: h.description ?? h.label }));
     return [...(saved ? [{ label: "지난번 적은 모습", value: saved.vision }] : []), ...hints].slice(0, 3).map(withValueDescription);
@@ -404,30 +551,53 @@ export function scriptHypotheses(slot: SlotInfo, ctx: ScriptContext): Choice[] {
     const out: Choice[] = [];
     const vs = goodVisions(ctx);
     // 모습 글을 옮기지 않고 영역으로 묶는다(숫자·어색한 이음 없이): 「건강을 먼저 챙기며 산다」 · 둘이면 「건강과 가족을 함께 아끼며 산다」
-    for (const v of vs.slice(0, 2)) out.push({ label: `${josa(v.area, "을", "를")} 먼저`, value: `${josa(v.area, "을", "를")} 먼저 챙기며 산다` });
+    for (const v of vs.slice(0, 2))
+      out.push({
+        label: `${josa(v.area, "을", "를")} 먼저`,
+        value: `${josa(v.area, "을", "를")} 먼저 챙기며 산다`,
+      });
     if (vs.length >= 2) {
       const [a1, a2] = [vs[0]!.area, vs[1]!.area];
-      out.push({ label: `${josa(a1, "과", "와")} ${a2} 함께`, value: `${josa(a1, "과", "와")} ${josa(a2, "을", "를")} 함께 아끼며 산다` });
+      out.push({
+        label: `${josa(a1, "과", "와")} ${a2} 함께`,
+        value: `${josa(a1, "과", "와")} ${josa(a2, "을", "를")} 함께 아끼며 산다`,
+      });
     }
     // 지난번 방향은 지금 검사(1~2문장·숫자 없음)를 넘을 때만 — 고르면 같은 검사를 거친다
     if (ctx.saved.direction.trim() && validateDirection(ctx.saved.direction, areaNames).ok) out.unshift({ label: "지난번 방향 그대로", value: ctx.saved.direction });
     const fill = [
       { label: "건강하게 오래", value: "몸과 마음을 아끼며 오래 즐겁게 산다" },
-      { label: "편안하고 자유롭게", value: "서두르지 않고, 내가 고른 일로 편안하고 자유롭게 산다" },
+      {
+        label: "편안하고 자유롭게",
+        value: "서두르지 않고, 내가 고른 일로 편안하고 자유롭게 산다",
+      },
     ];
     for (const f of fill) if (out.length < 2) out.push(f);
-    return out.filter((c) => validateDirection(c.value, areaNames).ok).slice(0, 3).map(withValueDescription);
+    return out
+      .filter((c) => validateDirection(c.value, areaNames).ok)
+      .slice(0, 3)
+      .map(withValueDescription);
   }
   if (slot.key === "goals") {
-    const out: Choice[] = goodVisions(ctx)
-      .slice(0, 3)
-      .map((v) => ({ label: `${v.area}에서 한 걸음`, value: `${v.area} 쪽으로 ${ctx.year}년에 습관 하나 만들기` }));
+    // 기준선에서 한 칸 위(플레이북 §4.3): 운동 기록 「주 X회꼴」이 있으면 그 바로 위 둘
+    const out: Choice[] = [];
+    const wk = (ctx.facts ?? []).map((f) => /주 ([\d.]+)회꼴/.exec(f.text)).find((m): m is RegExpExecArray => !!m);
+    if (wk) {
+      const r = Number(wk[1]);
+      const base = Math.max(1, Math.ceil(r));
+      for (const n of [...new Set([base, base + 1])])
+        out.push({
+          label: `주 ${n}회 운동`,
+          value: `${ctx.year}년 주 ${n}회 운동하기`,
+          description: `지금 주 ${r}회꼴(운동 기록) → 주 ${n}회`,
+        });
+    }
     const fill = [
-      { label: "배움 쪽 한 가지", value: `${ctx.year}년 책 12권 읽기` },
-      { label: "몸 쪽 한 가지", value: `${ctx.year}년 운동 100번` },
+      { label: "운동 100번", value: `${ctx.year}년 운동 100번 하기` },
+      { label: "책 12권", value: `${ctx.year}년 책 12권 읽기` },
     ];
     for (const f of fill) if (out.length < 2) out.push(f);
-    return out.filter((c) => validateGoal(c.value, ctx.year).ok).slice(0, 3).map(withValueDescription);
+    return out.filter((c) => validateGoal(c.value, ctx.year).ok).slice(0, 3);
   }
   return [];
 }
@@ -441,80 +611,334 @@ export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, u
   if (mode === "gate") {
     const vs = ctx.visions.filter((v) => v.statement).length;
     // 다시 보일 때(gate 에서 답이 아닌 말): 2부가 무엇인지 한 문장 + 같은 보기
-    const again = squash(userText)
-      ? `${/(버그|버근|오류|에러|고장)/.test(userText) ? "오류가 아니에요. " : ""}2부에서는 1부에서 그린 모습을 바탕으로 ${ctx.year}년 한 해 할 일을 정해요.`
-      : null;
-    return r(
-      again ?? `1부를 마쳤어요, 영역 ${ctx.visions.length}개 가운데 ${vs}개의 모습을 적었어요.`,
-      again ? "아래에서 하나 골라 주시겠어요?" : "이어서 2부 — 올해 목표로 넘어갈까요?",
-      [
-        { label: "2부 시작", description: `${ctx.year}년 목표·세는 법·장애물` },
-        ...(ctx.heldInPhase1 ? [{ label: "보류한 칸 먼저", description: `1부에서 미룬 ${ctx.heldInPhase1}칸을 다시 봐요` }] : []),
-        { label: "오늘은 여기까지", description: "다음에 열면 여기서 이어져요" },
-      ],
-    );
+    const again = squash(userText) ? `${/(버그|버근|오류|에러|고장)/.test(userText) ? "오류가 아니에요. " : ""}2부에서는 1부에서 그린 모습을 바탕으로 ${ctx.year}년 한 해 할 일을 정해요.` : null;
+    return r(again ?? `1부를 마쳤어요, 영역 ${ctx.visions.length}개 가운데 ${vs}개의 모습을 적었어요.`, again ? "아래에서 하나 골라 주시겠어요?" : "이어서 2부 — 올해 목표로 넘어갈까요?", [
+      { label: "2부 시작", description: `${ctx.year}년 목표·세는 법·장애물` },
+      ...(ctx.heldInPhase1
+        ? [
+            {
+              label: "보류한 칸 먼저",
+              description: `1부에서 미룬 ${ctx.heldInPhase1}칸을 다시 봐요`,
+            },
+          ]
+        : []),
+      {
+        label: "오늘은 여기까지",
+        description: "다음에 열면 여기서 이어져요",
+      },
+    ]);
   }
   if (k === "areas") {
-    if (mode === "reframe" || mode === "hypotheses") return r("괜찮아요, 많이 고르지 않아도 돼요.", "요즘 가장 자주 마음이 쓰이는 쪽 하나만 고른다면 어디인가요?");
-    if (mode === "scene") return r(null, "요즘 하루 가운데 가장 자주 마음이 쓰이는 쪽은 어디인가요?");
-    const had = ctx.saved.areas.map((a) => a.name);
+    // 맨손 「살펴볼 영역은 어디인가요?」 대신 기록 한 줄 + 보기(research-2 §5 「영역 고르기」). 보기는 decorate 가 붙인다
+    const head = ctx.facts?.length ? ctx.facts.map((f) => f.text).join(" · ") : "";
+    if (mode === "reframe" || mode === "hypotheses") return r("괜찮아요, 하나만 골라도 돼요.", "지난 한 달 가장 자주 마음이 쓰인 쪽 하나만 고른다면 어디예요?");
     return r(
-      ctx.first ? "인생 방향부터 올해 목표까지 차례로 여쭐게요." : null,
-      had.length ? `지난번엔 ${josa(had.join("·"), "을", "를")} 골랐어요, 이번에 함께 살펴볼 영역은 어디인가요?` : "인생에서 함께 살펴볼 영역은 어디인가요?",
-      // 영역 보기는 interview.ts decorate 가 붙인다(지난번 영역까지 — 넷 상한과 따로)
+      [ctx.first ? `${ctx.year}년 계획을 같이 세워 볼게요.` : null, head ? `지난 기록을 보면 ${head}이에요.` : null].filter(Boolean).join(" ") || null,
+      head ? "이번에는 어느 쪽부터 볼까요?" : "지난 한 달 마음이 쓰인 쪽부터 고른다면 어느 쪽일까요?",
     );
   }
   if (k.startsWith("vision:")) {
     const area = slot.area ?? "";
-    if (mode === "scene") return r(null, `5년 뒤 어느 평범한 아침, ${area} 쪽에서 무엇을 하고 있으면 좋을까요?`);
-    if (mode === "reframe") return r("괜찮아요, 바로 떠오르지 않는 게 보통이에요.", `${area}에서 지금 가장 아쉬운 것이 사라진다면, 그 자리에 무엇이 있으면 좋을까요?`);
+    if (mode === "propose") {
+      const st = scriptVision(ctx.notes ?? [], area);
+      return st
+        ? {
+            ...r("들은 말을 그대로 묶어 봤어요.", `${area}의 모습으로 이렇게 적어 둘까요?`, [{ label: "이대로 좋아요", value: st }]),
+            proposal: st,
+          }
+        : r(null, `내년 이맘때 ${area} 쪽이 나아졌다면 어느 평일 하루에 뭐가 달라져 있을까요?`, areaSeq(area, ctx.facts ?? [])[2]?.choices ?? []);
+    }
+    if (mode === "reframe") {
+      const seq = areaSeq(area, ctx.facts ?? []);
+      const alt = seq[Math.min((ctx.notes?.length ?? 0) + 1, seq.length - 1)]!;
+      return r("괜찮아요, 바로 떠오르지 않는 게 보통이에요.", alt.question, alt.choices);
+    }
     if (mode === "hypotheses") return r(null, "이 가운데 가까운 게 있나요?", scriptHypotheses(slot, ctx));
+    const seq = areaSeq(area, ctx.facts ?? []);
+    const i = Math.min(ctx.notes?.length ?? 0, seq.length - 1);
+    const one = seq[i]!;
     const saved = ctx.saved.areas.find((a) => a.name === area && a.vision.trim());
-    return r(saved ? `지난번엔 「${shorten(saved.vision, 40)}」라고 적었어요.` : null, `${area}에서 몇 년 뒤 어떤 모습이면 좋을까요?`);
+    const lead = i === 0 && saved ? `지난번엔 「${shorten(saved.vision, 40)}」라고 적었어요.` : (one.lead ?? null);
+    return r(lead, one.question, one.choices);
   }
   if (k === "direction") {
-    if (mode === "scene") return r(null, "그렇게 산 하루를 마치며 스스로에게 뭐라고 말하고 싶으세요?");
     if (mode === "reframe")
-      return r("괜찮아요, 묶는 말은 원래 어려워요.", goodVisions(ctx).length ? "앞에 적은 모습 가운데 하나만 이뤄진다면 어느 것이 가장 반가울까요?" : "지금 삶에서 가장 지키고 싶은 것은 무엇인가요?");
-    if (mode === "hypotheses")
-      return r(null, goodVisions(ctx).length ? "앞 답들을 묶어 보면 이런 쪽 같아요, 가까운 게 있나요?" : "이런 쪽은 어떤가요, 가까운 게 있나요?", scriptHypotheses(slot, ctx));
-    return r(ctx.saved.direction.trim() ? `지난번 방향은 「${shorten(ctx.saved.direction, 40)}」였어요.` : null, "지금까지 적은 모습들을 한두 문장으로 묶으면 어느 쪽으로 가는 삶일까요?");
+      return goodVisions(ctx).length >= 2
+        ? r(
+            "괜찮아요, 묶는 말은 원래 어려워요.",
+            "앞에 적은 모습 가운데 내년에 하나만 이뤄진다면 어느 것이 가장 반가울까요?",
+            goodVisions(ctx)
+              .slice(0, 4)
+              .map((v) => ({ label: v.area })),
+          )
+        : r("괜찮아요, 묶는 말은 원래 어려워요.", "지난 한 달 가장 지키고 싶었던 시간은 언제였어요?", opts("가족과 있을 때", "혼자 쉴 때", "일에 몰입할 때", "몸을 움직일 때"));
+    const hyp = scriptHypotheses(slot, ctx);
+    return r(goodVisions(ctx).length ? "들은 모습들을 묶어 방향 문장을 써 봤어요." : null, "이 가운데 가까운 쪽을 골라 주시겠어요?", hyp);
   }
   if (k === "goals") {
     if (mode === "more")
       return r(null, ctx.goals.length >= GOAL_SOFT_CAP - 1 ? "마지막으로 하나 더 넣을 목표가 있나요?" : "올해 목표로 하나 더 넣을 게 있나요?", [{ label: "이 정도면 돼요", value: "이 정도면 돼요" }]);
-    if (mode === "scene") return r(null, `${ctx.year}년 마지막 날, 「올해 이건 해냈다」고 말하고 싶은 일은 무엇인가요?`);
     if (mode === "reframe")
       return r(
         "괜찮아요, 처음엔 다들 그래요.",
-        goodVisions(ctx).length ? `앞에 적은 모습 가운데 ${ctx.year}년에 한 걸음 다가간다면 어느 쪽일까요?` : "올해 조금이라도 바꾸고 싶은 생활 습관이 있다면 무엇인가요?",
+        goodVisions(ctx).length ? `앞에 적은 모습 가운데 ${ctx.year}년에 한 걸음 다가간다면 어느 쪽일까요?` : `${ctx.year}년에 조금이라도 바꾸고 싶은 생활 습관이 있다면 무엇인가요?`,
+        goodVisions(ctx)
+          .slice(0, 4)
+          .map((v) => ({ label: v.area })),
       );
-    if (mode === "hypotheses")
-      return r(null, goodVisions(ctx).length ? "앞에 적은 모습에서 끌어내 봤어요, 가까운 게 있나요?" : "흔히 이런 걸 올해 목표로 꼽아요, 가까운 게 있나요?", scriptHypotheses(slot, ctx));
     const had = ctx.saved.yearGoals;
-    // 2부 첫 질문: 2부가 무엇인지 한 문장 + 1부 모습 하나를 이어 받아 묻는다
-    const v = goodVisions(ctx)[0];
-    if (!ctx.goals.length && v)
-      return r(
-        had.length ? `이제 ${ctx.year}년 한 해 몫을 정해요, 이미 ${had.length}개의 목표가 있어요.` : `이제 ${ctx.year}년 한 해 몫을 정해요.`,
-        `${v.area} 쪽으로 올해 꼭 해 보고 싶은 일이 있나요?`,
-      );
-    return r(had.length ? `이미 ${had.length}개의 ${ctx.year}년 목표가 있어요.` : null, `${ctx.year}년에 이루고 싶은 일은 무엇인가요?`);
+    return r(
+      had.length ? `이미 ${had.length}개의 ${ctx.year}년 목표가 있어요, 앞 모습에서 후보를 뽑아 봤어요.` : `이제 ${ctx.year}년 한 해 몫을 정해요, 앞 모습에서 후보를 뽑아 봤어요.`,
+      "이 가운데 올해 해 볼 것을 골라 주시겠어요?",
+      scriptHypotheses(slot, ctx),
+    );
   }
   if (k === "measures") return r("목표마다 세는 법을 잡아 봤어요.", "이대로 세어도 될까요?", [{ label: "이대로 좋아요", value: "이대로 좋아요" }]);
   if (k.startsWith("obstacle:")) {
     const g = shorten(slot.goal ?? "", 30);
-    if (mode === "plan") return r(null, "그럴 때는 무엇을 하기로 할까요?");
+    if (mode === "plan")
+      return r(null, "그럴 때는 무엇을 하기로 할까요?", [
+        { label: "10분짜리로 줄여서 하기", value: "10분짜리로 줄여서 한다" },
+        { label: "다음 날로 옮기기", value: "다음 날 같은 시간으로 옮긴다" },
+        {
+          label: "그 주는 쉬고 다음 주 다시",
+          value: "그 주는 쉬고 다음 주 첫날 다시 시작한다",
+        },
+      ]);
     if (mode === "reframe" || mode === "scene") return r("괜찮아요, 막힐 때를 미리 떠올리기는 쉽지 않아요.", `지난번에 비슷한 걸 하다 멈췄을 때, 무엇 때문이었나요?`);
     if (mode === "hypotheses")
       return r(null, "흔히 이런 데서 막히는데, 가까운 게 있나요?", [
         { label: "바빠서 시간이 없을 때", value: "바빠서 시간이 없을 때" },
         { label: "지치고 하기 싫을 때", value: "지치고 하기 싫을 때" },
-        { label: "흐름이 한 번 끊겼을 때", value: "한 번 빠지고 흐름이 끊겼을 때" },
+        {
+          label: "흐름이 한 번 끊겼을 때",
+          value: "한 번 빠지고 흐름이 끊겼을 때",
+        },
       ]);
-    return r(null, `「${g}」${josa(g, "을", "를").slice(g.length)} 가로막을 만한 것이 있다면 무엇일까요?`);
+    return r(null, `「${g}」${josa(g, "이", "가").slice(g.length)} 올해 막힌다면 언제일 것 같아요?`, [
+      { label: "바빠서 시간이 없을 때", value: "바빠서 시간이 없을 때" },
+      { label: "지치고 하기 싫을 때", value: "지치고 하기 싫을 때" },
+      {
+        label: "흐름이 한 번 끊겼을 때",
+        value: "한 번 빠지고 흐름이 끊겼을 때",
+      },
+    ]);
   }
   return r(null, "이어서 여쭤도 될까요?");
+}
+
+// ── 영역별 질문열(O-28, research-2 §5 — 구체 → 추상) ─────────────────────────────
+
+interface SeqItem {
+  lead?: string | null;
+  question: string;
+  choices: Choice[];
+}
+const opts = (...xs: string[]): Choice[] => xs.map((x) => ({ label: x }));
+/** 사실 줄의 첫 마디(「지난 4주 운동 6번(…」 → 「지난 4주 운동 6번」) */
+const head = (t: string): string => t.split(/[,(]/)[0]!.trim();
+
+/**
+ * 영역 하나의 대본 질문열: ① 최근 장면(데이터가 있으면 출처와 함께) ② 반대쪽 장면 ③ 내년 이맘때 어느 하루 ④ 척도(양 끝을 말로).
+ * 모델이 없을 때만 쓰는 바닥이고, 모델에는 같은 순서를 전략으로 준다. 보기는 「다른 것」을 둬 자유 답을 막지 않는다.
+ */
+/**
+ * 영역 질문열 순서(플레이북 §3.1 깔때기): 최근 장면 → 좋았던·힘들었던 때(C7·C8) → 말로 끝을 정한 척도(C9) → 내년 이맘때 하루(C10).
+ * 척도는 미래 장면보다 앞 — 마지막 답(미래 장면)이 모델 없는 초안의 재료가 된다.
+ */
+export function areaSeq(area: string, facts: { text: string; source: string; sensitive?: boolean }[]): SeqItem[] {
+  const seq = areaSeqRaw(area, facts);
+  const scale = seq.findIndex((q) => /10은/.test(q.question));
+  if (scale < 0) return seq;
+  const [item] = seq.splice(scale, 1);
+  const future = seq.findIndex((q) => /(내년|1년 뒤)/.test(q.question));
+  seq.splice(future < 0 ? seq.length : future, 0, item!);
+  return seq;
+}
+
+function areaSeqRaw(area: string, facts: { text: string; source: string; sensitive?: boolean }[]): SeqItem[] {
+  const f = facts.find((x) => !x.sensitive && !/없어요|없음/.test(x.text));
+  const said = f ? `${josa(f.source, "을", "를")} 보면 ${head(f.text)}이에요.` : null;
+  const a = area.replace(/\s/g, "");
+  if (/건강|몸|운동/.test(a))
+    return [
+      f
+        ? {
+            lead: said,
+            question: "그중 몸이 제일 개운했던 날은 언제였어요?",
+            choices: [],
+          }
+        : {
+            question: "지난 2주 중 몸이 제일 가벼웠던 날은 언제였어요?",
+            choices: opts("운동한 날", "푹 잔 다음 날", "주말", "다른 때"),
+          },
+      {
+        question: "반대로 지난주에 몸이 무거웠던 순간은 언제였어요?",
+        choices: opts("아침에 일어날 때", "오후에 일하다가", "계단·이동할 때", "다른 때"),
+      },
+      {
+        question: "내년 이맘때 어느 평일 아침, 몸이 지금보다 나아졌다면 제일 먼저 뭐가 달라져 있을까요?",
+        choices: opts("몸무게·옷 핏", "아침이 개운함", "운동이 습관이 됨", "다른 것"),
+      },
+      {
+        question: "10은 몸이 제일 가벼웠던 그날, 0은 병원에 가야 할 정도라면 지금 건강은 몇 점이에요?",
+        choices: opts("3점 이하", "4~6점", "7~8점", "9점 이상"),
+      },
+    ];
+  if (/돈|재정|경제|자산/.test(a))
+    return [
+      f
+        ? {
+            lead: said,
+            question: "돌아보면 잘 쓴 돈이었어요?",
+            choices: opts("대체로 잘 썼어", "아까운 게 꽤 있어", "보통이야"),
+          }
+        : {
+            question: "지난달 쓴 돈 가운데 제일 아까웠던 것 하나만 꼽는다면요?",
+            choices: opts("외식·배달", "충동 구매", "구독·수수료", "다른 것"),
+          },
+      {
+        question: "최근 석 달 안에 돈 때문에 망설이거나 접은 게 있었어요?",
+        choices: opts("여행·취미", "집·차", "배움·투자", "접은 건 없어"),
+      },
+      {
+        question: "1년 뒤 통장을 열었을 때 무엇이 보이면 안심이 될까요?",
+        choices: opts("비상금 몇 달치", "목돈 하나", "월급 밖 수입", "빚 정리"),
+      },
+      {
+        question: "10은 돈 생각을 거의 안 하는 상태, 0은 잠이 안 올 만큼 걱정인 상태라면 지금은 몇 점이에요?",
+        choices: opts("3점 이하", "4~6점", "7~8점", "9점 이상"),
+      },
+    ];
+  if (/^일|직장|커리어|회사|업무/.test(a))
+    return [
+      f
+        ? {
+            lead: said,
+            question: "그 가운데 끝나고 뿌듯했던 일 하나를 꼽는다면 뭐였어요?",
+            choices: [],
+          }
+        : {
+            question: "지난달 일하면서 시간 가는 줄 몰랐던 때는 언제였어요?",
+            choices: opts("뭔가 만들 때", "문제를 풀 때", "사람을 도울 때", "다른 때"),
+          },
+      {
+        question: "반대로 지난 한 달 미루거나 피하게 된 일은 어떤 종류였어요?",
+        choices: opts("문서 작업", "사람 조율", "반복 작업", "다른 것"),
+      },
+      {
+        question: "1년 뒤 누가 「요즘 무슨 일 해?」 하고 물으면 뭐라고 답하고 싶어요?",
+        choices: opts("지금 일을 더 잘하고 있어", "회사 밖 일도 하나 해", "일하는 시간이 줄었어", "다른 것"),
+      },
+    ];
+  if (/가족|육아|집/.test(a))
+    return [
+      f
+        ? {
+            lead: said,
+            question: "그중 제일 좋았던 때는 언제였어요?",
+            choices: [],
+          }
+        : {
+            question: "지난 한 달 가족과 보낸 시간 중 제일 좋았던 순간은 언제였어요?",
+            choices: opts("주말 나들이", "집에서 저녁", "아이와 놀 때", "다른 때"),
+          },
+      {
+        question: "지난 한 달 가족과 보낸 시간은 어디에 가까웠어요?",
+        choices: opts("딱 좋았어", "조금 더 늘리고 싶어", "많이 모자라", "시간보다 질을 바꾸고 싶어"),
+      },
+      {
+        question: "내년 이맘때 가족이 「올해 좋았다」고 말한다면 무엇 때문일까요?",
+        choices: opts("같이 보낸 시간", "화를 덜 낸 것", "함께 간 여행", "다른 것"),
+      },
+    ];
+  if (/배움|공부|학습|성장/.test(a))
+    return [
+      f
+        ? { lead: said, question: "그중 제일 남는 책은 뭐였어요?", choices: [] }
+        : {
+            question: "올해 새로 할 줄 알게 된 것 하나만 꼽는다면 뭐예요?",
+            choices: opts("일 관련 기술", "운동·몸 쓰기", "언어", "다른 것"),
+          },
+      {
+        question: "지난 한 달 「이거 알면 좋겠다」 싶었던 순간은 언제였어요?",
+        choices: opts("일하다가", "대화하다가", "뉴스·영상 보다가", "다른 때"),
+      },
+      {
+        question: "내년 말에 무엇을 해 보이면 「배웠다」고 할 수 있을까요?",
+        choices: opts("뭔가 만들기", "시험·자격증", "남에게 설명하기", "다른 것"),
+      },
+    ];
+  if (/마음|정신|감정|스트레스/.test(a))
+    return [
+      {
+        question: "지난 2주 중 마음이 제일 편했던 순간은 언제였어요?",
+        choices: opts("혼자 있을 때", "가족과 있을 때", "운동한 뒤", "다른 때"),
+      },
+      {
+        question: "반대로 지난 2주 중 제일 지쳤던 날은 언제였어요?",
+        choices: opts("월요일", "주 중반", "주말", "매일 비슷해"),
+      },
+      {
+        question: "내년 이맘때 마음이 지금보다 편하다면, 어느 저녁에 뭐가 달라져 있을까요?",
+        choices: opts("일 생각을 안 함", "잠을 잘 잠", "짜증이 줄었음", "다른 것"),
+      },
+      {
+        question: "10은 그 편했던 순간이 평소인 상태, 0은 버티기도 힘든 상태라면 지금은 몇 점이에요?",
+        choices: opts("3점 이하", "4~6점", "7~8점", "9점 이상"),
+      },
+    ];
+  if (/취미|놀이|여가|운동/.test(a))
+    return [
+      f
+        ? {
+            lead: said,
+            question: "그중 제일 즐거웠던 한 번은 언제였어요?",
+            choices: [],
+          }
+        : {
+            question: "지난 주말에 시간이 비었을 때 실제로 뭘 했어요?",
+            choices: opts("운동", "쉬기·영상", "가족과 나들이", "다른 것"),
+          },
+      {
+        question: "예전엔 했는데 지난 1년 동안 안 한 것 중 아쉬운 게 있어요?",
+        choices: opts("운동", "여행", "악기·만들기", "아쉬운 건 없어"),
+      },
+      {
+        question: "내년 이맘때 사진 한 장으로 남기고 싶은 취미 장면은 어떤 장면이에요?",
+        choices: opts("대회·기록", "가족과 함께", "혼자 몰입", "다른 것"),
+      },
+    ];
+  return [
+    {
+      question: `지난 한 달 ${area} 쪽에서 제일 좋았던 순간은 언제였어요?`,
+      choices: [],
+    },
+    {
+      question: `반대로 지난 한 달 ${area} 쪽에서 제일 힘들었던 때는 언제였어요?`,
+      choices: [],
+    },
+    {
+      question: `내년 이맘때 ${area} 쪽이 지금보다 나아졌다면, 어느 평일 하루에 뭐가 달라져 있을까요?`,
+      choices: opts("시간을 쓰는 법", "마음가짐", "함께하는 사람", "다른 것"),
+    },
+  ];
+}
+/**
+ * 모델 없이 쓰는 모습 초안: 1년 뒤 장면 답(있으면) 또는 들은 답 둘을 사용자 말 그대로 잇는다. 검사를 못 넘으면 null(그때는 한 번 더 묻는다).
+ * 모델이 있을 때는 모델이 사용자 낱말로 2~3문장 초안을 쓴다(research-2 §6 ③).
+ */
+export function scriptVision(notes: { q: string; a: string }[], area: string): string | null {
+  const answers = notes.map((n) => squash(n.a)).filter((a) => coreLen(a) >= 4 && !looksLikeNonAnswer(a));
+  const scene = notes
+    .filter((n) => /(내년|1년 뒤|이맘때)/.test(n.q))
+    .map((n) => squash(n.a))
+    .find((a) => coreLen(a) >= 4);
+  const pick = scene ? [scene] : answers.slice(-2);
+  const t = pick.map((a) => a.replace(/[.!~]+$/, "")).join(". ");
+  if (!t) return null;
+  const v = validateVision(`${t}.`, area);
+  return v.ok ? v.value : null;
 }
 
 /** 질문/메타에 먼저 답하는 한 문장(대본) */
@@ -529,8 +953,8 @@ function reaskLead(userText: string): string {
 function askLine(slot: SlotInfo, ctx: ScriptContext): string {
   const k = slot.key;
   if (k === "areas") return "어느 영역을 함께 볼까요?";
-  if (k.startsWith("vision:")) return `${slot.area}에서 바라는 모습이 있나요?`;
-  if (k === "direction") return "한두 문장으로 묶으면 어느 쪽일까요?";
+  if (k.startsWith("vision:")) return `지난 한 달 ${slot.area} 쪽에서 기억나는 장면 하나만 말해 주시겠어요?`;
+  if (k === "direction") return "위 문장 가운데 가까운 쪽을 골라 주시겠어요?";
   if (k === "goals") return `${ctx.year}년에 꼭 해내고 싶은 일 하나는 무엇인가요?`;
   if (k === "measures") return "세는 법을 이대로 둘까요?";
   if (k.startsWith("obstacle:")) return "가로막을 만한 것이 떠오르나요?";
@@ -538,4 +962,8 @@ function askLine(slot: SlotInfo, ctx: ScriptContext): string {
 }
 
 /** 단계 이름 */
-export const yesNoGate = { isYes: isYesText, isPause: (t: string) => PAUSE_RE.test(t), isHeld: (t: string) => HELD_RE.test(t) };
+export const yesNoGate = {
+  isYes: isYesText,
+  isPause: (t: string) => PAUSE_RE.test(t),
+  isHeld: (t: string) => HELD_RE.test(t),
+};

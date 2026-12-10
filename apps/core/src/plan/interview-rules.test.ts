@@ -2,6 +2,12 @@
 import { describe, expect, it } from "vitest";
 import {
   AREA_CHOICES,
+  areaSeq,
+  checkAnswerable,
+  isAcceptText,
+  isKeepText,
+  repairReply,
+  scriptVision,
   checkReply,
   exceedsUser,
   isDoneText,
@@ -93,13 +99,19 @@ describe("한 메시지 규칙", () => {
   it("반영 한 문장 + 질문 하나만 통과", () => {
     expect(checkReply(r("몸이 가벼운 게 중요하군요.", "그날 아침엔 무엇을 하고 있나요?"), "scene", true)).toBeNull();
     expect(checkReply(r(null, "무엇이 있으면 좋을까요? 그리고 언제요?"), "ask", true)).toBe("질문이 하나가 아님");
-    expect(checkReply(r("좋아요. 정말 좋아요.", "다음은요?"), "ask", false)).toMatch(/1문장/);
+    expect(checkReply(r("좋아요. 정말 좋아요. 아주 좋아요. 또 좋아요.", "다음은요?"), "ask", false)).toMatch(/3문장/);
+    // O-28: 반영 한 문장 + 데이터 한 줄은 받는다
+    expect(checkReply(r("주말이 숨통이었군요. 운동 기록을 보면 지난 4주에 4번이었어요.", "그중 제일 개운했던 날은 언제였어요?"), "explore", true)).toBeNull();
     expect(checkReply(r("그렇군요?", "다음은요?"), "ask", false)).toBe("lead 에 물음표");
     expect(checkReply(r(null, "왜 그게 중요한가요?"), "ask", false)).toBe("「왜」로 물음");
     expect(checkReply(r("매일 30분씩 걸어 보세요.", "어떠세요?"), "ask", false)).toBe("묻지 않은 충고");
-    expect(checkReply(r(null, "체중은 10kg 정도 줄이면 될까요?"), "ask", true)).toBe("인생 층 질문에 숫자 목표");
-    expect(checkReply(r(null, "가까운 게 있나요?", [{ label: "하나" }]), "hypotheses", true)).toBe("가설 칩은 2~3개");
+    expect(checkReply(r(null, "목표 체중은 10kg 정도 줄이면 될까요?"), "ask", true)).toBe("인생 층 질문에 숫자 목표");
+    // 데이터로 짚는 숫자는 인생 층에서도 된다(O-28 — 이 규칙 때문에 모델 답이 버려졌다)
+    expect(checkReply(r(null, "지난 4주 운동 6번 가운데 제일 개운했던 날은요?"), "explore", true)).toBeNull();
+    expect(checkReply(r(null, "가까운 게 있나요?", [{ label: "하나" }]), "hypotheses", true)).toBe("가설 칩은 2~4개");
     expect(checkReply(r(null, "이어서 말해 주실래요"), "ask", false)).toBe("질문이 하나가 아님");
+    // 따옴표 안 인용 물음표는 세지 않는다(장면 닻)
+    expect(checkReply(r(null, "1년 뒤 누가 '요즘 어떻게 살아?' 하고 물으면, 어느 쪽으로 답하고 싶어요?"), "propose", true)).toBeNull();
     // 질문/메타: 답 + 다시 설명(두 문장 lead 까지)
     expect(checkReply(r("오류가 아니에요. 제가 묻는 차례였어요.", "지금은 올해 목표를 여쭙고 있어요. 하나만 꼽는다면요?"), "reask", false)).toBeNull();
   });
@@ -124,15 +136,19 @@ describe("한 메시지 규칙", () => {
       { key: "measures", label: "세는 법", explain: "세는 법을 확인하는 차례예요." },
       { key: "obstacle:g1", label: "장애물", explain: "장애물을 여쭙고 있어요.", goal: "2027년 배드민턴 대회 2번 나가기" },
     ];
-    const modes: TurnMode[] = ["ask", "scene", "reframe", "hypotheses", "reask", "more", "plan"];
+    const modes: TurnMode[] = ["ask", "explore", "scene", "reframe", "hypotheses", "reask", "more", "plan", "propose"];
     for (const s of slots)
       for (const m of s.key === "gate" ? (["gate"] as TurnMode[]) : modes) {
         if (m === "more" && s.key !== "goals") continue;
         if (m === "plan" && !s.key.startsWith("obstacle:")) continue;
         if (m === "hypotheses" && (s.key === "areas" || s.key === "measures")) continue;
-        const t = scriptTurn(s, m, ctx, "버근가?");
+        if (m === "propose" && !s.key.startsWith("vision:") && s.key !== "direction") continue;
+        if (m === "explore" && !s.key.startsWith("vision:")) continue;
+        const t = scriptTurn(s, m, { ...ctx, notes: [{ q: "내년 이맘때 어느 평일 아침 뭐가 달라져 있을까요?", a: "아침에 개운하게 일어나 아이들 등교를 챙김" }] }, "버근가?");
         const life = s.key === "areas" || s.key === "direction" || s.key.startsWith("vision:");
         expect(checkReply(t, m, life), `${s.key}/${m}: ${t.lead} | ${t.question}`).toBeNull();
+        // O-28: 대본도 답하기 쉬움 검사를 넘는다(영역 고르기·세는 법은 보기를 화면이 붙인다)
+        if (s.key !== "areas" && s.key !== "measures") expect(checkAnswerable(t, m), `${s.key}/${m}: ${t.question}`).toBeNull();
         expect(t.target).toBe(s.key);
       }
     // 가설 칩은 앞 답에서 끌어낸다
@@ -209,7 +225,7 @@ describe("검토 회귀(2026-12-10) — 길이와 상관없는 미루기·자모
       expect(cs.length, key).toBeGreaterThanOrEqual(2);
       for (const c of cs) {
         expect(JSON.stringify(c), key).not.toContain("ㅇㅇ");
-        expect(c.description, key).toBe(c.value);
+        if (key === "direction") expect(c.description, key).toBe(c.value);
         if (key === "direction") expect(c.value, key).not.toMatch(/\d/);
       }
     }
@@ -242,5 +258,70 @@ describe("검토 회귀(2026-12-10) — 길이와 상관없는 미루기·자모
       const slot = { key, label: key, explain: "" };
       for (const m of ["hypotheses", "reframe"] as TurnMode[]) expect(scriptTurn(slot, m, ctx).question, `${key}/${m}`).not.toMatch(/앞에 적은|앞 답/);
     }
+  });
+});
+
+describe("O-28 답하기 쉬운 질문 · 그대로 · 고쳐 쓰기", () => {
+  const r = (question: string, choices: string[] = [], lead: string | null = null) => ({ lead, question, target: "vision:건강", choices: choices.map((label) => ({ label })) });
+
+  it("맨손 추상 질문은 막고, 기간·장면·데이터 닻이나 보기가 있으면 통과(실제 질문 두 개 — 2026-12-11)", () => {
+    expect(checkAnswerable(r("이번에 함께 살펴볼 영역은 어디인가요?"), "ask")).toMatch(/맨손 추상/);
+    expect(checkAnswerable(r("건강에서 몇 년 뒤 어떤 모습이면 좋을까요?"), "explore")).toMatch(/맨손 추상/);
+    expect(checkAnswerable(r("건강 측면에서 어떤 모습을 바라나요?"), "ask")).toMatch(/맨손 추상/);
+    expect(checkAnswerable(r("올해 이루고 싶은 목표가 뭔가요?"), "ask")).toMatch(/맨손 추상/);
+    expect(checkAnswerable(r("5년 후 돈 쪽에서는 무엇이 달라져 있을까요?"), "explore")).toMatch(/먼 미래/);
+    expect(checkAnswerable(r("요즘 건강은 어때요?"), "explore")).toMatch(/닻도 보기도/);
+    expect(checkAnswerable(r("지금 건강은 몇 점이에요?"), "explore")).toMatch(/척도/);
+    expect(checkAnswerable(r("지금 건강은 몇 점이에요? 10은 몸이 가장 가벼웠던 때, 0은 병원에 가야 할 때예요."), "explore")).toBeNull();
+    expect(checkAnswerable(r("지난 2주 중 몸이 제일 가벼웠던 날은 언제였어요?"), "explore")).toBeNull();
+    expect(checkAnswerable(r("내년 이맘때 어느 평일 아침, 몸이 나아졌다면 제일 먼저 뭐가 달라져 있을까요?"), "explore")).toBeNull();
+    expect(checkAnswerable(r("그중 제일 개운했던 날은 언제였어요?", [], "운동 기록을 보면 지난 4주에 6번이었어요."), "explore")).toBeNull();
+    expect(checkAnswerable(r("어떤 모습이 가장 가까워요?", ["가볍게 뛰는 몸", "푹 자는 생활"]), "hypotheses")).toBeNull();
+    // 초안 내밀기는 초안(보기·proposal)이 있어야
+    expect(checkAnswerable(r("맞게 들었어요?"), "propose")).toMatch(/초안/);
+    expect(checkAnswerable({ ...r("맞게 들었어요?"), proposal: "아침에 가볍게 일어나는 몸" }, "propose")).toBeNull();
+  });
+
+  it("그대로·받아들이기 말: 「그대로야」「이것도 그대로」「지난번이랑 같아」는 그대로, 바꾸자는 말·질문은 아님", () => {
+    for (const t of ["그대로야.", "이것도 그대로야.", "그대로", "지난번이랑 같아", "똑같아", "변한 거 없어", "응 그대로 둬"]) expect(isKeepText(t), t).toBe(true);
+    for (const t of ["그대로야?", "그대로 말고 바꿀래", "지난번이랑 다르게 하고 싶어", "몸이 가볍고 아침에 개운한 사람"]) expect(isKeepText(t), t).toBe(false);
+    for (const t of ["맞아", "좋아요", "이대로 좋아", "그대로", "네"]) expect(isAcceptText(t), t).toBe(true);
+    for (const t of ["맞아?", "아니 8kg 말고 10kg", "글쎄"]) expect(isAcceptText(t), t).toBe(false);
+  });
+
+  it("작은 흠은 고쳐 쓴다: 보기 넷까지·겹친 보기 빼기·lead 물음표는 마침표·네 문장 lead 는 세 문장(「1.5회」 점은 끝이 아님)", () => {
+    const x = repairReply({
+      lead: "좋아요? 지난 4주 주 1.5회꼴이었어요. 셋째. 넷째.",
+      question: " 언제였어요? ",
+      target: "goals",
+      choices: ["가", "가", "나", "다", "라", "마"].map((label) => ({ label })),
+    });
+    expect(x.choices.map((c) => c.label)).toEqual(["가", "나", "다", "라"]);
+    expect(x.lead).toBe("좋아요. 지난 4주 주 1.5회꼴이었어요. 셋째.");
+    expect(x.question).toBe("언제였어요?");
+  });
+
+  it("영역 질문열: 데이터가 있으면 출처로 짚고, 없으면 기간·보기로 — 순서는 최근 → 반대쪽 → 척도 → 내년 이맘때", () => {
+    const withData = areaSeq("건강", [{ text: "지난 4주 운동 6번(러닝 3·테니스 2), 주 1.5회꼴", source: "운동 기록" }]);
+    expect(withData[0]!.lead).toBe("운동 기록을 보면 지난 4주 운동 6번이에요.");
+    expect(withData.at(-1)!.question).toMatch(/내년 이맘때/);
+    expect(withData[2]!.question).toMatch(/^10은 .*0은 .*몇 점이에요\?$/); // 척도는 미래 장면 앞, 양 끝은 말로
+    const money = areaSeq("돈", []);
+    expect(money[0]!.choices.length).toBeGreaterThanOrEqual(3);
+    expect(areaSeq("가계부를", [{ text: "11월 지출 312만 원(9건)", source: "가계부" }])[0]!.question).toMatch(/지난 한 달/);
+    expect(areaSeq("돈", [{ text: "11월 지출 312만 원(9건)", source: "가계부" }])[0]!.lead).toBe("가계부를 보면 11월 지출 312만 원이에요.");
+    for (const area of ["건강", "돈", "일", "가족", "배움", "마음", "취미·놀이", "반려동물"])
+      for (const q of areaSeq(area, [])) expect(checkAnswerable({ lead: q.lead ?? null, question: q.question, target: "x", choices: q.choices }, "explore"), `${area}: ${q.question}`).toBeNull();
+  });
+
+  it("모델 없는 모습 초안: 1년 뒤 장면 답을 그대로, 답이 아닌 말은 쓰지 않는다", () => {
+    expect(scriptVision([{ q: "지난 2주 몸이 가벼웠던 날은요?", a: "주말에 뛴 날" }, { q: "내년 이맘때 어느 평일 아침 뭐가 달라져 있을까요?", a: "아침에 개운하게 일어나 아이들 등교를 챙김" }], "건강")).toBe(
+      "아침에 개운하게 일어나 아이들 등교를 챙김.",
+    );
+    expect(scriptVision([{ q: "지난 2주?", a: "몰라" }], "건강")).toBeNull();
+  });
+
+  it("if-then 화살표 꼴도 나눈다", () => {
+    expect(splitIfThen("야근하고 늦게 들어온 날이면 → 씻고 10분 스트레칭만 한다")).toEqual({ if: "야근하고 늦게 들어온 날이면", then: "씻고 10분 스트레칭만 한다" });
   });
 });
