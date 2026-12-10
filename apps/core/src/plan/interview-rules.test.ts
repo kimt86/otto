@@ -137,8 +137,8 @@ describe("한 메시지 규칙", () => {
       }
     // 가설 칩은 앞 답에서 끌어낸다
     const dir = scriptHypotheses(slots[2]!, ctx);
-    expect(dir.map((c) => c.label)).toEqual(["건강을 중심에", "가족을 중심에"]);
-    expect(dir[0]!.value).toBe("건강을 삶의 중심에 두고 산다"); // 숫자가 든 모습은 방향 값에 숫자를 옮기지 않는다
+    expect(dir.map((c) => c.label)).toEqual(["건강을 먼저", "가족을 먼저", "건강과 가족 함께"]);
+    expect(dir.map((c) => c.value)).toEqual(["건강을 먼저 챙기며 산다", "가족을 먼저 챙기며 산다", "건강과 가족을 함께 아끼며 산다"]); // 모습 글(숫자)을 옮기지 않는다
     expect(validateDirection(dir[0]!.value).ok).toBe(true);
     expect(scriptHypotheses(slots[1]!, ctx)[0]).toMatchObject({ label: "지난번 적은 모습", value: "아프지 않은 몸" });
     expect(AREA_CHOICES).toContain("취미·놀이");
@@ -229,5 +229,18 @@ describe("검토 회귀(2026-12-10) — 길이와 상관없는 미루기·자모
     expect(exceedsUser("2027년 책 12권 읽기", "한 달에 한 권", 2027)).toBeNull();
     expect(exceedsUser("체중 8kg 줄인 몸", "8kg 빼서 가벼운 몸")).toBeNull();
     expect(exceedsUser("2027년 하프 마라톤 1번 나가기", "올해는 하프 마라톤 하나 나가보고 싶어", 2027)).toBeNull();
+  });
+
+  it("화면 낱말은 어느 칸에도 못 들어가고, 앞 모습이 없으면 「앞에 적은 모습에서」라고 말하지 않는다", () => {
+    for (const t of ["그대로 적기", "다시 말하기", "2부 시작", "나중에", "이대로 좋아요", "이 정도면 돼요"]) {
+      expect(validateVision(t).ok, t).toBe(false);
+      expect(validateDirection(t).ok, t).toBe(false);
+      expect(validateGoal(t, 2027).ok, t).toBe(false);
+    }
+    const ctx: ScriptContext = { year: 2027, visions: [], saved: { direction: "", areas: [], yearGoals: [] }, goals: [], heldInPhase1: 0 };
+    for (const key of ["goals", "direction"]) {
+      const slot = { key, label: key, explain: "" };
+      for (const m of ["hypotheses", "reframe"] as TurnMode[]) expect(scriptTurn(slot, m, ctx).question, `${key}/${m}`).not.toMatch(/앞에 적은|앞 답/);
+    }
   });
 });

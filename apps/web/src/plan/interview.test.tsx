@@ -121,7 +121,7 @@ describe("인터뷰 — 한 턴", () => {
     expect(nowLine(view())).toBe("방향 · 4/5");
     expect(nowLine(view({ steps: view().steps.map((d) => ({ ...d, current: false })), question: { ...Q.direction!, slot: "gate", mode: "gate" } }))).toBe("1부 정리 · 3/5");
     expect(html).toContain("방향 · 4/5");
-    expect(html).toContain("점선은 보류한 칸");
+    expect(html).toContain("점선은 보류");
     expect(html).toContain("목표 → 세는 법 → 장애물 → 확정");
     // 초안: 정리 문장 밑에 내 말(정리와 다를 때만)
     expect(html).toContain("내 말 「가볍게 뛰는 몸이면 좋겠어」");

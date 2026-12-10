@@ -31,6 +31,10 @@
   margin: 0 0 var(--s-7);
 }
 .plan-iv-dots__now {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
   margin: 0;
   color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
@@ -610,14 +614,15 @@
   .plan-iv-foot__draft {
     display: none;
   }
-  /* 1부 요약은 오른쪽 초안에 다 있으니 한 줄만 */
-  .plan-iv-summary li:not(:first-child) {
-    display: none;
-  }
-  .plan-iv-summary li:first-child::after {
-    content: " · 자세한 것은 오른쪽 초안에";
-    color: var(--ink-3);
-  }
+}
+
+/* 1부 요약은 초안(넓은 화면 오른쪽 단 · 폰 「초안」 시트)에 다 있으니 한 줄만 */
+.plan-iv-summary li:not(:first-child) {
+  display: none;
+}
+.plan-iv-summary li:first-child::after {
+  content: " · 자세한 것은 초안에";
+  color: var(--ink-3);
 }
 
 @media (prefers-reduced-motion: reduce) {

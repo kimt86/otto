@@ -65,7 +65,7 @@ const OFF_TOPIC_RE = /(뭐|뭘|무엇을|어디|언제|누구|어떻게)\s*\S{0,
 const NONE_RE = /^(없어|없어요|없음|없습니다|없을\s*(것|거)\s*같|딱히\s*없|별로\s*없|그런\s*(거|건)\s*없|안\s*막힐)/;
 export const NO_OBSTACLE = "장애물 없음";
 const META_RE =
-  /(버그|버근|오류|에러|고장|이상한데|이상해|이상하네|나한테 하는 말|나한테 묻는|무슨\s*(뜻|말|소리|얘기)|뭔\s*(소리|말)|무슨 질문|질문이\s*(너무|이상|뭐|왜|어려|추상)|추상적|뭘\s*(말하|묻|물어)|뭐라고(\?|요)|이해가\s*안|헷갈|잘못\s*(나|뜬|됐)|왜 이걸|이거 뭐야|뭐하는 거|테스트|쉽게\s*(물어|말해|설명)|다시\s*(물어|설명|말해\s*줘)|물어\s*봐\s*줘|설명해\s*줘|예(를|시)\s*(들어|좀)|저장(돼|되|된|하는|해)|어디에?\s*(저장|들어가|쓰이)|잠깐(만|요)?[\s,.…]|(되는|하는|쓰는|가는)\s*(거야|거예요|건가|건가요|거지)|이거\s*(뭐|왜|어떻게))/;
+  /(버그|버근|오류|에러|고장|이상한데|이상해|이상하네|나한테 하는 말|나한테 묻는|무슨\s*(뜻|말|소리|얘기)|뭔\s*(소리|말)|무슨 질문|질문이\s*(너무|이상|뭐|왜|어려|추상)|추상적|뭘\s*(말하|묻|물어)|뭐라고(\?|요)|이해가\s*안|헷갈|잘못\s*(나|뜬|됐)|왜 이걸|이거 뭐야|뭐하는 거|테스트|쉽게\s*(물어|말해|설명)|다시\s*(물어|설명|말해\s*줘)|물어\s*봐\s*줘|설명해\s*줘|예(를|시)\s*(들어|좀)|저장(돼|되|된|하는|해)|어디에?\s*(저장|들어가|쓰이)|잠깐(만|요)?[\s,.…]|(되는|하는|쓰는|가는)\s*(거야|거예요|건가|건가요|거지)|이거\s*(뭐|왜|어떻게)|(너|넌|니가|네가)\s*(누구|뭐야|뭔데|사람|기계|로봇|ai|AI|봇)|(사람|기계|로봇|ai|AI)(이야|이냐|야\?|냐|이에요|인가요|예요)|심심|놀아\s*줘|ㅋㅋ.*\?)/;
 const SKIP_RE = /^(나중에|다음에|넘어가|넘길|패스|스킵|건너뛰|건너 뛰|skip|pass|보류)/i;
 /** 짧은 말 어디에 있어도 넘기기(「그건 됐고 다음」) */
 const SKIP_ANY_RE = /(됐고|넘어가|넘어갑시다|다음\s*(거|것|질문|으로)|다음$|패스|스킵|건너뛰)/;
@@ -95,6 +95,14 @@ export const isYesText = (t: string): boolean => {
   const s = squash(t);
   return YES_RE.test(s) && coreLen(s) <= 15 && !/[?？]/.test(s) && !META_RE.test(s);
 };
+/** 끝내기 말(「이 정도면 돼요」「이제 됐어요」「이걸로 충분해요」) — 목표 「더?」 보기에서 앱 것 하나만 남기려고 */
+export const isFinishWord = (t: string): boolean => {
+  const s = squash(t);
+  return coreLen(s) <= 20 && (isDoneText(s) || /(됐어|됐습니다|충분|그만|이걸로|이만|끝낼|마칠|없어요)/.test(s));
+};
+/** 화면 보기·낱말 글(칸에 적히면 안 되는 말) */
+const CONTROL_RE = /^(그대로 적기|다시 말하기|2부 시작|나중에|이대로 좋아요|이 정도면 돼요|오늘은 여기까지|보류한 칸 먼저|잘 모르겠어요|이어서|확정)[.!]?$/;
+export const isControlWord = (t: string): boolean => CONTROL_RE.test(squash(t));
 export const isOffTopicText = (t: string): boolean => coreLen(t) <= 25 && OFF_TOPIC_RE.test(squash(t));
 /** 장애물 칸에서 「없어」 */
 export const isNoneText = (t: string): boolean => coreLen(t) <= 20 && NONE_RE.test(squash(t));
@@ -135,6 +143,7 @@ function common(raw: unknown, max: number): Check {
   if (coreLen(t) < 2) return bad("너무 짧아요");
   if (t.length > max) return bad(`${max}자를 넘어요`);
   if (isJamoOnly(t)) return bad("자모만 있어요");
+  if (isControlWord(t)) return bad("화면 낱말이에요");
   const core = t.replace(/[\s.,!?…~·'"()\-]/g, "");
   if (!/[가-힣]/.test(core) && !/\d/.test(core) && core.length <= 12) return bad("알아볼 수 있는 말로요");
   if (looksLikeNonAnswer(t)) return bad("답이 아닌 말이에요");
@@ -393,11 +402,12 @@ export function scriptHypotheses(slot: SlotInfo, ctx: ScriptContext): Choice[] {
   if (slot.key === "direction") {
     const areaNames = ctx.visions.map((v) => v.area);
     const out: Choice[] = [];
-    for (const v of goodVisions(ctx).slice(0, 3)) {
-      // 모습 글에 숫자(8kg·10km)가 있으면 방향 칩에 옮기지 않는다 — 영역 이름으로 묶는다
-      const fromStatement = `${squash(v.statement).replace(/[.。]$/, "")}, 그 쪽을 삶의 중심에 두고 산다`;
-      const value = !/\d/.test(v.statement) && validateDirection(fromStatement, areaNames).ok && fromStatement.length <= 80 ? fromStatement : `${josa(v.area, "을", "를")} 삶의 중심에 두고 산다`;
-      out.push({ label: `${josa(v.area, "을", "를")} 중심에`, value });
+    const vs = goodVisions(ctx);
+    // 모습 글을 옮기지 않고 영역으로 묶는다(숫자·어색한 이음 없이): 「건강을 먼저 챙기며 산다」 · 둘이면 「건강과 가족을 함께 아끼며 산다」
+    for (const v of vs.slice(0, 2)) out.push({ label: `${josa(v.area, "을", "를")} 먼저`, value: `${josa(v.area, "을", "를")} 먼저 챙기며 산다` });
+    if (vs.length >= 2) {
+      const [a1, a2] = [vs[0]!.area, vs[1]!.area];
+      out.push({ label: `${josa(a1, "과", "와")} ${a2} 함께`, value: `${josa(a1, "과", "와")} ${josa(a2, "을", "를")} 함께 아끼며 산다` });
     }
     // 지난번 방향은 지금 검사(1~2문장·숫자 없음)를 넘을 때만 — 고르면 같은 검사를 거친다
     if (ctx.saved.direction.trim() && validateDirection(ctx.saved.direction, areaNames).ok) out.unshift({ label: "지난번 방향 그대로", value: ctx.saved.direction });
@@ -426,7 +436,8 @@ export function scriptHypotheses(slot: SlotInfo, ctx: ScriptContext): Choice[] {
 export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, userText = ""): Reply {
   const r = (lead: string | null, question: string, choices: Choice[] = []): Reply => ({ lead, question, target: slot.key, choices });
   const k = slot.key;
-  if (mode === "reask") return r(reaskLead(userText), `지금은 ${slot.explain} ${askLine(slot, ctx)}`);
+  // 질문/메타: 반영 줄에 답 + 지금 칸 설명, 크게 보이는 질문은 다시 묻는 한 줄만
+  if (mode === "reask") return r(`${reaskLead(userText)} 지금은 ${slot.explain}`, askLine(slot, ctx));
   if (mode === "gate") {
     const vs = ctx.visions.filter((v) => v.statement).length;
     // 다시 보일 때(gate 에서 답이 아닌 말): 2부가 무엇인지 한 문장 + 같은 보기
@@ -463,16 +474,23 @@ export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, u
   }
   if (k === "direction") {
     if (mode === "scene") return r(null, "그렇게 산 하루를 마치며 스스로에게 뭐라고 말하고 싶으세요?");
-    if (mode === "reframe") return r("괜찮아요, 묶는 말은 원래 어려워요.", "앞에 적은 모습 가운데 하나만 이뤄진다면 어느 것이 가장 반가울까요?");
-    if (mode === "hypotheses") return r(null, "앞 답들을 묶어 보면 이런 쪽 같아요, 가까운 게 있나요?", scriptHypotheses(slot, ctx));
+    if (mode === "reframe")
+      return r("괜찮아요, 묶는 말은 원래 어려워요.", goodVisions(ctx).length ? "앞에 적은 모습 가운데 하나만 이뤄진다면 어느 것이 가장 반가울까요?" : "지금 삶에서 가장 지키고 싶은 것은 무엇인가요?");
+    if (mode === "hypotheses")
+      return r(null, goodVisions(ctx).length ? "앞 답들을 묶어 보면 이런 쪽 같아요, 가까운 게 있나요?" : "이런 쪽은 어떤가요, 가까운 게 있나요?", scriptHypotheses(slot, ctx));
     return r(ctx.saved.direction.trim() ? `지난번 방향은 「${shorten(ctx.saved.direction, 40)}」였어요.` : null, "지금까지 적은 모습들을 한두 문장으로 묶으면 어느 쪽으로 가는 삶일까요?");
   }
   if (k === "goals") {
     if (mode === "more")
       return r(null, ctx.goals.length >= GOAL_SOFT_CAP - 1 ? "마지막으로 하나 더 넣을 목표가 있나요?" : "올해 목표로 하나 더 넣을 게 있나요?", [{ label: "이 정도면 돼요", value: "이 정도면 돼요" }]);
     if (mode === "scene") return r(null, `${ctx.year}년 마지막 날, 「올해 이건 해냈다」고 말하고 싶은 일은 무엇인가요?`);
-    if (mode === "reframe") return r("괜찮아요, 처음엔 다들 그래요.", `앞에 적은 모습 가운데 ${ctx.year}년에 한 걸음 다가간다면 어느 쪽일까요?`);
-    if (mode === "hypotheses") return r(null, "앞에 적은 모습에서 끌어내 봤어요, 가까운 게 있나요?", scriptHypotheses(slot, ctx));
+    if (mode === "reframe")
+      return r(
+        "괜찮아요, 처음엔 다들 그래요.",
+        goodVisions(ctx).length ? `앞에 적은 모습 가운데 ${ctx.year}년에 한 걸음 다가간다면 어느 쪽일까요?` : "올해 조금이라도 바꾸고 싶은 생활 습관이 있다면 무엇인가요?",
+      );
+    if (mode === "hypotheses")
+      return r(null, goodVisions(ctx).length ? "앞에 적은 모습에서 끌어내 봤어요, 가까운 게 있나요?" : "흔히 이런 걸 올해 목표로 꼽아요, 가까운 게 있나요?", scriptHypotheses(slot, ctx));
     const had = ctx.saved.yearGoals;
     // 2부 첫 질문: 2부가 무엇인지 한 문장 + 1부 모습 하나를 이어 받아 묻는다
     const v = goodVisions(ctx)[0];

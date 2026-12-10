@@ -246,7 +246,12 @@ function Dots({ v, act }: { v: InterviewView; act: InterviewActions }) {
   return (
     <div className="plan-iv-dots" data-dots>
       <p className="t-ui plan-iv-dots__now" data-dots-now>
-        {nowLine(v)}
+        <span>{nowLine(v)}</span>
+        {anyHeld && (
+          <span className="t-caption plan-iv-dots__legend" data-legend title="점을 누르면 초안에서 그 칸을 봐요">
+            <i className="plan-iv-dot plan-iv-dot--held" aria-hidden="true" /> 점선은 보류
+          </span>
+        )}
       </p>
       <div className="plan-iv-dots__groups">
         {groups.map((g) => (
@@ -269,11 +274,6 @@ function Dots({ v, act }: { v: InterviewView; act: InterviewActions }) {
           </div>
         ))}
       </div>
-      {anyHeld && (
-        <p className="t-caption plan-iv-dots__legend" data-legend>
-          <i className="plan-iv-dot plan-iv-dot--held" aria-hidden="true" /> 점선은 보류한 칸 · 점을 누르면 초안에서 봐요
-        </p>
-      )}
     </div>
   );
 }

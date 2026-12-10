@@ -20,6 +20,7 @@ import {
   exceedsUser,
   GOAL_SOFT_CAP,
   isDoneText,
+  isFinishWord,
   isMetaText,
   isNoneText,
   isYesText,
@@ -707,7 +708,9 @@ export class PlanInterview {
     } else if (key === "measures") {
       if (!choices.some((c) => (c.value ?? c.label) === "이대로 좋아요")) choices = [{ label: "이대로 좋아요", value: "이대로 좋아요" }, ...choices].slice(0, 4);
     } else if (key === "goals" && mode === "more") {
-      if (!choices.some((c) => isDoneText(c.value ?? c.label))) choices = [...choices.slice(0, 3), { label: "이 정도면 돼요", value: "이 정도면 돼요" }];
+      // 끝내기 보기는 앱 것 하나만(모델의 「이제 됐어요」「이걸로 충분해요」는 뺀다)
+      choices = choices.filter((c) => !isFinishWord(c.value ?? c.label) && !isFinishWord(c.label)).slice(0, 3);
+      choices = [...choices, { label: "이 정도면 돼요", value: "이 정도면 돼요" }];
     }
     return { choices, multi, preset };
   }
@@ -812,6 +815,11 @@ export class PlanInterview {
       if (!text) throw new PlanError("invalid", "answer: 답이 비었어요");
       const key = t.target;
       s.answered++;
+      // 보기 고르기(choice)는 지금 차례의 보기일 때만 믿는다 — 아니면 글로 본다(「그대로 적기」가 모습 칸에 적힌 일 — 검토 2026-12-10)
+      if (f.intent === "choice" && !t.multi) {
+        const own = t.choices.some((c) => squash(c.value ?? c.label) === text || squash(c.label) === text);
+        if (!own) delete f.intent;
+      }
 
       // 1부 끝(gate): 정해진 보기 — 명시적인 예·보기 고르기만 2부로, 그 밖은 같은 보기를 다시
       if (key === "gate") {
@@ -860,7 +868,9 @@ export class PlanInterview {
         const forced: TurnKind | null = f.intent === "dont_know" ? "dont_know" : f.intent === "skip" ? "skip" : null;
         const guard = forced ?? (f.intent === "choice" ? null : localKind(text));
         const branches = this.branches(s, key);
-        const useModel = !!this.model && f.intent !== "choice" && !(key === "goals" && t.mode === "more" && isDoneText(text)) && !(key === "measures" && isYesText(text));
+        // 세는 법 칸은 글 가드가 잡은 말(질문·모르겠어요)이면 모델 없이 — 대본 보기가 정확하고 빠르다(턴 10~16초였음)
+        const useModel =
+          !!this.model && f.intent !== "choice" && !(key === "goals" && t.mode === "more" && isDoneText(text)) && !(key === "measures" && (isYesText(text) || !!guard));
         if (useModel && !forced) {
           out = await this.callModel(this.modelInput(s, "turn", text, { branches }));
           if (!out && !guard) out = await this.callModel(this.modelInput(s, "turn", text, { branches }));
@@ -962,7 +972,8 @@ export class PlanInterview {
       let reply: Reply | null = null;
       let by: "model" | "script" = "script";
       // gate 는 늘 대본(보기가 정해져 있다 — 모델이 보기를 지어내지 않게)
-      if (nx.key === "gate") {
+      if (nx.key === "gate" || (nx.key === "measures" && nx.mode === "ask")) {
+        // gate·세는 법 첫 말은 늘 대본(보기가 정해져 있고, 모델 write 한 번을 아낀다)
         reply = null;
       } else if (out && out.kind === kind && out.reply.target === nx.key && !checkReply(out.reply, nx.mode, LIFE_KEYS(nx.key))) {
         reply = out.reply;
