@@ -166,7 +166,7 @@ export function NewSessionSheet({
                 </button>
               </li>
             ))}
-            {folders !== null && shown.length === 0 && !typedPath && <li className="t-caption tasks-folders__none">맞는 폴더가 없어요.</li>}
+            {folders !== null && shown.length === 0 && !typedPath && !(preset && !q) && <li className="t-caption tasks-folders__none">맞는 폴더가 없어요.</li>}
           </ul>
         </div>
 
