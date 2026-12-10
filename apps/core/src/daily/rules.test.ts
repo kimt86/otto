@@ -63,7 +63,9 @@ describe("은행", () => {
       if (b.followUp.ask && b.followUp.ask.form !== "scale" && (b.followUp.ask.choices ?? []).length < 2) bare.push(`${b.id}.f`);
     }
     expect(bare).toEqual([]);
-    expect((DISTANCING.choices ?? []).length).toBeGreaterThanOrEqual(2);
+    // 거리두기(Kross)만은 보기 없음 — 보기가 답을 이끈다
+    expect(DISTANCING.choices ?? []).toEqual([]);
+    expect(DISTANCING.text).toMatch(/한 줄이면 충분해요/);
     // 그날 것: 시간이 빨리 간 때 = 오늘 운동·달력, 이번 주 가장 잘 된 한 번 = 이번 주 운동 기록, 식사 = 먹은 것
     expect(fillItem(byId("e16_time_flew")!, f, {})!.choices.slice(0, 2)).toEqual(["5.2km 러닝", "주간 회의"]);
     expect(fillItem(byId("e29_best_one_week")!, f, {})!.choices).toEqual(["월 테니스", "화 5km 러닝", "수 테니스"]);

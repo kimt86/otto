@@ -195,6 +195,26 @@ describe("매일 질문", () => {
     expect(open.map((a: any) => a.qid)).toEqual(["e28_distancing"]);
   });
 
+  it("힘든 말이 follow-up 답에 나와도 거리두기 질문 하나(보기 없음, 글·받아쓰기)", async () => {
+    const t = await make("2026-12-15T21:30:10");
+    await t.tick();
+    const first = t.svc.asks("2026-12-15", "evening")[0]!;
+    // 첫 질문에 답한 뒤 그 follow-up 이 열린 상태를 만든다(은행 follow-up 이 붙을지는 답마다 달라 줄을 직접 넣는다)
+    t.db.prepare("UPDATE daily_asks SET status = 'answered', answer = '보고서 넘김' WHERE id = ?").run(first.id);
+    const fid = Number(
+      t.db
+        .prepare("INSERT INTO daily_asks (day, slot, seq, qid, kind, parent_id, text, form, choices_json, source, status, meta_json, created_at) VALUES ('2026-12-15', 'evening', ?, 'e27_good_thing.f', 'followup', ?, '그 일에는 뭐가 도왔을까요?', 'choice', '[\"미리 정해 뒀다\",\"시간이 있었다\"]', NULL, 'open', '{}', 'x')")
+        .run(first.seq + 0.5, first.id).lastInsertRowid,
+    );
+    const r = await t.call("POST", `/daily/asks/${fid}/answer`, { text: "진짜 힘들었다 짜증났다" });
+    expect(r.status).toBe(200);
+    expect(r.body.followup.qid).toBe("e28_distancing");
+    expect(r.body.followup.form).toBe("short");
+    expect(r.body.followup.choices).toEqual([]);
+    expect(r.body.followup.text).toMatch(/한 줄이면 충분해요/);
+    expect(r.body.view.evening.filter((a: any) => a.status === "open").map((a: any) => a.qid)).toEqual(["e28_distancing"]);
+  });
+
   it("무시 줄이기: 2일 → 1개, 3일 → 알림 없이 카드만, 7일 → 쉬기 물음, 「주 3회만」 → 월·수·금만", async () => {
     const t = await make("2026-12-01T21:30:10"); // 화
     const counts: Record<string, number> = {};

@@ -802,9 +802,8 @@ export const DISTANCING: BankItem = B({
   trigger: ["always"],
   followUp: { reflect: "plain" },
   evidence: ["Kross2011-self-distancing", "BreinesChen2012"],
-  text: "힘든 하루였네요. 친구가 오늘 같은 날을 보냈다면 뭐라고 해 주겠어요?",
-  // 보기는 말 꺼내기를 돕는 예시일 뿐 — 직접 쓰기가 먼저다(Kross 2011 은 스스로 말해 보기)
-  choices: ["오늘은 그냥 쉬어", "그럴 수 있어", "여기까지 한 것도 충분해"],
+  // 보기를 두지 않는다(글·받아쓰기만): 보기는 답을 이끈다 — Kross 2011 은 스스로 말해 보기(평가에서 보기 「그럴 수 있어」를 그대로 골랐다, O-29)
+  text: "힘든 하루였네요, 한 줄이면 충분해요. 친구가 오늘 같은 날을 보냈다면 뭐라고 해 주겠어요?",
 });
 
 export const byId = (id: string): BankItem | undefined => (id === DISTANCING.id ? DISTANCING : BANK.find((b) => b.id === id));
