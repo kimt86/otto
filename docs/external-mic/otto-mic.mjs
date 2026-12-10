@@ -7,28 +7,30 @@
 //   Windows : ffmpeg -loglevel error -f dshow -i audio="마이크 이름" -ac 1 -ar 16000 -f s16le - | node otto-mic.mjs
 //   sox     : rec -q -t raw -r 16000 -b 16 -c 1 -e signed-integer - | node otto-mic.mjs
 //
-// 처음 실행하면 4자리 연결 번호가 뜬다 → OTTO 앱 「들은 것 → 기기」에서 허용 → 받은 기기 토큰을 상태 파일에 저장(권한 600).
+// 처음 실행하면 4자리 연결 번호가 뜬다 → OTTO 앱 「들은 것」 위 마이크 줄(또는 푸시 알림의 「허용」)에서 허용 → 받은 기기 토큰을 상태 파일에 저장(권한 600).
 // 그 뒤로는 실행만 하면 바로 보낸다. 끝내기: Ctrl+C(→ bye 를 보내 「녹음 끊김」 알림을 걸지 않는다).
 //
 // 환경 변수:
 //   OTTO_MIC_URL    기본 wss://otto-api.akadia.app/g2/stream
 //   OTTO_MIC_STATE  기본 ~/.otto-mic.json (기기 ID·토큰)
 //   OTTO_MIC_NAME   기기 ID 앞부분(기본 ext) — 처음 만들 때만
+//   OTTO_MIC_LABEL  OTTO 마이크 목록에 보일 이름(기본 이 컴퓨터 이름) — 처음 짝 맺을 때 적힌다(앱에서 바꿀 수 있다)
 //   OTTO_MIC_QUIET  1 이면 자막을 출력하지 않음
 //   OTTO_MIC_TAKEOVER  다른 기기(안경·폰 마이크)가 이미 듣는 중일 때: ask(기본 — /dev/tty 가 있으면 거기서 y/N, 없으면 no) · yes(대체) · no(안 켬)
 //
-// 소리를 보내는 기기는 OTTO 에 한 번에 하나다. 다른 기기가 듣는 중이면 { "event": "busy", ... } 를, 다른 기기로 넘어가 멈추면
-// { "event": "replaced", ... } 를 표준 출력에 JSON 한 줄로 알린다(바깥 에이전트가 읽고 사용자에게 물을 수 있게).
-// 종료 코드: 0 끝냄, 3 대체하지 않아 안 켬, 4 다른 기기로 넘어가 멈춤(다시 붙지 않는다 — 다시 켜려면 다시 실행).
+// OTTO 는 여러 마이크가 붙어 있어도 한 번에 하나만 듣는다(O-25 — 들은 것 화면에서 고르거나 자동: 가장 나중에 켠 것).
+// 이 마이크를 듣는지 바뀌면 { "event": "mic", "heard": true|false } 를 표준 출력에 JSON 한 줄로 알린다. 듣지 않는 동안에도 붙어 있다.
+// 옛 core(12-07 규약)의 busy·replaced 도 그대로 알아듣는다: 종료 코드 0 끝냄, 3 대체하지 않아 안 켬, 4 다른 기기로 넘어가 멈춤.
 import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, createReadStream, createWriteStream, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
 const URL_ = process.env.OTTO_MIC_URL || "wss://otto-api.akadia.app/g2/stream";
 const STATE = process.env.OTTO_MIC_STATE || path.join(homedir(), ".otto-mic.json");
 const QUIET = process.env.OTTO_MIC_QUIET === "1";
+const LABEL = (process.env.OTTO_MIC_LABEL || hostname().replace(/\.local$/, "")).slice(0, 40);
 const TAKEOVER = ["yes", "no"].includes(process.env.OTTO_MIC_TAKEOVER ?? "") ? process.env.OTTO_MIC_TAKEOVER : "ask";
 
 /** 종료 코드 */
@@ -181,12 +183,12 @@ function main() {
     ws.onopen = () => {
       retry = 1000;
       // kind: 기기 종류(바깥 도구). OTTO 는 소리를 보내는 기기를 한 번에 하나만 받는다 — 다른 기기가 듣는 중이면 ready 대신 busy
-      ws.send(JSON.stringify({ t: "hello", deviceId: state.deviceId, kind: "external", ...(state.token ? { token: state.token } : {}) }));
+      ws.send(JSON.stringify({ t: "hello", deviceId: state.deviceId, kind: "external", name: LABEL, ...(state.token ? { token: state.token } : {}) }));
     };
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") return;
       const m = JSON.parse(ev.data);
-      if (m.t === "pair") log(`연결 번호 ${m.code} — OTTO 앱 「들은 것 → 기기」에서 허용해 주세요(10분 안에). 기기 ID ${state.deviceId}`);
+      if (m.t === "pair") log(`연결 번호 ${m.code} — OTTO 앱 「들은 것」 위 마이크 줄이나 푸시 알림에서 허용해 주세요(10분 안에). 기기 ID ${state.deviceId}`);
       else if (m.t === "paired") {
         state.token = m.token;
         saveState(state);
@@ -200,6 +202,9 @@ function main() {
         process.stdout.write(`${JSON.stringify({ at: m.at, speaker: m.speaker ?? null, lang: m.lang ?? null, text: m.text })}\n`);
       } else if (m.t === "translation" && m.stage === "polished" && !QUIET) {
         process.stdout.write(`${JSON.stringify({ at: m.at, ko: m.ko })}\n`);
+      } else if (m.t === "mic" && typeof m.heard === "boolean") {
+        log(m.heard ? "OTTO 가 이 마이크를 듣습니다" : "OTTO 가 다른 마이크를 듣는 중 — 들은 것 화면에서 이 마이크를 고르면 듣습니다");
+        out({ event: "mic", heard: m.heard });
       } else if (m.t === "busy") {
         void onBusy(ws, m.active ?? {});
       } else if (m.t === "replaced") {

@@ -1,5 +1,5 @@
-// 소리를 보내는 기기는 한 번에 하나(2026-12-07 사용자): 보내는 기기 판정(30초·micOn), 안경 최우선(소리가 오기 시작할 때),
-// 안경 아닌 기기 busy → takeover / 취소, 대체당한 기기 4004·「녹음 끊김」 알림 없음·기록, 옛 hello(kind 없음) 판정.
+// 마이크 고르기(O-25, 2026-12-10 — 12-07 「한 번에 하나」의 busy·replaced 를 대신함): 여러 기기가 붙어도 듣는 것은 하나,
+// 자동(나중에 켠 것·차례 지킴·마이크 꺼짐/소리 없음 빼기)·고르기(그것만)·옛 takeover, 연결 번호 요청 목록·알림·기기로 허용, 브라우저마다 따로.
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ import { WebSocket } from "ws";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
-import { ACTIVE_MS, G2Service, micKind, REPLACED_CODE, WEB_MIC_ID, WEB_MIC_PATH } from "./service.ts";
+import { ACTIVE_MS, G2Service, micKind, WEB_MIC_ID, WEB_MIC_PATH } from "./service.ts";
 import { BYTES_PER_MS } from "./stream.ts";
 
 let server: Server;
@@ -124,7 +124,6 @@ const glasses = async () => (tokens.has(GLASSES) ? hello(GLASSES, { build: BUILD
 const EXT = "ext-0123456789ab";
 const ext = async (extra: Record<string, unknown> = {}) => (tokens.has(EXT) ? hello(EXT, extra) : pair(EXT, extra));
 
-const live = () => g2.status().live.map((l) => ({ deviceId: l.deviceId, kind: l.kind, active: l.active }));
 const logLines = () =>
   readFileSync(path.join(dir, "g2", "log.jsonl"), "utf8")
     .trim()
@@ -144,159 +143,228 @@ describe("기기 종류(hello kind, 없으면 옛 판정)", () => {
   });
 });
 
-describe("소리를 보내는 기기는 한 번에 하나", () => {
-  it("보내는 기기 판정: 최근 30초 안에 소리 + micOn:false 아님. 연결만 된 기기는 막지 않는다", async () => {
-    // 붙어만 있는 안경(케이스 안 — 소리 없음)은 막지 않는다
+/** 들은 소리 파일을 연 기기(log.jsonl file) */
+const filed = () => logLines().filter((l) => l.t === "file").map((l) => l.deviceId);
+const sel = () => g2.mics().selection;
+/** 웹 브라우저 마이크(O-25 브라우저마다 따로) */
+async function browser(deviceId: string, name?: string): Promise<Client> {
+  const { token } = g2.webMicToken("me", { deviceId, name });
+  const c = client(`ws://127.0.0.1:${webPort}${WEB_MIC_PATH}`);
+  await c.open;
+  c.json({ t: "hello", deviceId, token, kind: "phone" });
+  await c.answer();
+  return c;
+}
+
+describe("마이크 고르기(O-25) — 여러 기기가 붙어도 듣는 것은 하나", () => {
+  it("다른 기기가 소리를 보내는 중이어도 묻지 않고 ready(busy·replaced 없음). 자동은 나중에 켠 기기를 듣고, 고르지 않은 소리는 버린다", async () => {
     const g = await glasses();
-    expect(g.got.some((m) => m.t === "ready")).toBe(true);
+    g.sound();
+    await tick();
+    expect(sel()).toEqual({ pinned: null, heard: GLASSES });
     const p = await phone();
     expect(p.got.some((m) => m.t === "ready")).toBe(true);
-    expect(live()).toEqual(expect.arrayContaining([{ deviceId: GLASSES, kind: "glasses", active: false }, { deviceId: WEB_MIC_ID, kind: "phone", active: false }]));
+    expect(p.got.some((m) => m.t === "busy")).toBe(false);
     p.sound();
+    g.sound();
     await tick();
-    expect(live().find((l) => l.deviceId === WEB_MIC_ID)!.active).toBe(true);
-    // 폰이 보내는 중 → 바깥 도구는 busy
-    const t1 = await ext();
-    expect(await t1.answer()).toBe("busy");
-    expect(t1.got.find((m) => m.t === "busy")).toMatchObject({ active: { kind: "phone", deviceId: WEB_MIC_ID, since: new Date(clock).toISOString() } });
-    t1.ws.close();
-    await t1.closed;
-    // 30초 지나면 보내는 기기가 아니다 → ready
-    clock += ACTIVE_MS;
-    expect(live().find((l) => l.deviceId === WEB_MIC_ID)!.active).toBe(false);
-    const t2 = await ext();
-    expect(await t2.answer()).toBe("ready");
-    t2.json({ t: "bye" });
-    t2.ws.close();
-    await t2.closed;
-    // 소리가 와도 마이크 꺼짐(micOn:false)이면 보내는 기기가 아니다
-    p.sound();
-    p.json({ t: "stat", micOn: false });
+    // 자동: 나중에 켠 폰이 듣는다 — 안경은 붙은 채 대기(끊지 않음)
+    expect(sel().heard).toBe(WEB_MIC_ID);
+    expect(g.got.filter((m) => m.t === "mic").at(-1)).toEqual({ t: "mic", heard: false, by: "phone" });
+    expect(g.got.some((m) => m.t === "replaced")).toBe(false);
+    expect(g2.status().live.map((l) => [l.deviceId, l.heard]).sort()).toEqual([
+      [GLASSES, false],
+      [WEB_MIC_ID, true],
+    ]);
+    // 대기 중인 안경 소리는 파일로 안 쌓인다(파일은 듣는 동안만 — 안경 앞 것 하나·폰 하나)
+    const files = filed();
+    g.sound();
     await tick();
-    expect(live().find((l) => l.deviceId === WEB_MIC_ID)!.active).toBe(false);
-    const t3 = await ext();
-    expect(await t3.answer()).toBe("ready");
+    expect(filed()).toEqual(files);
+    expect(files).toEqual([GLASSES, WEB_MIC_ID]);
+    expect(logLines().filter((l) => l.t === "mic_switch").map((l) => [l.from, l.to])).toEqual([
+      [null, GLASSES],
+      [GLASSES, WEB_MIC_ID],
+    ]);
+    // 목록: 듣는 것 → 대기
+    expect(g2.mics().mics.map((m) => [m.id, m.kind, m.state])).toEqual([
+      [WEB_MIC_ID, "phone", "heard"],
+      [GLASSES, "glasses", "standby"],
+    ]);
   });
 
-  it("안경 아닌 기기: busy → takeover 면 보내던 기기는 replaced·4004(「녹음 끊김」 알림 없음), 기록에 누가 누구를", async () => {
-    const p = await phone();
-    p.sound();
+  it("듣던 기기가 멈추면(bye) 자동은 남은 기기로. 마이크 꺼짐·30초 소리 없음은 자동 후보가 아니다", async () => {
+    const g = await glasses();
+    g.sound();
+    const e = await ext({ kind: "external" });
+    e.sound();
     await tick();
-    const t = await ext({ kind: "external" });
-    expect(await t.answer()).toBe("busy");
-    // busy 동안은 소리를 받지 않는다
-    t.sound();
+    expect(sel().heard).toBe(EXT);
+    e.json({ t: "bye" });
+    e.ws.close();
+    await e.closed;
     await tick();
-    expect(live().map((l) => l.deviceId)).toEqual([WEB_MIC_ID]);
-    t.json({ t: "takeover" });
-    await t.next("ready");
-    expect(await p.closed).toBe(REPLACED_CODE);
-    expect(p.got.find((m) => m.t === "replaced")).toEqual({ t: "replaced", by: "external", deviceId: EXT });
-    expect(live().map((l) => l.deviceId)).toEqual([EXT]);
-    t.sound();
-    await tick();
-    expect(live()).toEqual([{ deviceId: EXT, kind: "external", active: true }]);
+    expect(sel().heard).toBe(GLASSES);
     expect(lostTimers()).toBe(0);
-    expect(lost).toHaveLength(0);
-    expect(logLines().find((l) => l.t === "mic_replaced")).toMatchObject({ deviceId: WEB_MIC_ID, kind: "phone", by: EXT, byKind: "external", reason: "takeover" });
-    expect(logLines().find((l) => l.t === "disconnected" && l.deviceId === WEB_MIC_ID)).toMatchObject({ reason: "다른 기기로 넘어감" });
-    expect(repo.listAudit().find((a) => a.action === "g2.mic_replaced")).toMatchObject({ actor: `g2:${EXT}`, target: WEB_MIC_ID });
+    // 안경 마이크 꺼짐 → 아무도 안 듣는다
+    g.json({ t: "stat", micOn: false });
+    await tick();
+    expect(sel().heard).toBe(null);
+    g.json({ t: "stat", micOn: true });
+    g.sound();
+    await tick();
+    expect(sel().heard).toBe(GLASSES);
+    // 30초 넘게 소리 없음 → 후보 아님
+    clock += ACTIVE_MS + 1;
+    expect(sel().heard).toBe(null);
+    expect(g2.mics().mics.find((m) => m.id === GLASSES)!.state).toBe("quiet");
   });
 
-  it("busy 에서 닫으면 취소 — 보내던 기기는 그대로", async () => {
-    const t = await ext();
-    t.sound();
-    await tick();
-    const p = await phone();
-    expect(await p.answer()).toBe("busy");
-    expect(p.got.find((m) => m.t === "busy")).toMatchObject({ active: { kind: "external", deviceId: EXT } });
-    p.ws.close();
-    await p.closed;
-    await tick();
-    expect(live()).toEqual([{ deviceId: EXT, kind: "external", active: true }]);
-    expect(t.ws.readyState).toBe(WebSocket.OPEN);
-    expect(logLines().some((l) => l.t === "mic_busy_cancel" && l.deviceId === WEB_MIC_ID)).toBe(true);
-    // 보내던 기기가 멈춰도 취소한 기기가 저절로 시작하지 않는다(다시 켜야 — 그때는 ready)
-    t.json({ t: "bye" });
-    t.ws.close();
-    await t.closed;
-    await tick();
-    expect(live()).toEqual([]);
-    const p2 = await phone();
-    expect(await p2.answer()).toBe("ready");
-  });
-
-  it("hello 에 takeover:true 면 묻지 않고 바로 대체 — 보내던 안경도 멈춘다", async () => {
+  it("잠깐 끊겼다 다시 붙은 기기는 자동 차례를 지킨다(안경이 다시 붙어도 듣던 폰을 빼앗지 않는다)", async () => {
     const g = await glasses();
     g.sound();
     await tick();
-    const p = await phone({ takeover: true });
-    expect(await p.answer()).toBe("ready");
-    expect(await g.closed).toBe(REPLACED_CODE);
-    expect(g.got.find((m) => m.t === "replaced")).toMatchObject({ by: "phone" });
-    expect(lostTimers()).toBe(0);
-  });
-
-  it("안경 최우선: 안경 hello 는 묻지 않고 ready, 안경 소리가 오기 시작하면 보내던 기기를 멈춘다", async () => {
+    clock += 1000;
     const p = await phone();
     p.sound();
     await tick();
-    const g = await glasses();
-    expect(g.got.some((m) => m.t === "busy")).toBe(false);
-    expect(g.got.some((m) => m.t === "ready")).toBe(true);
-    // 붙기만 하고 소리가 없는 동안(케이스 안)은 폰을 멈추지 않는다
+    expect(sel().heard).toBe(WEB_MIC_ID);
+    // 안경 연결이 그냥 끊겼다가(망 바뀜) 다시 붙는다
+    g.ws.close();
+    await g.closed;
     await tick();
-    expect(p.ws.readyState).toBe(WebSocket.OPEN);
-    g.sound();
-    expect(await p.closed).toBe(REPLACED_CODE);
-    expect(p.got.find((m) => m.t === "replaced")).toEqual({ t: "replaced", by: "glasses", deviceId: GLASSES });
+    clock += 5000;
+    const g2c = await glasses();
+    g2c.sound();
+    p.sound();
     await tick();
-    expect(live()).toEqual([{ deviceId: GLASSES, kind: "glasses", active: true }]);
-    expect(logLines().find((l) => l.t === "mic_replaced")).toMatchObject({ deviceId: WEB_MIC_ID, by: GLASSES, reason: "glasses" });
-    expect(lost).toHaveLength(0);
-    expect(lostTimers()).toBe(0);
+    expect(sel().heard).toBe(WEB_MIC_ID);
   });
 
-  it("케이스 안에 붙어 있던 안경을 꺼내 소리가 오기 시작하면 그때 바깥 도구를 멈춘다(연결된 채)", async () => {
+  it("고르기: 고른 기기만 듣는다 — 꺼져 있으면 아무것도 안 듣고, 다시 붙으면 그것. 해제하면 자동으로", async () => {
     const g = await glasses();
-    const t = await ext();
-    expect(await t.answer()).toBe("ready"); // 안경은 보내지 않는 중
-    t.sound();
-    await tick();
-    clock += 5 * 60_000; // 몇 분 뒤 꺼냄
-    t.sound();
-    await tick();
     g.sound();
-    expect(await t.closed).toBe(REPLACED_CODE);
-    expect(t.got.find((m) => m.t === "replaced")).toMatchObject({ by: "glasses" });
+    const e = await ext({ kind: "external" });
+    e.sound();
+    await tick();
+    expect(g2.select("ext-nope-12345678", "me")).toBe(false);
+    expect(g2.select(GLASSES, "me")).toBe(true);
+    g.sound();
+    e.sound();
+    await tick();
+    expect(sel()).toEqual({ pinned: GLASSES, heard: GLASSES });
+    expect(repo.getKv("g2.mic.selected")).toBe(GLASSES);
+    // 고른 안경이 멈춤 → 바깥 마이크가 소리를 보내도 듣지 않는다
+    g.json({ t: "bye" });
+    g.ws.close();
+    await g.closed;
+    e.sound();
+    await tick();
+    expect(sel()).toEqual({ pinned: GLASSES, heard: null });
+    // 다시 붙으면 그것
+    const g3 = await glasses();
+    g3.sound();
+    await tick();
+    expect(sel().heard).toBe(GLASSES);
+    // 해제하면 고르기도 풀린다(자동)
+    expect(g2.revoke(GLASSES, "me")).toBe(true);
+    await g3.closed;
+    e.sound();
+    await tick();
+    expect(sel()).toEqual({ pinned: null, heard: EXT });
   });
 
-  it("붙어만 있던 안경 아닌 기기가 다시 소리를 보내기 시작해도 보내던 기기를 빼앗지 못한다(스스로 멈춤)", async () => {
+  it("옛 규약의 takeover(hello takeover:true · { t: takeover })는 고른 상태에서 「이 기기를 고름」", async () => {
+    const first = await ext({ kind: "external" });
+    first.json({ t: "bye" });
+    first.ws.close();
+    await first.closed;
+    const g = await glasses();
+    g.sound();
+    await tick();
+    g2.select(GLASSES, "me");
+    const e = await hello(EXT, { kind: "external", takeover: true });
+    e.sound();
+    await tick();
+    expect(sel()).toEqual({ pinned: EXT, heard: EXT });
+    g.json({ t: "takeover" });
+    await tick();
+    expect(sel()).toEqual({ pinned: GLASSES, heard: GLASSES });
+  });
+
+  it("고르지 않은 기기는 소리를 보내는 한 「녹음 끊김」 알림을 걸지 않는다", async () => {
+    const g = await glasses();
     const p = await phone();
-    p.sound(); // 폰이 잠깐 보냄
+    for (let i = 0; i < 3; i++) {
+      clock += 50_000;
+      g.sound();
+      p.sound();
+      await tick();
+      g.json({ t: "stat", micOn: true });
+      await tick();
+    }
+    expect(sel().heard).toBe(WEB_MIC_ID);
+    expect(lost).toEqual([]);
+    expect(logLines().some((l) => l.t === "silent")).toBe(false);
+  });
+});
+
+describe("연결 번호 요청(O-25 — 어디서 허용하나)", () => {
+  it("목록에 pending(번호·종류·이름)으로, 알림 이벤트는 기기마다 PAIR_NOTIFY_MS 에 한 번, 기기로 허용", async () => {
+    const events: { type: string; data: unknown }[] = [];
+    (g2 as unknown as { bus: EventBus }).bus.subscribe((e) => {
+      if (e.type === "g2.pair_requested") events.push({ type: e.type, data: e.data });
+    });
+    const a = client(`ws://127.0.0.1:${port}/g2/stream`);
+    await a.open;
+    a.json({ t: "hello", deviceId: "theo-ABCDEFGH1234", name: "작업실 맥" });
+    const { code } = (await a.next("pair")) as { code: string };
+    const m = g2.mics().mics.find((x) => x.id === "theo-ABCDEFGH1234")!;
+    expect(m).toMatchObject({ state: "pending", kind: "external", name: "작업실 맥", code });
+    expect(events).toEqual([{ type: "g2.pair_requested", data: { deviceId: "theo-ABCDEFGH1234", code, kind: "external", name: "작업실 맥" } }]);
+    // 몇 분 뒤 다시 요청 → 알림 이벤트는 다시 안 낸다(번호는 새로)
+    a.ws.close();
+    await a.closed;
+    clock += 3 * 60_000;
+    const b = client(`ws://127.0.0.1:${port}/g2/stream`);
+    await b.open;
+    b.json({ t: "hello", deviceId: "theo-ABCDEFGH1234" });
+    await b.next("pair");
     await tick();
-    clock += ACTIVE_MS; // 화면이 꺼져 30초 넘게 소리 없음
-    const t = await ext();
-    expect(await t.answer()).toBe("ready");
-    t.sound();
-    await tick();
-    p.sound(); // 폰 화면이 다시 켜져 소리가 옴
-    expect(await p.closed).toBe(REPLACED_CODE);
-    expect(p.got.find((m) => m.t === "replaced")).toMatchObject({ by: "external", deviceId: EXT });
-    expect(live()).toEqual([{ deviceId: EXT, kind: "external", active: true }]);
-    expect(logLines().find((l) => l.t === "mic_replaced")).toMatchObject({ deviceId: WEB_MIC_ID, reason: "busy" });
+    expect(events.length).toBe(1);
+    expect(g2.approveDevice("theo-nope-0000", "me")).toBe(false);
+    expect(g2.approveDevice("theo-ABCDEFGH1234", "me")).toBe(true);
+    await b.next("paired");
+    await b.answer();
+    const d = g2.devices().find((x) => x.id === "theo-ABCDEFGH1234")!;
+    expect(d).toMatchObject({ kind: "external" });
+    // 30분 지나 다시 요청하면 다시 알린다(해제 뒤)
+    g2.revoke("theo-ABCDEFGH1234", "me");
+    clock += 31 * 60_000;
+    const c = client(`ws://127.0.0.1:${port}/g2/stream`);
+    await c.open;
+    c.json({ t: "hello", deviceId: "theo-ABCDEFGH1234" });
+    await c.next("pair");
+    expect(events.length).toBe(2);
   });
 
-  it("처음 등록(허용)하는 바깥 도구도 다른 기기가 보내는 중이면 paired 뒤 busy", async () => {
-    const g = await glasses();
-    g.sound();
-    await tick();
-    const t = await pair("ext-newdevice01");
-    expect(await t.answer()).toBe("busy");
-    expect(t.got.some((m) => m.t === "paired")).toBe(true);
-    expect(t.got.find((m) => m.t === "busy")).toMatchObject({ active: { kind: "glasses", deviceId: GLASSES } });
-    t.json({ t: "takeover" });
-    await t.next("ready");
-    expect(await g.closed).toBe(REPLACED_CODE);
+  it("브라우저 마이크는 브라우저마다 따로(web-…) — 둘 다 붙고, 이름이 남는다. web- 아닌 ID·틀린 토큰은 웹 길에서 닫는다", async () => {
+    const mac = await browser("web-mac0000aaaa", "Mac · Chrome");
+    const iphone = await browser("web-iph0000bbbb", "iPhone · Safari");
+    expect(mac.got.some((m) => m.t === "ready")).toBe(true);
+    expect(iphone.got.some((m) => m.t === "ready")).toBe(true);
+    const list = g2.mics().mics;
+    expect(list.map((m) => [m.id, m.kind, m.name]).sort()).toEqual([
+      ["web-iph0000bbbb", "phone", "iPhone · Safari"],
+      ["web-mac0000aaaa", "phone", "Mac · Chrome"],
+    ]);
+    // 이름 바꾸기 — 다시 켜도(hello 이름) 사용자가 바꾼 이름을 지킨다
+    expect(g2.renameMic("web-mac0000aaaa", "  책상  맥 ", "me")).toBe(true);
+    g2.webMicToken("me", { deviceId: "web-mac0000aaaa", name: "Mac · Chrome" });
+    expect(g2.devices().find((d) => d.id === "web-mac0000aaaa")!.name).toBe("책상 맥");
+    const bad = client(`ws://127.0.0.1:${webPort}${WEB_MIC_PATH}`);
+    await bad.open;
+    bad.json({ t: "hello", deviceId: EXT, token: "x" });
+    expect(await bad.closed).toBe(4001);
   });
 });

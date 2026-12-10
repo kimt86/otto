@@ -21,7 +21,32 @@ export function g2Routes(g2: G2Service): Hono {
    * 웹 앱 「폰 마이크로 듣기」(2026-11-14): 이 기기의 새 토큰과 소리를 보낼 경로(같은 출처의 WebSocket)를 준다.
    * 웹 API 라 Access 가 사용자임을 이미 확인했다 — 연결 번호 없이. 토큰은 이 응답에만 실리고(DB 엔 해시), 웹은 메모리에만 들고 있다.
    */
-  app.post("/g2/web-mic", (c) => c.json({ ...g2.webMicToken("me"), path: WEB_MIC_PATH }));
+  app.post("/g2/web-mic", async (c) => {
+    // O-25: 브라우저마다 따로 — { deviceId: "web-<임의 글자>", name } (없으면 옛 하나 web-phone-mic)
+    const b = (await c.req.json().catch(() => null)) as { deviceId?: unknown; name?: unknown } | null;
+    return c.json({ ...g2.webMicToken("me", { deviceId: b?.deviceId, name: b?.name }), path: WEB_MIC_PATH });
+  });
+  /**
+   * 마이크 출처 하나로(O-25): 연결된 마이크 목록(안경·브라우저·바깥 마이크 — 이름·종류·상태·마지막 소리)과 고르기.
+   * 고른 마이크만 듣는다(받아쓰기·대화·힌트·기록). pinned null = 자동(소리를 보내는 것 가운데 가장 나중에 켠 것).
+   */
+  app.get("/g2/mics", (c) => c.json(g2.mics()));
+  /** 고르기 { id: 기기 ID | null(자동) } */
+  app.post("/g2/mics/select", async (c) => {
+    const b = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
+    if (!b || (b.id !== null && typeof b.id !== "string")) return c.json({ error: "bad_request" }, 400);
+    return g2.select(b.id as string | null, "me") ? c.json(g2.mics()) : c.json({ message: "짝 맺은 마이크가 아닙니다" }, 404);
+  });
+  /** 그 기기의 지금 연결 번호 요청 허용(알림의 「허용」 단추 — 번호는 다시 요청할 때마다 바뀐다) */
+  app.post("/g2/mics/:id/approve", (c) =>
+    g2.approveDevice(c.req.param("id"), "me") ? c.json({ ok: true }) : c.json({ message: "그 마이크의 연결 요청이 없거나 만료됐습니다" }, 409),
+  );
+  /** 이름 바꾸기 { name } — 빈 이름이면 기본 이름 */
+  app.put("/g2/mics/:id", async (c) => {
+    const b = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
+    if (!b) return c.json({ error: "bad_request" }, 400);
+    return g2.renameMic(c.req.param("id"), b.name, "me") ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  });
   /**
    * 기기·연결 번호·설정 상태(웹 api.g2() 가 부름). 모모는 11-14 wip(fb0f522)에서 이 줄이 실수로 빠져 웹이 404 를 받았다 — OTTO 에서 되살림(U14b).
    */

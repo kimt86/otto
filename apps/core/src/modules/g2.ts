@@ -33,7 +33,7 @@ import { hudEventsSource } from "../g2/hud-events.ts";
 import { KakaoLocal } from "../g2/kakao.ts";
 import { LEAVE_SCENE, LeaveWatcher } from "../g2/leave.ts";
 import { G2OttoBridge } from "../g2/otto-bridge.ts";
-import { G2Service, WEB_MIC_ID, WEB_MIC_PATH } from "../g2/service.ts";
+import { G2Service, WEB_MIC_PATH } from "../g2/service.ts";
 import { SileroModel, SileroStream, type Region } from "../g2/silero.ts";
 import { SongFinder } from "../g2/song.ts";
 import { SonioxStream } from "../g2/soniox.ts";
@@ -141,7 +141,8 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       // 「오토야」 말 명령(U29): 「오토야」로 시작한 말은 말 명령 서비스(commands 모듈 — 이 뒤에 붙음, 부를 때 찾는다)가 먼저 —
       // 규칙으로 읽으면 바로 실행(결과 HUD 는 알림 엔진이 안경 입구로)·되돌릴 수 없는 일은 확인 카드, 못 읽으면 OTTO 대화 「오토야」 턴(쓰기 바로 실행).
       // 부름이 뒤에 있거나 맨 「오토,」로 연 말은 보통 OTTO 대화(쓰기는 승인 카드).
-      const viaOf = (d: string) => (d === WEB_MIC_ID ? ("phone" as const) : ("glass" as const));
+      // 브라우저 마이크(폰·맥 — O-25 브라우저마다 따로)는 phone, 안경·바깥 마이크는 glass
+      const viaOf = (d: string) => (g2?.kindOf(d) === "phone" ? ("phone" as const) : ("glass" as const));
       const toOtto = async (d: string, text: string) => {
         const commands = ctx.services.get("commands");
         if (!commands || !commandLike(text)?.startsWithWake) return bridge?.send(d, text);

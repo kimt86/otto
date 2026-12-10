@@ -82,21 +82,24 @@ export const WEB_MIC_ID = "web-phone-mic";
 export const WEB_MIC_PATH = "/api/g2/web-mic/stream";
 
 /**
- * 소리를 보내는 기기는 한 번에 하나(2026-12-07 사용자 — 안경·폰 마이크·바깥 도구가 같이 보내면 같은 회의가 대화 둘·비용 둘).
- * 기기 종류: glasses 안경 플러그인, phone 웹 「폰 마이크로 듣기」, external 바깥 도구(바깥 에이전트 등).
+ * 마이크 출처(O-25, 2026-12-10 사용자 「안경이든 어떤 기기든 마이크가 연결이 되면 그 이후 화면이나 기능은 동일」).
+ * 기기 종류: glasses 안경 플러그인, phone 웹 브라우저 마이크(폰·맥 브라우저마다 따로), external 바깥 도구(otto-mic.mjs 등).
+ * 연결된 마이크는 모두 붙어 있을 수 있고, 듣는 것(받아쓰기·대화·힌트·기록으로 가는 소리)은 한 번에 하나 — 「고른 마이크」.
+ *   - 고르기: kv g2.mic.selected 에 기기 ID(그것만 듣는다 — 꺼져 있으면 아무것도 안 듣는다) 또는 없음(자동).
+ *   - 자동: 소리를 보내는(ACTIVE_MS 안, 마이크 꺼짐 아님) 기기 가운데 가장 나중에 「켠」 것(claimAt). 같은 기기가 잠깐 끊겼다 다시 붙으면 앞 순서를 지킨다.
+ *   - 고르지 않은 기기의 소리는 버린다(파일·받아쓰기 없음). 연결은 끊지 않는다 — 고르면 바로 그 소리를 듣는다.
+ *   12-07 의 busy·takeover·replaced(4004 로 끊기)는 없앴다. 옛 클라이언트가 보내는 takeover 는 「이 기기를 고름」으로 받는다.
  */
 export type MicKind = "glasses" | "phone" | "external";
-/** 「지금 소리를 보내는 기기」: 마이크 꺼짐(stat micOn:false)이 아니고 마지막 소리 프레임이 이 안쪽 */
+/** 「지금 소리를 보내는 기기」: 마이크 꺼짐(stat micOn:false)이 아니고 마지막 소리 프레임(고르지 않은 것 포함)이 이 안쪽 */
 export const ACTIVE_MS = 30_000;
-/** 다른 기기로 넘어가 닫힘 — 이 닫힘은 「녹음 끊김」 알림을 걸지 않고, 클라이언트는 스스로 다시 붙지 않는다 */
+/** 옛 규약(12-07): 다른 기기로 넘어가 닫힘. O-25 부터 core 는 보내지 않는다(클라이언트가 아직 알아듣는 값이라 남김) */
 export const REPLACED_CODE = 4004;
-/** busy 를 받은 연결이 takeover 를 보내지도 닫지도 않을 때 이만큼 뒤 닫는다(4000) */
-const BUSY_WAIT_MS = 5 * 60_000;
 
 /** hello 의 kind. 없으면(옛 플러그인·예제) build·shell 이 있으면 안경, 웹 마이크 ID 면 폰, 그 밖은 바깥 도구 */
 export function micKind(m: Record<string, unknown>, deviceId: string): MicKind {
   if (m.kind === "glasses" || m.kind === "phone" || m.kind === "external") return m.kind;
-  if (deviceId === WEB_MIC_ID) return "phone";
+  if (isWebMicId(deviceId)) return "phone";
   if ((m.build && typeof m.build === "object") || (m.shell && typeof m.shell === "object")) return "glasses";
   return "external";
 }
@@ -128,7 +131,62 @@ export interface G2Device {
   tokenHash: string;
   createdAt: string;
   lastSeenAt: string | null;
+  /** 기기 종류(2026-12-10~ 짝 맺을 때 적음 — 옛 줄은 없음, ID 로 짐작) */
+  kind?: MicKind;
+  /** 보이는 이름(hello name·웹이 준 브라우저 이름·사용자가 바꾼 이름) */
+  name?: string;
 }
+
+/** 들은 것 화면의 마이크 한 줄(GET /api/g2/mics) */
+export interface MicView {
+  id: string;
+  kind: MicKind;
+  name: string;
+  /** heard 듣는 중 · standby 붙어 있으나 고르지 않음 · quiet 붙어 있으나 소리 없음/마이크 꺼짐 · offline 끊김 · pending 허용 기다림 */
+  state: "heard" | "standby" | "quiet" | "offline" | "pending";
+  connected: boolean;
+  /** 고른 마이크(자동이면 null 이 아니라 자동이 고른 것과 같다 — selection.pinned 로 가른다) */
+  heard: boolean;
+  /** 마지막으로 소리가 온 때(고르지 않아 버린 소리 포함) */
+  lastSoundAt: string | null;
+  lastSeenAt: string | null;
+  connectedAt: string | null;
+  battery: number | null;
+  /** pending 일 때만: 기기에 뜬 4자리 번호 */
+  code?: string;
+  /** pending 일 때만: 요청 받은 때 */
+  requestedAt?: string;
+}
+
+export interface MicSelection {
+  /** 사용자가 고른 기기(없으면 자동) */
+  pinned: string | null;
+  /** 지금 듣는 기기(없으면 null) */
+  heard: string | null;
+}
+
+/** 마이크 종류 낱말 */
+export const MIC_KIND_LABEL: Record<MicKind, string> = { glasses: "안경", phone: "브라우저", external: "바깥 마이크" };
+
+/** 이름이 없는 기기의 이름 */
+export function defaultMicName(kind: MicKind, deviceId: string): string {
+  if (deviceId === WEB_MIC_ID) return "이 앱의 폰 마이크";
+  return kind === "glasses" ? "안경" : kind === "phone" ? "브라우저 마이크" : `바깥 마이크 ${deviceId.replace(/^(ext|theo)-/, "").slice(0, 4)}`;
+}
+
+/** hello·웹이 보낸 이름 다듬기(40자, 줄바꿈·제어 문자 없앰). 비면 null */
+export function cleanMicName(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+  return t || null;
+}
+
+/** 웹 브라우저 마이크 기기 ID: 옛 하나(WEB_MIC_ID) 또는 브라우저마다 web-<임의 글자> */
+export const WEB_MIC_ID_RE = /^web-[A-Za-z0-9_-]{8,40}$/;
+export const isWebMicId = (id: string) => id === WEB_MIC_ID || WEB_MIC_ID_RE.test(id);
+const SELECTED_KEY = "g2.mic.selected";
+/** 같은 기기의 연결 번호 요청 알림은 이 간격에 한 번(바깥 도구가 몇 분마다 다시 요청한다 — 2026-12-10 운영 log.jsonl) */
+export const PAIR_NOTIFY_MS = 30 * 60_000;
 
 /** 플러그인 빌드 버전(플러그인 vite.config.ts 가 넣음) */
 export interface G2Build {
@@ -203,8 +261,13 @@ interface Live {
   cov: Coverage;
   file: WriteStream | null;
   fileDay: string;
+  /** 듣는 소리(고른 마이크)로 받은 마지막 프레임 */
   lastFrameAt: number | null;
-  /** 이번에 소리를 보내기 시작한 시각(보내지 않다가 첫 프레임 — busy 의 since) */
+  /** 마지막으로 소리 프레임이 온 때(고르지 않아 버린 것 포함) */
+  signalAt: number | null;
+  /** 자동 고르기의 차례: 이 기기를 「켠」 때(잠깐 끊겼다 다시 붙으면 앞 값) */
+  claimAt: number;
+  /** 이번에 소리를 보내기 시작한 시각(보내지 않다가 첫 프레임) */
   activeSince: number | null;
   /** 마이크가 꺼졌다(누름·벗음·케이스 안) 다시 켜졌다고 보고받은 시각 — 소리 없음은 이때부터 잰다 */
   micOnAt: number | null;
@@ -246,9 +309,14 @@ export class G2Service {
   private readonly dir: string;
   private readonly now: () => number;
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
-  private readonly pending = new Map<string, { deviceId: string; ws: WebSocket; at: number; build: G2Build | null; shell: G2Shell | null; kind: MicKind }>();
+  private readonly pending = new Map<string, { deviceId: string; ws: WebSocket; at: number; build: G2Build | null; shell: G2Shell | null; kind: MicKind; name: string | null }>();
   /** busy 를 받고 대체(takeover)·취소(닫기)를 기다리는 연결 */
-  private readonly waiting = new Map<WebSocket, { deviceId: string; build: G2Build | null; shell: G2Shell | null; kind: MicKind; timer: NodeJS.Timeout }>();
+  /** 끊긴 기기의 자동 차례(claimAt)·끊긴 때 — 잠깐 끊겼다 다시 붙으면 차례를 지킨다 */
+  private readonly lastClaim = new Map<string, { claimAt: number; droppedAt: number; quiet: boolean }>();
+  /** 지금 듣는 기기(바뀌면 handoff) */
+  private heard: string | null = null;
+  /** 기기마다 마지막 연결 번호 알림 때 */
+  private readonly pairNotified = new Map<string, number>();
   private readonly live = new Map<string, Live>();
   /** 기기별 마지막 연결이 끊긴 시각(다시 붙으면 지움) */
   private readonly lostTimers = new Map<string, NodeJS.Timeout>();
@@ -636,7 +704,7 @@ export class G2Service {
   /** 웹 리스너 업그레이드 중 WEB_MIC_PATH 만 받는다. 내 경로가 아니면 false(웹 리스너에서 경로로 나누는 쪽 — main.ts, 받아쓰기 dictate.ts 와 함께) */
   upgradeWeb(req: IncomingMessage, socket: Duplex, head: Buffer): boolean {
     if (req.url?.split("?")[0] !== WEB_MIC_PATH) return false;
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws, WEB_MIC_ID));
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws, true));
     return true;
   }
 
@@ -676,7 +744,6 @@ export class G2Service {
     this.saveToday();
     for (const l of this.live.values()) l.ws.close(1001, "core 종료");
     for (const t of this.lostTimers.values()) clearTimeout(t);
-    for (const w of this.waiting.values()) clearTimeout(w.timer);
     this.wss.close();
   }
 
@@ -1150,6 +1217,7 @@ export class G2Service {
     const now = this.now();
     const latest = this.latest();
     this.expirePending(now);
+    this.syncHeard("look");
     return {
       latest,
       translate: { available: !!this.translations, on: this.translateOn() },
@@ -1164,14 +1232,16 @@ export class G2Service {
       layoutSlots: this.layoutSlots(),
       hud: this.lastHud,
       devices: this.devices().map(({ tokenHash: _t, ...d }) => ({ ...d, connected: this.live.has(d.id) })),
-      pending: [...this.pending.entries()].map(([code, p]) => ({ code, deviceId: p.deviceId, at: new Date(p.at).toISOString() })),
+      pending: [...this.pending.entries()].map(([code, p]) => ({ code, deviceId: p.deviceId, kind: p.kind, name: p.name ?? defaultMicName(p.kind, p.deviceId), at: new Date(p.at).toISOString() })),
       live: [...this.live.values()].map((l) => {
         const t = this.today.get(l.deviceId);
         return {
           deviceId: l.deviceId,
           kind: l.kind,
-          // 지금 소리를 보내는 기기(ACTIVE_MS) — 한 번에 하나
+          // 지금 소리를 보내는 기기(ACTIVE_MS — 고르지 않아 버린 소리 포함)
           active: this.isActive(l, now),
+          // 지금 듣는 기기(고른 마이크) — 한 번에 하나
+          heard: l.deviceId === this.heard,
           build: l.build,
           shell: l.shell,
           outdated: isNewer(latest, installedBuild(l.build, l.shell)),
@@ -1316,11 +1386,12 @@ export class G2Service {
     this.pending.delete(code);
     const token = randomBytes(32).toString("base64url");
     const list = this.devices().filter((d) => d.id !== p.deviceId);
-    list.push({ id: p.deviceId, tokenHash: hash(token), createdAt: new Date(this.now()).toISOString(), lastSeenAt: null });
+    list.push({ id: p.deviceId, tokenHash: hash(token), createdAt: new Date(this.now()).toISOString(), lastSeenAt: null, kind: p.kind, ...(p.name ? { name: p.name } : {}) });
     this.saveDevices(list);
-    this.repo.audit(actor, "g2.device_paired", p.deviceId, {});
+    this.pairNotified.delete(p.deviceId);
+    this.repo.audit(actor, "g2.device_paired", p.deviceId, { kind: p.kind });
     this.send(p.ws, { t: "paired", token });
-    this.admit(p.ws, p.deviceId, p.build, p.shell, p.kind, false);
+    this.admit(p.ws, p.deviceId, p.build, p.shell, p.kind, false, p.name);
     return true;
   }
 
@@ -1328,21 +1399,27 @@ export class G2Service {
    * 웹 앱 폰 마이크용 기기 토큰을 새로 만든다(부를 때마다 바뀐다 — DB 에는 해시만). 이미 붙어 있는 연결은 그대로 두고,
    * 다른 곳에서 다시 켜면 앞 연결은 다음에 다시 붙을 때 토큰이 안 맞아 끝난다(웹 마이크는 한 곳에서만).
    */
-  webMicToken(actor: string): { deviceId: string; token: string } {
+  webMicToken(actor: string, o: { deviceId?: unknown; name?: unknown } = {}): { deviceId: string; token: string } {
+    // O-25: 브라우저마다 따로(web-<임의 글자> — 웹이 localStorage 에 둔다). 안 주면 옛 하나(WEB_MIC_ID)
+    const id = typeof o.deviceId === "string" && isWebMicId(o.deviceId) ? o.deviceId : WEB_MIC_ID;
+    const name = cleanMicName(o.name);
     const token = randomBytes(32).toString("base64url");
     const list = this.devices();
-    const prev = list.find((d) => d.id === WEB_MIC_ID);
-    const rest = list.filter((d) => d.id !== WEB_MIC_ID);
-    rest.push({ id: WEB_MIC_ID, tokenHash: hash(token), createdAt: prev?.createdAt ?? new Date(this.now()).toISOString(), lastSeenAt: prev?.lastSeenAt ?? null });
+    const prev = list.find((d) => d.id === id);
+    const rest = list.filter((d) => d.id !== id);
+    const keepName = prev?.name ?? name;
+    rest.push({ id, tokenHash: hash(token), createdAt: prev?.createdAt ?? new Date(this.now()).toISOString(), lastSeenAt: prev?.lastSeenAt ?? null, kind: "phone", ...(keepName ? { name: keepName } : {}) });
     this.saveDevices(rest);
-    this.repo.audit(actor, "g2.web_mic_token", WEB_MIC_ID, {});
-    return { deviceId: WEB_MIC_ID, token };
+    this.repo.audit(actor, "g2.web_mic_token", id, {});
+    this.changed();
+    return { deviceId: id, token };
   }
 
   revoke(deviceId: string, actor: string): boolean {
     const list = this.devices();
     if (!list.some((d) => d.id === deviceId)) return false;
     this.saveDevices(list.filter((d) => d.id !== deviceId));
+    if (this.pinned() === deviceId) this.repo.setKv(SELECTED_KEY, "");
     this.live.get(deviceId)?.ws.close(4001, "기기 해제됨");
     this.repo.audit(actor, "g2.device_revoked", deviceId, {});
     this.changed();
@@ -1365,8 +1442,8 @@ export class G2Service {
     return !!dev && safeEq(hash(`${dev.tokenHash}:${ts}`), p);
   }
 
-  /** only: 이 연결로 붙을 수 있는 기기를 하나로 묶는다(웹 리스너 — 웹 마이크). 그 기기가 아니거나 토큰이 틀리면 닫는다 */
-  private accept(ws: WebSocket, only: string | null = null): void {
+  /** web: 웹 리스너 길 — 웹 브라우저 마이크 ID(isWebMicId)와 웹 API 가 준 토큰만 받는다. 아니면 닫는다(연결 번호 없음) */
+  private accept(ws: WebSocket, web = false): void {
     let deviceId: string | null = null;
     let authed = false;
     let build: G2Build | null = null;
@@ -1390,28 +1467,25 @@ export class G2Service {
           ws.close(4000, "기기 ID 형식이 아닙니다");
           return;
         }
-        if (only && (m.deviceId !== only || typeof m.token !== "string" || !this.tokenOk(only, m.token))) {
+        if (web && (!isWebMicId(m.deviceId) || typeof m.token !== "string" || !this.tokenOk(m.deviceId, m.token))) {
           ws.close(4001, "웹 마이크 토큰이 맞지 않습니다");
           return;
         }
         deviceId = m.deviceId;
         build = parseBuild(m.build);
         const shell = parseShell(m.shell);
-        // 웹 리스너 길은 폰 마이크뿐
-        const kind: MicKind = only ? "phone" : micKind(m, deviceId);
+        // 웹 리스너 길은 브라우저 마이크뿐
+        const kind: MicKind = web ? "phone" : micKind(m, deviceId);
+        const name = cleanMicName(m.name);
         const dev = this.devices().find((d) => d.id === deviceId);
-        // authed 는 ready 때(otto:ready) 켜진다 — busy 로 기다리는 동안은 프레임·stat 을 받지 않는다
-        if (dev && typeof m.token === "string" && safeEq(hash(m.token), dev.tokenHash)) this.admit(ws, deviceId, build, shell, kind, m.takeover === true);
-        else this.askPair(ws, deviceId, build, shell, kind);
+        // authed 는 ready 때(otto:ready) 켜진다
+        if (dev && typeof m.token === "string" && safeEq(hash(m.token), dev.tokenHash)) this.admit(ws, deviceId, build, shell, kind, m.takeover === true, name);
+        else this.askPair(ws, deviceId, build, shell, kind, name);
         return;
       }
-      // busy 를 받은 기기가 「대체」를 골랐다
+      // 옛 규약의 「대체」(busy 뒤) — 이제는 「이 기기를 고름」
       if (m.t === "takeover") {
-        const w = this.waiting.get(ws);
-        if (!w) return;
-        clearTimeout(w.timer);
-        this.waiting.delete(ws);
-        this.admit(ws, w.deviceId, w.build, w.shell, w.kind, true);
+        if (authed && deviceId && this.pinned() !== null) this.select(deviceId, `g2:${deviceId}`);
         return;
       }
       if (m.t === "bye" && authed) bye = true;
@@ -1442,13 +1516,6 @@ export class G2Service {
       clearTimeout(helloTimer);
       // OTTO: close() 뒤 늦게 오는 닫힘은 DB·버스를 건드리지 않는다(core 가 DB 를 먼저 닫는다 — U09 hub 와 같은 함정)
       if (this.closed) return;
-      const w = this.waiting.get(ws);
-      if (w) {
-        // busy 에서 닫음 = 취소(켜지 않음)
-        clearTimeout(w.timer);
-        this.waiting.delete(ws);
-        this.log({ t: "mic_busy_cancel", deviceId: w.deviceId, kind: w.kind });
-      }
       for (const [code, p] of this.pending) if (p.ws === ws) this.pending.delete(code);
       if (deviceId && this.live.get(deviceId)?.ws === ws) this.dropped(deviceId, bye ? "멈춤" : "연결 끊김", bye);
       this.changed();
@@ -1458,7 +1525,7 @@ export class G2Service {
     ws.once("otto:ready", () => (authed = true));
   }
 
-  private askPair(ws: WebSocket, deviceId: string, build: G2Build | null, shell: G2Shell | null, kind: MicKind): void {
+  private askPair(ws: WebSocket, deviceId: string, build: G2Build | null, shell: G2Shell | null, kind: MicKind, name: string | null = null): void {
     const now = this.now();
     this.expirePending(now);
     for (const [code, p] of this.pending) if (p.deviceId === deviceId) this.pending.delete(code);
@@ -1468,62 +1535,168 @@ export class G2Service {
     }
     let code = pairCode();
     while (this.pending.has(code)) code = pairCode();
-    this.pending.set(code, { deviceId, ws, at: now, build, shell, kind });
+    this.pending.set(code, { deviceId, ws, at: now, build, shell, kind, name });
     this.send(ws, { t: "pair", code });
-    this.log({ t: "pair_requested", deviceId });
+    this.log({ t: "pair_requested", deviceId, kind });
+    // 알림(푸시 「허용」 단추 — push/service.ts messageFor). 같은 기기가 몇 분마다 다시 요청해도 PAIR_NOTIFY_MS 에 한 번
+    const last = this.pairNotified.get(deviceId);
+    if (last === undefined || now - last >= PAIR_NOTIFY_MS) {
+      this.pairNotified.set(deviceId, now);
+      this.bus.publish("g2.pair_requested", { deviceId, code, kind, name: name ?? defaultMicName(kind, deviceId) });
+    }
     this.changed();
   }
 
-  /** 지금 소리를 보내는 기기인가(ACTIVE_MS) */
+  /** 지금 소리를 보내는 기기인가(ACTIVE_MS — 고르지 않아 버린 소리 포함) */
   private isActive(l: Live, now = this.now()): boolean {
-    return l.stat?.micOn !== false && l.lastFrameAt !== null && now - l.lastFrameAt < ACTIVE_MS;
+    return l.stat?.micOn !== false && l.signalAt !== null && now - l.signalAt < ACTIVE_MS;
   }
 
-  /** 이 기기 말고 지금 소리를 보내는 기기들 */
-  private activeOthers(deviceId: string): Live[] {
-    const now = this.now();
-    return [...this.live.values()].filter((l) => l.deviceId !== deviceId && this.isActive(l, now));
+  /** 토큰이 맞은 연결을 들인다(O-25: 다른 기기가 듣는 중이어도 묻지 않고 ready — 듣는 것은 고르기가 정한다). claim: 이 기기를 고름(옛 takeover) */
+  private admit(ws: WebSocket, deviceId: string, build: G2Build | null, shell: G2Shell | null, kind: MicKind, claim: boolean, name: string | null = null): void {
+    if (!this.ready(ws, deviceId, build, shell, kind, name)) return;
+    if (claim && this.pinned() !== null) this.select(deviceId, `g2:${deviceId}`);
   }
 
-  /**
-   * 토큰이 맞은 연결을 들인다. 안경은 묻지 않고 ready(다른 기기를 멈추는 것은 안경 소리가 오기 시작할 때 — frame).
-   * 안경이 아니고 다른 기기가 소리를 보내는 중이면 ready 대신 busy 를 주고 연결은 열어 둔다 → takeover 면 대체, 닫으면 취소.
-   * takeover(hello 의 takeover:true 또는 busy 뒤 takeover): 보내던 기기(안경 포함)를 멈추고 ready.
-   */
-  private admit(ws: WebSocket, deviceId: string, build: G2Build | null, shell: G2Shell | null, kind: MicKind, takeover: boolean): void {
-    if (kind !== "glasses" && !takeover) {
-      const busy = this.activeOthers(deviceId)[0];
-      if (busy) {
-        const timer = setTimeout(() => {
-          this.waiting.delete(ws);
-          ws.close(4000, "대체 답 없음");
-        }, BUSY_WAIT_MS);
-        timer.unref();
-        this.waiting.set(ws, { deviceId, build, shell, kind, timer });
-        const since = new Date(busy.activeSince ?? busy.lastFrameAt ?? busy.connectedAt).toISOString();
-        this.send(ws, { t: "busy", active: { kind: busy.kind, deviceId: busy.deviceId, since } });
-        this.log({ t: "mic_busy", deviceId, kind, active: busy.deviceId, activeKind: busy.kind });
-        return;
-      }
+  // ── 마이크 고르기(O-25) ─────────────────────────────
+
+  /** 사용자가 고른 기기(kv g2.mic.selected). 없으면 자동 */
+  pinned(): string | null {
+    const v = this.repo.getKv(SELECTED_KEY);
+    return v && DEVICE_ID_RE.test(v) ? v : null;
+  }
+
+  /** 지금 들어야 할 기기: 고른 것이 있으면 그것(붙어 있을 때만), 없으면 소리를 보내는 기기 가운데 가장 나중에 켠 것 */
+  private heardId(now = this.now()): string | null {
+    const pin = this.pinned();
+    if (pin) return this.live.has(pin) ? pin : null;
+    let best: Live | null = null;
+    for (const l of this.live.values()) {
+      if (l.stat?.micOn === false) continue;
+      const fresh = (l.signalAt !== null && now - l.signalAt < ACTIVE_MS) || now - l.connectedAt < ACTIVE_MS;
+      if (!fresh) continue;
+      // 같은 때면 나중에 붙은 것(Map 은 넣은 차례)
+      if (!best || l.claimAt >= best.claimAt) best = l;
     }
-    if (!this.ready(ws, deviceId, build, shell, kind)) return;
-    if (takeover) for (const o of this.activeOthers(deviceId)) this.replace(o, { deviceId, kind }, "takeover");
+    return best?.deviceId ?? null;
   }
 
   /**
-   * 소리를 보내던(또는 붙어 있던) 기기를 다른 기기로 넘긴다: { t: "replaced", by } 를 보내고 4004 로 닫는다.
-   * 일부러 넘긴 것이라 「녹음 끊김」 알림을 걸지 않는다(bye 와 같게). log.jsonl mic_replaced·감사 로그 g2.mic_replaced 에 누가 누구를.
+   * 듣는 기기가 바뀌었으면 넘긴다: 앞 기기의 소리 파일·받아쓰기·소리 분류를 마무리(연결은 그대로), 두 기기에 { t: "mic", heard } 를 알리고
+   * log.jsonl mic_switch. 지금 듣는 기기 ID 를 돌려준다.
    */
-  private replace(o: Live, by: { deviceId: string; kind: MicKind }, reason: "glasses" | "takeover" | "busy"): void {
-    this.send(o.ws, { t: "replaced", by: by.kind, deviceId: by.deviceId });
-    this.log({ t: "mic_replaced", deviceId: o.deviceId, kind: o.kind, by: by.deviceId, byKind: by.kind, reason });
-    this.repo.audit(`g2:${by.deviceId}`, "g2.mic_replaced", o.deviceId, { kind: o.kind, by: by.deviceId, byKind: by.kind, reason });
-    this.dropped(o.deviceId, "다른 기기로 넘어감", true);
-    o.ws.close(REPLACED_CODE, "다른 기기로 넘어감");
+  private syncHeard(why: string): string | null {
+    const next = this.heardId();
+    const prev = this.heard;
+    if (next === prev) return next;
+    this.heard = next;
+    const p = prev ? this.live.get(prev) : undefined;
+    if (p) {
+      p.file?.end();
+      p.file = null;
+      p.nextAt = null;
+      this.captions?.flush(p.deviceId);
+      this.sounds?.end(p.deviceId);
+      this.send(p.ws, { t: "mic", heard: false, by: next ? (this.live.get(next)?.kind ?? null) : null });
+    }
+    const n = next ? this.live.get(next) : undefined;
+    if (n) this.send(n.ws, { t: "mic", heard: true });
+    this.log({ t: "mic_switch", from: prev, to: next, why, pinned: this.pinned() });
+    this.changed();
+    return next;
+  }
+
+  /** 마이크 고르기: id 면 그것만 듣는다, null 이면 자동. 짝 맺은 기기가 아니면 false */
+  select(id: string | null, actor: string): boolean {
+    if (id !== null && !this.devices().some((d) => d.id === id)) return false;
+    this.repo.setKv(SELECTED_KEY, id ?? "");
+    // 자동으로 돌아갈 때 이 기기가 계속 듣게 — 고른 기기를 자동 차례 맨 앞으로
+    if (id) {
+      const l = this.live.get(id);
+      if (l) l.claimAt = this.now();
+    }
+    this.repo.audit(actor, "g2.mic_selected", id ?? "auto", {});
+    this.syncHeard(id ? "select" : "auto");
+    this.changed();
+    return true;
+  }
+
+  /** 기기 종류(붙어 있으면 그 연결, 아니면 짝 맺을 때 적은 것, 없으면 ID 로 짐작) */
+  kindOf(deviceId: string): MicKind {
+    const l = this.live.get(deviceId);
+    if (l) return l.kind;
+    const d = this.devices().find((x) => x.id === deviceId);
+    return d?.kind ?? micKind({}, deviceId);
+  }
+
+  /** 마이크 목록: 듣는 것 → 붙은 것 → 허용 기다림 → 끊긴 것(마지막 연결 최근 순) */
+  mics(): { mics: MicView[]; selection: MicSelection } {
+    const now = this.now();
+    this.expirePending(now);
+    const heard = this.syncHeard("look");
+    const iso = (v: number | null) => (v ? new Date(v).toISOString() : null);
+    const out: MicView[] = [];
+    for (const d of this.devices()) {
+      const l = this.live.get(d.id);
+      const kind = l?.kind ?? d.kind ?? micKind({}, d.id);
+      const state: MicView["state"] = !l ? "offline" : d.id === heard ? "heard" : this.isActive(l, now) ? "standby" : "quiet";
+      out.push({
+        id: d.id,
+        kind,
+        name: d.name ?? defaultMicName(kind, d.id),
+        state,
+        connected: !!l,
+        heard: d.id === heard,
+        lastSoundAt: iso(l?.signalAt ?? null) ?? (l ? null : d.lastSeenAt),
+        lastSeenAt: d.lastSeenAt,
+        connectedAt: iso(l?.connectedAt ?? null),
+        battery: typeof l?.stat?.battery === "number" && l.stat.glasses !== "disconnected" ? l.stat.battery : null,
+      });
+    }
+    for (const [code, p] of this.pending) {
+      out.push({
+        id: p.deviceId,
+        kind: p.kind,
+        name: p.name ?? defaultMicName(p.kind, p.deviceId),
+        state: "pending",
+        connected: false,
+        heard: false,
+        lastSoundAt: null,
+        lastSeenAt: null,
+        connectedAt: null,
+        battery: null,
+        code,
+        requestedAt: new Date(p.at).toISOString(),
+      });
+    }
+    const rank = { heard: 0, standby: 1, quiet: 2, pending: 3, offline: 4 } as const;
+    out.sort((a, b) => rank[a.state] - rank[b.state] || (b.lastSeenAt ?? "").localeCompare(a.lastSeenAt ?? ""));
+    return { mics: out, selection: { pinned: this.pinned(), heard } };
+  }
+
+  /** 마이크 이름 바꾸기(빈 이름이면 기본 이름으로). 짝 맺은 기기가 아니면 false */
+  renameMic(id: string, name: unknown, actor: string): boolean {
+    const list = this.devices();
+    const d = list.find((x) => x.id === id);
+    if (!d) return false;
+    const n = cleanMicName(name);
+    if (n) d.name = n;
+    else delete d.name;
+    this.saveDevices(list);
+    this.repo.audit(actor, "g2.mic_renamed", id, {});
+    this.changed();
+    return true;
+  }
+
+  /** 그 기기의 지금 연결 번호 요청을 허용(알림의 「허용」 단추 — 번호는 다시 요청할 때마다 바뀐다). 없으면 false */
+  approveDevice(deviceId: string, actor: string): boolean {
+    this.expirePending(this.now());
+    for (const [code, p] of this.pending) if (p.deviceId === deviceId) return this.approve(code, actor);
+    return false;
   }
 
   /** false: 받지 않음(더 새 판이 붙어 있어 4009) */
-  private ready(ws: WebSocket, deviceId: string, build: G2Build | null, shell: G2Shell | null, kind: MicKind): boolean {
+  private ready(ws: WebSocket, deviceId: string, build: G2Build | null, shell: G2Shell | null, kind: MicKind, name: string | null = null): boolean {
     const prev = this.live.get(deviceId);
     // 같은 기기에서 플러그인 두 벌이 동시에 돌면(새 버전을 설치했는데 옛 버전이 뒤에 살아 있음) 서로 밀어내며 2~3초마다 끊겼다
     // (2026-10-19 실측). 더 새 버전이 이미 붙어 있으면 옛 버전을 받지 않는다.
@@ -1543,6 +1716,9 @@ export class G2Service {
       this.lostTimers.delete(deviceId);
     }
     const now = this.now();
+    // 자동 차례: 잠깐 끊겼다(일부러 멈춘 것 아님, LOST_AFTER_MS 안) 다시 붙은 기기는 앞 차례를 지킨다
+    const lc = this.lastClaim.get(deviceId);
+    const claimAt = prev ? prev.claimAt : lc && !lc.quiet && now - lc.droppedAt < LOST_AFTER_MS ? lc.claimAt : now;
     this.live.set(deviceId, {
       deviceId,
       kind,
@@ -1552,6 +1728,8 @@ export class G2Service {
       file: null,
       fileDay: "",
       lastFrameAt: null,
+      signalAt: null,
+      claimAt,
       activeSince: null,
       micOnAt: null,
       stat: null,
@@ -1561,7 +1739,7 @@ export class G2Service {
       nextAt: null,
       jitter: 0,
     });
-    this.touch(deviceId);
+    this.touch(deviceId, { kind, ...(name ? { name } : {}) });
     const latest = this.latest();
     this.send(ws, isNewer(latest, installedBuild(build, shell)) ? { t: "ready", newer: latest } : { t: "ready" });
     this.log({ t: "connected", deviceId, kind, build, ...(shell ? { shell } : {}) });
@@ -1583,38 +1761,25 @@ export class G2Service {
     // 0.3.11~: 지금 대화 요점
     const rc = this.recap?.current(deviceId);
     if (rc?.lines.length) this.send(ws, { t: "recap", lines: rc.lines, at: new Date(rc.at).toISOString() });
+    // 듣는 기기가 바뀌었나(자동이면 새로 켠 기기가 듣는다). 이 기기가 듣지 않으면 알려 둔다(클라이언트는 몰라도 된다 — 옛 것은 버린다)
+    if (this.syncHeard("connected") !== deviceId) this.send(ws, { t: "mic", heard: false, by: this.heard ? (this.live.get(this.heard)?.kind ?? null) : null });
     this.changed();
     return true;
-  }
-
-  /**
-   * 기기가 소리를 보내기 시작함(보내지 않다가 첫 프레임). 한 번에 하나:
-   *   - 안경: 최우선 — 다른 기기 중 안경이 아닌 것(붙어 있으면 곧 보낼 마이크)과 보내는 중인 것을 묻지 않고 멈춘다.
-   *     케이스 안에 붙어만 있던 안경을 꺼내 소리가 오기 시작할 때도 여기서 가져온다.
-   *   - 안경 아님: 다른 기기가 이미 보내는 중이면(붙어만 있다가 소리를 다시 보내기 시작함 — 화면이 꺼졌던 폰 등) 이 기기를 멈춘다.
-   *     대체는 켤 때(busy → takeover) 확인을 받아야 해서, 확인 없이 다시 보내기 시작한 쪽이 진다.
-   * false: 이 기기가 멈춰 프레임을 버린다
-   */
-  private startSending(l: Live): boolean {
-    const now = this.now();
-    if (l.kind === "glasses") {
-      for (const o of [...this.live.values()]) if (o !== l && (o.kind !== "glasses" || this.isActive(o, now))) this.replace(o, l, "glasses");
-      return true;
-    }
-    const other = this.activeOthers(l.deviceId)[0];
-    if (!other) return true;
-    this.replace(l, other, "busy");
-    return false;
   }
 
   private frame(deviceId: string, buf: Buffer, ws?: WebSocket): void {
     const l = this.live.get(deviceId);
     const f = decodeFrame(buf);
     if (!l || !f || (ws && l.ws !== ws)) return;
-    if (!this.isActive(l)) {
-      if (!this.startSending(l)) return;
-      l.activeSince = this.now();
+    const now = this.now();
+    if (!this.isActive(l, now)) l.activeSince = now;
+    l.signalAt = now;
+    if (l.silentNotified) {
+      l.silentNotified = false;
+      this.log({ t: "audio_back", deviceId });
     }
+    // 고른 마이크(자동이면 자동이 고른 것)의 소리만 듣는다 — 나머지는 버린다(연결은 그대로)
+    if (this.syncHeard("sound") !== deviceId) return;
     const len = pcmMs(f.pcm.length);
     // 어긋남: 플러그인이 찍은 시각 − 지금까지 받은 소리의 끝(restamp 앞) — 1분 합(audio_min).
     // restamp 의 nextAt 은 버려진 조각 자리로도 옮겨 가서, 받은 소리 끝(Coverage.end)을 기준으로 잰다
@@ -1628,10 +1793,6 @@ export class G2Service {
     this.dayCov(deviceId, f.at).add({ at: f.at, bytes: f.pcm.length });
     this.todayDirty = true;
     l.lastFrameAt = this.now();
-    if (l.silentNotified) {
-      l.silentNotified = false;
-      this.log({ t: "audio_back", deviceId });
-    }
     this.write(l, f.at, f.pcm);
     const pcm = toInt16(f.pcm);
     this.captions?.push(deviceId, pcm, f.at);
@@ -1711,6 +1872,7 @@ export class G2Service {
       this.log({ t: "glasses", deviceId, from: prev?.glasses ?? null, to: s.glasses, wearing: s.wearing, inCase: s.inCase });
     this.checkSilent(l);
     this.tally(deviceId);
+    if (prev?.micOn !== s.micOn) this.syncHeard("mic");
     this.changed(30_000);
   }
 
@@ -1749,7 +1911,7 @@ export class G2Service {
   private checkSilent(l: Live): void {
     if (l.silentNotified || l.stat?.micOn === false) return;
     // 꺼 뒀다 다시 켠 직후엔 마지막 소리가 오래전이라도 켠 때부터 잰다(케이스 안 몇 시간 뒤 꺼내자마자 알리지 않게)
-    const since = Math.max(l.lastFrameAt ?? l.connectedAt, l.micOnAt ?? 0);
+    const since = Math.max(l.signalAt ?? l.connectedAt, l.micOnAt ?? 0);
     if (this.now() - since < LOST_AFTER_MS) return;
     l.silentNotified = true;
     const glasses = l.stat?.glasses ?? null;
@@ -1762,6 +1924,8 @@ export class G2Service {
     const l = this.live.get(deviceId);
     if (!l) return;
     this.live.delete(deviceId);
+    this.lastClaim.set(deviceId, { claimAt: l.claimAt, droppedAt: this.now(), quiet });
+    if (this.heard === deviceId) this.heard = null;
     l.file?.end();
     this.captions?.flush(deviceId);
     this.liveFeed.dropped(deviceId);
@@ -1772,6 +1936,8 @@ export class G2Service {
     this.todayDirty = true;
     this.log({ t: "disconnected", deviceId, reason, audioMs: Math.round(l.cov.audioMs), percent: l.cov.percent(), jitter: l.jitter });
     this.touch(deviceId);
+    // 듣던 기기가 빠지면 자동은 다음 기기로
+    this.syncHeard("dropped");
     if (quiet) return;
     // 2분 안에 다시 안 붙으면 알림
     const timer = setTimeout(() => {
@@ -1873,11 +2039,14 @@ export class G2Service {
     l.file.write(pcm);
   }
 
-  private touch(deviceId: string): void {
+  private touch(deviceId: string, patch: { kind?: MicKind; name?: string } = {}): void {
     const list = this.devices();
     const d = list.find((x) => x.id === deviceId);
     if (!d) return;
     d.lastSeenAt = new Date(this.now()).toISOString();
+    if (patch.kind) d.kind = patch.kind;
+    // 사용자가 바꾼 이름은 hello 이름이 덮지 않는다(이름이 없을 때만)
+    if (patch.name && !d.name) d.name = patch.name;
     this.saveDevices(list);
   }
 
@@ -1923,12 +2092,14 @@ export class G2Service {
    * 최근 LIVE_RECENT_MS 안 확정 자막) · 그 대화 동안 나온 힌트 · 말하는 중 자막 · 요점·상황·곡 · 차례 기다리는 힌트.
    */
   liveSnapshot(): LiveSnapshot {
+    this.syncHeard("look");
     const now = this.now();
     return { at: new Date(now).toISOString(), devices: [...this.live.values()].map((l) => this.liveDevice(l, now)) };
   }
 
   /** 상태만(몇 초마다 — 마이크·배터리·마지막 소리·연결) */
   liveStates(): LiveState[] {
+    this.syncHeard("look");
     return [...this.live.values()].map((l) => this.liveState(l));
   }
 
@@ -1937,6 +2108,7 @@ export class G2Service {
     return {
       deviceId: l.deviceId,
       kind: l.kind,
+      heard: l.deviceId === this.heard,
       connectedAt: new Date(l.connectedAt).toISOString(),
       lastFrameAt: l.lastFrameAt ? new Date(l.lastFrameAt).toISOString() : null,
       micOn: st?.micOn ?? null,
@@ -2029,6 +2201,8 @@ export interface LiveState {
   deviceId: string;
   /** 기기 종류(안경·폰 마이크·바깥 도구) */
   kind: MicKind;
+  /** 지금 듣는 기기(고른 마이크) — O-25 */
+  heard: boolean;
   connectedAt: string;
   lastFrameAt: string | null;
   micOn: boolean | null;

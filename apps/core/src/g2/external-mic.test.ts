@@ -1,6 +1,6 @@
 // docs/external-mic/otto-mic.mjs(바깥 도구가 마이크 소리를 보내는 예제)를 실제 G2Service 에 붙여 본다:
 // 처음 → 연결 번호 → 허용 → 토큰 저장 → 소리 도착, 다시 실행하면 번호 없이 바로, 끝내면 bye(「녹음 끊김」 없음).
-// 한 번에 하나(12-07): 다른 기기가 듣는 중이면 busy → OTTO_MIC_TAKEOVER(ask·yes·no), 안경으로 넘어가면 replaced → 종료 코드 4·다시 안 붙음.
+// 마이크 고르기(O-25): 다른 기기가 듣는 중이어도 붙고, 듣는지 바뀌면 { event: mic, heard } 를 알린다.
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -11,7 +11,7 @@ import { WebSocket } from "ws";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
-import { G2Service, REPLACED_CODE, WEB_MIC_ID } from "./service.ts";
+import { G2Service, WEB_MIC_ID } from "./service.ts";
 import { BYTES_PER_MS, decodeFrame } from "./stream.ts";
 
 const SCRIPT = path.resolve(import.meta.dirname, "../../../../docs/external-mic/otto-mic.mjs");
@@ -180,51 +180,25 @@ async function registered(): Promise<string> {
   return state;
 }
 
-describe("바깥 마이크 예제 — 소리를 보내는 기기는 한 번에 하나", () => {
-  it("다른 기기가 듣는 중: OTTO_MIC_TAKEOVER=no 면 busy·declined 를 알리고 종료 코드 3, 보내던 기기는 그대로", async () => {
+describe("바깥 마이크 예제 — 마이크 고르기(O-25)", () => {
+  it("다른 기기가 듣는 중이어도 붙는다(busy 없음): 자동은 나중에 켠 예제를 듣고, 폰을 고르면 예제는 mic heard:false 를 알리고 붙은 채", async () => {
     const state = await registered();
     const p = await device("phone");
     p.sound();
     await waitFor(() => g2.status().live.some((l) => l.active));
-    const a = run(state, { OTTO_MIC_TAKEOVER: "no" });
-    expect(await a.exited).toBe(3);
-    expect(a.events()).toEqual([
-      { event: "busy", active: { kind: "phone", deviceId: WEB_MIC_ID, since: expect.any(String) }, takeover: "no" },
-      { event: "declined" },
-    ]);
-    expect(a.err()).toContain("폰 마이크가 이미 듣는 중입니다");
-    expect(p.ws.readyState).toBe(WebSocket.OPEN);
-    expect(g2.status().live.map((l) => l.deviceId)).toEqual([WEB_MIC_ID]);
-  }, 15_000);
-
-  it("기본(ask)인데 터미널이 없으면 no 로 — 묻지 않고 종료 코드 3", async () => {
-    const state = await registered();
-    const p = await device("phone");
-    p.sound();
-    await waitFor(() => g2.status().live.some((l) => l.active));
-    const a = run(state, {}, true);
-    expect(await a.exited).toBe(3);
-    expect(a.events().map((e) => e.event)).toEqual(["busy", "declined"]);
-    expect(a.events()[0]).toMatchObject({ takeover: "ask" });
-  }, 15_000);
-
-  it("yes 면 대체: 보내던 폰은 4004 로 멈추고 예제가 보낸다. 그 뒤 안경 소리가 오면 예제는 replaced·종료 코드 4(다시 안 붙음)", async () => {
-    const state = await registered();
-    const p = await device("phone");
-    p.sound();
-    await waitFor(() => g2.status().live.some((l) => l.active));
-    const a = run(state, { OTTO_MIC_TAKEOVER: "yes" });
+    const a = run(state);
     await a.until(/연결됨/);
-    expect(await p.closed).toBe(REPLACED_CODE);
-    expect(a.events().map((e) => e.event)).toEqual(["busy", "takeover"]);
     a.k.stdin!.write(tone(500));
-    await waitFor(() => g2.status().live.some((l) => l.deviceId === "test-0a1b2c3d4e5f" && l.active));
-    const g = await device("glasses");
-    g.sound();
-    expect(await a.exited).toBe(4);
-    expect(a.events().at(-1)).toEqual({ event: "replaced", by: "glasses", deviceId: "g2-glasses-0001" });
-    expect(a.err()).not.toMatch(/다시 붙습니다/);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(g2.status().live.map((l) => l.deviceId)).toEqual(["g2-glasses-0001"]);
+    await waitFor(() => g2.mics().selection.heard === "test-0a1b2c3d4e5f");
+    await waitFor(() => a.events().some((e) => e.event === "mic"));
+    expect(a.events()).toEqual([{ event: "mic", heard: true }]);
+    expect(p.ws.readyState).toBe(WebSocket.OPEN);
+    expect(g2.select(WEB_MIC_ID, "me")).toBe(true);
+    await waitFor(() => a.events().length === 2);
+    expect(a.events()[1]).toEqual({ event: "mic", heard: false });
+    expect(a.err()).toContain("다른 마이크를 듣는 중");
+    expect(g2.status().live.map((l) => l.deviceId).sort()).toEqual(["test-0a1b2c3d4e5f", WEB_MIC_ID].sort());
+    // 짝 맺을 때 hello name 이 목록 이름으로
+    expect(g2.mics().mics.find((m) => m.id === "test-0a1b2c3d4e5f")).toMatchObject({ kind: "external", state: "standby" });
   }, 15_000);
 });

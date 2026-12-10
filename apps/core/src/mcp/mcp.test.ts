@@ -111,6 +111,7 @@ function fakeG2(feed: LiveFeed, over: Partial<McpG2> = {}): McpG2 & { notesOn: b
         {
           deviceId: "dev-a",
           kind: devKind,
+          heard: true,
           connectedAt: "2026-12-07T00:40:00.000Z",
           lastFrameAt: "2026-12-07T00:59:59.000Z",
           micOn: true,

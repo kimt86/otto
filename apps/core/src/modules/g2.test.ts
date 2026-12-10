@@ -1,7 +1,7 @@
 // 안경 서비스 모듈(U14b) 시험: 실제 core(포트 0·임시 데이터·메모리 비밀·Access 끔 시험 모드) + 가짜 fetch(날씨 등 바깥에 닿지 않게).
 // - 토큰 없는 hello → 4자리 연결 번호, 웹 /api/g2/pairings/:code/approve → 기기 토큰 한 번, kv g2.devices 에는 sha256 해시만
 // - 모모 형식 kv g2.devices(합성)를 넣으면 그 토큰으로 ready(다시 짝 맺지 않음)
-// - 한 번에 한 기기만 마이크를 잡는다(보내는 중이면 다음 기기는 busy)
+// - 마이크 고르기(O-25): 여러 기기가 붙어도 듣는 것은 하나(/api/g2/mics 목록·고르기·자동)
 // - /g2/stream 은 machine 리스너에만 — web 리스너에서는 404, WebSocket 도 끊김
 // - OTTO_BACKGROUND=off 면 G2Service 뒤 작업(start)이 안 돈다, 켜면 돈다. /g2/app/* 서버 판은 기기 토큰으로
 import { createHash } from "node:crypto";
@@ -145,32 +145,55 @@ describe("짝 맺기(연결 번호 → 웹 허용 → 기기 토큰)", () => {
   });
 });
 
-describe("한 번에 한 기기만 마이크를 잡는다", () => {
-  it("한 기기가 소리를 보내는 중이면 다른 바깥 기기는 ready 대신 busy, 보내던 기기는 그대로", async () => {
+describe("마이크 고르기(O-25) — 둘 다 붙고, 듣는 것은 하나", () => {
+  it("다른 기기가 듣는 중이어도 ready. 자동은 나중에 켠 것, /api/g2/mics 로 목록·고르기·자동", async () => {
     const { core } = await start(testEnv());
     const tokens = new Map<string, string>();
-    for (const id of ["ext-mic-aaaa0001", "ext-mic-bbbb0002"]) {
-      const h = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
-      tokens.set(id, h);
-    }
+    for (const id of ["ext-mic-aaaa0001", "ext-mic-bbbb0002"]) tokens.set(id, (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, ""));
     core.ctx.repo.setKv(
       "g2.devices",
       JSON.stringify([...tokens].map(([id, t]) => ({ id, tokenHash: sha(t), createdAt: "2026-12-01T00:00:00.000Z", lastSeenAt: null }))),
     );
     const a = client(streamUrl(core));
     await a.open;
-    a.json({ t: "hello", deviceId: "ext-mic-aaaa0001", token: tokens.get("ext-mic-aaaa0001"), kind: "external" });
+    a.json({ t: "hello", deviceId: "ext-mic-aaaa0001", token: tokens.get("ext-mic-aaaa0001"), kind: "external", name: "회의실 마이크" });
     await a.next("ready");
-    a.sound();
     a.sound();
     await tick();
     const b = client(streamUrl(core));
     await b.open;
     b.json({ t: "hello", deviceId: "ext-mic-bbbb0002", token: tokens.get("ext-mic-bbbb0002"), kind: "external" });
-    const m = await b.next("ready", "busy");
-    expect(m).toMatchObject({ t: "busy", active: { deviceId: "ext-mic-aaaa0001" } });
+    expect(await b.next("ready", "busy")).toMatchObject({ t: "ready" });
+    b.sound();
+    await tick();
+    const api = `http://127.0.0.1:${core.ports.web}/api/g2/mics`;
+    type Mics = { mics: { id: string; name: string; state: string; heard: boolean }[]; selection: { pinned: string | null; heard: string | null } };
+    let r = (await (await fetch(api)).json()) as Mics;
+    // 자동: 나중에 켠 b 가 듣는다, a 는 소리가 와도 대기
+    expect(r.selection).toEqual({ pinned: null, heard: "ext-mic-bbbb0002" });
+    expect(r.mics.map((m) => [m.id, m.state])).toEqual([
+      ["ext-mic-bbbb0002", "heard"],
+      ["ext-mic-aaaa0001", "standby"],
+    ]);
+    expect(r.mics.find((m) => m.id === "ext-mic-aaaa0001")!.name).toBe("회의실 마이크");
+    // a 를 고른다
+    const sel = await fetch(`${api}/select`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "ext-mic-aaaa0001" }) });
+    expect(sel.status).toBe(200);
+    r = (await sel.json()) as Mics;
+    expect(r.selection).toEqual({ pinned: "ext-mic-aaaa0001", heard: "ext-mic-aaaa0001" });
+    expect(a.got.filter((m) => m.t === "mic").at(-1)).toEqual({ t: "mic", heard: true });
+    expect(b.got.filter((m) => m.t === "mic").at(-1)).toMatchObject({ t: "mic", heard: false });
+    // 아무도 끊기지 않았다
     const live = core.ctx.services.get("g2")!.status().live;
-    expect(live.filter((l) => l.active).map((l) => l.deviceId)).toEqual(["ext-mic-aaaa0001"]);
+    expect(live.map((l) => [l.deviceId, l.heard]).sort()).toEqual([
+      ["ext-mic-aaaa0001", true],
+      ["ext-mic-bbbb0002", false],
+    ]);
+    // 모르는 기기는 404, 자동으로
+    expect((await fetch(`${api}/select`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "ext-nope-00000000" }) })).status).toBe(404);
+    r = (await (await fetch(`${api}/select`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: null }) })).json()) as Mics;
+    // 고른 a 가 자동 차례 맨 앞이 되어 자동으로 돌아가도 a 가 듣는다
+    expect(r.selection).toEqual({ pinned: null, heard: "ext-mic-aaaa0001" });
     a.ws.close();
     b.ws.close();
   });

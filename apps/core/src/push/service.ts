@@ -157,7 +157,19 @@ export class PushService {
           : d.glasses === "disconnected" || d.glasses === "connectionFailed"
             ? "글라스가 폰과 끊겨 2분 넘게 소리가 안 들어옵니다. 글라스를 다시 연결해 주세요(다시 붙으면 OTTO 가 자동으로 다시 켭니다)."
             : "OTTO 는 연결돼 있는데 2분 넘게 글라스 소리가 안 들어옵니다. 글라스에서 OTTO 앱을 다시 열어 주세요.";
-      return { title: "G2 녹음이 끊겼습니다", body, url: "/#/heard/device", tag: "g2-lost" };
+      return { title: "G2 녹음이 끊겼습니다", body, url: "/#/heard/mics", tag: "g2-lost" };
+    }
+    if (e.type === "g2.pair_requested" && typeof d.deviceId === "string") {
+      // 새 마이크(안경·브라우저·바깥 마이크)의 연결 번호 요청(O-25) — 「허용」 단추는 그 기기의 지금 요청을 허용(번호는 다시 요청할 때마다 바뀐다)
+      const name = typeof d.name === "string" ? d.name : "새 마이크";
+      const code = typeof d.code === "string" ? ` · 번호 ${d.code}` : "";
+      return {
+        title: "새 마이크가 연결을 기다려요",
+        body: cut(`${name}${code}. 허용하면 OTTO 가 이 마이크로 들을 수 있어요.`, 180),
+        url: "/#/heard/mics",
+        tag: `g2-pair-${d.deviceId}`,
+        actions: [{ action: "approve", title: "허용", post: `/api/g2/mics/${encodeURIComponent(d.deviceId)}/approve` }],
+      };
     }
     if (e.type === "cc.session_updated" && d.state === "done" && d.prevState !== "done" && this.sessionDone) {
       const s = this.repo.getCcSession(String(d.host), String(d.sessionId));

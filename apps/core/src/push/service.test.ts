@@ -82,7 +82,15 @@ describe("웹 푸시", () => {
     const t = repo.createApproval({ source: "agent", threadId: th.id, action: "google.gmail_send", summary: "메일 보내기", detail: "", payload: {}, ttlMs: 60_000, auto: false });
     expect(p.messageFor(ev("approval.created", { approvalId: t.id, status: "pending" }))).toMatchObject({ url: `/#/today?thread=${encodeURIComponent(th.id)}` });
     // G2 끊김은 설정의 G2 글라스 묶음으로
-    expect(p.messageFor(ev("g2.stream_lost", { reason: "silent", glasses: "connected" }))).toMatchObject({ tag: "g2-lost", url: "/#/heard/device" });
+    expect(p.messageFor(ev("g2.stream_lost", { reason: "silent", glasses: "connected" }))).toMatchObject({ tag: "g2-lost", url: "/#/heard/mics" });
+    // 새 마이크 연결 요청(O-25): 「허용」 단추는 그 기기의 지금 요청을 허용(번호는 다시 요청할 때마다 바뀐다)
+    expect(p.messageFor(ev("g2.pair_requested", { deviceId: "ext-12345678", code: "4821", kind: "external", name: "작업실 맥" }))).toEqual({
+      title: "새 마이크가 연결을 기다려요",
+      body: "작업실 맥 · 번호 4821. 허용하면 OTTO 가 이 마이크로 들을 수 있어요.",
+      url: "/#/heard/mics",
+      tag: "g2-pair-ext-12345678",
+      actions: [{ action: "approve", title: "허용", post: "/api/g2/mics/ext-12345678/approve" }],
+    });
   });
 });
 
