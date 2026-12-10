@@ -10,7 +10,7 @@ import Markdown, { type Components } from "react-markdown";
 import { MD_PLUGINS } from "../markdown-links.ts";
 import { CodeBlock } from "../code-block.tsx";
 import { LinkText } from "../link-text.tsx";
-import { PathLink, remarkSessionPaths, SessionPathContext } from "./path-links.tsx";
+import { PathLink, pathLinkClick, remarkSessionPaths, SessionPathContext } from "./path-links.tsx";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { bubbleTime } from "../chat-parts.tsx";
 import { artifactUrl, baseName, groupReply, inputText, NO_ASK_CARD, splitAttachments, toolName, toolSummary, type ReplyPart, type ToolStep, type Turn } from "./turns.ts";
@@ -100,7 +100,7 @@ export function ReplyText({ text }: { text: string }) {
   const ctx = useContext(SessionPathContext);
   const plugins = useMemo(() => (ctx ? [...MD_PLUGINS, remarkSessionPaths(ctx)] : MD_PLUGINS), [ctx]);
   return (
-    <div className="ccs-prose">
+    <div className="ccs-prose" onClickCapture={pathLinkClick(ctx)}>
       <Markdown remarkPlugins={plugins} components={REPLY_MD}>
         {text}
       </Markdown>

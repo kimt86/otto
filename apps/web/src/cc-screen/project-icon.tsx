@@ -1,6 +1,6 @@
 // 프로젝트 대표 이미지(2026-12-03 리디자인 7 — 「프로필 사진 쓸거면 각 세션에서 대표적인 이미지로(컨텐츠 채널 프로필 이미지나 앱 아이콘 등)」).
 // 예전 글자 얼굴(이름 해시 색 원 + 첫 글자)은 정보가 없어 없앴다. 대표 이미지가 있는 프로젝트만 작은 그림을 그리고, 없으면 아무것도 그리지 않는다.
-// 찾는 규칙은 @otto/shared cc-icon.ts(relay 가 저장소의 추적 파일에서 고른다): core GET …/icon → { path } → 그림은 원본 길(docRawUrl).
+// 찾는 규칙은 @otto/shared cc-icon.ts(relay 가 저장소의 추적 파일에서 고른다): core GET …/icon → { path } → 그림은 파일 탭 원본 길(docRawUrl → …/files/raw).
 // 경로는 호스트·세션 폴더마다 이 기기에 기억한다(localStorage otto.projectIcons — 찾은 것 24시간, 없는 것 6시간). 실패(옛 core·옛 relay·끊김)는 10분 동안 다시 묻지 않는다.
 import { useEffect, useState } from "react";
 import { api, docRawUrl, type CcSession } from "../api.ts";

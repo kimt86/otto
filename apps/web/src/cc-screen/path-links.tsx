@@ -1,10 +1,16 @@
 // 세션 글 속 파일 경로 → 그 세션 「파일」 탭 링크(10-30 「세션에서 로컬 파일 경로가 나오면 클릭하면 그 파일 바로 볼 수 있게」).
-// 받는 꼴: 절대 경로(/Users/…) · 홈 줄임(~/…, 도구 줄 요약이 이 꼴) · 레포 기준 상대 경로(apps/web/src/App.tsx, ./x/y.md), 끝의 `:줄`·`:줄:칸`·`#L줄` 은 떼고 파일만 연다
-// (파일 탭에 줄로 가는 자리가 없다). 세션 폴더(cwd) 안일 때만 링크, 밖·`..`·폴더 하나 없는 이름(App.tsx)·확장자 없는 것은 글 그대로.
-// 레포 뿌리는 웹이 모르므로(relay 가 셈) 세션 폴더를 뿌리로 본다 — 저장소 안 하위 폴더에서 띄운 세션이면 상대 경로가 어긋나 파일 탭이 「없음」을 보일 수 있다.
+// 받는 꼴: 절대 경로(/Users/…) · 홈 줄임(~/…, 도구 줄 요약이 이 꼴) · 레포 기준 상대 경로(apps/web/src/App.tsx, ./x/y.md), 끝의 `:줄`·`:줄:칸`·`#L줄` 은
+// 줄 번호로 넘긴다(파일 탭이 그 줄에 띠를 두르고 가운데로 — O-24). 세션 폴더(cwd) 안일 때만 링크, 밖·`..`·폴더 하나 없는 이름(App.tsx)·확장자 없는 것은 글 그대로.
+// 비밀 이름 파일(.env·키 등 — 자동 흐름 규칙, 명세 4.3)은 링크로 만들지 않는다.
+// 누르면 relay 에 「이 경로가 레포의 어느 파일인가」를 묻는다(POST …/files/resolve — 레포 뿌리 기준·비밀 이름·git 밖 제외). 웹은 레포 뿌리를 모르기 때문.
+// 못 풀면(오프라인·옛 relay) 세션 폴더 기준 추정 주소(href)로 그대로 간다.
 // 답 글은 remark 플러그인으로(코드 블록·이미 링크인 것은 건드리지 않고, 인라인 코드는 글 전체가 경로일 때만), 도구 줄은 PathLink 로.
-import { createContext, useContext, type ReactNode } from "react";
-import { docsHash } from "../nav.ts";
+import { createContext, useContext, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { isSecretName } from "@otto/shared/cc-docs";
+import { isSecretFile } from "@otto/shared/files";
+import { filesHash } from "../nav.ts";
+import { toast } from "../ui/index.ts";
+import { filesApi } from "./files-api.ts";
 
 /** 세션 화면이 알려 주는 자리(없으면 경로를 링크로 바꾸지 않는다) */
 export type PathCtx = { host: string; sessionId: string; cwd: string | null };
@@ -44,9 +50,43 @@ export function pathTarget(raw: string, cwd: string | null): string | null {
   }
   const parts = rel.split("/");
   if (parts.some((s) => s === "" || s === "." || s === "..")) return null;
+  // 비밀 이름(마지막 이름 isSecretFile + 조각 어디든 isSecretName)·.git 안은 링크로 만들지 않는다
+  if (isSecretFile(rel) || parts.some((x) => isSecretName(x) || x.toLowerCase() === ".git")) return null;
   const last = parts.at(-1)!;
   if (!/\.[A-Za-z0-9]+$/.test(last)) return null;
   return parts.join("/");
+}
+
+/** 끝의 줄 번호(`:12`·`:12:3`·`#L12`) */
+export function lineOf(raw: string): number | undefined {
+  const m = /(?::(\d+)(?::\d+)?|#L(\d+)(?:-L?\d+)?)$/.exec(raw.trim());
+  const n = m ? Number(m[1] ?? m[2]) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
+/** 경로 글 → 파일 탭 주소(추정 — 세션 폴더 기준). 링크로 못 바꾸면 null */
+export function pathHref(ctx: PathCtx, raw: string): string | null {
+  const rel = pathTarget(raw, ctx.cwd);
+  return rel === null ? null : filesHash(ctx.host, ctx.sessionId, rel, lineOf(raw));
+}
+
+/** 링크 누름: relay 에 레포 파일을 물어 그 주소로. 못 물으면 추정 주소(href) 그대로 */
+export function openPathLink(e: ReactMouseEvent | MouseEvent, ctx: PathCtx, raw: string): void {
+  const rel = pathTarget(raw, ctx.cwd);
+  if (rel === null || !ctx.cwd || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const line = lineOf(raw);
+  const abs = `${ctx.cwd.replace(/\/+$/, "")}/${rel}`;
+  filesApi
+    .resolve(ctx.host, ctx.sessionId, [abs])
+    .then((r) => {
+      const f = r.files[0];
+      if (f) location.hash = filesHash(ctx.host, ctx.sessionId, f.path, line);
+      else toast("이 경로는 파일 탭에서 열 수 없습니다", { tone: "warn", body: "레포 밖이거나, 비밀값이 들 수 있는 이름이거나, git 이 보지 않는 파일입니다." });
+    })
+    .catch(() => {
+      location.hash = filesHash(ctx.host, ctx.sessionId, rel, line);
+    });
 }
 
 /** 글 속 경로 후보 자리들 */
@@ -61,14 +101,11 @@ export function findPaths(text: string): { start: number; end: number; raw: stri
   return out;
 }
 
-type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
+type MdNode = { type: string; value?: string; url?: string; data?: { hProperties?: Record<string, string> }; children?: MdNode[] };
 
 /** remark 플러그인: 세션 폴더 안 경로를 파일 탭 링크로(코드 블록·링크 안은 그대로, 인라인 코드는 글 전체가 경로일 때만) */
 export function remarkSessionPaths(ctx: PathCtx) {
-  const href = (raw: string) => {
-    const rel = pathTarget(raw, ctx.cwd);
-    return rel === null ? null : docsHash(ctx.host, ctx.sessionId, rel);
-  };
+  const href = (raw: string) => pathHref(ctx, raw);
   const walk = (node: MdNode) => {
     const kids = node.children;
     if (!kids || node.type === "link" || node.type === "linkReference") return;
@@ -76,7 +113,7 @@ export function remarkSessionPaths(ctx: PathCtx) {
       const k = kids[i]!;
       if (k.type === "inlineCode") {
         const h = k.value ? href(k.value) : null;
-        if (h) kids[i] = { type: "link", url: h, children: [k] };
+        if (h) kids[i] = { type: "link", url: h, data: { hProperties: { "data-otto-path": k.value! } }, children: [k] };
         continue;
       }
       if (k.type === "text" && k.value) {
@@ -86,7 +123,7 @@ export function remarkSessionPaths(ctx: PathCtx) {
           const h = href(f.raw);
           if (!h) continue;
           if (f.start > at) pieces.push({ type: "text", value: k.value.slice(at, f.start) });
-          pieces.push({ type: "link", url: h, children: [{ type: "text", value: f.raw }] });
+          pieces.push({ type: "link", url: h, data: { hProperties: { "data-otto-path": f.raw } }, children: [{ type: "text", value: f.raw }] });
           at = f.end;
         }
         if (pieces.length === 0) continue;
@@ -105,10 +142,29 @@ export function remarkSessionPaths(ctx: PathCtx) {
 export function PathLink({ path, className, children }: { path: string; className?: string; children?: ReactNode }) {
   const ctx = useContext(SessionPathContext);
   const rel = ctx ? pathTarget(path, ctx.cwd) : null;
-  if (!ctx || rel === null) return <span className={className}>{children ?? path}</span>;
+  const href = ctx ? pathHref(ctx, path) : null;
+  if (!ctx || rel === null || href === null) return <span className={className}>{children ?? path}</span>;
   return (
-    <a className={`${className ?? ""} ccs-pathlink`} href={docsHash(ctx.host, ctx.sessionId, rel)} title={`파일 탭에서 열기 — ${rel}`} onClick={(e) => e.stopPropagation()}>
+    <a
+      className={`${className ?? ""} ccs-pathlink`}
+      href={href}
+      title={`파일 탭에서 열기 — ${rel}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        openPathLink(e, ctx, path);
+      }}
+    >
       {children ?? path}
     </a>
   );
+}
+
+/** 대화 칸의 누름 가로채기(onClickCapture): 마크다운 속 경로 링크(data-otto-path)를 relay 에 물어 연다 */
+export function pathLinkClick(ctx: PathCtx | null) {
+  return (e: ReactMouseEvent) => {
+    if (!ctx) return;
+    const a = (e.target as Element | null)?.closest?.("a[data-otto-path]");
+    const raw = a?.getAttribute("data-otto-path");
+    if (raw) openPathLink(e, ctx, raw);
+  };
 }

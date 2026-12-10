@@ -11,7 +11,7 @@ import { api, ConflictError, type Approval, type ApprovalContext, type AskQuesti
 import { sessionDisplayName } from "@otto/shared/workspace";
 import { trustLines, trustRisky, type TrustSpot } from "@otto/shared/cc-trust";
 import { sessionHash, useSessionOf } from "./sessions.tsx";
-import { docsHash } from "./nav.ts";
+import { filesHash } from "./nav.ts";
 import { pathTarget, SessionPathContext } from "./cc-screen/path-links.tsx";
 import type { IconName } from "./ui/index.ts";
 import { Button, Lead, Receipt, Row, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
@@ -634,7 +634,7 @@ function BriefLink({ l, host, sessionId, cwd }: { l: ApprovalContext["links"][nu
   const sid = sessionId ?? pathCtx?.sessionId ?? null;
   const root = cwd ?? pathCtx?.cwd ?? null;
   const rel = l.path ? briefPath(l.path, root) : null;
-  if (l.path && rel && h && sid) return <WordLink label={l.label} href={docsHash(h, sid, rel)} />;
+  if (l.path && rel && h && sid) return <WordLink label={l.label} href={filesHash(h, sid, rel)} />;
   return (
     <span className="t-caption apv-plain" title={l.path}>
       {l.label}

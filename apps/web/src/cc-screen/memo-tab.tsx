@@ -14,7 +14,7 @@ import { drafts } from "../drafts.ts";
 import { SessionLabel } from "../sessions.tsx";
 import { toast, useBusy } from "../ui/index.ts";
 import { Button, EmptyLine, Field, Icon, LensRail, Sheet, WordLink } from "../design/index.ts";
-import { DocMarkdown } from "./docs-views.tsx";
+import { MarkdownView } from "./files-viewers.tsx";
 import { applyFormat, checkCount, formatKey, memoSendBlock, memoTitle, newMemoName, saveLabel, toMemoName, type Format, type SaveState } from "./memo-model.ts";
 import "./memo.css";
 import { DictateButton } from "../dictate-button.tsx";
@@ -350,7 +350,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
             ) : (
               <div className="smemo-view">
                 {doc.text.trim() ? (
-                  <DocMarkdown text={doc.text} docPath={`.momo/memos/${doc.name}`} ctx={{ host, sessionId }} />
+                  <MarkdownView text={doc.text} path={`.momo/memos/${doc.name}`} host={host} sessionId={sessionId} />
                 ) : (
                   <EmptyLine sentence="아직 아무것도 적지 않은 메모예요." action={<WordLink label="쓰기" onClick={() => setMode("edit")} />} />
                 )}

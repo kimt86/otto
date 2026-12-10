@@ -344,7 +344,7 @@ export type CcDocDir = { status: "ok"; entries: DirEntry[]; truncated: boolean }
 
 /** 문서 원본 주소(그림·PDF·내려받기). download 면 attachment */
 export const docRawUrl = (host: string, sessionId: string, path: string, download = false) =>
-  `/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/docs/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+  `/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/files/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
 
 /** 상태 문서(S2a 계약 4): 세션 폴더의 CURRENT.md, 없으면 HANDOFF.md. truncated: 200KB 넘어 앞부분만 */
 export interface CcStatusDoc {

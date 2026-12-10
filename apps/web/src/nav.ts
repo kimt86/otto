@@ -103,8 +103,8 @@ export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]["id"];
 export type Route =
   /** 탭 화면. path 는 탭 주소 뒤 조각(풀어 둔 것) — #/records/expense/e/3 → ["expense", "e", "3"] */
   | { view: "tab"; tab: TabId; path: string[] }
-  /** 코드 세션(작업실 안 — 깊이 1). doc: 문서 탭(#/workshop/session/<호스트>/<세션>/docs(/경로)) — ""는 고른 문서 없음 */
-  | { view: "session"; host: string; sessionId: string; doc?: string }
+  /** 코드 세션(작업실 안 — 깊이 1). file: 파일 탭(#/workshop/session/<호스트>/<세션>/files(/경로)(?l=줄)) — ""는 고른 파일 없음(개요) */
+  | { view: "session"; host: string; sessionId: string; file?: string; line?: number }
   /** 설정. #/settings/<묶음> 은 query 의 section 으로 */
   | { view: "settings"; query: URLSearchParams };
 
@@ -112,9 +112,9 @@ export type Route =
 export const SESSION_HASH_PREFIX = "#/workshop/session/";
 /** 세션 주소(대화 탭) — sessions.tsx sessionHash 와 같은 꼴 */
 export const sessionHash = (host: string, sessionId: string) => `${SESSION_HASH_PREFIX}${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}`;
-/** 문서 탭 주소: path 가 없으면 고른 문서 없음. 경로는 조각마다 encodeURIComponent(`/` 는 그대로) */
-export const docsHash = (host: string, sessionId: string, path = "") =>
-  `${sessionHash(host, sessionId)}/docs${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`;
+/** 파일 탭 주소(O-24): path 가 없으면 개요. 경로는 조각마다 encodeURIComponent(`/` 는 그대로), line 은 ?l=<줄> */
+export const filesHash = (host: string, sessionId: string, path = "", line?: number | null) =>
+  `${sessionHash(host, sessionId)}/files${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}${line && line > 0 ? `?l=${line}` : ""}`;
 /** 탭 안 주소 — tabPathHash("records", "memo", "e", id) → #/records/memo/e/<id>(조각마다 encodeURIComponent) */
 export const tabPathHash = (tab: TabId, ...parts: string[]) => (parts.length ? `${tabHash(tab)}/${parts.map(encodeURIComponent).join("/")}` : tabHash(tab));
 
@@ -166,18 +166,21 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
 
   if (path === "#" || path === "") return today;
 
-  // 세션(작업실 안): #/workshop/session/<호스트>/<세션>(/docs(/경로)). 모모 꼴 #/sessions/… 는 같은 자리로 옮겨 적는다
-  const ses = path.match(/^#\/(?:workshop\/session|sessions)\/([^/]+)\/([^/]+)(\/docs(?:\/(.+))?)?$/);
+  // 세션(작업실 안): #/workshop/session/<호스트>/<세션>(/files(/경로)(?l=줄)). 모모 꼴 #/sessions/… 와 옛 문서 탭 …/docs(/경로)는 같은 자리로 옮겨 적는다(O-24)
+  const ses = path.match(/^#\/(?:workshop\/session|sessions)\/([^/]+)\/([^/]+)(\/(files|docs)(?:\/(.+))?)?$/);
   if (ses) {
     const ids = decodeParts([ses[1]!, ses[2]!]);
-    const legacy = path.startsWith("#/sessions/");
+    const legacy = path.startsWith("#/sessions/") || ses[4] === "docs";
     if (ids) {
       const [host, sessionId] = ids as [string, string];
       if (!ses[3]) return { route: { view: "session", host, sessionId }, canonical: legacy ? withQuery(sessionHash(host, sessionId), q) : null };
-      const doc = ses[4] ? decodeParts(ses[4].split("/"))?.join("/") : "";
-      // 깨진 문서 경로는 문서 탭 첫 화면으로
-      if (doc === undefined) return { route: { view: "session", host, sessionId, doc: "" }, canonical: docsHash(host, sessionId) };
-      return { route: { view: "session", host, sessionId, doc }, canonical: legacy ? docsHash(host, sessionId, doc) : null };
+      const file = ses[5] ? decodeParts(ses[5].split("/"))?.join("/") : "";
+      // 깨진 경로는 파일 탭 개요로
+      if (file === undefined) return { route: { view: "session", host, sessionId, file: "" }, canonical: filesHash(host, sessionId) };
+      const l = Number(q.get("l") ?? "");
+      const line = file && Number.isInteger(l) && l > 0 ? l : undefined;
+      const route: Route = { view: "session", host, sessionId, file, ...(line ? { line } : {}) };
+      return { route, canonical: legacy ? filesHash(host, sessionId, file, line) : null };
     }
   }
 
@@ -230,7 +233,7 @@ export const settingsGroup = (r: Route): SettingsGroup | null => (r.view === "se
  */
 export function screenOf(r: Route): string {
   if (r.view === "tab") return [r.tab, ...r.path].join("/");
-  if (r.view === "session") return `workshop/session/${r.host}/${r.sessionId}${r.doc !== undefined ? "/docs" : ""}`;
+  if (r.view === "session") return `workshop/session/${r.host}/${r.sessionId}${r.file !== undefined ? "/files" : ""}`;
   const g = settingsGroup(r);
   return g ? `settings/${g}` : "settings";
 }

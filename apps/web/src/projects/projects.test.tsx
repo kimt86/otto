@@ -5,7 +5,8 @@
 // DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 같은 함수(roomActions·DispatchFlow·startDispatch)로 본다. 시험 자료는 모두 가짜.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DocItem, TaskChat } from "../api.ts";
+import type { TaskChat } from "../api.ts";
+import type { RoomDoc } from "./room-model.ts";
 import { CHAT_SHEET_EVENT, DISPATCH_EVENT, onChatSheet, onDispatch, sendAsk, type ChatSheetOpen, type DispatchOpen } from "../shell/line-events.ts";
 import { parseHash } from "../nav.ts";
 import { projectItems, searchPalette } from "../palette.ts";
@@ -62,7 +63,7 @@ const chat = (id: string, title: string, status: TaskChat["status"]): TaskChat =
   updatedAt: "2026-12-07T00:00:00.000Z",
 });
 const note = (groupId: number, title: string, myTurn: boolean): ProjectNote => ({ groupId, startedAt: "2026-12-06T01:00:00.000Z", endedAt: null, title, meeting: true, live: false, pending: myTurn ? 2 : 0, myTurn });
-const doc = (path: string, title: string): DocItem => ({ path, kind: "doc", size: 10, mtime: "2026-12-07T00:00:00.000Z", date: null, title, summary: null }) as unknown as DocItem;
+const doc = (path: string, title: string): RoomDoc => ({ path, title, mtime: "2026-12-07T00:00:00.000Z" });
 const todo = (id: number, title: string, dueDate: string | null): TodoBrief => ({ id, title, dueDate, dueTime: null, status: "open", overdue: false });
 
 const noopAct: RoomActions = {
@@ -123,7 +124,7 @@ describe("프로젝트 방 띠", () => {
   it("세션 줄은 세션 화면, 문서 줄은 대표 세션 문서 탭, 회의록 줄은 들은 것 대화로 간다", () => {
     const h = roomHtml();
     expect(h).toContain('href="#/workshop/session/mbp/s2"');
-    expect(h).toContain('href="#/workshop/session/mbp/s1/docs/CURRENT.md"');
+    expect(h).toContain('href="#/workshop/session/mbp/s1/files/CURRENT.md"');
     expect(h).toContain('href="#/heard/talks/2"');
   });
   it("상태는 낱말: 내 차례(인주) · 도는 중(숨쉬는 점) · 끝남, 띠 이름 줄로 뛴다", () => {

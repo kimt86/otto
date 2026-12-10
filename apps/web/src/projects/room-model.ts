@@ -1,8 +1,15 @@
 // 프로젝트 화면의 계산(순수 함수 — 시험이 그대로 부른다, U42b).
 // 방 띠는 늘 세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순(docs/frame.md 「프로젝트 방 — 정함」), 띠 안에서는 내 차례 줄이 맨 위.
 // 띠 머리에는 개수를 쓰지 않는다(모모 NOTES 23행 — 묶음은 띠 하나+줄·띠 머리 개수 없음).
-import type { DocItem, TaskChat } from "../api.ts";
-import { WORKSHOP_LIST_HASH, docsHash, sessionHash, talkHash } from "../nav.ts";
+import type { TaskChat } from "../api.ts";
+
+/** 문서 띠 한 줄의 재료(레포 맨 위 마크다운 — O-24) */
+export interface RoomDoc {
+  path: string;
+  title: string | null;
+  mtime: string;
+}
+import { WORKSHOP_LIST_HASH, filesHash, sessionHash, talkHash } from "../nav.ts";
 import { taskChatHash } from "../tasks-nav.ts";
 import type { GoalBrief, GoalTag, ProjectBoard, ProjectNote, ProjectSessionLine, ProjectView, TodoBrief } from "./projects-api.ts";
 
@@ -89,16 +96,16 @@ export const noteLines = (xs: ProjectNote[]): BandLine[] =>
     myTurn: n.myTurn,
   }));
 
-/** 문서: 대표 세션의 저장소 문서(세션 문서 탭으로 연다). 문서는 내 차례가 없다 */
-export const docLines = (xs: DocItem[], at: { host: string; sessionId: string } | null, max = 12): BandLine[] =>
+/** 문서: 대표 세션 레포 맨 위 마크다운(세션 파일 탭으로 연다). 문서는 내 차례가 없다 */
+export const docLines = (xs: RoomDoc[], at: { host: string; sessionId: string } | null, max = 12): BandLine[] =>
   [...xs]
     .sort((a, b) => (a.mtime < b.mtime ? 1 : a.mtime > b.mtime ? -1 : 0))
     .slice(0, max)
     .map((d) => ({
       id: `d:${d.path}`,
       title: d.title?.trim() || d.path.split("/").pop() || d.path,
-      sub: [d.path, shortWhen(d.mtime)].join(", "),
-      ...(at ? { href: docsHash(at.host, at.sessionId, d.path) } : {}),
+      sub: [d.path, d.mtime ? shortWhen(d.mtime) : ""].filter(Boolean).join(", "),
+      ...(at ? { href: filesHash(at.host, at.sessionId, d.path) } : {}),
       myTurn: false,
     }));
 
@@ -119,7 +126,7 @@ export interface BandInput {
   sessions: ProjectSessionLine[];
   aside?: TaskChat[] | null;
   notes?: ProjectNote[] | null;
-  docs?: { items: DocItem[]; at: { host: string; sessionId: string } | null } | null;
+  docs?: { items: RoomDoc[]; at: { host: string; sessionId: string } | null } | null;
   todos?: TodoBrief[] | null;
   now: number;
 }

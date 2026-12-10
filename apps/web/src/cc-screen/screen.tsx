@@ -69,7 +69,7 @@ export function CcScreen({
   /** 세션 목록을 한 번이라도 받았나 */
   loaded?: boolean;
   /** 연 세션(없으면 개요·승인함) */
-  selected: { host: string; sessionId: string; doc?: string } | null;
+  selected: { host: string; sessionId: string; file?: string; line?: number } | null;
   /** 넓은 화면(≥900px): 목록과 오른쪽을 나란히 */
   wide: boolean;
   /** 배치를 정해 줄 때(시험). 없으면 창 폭으로 */
@@ -118,7 +118,8 @@ export function CcScreen({
       key={current}
       host={selected.host}
       sessionId={selected.sessionId}
-      docPath={selected.doc}
+      filePath={selected.file}
+      fileLine={selected.line}
       refreshKey={refreshKey}
       layout={layout}
       back={!wide}

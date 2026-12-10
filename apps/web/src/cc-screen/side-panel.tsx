@@ -13,9 +13,9 @@ import { durationText } from "./activity.ts";
 import { displayState, taskLineOf } from "./list-model.ts";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { baseName } from "./turns.ts";
-import { askItems, parseCurrent, plain, type AskItem } from "./docs-model.ts";
+import { askItems, parseCurrent, plain, type AskItem } from "./current-model.ts";
 import { AskSheet } from "./ask-sheet.tsx";
-import { docsHash } from "../nav.ts";
+import { filesHash } from "../nav.ts";
 import { STATE_WORD } from "./session-header.tsx";
 
 const BUILTIN_AGENTS = new Set(["general-purpose", "Explore", "Plan", "statusline-setup", "output-style-setup"]);
@@ -364,7 +364,7 @@ export function CurrentCard({
     <CurrentCardView
       view={view}
       path={got.doc.path}
-      href={docsHash(host, sessionId, view.name)}
+      href={filesHash(host, sessionId, view.name)}
       truncated={!!got.doc.truncated}
       now={now}
       onAnswer={view.asks.length > 0 ? () => setAnswering(true) : null}

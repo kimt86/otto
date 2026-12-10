@@ -1,0 +1,588 @@
+/* 파일 탭 뷰어(O-24) — 오늘호: 상자 없이 괘선·여백, 색은 토큰만, 코드는 고정폭. 옛 docs.css 의 마크다운·그림 규칙을 files- 로 옮김 */
+
+.files-cut,
+.files-wait {
+  margin: 0 0 var(--s-3);
+  color: var(--ink-3);
+}
+
+/* ── 못 그림 ── */
+.files-unviewable {
+  padding: var(--s-6) 0;
+}
+.files-unviewable__line {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.9375rem;
+  color: var(--ink);
+}
+.files-unviewable__why {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.files-unviewable__acts {
+  margin-top: var(--s-3);
+}
+
+/* ── 코드 보기: 번호와 글이 한 칸에서 함께 굴러간다 ── */
+.files-code {
+  position: relative;
+  max-height: 100%;
+  overflow: auto;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  outline: none;
+}
+.files-code:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--seal);
+}
+.files-code__grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  min-width: max-content;
+}
+.files-code__nums,
+.files-code__text {
+  margin: 0;
+  padding: var(--s-2) 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.375rem;
+  white-space: pre;
+  tab-size: 4;
+}
+.files-code__nums {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-right: var(--s-3);
+  padding-left: var(--s-2);
+  text-align: right;
+  color: var(--ink-3);
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.files-code__text {
+  padding-left: var(--s-3);
+  padding-right: var(--s-5);
+  color: var(--ink);
+}
+/* 고른 줄 띠: 인주 옅은 면 + 왼쪽 2px 인주 */
+.files-code__band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--seal-wash);
+  border-left: 2px solid var(--seal);
+  pointer-events: none;
+}
+.files-code__text {
+  position: relative;
+}
+
+/* ── 마크다운 ── */
+.files-md {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.75rem;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.files-md > :first-child {
+  margin-top: 0;
+}
+.files-md > :last-child {
+  margin-bottom: 0;
+}
+.files-md p {
+  margin: 0 0 var(--s-4);
+  text-wrap: pretty;
+}
+.files-md--lead > p:first-child {
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.9375rem;
+  margin-bottom: var(--s-5);
+}
+.files-md h1,
+.files-md h2 {
+  margin: var(--s-7) 0 var(--s-3);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.files-md h1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+.files-md h2 {
+  font-size: 1.1875rem;
+  line-height: 1.75rem;
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+.files-md h3,
+.files-md h4,
+.files-md h5,
+.files-md h6 {
+  margin: var(--s-5) 0 var(--s-2);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.625rem;
+  font-weight: 600;
+}
+.files-md h4,
+.files-md h5,
+.files-md h6 {
+  color: var(--ink-2);
+}
+.files-md ul,
+.files-md ol {
+  margin: 0 0 var(--s-4);
+  padding-left: var(--s-5);
+}
+.files-md ul {
+  list-style: none;
+}
+.files-md ul > li {
+  position: relative;
+}
+.files-md ul > li::before {
+  content: "–";
+  position: absolute;
+  left: calc(-1 * var(--s-5) + 4px);
+  color: var(--ink-3);
+}
+.files-md ul > li:has(> input[type="checkbox"])::before {
+  content: none;
+}
+.files-md ol > li::marker {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.files-md li + li {
+  margin-top: var(--s-1);
+}
+.files-md li > ul,
+.files-md li > ol {
+  margin: var(--s-1) 0 0;
+}
+.files-md input[type="checkbox"] {
+  appearance: none;
+  position: absolute;
+  left: calc(-1 * var(--s-5) + 3px);
+  top: calc(0.8em - 3px);
+  width: 6px;
+  height: 6px;
+  margin: 0;
+  border: 1px solid var(--ink-3);
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: none;
+}
+.files-md input[type="checkbox"]:checked {
+  background: var(--ink-3);
+}
+.files-md li:has(> input[type="checkbox"]:checked) {
+  color: var(--ink-3);
+  text-decoration: line-through 1px var(--ink-3);
+}
+.files-md a {
+  color: var(--ink);
+  text-decoration: underline 1px var(--rule-strong);
+  text-underline-offset: 4px;
+}
+.files-md a:hover {
+  text-decoration-color: var(--seal);
+}
+.files-md strong {
+  font-weight: 600;
+}
+.files-md em {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+.files-md blockquote {
+  margin: 0 0 var(--s-4);
+  padding: 2px 0 2px var(--s-4);
+  border-left: 2px solid var(--rule-strong);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
+  color: var(--ink-2);
+}
+.files-md blockquote p {
+  margin: 0;
+}
+.files-md :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--ink);
+  padding: 0 2px;
+  border-bottom: 1px dotted var(--rule-strong);
+}
+.files-md hr {
+  margin: var(--s-6) 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.files-md table {
+  width: 100%;
+  margin: 0 0 var(--s-5);
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+  display: block;
+  overflow-x: auto;
+}
+.files-md th {
+  padding: var(--s-2) var(--s-4) var(--s-2) 0;
+  border-bottom: 1px solid var(--rule-strong);
+  text-align: left;
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.files-md td {
+  padding: var(--s-3) var(--s-4) var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+/* 코드 블록: 상자 없이 위아래 괘선만, 복사는 낱말 */
+.files-md .cb {
+  position: relative;
+  margin: 0 0 var(--s-5);
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+.files-md .cb__bar {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+}
+.files-md .cb__lang {
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+.files-md .cb .cb__pre {
+  margin: 0;
+  padding: 0 0 var(--s-3);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.375rem;
+  background: none;
+}
+.files-md .cb__pre code {
+  padding: 0;
+  font-size: inherit;
+  background: none;
+}
+.files-md__img {
+  display: block;
+  margin: var(--s-4) 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.files-md__img img {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--r-1);
+}
+.files-md__imglink,
+.files-md__deadlink {
+  color: var(--ink-2);
+}
+
+/* ── 그림·재생기 ── */
+.files-figure {
+  margin: 0;
+}
+.files-figure__btn {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.files-figure img,
+.files-figure video {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--r-1);
+}
+.files-figure audio {
+  width: 100%;
+}
+.files-figure figcaption {
+  margin-top: var(--s-3);
+  color: var(--ink-3);
+}
+
+/* 그림 크게 보기: 어두운 판 */
+.files-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-4);
+  padding: var(--s-5);
+  background: var(--stage);
+  color: var(--on-stage);
+  animation: d-fade var(--m-quick) both;
+}
+.files-zoom img {
+  max-width: 100%;
+  max-height: calc(100% - var(--s-9));
+  object-fit: contain;
+  border-radius: var(--r-1);
+}
+.files-zoom__bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  justify-content: flex-end;
+  padding: var(--s-2) var(--gutter);
+}
+.files-zoom__bar .d-word {
+  color: var(--on-stage);
+}
+.files-zoom__bar .d-word__text {
+  text-decoration-color: var(--on-stage);
+}
+.files-zoom__name {
+  margin-right: auto;
+  color: var(--on-stage);
+}
+
+/* ── 표(CSV·TSV·xlsx·docx 표) ── */
+.files-grid {
+  max-width: 100%;
+  max-height: 70vh;
+  overflow: auto;
+  border-top: 1px solid var(--rule-strong);
+  outline: none;
+}
+.files-grid:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--seal);
+}
+.files-grid__table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.files-grid__table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--s-1) var(--s-3);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  text-align: left;
+  white-space: nowrap;
+}
+.files-grid__table th.files-grid__rownum {
+  position: sticky;
+  left: 0;
+  top: auto;
+  text-align: right;
+  border-bottom: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+}
+.files-grid__table th.files-grid__corner {
+  left: 0;
+  z-index: 2;
+}
+.files-grid__table td {
+  padding: var(--s-1) var(--s-3);
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+  white-space: pre-wrap;
+  max-width: 32ch;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+/* ── JSON 나무 ── */
+.files-json {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.375rem;
+  color: var(--ink);
+  overflow-x: auto;
+}
+.files-json__row {
+  min-height: 1.375rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.files-json__node > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.files-json__node > summary::-webkit-details-marker {
+  display: none;
+}
+.files-json__node > summary::before {
+  content: "▸ ";
+  color: var(--ink-3);
+}
+.files-json__node[open] > summary::before {
+  content: "▾ ";
+}
+.files-json__kids {
+  padding-left: var(--s-4);
+  border-left: 1px solid var(--rule);
+  margin-left: 4px;
+}
+.files-json__key {
+  color: var(--ink-2);
+}
+.files-json__sum,
+.files-json__null {
+  color: var(--ink-3);
+}
+.files-json__str {
+  color: var(--ink);
+}
+.files-json__num,
+.files-json__bool {
+  color: var(--seal);
+}
+.files-json__more {
+  margin: 0;
+  font-family: var(--font-sans);
+}
+
+/* ── 노트북 ── */
+.files-nb__cell {
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.files-nb__count {
+  margin: 0 0 var(--s-1);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+}
+.files-nb__src,
+.files-nb__text {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.375rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.files-nb__src {
+  padding: var(--s-2) var(--s-3);
+  background: var(--paper-sunk);
+  border-radius: var(--r-1);
+}
+.files-nb__out {
+  margin-top: var(--s-2);
+}
+.files-nb__text {
+  color: var(--ink-2);
+}
+.files-nb__text--err {
+  color: var(--seal);
+}
+.files-nb__img {
+  display: block;
+  max-width: 100%;
+  margin-top: var(--s-2);
+}
+
+/* ── xlsx·docx ── */
+.files-office__note {
+  margin: var(--s-3) 0;
+  color: var(--ink-3);
+}
+.files-xlsx .d-rail {
+  margin-bottom: var(--s-3);
+}
+.files-docx {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.75rem;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.files-docx__h {
+  margin: var(--s-6) 0 var(--s-2);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: var(--ink);
+}
+.files-docx__h--1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+.files-docx__h--2 {
+  font-size: 1.1875rem;
+  line-height: 1.75rem;
+}
+.files-docx__h--3,
+.files-docx__h--4 {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.625rem;
+}
+.files-docx__p {
+  margin: 0 0 var(--s-3);
+  white-space: pre-wrap;
+}
+.files-docx__li {
+  display: flex;
+  gap: var(--s-2);
+  margin-bottom: var(--s-1);
+}
+.files-docx__label {
+  flex: none;
+  min-width: 1.5em;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.files-docx__li--1 { padding-left: var(--s-5); }
+.files-docx__li--2 { padding-left: calc(var(--s-5) * 2); }
+.files-docx__li--3 { padding-left: calc(var(--s-5) * 3); }
+.files-docx__li--4 { padding-left: calc(var(--s-5) * 4); }
+.files-docx__li--5 { padding-left: calc(var(--s-5) * 5); }
+.files-docx__li--6 { padding-left: calc(var(--s-5) * 6); }
+.files-docx__li--7 { padding-left: calc(var(--s-5) * 7); }
+.files-docx__li--8 { padding-left: calc(var(--s-5) * 8); }
+.files-docx__table {
+  margin: 0 0 var(--s-4);
+}
+.files-docx__hole {
+  margin: 0 0 var(--s-3);
+  color: var(--ink-3);
+}

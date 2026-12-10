@@ -9,9 +9,11 @@
 //   GET    /api/plan/goals?status=all             목표 이름(태그 글)
 //   GET    /api/projects/:id/oneline              요약 또는 OTTO 한 줄(U42a)
 //   POST   /api/projects/:id/dispatch {text, dryRun?, choice?}   프로젝트에 시키기(U42a)
-//   띠: GET /api/aside/projects/:id(맡긴 일) · GET /api/heard/projects/:id/notes(회의록) · GET /api/cc/sessions/:h/:s/docs(문서) · GET /api/todos?view=open&project=(할 일)
+//   띠: GET /api/aside/projects/:id(맡긴 일) · GET /api/heard/projects/:id/notes(회의록) · GET /api/cc/sessions/:h/:s/files(문서 — 레포 맨 위 마크다운, O-24) · GET /api/todos?view=open&project=(할 일)
 import { AuthError, call } from "../api.ts";
-import type { DocItem, TaskChat } from "../api.ts";
+import type { TaskChat } from "../api.ts";
+import type { FilesList } from "@otto/shared/files";
+import type { RoomDoc } from "./room-model.ts";
 
 export type ProjectKind = "repo" | "workspace" | "manual";
 
@@ -174,7 +176,13 @@ export const projectsApi = {
   asideChats: (id: string) => call<{ chats: TaskChat[] }>(`/api/aside/projects/${enc(id)}`),
   notes: (id: string) => call<{ notes: ProjectNote[] }>(`/api/heard/projects/${enc(id)}/notes`),
   todos: (id: string) => call<{ todos: TodoBrief[] }>(`/api/todos?view=open&project=${enc(id)}&limit=50`),
-  docs: (host: string, sessionId: string) => call<{ items: DocItem[] }>(`/api/cc/sessions/${enc(host)}/${enc(sessionId)}/docs`),
+  /** 문서 띠: 파일 탭 목록(O-24)의 레포 맨 위 마크다운 파일(옛 문서 목록 API 는 지웠다) */
+  docs: (host: string, sessionId: string) =>
+    call<FilesList>(`/api/cc/sessions/${enc(host)}/${enc(sessionId)}/files?dir=`).then((l) => ({
+      items: l.entries
+        .filter((e) => e.type === "file" && !e.locked && /\.(md|markdown)$/i.test(e.name))
+        .map((e): RoomDoc => ({ path: e.path, title: null, mtime: e.mtime ?? "" })),
+    })),
 };
 
 /**

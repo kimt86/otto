@@ -62,12 +62,12 @@ const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) =
 const tabNames = (html: string) => [...html.matchAll(/role="tab"[^>]*>(?:<svg[^]*?<\/svg>)?([^<]+)</g)].map((m) => m[1]);
 
 describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
-  it("세션 화면을 열고 옆 칸 낱말 줄에 문서·메모·아티팩트·사용량이 보인다(넓은 화면 — J1-2)", () => {
+  it("세션 화면을 열고 옆 칸 낱말 줄에 파일·메모·아티팩트·사용량이 보인다(넓은 화면 — J1-2)", () => {
     const h = frame("#/workshop/session/mbp/a1");
     expect(h).toContain('class="ccs-session ccs-session--');
     expect(h).toContain('<aside class="ccs-side ccs-side--info" aria-label="세션 패널"');
     const side = h.slice(h.indexOf('aria-label="세션 패널"'));
-    for (const t of ["문서", "메모", "아티팩트", "사용량"]) expect(tabNames(side), t).toContain(t);
+    for (const t of ["파일", "메모", "아티팩트", "사용량"]) expect(tabNames(side), t).toContain(t);
     // 앱 머리줄(「세션」 ‹ 뒤로)은 그리지 않는다 — 세션 머리가 맨 위
     expect(h).not.toContain('class="topbar');
     // 옛 옆 목록 칸은 없다(docs/design.md §4.3 — 넓은 화면 왼쪽은 목차 단)
@@ -80,15 +80,16 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     expect(h).not.toContain('class="topbar');
     expect(h).toContain('aria-label="세션 목록"');
   });
-  it("문서 탭 주소(…/docs/<경로>)는 옆 칸 문서 탭을 연다", () => {
-    expect(frame("#/workshop/session/mbp/a1/docs")).toContain('class="ccs-side ccs-side--docs"');
+  it("파일 탭 주소(…/files/<경로>)는 옆 칸 파일 탭을 연다(O-24)", () => {
+    expect(frame("#/workshop/session/mbp/a1/files")).toContain('class="ccs-side ccs-side--files"');
   });
   it("주소 → 작업실 칸, 세션은 작업실 탭 깊이 1", () => {
     const r = parseHash("#/workshop/session/mbp/a1").route;
     expect(tabOf(r)).toBe("workshop");
     expect(isDeep(r)).toBe(true);
     expect(pane("#/workshop/session/mbp/a1")).toEqual({ kind: "session", host: "mbp", sessionId: "a1" });
-    expect(pane("#/workshop/session/mbp/a1/docs/a.md")).toEqual({ kind: "session", host: "mbp", sessionId: "a1", doc: "a.md" });
+    expect(pane("#/workshop/session/mbp/a1/docs/a.md")).toEqual({ kind: "session", host: "mbp", sessionId: "a1", file: "a.md" });
+    expect(pane("#/workshop/session/mbp/a1/files/a.md?l=3")).toEqual({ kind: "session", host: "mbp", sessionId: "a1", file: "a.md", line: 3 });
     expect(pane("#/workshop/projects")).toEqual({ kind: "projects" });
     expect(pane("#/workshop/sessions")).toEqual({ kind: "sessions" });
     expect(pane("#/workshop/approvals")).toEqual({ kind: "approvals" });

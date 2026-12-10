@@ -4,7 +4,7 @@
 //   (지금 · 도는 쉘 · 서브 에이전트 · 지금까지의 흐름 · 현재 상태 · 세션 정보 — 세션 메모장은 메모 탭으로 옮김). 폭은 정보 탭과 나머지 탭을 따로 기억.
 //   <1100px(폰·900~1099px): 패널 자리가 없어 위 탭 줄이 [대화][정보][터미널][파일][메모][아티팩트](질문 카드 「위 탭 줄에 함께」) — ⓘ 는 없앴다.
 //   승인·질문 카드는 패널이 아니라 대화창에 둔다(2026-11-02 「질문 카드 우측 사이드바 말고 세션 대화창에」) — 12-03 부터 입력창 바로 위(.ccs-dock),
-//   좁은 화면에서 대화가 아닌 탭을 볼 때는 탭 줄 위(.ccs-top) — 어느 탭에서도 보인다. 파일 탭은 주소에 고른 파일이 남는다(docsHash) — 넓은 화면에선 패널의 파일 탭이 열린다.
+//   좁은 화면에서 대화가 아닌 탭을 볼 때는 탭 줄 위(.ccs-top) — 어느 탭에서도 보인다. 파일 탭(O-24)은 주소에 고른 파일이 남는다(filesHash) — 넓은 화면에선 패널의 파일 탭이 열린다.
 // 「여기까지」 띠(2026-12-01)는 12-04 요청으로 지웠다.
 // OTTO 작업실(U41): 패널 탭에 「사용량」(session-usage-tab.tsx)을 더하고 파일 탭 이름을 「문서」로(panel-tabs.ts).
 // 진행 표시(1차 A+C): 대화 탭에서 Claude Code 화면을 주기로 읽어(use-live.ts) 입력창 위에 진행 띠를 둔다. 예전 탭 줄의 「작업 중 · N 시작」 칩은
@@ -37,8 +37,9 @@ import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline } 
 import { MemoTab } from "./memo-tab.tsx";
 import { ArtifactsTab } from "./artifacts-tab.tsx";
 import { MAIN_TABS, PANEL_TABS, type PanelTab, type SessionTab } from "./panel-tabs.ts";
-import { DocsTab } from "./docs-tab.tsx";
-import { docsHash, sessionHash } from "../nav.ts";
+import { FilesTab } from "./files-tab.tsx";
+import { confirmLeaveFiles } from "./files-html.tsx";
+import { filesHash, sessionHash } from "../nav.ts";
 import { TerminalTab } from "./terminal-tab.tsx";
 import { Transcript } from "./transcript.tsx";
 import { useSession } from "./use-session.ts";
@@ -50,7 +51,8 @@ import { SessionUsageTab } from "./session-usage-tab.tsx";
 export function SessionView({
   host,
   sessionId,
-  docPath,
+  filePath,
+  fileLine,
   listToggle,
   refreshKey,
   layout,
@@ -67,8 +69,10 @@ export function SessionView({
 }: {
   host: string;
   sessionId: string;
-  /** 「문서」 탭(3차 D): 주소의 문서 경로(""=고른 문서 없음). undefined 면 대화·터미널 탭 */
-  docPath?: string | undefined;
+  /** 「파일」 탭(O-24): 주소의 파일 경로(""=고른 파일 없음 — 개요). undefined 면 다른 탭 */
+  filePath?: string | undefined;
+  /** 파일 탭 주소의 ?l=<줄> */
+  fileLine?: number | undefined;
   /** 넓은 화면 문서 탭: 왼쪽 세션 목록 접기·펴기(머리 단추). 없으면 단추도 없음 */
   listToggle?: { open: boolean; onToggle: () => void } | undefined;
   refreshKey: number;
@@ -97,27 +101,26 @@ export function SessionView({
   const wide = layout === "wide";
   // 좁은 화면 위 탭(대화 + 패널 탭) · 넓은 화면 패널 탭. 파일 탭은 주소가 정한다(고른 파일이 주소에 남게) — 다른 탭으로 가면 세션 주소로,
   // 파일 탭으로 오면 마지막 파일로
-  const [plainMain, setPlainMain] = useState<Exclude<SessionTab, "docs">>("chat");
-  const [plainPanel, setPlainPanel] = useState<Exclude<PanelTab, "docs">>("info");
-  const tab: SessionTab = wide ? "chat" : docPath !== undefined ? "docs" : plainMain;
-  const panelTab: PanelTab = docPath !== undefined ? "docs" : plainPanel;
+  const [plainMain, setPlainMain] = useState<Exclude<SessionTab, "files">>("chat");
+  const [plainPanel, setPlainPanel] = useState<Exclude<PanelTab, "files">>("info");
+  const tab: SessionTab = wide ? "chat" : filePath !== undefined ? "files" : plainMain;
+  const panelTab: PanelTab = filePath !== undefined ? "files" : plainPanel;
   /** 지금 보이는 패널 탭(넓은 화면은 오른쪽, 좁은 화면은 위 탭이 대화가 아닐 때) */
   const shownPanel: PanelTab | null = wide ? panelTab : tab === "chat" ? null : tab;
-  const lastDoc = useRef("");
-  if (docPath !== undefined) lastDoc.current = docPath;
+  const lastFile = useRef("");
+  if (filePath !== undefined) lastFile.current = filePath;
   const setTab = (t: SessionTab) => {
-    if (t === "docs") {
-      if (docPath === undefined) location.hash = docsHash(host, sessionId, lastDoc.current);
+    if (t === "files") {
+      if (filePath === undefined) location.hash = filesHash(host, sessionId, lastFile.current);
       return;
     }
+    // HTML 글자 편집 중 저장하지 않은 바뀐 곳이 있으면 묻는다(6.7)
+    if (filePath !== undefined && !confirmLeaveFiles()) return;
     if (wide) {
       if (t !== "chat") setPlainPanel(t);
     } else setPlainMain(t);
-    if (docPath !== undefined) location.hash = sessionHash(host, sessionId);
+    if (filePath !== undefined) location.hash = sessionHash(host, sessionId);
   };
-  // 폰 문서 보기(한 칸): 세션 머리·칩 줄·탭을 문서와 같은 스크롤 칸(.doc-view) 맨 위에 둬 글과 함께 밀려 올라가게 한다(A안 범위 9, A3).
-  // 배치가 바뀌지 않으니 튐·빈 칸이 없다. DocsTab 이 그 자리를 품을 수 있을 때(한 칸·문서 고름·보기가 있음) onLead(true) 로 알린다.
-  const [docLeadOk, setDocLeadOk] = useState(false);
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [effortOpen, setEffortOpen] = useState(false);
@@ -282,26 +285,8 @@ export function SessionView({
         return infoBody;
       case "term":
         return <TerminalTab host={host} sessionId={sessionId} blocked={blocked} onBackToChat={() => setTab(wide ? "info" : "chat")} onPopOut={onPopOutShell} onError={onError} />;
-      case "docs":
-        return (
-          <DocsTab
-            session={session}
-            docPath={docPath ?? ""}
-            now={now}
-            onError={onError}
-            compactable={narrow}
-            lead={
-              docLead ? (
-                <>
-                  {header}
-                  {strip}
-                  {tabsBar}
-                </>
-              ) : undefined
-            }
-            onLead={setDocLeadOk}
-          />
-        );
+      case "files":
+        return <FilesTab key={`${host}/${sessionId}`} host={host} sessionId={sessionId} path={filePath ?? ""} line={fileLine} />;
       case "memo":
         return <MemoTab s={session} waitingCards={d.cards.length} onError={onError} onSent={afterSend} />;
       case "art":
@@ -312,21 +297,18 @@ export function SessionView({
   };
   // 대화가 아닌 보기의 맨 아래 줄: 제 입력이 없는 보기(정보·문서·아티팩트·사용량)에서 보낼 수 있으면
   const otherLine = !!session && tab !== "chat" && tab !== "memo" && tab !== "term" && blocked === null;
-  // 폰 문서 보기: 머리·칩 줄·탭을 DocsTab 보기 칸 맨 위로. 오류 띠·승인 카드 줄(.ccs-top)은 칸 밖(위)에 남아 늘 보인다(A1·A2 와 같게)
-  const docLead = narrow && tab === "docs" && !!docPath && docLeadOk;
-
   return (
     <section className={`ccs-session ccs-session--${layout}${sideOpen && sidePanel ? " ccs-session--side" : ""}`} aria-label="세션">
-      {!docLead && header}
+      {header}
       {errband}
-      {!docLead && strip}
+      {strip}
       <div
         className="ccs-session__body"
         ref={bodyRef}
         style={sidePanel && side.width !== null ? ({ "--side-w": `${side.width}px` } as CSSProperties) : undefined}
       >
         <div className="ccs-main" ref={mainRef}>
-          {!docLead && tabsBar}
+          {tabsBar}
           {tab === "chat" ? (
             <div className="ccs-pane" id="ccs-pane-chat" role="tabpanel" {...swipe}>
               {/* 글·도구 줄 속 세션 폴더 안 파일 경로 → 이 세션 파일 탭(path-links.tsx) */}

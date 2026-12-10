@@ -69,7 +69,8 @@ export default defineConfig({
         // API·SSE 는 절대 캐시하지 않는다. 앱 껍데기만 오프라인 캐시.
         navigateFallback: "/index.html",
         // ?fresh= 는 「업데이트」 뒤 다시 열기 — 캐시의 옛 index.html 말고 서버에서(version.ts FRESH_PARAM, 11-12 「2번 눌러야 적용」)
-        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//, /[?&]fresh=/],
+        // /v/ 는 파일 탭 열쇠 보기(O-24 — core 가 내는 격리된 HTML). 앱 껍데기로 바꿔 내면 안 된다
+        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//, /^\/v\//, /[?&]fresh=/],
         // 글꼴 조각(이름에 해시가 붙은 /assets/*.woff2)은 처음 받을 때 담아 두고 다시 쓴다. 미리 다 받지는 않는다(조각이 많다).
         runtimeCaching: [
           {

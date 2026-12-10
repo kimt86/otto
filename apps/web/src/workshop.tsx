@@ -33,13 +33,13 @@ export type WorkshopPane =
   | { kind: "usage" }
   | { kind: "drafts"; draft: string | null }
   | { kind: "aside"; route: TasksRoute }
-  | { kind: "session"; host: string; sessionId: string; doc?: string }
+  | { kind: "session"; host: string; sessionId: string; file?: string; line?: number }
   /** 모르는 하위 주소 — 프로젝트 목록 자리로 그린다 */
   | { kind: "unknown" };
 
 /** 주소 → 작업실 칸(작업실이 아니면 null) */
 export function workshopPane(r: Route): WorkshopPane | null {
-  if (r.view === "session") return { kind: "session", host: r.host, sessionId: r.sessionId, ...(r.doc !== undefined ? { doc: r.doc } : {}) };
+  if (r.view === "session") return { kind: "session", host: r.host, sessionId: r.sessionId, ...(r.file !== undefined ? { file: r.file } : {}), ...(r.line !== undefined ? { line: r.line } : {}) };
   if (r.view !== "tab" || r.tab !== "workshop") return null;
   const [a, b] = r.path;
   const one = r.path.length === 1;
@@ -210,7 +210,7 @@ export function WorkshopScreen({
       draft={pane.kind === "drafts" ? pane.draft : null}
       draftsKey={draftsKey}
       loaded={data.loaded}
-      selected={pane.kind === "session" ? { host: pane.host, sessionId: pane.sessionId, ...(pane.doc !== undefined ? { doc: pane.doc } : {}) } : null}
+      selected={pane.kind === "session" ? { host: pane.host, sessionId: pane.sessionId, ...(pane.file !== undefined ? { file: pane.file } : {}), ...(pane.line !== undefined ? { line: pane.line } : {}) } : null}
       wide={wide}
       now={now}
       refreshKey={refreshKey}

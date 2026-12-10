@@ -5,7 +5,7 @@ import { openChatThreadFromHash } from "./shell/line-events.ts";
 import {
   chatThreadHash,
   chatThreadOfHash,
-  docsHash,
+  filesHash,
   isDeep,
   LAST_SCREEN_MS,
   loadTabMemory,
@@ -72,8 +72,12 @@ describe("모르는 주소는 오늘로", () => {
 describe("세션·설정", () => {
   it("세션 주소(sessions.tsx 꼴)는 작업실 안 깊이 1, 문서 탭 경로는 풀어 둔다", () => {
     expect(parseHash(sessionHash("mbp", "s 1"))).toEqual({ route: { view: "session", host: "mbp", sessionId: "s 1" }, canonical: null });
-    expect(parseHash(docsHash("mbp", "s1", "docs/한글.md")).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "docs/한글.md" });
-    expect(parseHash(docsHash("mbp", "s1")).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", doc: "" });
+    expect(parseHash(filesHash("mbp", "s1", "docs/한글.md")).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", file: "docs/한글.md" });
+    expect(parseHash(filesHash("mbp", "s1")).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", file: "" });
+    // 파일 탭 줄(?l=) — O-24
+    expect(filesHash("mbp", "s1", "a b/c.ts", 12)).toBe("#/workshop/session/mbp/s1/files/a%20b/c.ts?l=12");
+    expect(parseHash(filesHash("mbp", "s1", "a b/c.ts", 12)).route).toEqual({ view: "session", host: "mbp", sessionId: "s1", file: "a b/c.ts", line: 12 });
+    expect(parseHash("#/workshop/session/mbp/s1/files/a.ts?l=0").route).toEqual({ view: "session", host: "mbp", sessionId: "s1", file: "a.ts" });
     const r = parseHash("#/workshop/session/mbp/s1").route;
     expect(tabOf(r)).toBe("workshop");
     expect(isDeep(r)).toBe(true);
@@ -82,8 +86,10 @@ describe("세션·설정", () => {
   it("세션 주소는 #/workshop/session/<호스트>/<세션>(U41) — 모모 꼴 #/sessions/… 는 같은 자리로 옮겨 적는다", () => {
     expect(sessionHash("mbp", "s1")).toBe("#/workshop/session/mbp/s1");
     expect(parseHash("#/sessions/mbp/s1")).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1" }, canonical: "#/workshop/session/mbp/s1" });
-    expect(parseHash("#/sessions/mbp/s1/docs/a%20b.md")).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1", doc: "a b.md" }, canonical: "#/workshop/session/mbp/s1/docs/a%20b.md" });
-    expect(parseHash("#/workshop/session/mbp/s1/docs").canonical).toBeNull();
+    // 옛 문서 탭 주소(…/docs/…)는 새 파일 탭 주소로 옮겨 적는다(O-24)
+    expect(parseHash("#/sessions/mbp/s1/docs/a%20b.md")).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1", file: "a b.md" }, canonical: "#/workshop/session/mbp/s1/files/a%20b.md" });
+    expect(parseHash("#/workshop/session/mbp/s1/docs")).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1", file: "" }, canonical: "#/workshop/session/mbp/s1/files" });
+    expect(parseHash("#/workshop/session/mbp/s1/files").canonical).toBeNull();
     // 깨진 세션 id 는 작업실 탭 안 주소로(세션 화면이 아님)
     expect(parseHash("#/workshop/session/mbp/%E0%A4%A").route.view).toBe("tab");
   });

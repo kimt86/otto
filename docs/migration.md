@@ -125,6 +125,7 @@
 - `apps/web/src/nanalog/custom/chart.tsx`·`apps/web/src/nanalog/media.tsx`·`apps/web/src/nanalog/viewer.tsx`·`apps/web/src/nanalog/workout/chart.tsx` — 기록 렌즈 B 새로 짬(D2-5, docs/design.md §5.3): 직접 만드는 앱 막대·선 보기·사진 뷰어·본문 뷰어 대신 렌즈마다 대표 자리와 일기·메모 전체 화면 지면. 새 코드는 apps/web/src/records/lenses/(words·read·photo·place·seen·vault·custom)·records/writing/(docs/open-items.md 「디자인 개편」 D2-5)
 - `apps/web/src/news-feed*`·`apps/web/src/news-waiting.tsx`·`apps/web/src/threads.tsx`·`apps/web/src/fold.tsx` — 마무리 걷어내기(D2-9): 소식 목록·소식 기다림·여러 대화 시트·접기 상자는 새 화면(오늘 리드·OTTO 대화 otto/·기록 접은 줄)이 맡아 쓰는 곳이 없어져 지웠다(docs/open-items.md D2-9)
 - `apps/core/src/cc/opencode*`·`apps/core/src/api/cc-opencode*`·`apps/core/src/cc-to-opencode*`·`apps/web/src/cc-screen/opencode*`·`scripts/cc-to-opencode*`·`scripts/opencode-serve*` — opencode 로 이어 하기. U09·U10·U40 에서 옮겼다가 2026-12-10 사용자 요청으로 지움(decisions O-21)
+- `apps/web/src/cc-screen/docs-*`·`apps/web/src/cc-screen/docs.css`·`apps/web/src/cc-screen/docs.test.tsx`·`apps/web/src/cc-screen/use-docs.ts` — 세션 「문서」 탭. U40 에서 옮겼다가 2026-12-10 Teo 식 「파일」 탭으로 바꾸며 지움(decisions O-24). 새 코드는 apps/web/src/cc-screen/files-*(CURRENT 읽기는 current-model.ts)
 - org_* 표 관련 코드 — 모모에도 코드 없음(표만 마이그레이션 9)
 
 ## 3. 새로 만드는 것

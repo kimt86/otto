@@ -1,8 +1,10 @@
-// 맨 위(모모 root.tsx 그대로, docs/migration.md U17): 주소가 #/draft-view/<id> 면 시안 전용 보기(앱 틀 없음), 아니면 앱 틀(App.tsx).
+// 맨 위(모모 root.tsx 그대로, docs/migration.md U17): 주소가 #/draft-view/<id> 면 시안 전용 보기(앱 틀 없음), #/file-window/… 면 파일 하나 창(O-24), 아니면 앱 틀(App.tsx).
 // 앱을 띄운 동안은 문서 전체의 링크 누름을 먼저 보고(capture) OTTO 시안 링크면 전용 보기로 연다(draft-view.ts).
 import { lazy, Suspense, useEffect, useState } from "react";
 import { App } from "./App.tsx";
 import { DraftWindow } from "./cc-screen/draft-window.tsx";
+import { FileWindow } from "./cc-screen/files-tab.tsx";
+import { fileWindowOf } from "./cc-screen/files-model.ts";
 import { galleryAllowed } from "./design/gallery-gate.ts";
 import { draftLinkId, draftViewId, openDraftView, plainClick } from "./draft-view.ts";
 
@@ -16,10 +18,13 @@ const LensPreview = lazy(() => import("./records/lenses/preview.tsx").then((m) =
 export function Root() {
   const [viewId, setViewId] = useState<string | null>(() => draftViewId(location.hash));
   const [gallery, setGallery] = useState(isGallery);
+  // 파일 탭 「새 창」(O-24): #/file-window/<호스트>/<세션>/<경로> — 목록 없이 그 파일만
+  const [fileWin, setFileWin] = useState(() => fileWindowOf(location.hash));
   useEffect(() => {
     const sync = () => {
       setViewId(draftViewId(location.hash));
       setGallery(isGallery());
+      setFileWin(fileWindowOf(location.hash));
     };
     window.addEventListener("hashchange", sync);
     window.addEventListener("popstate", sync);
@@ -55,6 +60,7 @@ export function Root() {
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [inApp]);
+  if (fileWin) return <FileWindow key={`${fileWin.host}/${fileWin.sessionId}/${fileWin.path}`} {...fileWin} />;
   if (gallery)
     return (
       <Suspense fallback={null}>

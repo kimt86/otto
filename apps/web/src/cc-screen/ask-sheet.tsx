@@ -6,7 +6,7 @@ import { QuestionForm } from "../approvals.tsx";
 import { toast } from "../ui/index.ts";
 import { Sheet } from "../design/index.ts";
 import { sendBlock, sentPreview } from "./send-rules.ts";
-import type { AskItem } from "./docs-model.ts";
+import type { AskItem } from "./current-model.ts";
 
 export const ASK_REC = "추천대로";
 export const ASK_YES = "하자";

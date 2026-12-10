@@ -144,7 +144,7 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     const html = screen({ wide: true, layout: "wide", selected: sel });
     expect(html).toContain("ccs-session--wide");
     expect(html).toContain('class="ccs-side ccs-side--info"');
-    expect(tabNames(html)).toEqual(["정보", "터미널", "문서", "메모", "아티팩트", "사용량"]);
+    expect(tabNames(html)).toEqual(["정보", "터미널", "파일", "메모", "아티팩트", "사용량"]);
     expect(html).toContain('<div class="ccs-sidetabs"><div class="d-rail" role="tablist" aria-label="세션 옆 판"');
     // 접힌 「ⓘ 세션 정보」 카드·아이콘 없이 장 「세션」이 늘 펼쳐져 있다
     expect(html).toContain("ccs-pn--info");
@@ -152,12 +152,12 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     expect(html).not.toMatch(/aria-label="세션 정보"|chevron/);
     expect(html).toContain('id="ccs-pane-chat"');
     // 파일 주소면 패널의 파일 탭(대화는 그대로)
-    const doc = screen({ wide: true, layout: "wide", selected: { ...sel, doc: "" } });
-    expect(doc).toContain('class="ccs-side ccs-side--docs"');
+    const doc = screen({ wide: true, layout: "wide", selected: { ...sel, file: "" } });
+    expect(doc).toContain('class="ccs-side ccs-side--files"');
     expect(doc).toContain('id="ccs-pane-chat"');
     // 폰 파일 주소면 위 탭이 파일
-    const phone = screen({ layout: "narrow", selected: { ...sel, doc: "" } });
-    expect(phone).toContain('id="ccs-pane-docs"');
+    const phone = screen({ layout: "narrow", selected: { ...sel, file: "" } });
+    expect(phone).toContain('id="ccs-pane-files"');
     expect(phone).not.toContain('id="ccs-pane-chat"');
   });
   it("두 칸(900~1099): 오른쪽 패널 없음(대화 위로 접어 올림)", () => {

@@ -8,7 +8,7 @@ import type { ToolStep, Turn } from "./turns.ts";
 
 const CWD = "/Users/a/Projects/otto";
 const ctx = { host: "mbp", sessionId: "s1", cwd: CWD };
-const docs = (rel: string) => `#/workshop/session/mbp/s1/docs/${rel.split("/").map(encodeURIComponent).join("/")}`;
+const docs = (rel: string, line?: number) => `#/workshop/session/mbp/s1/files/${rel.split("/").map(encodeURIComponent).join("/")}${line ? `?l=${line}` : ""}`;
 
 const turn = (text: string): Turn => ({ request: null, reply: [{ kind: "text", id: "r1", text }] }) as unknown as Turn;
 const reply = (text: string, withCtx = true) => {
@@ -19,8 +19,8 @@ const reply = (text: string, withCtx = true) => {
 describe("세션 답 글", () => {
   it("글·인라인 코드 속 세션 폴더 안 경로는 파일 탭 링크(같은 창), 글자는 그대로", () => {
     const h = reply(`apps/web/src/App.tsx:42 를 고쳤고 \`${CWD}/NOTES.md\` 도 봤어요.`);
-    expect(h).toContain(`<a href="${docs("apps/web/src/App.tsx")}" class="ccs-pathlink">apps/web/src/App.tsx:42</a>`);
-    expect(h).toContain(`<a href="${docs("NOTES.md")}" class="ccs-pathlink"><code>${CWD}/NOTES.md</code></a>`);
+    expect(h).toContain(`<a href="${docs("apps/web/src/App.tsx", 42)}" data-otto-path="apps/web/src/App.tsx:42" class="ccs-pathlink">apps/web/src/App.tsx:42</a>`);
+    expect(h).toContain(`<a href="${docs("NOTES.md")}" data-otto-path="${CWD}/NOTES.md" class="ccs-pathlink"><code>${CWD}/NOTES.md</code></a>`);
     expect(h).not.toMatch(/ccs-pathlink"[^>]*target=/);
   });
   it("코드 블록·주소 링크·[글](주소)·폴더 밖 경로·문장 섞인 인라인 코드는 그대로", () => {
