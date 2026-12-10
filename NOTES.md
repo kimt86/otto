@@ -154,3 +154,7 @@
 - 함정: 코드 상자는 높이 제한 없이 펼쳐져 `?l=N` 굴림이 먹지 않았다(scrollTop 0) → 실제로 굴러가는 바깥 칸을 찾아 굴린다(다음 그림 틀에서 한 번 더).
 - 함정(측정): CDP Page.navigate 로 지금과 같은 주소(해시까지)를 열면 다시 읽지 않는다 — 새 빌드를 볼 때는 Page.reload.
 - 함정: web 의 공통 call() 은 400·409 를 같은 오류로 접어 파일 탭은 제 fcall(상태·코드·본문)을 쓴다.
+
+## 2026-12-10 opencode 폐기
+- 사용자 「오픈코드는 아예 폐기해도 돼」. 코드는 12f286a 에서 지움(O-21). 운영에서 launchd app.momo.opencode 를 bootout 하고 plist 를 지움(사본 ~/otto-cutover/app.momo.opencode.plist). Keychain otto-opencode-server·momo-opencode-server 를 지움.
+- 남김: DB 표 cc_opencode(1줄)·approvals 의 cc.opencode_permission 기록 90줄 — 지난 기록, 코드는 읽지 않음.

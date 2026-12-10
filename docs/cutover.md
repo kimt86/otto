@@ -114,7 +114,7 @@ security add-generic-password -U -s otto-soniox-api-key -a otto -w
   ```sh
   cd ~/Projects/otto && node --input-type=module -e "import { execFileSync } from 'node:child_process'; import { KeychainSecrets } from './apps/core/src/secrets/keychain.ts'; const v = execFileSync('security', ['find-generic-password', '-s', 'momo-aside-openrouter', '-w'], { encoding: 'utf8' }).trim(); await new KeychainSecrets().set('otto-aside-openrouter', v);"
   ```
-- momo-opencode-server → otto-opencode-server 줄은 2026-12-10 opencode 기능을 지우며 뺐다(이미 만든 otto-opencode-server 는 쓰는 곳이 없다 — 지우는 것은 사용자).
+- momo-opencode-server → otto-opencode-server 줄은 2026-12-10 opencode 기능을 지우며 뺐다(otto-opencode-server·momo-opencode-server 는 2026-12-10 사용자 결정으로 지웠다).
 - 이 표는 `scripts/cutover/inherit/run.ts` KEYCHAIN_PAIRS 와 같다(이어받기도 끝에 이 표를 출력한다 — 시험 `scripts/cutover/cutover-doc.test.ts` 가 둘이 같은지 본다).
 - 확인: `security find-generic-password -s otto-claude-oauth-token >/dev/null && echo 있음`(값은 찍지 않는다).
 - 계정 목록(C3-1): 저장소의 `config/accounts.json` 은 자리표시자(acct-a·b·c@example.com)라 그대로 쓰면 claude-swap 이 아는 메일과 달라 계정 바꾸기·자동 전환(primary → fallback)이 돌지 않는다. 실제 목록은 커밋하지 않는 `config/accounts.local.json` 에 두고, core 는 그것이 있으면 먼저 읽는다(`OTTO_ACCOUNTS_FILE` 이 있으면 그것이 우선). 모모 설정(읽기만)에서 만든다 — id·email·auto 그대로, keychain 이름만 otto-*:
@@ -236,7 +236,7 @@ grep -c '127.0.0.1:8810' ~/.claude/settings.json   # 1 이상
 
 ## 13. 그대로 두는 것
 
-- **opencode LaunchAgent**(모모 app.momo.opencode — opencode serve 127.0.0.1:4096): 그대로. OTTO 는 2026-12-10 opencode 기능을 지워 더 붙지 않는다. 끄고 걷는 것은 사용자가 정한다.
+- **opencode LaunchAgent**(모모 app.momo.opencode — opencode serve 127.0.0.1:4096): 2026-12-10 사용자 결정으로 폐기 — bootout·plist 지움(사본 ~/otto-cutover/app.momo.opencode.plist). 되돌리기에서도 다시 켜지 않는다.
 - **herdr LaunchAgent**(com.akadia.herdr·com.akadia.herdr-attach, 모모 scripts/launchd/herdr-attach-once.py): 그대로. OTTO 로 옮기지 않았다(docs/migration.md §2.1).
 - 모모 plist 파일·저장소·data/·momo.akadia.app DNS·ingress 줄·Access 앱·OAuth 리디렉트: 한 주 동안 그대로(되돌리기용).
 
