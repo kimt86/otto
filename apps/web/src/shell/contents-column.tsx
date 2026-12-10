@@ -1,6 +1,7 @@
 // 목차 단(넓은 화면 왼쪽 232px) — docs/design.md §4.3.
 // 위 워드마크 OTTO. `01 오늘 … 05 들은 것`(번호 serif caption ink-3, 이름 serif 19). 켜진 자리 앞 인주 점.
-// 자리마다 아래 caption 한 줄 살아 있는 요약. 그 아래 괘선, 프로젝트 이름 목록(내 차례는 인주 점, 조용한 것은 ink-3).
+// 자리마다 아래 caption 한 줄 살아 있는 요약. 그 아래 괘선, 프로젝트 이름 목록(최근 들른 순 — project-visits.ts, 조용한 것은 ink-3).
+// 「내 차례」 표시는 뺐다(2026-12-11 사용자 「전혀 공감이 안 됨」). 내가 답할 것은 작업실 자리 줄 숫자·승인함이 알린다.
 // 맨 아래 상태 점 + 「나와 OTTO」. 아이콘 없음.
 import { TABS, type Tab, type TabId } from "../nav.ts";
 import { projectHash } from "../projects/room-model.ts";
@@ -83,9 +84,8 @@ export function ContentsColumn({
           <ul>
             {shown.map((p) => (
               <li key={p.id}>
-                <a className={`shell-proj${p.myTurn > 0 ? " shell-proj--mine" : ""}${p.quiet ? " shell-proj--quiet" : ""}${currentProject === p.id ? " shell-proj--on" : ""}`} href={projectHash(p.id)} aria-current={currentProject === p.id ? "page" : undefined}>
+                <a className={`shell-proj${p.quiet ? " shell-proj--quiet" : ""}${currentProject === p.id ? " shell-proj--on" : ""}`} href={projectHash(p.id)} aria-current={currentProject === p.id ? "page" : undefined}>
                   <span className="shell-proj__name">{p.name}</span>
-                  {p.myTurn > 0 && <span className="shell-proj__turn">내 차례</span>}
                 </a>
               </li>
             ))}

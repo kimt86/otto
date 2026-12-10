@@ -61,6 +61,7 @@ import { askContext, openChatSheet, openChatThreadFromHash } from "./shell/line-
 import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
 import { MeSheet, StatusDot } from "./shell/status-dot.tsx";
 import { useSummaries } from "./shell/summaries.ts";
+import { markVisited, orderByVisit, useProjectVisits } from "./shell/project-visits.ts";
 import { useLine } from "./shell/use-line.ts";
 import "./shell/shell.css";
 
@@ -654,6 +655,17 @@ export function App() {
   const showDesk = hasDesk(route);
   const marginOn = wide && !marginClosed && route.view !== "session";
   const projectId = route.view === "tab" && route.tab === "workshop" && route.path[0] === "projects" && route.path[1] ? route.path[1] : null;
+  // 홈 왼쪽 프로젝트 목록: 최근 들른 순(방 또는 그 프로젝트의 세션 화면에 들어오면 적음)
+  const visits = useProjectVisits();
+  const sessionProject = route.view === "session" ? (projectList.find((p) => p.sessions.some((x) => x.host === route.host && x.sessionId === route.sessionId))?.id ?? null) : null;
+  const visitedId = projectId ?? sessionProject;
+  useEffect(() => {
+    if (visitedId) markVisited(visitedId);
+  }, [visitedId]);
+  const contentsProjects = useMemo(() => {
+    const activeAt = Object.fromEntries(projectList.map((p) => [p.id, p.lastActiveAt ? Date.parse(p.lastActiveAt) || 0 : 0]));
+    return orderByVisit(summaries.projects, visits, activeAt);
+  }, [summaries.projects, visits, projectList]);
   const places = <PlaceRow current={tab} alerts={alerts} hashOf={hashOf} onPick={onTab} onAgain={toTop} />;
   const chatHost = (variant: "sheet" | "margin", foot?: ReactNode) => (
     <OttoConversationHost
@@ -692,7 +704,7 @@ export function App() {
             currentProject={projectId}
             lines={alerts.workshop?.kind === "count" ? { ...summaries.lines, workshop: alerts.workshop.label } : summaries.lines}
             alerts={alerts}
-            projects={summaries.projects}
+            projects={contentsProjects}
             hashOf={hashOf}
             onPick={onTab}
             onAgain={toTop}

@@ -535,13 +535,14 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(s).not.toContain("shell-margin");
     expect(s).toContain("data-session");
   });
-  it("목차 단: 워드마크 · 01 오늘 … 05 들은 것 + 요약, 프로젝트(내 차례 인주), 나와 OTTO", () => {
+  it("목차 단: 워드마크 · 01 오늘 … 05 들은 것 + 요약, 프로젝트(내 차례 표시 없음), 나와 OTTO", () => {
     const h = renderToStaticMarkup(contents);
     expect(h).toContain("d-wordmark");
     expect([...h.matchAll(/shell-toc__no" aria-hidden="true">(\d+)</g)].map((m) => m[1])).toEqual(["01", "02", "03", "04", "05"]);
     expect(h).toContain("할 일 3 · 일정 2");
     expect(h).toMatch(/shell-toc shell-toc--on" href="#\/today"/);
-    expect(h).toContain("shell-proj shell-proj--mine");
+    expect(h).not.toContain("shell-proj--mine");
+    expect(h).not.toContain("shell-proj__turn");
     expect(h).toContain("shell-proj shell-proj--quiet");
     expect(h).toContain("나와 OTTO");
     // 켜진 자리(오늘)에는 알림 점 없이 낭독 글만, 꺼진 자리(계획)는 알림 점(J1-5)
@@ -806,5 +807,21 @@ describe("자리 바꿈 전환(J5-2) — 본문 단 한 장이 통째로, 판 �
     expect(reduce).toMatch(/::view-transition-old\(shell-desk\) \{\s*animation: shell-vt-fade-out var\(--m-quick-d\) linear both;/);
     expect(reduce).toMatch(/::view-transition-new\(shell-desk\) \{\s*animation: d-fade var\(--m-quick-d\) linear both;/);
     expect(reduce).toMatch(/::view-transition-group\(\*\),[^{]*\{\s*animation: none;/);
+  });
+});
+
+describe("프로젝트 목록 순서(최근 들른 순)", () => {
+  it("들른 것은 최근 들른 순, 들른 적 없는 것은 최근 움직인 순, 저장은 60개까지", async () => {
+    const { orderByVisit, markVisited, readVisits } = await import("./project-visits.ts");
+    const ps = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+    expect(orderByVisit(ps, { c: 200, a: 100 }, { b: 5, d: 9 }).map((p) => p.id)).toEqual(["c", "a", "d", "b"]);
+    expect(orderByVisit(ps, {}).map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
+    const mem = new Map<string, string>();
+    const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+    for (let i = 0; i < 70; i++) markVisited(`p${i}`, i, store);
+    const v = readVisits(store);
+    expect(Object.keys(v)).toHaveLength(60);
+    expect(v.p69).toBe(69);
+    expect(v.p0).toBeUndefined();
   });
 });

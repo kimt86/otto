@@ -915,28 +915,6 @@ body:has(.shell) {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.shell-proj--mine {
-  color: var(--ink);
-  font-weight: 500;
-}
-.shell-proj--mine::before {
-  content: "";
-  position: absolute;
-  left: -14px;
-  top: 14px;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-}
-.shell-proj__turn {
-  flex: none;
-  margin-left: auto;
-  color: var(--seal);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
 .shell-proj--quiet {
   color: var(--ink-3);
 }
