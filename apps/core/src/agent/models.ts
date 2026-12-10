@@ -21,6 +21,10 @@ export const TASK_TIERS = {
   write: "heavy",
   /** 계획 인터뷰어 한 턴(말 가르기·칸 정리·다음 질문 — O-26) */
   interview: "heavy",
+  /** 매일 질문 고르기·follow-up 반영 한 문장(O-29) */
+  daily: "chat",
+  /** 밤 일기 초안 쓰기(O-29 — 재료에서 문장 + 근거) */
+  diary: "heavy",
 } as const satisfies Record<string, ModelTier>;
 
 export type ModelTask = keyof typeof TASK_TIERS;

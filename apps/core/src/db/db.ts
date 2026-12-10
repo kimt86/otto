@@ -1171,6 +1171,94 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE goals ADD COLUMN source TEXT CHECK (source IS NULL OR source IN ('carried', 'shrunk'));
   ALTER TABLE goals ADD COLUMN from_goal_id TEXT REFERENCES goals(id) ON DELETE SET NULL;
   `,
+  // v38 — 매일 질문 · 밤 일기 초안(O-29, daily/service.ts, docs/ref/daily-questions-research.md).
+  //   daily_asks: 그날 묻는 질문 한 줄(아침 1 · 저녁 2~3 · follow-up · 앱 물음 sys.*). qid = 질문 은행 id(daily/bank.ts) — 「같은 꼴」 세기 열쇠.
+  //     seq 는 화면 차례(follow-up 은 앞 질문 seq + 0.5). status open·answered·skipped(건너뛰기 = 답으로 셈)·expired(답 없이 지남).
+  //     reflection: 답 뒤 OTTO 가 돌려준 한 문장(follow-up 대신). meta_json: 채운 빈칸·고른 까닭·낮은 기분·위기 표시.
+  //   daily_drafts: 그날 일기 초안(문장마다 출처 sentences_json). draft 는 7일 뒤 지운다(확정하지 않으면). confirmed 면 rec_diary 번호(diary_id).
+  //     skipped = 위기 낱말이 나온 날(초안을 만들지 않음 — note).
+  //   daily_insights: 주마다 「알게 된 것」 후보. accepted 만 memory_facts 로 간다(fact_id).
+  //   notifications.kind 에 'question'(매일 질문 알림)을 더한다 — CHECK 를 바꾸려고 표를 다시 만든다(줄·번호 그대로 옮김).
+  // 되돌리기: DROP TABLE daily_insights; DROP TABLE daily_drafts; DROP TABLE daily_asks;
+  //          DELETE FROM notifications WHERE kind = 'question'; 그다음 notifications 를 v34 CHECK 로 다시 만들고 PRAGMA user_version = 37;
+  //          (옛 core 는 새 표를 모른 채 돈다. 확정한 일기는 rec_diary 에 ext_id 'otto-daily:<날짜>' 로 남는다)
+  `
+  CREATE TABLE daily_asks (
+    id           INTEGER PRIMARY KEY,
+    day          TEXT NOT NULL,
+    slot         TEXT NOT NULL CHECK (slot IN ('morning', 'evening')),
+    seq          REAL NOT NULL,
+    qid          TEXT NOT NULL,
+    kind         TEXT NOT NULL DEFAULT 'question' CHECK (kind IN ('question', 'followup', 'system')),
+    parent_id    INTEGER REFERENCES daily_asks(id) ON DELETE CASCADE,
+    text         TEXT NOT NULL,
+    form         TEXT NOT NULL DEFAULT 'short' CHECK (form IN ('choice', 'scale', 'short', 'free')),
+    choices_json TEXT NOT NULL DEFAULT '[]',
+    source       TEXT,
+    status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'answered', 'skipped', 'expired')),
+    answer       TEXT,
+    reflection   TEXT,
+    meta_json    TEXT NOT NULL DEFAULT '{}',
+    created_at   TEXT NOT NULL,
+    answered_at  TEXT
+  );
+  CREATE INDEX daily_asks_day ON daily_asks(day, slot, seq);
+  CREATE INDEX daily_asks_qid ON daily_asks(qid, day);
+
+  CREATE TABLE daily_drafts (
+    day            TEXT PRIMARY KEY,
+    status         TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'confirmed', 'skipped')),
+    sentences_json TEXT NOT NULL DEFAULT '[]',
+    sources_json   TEXT NOT NULL DEFAULT '[]',
+    mood           TEXT,
+    note           TEXT,
+    by             TEXT NOT NULL DEFAULT 'rules' CHECK (by IN ('model', 'rules')),
+    diary_id       INTEGER,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    confirmed_at   TEXT
+  );
+
+  CREATE TABLE daily_insights (
+    id          INTEGER PRIMARY KEY,
+    week        TEXT NOT NULL,
+    key         TEXT NOT NULL,
+    text        TEXT NOT NULL,
+    basis       TEXT NOT NULL DEFAULT '',
+    sensitive   INTEGER NOT NULL DEFAULT 0,
+    status      TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'accepted', 'rejected', 'passed')),
+    fact_id     INTEGER,
+    created_at  TEXT NOT NULL,
+    decided_at  TEXT
+  );
+  CREATE UNIQUE INDEX daily_insights_key ON daily_insights(week, key);
+
+  CREATE TABLE notifications_v38 (
+    id           INTEGER PRIMARY KEY,
+    kind         TEXT NOT NULL CHECK (kind IN ('briefing', 'wrap', 'midweek', 'pre_event', 'review', 'my_turn', 'command', 'suggest', 'question')),
+    title        TEXT NOT NULL,
+    body         TEXT NOT NULL DEFAULT '',
+    url          TEXT,
+    tag          TEXT,
+    ref          TEXT,
+    live         INTEGER NOT NULL DEFAULT 0,
+    day          TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    deliver_at   TEXT NOT NULL,
+    delivered_at TEXT,
+    capped       INTEGER NOT NULL DEFAULT 0,
+    deferred_to  TEXT,
+    folded_into  INTEGER,
+    actions_json TEXT
+  );
+  INSERT INTO notifications_v38 (id, kind, title, body, url, tag, ref, live, day, created_at, deliver_at, delivered_at, capped, deferred_to, folded_into, actions_json)
+    SELECT id, kind, title, body, url, tag, ref, live, day, created_at, deliver_at, delivered_at, capped, deferred_to, folded_into, actions_json FROM notifications;
+  DROP TABLE notifications;
+  ALTER TABLE notifications_v38 RENAME TO notifications;
+  CREATE INDEX notifications_due ON notifications(delivered_at, deliver_at);
+  CREATE INDEX notifications_day ON notifications(day, kind);
+  CREATE UNIQUE INDEX notifications_ref ON notifications(ref) WHERE ref IS NOT NULL;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

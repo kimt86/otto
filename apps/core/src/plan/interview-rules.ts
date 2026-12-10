@@ -268,10 +268,10 @@ export function splitIfThen(text: string): { if: string; then: string } {
 
 // ── 한 메시지 규칙 ─────────────────────────────
 
-const ADVICE_RE = /(하세요|[어아해여]\s?보세요|하시길|하시는 ?게 좋|하는 ?게 좋|추천해|추천드|권해 ?드|권합니다|해야 (해요|합니다)|하셔야)/;
-const WHY_RE = /(^|\s)왜(요|\s|\?|？|$)/;
+export const ADVICE_RE = /(하세요|[어아해여]\s?보세요|하시길|하시는 ?게 좋|하는 ?게 좋|추천해|추천드|권해 ?드|권합니다|해야 (해요|합니다)|하셔야)/;
+export const WHY_RE = /(^|\s)왜(요|\s|\?|？|$)/;
 /** 「…인가요, 그리고 …까요?」 — 물음표가 하나여도 질문이 둘 */
-const DOUBLE_Q_RE = /(까요|나요|가요|인가요|는가요|을까|일까|인가|는지요|던가요|세요|ㄹ까|니|냐)\s*(,|，|\s그리고\s|\s또는\s|\s아니면\s|\s혹은\s|\s또\s)\s*\S/;
+export const DOUBLE_Q_RE = /(까요|나요|가요|인가요|는가요|을까|일까|인가|는지요|던가요|세요|ㄹ까|니|냐)\s*(,|，|\s그리고\s|\s또는\s|\s아니면\s|\s혹은\s|\s또\s)\s*\S/;
 const LIFE_NUMBER_RE = /\d+\s*(kg|킬로|키로|번|회|원|만 ?원|%|퍼센트|권|개|시간|분|km)/i;
 
 export interface Reply {

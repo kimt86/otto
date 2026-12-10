@@ -13,13 +13,14 @@ import type { EventBus } from "../events/bus.ts";
 import type { PushAction, PushMessage } from "../push/service.ts";
 import { addDays, firedKey, isQuiet, kstDay, quietEnd, readRhythm } from "./policy.ts";
 
-export const NOTIFY_KINDS = ["briefing", "wrap", "midweek", "pre_event", "review", "my_turn", "command", "suggest"] as const;
+export const NOTIFY_KINDS = ["briefing", "wrap", "midweek", "pre_event", "review", "my_turn", "command", "suggest", "question"] as const;
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
 /** 하루 상한에 세는 종류(권유·동기부여) */
 export const CAPPED_KINDS: ReadonlySet<NotifyKind> = new Set(["suggest", "midweek"]);
 /** 조용 시간에도 바로 보내는 종류 */
-export const QUIET_EXEMPT: ReadonlySet<NotifyKind> = new Set(["command", "briefing", "wrap", "pre_event"]);
+/** question(매일 질문 — O-29)은 사용자가 정한 시각(아침·저녁)에 하루 두 번만 나가므로 브리핑처럼 바로 보낸다 */
+export const QUIET_EXEMPT: ReadonlySet<NotifyKind> = new Set(["command", "briefing", "wrap", "pre_event", "question"]);
 
 export interface NotifyInput {
   kind: NotifyKind;

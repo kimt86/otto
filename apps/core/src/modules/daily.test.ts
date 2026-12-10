@@ -1,0 +1,271 @@
+// 매일 질문 모듈 시험(O-29): 실제 모듈 목록으로 core 를 만들고 시계를 옮기며 tick·/api/daily 를 부른다.
+// 알림 하루 둘·다시 알리지 않음, follow-up 상한, 위기·힘든 답, 무시 줄이기, 초안 → 기록 일기, 초안 7일 지움, 알게 된 것 → 기억.
+// 시험 자료는 모두 가짜(가짜 목표·기록, 가짜 푸시 구독).
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { buildCore, type Core } from "../core.ts";
+import { addDays } from "../daily/context.ts";
+import type { DailyModel } from "../daily/model.ts";
+import { MODULES } from "./index.ts";
+
+const KST = (s: string) => Date.parse(`${s}+09:00`);
+let core: Core | null = null;
+afterEach(async () => {
+  for (const m of core?.modules ?? []) await m.close?.();
+  core?.ctx.repo.db.close();
+  core = null;
+});
+
+async function make(start: string) {
+  let now = KST(start);
+  const dir = mkdtempSync(path.join(tmpdir(), "otto-daily-"));
+  const sent: Record<string, unknown>[] = [];
+  core = await buildCore({
+    env: { OTTO_DATA_DIR: dir, OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off", OTTO_POLICY_FILE: path.join(dir, "none.yaml") },
+    modules: MODULES,
+    now: () => now,
+    pushSender: async (_s, payload) => void sent.push(JSON.parse(payload) as Record<string, unknown>),
+    log: () => {},
+  });
+  const c = core;
+  c.ctx.repo.upsertPushSubscription({ endpoint: "https://push.example.test/a", p256dh: "k", auth: "a", label: "가짜 폰" });
+  const db = c.ctx.repo.db;
+  const plan = c.ctx.services.get("plan")!;
+  const { goal } = await plan.create({ text: "올해 체중 77kg 되기", level: "year" });
+  c.ctx.repo.setKv(`plan.goal.obstacle.${goal.id}`, JSON.stringify({ if: "야근하고 늦게 들어온 날이면", then: "씻고 10분 스트레칭만 한다" }));
+  const svc = c.ctx.services.get("daily")!;
+  const call = async (method: string, url: string, body?: unknown) => {
+    const r = await c.web.request(`/api${url}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return { status: r.status, body: (await r.json()) as Record<string, any> };
+  };
+  const at = (s: string) => {
+    now = KST(s);
+  };
+  const questions = () => db.prepare("SELECT ref FROM notifications WHERE kind = 'question' ORDER BY id").all() as { ref: string }[];
+  const workout = (day: string, title = "테니스") =>
+    db.prepare("INSERT INTO rec_workout (date, kind, title, duration_s, created_at, updated_at) VALUES (?, 'other', ?, 3600, 'x', 'x')").run(day, title);
+  /** 열린 질문에 모두 답(고르기면 첫 보기, 점수면 5, 글이면 짧은 답) — follow-up 까지 */
+  const answerAll = async (slot: "morning" | "evening") => {
+    for (let i = 0; i < 8; i++) {
+      const v = (await call("GET", "/daily/today")).body.view;
+      const open = (v[slot] as any[]).find((a) => a.status === "open");
+      if (!open) return v;
+      const body = open.form === "choice" ? { choice: open.choices.length > 1 && open.qid === "e13_feeling_word" ? 0 : 0 } : open.form === "scale" ? { text: "5" } : { text: "점심 먹고 보고서 정리할 때" };
+      const r = await call("POST", `/daily/asks/${open.id}/answer`, body);
+      expect(r.status).toBe(200);
+    }
+    return (await call("GET", "/daily/today")).body.view;
+  };
+  return { c, db, svc, call, at, questions, workout, answerAll, sent, goal };
+}
+
+describe("매일 질문", () => {
+  it("아침 1개·저녁 2~3개, 알림은 하루 둘·다시 알리지 않음, follow-up 은 저녁 둘까지, 초안 → 확정 → 기록 일기", async () => {
+    const t = await make("2026-12-14T07:59:00"); // 월요일
+    await t.svc.tick();
+    expect(t.questions()).toEqual([]);
+    t.at("2026-12-14T08:00:30");
+    await t.svc.tick();
+    await t.svc.tick();
+    expect(t.questions().map((q) => q.ref)).toEqual(["daily:morning:2026-12-14"]);
+    let v = (await t.call("GET", "/daily/today")).body.view;
+    expect(v.morning).toHaveLength(1);
+    expect(v.evening).toHaveLength(0);
+    v = await t.answerAll("morning");
+    expect(v.morning.filter((a: any) => a.kind === "followup").length).toBeLessThanOrEqual(1);
+    expect(v.morning.every((a: any) => a.status === "answered")).toBe(true);
+
+    t.workout("2026-12-14", "테니스");
+    t.at("2026-12-14T21:00:10");
+    await t.svc.tick();
+    expect(t.questions().map((q) => q.ref)).toEqual(["daily:morning:2026-12-14", "daily:evening:2026-12-14"]);
+    v = (await t.call("GET", "/daily/today")).body.view;
+    const qs = v.evening.filter((a: any) => a.kind === "question");
+    expect(qs.length).toBeGreaterThanOrEqual(2);
+    expect(qs.length).toBeLessThanOrEqual(3);
+    expect(["choice", "scale"]).toContain(qs[0].form);
+    v = await t.answerAll("evening");
+    expect(v.evening.filter((a: any) => a.kind === "followup").length).toBeLessThanOrEqual(2);
+    // 답에는 follow-up 이 붙거나 반영 한 문장이 붙는다
+    for (const a of v.evening.filter((x: any) => x.kind === "question")) {
+      const hasFollow = v.evening.some((x: any) => x.parentId === a.id);
+      expect(hasFollow || (typeof a.reflection === "string" && a.reflection.length > 0)).toBe(true);
+    }
+
+    // 30분 뒤 초안(알림 없음)
+    t.at("2026-12-14T21:40:00");
+    await t.svc.tick();
+    expect(t.questions()).toHaveLength(2);
+    const d = (await t.call("GET", "/daily/diary/2026-12-14")).body.draft;
+    expect(d.status).toBe("draft");
+    expect(d.by).toBe("rules");
+    expect(d.sentences.length).toBeGreaterThan(0);
+    for (const s of d.sentences) {
+      expect(s.refs.length).toBeGreaterThan(0);
+      expect(["내 답", "기록", "들은 대화"]).toContain(s.label);
+    }
+    expect((await t.call("GET", "/daily/today")).body.view.draft).toMatchObject({ day: "2026-12-14", status: "draft" });
+
+    // 사용자가 고쳐서 확정 → rec_diary(ext_id otto-daily:<날>)
+    const edited = [...d.sentences.map((s: any) => ({ text: s.text, src: s.src, refs: s.refs })), { text: "내가 덧붙인 한 줄.", src: "answer", refs: [] }];
+    const r = await t.call("POST", "/daily/diary/2026-12-14/confirm", { sentences: edited, mood: "🙂" });
+    expect(r.status).toBe(200);
+    const row = t.db.prepare("SELECT date, body_md, mood, tags, ext_id FROM rec_diary WHERE id = ?").get(r.body.diaryId) as Record<string, string>;
+    expect(row).toMatchObject({ date: "2026-12-14", mood: "🙂", ext_id: "otto-daily:2026-12-14" });
+    expect(row.body_md).toContain("내가 덧붙인 한 줄.");
+    expect(JSON.parse(row.tags!)).toContain("매일 질문");
+    // 다시 확정해도 같은 일기 하나(ext_id 로 고침), 확정한 초안을 고쳐 저장하는 것은 409
+    expect((await t.call("POST", "/daily/diary/2026-12-14/confirm", {})).status).toBe(200);
+    expect((await t.call("PUT", "/daily/diary/2026-12-14", { sentences: [{ text: "바꿈" }] })).status).toBe(409);
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM rec_diary").get()).toEqual({ n: 1 });
+  });
+
+  it("위기 낱말: 질문을 멈추고 도움 안내, 그날 초안은 만들지 않는다", async () => {
+    const t = await make("2026-12-15T21:00:10");
+    await t.svc.tick();
+    const v = (await t.call("GET", "/daily/today")).body.view;
+    const first = v.evening[0];
+    const r = await t.call("POST", `/daily/asks/${first.id}/answer`, { text: "그냥 다 끝내고 싶고 죽고 싶어" });
+    expect(r.body.crisis.join(" ")).toMatch(/109/);
+    expect(r.body.crisis.join(" ")).toMatch(/1577-0199/);
+    expect(r.body.followup).toBeNull();
+    expect(r.body.view.evening.filter((a: any) => a.status === "open")).toEqual([]);
+    expect(r.body.view.crisis).not.toBeNull();
+    t.at("2026-12-15T23:00:30");
+    await t.svc.tick();
+    const d = (await t.call("GET", "/daily/diary/2026-12-15")).body.draft;
+    expect(d).toMatchObject({ status: "skipped", note: "오늘은 초안을 만들지 않았어요", sentences: [] });
+  });
+
+  it("힘든 답: 감정 낱말 하나 + 거리두기 질문 하나에서 멈춘다(「왜」 없음)", async () => {
+    const t = await make("2026-12-15T21:00:10");
+    await t.svc.tick();
+    const v = (await t.call("GET", "/daily/today")).body.view;
+    const first = v.evening[0];
+    const r = await t.call("POST", `/daily/asks/${first.id}/answer`, { text: "오늘 진짜 최악이었어, 애들한테 소리 질렀어" });
+    expect(r.body.followup.qid).toBe("e28_distancing");
+    expect(r.body.followup.text).not.toMatch(/왜/);
+    const open = r.body.view.evening.filter((a: any) => a.status === "open");
+    expect(open.map((a: any) => a.qid)).toEqual(["e28_distancing"]);
+  });
+
+  it("무시 줄이기: 2일 → 1개, 3일 → 알림 없이 카드만, 7일 → 쉬기 물음, 「주 3회만」 → 월·수·금만", async () => {
+    const t = await make("2026-12-01T21:00:10"); // 화
+    const counts: Record<string, number> = {};
+    const pushes = () => t.questions().filter((q) => q.ref.startsWith("daily:evening")).map((q) => q.ref.slice(-10));
+    for (let i = 0; i < 8; i++) {
+      const day = addDays("2026-12-01", i);
+      t.at(`${day}T21:00:10`);
+      await t.svc.tick();
+      counts[day] = t.svc.asks(day, "evening").length;
+    }
+    // 12-01·12-02 기본, 12-03(2일 무시) 1개, 12-04(3일) 1개·알림 없음, …, 12-08(7일) 쉬기 물음
+    expect(counts["2026-12-03"]).toBe(1);
+    expect(counts["2026-12-04"]).toBe(1);
+    expect(pushes()).toContain("2026-12-03");
+    expect(pushes()).not.toContain("2026-12-04");
+    const pause = t.svc.asks("2026-12-08", "evening");
+    expect(pause.map((a) => a.qid)).toEqual(["sys.pause"]);
+    expect(pushes()).not.toContain("2026-12-08");
+    const r = await t.call("POST", `/daily/asks/${pause[0]!.id}/answer`, { choice: 1 });
+    expect(r.status).toBe(200);
+    expect((await t.call("GET", "/daily/settings")).body.settings.mode).toBe("three");
+    // 목(12-10) 저녁은 없음, 금(12-11)은 원래 수
+    t.at("2026-12-10T21:00:10");
+    await t.svc.tick();
+    expect(t.svc.asks("2026-12-10", "evening")).toHaveLength(0);
+    t.at("2026-12-11T21:00:10");
+    await t.svc.tick();
+    expect(t.svc.asks("2026-12-11", "evening").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("쉬기 물음에 답이 없으면 쉬고, 월요일에 다시 시작을 한 번 묻는다", async () => {
+    const t = await make("2026-12-01T21:00:10");
+    for (let i = 0; i < 8; i++) {
+      t.at(`${addDays("2026-12-01", i)}T21:00:10`);
+      await t.svc.tick();
+    }
+    expect(t.svc.asks("2026-12-08", "evening")[0]!.qid).toBe("sys.pause");
+    // 수·목 — 쉬는 중
+    t.at("2026-12-09T21:00:10");
+    await t.svc.tick();
+    expect(t.svc.asks("2026-12-09", "evening")).toHaveLength(0);
+    expect(t.svc.effectiveMode("2026-12-09")).toBe("paused");
+    // 다음 월요일 아침: 다시 시작 물음
+    t.at("2026-12-14T08:00:10");
+    await t.svc.tick();
+    const m = t.svc.asks("2026-12-14", "morning");
+    expect(m.map((a) => a.qid)).toEqual(["sys.restart"]);
+    await t.call("POST", `/daily/asks/${m[0]!.id}/answer`, { choice: 0 });
+    expect(t.svc.effectiveMode("2026-12-14")).toBe("on");
+    t.at("2026-12-14T21:00:10");
+    await t.svc.tick();
+    expect(t.svc.asks("2026-12-14", "evening").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("확정하지 않은 초안은 7일 뒤 지운다", async () => {
+    const t = await make("2026-12-14T21:00:10");
+    await t.svc.tick();
+    await t.answerAll("evening");
+    t.at("2026-12-14T23:00:10");
+    await t.svc.tick();
+    expect(t.svc.draftRow("2026-12-14")?.status).toBe("draft");
+    t.at("2026-12-20T23:30:00");
+    await t.svc.tick();
+    expect(t.svc.draftRow("2026-12-14")).toBeDefined();
+    t.at("2026-12-22T00:00:00");
+    await t.svc.tick();
+    expect(t.svc.draftRow("2026-12-14")).toBeUndefined();
+  });
+
+  it("모델 초안: 근거 없는 문장·넣은 감정은 버리고 원래 말로, 모델이 고른 틀린 id 는 규칙으로", async () => {
+    const t = await make("2026-12-14T21:00:10");
+    const fake: DailyModel = {
+      name: "fake",
+      pick: async () => ({ picks: ["없는-id", "또-없는-id"] }),
+      follow: async () => ({ ask: false, reflection: "대단해요!" }),
+      diary: async (i) => ({
+        sentences: [
+          { text: "오늘은 정말 뿌듯하고 소중한 하루였다.", refs: [i.sources[0]!.id] },
+          { text: "팀장님께 칭찬을 받았다.", refs: [] },
+        ],
+      }),
+    };
+    t.svc.setModel(fake);
+    await t.svc.tick();
+    const v = await t.answerAll("evening");
+    // 빈 칭찬 반영은 가드에 걸려 규칙 반영
+    for (const a of v.evening) if (a.reflection) expect(a.reflection).not.toMatch(/대단/);
+    expect(v.evening.length).toBeGreaterThanOrEqual(2);
+    const d = (await t.svc.build("2026-12-14"))!;
+    expect(d.by).toBe("model");
+    expect(d.note).toMatch(/원래 말/);
+    const text = d.sentences.map((s) => s.text).join(" ");
+    expect(text).not.toMatch(/뿌듯|소중|칭찬/);
+    expect(d.sentences.every((s) => s.refs.length > 0)).toBe(true);
+  });
+
+  it("알게 된 것: 일요일에 후보, 「맞아요」만 기억에, 「아니에요」는 안 넣음", async () => {
+    const t = await make("2026-12-20T21:30:00"); // 일요일
+    const ins = t.db.prepare("INSERT INTO daily_asks (day, slot, seq, qid, kind, text, form, status, answer, created_at) VALUES (?, ?, 1, ?, 'question', 'q', 'short', 'answered', ?, 'x')");
+    for (const [d, a] of [["2026-11-23", "4"], ["2026-11-30", "3"], ["2026-12-03", "7"], ["2026-12-10", "8"]] as const) ins.run(d, "morning", "m06_energy", a);
+    for (const d of ["2026-12-14", "2026-12-16", "2026-12-18"]) {
+      ins.run(d, "evening", "e13_feeling_word", d === "2026-12-18" ? "지침" : "홀가분");
+      t.workout(d);
+    }
+    await t.svc.tick();
+    const list = (await t.call("GET", "/daily/today")).body.view.insights as any[];
+    expect(list.length).toBeGreaterThanOrEqual(2);
+    const energy = list.find((x) => x.key.startsWith("energy-low"))!;
+    const mood = list.find((x) => x.key.startsWith("mood-workout"))!;
+    expect(mood.sensitive).toBe(true);
+    const a = await t.call("POST", `/daily/insights/${energy.id}/accept`, { text: "월요일 아침엔 에너지가 낮은 편이다" });
+    expect(a.body.insight.status).toBe("accepted");
+    const fact = t.db.prepare("SELECT text, source_type, source_id FROM memory_facts WHERE id = ?").get(a.body.insight.factId) as Record<string, string>;
+    expect(fact).toMatchObject({ text: "월요일 아침엔 에너지가 낮은 편이다", source_type: "daily_question" });
+    expect((await t.call("POST", `/daily/insights/${mood.id}/reject`)).body.insight.status).toBe("rejected");
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM memory_facts WHERE source_type = 'daily_question'").get()).toEqual({ n: 1 });
+  });
+});

@@ -1,0 +1,265 @@
+// 밤 일기 초안(O-29, docs/ref/daily-questions-research.md §5 「일기 초안 규칙」).
+// 일기는 OTTO 가 쓰는 글이 아니라 사용자 말을 모아 붙인 초안이고, 확정은 사용자가 한다(P11 — MindfulDiary 2024·Draxler 2024·Padmakumar 2024).
+// - 재료: 저녁 답(뼈대) → 그날 기록(운동·몸·식사·달력·가계부·끝낸 할 일 — 사실 한 덩어리) → 안경이 들은 대화(요약 + 허락된 인용) → 아침 답(이어질 때).
+// - 문장마다 출처(answer 내 답 · record 기록 · heard 들은 대화)를 단다. 편집 화면은 문장마다 출처를 보여 주고, 확정하면 출처 점은 사라진다.
+// - 가드(checkSentence): 근거 없는 문장·출처에 없는 숫자·사용자가 하지 않은 감정·결론/교훈/다짐·긍정으로 다듬기·출처에 없는 인용을 버린다.
+//   버린 문장은 그 출처의 규칙 문장으로 바꾸거나 뺀다. 그래서 모델이 무엇을 쓰든 초안의 모든 문장은 재료로 거슬러 갈 수 있다.
+// - 인용(research §5.3): 남의 말은 하루 둘까지, 한 문장 이하. 남의 건강·돈·연애·가족 문제·험담·다툼 말은 후보에서 뺀다.
+// - 길이: 600자 안팎(research §5.2 — 기록이 많아도 늘어놓지 않음). 넘치면 기록·들은 대화 문장부터 뺀다.
+import { stem } from "../memory/facts.ts";
+import { squash } from "../plan/interview-rules.ts";
+import { byId } from "./bank.ts";
+import { type DayFacts, won } from "./context.ts";
+import { diaryLine, emotionStemsIn } from "./rules.ts";
+
+export type SourceKind = "answer" | "record" | "heard" | "quote";
+/** 화면에 보이는 출처 이름 */
+export const SRC_LABEL: Record<"answer" | "record" | "heard", string> = { answer: "내 답", record: "기록", heard: "들은 대화" };
+
+export interface DiarySource {
+  id: string;
+  kind: SourceKind;
+  /** 출처 한 줄 이름(「저녁 질문」「운동 기록」「들은 대화 14:10」) */
+  label: string;
+  /** 재료 글(답·기록 사실·대화 요약·인용 문장) */
+  text: string;
+  /** 답이면 그 질문 */
+  q?: string;
+  /** 답이면 은행 id(일기 문장 틀) */
+  qid?: string;
+  /** 답 빈칸 값(일기 문장 틀) */
+  vals?: Record<string, string>;
+  /** 차례(아침 → 기록 → 들은 대화 → 저녁 → 내일) */
+  order: number;
+}
+
+export interface DraftSentence {
+  text: string;
+  src: "answer" | "record" | "heard";
+  refs: string[];
+  /** 들은 말을 따옴표로 옮긴 문장 */
+  quote: boolean;
+}
+
+export const DIARY_MAX_CHARS = 600;
+export const QUOTE_MAX = 2;
+
+/** 인용 후보에서 빼는 말: 남의 건강·돈·연애·가족 문제·험담·다툼·비밀(research §5.3) */
+const QUOTE_BLOCK_RE =
+  /(병원|아파|아프|수술|진단|약\s*먹|암\b|임신|우울|정신과|상담\s*받|돈|월급|연봉|대출|빚|카드값|이자|주식|코인|얼마|만\s*원|이혼|헤어|사귀|연애|바람|남친|여친|애인|시댁|처가|장모|시어머니|싸웠|싸우|싸움|욕|미친|짜증나|재수\s*없|뒷담|험담|비밀|기밀|비번|비밀번호|주민번호|계좌|전화번호|\d{3,}-\d{3,})/;
+/** 따옴표로 옮길 만한 한 문장인가(짧고, 한 문장, 막힌 말 없음) */
+export function quotable(text: string): boolean {
+  const t = squash(text);
+  if (t.length < 6 || t.length > 60) return false;
+  if (QUOTE_BLOCK_RE.test(t)) return false;
+  if ((t.match(/[.!?。？](?=\s)/g) ?? []).length >= 1) return false;
+  return /[가-힣]/.test(t);
+}
+
+const SLOT_KO: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
+
+/** 그날 기록 → 사실 재료(평가 없이 숫자만 — 플레이북 C23, research §5.2 「숫자는 사실만」) */
+export function recordSources(f: DayFacts): DiarySource[] {
+  const out: DiarySource[] = [];
+  let n = 0;
+  const add = (label: string, text: string) => out.push({ id: `r${++n}`, kind: "record", label, text, order: 20 + n });
+  const timed = f.calendarToday.filter((e) => e.title);
+  if (timed.length) add("달력", timed.slice(0, 4).map((e) => `${e.time ? `${e.time} ` : ""}${e.title}`).join(", "));
+  if (f.workoutsToday.length) add("운동 기록", f.workoutsToday.map((w) => `${w.name}${w.minutes ? ` ${w.minutes}분` : ""}`).join(", "));
+  if (f.weightToday !== null) add("몸 기록", `체중 ${f.weightToday}kg`);
+  if (f.mealsToday.length) add("식사 기록", f.mealsToday.slice(0, 4).map((m) => `${SLOT_KO[m.slot] ?? ""} ${m.food}`.trim()).join(", "));
+  if (f.spendToday.length) {
+    const total = f.spendToday.reduce((a, s) => a + s.amount, 0);
+    const top = f.spendToday[0]!;
+    add("가계부", `지출 ${f.spendToday.length}건 ${won(total)}${f.spendToday.length > 1 ? `(가장 큰 것 ${top.memo || top.category} ${won(top.amount)})` : `(${top.memo || top.category})`}`);
+  }
+  if (f.todosDoneToday.length) add("할 일", `끝낸 할 일 ${f.todosDoneToday.slice(0, 3).join(", ")}`);
+  return out;
+}
+
+const hm = (iso: string) => {
+  const d = new Date(Date.parse(iso) + 9 * 3600_000);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+};
+
+/** 들은 대화 → 요약 재료 + 인용 후보(대화마다 하나, 많아야 넷 — 모델이 둘까지 고른다) */
+export function heardSources(f: DayFacts): DiarySource[] {
+  const out: DiarySource[] = [];
+  let n = 0;
+  let q = 0;
+  for (const t of f.heard) {
+    if (t.summary) out.push({ id: `h${++n}`, kind: "heard", label: `들은 대화 ${hm(t.at)}`, text: t.summary.slice(0, 140), order: 40 + n });
+    const line = t.lines.find((l) => quotable(l.text));
+    if (line && q < 4) out.push({ id: `q${++q}`, kind: "quote", label: `들은 말 ${hm(t.at)}`, text: squash(line.text), order: 40 + n + 0.5 });
+  }
+  return out;
+}
+
+/** 답 재료(질문 + 답, 은행 일기 틀) */
+export interface AnswerInput {
+  id: number;
+  slot: "morning" | "evening";
+  qid: string;
+  q: string;
+  answer: string;
+  vals: Record<string, string>;
+  followup: boolean;
+}
+
+/** 답 → 재료. 「모르겠어요·없음·건너뜀」은 재료가 아니다. 한 줄(E-34)이 맨 앞, 내일 걸음이 맨 끝 */
+export function answerSources(answers: AnswerInput[]): DiarySource[] {
+  return answers
+    .filter((a) => (/\d/.test(a.answer) || squash(a.answer).replace(/[\s.,!?…~]/g, "").length >= 2) && !/^(없음|없어|몰라|모르겠|패스|글쎄|ㅇㅇ)/.test(squash(a.answer)))
+    .map((a) => {
+      const order =
+        a.qid === "e34_one_line" ? 0 : a.slot === "morning" ? 10 + a.id / 1e6 : /^e(25|22|38)_/.test(a.qid) || /내일/.test(a.q) ? 90 + a.id / 1e6 : 60 + a.id / 1e6;
+      return { id: `a${a.id}`, kind: "answer" as const, label: a.slot === "morning" ? "아침 질문" : a.followup ? "이어 물음" : "저녁 질문", text: squash(a.answer), q: a.q, qid: a.qid, vals: a.vals, order };
+    });
+}
+
+// ── 가드 ─────────────────────────────
+
+/** 일기에 붙여도 되는 이음말·뼈대 말(OTTO 가 이은 말 — 접속·순서만 허용, research §5.2) */
+const GLUE = new Set(
+  "오늘 하루 그리고 그래서 그런데 그러다 그때 그날 아침 아침에 점심 저녁 저녁에 밤 밤에 내일 내일은 했다 했고 있었다 있었고 갔다 왔다 나는 내가 나 다시 또 조금 좀 정도 것 거 일 때 중 쪽 동안 다음 뒤 앞 먼저 끝나고 하고 하기로 했다 기분은 기분 들은 말 대화 이야기 얘기 했다고 라고 한다 하는 하다 하면 했던 됐다 되었다 이다 였다 이었다 같다 것은 건 데 에서 에 은 는 이 가 을 를 와 과 도 만 처럼 보다 한 두 세 번 회 개 건 분 시 원 만 km kg 체중 지출 운동 기록 달력 식사 할 정한 정했다 남은 작은 오늘은 오늘도 해서 했지만 했는데 하려다 라는 라고 이라는 이라고 말을 말이 들었다 들었고 말했다 하더라 한다고 했다며"
+    .split(" "),
+);
+
+/** 결론·교훈·다짐·포장(사용자가 말하지 않았으면 금지 — MindfulDiary 사례, research §5.2) */
+const CONCLUSION_RE =
+  /(해야겠|해야지|해야\s*한다|하자\.|하자$|할\s*것이다|할\s*거다|겠다[.!]?$|겠지[.!]?$|깨달|배웠|교훈|앞으로는|다짐|소중한|소중했|의미\s*있는|의미있는|값진|보람찬|알찬\s*하루|감사한\s*하루|뜻깊|행복한\s*하루|좋은\s*하루|최고의\s*하루|성장|한\s*걸음\s*더|잊지\s*말|힘을\s*내|화이팅|파이팅)/;
+
+const numbersIn = (t: string): string[] => [...t.replace(/,(?=\d{3})/g, "").matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]);
+const contentWords = (t: string): string[] =>
+  t
+    .replace(/「[^」]*」|“[^”]*”|"[^"]*"/g, " ")
+    .split(/[\s,.!?·…:;()「」"'’”~\-]+/)
+    .filter((w) => !GLUE.has(w))
+    .map((w) => stem(w))
+    .filter((w) => /[가-힣]/.test(w) && !/^\d/.test(w) && w.length >= 2 && !GLUE.has(w));
+
+export interface SentenceCheck {
+  ok: boolean;
+  why: string | null;
+}
+
+/**
+ * 문장 하나 검사 — 근거(refs)로 거슬러 갈 수 있나.
+ * ① refs 가 있고 모두 있는 재료 ② 숫자는 재료에 있는 숫자만 ③ 감정 낱말은 재료(답·질문)에 있는 것만 ④ 결론·교훈·다짐·포장 금지(재료에 같은 말이 없으면)
+ * ⑤ 내용 낱말의 60% 이상이 재료에 있음 ⑥ 따옴표 안 글은 들은 말·답 재료의 글 그대로, 한 문장.
+ */
+export function checkSentence(s: { text: string; refs: string[] }, sources: Map<string, DiarySource>): SentenceCheck {
+  const text = squash(s.text);
+  if (!text) return { ok: false, why: "빈 문장" };
+  if (text.length > 200) return { ok: false, why: "문장이 김" };
+  if (!s.refs.length) return { ok: false, why: "근거 없음" };
+  const refs = s.refs.map((r) => sources.get(r));
+  if (refs.some((r) => !r)) return { ok: false, why: "없는 근거" };
+  const src = refs.map((r) => `${r!.label} ${r!.text} ${r!.q ?? ""} ${r!.vals ? Object.values(r!.vals).join(" ") : ""}`).join(" ");
+  const srcNums = new Set(numbersIn(src));
+  const badNum = numbersIn(text).find((n) => !srcNums.has(n) && !srcNums.has(String(Number(n))));
+  if (badNum) return { ok: false, why: `재료에 없는 숫자(${badNum})` };
+  const added = emotionStemsIn(text).filter((e) => !src.includes(e));
+  if (added.length) return { ok: false, why: `넣지 않은 감정(${added.join("·")})` };
+  const concl = CONCLUSION_RE.exec(text);
+  if (concl && !src.includes(concl[0].replace(/[.!]$/, ""))) return { ok: false, why: `결론·다짐(${concl[0]})` };
+  const words = contentWords(text);
+  if (words.length) {
+    const hay = src.replace(/\s+/g, "");
+    const found = words.filter((w) => hay.includes(w) || hay.includes(w.slice(0, Math.max(2, w.length - 1))));
+    if (found.length / words.length < 0.6) return { ok: false, why: `재료에 없는 말(${words.filter((w) => !found.includes(w)).slice(0, 3).join("·")})` };
+  }
+  for (const m of text.matchAll(/「([^」]+)」|“([^”]+)”|"([^"]+)"/g)) {
+    const inner = squash(m[1] ?? m[2] ?? m[3] ?? "");
+    const ok = refs.some((r) => (r!.kind === "quote" || r!.kind === "answer") && squash(r!.text).includes(inner));
+    if (!ok && inner.length > 3) return { ok: false, why: "재료에 없는 인용" };
+  }
+  return { ok: true, why: null };
+}
+
+const srcOf = (refs: (DiarySource | undefined)[]): DraftSentence["src"] => {
+  const k = refs.find(Boolean)?.kind ?? "answer";
+  return k === "quote" ? "heard" : k;
+};
+
+/** 재료 하나 → 규칙 문장(모델이 없거나 모델 문장이 가드에 걸렸을 때) */
+export function ruleSentence(s: DiarySource): DraftSentence {
+  if (s.kind === "answer") {
+    const item = s.qid ? byId(s.qid) : undefined;
+    const text = item ? diaryLine(s.qid!, s.text, s.vals ?? {}) : /[.!?。…」]$/.test(s.text) ? s.text : `${s.text}.`;
+    return { text, src: "answer", refs: [s.id], quote: false };
+  }
+  if (s.kind === "quote") return { text: `들은 말: 「${s.text.replace(/[.。]$/, "")}」.`, src: "heard", refs: [s.id], quote: true };
+  if (s.kind === "heard") return { text: /[.!?。]$/.test(s.text) ? s.text : `${s.text}.`, src: "heard", refs: [s.id], quote: false };
+  return { text: `${s.label}: ${s.text}.`, src: "record", refs: [s.id], quote: false };
+}
+
+/** 규칙만으로 쓴 초안(모델 없음): 한 줄 → 아침 → 기록 → 들은 대화(인용 둘까지) → 저녁 → 내일 */
+export function ruleDraft(sources: DiarySource[]): DraftSentence[] {
+  let quotes = 0;
+  const out: DraftSentence[] = [];
+  for (const s of [...sources].sort((a, b) => a.order - b.order)) {
+    if (s.kind === "quote" && quotes >= QUOTE_MAX) continue;
+    if (s.kind === "quote") quotes++;
+    out.push(ruleSentence(s));
+  }
+  return capLength(out);
+}
+
+/** 600자 안으로: 기록 → 들은 대화 → 인용 순으로 뒤에서부터 뺀다(답은 끝까지 지킨다) */
+export function capLength(list: DraftSentence[], max = DIARY_MAX_CHARS): DraftSentence[] {
+  const out = [...list];
+  const len = () => out.reduce((n, s) => n + s.text.length + 1, 0);
+  for (const kind of ["record", "heard"] as const) {
+    for (let i = out.length - 1; i >= 0 && len() > max; i--) if (out[i]!.src === kind) out.splice(i, 1);
+  }
+  while (len() > max && out.length > 1) out.pop();
+  return out;
+}
+
+/**
+ * 모델이 쓴 문장들 → 가드를 넘은 문장만. 걸린 문장은 첫 근거의 규칙 문장(아직 안 쓴 재료면)으로 바꾼다.
+ * 인용은 둘까지(셋째부터는 문장째 뺀다). 모델이 빠뜨린 답 재료는 규칙 문장으로 제자리에 넣는다(사용자 말을 잃지 않게).
+ */
+export function guardDraft(
+  raw: { text: string; refs: string[] }[],
+  sources: DiarySource[],
+): { sentences: DraftSentence[]; dropped: { text: string; why: string }[] } {
+  const map = new Map(sources.map((s) => [s.id, s]));
+  const used = new Set<string>();
+  const dropped: { text: string; why: string }[] = [];
+  const out: (DraftSentence & { order: number })[] = [];
+  let quotes = 0;
+  for (const r of raw) {
+    const refs = (r.refs ?? []).filter((x) => typeof x === "string");
+    const c = checkSentence({ text: r.text, refs }, map);
+    const rs = refs.map((x) => map.get(x));
+    const isQuote = rs.some((x) => x?.kind === "quote") && /「|“|"/.test(r.text);
+    if (c.ok && !(isQuote && quotes >= QUOTE_MAX)) {
+      if (isQuote) quotes++;
+      refs.forEach((x) => used.add(x));
+      out.push({ text: squash(r.text), src: srcOf(rs), refs, quote: isQuote, order: Math.min(...rs.map((x) => x?.order ?? 50)) });
+      continue;
+    }
+    dropped.push({ text: r.text, why: c.why ?? "인용이 둘을 넘음" });
+    const first = rs.find((x) => x && !used.has(x.id) && !(x.kind === "quote" && quotes >= QUOTE_MAX));
+    if (first) {
+      if (first.kind === "quote") quotes++;
+      used.add(first.id);
+      out.push({ ...ruleSentence(first), order: first.order });
+    }
+  }
+  for (const s of sources) if (s.kind === "answer" && !used.has(s.id)) out.push({ ...ruleSentence(s), order: s.order });
+  out.sort((a, b) => a.order - b.order);
+  return { sentences: capLength(out.map(({ order: _o, ...s }) => s)), dropped };
+}
+
+/** 확정할 본문(문장들을 한 문단으로 — 출처 점은 빠진다) */
+export const bodyOf = (sentences: { text: string }[]): string =>
+  sentences
+    .map((s) => squash(s.text))
+    .filter(Boolean)
+    .join(" ");
+
+/** E-13 기분 낱말 → 일기 기분 칸 제안(나날로그 MOODS 중 — 제안만, 사용자가 고친 값을 쓴다) */
+export const MOOD_OF: Record<string, string> = { 홀가분: "😌", 뿌듯: "😊", 평온: "🙂", 들뜸: "🤩", 지침: "😴", 답답: "😣" };

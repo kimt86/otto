@@ -1,0 +1,123 @@
+// 밤 일기 초안 시험(O-29): 근거 가드(감정·결론·숫자·지어낸 말·인용)·인용 상한·길이·규칙 초안·알게 된 것 후보. 자료는 모두 가짜.
+import { describe, expect, it } from "vitest";
+import { answerSources, capLength, checkSentence, guardDraft, heardSources, quotable, recordSources, ruleDraft, type DiarySource } from "./diary.ts";
+import { richFacts } from "./fixtures.test-helper.ts";
+import { weeklyCandidates } from "./insights.ts";
+
+const ans = answerSources([
+  { id: 1, slot: "morning", qid: "m06_energy", q: "오늘 아침 몸 에너지는 몇 점이에요?", answer: "6", vals: {}, followup: false },
+  { id: 2, slot: "evening", qid: "e13_feeling_word", q: "오늘 기분에 가장 가까운 말은요?", answer: "지침", vals: {}, followup: false },
+  { id: 3, slot: "evening", qid: "e27_good_thing", q: "오늘 잘된 일 하나와 그게 잘된 까닭은요?", answer: "보고서 넘김, 어제 미리 해둬서", vals: {}, followup: false },
+  { id: 4, slot: "evening", qid: "e25_tomorrow_step", q: "내일 가장 작은 걸음은요?", answer: "스트레칭 10분", vals: { goal: "체중 77kg 되기" }, followup: false },
+]);
+const facts = richFacts("2026-12-17", {
+  heard: [
+    {
+      id: 10,
+      at: "2026-12-17T05:10:00.000Z",
+      summary: "점심에 팀원과 다음 주 발표 순서를 정했다",
+      lines: [
+        { id: 1, text: "발표는 제가 먼저 할게요", speaker: "1" },
+        { id: 2, text: "병원 다녀와서 좀 늦었어요", speaker: "2" },
+      ],
+    },
+    { id: 11, at: "2026-12-17T09:00:00.000Z", summary: null, lines: [{ id: 3, text: "이번 달 카드값이 많이 나왔네", speaker: "1" }, { id: 4, text: "오늘은 일찍 들어가자", speaker: "2" }] },
+    { id: 12, at: "2026-12-17T11:00:00.000Z", summary: null, lines: [{ id: 5, text: "내일 비 온대요", speaker: "1" }] },
+  ],
+});
+const sources: DiarySource[] = [...ans, ...recordSources(facts), ...heardSources(facts)];
+const map = new Map(sources.map((s) => [s.id, s]));
+
+describe("일기 가드", () => {
+  it("재료 그대로의 문장은 통과한다", () => {
+    expect(checkSentence({ text: "보고서를 넘겼다. 어제 미리 해둬서.", refs: ["a3"] }, map).ok).toBe(true);
+    expect(checkSentence({ text: "5.2km 러닝을 31분 했다.", refs: ["r2"] }, map).ok).toBe(true);
+  });
+  it("근거 없는 문장·없는 근거는 버린다", () => {
+    expect(checkSentence({ text: "보고서를 넘겼다.", refs: [] }, map).why).toBe("근거 없음");
+    expect(checkSentence({ text: "보고서를 넘겼다.", refs: ["zz"] }, map).why).toBe("없는 근거");
+  });
+  it("사용자가 하지 않은 감정·결론·교훈·다짐은 버린다", () => {
+    expect(checkSentence({ text: "보고서를 넘겨서 뿌듯했다.", refs: ["a3"] }, map).why).toMatch(/감정/);
+    expect(checkSentence({ text: "보고서를 넘겼다. 내일은 더 잘해야겠다.", refs: ["a3"] }, map).why).toMatch(/결론/);
+    expect(checkSentence({ text: "미리 해두는 게 중요하다는 걸 깨달았다.", refs: ["a3"] }, map).ok).toBe(false);
+    // 사용자가 한 감정은 괜찮다
+    expect(checkSentence({ text: "오늘 기분은 지침.", refs: ["a2"] }, map).ok).toBe(true);
+  });
+  it("재료에 없는 숫자·없는 말은 버린다", () => {
+    expect(checkSentence({ text: "10km 러닝을 했다.", refs: ["r2"] }, map).why).toMatch(/숫자/);
+    expect(checkSentence({ text: "보고서 덕분에 팀장님께 칭찬을 받았다.", refs: ["a3"] }, map).ok).toBe(false);
+  });
+  it("인용은 재료 글 그대로만", () => {
+    expect(checkSentence({ text: "「발표는 제가 먼저 할게요」라는 말을 들었다.", refs: ["q1"] }, map).ok).toBe(true);
+    expect(checkSentence({ text: "「발표는 내가 다 할게」라는 말을 들었다.", refs: ["q1"] }, map).ok).toBe(false);
+  });
+});
+
+describe("인용 상한·막는 말", () => {
+  it("남의 건강·돈 말은 인용 후보에서 빠진다", () => {
+    expect(quotable("병원 다녀와서 좀 늦었어요")).toBe(false);
+    expect(quotable("이번 달 카드값이 많이 나왔네")).toBe(false);
+    expect(quotable("발표는 제가 먼저 할게요")).toBe(true);
+    const q = heardSources(facts).filter((s) => s.kind === "quote");
+    expect(q.map((s) => s.text)).toEqual(["발표는 제가 먼저 할게요", "오늘은 일찍 들어가자", "내일 비 온대요"]);
+  });
+  it("모델이 인용을 셋 써도 둘까지만 남는다(규칙 초안도 둘)", () => {
+    const raw = [
+      { text: "「발표는 제가 먼저 할게요」라는 말을 들었다.", refs: ["q1"] },
+      { text: "「오늘은 일찍 들어가자」라는 말을 들었다.", refs: ["q2"] },
+      { text: "「내일 비 온대요」라는 말을 들었다.", refs: ["q3"] },
+    ];
+    const g = guardDraft(raw, sources);
+    expect(g.sentences.filter((s) => s.quote).length).toBe(2);
+    expect(g.dropped.length).toBe(1);
+    expect(ruleDraft(sources).filter((s) => s.quote).length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("초안 짜기", () => {
+  it("가드에 걸린 문장은 원래 말(규칙 문장)로 바꾸고, 빠뜨린 답은 제자리에 넣는다 — 모든 문장에 근거", () => {
+    const raw = [
+      { text: "보고서를 넘겨서 뿌듯한 하루였다.", refs: ["a3"] },
+      { text: "5.2km 러닝을 31분 했다.", refs: ["r2"] },
+    ];
+    const g = guardDraft(raw, sources);
+    expect(g.dropped.map((d) => d.why)[0]).toMatch(/감정|결론/);
+    for (const s of g.sentences) {
+      expect(s.refs.length).toBeGreaterThan(0);
+      expect(checkSentence(s, map).ok).toBe(true);
+    }
+    // 답 재료 4개가 모두 들어 있다
+    for (const id of ["a1", "a2", "a3", "a4"]) expect(g.sentences.some((s) => s.refs.includes(id))).toBe(true);
+    // 내일 이야기가 맨 끝
+    expect(g.sentences.at(-1)!.refs).toContain("a4");
+  });
+  it("규칙 초안의 모든 문장이 가드를 넘고, 600자 안", () => {
+    const d = ruleDraft(sources);
+    for (const s of d) expect(checkSentence(s, map)).toEqual({ ok: true, why: null });
+    expect(d.reduce((n, s) => n + s.text.length + 1, 0)).toBeLessThanOrEqual(600);
+  });
+  it("길면 기록·들은 대화부터 빼고 답은 지킨다", () => {
+    const long = Array.from({ length: 12 }, (_v, i) => ({ text: "가".repeat(60), src: i % 2 ? ("record" as const) : ("answer" as const), refs: [`x${i}`], quote: false }));
+    const c = capLength(long, 400);
+    expect(c.every((s) => s.src === "answer")).toBe(true);
+  });
+});
+
+describe("알게 된 것 후보", () => {
+  it("분모를 쓰고, 데이터가 모자라면 만들지 않는다", () => {
+    expect(weeklyCandidates([{ day: "2026-12-14", qid: "m06_energy", answer: "5" }], new Set())).toEqual([]);
+    const rows = [
+      { day: "2026-11-23", qid: "m06_energy", answer: "4" },
+      { day: "2026-11-30", qid: "m06_energy", answer: "3" },
+      { day: "2026-12-03", qid: "m06_energy", answer: "7" },
+      { day: "2026-12-10", qid: "m06_energy", answer: "8" },
+      { day: "2026-12-14", qid: "e13_feeling_word", answer: "홀가분" },
+      { day: "2026-12-16", qid: "e13_feeling_word", answer: "홀가분" },
+      { day: "2026-12-18", qid: "e13_feeling_word", answer: "지침" },
+    ];
+    const c = weeklyCandidates(rows, new Set(["2026-12-14", "2026-12-16", "2026-12-18"]));
+    expect(c.find((x) => x.key.startsWith("energy-low"))).toMatchObject({ text: expect.stringContaining("월요일"), basis: "아침 에너지를 답한 4일 가운데 월요일 2일" });
+    expect(c.find((x) => x.key.startsWith("mood-workout"))).toMatchObject({ sensitive: true, basis: "운동하고 기분을 답한 3일 가운데 2일" });
+  });
+});
