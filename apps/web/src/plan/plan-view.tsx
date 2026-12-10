@@ -37,6 +37,7 @@ import {
   startLifeEdit,
   suggestParent,
   textChanged,
+  obstacleLine,
   willOverCap,
   withCheck,
   withParent,
@@ -599,6 +600,7 @@ function GoalItem({ g, c }: { g: Goal; c: BodyCtx }) {
               {g.explain}
             </button>
           </p>
+          {g.obstacle && <p className="t-caption plan-goal__obstacle">{obstacleLine(g.obstacle)}</p>}
           {up && <p className="t-caption plan-goal__up">{up}</p>}
           {g.level === "month" &&
             (c.projects.get(g.id) ?? []).map((p) => (

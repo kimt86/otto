@@ -433,3 +433,14 @@ describe("프로젝트 목표 태그 권함", () => {
     expect(plan.remove(goal.id)).toBe(false);
   });
 });
+
+describe("목표 장애물(O-26)", () => {
+  it("kv 에 장애물이 있으면 목표에 붙고, 없거나 깨지면 null", async () => {
+    const { goal } = await plan.create({ text: "올해 하프 마라톤 1번", level: "year" });
+    expect(goal.obstacle).toBeNull();
+    repo.setKv(`plan.goal.obstacle.${goal.id}`, JSON.stringify({ if: "야근이 이어질 때", then: "아침에 30분 뛴다", at: "2026-12-10T00:00:00Z" }));
+    expect(plan.get(goal.id)!.obstacle).toEqual({ if: "야근이 이어질 때", then: "아침에 30분 뛴다" });
+    repo.setKv(`plan.goal.obstacle.${goal.id}`, "{깨짐");
+    expect(plan.get(goal.id)!.obstacle).toBeNull();
+  });
+});

@@ -64,6 +64,8 @@ export interface Goal {
   source: GoalSource | null;
   /** 앞 기간 목표 id(이어가기·줄이기) */
   fromId: string | null;
+  /** 인터뷰에서 정한 장애물 「만약 if 이면 then」(kv plan.goal.obstacle.<id>, O-26) — 없으면 null */
+  obstacle: { if: string; then: string } | null;
 }
 
 export interface CapState {
@@ -303,7 +305,22 @@ export class PlanStore {
       progress: this.progress({ ...r, measure }),
       source: r.source ?? null,
       fromId: r.from_goal_id ?? null,
+      obstacle: this.obstacle(r.id),
     };
+  }
+
+  /** 장애물 kv 읽기(깨진 값·빈 값은 null) */
+  private obstacle(id: string): Goal["obstacle"] {
+    const raw = this.repo.getKv(`plan.goal.obstacle.${id}`);
+    if (!raw) return null;
+    try {
+      const o = JSON.parse(raw) as { if?: unknown; then?: unknown };
+      const i = typeof o.if === "string" ? o.if.trim() : "";
+      const t = typeof o.then === "string" ? o.then.trim() : "";
+      return i || t ? { if: i, then: t } : null;
+    } catch {
+      return null;
+    }
   }
 
   get(id: string): Goal | null {

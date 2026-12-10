@@ -306,6 +306,12 @@
 :is(.plan, .plan-full) .plan-goal__up {
   margin-top: var(--s-1);
 }
+/* 장애물(O-26): 세는 법 밑에 한 줄, 세는 법보다 한 단 짙게 — 미리 정해 둔 「만약 ~면 ~한다」 */
+:is(.plan, .plan-full) .plan-goal__obstacle {
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
 :is(.plan, .plan-full) .plan-goal__explain {
   padding: 0;
   margin: 0;

@@ -61,6 +61,8 @@ export interface Goal {
   progress: Progress;
   source: "carried" | "shrunk" | null;
   fromId: string | null;
+  /** 인터뷰에서 정한 장애물(옛 core 는 안 보냄) */
+  obstacle?: { if: string; then: string } | null;
 }
 
 export interface CapState {

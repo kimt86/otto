@@ -288,3 +288,12 @@ export function lifeInput(e: LifeEdit): LifeInput {
 
 /** 저장 전에 막을 일(모습만 있고 이름이 빈 영역) — 없으면 null */
 export const lifeProblem = (e: LifeEdit): string | null => (lifeInput(e).areas.some((a) => !a.name) ? "영역 이름을 적어 주세요" : null);
+
+/** 목표 장애물 한 줄(O-26 WOOP): 「막히면 — 야근이 이어질 때 → 아침에 30분 뛴다」. 한쪽만 있으면 있는 쪽만 */
+export function obstacleLine(o: { if: string; then: string }): string {
+  const i = o.if.trim();
+  const t = o.then.trim();
+  if (i && t) return `막히면 — ${i} → ${t}`;
+  if (i) return `막힐 때 — ${i}`;
+  return `막히면 — ${t}`;
+}

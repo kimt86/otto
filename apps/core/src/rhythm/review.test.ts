@@ -25,7 +25,7 @@ function countGoal(text: string, current: number | null, target: number, o: Part
     updatedAt: "",
     progress: { kind: "count", current, target, direction, achieved: direction === "atLeast" && current !== null && current >= target, over: o.over ?? false, text: `${current ?? "?"}/${target}` },
     source: o.source ?? null,
-    fromId: null,
+    fromId: null, obstacle: null,
   };
 }
 

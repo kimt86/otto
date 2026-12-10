@@ -412,3 +412,12 @@ describe("고도 — 지면", () => {
 });
 
 void IDLE;
+
+describe("obstacleLine", () => {
+  it("만약·그러면 둘 다 있으면 화살표로, 한쪽만 있으면 그쪽만", async () => {
+    const { obstacleLine } = await import("./plan-model.ts");
+    expect(obstacleLine({ if: "야근이 이어질 때", then: "아침에 30분 뛴다" })).toBe("막히면 — 야근이 이어질 때 → 아침에 30분 뛴다");
+    expect(obstacleLine({ if: "비 오는 날", then: "" })).toBe("막힐 때 — 비 오는 날");
+    expect(obstacleLine({ if: "", then: "실내 자전거" })).toBe("막히면 — 실내 자전거");
+  });
+});
