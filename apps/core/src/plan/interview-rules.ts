@@ -646,7 +646,7 @@ export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, u
             ...r("들은 말을 그대로 묶어 봤어요.", `${area}의 모습으로 이렇게 적어 둘까요?`, [{ label: "이대로 좋아요", value: st }]),
             proposal: st,
           }
-        : r(null, `내년 이맘때 ${area} 쪽이 나아졌다면 어느 평일 하루에 뭐가 달라져 있을까요?`, areaSeq(area, ctx.facts ?? [])[2]?.choices ?? []);
+        : r(null, `내년 이맘때 ${area} 쪽이 나아졌다면 어느 평일 하루에 뭐가 달라져 있을까요?`, areaSeq(area, ctx.facts ?? []).find((q) => /(내년|1년 뒤)/.test(q.question))?.choices ?? []);
     }
     if (mode === "reframe") {
       const seq = areaSeq(area, ctx.facts ?? []);
@@ -658,8 +658,9 @@ export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, u
     const i = Math.min(ctx.notes?.length ?? 0, seq.length - 1);
     const one = seq[i]!;
     const saved = ctx.saved.areas.find((a) => a.name === area && a.vision.trim());
-    const lead = i === 0 && saved ? `지난번엔 「${shorten(saved.vision, 40)}」라고 적었어요.` : (one.lead ?? null);
-    return r(lead, one.question, one.choices);
+    // 지난 모습을 짚어도 데이터 줄은 남긴다(「그중 …」 질문이 데이터 줄을 가리킨다)
+    const lead = i === 0 && saved ? [`지난번엔 「${shorten(saved.vision, 40)}」라고 적었어요.`, one.lead].filter(Boolean).join(" ") : (one.lead ?? null);
+    return { ...r(lead, one.question, one.choices), ...(one.source ? { source: one.source } : {}) };
   }
   if (k === "direction") {
     if (mode === "reframe")
@@ -733,21 +734,21 @@ interface SeqItem {
   lead?: string | null;
   question: string;
   choices: Choice[];
+  /** 데이터로 짚은 질문이면 출처(화면의 작은 출처 줄) */
+  source?: string;
 }
 const opts = (...xs: string[]): Choice[] => xs.map((x) => ({ label: x }));
 /** 사실 줄의 첫 마디(「지난 4주 운동 6번(…」 → 「지난 4주 운동 6번」) */
 const head = (t: string): string => t.split(/[,(]/)[0]!.trim();
 
 /**
- * 영역 하나의 대본 질문열: ① 최근 장면(데이터가 있으면 출처와 함께) ② 반대쪽 장면 ③ 내년 이맘때 어느 하루 ④ 척도(양 끝을 말로).
- * 모델이 없을 때만 쓰는 바닥이고, 모델에는 같은 순서를 전략으로 준다. 보기는 「다른 것」을 둬 자유 답을 막지 않는다.
- */
-/**
- * 영역 질문열 순서(플레이북 §3.1 깔때기): 최근 장면 → 좋았던·힘들었던 때(C7·C8) → 말로 끝을 정한 척도(C9) → 내년 이맘때 하루(C10).
- * 척도는 미래 장면보다 앞 — 마지막 답(미래 장면)이 모델 없는 초안의 재료가 된다.
+ * 영역 하나의 대본 질문열(플레이북 §3.1 깔때기): ① 최근 장면(데이터가 있으면 출처와 함께) ② 좋았던·힘들었던 때(C7·C8)
+ * ③ 말로 끝을 정한 척도(C9) ④ 내년 이맘때 어느 하루(C10). 척도는 미래 장면보다 앞 — 마지막 답(미래 장면)이 모델 없는 초안의 재료.
+ * 모델이 없을 때만 쓰는 바닥이고, 모델에는 같은 순서를 전략으로 준다. 「다른 것」 보기는 화면이 뺀다(글 칸이 늘 있다).
  */
 export function areaSeq(area: string, facts: { text: string; source: string; sensitive?: boolean }[]): SeqItem[] {
-  const seq = areaSeqRaw(area, facts);
+  const f = facts.find((x) => !x.sensitive && !/없어요|없음/.test(x.text));
+  const seq = areaSeqRaw(area, facts).map((q) => (q.lead && f ? { ...q, source: f.source } : q));
   const scale = seq.findIndex((q) => /10은/.test(q.question));
   if (scale < 0) return seq;
   const [item] = seq.splice(scale, 1);

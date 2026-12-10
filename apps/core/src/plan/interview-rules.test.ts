@@ -303,7 +303,18 @@ describe("O-28 답하기 쉬운 질문 · 그대로 · 고쳐 쓰기", () => {
 
   it("영역 질문열: 데이터가 있으면 출처로 짚고, 없으면 기간·보기로 — 순서는 최근 → 반대쪽 → 척도 → 내년 이맘때", () => {
     const withData = areaSeq("건강", [{ text: "지난 4주 운동 6번(러닝 3·테니스 2), 주 1.5회꼴", source: "운동 기록" }]);
-    expect(withData[0]!.lead).toBe("운동 기록을 보면 지난 4주 운동 6번이에요.");
+    expect(withData[0]).toMatchObject({ lead: "운동 기록을 보면 지난 4주 운동 6번이에요.", source: "운동 기록" });
+    expect(withData[1]!.source).toBeUndefined();
+    // 대본도 출처 줄을 싣고, 지난 모습을 짚을 때도 데이터 줄을 남긴다
+    const t = scriptTurn({ key: "vision:건강", label: "건강의 모습", explain: "", area: "건강" }, "explore", {
+      year: 2027,
+      visions: [],
+      saved: { direction: "", areas: [{ name: "건강", vision: "아프지 않은 몸" }], yearGoals: [] },
+      goals: [],
+      heldInPhase1: 0,
+      facts: [{ text: "지난 4주 운동 6번(러닝 3·테니스 2), 주 1.5회꼴", source: "운동 기록" }],
+    });
+    expect(t).toMatchObject({ lead: "지난번엔 「아프지 않은 몸」라고 적었어요. 운동 기록을 보면 지난 4주 운동 6번이에요.", question: "그중 몸이 제일 개운했던 날은 언제였어요?", source: "운동 기록" });
     expect(withData.at(-1)!.question).toMatch(/내년 이맘때/);
     expect(withData[2]!.question).toMatch(/^10은 .*0은 .*몇 점이에요\?$/); // 척도는 미래 장면 앞, 양 끝은 말로
     const money = areaSeq("돈", []);
