@@ -48,6 +48,11 @@ const lifeRows = () => (repo.db.prepare("SELECT COUNT(*) AS n FROM life_plan").g
 const goalRows = () => (repo.db.prepare("SELECT COUNT(*) AS n FROM goals").get() as { n: number }).n;
 const say = (iv: PlanInterview, v: InterviewView, answer: string | string[], intent?: "choice" | "dont_know" | "skip") =>
   iv.answer(v.threadId, { answer, questionId: v.question!.id, ...(intent ? { intent } : {}) });
+/** 답으로 받을 글: 대본 길이면 「이렇게 적어 둘까요?」가 나오고 그대로 적기를 골라야 칸에 들어간다 */
+const put = async (iv: PlanInterview, v: InterviewView, answer: string | string[]) => {
+  const r = await say(iv, v, answer);
+  return r.question?.mode === "confirm" ? say(iv, r, "그대로 적기", "choice") : r;
+};
 /** 저장된 모든 글(상태 JSON + 초안) — 실패 문장이 어디에도 칸으로 들어가지 않았나 */
 const stored = (v: InterviewView) => JSON.stringify(v.draft);
 
@@ -71,7 +76,7 @@ describe("계획 인터뷰 — 실패 회귀(2026-12-10)", () => {
       const iv = make(model());
       let v = (await iv.start()).interview;
       v = await say(iv, v, ["건강"], "choice");
-      v = await say(iv, v, "몸이 가볍고 아침이 개운한 사람");
+      v = await put(iv, v, "몸이 가볍고 아침이 개운한 사람");
       expect(v.question!.slot).toBe("direction");
       v = await say(iv, v, FAIL_DIRECTION);
       expect(v.lastKind).toBe("dont_know");
@@ -95,7 +100,7 @@ describe("계획 인터뷰 — 실패 회귀(2026-12-10)", () => {
         expect(v.question!.lead).toBe("오류가 아니에요, 제가 묻는 차례였어요.");
         expect(v.question!.text).toMatch(/^지금은 2027년 안에 이루고 싶은 목표를 여쭙고 있어요\./);
       }
-      v = await say(iv, v, "2027년 배드민턴 대회 2번 나가기");
+      v = await put(iv, v, "2027년 배드민턴 대회 2번 나가기");
       expect(v.question).toMatchObject({ slot: "goals", mode: "more" });
       v = await say(iv, v, "이 정도면 돼요", "choice");
       expect(v.question!.slot).toBe("measures");
@@ -119,7 +124,11 @@ describe("계획 인터뷰 — 실패 회귀(2026-12-10)", () => {
     let v = (await iv.start({ scope: "life" })).interview;
     v = await say(iv, v, ["건강"], "choice");
     v = await say(iv, v, "음 뭐랄까 그냥 잘 지냈으면 하는 정도랄까");
-    // 모델 정리문은 거절 → 글 그대로 다시 검사 → 그 글은 답으로 받음(모델이 망쳐도 사용자 말은 지킨다)
+    // 모델 정리문은 거절 → 글 그대로는 바로 쓰지 않고 「이렇게 적어 둘까요?」(모델이 망쳐도 사용자 말은 지키되, 사용자가 확인한 뒤에)
+    expect(v.question).toMatchObject({ slot: "vision:건강", mode: "confirm", by: "script" });
+    expect(v.question!.choices.map((c) => c.label)).toEqual(["그대로 적기", "다시 말하기"]);
+    expect(v.draft.areas[0]).toMatchObject({ vision: "", status: "open" });
+    v = await say(iv, v, "그대로 적기", "choice");
     expect(v.draft.areas[0]).toMatchObject({ vision: "음 뭐랄까 그냥 잘 지냈으면 하는 정도랄까", status: "set" });
   });
 });
@@ -136,8 +145,8 @@ describe("계획 인터뷰 — 턴 루프", () => {
     v = await say(iv, v, ["건강", "가족"], "choice");
     expect(v.question).toMatchObject({ slot: "vision:건강", area: "건강", mode: "ask" });
     expect(v.steps.map((s) => s.key)).toEqual(["areas", "vision:건강", "vision:가족", "direction", "goals"]);
-    v = await say(iv, v, "몇 년 안에 체중을 8kg 줄이고 가볍게 뛰는 몸");
-    v = await say(iv, v, "화내지 않고 다정한 아빠이자 남편");
+    v = await put(iv, v, "몇 년 안에 체중을 8kg 줄이고 가볍게 뛰는 몸");
+    v = await put(iv, v, "화내지 않고 다정한 아빠이자 남편");
     expect(v.draft.areas.map((a) => [a.name, a.vision, a.status])).toEqual([
       ["건강", "몇 년 안에 체중을 8kg 줄이고 가볍게 뛰는 몸", "set"],
       ["가족", "화내지 않고 다정한 아빠이자 남편", "set"],
@@ -145,12 +154,12 @@ describe("계획 인터뷰 — 턴 루프", () => {
     // 방향에 숫자 → 칸에 쓰지 않고 장면으로 되묻기
     v = await say(iv, v, "3년 안에 모두 이루기");
     expect(v.question).toMatchObject({ slot: "direction", mode: "scene" });
-    v = await say(iv, v, "몸과 가족을 먼저 챙기며 여유 있게 산다");
+    v = await put(iv, v, "몸과 가족을 먼저 챙기며 여유 있게 산다");
     expect(v.question).toMatchObject({ slot: "gate", mode: "gate", summary: ["영역: 건강, 가족", "· 건강 — 몇 년 안에 체중을 8kg 줄이고 가볍게 뛰는 몸", "· 가족 — 화내지 않고 다정한 아빠이자 남편", "방향: 몸과 가족을 먼저 챙기며 여유 있게 산다"] });
     expect(v.question!.choices.map((c) => c.label)).toEqual(["2부 시작", "오늘은 여기까지"]);
     v = await say(iv, v, "2부 시작", "choice");
     expect(v).toMatchObject({ phase: 2, step: "goals" });
-    v = await say(iv, v, "2027년 운동 100번\n2027년 책 12권 읽기");
+    v = await put(iv, v, "2027년 운동 100번\n2027년 책 12권 읽기");
     expect(v.question).toMatchObject({ slot: "goals", mode: "more" });
     expect(v.question!.choices.at(-1)).toMatchObject({ label: "이 정도면 돼요" });
     v = await say(iv, v, "없어요");
@@ -160,11 +169,11 @@ describe("계획 인터뷰 — 턴 루프", () => {
     const g1 = v.draft.yearGoals[0]!.id;
     expect(v.question).toMatchObject({ slot: `obstacle:${g1}`, step: "obstacles", mode: "ask" });
     // 상황만 → 행동을 묻는다(plan)
-    v = await say(iv, v, "야근이 이어질 때");
+    v = await put(iv, v, "야근이 이어질 때");
     expect(v.question).toMatchObject({ slot: `obstacle:${g1}`, mode: "plan" });
-    v = await say(iv, v, "점심에 20분 걷는다");
+    v = await put(iv, v, "점심에 20분 걷는다");
     expect(v.draft.yearGoals[0]!.obstacle).toEqual({ if: "야근이 이어질 때", then: "점심에 20분 걷는다" });
-    v = await say(iv, v, "주말에 약속이 생기면 평일 밤에 30쪽 읽는다");
+    v = await put(iv, v, "주말에 약속이 생기면 평일 밤에 30쪽 읽는다");
     expect(v.step).toBe("draft");
     expect(v.question).toBeNull();
     expect(v.draft.yearGoals[1]!.obstacle).toEqual({ if: "주말에 약속이 생기면", then: "평일 밤에 30쪽 읽는다" });
@@ -289,7 +298,7 @@ describe("계획 인터뷰 — 턴 루프", () => {
     let v = (await iv.start()).interview;
     v = await say(iv, v, ["건강"], "choice");
     v = await say(iv, v, "나중에", "skip");
-    v = await say(iv, v, "내 일을 내가 고르며 산다");
+    v = await put(iv, v, "내 일을 내가 고르며 산다");
     expect(v.question!.choices.map((c) => c.label)).toEqual(["2부 시작", "보류한 칸 먼저", "오늘은 여기까지"]);
     v = await say(iv, v, "이거 버그야?");
     expect(v).toMatchObject({ lastKind: "question_or_meta", question: { slot: "gate" } });
@@ -305,7 +314,7 @@ describe("계획 인터뷰 — 턴 루프", () => {
     // 보류한 칸부터
     v = await again.resume(v.threadId, { from: "held" });
     expect(v).toMatchObject({ paused: false, question: { slot: "vision:건강", mode: "ask" } });
-    v = await say(again, v, "아프지 않고 오래 움직이는 몸");
+    v = await put(again, v, "아프지 않고 오래 움직이는 몸");
     expect(v.question!.slot).toBe("gate");
     v = await again.resume(v.threadId, { from: "here" });
     expect(v.question!.slot).toBe("gate");
@@ -320,10 +329,10 @@ describe("계획 인터뷰 — 턴 루프", () => {
     const iv = make();
     let v = (await iv.start()).interview;
     v = await say(iv, v, ["건강"], "choice");
-    v = await say(iv, v, "가벼운 몸");
+    v = await put(iv, v, "가벼운 몸");
     v = await say(iv, v, "나중에", "skip");
     v = await say(iv, v, "2부 시작", "choice");
-    v = await say(iv, v, ["2027년 운동 100번", "책 24권", "일기 100편", "마음 편히 지내기", "가족 여행 두 번", "새 언어 배우기"].join("\n"));
+    v = await put(iv, v, ["2027년 운동 100번", "책 24권", "일기 100편", "마음 편히 지내기", "가족 여행 두 번", "새 언어 배우기"].join("\n"));
     expect(v.question!.slot).toBe("measures"); // 다섯을 넘으면 「더?」를 묻지 않는다
     v = await say(iv, v, "이대로 좋아요", "choice");
     for (let i = 0; i < 3; i++) v = await say(iv, v, "나중에", "skip");
@@ -352,6 +361,10 @@ describe("계획 인터뷰 — 턴 루프", () => {
     let v = (await a.start({ scope: "life" })).interview;
     v = await say(a, v, ["건강"], "choice");
     v = await say(a, v, "가벼운 몸");
+    // 모델이 두 번(한 번 더 시도) 다 실패 → 글을 바로 쓰지 않고 확인부터
+    expect(v.question).toMatchObject({ slot: "vision:건강", mode: "confirm", by: "script" });
+    expect(v.draft.areas[0]!.vision).toBe("");
+    v = await say(a, v, "그대로 적기", "choice");
     expect(v.question).toMatchObject({ slot: "direction", by: "script" });
     let release: (x: unknown) => void = () => {};
     const slow = fake("slow", () => new Promise((res) => (release = res)));
@@ -361,7 +374,7 @@ describe("계획 인터뷰 — 턴 루프", () => {
     const p = say(b, w, "가벼운 몸");
     await expect(b.answer(w.threadId, { answer: "또" })).rejects.toMatchObject({ code: "busy" });
     w = await p;
-    expect(w.question).toMatchObject({ slot: "direction", by: "script" });
+    expect(w.question).toMatchObject({ slot: "vision:건강", mode: "confirm", by: "script" });
     release(null);
     await expect(a.answer(v.threadId, { answer: "   " })).rejects.toThrow(PlanError);
     await expect(a.answer(v.threadId, { answer: 3 })).rejects.toThrow(PlanError);
@@ -381,7 +394,7 @@ describe("계획 인터뷰 — 턴 루프", () => {
     let v = (await iv.start({ scope: "year" })).interview;
     expect(repo.getThread(v.threadId)?.title).toBe("2027년 계획 인터뷰");
     expect(v.question!.lead).toBe("이미 1개의 2027년 목표가 있어요.");
-    v = await say(iv, v, "1. 2027년 운동 100번\n2. 마음 편히 지내기");
+    v = await put(iv, v, "1. 2027년 운동 100번\n2. 마음 편히 지내기");
     v = await say(iv, v, "이 정도면 돼요", "choice");
     v = await say(iv, v, "네");
     v = await say(iv, v, "나중에", "skip");
@@ -393,5 +406,171 @@ describe("계획 인터뷰 — 턴 루프", () => {
     expect(r.skipped).toEqual(["2027년 운동 100번"]);
     expect(r.goals.map((g) => g.text)).toEqual(["마음 편히 지내기"]);
     expect(plan.life()).toEqual(lifeBefore);
+  });
+});
+
+/** 검토(2026-12-10 Fable)가 모델 없는 길에서 칸에 들어가는 것을 본 말들(interview-rules.test.ts 와 같은 글 — 지어낸 시험 글) */
+const R = {
+  longDontKnow: "글쎄 솔직히 잘 모르겠는데 그냥 지금처럼만 살면 되는 거 아닌가 싶기도 하고 그래",
+  defer: "음... 그건 좀 더 생각해봐야 할 것 같아 지금 당장은 답하기가 어렵네",
+  jamo: "ㅇㅇ",
+  noise: "asdf",
+  lunch: "오늘 점심 뭐 먹지",
+  next: "그건 됐고 다음",
+  none: "없어",
+  abstract: "질문이 너무 추상적이라 답을 못하겠어 좀 쉽게 물어봐줘",
+  saved: "잠깐만 이거 저장되는 거야…",
+};
+const ALL_R = Object.values(R);
+
+describe("계획 인터뷰 — 검토 회귀(2026-12-10): 모델 없음·모델 늦음 길", () => {
+  const never = () => fake("never", () => new Promise(() => {}));
+  for (const [name, model, ms] of [
+    ["모델 없음(대본)", () => null, undefined],
+    ["모델 늦음(시간 초과 두 번)", never, 20],
+  ] as const) {
+    it(`${name}: 검토 문장은 어느 칸에도 들어가지 않고, 짧은 답(영역 이름·「살 빼기」·「행복하게 산다」)은 되묻는다`, async () => {
+      const iv = make(model(), ms);
+      let v = (await iv.start()).interview;
+      v = await say(iv, v, ["건강", "가족"], "choice");
+      // 모습 칸: 긴 모르겠어요 → reframe, ㅇㅇ → 칩, 영역 이름 → 보류까지 아무것도 쓰지 않음
+      v = await say(iv, v, R.longDontKnow);
+      expect(v).toMatchObject({ lastKind: "dont_know", question: { slot: "vision:건강", mode: "reframe" } });
+      v = await say(iv, v, R.jamo);
+      expect(v.question).toMatchObject({ slot: "vision:건강", mode: "hypotheses" });
+      for (const c of v.question!.choices) expect(c.description).toBe(c.value);
+      v = await say(iv, v, "건강");
+      expect(v.question!.slot).toBe("vision:가족");
+      expect(v.draft.areas[0]).toMatchObject({ vision: "", status: "held" });
+      v = await say(iv, v, R.defer);
+      expect(v).toMatchObject({ lastKind: "dont_know", question: { slot: "vision:가족", mode: "reframe" } });
+      v = await put(iv, v, "주말 저녁마다 같이 밥 먹으며 웃는 집");
+      expect(v.draft.areas[1]).toMatchObject({ vision: "주말 저녁마다 같이 밥 먹으며 웃는 집", status: "set" });
+      // 방향: 지향 없는 「살 빼기」는 되묻기
+      v = await say(iv, v, "살 빼기");
+      expect(v.question!.slot).toBe("direction");
+      expect(["scene", "hypotheses"]).toContain(v.question!.mode); // 짧은 답이면 바로 가설 칩
+      for (const c of v.question!.choices) expect(c.value).not.toMatch(/\d/);
+      expect(v.draft.direction).toBe("");
+      v = await say(iv, v, R.abstract);
+      expect(v.question).toMatchObject({ slot: "direction", mode: "reask" });
+      if (name === "모델 없음(대본)") expect(v.question!.lead).toBe("더 쉽게 여쭐게요.");
+      v = await say(iv, v, "나중에", "skip");
+      // gate: 답이 아닌 말은 2부로 넘기지 않는다(기본은 다시 묻기)
+      expect(v.question!.slot).toBe("gate");
+      for (const t of [R.abstract, R.saved, "음", R.longDontKnow]) {
+        v = await say(iv, v, t);
+        expect(v.question!.slot, t).toBe("gate");
+        expect(v.question!.choices.map((c) => c.label)).toContain("2부 시작");
+      }
+      expect(v.question!.lead).toMatch(/2부에서는/);
+      v = await say(iv, v, "2부 시작", "choice");
+      // 2부 첫 질문: 2부가 무엇인지 + 1부 모습을 이어 받아
+      expect(v.question).toMatchObject({ slot: "goals", mode: "ask", lead: "이제 2027년 한 해 몫을 정해요.", text: "가족 쪽으로 올해 꼭 해 보고 싶은 일이 있나요?" });
+      for (const t of [R.noise, R.lunch, "행복하게 산다", R.saved]) {
+        v = await say(iv, v, t);
+        expect(v.question!.mode, t).not.toBe("confirm");
+        expect(v.draft.yearGoals, t).toEqual([]);
+        if (v.question!.slot !== "goals") break;
+      }
+      // 보류까지 갔으면 다시 열어 진짜 목표 하나
+      if (v.question!.slot !== "goals") v = await iv.resume(v.threadId, { from: "held" });
+      while (v.question!.slot !== "goals") v = await say(iv, v, "나중에", "skip");
+      v = await put(iv, v, "2027년 가족 여행 두 번");
+      expect(v.question).toMatchObject({ slot: "goals", mode: "more" });
+      v = await say(iv, v, R.next);
+      expect(v.question!.slot).toBe("measures");
+      // 세는 법: 「잠깐만 이거 저장되는 거야…」는 승인이 아니다
+      v = await say(iv, v, R.saved);
+      expect(v.question).toMatchObject({ slot: "measures", mode: "reask" });
+      if (name === "모델 없음(대본)") expect(v.question!.lead).toMatch(/아직 아무 데도 저장하지 않아요/);
+      v = await say(iv, v, "어려워");
+      expect(v.question!.slot).toBe("measures");
+      v = await say(iv, v, "이대로 좋아요", "choice");
+      // 장애물 「없어」 → 장애물 없음으로 닫는다(상황 칸에 「없어」를 적지 않음)
+      expect(v.question!.slot).toMatch(/^obstacle:/);
+      v = await say(iv, v, R.none);
+      expect(v.step).toBe("draft");
+      expect(v.draft.yearGoals[0]!.obstacle).toEqual({ if: "장애물 없음", then: "" });
+      const all = JSON.stringify(v.draft);
+      for (const t of ALL_R) if (t !== R.none) expect(all, t).not.toContain(t);
+      expect(all).not.toContain("살 빼기");
+      expect(all).not.toContain("행복하게 산다");
+      const r = await iv.confirm(v.threadId);
+      expect(r.goals.map((g) => g.text)).toEqual(["2027년 가족 여행 두 번"]);
+      expect(repo.getKv(obstacleKey(r.goals[0]!.id)) ?? null).toBeNull();
+    });
+  }
+
+  it("「이렇게 적어 둘까요?」: 다시 말하기는 같은 칸을 다시, 다른 말은 새 답으로 다시 확인, 모르겠어요는 되묻기", async () => {
+    const iv = make();
+    let v = (await iv.start({ scope: "life" })).interview;
+    v = await say(iv, v, ["마음"], "choice");
+    v = await say(iv, v, "쉽게 흔들리지 않는 마음");
+    expect(v.question).toMatchObject({ slot: "vision:마음", mode: "confirm", lead: "마음의 모습 — 「쉽게 흔들리지 않는 마음」", text: "이렇게 적어 둘까요?" });
+    v = await say(iv, v, "다시 말하기", "choice");
+    expect(v.question).toMatchObject({ slot: "vision:마음", mode: "ask", lead: "좋아요, 다시 들을게요." });
+    expect(v.draft.areas[0]!.vision).toBe("");
+    v = await say(iv, v, "일이 꼬여도 금방 웃는 사람");
+    v = await say(iv, v, "아니 금방 털고 일어나는 사람");
+    expect(v.question).toMatchObject({ mode: "confirm", lead: "마음의 모습 — 「아니 금방 털고 일어나는 사람」" });
+    v = await say(iv, v, "잘 모르겠어요", "dont_know");
+    expect(v.question).toMatchObject({ slot: "vision:마음", mode: "reframe" });
+    expect(v.draft.areas[0]!.vision).toBe("");
+  });
+
+  it("모델이 있으면: 2부 첫 질문은 모델이 쓰고(1부 모습을 넘김), 사용자 말을 넘는 정리 문장(빈도·숫자)은 쓰지 않는다", async () => {
+    const m = fake("m", (i) => {
+      if (i.task === "write" && i.decided?.next.key === "goals")
+        return { kind: "answer", updates: [], reply: { lead: "이제 1부에서 그린 모습을 2027년 한 해 할 일로 옮겨 봐요.", question: "가볍게 뛰는 몸에 가까워지려면 올해 꼭 해 보고 싶은 일이 있나요?", target: "goals" } };
+      if (i.target.key === "vision:건강") return { kind: "answer", updates: [{ slot: "vision:건강", statement: "매일 아침 가볍게 뛰는 몸" }], reply: { question: "어떤가요?", target: "vision:건강" } };
+      if (i.target.key === "goals") return { kind: "answer", updates: [{ slot: "goals", goals: [{ text: "2027년 30분씩 달리기 100번" }] }], reply: { question: "더 있나요?", target: "goals" } };
+      return { kind: "answer", updates: [{ slot: i.target.key, statement: i.user }], reply: { question: "다음은요?", target: i.branches?.written?.key ?? i.target.key } };
+    });
+    const iv = make(m);
+    let v = (await iv.start()).interview;
+    v = await say(iv, v, ["건강"], "choice");
+    v = await say(iv, v, "가볍게 뛰는 몸");
+    // 「매일」을 보탠 정리 → 버림 → 글 그대로 확인
+    expect(v.question).toMatchObject({ slot: "vision:건강", mode: "confirm" });
+    v = await say(iv, v, "그대로 적기", "choice");
+    expect(v.draft.areas[0]!.vision).toBe("가볍게 뛰는 몸");
+    v = await say(iv, v, "몸을 아끼며 오래 즐겁게 산다");
+    v = await say(iv, v, "2부 시작", "choice");
+    expect(v.question).toMatchObject({ slot: "goals", mode: "ask", by: "model", lead: "이제 1부에서 그린 모습을 2027년 한 해 할 일로 옮겨 봐요." });
+    expect(inputs.at(-1)!.decided!.note).toContain("건강: 가볍게 뛰는 몸");
+    v = await say(iv, v, "달리기 좀 하고 싶어");
+    expect(v.draft.yearGoals).toEqual([]);
+    expect(v.question!.mode).toBe("confirm");
+  });
+
+  it("모델이 gate 보기를 지어내도 gate 는 대본 보기, 기계 낱말(done)·칸 검사를 못 넘는 보기는 빼고 설명 = 적힐 글", async () => {
+    const m = fake("m", (i) => {
+      if (i.target.key === "direction")
+        return { kind: "answer", updates: [{ slot: "direction", statement: "몸을 아끼며 오래 즐겁게 산다" }], reply: { lead: "정리했어요.", question: "2부로 갈까요?", target: "gate", choices: [{ label: "2부로 넘어가기", description: "next" }, { label: "더 다듬기", value: "stay" }] } };
+      if (i.target.key === "goals")
+        return {
+          kind: "answer",
+          updates: [{ slot: "goals", goals: [{ text: "2027년 하프 마라톤 1번 나가기" }] }],
+          reply: { lead: "하프 마라톤을 적어 두었어요.", question: "더 해 보고 싶은 일이 있나요?", target: "goals", choices: [{ label: "살 빼기", description: "1부 모습에서" }, { label: "가족 여행", value: "2027년 가족 여행 두 번 가기" }, { label: "이제 됐어요", value: "done" }] },
+        };
+      return { kind: "answer", updates: [{ slot: i.target.key, statement: i.user }], reply: { question: "다음은요?", target: i.branches?.written?.key ?? i.target.key } };
+    });
+    const iv = make(m);
+    let v = (await iv.start()).interview;
+    v = await say(iv, v, ["건강"], "choice");
+    v = await say(iv, v, "가볍게 뛰는 몸");
+    v = await say(iv, v, "몸이 먼저지");
+    expect(v.question).toMatchObject({ slot: "gate", by: "script" });
+    expect(v.question!.choices.map((c) => c.label)).toEqual(["2부 시작", "오늘은 여기까지"]);
+    v = await say(iv, v, "2부 시작", "choice");
+    expect(v.lastKind).toBe("answer");
+    v = await say(iv, v, "올해는 하프 마라톤 하나 나가보고 싶어");
+    // 「하나」→「1번」은 사용자 말을 넘은 게 아니다
+    expect(v.draft.yearGoals.map((g) => g.text)).toEqual(["2027년 하프 마라톤 1번 나가기"]);
+    expect(v.question!.choices).toEqual([
+      { label: "가족 여행", value: "2027년 가족 여행 두 번 가기", description: "2027년 가족 여행 두 번 가기" },
+      { label: "이 정도면 돼요", value: "이 정도면 돼요" },
+    ]);
   });
 });

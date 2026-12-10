@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   AREA_CHOICES,
   checkReply,
+  exceedsUser,
   isDoneText,
+  isNoneText,
+  isYesText,
   josa,
   localKind,
   parseAreaNames,
@@ -14,6 +17,7 @@ import {
   splitIfThen,
   validateDirection,
   validateGoal,
+  validateObstaclePart,
   validateVision,
   type ScriptContext,
   type SlotInfo,
@@ -138,5 +142,92 @@ describe("한 메시지 규칙", () => {
     expect(validateDirection(dir[0]!.value).ok).toBe(true);
     expect(scriptHypotheses(slots[1]!, ctx)[0]).toMatchObject({ label: "지난번 적은 모습", value: "아프지 않은 몸" });
     expect(AREA_CHOICES).toContain("취미·놀이");
+  });
+});
+
+/** 검토(2026-12-10 Fable)가 모델 없는 길에서 칸에 들어가는 것을 본 말들 — 지어낸 시험 글 */
+const REVIEW_NON_ANSWERS = {
+  longDontKnow: "글쎄 솔직히 잘 모르겠는데 그냥 지금처럼만 살면 되는 거 아닌가 싶기도 하고 그래",
+  defer: "음... 그건 좀 더 생각해봐야 할 것 같아 지금 당장은 답하기가 어렵네",
+  jamo: "ㅇㅇ",
+  noise: "asdf",
+  lunch: "오늘 점심 뭐 먹지",
+  next: "그건 됐고 다음",
+  none: "없어",
+  abstract: "질문이 너무 추상적이라 답을 못하겠어 좀 쉽게 물어봐줘",
+  saved: "잠깐만 이거 저장되는 거야…",
+};
+
+describe("검토 회귀(2026-12-10) — 길이와 상관없는 미루기·자모·딴말·명시적인 예", () => {
+  const R = REVIEW_NON_ANSWERS;
+  it("말 종류: 긴 모르겠어요·미루기는 dont_know, 딴말은 off_topic, 「됐고 다음」은 skip, 쉽게 물어봐·저장되는 거야는 질문", () => {
+    expect(localKind(R.longDontKnow)).toBe("dont_know");
+    expect(localKind(R.defer)).toBe("dont_know");
+    for (const t of ["귀찮아", "아무거나 해 줘", "지금은 답하기 어려워요", "못 하겠어"]) expect(localKind(t), t).toBe("dont_know");
+    expect(localKind(R.lunch)).toBe("off_topic");
+    expect(localKind(R.next)).toBe("skip");
+    expect(localKind(R.abstract)).toBe("question_or_meta");
+    expect(localKind(R.saved)).toBe("question_or_meta");
+    // 「잘 모르겠지만 ○○」은 답을 살린다
+    expect(localKind("잘 모르겠지만 아이들과 저녁을 자주 먹는 아빠")).toBeNull();
+  });
+
+  it("명시적인 예만 예: 「어려워」「버그야?」「쉽게 물어봐줘」는 예가 아니다", () => {
+    for (const t of ["네", "좋아요", "2부 시작", "이대로 좋아요", "응 시작하자", "그대로 적기"]) expect(isYesText(t), t).toBe(true);
+    for (const t of ["어려워", "어렵네", "네 근데 이거 버그야?", R.abstract, R.saved, "그래서 뭐?"]) expect(isYesText(t), t).toBe(false);
+  });
+
+  it("칸 검사: 자모·알 수 없는 글·영역 이름 모습·지향 없는 방향·사는 방식 목표·「없어」 장애물은 거절", () => {
+    for (const t of Object.values(R)) {
+      expect(validateVision(t, "건강").ok, t).toBe(false);
+      expect(validateDirection(t).ok, t).toBe(false);
+      expect(validateGoal(t, 2027).ok, t).toBe(false);
+    }
+    expect(validateVision("건강", "건강").ok).toBe(false);
+    expect(validateVision("ㅋㅋ").ok).toBe(false);
+    expect(validateDirection("살 빼기").ok).toBe(false);
+    expect(validateDirection("몸과 가족을 먼저 챙기며 여유 있게 산다").ok).toBe(true);
+    expect(validateGoal("행복하게 산다", 2027).ok).toBe(false);
+    expect(validateGoal("TOEIC 900", 2027).ok).toBe(true);
+    expect(isNoneText(R.none)).toBe(true);
+    expect(validateObstaclePart(R.none).ok).toBe(false);
+  });
+
+  it("가설 칩은 검사를 못 넘는 앞 답(ㅇㅇ)으로 만들지 않고, 설명 = 적힐 글, 방향 칩에 모습 숫자 없음", () => {
+    const ctx: ScriptContext = {
+      year: 2027,
+      visions: [
+        { area: "건강", statement: "ㅇㅇ" },
+        { area: "가족", statement: "주말마다 10km 같이 걷는 가족" },
+      ],
+      saved: { direction: "", areas: [], yearGoals: [] },
+      goals: [],
+      heldInPhase1: 0,
+    };
+    for (const key of ["direction", "goals"]) {
+      const cs = scriptHypotheses({ key, label: key, explain: "" }, ctx);
+      expect(cs.length, key).toBeGreaterThanOrEqual(2);
+      for (const c of cs) {
+        expect(JSON.stringify(c), key).not.toContain("ㅇㅇ");
+        expect(c.description, key).toBe(c.value);
+        if (key === "direction") expect(c.value, key).not.toMatch(/\d/);
+      }
+    }
+    for (const c of scriptHypotheses({ key: "vision:건강", label: "", explain: "", area: "건강" }, ctx)) expect(c.description).toBe(c.value);
+  });
+
+  it("한 메시지 규칙: 물음표 하나에 질문 둘·척도 두 단계를 잡는다", () => {
+    const r = (q: string) => ({ lead: null, question: q, target: "vision:건강", choices: [] });
+    expect(checkReply(r("지금 가장 아쉬운 게 무엇인가요, 그리고 그게 사라지면 뭐가 달라질까요?"), "ask", true)).toBe("물음표 하나에 질문 둘");
+    expect(checkReply(r("지금 몇 점이고 1점 오르면 무엇이 달라질까요?"), "ask", false)).toMatch(/척도/);
+    expect(checkReply(r("지금 건강은 10점 가운데 몇 점인가요?"), "ask", false)).toBeNull();
+  });
+
+  it("정리 문장이 사용자 말을 넘으면(빈도·숫자를 보탬) 까닭을 낸다", () => {
+    expect(exceedsUser("매일 30분 걷기", "걷기를 좀 하고 싶어")).toMatch(/매일/);
+    expect(exceedsUser("2027년 30분 걷기", "걷기를 좀 하고 싶어", 2027)).toMatch(/30/);
+    expect(exceedsUser("2027년 책 12권 읽기", "한 달에 한 권", 2027)).toBeNull();
+    expect(exceedsUser("체중 8kg 줄인 몸", "8kg 빼서 가벼운 몸")).toBeNull();
+    expect(exceedsUser("2027년 하프 마라톤 1번 나가기", "올해는 하프 마라톤 하나 나가보고 싶어", 2027)).toBeNull();
   });
 });

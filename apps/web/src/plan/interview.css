@@ -17,7 +17,7 @@
 }
 .plan-iv__talk {
   min-width: 0;
-  max-width: var(--measure);
+  max-width: min(var(--measure), 36rem);
 }
 .plan-iv__side {
   display: none;
@@ -26,9 +26,29 @@
 /* ── 걸음 점 ─────────────────────────────── */
 .plan-iv-dots {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2) var(--s-5);
+  flex-direction: column;
+  gap: var(--s-2);
   margin: 0 0 var(--s-7);
+}
+.plan-iv-dots__now {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.plan-iv-dots__groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-6);
+}
+.plan-iv-dots__preview {
+  color: var(--ink-3);
+}
+.plan-iv-dots__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  color: var(--ink-3);
 }
 .plan-iv-dots__phase {
   display: flex;
@@ -45,12 +65,27 @@
 }
 .plan-iv-dots__row {
   display: flex;
-  gap: 6px;
+  gap: 0;
   list-style: none;
-  margin: 0;
+  margin: 0 0 0 -5px;
   padding: 0;
 }
+.plan-iv-dots__row li {
+  display: flex;
+}
+/* 점은 단추 — 보이는 점은 8px, 누르는 자리는 둘레 여백까지 */
+.plan-iv-dots__row .plan-iv-dot {
+  box-sizing: content-box;
+  padding: 0;
+  margin: 8px 5px;
+  cursor: pointer;
+}
+.plan-iv-dots__row .plan-iv-dot:hover {
+  transform: scale(1.4);
+}
 .plan-iv-dot {
+  display: inline-block;
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: var(--r-round);
@@ -79,6 +114,9 @@
   gap: var(--s-4);
 }
 .plan-iv-turn__said {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
   align-self: flex-end;
   max-width: 85%;
   margin: 0 0 var(--s-2);
@@ -88,6 +126,47 @@
   color: var(--ink);
   word-break: keep-all;
   animation: d-rise var(--m-quick) both;
+}
+.plan-iv-turn__fix {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+.plan-iv-turn__fix:hover {
+  color: var(--ink);
+}
+.plan-iv-thinking-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.plan-iv-thinking-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  animation: plan-iv-think 1.2s ease-in-out infinite both;
+}
+.plan-iv-thinking-dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.plan-iv-thinking-dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes plan-iv-think {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
 }
 .plan-iv-turn__thinking {
   display: flex;
@@ -188,8 +267,12 @@
   cursor: default;
   opacity: 0.5;
 }
+/* 설명 = 고르면 적히는 글: 자르지 않고 모두 보인다 */
 .plan-iv-choice__desc {
   color: var(--ink-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 .plan-iv-choices--multi .plan-iv-choice {
   width: auto;
@@ -302,6 +385,20 @@
   box-shadow: inset 2px 0 0 var(--seal);
   padding-left: var(--s-2);
 }
+.plan-iv-panel--focus {
+  background: var(--seal-wash);
+}
+.plan-iv-panel__vision {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* 정리 문장 밑 내 말 */
+.plan-iv-quote {
+  display: block;
+  color: var(--ink-3);
+  word-break: keep-all;
+}
 .plan-iv-blank {
   display: inline-block;
   min-width: 6em;
@@ -348,15 +445,46 @@
   gap: var(--s-2);
   margin: var(--s-6) 0 0;
 }
+.plan-iv-confirm__how {
+  margin: calc(-1 * var(--s-4)) 0 var(--s-5);
+}
 .plan-iv-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-3);
+  align-items: start;
   padding: var(--s-3) 0;
   border-bottom: 1px solid var(--rule);
 }
+.plan-iv-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 .plan-iv-item__body p {
   margin: 0;
+}
+/* 글이 곧 고치기 단추 */
+.plan-iv-item__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  word-break: keep-all;
+  cursor: text;
+  border-radius: var(--r-1);
+}
+.plan-iv-item__text:hover:not(:disabled) {
+  background: var(--paper-sunk);
+}
+.plan-iv-item__text:disabled {
+  cursor: default;
 }
 .plan-iv-item__area {
   display: grid;
@@ -364,34 +492,44 @@
   gap: var(--s-3);
   align-items: baseline;
 }
-.plan-iv-item--drop .plan-iv-item__body {
+.plan-iv-item__edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.plan-iv-item__done {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-round);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.plan-iv-item__drop {
+  min-height: 32px;
+  padding: 0 var(--s-1);
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+.plan-iv-item__drop:hover {
+  color: var(--seal);
+}
+.plan-iv-item--drop .plan-iv-item__text {
   opacity: 0.4;
   text-decoration: line-through;
   text-decoration-color: var(--ink-3);
 }
-.plan-iv-modes {
-  display: flex;
-  gap: var(--s-1);
-  margin: 0;
+.plan-iv-item--drop .plan-iv-item__drop {
+  color: var(--seal);
 }
-.plan-iv-mode {
-  min-height: 36px;
-  padding: 0 var(--s-3);
-  border: 1px solid transparent;
-  border-radius: var(--r-round);
-  background: none;
-  color: var(--ink-3);
-  cursor: pointer;
-}
-.plan-iv-mode:hover {
-  color: var(--ink);
-}
-.plan-iv-mode--on {
-  border-color: var(--rule-strong);
-  color: var(--ink);
-}
-.plan-iv-item--drop .plan-iv-mode--on {
-  border-color: var(--seal);
+.plan-iv-item__dropnote {
   color: var(--seal);
 }
 .plan-iv-goalrow {
@@ -424,8 +562,21 @@
 .plan-iv-goalrow__note {
   color: var(--seal);
 }
-.plan-iv-confirm__go {
-  padding: var(--s-6) 0;
+.plan-iv-confirm {
+  padding-bottom: var(--s-6);
+}
+/* 아래 붙는 확정 줄 */
+.plan-iv-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  width: 100%;
+}
+.plan-iv-bar__count {
+  margin: 0;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* 시작 화면 차례 */
@@ -459,11 +610,20 @@
   .plan-iv-foot__draft {
     display: none;
   }
+  /* 1부 요약은 오른쪽 초안에 다 있으니 한 줄만 */
+  .plan-iv-summary li:not(:first-child) {
+    display: none;
+  }
+  .plan-iv-summary li:first-child::after {
+    content: " · 자세한 것은 오른쪽 초안에";
+    color: var(--ink-3);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .plan-iv-turn__ask,
-  .plan-iv-turn__said {
+  .plan-iv-turn__said,
+  .plan-iv-thinking-dots i {
     animation: none;
   }
 }

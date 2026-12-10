@@ -12,8 +12,9 @@ export const TURN_KINDS: TurnKind[] = ["answer", "partial", "dont_know", "questi
 export const WRITING_KINDS: TurnKind[] = ["answer", "partial", "correction"];
 
 /** 질문 꼴: ask 처음 · scene 구체적 장면 · reframe 모르겠어요 1차(질문 형식 바꾸기) · hypotheses 가설 칩 · reask 질문/메타에 답하고 다시 묻기
- *  · more 목표 더 · plan 장애물 뒤 행동 · gate 1부 끝 */
-export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate";
+ *  · more 목표 더 · plan 장애물 뒤 행동 · gate 1부 끝
+ *  · confirm 모델 없이 받은 글을 칸에 쓰기 전에 「이렇게 적어 둘까요?」(O-26 보강 — 대본 길은 글을 바로 쓰지 않는다) */
+export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate" | "confirm";
 
 export interface Choice {
   label: string;
@@ -53,43 +54,74 @@ export const questionMarks = (t: string): number => (t.match(/[?？]/g) ?? []).l
 // ── 말 종류 가드 ─────────────────────────────
 
 const DONT_KNOW_RE = /(모르겠|모르게|몰라|모름|잘 모르|글쎄|생각(이)?\s*안\s*(나|해|들)|생각해 본 적(이)?\s*없|떠오르(지 않|는 게 없|질 않)|딱히|그냥 그래|애매하|아직 없|없는 것 같|ㅁㄹ|idk|dunno)/i;
+/** 미루기·못하겠다: 길이와 상관없이 답이 아니다(「그건 좀 더 생각해봐야 할 것 같아 지금 당장은 답하기가 어렵네」) */
+const DEFER_RE = /(생각(을|해)?\s*(좀\s*)?(더\s*)?해\s*봐야|생각해\s*볼게|생각\s*좀\s*해\s*볼|답하기(가)?\s*어려|대답하기(가)?\s*어려|답(을|하기)?\s*못\s*하겠|못\s*하겠|못하겠|귀찮|아무거나|아무\s*거나|아무렇게나|상관\s*없|정하기\s*어렵|고르기\s*어렵)/;
+/** 「모르겠/글쎄」로 시작하는 말은 길어도 답이 아니다 — 「잘 모르겠지만 ○○」처럼 지만 뒤에 말이 이어질 때만 빼고 */
+const DONT_KNOW_HEAD_RE = /^(음+\s*|흠+\s*|어+\s*|글쎄(요)?[\s,.…]*|솔직히\s*|사실\s*|잘\s*)*(모르겠|모르게|몰라|글쎄|잘\s*모르)/;
+const PIVOT_RE = /(모르겠|몰라)\S*(지만|어도|는데도)\s+(.+)$/;
+/** 인터뷰와 상관없는 혼잣말·딴 질문(「오늘 점심 뭐 먹지」) */
+const OFF_TOPIC_RE = /(뭐|뭘|무엇을|어디|언제|누구|어떻게)\s*\S{0,6}\s*(먹지|하지|할까|입지|가지|보지|자지)\s*[?？]?$/;
+/** 장애물 칸 「없어」: 칸을 「장애물 없음」으로 닫는다 */
+const NONE_RE = /^(없어|없어요|없음|없습니다|없을\s*(것|거)\s*같|딱히\s*없|별로\s*없|그런\s*(거|건)\s*없|안\s*막힐)/;
+export const NO_OBSTACLE = "장애물 없음";
 const META_RE =
-  /(버그|버근|오류|에러|고장|이상한데|이상해|이상하네|나한테 하는 말|나한테 묻는|무슨\s*(뜻|말|소리|얘기)|뭔\s*(소리|말)|무슨 질문|질문이\s*(이상|뭐|왜)|뭘\s*(말하|묻|물어)|뭐라고(\?|요)|이해가\s*안|헷갈|잘못\s*(나|뜬|됐)|왜 이걸|이거 뭐야|뭐하는 거|테스트)/;
+  /(버그|버근|오류|에러|고장|이상한데|이상해|이상하네|나한테 하는 말|나한테 묻는|무슨\s*(뜻|말|소리|얘기)|뭔\s*(소리|말)|무슨 질문|질문이\s*(너무|이상|뭐|왜|어려|추상)|추상적|뭘\s*(말하|묻|물어)|뭐라고(\?|요)|이해가\s*안|헷갈|잘못\s*(나|뜬|됐)|왜 이걸|이거 뭐야|뭐하는 거|테스트|쉽게\s*(물어|말해|설명)|다시\s*(물어|설명|말해\s*줘)|물어\s*봐\s*줘|설명해\s*줘|예(를|시)\s*(들어|좀)|저장(돼|되|된|하는|해)|어디에?\s*(저장|들어가|쓰이)|잠깐(만|요)?[\s,.…]|(되는|하는|쓰는|가는)\s*(거야|거예요|건가|건가요|거지)|이거\s*(뭐|왜|어떻게))/;
 const SKIP_RE = /^(나중에|다음에|넘어가|넘길|패스|스킵|건너뛰|건너 뛰|skip|pass|보류)/i;
+/** 짧은 말 어디에 있어도 넘기기(「그건 됐고 다음」) */
+const SKIP_ANY_RE = /(됐고|넘어가|넘어갑시다|다음\s*(거|것|질문|으로)|다음$|패스|스킵|건너뛰)/;
 const DONE_RE = /^(없어|없습니다|없네|없음|이 ?정도|그만|됐어|됐습니다|충분|끝|이게 다|다 ?했|여기까지|더는 없|더 없)/;
-const YES_RE = /^(네|예|응|어|좋아|좋습니다|좋네|맞아|맞습니다|그래|ㅇㅇ|ㅇㅋ|오케이|ok|okay|이대로|그대로|2부|시작|계속|진행)/i;
+/** 예: 낱말 뒤가 끝·띄어쓰기·문장 부호·「요」여야 한다(「어려워」가 「어」로 예가 되지 않게) */
+const YES_RE = /^(네|넵|예|응|어|좋아|좋습니다|좋네|맞아|맞습니다|그래|ㅇㅇ|ㅇㅋ|오케이|ok|okay|이대로|그대로|2부|시작|계속|진행)(요|해|해요|할게|할게요|하자|합시다|가자|갑시다|시작|좋아요|적기|적어|적어\s*줘)?(\s|[.,!~]|$)/i;
 const PAUSE_RE = /(여기까지|오늘은|그만|쉬었다|쉴래|나중에|다음에)/;
 const HELD_RE = /(보류)/;
 
 export const isDontKnowText = (t: string): boolean => {
   const s = squash(t);
+  if (DEFER_RE.test(s)) return true;
+  if (DONT_KNOW_HEAD_RE.test(s)) {
+    const p = PIVOT_RE.exec(s);
+    return !(p && coreLen(p[3]!) >= 6 && !DONT_KNOW_RE.test(p[3]!) && !DEFER_RE.test(p[3]!));
+  }
   return coreLen(s) <= 25 && DONT_KNOW_RE.test(s);
 };
 export const isMetaText = (t: string): boolean => {
   const s = squash(t);
   return META_RE.test(s) && (coreLen(s) <= 45 || /[?？]\s*$/.test(s));
 };
-export const isSkipText = (t: string): boolean => SKIP_RE.test(squash(t)) && coreLen(t) <= 20;
+export const isSkipText = (t: string): boolean => coreLen(t) <= 20 && (SKIP_RE.test(squash(t)) || SKIP_ANY_RE.test(squash(t)));
 export const isDoneText = (t: string): boolean => DONE_RE.test(squash(t)) && coreLen(t) <= 20;
-export const isYesText = (t: string): boolean => YES_RE.test(squash(t)) && coreLen(t) <= 15;
+/** 명시적인 예만(물음표·메타 말이 섞이면 아님) */
+export const isYesText = (t: string): boolean => {
+  const s = squash(t);
+  return YES_RE.test(s) && coreLen(s) <= 15 && !/[?？]/.test(s) && !META_RE.test(s);
+};
+export const isOffTopicText = (t: string): boolean => coreLen(t) <= 25 && OFF_TOPIC_RE.test(squash(t));
+/** 장애물 칸에서 「없어」 */
+export const isNoneText = (t: string): boolean => coreLen(t) <= 20 && NONE_RE.test(squash(t));
+/** 자모·웃음만(ㅇㅇ·ㅋㅋ) */
+export const isJamoOnly = (t: string): boolean => {
+  const c = t.replace(/[\s.,!?…~·'"]/g, "");
+  return !!c && /^[ㄱ-ㅎㅏ-ㅣ]+$/.test(c);
+};
 
 /**
  * 글만 보고 고른 말 종류. 확실한 「답이 아님」(dont_know·question_or_meta·skip)만 낸다 — 그 밖은 null(모델·칸 검사가 정함).
  * 메타를 먼저 본다(「모르겠는데 이거 버그야?」는 질문).
  */
-export function localKind(text: string): Exclude<TurnKind, "answer" | "partial" | "correction" | "off_topic"> | null {
+export function localKind(text: string): Exclude<TurnKind, "answer" | "partial" | "correction"> | null {
   const s = squash(text);
   if (!s) return "dont_know";
   if (isMetaText(s)) return "question_or_meta";
   if (isSkipText(s)) return "skip";
   if (isDontKnowText(s)) return "dont_know";
+  if (isOffTopicText(s)) return "off_topic";
   return null;
 }
 
 /** 칸에 쓸 문장이 「답이 아닌 말」로 보이면 true(모델이 그런 말을 정리 문장으로 낸 경우까지 막는다) */
 export const looksLikeNonAnswer = (t: string): boolean => {
   const s = squash(t);
-  return !s || isDontKnowText(s) || META_RE.test(s) || /[?？]\s*$/.test(s);
+  return !s || isDontKnowText(s) || META_RE.test(s) || /[?？]\s*$/.test(s) || isOffTopicText(s) || isSkipText(s) || isNoneText(s);
 };
 
 // ── 칸 검사 ─────────────────────────────
@@ -102,17 +134,25 @@ function common(raw: unknown, max: number): Check {
   const t = squash(raw);
   if (coreLen(t) < 2) return bad("너무 짧아요");
   if (t.length > max) return bad(`${max}자를 넘어요`);
+  if (isJamoOnly(t)) return bad("자모만 있어요");
+  const core = t.replace(/[\s.,!?…~·'"()\-]/g, "");
+  if (!/[가-힣]/.test(core) && !/\d/.test(core) && core.length <= 12) return bad("알아볼 수 있는 말로요");
   if (looksLikeNonAnswer(t)) return bad("답이 아닌 말이에요");
   return { ok: true, value: t };
 }
 
 /** 되고 싶은 모습: 사용자 말을 살린 1~3문장. 사용자가 말한 숫자는 남겨도 된다(O-26 — 세는 칸이 아니라 그림 글) */
-export function validateVision(raw: unknown): Check {
+export function validateVision(raw: unknown, area = ""): Check {
   const c = common(raw, 300);
   if (!c.ok) return c;
   if (sentenceCount(c.value) > 3) return bad("세 문장 안으로요");
+  const bare = c.value.replace(/[.,!~]$/, "");
+  if (bare === area.trim() || (AREA_CHOICES as readonly string[]).includes(bare)) return bad("영역 이름이 아니라 그 영역의 모습으로요");
   return c;
 }
+
+/** 방향의 「지향」 표지: 어떻게 사는지(~게·~히·~며·~고·삶·산다·사람·~으로 …) */
+const ORIENT_RE = /(삶|산다|살아|사는|살기|살고|살자|사람|인생|하며|면서|으로|로\s|[게히]\s|[게히]$|[게히][.,]|며\s|고\s|는\s*쪽|향해|지키|아끼|챙기|누리)/;
 
 /**
  * 방향: 1~2문장, 숫자 없음(O-04 — 인생 층 숫자 없음), 지향이 있어야(낱말 둘 이상이고 영역 이름 나열만은 아님).
@@ -128,6 +168,7 @@ export function validateDirection(raw: unknown, areaNames: string[] = []): Check
   if (words.length < 2) return bad("어느 쪽으로 가는지가 보이게 조금만 더요");
   const names = new Set(areaNames.map((a) => a.trim()));
   if (words.every((w) => names.has(w.replace(/[.,]$/, "")))) return bad("영역 이름만 있어요");
+  if (!ORIENT_RE.test(t)) return bad("할 일이 아니라 어느 쪽으로 사는지가 보이게요");
   return c;
 }
 
@@ -141,11 +182,46 @@ export function validateGoal(raw: unknown, year: number, areaNames: string[] = [
   if (span && Number(span[1]) > 1) return bad("여러 해 목표는 인생 층 모습으로 두고, 올해 몫을 적어 주세요");
   if (/(\d+)\s*년\s*(안|이내|뒤|후)/.test(t) === false && /(평생|언젠가|은퇴 ?후)/.test(t)) return bad("올해 안에 할 수 있는 몫으로요");
   if (areaNames.includes(t) || /\s쪽$/.test(t)) return bad("영역이 아니라 할 일로요");
+  if (coreLen(t) < 4) return bad("조금 더 구체적인 할 일로요");
+  if (/(하게|롭게|있게|답게|처럼)\s*(산다|살기|살자|살고\s*싶|지내기|지낸다|지내자)[.!]?$/.test(t)) return bad("삶의 방향에 가까워요 — 올해 할 일로요");
   return c;
 }
 
 /** 장애물 if-then 한 쪽 */
-export const validateObstaclePart = (raw: unknown): Check => common(raw, 200);
+export const validateObstaclePart = (raw: unknown): Check => {
+  if (typeof raw === "string" && isNoneText(raw)) return bad("장애물이 없다는 말이에요");
+  return common(raw, 200);
+};
+
+const FREQ_RE = /(매일|날마다|매주|매달|매월|꾸준히|항상|늘|반드시|빠짐없이|하루도|최대한|더 많이|자주)/g;
+/** 숫자 ↔ 우리말 수(「하나 나가기」를 「1번」으로 정리한 것은 넘은 게 아님) */
+const KO_NUM: Record<string, RegExp> = {
+  "1": /(한|하나|일)\s?/,
+  "2": /(두|둘|이)\s?/,
+  "3": /(세|셋|삼)\s?/,
+  "4": /(네|넷|사)\s?/,
+  "5": /(다섯|오)\s?/,
+  "6": /(여섯|육)/,
+  "7": /(일곱|칠)/,
+  "8": /(여덟|팔)/,
+  "9": /(아홉|구)/,
+  "10": /(열|십)/,
+  "20": /(스무|스물|이십)/,
+  "100": /(백)/,
+};
+const KO_COUNT_RE = /(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|백|천|만)\s?(번|권|개|달|주|시간|분|회|편|곳|명|킬로|키로|km|kg)/;
+/**
+ * 모델 정리 문장이 사용자 말을 넘었나(O-26 보강): 사용자가 하지 않은 빈도·정도 말, 사용자 말에 없는 숫자(해 숫자 빼고 —
+ * 「한 달에 한 권」처럼 사용자가 셀 말을 했으면 숫자로 바꾼 것은 받는다). 넘었으면 까닭, 아니면 null.
+ */
+export function exceedsUser(statement: string, userWords: string, year?: number): string | null {
+  const st = squash(statement);
+  const u = squash(userWords);
+  for (const m of st.matchAll(FREQ_RE)) if (!u.includes(m[1]!)) return `사용자가 말하지 않은 「${m[1]}」`;
+  const nums = [...st.matchAll(/\d+/g)].map((m) => m[0]).filter((n) => Number(n) !== year);
+  if (nums.length && !KO_COUNT_RE.test(u)) for (const n of nums) if (!u.includes(n) && !KO_NUM[n]?.test(u)) return `사용자가 말하지 않은 숫자 ${n}`;
+  return null;
+}
 
 /** 영역 이름들(글·배열) — 「모르겠어」 같은 말은 버린다 */
 export function parseAreaNames(answer: unknown, max = 12): string[] {
@@ -175,6 +251,8 @@ export function splitIfThen(text: string): { if: string; then: string } {
 
 const ADVICE_RE = /(하세요|[어아해여]\s?보세요|하시길|하시는 ?게 좋|하는 ?게 좋|추천해|추천드|권해 ?드|권합니다|해야 (해요|합니다)|하셔야)/;
 const WHY_RE = /(^|\s)왜(요|\s|\?|？|$)/;
+/** 「…인가요, 그리고 …까요?」 — 물음표가 하나여도 질문이 둘 */
+const DOUBLE_Q_RE = /(까요|나요|가요|인가요|는가요|을까|일까|인가|는지요|던가요|세요|ㄹ까|니|냐)\s*(,|，|\s그리고\s|\s또는\s|\s아니면\s|\s혹은\s|\s또\s)\s*\S/;
 const LIFE_NUMBER_RE = /\d+\s*(kg|킬로|키로|번|회|원|만 ?원|%|퍼센트|권|개|시간|분|km)/i;
 
 export interface Reply {
@@ -207,6 +285,8 @@ export function checkReply(r: Reply, mode: TurnMode, lifeLayer: boolean): string
   if (sentenceCount(q) > 2) return "질문이 두 문장을 넘음";
   if (q.length > 180) return "질문이 김";
   if (WHY_RE.test(q)) return "「왜」로 물음";
+  if (DOUBLE_Q_RE.test(q)) return "물음표 하나에 질문 둘";
+  if (/몇\s*점/.test(q) && /(오르|올라|높아|나아지)/.test(q)) return "척도 두 단계를 한 번에(몇 점 → 1점 오르면은 두 턴으로)";
   if (ADVICE_RE.test(q.replace(/[?？].*$/, "").split(/[.!]\s/).slice(0, -1).join(" "))) return "묻지 않은 충고";
   if (lifeLayer && LIFE_NUMBER_RE.test(q)) return "인생 층 질문에 숫자 목표";
   if (r.choices.length > 4) return "보기가 넷을 넘음";
@@ -290,30 +370,54 @@ export interface ScriptContext {
   first?: boolean;
 }
 
-/** 가설 칩(모델이 없을 때): 앞 답에서 끌어낸 것 먼저, 모자라면 영역 힌트 */
+/** 보기 다듬기: 설명은 고르면 칸에 들어갈 글(value)과 같게 — 보기에 보이는 글과 적히는 글이 어긋나지 않게(O-26 보강) */
+export const withValueDescription = (c: Choice): Choice =>
+  c.value && c.value !== c.label ? { ...c, description: c.value } : { label: c.label, ...(c.value ? { value: c.value } : {}) };
+
+/** 검사를 넘은 모습만(가설 칩 재료 — 「ㅇㅇ」 같은 말을 되쓰지 않게) */
+const goodVisions = (ctx: ScriptContext) => ctx.visions.filter((v) => v.statement.trim() && validateVision(v.statement, v.area).ok);
+
+/** 가설 칩(모델이 없을 때): 앞 답에서 끌어낸 것 먼저, 모자라면 영역 힌트. 값은 모두 그 칸 검사를 넘는 것만 */
 export function scriptHypotheses(slot: SlotInfo, ctx: ScriptContext): Choice[] {
   if (slot.key.startsWith("vision:")) {
     const area = slot.area ?? "";
-    const saved = ctx.saved.areas.find((a) => a.name === area && a.vision.trim());
-    const hints = AREA_HINTS[area] ?? [
-      { label: "지금보다 편안한 모습", description: "애쓰지 않아도 되는 모습" },
-      { label: "지금보다 자유로운 모습", description: "스스로 고르는 게 많은 모습" },
-    ];
-    return [...(saved ? [{ label: "지난번 적은 모습", description: shorten(saved.vision, 40), value: saved.vision }] : []), ...hints].slice(0, 3);
+    const saved = ctx.saved.areas.find((a) => a.name === area && validateVision(a.vision, area).ok);
+    const hints = (
+      AREA_HINTS[area] ?? [
+        { label: "지금보다 편안한 모습", description: "애쓰지 않아도 마음이 놓이는 모습" },
+        { label: "지금보다 자유로운 모습", description: "스스로 고르는 게 많은 모습" },
+      ]
+    ).map((h) => ({ label: h.label, value: h.description ?? h.label }));
+    return [...(saved ? [{ label: "지난번 적은 모습", value: saved.vision }] : []), ...hints].slice(0, 3).map(withValueDescription);
   }
   if (slot.key === "direction") {
-    const vs = ctx.visions.filter((v) => v.statement.trim()).slice(0, 3);
-    const out: Choice[] = vs.map((v) => ({ label: `${josa(v.area, "을", "를")} 중심에`, description: shorten(v.statement, 40), value: /\d/.test(v.statement) ? `${josa(v.area, "을", "를")} 삶의 중심에 두고 산다` : `${squash(v.statement).replace(/[.。]$/, "")} — 이것을 삶의 중심에 두고 산다` }));
+    const areaNames = ctx.visions.map((v) => v.area);
+    const out: Choice[] = [];
+    for (const v of goodVisions(ctx).slice(0, 3)) {
+      // 모습 글에 숫자(8kg·10km)가 있으면 방향 칩에 옮기지 않는다 — 영역 이름으로 묶는다
+      const fromStatement = `${squash(v.statement).replace(/[.。]$/, "")}, 그 쪽을 삶의 중심에 두고 산다`;
+      const value = !/\d/.test(v.statement) && validateDirection(fromStatement, areaNames).ok && fromStatement.length <= 80 ? fromStatement : `${josa(v.area, "을", "를")} 삶의 중심에 두고 산다`;
+      out.push({ label: `${josa(v.area, "을", "를")} 중심에`, value });
+    }
     // 지난번 방향은 지금 검사(1~2문장·숫자 없음)를 넘을 때만 — 고르면 같은 검사를 거친다
-    if (ctx.saved.direction.trim() && validateDirection(ctx.saved.direction).ok) out.unshift({ label: "지난번 방향 그대로", description: shorten(ctx.saved.direction, 40), value: ctx.saved.direction });
-    while (out.length < 2) out.push(out.length ? { label: "편안하고 자유롭게", value: "서두르지 않고, 내가 고른 일로 편안하고 자유롭게 산다" } : { label: "건강하게 오래", value: "몸과 마음을 아끼며 오래 즐겁게 산다" });
-    return out.slice(0, 3);
+    if (ctx.saved.direction.trim() && validateDirection(ctx.saved.direction, areaNames).ok) out.unshift({ label: "지난번 방향 그대로", value: ctx.saved.direction });
+    const fill = [
+      { label: "건강하게 오래", value: "몸과 마음을 아끼며 오래 즐겁게 산다" },
+      { label: "편안하고 자유롭게", value: "서두르지 않고, 내가 고른 일로 편안하고 자유롭게 산다" },
+    ];
+    for (const f of fill) if (out.length < 2) out.push(f);
+    return out.filter((c) => validateDirection(c.value, areaNames).ok).slice(0, 3).map(withValueDescription);
   }
   if (slot.key === "goals") {
-    const vs = ctx.visions.filter((v) => v.statement.trim()).slice(0, 3);
-    const out: Choice[] = vs.map((v) => ({ label: `${v.area}에서 한 걸음`, description: shorten(v.statement, 40), value: `${v.area}: 올해 안에 ${shorten(v.statement, 30)} 쪽으로 한 걸음` }));
-    while (out.length < 2) out.push(out.length ? { label: "몸 쪽 한 가지", value: `${ctx.year}년 운동 100번` } : { label: "배움 쪽 한 가지", value: `${ctx.year}년 책 12권 읽기` });
-    return out.slice(0, 3);
+    const out: Choice[] = goodVisions(ctx)
+      .slice(0, 3)
+      .map((v) => ({ label: `${v.area}에서 한 걸음`, value: `${v.area} 쪽으로 ${ctx.year}년에 습관 하나 만들기` }));
+    const fill = [
+      { label: "배움 쪽 한 가지", value: `${ctx.year}년 책 12권 읽기` },
+      { label: "몸 쪽 한 가지", value: `${ctx.year}년 운동 100번` },
+    ];
+    for (const f of fill) if (out.length < 2) out.push(f);
+    return out.filter((c) => validateGoal(c.value, ctx.year).ok).slice(0, 3).map(withValueDescription);
   }
   return [];
 }
@@ -322,15 +426,16 @@ export function scriptHypotheses(slot: SlotInfo, ctx: ScriptContext): Choice[] {
 export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, userText = ""): Reply {
   const r = (lead: string | null, question: string, choices: Choice[] = []): Reply => ({ lead, question, target: slot.key, choices });
   const k = slot.key;
-  if (mode === "reask") {
-    const bug = /(버그|버근|오류|에러|고장|이상|나한테 하는 말)/.test(userText);
-    return r(bug ? "오류가 아니에요, 제가 묻는 차례였어요." : "제 질문이 어렵게 들렸네요.", `지금은 ${slot.explain} ${askLine(slot, ctx)}`);
-  }
+  if (mode === "reask") return r(reaskLead(userText), `지금은 ${slot.explain} ${askLine(slot, ctx)}`);
   if (mode === "gate") {
     const vs = ctx.visions.filter((v) => v.statement).length;
+    // 다시 보일 때(gate 에서 답이 아닌 말): 2부가 무엇인지 한 문장 + 같은 보기
+    const again = squash(userText)
+      ? `${/(버그|버근|오류|에러|고장)/.test(userText) ? "오류가 아니에요. " : ""}2부에서는 1부에서 그린 모습을 바탕으로 ${ctx.year}년 한 해 할 일을 정해요.`
+      : null;
     return r(
-      `1부를 마쳤어요, 영역 ${ctx.visions.length}개 가운데 ${vs}개의 모습을 적었어요.`,
-      "이어서 2부 — 올해 목표로 넘어갈까요?",
+      again ?? `1부를 마쳤어요, 영역 ${ctx.visions.length}개 가운데 ${vs}개의 모습을 적었어요.`,
+      again ? "아래에서 하나 골라 주시겠어요?" : "이어서 2부 — 올해 목표로 넘어갈까요?",
       [
         { label: "2부 시작", description: `${ctx.year}년 목표·세는 법·장애물` },
         ...(ctx.heldInPhase1 ? [{ label: "보류한 칸 먼저", description: `1부에서 미룬 ${ctx.heldInPhase1}칸을 다시 봐요` }] : []),
@@ -369,9 +474,16 @@ export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, u
     if (mode === "reframe") return r("괜찮아요, 처음엔 다들 그래요.", `앞에 적은 모습 가운데 ${ctx.year}년에 한 걸음 다가간다면 어느 쪽일까요?`);
     if (mode === "hypotheses") return r(null, "앞에 적은 모습에서 끌어내 봤어요, 가까운 게 있나요?", scriptHypotheses(slot, ctx));
     const had = ctx.saved.yearGoals;
+    // 2부 첫 질문: 2부가 무엇인지 한 문장 + 1부 모습 하나를 이어 받아 묻는다
+    const v = goodVisions(ctx)[0];
+    if (!ctx.goals.length && v)
+      return r(
+        had.length ? `이제 ${ctx.year}년 한 해 몫을 정해요, 이미 ${had.length}개의 목표가 있어요.` : `이제 ${ctx.year}년 한 해 몫을 정해요.`,
+        `${v.area} 쪽으로 올해 꼭 해 보고 싶은 일이 있나요?`,
+      );
     return r(had.length ? `이미 ${had.length}개의 ${ctx.year}년 목표가 있어요.` : null, `${ctx.year}년에 이루고 싶은 일은 무엇인가요?`);
   }
-  if (k === "measures") return r("목표마다 세는 법을 잡아 봤어요.", "이대로 셀까요, 바꿀 것이 있나요?", [{ label: "이대로 좋아요", value: "이대로 좋아요" }]);
+  if (k === "measures") return r("목표마다 세는 법을 잡아 봤어요.", "이대로 세어도 될까요?", [{ label: "이대로 좋아요", value: "이대로 좋아요" }]);
   if (k.startsWith("obstacle:")) {
     const g = shorten(slot.goal ?? "", 30);
     if (mode === "plan") return r(null, "그럴 때는 무엇을 하기로 할까요?");
@@ -385,6 +497,14 @@ export function scriptTurn(slot: SlotInfo, mode: TurnMode, ctx: ScriptContext, u
     return r(null, `「${g}」${josa(g, "을", "를").slice(g.length)} 가로막을 만한 것이 있다면 무엇일까요?`);
   }
   return r(null, "이어서 여쭤도 될까요?");
+}
+
+/** 질문/메타에 먼저 답하는 한 문장(대본) */
+function reaskLead(userText: string): string {
+  if (/(버그|버근|오류|에러|고장|이상|나한테 하는 말)/.test(userText)) return "오류가 아니에요, 제가 묻는 차례였어요.";
+  if (/(저장|어디에?\s*(들어|쓰))/.test(userText)) return "아직 아무 데도 저장하지 않아요, 끝에서 확정해야 계획에 들어가요.";
+  if (/(추상|쉽게|어려|예(를|시))/.test(userText)) return "더 쉽게 여쭐게요.";
+  return "제 질문이 어렵게 들렸네요.";
 }
 
 /** 지금 칸을 다시 묻는 한 줄(질문/메타 뒤) */

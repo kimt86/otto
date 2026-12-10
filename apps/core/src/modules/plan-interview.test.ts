@@ -55,6 +55,11 @@ describe("계획 인터뷰 API", () => {
     const id = iv.threadId as string;
     const year = iv.year as number;
     const ans = async (answer: unknown, extra: Record<string, unknown> = {}) => (await call(c, "POST", `/plan/interview/${id}/answer`, { answer, ...extra })).body.interview;
+    /** 모델 없이 받은 글은 「이렇게 적어 둘까요?」 → 그대로 적기 */
+    const put = async (answer: unknown) => {
+      const r = await ans(answer);
+      return r.question?.mode === "confirm" ? ans("그대로 적기", { intent: "choice" }) : r;
+    };
     let q = await ans(["건강", "일"], { intent: "choice", questionId: iv.question.id });
     expect(q.question).toMatchObject({ slot: "vision:건강", area: "건강" });
     q = await ans("나중에", { intent: "skip" });
@@ -70,13 +75,15 @@ describe("계획 인터뷰 API", () => {
     q = await ans("글쎄, 잘 모르게");
     expect(q).toMatchObject({ lastKind: "dont_know", question: { slot: "direction", mode: "reframe" } });
     q = await ans("즐겁게 일하며 가볍게 산다");
+    expect(q.question).toMatchObject({ slot: "direction", mode: "confirm" });
+    q = await ans("그대로 적기", { intent: "choice" });
     expect(q.question.slot).toBe("gate");
     // 보류한 칸 먼저(건강의 모습)
     q = (await call(c, "POST", `/plan/interview/${id}/resume`, { from: "held" })).body.interview;
     expect(q.question.slot).toBe("vision:건강");
     q = await ans("가벼운 몸");
     q = await ans("2부 시작", { intent: "choice" });
-    q = await ans(["운동 100번", "책 24권", "일기 100편", "마음 편히", "가족 여행", "새 언어"].join("\n"));
+    q = await put(["운동 100번", "책 24권", "일기 100편", "마음 편히", "가족 여행", "새 언어 배우기"].join("\n"));
     expect(q.question.slot).toBe("measures");
     q = await ans("이대로 좋아요", { intent: "choice" });
     for (let i = 0; i < 3; i++) q = await ans("나중에", { intent: "skip" });

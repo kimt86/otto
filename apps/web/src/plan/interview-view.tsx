@@ -2,8 +2,10 @@
 //   - 대화 단: 방금 내 말(보내자마자 보이는 메아리) → OTTO 반영 한 문장 → 질문(display) → 보기(label+설명, AskUserQuestion 꼴)
 //     → 조용한 낱말 「잘 모르겠어요 · 나중에」(늘). 답은 맨 아래 OTTO 줄(글 + 받아쓰기 + 보내기). 모델이 생각하는 동안 생각 점.
 //   - 실시간 초안: 칸이 채워지는 대로 방향·영역 모습·올해 목표·장애물이 놓인다. 보류한 칸은 빈칸. 넓은 화면은 오른쪽 단, 폰은 「초안」 시트.
-//   - 위에 1부·2부 걸음 점(채움·보류·지금). 다시 열면 3줄 요약 + 「이어서 · 보류한 칸부터」.
-//   - 확정: 예/아니오가 아니라 항목마다 그대로 · 고치기 · 빼기(그대로가 기본). 올해 목표가 다섯을 넘으면 순서를 골라 위 다섯을 정한다.
+//   - 위에 지금 칸 이름 · 몇째/모두, 1부·2부 걸음 점(채움·점선 = 보류·지금 — 누르면 초안에서 그 칸), 1부 동안은 2부 차례 미리 보기.
+//     다시 열면 3줄 요약 + 「이어서 · 보류한 칸부터」.
+//   - 확정: 글이 기본(누르면 그 자리에서 고치기), 항목 끝 작은 「빼기」, 아래 붙는 확정 줄(「8개 가운데 7개 확정 · 1개 뺌」).
+//     정리 문장 밑에는 내 말(quote)을 작게. 올해 목표가 다섯을 넘으면 순서를 골라 위 다섯을 정한다.
 // 몸(InterviewBody)은 상태 없는 부품 — 시험은 정적 그림 + interviewActions(React 없이).
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Field, Icon, Lead, OttoDot, Sheet, WordLinks } from "../design/index.ts";
@@ -38,10 +40,17 @@ export interface IvState {
   recap: boolean;
   /** 폰: 초안 시트 */
   sheet: boolean;
+  /** 걸음 점을 눌러 초안에서 볼 칸 */
+  focus: string | null;
   edit: ConfirmEdit | null;
 }
 
-export const EMPTY_IV: IvState = { view: null, text: "", picked: [], said: null, busy: false, recap: false, sheet: false, edit: null };
+export const EMPTY_IV: IvState = { view: null, text: "", picked: [], said: null, busy: false, recap: false, sheet: false, focus: null, edit: null };
+
+/** 장애물 칸 「없어」로 닫힌 표시(core NO_OBSTACLE) */
+export const NO_OBSTACLE = "장애물 없음";
+export const obstacleLine = (o: { if: string; then: string } | null | undefined): string | null =>
+  !o || (!o.if && !o.then) ? null : o.if === NO_OBSTACLE ? NO_OBSTACLE : `막히면 ${o.if} → ${o.then || "…"}`;
 
 export const editFromDraft = (d: InterviewDraft): ConfirmEdit => ({
   direction: { mode: "keep", text: d.direction },
@@ -113,6 +122,32 @@ export function phaseTitle(v: InterviewView): string {
   return v.phase === 1 ? "1부 · 인생" : `2부 · ${v.year}년`;
 }
 
+/** 지금 칸 이름 · 몇째/모두(「방향 · 4/5」). 장애물 칸 이름은 짧게 */
+export function nowLine(v: InterviewView): string {
+  const i = v.steps.findIndex((d) => d.current);
+  const d = v.steps[i];
+  if (!d) return `${v.question?.slot === "gate" ? "1부 정리 · " : ""}${v.progress.done}/${v.progress.total}`;
+  const name = d.key.startsWith("obstacle:") ? "장애물" : d.label;
+  return `${name} · ${i + 1}/${v.steps.length}`;
+}
+
+/** 2부가 시작되기 전에 보이는 2부 차례 */
+export const PHASE2_PREVIEW = "목표 → 세는 법 → 장애물 → 확정";
+
+/** 확정 줄 셈: 모두 · 확정 · 뺌 · 빈칸 */
+export function confirmCount(d: InterviewDraft, e: ConfirmEdit): { total: number; kept: number; dropped: number; blank: number } {
+  const items: { mode: ItemMode; text: string }[] = [
+    ...(d.scope !== "year" ? [{ mode: e.direction.mode, text: e.direction.text }, ...e.areas.map((a) => ({ mode: a.mode, text: a.vision }))] : []),
+    ...(d.scope !== "life" ? e.goals.map((g) => ({ mode: g.mode, text: g.text })) : []),
+  ];
+  const dropped = items.filter((i) => i.mode === "drop").length;
+  const blank = items.filter((i) => i.mode !== "drop" && !i.text.trim()).length;
+  return { total: items.length, kept: items.length - dropped - blank, dropped, blank };
+}
+
+export const countLine = (c: ReturnType<typeof confirmCount>): string =>
+  [`${c.total}개 가운데 ${c.kept}개 확정`, ...(c.dropped ? [`${c.dropped}개 뺌`] : []), ...(c.blank ? [`빈칸 ${c.blank}개`] : [])].join(" · ");
+
 export function dotsByPhase(v: InterviewView): { phase: 1 | 2; title: string; dots: InterviewStepDot[] }[] {
   const out: { phase: 1 | 2; title: string; dots: InterviewStepDot[] }[] = [];
   const p1 = v.steps.filter((s) => s.phase === 1);
@@ -124,6 +159,9 @@ export function dotsByPhase(v: InterviewView): { phase: 1 | 2; title: string; do
 
 // ── 단추 일 ─────────────────────────────
 
+/** 초안 단이 따로 없는 폭(interview.css 1000px 와 같은 값) */
+const narrow = (): boolean => typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 999px)").matches;
+
 export interface InterviewActions {
   start(scope: InterviewScope): Promise<void>;
   setText(t: string): void;
@@ -133,6 +171,10 @@ export interface InterviewActions {
   resume(from: "held" | "here"): Promise<void>;
   closeRecap(): void;
   openSheet(open: boolean): void;
+  /** 걸음 점: 초안에서 그 칸(폰은 시트를 연다) */
+  focusSlot(key: string): void;
+  /** 메아리 「고치기」: 방금 보낸 말을 글 칸에 다시 */
+  editSaid(): void;
   setEdit(e: ConfirmEdit): void;
   confirm(): Promise<void>;
 }
@@ -179,6 +221,11 @@ export function interviewActions(
       }),
     closeRecap: () => o.set({ recap: false }),
     openSheet: (open) => o.set({ sheet: open }),
+    focusSlot: (key) => o.set({ focus: key, sheet: narrow() }),
+    editSaid: () => {
+      const said = o.get().said;
+      if (said) o.set({ text: said });
+    },
     setEdit: (e) => o.set({ edit: e }),
     confirm: () =>
       run(async () => {
@@ -193,65 +240,97 @@ export function interviewActions(
 
 // ── 그림: 조각 ─────────────────────────────
 
-function Dots({ v }: { v: InterviewView }) {
+function Dots({ v, act }: { v: InterviewView; act: InterviewActions }) {
+  const groups = dotsByPhase(v);
+  const anyHeld = v.steps.some((d) => d.status === "held");
   return (
     <div className="plan-iv-dots" data-dots>
-      {dotsByPhase(v).map((g) => (
-        <div key={g.phase} className={`plan-iv-dots__phase${g.phase === v.phase ? " plan-iv-dots__phase--on" : ""}`}>
-          <span className="t-caption plan-iv-dots__title">{g.title}</span>
-          <ol className="plan-iv-dots__row" aria-label={g.title}>
-            {g.dots.map((d) => (
-              <li key={d.key} className={`plan-iv-dot plan-iv-dot--${d.status}${d.current ? " plan-iv-dot--now" : ""}`} title={d.label} aria-label={`${d.label} — ${d.current ? "지금" : d.status === "set" ? "채움" : d.status === "held" ? "보류" : "남음"}`} />
-            ))}
-          </ol>
-        </div>
-      ))}
+      <p className="t-ui plan-iv-dots__now" data-dots-now>
+        {nowLine(v)}
+      </p>
+      <div className="plan-iv-dots__groups">
+        {groups.map((g) => (
+          <div key={g.phase} className={`plan-iv-dots__phase${g.phase === v.phase ? " plan-iv-dots__phase--on" : ""}`}>
+            <span className="t-caption plan-iv-dots__title">{g.title}</span>
+            <ol className="plan-iv-dots__row" aria-label={g.title}>
+              {g.dots.map((d) => (
+                <li key={d.key}>
+                  <button
+                    type="button"
+                    className={`plan-iv-dot plan-iv-dot--${d.status}${d.current ? " plan-iv-dot--now" : ""}`}
+                    title={d.label}
+                    aria-label={`${d.label} — ${d.current ? "지금" : d.status === "set" ? "채움" : d.status === "held" ? "보류" : "남음"}`}
+                    onClick={() => act.focusSlot(d.key)}
+                  />
+                </li>
+              ))}
+            </ol>
+            {g.phase === 2 && v.phase === 1 && <span className="t-caption plan-iv-dots__preview">{PHASE2_PREVIEW}</span>}
+          </div>
+        ))}
+      </div>
+      {anyHeld && (
+        <p className="t-caption plan-iv-dots__legend" data-legend>
+          <i className="plan-iv-dot plan-iv-dot--held" aria-hidden="true" /> 점선은 보류한 칸 · 점을 누르면 초안에서 봐요
+        </p>
+      )}
     </div>
   );
 }
 
+/** 정리 문장 밑 내 말(정리와 같으면 안 보임) */
+const Quote = ({ quote, text }: { quote: string; text: string }) =>
+  quote && quote.trim() !== text.trim() ? <span className="t-caption plan-iv-quote" data-quote>내 말 「{quote}」</span> : null;
+
 const Blank = ({ held }: { held: boolean }) => <span className={`plan-iv-blank${held ? " plan-iv-blank--held" : ""}`}>{held ? "보류" : "　"}</span>;
 
-/** 실시간 초안 */
-export function DraftPanel({ v }: { v: InterviewView }) {
+/** 실시간 초안. focus 칸은 표시하고 그 자리로 굴린다 */
+export function DraftPanel({ v, focus = null }: { v: InterviewView; focus?: string | null }) {
   const d = v.draft;
   const cur = v.question?.slot;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    box.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [focus]);
+  const cls = (key: string) => [cur === key ? "plan-iv-panel--now" : "", focus === key ? "plan-iv-panel--focus" : ""].filter(Boolean).join(" ") || undefined;
   return (
-    <div className="plan-iv-panel" data-draft-panel>
+    <div className="plan-iv-panel" data-draft-panel ref={box}>
       <p className="t-label plan-iv-panel__eyebrow">초안 · 확정 전에는 어디에도 쓰지 않아요</p>
       {d.scope !== "year" && (
         <section className="plan-iv-panel__sec">
           <h2 className="t-label">방향</h2>
-          <p className={`t-lead plan-iv-panel__direction${cur === "direction" ? " plan-iv-panel--now" : ""}`} data-status={d.directionStatus}>
-            {d.direction || <Blank held={d.directionStatus === "held"} />}
-          </p>
+          <div className={cls("direction")} data-key="direction" data-status={d.directionStatus}>
+            <p className="t-lead plan-iv-panel__direction">{d.direction || <Blank held={d.directionStatus === "held"} />}</p>
+            <Quote quote={d.directionQuote} text={d.direction} />
+          </div>
           {d.areas.length > 0 && <h2 className="t-label">영역과 모습</h2>}
           <ul className="plan-iv-panel__areas">
             {d.areas.map((a) => (
-              <li key={a.name} data-status={a.status} className={cur === `vision:${a.name}` ? "plan-iv-panel--now" : undefined}>
+              <li key={a.name} data-status={a.status} data-key={`vision:${a.name}`} className={cls(`vision:${a.name}`)}>
                 <span className="t-ui plan-iv-panel__area">{a.name}</span>
-                <span className="t-body plan-iv-panel__vision">{a.vision || <Blank held={a.status === "held"} />}</span>
+                <span className="plan-iv-panel__vision">
+                  <span className="t-body">{a.vision || <Blank held={a.status === "held"} />}</span>
+                  <Quote quote={a.quote} text={a.vision} />
+                </span>
               </li>
             ))}
           </ul>
         </section>
       )}
       {d.scope !== "life" && (
-        <section className="plan-iv-panel__sec">
+        <section className="plan-iv-panel__sec" data-key="goals">
           <h2 className="t-label">{d.year}년 목표</h2>
           {d.yearGoals.length === 0 ? (
             <p className="t-body t-ink-3">{v.draft.held.some((h) => h.key === "goals") ? <Blank held /> : "아직 없어요"}</p>
           ) : (
             <ol className="plan-iv-panel__goals">
               {d.yearGoals.map((g) => (
-                <li key={g.id} data-over={g.overCap || undefined}>
+                <li key={g.id} data-over={g.overCap || undefined} data-key={`obstacle:${g.id}`} className={cls(`obstacle:${g.id}`)}>
                   <p className="t-body plan-iv-panel__goal">{g.text}</p>
+                  <Quote quote={g.quote} text={g.text} />
                   <p className="t-caption">{g.explain}</p>
-                  {g.obstacle && (
-                    <p className="t-caption plan-iv-panel__if">
-                      막히면 {g.obstacle.if} → {g.obstacle.then || "…"}
-                    </p>
-                  )}
+                  {obstacleLine(g.obstacle) && <p className="t-caption plan-iv-panel__if">{obstacleLine(g.obstacle)}</p>}
                 </li>
               ))}
             </ol>
@@ -309,17 +388,27 @@ function Turn({ v, s, act }: { v: InterviewView; s: IvState; act: InterviewActio
     <section className="plan-iv-turn" data-question={q.id} data-slot={q.slot} data-mode={q.mode} aria-live="polite">
       {s.said && (
         <p className="t-body plan-iv-turn__said" data-said>
-          {s.said}
+          <span>{s.said}</span>
+          {!s.busy && (
+            <button type="button" className="t-caption plan-iv-turn__fix" onClick={() => act.editSaid()} data-fix-said>
+              고치기
+            </button>
+          )}
         </p>
       )}
       {s.busy ? (
         <p className="t-ui plan-iv-turn__thinking" data-thinking>
-          <OttoDot state="thinking" size={10} label="" /> 듣고 정리하는 중
+          <span className="plan-iv-thinking-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          정리하는 중…
         </p>
       ) : (
         <div className="plan-iv-turn__ask" key={q.id}>
           {q.summary && (
-            <ul className="plan-iv-summary" data-summary>
+            <ul className="plan-iv-summary" data-summary title="자세한 것은 초안에">
               {q.summary.map((l) => (
                 <li key={l} className="t-body">
                   {l}
@@ -346,10 +435,14 @@ function Turn({ v, s, act }: { v: InterviewView; s: IvState; act: InterviewActio
           <Choices q={q} s={s} act={act} />
           {q.slot !== "gate" && (
             <p className="plan-iv-quiet" data-quiet>
-              <button type="button" className="t-ui" disabled={s.busy} onClick={() => void act.say("dont_know")}>
-                잘 모르겠어요
-              </button>
-              <span aria-hidden="true">·</span>
+              {q.mode !== "confirm" && (
+                <>
+                  <button type="button" className="t-ui" disabled={s.busy} onClick={() => void act.say("dont_know")}>
+                    잘 모르겠어요
+                  </button>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
               <button type="button" className="t-ui" disabled={s.busy} onClick={() => void act.say("skip")}>
                 나중에
               </button>
@@ -405,25 +498,65 @@ function AnswerLine({ v, s, act }: { v: InterviewView; s: IvState; act: Intervie
 
 // ── 그림: 확정 ─────────────────────────────
 
-const MODE_WORD: Record<ItemMode, string> = { keep: "그대로", edit: "고치기", drop: "빼기" };
-
-function ModeWords({ mode, onMode, label }: { mode: ItemMode; onMode: (m: ItemMode) => void; label: string }) {
+/**
+ * 확정 항목 하나: 글이 기본(누르면 그 자리에서 고치기 — 「다 고쳤어요」로 닫음), 끝에 작은 「빼기」(뺀 항목은 「되살리기」).
+ * 뺐을 때 무슨 일이 생기는지는 dropNote 로 그 자리에 쓴다.
+ */
+function Item({
+  label,
+  mode,
+  onMode,
+  view,
+  children,
+  status,
+  quote,
+  dropNote,
+}: {
+  label: string;
+  mode: ItemMode;
+  onMode: (m: ItemMode) => void;
+  view: ReactNode;
+  children: ReactNode;
+  status?: string | undefined;
+  quote?: ReactNode;
+  dropNote: string;
+}) {
   return (
-    <p className="plan-iv-modes" role="radiogroup" aria-label={`${label} — 그대로·고치기·빼기`}>
-      {(["keep", "edit", "drop"] as ItemMode[]).map((m) => (
-        <button key={m} type="button" role="radio" aria-checked={mode === m} className={`t-ui plan-iv-mode${mode === m ? " plan-iv-mode--on" : ""}`} onClick={() => onMode(m)}>
-          {MODE_WORD[m]}
-        </button>
-      ))}
-    </p>
+    <div className={`plan-iv-item plan-iv-item--${mode}`} data-item={label} data-status={status}>
+      <div className="plan-iv-item__body">
+        {mode === "edit" ? (
+          <div className="plan-iv-item__edit">
+            {children}
+            <button type="button" className="t-ui plan-iv-item__done" onClick={() => onMode("keep")}>
+              다 고쳤어요
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="plan-iv-item__text" disabled={mode === "drop"} onClick={() => onMode("edit")} aria-label={`${label} — 눌러서 고치기`} data-edit-item>
+            {view}
+          </button>
+        )}
+        {mode !== "edit" && quote}
+        {mode === "drop" && <span className="t-caption plan-iv-item__dropnote">{dropNote}</span>}
+      </div>
+      <button type="button" className="t-caption plan-iv-item__drop" aria-pressed={mode === "drop"} onClick={() => onMode(mode === "drop" ? "keep" : "drop")} data-drop>
+        {mode === "drop" ? "되살리기" : "빼기"}
+      </button>
+    </div>
   );
 }
 
-function Item({ label, mode, onMode, view, children, status }: { label: string; mode: ItemMode; onMode: (m: ItemMode) => void; view: ReactNode; children: ReactNode; status?: string | undefined }) {
+/** 아래 붙는 확정 줄: 셈 + 확정 */
+function ConfirmBar({ v, s, act }: { v: InterviewView; s: IvState; act: InterviewActions }) {
+  const c = confirmCount(v.draft, s.edit!);
   return (
-    <div className={`plan-iv-item plan-iv-item--${mode}`} data-item={label} data-status={status}>
-      <div className="plan-iv-item__body">{mode === "edit" ? children : view}</div>
-      <ModeWords mode={mode} onMode={onMode} label={label} />
+    <div className="plan-iv-bar" data-confirm>
+      <p className="t-ui plan-iv-bar__count" data-count>
+        {countLine(c)}
+      </p>
+      <Button busy={s.busy} disabled={!c.kept && !c.dropped} onClick={() => void act.confirm()}>
+        확정
+      </Button>
     </div>
   );
 }
@@ -437,10 +570,11 @@ function ConfirmForm({ v, s, act }: { v: InterviewView; s: IvState; act: Intervi
   let rank = 0;
   return (
     <div className="plan-iv-confirm" data-draft>
-      <p className="t-label">초안 · 항목마다 골라 주세요</p>
+      <p className="t-label">초안 · 확정 전</p>
       <h1 className="t-display plan-iv-confirm__title">이렇게 정리했어요.</h1>
+      <p className="t-body t-ink-2 plan-iv-confirm__how">글을 누르면 그 자리에서 고쳐요. 넣지 않을 항목은 끝의 「빼기」를 눌러요.</p>
       {d.held.length > 0 && (
-        <Lead after={<WordLinks items={[{ label: "지금 채우기", onClick: () => void act.resume("held") }]} />}>{`보류한 칸 ${d.held.length}개는 비워 두었어요. 확정하면 지난번 값이 있으면 그대로 둬요.`}</Lead>
+        <Lead after={<WordLinks items={[{ label: "지금 채우기", onClick: () => void act.resume("held") }]} />}>{`보류한 칸 ${d.held.length}개는 비워 두었어요. 보류한 칸은 지난번 값 그대로 둬요.`}</Lead>
       )}
       {d.scope !== "year" && (
         <section className="plan-iv-confirm__sec" data-draft-life>
@@ -450,7 +584,9 @@ function ConfirmForm({ v, s, act }: { v: InterviewView; s: IvState; act: Intervi
             status={d.directionStatus}
             mode={e.direction.mode}
             onMode={(m) => set({ direction: { ...e.direction, mode: m } })}
-            view={<p className="t-lead">{d.direction || <Blank held={d.directionStatus === "held"} />}</p>}
+            view={<span className="t-lead">{e.direction.text || <Blank held={d.directionStatus === "held"} />}</span>}
+            quote={<Quote quote={d.directionQuote} text={e.direction.text} />}
+            dropNote="빼면 이번 답은 버리고, 저장된 방향을 그대로 둬요(없으면 비워 둬요)."
           >
             <Field label="방향" hideLabel serif multiline value={e.direction.text} onChange={(t) => set({ direction: { ...e.direction, text: t } })} />
           </Item>
@@ -463,11 +599,13 @@ function ConfirmForm({ v, s, act }: { v: InterviewView; s: IvState; act: Intervi
               mode={a.mode}
               onMode={(m) => set({ areas: e.areas.map((x, j) => (j === i ? { ...x, mode: m } : x)) })}
               view={
-                <p className="plan-iv-item__area">
+                <span className="plan-iv-item__area">
                   <span className="t-ui">{a.name}</span>
                   <span className="t-lead">{a.vision || <Blank held={d.areas[i]?.status === "held"} />}</span>
-                </p>
+                </span>
               }
+              quote={<Quote quote={d.areas[i]?.quote ?? ""} text={a.vision} />}
+              dropNote="빼면 이 영역은 계획에서 빠져요."
             >
               <Field label={`${a.name}에서 되고 싶은 모습`} serif value={a.vision} onChange={(t) => set({ areas: e.areas.map((x, j) => (j === i ? { ...x, vision: t } : x)) })} />
             </Item>
@@ -485,6 +623,7 @@ function ConfirmForm({ v, s, act }: { v: InterviewView; s: IvState; act: Intervi
           {e.goals.map((g, i) => {
             const o = d.yearGoals.find((x) => x.id === g.id);
             const r = g.mode === "drop" ? null : ++rank;
+            const ob = obstacleLine(g.ifText || g.thenText ? { if: g.ifText, then: g.thenText } : null);
             return (
               <div key={g.id} className={`plan-iv-goalrow${r && r > d.cap.cap ? " plan-iv-goalrow--over" : ""}`} data-goal={g.id}>
                 {over && (
@@ -498,16 +637,14 @@ function ConfirmForm({ v, s, act }: { v: InterviewView; s: IvState; act: Intervi
                   onMode={(m) => set({ goals: e.goals.map((x, j) => (j === i ? { ...x, mode: m } : x)) })}
                   view={
                     <>
-                      <p className="t-lead">{g.text}</p>
-                      <p className="t-caption">{o && o.text === g.text ? o.explain : "확정할 때 세는 법을 다시 잡아요"}</p>
-                      {(g.ifText || g.thenText) && (
-                        <p className="t-caption plan-iv-panel__if">
-                          막히면 {g.ifText} → {g.thenText || "…"}
-                        </p>
-                      )}
-                      {r && r > d.cap.cap && <p className="t-caption plan-iv-goalrow__note">권장 다섯 밖</p>}
+                      <span className="t-lead">{g.text}</span>
+                      <span className="t-caption">{o && o.text === g.text ? o.explain : "확정할 때 세는 법을 다시 잡아요"}</span>
+                      {ob && <span className="t-caption plan-iv-panel__if">{ob}</span>}
+                      {r && r > d.cap.cap && <span className="t-caption plan-iv-goalrow__note">권장 다섯 밖</span>}
                     </>
                   }
+                  quote={<Quote quote={o?.quote ?? ""} text={g.text} />}
+                  dropNote="빼면 이 목표는 만들지 않아요."
                 >
                   <Field label="목표" hideLabel serif value={g.text} onChange={(t) => set({ goals: e.goals.map((x, j) => (j === i ? { ...x, text: t } : x)) })} note={o && o.text === g.text.trim() ? o.explain : "확정할 때 세는 법을 다시 잡아요"} />
                   <Field label="막히는 때" value={g.ifText} onChange={(t) => set({ goals: e.goals.map((x, j) => (j === i ? { ...x, ifText: t } : x)) })} />
@@ -518,11 +655,6 @@ function ConfirmForm({ v, s, act }: { v: InterviewView; s: IvState; act: Intervi
           })}
         </section>
       )}
-      <div className="plan-iv-confirm__go" data-confirm>
-        <Button busy={s.busy} onClick={() => void act.confirm()}>
-          확정
-        </Button>
-      </div>
     </div>
   );
 }
@@ -576,7 +708,7 @@ export function InterviewBody({ s, act }: { s: IvState; act: InterviewActions })
     );
   if (v.step === "draft" && s.edit)
     return (
-      <FullPage label="계획 인터뷰" right={phaseTitle(v)}>
+      <FullPage label="계획 인터뷰" right={phaseTitle(v)} foot={<ConfirmBar v={v} s={s} act={act} />}>
         <ConfirmForm v={v} s={s} act={act} />
       </FullPage>
     );
@@ -585,16 +717,16 @@ export function InterviewBody({ s, act }: { s: IvState; act: InterviewActions })
     <FullPage label="계획 인터뷰" right={phaseTitle(v)} foot={<AnswerLine v={v} s={s} act={act} />}>
       <div className="plan-iv" data-phase={v.phase}>
         <div className="plan-iv__talk">
-          <Dots v={v} />
+          <Dots v={v} act={act} />
           {s.recap && <Recap v={v} act={act} />}
           {v.paused && !s.recap ? <Recap v={v} act={act} /> : <Turn v={v} s={s} act={act} />}
         </div>
         <aside className="plan-iv__side" aria-label="초안">
-          <DraftPanel v={v} />
+          <DraftPanel v={v} focus={s.focus} />
         </aside>
       </div>
       <Sheet open={s.sheet} onClose={() => act.openSheet(false)} title="초안" detent="half">
-        <DraftPanel v={v} />
+        <DraftPanel v={v} focus={s.focus} />
       </Sheet>
     </FullPage>
   );

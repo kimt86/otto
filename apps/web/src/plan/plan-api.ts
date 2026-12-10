@@ -123,7 +123,7 @@ export type InterviewScope = "all" | "life" | "year";
 export type InterviewStep = "areas" | "vision" | "direction" | "gate" | "goals" | "measures" | "obstacles" | "draft" | "confirmed";
 export type SlotStatus = "open" | "set" | "held";
 export type TurnKind = "answer" | "partial" | "dont_know" | "question_or_meta" | "correction" | "off_topic" | "skip";
-export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate";
+export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate" | "confirm";
 /** 말에 붙이는 뜻: choice 보기를 고름 · dont_know 「잘 모르겠어요」 · skip 「나중에」 */
 export type AnswerIntent = "choice" | "dont_know" | "skip";
 

@@ -177,3 +177,8 @@
 - 함정: gate 에서 「버그야?」를 「네」로 읽어 2부로 넘겼다(평가에서 찾음) → 가드가 잡으면 같은 보기를 다시.
 - 함정: if-then 나누기가 「~주에는 …」를 못 나눴다(미리 보기에서 찾음) → 「에는·엔·땐」 더함. 지난번 방향(3문장)을 칩으로 냈다가 검사에서 막혔다 → 검사를 넘을 때만 칩.
 - 미리 보기: seed.ts 로 폴더를 만들고 `node scripts/preview/interview-demo.ts --data-dir <폴더> [--at direction|gate|goals|draft]` 뒤 시험 core(OTTO_TEST_MODE=1·ACCESS off·SECRETS memory·BACKGROUND off, 288xx, OTTO_WEB_DIST_DIR=빌드)로 #/plan/interview.
+- (보강, 검토 Fable FAIL 뒤) 함정: 가드를 「짧은 말」에만 걸어 긴 「모르겠어요」·「생각해봐야…」가 대본 길에서 칸에 들어갔다 → 미루기·「모르겠/글쎄」로 시작은 길이 무관. 대본 길 글은 「이렇게 적어 둘까요?」 뒤에만 쓴다.
+- 함정: YES_RE 가 「어」로 시작하는 말(「어려워」)을 예로 읽었다 → 낱말 뒤 경계를 본다. gate 처음 들어올 때 앞 칸 답을 gate 에 대한 말로 읽어 「다시 보임」 문구가 떴다(미리 보기에서 찾음) → gate 가 이어질 때만.
+- 함정: 대본 세는 법 질문 「이대로 셀까요, 바꿀 것이 있나요?」가 새 「물음표 하나에 질문 둘」 검사에 걸렸다 → 「이대로 세어도 될까요?」.
+- 평가(실제 opus, 보강 뒤): 모델이 gate 보기(「2부로 넘어가기 — next」)와 기계 낱말 보기(「이제 됐어요 — done」)를 지어냈다 → gate 는 늘 대본, 기계 낱말·칸 검사 실패 보기는 뺀다. 「하나 나가기」→「1번」 정리를 숫자 보탬으로 버렸다 → 우리말 수를 본다.
+- 미리 보기 멈춤 자리: --at reframe|direction|gate|phase2|meta|goals|draft. core 를 켜 둔 채 demo 를 다시 돌리면 새 대화가 latest 가 된다(다시 켤 필요 없음).

@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ConfirmResult, DraftPatch, InterviewDraft, InterviewQuestion, InterviewView, PlanApi } from "./plan-api.ts";
-import { confirmPatch, editFromDraft, EMPTY_IV, InterviewBody, interviewActions, moveGoal, payloadFor, phaseTitle, type IvState } from "./interview-view.tsx";
+import { confirmCount, confirmPatch, countLine, editFromDraft, EMPTY_IV, InterviewBody, interviewActions, moveGoal, nowLine, obstacleLine, payloadFor, phaseTitle, type IvState } from "./interview-view.tsx";
 
 const check = { source: "check" } as const;
 
@@ -117,6 +117,14 @@ describe("인터뷰 — 한 턴", () => {
     expect(html).toContain("plan-iv-dot plan-iv-dot--held");
     expect(html).toContain("plan-iv-dot plan-iv-dot--open plan-iv-dot--now");
     expect(html).toContain('aria-label="가족의 모습 — 보류"');
+    // 지금 칸 이름 · 몇째/모두, 점선 = 보류 안내, 1부 동안 2부 차례 미리 보기
+    expect(nowLine(view())).toBe("방향 · 4/5");
+    expect(nowLine(view({ steps: view().steps.map((d) => ({ ...d, current: false })), question: { ...Q.direction!, slot: "gate", mode: "gate" } }))).toBe("1부 정리 · 3/5");
+    expect(html).toContain("방향 · 4/5");
+    expect(html).toContain("점선은 보류한 칸");
+    expect(html).toContain("목표 → 세는 법 → 장애물 → 확정");
+    // 초안: 정리 문장 밑에 내 말(정리와 다를 때만)
+    expect(html).toContain("내 말 「가볍게 뛰는 몸이면 좋겠어」");
     // 초안: 채운 모습 + 보류 빈칸, 폰 「초안 3/5」 단추, 보내기(받아쓰기 단추는 마이크가 있는 브라우저에서만 그린다)
     expect(html).toContain("가볍게 뛰는 몸");
     expect(html).toContain('<span class="plan-iv-blank plan-iv-blank--held">보류</span>');
@@ -133,6 +141,8 @@ describe("인터뷰 — 한 턴", () => {
     expect(h.st.s).toMatchObject({ busy: true, said: "몸과 가족을 먼저 챙기며 산다", text: "" });
     let html = h.html();
     expect(html).toContain("data-thinking");
+    expect(html).toContain("정리하는 중…");
+    expect(html).not.toContain("data-fix-said"); // 생각하는 동안은 고치기 없음
     expect(html).toContain("몸과 가족을 먼저 챙기며 산다");
     expect(html).not.toContain("plan-iv-turn__q");
     expect(answer).toHaveBeenCalledWith("t-iv", "몸과 가족을 먼저 챙기며 산다", "direction#3", undefined);
@@ -144,6 +154,9 @@ describe("인터뷰 — 한 턴", () => {
     expect(html).toContain("2부로 넘어갈까요?");
     expect(html).not.toContain("data-quiet"); // gate 는 보기로만
     expect(html).toContain("몸과 가족을 먼저 챙기며 산다"); // 메아리는 남는다
+    expect(html).toContain("data-fix-said");
+    h.act.editSaid();
+    expect(h.st.s.text).toBe("몸과 가족을 먼저 챙기며 산다");
     // 실패: 글을 되돌린다
     const bad = harness({ interviewAnswer: vi.fn(async () => Promise.reject(new Error("망 끊김"))) }, { view: view({ question: { ...Q.direction!, choices: [] } }) });
     bad.act.setText("다시 보낼 말");
@@ -168,6 +181,27 @@ describe("인터뷰 — 한 턴", () => {
     expect(h.api.interviewAnswer).toHaveBeenCalledWith("t-iv", ["건강", "가족"], "areas#0", "choice");
     await h.act.say("dont_know");
     expect(h.api.interviewAnswer).toHaveBeenLastCalledWith("t-iv", "잘 모르겠어요", "direction#3", "dont_know");
+  });
+
+  it("「이렇게 적어 둘까요?」 차례는 「잘 모르겠어요」 없이 「나중에」만, 걸음 점을 누르면 초안에서 그 칸", () => {
+    const h = harness(
+      {},
+      {
+        view: view({
+          question: { ...Q.direction!, mode: "confirm", lead: "방향 — 「몸을 아끼며 산다」", text: "이렇게 적어 둘까요?", choices: [{ label: "그대로 적기", description: "들은 말 그대로 초안에 적어요" }, { label: "다시 말하기" }] },
+        }),
+      },
+    );
+    const html = h.html();
+    expect(html).toContain("이렇게 적어 둘까요?");
+    expect(html).not.toContain("잘 모르겠어요");
+    expect(html).toMatch(/data-quiet[^>]*>.*나중에/);
+    h.act.focusSlot("vision:가족");
+    expect(h.st.s.focus).toBe("vision:가족");
+    expect(h.html()).toMatch(/data-key="vision:가족"[^>]*class="plan-iv-panel--focus"|class="plan-iv-panel--focus"[^>]*data-key="vision:가족"/);
+    expect(obstacleLine({ if: "장애물 없음", then: "" })).toBe("장애물 없음");
+    expect(obstacleLine({ if: "비 오면", then: "" })).toBe("막히면 비 오면 → …");
+    expect(obstacleLine(null)).toBeNull();
   });
 
   it("다시 열기: 3줄 요약 + 「이어서 · 보류한 칸부터」, 쉬던 자리면 이어서 = here", async () => {
@@ -199,12 +233,27 @@ describe("인터뷰 — 확정", () => {
   }));
   const d = draft({ direction: "몸과 가족을 먼저 챙기며 산다", directionStatus: "set", yearGoals: goals, overCap: true, cap: { level: "year", cap: 5, count: 6, overCap: true } });
 
-  it("항목마다 그대로·고치기·빼기(그대로가 기본), 보류 칸 안내, 여섯이면 순서 고르기", () => {
+  it("글이 기본(누르면 고치기), 항목 끝 작은 「빼기」, 아래 확정 줄 셈, 보류 칸 안내, 여섯이면 순서 고르기", () => {
     const h = harness({}, { view: view({ step: "draft", question: null, draft: d }), edit: editFromDraft(d) });
-    const html = h.html();
+    let html = h.html();
     expect(html).toContain("이렇게 정리했어요.");
     expect(html).toContain("보류한 칸 1개는 비워 두었어요.");
-    expect(html.match(/role="radio" aria-checked="true"[^>]*>그대로/g)?.length).toBe(1 + 2 + 6);
+    expect(html).toContain("보류한 칸은 지난번 값 그대로 둬요.");
+    expect(html).not.toContain("확정하면 지난번 값이 있으면");
+    expect(html).not.toContain('role="radio"');
+    expect(html.match(/data-edit-item/g)?.length).toBe(1 + 2 + 6);
+    expect(html.match(/data-drop[^>]*>빼기</g)?.length).toBe(1 + 2 + 6);
+    expect(html).toContain("9개 가운데 8개 확정 · 빈칸 1개");
+    expect(html).toContain("내 말 「가볍게 뛰는 몸이면 좋겠어」");
+    // 방향을 빼면 무슨 일이 생기는지 그 자리에
+    h.act.setEdit({ ...h.st.s.edit!, direction: { ...h.st.s.edit!.direction, mode: "drop" } });
+    html = h.html();
+    expect(html).toContain("빼면 이번 답은 버리고, 저장된 방향을 그대로 둬요");
+    expect(html).toContain(">되살리기<");
+    expect(countLine(confirmCount(d, h.st.s.edit!))).toBe("9개 가운데 7개 확정 · 1개 뺌 · 빈칸 1개");
+    // 글을 누르면 그 자리에서 고치기
+    h.act.setEdit({ ...h.st.s.edit!, direction: { ...h.st.s.edit!.direction, mode: "edit" } });
+    expect(h.html()).toContain("다 고쳤어요");
     expect(html).toContain("막히면 야근이 이어질 때 → 점심에 20분 걷는다");
     expect(html).toContain("위 다섯이 먼저예요.");
     expect(html).toContain('aria-label="새 언어 위로"');

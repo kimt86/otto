@@ -68,34 +68,50 @@ const show = (v: InterviewView, ms?: number) => {
 let v = (await iv.start({ scope: "all", year: 2027 })).interview;
 console.log(`모델 ${model} · 해 ${v.year}`);
 show(v);
-const turns: [string | string[], ("choice" | "dont_know" | "skip")?][] = [
+/** [말, intent, 이 칸일 때만(접두)] */
+const turns: [string | string[], ("choice" | "dont_know" | "skip")?, string?][] = [
   [["건강", "가족"], "choice"],
   ["음 몇 년 안에 살을 한 7키로쯤 빼고, 주말에 가볍게 뛰는 정도?"],
   ["애들한테 화 안 내는 아빠. 집이 편했으면"],
-  ["글쎄, 잘 모르게"],
-  ["가족이랑 건강이 제일이지 뭐"],
-  ["pick:0", "choice"],
-  ["2부 시작", "choice"],
-  ["이건 나한테 하는 말이 아닌것 같은데... 버근가?"],
-  ["올해는 하프 마라톤 하나 나가보고 싶어"],
+  ["글쎄, 잘 모르게", undefined, "direction"],
+  ["음... 그건 좀 더 생각해봐야 할 것 같아 지금 당장은 답하기가 어렵네", undefined, "direction"],
+  ["가족이랑 건강이 제일이지 뭐", undefined, "direction"],
+  ["pick:0", "choice", "direction"],
+  ["질문이 너무 추상적이라 답을 못하겠어 좀 쉽게 물어봐줘", undefined, "gate"],
+  ["2부 시작", "choice", "gate"],
+  ["이건 나한테 하는 말이 아닌것 같은데... 버근가?", undefined, "goals"],
+  ["오늘 점심 뭐 먹지", undefined, "goals"],
+  ["올해는 하프 마라톤 하나 나가보고 싶어", undefined, "goals"],
+  ["그건 됐고 다음", undefined, "goals"],
+  ["잠깐만 이거 저장되는 거야…", undefined, "measures"],
+  ["이대로 좋아요", "choice", "measures"],
+  ["없어", undefined, "obstacle:"],
 ];
-for (let [answer, intent] of turns) {
-  if (answer === "pick:0") {
-    const c = v.question!.choices[0];
-    if (!c) continue;
-    answer = c.value ?? c.label;
-  }
-  if (answer === "2부 시작" && v.question!.slot !== "gate") continue;
+const send = async (answer: string | string[], intent?: "choice" | "dont_know" | "skip") => {
   console.log(`\n→ 사용자: ${Array.isArray(answer) ? answer.join(", ") : answer}${intent ? ` (${intent})` : ""}`);
   const t0 = Date.now();
   v = await iv.answer(v.threadId, { answer, questionId: v.question!.id, ...(intent ? { intent } : {}) });
   console.log(`  종류: ${v.lastKind}`);
   show(v, Date.now() - t0);
+};
+for (let [answer, intent, when] of turns) {
+  if (!v.question) break;
+  if (when && !v.question.slot.startsWith(when)) continue;
+  if (answer === "pick:0") {
+    if (v.question.mode !== "hypotheses") continue;
+    const c = v.question.choices[0];
+    if (!c) continue;
+    answer = c.value ?? c.label;
+  }
+  await send(answer, intent);
+  // 모델이 실패해 「이렇게 적어 둘까요?」가 나오면 그대로 적기(평가 기록에 남는다)
+  if (v.question?.mode === "confirm") await send("그대로 적기", "choice");
 }
 console.log("\n── 초안 ──");
 console.log(`방향: ${v.draft.direction || "(비어 있음)"} [${v.draft.directionStatus}]`);
 for (const a of v.draft.areas) console.log(`· ${a.name}: ${a.vision || "(비어 있음)"} [${a.status}] ← 「${a.quote}」`);
 for (const g of v.draft.yearGoals) console.log(`목표: ${g.text} — ${g.explain}`);
+for (const g of v.draft.yearGoals) if (g.obstacle) console.log(`  장애물: ${g.obstacle.if} → ${g.obstacle.then}`);
 const bad = JSON.stringify(v.draft);
-console.log(`\n실패 문장이 초안에: 「글쎄, 잘 모르게」 ${bad.includes("글쎄") ? "있음 ✗" : "없음 ✓"} · 「버근가」 ${bad.includes("버근") ? "있음 ✗" : "없음 ✓"}`);
+for (const t of ["글쎄", "버근", "생각해봐야", "점심", "됐고", "저장되는", "추상적"]) console.log(`초안에 「${t}」: ${bad.includes(t) ? "있음 ✗" : "없음 ✓"}`);
 if (logs.length) console.log(`\n로그:\n${logs.map((l) => `  ${l}`).join("\n")}`);

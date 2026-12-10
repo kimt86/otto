@@ -17,10 +17,14 @@ import {
   AREA_CHOICES,
   checkReply,
   coreLen,
+  exceedsUser,
   GOAL_SOFT_CAP,
   isDoneText,
+  isMetaText,
+  isNoneText,
   isYesText,
   localKind,
+  NO_OBSTACLE,
   META_BUDGET,
   OBSTACLE_LIMIT,
   parseAreaNames,
@@ -41,6 +45,7 @@ import {
   type SlotInfo,
   type TurnKind,
   type TurnMode,
+  withValueDescription,
 } from "./interview-rules.ts";
 import { parseOutput, type BranchName, type InterviewerInput, type InterviewerModel, type InterviewerOutput, type SlotUpdate, type TurnNext } from "./interview-model.ts";
 import { checkMeasure, explain, isCheck, MeasureError, type Measure } from "./measure.ts";
@@ -198,6 +203,14 @@ interface TurnState {
   summary: string[] | null;
 }
 
+/** 모델 없이 받은 글: 칸에 쓰기 전에 「이렇게 적어 둘까요?」로 묻고, 그대로 적기를 고르면 쓴다(O-26 보강) */
+interface Pending {
+  updates: SlotUpdate[];
+  text: string;
+  /** 묻기 전 질문 꼴(다시 말하기·다른 말이면 이 꼴로 돌아간다) */
+  mode: TurnMode;
+}
+
 interface State {
   v: 2;
   threadId: string;
@@ -210,6 +223,7 @@ interface State {
   goals: GoalItem[];
   slots: Record<string, SlotState>;
   turn: TurnState | null;
+  pending?: Pending | null;
   paused: boolean;
   lastKind: TurnKind | null;
   answered: number;
@@ -427,7 +441,7 @@ export class PlanInterview {
    * 칸 갱신 하나 적용(검사를 넘을 때만). 지금 칸이면 "target", 앞 칸 고치기면 "other", 못 쓰면 null.
    * answer·partial 은 지금 칸(세는 법 단계는 measure:<id>)만, correction 은 이미 지나온 칸도.
    */
-  private async applyUpdate(s: State, u: SlotUpdate, current: string, kind: TurnKind, userText: string, w: WriteCtx): Promise<"target" | "other" | null> {
+  private async applyUpdate(s: State, u: SlotUpdate, current: string, kind: TurnKind, userText: string, w: WriteCtx, dry = false): Promise<"target" | "other" | null> {
     const k = squash(u.slot ?? "");
     const isTarget = k === current || (current === "measures" && k.startsWith("measure:")) || (current === "goals" && k.startsWith("goal:"));
     if (!isTarget) {
@@ -438,6 +452,9 @@ export class PlanInterview {
     }
     const quote = squash(u.quote ?? "").slice(0, 1000) || squash(userText).slice(0, 1000);
     const hit = isTarget ? ("target" as const) : ("other" as const);
+    /** 모델 정리 문장이 사용자 말을 넘으면(빈도·정도·숫자를 보탬) 쓰지 않는다 */
+    const beyond = (t: string | undefined): string | null => (w.by === "model" && t ? exceedsUser(t, `${userText} ${quote}`, s.year) : null);
+    const measureOf = (t: string): Promise<Measure> => (dry ? Promise.resolve({ source: "check" } as Measure) : this.yearDraft(t));
     if (k === "areas") {
       const names = parseAreaNames(u.names?.length ? u.names : (u.statement ?? ""), MAX_AREAS);
       if (!names.length) return null;
@@ -447,8 +464,10 @@ export class PlanInterview {
     if (k.startsWith("vision:")) {
       const area = k.slice(7);
       if (!s.areas.includes(area)) return null;
-      const v = validateVision(u.statement);
+      const v = validateVision(u.statement, area);
       if (!v.ok) return ((w.why = v.why), null);
+      const over = beyond(v.value);
+      if (over) return ((w.why = over), null);
       s.visions[area] = { statement: v.value, quote, by: w.by };
       if (!isTarget) this.slot(s, k).status = "set";
       return hit;
@@ -456,6 +475,8 @@ export class PlanInterview {
     if (k === "direction") {
       const v = validateDirection(u.statement, s.areas);
       if (!v.ok) return ((w.why = v.why), null);
+      const over = beyond(v.value);
+      if (over) return ((w.why = over), null);
       s.direction = { statement: v.value, quote, by: w.by };
       if (!isTarget) this.slot(s, k).status = "set";
       return hit;
@@ -468,8 +489,13 @@ export class PlanInterview {
           w.why = v.why;
           continue;
         }
+        const over = w.by === "model" ? exceedsUser(v.value, `${userText} ${g.quote ?? ""} ${quote}`, s.year) : null;
+        if (over) {
+          w.why = over;
+          continue;
+        }
         if (s.goals.some((x) => x.text === v.value) || s.goals.length >= MAX_GOALS) continue;
-        s.goals.push({ id: randomUUID().slice(0, 8), text: v.value, quote: squash(g.quote ?? "").slice(0, 1000) || quote, measure: await this.yearDraft(v.value), obstacle: null });
+        s.goals.push({ id: randomUUID().slice(0, 8), text: v.value, quote: squash(g.quote ?? "").slice(0, 1000) || quote, measure: await measureOf(v.value), obstacle: null });
         added++;
       }
       if (u.done && s.goals.length) w.goalsDone = true;
@@ -485,7 +511,7 @@ export class PlanInterview {
       const v = validateGoal(u.text ?? u.statement, s.year, s.areas);
       if (!v.ok) return ((w.why = v.why), null);
       g.text = v.value;
-      g.measure = await this.yearDraft(v.value);
+      g.measure = await measureOf(v.value);
       return hit;
     }
     if (k.startsWith("obstacle:")) {
@@ -517,6 +543,44 @@ export class PlanInterview {
       return [{ slot: key, if: p.if, ...(p.then ? { then: p.then } : {}) }];
     }
     return [];
+  }
+
+  /** 쓰지 않고 검사만: 지금 칸에 들어갈 수 있으면 null, 아니면 까닭 */
+  private async dryRun(s: State, ups: SlotUpdate[], key: string, text: string): Promise<string | null> {
+    const c = structuredClone(s);
+    const w: WriteCtx = { by: "script", goalsDone: false, why: null };
+    let hit = false;
+    for (const u of ups) if ((await this.applyUpdate(c, u, key, "answer", text, w, true)) === "target") hit = true;
+    return hit ? null : (w.why ?? "칸에 넣을 말이 없어요");
+  }
+
+  /** 「이렇게 적어 둘까요?」에 보일 글(검사를 넘는 것만) */
+  private preview(s: State, key: string, ups: SlotUpdate[]): string {
+    const u = ups[0];
+    if (!u) return "";
+    if (key === "areas") return parseAreaNames(u.names?.length ? u.names : (u.statement ?? ""), MAX_AREAS).join(", ");
+    if (key === "goals") return (u.goals ?? []).map((g) => squash(g.text)).filter((t) => validateGoal(t, s.year, s.areas).ok).join(" · ");
+    if (key.startsWith("obstacle:")) {
+      const g = this.goalOf(s, key);
+      const ifPart = squash(u.if ?? g?.obstacle?.if ?? "");
+      const thenPart = squash(u.then ?? "");
+      return thenPart ? `${ifPart} → ${thenPart}` : ifPart;
+    }
+    return squash(u.statement ?? "");
+  }
+
+  private confirmReply(s: State, key: string, ups: SlotUpdate[]): Reply {
+    const prev = this.preview(s, key, ups);
+    const short = prev.length > 140 ? `${prev.slice(0, 139)}…` : prev;
+    return {
+      lead: `${key.startsWith("obstacle:") ? "장애물" : this.info(s, key).label} — 「${short.replace(/[?？]/g, "")}」`,
+      question: "이렇게 적어 둘까요?",
+      target: key,
+      choices: [
+        { label: "그대로 적기", description: "들은 말 그대로 초안에 적어요" },
+        { label: "다시 말하기", description: "이 질문에 다시 답해요" },
+      ],
+    };
   }
 
   // ── 모델 ─────────────────────────────
@@ -621,6 +685,19 @@ export class PlanInterview {
     let choices = r.choices.slice(0, 4);
     let multi = false;
     let preset: string[] = [];
+    if (mode === "confirm" || key === "gate") return { choices, multi, preset };
+    // 칸에 적히는 보기(모습·방향·목표·장애물): 설명 = 고르면 적히는 글, 적힐 글이 그 칸 검사를 못 넘거나 기계 낱말(done·next)이면 뺀다
+    if (key.startsWith("vision:") || key === "direction" || key === "goals" || key.startsWith("obstacle:")) {
+      const ok = (t: string): boolean => {
+        if (/^[a-z_]+$/i.test(t)) return false;
+        if (key === "goals" && isDoneText(t)) return true;
+        if (key.startsWith("vision:")) return validateVision(t, key.slice(7)).ok;
+        if (key === "direction") return validateDirection(t, s.areas).ok;
+        if (key === "goals") return validateGoal(t, s.year, s.areas).ok;
+        return validateObstaclePart(t).ok;
+      };
+      choices = choices.filter((c) => ok(c.value ?? c.label)).map(withValueDescription);
+    }
     if (key === "areas") {
       const saved = this.plan.life().areas.map((a) => a.name);
       const extra = [...saved, ...s.areas].filter((a, i, all) => !(AREA_CHOICES as readonly string[]).includes(a) && all.indexOf(a) === i);
@@ -639,16 +716,18 @@ export class PlanInterview {
   private ask(s: State, key: string, mode: TurnMode, reply: Reply | null, by: "model" | "script", lastText = "", first = false): void {
     let r = reply;
     let who = by;
-    if (!r || r.target !== key || checkReply(r, mode, LIFE_KEYS(key))) {
+    const again = s.turn?.target === key;
+    if (!r || r.target !== key || (by === "model" && checkReply(r, mode, LIFE_KEYS(key)))) {
       if (r) this.log(`계획 인터뷰 말 규칙 어김(${r.target !== key ? `차례 ${r.target}≠${key}` : checkReply(r, mode, LIFE_KEYS(key))}) — 대본으로`);
-      r = scriptTurn(this.info(s, key), mode, this.ctx(s, first), lastText);
+      // gate 대본은 「다시 보일 때」만 사용자 말을 본다(처음 gate 에 들어올 때 앞 칸 답을 gate 에 대한 말로 읽지 않게)
+      r = scriptTurn(this.info(s, key), mode, this.ctx(s, first), key === "gate" && !again ? "" : lastText);
       who = "script";
     }
     const d = this.decorate(s, key, mode, r);
     const summary = key === "gate" ? this.summaryLines(s, 1) : null;
     s.turn = { id: `${key}#${s.answered}`, target: key, mode, lead: r.lead, question: squash(r.question), choices: d.choices, multi: d.multi, preset: d.preset, by: who, summary };
     s.step = stepOfKey(key);
-    if (summary) this.say(s.threadId, "assistant", `여기까지 정리했어요.\n${summary.join("\n")}`, { slot: key, kind: "summary" });
+    if (summary && !again) this.say(s.threadId, "assistant", `여기까지 정리했어요.\n${summary.join("\n")}`, { slot: key, kind: "summary" });
     this.say(s.threadId, "assistant", [r.lead, r.question].filter(Boolean).join("\n"), { slot: key, mode, by: who, questionId: s.turn.id });
   }
 
@@ -734,58 +813,121 @@ export class PlanInterview {
       const key = t.target;
       s.answered++;
 
-      // 1부 끝(gate): 정해진 보기 — 모델 없이
+      // 1부 끝(gate): 정해진 보기 — 명시적인 예·보기 고르기만 2부로, 그 밖은 같은 보기를 다시
       if (key === "gate") {
         this.say(threadId, "user", text, { slot: key, kind: "answer" });
-        this.gate(s, text);
+        await this.gate(s, text, f.intent);
         this.save(s);
         return this.view(s);
       }
 
-      // 1. 가르기: 낱말(intent) > 글 가드 > 모델
-      const forced: TurnKind | null = f.intent === "dont_know" ? "dont_know" : f.intent === "skip" ? "skip" : null;
-      const guard = forced ?? (f.intent === "choice" ? null : localKind(text));
       const st = this.slot(s, key);
-      const branches = this.branches(s, key);
-      const useModel = !!this.model && f.intent !== "choice" && !(key === "goals" && t.mode === "more" && isDoneText(text)) && !(key === "measures" && isYesText(text));
-      const out = useModel && !forced ? await this.callModel(this.modelInput(s, "turn", text, { branches })) : null;
-      let kind: TurnKind = guard ?? out?.kind ?? "answer";
-      // 모델이 answer 인데 글 가드가 답이 아니라고 하면 가드가 이긴다(실패 사례 회귀 — O-26)
-      this.say(threadId, "user", text, { slot: key, kind });
+      // 0. 「이렇게 적어 둘까요?」 차례: 그대로 적기 → 쓴다 · 다시 말하기 → 같은 칸을 다시 · 그 밖의 말은 원래 칸에 대한 새 말
+      const pend = t.mode === "confirm" ? (s.pending ?? null) : null;
+      if (t.mode === "confirm") {
+        s.pending = null;
+        t.mode = pend?.mode ?? "ask";
+      }
+      const accept = !!pend && f.intent !== "dont_know" && f.intent !== "skip" && (text === "그대로 적기" || isYesText(text));
+      if (pend && !accept && /^다시(\s*말|\s*할|$)/.test(text) && coreLen(text) <= 10) {
+        this.say(threadId, "user", text, { slot: key, kind: "retry" });
+        s.lastKind = null;
+        const base = scriptTurn(this.info(s, key), pend.mode, this.ctx(s), "");
+        this.ask(s, key, pend.mode, { ...base, lead: "좋아요, 다시 들을게요." }, "script", text);
+        this.save(s);
+        return this.view(s);
+      }
 
-      // 2. 칸 쓰기(answer·partial·correction 만)
+      let kind: TurnKind;
+      let out: InterviewerOutput | null = null;
       let wroteTarget = false;
-      const w: WriteCtx = { by: out ? "model" : "script", goalsDone: false, why: null };
-      if (WRITING_KINDS.includes(kind)) {
-        const updates = out && f.intent !== "choice" ? out.updates : this.scriptUpdates(s, key, text, raw, t.mode);
-        for (const u of updates) if ((await this.applyUpdate(s, u, key, kind, text, w)) === "target") wroteTarget = true;
-        // 모델이 answer 라면서 칸을 못 채웠으면 글 그대로 한 번 더(같은 검사)
-        if (!wroteTarget && out && kind === "answer") {
-          w.by = "script";
-          for (const u of this.scriptUpdates(s, key, text, raw, t.mode)) if ((await this.applyUpdate(s, u, key, kind, text, w)) === "target") wroteTarget = true;
+      let flowText = text;
+      const w: WriteCtx = { by: "script", goalsDone: false, why: null };
+      if (accept) {
+        kind = "answer";
+        flowText = pend!.text;
+        this.say(threadId, "user", text, { slot: key, kind: "confirm" });
+        for (const u of pend!.updates) if ((await this.applyUpdate(s, u, key, "answer", pend!.text, w)) === "target") wroteTarget = true;
+      } else if (key.startsWith("obstacle:") && isNoneText(text) && f.intent !== "dont_know") {
+        // 장애물 칸 「없어」: 칸을 「장애물 없음」으로 닫는다(상황 칸에 「없어」를 적지 않는다)
+        kind = "answer";
+        this.say(threadId, "user", text, { slot: key, kind });
+        const g = this.goalOf(s, key);
+        if (g && !g.obstacle?.if) g.obstacle = { if: NO_OBSTACLE, then: "" };
+        wroteTarget = true;
+      } else {
+        // 1. 가르기: 낱말(intent) > 글 가드 > 모델(실패·늦음이면 한 번 더)
+        const forced: TurnKind | null = f.intent === "dont_know" ? "dont_know" : f.intent === "skip" ? "skip" : null;
+        const guard = forced ?? (f.intent === "choice" ? null : localKind(text));
+        const branches = this.branches(s, key);
+        const useModel = !!this.model && f.intent !== "choice" && !(key === "goals" && t.mode === "more" && isDoneText(text)) && !(key === "measures" && isYesText(text));
+        if (useModel && !forced) {
+          out = await this.callModel(this.modelInput(s, "turn", text, { branches }));
+          if (!out && !guard) out = await this.callModel(this.modelInput(s, "turn", text, { branches }));
         }
-        if (!wroteTarget && kind === "answer" && key !== "measures") kind = "partial";
+        kind = guard ?? out?.kind ?? "answer";
+        // 모델이 answer 인데 글 가드가 답이 아니라고 하면 가드가 이긴다(실패 사례 회귀 — O-26)
+        this.say(threadId, "user", text, { slot: key, kind });
+
+        // 2. 칸 쓰기(answer·partial·correction 만). 보기 고르기는 바로, 모델 정리는 검사 뒤, 모델 없이 받은 글은 「적어 둘까요?」 뒤
+        if (WRITING_KINDS.includes(kind)) {
+          let raw0 = false;
+          if (f.intent === "choice") {
+            for (const u of this.scriptUpdates(s, key, text, raw, t.mode)) if ((await this.applyUpdate(s, u, key, kind, text, w)) === "target") wroteTarget = true;
+          } else if (out) {
+            w.by = "model";
+            for (const u of out.updates) if ((await this.applyUpdate(s, u, key, kind, text, w)) === "target") wroteTarget = true;
+            if (!wroteTarget && w.why) this.log(`계획 인터뷰 모델 정리 버림(${key}): ${w.why}`);
+            raw0 = !wroteTarget && kind === "answer";
+          } else raw0 = true;
+          const doneWord = key === "goals" && t.mode === "more" && isDoneText(text);
+          if (raw0 && !wroteTarget && !doneWord && key !== "measures") {
+            const ups = this.scriptUpdates(s, key, text, raw, t.mode);
+            const why = await this.dryRun(s, ups, key, text);
+            if (!why) {
+              s.pending = { updates: ups, text, mode: t.mode };
+              s.lastKind = kind;
+              this.ask(s, key, "confirm", this.confirmReply(s, key, ups), "script", text);
+              this.save(s);
+              return this.view(s);
+            }
+            w.why ??= why;
+          }
+          if (!wroteTarget && kind === "answer" && key !== "measures") kind = "partial";
+        }
       }
       s.lastKind = kind;
 
       // 3. 차례
       let nextKey: string | null = key;
       let mode: TurnMode = t.mode;
-      if (key === "measures" && kind !== "question_or_meta" && kind !== "off_topic") {
-        st.status = "set";
-        nextKey = null;
+      if (key === "measures") {
+        // 세는 법: 명시적인 예·보기 고르기·모델이 고친 것만 넘어간다. 그 밖은 같은 보기로 다시(세 번이면 지금 세는 법 그대로)
+        if (f.intent === "choice" || isYesText(text) || wroteTarget || kind === "skip") {
+          st.status = "set";
+          nextKey = null;
+        } else {
+          st.metas++;
+          if (st.metas >= META_BUDGET) {
+            st.status = "set";
+            nextKey = null;
+          } else mode = "reask";
+        }
       } else if (wroteTarget) {
-        st.last = text;
+        st.last = flowText;
         if (key === "goals") {
           if (w.goalsDone || s.goals.length >= GOAL_SOFT_CAP) st.status = "set";
           else mode = "more";
-        } else if (key.startsWith("obstacle:") && !this.goalOf(s, key)?.obstacle?.then) {
+        } else if (key.startsWith("obstacle:") && this.goalOf(s, key)?.obstacle?.if !== NO_OBSTACLE && !this.goalOf(s, key)?.obstacle?.then) {
           mode = "plan";
         } else if (kind === "partial" && st.probes < 1) {
           st.probes++;
           mode = "scene";
         } else st.status = "set";
         if (st.status === "set") nextKey = null;
+      } else if (key.startsWith("obstacle:") && t.mode === "plan" && isNoneText(text)) {
+        st.status = "set";
+        nextKey = null;
       } else if (key === "goals" && t.mode === "more" && (kind === "dont_know" || kind === "skip" || isDoneText(text))) {
         st.status = "set";
         nextKey = null;
@@ -819,9 +961,16 @@ export class PlanInterview {
       // 4. 다음 말: turn 답이 같은 종류·같은 차례면 그대로, 아니면 write 로 다시, 그래도 안 되면 대본
       let reply: Reply | null = null;
       let by: "model" | "script" = "script";
-      if (out && out.kind === kind && out.reply.target === nx.key && !checkReply(out.reply, nx.mode, LIFE_KEYS(nx.key))) {
+      // gate 는 늘 대본(보기가 정해져 있다 — 모델이 보기를 지어내지 않게)
+      if (nx.key === "gate") {
+        reply = null;
+      } else if (out && out.kind === kind && out.reply.target === nx.key && !checkReply(out.reply, nx.mode, LIFE_KEYS(nx.key))) {
         reply = out.reply;
         by = "model";
+      } else if (key === "measures" && nx.key === "measures" && kind !== "question_or_meta") {
+        // 세는 법을 글로 고치려 할 때(모델 없이는 못 읽는다): 고칠 곳을 알려 주고 같은 보기
+        const base = scriptTurn(this.info(s, key), "reask", this.ctx(s), text);
+        reply = { ...base, lead: "세는 법은 마지막 확정 화면에서 고칠 수 있어요." };
       } else if (this.model && nx.key !== "gate" && (out || f.intent)) {
         const wr = await this.callModel(this.modelInput(s, "write", text, { decided: { kind, next: this.next(s, nx.key, nx.mode), ...(w.why ? { note: `칸에 넣지 못한 까닭: ${w.why}` } : {}) } }));
         if (wr && wr.reply.target === nx.key && !checkReply(wr.reply, nx.mode, LIFE_KEYS(nx.key))) {
@@ -865,26 +1014,50 @@ export class PlanInterview {
     };
   }
 
-  /** 1부 끝 보기: 2부 시작 · 보류한 칸 먼저 · 오늘은 여기까지 */
-  private gate(s: State, text: string): void {
-    if (yesNoGate.isHeld(text)) {
+  /**
+   * 1부 끝 보기: 2부 시작 · 보류한 칸 먼저 · 오늘은 여기까지.
+   * 넘어가는 것은 명시적인 예(isYesText)나 「2부 시작」 보기뿐 — 그 밖의 말(질문·불평·모르겠어요)은 2부가 무엇인지 한 문장과 같은 보기를 다시 보인다.
+   * 2부 첫 질문은 모델이 있으면 모델이 쓴다(1부 모습을 이어 받아 2부가 무엇인지 한 문장 + 질문 하나).
+   */
+  private async gate(s: State, text: string, intent?: string): Promise<void> {
+    const pick = squash(text);
+    const meta = isMetaText(pick);
+    if (yesNoGate.isHeld(pick) && !meta && (intent === "choice" || coreLen(pick) <= 12)) {
       this.reopenHeld(s, 1);
-    } else if (yesNoGate.isPause(text) && !yesNoGate.isYes(text)) {
+    } else if (yesNoGate.isPause(pick) && !meta && !isYesText(pick) && coreLen(pick) <= 20) {
       s.paused = true;
       this.say(s.threadId, "assistant", "여기까지 저장해 뒀어요. 다음에 열면 2부부터 이어 해요.", { slot: "gate", kind: "pause" });
       return;
-    } else if (!yesNoGate.isYes(text) && localKind(text)) {
-      // 「버그야?」「모르겠어」 같은 말은 2부로 넘기지 않고 같은 보기를 다시 보인다
-      s.lastKind = localKind(text);
-      this.ask(s, "gate", "gate", null, "script", text);
-      return;
-    } else {
+    } else if ((intent === "choice" && /2부/.test(pick)) || isYesText(pick)) {
       this.slot(s, "gate").status = "set";
+      s.lastKind = "answer";
+    } else {
+      s.lastKind = localKind(pick) ?? "partial";
+      this.ask(s, "gate", "gate", null, "script", text || " ");
+      return;
     }
     s.paused = false;
     const nx = this.advance(s);
-    if (!nx) this.makeDraft(s);
-    else this.ask(s, nx.key, nx.mode, null, "script", text);
+    if (!nx) return this.makeDraft(s);
+    let reply: Reply | null = null;
+    let by: "model" | "script" = "script";
+    if (this.model && nx.key === "goals" && nx.mode === "ask") {
+      const visions = s.areas.filter((a) => s.visions[a]?.statement).map((a) => `${a}: ${s.visions[a]!.statement}`);
+      const wr = await this.callModel(
+        this.modelInput(s, "write", text, {
+          decided: {
+            kind: "answer",
+            next: this.next(s, nx.key, nx.mode),
+            note: `2부의 첫 질문이다. lead 한 문장으로 2부가 무엇을 하는지(1부에서 그린 모습을 ${s.year}년 한 해 할 일로 옮기기) 말하고, question 은 1부 모습 하나를 이어 받아 올해 꼭 해 보고 싶은 일을 하나 묻는다. 1부 모습: ${visions.join(" / ") || "(없음)"}`,
+          },
+        }),
+      );
+      if (wr && wr.reply.target === nx.key && !checkReply(wr.reply, nx.mode, false)) {
+        reply = wr.reply;
+        by = "model";
+      }
+    }
+    this.ask(s, nx.key, nx.mode, reply, by);
   }
 
   private reopenHeld(s: State, phase?: 1 | 2): number {
@@ -914,7 +1087,7 @@ export class PlanInterview {
         const nx = this.advance(s)!;
         this.ask(s, nx.key, nx.mode, null, "script");
       } else if (s.paused && s.turn?.target === "gate") {
-        this.gate(s, "2부 시작");
+        await this.gate(s, "2부 시작", "choice");
       } else s.paused = false;
       this.save(s);
       return this.view(s);
@@ -1120,7 +1293,7 @@ export class PlanInterview {
           have.add(g.text);
           const goal = (await this.plan.create({ text: g.text, level: "year", date, measure: g.measure, sort: i }, "me")).goal;
           made.push(goal);
-          if (g.obstacle && (g.obstacle.if || g.obstacle.then)) this.repo.setKv(obstacleKey(goal.id), JSON.stringify({ ...g.obstacle, at: this.iso() }));
+          if (g.obstacle && g.obstacle.if !== NO_OBSTACLE && (g.obstacle.if || g.obstacle.then)) this.repo.setKv(obstacleKey(goal.id), JSON.stringify({ ...g.obstacle, at: this.iso() }));
         }
       }
       s.step = "confirmed";
