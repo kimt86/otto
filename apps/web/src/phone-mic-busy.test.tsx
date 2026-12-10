@@ -80,7 +80,8 @@ async function started(): Promise<FakeWs> {
 describe("폰 마이크 — 한 번에 하나", () => {
   it("hello 에 kind phone. 다른 기기가 듣는 중이면 busy → 대체를 누르면 takeover 를 보내고 ready 에 듣는 중", async () => {
     const ws = await started();
-    expect(ws.sent[0]).toEqual({ t: "hello", deviceId: "web-phone-mic", token: "tok", kind: "phone" });
+    // 「듣기」로 켠 첫 hello 는 takeover:true(= 이 마이크를 고름, O-25)
+    expect(ws.sent[0]).toEqual({ t: "hello", deviceId: "web-phone-mic", token: "tok", kind: "phone", takeover: true });
     const active = { kind: "glasses", deviceId: "g2-glasses-0001", since: "2026-12-07T01:00:00.000Z" } as const;
     ws.msg({ t: "busy", active });
     expect(phoneMic.get()).toEqual({ kind: "busy", active });

@@ -21,7 +21,7 @@
   color: var(--ink-3);
 }
 
-/* ── 듣기 단추 · 기기 낱말 ─────────────────────────── */
+/* ── 듣기 단추 · 마이크 줄 ─────────────────────────── */
 .heard-listen {
   display: flex;
   flex-direction: column;
@@ -132,52 +132,6 @@
   }
 }
 
-.heard-devices {
-  display: flex;
-  justify-content: center;
-  gap: var(--s-6);
-}
-.heard-devices__word {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  min-height: var(--hit);
-  padding: var(--s-2) 0 0;
-  border: 0;
-  background: none;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: color var(--m-quick);
-}
-.heard-devices__word--on {
-  color: var(--ink);
-}
-.heard-devices__word--on .heard-devices__name {
-  position: relative;
-}
-/* 고른 낱말: 인주 점을 낱말 왼쪽에(가운데 맞춤은 그대로 — 점은 바깥에 매단다) */
-.heard-devices__word--on .heard-devices__name::before {
-  content: "";
-  position: absolute;
-  left: -11px;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  margin-top: -2.5px;
-  border-radius: var(--r-round);
-  background: var(--seal);
-}
-.heard-devices__word--off.heard-devices__word--on {
-  color: var(--ink-2);
-}
-.heard-devices__state {
-  margin-top: 4px;
-  font-size: 0.6875rem;
-  line-height: 0.875rem;
-  color: var(--ink-3);
-}
 .heard-listen__guide {
   max-width: 30ch;
   /* t-caption 의 margin: 0 이 뒤에 와도 띄움이 남게 padding 으로(기기 낱말 줄과 한 덩어리로 안 보이게 14px) */
@@ -218,6 +172,175 @@
 }
 
 /* ── 오늘 들은 것 ─────────────────────────────────── */
+/* 마이크 줄(O-25 — mics.tsx): 오늘 대화와 같은 꼴(label 머리 + 2px 괘선) 아래 줄마다 상태 점 · 이름 · caption.
+   점: 듣는 중 인주(숨쉼) · 붙음 먹 · 소리 없음 ink-3 · 꺼짐 빈 점 · 허용 기다림 인주 고리 */
+.heard-mics {
+  margin-top: var(--s-6);
+}
+.heard-mics__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  padding-top: var(--s-3);
+  border-top: 2px solid var(--rule-strong);
+}
+.heard-mics__mode {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-1);
+  color: var(--ink-3);
+}
+.heard-mics__mode .d-word {
+  min-height: 0;
+}
+.heard-mics__empty {
+  margin-top: var(--s-3);
+  color: var(--ink-3);
+}
+.heard-mics__list {
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.heard-mic {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  border-bottom: 1px solid var(--rule);
+}
+.heard-mic--pending {
+  min-height: var(--row-min);
+  padding: var(--s-2) 0;
+}
+.heard-mic__pick {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  min-height: var(--row-min);
+  padding: var(--s-2) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.heard-mic__pick:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.heard-mic__pick:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.heard-mic__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  background: var(--ink);
+}
+.heard-mic[data-state="heard"] .heard-mic__dot {
+  background: var(--seal);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.heard-mic[data-state="quiet"] .heard-mic__dot {
+  background: var(--ink-3);
+}
+.heard-mic[data-state="offline"] .heard-mic__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.heard-mic--pending .heard-mic__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--seal);
+}
+.heard-mic__text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.heard-mic__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.heard-mic[data-state="offline"] .heard-mic__name {
+  color: var(--ink-2);
+}
+.heard-mic__mine {
+  color: var(--ink-3);
+}
+.heard-mic__line {
+  color: var(--ink-3);
+}
+.heard-mic__chosen {
+  flex: none;
+  color: var(--ink-2);
+}
+.heard-mic[data-state="heard"] .heard-mic__chosen {
+  color: var(--seal);
+}
+.heard-mics__foot {
+  margin-top: var(--s-2);
+}
+
+/* 마이크 연결하기 시트 */
+.heard-connect__lede {
+  margin: 0 0 var(--s-6);
+  color: var(--ink-2);
+}
+.heard-connect__ways {
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.heard-connect__way {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.heard-connect__way .t-caption {
+  color: var(--ink-3);
+}
+.heard-connect__copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+  margin-top: var(--s-1);
+}
+.heard-connect__code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--paper-sunk);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  word-break: break-all;
+}
+.heard-connect__edit {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3);
+}
+.heard-connect__edit .d-field {
+  flex: 1;
+  min-width: 12rem;
+}
+.heard-connect__copied {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-2);
+}
+
 .heard-today {
   margin-top: var(--s-7);
 }

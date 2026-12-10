@@ -788,8 +788,8 @@ export interface G2Status {
   /** 마지막으로 받은 폰 위치(0.2.4~ 플러그인) — 옛 core 엔 없다 */
   location?: { at: string; lat: number; lon: number; acc: number | null } | null;
   hud: G2Hud | null;
-  devices: { id: string; createdAt: string; lastSeenAt: string | null; connected: boolean }[];
-  pending: { code: string; deviceId: string; at: string }[];
+  devices: { id: string; createdAt: string; lastSeenAt: string | null; connected: boolean; kind?: "glasses" | "phone" | "external"; name?: string }[];
+  pending: { code: string; deviceId: string; at: string; kind?: "glasses" | "phone" | "external"; name?: string }[];
   live: {
     deviceId: string;
     build: G2Build | null;
@@ -1273,7 +1273,8 @@ export const api = {
   /** 웹 앱 폰 마이크(2026-11-14): 이 기기의 새 토큰과 소리를 보낼 경로(같은 출처 WebSocket) */
   /** 받아쓰기(입력창 마이크 — dictate.ts): 한 번 쓰는 토큰 + 소리 보낼 경로. Soniox 키가 없으면 409 */
   dictate: () => call<{ token: string; path: string }>("/api/dictate", { method: "POST" }),
-  g2WebMic: () => call<{ deviceId: string; token: string; path: string }>("/api/g2/web-mic", { method: "POST" }),
+  /** 브라우저 마이크 토큰(O-25 — 브라우저마다 따로: deviceId web-…, name 「iPhone · Safari」) */
+  g2WebMic: (o: { deviceId?: string; name?: string } = {}) => call<{ deviceId: string; token: string; path: string }>("/api/g2/web-mic", { method: "POST", body: JSON.stringify(o) }),
   threads: () => call<Thread[]>("/api/threads"),
   /** 새 대화. fromMessage: 소식의 그 보고를 첫 글로(「이걸로 대화」) */
   createThread: (fromMessage?: string) => call<Thread>("/api/threads", { method: "POST", ...(fromMessage ? { body: JSON.stringify({ fromMessage }) } : {}) }),

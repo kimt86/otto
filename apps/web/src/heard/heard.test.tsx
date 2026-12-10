@@ -7,9 +7,10 @@ import type { G2Status, GlanceTalk, InsightDetail } from "../api.ts";
 import { TabScreen } from "../App.tsx";
 import type { Candidate } from "../candidates/candidates-api.ts";
 import { heardScreen, parseHash } from "../nav.ts";
-import { DemoJustNow, deviceGuide, deviceState, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
+import { DemoJustNow, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
 import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
 import { DeviceBody, HintsBody, SETTINGS_PARTS, secText } from "./listen-settings.tsx";
+import { browserName, ConnectBody, micGuide, MicList, micLine, withThisBrowser, type MicsData, type MicView } from "./mics.tsx";
 import { DEMO_GROUP, DEMO_LINES, DEMO_TALK_MIN, demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
 import { receiptText } from "./commands.tsx";
@@ -40,16 +41,34 @@ const TALKS = [
 ];
 
 const noop = () => {};
+const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+const mic = (o: Partial<MicView> & Pick<MicView, "id" | "kind" | "name" | "state">): MicView => ({
+  connected: o.state === "heard" || o.state === "standby" || o.state === "quiet",
+  heard: o.state === "heard",
+  lastSoundAt: null,
+  lastSeenAt: null,
+  connectedAt: null,
+  battery: null,
+  ...o,
+});
+const MICS: MicsData = {
+  mics: [
+    mic({ id: "g2-glasses-0001", kind: "glasses", name: "안경", state: "heard", battery: 72, lastSoundAt: iso(2000) }),
+    mic({ id: "web-mac000000001", kind: "phone", name: "Mac · Chrome", state: "standby" }),
+    mic({ id: "ext-pending00001", kind: "external", name: "작업실 맥", state: "pending", code: "4821", requestedAt: iso(60_000) }),
+    mic({ id: "ext-old000000001", kind: "external", name: "바깥 마이크 old0", state: "offline", lastSeenAt: iso(2 * 86_400_000) }),
+  ],
+  selection: { pinned: null, heard: "g2-glasses-0001" },
+};
 const restProps = (s: HeardHomeState, o: Partial<HeardRestProps> = {}): HeardRestProps => ({
   now: NOW,
   s,
   listening: false,
   phone: { kind: "off" },
-  choice: "glasses",
-  connected: { glasses: false, phone: true, external: false },
+  guide: "누르면 이 브라우저 마이크로 들어요. 안경·다른 마이크는 아래에서 이어요.",
+  micSlot: <MicList data={MICS} now={NOW} thisId="web-thisbrowser01" thisName="iPhone · Safari" browserOk onPick={noop} onAuto={noop} onApprove={noop} onConnect={noop} />,
   tags: new Map(),
   justId: null,
-  onChoose: noop,
   onListen: noop,
   onSettings: noop,
   onTakeover: noop,
@@ -71,15 +90,14 @@ describe("쉬는 중", () => {
   ]);
   const html = renderToStaticMarkup(<HeardRestBody {...restProps(s, { tags })} />);
 
-  it("표제 「들은 것」 → 듣기 단추 → 기기 낱말 셋(연결 안 된 것은 「연결 안 됨」) — 「켜기 — 기기 칸」·세그먼트 탭 없음", () => {
+  it("표제 「들은 것」 → 듣기 단추 → 안내 한 줄 → 「마이크」 줄(O-25) — 옛 기기 낱말 셋 없음", () => {
     expect(html).toContain("들은 것");
     expect(html).toContain(todayEyebrow(NOW));
     expect(html).toContain('class="heard-listen__button" data-state="idle"');
     expect(html).toContain(">듣기</span>");
-    for (const w of ["안경", "폰", "바깥 마이크"]) expect(html).toContain(`>${w}</span>`);
-    expect(html.match(/연결 안 됨/g)).toHaveLength(2);
-    expect(html).toContain('aria-checked="true" class="heard-devices__word heard-devices__word--on heard-devices__word--off" data-mic="glasses"');
-    for (const no of ["켜기 — 기기 칸", "기기 칸", "hh-pick", "segment", "tkl-foot"]) expect(html).not.toContain(no);
+    expect(html).toContain("누르면 이 브라우저 마이크로 들어요");
+    expect(html).toMatch(/heard-listen__guide.*data-block="mics".*data-block="today-talks"/s);
+    for (const no of ["heard-devices", "켜기 — 기기 칸", "hh-pick", "segment", "tkl-foot"]) expect(html).not.toContain(no);
   });
 
   it("오늘 대화 줄: 시각 범위 · 명조 제목 · 요점 · label(프로젝트 · 후보 N · 회의록)", () => {
@@ -94,11 +112,60 @@ describe("쉬는 중", () => {
     expect(html).toContain("듣기 설정");
   });
 
-  it("기기 낱말 셋 모두 아래 상태 낱말이 있다(높이가 같다) — 고른 것은 낱말 왼쪽 인주 점", () => {
-    expect(html.match(/heard-devices__state">[^<]+</g)).toHaveLength(3);
-    expect(html).toContain('heard-devices__state">이 폰<');
-    expect(deviceState("glasses", true)).toBe("이어짐");
-    expect(deviceState("phone", false)).toBe("마이크 없음");
+  it("마이크 줄: 듣는 것 → 대기 → 허용 기다림(「허용」 인주) → 이 브라우저(누르면 켬) → 꺼짐, 듣는 줄은 aria-checked + 「듣는 중」", () => {
+    const h = renderToStaticMarkup(<MicList data={MICS} now={NOW} thisId="web-thisbrowser01" thisName="iPhone · Safari" browserOk onPick={noop} onAuto={noop} onApprove={noop} onConnect={noop} />);
+    expect([...h.matchAll(/data-mic="([^"]+)" data-state="([^"]+)"/g)].map((m) => [m[1], m[2]])).toEqual([
+      ["g2-glasses-0001", "heard"],
+      ["web-mac000000001", "standby"],
+      ["ext-pending00001", "pending"],
+      ["web-thisbrowser01", "offline"],
+      ["ext-old000000001", "offline"],
+    ]);
+    expect(h).toMatch(/role="radio" aria-checked="true"[^>]*>.*안경.*듣는 중/);
+    expect(h).not.toContain("heard-mic__chosen");
+    expect(h).toContain("안경 · 듣는 중 · 배터리 72%");
+    expect(h).toContain("번호 4821 · 허용을 기다려요");
+    expect(h).toMatch(/d-word d-word--seal"[^>]*aria-label="작업실 맥 연결 허용"/);
+    expect(h).toContain("브라우저 · 누르면 이 마이크로 들어요");
+    expect(h).toContain("자동 · 가장 나중에 켠 마이크");
+    expect(h).toContain("마이크 연결하기");
+    // 고른 상태: 「고른 것만 듣는 중 · 자동으로」, 고른 줄이 꺼져 있으면 「고름」
+    const pinned = renderToStaticMarkup(
+      <MicList data={{ ...MICS, selection: { pinned: "ext-old000000001", heard: null } }} now={NOW} thisId="web-x0000000001" thisName="Mac · Chrome" browserOk={false} onPick={noop} onAuto={noop} onApprove={noop} onConnect={noop} />,
+    );
+    expect(pinned).toContain("고른 것만 듣는 중");
+    expect(pinned).toContain(">자동으로<");
+    expect(pinned).toMatch(/aria-checked="true"[^>]*>.*바깥 마이크 old0.*고름/);
+    // 마이크를 못 쓰는 브라우저는 「이 브라우저」 줄이 없다
+    expect(pinned).not.toContain("web-x0000000001");
+  });
+
+  it("마이크 글: 상태 낱말·안내 한 줄·이 브라우저 이름", () => {
+    expect(micLine(MICS.mics[3]!, NOW)).toBe("바깥 마이크 · 꺼짐 · 2일 전");
+    expect(micLine(mic({ id: "g", kind: "glasses", name: "안경", state: "quiet" }), NOW)).toBe("안경 · 연결됨 · 소리 없음");
+    expect(micGuide({ data: null, browserOk: true, thisId: "web-a", preview: true })).toContain("지어낸 대화");
+    expect(micGuide({ data: { mics: [], selection: { pinned: null, heard: null } }, browserOk: false, thisId: "web-a" })).toContain("마이크 연결하기");
+    expect(micGuide({ data: { ...MICS, selection: { pinned: "ext-old000000001", heard: null } }, browserOk: true, thisId: "web-a" })).toBe("바깥 마이크 old0을(를) 골랐어요. 켜면 바로 그 소리를 들어요.");
+    expect(micGuide({ data: MICS, browserOk: true, thisId: "web-a" })).toContain("안경이(가) 연결돼 있어요");
+    expect(browserName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")).toBe("iPhone · Safari");
+    expect(browserName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")).toBe("Mac · Chrome");
+    expect(withThisBrowser([], "web-a", "Mac · Chrome", true).map((m) => m.name)).toEqual(["Mac · Chrome"]);
+  });
+
+  it("마이크 연결하기 시트: 기다리는 연결(허용) → 종류별 안내 셋(안경 · 브라우저 · 바깥 마이크) → 연결된 마이크(이름 · 끊기)", () => {
+    const h = renderToStaticMarkup(
+      <ConnectBody data={MICS} now={NOW} origin="https://otto.example" thisId="web-mac000000001" busy={null} confirming={null} editing={null} onApprove={noop} onAskRevoke={noop} onRevoke={noop} onEdit={noop} onRename={noop} onCopy={noop} />,
+    );
+    expect(h).toMatch(/data-part="pending".*작업실 맥.*번호 4821.*허용.*data-part="how".*data-way="glasses".*data-way="browser".*data-way="external".*data-part="paired"/s);
+    expect(h).toContain("https://otto.example/#/heard");
+    expect(h).toContain("otto-mic.mjs");
+    expect(h).toContain("Mac · Chrome · 이 브라우저");
+    expect(h.match(/>끊기</g)).toHaveLength(3);
+    const confirm = renderToStaticMarkup(
+      <ConnectBody data={MICS} now={NOW} origin="" thisId="" busy={null} confirming="g2-glasses-0001" editing={{ id: "web-mac000000001", name: "책상 맥" }} onApprove={noop} onAskRevoke={noop} onRevoke={noop} onEdit={noop} onRename={noop} onCopy={noop} />,
+    );
+    expect(confirm).toMatch(/data-paired="g2-glasses-0001".*d-word--seal.*끊기.*그만/s);
+    expect(confirm).toContain('value="책상 맥"');
   });
 
   it("정리 중인 대화: 제목 자리는 받아쓴 첫 문장(ink-2), 「정리 중」은 label 줄로", () => {
@@ -137,7 +204,7 @@ describe("쉬는 중", () => {
     const h = renderToStaticMarkup(<HeardRestBody {...restProps(st, { listening: true })} />);
     expect(h).toContain('data-state="listening"');
     expect(h).toContain(`「${demoInterimText}」`);
-    expect(h).not.toContain("heard-devices");
+    expect(h).not.toContain("heard-listen__guide");
   });
 
   it("방금 대화로 보이는 것은 오늘 줄에서 뺀다 · label 모으기 · 방금 끝난 대화 고르기", () => {
@@ -374,8 +441,8 @@ describe("듣기 설정 시트", () => {
     expect(secText(3.5999999999999996)).toBe("3.6초");
     expect(secText(3)).toBe("3초");
   });
-  it("갈래 다섯: 기기 · 힌트 · 소리·장소 · 목소리 · 받아쓴 원문", () => {
-    expect(SETTINGS_PARTS.map((p) => p.label)).toEqual(["기기", "힌트", "소리·장소", "목소리", "받아쓴 원문"]);
+  it("갈래 다섯: 마이크 · 힌트 · 소리·장소 · 목소리 · 받아쓴 원문", () => {
+    expect(SETTINGS_PARTS.map((p) => p.label)).toEqual(["마이크", "힌트", "소리·장소", "목소리", "받아쓴 원문"]);
   });
   it("기기: 연결 요청은 「허용」, 붙은 안경은 낱말 상태(이어짐·끊김) + 「해제」 — 색 점 없음", () => {
     const st = {
@@ -383,11 +450,11 @@ describe("듣기 설정 시트", () => {
       translate: { available: false, on: false },
       hud: null,
       devices: [{ id: "g2-x", createdAt: "", lastSeenAt: null, connected: true }],
-      pending: [{ code: "4821", deviceId: "g2-y", at: new Date(NOW - 60_000).toISOString() }],
+      pending: [{ code: "4821", deviceId: "g2-y", kind: "glasses", name: "안경", at: new Date(NOW - 60_000).toISOString() }],
       live: [],
     } as unknown as G2Status;
     const h = renderToStaticMarkup(<DeviceBody st={st} now={NOW} confirming={null} onApprove={noop} onAskRevoke={noop} onRevoke={noop} />);
-    expect(h).toContain("새 안경이 연결을 기다려요");
+    expect(h).toContain("안경이(가) 연결을 기다려요");
     expect(h).toContain("번호 4821");
     expect(h).toContain(">허용<");
     expect(h).toContain(">이어짐<");
@@ -438,11 +505,9 @@ describe("미리 보기 듣기(J1-7)", () => {
     expect(isPreviewCore(null)).toBe(false);
   });
 
-  it("미리 보기면 듣기 단추 아래 안내가 「지어낸 대화」를 말하고, 연결 도움말은 말하지 않는다", () => {
-    expect(deviceGuide("glasses", false, true)).toContain("지어낸 대화");
-    const h = renderToStaticMarkup(<HeardRestBody {...restProps(initialHeard(), { preview: true })} />);
+  it("미리 보기면 듣기 단추 아래 안내가 「지어낸 대화」를 말한다", () => {
+    const h = renderToStaticMarkup(<HeardRestBody {...restProps(initialHeard(), { preview: true, guide: micGuide({ data: null, browserOk: true, thisId: "web-a", preview: true }) })} />);
     expect(h).toContain("지어낸 대화가 자막으로 흘러요");
-    expect(h).not.toContain("연결을 도와드릴게요");
   });
 
   it("그만 듣기 뒤 「방금 대화」 한 장: 방금 흐른 회의의 제목·요점·프로젝트 권함·후보 셋(서버에 없는 음수 번호)", () => {

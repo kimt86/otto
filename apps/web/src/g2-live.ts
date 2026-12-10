@@ -48,6 +48,10 @@ export interface LiveWait {
 
 export interface LiveState {
   deviceId: string;
+  /** 마이크 종류(core MicKind — 옛 core 는 안 줌) */
+  kind?: "glasses" | "phone" | "external";
+  /** 지금 듣는 마이크(O-25 고르기 — 옛 core 는 안 줌) */
+  heard?: boolean;
   connectedAt: string;
   lastFrameAt: string | null;
   micOn: boolean | null;
@@ -146,8 +150,10 @@ export const G2_LIVE_URL = "/api/g2/live";
 
 const lastFrame = (d: LiveState) => (d.lastFrameAt ? Date.parse(d.lastFrameAt) : 0);
 
-/** 여러 안경이 붙어 있으면 마지막 소리가 가장 최근인 것 */
+/** 여러 마이크가 붙어 있으면 지금 듣는 것(O-25 heard), 없으면 마지막 소리가 가장 최근인 것 */
 export function pickDevice<T extends LiveState>(ds: readonly T[]): T | null {
+  const heard = ds.find((d) => d.heard);
+  if (heard) return heard;
   return ds.reduce<T | null>((a, d) => (!a || lastFrame(d) > lastFrame(a) ? d : a), null);
 }
 

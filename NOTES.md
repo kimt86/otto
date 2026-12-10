@@ -160,3 +160,11 @@
 ## 2026-12-10 opencode 폐기
 - 사용자 「오픈코드는 아예 폐기해도 돼」. 코드는 12f286a 에서 지움(O-21). 운영에서 launchd app.momo.opencode 를 bootout 하고 plist 를 지움(사본 ~/otto-cutover/app.momo.opencode.plist). Keychain otto-opencode-server·momo-opencode-server 를 지움.
 - 남김: DB 표 cc_opencode(1줄)·approvals 의 cc.opencode_permission 기록 90줄 — 지난 기록, 코드는 읽지 않음.
+
+## 2026-12-10 마이크 출처 하나로(O-25)
+- 진단(측정): 운영 data/g2/log.jsonl — theo-… 기기가 01:33~02:06 연결 번호 14번 요청, 허용 0번. 허용 자리가 「듣기 설정 → 기기」 시트뿐이고 줄 이름이 「새 안경」이었다. 같은 날 web-phone-mic 43.7초 → 대화 350(받기 길은 정상). 다크는 live-stage 의 Stage 기본 tone dark.
+- 결정: 고른 마이크 kv g2.mic.selected(없으면 자동), 고르지 않은 소리는 버림·연결 유지, busy/replaced 없앰, 브라우저마다 web-<임의> — decisions O-25, g2/service.ts syncHeard.
+- 시험 판(운영 DB 사본, 28820): 가짜 웹 마이크 + 가짜 바깥 마이크 → 자동은 나중 것(바깥), select 로 웹 마이크 → mic_switch 기록·{t:mic} 양쪽, 소리 파일은 듣는 기기만 새로 열림. 가짜 마이크를 끄면 heard null.
+- 함정: 고르지 않은 기기는 lastFrameAt 이 멈추므로 「녹음 끊김」(checkSilent)·자동 후보 판정은 signalAt(버린 소리 포함)으로 — lastFrameAt 으로 두면 대기 기기가 2분 뒤 거짓 알림.
+- 함정: kind 를 적기 전에 짝 맺은 안경(g2-<16진>)은 micKind 가 바깥 마이크로 봤다 → ID 머리 g2-<16진> 이면 안경.
+- 함정: 같은 ms 에 붙은 두 기기는 claimAt 이 같아 자동이 먼저 것을 골랐다 → 같으면 나중에 붙은 것(>=).

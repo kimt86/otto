@@ -11,7 +11,7 @@ import { daySummary, songText, SOUND_LABEL, stayText, visibleRuns } from "../sou
 
 export type SettingsPart = "device" | "hints" | "sounds" | "voices" | "raw";
 export const SETTINGS_PARTS: { id: SettingsPart; label: string }[] = [
-  { id: "device", label: "기기" },
+  { id: "device", label: "마이크" },
   { id: "hints", label: "힌트" },
   { id: "sounds", label: "소리·장소" },
   { id: "voices", label: "목소리" },
@@ -31,8 +31,9 @@ export const BASE_NAMES = ["나", "모름"];
 /** 목소리 무리 머리 글 */
 export const groupLabel = (g: string, n: number) => (g === "check" ? "확인 — 다른 대화에서 고른 조각" : g === "etc" ? "작은 무리·안 묶인 것" : `무리 ${g.slice(1)} · 조각 ${n}개`);
 
-/** 기기 이름: 폰 마이크 · 안경(번호 앞 몇 자) */
-export const deviceName = (id: string) => (id === "web-phone-mic" ? "이 앱의 폰 마이크" : id.startsWith("ext") ? "바깥 마이크" : "안경");
+/** 기기 이름: core 가 적은 이름(O-25) → 없으면 ID 로 짐작(옛 core) */
+export const deviceName = (id: string, name?: string) =>
+  name ?? (id === "web-phone-mic" ? "이 앱의 폰 마이크" : id.startsWith("web-") ? "브라우저 마이크" : /^(ext|theo)-/.test(id) ? "바깥 마이크" : "안경");
 
 /** 붙은 안경 한 줄: 배터리·착용·마지막 소리 */
 export function liveLine(l: G2Status["live"][number], now: number): string {
@@ -82,7 +83,7 @@ export function DeviceBody({ st, now, confirming, onApprove, onAskRevoke, onRevo
       {st.pending.map((p) => (
         <div key={p.code} className="heard-set__row heard-set__row--seal">
           <span className="heard-set__name">
-            <span className="t-body-strong">새 안경이 연결을 기다려요</span>
+            <span className="t-body-strong">{deviceName(p.deviceId, p.name)}이(가) 연결을 기다려요</span>
             <span className="t-caption">
               번호 {p.code} · {ago(p.at, now)}
             </span>
@@ -90,13 +91,14 @@ export function DeviceBody({ st, now, confirming, onApprove, onAskRevoke, onRevo
           <WordLink label="허용" seal onClick={() => onApprove(p.code)} />
         </div>
       ))}
+      <Quiet>마이크 고르기·연결하기·끊기는 들은 것 첫 화면의 「마이크」 줄과 「마이크 연결하기」에서도 해요.</Quiet>
       {st.devices.length === 0 && st.pending.length === 0 && <Quiet>안경에서 OTTO 를 열면 네 자리 번호가 떠요. 그 번호가 여기에 오면 허용해 주세요.</Quiet>}
       {st.devices.map((d) => {
         const l = lives.get(d.id);
         return (
           <div key={d.id} className="heard-set__row">
             <span className="heard-set__name">
-              <span className="t-body">{deviceName(d.id)}</span>
+              <span className="t-body">{deviceName(d.id, d.name)}</span>
               <span className="t-caption">{l ? liveLine(l, now) : d.lastSeenAt ? `마지막 연결 ${ago(d.lastSeenAt, now)}` : "아직 연결한 적 없음"}</span>
               {l?.outdated && <span className="t-caption heard-set__seal">새 플러그인이 있어요. 폰에서 다시 설치해 주세요.</span>}
             </span>
@@ -111,7 +113,7 @@ export function DeviceBody({ st, now, confirming, onApprove, onAskRevoke, onRevo
               ) : (
                 <>
                   <span className={`t-ui ${d.connected ? "heard-set__on" : "heard-set__off"}`}>{d.connected ? "이어짐" : "끊김"}</span>
-                  <WordLink label="해제" onClick={() => onAskRevoke(d.id)} ariaLabel={`${deviceName(d.id)} 해제`} />
+                  <WordLink label="해제" onClick={() => onAskRevoke(d.id)} ariaLabel={`${deviceName(d.id, d.name)} 해제`} />
                 </>
               )}
             </span>

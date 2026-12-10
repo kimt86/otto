@@ -96,11 +96,13 @@ export const ACTIVE_MS = 30_000;
 /** 옛 규약(12-07): 다른 기기로 넘어가 닫힘. O-25 부터 core 는 보내지 않는다(클라이언트가 아직 알아듣는 값이라 남김) */
 export const REPLACED_CODE = 4004;
 
-/** hello 의 kind. 없으면(옛 플러그인·예제) build·shell 이 있으면 안경, 웹 마이크 ID 면 폰, 그 밖은 바깥 도구 */
+/** hello 의 kind. 없으면(옛 플러그인·예제) 웹 마이크 ID 면 폰, build·shell 이 있거나 ID 가 g2-<16진> 이면 안경, 그 밖은 바깥 도구 */
 export function micKind(m: Record<string, unknown>, deviceId: string): MicKind {
   if (m.kind === "glasses" || m.kind === "phone" || m.kind === "external") return m.kind;
   if (isWebMicId(deviceId)) return "phone";
   if ((m.build && typeof m.build === "object") || (m.shell && typeof m.shell === "object")) return "glasses";
+  // 안경 플러그인의 기기 ID 는 g2-<임의 16진>(apps/g2 main.ts) — kind 를 적기 전에 짝 맺은 옛 줄을 목록에서 안경으로 보이게
+  if (/^g2-[0-9a-f]{8,}$/.test(deviceId)) return "glasses";
   return "external";
 }
 

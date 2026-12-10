@@ -139,6 +139,7 @@ describe("기기 종류(hello kind, 없으면 옛 판정)", () => {
     expect(micKind({ shell: { build: BUILD, src: "remote" } }, "x-12345678")).toBe("glasses");
     expect(micKind({}, WEB_MIC_ID)).toBe("phone");
     expect(micKind({}, "ext-12345678")).toBe("external");
+    expect(micKind({}, "g2-7a6e8263c548fc72")).toBe("glasses");
     expect(micKind({ kind: "tv" }, "ext-12345678")).toBe("external");
   });
 });

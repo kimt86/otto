@@ -1,5 +1,6 @@
 // 들은 것 #/heard — docs/design.md §5.5 「들은 것」. 모모·나날로그의 화면을 옮기지 않고 새로 짰다.
-//   쉬는 중:  표제 「들은 것」 → 듣기 단추(지름 96 인주 점, 숨쉼) → 기기 낱말 셋(안경 · 폰 · 바깥 마이크) → 「방금 대화」(끝난 직후) → 오늘 대화 줄 → 「지난 대화 · 듣기 설정」.
+//   쉬는 중:  표제 「들은 것」 → 듣기 단추(지름 96 인주 점, 숨쉼) → 안내 한 줄 → 「마이크」 줄(mics.tsx — 연결된 마이크·고르기·허용·「마이크 연결하기」, O-25)
+//            → 「방금 대화」(끝난 직후) → 오늘 대화 줄 → 「지난 대화 · 듣기 설정」.
 //   듣는 중:  화면 전체 종이 판(live-stage.tsx — 테마를 따름, O-25). 접으면 쉬는 중 지면으로 돌아오고 듣기 단추가 「듣는 중」이 된다(누르면 다시 판).
 //   대화 지면 #/heard/talks/<번호>(talk-page.tsx) · 지난 대화 #/heard/talks(/day/<날짜>) · 듣기 설정 시트(listen-settings.tsx — #/heard/device 등 예전 주소는 시트를 그 갈래에 연다).
 // 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(HeardRestBody)은 상태가 없어 시험이 그대로 그린다.
@@ -8,6 +9,7 @@ import { api, call, type GlanceTalk, type TalkDay, type TalkDayData, type Today 
 import { candidatesApi, type Candidate } from "../candidates/candidates-api.ts";
 import { Chapter, Lead, Page, WordLink, WordLinks } from "../design/index.ts";
 import { G2_LIVE_HASH, HEARD_HASH, heardScreen, talkDayHash, talkHash, TALKS_HASH } from "../nav.ts";
+import { browserName, micGuide, MicConnect, MicList, micsApi, thisMicId, useMics, type MicView } from "./mics.tsx";
 import { busyTitle, micSupported, phoneMic, type PhoneMicState } from "../phone-mic.ts";
 import { useLayout } from "../shell/frame.tsx";
 import { commandActions, commandsApi } from "./commands.tsx";
@@ -19,12 +21,10 @@ import {
   initialHeard,
   isListening,
   kstToday,
-  MIC_CHOICES,
   openLiveFeed,
   todayRuns,
   type HeardHomeState,
   type MeetingRow,
-  type MicChoice,
 } from "./heard-home-model.ts";
 import { ListenSettings, type SettingsPart } from "./listen-settings.tsx";
 import { LiveStage } from "./live-stage.tsx";
@@ -55,14 +55,6 @@ export function todayEyebrow(now: number): string {
 /** 끝난 지 이만큼 안이면 「방금 대화」 한 장으로 보인다 */
 export const JUST_MS = 20 * 60_000;
 
-/** 기기마다 단추 아래 한 줄(구현 말투 없이) */
-export function deviceGuide(c: MicChoice, connected: boolean, preview = false): string {
-  if (preview) return "미리 보기예요. 누르면 지어낸 대화가 자막으로 흘러요.";
-  if (c === "phone") return connected ? "이 폰의 마이크로 들어요. 화면을 끄면 멈춰요." : "이 브라우저에서는 마이크를 쓸 수 없어요.";
-  if (c === "glasses") return connected ? "안경에서 OTTO 를 열면 바로 들어요." : "안경이 아직 이어지지 않았어요. 누르면 연결을 도와드릴게요.";
-  return connected ? "바깥 마이크를 켜면 바로 들어요." : "바깥 마이크가 아직 이어지지 않았어요.";
-}
-
 // ───────── 조각 ─────────
 
 /** 듣기 단추: 지름 96 인주 점. 쉬는 중 「듣기」(숨쉼), 듣는 중(판을 접었을 때) 「듣는 중 — 펴기」(파문), 켜는 중 「켜는 중」 */
@@ -76,34 +68,6 @@ export function ListenButton({ state, onPress }: { state: "idle" | "starting" | 
         {state === "listening" && <span className="heard-listen__sub">펴기</span>}
       </span>
     </button>
-  );
-}
-
-/** 기기 낱말 아래 상태 낱말(세 칸 모두 한 줄 — 높이가 같다) */
-export function deviceState(c: MicChoice, connected: boolean): string {
-  if (!connected) return c === "phone" ? "마이크 없음" : "연결 안 됨";
-  return c === "phone" ? "이 폰" : "이어짐";
-}
-
-/** 기기 낱말 셋: 고른 것만 ink + 낱말 왼쪽 인주 점, 아래에 상태 낱말(이어지지 않은 것은 「연결 안 됨」) */
-export function DeviceWords({ choice, connected, onChoose }: { choice: MicChoice; connected: Record<MicChoice, boolean>; onChoose: (c: MicChoice) => void }) {
-  return (
-    <div className="heard-devices" role="radiogroup" aria-label="듣는 기기">
-      {MIC_CHOICES.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          role="radio"
-          aria-checked={choice === c.id}
-          className={`heard-devices__word${choice === c.id ? " heard-devices__word--on" : ""}${connected[c.id] ? "" : " heard-devices__word--off"}`}
-          data-mic={c.id}
-          onClick={() => onChoose(c.id)}
-        >
-          <span className="t-ui heard-devices__name">{c.label}</span>
-          <span className="t-caption heard-devices__state">{deviceState(c.id, connected[c.id])}</span>
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -197,8 +161,10 @@ export interface HeardRestProps {
   s: HeardHomeState;
   listening: boolean;
   phone: PhoneMicState;
-  choice: MicChoice;
-  connected: Record<MicChoice, boolean>;
+  /** 듣기 단추 아래 안내 한 줄(mics.tsx micGuide) */
+  guide: string;
+  /** 「마이크」 줄(mics.tsx MicList) */
+  micSlot?: ReactNode;
   /** 대화 번호 → label */
   tags: Map<number, TalkTags>;
   /** 「방금 대화」로 따로 보이는 대화(오늘 줄에서 뺀다) */
@@ -207,7 +173,6 @@ export interface HeardRestProps {
   talksError?: boolean;
   /** 미리 보기 core(듣기 단추가 지어낸 대화로 간다) */
   preview?: boolean;
-  onChoose: (c: MicChoice) => void;
   onListen: () => void;
   onSettings: () => void;
   onTakeover: () => void;
@@ -230,13 +195,12 @@ export function HeardRestBody(p: HeardRestProps) {
         {p.listening ? (
           <p className="heard-listen__last">{last ? `「${last}」` : "듣고 있어요."}</p>
         ) : (
-          <>
-            <DeviceWords choice={p.choice} connected={p.connected} onChoose={p.onChoose} />
-            <p className="t-caption heard-listen__guide">{deviceGuide(p.choice, p.connected[p.choice], p.preview)}</p>
-          </>
+          <p className="t-caption heard-listen__guide">{p.guide}</p>
         )}
         <PhoneMicNote s={p.phone} onTakeover={p.onTakeover} onCancel={p.onCancelMic} onRetry={p.onRetryMic} />
       </section>
+
+      {p.micSlot}
 
       {p.justSlot}
 
@@ -385,23 +349,6 @@ export function revealJustNow(): void {
 
 // ───────── 들은 것 첫 화면(훅) ─────────
 
-const CHOICE_KEY = "otto.heard.mic";
-const readChoice = (): MicChoice => {
-  try {
-    const v = typeof localStorage === "undefined" ? null : localStorage.getItem(CHOICE_KEY);
-    return v === "phone" || v === "external" || v === "glasses" ? v : "glasses";
-  } catch {
-    return "glasses";
-  }
-};
-const saveChoice = (c: MicChoice) => {
-  try {
-    localStorage.setItem(CHOICE_KEY, c);
-  } catch {
-    /* 사생활 보호 창 — 기억만 안 됨 */
-  }
-};
-
 /** 대화마다 label 모으기(순수): 회의 기록·프로젝트·기다리는 후보 */
 export function talkTags(talks: readonly GlanceTalk[], meetings: readonly MeetingRow[], pending: readonly Candidate[], projectName: (id: string) => string | null): Map<number, TalkTags> {
   const m = new Map<number, TalkTags>();
@@ -433,11 +380,12 @@ export function HeardHome({
   /** #/heard/live — 판을 연다 */
   forceLive: boolean;
   /** 듣기 설정 시트를 그 갈래에(예전 주소) */
-  part: SettingsPart | null;
+  part: SettingsPart | "mics" | null;
   onError: (e: unknown) => void;
 }) {
   const [s, dispatch] = useReducer(heardReduce, undefined, initialHeard);
-  const [choice, setChoice] = useState<MicChoice>(readChoice);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [micBusy, setMicBusy] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [undoBusy, setUndoBusy] = useState<number | null>(null);
   const [tick, setTick] = useState(now);
@@ -456,6 +404,12 @@ export function HeardHome({
   /** 미리 보기 core 면 듣기 단추가 지어낸 대화로 간다 */
   const [preview, setPreview] = useState(false);
   const phone = usePhoneMic();
+  const [mics, reloadMics, setMics] = useMics(HEARD_EVENT, onError);
+  const thisId = useMemo(() => (typeof window === "undefined" ? "web-phone-mic" : thisMicId()), []);
+  const thisName = useMemo(() => (typeof navigator === "undefined" ? "이 브라우저" : browserName(navigator.userAgent)), []);
+  const browserOk = typeof window !== "undefined" && micSupported();
+  /** 지금 듣는 마이크(바뀌면 실시간 자료를 다시 붙여 그 마이크의 스냅숏을 받는다) */
+  const heardId = mics?.selection.heard ?? null;
   const phoneOn = phone.kind === "on" || phone.kind === "busy" || phone.kind === "starting";
   const layout = useLayout();
   const errRef = useRef(onError);
@@ -476,7 +430,7 @@ export function HeardHome({
       for (const a of demoStep(step++, Date.now())) dispatch(a);
     }, 4_000);
     return () => clearInterval(t);
-  }, [demo]);
+  }, [demo, heardId]);
   useEffect(() => onCore((e) => dispatch({ t: "core", e })), []);
   useEffect(() => {
     let live = true;
@@ -553,11 +507,8 @@ export function HeardHome({
     was.current = listening;
   }, [listening]);
 
-  const connected: Record<MicChoice, boolean> = {
-    glasses: !!g2 && g2.state !== "off",
-    phone: typeof window !== "undefined" && micSupported(),
-    external: false,
-  };
+  const micOf = (id: string | null): MicView | undefined => (id ? mics?.mics.find((m) => m.id === id) : undefined);
+  const heardMic = micOf(heardId);
   const tags = useMemo(() => talkTags(s.talks ?? [], meetings, pending, (id) => projects.get(id) ?? null), [s.talks, meetings, pending, projects]);
   const ended = s.ended.find((e) => e.groupId !== justClosed) ?? null;
   const recent = recentTalk(s.talks, at);
@@ -594,7 +545,12 @@ export function HeardHome({
       fold();
       return;
     }
-    setStopNote("안경의 마이크는 안경에서 멈춰요. OTTO 를 닫거나 케이스에 넣어 주세요.");
+    const m = heardMic ?? micOf(s.live?.device?.deviceId ?? null);
+    setStopNote(
+      m?.kind === "glasses" || (!m && s.live?.device?.kind === "glasses")
+        ? "안경의 마이크는 안경에서 멈춰요. OTTO 를 닫거나 케이스에 넣어 주세요. 아래 마이크 줄에서 다른 마이크를 골라도 돼요."
+        : `${m?.name ?? "이 마이크"}은(는) 그 기기에서 멈춰요. 마이크 줄에서 다른 마이크를 고를 수도 있어요.`,
+    );
   };
   const listen = () => {
     if (listening) {
@@ -607,14 +563,43 @@ export function HeardHome({
       location.hash = `${G2_LIVE_HASH}?demo`;
       return;
     }
-    if (choice === "phone") void phoneMic.start();
-    else setSettings("device");
+    // 이 브라우저 마이크로(누름 = 이 마이크를 고름 — hello takeover). 못 쓰는 브라우저면 연결하기 시트
+    if (browserOk) void phoneMic.start();
+    else setConnectOpen(true);
+  };
+  /** 마이크 줄에서 하나를 누름: 이 브라우저(꺼짐)면 켜고, 아니면 그것만 듣게 고른다 */
+  const pick = (m: MicView) => {
+    if (m.id === thisId && !phoneOn) {
+      void phoneMic.start();
+      return;
+    }
+    setMicBusy(m.id);
+    void micsApi
+      .select(m.id)
+      .then(setMics)
+      .catch(err)
+      .finally(() => setMicBusy(null));
+  };
+  const auto = () =>
+    void micsApi
+      .select(null)
+      .then(setMics)
+      .catch(err);
+  const approve = (m: MicView) => {
+    setMicBusy(m.id);
+    void micsApi
+      .approve(m.id)
+      .then(reloadMics)
+      .catch(err)
+      .finally(() => setMicBusy(null));
   };
   const d = s.live?.device ?? null;
   const since = phone.kind === "on" ? phone.since : d?.conversation ? Date.parse(d.conversation.startedAt) : null;
-  const source = phone.kind === "on" ? "폰으로 듣는 중" : d ? ["안경으로 듣는 중", d.battery !== null ? `배터리 ${d.battery}%` : ""].filter(Boolean).join(" · ") : "";
-  const settingsPart: SettingsPart | null = part ?? (settings && settings !== "open" ? settings : null);
-  const settingsOpen = part !== null || settings !== null;
+  const srcName = heardMic?.name ?? (phone.kind === "on" ? thisName : d ? (d.kind === "glasses" ? "안경" : d.kind === "phone" ? "브라우저" : "바깥 마이크") : "");
+  // 판 위 「듣는 중」 아래 caption: 듣는 마이크 이름(· 배터리)
+  const source = srcName ? [`마이크 ${srcName}`, d?.battery != null ? `배터리 ${d.battery}%` : ""].filter(Boolean).join(" · ") : "";
+  const settingsPart: SettingsPart | null = (part !== "mics" ? part : null) ?? (settings && settings !== "open" ? settings : null);
+  const settingsOpen = (part !== null && part !== "mics") || settings !== null;
 
   return (
     <>
@@ -623,8 +608,21 @@ export function HeardHome({
         s={s}
         listening={listening}
         phone={phone}
-        choice={choice}
-        connected={connected}
+        guide={micGuide({ data: mics, browserOk, thisId, preview })}
+        micSlot={
+          <MicList
+            data={mics}
+            now={at}
+            thisId={thisId}
+            thisName={thisName}
+            browserOk={browserOk}
+            busy={micBusy}
+            onPick={pick}
+            onAuto={auto}
+            onApprove={approve}
+            onConnect={() => setConnectOpen(true)}
+          />
+        }
         tags={tags}
         justId={justId}
         justSlot={
@@ -643,10 +641,6 @@ export function HeardHome({
         }
         talksError={talksError}
         preview={preview}
-        onChoose={(c) => {
-          setChoice(c);
-          saveChoice(c);
-        }}
         onListen={listen}
         onSettings={() => setSettings("open")}
         onTakeover={() => phoneMic.takeover()}
@@ -675,6 +669,16 @@ export function HeardHome({
           onDismissMeeting={(id) => void act.dismissMeeting(id)}
         />
       )}
+      <MicConnect
+        open={connectOpen || part === "mics"}
+        data={mics}
+        reload={reloadMics}
+        onError={err}
+        onClose={() => {
+          setConnectOpen(false);
+          if (part === "mics") location.hash = HEARD_HASH;
+        }}
+      />
       <ListenSettings
         open={settingsOpen}
         part={settingsPart}

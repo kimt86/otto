@@ -7,12 +7,13 @@
 //   - 끊긴 동안(다시 붙는 중) 소리는 버리지 않고 FrameQueue 에 최대 3분 모았다가 ready 가 오면 보낸다(플러그인 link.ts 와 같다 —
 //     2026-11-26 Soniox stream reconnect 검토: 폰이 Wi-Fi → LTE 로 바뀌는 사이 한 말이 자막에서 빠졌다). 프레임마다 녹음 시각이 있어 core 가 제자리에 놓는다.
 //   - 화면이 꺼지거나 다른 앱으로 가면 브라우저가 마이크를 멈춘다(특히 아이폰). 듣는 동안 화면 켜 두기(Wake Lock)를 건다.
-// 소리를 보내는 기기는 한 번에 하나(2026-12-07, core g2/service.ts admit): hello 에 kind "phone".
-//   - 다른 기기(안경·바깥 도구)가 듣는 중이면 ready 대신 busy → 확인 시트(대체 / 취소). 대체면 { t: "takeover" }, 취소면 닫고 끈다.
-//   - 안경이 소리를 보내기 시작하거나 다른 기기가 대체하면 replaced + 4004 → 꺼짐 + 안내 한 줄, 다시 붙지 않는다.
+// 마이크 고르기(O-25, core g2/service.ts): 브라우저마다 따로 기기 ID(mic-id.ts). 「듣기」로 켜면 hello 에 takeover:true(= 이 마이크를 고름).
+//   다른 기기가 듣는 중이어도 core 는 묻지 않고 ready — 듣는 것은 들은 것 화면의 마이크 줄이 정한다.
+//   옛 규약(12-07)의 busy·replaced 처리는 남겨 둔다(지금 core 는 보내지 않는다).
 // 앱 안에서 화면을 옮겨도 계속 듣도록 화면(React) 밖에 하나만 둔다.
 import { mulawEncode } from "@otto/shared/mulaw";
 import { api } from "./api.ts";
+import { browserName, thisMicId } from "./mic-id.ts";
 
 export const MIC_RATE = 16_000;
 /** 프레임 하나 길이(ms) — 플러그인과 비슷하게 100ms */
@@ -258,7 +259,8 @@ class PhoneMic {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
       if (run !== this.run) return void stream.getTracks().forEach((t) => t.stop());
       this.stream = stream;
-      this.auth = await api.g2WebMic();
+      // 브라우저마다 따로(O-25): 이 브라우저의 기기 ID·이름으로 토큰을 받는다
+      this.auth = await api.g2WebMic({ deviceId: thisMicId(), name: browserName(navigator.userAgent) });
       if (run !== this.run) return this.teardown();
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       let ctx: AudioContext;
@@ -289,7 +291,8 @@ class PhoneMic {
       stream.getAudioTracks()[0]?.addEventListener("ended", () => this.fail("마이크가 꺼졌습니다."));
       document.addEventListener("visibilitychange", this.onVisible);
       void this.holdWake();
-      this.takeoverNext = false;
+      // 사람이 「듣기」를 눌렀다 = 이 마이크를 고름(O-25 — core 는 고른 마이크가 있을 때 이 기기로 바꾼다). 다시 붙을 때는 보내지 않는다
+      this.takeoverNext = true;
       this.replacedBy = null;
       this.set({ kind: "on", since: Date.now(), link: "connecting", level: 0 });
       this.connect();
