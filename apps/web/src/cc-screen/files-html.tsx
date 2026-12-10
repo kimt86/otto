@@ -1,6 +1,6 @@
 // 파일 탭 HTML 미리보기와 HTML 글자 편집(O-24, 명세 5.2·5.4·6절).
 // - 칸: <iframe sandbox="allow-scripts" referrerpolicy="no-referrer"> — allow-same-origin 은 절대 같이 주지 않는다(5.3).
-//   주소는 열쇠 보기 /v/<열쇠>/<경로>. 칸을 열기 전에 Range: bytes=0-0 으로 열리는지 먼저 본다(칸은 다른 출처라 응답을 못 읽는다).
+//   주소는 열쇠 보기 <machine 출처>/v/<열쇠>/<경로>(otto-api, Access 없음 — 열쇠만이 자격). 칸을 열기 전에 Range: bytes=0-0 으로 열리는지 먼저 본다(칸은 다른 출처라 응답을 못 읽는다).
 // - 편집: 넓은 화면(>860px)에서만. [편집] → 글 조각 표(edit-map) → 칸을 ?otto-edit=1#<쪽> 으로 다시 연다.
 //   칸 메시지는 편집을 켠 동안에만, event.source === 칸 창이고 parseFrameMessage 를 통과한 것만 받는다. 칸의 save 로는 저장하지 않는다(단추에 포커스만).
 //   저장은 [저장]·Ctrl/⌘+S 로만: flush(1.5초 기다림) → POST edit. 409 changed 면 띠 + [새로 읽기(내 바뀐 곳 N개 다시 적용)]·[내 바뀐 곳 보기].

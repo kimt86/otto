@@ -1,6 +1,7 @@
 // HTML 미리보기 보기 열쇠(O-24, 명세 5.2): 43자 무작위 값. 15분 안 쓰면 끝(쓸 때마다 연장), 만든 뒤 8시간이면 무조건 끝.
-// 세션당 8개·전체 2,000개까지(넘으면 오래된 것부터 버린다). 받은 곳에 묶는다 — OTTO 는 사내망 IP 대신 사용자(Access 계정, 끔이면 local)와 세션.
-// 없거나·틀리거나·지났거나·다른 사용자·다른 세션이면 모두 똑같이 null(웹은 404 — 있는지 여부를 알려 주지 않는다).
+// 세션당 8개·전체 2,000개까지(넘으면 오래된 것부터 버린다). 열쇠는 세션 하나에 묶이고, 받는 길(POST …/view-token)은 Access 뒤다.
+// 쓰는 길(/v/)은 machine 리스너(Access 없음)라 쓰는 사람을 알 수 없다 — 열쇠 자체가 자격이다(NOTES 「파일 탭 열쇠 보기를 machine 으로」).
+// 없거나·틀리거나·지났으면 모두 똑같이 null(404 — 있는지 여부를 알려 주지 않는다).
 // 열쇠 값은 로그에 남기지 않는다. 메모리에만 둔다(core 를 다시 켜면 모두 끝나고, 화면은 404 를 받으면 한 번 새로 받는다).
 import { randomBytes } from "node:crypto";
 import { VIEW_TOKEN_ABS_MS, VIEW_TOKEN_IDLE_MS, VIEW_TOKEN_PER_SESSION, VIEW_TOKEN_RE, VIEW_TOKEN_TOTAL } from "@otto/shared";
@@ -10,8 +11,10 @@ export interface ViewGrant {
   session: string;
   host: string;
   sessionId: string;
-  /** 받은 사용자 */
+  /** 받은 사용자(감사용 — 쓸 때 맞춰 보지 않는다) */
   who: string;
+  /** 받은 화면의 출처 — 칸의 frame-ancestors·편집 칸의 부모 출처·CORS 에 쓴다 */
+  webOrigin: string;
   createdAt: number;
   usedAt: number;
 }
@@ -31,7 +34,7 @@ export class ViewTokens {
     for (const [k, g] of this.m) if (!this.alive(g, now)) this.m.delete(k);
   }
 
-  issue(host: string, sessionId: string, who: string, now = Date.now()): { token: string; expiresAt: number } {
+  issue(host: string, sessionId: string, who: string, webOrigin: string, now = Date.now()): { token: string; expiresAt: number } {
     this.sweep(now);
     const session = `${host}/${sessionId}`;
     const mine = [...this.m].filter(([, g]) => g.session === session);
@@ -40,7 +43,7 @@ export class ViewTokens {
     while (mine.length >= (this.o.perSession ?? VIEW_TOKEN_PER_SESSION)) this.m.delete(mine.shift()![0]);
     while (this.m.size >= (this.o.total ?? VIEW_TOKEN_TOTAL)) this.m.delete(this.m.keys().next().value!);
     const token = randomBytes(32).toString("base64url");
-    this.m.set(token, { session, host, sessionId, who, createdAt: now, usedAt: now });
+    this.m.set(token, { session, host, sessionId, who, webOrigin, createdAt: now, usedAt: now });
     return { token, expiresAt: this.expiresAt(this.m.get(token)!) };
   }
 
@@ -48,8 +51,8 @@ export class ViewTokens {
     return Math.min(g.usedAt + (this.o.idleMs ?? VIEW_TOKEN_IDLE_MS), g.createdAt + (this.o.absMs ?? VIEW_TOKEN_ABS_MS));
   }
 
-  /** 열쇠 확인 + 연장. who 가 받은 사용자와 다르면 null */
-  use(token: string, who: string | null, now = Date.now()): ViewGrant | null {
+  /** 열쇠 확인 + 연장 */
+  use(token: string, now = Date.now()): ViewGrant | null {
     if (!VIEW_TOKEN_RE.test(token)) return null;
     const g = this.m.get(token);
     if (!g) return null;
@@ -57,7 +60,6 @@ export class ViewTokens {
       this.m.delete(token);
       return null;
     }
-    if (who === null || who !== g.who) return null;
     g.usedAt = now;
     return g;
   }

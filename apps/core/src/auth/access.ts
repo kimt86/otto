@@ -126,7 +126,7 @@ export function accessGuard(mode: Config["access"]["mode"], verify?: AccessVerif
   };
 }
 
-/** 요청한 사람(Access 계정). 열쇠 보기(/v/ — core 의 /api 문지기 밖)가 「받은 곳에 묶기」에 쓴다(O-24). 끔(시험)이면 늘 "local", 검증 실패는 null */
+/** 요청한 사람(Access 계정). 파일 탭 열쇠 발급(O-24)이 받은 사람을 감사 기록에 남길 때 쓴다. 끔(시험)이면 늘 "local", 검증 실패는 null */
 export type Identify = (c: Context) => Promise<string | null>;
 export function accessIdentity(mode: Config["access"]["mode"], verify?: AccessVerifier): Identify {
   return async (c) => {

@@ -1,5 +1,5 @@
 // 파일 탭 API(O-24, 명세 docs/ref/teo-files-tab.md 7절). web 리스너 /api 아래(Access 뒤 — core 의 Access JWT 문지기·같은 출처 쓰기 검사를 먼저 거친다)와
-// 맨 위 /v/<열쇠>/<경로>(열쇠 보기 — /api 밖이라 core 문지기를 거치지 않고 열쇠 + 받은 사용자로 스스로 확인한다. Cloudflare Access 는 앞에 그대로 있다).
+// machine 리스너 맨 위 /v/<열쇠>/<경로>(열쇠 보기 — otto-api, Access 없음. 열쇠만이 자격. 화면과 다른 출처라 칸의 하위 요청이 Access 쿠키에 기대지 않는다).
 //
 //   GET  …/files?dir=&fresh=1         폴더 하나(빈 값이면 뿌리)            400 모양 · 403 .git · 409 오프라인·옛 relay
 //   GET  …/files/find?q=              이름 찾기                            400
@@ -127,6 +127,11 @@ export function decodeRawPath(rest: string): string | null {
   return out.join("/");
 }
 
+/** 날 경로에 . · .. 조각(%2e 포함)이 있나 — machine 리스너에는 웹 리스너의 막기 미들웨어가 없다 */
+export function keyViewDotted(rest: string): boolean {
+  return rest.split("/").some((seg) => /^(\.|%2e){1,2}$/i.test(seg));
+}
+
 /** Range 머리 하나(여러 범위는 받지 않음 — 처음 것만이 아니라 전체로) */
 export function parseRange(h: string | undefined, size: number): { start: number; end: number } | "bad" | null {
   if (!h) return null;
@@ -178,7 +183,7 @@ function bodyOf(o: Opened, length: number, log: (s: string) => void): ReadableSt
 
 export interface FilesRouteDeps {
   files: FilesService;
-  cfg: Pick<Config, "publicWebUrl" | "access">;
+  cfg: Pick<Config, "publicWebUrl" | "publicMachineUrl" | "machinePort" | "access">;
   identify: Identify;
   log: (s: string) => void;
 }
@@ -188,6 +193,26 @@ function appOrigin(c: Context, cfg: FilesRouteDeps["cfg"]): string {
   if (cfg.access.mode === "enforce") return cfg.publicWebUrl;
   const host = c.req.header("host") ?? "127.0.0.1";
   return `http://${host}`;
+}
+
+/** 열쇠 보기 출처(machine 리스너). 끔(시험)이면 웹 요청 Host 의 이름 + machine 포트 */
+function keyOriginForIssue(c: Context, cfg: FilesRouteDeps["cfg"]): string {
+  if (cfg.access.mode === "enforce") return cfg.publicMachineUrl;
+  const host = (c.req.header("host") ?? "127.0.0.1").replace(/:\d+$/, "");
+  return `http://${host}:${cfg.machinePort}`;
+}
+
+/** 열쇠 보기 요청이 들어온 출처(machine). 끔(시험)이면 요청 Host */
+function keyOriginOfRequest(c: Context, cfg: FilesRouteDeps["cfg"]): string {
+  if (cfg.access.mode === "enforce") return cfg.publicMachineUrl;
+  return `http://${c.req.header("host") ?? "127.0.0.1"}`;
+}
+
+/** 열쇠를 모를 때(틀린 열쇠의 404·사전 요청) CORS 를 줄 화면 출처: 운영은 앱 주소 하나, 끔(시험)이면 루프백 http 만 */
+function webOriginAllowed(origin: string | undefined, cfg: FilesRouteDeps["cfg"]): boolean {
+  if (!origin) return false;
+  if (cfg.access.mode === "enforce") return origin === cfg.publicWebUrl;
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
 }
 
 const target = (c: Context) => {
@@ -272,8 +297,9 @@ export function filesRoutes(d: FilesRouteDeps): Hono {
     if (!who) return c.json({ error: "unauthorized" }, 401);
     const s = files.sessionKnown(t.host, t.sessionId);
     if (!s) return c.json({ error: "session", message: "세션을 찾을 수 없습니다" }, 404);
-    const g = files.tokens.issue(t.host, t.sessionId, who);
-    return c.json({ token: g.token, base: `/v/${g.token}/`, expiresAt: new Date(g.expiresAt).toISOString() });
+    const g = files.tokens.issue(t.host, t.sessionId, who, appOrigin(c, d.cfg));
+    // 열쇠 보기는 machine 리스너(다른 출처·Access 없음 — 칸의 하위 요청이 Access 쿠키에 기대지 않게)
+    return c.json({ token: g.token, base: `${keyOriginForIssue(c, d.cfg)}/v/${g.token}/`, expiresAt: new Date(g.expiresAt).toISOString() });
   });
 
   app.get(`${P}/edit-map`, async (c) => {
@@ -362,29 +388,49 @@ async function serveView(
   });
 }
 
-/** 맨 위 /v/<열쇠>/<경로> — 열쇠 보기(5.1~5.3)와 편집 모드(6.4) */
+/** machine 리스너 맨 위 /v/<열쇠>/<경로> — 열쇠 보기(5.1~5.3)와 편집 모드(6.4). 열쇠만이 자격이다(Access 없음) */
 export function keyViewRoutes(d: FilesRouteDeps): Hono {
   const app = new Hono();
-  app.get("/v/*", async (c) => {
-    const notFound = () => new Response("찾을 수 없습니다", { status: 404, headers: { ...VIEW_COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
+  const parse = (c: Context) => {
     const raw = rawTarget(c);
     const q = raw.indexOf("?");
     const pathPart = q < 0 ? raw : raw.slice(0, q);
-    const query = q < 0 ? "" : raw.slice(q + 1);
     const m = /^\/v\/([^/]+)\/(.*)$/.exec(pathPart);
-    if (!m) return notFound();
-    const token = m[1]!;
-    const grant = d.files.tokens.use(token, await d.identify(c));
-    // 없거나 틀리거나 지난 열쇠·다른 사용자는 모두 똑같이 404
-    if (!grant) return notFound();
-    const origin = appOrigin(c, d.cfg);
+    return m ? { token: m[1]!, rest: m[2]!, query: q < 0 ? "" : raw.slice(q + 1) } : null;
+  };
+  /** CORS: 칸 안 요청(Origin: null)과 열쇠를 받은 화면(미리 확인 Range 요청)에만 */
+  const corsFor = (c: Context, webOrigin: string | null): Record<string, string> => {
+    const o = c.req.header("origin");
+    if (o === "null") return { "access-control-allow-origin": "null", vary: "origin" };
+    if (o && (o === webOrigin || (webOrigin === null && webOriginAllowed(o, d.cfg)))) return { "access-control-allow-origin": o, vary: "origin" };
+    return {};
+  };
+  const notFound = (c: Context) =>
+    new Response("찾을 수 없습니다", { status: 404, headers: { ...VIEW_COMMON_HEADERS, ...corsFor(c, null), "content-type": "text/plain; charset=utf-8" } });
+  // 화면의 미리 확인(Range: bytes=0-0)이 사전 요청을 낼 때(Range 를 안전 머리로 안 보는 브라우저)
+  app.options("/v/*", (c) => {
+    const p = parse(c);
+    const grant = p ? d.files.tokens.use(p.token) : null;
+    const cors = corsFor(c, grant?.webOrigin ?? null);
+    if (!cors["access-control-allow-origin"]) return notFound(c);
+    return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET", "access-control-allow-headers": "range", "access-control-max-age": "600" } });
+  });
+  app.get("/v/*", async (c) => {
+    const p = parse(c);
+    if (!p) return notFound(c);
+    const { token, query } = p;
+    const grant = d.files.tokens.use(token);
+    // 없거나 틀리거나 지난 열쇠는 모두 똑같이 404
+    if (!grant) return notFound(c);
+    const origin = keyOriginOfRequest(c, d.cfg);
     const base = `${origin}/v/${token}/`;
-    const csp = keyViewCsp(base, origin);
-    // 칸의 글꼴·module 스크립트는 Origin: null CORS 요청 — 그 요청에만 null 을 준다. CORP 는 붙이지 않는다(붙이면 불투명 출처 칸의 CSS·그림이 막힌다)
-    const extra: Record<string, string> = c.req.header("origin") === "null" ? { "access-control-allow-origin": "null" } : {};
+    const csp = keyViewCsp(base, grant.webOrigin);
+    // 칸의 글꼴·module 스크립트는 Origin: null CORS 요청. CORP 는 붙이지 않는다(붙이면 불투명 출처 칸의 CSS·그림이 막힌다)
+    const extra = corsFor(c, grant.webOrigin);
     const plain = (status: number, msg: string) =>
       new Response(msg, { status, headers: { ...VIEW_COMMON_HEADERS, "content-security-policy": csp, ...extra, "content-type": "text/plain; charset=utf-8" } });
-    const path = decodeRawPath(m[2]!);
+    // machine 리스너에는 웹 리스너의 「. · .. 조각 400」 미들웨어가 없다 — 여기서 날 경로로 본다
+    const path = keyViewDotted(p.rest) ? null : decodeRawPath(p.rest);
     if (!path) return plain(400, "경로가 맞지 않습니다");
     if (isSecretFile(path)) return plain(403, "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다");
     const type = keyViewType(path);
@@ -407,7 +453,7 @@ export function keyViewRoutes(d: FilesRouteDeps): Hono {
       const src = isUtf8Text(bytes);
       if (src === null) return plain(400, "UTF-8 글이 아니라 편집할 수 없습니다");
       const sha = createHash("sha256").update(bytes).digest("hex");
-      const html = editModeHtml(src, htmlPieces(src), { nonce: randomBytes(9).toString("base64url"), sha256: sha, parentOrigin: origin });
+      const html = editModeHtml(src, htmlPieces(src), { nonce: randomBytes(9).toString("base64url"), sha256: sha, parentOrigin: grant.webOrigin });
       return new Response(html, { status: 200, headers: { ...VIEW_COMMON_HEADERS, "content-security-policy": csp, ...extra, "content-type": "text/html; charset=utf-8" } });
     }
     return serveView(c, { files: d.files, log: d.log }, t, path, type, { csp, auto: true, extra });

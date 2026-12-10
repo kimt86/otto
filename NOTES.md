@@ -146,7 +146,9 @@
 - 시험 판: 운영 DB 사본 core(웹 28830·machine 28831·relay 28832, OTTO_TEST_MODE=1·OTTO_ACCESS=off·OTTO_SECRETS=memory·OTTO_BACKGROUND=off·OTTO_WEB_DIST_DIR=시험 빌드), 사본 DB 의 relay_hosts 에 시험 호스트 files-bench(토큰 해시만), 임시 HOME·OTTO_RELAY_DIR 시험 relay(hook 28833) + 가짜 herdr 소켓(cwd ~/Projects/otto 인 세션 하나), headless Chrome CDP 28839(7초 기다림, setBypassServiceWorker·setCacheDisabled).
 - 측정(~/Projects/otto 맨 위, 로컬, 각 3번): 폴더 목록 fresh 0.26~0.32초, 1분 캐시 0.003초, 이름 찾기 0.0035~0.0045초. HTML 글자 편집 저장 → relay 로그 「HTML 글자 편집 ok(바뀐 곳 1)」, 파일에 `&amp;` 로 들어감.
 - Access 와 /v/: 운영 주소에서 쿠키 없이 /v/… 는 Access 가 302(로그인)로 돌린다 — 열쇠 보기도 Access 뒤에 있다. core 는 Cf-Access-Jwt-Assertion 헤더로 사용자를 알아 열쇠의 사용자와 맞춘다.
-- 가설(확인 못 함): HTML 미리 보기 칸은 sandbox(allow-same-origin 없음)라 출처가 opaque 다. CF_Authorization 쿠키가 SameSite=Lax 면 칸 안 하위 요청(css·js·그림)에 쿠키가 안 실려 Access 가 막을 수 있다. 시험 판은 Access off 라 재현 못 함. 운영에서 HTML 미리 보기 css 가 안 먹으면 여기부터 본다(Cloudflare 설정은 바꾸지 않는다 — 사용자 결정).
+- 가설(확인 못 함): HTML 미리 보기 칸은 sandbox(allow-same-origin 없음)라 출처가 opaque 다. CF_Authorization 쿠키가 SameSite=Lax 면 칸 안 하위 요청(css·js·그림)에 쿠키가 안 실려 Access 가 막을 수 있다. → 같은 날 열쇠 보기를 machine 리스너(otto-api, Access 없음)로 옮겨 쿠키에 기대지 않게 했다(decisions O-24). 웹 리스너 /v/* 는 404.
+- 파일 탭 열쇠 보기를 machine 으로(2026-12-10): view-token 응답 base 는 machine 절대 주소(운영 OTTO_PUBLIC_MACHINE_URL, 시험은 웹 Host 이름 + machine 포트). 앱 CSP 의 frame-src·connect-src 에 그 출처를 더했다(안 더하면 칸·Range 미리 확인이 막힘). machine 쪽 CORS: Origin null(칸 안) → null, 받은 화면 출처 → 그 출처(Range 사전 요청 OPTIONS 도), 틀린 열쇠 404 에도 화면 출처면 CORS(화면이 404 를 읽고 열쇠를 다시 받게). machine 에는 웹의 「. · .. 조각 400」 미들웨어가 없어 /v/ 가 스스로 본다(keyViewDotted). IP 묶기는 하지 않음(까닭은 decisions O-24).
+- 시험 판 확인(machine 28831): 칸 src 가 http://127.0.0.1:28831/v/…/deck.html, 칸 안 css·js 가 먹고(제목에 「(js)」), 편집 저장이 파일에 들어감. 가짜 열쇠 404, 웹 /v/ 404, %2e%2e 400.
 - 함정: relay 기능 목록(RELAY_CAPS)은 20개가 상한이라 파일 탭 기능을 하나(`files.tab`)로 묶었다.
 - 함정: relay 가 중간에 멈춘(파일 수 상한) 폴더 걷기 결과를 캐시하면 그 아래 폴더가 늘 빈 채로 보였다 → 멈춘 폴더는 캐시하지 않고 열 때 바로 읽는다.
 - 함정: 앞부분만 읽은 글의 종류(글/이진) 판정을 UTF-8 중간에서 자른 끝으로 하면 한글 파일이 이진으로 판정됐다 → 자른 끝을 글자 경계로 맞춘 뒤 판정.

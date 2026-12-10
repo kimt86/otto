@@ -11,7 +11,7 @@ import { applySourceEdits } from "@otto/shared/html-text";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApprovalService } from "../approvals/service.ts";
-import { decodeRawPath, directViewCsp, filesRoutes, keyViewCsp, keyViewRoutes, parseRange } from "../api/files.ts";
+import { decodeRawPath, directViewCsp, filesRoutes, keyViewCsp, keyViewDotted, keyViewRoutes, parseRange } from "../api/files.ts";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
@@ -79,7 +79,7 @@ async function relay(answer: (op: FilesOp) => unknown, caps = CAPS) {
   return got;
 }
 
-const deps = () => ({ files, cfg: { publicWebUrl: "https://otto.example", access: { mode: "off" as const } } as never, identify: async () => who, log: () => {} });
+const deps = () => ({ files, cfg: { publicWebUrl: "https://otto.example", publicMachineUrl: "https://otto-api.example", machinePort: 28831, access: { mode: "off" as const } } as never, identify: async () => who, log: () => {} });
 const app = () => {
   const a = new Hono();
   a.route("/api", filesRoutes(deps()));
@@ -214,75 +214,85 @@ describe("바로 보기(files/view)", () => {
 });
 
 describe("보기 열쇠", () => {
+  const W = "http://127.0.0.1:28830";
   it("수명: 15분 안 쓰면 끝, 쓰면 연장, 8시간이면 무조건 끝", () => {
     const t = new ViewTokens();
-    const g = t.issue("mbp", SID, "me", 0);
+    const g = t.issue("mbp", SID, "me", W, 0);
     expect(g.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(t.use(g.token, "me", 14 * 60_000)).not.toBeNull();
-    expect(t.use(g.token, "me", 28 * 60_000)).not.toBeNull();
-    expect(t.use(g.token, "me", 44 * 60_000)).toBeNull();
-    const h = t.issue("mbp", SID, "me", 0);
+    expect(t.use(g.token, 14 * 60_000)).not.toBeNull();
+    expect(t.use(g.token, 28 * 60_000)).not.toBeNull();
+    expect(t.use(g.token, 44 * 60_000)).toBeNull();
+    const h = t.issue("mbp", SID, "me", W, 0);
     let at = 0;
     while (at < 8 * 3600_000 - 10 * 60_000) {
       at += 10 * 60_000;
-      expect(t.use(h.token, "me", at)).not.toBeNull();
+      expect(t.use(h.token, at)).not.toBeNull();
     }
-    expect(t.use(h.token, "me", 8 * 3600_000)).toBeNull();
+    expect(t.use(h.token, 8 * 3600_000)).toBeNull();
   });
 
-  it("묶기·상한: 다른 사용자·모르는 사람은 null, 세션당 8개·전체 상한은 오래된 것부터 버림", () => {
+  it("상한: 세션당 8개·전체 상한은 오래된 것부터 버림, 모양이 틀린 열쇠는 null", () => {
     const t = new ViewTokens({ total: 10 });
-    const g = t.issue("mbp", SID, "me", 0);
-    expect(t.use(g.token, "남", 1)).toBeNull();
-    expect(t.use(g.token, null, 1)).toBeNull();
-    expect(t.use("x".repeat(42), "me", 1)).toBeNull();
-    const many = Array.from({ length: 8 }, (_, i) => t.issue("mbp", SID, "me", 10 + i));
-    expect(t.use(g.token, "me", 100)).toBeNull();
-    expect(many.every((m) => t.use(m.token, "me", 100))).toBe(true);
-    for (let i = 0; i < 5; i++) t.issue("mbp", `s${i}`, "me", 200);
+    const g = t.issue("mbp", SID, "me", W, 0);
+    expect(t.use("x".repeat(42), 1)).toBeNull();
+    const many = Array.from({ length: 8 }, (_, i) => t.issue("mbp", SID, "me", W, 10 + i));
+    expect(t.use(g.token, 100)).toBeNull();
+    expect(many.every((m) => t.use(m.token, 100))).toBe(true);
+    for (let i = 0; i < 5; i++) t.issue("mbp", `s${i}`, "me", W, 200);
     expect(t.size).toBeLessThanOrEqual(10);
   });
 
-  it("POST view-token → /v/<열쇠>/<경로>: 열쇠 보기 CSP·Origin null 에만 ACAO, 틀린 열쇠·다른 사용자는 같은 404", async () => {
+  it("POST view-token → machine 주소 /v/<열쇠>/<경로>: CSP·frame-ancestors 는 화면 출처, CORS 는 칸(null)과 화면에만, 틀린 열쇠는 404", async () => {
     const html = Buffer.from("<!doctype html><title>t</title><p>안녕</p>");
     await relay((op) => (op.op === "raw" ? rawOf(html, 4096)(op) : undefined));
-    const t = (await (await app().request(`${B}/view-token`, { method: "POST" })).json()) as { token: string; base: string; expiresAt: string };
-    expect(t.base).toBe(`/v/${t.token}/`);
-    const res = await app().request(`/v/${t.token}/docs/a.html`, { headers: { host: "127.0.0.1:28830", origin: "null" } });
+    const t = (await (await app().request(`${B}/view-token`, { method: "POST", headers: { host: "127.0.0.1:28830" } })).json()) as { token: string; base: string; expiresAt: string };
+    expect(t.base).toBe(`http://127.0.0.1:28831/v/${t.token}/`);
+    const res = await app().request(`/v/${t.token}/docs/a.html`, { headers: { host: "127.0.0.1:28831", origin: "null" } });
     expect(res.status).toBe(200);
     const csp = res.headers.get("content-security-policy")!;
     expect(csp.startsWith("sandbox allow-scripts;")).toBe(true);
     expect(csp).not.toContain("allow-same-origin");
-    expect(csp).toContain(`script-src http://127.0.0.1:28830/v/${t.token}/ 'unsafe-inline'`);
-    for (const d of ["connect-src 'none'", "frame-src 'none'", "worker-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors http://127.0.0.1:28830"]) expect(csp).toContain(d);
+    expect(csp).toContain(`script-src http://127.0.0.1:28831/v/${t.token}/ 'unsafe-inline'`);
+    for (const d of ["connect-src 'none'", "frame-src 'none'", "worker-src 'none'", "form-action 'none'", "base-uri 'none'", `frame-ancestors ${W}`]) expect(csp).toContain(d);
     expect(res.headers.get("access-control-allow-origin")).toBe("null");
     expect(res.headers.get("cross-origin-resource-policy")).toBeNull();
     expect(await res.text()).toBe(html.toString());
     const plain = await app().request(`/v/${t.token}/docs/a.html`);
     expect(plain.headers.get("access-control-allow-origin")).toBeNull();
-    const wrong = await app().request(`/v/${"A".repeat(43)}/docs/a.html`);
-    who = "남";
-    const other = await app().request(`/v/${t.token}/docs/a.html`);
-    expect([wrong.status, other.status]).toEqual([404, 404]);
-    expect(await wrong.text()).toBe(await other.text());
+    // 화면의 미리 확인(Range) — 받은 화면 출처에만 CORS, 사전 요청도 답한다
+    const pre = await app().request(`/v/${t.token}/docs/a.html`, { headers: { origin: W, range: "bytes=0-0" } });
+    expect([pre.status, pre.headers.get("access-control-allow-origin")]).toEqual([206, W]);
+    const evil = await app().request(`/v/${t.token}/docs/a.html`, { headers: { origin: "https://evil.example" } });
+    expect(evil.headers.get("access-control-allow-origin")).toBeNull();
+    const opt = await app().request(`/v/${t.token}/docs/a.html`, { method: "OPTIONS", headers: { origin: W, "access-control-request-headers": "range" } });
+    expect([opt.status, opt.headers.get("access-control-allow-headers")]).toEqual([204, "range"]);
+    // 틀린 열쇠: 404 이고 화면이 상태를 읽을 수 있게 CORS 는 붙는다
+    const wrong = await app().request(`/v/${"A".repeat(43)}/docs/a.html`, { headers: { origin: W } });
+    expect([wrong.status, wrong.headers.get("access-control-allow-origin")]).toEqual([404, W]);
+    const short = await app().request(`/v/abc/docs/a.html`);
+    expect(short.status).toBe(404);
+    expect(await short.text()).toBe(await (await app().request(`/v/${"B".repeat(43)}/x.html`)).text());
   });
 
-  it("열쇠 보기는 비밀 이름 파일을 막고(403) relay 에 auto 로 묻는다", async () => {
+  it("열쇠 보기는 비밀 이름 파일을 막고(403) . · .. 조각은 400, relay 에 auto 로 묻는다", async () => {
     const got = await relay((op) => (op.op === "raw" ? rawOf(Buffer.from("x"), 10)(op) : undefined));
     const { token } = (await (await app().request(`${B}/view-token`, { method: "POST" })).json()) as { token: string };
     expect((await app().request(`/v/${token}/.env`)).status).toBe(403);
     expect((await app().request(`/v/${token}/secrets.json`)).status).toBe(403);
+    expect(keyViewDotted(`docs/%2e%2e/a.js`)).toBe(true);
+    expect(keyViewDotted(`docs/a.js`)).toBe(false);
     await app().request(`/v/${token}/a.js`);
     expect(got.at(-1)!.op).toMatchObject({ op: "raw", path: "a.js", auto: true });
   });
 
-  it("편집 모드: 질의가 정확히 otto-edit=1 인 HTML 만 스크립트를 끼우고, 그 밖에는 보통 보기와 바이트가 같다", async () => {
+  it("편집 모드: 질의가 정확히 otto-edit=1 인 HTML 만 스크립트를 끼우고(부모 출처는 화면), 그 밖에는 보통 보기와 바이트가 같다", async () => {
     const html = Buffer.from("<!doctype html><html><head><title>t</title></head><body><p>안녕</p></body></html>");
     await relay((op) => (op.op === "raw" ? rawOf(html, 4096)(op) : undefined));
-    const { token } = (await (await app().request(`${B}/view-token`, { method: "POST" })).json()) as { token: string };
-    const edit = await (await app().request(`/v/${token}/a.html?otto-edit=1`)).text();
+    const { token } = (await (await app().request(`${B}/view-token`, { method: "POST", headers: { host: "127.0.0.1:28830" } })).json()) as { token: string };
+    const edit = await (await app().request(`/v/${token}/a.html?otto-edit=1`, { headers: { host: "127.0.0.1:28831" } })).text();
     expect(edit).toContain("<script>");
     expect(edit).toContain(sha(html));
+    expect(edit).toContain(W);
     for (const q of ["?otto-edit=1&x=1", "?otto-edit=0", ""]) expect(await (await app().request(`/v/${token}/a.html${q}`)).text()).toBe(html.toString());
   });
 });

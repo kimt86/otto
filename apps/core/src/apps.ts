@@ -14,8 +14,8 @@ export interface WebDeps {
   guard: MiddlewareHandler;
   /** /api 아래 붙일 라우터(모듈 목록 순서). 라우터 안 경로는 /api 를 뺀 것(예: /approvals) */
   api?: Hono[];
-  /** /api 밖 맨 위 경로(모듈의 webRoot — 스스로 인증한다. 파일 탭 열쇠 보기 /v/). 정적 파일보다 먼저 붙는다 */
-  root?: Hono[];
+  /** 파일 탭 열쇠 보기 출처(machine 리스너) — 앱 CSP 의 frame-src·connect-src 에 더한다(O-24) */
+  viewOrigins?: string[];
   /** 웹앱 빌드 폴더(apps/web/dist). 없으면 정적 파일을 내지 않는다 */
   webDistDir?: string;
   /** GET /api/status 에 보일 값 */
@@ -110,18 +110,19 @@ export function createWebApp(deps?: WebDeps): Hono {
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
   // 기계용 경로(/g2/stream·/g2/app/* — machine 리스너 몫)는 web 리스너에 없다. SPA 대체(index.html)로 떨어지지 않게 먼저 막는다(U14b)
   app.all("/g2/*", (c) => c.json({ error: "not_found" }, 404));
-  // 모듈의 맨 위 경로(/v/ 열쇠 보기 등). 정적 파일 보안 머리(아래 /* 미들웨어)보다 먼저라 그 머리가 덮어쓰지 않는다 — 제 머리를 스스로 붙인다
-  for (const r of deps.root ?? []) app.route("/", r);
+  // 파일 탭 열쇠 보기 /v/ 는 machine 리스너 몫(O-24). 옛 화면이 웹 주소로 부르면 SPA index.html 대신 404
+  app.all("/v/*", (c) => c.text("찾을 수 없습니다", 404));
 
   // 웹앱 정적 파일 (apps/web/dist). SPA 이므로 모르는 경로는 index.html.
   if (deps.webDistDir && existsSync(deps.webDistDir)) {
     const root = path.relative(process.cwd(), deps.webDistDir);
+    const headers = deps.viewOrigins?.length ? { ...STATIC_SECURITY_HEADERS, "Content-Security-Policy": contentSecurityPolicy(deps.viewOrigins) } : STATIC_SECURITY_HEADERS;
     // 캐시 헤더는 응답이 만들어진 뒤에 붙인다(serveStatic 의 onFound 는 응답 생성 뒤에 불려서 런타임에 따라 헤더가 빠진다)
     // 보안 헤더(CSP 등, 계약 9)도 같은 자리에서 — 정적 응답 전부(찾지 못한 경로 포함)
     app.use("/*", async (c, next) => {
       await next();
       if (c.res.ok) c.res.headers.set("Cache-Control", staticCacheControl(c.req.path, c.res.headers.get("content-type")));
-      for (const [k, v] of Object.entries(STATIC_SECURITY_HEADERS)) c.res.headers.set(k, v);
+      for (const [k, v] of Object.entries(headers)) c.res.headers.set(k, v);
     });
     app.use("/*", serveStatic({ root }));
     app.get("/*", serveStatic({ root, path: "index.html" }));
@@ -139,24 +140,30 @@ export function createWebApp(deps?: WebDeps): Hono {
  *  - 다른 사이트가 틀(frame)에 넣지 못하게, 다른 사이트로 Referer 를 보내지 않게, 형식 추측(sniff) 끔.
  *  - 틀(frame-src): 자기 출처(아티팩트 sandbox 틀) + 유튜브 재생 틀 youtube-nocookie 하나(모모 11-10 「앱 안에서 유튜브 영상 보기」).
  *    그 틀만 iframe referrerpolicy 로 출처(origin)만 보낸다 — 페이지 기본 no-referrer 면 유튜브 재생기가 거절한다(웹 videos-view.tsx).
+ *  - viewOrigins: 파일 탭 열쇠 보기 출처(machine 리스너, O-24) — 틀(frame-src)과 미리 확인 fetch(connect-src)에만.
  */
-export const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "style-src-elem 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' data: blob:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "frame-src 'self' https://www.youtube-nocookie.com",
-  "worker-src 'self'",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+export function contentSecurityPolicy(viewOrigins: readonly string[] = []): string {
+  const v = viewOrigins.map((o) => ` ${o}`).join("");
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "style-src-elem 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    "font-src 'self'",
+    `connect-src 'self'${v}`,
+    `frame-src 'self' https://www.youtube-nocookie.com${v}`,
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+export const CONTENT_SECURITY_POLICY = contentSecurityPolicy();
 
 export const STATIC_SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": CONTENT_SECURITY_POLICY,

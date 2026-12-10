@@ -82,11 +82,6 @@ export interface OttoModule {
   routes?: {
     /** web 리스너 /api 아래(Access 뒤). 경로는 /api 를 뺀 것 */
     web?(ctx: CoreCtx): Hono;
-    /**
-     * web 리스너 맨 위 경로(/api 밖 — core 의 Access JWT 문지기를 거치지 않는다. Cloudflare Access 는 그대로 앞에 있다).
-     * 스스로 인증해야 한다(ctx.identify). 지금은 파일 탭 열쇠 보기 /v/ 하나(O-24)
-     */
-    webRoot?(ctx: CoreCtx): Hono;
     /** machine 리스너 / 아래(Access 없음 — 경로마다 토큰). /api/* 는 붙지 않는다 */
     machine?(ctx: CoreCtx): Hono;
     /** relay 리스너 / 아래(루프백 전용) */
@@ -160,7 +155,7 @@ export async function buildCore(o: CoreOptions = {}): Promise<Core> {
   const push = new PushService({ repo, secrets, subject: cfg.publicWebUrl, ...(o.pushSender ? { send: o.pushSender } : {}) });
   const now = o.now ?? Date.now;
   const notify = new NotificationEngine({ repo, push, now, log });
-  // Access 검증기는 /api 문지기와 /v/ 열쇠 보기(identify)가 함께 쓴다
+  // Access 검증기는 /api 문지기와 identify(누가 받았나 — 파일 탭 열쇠 발급 감사)가 함께 쓴다
   const verifier = cfg.access.mode === "enforce" ? createAccessVerifier(cfg.access, o.accessKeys) : undefined;
   const identify = accessIdentity(cfg.access.mode, verifier);
   const ctx: CoreCtx = { cfg, repo, bus, secrets, policy, approvals, push, notify, now, services: new Services(), log, identify };
@@ -188,8 +183,9 @@ export async function buildCore(o: CoreOptions = {}): Promise<Core> {
   const web = createWebApp({
     guard,
     api: modules.flatMap((m) => (m.routes?.web ? [m.routes.web(ctx)] : [])),
-    root: modules.flatMap((m) => (m.routes?.webRoot ? [m.routes.webRoot(ctx)] : [])),
     webDistDir: cfg.webDistDir,
+    // 파일 탭 열쇠 보기(machine 리스너) 출처 — 끔(시험)이면 루프백 machine 포트
+    viewOrigins: cfg.access.mode === "enforce" ? [cfg.publicMachineUrl] : [`http://127.0.0.1:${cfg.machinePort}`, `http://localhost:${cfg.machinePort}`],
     status: () => ({ pendingApprovals: repo.countPending(), background: cfg.background, modules: modules.map((m) => m.name) }),
     allowedOrigins: [cfg.publicWebUrl],
     allowLocalOrigins: cfg.access.mode === "off",

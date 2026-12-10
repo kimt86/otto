@@ -12,7 +12,7 @@ export const filesRawUrl = (host: string, sessionId: string, path: string, downl
   `${filesBase(host, sessionId)}/raw?path=${enc(path)}${download ? "&download=1" : ""}`;
 /** 바로 보기(스크립트 없음, Range) — SVG <img>·소리·영상 */
 export const filesViewUrl = (host: string, sessionId: string, path: string) => `${filesBase(host, sessionId)}/view/${encPath(path)}`;
-/** 열쇠 보기 주소(base 는 view-token 응답의 '/v/<열쇠>/') */
+/** 열쇠 보기 주소(base 는 view-token 응답의 machine 리스너 절대 주소 'https://otto-api…/v/<열쇠>/') */
 export const keyViewUrl = (keyBase: string, path: string, edit = false) => `${keyBase}${encPath(path)}${edit ? "?otto-edit=1" : ""}`;
 
 export type FileRead = { path: string; text: string; size: number; mtime: string; truncated: boolean };

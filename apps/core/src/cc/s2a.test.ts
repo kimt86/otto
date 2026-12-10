@@ -8,7 +8,7 @@ import type { CoreToRelay, RelayToCore, TranscriptItem } from "@otto/shared";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ApprovalService } from "../approvals/service.ts";
 import { ccRoutes } from "../api/cc.ts";
-import { CONTENT_SECURITY_POLICY, createWebApp } from "../apps.ts";
+import { CONTENT_SECURITY_POLICY, contentSecurityPolicy, createWebApp } from "../apps.ts";
 import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
@@ -396,6 +396,11 @@ describe("계약 9 CSP", () => {
     // 틀은 자기 출처 + 유튜브 재생 틀 하나만(11-10), 다른 사이트가 OTTO를 틀에 넣는 것은 그대로 막음
     expect(CONTENT_SECURITY_POLICY.split("; ").find((d) => d.startsWith("frame-src"))).toBe("frame-src 'self' https://www.youtube-nocookie.com");
     expect(CONTENT_SECURITY_POLICY).toContain("frame-ancestors 'none'");
+    // 파일 탭 열쇠 보기(machine 출처, O-24)는 틀·연결에만 더한다
+    const withView = contentSecurityPolicy(["https://otto-api.example"]).split("; ");
+    expect(withView.find((d) => d.startsWith("frame-src"))).toBe("frame-src 'self' https://www.youtube-nocookie.com https://otto-api.example");
+    expect(withView.find((d) => d.startsWith("connect-src"))).toBe("connect-src 'self' https://otto-api.example");
+    expect(withView.filter((d) => d.includes("otto-api")).length).toBe(2);
     expect((await web.request("/api/status")).headers.get("content-security-policy")).toBeNull();
   });
 });

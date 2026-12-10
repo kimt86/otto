@@ -106,8 +106,8 @@ export function createCcModule(): OttoModule {
         app.route("/", filesRoutes({ files: b!.files, cfg: ctx.cfg, identify: ctx.identify, log: ctx.log }));
         return app;
       },
-      // 열쇠 보기 /v/<열쇠>/<경로>(O-24) — /api 밖, 열쇠 + 받은 사용자로 스스로 확인
-      webRoot(ctx) {
+      // 열쇠 보기 /v/<열쇠>/<경로>(O-24) — machine 리스너(otto-api, Access 없음). 열쇠만이 자격
+      machine(ctx) {
         return keyViewRoutes({ files: b!.files, cfg: ctx.cfg, identify: ctx.identify, log: ctx.log });
       },
     },
