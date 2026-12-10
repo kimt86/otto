@@ -36,7 +36,7 @@ export const MEASURE_SCHEMA = {
   properties: {
     source: { type: "string" },
     filter: { type: "object" },
-    agg: { type: "string", enum: ["count", "sum"] },
+    agg: { type: "string", enum: ["count", "sum", "last"] },
     field: { type: "string" },
     target: { type: "number" },
     direction: { type: "string", enum: ["atLeast", "atMost"] },

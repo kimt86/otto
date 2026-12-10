@@ -276,8 +276,10 @@ export class PlanStore {
     }
     const direction = m.direction ?? "atLeast";
     const ended = this.today() > r.period_end;
-    const achieved = current !== null && (direction === "atLeast" ? current >= m.target : ended && current <= m.target);
-    const over = direction === "atMost" && current !== null && current > m.target;
+    // 마지막 잰 값(체중 — O-28)은 기간 끝을 기다리지 않는다: 지금 값이 목표 이하면 달성, 넘음(over)은 「아직」일 뿐이다
+    const last = m.agg === "last";
+    const achieved = current !== null && (direction === "atLeast" ? current >= m.target : (ended || last) && current <= m.target);
+    const over = !last && direction === "atMost" && current !== null && current > m.target;
     return { kind: "count", current, target: m.target, direction, achieved, over, text: progressText(m, current) };
   }
 

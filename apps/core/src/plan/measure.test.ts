@@ -25,9 +25,10 @@ describe("돈 목표 방향(H2-2)", () => {
 
   it("부수입 50만원 벌기 → 지출 합이 아니라 가계부 수입 합(이상)", () => {
     const r = draftByRules("부수입 50만원 벌기")!;
-    expect(r.measure).toEqual({ source: "income", agg: "sum", period: "week", target: 500_000 });
+    // O-28: 부수입은 월급을 뺀 수입
+    expect(r.measure).toEqual({ source: "income", filter: { except: "월급" }, agg: "sum", period: "week", target: 500_000 });
     expect(r.measure.source).not.toBe("expense");
-    expect(explain(r.measure)).toBe("가계부 수입 합, 월~일, 50만원이면 달성");
+    expect(explain(r.measure)).toBe("가계부 수입 합(월급 밖), 월~일, 50만원이면 달성");
     expect(draftByRules("이번 달 월급 300만원")?.measure).toEqual({ source: "income", filter: { category: "월급" }, agg: "sum", period: "month", target: 3_000_000 });
   });
 
@@ -201,5 +202,59 @@ describe("sdkMeasureModel(가짜 queryFn)", () => {
     const none = sdkMeasureModel({ model: "m", cwd: "/x", env: () => ({}), queryFn: fakeQuery([{ type: "result", subtype: "success", result: "모르겠어요" }]) });
     expect(await none.draft("아무 말", "week")).toBeNull();
     expect(toMeasure([1, 2], "week")).toBeNull();
+  });
+});
+
+describe("세는 법 — 계획 인터뷰 페르소나 평가에서 틀린 문장(O-28)", () => {
+  it("체중 84kg 되기 → 몸 기록 체중(마지막 값) 이하, 10kg 빼기는 기준이 없어 check", async () => {
+    expect(draftByRules("2027년 말까지 체중 84kg 되기", "year")?.measure).toEqual({ source: "body", agg: "last", period: "year", target: 84, direction: "atMost" });
+    expect(draftByRules("몸무게 84kg 까지", "year")?.measure).toMatchObject({ source: "body", target: 84 });
+    expect(explain({ source: "body", agg: "last", period: "year", target: 84, direction: "atMost" })).toBe("몸 기록 체중(마지막 잰 값), 1월~12월, 84kg 이하면 달성");
+    for (const t of ["10kg 빼기", "2027년 체중 5kg 감량"]) expect(await draftMeasure(t, { level: "year" }), t).toMatchObject({ measure: { source: "check" }, by: "rule" });
+  });
+
+  it("월급 밖 수입·부수입 → 월급을 뺀 수입, 「석 달마다 30만 원」은 한 해 120만 원", () => {
+    expect(draftByRules("2027년에 월급 밖 수입 6번 만들기", "year")?.measure).toEqual({ source: "income", filter: { except: "월급" }, agg: "count", period: "year", target: 6 });
+    expect(draftByRules("2027년에 월급 밖 수입을 석 달마다 30만 원 만들기", "year")?.measure).toEqual({ source: "income", filter: { except: "월급" }, agg: "sum", period: "year", target: 1_200_000 });
+    expect(draftByRules("부수입 분기마다 50만원", "year")?.measure).toMatchObject({ filter: { except: "월급" }, period: "year", target: 2_000_000 });
+    expect(draftByRules("이번 달 월급 300만원")?.measure).toEqual({ source: "income", filter: { category: "월급" }, agg: "sum", period: "month", target: 3_000_000 });
+    expect(explain(draftByRules("2027년에 월급 밖 수입 6번 만들기", "year")!.measure)).toBe("가계부 수입 건수(월급 밖), 1월~12월, 6건이면 달성");
+  });
+
+  it("10km 한 번 끝까지 뛰기 → 한 번에 10km 이상 뛴 기록 1번(러닝 아무거나 1번이 아니다), 주 2회 30분 운동 → 주 2번", () => {
+    expect(draftByRules("2027년 상반기에 10km를 한 번 끝까지 뛰기", "year")?.measure).toEqual({ source: "workout", filter: { kind: "run", minKm: "10" }, agg: "count", period: "year", target: 1 });
+    expect(explain(draftByRules("10km 한 번 끝까지 뛰기", "year")!.measure)).toBe("10km 이상 러닝 횟수, 1월~12월, 1번이면 달성");
+    expect(draftByRules("주 2회 30분 운동")?.measure).toEqual({ source: "workout", agg: "count", period: "week", target: 2 });
+  });
+
+  it("셈: 체중은 기간 끝까지 마지막 값, 월급 밖 수입은 월급을 뺀 합, minKm 은 그 거리 이상만", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const { migrate } = await import("../db/db.ts");
+    const { Repo } = await import("../db/repo.ts");
+    const { RecordRegistry } = await import("../records/registry.ts");
+    const { RecordStore } = await import("../records/store.ts");
+    const { WORKOUT_APP } = await import("../records/workout.ts");
+    const db = new DatabaseSync(":memory:");
+    migrate(db);
+    const reg = new RecordRegistry();
+    reg.register(WORKOUT_APP);
+    const records = new RecordStore(new Repo(db), reg);
+    const at = "2026-12-01T00:00:00Z";
+    const w = db.prepare("INSERT INTO rec_workout (date, kind, title, distance_m, metrics_json, created_at, updated_at) VALUES (?, ?, '', ?, ?, ?, ?)");
+    w.run("2026-11-01", "body", null, JSON.stringify({ weightKg: 88.4 }), at, at);
+    w.run("2027-03-01", "body", null, JSON.stringify({ weightKg: 86.1 }), at, at);
+    w.run("2027-02-01", "run", 10200, "{}", at, at);
+    w.run("2027-02-08", "run", 5000, "{}", at, at);
+    const l = db.prepare("INSERT INTO rec_ledger (date, amount, kind, category, memo, created_at, updated_at) VALUES (?, ?, 'income', ?, '', ?, ?)");
+    l.run("2027-01-25", 5_000_000, "월급", at, at);
+    l.run("2027-02-03", 120_000, "기타 수입", at, at);
+    l.run("2027-03-03", 90_000, "부수입", at, at);
+    const d = { db, records };
+    const year = { start: "2027-01-01", end: "2027-12-31" };
+    expect(SOURCES.body.count(d, year, { source: "body", agg: "last", period: "year", target: 84 })).toBe(86.1);
+    expect(SOURCES.body.count(d, { start: "2027-01-01", end: "2027-01-31" }, { source: "body", agg: "last", period: "month", target: 84 })).toBe(88.4);
+    expect(SOURCES.income.count(d, year, { source: "income", filter: { except: "월급" }, agg: "sum", period: "year", target: 1 })).toBe(210_000);
+    expect(SOURCES.income.count(d, year, { source: "income", filter: { except: "월급" }, agg: "count", period: "year", target: 1 })).toBe(2);
+    expect(SOURCES.workout.count(d, year, { source: "workout", filter: { kind: "run", minKm: "10" }, agg: "count", period: "year", target: 1 })).toBe(1);
   });
 });

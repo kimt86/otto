@@ -54,7 +54,7 @@ describe("계획 API", () => {
     expect((await call(c, "GET", `/plan/goals/${id}`)).body.goal.progress).toMatchObject({ current: 4, achieved: true });
     const o = (await call(c, "GET", "/plan")).body;
     expect(o.levels.week.goals.map((g: { id: string }) => g.id)).toEqual([id]);
-    expect((await call(c, "GET", "/plan/sources")).body.sources.map((s: { id: string }) => s.id)).toEqual(["workout", "expense", "income", "diary", "reading", "videos", "todos", "meal", "travel"]);
+    expect((await call(c, "GET", "/plan/sources")).body.sources.map((s: { id: string }) => s.id)).toEqual(["workout", "expense", "income", "diary", "reading", "videos", "todos", "meal", "travel", "body"]);
   });
 
   it("'마음 편히 지내기' 는 check, 주 목표 6번째는 201 + overCap=true, 월 목표 위 묶음은 하나만", async () => {
@@ -149,7 +149,7 @@ describe("계획 API", () => {
     const draft = async (text: string) => (await call(c, "POST", "/plan/measure/draft", { text })).body;
     expect(await draft("저축 500만원")).toMatchObject({ measure: { source: "check" }, by: "rule" });
     expect(await draft("비상금 300만원 모으기")).toMatchObject({ measure: { source: "check" }, by: "rule" });
-    expect(await draft("부수입 50만원 벌기")).toMatchObject({ measure: { source: "income", agg: "sum", target: 500_000 }, explain: "가계부 수입 합, 월~일, 50만원이면 달성", by: "rule" });
+    expect(await draft("부수입 50만원 벌기")).toMatchObject({ measure: { source: "income", agg: "sum", target: 500_000 }, explain: "가계부 수입 합(월급 밖), 월~일, 50만원이면 달성", by: "rule" });
     expect(await draft("이번 주 지출 20만원")).toMatchObject({ measure: { source: "expense", direction: "atMost" }, explain: "가계부 지출 합, 월~일, 20만원 이하면 달성" });
     // 바깥(모델) 없이 규칙 → check
     expect(await draft("이번 달 외식 5번 이하")).toMatchObject({ measure: { source: "check" }, by: "none" });

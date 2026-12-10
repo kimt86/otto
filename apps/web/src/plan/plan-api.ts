@@ -24,12 +24,12 @@ export type Level = "year" | "month" | "week";
 /** 계획 덩어리: 세 층 + 다가오는 해(12월이거나 다음 해 목표가 있을 때 — F1-1) + 인생 */
 export type Block = Level | "nextYear" | "life";
 
-export type SourceId = "workout" | "expense" | "income" | "diary" | "reading" | "videos" | "todos" | "meal" | "travel";
+export type SourceId = "workout" | "expense" | "income" | "diary" | "reading" | "videos" | "todos" | "meal" | "travel" | "body";
 
 export interface CountMeasure {
   source: SourceId;
   filter?: Record<string, string>;
-  agg: "count" | "sum";
+  agg: "count" | "sum" | "last";
   field?: string;
   period: Level;
   target: number;
@@ -212,6 +212,8 @@ export interface InterviewView {
   paused: boolean;
   lastKind: TurnKind | null;
   progress: { done: number; total: number };
+  /** O-28 끝맺음(인정 · 방향 확인 · 이번 주 제안) — 초안 단계에서만 */
+  closing?: string[] | null;
   startedAt: string;
   updatedAt: string;
   confirmedAt: string | null;

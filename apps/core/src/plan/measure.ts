@@ -12,9 +12,10 @@ import type { RecordStore } from "../records/store.ts";
 import { COUNTED_KINDS } from "../records/workout.ts";
 import { LEVELS, PERIOD_SPAN, type Level, type Period } from "./period.ts";
 
-export type SourceId = "workout" | "expense" | "income" | "diary" | "reading" | "videos" | "todos" | "meal" | "travel";
-export const SOURCE_IDS: SourceId[] = ["workout", "expense", "income", "diary", "reading", "videos", "todos", "meal", "travel"];
-export type Agg = "count" | "sum";
+export type SourceId = "workout" | "expense" | "income" | "diary" | "reading" | "videos" | "todos" | "meal" | "travel" | "body";
+export const SOURCE_IDS: SourceId[] = ["workout", "expense", "income", "diary", "reading", "videos", "todos", "meal", "travel", "body"];
+/** count 줄 수 · sum 칸 합 · last 기간 끝까지 마지막으로 잰 값(체중 — O-28) */
+export type Agg = "count" | "sum" | "last";
 export type Direction = "atLeast" | "atMost";
 
 export interface CountMeasure {
@@ -71,19 +72,28 @@ export const SOURCES: Record<SourceId, SourceDef> = {
     id: "workout",
     label: (m) => {
       const kind = m.filter?.kind ? WORKOUT_KIND_LABEL[m.filter.kind] : "운동";
+      if (m.filter?.minKm) return `${m.filter.minKm}km 이상 ${kind} 횟수`;
       return m.agg === "sum" ? `${kind} ${m.field === "duration" ? "시간" : "거리"} 합` : `${kind} 기록 횟수`;
     },
     unit: (m) => (m.agg !== "sum" ? "번" : m.field === "duration" ? "시간" : "km"),
     aggs: ["count", "sum"],
-    filters: { kind: [...COUNTED_KINDS] },
+    filters: { kind: [...COUNTED_KINDS], minKm: [] },
     sumFields: ["distance", "duration"],
     sumFieldRequired: true,
-    about: "운동 기록(러닝·웨이트·운동 한 번). count 는 횟수, sum 은 field distance(km)·duration(시간). 거르기 kind run·weight·other",
+    about: "운동 기록(러닝·웨이트·운동 한 번). count 는 횟수, sum 은 field distance(km)·duration(시간). 거르기 kind run·weight·other, minKm(한 번에 그 거리 이상 뛴 기록만 셈 — 「10km 한 번 끝까지」)",
     // 운동 횟수·거리·시간은 러닝·웨이트·운동 한 번(몸 — 체성분 측정은 뺌, workout.weekCount 와 같은 규칙).
     // sum 은 field distance(m → km) · duration(초 → 시간). 종류를 안 주면 센 종류 전체의 합
     count(d, r, m) {
       if (!d.records) return null;
       const kinds = m.filter?.kind ? [m.filter.kind] : COUNTED_KINDS;
+      // 한 번에 그 거리 이상(O-28 — 「10km 한 번 끝까지 뛰기」를 러닝 1번으로 세던 일)
+      if (m.filter?.minKm) {
+        const km = Number(m.filter.minKm);
+        if (!(km > 0)) return null;
+        const marks = kinds.map(() => "?").join(", ");
+        const r0 = d.db.prepare(`SELECT COUNT(*) AS n FROM rec_workout WHERE kind IN (${marks}) AND date BETWEEN ? AND ? AND distance_m >= ?`).get(...kinds, r.start, r.end, km * 1000) as { n: number };
+        return r0.n;
+      }
       if (m.agg === "sum") {
         const col = m.field === "duration" ? "durationS" : "distanceM";
         const raw = kinds.reduce((a, k) => a + d.records!.aggregate("workout", { from: r.start, to: r.end, agg: "sum", field: col, where: { kind: k } }), 0);
@@ -106,24 +116,44 @@ export const SOURCES: Record<SourceId, SourceDef> = {
       const where: Record<string, string> = { kind: "expense", currency: m.filter?.currency ?? "KRW" };
       if (m.filter?.category) where.category = m.filter.category;
       if (m.filter?.method) where.method = m.filter.method;
-      return d.records.aggregate("ledger", { from: r.start, to: r.end, agg: m.agg, ...(m.agg === "sum" ? { field: "amount" } : {}), where });
+      return d.records.aggregate("ledger", { from: r.start, to: r.end, agg: m.agg === "sum" ? "sum" : "count", ...(m.agg === "sum" ? { field: "amount" } : {}), where });
     },
   },
   income: {
     id: "income",
-    label: (m) => `가계부 수입 ${m.agg === "sum" ? "합" : "건수"}${m.filter?.category ? `(${m.filter.category})` : ""}`,
+    label: (m) => `가계부 수입 ${m.agg === "sum" ? "합" : "건수"}${m.filter?.category ? `(${m.filter.category})` : m.filter?.except ? `(${m.filter.except} 밖)` : ""}`,
     unit: (m) => (m.agg === "sum" ? "원" : "건"),
     aggs: ["sum", "count"],
-    filters: { category: [], method: [], currency: [] },
+    filters: { category: [], method: [], currency: [], except: [] },
     sumFields: ["amount"],
-    about: `가계부 수입(kind=income) 줄. sum 은 금액 합(원) — 벌기·부수입·월급 목표, direction atLeast. 거르기 category(${INCOME_CATEGORIES.join("·")})`,
+    about: `가계부 수입(kind=income) 줄. sum 은 금액 합(원) — 벌기·부수입·월급 목표, direction atLeast. 거르기 category(${INCOME_CATEGORIES.join("·")}), except(그 범주를 뺀 수입 — 「월급 밖 수입」은 except 월급)`,
     // 가계부에서 kind=income 줄만(지출·이체는 빼고), 통화 기본 KRW — expense 와 같은 규칙
     count(d, r, m) {
       if (!d.records) return null;
       const where: Record<string, string> = { kind: "income", currency: m.filter?.currency ?? "KRW" };
       if (m.filter?.category) where.category = m.filter.category;
       if (m.filter?.method) where.method = m.filter.method;
-      return d.records.aggregate("ledger", { from: r.start, to: r.end, agg: m.agg, ...(m.agg === "sum" ? { field: "amount" } : {}), where });
+      const agg = m.agg === "sum" ? "sum" : "count";
+      const q = { from: r.start, to: r.end, agg, ...(agg === "sum" ? { field: "amount" } : {}) } as const;
+      const all = d.records.aggregate("ledger", { ...q, where });
+      // 「월급 밖 수입」(O-28): 전체에서 그 범주를 뺀다(월급 범주로 세던 일)
+      return m.filter?.except ? all - d.records.aggregate("ledger", { ...q, where: { ...where, category: m.filter.except } }) : all;
+    },
+  },
+  body: {
+    id: "body",
+    label: () => "몸 기록 체중(마지막 잰 값)",
+    unit: () => "kg",
+    aggs: ["last"],
+    filters: {},
+    sumFields: [],
+    about: "몸 기록(운동 기록 kind=body)의 체중. agg last — 기간 끝까지 마지막으로 잰 체중, 「84kg 되기」는 direction atMost. 「10kg 빼기」처럼 기준이 필요한 목표는 쓰지 않는다(check)",
+    // 기간 끝까지 가장 최근에 잰 체중(기간 안에 잰 게 없으면 그 앞 마지막 값 — 지금 몸무게)
+    count(d, r) {
+      const row = d.db
+        .prepare("SELECT json_extract(metrics_json, '$.weightKg') AS w FROM rec_workout WHERE kind = 'body' AND json_extract(metrics_json, '$.weightKg') IS NOT NULL AND date <= ? ORDER BY date DESC, id DESC LIMIT 1")
+        .get(r.end) as { w: number } | undefined;
+      return row ? Number(row.w) : null;
     },
   },
   diary: {
@@ -220,7 +250,7 @@ const CountSchema = z
   .object({
     source: z.enum(SOURCE_IDS as [SourceId, ...SourceId[]]),
     filter: z.record(z.string(), z.string().trim().min(1).max(100)).optional(),
-    agg: z.enum(["count", "sum"]),
+    agg: z.enum(["count", "sum", "last"]),
     field: z.string().max(40).optional(),
     period: z.enum(LEVELS as [Level, ...Level[]]),
     target: z.number().positive().max(1e12),
@@ -269,6 +299,7 @@ const trunc1 = (n: number) => Math.floor(n * 10 + 1e-9) / 10;
 
 /** 진척 글 숫자 한쪽 — 단위에 맞는 꼴(km·시간은 소수 한 자리 아래로 버림 — 달성 전에 달성처럼 안 보이게, 원은 천 단위 쉼표) */
 function fmtProgressNum(n: number, unit: string): string {
+  if (unit === "kg") return (Math.round(n * 10) / 10).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
   if (unit === "km" || unit === "시간") return trunc1(n).toLocaleString("ko-KR", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
   return n.toLocaleString("ko-KR");
 }
@@ -276,7 +307,7 @@ function fmtProgressNum(n: number, unit: string): string {
 /** 진척 글: 「3/4」(횟수) · 「12,000/300,000원」 · 「12.4/50km」 · 「1.5/4시간」. 센 값이 없으면 「?/목표」 */
 export function progressText(m: CountMeasure, current: number | null): string {
   const unit = SOURCES[m.source].unit(m);
-  const suffix = unit === "원" || unit === "km" || unit === "시간" ? unit : "";
+  const suffix = unit === "원" || unit === "km" || unit === "시간" || unit === "kg" ? unit : "";
   return `${current === null ? "?" : fmtProgressNum(current, unit)}/${fmtProgressNum(m.target, unit)}${suffix}`;
 }
 
@@ -403,7 +434,17 @@ export function moneyCheckLike(text: string): boolean {
   return sourceOf(text)?.source === "expense" && CUT_WORDS.test(text) && AT_LEAST_WORDS.test(text);
 }
 
+/** 체중 말(O-28) */
+const BODY_WORDS = /체중|몸무게/;
+/** 기준이 있어야 셀 수 있는 몸 목표(「10kg 빼기」 — 언제부터 몇 kg 인지 모른다) → check */
+export function bodyDeltaLike(text: string): boolean {
+  return /\d\s*(?:kg|킬로)/i.test(text) && /빼|감량|줄이|줄여|덜어/.test(text) && !/(?:되기|까지|만들기|도달)/.test(text);
+}
+/** 「월급 밖 수입」·부수입·부업(O-28) — 월급 범주를 뺀 수입 */
+const SIDE_INCOME_WORDS = /월급\s*(?:밖|말고|외|빼고|이외)|부수입|부업|사이드|월급\s*아닌/;
+
 function sourceOf(text: string): { source: SourceId; filter?: Record<string, string> } | null {
+  if (BODY_WORDS.test(text) || (/\d\s*(?:kg|킬로그램)/i.test(text) && /되기|까지|만들기|도달/.test(text) && !WORKOUT_WORDS.test(text))) return { source: "body" };
   if (/영상\s*글|영상글|영상\s*요약/.test(text)) return { source: "videos" };
   if (/일기/.test(text)) return { source: "diary" };
   if (/독서|책|완독/.test(text)) return { source: "reading" };
@@ -412,6 +453,7 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
   // 수입(H2-2): 벌기·부수입·월급 — 지출보다 먼저(「부수입 50만원 벌기」가 지출 합이 되지 않게). 저축 꼴은 draftByRules 가 먼저 거른다.
   // 다만 버는 동사 없이 수입 말과 「지출·소비」가 함께면 지출(「수입보다 지출 적게 지출 100만원 이하」)
   if (EARN_WORDS.test(text) || (INCOME_WORDS.test(text) && !SPEND_WORDS.test(text))) {
+    if (SIDE_INCOME_WORDS.test(text)) return { source: "income", filter: { except: "월급" } };
     const category = INCOME_CATEGORIES.find((c) => text.includes(c));
     return { source: "income", ...(category ? { filter: { category } } : {}) };
   }
@@ -445,11 +487,20 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
 export function draftByRules(text: string, levelHint?: Level): { measure: CountMeasure; level: Level | null } | null {
   const t = text.trim();
   // 저축·잔액 꼴·「N원 이상 아끼기」 꼴 돈 목표는 기록 셈이 아니다(draftMeasure 가 규칙 check 로)
-  if (moneyCheckLike(t)) return null;
+  if (moneyCheckLike(t) || bodyDeltaLike(t)) return null;
   const src = sourceOf(t);
   if (!src) return null;
-  const level = levelFromText(t);
+  // 「석 달마다·분기마다·3개월에」 N(O-28): 한 해 몫으로(×4) — 해 목표 칸에 분기 몫이 그대로 들어가던 일
+  const quarter = /(?:석\s*달|3\s*개월|세\s*달|분기)\s*(?:마다|에|씩|당)/.test(t);
+  const level = quarter ? "year" : levelFromText(t);
   const period = level ?? levelHint ?? "week";
+  // 체중(O-28): 마지막 잰 값이 목표 이하(늘리기면 이상)
+  if (src.source === "body") {
+    const kg = /(\d+(?:\.\d+)?)\s*(?:kg|킬로)/i.exec(t);
+    if (!kg) return null;
+    const up = /늘리|늘려|찌우|이상/.test(t);
+    return { measure: { source: "body", agg: "last", period, target: Number(kg[1]), ...(up ? {} : { direction: "atMost" as const }) }, level };
+  }
   let agg: Agg = "count";
   let field: string | undefined;
   let target: number | null;
@@ -459,6 +510,10 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
       agg = "sum";
       target = money;
     } else target = countOf(t);
+  } else if (src.source === "workout" && distanceOf(t) !== null && /끝까지|완주|쉬지\s*않고|한\s*번에|논스톱/.test(t)) {
+    // 「10km 한 번 끝까지 뛰기」(O-28): 한 번에 그 거리 이상 뛴 기록 횟수(러닝 아무거나 1번이 아니다)
+    src.filter = { ...(src.filter ?? {}), minKm: String(distanceOf(t)) };
+    target = countOf(t.replace(/\d+(?:\.\d+)?\s*(?:km|㎞|킬로미터|킬로|키로)/gi, "")) ?? 1;
   } else if (src.source === "workout" && !HAS_COUNTER.test(t) && !perSessionOrPace(t)) {
     // 「러닝 50km」·「운동 4시간」: 횟수 말이 없고 거리·시간이 있으면 합. 거리가 시간보다 앞선다.
     // 한 번 분량(「매일 30분」·「30분씩 주 5일」)·페이스(「10km 1시간 이내」)는 기간 합이 아니다 — 예전 길(countOf → check)
@@ -477,6 +532,7 @@ export function draftByRules(text: string, levelHint?: Level): { measure: CountM
   // 「일기 매일 쓰기」: 숫자가 없으면 층의 날수(주 7·달 30·해 365 — 달·해는 근사 기본값)
   if (target === null && src.source === "diary" && /매일|하루도|날마다/.test(t)) target = DAYS_OF_LEVEL[period];
   if (target === null || target <= 0) return null;
+  if (quarter) target *= 4;
   // 방향: 「이하·넘지·줄이·않기」면 atMost(예전 규칙 그대로 먼저), 「이상·넘게·채우」면 atLeast.
   // 둘 다 없으면 지출 합은 예산이라 atMost(H2-2 — 「이번 주 지출 20만원」), 나머지는 atLeast
   const atMost = AT_MOST_WORDS.test(t) || (src.source === "expense" && /않|말기|말자/.test(t)) ? true : AT_LEAST_WORDS.test(t) ? false : src.source === "expense" && agg === "sum";
@@ -504,7 +560,7 @@ export async function draftMeasure(text: string, o: { level?: Level; model?: Mea
   const r = draftByRules(text, o.level);
   if (r) return { measure: r.measure, explain: explain(r.measure), by: "rule", level: r.level };
   const level = levelFromText(text);
-  if (moneyCheckLike(text.trim())) {
+  if (moneyCheckLike(text.trim()) || bodyDeltaLike(text.trim())) {
     const check: CheckMeasure = { source: "check" };
     return { measure: check, explain: explain(check), by: "rule", level };
   }
