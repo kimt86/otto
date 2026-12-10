@@ -261,9 +261,9 @@ describe("계약 4: 아직 없음은 200 + null, 진짜 실패는 오류(2026-10
   });
 });
 
-describe("줄 위 지면: 긴 질문 카드(J2 → J1-2)", () => {
-  // 지면은 줄 바로 위에 붙어 오른다. 긴 질문 카드도 화면을 다 덮지 않게 지면 안에서 굴리고(높이 상한),
-  // 발(답 보내기·허용)은 지면 아래에 붙어 선택지를 굴리는 동안에도 보인다. 머리 위 칸(.ccs-top)은 없앴다.
+describe("기록 맨 끝 카드: 긴 질문 카드(2026-12-11)", () => {
+  // 카드는 대화 기록 안 한 항목이라 높이 상한·제 굴림이 없다(기록과 함께 굴러간다).
+  // 발(답 보내기·허용)은 기록 칸 아래에 붙어 긴 선택지를 읽는 동안에도 보인다. 머리 위 칸(.ccs-top)·줄 위 지면(.ccs-rise)은 없앴다.
   const css = readFileSync(join(import.meta.dirname, "cc-screen.css"), "utf8");
   /** 선택자 그대로의 규칙 본문 */
   const rule = (selector: string) => {
@@ -271,15 +271,16 @@ describe("줄 위 지면: 긴 질문 카드(J2 → J1-2)", () => {
     if (i < 0) return null;
     return css.slice(css.indexOf("{", i) + 1, css.indexOf("}", i));
   };
-  it("지면은 높이 상한 안에서 굴린다", () => {
-    const r = rule(".ccs-rise__card");
-    expect(r).toMatch(/max-height:\s*min\(62dvh/);
-    expect(r).toMatch(/overflow-y:\s*auto/);
+  it("카드는 제 굴림·높이 상한 없이 기록 안에 놓인다", () => {
+    const r = rule(".ccs-pend__card");
+    expect(r).not.toBeNull();
+    expect(r).not.toMatch(/max-height|overflow/);
   });
-  it("발은 지면 아래에 붙는다", () => {
-    expect(rule(".ccs-rise__card .apv--pending .apv-acts")).toMatch(/position:\s*sticky[\s\S]*bottom:\s*0/);
+  it("발은 기록 칸 아래에 붙는다", () => {
+    expect(rule(".ccs-pend__card .apv--pending .apv-acts")).toMatch(/position:\s*sticky[\s\S]*bottom:\s*0/);
   });
-  it("머리 아래 위 칸(.ccs-top) 규칙은 없다", () => {
+  it("머리 아래 위 칸(.ccs-top)·줄 위 지면(.ccs-rise) 규칙은 없다", () => {
     expect(css).not.toContain(".ccs-top");
+    expect(css).not.toContain(".ccs-rise");
   });
 });

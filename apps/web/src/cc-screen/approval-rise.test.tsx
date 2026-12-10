@@ -1,12 +1,13 @@
-// 폰 승인 지면 접기(J2-4, docs/design.md §5.4): 대화를 위로 굴리거나 다른 보기면 한 줄로 접히고, 줄을 누르거나 대화 바닥이면 펼친다.
-// 접힌 줄에서도 「허락」을 한 번에 누른다(44px). 넓은 화면은 접지 않는다.
+// 세션이 묻는 카드(2026-12-11, docs/design.md §5.4): 대화에서는 기록 맨 끝 한 항목(ApprovalInline) — 위로 굴리면 기록과 함께 사라지고
+// 칸 밖일 때만 작은 「질문 1 ↓」(CardsJump). 폰의 다른 보기는 맨 아래 한 줄(ApprovalDock → FoldLine), 줄에서도 「허락」은 한 번(44px).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Approval } from "../api.ts";
 import { ConflictError } from "../api.ts";
-import { ApprovalRise, approveFromLine, FOLD_AWAY, FOLD_BOTTOM, FOLD_DANGER_TEXT, FoldLine, foldAfterScroll, foldAnswerable, foldOnView } from "./approval-rise.tsx";
+import { ApprovalDock, ApprovalInline, approveFromLine, CardsJump, FOLD_DANGER_TEXT, FoldLine, foldAnswerable, jumpLabel } from "./approval-rise.tsx";
+import { askOutOfView, Transcript } from "./transcript.tsx";
 
 const card = (o: Partial<Approval> = {}): Approval => ({
   id: "ap1",
@@ -28,65 +29,88 @@ const card = (o: Partial<Approval> = {}): Approval => ({
 });
 const noop = () => {};
 
-describe("접힘 규칙(순수)", () => {
-  it("대화는 펼친 채, 다른 보기는 접힌 채 시작한다", () => {
-    expect(foldOnView("chat")).toBe(false);
-    expect(foldOnView("other")).toBe(true);
+const ask = (o: Partial<Approval> = {}) =>
+  card({ id: "q1", payload: { host: "mbp", sessionId: "s1", questions: [{ question: "어느 시안으로 갈까요?", header: "시안", options: [{ label: "타임라인" }], multiSelect: false }] }, ...o });
+
+describe("기록 맨 끝 카드", () => {
+  it("카드 한 장(허락 · 거절 · 나중에 · 자세히) — 고정 지면·접힌 줄 꼴이 아니다", () => {
+    const html = renderToStaticMarkup(<ApprovalInline cards={[card()]} onChange={noop} />);
+    expect(html).toContain('class="ccs-pend"');
+    expect(html).toContain('class="ccs-pend__card"');
+    for (const w of ["허락", "거절", "나중에", "자세히"]) expect(html).toContain(w);
+    expect(html).not.toContain("ccs-rise");
+    expect(html).not.toContain("ccs-fold");
   });
-  it("대화를 위로 굴려 바닥에서 멀어지면 접힌다", () => {
-    expect(foldAfterScroll(false, "chat", { top: 400, prevTop: 520, gap: FOLD_AWAY + 80 })).toBe(true);
+  it("여럿이면 맨 앞 하나 + 「다음 N」", () => {
+    const html = renderToStaticMarkup(<ApprovalInline cards={[card(), card({ id: "ap2" }), card({ id: "ap3" })]} onChange={noop} />);
+    expect(html.match(/class="ccs-pend__card"/g)).toHaveLength(1);
+    expect(html).toContain("다음 2");
   });
-  it("바닥 근처에서 조금 흔들리면 그대로다(접혔다 펴졌다 하지 않게)", () => {
-    expect(foldAfterScroll(false, "chat", { top: 500, prevTop: 520, gap: FOLD_AWAY - 20 })).toBe(false);
-    expect(foldAfterScroll(true, "chat", { top: 500, prevTop: 520, gap: FOLD_AWAY - 20 })).toBe(true);
+  it("질문 카드는 고르는 칸을 그대로 그린다", () => {
+    const html = renderToStaticMarkup(<ApprovalInline cards={[ask()]} onChange={noop} />);
+    expect(html).toContain("타임라인");
   });
-  it("대화 맨 아래로 오면 다시 펼친다", () => {
-    expect(foldAfterScroll(true, "chat", { top: 900, prevTop: 860, gap: FOLD_BOTTOM - 10 })).toBe(false);
-    // 아래로 내려가는 중이라도 바닥 전이면 접힌 채
-    expect(foldAfterScroll(true, "chat", { top: 700, prevTop: 600, gap: 300 })).toBe(true);
+  it("기다리는 것이 없으면 그리지 않는다", () => {
+    expect(renderToStaticMarkup(<ApprovalInline cards={[card({ status: "approved" })]} onChange={noop} />)).toBe("");
   });
-  it("다른 보기에서 펼쳐 둔 지면도 글을 굴리기 시작하면 다시 접힌다", () => {
-    expect(foldAfterScroll(false, "other", { top: 40, prevTop: 0, gap: 500 })).toBe(true);
-    expect(foldAfterScroll(false, "other", { top: 2, prevTop: 0, gap: 500 })).toBe(false);
+  it("기록 안 자리: 차례들·children 뒤 맨 끝, 처음엔 「질문 1 ↓」 없음(바닥에서 연다)", () => {
+    const page = { start: 0, end: 2, items: [{ kind: "user" as const, id: "u", at: "", text: "해 줘", images: [] }, { kind: "assistant" as const, id: "a", at: "", text: "어느 쪽?" }] };
+    const html = renderToStaticMarkup(
+      <Transcript page={page} problem={null} missing={false} loadingOlder={false} stickSignal={0} onOlder={noop} ask={{ key: "q1", label: "질문 1", node: <ApprovalInline cards={[ask()]} onChange={noop} /> }}>
+        <p className="tail">작업 중</p>
+      </Transcript>,
+    );
+    expect(html.indexOf('class="ccs-log__ask"')).toBeGreaterThan(html.indexOf('class="tail"'));
+    expect(html.indexOf('class="ccs-log__ask"')).toBeGreaterThan(html.indexOf("어느 쪽?"));
+    expect(html).not.toContain("ccs-jump");
   });
 });
 
-describe("지면 마크업", () => {
-  it("접힌 지면: 인주 점 + 「Bash 허락을 기다려요」 + 명령 엿보기 — 허락 · 보기. 펼친 얼굴(주 단추)은 없다", () => {
-    const html = renderToStaticMarkup(<ApprovalRise cards={[card()]} onChange={noop} fold={{ folded: true, onFold: noop }} />);
-    expect(html).toContain('class="ccs-rise ccs-rise--folded"');
+describe("카드로 가는 낱말", () => {
+  it("카드 머리가 칸 아래 끝 48px 안으로 들어오지 않았으면 칸 밖", () => {
+    expect(askOutOfView(0, 600, 1200)).toBe(true);
+    expect(askOutOfView(700, 600, 1200)).toBe(false);
+    expect(askOutOfView(0, 600, 560)).toBe(true);
+    expect(askOutOfView(0, 600, 540)).toBe(false);
+  });
+  it("글: 질문만이면 「질문 N」, 권한만이면 「허락 N」, 섞이면 「답할 것 N」, 없으면 null", () => {
+    expect(jumpLabel([ask()])).toBe("질문 1");
+    expect(jumpLabel([card(), card({ id: "ap2" })])).toBe("허락 2");
+    expect(jumpLabel([card(), ask()])).toBe("답할 것 2");
+    expect(jumpLabel([card({ action: "claude_code.trust", payload: { cwd: "/x" } })])).toBe("답할 것 1");
+    expect(jumpLabel([card({ status: "denied" })])).toBeNull();
+  });
+  it("작은 알약 하나(인주 점 + 「질문 1 ↓」)", () => {
+    const html = renderToStaticMarkup(<CardsJump label="질문 1" onJump={noop} />);
+    expect(html).toContain('class="ccs-jump"');
+    expect(html).toContain("질문 1");
+    expect(html).toContain("↓");
+    expect(html).toContain('aria-label="질문 1 — 카드로 내려가기"');
+  });
+});
+
+describe("다른 보기의 한 줄(폰)", () => {
+  it("인주 점 + 「Bash 허락을 기다려요」 + 명령 엿보기 — 허락 · 보기, 여럿이면 「외 N」", () => {
+    const html = renderToStaticMarkup(<ApprovalDock cards={[card(), card({ id: "ap2" })]} onChange={noop} onOpen={noop} />);
+    expect(html).toContain('class="ccs-dockcard"');
     expect(html).toContain('class="ccs-fold__dot"');
     expect(html).toContain("Bash 허락을 기다려요");
     expect(html).toContain('<span class="ccs-fold__peek">git push</span>');
     expect(html).toMatch(/class="d-word d-word--seal"[^>]*><span class="d-word__text">허락<\/span>/);
     expect(html).toContain(">보기</span>");
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain("ccs-rise__card");
+    expect(html).toContain('<span class="ccs-fold__count">외 1</span>');
     expect(html).not.toContain("d-button");
   });
-  it("펼친 지면: 카드 한 장(줄 위 지면) — 접기 조절이 없는 넓은 화면도 같은 꼴", () => {
-    for (const fold of [{ folded: false, onFold: noop }, undefined]) {
-      const html = renderToStaticMarkup(<ApprovalRise cards={[card()]} onChange={noop} fold={fold} />);
-      expect(html).toContain('class="ccs-rise__card"');
-      expect(html).not.toContain("ccs-fold");
-      expect(html).toContain("허락");
-    }
-  });
-  it("여럿이면 접힌 줄에 「외 N」", () => {
-    const html = renderToStaticMarkup(<ApprovalRise cards={[card(), card({ id: "ap2" })]} onChange={noop} fold={{ folded: true, onFold: noop }} />);
-    expect(html).toContain('<span class="ccs-fold__count">외 1</span>');
-  });
-  it("질문·폴더 신뢰는 줄에서 답하지 않고 「답하기」로 펼친다", () => {
-    const ask = card({ payload: { host: "mbp", sessionId: "s1", questions: [{ question: "어느 시안으로 갈까요?", header: "시안", options: [{ label: "타임라인" }], multiSelect: false }] } });
-    expect(foldAnswerable(ask)).toBe(false);
+  it("질문·폴더 신뢰는 줄에서 답하지 않고 「답하기」(대화로 가서 카드)", () => {
+    expect(foldAnswerable(ask())).toBe(false);
     expect(foldAnswerable(card({ action: "claude_code.trust", payload: { cwd: "/x" } }))).toBe(false);
     expect(foldAnswerable(card())).toBe(true);
-    const html = renderToStaticMarkup(<ApprovalRise cards={[ask]} onChange={noop} fold={{ folded: true, onFold: noop }} />);
+    const html = renderToStaticMarkup(<ApprovalDock cards={[ask()]} onChange={noop} onOpen={noop} />);
     expect(html).toContain(">답하기</span>");
     expect(html).not.toContain(">허락</span>");
   });
   it("기다리는 것이 없으면 그리지 않는다", () => {
-    expect(renderToStaticMarkup(<ApprovalRise cards={[card({ status: "approved" })]} onChange={noop} fold={{ folded: true, onFold: noop }} />)).toBe("");
+    expect(renderToStaticMarkup(<ApprovalDock cards={[card({ status: "approved" })]} onChange={noop} onOpen={noop} />)).toBe("");
   });
 });
 
@@ -149,18 +173,15 @@ describe("지면 CSS", () => {
     expect(rule(".ccs-fold__title--warn")).toMatch(/color:\s*var\(--seal\)/);
     expect(css).toMatch(/@container \(max-width: 359px\) \{\s*\.ccs-fold__dash \{\s*display: none;/);
   });
-  it("접힘·펼침 움직임은 --m-settle 의 transform·opacity 만", () => {
-    expect(rule(".ccs-rise--shift .ccs-rise__card")).toMatch(/ccs-unfold var\(--m-settle\)/);
-    expect(rule(".ccs-rise--shift .ccs-fold")).toMatch(/ccs-fold var\(--m-settle\)/);
-    for (const k of ["ccs-unfold", "ccs-fold"]) {
-      const body = css.slice(css.indexOf(`@keyframes ${k} {`), css.indexOf("}\n}", css.indexOf(`@keyframes ${k} {`)));
-      expect(body).toMatch(/opacity/);
-      expect(body.replace(/opacity|transform|translateY|from|[\s{}:;0-9px().-]|@keyframes|ccs-unfold|ccs-fold/g, "")).toBe("");
-    }
+  it("「질문 1 ↓」는 기록 칸 아래 가운데 알약(44px) — 기록 칸을 감싼 .ccs-logwrap 기준", () => {
+    expect(rule(".ccs-logwrap")).toMatch(/position:\s*relative/);
+    const j = rule(".ccs-jump");
+    expect(j).toMatch(/position:\s*absolute/);
+    expect(j).toMatch(/min-height:\s*var\(--hit\)/);
   });
-  it("prefers-reduced-motion: 접힘·펼침도 이동 없이 페이드, 인주 점 숨쉼 멈춤", () => {
+  it("prefers-reduced-motion: 카드 등장도 이동 없이 페이드, 인주 점 숨쉼 멈춤", () => {
     const rm = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(rm).toMatch(/\.ccs-rise--shift \.ccs-rise__card,[\s\S]*\.ccs-rise--shift \.ccs-fold,[\s\S]*animation: d-fade/);
+    expect(rm).toMatch(/\.ccs-log__ask,[\s\S]*animation: d-fade/);
     expect(rm).toMatch(/\.ccs-fold__dot,[\s\S]*animation: none/);
   });
 });

@@ -239,6 +239,8 @@ export function demoPermRequest(p: DemoPerm, now: number): PermRequest {
     permissionMode: "default",
     toolName: p.toolName,
     toolInput: p.toolInput,
+    // AskUserQuestion 이면 질문 카드로(진짜 relay 처럼 questions 를 따로 싣는다 — 미리 보기에서 질문 카드를 보려고)
+    ...(p.toolName === "AskUserQuestion" && Array.isArray(p.toolInput.questions) ? { questions: p.toolInput.questions as NonNullable<PermRequest["questions"]> } : {}),
     deadline: new Date(now + 9 * 3600_000).toISOString(),
   };
 }

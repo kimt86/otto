@@ -3,8 +3,8 @@
 //   ≥1100px: 가운데는 대화만, 오른쪽 패널에 [정보][터미널][파일][메모][아티팩트](panel-tabs.ts). 정보 = 2026-11-01 패널 A 한 흐름
 //   (지금 · 도는 쉘 · 서브 에이전트 · 지금까지의 흐름 · 현재 상태 · 세션 정보 — 세션 메모장은 메모 탭으로 옮김). 폭은 정보 탭과 나머지 탭을 따로 기억.
 //   <1100px(폰·900~1099px): 패널 자리가 없어 위 탭 줄이 [대화][정보][터미널][파일][메모][아티팩트](질문 카드 「위 탭 줄에 함께」) — ⓘ 는 없앴다.
-//   승인·질문 카드는 패널이 아니라 대화창에 둔다(2026-11-02 「질문 카드 우측 사이드바 말고 세션 대화창에」) — 12-03 부터 입력창 바로 위(.ccs-dock),
-//   좁은 화면에서 대화가 아닌 탭을 볼 때는 탭 줄 위(.ccs-top) — 어느 탭에서도 보인다. 파일 탭(O-24)은 주소에 고른 파일이 남는다(filesHash) — 넓은 화면에선 패널의 파일 탭이 열린다.
+//   승인·질문 카드는 패널이 아니라 대화창에 둔다(2026-11-02 「질문 카드 우측 사이드바 말고 세션 대화창에」) — 12-11 부터 대화 기록 맨 끝 한 항목
+//   (입력창 위 고정 지면은 위로 굴려도 남아 대화 칸을 좁혔다), 좁은 화면에서 대화가 아닌 보기는 맨 아래 한 줄(.ccs-dockline). 파일 탭(O-24)은 주소에 고른 파일이 남는다(filesHash) — 넓은 화면에선 패널의 파일 탭이 열린다.
 // 「여기까지」 띠(2026-12-01)는 12-04 요청으로 지웠다.
 // OTTO 작업실(U41): 패널 탭에 「사용량」(session-usage-tab.tsx)을 더하고 파일 탭 이름을 「문서」로(panel-tabs.ts).
 // 진행 표시(1차 A+C): 대화 탭에서 Claude Code 화면을 주기로 읽어(use-live.ts) 입력창 위에 진행 띠를 둔다. 예전 탭 줄의 「작업 중 · N 시작」 칩은
@@ -31,7 +31,7 @@ import { installedOf, sessionOutdated, sessionRestartable, UpdateSheet } from ".
 import { CloseSheet, MoreSheet, RenameSheet, type SheetKind } from "./session-sheets.tsx";
 import { sessionSteps, useStepSwipe } from "./session-strip.tsx";
 import { SessionSwitch, useSwitchKey } from "./session-switch.tsx";
-import { ApprovalRise, useRiseFold } from "./approval-rise.tsx";
+import { ApprovalDock, ApprovalInline, jumpLabel } from "./approval-rise.tsx";
 import { SideResizer, useSideWidth } from "./side-resizer.tsx";
 import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline } from "./side-panel.tsx";
 import { MemoTab } from "./memo-tab.tsx";
@@ -164,10 +164,10 @@ export function SessionView({
   // 지금까지의 흐름(G6): 정보 탭이 보이는 동안만 읽는다
   const panelShown = !!session && shownPanel === "info";
   const timeline = useTimeline(host, sessionId, panelShown, session?.stateAt);
-  const hasCards = d.cards.length > 0;
-  // 폰 승인 지면 접기(J2-4): 대화를 위로 굴리거나 다른 보기에 있으면 한 줄로 — 넓은 화면은 늘 펼침
-  const mainRef = useRef<HTMLDivElement>(null);
-  const riseFold = useRiseFold(mainRef, tab === "chat" ? "chat" : "other", !wide);
+  const hasCards = d.cards.some((c) => c.status === "pending");
+  // 기록 맨 끝 카드(2026-12-11): 맨 앞 카드 id 가 바뀌면 새 카드 — 바닥을 보던 중이면 카드까지 굴린다(transcript.tsx)
+  const askLabel = jumpLabel(d.cards);
+  const askFirst = d.cards.find((c) => c.status === "pending")?.id ?? null;
 
   const interrupt = async () => {
     if (!session) return;
@@ -307,7 +307,7 @@ export function SessionView({
         ref={bodyRef}
         style={sidePanel && side.width !== null ? ({ "--side-w": `${side.width}px` } as CSSProperties) : undefined}
       >
-        <div className="ccs-main" ref={mainRef}>
+        <div className="ccs-main">
           {tabsBar}
           {tab === "chat" ? (
             <div className="ccs-pane" id="ccs-pane-chat" role="tabpanel" {...swipe}>
@@ -322,13 +322,12 @@ export function SessionView({
                   onOlder={(keep) => void d.older(keep)}
                   onRetry={d.retry}
                   askCard={d.cards.some((c) => Array.isArray((c.payload as { questions?: unknown } | undefined)?.questions))}
+                  ask={askFirst && askLabel ? { key: askFirst, label: askLabel, node: <ApprovalInline cards={d.cards} onChange={d.updateCard} /> } : null}
                 >
                   {/* 질문·권한 창 위 답 글이 기록에 아직 없으면 화면에서 읽은 것으로(2026-10-30) */}
                   {pending && <PendingReply text={pending} />}
                 </Transcript>
               </SessionPathContext.Provider>
-              {/* 이 세션에서 기다리는 승인·질문 카드: 입력창 바로 위에 붙는다(기록을 굴려도 그 자리). 폰에서 위로 굴리면 한 줄로 접힌다(J2-4) */}
-              <ApprovalRise cards={d.cards} onChange={d.updateCard} fold={riseFold} />
               {session &&
                 (blocked === null ? (
                   <PromptComposer
@@ -352,11 +351,11 @@ export function SessionView({
               <div className={`ccs-pane ccs-pane--${tab}`} id={`ccs-pane-${tab}`} role="tabpanel">
                 {panelBody(tab)}
               </div>
-              {/* 다른 보기(정보·문서…)에서도 승인 지면은 늘 세션에게 말하는 줄 바로 위 — 머리 위로 뜨지 않는다(J1-2).
-                  메모·터미널은 제 입력이 있어 줄은 두지 않고 지면만 같은 자리(맨 아래)에. 폰에서는 한 줄로 접힌 채 시작한다(J2-4) */}
+              {/* 다른 보기(정보·문서…)에서는 기다리는 카드를 맨 아래 한 줄로만(머리 위로 뜨지 않는다, J1-2) — 「답하기·보기」는 대화로 가서 카드를 보인다.
+                  메모·터미널은 제 입력이 있어 세션에게 말하는 줄은 두지 않고 한 줄만 같은 자리(맨 아래)에 */}
               {(hasCards || otherLine) && (
                 <div className="ccs-dockline">
-                  <ApprovalRise cards={d.cards} onChange={d.updateCard} fold={riseFold} />
+                  <ApprovalDock cards={d.cards} onChange={d.updateCard} onOpen={() => setTab("chat")} />
                   {otherLine && session && <PromptComposer s={session} live={live} onError={onError} onSent={afterSend} />}
                 </div>
               )}

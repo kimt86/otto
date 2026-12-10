@@ -1,60 +1,70 @@
-// 승인·질문이 줄 위로 올라오는 지면 — docs/design.md §5.4 「세션 화면」.
-// 세션에게 말하는 줄 바로 위로 --paper-raised 지면이 올라와 승인 한 건(approvals.tsx ApprovalCard compact)을 그린다:
-// lead 명조 질문 → 명령 → 주 단추 「허락」 + 낱말 「거절 · 나중에 · 자세히」. 「자세히」는 같은 얼굴 아래에 caption 줄만 덧붙인다.
-// 여럿이면 맨 앞 하나만, 나머지는 「다음 2」 한 줄.
-//
-// 폰(J2-4): 펼친 지면은 화면 아래 절반 가까이를 덮는다. 대화를 위로 굴리거나 대화가 아닌 보기(문서·정보·메모…)에 있으면
-// 지면이 한 줄 「● Bash 허락을 기다려요 — 허락 · 보기」로 접혀 본문을 돌려준다. 그 줄을 누르거나 대화 맨 아래로 오면 다시 펼친다.
-// 접힌 줄의 「허락」은 한 번에 누른다(위험 표시가 붙은 명령만 「한 번 더」). 질문·폴더 신뢰는 줄에서 답하지 않고 「답하기」로 펼친다.
-// 넓은 화면은 접지 않는다(fold 를 넘기지 않으면 예전 꼴 그대로).
-import { useEffect, useRef, useState, type RefObject } from "react";
+// 세션이 묻는 것(승인·질문·폴더 신뢰) — docs/design.md §5.4 「세션 화면」.
+// 2026-12-11 사용자 「질문카드가 다른 영역에 떠서 스크롤 올려도 계속 떠 있어 세션 영역이 너무 좁다 — 세션 영역에 띄워, 스크롤 올리면 안 보이게」:
+// 대화에서는 입력 줄 위 고정 지면을 걷고, 카드가 대화 기록의 맨 끝(마지막 차례 뒤) 한 항목으로 들어간다(ApprovalInline).
+// 위로 굴리면 기록과 함께 밀려 올라가 사라지고, 그동안은 대화 칸 아래 작은 「질문 1 ↓」(CardsJump)만 남는다.
+// 카드 얼굴은 그대로(approvals.tsx ApprovalCard compact): lead 명조 질문 → 명령 → 주 단추 「허락」 + 낱말 「거절 · 나중에 · 자세히」.
+// 여럿이면 맨 앞 하나만, 나머지는 「다음 2」 한 줄. 「나중에」는 카드 스스로 한 줄로 접는다.
+// 폰의 다른 보기(정보·문서…)는 맨 아래 한 줄(ApprovalDock → FoldLine)만 — 「답하기·보기」는 대화로 가서 카드를 보인다.
+import { useEffect, useState } from "react";
 import { ConflictError, type Approval } from "../api.ts";
 import { WordLinks } from "../design/index.ts";
 import { toast } from "../ui/index.ts";
 import { ApprovalCard, collapsedLine, decideApproval, isCcTrust } from "../approvals.tsx";
 
-/** 접기 조절(폰만): folded 면 한 줄, onFold(true/false)로 바꾼다 */
-export type RiseFold = { folded: boolean; onFold: (folded: boolean) => void };
+const pendingOf = (cards: Approval[]) => cards.filter((c) => c.status === "pending");
+const isQuestion = (a: Approval) => a.source === "cc" && Array.isArray((a.payload as { questions?: unknown } | undefined)?.questions);
 
-/** 줄 위 지면(기다리는 것이 없으면 그리지 않는다) */
-export function ApprovalRise({ cards, onChange, fold }: { cards: Approval[]; onChange: (a: Approval) => void; fold?: RiseFold | undefined }) {
+/** 대화 기록 맨 끝의 카드(기다리는 것이 없으면 그리지 않는다) */
+export function ApprovalInline({ cards, onChange }: { cards: Approval[]; onChange: (a: Approval) => void }) {
   const [showAll, setShowAll] = useState(false);
-  // 접힘·펼침이 한 번이라도 바뀐 뒤에만 settle 움직임(처음 오를 때는 rise 하나)
-  const lastFolded = useRef(fold?.folded);
-  const [shifted, setShifted] = useState(false);
-  useEffect(() => {
-    if (lastFolded.current !== fold?.folded) setShifted(true);
-    lastFolded.current = fold?.folded;
-  }, [fold?.folded]);
-  const pending = cards.filter((c) => c.status === "pending");
+  const pending = pendingOf(cards);
   if (!pending.length) return null;
-  const cls = `ccs-rise${shifted ? " ccs-rise--shift" : ""}`;
-  if (fold?.folded)
-    return (
-      <section className={`${cls} ccs-rise--folded`} aria-label="이 세션이 묻는 것" id="ccs-cards">
-        <FoldLine a={pending[0]!} more={pending.length - 1} onChange={onChange} onOpen={() => fold.onFold(false)} />
-      </section>
-    );
   const shown = showAll ? pending : pending.slice(0, 1);
   return (
-    <section className={cls} aria-label="이 세션이 묻는 것" id="ccs-cards">
+    <section className="ccs-pend" aria-label="이 세션이 묻는 것" id="ccs-cards">
       {shown.map((a) => (
-        <div key={a.id} className="ccs-rise__card">
-          {/* 폰: 「나중에」는 지면을 한 줄로 접는다(넓은 화면은 카드 스스로 접힘) */}
-          <ApprovalCard approval={a} onChange={onChange} compact {...(fold ? { onLater: () => fold.onFold(true) } : {})} />
+        <div key={a.id} className="ccs-pend__card">
+          <ApprovalCard approval={a} onChange={onChange} compact />
         </div>
       ))}
-      {pending.length > 1 && !showAll && (
-        <WordLinks className="ccs-rise__more" items={[{ label: `다음 ${pending.length - 1}`, onClick: () => setShowAll(true) }]} />
-      )}
+      {pending.length > 1 && !showAll && <WordLinks className="ccs-pend__more" items={[{ label: `다음 ${pending.length - 1}`, onClick: () => setShowAll(true) }]} />}
+    </section>
+  );
+}
+
+/** 카드가 칸 밖일 때 뜨는 작은 낱말의 글: 「질문 1」 · 「허락 2」 · 섞이면 「답할 것 3」. 기다리는 것이 없으면 null */
+export function jumpLabel(cards: Approval[]): string | null {
+  const pending = pendingOf(cards);
+  if (!pending.length) return null;
+  const kind = pending.every(isQuestion) ? "질문" : pending.every((a) => !isQuestion(a) && !isCcTrust(a)) ? "허락" : "답할 것";
+  return `${kind} ${pending.length}`;
+}
+
+/** 카드로 가는 작은 낱말(고정 지면 아님) — 누르면 기록을 카드까지 굴린다 */
+export function CardsJump({ label, onJump }: { label: string; onJump: () => void }) {
+  return (
+    <button type="button" className="ccs-jump" onClick={onJump} aria-label={`${label} — 카드로 내려가기`}>
+      <span className="ccs-jump__dot" aria-hidden="true" />
+      {label}
+      <span aria-hidden="true"> ↓</span>
+    </button>
+  );
+}
+
+/** 폰의 다른 보기 맨 아래 한 줄: 맨 앞 카드의 FoldLine. 「답하기·보기」는 onOpen(대화로 가서 카드를 보인다) */
+export function ApprovalDock({ cards, onChange, onOpen }: { cards: Approval[]; onChange: (a: Approval) => void; onOpen: () => void }) {
+  const pending = pendingOf(cards);
+  if (!pending.length) return null;
+  return (
+    <section className="ccs-dockcard" aria-label="이 세션이 묻는 것">
+      <FoldLine a={pending[0]!} more={pending.length - 1} onChange={onChange} onOpen={onOpen} />
     </section>
   );
 }
 
 /** 접힌 줄에서 바로 답할 수 있나: Claude Code 권한·OTTO 승인은 「허락」, 질문(고를 것)·폴더 신뢰는 펼쳐서만 */
 export function foldAnswerable(a: Approval): boolean {
-  const p = a.payload as { questions?: unknown } | undefined;
-  return !isCcTrust(a) && !(a.source === "cc" && Array.isArray(p?.questions));
+  return !isCcTrust(a) && !isQuestion(a);
 }
 
 /** 위험 표시(지우기 등)가 붙은 권한: 접힌 줄에서는 「허락」을 두 번 눌러야 한다(명령 전체가 보이지 않는 자리라서) */
@@ -78,10 +88,10 @@ export async function approveFromLine(a: Approval, onChange: (a: Approval) => vo
   }
 }
 
-/** 접힌 한 줄: 인주 점 · 무엇을 기다리나 · 엿보기(mono) — 허락 · 보기 */
 /** 위험 권한을 접힌 줄에서 한 번 눌렀을 때 제목 자리에 보이는 까닭(펼친 지면의 경고와 같은 말) */
 export const FOLD_DANGER_TEXT = "지우는 명령이 들어 있어요";
 
+/** 접힌 한 줄: 인주 점 · 무엇을 기다리나 · 엿보기(mono) — 허락 · 보기 */
 export function FoldLine({ a, more, onChange, onOpen, initialArmed = false }: { a: Approval; more: number; onChange: (a: Approval) => void; onOpen: () => void; initialArmed?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(initialArmed);
@@ -132,66 +142,4 @@ export function FoldLine({ a, more, onChange, onOpen, initialArmed = false }: { 
       )}
     </div>
   );
-}
-
-/** 굴림 한 번을 본 값: 이번 scrollTop · 바로 앞 scrollTop · 바닥까지 남은 거리 */
-export type FoldScroll = { top: number; prevTop: number; gap: number };
-
-/** 대화 맨 아래로 본다(px) */
-export const FOLD_BOTTOM = 48;
-/** 이만큼 위로 떨어져 있어야 위로 굴렸을 때 접는다(px) — 바닥 근처에서 흔들려도 접혔다 펴졌다 하지 않게 */
-export const FOLD_AWAY = 120;
-
-/**
- * 굴림 뒤 접힘(순수 함수).
- * 대화: 위로 굴리고 바닥에서 FOLD_AWAY 넘게 떨어졌으면 접고, 아래로(또는 제자리) 와서 바닥 FOLD_BOTTOM 안이면 편다.
- * 대화가 아닌 보기: 손으로 굴리면(4px 넘게) 접는다 — 펼쳐 둔 지면도 글을 읽기 시작하면 다시 한 줄로.
- */
-export function foldAfterScroll(folded: boolean, view: "chat" | "other", s: FoldScroll): boolean {
-  if (view === "other") return Math.abs(s.top - s.prevTop) > 4 ? true : folded;
-  if (s.gap < FOLD_BOTTOM && s.top >= s.prevTop) return false;
-  if (s.top < s.prevTop - 4 && s.gap > FOLD_AWAY) return true;
-  return folded;
-}
-
-/** 보기를 바꿨을 때: 대화는 펼친 채(대화는 바닥에서 열린다), 다른 보기는 접힌 채 */
-export const foldOnView = (view: "chat" | "other") => view !== "chat";
-
-/** 펼침을 누른 직후 이 동안은 굴림을 보지 않는다(지면이 커지며 생긴 굴림이 곧바로 다시 접지 않게) */
-const FOLD_GRACE_MS = 450;
-
-/**
- * 폰 지면 접기 상태. host 안의 보기 칸(.ccs-pane)에서 일어난 굴림만 본다(지면 안·입력 줄의 굴림은 무시).
- * enabled 가 아니면(넓은 화면) undefined — ApprovalRise 는 예전처럼 늘 펼친다.
- */
-export function useRiseFold(host: RefObject<HTMLElement | null>, view: "chat" | "other", enabled: boolean): RiseFold | undefined {
-  const [folded, setFolded] = useState(() => foldOnView(view));
-  const grace = useRef(0);
-  useEffect(() => {
-    setFolded(foldOnView(view));
-  }, [view]);
-  useEffect(() => {
-    const el = host.current;
-    if (!el || !enabled) return;
-    const tops = new WeakMap<EventTarget, number>();
-    const onScroll = (e: Event) => {
-      const t = e.target as HTMLElement | null;
-      if (!t || typeof t.closest !== "function" || !t.closest(".ccs-pane")) return;
-      const prevTop = tops.get(t) ?? t.scrollTop;
-      tops.set(t, t.scrollTop);
-      if (performance.now() < grace.current) return;
-      const s = { top: t.scrollTop, prevTop, gap: t.scrollHeight - t.scrollTop - t.clientHeight };
-      setFolded((f) => foldAfterScroll(f, view, s));
-    };
-    el.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => el.removeEventListener("scroll", onScroll, { capture: true });
-  }, [host, view, enabled]);
-  if (!enabled) return undefined;
-  return {
-    folded,
-    onFold: (f) => {
-      if (!f) grace.current = performance.now() + FOLD_GRACE_MS;
-      setFolded(f);
-    },
-  };
 }

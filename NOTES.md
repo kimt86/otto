@@ -189,3 +189,10 @@
 - 결정: 방의 「+ 새 세션」은 세션 띠 머리 오른쪽 낱말(방 머리에 두지 않음 — 머리는 태그·이름·요약만). 시트는 연결된 맥에 있는 첫 저장소를 맥·폴더 미리 고름(room.tsx sessionStartOf). 미리 고른 폴더는 신뢰 목록에 없어도 맨 위 「이 프로젝트」 줄.
 - 함정: 미리 고른 줄만 있고 폴더 목록이 비면 「맞는 폴더가 없어요」가 같이 떴다(390px 미리 보기 캡처에서 찾음) → 미리 고른 줄이 보일 때는 안 띄움.
 - 미리 보기 한계: seed 의 demo-studio 호스트는 /api/cc/hosts/:h/folders 가 빈 목록이라 새 프로젝트 시트의 폴더 고르기 줄은 미리 보기에서 안 보인다(시험 folderChoices 로만 봄).
+
+## 2026-12-11 세션이 묻는 카드를 대화 기록 맨 끝으로(decisions O-27)
+- 결정: 승인·질문 카드는 입력 줄 위 고정 지면이 아니라 Transcript 의 `ask`(기록 맨 끝 한 항목). 칸 밖이면 `.ccs-jump` 알약 「질문 1 ↓」만. 바닥을 보던 중 새 카드 → 칸에 들면 바닥까지, 길면 카드 머리까지 굴리고 따라가기를 끈다(ResizeObserver 가 다시 바닥으로 끌지 않게). 위로 올려 둔 동안은 굴림 그대로.
+- 지운 것: useRiseFold·foldAfterScroll·foldOnView(폰 접기 J2-4)·`.ccs-rise*` CSS·workshop.css 의 죽은 `.ccs-rise__card` 덮어쓰기. FoldLine·approveFromLine 은 폰 다른 보기의 맨 아래 한 줄(ApprovalDock)로 남김.
+- 함정: 새 클래스로 `.ccs-ask` 를 먼저 썼다가 chat-parts.css 의 옛 `.ccs-ask`(기록 속 답한 질문 상자 — 테두리·안쪽 여백)와 부딪쳐 카드가 두 겹 테두리로 그려졌다(390px 캡처에서 찾음) → `.ccs-pend`.
+- 미리 보기: core cc/demo-relay.ts 가 toolName AskUserQuestion 인 perms 에 questions 를 실어 보낸다(질문 카드를 미리 보기에서 보려고). seed 의 demo-relay.json perms 에 AskUserQuestion 줄을 넣으면 질문 카드가 뜬다. approvals 표에 cc 카드를 직접 넣으면 relay 동기화가 곧 withdrawn 으로 거둔다.
+- 측정(시험 core 28890·크롬 28894, demo-studio otto1 질문 카드): 390×844 첫 화면 기록 칸 617px 안에 카드 머리 219·끝 728(칸 123~740), 700px 위로 굴리면 카드 머리 918(칸 밖) + 알약 「질문 1」, 누르면 다시 219. 1440×900 도 같은 흐름(카드 308~772, 칸 181~796).

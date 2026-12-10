@@ -579,12 +579,6 @@ a.ws-line__in:hover .ws-line__title {
   padding: var(--s-5) 0;
   border-bottom: 1px solid var(--rule);
 }
-.ws-inbox__card .ccs-rise__card {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
 .ws-inbox__card--focus {
   box-shadow: inset 2px 0 0 var(--seal);
   padding-left: var(--s-4);

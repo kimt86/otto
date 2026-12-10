@@ -1,4 +1,4 @@
-// 세션 대화 얼굴(J1-2, docs/design.md §5.4): 말풍선·얼굴·알약 칩·화살표 없음. 내 말 칩 · Claude 맨 글 · 도구 mono 한 줄 · 질문 · 줄 위 지면.
+// 세션 대화 얼굴(J1-2, docs/design.md §5.4): 말풍선·얼굴·알약 칩·화살표 없음. 내 말 칩 · Claude 맨 글 · 도구 mono 한 줄 · 질문 · 기록 맨 끝 카드.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -120,23 +120,27 @@ describe("Claude 의 말 · 내 말", () => {
 });
 
 describe("지면 자리", () => {
-  it("승인·질문은 늘 세션에게 말하는 줄 바로 위 — 대화에서 한 곳, 다른 보기에서는 맨 아래 줄(.ccs-dockline) 위 한 곳. 머리 아래(.ccs-top)에는 두지 않는다", () => {
+  it("대화: 승인·질문 카드는 기록 맨 끝 한 항목(Transcript ask) — 입력 줄 위 고정 지면은 없다. 다른 보기: 맨 아래 줄(.ccs-dockline) 안 한 줄. 머리 아래(.ccs-top)에는 두지 않는다", () => {
     const src = read("session-view.tsx");
     expect(src).not.toContain("ccs-chatcards");
     expect(src).not.toContain("<ApprovalCard");
     expect(src).not.toContain('className="ccs-top"');
-    expect(src.match(/<ApprovalRise /g)).toHaveLength(2);
-    // 대화: 기록 뒤, 입력 줄 앞
-    const chat = src.indexOf("<ApprovalRise ");
-    expect(src.lastIndexOf("</SessionPathContext.Provider>", chat)).toBeGreaterThan(0);
-    expect(src.indexOf("<PromptComposer", chat)).toBeGreaterThan(chat);
-    // 다른 보기: 보기 칸 뒤 맨 아래 줄 안에서 지면 → 줄
-    const dock = src.lastIndexOf("<ApprovalRise ");
+    expect(src).not.toContain("ApprovalRise");
+    expect(src).not.toContain("useRiseFold");
+    // 대화: 카드는 Transcript 의 ask 로 들어간다(기록과 함께 굴러간다)
+    expect(src.match(/<ApprovalInline /g)).toHaveLength(1);
+    const chat = src.indexOf("<ApprovalInline ");
+    expect(src.lastIndexOf("<Transcript", chat)).toBeGreaterThan(0);
+    expect(src.lastIndexOf("ask={", chat)).toBeGreaterThan(src.lastIndexOf("<Transcript", chat));
+    expect(src.indexOf("</Transcript>", chat)).toBeGreaterThan(chat);
+    // 다른 보기: 보기 칸 뒤 맨 아래 줄 안에서 한 줄 → 세션에게 말하는 줄. 「답하기」는 대화로
+    const dock = src.indexOf("<ApprovalDock ");
     expect(src.lastIndexOf('className="ccs-dockline"', dock)).toBeGreaterThan(src.lastIndexOf("{panelBody(tab)}", dock));
     expect(src.indexOf("<PromptComposer", dock)).toBeGreaterThan(dock);
-    // 폰(J2-4): 두 자리 모두 같은 접기 조절 — 대화 칸·다른 보기 칸 굴림을 보는 훅, 넓은 화면은 끔
-    expect(src.match(/<ApprovalRise cards=\{d\.cards\} onChange=\{d\.updateCard\} fold=\{riseFold\} \/>/g)).toHaveLength(2);
-    expect(src).toContain('useRiseFold(mainRef, tab === "chat" ? "chat" : "other", !wide)');
+    expect(src.slice(dock, src.indexOf("/>", dock))).toContain('onOpen={() => setTab("chat")}');
+    // 기록 안: 카드는 children(작업 중 · 알림) 뒤 맨 끝
+    const tr = read("transcript.tsx");
+    expect(tr.indexOf('className="ccs-log__ask"')).toBeGreaterThan(tr.indexOf("{children}"));
   });
 
   it("세션 화면 마크업에는 공통 말풍선 부품을 쓰지 않는다(OTTO 대화는 그대로 씀)", () => {

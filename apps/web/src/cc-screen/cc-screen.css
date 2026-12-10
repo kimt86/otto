@@ -911,66 +911,79 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   color: var(--ink-3);
 }
 
-/* ═══ 줄 위로 올라오는 지면(승인·질문) ═══════════════════════════════════
-   --paper-raised 지면이 줄 바로 위에 붙어 오르고, lead 명조로 묻는다. 「허락」 주 단추 + 「거절」 낱말.
-   길면(질문 카드) 지면 안에서 굴리고 발(답 보내기·허용)은 지면 아래에 붙어 있다.
-   폰(J2-4): 대화를 위로 굴리거나 다른 보기에 있으면 한 줄(.ccs-fold)로 접힌다. 접힘·펼침은 transform·opacity 만 --m-settle. */
-.ccs-rise {
-  flex: none;
+/* ═══ 세션이 묻는 카드(승인·질문) — 대화 기록 맨 끝 한 항목 ══════════════════════
+   2026-12-11: 입력 줄 위 고정 지면을 걷었다(위로 굴려도 남아 대화 칸을 좁혔다). 카드는 마지막 차례 뒤에 --paper-raised 한 장으로
+   기록과 함께 굴러가고, 길면(질문 카드) 높이 상한 없이 기록 안에서 읽는다. 발(허락·답 보내기)은 기록 칸 아래에 붙어 따라온다.
+   카드가 칸 밖이면 칸 아래 가운데 작은 낱말 「질문 1 ↓」(.ccs-jump)만 뜬다. */
+.ccs-log__ask {
+  animation: d-rise var(--m-rise) both;
+}
+.ccs-pend__card {
+  padding: var(--s-2) var(--s-5) 0;
+  border-radius: var(--r-3);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.ccs-pend__card + .ccs-pend__card {
+  margin-top: var(--s-2);
+}
+.ccs-pend__card .apv--pending .apv-acts {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-bottom: var(--s-4);
+  background: var(--paper-raised);
+}
+.ccs-pend__more {
+  justify-content: flex-end;
+  padding: 0 var(--s-5);
+}
+
+/* 기록 칸 + 카드로 가는 낱말: 칸 아래 가운데 알약 하나(44px 누름 칸) */
+.ccs-logwrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.ccs-jump {
+  position: absolute;
+  bottom: var(--s-3);
+  left: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--paper-raised);
+  box-shadow: var(--lift-desk);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+  animation: d-fade var(--m-quick) both;
+}
+.ccs-jump__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--seal);
+}
+
+/* 폰의 다른 보기 맨 아래 한 줄(.ccs-dockcard > .ccs-fold) */
+.ccs-dockcard {
   box-sizing: border-box;
   width: 100%;
   max-width: calc(680px + 2 * var(--s-3));
   margin: 0 auto;
   padding: 0 var(--s-3);
-  animation: d-rise var(--m-rise) both;
-}
-.ccs-rise__card {
-  max-height: min(62dvh, 560px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--s-2) var(--s-5) var(--s-4);
-  border-radius: var(--r-3) var(--r-3) 0 0;
-  background: var(--paper-raised);
-  box-shadow: 0 0 0 1px var(--rule);
-}
-.ccs-rise__card + .ccs-rise__card {
-  margin-top: var(--s-2);
-}
-.ccs-rise__card .apv--pending .apv-acts {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  padding-bottom: var(--s-2);
-  background: var(--paper-raised);
-}
-.ccs-rise__more {
-  justify-content: flex-end;
-  padding: 0 var(--s-5);
-  background: var(--paper-raised);
-  box-shadow: 1px 0 0 var(--rule), -1px 0 0 var(--rule);
-}
-
-/* 접힘·펼침이 바뀔 때: 펼친 지면은 아래에서 24px 떠오르고, 접힌 줄은 위에서 8px 내려앉는다 */
-.ccs-rise--shift {
-  animation: none;
-}
-.ccs-rise--shift .ccs-rise__card {
-  animation: ccs-unfold var(--m-settle) both;
-}
-.ccs-rise--shift .ccs-fold {
-  animation: ccs-fold var(--m-settle) both;
-}
-@keyframes ccs-unfold {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-}
-@keyframes ccs-fold {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
 }
 
 /* 접힌 한 줄: 인주 점 · 「Bash 허락을 기다려요」 · 명령 엿보기(mono, 말줄임) — 허락 · 보기.
@@ -1090,7 +1103,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   padding: var(--s-2) var(--s-3) calc(var(--s-2) + env(safe-area-inset-bottom));
   background: none;
 }
-.ccs-rise + .ccs-composer {
+.ccs-dockcard + .ccs-composer {
   padding-top: 0;
 }
 .ccs-composer--off {
@@ -1114,8 +1127,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   box-shadow: 0 0 0 1px var(--rule);
   transition: box-shadow var(--m-quick);
 }
-.ccs-rise + .ccs-composer .ccs-composer__box,
-.ccs-rise--folded + .ccs-composer .ccs-composer__box {
+.ccs-dockcard + .ccs-composer .ccs-composer__box {
   border-top: 1px solid var(--rule);
   border-radius: 0 0 var(--r-3) var(--r-3);
 }
@@ -1575,17 +1587,16 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   border-top: 0;
 }
 
-/* 대화가 아닌 보기(폰)의 맨 아래: 승인 지면 + 세션에게 말하는 줄 */
+/* 대화가 아닌 보기(폰)의 맨 아래: 기다리는 카드 한 줄 + 세션에게 말하는 줄 */
 .ccs-dockline {
   flex: none;
   padding-top: var(--s-2);
   border-top: 1px solid var(--rule);
 }
-.ccs-dockline > .ccs-rise:last-child {
+.ccs-dockline > .ccs-dockcard:last-child {
   padding-bottom: calc(var(--s-3) + env(safe-area-inset-bottom));
 }
-.ccs-dockline > .ccs-rise:last-child .ccs-rise__card,
-.ccs-dockline > .ccs-rise:last-child .ccs-fold {
+.ccs-dockline > .ccs-dockcard:last-child .ccs-fold {
   border-radius: var(--r-3);
 }
 
@@ -2442,8 +2453,11 @@ a.ccs-tl__mono.ccs-pathlink:hover {
     padding-left: var(--s-2);
     padding-right: var(--s-2);
   }
-  .ccs-rise {
+  .ccs-dockcard {
     padding: 0 var(--s-2);
+  }
+  .ccs-pend__card {
+    padding: var(--s-2) var(--s-4) 0;
   }
   .ccs-ended__where,
   .ccs-new__target {
@@ -2455,9 +2469,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .ccs-turn,
-  .ccs-rise,
-  .ccs-rise--shift .ccs-rise__card,
-  .ccs-rise--shift .ccs-fold,
+  .ccs-log__ask,
   .ccs-tl__steps,
   .ccs-tl__body {
     animation: d-fade var(--m-quick) both;

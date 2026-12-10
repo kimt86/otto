@@ -1,9 +1,12 @@
 // 대화 기록(설계서 §5.4 대화 창): 맨 위 「이전 기록 더 보기」, 차례마다 내 말풍선 / Claude 의 답, 맨 아래 작업 중 표시.
 // 맨 아래를 보고 있으면 새 내용이 붙을 때 따라 내려가고, 위로 올리면 멈춘다. 상태: 로딩 skeleton · 못 읽음 · 기록 0 · 없는 세션.
+// 세션이 묻는 카드(ask)는 기록 맨 끝 한 항목이다(2026-12-11). 바닥을 보던 중에 새 카드가 오면 카드가 보이게 굴리고(길면 카드 머리까지),
+// 위로 올려 둔 동안에는 굴림을 건드리지 않고 칸 아래에 작은 「질문 1 ↓」만 둔다.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptPage } from "../api.ts";
 import { WordLink } from "../design/index.ts";
 import { RequestBubble, ReplyBlock } from "./turn.tsx";
+import { CardsJump } from "./approval-rise.tsx";
 import { toTurns } from "./turns.ts";
 
 export function Transcript({
@@ -15,6 +18,7 @@ export function Transcript({
   onOlder,
   askCard = false,
   onRetry,
+  ask = null,
   children,
 }: {
   page: TranscriptPage | null;
@@ -32,6 +36,8 @@ export function Transcript({
   onRetry?: () => void;
   /** 기록 아래에 붙는 것(작업 중 · 알림 한 줄) */
   children?: ReactNode;
+  /** 기록 맨 끝의 카드: key 는 맨 앞 카드 id(바뀌면 새 카드), label 은 카드가 칸 밖일 때 낱말(「질문 1」) */
+  ask?: { node: ReactNode; key: string; label: string } | null;
 }) {
   const [photo, setPhoto] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -39,6 +45,8 @@ export function Transcript({
   const stick = useRef(true);
   const keepFromBottom = useRef<number | null>(null);
   const lastTop = useRef(0);
+  const askRef = useRef<HTMLDivElement>(null);
+  const [askHidden, setAskHidden] = useState(false);
   const turns = useMemo(() => toTurns(page?.items ?? []), [page]);
 
   useEffect(() => {
@@ -68,12 +76,47 @@ export function Transcript({
     return () => ro.disconnect();
   }, []);
 
+  /** 카드를 보인다: 칸에 들면 바닥까지(따라가기 유지), 칸보다 길면 카드 머리를 칸 위에 맞추고 따라가기를 끈다(바닥으로 끌려가지 않게) */
+  const showAsk = () => {
+    const el = scroller.current;
+    const card = askRef.current;
+    if (!el || !card) return;
+    const bottom = el.scrollHeight - el.clientHeight;
+    const top = askTop(el, card) - 16;
+    if (top < bottom) {
+      el.scrollTop = top;
+      stick.current = false;
+    } else {
+      el.scrollTop = bottom;
+      stick.current = true;
+    }
+    lastTop.current = el.scrollTop;
+    setAskHidden(false);
+  };
+
+  /** 카드가 칸 밖인지 다시 잰다(굴림·기록·카드가 바뀔 때) */
+  const measureAsk = () => {
+    const el = scroller.current;
+    const card = askRef.current;
+    setAskHidden(!!el && !!card && askOutOfView(el.scrollTop, el.clientHeight, askTop(el, card)));
+  };
+
+  // 새 카드가 왔을 때(또는 기록을 처음 그렸을 때): 바닥을 보던 중이면 카드가 보이게. 위로 올려 둔 동안은 그대로
+  const askKey = ask?.key ?? null;
+  const ready = !!page;
+  useLayoutEffect(() => {
+    if (askKey && ready && stick.current) showAsk();
+    else measureAsk();
+  }, [askKey, ready]);
+  useLayoutEffect(measureAsk, [page]);
+
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) stick.current = true;
     else if (el.scrollTop < lastTop.current - 2) stick.current = false;
     lastTop.current = el.scrollTop;
+    if (askKey) measureAsk();
   };
 
   const older = () =>
@@ -83,52 +126,71 @@ export function Transcript({
     });
 
   return (
-    <div className="ccs-log" ref={scroller} onScroll={onScroll} role="log" aria-label="대화 기록">
-      <div className="ccs-log__column" ref={column}>
-        {missing ? null : problem ? (
-          <div className="ccs-log__fail">
-            <p className="t-lead ccs-log__fail-line">대화 기록을 아직 못 읽었어요.</p>
-            <p className="t-caption ccs-log__fail-why">
-              {problem}
-              {onRetry && (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  <WordLink label="다시" onClick={onRetry} />
-                </>
-              )}
-            </p>
-          </div>
-        ) : !page ? (
-          <div className="ccs-log__loading" aria-busy="true" aria-label="대화 기록을 읽는 중" />
-        ) : turns.length === 0 ? (
-          <div className="ccs-log__fail">
-            <p className="t-lead ccs-log__fail-line">아직 대화가 없어요.</p>
-            <p className="t-caption ccs-log__fail-why">아래 줄로 첫 지시를 보내 보세요.</p>
-          </div>
-        ) : (
-          <>
-            {page.start > 0 ? (
-              <p className="ccs-older">
-                <WordLink label={loadingOlder ? "이전 기록 읽는 중" : "이전 기록 더 보기"} onClick={older} disabled={loadingOlder} />
+    <div className="ccs-logwrap">
+      <div className="ccs-log" ref={scroller} onScroll={onScroll} role="log" aria-label="대화 기록">
+        <div className="ccs-log__column" ref={column}>
+          {missing ? null : problem ? (
+            <div className="ccs-log__fail">
+              <p className="t-lead ccs-log__fail-line">대화 기록을 아직 못 읽었어요.</p>
+              <p className="t-caption ccs-log__fail-why">
+                {problem}
+                {onRetry && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <WordLink label="다시" onClick={onRetry} />
+                  </>
+                )}
               </p>
-            ) : (
-              <p className="ccs-log__start t-label">세션의 처음</p>
-            )}
-            {turns.map((t) => (
-              <div key={t.id} className="ccs-turn">
-                {t.request && <RequestBubble request={t.request} at={t.at} onPhoto={setPhoto} />}
-                <ReplyBlock turn={t} askCard={askCard} />
-              </div>
-            ))}
-          </>
-        )}
-        {children}
-      </div>
-      {photo && (
-        <div className="lightbox" role="dialog" aria-label="사진 크게 보기" onClick={() => setPhoto(null)}>
-          <img src={photo} alt="" />
+            </div>
+          ) : !page ? (
+            <div className="ccs-log__loading" aria-busy="true" aria-label="대화 기록을 읽는 중" />
+          ) : turns.length === 0 ? (
+            <div className="ccs-log__fail">
+              <p className="t-lead ccs-log__fail-line">아직 대화가 없어요.</p>
+              <p className="t-caption ccs-log__fail-why">아래 줄로 첫 지시를 보내 보세요.</p>
+            </div>
+          ) : (
+            <>
+              {page.start > 0 ? (
+                <p className="ccs-older">
+                  <WordLink label={loadingOlder ? "이전 기록 읽는 중" : "이전 기록 더 보기"} onClick={older} disabled={loadingOlder} />
+                </p>
+              ) : (
+                <p className="ccs-log__start t-label">세션의 처음</p>
+              )}
+              {turns.map((t) => (
+                <div key={t.id} className="ccs-turn">
+                  {t.request && <RequestBubble request={t.request} at={t.at} onPhoto={setPhoto} />}
+                  <ReplyBlock turn={t} askCard={askCard} />
+                </div>
+              ))}
+            </>
+          )}
+          {children}
+          {ask && (
+            <div className="ccs-log__ask" ref={askRef}>
+              {ask.node}
+            </div>
+          )}
         </div>
-      )}
+        {photo && (
+          <div className="lightbox" role="dialog" aria-label="사진 크게 보기" onClick={() => setPhoto(null)}>
+            <img src={photo} alt="" />
+          </div>
+        )}
+      </div>
+      {/* 카드가 칸 밖일 때만: 칸 아래 가운데 작은 낱말 하나(고정 지면 아님) */}
+      {ask && askHidden && <CardsJump label={ask.label} onJump={showAsk} />}
     </div>
   );
+}
+
+/** 카드 머리의 기록 안 위치(px, scrollTop 과 같은 자) */
+function askTop(el: HTMLElement, card: HTMLElement): number {
+  return card.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+}
+
+/** 카드가 칸 밖인가(순수): 카드 머리가 칸 아래 끝에서 48px 안쪽까지 오지 않았으면 밖. 카드는 늘 기록 맨 끝이라 위로 넘어가는 일은 없다 */
+export function askOutOfView(scrollTop: number, clientHeight: number, cardTop: number): boolean {
+  return cardTop > scrollTop + clientHeight - 48;
 }
