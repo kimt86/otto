@@ -25,6 +25,7 @@ import { workshopBare, workshopPane, WorkshopScreen, type WorkshopActions, type 
 import { HeardScreen, heardEvent } from "./heard/heard.tsx";
 import { coreHandlers, relayCore } from "./heard/core-events.ts";
 import { dataHandlers, joinHandlers, relayData } from "./live-data.ts";
+import { DiaryDraftScreen } from "./today/diary-draft.tsx";
 import { TodayScreen } from "./today/today.tsx";
 import { PlanSpace } from "./plan/plan-view.tsx";
 import { RecordsBook } from "./records/book/book.tsx";
@@ -110,7 +111,8 @@ export function TabScreen({
   const ctx = askContext(route);
   const label = screenTitle(route);
   let body: ReactNode = null;
-  if (route.view === "tab" && route.tab === "today") body = <TodayScreen onError={onError} />;
+  if (route.view === "tab" && route.tab === "today")
+    body = route.path[0] === "diary" && /^\d{4}-\d{2}-\d{2}$/.test(route.path[1] ?? "") ? <DiaryDraftScreen day={route.path[1]!} onError={onError} /> : <TodayScreen onError={onError} />;
   else if (route.view === "tab" && route.tab === "plan") body = <PlanSpace path={route.path} onError={onError} />;
   else if (route.view === "tab" && route.tab === "heard") body = <HeardScreen path={route.path} now={now} onBack={onBack} onError={onError} />;
   else if (route.view === "tab" && route.tab === "records") body = <RecordsBook path={route.path} now={now} onError={onError} />;

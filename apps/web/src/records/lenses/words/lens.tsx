@@ -4,6 +4,7 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
 import { Numeral } from "../../../design/marks.tsx";
 import { WordLinks } from "../../../design/words.tsx";
+import { dailyApi, dayKo } from "../../../today/daily-api.ts";
 import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
 import { recordsApi, type RecordData } from "../../records-api.ts";
 import { addMonths, cached, dayLabel, forget, lensChanged, localStamp, monthDays, todayIso } from "../../writing/lens-kit.ts";
@@ -133,6 +134,9 @@ function Head() {
   const marks = monthMarks(today, rows.map((r) => str(r.date)));
   const mine = rows.find((r) => str(r.date) === today);
   const past = ago.data ? agoPick(today, ago.data.records) : null;
+  // 매일 질문 밤 일기 초안(O-29) — 확정 전 초안이 있으면 가장 최근 것 한 줄(못 읽으면 조용히 없음)
+  const drafts = useLoad(() => dailyApi.drafts().catch(() => []), [today]);
+  const draft = drafts.data?.[0] ?? null;
   const m = Number(today.slice(5, 7));
   return (
     <section className="words-head" aria-label="글">
@@ -172,6 +176,7 @@ function Head() {
             ? { label: "오늘 일기 이어 쓰기", onClick: () => setOpen({ doc: docOf("diary", mine), start: "write" }) }
             : { label: "오늘 일기 쓰기", seal: true, onClick: () => setOpen({ doc: blankDoc("diary", today), start: "write" }) },
           { label: "메모 쓰기", onClick: () => setOpen({ doc: blankDoc("memo", today), start: "write" }) },
+          ...(draft ? [{ label: `${dayKo(draft.day)} 일기 초안 고치기`, href: `#/today/diary/${draft.day}`, dot: true }] : []),
         ]}
       />
       {open && (

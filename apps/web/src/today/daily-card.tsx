@@ -1,0 +1,214 @@
+// 오늘 지면의 「매일 질문」 자리(O-29). 상자 없이 괘선·글자 크기로만(docs/design.md 오늘호 — 종이·먹·인주 하나).
+// - 질문 하나씩: 지금 답할 질문만 크게, 답한 것은 작게 「답 — 반영 한 줄」, 남은 질문은 수만.
+// - 답 꼴: 고르기(줄), 점수(0–10 한 줄), 글(받아쓰기 단추 같이). 「건너뛰기」는 늘 있다(답 안 해도 탓하지 않는다).
+// - 이어 온 날 수·놓친 날은 보이지 않는다(연속 기록 없음 — research §4.2).
+// - 위기 안내는 인주 괘선 한 줄 + 번호. 일기 초안이 있으면 한 줄 링크(#/today/diary/<날>), 알게 된 것 후보는 「맞아요 · 아니에요」.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { WordLinks } from "../design/index.ts";
+import { DictateButton } from "../dictate-button.tsx";
+import { currentAsk, dailyApi, dayKo, slotOf, type DailyApi, type DailyAsk, type DailyInsight, type DailyView } from "./daily-api.ts";
+import "./daily.css";
+
+export interface DailyActions {
+  answer(a: DailyAsk, p: { text?: string; choice?: number }): void;
+  skip(a: DailyAsk): void;
+  accept(i: DailyInsight): void;
+  reject(i: DailyInsight): void;
+}
+
+const SLOT_LABEL = { morning: "아침 질문", evening: "저녁 질문" } as const;
+
+/** 오늘 지면 안 매일 질문 자리(스스로 받아 온다) */
+export function DailyCard({ api = dailyApi, onError = () => {} }: { api?: DailyApi; onError?: (e: unknown) => void }) {
+  const [view, setView] = useState<DailyView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const err = useRef(onError);
+  err.current = onError;
+  const load = useCallback(() => {
+    api
+      .today()
+      .then(setView)
+      .catch((e) => err.current(e));
+  }, [api]);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 5 * 60_000);
+    return () => clearInterval(t);
+  }, [load]);
+  const run = (p: Promise<DailyView | void>) => {
+    setBusy(true);
+    p.then((v) => v && setView(v))
+      .catch((e) => err.current(e))
+      .finally(() => setBusy(false));
+  };
+  const act: DailyActions = {
+    answer: (a, p) => run(api.answer(a.id, p).then((r) => r.view)),
+    skip: (a) => run(api.skip(a.id)),
+    accept: (i) => run(api.accept(i.id).then(() => api.today())),
+    reject: (i) => run(api.reject(i.id).then(() => api.today())),
+  };
+  if (!view) return null;
+  return <DailyCardBody view={view} busy={busy} act={act} />;
+}
+
+/** 그리기만(시험·미리 보기) */
+export function DailyCardBody({ view, busy = false, act }: { view: DailyView; busy?: boolean; act: DailyActions }) {
+  const slot = slotOf(view);
+  const asks = slot ? view[slot] : [];
+  const cur = currentAsk(asks);
+  const done = asks.filter((a) => a.status !== "open");
+  const left = asks.filter((a) => a.status === "open").length - (cur ? 1 : 0);
+  const insights = view.insights.filter((i) => i.status === "proposed");
+  if (!slot && !view.draft && !insights.length && !view.crisis) return null;
+  return (
+    <section className="daily" data-part="daily" aria-label="매일 질문">
+      {slot && (
+        <p className="t-label daily__eyebrow">
+          {SLOT_LABEL[slot]}
+          {slot === "evening" && view.eveningDay !== view.day ? ` · ${dayKo(view.eveningDay)}` : ""}
+          {view.why ? <span className="daily__why"> · {view.why}</span> : null}
+        </p>
+      )}
+      {view.crisis ? (
+        <div className="daily-crisis" role="note" data-crisis>
+          {view.crisis.map((l, i) => (
+            <p key={i} className={i === 0 ? "t-lead" : "t-body"}>
+              {l}
+            </p>
+          ))}
+          <WordLinks items={[{ label: "109 전화", href: "tel:109" }, { label: "1577-0199 전화", href: "tel:15770199" }]} />
+        </div>
+      ) : null}
+      {done.length > 0 && (
+        <ol className="daily-done">
+          {done.map((a) => (
+            <DoneLine key={a.id} a={a} />
+          ))}
+        </ol>
+      )}
+      {cur && <AskNow key={cur.id} a={cur} busy={busy} act={act} />}
+      {cur && left > 0 && <p className="t-caption daily__left">이어서 {left}개 더</p>}
+      {!cur && slot && !view.crisis && asks.some((a) => a.status === "answered") && (
+        <p className="t-caption daily__closed">{slot === "evening" ? "오늘 질문은 여기까지예요. 밤에 일기 초안을 만들어 둘게요." : `저녁 ${view.eveningAt}에 또 물을게요.`}</p>
+      )}
+      {view.draft && (
+        <p className="daily-draft t-body" data-draft>
+          <a className="d-word d-word--seal" href={`#/today/diary/${view.draft.day}`}>
+            <span className="d-word__text">{dayKo(view.draft.day)} 일기 초안</span>
+          </a>
+          <span className="t-caption daily-draft__meta"> · {view.draft.chars}자{view.draft.quotes ? ` · 들은 말 ${view.draft.quotes}개` : ""} · 고쳐서 확정하면 일기에 들어가요</span>
+        </p>
+      )}
+      {insights.length > 0 && (
+        <div className="daily-insights" data-insights>
+          <p className="t-label daily__eyebrow">알게 된 것 · 이번 주</p>
+          <ul>
+            {insights.map((i) => (
+              <li key={i.id} className="daily-insight">
+                <p className="t-body daily-insight__text">{i.sensitive ? `이런 게 보이는데, 적어 둘까요? ${i.text}` : i.text}</p>
+                <p className="t-caption daily-insight__basis">{i.basis}</p>
+                <WordLinks
+                  items={[
+                    { label: "맞아요, 기억해 둬요", onClick: () => act.accept(i), disabled: busy },
+                    { label: "아니에요", onClick: () => act.reject(i), disabled: busy },
+                  ]}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DoneLine({ a }: { a: DailyAsk }) {
+  return (
+    <li className={`daily-done__item${a.kind === "followup" ? " daily-done__item--follow" : ""}`}>
+      <p className="t-caption daily-done__q">{a.text}</p>
+      {a.status === "answered" ? (
+        <p className="t-body daily-done__a">
+          {a.answer}
+          {a.reflection ? <span className="daily-done__r"> — {a.reflection}</span> : null}
+        </p>
+      ) : (
+        <p className="t-caption daily-done__a daily-done__a--skip">{a.status === "skipped" ? "건너뜀" : "닫힘"}</p>
+      )}
+    </li>
+  );
+}
+
+function AskNow({ a, busy, act }: { a: DailyAsk; busy: boolean; act: DailyActions }) {
+  const [text, setText] = useState("");
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const send = () => {
+    const t = text.trim();
+    if (t) act.answer(a, { text: t });
+  };
+  return (
+    <div className="daily-ask" data-ask={a.qid}>
+      <p className="t-lead daily-ask__q">{a.text}</p>
+      {a.source && <p className="t-caption daily-ask__src">출처 · {a.source}</p>}
+      {a.form === "choice" && a.choices.length > 0 && (
+        <ul className="daily-choices" data-choices>
+          {a.choices.map((c, i) => (
+            <li key={c}>
+              <button type="button" className="daily-choice t-ui" disabled={busy} onClick={() => act.answer(a, { choice: i })}>
+                {c}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {a.form === "scale" && (
+        <div className="daily-scale" role="group" aria-label="0부터 10까지 점수" data-scale>
+          {Array.from({ length: 11 }, (_v, n) => (
+            <button key={n} type="button" className="daily-scale__n t-ui" disabled={busy} onClick={() => act.answer(a, { text: String(n) })} aria-label={`${n}점`}>
+              {n}
+            </button>
+          ))}
+          <span className="daily-scale__ends t-caption" aria-hidden="true">
+            <span>0</span>
+            <span>10</span>
+          </span>
+        </div>
+      )}
+      {a.kind !== "system" && a.form !== "scale" && (
+        <form
+          className="daily-answer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <textarea
+            ref={box}
+            className="daily-answer__input t-body"
+            rows={a.form === "choice" ? 1 : 2}
+            value={text}
+            aria-label="답"
+            placeholder={a.form === "choice" ? "고르거나 직접 쓰기" : "짧게 적어도 돼요"}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <DictateButton target={() => box.current} className="daily-answer__mic" size="sm" disabled={busy} />
+          <button type="submit" className="daily-answer__send t-ui" disabled={busy || !text.trim()}>
+            답하기
+          </button>
+        </form>
+      )}
+      {a.kind !== "system" && (
+        <p className="daily-ask__quiet">
+          <button type="button" className="d-word" disabled={busy} onClick={() => act.skip(a)}>
+            <span className="d-word__text">건너뛰기</span>
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}

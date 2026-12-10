@@ -4,7 +4,7 @@
 // 저녁 정리 판이면 지면이 종이 → 먹지로 넘어간다(turn). 테마를 손으로 정했으면 색은 두고 label·리드만 바뀐다.
 // 몸(TodayBody)은 상태 없는 부품(시험은 정적 그림), 단추 일은 todayActions(시험은 가짜 API 로 부른다).
 // 자료: today-api.ts(한 장) · todos-api.ts(할 일) · candidates-api.ts(후보). 계산: today-model.ts·todo-model.ts.
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { api as coreApi } from "../api.ts";
 import { candidateActions, type CandidateActions } from "../candidates/candidate-box.tsx";
 import { candidatesApi, type Candidate, type CandidatesApi } from "../candidates/candidates-api.ts";
@@ -12,6 +12,7 @@ import { Button, Lead, Masthead, OttoDot, Receipt, SlotLine, WordLinks, MOTION, 
 import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { INTERVIEW_HASH } from "../plan/plan-model.ts";
 import { fillLine, showDeskReceipt, type DeskReceiptOpen } from "../shell/line-events.ts";
+import { DailyCard } from "./daily-card.tsx";
 import { FoldedDay, foldDay, useDayFold } from "./day-fold.tsx";
 import { DayLine, emptyDayUi, type DayActions, type DayUi } from "./day-line.tsx";
 import { LadderLine, type ReachNote } from "./ladder-line.tsx";
@@ -651,6 +652,7 @@ export function TodayBody({
   pinnedTheme = false,
   turning = false,
   fold = null,
+  daily = null,
 }: {
   view: TodayView;
   ui?: TodayUi;
@@ -663,6 +665,8 @@ export function TodayBody({
   turning?: boolean;
   /** 하루 접기(§6-4) — 저녁판에서만 「오늘 닫기」 */
   fold?: { closed: boolean; close(): void; open(): void } | null;
+  /** 매일 질문 자리(O-29 — 스스로 받아 오는 부품을 화면이 넘긴다) */
+  daily?: ReactNode;
 }) {
   const m = mastheadOf(view.date);
   const levels = view.ladder?.levels ?? [];
@@ -696,11 +700,15 @@ export function TodayBody({
           <Masthead eyebrow={m.eyebrow} title={m.numeral} titleLabel={m.label} below={<YearRule date={view.date} />} />
         </div>
         {blank ? (
-          lead
+          <>
+            {daily}
+            {lead}
+          </>
         ) : (
           <div className="today__cols">
             <div className="today__col today__col--day">
               {lead}
+              {daily}
               {fold?.closed ? (
                 <FoldedDay head={`${m.label} · 닫은 하루`} line={foldLine(view, Object.keys(ui.day.done).length)} onOpen={fold.open} />
               ) : (
@@ -1081,5 +1089,5 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
       void foldDay(day, { head, line }).then(() => dayFold.close(line));
     },
   };
-  return <TodayBody view={view} ui={ui} act={act} nowMs={nowMs} rhythm={r ? { morning: r.briefing, evening: r.wrap } : null} pinnedTheme={pinned} turning={turning} fold={fold} />;
+  return <TodayBody view={view} ui={ui} act={act} nowMs={nowMs} rhythm={r ? { morning: r.briefing, evening: r.wrap } : null} pinnedTheme={pinned} turning={turning} fold={fold} daily={<DailyCard onError={onErr} />} />;
 }

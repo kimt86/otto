@@ -1,0 +1,355 @@
+/* 매일 질문(O-29) — 오늘호 지면 안 한 자리 + 일기 초안 편집. 클래스 접두 daily-.
+   상자 없음: 괘선·글자 크기·여백으로만. 인주(--seal)는 지금 고를 수 있는 것·위기 안내 괘선에만. 토큰만 쓴다(design/tokens.css). */
+
+.daily {
+  margin: 0 0 var(--s-7);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule-strong);
+  max-width: var(--measure);
+}
+.daily__eyebrow {
+  margin: 0 0 var(--s-3);
+  color: var(--ink-2);
+}
+.daily__why {
+  color: var(--ink-3);
+}
+.daily__left,
+.daily__closed {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-3);
+}
+
+/* 답한 질문: 작게, 괘선 사이 */
+.daily-done {
+  list-style: none;
+  margin: 0 0 var(--s-4);
+  padding: 0;
+}
+.daily-done__item {
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.daily-done__item--follow {
+  padding-left: var(--s-4);
+}
+.daily-done__q {
+  margin: 0;
+  color: var(--ink-3);
+  word-break: keep-all;
+}
+.daily-done__a {
+  margin: 2px 0 0;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.daily-done__a--skip {
+  color: var(--ink-3);
+}
+.daily-done__r {
+  color: var(--ink-2);
+}
+
+/* 지금 질문 */
+.daily-ask__q {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  word-break: keep-all;
+}
+.daily-ask__src {
+  margin: var(--s-1) 0 0;
+  color: var(--ink-3);
+}
+.daily-choices {
+  list-style: none;
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.daily-choice {
+  min-height: var(--hit);
+  padding: 0 var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-round);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.daily-choice:hover {
+  border-color: var(--seal);
+  color: var(--seal);
+}
+.daily-choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 점수 0–10: 한 줄 열한 칸(폰 390 에서 칸 30px 안팎) */
+.daily-scale {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 2px;
+  margin: var(--s-4) 0 var(--s-5);
+}
+.daily-scale__n {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+  cursor: pointer;
+}
+.daily-scale__n:hover {
+  border-bottom: 2px solid var(--seal);
+  color: var(--seal);
+}
+.daily-scale__ends {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(-1 * var(--s-5));
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+/* 글 답: 밑줄 한 줄 + 받아쓰기 + 답하기 */
+.daily-answer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+  margin: var(--s-4) 0 0;
+  border-bottom: 1px solid var(--ink);
+}
+.daily-answer__input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  resize: none;
+  font: inherit;
+}
+.daily-answer__input:focus {
+  outline: none;
+}
+.daily-answer:focus-within {
+  border-bottom-color: var(--seal);
+}
+.daily-answer__mic {
+  flex: none;
+}
+.daily-answer__send {
+  flex: none;
+  min-height: var(--hit);
+  padding: 0 var(--s-2);
+  border: 0;
+  background: transparent;
+  color: var(--seal);
+  cursor: pointer;
+}
+.daily-answer__send:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+.daily-ask__quiet {
+  margin: var(--s-2) 0 0;
+}
+.daily-ask__quiet .d-word {
+  color: var(--ink-3);
+}
+
+/* 위기 안내: 인주 괘선 한 줄 */
+.daily-crisis {
+  margin: 0 0 var(--s-4);
+  padding-left: var(--s-4);
+  border-left: 2px solid var(--seal);
+}
+.daily-crisis p {
+  margin: 0 0 var(--s-2);
+  word-break: keep-all;
+}
+
+/* 일기 초안 한 줄 */
+.daily-draft {
+  margin: var(--s-5) 0 0;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+}
+.daily-draft__meta {
+  color: var(--ink-3);
+}
+
+/* 알게 된 것 */
+.daily-insights {
+  margin-top: var(--s-5);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+}
+.daily-insights ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.daily-insight {
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.daily-insight__text {
+  margin: 0;
+  word-break: keep-all;
+}
+.daily-insight__basis {
+  margin: 2px 0 0;
+  color: var(--ink-3);
+}
+
+/* ── 일기 초안 편집(#/today/diary/<날>) ───────────────── */
+.diary-draft {
+  min-height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+}
+.diary-draft__page {
+  padding-top: var(--s-6);
+  padding-bottom: var(--s-8);
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+}
+.diary-draft__back {
+  margin: 0 0 var(--s-5);
+}
+.diary-draft__title {
+  margin: 0 0 var(--s-3);
+}
+.diary-draft__lead {
+  margin: 0 0 var(--s-6);
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.diary-draft__note {
+  margin: calc(-1 * var(--s-4)) 0 var(--s-5);
+  color: var(--ink-3);
+}
+.diary-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule-strong);
+}
+.diary-line {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: var(--s-3);
+  align-items: start;
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.diary-line__src {
+  padding-top: 10px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.diary-line__src--heard {
+  color: var(--ink-2);
+}
+.diary-line__src--mine {
+  color: var(--ink-3);
+  font-style: italic;
+}
+.diary-line__text {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--s-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  resize: none;
+  field-sizing: content;
+  word-break: keep-all;
+}
+.diary-line__text:focus {
+  outline: none;
+  box-shadow: inset 0 -1px 0 var(--seal);
+}
+.diary-line__quote {
+  display: block;
+  color: var(--seal);
+}
+.diary-line__del {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.diary-line__del:hover {
+  color: var(--seal);
+}
+.diary-draft__add {
+  margin: var(--s-2) 0 var(--s-5);
+}
+.diary-draft__count {
+  margin: 0 0 var(--s-4);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.diary-moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin: 0 0 var(--s-6);
+  padding: 0;
+  list-style: none;
+}
+.diary-mood {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  border: 1px solid transparent;
+  border-radius: var(--r-round);
+  background: transparent;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+.diary-mood[aria-pressed="true"] {
+  border-color: var(--seal);
+  background: var(--seal-wash);
+}
+.diary-draft__acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-5);
+}
+.diary-draft__sources {
+  margin-top: var(--s-7);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+}
+.diary-draft__sources ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.diary-draft__sources li {
+  padding: var(--s-1) 0;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+
+@media (min-width: 900px) {
+  .diary-line {
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+  }
+}
