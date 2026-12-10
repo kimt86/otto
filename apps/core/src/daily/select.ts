@@ -318,6 +318,7 @@ export function topicsOf(item: BankItem, f: DayFacts, vals: Record<string, strin
     const ev = f.calendarToday.find((e) => same(c, short(e.title)));
     if (ev) cal(ev.title);
     if (f.todosDoneToday.some((t) => same(c, short(t)))) out.add(`done:${c}`);
+    if (f.oldTodo && same(c, short(f.oldTodo.title))) out.add("todo");
   }
   return [...out];
 }

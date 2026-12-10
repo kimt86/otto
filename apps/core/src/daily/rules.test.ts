@@ -178,6 +178,8 @@ describe("고르기·돌림·쉬는 기간", () => {
     // 보기로 내민 그날 장면도 짚은 것으로 센다(아침 「이건 했다」 보기와 저녁 「잘된 일」 보기가 같은 일정을 내밀지 않게)
     const m07 = fillItem(byId("m07_done_one")!, f, {})!;
     expect(m07.topics.some((t) => t.startsWith("cal:"))).toBe(true);
+    // 아침 보기의 오래된 할 일 = 저녁 E-26 과 같은 할 일(평가 9회째 하루 판정)
+    if (f.oldTodo && m07.choices.includes(f.oldTodo.title.slice(0, 14).trim())) expect(m07.topics).toContain("todo");
     // 오늘 운동 기록(목표 쪽)이 있으면 E-30 은 오지 않는다
     expect(eligible({ day, slot: "evening", facts: f, history: [], answers: {} }).map((x) => x.item.id)).not.toContain("e30_closer");
     // 체중·러닝 목표에 「테니스」 보기는 없다

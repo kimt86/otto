@@ -253,10 +253,11 @@ const sched = new RhythmScheduler({
 sched.addRider("매일 질문", (kind, day) => svc.rideRhythm(kind, day));
 sched.addTask("매일 질문", () => svc.tick());
 /** 그 자리 질문을 실은 푸시가 있나(브리핑·정리 본문이 질문으로 시작하거나, 혼자 보낸 질문 알림) */
+/** 질문을 실은 푸시인가 — 맨 앞이 첫 질문 글이거나, 돈·사람·할 일 질문이 낀 날의 「저녁 질문 N개」(잠금 화면 가림) */
 const carried = (day: string, slot: "morning" | "evening"): boolean => {
   const first = svc.asks(day, slot).find((a) => a.kind === "question");
   return pushes.some(
-    (p) => p.ref === `daily:${slot}:${day}` || (p.ref === `rhythm:${slot === "morning" ? "briefing" : "wrap"}:${day}` && !!first && (p.n.body ?? "").startsWith(first.text)),
+    (p) => p.ref === `daily:${slot}:${day}` || (p.ref === `rhythm:${slot === "morning" ? "briefing" : "wrap"}:${day}` && !!first && ((p.n.body ?? "").startsWith(first.text) || (p.n.body ?? "").startsWith(`${slot === "morning" ? "아침" : "저녁"} 질문 `))),
   );
 };
 
