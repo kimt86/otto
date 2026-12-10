@@ -92,6 +92,8 @@ export interface WorkshopActions {
   onKillShell: (host: string, shellId: string) => void;
   onApprovalChange: () => void;
   onError: (e: unknown) => void;
+  /** 프로젝트 방의 「+ 새 세션」 — 그 방 저장소(맥·폴더)를 미리 고른 새 세션 시트. at 이 null 이면 평소처럼 */
+  onNewSessionAt?: (at: { host: string; path: string } | null) => void;
   /** 새 프로젝트 시트(U42b) */
   onCreateProject?: () => void;
   /** 프로젝트 보고판 다시 읽기 */
@@ -175,7 +177,10 @@ export function WorkshopScreen({
   if (pane.kind === "project")
     return (
       <WsPage room>
-        <ProjectRoom id={pane.id} now={now} hosts={data.hosts.filter((h) => h.connected)} signal={data.projectsKey ?? 0} onReloadList={act.onReloadProjects ?? noop} onError={act.onError} />
+        <ProjectRoom id={pane.id} now={now} hosts={data.hosts.filter((h) => h.connected)} signal={data.projectsKey ?? 0} onReloadList={act.onReloadProjects ?? noop}
+          onError={act.onError}
+          {...(act.onNewSessionAt ? { onNewSession: act.onNewSessionAt } : {})}
+        />
       </WsPage>
     );
   // 세션 첫 자리: 세션 목록이 화면 전체(넓은 화면도 — 옆 목록 칸은 없앴다, docs/design.md §4.3)

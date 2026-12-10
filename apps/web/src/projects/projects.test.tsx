@@ -430,3 +430,69 @@ describe("모든 세션 — 내 차례 둘째 줄(J1-4 다듬기)", () => {
     expect(line).not.toContain("rm -rf");
   });
 });
+
+describe("방에서 새 세션 · 목록에서 새 프로젝트(2026-12-10 — 사용자 「프로젝트 화면에서 추가할 수 있게」)", () => {
+  const hosts = [{ name: "mbp", connected: true }] as never[];
+  const bands = roomBands({ sessions: [], now: NOW });
+  it("세션 띠 머리에 낱말 「+ 새 세션」 — 연결된 맥이 있고 보관하지 않은 방만", () => {
+    const room = proj("p1", "otto");
+    const h = renderToStaticMarkup(<ProjectRoomView room={room} oneLine={null} goals={[]} bands={bands} hosts={hosts} act={noopAct} onNewSession={() => {}} />);
+    const band = h.slice(h.indexOf('data-band="sessions"'), h.indexOf('data-band="aside"'));
+    expect(band).toContain("+ 새 세션");
+    expect(band).toContain("d-word");
+    // 다른 띠에는 없다
+    expect(h.split("+ 새 세션").length - 1).toBe(1);
+    expect(renderToStaticMarkup(<ProjectRoomView room={room} oneLine={null} goals={[]} bands={bands} hosts={[]} act={noopAct} onNewSession={() => {}} />)).not.toContain("+ 새 세션");
+    const archived = proj("p2", "옛것", { archivedAt: "2026-12-01T00:00:00.000Z" });
+    expect(renderToStaticMarkup(<ProjectRoomView room={archived} oneLine={null} goals={[]} bands={bands} hosts={hosts} act={noopAct} onNewSession={() => {}} />)).not.toContain("+ 새 세션");
+  });
+  it("sessionStartOf: 연결된 맥에 있는 첫 저장소, 없으면 null", async () => {
+    const { sessionStartOf } = await import("./room.tsx");
+    const repos = [
+      { host: "mini", path: "/Users/name/Projects/a", workspace: null },
+      { host: "mbp", path: "/Users/name/Projects/b", workspace: null },
+      { host: "mbp", path: "/Users/name/Projects/c", workspace: null },
+    ];
+    expect(sessionStartOf({ repos }, [{ name: "mbp" }])).toEqual({ host: "mbp", path: "/Users/name/Projects/b" });
+    expect(sessionStartOf({ repos }, [{ name: "mini" }, { name: "mbp" }])).toEqual({ host: "mini", path: "/Users/name/Projects/a" });
+    expect(sessionStartOf({ repos: [] }, [{ name: "mbp" }])).toBeNull();
+    expect(sessionStartOf({ repos }, [{ name: "other" }])).toBeNull();
+  });
+  it("presetFolder: 미리 고른 맥일 때만 그 폴더(끝 / 뗌)", async () => {
+    const { presetFolder } = await import("../new-session.tsx");
+    expect(presetFolder("mbp", "mbp", "/Users/name/Projects/b/")).toBe("/Users/name/Projects/b");
+    expect(presetFolder("mini", "mbp", "/Users/name/Projects/b")).toBeNull();
+    expect(presetFolder("mbp", undefined, undefined)).toBeNull();
+  });
+  it("목록 머리 첫 줄에 「+ 새 프로젝트」(맨 아래 「+ 프로젝트」도 그대로), 빈 상태에도 「새 프로젝트 만들기」", () => {
+    const board: ProjectBoard = { now: NOW, projects: [proj("p1", "otto")], quietOver30d: [] };
+    const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} onCreate={() => {}} />);
+    const head = h.slice(h.indexOf("ws-list__head"), h.indexOf("</header>"));
+    expect(head).toContain("+ 새 프로젝트");
+    expect(h.indexOf("+ 새 프로젝트")).toBeLessThan(h.indexOf("작업실"));
+    expect(h.slice(h.indexOf("ws-list__foot"))).toContain("+ 프로젝트");
+    const empty = renderToStaticMarkup(<ProjectListView board={{ now: NOW, projects: [], quietOver30d: [] }} now={NOW} onCreate={() => {}} />);
+    expect(empty).toContain("새 프로젝트 만들기");
+    // onCreate 가 없으면 낱말도 없다
+    expect(renderToStaticMarkup(<ProjectListView board={board} now={NOW} />)).not.toContain("새 프로젝트");
+  });
+  it("folderChoices: 찾기 글이 든 폴더, 최근 먼저, 여섯 개까지", async () => {
+    const { folderChoices } = await import("./workshop-list.tsx");
+    const fs = [
+      { path: "/Users/name/Projects/alpha", recent: false },
+      { path: "/Users/name/Projects/beta", recent: true },
+      ...Array.from({ length: 8 }, (_, i) => ({ path: `/Users/name/w/x${i}`, recent: false })),
+    ];
+    expect(folderChoices(fs, "").map((f) => f.path)[0]).toBe("/Users/name/Projects/beta");
+    expect(folderChoices(fs, "")).toHaveLength(6);
+    expect(folderChoices(fs, "~/Projects/al").map((f) => f.path)).toEqual(["/Users/name/Projects/alpha"]);
+    expect(folderChoices(null, "")).toEqual([]);
+  });
+  it("⌘K 하기에 「새 프로젝트」", async () => {
+    const { actionList } = await import("../palette.ts");
+    expect(actionList(false, true).map((a) => a.id)).toEqual(["a:proj-new"]);
+    expect(actionList(true, true).map((a) => a.title)).toEqual(["새 Claude Code 세션", "새 프로젝트"]);
+    const hit = searchPalette(actionList(false, true), "프로젝트 만들");
+    expect(hit[0]?.action).toEqual({ type: "newProject" });
+  });
+});

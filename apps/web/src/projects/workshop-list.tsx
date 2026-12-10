@@ -1,14 +1,16 @@
 // 작업실 목록 — docs/design.md §5.4 「목록」. #/workshop/projects(작업실 첫 화면, 자리 줄의 「작업실」을 한 번 더 누르면 여기).
 // 지면 한 장: display 「작업실」 → label 「내 차례 N」(인주) 묶음 → 움직이는 것 → 조용한 것(이름만, ink-3).
 // 프로젝트 줄 = 이름(title 명조) + 요약 한 문장(body ink-2, 두 줄 자름) + caption 「세션 2 · 도는 중 1 · 2시간 전」 + caption 목표 태그(「↑ 글 24편」).
-// 맨 아래 낱말 링크 「모든 세션 · 맡긴 일 · 보관함 · + 프로젝트」. 보관함은 그 자리에서 펼친다(다른 화면으로 가지 않는다).
+// 머리 첫 줄 오른쪽에 낱말 「+ 새 프로젝트」(2026-12-10 — 맨 아래에만 있어 사용자가 못 찾았다). 맨 아래 낱말 링크 「모든 세션 · 맡긴 일 · 보관함 · + 프로젝트」. 보관함은 그 자리에서 펼친다(다른 화면으로 가지 않는다).
 // 상자·알약·아이콘 없음. 자료 읽기는 ProjectList(훅), 그리기는 ProjectListView(시험이 그대로 그림).
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
-import type { CcHost } from "../api.ts";
+import { api, type CcHost } from "../api.ts";
+import { shortPath } from "../sessions.tsx";
 import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
 import { fillLine } from "../shell/line-events.ts";
 import { projectsApi, type GoalBrief, type ProjectBoard, type ProjectView } from "./projects-api.ts";
 import { listOf, projectHash } from "./room-model.ts";
+import "../tasks.css";
 import "./workshop.css";
 
 const HOUR = 3_600_000;
@@ -125,7 +127,10 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
   return (
     <div className="ws-list" data-ready={board ? "1" : "0"}>
       <header className="ws-list__head">
-        <p className="t-label ws-list__eyebrow">{board && total ? `프로젝트 ${total}` : "프로젝트"}</p>
+        <div className="ws-list__top">
+          <p className="t-label ws-list__eyebrow">{board && total ? `프로젝트 ${total}` : "프로젝트"}</p>
+          {onCreate && <WordLink label="+ 새 프로젝트" onClick={onCreate} />}
+        </div>
         <h1 className="t-display ws-list__title">작업실</h1>
       </header>
       {!board ? null : !total ? (
@@ -133,6 +138,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
           big
           sentence="아직 벌인 일이 없어요."
           sub="저장소에서 세션을 띄우면 저절로 생겨요."
+          {...(onCreate ? { action: <WordLink label="새 프로젝트 만들기" onClick={onCreate} /> } : {})}
           examples={["오토야, 이사 준비 프로젝트 만들어"]}
           onExample={(t) => fillLine(t)}
         />
@@ -219,18 +225,44 @@ export function ProjectList({ board, now, current = null, onCreate, onReload, on
   return <ProjectListView board={board} now={now} goals={goals} current={current} {...(onCreate ? { onCreate } : {})} onUnarchive={unarchive} />;
 }
 
-/** 직접 만들기 시트: 이름 + (있으면) 저장소 폴더. 밑줄형 칸 둘과 주 단추 하나 */
+/** 새 프로젝트 시트의 폴더 고르기: 찾기 글이 경로·줄인 경로에 든 것, 최근 먼저, limit 개까지 */
+export function folderChoices(folders: { path: string; recent: boolean }[] | null, q: string, limit = 6): { path: string; recent: boolean }[] {
+  const needle = q.trim().toLowerCase();
+  const hit = (folders ?? []).filter((f) => !needle || f.path.toLowerCase().includes(needle) || shortPath(f.path).toLowerCase().includes(needle));
+  return [...hit.filter((f) => f.recent), ...hit.filter((f) => !f.recent)].slice(0, limit);
+}
+
+/** 폴더 이름(경로 끝 칸) — 이름 칸이 비었을 때 채운다 */
+const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? "";
+
+/** 직접 만들기 시트: 이름 + (있으면) 저장소 폴더. 밑줄형 칸 둘과 주 단추 하나. 폴더는 맥이 아는 폴더 목록에서 고르거나 직접 쓴다 */
 export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }: { open: boolean; hosts: CcHost[]; onClose: () => void; onCreated: (p: ProjectView) => void; onError: (e: unknown) => void }) {
   const [name, setName] = useState("");
   const [host, setHost] = useState("");
   const [dir, setDir] = useState("");
   const [busy, setBusy] = useState(false);
+  const [folders, setFolders] = useState<{ path: string; recent: boolean }[] | null>(null);
+  const on = host || hosts[0]?.name || "";
+  useEffect(() => {
+    if (!open || !on) return;
+    let live = true;
+    setFolders(null);
+    api.ccFolders(on).then(
+      (r) => live && setFolders(r.folders),
+      () => live && setFolders([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, on]);
+  const picked = dir.trim();
+  const choices = folderChoices(folders, folders?.some((f) => f.path === picked) ? "" : picked);
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!name.trim() || busy) return;
     setBusy(true);
     try {
-      const repos = dir.trim() ? [{ host: host || hosts[0]?.name || "", path: dir.trim() }] : [];
+      const repos = dir.trim() ? [{ host: on, path: dir.trim() }] : [];
       const p = await projectsApi.create(name.trim(), repos);
       setName("");
       setDir("");
@@ -245,13 +277,35 @@ export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }:
     <Sheet open={open} onClose={onClose} eyebrow="작업실" title="새 프로젝트" detent="half">
       <form className="ws-form" onSubmit={(e) => void submit(e)}>
         <Field label="이름" value={name} onChange={setName} serif autoFocus />
-        <Field label="저장소 폴더" value={dir} onChange={setDir} note="없어도 돼요. 세션을 띄우면 저절로 붙어요." />
+        <div>
+          <Field label="저장소 폴더" value={dir} onChange={setDir} placeholder="찾기 또는 ~/Projects/…" note="없어도 돼요. 세션을 띄우면 저절로 붙어요." />
+          {choices.length > 0 && (
+            <ul className="tasks-folders ws-form__folders" aria-label="폴더 목록">
+              {choices.map((f) => (
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    className="tasks-folder"
+                    aria-pressed={picked === f.path}
+                    onClick={() => {
+                      setDir(f.path);
+                      if (!name.trim()) setName(baseName(f.path));
+                    }}
+                  >
+                    <span className="tasks-folder__path">{shortPath(f.path)}</span>
+                    {f.recent && <span className="tasks-folder__tag t-caption">최근</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         {hosts.length > 1 && (
           <p className="ws-form__hosts" role="radiogroup" aria-label="어느 맥">
             {hosts.map((h, i) => (
               <Fragment key={h.name}>
                 {i > 0 && <span aria-hidden="true"> · </span>}
-                <WordLink label={h.name} current={(host || hosts[0]!.name) === h.name} onClick={() => setHost(h.name)} />
+                <WordLink label={h.name} current={on === h.name} onClick={() => setHost(h.name)} />
               </Fragment>
             ))}
           </p>

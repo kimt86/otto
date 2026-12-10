@@ -18,20 +18,33 @@ export function typedPathOf(q: string): string | null {
   return /^(\/|~(\/|$))/.test(t) ? t.replace(/\/+$/, "") || "/" : null;
 }
 
+/** 미리 고른 폴더(프로젝트 방에서 열 때 그 저장소) — 고른 맥이 그 맥일 때만. 목록에 없어도(신뢰 전 폴더) 맨 위 줄로 보인다 */
+export function presetFolder(host: string, initialHost: string | undefined, initialPath: string | undefined): string | null {
+  const p = initialPath?.trim();
+  return p && host === initialHost ? p.replace(/\/+$/, "") || "/" : null;
+}
+
 export function NewSessionSheet({
   hosts,
+  initialHost,
+  initialPath,
   onClose,
   onStarted,
   onError,
 }: {
   /** 연결된 호스트 */
   hosts: CcHost[];
+  /** 처음 고를 맥(프로젝트 방 — 그 저장소의 맥). 연결된 맥에 없으면 첫 맥 */
+  initialHost?: string;
+  /** 처음 고를 폴더(프로젝트 방 — 그 저장소 폴더) */
+  initialPath?: string;
   onClose: () => void;
   /** 띄운 세션(목록에 늦게 나타나면 sessionId 는 null) */
   onStarted: (host: string, sessionId: string | null, note?: string) => void;
   onError: (e: unknown) => void;
 }) {
-  const [host, setHost] = useState(hosts[0]?.name ?? "");
+  const [host, setHost] = useState(initialHost && hosts.some((h) => h.name === initialHost) ? initialHost : (hosts[0]?.name ?? ""));
+  const preset = presetFolder(host, initialHost, initialPath);
   const [folders, setFolders] = useState<Folder[] | null>(null);
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -43,7 +56,7 @@ export function NewSessionSheet({
   useEffect(() => {
     if (!host) return;
     setFolders(null);
-    setPicked(null);
+    setPicked(presetFolder(host, initialHost, initialPath));
     api
       .ccFolders(host)
       .then((r) => setFolders(r.folders))
@@ -52,16 +65,17 @@ export function NewSessionSheet({
         else setProblem(e instanceof Error ? e.message : String(e));
         setFolders([]);
       });
-  }, [host, onError]);
+  }, [host, onError, initialHost, initialPath]);
 
   const q = filter.trim();
   const typedPath = typedPathOf(q);
   const shown = useMemo(() => {
-    const all = folders ?? [];
+    // 미리 고른 폴더는 맨 위 줄로 따로 보이니 목록에서 뺀다
+    const all = (folders ?? []).filter((f) => f.path !== preset);
     if (!q) return all;
     const needle = q.toLowerCase();
     return all.filter((f) => shortPath(f.path).toLowerCase().includes(needle) || f.path.toLowerCase().includes(needle));
-  }, [folders, q]);
+  }, [folders, q, preset]);
   const typedIsListed = typedPath !== null && (folders ?? []).some((f) => f.path === typedPath || shortPath(f.path) === typedPath);
   const target = picked ?? (typedPath && !typedIsListed ? typedPath : shown.length === 1 ? shown[0]!.path : null);
 
@@ -128,6 +142,14 @@ export function NewSessionSheet({
             note="처음 여는 폴더는 경로를 직접 써요. 신뢰 질문이 승인함에 오고, 「신뢰하고 열기」를 누르면 열려요."
           />
           <ul className="tasks-folders" aria-label="폴더 목록" aria-busy={folders === null || undefined}>
+            {preset && !q && (
+              <li>
+                <button type="button" className="tasks-folder" onClick={() => setPicked(preset)} disabled={busy} aria-pressed={target === preset}>
+                  <span className="tasks-folder__path">{shortPath(preset)}</span>
+                  <span className="tasks-folder__tag t-caption">이 프로젝트</span>
+                </button>
+              </li>
+            )}
             {typedPath && !typedIsListed && (
               <li>
                 <button type="button" className="tasks-folder" aria-pressed={picked === null} onClick={() => setPicked(null)} disabled={busy}>

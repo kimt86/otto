@@ -25,6 +25,14 @@
   margin-bottom: var(--s-7);
 }
 .ws-list__eyebrow {
+  margin: 0;
+}
+/* 머리 첫 줄: label 「프로젝트 N」 왼쪽, 낱말 「+ 새 프로젝트」 오른쪽 */
+.ws-list__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
   margin-bottom: var(--s-3);
 }
 .ws-list__title {
@@ -277,6 +285,16 @@
 }
 .ws-band__note {
   flex: none;
+}
+/* 띠 머리 오른쪽: 빈 띠 안내 + 낱말(세션 띠의 「+ 새 세션」) */
+.ws-band__end {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: var(--s-4);
+}
+.ws-band__end .ws-band__note {
+  margin: 0;
 }
 /* 빈 띠는 머리 한 줄로 접는다(괘선도 가늘게) */
 .ws-band:has(.ws-band__note) {

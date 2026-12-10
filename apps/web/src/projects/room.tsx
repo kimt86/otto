@@ -119,14 +119,25 @@ export function FaceLine({ f }: { f: LineFace }) {
   );
 }
 
-function BandChapter({ band, faces }: { band: Band; faces: LineFace[] }) {
+/** 방에서 새 세션을 띄울 곳: 연결된 맥에 있는 첫 저장소(없으면 null — 시트가 평소처럼 열린다) */
+export function sessionStartOf(room: Pick<ProjectView, "repos">, hosts: Pick<CcHost, "name">[]): { host: string; path: string } | null {
+  const r = room.repos.find((x) => hosts.some((h) => h.name === x.host));
+  return r ? { host: r.host, path: r.path } : null;
+}
+
+function BandChapter({ band, faces, action }: { band: Band; faces: LineFace[]; action?: { label: string; onClick: () => void } }) {
   return (
     <section className={`ws-band ws-band--${band.key}`} id={`ws-band-${band.key}`} data-band={band.key} aria-labelledby={`ws-band-${band.key}-h`}>
       <div className="ws-band__head">
         <h2 className="t-title ws-band__title" id={`ws-band-${band.key}-h`}>
           {band.label}
         </h2>
-        {!faces.length && <p className="t-caption ws-band__note">{band.note ?? "아직 비어 있어요"}</p>}
+        {(!faces.length || action) && (
+          <div className="ws-band__end">
+            {!faces.length && <p className="t-caption ws-band__note">{band.note ?? "아직 비어 있어요"}</p>}
+            {action && <WordLink label={action.label} onClick={action.onClick} />}
+          </div>
+        )}
       </div>
       {faces.length > 0 && (
         <ul className="ws-band__lines">
@@ -333,10 +344,12 @@ export interface RoomViewProps {
   now?: number;
   /** 세션 목록(마지막 말) — 없으면 SessionsContext */
   live?: CcSession[];
+  /** 세션 띠의 「+ 새 세션」(이 방 저장소로 미리 고른 새 세션 시트). 없거나 연결된 맥이 없으면 낱말을 안 그린다 */
+  onNewSession?: (at: { host: string; path: string } | null) => void;
 }
 
 /** 프로젝트 방(그리기만) */
-export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, live }: RoomViewProps) {
+export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, live, onNewSession }: RoomViewProps) {
   const ctx = useContext(SessionsContext);
   const tags = tagViews(room.goalTags, goals);
   const faces: Record<string, LineFace[]> = {};
@@ -345,6 +358,8 @@ export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, 
   const turnParts = bands.map((b) => ({ label: b.label, n: b.lines.filter((l) => l.myTurn).length })).filter((x) => x.n > 0);
   const turns = turnParts.length;
   const when = now !== undefined ? agoWord(room.lastAt, now) : "";
+  // 보관한 방·연결된 맥이 없으면 새 세션 낱말을 그리지 않는다
+  const newSession = onNewSession && hosts.length && !room.archivedAt ? { label: "+ 새 세션", onClick: () => onNewSession(sessionStartOf(room, hosts)) } : null;
   return (
     <article className="ws-room" aria-label={`프로젝트 ${room.name}`}>
       <header className="ws-room__head">
@@ -362,7 +377,7 @@ export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, 
       {bands.length > 0 && <BandIndex bands={bands} faces={faces} />}
       <div className="ws-room__bands">
         {bands.map((b) => (
-          <BandChapter key={b.key} band={b} faces={faces[b.key] ?? []} />
+          <BandChapter key={b.key} band={b} faces={faces[b.key] ?? []} {...(b.key === "sessions" && newSession ? { action: newSession } : {})} />
         ))}
       </div>
       <Upkeep room={room} tags={tags} goals={goals} hosts={hosts} act={act} />
@@ -387,7 +402,23 @@ async function loadBands(room: ProjectView, set: (f: (b: Omit<BandInput, "sessio
 }
 
 /** 프로젝트 방(자료 읽기 + 그리기). signal 이 오르면 다시 읽는다. 읽는 동안은 이름 자리만(글자 로딩 없음) */
-export function ProjectRoom({ id, now, hosts, signal, onReloadList, onError }: { id: string; now: number; hosts: CcHost[]; signal: number; onReloadList: () => void; onError: (e: unknown) => void }) {
+export function ProjectRoom({
+  id,
+  now,
+  hosts,
+  signal,
+  onReloadList,
+  onError,
+  onNewSession,
+}: {
+  id: string;
+  now: number;
+  hosts: CcHost[];
+  signal: number;
+  onReloadList: () => void;
+  onError: (e: unknown) => void;
+  onNewSession?: (at: { host: string; path: string } | null) => void;
+}) {
   const [room, setRoom] = useState<ProjectView | null | "missing">(null);
   const [oneLine, setOneLine] = useState<OneLine | null>(null);
   const [goals, setGoals] = useState<GoalBrief[] | null>(null);
@@ -430,5 +461,5 @@ export function ProjectRoom({ id, now, hosts, signal, onReloadList, onError }: {
     );
   if (!room) return <div className="ws-room" aria-busy="true" />;
   const act = roomActions(room, { reload, onError, afterArchive: () => (location.hash = WORKSHOP_LIST_HASH) });
-  return <ProjectRoomView room={room} oneLine={oneLine} goals={goals} bands={roomBands({ sessions: room.sessions, ...extra, now })} hosts={hosts} act={act} now={now} />;
+  return <ProjectRoomView room={room} oneLine={oneLine} goals={goals} bands={roomBands({ sessions: room.sessions, ...extra, now })} hosts={hosts} act={act} now={now} {...(onNewSession ? { onNewSession } : {})} />;
 }

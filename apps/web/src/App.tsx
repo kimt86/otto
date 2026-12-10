@@ -233,7 +233,8 @@ export function App() {
   const [shells, setShells] = useState<HostShells[]>([]);
   const [dock, setDock] = useState<Dock | null>(null);
   const [dockMin, setDockMin] = useState(false);
-  const [newSession, setNewSession] = useState(false);
+  /** 새 세션 시트: false = 닫힘, true = 평소, {host, path} = 프로젝트 방에서 그 저장소를 미리 고름 */
+  const [newSession, setNewSession] = useState<boolean | { host: string; path: string }>(false);
   /** 작업실 화면을 다시 읽게 하는 신호(세션·승인·메모 이벤트) */
   const [ccKey, setCcKey] = useState(0);
   /** 새 시안·새 판(drafts.updated) */
@@ -551,12 +552,13 @@ export function App() {
   const projectList = useMemo(() => allProjects(projectBoard.board), [projectBoard.board]);
   const keyLabel = useMemo(findKeyLabel, []);
   const paletteItems = useMemo(
-    () => [...convItems(threads, now), ...projectItems(projectList), ...sessionItems(sessions, bySession), ...screenItems(), ...actionList(hosts.some((h) => h.connected))],
+    () => [...convItems(threads, now), ...projectItems(projectList), ...sessionItems(sessions, bySession), ...screenItems(), ...actionList(hosts.some((h) => h.connected), true)],
     [threads, projectList, sessions, bySession, hosts, now],
   );
   const onPaletteAction = useCallback((a: PaletteAction) => {
     if (a.type === "thread") openChatSheet({ threadId: a.id, context: askContext(routeRef.current) });
     else if (a.type === "newSession") setNewSession(true);
+    else if (a.type === "newProject") setNewProject(true);
   }, []);
   const hashOf = useCallback((t: TabId) => tabLinkHash(t, tab, tabMem), [tab, tabMem]);
   const toTop = useCallback(() => mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }), []);
@@ -626,6 +628,7 @@ export function App() {
     onKillShell: killShell,
     onApprovalChange: () => loadPending(),
     onError: handleError,
+    onNewSessionAt: (at) => setNewSession(at ?? true),
     onCreateProject: () => setNewProject(true),
     onReloadProjects: projectBoard.reload,
   };
@@ -744,6 +747,7 @@ export function App() {
       {newSession && (
         <NewSessionSheet
           hosts={hosts.filter((h) => h.connected)}
+          {...(typeof newSession === "object" ? { initialHost: newSession.host, initialPath: newSession.path } : {})}
           onClose={() => setNewSession(false)}
           onStarted={(host, sessionId) => {
             setNewSession(false);
