@@ -128,3 +128,10 @@
 - 고르지 않은 길: relay 가 ttyd 를 띄우고 core 가 프록시. 까닭: 셸 목록·다시 붙기·한 창 규칙·감사 로그(입력 횟수만)·세션 폴더에서 열기를 ttyd 쪽에 다시 만들어야 하고, ttyd 가 127.0.0.1 에 포트를 하나 더 열며, 빨라지는 곳(이진 프레임·WebGL·흐름 제어)은 OTTO 안에서도 같게 얻는다.
 - 인증: Access 뒤 POST `…/ticket` 이 한 번 쓰는 표(60초, 해시로만 보관)를 주고, WebSocket 첫 메시지로 낸다(받아쓰기와 같은 길). 새 포트 없음. 옛 SSE·POST 길은 PWA 가 옛 판을 들고 있을 때를 위해 남김(다음 정리 때 지움 — open-items).
 - 측정·자세히: NOTES.md 「2026-12-10 터미널 ttyd 식」.
+
+## O-24 문서 탭 → Teo 식 파일 탭 (2026-12-10 사용자)
+- 사용자 「테오의 파일 기능이 있어. 이걸로 우리 문서 기능을 대체할 거야」. 명세 `docs/ref/teo-files-tab.md`(Teo main 6dbd1b8) §1~9 를 옮겼다: 세션 폴더 트리(폴더 하나씩·1분 캐시·이름 찾기), 종류별 보기(마크다운·코드 줄 띠 `?l=N`·CSV·JSON·그림·소리·영상·노트북·xlsx·docx), HTML 미리 보기(스크립트는 떨어진 칸 `sandbox="allow-scripts"`), HTML 글자 편집(글 조각 표 → 칸 안 고치기 → 한꺼번에 저장, 바뀐 사이 다른 손이 고쳤으면 changed), 대화 속 경로 링크 → 파일 탭, 새 창(`#/file-window/…`).
+- 탭 이름 「파일」, 주소 `#/workshop/session/<h>/<s>/files/<경로>?l=N`. 옛 `…/docs/…` 주소는 같은 꼴의 files 주소로 돌린다.
+- OTTO 에 맞춘 것: 인증은 Access(주인)만. 열쇠 보기(`/v/<열쇠>/<경로>` — HTML 안 상대 주소가 열쇠 폴더 기준으로 풀리게)는 새 포트 없이 웹 리스너 맨 위 경로에 얹었고 Access 뒤에 있다. 열쇠는 메모리에만, OTTO 사용자(Access 메일 · Access off 면 local)와 세션에 묶음(15분 쉼·8시간 끝·세션당 8개). relay 는 `files.tab` 기능 하나로 알리고, 없는 옛 relay 면 409 「relay 를 업데이트해야 합니다」. Cloudflare 설정은 바꾸지 않았다.
+- 지운 것: 옛 문서 탭의 문서 묶음·색인, CURRENT 요약 인용, 마크다운 편집, worklog·NOTES 전용 보기, 폰의 「머리를 스크롤 안으로」(docLead) 장치, 옛 `/api/cc/sessions/:h/:s/docs*` API 와 웹 docs-* 파일. 메모·아이콘 길(docsTarget)은 다른 곳이 써서 남겼다.
+- 자세히: NOTES.md 「2026-12-10 파일 탭(O-24)」, open-items 「파일 탭(O-24)」.

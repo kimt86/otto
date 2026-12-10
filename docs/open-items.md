@@ -2442,3 +2442,12 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 ## O-23 터미널 ttyd 식 — 남은 것 (2026-12-10)
 - 옛 셸 길(SSE `…/stream`, POST `…/input`·`…/resize`)과 웹 api.ts 의 shellStreamUrl·shellInput·shellResize 는 옛 PWA 판을 위해 남겼다. 한두 주 뒤 지운다.
 - 실제 iPhone Safari 에서 「글 고르기」 판 손잡이·복사, Cloudflare 를 거친 실제 지연은 사용자 기기에서만 확인할 수 있다.
+
+## 파일 탭(2026-12-10 — decisions O-24)
+- 좌우 배치 기준 · 560px(명세 860px) · OTTO 파일 탭은 옆 판(상한 860px) 안이라 860 이면 늘 위아래.
+- 열쇠 보기 경로 · 웹 리스너 `/v/<열쇠>/<경로>`(Access 뒤) · 새 포트·Cloudflare 변경 없이 HTML 상대 주소를 풀 수 있는 길.
+- 열쇠 수명 · 쉼 15분·끝 8시간·세션당 8개·전체 2000개, 메모리에만(core 를 다시 띄우면 다시 받음) · 명세 값을 따름.
+- 비밀 이름 파일(.env 등) · 보기는 되고 감사 로그 `files.secret.read` 를 남김, 열쇠 보기·경로 링크는 막음 · 명세 그대로.
+- 옛 relay 띠 · 「relay 를 업데이트해야 합니다」 글만, 장비 화면으로 가는 링크 없음 · OTTO 에 장비 업데이트 화면이 아직 없다.
+- 확인 못 한 것 · 운영 Access 에서 sandbox 칸의 하위 요청 쿠키(SameSite 가설 — NOTES), 실제 iPhone Safari 의 편집 막음·새 창, 20MB 근처 큰 파일 내려받기.
+- 지운 옛 기능(필요하면 다시 정함) · 문서 묶음·색인, CURRENT 요약 인용(프로젝트 방은 그대로), 마크다운 편집, worklog·NOTES 전용 보기, 폰 docLead.

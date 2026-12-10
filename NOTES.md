@@ -141,3 +141,16 @@
 - 함정(측정): zsh 는 줄 끝에서 스스로 줄을 바꿔 xterm 의 isWrapped 가 서지 않는다 — 화면 글 비교는 줄을 이어 붙여 본다. headless 에서 클립보드는 Emulation.setFocusEmulationEnabled + Browser.grantPermissions 가 있어야 읽고 쓴다. 셸은 4개까지라 측정 뒤 남은 셸을 지워야 다음 판이 열린다.
 - 확인한 복사(headless 맥 흉내): 끌어 고르기 → 클립보드 「akadia@seopun」·「복사함」 표시, OSC 52 → 「osc52 한글」, 마우스 추적 켠 셸에서 그냥 끌기는 복사 안 됨·Option+끌기는 고름, 폰 흉내 길게 누르기 → 누른 줄 「첫 줄 hello」 골라짐 → 「복사」 → 클립보드 같은 글. 실제 iPhone Safari 손잡이 동작은 못 봄.
 - 측정 손잡이: `.shv__fill` 요소의 `ottoTerm`(xterm 인스턴스, 열거 안 됨). 시험 core 는 OTTO_WEB_DIST_DIR 로 다른 빌드를 낼 수 있다. 측정 스크립트는 남기지 않았다(시험 판 꾸리는 법은 위 첫 줄).
+
+## 2026-12-10 파일 탭(decisions O-24)
+- 시험 판: 운영 DB 사본 core(웹 28830·machine 28831·relay 28832, OTTO_TEST_MODE=1·OTTO_ACCESS=off·OTTO_SECRETS=memory·OTTO_BACKGROUND=off·OTTO_WEB_DIST_DIR=시험 빌드), 사본 DB 의 relay_hosts 에 시험 호스트 files-bench(토큰 해시만), 임시 HOME·OTTO_RELAY_DIR 시험 relay(hook 28833) + 가짜 herdr 소켓(cwd ~/Projects/otto 인 세션 하나), headless Chrome CDP 28839(7초 기다림, setBypassServiceWorker·setCacheDisabled).
+- 측정(~/Projects/otto 맨 위, 로컬, 각 3번): 폴더 목록 fresh 0.26~0.32초, 1분 캐시 0.003초, 이름 찾기 0.0035~0.0045초. HTML 글자 편집 저장 → relay 로그 「HTML 글자 편집 ok(바뀐 곳 1)」, 파일에 `&amp;` 로 들어감.
+- Access 와 /v/: 운영 주소에서 쿠키 없이 /v/… 는 Access 가 302(로그인)로 돌린다 — 열쇠 보기도 Access 뒤에 있다. core 는 Cf-Access-Jwt-Assertion 헤더로 사용자를 알아 열쇠의 사용자와 맞춘다.
+- 가설(확인 못 함): HTML 미리 보기 칸은 sandbox(allow-same-origin 없음)라 출처가 opaque 다. CF_Authorization 쿠키가 SameSite=Lax 면 칸 안 하위 요청(css·js·그림)에 쿠키가 안 실려 Access 가 막을 수 있다. 시험 판은 Access off 라 재현 못 함. 운영에서 HTML 미리 보기 css 가 안 먹으면 여기부터 본다(Cloudflare 설정은 바꾸지 않는다 — 사용자 결정).
+- 함정: relay 기능 목록(RELAY_CAPS)은 20개가 상한이라 파일 탭 기능을 하나(`files.tab`)로 묶었다.
+- 함정: relay 가 중간에 멈춘(파일 수 상한) 폴더 걷기 결과를 캐시하면 그 아래 폴더가 늘 빈 채로 보였다 → 멈춘 폴더는 캐시하지 않고 열 때 바로 읽는다.
+- 함정: 앞부분만 읽은 글의 종류(글/이진) 판정을 UTF-8 중간에서 자른 끝으로 하면 한글 파일이 이진으로 판정됐다 → 자른 끝을 글자 경계로 맞춘 뒤 판정.
+- 함정: 명세의 좌우 배치 기준 860px 은 OTTO 옆 판(폭 상한 860px) 안에서 늘 위아래가 된다 → 560px.
+- 함정: 코드 상자는 높이 제한 없이 펼쳐져 `?l=N` 굴림이 먹지 않았다(scrollTop 0) → 실제로 굴러가는 바깥 칸을 찾아 굴린다(다음 그림 틀에서 한 번 더).
+- 함정(측정): CDP Page.navigate 로 지금과 같은 주소(해시까지)를 열면 다시 읽지 않는다 — 새 빌드를 볼 때는 Page.reload.
+- 함정: web 의 공통 call() 은 400·409 를 같은 오류로 접어 파일 탭은 제 fcall(상태·코드·본문)을 쓴다.
