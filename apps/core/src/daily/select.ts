@@ -294,7 +294,7 @@ export function dayChoices(item: BankItem, f: DayFacts, vals: Record<string, str
 const dowOfDay = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 
 /** 질문이 짚는 그날 기록·일정: 운동(운동 기록·운동 일정·이번 주 운동), 일정 이름, 지출, 식사, 할 일 */
-export function topicsOf(item: BankItem, f: DayFacts, vals: Record<string, string>): string[] {
+export function topicsOf(item: BankItem, f: DayFacts, vals: Record<string, string>, choices: string[] = []): string[] {
   const uses = new Set([...`${item.text}`.matchAll(/\{([a-zA-Z0-9]+)\}/g)].map((m) => m[1]!));
   const out = new Set<string>();
   const cal = (title: string) => out.add(WORKOUT_EVENT_RE.test(title) ? "workout" : `cal:${title}`);
@@ -310,6 +310,15 @@ export function topicsOf(item: BankItem, f: DayFacts, vals: Record<string, strin
   if (uses.has("spendCat")) out.add("spend");
   if (uses.has("meals")) out.add("meal");
   if (uses.has("todo")) out.add("todo");
+  // 보기로 그날 장면(운동·일정·끝낸 할 일)을 내미는 질문도 그 장면을 짚는다 — 아침 「이건 했다」 보기와 저녁 「잘된 일」 보기가
+  // 같은 「아이 수영 강습」을 내밀면 고른 답 하나에 이어 물음이 겹친다(평가 7회째 하루 판정)
+  const same = (c: string, name: string) => c === name || (c.endsWith("…") && name.startsWith(c.slice(0, -1)));
+  for (const c of choices) {
+    if (f.workoutsToday.some((w) => same(c, short(w.name)))) out.add("workout");
+    const ev = f.calendarToday.find((e) => same(c, short(e.title)));
+    if (ev) cal(ev.title);
+    if (f.todosDoneToday.some((t) => same(c, short(t)))) out.add(`done:${c}`);
+  }
   return [...out];
 }
 
@@ -319,7 +328,7 @@ export function fillItem(item: BankItem, f: DayFacts, a: TodayAnswers): Omit<Fil
   const text = fillTemplate(item.text, vals);
   const choices = dayChoices(item, f, vals, f.goals.find((g) => g.id === goalId) ?? null);
   if (checkQuestion(text, choices)) return null;
-  return { item, text, choices, source: item.source ? fillTemplate(item.source, vals) : null, vals, goalId, topics: topicsOf(item, f, vals) };
+  return { item, text, choices, source: item.source ? fillTemplate(item.source, vals) : null, vals, goalId, topics: topicsOf(item, f, vals, choices) };
 }
 
 /** 쉬는 중인가: 같은 꼴(qid)을 cooldown 안에 물었거나, 두 번 건너뛰어 30일 쉬는 중 */

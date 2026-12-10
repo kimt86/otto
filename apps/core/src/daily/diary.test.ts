@@ -113,13 +113,17 @@ describe("초안 짜기", () => {
       expect(s.refs.length).toBeGreaterThan(0);
       expect(checkSentence(s, map).ok).toBe(true);
     }
-    // 답 재료 4개가 모두 들어 있다
-    for (const id of ["a1", "a2", "a3", "a4"]) expect(g.sentences.some((s) => s.refs.includes(id))).toBe(true);
+    // 저녁 답 재료 3개가 모두 들어 있다(아침 답 a1 은 저녁이 이어 묻지 않으면 재료가 아니다 — O-29 판정)
+    expect(sources.some((x) => x.id === "a1")).toBe(false);
+    for (const id of ["a2", "a3", "a4"]) expect(g.sentences.some((s) => s.refs.includes(id))).toBe(true);
     // 내일 이야기가 맨 끝
     expect(g.sentences.at(-1)!.refs).toContain("a4");
   });
-  it("규칙 초안의 모든 문장이 가드를 넘고, 600자 안", () => {
+  it("규칙 초안의 모든 문장이 가드를 넘고, 600자 안, 「달력:」 머리말·마침표 앞 빈칸이 없다", () => {
     const d = ruleDraft(sources);
+    for (const s of d) expect(s.text).not.toMatch(/^[가-힣·\s]+:\s|\s\./);
+    // 인용엔 말한 사람이 붙는다
+    expect(d.filter((s) => s.quote).every((s) => /화자 \d/.test(s.text))).toBe(true);
     for (const s of d) expect(checkSentence(s, map)).toEqual({ ok: true, why: null });
     expect(d.reduce((n, s) => n + s.text.length + 1, 0)).toBeLessThanOrEqual(600);
   });

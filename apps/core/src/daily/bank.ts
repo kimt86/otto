@@ -584,6 +584,7 @@ export const BANK: BankItem[] = [
     followUp: { reflect: "plain" },
     evidence: ["playbook-C17"],
     text: "할 일 「{todo}」이 {todoDays}일째 남아 있어요. 어떻게 하고 싶어요?",
+    diary: "오래 남은 할 일 {todo}은 {a}고 정했다.",
     choices: ["내일 한다", "날짜를 옮긴다", "지울까 한다"],
     source: "할 일",
   }),

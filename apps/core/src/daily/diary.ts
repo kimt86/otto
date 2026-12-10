@@ -114,7 +114,7 @@ export function recordSources(f: DayFacts): DiarySource[] {
   }
   if (parts.length) {
     const tail = f.weightToday !== null ? `${lines.length ? " " : ""}체중은 ${f.weightToday}kg.` : "";
-    out.push({ id: "r2", kind: "record", label: `${labels.join("·")} 기록`, text: parts.join(" · "), line: `${lines.length ? `${lines.join(", ")}.` : ""}${tail}`.trim(), order: 22 });
+    out.push({ id: "r2", kind: "record", label: `${labels.join("·")} 기록`, text: parts.join(" · "), line: `${lines.length ? `${lines.map((l, i) => (i < lines.length - 1 ? l.replace(/다$/, "고") : l)).join(", ")}.` : ""}${tail}`.trim(), order: 22 });
   }
   return out;
 }
@@ -155,10 +155,13 @@ export interface AnswerInput {
 /** 답 → 재료. 「모르겠어요·없음·건너뜀」은 재료가 아니다. 한 줄(E-34)이 맨 앞, 내일 걸음이 맨 끝 */
 export function answerSources(answers: AnswerInput[]): DiarySource[] {
   return answers
+    // 아침 답(계획·다짐)은 따로 쓰지 않는다 — 저녁 질문이 그것을 이어 물었으면(M-7 → E-15, M-6 → E-12) 그 저녁 문장 틀이 아침 것을 같이 쓴다(Fable 판정 O-29).
+    // 위기 다음 날 아침 한 줄(M-13)만은 그날 일기 재료다
+    .filter((a) => a.slot !== "morning" || a.qid === "m13_gentle_line")
     .filter((a) => (/\d/.test(a.answer) || squash(a.answer).replace(/[\s.,!?…~]/g, "").length >= 2) && !/^(없음|없어|없었|몰라|모르겠|패스|글쎄|ㅇㅇ)/.test(squash(a.answer)))
     .map((a) => {
       const order =
-        a.qid === "e34_one_line" ? 0 : a.slot === "morning" ? 10 + a.id / 1e6 : /^e(25|22|38)_/.test(a.qid) || /내일/.test(a.q) ? 90 + a.id / 1e6 : 60 + a.id / 1e6;
+        a.qid === "e34_one_line" || a.qid === "m13_gentle_line" ? 0 : a.slot === "morning" ? 10 + a.id / 1e6 : /^e(25|22|38)_/.test(a.qid) || /내일/.test(a.q) ? 90 + a.id / 1e6 : 60 + a.id / 1e6;
       return { id: `a${a.id}`, kind: "answer" as const, label: a.slot === "morning" ? "아침 질문" : a.followup ? "이어 물음" : "저녁 질문", text: squash(a.answer), q: a.q, qid: a.qid, vals: a.vals, order };
     });
 }

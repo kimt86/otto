@@ -132,12 +132,13 @@ describe("고르기·돌림·쉬는 기간", () => {
       if (prev) expect(Math.round((Date.parse(h.day) - Date.parse(prev)) / 86_400_000)).toBeGreaterThanOrEqual(7);
       last.set(h.qid, h.day);
     }
-    // 아침은 날마다 하나, 저녁은 1~3개(같은 사실이 14일 되풀이되는 가짜 자료라 쉬는 질문이 많아 범주 상한에 걸리는 날이 있다), 첫 엿새는 2개 이상
+    // 아침은 날마다 하나, 저녁은 1~3개(같은 사실이 14일 되풀이되는 가짜 자료라 쉬는 질문이 많아 범주 상한에 걸리는 날이 있다), 첫 닷새는 2개 이상
+    // (엿새째는 아침 M-7 보기가 그날 장면을 다 짚어 장면 질문이 하루 한 기록 규칙에 걸린다 — O-29 4차)
     for (let i = 0; i < 14; i++) {
       const day = addDays(start, i);
       expect(history.filter((h) => h.day === day && h.slot === "morning").length).toBe(1);
       const ev = history.filter((h) => h.day === day && h.slot === "evening").length;
-      expect(ev).toBeGreaterThanOrEqual(i < 6 ? 2 : 1);
+      expect(ev).toBeGreaterThanOrEqual(i < 5 ? 2 : 1);
       expect(ev).toBeLessThanOrEqual(3);
       const cats = history.filter((h) => h.day === day).map((h) => byId(h.qid)!.category);
       for (const c of new Set(cats)) expect(cats.filter((x) => x === c).length).toBeLessThanOrEqual(2);
@@ -174,6 +175,9 @@ describe("고르기·돌림·쉬는 기간", () => {
     expect(new Set(seen).size, top.map((x) => x.item.id).join(",")).toBe(seen.length);
     // 후보 안에서도 앞 자리가 짚은 것을 짚는 후보는 없다
     for (let i = 1; i < ev.length; i++) for (const c of ev[i]!.candidates) for (const t of c.topics) expect(top.slice(0, i).flatMap((x) => x.topics)).not.toContain(t);
+    // 보기로 내민 그날 장면도 짚은 것으로 센다(아침 「이건 했다」 보기와 저녁 「잘된 일」 보기가 같은 일정을 내밀지 않게)
+    const m07 = fillItem(byId("m07_done_one")!, f, {})!;
+    expect(m07.topics.some((t) => t.startsWith("cal:"))).toBe(true);
     // 오늘 운동 기록(목표 쪽)이 있으면 E-30 은 오지 않는다
     expect(eligible({ day, slot: "evening", facts: f, history: [], answers: {} }).map((x) => x.item.id)).not.toContain("e30_closer");
     // 체중·러닝 목표에 「테니스」 보기는 없다

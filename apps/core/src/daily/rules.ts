@@ -339,7 +339,8 @@ export function diaryLine(qid: string, answer: string, vals: Record<string, stri
   const tpl = (follow ? item?.followUp.ask?.diary : item?.diary) ?? "{a}";
   // 질문 틀을 옮기지 않는다(Fable 판정 O-29 — 「…싶으면 좋을 한 가지는 …이었다」): 답이 이미 문장이고 틀에 다른 빈칸이 없으면 답 그대로
   const onlyA = !/\{(?!a\})[a-zA-Z0-9]+\}/.test(tpl);
-  const sentence = /(다|요|음|함|어|네|지|죠)$/.test(a);
+  // 짧은 답(「내일 한다」)은 문장이어도 틀이 있어야 뜻이 산다 — 열 글자 이상만 그대로
+  const sentence = a.length >= 10 && /(다|요|음|함|어|네|지|죠)$/.test(a);
   let s = onlyA && sentence ? a : squash(fillTemplate(tpl, { ...vals, a }).replace(/\{[a-zA-Z0-9]+\}/g, ""));
   if (!/[.!?。…」"]$/.test(s)) s = `${s}.`;
   return tidy(s);
