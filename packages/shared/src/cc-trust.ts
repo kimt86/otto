@@ -13,8 +13,24 @@
 
 /** 신뢰 질문을 기다리는 시간. 넘으면 거절과 같다(카드는 만료) */
 export const TRUST_WAIT_MS = 10 * 60_000;
-/** 수락 키: 신뢰 화면의 두 번째 줄(Yes, I trust this folder) */
-export const TRUST_ACCEPT_KEY = "2";
+/**
+ * 수락 키(감사 로그에 남기는 이름). 2026-12-11 Claude Code 2.1.341 에서 숫자 키 「2」가 더는 고르지 않아(임시 폴더로 실측:
+ * 「2」 뒤 ~/.claude.json 신뢰 기록 없음, 「↓ Enter」 뒤 hasTrustDialogAccepted=true) 신뢰 질문이 그대로 남고 탭이 닫혔다.
+ * 지금은 화살표로 「Yes, I trust this folder」 줄로 옮긴 뒤 Enter — trustAcceptKeys 가 화면을 보고 정한다.
+ */
+export const TRUST_ACCEPT_KEY = "down+enter";
+
+/**
+ * 신뢰 화면에서 수락하려면 누를 키: 고른 줄(❯)이 이미 Yes 면 Enter 만, No 면 ↓ 뒤 Enter.
+ * 고른 줄을 못 찾으면 null(아무것도 누르지 않는다 — 잘못 누르면 No=끝냄).
+ */
+export function trustAcceptKeys(screen: string): string[] | null {
+  const line = screen.split("\n").find((l) => l.includes("❯"));
+  if (!line) return null;
+  if (/Yes,?\s*I\s*trust/i.test(line)) return ["enter"];
+  if (/No,?\s*exit/i.test(line)) return ["down", "enter"];
+  return null;
+}
 /** 살펴볼 설정 파일(.claude 아래) */
 export const TRUST_SETTINGS_FILES = ["settings.json", "settings.local.json"] as const;
 export type TrustSettingsFile = (typeof TRUST_SETTINGS_FILES)[number];

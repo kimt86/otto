@@ -234,8 +234,8 @@ describe("새 세션 띄우기", () => {
     if (!isTrust(r)) throw new Error("신뢰 대기가 아님");
     h.afterKeys = [INPUT_BOX, `${INPUT_BOX}\n  ⎿  Session renamed to: my-name`];
     await expect(s.answerTrust(r.trust.id, true)).resolves.toEqual({ outcome: "accepted", pane: "w1:p9" });
-    expect(h.keys).toEqual([[TRUST_ACCEPT_KEY]]);
-    expect(TRUST_ACCEPT_KEY).toBe("2");
+    expect(h.keys).toEqual([["down", "enter"]]);
+    expect(TRUST_ACCEPT_KEY).toBe("down+enter");
     expect(sent).toEqual(["/rename my-name", "첫 일"]);
     expect(h.calls.some((c) => c.startsWith("close"))).toBe(false);
     // 같은 대기에 두 번 답할 수 없다
@@ -318,7 +318,7 @@ describe("새 세션 띄우기", () => {
     const r = await s.start(work);
     if (!isTrust(r)) throw new Error("신뢰 대기가 아님");
     await expect(s.answerTrust(r.trust.id, true)).rejects.toThrow("신뢰 질문이 그대로");
-    expect(h.keys).toEqual([[TRUST_ACCEPT_KEY]]);
+    expect(h.keys).toEqual([["down", "enter"]]);
     expect(h.calls.at(-1)).toBe("close w1:t9");
   });
 

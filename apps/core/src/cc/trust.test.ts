@@ -148,7 +148,7 @@ describe("신뢰 질문 카드(R1~R8 core 쪽)", () => {
     expect(done).toMatchObject({ status: "approved", execStatus: "succeeded", execResult: { text: expect.stringContaining("s20") } });
     expect(r.got.filter((x) => x.t === "session.trust")).toHaveLength(1);
     expect(actions()).toEqual(expect.arrayContaining(["cc.trust.accepted", "cc.session.started"]));
-    expect(repo.listAudit(200).find((a) => a.action === "cc.trust.accepted")).toMatchObject({ actor: "me", target: "mbp/w1:p20", detail: expect.objectContaining({ key: "2" }) });
+    expect(repo.listAudit(200).find((a) => a.action === "cc.trust.accepted")).toMatchObject({ actor: "me", target: "mbp/w1:p20", detail: expect.objectContaining({ key: "down+enter" }) });
     // 세션은 herdr 안 세션(보낼 수 있음)
     expect(repo.getCcSession("mbp", "s20")).toMatchObject({ viaHerdr: true, pane: "w1:p20" });
   });

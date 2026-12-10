@@ -143,7 +143,8 @@ describe("위치 점·머문 곳 API", () => {
     const repo = new Repo(openDb(path.join(dir, "otto.db")));
     const g2 = new G2Service({ repo, bus: new EventBus(repo), dataDir: dir });
     const app = g2Routes(g2);
-    const t = Date.now() - 60 * 60_000;
+    // 어제 KST 정오 — 「지금 − 1시간」은 KST 00~01시에 점들이 자정을 넘어 두 날로 갈려 깨졌다(2026-12-11 실측)
+    const t = Date.parse(`${new Date(Date.now() + 9 * 3600_000 - 86_400_000).toISOString().slice(0, 10)}T12:00:00+09:00`);
     const pts = [0, 5, 10, 20].map((m) => ({ lat: 37.5007 + m * 0.00001, lon: 127.0365, acc: 10, at: t + m * 60_000 }));
     (g2 as unknown as { locations: (d: string, p: unknown[]) => void }).locations("g2-a", [...pts, { lat: 200, lon: 1, at: t }]);
     expect(repo.locations("2000-01-01T00:00:00.000Z", "2100-01-01T00:00:00.000Z")).toHaveLength(4);
@@ -164,7 +165,8 @@ describe("머문 곳 이름(Kakao)", () => {
     let asked = 0;
     const kakao = { name: async () => (asked++, { region: "역삼1동", regionFull: null, place: "시험카페 역삼점", category: "카페", distance: 20, others: [] }) };
     const g2 = new G2Service({ repo, bus: new EventBus(repo), dataDir: dir, kakao: kakao as never });
-    const t = Date.now() - 60 * 60_000;
+    // 어제 KST 정오 — 「지금 − 1시간」은 KST 00~01시에 점들이 자정을 넘어 두 날로 갈려 깨졌다(2026-12-11 실측)
+    const t = Date.parse(`${new Date(Date.now() + 9 * 3600_000 - 86_400_000).toISOString().slice(0, 10)}T12:00:00+09:00`);
     (g2 as unknown as { locations: (d: string, p: unknown[]) => void }).locations("g2-a", [0, 10].map((m) => ({ lat: 37.5007, lon: 127.0365, acc: 10, at: t + m * 60_000 })));
     expect(await g2.nameStays()).toBe(1);
     expect(await g2.nameStays()).toBe(0);

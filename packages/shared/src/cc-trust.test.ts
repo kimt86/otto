@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { isTrustScreen, sameTrustPath, TRUST_ACCEPT_KEY, TRUST_WAIT_MS, trustScreenPath } from "./cc-trust.ts";
+import { isTrustScreen, sameTrustPath, TRUST_ACCEPT_KEY, trustAcceptKeys, TRUST_WAIT_MS, trustScreenPath } from "./cc-trust.ts";
 import { CAP_TRUST, CoreToRelay, RELAY_CAPS, RelayToCore, TrustAskSchema as TrustAsk } from "./relay.ts";
 
 const fx = (n: string) => readFileSync(new URL(`./fixtures/cc-trust/${n}`, import.meta.url), "utf8");
@@ -21,10 +21,13 @@ describe("신뢰 화면(Claude Code 2.1.310 견본)", () => {
       expect(isTrustScreen(t)).toBe(true);
       expect(isTrustScreen(fx(`${n}.screen.ansi`))).toBe(true);
       expect(trustScreenPath(t)).toBe(`${MASKED}/${n}`);
-      // 처음 고른 줄은 No(Enter 는 끝냄) — 수락 키는 두 번째 줄 숫자
+      // 처음 고른 줄은 No(Enter 는 끝냄) — 수락은 ↓ 로 Yes 줄에 옮긴 뒤 Enter
       expect(t).toMatch(/❯ No, exit\n\s+Yes, I trust this folder/);
+      expect(trustAcceptKeys(t)).toEqual(["down", "enter"]);
     }
-    expect(TRUST_ACCEPT_KEY).toBe("2");
+    expect(TRUST_ACCEPT_KEY).toBe("down+enter");
+    expect(trustAcceptKeys("  No, exit\n❯ Yes, I trust this folder")).toEqual(["enter"]);
+    expect(trustAcceptKeys("고른 줄 없음")).toBeNull();
     expect(TRUST_WAIT_MS).toBe(600_000);
   });
 

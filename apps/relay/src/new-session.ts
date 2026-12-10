@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isTrustScreen, MAX_FOLDERS, sameTrustPath, TRUST_ACCEPT_KEY, TRUST_WAIT_MS, trustScreenPath, type CoreToRelay, type RelayToCore, type SessionFolder, type TrustAsk } from "@otto/shared";
+import { isTrustScreen, MAX_FOLDERS, sameTrustPath, trustAcceptKeys, TRUST_WAIT_MS, trustScreenPath, type CoreToRelay, type RelayToCore, type SessionFolder, type TrustAsk } from "@otto/shared";
 import { attachedInInput, type PromptSender } from "./prompt.ts";
 import { scanTrust } from "./trust-scan.ts";
 
@@ -311,8 +311,14 @@ export class SessionStarter {
       this.log(`신뢰 거절 ${p.pane} — 키 없이 탭을 닫음`);
       return { outcome: "declined", pane: p.pane };
     }
-    await this.herdr.sendKeys(p.pane, [TRUST_ACCEPT_KEY]);
-    this.log(`신뢰 수락 ${p.pane} — 키 하나 보냄`);
+    // 고른 줄을 보고 키를 정한다(2.1.341 부터 숫자 키가 안 먹음 — cc-trust.ts TRUST_ACCEPT_KEY)
+    const keys = trustAcceptKeys(await this.herdr.readVisible(p.pane).catch(() => ""));
+    if (!keys) {
+      await p.close().catch(() => {});
+      throw new StartError("신뢰 질문의 고른 줄을 읽지 못해 아무 키도 누르지 않고 탭을 닫았습니다. 다시 새 세션을 띄워 주세요.");
+    }
+    await this.herdr.sendKeys(p.pane, keys);
+    this.log(`신뢰 수락 ${p.pane} — ${keys.join(" ")} 보냄`);
     try {
       const screen = await this.waitScreen(p.pane, true);
       if (screen === "trust") {
