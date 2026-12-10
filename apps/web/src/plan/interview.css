@@ -3,6 +3,16 @@
 /* 넓은 화면에서 초안 단까지 담게 지면을 넓힌다 */
 .plan-full .plan-full__page:has(.plan-iv) {
   max-width: calc(1080px + 2 * var(--gutter));
+  /* O-28 검토: 폰에서 「잘 모르겠어요 · 나중에」와 아래 보기가 답 줄 가장자리에 걸려 안 보였다 — 끝까지 굴려도 답 줄 위에 한 줄 여유 */
+  padding-bottom: calc(var(--s-8) + var(--hit));
+  scroll-padding-bottom: calc(var(--s-8) + var(--hit));
+}
+/* 답 줄 위 경계: 지면이 답 줄 밑으로 굴러 들어가는 게 보이게 흐린 선 */
+.plan-full .plan-full__foot:has(.plan-iv-foot) {
+  box-shadow: 0 -12px 16px -12px color-mix(in srgb, var(--ink) 18%, transparent);
+  background: var(--paper);
+  position: relative;
+  z-index: 1;
 }
 .plan-full .plan-full__foot:has(.plan-iv-foot) {
   max-width: calc(1080px + 2 * var(--gutter));
@@ -603,6 +613,16 @@
 }
 .plan-iv-confirm {
   padding-bottom: var(--s-6);
+}
+/* 끝맺음(O-28, 플레이북 규칙 34): 인정 · 방향 · 이번 주 하나 */
+.plan-iv-closing {
+  margin: 0 0 var(--s-6);
+  padding-left: var(--s-4);
+  border-left: 2px solid var(--seal);
+}
+.plan-iv-closing__line {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-2);
 }
 /* 아래 붙는 확정 줄 */
 .plan-iv-bar {

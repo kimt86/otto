@@ -595,6 +595,15 @@ function ConfirmForm({ v, s, act }: { v: InterviewView; s: IvState; act: Intervi
     <div className="plan-iv-confirm" data-draft>
       <p className="t-label">초안 · 확정 전</p>
       <h1 className="t-display plan-iv-confirm__title">이렇게 정리했어요.</h1>
+      {v.closing && v.closing.length > 0 && (
+        <div className="plan-iv-closing" data-closing>
+          {v.closing.map((l) => (
+            <p key={l} className="t-lead plan-iv-closing__line">
+              {l}
+            </p>
+          ))}
+        </div>
+      )}
       <p className="t-body t-ink-2 plan-iv-confirm__how">글을 누르면 그 자리에서 고쳐요. 넣지 않을 항목은 끝의 「빼기」를 눌러요.</p>
       {d.held.length > 0 && (
         <Lead after={<WordLinks items={[{ label: "지금 채우기", onClick: () => void act.resume("held") }]} />}>{`보류한 칸 ${d.held.length}개는 비워 두었어요. 보류한 칸은 지난번 값 그대로 둬요.`}</Lead>

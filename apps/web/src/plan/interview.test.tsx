@@ -261,6 +261,11 @@ describe("인터뷰 — 확정", () => {
   }));
   const d = draft({ direction: "몸과 가족을 먼저 챙기며 산다", directionStatus: "set", yearGoals: goals, overCap: true, cap: { level: "year", cap: 5, count: 6, overCap: true } });
 
+  it("O-28 끝맺음: 확정 화면 맨 위에 인정 · 방향 · 이번 주 하나", () => {
+    const h = harness({}, { view: view({ step: "draft", question: null, draft: d, closing: ["「주말 아침」 같은 장면을 꺼내 주셔서 건강의 모습을 쓸 수 있었어요.", "이번 주엔 막히는 날 「10분 걷기」를 한 번 해 보는 것부터요."] }), edit: editFromDraft(d) });
+    expect(h.html()).toMatch(/data-closing[\s\S]*주말 아침[\s\S]*10분 걷기/);
+  });
+
   it("글이 기본(누르면 고치기), 항목 끝 작은 「빼기」, 아래 확정 줄 셈, 보류 칸 안내, 여섯이면 순서 고르기", () => {
     const h = harness({}, { view: view({ step: "draft", question: null, draft: d }), edit: editFromDraft(d) });
     let html = h.html();
