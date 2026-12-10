@@ -101,6 +101,11 @@ export function payloadFor(q: InterviewQuestion, s: Pick<IvState, "text" | "pick
   if (how === "dont_know") return { answer: "잘 모르겠어요", intent: "dont_know" };
   if (how === "skip") return { answer: "나중에", intent: "skip" };
   if (how === "choice" && choice) return { answer: choice.value ?? choice.label, intent: "choice" };
+  // O-28: 목표 후보·지난 계획 화면에서 고른 것 없이 적기만 했으면 글 답(모델이 읽는다 — 「주 1회로 줄여 줘」가 목표로 적히지 않게)
+  if (q.multi && q.slot !== "areas" && !s.picked.length) {
+    const t = s.text.trim();
+    return t ? { answer: t } : null;
+  }
   if (q.multi) {
     const typed = s.text
       .split(/[,，、/\n]/)
@@ -422,6 +427,24 @@ function Turn({ v, s, act }: { v: InterviewView; s: IvState; act: InterviewActio
             </p>
           )}
           <h1 className="t-display plan-iv-turn__q">{q.text}</h1>
+          {q.source && (
+            <p className="t-caption plan-iv-turn__source" data-source>
+              {q.source}
+            </p>
+          )}
+          {q.proposal && (
+            <figure className="plan-iv-proposal" data-proposal>
+              <blockquote className="t-lead plan-iv-proposal__text">{q.proposal}</blockquote>
+              <figcaption className="t-caption plan-iv-proposal__foot">
+                <span>OTTO 가 들은 말로 쓴 초안이에요</span>
+                {!s.busy && (
+                  <button type="button" className="t-caption plan-iv-proposal__edit" onClick={() => act.setText(q.proposal!)} data-edit-proposal>
+                    고쳐 쓰기
+                  </button>
+                )}
+              </figcaption>
+            </figure>
+          )}
           {q.goals && (
             <ol className="plan-iv-measures" data-measures>
               {q.goals.map((g) => (
@@ -433,7 +456,7 @@ function Turn({ v, s, act }: { v: InterviewView; s: IvState; act: InterviewActio
             </ol>
           )}
           <Choices q={q} s={s} act={act} />
-          {q.slot !== "gate" && (
+          {q.slot !== "gate" && q.slot !== "recap" && (
             <p className="plan-iv-quiet" data-quiet>
               {q.mode !== "confirm" && (
                 <>

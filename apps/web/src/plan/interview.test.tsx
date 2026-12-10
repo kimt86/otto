@@ -1,4 +1,4 @@
-// 계획 인터뷰 화면 시험(O-26): 한 턴 그림(반영 한 줄 + 질문 + 보기 + 조용한 낱말), 보내자마자 메아리·생각 점, 실시간 초안·보류 빈칸,
+// 계획 인터뷰 화면 시험(O-26 → O-28): 한 턴 그림(반영 한 줄 + 질문 + 보기 + 조용한 낱말), 보내자마자 메아리·생각 점, 실시간 초안·보류 빈칸,
 // 걸음 점, 다시 열기 요약, 확정(그대로·고치기·빼기, 다섯 넘으면 순서). DOM 없이 renderToStaticMarkup + interviewActions. 자료는 지어낸 것.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -202,6 +202,34 @@ describe("인터뷰 — 한 턴", () => {
     expect(obstacleLine({ if: "장애물 없음", then: "" })).toBe("장애물 없음");
     expect(obstacleLine({ if: "비 오면", then: "" })).toBe("막히면 비 오면 → …");
     expect(obstacleLine(null)).toBeNull();
+  });
+
+  it("O-28: 데이터 출처 한 줄, OTTO 가 내민 모습 초안(고쳐 쓰기 → 글 칸에), 지난 계획 「그대로 / 다시 보기」 화면엔 낱말 줄 없음", () => {
+    const propose: InterviewQuestion = {
+      ...Q.direction!,
+      id: "vision:건강#4",
+      step: "vision",
+      slot: "vision:건강",
+      mode: "propose",
+      lead: "주말 아침 뛰고 나면 하루가 가볍다고 들었어요.",
+      text: "이렇게 들렸는데, 맞게 들었어요?",
+      choices: [{ label: "이대로 좋아요", value: "주말 아침마다 가볍게 뛰는 몸" }],
+      proposal: "주말 아침마다 가볍게 뛰는 몸",
+      source: "운동 기록 · 지난 4주",
+    };
+    const h = harness({}, { view: view({ question: propose }) });
+    const html = h.html();
+    expect(html).toMatch(/data-source[^>]*>운동 기록 · 지난 4주/);
+    expect(html).toMatch(/data-proposal[\s\S]*주말 아침마다 가볍게 뛰는 몸/);
+    expect(html).toContain("data-edit-proposal");
+    h.act.setText(propose.proposal!);
+    expect(h.st.s.text).toBe("주말 아침마다 가볍게 뛰는 몸");
+    const recap = harness(
+      {},
+      { view: view({ step: "recap", question: { ...Q.areas!, id: "recap#0", step: "recap", slot: "recap", mode: "recap", by: "fixed", text: "다시 볼 영역만 골라 주시겠어요?", choices: [{ label: "전부 그대로" }, { label: "건강" }] } }) },
+    );
+    expect(recap.html()).toContain("전부 그대로");
+    expect(recap.html()).not.toContain("잘 모르겠어요");
   });
 
   it("다시 열기: 3줄 요약 + 「이어서 · 보류한 칸부터」, 쉬던 자리면 이어서 = here", async () => {

@@ -199,6 +199,41 @@
   word-break: keep-all;
   text-wrap: balance;
 }
+/* O-28: 질문이 기댄 데이터 출처 — 질문 바로 밑 작은 글 */
+.plan-iv-turn__source {
+  margin: calc(-1 * var(--s-2)) 0 0;
+  color: var(--ink-3);
+}
+.plan-iv-turn__source::before {
+  content: "↳ ";
+}
+/* O-28: OTTO 가 쓴 모습 초안 — 고칠 수 있는 제안 */
+.plan-iv-proposal {
+  margin: 0;
+  padding: var(--s-4) var(--s-4) var(--s-3);
+  border-left: 3px solid var(--rule-strong);
+  background: var(--paper-note);
+}
+.plan-iv-proposal__text {
+  margin: 0;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.plan-iv-proposal__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+  color: var(--ink-3);
+}
+.plan-iv-proposal__edit {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink-2);
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 .plan-iv-summary {
   list-style: none;

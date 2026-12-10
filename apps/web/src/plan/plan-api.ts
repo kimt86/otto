@@ -122,10 +122,10 @@ export interface CreateResult {
 // ── 인터뷰(core plan/interview.ts InterviewView) ─────────────────────────────
 
 export type InterviewScope = "all" | "life" | "year";
-export type InterviewStep = "areas" | "vision" | "direction" | "gate" | "goals" | "measures" | "obstacles" | "draft" | "confirmed";
+export type InterviewStep = "recap" | "areas" | "vision" | "direction" | "gate" | "goals" | "measures" | "obstacles" | "draft" | "confirmed";
 export type SlotStatus = "open" | "set" | "held";
 export type TurnKind = "answer" | "partial" | "dont_know" | "question_or_meta" | "correction" | "off_topic" | "skip";
-export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate" | "confirm";
+export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate" | "confirm" | "explore" | "propose" | "recap";
 /** 말에 붙이는 뜻: choice 보기를 고름 · dont_know 「잘 모르겠어요」 · skip 「나중에」 */
 export type AnswerIntent = "choice" | "dont_know" | "skip";
 
@@ -145,8 +145,13 @@ export interface InterviewQuestion {
   choices: InterviewChoice[];
   multi: boolean;
   preset: string[];
-  by: "model" | "script";
+  /** model 인터뷰어 모델 · script 대본(모델이 없거나 실패) · fixed 앱 화면(O-28) */
+  by: "model" | "script" | "fixed";
   summary: string[] | null;
+  /** O-28 propose: OTTO 가 쓴 초안(고칠 수 있는 제안) */
+  proposal?: string | null;
+  /** O-28: 질문이 기댄 데이터 출처(작게) */
+  source?: string | null;
   area?: string;
   goals?: { id: string; text: string; explain: string }[];
 }
