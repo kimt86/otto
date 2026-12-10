@@ -254,13 +254,16 @@ export function splitGoalLines(answer: unknown): string[] {
   return raw.map((s) => s.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, "").trim()).filter(Boolean);
 }
 
-/** 「~하면/~때 ~한다」 → {if, then}. 못 나누면 if 만 */
+/** 할 일이 아니라 상황으로 끝나는 말(「…날이면」「…때」) — then 칸에 들어가면 안 된다(O-28 평가: 「→ 지쳐서 눕고만 싶은 날이면」) */
+export const isSituationText = (t: string): boolean => /(면|날|때|때는|때면|땐|경우|주|순간|에는|엔)$/.test(squash(t).replace(/[.!?。…\s]+$/, ""));
+
+/** 「~하면/~때 ~한다」 → {if, then}. 못 나누거나 뒤쪽도 상황이면 통째로 if */
 export function splitIfThen(text: string): { if: string; then: string } {
   const s = squash(text);
   const arrow = /^(.+?)\s*(?:→|->|=>)\s*(.+)$/.exec(s);
-  if (arrow) return { if: arrow[1]!.trim(), then: arrow[2]!.trim() };
+  if (arrow) return isSituationText(arrow[2]!) ? { if: s.replace(/\s*(?:→|->|=>)\s*/, " "), then: "" } : { if: arrow[1]!.trim(), then: arrow[2]!.trim() };
   const m = /^(.+?(?:면|때|때는|때면|땐|경우|에는|엔))[\s,]+(.+)$/.exec(s);
-  return m ? { if: m[1]!.trim(), then: m[2]!.trim() } : { if: s, then: "" };
+  return m && !isSituationText(m[2]!) ? { if: m[1]!.trim(), then: m[2]!.trim() } : { if: s, then: "" };
 }
 
 // ── 한 메시지 규칙 ─────────────────────────────
@@ -555,7 +558,15 @@ export function areaGoalCandidates(area: string, facts: { text: string; source: 
       const goal = Math.round(now - 3);
       out.splice(1, 0, { label: `체중 ${goal}kg`, value: `${year}년 말까지 체중 ${goal}kg 되기`, description: `지금 ${now}kg(몸 기록) → ${goal}kg` });
     }
-    if (!out.length) out.push({ label: "주 2회 운동", value: `${year}년 주 2회 운동하기` }, { label: "운동 100번", value: `${year}년 운동 100번 하기` });
+    // 후보는 2~3개(O-28 평가: 「주 6회꼴」이면 후보가 하나뿐이었다) — 러닝 거리 기록이 있으면 10km 끝까지, 없으면 횟수
+    const km = fact(/([\d.]+)km/);
+    if (out.length < 2 && km && Number(km[1]) < 10) out.push({ label: "10km 끝까지 한 번", value: `${year}년 10km 한 번 끝까지 뛰기`, description: `지금 가장 길게 ${km[1]}km(운동 기록) → 10km` });
+    // 이미 주 6회꼴이면 더 올리지 않고 여유 있게 지키는 쪽을 둘째 후보로
+    if (out.length < 2 && wk) {
+      const lo = Math.max(1, Math.floor(Number(wk[1])) - 1);
+      if (!out.some((c) => c.label === `주 ${lo}회 운동`)) out.push({ label: `주 ${lo}회 운동`, value: `${year}년 주 ${lo}회 운동하기`, description: `지금 주 ${wk[1]}회꼴(운동 기록) → 여유 있게 주 ${lo}회` });
+    }
+    if (out.length < 2) out.push({ label: "주 2회 운동", value: `${year}년 주 2회 운동하기` }, { label: "운동 100번", value: `${year}년 운동 100번 하기` });
   } else if (/돈|재정|경제|자산/.test(a)) {
     const side = fact(/월급 밖 수입 (\d+)건/);
     const n = side ? Math.max(4, Number(side[1]) * 4) : 4;

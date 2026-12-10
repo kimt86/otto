@@ -90,6 +90,9 @@ describe("칸 검사", () => {
     expect(splitIfThen("야근하는 날이면 아침에 20분 걷는다")).toEqual({ if: "야근하는 날이면", then: "아침에 20분 걷는다" });
     expect(splitIfThen("야근이 이어지는 주에는 점심에 20분 걷는다")).toEqual({ if: "야근이 이어지는 주에는", then: "점심에 20분 걷는다" });
     expect(splitIfThen("비 오는 날")).toEqual({ if: "비 오는 날", then: "" });
+    // 뒤쪽도 상황이면 쪼개지 않는다(O-28 평가 r3-fresh #30)
+    expect(splitIfThen("한 주 내내 늦게 들어와 주말엔 지쳐서 눕고만 싶은 날이면")).toEqual({ if: "한 주 내내 늦게 들어와 주말엔 지쳐서 눕고만 싶은 날이면", then: "" });
+    expect(splitIfThen("한 주 내내 늦게 들어와 주말엔 → 지쳐서 눕고만 싶은 날이면")).toEqual({ if: "한 주 내내 늦게 들어와 주말엔 지쳐서 눕고만 싶은 날이면", then: "" });
     expect(josa("건강", "을", "를")).toBe("건강을");
     expect(josa("취미·놀이", "을", "를")).toBe("취미·놀이를");
     expect(sentenceCount("하나요. 둘이요?")).toBe(2);
@@ -354,7 +357,8 @@ describe("O-28 검토(Fable) 고침 — 목표 후보·조각 초안·보기 검
     expect(h.map((c) => c.value)).toEqual(["2027년 주 2회 운동하기", "2027년 말까지 체중 84kg 되기", "2027년 주 3회 운동하기"]);
     expect(h[1]!.description).toBe("지금 86.9kg(몸 기록) → 84kg");
     const six = areaGoalCandidates("건강", [{ text: "지난 4주 운동 24번, 주 6회꼴", source: "운동 기록" }], 2027);
-    expect(six.map((c) => c.label)).toEqual(["주 6회 운동"]);
+    expect(six.map((c) => c.label)).toEqual(["주 6회 운동", "주 5회 운동"]); // 후보 2개 이상(O-28 평가), 주 7회는 없음
+    expect(areaGoalCandidates("건강", [{ text: "지난 4주 운동 4번, 주 1회꼴 · 가장 긴 러닝 11/8 8.1km", source: "운동 기록" }], 2027).map((c) => c.label)).toEqual(["주 2회 운동", "주 3회 운동"]);
     expect(six[0]!.description).not.toBe("지금 주 6회꼴(운동 기록) → 주 7회");
     const m = areaGoalCandidates("돈", [{ text: "지난 석 달 수입 중 월급 밖 수입 2건 21만 원(메모: 블로그 광고·중고 판매)", source: "가계부" }], 2027);
     expect(m[0]).toMatchObject({ value: "2027년 월급 밖 수입 8번 만들기", description: "지금 석 달 2건(가계부) → 한 해 8번" });

@@ -259,7 +259,7 @@ out("\n── 초안 ──");
 out(`단계: ${v.step}`);
 out(`방향: ${v.draft.direction || "(비어 있음)"} [${v.draft.directionStatus}]`);
 for (const a of v.draft.areas) out(`· ${a.name}: ${a.vision || "(비어 있음)"} [${a.status}]`);
-for (const g of v.draft.yearGoals) out(`목표: ${g.text} — ${g.explain}${g.obstacle ? ` / 막히면 ${g.obstacle.if} → ${g.obstacle.then}` : ""}`);
+for (const g of v.draft.yearGoals) out(`목표: ${g.text} — ${g.explain}${g.obstacle ? ` / 막히면 ${g.obstacle.then ? `${g.obstacle.if} → ${g.obstacle.then}` : g.obstacle.if}` : ""}`);
 let confirmed = false;
 if (v.step === "draft") {
   const c = await iv.confirm(v.threadId);

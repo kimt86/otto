@@ -454,6 +454,37 @@ describe("계획 인터뷰 — 구체 → 추상(O-28)", () => {
     expect(JSON.stringify(v.draft)).not.toContain("아침이 개운함");
   });
 
+  it("장애물(O-28 평가): 상황만 적힌 보기는 통째로 if, 할 일 질문의 「대충 해줘」는 첫 후보를 이대로/빼기로", async () => {
+    const iv = make();
+    let v = (await iv.start({ scope: "year" })).interview;
+    v = await put(iv, v, "2027년 주 2회 운동");
+    v = await put(iv, v, "2027년 책 12권 읽기");
+    v = await say(iv, v, "이 정도면 돼요", "choice");
+    v = await say(iv, v, "이대로 좋아요", "choice");
+    v = await pastOutcome(iv, v);
+    const [g1, g2] = v.draft.yearGoals.map((g) => g.id);
+    // (a) 「→」 없는 보기를 고르면 쪼개지 않는다 — then 은 다음 턴에 묻는다
+    v = await put(iv, v, "한 주 내내 늦게 들어와 주말엔 지쳐서 눕고만 싶은 날이면");
+    expect(v.draft.yearGoals[0]!.obstacle).toEqual({ if: "한 주 내내 늦게 들어와 주말엔 지쳐서 눕고만 싶은 날이면", then: "" });
+    expect(v.question).toMatchObject({ slot: `obstacle:${g1}`, mode: "plan" });
+    const first = v.question!.choices[0]!.value ?? v.question!.choices[0]!.label;
+    // (b) 「대충 해줘」 → 첫 후보를 내민다(이대로 좋아요 · 빼기), 받으면 then
+    v = await say(iv, v, "대충 해줘", "dont_know");
+    expect(v.question).toMatchObject({ slot: `obstacle:${g1}`, mode: "propose", proposal: first });
+    expect(v.question!.choices.map((c) => c.label)).toEqual(["이대로 좋아요", "빼기"]);
+    v = await say(iv, v, "응");
+    expect(v.draft.yearGoals[0]!.obstacle).toEqual({ if: "한 주 내내 늦게 들어와 주말엔 지쳐서 눕고만 싶은 날이면", then: first });
+    // 두 번째 목표: 「빼기」면 then 은 비우고 넘어간다(화살표 없이 보인다)
+    expect(v.question!.slot).toBe(`obstacle:${g2}`);
+    v = await say(iv, v, "지치고 하기 싫을 때", "choice");
+    expect(v.question).toMatchObject({ slot: `obstacle:${g2}`, mode: "plan" });
+    v = await say(iv, v, "모르겠어", "dont_know");
+    expect(v.question).toMatchObject({ slot: `obstacle:${g2}`, mode: "propose" });
+    v = await say(iv, v, "할 일은 비워 두기", "choice");
+    expect(v.step).toBe("draft");
+    expect(v.draft.yearGoals[1]!.obstacle).toEqual({ if: "지치고 하기 싫을 때", then: "" });
+  });
+
   it("다시 열기: 새 인스턴스에서 이어 가기(3줄 요약), 보류한 칸부터, 1부 끝에서 쉬기", async () => {
     const iv = make();
     let v = (await iv.start()).interview;

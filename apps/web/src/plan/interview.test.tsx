@@ -200,7 +200,7 @@ describe("인터뷰 — 한 턴", () => {
     expect(h.st.s.focus).toBe("vision:가족");
     expect(h.html()).toMatch(/data-key="vision:가족"[^>]*class="plan-iv-panel--focus"|class="plan-iv-panel--focus"[^>]*data-key="vision:가족"/);
     expect(obstacleLine({ if: "장애물 없음", then: "" })).toBe("장애물 없음");
-    expect(obstacleLine({ if: "비 오면", then: "" })).toBe("막히면 비 오면 → …");
+    expect(obstacleLine({ if: "비 오면", then: "" })).toBe("막히면 비 오면"); // 할 일이 비면 화살표 없이(O-28 평가)
     expect(obstacleLine(null)).toBeNull();
   });
 

@@ -73,14 +73,15 @@ export const SOURCES: Record<SourceId, SourceDef> = {
     label: (m) => {
       const kind = m.filter?.kind ? WORKOUT_KIND_LABEL[m.filter.kind] : "운동";
       if (m.filter?.minKm) return `${m.filter.minKm}km 이상 ${kind} 횟수`;
+      if (m.filter?.title) return `운동 기록 「${m.filter.title}」 횟수`;
       return m.agg === "sum" ? `${kind} ${m.field === "duration" ? "시간" : "거리"} 합` : `${kind} 기록 횟수`;
     },
     unit: (m) => (m.agg !== "sum" ? "번" : m.field === "duration" ? "시간" : "km"),
     aggs: ["count", "sum"],
-    filters: { kind: [...COUNTED_KINDS], minKm: [] },
+    filters: { kind: [...COUNTED_KINDS], minKm: [], title: [] },
     sumFields: ["distance", "duration"],
     sumFieldRequired: true,
-    about: "운동 기록(러닝·웨이트·운동 한 번). count 는 횟수, sum 은 field distance(km)·duration(시간). 거르기 kind run·weight·other, minKm(한 번에 그 거리 이상 뛴 기록만 셈 — 「10km 한 번 끝까지」)",
+    about: "운동 기록(러닝·웨이트·운동 한 번). count 는 횟수, sum 은 field distance(km)·duration(시간). 거르기 kind run·weight·other, minKm(한 번에 그 거리 이상 뛴 기록만 셈 — 「10km 한 번 끝까지」), title(제목에 그 말이 든 기록만 — 테니스·수영 같은 종목)",
     // 운동 횟수·거리·시간은 러닝·웨이트·운동 한 번(몸 — 체성분 측정은 뺌, workout.weekCount 와 같은 규칙).
     // sum 은 field distance(m → km) · duration(초 → 시간). 종류를 안 주면 센 종류 전체의 합
     count(d, r, m) {
@@ -92,6 +93,12 @@ export const SOURCES: Record<SourceId, SourceDef> = {
         if (!(km > 0)) return null;
         const marks = kinds.map(() => "?").join(", ");
         const r0 = d.db.prepare(`SELECT COUNT(*) AS n FROM rec_workout WHERE kind IN (${marks}) AND date BETWEEN ? AND ? AND distance_m >= ?`).get(...kinds, r.start, r.end, km * 1000) as { n: number };
+        return r0.n;
+      }
+      // 종목 이름(O-28 — 테니스는 운동 기록 other 의 제목으로만 남는다)
+      if (m.filter?.title && m.agg !== "sum") {
+        const marks = kinds.map(() => "?").join(", ");
+        const r0 = d.db.prepare(`SELECT COUNT(*) AS n FROM rec_workout WHERE kind IN (${marks}) AND date BETWEEN ? AND ? AND title LIKE ?`).get(...kinds, r.start, r.end, `%${m.filter.title}%`) as { n: number };
         return r0.n;
       }
       if (m.agg === "sum") {
@@ -396,7 +403,9 @@ function perSessionOrPace(text: string): boolean {
 const HAS_COUNTER = new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*(?:${COUNTER})`);
 
 const DAYS_OF_LEVEL: Record<Level, number> = { week: 7, month: 30, year: 365 };
-const WORKOUT_WORDS = /운동|헬스|러닝|달리기|달리|뛰기|조깅|웨이트|근력|수영|요가|필라테스|등산|자전거|홈트/;
+const WORKOUT_WORDS = /운동|헬스|러닝|달리기|달리|뛰기|조깅|웨이트|근력|수영|요가|필라테스|등산|자전거|홈트|테니스|배드민턴|탁구|골프|클라이밍|축구|농구|풋살/;
+/** 운동 기록 제목으로 세는 종목 */
+const SPORT_TITLE = /테니스|배드민턴|탁구|골프|클라이밍|수영|요가|필라테스|등산|자전거|축구|농구|풋살/;
 
 /**
  * 저축·잔액 꼴 돈 목표(H2-2): 가계부 한 줄 합(지출·수입)으로 셀 수 없다 — 지출 합으로 세면 「많이 쓰면 달성」이 된다.
@@ -470,6 +479,8 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
   if (WORKOUT_WORDS.test(text)) {
     if (/러닝|달리기|달리|뛰기|조깅/.test(text)) return { source: "workout", filter: { kind: "run" } };
     if (/웨이트|근력/.test(text)) return { source: "workout", filter: { kind: "weight" } };
+    const sport = SPORT_TITLE.exec(text);
+    if (sport && !/운동\s*(?:\d|[한두세네]|하기|가기)/.test(text)) return { source: "workout", filter: { title: sport[0] } };
     return { source: "workout" };
   }
   // 여행·식사 기록(H2-2). 「외식」은 식사 기록에 가를 칸이 없어 규칙이 읽지 않는다(모델 → check)

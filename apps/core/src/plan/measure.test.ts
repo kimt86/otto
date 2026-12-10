@@ -206,6 +206,10 @@ describe("sdkMeasureModel(가짜 queryFn)", () => {
 });
 
 describe("세는 법 — 계획 인터뷰 페르소나 평가에서 틀린 문장(O-28)", () => {
+  it("「테니스 30번 치기」는 운동 기록 제목 「테니스」 횟수", () => {
+    expect(draftByRules("2027년에 토요일 오전 테니스 30번 치기")?.measure).toMatchObject({ source: "workout", filter: { title: "테니스" }, agg: "count", target: 30 });
+  });
+
   it("「블로그 광고 수입 12번 받기」·「중고 판매 수입」은 월급을 빼고 센다(월급 12번만으로 달성되지 않게)", () => {
     expect(draftByRules("2027년에 블로그 광고 수입 12번 받기")).toMatchObject({ measure: { source: "income", filter: { except: "월급" }, agg: "count", target: 12 } });
     expect(draftByRules("2027년에 중고 판매 수입 6번")).toMatchObject({ measure: { source: "income", filter: { except: "월급" } } });
@@ -261,5 +265,11 @@ describe("세는 법 — 계획 인터뷰 페르소나 평가에서 틀린 문�
     expect(SOURCES.income.count(d, year, { source: "income", filter: { except: "월급" }, agg: "sum", period: "year", target: 1 })).toBe(210_000);
     expect(SOURCES.income.count(d, year, { source: "income", filter: { except: "월급" }, agg: "count", period: "year", target: 1 })).toBe(2);
     expect(SOURCES.workout.count(d, year, { source: "workout", filter: { kind: "run", minKm: "10" }, agg: "count", period: "year", target: 1 })).toBe(1);
+    // 종목은 제목으로(테니스 2번 · 수영 1번 중 테니스만)
+    const t = db.prepare("INSERT INTO rec_workout (date, kind, title, distance_m, metrics_json, created_at, updated_at) VALUES (?, 'other', ?, NULL, '{}', ?, ?)");
+    t.run("2027-04-05", "테니스", at, at);
+    t.run("2027-04-12", "주말 테니스 복식", at, at);
+    t.run("2027-04-13", "수영", at, at);
+    expect(SOURCES.workout.count(d, year, { source: "workout", filter: { title: "테니스" }, agg: "count", period: "year", target: 30 })).toBe(2);
   });
 });

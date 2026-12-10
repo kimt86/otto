@@ -50,7 +50,7 @@ export const EMPTY_IV: IvState = { view: null, text: "", picked: [], said: null,
 /** 장애물 칸 「없어」로 닫힌 표시(core NO_OBSTACLE) */
 export const NO_OBSTACLE = "장애물 없음";
 export const obstacleLine = (o: { if: string; then: string } | null | undefined): string | null =>
-  !o || (!o.if && !o.then) ? null : o.if === NO_OBSTACLE ? NO_OBSTACLE : `막히면 ${o.if} → ${o.then || "…"}`;
+  !o || (!o.if && !o.then) ? null : o.if === NO_OBSTACLE ? NO_OBSTACLE : o.then ? `막히면 ${o.if} → ${o.then}` : `막히면 ${o.if}`;
 
 export const editFromDraft = (d: InterviewDraft): ConfirmEdit => ({
   direction: { mode: "keep", text: d.direction },
