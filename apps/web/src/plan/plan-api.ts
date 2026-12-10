@@ -12,8 +12,9 @@
 //   GET    /api/plan/reviews/pending                  안 끝낸 바로 앞 주·달 — 이번 주·달 층 머리에 「지난 주 돌아보기」 + 인주 점
 //   GET    /api/plan/interview                        마지막 인터뷰(확정 안 한 것)
 //   POST   /api/plan/interview {scope?}               시작(201) · 이어 가기(200)
-//   POST   /api/plan/interview/:threadId/answer {answer, questionId}
-//   PATCH  /api/plan/interview/:threadId/draft {direction?, areas?, yearGoals?}
+//   POST   /api/plan/interview/:threadId/answer {answer, questionId, intent?}   한 턴(O-26 — 말 가르기·칸·다음 질문)
+//   POST   /api/plan/interview/:threadId/resume {from: held|here}       다시 열기
+//   PATCH  /api/plan/interview/:threadId/draft {direction?, areas?, yearGoals?[{text, measure?, obstacle?}]}
 //   POST   /api/plan/interview/:threadId/confirm      확정(이때만 life_plan·life_areas·goals 에 씀 — O-03)
 // 모양은 core plan/store.ts·plan/interview.ts 와 같게 둔다(바꾸면 둘 다).
 import { call } from "../api.ts";
@@ -119,34 +120,76 @@ export interface CreateResult {
 // ── 인터뷰(core plan/interview.ts InterviewView) ─────────────────────────────
 
 export type InterviewScope = "all" | "life" | "year";
-export type InterviewStep = "areas" | "vision" | "direction" | "goals" | "measures" | "draft" | "confirmed";
+export type InterviewStep = "areas" | "vision" | "direction" | "gate" | "goals" | "measures" | "obstacles" | "draft" | "confirmed";
+export type SlotStatus = "open" | "set" | "held";
+export type TurnKind = "answer" | "partial" | "dont_know" | "question_or_meta" | "correction" | "off_topic" | "skip";
+export type TurnMode = "ask" | "scene" | "reframe" | "hypotheses" | "reask" | "more" | "plan" | "gate";
+/** 말에 붙이는 뜻: choice 보기를 고름 · dont_know 「잘 모르겠어요」 · skip 「나중에」 */
+export type AnswerIntent = "choice" | "dont_know" | "skip";
+
+export interface InterviewChoice {
+  label: string;
+  description?: string;
+  value?: string;
+}
 
 export interface InterviewQuestion {
   id: string;
   step: Exclude<InterviewStep, "draft" | "confirmed">;
+  slot: string;
+  mode: TurnMode;
+  lead: string | null;
   text: string;
-  base: string;
-  by: "list" | "model";
-  choices?: string[];
+  choices: InterviewChoice[];
+  multi: boolean;
+  preset: string[];
+  by: "model" | "script";
+  summary: string[] | null;
   area?: string;
-  goals?: { text: string; explain: string }[];
+  goals?: { id: string; text: string; explain: string }[];
+}
+
+export interface Obstacle {
+  if: string;
+  then: string;
 }
 
 export interface DraftGoal {
+  id: string;
   text: string;
+  quote: string;
   measure: Measure;
   explain: string;
   overCap: boolean;
+  obstacle: Obstacle | null;
+}
+
+export interface DraftArea {
+  name: string;
+  vision: string;
+  quote: string;
+  status: SlotStatus;
 }
 
 export interface InterviewDraft {
   year: number;
   scope: InterviewScope;
   direction: string;
-  areas: { name: string; vision: string }[];
+  directionQuote: string;
+  directionStatus: SlotStatus;
+  areas: DraftArea[];
   yearGoals: DraftGoal[];
   cap: CapState;
   overCap: boolean;
+  held: { key: string; label: string }[];
+}
+
+export interface InterviewStepDot {
+  key: string;
+  label: string;
+  phase: 1 | 2;
+  status: SlotStatus;
+  current: boolean;
 }
 
 export interface InterviewView {
@@ -154,8 +197,13 @@ export interface InterviewView {
   scope: InterviewScope;
   year: number;
   step: InterviewStep;
+  phase: 1 | 2;
   question: InterviewQuestion | null;
-  draft: InterviewDraft | null;
+  draft: InterviewDraft;
+  steps: InterviewStepDot[];
+  recap: string[];
+  paused: boolean;
+  lastKind: TurnKind | null;
   progress: { done: number; total: number };
   startedAt: string;
   updatedAt: string;
@@ -165,7 +213,7 @@ export interface InterviewView {
 export interface DraftPatch {
   direction?: string;
   areas?: { name: string; vision: string }[];
-  yearGoals?: { text: string; measure?: Measure }[];
+  yearGoals?: { text: string; measure?: Measure; obstacle?: Obstacle | null }[];
 }
 
 export interface ConfirmResult {
@@ -217,8 +265,9 @@ export const planApi = {
   pendingReviews: () => call<{ pending: PendingReviewRef[] }>("/api/plan/reviews/pending"),
   interviewLatest: () => call<{ interview: InterviewView | null }>("/api/plan/interview"),
   interviewStart: (input: { scope?: InterviewScope } = {}) => call<{ resumed: boolean; interview: InterviewView }>("/api/plan/interview", json("POST", input)),
-  interviewAnswer: (threadId: string, answer: unknown, questionId?: string) =>
-    call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/answer`, json("POST", { answer, ...(questionId ? { questionId } : {}) })),
+  interviewAnswer: (threadId: string, answer: string | string[], questionId?: string, intent?: AnswerIntent) =>
+    call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/answer`, json("POST", { answer, ...(questionId ? { questionId } : {}), ...(intent ? { intent } : {}) })),
+  interviewResume: (threadId: string, from: "held" | "here") => call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/resume`, json("POST", { from })),
   interviewEditDraft: (threadId: string, patch: DraftPatch) => call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/draft`, json("PATCH", patch)),
   interviewConfirm: (threadId: string) => call<ConfirmResult>(`/api/plan/interview/${encodeURIComponent(threadId)}/confirm`, { method: "POST" }),
 };

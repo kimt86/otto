@@ -167,7 +167,7 @@ export function splitGoalLines(answer: unknown): string[] {
 /** 「~하면/~때 ~한다」 → {if, then}. 못 나누면 if 만 */
 export function splitIfThen(text: string): { if: string; then: string } {
   const s = squash(text);
-  const m = /^(.+?(?:면|때|때는|때면|경우))[\s,]+(.+)$/.exec(s);
+  const m = /^(.+?(?:면|때|때는|때면|땐|경우|에는|엔))[\s,]+(.+)$/.exec(s);
   return m ? { if: m[1]!.trim(), then: m[2]!.trim() } : { if: s, then: "" };
 }
 
@@ -304,7 +304,8 @@ export function scriptHypotheses(slot: SlotInfo, ctx: ScriptContext): Choice[] {
   if (slot.key === "direction") {
     const vs = ctx.visions.filter((v) => v.statement.trim()).slice(0, 3);
     const out: Choice[] = vs.map((v) => ({ label: `${josa(v.area, "을", "를")} 중심에`, description: shorten(v.statement, 40), value: /\d/.test(v.statement) ? `${josa(v.area, "을", "를")} 삶의 중심에 두고 산다` : `${squash(v.statement).replace(/[.。]$/, "")} — 이것을 삶의 중심에 두고 산다` }));
-    if (ctx.saved.direction.trim()) out.unshift({ label: "지난번 방향 그대로", description: shorten(ctx.saved.direction, 40), value: ctx.saved.direction });
+    // 지난번 방향은 지금 검사(1~2문장·숫자 없음)를 넘을 때만 — 고르면 같은 검사를 거친다
+    if (ctx.saved.direction.trim() && validateDirection(ctx.saved.direction).ok) out.unshift({ label: "지난번 방향 그대로", description: shorten(ctx.saved.direction, 40), value: ctx.saved.direction });
     while (out.length < 2) out.push(out.length ? { label: "편안하고 자유롭게", value: "서두르지 않고, 내가 고른 일로 편안하고 자유롭게 산다" } : { label: "건강하게 오래", value: "몸과 마음을 아끼며 오래 즐겁게 산다" });
     return out.slice(0, 3);
   }

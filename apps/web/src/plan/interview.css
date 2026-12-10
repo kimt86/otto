@@ -1,0 +1,469 @@
+/* 계획 인터뷰(O-26) — 종이 판. 대화 단 + 실시간 초안(넓은 화면 오른쪽 단 · 폰은 시트). 토큰만 쓴다(design/tokens.css). */
+
+/* 넓은 화면에서 초안 단까지 담게 지면을 넓힌다 */
+.plan-full .plan-full__page:has(.plan-iv) {
+  max-width: calc(1080px + 2 * var(--gutter));
+}
+.plan-full .plan-full__foot:has(.plan-iv-foot) {
+  max-width: calc(1080px + 2 * var(--gutter));
+  display: block;
+}
+
+.plan-iv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-7);
+  align-items: start;
+}
+.plan-iv__talk {
+  min-width: 0;
+  max-width: var(--measure);
+}
+.plan-iv__side {
+  display: none;
+}
+
+/* ── 걸음 점 ─────────────────────────────── */
+.plan-iv-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  margin: 0 0 var(--s-7);
+}
+.plan-iv-dots__phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  opacity: 0.55;
+  transition: opacity var(--m-settle);
+}
+.plan-iv-dots__phase--on {
+  opacity: 1;
+}
+.plan-iv-dots__title {
+  color: var(--ink-3);
+}
+.plan-iv-dots__row {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plan-iv-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  border: 1px solid var(--ink-3);
+  background: transparent;
+  transition: background-color var(--m-settle), transform var(--m-quick);
+}
+.plan-iv-dot--set {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.plan-iv-dot--held {
+  border-style: dashed;
+  border-color: var(--ink-3);
+}
+.plan-iv-dot--now {
+  background: var(--seal);
+  border-color: var(--seal);
+  transform: scale(1.25);
+}
+
+/* ── 한 턴 ─────────────────────────────── */
+.plan-iv-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.plan-iv-turn__said {
+  align-self: flex-end;
+  max-width: 85%;
+  margin: 0 0 var(--s-2);
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-2);
+  background: var(--paper-note);
+  color: var(--ink);
+  word-break: keep-all;
+  animation: d-rise var(--m-quick) both;
+}
+.plan-iv-turn__thinking {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-5) 0 0;
+  color: var(--ink-3);
+}
+.plan-iv-turn__ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  animation: d-rise var(--m-rise) both;
+}
+.plan-iv-turn__lead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin: 0;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.plan-iv-turn__q {
+  margin: 0;
+  max-width: 16em;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+.plan-iv-summary {
+  list-style: none;
+  margin: 0 0 var(--s-2);
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
+}
+.plan-iv-summary li {
+  padding: 2px 0;
+  color: var(--ink-2);
+}
+.plan-iv-summary li:first-child {
+  color: var(--ink);
+}
+
+.plan-iv-measures {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  counter-reset: g;
+}
+.plan-iv-measures li {
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.plan-iv-measures p {
+  margin: 0;
+}
+
+/* 보기: label + 설명 한 줄(AskUserQuestion 꼴). 고르면 인주 괘선 */
+.plan-iv-choices {
+  list-style: none;
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.plan-iv-choices--multi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  border-top: 0;
+}
+.plan-iv-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--row-min);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-left: 2px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--m-quick), border-color var(--m-quick);
+}
+.plan-iv-choice:hover {
+  background: var(--paper-sunk);
+  border-left-color: var(--seal);
+}
+.plan-iv-choice:active {
+  opacity: 0.7;
+}
+.plan-iv-choice:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.plan-iv-choice__desc {
+  color: var(--ink-3);
+}
+.plan-iv-choices--multi .plan-iv-choice {
+  width: auto;
+  min-height: var(--hit);
+  padding: var(--s-2) var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-round);
+}
+.plan-iv-choices--multi .plan-iv-choice--on {
+  border-color: var(--seal);
+  background: var(--seal-wash);
+  color: var(--seal);
+}
+
+/* 조용한 낱말: 잘 모르겠어요 · 나중에 */
+.plan-iv-quiet {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 0;
+  color: var(--ink-3);
+}
+.plan-iv-quiet button {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 4px;
+}
+.plan-iv-quiet button:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink-3);
+}
+
+/* 다시 열기 요약 */
+.plan-iv-recap {
+  margin: 0 0 var(--s-6);
+  padding: var(--s-4) var(--s-5);
+  border-left: 2px solid var(--seal);
+  background: var(--paper-raised);
+}
+.plan-iv-recap ul {
+  list-style: none;
+  margin: var(--s-2) 0 var(--s-2);
+  padding: 0;
+}
+.plan-iv-recap li {
+  padding: 2px 0;
+  color: var(--ink-2);
+}
+
+/* ── 실시간 초안 ─────────────────────────────── */
+.plan-iv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.plan-iv-panel__eyebrow {
+  color: var(--ink-3);
+}
+.plan-iv-panel__sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.plan-iv-panel__sec h2 {
+  margin: var(--s-3) 0 0;
+}
+.plan-iv-panel__direction {
+  margin: 0;
+  word-break: keep-all;
+}
+.plan-iv-panel__areas,
+.plan-iv-panel__goals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plan-iv-panel__areas li {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.plan-iv-panel__area {
+  color: var(--ink-2);
+}
+.plan-iv-panel__vision {
+  word-break: keep-all;
+}
+.plan-iv-panel__goals li {
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.plan-iv-panel__goals p {
+  margin: 0;
+}
+.plan-iv-panel__goals li[data-over] .plan-iv-panel__goal {
+  color: var(--ink-3);
+}
+.plan-iv-panel__if {
+  color: var(--ink-2);
+}
+.plan-iv-panel--now {
+  box-shadow: inset 2px 0 0 var(--seal);
+  padding-left: var(--s-2);
+}
+.plan-iv-blank {
+  display: inline-block;
+  min-width: 6em;
+  border-bottom: 1px dashed var(--ink-3);
+  color: transparent;
+  line-height: 1.2;
+}
+.plan-iv-blank--held {
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+}
+
+/* ── 아래 줄 ─────────────────────────────── */
+.plan-iv-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  max-width: var(--measure);
+}
+.plan-iv-foot__draft {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-round);
+  background: var(--paper);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
+  cursor: pointer;
+}
+.plan-answer__mic {
+  flex: none;
+  align-self: flex-end;
+}
+
+/* ── 확정 ─────────────────────────────── */
+.plan-iv-confirm__title {
+  margin: var(--s-3) 0 var(--s-6);
+}
+.plan-iv-confirm__sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: var(--s-6) 0 0;
+}
+.plan-iv-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.plan-iv-item__body p {
+  margin: 0;
+}
+.plan-iv-item__area {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: baseline;
+}
+.plan-iv-item--drop .plan-iv-item__body {
+  opacity: 0.4;
+  text-decoration: line-through;
+  text-decoration-color: var(--ink-3);
+}
+.plan-iv-modes {
+  display: flex;
+  gap: var(--s-1);
+  margin: 0;
+}
+.plan-iv-mode {
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-round);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.plan-iv-mode:hover {
+  color: var(--ink);
+}
+.plan-iv-mode--on {
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+.plan-iv-item--drop .plan-iv-mode--on {
+  border-color: var(--seal);
+  color: var(--seal);
+}
+.plan-iv-goalrow {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+}
+.plan-iv-goalrow > .plan-iv-item {
+  flex: 1;
+  min-width: 0;
+}
+.plan-iv-goalrow__up {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  margin-top: var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-round);
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.plan-iv-goalrow__up:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.plan-iv-goalrow--over .plan-iv-item__body {
+  opacity: 0.6;
+}
+.plan-iv-goalrow__note {
+  color: var(--seal);
+}
+.plan-iv-confirm__go {
+  padding: var(--s-6) 0;
+}
+
+/* 시작 화면 차례 */
+.plan-iv-start__parts {
+  list-style: none;
+  margin: 0 0 var(--s-6);
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.plan-iv-start__parts li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* ── 넓은 화면: 초안은 오른쪽 단(붙어 따라옴), 초안 단추는 숨김 ── */
+@media (min-width: 1000px) {
+  .plan-iv {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: var(--s-8);
+  }
+  .plan-iv__side {
+    display: block;
+    position: sticky;
+    top: 0;
+    padding: var(--s-5) 0 var(--s-5) var(--s-6);
+    border-left: 1px solid var(--rule);
+  }
+  .plan-iv-foot__draft {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-iv-turn__ask,
+  .plan-iv-turn__said {
+    animation: none;
+  }
+}

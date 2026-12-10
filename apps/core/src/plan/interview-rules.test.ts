@@ -75,6 +75,7 @@ describe("칸 검사", () => {
     expect(parseAreaNames(["취미·놀이", "취미·놀이"])).toEqual(["취미·놀이"]);
     expect(splitGoalLines("- 운동 100번\n2) 책 24권\n\n• 마음 편히")).toEqual(["운동 100번", "책 24권", "마음 편히"]);
     expect(splitIfThen("야근하는 날이면 아침에 20분 걷는다")).toEqual({ if: "야근하는 날이면", then: "아침에 20분 걷는다" });
+    expect(splitIfThen("야근이 이어지는 주에는 점심에 20분 걷는다")).toEqual({ if: "야근이 이어지는 주에는", then: "점심에 20분 걷는다" });
     expect(splitIfThen("비 오는 날")).toEqual({ if: "비 오는 날", then: "" });
     expect(josa("건강", "을", "를")).toBe("건강을");
     expect(josa("취미·놀이", "을", "를")).toBe("취미·놀이를");

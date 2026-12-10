@@ -2,18 +2,17 @@
 // 지면: 한 장에 이번 주 → 이번 달 → 올해 → (다가오는 해) → 인생, 글이 lead → title → display 로 커진다. 접이식 카드·+ 아이콘 카드 없음.
 // 주 목표 = 명조 문장 + 요일 점 줄 + 「3/4」 + 세는 법·위 목표 caption. 달 = 주 눈금 진척 선, 해 = 열두 달 띠, 인생 = 숫자 없는 display 문장.
 // 고도 눈금 「주 · 달 · 해 · 생」, 줄기(묶인 목표만 선, 켠 목표의 줄기만 인주). 목표 더하기 → OTTO 가 세는 법을 되묻고 「맞아요」를 눌러야 저장.
-// 상한 한 마디. 인터뷰: 질문 하나가 display, 위에 「n / m」, 답은 아래 OTTO 줄. 확정 전에는 저장되지 않는다.
-// DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 planActions·interviewActions 로 본다. 자료는 모두 가짜(지어낸 목표).
+// 상한 한 마디. 인터뷰 화면은 interview.test.tsx.
+// DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 planActions 로 본다. 자료는 모두 가짜(지어낸 목표).
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TabScreen } from "../App.tsx";
 import { parseHash } from "../nav.ts";
 import type { ProjectBoard } from "../projects/projects-api.ts";
-import type { ConfirmResult, CreateResult, DraftPatch, Goal, GoalPatch, InterviewView, Level, LifeInput, LifePlan, Measure, MeasureDraft, PlanApi, PlanOverview } from "./plan-api.ts";
+import type { ConfirmResult, CreateResult, Goal, GoalPatch, InterviewView, Level, LifeInput, LifePlan, Measure, MeasureDraft, PlanApi, PlanOverview } from "./plan-api.ts";
 import { IDLE, startEdit, withCheck, withTarget, type EditState, type LifeEdit } from "./plan-model.ts";
 import { capSentence, chainOf, countWord, dayWord, laneX, leftText, LIFE_NODE, LOOSE_X, periodLine, progressParts, shortWon, stemsOf, touchedDays, weekDots, yearBand } from "./altitude.ts";
 import { emptyAdd, emptyUi, planActions, PlanBody, type AddMap, type Beats, type PlanActions, type PlanUi } from "./plan-view.tsx";
-import { draftPatch, EMPTY_ANSWER, InterviewBody, interviewActions, togglePick, type AnswerState, type DraftEdit, type InterviewActions } from "./interview-view.tsx";
 
 // ── 가짜 API(메모리) ─────────────────────────────
 
@@ -66,24 +65,6 @@ function fakePlan(goals: Goal[] = [], life: LifePlan = { direction: "", areas: [
     const upcoming = next.length || o.upcoming ? { year: { level: "year" as const, period: NEXT_YEAR, goals: next, cap: CAPS.year, count: next.length, overCap: next.length > CAPS.year } } : {};
     return { date: "2026-12-08", levels, upcoming, life: s.life };
   };
-  const iv = (o: Partial<InterviewView>): InterviewView => ({
-    threadId: "t-iv",
-    scope: "all",
-    year: 2027,
-    step: "areas",
-    question: null,
-    draft: null,
-    progress: { done: 0, total: 4 },
-    startedAt: "2026-12-08T00:00:00.000Z",
-    updatedAt: "2026-12-08T00:00:00.000Z",
-    confirmedAt: null,
-    ...o,
-  });
-  const Q = {
-    areas: { id: "q-areas", step: "areas" as const, text: "인생에서 함께 살펴볼 영역을 골라 주세요.", base: "", by: "list" as const, choices: ["건강", "일", "가족"] },
-    direction: { id: "q-dir", step: "direction" as const, text: "한두 문장으로 묶으면 어떤 방향일까요?", base: "", by: "list" as const },
-    goals: { id: "q-goals", step: "goals" as const, text: "2027년에 이루고 싶은 목표를 한 줄에 하나씩 적어 주세요.", base: "", by: "list" as const },
-  };
   const api = {
     overview: vi.fn(async () => overview()),
     draft: vi.fn(async (text: string, level: Level): Promise<MeasureDraft> => {
@@ -125,59 +106,22 @@ function fakePlan(goals: Goal[] = [], life: LifePlan = { direction: "", areas: [
     beats: vi.fn(async () => ({ date: "2026-12-08", beats: {} as Beats })),
     goalTodos: vi.fn(async (_id: string, _p: { start: string; end: string }) => [] as Awaited<ReturnType<PlanApi["goalTodos"]>>),
     pendingReviews: vi.fn(async () => ({ pending: [] as Awaited<ReturnType<PlanApi["pendingReviews"]>>["pending"] })),
+    // 인터뷰는 interview.test.tsx 에서 본다 — 여기서는 「없음」만
     interviewLatest: vi.fn(async () => ({ interview: s.interview })),
-    interviewStart: vi.fn(async () => {
-      s.interview = iv({ step: "areas", question: Q.areas });
-      return { resumed: false, interview: s.interview };
+    interviewStart: vi.fn(async (): Promise<{ resumed: boolean; interview: InterviewView }> => {
+      throw new Error("이 시험에서 쓰지 않음");
     }),
-    interviewAnswer: vi.fn(async (_t: string, answer: unknown, questionId?: string) => {
-      const cur = s.interview!;
-      if (questionId !== cur.question?.id) throw new Error("다른 질문");
-      if (cur.step === "areas") s.interview = iv({ step: "direction", question: Q.direction, progress: { done: 1, total: 4 } });
-      else if (cur.step === "direction") s.interview = iv({ step: "goals", question: Q.goals, progress: { done: 2, total: 4 } });
-      else
-        s.interview = iv({
-          step: "draft",
-          progress: { done: 4, total: 4 },
-          draft: {
-            year: 2027,
-            scope: "all",
-            direction: "몸과 마음을 함께 돌보며 꾸준히 배운다",
-            areas: [
-              { name: "건강", vision: "아프지 않고 오래 달리는 사람" },
-              { name: "일", vision: "작은 것을 끝까지 만드는 사람" },
-            ],
-            yearGoals: [
-              { text: "운동 꾸준히 하기", measure: { source: "check" }, explain: "셀 수 있는 기록이 없어 완료 체크로 확인", overCap: false },
-              { text: "책 읽기", measure: { source: "check" }, explain: "셀 수 있는 기록이 없어 완료 체크로 확인", overCap: false },
-            ],
-            cap: { level: "year", cap: 5, count: 2, overCap: false },
-            overCap: false,
-          },
-        });
-      void answer;
-      return { interview: s.interview! };
+    interviewAnswer: vi.fn(async (): Promise<{ interview: InterviewView }> => {
+      throw new Error("이 시험에서 쓰지 않음");
     }),
-    interviewEditDraft: vi.fn(async (_t: string, patch: DraftPatch) => {
-      const d = s.interview!.draft!;
-      s.interview = iv({
-        ...s.interview!,
-        draft: {
-          ...d,
-          ...(patch.direction !== undefined ? { direction: patch.direction } : {}),
-          ...(patch.areas ? { areas: patch.areas } : {}),
-          ...(patch.yearGoals ? { yearGoals: patch.yearGoals.map((g) => ({ text: g.text, measure: g.measure ?? { source: "check" }, explain: "", overCap: false })) } : {}),
-        },
-      });
-      return { interview: s.interview };
+    interviewResume: vi.fn(async (): Promise<{ interview: InterviewView }> => {
+      throw new Error("이 시험에서 쓰지 않음");
+    }),
+    interviewEditDraft: vi.fn(async (): Promise<{ interview: InterviewView }> => {
+      throw new Error("이 시험에서 쓰지 않음");
     }),
     interviewConfirm: vi.fn(async (): Promise<ConfirmResult> => {
-      const d = s.interview!.draft!;
-      s.life = { direction: d.direction, areas: d.areas.map((a, i) => ({ id: i + 1, name: a.name, vision: a.vision, sort: i })), updatedAt: "2026-12-08T00:00:00.000Z" };
-      const made = d.yearGoals.map((g, i) => goal(`y-${i}`, "year", g.text, g.measure));
-      s.goals.push(...made);
-      s.interview = iv({ ...s.interview!, step: "confirmed", confirmedAt: "2026-12-08T00:00:00.000Z" });
-      return { interview: s.interview, life: s.life, goals: made, skipped: [], cap: { level: "year", cap: 5, count: made.length, overCap: false } };
+      throw new Error("이 시험에서 쓰지 않음");
     }),
   } satisfies PlanApi;
   return { api, s, overview };
@@ -464,78 +408,6 @@ describe("고도 — 지면", () => {
     expect(r("#/plan")).toContain("tabscreen--plan");
     expect(r("#/plan/interview")).toContain('aria-label="계획 인터뷰"');
     expect(r("#/plan/review/week/2026-12-07")).toContain('aria-label="돌아보기"');
-  });
-});
-
-// ── 인터뷰 ─────────────────────────────
-
-function ivHarness(f: ReturnType<typeof fakePlan>) {
-  const st = { view: null as InterviewView | null, answer: EMPTY_ANSWER as AnswerState, edit: null as DraftEdit | null };
-  const act: InterviewActions = interviewActions(f.api, {
-    get: () => st,
-    setView: (v) => (st.view = v),
-    setAnswer: (a) => (st.answer = a),
-    setEdit: (e) => (st.edit = e),
-    setBusy: () => {},
-    onError: (e) => {
-      throw e;
-    },
-  });
-  const html = () => renderToStaticMarkup(<InterviewBody view={st.view} answer={st.answer} edit={st.edit} act={act} />);
-  return { st, act, html };
-}
-
-describe("인터뷰 — 전체 화면", () => {
-  it("시작 화면: display 한 문장 + 주 단추 「처음부터」 + 낱말 둘", () => {
-    const h = ivHarness(fakePlan());
-    const html = h.html();
-    expect(html).toContain('class="plan-full"');
-    expect(html).toContain("10분이면 돼요.");
-    expect(html.match(/class="d-button/g)?.length).toBe(1);
-    expect(html).toContain("인생만");
-    expect(html).toContain("올해 목표만");
-  });
-
-  it("질문 하나가 display 로 가운데, 위에 「1 / 4」, 답은 아래 OTTO 줄 — 보기는 낱말로 고른다", async () => {
-    const f = fakePlan();
-    const h = ivHarness(f);
-    await h.act.start("all");
-    let html = h.html();
-    expect(html).toContain("plan-full__page--center");
-    expect(html).toMatch(/<h1 class="t-display plan-iv-q__text">인생에서 함께 살펴볼 영역을 골라 주세요.<\/h1>/);
-    expect(html).toContain(">1 / 4<");
-    expect(html).toContain("data-answer=");
-    expect(html).toContain('aria-label="보내기"');
-    h.act.setAnswer(togglePick(h.st.answer, "건강"));
-    html = h.html();
-    expect(html).toMatch(/aria-pressed="true"[^>]*><span class="d-word__text">건강/);
-    await h.act.answer();
-    expect(f.api.interviewAnswer).toHaveBeenCalledWith("t-iv", ["건강"], "q-areas");
-    expect(h.html()).toContain(">2 / 4<");
-  });
-
-  it("초안은 고칠 수 있는 글로 놓이고 「확정」해야 저장된다(고친 칸만 PATCH 뒤 confirm)", async () => {
-    const f = fakePlan();
-    const h = ivHarness(f);
-    await h.act.start("all");
-    h.act.setAnswer({ text: "", picked: ["건강"] });
-    await h.act.answer();
-    h.act.setAnswer({ text: "꾸준히", picked: [] });
-    await h.act.answer();
-    h.act.setAnswer({ text: "책 읽기", picked: [] });
-    await h.act.answer();
-    expect(h.st.view?.step).toBe("draft");
-    expect(f.s.life.direction).toBe("");
-    const html = h.html();
-    expect(html).toContain("이렇게 정리했어요.");
-    expect(html).toContain("확정");
-    h.act.setEdit({ ...h.st.edit!, direction: "몸과 마음을 함께 돌본다" });
-    expect(draftPatch(h.st.view!.draft!, h.st.edit!)).toEqual({ direction: "몸과 마음을 함께 돌본다" });
-    await h.act.confirm();
-    expect(f.api.interviewEditDraft).toHaveBeenCalledWith("t-iv", { direction: "몸과 마음을 함께 돌본다" });
-    expect(f.api.interviewConfirm).toHaveBeenCalled();
-    expect(f.s.life.direction).toBe("몸과 마음을 함께 돌본다");
-    expect(h.html()).toContain("계획에 놓았어요.");
   });
 });
 

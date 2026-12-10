@@ -1,260 +1,525 @@
-// 계획 인터뷰 — 전체 화면 지면(#/plan/interview, docs/design.md §5.2, O-03·O-08).
-// 질문 하나가 display 로 화면 가운데, 위에 「3 / 8」, 답은 맨 아래 OTTO 줄(점 · 명조 입력 · ↑). 말풍선·카드 없음.
-//   - 인터뷰가 없으면: 「처음부터」(주 단추) · 인생만 · 올해 목표만. 확정 안 한 인터뷰가 있으면 그것을 이어 간다.
-//   - 질문: 영역 고르기(낱말을 눌러 고름 + 직접 적기) → 영역마다 모습 → 방향 → 올해 목표 → 세는 법 확인(「맞아요」 또는 바꿀 말).
-//   - 초안: 방향·영역·올해 목표가 고칠 수 있는 글로 놓이고 「확정」 — 고친 칸만 draft PATCH 뒤 confirm. 확정 전에는 아무것도 저장되지 않는다.
-// 몸(InterviewBody)은 상태 없는 부품 — 시험은 정적 그림 + interviewActions.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Button, Field, Icon, Lead, OttoDot, WordLinks } from "../design/index.ts";
-import { planApi, type DraftPatch, type InterviewDraft, type InterviewQuestion, type InterviewScope, type InterviewView, type Measure, type PlanApi } from "./plan-api.ts";
+// 계획 인터뷰 화면(#/plan/interview — O-26, docs/design.md §5.2 「인터뷰」). 종이 판, 질문 하나씩.
+//   - 대화 단: 방금 내 말(보내자마자 보이는 메아리) → OTTO 반영 한 문장 → 질문(display) → 보기(label+설명, AskUserQuestion 꼴)
+//     → 조용한 낱말 「잘 모르겠어요 · 나중에」(늘). 답은 맨 아래 OTTO 줄(글 + 받아쓰기 + 보내기). 모델이 생각하는 동안 생각 점.
+//   - 실시간 초안: 칸이 채워지는 대로 방향·영역 모습·올해 목표·장애물이 놓인다. 보류한 칸은 빈칸. 넓은 화면은 오른쪽 단, 폰은 「초안」 시트.
+//   - 위에 1부·2부 걸음 점(채움·보류·지금). 다시 열면 3줄 요약 + 「이어서 · 보류한 칸부터」.
+//   - 확정: 예/아니오가 아니라 항목마다 그대로 · 고치기 · 빼기(그대로가 기본). 올해 목표가 다섯을 넘으면 순서를 골라 위 다섯을 정한다.
+// 몸(InterviewBody)은 상태 없는 부품 — 시험은 정적 그림 + interviewActions(React 없이).
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Button, Field, Icon, Lead, OttoDot, Sheet, WordLinks } from "../design/index.ts";
+import { DictateButton } from "../dictate-button.tsx";
+import { planApi, type AnswerIntent, type DraftPatch, type InterviewChoice, type InterviewDraft, type InterviewQuestion, type InterviewScope, type InterviewStepDot, type InterviewView, type PlanApi } from "./plan-api.ts";
 import { PLAN_HASH } from "./plan-model.ts";
 import { capSentence } from "./altitude.ts";
 import { FullPage } from "./review-view.tsx";
+import "./interview.css";
 
-export interface AnswerState {
+// ── 상태 ─────────────────────────────
+
+export type ItemMode = "keep" | "edit" | "drop";
+
+/** 확정 화면에서 항목마다 고른 것 */
+export interface ConfirmEdit {
+  direction: { mode: ItemMode; text: string };
+  areas: { name: string; mode: ItemMode; vision: string }[];
+  goals: { id: string; mode: ItemMode; text: string; ifText: string; thenText: string }[];
+}
+
+export interface IvState {
+  view: InterviewView | null;
+  /** 글 칸 */
   text: string;
-  /** 영역 고르기에서 고른 보기 */
+  /** 여럿 고르기(영역)에서 고른 것 */
   picked: string[];
+  /** 방금 보낸 내 말(보내자마자 보이고, 답이 와도 남는다) */
+  said: string | null;
+  busy: boolean;
+  /** 다시 연 인터뷰의 3줄 요약을 보이나 */
+  recap: boolean;
+  /** 폰: 초안 시트 */
+  sheet: boolean;
+  edit: ConfirmEdit | null;
 }
-export const EMPTY_ANSWER: AnswerState = { text: "", picked: [] };
 
-export interface DraftEdit {
-  direction: string;
-  areas: { name: string; vision: string }[];
-  yearGoals: { text: string; measure: Measure; explain: string; overCap: boolean }[];
-}
+export const EMPTY_IV: IvState = { view: null, text: "", picked: [], said: null, busy: false, recap: false, sheet: false, edit: null };
 
-export const editFromDraft = (d: InterviewDraft): DraftEdit => ({
-  direction: d.direction,
-  areas: d.areas.map((a) => ({ ...a })),
-  yearGoals: d.yearGoals.map((g) => ({ ...g })),
+export const editFromDraft = (d: InterviewDraft): ConfirmEdit => ({
+  direction: { mode: "keep", text: d.direction },
+  areas: d.areas.map((a) => ({ name: a.name, mode: "keep", vision: a.vision })),
+  goals: d.yearGoals.map((g) => ({ id: g.id, mode: "keep", text: g.text, ifText: g.obstacle?.if ?? "", thenText: g.obstacle?.then ?? "" })),
 });
 
-/** 질문에 보낼 답(빈 답이면 null): 영역은 배열, 세는 법은 글이 없으면 true(「맞아요」), 나머지는 글 */
-export function answerValue(q: InterviewQuestion, a: AnswerState, yes = false): unknown {
-  if (q.step === "measures") return yes ? true : a.text.trim() || null;
-  if (q.step === "areas") {
-    const typed = a.text
-      .split(/[,，、/\n]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const all = [...a.picked, ...typed.filter((t) => !a.picked.includes(t))];
-    return all.length ? all : null;
-  }
-  return a.text.trim() || null;
-}
-
-export function togglePick(a: AnswerState, choice: string): AnswerState {
-  return { ...a, picked: a.picked.includes(choice) ? a.picked.filter((c) => c !== choice) : [...a.picked, choice] };
-}
-
-/** 초안 고친 칸만 PATCH 로(범위 밖 칸은 보내지 않는다 — core 가 400). 고친 것이 없으면 null */
-export function draftPatch(d: InterviewDraft, e: DraftEdit): DraftPatch | null {
+/** 확정 전 PATCH: 빼기는 빼고, 고치기는 고친 글로, 순서는 고른 차례. 바뀐 것이 없으면 null(범위 밖 칸은 보내지 않는다 — core 가 400) */
+export function confirmPatch(d: InterviewDraft, e: ConfirmEdit): DraftPatch | null {
   const p: DraftPatch = {};
-  const lifeOk = d.scope !== "year";
-  const goalsOk = d.scope !== "life";
-  if (lifeOk && e.direction.trim() !== d.direction) p.direction = e.direction.trim();
-  const areas = e.areas.map((a) => ({ name: a.name.trim(), vision: a.vision.trim() })).filter((a) => a.name);
-  if (lifeOk && JSON.stringify(areas) !== JSON.stringify(d.areas)) p.areas = areas;
-  const goals = e.yearGoals.map((g) => ({ ...g, text: g.text.trim() })).filter((g) => g.text);
-  const same = goals.length === d.yearGoals.length && goals.every((g, i) => g.text === d.yearGoals[i]!.text);
-  // 같은 문장은 세는 법을 그대로, 바뀐 문장은 세는 법을 빼서 core 가 다시 초안
-  if (goalsOk && !same) p.yearGoals = goals.map((g) => (d.yearGoals.some((o) => o.text === g.text) ? { text: g.text, measure: g.measure } : { text: g.text }));
+  if (d.scope !== "year") {
+    const dir = e.direction.mode === "drop" ? "" : e.direction.text.trim();
+    if (dir !== d.direction) p.direction = dir;
+    const areas = e.areas.filter((a) => a.mode !== "drop" && a.name.trim()).map((a) => ({ name: a.name.trim(), vision: a.vision.trim() }));
+    if (JSON.stringify(areas) !== JSON.stringify(d.areas.map((a) => ({ name: a.name, vision: a.vision })))) p.areas = areas;
+  }
+  if (d.scope !== "life") {
+    const kept = e.goals.filter((g) => g.mode !== "drop" && g.text.trim());
+    const changed =
+      kept.length !== d.yearGoals.length ||
+      kept.some((g, i) => {
+        const o = d.yearGoals[i]!;
+        return g.id !== o.id || g.text.trim() !== o.text || g.ifText.trim() !== (o.obstacle?.if ?? "") || g.thenText.trim() !== (o.obstacle?.then ?? "");
+      });
+    if (changed)
+      p.yearGoals = kept.map((g) => {
+        const o = d.yearGoals.find((x) => x.id === g.id);
+        const text = g.text.trim();
+        const obstacle = g.ifText.trim() || g.thenText.trim() ? { if: g.ifText.trim(), then: g.thenText.trim() } : null;
+        // 같은 문장이면 세는 법을 그대로, 바뀐 문장은 세는 법을 빼서 core 가 다시 초안
+        return o && o.text === text ? { text, measure: o.measure, obstacle } : { text, obstacle };
+      });
+  }
   return Object.keys(p).length ? p : null;
 }
 
-/** 위의 「3 / 8」: 지금 질문 번호 / 전체 */
-export const stepText = (v: InterviewView): string => `${Math.min(v.progress.done + 1, Math.max(v.progress.total, 1))} / ${Math.max(v.progress.total, 1)}`;
+/** 목표 순서 바꾸기(i 를 한 칸 위로 = -1) */
+export function moveGoal(e: ConfirmEdit, i: number, by: -1 | 1): ConfirmEdit {
+  const j = i + by;
+  if (j < 0 || j >= e.goals.length) return e;
+  const goals = [...e.goals];
+  [goals[i], goals[j]] = [goals[j]!, goals[i]!];
+  return { ...e, goals };
+}
+
+/** 말 보내기 몸: send 글·영역 고름 · choice 보기 하나 · dont_know · skip. 보낼 게 없으면 null */
+export function payloadFor(q: InterviewQuestion, s: Pick<IvState, "text" | "picked">, how: "send" | "choice" | "dont_know" | "skip", choice?: InterviewChoice): { answer: string | string[]; intent?: AnswerIntent } | null {
+  if (how === "dont_know") return { answer: "잘 모르겠어요", intent: "dont_know" };
+  if (how === "skip") return { answer: "나중에", intent: "skip" };
+  if (how === "choice" && choice) return { answer: choice.value ?? choice.label, intent: "choice" };
+  if (q.multi) {
+    const typed = s.text
+      .split(/[,，、/\n]/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const all = [...s.picked, ...typed.filter((t) => !s.picked.includes(t))];
+    return all.length ? { answer: all, intent: "choice" } : null;
+  }
+  const t = s.text.trim();
+  return t ? { answer: t } : null;
+}
+
+export const echoOf = (p: { answer: string | string[] }): string => (Array.isArray(p.answer) ? p.answer.join(", ") : p.answer);
+
+/** 위 이름: 「1부 · 인생」 · 「2부 · 2027년」 · 「확정 전」 */
+export function phaseTitle(v: InterviewView): string {
+  if (v.step === "draft") return "확정 전";
+  if (v.step === "confirmed") return "확정";
+  return v.phase === 1 ? "1부 · 인생" : `2부 · ${v.year}년`;
+}
+
+export function dotsByPhase(v: InterviewView): { phase: 1 | 2; title: string; dots: InterviewStepDot[] }[] {
+  const out: { phase: 1 | 2; title: string; dots: InterviewStepDot[] }[] = [];
+  const p1 = v.steps.filter((s) => s.phase === 1);
+  const p2 = v.steps.filter((s) => s.phase === 2);
+  if (p1.length) out.push({ phase: 1, title: "1부 영역·모습·방향", dots: p1 });
+  if (p2.length) out.push({ phase: 2, title: `2부 ${v.year}년 목표`, dots: p2 });
+  return out;
+}
 
 // ── 단추 일 ─────────────────────────────
 
 export interface InterviewActions {
   start(scope: InterviewScope): Promise<void>;
-  setAnswer(a: AnswerState): void;
-  /** 지금 질문에 답 보내기. yes 는 세는 법 「맞아요」 */
-  answer(yes?: boolean): Promise<void>;
-  setEdit(e: DraftEdit): void;
-  /** 고친 칸 PATCH → confirm */
+  setText(t: string): void;
+  toggle(label: string): void;
+  /** 글·영역 보내기 / 보기 고르기 / 잘 모르겠어요 / 나중에 */
+  say(how: "send" | "choice" | "dont_know" | "skip", choice?: InterviewChoice): Promise<void>;
+  resume(from: "held" | "here"): Promise<void>;
+  closeRecap(): void;
+  openSheet(open: boolean): void;
+  setEdit(e: ConfirmEdit): void;
   confirm(): Promise<void>;
 }
 
 export function interviewActions(
-  api: Pick<PlanApi, "interviewStart" | "interviewAnswer" | "interviewEditDraft" | "interviewConfirm">,
-  o: {
-    get: () => { view: InterviewView | null; answer: AnswerState; edit: DraftEdit | null };
-    setView: (v: InterviewView) => void;
-    setAnswer: (a: AnswerState) => void;
-    setEdit: (e: DraftEdit | null) => void;
-    setBusy: (b: boolean) => void;
-    onError: (e: unknown) => void;
-  },
+  api: Pick<PlanApi, "interviewStart" | "interviewAnswer" | "interviewResume" | "interviewEditDraft" | "interviewConfirm">,
+  o: { get: () => IvState; set: (patch: Partial<IvState>) => void; onError: (e: unknown) => void },
 ): InterviewActions {
-  const show = (v: InterviewView) => {
-    o.setView(v);
-    o.setAnswer(EMPTY_ANSWER);
-    o.setEdit(v.draft && v.step === "draft" ? editFromDraft(v.draft) : null);
-  };
-  const busy = async (f: () => Promise<void>) => {
-    o.setBusy(true);
+  const show = (v: InterviewView, extra: Partial<IvState> = {}) =>
+    o.set({ view: v, text: "", picked: v.question?.preset ?? [], edit: v.step === "draft" ? editFromDraft(v.draft) : null, busy: false, ...extra });
+  const run = async (f: () => Promise<void>, undo: Partial<IvState> = {}) => {
+    if (o.get().busy) return;
+    o.set({ busy: true });
     try {
       await f();
     } catch (e) {
+      o.set({ busy: false, ...undo });
       o.onError(e);
-    } finally {
-      o.setBusy(false);
     }
   };
   return {
-    start: (scope) =>
-      busy(async () => {
-        const r = await api.interviewStart({ scope });
-        show(r.interview);
+    start: (scope) => run(async () => show((await api.interviewStart({ scope })).interview, { said: null })),
+    setText: (t) => o.set({ text: t }),
+    toggle: (label) => {
+      const p = o.get().picked;
+      o.set({ picked: p.includes(label) ? p.filter((x) => x !== label) : [...p, label] });
+    },
+    say: (how, choice) => {
+      const s = o.get();
+      const q = s.view?.question;
+      if (!s.view || !q || s.busy) return Promise.resolve();
+      const p = payloadFor(q, s, how, choice);
+      if (!p) return Promise.resolve();
+      const before = { text: s.text, picked: s.picked, said: s.said };
+      // 보내자마자 내 말을 보인다(메아리) — 실패하면 되돌린다
+      o.set({ said: echoOf(p), text: "", recap: false });
+      return run(async () => show((await api.interviewAnswer(s.view!.threadId, p.answer, q.id, p.intent)).interview), before);
+    },
+    resume: (from) =>
+      run(async () => {
+        const v = o.get().view;
+        if (!v) return;
+        show((await api.interviewResume(v.threadId, from)).interview, { recap: false, said: null });
       }),
-    setAnswer: o.setAnswer,
-    answer: (yes = false) =>
-      busy(async () => {
-        const { view, answer } = o.get();
-        const q = view?.question;
-        if (!view || !q) return;
-        const value = answerValue(q, answer, yes);
-        if (value === null) return;
-        const r = await api.interviewAnswer(view.threadId, value, q.id);
-        show(r.interview);
-      }),
-    setEdit: (e) => o.setEdit(e),
+    closeRecap: () => o.set({ recap: false }),
+    openSheet: (open) => o.set({ sheet: open }),
+    setEdit: (e) => o.set({ edit: e }),
     confirm: () =>
-      busy(async () => {
+      run(async () => {
         const { view, edit } = o.get();
-        if (!view?.draft || view.step !== "draft") return;
-        const patch = edit ? draftPatch(view.draft, edit) : null;
+        if (view?.step !== "draft") return o.set({ busy: false });
+        const patch = edit ? confirmPatch(view.draft, edit) : null;
         if (patch) await api.interviewEditDraft(view.threadId, patch);
-        const r = await api.interviewConfirm(view.threadId);
-        show(r.interview);
+        show((await api.interviewConfirm(view.threadId)).interview);
       }),
   };
 }
 
-// ── 그림 ─────────────────────────────
+// ── 그림: 조각 ─────────────────────────────
 
-/** 맨 아래 답 줄 — OTTO 줄과 같은 꼴(점 · 명조 입력 · 인주 ↑) */
-function AnswerLine({ q, answer, busy, act }: { q: InterviewQuestion; answer: AnswerState; busy: boolean; act: InterviewActions }) {
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void act.answer();
-  };
-  const ready = answerValue(q, answer) !== null;
+function Dots({ v }: { v: InterviewView }) {
   return (
-    <form className="plan-answer" onSubmit={submit} data-answer>
-      <span className="plan-answer__dot">
-        <OttoDot state={busy ? "thinking" : "idle"} size={12} label="" />
-      </span>
-      <textarea
-        className="plan-answer__input t-lead"
-        rows={1}
-        value={answer.text}
-        aria-label={q.step === "measures" ? "바꿀 말" : "답"}
-        placeholder={q.step === "areas" ? "직접 적기" : q.step === "measures" ? "바꿀 말" : "답하기"}
-        onChange={(e) => act.setAnswer({ ...answer, text: e.target.value })}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            void act.answer();
-          }
-        }}
-      />
-      <button type="submit" className="plan-answer__send" disabled={busy || !ready} aria-label="보내기" data-send>
-        <Icon name="send" size={18} />
-      </button>
-    </form>
+    <div className="plan-iv-dots" data-dots>
+      {dotsByPhase(v).map((g) => (
+        <div key={g.phase} className={`plan-iv-dots__phase${g.phase === v.phase ? " plan-iv-dots__phase--on" : ""}`}>
+          <span className="t-caption plan-iv-dots__title">{g.title}</span>
+          <ol className="plan-iv-dots__row" aria-label={g.title}>
+            {g.dots.map((d) => (
+              <li key={d.key} className={`plan-iv-dot plan-iv-dot--${d.status}${d.current ? " plan-iv-dot--now" : ""}`} title={d.label} aria-label={`${d.label} — ${d.current ? "지금" : d.status === "set" ? "채움" : d.status === "held" ? "보류" : "남음"}`} />
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
   );
 }
 
-function Question({ q, answer, busy, act }: { q: InterviewQuestion; answer: AnswerState; busy: boolean; act: InterviewActions }) {
+const Blank = ({ held }: { held: boolean }) => <span className={`plan-iv-blank${held ? " plan-iv-blank--held" : ""}`}>{held ? "보류" : "　"}</span>;
+
+/** 실시간 초안 */
+export function DraftPanel({ v }: { v: InterviewView }) {
+  const d = v.draft;
+  const cur = v.question?.slot;
   return (
-    <div className="plan-iv-q" data-question={q.id} data-step={q.step} key={q.id}>
-      <p className="t-label plan-iv-q__who">
-        <OttoDot size={8} label="" /> OTTO 가 묻는 것
-      </p>
-      <h1 className="t-display plan-iv-q__text">{q.text}</h1>
-      {q.step === "areas" && q.choices && (
-        <WordLinks className="plan-iv-q__choices" items={q.choices.map((c) => ({ label: c, current: answer.picked.includes(c), onClick: () => act.setAnswer(togglePick(answer, c)) }))} />
-      )}
-      {q.step === "measures" && q.goals && (
-        <>
-          <ul className="plan-iv-q__goals">
-            {q.goals.map((g) => (
-              <li key={g.text}>
-                <p className="t-lead">{g.text}</p>
-                <p className="t-caption">{g.explain}</p>
+    <div className="plan-iv-panel" data-draft-panel>
+      <p className="t-label plan-iv-panel__eyebrow">초안 · 확정 전에는 어디에도 쓰지 않아요</p>
+      {d.scope !== "year" && (
+        <section className="plan-iv-panel__sec">
+          <h2 className="t-label">방향</h2>
+          <p className={`t-lead plan-iv-panel__direction${cur === "direction" ? " plan-iv-panel--now" : ""}`} data-status={d.directionStatus}>
+            {d.direction || <Blank held={d.directionStatus === "held"} />}
+          </p>
+          {d.areas.length > 0 && <h2 className="t-label">영역과 모습</h2>}
+          <ul className="plan-iv-panel__areas">
+            {d.areas.map((a) => (
+              <li key={a.name} data-status={a.status} className={cur === `vision:${a.name}` ? "plan-iv-panel--now" : undefined}>
+                <span className="t-ui plan-iv-panel__area">{a.name}</span>
+                <span className="t-body plan-iv-panel__vision">{a.vision || <Blank held={a.status === "held"} />}</span>
               </li>
             ))}
           </ul>
-          <WordLinks items={[{ label: "맞아요", seal: true, disabled: busy, onClick: () => void act.answer(true) }]} />
-        </>
+        </section>
+      )}
+      {d.scope !== "life" && (
+        <section className="plan-iv-panel__sec">
+          <h2 className="t-label">{d.year}년 목표</h2>
+          {d.yearGoals.length === 0 ? (
+            <p className="t-body t-ink-3">{v.draft.held.some((h) => h.key === "goals") ? <Blank held /> : "아직 없어요"}</p>
+          ) : (
+            <ol className="plan-iv-panel__goals">
+              {d.yearGoals.map((g) => (
+                <li key={g.id} data-over={g.overCap || undefined}>
+                  <p className="t-body plan-iv-panel__goal">{g.text}</p>
+                  <p className="t-caption">{g.explain}</p>
+                  {g.obstacle && (
+                    <p className="t-caption plan-iv-panel__if">
+                      막히면 {g.obstacle.if} → {g.obstacle.then || "…"}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
       )}
     </div>
   );
 }
 
-function DraftForm({ view, edit, busy, act }: { view: InterviewView; edit: DraftEdit; busy: boolean; act: InterviewActions }) {
-  const d = view.draft!;
-  const lifeEditable = d.scope !== "year";
-  const set = (patch: Partial<DraftEdit>) => act.setEdit({ ...edit, ...patch });
+function Recap({ v, act }: { v: InterviewView; act: InterviewActions }) {
   return (
-    <div className="plan-iv-draft" data-draft>
-      <p className="t-label">초안 · 고칠 곳만 고치세요</p>
-      <h1 className="t-display plan-iv-draft__title">이렇게 정리했어요.</h1>
-      <section className="plan-iv-draft__sec" data-draft-life>
-        {lifeEditable ? (
-          <Field label="방향" serif multiline value={edit.direction} onChange={(t) => set({ direction: t })} />
-        ) : (
-          <>
-            <p className="t-label">방향</p>
-            <p className="t-lead">{d.direction || "아직 없어요"}</p>
-          </>
-        )}
-        {edit.areas.map((a, i) => (
-          <div key={i} className="plan-iv-draft__area" data-edit-area={i}>
-            {lifeEditable ? (
-              <>
-                <Field label="영역" value={a.name} onChange={(t) => set({ areas: edit.areas.map((x, j) => (j === i ? { ...x, name: t } : x)) })} />
-                <Field label={`${a.name || "이 영역"}에서 되고 싶은 모습`} serif value={a.vision} onChange={(t) => set({ areas: edit.areas.map((x, j) => (j === i ? { ...x, vision: t } : x)) })} />
-                <WordLinks items={[{ label: "이 영역 빼기", onClick: () => set({ areas: edit.areas.filter((_, j) => j !== i) }) }]} />
-              </>
-            ) : (
-              <>
-                <p className="t-label">{a.name}</p>
-                <p className="t-lead">{a.vision}</p>
-              </>
-            )}
-          </div>
+    <aside className="plan-iv-recap" data-recap>
+      <p className="t-label">지난번까지</p>
+      <ul>
+        {v.recap.map((l) => (
+          <li key={l} className="t-body">
+            {l}
+          </li>
         ))}
-      </section>
-      {d.scope !== "life" && (
-        <section className="plan-iv-draft__sec" data-draft-goals>
-          <p className="t-label">{d.year}년 목표</p>
-          {edit.yearGoals.map((g, i) => (
-            <div key={i} className="plan-iv-draft__goal" data-edit-goal={i}>
-              <Field
-                label={`목표 ${i + 1}`}
-                hideLabel
-                serif
-                value={g.text}
-                onChange={(t) => set({ yearGoals: edit.yearGoals.map((x, j) => (j === i ? { ...x, text: t } : x)) })}
-                note={g.text === d.yearGoals[i]?.text ? g.explain : "확정할 때 세는 법을 다시 잡아요"}
-              />
-              <WordLinks items={[{ label: "빼기", onClick: () => set({ yearGoals: edit.yearGoals.filter((_, j) => j !== i) }) }]} />
-            </div>
-          ))}
-          {d.overCap && (
-            <div data-cap>
-              <Lead>{[capSentence("올해", d.cap.count), undefined]}</Lead>
-            </div>
+      </ul>
+      <WordLinks items={[{ label: "이어서", seal: true, onClick: () => (v.paused ? void act.resume("here") : act.closeRecap()) }, ...(v.draft.held.length ? [{ label: "보류한 칸부터", onClick: () => void act.resume("held") }] : [])]} />
+    </aside>
+  );
+}
+
+function Choices({ q, s, act }: { q: InterviewQuestion; s: IvState; act: InterviewActions }) {
+  if (!q.choices.length) return null;
+  return (
+    <ul className={`plan-iv-choices${q.multi ? " plan-iv-choices--multi" : ""}`} data-choices>
+      {q.choices.map((c) => {
+        const on = q.multi && s.picked.includes(c.label);
+        return (
+          <li key={c.label}>
+            <button
+              type="button"
+              className={`plan-iv-choice${on ? " plan-iv-choice--on" : ""}`}
+              aria-pressed={q.multi ? on : undefined}
+              disabled={s.busy}
+              onClick={() => (q.multi ? act.toggle(c.label) : void act.say("choice", c))}
+            >
+              <span className="t-ui plan-iv-choice__label">{c.label}</span>
+              {c.description && <span className="t-caption plan-iv-choice__desc">{c.description}</span>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Turn({ v, s, act }: { v: InterviewView; s: IvState; act: InterviewActions }) {
+  const q = v.question!;
+  return (
+    <section className="plan-iv-turn" data-question={q.id} data-slot={q.slot} data-mode={q.mode} aria-live="polite">
+      {s.said && (
+        <p className="t-body plan-iv-turn__said" data-said>
+          {s.said}
+        </p>
+      )}
+      {s.busy ? (
+        <p className="t-ui plan-iv-turn__thinking" data-thinking>
+          <OttoDot state="thinking" size={10} label="" /> 듣고 정리하는 중
+        </p>
+      ) : (
+        <div className="plan-iv-turn__ask" key={q.id}>
+          {q.summary && (
+            <ul className="plan-iv-summary" data-summary>
+              {q.summary.map((l) => (
+                <li key={l} className="t-body">
+                  {l}
+                </li>
+              ))}
+            </ul>
           )}
+          {q.lead && (
+            <p className="t-lead plan-iv-turn__lead" data-lead>
+              <OttoDot size={8} label="" /> {q.lead}
+            </p>
+          )}
+          <h1 className="t-display plan-iv-turn__q">{q.text}</h1>
+          {q.goals && (
+            <ol className="plan-iv-measures" data-measures>
+              {q.goals.map((g) => (
+                <li key={g.id}>
+                  <p className="t-lead">{g.text}</p>
+                  <p className="t-caption">{g.explain}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+          <Choices q={q} s={s} act={act} />
+          {q.slot !== "gate" && (
+            <p className="plan-iv-quiet" data-quiet>
+              <button type="button" className="t-ui" disabled={s.busy} onClick={() => void act.say("dont_know")}>
+                잘 모르겠어요
+              </button>
+              <span aria-hidden="true">·</span>
+              <button type="button" className="t-ui" disabled={s.busy} onClick={() => void act.say("skip")}>
+                나중에
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** 맨 아래 OTTO 줄: 글 + 받아쓰기 + 보내기 */
+function AnswerLine({ v, s, act }: { v: InterviewView; s: IvState; act: InterviewActions }) {
+  const q = v.question!;
+  const box = useRef<HTMLTextAreaElement>(null);
+  const ready = payloadFor(q, s, "send") !== null;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void act.say("send");
+  };
+  return (
+    <div className="plan-iv-foot">
+      <button type="button" className="t-ui plan-iv-foot__draft" onClick={() => act.openSheet(true)} data-open-draft>
+        초안 {v.progress.done}/{v.progress.total}
+      </button>
+      <form className="plan-answer" onSubmit={submit} data-answer>
+        <span className="plan-answer__dot">
+          <OttoDot state={s.busy ? "thinking" : "idle"} size={12} label="" />
+        </span>
+        <textarea
+          ref={box}
+          className="plan-answer__input t-lead"
+          rows={1}
+          value={s.text}
+          aria-label="답"
+          placeholder={q.multi ? "고르거나 직접 적기" : q.choices.length ? "고르거나 직접 쓰기" : "답하기"}
+          onChange={(e) => act.setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void act.say("send");
+            }
+          }}
+        />
+        <DictateButton target={() => box.current} className="plan-answer__mic" size="sm" disabled={s.busy} />
+        <button type="submit" className="plan-answer__send" disabled={s.busy || !ready} aria-label="보내기" data-send>
+          <Icon name="send" size={18} />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+// ── 그림: 확정 ─────────────────────────────
+
+const MODE_WORD: Record<ItemMode, string> = { keep: "그대로", edit: "고치기", drop: "빼기" };
+
+function ModeWords({ mode, onMode, label }: { mode: ItemMode; onMode: (m: ItemMode) => void; label: string }) {
+  return (
+    <p className="plan-iv-modes" role="radiogroup" aria-label={`${label} — 그대로·고치기·빼기`}>
+      {(["keep", "edit", "drop"] as ItemMode[]).map((m) => (
+        <button key={m} type="button" role="radio" aria-checked={mode === m} className={`t-ui plan-iv-mode${mode === m ? " plan-iv-mode--on" : ""}`} onClick={() => onMode(m)}>
+          {MODE_WORD[m]}
+        </button>
+      ))}
+    </p>
+  );
+}
+
+function Item({ label, mode, onMode, view, children, status }: { label: string; mode: ItemMode; onMode: (m: ItemMode) => void; view: ReactNode; children: ReactNode; status?: string | undefined }) {
+  return (
+    <div className={`plan-iv-item plan-iv-item--${mode}`} data-item={label} data-status={status}>
+      <div className="plan-iv-item__body">{mode === "edit" ? children : view}</div>
+      <ModeWords mode={mode} onMode={onMode} label={label} />
+    </div>
+  );
+}
+
+function ConfirmForm({ v, s, act }: { v: InterviewView; s: IvState; act: InterviewActions }) {
+  const d = v.draft;
+  const e = s.edit!;
+  const set = (patch: Partial<ConfirmEdit>) => act.setEdit({ ...e, ...patch });
+  const kept = e.goals.filter((g) => g.mode !== "drop");
+  const over = kept.length > d.cap.cap;
+  let rank = 0;
+  return (
+    <div className="plan-iv-confirm" data-draft>
+      <p className="t-label">초안 · 항목마다 골라 주세요</p>
+      <h1 className="t-display plan-iv-confirm__title">이렇게 정리했어요.</h1>
+      {d.held.length > 0 && (
+        <Lead after={<WordLinks items={[{ label: "지금 채우기", onClick: () => void act.resume("held") }]} />}>{`보류한 칸 ${d.held.length}개는 비워 두었어요. 확정하면 지난번 값이 있으면 그대로 둬요.`}</Lead>
+      )}
+      {d.scope !== "year" && (
+        <section className="plan-iv-confirm__sec" data-draft-life>
+          <h2 className="t-label">방향</h2>
+          <Item
+            label="방향"
+            status={d.directionStatus}
+            mode={e.direction.mode}
+            onMode={(m) => set({ direction: { ...e.direction, mode: m } })}
+            view={<p className="t-lead">{d.direction || <Blank held={d.directionStatus === "held"} />}</p>}
+          >
+            <Field label="방향" hideLabel serif multiline value={e.direction.text} onChange={(t) => set({ direction: { ...e.direction, text: t } })} />
+          </Item>
+          {e.areas.length > 0 && <h2 className="t-label">영역과 모습</h2>}
+          {e.areas.map((a, i) => (
+            <Item
+              key={a.name}
+              label={a.name}
+              status={d.areas[i]?.status}
+              mode={a.mode}
+              onMode={(m) => set({ areas: e.areas.map((x, j) => (j === i ? { ...x, mode: m } : x)) })}
+              view={
+                <p className="plan-iv-item__area">
+                  <span className="t-ui">{a.name}</span>
+                  <span className="t-lead">{a.vision || <Blank held={d.areas[i]?.status === "held"} />}</span>
+                </p>
+              }
+            >
+              <Field label={`${a.name}에서 되고 싶은 모습`} serif value={a.vision} onChange={(t) => set({ areas: e.areas.map((x, j) => (j === i ? { ...x, vision: t } : x)) })} />
+            </Item>
+          ))}
         </section>
       )}
-      <div className="plan-iv-draft__go" data-confirm>
-        <Button busy={busy} onClick={() => void act.confirm()}>
+      {d.scope !== "life" && (
+        <section className="plan-iv-confirm__sec" data-draft-goals>
+          <h2 className="t-label">{d.year}년 목표</h2>
+          {over && (
+            <div data-cap>
+              <Lead>{[capSentence("올해", kept.length), "위 다섯이 먼저예요. ↑ 로 순서를 고르거나 빼 주세요."]}</Lead>
+            </div>
+          )}
+          {e.goals.map((g, i) => {
+            const o = d.yearGoals.find((x) => x.id === g.id);
+            const r = g.mode === "drop" ? null : ++rank;
+            return (
+              <div key={g.id} className={`plan-iv-goalrow${r && r > d.cap.cap ? " plan-iv-goalrow--over" : ""}`} data-goal={g.id}>
+                {over && (
+                  <button type="button" className="plan-iv-goalrow__up t-ui" aria-label={`${g.text} 위로`} disabled={i === 0} onClick={() => act.setEdit(moveGoal(e, i, -1))}>
+                    ↑
+                  </button>
+                )}
+                <Item
+                  label={g.text}
+                  mode={g.mode}
+                  onMode={(m) => set({ goals: e.goals.map((x, j) => (j === i ? { ...x, mode: m } : x)) })}
+                  view={
+                    <>
+                      <p className="t-lead">{g.text}</p>
+                      <p className="t-caption">{o && o.text === g.text ? o.explain : "확정할 때 세는 법을 다시 잡아요"}</p>
+                      {(g.ifText || g.thenText) && (
+                        <p className="t-caption plan-iv-panel__if">
+                          막히면 {g.ifText} → {g.thenText || "…"}
+                        </p>
+                      )}
+                      {r && r > d.cap.cap && <p className="t-caption plan-iv-goalrow__note">권장 다섯 밖</p>}
+                    </>
+                  }
+                >
+                  <Field label="목표" hideLabel serif value={g.text} onChange={(t) => set({ goals: e.goals.map((x, j) => (j === i ? { ...x, text: t } : x)) })} note={o && o.text === g.text.trim() ? o.explain : "확정할 때 세는 법을 다시 잡아요"} />
+                  <Field label="막히는 때" value={g.ifText} onChange={(t) => set({ goals: e.goals.map((x, j) => (j === i ? { ...x, ifText: t } : x)) })} />
+                  <Field label="그때 할 일" value={g.thenText} onChange={(t) => set({ goals: e.goals.map((x, j) => (j === i ? { ...x, thenText: t } : x)) })} />
+                </Item>
+              </div>
+            );
+          })}
+        </section>
+      )}
+      <div className="plan-iv-confirm__go" data-confirm>
+        <Button busy={s.busy} onClick={() => void act.confirm()}>
           확정
         </Button>
       </div>
@@ -262,89 +527,94 @@ function DraftForm({ view, edit, busy, act }: { view: InterviewView; edit: Draft
   );
 }
 
-export interface InterviewBodyProps {
-  view: InterviewView | null;
-  answer: AnswerState;
-  edit: DraftEdit | null;
-  busy?: boolean;
-  act: InterviewActions;
-}
+// ── 몸 ─────────────────────────────
 
-export function InterviewBody({ view, answer, edit, busy = false, act }: InterviewBodyProps) {
-  const asking = view && view.step !== "draft" && view.step !== "confirmed" && view.question;
-  if (!view)
+export function InterviewBody({ s, act }: { s: IvState; act: InterviewActions }) {
+  const v = s.view;
+  if (!v)
     return (
       <FullPage label="계획 인터뷰" center>
         <div className="plan-iv-start" data-start>
           <p className="t-label">
             <OttoDot size={8} label="" /> 계획 인터뷰
           </p>
-          <h1 className="t-display">10분이면 돼요.</h1>
-          <p className="t-lead t-ink-2">몇 가지 물을게요. 답으로 초안을 만들고, 고친 뒤 확정하면 계획에 놓여요.</p>
+          <h1 className="t-display">이야기하며 세워요.</h1>
+          <p className="t-lead t-ink-2">하나씩 물을게요. 모르겠으면 모르겠다고 해도 돼요 — 같이 찾아보고, 안 되면 비워 두고 넘어가요.</p>
+          <ol className="plan-iv-start__parts">
+            <li>
+              <span className="t-ui">1부 · 인생</span>
+              <span className="t-caption">영역 · 되고 싶은 모습 · 방향 — 15분쯤</span>
+            </li>
+            <li>
+              <span className="t-ui">2부 · 올해</span>
+              <span className="t-caption">목표 · 세는 법 · 막힐 때 할 일 — 15분쯤</span>
+            </li>
+          </ol>
           <div className="plan-iv-start__go" data-scope="all">
-            <Button busy={busy} onClick={() => void act.start("all")}>
-              처음부터 — 인생과 올해
+            <Button busy={s.busy} onClick={() => void act.start("all")}>
+              1부부터 시작
             </Button>
           </div>
           <WordLinks items={[{ label: "인생만", onClick: () => void act.start("life") }, { label: "올해 목표만", onClick: () => void act.start("year") }]} />
         </div>
       </FullPage>
     );
-  if (asking)
+  if (v.step === "confirmed")
     return (
-      <FullPage label="계획 인터뷰" center right={stepText(view)} foot={<AnswerLine q={view.question!} answer={answer} busy={busy} act={act} />}>
-        <Question q={view.question!} answer={answer} busy={busy} act={act} />
-      </FullPage>
-    );
-  if (view.step === "draft" && view.draft && edit)
-    return (
-      <FullPage label="계획 인터뷰" right="초안">
-        <DraftForm view={view} edit={edit} busy={busy} act={act} />
-      </FullPage>
-    );
-  return (
-    <FullPage label="계획 인터뷰" center>
-      <div className="plan-iv-start" data-confirmed>
-        <p className="t-label">
-          <OttoDot state="done" size={8} label="" /> 확정
-        </p>
-        <h1 className="t-display">계획에 놓았어요.</h1>
-        <p className="t-lead t-ink-2">이번 주 목표는 계획 지면에서 이어서 정해요.</p>
-        <div className="plan-iv-start__go">
-          <Button onClick={() => (location.hash = PLAN_HASH)}>계획 보기</Button>
+      <FullPage label="계획 인터뷰" center>
+        <div className="plan-iv-start" data-confirmed>
+          <p className="t-label">
+            <OttoDot state="done" size={8} label="" /> 확정
+          </p>
+          <h1 className="t-display">계획에 놓았어요.</h1>
+          <p className="t-lead t-ink-2">이번 주 목표는 계획 지면에서 이어서 정해요.</p>
+          <div className="plan-iv-start__go">
+            <Button onClick={() => (location.hash = PLAN_HASH)}>계획 보기</Button>
+          </div>
         </div>
+      </FullPage>
+    );
+  if (v.step === "draft" && s.edit)
+    return (
+      <FullPage label="계획 인터뷰" right={phaseTitle(v)}>
+        <ConfirmForm v={v} s={s} act={act} />
+      </FullPage>
+    );
+  if (!v.question) return <FullPage label="계획 인터뷰">{null}</FullPage>;
+  return (
+    <FullPage label="계획 인터뷰" right={phaseTitle(v)} foot={<AnswerLine v={v} s={s} act={act} />}>
+      <div className="plan-iv" data-phase={v.phase}>
+        <div className="plan-iv__talk">
+          <Dots v={v} />
+          {s.recap && <Recap v={v} act={act} />}
+          {v.paused && !s.recap ? <Recap v={v} act={act} /> : <Turn v={v} s={s} act={act} />}
+        </div>
+        <aside className="plan-iv__side" aria-label="초안">
+          <DraftPanel v={v} />
+        </aside>
       </div>
+      <Sheet open={s.sheet} onClose={() => act.openSheet(false)} title="초안" detent="half">
+        <DraftPanel v={v} />
+      </Sheet>
     </FullPage>
   );
 }
 
 export function InterviewScreen({ onError = () => {}, api = planApi }: { onError?: (e: unknown) => void; api?: PlanApi }) {
-  const [view, setView] = useState<InterviewView | null>(null);
+  const [s, setS] = useState<IvState>(EMPTY_IV);
   const [loaded, setLoaded] = useState(false);
-  const [answer, setAnswer] = useState<AnswerState>(EMPTY_ANSWER);
-  const [edit, setEdit] = useState<DraftEdit | null>(null);
-  const [busy, setBusy] = useState(false);
   const err = useRef(onError);
   err.current = onError;
-  const state = useRef({ view, answer, edit });
-  state.current = { view, answer, edit };
+  const ref = useRef(s);
+  ref.current = s;
   const act = useMemo(
     () =>
       interviewActions(api, {
-        get: () => state.current,
-        setView: (v) => {
-          state.current = { ...state.current, view: v };
-          setView(v);
+        get: () => ref.current,
+        set: (patch) => {
+          ref.current = { ...ref.current, ...patch };
+          setS(ref.current);
         },
-        setAnswer: (a) => {
-          state.current = { ...state.current, answer: a };
-          setAnswer(a);
-        },
-        setEdit: (e) => {
-          state.current = { ...state.current, edit: e };
-          setEdit(e);
-        },
-        setBusy,
         onError: (e) => err.current(e),
       }),
     [api],
@@ -353,8 +623,9 @@ export function InterviewScreen({ onError = () => {}, api = planApi }: { onError
     try {
       const r = await api.interviewLatest();
       if (r.interview) {
-        setView(r.interview);
-        if (r.interview.step === "draft" && r.interview.draft) setEdit(editFromDraft(r.interview.draft));
+        const v = r.interview;
+        ref.current = { ...EMPTY_IV, view: v, picked: v.question?.preset ?? [], recap: v.progress.done > 0 && v.step !== "draft", edit: v.step === "draft" ? editFromDraft(v.draft) : null };
+        setS(ref.current);
       }
     } catch (e) {
       err.current(e);
@@ -366,5 +637,5 @@ export function InterviewScreen({ onError = () => {}, api = planApi }: { onError
     void load();
   }, [load]);
   if (!loaded) return <FullPage label="계획 인터뷰">{null}</FullPage>;
-  return <InterviewBody view={view} answer={answer} edit={edit} busy={busy} act={act} />;
+  return <InterviewBody s={s} act={act} />;
 }
