@@ -11,7 +11,7 @@
 }
 .files-tab--side {
   display: grid;
-  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
 }
 .files-tab--side.files-tab--notree {
   grid-template-columns: minmax(0, 1fr);
@@ -249,6 +249,8 @@
   margin: var(--s-1) 0 var(--s-2);
 }
 .files-html__why {
+  display: block;
+  margin-top: var(--s-1);
   color: var(--ink-3);
   font-size: 0.875rem;
 }

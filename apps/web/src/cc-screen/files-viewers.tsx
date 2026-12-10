@@ -59,6 +59,15 @@ export function DownloadWord({ href, label = "내려받기", name }: { href: str
  * 줄 번호 코드 보기: 줄 번호는 글 마디 하나("1\n2\n…" — 큰 파일도 빠르게), 번호와 글이 한 스크롤 칸 안에서 함께 굴러간다.
  * line(1부터)이면 그 줄에 띠를 두르고 가운데로 굴린다. 파일보다 크면 onLineMissing(줄 수).
  */
+/** el 이나 그 위에서 실제로 굴러가는 첫 칸(없으면 el) */
+function scrollerOf(el: HTMLElement): HTMLElement {
+  for (let p: HTMLElement | null = el; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return el;
+}
+
 export function CodeView({ text, line, onLineMissing }: { text: string; line?: number | null | undefined; onLineMissing?: ((lineCount: number) => void) | undefined }) {
   const count = useMemo(() => Math.max(1, lineCountOf(text)), [text]);
   const nums = useMemo(() => {
@@ -83,7 +92,16 @@ export function CodeView({ text, line, onLineMissing }: { text: string; line?: n
     const lh = parseFloat(cs.lineHeight) || pre.scrollHeight / count;
     const top = pre.offsetTop + (parseFloat(cs.paddingTop) || 0) + (want - 1) * lh;
     setBand({ top, height: lh });
-    box.scrollTop = Math.max(0, top - box.clientHeight / 2 + lh / 2);
+    // 굴릴 칸: 코드 상자가 높이 제한 없이 다 펼쳐지면(파일 탭 보기 칸) 위쪽의 굴러가는 칸
+    // 처음 그릴 때는 바깥 칸 높이가 아직 안 잡혀 있을 수 있어 다음 그림 틀에서 한 번 더
+    const go = () => {
+      const sc = scrollerOf(box);
+      const at = sc === box ? top : box.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop + top;
+      sc.scrollTop = Math.max(0, at - sc.clientHeight / 2 + lh / 2);
+    };
+    go();
+    const raf = requestAnimationFrame(go);
+    return () => cancelAnimationFrame(raf);
   }, [want, count, text]);
   useEffect(() => {
     if (want && want > count) onLineMissing?.(count);

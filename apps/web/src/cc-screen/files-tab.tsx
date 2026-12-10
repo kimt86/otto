@@ -2,7 +2,8 @@
 // 왼쪽(좁으면 위) 지연 트리 + 이름 찾기, 오른쪽(좁으면 아래) 고른 파일 보기. 아무것도 고르지 않으면 개요(레포 이름·맨 위 수·README).
 // 고른 파일은 주소에 남는다: #/workshop/session/<호스트>/<세션>/files/<경로>?l=<줄>(nav.ts filesHash).
 // 트리 키보드: ↑↓ 줄 이동, → 펼치기, ← 접기(Home·End 도). Tab·Enter 는 단추 기본 동작.
-// 배치: 칸 폭 > 860px 면 좌우(트리 접기는 이 브라우저에 기억), 그 아래면 위아래(파일을 고르면 목록을 접는다).
+// 배치: 칸 폭 > 560px 면 좌우(트리 접기는 이 브라우저에 기억), 그 아래면 위아래(파일을 고르면 목록을 접는다).
+// 명세는 860px 이지만 OTTO 파일 탭은 옆 판(폭 상한 860px) 안에 있어 860 이면 늘 위아래가 된다 — 옛 문서 탭과 같은 560 으로(open-items).
 // 파일 글은 React 글 노드로만 넣는다(HTML 로 해석하지 않음). 마크다운 렌더러는 원시 HTML 을 요소로 만들지 않는다.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { FILES_NARROW_PX, FILES_RAW_MAX, FULL_VIEWS, TEXT_VIEWS, extOf, isHtmlPath, isSecretFile, sizeText, viewKindOf, type FileEntry, type FilesList, type ViewKind } from "@otto/shared/files";
@@ -49,6 +50,8 @@ const KIND_LABEL: Record<ViewKind, string> = {
   ipynb: "노트북",
   markdown: "마크다운",
 };
+/** 트리 | 보기 좌우로 둘 칸 폭(이보다 좁으면 위아래) */
+const SIDE_BY_SIDE_PX = 560;
 /** 보기 ↔ 코드 전환이 있는 종류 */
 const TOGGLE: ReadonlySet<ViewKind> = new Set(["html", "svg", "csv", "json", "ipynb", "markdown"]);
 
@@ -285,7 +288,6 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
               path={path}
               canEdit={viewportWide && isHtmlPath(path) && !isSecretFile(path) && (entry?.size ?? 0) <= 5 * 1024 * 1024}
               editBlockedWhy={!viewportWide ? "편집은 넓은 화면(PC)에서 할 수 있습니다" : (entry?.size ?? 0) > 5 * 1024 * 1024 ? "5MB 가 넘는 HTML 은 편집할 수 없습니다" : null}
-              onOpenWindow={standalone ? undefined : openWindow}
             />
           );
         break;
@@ -391,7 +393,7 @@ function Overview({ host, sessionId, root }: { host: string; sessionId: string; 
       <p className="files-overview__meta t-label">
         맨 위 폴더 {o.dirs}개 · 파일 {o.files}개{root.git ? " · git 레포" : ""}
       </p>
-      <p className="files-overview__hint">왼쪽 목록에서 파일을 고르면 여기에 보입니다. 이름 찾기로 경로에 든 글을 찾을 수 있습니다.</p>
+      <p className="files-overview__hint">목록에서 파일을 고르면 여기에 보입니다. 이름 찾기로 경로에 든 글을 찾을 수 있습니다.</p>
       {o.readme && readme && "r" in readme && (
         <div className="files-overview__readme">
           <MarkdownView text={readme.r.text} path={o.readme} host={host} sessionId={sessionId} />
@@ -407,7 +409,7 @@ const skippedWhy = (e: FileEntry) => (e.locked ? "열 수 없는 링크입니다
 
 export function FilesTab({ host, sessionId, path, line }: { host: string; sessionId: string; path: string; line?: number | undefined }) {
   const box = useRef<HTMLDivElement>(null);
-  const side = useWide(box, FILES_NARROW_PX);
+  const side = useWide(box, SIDE_BY_SIDE_PX);
   const [nonce, setNonce] = useState(0);
   const [root, setRoot] = useState<FilesList | null>(() => cachedDir(host, sessionId, ""));
   const [rootFail, setRootFail] = useState<FailView | null>(null);
@@ -501,6 +503,15 @@ export function FilesTab({ host, sessionId, path, line }: { host: string; sessio
   }, [q, host, sessionId, nonce]);
 
   const rows = useMemo(() => treeRows(root, lists, open), [root, lists, open]);
+  // 고른 파일 줄을 목록 안에 보이게(한 번 — 펼친 폴더 목록이 다 온 뒤)
+  const shown = useRef("");
+  useEffect(() => {
+    if (!path || shown.current === path) return;
+    const el = treeRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`);
+    if (!el) return;
+    shown.current = path;
+    el.scrollIntoView({ block: "nearest" });
+  }, [path, rows]);
 
   const pick = useCallback(
     (p: string) => {
