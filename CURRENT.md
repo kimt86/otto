@@ -2,7 +2,7 @@
 
 ## 요약
 2026-12-10 00:21 모모 → OTTO 바꿔치기 끝 — OTTO 가 실제 데이터(모모 DB·나날로그 기록 12,615줄·사진 379장·보관함 14줄)로 운영 중이고, Fable advisor 가 4차 판정에서 완성으로 판정했다(막는 문제 0, master 3e79200).
-모모 core·relay 는 멈췄고 되돌리기용 plist·data·DNS·백업(~/otto-cutover)은 한 주 둔다. 사용자가 할 것 6개: Google 연결, 보관함 복구 문구, 웹 푸시 다시 구독, 안경 플러그인, MCP 주소, 대화 한 번 보내 보기.
+모모 core·relay 는 멈췄고 되돌리기용 plist·data·DNS·백업(~/otto-cutover)은 한 주 둔다. Google 연결과 안경 앱(12-10 Even Hub app.akadia.otto 0.5.3 Beta, 번호 없이 바로 연결)은 끝났다. 사용자가 할 것 4개: 보관함 복구 문구, 웹 푸시 다시 구독, MCP 주소, 대화 한 번 보내 보기.
 
 ## 디자인 개편 · J5-2 합침
 - 지금: 자리 바꿈 때 본문 단이 제 바탕을 칠해 네모 얼룩이 사라졌다. 저녁판↔종이처럼 판 색이 바뀌면 --m-turn(700ms) 제자리 교차 페이드
@@ -12,5 +12,5 @@
 ## 진행 중
 ### OTTO 구현 · 검토 대기
 - 지금: 구현 끝, advisor 완성 판정 true. 미리 보기(otto.akadia.app, 빈 DB, 뒤 작업 끔)로 사용자 검토 중
-- 다음: 사용자 바꿔치기 실행(docs/cutover.md — .env 에 OTTO_OWNER_NAME·OTTO_OWNER_PROFILE 먼저). 열린 줄: 안경 첫 연결 4자리 번호 확인
+- 다음: 사용자 바꿔치기 실행(docs/cutover.md — .env 에 OTTO_OWNER_NAME·OTTO_OWNER_PROFILE 먼저). 안경 첫 연결은 번호 없이 됨(12-10 15:48, 기기 토큰 이어받음)
 - 자세히: docs/report.md, docs/open-items.md(H4-1~H4-4 칸), docs/cutover.md, NOTES.md
