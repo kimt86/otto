@@ -395,7 +395,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
               setThemeState(c as ThemeChoice);
             }}
           />
-          <p className="t-caption">이 기기에만 적용돼요. 시스템 따름이면 저녁 정리 때 지면이 먹지로 넘어가요.</p>
+          <p className="t-caption">이 기기에만 적용돼요. 「시간 따라」면 서울의 해를 따라 해질녘에 종이가 물들고 밤에는 먹지가 돼요.</p>
         </div>,
       ),
       row(

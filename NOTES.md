@@ -331,3 +331,12 @@
 - 결정: 켜기 단추는 voice/voice-toggle.tsx VoiceToggle 하나 — 목차 단 dock 「나와 OTTO」 줄(넓은·중간)과 App 의 Frame status(폰 상태 점 옆)에 놓는다. 세션 줄 네모·OTTO 점은 표식만. 단축키 V(keys.ts voice 명령, KeyEnv.voice).
 - 함정(미리 보기): 폰 상태 점(.shell-main__status)은 지면과 함께 스크롤된다 — 오늘 화면은 「지금」 줄로 내려가 열려 그 옆 단추가 y=-1316. 세션 화면이 아니면 position fixed 알약으로 둔다. 세션 화면 폰 머리는 상태 점 + 단추 자리만큼 padding-right(.shell:has(.shell-main__status .voice-toggle) .ccs-head).
 - 미리 보기 판: seed.ts, 시험 core 웹 28860(OTTO_WEB_DIST_DIR=시험 빌드), puppeteer-core(akadia-studio/web, 내보내기 경로 lib/puppeteer/puppeteer-core.js) headless CDP 28869, /api/dictate·/api/voice/warm·받아쓰기 WebSocket 은 페이지 안 가짜. 390·1440 오늘·계획·세션·켬 + 어두운 둘 — 12장 모두 단추가 보이고 세션 줄 네모 0개.
+
+## 2026-12-12 「시간 따라」 빛 O-44
+- 결정: 기본 테마 「시간 따라」 — ui/daylight.ts(NOAA 해 고도, 서울) → <html data-theme="time"> 의 --side·--dusk 를 분마다. tokens.css 가 낮/밤 값과 넘어가는 자리 값(--tw-*, daylight.ts TWILIGHT 에서 만든 hex)을 oklab color-mix. 첫 그리기는 public/theme.js 가 같은 식(시험이 같은 값인지 본다). 오늘 화면 저녁판 먹지(.shell.d-dark)는 걷음.
+- 기준값: 고도 +8° → -10° smoothstep, 넘어가는 자리 -1°(해넘이 0~1분 뒤). 서울 넘어가기 앞 44~55분·뒤 43~54분(12·3·6월 계산 출력). 대비 최저 4.51(ink-3/paper-sunk, 낮 그대로 값) — 모든 단계 0.05 간격 4.5 이상.
+- 함정: 종이와 먹을 그냥 한 값으로 섞으면 가운데(0.5)에서 글자와 종이가 같은 밝기가 된다. 밝은 쪽 ink-3 가 종이 위 4.94 라 종이를 조금만 낮춰도 AA 가 깨진다 → 낮 쪽·밤 쪽을 따로 물들이고(글자도 먹 쪽으로 같이) 넘어가는 분에 --side 만 1.2s 로 옮긴다.
+- 함정: oklch 로 섞으면 따뜻한 종이(색상각 85°)와 푸른 새벽빛(255°) 사이 짧은 호가 초록을 지난다(#E2EAE2 민트 종이) → oklab.
+- 함정: 면을 한 빛 색으로 섞으면 paper·raised·sunk·rule 이 한 색으로 모여 괘선이 사라진다 → 면은 종이가 옮긴 만큼(oklab 차) 같이 옮긴다.
+- 함정(미리 보기): Chrome --headless --screenshot --virtual-time-budget 은 이 앱에서 끝나지 않았다(2분 넘게 멈춤) → puppeteer-core(akadia-studio/web/node_modules, lib/puppeteer/puppeteer-core.js).
+- 미리 보기: ?light=17:08 · ?light=2026-06-21T19:40 · localStorage otto.lightAt. 시험 core 28860, 캡처 /private/tmp/claude-501/s/358505412580/scratchpad/daylight-{today,session}-{1440,390}-HHMM.png.

@@ -4,6 +4,7 @@
 // 닿음: 목표에 묶인 할 일을 끝내면 (다시 받은 core 셈으로) 그 목표 숫자가 오르고, 안 묶인 것·기록으로 세는 목표는 그대로.
 // DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 todayActions 를 가짜 API 로 부른다. 시험 자료는 모두 지어낸 것.
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BoardProject, BriefingKind, TodayStrip, TodayView } from "./today-api.ts";
@@ -250,16 +251,18 @@ describe("빈 상태", () => {
 });
 
 describe("저녁판", () => {
-  it("저녁이면 label 이 「저녁판」, 테마를 정하지 않았으면 지면이 먹지(d-dark)", () => {
+  it("저녁이면 label 이 「저녁판」, 지면 색은 바꾸지 않는다(d-dark 없음 — 앱 전체가 「시간 따라」, O-44)", () => {
     const ev: TodayStrip = { ...morning(), kind: "evening", auto: "evening", suggestions: [], reached: [{ id: 1, title: "가짜 달리기", goalId: "w1", goalText: "운동 4번" }], gaps: [{ app: "diary", label: "일기" }] };
     const s = renderToStaticMarkup(<TodayBody view={view({ strip: ev })} act={noop} nowMs={NOW} rhythm={{ morning: "07:30", evening: "21:30" }} />);
     expect(s).toContain("저녁판 · 21:30");
-    expect(s).toContain("today--evening d-dark");
+    expect(s).not.toContain("d-dark");
+    expect(s).toContain('data-edition="evening"');
     expect(s).toContain("목표에 닿은 일");
     expect(s).toContain("d-slot");
-    const pinned = renderToStaticMarkup(<TodayBody view={view({ strip: ev })} act={noop} nowMs={NOW} pinnedTheme />);
-    expect(pinned).not.toContain("d-dark");
-    expect(pinned).toContain("저녁판");
+    // 오늘 화면이 shell 뿌리에 d-dark 를 거는 코드도 없다
+    const src = readFileSync(join(import.meta.dirname, "today.tsx"), "utf8");
+    expect(src).not.toMatch(/classList\.(toggle|add)\("d-dark"/);
+    expect(src).not.toContain("evenColors");
   });
 
   it("하루 접기(§6-4): 저녁판 끝에 「오늘 닫기」(인주 낱말), 닫으면 하루 줄 대신 날 머리 + 요약 한 줄 + 「기록에서 보기 · 다시 펼치기」", () => {

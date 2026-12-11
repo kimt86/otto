@@ -186,7 +186,7 @@ export function shortWhen(iso: string | null | undefined): string {
 
 // ── 모양 ─────────────────────────────────────────
 
-export const THEME_WORD = { system: "시스템 따름", light: "밝은", dark: "어두운" } as const;
+export const THEME_WORD = { time: "시간 따라", light: "밝은", dark: "어두운", system: "기기 따라" } as const;
 export const TEXT_WORD = { normal: "보통", large: "크게" } as const;
 
 // ── 고급 ─────────────────────────────────────────

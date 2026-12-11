@@ -1,0 +1,286 @@
+// 「시간 따라」 빛(O-44 · design.md §2.1-1): 해 계산 · 낮빛 곡선 · 모든 단계 글자 대비 · tokens.css 와 표가 같은가 · theme.js 가 같은 값을 내는가 · 고르기 우선순위.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { daylightOf, ELEV_DAY, ELEV_NIGHT, isDarkNow, lightAt, mixOklab, PALETTE, paintDaylight, parseLightAt, sunAt, sunTimes, tokenAt, TWILIGHT, type LightState } from "../ui/daylight.ts";
+import { applyTheme, themeColors, themeOf } from "../ui/theme.ts";
+
+const WEB = join(import.meta.dirname, "..", "..");
+const tokens = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
+const kst = (ymdhm: string) => Date.parse(`${ymdhm}:00+09:00`);
+const hm = (ms: number) => new Date(ms + 9 * 3600000).toISOString().slice(11, 16);
+const minutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+
+describe("서울 해돋이·해넘이(NOAA 식)", () => {
+  // 기준값: 한국천문연구원 계산(서울)을 옮겨 적은 글 —
+  //   2026-12-22 동지 07:43 / 17:18 (yugacrew.com/crewletter/dongji-meaning-time-2026, 「한국천문연구원 월별 천문현상」 인용)
+  //   2026-06-21 하지 05:11 / 19:57 (wikidocs.net/blog/@knarchive/20352, 서울 종로구 기준)
+  // 둘 다 2차 인용이라 ±5분으로 본다. 천문연은 해발 0m·서울시청 좌표로 계산한다.
+  const KNOWN: [string, string, string][] = [
+    ["2026-12-22", "07:43", "17:18"],
+    ["2026-06-21", "05:11", "19:57"],
+  ];
+  it.each(KNOWN)("%s 해돋이 %s · 해넘이 %s (±5분)", (ymd, rise, set) => {
+    const t = sunTimes(ymd);
+    expect(Math.abs(minutes(hm(t.rise)) - minutes(rise))).toBeLessThanOrEqual(5);
+    expect(Math.abs(minutes(hm(t.set)) - minutes(set))).toBeLessThanOrEqual(5);
+  });
+  it("해돋이·해넘이 때 고도는 -0.833° 근처, 한낮은 양수 · 한밤은 음수", () => {
+    const t = sunTimes("2026-12-11");
+    expect(sunAt(t.rise).elevation).toBeCloseTo(-0.833, 1);
+    expect(sunAt(t.set).elevation).toBeCloseTo(-0.833, 1);
+    expect(sunAt(kst("2026-12-11T12:30")).elevation).toBeGreaterThan(25);
+    expect(sunAt(kst("2026-12-11T00:30")).elevation).toBeLessThan(-60);
+  });
+});
+
+describe("낮빛 곡선", () => {
+  it("고도에 대해 0~1 로 오르기만 하고 끝에서 평평하다(smoothstep)", () => {
+    let prev = -1;
+    for (let e = -20; e <= 20; e += 0.5) {
+      const d = daylightOf(e);
+      expect(d).toBeGreaterThanOrEqual(prev);
+      prev = d;
+    }
+    expect(daylightOf(ELEV_NIGHT)).toBe(0);
+    expect(daylightOf(ELEV_DAY)).toBe(1);
+    expect(daylightOf((ELEV_DAY + ELEV_NIGHT) / 2)).toBeCloseTo(0.5, 6);
+  });
+  it("분마다 한 걸음이 작다: 해질녘 한 분 사이 --dusk 차이 0.08 이하(넘어가는 분 빼고)", () => {
+    for (const ymd of ["2026-12-11", "2026-06-21"]) {
+      const t = sunTimes(ymd);
+      let prev: LightState | null = null;
+      for (let at = t.set - 90 * 60000; at <= t.set + 90 * 60000; at += 60000) {
+        const s = lightAt(at);
+        if (prev && prev.side === s.side) expect(Math.abs(s.dusk - prev.dusk), `${ymd} ${hm(at)}`).toBeLessThanOrEqual(0.08);
+        prev = s;
+      }
+    }
+  });
+  it("넘어가기 앞뒤로 40분 넘게 천천히 물든다(서울 12월·6월), 오후는 저녁빛 · 오전은 새벽빛", () => {
+    for (const ymd of ["2026-12-11", "2026-06-21"]) {
+      const t = sunTimes(ymd);
+      let first = 0;
+      let flip = 0;
+      let last = 0;
+      for (let at = t.set - 3 * 3600000; at <= t.set + 3 * 3600000; at += 60000) {
+        const s = lightAt(at);
+        if (!first && s.dusk > 0) first = at;
+        if (!flip && s.side === 0) flip = at;
+        if (s.dusk > 0) last = at;
+        expect(s.tint).toBe("dusk");
+      }
+      expect((flip - first) / 60000, `${ymd} 낮 쪽`).toBeGreaterThan(40);
+      expect((last - flip) / 60000, `${ymd} 밤 쪽`).toBeGreaterThan(40);
+      // 넘어가는 자리는 해넘이 뒤 10분 안
+      expect((flip - t.set) / 60000).toBeGreaterThanOrEqual(0);
+      expect((flip - t.set) / 60000).toBeLessThanOrEqual(10);
+    }
+    expect(lightAt(kst("2026-12-11T07:20")).tint).toBe("dawn");
+    expect(lightAt(kst("2026-12-11T12:00"))).toMatchObject({ side: 1, dusk: 0 });
+    expect(lightAt(kst("2026-12-11T23:00"))).toMatchObject({ side: 0, dusk: 0 });
+  });
+});
+
+const lum = (hex: string) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+};
+const contrast = (a: string, b: string) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x! + 0.05) / (y! + 0.05);
+};
+
+describe("모든 단계 글자 대비 4.5 이상(가운데에서 흐려지지 않는다)", () => {
+  const PAIRS: [string, string][] = [
+    ["--ink", "--paper"],
+    ["--ink-2", "--paper"],
+    ["--ink-3", "--paper"],
+    ["--seal", "--paper"],
+    ["--pine", "--paper"],
+    ["--ink-3", "--paper-raised"],
+    ["--ink-3", "--paper-sunk"],
+    ["--seal", "--paper-raised"],
+    ["--ink", "--paper-note"],
+    ["--ink-2", "--paper-note"],
+    ["--on-seal", "--seal"],
+    ["--seal", "--seal-wash"],
+    ["--ink", "--seal-wash"],
+    ...Object.keys(PALETTE)
+      .filter((k) => k.startsWith("--grain-"))
+      .map((g) => [g, "--paper"] as [string, string]),
+  ];
+  it("낮 쪽·밤 쪽 × 저녁빛·새벽빛 × --dusk 0~1(0.05 간격)", () => {
+    let worst = 99;
+    for (const tint of ["dusk", "dawn"] as const)
+      for (const side of [0, 1] as const)
+        for (let i = 0; i <= 20; i++) {
+          const s = { side, dusk: i / 20, tint };
+          for (const [fg, bg] of PAIRS) {
+            const c = contrast(tokenAt(fg, s), tokenAt(bg, s));
+            worst = Math.min(worst, c);
+            expect(c, `${fg}/${bg} ${tint} side${side} dusk${s.dusk}`).toBeGreaterThanOrEqual(4.5);
+          }
+          // 내 말 칩 면은 종이와 구분된다
+          expect(contrast(tokenAt("--paper-note", s), tokenAt("--paper", s))).toBeGreaterThanOrEqual(1.15);
+        }
+    expect(worst).toBeGreaterThanOrEqual(4.5);
+  });
+  it("인주는 넘어가는 자리 네 벌 모두 붉은 주황(R 이 G 의 1.8배·B 의 2.2배 넘음)", () => {
+    for (const tw of Object.values(TWILIGHT)) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(tw["--seal"]!.slice(i, i + 2), 16));
+      expect(r!).toBeGreaterThan(g! * 1.8);
+      expect(r!).toBeGreaterThan(b! * 2.2);
+    }
+  });
+  it("넘어가는 자리 종이: 낮 쪽은 밝은 종이(밝기 0.6 이상), 밤 쪽은 먹지(0.03 이하) — 흙빛 가운데 회색이 없다", () => {
+    for (const tint of ["dusk", "dawn"] as const) {
+      expect(lum(tokenAt("--paper", { side: 1, dusk: 1, tint }))).toBeGreaterThan(0.6);
+      expect(lum(tokenAt("--paper", { side: 0, dusk: 1, tint }))).toBeLessThan(0.03);
+    }
+  });
+});
+
+function blockAfter(css: string, marker: string): string {
+  const i = css.indexOf(marker);
+  if (i < 0) throw new Error(`없음: ${marker}`);
+  const open = css.indexOf("{", i);
+  let depth = 0;
+  for (let j = open; j < css.length; j++) {
+    if (css[j] === "{") depth++;
+    if (css[j] === "}" && --depth === 0) return css.slice(open + 1, j);
+  }
+  throw new Error("닫는 괄호 없음");
+}
+const vars = (block: string) => new Map([...block.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+
+describe("tokens.css 의 시간 따라 블록", () => {
+  const time = vars(blockAfter(tokens, ':root[data-theme="time"] {'));
+  const dusk = vars(blockAfter(tokens, ':root[data-theme="time"]:not([data-daylight-tint="dawn"]) {'));
+  const dawn = vars(blockAfter(tokens, ':root[data-theme="time"][data-daylight-tint="dawn"] {'));
+  it("토큰마다 낮/밤 값과 넘어가는 자리 값을 --dusk·--side 로 섞는다(daylight.ts 와 같은 식·값)", () => {
+    for (const [k, [l, d]] of Object.entries(PALETTE)) {
+      const n = k.slice(2);
+      expect(time.get(k), k).toBe(
+        `color-mix(in oklab, color-mix(in oklab, ${l}, var(--tw-${n}-l) calc(var(--dusk) * 100%)) calc(var(--side) * 100%), color-mix(in oklab, ${d}, var(--tw-${n}-d) calc(var(--dusk) * 100%)))`,
+      );
+      expect(dusk.get(`--tw-${n}-l`), k).toBe(TWILIGHT["dusk-light"][k]);
+      expect(dusk.get(`--tw-${n}-d`), k).toBe(TWILIGHT["dusk-dark"][k]);
+      expect(dawn.get(`--tw-${n}-l`), k).toBe(TWILIGHT["dawn-light"][k]);
+      expect(dawn.get(`--tw-${n}-d`), k).toBe(TWILIGHT["dawn-dark"][k]);
+    }
+  });
+  it("PALETTE 는 tokens.css 밝은·어두운 값과 같다", () => {
+    const light = vars(blockAfter(tokens, ":root {"));
+    const dark = vars(blockAfter(tokens, ':root[data-theme="dark"],'));
+    for (const [k, [l, d]] of Object.entries(PALETTE)) {
+      expect(light.get(k), k).toBe(l);
+      expect(dark.get(k), k).toBe(d);
+    }
+  });
+  it("--side·--dusk 는 숫자로 등록되고, 넘어감은 --side 만 옮긴다 · 줄인 움직임이면 옮기지 않는다", () => {
+    expect(tokens).toMatch(/@property --side \{\s*syntax: "<number>";/);
+    expect(tokens).toMatch(/@property --dusk \{\s*syntax: "<number>";/);
+    expect(blockAfter(tokens, ':root[data-theme="time"] {')).toMatch(/transition: --side 1\.2s/);
+    expect(blockAfter(tokens, "@media (prefers-reduced-motion: reduce) {")).toMatch(/:root\[data-theme="time"\] \{\s*transition: none;/);
+  });
+  it("밤 쪽이면 color-scheme: dark · 기기 다크는 data-theme 가 없을 때만", () => {
+    expect(blockAfter(tokens, ':root[data-theme="time"][data-daylight="night"] {')).toContain("color-scheme: dark");
+    expect(tokens).toContain(':root:not([data-theme]) {');
+  });
+  it("oklab 섞기 끝점: 0 이면 그대로, 1 이면 상대", () => {
+    expect(mixOklab("#F5F2EA", "#151411", 0)).toBe("#F5F2EA");
+    expect(mixOklab("#F5F2EA", "#151411", 1)).toBe("#151411");
+  });
+});
+
+// 가짜 문서(최소한): theme.js·paintDaylight 가 만지는 것만
+function fakeDoc(search = "", store: Record<string, string> = {}) {
+  const attrs = new Map<string, string>();
+  const style = new Map<string, string>();
+  const metas = [
+    { media: "(prefers-color-scheme: light)", content: "", getAttribute: (k: string) => (k === "media" ? "(prefers-color-scheme: light)" : null), setAttribute(_: string, v: string) { this.content = v; } },
+    { media: "(prefers-color-scheme: dark)", content: "", getAttribute: (k: string) => (k === "media" ? "(prefers-color-scheme: dark)" : null), setAttribute(_: string, v: string) { this.content = v; } },
+  ];
+  const events: string[] = [];
+  const win = { dispatchEvent: (e: Event) => events.push(e.type), matchMedia: () => ({ matches: false }), location: { search }, localStorage: { getItem: (k: string) => store[k] ?? null } };
+  const doc = {
+    documentElement: {
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      setAttribute: (k: string, v: string) => attrs.set(k, v),
+      removeAttribute: (k: string) => attrs.delete(k),
+      hasAttribute: (k: string) => attrs.has(k),
+      style: { setProperty: (k: string, v: string) => style.set(k, v), getPropertyValue: (k: string) => style.get(k) ?? "", removeProperty: (k: string) => style.delete(k) },
+    },
+    querySelectorAll: () => metas,
+    defaultView: win,
+  };
+  return { doc: doc as unknown as Document, attrs, style, metas, events, win };
+}
+
+describe("theme.js(첫 그리기)는 daylight.ts 와 같은 값을 단다", () => {
+  const src = readFileSync(join(WEB, "public", "theme.js"), "utf8");
+  afterEach(() => vi.useRealTimers());
+  const run = (f: ReturnType<typeof fakeDoc>, store: Record<string, string>) =>
+    new Function("document", "localStorage", "location", src)(f.doc, { getItem: (k: string) => store[k] ?? null }, f.win.location);
+  it.each(["2026-12-11T12:00", "2026-12-11T16:55", "2026-12-11T17:20", "2026-12-11T23:00", "2026-12-12T07:25", "2026-06-21T19:50"])("%s", (at) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(kst(at));
+    const f = fakeDoc();
+    run(f, {});
+    const s = lightAt(kst(at));
+    expect(f.attrs.get("data-theme")).toBe("time");
+    expect(f.style.get("--side")).toBe(String(s.side));
+    expect(f.style.get("--dusk")).toBe(String(s.dusk));
+    expect(f.attrs.get("data-daylight-tint")).toBe(s.tint);
+  });
+  it("?light=18:40 이 시계를 정한다 · 손으로 고른 테마면 시간 따라를 걸지 않는다", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(kst("2026-12-11T12:00"));
+    const f = fakeDoc("?light=23:00");
+    run(f, {});
+    expect(f.attrs.get("data-daylight")).toBe("night");
+    const pinned = fakeDoc("?light=23:00");
+    run(pinned, { "otto.theme": "light" });
+    expect(pinned.attrs.get("data-theme")).toBe("light");
+    expect(pinned.style.has("--side")).toBe(false);
+    const sys = fakeDoc();
+    run(sys, { "otto.theme": "system" });
+    expect(sys.attrs.has("data-theme")).toBe(false);
+  });
+});
+
+describe("고르기 우선순위 · 칠하기", () => {
+  it("저장값 없음·모르는 값 = 시간 따라(기본), 밝은·어두운·기기 따라는 그대로", () => {
+    expect(themeOf(null)).toBe("time");
+    expect(themeOf("sepia")).toBe("time");
+    expect(themeOf("light")).toBe("light");
+    expect(themeOf("dark")).toBe("dark");
+    expect(themeOf("system")).toBe("system");
+  });
+  it("시간 따라: 변수·표지·주소창 색을 달고, 바뀔 때만 알린다. 밝은으로 못 박으면 뗀다", () => {
+    const f = fakeDoc();
+    applyTheme("time", f.doc);
+    paintDaylight(f.doc, kst("2026-12-11T17:20"));
+    const s = lightAt(kst("2026-12-11T17:20"));
+    expect(f.style.get("--side")).toBe("0");
+    expect(f.attrs.get("data-daylight")).toBe("night");
+    expect(f.metas.map((m) => m.content)).toEqual([tokenAt("--paper", s), tokenAt("--paper", s)]);
+    expect(isDarkNow(f.doc)).toBe(true);
+    const n = f.events.length;
+    paintDaylight(f.doc, kst("2026-12-11T17:20"));
+    expect(f.events.length).toBe(n);
+    applyTheme("light", f.doc);
+    expect(f.attrs.get("data-theme")).toBe("light");
+    expect(f.attrs.has("data-daylight")).toBe(false);
+    expect(f.style.has("--side")).toBe(false);
+    expect(isDarkNow(f.doc)).toBe(false);
+    expect(themeColors("time")).toEqual({ light: "#F5F2EA", dark: "#151411" });
+  });
+  it("미리 보기 시각: HH:MM 은 오늘(KST), 날짜를 붙이면 그날", () => {
+    const now = kst("2026-12-11T09:00");
+    expect(parseLightAt("18:40", now)).toBe(kst("2026-12-11T18:40"));
+    expect(parseLightAt("2026-06-21T19:40", now)).toBe(kst("2026-06-21T19:40"));
+    expect(parseLightAt("저녁", now)).toBeNull();
+  });
+});

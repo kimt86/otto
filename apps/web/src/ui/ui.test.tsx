@@ -193,26 +193,34 @@ describe("테마", () => {
       { media: "(prefers-color-scheme: dark)", content: "" },
     ];
     const doc = {
-      documentElement: { setAttribute: (k: string, v: string) => attrs.set(k, v), removeAttribute: (k: string) => attrs.delete(k) },
+      documentElement: {
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        removeAttribute: (k: string) => attrs.delete(k),
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+        style: { setProperty: () => {}, removeProperty: () => {}, getPropertyValue: () => "" },
+      },
       querySelectorAll: () => metas,
     } as unknown as Document;
     return { doc, attrs, metas };
   };
 
-  it("고른 값 저장·읽기, 시스템이면 지움. 저장소가 막혀도 시스템으로", () => {
-    expect(readTheme()).toBe("system");
+  it("고른 값 저장·읽기, 시간 따라(기본)면 지움 · 기기 따라는 저장. 저장소가 막혀도 시간 따라로", () => {
+    expect(readTheme()).toBe("time");
     vi.stubGlobal("document", fakeDoc().doc);
     setTheme("dark");
     expect(store.get("otto.theme")).toBe("dark");
     expect(readTheme()).toBe("dark");
     setTheme("system");
+    expect(store.get("otto.theme")).toBe("system");
+    expect(readTheme()).toBe("system");
+    setTheme("time");
     expect(store.has("otto.theme")).toBe(false);
     vi.stubGlobal("localStorage", {
       getItem: () => {
         throw new Error("blocked");
       },
     });
-    expect(readTheme()).toBe("system");
+    expect(readTheme()).toBe("time");
   });
 
   it("data-theme 과 theme-color meta 두 개를 맞춘다", () => {

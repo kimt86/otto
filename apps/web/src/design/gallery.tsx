@@ -108,7 +108,8 @@ export function DesignGallery() {
             items={[
               { label: "밝은", current: theme === "light", onClick: () => pickTheme("light") },
               { label: "어두운", current: theme === "dark", onClick: () => pickTheme("dark") },
-              { label: "시스템", current: theme === "system", onClick: () => pickTheme("system") },
+              { label: "기기", current: theme === "system", onClick: () => pickTheme("system") },
+              { label: "시간 따라", current: theme === "time", onClick: () => pickTheme("time") },
             ]}
           />
         </div>

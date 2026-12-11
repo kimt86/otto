@@ -27,6 +27,7 @@ import "./shell-view.css";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type TouchEvent } from "react";
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { api, AuthError } from "./api.ts";
+import { DAYLIGHT_EVENT, isDarkNow, tokenNow } from "./ui/daylight.ts";
 import { clipboardKey, copyText, isMacLike, joinWrapped, osc52Text } from "./shell-clipboard.ts";
 import { ShellSocket } from "./shell-socket.ts";
 import { Icon, OttoDot, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
@@ -98,25 +99,16 @@ const ANSI_INK = {
   black: "#34302A", red: "#EC7653", green: "#86BBA0", yellow: "#D9B45A", blue: "#9DB0EA", magenta: "#E594B6", cyan: "#6CC5C9", white: "#ECE7DB",
   brightBlack: "#958F82", brightRed: "#E59A6F", brightGreen: "#8FBF9F", brightYellow: "#E6C77A", brightBlue: "#B4C3F0", brightMagenta: "#C3A3D9", brightCyan: "#8FD3D6", brightWhite: "#FFFFFF",
 };
-/** #RRGGBB 의 밝기(0~1, 대략). 못 읽으면 밝은 종이로 본다 */
-function lightness(hex: string): number {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex.trim());
-  if (!m) return 1;
-  const [r, g, b] = [m[1]!, m[2]!, m[3]!].map((x) => parseInt(x, 16) / 255);
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-}
-
 /** xterm 색: 터미널은 세션 화면과 같은 종이 판 — 테마를 따라 --paper·--ink 토큰을 읽는다(2026-12-10 「세션 화면이 다크모드로 나와」로 늘 어두운 판을 걷음).
- *  xterm 은 CSS 변수를 못 읽어 값으로 넘기고, 못 읽을 때의 값만 여기 둔다(docs/open-items.md D2-9). 테마가 바뀌면 ShellView 가 다시 읽어 넣는다 */
+ *  xterm 은 CSS 변수를 못 읽어 값으로 넘긴다. 「시간 따라」(O-44)면 토큰이 color-mix 라 그 시각 값을 계산해 넣는다(ui/daylight.ts tokenNow).
+ *  ANSI 16색은 낮 쪽·밤 쪽 두 벌 중 하나로 정한다(가운데에서 섞지 않는다). 못 읽을 때의 값만 여기 둔다(docs/open-items.md D2-9) */
 export function termTheme(): { background: string; foreground: string; cursor: string; selectionBackground: string } & typeof ANSI_PAPER {
-  const css = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string) => css?.getPropertyValue(name).trim() || fallback;
-  const bg = v("--paper", "#F5F2EA");
-  const fg = v("--ink", "#1B1915");
-  const light = lightness(bg) > 0.5;
+  const doc = typeof document === "undefined" ? null : document;
+  const v = (name: string, fallback: string) => (doc ? tokenNow(name, fallback, doc) : fallback);
+  const light = doc ? !isDarkNow(doc) : true;
   return {
-    background: bg,
-    foreground: fg,
+    background: v("--paper", "#F5F2EA"),
+    foreground: v("--ink", "#1B1915"),
     cursor: v("--seal", "#B4391E"),
     selectionBackground: light ? "rgba(27, 25, 21, 0.16)" : "rgba(236, 231, 219, 0.2)",
     ...(light ? ANSI_PAPER : ANSI_INK),
@@ -516,7 +508,7 @@ export function ShellView({
       } else send(d);
     });
     term.current = t;
-    // 테마(밝은·어두운·시스템)가 바뀌면 xterm 색도 다시 읽는다 — 종이 판은 테마를 따른다
+    // 테마(시간 따라·밝은·어두운·기기)가 바뀌거나 시간 따라 빛이 옮겨 가면 xterm 색도 다시 읽는다 — 종이 판은 테마를 따른다
     const retheme = () => {
       t.options.theme = termTheme();
     };
@@ -524,6 +516,7 @@ export function ShellView({
     themeWatch?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     const darkQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     darkQuery?.addEventListener?.("change", retheme);
+    window.addEventListener(DAYLIGHT_EVENT, retheme);
     fit.current = f;
     const ro = new ResizeObserver(() => refit());
     ro.observe(box.current!);
@@ -540,6 +533,7 @@ export function ShellView({
       ro.disconnect();
       themeWatch?.disconnect();
       darkQuery?.removeEventListener?.("change", retheme);
+      window.removeEventListener(DAYLIGHT_EVENT, retheme);
       selSub.dispose();
       osc.dispose();
       sub.dispose();

@@ -25,7 +25,7 @@ function blockAfter(css: string, marker: string): string {
   throw new Error("닫는 괄호 없음");
 }
 const light = vars(blockAfter(tokens, ":root {"));
-const darkSystem = vars(blockAfter(tokens, ':root:not([data-theme="light"]) {'));
+const darkSystem = vars(blockAfter(tokens, ':root:not([data-theme]) {'));
 const darkManual = vars(blockAfter(tokens, ':root[data-theme="dark"],'));
 
 // docs/design.md §2.1 표 그대로

@@ -1043,7 +1043,7 @@ button.today-add:hover {
   opacity: 0.8;
 }
 
-/* ── 저녁판 turn(종이 → 먹지) ─────────────────────────── */
+/* ── 아침판 ↔ 저녁판 turn(지면 내용만 — 색은 앱 전체 「시간 따라」, O-44) ── */
 .today--turning .today__page {
   animation: today-turn var(--m-turn) both;
 }

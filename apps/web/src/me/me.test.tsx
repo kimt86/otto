@@ -143,7 +143,7 @@ describe("줄 — 이름 + 지금 값, 그 자리에서 펼침", () => {
     expect(h.match(/d-chapter--small/g)).toHaveLength(6);
     for (const n of ["기억", "아침 브리핑", "저녁 정리", "조용한 시간", "Google 캘린더", "Claude Code", "Aside", "안경 · 마이크", "건강 가져오기", "외부 도구(MCP)", "푸시 알림", "테마", "글자 크기", "Claude 계정", "사용량", "버전"])
       expect(h).toContain(`>${n}</span>`);
-    expect(h).toMatch(/테마<\/span><\/span><span class="me-row__value t-ui me-row__value--plain"><span class="me-row__value-text">시스템 따름/);
+    expect(h).toMatch(/테마<\/span><\/span><span class="me-row__value t-ui me-row__value--plain"><span class="me-row__value-text">시간 따라/);
     expect(h).not.toMatch(/ui-card|mo-dot|tone-red|ui-badge|ui-tabs|<select/);
   });
 });

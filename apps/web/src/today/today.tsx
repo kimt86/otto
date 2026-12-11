@@ -626,16 +626,12 @@ function BottomLinks({ view, ui, act }: { view: TodayView; ui: TodayUi; act: Tod
   );
 }
 
-/** 저녁판 turn 을 지면 색까지 넘기나: 테마를 손으로 정하지 않았을 때만(§6-2) */
-export const evenColors = (pinned: boolean, kind: BriefingKind | undefined) => !pinned && kind === "evening";
-
 export function TodayBody({
   view,
   ui = emptyUi(),
   act,
   nowMs,
   rhythm = null,
-  pinnedTheme = false,
   turning = false,
   fold = null,
   daily = null,
@@ -646,7 +642,6 @@ export function TodayBody({
   nowMs: number;
   /** 오늘 판 시각 { morning, evening } */
   rhythm?: { morning: string; evening: string } | null;
-  pinnedTheme?: boolean;
   /** 판이 막 바뀜(turn 을 그린다) */
   turning?: boolean;
   /** 하루 접기(§6-4) — 저녁판에서만 「오늘 닫기」 */
@@ -663,7 +658,6 @@ export function TodayBody({
   const blank = noPlan && !todos.length && !events.length && !projects && !Object.keys(ui.day.done).length && !(view.ladder?.candidates ?? 0);
   const kind = view.strip?.kind;
   const evening = kind === "evening";
-  const dark = evenColors(pinnedTheme, kind);
 
   // 계획이 비어도 오늘은 제 판(아침판·저녁판)을 낸다. 인터뷰로 계획 세우기 권함은 계획 화면 빈 상태로 옮겼다(O-42)
   const lead = view.strip ? (
@@ -683,7 +677,7 @@ export function TodayBody({
   ) : null;
 
   return (
-    <div className={`today${dark ? " today--evening d-dark" : ""}${turning ? " today--turning" : ""}`} data-edition={kind ?? "none"}>
+    <div className={`today${turning ? " today--turning" : ""}`} data-edition={kind ?? "none"}>
       <main className="d-page today__page" aria-label={`오늘 ${m.label}`}>
         <div data-part="masthead" className="today-masthead">
           <Masthead eyebrow={m.eyebrow} title={m.numeral} titleLabel={m.label} below={<YearRule date={view.date} />} />
@@ -1034,21 +1028,8 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
     };
   }, [view]);
 
-  // 저녁판이면 지면뿐 아니라 데스크·영수증·목차까지 같은 먹지 토큰을 받게 shell 뿌리에 건다(§6-2)
-  const darkRoot = !!view && evenColors(typeof document !== "undefined" && document.documentElement.hasAttribute("data-theme"), view.strip?.kind);
-  useEffect(() => {
-    const root = typeof document === "undefined" ? null : document.querySelector<HTMLElement>(".shell");
-    if (!root) return;
-    root.classList.toggle("d-dark", darkRoot);
-    if (darkRoot) root.dataset.edition = "evening";
-    else delete root.dataset.edition;
-    return () => {
-      root.classList.remove("d-dark");
-      delete root.dataset.edition;
-    };
-  }, [darkRoot]);
-
-  // 저녁판으로 넘어가는 순간(열려 있는 동안)만 turn 을 그린다
+  // 지면 색은 오늘이 따로 정하지 않는다 — 앱 전체가 「시간 따라」 빛을 받는다(O-44, §6-2). 저녁판은 내용(리드·하루 닫기)만 바뀐다
+  // 아침판 ↔ 저녁판으로 넘어가는 순간(열려 있는 동안)만 지면 내용이 turn 으로 바뀐다(색은 바꾸지 않는다)
   const kind = view?.strip?.kind;
   const prevKind = useRef(kind);
   const [turning, setTurning] = useState(false);
@@ -1067,7 +1048,6 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
   const wd = mastheadOf(view.date).weekday;
   const weekend = wd === "토요일" || wd === "일요일";
   const r = rhythm ? (weekend ? rhythm.weekend : rhythm.weekday) : null;
-  const pinned = typeof document !== "undefined" && document.documentElement.hasAttribute("data-theme");
   const fold = {
     closed: dayFold.closed,
     open: dayFold.open,
@@ -1078,5 +1058,5 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
       void foldDay(day, { head, line }).then(() => dayFold.close(line));
     },
   };
-  return <TodayBody view={view} ui={ui} act={act} nowMs={nowMs} rhythm={r ? { morning: r.briefing, evening: r.wrap } : null} pinnedTheme={pinned} turning={turning} fold={fold} daily={<DailyCard onError={onErr} />} />;
+  return <TodayBody view={view} ui={ui} act={act} nowMs={nowMs} rhythm={r ? { morning: r.briefing, evening: r.wrap } : null} turning={turning} fold={fold} daily={<DailyCard onError={onErr} />} />;
 }

@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { Root } from "./root.tsx";
+import { startDaylight } from "./ui/daylight.ts";
 import { watchSystemTheme } from "./ui/theme.ts";
 import { checkAfterReload, dropFreshParam } from "./version.ts";
 // 글꼴은 이 앱 안에 둔 것만(바깥 CDN 없음, 셋 다 SIL OFL 1.1 — public/fonts/*-LICENSE.txt, docs/design.md §2.2).
@@ -17,6 +18,8 @@ import "./ui/kit.css";
 registerSW({ immediate: true });
 // 앱이 열린 채 시스템 밝은·어두운이 바뀌면 색 전이 없이 한 번에 칠한다(ui/theme.ts holdThemeFlip, J3-5)
 watchSystemTheme();
+// 「시간 따라」(기본, O-44): 분마다 서울 해 고도로 종이·먹 토큰을 옮긴다(React 를 거치지 않고 <html> 변수만)
+startDaylight();
 // 「업데이트」로 다시 연 주소의 표지(?fresh=)를 지운다(version.ts FRESH_PARAM)
 dropFreshParam();
 // 「업데이트」로 다시 열었는데 화면 버전이 그대로면 한 번만 스스로 「완전히 새로 받기」(version.ts)
