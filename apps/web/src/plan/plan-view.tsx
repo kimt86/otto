@@ -8,7 +8,7 @@
 //   - 돌아보기(#/plan/review/…)·인터뷰(#/plan/interview)는 전체 화면 지면(review-view.tsx·interview-view.tsx).
 // 자료는 plan-api.ts, 셈은 plan-model.ts·altitude.ts. 몸(PlanBody)은 상태 없는 부품 — 시험은 정적 그림 + planActions 로 본다.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button, Chapter, DotRow, EmptyLine, Field, Lead, Progress, Receipt, Scale, SwipeRow, WordLink, WordLinks, prefersReducedMotion } from "../design/index.ts";
+import { Button, Chapter, DotRow, EmptyLine, Field, Lead, Progress, Receipt, Scale, Sheet, SwipeRow, WordLink, WordLinks, prefersReducedMotion } from "../design/index.ts";
 import type { ProjectBoard } from "../projects/projects-api.ts";
 import { liveRefresh, PLAN_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { isCheck, planApi, type Goal, type GoalTodo, type LevelView, type PendingReviewRef, type PlanApi, type PlanOverview } from "./plan-api.ts";
@@ -78,6 +78,7 @@ import {
 } from "./altitude.ts";
 import { InterviewScreen } from "./interview-view.tsx";
 import { ReviewScreen } from "./review-view.tsx";
+import { emptyUpkeep, PlanUpkeep, RESET_TITLE, ResetSheetBody, upkeepActions, type UpkeepActions, type UpkeepState } from "./reset-view.tsx";
 import "./plan.css";
 
 export type AddMap = Record<Slot, AddState>;
@@ -804,10 +805,13 @@ export interface PlanBodyProps {
   onTurn?: (a: Altitude) => void;
   /** 안 끝낸 지난 주·달 돌아보기 */
   pending?: PendingReviewRef[];
+  /** 계획 손질(처음부터 다시 · 지난 계획 — O-41). 없으면 손질 줄을 그리지 않는다 */
+  upkeep?: UpkeepState;
+  up?: UpkeepActions;
 }
 
 /** 계획 지면(상태 없음) */
-export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), edit = null, life = null, altitude = "week", onTurn = () => {}, pending = [] }: PlanBodyProps) {
+export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), edit = null, life = null, altitude = "week", onTurn = () => {}, pending = [], upkeep, up }: PlanBodyProps) {
   const paper = useRef<HTMLDivElement>(null);
   const stems = useMemo(() => stemsOf(view), [view]);
   const chain = ui.selected ? chainOf(stems, ui.selected) : null;
@@ -853,9 +857,15 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
             )}
           </div>
         )}
+        {upkeep && up && (!empty || (upkeep.archives?.length ?? 0) > 0 || upkeep.open) && <PlanUpkeep s={upkeep} act={up} empty={empty} />}
         {ui.dropped && (
           <div className="plan-receipt">
             <Receipt what="내려놓았어요" where={ui.dropped.text} onUndo={() => void act.undoDrop()} />
+          </div>
+        )}
+        {upkeep?.receipt && up && (
+          <div className="plan-receipt" data-reset-receipt>
+            <Receipt what="계획을 보관했어요" where={upkeep.receipt.label} onUndo={() => void up.undo()} />
           </div>
         )}
       </div>
@@ -907,6 +917,9 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
   const [edit, setEditState] = useState<EditState | null>(null);
   const [life, setLifeState] = useState<LifeEdit | null>(null);
   const [ui, setUiState] = useState<PlanUi>(emptyUi);
+  const [upkeep, setUpkeepState] = useState<UpkeepState>(emptyUpkeep);
+  const upkeepRef = useRef(upkeep);
+  upkeepRef.current = upkeep;
   const err = useRef(onError);
   err.current = onError;
   const viewRef = useRef(view);
@@ -930,6 +943,14 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
     api.beats().then((r) => setBeats(r.beats), () => {});
     api.board().then(setBoard, () => {});
     api.pendingReviews().then((r) => setPending(r.pending), () => {});
+    // 지난 계획이 있으면 빈 계획에서도 「지난 계획」 낱말을 놓는다(O-41)
+    api.archives().then(
+      (r) => {
+        upkeepRef.current = { ...upkeepRef.current, archives: r.archives };
+        setUpkeepState(upkeepRef.current);
+      },
+      () => {},
+    );
   }, [api]);
 
   useEffect(() => {
@@ -984,9 +1005,37 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
     [api, reload],
   );
 
+  const up = useMemo(
+    () =>
+      upkeepActions(api, {
+        get: () => upkeepRef.current,
+        set: (s) => {
+          upkeepRef.current = s;
+          setUpkeepState(s);
+        },
+        planEmpty: () => !viewRef.current || planEmpty(viewRef.current),
+        reload,
+        onError: (e) => err.current(e),
+      }),
+    [api, reload],
+  );
+  // 처음부터 다시 영수증은 10초
+  useEffect(() => {
+    if (!upkeep.receipt) return;
+    const t = setTimeout(() => up.dismissReceipt(), 10_000);
+    return () => clearTimeout(t);
+  }, [upkeep.receipt, up]);
+
   const [altitude, turn] = useAltitude(!!view, view ? `${layersOf(view).join()}|${planEmpty(view)}` : "");
   if (!view) return <div className="plan plan--loading" aria-busy="true" />;
-  return <PlanBody view={view} beats={beats} add={add} board={board} act={act} ui={ui} edit={edit} life={life} altitude={altitude} onTurn={turn} pending={pending} />;
+  return (
+    <>
+      <PlanBody view={view} beats={beats} add={add} board={board} act={act} ui={ui} edit={edit} life={life} altitude={altitude} onTurn={turn} pending={pending} upkeep={upkeep} up={up} />
+      <Sheet open={upkeep.sheet} onClose={up.closeReset} title={RESET_TITLE} detent="half" halfAt={0.8}>
+        <ResetSheetBody preview={upkeep.preview} busy={upkeep.busy} act={up} />
+      </Sheet>
+    </>
+  );
 }
 
 /** 계획 자리 안 화면 고르기: #/plan · #/plan/interview · #/plan/review/<level>/<시작일> */

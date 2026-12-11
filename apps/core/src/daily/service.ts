@@ -314,8 +314,11 @@ export class DailyService {
     const plan = this.d.plan();
     if (!plan) return [];
     try {
-      const year = plan.list({ level: "year", status: "live" });
-      return (year.length ? year : plan.list({ status: "live" })).map((g) => ({ id: g.id, text: g.text, obstacle: g.obstacle }));
+      // 기간이 끝난 목표는 뺀다 — 계획을 처음부터 다시 한 뒤(O-41) 남은 지난 주 목표를 「올해 목표」로 묻지 않게
+      const on = plan.today();
+      const open = <T extends { periodEnd: string }>(gs: T[]) => gs.filter((g) => g.periodEnd >= on);
+      const year = open(plan.list({ level: "year", status: "live" }));
+      return (year.length ? year : open(plan.list({ status: "live" }))).map((g) => ({ id: g.id, text: g.text, obstacle: g.obstacle }));
     } catch (e) {
       this.d.log(`매일 질문: 목표를 못 읽었어요 — ${e instanceof Error ? e.message : String(e)}`);
       return [];

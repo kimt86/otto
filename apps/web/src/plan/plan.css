@@ -1032,3 +1032,69 @@
   text-underline-offset: 4px;
   text-decoration-color: var(--ink-3);
 }
+
+/* 계획 손질(O-41): 지면 맨 아래 조용한 낱말 줄 — 방 손질(.ws-upkeep)과 같은 꼴 */
+:is(.plan, .plan-full) .plan-upkeep {
+  margin: var(--s-9) 0 0 var(--stem);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+  max-width: 640px;
+}
+:is(.plan, .plan-full) .plan-upkeep__label {
+  margin-bottom: var(--s-1);
+}
+:is(.plan, .plan-full) .plan-upkeep__open {
+  margin-top: var(--s-3);
+  animation: d-rise var(--m-settle) both;
+}
+:is(.plan, .plan-full) .plan-upkeep__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  min-height: var(--row-min);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+:is(.plan, .plan-full) .plan-upkeep__what {
+  min-width: 0;
+  flex: 1 1 12em;
+}
+:is(.plan, .plan-full) .plan-upkeep__what p {
+  margin: 0;
+}
+:is(.plan, .plan-full) .plan-upkeep__meta,
+:is(.plan, .plan-full) .plan-upkeep__none {
+  color: var(--ink-3);
+}
+:is(.plan, .plan-full) .plan-upkeep__sure {
+  flex-basis: 100%;
+}
+:is(.plan, .plan-full) .plan-upkeep__sure p {
+  margin: 0;
+}
+
+/* 처음부터 다시 시트 몸(시트는 body 로 포털 — .plan 밖) */
+.plan-reset__label {
+  margin: 0 0 var(--s-1);
+}
+.plan-reset__list {
+  margin: 0 0 var(--s-4);
+  padding: 0;
+  list-style: none;
+}
+.plan-reset__list li {
+  padding: var(--s-1) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.plan-reset__keep {
+  margin: 0 0 var(--s-2);
+}
+.plan-reset__untouched {
+  margin: 0 0 var(--s-5);
+  color: var(--ink-3);
+}
+.plan-reset__wait {
+  color: var(--ink-3);
+}

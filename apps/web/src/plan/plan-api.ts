@@ -16,6 +16,8 @@
 //   POST   /api/plan/interview/:threadId/resume {from: held|here}       다시 열기
 //   PATCH  /api/plan/interview/:threadId/draft {direction?, areas?, yearGoals?[{text, measure?, obstacle?}]}
 //   POST   /api/plan/interview/:threadId/confirm      확정(이때만 life_plan·life_areas·goals 에 씀 — O-03)
+//   GET    /api/plan/reset · POST /api/plan/reset     처음부터 다시: 확인 셈 · 보관하고 비움(O-41)
+//   GET    /api/plan/archives                         지난 계획 · POST /api/plan/archives/:id/restore {replace?} 되살리기(지금 계획이 있으면 409)
 // 모양은 core plan/store.ts·plan/interview.ts 와 같게 둔다(바꾸면 둘 다).
 import { call } from "../api.ts";
 import { projectsApi, type ProjectBoard } from "../projects/projects-api.ts";
@@ -251,6 +253,32 @@ export interface PendingReviewRef {
   url: string;
 }
 
+/** 처음부터 다시 셈(core plan/archive.ts ResetCounts) */
+export interface ResetCounts {
+  year: number;
+  month: number;
+  week: number;
+  direction: boolean;
+  areas: number;
+  interviews: number;
+  todos: number;
+  tags: number;
+}
+export interface ResetPreview {
+  counts: ResetCounts;
+  empty: boolean;
+  /** 「12월 11일까지의 계획」 */
+  label: string;
+}
+export interface PlanArchive {
+  id: string;
+  at: string;
+  day: string;
+  label: string;
+  counts: ResetCounts;
+  lines: string[];
+}
+
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export const planApi = {
@@ -278,6 +306,10 @@ export const planApi = {
     call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/answer`, json("POST", { answer, ...(questionId ? { questionId } : {}), ...(intent ? { intent } : {}) })),
   interviewResume: (threadId: string, from: "held" | "here") => call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/resume`, json("POST", { from })),
   interviewEditDraft: (threadId: string, patch: DraftPatch) => call<{ interview: InterviewView }>(`/api/plan/interview/${encodeURIComponent(threadId)}/draft`, json("PATCH", patch)),
+  resetPreview: () => call<ResetPreview>("/api/plan/reset"),
+  reset: () => call<{ archive: PlanArchive }>("/api/plan/reset", { method: "POST" }),
+  archives: () => call<{ archives: PlanArchive[] }>("/api/plan/archives"),
+  restore: (id: string, replace = false) => call<{ restored: PlanArchive; replaced: string | null }>(`/api/plan/archives/${encodeURIComponent(id)}/restore`, json("POST", { replace })),
   interviewConfirm: (threadId: string) => call<ConfirmResult>(`/api/plan/interview/${encodeURIComponent(threadId)}/confirm`, { method: "POST" }),
 };
 export type PlanApi = typeof planApi;

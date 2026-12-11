@@ -123,6 +123,15 @@ function fakePlan(goals: Goal[] = [], life: LifePlan = { direction: "", areas: [
     interviewConfirm: vi.fn(async (): Promise<ConfirmResult> => {
       throw new Error("이 시험에서 쓰지 않음");
     }),
+    // 처음부터 다시 · 지난 계획은 reset.test.tsx 에서 본다 — 여기서는 「없음」만
+    resetPreview: vi.fn(async () => ({ counts: { year: 0, month: 0, week: 0, direction: false, areas: 0, interviews: 0, todos: 0, tags: 0 }, empty: true, label: "12월 8일까지의 계획" })),
+    reset: vi.fn(async (): Promise<{ archive: Awaited<ReturnType<PlanApi["archives"]>>["archives"][number] }> => {
+      throw new Error("이 시험에서 쓰지 않음");
+    }),
+    archives: vi.fn(async () => ({ archives: [] as Awaited<ReturnType<PlanApi["archives"]>>["archives"] })),
+    restore: vi.fn(async (): Promise<Awaited<ReturnType<PlanApi["restore"]>>> => {
+      throw new Error("이 시험에서 쓰지 않음");
+    }),
   } satisfies PlanApi;
   return { api, s, overview };
 }

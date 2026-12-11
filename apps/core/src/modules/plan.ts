@@ -9,11 +9,13 @@
 // - 세는 법 light 모델(H2-2, plan/measure-model.ts): 규칙 초안이 못 읽은 목표 문장만 묻는다. 열쇠가 있고 시험 모드가 아닐 때만 붙인다
 //   (measureModelFor) — 없으면 규칙 → check. setup 에서는 만들기만 하고 바깥을 부르지 않는다(초안을 청할 때만 호출).
 // - 비서 도구 묶음 "plan"(F1-3, plan/tools.ts): 목표 읽기·만들기·고치기·내려놓기. 돌아보기 읽기(review_read)는 reviews 모듈이 이 묶음에 더한다.
+// - 계획 처음부터 다시 · 지난 계획(O-41, plan/archive.ts): 서비스 "plan.archive" + /api/plan/reset·/api/plan/archives.
 // 돌아보기(U32)·인터뷰 화면(U36)·브리핑(U31)·계획 탭(U36)은 "plan" 서비스를 쓴다.
 import { modelFor } from "../agent/models.ts";
 import { agentDirs, childEnv } from "../agent/runtime.ts";
 import { planRoutes } from "../api/plan.ts";
 import { planInterviewRoutes } from "../api/plan-interview.ts";
+import { planArchiveRoutes } from "../api/plan-archive.ts";
 import type { Config } from "../config.ts";
 import type { OttoModule } from "../core.ts";
 import type { MeasureModel } from "../plan/measure.ts";
@@ -21,6 +23,7 @@ import { sdkMeasureModel } from "../plan/measure-model.ts";
 import { PlanInterview } from "../plan/interview.ts";
 import { sdkInterviewerModel } from "../plan/interview-model.ts";
 import { PlanStore } from "../plan/store.ts";
+import { PlanArchive } from "../plan/archive.ts";
 import { PLAN_GROUP, PLAN_GUIDE, planTools } from "../plan/tools.ts";
 
 declare module "../core.ts" {
@@ -29,6 +32,8 @@ declare module "../core.ts" {
     plan: PlanStore;
     /** 계획 인터뷰(U33) — 묻고 답하기 → 초안 → 확정 */
     "plan.interview": PlanInterview;
+    /** 계획 처음부터 다시 · 지난 계획 되살리기(O-41) */
+    "plan.archive": PlanArchive;
   }
 }
 
@@ -68,11 +73,13 @@ export function createPlanModule(): OttoModule {
       const model =
         cfg.claudeOauthToken && !cfg.testMode ? sdkInterviewerModel({ model: modelFor(cfg, "interview"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir), timeoutMs: 45_000 }) : null;
       services.provide("plan.interview", new PlanInterview({ repo: ctx.repo, plan: store, model, log: ctx.log }));
+      services.provide("plan.archive", new PlanArchive({ repo: ctx.repo, bus: ctx.bus, now: ctx.now }));
     },
     routes: {
       web(ctx) {
         const app = planRoutes(ctx.services.get("plan")!);
         app.route("/", planInterviewRoutes(ctx.services.get("plan.interview")!));
+        app.route("/", planArchiveRoutes(ctx.services.get("plan.archive")!));
         return app;
       },
     },
