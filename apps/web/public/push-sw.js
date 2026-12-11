@@ -21,7 +21,9 @@ self.addEventListener("push", (event) => {
   const opts = {
     body: d.body || "",
     tag: d.tag || undefined,
-    icon: "/icons/icon-192.png?v=20261109",
+    icon: "/icons/icon-192.png?v=20261211",
+    // 안드로이드 상태 표시줄 배지 — 흰 실루엣·투명 바탕이어야 한다(O-35). iOS 는 쓰지 않는다
+    badge: "/icons/badge-96.png?v=20261211",
     data: { url: d.url || "/", actions },
   };
   if (actions.length) opts.actions = actions.map((a) => ({ action: a.action, title: a.title }));

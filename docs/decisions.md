@@ -288,3 +288,12 @@
 - 숫자: 붙이지 않는다(추천값). 안 본 새 자료를 세는 기록이 없고, 전체 수는 할 일이 아니라서.
 - 되돌리기: 이 커밋 revert(데이터·주소 바뀜 없음).
 
+
+## O-35 OTTO 앱 아이콘·파비콘을 「여는 따옴」(❛❛)으로 바꾼다 (2026-12-11 사용자)
+- 계기: 로고 2차 시트(https://claude.ai/artifact/658AVmwzhurYkUQCNEejmi, 따옴표를 OTTO 로 — 후보 열 개)에서 사용자가 「01 여는 따옴」을 골랐다.
+- 까닭: 따옴표는 OTTO 의 목소리(OTTO 가 말을 건네고 받아 적는 비서)다. 워드마크 OTTO 의 두 O 를 여는 따옴표 두 개로 그린 것이라 표식만 봐도 이름이 읽힌다. 왼쪽 따옴은 먹, 오른쪽 따옴은 인주 — §2.5 종이·먹·인주 한 색을 그대로 쓴다.
+- 바꾼 것: 파비콘 SVG(prefers-color-scheme 로 밝은·어두운 색이 바뀜) + PNG 16·32(SVG 를 못 읽는 브라우저용, 투명 바탕·밝은 색), apple-touch-icon 180 · PWA 192·512(종이 바탕, 알파 없는 RGB), 따로 그린 마스크 512(표식이 가운데 60% 안 → 원형 자르기 안전 영역 지름 80% 안 — 원형 마스크로 그려 확인), 푸시 알림 icon 192 + 안드로이드 배지 badge-96(흰 실루엣·투명 바탕). 주소 끝 ?v=20261211 로 올려 설치된 앱이 새 그림을 받게 했다. theme_color 는 그대로.
+- 원본: docs/brand/(otto-mark*.svg · otto-lockup-*.svg · otto-badge.svg). PNG 는 `python3 docs/brand/render.py`(headless Chrome 캔버스)로 굽는다.
+- 그대로 둔 것: 앱 안 왼쪽 목차 단 워드마크 「● OTTO」와 인주 점 상태 표시(OttoDot). 잠금 조합(otto-lockup)은 나중에 워드마크 자리에 쓸 수 있으나 지금은 정하지 않았다(docs/open-items.md).
+- 어두운 앱 아이콘(otto-mark-app-dark.svg)은 원본으로만 둔다 — PWA manifest 에 어두운 아이콘 칸이 없다.
+- 되돌리기: 이 커밋 revert(데이터·주소 바뀜 없음). 설치된 앱은 아이콘 주소가 다시 바뀌어야 옛 그림으로 돌아간다.

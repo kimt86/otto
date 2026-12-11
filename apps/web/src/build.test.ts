@@ -27,6 +27,19 @@ describe("vite build (임시 outDir)", () => {
     expect(m.shortcuts.map((s: { url: string }) => s.url)).toEqual(["/#/today", "/#/plan", "/#/records", "/#/workshop"]);
   });
 
+  it("manifest 아이콘: 192·512 와 따로 그린 마스크 512, 파일이 dist 에 있다(O-35)", () => {
+    const m = JSON.parse(readFileSync(join(out, "manifest.webmanifest"), "utf8"));
+    const icons = m.icons as { src: string; sizes: string; purpose?: string }[];
+    expect(icons.map((i) => `${i.src.split("?")[0]} ${i.sizes} ${i.purpose ?? "any"}`)).toEqual([
+      "/icons/icon-192.png 192x192 any",
+      "/icons/icon-512.png 512x512 any",
+      "/icons/icon-maskable-512.png 512x512 maskable",
+    ]);
+    for (const f of ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "icon-180.png", "icon.svg", "favicon-16.png", "favicon-32.png", "badge-96.png"]) {
+      expect(readFileSync(join(out, "icons", f)).length, f).toBeGreaterThan(0);
+    }
+  });
+
   it("서비스 워커는 ?fresh= 주소와 /api/ 를 index.html 폴백에서 뺀다(모모 NOTES 36행)", () => {
     const sw = readdirSync(out).find((f) => f === "sw.js")!;
     const text = readFileSync(join(out, sw), "utf8");

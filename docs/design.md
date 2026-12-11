@@ -155,7 +155,7 @@ WCAG 대비(2026-12-09 node 로 계산한 출력. 글자색/바탕색):
 
 - 고리 둘 로고를 버린다. OTTO 는 **꽉 찬 인주 원 ● 하나**다(도장 한 점). 워드마크는 명조 대문자 `OTTO`, 자간 +0.12em.
 - 상태(`<OttoDot state>`): `idle` 숨쉼 / `typing` 점 옆 1px 줄이 커서처럼 깜박 / `listening` 점 옆 줄이 파형 / `thinking` 줄이 왼 → 오른으로 그려졌다 지워짐 / `done` 점이 한 번 톡(scale 1.3 → 1) / `countdown` 점 둘레 1.5px 고리가 5초 동안 한 바퀴 지워짐.
-- PWA 아이콘·파비콘: `--paper` 바탕에 인주 점 하나(`public/icons/` 를 새로 만든다).
+- PWA 아이콘·파비콘: 「여는 따옴」(O-35) — 워드마크의 두 O 를 여는 따옴표 둘로(먹 + 인주), `--paper` 바탕. 원본 `docs/brand/`, PNG 는 `docs/brand/render.py`. 앱 안 워드마크·상태 점은 인주 점 그대로.
 
 ### 2.6 아이콘
 

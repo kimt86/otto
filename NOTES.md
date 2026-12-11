@@ -267,3 +267,10 @@
 - 알림함 안 본 수: 한 번도 안 열었으면 하루 전부터 센다(운영 DB 의 옛 알림이 숫자를 채우지 않게). 화면의 안 본 줄 표시도 같은 기준(API seenAt = inboxSeenFloor).
 - 미리 보기 seed 알림 주소를 core 꼴(「/#/…」, tag errand-·cc-·todo-·event-)로 바꾸고 13일치 34줄로 늘렸다(알림함 「더 보기」가 보이게) — scripts/preview/build.ts §18.
 - 세션 머리 측정(시험 core 28870, seed demo-studio 세션 a0001, headless Chrome 28875): 390×844 123 → 81px, 1440×900 181 → 61px.
+
+## 2026-12-11 앱 아이콘 「여는 따옴」(decisions O-35)
+- PNG 굽기: 이 맥에 rsvg-convert·ImageMagick 이 없다(sips 만). `python3 docs/brand/render.py` 가 headless Chrome 캔버스로 굽는다 — SVG 를 data: 주소로 그려야 캔버스가 오염되지 않는다(file:// 그림은 toDataURL 이 막힘).
+- 함정: --dump-dom 결과에서 표지 글자를 찾을 때 script 원문에도 같은 글자가 있어 먼저 걸렸다 → `<pre id="o">OUT` 으로 찾는다.
+- 캔버스 PNG 는 늘 RGBA 다. 종이 바탕 아이콘(180·192·512·마스크)은 render.py 가 알파를 빼 RGB 로 쓴다(모든 칸이 불투명인지 확인하고).
+- 그림을 바꾸면 ?v= 를 vite.config.ts · index.html · public/push-sw.js 세 곳에서 같이 올린다(11-14 설치된 앱이 옛 아이콘을 쓴 일).
+- 확인 방법: 원형 마스크 + 지름 80% 안전원을 겹쳐 그린 띠(scratchpad icon-check.png)로 봤다. 표식은 안전원 안.
