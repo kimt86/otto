@@ -1,6 +1,6 @@
 // 오늘 「오늘호」(docs/design.md §5.1·§6-2·§6-3) 받아들임.
 // 제호(날짜 숫자·365 눈금) → 리드(아침·저녁판) → 사다리 한 줄 → 하루 줄(일정 + 할 일 한 시간축, 지금 선, 「언제든」) → 후보 → 작업실 소식.
-// 「목표 없음」 줄·접이 화살표·테두리 카드 없음. 빈 DB 는 리드 한 문장 + 「인터뷰 시작」 하나.
+// 「목표 없음」 줄·접이 화살표·테두리 카드 없음. 빈 DB 는 리드 한 문장뿐(인터뷰 권함은 계획 화면 — O-42).
 // 닿음: 목표에 묶인 할 일을 끝내면 (다시 받은 core 셈으로) 그 목표 숫자가 오르고, 안 묶인 것·기록으로 세는 목표는 그대로.
 // DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 todayActions 를 가짜 API 로 부른다. 시험 자료는 모두 지어낸 것.
 import { readFileSync } from "node:fs";
@@ -225,15 +225,27 @@ describe("작업실 소식", () => {
 });
 
 describe("빈 상태", () => {
-  it("빈 DB: 제호 + 리드 한 문장 + 「인터뷰 시작」 하나뿐", () => {
+  it("빈 DB: 제호 + 리드 한 문장뿐 — 인터뷰 권함은 계획 화면으로 옮겼다(O-42)", () => {
     const v = view({ strip: null, events: [], board: { projects: [], others: null } });
     v.ladder = { levels: v.ladder!.levels.map((l) => ({ ...l, count: 0, reached: 0, goals: [] })), todos: [], candidates: 0 };
     expect(planEmpty(v)).toBe(true);
     const s = html(v);
-    expect(s).toContain("아직 계획이 없어요.");
-    expect(s).toContain("인터뷰 시작");
-    expect(s).toContain('href="#/plan/interview"');
+    expect(s).toContain("오늘은 비어 있어요.");
+    expect(s).not.toContain("아직 계획이 없어요");
+    expect(s).not.toContain("인터뷰 시작");
+    expect(s).not.toContain("#/plan/interview");
     for (const p of ["ladder", "day", "candidates", "workshop"]) expect(s).not.toContain(`data-part="${p}"`);
+  });
+
+  it("계획만 비고 판이 있으면 오늘은 제 판(아침판)을 그대로 낸다 — 인터뷰 권함 없음", () => {
+    const v = view({ strip: morning() });
+    v.ladder = { ...v.ladder!, levels: v.ladder!.levels.map((l) => ({ ...l, count: 0, reached: 0, goals: [] })) };
+    expect(planEmpty(v)).toBe(true);
+    const s = html(v);
+    expect(s).not.toContain("아직 계획이 없어요");
+    expect(s).not.toContain("#/plan/interview");
+    expect(s).toContain('data-part="lead"');
+    expect(s).not.toContain("오늘은 비어 있어요.");
   });
 });
 

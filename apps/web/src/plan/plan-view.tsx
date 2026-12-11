@@ -78,7 +78,7 @@ import {
 } from "./altitude.ts";
 import { InterviewScreen } from "./interview-view.tsx";
 import { ReviewScreen } from "./review-view.tsx";
-import { emptyUpkeep, PlanUpkeep, RESET_TITLE, ResetSheetBody, upkeepActions, type UpkeepActions, type UpkeepState } from "./reset-view.tsx";
+import { emptyUpkeep, interviewOpen, PlanUpkeep, RESET_TITLE, ResetSheetBody, showUpkeep, upkeepActions, type UpkeepActions, type UpkeepState } from "./reset-view.tsx";
 import "./plan.css";
 
 export type AddMap = Record<Slot, AddState>;
@@ -811,6 +811,8 @@ export interface PlanBodyProps {
 }
 
 /** 계획 지면(상태 없음) */
+const RESUME_SUB = "하다 만 인터뷰가 있어요. 멈춘 데서 이어 가요.";
+
 export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), edit = null, life = null, altitude = "week", onTurn = () => {}, pending = [], upkeep, up }: PlanBodyProps) {
   const paper = useRef<HTMLDivElement>(null);
   const stems = useMemo(() => stemsOf(view), [view]);
@@ -819,6 +821,12 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
   const today = view.date;
   const c: BodyCtx = { ov: view, beats, today, stems, chain, ui, edit, projects, act, pending };
   const empty = planEmpty(view) && ui.adding === null && !life;
+  // 목표만 비었을 때(인생 층은 있음): 층들 위에 인터뷰 권함 한 자리 + 계획 손질 줄을 바로 아래로(O-42 — 맨 아래까지 내려가지 않게)
+  const noGoals = !empty && goalsOnPage(view).length === 0 && ui.adding === null && !life && !edit;
+  // 마치지 않은 인터뷰가 있으면 처음부터가 아니라 이어서(인터뷰 화면은 마지막 것을 이어 연다)
+  const resume = !!upkeep && interviewOpen(upkeep);
+  const interviewButton = <Button onClick={() => (location.hash = INTERVIEW_HASH)}>{resume ? "인터뷰 이어서 하기" : "OTTO 와 인터뷰로 세우기"}</Button>;
+  const upkeepLine = upkeep && up && showUpkeep(upkeep, empty) ? <PlanUpkeep s={upkeep} act={up} empty={empty} /> : null;
   const version = `${JSON.stringify(view)}|${ui.selected}|${ui.adding}|${ui.fixing}|${edit?.goalId ?? ""}|${edit?.step ?? ""}|${life ? 1 : 0}|${Object.keys(beats).length}|${ui.touch?.length ?? -1}`;
   return (
     <div className={`plan${chain ? " plan--lit" : ""}`} data-plan>
@@ -835,16 +843,26 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
             <EmptyLine
               big
               sentence="어디로 가고 싶으세요?"
-              sub="10분만 이야기하면 OTTO 가 올해 초안을 만들어요."
+              sub={resume ? RESUME_SUB : "10분만 이야기하면 OTTO 가 올해 초안을 만들어요."}
               action={
                 <>
-                  <Button onClick={() => (location.hash = INTERVIEW_HASH)}>OTTO 와 인터뷰로 세우기</Button>
+                  {interviewButton}
                   <WordLinks items={[{ label: "이번 주 목표만 먼저", onClick: () => act.openAdd("week") }]} />
                 </>
               }
             />
           </section>
         ) : (
+          noGoals && (
+            <>
+              <section className="plan-empty plan-empty--goals" data-empty="goals">
+                <EmptyLine sentence="아직 목표가 없어요." sub={resume ? RESUME_SUB : "10분만 이야기하면 OTTO 가 인생 방향에서 올해 목표 초안을 만들어요."} action={interviewButton} />
+              </section>
+              {upkeepLine}
+            </>
+          )
+        )}
+        {!empty && (
           <div className="plan-layers d-enter">
             {layersOf(view).map((l, i) =>
               l === "life" ? (
@@ -857,7 +875,7 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
             )}
           </div>
         )}
-        {upkeep && up && (!empty || (upkeep.archives?.length ?? 0) > 0 || upkeep.open) && <PlanUpkeep s={upkeep} act={up} empty={empty} />}
+        {!noGoals && upkeepLine}
         {ui.dropped && (
           <div className="plan-receipt">
             <Receipt what="내려놓았어요" where={ui.dropped.text} onUndo={() => void act.undoDrop()} />
@@ -947,6 +965,14 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
     api.archives().then(
       (r) => {
         upkeepRef.current = { ...upkeepRef.current, archives: r.archives };
+        setUpkeepState(upkeepRef.current);
+      },
+      () => {},
+    );
+    // 지금 계획 셈: 목표가 없어도 인생 층·인터뷰 초안이 있으면 「계획 처음부터 다시」를 놓고, 마치지 않은 인터뷰는 「이어서 하기」로(O-42)
+    api.resetPreview().then(
+      (r) => {
+        upkeepRef.current = { ...upkeepRef.current, current: r };
         setUpkeepState(upkeepRef.current);
       },
       () => {},

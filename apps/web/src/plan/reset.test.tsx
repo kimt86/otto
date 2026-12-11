@@ -105,6 +105,37 @@ describe("계획 손질 — 입구", () => {
     expect(html).toContain("지난 계획");
     expect(html).not.toContain("계획 처음부터 다시");
   });
+
+  it("목표·인생 층은 비었어도 core 셈에 마치지 않은 인터뷰가 있으면: 주 단추는 「인터뷰 이어서 하기」, 빈 상태 아래 손질 줄에 「계획 처음부터 다시」(O-42)", () => {
+    const h = harness(fakeCore(0));
+    const up: UpkeepState = { ...h.st.up, archives: [], current: { counts: { ...ZERO, interviews: 1 }, empty: false, label: "12월 11일까지의 계획" } };
+    const html = body(overview(0), up, h.act);
+    expect(html).toContain("어디로 가고 싶으세요?");
+    expect(html).toContain("인터뷰 이어서 하기");
+    expect(html).not.toContain("OTTO 와 인터뷰로 세우기");
+    expect(html).toContain("계획 처음부터 다시");
+    // 손질 줄은 빈 상태 바로 아래
+    expect(html.indexOf("data-upkeep")).toBeGreaterThan(html.indexOf("data-empty"));
+    // 셈이 비었다고 하면(보관할 것 없음) 처음부터 다시는 없다
+    const none = body(overview(0), { ...up, current: { counts: ZERO, empty: true, label: "x" } }, h.act);
+    expect(none).toContain("OTTO 와 인터뷰로 세우기");
+    expect(none).not.toContain("data-upkeep");
+  });
+
+  it("목표는 없고 인생 층만 있으면(운영과 같은 꼴): 층들 위에 「아직 목표가 없어요」 + 인터뷰 단추, 그 바로 아래 계획 손질 줄 — 맨 아래에 또 두지 않는다(O-42)", () => {
+    const h = harness(fakeCore(0));
+    const ov = overview(0);
+    ov.life = { direction: "가짜 방향", areas: [{ id: 1, name: "몸", vision: "가짜", sort: 0 }], updatedAt: "x" };
+    const up: UpkeepState = { ...h.st.up, archives: [], current: { counts: { ...ZERO, direction: true, areas: 1, interviews: 1 }, empty: false, label: "12월 11일까지의 계획" } };
+    const html = body(ov, up, h.act);
+    expect(html).not.toContain("어디로 가고 싶으세요?");
+    expect(html).toContain("아직 목표가 없어요.");
+    expect(html).toContain("인터뷰 이어서 하기");
+    expect(html).toContain("계획 처음부터 다시");
+    expect(html.match(/data-upkeep/g)).toHaveLength(1);
+    expect(html.indexOf("data-upkeep")).toBeLessThan(html.indexOf('data-layer="week"'));
+    expect(html.indexOf('data-empty="goals"')).toBeLessThan(html.indexOf("data-upkeep"));
+  });
 });
 
 describe("계획 손질 — 확인 시트", () => {

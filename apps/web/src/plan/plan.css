@@ -578,6 +578,14 @@
 :is(.plan, .plan-full) .plan-empty {
   padding: var(--s-8) 0 0 var(--stem);
 }
+/* 목표만 빔(인생 층은 있음 — O-42): 층들 위 인터뷰 권함, 손질 줄이 바로 아래 */
+:is(.plan, .plan-full) .plan-empty--goals {
+  padding-top: var(--s-6);
+}
+:is(.plan, .plan-full) .plan-empty--goals + .plan-upkeep {
+  margin-top: var(--s-6);
+  margin-bottom: var(--s-8);
+}
 :is(.plan, .plan-full) .plan-empty .d-empty__action {
   display: flex;
   flex-direction: column;

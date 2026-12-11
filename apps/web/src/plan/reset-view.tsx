@@ -20,8 +20,17 @@ export interface UpkeepState {
   busy: boolean;
   /** 방금 보관한 것(영수증 — 되돌리기 = 되살리기) */
   receipt: { id: string; label: string } | null;
+  /** 지금 계획 셈(GET /api/plan/reset — 화면을 받을 때마다). 목표가 없어도 인생 층·마치지 않은 인터뷰가 있으면 비울 것이 있다(O-42) */
+  current: ResetPreview | null;
 }
-export const emptyUpkeep = (): UpkeepState => ({ open: false, archives: null, sheet: false, preview: null, sure: null, busy: false, receipt: null });
+export const emptyUpkeep = (): UpkeepState => ({ open: false, archives: null, sheet: false, preview: null, sure: null, busy: false, receipt: null, current: null });
+
+/** 「계획 처음부터 다시」를 놓을까: 화면에 계획이 보이거나, core 셈에 비울 것(인터뷰 초안 등)이 있을 때 */
+export const canReset = (s: Pick<UpkeepState, "current">, empty: boolean): boolean => !empty || (!!s.current && !s.current.empty);
+/** 계획 손질 줄을 놓을까: 처음부터 다시가 있거나, 지난 계획이 있거나, 목록을 펼쳤을 때 */
+export const showUpkeep = (s: Pick<UpkeepState, "current" | "archives" | "open">, empty: boolean): boolean => canReset(s, empty) || (s.archives?.length ?? 0) > 0 || s.open;
+/** 마치지 않은 인터뷰가 있나(core 셈) — 빈 계획의 주 단추가 「이어서 하기」가 된다 */
+export const interviewOpen = (s: Pick<UpkeepState, "current">): boolean => (s.current?.counts.interviews ?? 0) > 0;
 
 export interface UpkeepActions {
   toggleArchives(): Promise<void>;
@@ -179,7 +188,7 @@ export function ResetSheetBody({ preview, busy, act }: { preview: ResetPreview |
   );
 }
 
-/** 지면 맨 아래 「계획 손질」 줄 + 지난 계획 목록. 빈 계획에서는 「지난 계획」 낱말만(부르는 쪽이 보관한 것이 있을 때만 놓는다) */
+/** 지면 맨 아래 「계획 손질」 줄 + 지난 계획 목록. 「계획 처음부터 다시」는 비울 것이 있을 때만(canReset — 빈 화면이어도 인터뷰 초안이 있으면 놓는다, O-42) */
 export function PlanUpkeep({ s, act, empty }: { s: UpkeepState; act: UpkeepActions; empty: boolean }) {
   return (
     <footer className="plan-upkeep" data-upkeep>
@@ -187,7 +196,7 @@ export function PlanUpkeep({ s, act, empty }: { s: UpkeepState; act: UpkeepActio
       <WordLinks
         items={[
           { label: "지난 계획", onClick: () => void act.toggleArchives(), ...(s.open ? { current: true } : {}) },
-          ...(empty ? [] : [{ label: "계획 처음부터 다시", onClick: () => void act.openReset() }]),
+          ...(canReset(s, empty) ? [{ label: "계획 처음부터 다시", onClick: () => void act.openReset() }] : []),
         ]}
       />
       {s.open && (

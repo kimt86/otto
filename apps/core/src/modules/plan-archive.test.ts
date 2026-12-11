@@ -145,4 +145,45 @@ describe("계획 처음부터 다시(O-41)", () => {
     expect(list).toMatchObject([{ id: replaced, counts: { week: 1 } }]);
     expect((await call(c, "POST", "/plan/archives/없는것/restore", {})).status).toBe(404);
   });
+
+  it("목표 0 · 인생 층 1줄 · 인터뷰 초안 2개(하나는 확정, 하나는 열림) + latest — 운영과 같은 꼴(O-42): 셈이 비지 않고, 보관·비움 → 인터뷰 처음부터 → 되살리면 그대로", async () => {
+    const c = await make();
+    expect((await call(c, "PUT", "/plan/life", { direction: "가짜 방향 한 줄", areas: [{ name: "몸", vision: "가짜 몸 모습" }, { name: "돈", vision: "" }] })).status).toBe(200);
+    const open = (await call(c, "POST", "/plan/interview", {})).body.interview;
+    expect(open.threadId).toBeTruthy();
+    // 확정한 옛 인터뷰 초안: 열린 것과 같은 꼴에 confirmedAt 만 채운 가짜 줄
+    const openRaw = c.ctx.repo.getKv(`plan.interview.${open.threadId}`)!;
+    const doneId = "00000000-0000-4000-8000-00000000d0e0";
+    c.ctx.repo.setKv(`plan.interview.${doneId}`, JSON.stringify({ ...JSON.parse(openRaw), threadId: doneId, confirmedAt: "2026-12-01T00:00:00.000Z" }));
+    const kvKeys = () => (c.ctx.repo.db.prepare("SELECT key FROM kv WHERE key LIKE 'plan.interview.%' ORDER BY key").all() as { key: string }[]).map((r) => r.key);
+    const keysBefore = kvKeys();
+    expect(keysBefore).toHaveLength(3); // 초안 둘 + latest
+    const goalsCount = () => (c.ctx.repo.db.prepare("SELECT COUNT(*) AS n FROM goals").get() as { n: number }).n;
+    expect(goalsCount()).toBe(0);
+
+    const pre = (await call(c, "GET", "/plan/reset")).body;
+    expect(pre).toMatchObject({ empty: false, counts: { year: 0, month: 0, week: 0, direction: true, areas: 2, interviews: 1, todos: 0, tags: 0 } });
+
+    const r = await call(c, "POST", "/plan/reset");
+    expect(r.status).toBe(201);
+    const archiveId = r.body.archive.id as string;
+    expect(kvKeys()).toEqual([]);
+    expect((c.ctx.repo.db.prepare("SELECT COUNT(*) AS n FROM life_plan").get() as { n: number }).n).toBe(0);
+    expect((await call(c, "GET", "/plan")).body.life).toMatchObject({ direction: "", areas: [] });
+    expect((await call(c, "GET", "/plan/interview")).body.interview).toBeNull();
+    expect((await call(c, "GET", "/plan/reset")).body.empty).toBe(true);
+
+    // 인터뷰는 처음부터(지난 방향 recap 없음)
+    const fresh = (await call(c, "POST", "/plan/interview", {})).body.interview;
+    expect(fresh.threadId).not.toBe(open.threadId);
+    expect(fresh.step).not.toBe("recap");
+    expect((await call(c, "DELETE", `/plan/interview/${fresh.threadId}`)).status).toBe(200);
+
+    const back = await call(c, "POST", `/plan/archives/${archiveId}/restore`, {});
+    expect(back.status).toBe(200);
+    expect((await call(c, "GET", "/plan")).body.life).toMatchObject({ direction: "가짜 방향 한 줄", areas: [{ name: "몸", vision: "가짜 몸 모습" }, { name: "돈" }] });
+    expect(kvKeys()).toEqual(keysBefore);
+    expect((await call(c, "GET", "/plan/interview")).body.interview?.threadId).toBe(open.threadId);
+    expect(goalsCount()).toBe(0);
+  });
 });

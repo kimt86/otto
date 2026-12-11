@@ -10,7 +10,6 @@ import { candidateActions, type CandidateActions } from "../candidates/candidate
 import { candidatesApi, type Candidate, type CandidatesApi } from "../candidates/candidates-api.ts";
 import { Button, Lead, Masthead, OttoDot, Receipt, SlotLine, WordLinks, MOTION, prefersReducedMotion } from "../design/index.ts";
 import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
-import { INTERVIEW_HASH } from "../plan/plan-model.ts";
 import { fillLine, showDeskReceipt, type DeskReceiptOpen } from "../shell/line-events.ts";
 import { DailyCard } from "./daily-card.tsx";
 import { FoldedDay, foldDay, useDayFold } from "./day-fold.tsx";
@@ -561,19 +560,6 @@ export const foldLine = (view: TodayView, doneCount: number): string => {
   return `${parts.join(" · ")}.`;
 };
 
-function PlanEmptyLead() {
-  return (
-    <section className="today-lead today-lead--empty" data-part="lead" data-edition="interview">
-      <Lead>{["아직 계획이 없어요.", "10분만 이야기하면 올해 초안을 만들어 드릴게요."]}</Lead>
-      <div className="today-lead__cta">
-        <a className="d-button" href={INTERVIEW_HASH} data-interview>
-          <span>인터뷰 시작</span>
-        </a>
-      </div>
-    </section>
-  );
-}
-
 function Candidates({ n, ui, act }: { n: number; ui: TodayUi; act: TodayActions }) {
   if (n <= 0) return null;
   const hm = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 16);
@@ -679,9 +665,8 @@ export function TodayBody({
   const evening = kind === "evening";
   const dark = evenColors(pinnedTheme, kind);
 
-  const lead = noPlan ? (
-    <PlanEmptyLead />
-  ) : view.strip ? (
+  // 계획이 비어도 오늘은 제 판(아침판·저녁판)을 낸다. 인터뷰로 계획 세우기 권함은 계획 화면 빈 상태로 옮겼다(O-42)
+  const lead = view.strip ? (
     evening ? (
       <EveningLead s={view.strip} view={view} time={rhythm?.evening ?? null} act={act} onClose={fold && !fold.closed ? fold.close : undefined} />
     ) : (
@@ -690,6 +675,10 @@ export function TodayBody({
   ) : view.errors.strip ? (
     <section className="today-lead" data-part="lead">
       <p className="t-caption">브리핑을 아직 못 읽었어요</p>
+    </section>
+  ) : blank ? (
+    <section className="today-lead today-lead--empty" data-part="lead">
+      <Lead>{["오늘은 비어 있어요."]}</Lead>
     </section>
   ) : null;
 

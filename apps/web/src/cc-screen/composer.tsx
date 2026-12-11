@@ -477,12 +477,8 @@ export function VoiceMark({ onFail }: { onFail: (m: string) => void }) {
   const v = useSyncExternalStore(voiceMode.subscribe, voiceMode.get, voiceMode.get);
   const on = v.phase !== "off";
   const mark = <OttoDot square size={10} label="" />;
-  if (!voiceMode.supported)
-    return (
-      <span className="ccs-composer__mark">
-        <OttoDot square size={10} label="세션에게 말하는 줄" />
-      </span>
-    );
+  // 말로 조작을 못 쓰는 브라우저면 네모는 기능 없는 장식이라 놓지 않는다(O-42)
+  if (!voiceMode.supported) return null;
   const label = on ? "말로 조작 끄기" : "말로 조작 — 켜 두면 말한 대로 화면을 움직이고 이 세션에 쳐 줘요";
   return (
     <button
