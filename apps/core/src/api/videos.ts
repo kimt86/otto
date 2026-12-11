@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { Channel, ChannelFile } from "../videos/channels.ts";
 import type { VideoBlog } from "../videos/service.ts";
+import { videoIdOf } from "../videos/youtube.ts";
 
 const VIDEO_ID = /^[\w-]{11}$/;
 
@@ -21,6 +22,7 @@ export const fetchThumb: ThumbFetch = async (url) => {
 
 const SettingsBody = ChannelFile;
 const AddBody = z.object({ text: z.string().trim().min(1).max(300) });
+const LinkBody = z.object({ text: z.string().trim().min(1).max(500), mode: z.enum(["subtitle", "video", "auto"]).optional() });
 
 export function videoRoutes(vb: VideoBlog, thumbFetch: ThumbFetch = fetchThumb): Hono {
   const app = new Hono();
@@ -52,6 +54,17 @@ export function videoRoutes(vb: VideoBlog, thumbFetch: ThumbFetch = fetchThumb):
       const message = r.error === "not_found" ? "받아 둔 목록에 없는 영상입니다" : r.error === "has_post" ? "이미 글이 있습니다" : "이미 만드는 중입니다";
       return c.json({ ...r, message }, r.error === "not_found" ? 404 : 409);
     }
+    return c.json(r, 202);
+  });
+
+  /** 「링크로 글 만들기」(O-39): 유튜브 주소·영상 ID 하나 → 받아 둔 목록 밖이어도 글로. 누름 = 승인 */
+  app.post("/videos/link", async (c) => {
+    const b = LinkBody.safeParse(await c.req.json().catch(() => null));
+    if (!b.success) return c.json({ error: "bad_request", message: "유튜브 주소를 붙여 주세요" }, 400);
+    const id = videoIdOf(b.data.text);
+    if (!id) return c.json({ error: "bad_request", message: "유튜브 영상 주소로 읽히지 않습니다" }, 400);
+    const r = vb.requestLink(id, b.data.mode ?? "auto");
+    if (!r.ok) return c.json({ ...r, message: r.error === "has_post" ? "이미 글이 있습니다" : "이미 만드는 중입니다" }, 409);
     return c.json(r, 202);
   });
 

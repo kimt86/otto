@@ -1254,6 +1254,8 @@ export const api = {
   videos: () => call<VideosData>("/api/videos"),
   videosRefresh: (channel?: string) => call<{ ok: true; channels: VideoChannelStatus[] }>(`/api/videos/refresh${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`, { method: "POST" }),
   videoWrite: (id: string) => call<{ ok: true; job: VideoJob }>(`/api/videos/${encodeURIComponent(id)}/write`, { method: "POST" }),
+  /** 링크로 글 만들기(O-39): 유튜브 주소 하나 → 받아 둔 목록 밖이어도 글로 */
+  videoLink: (text: string, mode?: VideoMode) => call<{ ok: true; job: VideoJob }>("/api/videos/link", { method: "POST", body: JSON.stringify({ text, ...(mode ? { mode } : {}) }) }),
   videoPosts: () => call<{ posts: VideoPostMeta[] }>("/api/videos/posts"),
   videoPost: (folder: string, file: string) => call<{ meta: VideoPostMeta; body: string }>(`/api/videos/posts/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`),
   videoSettings: (s: VideoSettings) => call<{ settings: VideoSettings; channels: VideoChannelStatus[] }>("/api/videos/settings", { method: "PUT", body: JSON.stringify(s) }),

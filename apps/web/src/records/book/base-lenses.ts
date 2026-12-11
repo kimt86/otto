@@ -1,7 +1,6 @@
 // 기본 렌즈 — 렌즈 폴더(records/lenses/<id>/lens.tsx, D2-4·D2-5 몫)가 아직 없는 종류도 장부에 줄이 서도록 장부가 들고 있는 최소 렌즈.
 // 같은 id 의 렌즈 폴더가 생기면 그 렌즈가 이긴다(lens-registry.ts). 여기는 core API 를 읽어 Entry 로 바꾸는 일과 기본 조판 정보(LineRaw)만 한다.
 // Entry.id 는 「<core 앱 이름>:<기록 번호>」(entryId) — 갈라 넣기 결과(records.line 의 made {app,id})와 맞대어 방금 넣은 줄을 찾는다.
-import { api as coreApi } from "../../api.ts";
 import { customApi, photoFileUrl, photosApi, type CustomAppFull } from "../extra-api.ts";
 import { rowOfCustom, rowSub, rowText } from "../custom/custom-flow.ts";
 import { recordsApi, type CustomAppInfo, type RecordData } from "../records-api.ts";
@@ -22,7 +21,6 @@ export const APP_LENS: Record<string, string> = {
   reading: "read",
   travel: "place",
   photos: "photo",
-  videos: "seen",
 };
 
 const LIMIT = 2000;
@@ -216,22 +214,6 @@ const place: LensDef = {
   dayValue: (es) => es.length,
 };
 
-// ── 영상 글 ─────────────────────────────
-const seen: LensDef = {
-  id: "seen",
-  label: "영상 글",
-  grain: "--grain-seen",
-  order: 80,
-  async load(r) {
-    const { posts } = await coreApi.videoPosts();
-    return posts
-      .filter((p) => p.created >= r.from && p.created <= r.to)
-      .map((p) => ({ id: entryId("videos", `${p.folder}/${p.file}`), lens: "seen", date: p.created.slice(0, 10), title: p.title, raw: { app: "videos", record: p, sub: `${p.group} · 글 만들어짐`, word: "영상 글" } satisfies LineRaw }));
-  },
-  Line: DefaultLine,
-  dayValue: (es) => es.length,
-};
-
 // ── 보관함(흐름·전부에 섞지 않음 — 값은 렌즈 폴더 vault 가 잠금 지면으로) ─────────────────────────────
 const vault: LensDef = {
   id: "vault",
@@ -243,7 +225,7 @@ const vault: LensDef = {
   Line: DefaultLine,
 };
 
-export const BASE_LENSES: LensDef[] = [money, body, food, words, read, photo, place, seen, vault];
+export const BASE_LENSES: LensDef[] = [money, body, food, words, read, photo, place, vault];
 
 // ── 내가 만든 렌즈(직접 만드는 기록) ─────────────────────────────
 export function customLens(app: CustomAppInfo, i: number): LensDef {

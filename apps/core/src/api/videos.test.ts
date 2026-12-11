@@ -76,4 +76,16 @@ describe("videos API", () => {
     expect((await app.request("/videos/AAAAAAAAAAB/write", { method: "POST" })).status).toBe(404);
     expect((await app.request("/videos/bad/write", { method: "POST" })).status).toBe(400);
   });
+
+  it("링크로 글 만들기(O-39): 주소가 아니면 400, 맡기면 202, 같은 영상은 409", async () => {
+    const { app, audits } = make();
+    const post = (body: unknown) => app.request("/videos/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    expect((await post({ text: "그냥 글" })).status).toBe(400);
+    expect((await post({ text: "https://example.com/watch?v=abcDEF12345" })).status).toBe(400);
+    expect((await post({ text: "https://youtu.be/AAAAAAAAAAA" })).status).toBe(409); // 이미 글이 있는 영상
+    const ok = await post({ text: "https://www.youtube.com/watch?v=abcDEF12345", mode: "subtitle" });
+    expect(ok.status).toBe(202);
+    expect(((await ok.json()) as { job: { videoId: string; mode: string } }).job).toMatchObject({ videoId: "abcDEF12345", mode: "subtitle" });
+    expect(audits).toContain("videos.write");
+  });
 });

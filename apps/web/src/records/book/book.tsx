@@ -43,7 +43,7 @@ export interface BookPlace {
 
 /** 주소 조각 → 자리(순수) */
 /** 옛 기록 주소(#/records/diary 등) → 렌즈 */
-export const LENS_ALIAS: Record<string, string> = { diary: "words", memo: "words", reading: "read", photos: "photo", travel: "place", videos: "seen", "custom-new": "new" };
+export const LENS_ALIAS: Record<string, string> = { diary: "words", memo: "words", reading: "read", photos: "photo", travel: "place", "custom-new": "new" };
 
 export function parseBookPath(path: string[]): BookPlace {
   const lens = path[0] && /^[a-z0-9-]+$/.test(path[0]) ? (LENS_ALIAS[path[0]] ?? path[0]) : "all";

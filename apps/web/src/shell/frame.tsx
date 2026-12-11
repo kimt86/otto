@@ -193,7 +193,7 @@ export function useRevealLine(): void {
 /** 깊이 1 화면의 위 한 줄 「← 기록」(머리 막대 대신 지면 안 낱말) */
 export function BackLine({ route, onBack }: { route: Route; onBack: () => void }) {
   const t = tabOf(route);
-  const name = t === "settings" ? "나와 OTTO" : tabLabel(t);
+  const name = route.view === "tools" && route.path.length > 0 ? "도구" : t === "settings" ? "나와 OTTO" : tabLabel(t);
   return (
     <div className="shell-back">
       <a

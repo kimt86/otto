@@ -1,12 +1,13 @@
 // 상태 점과 「나와 OTTO」 시트 — docs/design.md §4.1·§5.7.
 // 상태 점(8px): 이어짐 ink-3 · 끊김 인주 빈 고리 · 다시 붙는 중 숨쉼. 폰은 오른쪽 위, 넓은 화면은 목차 단 맨 아래.
-// 누르면 「나와 OTTO」 시트: 알림함(O-32) · 자료실(O-34) · 찾기 · 지난 대화 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
+// 누르면 「나와 OTTO」 시트: 알림함(O-32) · 도구(O-39) · 자료실(O-34) · 찾기 · 지난 대화 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
 // 설정 전부(OTTO 가 아는 나·리듬·연결·모양·계정·고급)는 #/settings 의 「나와 OTTO」 한 장(me/me.tsx). 이 시트는 들어가는 길이다.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccountList, AccountNotice, useAccounts } from "../me/account-list.tsx";
 import { SWITCH_NOTE } from "../accounts.ts";
 import { connState, subscribeConn, type ConnState } from "../events.ts";
-import { INBOX_HASH, SETTINGS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { INBOX_HASH, SETTINGS_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { TOOLS } from "../tools/registry.ts";
 import { usageRing, type RingModel } from "../usage.ts";
 import { Sheet } from "../design/sheet.tsx";
 import { useUsageStatus } from "./use-usage.ts";
@@ -55,6 +56,8 @@ export function MeRows({
   onUpdate,
   onInbox = () => (location.hash = INBOX_HASH),
   onLibrary = () => (location.hash = WORKSHOP_DRAFTS_HASH),
+  onTools = () => (location.hash = TOOLS_HASH),
+  toolNames = TOOLS.map((t) => t.name).join(" · "),
 }: {
   conn: ConnState;
   usage: RingModel;
@@ -75,6 +78,10 @@ export function MeRows({
   onInbox?: () => void;
   /** 자료실 열기(O-34) */
   onLibrary?: () => void;
+  /** 도구 열기(O-39) */
+  onTools?: () => void;
+  /** 도구 줄 오른쪽 값(도구 이름들) */
+  toolNames?: string;
 }) {
   return (
     <div className="shell-me">
@@ -91,6 +98,12 @@ export function MeRows({
           <button type="button" className="shell-me__row" onClick={onInbox}>
             <span className="shell-me__name t-body">알림함</span>
             <span className={`shell-me__value${inboxUnseen > 0 ? " shell-me__value--seal" : ""}`}>{inboxUnseen > 0 ? `새 알림 ${inboxUnseen}` : "지난 알림"}</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" className="shell-me__row" onClick={onTools}>
+            <span className="shell-me__name t-body">도구</span>
+            <span className="shell-me__value">{toolNames || "OTTO 안 작은 앱"}</span>
           </button>
         </li>
         <li>
@@ -247,6 +260,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       onSettings={go(() => (location.hash = SETTINGS_HASH))}
       onInbox={go(() => (location.hash = INBOX_HASH))}
       onLibrary={go(() => (location.hash = WORKSHOP_DRAFTS_HASH))}
+      onTools={go(() => (location.hash = TOOLS_HASH))}
       onUpdate={p.onUpdate}
     />
   );

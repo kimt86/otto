@@ -274,3 +274,10 @@
 - 캔버스 PNG 는 늘 RGBA 다. 종이 바탕 아이콘(180·192·512·마스크)은 render.py 가 알파를 빼 RGB 로 쓴다(모든 칸이 불투명인지 확인하고).
 - 그림을 바꾸면 ?v= 를 vite.config.ts · index.html · public/push-sw.js 세 곳에서 같이 올린다(11-14 설치된 앱이 옛 아이콘을 쓴 일).
 - 확인 방법: 원형 마스크 + 지름 80% 안전원을 겹쳐 그린 띠(scratchpad icon-check.png)로 봤다. 표식은 안전원 안.
+
+## 2026-12-11 도구 · 유튜브 → 글 O-39
+- 약속: 새 도구는 apps/web/src/tools/<id>/tool.ts 하나(registry.ts 가 glob 로 모음). 자세히 docs/design.md §5.10.
+- 함정(미리 보기): 1440 headless Chrome 에서 /api/videos·/api/videos/posts·/api/plan 이 약 14초 늦게 끝났다(performance 자원 duration 14,277ms, 390 에서는 바로). 가설: 넓은 화면은 오래 열린 요청(SSE 등)이 더 많아 127.0.0.1 HTTP/1.1 연결 6개 한도에 줄을 선다. 운영(Cloudflare HTTP/2)에서는 확인 안 함. 스크린숏은 자료가 찬 선택자(`.yt-posts .yt-line`)를 30초까지 기다려 찍는다.
+- 시험 core: 링크로 만들기·지금 확인·채널 「다시 받기」는 실제 yt-dlp·모델을 부른다 — 미리 보기에서 누르지 않는다. OTTO_VIDEO_BLOG_DIR=<seed 폴더>/blog, OTTO_BACKGROUND=off 로 띄운다(docs/report.md §4).
+- 영상 글 줄은 기록 흐름에서 빠졌다. 계획 「영상 글 N편」 셈은 core videos.countPosts 라 그대로(미리 보기 27/60 = 올해 글 27편).
+- 글 본문 API 는 머리말을 뺀 마크다운을 주지만 앞에 빈 줄이 있어 「# 제목」 지우기가 안 먹었다(옛 렌즈도 같은 버그 — 제목이 두 번 나옴) → model.ts postBody 가 trimStart 뒤 제목·「> 원본」 줄을 뺀다.

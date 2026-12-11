@@ -27,7 +27,7 @@ export interface Entry {
 }
 
 export interface LensDef {
-  /** "money" | "body" | "food" | "words" | "read" | "photo" | "place" | "seen" | "vault" | 내가 만든 렌즈 id */
+  /** "money" | "body" | "food" | "words" | "read" | "photo" | "place" | "vault" | 내가 만든 렌즈 id */
   id: string;
   /** 렌즈 줄에 쓰는 낱말 */
   label: string;

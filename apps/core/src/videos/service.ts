@@ -334,15 +334,27 @@ export class VideoBlog {
     const row = this.videos().find((v) => v.id === videoId);
     if (!row) return { ok: false, error: "not_found" };
     if (row.post) return { ok: false, error: "has_post" };
+    const ch = this.settings().channels.find((c) => c.id === row.channelId)!;
+    return this.enqueue({ videoId, title: row.title, channelId: ch.id, channel: ch.name, mode: ch.mode }, actor);
+  }
+
+  /**
+   * 「링크로 글 만들기」(O-39 도구 「유튜브 → 글」): 받아 둔 목록 밖의 영상도 글로. 채널 이름(글 폴더)은 영상 정보에서 읽는다.
+   * 목록에 있는 영상이면 그 채널로, 이미 글이 있으면 has_post.
+   */
+  requestLink(videoId: string, mode: VideoMode = "auto", actor = "me"): { ok: true; job: Job } | { ok: false; error: "has_post" | "busy"; job?: Job } {
+    const row = this.videos().find((v) => v.id === videoId);
+    if (row?.post || this.library.byVideo().has(videoId)) return { ok: false, error: "has_post" };
+    const ch = row ? this.settings().channels.find((c) => c.id === row.channelId) : undefined;
+    return this.enqueue({ videoId, title: row?.title ?? `영상 ${videoId}`, channelId: ch?.id ?? "", channel: ch?.name ?? "", mode }, actor);
+  }
+
+  private enqueue(o: Pick<Job, "videoId" | "title" | "channelId" | "channel" | "mode">, actor: string): { ok: true; job: Job } | { ok: false; error: "busy"; job: Job } {
+    const { videoId } = o;
     const prev = this.jobs.find((j) => j.videoId === videoId);
     if (prev && (prev.status === "queued" || prev.status === "running")) return { ok: false, error: "busy", job: prev };
-    const ch = this.settings().channels.find((c) => c.id === row.channelId)!;
     const job: Job = {
-      videoId,
-      title: row.title,
-      channelId: ch.id,
-      channel: ch.name,
-      mode: ch.mode,
+      ...o,
       status: "queued",
       step: "차례 기다림",
       error: null,
@@ -354,7 +366,7 @@ export class VideoBlog {
     };
     this.jobs = [job, ...this.jobs.filter((j) => j.videoId !== videoId)].slice(0, 200);
     this.saveJobs();
-    this.d.audit(actor, "videos.write", videoId, { title: row.title, channel: ch.name, mode: ch.mode });
+    this.d.audit(actor, "videos.write", videoId, { title: o.title, channel: o.channel || null, mode: o.mode, ...(o.channelId ? {} : { link: true }) });
     this.d.notify({ kind: "job", videoId, status: job.status });
     void this.pump();
     return { ok: true, job };
@@ -411,6 +423,8 @@ export class VideoBlog {
     }
     if (info.live_status === "is_upcoming" || info.live_status === "is_live" || info.live_status === "post_live")
       throw new Error("라이브 중이거나 막 끝난 영상입니다. 다시 처리된 뒤에 눌러 주세요.");
+    // 링크로 맡긴 영상: 채널 이름(글 폴더)·제목을 영상 정보에서
+    if (!job.channelId) this.update(job, { channel: (info.channel ?? "").trim().slice(0, 40) || "유튜브", title: info.title || job.title });
     const ud = info.upload_date ?? "";
     const published = /^\d{8}$/.test(ud) ? `${ud.slice(0, 4)}-${ud.slice(4, 6)}-${ud.slice(6, 8)}` : minuteIso(this.now()).slice(0, 10);
     const base: Material = {

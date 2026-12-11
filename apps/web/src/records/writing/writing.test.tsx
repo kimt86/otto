@@ -133,10 +133,11 @@ describe("글쓰기 지면 — 그림", () => {
 
 describe("기록장에 렌즈 B 꽂기", () => {
   const MODS = import.meta.glob<LensModule>("../lenses/*/lens.tsx", { eager: true });
-  const mine = ["words", "read", "photo", "place", "seen", "vault", "new"];
-  it("glob 이 렌즈 B 일곱 모듈을 찾고, 보관함·「+」만 hidden", () => {
+  const mine = ["words", "read", "photo", "place", "vault", "new"];
+  it("glob 이 렌즈 B 여섯 모듈을 찾고(영상 글은 O-39 에 도구로 — 없음), 보관함·「+」만 hidden", () => {
     const ids = Object.values(MODS).map((m) => m.default.id);
     for (const id of mine) expect(ids).toContain(id);
+    expect(ids).not.toContain("seen");
     const hidden = Object.values(MODS).filter((m) => m.default.hidden).map((m) => m.default.id).sort();
     expect(hidden).toEqual(["new", "vault"]);
   });
@@ -146,12 +147,13 @@ describe("기록장에 렌즈 B 꽂기", () => {
     expect(extra.length).toBeGreaterThan(0);
     const list = withMore(mergeLenses(MODS), extra);
     const shown = list.filter((l) => !l.hidden).map((l) => l.id);
-    for (const id of ["words", "read", "photo", "place", "seen"]) expect(shown).toContain(id);
+    for (const id of ["words", "read", "photo", "place"]) expect(shown).toContain(id);
+    expect(shown).not.toContain("seen");
     expect(shown.slice(-extra.length)).toEqual(extra.map((l) => l.id));
     expect(list.filter((l) => l.hidden).map((l) => l.id)).toEqual(["new", "vault"]);
   });
-  it("옛 주소는 렌즈로: diary·memo → 글, reading → 읽은 것, vault → 보관함, 빈 주소 → 전부", () => {
-    expect(["diary", "memo", "reading", "photos", "travel", "videos", "vault", "custom-new", "c-3"].map((k) => parseBookPath([k]).lens)).toEqual(["words", "words", "read", "photo", "place", "seen", "vault", "new", "c-3"]);
+  it("옛 주소는 렌즈로: diary·memo → 글, reading → 읽은 것, vault → 보관함, 빈 주소 → 전부(videos·seen 은 nav.ts 가 도구로 옮겨 적는다)", () => {
+    expect(["diary", "memo", "reading", "photos", "travel", "vault", "custom-new", "c-3"].map((k) => parseBookPath([k]).lens)).toEqual(["words", "words", "read", "photo", "place", "vault", "new", "c-3"]);
     expect(parseBookPath([]).lens).toBe("all");
   });
   it("전부: hidden 렌즈의 줄은 섞지 않고 날마다 묶는다", () => {

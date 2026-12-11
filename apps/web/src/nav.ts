@@ -31,6 +31,10 @@ export const HEARD_HASH = "#/heard";
 export const SETTINGS_HASH = "#/settings";
 /** 알림함(O-32): 지나간 알림을 날마다 묶어 새 것 먼저. 자리가 아니다(나와 OTTO·목차 단 아래·⌘K 로 들어온다) */
 export const INBOX_HASH = "#/inbox";
+/** 도구(O-39): OTTO 안에서 만든 작은 앱 모음. 자리가 아니다(목차 단 아래·나와 OTTO·⌘K 로 들어온다). 도구 하나는 #/tools/<id>(/…) */
+export const TOOLS_HASH = "#/tools";
+/** 도구 안 주소 — toolHash("youtube", "p", 폴더, 파일) → #/tools/youtube/p/<폴더>/<파일>(조각마다 encodeURIComponent) */
+export const toolHash = (id: string, ...parts: string[]) => `${TOOLS_HASH}/${[id, ...parts].map(encodeURIComponent).join("/")}`;
 
 /** 들은 것 안 칸(첫 화면 = 하루 대화 줄. 아래 작은 줄 링크로 닿는다 — 예전 왼쪽 목록·폰 칸 막대는 없앰) */
 export type G2Section = "talks" | "hints" | "sounds" | "voices" | "device";
@@ -115,7 +119,9 @@ export type Route =
   /** 설정. #/settings/<묶음> 은 query 의 section 으로 */
   | { view: "settings"; query: URLSearchParams }
   /** 알림함(O-32) — 깊이 1, 켜진 자리 없음(설정과 같이 「나와 OTTO」 쪽) */
-  | { view: "inbox" };
+  | { view: "inbox" }
+  /** 도구(O-39) — path 가 비면 도구 첫 화면, [id, …] 면 그 도구. 깊이 1, 켜진 자리 없음 */
+  | { view: "tools"; path: string[] };
 
 /** 세션 주소 머리(작업실 안). 모모 꼴 #/sessions/ 는 parseHash 가 이리로 옮겨 적는다 */
 export const SESSION_HASH_PREFIX = "#/workshop/session/";
@@ -159,7 +165,9 @@ const LEGACY: [RegExp, string][] = [
   // 모모 맡긴 일 공간(#/tasks/…) → 심부름(O-31, tasks-nav.ts TASKS_HASH). 아래 주소는 parseHash 가 하위 주소까지 옮긴다
   [/^#\/tasks(\/.*)?$/, ERRANDS_HASH],
   [/^#\/nanalog(\/.*)?$/, RECORDS_HASH],
-  [/^#\/(news|chat|approvals|now|youtube|videos)(\/.*)?$/, TODAY_HASH],
+  // 모모 유튜브 공간(#/youtube·#/videos) → 도구 「유튜브 → 글」(O-39)
+  [/^#\/(youtube|videos)(\/.*)?$/, `${TOOLS_HASH}/youtube`],
+  [/^#\/(news|chat|approvals|now)(\/.*)?$/, TODAY_HASH],
   [/^#\/(t|c)\/[^/]+$/, TODAY_HASH],
 ];
 
@@ -203,6 +211,21 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
 
   // 마스터(O-33 에 뺌)의 옛 주소 #/errands/master → 심부름 첫 화면
   if (path === `${ERRANDS_HASH}/master`) return { route: { view: "tab", tab: "errands", path: [] }, canonical: ERRANDS_HASH };
+
+  // 옛 기록 「영상 글」 렌즈·앱(#/records/seen…·#/records/videos…) → 도구 「유튜브 → 글」(O-39). 글 하나(…/p/<채널>/<파일>)는 그 글 읽기로
+  const oldVideos = path.match(/^#\/records\/(?:seen|videos)(\/.*)?$/);
+  if (oldVideos) {
+    const post = (oldVideos[1] ?? "").match(/^\/p\/([^/]+)\/([^/]+)$/);
+    const to = post ? `${TOOLS_HASH}/youtube/p/${post[1]}/${post[2]}` : `${TOOLS_HASH}/youtube`;
+    return { route: parseHash(to).route, canonical: to };
+  }
+
+  // 도구(O-39): #/tools(/<id>(/조각…))
+  if (path === TOOLS_HASH || path.startsWith(`${TOOLS_HASH}/`)) {
+    const parts = decodeParts(path.slice(TOOLS_HASH.length).split("/").filter(Boolean));
+    if (!parts) return { route: { view: "tools", path: [] }, canonical: TOOLS_HASH };
+    return keep({ view: "tools", path: parts });
+  }
 
   // 탭: #/<탭>(/조각…)
   const head = path.match(/^#\/[a-z]+/)?.[0] ?? "";
@@ -257,6 +280,7 @@ export function screenOf(r: Route): string {
   if (r.view === "tab") return [r.tab, ...r.path].join("/");
   if (r.view === "session") return `workshop/session/${r.host}/${r.sessionId}${r.file !== undefined ? "/files" : ""}`;
   if (r.view === "inbox") return "inbox";
+  if (r.view === "tools") return ["tools", ...r.path].join("/");
   const g = settingsGroup(r);
   return g ? `settings/${g}` : "settings";
 }
@@ -269,7 +293,7 @@ export const isDeep = (r: Route): boolean => {
   if (r.view === "session") return true;
   // 나와 OTTO 는 한 장(옛 묶음 주소는 그 줄을 펼칠 뿐 — docs/design.md §5.7)
   if (r.view === "settings") return false;
-  if (r.view === "inbox") return true;
+  if (r.view === "inbox" || r.view === "tools") return true;
   if (r.tab === "workshop") return !(r.path.length === 1 && r.path[0] === "projects");
   // 기록장은 한 권이라 렌즈·줌(#/records/money/month/…)도 같은 지면 — 깊이 0(docs/design.md §5.3)
   if (r.tab === "records") return false;
@@ -278,6 +302,8 @@ export const isDeep = (r: Route): boolean => {
 
 /** 깊이 1 화면의 ‹ 뒤로가 갈 곳(앞 화면 기록이 없을 때 — 알림으로 바로 열었을 때 등) */
 export const parentHash = (r: Route): string => {
+  // 도구 하나 → 도구 첫 화면, 도구 첫 화면 → 나와 OTTO(알림함과 같다)
+  if (r.view === "tools" && r.path.length > 0) return TOOLS_HASH;
   const t = tabOf(r);
   return t === "workshop" ? WORKSHOP_LIST_HASH : tabHash(t);
 };

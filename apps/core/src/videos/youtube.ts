@@ -54,6 +54,29 @@ export function handleOf(text: string): string | null {
   return h && /^[\p{L}\p{N}_.\-·]{1,100}$/u.test(h) ? h : null;
 }
 
+/** 영상 주소·ID → 11자 영상 ID(모르면 null): watch?v= · youtu.be/ · shorts/ · live/ · embed/ · ID 그대로 */
+export function videoIdOf(text: string): string | null {
+  const t = text.trim();
+  if (/^[\w-]{11}$/.test(t)) return t;
+  let u: URL;
+  try {
+    u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+  let id: string | null = null;
+  if (host === "youtu.be") id = u.pathname.split("/")[1] ?? null;
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (u.pathname === "/watch") id = u.searchParams.get("v");
+    else {
+      const m = /^\/(shorts|live|embed|v)\/([^/?#]+)/.exec(u.pathname);
+      id = m ? m[2]! : null;
+    }
+  }
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
 export interface FlatEntry {
   id?: string;
   title?: string;

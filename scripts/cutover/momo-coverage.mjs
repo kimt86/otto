@@ -31,7 +31,7 @@ export const RENAMES = [
   ["apps/web/src/nanalog/lib/ui/undoDelete.test.ts", "apps/web/src/records/delete-queue.test.ts"],
   // 기록 앱 화면(U38·U39): 모델 파일로 합침, 화면 시험은 extra-screens.test 로 합침 — open-items U38·U39
   ["apps/web/src/nanalog/diary/feed.ts", "apps/web/src/records/diary/diary-model.ts"],
-  ["apps/web/src/videos.ts", "apps/web/src/records/videos/videos-model.ts"],
+  ["apps/web/src/videos.ts", "apps/web/src/tools/youtube/model.ts"], // O-39 도구 「유튜브 → 글」로 옮김
   ["apps/web/src/nanalog/custom/custom-app.test.tsx", "apps/web/src/records/extra-screens.test.tsx"],
   ["apps/web/src/nanalog/vault/vault.test.tsx", "apps/web/src/records/extra-screens.test.tsx"],
   ["apps/web/src/nanalog/media.test.tsx", "apps/web/src/records/extra-screens.test.tsx"],

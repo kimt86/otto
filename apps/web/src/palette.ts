@@ -6,11 +6,12 @@
 import type { CcSession, TaskChat, Thread } from "./api.ts";
 import { taskChatHash } from "./tasks-nav.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
-import { INBOX_HASH, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
+import { INBOX_HASH, TOOLS_HASH, toolHash, sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
 import { sessionKey } from "./sessions.tsx";
 import type { ProjectView } from "./projects/projects-api.ts";
 import { projectHash } from "./projects/room-model.ts";
 import type { IconName } from "./ui/icon.tsx";
+import { TOOLS } from "./tools/registry.ts";
 import type { TabId } from "./nav.ts";
 
 /** 찾기 창의 자리 표지(옛 아이콘 줄에서 옮김 — 찾기 창 모양을 새로 짜는 단위가 정리한다) */
@@ -161,6 +162,9 @@ export function screenItems(): PaletteItem[] {
     v(WORKSHOP_USAGE_HASH, "사용량", "chart", "작업실", "토큰 usage 구독"),
     v(WORKSHOP_DRAFTS_HASH, "자료실", "image", "작업실", "아티팩트 artifact library 시안 draft 자료 게시판"),
     v(INBOX_HASH, "알림함", "clock", undefined, "inbox 알림 지난 알림 푸시 notifications 소식 승인 심부름"),
+    // 도구(O-39): 도구 첫 화면 + 도구마다 한 줄(tools/registry.ts)
+    v(TOOLS_HASH, "도구", "sparkle", undefined, `tools 도구 앱 미니앱 작은 앱 ${TOOLS.map((t) => t.name).join(" ")}`),
+    ...TOOLS.map((t) => v(toolHash(t.id), t.name, t.icon ?? "sparkle", "도구", t.keywords)),
     v("#/settings", "설정", "gear", undefined, "settings"),
     ...SETTINGS_GROUPS.map((g) => v(`#/settings/${g.id}`, g.label, "gear", "설정", `settings ${g.id}`)),
   ];
@@ -261,6 +265,7 @@ export function paletteIdOf(r: Route): string | null {
     return g ? `v:#/settings/${g}` : "v:#/settings";
   }
   if (r.view === "inbox") return `v:${INBOX_HASH}`;
+  if (r.view === "tools") return r.path.length === 0 ? `v:${TOOLS_HASH}` : r.path.length === 1 && TOOLS.some((t) => t.id === r.path[0]) ? `v:${toolHash(r.path[0]!)}` : null;
   if (r.tab === "errands" && r.path[0] === "c" && r.path[1]) return `e:${r.path[1]}`;
   if (r.tab === "workshop") {
     const p = r.path[0];

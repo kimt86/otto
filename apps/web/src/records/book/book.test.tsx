@@ -242,8 +242,9 @@ describe("렌즈 모음", () => {
     expect(mergeLenses(folder, [], [lens("custom-1", 101)]).map((l) => l.id)).toEqual(["custom"]);
     expect(mergeLenses({}, [], [lens("custom-1", 101)]).map((l) => l.id)).toEqual(["custom-1"]);
   });
-  it("기본 렌즈 줄: 렌즈 줄 낱말 차례 「돈 · 몸 · 먹은 것 · 글 · 읽은 것 · 사진 · 다닌 곳 · 영상 글」, 보관함은 숨김", () => {
-    expect(BASE_LENSES.filter((l) => !l.hidden).map((l) => l.label)).toEqual(["돈", "몸", "먹은 것", "글", "읽은 것", "사진", "다닌 곳", "영상 글"]);
+  it("기본 렌즈 줄: 렌즈 줄 낱말 차례 「돈 · 몸 · 먹은 것 · 글 · 읽은 것 · 사진 · 다닌 곳」(영상 글은 O-39 에 도구로), 보관함은 숨김", () => {
+    expect(BASE_LENSES.filter((l) => !l.hidden).map((l) => l.label)).toEqual(["돈", "몸", "먹은 것", "글", "읽은 것", "사진", "다닌 곳"]);
+    expect(BASE_LENSES.some((l) => l.id === "seen")).toBe(false);
     expect(BASE_LENSES.find((l) => l.id === "vault")!.hidden).toBe(true);
   });
 });

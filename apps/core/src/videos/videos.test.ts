@@ -7,7 +7,7 @@ import { PostLibrary, splitFront } from "./library.ts";
 import { VideoBlog } from "./service.ts";
 import { parseWatch, VideoError } from "./watch.ts";
 import { parseAuto, parsePost, safeFilename, savePost, summaryOf, userPrompt, type Material } from "./writer.ts";
-import { chooseSubtitle, handleOf, json3ToText, channelUrl, type Run } from "./youtube.ts";
+import { chooseSubtitle, handleOf, json3ToText, channelUrl, videoIdOf, type Run } from "./youtube.ts";
 
 let tmp: string;
 beforeEach(() => {
@@ -67,6 +67,18 @@ describe("youtube", () => {
     expect(handleOf("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv")).toBe("UCabcdefghijklmnopqrstuv");
     expect(handleOf("a b")).toBeNull();
     expect(channelUrl("웹핵")).toBe("https://www.youtube.com/@%EC%9B%B9%ED%95%B5");
+  });
+
+  it("영상 주소 읽기(O-39 링크로 글 만들기): watch·youtu.be·shorts·live·embed·ID, 다른 곳은 null", () => {
+    expect(videoIdOf("https://www.youtube.com/watch?v=abcDEF12345&t=30s")).toBe("abcDEF12345");
+    expect(videoIdOf("  https://youtu.be/abcDEF12345?si=x ")).toBe("abcDEF12345");
+    expect(videoIdOf("m.youtube.com/shorts/abcDEF12345")).toBe("abcDEF12345");
+    expect(videoIdOf("https://www.youtube.com/live/abcDEF12345")).toBe("abcDEF12345");
+    expect(videoIdOf("https://www.youtube-nocookie.com/embed/abcDEF12345")).toBe("abcDEF12345");
+    expect(videoIdOf("abcDEF12345")).toBe("abcDEF12345");
+    expect(videoIdOf("https://example.com/watch?v=abcDEF12345")).toBeNull();
+    expect(videoIdOf("https://www.youtube.com/@channel")).toBeNull();
+    expect(videoIdOf("그냥 글")).toBeNull();
   });
 });
 
@@ -347,6 +359,24 @@ describe("VideoBlog", () => {
     expect(asks[0]!.system).toContain("대표 장면을 본문에 최대 4장");
     expect(fs.existsSync(work)).toBe(false);
     expect(fs.existsSync(path.join(posts, "노마드 코더", "assets", "vid00000001", "frame_0002.jpg"))).toBe(true);
+  });
+
+  it("링크로 글 만들기: 목록 밖 영상은 채널 이름을 영상 정보에서 읽어 그 폴더에, 고른 모드로, 같은 영상 두 번은 막음", async () => {
+    const run = fakeRun({ info: JSON.stringify({ id: "zzzzzzzzzz1", title: "링크 영상", channel: "다른 채널", description: "", duration: 300, upload_date: "20261201", language: "ko", automatic_captions: { "ko-orig": [] } }) });
+    const { vb, audits, posts } = setup({ run });
+    vb.init();
+    const r = vb.requestLink("zzzzzzzzzz1", "subtitle");
+    expect(r).toMatchObject({ ok: true, job: { channelId: "", mode: "subtitle" } });
+    expect(vb.requestLink("zzzzzzzzzz1")).toMatchObject({ ok: false, error: "busy" });
+    await until(() => vb.jobList()[0]?.status === "done");
+    const job = vb.jobList()[0]!;
+    expect(job).toMatchObject({ channel: "다른 채널", title: "링크 영상", post: { folder: "다른 채널", file: "2026-12-01_링크 영상.md" } });
+    expect(fs.existsSync(path.join(posts, "다른 채널", job.post!.file))).toBe(true);
+    expect(vb.requestLink("zzzzzzzzzz1")).toEqual({ ok: false, error: "has_post" });
+    // 받아 둔 목록에 있는 영상은 그 채널로
+    const own = vb.requestLink("vid00000001", "subtitle");
+    expect(own).toMatchObject({ ok: true, job: { channelId: "youtube:nomadcoders", channel: "노마드 코더" } });
+    expect(audits[0]).toEqual(["me", "videos.write", "zzzzzzzzzz1"]);
   });
 
   it("다시 켜면 하던 일은 실패로(다시 누르게)", () => {

@@ -317,3 +317,15 @@
 - 위험 단추(승인·메일 보내기·지우기): 누를 단추를 빛내고 「응」이라고 말해야 누른다. 다른 단추는 바로.
 - 세션에 치기: 「세션에 ~라고 쳐 줘」 → 세션 입력칸에 그 글, 「보내」 → 보냄.
 - 화면 조작 말이 아닌 것은 기존 「오토야」 말 명령(O-14, command/service.ts)으로 넘긴다.
+
+## O-39 「도구」 자리를 만들고 「유튜브 → 글」을 그 첫 도구로 옮긴다 (2026-12-11 사용자)
+- 계기: 사용자 「도구 메뉴를 만들고 도구에는 내가 만든 otto 내부 앱을 넣자. 예를 들어 지금은 유튜브 -> 글 이거 있잖아. 이거를 도구 안에 넣자고.」
+- 정한 것 1 — 도구(#/tools): OTTO 안에서 만든 작은 앱 모음. 자리가 아니다(아래 자리 줄 여섯 그대로). 첫 화면은 도구 줄(이름 명조 · 무엇을 하는지 한 줄 · 살아 있는 사실 한 줄 「만드는 중 1 · 채널 3개 · 이번 주 글 2편」, 도구가 일하는 중이면 OTTO 점), 줄을 누르면 #/tools/<id>. 깊이 1 — 도구 하나의 뒤로는 「‹ 도구」, 도구 첫 화면은 「‹ 나와 OTTO」(알림함과 같다).
+- 정한 것 2 — 도구 모음 약속: 도구 하나 = 폴더 하나 `apps/web/src/tools/<id>/tool.ts` 가 ToolDef(id · name · description · keywords · icon · order · fact(now) · Screen lazy)를 default export. `tools/registry.ts` 가 import.meta.glob 로 모은다(공유 등록 파일 없음). 첫 화면·목차 단·나와 OTTO 시트·⌘K 가 이 목록 하나를 읽는다. 자세한 약속은 docs/design.md §5.10.
+- 정한 것 3 — 들어가는 길: 넓은 화면 목차 단 맨 아래 「도구 · 자료실 · 알림함 · 나와 OTTO」, 폰 「나와 OTTO」 시트 알림함 아래 줄 「도구 · 유튜브 → 글」, ⌘K 화면 「도구」와 도구마다 한 줄(「영상 글」·「youtube」로 찾아도 걸림). 아래 자리 줄에는 넣지 않는다.
+- 정한 것 4 — 「유튜브 → 글」(#/tools/youtube): 한 장에 일 전부 — 올해 N편 / 해 목표(계획의 「영상 글 60편」과 같은 셈) · 링크로 만들기(유튜브 주소 붙이기 + 쓰는 법 자동·자막·영상 + 주 단추 「글로 만들기」) · 만드는 중(차례·단계·안 됨 → 다시) · 채널 새 영상(글로 만들기 · 지금 확인) · 쓴 글(새 것 먼저 10편씩, 찾기) · 채널(켬/끔·쓰는 법·얼마마다·요일·빼기, 더하기, 목록 받기 멈추기). 글 읽기는 #/tools/youtube/p/<채널>/<파일> — 일기와 같은 읽기 지면(ReadingSurface), 뒤로 낱말 「유튜브 → 글」.
+- 새 core 길: POST /api/videos/link {text, mode?} — 유튜브 주소(watch·youtu.be·shorts·live·embed·ID)를 받아 받아 둔 목록 밖 영상도 글로 맡긴다(VideoBlog.requestLink). 채널 이름(글 폴더)·제목은 영상 정보(yt-dlp)에서 읽는다(없으면 「유튜브」). 목록에 있는 영상이면 그 채널로, 이미 글이 있으면 409. 쓰는 법 기본은 자동(추천값 — 채널 기본과 같다). 감사 로그 videos.write(detail.link true). 누름 = 승인 그대로.
+- 옮긴 것: 기록 「영상 글」 렌즈(records/lenses/seen — 대표 자리 「올해 N편 / 목표」·새 영상 5줄·글 읽기)와 기본 렌즈 seen 을 뺐다. 기록 렌즈 줄은 「돈 · 몸 · 먹은 것 · 글 · 읽은 것 · 사진 · 다닌 곳」. 영상 글 줄은 이제 기록 흐름(전부)·날·달·해 줌에 섞이지 않는다. 옛 기록 안 앱의 글자 셈(records/videos/videos-model.ts)은 tools/youtube/model.ts 로 옮겼다.
+- 그대로 둔 것: 데이터(~/video-blog 글, data/videos 상태), core 레지스트리 「영상 글」 앱(videos), 계획 세는 법 source videos(core videos.countPosts — 웹 렌즈와 무관, 미리 보기에서 「영상 글 60편 남기기」 27/60 = 올해 글 27편으로 확인), 결 색 --grain-seen(토큰).
+- 옛 주소: #/youtube·#/videos·#/records/videos(/…)·#/records/seen(/…) → #/tools/youtube, #/records/videos/p/<채널>/<파일> → 그 글 읽기.
+- 되돌리기: 이 커밋 revert(데이터·DB 바뀜 없음). 링크로 맡긴 글은 ~/video-blog/<채널> 에 남는다.

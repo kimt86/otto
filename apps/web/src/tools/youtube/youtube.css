@@ -1,0 +1,207 @@
+/* 도구 「유튜브 → 글」(O-39). 접두 yt-. 상자 없음: 장(괘선 머리) + 괘선 줄. 색은 토큰만 */
+.yt .d-chapter + .d-chapter,
+.yt-year + .d-chapter {
+  margin-top: var(--s-7);
+}
+
+/* 올해 N편 / 목표 */
+.yt-year {
+  margin: calc(-1 * var(--s-2)) 0 0;
+}
+.yt-year__count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2) var(--s-3);
+}
+.yt-year__of {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.yt-year__sub {
+  color: var(--ink-3);
+}
+.yt-year__goal {
+  margin-top: var(--s-3);
+  max-width: 420px;
+}
+.yt-year__goaltext {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-3);
+}
+
+/* 링크로 만들기 */
+.yt-make__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-4);
+  margin-top: var(--s-3);
+}
+.yt-make__modes .d-words {
+  margin: 0;
+}
+.yt-make__done {
+  margin: var(--s-3) 0 0;
+  padding-left: var(--s-3);
+  border-left: 2px solid var(--seal);
+  color: var(--ink-2);
+}
+
+/* 줄 */
+.yt-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yt-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--row-min);
+  border-bottom: 1px solid var(--rule);
+}
+.yt-line__lead {
+  flex: none;
+  width: 12px;
+  display: inline-flex;
+  justify-content: center;
+}
+.yt-line__x {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.yt-line__main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  padding: var(--s-3) 0;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: left;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+span.yt-line__main {
+  cursor: default;
+}
+.yt-line__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  word-break: keep-all;
+  color: var(--ink);
+}
+.yt-line__title--serif {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+.yt-line__link {
+  text-decoration: none;
+}
+.yt-line__link:hover .yt-line__title,
+a.yt-line__title:hover {
+  text-decoration: underline 1px var(--rule-strong);
+  text-underline-offset: 4px;
+}
+.yt-line__sub {
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.yt-line__act {
+  flex: none;
+}
+.yt-line__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  color: var(--ink-2);
+}
+.yt-wait,
+.yt-note {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-3);
+}
+.yt-more {
+  margin-top: var(--s-3);
+}
+.yt-posts .d-field {
+  margin-bottom: var(--s-2);
+}
+
+/* 채널 */
+.yt-chan {
+  display: block;
+}
+.yt-chan__head {
+  width: 100%;
+}
+.yt-chan--off .yt-line__title {
+  color: var(--ink-3);
+}
+.yt-edit {
+  padding: 0 0 var(--s-4);
+}
+.yt-edit__grid {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--s-2) var(--s-4);
+  align-items: baseline;
+  margin: 0 0 var(--s-3);
+}
+.yt-edit__grid dt {
+  color: var(--ink-3);
+  padding-top: 14px;
+}
+.yt-edit__grid dd {
+  margin: 0;
+}
+.yt-edit__grid .d-words {
+  margin: 0;
+}
+.yt-edit__hint {
+  margin: 0;
+  color: var(--ink-3);
+}
+.yt-edit__days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-2);
+}
+.yt-add {
+  margin-top: var(--s-4);
+}
+.yt-add__found {
+  margin: var(--s-3) 0 0;
+}
+.yt-add__acts {
+  display: block;
+}
+
+@media (max-width: 420px) {
+  .yt-edit__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .yt-edit__grid dt {
+    padding-top: var(--s-3);
+  }
+}

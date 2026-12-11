@@ -1,0 +1,45 @@
+/* 도구(O-39) — 접두 tools-. 상자 없음: 괘선 줄. 줄 = 이름(명조 title) · 한 줄 설명 · 사실 한 줄. 색은 토큰만 */
+.tools-lead {
+  margin: 0 0 var(--s-6);
+  color: var(--ink-2);
+}
+.tools-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--rule-strong);
+}
+.tools-row {
+  border-bottom: 1px solid var(--rule);
+}
+.tools-row__in {
+  display: grid;
+  gap: var(--s-1);
+  min-height: var(--hit);
+  padding: var(--s-5) 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.tools-row__in:hover .tools-row__name {
+  text-decoration: underline 1px var(--rule-strong);
+  text-underline-offset: 6px;
+}
+.tools-row__desc {
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.tools-row__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.tools-row__fact--wait {
+  color: var(--ink-3);
+}
+.tools-wait {
+  padding: var(--s-6) var(--s-5);
+  color: var(--ink-3);
+}

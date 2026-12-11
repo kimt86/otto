@@ -70,6 +70,8 @@ import { useLine } from "./shell/use-line.ts";
 import "./shell/shell.css";
 import "./inbox.css";
 import { InboxScreen, useInboxUnseen } from "./inbox.tsx";
+import { ToolsScreen } from "./tools/tools.tsx";
+import { toolById } from "./tools/registry.ts";
 
 /** 작업실 안 칸 이름 */
 const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "자료실" };
@@ -93,6 +95,7 @@ export function screenTitle(r: Route): string {
     return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? "나와 OTTO") : "나와 OTTO";
   }
   if (r.view === "inbox") return "알림함";
+  if (r.view === "tools") return toolById(r.path[0])?.name ?? "도구";
   return tabLabel(r.tab);
 }
 
@@ -346,7 +349,7 @@ export function App() {
   }, []);
   const mainRef = useRef<HTMLDivElement>(null);
   useEdgeBack(mainRef, isDeep(route) && layout === "phone", back);
-  const routeKey = route.view === "tab" ? `${route.tab}/${route.path.join("/")}` : route.view === "session" ? `s/${route.host}/${route.sessionId}` : route.view === "inbox" ? "inbox" : "settings";
+  const routeKey = route.view === "tab" ? `${route.tab}/${route.path.join("/")}` : route.view === "session" ? `s/${route.host}/${route.sessionId}` : route.view === "inbox" ? "inbox" : route.view === "tools" ? `tools/${route.path[0] ?? ""}` : "settings";
   // 알림함에서 안 본 수(O-32) — 화면을 옮길 때마다 다시 읽는다
   const [inboxUnseen, setInboxUnseen] = useInboxUnseen(routeKey);
   const folded = useScrollFold(mainRef, routeKey);
@@ -678,6 +681,8 @@ export function App() {
     <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} draftsKey={draftsKey} onBack={back} act={wsAct} />
   ) : route.view === "tab" && route.tab === "errands" ? (
     <ErrandsSpace path={route.path} list={tasks.data} signal={tasksKey} now={now} projects={projectList} onListChanged={tasks.reload} onError={handleError} />
+  ) : route.view === "tools" ? (
+    <ToolsScreen path={route.path} now={now} onError={handleError} />
   ) : route.view === "inbox" ? (
     <InboxScreen now={now} newBuild={!!newer} onUpdate={startUpdate} onSeen={() => setInboxUnseen(0)} onError={handleError} />
   ) : (
@@ -757,6 +762,7 @@ export function App() {
             onMe={() => setMe(true)}
             alert={badges.settingsDot}
             inbox={{ unseen: inboxUnseen, on: route.view === "inbox" }}
+            toolsOn={route.view === "tools"}
             libraryOn={route.view === "tab" && route.tab === "workshop" && route.path[0] === "drafts"}
           />
         }

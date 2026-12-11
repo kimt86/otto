@@ -1,7 +1,7 @@
 // 일기·메모 전체 화면 지면(D2-5, docs/design.md §5.3 「고치기」): 읽기 지면 ↔ 글쓰기 지면.
 // 지면 = 명조 lead(19/31), 읽는 폭 640. 조작은 위 한 줄뿐(← 닫기 · 날짜 · 고치기/다 썼어요). 상자·테두리 없음.
 // 글쓰기는 멈추면 0.9초 뒤 저절로 저장(바뀐 칸만), 닫을 때도 남은 것을 저장한다. 지우기는 위 한 줄에서 한 번 더 묻는다.
-// 영상 글 읽기도 같은 지면을 쓴다(ReadingSurface — 본문 마크다운만).
+// 도구 「유튜브 → 글」(O-39, tools/youtube)의 글 읽기도 같은 지면을 쓴다(ReadingSurface — 본문 마크다운만).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../design/icon.tsx";
@@ -80,24 +80,24 @@ function Surface({ label, top, children, onClose }: { label: string; top: ReactN
   return typeof document === "undefined" ? node : createPortal(node, document.body);
 }
 
-function TopBack({ onClose }: { onClose: () => void }) {
+function TopBack({ onClose, back = "기록" }: { onClose: () => void; back?: string }) {
   return (
     <button type="button" className="writing-top__back" onClick={onClose} aria-label="닫기">
       <Icon name="back" size={20} />
-      <span className="t-ui">기록</span>
+      <span className="t-ui">{back}</span>
     </button>
   );
 }
 
-/** 읽기 전용 지면(영상 글 등) */
-export function ReadingSurface({ eyebrow, title, meta, md, imgSrc, onClose, actions }: { eyebrow: string; title: string; meta?: string; md: string; imgSrc?: (s: string) => string; onClose: () => void; actions?: ReactNode }) {
+/** 읽기 전용 지면(도구 「유튜브 → 글」의 글 등). back = 위 한 줄 뒤로 낱말(기본 「기록」) */
+export function ReadingSurface({ eyebrow, title, meta, md, imgSrc, onClose, actions, back }: { eyebrow: string; title: string; meta?: string; md: string; imgSrc?: (s: string) => string; onClose: () => void; actions?: ReactNode; back?: string }) {
   return (
     <Surface
       label={title}
       onClose={onClose}
       top={
         <>
-          <TopBack onClose={onClose} />
+          <TopBack onClose={onClose} {...(back ? { back } : {})} />
           <span className="writing-top__mid t-caption">{eyebrow}</span>
           <span className="writing-top__acts">{actions}</span>
         </>
