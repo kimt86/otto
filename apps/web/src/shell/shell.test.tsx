@@ -842,6 +842,7 @@ describe("늘 보이는 사용량(O-40)", () => {
   });
   it("폰 데스크 괘선: 평소 한마디 없음, 높을 때만 「5시간 84%」", () => {
     expect(renderToStaticMarkup(<DeskUsage m={m(61, "ok")} />)).not.toContain("5시간 84%");
+    expect(renderToStaticMarkup(<DeskUsage m={m(61, "ok")} />)).toContain("inset(0 39% 0 0)");
     expect(renderToStaticMarkup(<DeskUsage m={m(84, "warn")} />)).toContain("5시간 84%");
   });
 });

@@ -909,8 +909,7 @@ body:has(.shell) {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
+  overflow: hidden;
   padding: var(--s-6) var(--s-4) var(--s-4) var(--s-6);
 }
 .shell-contents::-webkit-scrollbar {
@@ -1080,25 +1079,22 @@ body:has(.shell) {
 .shell-contents__link--on {
   color: var(--ink);
 }
-/* 아래 붙은 칸(O-40): 사용량 한 줄 + 「나와 OTTO」. 목차 단이 화면보다 길어도 맨 아래에 붙어 있다 */
-.shell-contents__dock {
-  position: sticky;
-  bottom: calc(-1 * var(--s-4));
-  z-index: 1;
-  margin-bottom: calc(-1 * var(--s-4));
-  padding-bottom: var(--s-4);
-  background: var(--paper);
+/* 목차 단(O-40): 위 칸만 스크롤, 아래 묶음(도구·자료실·알림함·사용량·나와 OTTO)은 겹침 없이 제자리 */
+.shell-contents__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: none;
+  /* 넘칠 때 아래 끝 글이 칼로 자른 듯 끊기지 않게 */
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--s-5)), transparent);
 }
-/* 위로 지나가는 목차 글이 칼로 자른 듯 끊기지 않게 짧은 종이 페이드 */
-.shell-contents__dock::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: var(--s-5);
-  background: linear-gradient(to bottom, transparent, var(--paper));
-  pointer-events: none;
+.shell-contents__scroll::-webkit-scrollbar {
+  display: none;
+}
+.shell-contents__dock {
+  flex: none;
 }
 .shell-contents__dock .shell-contents__foot {
   margin-top: 0;
@@ -1152,12 +1148,27 @@ body:has(.shell) {
   transform: scaleX(0) !important;
 }
 
-/* 폰: 떠 있는 데스크 윗변 괘선 막대(O-40). 모서리 둥근 곳(r-3)은 비우고 윗변 곧은 데만. 평소 ink-3 옅게, 80% 부터 인주 + 한마디 */
+/* 폰: 떠 있는 데스크 윗변 괘선 막대(O-40). 장과 같은 상자·같은 모서리에 윗변 선만 — 둥근 모서리를 따라 왼쪽 끝에서 시작.
+   길이는 clip-path 로 오른쪽을 자른다. 평소 ink-3 옅게, 80% 부터 인주 + 한마디 */
+.shell-deskuse__edge {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-top: 2px solid var(--ink-3);
+  border-radius: var(--r-3);
+  opacity: 0.45;
+  pointer-events: none;
+  transition: clip-path var(--m-settle);
+}
+.shell-deskuse__edge[data-high] {
+  border-top-color: var(--seal);
+  opacity: 1;
+}
 .shell-deskuse {
   position: absolute;
   z-index: 1;
-  left: var(--r-3);
-  right: var(--r-3);
+  left: 0;
+  right: 0;
   top: -12px;
   height: 14px;
   pointer-events: auto;
@@ -1167,27 +1178,9 @@ body:has(.shell) {
   top: -28px;
   height: 30px;
 }
-.shell-deskuse__fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--ink-3);
-  opacity: 0.45;
-  transform-origin: left center;
-  transition: transform var(--m-settle);
-}
-.shell-deskuse[data-high] .shell-deskuse__fill {
-  background: var(--seal);
-  opacity: 1;
-}
-.shell-deskuse[data-stage="unknown"] .shell-deskuse__fill {
-  opacity: 0;
-}
 .shell-deskuse__word {
   position: absolute;
-  right: 0;
+  right: var(--r-3);
   bottom: 6px;
   padding: 0 var(--s-1);
   border-radius: 2px;
