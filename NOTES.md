@@ -129,6 +129,7 @@
 - 함정: 넓은 화면 머리의 `.ccs-head__names` 는 display: contents 라 getBoundingClientRect 가 0 — 팝오버 자리는 h1 안 단추로 잰다. 세션 판(Stage) 안의 position: fixed 는 판 기준으로 잡혀 엉뚱한 데 떴다 → body 로 portal.
 - 함정: 앱 전체 ⌘K(otto/find.tsx, App window keydown)와 겹쳐 둘 다 열렸다 → 세션 화면 듣기는 window 잡기 단계 + stopImmediatePropagation, 찾기 dialog 가 떠 있으면 손대지 않음.
 - 측정(운영 DB 사본, 시험 서버 28840): /recent 글자 없음 5~18ms(3번), 맞는 것 없는 글자 0.25~0.29초(3번).
+- 함정(2026-12-11): ⌘K 뒤 키보드가 안 먹었다 — 팝오버는 자리를 재기 전 `visibility: hidden` 인데 SessionSwitch 의 useEffect 가 그때 찾기 칸에 focus() 를 불러 무시됨(headless Chrome: focus 호출 때 팝오버 visibility hidden, activeElement BODY 그대로). → SwitchPopover 가 자리를 잰 뒤 useLayoutEffect 로 초점 + 초점이 팝오버 밖이면 window 잡기 단계에서 ↑↓ Enter 는 목록으로, 글자는 찾기 칸으로 초점을 옮김(조합 중 isComposing·229 는 건드리지 않음). 숨긴 칸에 focus 하는 같은 꼴을 다른 팝오버에서도 조심.
 
 ## 2026-12-10 터미널 ttyd 식(decisions O-23)
 - 측정 판: 운영 DB 사본 시험 core(28890~28892, OTTO_ACCESS=off·OTTO_BACKGROUND=off), 임시 HOME 시험 relay(hook 28893) + 가짜 herdr 소켓(세션 하나), headless Chrome 1440×900(CDP 28899), 임시 HOME 이라 zsh 는 기본 프롬프트. 「망 60ms」는 28894 지연 프록시(방향마다 30ms — Cloudflare 왕복 흉내, 실제 Cloudflare 는 못 잼). 키 되울림은 CDP 키 누름 → 화면 버퍼(옛 판 DOM 줄)에 그 글자가 보인 rAF 까지, 30번. 몰아 치기는 20자를 쉬지 않고 쳐서 마지막 글자가 보이기까지, 5번.

@@ -1,6 +1,9 @@
 // 세션 바꾸기(2026-12-10 「다른 프로젝트 세션으로 바로 이동」): 줄 차례 · 찾기 · 머리 이름 단추 · 넓은 화면 팝오버
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { installMiniDom, type MiniElement } from "../design/mini-dom.ts";
 import { SessionHeader } from "./session-header.tsx";
 import { markOf, SessionSwitch, switchRows, SWITCH_LIMIT } from "./session-switch.tsx";
 import { ses } from "./test-fixtures.ts";
@@ -66,5 +69,81 @@ describe("SessionSwitch 넓은 화면", () => {
     expect(html).toContain('<span class="ccs-switch__when">지금</span>');
     expect(html).toContain('<span class="ccs-switch__proj">otto</span> · 아직 대화가 없습니다');
     expect(renderToStaticMarkup(<SessionSwitch open={false} {...props} />)).toBe("");
+  });
+});
+
+// 2026-12-11 「⌘K 뒤 키보드로 찾기·화살표가 안 된다」: 팝오버는 자리를 재기 전 visibility: hidden 인데 그때 찾기 칸에 focus() 를 불러
+// 브라우저가 무시했다(headless Chrome 에서 activeElement 가 BODY 로 남음). 아래 시험의 focus 는 브라우저처럼 숨긴 조상이 있으면 먹지 않는다.
+describe("SessionSwitch 넓은 화면 키보드(⌘K 뒤)", () => {
+  type El = MiniElement & { style: Record<string, string> };
+  const g = globalThis as Record<string, unknown>;
+  let undo: Array<() => void> = [];
+  afterEach(() => {
+    for (const f of undo.reverse()) f();
+    undo = [];
+  });
+  const findCls = (n: unknown, cls: string): El | null => {
+    const el = n as El;
+    if (el.nodeType === 1 && el.className.split(" ").includes(cls)) return el;
+    for (const c of el.childNodes ?? []) {
+      const f = findCls(c, cls);
+      if (f) return f;
+    }
+    return null;
+  };
+  async function mount() {
+    const dom = installMiniDom();
+    undo.push(dom.restore);
+    const proto = Object.getPrototypeOf(dom.doc.body) as { focus: () => void; querySelector?: () => null };
+    const plain = proto.focus;
+    proto.querySelector = () => null; // 줄 굴리기(scrollIntoView)는 여기서 보지 않는다
+    undo.push(() => delete proto.querySelector);
+    proto.focus = function (this: El) {
+      for (let x: El | null = this; x; x = x.parentNode as El | null) if (x.style?.visibility === "hidden") return;
+      plain.call(this);
+    };
+    undo.push(() => (proto.focus = plain));
+    (dom.doc as unknown as { querySelector: () => null }).querySelector = () => null;
+    const saved = { fetch: g.fetch, location: g.location };
+    g.fetch = () => new Promise(() => {});
+    g.location = { hash: "#/workshop/session/mbp/a" };
+    undo.push(() => Object.assign(g, saved));
+    let closed = 0;
+    const sessions = [ses("a", "working", { name: "지금 세션", updatedAt: at(1) }), ses("b", "waiting_input", { name: "둘째", updatedAt: at(2) }), ses("c", "waiting_input", { name: "셋째", updatedAt: at(3) })];
+    const root = createRoot(dom.doc.body as unknown as HTMLElement);
+    await act(async () => root.render(<SessionSwitch open narrow={false} current="mbp/a" sessions={sessions} pendingBySession={new Map()} now={now} onClose={() => (closed += 1)} onError={() => {}} />));
+    undo.push(() => void act(() => root.unmount()));
+    const key = async (k: string, extra: Record<string, unknown> = {}) => {
+      const e = { type: "keydown", key: k, target: dom.doc.activeElement, isComposing: false, keyCode: 0, metaKey: false, ctrlKey: false, altKey: false, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, stopImmediatePropagation() {}, ...extra };
+      await act(async () => void (g.window as { dispatchEvent: (e: unknown) => void }).dispatchEvent(e));
+      return e;
+    };
+    return { dom, key, closed: () => closed, input: findCls(dom.doc.body, "ccs-switch__find")!, pop: findCls(dom.doc.body, "ccs-switch-pop")! };
+  }
+
+  it("열리면 팝오버가 보이게 된 뒤 찾기 칸에 초점이 간다(숨긴 채 focus 하지 않는다)", async () => {
+    const m = await mount();
+    expect(m.pop.style.visibility ?? "").not.toBe("hidden");
+    expect(m.dom.doc.activeElement).toBe(m.input);
+  });
+
+  it("초점이 팝오버 밖이어도 ↓ ↓ Enter 로 셋째 세션에 간다 · 글자는 찾기 칸으로 초점을 옮긴다 · 한글 조합 중 키는 건드리지 않는다", async () => {
+    const m = await mount();
+    m.input.blur();
+    expect(m.dom.doc.activeElement).toBe(m.dom.doc.body);
+    const typed = await m.key("s");
+    expect(m.dom.doc.activeElement).toBe(m.input);
+    expect(typed.defaultPrevented).toBe(false); // 글자는 찾기 칸에 그대로 들어가야 한다
+    m.input.blur();
+    const composing = await m.key("ArrowDown", { isComposing: true, keyCode: 229 });
+    expect(composing.defaultPrevented).toBe(false);
+    expect((await m.key("ArrowDown")).defaultPrevented).toBe(true);
+    expect(m.dom.doc.activeElement).toBe(m.input);
+    m.input.blur();
+    await m.key("ArrowDown");
+    m.input.blur();
+    await m.key("Enter");
+    expect((g.location as { hash: string }).hash).toBe("#/workshop/session/mbp/c");
+    expect(m.closed()).toBe(1);
   });
 });
