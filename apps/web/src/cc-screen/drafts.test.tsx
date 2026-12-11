@@ -29,7 +29,7 @@ const draft: Draft = {
   ],
 };
 
-describe("아티팩트 칸(11-03 프로젝트별 묶음, 11-09 「자료 → 아티팩트」)", () => {
+describe("자료실 칸(11-03 프로젝트별 묶음, 11-09 「자료 → 아티팩트」)", () => {
   const sum = (id: string, updatedAt: string, project: string | null): DraftSummary => ({ id, title: id, desc: null, from: null, project, createdAt: updatedAt, updatedAt, versions: 1, cover: null });
   it("프로젝트별 묶음: 새로 고친 묶음 먼저, 묶음 안도 새것 먼저, 프로젝트 없는 옛 것은 맨 끝 「그 밖」", () => {
     const g = groupByProject([sum("old1", "2026-11-01T00:00:00Z", null), sum("m1", "2026-11-02T00:00:00Z", "otto"), sum("a1", "2026-11-03T00:00:00Z", "sample-app"), sum("m2", "2026-11-03T01:00:00Z", "otto")]);
@@ -39,8 +39,8 @@ describe("아티팩트 칸(11-03 프로젝트별 묶음, 11-09 「자료 → 아
       ["그 밖", ["old1"]],
     ]);
     const h = renderToStaticMarkup(<DraftListBody now={NOW} list={[sum("m1", "2026-11-02T00:00:00Z", "otto")]} />);
-    expect(h).toContain(">아티팩트</h2>");
-    expect(h).not.toContain("자료");
+    expect(h).toContain(">자료실</h2>");
+    expect(h).not.toContain("아티팩트");
     expect(h).toContain("otto");
   });
 });
@@ -93,10 +93,10 @@ describe("시안 칸", () => {
 });
 
 describe("시안 전용 보기(2026-11-05)", () => {
-  it("DraftBody back 을 주면 「아티팩트 목록」 대신 그것(창에선 「닫기」), sandbox 는 그대로", () => {
-    expect(renderToStaticMarkup(<DraftBody draft={draft} now={NOW} />)).toContain("아티팩트 목록");
+  it("DraftBody back 을 주면 「자료실」 대신 그것(창에선 「닫기」), sandbox 는 그대로", () => {
+    expect(renderToStaticMarkup(<DraftBody draft={draft} now={NOW} />)).toContain("자료실");
     const html = renderToStaticMarkup(<DraftBody draft={draft} now={NOW} back={<button type="button">닫기</button>} />);
-    expect(html).not.toContain("아티팩트 목록");
+    expect(html).not.toContain("자료실");
     expect(html).toContain("닫기");
     expect(html).toContain(`sandbox="${DRAFT_IFRAME_SANDBOX}"`);
   });
@@ -107,13 +107,13 @@ describe("오늘호 꼴(J1-3)", () => {
     const html = renderToStaticMarkup(
       <DraftListBody now={NOW} list={[{ id: "page123456", title: "움직임 견본", desc: null, from: null, project: "otto", createdAt: draft.createdAt, updatedAt: draft.updatedAt, versions: 1, cover: { v: 1, name: "m.html", kind: "page" } }]} />,
     );
-    expect(html).toContain('<h2 class="t-display sart-list__title">아티팩트</h2>');
+    expect(html).toContain('<h2 class="t-display sart-list__title">자료실</h2>');
     expect(html).toContain('<h3 class="t-title sart-group__name">otto</h3>');
     expect(html).toMatch(/<iframe class="sart-cover__page"[^>]*sandbox="allow-scripts allow-popups allow-forms allow-modals allow-downloads"/);
     expect(html).toContain('tabindex="-1" aria-hidden="true"');
     expect(html).not.toMatch(/ui-card|ui-badge|ui-chip|ccd-/);
   });
-  it("시안 하나: 판은 낱말 줄(지금 판 aria-pressed), 위 줄 「← 아티팩트 목록」", () => {
+  it("시안 하나: 판은 낱말 줄(지금 판 aria-pressed), 위 줄 「← 자료실」", () => {
     const html = renderToStaticMarkup(<DraftBody draft={draft} now={NOW} />);
     expect(html).toMatch(/aria-pressed="true"[^>]*><span class="d-word__text">v2</);
     expect(html).toMatch(/aria-pressed="false"[^>]*><span class="d-word__text">v1</);
@@ -190,7 +190,7 @@ describe("빨리 뜨게(11-09 미리보기판)", () => {
 });
 
 // J4-4: 좌우 여백은 작업실 지면(.ws-page 24) 하나 — 세션·승인함·사용량과 표제 왼선이 같다. 덮개는 테두리 없이 paper-sunk + 모서리 4
-describe("아티팩트 지면 여백·덮개(J4-4)", () => {
+describe("자료실 지면 여백·덮개(J4-4)", () => {
   const css = readFileSync(new URL("./drafts.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
   it("목록·시안 하나는 좌우 여백을 따로 더하지 않는다(48 → 24)", () => {

@@ -1,10 +1,10 @@
-// Claude Code 화면 도구: 폰 칸 막대(세션 · 승인함 · 사용량 · 아티팩트) · 새로고침(계약 8) · 새 세션. (상태 칩·찾기 칸은 2026-11-12 리디자인 A ② 로 없앰 — 찾기는 ⌘K)
+// Claude Code 화면 도구: 폰 칸 막대(세션 · 승인함 · 사용량 · 자료실) · 새로고침(계약 8) · 새 세션. (상태 칩·찾기 칸은 2026-11-12 리디자인 A ② 로 없앰 — 찾기는 ⌘K)
 import type { ReactNode } from "react";
 import { Button, Icon, useBusy } from "../ui/index.ts";
 import "./codenav.css";
 
 /**
- * 작업실 코드 칸 낱말 줄 「세션 · 승인함 · 사용량 · 아티팩트 · 맡긴 일」(J1-4 — docs/design.md §3 LensRail 꼴).
+ * 작업실 코드 칸 낱말 줄 「세션 · 승인함 · 사용량 · 자료실 · 맡긴 일」(J1-4 — docs/design.md §3 LensRail 꼴).
  * 켜진 낱말은 지금 화면 하나뿐: ink 600 + 아래 인주 점 4px. 나머지는 ink-3, 밑줄 없음.
  * 승인함에 기다리는 것이 있으면 낱말 오른쪽 위에 인주 caption 숫자(데스크 자리 줄의 알림과 같은 꼴) — 낱말을 켜진 것처럼 칠하지 않는다.
  */
@@ -12,7 +12,7 @@ export const CODE_NAV = [
   { key: "sessions", label: "세션", href: "#/workshop/sessions" },
   { key: "approvals", label: "승인함", href: "#/workshop/approvals" },
   { key: "usage", label: "사용량", href: "#/workshop/usage" },
-  { key: "drafts", label: "아티팩트", href: "#/workshop/drafts" },
+  { key: "drafts", label: "자료실", href: "#/workshop/drafts" },
   { key: "aside", label: "심부름", href: "#/errands" },
 ] as const;
 export type CodePane = (typeof CODE_NAV)[number]["key"];

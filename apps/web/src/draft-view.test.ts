@@ -15,7 +15,7 @@ describe("draftLinkId — OTTO 시안 링크가 확실할 때만", () => {
     // 시험 서버에서도 운영 주소 링크는 시안으로(같은 OTTO)
     expect(draftLinkId("https://otto.akadia.app/#/workshop/drafts/abcdef12", "http://localhost:5173")).toBe("abcdef12");
   });
-  it("앱 안 주소 #/workshop/drafts/<id>(아티팩트 목록의 카드)도 아티팩트 링크(2026-11-14 새 창으로)", () => {
+  it("앱 안 주소 #/workshop/drafts/<id>(자료실의 카드)도 자료실 링크(2026-11-14 새 창으로)", () => {
     expect(draftLinkId("#/workshop/drafts/abcdef12", ORIGIN)).toBe("abcdef12");
     expect(draftLinkId(" #/workshop/drafts/774406af92 ", ORIGIN)).toBe("774406af92");
   });

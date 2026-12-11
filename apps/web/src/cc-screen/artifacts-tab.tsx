@@ -1,7 +1,7 @@
-// 세션 「아티팩트」 지면(J1-3 에서 「오늘호」 꼴로 새로 짬: label 머리 + 줄(덮개 56 · 제목 · caption 판·때), 같은 프로젝트 것은 낱말 한 줄로 접음).
+// 세션 「자료실」 지면(J1-3 에서 「오늘호」 꼴로 새로 짬: label 머리 + 줄(덮개 56 · 제목 · caption 판·때), 같은 프로젝트 것은 낱말 한 줄로 접음).
 // (처음: 2026-11-26 「아티팩트도 우측 패널에 전용 탭 — 해당 세션에서 만든 자료 볼 수 있게」).
 // 이 세션이 scripts/draft.mjs 로 올린 것(meta sessions 에 세션 ID — 11-26부터) + 그 전 것은 올린 이름(from)이 이 세션 이름과 같은 것.
-// 아래에 같은 프로젝트의 다른 아티팩트를 접어 둔다. 누르면 패널 안에서 열고(판 고르기·파일 보기는 코드 › 아티팩트 화면과 같은 부품), 「크게 보기」는 그 화면으로.
+// 아래에 같은 프로젝트의 다른 자료를 접어 둔다. 누르면 패널 안에서 열고(판 고르기·파일 보기는 코드 › 자료실 화면과 같은 부품), 「크게 보기」는 그 화면으로.
 import { useEffect, useState } from "react";
 import { api, AuthError, NotFoundError, type CcSession, type Draft, type DraftSummary } from "../api.ts";
 import { workshopDraftHash } from "../nav.ts";
@@ -56,13 +56,13 @@ export function ArtifactsTab({ s, refreshKey, now, onError }: { s: CcSession; re
   if (failed && !list)
     return (
       <div className="sart sart--side">
-        <EmptyLine sentence={`아티팩트를 아직 못 읽었어요 — ${failed}`} action={<WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} />} />
+        <EmptyLine sentence={`자료실을 아직 못 읽었어요 — ${failed}`} action={<WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} />} />
       </div>
     );
   if (!list)
     return (
       <div className="sart sart--side">
-        <Wait label="아티팩트 불러오는 중" />
+        <Wait label="자료실 불러오는 중" />
       </div>
     );
   return <ArtifactsList groups={sessionArtifacts(list, s)} now={now} onOpen={setOpen} onRefresh={() => setTick((n) => n + 1)} />;
@@ -95,7 +95,7 @@ export function ArtifactsList({ groups, now, onOpen, onRefresh }: { groups: { mi
       {groups.mine.length ? (
         <ul className="sart-rows">{groups.mine.map(row)}</ul>
       ) : (
-        <EmptyLine sentence="이 세션이 올린 아티팩트는 아직 없어요." sub="세션이 scripts/draft.mjs 로 시안을 올리면 여기 모여요." action={<WordLink label="모든 아티팩트 보기" href="#/workshop/drafts" />} />
+        <EmptyLine sentence="이 세션이 올린 자료는 아직 없어요." sub="세션이 scripts/draft.mjs 로 시안을 올리면 여기 모여요." action={<WordLink label="자료실 전체 보기" href="#/workshop/drafts" />} />
       )}
       {groups.project.length > 0 && (
         <section className="sart-more">
@@ -142,12 +142,12 @@ function ArtifactView({ id, now, onBack, onError }: { id: string; now: number; o
       ) : failed ? (
         <>
           {back}
-          <EmptyLine sentence={`아티팩트를 못 열었어요 — ${failed}`} />
+          <EmptyLine sentence={`자료를 못 열었어요 — ${failed}`} />
         </>
       ) : (
         <>
           {back}
-          <Wait label="아티팩트 불러오는 중" />
+          <Wait label="자료 불러오는 중" />
         </>
       )}
     </div>

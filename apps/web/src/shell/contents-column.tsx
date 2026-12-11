@@ -2,8 +2,8 @@
 // 위 워드마크 OTTO. `01 오늘 … 05 들은 것`(번호 serif caption ink-3, 이름 serif 19). 켜진 자리 앞 인주 점.
 // 자리마다 아래 caption 한 줄 살아 있는 요약. 그 아래 괘선, 프로젝트 이름 목록(최근 들른 순 — project-visits.ts, 조용한 것은 ink-3).
 // 「내 차례」 표시는 뺐다(2026-12-11 사용자 「전혀 공감이 안 됨」). 내가 답할 것은 작업실 자리 줄 숫자·승인함이 알린다.
-// 맨 아래 「알림함」(안 본 수 — O-32) · 상태 점 + 「나와 OTTO」. 아이콘 없음.
-import { INBOX_HASH, TABS, type Tab, type TabId } from "../nav.ts";
+// 맨 아래 「자료실」(O-34 — 작업실 시안 모음, 수 없음) · 「알림함」(안 본 수 — O-32) · 상태 점 + 「나와 OTTO」. 아이콘 없음.
+import { INBOX_HASH, TABS, WORKSHOP_DRAFTS_HASH, type Tab, type TabId } from "../nav.ts";
 import { countText } from "../inbox-model.ts";
 import { projectHash } from "../projects/room-model.ts";
 import { Wordmark } from "../design/otto-dot.tsx";
@@ -26,6 +26,7 @@ export function ContentsColumn({
   onMe,
   alert,
   inbox,
+  libraryOn = false,
 }: {
   current: Tab;
   /** 지금 연 프로젝트 방 id */
@@ -41,6 +42,8 @@ export function ContentsColumn({
   alert: boolean;
   /** 알림함(O-32): 안 본 수 · 지금 알림함인가 */
   inbox?: { unseen: number; on: boolean };
+  /** 지금 자료실(#/workshop/drafts…)인가(O-34) */
+  libraryOn?: boolean;
 }) {
   const shown = projects.slice(0, CONTENTS_PROJECTS);
   return (
@@ -101,13 +104,18 @@ export function ContentsColumn({
           )}
         </div>
       )}
-      {inbox && (
-        <a className={`shell-contents__inbox${inbox.on ? " shell-contents__inbox--on" : ""}`} href={INBOX_HASH} aria-current={inbox.on ? "page" : undefined} onClick={onPick}>
-          알림함
-          {inbox.unseen > 0 && <span className="shell-toc__count">{countText(inbox.unseen)}</span>}
-          {inbox.unseen > 0 && <span className="d-sr">{`, 새 알림 ${inbox.unseen}`}</span>}
+      <div className="shell-contents__links">
+        <a className={`shell-contents__link${libraryOn ? " shell-contents__link--on" : ""}`} href={WORKSHOP_DRAFTS_HASH} aria-current={libraryOn ? "page" : undefined} onClick={onPick}>
+          자료실
         </a>
-      )}
+        {inbox && (
+          <a className={`shell-contents__link${inbox.on ? " shell-contents__link--on" : ""}`} href={INBOX_HASH} aria-current={inbox.on ? "page" : undefined} onClick={onPick}>
+            알림함
+            {inbox.unseen > 0 && <span className="shell-toc__count">{countText(inbox.unseen)}</span>}
+            {inbox.unseen > 0 && <span className="d-sr">{`, 새 알림 ${inbox.unseen}`}</span>}
+          </a>
+        )}
+      </div>
       <div className="shell-contents__foot">
         <StatusDot alert={alert} onClick={onMe} />
         <button type="button" className="shell-contents__me" onClick={onMe} aria-haspopup="dialog">

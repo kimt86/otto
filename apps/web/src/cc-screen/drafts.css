@@ -1,7 +1,7 @@
-/* 아티팩트 지면 — J1-3(docs/design.md 「오늘호」). 접두 .sart-.
+/* 자료실 지면 — J1-3(docs/design.md 「오늘호」). 접두 .sart-.
    작업실 #/workshop/drafts: 명조 표제 → 프로젝트마다 장(명조 이름 + 2px 괘선) → 덮개 격자(테두리 없이 사진 모서리 4, 아래 제목·설명·caption).
    시안 하나: 읽기 지면(label 프로젝트 · 명조 표제 · lead 설명 · 판 낱말 줄 · 파일마다 그림/틀 + caption 한 줄).
-   세션 「아티팩트」 칸(.sart--side): label 머리 + 줄(덮개 56 · 제목 · caption). */
+   세션 「자료실」 칸(.sart--side): label 머리 + 줄(덮개 56 · 제목 · caption). */
 
 .sart {
   container: sart / inline-size;

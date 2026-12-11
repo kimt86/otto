@@ -55,6 +55,10 @@ describe("알림함 자리", () => {
     expect(screenOf(route)).toBe("inbox");
     expect(screenItems().some((x) => x.title === "알림함" && x.href === "#/inbox")).toBe(true);
   });
+  it("자료실(O-34): ⌘K 화면 목록에 「자료실」(아티팩트로 찾아도), 화면 이름도 자료실", () => {
+    expect(screenItems().some((x) => x.title === "자료실" && x.href === "#/workshop/drafts")).toBe(true);
+    expect(screenItems().some((x) => x.title === "아티팩트")).toBe(false);
+  });
   it("화면: 날 장마다 줄, 안 본 줄 표시, 더 보기, 새 버전 한 줄", () => {
     const now = Date.now();
     const html = renderToStaticMarkup(

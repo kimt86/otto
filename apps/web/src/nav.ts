@@ -215,7 +215,7 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
     return keep({ view: "tab", tab, path: parts });
   }
 
-  // 시안 전용 보기(root.tsx 가 앱 대신 그림) — 앱이 잠깐 이 주소를 봐도 주소를 바꾸지 않고 작업실 그 아티팩트로
+  // 시안 전용 보기(root.tsx 가 앱 대신 그림) — 앱이 잠깐 이 주소를 봐도 주소를 바꾸지 않고 작업실 그 자료로
   const draftView = path.match(/^#\/draft-view\/([a-z0-9]{6,32})$/);
   if (draftView) return keep({ view: "tab", tab: "workshop", path: ["drafts", draftView[1]!] });
 
@@ -232,7 +232,7 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
     return { route: { view: "settings", query }, canonical: canonical === h ? null : canonical };
   }
 
-  // 옛 아티팩트 하나(#/cc/drafts/<id>) → 작업실 그 아티팩트
+  // 옛 자료 하나(#/cc/drafts/<id>) → 작업실 그 자료
   const oldDraft = path.match(/^#\/cc\/drafts\/([a-z0-9]{6,32})$/);
   if (oldDraft) return { route: { view: "tab", tab: "workshop", path: ["drafts", oldDraft[1]!] }, canonical: workshopDraftHash(oldDraft[1]!) };
   const g2 = legacyG2Hash(path);

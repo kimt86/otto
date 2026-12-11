@@ -1,4 +1,4 @@
-// 아티팩트 API(2026-11-02 「시안 게시판」, 11-09 이름 「아티팩트」 — 주소는 그대로 /api/drafts): 목록·하나·파일. 읽기만(올리기는 같은 맥의 scripts/draft.mjs).
+// 자료실 API(2026-11-02 「시안 게시판」, 11-09 이름 「아티팩트」 — 주소는 그대로 /api/drafts): 목록·하나·파일. 읽기만(올리기는 같은 맥의 scripts/draft.mjs).
 // 파일: 확장자로 정한 형식 · nosniff · 판은 바뀌지 않으니 오래 캐시(private) · Range(폰 영상 재생) ·
 // HTML·SVG 는 CSP sandbox(불투명 출처 — OTTO 쿠키·API·저장소를 못 씀).
 // 11-09 미리보기판(draft-previews.ts): 파일 주소에 ?p=thumb|view|poster|play 를 붙이면 미리보기 파일. 아직 없으면 thumb·view·play 는 원본을
@@ -11,7 +11,7 @@ import { Hono } from "hono";
 import { DRAFT_FILE_RE, DRAFT_ID_RE, DRAFT_SANDBOX_CSP, SANDBOXED, type Draft, type DraftStore } from "../drafts.ts";
 import { PREVIEW_KINDS, type DraftPreviews, type PreviewKind } from "../draft-previews.ts";
 
-const BAD_PATH = { error: "bad_path", message: "아티팩트 경로 모양이 틀렸어요" } as const;
+const BAD_PATH = { error: "bad_path", message: "자료 경로 모양이 틀렸어요" } as const;
 /** 판 안 파일 이름으로 받을 수 있나: 경로 조각 없이(/·\\·NUL 없음), 점으로 시작하지 않음 */
 export const draftNameOk = (name: string) => DRAFT_FILE_RE.test(name) && !name.startsWith(".");
 
@@ -31,7 +31,7 @@ export function draftRoutes(store: DraftStore, previews?: DraftPreviews): Hono {
   app.get("/drafts/:id", (c) => {
     if (!DRAFT_ID_RE.test(c.req.param("id"))) return c.json(BAD_PATH, 400);
     const d = store.get(c.req.param("id"));
-    return d ? c.json({ draft: withPreview(d) }) : c.json({ error: "not_found", message: "아티팩트가 없습니다" }, 404);
+    return d ? c.json({ draft: withPreview(d) }) : c.json({ error: "not_found", message: "그 자료가 없습니다" }, 404);
   });
   app.get("/drafts/:id/v/:n/:name", (c) => {
     const id = c.req.param("id");

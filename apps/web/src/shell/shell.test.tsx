@@ -545,6 +545,9 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(h).not.toContain("shell-proj__turn");
     expect(h).toContain("shell-proj shell-proj--quiet");
     expect(h).toContain("나와 OTTO");
+    // 맨 아래 작은 길 「자료실」(O-34 — 숫자 없음, 아래 탭은 여섯 그대로)
+    expect(h).toContain('<a class="shell-contents__link" href="#/workshop/drafts">자료실</a>');
+    expect(renderToStaticMarkup(<ContentsColumn current="workshop" currentProject={null} lines={{ today: "", plan: "", records: "", errands: "", workshop: "", heard: "" }} alerts={placeAlerts(none)} projects={[]} hashOf={hashOf as never} onMe={() => {}} alert={false} libraryOn />)).toContain('shell-contents__link shell-contents__link--on" href="#/workshop/drafts" aria-current="page">자료실');
     // 켜진 자리(오늘)에는 알림 점 없이 낭독 글만, 꺼진 자리(계획)는 알림 점(J1-5)
     const alerted = renderToStaticMarkup(
       <ContentsColumn current="today" currentProject={null} lines={{ today: "", plan: "", records: "", errands: "", workshop: "", heard: "" }} alerts={placeAlerts({ ...none, momo: { n: 1, label: "승인 대기 1건" } }, { planDue: true })} projects={[]} hashOf={hashOf as never} onMe={() => {}} alert={false} />,
@@ -683,7 +686,7 @@ describe("상태 점 · 「나와 OTTO」", () => {
   it("줄 = 이름 + 오른쪽 지금 값(연결은 낱말)", () => {
     const usage = { percent: 46, stage: "ok" as never, title: "", time: "14:05 기준", windows: [{ label: "5시간", text: "46%", stage: "ok" as never, percent: 46, resetAt: "오후 4:20", short: "16:20" }] };
     const h = renderToStaticMarkup(<MeRows conn="reconnecting" usage={usage} accounts={null} accountValue={null} keyLabel={null} newBuild googleReconnect={false} open="usage" onToggle={() => {}} onSearch={() => {}} onHistory={() => {}} onSettings={() => {}} onUpdate={() => {}} />);
-    for (const w of ["새 버전이 있어요", "찾기", "지난 대화", "연결", "끊김 · 다시 붙는 중", "사용량", "5시간 46%", "오후 4:20 초기화", "설정"]) expect(h).toContain(w);
+    for (const w of ["새 버전이 있어요", "찾기", "지난 대화", "연결", "끊김 · 다시 붙는 중", "사용량", "5시간 46%", "오후 4:20 초기화", "설정", "자료실"]) expect(h).toContain(w);
     expect(h).not.toContain("Claude 계정");
   });
 });

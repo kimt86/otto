@@ -159,7 +159,7 @@ export function screenItems(): PaletteItem[] {
   return [
     ...TABS.map((t) => v(t.tab === "workshop" ? WORKSHOP_LIST_HASH : t.hash, t.label, TAB_ICON[t.tab], undefined, KEYWORDS[t.tab])),
     v(WORKSHOP_USAGE_HASH, "사용량", "chart", "작업실", "토큰 usage 구독"),
-    v(WORKSHOP_DRAFTS_HASH, "아티팩트", "image", "작업실", "artifact 시안 draft 자료 게시판"),
+    v(WORKSHOP_DRAFTS_HASH, "자료실", "image", "작업실", "아티팩트 artifact library 시안 draft 자료 게시판"),
     v(INBOX_HASH, "알림함", "clock", undefined, "inbox 알림 지난 알림 푸시 notifications 소식 승인 심부름"),
     v("#/settings", "설정", "gear", undefined, "settings"),
     ...SETTINGS_GROUPS.map((g) => v(`#/settings/${g.id}`, g.label, "gear", "설정", `settings ${g.id}`)),

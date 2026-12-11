@@ -3,7 +3,7 @@
 // 넓은 화면은 목차 단(contents-column.tsx) · 본문 단 · OTTO 여백 단(margin-column.tsx — 대화가 늘 열림). 틀 모양은 shell/frame.tsx Frame.
 // 입력은 앱 전체에 OTTO 줄 하나(shell/use-line.ts): 「#이름 …」 시키기 → 말 명령 → 적기·할 일 → 대화(shell/route-line.ts).
 // 대화(otto/conversation.tsx)는 폰에서 아래 시트(peek), 넓은 화면에서 여백 단 안. 지난 대화·찾기는 찾기(otto/find.tsx — 상태 점·⌘K).
-// 작업실(U41): 세션 화면·세션 목록·승인함·사용량·아티팩트·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
+// 작업실(U41): 세션 화면·세션 목록·승인함·사용량·자료실·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
 // 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고 작업실 목록·찾기·시키기 이름 맞추기에 같이 쓴다.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./design/icon.tsx";
@@ -72,7 +72,7 @@ import "./inbox.css";
 import { InboxScreen, useInboxUnseen } from "./inbox.tsx";
 
 /** 작업실 안 칸 이름 */
-const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "아티팩트" };
+const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "자료실" };
 
 /** 화면 이름(화면 읽기·찾기) */
 export function screenTitle(r: Route): string {
@@ -757,6 +757,7 @@ export function App() {
             onMe={() => setMe(true)}
             alert={badges.settingsDot}
             inbox={{ unseen: inboxUnseen, on: route.view === "inbox" }}
+            libraryOn={route.view === "tab" && route.tab === "workshop" && route.path[0] === "drafts"}
           />
         }
         margin={marginOn ? chatHost("margin", <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" />) : undefined}

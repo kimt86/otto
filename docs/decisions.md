@@ -279,3 +279,12 @@
 - 정한 것 3 — 세션 머리: 넓은 화면은 한 줄 「프로젝트 / 이름 ⌄ · 상태 · 메타(모델·effort·모드·재시작·컨텍스트) … ‹ › ⋯」(이름 명조 21/28 — display 34~44 를 걷음), 폰은 「← 이름 ⌄ … 정보 · ⋯」 44px + caption 한 줄 「프로젝트 · 상태 · 메타」. 세션 바꾸기(⌘K)·상태·모델 시트·재시작/업데이트·중단·⋯ 는 모두 그대로 닿는다. 측정(같은 시험 판, demo-studio 세션): 머리 높이 390px 123 → 81, 1440px 181 → 61.
 - 되돌리기: 이 커밋 revert(DB 바뀜 없음 — kv notify.inbox.seenAt 한 줄은 남아도 무해).
 - 자세히: apps/web/src/App.tsx UpdateSlip, apps/web/src/inbox.tsx·inbox-model.ts·inbox.css, apps/core/src/notify/engine.ts inbox·inboxUnseen, apps/core/src/api/rhythm.ts, apps/web/src/cc-screen/session-header.tsx·cc-screen.css, NOTES.md 「2026-12-11 새 버전 쪽지 · 알림함 · 세션 머리 O-32」.
+
+## O-34 OTTO 의 「아티팩트」를 「자료실」로 부르고 통합 메뉴에 둔다 (2026-12-11 사용자)
+- 계기: 사용자 「우리 아티팩트는 클로드 아티팩트랑 용어 겹쳐서 헷갈리니까 우리는 자료실이라고 부르자. 자료실도 통합 메뉴에 넣어주고 세션 우측 패널 아티팩트도 자료실로 이름 바꾸자고」
+- 이름: 세션이 scripts/draft.mjs 로 올리는 시안 모음(#/workshop/drafts) 화면 표제·코드 칸 낱말 줄·세션 옆 판 탭·⌘K·화면 이름·빈 자리·오류 글·창 제목·core API 오류 글을 「자료실」로. 그 안의 하나는 「자료」(「없는 자료예요」 「자료 불러오는 중」). Claude 의 아티팩트 도구(claude.ai 페이지 주소, cc-screen/turns.ts)를 가리키는 말은 그대로 「아티팩트」.
+- 주소·코드 이름은 그대로(#/workshop/drafts, /api/drafts, drafts·artifacts-tab 등) — 옛 링크·알림 주소가 깨지지 않게. 새 주소는 만들지 않았다.
+- 통합 메뉴: 넓은 화면 목차 단 맨 아래 「자료실 · 알림함 · 나와 OTTO」(지금 자료실이면 ink), 폰은 「나와 OTTO」 시트 알림함 바로 아래 줄 「자료실 · 세션이 올린 시안 · 그림 · 문서」, ⌘K 화면 「자료실」(「아티팩트」로 찾아도 걸림). 아래 자리 줄은 여섯 그대로.
+- 숫자: 붙이지 않는다(추천값). 안 본 새 자료를 세는 기록이 없고, 전체 수는 할 일이 아니라서.
+- 되돌리기: 이 커밋 revert(데이터·주소 바뀜 없음).
+

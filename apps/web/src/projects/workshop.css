@@ -613,7 +613,7 @@ a.ws-line__in:hover .ws-line__title {
   box-shadow: inset 2px 0 0 var(--seal);
   padding-left: var(--s-4);
 }
-/* 작업실 코드 칸 낱말 줄(승인함·사용량·아티팩트 위) */
+/* 작업실 코드 칸 낱말 줄(승인함·사용량·자료실 위) */
 .ccs-wnav {
   position: static;
   margin-top: 0;

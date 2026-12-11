@@ -1,4 +1,4 @@
-// 아티팩트 미리보기판(2026-11-09 「영상이나 그림이 뜨는데 너무 오래 걸려, 영상도 재생 버튼만 띡 있어서 별로」).
+// 자료실 미리보기판(2026-11-09 「영상이나 그림이 뜨는데 너무 오래 걸려, 영상도 재생 버튼만 띡 있어서 별로」).
 // 원본(data/drafts/<id>/v<n>/<이름>)은 건드리지 않고, 따로 data/draft-previews/<id>/v<n>/<이름 해시>/ 에 만든다:
 //   그림: thumb(목록 표지, 폭 640) · view(본문, 폭 1600 — 원본보다 작을 때만). 알파가 있으면 PNG, 없으면 JPEG. SVG 는 안 만듦, GIF 는 thumb 만(본문은 움직이는 원본).
 //   영상: poster(첫 장면 — 1초 지점, 1초보다 짧으면 0초, 폭 1280) · thumb(포스터를 폭 640) · play(moov 가 파일 끝이면 앞으로 옮긴 판 —
@@ -187,12 +187,12 @@ export class DraftPreviews {
         made++;
       } catch (e) {
         this.failed.add(key);
-        this.log(`아티팩트 미리보기 실패(${key}): ${e instanceof Error ? e.message : String(e)}`);
+        this.log(`자료실 미리보기 실패(${key}): ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         this.queued.delete(key);
       }
     }
-    if (made) this.log(`아티팩트 미리보기 ${made}개 만듦(${((Date.now() - t0) / 1000).toFixed(1)}초)`);
+    if (made) this.log(`자료실 미리보기 ${made}개 만듦(${((Date.now() - t0) / 1000).toFixed(1)}초)`);
   }
 
   private async probe(file: string): Promise<{ w: number; h: number; dur: number | null; pix: string }> {

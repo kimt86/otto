@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// 아티팩트 올리기(2026-11-02, apps/core/src/drafts.ts): 이 맥의 Claude 세션이 시안을 OTTO 앱 작업실 › 「아티팩트」(11-09 「자료」에서 이름 바꿈) 칸에 올린다. 사용자만 본다(Access 뒤).
+// 자료실 올리기(2026-11-02, apps/core/src/drafts.ts): 이 맥의 Claude 세션이 시안을 OTTO 앱 작업실 › 「자료실」(11-09 「자료」→「아티팩트」, 12-11 「자료실」 — O-34) 칸에 올린다. 사용자만 본다(Access 뒤).
 //   node ~/Projects/otto/scripts/draft.mjs new --title "제목" [--desc "설명 한 줄"] [--from "세션 이름"] [--project "저장소 이름"] 파일...
-//   --project 를 안 주면 지금 폴더의 저장소 이름(worktree 면 원래 저장소) — 앱 「아티팩트」가 프로젝트별로 묶는다(11-03)
-//   올린 Claude 세션 ID(CLAUDE_CODE_SESSION_ID, --session 으로 바꿀 수 있음)를 meta sessions 에 적는다 — 세션 화면 「아티팩트」 탭이 그 세션 것만 보인다(11-26).
+//   --project 를 안 주면 지금 폴더의 저장소 이름(worktree 면 원래 저장소) — 앱 「자료실」이 프로젝트별로 묶는다(11-03)
+//   올린 Claude 세션 ID(CLAUDE_CODE_SESSION_ID, --session 으로 바꿀 수 있음)를 meta sessions 에 적는다 — 세션 화면 「자료실」 탭이 그 세션 것만 보인다(11-26).
 //   다른 세션이 update 하면 그 세션도 더한다.
 //   node ~/Projects/otto/scripts/draft.mjs update <id> [--note "무엇을 고쳤나"] [--title …] [--desc …] 파일...   (같은 주소에 새 판)
 //   node ~/Projects/otto/scripts/draft.mjs list

@@ -1,4 +1,4 @@
-// 아티팩트 모듈 시험(U40): 실제 모듈 목록으로 core 를 만들고 /api/drafts 를 부른다. 자료는 임시 폴더의 data/drafts 에
+// 자료실 모듈 시험(U40): 실제 모듈 목록으로 core 를 만들고 /api/drafts 를 부른다. 자료는 임시 폴더의 data/drafts 에
 // scripts/draft.mjs newDraft 로 쓴 가짜 시안(가짜 이름)뿐 — 운영 data/ 는 열지 않는다.
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -32,7 +32,7 @@ beforeEach(async () => {
 });
 afterEach(() => core.ctx.repo.db.close());
 
-describe("아티팩트 API — data/drafts 아래만 읽는다", () => {
+describe("자료실 API — data/drafts 아래만 읽는다", () => {
   it("draft.mjs 가 data/drafts 에 쓴 시안을 목록·하나·파일로 내준다", async () => {
     const root = draftsDirOf(dir);
     const { id } = newDraft(root, { title: "가짜 시안", from: "sample-session", project: "sample-app" }, [srcFile(dir, "a.png", "png"), srcFile(dir, "page.html", "<h1>hi</h1>")]);
@@ -94,7 +94,7 @@ describe("아티팩트 API — data/drafts 아래만 읽는다", () => {
   });
 });
 
-describe("아티팩트 모듈 background", () => {
+describe("자료실 모듈 background", () => {
   it("폴더 도장이 바뀌면 5초 틱에 drafts.updated 를 한 번 알린다(ffmpeg 없는 경로 — 미리보기는 실패 로그만)", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
@@ -127,7 +127,7 @@ describe("아티팩트 모듈 background", () => {
 });
 
 // 실제 리스너(포트 0 — 운영체제가 빈 포트를 준다. 고정 포트는 다른 프로세스와 겹쳐 EADDRINUSE 로 깨졌다): 주소에 그대로 쓴 ../ 는 node 서버가 라우팅 전에 접으므로 날 요청 줄로 보낸다
-describe("아티팩트 API — 실제 리스너", () => {
+describe("자료실 API — 실제 리스너", () => {
   const rawGet = (port: number, target: string) =>
     new Promise<{ status: number; body: string }>((resolve, reject) => {
       const s = connect(port, "127.0.0.1", () => s.write(`GET ${target} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`));

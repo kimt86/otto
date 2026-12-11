@@ -1,5 +1,5 @@
 // 시안 전용 보기 창(#/draft-view/<id>, draft-view.ts): 머리줄·사이드바·탭 막대 없이 시안 하나만 — 제목·판 고르기·파일(DraftBody 그대로, sandbox 그대로).
-// 새 판이 오면(drafts.updated) 다시 읽는다. 「닫기」: 따로 연 창이면 창을 닫고, 같은 창(폰)이면 뒤로(없으면 앱의 그 아티팩트로).
+// 새 판이 오면(drafts.updated) 다시 읽는다. 「닫기」: 따로 연 창이면 창을 닫고, 같은 창(폰)이면 뒤로(없으면 앱의 그 자료로).
 import { useEffect, useState } from "react";
 import { api, AuthError, NotFoundError, type Draft } from "../api.ts";
 import { EventsConnection } from "../events.ts";
@@ -12,7 +12,7 @@ export function closeDraftView(id: string): void {
     window.close();
     return;
   }
-  // 같은 창에서 열었으면 앞 화면으로(draft-view.ts push 가 쌓은 한 칸), 주소로 바로 열었으면 앱의 그 아티팩트로
+  // 같은 창에서 열었으면 앞 화면으로(draft-view.ts push 가 쌓은 한 칸), 주소로 바로 열었으면 앱의 그 자료로
   if ((history.state as { draftView?: boolean } | null)?.draftView) history.back();
   else location.hash = `#/workshop/drafts/${id}`;
 }
@@ -39,11 +39,11 @@ export function DraftWindow({ id }: { id: string }) {
         if (!alive) return;
         setDraft(r.draft);
         setFailed(null);
-        document.title = `${r.draft.title} · OTTO 아티팩트`;
+        document.title = `${r.draft.title} · OTTO 자료실`;
       })
       .catch((e) => {
         if (!alive) return;
-        setFailed(e instanceof AuthError ? "로그인이 풀렸습니다 — 창을 다시 열어 주세요" : e instanceof NotFoundError ? "없는 아티팩트입니다" : e instanceof Error ? e.message : String(e));
+        setFailed(e instanceof AuthError ? "로그인이 풀렸습니다 — 창을 다시 열어 주세요" : e instanceof NotFoundError ? "없는 자료입니다" : e instanceof Error ? e.message : String(e));
       });
     return () => {
       alive = false;
@@ -53,9 +53,9 @@ export function DraftWindow({ id }: { id: string }) {
   return (
     <div className="sart sart--window">
       {failed && !draft ? (
-        <EmptyLine sentence={`아티팩트를 못 열었어요 — ${failed}`} action={close} />
+        <EmptyLine sentence={`자료를 못 열었어요 — ${failed}`} action={close} />
       ) : !draft ? (
-        <Wait label="아티팩트 불러오는 중" />
+        <Wait label="자료 불러오는 중" />
       ) : (
         <DraftBody draft={draft} now={now} back={close} />
       )}

@@ -63,7 +63,7 @@ describe("시안 올리기(scripts/draft.mjs)", () => {
     expect(store.get(id)?.project).toBeNull();
   });
 
-  it("올린 세션(11-26 — 세션 화면 아티팩트 탭): --session 또는 CLAUDE_CODE_SESSION_ID, 다른 세션이 새 판을 올리면 더한다. 모양이 아니면 버린다", () => {
+  it("올린 세션(11-26 — 세션 화면 자료실 탭): --session 또는 CLAUDE_CODE_SESSION_ID, 다른 세션이 새 판을 올리면 더한다. 모양이 아니면 버린다", () => {
     const { root, f, store } = setup();
     const A = "0b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
     const B = "1b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";

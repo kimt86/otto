@@ -61,12 +61,12 @@ const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) =
 const tabNames = (html: string) => [...html.matchAll(/role="tab"[^>]*>(?:<svg[^]*?<\/svg>)?([^<]+)</g)].map((m) => m[1]);
 
 describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
-  it("세션 화면을 열고 옆 칸 낱말 줄에 파일·메모·아티팩트·사용량이 보인다(넓은 화면 — J1-2)", () => {
+  it("세션 화면을 열고 옆 칸 낱말 줄에 파일·메모·자료실·사용량이 보인다(넓은 화면 — J1-2)", () => {
     const h = frame("#/workshop/session/mbp/a1");
     expect(h).toContain('class="ccs-session ccs-session--');
     expect(h).toContain('<aside class="ccs-side ccs-side--info" aria-label="세션 패널"');
     const side = h.slice(h.indexOf('aria-label="세션 패널"'));
-    for (const t of ["파일", "메모", "아티팩트", "사용량"]) expect(tabNames(side), t).toContain(t);
+    for (const t of ["파일", "메모", "자료실", "사용량"]) expect(tabNames(side), t).toContain(t);
     // 앱 머리줄(「세션」 ‹ 뒤로)은 그리지 않는다 — 세션 머리가 맨 위
     expect(h).not.toContain('class="topbar');
     // 옛 옆 목록 칸은 없다(docs/design.md §4.3 — 넓은 화면 왼쪽은 목차 단)
@@ -106,9 +106,9 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
   it("머리 이름: 작업실 안 칸은 그 이름", () => {
     expect(screenTitle(parseHash("#/workshop/approvals").route)).toBe("승인함");
     expect(screenTitle(parseHash("#/workshop/aside/new").route)).toBe("심부름");
-    expect(screenTitle(parseHash("#/workshop/drafts/abcdef12").route)).toBe("아티팩트");
+    expect(screenTitle(parseHash("#/workshop/drafts/abcdef12").route)).toBe("자료실");
   });
-  it("앱 머리줄을 빼는 칸: 세션은 늘, 넓은 화면 코드 칸(세션 첫 자리·승인함·사용량·아티팩트)", () => {
+  it("앱 머리줄을 빼는 칸: 세션은 늘, 넓은 화면 코드 칸(세션 첫 자리·승인함·사용량·자료실)", () => {
     expect(workshopBare(pane("#/workshop/session/mbp/a1"), false)).toBe(true);
     expect(workshopBare(pane("#/workshop/approvals"), true)).toBe(true);
     expect(workshopBare(pane("#/workshop/approvals"), false)).toBe(false);
@@ -128,8 +128,8 @@ describe("작업실 칸 화면", () => {
       const hrefs = [...html.matchAll(/<a class="ws-line__in" href="([^"]+)"/g)].map((m) => m[1]);
       expect(hrefs.length).toBeGreaterThan(0);
       expect(new Set(hrefs).size).toBe(hrefs.length);
-      // 맨 위 코드 칸 낱말 줄(J1-4): 켜진 낱말은 「세션」 하나, 승인함·사용량·아티팩트·맡긴 일은 꺼진 낱말
-      expect(html).toMatch(/<nav class="ccn" aria-label="코드 칸">[^]*승인함[^]*사용량[^]*아티팩트[^]*심부름/);
+      // 맨 위 코드 칸 낱말 줄(J1-4): 켜진 낱말은 「세션」 하나, 승인함·사용량·자료실·맡긴 일은 꺼진 낱말
+      expect(html).toMatch(/<nav class="ccn" aria-label="코드 칸">[^]*승인함[^]*사용량[^]*자료실[^]*심부름/);
       expect(html).toMatch(/<a class="ccn__item t-ui ccn__item--on" href="#\/workshop\/sessions" aria-current="page">세션<\/a>/);
       expect(html).not.toContain("ws-sessions__foot");
     }
@@ -172,7 +172,7 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
     // 진행 중이 없으면 묶음도 없다
     expect(list({ data: { sessions: [sessions[2]!], pendingBySession: new Map() } })).not.toContain("snav__grp--active");
   });
-  it("머리 「코드」 · 새로고침 · 새 세션 + 아래 작은 링크(승인함 · 사용량 · 아티팩트 · 심부름)", () => {
+  it("머리 「코드」 · 새로고침 · 새 세션 + 아래 작은 링크(승인함 · 사용량 · 자료실 · 심부름)", () => {
     expect([...html.slice(html.indexOf('class="snav__links"')).matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/workshop/approvals", "#/workshop/usage", "#/workshop/drafts", "#/errands"]);
     expect(list({ hash: "#/workshop/usage" })).toContain('<a href="#/workshop/usage" aria-current="page">사용량</a>');
     expect(html).toContain('title="세션 상황 새로 받기');

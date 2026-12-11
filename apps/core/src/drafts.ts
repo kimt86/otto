@@ -1,6 +1,6 @@
 // 시안 게시판(2026-11-02 모모에서 이어받음 — 「세션의 Claude 아티팩트 시스템을 만들어 달라, 앱에도 그런 메뉴」).
 // 이 맥의 Claude 세션이 scripts/draft.mjs 로 data/drafts/<id>/ 에 시안(그림·영상·HTML·PDF·글)을 판(v1, v2 …)마다 쓰면,
-// core 는 읽기만 해서 웹 #/workshop/drafts(작업실 아티팩트) 에 보인다(Access 뒤 — 사용자만). 네트워크로 올리는 입구는 없다(같은 맥의 같은 사용자만 쓴다).
+// core 는 읽기만 해서 웹 #/workshop/drafts(작업실 자료실) 에 보인다(Access 뒤 — 사용자만). 네트워크로 올리는 입구는 없다(같은 맥의 같은 사용자만 쓴다).
 //   data/drafts/<id>/meta.json — { id, title, desc, from, project, createdAt, updatedAt, versions: [{ n, at, note, files: [{ name, size, type }] }] }
 //   project: 올린 세션의 저장소 이름(11-03 「자료」로 이름 바꾸며 프로젝트별 묶음 — 옛 시안은 없음 → 웹이 「그 밖」)
 //   data/drafts/<id>/v<n>/<파일 이름>
@@ -60,7 +60,7 @@ export interface Draft {
   desc: string | null;
   from: string | null;
   project: string | null;
-  /** 올리거나 새 판을 올린 Claude 세션 ID(11-26 — 세션 화면 「아티팩트」 탭). 옛 것은 빈 배열 */
+  /** 올리거나 새 판을 올린 Claude 세션 ID(11-26 — 세션 화면 「자료실」 탭). 옛 것은 빈 배열 */
   sessions: string[];
   createdAt: string;
   updatedAt: string;

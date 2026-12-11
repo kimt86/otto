@@ -1713,7 +1713,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   // ── 22. 가짜 relay(세션 대화·문서·승인 하나) ─────────────────────────────
   log("가짜 relay");
   fs.writeFileSync(path.join(o.dataDir, "demo-relay.json"), JSON.stringify(demoRelay(base), null, 1));
-  // 세션이 올린 아티팩트(시안 그림·견본 페이지) — 작업실 아티팩트·세션 「아티팩트」 탭
+  // 세션이 올린 자료(시안 그림·견본 페이지) — 자료실·세션 「자료실」 탭
   writePreviewDrafts(o.dataDir, base, { otto1: DEMO_SESS.otto1, otto2: DEMO_SESS.otto2, crew1: DEMO_SESS.crew1 });
   // 가짜 계정 사용량(core demo-accounts.ts) — 5시간·7일 진척과 초기화 시각이 찬 얼굴로. 시각은 「지금부터 몇 분 뒤」
   const demoAccounts: DemoAccountsFixture = {

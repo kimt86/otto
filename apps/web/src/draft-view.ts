@@ -1,20 +1,20 @@
 // 시안 전용 보기(2026-11-05 모모에서 이어받음 — 「시안 링크가 확실하면 전용 뷰 창을 띄워줘 — 지금은 새 앱 창이 떠 사이드바 메뉴도 다 보여 불편」).
 // 앱 안에서 누른 링크가 OTTO 주소(지금 출처 또는 시안 스크립트가 찍는 https://otto.akadia.app) + #/workshop/drafts/<id> 일 때만
 // 머리줄·사이드바·탭 막대 없는 #/draft-view/<id> 로 연다: 넓은 화면은 따로 작은 창, 폰은 같은 창(「닫기」로 돌아감).
-// 2026-11-14 「OTTO 아티팩트 창을 새창으로 띄워」(앱 기능 변경): 앱 안 아티팩트 목록의 카드(#/workshop/drafts/<id>)를 눌러도 같은 전용 보기로 연다
+// 2026-11-14 「OTTO 아티팩트 창을 새창으로 띄워」(앱 기능 변경): 앱 안 자료실의 카드(#/workshop/drafts/<id>)를 눌러도 같은 전용 보기로 연다
 // — 넓은 화면은 따로 창, 폰·홈 화면 앱은 같은 창(창을 띄우면 앱 밖 Safari 로 가 로그인이 따로라서). ⌘·Ctrl 누름과 주소를 직접 친 #/workshop/drafts/<id> 는 예전 앱 안 화면 그대로.
 // 그 밖의 링크와 목록 주소(#/workshop/drafts)는 그대로. 남이 만든 HTML·SVG 의 sandbox 는 DraftBody 그대로.
 
 /** scripts/draft.mjs 의 OTTO_PUBLIC_WEB_URL 기본값 */
 export const PUBLIC_ORIGIN = "https://otto.akadia.app";
 export const DRAFT_VIEW_PREFIX = "#/draft-view/";
-/** 작업실 아티팩트 주소 — 옛 모모 꼴(#/cc/drafts/<id>, 시안 스크립트가 아직 찍을 수 있다)도 받는다 */
+/** 작업실 자료실 주소 — 옛 모모 꼴(#/cc/drafts/<id>, 시안 스크립트가 아직 찍을 수 있다)도 받는다 */
 const DRAFT_HASH = /^#\/(?:workshop|cc)\/drafts\/([a-z0-9]{6,32})$/;
 const VIEW_HASH = /^#\/draft-view\/([a-z0-9]{6,32})$/;
 
 /**
- * 링크 주소(href 속성 그대로)가 OTTO 아티팩트 하나를 가리키면 그 id.
- * 바깥 주소(http·https — OTTO 출처일 때만)와, 앱 안 주소 `#/workshop/drafts/<id>`(아티팩트 목록의 카드 등 — 2026-11-14 「OTTO 아티팩트 창을 새창으로 띄워」) 둘 다.
+ * 링크 주소(href 속성 그대로)가 OTTO 자료 하나를 가리키면 그 id.
+ * 바깥 주소(http·https — OTTO 출처일 때만)와, 앱 안 주소 `#/workshop/drafts/<id>`(자료실의 카드 등 — 2026-11-14 「OTTO 아티팩트 창을 새창으로 띄워」) 둘 다.
  * 목록 주소 `#/workshop/drafts` 는 아니다(null).
  */
 export function draftLinkId(href: string | null | undefined, origin: string): string | null {

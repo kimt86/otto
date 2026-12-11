@@ -12,7 +12,7 @@ export const PANEL_TABS: readonly { id: PanelTab; label: string; icon: IconName 
   { id: "term", label: "터미널", icon: "terminal" },
   { id: "files", label: "파일", icon: "folder" },
   { id: "memo", label: "메모", icon: "note" },
-  { id: "art", label: "아티팩트", icon: "image" },
+  { id: "art", label: "자료실", icon: "image" },
   { id: "usage", label: "사용량", icon: "chart" },
 ];
 

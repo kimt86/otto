@@ -1,4 +1,4 @@
-// 아티팩트(시안 게시판) 모듈(U40): 같은 맥의 Claude 세션이 scripts/draft.mjs 로 data/drafts/ 에 쓰고, core 는 읽기만 한다.
+// 자료실(시안 게시판) 모듈(U40): 같은 맥의 Claude 세션이 scripts/draft.mjs 로 data/drafts/ 에 쓰고, core 는 읽기만 한다.
 // - setup: DraftStore(data/drafts)·DraftPreviews(data/draft-previews — 원본 폴더 밖) 를 만든다. 바깥을 건드리지 않음.
 // - routes: web /api/drafts·/api/drafts/:id·/api/drafts/:id/v/:n/:name(읽기만, 경로 모양이 틀리면 400).
 // - background: 켤 때 미리보기 살피기(ffmpeg) + 5초마다 폴더 도장(stamp)이 바뀌면 버스 drafts.updated 와 미리보기 다시 살피기.
@@ -13,14 +13,14 @@ import { DraftStore } from "../drafts.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
-    /** 아티팩트 저장소(U40) — data/drafts 읽기만 */
+    /** 자료실 저장소(U40) — data/drafts 읽기만 */
     drafts: DraftStore;
-    /** 아티팩트 미리보기판(U40) — data/draft-previews */
+    /** 자료실 미리보기판(U40) — data/draft-previews */
     "drafts.previews": DraftPreviews;
   }
 }
 
-/** 아티팩트 폴더: data/drafts(scripts/draft.mjs 가 쓰는 곳과 같음 — OTTO_DATA_DIR 기준) */
+/** 자료실 폴더: data/drafts(scripts/draft.mjs 가 쓰는 곳과 같음 — OTTO_DATA_DIR 기준) */
 export const draftsDirOf = (dataDir: string) => path.join(dataDir, "drafts");
 
 export function createDraftsModule(env: NodeJS.ProcessEnv = process.env): OttoModule {
@@ -49,7 +49,7 @@ export function createDraftsModule(env: NodeJS.ProcessEnv = process.env): OttoMo
         try {
           previews.scan();
         } catch (e) {
-          ctx.log(`아티팩트 미리보기 살피기 실패: ${e instanceof Error ? e.message : String(e)}`);
+          ctx.log(`자료실 미리보기 살피기 실패: ${e instanceof Error ? e.message : String(e)}`);
         }
       };
       scan();
@@ -63,7 +63,7 @@ export function createDraftsModule(env: NodeJS.ProcessEnv = process.env): OttoMo
             scan();
           }
         } catch (e) {
-          ctx.log(`아티팩트 폴더 읽기 실패: ${e instanceof Error ? e.message : String(e)}`);
+          ctx.log(`자료실 폴더 읽기 실패: ${e instanceof Error ? e.message : String(e)}`);
         }
       }, 5_000);
       t.unref();

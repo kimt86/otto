@@ -1,4 +1,4 @@
-// 미리 보기 가짜 아티팩트(J1-3): <dataDir>/drafts/<id>/meta.json + v<n>/<파일> — core DraftStore 가 읽는 꼴 그대로(apps/core/src/drafts.ts).
+// 미리 보기 가짜 자료실 자료(J1-3): <dataDir>/drafts/<id>/meta.json + v<n>/<파일> — core DraftStore 가 읽는 꼴 그대로(apps/core/src/drafts.ts).
 // 그림은 손으로 짠 SVG, 견본 페이지는 HTML 한 장. 사람·사업장 이름은 지어낸 것만.
 import fs from "node:fs";
 import path from "node:path";

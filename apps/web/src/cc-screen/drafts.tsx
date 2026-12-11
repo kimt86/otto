@@ -1,9 +1,9 @@
-// 작업실 「아티팩트」 지면 #/workshop/drafts(J1-3 에서 「오늘호」 꼴로 새로 짬: 명조 표제 · 프로젝트마다 장 · 덮개 격자(테두리 없이 사진 모서리 4) · 시안 하나는 읽기 지면).
+// 작업실 「자료실」 지면 #/workshop/drafts(J1-3 에서 「오늘호」 꼴로 새로 짬: 명조 표제 · 프로젝트마다 장 · 덮개 격자(테두리 없이 사진 모서리 4) · 시안 하나는 읽기 지면).
 // J4-4: 좌우 여백은 작업실 지면(.ws-page)의 24 하나만 — 다른 칸과 표제 왼선이 같다. 덮개는 paper-sunk 바닥 + 모서리 4, 1px 테두리 없음.
 // (처음: 2026-11-02 — 원격에서 맥 화면을 못 보니 다른 세션이 만든 시안을 앱에서 보게.
 // 11-03 「시안 → 자료로 이름 바꾸고 프로젝트별로 묶어」, 11-09 「자료 → 아티팩트」 — 주소는 그대로). 올리기는 이 맥의 세션이 scripts/draft.mjs 로(core 는 읽기만).
 // 목록 = 프로젝트(올린 세션의 저장소)별 묶음 — 새로 고친 묶음 먼저, 묶음 안도 새로 고친 것 먼저, 프로젝트 없는 옛 것은 맨 끝 「그 밖」.
-// 아티팩트 하나 = 판 고르기 + 파일(그림·영상·HTML·PDF·글).
+// 자료 하나 = 판 고르기 + 파일(그림·영상·HTML·PDF·글).
 // 11-09 빨리 뜨게(「너무 오래 걸려, 영상도 재생 버튼만 띡」): core 미리보기판(draft-previews.ts)이 있으면 목록 표지는 작은 그림(영상은 첫 장면),
 // 본문 그림은 가벼운 판(누르면 원본), 영상은 포스터·길이·크기를 먼저 보이고 moov 를 앞으로 옮긴 판으로 재생. 받기는 늘 원본.
 // HTML·SVG·글은 남이 만든 내용이라 sandbox iframe(allow-same-origin 없음 — 불투명 출처)으로만 띄운다. core 응답에도 CSP sandbox 가 붙는다.
@@ -24,7 +24,7 @@ export const durText = (sec: number) => {
   return hms[0] ? `${hms[0]}:${String(hms[1]).padStart(2, "0")}:${String(hms[2]).padStart(2, "0")}` : `${hms[1]}:${String(hms[2]).padStart(2, "0")}`;
 };
 
-/** 덮개 없는 아티팩트의 종류 낱말 */
+/** 덮개 없는 자료의 종류 낱말 */
 export const KIND_WORD: Record<DraftFile["kind"], string> = { image: "그림", video: "영상", page: "페이지", pdf: "PDF", text: "글" };
 
 export function DraftsPane({ draftId, refreshKey, now, onError }: { draftId: string | null; refreshKey: number; now: number; onError: (e: unknown) => void }) {
@@ -58,8 +58,8 @@ function DraftList({ refreshKey, now, onError }: { refreshKey: number; now: numb
       alive = false;
     };
   }, [refreshKey, tick, onError]);
-  if (failed && !list) return <EmptyLine sentence={`아티팩트를 아직 못 읽었어요 — ${failed}`} action={<WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} />} />;
-  if (!list) return <Wait label="아티팩트 불러오는 중" />;
+  if (failed && !list) return <EmptyLine sentence={`자료실을 아직 못 읽었어요 — ${failed}`} action={<WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} />} />;
+  if (!list) return <Wait label="자료실 불러오는 중" />;
   return <DraftListBody list={list} now={now} />;
 }
 
@@ -87,13 +87,13 @@ export function Cover({ d, size = "card" }: { d: DraftSummary; size?: "card" | "
   );
 }
 
-/** 목록 그리기(서버 렌더 시험이 바로 부른다): 표제 「아티팩트」 → 프로젝트마다 장(이름 명조) → 덮개 격자(덮개 + 제목 + 설명 + caption) */
+/** 목록 그리기(서버 렌더 시험이 바로 부른다): 표제 「자료실」 → 프로젝트마다 장(이름 명조) → 덮개 격자(덮개 + 제목 + 설명 + caption) */
 export function DraftListBody({ list, now }: { list: DraftSummary[]; now: number }) {
   if (!list.length)
     return (
       <div className="sart-list">
         <p className="t-label sart-list__eyebrow">작업실</p>
-        <h2 className="t-display sart-list__title">아티팩트</h2>
+        <h2 className="t-display sart-list__title">자료실</h2>
         <EmptyLine sentence="세션이 올린 시안이 아직 없어요." sub="세션이 scripts/draft.mjs 로 그림·견본 페이지를 올리면 프로젝트마다 여기에 모여요." />
       </div>
     );
@@ -101,9 +101,9 @@ export function DraftListBody({ list, now }: { list: DraftSummary[]; now: number
   return (
     <div className="sart-list">
       <p className="t-label sart-list__eyebrow">작업실 · {list.length}개</p>
-      <h2 className="t-display sart-list__title">아티팩트</h2>
+      <h2 className="t-display sart-list__title">자료실</h2>
       {groups.map((g) => (
-        <section key={g.project ?? ""} className="sart-group" aria-label={`${g.label} 아티팩트 ${g.items.length}개`}>
+        <section key={g.project ?? ""} className="sart-group" aria-label={`${g.label} 자료 ${g.items.length}개`}>
           <header className="sart-group__head">
             <h3 className="t-title sart-group__name">{g.label}</h3>
             <span className="t-caption sart-group__n">{g.items.length}개</span>
@@ -159,14 +159,14 @@ function DraftPage({ id, refreshKey, now, onError }: { id: string; refreshKey: n
       .catch((e) => {
         if (!alive) return;
         if (e instanceof AuthError) onError(e);
-        else setFailed(e instanceof NotFoundError ? "없는 아티팩트예요" : errText(e));
+        else setFailed(e instanceof NotFoundError ? "없는 자료예요" : errText(e));
       });
     return () => {
       alive = false;
     };
   }, [id, refreshKey, onError]);
-  if (failed && !draft) return <EmptyLine sentence={`아티팩트를 못 열었어요 — ${failed}`} action={<WordLink label="아티팩트 목록으로" href="#/workshop/drafts" />} />;
-  if (!draft) return <Wait label="아티팩트 불러오는 중" />;
+  if (failed && !draft) return <EmptyLine sentence={`자료를 못 열었어요 — ${failed}`} action={<WordLink label="자료실로" href="#/workshop/drafts" />} />;
+  if (!draft) return <Wait label="자료 불러오는 중" />;
   return <DraftBody draft={draft} now={now} />;
 }
 
@@ -190,7 +190,7 @@ export function BackLink({ href, label, onClick }: { href?: string; label: strin
 }
 
 /**
- * 시안 하나: 위 한 줄(← 아티팩트 목록 — back 을 주면 그것) → label 프로젝트 → 명조 표제 → 설명(lead) → caption 올린 세션·때 → 판 낱말 줄 → 판 메모 → 파일들.
+ * 시안 하나: 위 한 줄(← 자료실 — back 을 주면 그것) → label 프로젝트 → 명조 표제 → 설명(lead) → caption 올린 세션·때 → 판 낱말 줄 → 판 메모 → 파일들.
  * 처음엔 마지막 판 — 새 판이 오면 마지막 판을 따라간다(옛 판을 고른 동안은 그대로).
  */
 export function DraftBody({ draft, now, back }: { draft: Draft; now: number; back?: ReactNode }) {
@@ -199,7 +199,7 @@ export function DraftBody({ draft, now, back }: { draft: Draft; now: number; bac
   const v = draft.versions.find((x) => x.n === picked) ?? last;
   return (
     <article className="sart-page">
-      <div className="sart-page__bar">{back === undefined ? <BackLink href="#/workshop/drafts" label="아티팩트 목록" /> : back}</div>
+      <div className="sart-page__bar">{back === undefined ? <BackLink href="#/workshop/drafts" label="자료실" /> : back}</div>
       {draft.project && <p className="t-label sart-page__eyebrow">{draft.project}</p>}
       <h2 className="t-display sart-page__title">{draft.title}</h2>
       {draft.desc && <p className="t-lead sart-page__desc">{draft.desc}</p>}

@@ -1022,24 +1022,32 @@ body:has(.shell) {
   color: var(--ink-3);
 }
 /* 알림함 낱말(O-32): 「나와 OTTO」 바로 위, 같은 명조 낱말. 안 본 수는 자리 숫자와 같은 인주 caption */
-.shell-contents__inbox {
-  align-self: flex-start;
+/* 목차 단 아래 작은 길(O-34 자료실 · O-32 알림함): 글이 「나와 OTTO」 글과 같은 세로줄에 서게(그 앞 상태 점 칸 44 − 끌어당김 16) */
+.shell-contents__links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: auto;
+  padding: var(--s-5) 0 0 calc(var(--hit) - 16px);
+}
+.shell-contents__link {
   display: inline-flex;
   align-items: baseline;
-  min-height: var(--hit);
-  margin-top: auto;
-  /* 글이 「나와 OTTO」 글과 같은 세로줄에 서게(그 앞 상태 점 칸 44 − 끌어당김 16) */
-  padding: var(--s-5) 0 0 calc(var(--hit) - 16px);
+  padding: 7px 0;
   color: var(--ink-2);
   font-family: var(--font-serif);
   font-size: 0.9375rem;
   text-decoration: none;
 }
-.shell-contents__inbox:hover,
-.shell-contents__inbox--on {
+.shell-contents__link:hover,
+.shell-contents__link--on {
   color: var(--ink);
 }
-.shell-contents__inbox + .shell-contents__foot {
+.shell-contents__links + .shell-contents__foot {
+  margin-top: 0;
+  padding-top: 0;
+}
+.shell-contents__foot {
   margin-top: 0;
   padding-top: 0;
 }

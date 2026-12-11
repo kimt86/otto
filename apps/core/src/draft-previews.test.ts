@@ -1,4 +1,4 @@
-// 아티팩트 미리보기판(11-09): 원본은 그대로, 그림 작은 판·영상 포스터·moov 앞으로 옮긴 판, API ?p=, 아직 없을 때·실패할 때
+// 자료실 미리보기판(11-09): 원본은 그대로, 그림 작은 판·영상 포스터·moov 앞으로 옮긴 판, API ?p=, 아직 없을 때·실패할 때
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

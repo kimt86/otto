@@ -44,7 +44,7 @@ export const MODULES: OttoModule[] = [
   projectsModule,
   // Claude 계정·사용량(U10) — cc 서비스·토큰 기록을 쓰므로 cc 뒤. 계정 자동 전환은 background(OTTO_BACKGROUND=off 면 안 돎)
   accountsModule,
-  // 아티팩트(시안 게시판, U40) — data/drafts 읽기만·/api/drafts. 미리보기(ffmpeg)·폴더 감시는 background(OTTO_BACKGROUND=off 면 안 돎)
+  // 자료실(시안 게시판, U40) — data/drafts 읽기만·/api/drafts. 미리보기(ffmpeg)·폴더 감시는 background(OTTO_BACKGROUND=off 면 안 돎)
   draftsModule,
   // 들은 것 받아쓰기(U11) — 입력창 받아쓰기·로컬 whisper/qwen·소리 분류. 자식 프로세스·빌드는 background(OTTO_BACKGROUND=off 면 안 부름)
   asrModule,

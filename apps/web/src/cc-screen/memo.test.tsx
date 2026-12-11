@@ -1,4 +1,4 @@
-// 메모 탭(11-26): 이름 짓기·고치기, 서식 넣기(감싸기·줄 머리표 켜고 끄기), 단축키, 보낼 수 있는지, 아티팩트 탭의 「이 세션 것」 고르기
+// 메모 탭(11-26): 이름 짓기·고치기, 서식 넣기(감싸기·줄 머리표 켜고 끄기), 단축키, 보낼 수 있는지, 자료실 탭의 「이 세션 것」 고르기
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CcSession, DraftSummary } from "../api.ts";
@@ -83,7 +83,7 @@ describe("세션에 보내기", () => {
   });
 });
 
-describe("아티팩트 탭: 이 세션 것", () => {
+describe("자료실 탭: 이 세션 것", () => {
   const SID = "0b8f6a8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
   const d = (id: string, o: Partial<DraftSummary>): DraftSummary => ({ id, title: id, desc: null, from: null, project: null, createdAt: "", updatedAt: `2026-11-2${id.length}`, versions: 1, cover: null, ...o });
   const list = [
@@ -105,7 +105,7 @@ describe("아티팩트 탭: 이 세션 것", () => {
   });
   it("목록: 없으면 안내, 같은 프로젝트 것은 접힌 칸", () => {
     const html = renderToStaticMarkup(<ArtifactsList groups={{ mine: [], project: [list[1]!] }} now={Date.parse("2026-11-26")} onOpen={() => {}} onRefresh={() => {}} />);
-    expect(html).toContain("이 세션이 올린 아티팩트는 아직 없어요.");
+    expect(html).toContain("이 세션이 올린 자료는 아직 없어요.");
     expect(html).toContain('href="#/workshop/drafts"');
     expect(html).toContain("같은 프로젝트의 다른 것 1");
     expect(html).toContain('aria-expanded="false"');

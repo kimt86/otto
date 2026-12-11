@@ -103,7 +103,7 @@ describe("넓은 화면(세션 화면·승인함의 세션 목록은 앱 왼쪽 
   });
   it("승인함 칸(#/workshop/approvals): 대기 카드 + 「OTTO 가 대신 한 판단」", () => {
     const html = screen({ wide: true, pane: "approvals" });
-    // 칸 고르기는 아이콘 탭 막대가 아니라 낱말 줄 「세션 · 승인함 · 사용량 · 아티팩트」(D2-6 — 폰·넓은 화면 같게)
+    // 칸 고르기는 아이콘 탭 막대가 아니라 낱말 줄 「세션 · 승인함 · 사용량 · 자료실」(D2-6 — 폰·넓은 화면 같게)
     expect(html).not.toContain("ccs-nav__opt");
     // J1-4: 켜진 낱말은 지금 화면(승인함) 하나뿐 — 기다리는 수는 낱말을 칠하지 않고 인주 숫자로
     const nav = screen({ pane: "approvals" });
@@ -140,11 +140,11 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     expect(html).not.toContain("ccs-side");
     expect(html).not.toContain('aria-label="세션 정보');
   });
-  it("세 칸(≥1100): 가운데는 대화만, 옆 판 낱말 줄(LensRail) 정보·터미널·문서·메모·아티팩트·사용량, 처음은 정보", () => {
+  it("세 칸(≥1100): 가운데는 대화만, 옆 판 낱말 줄(LensRail) 정보·터미널·문서·메모·자료실·사용량, 처음은 정보", () => {
     const html = screen({ wide: true, layout: "wide", selected: sel });
     expect(html).toContain("ccs-session--wide");
     expect(html).toContain('class="ccs-side ccs-side--info"');
-    expect(tabNames(html)).toEqual(["정보", "터미널", "파일", "메모", "아티팩트", "사용량"]);
+    expect(tabNames(html)).toEqual(["정보", "터미널", "파일", "메모", "자료실", "사용량"]);
     expect(html).toContain('<div class="ccs-sidetabs"><div class="d-rail" role="tablist" aria-label="세션 옆 판"');
     // 접힌 「ⓘ 세션 정보」 카드·아이콘 없이 장 「세션」이 늘 펼쳐져 있다
     expect(html).toContain("ccs-pn--info");
