@@ -30,6 +30,7 @@ import { todayModule } from "./today.ts";
 import { todosModule } from "./todos.ts";
 import { vaultModule } from "./vault.ts";
 import { videosModule } from "./videos.ts";
+import { voiceModule } from "./voice.ts";
 import { workoutModule } from "./workout.ts";
 
 export const MODULES: OttoModule[] = [
@@ -97,4 +98,6 @@ export const MODULES: OttoModule[] = [
   todayModule,
   // MCP 서버(U45) — g2(실시간·지난 대화)·todos·records 서비스를 읽기만 하므로 그 뒤. machine /mcp·web /api/mcp/tokens. 구독은 live_* 를 부를 때만
   mcpModule,
+  // 음성 조작 말 풀기(O-37 V3) — /api/voice/interpret. 다른 서비스를 쓰지 않는다(모델 한 번 묻기만)
+  voiceModule,
 ];

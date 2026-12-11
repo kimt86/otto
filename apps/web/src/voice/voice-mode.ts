@@ -16,6 +16,8 @@ export const RECENT_MAX = 3;
 export type VoicePhase = "off" | "starting" | "listening" | "stopping";
 
 export interface Heard {
+  /** 마디 번호(한 일을 붙일 곳) */
+  id: number;
   text: string;
   at: number;
   /** 한 일(V2~ handler 가 채움). 없으면 「들음」만 */
@@ -64,6 +66,7 @@ class VoiceMode {
   private final = "";
   private cut = 0;
   private endReason: VoiceState["ended"] = null;
+  private seq = 0;
 
   constructor() {
     dictation.subscribe((d) => {
@@ -110,8 +113,9 @@ class VoiceMode {
         },
         onUtterance: (text) => {
           this.cut = this.final.length;
-          this.set({ live: "", recent: pushRecent(this.state.recent, { text, at: Date.now() }) });
-          void this.handle(text);
+          const id = ++this.seq;
+          this.set({ live: "", recent: pushRecent(this.state.recent, { id, text, at: Date.now() }) });
+          void this.handle(id, text);
         },
         onIdle: () => {
           this.endReason = "idle";
@@ -136,19 +140,24 @@ class VoiceMode {
     else this.stop();
   }
 
-  private async handle(text: string) {
+  /** 그 마디에 한 일을 붙인다 */
+  private setDid(id: number, did: string) {
+    this.set({ recent: this.state.recent.map((r) => (r.id === id ? { ...r, did } : r)) });
+  }
+
+  private async handle(id: number, text: string) {
     const h = this.handler;
     if (!h) return;
     let did: string | null = null;
     try {
-      did = await h(text);
+      const r = h(text);
+      // 모델에 묻는 동안(1~3초) 「알아보는 중」
+      if (r instanceof Promise) this.setDid(id, "알아보는 중…");
+      did = await r;
     } catch {
-      did = null;
+      did = "못 알아들었어요";
     }
-    if (!did) return;
-    // 같은 마디(시각까지 같은 것)에 한 일을 붙인다
-    const recent = this.state.recent.map((r) => (r.text === text && !r.did ? { ...r, did } : r));
-    this.set({ recent });
+    if (did) this.setDid(id, did);
   }
 }
 

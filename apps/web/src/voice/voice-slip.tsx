@@ -2,6 +2,7 @@
 // 틀(App)을 건드리지 않게 처음 켤 때 .shell 안(없으면 body)에 제 뿌리를 만든다 — .shell 의 꼴(data-layout)·데스크 높이(--desk-h)를 따른다.
 import { useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { api } from "../api.ts";
 import { Icon } from "../design/icon.tsx";
 import { domEnv, handleUtterance } from "./act.ts";
 import { voiceMode, type VoiceState } from "./voice-mode.ts";
@@ -58,7 +59,7 @@ export function mountVoiceSlip(): void {
 /** 모드를 켜고 쪽지를 띄운다 — 단추가 부른다. 말 한 마디는 act.ts 가 화면에 한다(V2) */
 export function toggleVoiceMode(onError: (m: string) => void): void {
   mountVoiceSlip();
-  const env = domEnv(() => voiceMode.stop());
+  const env = domEnv(() => voiceMode.stop(), api.voiceInterpret);
   voiceMode.setHandler((text) => handleUtterance(text, env));
   voiceMode.toggle(onError);
 }

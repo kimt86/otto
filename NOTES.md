@@ -307,3 +307,13 @@
 
 - [2026-12-11] 계획 처음부터 다시(O-41): core plan/archive.ts PlanArchive(서비스 "plan.archive", api/plan-archive.ts), 웹 plan/reset-view.tsx(PlanUpkeep·ResetSheetBody·upkeepActions). 보관은 kv plan.archive.<id> 한 덩이(마이그레이션 없음 — 같은 날 다른 세션의 마이그레이션 번호와 안 겹치게). 함정: 목표를 지우면 트리거 goals_unlink 가 할 일 묶음을 풀고 프로젝트 태그를 지우며, 기간이 끝난 아래 목표의 parent_id 는 FK SET NULL — 되살리려면 셋 다 덩이에 적어 둬야 한다(childLinks·todos·tags). 함정: 매일 질문 goals() 는 올해 목표가 없으면 모든 live 목표(지난 주 것 포함)로 떨어졌다 → 기간이 끝난 것은 뺌. 함정: 화면의 planEmpty 는 목표·인생 층만 보고 마치지 않은 인터뷰는 모른다 — core 가 409 를 주면 웹은 오류 대신 그 줄에서 「바꾸기」를 묻는다 — apps/core/src/modules/plan-archive.test.ts·apps/web/src/plan/reset.test.tsx
 - 미리 보기 판(O-41): seed.ts 데이터, 시험 core 웹 28874(OTTO_WEB_DIST_DIR=시험 빌드), headless Chrome CDP 28877 로 손질 줄 → 시트 → 비움 → 지난 계획 → 되살리기를 390·1440 두 번 돌림(되살린 뒤 목표 14개 그대로).
+
+## 2026-12-11 음성 조작 모드 V3 O-37(모델·번호)
+- 결정: 모델은 core 한 곳(/api/voice/interpret, modules/voice.ts) — 웹은 목록(번호·이름)만 보내고 답대로 한다. 감사 로그는 글 길이·목록 수·답 종류·ms 만.
+- 기준값: scripts/eval-voice-interpret.ts(haiku · 실제 호출 12번) 11/12, 중앙값 2,830ms. 처음 지시문(여럿이면 모름) 9/12 — 「러닝 크루 거」가 목차 링크·카드 둘이라 모름으로 빠졌다 → 후보 배열로 바꿈.
+- 함정: 위험 단추 정규식을 긴 카드 이름 전체에 대면 상태 글(「승인 기다림」)에 걸린다 → 긴 이름은 끝 8자만.
+- 함정: 할 일 줄은 동그라미 단추(「… 끝냄」)와 줄 단추(「… — 누르면 끝냄」)가 둘이라 번호가 두 배로 붙었다 → 같은 줄·「누르면」만 다른 이름은 하나로(dedupeTargets).
+- 함정(미리 보기): 오늘 화면은 처음 열 때 「지금」 줄로 내려가 있고, 자리 링크로 다시 오면 맨 위라 할 일 줄이 화면 밖이다 — 「끝냄 눌러」가 못 찾은 것은 정상(화면 밖은 안 누름).
+- 함정: sips -c 의 --cropOffset 은 「세로 가로」 차례다.
+- 미리 보기 확인: 넓은 1440 「번호 보여 줘」→ 57개, 「3번」→ #/plan, 「아래로」 뒤 「끝냄 눌러」→ 번호 5개, 「2번」→ 그 할 일 끝냄, 「번호 지워」·「그만」. 모델 길은 시험 core 에 열쇠가 없어 409 → 「못 알아들었어요」만 봤다(모델 답은 eval 로 잼).
+

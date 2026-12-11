@@ -27,10 +27,10 @@ describe("음성 조작 상태(순수)", () => {
   });
 
   it("최근 마디는 새것이 앞, 셋까지", () => {
-    let l = pushRecent([], { text: "a", at: 1 });
-    l = pushRecent(l, { text: "b", at: 2 });
-    l = pushRecent(l, { text: "c", at: 3 });
-    l = pushRecent(l, { text: "d", at: 4 });
+    let l = pushRecent([], { id: 1, text: "a", at: 1 });
+    l = pushRecent(l, { id: 2, text: "b", at: 2 });
+    l = pushRecent(l, { id: 3, text: "c", at: 3 });
+    l = pushRecent(l, { id: 4, text: "d", at: 4 });
     expect(l.map((h) => h.text)).toEqual(["d", "c", "b"]);
   });
 });
@@ -44,8 +44,8 @@ describe("쪽지", () => {
     expect(slipLine({ ...base, phase: "starting" })).toEqual({ text: "마이크 켜는 중", kind: "hint" });
     expect(slipLine(base)).toEqual({ text: "말해 보세요", kind: "hint" });
     expect(slipLine({ ...base, live: "오늘 탭" })).toEqual({ text: "오늘 탭", kind: "live" });
-    expect(slipLine({ ...base, recent: [{ text: "위로", at: 1 }] })).toEqual({ text: "「위로」", kind: "heard" });
-    expect(slipLine({ ...base, recent: [{ text: "오늘 탭", at: 1, did: "오늘로 옮김" }] }).text).toBe("「오늘 탭」 → 오늘로 옮김");
+    expect(slipLine({ ...base, recent: [{ id: 1, text: "위로", at: 1 }] })).toEqual({ text: "「위로」", kind: "heard" });
+    expect(slipLine({ ...base, recent: [{ id: 1, text: "오늘 탭", at: 1, did: "오늘로 옮김" }] }).text).toBe("「오늘 탭」 → 오늘로 옮김");
   });
 
   it("켜져 있으면 「말로 조작」과 끄기 단추", () => {

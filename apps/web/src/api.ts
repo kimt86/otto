@@ -1231,6 +1231,15 @@ export interface RhythmPatch {
   suggestCap?: number;
 }
 
+/** 음성 조작 말 풀기 답(core voice/interpret.ts Interpreted 와 같은 꼴) */
+export type VoiceInterpreted =
+  | { do: "go"; place: string }
+  | { do: "click"; i: number }
+  | { do: "choose"; is: number[] }
+  | { do: "scroll"; how: "up" | "down" | "top" | "bottom" }
+  | { do: "back" }
+  | { do: "none"; why: string };
+
 export const api = {
   /** cached: core 가 읽어 둔 값만(cswap 을 새로 부르지 않음 — 늘 보이는 사용량 줄 O-40) */
   usage: (cached = false) => call<UsageStatus>(cached ? "/api/usage?cached=1" : "/api/usage"),
@@ -1273,6 +1282,9 @@ export const api = {
   ottoSetWorking: (text: string) => call<{ ok: true; working: OttoWorking }>("/api/otto/working", { method: "PUT", body: JSON.stringify({ text }) }),
   ottoShiftNow: () => call<{ ok: true; working: OttoWorking | null }>("/api/otto/shift", { method: "POST" }),
   /** 웹 앱 폰 마이크(2026-11-14): 이 기기의 새 토큰과 소리를 보낼 경로(같은 출처 WebSocket) */
+  /** 음성 조작 말 풀기(O-37 V3): 규칙이 못 읽은 말 + 보이는 누를 것 → 할 일 하나. 모델 열쇠가 없으면 409 */
+  voiceInterpret: (text: string, where: string, targets: { i: number; label: string }[]) =>
+    call<VoiceInterpreted>("/api/voice/interpret", { method: "POST", body: JSON.stringify({ text, where, targets }) }),
   /** 받아쓰기(입력창 마이크 — dictate.ts): 한 번 쓰는 토큰 + 소리 보낼 경로. Soniox 키가 없으면 409 */
   dictate: () => call<{ token: string; path: string }>("/api/dictate", { method: "POST" }),
   /** 브라우저 마이크 토큰(O-25 — 브라우저마다 따로: deviceId web-…, name 「iPhone · Safari」) */

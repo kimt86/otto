@@ -6,7 +6,8 @@
 //   - 자리 가기: 자리 이름(오늘·계획·기록·심부름·작업실·들은 것·도구·자료실·알림함) 뒤에 탭·화면·으로·가·열어·보여 줘 …
 //     「심부름 눌러」처럼 누르기 꼴이어도 이름이 자리면 가기로 본다(목차 단·자리 줄 둘 다 있어도 헷갈리지 않게)
 //   - 누르기: 「<이름> 눌러·클릭·선택·열어」 → 보이는 단추·링크 중 그 이름
-//   - 그 밖은 null(V3 에서 모델에 묻는다)
+//   - 번호(V3): 「번호 보여 줘」(보이는 누를 것 모두에 번호) · 「번호 지워」 · 「2번」·「두 번째」·「3번 눌러」(띄운 번호 고르기)
+//   - 그 밖은 null(웹이 core /api/voice/interpret 로 모델에 묻는다)
 import { GO_KEYS, type GoTarget } from "../shell/keys.ts";
 
 export type ScrollHow = "up" | "down" | "top" | "bottom";
@@ -16,7 +17,31 @@ export type VoiceIntent =
   | { kind: "back" }
   | { kind: "scroll"; how: ScrollHow; small: boolean }
   | { kind: "go"; label: string; to: GoTarget }
-  | { kind: "click"; name: string; say: string };
+  | { kind: "click"; name: string; say: string }
+  | { kind: "numbers" }
+  | { kind: "hideNumbers" }
+  | { kind: "pick"; n: number };
+
+const SINO: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+const NATIVE: Record<string, number> = { 한: 1, 하나: 1, 첫: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9 };
+
+/** 수 말 → 수(1~99). 숫자·한자어(이십삼)·고유어(열두·스물은 안 받음) */
+export function numberOf(w: string): number | null {
+  if (/^\d{1,2}$/.test(w)) return Number(w) || null;
+  const sino = /^(?:([이삼사오육칠팔구])?십)?([일이삼사오육칠팔구])?$/.exec(w);
+  if (sino && w) {
+    const tens = w.includes("십") ? (sino[1] ? SINO[sino[1]]! : 1) : 0;
+    const ones = sino[2] ? SINO[sino[2]]! : 0;
+    const n = tens * 10 + ones;
+    return n > 0 ? n : null;
+  }
+  const native = /^(열)?(한|하나|첫|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉)?$/.exec(w);
+  if (native && w) {
+    const n = (native[1] ? 10 : 0) + (native[2] ? NATIVE[native[2]]! : 0);
+    return n > 0 ? n : null;
+  }
+  return null;
+}
 
 /** 빈칸·문장 부호를 뺀 꼴(견주기용). 「오토야」 부름은 뗀다 */
 export function compact(s: string): string {
@@ -66,6 +91,14 @@ export function parseVoice(said: string): VoiceIntent | null {
   if (/^(맨아래|맨아래로|맨밑|맨밑으로|끝까지|끝으로|맨끝|아래로끝까지)(가|가줘|내려|내려줘)?$/.test(rest)) return { kind: "scroll", how: "bottom", small: false };
   if (/^(위로|위|올려|올려줘|위로올려|위로가|스크롤업|업)(줘)?$/.test(rest)) return { kind: "scroll", how: "up", small };
   if (/^(아래로|아래|밑으로|내려|내려줘|아래로내려|아래로가|스크롤다운|다운)(줘)?$/.test(rest)) return { kind: "scroll", how: "down", small };
+
+  if (/^(번호|숫자)(보여|보여줘|띄워|띄워줘|켜|켜줘|붙여|붙여줘|달아|달아줘)?$/.test(s)) return { kind: "numbers" };
+  if (/^(번호|숫자)(지워|지워줘|숨겨|숨겨줘|꺼|꺼줘|없애|없애줘|치워|치워줘)$/.test(s)) return { kind: "hideNumbers" };
+  const pick = new RegExp(`^(\\d{1,2}|[가-힣]{1,4}?)(번째|번꺼|번거|번것|번)(을|를|이|가)?(눌러|클릭|클릭해|선택|선택해|열어)?${POLITE}$`).exec(s) ?? /^(\d{1,2})$/.exec(s);
+  if (pick) {
+    const n = numberOf(pick[1]!);
+    if (n) return { kind: "pick", n };
+  }
 
   const click = CLICK_TAIL.exec(s);
   if (click) {
