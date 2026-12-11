@@ -240,3 +240,7 @@
 ## 2026-12-11 「내 차례」 없앰(decisions O-30)
 - 결정: 「내 차례」는 어디에도 없다. 상태는 사실 낱말(도는 중·승인 기다림·오류·쉬는 중·끝남), 차례는 최근 활동 순. 숫자 배지는 승인 카드를 기다리는 세션 수만 — apps/core/src/projects/service.ts approvals, apps/web/src/shell/place-row.tsx.
 - 함정: 알림 kind 「my_turn」은 notifications 표 CHECK 에 박힌 이름이라 바꾸지 않았다(바꾸려면 마이그레이션). 화면 글에는 안 나온다.
+- 결정: 프로젝트 방 「지금 상황」은 chat 등급 3~5 문장 + 가드 + 규칙 문장 대체(decisions O-30) — apps/core/src/projects/brief.ts. 실제 세 프로젝트 한 번씩: sonnet 4초, 세 번 다 가드 통과(분모 3).
+- 함정: 숫자 가드를 숫자만으로 보면 「9편」이 재료의 「12월 9일」 속 9 로 통과한다 → 붙은 낱자까지 본다. 줄 머리표 지우기가 숫자로 시작하는 문장(「6편까지…」)의 숫자를 지웠다 → 「1.」「1)」 꼴만 뗀다.
+- 함정: WordLink 에 current={false} 를 넘기면 aria-pressed="false" 로 꺼진 낱말처럼 흐리게 그려진다(미리 보기 캡처에서 찾음) → 켜졌을 때만 넘긴다.
+- 미리 보기: seed 뒤 demo-relay.json statusDocs 에 <폴더>: CURRENT.md 글을 넣고 그 폴더를 저장소로 가진 프로젝트를 만들면 원문 접힘이 보인다. 모델 글은 kv projects.brief.<id> 에 {sentences,from:"otto",at,fp} 를 넣어 본다(시험 core 는 모델이 없어 규칙 문장).

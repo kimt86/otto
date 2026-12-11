@@ -82,6 +82,7 @@ const proj = (id: string, name: string, o: Partial<ProjectView> = {}): ProjectVi
   doingFrom: null,
   counts: { working: 0, waiting: 0, needsYou: 0, done: 0 },
   approvals: 0,
+  brief: null,
   sessions: [],
   folded: false,
   ...o,

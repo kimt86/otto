@@ -8,6 +8,7 @@
 //   POST   /api/plan/tags/confirm|dismiss {projectId, goalId}   OTTO 권함 태그 확인·버리기(U26)
 //   GET    /api/plan/goals?status=all             목표 이름(태그 글)
 //   GET    /api/projects/:id/oneline              요약 또는 OTTO 한 줄(U42a)
+//   GET    /api/projects/:id/brief                「지금 상황」(O-30) — POST …/brief/refresh 는 다시 쓴 것을 기다린다
 //   POST   /api/projects/:id/dispatch {text, dryRun?, choice?}   프로젝트에 시키기(U42a)
 //   띠: GET /api/aside/projects/:id(맡긴 일) · GET /api/heard/projects/:id/notes(회의록) · GET /api/cc/sessions/:h/:s/files(문서 — 레포 맨 위 마크다운, O-24) · GET /api/todos?view=open&project=(할 일)
 import { AuthError, call } from "../api.ts";
@@ -75,6 +76,20 @@ export interface OneLine {
   summary: string[] | null;
   oneLine: string | null;
   from: "doc" | "otto" | null;
+}
+
+/** core api/dispatch.ts BriefRouteView — 「지금 상황」(O-30) */
+export interface ProjectBrief {
+  projectId: string;
+  sentences: string[];
+  /** otto 모델이 씀 · rule 사실만 모음(모델이 없거나 가드에 걸림) */
+  from: "otto" | "rule";
+  /** 쓴 시각(ms) */
+  at: number;
+  /** 뒤에서 다시 쓰는 중(잠시 뒤 다시 읽는다) */
+  refreshing: boolean;
+  /** 상태 문서 원문 */
+  doc: { name: string; text: string; mtime: string | null } | null;
 }
 
 /** 목표(태그 이름에 쓰는 칸만) */
@@ -163,6 +178,8 @@ export const projectsApi = {
   board: () => call<ProjectBoard>("/api/projects?archived=1"),
   room: (id: string) => call<ProjectView>(`/api/projects/${enc(id)}`),
   oneLine: (id: string) => call<OneLine>(`/api/projects/${enc(id)}/oneline`),
+  brief: (id: string) => call<ProjectBrief>(`/api/projects/${enc(id)}/brief`),
+  rewriteBrief: (id: string) => call<ProjectBrief>(`/api/projects/${enc(id)}/brief/refresh`, json({})),
   create: (name: string, repos: { host: string; path: string }[] = []) => call<ProjectView>("/api/projects", json({ name, repos })),
   rename: (id: string, name: string) => call<ProjectView>(`/api/projects/${enc(id)}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   addGoalTag: (id: string, goalId: string) => call<ProjectView>(`/api/projects/${enc(id)}`, { method: "PATCH", body: JSON.stringify({ goalTags: [{ goalId }] }) }),

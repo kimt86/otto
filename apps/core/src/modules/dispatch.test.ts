@@ -87,3 +87,19 @@ describe("GET /api/projects/:id/oneline", () => {
     expect((await api(c, "/projects/nope/oneline")).status).toBe(404);
   });
 });
+
+describe("GET /api/projects/:id/brief · POST …/brief/refresh(O-30)", () => {
+  it("모델이 없으면 규칙 문장(사실만), 모름 말 없음, 원문 doc 칸, 없는 프로젝트는 404", async () => {
+    const { c, id } = await withProject();
+    const v = (await (await api(c, `/projects/${id}/brief`)).json()) as { projectId: string; sentences: string[]; from: string; refreshing: boolean; doc: unknown; at: number };
+    expect(v).toMatchObject({ projectId: id, from: "rule", refreshing: false, doc: null });
+    expect(v.sentences[0]).toBe("아직 이 프로젝트에서 돈 세션이 없어요.");
+    expect(v.sentences.join(" ")).not.toMatch(/알 수 없|모르/);
+    const r = (await (await api(c, `/projects/${id}/brief/refresh`, {})).json()) as { from: string };
+    expect(r.from).toBe("rule");
+    expect((await api(c, "/projects/nope/brief")).status).toBe(404);
+    // 목록 한 문장은 모델 글만 — 규칙 문장은 목록에 안 나온다
+    const board = (await (await api(c, "/projects")).json()) as { projects: { id: string; brief: string | null }[] };
+    expect(board.projects.find((p) => p.id === id)?.brief ?? null).toBeNull();
+  });
+});

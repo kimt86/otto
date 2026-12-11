@@ -1,5 +1,6 @@
 // 프로젝트 방 — docs/design.md §5.4 「프로젝트 방」. #/workshop/projects/<id>.
-// 위 → 아래: label 목표 태그(OTTO 권함은 점선 밑줄 「+ 체력 되찾기?」, 누르면 확정) → display 이름 → 요약 인용문(lead, 왼쪽 2px 먹 세로선)
+// 위 → 아래: label 목표 태그(OTTO 권함은 점선 밑줄 「+ 체력 되찾기?」, 누르면 확정) → display 이름 → 「지금 상황」 인용문(O-30 — 사람 말 3~5 문장,
+//   첫 문장 lead, 나머지 body, 왼쪽 2px 먹 세로선) + caption 「12월 11일 14:20 기준 · 다시 쓰기 · CURRENT.md 원문」(원문은 접힘)
 //   → 띠 이름 줄(위에 붙어 따라오고, 누르면 그 띠로 뛴다) → 띠 다섯 장 「세션 · 맡긴 일 · 회의록 · 문서 · 할 일」
 //   → 맨 아래 「방 손질」(목표 붙이기 · 저장소 · 보관).
 // 띠 줄 = 제목 + 상태 낱말(「승인 기다림」 인주 / 「도는 중」 + 숨쉬는 점 / 「오류」 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono).
@@ -7,11 +8,11 @@
 // 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
 import { Fragment, useCallback, useContext, useEffect, useState } from "react";
 import type { CcHost, CcSession } from "../api.ts";
-import { Button, EmptyLine, Field, OttoDot, WordLink, WordLinks } from "../design/index.ts";
+import { Button, EmptyLine, Field, WordLink, WordLinks } from "../design/index.ts";
 import { WORKSHOP_LIST_HASH } from "../nav.ts";
 import { SessionsContext } from "../sessions.tsx";
 import { toast } from "../ui/toast.tsx";
-import { projectsApi, type GoalBrief, type OneLine, type ProjectSessionLine, type ProjectView } from "./projects-api.ts";
+import { projectsApi, type GoalBrief, type ProjectBrief, type ProjectSessionLine, type ProjectView } from "./projects-api.ts";
 import { docsSession, roomBands, taggableGoals, tagViews, type Band, type BandInput, type BandKey, type BandLine, type TagView } from "./room-model.ts";
 import { agoWord } from "./workshop-list.tsx";
 import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
@@ -244,30 +245,52 @@ function TagLine({ tags, act }: { tags: TagView[]; act: RoomActions }) {
   );
 }
 
-/** 요약 인용문(왼쪽 2px 먹 세로선). 요약이 없으면 OTTO 한 줄(OTTO 점 + 명조) */
-function Summary({ room, oneLine }: { room: ProjectView; oneLine: OneLine | null }) {
-  const lines = room.summary?.lines.length ? room.summary.lines : oneLine?.summary?.length ? oneLine.summary : null;
-  if (lines)
-    return (
-      <blockquote className="ws-quote">
-        {lines.map((l, i) => (
-          <p key={i} className={`t-lead ws-quote__line${i ? " ws-quote__line--rest" : ""}`}>
+const KST = 9 * 3600_000;
+/** ms → 「12월 11일 14:20」(한국 시각) */
+export function briefStamp(at: number): string {
+  const d = new Date(at + KST);
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+/**
+ * 「지금 상황」(O-30): 사람 말 3~5 문장 인용문. 첫 문장(무엇인지) lead, 나머지 body.
+ * 아래 caption: 「12월 11일 14:20 기준」(사실만 모았으면 「· 사실만 모음」) · 「다시 쓰기」 · 「CURRENT.md 원문」(누르면 원문 펼침).
+ */
+export function BriefBlock({ brief, busy = false, onRewrite }: { brief: ProjectBrief | null; busy?: boolean; onRewrite?: () => void }) {
+  const [raw, setRaw] = useState(false);
+  if (!brief || !brief.sentences.length) return null;
+  const [first, ...rest] = brief.sentences;
+  const writing = busy || brief.refreshing;
+  return (
+    <section className="ws-brief" aria-label="지금 상황" data-from={brief.from}>
+      <blockquote className="ws-quote ws-brief__quote">
+        <p className="t-lead ws-quote__line">{first}</p>
+        {rest.map((l, i) => (
+          <p key={i} className="t-body ws-brief__line">
             {l}
           </p>
         ))}
-        {room.summary?.at && <footer className="t-caption ws-quote__src">CURRENT.md · {room.summary.at.slice(5, 10).replace("-", ".")}</footer>}
       </blockquote>
-    );
-  if (oneLine?.oneLine)
-    return (
-      <div className="ws-otto">
-        <span className="ws-otto__dot">
-          <OttoDot size={10} label="OTTO 한 줄" />
+      <p className="t-caption ws-brief__foot">
+        <span>
+          {briefStamp(brief.at)} 기준{brief.from === "rule" ? " · 사실만 모음" : ""}
         </span>
-        <p className="t-lead ws-otto__text">{oneLine.oneLine}</p>
-      </div>
-    );
-  return null;
+        {onRewrite && (
+          <>
+            <span aria-hidden="true"> · </span>
+            <WordLink label={writing ? "다시 쓰는 중…" : "다시 쓰기"} disabled={writing} onClick={onRewrite} />
+          </>
+        )}
+        {brief.doc && (
+          <>
+            <span aria-hidden="true"> · </span>
+            <WordLink label={`${brief.doc.name} 원문`} {...(raw ? { current: true } : {})} onClick={() => setRaw((v) => !v)} />
+          </>
+        )}
+      </p>
+      {raw && brief.doc && <pre className="ws-brief__raw">{brief.doc.text}</pre>}
+    </section>
+  );
 }
 
 // ── 방 손질(목표·저장소·보관) ─────────────────────────────
@@ -339,7 +362,12 @@ function Upkeep({ room, tags, goals, hosts, act }: { room: ProjectView; tags: Ta
 
 export interface RoomViewProps {
   room: ProjectView;
-  oneLine: OneLine | null;
+  /** 「지금 상황」(아직 못 읽었으면 null) */
+  brief: ProjectBrief | null;
+  /** 「다시 쓰기」 — 없으면 낱말을 안 그린다 */
+  onRewrite?: () => void;
+  /** 다시 쓰는 중 */
+  rewriting?: boolean;
   goals: GoalBrief[] | null;
   bands: Band[];
   hosts: CcHost[];
@@ -352,7 +380,7 @@ export interface RoomViewProps {
 }
 
 /** 프로젝트 방(그리기만) */
-export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, live, onNewSession }: RoomViewProps) {
+export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, bands, hosts, act, now, live, onNewSession }: RoomViewProps) {
   const ctx = useContext(SessionsContext);
   const tags = tagViews(room.goalTags, goals);
   const faces: Record<string, LineFace[]> = {};
@@ -374,7 +402,7 @@ export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, 
             {when && <span>{when} 움직임</span>}
           </p>
         )}
-        <Summary room={room} oneLine={oneLine} />
+        <BriefBlock brief={brief} busy={!!rewriting} {...(onRewrite ? { onRewrite } : {})} />
       </header>
       {bands.length > 0 && <BandIndex bands={bands} faces={faces} />}
       <div className="ws-room__bands">
@@ -422,7 +450,8 @@ export function ProjectRoom({
   onNewSession?: (at: { host: string; path: string } | null) => void;
 }) {
   const [room, setRoom] = useState<ProjectView | null | "missing">(null);
-  const [oneLine, setOneLine] = useState<OneLine | null>(null);
+  const [brief, setBrief] = useState<ProjectBrief | null>(null);
+  const [rewriting, setRewriting] = useState(false);
   const [goals, setGoals] = useState<GoalBrief[] | null>(null);
   const [extra, setExtra] = useState<Omit<BandInput, "sessions" | "now">>({});
   const [tick, setTick] = useState(0);
@@ -438,7 +467,6 @@ export function ProjectRoom({
         if (!live) return;
         setRoom(r);
         void loadBands(r, (f) => live && setExtra(f));
-        if (!r.summary?.lines.length) void projectsApi.oneLine(r.id).then((o) => live && setOneLine(o), () => {});
       })
       .catch((e: unknown) => {
         if (!live) return;
@@ -449,6 +477,32 @@ export function ProjectRoom({
       live = false;
     };
   }, [id, signal, tick, onError]);
+  // 「지금 상황」: 받아 둔 것을 바로 그리고, 뒤에서 다시 쓰는 중이면 6초마다 다시 읽는다(여섯 번까지)
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (left: number) =>
+      projectsApi.brief(id).then(
+        (b) => {
+          if (!live) return;
+          setBrief(b);
+          if (b.refreshing && left > 0) timer = setTimeout(() => void load(left - 1), 6000);
+        },
+        () => {},
+      );
+    void load(6);
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [id, signal, tick]);
+  const rewrite = useCallback(() => {
+    setRewriting(true);
+    projectsApi
+      .rewriteBrief(id)
+      .then(setBrief, onError)
+      .finally(() => setRewriting(false));
+  }, [id, onError]);
   useEffect(() => {
     projectsApi.goals().then(
       (r) => setGoals(r.goals),
@@ -463,5 +517,5 @@ export function ProjectRoom({
     );
   if (!room) return <div className="ws-room" aria-busy="true" />;
   const act = roomActions(room, { reload, onError, afterArchive: () => (location.hash = WORKSHOP_LIST_HASH) });
-  return <ProjectRoomView room={room} oneLine={oneLine} goals={goals} bands={roomBands({ sessions: room.sessions, ...extra, now })} hosts={hosts} act={act} now={now} {...(onNewSession ? { onNewSession } : {})} />;
+  return <ProjectRoomView room={room} brief={brief} onRewrite={rewrite} rewriting={rewriting} goals={goals} bands={roomBands({ sessions: room.sessions, ...extra, now })} hosts={hosts} act={act} now={now} {...(onNewSession ? { onNewSession } : {})} />;
 }

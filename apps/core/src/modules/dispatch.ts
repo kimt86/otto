@@ -5,11 +5,16 @@
 //   비서가 시킬 때(actor agent)는 승인 카드(cc.proposePrompt·proposeStartSession) — 이번 단위는 도구를 등록하지 않는다(서비스만).
 // - setup 에서 바깥을 건드리지 않는다(모델·relay 는 요청이 올 때만).
 import path from "node:path";
-import { dispatchRoutes, type OneLineView } from "../api/dispatch.ts";
+import { askOnce } from "../agent/ask.ts";
+import { modelFor } from "../agent/models.ts";
+import { agentDirs, childEnv } from "../agent/runtime.ts";
+import { dispatchRoutes, type BriefRouteView, type OneLineView } from "../api/dispatch.ts";
 import { CcError } from "../cc/service.ts";
 import { ProjectRouter, routeActivity, type RouteSession } from "../cc/route.ts";
 import type { OttoModule } from "../core.ts";
 import { askDispatchModel, DispatchService, type DispatchProject, type DispatchProjects } from "../projects/dispatch.ts";
+import { BriefService } from "../projects/brief.ts";
+import { briefMaterial } from "../projects/brief-material.ts";
 import { OneLineService } from "../projects/oneline.ts";
 import type { ProjectRow, ProjectsService } from "../projects/service.ts";
 import { TaskError } from "../tasks/service.ts";
@@ -20,6 +25,8 @@ declare module "../core.ts" {
     "projects.dispatch": DispatchService;
     /** 요약 없는 프로젝트의 OTTO 한 줄(U42a, 캐시) — 프로젝트 방(U42b) */
     "projects.oneline": OneLineService;
+    /** 프로젝트 방 「지금 상황」(O-30, 캐시) */
+    "projects.brief": BriefService;
   }
 }
 
@@ -33,10 +40,11 @@ function toDispatchProject(projects: ProjectsService, p: ProjectRow): DispatchPr
 export function createDispatchModule(): OttoModule {
   let dispatch: DispatchService | null = null;
   let oneline: OneLineService | null = null;
+  let brief: BriefService | null = null;
   return {
     name: "dispatch",
     setup(ctx) {
-      const { repo, bus, services, log } = ctx;
+      const { cfg, repo, bus, services, log } = ctx;
       const projects = services.get("projects");
       const cc = services.get("cc");
       if (!projects || !cc) throw new Error("dispatch 모듈은 projects·cc 모듈 뒤에 와야 한다");
@@ -94,6 +102,14 @@ export function createDispatchModule(): OttoModule {
       oneline = new OneLineService({ getKv: (k) => repo.getKv(k), setKv: (k, v) => repo.setKv(k, v), ask: ask("oneline") });
       services.provide("projects.dispatch", dispatch);
       services.provide("projects.oneline", oneline);
+      // 「지금 상황」: chat 등급 모델 한 번(열쇠가 없으면 규칙 문장만). 시험(OTTO_TEST_MODE)·뒤 작업 끔이어도 요청이 올 때만 부른다
+      const dirs = agentDirs(cfg);
+      const askBrief = cfg.claudeOauthToken
+        ? (system: string, prompt: string) => askOnce({ model: modelFor(cfg, "brief"), cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir), timeoutMs: 90_000 }, system, prompt)
+        : null;
+      brief = new BriefService({ getKv: (k) => repo.getKv(k), setKv: (k, v) => repo.setKv(k, v), ask: askBrief, ownerName: cfg.ownerName, log });
+      projects.setBriefPeek((id) => brief!.peekFirst(id));
+      services.provide("projects.brief", brief);
     },
     routes: {
       web(ctx) {
@@ -112,8 +128,35 @@ export function createDispatchModule(): OttoModule {
           const line = await one.line(room.id, { name: room.name, repos: room.repos.map((r) => path.basename(r.path)), prompts, tasks });
           return { projectId: room.id, summary: null, oneLine: line, from: line ? "otto" : null };
         };
+        const meetings = ctx.services.get("meetings");
+        const cc = ctx.services.get("cc");
+        const briefOf = async (key: string, force: boolean): Promise<BriefRouteView | null> => {
+          const p = projects.find(key);
+          if (!p) return null;
+          const repos = projects.repos(p.id);
+          let doc: BriefRouteView["doc"] = null;
+          const view = await brief!.view(
+            p.id,
+            async () => {
+              const m = await briefMaterial({
+                name: p.name,
+                repos,
+                sessions: projects.sessionsOf(p.id),
+                displayName: (s) => (cc ? cc.displayName(s) : s.name ?? s.sessionId.slice(0, 8)),
+                doc: () => projects.statusDocText(p.id),
+                tasks: aside ? () => aside.byProject(p.id, 5) : undefined,
+                notes: meetings ? () => meetings.projectNotes(p.id, 5) : undefined,
+              });
+              doc = m.doc;
+              return m;
+            },
+            { force },
+          );
+          return { projectId: p.id, ...view, doc };
+        };
         return dispatchRoutes({
           dispatch: dispatch!,
+          brief: briefOf,
           oneLine,
           mapError: (e) => (e instanceof TaskError ? { status: e.status, message: e.message } : e instanceof CcError ? { status: 409, message: e.message } : null),
         });

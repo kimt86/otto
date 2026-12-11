@@ -235,3 +235,11 @@
 - 정한 것: 화면·API·도구 글에서 「내 차례」 낱말·수·차례 끌어올림을 모두 뺀다. 상태는 사실 낱말만 — 도는 중 · 승인 기다림(실제 승인·질문 카드가 있거나 needs_attention) · 오류 · 쉬는 중 · 끝남. 차례는 최근 활동 순. 작업실 자리 숫자·홈 배지는 승인 카드를 기다리는 세션 수(ccWaiting·waitingCount)만.
 - core: ProjectView.myTurn → approvals(needs_attention 세션 수), 세션 줄 myTurn 없앰, myTurnByProject → approvalsByProject(아침 브리핑 재료 「승인·질문을 기다리는 세션」), 회의록 띠 myTurn 없앰(pending 수만, 새것 먼저). 푸시는 원래 승인 요청·질문 카드에서만 나가므로(push/service.ts messageFor) 그대로. 알림 kind 이름 my_turn 은 DB CHECK 에 묶인 내부 이름이라 그대로 둔다(화면에 안 보임). situation 자료는 세션 화면·쉬는 줄이 쓰므로 그대로.
 - 되돌리기: 이 커밋 revert 로 돌아간다(DB 바뀜 없음).
+- 「지금 상황」(사용자 「프로젝트 첫 화면에 … 사람이 알아먹을 수 있는 글로」): 방 머리의 CURRENT.md 「## 요약」 원문 인용(부호·줄임말이 많음)과 light 한 줄(재료가 얕아 「이름만 보고는 … 알 수 없어」 같은 실패 글이 요약으로 보임)을 바꾼다.
+  - 3~5 문장, 차례: 무엇인지 · 최근에 끝난 것 · 지금 하는 것 · 다음/막힌 것 · 사용자가 할 것(있을 때만). 한 문장 한 생각, 내부 부호·커밋 해시·경로·설명 없는 용어 금지, 숫자는 재료에 있는 것만, 날짜 「12월 10일」.
+  - 재료: 상태 문서 전체(9000자까지) · 최근 세션 6개(지시·하는 일·세션이 한 일·기다리는 것·마지막 답) · 맡긴 일 5 · 이 맥 저장소 git log -10 제목(읽기만, 3초) · 회의록 제목 5. 재료는 자료일 뿐(프롬프트), redactSecrets, 사용자 이름은 「사용자」로.
+  - 모델 chat 등급(models.ts brief — 기본 sonnet). light 가 아닌 까닭: 재료가 길고 줄임말을 풀어 쓰는 일이라 쉬운 말 품질이 먼저(실제 세 프로젝트에서 sonnet 한 번 4초).
+  - 캐시 kv projects.brief.<id>(지문 fp). 받아 둔 것을 바로 주고, 재료가 바뀌었고 1시간이 지났으면 뒤에서 다시 쓴다(웹은 refreshing 이면 6초마다 여섯 번까지 다시 읽음). 「다시 쓰기」는 기다려 준다.
+  - 가드: 모름·판단 어려움 말, 내부 부호, 재료에 없는 숫자(붙은 낱자까지 — 「9편」), 사용자 이름이 든 문장은 버리고, 둘 아래로 남으면 규칙 문장(최근 3일 세션 수·도는 중·승인 기다림·마지막 지시·마지막 커밋·맡긴 일) + caption 「사실만 모음」. 모델 실패 글은 보이지 않는다.
+  - 화면: 첫 문장 lead, 나머지 body ink-2, caption 「12월 11일 14:20 기준 · 다시 쓰기 · CURRENT.md 원문」(원문은 접힘). 작업실 목록 줄의 한 문장은 받아 둔 모델 글의 첫 문장 → 진행 한 줄 → 요약 첫 줄. 옛 /oneline API 는 아침 일정 전 준비(pre-event)가 캐시를 읽어 그대로 둔다.
+  - 자세히: apps/core/src/projects/brief.ts·brief-material.ts, apps/core/src/modules/dispatch.ts, apps/web/src/projects/room.tsx BriefBlock.

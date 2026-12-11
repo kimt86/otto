@@ -97,6 +97,8 @@ export interface ProjectView {
   /** 진행 한 줄: CURRENT.md 「## 진행 중」 첫 항목, 없으면 가장 최근 요청 */
   doing: string | null;
   doingFrom: "current" | "request" | null;
+  /** 「지금 상황」 첫 문장(받아 둔 모델 글만 — 없으면 null, O-30) */
+  brief: string | null;
   counts: ProjectCounts;
   /** 승인·질문 카드를 기다리는 세션 수(needs_attention — 사실만, O-30) */
   approvals: number;
@@ -141,8 +143,9 @@ export const PROJECT_SPECIAL_TABLES = ["project_repos", "project_goal_tags", "pl
 export const DOC_TTL_MS = 2 * 60_000;
 export const NAME_MAX = 80;
 
-type DocInfo = { doing: string | null; read: boolean };
-type DocEntry = { at: number; doing: string | null; inflight: Promise<DocInfo> | null };
+type DocText = { name: string; text: string; mtime: string | null } | null;
+type DocInfo = { doing: string | null; read: boolean; text?: DocText };
+type DocEntry = { at: number; doing: string | null; text: DocText; inflight: Promise<DocInfo> | null };
 
 export class ProjectError extends Error {
   readonly status: 400 | 404 | 409;
@@ -176,6 +179,7 @@ export class ProjectsService {
   private readonly d: ProjectsDeps;
   private readonly now: () => number;
   private readonly docs = new Map<string, DocEntry>();
+  private briefPeek: ((id: string) => string | null) | null = null;
 
   constructor(d: ProjectsDeps) {
     this.d = d;
@@ -655,6 +659,14 @@ export class ProjectsService {
     return out;
   }
 
+  private peekBrief(id: string): string | null {
+    try {
+      return this.briefPeek?.(id) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   private name(s: ProjSession): string {
     return this.d.displayName ? this.d.displayName(s) : sessionDisplayName(s);
   }
@@ -698,6 +710,7 @@ export class ProjectsService {
       cwd: top?.cwd ?? rep?.dir ?? null,
       doing: null,
       doingFrom: null,
+      brief: this.peekBrief(p.id),
       counts,
       approvals,
       sessions: byActivity.map((s) => ({ host: s.host, sessionId: s.sessionId, name: this.name(s), state: s.state, cwd: s.cwd })),
@@ -747,6 +760,21 @@ export class ProjectsService {
     return { now, projects, quietOver30d: quiet, ...(o.archived ? { archived } : {}) };
   }
 
+  /** 프로젝트 대표 폴더의 상태 문서 전체(「지금 상황」 재료 — O-30). 못 읽거나 없으면 null */
+  async statusDocText(id: string): Promise<DocText> {
+    const p = this.get(id);
+    if (!p) return null;
+    const v = this.view(p, this.members().get(id) ?? [], this.now());
+    if (!v.rep || !v.rep.dir.startsWith("/")) return null;
+    const info = await this.doc(id, v.rep.host, v.rep.dir);
+    return info.text ?? null;
+  }
+
+  /** 목록 한 문장(「지금 상황」 첫 문장, 받아 둔 것만)을 주는 곳 — dispatch 모듈이 붙인다 */
+  setBriefPeek(f: ((id: string) => string | null) | null): void {
+    this.briefPeek = f;
+  }
+
   /** 프로젝트 방 하나(보관한 것도). 없으면 null */
   async room(idOrName: string): Promise<ProjectView | null> {
     const p0 = this.find(idOrName);
@@ -760,23 +788,24 @@ export class ProjectsService {
    * 폴더의 진행 한 줄 + 요약을 DB 에(2분 캐시, 같은 폴더 동시 요청은 한 번만). 문서를 못 읽으면(끊김·실패) DB 요약을 그대로 둔다,
    * 문서가 없다고 답하거나 「## 요약」 칸이 없으면 요약을 비운다.
    */
-  private async doc(id: string, host: string, dir: string): Promise<{ doing: string | null; read: boolean }> {
+  private async doc(id: string, host: string, dir: string): Promise<DocInfo> {
     if (!this.d.statusDoc) return { doing: null, read: false };
     const k = `${id}\n${host}\n${dir}`;
     const e = this.docs.get(k);
-    if (e && !e.inflight && this.now() - e.at < DOC_TTL_MS) return { doing: e.doing, read: true };
-    const entry: DocEntry = e ?? { at: -Infinity, doing: null, inflight: null };
+    if (e && !e.inflight && this.now() - e.at < DOC_TTL_MS) return { doing: e.doing, read: true, text: e.text };
+    const entry: DocEntry = e ?? { at: -Infinity, doing: null, text: null, inflight: null };
     entry.inflight ??= this.d
       .statusDoc(host, dir)
       .then((r): DocInfo => {
         if (!r.ok) return { doing: null, read: false };
         const lines = r.doc ? docSummaryLines(r.doc.text) : null;
         this.db.prepare("UPDATE projects SET summary = ?, summary_at = ? WHERE id = ?").run(lines ? lines.join("\n") : null, lines ? r.doc!.mtime : null, id);
-        return { doing: r.doc ? doingFromDoc(r.doc.text) : null, read: true };
+        return { doing: r.doc ? doingFromDoc(r.doc.text) : null, read: true, text: r.doc ? { name: path.basename(r.doc.path), text: r.doc.text, mtime: r.doc.mtime } : null };
       })
       .catch((): DocInfo => ({ doing: null, read: false }))
       .then((v) => {
         entry.doing = v.doing;
+        entry.text = v.text ?? null;
         entry.at = v.read ? this.now() : -Infinity;
         entry.inflight = null;
         return v;

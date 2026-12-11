@@ -5,7 +5,7 @@
 //   차례: 내 답이 필요한 세션(기다리는 승인·질문, 승인 대기, 오류) 먼저, 그다음 최근에 움직인 것부터.
 //   자료: 찾기 글자가 없으면 GET /api/cc/sessions/recent(끝나지 않은 것 + 7일 안에 바뀐 것, 최근 50) + App 의 목록,
 //   글자가 있으면 같은 API 의 ?q= 로 전체(2,224개 — 숨긴 것·오래된 것 포함)에서 찾는다(250ms 쉬고 묻는다).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { api, AuthError, type CcSession } from "../api.ts";
 import { workspaceName } from "@otto/shared/workspace";
@@ -158,10 +158,8 @@ export function SessionSwitch({
     setActive(0);
   }, [open]);
   useEffect(() => setActive(0), [query]);
-  // 폰은 자판이 화면을 가리지 않게 바로 초점을 주지 않는다(찾기 칸을 누르면 자판). 넓은 화면은 바로 찾기 칸에
-  useEffect(() => {
-    if (open && !narrow) input.current?.focus();
-  }, [open, narrow]);
+  // 폰은 자판이 화면을 가리지 않게 바로 초점을 주지 않는다(찾기 칸을 누르면 자판). 넓은 화면은 팝오버가 보이게 된 뒤 찾기 칸에
+  // (SwitchPopover 가 자리를 재기 전에는 visibility: hidden 이라 그때 focus() 는 아무 일도 안 한다 — 2026-12-11 ⌘K 뒤 글자·화살표가 안 먹던 까닭)
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
@@ -171,21 +169,18 @@ export function SessionSwitch({
     onClose();
     if (!r.current) location.hash = r.href;
   };
+  /** 목록 키(↑↓ Enter Esc). 받았으면 true */
+  const nav = (key: string): boolean => {
+    if (key === "ArrowDown") setActive((i) => Math.min(rows.length - 1, i + 1));
+    else if (key === "ArrowUp") setActive((i) => Math.max(0, i - 1));
+    else if (key === "Enter") go(rows[active]);
+    else if (key === "Escape") onClose();
+    else return false;
+    return true;
+  };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActive((i) => Math.min(rows.length - 1, i + 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((i) => Math.max(0, i - 1));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      go(rows[active]);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
-    }
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (nav(e.key)) e.preventDefault();
   };
 
   const q = query.trim();
@@ -244,11 +239,27 @@ export function SessionSwitch({
         {body}
       </Sheet>
     );
-  return open ? <SwitchPopover onClose={onClose}>{body}</SwitchPopover> : null;
+  return open ? (
+    <SwitchPopover onClose={onClose} input={input} onNav={nav}>
+      {body}
+    </SwitchPopover>
+  ) : null;
 }
 
 /** 넓은 화면 팝오버: 머리 세션 이름 바로 아래(body 에 붙임). 바깥을 누르거나 Esc 로 닫는다 */
-function SwitchPopover({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function SwitchPopover({
+  onClose,
+  input,
+  onNav,
+  children,
+}: {
+  onClose: () => void;
+  /** 찾기 칸 — 보이게 되면 초점을 준다 */
+  input: RefObject<HTMLInputElement | null>;
+  /** 초점이 찾기 칸 밖일 때 ↑↓ Enter 를 넘긴다(받았으면 true) */
+  onNav: (key: string) => boolean;
+  children: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -256,6 +267,33 @@ function SwitchPopover({ onClose, children }: { onClose: () => void; children: R
     const a = (document.querySelector("h1 .ccs-head__switch") ?? document.querySelector("[data-switch-anchor]"))?.getBoundingClientRect();
     setAt(a ? { left: Math.max(12, a.left - 12), top: a.bottom + 8 } : { left: 24, top: 96 });
   }, []);
+  // 자리를 잰 뒤(보이게 된 뒤)에 초점 — 숨긴(visibility: hidden) 칸에는 focus() 가 먹지 않는다
+  const shown = at !== null;
+  useLayoutEffect(() => {
+    if (shown) input.current?.focus();
+  }, [shown, input]);
+  const navRef = useRef(onNav);
+  navRef.current = onNav;
+  // 초점이 팝오버 밖(본문·작성 칸·터미널)에 남아 있어도 키보드로 쓰게: 잡기 단계에서 먼저 받아
+  // ↑↓ Enter 는 목록으로, 글자는 찾기 칸으로 초점을 옮겨 그대로 들어가게 한다(keydown 중 초점을 옮기면 그 글자는 새 칸에 들어간다)
+  useEffect(() => {
+    const steer = (e: globalThis.KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      const t = e.target as Node | null;
+      if (t && box.current?.contains(t)) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        input.current?.focus();
+        navRef.current(e.key);
+      } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.stopImmediatePropagation();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", steer, true);
+    return () => window.removeEventListener("keydown", steer, true);
+  }, [input]);
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Node;

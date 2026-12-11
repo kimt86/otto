@@ -222,6 +222,34 @@
 .ws-quote__src {
   margin-top: var(--s-4);
 }
+/* 「지금 상황」(O-30): 첫 문장 lead, 나머지 body ink-2, 아래 caption 줄 + 접힌 원문 */
+.ws-brief__line {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.ws-brief__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-1);
+  margin-top: var(--s-3);
+  color: var(--ink-3);
+}
+.ws-brief__raw {
+  margin: var(--s-3) 0 0;
+  padding: var(--s-3) 0 var(--s-3) var(--s-4);
+  max-height: 50vh;
+  overflow: auto;
+  border-left: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .ws-otto {
   display: flex;
   gap: var(--s-3);

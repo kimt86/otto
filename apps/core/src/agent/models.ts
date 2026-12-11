@@ -23,6 +23,8 @@ export const TASK_TIERS = {
   interview: "heavy",
   /** 매일 질문 고르기·follow-up 반영 한 문장(O-29) */
   daily: "chat",
+  /** 프로젝트 방 「지금 상황」 3~5 문장(O-30 — 재료가 길고 쉬운 말로 풀어야 해서 light 가 아님) */
+  brief: "chat",
   /** 밤 일기 초안 쓰기(O-29 — 재료에서 문장 + 근거) */
   diary: "heavy",
 } as const satisfies Record<string, ModelTier>;

@@ -13,9 +13,9 @@ import { projectItems, searchPalette } from "../palette.ts";
 import { workshopPane } from "../workshop.tsx";
 import { DISPATCH_COUNTDOWN_S, DispatchFlow, isDispatchText, splitDispatch, type DispatchState } from "./dispatch-model.ts";
 import { DispatchCountdown, startDispatch } from "./dispatch-countdown.tsx";
-import type { DispatchReply, DispatchResult, ProjectBoard, ProjectNote, ProjectView, TodoBrief } from "./projects-api.ts";
-import { ProjectRoomView, roomActions, type RoomActions } from "./room.tsx";
-import { groupProjects, ProjectListView } from "./workshop-list.tsx";
+import type { DispatchReply, DispatchResult, ProjectBoard, ProjectBrief, ProjectNote, ProjectView, TodoBrief } from "./projects-api.ts";
+import { BriefBlock, ProjectRoomView, roomActions, type RoomActions } from "./room.tsx";
+import { groupProjects, ProjectListView, projectLine } from "./workshop-list.tsx";
 import { BANDS, projectHash, roomBands } from "./room-model.ts";
 
 const NOW = Date.parse("2026-12-08T03:00:00.000Z");
@@ -77,8 +77,17 @@ const noopAct: RoomActions = {
   unarchive: async () => {},
 };
 
+const BRIEF: ProjectBrief = {
+  projectId: "p1",
+  sentences: ["짧은 영상 시리즈를 만드는 프로젝트예요.", "6편까지 대본이 승인됐어요.", "지금은 1편 영상을 그리고 있어요."],
+  from: "otto",
+  at: Date.parse("2026-12-11T05:20:00Z"),
+  refreshing: false,
+  doc: { name: "CURRENT.md", text: "## 요약\n- 가짜 요약 한 줄", mtime: null },
+};
+
 /** 방 하나: 띠마다 손이 필요한 줄이 뒤에 오게 넣는다(차례를 바꾸지 않고 그대로 그려야 한다 — O-30) */
-function roomHtml(o: { room?: ProjectView; act?: RoomActions } = {}) {
+function roomHtml(o: { room?: ProjectView; act?: RoomActions; brief?: ProjectBrief | null } = {}) {
   const room =
     o.room ??
     proj("p1", "otto", {
@@ -95,7 +104,7 @@ function roomHtml(o: { room?: ProjectView; act?: RoomActions } = {}) {
     todos: [todo(1, "나중 일", "2026-12-20"), todo(2, "오늘 일", "2026-12-08")],
     now: NOW,
   });
-  return renderToStaticMarkup(<ProjectRoomView room={room} oneLine={null} goals={[]} bands={bands} hosts={[]} act={o.act ?? noopAct} />);
+  return renderToStaticMarkup(<ProjectRoomView room={room} brief={o.brief === undefined ? BRIEF : o.brief} goals={[]} bands={bands} hosts={[]} act={o.act ?? noopAct} />);
 }
 
 describe("프로젝트 방 띠", () => {
@@ -140,10 +149,14 @@ describe("프로젝트 방 띠", () => {
     // 상자·알약 없음
     expect(h).not.toMatch(/badge|pill|card/);
   });
-  it("요약은 왼쪽 세로선 인용문(blockquote), 이름은 display", () => {
+  it("「지금 상황」은 왼쪽 세로선 인용문(첫 문장 lead, 나머지 body), 이름은 display — CURRENT.md 요약 원문을 그대로 늘어놓지 않는다(O-30)", () => {
     const h = roomHtml();
     expect(h).toMatch(/<h1 class="t-display ws-room__name">otto<\/h1>/);
-    expect(h).toMatch(/<blockquote class="ws-quote"><p class="t-lead ws-quote__line">가짜 요약 한 줄<\/p>/);
+    expect(h).toMatch(/<blockquote class="ws-quote ws-brief__quote"><p class="t-lead ws-quote__line">짧은 영상 시리즈를 만드는 프로젝트예요.<\/p><p class="t-body ws-brief__line">6편까지 대본이 승인됐어요.<\/p>/);
+    expect(h).not.toContain("가짜 요약 한 줄");
+    expect(h).toContain("12월 11일 14:20 기준");
+    expect(h).toContain(">CURRENT.md 원문<");
+    expect(roomHtml({ brief: null })).not.toContain("ws-brief");
   });
   it("아직 못 읽은 띠는 「읽는 중」, 세션이 없으면 문서 띠는 그 까닭", () => {
     const b = roomBands({ sessions: [], docs: { items: [], at: null }, now: NOW });
@@ -163,7 +176,7 @@ describe("목표 태그(OTTO 권함 확인·버리기)", () => {
     { id: "g-sug", level: "week" as const, text: "가짜 권함 목표", status: "active" },
   ];
   it("권함 태그는 점선 밑줄 낱말 「+ …?」(누르면 확정)과 「아니요」, 확인한 태그는 「↑ …」 label", () => {
-    const h = renderToStaticMarkup(<ProjectRoomView room={tagged} oneLine={null} goals={goals} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />);
+    const h = renderToStaticMarkup(<ProjectRoomView room={tagged} brief={null} goals={goals} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />);
     const sug = /<li class="ws-tag ws-tag--suggested" data-goal="g-sug">[^]*?<\/li>/.exec(h)?.[0] ?? "";
     expect(sug).toContain("d-word--suggested");
     expect(sug).toContain("+ 이번 주 · 가짜 권함 목표?");
@@ -378,6 +391,11 @@ describe("프로젝트 목록과 보관", () => {
     );
     expect([g.moving, g.quiet].map((x) => x.map((p) => p.id))).toEqual([["b", "c"], ["a", "d"]]);
   });
+  it("목록 한 문장: 「지금 상황」 첫 문장(받아 둔 모델 글) → 진행 한 줄 → 요약 첫 줄", () => {
+    expect(projectLine(proj("x", "x", { brief: "짧은 영상 시리즈를 만드는 프로젝트예요.", doing: "U42a 단위" }))).toBe("짧은 영상 시리즈를 만드는 프로젝트예요.");
+    expect(projectLine(proj("x", "x", { brief: null, doing: "보고판 띠" }))).toBe("보고판 띠");
+    expect(projectLine(proj("x", "x", { brief: null, doing: null }))).toBe("가짜 요약 한 줄");
+  });
   it("빈 작업실: 「아직 벌인 일이 없어요.」 + 예시 한 줄", () => {
     const h = renderToStaticMarkup(<ProjectListView board={{ now: NOW, projects: [], quietOver30d: [] }} now={NOW} />);
     expect(h).toContain("아직 벌인 일이 없어요.");
@@ -397,20 +415,24 @@ describe("프로젝트 목록과 보관", () => {
   });
   it("보관한 방은 「되살리기」, 보관 안 한 방은 「보관」 — 방에 따로 입력칸이 없다(OTTO 줄이 시키기)", () => {
     const archived = renderToStaticMarkup(
-      <ProjectRoomView room={board.archived![0]!} oneLine={null} goals={[]} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />,
+      <ProjectRoomView room={board.archived![0]!} brief={null} goals={[]} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />,
     );
     expect(archived).toContain(">되살리기<");
     expect(archived).not.toContain(">보관<");
-    const live = renderToStaticMarkup(<ProjectRoomView room={board.projects[0]!} oneLine={null} goals={[]} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />);
+    const live = renderToStaticMarkup(<ProjectRoomView room={board.projects[0]!} brief={null} goals={[]} bands={roomBands({ sessions: [], now: NOW })} hosts={[]} act={noopAct} />);
     expect(live).toContain(">보관<");
     expect(live).not.toMatch(/<input|<textarea/);
   });
-  it("요약이 없으면 OTTO 한 줄", () => {
-    const h = renderToStaticMarkup(
-      <ProjectRoomView room={proj("p9", "빈 것", { summary: null })} oneLine={{ projectId: "p9", summary: null, oneLine: "가짜 한 줄", from: "otto" }} goals={[]} bands={[]} hosts={[]} act={noopAct} />,
-    );
-    expect(h).toContain("OTTO 한 줄");
-    expect(h).toContain("가짜 한 줄");
+  it("「지금 상황」 caption: 기준 시각 · 다시 쓰기(쓰는 중이면 막힘) · 원문 접힘, 사실만 모은 글은 그렇다고", () => {
+    const rule = { ...BRIEF, from: "rule" as const, sentences: ["최근 3일 동안 세션 2개가 움직였어요.", "마지막 지시: 「1편 영상 뽑아 줘」"], doc: null };
+    const h = renderToStaticMarkup(<BriefBlock brief={rule} onRewrite={() => {}} />);
+    expect(h).toContain("12월 11일 14:20 기준 · 사실만 모음");
+    expect(h).toContain(">다시 쓰기<");
+    expect(h).not.toContain("원문");
+    const busy = renderToStaticMarkup(<BriefBlock brief={{ ...BRIEF, refreshing: true }} onRewrite={() => {}} />);
+    expect(busy).toMatch(/disabled=""[^>]*><span class="d-word__text">다시 쓰는 중…</);
+    expect(busy).not.toContain("ws-brief__raw");
+    expect(renderToStaticMarkup(<BriefBlock brief={{ ...BRIEF, sentences: [] }} />)).toBe("");
   });
 });
 
@@ -439,15 +461,15 @@ describe("방에서 새 세션 · 목록에서 새 프로젝트(2026-12-10 — �
   const bands = roomBands({ sessions: [], now: NOW });
   it("세션 띠 머리에 낱말 「+ 새 세션」 — 연결된 맥이 있고 보관하지 않은 방만", () => {
     const room = proj("p1", "otto");
-    const h = renderToStaticMarkup(<ProjectRoomView room={room} oneLine={null} goals={[]} bands={bands} hosts={hosts} act={noopAct} onNewSession={() => {}} />);
+    const h = renderToStaticMarkup(<ProjectRoomView room={room} brief={null} goals={[]} bands={bands} hosts={hosts} act={noopAct} onNewSession={() => {}} />);
     const band = h.slice(h.indexOf('data-band="sessions"'), h.indexOf('data-band="aside"'));
     expect(band).toContain("+ 새 세션");
     expect(band).toContain("d-word");
     // 다른 띠에는 없다
     expect(h.split("+ 새 세션").length - 1).toBe(1);
-    expect(renderToStaticMarkup(<ProjectRoomView room={room} oneLine={null} goals={[]} bands={bands} hosts={[]} act={noopAct} onNewSession={() => {}} />)).not.toContain("+ 새 세션");
+    expect(renderToStaticMarkup(<ProjectRoomView room={room} brief={null} goals={[]} bands={bands} hosts={[]} act={noopAct} onNewSession={() => {}} />)).not.toContain("+ 새 세션");
     const archived = proj("p2", "옛것", { archivedAt: "2026-12-01T00:00:00.000Z" });
-    expect(renderToStaticMarkup(<ProjectRoomView room={archived} oneLine={null} goals={[]} bands={bands} hosts={hosts} act={noopAct} onNewSession={() => {}} />)).not.toContain("+ 새 세션");
+    expect(renderToStaticMarkup(<ProjectRoomView room={archived} brief={null} goals={[]} bands={bands} hosts={hosts} act={noopAct} onNewSession={() => {}} />)).not.toContain("+ 새 세션");
   });
   it("sessionStartOf: 연결된 맥에 있는 첫 저장소, 없으면 null", async () => {
     const { sessionStartOf } = await import("./room.tsx");

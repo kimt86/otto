@@ -6,10 +6,13 @@
 //     → 409 { error: "needs_choice", plan }   확신이 없는데 choice 없이 보내려 할 때
 //   GET  /projects/:id/oneline    { projectId, summary: string[] | null, oneLine: string | null, from: "doc" | "otto" | null }
 //     요약(CURRENT.md 「## 요약」)이 있으면 그것, 없으면 OTTO 한 줄(light 모델, 캐시).
+//   GET  /projects/:id/brief          「지금 상황」(O-30) { projectId, sentences, from: otto|rule, at, refreshing, doc: {name,text,mtime}|null }
+//     받아 둔 것을 바로(필요하면 뒤에서 다시 씀 — refreshing). POST /projects/:id/brief/refresh 는 다시 쓴 것을 기다려 준다.
 // 이 API 로 보내는 것은 모두 사용자가 입력칸에서 직접 시킨 것(actor me — 승인 카드 없이 감사 로그만).
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { DISPATCH_TEXT_MAX } from "../projects/dispatch-rules.ts";
+import type { BriefView } from "../projects/brief.ts";
 import { DispatchError, type DispatchChoice, type DispatchService } from "../projects/dispatch.ts";
 
 const Choice = z.union([
@@ -32,7 +35,15 @@ export interface OneLineView {
   from: "doc" | "otto" | null;
 }
 
+export interface BriefRouteView extends BriefView {
+  projectId: string;
+  /** 상태 문서 원문(웹 「CURRENT.md 원문」 접힘) */
+  doc: { name: string; text: string; mtime: string | null } | null;
+}
+
 export interface DispatchRouteDeps {
+  /** 「지금 상황」(없는 프로젝트면 null) */
+  brief?: (key: string, force: boolean) => Promise<BriefRouteView | null>;
   dispatch: DispatchService;
   /** 프로젝트 요약·OTTO 한 줄(없는 프로젝트면 null) */
   oneLine: (key: string) => Promise<OneLineView | null>;
@@ -73,6 +84,15 @@ export function dispatchRoutes(d: DispatchRouteDeps): Hono {
 
   app.post("/dispatch", async (c) => run(c, null, await c.req.json().catch(() => null)));
   app.post("/projects/:id/dispatch", async (c) => run(c, c.req.param("id"), await c.req.json().catch(() => null)));
+
+  app.get("/projects/:id/brief", async (c) => {
+    const v = d.brief ? await d.brief(c.req.param("id"), false) : null;
+    return v ? c.json(v) : c.json({ error: "not_found" }, 404);
+  });
+  app.post("/projects/:id/brief/refresh", async (c) => {
+    const v = d.brief ? await d.brief(c.req.param("id"), true) : null;
+    return v ? c.json(v) : c.json({ error: "not_found" }, 404);
+  });
 
   app.get("/projects/:id/oneline", async (c) => {
     const v = await d.oneLine(c.req.param("id"));
