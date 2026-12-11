@@ -84,11 +84,10 @@ describe("errandNotice", () => {
     expect(errandNotice({ ...base, state: "check", why: "consent", ask: "결제할까요?" })).toMatchObject({ live: true, title: "심부름 · 승인이 필요해요", body: "주말 갈 곳 — 결제할까요?" });
     expect(errandNotice({ ...base, state: "check", why: "failed", ask: "오류" })!.title).toBe("심부름 · 실패했어요");
   });
-  it("멈춤 · 하는 중 · 맥에서 직접 한 대화 · 마스터가 맡긴 것은 알리지 않음", () => {
+  it("멈춤 · 하는 중 · 맥에서 직접 한 대화는 알리지 않음", () => {
     expect(errandNotice({ ...base, state: "stopped" })).toBeNull();
     expect(errandNotice({ ...base, state: "running" })).toBeNull();
     expect(errandNotice({ ...base, source: "aside" })).toBeNull();
-    expect(errandNotice({ ...base, source: "master" })).toBeNull();
   });
 });
 

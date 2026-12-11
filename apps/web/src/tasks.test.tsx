@@ -1,9 +1,9 @@
-// 심부름의 대화·대본·마스터·자세히 맡기기(#/errands/…, O-31 전에는 #/workshop/aside) — 순수 함수 · 새 지면(J1-1, docs/design.md §3·§5.4) · 답 그리기 · 입력 한 줄 · 프로젝트 고르기 · 새 세션 시트 · 주소.
+// 심부름의 대화·대본·자세히 맡기기(#/errands/…, O-31 전에는 #/workshop/aside) — 순수 함수 · 새 지면(J1-1, docs/design.md §3·§5.4) · 답 그리기 · 입력 한 줄 · 프로젝트 고르기 · 새 세션 시트 · 주소.
 // 새 화면 약속: 떠 있는 + 단추·회색 판 줄·색 상태 점·테두리 입력창·「Enter/Shift」 안내 줄·「맥서버」 말이 없다. 상태는 낱말(도는 중·끝남·확인 필요·멈춤).
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { AsideProfiles, MasterLine, TaskChat, TaskMessage, TaskScript } from "./api.ts";
+import type { AsideProfiles, TaskChat, TaskMessage, TaskScript } from "./api.ts";
 import {
   asideImageSrc,
   chatGroups,
@@ -20,7 +20,7 @@ import {
   shownProfiles,
 } from "./tasks-model.ts";
 import { TASKS_HASH, taskChatHash, taskScriptHash, tasksRoute } from "./tasks-nav.ts";
-import { ASIDE_GONE, ChatHead, countWord, isGoneChat, masterItems, PICK_ROWS, ProjectPicker, StateText, TaskLine, TaskMessageView, workingText } from "./tasks-view.tsx";
+import { ASIDE_GONE, ChatHead, countWord, isGoneChat, PICK_ROWS, ProjectPicker, StateText, TaskLine, TaskMessageView, workingText } from "./tasks-view.tsx";
 import { ErrandsSpace } from "./errands.tsx";
 import { typedPathOf } from "./new-session.tsx";
 import { parseHash } from "./nav.ts";
@@ -131,6 +131,8 @@ describe("프로필", () => {
     expect(pickProfile(B, shown, A)).toBe(B);
     expect(pickProfile(C, shown, A)).toBe(A);
     expect(pickProfile(null, shown, null)).toBe(A);
+    // 마스터를 뺀(O-33) 뒤 이 기기에 남은 「master」는 기본 프로필로
+    expect(pickProfile("master", shown, B)).toBe(B);
     expect(pickProfile(null, [], null)).toBeNull();
     const xs = [chat("a"), chat("b", { account: B }), chat("c", { account: A })];
     expect(ofProfile(xs, A, A).map((c) => c.id)).toEqual(["a", "c"]);
@@ -151,13 +153,15 @@ describe("프로필", () => {
 });
 
 describe("새로 맡기기", () => {
-  const list = { available: true, chats: [chat("r", { account: B, status: "running" })], scripts: [], profiles: PROF, master: { running: false, last: null, at: null } };
+  const list = { available: true, chats: [chat("r", { account: B, status: "running" })], scripts: [], profiles: PROF };
   it("명조 질문 + 밑줄 입력 + 「누구에게」 낱말 고르기 + 「어느 프로젝트」 + 주 단추 하나", () => {
     const h = renderToStaticMarkup(<ErrandsSpace path={["new"]} list={list} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
     expectNewFace(h);
     expect(h).toMatch(/t-display tasks-head__title">무엇을 맡길까요\?</);
     expect(h).toContain('class="tasks-new__input t-lead"');
-    expect(h).toMatch(/누구에게<.*마스터.*aria-pressed="true"><span class="d-word__text">first01<.*third03/s);
+    expect(h).toMatch(/누구에게<.*aria-pressed="true"><span class="d-word__text">first01<.*third03/s);
+    // 마스터는 뺐다(O-33)
+    expect(h).not.toContain("마스터");
     expect(h).toContain("이 프로필에는 아직 맡긴 일이 없어요.");
     expect(h).toMatch(/어느 프로젝트<.*aria-pressed="true"><span class="d-word__text">OTTO 권함</s);
     expect(h).not.toContain("Profile 4");
@@ -239,23 +243,6 @@ describe("입력 한 줄(TaskLine)", () => {
   });
 });
 
-describe("마스터", () => {
-  it("masterItems: 잇단 맡김은 묶음 하나, 빈 마스터 글은 건너뜀, 카드 없는 도구 줄은 뺌", () => {
-    const L = (id: number, role: MasterLine["role"], text = "", card: MasterLine["card"] = null): MasterLine => ({ id, role, text, card, createdAt: "2026-12-03T04:00:00Z" });
-    const card = (profile: string): MasterLine["card"] => ({ kind: "assign", chatId: `c-${profile}`, profile, task: "일", ok: true });
-    const it2 = masterItems([L(1, "me", "해 줘"), L(2, "master", ""), L(3, "tool", "", card("a")), L(4, "tool", "", null), L(5, "tool", "", card("b")), L(6, "master", "맡겼어요"), L(7, "tool", "", card("c"))]);
-    expect(it2.map((x) => (x.kind === "disp" ? `disp:${x.cards.map((c) => c.card.profile).join("")}` : x.l.id))).toEqual([1, "disp:ab", 6, "disp:c"]);
-  });
-  it("#/errands/master 는 읽는 동안 명조 표제 「마스터」와 빈 지면", () => {
-    const h = renderToStaticMarkup(<ErrandsSpace path={["master"]} list={{ available: true, chats: [], scripts: [] }} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
-    expect(h).toMatch(/t-display tasks-head__title">마스터</);
-    expect(h).toContain("tasks-wait");
-    // 눈썹 글은 사람 말 — 모델 이름·OpenRouter 없음
-    expect(h).toContain("여러 프로필에 나눠 맡기기");
-    expect(h).not.toContain("OpenRouter");
-  });
-});
-
 describe("프로젝트 묶기", () => {
   it("고르기 값: OTTO 권함·그 밖은 projectId null, 프로젝트는 그 id", () => {
     expect(projectIdOf(PROJECT_AUTO)).toBeNull();
@@ -305,7 +292,8 @@ describe("프로젝트 묶기", () => {
     expect(tasksRoute(r.view === "tab" ? r.path : [])).toEqual({ chat: id });
     expect(tasksRoute([])).toEqual({});
     expect(tasksRoute(["new"])).toEqual({ fresh: true });
-    expect(tasksRoute(["master"])).toEqual({ master: true });
+    expect(tasksRoute(["master"])).toEqual({});
+    expect(parseHash("#/errands/master")).toMatchObject({ route: { view: "tab", tab: "errands", path: [] }, canonical: TASKS_HASH });
     expect(tasksRoute(["s", "12"])).toEqual({ script: 12 });
     expect(tasksRoute(["c", "nope"])).toEqual({});
     expect(parseHash("#/tasks/c/x").canonical).toBe(TASKS_HASH);

@@ -26,8 +26,8 @@ import { suggestTaskProjects, type TaskProjectPick } from "./suggest.ts";
 import { readTranscript, transcriptPath } from "./transcript.ts";
 
 export type ChatStatus = "running" | "done" | "failed" | "stopped";
-/** otto OTTO 에서 맡김(모모에서 이어받은 줄의 'momo' 도 otto 로 읽음) · aside 맥서버 Aside 에서 직접 한 대화(가져옴) · master 마스터가 맡김 */
-export type ChatSource = "otto" | "aside" | "master";
+/** otto OTTO 에서 맡김(모모에서 이어받은 줄의 'momo', 마스터를 뺀 O-33 전의 'master' 도 otto 로 읽음) · aside 맥서버 Aside 에서 직접 한 대화(가져옴) */
+export type ChatSource = "otto" | "aside";
 export type MessageKind = "say" | "steer" | "answer" | "error" | "stopped";
 
 export interface AsideChat {
@@ -127,8 +127,8 @@ export const titleOf = (text: string) => {
 };
 
 type Row = Record<string, unknown>;
-/** DB source → ChatSource. 모모 이어받은 줄과 v26 기본값은 'momo' — OTTO 에서는 otto */
-const sourceOf = (v: unknown): ChatSource => (v === "aside" || v === "master" ? v : "otto");
+/** DB source → ChatSource. 모모 이어받은 줄과 v26 기본값은 'momo', O-33 전 마스터가 맡긴 줄은 'master' — 둘 다 otto 로 읽는다(표의 값은 그대로) */
+const sourceOf = (v: unknown): ChatSource => (v === "aside" ? v : "otto");
 const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
 /** 「확인함」 표시 열쇠(aside_kv) */
@@ -459,7 +459,7 @@ export class TaskService {
   }
 
   /** 새로 맡기기: 대화를 만들고 Aside 세션을 띄운다(답은 백그라운드로). account 는 profiles() 로 읽은 목록 안의 것만 */
-  start(text: string, account?: string | null, opts: { source?: "otto" | "master"; projectId?: string | null } = {}): AsideChat {
+  start(text: string, account?: string | null, opts: { projectId?: string | null } = {}): AsideChat {
     const cli = this.need();
     const t = text.trim();
     if (!t) throw new TaskError(400, "맡길 말이 비었습니다");
@@ -472,16 +472,16 @@ export class TaskService {
       .prepare(
         "INSERT INTO aside_chats (id, aside_id, account, source, title, status, project_id, turn_at, created_at, updated_at) VALUES (?, NULL, ?, ?, ?, 'running', ?, ?, ?, ?)",
       )
-      .run(id, acc, opts.source ?? "otto", titleOf(t), pid, at, at, at);
+      .run(id, acc, "otto", titleOf(t), pid, at, at, at);
     this.addMessage(id, "me", "say", t);
-    this.d.audit(opts.source === "master" ? "master" : "me", "aside.exec", id, { chars: t.length, account: acc, projectId: pid });
+    this.d.audit("me", "aside.exec", id, { chars: t.length, account: acc, projectId: pid });
     this.changed(id);
     void this.turn(cli, id, t, null, acc);
     return this.chat(id)!;
   }
 
   /** 끝난 대화에 이어 말하기(Aside session resume) */
-  say(chatId: string, text: string, opts: { actor?: "me" | "master" } = {}): AsideChat {
+  say(chatId: string, text: string): AsideChat {
     const cli = this.need();
     const c = this.chat(chatId);
     if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
@@ -494,7 +494,7 @@ export class TaskService {
     const at = this.iso();
     this.db.prepare("UPDATE aside_chats SET status = 'running', error = NULL, progress = NULL, turn_at = ?, updated_at = ? WHERE id = ?").run(at, at, chatId);
     this.addMessage(chatId, "me", "say", t);
-    this.d.audit(opts.actor ?? "me", "aside.resume", chatId, { asideId: c.asideId, chars: t.length });
+    this.d.audit("me", "aside.resume", chatId, { asideId: c.asideId, chars: t.length });
     this.changed(chatId);
     void this.turn(cli, chatId, t, c.asideId, c.account);
     return this.chat(chatId)!;
@@ -651,7 +651,7 @@ export class TaskService {
     if (done) for (const h of this.finishedHooks) h(done);
   }
 
-  /** 대화 한 차례가 끝날 때(마스터가 결과를 모은다) */
+  /** 대화 한 차례가 끝날 때(심부름 알림이 쓴다) */
   onChatFinished(h: (c: AsideChat) => void): void {
     this.finishedHooks.push(h);
   }

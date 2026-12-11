@@ -21,7 +21,6 @@ import {
   type ReplResult,
 } from "./aside-cli.ts";
 import { parseTranscript } from "./transcript.ts";
-import { DEFAULT_MODEL, findProfile, MasterService, MAX_ASSIGN, plain, profileId, systemPrompt, type Llm, type LlmMessage } from "./master.ts";
 import { ASIDE_GONE, asideImagePath, isSessionGone, progressOf, TaskService, titleOf } from "./service.ts";
 
 /** 가짜 Aside: 부른 것을 적고, 시험이 정한 답을 준다 */
@@ -551,164 +550,20 @@ describe("놓친 대화 가져오기(12-03 셋째 판)", () => {
   });
 });
 
-/** 가짜 모델: 차례대로 답을 준다(받은 메시지는 seen 에) */
-function fakeLlm(replies: (LlmMessage | ((msgs: LlmMessage[]) => LlmMessage))[]) {
-  const seen: LlmMessage[][] = [];
-  const keys: string[] = [];
-  const llm: Llm = async ({ key, messages }) => {
-    seen.push(messages);
-    keys.push(key);
-    const r = replies.shift();
-    if (!r) throw new Error("답이 더 없음");
-    return { message: typeof r === "function" ? r(messages) : r, usage: { prompt_tokens: 100, completion_tokens: 10 } };
-  };
-  return { llm, seen, keys };
-}
-const call = (id: string, name: string, args: unknown) => ({ id, type: "function" as const, function: { name, arguments: JSON.stringify(args) } });
-const KEY = "sk-or-v1-테스트키";
-
-function makeMaster(replies: Parameters<typeof fakeLlm>[0], key: string | null = KEY) {
-  const m = make();
-  const f = fakeLlm(replies);
-  const master = new MasterService({ db: m.db, tasks: m.svc, getKey: async () => key ?? undefined, llm: f.llm, publish: (t, d) => m.events.push({ type: t, data: d }), audit: (a, b, _t, d) => m.audits.push({ actor: a, action: b, detail: d }), reportDelayMs: 5 });
-  return { ...m, master, ...f };
-}
-
-describe("마스터(12-03 셋째 판)", () => {
-  it("프로필 아이디 · 고르기 · 시스템 글은 도구 설명과 프로필만", () => {
-    const list = make().cli.profileList.profiles;
-    expect(list.map(profileId)).toEqual(["a", "b", "c"]);
-    expect(findProfile(list, "B")!.account).toBe(`u2:${P2}`);
-    expect(findProfile(list, "@a")!.account).toBe(`u0:${P0}`);
-    expect(findProfile(list, `u2:${P2}`)!.account).toBe(`u2:${P2}`);
-    expect(findProfile(list, "없음")).toBeNull();
-    const sp = systemPrompt(list, new Map([[`u0:${P0}`, 2]]));
-    expect(sp).toContain("- a, 하는 중인 세션 2개");
-    expect(sp).toContain("- c (닫힘 — assign 불가)");
-    // 12-03 사용자: 도구 설명만 — 역할·규칙 글은 없다, stop_chat 도구도 없다
-    expect(sp.split("\n")[0]).toBe("도구:");
-    expect(sp).not.toMatch(/너는|지킬 것|맡기지 않는다|stop_chat/);
-  });
-
-  it("키가 없으면 모델을 부르지 않고 알린다", async () => {
-    const { master, seen } = makeMaster([], null);
-    master.say("뭐 해 줘");
-    await vi.waitFor(() => expect(master.running).toBe(false));
-    expect(seen).toHaveLength(0);
-    expect(master.lines().at(-1)!.text).toContain("otto-aside-openrouter");
-  });
-
-  it("나눠 맡기기 → 맡긴 일이 모두 끝나면 결과를 모아 한 번 보고, 키는 DB·감사 로그에 없다", async () => {
-    const { master, svc, seen, keys, db, audits } = makeMaster([
-      { role: "assistant", content: "두 곳에 나눠 맡겼습니다(먼저 쓴 글)", tool_calls: [call("c1", "assign", { profile: "a", task: "관리비 읽기" }), call("c2", "assign", { profile: "b", task: "메일 읽기" })] },
-      { role: "assistant", content: "a 에게 관리비, b 에게 메일을 맡겼어요." },
-      (msgs) => ({ role: "assistant", content: `결과: ${msgs.at(-1)!.content!.includes("[자동 알림] 맡긴 일 2개") ? "둘 다 끝" : "?"}` }),
-    ]);
-    master.say("관리비랑 메일 확인해 줘");
-    await vi.waitFor(() => expect(master.lines().some((l) => l.text.startsWith("결과:"))).toBe(true));
-    const kids = svc.listChats().filter((c) => c.source === "master");
-    expect(kids.map((c) => c.account!.slice(0, 2)).sort()).toEqual(["u0", "u2"]);
-    const ls = master.lines();
-    expect(ls.map((l) => [l.role, l.card?.kind ?? null, l.card?.profile ?? null])).toEqual([
-      ["me", null, null],
-      ["tool", "assign", "a"],
-      ["tool", "assign", "b"],
-      ["master", null, null],
-      ["event", null, null],
-      ["master", null, null],
-    ]);
-    expect(ls.at(-1)!.text).toBe("결과: 둘 다 끝");
-    // 도구를 부르며 먼저 쓴 글은 화면·목록 요약에 안 보인다(모델에는 그대로 넘어감)
-    expect(ls.some((l) => l.text.includes("먼저 쓴 글"))).toBe(false);
-    expect(seen[1]!.find((m) => m.role === "assistant")!.content).toContain("먼저 쓴 글");
-    // 두 번째 부름엔 도구 결과가 짝 맞춰 들어갔다
-    expect(seen[1]!.filter((m) => m.role === "tool").map((m) => m.tool_call_id)).toEqual(["c1", "c2"]);
-    expect(seen[0]![0]!.role).toBe("system");
-    expect(keys.every((k) => k === KEY)).toBe(true);
-    const dump = JSON.stringify(db.prepare("SELECT * FROM aside_master_messages").all()) + JSON.stringify(audits);
-    expect(dump).not.toContain("sk-or");
-    expect(audits.filter((a) => a.action === "aside.master.llm")).toHaveLength(3);
-    expect(audits.find((a) => a.action === "aside.exec")!.actor).toBe("master");
-  });
-
-  it("닫힌·모르는 프로필, 한 번에 맡기는 상한은 도구가 거절하고 모델에 까닭을 돌려준다", async () => {
-    const many = Array.from({ length: MAX_ASSIGN + 1 }, (_, i) => call(`m${i}`, "assign", { profile: "a", task: `일 ${i}` }));
-    const { master, seen, svc } = makeMaster([
-      { role: "assistant", content: "", tool_calls: [call("x1", "assign", { profile: "c", task: "닫힌 데" }), call("x2", "assign", { profile: "zz", task: "모름" })] },
-      { role: "assistant", content: "", tool_calls: many },
-      { role: "assistant", content: "끝" },
-      { role: "assistant", content: "보고" },
-    ]);
-    // 동시 상한(4)에 걸리지 않게 끝나지 않는 일로
-    (svc as unknown as { d: { maxRunning: number } }).d.maxRunning = 100;
-    master.say("많이 맡겨");
-    await vi.waitFor(() => expect(master.lines().some((l) => l.text === "끝")).toBe(true));
-    const tools = seen[1]!.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content!) as { ok: boolean; error?: string });
-    expect(tools[0]!.error).toContain("열려 있지 않습니다");
-    expect(tools[1]!.error).toContain("모르는 프로필");
-    const lim = seen[2]!.filter((m) => m.role === "tool").slice(2).map((m) => JSON.parse(m.content!) as { ok: boolean; error?: string });
-    expect(lim.filter((x) => x.ok)).toHaveLength(MAX_ASSIGN);
-    expect(lim.at(-1)!.error).toContain(`${MAX_ASSIGN}개까지만`);
-  });
-
-  it("생각 중엔 말을 받지 않고, 멈추면 멈춤 줄, 새로 시작 뒤엔 앞 대화를 넘기지 않는다", async () => {
-    let release!: () => void;
-    const m = make();
-    const seen: LlmMessage[][] = [];
-    const llm: Llm = ({ messages, signal }) => {
-      seen.push(messages);
-      return new Promise((res, rej) => {
-        release = () => res({ message: { role: "assistant", content: "네" } });
-        signal.addEventListener("abort", () => rej(new Error("aborted")));
-      });
-    };
-    const master = new MasterService({ db: m.db, tasks: m.svc, getKey: async () => KEY, llm, publish: () => {}, audit: () => {} });
-    master.say("첫 말");
-    await vi.waitFor(() => expect(seen).toHaveLength(1));
-    expect(() => master.say("또")).toThrow("생각하는 중");
-    master.stop();
-    await vi.waitFor(() => expect(master.running).toBe(false));
-    expect(master.lines().at(-1)!.text).toBe("멈췄습니다");
-    master.reset();
-    master.say("새 말");
-    await vi.waitFor(() => expect(seen).toHaveLength(2));
-    release();
-    await vi.waitFor(() => expect(master.running).toBe(false));
-    expect(seen[1]!.slice(1).map((x) => x.content)).toEqual(["새 말"]);
-  });
-
-  it("plain: 목록 한 줄은 마크다운 기호 없이", () => {
-    expect(plain("**둘 다 끝났어요.**\n\n- a: [링크](https://x) 값\n## 끝")).toBe("둘 다 끝났어요. a: 링크 값 끝");
-  });
-
-  it("모델: 기본 · 바꾸기 · 꼴 검사", () => {
-    const { master } = makeMaster([]);
-    expect(master.model()).toBe(DEFAULT_MODEL);
-    master.setModel("deepseek/deepseek-v4.1-flash");
-    expect(master.model()).toBe("deepseek/deepseek-v4.1-flash");
-    expect(() => master.setModel("rm -rf /")).toThrow("모델 이름 꼴");
-  });
-
-  it("API: 보기 · 말 · 모델 · 새로 시작, 키 값은 응답에 없다", async () => {
-    const { master, svc } = makeMaster([{ role: "assistant", content: "안녕" }]);
-    const app = asideRoutes(svc, { home: tmp, master });
-    const req = (p: string, method = "GET", b?: unknown) => app.request(p, { method, headers: { "content-type": "application/json" }, ...(b === undefined ? {} : { body: JSON.stringify(b) }) });
-    expect((await req("/aside/master/say", "POST", { text: "" })).status).toBe(400);
-    expect((await req("/aside/master/say", "POST", { text: "안녕" })).status).toBe(202);
-    await vi.waitFor(() => expect(master.running).toBe(false));
-    const g = await (await req("/aside/master")).text();
-    expect(g).not.toContain("sk-or");
-    expect(JSON.parse(g)).toMatchObject({ running: false, model: DEFAULT_MODEL, keyReady: true });
-    expect((await req("/aside/master/model", "PUT", { model: "x" })).status).toBe(400);
-    expect((await req("/aside/master/model", "PUT", { model: "anthropic/claude-haiku-5.5" })).status).toBe(200);
-    expect((await req("/aside/master/reset", "POST")).status).toBe(200);
-    const list = (await (await req("/aside")).json()) as { master: { last: string } };
-    expect(list.master.last).toBe("안녕");
-    expect((await asideRoutes(svc, { home: tmp }).request("/aside/master")).status).toBe(409);
-  });
-});
-
 describe("API", () => {
+  it("마스터를 뺐다(O-33): /aside/master 는 없고, 옛 master 줄은 표에 그대로 두고 보통 심부름(otto)으로 읽는다", async () => {
+    const { svc, db } = make();
+    const app = asideRoutes(svc, { home: tmp });
+    expect((await app.request("/aside/master")).status).toBe(404);
+    expect((await app.request("/aside/master/say", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "x" }) })).status).toBe(404);
+    const at = "2026-12-03T04:00:00Z";
+    db.prepare("INSERT INTO aside_chats (id, aside_id, account, source, title, status, created_at, updated_at) VALUES ('m1', NULL, NULL, 'master', '옛 일', 'done', ?, ?)").run(at, at);
+    expect(svc.listChats().find((c) => c.id === "m1")!.source).toBe("otto");
+    expect((db.prepare("SELECT source FROM aside_chats WHERE id = 'm1'").get() as { source: string }).source).toBe("master");
+    const list = (await (await app.request("/aside")).json()) as Record<string, unknown>;
+    expect(list).not.toHaveProperty("master");
+  });
+
   it("말 검사 · 404 · 대화 시작 · 대본 저장과 실행", async () => {
     const { svc } = make();
     const app = asideRoutes(svc, { home: tmp });

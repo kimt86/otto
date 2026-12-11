@@ -257,3 +257,10 @@
 - 폰 자리 줄 여섯: 360px 에서 칸 56×44, 375px 아래는 낱말을 14px 로 한 단 줄인다(숫자 알림이 옆 낱말에 붙지 않게).
 - 되돌리기: 이 커밋 revert(DB 표 바뀜 없음 — aside_kv 의 errand.seen.* 줄은 남아도 무해).
 - 자세히: apps/core/src/tasks/errand.ts, apps/web/src/errands.tsx·errands-model.ts, docs/design.md §5.8, NOTES.md 「2026-12-11 심부름 O-31」.
+
+## O-33 심부름에서 「마스터」를 뺀다 (2026-12-11 사용자)
+- 계기: 사용자 「심부름 화면에서 그.. aside 마스터는 이용 안하려구 마스터는 지워줘.」
+- 뺀 것(web): 심부름 첫 화면 낱말 「마스터」·하는 중 장의 마스터 줄, 자세히 맡기기의 「누구에게 · 마스터」와 「마스터에게 맡기기」, 마스터 화면(MasterView)과 그 CSS, api.ts 의 master 호출·타입, 대화 줄의 「마스터가 맡김」 낱말. 옛 주소 #/errands/master·#/workshop/aside/master 는 #/errands 로 옮겨 적는다. 이 기기에 저장된 맡길 곳 「master」는 프로필에 없으니 기본 프로필로 돌아간다(tasks-model pickProfile).
+- 뺀 것(core): tasks/master.ts(MasterService — OpenRouter 로 생각하고 프로필마다 맡기고 결과를 모음)·master-key.ts(Keychain otto-aside-openrouter 읽기), /api/aside/master* 다섯 길(이제 404), GET /api/aside 의 master 칸. 마스터 실행·결과 모으기 기다림·tasks.master 이벤트가 더는 없다. TaskService.start/say 의 source·actor 「master」 갈래도 뺐다.
+- 남긴 것(되돌릴 수 있게): DB 표 aside_master_messages·aside_kv 와 그 줄, aside_chats.source = 'master' 줄은 그대로(파괴적 마이그레이션 없음). 옛 master 줄은 읽을 때 otto 로 읽어 보통 심부름으로 보인다(낱말 없음 · 다시 이어 말하면 심부름 알림도 받음). Keychain 항목 otto-aside-openrouter 도 건드리지 않았다.
+- 되돌리기: 이 커밋 revert(표와 줄이 남아 있어 마스터 대화도 그대로 다시 보인다).

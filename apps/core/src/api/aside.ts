@@ -7,7 +7,6 @@ import os from "node:os";
 import path from "node:path";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import type { MasterService } from "../tasks/master.ts";
 import { asideImagePath, CODE_MAX, NAME_MAX, TaskError, TEXT_MAX, type TaskService } from "../tasks/service.ts";
 
 const Text = z.object({ text: z.string("말이 없습니다").trim().min(1, "말이 비었습니다").max(TEXT_MAX, `말은 ${TEXT_MAX.toLocaleString("en-US")}자까지`) });
@@ -31,8 +30,7 @@ const IMAGE_MAX = 20 * 1024 * 1024;
 
 const first = (issues: readonly { message: string }[]) => issues[0]?.message ?? "형식이 맞지 않습니다";
 
-export function asideRoutes(svc: TaskService, opts: { home?: string; master?: MasterService | null } = {}): Hono {
-  const master = opts.master ?? null;
+export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hono {
   const home = opts.home ?? os.homedir();
   const app = new Hono();
   const fail = (c: Context, e: unknown) => {
@@ -44,10 +42,10 @@ export function asideRoutes(svc: TaskService, opts: { home?: string; master?: Ma
     return r.success ? { ok: true, data: r.data } : { ok: false, res: c.json({ error: "bad_request", message: first(r.error.issues) }, 400) };
   };
 
-  /** 목록: 대화(새것부터)와 대본, 마스터 요약. 읽을 때마다 놓친 대화 가져오기를 건다(15초에 한 번까지, 기다리지 않음 — 들어오면 tasks.updated) */
+  /** 목록: 대화(새것부터)와 대본. 읽을 때마다 놓친 대화 가져오기를 건다(15초에 한 번까지, 기다리지 않음 — 들어오면 tasks.updated) */
   app.get("/aside", (c) => {
     void svc.sync().catch(() => null);
-    return c.json({ available: svc.available, chats: svc.errands(), scripts: svc.listScripts(), master: master ? master.summary() : null });
+    return c.json({ available: svc.available, chats: svc.errands(), scripts: svc.listScripts() });
   });
 
   /** 심부름(O-31) 가벼운 읽기: 수(확인 필요 · 하는 중)와 최근 심부름 — 자리 줄 숫자·목차 단·찾기. Aside 를 부르지 않는다(가져오기 없음) */
@@ -60,49 +58,6 @@ export function asideRoutes(svc: TaskService, opts: { home?: string; master?: Ma
   app.post("/aside/sync", async (c) => {
     try {
       return c.json(await svc.sync(true));
-    } catch (e) {
-      return fail(c, e);
-    }
-  });
-
-  // ── 마스터 ──
-  const noMaster = (c: Context) => c.json({ error: "task", message: "마스터를 쓸 수 없습니다" }, 409);
-  app.get("/aside/master", async (c) => {
-    if (!master) return noMaster(c);
-    return c.json({ lines: master.lines(), running: master.running, model: master.model(), keyReady: await master.keyReady() });
-  });
-  app.post("/aside/master/say", async (c) => {
-    if (!master) return noMaster(c);
-    const b = await body(c, Text);
-    if (!b.ok) return b.res;
-    try {
-      master.say(b.data.text);
-      return c.json({ ok: true }, 202);
-    } catch (e) {
-      return fail(c, e);
-    }
-  });
-  app.post("/aside/master/stop", (c) => {
-    if (!master) return noMaster(c);
-    master.stop();
-    return c.json({ ok: true });
-  });
-  app.post("/aside/master/reset", (c) => {
-    if (!master) return noMaster(c);
-    try {
-      master.reset();
-      return c.json({ ok: true });
-    } catch (e) {
-      return fail(c, e);
-    }
-  });
-  app.put("/aside/master/model", async (c) => {
-    if (!master) return noMaster(c);
-    const b = await body(c, z.object({ model: z.string("모델이 없습니다").max(160) }));
-    if (!b.ok) return b.res;
-    try {
-      master.setModel(b.data.model);
-      return c.json({ ok: true, model: master.model() });
     } catch (e) {
       return fail(c, e);
     }

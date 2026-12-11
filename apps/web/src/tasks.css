@@ -468,11 +468,6 @@ a.tasks-line__in:hover .tasks-line__title {
   color: var(--ink-2);
   word-break: keep-all;
 }
-.tasks-disp__head {
-  margin: 0 0 var(--s-1);
-  color: var(--ink-3);
-}
-
 /* 지면 끝 입력 한 줄 */
 .tasks-end {
   margin-top: var(--s-7);
@@ -626,28 +621,6 @@ a.tasks-line__in:hover .tasks-line__title {
 }
 .tasks-pre--bad {
   color: var(--seal);
-}
-
-/* ── 마스터 ── */
-.tasks-model {
-  display: grid;
-  gap: var(--s-3);
-  margin-top: var(--s-6);
-}
-.tasks-model__now {
-  margin: 0;
-  color: var(--ink-3);
-}
-.tasks-model__picks {
-  margin: 0;
-}
-.tasks-key {
-  display: grid;
-  gap: var(--s-1);
-  margin: var(--s-6) 0 0;
-}
-.tasks-key code {
-  font-family: var(--font-mono);
 }
 
 /* ── 새 세션 시트(new-session.tsx) ── */

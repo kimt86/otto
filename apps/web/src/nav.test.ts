@@ -55,7 +55,7 @@ describe("심부름 주소(O-31)", () => {
     const id = "0f0e0d0c-0b0a-4908-8706-050403020100";
     expect(parseHash("#/workshop/aside")).toEqual({ route: tab("errands"), canonical: "#/errands" });
     expect(parseHash(`#/workshop/aside/c/${id}`)).toEqual({ route: tab("errands", "c", id), canonical: `#/errands/c/${id}` });
-    expect(parseHash("#/workshop/aside/master")).toEqual({ route: tab("errands", "master"), canonical: "#/errands/master" });
+    expect(parseHash("#/workshop/aside/master")).toEqual({ route: tab("errands"), canonical: "#/errands" });
     expect(parseHash("#/tasks/x")).toEqual({ route: tab("errands"), canonical: "#/errands" });
     expect(parseHash(`#/errands/c/${id}`)).toEqual({ route: tab("errands", "c", id), canonical: null });
   });

@@ -459,7 +459,6 @@ export function App() {
             core["talk.project"]!(ev, info);
           },
           "tasks.script_updated": () => setTasksKey((k) => k + 1),
-          "tasks.master": () => setTasksKey((k) => k + 1),
           "cc.usage_updated": () => setUsageKey((k) => k + 1),
           // 들은 것: 대화 줄 · 안 칸 자료(자막은 몇 초마다 와도 이 화면이 열려 있을 때만 받는다)
           "candidates.changed": (ev, info) => {

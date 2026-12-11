@@ -3,7 +3,6 @@
 // 심부름 탭 path(#/errands 뒤 조각)를 tasksRoute(path) 로 TasksSpace 의 route 로 바꾼다.
 export const TASKS_HASH = "#/errands";
 export const TASKS_NEW_HASH = `${TASKS_HASH}/new`;
-export const TASKS_MASTER_HASH = `${TASKS_HASH}/master`;
 export const taskChatHash = (id: string) => `${TASKS_HASH}/c/${encodeURIComponent(id)}`;
 export const taskScriptHash = (id: number) => `${TASKS_HASH}/s/${id}`;
 
@@ -11,15 +10,13 @@ export interface TasksRoute {
   chat?: string;
   script?: number;
   fresh?: boolean;
-  master?: boolean;
 }
 
-/** 심부름 탭 path → TasksSpace route. 모르는 하위 주소는 첫 화면({}) */
+/** 심부름 탭 path → TasksSpace route. 모르는 하위 주소는 첫 화면({}) — 마스터를 뺀(O-33) 옛 #/errands/master 도 여기로 */
 export function tasksRoute(path: readonly string[]): TasksRoute {
   const [a, b] = path;
   if (a === undefined) return {};
   if (a === "new" && b === undefined) return { fresh: true };
-  if (a === "master" && b === undefined) return { master: true };
   if (a === "c" && b && /^[0-9a-f-]{36}$/.test(b)) return { chat: b };
   if (a === "s" && b && /^\d{1,9}$/.test(b)) return { script: Number(b) };
   return {};

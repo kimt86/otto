@@ -6,8 +6,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildCore, type Core } from "../core.ts";
-import { MemorySecrets } from "../memory-secrets.ts";
-import { asideOpenRouterKey, MASTER_KEY_ITEM } from "../tasks/master-key.ts";
 import type { AsideCli, AsideInspect, AsideProfiles, AsideTurn } from "../tasks/aside-cli.ts";
 import type { AsideChat } from "../tasks/service.ts";
 import { createAsideModule } from "./aside.ts";
@@ -174,28 +172,13 @@ describe("맡긴 일 모듈 — 프로젝트 묶기", () => {
     const c = await make({ background: false, cli });
     const list = await call(c, "GET", "/aside");
     expect(list.status).toBe(200);
-    expect(list.body).toMatchObject({ available: false, chats: [], master: null });
+    expect(list.body).toMatchObject({ available: false, chats: [] });
+    expect(list.body).not.toHaveProperty("master");
     const r = await call(c, "POST", "/aside/chats", { text: "가짜 일" });
     expect(r.status).toBe(409);
     expect(r.body.message).toContain("OTTO_BACKGROUND=off");
     expect(cli.calls).toEqual([]);
     expect(c.modules.map((m) => m.name)).toContain("aside");
-  });
-});
-
-describe("마스터 키(otto-aside-openrouter)", () => {
-  it("비밀 저장소에서 읽고 5분 캐시, 없으면 10초만 기억", async () => {
-    expect(MASTER_KEY_ITEM).toBe("otto-aside-openrouter");
-    const secrets = new MemorySecrets();
-    let t = 0;
-    const get = asideOpenRouterKey(secrets, { now: () => t });
-    expect(await get()).toBeUndefined();
-    await secrets.set(MASTER_KEY_ITEM, "fake-key");
-    t += 11_000;
-    expect(await get()).toBe("fake-key");
-    await secrets.set(MASTER_KEY_ITEM, "fake-key-2");
-    t += 60_000;
-    expect(await get()).toBe("fake-key");
   });
 });
 

@@ -175,8 +175,8 @@ export interface TaskChat {
   asideId: string | null;
   /** Aside 계정·프로필(u<n>:<프로필 id>, 12-03 둘째 판). null 은 Aside 기본 */
   account: string | null;
-  /** otto OTTO 에서 맡김 · aside 맥서버 Aside 에서 직접 한 대화(가져옴) · master 마스터가 맡김(모모 12-03 셋째 판) */
-  source: "otto" | "aside" | "master";
+  /** otto OTTO 에서 맡김 · aside 맥서버 Aside 에서 직접 한 대화(가져옴). 마스터(O-33 에 뺌)가 맡긴 옛 줄도 otto 로 온다 */
+  source: "otto" | "aside";
   /** 묶인 프로젝트(U34 — projects.id). null 은 「그 밖」 */
   projectId: string | null;
   title: string;
@@ -240,19 +240,6 @@ export interface AsideProfile {
   email: string | null;
   /** Aside 에서 열려 있는지(아니면 맡길 수 없음) */
   connected: boolean;
-}
-/** Aside 마스터(12-03 셋째 판) 한 줄. tool 줄의 card 는 맡김 카드 */
-export interface MasterLine {
-  id: number;
-  role: "me" | "master" | "tool" | "event";
-  text: string;
-  card: { kind: "assign" | "follow_up" | "stop" | "status"; chatId: string | null; profile: string | null; task: string; ok: boolean } | null;
-  createdAt: string;
-}
-export interface MasterSummary {
-  running: boolean;
-  last: string | null;
-  at: string | null;
 }
 export interface AsideProfiles {
   profiles: AsideProfile[];
@@ -1437,13 +1424,8 @@ export const api = {
   ccNoteEdit: (id: number, patch: { text?: string; done?: boolean; sent?: true }) => call<{ note: CcNote }>(`/api/cc/notes/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   ccNoteDelete: (id: number) => call<{ ok: true }>(`/api/cc/notes/${id}`, { method: "DELETE" }),
   // 맡긴 일(U34 — core api/aside.ts, 경로 /api/aside/*)
-  taskList: () => call<{ available: boolean; chats: TaskChat[]; scripts: TaskScript[]; master?: MasterSummary | null }>("/api/aside"),
+  taskList: () => call<{ available: boolean; chats: TaskChat[]; scripts: TaskScript[] }>("/api/aside"),
   asideSync: () => call<{ added: number; updated: number; failed: number }>("/api/aside/sync", { method: "POST" }),
-  master: () => call<{ lines: MasterLine[]; running: boolean; model: string; keyReady: boolean }>("/api/aside/master"),
-  masterSay: (text: string) => call<{ ok: true }>("/api/aside/master/say", { method: "POST", body: JSON.stringify({ text }) }),
-  masterStop: () => call<{ ok: true }>("/api/aside/master/stop", { method: "POST" }),
-  masterReset: () => call<{ ok: true }>("/api/aside/master/reset", { method: "POST" }),
-  masterModel: (model: string) => call<{ ok: true; model: string }>("/api/aside/master/model", { method: "PUT", body: JSON.stringify({ model }) }),
   errands: (limit = 60) => call<{ check: number; running: number; errands: TaskChat[] }>(`/api/aside/errands?limit=${limit}`),
   errandSeen: (id: string) => call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}/seen`, { method: "POST" }),
   taskChat: (id: string) => call<{ chat: TaskChat; messages: TaskMessage[] }>(`/api/aside/chats/${encodeURIComponent(id)}`),

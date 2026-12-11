@@ -193,8 +193,12 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
   const oldAside = path.match(/^#\/workshop\/aside(\/.*)?$/);
   if (oldAside) {
     const to = withQuery(`${ERRANDS_HASH}${oldAside[1] ?? ""}`, q);
-    return { route: parseHash(to).route, canonical: to };
+    const r = parseHash(to);
+    return { route: r.route, canonical: r.canonical ?? to };
   }
+
+  // 마스터(O-33 에 뺌)의 옛 주소 #/errands/master → 심부름 첫 화면
+  if (path === `${ERRANDS_HASH}/master`) return { route: { view: "tab", tab: "errands", path: [] }, canonical: ERRANDS_HASH };
 
   // 탭: #/<탭>(/조각…)
   const head = path.match(/^#\/[a-z]+/)?.[0] ?? "";

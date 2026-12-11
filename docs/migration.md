@@ -126,6 +126,7 @@
 - `apps/web/src/news-feed*`·`apps/web/src/news-waiting.tsx`·`apps/web/src/threads.tsx`·`apps/web/src/fold.tsx` — 마무리 걷어내기(D2-9): 소식 목록·소식 기다림·여러 대화 시트·접기 상자는 새 화면(오늘 리드·OTTO 대화 otto/·기록 접은 줄)이 맡아 쓰는 곳이 없어져 지웠다(docs/open-items.md D2-9)
 - `apps/core/src/cc/opencode*`·`apps/core/src/api/cc-opencode*`·`apps/core/src/cc-to-opencode*`·`apps/web/src/cc-screen/opencode*`·`scripts/cc-to-opencode*`·`scripts/opencode-serve*` — opencode 로 이어 하기. U09·U10·U40 에서 옮겼다가 2026-12-10 사용자 요청으로 지움(decisions O-21)
 - `apps/web/src/cc-screen/docs-*`·`apps/web/src/cc-screen/docs.css`·`apps/web/src/cc-screen/docs.test.tsx`·`apps/web/src/cc-screen/use-docs.ts` — 세션 「문서」 탭. U40 에서 옮겼다가 2026-12-10 Teo 식 「파일」 탭으로 바꾸며 지움(decisions O-24). 새 코드는 apps/web/src/cc-screen/files-*(CURRENT 읽기는 current-model.ts)
+- `apps/core/src/tasks/master*` — Aside 마스터(여러 프로필에 나눠 맡기기)는 U34 에서 옮겼다가 O-33(2026-12-11 사용자 「마스터는 지워줘」)에 뺐다. 표 aside_master_messages·aside_kv 는 남김
 - org_* 표 관련 코드 — 모모에도 코드 없음(표만 마이그레이션 9)
 
 ## 3. 새로 만드는 것

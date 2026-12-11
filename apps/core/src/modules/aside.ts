@@ -1,9 +1,9 @@
-// 맡긴 일 모듈(U34): Aside 대화·대본·마스터 + 프로젝트 묶기. API /api/aside/*(api/aside.ts).
+// 맡긴 일 모듈(U34): Aside 대화·대본 + 프로젝트 묶기. API /api/aside/*(api/aside.ts).
 // 모모 main.ts 의 「맡긴 일」 덩어리를 모듈로 옮겼다.
-// - setup: TaskService·MasterService 를 만든다(바깥을 건드리지 않음). Aside CLI 는 OTTO_ASIDE_BIN 파일이 있고 뒤 작업이 켜졌을 때만 붙인다 —
+// - setup: TaskService 를 만든다(바깥을 건드리지 않음). Aside CLI 는 OTTO_ASIDE_BIN 파일이 있고 뒤 작업이 켜졌을 때만 붙인다 —
 //   OTTO_BACKGROUND=off(시험·dry-run)면 CLI 를 붙이지 않아 Aside 를 한 번도 부르지 않는다(목록·대본 보기만, 맡기기는 409 와 까닭).
 // - background: recover(하는 중이던 대화 다시 따라가기·놓친 대화 가져오기 1분 타이머). OTTO_BACKGROUND=off 면 안 불려 폴링이 안 돈다.
-// - 마스터 OpenRouter 키는 비밀 저장소 otto-aside-openrouter(OTTO_SECRETS=memory 면 Keychain 을 안 씀).
+// - 마스터(여러 프로필에 나눠 맡기기)는 O-33 로 뺐다 — aside_master_messages·aside_kv 표와 옛 줄은 그대로 둔다.
 // - 감사 로그: 서비스가 exec·resume·steer·stop·repl·project 를 repo.audit 으로 남긴다(말·대본은 길이만).
 // projects 모듈 뒤에 와야 한다(projects 표를 읽어 묶고 권함).
 import { existsSync } from "node:fs";
@@ -11,8 +11,6 @@ import { asideRoutes } from "../api/aside.ts";
 import type { OttoModule } from "../core.ts";
 import { RealAsideCli, type AsideCli } from "../tasks/aside-cli.ts";
 import { errandNotice } from "../tasks/errand.ts";
-import { MasterService } from "../tasks/master.ts";
-import { asideOpenRouterKey } from "../tasks/master-key.ts";
 import { TaskService } from "../tasks/service.ts";
 
 declare module "../core.ts" {
@@ -29,11 +27,10 @@ export interface AsideModuleOptions {
 
 export function createAsideModule(o: AsideModuleOptions = {}): OttoModule {
   let tasks: TaskService | null = null;
-  let master: MasterService | null = null;
   return {
     name: "aside",
     setup(ctx) {
-      const { cfg, repo, bus, secrets, services, log } = ctx;
+      const { cfg, repo, bus, services, log } = ctx;
       if (!services.get("projects")) throw new Error("aside 모듈은 projects 모듈 뒤에 와야 한다");
       const bin = cfg.aside.bin && existsSync(cfg.aside.bin) ? cfg.aside.bin : null;
       let cli: AsideCli | null = null;
@@ -61,19 +58,17 @@ export function createAsideModule(o: AsideModuleOptions = {}): OttoModule {
         const n = e ? errandNotice(e) : null;
         if (n) void ctx.notify.notify(n).catch((err: unknown) => log(`심부름 알림 실패: ${err instanceof Error ? err.message : String(err)}`));
       });
-      master = cli ? new MasterService({ db: repo.db, tasks, getKey: asideOpenRouterKey(secrets), publish, audit, log }) : null;
       services.provide("aside", tasks);
     },
     routes: {
       web() {
-        return asideRoutes(tasks!, { master });
+        return asideRoutes(tasks!);
       },
     },
     background() {
       tasks?.recover();
     },
     close() {
-      master?.close();
       tasks?.close();
     },
   };

@@ -254,3 +254,7 @@
 - 함정: 미리 보기 seed 의 끝난 Aside 줄은 kind say 로 들어가 결과 한 줄이 없었다 → 끝난 것은 answer 로(scripts/preview/build.ts), 확인 필요 둘(물음·결제 물음)을 더함.
 - 미리 보기: OTTO_ASIDE_BIN=off 라 core 가 available:false 를 낸다 → 스크린숏은 CDP addScriptToEvaluateOnNewDocument 로 /api/aside 응답의 available 만 true 로 바꿔 그렸다(보내기는 안 함). 같은 Chrome 프로필이면 입력 초안(useDraft)이 남아 다음 캡처 입력칸에 보인다 — 캡처 전 localStorage 를 비운다.
 - 측정(시험 core 28871, headless Chrome 28879): 360×780 자리 줄 칸 56×44 여섯(낱말 좌우 끝 x: 오늘 28–52 … 들은 것 301–339, 작업실 숫자 끝과 들은 것 사이 약 11px). 390 에서도 잘림 없음.
+
+## 2026-12-11 심부름 마스터 뺌(decisions O-33)
+- 결정: Aside 마스터(여러 프로필에 나눠 맡기기)를 web·core 에서 뺐다. 표(aside_master_messages·aside_kv)와 aside_chats.source='master' 줄은 남긴다 — service.ts sourceOf 가 'master' 를 otto 로 읽는다(표 값은 그대로).
+- 함정: 옛 맡길 곳 값 「master」가 localStorage otto.aside.profile 에 남아 있을 수 있다 → pickProfile 이 프로필에 없는 값으로 보고 기본 프로필로. #/errands/master 는 nav.ts parseHash 가 #/errands 로 옮겨 적는다.
