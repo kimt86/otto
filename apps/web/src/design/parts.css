@@ -737,20 +737,16 @@ button.d-row__line:active {
 }
 
 .d-wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  /* 따옴표 잠금 조합 ❛TT❛(O-36) — 142:40. 22px 높이에서 T 의 가로 획·삐침이 약 2px(17px 이면 1.5px 라 흐림) */
+  display: block;
+  height: 22px;
+  width: auto;
+  aspect-ratio: 142 / 40;
   color: var(--ink);
+  flex: none;
 }
-.d-wordmark__dot {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--r-round);
-  background: var(--seal);
+.d-wordmark__seal {
+  fill: var(--seal);
 }
 
 /* ── 낱말 줄·눈금 ─────────────────────────────────── */

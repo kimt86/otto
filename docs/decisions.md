@@ -297,3 +297,11 @@
 - 그대로 둔 것: 앱 안 왼쪽 목차 단 워드마크 「● OTTO」와 인주 점 상태 표시(OttoDot). 잠금 조합(otto-lockup)은 나중에 워드마크 자리에 쓸 수 있으나 지금은 정하지 않았다(docs/open-items.md).
 - 어두운 앱 아이콘(otto-mark-app-dark.svg)은 원본으로만 둔다 — PWA manifest 에 어두운 아이콘 칸이 없다.
 - 되돌리기: 이 커밋 revert(데이터·주소 바뀜 없음). 설치된 앱은 아이콘 주소가 다시 바뀌어야 옛 그림으로 돌아간다.
+
+## O-36 앱 안 워드마크를 잠금 조합 ❛TT❛ 로 바꾼다 (2026-12-11 사용자)
+- 계기: 사용자 「왼쪽 위 로고도 따옴표 글자판으로 바꿔줘」 — O-35 에서 미뤄 둔 워드마크 자리(open-items)를 정했다.
+- 바꾼 것: `Wordmark`(apps/web/src/design/otto-dot.tsx)를 명조 글자 「● OTTO」에서 인라인 SVG ❛TT❛ 로. 원본 docs/brand/otto-lockup-*.svg 의 글자 부분만(viewBox 0 0 142 40, 판 여백 뺌). 먹(따옴·T)은 currentColor(= --ink), 닫는 O 는 var(--seal) — 밝은·어두운 테마가 토큰을 따라 바뀐다(어두운 판 #EC7653 = 원본 dark 와 같음). 화면 읽기 이름은 role=img aria-label 「OTTO」.
+- 높이 22px(가로 약 78px). 까닭: 원본에서 T 의 가로 획·삐침 두께가 약 3.6/40 이라 22px 에서 약 2px, 옛 글자 크기 17px 이면 약 1.5px 로 흐리다. 1440 밝은·어두운 스크린숏에서 가는 획이 보였다. 왼쪽 끝 x=32 로 목차 번호(01…)와 같은 세로줄(잰 값: 워드마크 left 32, .shell-toc__no left 32).
+- 쓰이는 곳: 넓은 화면 목차 단 위(#/today 링크) · 로그인/오류 화면(Gate·Crash) · 부품 견본. 폰 화면에는 워드마크가 없다(390 에서 보이는 .d-wordmark 0개) — 폰 OTTO 표식은 데스크의 OttoDot 그대로.
+- 인주 점 ● 은 뺐다. 워드마크 앞 점은 aria-hidden 인 고정 꾸밈이었고 상태를 나타내지 않았다(상태는 데스크 OttoDot·맨 아래 StatusDot 이 따로 낸다). 인주 자리는 닫는 따옴이 맡는다. 바쁠 때 숨쉬기는 넣지 않았다 — 목차 단은 OTTO 상태를 받지 않고, 상태 표시는 OttoDot 한 곳에 둔다(추천값).
+- 되돌리기: 이 커밋 revert(데이터 바뀜 없음).

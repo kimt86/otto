@@ -257,9 +257,15 @@ describe("OTTO 점·Stage·아이콘", () => {
     expect(html(<OttoDot square />)).toContain("d-otto--square");
     expect(html(<OttoDot label="" />)).toContain('aria-hidden="true"');
   });
-  it("Wordmark: 명조 대문자 OTTO + 인주 점", () => {
-    expect(html(<Wordmark />)).toBe('<span class="d-wordmark"><span class="d-wordmark__dot" aria-hidden="true"></span>OTTO</span>');
-    expect(css).toMatch(/\.d-wordmark \{[^}]*letter-spacing: 0\.12em/);
+  it("Wordmark: 따옴표 잠금 조합 ❛TT❛ — 이름 OTTO, 먹은 currentColor, 닫는 O 는 인주(O-36)", () => {
+    const h = html(<Wordmark />);
+    expect(h).toMatch(/^<svg class="d-wordmark" viewBox="0 0 142 40" role="img" aria-label="OTTO"/);
+    expect(h.match(/<path /g)).toHaveLength(4);
+    expect(h.match(/fill="currentColor"/g)).toHaveLength(3);
+    expect(h).toContain('class="d-wordmark__seal"');
+    expect(h).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(css).toMatch(/\.d-wordmark \{[^}]*height: 22px/);
+    expect(css).toMatch(/\.d-wordmark__seal \{[^}]*fill: var\(--seal\)/);
   });
   it("Stage: 어두운 토큰을 강제하는 판", () => {
     expect(html(<Stage label="듣는 중">x</Stage>)).toBe('<section class="d-dark d-stage" aria-label="듣는 중">x</section>');
