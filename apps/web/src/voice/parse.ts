@@ -7,7 +7,9 @@
 //     「심부름 눌러」처럼 누르기 꼴이어도 이름이 자리면 가기로 본다(목차 단·자리 줄 둘 다 있어도 헷갈리지 않게)
 //   - 누르기: 「<이름> 눌러·클릭·선택·열어」 → 보이는 단추·링크 중 그 이름
 //   - 번호(V3): 「번호 보여 줘」(보이는 누를 것 모두에 번호) · 「번호 지워」 · 「2번」·「두 번째」·「3번 눌러」(띄운 번호 고르기)
-//   - 그 밖은 null(웹이 core /api/voice/interpret 로 모델에 묻는다)
+//   - 확인(V4): 「응」·「네」·「눌러」(위험 단추 물음에 답) · 「아니」·「취소」(물음·번호 거두기)
+//   - 치기(V4): 「세션에 테스트 돌려 줘라고 쳐 줘」·「…라고 써 줘」 → 입력칸에 그 글 · 「보내」·「전송」 → 보내기 · 「입력 지워」 → 비우기
+//   - 그 밖은 null — 「오토야」로 부른 말이면 OTTO 에게 넘기고, 아니면 core /api/voice/interpret 로 모델에 묻는다(act.ts)
 import { GO_KEYS, type GoTarget } from "../shell/keys.ts";
 
 export type ScrollHow = "up" | "down" | "top" | "bottom";
@@ -20,7 +22,31 @@ export type VoiceIntent =
   | { kind: "click"; name: string; say: string }
   | { kind: "numbers" }
   | { kind: "hideNumbers" }
-  | { kind: "pick"; n: number };
+  | { kind: "pick"; n: number }
+  | { kind: "yes" }
+  | { kind: "no" }
+  | { kind: "type"; text: string; session: boolean }
+  | { kind: "send" }
+  | { kind: "clearText" };
+
+/** 「오토야」로 부른 말인가 — 부름을 뗀 나머지(없으면 null) */
+export function calledOtto(said: string): string | null {
+  const m = /^\s*오토(?:야|아|[\s,.!~])[\s,.!~]*(.*)$/s.exec(said.normalize("NFC"));
+  const rest = m?.[1]?.trim();
+  return m && rest ? rest : null;
+}
+
+/**
+ * 「…라고 쳐 줘」(순수, 빈칸 살린 원래 말에서): 칠 글과 세션을 집었는지. 아니면 null.
+ * 「세션에(게)」·「입력창에」·「여기에」는 앞에서 뗀다. 칠 글 끝의 문장 부호는 둔다(받아쓰기가 붙인 것만 뗌).
+ */
+export function parseType(said: string): { text: string; session: boolean } | null {
+  const s = said.normalize("NFC").trim().replace(/^오토(?:야|아)?[\s,]*/, "");
+  const m = /^(?:(세션|입력창|입력칸|여기)(?:에게|에|한테)\s*)?(.+?)\s*(?:이?라고|하고)\s*(?:쳐|써|적어|입력해|넣어)\s*(?:줘|줘요|주세요|봐)?[.!?。]*$/s.exec(s);
+  if (!m) return null;
+  const text = m[2]!.trim().replace(/^["'「『]|["'」』]$/g, "").trim();
+  return text ? { text, session: m[1] === "세션" } : null;
+}
 
 const SINO: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
 const NATIVE: Record<string, number> = { 한: 1, 하나: 1, 첫: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9 };
@@ -82,6 +108,12 @@ function sayName(said: string): string {
 export function parseVoice(said: string): VoiceIntent | null {
   const s = compact(said);
   if (!s) return null;
+  const typed = parseType(said);
+  if (typed) return { kind: "type", ...typed };
+  if (/^(응|네|예|그래|좋아|맞아|눌러|눌러줘|확인|오케이|ok|yes)(요)?$/.test(s)) return { kind: "yes" };
+  if (/^(아니|아니야|아니요|아뇨|아냐|취소|취소해|됐어|안눌러|누르지마|하지마|노|no)$/.test(s)) return { kind: "no" };
+  if (/^(보내|보내줘|보내요|보내기|전송|전송해|엔터)$/.test(s)) return { kind: "send" };
+  if (/^(입력|글|입력창|입력칸|쓴거|친거)(다)?(지워|지워줘|비워|비워줘)$/.test(s)) return { kind: "clearText" };
   if (/^(그만|그만해|그만듣기|듣기그만|(말로|음성)조작(꺼|끄기|그만|끝|종료)(줘|해)?)$/.test(s)) return { kind: "stop" };
   if (/^(뒤로|뒤로가|뒤로가기|이전|이전화면|전화면|돌아가|돌아가기)(줘|자)?$/.test(s)) return { kind: "back" };
 

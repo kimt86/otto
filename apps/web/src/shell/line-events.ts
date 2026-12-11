@@ -3,6 +3,7 @@
 //   - 대화 열기: CHAT_SHEET_EVENT {text?, threadId?, context} — chat-sheet.tsx ChatSheetHost 가 받는다(폰은 시트, 넓은 화면은 OTTO 여백 단).
 //   - 시키기 열기: DISPATCH_EVENT {dispatch, text, context, projectId?, name?} — projects/dispatch-sheet.tsx DispatchHost 가 받는다(프로젝트 방 머리 등).
 //   - OTTO 줄 채우기: LINE_FILL_EVENT {text} — 예시 줄·SlotLine 을 누르면 OTTO 줄에 글이 채워진다.
+//   - OTTO 줄로 보내기: LINE_SEND_EVENT {text} — 음성 조작에서 「오토야 …」로 부른 말(O-37 V4). 줄에 친 것처럼 보낸다(줄의 글은 그대로).
 //   - 데스크 영수증: DESK_RECEIPT_EVENT {what, onUndo?} — 화면 안 일(기록장 줄 지우기 등)의 영수증도 데스크 위 한 자리에 띄운다(한 번에 하나).
 import { isDispatchText } from "../projects/dispatch-model.ts";
 import { chatThreadOfHash, parseHash, screenOf, tabOf, type Route, type Tab } from "../nav.ts";
@@ -13,6 +14,8 @@ export const CHAT_SHEET_EVENT = "otto:chat-sheet";
 export const DISPATCH_EVENT = "otto:dispatch";
 /** OTTO 줄 채우기 이벤트 이름(CustomEvent<{ text: string }>) */
 export const LINE_FILL_EVENT = "otto:line-fill";
+/** OTTO 줄로 보내기 이벤트 이름(CustomEvent<{ text: string }>) */
+export const LINE_SEND_EVENT = "otto:line-send";
 
 /** 대화 맥락: 지금 보는 자리와 화면 id(nav.ts screenOf) — core 비서는 <view> 로 받는다(NOTES U04) */
 export type AskContext = { tab: Tab; screen: string };
@@ -113,4 +116,16 @@ export function onLineFill(fn: (text: string) => void, target: EventTarget | nul
   const h = (e: Event) => fn((e as CustomEvent<{ text: string }>).detail.text);
   target?.addEventListener(LINE_FILL_EVENT, h);
   return () => target?.removeEventListener(LINE_FILL_EVENT, h);
+}
+
+/** OTTO 줄로 글을 보낸다(줄에 친 것처럼 — 말 명령·대화가 맡는다) */
+export function sendLine(text: string, target: EventTarget | null = defaultTarget()): void {
+  target?.dispatchEvent(new CustomEvent<{ text: string }>(LINE_SEND_EVENT, { detail: { text } }));
+}
+
+/** OTTO 줄로 보내기 이벤트를 듣는다 */
+export function onLineSend(fn: (text: string) => void, target: EventTarget | null = defaultTarget()): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<{ text: string }>).detail.text);
+  target?.addEventListener(LINE_SEND_EVENT, h);
+  return () => target?.removeEventListener(LINE_SEND_EVENT, h);
 }

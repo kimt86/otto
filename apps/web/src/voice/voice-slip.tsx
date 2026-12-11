@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { api } from "../api.ts";
 import { Icon } from "../design/icon.tsx";
+import { sendLine } from "../shell/line-events.ts";
 import { domEnv, handleUtterance } from "./act.ts";
 import { voiceMode, type VoiceState } from "./voice-mode.ts";
 import "./voice.css";
@@ -59,7 +60,10 @@ export function mountVoiceSlip(): void {
 /** 모드를 켜고 쪽지를 띄운다 — 단추가 부른다. 말 한 마디는 act.ts 가 화면에 한다(V2) */
 export function toggleVoiceMode(onError: (m: string) => void): void {
   mountVoiceSlip();
-  const env = domEnv(() => voiceMode.stop(), api.voiceInterpret);
+  const env = domEnv(() => voiceMode.stop(), api.voiceInterpret, (text) => sendLine(text));
   voiceMode.setHandler((text) => handleUtterance(text, env));
+  const was = voiceMode.get().phase;
   voiceMode.toggle(onError);
+  // 켤 때 core 의 열어 둔 모델 세션을 미리 띄운다(첫 물음이 프로세스 시작을 기다리지 않게 — V4)
+  if (was === "off") void api.voiceWarm().catch(() => {});
 }

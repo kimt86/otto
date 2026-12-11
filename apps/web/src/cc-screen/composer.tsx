@@ -8,7 +8,7 @@
 // 아래에 안내 줄 한 줄. 띠가 보이면 입력창 옆 중지 버튼은 숨긴다. 입력창 Esc = 중지, Tab·→ = 채우기(폰은 버튼만).
 // 슬래시 명령(2차 B): 입력창 글 전체가 `/단어` 면 위에 명령·스킬 목록(listbox). ↑↓ 옮기기, Enter·Tab 넣기(보내지 않음), Esc 닫기(중지보다 먼저),
 // 폰은 누르면 넣기. 넣은 `/이름 ` 뒤가 비면 인자 안내를 입력창 안에 흐리게.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDraft } from "../drafts.ts";
 import { api, AuthError, type CcSession, type PromptFile, type PromptImage } from "../api.ts";
 import { attachError, extOf, formatSize, isImageFile, MAX_FILES, middleEllipsis, planAttach, readAttachment } from "../prompt-file.ts";
@@ -26,6 +26,8 @@ import { SLASH_LIST_ID, SlashList, slashOptionId } from "./slash-list.tsx";
 import { useCommands } from "./use-commands.ts";
 import { sendBlock, sentPreview } from "./send-rules.ts";
 import { DictateButton } from "../dictate-button.tsx";
+import { voiceMode } from "../voice/voice-mode.ts";
+import { toggleVoiceMode } from "../voice/voice-slip.tsx";
 
 interface Attached {
   id: string;
@@ -304,10 +306,8 @@ export function PromptComposer({
           onRemoveFile={(id) => setFiles((xs) => xs.filter((x) => x.id !== id))}
         />
         <div className="ccs-composer__row">
-          {/* 세션에게 말하는 줄: OTTO 점이 네모 ■(docs/design.md §5.4) */}
-          <span className="ccs-composer__mark">
-            <OttoDot square size={10} label="세션에게 말하는 줄" />
-          </span>
+          {/* 세션에게 말하는 줄: OTTO 점이 네모 ■(docs/design.md §5.4). 세션 화면엔 데스크가 없어 네모가 음성 조작 단추(O-37 V4) */}
+          <VoiceMark onFail={(m) => setProblem(m)} />
           <button
             type="button"
             className="ccs-composer__icon"
@@ -469,5 +469,32 @@ export function PromptComposer({
         {attachedCount > 0 && <span className="ccs-composer__hint-att">첨부 {attachedCount} · 사진 4장, 파일 3개까지</span>}
       </p>
     </form>
+  );
+}
+
+/** 세션 줄의 네모 ■ — 누르면 음성 조작 켜기·끄기(켜 있으면 인주 숨쉼 고리). 마이크가 없는 기기는 표시만 */
+export function VoiceMark({ onFail }: { onFail: (m: string) => void }) {
+  const v = useSyncExternalStore(voiceMode.subscribe, voiceMode.get, voiceMode.get);
+  const on = v.phase !== "off";
+  const mark = <OttoDot square size={10} label="" />;
+  if (!voiceMode.supported)
+    return (
+      <span className="ccs-composer__mark">
+        <OttoDot square size={10} label="세션에게 말하는 줄" />
+      </span>
+    );
+  const label = on ? "말로 조작 끄기" : "말로 조작 — 켜 두면 말한 대로 화면을 움직이고 이 세션에 쳐 줘요";
+  return (
+    <button
+      type="button"
+      className={`ccs-composer__mark ccs-composer__mark--voice${on ? " ccs-composer__mark--on" : ""}`}
+      aria-label={label}
+      title={label}
+      aria-pressed={on}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => toggleVoiceMode(onFail)}
+    >
+      {mark}
+    </button>
   );
 }

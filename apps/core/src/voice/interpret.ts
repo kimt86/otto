@@ -27,7 +27,20 @@ export type Interpreted =
   | { do: "back" }
   | { do: "none"; why: string };
 
-/** 몸 읽기(순수): 모양이 틀리면 null. 길이는 자른다 */
+/**
+ * 비밀처럼 보이는 글 가리기(순수, V4): 화면 글은 모델(바깥)로 나가므로 열쇠·토큰 꼴(영문·숫자 24자 이상, sk- 로 시작),
+ * 카드 번호·휴대폰 번호 꼴, 9자리 넘게 이어진 숫자(계좌)는 「[가림]」으로 바꾼다.
+ */
+export function maskSecrets(s: string): string {
+  return s
+    .replace(/\b(?:sk|pk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{8,}/g, "[가림]")
+    .replace(/[A-Za-z0-9_+/=-]{24,}/g, (w) => (/\d/.test(w) && /[A-Za-z]/.test(w) ? "[가림]" : w))
+    .replace(/\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{1,4}\b/g, "[가림]")
+    .replace(/\b01\d[- ]?\d{3,4}[- ]?\d{4}\b/g, "[가림]")
+    .replace(/\d{9,}/g, "[가림]");
+}
+
+/** 몸 읽기(순수): 모양이 틀리면 null. 길이는 자르고 비밀 꼴은 가린다 */
 export function readInput(b: unknown): InterpretInput | null {
   if (!b || typeof b !== "object") return null;
   const o = b as { text?: unknown; where?: unknown; targets?: unknown };
@@ -37,10 +50,10 @@ export function readInput(b: unknown): InterpretInput | null {
   for (const t of targets.slice(0, TARGETS_MAX)) {
     const x = t as { i?: unknown; label?: unknown };
     if (typeof x?.i !== "number" || !Number.isInteger(x.i) || typeof x.label !== "string") continue;
-    const label = x.label.replace(/\s+/g, " ").trim().slice(0, LABEL_MAX);
+    const label = maskSecrets(x.label.replace(/\s+/g, " ").trim()).slice(0, LABEL_MAX);
     if (label) list.push({ i: x.i, label });
   }
-  return { text: o.text.trim().slice(0, TEXT_MAX), where: typeof o.where === "string" ? o.where.slice(0, 80) : "", targets: list };
+  return { text: maskSecrets(o.text.trim()).slice(0, TEXT_MAX), where: typeof o.where === "string" ? o.where.slice(0, 80) : "", targets: list };
 }
 
 export const SYSTEM = `너는 OTTO 앱의 음성 조작 풀이기다. 사용자가 화면을 보며 한 말 한 마디를 화면 조작 하나로 바꾼다.

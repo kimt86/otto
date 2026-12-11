@@ -1285,6 +1285,8 @@ export const api = {
   /** 음성 조작 말 풀기(O-37 V3): 규칙이 못 읽은 말 + 보이는 누를 것 → 할 일 하나. 모델 열쇠가 없으면 409 */
   voiceInterpret: (text: string, where: string, targets: { i: number; label: string }[]) =>
     call<VoiceInterpreted>("/api/voice/interpret", { method: "POST", body: JSON.stringify({ text, where, targets }) }),
+  /** 음성 조작을 켤 때 core 의 열어 둔 모델 세션을 미리 띄운다(O-37 V4). 열쇠가 없으면 ok:false */
+  voiceWarm: () => call<{ ok: boolean }>("/api/voice/warm", { method: "POST" }),
   /** 받아쓰기(입력창 마이크 — dictate.ts): 한 번 쓰는 토큰 + 소리 보낼 경로. Soniox 키가 없으면 409 */
   dictate: () => call<{ token: string; path: string }>("/api/dictate", { method: "POST" }),
   /** 브라우저 마이크 토큰(O-25 — 브라우저마다 따로: deviceId web-…, name 「iPhone · Safari」) */

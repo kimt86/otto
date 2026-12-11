@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildCore, type Core } from "../core.ts";
 import { MODULES } from "../modules/index.ts";
 import { createVoiceModule } from "../modules/voice.ts";
-import { buildPrompt, interpret, LABEL_MAX, readAnswer, readInput, SYSTEM, TARGETS_MAX, TEXT_MAX } from "./interpret.ts";
+import { TimeoutError } from "../agent/open-ask.ts";
+import { buildPrompt, interpret, LABEL_MAX, maskSecrets, readAnswer, readInput, SYSTEM, TARGETS_MAX, TEXT_MAX } from "./interpret.ts";
 
 const x = { text: "러닝 크루 거 열어", where: "#/today", targets: [{ i: 0, label: "새 대화" }, { i: 3, label: "러닝 크루 홈페이지 모임 사진첩" }] };
 
@@ -22,6 +23,16 @@ describe("몸 읽기", () => {
     expect(r.targets[0]!.label.length).toBe(LABEL_MAX);
     const many = readInput({ text: "a", targets: Array.from({ length: 400 }, (_, i) => ({ i, label: `b${i}` })) })!;
     expect(many.targets).toHaveLength(TARGETS_MAX);
+  });
+});
+
+describe("비밀 가리기", () => {
+  it("열쇠·토큰 꼴과 9자리 넘는 숫자는 가리고, 날짜·시간·짧은 수·보통 글은 둔다", () => {
+    expect(maskSecrets("열쇠 sk-ant-oat01-abcdefgh1234 붙임")).toBe("열쇠 [가림] 붙임");
+    expect(maskSecrets("token Ab3dEf6hIj9kLm2nOp5qRs8tUv")).toBe("token [가림]");
+    expect(maskSecrets("카드 1234-5678-9012-3456 · 010 1234 5678")).toBe("카드 [가림] · [가림]");
+    expect(maskSecrets("2026-12-11 09:30 · 할 일 14 · 345번째 날 · OTTO 새 화면")).toBe("2026-12-11 09:30 · 할 일 14 · 345번째 날 · OTTO 새 화면");
+    expect(readInput({ text: "sk-ant-oat01-abcdefgh1234 눌러", targets: [{ i: 0, label: "계좌 110234567890" }] })).toMatchObject({ text: "[가림] 눌러", targets: [{ i: 0, label: "계좌 [가림]" }] });
   });
 });
 
@@ -73,9 +84,11 @@ describe("/api/voice/interpret", () => {
     core?.ctx.repo.db.close();
     core = null;
   });
+  let warmed = 0;
   const build = async (ask: ((s: string, p: string) => Promise<string>) | null) => {
     const dir = mkdtempSync(path.join(tmpdir(), "otto-voice-"));
-    const mods = MODULES.map((m) => (m.name === "voice" ? createVoiceModule({ ask: () => ask }) : m));
+    const asker = ask ? { ask, warm: () => void warmed++ } : null;
+    const mods = MODULES.map((m) => (m.name === "voice" ? createVoiceModule({ asker: () => asker }) : m));
     core?.ctx.repo.db.close();
     core = await buildCore({ env: { OTTO_DATA_DIR: dir, OTTO_SECRETS: "memory", OTTO_TEST_MODE: "1", OTTO_ACCESS: "off", OTTO_BACKGROUND: "off" }, modules: mods, log: () => {} });
   };
@@ -101,5 +114,21 @@ describe("/api/voice/interpret", () => {
       throw new Error("시간 초과");
     });
     expect(await (await post(x)).json()).toEqual({ do: "none", why: "모델이 답하지 못함" });
+  });
+  it("시간 안에 답이 없으면 「답이 늦음」으로 모름, 감사 로그에 timeout", async () => {
+    await build(async () => {
+      throw new TimeoutError();
+    });
+    expect(await (await post(x)).json()).toEqual({ do: "none", why: "답이 늦음" });
+    const rows = core!.ctx.repo.db.prepare("select detail from audit_log where action = 'voice.interpret'").all() as { detail: string }[];
+    expect(JSON.parse(rows[0]!.detail)).toMatchObject({ do: "timeout" });
+  });
+  it("/voice/warm 은 열어 둔 세션을 데우고, 열쇠가 없으면 ok:false", async () => {
+    await build(async () => "{}");
+    const before = warmed;
+    const r = await core!.web.request("/api/voice/warm", { method: "POST" });
+    expect([await r.json(), warmed - before]).toEqual([{ ok: true }, 1]);
+    await build(null);
+    expect(await (await core!.web.request("/api/voice/warm", { method: "POST" })).json()).toEqual({ ok: false });
   });
 });

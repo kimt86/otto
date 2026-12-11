@@ -7,9 +7,14 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { askOnce } from "../apps/core/src/agent/ask.ts";
-import { interpret } from "../apps/core/src/voice/interpret.ts";
+import { OpenAsk } from "../apps/core/src/agent/open-ask.ts";
+import { interpret, SYSTEM } from "../apps/core/src/voice/interpret.ts";
 const model = process.argv.includes("--model") ? process.argv[process.argv.indexOf("--model") + 1]! : "haiku";
 const cwd = mkdtempSync(path.join(tmpdir(), "otto-voice-eval-"));
+// --open N: 열어 둔 세션(OpenAsk, N 번 묻고 새 세션)으로 — 첫 물음 전에 warm 하고 기다린다
+const openN = process.argv.includes("--open") ? Number(process.argv[process.argv.indexOf("--open") + 1]) : 0;
+const open = openN ? new OpenAsk({ model, cwd, env: { ...process.env }, system: SYSTEM, maxAsks: openN, effort: "low", warmPrompt: '말: "준비"\n{"do":"none"} 로만 답하세요' }) : null;
+if (open) await open.ask('말: "준비"\n{"do":"none"} 로만 답하세요', 30_000).catch(() => "");
 const targets = JSON.parse(readFileSync(new URL("./preview/voice-targets-today.json", import.meta.url), "utf8")) as { i: number; label: string }[];
 const ok = (...xs: string[]) => xs;
 const CASES: [string, string[]][] = [
@@ -32,7 +37,7 @@ for (const [text, want] of CASES) {
   const t0 = Date.now();
   let got = "error";
   try {
-    const r = await interpret({ text, where: "#/today", targets }, (s, p) => askOnce({ model, cwd, env: { ...process.env }, timeoutMs: 30_000, effort: "low" }, s, p));
+    const r = await interpret({ text, where: "#/today", targets }, (s, p) => (open ? open.ask(p, 30_000) : askOnce({ model, cwd, env: { ...process.env }, timeoutMs: 30_000, effort: "low" }, s, p)));
     got = r.do === "go" ? `go:${r.place}` : r.do === "click" ? `click:${r.i}` : r.do === "scroll" ? `scroll:${r.how}` : r.do === "none" ? "none" : r.do === "choose" ? `choose:${r.is.join(",")}` : r.do;
   } catch (e) {
     got = `error:${String(e).slice(0, 60)}`;
@@ -44,4 +49,5 @@ for (const [text, want] of CASES) {
   console.log(`${pass ? "O" : "X"} ${d}ms ${JSON.stringify(text)} → ${got} (정답 ${want.join("|")})`);
 }
 ms.sort((a, b) => a - b);
-console.log(`맞음 ${right}/${CASES.length}, 시간 중앙값 ${ms[Math.floor(ms.length / 2)]}ms, 최대 ${ms.at(-1)}ms`);
+open?.close();
+console.log(`${open ? `열어 둔 세션(${openN}번마다 새로)` : "askOnce"} · 맞음 ${right}/${CASES.length}, 시간 중앙값 ${ms[Math.floor(ms.length / 2)]}ms, 최대 ${ms.at(-1)}ms`);

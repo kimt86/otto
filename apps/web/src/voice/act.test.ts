@@ -1,8 +1,8 @@
-// 음성 조작 V2(O-37): 규칙 말 읽기 · 이름으로 고르기 · 위험 단추 · 한 일 글
+// 음성 조작 V2~V4(O-37): 규칙 말 읽기 · 이름으로 고르기 · 위험 단추(말 확인) · 치기·보내기 · 「오토야」 넘기기 · 한 일 글
 import { describe, expect, it } from "vitest";
 import type { VoiceInterpreted } from "../api.ts";
-import { dedupeTargets, handleUtterance, isDanger, josa, NUMBER_MAX, pickByName, runIntent, type Target, type VoiceEnv } from "./act.ts";
-import { compact, numberOf, parseVoice } from "./parse.ts";
+import { dedupeTargets, handleUtterance, isDanger, josa, NUMBER_MAX, pickByName, runIntent, type Pending, type Target, type VoiceEnv } from "./act.ts";
+import { calledOtto, compact, numberOf, parseType, parseVoice } from "./parse.ts";
 
 describe("말 읽기(규칙)", () => {
   it("빈칸·문장 부호·「오토야」를 뺀 꼴로 읽는다", () => {
@@ -81,6 +81,33 @@ describe("말 읽기(규칙)", () => {
   });
 });
 
+describe("말 읽기 V4", () => {
+  it("확인·거두기·보내기·비우기", () => {
+    for (const s of ["응", "네", "예.", "그래", "눌러", "확인", "좋아요"]) expect(parseVoice(s), s).toEqual({ kind: "yes" });
+    for (const s of ["아니", "아니요", "취소", "됐어", "하지 마"]) expect(parseVoice(s), s).toEqual({ kind: "no" });
+    for (const s of ["보내", "보내 줘", "전송", "엔터"]) expect(parseVoice(s), s).toEqual({ kind: "send" });
+    for (const s of ["입력 지워", "글 다 지워 줘", "입력창 비워"]) expect(parseVoice(s), s).toEqual({ kind: "clearText" });
+    // 「네 번째」는 번호, 「어」는 확인이 아님(잡소리)
+    expect(parseVoice("네 번째")).toEqual({ kind: "pick", n: 4 });
+    expect(parseVoice("어")).toBeNull();
+  });
+  it("「…라고 쳐 줘」: 칠 글은 빈칸을 살리고, 세션을 집었는지", () => {
+    expect(parseType("세션에 테스트 돌려 줘라고 쳐 줘")).toEqual({ text: "테스트 돌려 줘", session: true });
+    expect(parseType("오토야 세션에게 「빌드 다시 해」라고 입력해 줘.")).toEqual({ text: "빌드 다시 해", session: true });
+    expect(parseType("우유 사기라고 써")).toEqual({ text: "우유 사기", session: false });
+    expect(parseType("여기에 안녕하세요 하고 적어 줘")).toEqual({ text: "안녕하세요", session: false });
+    expect(parseType("러닝 크루 열어 줘")).toBeNull();
+    expect(parseVoice("세션에 커밋해 줘라고 쳐 줘")).toEqual({ kind: "type", text: "커밋해 줘", session: true });
+  });
+  it("「오토야」 부름: 뗀 나머지, 부르지 않았거나 부름뿐이면 null", () => {
+    expect(calledOtto("오토야, 내일 세 시 치과")).toBe("내일 세 시 치과");
+    expect(calledOtto("오토 오늘 날씨")).toBe("오늘 날씨");
+    expect(calledOtto("오토야")).toBeNull();
+    expect(calledOtto("오늘 날씨")).toBeNull();
+    expect(calledOtto("오토바이 타고 싶어")).toBeNull();
+  });
+});
+
 describe("이름으로 고르기", () => {
   const items: Target[] = [
     { label: "지난 대화" },
@@ -122,8 +149,8 @@ describe("겹친 단추 빼기", () => {
 
 describe("위험 단추", () => {
   it("승인·보내기·지우기·결제 같은 이름은 위험", () => {
-    for (const l of ["승인", "허용하기", "메일 보내기", "보내기", "지우기", "삭제", "결제하기", "세션 중지", "Approve"]) expect(isDanger(l), l).toBe(true);
-    for (const l of ["새 대화", "전부 보기", "심부름", "지난 대화", "닫기"]) expect(isDanger(l), l).toBe(false);
+    for (const l of ["승인", "허락", "허용하기", "메일 보내기", "보내기", "지우기", "삭제", "결제하기", "세션 중지", "Approve", "제출", "Submit", "세션 종료", "이 셸 끝내기", "중단", "내 글로 덮어쓰기", "모두 되돌리기", "잊기", "휴지통", "해제"]) expect(isDanger(l), l).toBe(true);
+    for (const l of ["새 대화", "전부 보기", "심부름", "지난 대화", "닫기", "영양제 먹기 끝냄", "자세히", "나중에"]) expect(isDanger(l), l).toBe(false);
     // 긴 카드 이름의 상태 글은 보지 않고, 끝이 위험 말이면 위험
     expect(isDanger("OTTO 새 화면승인 기다림지금: 타임라인형·카드형 시안 비교세션 3 · 승인 기다림 1 · 도는 중 1 · 회의록 2")).toBe(false);
     expect(isDanger("치과 보험 서류 사진을 첨부해서 메일 보내기")).toBe(true);
@@ -131,9 +158,12 @@ describe("위험 단추", () => {
 });
 
 describe("하기", () => {
-  const fake = (items: Target[] = [], answer: VoiceInterpreted | null = null) => {
+  const fake = (items: Target[] = [], answer: VoiceInterpreted | null = null, fields: { session?: boolean; line?: boolean } = { line: true }) => {
     const log: string[] = [];
     let nums: number[] = [];
+    let held: Pending | null = null;
+    const text: Record<"session" | "line", string> = { session: "", line: "" };
+    const field = (session: boolean): "session" | "line" | null => (fields.session ? "session" : session ? null : fields.line ? "line" : null);
     const asked: { text: string; items: Target[] }[] = [];
     const env: VoiceEnv = {
       targets: () => items,
@@ -153,12 +183,35 @@ describe("하기", () => {
         if (nums.length) log.push("clear");
         nums = [];
       },
-      interpret: async (text, its) => {
-        asked.push({ text, items: its });
+      interpret: async (t, its) => {
+        asked.push({ text: t, items: its });
         return answer;
       },
+      pending: () => held,
+      setPending: (p) => {
+        held = p;
+      },
+      typeText: (t, session) => {
+        const f = field(session);
+        if (f) text[f] = text[f] ? `${text[f]} ${t}` : t;
+        return f;
+      },
+      sendTyped: () => {
+        const f = field(false);
+        if (!f || !text[f]) return null;
+        log.push(`send ${f} ${text[f]}`);
+        text[f] = "";
+        return f;
+      },
+      clearTyped: () => {
+        const f = field(false);
+        if (!f || !text[f]) return null;
+        text[f] = "";
+        return f;
+      },
+      handoff: (t) => log.push(`otto ${t}`),
     };
-    return { env, log, asked };
+    return { env, log, asked, text };
   };
 
   it("가기·뒤로·스크롤·끄기를 하고 한 일 글을 돌려준다(받침에 맞는 조사)", () => {
@@ -179,7 +232,7 @@ describe("하기", () => {
     expect(handleUtterance("새 대화 눌러", env)).toBe("「새 대화」 누름");
     expect(handleUtterance("전부 보기 눌러", env)).toBe("「전부 보기」가 2개예요 — 번호를 말해 주세요");
     expect(await handleUtterance("설정 눌러", env)).toBe("「설정」을 못 찾았어요");
-    expect(handleUtterance("메일 보내기 눌러", env)).toBe("「메일 보내기」는 확인이 필요해요 — 손으로 눌러 주세요");
+    expect(handleUtterance("메일 보내기 눌러", env)).toBe("「메일 보내기」를 누를까요? — 「응」 하면 눌러요");
     expect(log).toEqual(["click 새 대화", "number 1,2", "clear"]);
   });
 
@@ -196,8 +249,10 @@ describe("하기", () => {
     const { env, log } = fake(items);
     expect(handleUtterance("번호 보여 줘", env)).toBe(`번호 ${NUMBER_MAX}개 — 「2번」처럼 말해 주세요`);
     expect(handleUtterance("99번", env)).toBe("99번은 없어요");
-    expect(handleUtterance("이 번", env)).toBe("「보내기」는 확인이 필요해요 — 손으로 눌러 주세요");
+    expect(handleUtterance("이 번", env)).toBe("「보내기」를 누를까요? — 「응」 하면 눌러요");
+    // 물음에 다른 말(「첫 번째」)이면 안 누르고 그 말을 한다
     expect(handleUtterance("첫 번째", env)).toBe("1번 「줄 1」 누름");
+    expect(env.pending()).toBeNull();
     handleUtterance("번호 보여 줘", env);
     expect(handleUtterance("아래로", env)).toBe("아래로 내림");
     expect(log.slice(-2)).toEqual(["clear", "scroll down"]);
@@ -217,7 +272,7 @@ describe("하기", () => {
     const c = await ask({ do: "click", i: 1 });
     expect(c.did).toBe("「러닝 크루 홈페이지 모임 사…」 누름");
     expect(c.asked).toEqual([{ text: "러닝 크루 거 열어 봐", items }]);
-    expect((await ask({ do: "click", i: 2 })).did).toBe("「메일 보내기」는 확인이 필요해요 — 손으로 눌러 주세요");
+    expect((await ask({ do: "click", i: 2 })).did).toBe("「메일 보내기」를 누를까요? — 「응」 하면 눌러요");
     expect((await ask({ do: "go", place: "심부름" })).did).toBe("심부름으로 감");
     expect((await ask({ do: "scroll", how: "bottom" })).did).toBe("맨 아래로");
     expect((await ask({ do: "back" })).did).toBe("뒤로 감");
@@ -233,6 +288,60 @@ describe("하기", () => {
     const f = fake(items, { do: "none", why: "물음" });
     expect(await handleUtterance("오늘 날씨 어때", f.env)).toBe("못 알아들었어요(물음)");
     expect(await handleUtterance("음", fake(items, { do: "none", why: "" }).env)).toBe("못 알아들었어요");
+  });
+
+  it("위험 단추(V4): 묻고 「응」이면 누르고, 「아니」·「그만」이면 안 누르고(끄지 않음), 확인할 것 없는 「응」은 그렇게 말한다", () => {
+    const { env, log } = fake([{ label: "승인" }, { label: "보내기" }]);
+    expect(handleUtterance("승인 눌러", env)).toBe("「승인」을 누를까요? — 「응」 하면 눌러요");
+    expect(log).toEqual([]);
+    expect(handleUtterance("응", env)).toBe("「승인」 누름");
+    expect(log).toEqual(["click 승인"]);
+    expect(handleUtterance("응", env)).toBe("확인할 것이 없어요");
+    handleUtterance("보내기 눌러", env);
+    expect(handleUtterance("아니", env)).toBe("「보내기」 안 누름");
+    handleUtterance("보내기 눌러", env);
+    expect(handleUtterance("그만", env)).toBe("「보내기」 안 누름");
+    expect(log).toEqual(["click 승인"]);
+    // 번호로 고른 위험 단추도 같은 길
+    handleUtterance("번호 보여 줘", env);
+    expect(handleUtterance("2번", env)).toBe("「보내기」를 누를까요? — 「응」 하면 눌러요");
+    expect(handleUtterance("네", env)).toBe("「보내기」 누름");
+    expect(log.slice(-2)).toEqual(["click 보내기", "clear"]);
+  });
+
+  it("번호가 떠 있을 때 「그만」·「취소」는 번호만 거두고, 없으면 「그만」은 끈다", () => {
+    const { env, log } = fake([{ label: "새 대화" }, { label: "전부 보기" }]);
+    handleUtterance("번호 보여 줘", env);
+    expect(handleUtterance("그만", env)).toBe("번호 지움");
+    handleUtterance("번호 보여 줘", env);
+    expect(handleUtterance("취소", env)).toBe("번호 지움");
+    expect(handleUtterance("취소", env)).toBe("거둘 것이 없어요");
+    expect(handleUtterance("그만", env)).toBe("말로 조작 끔");
+    expect(log.at(-1)).toBe("stop");
+  });
+
+  it("치기(V4): 세션 화면이면 세션 입력칸에, 아니면 OTTO 줄에 — 「보내」로 보내고 「입력 지워」로 비운다", () => {
+    const s = fake([], null, { session: true });
+    expect(handleUtterance("세션에 테스트 돌려 줘라고 쳐 줘", s.env)).toBe("세션에 씀 — 「보내」 하면 보내요");
+    expect(handleUtterance("실패하면 고쳐라고 써 줘", s.env)).toBe("세션에 씀 — 「보내」 하면 보내요");
+    expect(s.text.session).toBe("테스트 돌려 줘 실패하면 고쳐");
+    expect(handleUtterance("보내", s.env)).toBe("세션에게 보냄");
+    expect(s.log).toEqual(["send session 테스트 돌려 줘 실패하면 고쳐"]);
+    expect(handleUtterance("보내 줘", s.env)).toBe("보낼 글이 없어요");
+    const l = fake();
+    expect(handleUtterance("세션에 안녕이라고 쳐 줘", l.env)).toBe("세션 화면에서 말해 주세요");
+    expect(handleUtterance("우유 사기라고 써 줘", l.env)).toBe("OTTO 줄에 씀 — 「보내」 하면 보내요");
+    expect(handleUtterance("입력 지워", l.env)).toBe("OTTO 줄 비움");
+    expect(handleUtterance("전송", l.env)).toBe("보낼 글이 없어요");
+    expect(handleUtterance("안녕이라고 쳐 줘", fake([], null, {}).env)).toBe("칠 곳이 없어요");
+  });
+
+  it("「오토야」로 부른 말이 화면 조작이 아니면 OTTO 에게 넘기고 모델에 묻지 않는다, 화면 조작이면 그대로 한다", () => {
+    const f = fake([{ label: "새 대화" }], { do: "none", why: "" });
+    expect(handleUtterance("오토야, 내일 세 시 치과 넣어 줘", f.env)).toBe("OTTO 에게 보냄");
+    expect(handleUtterance("오토야 오늘 탭", f.env)).toBe("오늘로 감");
+    expect(f.log).toEqual(["otto 내일 세 시 치과 넣어 줘", "go #/today 오늘"]);
+    expect(f.asked).toEqual([]);
   });
 
   it("규칙으로 읽은 말은 모델에 묻지 않는다(바로 글)", () => {
@@ -251,5 +360,6 @@ describe("하기", () => {
     expect(josa("설정", "을", "를")).toBe("을");
     expect(josa("보기", "을", "를")).toBe("를");
     expect(josa("OTTO", "을", "를")).toBe("를");
+    expect([josa("승인 기다림 1", "이", "가"), josa("2", "이", "가"), josa("6", "이", "가")]).toEqual(["이", "가", "이"]);
   });
 });

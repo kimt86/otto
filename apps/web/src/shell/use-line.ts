@@ -6,7 +6,7 @@ import { DispatchFlow, sentHref, type DispatchState } from "../projects/dispatch
 import type { DispatchOption } from "../projects/projects-api.ts";
 import { sessionHash, type Route } from "../nav.ts";
 import { taskChatHash } from "../tasks-nav.ts";
-import { onDeskReceipt, onLineFill, openChatSheet, askContext } from "./line-events.ts";
+import { onDeskReceipt, onLineFill, onLineSend, openChatSheet, askContext } from "./line-events.ts";
 import { lineApi, placeIntent, readIntent, routeLine, undoReceipt, type Intent, type LineOutcome, type Undo } from "./route-line.ts";
 
 export type Receipt = {
@@ -188,6 +188,11 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
     },
     [text, busy, token, intent, projects, apply, onError, show],
   );
+
+  // 음성 조작 「오토야 …」(O-37 V4): 줄에 친 것처럼 보낸다
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => onLineSend((t) => void sendRef.current(t)), []);
 
   const attach = useCallback(
     async (file: File) => {

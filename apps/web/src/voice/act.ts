@@ -5,12 +5,14 @@
 //   - 누르기: 보이는 누를 것 목록(덮개가 떠 있으면 덮개 안만)에서 이름으로 고른다. 여럿이면 그것들에 번호를 띄우고 「2번」을 기다린다(V3).
 //   - 번호(V3): 「번호 보여 줘」는 보이는 누를 것 모두에, 번호는 다른 말·손 스크롤·자리 옮김에서 지운다.
 //   - 규칙이 못 읽은 말(V3)은 core /api/voice/interpret 가 가벼운 모델에 묻는다 — 답(가기·누르기 번호·스크롤·뒤로)도 같은 길로 한다.
-//   - 위험 단추(승인·보내기·지우기·결제 …)는 누르지 않는다 — 말 확인은 V4.
+//   - 위험 단추(승인·보내기·지우기·결제·제출 …)는 바로 누르지 않고 「누를까요?」로 묻는다 — CONFIRM_MS 안에 「응」이면 누르고, 다른 말이면 안 누른다(V4).
+//   - 치기(V4): 「…라고 쳐 줘」는 세션 화면이면 세션 입력칸, 아니면 OTTO 줄에 글을 넣는다(보내지 않음). 「보내」면 그 줄을 보낸다.
+//   - 「오토야 …」로 부른 말이 화면 조작이 아니면 OTTO 줄로 그대로 보낸다(V4 — 말 명령·대화가 맡는다). 부르지 않은 말은 모델에 묻기까지만.
 // 판단(고르기·위험 가리기·한 일 글)은 순수, DOM 을 읽고 누르는 것은 domEnv 하나.
 import type { VoiceInterpreted } from "../api.ts";
 import { OVERLAY_SELECTOR } from "../shell/keys.ts";
 import { tabHash } from "../nav.ts";
-import { compact, parseVoice, placeOf, type ScrollHow, type VoiceIntent } from "./parse.ts";
+import { calledOtto, compact, parseVoice, placeOf, type ScrollHow, type VoiceIntent } from "./parse.ts";
 
 /** 누를 것 하나 */
 export interface Target {
@@ -38,7 +40,7 @@ export function dedupeTargets(items: Target[]): number[] {
 }
 
 /** 위험 단추 — 잘못 들으면 되돌리기 어려운 것 */
-const DANGER = /(승인|허용|보내|전송|발송|지우|지워|삭제|버리|폐기|결제|구매|주문|송금|이체|로그아웃|초기화|해지|거절|중지|멈추|강제|approve|allow|send|delete|remove|pay|reject)/i;
+const DANGER = /(승인|허락|허용|보내|전송|발송|지우|지워|삭제|버리|폐기|결제|구매|주문|송금|이체|로그아웃|초기화|해지|해제|거절|중지|중단|멈추|종료|끝내|덮어쓰|되돌리|잊기|휴지통|대체|강제|제출|approve|allow|send|delete|remove|pay|reject|submit)/i;
 /**
  * 위험 단추인가: 짧은 이름(빈칸 빼고 16자 이하 — 단추 글)은 전체를, 긴 이름(카드·줄 — 상태 글이 섞인다)은 끝 8자만 본다.
  * 「OTTO 새 화면 · 승인 기다림 · 세션 3」 같은 프로젝트 카드가 「승인」 때문에 위험으로 잡히지 않게(미리 보기 목록에서 찾음).
@@ -51,6 +53,16 @@ export function isDanger(label: string): boolean {
 export type Pick = { kind: "one"; index: number } | { kind: "many"; count: number; indices: number[] } | { kind: "none" };
 /** 번호는 이만큼까지(넘는 것은 번호 없이) */
 export const NUMBER_MAX = 60;
+/** 번호를 띄워 두는 시간(그 뒤 저절로 지움 — 다른 세션 판 12초보다 길게: 57개를 훑을 시간) */
+export const NUMBER_MS = 20_000;
+/** 위험 단추 「누를까요?」를 기다리는 시간 */
+export const CONFIRM_MS = 10_000;
+
+/** 확인을 기다리는 위험 단추 하나 */
+export interface Pending {
+  label: string;
+  run: () => void;
+}
 
 /**
  * 이름으로 고르기(순수): 같은 이름(빈칸 빼고) → 그것들, 없으면 이름으로 시작하는 것, 없으면 이름을 품은 것.
@@ -99,6 +111,17 @@ export interface VoiceEnv {
   clearNumbers(): void;
   /** 모델에 묻기(core) — 실패면 null */
   interpret(text: string, items: Target[]): Promise<VoiceInterpreted | null>;
+  /** 확인을 기다리는 위험 단추(CONFIRM_MS 지나면 저절로 null) */
+  pending(): Pending | null;
+  setPending(p: Pending | null): void;
+  /** 입력칸에 글을 잇는다 — session 이면 세션 입력칸만. 넣은 곳(없으면 null) */
+  typeText(text: string, session: boolean): "session" | "line" | null;
+  /** 글이 든 입력칸을 보낸다. 보낸 곳(없으면 null) */
+  sendTyped(): "session" | "line" | null;
+  /** 입력칸 비우기. 비운 곳(없으면 null) */
+  clearTyped(): "session" | "line" | null;
+  /** OTTO 줄로 보내기(말 명령·대화) */
+  handoff(text: string): void;
 }
 
 const SCROLL_DID: Record<ScrollHow, string> = { up: "위로 올림", down: "아래로 내림", top: "맨 위로", bottom: "맨 아래로" };
@@ -143,27 +166,59 @@ export function runIntent(intent: VoiceIntent, env: VoiceEnv): string {
       if (!env.hasNumbers()) return "번호가 없어요 — 「번호 보여 줘」라고 말해 주세요";
       const label = env.numbered(intent.n);
       if (label === null) return `${intent.n}번은 없어요`;
-      if (isDanger(label)) return dangerText(label);
-      env.clickNumbered(intent.n);
+      const n = intent.n;
+      const run = () => {
+        env.clickNumbered(n);
+        env.clearNumbers();
+      };
+      if (isDanger(label)) return hold(label, run, env);
+      run();
+      return `${n}번 「${short(label)}」 누름`;
+    }
+    case "yes":
+      return "확인할 것이 없어요";
+    case "no":
+      if (!env.hasNumbers()) return "거둘 것이 없어요";
       env.clearNumbers();
-      return `${intent.n}번 「${short(label)}」 누름`;
+      return "번호 지움";
+    case "type": {
+      const where = env.typeText(intent.text, intent.session);
+      if (!where) return intent.session ? "세션 화면에서 말해 주세요" : "칠 곳이 없어요";
+      return `${where === "session" ? "세션" : "OTTO 줄"}에 씀 — 「보내」 하면 보내요`;
+    }
+    case "send": {
+      const where = env.sendTyped();
+      return where ? `${where === "session" ? "세션에게" : "OTTO 에게"} 보냄` : "보낼 글이 없어요";
+    }
+    case "clearText": {
+      const where = env.clearTyped();
+      return where ? `${where === "session" ? "세션 입력칸" : "OTTO 줄"} 비움` : "비울 글이 없어요";
     }
   }
 }
 
-const dangerText = (label: string) => `「${short(label)}」${josa(short(label), "은", "는")} 확인이 필요해요 — 손으로 눌러 주세요`;
+/** 위험 단추: 누르지 않고 묻는다(「응」이면 handleUtterance 가 누른다) */
+function hold(label: string, run: () => void, env: VoiceEnv): string {
+  env.setPending({ label, run });
+  const n = short(label);
+  return `「${n}」${josa(n, "을", "를")} 누를까요? — 「응」 하면 눌러요`;
+}
 
 /** 목록의 그 차례를 누른다(위험이면 안 누름) */
 function tap(items: Target[], index: number, env: VoiceEnv): string {
   const label = items[index]?.label;
   if (label === undefined) return "못 알아들었어요";
-  if (isDanger(label)) return dangerText(label);
+  if (isDanger(label)) return hold(label, () => env.click(index), env);
   env.click(index);
   return `「${short(label)}」 누름`;
 }
 
-/** 끝 글자 받침 번호(0 = 없음, 8 = ㄹ). 한글이 아니면 0 */
+/** 숫자 끝의 읽는 소리 받침(영·일·이·삼·사·오·육·칠·팔·구) */
+const DIGIT_JONG = [21, 8, 0, 16, 0, 0, 1, 8, 8, 0];
+/** 끝 글자 받침 번호(0 = 없음, 8 = ㄹ). 숫자는 읽는 소리로, 그 밖에 한글이 아니면 0 */
 function jong(word: string): number {
+  const last = word.at(-1) ?? "";
+  if (/\d/.test(last)) return DIGIT_JONG[Number(last)]!;
   const c = word.charCodeAt(word.length - 1) - 0xac00;
   return c < 0 || c > 11171 ? 0 : c % 28;
 }
@@ -177,8 +232,30 @@ export const josa = (word: string, a: string, b: string): string => (jong(word) 
  */
 export function handleUtterance(text: string, env: VoiceEnv): string | Promise<string> {
   const intent = parseVoice(text);
-  if (!intent || (intent.kind !== "pick" && intent.kind !== "numbers")) env.clearNumbers();
-  if (!intent) return askModel(text, env);
+  // 위험 단추 물음에 답: 「응」이면 누르고, 「아니」·「그만」이면 안 누른다. 다른 말이면 안 누르고 그 말을 한다
+  const held = env.pending();
+  if (held) {
+    env.setPending(null);
+    if (intent?.kind === "yes") {
+      held.run();
+      return `「${short(held.label)}」 누름`;
+    }
+    if (intent?.kind === "no" || intent?.kind === "stop") return `「${short(held.label)}」 안 누름`;
+  }
+  // 번호가 떠 있을 때 「그만」은 번호만 거둔다(한 번 더 말하면 끈다)
+  if (intent?.kind === "stop" && env.hasNumbers()) {
+    env.clearNumbers();
+    return "번호 지움";
+  }
+  if (!intent || (intent.kind !== "pick" && intent.kind !== "numbers" && intent.kind !== "no")) env.clearNumbers();
+  if (!intent) {
+    const asked = calledOtto(text);
+    if (asked) {
+      env.handoff(asked);
+      return "OTTO 에게 보냄";
+    }
+    return askModel(text, env);
+  }
   if (intent.kind === "click" && pickByName(env.targets(), intent.name).kind === "none") {
     const name = short(intent.say);
     return askModel(text, env, `「${name}」${josa(name, "을", "를")} 못 찾았어요`);
@@ -284,7 +361,9 @@ class Numbers {
     addEventListener("scroll", this.onMove, { capture: true, passive: true });
     addEventListener("hashchange", this.onMove);
     addEventListener("resize", this.onMove);
+    this.timer = setTimeout(this.onMove, NUMBER_MS);
   }
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private onMove = () => this.clear();
   get(n: number): HTMLElement | null {
     const el = this.els[n - 1];
@@ -294,6 +373,8 @@ class Numbers {
     return this.els.length > 0;
   }
   clear() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     removeEventListener("scroll", this.onMove, { capture: true });
     removeEventListener("hashchange", this.onMove);
     removeEventListener("resize", this.onMove);
@@ -303,9 +384,25 @@ class Numbers {
   }
 }
 
-export function domEnv(stop: () => void, ask: (text: string, where: string, targets: { i: number; label: string }[]) => Promise<VoiceInterpreted>): VoiceEnv {
+/** 말로 쓸 입력칸: 세션 화면이면 세션 입력칸, 아니면 OTTO 줄(보이는 것만) */
+function fieldOf(session: boolean): { el: HTMLTextAreaElement; where: "session" | "line" } | null {
+  const cc = document.querySelector<HTMLTextAreaElement>(".ccs-composer textarea");
+  if (cc && visible(cc)) return { el: cc, where: "session" };
+  if (session) return null;
+  const line = [...document.querySelectorAll<HTMLTextAreaElement>("textarea.shell-line__input")].find(visible);
+  return line ? { el: line, where: "line" } : null;
+}
+
+/** React 가 받는 길로 값을 바꾼다(제어 입력칸 — value 만 바꾸면 상태가 안 바뀐다) */
+function setField(el: HTMLTextAreaElement, v: string) {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(el, v);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+export function domEnv(stop: () => void, ask: (text: string, where: string, targets: { i: number; label: string }[]) => Promise<VoiceInterpreted>, handoff: (text: string) => void): VoiceEnv {
   let els: HTMLElement[] = [];
   const nums = new Numbers();
+  let held: { p: Pending; until: number } | null = null;
   const press = (el: HTMLElement) => {
     el.focus({ preventScroll: true });
     el.click();
@@ -337,6 +434,32 @@ export function domEnv(stop: () => void, ask: (text: string, where: string, targ
       if (el) press(el);
     },
     hasNumbers: () => nums.on,
+    pending: () => (held && Date.now() < held.until ? held.p : null),
+    setPending(p) {
+      held = p ? { p, until: Date.now() + CONFIRM_MS } : null;
+    },
+    typeText(text, session) {
+      const f = fieldOf(session);
+      if (!f) return null;
+      const cur = f.el.value;
+      setField(f.el, cur && !/\s$/.test(cur) ? `${cur} ${text}` : `${cur}${text}`);
+      return f.where;
+    },
+    sendTyped() {
+      const f = fieldOf(false);
+      if (!f || !f.el.value.trim()) return null;
+      const form = f.el.closest("form");
+      if (!form) return null;
+      form.requestSubmit();
+      return f.where;
+    },
+    clearTyped() {
+      const f = fieldOf(false);
+      if (!f || !f.el.value) return null;
+      setField(f.el, "");
+      return f.where;
+    },
+    handoff,
     clearNumbers: () => nums.clear(),
     async interpret(text, items) {
       return ask(text, location.hash, items.map((t, i) => ({ i, label: t.label })).filter((t) => t.label));
