@@ -15,6 +15,7 @@ export function UsageLine({ m, onPick }: { m: GlanceModel; onPick?: () => void }
       <span className="shell-use__text">
         <span className="shell-use__name">사용량</span> {m.text}
       </span>
+      {m.reset && <span className="shell-use__reset">{m.reset}</span>}
       <span className="shell-use__track" aria-hidden="true">
         <span className="shell-use__fill" style={scale(m)} />
       </span>
