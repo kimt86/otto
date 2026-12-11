@@ -46,7 +46,7 @@ const briefing = (kind: "morning" | "evening"): Briefing => ({
   suggestions: kind === "morning" ? [{ key: "s0000aaaa", title: "점심 전 달리기", goalId: "w1", todoId: null }] : [],
   material:
     kind === "morning"
-      ? { kind: "morning", date: "2026-12-08", events: [], todos: [], weekGoals: [], myTurn: [] }
+      ? { kind: "morning", date: "2026-12-08", events: [], todos: [], weekGoals: [], approvals: [] }
       : {
           kind: "evening",
           date: "2026-12-08",
@@ -81,7 +81,7 @@ const proj = (id: string, name: string, o: Partial<ProjectView> = {}): ProjectVi
   doing: null,
   doingFrom: null,
   counts: { working: 0, waiting: 0, needsYou: 0, done: 0 },
-  myTurn: 0,
+  approvals: 0,
   sessions: [],
   folded: false,
   ...o,
@@ -91,10 +91,10 @@ const BOARD: ProjectBoard = {
   now: NOW,
   projects: [
     proj("p-mine", "가짜앱", {
-      myTurn: 1,
+      approvals: 1,
       sessions: [
-        { host: "mbp", sessionId: "s-1", name: "화면 고치기", state: "needs_attention", cwd: null, myTurn: true },
-        { host: "mbp", sessionId: "s-2", name: "시험", state: "working", cwd: null, myTurn: false },
+        { host: "mbp", sessionId: "s-1", name: "화면 고치기", state: "needs_attention", cwd: null },
+        { host: "mbp", sessionId: "s-2", name: "시험", state: "working", cwd: null },
       ],
     }),
     proj("p-quiet", "조용한일", { folded: true }),
@@ -178,16 +178,17 @@ describe("오늘 한 장 — 칸 모양", () => {
     expect(stripKind(KST("2026-12-08T20:30:00"), { getKv: (k) => (k === "rhythm.weekday.wrap" ? "20:00" : undefined) })).toBe("evening");
   });
 
-  it("보고판: 내 차례 프로젝트 맨 위, 세션 줄 내 차례 표시, 회의록 수·하는 중 맡긴 일, 조용하면 접힘", async () => {
+  it("보고판: core 차례 그대로, 승인 기다림 수·세션 상태, 회의록 수·하는 중 맡긴 일, 조용하면 접힘", async () => {
     const t = await setup().svc.get();
     const [mine, quiet] = t.board!.projects;
     expect(mine).toEqual(
-      expect.objectContaining({ id: "p-mine", myTurn: 1, folded: false, summary: "요약 첫 줄", notes: { count: 2, live: true, pending: 1 }, asideRunning: 1 }),
+      expect.objectContaining({ id: "p-mine", approvals: 1, folded: false, summary: "요약 첫 줄", notes: { count: 2, live: true, pending: 1 }, asideRunning: 1 }),
     );
-    expect(mine!.sessions.map((s) => [s.sessionId, s.myTurn])).toEqual([
-      ["s-1", true],
-      ["s-2", false],
+    expect(mine!.sessions.map((s) => [s.sessionId, s.state])).toEqual([
+      ["s-1", "needs_attention"],
+      ["s-2", "working"],
     ]);
+    expect(mine!.sessions[0]).not.toHaveProperty("myTurn");
     expect(quiet).toEqual(expect.objectContaining({ id: "p-quiet", folded: true, notes: null, asideRunning: 0 }));
   });
 

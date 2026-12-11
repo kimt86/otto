@@ -1,6 +1,6 @@
 // 아침 브리핑·저녁 정리(U31 — 모모 momo/briefing.ts 를 OTTO 리듬으로 다시 짬, docs/frame.md 「계획 탭 회의 2」·「OTTO 성격·알림 회의」, O-09·O-17·O-18).
 //
-//  - 재료: 아침 = 오늘 일정·오늘 할 일·주 목표 남은 양·프로젝트 내 차례.
+//  - 재료: 아침 = 오늘 일정·오늘 할 일·주 목표 남은 양·승인 기다리는 세션(O-30).
 //          저녁 = 오늘 끝낸 할 일을 목표에 닿은(reached)/안 닿은(notReached) 일로 나눔(O-09)·남은 할 일·남은 후보·기록 빈 곳·미뤄진 권유,
 //          일요일(주)·말일(달)이면 돌아보기 자리(review.slot — 초안은 U32 가 채움).
 //  - 글: OTTO 코치 자리 턴(CoachWriter — 소식 줄 대화에 남음)이 쓰고, 아침이면 끝에 「## 제안」 아래 오늘 할 일 1~3개.
@@ -65,7 +65,8 @@ export interface MorningMaterial {
   eventsError?: string;
   todos: { id: number; title: string; overdue: boolean; dueTime: string | null; goalId: string | null }[];
   weekGoals: GoalLine[];
-  myTurn: { projectId: string; name: string; sessions: string[] }[];
+  /** 승인·질문 카드를 기다리는 세션이 있는 프로젝트(O-30 — 「내 차례」 판단 없음) */
+  approvals: { projectId: string; name: string; sessions: string[] }[];
 }
 
 export interface DoneLine {
@@ -154,8 +155,8 @@ export interface BriefingDeps {
   goals: () => BriefingGoalPort | undefined;
   /** 그날 일정(한국 날짜). 못 읽으면 throw */
   events?: ((day: string) => Promise<EventLine[]>) | undefined;
-  /** 내 차례 세션이 있는 프로젝트 */
-  myTurn?: (() => { projectId: string; name: string; sessions: string[] }[]) | undefined;
+  /** 승인·질문 카드를 기다리는 세션이 있는 프로젝트 */
+  approvals?: (() => { projectId: string; name: string; sessions: string[] }[]) | undefined;
   candidates: () => BriefingCandidatePort | undefined;
   /** 그날 기록 빈 곳(U22 RecordStore.gaps) */
   gaps?: ((day: string) => { app: string; label: string }[]) | undefined;
@@ -255,7 +256,7 @@ export class BriefingService implements DraftProvider {
       ...(eventsError ? { eventsError: cut(eventsError, 120) } : {}),
       todos: today.map((t) => ({ id: t.id, title: t.title, overdue: t.overdue, dueTime: t.dueTime, goalId: t.goalId })),
       weekGoals: settle(() => goals?.list({ level: "week", date: day }) ?? [], [] as Goal[]).map(goalLine),
-      myTurn: settle(() => this.d.myTurn?.() ?? [], []),
+      approvals: settle(() => this.d.approvals?.() ?? [], []),
     };
   }
 
@@ -298,7 +299,7 @@ export class BriefingService implements DraftProvider {
       out.push(m.todos.length ? `할 일 ${m.todos.length}개${overdue ? `(지난 것 ${overdue}개)` : ""}예요.` : "오늘 정한 할 일이 없어요.");
       for (const g of m.weekGoals.filter((x) => !x.done).slice(0, 3))
         out.push(g.remaining !== null ? `주 목표 「${g.text}」 ${g.progress} — ${g.sum ? withUnit(g.remaining, g.unit) : `${g.remaining}번`} 남았어요.` : `주 목표 「${g.text}」 ${g.progress}.`);
-      if (m.myTurn.length) out.push(`내 차례: ${m.myTurn.map((p) => `${p.name}(${p.sessions.length})`).join(" · ")}`);
+      if (m.approvals?.length) out.push(`승인 기다림: ${m.approvals.map((p) => `${p.name}(${p.sessions.length})`).join(" · ")}`);
       return { body: out.join("\n"), suggestions: this.ruleSuggestions(m) };
     }
     const out = [`오늘 끝낸 일 ${m.reached.length + m.notReached.length}개 — 목표에 닿은 일 ${m.reached.length}개, 안 닿은 일 ${m.notReached.length}개예요.`];
@@ -332,9 +333,9 @@ export class BriefingService implements DraftProvider {
       lines.push("", "## 이번 주 목표(남은 양)");
       if (!m.weekGoals.length) lines.push("(없음)");
       for (const g of m.weekGoals) lines.push(`- [${g.ref}] ${g.text} — ${g.progress}${g.remaining !== null ? `, 남은 ${g.sum ? withUnit(g.remaining, g.unit) : g.remaining}` : ""}${g.done ? " (이룸)" : ""}`);
-      lines.push("", "## 프로젝트 내 차례");
-      if (!m.myTurn.length) lines.push("(없음)");
-      for (const p of m.myTurn) lines.push(`- ${p.name}: ${p.sessions.slice(0, 3).join(", ")}`);
+      lines.push("", "## 승인·질문을 기다리는 세션");
+      if (!m.approvals?.length) lines.push("(없음)");
+      for (const p of m.approvals ?? []) lines.push(`- ${p.name}: ${p.sessions.slice(0, 3).join(", ")}`);
     } else {
       lines.push("## 오늘 끝낸 일 — 목표에 닿은 일");
       if (!m.reached.length) lines.push("(없음)");

@@ -2,7 +2,8 @@
 // 위 → 아래: label 목표 태그(OTTO 권함은 점선 밑줄 「+ 체력 되찾기?」, 누르면 확정) → display 이름 → 요약 인용문(lead, 왼쪽 2px 먹 세로선)
 //   → 띠 이름 줄(위에 붙어 따라오고, 누르면 그 띠로 뛴다) → 띠 다섯 장 「세션 · 맡긴 일 · 회의록 · 문서 · 할 일」
 //   → 맨 아래 「방 손질」(목표 붙이기 · 저장소 · 보관).
-// 띠 줄 = 제목 + 상태 낱말(「내 차례」 인주 / 「도는 중」 + 숨쉬는 점 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono). 띠 안 내 차례가 맨 위(room-model).
+// 띠 줄 = 제목 + 상태 낱말(「승인 기다림」 인주 / 「도는 중」 + 숨쉬는 점 / 「오류」 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono).
+// 띠 안은 받은 차례(최근 것 먼저). 「내 차례」 판단은 없다(O-30) — 상태는 세션이 실제로 있는 상태만 낱말로.
 // 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
 import { Fragment, useCallback, useContext, useEffect, useState } from "react";
 import type { CcHost, CcSession } from "../api.ts";
@@ -18,15 +19,16 @@ import "./workshop.css";
 
 // ── 줄의 얼굴 ─────────────────────────────
 
-export type LineState = "mine" | "running" | "done" | "wait" | "check" | null;
+export type LineState = "ask" | "running" | "done" | "idle" | "error" | "failed" | null;
 
-/** 상태 낱말 */
+/** 상태 낱말(사실만 — O-30) */
 export const STATE_WORD: Record<Exclude<LineState, null>, string> = {
-  mine: "내 차례",
+  ask: "승인 기다림",
   running: "도는 중",
   done: "끝남",
-  wait: "기다림",
-  check: "확인 필요",
+  idle: "쉬는 중",
+  error: "오류",
+  failed: "실패",
 };
 
 export interface LineFace {
@@ -36,32 +38,33 @@ export interface LineFace {
   state: LineState;
   /** 마지막 한 줄(caption, mono) */
   last?: string;
-  myTurn: boolean;
+  /** 승인·질문 카드를 기다리는 세션 줄(인주 물) */
+  ask: boolean;
 }
 
 const SESSION_WORD: Record<string, LineState> = {
   working: "running",
-  needs_attention: "mine",
-  waiting_input: "wait",
+  needs_attention: "ask",
+  waiting_input: "idle",
   done: "done",
   ended: "done",
-  error: "check",
+  error: "error",
 };
 
 /** room-model 의 흐린 글(「하는 중, 12/7」)에서 상태 낱말을 읽고 나머지를 마지막 줄로 */
 function fromSub(l: BandLine): { state: LineState; rest: string } {
   const parts = (l.sub ?? "").split(", ").filter(Boolean);
   const head = parts[0] ?? "";
-  const state: LineState = l.myTurn
-    ? "mine"
-    : /하는 중|일하는 중|이어지는 중/.test(head)
-      ? "running"
-      : /끝남|쉬는 중|완료/.test(head)
-        ? "done"
-        : /실패|오류/.test(head)
-          ? "check"
+  const state: LineState = /하는 중|도는 중|이어지는 중/.test(head)
+    ? "running"
+    : /끝남|완료/.test(head)
+      ? "done"
+      : /실패/.test(head)
+        ? "failed"
+        : /오류/.test(head)
+          ? "error"
           : null;
-  const rest = (state && !l.myTurn ? parts.slice(1) : parts.filter((p) => p !== "내 차례")).join(" · ");
+  const rest = (state ? parts.slice(1) : parts).join(" · ");
   return { state, rest };
 }
 
@@ -71,14 +74,14 @@ export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: Proje
     if (key === "sessions") {
       const raw = (o.sessions ?? []).find((s) => l.id === `s:${s.host}/${s.sessionId}`);
       const cc = raw ? (o.live ?? []).find((s) => s.host === raw.host && s.sessionId === raw.sessionId) : undefined;
-      const state: LineState = l.myTurn ? "mine" : raw ? (SESSION_WORD[raw.state] ?? null) : null;
+      const state: LineState = raw ? (SESSION_WORD[raw.state] ?? null) : null;
       const last = (cc?.taskLine ?? cc?.lastMessage ?? cc?.lastPrompt ?? "").replace(/\s+/g, " ").trim();
       // 방이 이미 그 프로젝트라 「otto-ui · 」 저장소 앞머리는 뗀다 — 세션 이름만
       const title = cc ? sessionOwnTitle(cc) : l.title.replace(/^[^·]+ · /, "");
-      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), myTurn: l.myTurn };
+      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), ask: l.ask };
     }
     const { state, rest } = fromSub(l);
-    return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(rest ? { last: rest } : {}), myTurn: l.myTurn };
+    return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(rest ? { last: rest } : {}), ask: l.ask };
   });
 }
 
@@ -95,7 +98,7 @@ export function StateWord({ state }: { state: LineState }) {
 /** 한글이 든 둘째 줄은 사람 말(ui 글꼴 caption), 경로·명령만 mono */
 const HANGUL = /[\uac00-\ud7a3]/;
 
-/** 띠 줄 하나: 제목 + 상태 낱말, 아래 마지막 한 줄(caption mono). 내 차례는 인주 물. 방 띠·모든 세션 화면이 같이 쓴다 */
+/** 띠 줄 하나: 제목 + 상태 낱말, 아래 마지막 한 줄(caption mono). 승인 기다림은 인주 물. 방 띠·모든 세션 화면이 같이 쓴다 */
 export function FaceLine({ f }: { f: LineFace }) {
   const body = (
     <>
@@ -107,7 +110,7 @@ export function FaceLine({ f }: { f: LineFace }) {
     </>
   );
   return (
-    <li className={`ws-line${f.myTurn ? " ws-line--mine" : ""}`} data-turn={f.myTurn ? "1" : "0"}>
+    <li className={`ws-line${f.ask ? " ws-line--ask" : ""}`} data-ask={f.ask ? "1" : "0"}>
       {f.href ? (
         <a className="ws-line__in" href={f.href}>
           {body}
@@ -150,7 +153,7 @@ function BandChapter({ band, faces, action }: { band: Band; faces: LineFace[]; a
   );
 }
 
-/** 띠 이름 줄: 위에 붙어 따라온다. 누르면 그 띠로 뛴다. 내 차례가 있는 띠는 인주 점 */
+/** 띠 이름 줄: 위에 붙어 따라온다. 누르면 그 띠로 뛴다. 승인을 기다리는 줄이 있는 띠는 인주 점 */
 function BandIndex({ bands, faces }: { bands: Band[]; faces: Record<string, LineFace[]> }) {
   const jump = (k: BandKey) => {
     const el = document.getElementById(`ws-band-${k}`);
@@ -165,7 +168,7 @@ function BandIndex({ bands, faces }: { bands: Band[]; faces: Record<string, Line
               ·
             </span>
           )}
-          <WordLink label={b.label} onClick={() => jump(b.key)} dot={(faces[b.key] ?? []).some((f) => f.myTurn)} />
+          <WordLink label={b.label} onClick={() => jump(b.key)} dot={(faces[b.key] ?? []).some((f) => f.ask)} />
         </Fragment>
       ))}
     </nav>
@@ -354,9 +357,8 @@ export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, 
   const tags = tagViews(room.goalTags, goals);
   const faces: Record<string, LineFace[]> = {};
   for (const b of bands) faces[b.key] = lineFaces(b.key, b.lines, { sessions: room.sessions, live: live ?? ctx });
-  // 내 차례는 띠마다 풀어 쓴다(「세션 1 · 회의록 1 · 할 일 1」) — 목록·자리 줄의 「내 차례 N」(세션 기준)과 한 숫자로 엇갈리지 않게
-  const turnParts = bands.map((b) => ({ label: b.label, n: b.lines.filter((l) => l.myTurn).length })).filter((x) => x.n > 0);
-  const turns = turnParts.length;
+  // 머리 caption: 승인을 기다리는 세션 수(사실만) · 마지막 움직임
+  const turns = room.sessions.filter((s) => s.state === "needs_attention").length;
   const when = now !== undefined ? agoWord(room.lastAt, now) : "";
   // 보관한 방·연결된 맥이 없으면 새 세션 낱말을 그리지 않는다
   const newSession = onNewSession && hosts.length && !room.archivedAt ? { label: "+ 새 세션", onClick: () => onNewSession(sessionStartOf(room, hosts)) } : null;
@@ -367,7 +369,7 @@ export function ProjectRoomView({ room, oneLine, goals, bands, hosts, act, now, 
         <h1 className="t-display ws-room__name">{room.name}</h1>
         {(turns > 0 || when) && (
           <p className="t-caption ws-room__meta">
-            {turns > 0 && <span className="ws-room__turns">내 차례 — {turnParts.map((x) => `${x.label} ${x.n}`).join(" · ")}</span>}
+            {turns > 0 && <span className="ws-room__turns">승인 기다림 {turns}</span>}
             {turns > 0 && when && <span aria-hidden="true"> · </span>}
             {when && <span>{when} 움직임</span>}
           </p>

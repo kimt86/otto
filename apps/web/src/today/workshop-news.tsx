@@ -1,5 +1,6 @@
 // 작업실 소식 — docs/design.md §5.1-6. 장 「작업실」. 「그 밖」 한 줄이 맨 위, 프로젝트마다 이름(명조) + 요약 한 문장 + 세션 줄.
-// 내 차례 프로젝트는 맨 위에 인주 물 바탕 + 이름 앞 인주 점 + 줄 끝 「내 차례」, 누르면 그 세션이 바로 열린다.
+// 차례는 core 그대로(최근 활동). 승인·질문 카드를 기다리는 세션이 있으면 이름 앞 인주 점 + 줄 끝 「승인 기다림」, 누르면 그 세션이 바로 열린다
+// (사실만 — O-30 「내 차례」 판단 없음).
 // 24시간 조용한 것은 「조용한 프로젝트 4」 한 줄(누르면 이름만 펼친다). 프로젝트가 하나도 없으면 장을 그리지 않는다.
 import { Chapter } from "../design/index.ts";
 import type { BoardProject, TodayBoard } from "./today-api.ts";
@@ -15,38 +16,40 @@ export function othersWords(o: NonNullable<TodayBoard["others"]>): string {
   return parts.join(" · ");
 }
 
-/** 세션 줄 caption: 「세션 3 · 내 차례 1 · 회의록 2」 — 세션 이름은 늘어놓지 않는다(한 줄에 잘리지 않게) */
+/** 세션 줄 caption: 「세션 3 · 승인 기다림 1 · 회의록 2」 — 세션 이름은 늘어놓지 않는다(한 줄에 잘리지 않게) */
 export function sessionWords(p: BoardProject): string {
   const parts: string[] = [];
   if (p.sessions.length) parts.push(`세션 ${p.sessions.length}`);
-  const mine = p.sessions.filter((s) => s.myTurn).length;
-  if (mine) parts.push(`내 차례 ${mine}`);
-  const working = p.sessions.filter((s) => !s.myTurn && s.state === "working").length;
+  const asks = p.sessions.filter((s) => s.state === "needs_attention").length;
+  if (asks) parts.push(`승인 기다림 ${asks}`);
+  const working = p.sessions.filter((s) => s.state === "working").length;
   if (working) parts.push(`도는 중 ${working}`);
+  const errors = p.sessions.filter((s) => s.state === "error").length;
+  if (errors) parts.push(`오류 ${errors}`);
   if (p.notes) parts.push(p.notes.live ? "회의 중" : `회의록 ${p.notes.count}`);
   if (p.asideRunning) parts.push(`맡긴 일 ${p.asideRunning}`);
   return parts.join(" · ");
 }
 
-/** 내 차례면 그 세션 주소, 아니면 프로젝트 방 */
+/** 승인을 기다리는 세션이 있으면 그 세션 주소, 아니면 프로젝트 방 */
 export const projectTarget = (p: BoardProject): string => {
-  const s = p.myTurn ? p.sessions.find((x) => x.myTurn) : undefined;
+  const s = p.approvals ? p.sessions.find((x) => x.state === "needs_attention") : undefined;
   return s ? boardSessionHash(s) : projectHash(p.id);
 };
 
 function ProjectLine({ p }: { p: BoardProject }) {
-  const mine = p.myTurn > 0;
+  const mine = p.approvals > 0;
   const line = p.doing ?? p.summary;
   const sess = sessionWords(p);
   return (
-    <li className={`today-ws__proj${mine ? " today-ws__proj--mine" : ""}`} data-project={p.id}>
+    <li className={`today-ws__proj${mine ? " today-ws__proj--ask" : ""}`} data-project={p.id}>
       <a className="today-ws__link" href={projectTarget(p)}>
         <span className="today-ws__head">
           <span className="today-ws__name">
             {mine && <span className="today-ws__dot" aria-hidden="true" />}
             {p.name}
           </span>
-          {mine && <span className="t-label t-seal today-ws__turn">내 차례</span>}
+          {mine && <span className="t-label t-seal today-ws__turn">승인 기다림</span>}
         </span>
         {line && <span className="t-body today-ws__summary">{line}</span>}
         {sess && <span className="t-caption today-ws__sessions">{sess}</span>}
@@ -57,8 +60,8 @@ function ProjectLine({ p }: { p: BoardProject }) {
 
 export function WorkshopNews({ board, quietOpen, onQuiet }: { board: TodayBoard; quietOpen: boolean; onQuiet: () => void }) {
   const ps = boardOrder(board.projects);
-  const awake = ps.filter((p) => !p.folded || p.myTurn > 0);
-  const quiet = ps.filter((p) => p.folded && !p.myTurn);
+  const awake = ps.filter((p) => !p.folded || p.approvals > 0);
+  const quiet = ps.filter((p) => p.folded && !p.approvals);
   const others = board.others ? othersWords(board.others) : "";
   if (!ps.length && !others) return null;
   return (

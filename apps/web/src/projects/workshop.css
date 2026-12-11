@@ -1,5 +1,5 @@
 /* 작업실 — docs/design.md §5.4. 클래스 접두 ws-.
-   상자 없음. 종이 위 글자 크기·여백(24/48/72)·1px 괘선. 인주는 「내 차례」와 OTTO 에만. 색·글꼴·지속 시간은 토큰 변수만. */
+   상자 없음. 종이 위 글자 크기·여백(24/48/72)·1px 괘선. 인주는 「승인 기다림」과 OTTO 에만. 색·글꼴·지속 시간은 토큰 변수만. */
 
 /* ── 지면 한 장(목록·방 공통) ─────────────────────── */
 .ws-page {
@@ -117,18 +117,18 @@
   right: 0;
   color: var(--seal);
 }
-/* 내 차례 줄: 인주 물 바탕이 왼쪽 여백까지 번진다 */
-.ws-proj--mine .ws-proj__in::before {
+/* 승인 기다림 줄: 인주 물 바탕이 왼쪽 여백까지 번진다 */
+.ws-proj--ask .ws-proj__in::before {
   content: "";
   position: absolute;
   inset: 0 calc(-1 * var(--gutter));
   z-index: -1;
   background: var(--seal-wash);
 }
-.ws-proj--mine .ws-proj__in {
+.ws-proj--ask .ws-proj__in {
   isolation: isolate;
 }
-.ws-group--mine .ws-proj:last-child {
+.ws-group--ask .ws-proj:last-child {
   border-bottom-color: transparent;
 }
 
@@ -353,14 +353,14 @@ a.ws-line__in:hover .ws-line__title {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-line--mine::before {
+.ws-line--ask::before {
   content: "";
   position: absolute;
   inset: 0 calc(-1 * var(--gutter));
   z-index: -1;
   background: var(--seal-wash);
 }
-.ws-line--mine {
+.ws-line--ask {
   isolation: isolate;
 }
 
@@ -372,11 +372,13 @@ a.ws-line__in:hover .ws-line__title {
   gap: 6px;
   color: var(--ink-2);
 }
-.ws-state.ws-state--mine,
-.ws-state.ws-state--check {
+.ws-state.ws-state--ask,
+.ws-state.ws-state--error,
+.ws-state.ws-state--failed {
   color: var(--seal);
 }
-.ws-state.ws-state--done {
+.ws-state.ws-state--done,
+.ws-state.ws-state--idle {
   color: var(--ink-3);
   font-weight: 500;
 }
@@ -595,6 +597,6 @@ a.ws-line__in:hover .ws-line__title {
   letter-spacing: 0;
   color: var(--ink-2);
 }
-.ws-line--mine .ws-line__last--words {
+.ws-line--ask .ws-line__last--words {
   color: var(--seal);
 }

@@ -473,9 +473,9 @@ describe("데스크(§4.2)", () => {
 });
 
 describe("자리 줄(§4.2)", () => {
-  it("알림: 작업실 = 내 차례 수(caption 숫자), 들은 것 = 듣는 중 숨쉼, 오늘 = 승인·소식 점", () => {
-    const a = placeAlerts({ ...none, home: { n: 2, label: "내 차례 2개", warn: true }, momo: { n: 1, label: "승인 대기 1건" } }, { listening: true });
-    expect(a.workshop).toEqual({ kind: "count", n: 2, label: "내 차례 2" });
+  it("알림: 작업실 = 승인을 기다리는 세션 수(caption 숫자 — 사실만, O-30), 들은 것 = 듣는 중 숨쉼, 오늘 = 승인·소식 점", () => {
+    const a = placeAlerts({ ...none, ccWaiting: 2, home: { n: 5, label: "승인 기다림 5개", warn: true }, momo: { n: 1, label: "승인 대기 1건" } }, { listening: true });
+    expect(a.workshop).toEqual({ kind: "count", n: 2, label: "승인 기다림 2" });
     expect(a.heard).toEqual({ kind: "breathe", label: "듣는 중" });
     expect(a.today).toEqual({ kind: "dot", label: "승인 대기 1건" });
     expect(a.plan).toBeNull();
@@ -503,7 +503,7 @@ describe("자리 줄(§4.2)", () => {
 });
 
 describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", () => {
-  const contents = <ContentsColumn current="today" currentProject={null} lines={{ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "", workshop: "내 차례 1", heard: "듣는 중" }} alerts={placeAlerts(none)} projects={[{ id: "p1", name: "OTTO 새 화면", myTurn: 1, quiet: false }, { id: "p2", name: "가족 사진첩", myTurn: 0, quiet: true }]} hashOf={hashOf as never} onMe={() => {}} alert={false} />;
+  const contents = <ContentsColumn current="today" currentProject={null} lines={{ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "", workshop: "승인 기다림 1", heard: "듣는 중" }} alerts={placeAlerts(none)} projects={[{ id: "p1", name: "OTTO 새 화면", approvals: 1, quiet: false }, { id: "p2", name: "가족 사진첩", approvals: 0, quiet: true }]} hashOf={hashOf as never} onMe={() => {}} alert={false} />;
   it("폰: 지면 + 상태 점 + 데스크, 목차 단·여백 단 없음", () => {
     const h = renderToStaticMarkup(
       <Frame route={route("#/today")} layout="phone" onBack={() => {}} contents={contents} margin={<p>여백</p>} desk={<div className="shell-desk" />} status={<StatusDotView state="open" />}>
@@ -689,16 +689,16 @@ describe("상태 점 · 「나와 OTTO」", () => {
 });
 
 describe("살아 있는 요약(/api/today)", () => {
-  it("할 일·일정 · 이번 주 n/m · 기록 빈 곳 · 내 차례 · 듣는 중", () => {
+  it("할 일·일정 · 이번 주 n/m · 기록 빈 곳 · 승인 기다림 · 듣는 중", () => {
     const v = {
       events: [{ ended: false }, { ended: true }, { ended: false }],
       ladder: { todos: [{}, {}, {}], levels: [{ level: "week", count: 4, reached: 2 }], candidates: 0 },
       strip: { gaps: [{ app: "diary", label: "일기" }, { app: "meal", label: "식사" }, { app: "x", label: "운동" }], review: null },
-      board: { projects: [{ id: "a", name: "조용", myTurn: 0, folded: true }, { id: "b", name: "내것", myTurn: 1, folded: false }, { id: "c", name: "움직임", myTurn: 0, folded: false }], others: null },
+      board: { projects: [{ id: "a", name: "조용", approvals: 0, folded: true }, { id: "b", name: "내것", approvals: 1, folded: false }, { id: "c", name: "움직임", approvals: 0, folded: false }], others: null },
       g2: { state: "listening", battery: null, talksToday: 2 },
     } as unknown as TodayView;
     const s = summariesOf(v);
-    expect(s.lines).toEqual({ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "아직 일기 · 식사 외 1", workshop: "내 차례 1", heard: "듣는 중" });
+    expect(s.lines).toEqual({ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "아직 일기 · 식사 외 1", workshop: "승인 기다림 1", heard: "듣는 중" });
     expect(s.projects.map((p) => p.name)).toEqual(["내것", "움직임", "조용"]);
     expect(s.listening).toBe(true);
     expect(orderProjects([])).toEqual([]);

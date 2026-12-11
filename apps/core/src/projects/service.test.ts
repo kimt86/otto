@@ -1,5 +1,5 @@
 // 프로젝트 1급(U20) 시험: 세션에서 저절로 만들기(저장소·워크스페이스)·직접 만들기·저장소 여러 개·보관·되살리기·30일 조용·
-// 내 차례 순서·CURRENT.md 「## 요약」(임시 저장소)·도구 글. 모모 projects.test 의 묶기·세기·진행 한 줄 시험을 새 서비스로 옮겼다.
+// 보고판 순서(최근 활동 — O-30 「내 차례」 없음)·CURRENT.md 「## 요약」(임시 저장소)·도구 글. 모모 projects.test 의 묶기·세기·진행 한 줄 시험을 새 서비스로 옮겼다.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,7 +10,7 @@ import { openDb } from "../db/db.ts";
 import { Repo } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
 import { insertFakeGoal } from "../plan/fake-goal.ts";
-import { activityAt, DOING_CHARS, doingFromDoc, inProjects, isMyTurn, isShallowDir, projectRoot, type ProjSession } from "./rules.ts";
+import { activityAt, DOING_CHARS, doingFromDoc, inProjects, isShallowDir, projectRoot, type ProjSession } from "./rules.ts";
 import { formatProjects, PROJECT_REF_TABLES, PROJECT_SPECIAL_TABLES, ProjectsService, readLocalStatusDoc } from "./service.ts";
 
 const NOW = Date.parse("2026-12-08T01:00:00.000Z"); // 10:00 KST
@@ -91,15 +91,6 @@ describe("규칙(모모 projects.ts 그대로)", () => {
     expect(["working", "waiting_input", "needs_attention", "error", "unknown"].every((state) => inProjects({ viaHerdr: false, state: state as never }))).toBe(true);
     expect(inProjects({ viaHerdr: false, state: "done" }) || inProjects({ viaHerdr: false, state: "ended" })).toBe(false);
     expect(inProjects({ viaHerdr: true, state: "ended" })).toBe(true);
-  });
-
-  it("내 차례: 응답 필요·오류, 또는 마지막 답의 상황 wait", () => {
-    expect(isMyTurn(sess({ sessionId: "a", state: "needs_attention" }))).toBe(true);
-    expect(isMyTurn(sess({ sessionId: "a", state: "error" }))).toBe(true);
-    expect(isMyTurn(sess({ sessionId: "a", state: "working" }))).toBe(false);
-    const sit = (from: string) => ({ asked: "", did: "", wait: "정하기", next: null, from, at: ago(1) });
-    expect(isMyTurn(sess({ sessionId: "a", lastMessageAt: ago(2), situation: sit(ago(2)) }))).toBe(true);
-    expect(isMyTurn(sess({ sessionId: "a", lastMessageAt: ago(1), situation: sit(ago(2)) }))).toBe(false); // 낡은 상황
   });
 
   it("CURRENT.md 「## 진행 중」 첫 - 항목 한 줄, 200자 안. 칸·항목이 없으면 null", () => {
@@ -509,8 +500,8 @@ describe("보관·되살리기·조용함", () => {
   });
 });
 
-describe("보고판 순서·내 차례", () => {
-  it("내 차례 세션이 있는 프로젝트가 보고판 맨 위다(더 최근에 움직인 프로젝트보다), 그 세션 줄도 띠 맨 위", async () => {
+describe("보고판 순서(O-30 — 최근 활동 순, 승인 기다림은 사실 수만)", () => {
+  it("승인 기다림·상황 wait 가 있어도 차례는 최근 활동 순이다, 세션 줄도 최근 순. approvals 는 needs_attention 세션 수만", async () => {
     const sit = { asked: "", did: "", wait: "배포 확인하기", next: null, from: ago(30), at: ago(29) };
     const { p } = setup({
       sessions: [
@@ -522,18 +513,16 @@ describe("보고판 순서·내 차례", () => {
       ],
     });
     const b = await p.list();
-    expect(b.projects.map((x) => [x.name, x.myTurn, x.folded])).toEqual([
-      ["blocked", 1, false],
-      ["waits", 1, false],
+    expect(b.projects.map((x) => [x.name, x.approvals, x.folded])).toEqual([
       ["recent", 0, false],
+      ["blocked", 1, false],
+      ["waits", 0, false],
       ["quiet", 0, true],
     ]);
-    expect(b.projects[0]!.sessions.map((s) => [s.sessionId, s.myTurn])).toEqual([
-      ["w2", true],
-      ["w1", false],
-    ]);
-    const mine = p.myTurnByProject();
-    expect([...mine.values()].flat().map((s) => s.sessionId).sort()).toEqual(["s", "w2"]);
+    expect(b.projects[1]!.sessions.map((s) => s.sessionId)).toEqual(["w1", "w2"]);
+    expect(b.projects[1]!.sessions[0]).not.toHaveProperty("myTurn");
+    const waiting = p.approvalsByProject();
+    expect([...waiting.values()].flat().map((s) => s.sessionId)).toEqual(["w2"]);
   });
 });
 
@@ -601,7 +590,7 @@ describe("요약·진행 한 줄(상태 문서)", () => {
 });
 
 describe("도구 글(cc_projects — 모모 formatProjects)", () => {
-  it("이름·상태 수·진행 한 줄·세션(host·session_id), 사용자 이름 대신 「내 차례」, 24시간 조용한 것은 뺀다", async () => {
+  it("이름·상태 수·진행 한 줄·세션(host·session_id), 상태는 사실 낱말(승인 기다림), 24시간 조용한 것은 뺀다", async () => {
     const { p } = setup({
       sessions: [
         sess({ sessionId: "a", workspace: "app", lastPrompt: "시험 돌려 줘", lastPromptAt: ago(1) }),
@@ -613,8 +602,9 @@ describe("도구 글(cc_projects — 모모 formatProjects)", () => {
     const t = formatProjects((await p.list()).projects);
     expect(t).toContain("- app (입력 대기 1) · 폴더: /p/app");
     expect(t).toContain("CURRENT.md 진행 중: 앱 탭 개선");
-    expect(t).toContain("- notes (내 차례 1)");
-    expect(t).toContain("[내 차례] — host: mbp, session_id: n");
+    expect(t).toContain("- notes (승인 기다림 1)");
+    expect(t).toContain("[승인 기다림] — host: mbp, session_id: n");
+    expect(t).not.toContain("내 차례");
     expect(t).not.toContain("quiet");
     expect(t).not.toContain("필요 ");
     expect(formatProjects([])).toContain("없음");
@@ -646,11 +636,11 @@ describe("세션 목록은 한 번만 읽는다(C1-2)", () => {
     expect(calls()).toBe(1);
   });
 
-  it("방(room)·내 차례·syncAll 도 1번씩", async () => {
+  it("방(room)·승인 기다림·syncAll 도 1번씩", async () => {
     const { p, calls } = counted(many);
     p.syncAll();
     expect(calls()).toBe(1);
-    p.myTurnByProject();
+    p.approvalsByProject();
     expect(calls()).toBe(2);
     const id = p.syncAll().values().next().value as string;
     const before = calls();

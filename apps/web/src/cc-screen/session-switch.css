@@ -1,5 +1,5 @@
 /* 세션 바꾸기(session-switch.tsx) — 머리 이름 단추 · 넓은 화면 팝오버 · 폰 시트 안 목록.
-   상자·카드 없이 글자 크기·여백·1px 괘선으로만. 인주는 「내 차례」 점과 고른 줄 앞 가는 선에만. */
+   상자·카드 없이 글자 크기·여백·1px 괘선으로만. 인주는 「승인 기다림」·「오류」 점과 고른 줄 앞 가는 선에만. */
 
 /* 머리의 프로젝트·세션 이름 단추: 글자 그대로(밑줄·상자 없음), 이름 뒤 작은 ⌄ */
 .ccs-head__switch {
@@ -136,7 +136,8 @@
   border-radius: var(--r-round);
   background: var(--ink-3);
 }
-.ccs-switch__dot--mine {
+.ccs-switch__dot--ask,
+.ccs-switch__dot--error {
   background: var(--seal);
 }
 .ccs-switch__dot--working {

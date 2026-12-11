@@ -17,16 +17,16 @@ describe("switchRows", () => {
   ];
   const pending = new Map([["mbp/card", 1]]);
 
-  it("내 답이 필요한 세션(승인 대기·기다리는 카드) 먼저, 그다음 최근 순 — 프로젝트를 가리지 않는다", () => {
+  it("최근 순만 — 승인 기다림을 끌어올리지 않는다(O-30), 프로젝트를 가리지 않는다. 점은 사실(승인 기다림·도는 중·쉬는 중)", () => {
     const rows = switchRows(listed, null, pending, now, "", "mbp/work");
-    expect(rows.map((r) => r.key)).toEqual(["mbp/ask", "mbp/card", "mbp/work", "mbp/old-run"]);
-    expect(rows.map((r) => r.mark)).toEqual(["mine", "mine", "working", "rest"]);
-    expect(rows[2]).toMatchObject({ project: "otto", last: "타입 검사 도는 중", when: "1시간", current: true, href: "#/workshop/session/mbp/work" });
+    expect(rows.map((r) => r.key)).toEqual(["mbp/work", "mbp/old-run", "mbp/ask", "mbp/card"]);
+    expect(rows.map((r) => r.mark)).toEqual(["working", "rest", "ask", "ask"]);
+    expect(rows[0]).toMatchObject({ project: "otto", last: "타입 검사 도는 중", when: "1시간", current: true, href: "#/workshop/session/mbp/work" });
   });
   it("/recent 답(오래된·끝난 세션)과 합치고 같은 세션은 App 목록 값으로 한 번", () => {
     const found = [ses("ended-3d", "ended", { updatedAt: at(72) }), ses("work", "waiting_input", { updatedAt: at(30) })];
     const rows = switchRows(listed, found, new Map(), now, "", null);
-    expect(rows.map((r) => r.key)).toEqual(["mbp/ask", "mbp/work", "mbp/old-run", "mbp/card", "mbp/ended-3d"]);
+    expect(rows.map((r) => r.key)).toEqual(["mbp/work", "mbp/old-run", "mbp/ask", "mbp/card", "mbp/ended-3d"]);
     expect(rows.find((r) => r.key === "mbp/work")!.mark).toBe("working");
     expect(rows.at(-1)!.mark).toBe("ended");
   });
@@ -35,8 +35,8 @@ describe("switchRows", () => {
     const many = Array.from({ length: 70 }, (_, i) => ses(`s${i}`, "ended", { updatedAt: at(i) }));
     expect(switchRows([], many, new Map(), now, "", null)).toHaveLength(SWITCH_LIMIT);
   });
-  it("오류로 멈춘 세션도 내 차례", () => {
-    expect(markOf(ses("e", "error"), 0)).toBe("mine");
+  it("오류로 멈춘 세션은 「오류」 점(승인 기다림과 가름)", () => {
+    expect(markOf(ses("e", "error"), 0)).toBe("error");
     expect(markOf(ses("d", "done"), 0)).toBe("rest");
   });
 });
@@ -60,7 +60,7 @@ describe("SessionSwitch 넓은 화면", () => {
     expect(html).toContain('role="dialog" aria-label="세션 바꾸기"');
     expect(html).toContain('placeholder="세션·프로젝트 찾기"');
     expect([...html.matchAll(/ccs-switch__dot--(\w+)" role="img" aria-label="([^"]+)"/g)].map((m) => [m[1], m[2]])).toEqual([
-      ["mine", "내 차례"],
+      ["ask", "승인 기다림"],
       ["working", "도는 중"],
     ]);
     expect(html).toContain('<span class="ccs-switch__when">지금</span>');

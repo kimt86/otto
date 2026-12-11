@@ -1,7 +1,7 @@
 // 세션 바꾸기 — 2026-12-10 사용자 「다른 프로젝트 세션으로 이동하려면 프로젝트 클릭 → 세션 클릭 2단계라 불편해」.
 // 세션 화면 머리의 프로젝트·세션 이름을 누르면(넓은 화면은 ⌘K / Ctrl+K 도) 모든 프로젝트의 세션이 한 목록에 뜬다. 한 번 누르면 그 세션으로.
 //   폰: 시트(full). 넓은 화면: 이름 아래 팝오버(--paper-raised, --lift-desk).
-//   줄: 상태 점(내 차례 인주 · 도는 중 먹 숨쉬기 · 쉬는 중 ink-3 · 끝 빈 점) + 세션 이름 + 언제, 아래 mono caption 「프로젝트 · 마지막 한 줄」.
+//   줄: 상태 점(승인 기다림·오류 인주 · 도는 중 먹 숨쉬기 · 쉬는 중 ink-3 · 끝 빈 점) + 세션 이름 + 언제, 아래 mono caption 「프로젝트 · 마지막 한 줄」.
 //   차례: 내 답이 필요한 세션(기다리는 승인·질문, 승인 대기, 오류) 먼저, 그다음 최근에 움직인 것부터.
 //   자료: 찾기 글자가 없으면 GET /api/cc/sessions/recent(끝나지 않은 것 + 7일 안에 바뀐 것, 최근 50) + App 의 목록,
 //   글자가 있으면 같은 API 의 ?q= 로 전체(2,224개 — 숨긴 것·오래된 것 포함)에서 찾는다(250ms 쉬고 묻는다).
@@ -17,9 +17,9 @@ import { matchesQuery } from "./list-model.ts";
 import { sessionOwnTitle } from "./session-header.tsx";
 import "./session-switch.css";
 
-/** 상태 점: mine = 내 답이 필요(기다림) · working = 일하는 중 · rest = 쉬는 중 · ended = 끝 */
-export type SwitchMark = "mine" | "working" | "rest" | "ended";
-export const MARK_WORD: Record<SwitchMark, string> = { mine: "내 차례", working: "도는 중", rest: "쉬는 중", ended: "끝남" };
+/** 상태 점(사실만 — O-30): ask = 승인·질문 카드 기다림 · error = 오류 · working = 일하는 중 · rest = 쉬는 중 · ended = 끝 */
+export type SwitchMark = "ask" | "error" | "working" | "rest" | "ended";
+export const MARK_WORD: Record<SwitchMark, string> = { ask: "승인 기다림", error: "오류", working: "도는 중", rest: "쉬는 중", ended: "끝남" };
 
 export interface SwitchRow {
   key: string;
@@ -36,13 +36,13 @@ export interface SwitchRow {
 export const SWITCH_LIMIT = 50;
 
 export function markOf(s: CcSession, pending: number): SwitchMark {
-  if (pending > 0 || s.state === "needs_attention" || s.state === "error") return "mine";
+  if (pending > 0 || s.state === "needs_attention") return "ask";
+  if (s.state === "error") return "error";
   if (s.state === "working") return "working";
   if (s.state === "ended") return "ended";
   return "rest";
 }
 
-const RANK: Record<SwitchMark, number> = { mine: 0, working: 1, rest: 1, ended: 1 };
 const atOf = (s: CcSession) => Date.parse(s.updatedAt ?? s.stateAt) || 0;
 
 /**
@@ -55,7 +55,7 @@ export function switchRows(listed: CcSession[], found: CcSession[] | null, pendi
   for (const s of found ?? []) pool.set(sessionKey(s), s);
   for (const s of listed) if (!q || matchesQuery(s, q)) pool.set(sessionKey(s), s);
   const rows = [...pool.values()].map((s) => ({ s, mark: markOf(s, pendingBySession.get(sessionKey(s)) ?? 0) }));
-  rows.sort((a, b) => RANK[a.mark] - RANK[b.mark] || atOf(b.s) - atOf(a.s));
+  rows.sort((a, b) => atOf(b.s) - atOf(a.s));
   return rows.slice(0, SWITCH_LIMIT).map(({ s, mark }) => ({
     key: sessionKey(s),
     href: sessionHash(s),
@@ -189,7 +189,7 @@ export function SessionSwitch({
   };
 
   const q = query.trim();
-  const note = rows.length === 0 ? (found === null || busy ? "찾는 중…" : q ? `「${q}」에 맞는 세션이 없어요` : "최근 7일 안에 움직인 세션이 없어요") : q ? `모든 세션에서 찾음 · ${rows.length}${rows.length >= SWITCH_LIMIT ? "+" : ""}` : "최근 7일 · 내 차례 먼저";
+  const note = rows.length === 0 ? (found === null || busy ? "찾는 중…" : q ? `「${q}」에 맞는 세션이 없어요` : "최근 7일 안에 움직인 세션이 없어요") : q ? `모든 세션에서 찾음 · ${rows.length}${rows.length >= SWITCH_LIMIT ? "+" : ""}` : "최근 7일 · 최근 순";
   const body = (
     <div className="ccs-switch">
       <input

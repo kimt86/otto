@@ -2,7 +2,6 @@
 // 한눈에 = 나를 기다리는 것 수 = 기다리는 승인 + 승인 없이 응답이 필요한 세션.
 // 겹쳐 세지 않는다: 권한·질문 카드가 있는 "응답 필요" 세션은 그 승인으로만 센다.
 import type { Approval, CcSession } from "./api.ts";
-import { situationOf } from "./cc-screen/todo-model.ts";
 
 type SitFields = Partial<Pick<CcSession, "situation" | "lastMessageAt">>;
 
@@ -27,27 +26,6 @@ export function waitingCount(
   }
   const bare = sessions.filter((s) => s.state === "needs_attention" && !withCard.has(`${s.host}/${s.sessionId}`)).length;
   return open.length + bare;
-}
-
-/**
- * 내 차례 수(12-04 홈 보고판): waitingCount + 카드 없이 상황 wait 로 기다리는 쉬는 세션(그 답의 상황, 「했음」 안 누름).
- * 카드가 있거나 응답 필요인 세션은 waitingCount 쪽에서만 센다(겹쳐 세지 않음) — home-board.ts homeBoard().mine 과 같은 수.
- */
-export function myTurnCount(
-  pending: Pick<Approval, "status" | "source" | "payload">[],
-  sessions: (Pick<CcSession, "host" | "sessionId" | "state"> & SitFields)[],
-): number {
-  const withCard = new Set<string>();
-  for (const a of pending) {
-    const p = a.payload as { host?: string; sessionId?: string } | undefined;
-    if (a.status === "pending" && a.source === "cc" && p?.host && p.sessionId) withCard.add(`${p.host}/${p.sessionId}`);
-  }
-  const sitWaits = sessions.filter((s) => {
-    if (s.state === "ended" || s.state === "needs_attention" || withCard.has(`${s.host}/${s.sessionId}`)) return false;
-    const sit = situationOf({ situation: s.situation ?? null, lastMessageAt: s.lastMessageAt ?? null, state: s.state });
-    return !!sit && !sit.doneAt && !!sit.wait;
-  }).length;
-  return waitingCount(pending, sessions) + sitWaits;
 }
 
 export function tabBadges(
@@ -83,8 +61,8 @@ export function momoMark(waiting: number, unread: number, busy: boolean): MomoMa
  */
 export interface SpaceBadges {
   /**
-   * 홈 아이콘 배지(2026-11-12 리디자인 A R1 — 모모 배지를 홈으로 합침): 내 차례 수(myTurnCount — 홈 첫 문장 「내 차례가 N개」와 같다, 주황),
-   * 없으면 아래 momo(새 소식 수 → 모모 승인 대기 수).
+   * 홈 아이콘 배지(2026-11-12 리디자인 A R1 — 모모 배지를 홈으로 합침): 기다리는 승인·질문 카드 수(waitingCount — 사실만, O-30
+   * 「내 차례」 판단 없음, 주황), 없으면 아래 momo(새 소식 수 → 모모 승인 대기 수).
    */
   home: { n: number; label: string; warn: boolean } | null;
   momo: { n: number; label: string } | null;
@@ -114,9 +92,9 @@ export function spaceBadges(
     else if (s.state === "working") ccWorking++;
   }
   const momo = o.unread > 0 ? { n: o.unread, label: `새 소식 ${o.unread}개` } : momoWaiting > 0 ? { n: momoWaiting, label: `승인 대기 ${momoWaiting}건` } : null;
-  const waiting = myTurnCount(pending, sessions);
+  const waiting = waitingCount(pending, sessions);
   return {
-    home: waiting > 0 ? { n: waiting, label: `내 차례 ${waiting}개`, warn: true } : momo ? { ...momo, warn: false } : null,
+    home: waiting > 0 ? { n: waiting, label: `승인 기다림 ${waiting}개`, warn: true } : momo ? { ...momo, warn: false } : null,
     momo,
     ccWorking,
     ccWaiting,

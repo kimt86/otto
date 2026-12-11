@@ -118,7 +118,7 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
 });
 
 describe("작업실 칸 화면", () => {
-  it("모든 세션(#/workshop/sessions): display 「세션」 + 장(내 차례 → 도는 중 → …), 한 세션은 한 번만, 알약·상자 없음(D2-6)", () => {
+  it("모든 세션(#/workshop/sessions): display 「세션」 + 장(승인 기다림 → 도는 중 → …), 한 세션은 한 번만, 알약·상자 없음(D2-6)", () => {
     for (const wide of [true, false]) {
       const html = frame("#/workshop/sessions", { wide });
       expect(html).toContain('<h1 class="t-display ws-sessions__title">세션</h1>');
@@ -180,7 +180,7 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
   });
   it("프로젝트별 묶음(이름 순) — 줄은 이름 줄 + 아래 한 줄(물음 · 지금 하는 일 · 세션이 한 일)", () => {
     expect(html).toMatch(
-      /<a class="snav__li snav__li--two" href="#\/workshop\/session\/mbp\/a2"[^>]*><span class="snav__lirow"><i class="hr__dot hr__dot--warn"[^>]*><\/i><span class="snav__liname">리뷰<\/span><small class="snav__badge">답하기<\/small><\/span><span class="snav__lisub">답할 차례입니다<\/span><\/a>/,
+      /<a class="snav__li snav__li--two" href="#\/workshop\/session\/mbp\/a2"[^>]*><span class="snav__lirow"><i class="hr__dot hr__dot--warn"[^>]*><\/i><span class="snav__liname">리뷰<\/span><small class="snav__badge">답하기<\/small><\/span><span class="snav__lisub">승인을 기다려요<\/span><\/a>/,
     );
     const h = list({
       data: {

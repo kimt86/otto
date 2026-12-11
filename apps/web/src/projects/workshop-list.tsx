@@ -1,6 +1,7 @@
 // 작업실 목록 — docs/design.md §5.4 「목록」. #/workshop/projects(작업실 첫 화면, 자리 줄의 「작업실」을 한 번 더 누르면 여기).
-// 지면 한 장: display 「작업실」 → label 「내 차례 N」(인주) 묶음 → 움직이는 것 → 조용한 것(이름만, ink-3).
-// 프로젝트 줄 = 이름(title 명조) + 요약 한 문장(body ink-2, 두 줄 자름) + caption 「세션 2 · 도는 중 1 · 2시간 전」 + caption 목표 태그(「↑ 글 24편」).
+// 지면 한 장: display 「작업실」 → 움직이는 것(최근 순) → 조용한 것(이름만, ink-3). 「내 차례」 묶음은 없앴다(O-30 — 판단이 헷갈림).
+// 승인·질문 카드를 기다리는 세션이 있는 줄만 이름 앞 인주 점 + caption 「승인 기다림 N」(사실만).
+// 프로젝트 줄 = 이름(title 명조) + 한 문장(「지금 상황」 첫 문장 → 진행 한 줄 → 요약 첫 줄, body ink-2, 두 줄 자름) + caption 「세션 2 · 도는 중 1 · 2시간 전」 + caption 목표 태그(「↑ 글 24편」).
 // 머리 첫 줄 오른쪽에 낱말 「+ 새 프로젝트」(2026-12-10 — 맨 아래에만 있어 사용자가 못 찾았다). 맨 아래 낱말 링크 「모든 세션 · 맡긴 일 · 보관함 · + 프로젝트」. 보관함은 그 자리에서 펼친다(다른 화면으로 가지 않는다).
 // 상자·알약·아이콘 없음. 자료 읽기는 ProjectList(훅), 그리기는 ProjectListView(시험이 그대로 그림).
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
@@ -27,36 +28,31 @@ export function agoWord(at: number | null, now: number): string {
 }
 
 export interface ProjectGroups {
-  /** 내 차례가 있는 것(내 차례 많은 것 먼저) */
-  mine: ProjectView[];
-  /** 24시간 안에 움직인 것 */
+  /** 24시간 안에 움직인 것(승인 기다림이 있으면 여기) */
   moving: ProjectView[];
   /** 24시간 넘게 조용한 것 + 30일 조용(이름만) */
   quiet: ProjectView[];
 }
 
-/** 목록 차례: 내 차례 → 움직이는 것 → 조용한 것. 보관한 것은 빼고(보관함에서), 각 묶음 안은 최근 순 */
+/** 목록 차례: 움직이는 것 → 조용한 것. 보관한 것은 빼고(보관함에서), 각 묶음 안은 최근 순 */
 export function groupProjects(board: ProjectBoard | null, now: number): ProjectGroups {
   const { active, quiet } = listOf(board);
   const recent = (a: ProjectView, b: ProjectView) => (b.lastAt ?? 0) - (a.lastAt ?? 0);
-  const mine = active.filter((p) => p.myTurn > 0).sort((a, b) => b.myTurn - a.myTurn || recent(a, b));
-  const rest = active.filter((p) => p.myTurn <= 0);
-  const live = (p: ProjectView) => p.counts.working > 0 || (p.lastAt !== null && now - p.lastAt <= DAY);
+  const live = (p: ProjectView) => p.approvals > 0 || p.counts.working > 0 || (p.lastAt !== null && now - p.lastAt <= DAY);
   return {
-    mine,
-    moving: rest.filter(live).sort(recent),
-    quiet: [...rest.filter((p) => !live(p)).sort(recent), ...quiet],
+    moving: active.filter(live).sort(recent),
+    quiet: [...active.filter((p) => !live(p)).sort(recent), ...quiet],
   };
 }
 
-/** 줄 아래 caption: 「세션 2 · 도는 중 1 · 2시간 전」 */
+/** 줄 아래 caption: 「세션 2 · 승인 기다림 1 · 도는 중 1 · 2시간 전」 */
 export function projectMeta(p: ProjectView, now: number): string {
   const live = p.sessions.filter((s) => s.state !== "ended").length;
-  return [live ? `세션 ${live}` : "", p.counts.working ? `도는 중 ${p.counts.working}` : "", agoWord(p.lastAt, now)].filter(Boolean).join(" · ");
+  return [live ? `세션 ${live}` : "", p.approvals ? `승인 기다림 ${p.approvals}` : "", p.counts.working ? `도는 중 ${p.counts.working}` : "", agoWord(p.lastAt, now)].filter(Boolean).join(" · ");
 }
 
-/** 요약 한 문장: 지금 하는 일 → 요약 첫 줄 */
-export const projectLine = (p: ProjectView): string => p.doing?.trim() || p.summary?.lines[0]?.trim() || "";
+/** 한 문장: 「지금 상황」 첫 문장(받아 둔 것) → 지금 하는 일 → 요약 첫 줄 */
+export const projectLine = (p: ProjectView): string => p.brief?.trim() || p.doing?.trim() || p.summary?.lines[0]?.trim() || "";
 
 /** 목표 태그 caption: 「↑ 기록 화면 시안 확정」(확인한 것만. OTTO 권함은 방에서 고른다) */
 export function goalLine(p: ProjectView, goals: GoalBrief[] | null): string {
@@ -71,10 +67,10 @@ function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; 
   const meta = projectMeta(p, now);
   const goal = goalLine(p, goals);
   return (
-    <li className={`ws-proj${p.myTurn ? " ws-proj--mine" : ""}`} data-turn={p.myTurn ? "1" : "0"}>
+    <li className={`ws-proj${p.approvals ? " ws-proj--ask" : ""}`} data-ask={p.approvals ? "1" : "0"}>
       <a className="ws-proj__in" href={projectHash(p.id)} aria-current={current ? "page" : undefined}>
         <span className="ws-proj__name t-title">
-          {p.myTurn > 0 && <span className="ws-seal-dot" aria-hidden="true" />}
+          {p.approvals > 0 && <span className="ws-seal-dot" aria-hidden="true" />}
           {p.name}
         </span>
         {line && <span className="ws-proj__line t-body">{line}</span>}
@@ -111,8 +107,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
   const [vault, setVault] = useState(false);
   const g = groupProjects(board, now);
   const archived = (board?.archived ?? []).filter((p) => !!p.archivedAt);
-  const total = g.mine.length + g.moving.length + g.quiet.length;
-  const turns = g.mine.reduce((n, p) => n + p.myTurn, 0);
+  const total = g.moving.length + g.quiet.length;
   const foot = (
     <WordLinks
       className="ws-list__foot"
@@ -144,18 +139,6 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
         />
       ) : (
         <>
-          {g.mine.length > 0 && (
-            <section className="ws-group ws-group--mine" aria-labelledby="ws-g-mine">
-              <h2 className="t-label ws-group__label ws-group__label--seal" id="ws-g-mine">
-                내 차례 {turns}
-              </h2>
-              <ul className="ws-group__list">
-                {g.mine.map((p) => (
-                  <ProjectLine key={p.id} p={p} now={now} goals={goals} current={p.id === current} />
-                ))}
-              </ul>
-            </section>
-          )}
           {g.moving.length > 0 && (
             <section className="ws-group" aria-labelledby="ws-g-moving">
               <h2 className="t-label ws-group__label" id="ws-g-moving">

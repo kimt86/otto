@@ -67,8 +67,6 @@ export interface ProjectNote {
   live: boolean;
   /** 그 묶음에서 나온 기다리는 후보 수 */
   pending: number;
-  /** 내 차례(기다리는 후보가 있음) */
-  myTurn: boolean;
 }
 
 export class MeetingError extends Error {
@@ -209,7 +207,7 @@ export class MeetingWatcher {
 
   /**
    * 프로젝트 방 「회의록」 띠(U42b): 그 프로젝트에 붙은 대화 정리(listen_talk_summaries.project_id)와 회의 줄(listen_meetings.project_id)을
-   * 묶음 번호로 합친다. myTurn = 그 묶음에서 나온 기다리는 후보(candidates pending)가 있음. 내 차례 먼저, 그다음 새것 먼저.
+   * 묶음 번호로 합친다. pending = 그 묶음에서 나온 기다리는 후보(candidates pending) 수. 새것 먼저(O-30 — 「내 차례」 차례 없음).
    * title 은 정리 글 첫 줄(80자), 정리가 아직이면 null.
    */
   projectNotes(projectId: string, limit = 30): ProjectNote[] {
@@ -221,12 +219,12 @@ export class MeetingWatcher {
       .prepare("SELECT group_id AS g, started_at, ended_at, accepted_at FROM listen_meetings WHERE project_id = ? ORDER BY started_at DESC LIMIT ?")
       .all(projectId, lim) as { g: number; started_at: string; ended_at: string | null; accepted_at: string | null }[];
     const by = new Map<number, ProjectNote>();
-    for (const m of meets) by.set(m.g, { groupId: m.g, startedAt: m.started_at, endedAt: m.ended_at, title: null, meeting: true, live: m.ended_at === null, pending: 0, myTurn: false });
+    for (const m of meets) by.set(m.g, { groupId: m.g, startedAt: m.started_at, endedAt: m.ended_at, title: null, meeting: true, live: m.ended_at === null, pending: 0 });
     for (const r of sums) {
       const first = (r.summary ?? "").split("\n").map((x) => x.replace(/^[#>*\-\s]+/, "").trim()).find(Boolean) ?? null;
       const title = first ? (first.length > 80 ? `${first.slice(0, 79)}…` : first) : null;
       const had = by.get(r.g);
-      by.set(r.g, { groupId: r.g, startedAt: had?.startedAt ?? r.started_at, endedAt: had?.endedAt ?? r.ended_at, title, meeting: !!had, live: had?.live ?? false, pending: 0, myTurn: false });
+      by.set(r.g, { groupId: r.g, startedAt: had?.startedAt ?? r.started_at, endedAt: had?.endedAt ?? r.ended_at, title, meeting: !!had, live: had?.live ?? false, pending: 0 });
     }
     const notes = [...by.values()];
     if (notes.length) {
@@ -235,12 +233,9 @@ export class MeetingWatcher {
         .prepare(`SELECT talk_ref, COUNT(*) AS n FROM candidates WHERE status = 'pending' AND talk_ref IN (${refs.map(() => "?").join(",")}) GROUP BY talk_ref`)
         .all(...refs) as { talk_ref: string; n: number }[];
       const cnt = new Map(rows.map((r) => [r.talk_ref, Number(r.n)]));
-      for (const n of notes) {
-        n.pending = cnt.get(`talk:${n.groupId}`) ?? 0;
-        n.myTurn = n.pending > 0;
-      }
+      for (const n of notes) n.pending = cnt.get(`talk:${n.groupId}`) ?? 0;
     }
-    return notes.sort((a, b) => Number(b.myTurn) - Number(a.myTurn) || (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0)).slice(0, lim);
+    return notes.sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0)).slice(0, lim);
   }
 
   private groups(t: number): TalkGroup[] {

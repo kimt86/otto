@@ -1,6 +1,6 @@
 // 프로젝트 API(U20) — 프로젝트 1급(projects/service.ts).
-//   GET    /projects?archived=1          보고판 { now, projects, quietOver30d, archived? } — 내 차례 먼저, 24시간 조용하면 folded
-//   GET    /projects/:id                 방 하나(id 또는 이름) — 요약·목표 태그·저장소·세션(내 차례 먼저)
+//   GET    /projects?archived=1          보고판 { now, projects, quietOver30d, archived? } — 최근 활동 순, 24시간 조용하면 folded
+//   GET    /projects/:id                 방 하나(id 또는 이름) — 요약·목표 태그·저장소·세션(최근 활동 순)
 //   POST   /projects                     직접 만들기 { name, repos?, goalIds? } → 201
 //   PATCH  /projects/:id                 고치기 { name?, goalTags?: [{ goalId, suggested? }] }(태그는 넣기·고치기)
 //   POST   /projects/:id/repos           저장소 붙이기 { host, path }(다른 프로젝트에 붙어 있으면 옮김)

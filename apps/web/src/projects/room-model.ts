@@ -1,5 +1,5 @@
 // 프로젝트 화면의 계산(순수 함수 — 시험이 그대로 부른다, U42b).
-// 방 띠는 늘 세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순(docs/frame.md 「프로젝트 방 — 정함」), 띠 안에서는 내 차례 줄이 맨 위.
+// 방 띠는 늘 세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순(docs/frame.md 「프로젝트 방 — 정함」), 띠 안은 받은 차례 그대로(최근 것 먼저 — O-30 「내 차례」 차례 없음).
 // 띠 머리에는 개수를 쓰지 않는다(모모 NOTES 23행 — 묶음은 띠 하나+줄·띠 머리 개수 없음).
 import type { TaskChat } from "../api.ts";
 
@@ -33,7 +33,8 @@ export interface BandLine {
   /** 흐린 글(상태·때 — 쉼표로 이음) */
   sub?: string;
   href?: string;
-  myTurn: boolean;
+  /** 승인·질문 카드를 기다리는 세션 줄(needs_attention — 사실만) */
+  ask: boolean;
 }
 
 export interface Band {
@@ -44,16 +45,11 @@ export interface Band {
   note?: string;
 }
 
-/** 내 차례 줄을 맨 위로(나머지는 원래 순서 그대로) */
-export function myTurnFirst<T extends { myTurn: boolean }>(xs: T[]): T[] {
-  return [...xs.filter((x) => x.myTurn), ...xs.filter((x) => !x.myTurn)];
-}
-
 const SESSION_STATE: Record<string, string> = {
-  working: "일하는 중",
-  needs_attention: "답할 차례",
-  waiting_input: "입력 기다림",
-  done: "쉬는 중",
+  working: "도는 중",
+  needs_attention: "승인 기다림",
+  waiting_input: "쉬는 중",
+  done: "끝남",
   error: "오류",
   ended: "끝남",
 };
@@ -71,32 +67,32 @@ export const sessionLines = (xs: ProjectSessionLine[]): BandLine[] =>
   xs.map((s) => ({
     id: `s:${s.host}/${s.sessionId}`,
     title: s.name,
-    sub: [s.myTurn ? "내 차례" : (SESSION_STATE[s.state] ?? s.state), s.host].join(", "),
+    sub: [SESSION_STATE[s.state] ?? s.state, s.host].join(", "),
     href: sessionHash(s.host, s.sessionId),
-    myTurn: s.myTurn,
+    ask: s.state === "needs_attention",
   }));
 
-/** 맡긴 일: 실패한 것이 내 차례(다시 시키거나 접을 것) */
+/** 맡긴 일: 상태 낱말(하는 중·끝남·실패·멈춤) + 때 */
 export const asideLines = (xs: TaskChat[]): BandLine[] =>
   xs.map((c) => ({
     id: `a:${c.id}`,
     title: c.title || "제목 없음",
     sub: [ASIDE_STATE[c.status], shortWhen(c.updatedAt)].join(", "),
     href: taskChatHash(c.id),
-    myTurn: c.status === "failed",
+    ask: false,
   }));
 
-/** 회의록: 그 회의에서 나온 기다리는 후보가 있으면 내 차례(core projectNotes) */
+/** 회의록: 때 · 이어지는 중 · 기다리는 후보 수(core projectNotes) */
 export const noteLines = (xs: ProjectNote[]): BandLine[] =>
   xs.map((n) => ({
     id: `n:${n.groupId}`,
     title: n.title ?? (n.live ? "진행 중인 회의" : "정리 전 대화"),
-    sub: [shortWhen(n.startedAt), n.live ? "이어지는 중" : "", n.pending ? `후보 ${n.pending}개 확인` : ""].filter(Boolean).join(", "),
+    sub: [shortWhen(n.startedAt), n.live ? "이어지는 중" : "", n.pending ? `후보 ${n.pending}개 기다림` : ""].filter(Boolean).join(", "),
     href: talkHash(n.groupId),
-    myTurn: n.myTurn,
+    ask: false,
   }));
 
-/** 문서: 대표 세션 레포 맨 위 마크다운(세션 파일 탭으로 연다). 문서는 내 차례가 없다 */
+/** 문서: 대표 세션 레포 맨 위 마크다운(세션 파일 탭으로 연다) */
 export const docLines = (xs: RoomDoc[], at: { host: string; sessionId: string } | null, max = 12): BandLine[] =>
   [...xs]
     .sort((a, b) => (a.mtime < b.mtime ? 1 : a.mtime > b.mtime ? -1 : 0))
@@ -106,10 +102,10 @@ export const docLines = (xs: RoomDoc[], at: { host: string; sessionId: string } 
       title: d.title?.trim() || d.path.split("/").pop() || d.path,
       sub: [d.path, d.mtime ? shortWhen(d.mtime) : ""].filter(Boolean).join(", "),
       ...(at ? { href: filesHash(at.host, at.sessionId, d.path) } : {}),
-      myTurn: false,
+      ask: false,
     }));
 
-/** 할 일: 기한이 지났거나 오늘이면 내 차례 */
+/** 할 일: 기한(지남·오늘·날짜) + 시각 */
 export const todoLines = (xs: TodoBrief[], today: string): BandLine[] =>
   xs.map((t) => {
     const due = t.dueDate ? (t.dueDate < today ? "기한 지남" : t.dueDate === today ? "오늘" : t.dueDate.slice(5).replace("-", "/")) : "";
@@ -117,7 +113,7 @@ export const todoLines = (xs: TodoBrief[], today: string): BandLine[] =>
       id: `t:${t.id}`,
       title: t.title,
       ...(due || t.dueTime ? { sub: [due, t.dueTime ?? ""].filter(Boolean).join(", ") } : {}),
-      myTurn: t.overdue || (!!t.dueDate && t.dueDate <= today),
+      ask: false,
     };
   });
 
@@ -131,12 +127,12 @@ export interface BandInput {
   now: number;
 }
 
-/** 방 띠 다섯(순서 고정, 띠 안 내 차례 먼저) */
+/** 방 띠 다섯(순서 고정, 띠 안은 받은 차례) */
 export function roomBands(i: BandInput): Band[] {
   const pend = <T>(v: T | null | undefined, f: (x: T) => BandLine[]): { lines: BandLine[]; note?: string } =>
-    v === undefined ? { lines: [], note: "읽는 중" } : v === null ? { lines: [], note: "읽지 못했어요" } : { lines: myTurnFirst(f(v)) };
+    v === undefined ? { lines: [], note: "읽는 중" } : v === null ? { lines: [], note: "읽지 못했어요" } : { lines: f(v) };
   const by: Record<BandKey, { lines: BandLine[]; note?: string }> = {
-    sessions: { lines: myTurnFirst(sessionLines(i.sessions)) },
+    sessions: { lines: sessionLines(i.sessions) },
     aside: pend(i.aside, asideLines),
     notes: pend(i.notes, noteLines),
     docs: i.docs && !i.docs.at && !i.docs.items.length ? { lines: [], note: "세션이 없어 문서를 못 읽어요" } : pend(i.docs, (d) => docLines(d.items, d.at)),
@@ -145,7 +141,7 @@ export function roomBands(i: BandInput): Band[] {
   return BANDS.map((b) => ({ ...b, ...by[b.key] }));
 }
 
-/** 문서를 읽을 세션: 살아 있는 세션 중 내 차례 → 첫 줄(방 세션 줄은 이미 내 차례·최근 순) */
+/** 문서를 읽을 세션: 살아 있는 세션 중 첫 줄(방 세션 줄은 최근 순) */
 export function docsSession(room: Pick<ProjectView, "sessions">): { host: string; sessionId: string } | null {
   const s = room.sessions.find((x) => x.state !== "ended") ?? null;
   return s ? { host: s.host, sessionId: s.sessionId } : null;
@@ -176,17 +172,17 @@ export const taggableGoals = (goals: GoalBrief[], tags: GoalTag[]) => goals.filt
 
 // ── 목록 ─────────────────────────────
 
-/** 목록 줄 흐린 글: 내 차례 → 하는 일 한 줄 → 조용함 */
+/** 목록 줄 흐린 글: 승인 기다림(사실) → 하는 일 한 줄 → 조용함 */
 export function projectSub(p: ProjectView, now: number): string {
   const parts: string[] = [];
-  if (p.myTurn) parts.push("내 차례");
+  if (p.approvals) parts.push(`승인 기다림 ${p.approvals}`);
   if (p.doing) parts.push(p.doing);
   else if (p.summary?.lines[0]) parts.push(p.summary.lines[0]);
-  if (!p.myTurn && p.lastAt && now - p.lastAt > 86_400_000) parts.push(`${Math.floor((now - p.lastAt) / 86_400_000)}일 조용`);
+  if (!p.approvals && p.lastAt && now - p.lastAt > 86_400_000) parts.push(`${Math.floor((now - p.lastAt) / 86_400_000)}일 조용`);
   return parts.join(", ");
 }
 
-/** 목록에 보일 것: 보관 안 한 것(내 차례 먼저 — core 순서 그대로) + 30일 조용(뒤에, 접힘). 보관한 것은 ⌘K 로만 */
+/** 목록에 보일 것: 보관 안 한 것(core 순서 그대로 — 최근 활동) + 30일 조용(뒤에, 접힘). 보관한 것은 ⌘K 로만 */
 export function listOf(b: ProjectBoard | null): { active: ProjectView[]; quiet: ProjectView[] } {
   if (!b) return { active: [], quiet: [] };
   return { active: b.projects.filter((p) => !p.archivedAt), quiet: b.quietOver30d.filter((p) => !p.archivedAt) };

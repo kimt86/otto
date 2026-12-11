@@ -1,6 +1,6 @@
 // 옆 세션 — docs/design.md §5.4 「옆 세션은 좌우 밀기(위 줄의 「‹ ›」)」.
 // 옛 알약 칩 줄을 없애고, 머리 한 줄 오른쪽의 ‹ › 두 낱말과 대화 칸 좌우 밀기로 바꿨다.
-// 차례: 살아 있는 세션(내 차례 → 도는 중 → 그 밖, 같은 차례면 최근 순). 지금 세션이 목록에 없으면 ‹ › 도 없다.
+// 차례: 살아 있는 세션(승인 기다림 → 도는 중 → 그 밖, 같은 차례면 최근 순). 지금 세션이 목록에 없으면 ‹ › 도 없다.
 import { useRef, type PointerEvent } from "react";
 import type { CcSession } from "../api.ts";
 import { sessionDisplayName } from "@otto/shared/workspace";

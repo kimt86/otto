@@ -547,9 +547,8 @@ export function App() {
     () => spaceBadges(pending, sessions, bySession, { unread: 0, g2Off: false, newBuild: !!newer, googleReconnect }),
     [pending, sessions, bySession, newer, googleReconnect],
   );
-  // 작업실 숫자는 목록 「내 차례 N」과 같은 기준(프로젝트 보고판의 내 차례 세션 합). 보고판을 아직 못 읽었으면 옛 셈
-  const boardTurns = summaries.projects.length ? summaries.projects.reduce((n, p) => n + p.myTurn, 0) : null;
-  const alerts = useMemo(() => placeAlerts(badges, { listening: summaries.listening, planDue: summaries.planDue, myTurn: boardTurns }), [badges, summaries.listening, summaries.planDue, boardTurns]);
+  // 작업실 숫자 = 승인·질문 카드를 기다리는 세션 수(사실만 — O-30 「내 차례」 판단 없음)
+  const alerts = useMemo(() => placeAlerts(badges, { listening: summaries.listening, planDue: summaries.planDue }), [badges, summaries.listening, summaries.planDue]);
 
   const projectBoard = useProjectBoard(projKey, silentUnlessAuth(handleError));
   const projectList = useMemo(() => allProjects(projectBoard.board), [projectBoard.board]);

@@ -1,4 +1,4 @@
-// 프로젝트 1급(U20, docs/decisions.md O-11·O-19, docs/frame.md 「작업실」·「내 차례」).
+// 프로젝트 1급(U20, docs/decisions.md O-11·O-19, docs/frame.md 「작업실」, O-30 「내 차례」 없앰).
 // 모모는 프로젝트를 부를 때마다 세션에서 계산했다(모모 projects.ts). OTTO 는 DB(projects·project_repos·project_goal_tags, v27)에 둔다:
 //   - 세션이 보이면(cc.session_updated) herdr 워크스페이스 또는 저장소 폴더로 프로젝트를 저절로 만든다. 같은 저장소는 같은 프로젝트.
 //   - 직접 만들기(manual)·저장소 여러 개 붙이기·목표 태그(goal_id 는 goals.id — v32 U26 이 잇는다)·보관·되살리기(새 세션이 뜨면 되살림).
@@ -6,7 +6,8 @@
 //     문서를 못 읽으면(relay 끊김 등) DB 에 남은 마지막 요약 그대로.
 //   - 저장소 맨 위 폴더(F2-4): relay 가 git 맨 위 폴더(repoRoot)를 알려 주면 새 프로젝트는 그 폴더로 만들고, 이미 아래 폴더로 갈린
 //     저절로 만든 프로젝트는 그 폴더가 알려질 때 맨 위 프로젝트로 합친다(joinSplit — 딸린 줄을 옮기고 빈 쪽은 보관, 지우지 않음).
-//   - 보고판: 내 차례(세션 응답 필요)가 있는 프로젝트가 맨 위, 24시간 조용하면 folded, 30일 넘게 조용하면 quietOver30d 로 따로.
+//   - 보고판: 최근 활동 순, 24시간 조용하면 folded, 30일 넘게 조용하면 quietOver30d 로 따로. 「내 차례」 판단은 없다(O-30) —
+//     사실만: 승인 기다림(needs_attention) 세션 수 approvals.
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -16,7 +17,7 @@ import type { StatusDocReply } from "../cc/hub.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { goalExists } from "../plan/ref.ts";
-import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isMyTurn, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, repoTop, underPath, type ProjSession } from "./rules.ts";
+import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, repoTop, underPath, type ProjSession } from "./rules.ts";
 
 export type ProjectKind = "repo" | "workspace" | "manual";
 export type ProjectBy = "auto" | "user" | "otto";
@@ -67,8 +68,6 @@ export interface ProjectSessionLine {
   name: string;
   state: string;
   cwd: string | null;
-  /** 내 차례(세션이 사용자의 응답을 기다림) */
-  myTurn: boolean;
 }
 
 export interface ProjectSummary {
@@ -99,17 +98,17 @@ export interface ProjectView {
   doing: string | null;
   doingFrom: "current" | "request" | null;
   counts: ProjectCounts;
-  /** 내 차례 세션 수 */
-  myTurn: number;
-  /** 세션 줄(내 차례 먼저, 그다음 최근 활동 순) */
+  /** 승인·질문 카드를 기다리는 세션 수(needs_attention — 사실만, O-30) */
+  approvals: number;
+  /** 세션 줄(최근 활동 순) */
   sessions: ProjectSessionLine[];
-  /** 보고판에서 접어 보임(내 차례 없이 24시간 조용) */
+  /** 보고판에서 접어 보임(승인 기다림 없이 24시간 조용) */
   folded: boolean;
 }
 
 export interface ProjectBoard {
   now: number;
-  /** 보관 안 한, 30일 안에 움직인 프로젝트(내 차례 먼저 → 최근 활동 순) */
+  /** 보관 안 한, 30일 안에 움직인 프로젝트(최근 활동 순) */
   projects: ProjectView[];
   /** 30일 넘게 조용한 프로젝트(보관은 안 함) */
   quietOver30d: ProjectView[];
@@ -646,11 +645,11 @@ export class ProjectsService {
     return this.members().get(id) ?? [];
   }
 
-  /** 내 차례 세션을 프로젝트별로(보고판·알림이 쓴다). 내 차례가 없는 프로젝트는 없다 */
-  myTurnByProject(): Map<string, ProjSession[]> {
+  /** 승인·질문 카드를 기다리는 세션(needs_attention)을 프로젝트별로(아침 브리핑 재료). 없는 프로젝트는 없다 */
+  approvalsByProject(): Map<string, ProjSession[]> {
     const out = new Map<string, ProjSession[]>();
     for (const [id, ss] of this.members()) {
-      const mine = ss.filter(isMyTurn);
+      const mine = ss.filter((s) => s.state === "needs_attention");
       if (mine.length) out.set(id, mine);
     }
     return out;
@@ -663,18 +662,17 @@ export class ProjectsService {
   /** DB 줄 + 지금 세션 → 보일 모양(문서는 아직 안 읽음) */
   private view(p: ProjectRow, members: ProjSession[], now: number): ProjectView & { rep: { host: string; dir: string } | null; members: ProjSession[] } {
     const counts: ProjectCounts = { working: 0, waiting: 0, needsYou: 0, done: 0 };
-    let myTurn = 0;
+    let approvals = 0;
     let lastAt = ms(p.last_active_at);
     for (const s of members) {
       if (s.state === "working") counts.working++;
       else if (s.state === "waiting_input") counts.waiting++;
       else if (s.state === "needs_attention" || s.state === "error") counts.needsYou++;
       else if ((s.state === "done" || s.state === "ended") && now - (activityAt(s) ?? 0) <= DONE_MS) counts.done++;
-      if (isMyTurn(s)) myTurn++;
+      if (s.state === "needs_attention") approvals++;
       const a = activityAt(s);
       if (a !== null && (lastAt === null || a > lastAt)) lastAt = a;
     }
-    const recent = [...members].sort((a, b) => Number(isMyTurn(b)) - Number(isMyTurn(a)) || (activityAt(b) ?? 0) - (activityAt(a) ?? 0));
     const byActivity = [...members].sort((a, b) => (activityAt(b) ?? 0) - (activityAt(a) ?? 0));
     const repos = this.repos(p.id);
     const top = byActivity[0];
@@ -683,7 +681,7 @@ export class ProjectsService {
     const topRepo = top && topRoot ? repos.filter((r) => r.host === top.host && underPath(topRoot, r.path)).sort((a, b) => b.path.length - a.path.length)[0] : undefined;
     const rep = top && topRoot ? { host: top.host, dir: topRepo?.path ?? topRoot } : repos[0] ? { host: repos[0].host, dir: repos[0].path } : null;
     const quietFrom = lastAt ?? ms(p.created_at);
-    const folded = myTurn === 0 && (quietFrom === null || now - quietFrom > QUIET_MS);
+    const folded = approvals === 0 && (quietFrom === null || now - quietFrom > QUIET_MS);
     return {
       id: p.id,
       key: p.id,
@@ -701,8 +699,8 @@ export class ProjectsService {
       doing: null,
       doingFrom: null,
       counts,
-      myTurn,
-      sessions: recent.map((s) => ({ host: s.host, sessionId: s.sessionId, name: this.name(s), state: s.state, cwd: s.cwd, myTurn: isMyTurn(s) })),
+      approvals,
+      sessions: byActivity.map((s) => ({ host: s.host, sessionId: s.sessionId, name: this.name(s), state: s.state, cwd: s.cwd })),
       folded,
       rep,
       members: byActivity,
@@ -723,7 +721,7 @@ export class ProjectsService {
   }
 
   /**
-   * 보고판: 보관 안 한 프로젝트 — 내 차례 많은 순 → 최근 활동 순. 30일 넘게 조용하면(내 차례 없이) quietOver30d 로 뺀다.
+   * 보고판: 보관 안 한 프로젝트 — 최근 활동 순. 30일 넘게 조용하면(승인 기다림 없이) quietOver30d 로 뺀다.
    * archived=true 면 보관한 것도 따로 준다(문서는 안 읽음).
    */
   async list(o: { archived?: boolean } = {}): Promise<ProjectBoard> {
@@ -740,11 +738,11 @@ export class ProjectsService {
         continue;
       }
       const quietFrom = v.lastAt ?? ms(p.created_at);
-      if (v.myTurn === 0 && quietFrom !== null && now - quietFrom > QUIET_LONG_MS) quiet.push(strip(v));
+      if (v.approvals === 0 && quietFrom !== null && now - quietFrom > QUIET_LONG_MS) quiet.push(strip(v));
       else live.push(v);
     }
     const projects = await Promise.all(live.map((v) => this.fill(v)));
-    projects.sort((a, b) => b.myTurn - a.myTurn || (b.lastAt ?? 0) - (a.lastAt ?? 0));
+    projects.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
     quiet.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
     return { now, projects, quietOver30d: quiet, ...(o.archived ? { archived } : {}) };
   }
@@ -799,18 +797,18 @@ function strip(v: ProjectView & { rep?: unknown; members?: unknown }): ProjectVi
   return out;
 }
 
-const STATE_KO: Record<string, string> = { working: "작업 중", waiting_input: "입력 대기", needs_attention: "응답 필요", done: "완료", error: "오류", ended: "끝남", unknown: "알 수 없음" };
+const STATE_KO: Record<string, string> = { working: "작업 중", waiting_input: "입력 대기", needs_attention: "승인 기다림", done: "완료", error: "오류", ended: "끝남", unknown: "알 수 없음" };
 
-/** cc_projects 도구 글(모모 formatProjects — 사용자 이름 대신 「내 차례」). 24시간 넘게 조용한 프로젝트는 뺀다 */
+/** cc_projects 도구 글(모모 formatProjects — 상태는 사실 낱말만, O-30). 24시간 넘게 조용한 프로젝트는 뺀다 */
 export function formatProjects(ps: ProjectView[]): string {
   const shown = ps.filter((p) => !p.folded);
   if (!shown.length) return "(최근 24시간 안에 움직인 프로젝트 없음)";
   return shown
     .map((p) => {
       const c = p.counts;
-      const counts = [p.myTurn && `내 차례 ${p.myTurn}`, c.working && `작업 중 ${c.working}`, c.waiting && `입력 대기 ${c.waiting}`, c.done && `끝남 ${c.done}`].filter(Boolean).join(" · ") || "세션 없음";
+      const counts = [p.approvals && `승인 기다림 ${p.approvals}`, c.working && `작업 중 ${c.working}`, c.waiting && `입력 대기 ${c.waiting}`, c.done && `끝남 ${c.done}`].filter(Boolean).join(" · ") || "세션 없음";
       const doing = p.doing ? `${p.doingFrom === "current" ? "CURRENT.md 진행 중" : "마지막 요청"}: ${p.doing}` : "진행 한 줄 없음";
-      const sessions = p.sessions.slice(0, 6).map((s) => `  - ${s.name} [${s.myTurn ? "내 차례" : (STATE_KO[s.state] ?? s.state)}] — host: ${s.host}, session_id: ${s.sessionId}`);
+      const sessions = p.sessions.slice(0, 6).map((s) => `  - ${s.name} [${STATE_KO[s.state] ?? s.state}] — host: ${s.host}, session_id: ${s.sessionId}`);
       return [`- ${p.name} (${counts})${p.cwd ? ` · 폴더: ${p.cwd}` : ""}`, `  ${doing}`, ...sessions, ...(p.sessions.length > 6 ? [`  - …외 ${p.sessions.length - 6}개`] : [])].join("\n");
     })
     .join("\n");

@@ -11,16 +11,16 @@ export const PROJECTS_GROUP = "projects";
 
 export const PROJECTS_GUIDE = [
   "사용자의 일은 프로젝트 단위예요(회사·개인 구분 없음). 프로젝트는 코드 세션의 저장소·herdr 워크스페이스에서 저절로 생기고, 사용자나 OTTO 가 직접 만들 수도 있어요.",
-  "project_list 로 프로젝트·내 차례·요약을 보고, 새 일 묶음이 필요하면 project_create 로 만들어요(같은 이름이 있으면 만들지 말고 그것을 써요). 세션별 진행은 cc_projects 가 더 자세해요.",
+  "project_list 로 프로젝트·승인 기다리는 세션·요약을 보고, 새 일 묶음이 필요하면 project_create 로 만들어요(같은 이름이 있으면 만들지 말고 그것을 써요). 세션별 진행은 cc_projects 가 더 자세해요.",
 ].join(" ");
 
-const STATE_KO: Record<string, string> = { working: "작업 중", waiting_input: "입력 대기", needs_attention: "응답 필요", done: "완료", error: "오류", ended: "끝남" };
+const STATE_KO: Record<string, string> = { working: "작업 중", waiting_input: "입력 대기", needs_attention: "승인 기다림", done: "완료", error: "오류", ended: "끝남" };
 
 function line(p: ProjectView): string {
-  const bits = [p.myTurn ? `내 차례 ${p.myTurn}` : "", p.folded ? "24시간 조용" : "", `종류 ${p.kind}`, p.repos.length ? `저장소 ${p.repos.map((r) => `${r.host}:${r.path}`).join(", ")}` : "저장소 없음"].filter(Boolean);
+  const bits = [p.approvals ? `승인 기다림 ${p.approvals}` : "", p.folded ? "24시간 조용" : "", `종류 ${p.kind}`, p.repos.length ? `저장소 ${p.repos.map((r) => `${r.host}:${r.path}`).join(", ")}` : "저장소 없음"].filter(Boolean);
   const head = `- ${p.name} (id: ${p.id}) — ${bits.join(" · ")}`;
   const sum = p.summary ? p.summary.lines.map((l) => `  요약: ${l}`) : [];
-  const turns = p.sessions.filter((s) => s.myTurn).map((s) => `  내 차례: ${s.name} [${STATE_KO[s.state] ?? s.state}] — host: ${s.host}, session_id: ${s.sessionId}`);
+  const turns = p.sessions.filter((s) => s.state === "needs_attention").map((s) => `  승인 기다림: ${s.name} [${STATE_KO[s.state] ?? s.state}] — host: ${s.host}, session_id: ${s.sessionId}`);
   return [head, ...sum, ...turns].join("\n");
 }
 
@@ -30,7 +30,7 @@ export function projectTools(projects: ProjectsService): OttoTool[] {
     ottoTool({
       kind: "read",
       name: "project_list",
-      description: "사용자의 프로젝트 목록(보관 안 한 것): 이름·id·종류·저장소·요약(CURRENT.md 「## 요약」)·내 차례 세션. 내 차례가 있는 프로젝트가 맨 위. 30일 넘게 조용한 프로젝트는 끝에 이름만, include_archived 면 보관한 것도 이름만.",
+      description: "사용자의 프로젝트 목록(보관 안 한 것): 이름·id·종류·저장소·요약(CURRENT.md 「## 요약」)·승인 기다리는 세션. 최근 활동 순. 30일 넘게 조용한 프로젝트는 끝에 이름만, include_archived 면 보관한 것도 이름만.",
       input: { include_archived: z.boolean().optional().describe("보관한 프로젝트 이름도 볼지(기본 false)") },
       run: async ({ include_archived }) => {
         const b = await projects.list({ archived: !!include_archived });
@@ -79,7 +79,7 @@ export function ccProjectsTool(projects: ProjectsService): OttoTool {
     kind: "read",
     name: "cc_projects",
     description:
-      "프로젝트별 진행을 본다(읽기만, 승인 카드 없음): 프로젝트 이름·상태별 세션 수(내 차례·작업 중·입력 대기·끝남)·폴더·진행 한 줄(CURRENT.md 「## 진행 중」 첫 항목, 없으면 마지막 요청)·세션(host·session_id). 최근 24시간 안에 움직인 것만. 프로젝트 진행을 물으면 먼저 이것을 쓴다.",
+      "프로젝트별 진행을 본다(읽기만, 승인 카드 없음): 프로젝트 이름·상태별 세션 수(승인 기다림·작업 중·입력 대기·끝남)·폴더·진행 한 줄(CURRENT.md 「## 진행 중」 첫 항목, 없으면 마지막 요청)·세션(host·session_id). 최근 24시간 안에 움직인 것만. 프로젝트 진행을 물으면 먼저 이것을 쓴다.",
     input: {},
     run: async () => text(formatProjects((await projects.list()).projects)),
   });

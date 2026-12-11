@@ -183,7 +183,7 @@ export function DesignGallery() {
             </ol>
 
             <Chapter title="작업실" link={{ label: "모두 보기" }} className="dg-chapter">
-              <Row mine lead={<OttoDot size={8} label="" />} trail={<span className="t-label t-seal">내 차례</span>} sub="main · 승인 하나 기다림">
+              <Row mine lead={<OttoDot size={8} label="" />} trail={<span className="t-label t-seal">승인 기다림</span>} sub="main · 승인 하나 기다림">
                 <span className="dg-project">겨울호 원고</span>
               </Row>
               <Row lead={<OttoDot state="thinking" size={6} label="" />} sub="docs · 3분 전">

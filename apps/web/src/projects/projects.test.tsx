@@ -1,6 +1,6 @@
-// 작업실(U42b 논리 + docs/design.md §5.4 얼굴) 받아들임: 프로젝트 방 띠(세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순, 띠 안 내 차례 맨 위, 띠 머리에 개수 없음,
-// 상태는 낱말 「내 차례」「도는 중」「끝남」), 요약 인용문, OTTO 권함 목표 태그(점선 밑줄 「+ …?」 → 태그 API), 시키기 5초 셈(OTTO 점 고리 + 「… 세션으로 보냅니다 · 취소」),
-// 작업실 목록(display 「작업실」, 「내 차례 N」 묶음 맨 위, 조용한 것은 이름만, 「⌘K」 문장 없음, 빈 상태 「아직 벌인 일이 없어요.」),
+// 작업실(U42b 논리 + docs/design.md §5.4 얼굴) 받아들임: 프로젝트 방 띠(세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순, 띠 안은 받은 차례, 띠 머리에 개수 없음,
+// 상태는 사실 낱말 「승인 기다림」「도는 중」「끝남」 — O-30 「내 차례」 없음), 요약 인용문, OTTO 권함 목표 태그(점선 밑줄 「+ …?」 → 태그 API), 시키기 5초 셈(OTTO 점 고리 + 「… 세션으로 보냅니다 · 취소」),
+// 작업실 목록(display 「작업실」, 움직이는 것 → 조용한 것은 이름만, 「⌘K」 문장 없음, 빈 상태 「아직 벌인 일이 없어요.」),
 // 보관한 프로젝트는 목록에 없고 ⌘K 에 나옴, 오늘 탭 입력칸 「#otto …」 → 대화 시트 대신 시키기 화면 + POST /api/projects/:id/dispatch(dryRun).
 // DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 같은 함수(roomActions·DispatchFlow·startDispatch)로 본다. 시험 자료는 모두 가짜.
 import { renderToStaticMarkup } from "react-dom/server";
@@ -42,7 +42,7 @@ const proj = (id: string, name: string, o: Partial<ProjectView> = {}): ProjectVi
   doing: null,
   doingFrom: null,
   counts: { working: 0, waiting: 0, needsYou: 0, done: 0 },
-  myTurn: 0,
+  approvals: 0,
   sessions: [],
   folded: false,
   ...o,
@@ -62,7 +62,7 @@ const chat = (id: string, title: string, status: TaskChat["status"]): TaskChat =
   createdAt: "2026-12-07T00:00:00.000Z",
   updatedAt: "2026-12-07T00:00:00.000Z",
 });
-const note = (groupId: number, title: string, myTurn: boolean): ProjectNote => ({ groupId, startedAt: "2026-12-06T01:00:00.000Z", endedAt: null, title, meeting: true, live: false, pending: myTurn ? 2 : 0, myTurn });
+const note = (groupId: number, title: string, waiting: boolean): ProjectNote => ({ groupId, startedAt: "2026-12-06T01:00:00.000Z", endedAt: null, title, meeting: true, live: false, pending: waiting ? 2 : 0 });
 const doc = (path: string, title: string): RoomDoc => ({ path, title, mtime: "2026-12-07T00:00:00.000Z" });
 const todo = (id: number, title: string, dueDate: string | null): TodoBrief => ({ id, title, dueDate, dueTime: null, status: "open", overdue: false });
 
@@ -77,14 +77,14 @@ const noopAct: RoomActions = {
   unarchive: async () => {},
 };
 
-/** 방 하나: 띠마다 내 차례 줄이 뒤에 오게 넣는다(그려진 띠에서 맨 위로 올라와야 한다) */
+/** 방 하나: 띠마다 손이 필요한 줄이 뒤에 오게 넣는다(차례를 바꾸지 않고 그대로 그려야 한다 — O-30) */
 function roomHtml(o: { room?: ProjectView; act?: RoomActions } = {}) {
   const room =
     o.room ??
     proj("p1", "otto", {
       sessions: [
-        { host: "mbp", sessionId: "s1", name: "main", state: "working", cwd: null, myTurn: false },
-        { host: "mbp", sessionId: "s2", name: "리뷰", state: "needs_attention", cwd: null, myTurn: true },
+        { host: "mbp", sessionId: "s1", name: "main", state: "working", cwd: null },
+        { host: "mbp", sessionId: "s2", name: "리뷰", state: "needs_attention", cwd: null },
       ],
     });
   const bands = roomBands({
@@ -104,17 +104,17 @@ describe("프로젝트 방 띠", () => {
     expect([...h.matchAll(/data-band="([a-z]+)"/g)].map((m) => m[1])).toEqual(["sessions", "aside", "notes", "docs", "todos"]);
     expect(BANDS.map((b) => b.label)).toEqual(["세션", "맡긴 일", "회의록", "문서", "할 일"]);
   });
-  it("각 띠 안에서 내 차례 줄이 맨 위다(문서는 내 차례가 없다)", () => {
+  it("띠 안은 받은 차례 그대로다 — 「내 차례」로 끌어올리지 않는다(O-30), 인주 물은 승인 기다리는 세션 줄에만", () => {
     const h = roomHtml();
     const bands = h.split('<section class="ws-band ').slice(1);
     expect(bands).toHaveLength(5);
-    const firstTurn = bands.map((b) => /data-turn="([01])"/.exec(b)?.[1]);
-    expect(firstTurn).toEqual(["1", "1", "1", "0", "1"]);
-    // 내 차례 줄 글이 맨 앞
-    expect(bands[0]).toMatch(/data-turn="1"[^]*리뷰[^]*main/);
-    expect(bands[1]).toMatch(/가짜 예약[^]*가짜 조사/);
-    expect(bands[2]).toMatch(/결정 회의[^]*지난 회의/);
-    expect(bands[4]).toMatch(/오늘 일[^]*나중 일/);
+    expect(bands[0]).toMatch(/main[^]*data-ask="1"[^]*리뷰/);
+    expect(bands[1]).toMatch(/가짜 조사[^]*가짜 예약/);
+    expect(bands[2]).toMatch(/지난 회의[^]*결정 회의/);
+    expect(bands[4]).toMatch(/나중 일[^]*오늘 일/);
+    for (const b of bands.slice(1)) expect(b).not.toContain('data-ask="1"');
+    expect(h).not.toContain("내 차례");
+    expect(h).toContain("후보 2개 기다림");
   });
   it("띠 머리에는 이름만 — 개수가 없다", () => {
     const heads = [...roomHtml().matchAll(/<h2 class="t-title ws-band__title"[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]!);
@@ -127,10 +127,12 @@ describe("프로젝트 방 띠", () => {
     expect(h).toContain('href="#/workshop/session/mbp/s1/files/CURRENT.md"');
     expect(h).toContain('href="#/heard/talks/2"');
   });
-  it("상태는 낱말: 내 차례(인주) · 도는 중(숨쉬는 점) · 끝남, 띠 이름 줄로 뛴다", () => {
+  it("상태는 사실 낱말: 승인 기다림(인주) · 도는 중(숨쉬는 점) · 끝남 · 실패, 띠 이름 줄로 뛴다", () => {
     const h = roomHtml();
     const words = [...h.matchAll(/data-state="([a-z]+)">(?:<span[^>]*><\/span>)?([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
-    expect(words).toContain("mine:내 차례");
+    expect(words).toContain("ask:승인 기다림");
+    expect(words).toContain("failed:실패");
+    expect(h).toContain("승인 기다림 1");
     expect(words).toContain("running:도는 중");
     expect(words).toContain("done:끝남");
     expect(h).toContain("ws-state__pulse");
@@ -350,17 +352,18 @@ describe("오늘 탭 입력칸 「#otto …」", () => {
 describe("프로젝트 목록과 보관", () => {
   const board: ProjectBoard = {
     now: NOW,
-    projects: [proj("p1", "otto", { myTurn: 1 }), proj("p2", "atelier")],
+    projects: [proj("p1", "otto", { approvals: 1 }), proj("p2", "atelier")],
     quietOver30d: [proj("p3", "옛 일", { lastAt: NOW - 40 * 86_400_000 })],
     archived: [proj("p4", "보관한 일", { archivedAt: "2026-12-01T00:00:00.000Z" })],
   };
-  it("목록: display 「작업실」, 「내 차례 N」 묶음이 맨 위, 조용한 것은 이름만, 보관한 것은 없음, ⌘K 문장 없음", () => {
+  it("목록: display 「작업실」, 움직이는 것 → 조용한 것(「내 차례」 묶음 없음), 승인 기다림은 사실 caption, 조용한 것은 이름만, 보관한 것은 없음, ⌘K 문장 없음", () => {
     const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} />);
     expect(h).toMatch(/<h1 class="t-display ws-list__title">작업실<\/h1>/);
     const order = [...h.matchAll(/<h2 class="t-label ws-group__label[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]!.trim());
-    expect(order).toEqual(["내 차례 1", "움직이는 것", "조용한 것"]);
-    expect(h).toMatch(/ws-group__label--seal[^>]*>내 차례 1</);
-    expect(h).toMatch(/<li class="ws-proj ws-proj--mine" data-turn="1"><a class="ws-proj__in" href="#\/workshop\/projects\/p1">/);
+    expect(order).toEqual(["움직이는 것", "조용한 것"]);
+    expect(h).not.toContain("내 차례");
+    expect(h).toMatch(/<li class="ws-proj ws-proj--ask" data-ask="1"><a class="ws-proj__in" href="#\/workshop\/projects\/p1">/);
+    expect(h).toContain("승인 기다림 1");
     // 조용한 것은 이름만(요약·메타 없음)
     expect(h).toMatch(/<li class="ws-quiet__item"><a class="ws-quiet__name t-ui" href="#\/workshop\/projects\/p3">옛 일<\/a><\/li>/);
     expect(h).not.toContain("보관한 일");
@@ -368,12 +371,12 @@ describe("프로젝트 목록과 보관", () => {
     expect(h).toContain(">모든 세션<");
     expect(h).toContain(">보관함 1<");
   });
-  it("묶음 나누기: 내 차례 → 24시간 안 움직인 것 → 조용한 것(30일 조용 포함)", () => {
+  it("묶음 나누기: 24시간 안 움직인 것(승인 기다림 포함, 최근 순) → 조용한 것(30일 조용 포함)", () => {
     const g = groupProjects(
-      { now: NOW, projects: [proj("a", "a", { lastAt: NOW - 2 * 86_400_000 }), proj("b", "b"), proj("c", "c", { myTurn: 2 })], quietOver30d: [proj("d", "d", { lastAt: null })] },
+      { now: NOW, projects: [proj("a", "a", { lastAt: NOW - 2 * 86_400_000 }), proj("b", "b"), proj("c", "c", { approvals: 2, lastAt: NOW - 3 * 86_400_000 })], quietOver30d: [proj("d", "d", { lastAt: null })] },
       NOW,
     );
-    expect([g.mine, g.moving, g.quiet].map((x) => x.map((p) => p.id))).toEqual([["c"], ["b"], ["a", "d"]]);
+    expect([g.moving, g.quiet].map((x) => x.map((p) => p.id))).toEqual([["b", "c"], ["a", "d"]]);
   });
   it("빈 작업실: 「아직 벌인 일이 없어요.」 + 예시 한 줄", () => {
     const h = renderToStaticMarkup(<ProjectListView board={{ now: NOW, projects: [], quietOver30d: [] }} now={NOW} />);
@@ -411,7 +414,7 @@ describe("프로젝트 목록과 보관", () => {
   });
 });
 
-describe("모든 세션 — 내 차례 둘째 줄(J1-4 다듬기)", () => {
+describe("모든 세션 — 승인 기다림 둘째 줄(J1-4 다듬기)", () => {
   it("허락 요청은 명령 대신 사람 말 「Bash 허락을 기다려요 · 방금」", async () => {
     const { waitLine } = await import("./sessions-page.tsx");
     const now = Date.parse("2026-12-09T03:00:00Z");

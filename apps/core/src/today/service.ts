@@ -4,7 +4,7 @@
 //                  아침 제안의 누른 표시(todoId)와 저녁 정리의 남은 후보·기록 빈 곳은 띠를 받아 둔 사이에도 바뀌므로
 //                  부를 때마다 새로 읽어 덮는다(제안을 누른 직후 받아 둔 옛 띠가 「안 누름」으로 덮지 않게).
 //   2 사다리(ladder) — 연·월·주 한 줄씩(목표 수·닿은 수 + 펼치면 목표), 오늘 할 일 펼친 목록(프로젝트 이름), 후보 수.
-//   3 보고판(board) — 프로젝트(내 차례 먼저 → 최근 활동, 24시간 조용하면 folded), 프로젝트마다 회의록 수·하는 중 맡긴 일 수,
+//   3 보고판(board) — 프로젝트(최근 활동 순, 24시간 조용하면 folded — 「내 차례」 판단 없음 O-30), 프로젝트마다 회의록 수·하는 중 맡긴 일 수,
 //                    세션 안 묶인 맡긴 일·확인 카드(프로젝트 없는 세션의 카드 포함)는 「그 밖」 한 줄(others).
 //   4 오늘 일정(events) — Google 캘린더 오늘 것(취소·거절 빼고) + 기록 캘린더(rec_calendar)에 적은 오늘 일정(반복·기간 펼침 — G1-2),
 //                  한데 시작 순, 끝남·하는 중·출처(source google·record) 표시. Google 을 못 읽어도 기록 일정은 나온다(그때 errors.events 에 까닭).
@@ -93,15 +93,14 @@ export interface BoardSession {
   sessionId: string;
   name: string;
   state: string;
-  myTurn: boolean;
 }
 
 export interface BoardProject {
   id: string;
   name: string;
-  /** 내 차례 세션 수 */
-  myTurn: number;
-  /** 내 차례 없이 24시간 조용(머리 한 줄로 접음) */
+  /** 승인·질문 카드를 기다리는 세션 수(needs_attention) */
+  approvals: number;
+  /** 승인 기다림 없이 24시간 조용(머리 한 줄로 접음) */
   folded: boolean;
   /** 진행 한 줄(CURRENT.md 진행 중 첫 항목 또는 최근 요청) */
   doing: string | null;
@@ -111,7 +110,7 @@ export interface BoardProject {
   notes: { count: number; live: boolean; pending: number } | null;
   /** 하는 중인 맡긴 일 수 */
   asideRunning: number;
-  /** 세션 줄(내 차례 먼저) */
+  /** 세션 줄(최근 활동 순) */
   sessions: BoardSession[];
 }
 
@@ -224,7 +223,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** 띠 받아 둔 값 ttl — 미리 보기 자체는 2분(PREVIEW_TTL_MS)마다 다시 만든다 */
 export const STRIP_TTL_MS = 30_000;
-/** 보고판 받아 둔 값 ttl — 내 차례는 자주 바뀌므로 짧게(그 사이엔 받아 둔 값을 먼저 주고 뒤에서 받음) */
+/** 보고판 받아 둔 값 ttl — 세션 상태는 자주 바뀌므로 짧게(그 사이엔 받아 둔 값을 먼저 주고 뒤에서 받음) */
 export const BOARD_TTL_MS = 10_000;
 /** 일정 ttl(모모와 같은 5분, 실패는 1분 뒤 다시) */
 export const EVENTS_TTL_MS = 5 * 60_000;
@@ -283,7 +282,7 @@ export function todayEvents(items: TodayCalItem[], now: number): TodayEvent[] {
     }));
 }
 
-/** 세션에 묶인 카드인가(Claude Code 권한·질문 카드는 host·sessionId 를 싣는다 — 그 세션 줄이 내 차례로 보인다) */
+/** 세션에 묶인 카드인가(Claude Code 권한·질문 카드는 host·sessionId 를 싣는다 — 그 세션 줄이 승인 기다림으로 보인다) */
 const sessionBound = (a: Approval) => {
   if (a.source !== "cc") return false;
   const p = a.payload as { host?: unknown; sessionId?: unknown } | null;
@@ -309,13 +308,13 @@ export function boardOf(b: ProjectBoard, d: Pick<TodayDeps, "notes" | "asideRunn
     return {
       id: p.id,
       name: p.name,
-      myTurn: p.myTurn,
+      approvals: p.approvals,
       folded: p.folded,
       doing: p.doing,
       summary: p.summary?.lines[0] ?? null,
       notes,
       asideRunning: running.get(p.id) ?? 0,
-      sessions: p.sessions.map((s) => ({ host: s.host, sessionId: s.sessionId, name: s.name, state: s.state, myTurn: s.myTurn })),
+      sessions: p.sessions.map((s) => ({ host: s.host, sessionId: s.sessionId, name: s.name, state: s.state })),
     };
   });
 }

@@ -11,7 +11,8 @@ import { recordsApi } from "../records/records-api.ts";
 export interface ContentsProject {
   id: string;
   name: string;
-  myTurn: number;
+  /** 승인·질문 카드를 기다리는 세션 수 */
+  approvals: number;
   quiet: boolean;
 }
 
@@ -42,10 +43,10 @@ export function summariesOf(v: TodayView, ask?: string[] | null): Summaries {
   const plan = week && week.count ? `이번 주 ${week.reached}/${week.count}` : month && month.count ? `이번 달 ${month.reached}/${month.count}` : "아직 계획이 없어요";
   const gaps = ask ?? (v.strip?.gaps ?? []).map((g) => g.label);
   const records = gaps.length ? `아직 ${gaps.slice(0, 2).join(" · ")}${gaps.length > 2 ? ` 외 ${gaps.length - 2}` : ""}` : ask || v.strip ? "오늘 다 적었어요" : "";
-  const projects = (v.board?.projects ?? []).map((p) => ({ id: p.id, name: p.name, myTurn: p.myTurn, quiet: p.folded }));
-  const mine = projects.reduce((n, p) => n + p.myTurn, 0);
+  const projects = (v.board?.projects ?? []).map((p) => ({ id: p.id, name: p.name, approvals: p.approvals, quiet: p.folded }));
+  const asks = projects.reduce((n, p) => n + p.approvals, 0);
   const moving = projects.filter((p) => !p.quiet).length;
-  const workshop = mine ? `내 차례 ${mine}` : moving ? `움직이는 것 ${moving}` : projects.length ? "조용해요" : "";
+  const workshop = asks ? `승인 기다림 ${asks}` : moving ? `움직이는 것 ${moving}` : projects.length ? "조용해요" : "";
   const g2 = v.g2;
   const listening = g2?.state === "listening";
   const heard = listening ? "듣는 중" : g2 && g2.talksToday ? `오늘 대화 ${g2.talksToday}` : "쉬는 중";
@@ -57,9 +58,9 @@ export function summariesOf(v: TodayView, ask?: string[] | null): Summaries {
   };
 }
 
-/** 내 차례 → 움직이는 것 → 조용한 것 */
+/** 움직이는 것 → 조용한 것(각 묶음은 core 차례 — 최근 활동. O-30 「내 차례」 차례 없음) */
 export function orderProjects(ps: ContentsProject[]): ContentsProject[] {
-  const rank = (p: ContentsProject) => (p.myTurn > 0 ? 0 : p.quiet ? 2 : 1);
+  const rank = (p: ContentsProject) => (p.quiet ? 1 : 0);
   return [...ps].sort((a, b) => rank(a) - rank(b));
 }
 

@@ -7,7 +7,7 @@
   padding-top: var(--s-2);
 }
 
-/* 맨 위: 「내 차례만 · 모두 · 모두 풀기」 + 고른 수 */
+/* 맨 위: 「승인 기다림만 · 모두 · 모두 풀기」 + 고른 수 */
 .bcast-presets {
   display: flex;
   flex-wrap: wrap;

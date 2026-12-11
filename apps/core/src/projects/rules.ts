@@ -8,7 +8,7 @@ export type ProjSession = CcSession & { workspace: string | null };
 
 /** 진행 한 줄 글자 수 */
 export const DOING_CHARS = 200;
-/** 보고판에서 접어 보이는 조용함(내 차례가 없을 때) */
+/** 보고판에서 접어 보이는 조용함(승인 기다리는 세션이 없을 때) */
 export const QUIET_MS = 24 * 3600_000;
 /** 끝남으로 세는 시간 */
 export const DONE_MS = 24 * 3600_000;
@@ -82,17 +82,6 @@ export function activityAt(s: Pick<CcSession, "stateAt" | "lastPromptAt" | "last
  * 하루 수백 개 쌓여 한 묶음을 부풀림). herdr 밖이라도 살아 있는 세션은 그대로 센다.
  */
 export const inProjects = (s: Pick<CcSession, "viaHerdr" | "state">): boolean => s.viaHerdr || (s.state !== "done" && s.state !== "ended");
-
-/**
- * 내 차례(세션이 사용자의 응답을 기다림): 권한·질문 대기(needs_attention)·오류, 또는 답을 마친 세션의 상황 줄 wait 가
- * 그 마지막 답의 것일 때(모모 홈 「내 차례」 — 카드 없이 상황으로 기다리는 세션).
- */
-export function isMyTurn(s: Pick<CcSession, "state" | "lastMessageAt" | "situation">): boolean {
-  if (s.state === "needs_attention" || s.state === "error") return true;
-  if (s.state !== "waiting_input" && s.state !== "done") return false;
-  const sit = s.situation;
-  return !!sit?.wait?.trim() && sit.from === s.lastMessageAt;
-}
 
 const clip = (s: string) => {
   const one = s.replace(/\s+/g, " ").trim();

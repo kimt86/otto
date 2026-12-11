@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BroadcastBody, BroadcastFoot, bunchByProject, isMyTurn, keyOf, sendLabel } from "./broadcast.tsx";
+import { BroadcastBody, BroadcastFoot, bunchByProject, isAsking, keyOf, sendLabel } from "./broadcast.tsx";
 import { ses } from "./test-fixtures.ts";
 
 const NOW = Date.parse("2026-10-21T02:00:00Z");
@@ -18,12 +18,12 @@ const body = (picked: string[], o: Partial<Parameters<typeof BroadcastBody>[0]> 
   );
 
 describe("묶음과 고르기", () => {
-  it("프로젝트별로 묶고, 내 차례가 있는 묶음과 줄이 먼저", () => {
+  it("프로젝트별로 묶고, 승인 기다림이 있는 묶음과 줄이 먼저", () => {
     const b = bunchByProject(pool);
     expect(b.map((x) => x.label)).toEqual(["otto-ui-very-long-project-name", "run-crew"]);
     expect(b[0]!.sessions.map((s) => s.sessionId)).toEqual(["b", "a"]);
-    expect(isMyTurn(pool[1]!)).toBe(true);
-    expect(isMyTurn(pool[0]!)).toBe(false);
+    expect(isAsking(pool[1]!)).toBe(true);
+    expect(isAsking(pool[0]!)).toBe(false);
   });
   it("주 단추 글은 고른 수 그대로", () => {
     expect(sendLabel(0)).toBe("보낼 세션을 고르세요");
@@ -50,18 +50,18 @@ describe("시트 몸", () => {
     expect(h).toContain('<span class="bcast-row__title">기록 화면 시안</span>');
     expect(h).not.toContain("…");
   });
-  it("맨 위 낱말 「내 차례만 · 모두 · 모두 풀기」와 고른 수, 아무것도 안 골랐으면 「모두 풀기」 막힘", () => {
+  it("맨 위 낱말 「승인 기다림만 · 모두 · 모두 풀기」와 고른 수, 아무것도 안 골랐으면 「모두 풀기」 막힘", () => {
     const h = body([]);
     const words = [...h.matchAll(/<button type="button" class="d-word"( disabled="")?[^>]*><span class="d-word__text">([^<]+)</g)].map((m) => [m[2], !!m[1]]);
     expect(words).toEqual([
-      ["내 차례만", false],
+      ["승인 기다림만", false],
       ["모두", false],
       ["모두 풀기", true],
     ]);
     expect(h).toMatch(/3<\/span>곳 중 <span class="bcast-num">0<\/span>곳/);
   });
-  it("내 차례 상태 낱말은 인주, 보낸 뒤에는 줄마다 「보냄」 / 「확인 필요 · 까닭」", () => {
-    expect(body([])).toContain('<span class="bcast-row__mine">내 차례</span>');
+  it("승인 기다림 상태 낱말은 인주, 보낸 뒤에는 줄마다 「보냄」 / 「확인 필요 · 까닭」", () => {
+    expect(body([])).toContain('<span class="bcast-row__mine">승인 기다림</span>');
     const h = body([keyOf(pool[0]!), keyOf(pool[2]!)], {
       results: [
         { key: keyOf(pool[0]!), name: "x", ok: true },
@@ -73,7 +73,7 @@ describe("시트 몸", () => {
   });
   it("정해진 세션(targets)이면 고르기 낱말 없이 모두 켜진 줄", () => {
     const h = body([], { fixed: true });
-    expect(h).not.toContain("내 차례만");
+    expect(h).not.toContain("승인 기다림만");
     expect(h).not.toContain("<button");
     expect(h.match(/bcast-mark--on/g)?.length).toBe(3);
   });

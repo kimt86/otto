@@ -1069,7 +1069,7 @@ export const MIGRATIONS: string[] = [
   `,
   // v34 — 알림(U30, notify/engine.ts, docs/migration.md §3.8). 모든 알림(푸시 한 줄 + 오늘 띠)은 이 표를 거친다.
   //   kind: briefing·wrap(아침 브리핑·저녁 정리), midweek(주 중반 점검), pre_event(일정·할 일 전 알림), review(돌아보기),
-  //         my_turn(내 차례 — 승인 카드·맡은 세션 소식), command(「오토야」 명령 결과), suggest(권유).
+  //         my_turn(이름만 옛것 — 승인 카드·맡은 세션 소식, O-30), command(「오토야」 명령 결과), suggest(권유).
   //   day: 만든 한국 날짜. deliver_at: 보낼 때(조용 시간이면 끝나는 07:00), delivered_at: 실제로 보낸 때(NULL 이면 기다림).
   //   capped 1: 하루 권유 상한을 넘어 푸시하지 않고 deferred_to(그 저녁 정리 날짜)로 미룸 — 저녁 정리가 folded_into(정리 알림 id)로 묶는다.
   //   ref: 같은 알림 두 번 막기(예: todo:<id>:<remind_at>, rhythm:briefing:<날짜>), live 1: 지금 하는 일에 대한 알림(조용 시간에도 바로).
@@ -1098,7 +1098,7 @@ export const MIGRATIONS: string[] = [
   `,
   // v35 — 아침 브리핑·저녁 정리(U31, rhythm/briefing.ts, docs/migration.md §3). 그날(kind, date) 한 줄 — 다시 쓰면 덮어쓴다.
   //   body_md: OTTO(코치 자리) 글, suggestions_json: 아침 오늘 할 일 제안 [{title, goalId, todoId}](누르면 todoId 가 찬다 — 저절로 넣지 않음),
-  //   material_json: 글을 쓴 재료(일정·할 일·주 목표·내 차례 / 닿은·안 닿은 일·남은 후보·기록 빈 곳·미뤄진 권유·돌아보기 자리),
+  //   material_json: 글을 쓴 재료(일정·할 일·주 목표·승인 기다림 / 닿은·안 닿은 일·남은 후보·기록 빈 곳·미뤄진 권유·돌아보기 자리),
   //   by: model(코치 턴) · rules(모델 없이 — 모델 실패·시각 전 미리 보기). final 1: 정한 시각에 낸 것(0 은 띠 미리 보기 — 잠깐마다 다시 만듦).
   // 되돌리기: DROP TABLE briefings; PRAGMA user_version = 34;
   `

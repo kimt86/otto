@@ -87,11 +87,11 @@ export function createBriefingsModule(): OttoModule {
         todos: () => services.get("todos"),
         goals: () => services.get("plan"),
         events: (day) => dayEventLines(day, { google: googleEvents(), records: (d) => recordCalItems(recordEventRows(services, d), d) }),
-        myTurn: () => {
+        approvals: () => {
           const p = services.get("projects");
           if (!p) return [];
           const cc = services.get("cc");
-          return [...p.myTurnByProject()].map(([id, ss]) => ({
+          return [...p.approvalsByProject()].map(([id, ss]) => ({
             projectId: id,
             name: p.get(id)?.name ?? id,
             sessions: ss.map((s) => {

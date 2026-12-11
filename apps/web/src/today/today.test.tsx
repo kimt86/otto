@@ -38,7 +38,7 @@ const morning = (): TodayStrip => ({
 const proj = (id: string, name: string, o: Partial<BoardProject> = {}): BoardProject => ({
   id,
   name,
-  myTurn: 0,
+  approvals: 0,
   folded: false,
   doing: null,
   summary: "가짜 요약 한 문장",
@@ -79,7 +79,7 @@ function view(o: Partial<TodayView> = {}): TodayView {
       candidates: 2,
     },
     board: {
-      projects: [proj("p-quiet", "조용한일", { folded: true }), proj("p2", "움직이는일"), proj("p-mine", "가짜앱", { myTurn: 1, sessions: [{ host: "mbp", sessionId: "s-mine", name: "화면 고치기", state: "needs_attention", myTurn: true }] })],
+      projects: [proj("p-quiet", "조용한일", { folded: true }), proj("p2", "움직이는일"), proj("p-mine", "가짜앱", { approvals: 1, sessions: [{ host: "mbp", sessionId: "s-mine", name: "화면 고치기", state: "needs_attention" }] })],
       others: { aside: { total: 1, running: 1, failed: 0, latest: null }, approvals: { count: 1, latest: null } },
     },
     events: [
@@ -200,21 +200,23 @@ describe("하루 줄", () => {
 });
 
 describe("작업실 소식", () => {
-  it("내 차례 프로젝트가 맨 위 인주 물 바탕, 누르면 그 세션. 조용한 것은 한 줄", () => {
+  it("차례는 core 그대로(끌어올리지 않음 — O-30), 승인 기다리는 프로젝트는 인주 낱말 「승인 기다림」, 누르면 그 세션. 조용한 것은 한 줄", () => {
     const s = html(view());
     const ws = s.slice(at(s, 'data-part="workshop"'));
-    expect(ws.indexOf("가짜앱")).toBeLessThan(ws.indexOf("움직이는일"));
-    expect(ws).toContain("today-ws__proj--mine");
+    expect(ws.indexOf("움직이는일")).toBeLessThan(ws.indexOf("가짜앱"));
+    expect(ws).toContain("today-ws__proj--ask");
+    expect(ws).toContain("승인 기다림");
+    expect(ws).not.toContain("내 차례");
     expect(ws).toContain("#/workshop/session/mbp/s-mine");
     expect(ws).toContain("조용한 프로젝트");
     expect(ws).not.toContain("조용한일");
     expect(ws.indexOf("그 밖")).toBeLessThan(ws.indexOf("가짜앱"));
   });
 
-  it("세션 줄은 이름을 늘어놓지 않고 「세션 1 · 내 차례 1」로 줄인다", () => {
+  it("세션 줄은 이름을 늘어놓지 않고 「세션 1 · 승인 기다림 1」로 줄인다", () => {
     const s = html(view());
-    expect(s).toContain("세션 1 · 내 차례 1");
-    expect(s).not.toContain("화면 고치기 · 내 차례");
+    expect(s).toContain("세션 1 · 승인 기다림 1");
+    expect(s).not.toContain("화면 고치기 · 승인 기다림");
   });
 
   it("프로젝트가 없으면 장을 그리지 않는다", () => {

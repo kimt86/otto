@@ -120,7 +120,7 @@ export function ccRows(sessions: CcSession[], pending: Approval[], pendingBySess
     const n = pendingBySession.get(key) ?? 0;
     if (n > 0 || s.state === "needs_attention") {
       const mine = cards.filter((a) => cardOf(a) === key);
-      const text = mine[0] ? askText(mine[0]) : s.lastMessage ? oneLine(s.lastMessage) : "답할 차례입니다";
+      const text = mine[0] ? askText(mine[0]) : s.lastMessage ? oneLine(s.lastMessage) : "승인을 기다려요";
       waiting.push({ ...base, group: "waiting", dot: "warn", small: workspaceName(s), text: mine.length > 1 ? `${text} (외 ${mine.length - 1}개)` : text, end: "답하기" });
     } else if (s.state === "working") {
       const took = now - Date.parse(s.stateAt);

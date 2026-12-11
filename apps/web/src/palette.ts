@@ -93,7 +93,7 @@ export function projectItems(projects: ProjectView[]): PaletteItem[] {
       title: p.name,
       icon: "folder" as const,
       href: projectHash(p.id),
-      ...(p.archivedAt ? { sub: "보관함", hint: "보관" } : p.myTurn ? { hint: "내 차례" } : {}),
+      ...(p.archivedAt ? { sub: "보관함", hint: "보관" } : p.approvals ? { hint: "승인 기다림" } : {}),
       keywords: ["프로젝트 project", p.archivedAt ? "보관 archived" : "", ...p.repos.flatMap((r) => [r.path, r.workspace ?? ""])].join(" "),
     }));
 }

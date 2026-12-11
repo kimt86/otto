@@ -324,7 +324,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
           <div className="me-dials">
             <TimeDial label="시작" value={rs.quiet.from} onChange={(v) => setField("quietFrom", v)} />
             <TimeDial label="끝" value={rs.quiet.to} onChange={(v) => setField("quietTo", v)} />
-            <p className="t-caption me-dials__note">이 사이에 생긴 알림은 모았다가 끝날 때 한꺼번에 보내요. 내 차례·명령 결과는 바로 와요.</p>
+            <p className="t-caption me-dials__note">이 사이에 생긴 알림은 모았다가 끝날 때 한꺼번에 보내요. 승인 요청·명령 결과는 바로 와요.</p>
           </div>
         ),
       ),

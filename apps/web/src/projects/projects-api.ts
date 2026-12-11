@@ -1,6 +1,6 @@
 // 작업실 프로젝트 화면의 데이터 층(U42b). 프로젝트 목록·방·시키기 화면은 여기 한 곳에서만 core API 를 부른다(api.ts 는 모모 계약 그대로 둠).
 //   GET    /api/projects?archived=1               보고판 {now, projects, quietOver30d, archived}(U20)
-//   GET    /api/projects/:id                      방 하나(요약·목표 태그·저장소·세션 — 내 차례 먼저)
+//   GET    /api/projects/:id                      방 하나(요약·목표 태그·저장소·세션 — 최근 활동 순)
 //   POST   /api/projects {name, repos?}           직접 만들기 · PATCH /api/projects/:id {name?, goalTags?}
 //   POST   /api/projects/:id/repos {host, path}   저장소 붙이기 · DELETE /api/projects/:id/repos?host=&path=
 //   DELETE /api/projects/:id/goals/:goalId        목표 태그 떼기
@@ -35,7 +35,6 @@ export interface ProjectSessionLine {
   name: string;
   state: string;
   cwd: string | null;
-  myTurn: boolean;
 }
 
 /** core projects/service.ts ProjectView */
@@ -55,8 +54,11 @@ export interface ProjectView {
   cwd: string | null;
   doing: string | null;
   doingFrom: "current" | "request" | null;
+  /** 「지금 상황」 첫 문장(받아 둔 것만 — 없으면 null) */
+  brief?: string | null;
   counts: { working: number; waiting: number; needsYou: number; done: number };
-  myTurn: number;
+  /** 승인·질문 카드를 기다리는 세션 수(needs_attention) */
+  approvals: number;
   sessions: ProjectSessionLine[];
   folded: boolean;
 }
@@ -92,7 +94,6 @@ export interface ProjectNote {
   meeting: boolean;
   live: boolean;
   pending: number;
-  myTurn: boolean;
 }
 
 /** 할 일(띠에 쓰는 칸만 — core todos/store.ts Todo) */

@@ -1,5 +1,5 @@
 // 세션 화면 머리 — docs/design.md §5.4 「세션 화면」. 어두운 판(Stage) 위 한 줄: 「← 프로젝트 / 세션 이름 · 상태 낱말」 + 오른쪽 ‹ › · 중단 · ⋯.
-//   상태는 낱말(「내 차례」 인주 · 「도는 중」 숨쉬는 점 · 「기다림」 · 「끝남」 ink-3). 배지·알약·아이콘 상자 없음.
+//   상태는 낱말(「승인 기다림」 인주 · 「도는 중」 숨쉬는 점 · 「기다림」 · 「끝남」 ink-3). 배지·알약·아이콘 상자 없음.
 //   그 아래 caption 한 줄(mono, 가로로 흐름): git 묶음(호스트·브랜치 — 보이기만) · 모델 묶음(모델 · effort · 권한 모드 — 낱말마다 그 시트를 연다)
 //   · 재시작·업데이트 · 컨텍스트 %. auto 가 아니면 모드 낱말이 인주(「수동(auto 꺼짐)」).
 // 「중단」은 일하는 중·승인 대기일 때만(급할 때 한 번에). 종료·이름 바꾸기 등은 ⋯ 안.
@@ -66,7 +66,7 @@ export function sessionOwnTitle(s: CcSession): string {
 
 /** 상태 낱말(docs/design.md §5.4) */
 export const STATE_WORD: Record<DisplayState, string> = {
-  needs_attention: "내 차례",
+  needs_attention: "승인 기다림",
   working: "도는 중",
   waiting_input: "기다림",
   idle: "쉬는 중",
@@ -145,7 +145,7 @@ export function SessionHeader({
   const d = session ? displayState(session, now) : null;
   const ctx = session?.ctx && session.state !== "ended" ? session.ctx : null;
   const bots = session ? runningSubagents(session) : 0;
-  // 「‖ 중단」은 도는 중일 때만(내 차례에 인주 ‖ 가 뜨면 경고처럼 보인다 — 승인 대기 중 멈추기는 ⋯ 안 「중단」)
+  // 「‖ 중단」은 도는 중일 때만(승인 기다림에 인주 ‖ 가 뜨면 경고처럼 보인다 — 승인 대기 중 멈추기는 ⋯ 안 「중단」)
   const stoppable = d === "working";
   const proj = session ? workspaceName(session) : "";
   const ended = session?.state === "ended";

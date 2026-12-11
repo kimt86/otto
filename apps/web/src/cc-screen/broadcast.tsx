@@ -2,7 +2,7 @@
 // 서버 일괄 API 없이 api.ccPrompt 를 세션마다 차례로 부른다(broadcast). 결과는 그 세션 줄 안에 낱말 하나(「보냄」 / 「확인 필요」).
 // 모양:
 //   머리 = 눈썹 글 「여러 세션에 보내기」 + 표제(명조) + 낱말 「닫기」 하나(Sheet 부품). × 아이콘·「닫기」 단추를 따로 두지 않는다.
-//   맨 위 낱말 줄 「내 차례만 · 모두 · 모두 풀기」 + 오른쪽 caption 「5곳 중 2곳」.
+//   맨 위 낱말 줄 「승인 기다림만 · 모두 · 모두 풀기」 + 오른쪽 caption 「5곳 중 2곳」.
 //   프로젝트(워크스페이스)마다 label 머리, 그 아래 세션 줄. 줄 앞 빈 고리 ◦ → 고르면 인주 점 ●. 줄 전체가 누름 칸(높이 52 이상).
 //   이름은 자르지 않는다(좁으면 두 줄로 떨어진다).
 //   시트 아래 붙는 자리(늘 보임)에 지시 밑줄형 입력(Field 꼴) + 받아쓰기, 그 아래 주 단추. 주 단추는 글만 「세션 3곳에 보내기」 — 고른 수가 바로 바뀐다.
@@ -36,8 +36,8 @@ export async function broadcast(targets: CcSession[], text: string, send = api.c
 
 export const keyOf = (s: Pick<CcSession, "host" | "sessionId">) => `${s.host}/${s.sessionId}`;
 
-/** 「내 차례」 = 내 답을 기다리는 세션(세션 머리의 상태 낱말과 같은 뜻 — needs_attention) */
-export const isMyTurn = (s: Pick<CcSession, "state">) => s.state === "needs_attention";
+/** 「승인 기다림」 = 승인·질문 카드를 기다리는 세션(세션 머리의 상태 낱말과 같은 뜻 — needs_attention) */
+export const isAsking = (s: Pick<CcSession, "state">) => s.state === "needs_attention";
 
 export interface ProjectBunch {
   key: string;
@@ -46,7 +46,7 @@ export interface ProjectBunch {
   sessions: CcSession[];
 }
 
-/** 프로젝트별 묶음: 내 차례가 있는 묶음 먼저, 그다음 이름 차례. 묶음 안은 내 차례 먼저, 그다음 받은 차례 그대로 */
+/** 프로젝트별 묶음: 승인 기다림이 있는 묶음 먼저, 그다음 이름 차례. 묶음 안은 승인 기다림 먼저, 그다음 받은 차례 그대로 */
 export function bunchByProject(list: CcSession[]): ProjectBunch[] {
   const by = new Map<string, ProjectBunch>();
   for (const s of list) {
@@ -56,19 +56,19 @@ export function bunchByProject(list: CcSession[]): ProjectBunch[] {
     b.sessions.push(s);
   }
   const bunches = [...by.values()];
-  for (const b of bunches) b.sessions = [...b.sessions.filter(isMyTurn), ...b.sessions.filter((s) => !isMyTurn(s))];
-  const mine = (b: ProjectBunch) => (b.sessions.some(isMyTurn) ? 0 : 1);
+  for (const b of bunches) b.sessions = [...b.sessions.filter(isAsking), ...b.sessions.filter((s) => !isAsking(s))];
+  const mine = (b: ProjectBunch) => (b.sessions.some(isAsking) ? 0 : 1);
   return bunches.sort((a, b) => mine(a) - mine(b) || (a.key ? 0 : 1) - (b.key ? 0 : 1) || a.label.localeCompare(b.label, "ko"));
 }
 
 /** 주 단추 글: 고른 수가 그대로 */
 export const sendLabel = (n: number) => (n === 0 ? "보낼 세션을 고르세요" : `세션 ${n}곳에 보내기`);
 
-/** 줄 아래 caption: 상태 낱말(내 차례는 인주) · 호스트(여럿일 때) · 마지막 지시 */
+/** 줄 아래 caption: 상태 낱말(승인 기다림은 인주) · 호스트(여럿일 때) · 마지막 지시 */
 function lineNote(s: CcSession, now: number, showHost: boolean): { state: string; mine: boolean; rest: string } {
   const st = displayState(s, now);
   const last = (s.lastPrompt ?? "").replace(/\s+/g, " ").trim();
-  return { state: STATE_WORD[st], mine: isMyTurn(s), rest: [showHost ? s.host : "", last].filter(Boolean).join(" · ") };
+  return { state: STATE_WORD[st], mine: isAsking(s), rest: [showHost ? s.host : "", last].filter(Boolean).join(" · ") };
 }
 
 /** 시트 몸(포털 없이 그려 시험한다) */
@@ -95,7 +95,7 @@ export function BroadcastBody({
   onPreset: (p: "mine" | "all" | "none") => void;
 }) {
   const bunches = bunchByProject(pool);
-  const anyMine = pool.some(isMyTurn);
+  const anyMine = pool.some(isAsking);
   const resultOf = (k: string) => results?.find((r) => r.key === k);
   return (
     <div className="bcast">
@@ -104,7 +104,7 @@ export function BroadcastBody({
           <WordLinks
             className="bcast-presets__words"
             items={[
-              { label: "내 차례만", onClick: () => onPreset("mine"), disabled: busy || !anyMine },
+              { label: "승인 기다림만", onClick: () => onPreset("mine"), disabled: busy || !anyMine },
               { label: "모두", onClick: () => onPreset("all"), disabled: busy || picked.size === pool.length },
               { label: "모두 풀기", onClick: () => onPreset("none"), disabled: busy || picked.size === 0 },
             ]}
@@ -259,7 +259,7 @@ export function BroadcastSheet({
   };
   const preset = (p: "mine" | "all" | "none") => {
     setResults(null);
-    setPicked(new Set(p === "none" ? [] : pool.filter((s) => p === "all" || isMyTurn(s)).map(keyOf)));
+    setPicked(new Set(p === "none" ? [] : pool.filter((s) => p === "all" || isAsking(s)).map(keyOf)));
   };
 
   const send = async () => {

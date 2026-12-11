@@ -1,7 +1,7 @@
 // 맡긴 일(Aside) — 작업실 안 #/workshop/aside(tasks-nav.ts). docs/design.md §3 부품과 §5.4 작업실 말투로 새로 짠 화면(J1-1, 2026-12-09).
 // 모양은 옛 화면(떠 있는 + 단추·회색 판 줄·색 상태 점·테두리 입력창)에서 아무것도 가져오지 않았다. 자료·호출은 tasks-model.ts·api.ts 그대로.
 //   목록(TaskList): display 「맡긴 일」 + OTTO 문장(「확인할 일」을 누르면 그 장으로) + 낱말 링크(새로 맡기기 · 마스터 · 새로 읽기)
-//     → 인주 label 장 「확인 필요 n」(내 차례가 맨 위, §5.4) → 장 「도는 중」 → 장 「지난 일」(프로필이 둘 이상이면 label 소제목) → 장 「대본」.
+//     → 인주 label 장 「확인 필요 n」(맨 위, §5.4) → 장 「도는 중」 → 장 「지난 일」(프로필이 둘 이상이면 label 소제목) → 장 「대본」.
 //     줄 = 제목(body-strong) + 상태 낱말(도는 중 + 숨쉬는 점 / 끝남 ink-3 / 확인 필요 인주 / 멈춤) + caption 한 줄(프로필 · 프로젝트 · 언제).
 //   새로 맡기기(TaskNew): display 질문 「무엇을 맡길까요?」 아래 명조 밑줄 입력 한 칸(글이 있으면 밑줄 오른쪽 인주 ↑ — 폰에서 키보드 위로 바로 보냄)
 //     → 「누구에게」 낱말 고르기 → 「어느 프로젝트」 한 줄(「OTTO 권함 · 바꾸기」, 누르면 최근 넷 + 더 보기) → 주 단추 「~에게 맡기기」.
@@ -320,7 +320,7 @@ export function TaskList({
   };
   const projName = (id: string | null) => (id ? (projects.find((x) => x.key === id)?.name ?? "") : "");
   const g = data ? chatGroups(data.chats) : null;
-  // 확인 필요(실패)는 내 차례 — 「지난 일」 묶음에서 빼서 맨 위 장으로
+  // 확인 필요(실패)는 — 「지난 일」 묶음에서 빼서 맨 위 장으로
   const checks = g ? g.rest.filter((c) => c.status === "failed") : [];
   const past = g ? g.rest.filter((c) => c.status !== "failed") : [];
   const groups = g ? (p ? profileGroups(past, shown, def) : [{ profile: null, items: past }]).filter((x) => x.items.length > 0) : [];

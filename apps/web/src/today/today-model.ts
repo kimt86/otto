@@ -58,13 +58,13 @@ export function stripParagraphs(body: string): string[] {
 
 // ── 보고판 ─────────────────────────────
 
-/** 보고판 차례: 내 차례 있는 프로젝트 먼저(같은 칸 안은 core 가 준 차례 — 최근 활동) */
+/** 보고판 차례: core 가 준 차례 그대로(최근 활동 — O-30 「내 차례」 차례 없음) */
 export function boardOrder(ps: BoardProject[]): BoardProject[] {
-  return ps.map((p, i) => ({ p, i })).sort((a, b) => Number(b.p.myTurn > 0) - Number(a.p.myTurn > 0) || a.i - b.i).map((x) => x.p);
+  return [...ps];
 }
 
-/** 세션 줄 차례: 내 차례 먼저 */
-export const sessionOrder = (p: BoardProject) => [...p.sessions].sort((a, b) => Number(b.myTurn) - Number(a.myTurn));
+/** 세션 줄 차례: core 가 준 차례 그대로(최근 활동) */
+export const sessionOrder = (p: BoardProject) => [...p.sessions];
 
 /** 프로젝트 줄 메타(쉼표): "회의록 2, 맡긴 일 1" */
 export function projectMeta(p: BoardProject): string {
@@ -74,7 +74,7 @@ export function projectMeta(p: BoardProject): string {
   return parts.join(", ");
 }
 
-const STATE_KO: Record<string, string> = { working: "도는 중", waiting_input: "기다림", needs_attention: "내 차례", done: "끝남", error: "확인 필요", ended: "끝남", unknown: "" };
+const STATE_KO: Record<string, string> = { working: "도는 중", waiting_input: "쉬는 중", needs_attention: "승인 기다림", done: "끝남", error: "오류", ended: "끝남", unknown: "" };
 export const stateText = (s: string) => STATE_KO[s] ?? s;
 
 /** 「그 밖」 한 줄: "맡긴 일 2, 하는 중 1, 확인 카드 1" */

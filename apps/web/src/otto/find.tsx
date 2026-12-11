@@ -350,7 +350,7 @@ export function FindBody({
             {g.rows.map((it) => {
               i += 1;
               const n = i;
-              // 최근 줄: 오른쪽에 무엇인지(자리·렌즈·프로젝트…)를 caption 으로, 원래 끝 글(내 차례·시각)은 그 앞에
+              // 최근 줄: 오른쪽에 무엇인지(자리·렌즈·프로젝트…)를 caption 으로, 원래 끝 글(승인 기다림·시각)은 그 앞에
               const what = g.label === RECENT_LABEL ? kindCaption(it) : "";
               return (
                 <div
@@ -365,7 +365,7 @@ export function FindBody({
                   onClick={() => go(it)}
                 >
                   <span className="otto-find__mark" aria-hidden="true">
-                    {it.kind === "record" ? <GrainDot grain={it.grain ?? ""} /> : it.kind === "conv" ? <span className="otto-find__otto" /> : it.hint === "내 차례" || it.tone === "waiting" ? <span className="otto-find__turn" /> : null}
+                    {it.kind === "record" ? <GrainDot grain={it.grain ?? ""} /> : it.kind === "conv" ? <span className="otto-find__otto" /> : it.hint === "승인 기다림" || it.tone === "waiting" ? <span className="otto-find__turn" /> : null}
                   </span>
                   <span className="otto-find__text">
                     <span className="otto-find__title">{it.title}</span>

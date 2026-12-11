@@ -302,7 +302,7 @@ body.resizing * {
   padding-bottom: 7px;
 }
 
-/* 상태 낱말: label 단계. 내 차례·확인 필요는 인주, 도는 중은 숨쉬는 점, 끝난 것은 ink-3 */
+/* 상태 낱말: label 단계. 승인 기다림·오류는 인주, 도는 중은 숨쉬는 점, 끝난 것은 ink-3 */
 .ccs-state {
   flex: none;
   display: inline-flex;
@@ -2378,7 +2378,7 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   font-weight: 600;
   color: var(--seal);
 }
-/* 세션 점(cc-list.tsx): 8px. 내 차례·도는 중은 인주(도는 중은 숨쉼), 나머지는 ink-3 */
+/* 세션 점(cc-list.tsx): 8px. 승인 기다림·도는 중은 인주(도는 중은 숨쉼), 나머지는 ink-3 */
 .hr__dot {
   flex: none;
   width: 8px;

@@ -11,7 +11,7 @@
 //   GET  /heard/meetings?active=1    회의 권함 목록
 //   POST /heard/meetings/:id/accept  「회의록 쓸까요?」 켬(한 번)
 //   POST /heard/meetings/:id/dismiss 권함 거절
-//   GET  /heard/projects/:id/notes   프로젝트 방 「회의록」 띠(U42b) {notes: ProjectNote[]} — 내 차례(기다리는 후보) 먼저
+//   GET  /heard/projects/:id/notes   프로젝트 방 「회의록」 띠(U42b) {notes: ProjectNote[]} — 새것 먼저(기다리는 후보 수 pending)
 import { Hono, type Context } from "hono";
 import { CANDIDATE_KINDS, CandidateError, type CandidateKind, type CandidateStatus, type CandidateStore } from "../candidates/store.ts";
 import { MeetingError, type MeetingWatcher } from "../heard/meeting.ts";

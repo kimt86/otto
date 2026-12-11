@@ -231,7 +231,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
 
   // 가짜 호스트(맥) — core 가 demo-relay.json 을 보고 「연결됨」으로 붙인다. 토큰은 아무도 모르는 무작위 값의 해시
   repo.createHost(PREVIEW_HOST, randomUUID().replace(/-/g, ""));
-  // 코드 세션(내 차례·작업 중·끝남) — relay 가 없어도 DB 에서 보인다
+  // 코드 세션(승인 기다림·작업 중·끝남) — relay 가 없어도 DB 에서 보인다
   const session = (o2: { id: string; cwd: string; title: string; state: string; minsAgo: number; prompt: string; message: string; taskLine: string; situation?: { asked: string; did: string; wait: string | null; next: string | null } }) => {
     const t = new Date(base - o2.minsAgo * 60_000).toISOString();
     const s = {
@@ -1412,12 +1412,12 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     ],
     todos: openToday.slice(0, 8).map((t) => ({ id: t.id, title: t.title, overdue: !!t.dueDate && t.dueDate < todayStr, dueTime: t.dueTime, goalId: t.goalId })),
     weekGoals: ["wRun", "wDiary", "wOtto", "wTodo", "wMeal"].map((k, i) => goalLine(k, `g${i + 1}`)).filter((x) => x !== null),
-    myTurn: [{ projectId: P.otto!, name: "OTTO 새 화면", sessions: ["기록 화면 시안"] }],
+    approvals: [{ projectId: P.otto!, name: "OTTO 새 화면", sessions: ["기록 화면 시안"] }],
   };
   const morningBody = [
     "좋은 아침이에요. 오늘은 **일정 다섯 개**가 있고, 가장 중요한 건 11시 기록 화면 디자인 리뷰예요.",
     "",
-    "- 리뷰 전에 코드 세션이 만든 **시안 두 개 중 하나를 골라** 두면 회의가 짧아져요(내 차례 1).",
+    "- 리뷰 전에 코드 세션이 만든 **시안 두 개 중 하나를 골라** 두면 회의가 짧아져요(승인 기다림 1).",
     "- 3시 치과 전에 보험 서류를 챙기세요.",
     "- 저녁 7시 반 크루 러닝 8km 를 뛰면 이번 주 러닝 목표가 거의 채워져요.",
     "",
@@ -1485,9 +1485,9 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     const iso = at(n, t);
     insNote.run(kind, title, body, url, `${kind}:${day(n)}:${t}`, null, day(n), iso, iso, iso);
   };
-  note(0, "07:30", "briefing", "아침 브리핑", "일정 다섯 개 · 내 차례 1 · 밀린 일 3", "/today");
+  note(0, "07:30", "briefing", "아침 브리핑", "일정 다섯 개 · 승인 기다림 1 · 밀린 일 3", "/today");
   note(0, "10:52", "pre_event", "10분 뒤 디자인 리뷰", "기록 화면 시안 두 개 — 아직 하나를 안 골랐어요", "/today");
-  note(0, "11:30", "my_turn", "OTTO 새 화면 — 내 차례", "기록 화면 시안: 어느 쪽으로 갈지 골라 주세요", "/projects");
+  note(0, "11:30", "my_turn", "OTTO 새 화면 — 승인 기다림", "기록 화면 시안: 어느 쪽으로 갈지 골라 주세요", "/projects");
   note(0, "14:45", "pre_event", "15분 뒤 치과 정기 검진", "보험 서류 챙기기", "/today");
   note(0, "17:20", "suggest", "후보 3개가 들어왔어요", "디자인 리뷰·하람이랑 점심에서", "/heard");
   note(-1, "22:00", "wrap", "저녁 정리", "할 일 넷 끝 · 후보 3개 남음", "/today");
@@ -1512,7 +1512,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     [-2, "20:30", "assistant", "이번 주 식비는 **9만 4,500원** 이에요. 점심 다섯 번, 커피 네 번, 주말 외식 한 번. 이번 달 외식비 목표(35만 원 이하)에는 아직 여유가 있어요."],
     [-1, "21:50", "user", "기록 화면은 타임라인으로 가자. 들은 것 화면도 같은 느낌으로"],
     [-1, "21:51", "assistant", "좋아요. 「OTTO 새 화면」 프로젝트에 정해 둘게요:\n\n1. 기록 — 하루 타임라인 기본, 앱별 모음은 펼침\n2. 들은 것 — 같은 타임라인 위에 대화·장소·노래를 겹쳐 보기\n\n내일 10시 「들은 것 화면 와이어 그리기」를 할 일로 넣었어요."],
-    [0, "07:31", "assistant", "좋은 아침이에요. 오늘 일정은 다섯 개, 내 차례 하나(기록 화면 시안 고르기)가 있어요."],
+    [0, "07:31", "assistant", "좋은 아침이에요. 오늘 일정은 다섯 개, 승인 기다리는 세션 하나(기록 화면 시안 고르기)가 있어요."],
     [0, "09:05", "user", "오늘 점심 어디였지?"],
     [0, "09:05", "assistant", "12시 반, **성수동 국숫집**에서 하람이랑이에요. 회사에서 걸어서 8분이에요."],
   ];

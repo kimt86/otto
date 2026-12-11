@@ -38,7 +38,7 @@ export function Row({
   muted?: boolean;
   /** 방금 넣은 줄: 인주 물 4초 */
   fresh?: boolean;
-  /** 내 차례: 인주 물 바탕 */
+  /** 승인 기다림 등 손이 필요한 줄: 인주 물 바탕 */
   mine?: boolean;
   as?: "div" | "li";
   ariaLabel?: string;
@@ -77,7 +77,7 @@ export function Row({
 export interface SwipeAction {
   label: string;
   onAct: () => void;
-  /** 인주 낱말(끝냄·내 차례) */
+  /** 인주 낱말(끝냄·승인 기다림) */
   seal?: boolean;
 }
 

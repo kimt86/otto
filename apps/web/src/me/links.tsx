@@ -503,7 +503,7 @@ export function PushPanel({ state, mine, onMine, reload, onError }: { state: Pus
     });
   return (
     <div className="me-link">
-      <RowSay>OTTO 가 허락을 물을 때와 세션이 내 차례가 될 때 알려요.</RowSay>
+      <RowSay>OTTO 가 허락을 물을 때와 세션이 승인을 물을 때 알려요.</RowSay>
       {!supported ? (
         <p className="t-caption">아이폰은 Safari 에서 홈 화면에 더한 OTTO 로 열어야 켤 수 있어요.</p>
       ) : (

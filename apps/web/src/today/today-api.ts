@@ -80,13 +80,13 @@ export interface BoardSession {
   sessionId: string;
   name: string;
   state: string;
-  myTurn: boolean;
 }
 
 export interface BoardProject {
   id: string;
   name: string;
-  myTurn: number;
+  /** 승인·질문 카드를 기다리는 세션 수 */
+  approvals: number;
   folded: boolean;
   doing: string | null;
   summary: string | null;

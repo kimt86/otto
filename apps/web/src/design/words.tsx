@@ -7,7 +7,7 @@ export interface WordLinkProps {
   label: ReactNode;
   onClick?: () => void;
   href?: string;
-  /** 인주(내 차례·권함) */
+  /** 인주(승인 기다림·권함) */
   seal?: boolean;
   /** 점선 밑줄(OTTO 가 권하는 것, 아직 확정 전) */
   suggested?: boolean;
