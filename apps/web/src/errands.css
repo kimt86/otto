@@ -38,6 +38,10 @@
   border-bottom-color: var(--seal);
   box-shadow: 0 1px 0 var(--seal);
 }
+/* 글칸은 마우스로 눌러도 :focus-visible 이라 base.css 의 인주 네모 고리가 밑줄과 겹쳐 떴다(2026-12-11). 초점은 밑줄 인주로 보인다 */
+.errand-ask__input:focus-visible {
+  outline: none;
+}
 /* 글이 들어오면 본문에 가까운 크기로(긴 지시도 한눈에) — 한 줄을 넘으면 lead 크기 */
 .errand-ask__input:not(:placeholder-shown) {
   font-size: 1.5rem;

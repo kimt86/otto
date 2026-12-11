@@ -487,6 +487,11 @@ a.tasks-line__in:hover .tasks-line__title {
   border-bottom-color: var(--seal);
   box-shadow: 0 1px 0 var(--seal);
 }
+/* 글칸은 마우스로 눌러도 :focus-visible 이라 base.css 의 인주 네모 고리가 밑줄과 겹쳐 떴다(2026-12-11). 초점은 밑줄 인주로 보인다 */
+.tasks-say__input:focus-visible,
+.tasks-new__input:focus-visible {
+  outline: none;
+}
 .tasks-say__input {
   flex: 1;
   min-width: 0;
