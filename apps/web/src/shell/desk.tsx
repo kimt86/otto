@@ -14,6 +14,8 @@ import { OttoDot, type OttoState } from "../design/otto-dot.tsx";
 import { Receipt as ReceiptLine } from "../design/words.tsx";
 import { SplitPreview } from "../records/book/split-preview.tsx";
 import { INTENTS, type Intent } from "./route-line.ts";
+import { voiceMode } from "../voice/voice-mode.ts";
+import { toggleVoiceMode } from "../voice/voice-slip.tsx";
 import type { LineController, Receipt } from "./use-line.ts";
 
 export type DeskState = "idle" | "writing" | "listening" | "receipt" | "countdown";
@@ -186,7 +188,36 @@ function LineMic({ id, line, onFail }: { id: string; line: LineController; onFai
   );
 }
 
-/** OTTO 줄: 왼쪽 OTTO 점 · 가운데 입력(자리표시 명조) · 오른쪽 마이크/보내기. 최대 5줄까지 자란다 */
+/**
+ * 줄 왼쪽 OTTO 점 = 음성 조작 모드 단추(O-37). 누르면 이 기기 마이크로 계속 듣고, 다시 누르거나 쪽지의 끄기로 끈다.
+ * 켜 둔 동안 점 둘레에 인주 고리가 숨쉰다(입력칸 마이크가 켜졌을 때와 같은 표시 — 파형 줄이 붙는 「듣는 중」 점은 자리표시 글과 겹쳐서 쓰지 않는다).
+ * 마이크를 못 쓰는 브라우저에서는 예전처럼 점만.
+ */
+function VoiceDot({ line, state }: { line: LineController; state: OttoState }) {
+  const v = useSyncExternalStore(voiceMode.subscribe, voiceMode.get, voiceMode.get);
+  const on = v.phase !== "off";
+  const dot = <OttoDot state={state} size={14} label="" />;
+  if (!voiceMode.supported) return <span className="shell-line__dot">{dot}</span>;
+  const label = on ? "말로 조작 끄기" : "말로 조작 — 켜 두면 말한 대로 화면을 움직여요";
+  return (
+    <button
+      type="button"
+      className={`shell-line__dot shell-line__dot--voice${on ? " shell-line__dot--on" : ""}`}
+      aria-label={label}
+      title={label}
+      aria-pressed={on}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        line.inputRef.current?.blur();
+        toggleVoiceMode(line.fail);
+      }}
+    >
+      {dot}
+    </button>
+  );
+}
+
+/** OTTO 줄: 왼쪽 OTTO 점(음성 조작 단추) · 가운데 입력(자리표시 명조) · 오른쪽 마이크/보내기. 최대 5줄까지 자란다 */
 export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTTO 에게" }: { line: LineController; placeholder: string; state: DeskState; micId: string; onFail: (m: string) => void; label?: string }) {
   const ref = line.inputRef;
   useLayoutEffect(() => {
@@ -220,9 +251,7 @@ export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTT
   };
   return (
     <form className="shell-line" onSubmit={onSubmit} aria-label={label}>
-      <span className="shell-line__dot">
-        <OttoDot state={dotState(state, line.busy, line.dispatch, line.text)} size={14} label="" />
-      </span>
+      <VoiceDot line={line} state={dotState(state, line.busy, line.dispatch, line.text)} />
       {line.token && (
         <button
           type="button"

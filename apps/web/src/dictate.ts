@@ -3,6 +3,8 @@
 //   - core 는 { t: "text", final, partial }(이 받아쓰기에서 지금까지의 글 전부)를 보낸다 → 입력창의 넣은 자리를 그 글로 바꾼다.
 //   - 한 번에 하나만(다른 입력창 단추를 누르면 앞 것을 멈춘다). 말이 SILENCE_MS 동안 없거나 화면을 떠나면 저절로 멈춘다(Soniox 는 연결 길이로 과금).
 //   - 마이크는 가까이서 말하는 것이라 울림 지우기·잡음 줄이기를 켠다(폰 마이크로 듣기 phone-mic.ts 와 반대).
+// 계속 듣기(keep — 음성 조작 모드 O-37): core 가 한 마디마다 보내는 { t: "utterance" } 를 onUtterance 로 넘기고, 받아쓰기 한도(core DICTATE_MAX_MS)·
+//   끊김에서는 마이크를 켠 채 새 토큰으로 다시 붙는다(그사이 소리는 모아 두었다 새 연결에 보낸다). 물러나는 연결은 남은 마디만 넘기고 닫힌다.
 // 소리 받기는 phone-mic.ts 와 같은 방식(ScriptProcessor + Resampler — 아이폰 홈 화면 앱에서도 돈다).
 import { api, ConflictError, NotFoundError } from "./api.ts";
 import { floatToPcm16, MIC_RATE, micErrorText, micSupported, Resampler } from "./phone-mic.ts";
@@ -13,6 +15,15 @@ export const SILENCE_MS = 30_000;
 const PRE_BYTES = 20 * MIC_RATE * 2;
 /** 멈춘 뒤 마지막 글(done)을 기다리는 시간 */
 const DONE_WAIT_MS = 10_000;
+/** 계속 듣기에서 ready 없이 잇달아 다시 붙는 한도 */
+export const MAX_RENEW = 3;
+
+export interface DictOptions {
+  /** 이만큼 새 글이 없으면 멈춘다(기본 SILENCE_MS) */
+  idleMs?: number;
+  /** 계속 듣기: 한도·끊김에서 다시 붙는다 */
+  keep?: boolean;
+}
 
 export type DictState = { kind: "off" } | { kind: "starting"; owner: string } | { kind: "on"; owner: string; since: number } | { kind: "finishing"; owner: string };
 
@@ -22,6 +33,10 @@ export interface DictHandlers {
   /** 끝(마지막 글을 받았거나 실패) */
   onEnd?: () => void;
   onError?: (message: string) => void;
+  /** 끝난 한 마디(core { t: "utterance" }) */
+  onUtterance?: (text: string) => void;
+  /** 조용해서 저절로 멈춤(멈추기 직전) */
+  onIdle?: () => void;
 }
 
 /**
@@ -92,6 +107,10 @@ class Dictation {
   private lastAt = 0;
   private idle: ReturnType<typeof setInterval> | null = null;
   private doneTimer: ReturnType<typeof setTimeout> | null = null;
+  private opts: DictOptions = {};
+  private renews = 0;
+  /** 다시 붙은 뒤 남은 마디를 기다리는 옛 연결 */
+  private readonly retiring = new Set<WebSocket>();
 
   get(): DictState {
     return this.state;
@@ -106,7 +125,7 @@ class Dictation {
   }
 
   /** owner(단추 하나)로 받아쓰기를 켠다. 다른 단추가 켜 둔 것은 바로 끈다(마무리를 기다리면 그쪽 타이머가 새것을 끈다) */
-  async start(owner: string, h: DictHandlers): Promise<void> {
+  async start(owner: string, h: DictHandlers, opts: DictOptions = {}): Promise<void> {
     if (this.state.kind !== "off") this.finish();
     if (!micSupported()) {
       h.onError?.("이 브라우저에서는 마이크를 쓸 수 없습니다(https 로 연 앱에서만 됩니다).");
@@ -114,6 +133,8 @@ class Dictation {
     }
     const run = ++this.run;
     this.h = h;
+    this.opts = opts;
+    this.renews = 0;
     this.pre = [];
     this.preBytes = 0;
     this.sending = false;
@@ -151,7 +172,10 @@ class Dictation {
       document.addEventListener("visibilitychange", this.onVisible);
       this.set({ kind: "on", owner, since: Date.now() });
       this.idle = setInterval(() => {
-        if (this.state.kind === "on" && Date.now() - this.lastAt > SILENCE_MS) this.stop();
+        if (this.state.kind === "on" && Date.now() - this.lastAt > (this.opts.idleMs ?? SILENCE_MS)) {
+          this.h?.onIdle?.();
+          this.stop();
+        }
       }, 1000);
       const auth = await authP;
       if (run !== this.run) return;
@@ -179,29 +203,68 @@ class Dictation {
     };
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") return;
-      let m: { t?: string; final?: string; partial?: string; message?: string };
+      let m: { t?: string; final?: string; partial?: string; message?: string; text?: string };
       try {
         m = JSON.parse(ev.data) as typeof m;
       } catch {
         return;
       }
-      if (m.t === "text" || m.t === "done") {
+      if (m.t === "utterance") {
+        if (m.text) {
+          this.lastAt = Date.now();
+          this.h?.onUtterance?.(m.text);
+        }
+        return;
+      }
+      if (this.ws !== ws) {
+        // 물러나는 연결: 남은 마디만 받고 닫는다
+        if (m.t === "done") ws.close(1000);
+        return;
+      }
+      if (m.t === "ready") this.renews = 0;
+      else if (m.t === "limit" && this.opts.keep) this.renew(run, ws);
+      else if (m.t === "text" || m.t === "done") {
         const all = (m.final ?? "") + (m.partial ?? "");
         if (all !== this.lastText) {
           this.lastText = all;
           this.lastAt = Date.now();
         }
         this.h?.onText(m.final ?? "", m.t === "done" ? "" : (m.partial ?? ""));
-        if (m.t === "done") this.finish();
+        if (m.t === "done") {
+          if (this.opts.keep && this.state.kind === "on") this.renew(run, ws);
+          else this.finish();
+        }
       } else if (m.t === "error" && m.message) this.h?.onError?.(m.message);
     };
     ws.onclose = (ev) => {
+      this.retiring.delete(ws);
       if (this.ws !== ws) return;
       if (this.state.kind === "off") return;
       if (ev.code === 4001 || ev.code === 4003) return this.fail("받아쓰기 연결을 열지 못했습니다. 다시 눌러 주세요.");
       if (this.state.kind === "finishing") return this.finish();
+      if (this.opts.keep && this.state.kind === "on" && ev.code !== 4029) return this.renew(run, ws);
       this.fail("받아쓰기 연결이 끊겼습니다.");
     };
+  }
+
+  /**
+   * 계속 듣기: 지금 연결을 물러나게 하고(남은 마디는 그쪽에서 계속 받는다) 새 토큰으로 다시 붙는다.
+   * 그사이 소리는 pre 에 모았다가 새 연결이 열리면 보낸다. ready 없이 MAX_RENEW 번 넘게 잇달면 멈춘다.
+   */
+  private renew(run: number, from: WebSocket) {
+    if (run !== this.run || this.state.kind !== "on" || this.ws !== from) return;
+    if (++this.renews > MAX_RENEW) return this.fail("받아쓰기 연결이 자꾸 끊깁니다. 잠시 뒤 다시 켜 주세요.");
+    this.sending = false;
+    this.ws = null;
+    if (from.readyState <= WebSocket.OPEN) this.retiring.add(from);
+    api.dictate().then(
+      (auth) => {
+        if (run === this.run && this.state.kind === "on") this.connect(auth, run);
+      },
+      (e: unknown) => {
+        if (run === this.run) this.fail(e instanceof ConflictError ? e.message : "받아쓰기 연결을 다시 열지 못했습니다.");
+      },
+    );
   }
 
   private onAudio(f: Float32Array) {
@@ -272,6 +335,9 @@ class Dictation {
     this.pre = [];
     this.preBytes = 0;
     if (ws && ws.readyState <= WebSocket.OPEN) ws.close(1000);
+    for (const r of this.retiring) if (r.readyState <= WebSocket.OPEN) r.close(1000);
+    this.retiring.clear();
+    this.opts = {};
     const h = this.h;
     this.h = null;
     if (this.state.kind !== "off") this.set({ kind: "off" });

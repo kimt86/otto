@@ -19,6 +19,19 @@ describe("DictateText", () => {
     t.push([tok("<fin>", true)]);
     expect([t.final, t.partial]).toEqual(["안녕하세요", ""]);
   });
+
+  it("말끝 표시마다 끝난 한 마디를 돌려준다(O-37 음성 조작) — 빈 마디·번역은 빼고, 끝냄에 남은 것은 flush", () => {
+    const t = new DictateText();
+    expect(t.push([tok("오늘 ", true), tok("탭", false)])).toEqual([]);
+    expect(t.push([tok("탭", true), tok("<end>", true), tok("Today", true, { translation_status: "translation" })])).toEqual(["오늘 탭"]);
+    // 말끝이 겹쳐 와도 빈 마디는 내지 않는다
+    expect(t.push([tok("<fin>", true)])).toEqual([]);
+    expect(t.push([tok(" 위로", true), tok("<end>", true), tok(" 뒤로", true), tok("<end>", true)])).toEqual(["위로", "뒤로"]);
+    expect(t.push([tok(" 보내", true)])).toEqual([]);
+    expect(t.flush()).toBe("보내");
+    expect(t.flush()).toBeNull();
+    expect(t.final).toBe("오늘 탭 위로 뒤로 보내");
+  });
 });
 
 /** 가짜 Soniox: 보낸 소리를 모으고, 시험이 토큰을 흘린다 */
@@ -131,10 +144,31 @@ describe("DictateService", () => {
     streams[0]!.close();
     expect(await c.closed).toBe(1000);
     expect(c.msgs.at(-1)).toEqual({ t: "done", final: "메모 해 줘" });
+    // 말끝(<fin>)에서 한 마디 — done 앞에 온다
+    expect(c.msgs.filter((m) => m.t === "utterance")).toEqual([{ t: "utterance", text: "메모 해 줘" }]);
     expect(audits.map((a) => a.action)).toEqual(["dictate.start", "dictate.end"]);
     expect(audits[1]!.detail).toMatchObject({ chars: 6, reason: "stop" });
     // 감사 로그에는 글이 없다
     expect(JSON.stringify(audits)).not.toContain("메모");
+  });
+
+  it("말끝 없이 끝나면 남은 확정 글을 마지막 마디로 보낸다", async () => {
+    const { svc, streams, connect } = await setup();
+    const { token } = svc.issue();
+    const c = connect();
+    await c.opened;
+    c.ws.send(JSON.stringify({ t: "hello", token }));
+    await until(() => streams.length === 1);
+    streams[0]!.letOpen();
+    await until(() => c.msgs.some((m) => m.t === "ready"));
+    streams[0]!.cb.onTokens([tok("오늘 탭", true), tok("<end>", true), tok("아래로", true)]);
+    await until(() => c.msgs.some((m) => m.t === "utterance"));
+    c.ws.send(JSON.stringify({ t: "stop" }));
+    await until(() => streams[0]!.ended);
+    streams[0]!.close();
+    await c.closed;
+    expect(c.msgs.filter((m) => m.t === "utterance").map((m) => m.text)).toEqual(["오늘 탭", "아래로"]);
+    expect(c.msgs.at(-1)).toEqual({ t: "done", final: "오늘 탭아래로" });
   });
 
   it("토큰은 해시로만 들고 있고, 붙으면 지운다", async () => {

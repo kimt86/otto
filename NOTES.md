@@ -289,3 +289,12 @@
 - 가설(확인 못 함): macOS 한글 입력기에서 글칸 밖 keydown 이 keyCode 229 로 올 수 있다. 그래서 229 는 따로 버리지 않고 isComposing 만 본다(글칸은 어차피 거른다). 미리 보기는 CDP 로 code KeyG·key 「ㅎ」·keyCode 229 를 보내 G→O 가 됨을 봤다.
 - 함정: 목차 단 아래 도구·자료실·알림함 링크에 title 을 달면 shell.test·tools.test 의 마크업 견주기가 깨진다 — 달지 않았다.
 - 미리 보기 판: 시험 core 웹 28870(OTTO_TEST_MODE=1·ACCESS off·SECRETS memory·BACKGROUND off·WEB_DIST_DIR=scratchpad 빌드), seed.ts 데이터, puppeteer-core(akadia-studio/web/node_modules) headless Chrome 1440×900. 38개 확인 모두 통과(G 아홉 · 한글 흉내 둘 · 1.4초 넘김 · J/K/Enter 오늘·작업실·방·심부름·알림함·자료실·도구·모든 세션 · N · 글칸 Esc · / · 지시 칸 Esc 뒤 G O · [ ] · ⌘K 「단축키」 · ? 표 밝은·어두운).
+
+## 2026-12-11 음성 조작 모드 V1 O-37
+- 결정: 듣기는 받아쓰기(dictate.ts) 재사용 + keep 옵션. core 는 말끝마다 { t: "utterance" }, 웹은 limit·끊김에서 새 토큰으로 다시 붙고 물러나는 연결의 남은 마디도 받는다. 쪽지는 voice/voice-slip.tsx 가 .shell 안에 제 React 뿌리로.
+- 함정: 같은 작업 폴더를 다른 세션이 동시에 고치고 있었다(커밋 전 변경 30여 개). git worktree(../otto-voice, 가지 voice-mode)로 나눠 일했다. 결정 번호도 겹칠 뻔했다(O-37·O-38·O-39 를 세 세션이 나눠 씀) — 번호는 커밋 직전에 origin/master 의 decisions.md 로 다시 확인한다.
+- 함정(미리 보기): 뜻 칩 줄 끝에 칩을 더하면 폰(390)은 칩 줄이 넘쳐 잘리고, 넓은 화면 dock 은 .shell-chip__word 를 숨겨 낱말만 있는 칩이 빈 칸이 된다.
+- 함정(미리 보기): OttoDot 「listening」 꼴은 점 옆에 파형 줄이 붙어 OTTO 줄 점 칸(20px)을 넘어 자리표시 글과 겹친다 → 점은 그대로 두고 둘레 고리만.
+- 함정(미리 보기): headless Chrome 에서 JS focus() 는 focus 사건을 안 낸다 → Emulation.setFocusEmulationEnabled. 같은 주소(해시만 다름)로 Page.navigate 하면 새로 읽지 않는다 → about:blank 를 사이에. 서비스 워커가 옛 index 를 내면 user-data-dir 을 새로.
+- 미리 보기 판: 시험 core 웹 28890(28870 은 다른 세션이 씀), seed.ts 데이터, headless Chrome CDP 28899 + --use-fake-device-for-media-stream, /api/dictate 와 받아쓰기 WebSocket 은 페이지 안 가짜로 바꿔 ready·글·utterance 를 흘렸다.
+

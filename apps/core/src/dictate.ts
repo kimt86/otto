@@ -3,6 +3,7 @@
 //   2) 같은 출처 WebSocket DICTATE_PATH: 첫 메시지 { t: "hello", token } → Soniox 연결 → { t: "ready" }.
 //      그 뒤 바이너리 = pcm_s16le 16kHz 모노(웹이 그대로 만든다 — Soniox 가 받는 모양). { t: "stop" } = 말 끝(남은 것을 확정하고 닫는다).
 //   3) core → 웹: { t: "text", final, partial }(이 연결에서 지금까지 확정된 글 전부 + 아직 바뀔 수 있는 글), 끝에 { t: "done", final }.
+//      말 한 마디가 끝나면(Soniox 말끝 <end>·<fin>, 또는 끝냄에 남은 확정 글) { t: "utterance", text } — 음성 조작 모드(O-37)가 한 마디씩 받는다.
 // G2 상시 청취(g2/sonioxline.ts)와 따로 — 받아쓰기는 단추를 누른 동안만 연결을 연다(Soniox 는 스트림 길이로 과금 — 한 번에 DICTATE_MAX_MS 까지).
 // 웹 리스너의 업그레이드는 Hono(Access 검사)를 거치지 않는다 — 그래서 Access 뒤의 POST 가 내준 토큰으로만 붙는다(다른 사이트는 토큰을 읽을 수 없다).
 // 감사 로그에는 길이·글자 수만(말한 글은 남기지 않는다).
@@ -33,14 +34,30 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export class DictateText {
   final = "";
   partial = "";
-  push(tokens: SonioxToken[]): void {
+  /** 한 마디로 내보낸 확정 글 길이 */
+  private cut = 0;
+  /** 이번 응답까지 끝난 말 마디들(말끝 표시 기준, 빈 것 빼고) */
+  push(tokens: SonioxToken[]): string[] {
     let partial = "";
+    const done: string[] = [];
     for (const t of tokens) {
-      if (isTranslationToken(t) || t.text === "<end>" || t.text === "<fin>") continue;
+      if (isTranslationToken(t)) continue;
+      if (t.text === "<end>" || t.text === "<fin>") {
+        const u = this.flush();
+        if (u) done.push(u);
+        continue;
+      }
       if (t.is_final) this.final += t.text;
       else partial += t.text;
     }
     this.partial = partial;
+    return done;
+  }
+  /** 아직 마디로 내보내지 않은 확정 글(끝냄 때 남은 것) */
+  flush(): string | null {
+    const u = this.final.slice(this.cut).trim();
+    this.cut = this.final.length;
+    return u || null;
   }
 }
 
@@ -142,6 +159,8 @@ export class DictateService {
       const chars = text.final.trim().length;
       this.d.audit("me", "dictate.end", "soniox", { ms, chars, reason: why });
       this.d.log?.(`받아쓰기 끝(${why}): ${Math.round(ms / 1000)}초, ${chars}자`);
+      const tail = text.flush();
+      if (tail) send({ t: "utterance", text: tail });
       send({ t: "done", final: text.final });
       if (ws.readyState === ws.OPEN) ws.close(1000);
       stream?.close();
@@ -164,8 +183,9 @@ export class DictateService {
     this.d.audit("me", "dictate.start", "soniox", {});
     stream = factory({
       onTokens: (ts) => {
-        text.push(ts);
+        const said = text.push(ts);
         send({ t: "text", final: text.final, partial: text.partial });
+        for (const u of said) send({ t: "utterance", text: u });
       },
       onError: (e) => {
         this.d.log?.(`받아쓰기 Soniox 오류: ${e.code ?? ""} ${e.message}`);

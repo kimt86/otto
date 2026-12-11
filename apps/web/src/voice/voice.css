@@ -1,0 +1,99 @@
+/* 음성 조작 모드 쪽지(O-37): 새 버전 쪽지(.shell-slip)와 같은 종이 쪽지 꼴. 흐름 밖에 떠서 아무것도 밀지 않는다.
+   폰은 데스크 바로 위, 넓은 화면은 본문 단 아래 가운데(새 버전 쪽지는 위에 뜨므로 겹치지 않는다). */
+.voice-slip-host {
+  display: contents;
+}
+.voice-slip {
+  position: fixed;
+  z-index: 31;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: calc(var(--desk-h, 0px) + env(safe-area-inset-bottom) + var(--s-3));
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: max-content;
+  max-width: calc(100% - var(--s-5));
+  margin: 0 auto;
+  padding: 0 var(--s-1) 0 var(--s-4);
+  min-height: var(--hit);
+  border-radius: var(--r-round);
+  background: var(--paper-raised);
+  box-shadow: var(--lift-desk), inset 0 0 0 1px color-mix(in srgb, var(--seal) 35%, transparent);
+  color: var(--ink);
+  animation: voice-slip-in var(--m-land) both;
+}
+.shell[data-layout="mid"] .voice-slip,
+.shell[data-layout="wide"] .voice-slip {
+  left: calc(var(--contents-w) + var(--s-4));
+  right: var(--s-4);
+  bottom: calc(var(--s-6, 32px) + 56px);
+}
+.shell[data-layout="wide"][data-margin] .voice-slip {
+  right: calc(var(--margin-w) + var(--s-4));
+}
+.shell[data-session] .voice-slip {
+  bottom: calc(env(safe-area-inset-bottom) + 96px);
+}
+.voice-slip__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.voice-slip[data-phase="starting"] .voice-slip__dot,
+.voice-slip[data-phase="stopping"] .voice-slip__dot {
+  background: var(--ink-3);
+}
+.voice-slip__text {
+  display: grid;
+  min-width: 0;
+  padding: var(--s-1) 0;
+}
+.voice-slip__line {
+  overflow: hidden;
+  max-width: 32ch;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+.voice-slip__line--live {
+  color: var(--ink);
+}
+.voice-slip__line--hint {
+  color: var(--ink-3);
+}
+.voice-slip__stop {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.voice-slip__stop:hover {
+  color: var(--ink);
+}
+.voice-slip__stop:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@keyframes voice-slip-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-slip,
+  .voice-slip__dot {
+    animation: none;
+  }
+}
