@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ConflictError } from "../api.ts";
 import type { PlanApi, PlanArchive, PlanOverview, ResetCounts, ResetPreview } from "./plan-api.ts";
-import { emptyAdd, emptyUi, PlanBody, type PlanActions } from "./plan-view.tsx";
+import { emptyAdd, emptyUi, loadPlan, PlanBody, type PlanActions } from "./plan-view.tsx";
 import { archiveMeta, clip, emptyUpkeep, PlanUpkeep, resetLines, ResetSheetBody, upkeepActions, type UpkeepState } from "./reset-view.tsx";
 
 const COUNTS: ResetCounts = { year: 3, month: 1, week: 2, direction: true, areas: 4, interviews: 1, todos: 2, tags: 1 };
@@ -235,5 +235,36 @@ describe("계획 손질 — 지난 계획", () => {
     expect(h.errors).toEqual([]);
     expect(h.st.up).toMatchObject({ open: true, sure: "old" });
     expect(h.st.up.archives?.map((a) => a.id)).toEqual(["old"]);
+  });
+});
+
+// 계획 화면 첫 그림: 지금 계획 셈이 개요보다 늦게 와도 셈을 기다렸다가 한 번에 그린다 —
+// 따로 그리면 「OTTO 와 인터뷰로 세우기」가 먼저 보였다가 「인터뷰 이어서 하기」로 바뀌어 화면이 튀었다.
+describe("loadPlan(첫 그림을 한 번에)", () => {
+  const later = <T,>(ms: number, v: T) => new Promise<T>((r) => setTimeout(() => r(v), ms));
+  const PREVIEW: ResetPreview = { counts: { ...ZERO, areas: 7, direction: true, interviews: 1 }, empty: false, label: "12월 11일까지의 계획" };
+
+  it("셈이 늦게 와도 개요와 함께 돌려준다 → 첫 그림부터 「인터뷰 이어서 하기」", async () => {
+    const api = { overview: vi.fn(() => later(5, overview(0))), resetPreview: vi.fn(() => later(40, PREVIEW)), archives: vi.fn(() => later(20, { archives: [] as PlanArchive[] })) };
+    const r = await loadPlan(api);
+    expect(r.current).toEqual(PREVIEW);
+    expect(r.archives).toEqual([]);
+    const up: UpkeepState = { ...emptyUpkeep(), current: r.current, archives: r.archives };
+    const html = renderToStaticMarkup(<PlanBody view={r.view} add={emptyAdd()} board={null} act={{} as PlanActions} ui={emptyUi()} upkeep={up} up={{} as never} />);
+    expect(html).toContain("인터뷰 이어서 하기");
+    expect(html).not.toContain("OTTO 와 인터뷰로 세우기");
+  });
+
+  it("셈·지난 계획이 실패해도 개요는 온다(null)", async () => {
+    const api = { overview: vi.fn(async () => overview(0)), resetPreview: vi.fn(async () => Promise.reject(new Error("x"))), archives: vi.fn(async () => Promise.reject(new Error("y"))) };
+    const r = await loadPlan(api);
+    expect(r.view.date).toBeTruthy();
+    expect(r.current).toBeNull();
+    expect(r.archives).toBeNull();
+  });
+
+  it("개요가 실패하면 던진다", async () => {
+    const api = { overview: vi.fn(async () => Promise.reject(new Error("개요 실패"))), resetPreview: vi.fn(async () => PREVIEW), archives: vi.fn(async () => ({ archives: [] as PlanArchive[] })) };
+    await expect(loadPlan(api)).rejects.toThrow("개요 실패");
   });
 });

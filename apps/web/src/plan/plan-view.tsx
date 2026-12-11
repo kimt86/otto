@@ -11,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Button, Chapter, DotRow, EmptyLine, Field, Lead, Progress, Receipt, Scale, Sheet, SwipeRow, WordLink, WordLinks, prefersReducedMotion } from "../design/index.ts";
 import type { ProjectBoard } from "../projects/projects-api.ts";
 import { liveRefresh, PLAN_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
-import { isCheck, planApi, type Goal, type GoalTodo, type LevelView, type PendingReviewRef, type PlanApi, type PlanOverview } from "./plan-api.ts";
+import { isCheck, planApi, type Goal, type GoalTodo, type LevelView, type PendingReviewRef, type PlanApi, type PlanArchive, type PlanOverview, type ResetPreview } from "./plan-api.ts";
 import {
   blockLabel,
   confirmState,
@@ -904,6 +904,20 @@ export function planLive(o: { reload: () => unknown } & Pick<LiveOptions, "targe
   return liveRefresh({ ...rest, types: PLAN_LIVE, run: reload });
 }
 
+/**
+ * 계획 화면을 그리기 전에 한꺼번에 받을 것: 개요 + 지금 계획 셈(마치지 않은 인터뷰) + 지난 계획.
+ * 셈을 따로 받았을 때는 「OTTO 와 인터뷰로 세우기」가 먼저 그려졌다가 셈이 오면 「인터뷰 이어서 하기」로 바뀌어
+ * 화면이 한 번 튀었다(운영 0.7초쯤). 셈·지난 계획이 실패하면 null — 개요만으로도 계획은 보인다. 개요가 실패하면 던진다.
+ * 지금 계획 셈: 목표가 없어도 인생 층·인터뷰 초안이 있으면 「계획 처음부터 다시」를 놓고, 마치지 않은 인터뷰는 「이어서 하기」로(O-42).
+ * 지난 계획: 있으면 빈 계획에서도 「지난 계획」 낱말을 놓는다(O-41).
+ */
+export async function loadPlan(api: Pick<PlanApi, "overview" | "resetPreview" | "archives">): Promise<{ view: PlanOverview; current: ResetPreview | null; archives: PlanArchive[] | null }> {
+  const current = api.resetPreview().catch(() => null);
+  const archives = api.archives().then((r) => r.archives, () => null);
+  const view = await api.overview();
+  return { view, current: await current, archives: await archives };
+}
+
 /** 지금 보는 층(화면 높이 40% 줄에 걸친 층) */
 function useAltitude(on: boolean, version: string): [Altitude, (a: Altitude) => void] {
   const [alt, setAlt] = useState<Altitude>("week");
@@ -953,7 +967,10 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
 
   const reload = useCallback(async () => {
     try {
-      setView(await api.overview());
+      const { view: ov, current, archives } = await loadPlan(api);
+      upkeepRef.current = { ...upkeepRef.current, ...(current ? { current } : {}), ...(archives ? { archives } : {}) };
+      setUpkeepState(upkeepRef.current);
+      setView(ov);
     } catch (e) {
       err.current(e);
     }
@@ -961,22 +978,6 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
     api.beats().then((r) => setBeats(r.beats), () => {});
     api.board().then(setBoard, () => {});
     api.pendingReviews().then((r) => setPending(r.pending), () => {});
-    // 지난 계획이 있으면 빈 계획에서도 「지난 계획」 낱말을 놓는다(O-41)
-    api.archives().then(
-      (r) => {
-        upkeepRef.current = { ...upkeepRef.current, archives: r.archives };
-        setUpkeepState(upkeepRef.current);
-      },
-      () => {},
-    );
-    // 지금 계획 셈: 목표가 없어도 인생 층·인터뷰 초안이 있으면 「계획 처음부터 다시」를 놓고, 마치지 않은 인터뷰는 「이어서 하기」로(O-42)
-    api.resetPreview().then(
-      (r) => {
-        upkeepRef.current = { ...upkeepRef.current, current: r };
-        setUpkeepState(upkeepRef.current);
-      },
-      () => {},
-    );
   }, [api]);
 
   useEffect(() => {

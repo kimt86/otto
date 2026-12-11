@@ -60,7 +60,8 @@ describe("알림함 자리", () => {
     expect(screenItems().some((x) => x.title === "아티팩트")).toBe(false);
   });
   it("화면: 날 장마다 줄, 안 본 줄 표시, 더 보기, 새 버전 한 줄", () => {
-    const now = Date.now();
+    // 실제 시계를 쓰면 자정 직후 1분 동안 「1분 전」이 어제가 되어 깨졌다 — 정한 시각으로
+    const now = new Date(2026, 11, 11, 15, 0).getTime();
     const html = renderToStaticMarkup(
       <InboxBody
         items={[item(2, new Date(now - 60_000).toISOString(), { kind: "my_turn", title: "Claude Code 권한 요청", tag: "a", url: "/#/workshop/approvals" }), item(1, new Date(now - 3 * 86_400_000).toISOString())]}
