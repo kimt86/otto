@@ -8,6 +8,7 @@
 // 본문 그림은 가벼운 판(누르면 원본), 영상은 포스터·길이·크기를 먼저 보이고 moov 를 앞으로 옮긴 판으로 재생. 받기는 늘 원본.
 // HTML·SVG·글은 남이 만든 내용이라 sandbox iframe(allow-same-origin 없음 — 불투명 출처)으로만 띄운다. core 응답에도 CSP sandbox 가 붙는다.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useRovingList } from "../shell/key-layer.tsx";
 import { api, AuthError, draftFileUrl, NotFoundError, type Draft, type DraftFile, type DraftSummary } from "../api.ts";
 import { EmptyLine, Icon, WordLink } from "../design/index.ts";
 import { ago } from "../sessions.tsx";
@@ -28,6 +29,8 @@ export const durText = (sec: number) => {
 export const KIND_WORD: Record<DraftFile["kind"], string> = { image: "그림", video: "영상", page: "페이지", pdf: "PDF", text: "글" };
 
 export function DraftsPane({ draftId, refreshKey, now, onError }: { draftId: string | null; refreshKey: number; now: number; onError: (e: unknown) => void }) {
+  // J/K 로 자료 고르기(O-38)
+  useRovingList(".sart-list", { items: "a.sart-tile__in", enabled: !draftId });
   return <div className="sart">{draftId ? <DraftPage key={draftId} id={draftId} refreshKey={refreshKey} now={now} onError={onError} /> : <DraftList refreshKey={refreshKey} now={now} onError={onError} />}</div>;
 }
 

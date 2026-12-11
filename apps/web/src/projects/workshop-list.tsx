@@ -5,6 +5,7 @@
 // 머리 첫 줄 오른쪽에 낱말 「+ 새 프로젝트」(2026-12-10 — 맨 아래에만 있어 사용자가 못 찾았다). 맨 아래 낱말 링크 「모든 세션 · 맡긴 일 · 보관함 · + 프로젝트」. 보관함은 그 자리에서 펼친다(다른 화면으로 가지 않는다).
 // 상자·알약·아이콘 없음. 자료 읽기는 ProjectList(훅), 그리기는 ProjectListView(시험이 그대로 그림).
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRovingList } from "../shell/key-layer.tsx";
 import { api, type CcHost } from "../api.ts";
 import { shortPath } from "../sessions.tsx";
 import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
@@ -105,6 +106,8 @@ export interface ListViewProps {
 /** 작업실 목록(그리기만) */
 export function ProjectListView({ board, now, goals = null, current = null, onCreate, onUnarchive }: ListViewProps) {
   const [vault, setVault] = useState(false);
+  // J/K 프로젝트 줄(O-38)
+  useRovingList(".ws-list", { items: "a.ws-proj__in, a.ws-quiet__name" });
   const g = groupProjects(board, now);
   const archived = (board?.archived ?? []).filter((p) => !!p.archivedAt);
   const total = g.moving.length + g.quiet.length;

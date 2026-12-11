@@ -3,6 +3,7 @@
 // 줄 = 종류 낱말(label, 승인만 인주) · 제목 + 본문 한 줄(ink-2) · 시각(caption). 안 본 줄은 앞에 인주 점. 누르면 그 알림이 연 자리로.
 // 맨 아래 낱말 「더 보기」로 앞 날까지 거슬러 읽는다(커서). 화면을 열면 본 것으로 적는다(POST /api/notifications/seen).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRovingList } from "./shell/key-layer.tsx";
 import { call } from "./api.ts";
 import { Chapter, EmptyLine, Page, WordLink } from "./design/index.ts";
 import { dayLabel, groupByDay, inboxHref, isUnseen, kindWord, lineOf, timeOf, type InboxItem, type InboxPage } from "./inbox-model.ts";
@@ -117,6 +118,8 @@ export function InboxScreen({ now, newBuild, onUpdate, onSeen, onError }: { now:
   const [next, setNext] = useState<string | null>(null);
   const [seenAt, setSeenAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // J/K 줄 옮기기(O-38)
+  useRovingList(".inbox", { items: "a.inbox-row__in" });
   const onSeenRef = useRef(onSeen);
   onSeenRef.current = onSeen;
   useEffect(() => {

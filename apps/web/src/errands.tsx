@@ -7,6 +7,7 @@
 //   비었으면 명조 한 문장 + 예시 셋(누르면 입력칸에 채움, 보내지 않음).
 // 줄을 누르면 그 심부름 대화(tasks-view TaskChatView — 결과 한 줄이 위, 아래 이어 말하기·답하기 입력).
 import { useEffect, useRef, useState } from "react";
+import { useKeyAction, useRovingList } from "./shell/key-layer.tsx";
 import { api, type TaskChat } from "./api.ts";
 import { DictateButton } from "./dictate-button.tsx";
 import { useDraft } from "./drafts.ts";
@@ -182,6 +183,9 @@ export function ErrandsHome({
   const [more, setMore] = useState(false);
   const [text, setText] = useDraft(ERRAND_DRAFT);
   const area = useRef<HTMLTextAreaElement>(null);
+  // J/K 심부름 줄 · N 맡기기 칸(O-38)
+  useRovingList(".errands", { items: "a.tasks-line__in" });
+  useKeyAction("new", () => area.current?.focus());
   const sync = useSync(onReload);
   const p = data?.profiles ?? null;
   const many = (p?.profiles.length ?? 0) > 1;

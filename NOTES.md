@@ -281,3 +281,11 @@
 - 시험 core: 링크로 만들기·지금 확인·채널 「다시 받기」는 실제 yt-dlp·모델을 부른다 — 미리 보기에서 누르지 않는다. OTTO_VIDEO_BLOG_DIR=<seed 폴더>/blog, OTTO_BACKGROUND=off 로 띄운다(docs/report.md §4).
 - 영상 글 줄은 기록 흐름에서 빠졌다. 계획 「영상 글 N편」 셈은 core videos.countPosts 라 그대로(미리 보기 27/60 = 올해 글 27편).
 - 글 본문 API 는 머리말을 뺀 마크다운을 주지만 앞에 빈 줄이 있어 「# 제목」 지우기가 안 먹었다(옛 렌즈도 같은 버그 — 제목이 두 번 나옴) → model.ts postBody 가 trimStart 뒤 제목·「> 원본」 줄을 뺀다.
+
+## 2026-12-11 단축키 O-38
+- 구조: shell/keys.ts(순수 판단 + domKeyEnv) · shell/key-layer.tsx(KeyLayer·useRovingList·useKeyAction). 화면은 등록만 한다.
+- 함정(미리 보기): puppeteer `keyboard.press("/")` 는 code NumpadDivide 를 보낸다 → 시험은 press("Slash"). 실제 키보드 / 는 Slash.
+- 함정: 시험 core 의 demo 세션 a0001(needs_attention)은 지시 칸 Esc 가 중지(isStopKey — preventDefault)라 칸을 안 벗어난다. 쉬는 세션(a0003)에서 Esc → 벗어남 → G O 확인.
+- 가설(확인 못 함): macOS 한글 입력기에서 글칸 밖 keydown 이 keyCode 229 로 올 수 있다. 그래서 229 는 따로 버리지 않고 isComposing 만 본다(글칸은 어차피 거른다). 미리 보기는 CDP 로 code KeyG·key 「ㅎ」·keyCode 229 를 보내 G→O 가 됨을 봤다.
+- 함정: 목차 단 아래 도구·자료실·알림함 링크에 title 을 달면 shell.test·tools.test 의 마크업 견주기가 깨진다 — 달지 않았다.
+- 미리 보기 판: 시험 core 웹 28870(OTTO_TEST_MODE=1·ACCESS off·SECRETS memory·BACKGROUND off·WEB_DIST_DIR=scratchpad 빌드), seed.ts 데이터, puppeteer-core(akadia-studio/web/node_modules) headless Chrome 1440×900. 38개 확인 모두 통과(G 아홉 · 한글 흉내 둘 · 1.4초 넘김 · J/K/Enter 오늘·작업실·방·심부름·알림함·자료실·도구·모든 세션 · N · 글칸 Esc · / · 지시 칸 Esc 뒤 G O · [ ] · ⌘K 「단축키」 · ? 표 밝은·어두운).

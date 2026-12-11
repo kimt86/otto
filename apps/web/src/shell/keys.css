@@ -1,0 +1,125 @@
+/* 단축키(O-38): 「G…」 표시 · 단축키 표 · J/K 로 고른 줄. 손가락만 쓰는 기기에서는 표시를 숨긴다 */
+
+/* 키 낱개: mono caption, 1px 괘선 상자 */
+.keysheet kbd,
+.key-pending kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* G 를 누르고 다음 글자를 기다리는 동안 왼쪽 아래 작은 쪽지 */
+.key-pending {
+  position: fixed;
+  left: var(--s-5);
+  bottom: var(--s-5);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-3);
+  background: var(--paper-raised);
+  box-shadow: var(--lift-desk);
+  border-radius: var(--r-round);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* 단축키 표: 가운데 한 장(시트 위 시트 금지 — 덮개가 떠 있으면 ? 를 받지 않는다) */
+.keysheet {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: var(--s-5);
+  background: var(--overlay);
+}
+.keysheet__box {
+  width: min(720px, 100%);
+  max-height: calc(100dvh - 2 * var(--s-6));
+  overflow: auto;
+  padding: var(--s-5) var(--s-6) var(--s-6);
+  background: var(--paper-raised);
+  border-radius: var(--r-3);
+  box-shadow: var(--lift-sheet), 0 0 0 1px var(--rule);
+  outline: none;
+}
+.keysheet__box:focus-visible {
+  outline: none;
+}
+.keysheet__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding-bottom: var(--s-2);
+  border-bottom: 2px solid var(--rule-strong);
+}
+.keysheet__title {
+  margin: 0;
+}
+.keysheet__note {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-3);
+}
+.keysheet__groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-5);
+  margin-top: var(--s-5);
+}
+@media (max-width: 760px) {
+  .keysheet__groups {
+    grid-template-columns: 1fr;
+  }
+}
+.keysheet__eyebrow {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.keysheet__group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.keysheet__row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.keysheet__keys {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  min-width: 64px;
+}
+.keysheet__label {
+  color: var(--ink-2);
+}
+
+/* J/K 로 고른 줄: 줄 자체에 초점 고리(링크 줄은 base.css 의 인주 고리 그대로). 초점을 받은 li 는 고리가 줄 안쪽에 */
+li[tabindex="-1"]:focus-visible {
+  outline: 1.5px solid var(--seal);
+  outline-offset: -1.5px;
+  background: var(--seal-wash);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .key-pending,
+  .key-hint {
+    display: none !important;
+  }
+}

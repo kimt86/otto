@@ -5,6 +5,7 @@
 // 맨 위 코드 칸 낱말 줄(CcNav — 세션이 켜짐, 승인함 수는 인주 숫자) → 눈썹 · 표제 · 장마다 수 한 줄 · 새 세션 · 새로 고침(J1-4).
 // 맥이 없으면 한 문장 + 「설정에서 잇기」.
 import { useState } from "react";
+import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
 import type { Approval, CcHost, CcSession } from "../api.ts";
 import { Chapter, EmptyLine, WordLink, WordLinks, type WordLinkProps } from "../design/index.ts";
 import { workspaceName } from "@otto/shared/workspace";
@@ -73,6 +74,9 @@ export function SessionsPage({ sessions, hosts, pending, pendingBySession, loade
   const [hide, setHide] = useState<CcSession[] | null>(null);
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // J/K 줄 옮기기 · N 새 세션(O-38)
+  useRovingList(".ws-sessions", { items: "a.ws-line__in" });
+  useKeyAction("new", onNewSession);
   const ccPending = pending.filter((a) => a.source === "cc" && a.status === "pending");
   const rows = ccRows(sessions, ccPending, pendingBySession, now, hosts.length > 1);
   const connected = hosts.some((h) => h.connected);

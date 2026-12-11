@@ -30,7 +30,7 @@ export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
 ];
 
 /** 주소 대신 하는 일: 새 코드 세션 열기 · 지난 대화를 시트로 열기 */
-export type PaletteAction = { type: "newSession" } | { type: "newProject" } | { type: "thread"; id: string };
+export type PaletteAction = { type: "newSession" } | { type: "newProject" } | { type: "keys" } | { type: "thread"; id: string };
 
 export interface PaletteItem {
   /** s:<호스트>/<세션> · c:<대화 id> · v:<주소> · a:<하기> */
@@ -170,12 +170,14 @@ export function screenItems(): PaletteItem[] {
   ];
 }
 
-export function actionList(canNewSession: boolean, canNewProject = false): PaletteItem[] {
+/** 하기 줄. keys = 단축키 표(O-38 — 키보드가 있을 법한 기기에서만) */
+export function actionList(canNewSession: boolean, canNewProject = false, keys = false): PaletteItem[] {
   return [
     ...(canNewSession
       ? [{ id: "a:cc-new", kind: "action" as const, title: "새 Claude Code 세션", sub: "작업실", icon: "terminal" as const, action: { type: "newSession" as const }, keywords: "세션 열기 시작 cc code 코드 new" }]
       : []),
     ...(canNewProject ? [{ id: "a:proj-new", kind: "action" as const, title: "새 프로젝트", sub: "작업실", icon: "plus" as const, action: { type: "newProject" as const }, keywords: "프로젝트 만들기 추가 project new" }] : []),
+    ...(keys ? [{ id: "a:keys", kind: "action" as const, title: "단축키", sub: "?", icon: "key" as const, action: { type: "keys" as const }, keywords: "단축키 키보드 shortcut keyboard keys 열쇠 hotkey" }] : []),
   ];
 }
 

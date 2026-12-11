@@ -7,6 +7,7 @@
 //   - 지금 선 바로 아래: 밀린 것은 「밀린 것 3」 한 줄로 묶고(누르면 펼침), 시각 없는 할 일은 「언제든」 3줄 + 「N개 더」.
 //     다음 시각 줄 하나가 첫 화면에 들어오게 하려는 것. 맨 끝 줄 「+ 할 일」(누르면 그 줄이 Field).
 import { useState, type CSSProperties } from "react";
+import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
 import { Field, Icon, SwipeRow, WordLinks } from "../design/index.ts";
 import type { LadderLevel, TodayEvent, TodayTodo } from "./today-api.ts";
 import { clock, dayPlan, durationText, goalOf, keepDoneInPlace, kstMinute, todoMeta, untilText, type DayItem } from "./today-model.ts";
@@ -223,6 +224,9 @@ export function DayLine({
   onRetry?: () => void;
 }) {
   const nowMin = kstMinute(nowMs);
+  // J/K 하루 줄(할 일·일정) — Enter 는 할 일 더보기(누르면 끝내는 몸통이 아니라). N 은 「+ 할 일」(O-38)
+  useRovingList(".today-day", { items: ".today-todo, .today-ev", open: ".today-todo__more" });
+  useKeyAction("new", () => act.adding(true));
   // 끝낸 줄은 받은 목록에서 빠져도 그어진 채 원래 자리(끝낼 때 바로 앞 할 일 뒤)에 남긴다 — 아래 줄이 튀지 않게
   const shown = keepDoneInPlace(todos, ui.done, ui.after);
   const plan = dayPlan(events, shown, nowMin);

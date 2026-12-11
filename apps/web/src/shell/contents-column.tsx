@@ -7,12 +7,19 @@ import { INBOX_HASH, TABS, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, type Tab, type TabI
 import { countText } from "../inbox-model.ts";
 import { projectHash } from "../projects/room-model.ts";
 import { Wordmark } from "../design/otto-dot.tsx";
+import { goKeyOf } from "./keys.ts";
 import type { PlaceAlert } from "./place-row.tsx";
 import { StatusDot } from "./status-dot.tsx";
 import type { ContentsProject } from "./summaries.ts";
 
 /** 프로젝트 목록에 보일 수(넘치면 「모든 프로젝트 N」) */
 export const CONTENTS_PROJECTS = 9;
+
+/** 목차 단 자리 줄 title: 「오늘 · G O」(단축키 O-38 — 마우스를 올리면 보인다. 아래 도구·자료실·알림함 열쇠는 단축키 표에) */
+const keyTitle = (label: string, to: string): string => {
+  const k = goKeyOf(to);
+  return k ? `${label} · ${k}` : label;
+};
 
 export function ContentsColumn({
   current,
@@ -65,6 +72,7 @@ export function ContentsColumn({
                 className={`shell-toc${on ? " shell-toc--on" : ""}`}
                 href={href}
                 aria-current={on ? "page" : undefined}
+                title={keyTitle(t.label, t.tab)}
                 onClick={(e) => {
                   if (on && href === location.hash) {
                     e.preventDefault();

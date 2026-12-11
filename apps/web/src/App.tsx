@@ -71,6 +71,8 @@ import "./shell/shell.css";
 import "./inbox.css";
 import { InboxScreen, useInboxUnseen } from "./inbox.tsx";
 import { ToolsScreen } from "./tools/tools.tsx";
+import { KeyLayer, useRovingList } from "./shell/key-layer.tsx";
+import { keyboardLike, openKeySheet, type GoTarget } from "./shell/keys.ts";
 import { toolById } from "./tools/registry.ts";
 
 /** 작업실 안 칸 이름 */
@@ -589,7 +591,7 @@ export function App() {
       ...errandItems(errands?.errands ?? []),
       ...sessionItems(sessions, bySession),
       ...screenItems(),
-      ...actionList(hosts.some((h) => h.connected), true),
+      ...actionList(hosts.some((h) => h.connected), true, keyboardLike()),
     ],
     [threads, projectList, errands, sessions, bySession, hosts, now],
   );
@@ -597,9 +599,47 @@ export function App() {
     if (a.type === "thread") openChatSheet({ threadId: a.id, context: askContext(routeRef.current) });
     else if (a.type === "newSession") setNewSession(true);
     else if (a.type === "newProject") setNewProject(true);
+    else if (a.type === "keys") openKeySheet();
   }, []);
   const hashOf = useCallback((t: TabId) => tabLinkHash(t, tab, tabMem), [tab, tabMem]);
   const toTop = useCallback(() => mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }), []);
+
+  // 단축키(O-38 — shell/keys.ts): G 가기는 목차 단을 누른 것과 같다(자리 기억 · 뒤로 쌓지 않음)
+  const keyGo = useCallback(
+    (to: GoTarget) => {
+      onTab();
+      location.hash = "tab" in to ? hashOf(to.tab) : to.hash;
+    },
+    [onTab, hashOf],
+  );
+  // Esc 의 마지막: 한 단계 뒤로(깊이 1 화면, 또는 자리 안 갈래 — 기록 렌즈·계획 인터뷰 등). 자리 첫 화면에서는 아무것도 안 한다
+  const keyBack = useCallback(() => {
+    const r = routeRef.current;
+    if (!(isDeep(r) || (r.view === "tab" && r.path.length > 0 && r.tab !== "workshop"))) return false;
+    back();
+    return true;
+  }, [back]);
+  // N: 자리가 등록한 것이 없을 때 — 작업실·세션은 새 세션, 계획은 「+ 목표」, 기록은 OTTO 줄(적기는 줄로)
+  const keyNew = useCallback(() => {
+    const r = routeRef.current;
+    if (r.view === "session" || (r.view === "tab" && r.tab === "workshop")) {
+      setNewSession(true);
+      return true;
+    }
+    if (r.view === "tab" && r.tab === "plan") {
+      const add = mainRef.current?.querySelector<HTMLElement>("button.plan-add");
+      add?.click();
+      return !!add;
+    }
+    if (r.view === "tab" && r.tab === "records") {
+      const el = document.querySelector<HTMLElement>("textarea.shell-line__input");
+      el?.focus();
+      return !!el;
+    }
+    return false;
+  }, []);
+  // 도구 첫 화면 목록(O-39 화면은 그대로 두고 여기서 J/K 등록)
+  useRovingList(mainRef, { items: "a.tools-row__in", enabled: route.view === "tools" });
 
   // OTTO 줄 하나(데스크·여백 단·대화 시트 발이 함께 쓴다)
   const line = useLine({ route, projects: projectList, onError: handleError });
@@ -776,6 +816,7 @@ export function App() {
       </Frame>
       {!marginOn && chatHost("sheet", showDesk ? <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" /> : undefined)}
       <ToastHost />
+      <KeyLayer go={keyGo} back={keyBack} fallbackNew={keyNew} findKey={keyLabel} />
       {needLogin && (
         // 로그인 화면(docs/design.md §5.7): 워드마크 + 한 문장 + 행동 하나. 새로 고침은 서비스 워커가 저장된 화면을 띄워 로그인으로 안 가므로
         // 서비스 워커가 안 가로채는 /api/login 으로 간다

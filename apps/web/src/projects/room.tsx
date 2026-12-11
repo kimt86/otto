@@ -7,6 +7,7 @@
 // 띠 안은 받은 차례(최근 것 먼저). 「내 차례」 판단은 없다(O-30) — 상태는 세션이 실제로 있는 상태만 낱말로.
 // 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
 import { Fragment, useCallback, useContext, useEffect, useState } from "react";
+import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
 import type { CcHost, CcSession } from "../api.ts";
 import { Button, EmptyLine, Field, WordLink, WordLinks } from "../design/index.ts";
 import { WORKSHOP_LIST_HASH } from "../nav.ts";
@@ -390,6 +391,9 @@ export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, band
   const when = now !== undefined ? agoWord(room.lastAt, now) : "";
   // 보관한 방·연결된 맥이 없으면 새 세션 낱말을 그리지 않는다
   const newSession = onNewSession && hosts.length && !room.archivedAt ? { label: "+ 새 세션", onClick: () => onNewSession(sessionStartOf(room, hosts)) } : null;
+  // J/K 세션 띠 줄 · N 이 방의 새 세션(O-38)
+  useRovingList(".ws-room", { items: "a.ws-line__in" });
+  useKeyAction("new", newSession ? newSession.onClick : null);
   return (
     <article className="ws-room" aria-label={`프로젝트 ${room.name}`}>
       <header className="ws-room__head">

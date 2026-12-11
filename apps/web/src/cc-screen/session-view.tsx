@@ -12,6 +12,7 @@
 // opencode 로 이어 하기(2026-11-04)는 2026-12-10 사용자 요청으로 뺐다.
 import { ShellsCard } from "./running-shells.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useKeyAction } from "../shell/key-layer.tsx";
 import { api, AuthError, type CcHost, type CcLive, type CcSession } from "../api.ts";
 import { sessionKey } from "../sessions.tsx";
 import { Banner, toast } from "../ui/index.ts";
@@ -184,6 +185,9 @@ export function SessionView({
 
   const steps = sessionSteps(sessions, `${host}/${sessionId}`, pendingBySession);
   const swipe = useStepSwipe(steps);
+  // [ ] 앞·뒤 세션(O-38 — ‹ › 와 같은 차례)
+  useKeyAction("prevSession", steps.prev ? () => (location.hash = steps.prev!.href) : null);
+  useKeyAction("nextSession", steps.next ? () => (location.hash = steps.next!.href) : null);
 
   // 사라진 세션(설계서 §5.4): 머리는 뒤로 + 제목만, 본문은 빈 상태 + 「세션 목록으로」
   if (session === null)

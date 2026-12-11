@@ -11,6 +11,7 @@ import { TOOLS } from "../tools/registry.ts";
 import { usageRing, type RingModel } from "../usage.ts";
 import { Sheet } from "../design/sheet.tsx";
 import { useUsageStatus } from "./use-usage.ts";
+import { openKeySheet } from "./keys.ts";
 
 /** 연결 상태 낱말(색 점이 아니라 낱말 — §5.7) */
 export const CONN_WORD: Record<ConnState, string> = { open: "이어짐", connecting: "붙는 중", reconnecting: "끊김 · 다시 붙는 중" };
@@ -55,6 +56,7 @@ export function MeRows({
   onSettings,
   onUpdate,
   onInbox = () => (location.hash = INBOX_HASH),
+  onKeys = openKeySheet,
   onLibrary = () => (location.hash = WORKSHOP_DRAFTS_HASH),
   onTools = () => (location.hash = TOOLS_HASH),
   toolNames = TOOLS.map((t) => t.name).join(" · "),
@@ -78,6 +80,8 @@ export function MeRows({
   onInbox?: () => void;
   /** 자료실 열기(O-34) */
   onLibrary?: () => void;
+  /** 단축키 표 열기(O-38) */
+  onKeys?: () => void;
   /** 도구 열기(O-39) */
   onTools?: () => void;
   /** 도구 줄 오른쪽 값(도구 이름들) */
@@ -118,6 +122,15 @@ export function MeRows({
             <span className="shell-me__value">{keyLabel ?? "대화 · 프로젝트 · 화면"}</span>
           </button>
         </li>
+        {/* 단축키 표(O-38) — 키보드가 있는 넓은 화면에서만(찾기 열쇠 글이 있을 때) */}
+        {keyLabel !== null && (
+          <li>
+            <button type="button" className="shell-me__row" onClick={onKeys}>
+              <span className="shell-me__name t-body">단축키</span>
+              <span className="shell-me__value">?</span>
+            </button>
+          </li>
+        )}
         <li>
           <button type="button" className="shell-me__row" onClick={onHistory}>
             <span className="shell-me__name t-body">지난 대화</span>
@@ -261,6 +274,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       onInbox={go(() => (location.hash = INBOX_HASH))}
       onLibrary={go(() => (location.hash = WORKSHOP_DRAFTS_HASH))}
       onTools={go(() => (location.hash = TOOLS_HASH))}
+      onKeys={go(openKeySheet)}
       onUpdate={p.onUpdate}
     />
   );
