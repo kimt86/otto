@@ -154,13 +154,13 @@ describe("늘 보이는 사용량(O-40)", () => {
     expect(m.title).toContain("5시간 42%, 17:20 초기화");
     expect(m.title).toContain("7일 61%, 목 9:00 초기화");
     expect(m.title).toContain("13:55 기준");
-    // 초기화까지 남은 시간(14:00 기준: 5시간 창 17:20 → 3시간 20분, 7일 창 10/22 9:00 → 1일 19시간)
-    expect(m.reset).toBe("초기화 3시간 20분 뒤 · 1일 19시간 뒤");
+    // 초기화 시각(5시간 창 오늘 17:20, 7일 창 목 9:00)
+    expect(m.reset).toBe("초기화 17:20 · 목 9:00");
   });
   it("높음: 80% 부터 warn, 한마디는 높은 칸", () => {
     const m = usageGlance(s(84, 61), { now, failed: false });
     expect(m.stage).toBe("warn");
-    expect(m.short).toBe("5시간 84% · 3시간 20분 뒤");
+    expect(m.short).toBe("5시간 84% · 17:20 초기화");
     expect(usageGlance(s(100, 20), { now, failed: false }).stage).toBe("stop");
   });
   it("계정이 여럿이면 지금 계정 값 + title 에 다른 계정 요약", () => {

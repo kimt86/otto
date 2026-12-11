@@ -220,9 +220,9 @@ export interface GlanceModel {
   stage: BarStage;
   /** 목차 단 한 줄: 「5시간 42% · 7일 61%」(못 읽었으면 「확인 안 됨」) */
   text: string;
-  /** 초기화까지 남은 시간, 칸 차례대로: 「초기화 2시간 10분 뒤 · 2일 3시간 뒤」(모르면 "") — 2026-12-11 사용자 「사용량 초기화까지 얼마나 남았는지도 표시해줘」 */
+  /** 초기화 시각, 칸 차례대로: 「초기화 17:20 · 목 9:00」(모르면 "") — 2026-12-11 사용자 「사용량 초기화까지 얼마나 남았는지도 표시해줘」 → 「그냥 초기화 시각을 적어줘」 */
   reset: string;
-  /** 폰 데스크 위 한마디(높을 때만): 높은 칸 「5시간 84% · 2시간 10분 뒤」 */
+  /** 폰 데스크 위 한마디(높을 때만): 높은 칸 「5시간 84% · 17:20 초기화」 */
   short: string;
   /** 마우스를 올리면·화면 읽기: 칸마다 초기화 시각, 다른 계정 요약, 기준 시각 */
   title: string;
@@ -243,8 +243,8 @@ export function usageGlance(s: UsageStatus | null, o: { now: number; failed: boo
   const others = (s?.accounts ?? []).filter((a) => !a.current).map((a) => `${a.email.split("@")[0]} ${a.noFiveHour ? "" : `5시간 ${pct(a.fiveHour)} · `}7일 ${pct(a.sevenDay)}`);
   const cur = (s?.accounts?.length ?? 0) > 1 ? s!.accounts!.find((a) => a.current) : undefined;
   const title = [`사용량${cur ? `(${cur.email.split("@")[0]})` : ""} ${parts.join(" · ")}`, ...(others.length ? [`다른 계정 ${others.join(" / ")}`] : []), m.time].filter(Boolean).join(" — ");
-  const untils = known.map((w) => w.until).filter((u): u is string => !!u);
-  const reset = untils.length ? `초기화 ${untils.map((u) => `${u} 뒤`).join(" · ")}` : "";
-  const short = top ? `${top.label} ${top.text}${top.until ? ` · ${top.until} 뒤` : ""}` : text;
+  const clocks = known.map((w) => w.resetShort).filter((c): c is string => !!c);
+  const reset = clocks.length ? `초기화 ${clocks.join(" · ")}` : "";
+  const short = top ? `${top.label} ${top.text}${top.resetShort ? ` · ${top.resetShort} 초기화` : ""}` : text;
   return { percent: top?.percent ?? null, stage: top?.stage ?? "unknown", text, reset, short, title };
 }

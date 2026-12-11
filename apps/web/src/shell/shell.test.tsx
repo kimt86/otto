@@ -831,13 +831,13 @@ describe("프로젝트 목록 순서(최근 들른 순)", () => {
 });
 
 describe("늘 보이는 사용량(O-40)", () => {
-  const m = (percent: number, stage: "ok" | "warn") => ({ percent, stage, text: "5시간 42% · 7일 61%", reset: "초기화 3시간 20분 뒤 · 1일 19시간 뒤", short: "5시간 84%", title: "사용량 5시간 42%, 17:20 초기화" });
+  const m = (percent: number, stage: "ok" | "warn") => ({ percent, stage, text: "5시간 42% · 7일 61%", reset: "초기화 17:20 · 목 9:00", short: "5시간 84%", title: "사용량 5시간 42%, 17:20 초기화" });
   it("목차 단 한 줄: 작업실 사용량으로, 막대 폭 = 높은 쪽, 80% 넘으면 data-high", () => {
     const h = renderToStaticMarkup(<UsageLine m={m(61, "ok")} />);
     expect(h).toContain('href="#/workshop/usage"');
     expect(h).toContain("scaleX(0.61)");
     expect(h).toContain("17:20 초기화");
-    expect(h).toContain("초기화 3시간 20분 뒤 · 1일 19시간 뒤");
+    expect(h).toContain("초기화 17:20 · 목 9:00");
     expect(h).not.toContain("data-high");
     expect(renderToStaticMarkup(<UsageLine m={m(84, "warn")} />)).toContain("data-high");
   });
