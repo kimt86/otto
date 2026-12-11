@@ -264,3 +264,18 @@
 - 뺀 것(core): tasks/master.ts(MasterService — OpenRouter 로 생각하고 프로필마다 맡기고 결과를 모음)·master-key.ts(Keychain otto-aside-openrouter 읽기), /api/aside/master* 다섯 길(이제 404), GET /api/aside 의 master 칸. 마스터 실행·결과 모으기 기다림·tasks.master 이벤트가 더는 없다. TaskService.start/say 의 source·actor 「master」 갈래도 뺐다.
 - 남긴 것(되돌릴 수 있게): DB 표 aside_master_messages·aside_kv 와 그 줄, aside_chats.source = 'master' 줄은 그대로(파괴적 마이그레이션 없음). 옛 master 줄은 읽을 때 otto 로 읽어 보통 심부름으로 보인다(낱말 없음 · 다시 이어 말하면 심부름 알림도 받음). Keychain 항목 otto-aside-openrouter 도 건드리지 않았다.
 - 되돌리기: 이 커밋 revert(표와 줄이 남아 있어 마스터 대화도 그대로 다시 보인다).
+
+## O-32 새 버전 쪽지 · 알림함 · 세션 머리 줄이기 (2026-12-11 사용자)
+- 계기: 사용자 「업데이트 알림이 너무 눈에 안띄는 문제가 있다. 그리고 알림함이 따로 있어야 할듯 지나간 알림을 보기가 힘드네. 그리고 업데이트 알람이 뜨면 세션이 한칸 내려가서 입력칸 아랫공간이 안보여. 그리고 지금 세션 헤드 부분 너무 공간이 크다 좀 줄여줘」
+- 「업데이트 알림」은 앱 새 버전 알림이었다(App.tsx — 서버 /version.json 이 이 화면 빌드와 다르면). 꼴은 본문 단(shell-main) 맨 위 caption 한 줄 「새 버전이 있어요. · 업데이트」(6px 점, ink-2)라 눈에 잘 안 띄었다. 세션 머리의 「재시작/업데이트」 낱말(Claude Code 판, cc-screen/update.tsx)은 다른 것이고 이미 인주라 그대로 둔다.
+- 밀림의 원인(측정, 시험 서버 · headless Chrome): 알림 줄이 본문 단 흐름 안에 있어 100% 높이 세션 화면이 그만큼(53px) 내려갔다. 390×844 에서 입력칸 바닥 897(화면 844), 1440×900 에서 953(화면 900) — 입력칸 아래 「세션에게 ⇄ OTTO 에게」 줄이 화면 밖.
+- 정한 것 1 — 새 버전 쪽지: 흐름 밖(absolute, 틀 .shell 안) 떠 있는 종이 쪽지 하나 — 인주 점(세 번 숨쉼) · 「새 버전이 있어요」(ui ink) · 인주 낱말 「지금 바꾸기」(한 번 누르면 updateAndReload) · 닫기. 테두리 대신 lift + 옅은 인주 고리. 자리: 넓은 화면은 본문 단 위 가운데, 폰은 데스크 바로 위(지면 머리·뒤로 줄을 가리지 않게), 세션 화면은 머리 바로 아래(폰 88px · 넓은 화면 68px). 닫으면 이번 실행 동안만 숨고 앱을 다시 열면 또 뜬다(추천값 — 조르지 않되 잊히지 않게). 알림함에서는 지면 맨 위 한 줄로 대신한다. 나와 OTTO 시트의 「새 버전이 있어요 · 업데이트」 줄·톱니 점은 그대로.
+  - 측정(뒤): 쪽지가 떠도 세션 화면 0~844·0~900 그대로, 입력칸 바닥 844·900(화면 안), 본문 단 넘침 0.
+- 정한 것 2 — 알림함(#/inbox): core 알림 표(notifications — 푸시로 나간 브리핑·정리·점검·돌아보기·일정/할 일 알림·말 명령 결과·권함·매일 질문과, 바탕 알림 my_turn = 승인 요청·세션 완료·심부름·마이크·계정)를 한 줄씩. 나간 것과 저녁 정리로 미룬 것(「정리로」)만 — 때가 안 된 예약은 뺀다. 차례는 보인 시각(나간 시각) 새 것 먼저, 날 장(오늘 · 어제 · 12월 9일 (화)), 30줄씩 「더 보기」(커서 「<시각>|<id>」). 줄 = 종류 낱말(label, 승인만 인주) · 제목 + 본문 한 줄 · 시각, 누르면 알림이 연 주소로. 「내 차례」 낱말은 없다(O-30) — my_turn 은 내부 이름이라 tag·주소·제목으로 사실 낱말을 고른다.
+  - 안 본 수: kv notify.inbox.seenAt(알림함을 연 시각) 뒤에 나간 것. 한 번도 안 열었으면 최근 하루치만 센다(추천값 — 이어받은 옛 알림 수백 개가 숫자를 채우지 않게). 알림함을 열면 본 것으로 적는다(POST). 안 본 줄은 종류 낱말 앞 인주 점(연 그 화면에서는 남겨 둔다).
+  - 들어가는 길: 넓은 화면 목차 단 「나와 OTTO」 바로 위 낱말 「알림함」(+ 인주 숫자), 나와 OTTO 시트 맨 위 줄 「알림함 · 새 알림 N / 지난 알림」, ⌘K 화면 「알림함」. 폰 상태 점은 안 본 알림이 있으면 인주(확인할 것과 같은 표시). 종 아이콘은 쓰지 않는다(아이콘 줄 없음 원칙).
+  - API: GET /api/notifications/inbox?before=&limit= → {items, next, seenAt, unseen}, GET /api/notifications/unseen, POST /api/notifications/seen. 표 바뀜 없음(kv 한 줄).
+  - 앱 새 버전은 core 알림이 아니라 알림함 줄로 쌓지 않는다 — 알림함 지면 맨 위 한 줄로만.
+- 정한 것 3 — 세션 머리: 넓은 화면은 한 줄 「프로젝트 / 이름 ⌄ · 상태 · 메타(모델·effort·모드·재시작·컨텍스트) … ‹ › ⋯」(이름 명조 21/28 — display 34~44 를 걷음), 폰은 「← 이름 ⌄ … 정보 · ⋯」 44px + caption 한 줄 「프로젝트 · 상태 · 메타」. 세션 바꾸기(⌘K)·상태·모델 시트·재시작/업데이트·중단·⋯ 는 모두 그대로 닿는다. 측정(같은 시험 판, demo-studio 세션): 머리 높이 390px 123 → 81, 1440px 181 → 61.
+- 되돌리기: 이 커밋 revert(DB 바뀜 없음 — kv notify.inbox.seenAt 한 줄은 남아도 무해).
+- 자세히: apps/web/src/App.tsx UpdateSlip, apps/web/src/inbox.tsx·inbox-model.ts·inbox.css, apps/core/src/notify/engine.ts inbox·inboxUnseen, apps/core/src/api/rhythm.ts, apps/web/src/cc-screen/session-header.tsx·cc-screen.css, NOTES.md 「2026-12-11 새 버전 쪽지 · 알림함 · 세션 머리 O-32」.

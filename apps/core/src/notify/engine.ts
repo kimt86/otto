@@ -101,6 +101,15 @@ export interface NotifyResult {
 }
 
 export const TODAY_URL = "/#/today";
+/** 알림함을 마지막으로 연 시각(kv) */
+export const INBOX_SEEN_KV = "notify.inbox.seenAt";
+
+/** 알림함 커서 「<ISO>|<id>」 → 값(깨졌으면 null — 첫 쪽) */
+export function parseCursor(c: string | null | undefined): { at: string; id: number } | null {
+  if (!c) return null;
+  const m = c.match(/^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\|(\d+)$/);
+  return m ? { at: m[1]!, id: Number(m[2]) } : null;
+}
 
 export class NotificationEngine {
   private readonly repo: Repo;
@@ -158,6 +167,52 @@ export class NotificationEngine {
   listDay(day: string, limit = 50): Notification[] {
     const rows = this.repo.db.prepare("SELECT * FROM notifications WHERE day = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(day, Math.max(1, Math.min(200, limit))) as unknown as Row[];
     return rows.map((r) => this.view(r));
+  }
+
+  /**
+   * 알림함(O-32): 지나간 알림 — 나간 것(delivered)과 저녁 정리로 미룬 것(capped). 아직 때가 안 된 것(held)은 뺀다.
+   * 차례는 보인 시각(나간 시각, 미룬 것은 만든 시각) 새 것 먼저. 커서 before = 「<보인 시각 ISO>|<id>」(앞 쪽 마지막 줄) — 그보다 오래된 것.
+   */
+  inbox(o: { before?: string | null; limit?: number } = {}): { items: (Notification & { at: string })[]; next: string | null } {
+    const limit = Math.max(1, Math.min(100, o.limit ?? 40));
+    const cur = parseCursor(o.before);
+    const rows = this.repo.db
+      .prepare(
+        `SELECT *, COALESCE(delivered_at, created_at) AS shown_at FROM notifications
+         WHERE (delivered_at IS NOT NULL OR capped = 1)
+           ${cur ? "AND (COALESCE(delivered_at, created_at) < ? OR (COALESCE(delivered_at, created_at) = ? AND id < ?))" : ""}
+         ORDER BY shown_at DESC, id DESC LIMIT ?`,
+      )
+      .all(...(cur ? [cur.at, cur.at, cur.id] : []), limit + 1) as unknown as (Row & { shown_at: string })[];
+    const more = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const items = page.map((r) => ({ ...this.view(r), at: r.shown_at }));
+    const last = page[page.length - 1];
+    return { items, next: more && last ? `${last.shown_at}|${last.id}` : null };
+  }
+
+  /** 알림함을 마지막으로 연 시각(없으면 null) */
+  inboxSeenAt(): string | null {
+    return this.repo.getKv(INBOX_SEEN_KV) ?? null;
+  }
+
+  /** 「안 봄」을 가르는 시각: 마지막으로 연 시각, 한 번도 안 열었으면 하루 전 */
+  inboxSeenFloor(): string {
+    return this.inboxSeenAt() ?? new Date(this.now() - 24 * 3600_000).toISOString();
+  }
+
+  /** 알림함을 열었다 — 지금까지 것을 본 것으로 */
+  markInboxSeen(): string {
+    const at = new Date(this.now()).toISOString();
+    this.repo.setKv(INBOX_SEEN_KV, at);
+    return at;
+  }
+
+  /** 알림함에서 아직 안 본 수(마지막으로 연 뒤 나간 것). 한 번도 안 열었으면 최근 하루치만 센다(이어받은 옛 알림이 수를 채우지 않게) */
+  inboxUnseen(): number {
+    const seen = this.inboxSeenFloor();
+    const r = this.repo.db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE delivered_at IS NOT NULL AND delivered_at > ?").get(seen) as { n: number };
+    return r.n;
   }
 
   /** 오늘 상한에 센 권유 수(capped 아닌 suggest·midweek) */

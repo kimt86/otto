@@ -216,7 +216,7 @@ export interface FrameProps {
   layout: Layout;
   /** 화면 자리 */
   children?: ReactNode;
-  /** 오래 가는 상태 한 줄(새 버전·로그인 만료) */
+  /** 떠 있는 쪽지(새 버전 — App UpdateSlip). 흐름 밖이라 본문 높이를 바꾸지 않는다 */
   notice?: ReactNode;
   /** 목차 단(중간·넓은) */
   contents?: ReactNode;
@@ -245,13 +245,14 @@ export function Frame(p: FrameProps) {
     <div className="shell" data-layout={layout} data-tab={tab} data-session={session ? "" : undefined} data-margin={hasMargin ? "" : undefined} data-desk={p.desk ? "" : undefined}>
       {layout !== "phone" && p.contents}
       <div className="shell-main d-behind" ref={p.mainRef} data-folded={p.folded ? "" : undefined}>
-        {p.notice && <div className="shell-notice-bar">{p.notice}</div>}
         {deep && !p.bare && <BackLine route={route} onBack={p.onBack} />}
         <div className="shell-screen">{p.children}</div>
         {layout === "phone" && p.status && <div className="shell-main__status">{p.status}</div>}
       </div>
       {hasMargin && <aside className="shell-margin" aria-label="OTTO">{p.margin}</aside>}
       {p.desk}
+      {/* 새 버전 쪽지: 흐름 밖(본문 단 위에 떠 있음) — 세션 화면 높이를 밀지 않는다(O-32) */}
+      {p.notice}
     </div>
   );
 }

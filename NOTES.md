@@ -258,3 +258,12 @@
 ## 2026-12-11 심부름 마스터 뺌(decisions O-33)
 - 결정: Aside 마스터(여러 프로필에 나눠 맡기기)를 web·core 에서 뺐다. 표(aside_master_messages·aside_kv)와 aside_chats.source='master' 줄은 남긴다 — service.ts sourceOf 가 'master' 를 otto 로 읽는다(표 값은 그대로).
 - 함정: 옛 맡길 곳 값 「master」가 localStorage otto.aside.profile 에 남아 있을 수 있다 → pickProfile 이 프로필에 없는 값으로 보고 기본 프로필로. #/errands/master 는 nav.ts parseHash 가 #/errands 로 옮겨 적는다.
+
+## 2026-12-11 새 버전 쪽지 · 알림함 · 세션 머리 O-32
+- 함정: 본문 단(.shell-main) 흐름 안에 무엇을 더하면 100% 높이 화면(세션)이 그만큼 밀려 입력칸 아래가 잘린다(옛 새 버전 줄 53px). 늘 뜨는 알림은 틀(.shell) 안 absolute 로. 측정은 `.ccs-composer` 바닥 ≤ innerHeight 와 `.shell-main` scrollHeight = clientHeight.
+- 미리 보기에서 새 버전 쪽지를 띄우려면 빌드 폴더의 version.json 의 sha·builtAt 만 바꾼다(core 는 OTTO_WEB_DIST_DIR 의 version.json 을 낸다).
+- 함정: 쪽지 자리 CSS — `.shell:not([data-layout=mid]):not([data-layout=wide]) .shell-slip`(폰)은 :not() 인자까지 세어 0,4,0 이라 `.shell[data-session] .shell-slip`(0,3,0)을 이긴다. 폰 세션 규칙에도 같은 :not() 둘을 붙였다.
+- 함정: `.inbox-row__text` 에 white-space: nowrap 을 줘도 안쪽 span 이 normal 로 계산됐다(어디서 오는지 못 찾음 — 가설: 전역 글자 규칙). 안쪽 span 에 직접 nowrap.
+- 알림함 안 본 수: 한 번도 안 열었으면 하루 전부터 센다(운영 DB 의 옛 알림이 숫자를 채우지 않게). 화면의 안 본 줄 표시도 같은 기준(API seenAt = inboxSeenFloor).
+- 미리 보기 seed 알림 주소를 core 꼴(「/#/…」, tag errand-·cc-·todo-·event-)로 바꾸고 13일치 34줄로 늘렸다(알림함 「더 보기」가 보이게) — scripts/preview/build.ts §18.
+- 세션 머리 측정(시험 core 28870, seed demo-studio 세션 a0001, headless Chrome 28875): 390×844 123 → 81px, 1440×900 181 → 61px.

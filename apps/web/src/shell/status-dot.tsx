@@ -1,12 +1,12 @@
 // 상태 점과 「나와 OTTO」 시트 — docs/design.md §4.1·§5.7.
 // 상태 점(8px): 이어짐 ink-3 · 끊김 인주 빈 고리 · 다시 붙는 중 숨쉼. 폰은 오른쪽 위, 넓은 화면은 목차 단 맨 아래.
-// 누르면 「나와 OTTO」 시트: 찾기 · 지난 대화 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
+// 누르면 「나와 OTTO」 시트: 알림함(O-32) · 찾기 · 지난 대화 · 설정 · 계정 · 사용량 · 연결(+ 새 버전). 줄 = 이름 + 오른쪽 지금 값, 누르면 그 자리에서 펼침.
 // 설정 전부(OTTO 가 아는 나·리듬·연결·모양·계정·고급)는 #/settings 의 「나와 OTTO」 한 장(me/me.tsx). 이 시트는 들어가는 길이다.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccountList, AccountNotice, useAccounts } from "../me/account-list.tsx";
 import { SWITCH_NOTE } from "../accounts.ts";
 import { connState, subscribeConn, type ConnState } from "../events.ts";
-import { SETTINGS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
+import { INBOX_HASH, SETTINGS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { usageRing, type RingModel } from "../usage.ts";
 import { Sheet } from "../design/sheet.tsx";
 import { useUsageStatus } from "./use-usage.ts";
@@ -45,6 +45,7 @@ export function MeRows({
   keyLabel,
   newBuild,
   googleReconnect,
+  inboxUnseen = 0,
   accountValue,
   open,
   onToggle,
@@ -52,6 +53,7 @@ export function MeRows({
   onHistory,
   onSettings,
   onUpdate,
+  onInbox = () => (location.hash = INBOX_HASH),
 }: {
   conn: ConnState;
   usage: RingModel;
@@ -60,12 +62,16 @@ export function MeRows({
   keyLabel: string | null;
   newBuild: boolean;
   googleReconnect: boolean;
+  /** 알림함에서 안 본 수(O-32) */
+  inboxUnseen?: number;
   open: Open;
   onToggle: (o: Open) => void;
   onSearch: () => void;
   onHistory: () => void;
   onSettings: () => void;
   onUpdate: () => void;
+  /** 알림함 열기(O-32) */
+  onInbox?: () => void;
 }) {
   return (
     <div className="shell-me">
@@ -78,6 +84,12 @@ export function MeRows({
             </button>
           </li>
         )}
+        <li>
+          <button type="button" className="shell-me__row" onClick={onInbox}>
+            <span className="shell-me__name t-body">알림함</span>
+            <span className={`shell-me__value${inboxUnseen > 0 ? " shell-me__value--seal" : ""}`}>{inboxUnseen > 0 ? `새 알림 ${inboxUnseen}` : "지난 알림"}</span>
+          </button>
+        </li>
         <li>
           <button type="button" className="shell-me__row" onClick={onSearch}>
             <span className="shell-me__name t-body">찾기</span>
@@ -167,6 +179,7 @@ export function MeSheet({
   keyLabel,
   newBuild,
   googleReconnect,
+  inboxUnseen = 0,
   onSearch,
   onUpdate,
   onError,
@@ -178,18 +191,19 @@ export function MeSheet({
   keyLabel: string | null;
   newBuild: boolean;
   googleReconnect: boolean;
+  inboxUnseen?: number;
   onSearch: () => void;
   onUpdate: () => void;
   onError: (e: unknown) => void;
 }) {
   return (
     <Sheet open={open} onClose={onClose} eyebrow="OTTO" title="나와 OTTO" detent="half">
-      {open && <MeBody now={now} usageKey={usageKey} keyLabel={keyLabel} newBuild={newBuild} googleReconnect={googleReconnect} onSearch={onSearch} onUpdate={onUpdate} onClose={onClose} onError={onError} />}
+      {open && <MeBody now={now} usageKey={usageKey} keyLabel={keyLabel} newBuild={newBuild} googleReconnect={googleReconnect} inboxUnseen={inboxUnseen} onSearch={onSearch} onUpdate={onUpdate} onClose={onClose} onError={onError} />}
     </Sheet>
   );
 }
 
-function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; newBuild: boolean; googleReconnect: boolean; onSearch: () => void; onUpdate: () => void; onClose: () => void; onError: (e: unknown) => void }) {
+function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; newBuild: boolean; googleReconnect: boolean; inboxUnseen: number; onSearch: () => void; onUpdate: () => void; onClose: () => void; onError: (e: unknown) => void }) {
   const conn = useConnState();
   const { status, failed } = useUsageStatus(p.usageKey);
   const { state, switchTo } = useAccounts(p.onError);
@@ -216,11 +230,13 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       keyLabel={p.keyLabel}
       newBuild={p.newBuild}
       googleReconnect={p.googleReconnect}
+      inboxUnseen={p.inboxUnseen}
       open={open}
       onToggle={setOpen}
       onSearch={go(p.onSearch)}
       onHistory={go(p.onSearch)}
       onSettings={go(() => (location.hash = SETTINGS_HASH))}
+      onInbox={go(() => (location.hash = INBOX_HASH))}
       onUpdate={p.onUpdate}
     />
   );

@@ -12,6 +12,7 @@ import type { DraftProvider } from "./drafts.ts";
 import { NotificationEngine, type PushPort } from "./engine.ts";
 import { DEFAULT_RHYTHM, firedKey, isQuiet, nextRhythm, quietEnd, readRhythm, rhythmAt, RHYTHM_KV, writeRhythm } from "./policy.ts";
 import { RhythmScheduler } from "./scheduler.ts";
+import { rhythmRoutes } from "../api/rhythm.ts";
 
 const KST = (s: string) => Date.parse(`${s}+09:00`);
 
@@ -306,5 +307,50 @@ describe("모든 알림은 엔진만 거쳐 push 를 부른다", () => {
     };
     walk(root);
     expect(hits.sort()).toEqual(["api/push.ts", "notify/engine.ts"]);
+  });
+});
+
+describe("알림함(O-32)", () => {
+  it("나간 것과 미룬 것만, 새 것 먼저 · 커서로 앞 날까지 · 안 본 수는 연 뒤 나간 것", async () => {
+    const s = setup("2026-12-08T09:00:00");
+    for (let i = 0; i < 5; i++) {
+      await s.engine.notify({ kind: "command", title: `명령 ${i}`, ref: `c${i}` });
+      s.advance(3600_000 * 7);
+    }
+    // 때가 안 된 예약은 알림함에 없다
+    await s.engine.notify({ kind: "pre_event", title: "나중 일정", at: s.engine.now() + 3600_000 });
+    const p1 = s.engine.inbox({ limit: 2 });
+    expect(p1.items.map((n) => n.title)).toEqual(["명령 4", "명령 3"]);
+    expect(p1.next).toBeTruthy();
+    const p2 = s.engine.inbox({ before: p1.next, limit: 10 });
+    expect(p2.items.map((n) => n.title)).toEqual(["명령 2", "명령 1", "명령 0"]);
+    expect(p2.next).toBeNull();
+    // 깨진 커서는 첫 쪽
+    expect(s.engine.inbox({ before: "x|y", limit: 1 }).items[0]!.title).toBe("명령 4");
+    // 한 번도 안 열었으면 최근 하루치만 센다(명령은 7시간 간격, 지금은 마지막 뒤 7시간 — 24시간 안은 명령 4·3·2)
+    expect(s.engine.inboxUnseen()).toBe(3);
+    s.engine.markInboxSeen();
+    expect(s.engine.inboxUnseen()).toBe(0);
+    s.advance(60_000);
+    await s.engine.notify({ kind: "command", title: "새 명령", ref: "c9" });
+    expect(s.engine.inboxUnseen()).toBe(1);
+    expect(s.engine.inbox({ limit: 1 }).items[0]).toMatchObject({ title: "새 명령", kind: "command" });
+  });
+});
+
+describe("알림함 API(O-32)", () => {
+  it("GET inbox → items·next·unseen, POST seen → 0, GET unseen", async () => {
+    const s = setup("2026-12-08T09:00:00");
+    await s.engine.notify({ kind: "command", title: "명령 하나", ref: "a1" });
+    s.advance(60_000);
+    const app = rhythmRoutes({ repo: s.repo, engine: s.engine, scheduler: s.scheduler });
+    const r = (await (await app.request("/notifications/inbox?limit=5")).json()) as { items: { title: string; at: string }[]; next: string | null; unseen: number; seenAt: string };
+    expect(r.items.map((n) => n.title)).toEqual(["명령 하나"]);
+    expect(r.next).toBeNull();
+    expect(r.unseen).toBe(1);
+    expect(r.seenAt < r.items[0]!.at).toBe(true);
+    const seen = (await (await app.request("/notifications/seen", { method: "POST" })).json()) as { unseen: number };
+    expect(seen.unseen).toBe(0);
+    expect(await (await app.request("/notifications/unseen")).json()).toEqual({ unseen: 0 });
   });
 });

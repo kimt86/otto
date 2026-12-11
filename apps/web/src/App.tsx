@@ -6,6 +6,7 @@
 // 작업실(U41): 세션 화면·세션 목록·승인함·사용량·아티팩트·맡긴 일은 workshop.tsx 가 그리고, 자료(세션·호스트·터미널)·새 세션 창·터미널 창은 App 이 든다.
 // 프로젝트(U42b): 보고판(보관 포함)은 App 이 들고 작업실 목록·찾기·시키기 이름 맞추기에 같이 쓴다.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Icon } from "./design/icon.tsx";
 import { api, AuthError, type Approval, type CcHost, type CcSession, type Thread } from "./api.ts";
 import { OttoConversationHost } from "./otto/conversation.tsx";
 import { spaceBadges } from "./badges.ts";
@@ -67,6 +68,8 @@ import { useSummaries } from "./shell/summaries.ts";
 import { markVisited, orderByVisit, useProjectVisits } from "./shell/project-visits.ts";
 import { useLine } from "./shell/use-line.ts";
 import "./shell/shell.css";
+import "./inbox.css";
+import { InboxScreen, useInboxUnseen } from "./inbox.tsx";
 
 /** 작업실 안 칸 이름 */
 const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "아티팩트" };
@@ -89,6 +92,7 @@ export function screenTitle(r: Route): string {
     const g = settingsGroup(r);
     return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? "나와 OTTO") : "나와 OTTO";
   }
+  if (r.view === "inbox") return "알림함";
   return tabLabel(r.tab);
 }
 
@@ -127,16 +131,27 @@ export function TabScreen({
   );
 }
 
-/** 오래 가는 상태 한 줄(새 버전·로그인 만료) — 상자 없이 caption + 낱말 */
-export function NoticeLine({ text, action, onAction, busy = false }: { text: string; action: string; onAction: () => void; busy?: boolean }) {
+/**
+ * 새 버전 쪽지(O-32, 2026-12-11 사용자 「업데이트 알림이 너무 눈에 안띄는 문제」·「업데이트 알람이 뜨면 세션이 한칸 내려가서 입력칸 아랫공간이 안보여」).
+ * 옛 꼴은 본문 단 맨 위 caption 한 줄이라 눈에 잘 안 띄었고, 흐름 안에 있어 세션 화면(100% 높이)을 한 줄 밀어 입력칸 아래가 잘렸다.
+ * 이제 화면 위 가운데 떠 있는 쪽지(흐름 밖 — 아무것도 밀지 않는다): 인주 점 · 「새 버전이 있어요」 · 인주 낱말 「지금 바꾸기」(한 번 누르면 다시 열기) · 「닫기」.
+ * 닫으면 이번 실행 동안만 숨는다 — 앱을 다시 열면 또 뜬다(조르지 않되 잊히지도 않게).
+ */
+export function UpdateSlip({ stuck = false, busy = false, onUpdate, onClose }: { stuck?: boolean; busy?: boolean; onUpdate: () => void; onClose: () => void }) {
   return (
-    <p className="shell-noticeline" role="status">
-      <span className="shell-noticeline__dot" aria-hidden="true" />
-      <span className="t-caption">{text}</span>
-      <button type="button" className="d-word d-word--seal" onClick={onAction} disabled={busy}>
-        <span className="d-word__text">{action}</span>
+    <div className="shell-slip" role="status">
+      <span className="shell-slip__dot" aria-hidden="true" />
+      <span className="shell-slip__text">
+        <span className="t-ui">새 버전이 있어요</span>
+        {stuck && <span className="t-caption shell-slip__sub">안 바뀌면 나와 OTTO → 버전 → 「완전히 새로 받기」</span>}
+      </span>
+      <button type="button" className="shell-slip__go" onClick={onUpdate} disabled={busy}>
+        {busy ? "바꾸는 중…" : "지금 바꾸기"}
       </button>
-    </p>
+      <button type="button" className="shell-slip__close" onClick={onClose} aria-label="닫기 — 다음에 앱을 열 때 다시 알려요" title="닫기">
+        <Icon name="close" size={16} />
+      </button>
+    </div>
   );
 }
 
@@ -230,6 +245,8 @@ export function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [newer, setNewer] = useState<Build | null>(null);
   const [updating, setUpdating] = useState(false);
+  /** 닫은 새 버전 쪽지(그 빌드) — 이번 실행 동안만 */
+  const [slipClosed, setSlipClosed] = useState<string | null>(null);
   const [needLogin, setNeedLogin] = useState(false);
   const [pending, setPending] = useState<Approval[]>([]);
   const [sessions, setSessions] = useState<CcSession[]>([]);
@@ -329,7 +346,9 @@ export function App() {
   }, []);
   const mainRef = useRef<HTMLDivElement>(null);
   useEdgeBack(mainRef, isDeep(route) && layout === "phone", back);
-  const routeKey = route.view === "tab" ? `${route.tab}/${route.path.join("/")}` : route.view === "session" ? `s/${route.host}/${route.sessionId}` : "settings";
+  const routeKey = route.view === "tab" ? `${route.tab}/${route.path.join("/")}` : route.view === "session" ? `s/${route.host}/${route.sessionId}` : route.view === "inbox" ? "inbox" : "settings";
+  // 알림함에서 안 본 수(O-32) — 화면을 옮길 때마다 다시 읽는다
+  const [inboxUnseen, setInboxUnseen] = useInboxUnseen(routeKey);
   const folded = useScrollFold(mainRef, routeKey);
   // 자리를 옮기면 본문 단을 맨 위로
   useEffect(() => {
@@ -650,25 +669,34 @@ export function App() {
     onReloadProjects: projectBoard.reload,
   };
   const wideLike = layout !== "phone";
+  const startUpdate = () => {
+    if (!newer) return;
+    setUpdating(true);
+    void updateAndReload(newer);
+  };
   const screen = wsPane ? (
     <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} draftsKey={draftsKey} onBack={back} act={wsAct} />
   ) : route.view === "tab" && route.tab === "errands" ? (
     <ErrandsSpace path={route.path} list={tasks.data} signal={tasksKey} now={now} projects={projectList} onListChanged={tasks.reload} onError={handleError} />
+  ) : route.view === "inbox" ? (
+    <InboxScreen now={now} newBuild={!!newer} onUpdate={startUpdate} onSeen={() => setInboxUnseen(0)} onError={handleError} />
   ) : (
     <TabScreen route={route} now={now} onBack={back} onError={handleError} newBuild={!!newer} refreshKey={usageKey} />
   );
 
-  const notice = needLogin ? null : newer ? (
-    <NoticeLine
-      text={updateStuck() ? "새 버전이 있어요. 안 바뀌면 나와 OTTO → 버전 → 「완전히 새로 받기」." : "새 버전이 있어요."}
-      action="업데이트"
-      busy={updating}
-      onAction={() => {
-        setUpdating(true);
-        void updateAndReload(newer);
-      }}
-    />
-  ) : null;
+  const notice =
+    // 알림함은 지면 맨 위에 같은 줄을 둔다 — 쪽지를 겹쳐 띄우지 않는다
+    needLogin || !newer || route.view === "inbox" || slipClosed === `${newer.sha}@${newer.builtAt}` ? null : (
+      <UpdateSlip
+        stuck={updateStuck()}
+        busy={updating}
+        onUpdate={() => {
+          setUpdating(true);
+          void updateAndReload(newer);
+        }}
+        onClose={() => setSlipClosed(`${newer.sha}@${newer.builtAt}`)}
+      />
+    );
 
   const showDesk = hasDesk(route);
   const marginOn = wide && !marginClosed && route.view !== "session";
@@ -728,11 +756,12 @@ export function App() {
             onAgain={toTop}
             onMe={() => setMe(true)}
             alert={badges.settingsDot}
+            inbox={{ unseen: inboxUnseen, on: route.view === "inbox" }}
           />
         }
         margin={marginOn ? chatHost("margin", <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" />) : undefined}
         desk={deskFloat}
-        status={<StatusDot alert={badges.settingsDot} onClick={() => setMe(true)} />}
+        status={<StatusDot alert={badges.settingsDot || inboxUnseen > 0} onClick={() => setMe(true)} />}
       >
         <Crash where={tab} home={parentHash(route)} resetKey={JSON.stringify(route.view === "settings" ? [...route.query] : route)}>
           {screen}
@@ -753,6 +782,7 @@ export function App() {
         keyLabel={wideLike ? keyLabel : null}
         newBuild={!!newer}
         googleReconnect={googleReconnect}
+        inboxUnseen={inboxUnseen}
         onSearch={openSearch}
         onUpdate={() => {
           if (!newer) return;

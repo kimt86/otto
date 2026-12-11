@@ -3,6 +3,9 @@
 //   GET /settings/rhythm   — 브리핑·정리 시각(평일·주말)·주 중반 점검·조용 시간·하루 권유 상한 + 다음 예정 시각
 //   PUT /settings/rhythm   — 고친 칸만(부분), kv 에 쓴다 → 다음 예정이 바로 따라 바뀐다
 //   GET /notifications     — 그날 알림(?day=YYYY-MM-DD, 없으면 오늘)
+//   GET /notifications/inbox  — 알림함(O-32): 지나간 알림 새 것 먼저 ?before=<커서>&limit= → { items, next, seenAt, unseen }
+//   GET /notifications/unseen — 알림함에서 아직 안 본 수 { unseen }
+//   POST /notifications/seen  — 알림함을 열었다(본 것으로) → { seenAt, unseen: 0 }
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
@@ -78,6 +81,17 @@ export function rhythmRoutes(d: { repo: Repo; engine: NotificationEngine; schedu
     repo.audit("me", "settings.rhythm", "rhythm", { fields: changedFields(parsed.data) });
     return c.json(rhythmState(repo, engine.now()));
   });
+
+  app.get("/notifications/inbox", (c) => {
+    const limit = Number(c.req.query("limit")) || 40;
+    const r = engine.inbox({ before: c.req.query("before") ?? null, limit });
+    // seenAt: 「안 봄」을 가르는 시각(한 번도 안 열었으면 하루 전 — 수와 같은 기준)
+    return c.json({ ...r, seenAt: engine.inboxSeenFloor(), unseen: engine.inboxUnseen() });
+  });
+
+  app.get("/notifications/unseen", (c) => c.json({ unseen: engine.inboxUnseen() }));
+
+  app.post("/notifications/seen", (c) => c.json({ seenAt: engine.markInboxSeen(), unseen: engine.inboxUnseen() }));
 
   app.get("/notifications", (c) => {
     const q = c.req.query("day");

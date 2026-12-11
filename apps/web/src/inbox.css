@@ -1,0 +1,83 @@
+/* 알림함(O-32) — 접두 inbox-. 상자 없음: 날 장(label 머리) + 괘선 줄. 색은 토큰만 */
+.inbox-build {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-6);
+  padding: var(--s-1) 0 var(--s-1) var(--s-4);
+  border-left: 2px solid var(--seal);
+}
+.inbox-build__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.inbox-build .d-word {
+  margin-left: auto;
+}
+.inbox-day + .inbox-day {
+  margin-top: var(--s-6);
+}
+.inbox-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inbox-row {
+  position: relative;
+  border-bottom: 1px solid var(--rule);
+}
+.inbox-row__in {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  padding: var(--s-3) 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.inbox-row__in:hover .inbox-row__title {
+  text-decoration: underline 1px var(--rule-strong);
+  text-underline-offset: 4px;
+}
+.inbox-row__kind {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.inbox-row__text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.inbox-row__text > span {
+  white-space: nowrap;
+}
+.inbox-row__body {
+  color: var(--ink-2);
+}
+.inbox-row__time {
+  color: var(--ink-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* 안 본 줄: 종류 낱말 앞 인주 점(지금 온 것) */
+.inbox-row--new .inbox-row__kind::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 var(--s-2) 0 calc(-6px - var(--s-2));
+  border-radius: var(--r-round);
+  background: var(--seal);
+  vertical-align: 0.15em;
+}
+.inbox-more {
+  margin: var(--s-5) 0 0;
+}
+.inbox-wait {
+  color: var(--ink-3);
+}

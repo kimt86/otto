@@ -1,7 +1,8 @@
-// 세션 화면 머리 — docs/design.md §5.4 「세션 화면」. 어두운 판(Stage) 위 한 줄: 「← 프로젝트 / 세션 이름 · 상태 낱말」 + 오른쪽 ‹ › · 중단 · ⋯.
+// 세션 화면 머리 — docs/design.md §5.4 「세션 화면」.
+//   O-32(2026-12-11 사용자 「세션 헤드 부분 너무 공간이 크다」) 뒤 꼴: 넓은 화면은 한 줄 「프로젝트 / 이름 ⌄ · 상태 낱말 · 메타 … ‹ › · 중단 · ⋯」(61px),
+//   폰은 「← 이름 ⌄ … 정보 · ⋯」(44px) + caption 한 줄 「프로젝트 · 상태 낱말 · git · 모델 · effort · 모드 · 재시작/업데이트 · 컨텍스트 %」(81px). 옛 꼴은 181px · 123px.
 //   상태는 낱말(「승인 기다림」 인주 · 「도는 중」 숨쉬는 점 · 「기다림」 · 「끝남」 ink-3). 배지·알약·아이콘 상자 없음.
-//   그 아래 caption 한 줄(mono, 가로로 흐름): git 묶음(호스트·브랜치 — 보이기만) · 모델 묶음(모델 · effort · 권한 모드 — 낱말마다 그 시트를 연다)
-//   · 재시작·업데이트 · 컨텍스트 %. auto 가 아니면 모드 낱말이 인주(「수동(auto 꺼짐)」).
+//   메타(mono): git 묶음(호스트·브랜치 — 보이기만) · 모델 묶음(모델 · effort · 권한 모드 — 낱말마다 그 시트를 연다). auto 가 아니면 모드 낱말이 인주.
 // 「중단」은 일하는 중·승인 대기일 때만(급할 때 한 번에). 종료·이름 바꾸기 등은 ⋯ 안.
 import type { CcSession } from "../api.ts";
 import { ConnWord } from "../shell/status-dot.tsx";
@@ -153,9 +154,10 @@ export function SessionHeader({
   const sum = session ? headSummary(session, mode, { showHost, narrow: layout !== "wide", noWorkspace: true }) : [];
   const git = sum.filter((p) => p.group === "git");
   const cfg = sum.filter((p) => p.group === "model");
-  const hasMeta = !!session && !!d && (git.length > 0 || cfg.length > 0 || (!!update && !ended) || !!ctx);
+  // 머리 줄이기(O-32): 넓은 화면은 「프로젝트 / 이름 ⌄ · 상태 · 메타 … ‹ › ⋯」 한 줄, 폰은 「← 이름 ⌄ … ⋯」 + 아래 caption 한 줄(프로젝트 · 상태 · 메타)
+  const hasMeta = !!session && !!d && (narrow || git.length > 0 || cfg.length > 0 || (!!update && !ended) || !!ctx);
   return (
-    <header className={`ccs-head${narrow ? "" : " ccs-head--one"}`}>
+    <header className={`ccs-head${narrow ? " ccs-head--two" : " ccs-head--one"}`}>
       <div className="ccs-head__line">
         {back && (
           <button type="button" className="ccs-head__back" onClick={onBack} aria-label="세션 목록" title="세션 목록">
@@ -168,10 +170,11 @@ export function SessionHeader({
           </button>
         )}
         <div className="ccs-head__title">
-          {/* 「프로젝트 / 세션 이름」: 폰은 프로젝트를 이름 위 mono caption 으로 올려 이름이 한 줄을 다 쓴다 */}
+          {/* 「프로젝트 / 세션 이름」: 넓은 화면은 한 줄에 나란히, 폰은 프로젝트를 아래 caption 줄 맨 앞으로 내려 이름이 첫 줄을 다 쓴다 */}
           {/* 세션 바꾸기(2026-12-10): 프로젝트·세션 이름을 누르면 모든 프로젝트의 세션 목록(폰 시트 · 넓은 화면 팝오버, ⌘K) */}
           <div className="ccs-head__names" data-switch-anchor="">
             {proj &&
+              !narrow &&
               (onSwitch ? (
                 <p className="ccs-head__proj">
                   <button type="button" className="ccs-head__switch" tabIndex={-1} aria-hidden="true" onClick={onSwitch}>
@@ -198,7 +201,7 @@ export function SessionHeader({
               )}
             </h1>
           </div>
-          {d && <StateWordCc state={d} />}
+          {d && !narrow && <StateWordCc state={d} />}
           {/* 좁은 화면은 목차 단(연결 점)이 없다 — 여기서 실시간 연결을 보인다 */}
           {back && <ConnWord />}
         </div>
@@ -247,6 +250,8 @@ export function SessionHeader({
       </div>
       {hasMeta && session && (
         <p className="ccs-head__meta">
+          {narrow && proj && <span className="ccs-head__projm">{proj}</span>}
+          {narrow && d && <StateWordCc state={d} />}
           {git.length > 0 && (
             <span className="ccs-head__git" title={[session.host, session.cwd, session.branch].filter(Boolean).join(", ")}>
               {git.map((p, i) => (

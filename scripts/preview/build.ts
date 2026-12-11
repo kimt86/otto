@@ -1480,20 +1480,34 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   const insNote = db.prepare(
     "INSERT INTO notifications (kind, title, body, url, tag, ref, live, day, created_at, deliver_at, delivered_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
   );
-  const note = (n: number, t: string, kind: string, title: string, body: string, url: string) => {
+  // 주소·tag 는 core 가 실제로 내는 꼴(「/#/…」, tag 머리 errand-·cc-·todo-) — 알림함(O-32)이 종류 낱말과 누를 곳을 여기서 읽는다
+  const note = (n: number, t: string, kind: string, title: string, body: string, url: string, tag?: string) => {
     if (!isPast(n, t)) return;
     const iso = at(n, t);
-    insNote.run(kind, title, body, url, `${kind}:${day(n)}:${t}`, null, day(n), iso, iso, iso);
+    insNote.run(kind, title, body, url, tag ?? `${kind}:${day(n)}:${t}`, null, day(n), iso, iso, iso);
   };
-  note(0, "07:30", "briefing", "아침 브리핑", "일정 다섯 개 · 승인 기다림 1 · 밀린 일 3", "/today");
-  note(0, "10:52", "pre_event", "10분 뒤 디자인 리뷰", "기록 화면 시안 두 개 — 아직 하나를 안 골랐어요", "/today");
-  note(0, "11:30", "my_turn", "OTTO 새 화면 — 승인 기다림", "기록 화면 시안: 어느 쪽으로 갈지 골라 주세요", "/projects");
-  note(0, "14:45", "pre_event", "15분 뒤 치과 정기 검진", "보험 서류 챙기기", "/today");
-  note(0, "17:20", "suggest", "후보 3개가 들어왔어요", "디자인 리뷰·하람이랑 점심에서", "/heard");
-  note(-1, "22:00", "wrap", "저녁 정리", "할 일 넷 끝 · 후보 3개 남음", "/today");
-  note(-2, "12:00", "midweek", "주 중간 점검", "러닝 1/3 · 일기 2/5", "/plan");
-  note(-3, "21:00", "command", "말로 시킨 일 끝", "「내일 아침 7시에 러닝 알림」을 넣었어요", "/otto");
-  note(-3, "21:30", "review", "지난주 돌아보기", "러닝 3번 채움 · 못 이룬 목표 넷을 고를 차례", `/plan/review/week/${plan.get(goals.pwRun!)?.periodStart ?? ""}`);
+  const ses1 = `/#/workshop/session/${PREVIEW_HOST}/0d7e5c1a-6b2f-4c8e-9a11-0000000a0001`;
+  note(0, "07:30", "briefing", "아침 브리핑", "일정 다섯 개 · 승인 기다림 1 · 밀린 일 3", "/#/today");
+  note(0, "07:31", "question", "OTTO · 아침 질문", "오늘 가장 먼저 끝내고 싶은 일 하나는?", "/#/today", "otto-daily-morning");
+  note(0, "10:52", "pre_event", "11:02 디자인 리뷰", "기록 화면 시안 두 개 — 아직 하나를 안 골랐어요", "/#/today", "event-r1");
+  note(0, "11:30", "my_turn", "Claude Code 권한 요청", "otto-ui / 기록 화면 시안: Bash rm -rf apps/web/dist && pnpm --filter web build", ses1, "ap-1");
+  note(0, "13:10", "my_turn", "심부름 끝 · 주말 캠핑장 빈자리 찾기", "가평 두 곳에 토요일 자리가 있어요. 예약은 하지 않았어요.", "/#/errands", "errand-c1");
+  note(0, "14:45", "pre_event", "할 일 · 치과 보험 서류 챙기기", "알림 시각이에요(15:00).", "/#/today", "todo-7");
+  note(0, "16:05", "my_turn", "Claude Code 완료 · 러닝 크루 홈페이지", "첫 화면 반응형 손질을 마쳤어요.", ses1, "cc-b1");
+  note(0, "17:20", "suggest", "후보 3개가 들어왔어요", "디자인 리뷰·하람이랑 점심에서", "/#/heard");
+  note(-1, "08:10", "command", "말로 시킨 일 끝", "「우유 사기」를 할 일에 넣었어요", "/#/heard");
+  note(-1, "12:40", "my_turn", "심부름 · 확인 필요", "결제 직전이에요. 카드로 결제할까요?", "/#/errands", "errand-c2");
+  note(-1, "21:30", "wrap", "저녁 정리", "할 일 넷 끝 · 후보 3개 남음", "/#/today");
+  note(-1, "21:31", "question", "OTTO · 저녁 질문", "오늘 기운이 났던 순간은?", "/#/today", "otto-daily-evening");
+  note(-2, "12:00", "midweek", "주 중간 점검", "러닝 1/3 · 일기 2/5", "/#/plan");
+  note(-2, "19:40", "my_turn", "새 마이크가 연결을 기다려요", "거실 마이크 — 허용하면 듣기 시작해요", "/#/heard/mics", "g2-pair-m1");
+  note(-3, "09:00", "my_turn", "OTTO · Claude 계정 자동 전환", "한도가 가까워 둘째 계정으로 바꿨어요.", "/#/settings", "account-auto");
+  note(-3, "21:00", "command", "말로 시킨 일 끝", "「내일 아침 7시에 러닝 알림」을 넣었어요", "/#/today");
+  note(-3, "21:30", "review", "지난주 돌아보기", "러닝 3번 채움 · 못 이룬 목표 넷을 고를 차례", `/#/plan/review/week/${plan.get(goals.pwRun!)?.periodStart ?? ""}`);
+  for (let n = -4; n >= -12; n--) {
+    note(n, "07:30", "briefing", "아침 브리핑", `일정 ${(-n % 4) + 1}개 · 밀린 일 ${-n % 3}`, "/#/today");
+    note(n, "21:30", "wrap", "저녁 정리", `할 일 ${(-n % 5) + 1}개 끝`, "/#/today");
+  }
 
   // ── 19. OTTO 와의 지난 대화 ─────────────────────────────
   log("OTTO 대화");

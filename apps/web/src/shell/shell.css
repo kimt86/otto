@@ -119,26 +119,111 @@ body:has(.shell) {
   color: var(--ink);
 }
 
-/* 오래 가는 상태 한 줄(새 버전·로그인 만료) */
-.shell-noticeline {
+/* 새 버전 쪽지(O-32): 본문 단 위 가운데 떠 있는 종이 쪽지. 흐름 밖(absolute)이라 아무것도 밀지 않는다.
+   인주 점 · 「새 버전이 있어요」(ui ink) · 인주 낱말 「지금 바꾸기」 · 닫기. 폰은 오른쪽 위 상태 점(44px) 자리를 비운다 */
+.shell-slip {
+  position: absolute;
+  z-index: 30;
+  top: calc(env(safe-area-inset-top) + var(--s-2));
+  left: var(--s-3);
+  right: calc(var(--hit) + var(--s-2));
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  margin: 0;
-  /* 오른쪽 위 상태 점(44px 칸) 자리를 비운다 — 「업데이트」 위에 점이 겹치지 않게 */
-  padding: calc(env(safe-area-inset-top) + var(--s-1)) calc(var(--hit) + var(--s-2)) var(--s-1) var(--gutter);
-  border-bottom: 1px solid var(--rule);
-  color: var(--ink-2);
+  width: max-content;
+  max-width: calc(100% - var(--hit) - var(--s-5));
+  margin: 0 auto;
+  padding: 0 var(--s-1) 0 var(--s-4);
+  min-height: var(--hit);
+  border-radius: var(--r-round);
+  background: var(--paper-raised);
+  box-shadow: var(--lift-desk), inset 0 0 0 1px color-mix(in srgb, var(--seal) 35%, transparent);
+  color: var(--ink);
+  animation: shell-slip-in var(--m-land) both;
 }
-.shell-noticeline__dot {
+.shell[data-layout="mid"] .shell-slip,
+.shell[data-layout="wide"] .shell-slip {
+  left: calc(var(--contents-w) + var(--s-4));
+  right: var(--s-4);
+}
+.shell[data-layout="wide"][data-margin] .shell-slip {
+  right: calc(var(--margin-w) + var(--s-4));
+}
+/* 폰: 지면 위쪽(뒤로 줄·제호)을 가리지 않게 데스크 바로 위에 뜬다 */
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-slip {
+  top: auto;
+  bottom: calc(var(--desk-h) + env(safe-area-inset-bottom) + var(--s-3));
+}
+/* 세션 화면: 머리(폰 두 줄 81px · 넓은 화면 한 줄 61px)를 덮지 않게 그 아래에 뜬다 */
+.shell[data-session]:not([data-layout="mid"]):not([data-layout="wide"]) .shell-slip {
+  top: calc(env(safe-area-inset-top) + 88px);
+  bottom: auto;
+}
+.shell[data-session][data-layout="mid"] .shell-slip,
+.shell[data-session][data-layout="wide"] .shell-slip {
+  top: 68px;
+}
+.shell-slip__dot {
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: var(--r-round);
   background: var(--seal);
+  animation: d-breathe var(--m-breathe) 3;
 }
-.shell-noticeline .d-word {
-  margin-left: auto;
+.shell-slip__text {
+  display: grid;
+  min-width: 0;
+  padding: var(--s-1) 0;
+}
+.shell-slip__sub {
+  color: var(--ink-2);
+}
+.shell-slip__go {
+  flex: none;
+  min-height: var(--hit);
+  padding: 0 var(--s-2);
+  border: 0;
+  background: none;
+  color: var(--seal);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: underline 1.5px var(--seal);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.shell-slip__go:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.shell-slip__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.shell-slip__close:hover {
+  color: var(--ink);
+}
+@keyframes shell-slip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-slip,
+  .shell-slip__dot {
+    animation: none;
+  }
 }
 
 /* ── 데스크(§4.2) ─────────────────────────────────── */
@@ -935,6 +1020,28 @@ body:has(.shell) {
   display: inline-block;
   margin-top: var(--s-1);
   color: var(--ink-3);
+}
+/* 알림함 낱말(O-32): 「나와 OTTO」 바로 위, 같은 명조 낱말. 안 본 수는 자리 숫자와 같은 인주 caption */
+.shell-contents__inbox {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: baseline;
+  min-height: var(--hit);
+  margin-top: auto;
+  /* 글이 「나와 OTTO」 글과 같은 세로줄에 서게(그 앞 상태 점 칸 44 − 끌어당김 16) */
+  padding: var(--s-5) 0 0 calc(var(--hit) - 16px);
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+.shell-contents__inbox:hover,
+.shell-contents__inbox--on {
+  color: var(--ink);
+}
+.shell-contents__inbox + .shell-contents__foot {
+  margin-top: 0;
+  padding-top: 0;
 }
 .shell-contents__foot {
   display: flex;

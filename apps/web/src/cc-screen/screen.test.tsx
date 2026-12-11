@@ -189,7 +189,7 @@ describe("세션 화면 배치(계획 D3·M2)", () => {
     // 두 칸·폰은 effort 값만, 폰도 브랜치가 보인다(git 묶음이 먼저 줄어든다)
     expect(head("mid")).toContain('aria-label="effort 바꾸기 — 지금 medium"');
     const narrow = head("narrow");
-    expect(narrow).toContain('<header class="ccs-head">');
+    expect(narrow).toContain('<header class="ccs-head ccs-head--two">');
     expect(narrow).toContain('<span class="ccs-head__part">feature/x</span>');
     expect(narrow).not.toContain('<span class="ccs-head__part">momo-g2</span>');
     expect(narrow).not.toContain(">중단<");
@@ -327,23 +327,25 @@ const ruleBody = (sel: string) => {
 };
 
 describe("세션 머리 위 여백(J3-3)", () => {
-  it("폰 머리는 safe-area + 16px 에서 시작한다 — 다른 깊은 화면의 「← 뒤로」 글과 같은 높이", () => {
-    expect(ruleBody(".ccs-head")).toMatch(/padding:\s*calc\(env\(safe-area-inset-top\) \+ var\(--s-4\)\)/);
+  it("머리 줄이기(O-32): 폰은 safe-area + 4px 에서 시작하는 44px 첫 줄 + caption 한 줄(프로젝트 · 상태 · 메타)", () => {
+    expect(ruleBody(".ccs-head")).toMatch(/padding:\s*calc\(env\(safe-area-inset-top\) \+ var\(--s-1\)\)/);
+    const phone = renderToStaticMarkup(
+      <SessionHeader session={ses("head-two", "needs_attention", { workspace: "otto-ui" })} now={Date.now()} layout="narrow" back showHost={false} sendable onBack={() => {}} onInterrupt={() => {}} onMore={() => {}} />,
+    );
+    // 프로젝트와 상태 낱말은 둘째 줄(메타) 맨 앞 — 이름이 첫 줄을 다 쓴다
+    expect(phone).not.toContain('class="ccs-head__proj"');
+    expect(phone).toMatch(/<p class="ccs-head__meta"><span class="ccs-head__projm">otto-ui<\/span><span class="ccs-state ccs-state--needs_attention"/);
   });
-  it("넓은 화면 머리는 다른 지면 리듬(J5-4): 위 48 에 label 눈썹 글, 12 아래 명조 display 표제", () => {
-    expect(ruleBody(".ccs-head--one")).toMatch(/padding:\s*var\(--s-7\) var\(--s-5\) var\(--s-4\) var\(--s-6\)/);
-    const proj = ruleBody(".ccs-head--one .ccs-head__proj");
-    expect(proj).toMatch(/font-size:\s*0\.6875rem/);
-    expect(proj).toMatch(/letter-spacing:\s*0\.08em/);
+  it("머리 줄이기(O-32): 넓은 화면은 한 줄 — 「프로젝트 / 이름 ⌄ · 상태 · 메타 … ‹ › ⋯」, 표제는 display 가 아니라 21/28", () => {
+    expect(ruleBody(".ccs-head--one")).toMatch(/display:\s*flex/);
+    expect(ruleBody(".ccs-head--one")).toMatch(/padding:\s*var\(--s-2\) var\(--s-4\) var\(--s-2\) var\(--s-6\)/);
+    expect(ruleBody(".ccs-head--one .ccs-head__line")).toMatch(/display:\s*contents/);
     const name = ruleBody(".ccs-head--one .ccs-head__name");
-    expect(name).toMatch(/margin-top:\s*var\(--s-3\)/);
-    expect(name).toMatch(/font-size:\s*2\.125rem/);
-    expect(name).toMatch(/line-height:\s*2\.625rem/);
-    // ≥1100px display 44/54 — 작업실·계획 표제와 같은 줄 높이
-    expect(name).toMatch(/font-size:\s*2\.75rem/);
-    expect(name).toMatch(/line-height:\s*3\.375rem/);
-    // 눈썹 줄과 표제 사이에 줄 간격(gap)이 끼지 않는다
-    expect(ruleBody(".ccs-head--one .ccs-head__title")).toMatch(/gap:\s*0 var\(--s-3\)/);
+    expect(name).toMatch(/font-size:\s*1\.3125rem/);
+    expect(name).not.toMatch(/2\.75rem|2\.125rem/);
+    // 메타가 이름과 단추 사이에 선다
+    expect(ruleBody(".ccs-head--one .ccs-head__meta")).toMatch(/order:\s*1/);
+    expect(ruleBody(".ccs-head--one .ccs-head__tools")).toMatch(/order:\s*2/);
   });
   it("머리 괘선 아래 종이색 페이드가 대화 첫 줄을 덮고, 누름은 통과한다", () => {
     const fade = ruleBody(".ccs-head::after");
@@ -352,9 +354,9 @@ describe("세션 머리 위 여백(J3-3)", () => {
     expect(fade).toMatch(/pointer-events:\s*none/);
     expect(ruleBody(".ccs-head")).toMatch(/position:\s*relative/);
   });
-  it("뒤로·더보기·상태 점은 44px 누름 칸이고, 상태 점은 머리 줄 가운데로 내려온다", () => {
+  it("뒤로·더보기·상태 점은 44px 누름 칸이고, 상태 점은 머리 첫 줄과 같은 높이", () => {
     expect(ruleBody(".ccs-head__more")).toMatch(/width:\s*var\(--hit\);\s*height:\s*var\(--hit\)/);
-    expect(ruleBody(".shell[data-session] .shell-main__status")).toMatch(/top:\s*calc\(env\(safe-area-inset-top\) \+ var\(--s-4\)/);
+    expect(ruleBody(".shell[data-session] .shell-main__status")).toMatch(/top:\s*calc\(env\(safe-area-inset-top\) \+ var\(--s-1\)\)/);
     const phone = renderToStaticMarkup(
       <SessionHeader session={ses("head-gap", "needs_attention")} now={Date.now()} layout="narrow" back showHost={false} sendable onBack={() => {}} onInterrupt={() => {}} onMore={() => {}} />,
     );

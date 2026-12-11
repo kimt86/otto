@@ -29,6 +29,8 @@ export const ERRANDS_HASH = "#/errands";
 export const WORKSHOP_HASH = "#/workshop";
 export const HEARD_HASH = "#/heard";
 export const SETTINGS_HASH = "#/settings";
+/** 알림함(O-32): 지나간 알림을 날마다 묶어 새 것 먼저. 자리가 아니다(나와 OTTO·목차 단 아래·⌘K 로 들어온다) */
+export const INBOX_HASH = "#/inbox";
 
 /** 들은 것 안 칸(첫 화면 = 하루 대화 줄. 아래 작은 줄 링크로 닿는다 — 예전 왼쪽 목록·폰 칸 막대는 없앰) */
 export type G2Section = "talks" | "hints" | "sounds" | "voices" | "device";
@@ -111,7 +113,9 @@ export type Route =
   /** 코드 세션(작업실 안 — 깊이 1). file: 파일 탭(#/workshop/session/<호스트>/<세션>/files(/경로)(?l=줄)) — ""는 고른 파일 없음(개요) */
   | { view: "session"; host: string; sessionId: string; file?: string; line?: number }
   /** 설정. #/settings/<묶음> 은 query 의 section 으로 */
-  | { view: "settings"; query: URLSearchParams };
+  | { view: "settings"; query: URLSearchParams }
+  /** 알림함(O-32) — 깊이 1, 켜진 자리 없음(설정과 같이 「나와 OTTO」 쪽) */
+  | { view: "inbox" };
 
 /** 세션 주소 머리(작업실 안). 모모 꼴 #/sessions/ 는 parseHash 가 이리로 옮겨 적는다 */
 export const SESSION_HASH_PREFIX = "#/workshop/session/";
@@ -215,6 +219,8 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
   const draftView = path.match(/^#\/draft-view\/([a-z0-9]{6,32})$/);
   if (draftView) return keep({ view: "tab", tab: "workshop", path: ["drafts", draftView[1]!] });
 
+  if (path === INBOX_HASH) return { route: { view: "inbox" }, canonical: h === INBOX_HASH ? null : INBOX_HASH };
+
   if (path === SETTINGS_HASH || path.startsWith(`${SETTINGS_HASH}/`)) {
     const asked = path.slice(`${SETTINGS_HASH}/`.length) || q.get("section");
     const section = asked && SETTINGS_GROUPS.some((g) => g.id === asked) ? asked : null;
@@ -250,6 +256,7 @@ export const settingsGroup = (r: Route): SettingsGroup | null => (r.view === "se
 export function screenOf(r: Route): string {
   if (r.view === "tab") return [r.tab, ...r.path].join("/");
   if (r.view === "session") return `workshop/session/${r.host}/${r.sessionId}${r.file !== undefined ? "/files" : ""}`;
+  if (r.view === "inbox") return "inbox";
   const g = settingsGroup(r);
   return g ? `settings/${g}` : "settings";
 }
@@ -262,6 +269,7 @@ export const isDeep = (r: Route): boolean => {
   if (r.view === "session") return true;
   // 나와 OTTO 는 한 장(옛 묶음 주소는 그 줄을 펼칠 뿐 — docs/design.md §5.7)
   if (r.view === "settings") return false;
+  if (r.view === "inbox") return true;
   if (r.tab === "workshop") return !(r.path.length === 1 && r.path[0] === "projects");
   // 기록장은 한 권이라 렌즈·줌(#/records/money/month/…)도 같은 지면 — 깊이 0(docs/design.md §5.3)
   if (r.tab === "records") return false;
