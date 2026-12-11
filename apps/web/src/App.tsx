@@ -64,6 +64,9 @@ import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, useScr
 import { askContext, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
 import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
 import { MeSheet, StatusDot } from "./shell/status-dot.tsx";
+import { DeskUsage, UsageLine } from "./shell/usage-glance.tsx";
+import { useUsageStatus } from "./shell/use-usage.ts";
+import { usageGlance } from "./usage.ts";
 import { useSummaries } from "./shell/summaries.ts";
 import { markVisited, orderByVisit, useProjectVisits } from "./shell/project-visits.ts";
 import { useLine } from "./shell/use-line.ts";
@@ -287,6 +290,7 @@ export function App() {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [googleReconnect, setGoogleReconnect] = useState(false);
   const [usageKey, setUsageKey] = useState(0);
+  const usageNow = useUsageStatus(usageKey, true, true);
   /** 대화·승인 이벤트 신호 — 열린 대화를 다시 읽는다(U18) */
   const [chatSignal, setChatSignal] = useState(0);
   /** 구독 토큰이 없어 OTTO 가 답할 수 없음(/api/status agentAuthConfigured 가 false 일 때만) */
@@ -774,9 +778,11 @@ export function App() {
       {...(foot !== undefined ? { foot } : {})}
     />
   );
+  // 늘 보이는 사용량(O-40): 목차 단 한 줄 · 폰 데스크 윗변 괘선. core 가 읽어 둔 값만 1분마다(+ 사용량 소식)
+  const glance = usageGlance(usageNow.status, { now, failed: usageNow.failed });
   const deskFloat =
     showDesk && !marginOn && !(chatOpen && !wide) ? (
-      <Desk line={line} tab={tab} folded={folded} onOpen={openFrom} {...(layout === "phone" ? { places } : {})} />
+      <Desk line={line} tab={tab} folded={folded} onOpen={openFrom} {...(layout === "phone" ? { places, usage: <DeskUsage m={glance} /> } : {})} />
     ) : null;
 
   return (
@@ -803,6 +809,7 @@ export function App() {
             alert={badges.settingsDot}
             inbox={{ unseen: inboxUnseen, on: route.view === "inbox" }}
             toolsOn={route.view === "tools"}
+            usage={<UsageLine m={glance} onPick={onTab} />}
             libraryOn={route.view === "tab" && route.tab === "workshop" && route.path[0] === "drafts"}
           />
         }

@@ -18,7 +18,8 @@ export function accountSummary(u: AccountUsage | null) {
 export function usageRoutes(cc: Pick<CcService, "limits">, accounts?: { service: AccountService; switchTo: (id: string) => Promise<void>; repo?: Pick<Repo, "getKv" | "setKv" | "audit"> }): Hono {
   const app = new Hono();
   app.get("/usage", async (c) => {
-    await accounts?.service.refreshIfStale();
+    // ?cached=1: 늘 보이는 사용량 줄(O-40)이 1분마다 묻는다 — cswap 을 새로 부르지 않고 core 가 이미 읽어 둔 값(5분 표본·다른 화면이 부른 읽기)만
+    if (c.req.query("cached") !== "1") await accounts?.service.refreshIfStale();
     const views = accounts?.service.views() ?? [];
     const cur = views.find((v) => v.current);
     const mine = cur ? accountSummary(cur.usage) : null;

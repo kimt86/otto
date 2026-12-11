@@ -1232,7 +1232,8 @@ export interface RhythmPatch {
 }
 
 export const api = {
-  usage: () => call<UsageStatus>("/api/usage"),
+  /** cached: core 가 읽어 둔 값만(cswap 을 새로 부르지 않음 — 늘 보이는 사용량 줄 O-40) */
+  usage: (cached = false) => call<UsageStatus>(cached ? "/api/usage?cached=1" : "/api/usage"),
   accounts: () => call<AccountsState>("/api/accounts"),
   switchAccount: (id: string) => call<AccountsState>("/api/accounts/current", { method: "POST", body: JSON.stringify({ id }) }),
   recheckAccounts: () => call<AccountsState>("/api/accounts/recheck", { method: "POST" }),

@@ -83,7 +83,9 @@ export function videoRoutes(vb: VideoBlog, thumbFetch: ThumbFetch = fetchThumb):
       }
     }
     if (!bytes) return c.body(null, 404);
-    return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800" });
+    // 미리 보기 가짜 데이터는 PNG 를 같은 이름으로 둔다(scripts/preview/build.ts) — 앞 바이트로 가린다
+    const type = bytes[0] === 0x89 && bytes[1] === 0x50 ? "image/png" : "image/jpeg";
+    return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": type, "Cache-Control": "private, max-age=604800" });
   });
 
   /** 글 목록(머리말만) */

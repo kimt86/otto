@@ -59,6 +59,20 @@ describe("GET /usage", () => {
     expect(u.sevenDay).toEqual({ percent: 100 });
     expect(u.accounts.map((a: any) => [a.id, a.current, a.sevenDay?.percent])).toEqual([["acct-a", true, 100], ["acct-b", false, 0]]);
   });
+  it("?cached=1 은 cswap 을 새로 부르지 않고 읽어 둔 값만(O-40 늘 보이는 사용량 줄)", async () => {
+    const { app, service } = setup();
+    let calls = 0;
+    const list = (service as any).swap.list;
+    (service as any).swap.list = async () => (calls++, list());
+    const empty = await json(app.request("/usage?cached=1"));
+    expect(calls).toBe(0);
+    expect(empty).toMatchObject({ fiveHour: null, sevenDay: null });
+    await service.tick();
+    expect(calls).toBe(1);
+    const u = await json(app.request("/usage?cached=1"));
+    expect(calls).toBe(1);
+    expect(u.fiveHour).toEqual({ percent: 37, resetsAt: "2026-11-01T18:00:00Z" });
+  });
   it("B 로 바꿔도 A 칸은 A 값(S5), 못 읽은 계정만 확인 안 됨, 상태줄 값을 빌리지 않음", async () => {
     const { app, service } = setup({ failB: true });
     const u = await json(app.request("/usage"));

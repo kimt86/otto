@@ -4,19 +4,20 @@ import { useCallback, useEffect, useState } from "react";
 import { ACCOUNT_EVENT } from "../accounts.ts";
 import { api, type UsageStatus } from "../api.ts";
 
-export function useUsageStatus(signal: number, on = true): { status: UsageStatus | null; failed: boolean } {
+// cached: 늘 보이는 사용량 줄(O-40)은 core 가 읽어 둔 값만 묻는다(/api/usage?cached=1 — 계정 API 에 짐을 더하지 않는다).
+export function useUsageStatus(signal: number, on = true, cached = false): { status: UsageStatus | null; failed: boolean } {
   const [status, setStatus] = useState<UsageStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(
     () =>
       api
-        .usage()
+        .usage(cached)
         .then((s) => {
           setStatus(s);
           setFailed(false);
         })
         .catch(() => setFailed(true)),
-    [],
+    [cached],
   );
   useEffect(() => {
     if (on) void load();

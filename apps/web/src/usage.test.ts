@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { UsageStatus } from "./api.ts";
-import { barStage, clockText, resetClock, resetShort, creditsChip, level, moneyText, tokensText, untilText, usageBar } from "./usage.ts";
+import { barStage, clockText, resetClock, resetShort, creditsChip, level, moneyText, tokensText, untilText, usageBar, usageGlance } from "./usage.ts";
 
 describe("사용량 글자", () => {
   const now = Date.parse("2026-10-19T02:00:00.000Z");
@@ -134,5 +134,42 @@ describe("초기화 시각(11-17)", () => {
     const m = usageBar({ at: new Date(now).toISOString(), fiveHour: { percent: 46, resetsAt: "2026-11-17T03:01:00.000Z" }, sevenDay: { percent: 71 } } as Parameters<typeof usageBar>[0], { now, failed: false });
     expect(m.windows[0]).toMatchObject({ until: "2시간 14분", resetAt: "오늘 오후 12:01", resetShort: "12:01" });
     expect(m.windows[1]).toMatchObject({ until: null, resetAt: null, resetShort: null });
+  });
+});
+
+describe("늘 보이는 사용량(O-40)", () => {
+  // 2026-10-20 14:00 한국 시각
+  const now = Date.parse("2026-10-20T05:00:00.000Z");
+  const s = (five: number, seven: number, o: Partial<UsageStatus> = {}): UsageStatus => ({
+    fiveHour: { percent: five, resetsAt: "2026-10-20T08:20:00.000Z" },
+    sevenDay: { percent: seven, resetsAt: "2026-10-22T00:00:00.000Z" },
+    at: "2026-10-20T04:55:00.000Z",
+    ...o,
+  });
+  it("보통: 두 칸 글, 막대는 높은 쪽, 초기화 시각은 title 에", () => {
+    const m = usageGlance(s(42, 61), { now, failed: false });
+    expect(m.text).toBe("5시간 42% · 7일 61%");
+    expect(m.percent).toBe(61);
+    expect(m.stage).toBe("ok");
+    expect(m.title).toContain("5시간 42%, 17:20 초기화");
+    expect(m.title).toContain("7일 61%, 목 9:00 초기화");
+    expect(m.title).toContain("13:55 기준");
+  });
+  it("높음: 80% 부터 warn, 한마디는 높은 칸", () => {
+    const m = usageGlance(s(84, 61), { now, failed: false });
+    expect(m.stage).toBe("warn");
+    expect(m.short).toBe("5시간 84%");
+    expect(usageGlance(s(100, 20), { now, failed: false }).stage).toBe("stop");
+  });
+  it("계정이 여럿이면 지금 계정 값 + title 에 다른 계정 요약", () => {
+    const acc = (id: string, current: boolean, f: number, w: number) => ({ id, email: `${id}@example.com`, current, fiveHour: { percent: f }, sevenDay: { percent: w }, credits: null, at: null });
+    const m = usageGlance(s(10, 20, { accounts: [acc("a", true, 10, 20), acc("b", false, 90, 95)] }), { now, failed: false });
+    expect(m.text).toBe("5시간 10% · 7일 20%");
+    expect(m.title).toContain("사용량(a)");
+    expect(m.title).toContain("다른 계정 b 5시간 90% · 7일 95%");
+  });
+  it("못 읽음·불러오는 중", () => {
+    expect(usageGlance(null, { now, failed: true })).toMatchObject({ text: "확인 안 됨", percent: null, stage: "unknown" });
+    expect(usageGlance(null, { now, failed: false }).text).toBe("…");
   });
 });

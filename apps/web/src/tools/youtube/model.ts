@@ -62,6 +62,9 @@ export function assetSrc(folder: string, src: string): string {
   return m ? `/api/videos/assets/${encodeURIComponent(folder)}/${encodeURIComponent(m[1]!)}/${encodeURIComponent(m[2]!)}` : src;
 }
 
+/** 영상 썸네일 주소(core 가 i.ytimg.com 에서 한 번 받아 data/videos/thumbs 에 두고 냄 — CSP img-src 'self'). 영상 ID 꼴이 아니면 null */
+export const thumbSrc = (id: string | null | undefined): string | null => (id && /^[\w-]{11}$/.test(id) ? `/api/videos/thumb/${id}` : null);
+
 /** 영상 줄의 상태: 글 있음 · 차례 · 만드는 중 · 실패 · 없음 */
 export type RowState = "post" | "queued" | "running" | "failed" | "none";
 export function rowState(r: VideoRow): RowState {

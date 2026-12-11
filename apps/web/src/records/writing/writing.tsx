@@ -90,7 +90,7 @@ function TopBack({ onClose, back = "기록" }: { onClose: () => void; back?: str
 }
 
 /** 읽기 전용 지면(도구 「유튜브 → 글」의 글 등). back = 위 한 줄 뒤로 낱말(기본 「기록」) */
-export function ReadingSurface({ eyebrow, title, meta, md, imgSrc, onClose, actions, back }: { eyebrow: string; title: string; meta?: string; md: string; imgSrc?: (s: string) => string; onClose: () => void; actions?: ReactNode; back?: string }) {
+export function ReadingSurface({ eyebrow, title, meta, md, imgSrc, onClose, actions, back, figure }: { eyebrow: string; title: string; meta?: string; md: string; imgSrc?: (s: string) => string; onClose: () => void; actions?: ReactNode; back?: string; figure?: ReactNode }) {
   return (
     <Surface
       label={title}
@@ -106,6 +106,7 @@ export function ReadingSurface({ eyebrow, title, meta, md, imgSrc, onClose, acti
       <p className="t-label writing-eyebrow">{eyebrow}</p>
       <h1 className="t-display writing-title">{title}</h1>
       {meta && <p className="t-caption writing-meta">{meta}</p>}
+      {figure}
       <DocBody md={md} {...(imgSrc ? { imgSrc } : {})} />
     </Surface>
   );

@@ -2,7 +2,8 @@
 // 위 워드마크 ❛TT❛(O-36). `01 오늘 … 05 들은 것`(번호 serif caption ink-3, 이름 serif 19). 켜진 자리 앞 인주 점.
 // 자리마다 아래 caption 한 줄 살아 있는 요약. 그 아래 괘선, 프로젝트 이름 목록(최근 들른 순 — project-visits.ts, 조용한 것은 ink-3).
 // 「내 차례」 표시는 뺐다(2026-12-11 사용자 「전혀 공감이 안 됨」). 내가 답할 것은 작업실 자리 줄 숫자·승인함이 알린다.
-// 맨 아래 「도구」(O-39 — OTTO 안 작은 앱, 수 없음) · 「자료실」(O-34 — 작업실 시안 모음, 수 없음) · 「알림함」(안 본 수 — O-32) · 상태 점 + 「나와 OTTO」. 아이콘 없음.
+// 맨 아래 「도구」(O-39 — OTTO 안 작은 앱, 수 없음) · 「자료실」(O-34 — 작업실 시안 모음, 수 없음) · 「알림함」(안 본 수 — O-32) · 사용량 한 줄(O-40 — usage-glance.tsx) · 상태 점 + 「나와 OTTO」. 아이콘 없음.
+import type { ReactNode } from "react";
 import { INBOX_HASH, TABS, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, type Tab, type TabId } from "../nav.ts";
 import { countText } from "../inbox-model.ts";
 import { projectHash } from "../projects/room-model.ts";
@@ -35,6 +36,7 @@ export function ContentsColumn({
   inbox,
   libraryOn = false,
   toolsOn = false,
+  usage,
 }: {
   current: Tab;
   /** 지금 연 프로젝트 방 id */
@@ -54,6 +56,8 @@ export function ContentsColumn({
   libraryOn?: boolean;
   /** 지금 도구(#/tools…)인가(O-39) */
   toolsOn?: boolean;
+  /** 늘 보이는 사용량 한 줄(O-40) */
+  usage?: ReactNode;
 }) {
   const shown = projects.slice(0, CONTENTS_PROJECTS);
   return (
@@ -130,11 +134,15 @@ export function ContentsColumn({
           </a>
         )}
       </div>
-      <div className="shell-contents__foot">
-        <StatusDot alert={alert} onClick={onMe} />
-        <button type="button" className="shell-contents__me" onClick={onMe} aria-haspopup="dialog">
-          나와 OTTO
-        </button>
+      {/* 사용량 한 줄과 「나와 OTTO」는 목차 단이 길어 스크롤돼도 아래에 붙어 늘 보인다(O-40) */}
+      <div className="shell-contents__dock">
+        {usage}
+        <div className="shell-contents__foot">
+          <StatusDot alert={alert} onClick={onMe} />
+          <button type="button" className="shell-contents__me" onClick={onMe} aria-haspopup="dialog">
+            나와 OTTO
+          </button>
+        </div>
       </div>
     </nav>
   );

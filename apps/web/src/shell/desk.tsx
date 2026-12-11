@@ -466,10 +466,12 @@ export interface DeskProps {
   onOpen: (href: string) => void;
   /** 떠 있는 데스크(폰) / 단 안에 붙은 줄(넓은 화면) */
   variant?: "float" | "dock";
+  /** 데스크 윗변 사용량 괘선(폰, O-40) */
+  usage?: ReactNode;
 }
 
 /** 데스크 한 장 */
-export function Desk({ line, tab, places, folded = false, onOpen, variant = "float" }: DeskProps) {
+export function Desk({ line, tab, places, folded = false, onOpen, variant = "float", usage }: DeskProps) {
   const micId = useId();
   const mine = useMine(micId);
   const state = deskState({ listening: mine.on, dispatch: line.dispatch, focused: line.focused, text: line.text, receipt: line.receipt });
@@ -478,6 +480,7 @@ export function Desk({ line, tab, places, folded = false, onOpen, variant = "flo
   return (
     <div className={`shell-desk shell-desk--${variant}`} data-state={state} data-folded={folded && !writing ? "" : undefined}>
       {/* 영수증·시키기 한 줄과 데스크는 한 장(괘선 하나로 나눔) — 둘 사이 틈으로 뒤 본문이 비치지 않게(J2-5) */}
+      {usage}
       <div className="shell-desk__sheet">
         <div className="shell-desk__above" aria-live="polite">
           <DispatchNotice line={line} />

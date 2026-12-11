@@ -1,0 +1,33 @@
+// 늘 보이는 사용량(O-40, 2026-12-11 사용자 「계정 사용량을 항상 체크할 수 있었으면 … 지금 무드를 크게 해치지 않는 선에서」).
+// 넓은·중간 화면: 목차 단 아래 묶음(도구·자료실·알림함)과 「나와 OTTO」 사이 caption 한 줄 + 1px 괘선 막대.
+// 폰: 떠 있는 데스크 윗변의 괘선 막대(늘 보이는 유일한 면). 80% 부터 인주 + 오른쪽 위 한마디 「5시간 84%」.
+// 평소 ink-3, 높은 쪽(5시간·7일 중)이 80% 를 넘으면 인주. 누르면 작업실 사용량. 값은 core 가 읽어 둔 것만(usage(cached)).
+import { WORKSHOP_USAGE_HASH } from "../nav.ts";
+import type { GlanceModel } from "../usage.ts";
+
+const high = (m: GlanceModel) => m.stage === "warn" || m.stage === "stop";
+const scale = (m: GlanceModel) => ({ transform: `scaleX(${Math.max(0, Math.min(100, m.percent ?? 0)) / 100})` });
+
+/** 목차 단 한 줄: 「사용량 5시간 42% · 7일 61%」 + 괘선 막대 */
+export function UsageLine({ m, onPick }: { m: GlanceModel; onPick?: () => void }) {
+  return (
+    <a className="shell-use" href={WORKSHOP_USAGE_HASH} data-stage={m.stage} data-high={high(m) || undefined} title={m.title} aria-label={m.title} onClick={onPick}>
+      <span className="shell-use__text">
+        <span className="shell-use__name">사용량</span> {m.text}
+      </span>
+      <span className="shell-use__track" aria-hidden="true">
+        <span className="shell-use__fill" style={scale(m)} />
+      </span>
+    </a>
+  );
+}
+
+/** 폰 데스크 윗변 괘선 막대(+ 높을 때 한마디) */
+export function DeskUsage({ m }: { m: GlanceModel }) {
+  return (
+    <a className="shell-deskuse" href={WORKSHOP_USAGE_HASH} data-stage={m.stage} data-high={high(m) || undefined} title={m.title} aria-label={m.title}>
+      {high(m) && <span className="shell-deskuse__word">{m.short}</span>}
+      <span className="shell-deskuse__fill" style={scale(m)} aria-hidden="true" />
+    </a>
+  );
+}

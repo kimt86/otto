@@ -15,6 +15,7 @@ import { neighborPlace, PlaceRow, placeAlerts } from "./place-row.tsx";
 import { isQuestion as sharedIsQuestion } from "@otto/shared/ask";
 import { isQuestion, lineApi, lineReceipt, type LineDeps, placeIntent, previewBranches, readIntent, realDeps, routeLine, shortWhen, splitTodoWhen, undoReceipt } from "./route-line.ts";
 import { StatusDotView, MeRows } from "./status-dot.tsx";
+import { DeskUsage, UsageLine } from "./usage-glance.tsx";
 import { orderProjects, summariesOf } from "./summaries.ts";
 import { roomOf, withRoomToken, type LineController } from "./use-line.ts";
 import type { TodayView } from "../today/today-api.ts";
@@ -826,5 +827,21 @@ describe("프로젝트 목록 순서(최근 들른 순)", () => {
     expect(Object.keys(v)).toHaveLength(60);
     expect(v.p69).toBe(69);
     expect(v.p0).toBeUndefined();
+  });
+});
+
+describe("늘 보이는 사용량(O-40)", () => {
+  const m = (percent: number, stage: "ok" | "warn") => ({ percent, stage, text: "5시간 42% · 7일 61%", short: "5시간 84%", title: "사용량 5시간 42%, 17:20 초기화" });
+  it("목차 단 한 줄: 작업실 사용량으로, 막대 폭 = 높은 쪽, 80% 넘으면 data-high", () => {
+    const h = renderToStaticMarkup(<UsageLine m={m(61, "ok")} />);
+    expect(h).toContain('href="#/workshop/usage"');
+    expect(h).toContain("scaleX(0.61)");
+    expect(h).toContain("17:20 초기화");
+    expect(h).not.toContain("data-high");
+    expect(renderToStaticMarkup(<UsageLine m={m(84, "warn")} />)).toContain("data-high");
+  });
+  it("폰 데스크 괘선: 평소 한마디 없음, 높을 때만 「5시간 84%」", () => {
+    expect(renderToStaticMarkup(<DeskUsage m={m(61, "ok")} />)).not.toContain("5시간 84%");
+    expect(renderToStaticMarkup(<DeskUsage m={m(84, "warn")} />)).toContain("5시간 84%");
   });
 });

@@ -158,3 +158,20 @@ describe("유튜브 → 글", () => {
     expect(h).toMatch(/<button type="button" class="d-word d-word--seal" disabled=""><span class="d-word__text">저장/);
   });
 });
+
+describe("유튜브 → 글 썸네일(2026-12-11)", () => {
+  it("영상 ID → core 주소(/api/videos/thumb), ID 꼴이 아니면 null", async () => {
+    const { thumbSrc } = await import("./youtube/model.ts");
+    expect(thumbSrc("abcDEF12345")).toBe("/api/videos/thumb/abcDEF12345");
+    expect(thumbSrc(null)).toBeNull();
+    expect(thumbSrc("../etc/pass")).toBeNull();
+  });
+  it("쓴 글 줄: ID 가 있으면 늦게 받는 그림, 옛 글(ID 없음)은 같은 크기 빈 상자 — 깨진 그림 없음", () => {
+    const h = renderToStaticMarkup(<Posts posts={[post({ file: "a.md", videoId: "abcDEF12345" }), post({ file: "b.md", title: "옛 글" })]} failed={false} now={NOW} onRetry={() => {}} />);
+    expect(h).toContain('src="/api/videos/thumb/abcDEF12345"');
+    expect(h).toContain('loading="lazy"');
+    expect(h.match(/class="yt-thumb /g)).toHaveLength(2);
+    expect(h).toContain("yt-thumb--none");
+    expect(h.match(/<img/g)).toHaveLength(1);
+  });
+});

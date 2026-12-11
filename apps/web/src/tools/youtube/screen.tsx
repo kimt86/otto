@@ -31,6 +31,7 @@ import {
   rowState,
   scheduleText,
   seenText,
+  thumbSrc,
   videoPostHash,
   weekRange,
   youtubeHash,
@@ -51,6 +52,27 @@ const NEW_SHOWN = 6;
 const POSTS_SHOWN = 10;
 const clock = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * 영상 썸네일(16:9 작은 상자 — 폰 96px·넓은 화면 128px). 상자 크기가 정해져 있어 그림이 늦게 와도 줄이 밀리지 않는다.
+ * ID 가 없거나(옛 글) 그림을 못 받으면 같은 크기 빈 상자 — 줄 맞춤은 그대로, 깨진 그림 표시는 없다.
+ */
+export function Thumb({ id, href, newTab = false, size = "row" }: { id: string | null | undefined; href?: string; newTab?: boolean; size?: "row" | "cover" }) {
+  const src = thumbSrc(id);
+  const [bad, setBad] = useState(false);
+  const img = src && !bad ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} /> : null;
+  const cls = `yt-thumb yt-thumb--${size}${img ? "" : " yt-thumb--none"}`;
+  // 그림은 옆 제목 링크와 같은 곳으로 — 같은 링크가 둘이라 탭 순서·화면 읽기에서는 뺀다
+  return href ? (
+    <a className={cls} href={href} tabIndex={-1} aria-hidden="true" {...(newTab ? { target: "_blank", rel: "noreferrer" } : {})}>
+      {img}
+    </a>
+  ) : (
+    <span className={cls} aria-hidden="true">
+      {img}
+    </span>
+  );
+}
 
 function useData<T>(load: () => Promise<T>, onError: (e: unknown) => void): { data: T | null; failed: boolean; reload: () => Promise<void>; set: (v: T) => void } {
   const [data, setData] = useState<T | null>(null);
@@ -202,6 +224,7 @@ function Jobs({ jobs, rows, onChanged, onError }: { jobs: VideoJob[]; rows: Vide
             <span className="yt-line__lead" aria-hidden="true">
               {j.status === "failed" ? <span className="yt-line__x" /> : <OttoDot state={j.status === "running" ? "thinking" : "idle"} size={8} label="" />}
             </span>
+            <Thumb id={j.videoId} />
             <span className="yt-line__main">
               <span className="t-body yt-line__title">{j.title}</span>
               <span className="t-caption yt-line__sub">
@@ -263,6 +286,7 @@ function NewVideos({ data, failed, now, onChanged, onRetry, onError }: { data: V
         <ul className="yt-list">
           {shown.map((v) => (
             <li key={v.id} className="yt-line">
+              <Thumb id={v.id} href={`https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}`} newTab />
               <span className="yt-line__main">
                 <a className="t-body yt-line__title yt-line__link" href={`https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}`} target="_blank" rel="noreferrer">
                   {v.title}
@@ -311,6 +335,7 @@ export function Posts({ posts, failed, now, onRetry }: { posts: VideoPostMeta[] 
           <ul className="yt-list">
             {hits.slice(0, n).map((p) => (
               <li key={`${p.folder}/${p.file}`} className="yt-line">
+                <Thumb id={p.videoId} href={videoPostHash(p.folder, p.file)} />
                 <a className="yt-line__main yt-line__link" href={videoPostHash(p.folder, p.file)}>
                   <span className="t-body yt-line__title yt-line__title--serif">{p.title}</span>
                   <span className="t-caption yt-line__sub">{[p.group, dayText(postDate(p)), p.analysis === "video" ? "장면 포함" : ""].filter(Boolean).join(" · ")}</span>
@@ -362,6 +387,7 @@ function PostReader({ folder, file, meta, onError }: { folder: string; file: str
       imgSrc={(s) => assetSrc(folder, s)}
       onClose={close}
       actions={m?.url ? <WordLink label="영상" href={m.url} newTab /> : undefined}
+      {...(m?.videoId && thumbSrc(m.videoId) ? { figure: <Thumb id={m.videoId} size="cover" {...(m.url ? { href: m.url, newTab: true } : {})} /> } : {})}
     />
   );
 }

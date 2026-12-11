@@ -212,3 +212,34 @@ export function usageRing(s: UsageStatus | null, o: { now: number; failed: boole
     windows: m.windows.map((w) => ({ label: w.label, text: w.text === "확인 안 됨" ? "?" : w.text, stage: w.stage, percent: w.percent, resetAt: w.resetAt, short: w.resetShort })),
   };
 }
+
+export interface GlanceModel {
+  /** 막대 길이 — 두 칸 중 높은 쪽(0~100). 모르면 null(막대 없음) */
+  percent: number | null;
+  /** 색 단계 — 높은 쪽 기준(80% 부터 warn → 인주) */
+  stage: BarStage;
+  /** 목차 단 한 줄: 「5시간 42% · 7일 61%」(못 읽었으면 「확인 안 됨」) */
+  text: string;
+  /** 폰 데스크 위 한마디(높을 때만): 높은 칸 「5시간 84%」 */
+  short: string;
+  /** 마우스를 올리면·화면 읽기: 칸마다 초기화 시각, 다른 계정 요약, 기준 시각 */
+  title: string;
+}
+
+/**
+ * 늘 보이는 사용량(O-40) — 넓은 화면 목차 단 한 줄 · 폰 데스크 윗변 괘선. 값은 지금 계정(UsageStatus 맨 위 칸)만,
+ * 다른 계정은 title 에만. 막대와 색은 두 칸(5시간·7일) 중 높은 쪽 — 먼저 막히는 쪽이 보이게.
+ */
+export function usageGlance(s: UsageStatus | null, o: { now: number; failed: boolean }): GlanceModel {
+  const m = usageBar(s, o);
+  const known = m.windows.filter((w) => w.percent !== null);
+  const top = known.reduce<BarWindow | null>((a, w) => (!a || (w.percent ?? 0) > (a.percent ?? 0) ? w : a), null);
+  const loading = !s && !o.failed;
+  const text = loading ? "…" : known.length ? m.windows.map((w) => `${w.label} ${w.text}`).join(" · ") : "확인 안 됨";
+  const parts = m.windows.map((w) => (w.percent === null ? `${w.label} ${w.text}` : `${w.label} ${w.text}${w.resetShort ? `, ${w.resetShort} 초기화` : ""}`));
+  const pct = (w: { percent: number; resetsAt?: string } | null) => (w ? `${Math.round(w.percent)}%` : "?");
+  const others = (s?.accounts ?? []).filter((a) => !a.current).map((a) => `${a.email.split("@")[0]} ${a.noFiveHour ? "" : `5시간 ${pct(a.fiveHour)} · `}7일 ${pct(a.sevenDay)}`);
+  const cur = (s?.accounts?.length ?? 0) > 1 ? s!.accounts!.find((a) => a.current) : undefined;
+  const title = [`사용량${cur ? `(${cur.email.split("@")[0]})` : ""} ${parts.join(" · ")}`, ...(others.length ? [`다른 계정 ${others.join(" / ")}`] : []), m.time].filter(Boolean).join(" — ");
+  return { percent: top?.percent ?? null, stage: top?.stage ?? "unknown", text, short: top ? `${top.label} ${top.text}` : text, title };
+}

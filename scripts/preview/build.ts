@@ -904,6 +904,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     ["좋은 질문을 적어 두는 습관", "답보다 질문이 오래 간다."],
     ["올해의 도구 다섯 가지", "매일 손이 간 것만."],
   ] as const;
+  const thumbIds: string[] = [];
   for (let n = -88, i = 0; n <= 0; n += R.int(2, 5), i++) {
     const [title, summary] = postTopics[i % postTopics.length]!;
     const ch = channels[i % channels.length]!;
@@ -913,12 +914,13 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     fs.mkdirSync(dir, { recursive: true });
     // 제목 끝에 「(2)」 같은 꼬리를 붙이지 않는다 — 주제가 넉넉해 한 철에 같은 제목이 거의 안 겹친다
     const t: string = title;
+    if (i % 7 !== 6) thumbIds.push(`demo${String(i).padStart(7, "0")}`);
     const front = [
       "---",
       `title: "${t}"`,
       `source_title: "${t} | ${ch}"`,
-      `id: demo${String(i).padStart(7, "0")}`,
-      `url: https://example.com/watch/demo${i}`,
+      // 일곱 편에 한 편은 영상 ID·주소 없는 옛 글(썸네일 자리 빈 상자 — 2026-12-11)
+      ...(i % 7 === 6 ? [] : [`id: demo${String(i).padStart(7, "0")}`, `url: https://example.com/watch/demo${i}`]),
       `group: ${ch}`,
       `published: ${date}`,
       `created: ${date}`,
@@ -956,6 +958,10 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
       c.videos.push({ id: v.id, title: v.title, duration: v.duration, rank, seen: v.seen });
     });
     fs.writeFileSync(path.join(vdir, "latest.json"), JSON.stringify(latest, null, 2) + "\n");
+    // 썸네일(core 가 i.ytimg.com 에서 받아 두는 자리 data/videos/thumbs) — 미리 보기는 바깥에서 받지 않게 지어낸 그림을 미리 둔다
+    const tdir = path.join(vdir, "thumbs");
+    fs.mkdirSync(tdir, { recursive: true });
+    [...thumbIds, ...fresh.map((v) => v.id)].forEach((id, k) => fs.writeFileSync(path.join(tdir, `${id}.jpg`), scenePng({ ...SCENES[k % SCENES.length]!, w: 320, h: 180 }, 500 + k)));
     const running = fresh[1]!;
     const startedAt = new Date(base - 4 * 60_000).toISOString();
     fs.writeFileSync(
