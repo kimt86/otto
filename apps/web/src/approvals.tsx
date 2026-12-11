@@ -626,15 +626,15 @@ export function ApprovalCard({
   );
 }
 
-/** 근거 링크 하나: 주소(http·https)는 새 창, 세션 폴더 안 경로는 그 세션 파일 탭, 못 바꾸면 글만 */
+/** 근거 링크 하나: 주소(http·https)는 새 창, 세션 폴더 안 경로는 그 세션 파일 탭을 새 창으로(2026-12-11 사용자 — 카드를 떠나지 않게), 못 바꾸면 글만 */
 function BriefLink({ l, host, sessionId, cwd }: { l: ApprovalContext["links"][number]; host: string | null; sessionId: string | null; cwd: string | null }) {
   const pathCtx = useContext(SessionPathContext);
-  if (l.url) return <WordLink label={l.label} href={l.url} />;
+  if (l.url) return <WordLink label={l.label} href={l.url} newTab />;
   const h = host ?? pathCtx?.host ?? null;
   const sid = sessionId ?? pathCtx?.sessionId ?? null;
   const root = cwd ?? pathCtx?.cwd ?? null;
   const rel = l.path ? briefPath(l.path, root) : null;
-  if (l.path && rel && h && sid) return <WordLink label={l.label} href={filesHash(h, sid, rel)} />;
+  if (l.path && rel && h && sid) return <WordLink label={l.label} href={filesHash(h, sid, rel)} newTab />;
   return (
     <span className="t-caption apv-plain" title={l.path}>
       {l.label}

@@ -92,7 +92,7 @@ describe("G1 승인 카드 — 결정 브리프(시안 승인 B)", () => {
     expect(html.indexOf("apv-ctx")).toBeLessThan(html.indexOf("apv-ask"));
     for (const t of ["왜 묻나", "알아낸 것", "근거", CTX.why, "서 있을 땐 시안과 잘 맞음"]) expect(html).toContain(t);
     expect(html).not.toContain("넷째 줄은 버림");
-    expect(html).toMatch(/<a class="d-word" href="https:\/\/claude.ai\/x">/);
+    expect(html).toMatch(/<a class="d-word" href="https:\/\/claude.ai\/x" target="_blank" rel="noreferrer">/);
     expect(html).not.toContain("javascript:");
     // 세션 목록에 없는 세션이라 폴더를 모름 → 경로는 글만(링크 아님)
     expect(html).toContain("t-caption apv-plain");

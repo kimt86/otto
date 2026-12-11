@@ -17,14 +17,16 @@ export interface WordLinkProps {
   /** 화면 읽기용 이름(label 이 짧을 때) */
   ariaLabel?: string;
   current?: boolean;
+  /** 새 창(탭)으로 연다 — href 가 있을 때만 */
+  newTab?: boolean;
 }
 
 /** 낱말 링크: ui 글 + 1px 밑줄(간격 4px). 누름 칸 44px */
-export function WordLink({ label, onClick, href, seal, suggested, dot, disabled, ariaLabel, current }: WordLinkProps) {
+export function WordLink({ label, onClick, href, seal, suggested, dot, disabled, ariaLabel, current, newTab }: WordLinkProps) {
   const cls = `d-word${seal ? " d-word--seal" : ""}${suggested ? " d-word--suggested" : ""}${dot ? " d-word--dot" : ""}`;
   if (href !== undefined && !disabled)
     return (
-      <a className={cls} href={href} aria-label={ariaLabel} aria-current={current ? "page" : undefined} onClick={onClick}>
+      <a className={cls} href={href} aria-label={ariaLabel} aria-current={current ? "page" : undefined} onClick={onClick} {...(newTab ? { target: "_blank", rel: "noreferrer" } : {})}>
         <span className="d-word__text">{label}</span>
       </a>
     );
