@@ -326,3 +326,8 @@
 - 미리 보기 확인: 넓은 세션 화면 6마디(치기·잇기·비우기·치기·보내기 → 「보냈습니다」·「오토야」 넘기기) 모두 뜻대로. 폰 세션 화면 「허락 눌러」→ 물음, 「아니」→ 안 누름, 「허락 눌러」·「응」→ 누름(audit cc.permission.delivered allow). 폰 오늘 화면 「오토야 할 일 우유 사기」→ OTTO 줄로 가서 답(시험 core 는 모델 없어 「답하지 못해요」), 「…라고 써 줘」·「보내」.
 
 - 함정: `pnpm check-secrets | tail -1 && git commit` 은 실패를 파이프가 삼켜 커밋까지 간다(bd9f833 — 시험의 가짜 열쇠 꼴로 걸림). check-secrets 는 파이프 없이 돌리거나 `set -o pipefail`. 가짜 열쇠 글은 조각을 이어 만든다.
+
+## 2026-12-11 말로 조작 켜기 한 자리 O-43
+- 결정: 켜기 단추는 voice/voice-toggle.tsx VoiceToggle 하나 — 목차 단 dock 「나와 OTTO」 줄(넓은·중간)과 App 의 Frame status(폰 상태 점 옆)에 놓는다. 세션 줄 네모·OTTO 점은 표식만. 단축키 V(keys.ts voice 명령, KeyEnv.voice).
+- 함정(미리 보기): 폰 상태 점(.shell-main__status)은 지면과 함께 스크롤된다 — 오늘 화면은 「지금」 줄로 내려가 열려 그 옆 단추가 y=-1316. 세션 화면이 아니면 position fixed 알약으로 둔다. 세션 화면 폰 머리는 상태 점 + 단추 자리만큼 padding-right(.shell:has(.shell-main__status .voice-toggle) .ccs-head).
+- 미리 보기 판: seed.ts, 시험 core 웹 28860(OTTO_WEB_DIST_DIR=시험 빌드), puppeteer-core(akadia-studio/web, 내보내기 경로 lib/puppeteer/puppeteer-core.js) headless CDP 28869, /api/dictate·/api/voice/warm·받아쓰기 WebSocket 은 페이지 안 가짜. 390·1440 오늘·계획·세션·켬 + 어두운 둘 — 12장 모두 단추가 보이고 세션 줄 네모 0개.

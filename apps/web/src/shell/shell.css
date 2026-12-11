@@ -372,43 +372,6 @@ body:has(.shell) {
   width: 20px;
   height: 48px;
 }
-/* 음성 조작 단추(O-37): 점 자리 그대로, 누르는 자리만 넓힌다(왼쪽 여백 안으로) */
-.shell-line__dot--voice {
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.shell-line__dot--voice::after {
-  content: "";
-  position: absolute;
-  inset: 2px -12px;
-}
-.shell-line__dot--on::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
-  border-radius: var(--r-round);
-  box-shadow: inset 0 0 0 1.5px var(--seal);
-  animation: d-breathe var(--m-breathe) infinite;
-}
-/* 넓은 화면 dock 은 줄 왼쪽 여백이 없어 고리를 점 칸(20px) 안으로 */
-.shell-desk--dock .shell-line__dot--on::before {
-  width: 20px;
-  height: 20px;
-  margin: -10px 0 0 -10px;
-}
-.shell-desk--dock .shell-line__dot--voice::after {
-  inset: 2px -4px 2px 0;
-}
-.shell-line__dot--voice:active .d-otto {
-  transform: scale(0.88);
-}
 .shell-line__dot .d-otto[data-state="countdown"] {
   margin: 0 -7px;
 }

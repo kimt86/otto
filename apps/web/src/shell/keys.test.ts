@@ -61,6 +61,7 @@ function env(o: Partial<KeyEnv> = {}) {
     open: () => (log.push("open"), true),
     focusLine: () => (log.push("line"), true),
     fallbackNew: () => (log.push("fallbackNew"), true),
+    voice: () => (log.push("voice"), true),
     ...o,
   };
   return e;
@@ -266,5 +267,21 @@ describe("줄 옮기기 · 표", () => {
     expect(g.map((x) => x.title)).toEqual(["가기", "목록", "어디서나"]);
     expect(g[0]!.rows.map((r) => r.keys.join(""))).toEqual(["GO", "GP", "GR", "GE", "GW", "GL", "GT", "GD", "GI"]);
     expect(g.flatMap((x) => x.rows.flatMap((r) => r.keys))).toEqual(expect.arrayContaining(["J", "K", "Enter", "Esc", "/", "N", "[", "]", "⌘K", "?"]));
+    // V(말로 조작)는 그 브라우저에서 쓸 수 있을 때만 표에(O-43)
+    expect(g.flatMap((x) => x.rows.flatMap((r) => r.keys))).not.toContain("V");
+    expect(sheetGroups("⌘K", true)[2]!.rows.some((r) => r.keys.join("") === "V")).toBe(true);
+  });
+  it("V 는 말로 조작 켜기·끄기 — 못 쓰는 브라우저(false)면 열쇠를 막지 않는다, Shift+V 는 받지 않는다(O-43)", () => {
+    const e = env();
+    const on = createKeymap(e);
+    const v = ev("KeyV", { key: "ㅍ" });
+    on(v);
+    expect(v.prevented).toBe(true);
+    expect(e.log).toEqual(["voice"]);
+    const off = env({ voice: () => false });
+    const v2 = ev("KeyV");
+    createKeymap(off)(v2);
+    expect(v2.prevented).toBe(false);
+    expect(keyName(ev("KeyV", { shiftKey: true }))).toBeNull();
   });
 });

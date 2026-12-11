@@ -58,12 +58,47 @@ describe("쪽지", () => {
   });
 });
 
-describe("OTTO 줄 점", () => {
-  it("줄 왼쪽 OTTO 점이 「말로 조작」 단추(꺼짐)", async () => {
+describe("말로 조작 켜기 단추(O-43)", () => {
+  it("꺼짐: 빈 고리 + 「말로 조작」, 켜짐: 「듣는 중」 + aria-pressed — 아이콘(받아쓰기 마이크)이 아니라 점 + 낱말", async () => {
+    const { VoiceToggleView, voiceToggleText } = await import("./voice-toggle.tsx");
+    const off = renderToStaticMarkup(<VoiceToggleView phase="off" onToggle={() => {}} />);
+    expect(off).toContain('class="voice-toggle"');
+    expect(off).toContain('aria-pressed="false"');
+    expect(off).toContain(">말로 조작<");
+    expect(off).toMatch(/aria-label="말로 조작 켜기[^"]*"/);
+    expect(off).not.toContain("<svg");
+    const on = renderToStaticMarkup(<VoiceToggleView phase="listening" onToggle={() => {}} keyHint />);
+    expect(on).toContain("voice-toggle--on");
+    expect(on).toContain('aria-pressed="true"');
+    expect(on).toContain(">듣는 중<");
+    expect(on).toContain('aria-label="말로 조작 끄기"');
+    expect(on).toContain('title="말로 조작 끄기 (V)"');
+    expect(voiceToggleText("starting").word).toBe("켜는 중");
+    expect(renderToStaticMarkup(<VoiceToggleView phase="stopping" onToggle={() => {}} />)).toContain("disabled");
+  });
+
+  it("쓸 수 있는 브라우저면 목차 단 맨 아래 「나와 OTTO」 다음에 단추가 있다", async () => {
+    const { ContentsColumn } = await import("../shell/contents-column.tsx");
+    const h = renderToStaticMarkup(<ContentsColumn current="today" currentProject={null} lines={{} as never} alerts={{} as never} projects={[]} hashOf={(t) => `#/${t}`} onMe={() => {}} alert={false} />);
+    const dock = h.slice(h.indexOf("shell-contents__dock"));
+    expect(dock.indexOf("voice-toggle")).toBeGreaterThan(dock.indexOf("나와 OTTO"));
+  });
+
+  it("세션 줄에는 네모가 없다 — 말로 조작을 쓸 수 있어도 줄은 첨부 클립부터", async () => {
+    const { PromptComposer } = await import("../cc-screen/composer.tsx");
+    const { ses } = await import("../cc-screen/test-fixtures.ts");
+    const h = renderToStaticMarkup(<PromptComposer s={ses("a", "done")} onSent={() => {}} onError={() => {}} />);
+    expect(h).not.toContain("ccs-composer__mark");
+    expect(h).not.toContain("말로 조작");
+    expect(h).toMatch(/<div class="ccs-composer__row"><button type="button" class="ccs-composer__icon" aria-label="첨부/);
+  });
+
+  it("OTTO 줄 점은 표식만(단추 아님) — 켜는 자리는 한 곳", async () => {
     const { OttoLine } = await import("../shell/desk.tsx");
     const line = { text: "", intent: "note", inputRef: { current: null }, setText: () => {}, pickIntent: () => {}, attach: async () => {}, fail: () => {}, busy: false, dispatch: null, token: null, setFocused: () => {}, send: async () => {}, dropToken: () => {} };
     const h = renderToStaticMarkup(<OttoLine line={line as never} placeholder="OTTO 에게" state="idle" micId="m" onFail={() => {}} />);
-    expect(h).toMatch(/<button type="button" class="shell-line__dot shell-line__dot--voice" aria-label="말로 조작 — [^"]+" title="[^"]+" aria-pressed="false">/);
+    expect(h).toContain('<span class="shell-line__dot">');
+    expect(h).not.toContain("말로 조작");
     expect(h.indexOf("shell-line__dot")).toBeLessThan(h.indexOf("shell-line__input"));
   });
 });

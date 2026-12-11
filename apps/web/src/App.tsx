@@ -64,6 +64,7 @@ import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, useScr
 import { askContext, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
 import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
 import { MeSheet, StatusDot } from "./shell/status-dot.tsx";
+import { VoiceToggle } from "./voice/voice-toggle.tsx";
 import { DeskUsage, UsageLine } from "./shell/usage-glance.tsx";
 import { useUsageStatus } from "./shell/use-usage.ts";
 import { usageGlance } from "./usage.ts";
@@ -815,7 +816,13 @@ export function App() {
         }
         margin={marginOn ? chatHost("margin", <Desk line={line} tab={tab} onOpen={openFrom} variant="dock" />) : undefined}
         desk={deskFloat}
-        status={<StatusDot alert={badges.settingsDot || inboxUnseen > 0} onClick={() => setMe(true)} />}
+        status={
+          <>
+            {/* 폰: 말로 조작 켜기(O-43)는 상태 점 왼쪽 — 오늘·계획·기록·세션 화면 어디서나 같은 자리 */}
+            <VoiceToggle />
+            <StatusDot alert={badges.settingsDot || inboxUnseen > 0} onClick={() => setMe(true)} />
+          </>
+        }
       >
         <Crash where={tab} home={parentHash(route)} resetKey={JSON.stringify(route.view === "settings" ? [...route.query] : route)}>
           {screen}

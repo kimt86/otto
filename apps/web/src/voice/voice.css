@@ -129,31 +129,86 @@
   }
 }
 
-/* 세션 줄의 네모 ■ = 음성 조작 단추(O-37 V4) — 데스크 OTTO 점과 같은 꼴: 누를 칸은 넓게, 켜 있으면 인주 고리가 숨쉰다 */
-.ccs-composer__mark--voice {
-  position: relative;
-  padding: 0;
+
+/* 말로 조작 켜기·끄기(O-43): 어느 화면에서도 보이는 한 자리 — 넓은 화면은 목차 단 맨 아래 「나와 OTTO」 오른쪽, 폰은 오른쪽 위 상태 점 왼쪽.
+   아이콘이 아니라 점 + 낱말(§2.6) — 받아쓰기 마이크와 다른 꼴. 꺼짐 ink-3 빈 고리 · 켜짐 인주 점(숨쉼) + 인주 「듣는 중」. */
+.voice-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--hit);
+  padding: 0 var(--s-2);
   border: 0;
-  background: none;
-  cursor: pointer;
-}
-.ccs-composer__mark--voice::after {
-  content: "";
-  position: absolute;
-  inset: 4px -8px;
-}
-.ccs-composer__mark--on::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -11px;
   border-radius: var(--r-round);
-  box-shadow: inset 0 0 0 1.5px var(--seal);
+  background: none;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--m-quick);
+}
+.voice-toggle:hover {
+  color: var(--ink-2);
+}
+.voice-toggle__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  transition: transform var(--m-quick);
+}
+.voice-toggle:active .voice-toggle__dot {
+  transform: scale(1.4);
+}
+.voice-toggle--on,
+.voice-toggle--on:hover {
+  color: var(--seal);
+}
+.voice-toggle--on .voice-toggle__dot {
+  background: var(--seal);
+  box-shadow: none;
   animation: d-breathe var(--m-breathe) infinite;
 }
-.ccs-composer__mark--voice:active .d-otto {
-  transform: scale(0.88);
+/* 목차 단: 「나와 OTTO」 줄 오른쪽 끝 */
+.shell-contents__foot .voice-toggle {
+  margin-left: auto;
+  margin-right: calc(-1 * var(--s-2));
+}
+/* 폰: 상태 점 왼쪽. 낱말이 바뀌어도(말로 조작 ⇄ 듣는 중) 자리가 흔들리지 않게 폭을 정한다 */
+.shell-main__status {
+  display: flex;
+  align-items: center;
+}
+.shell-main__status .voice-toggle {
+  min-width: 84px;
+  justify-content: flex-end;
+  padding-right: 0;
+}
+/* 폰의 상태 점은 지면과 함께 올라가지만(§4.1) 이 단추는 늘 보여야 한다 — 지면을 내려도 오른쪽 위 같은 자리에 작은 종이 알약으로 남는다.
+   세션 화면은 머리가 움직이지 않으므로 그대로 둔다. */
+.shell:not([data-session]) .shell-main__status .voice-toggle {
+  position: fixed;
+  z-index: 30;
+  top: calc(env(safe-area-inset-top) + var(--s-2) + 6px);
+  right: calc(var(--s-2) + var(--hit));
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--s-3) 0 10px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+@media (max-width: 899px) {
+  /* 세션 머리 오른쪽에 상태 점(44px) + 이 단추(84px) 자리 */
+  .shell:has(.shell-main__status .voice-toggle) .ccs-head {
+    padding-right: calc(var(--hit) + 84px + var(--s-1));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-toggle--on .voice-toggle__dot {
+    animation: none;
+  }
 }

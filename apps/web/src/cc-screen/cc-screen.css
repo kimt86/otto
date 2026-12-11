@@ -1117,7 +1117,8 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   position: relative;
   max-width: 680px;
   margin: 0 auto;
-  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3);
+  /* 왼쪽 끝은 첨부 클립(O-43 — 네모를 걷음) · 오른쪽 끝은 보내기: 좌우 여백을 같게 */
+  padding: var(--s-1) var(--s-2);
   border-radius: var(--r-3);
   background: var(--paper-raised);
   box-shadow: 0 0 0 1px var(--rule);
@@ -1151,13 +1152,6 @@ a.ccs-tl__mono.ccs-pathlink:hover {
   align-items: flex-end;
   gap: var(--s-1);
   min-height: var(--hit);
-}
-.ccs-composer__mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: var(--hit);
 }
 /* 입력과 흐린 추천 겹침 글: 글꼴·크기·행간·여백·줄바꿈이 같아야 긴 글에서 어긋나지 않는다 */
 .ccs-composer__field {

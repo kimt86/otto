@@ -1,6 +1,6 @@
 // 단축키(O-38) — 마우스 없이 쓰기. 한 곳(이 파일)에서 열쇠를 읽고, 자리마다 목록(J/K)·「새로」(N)·옆 세션([ ])을 등록한다.
 //   가기: G 다음 글자(1.2초 안) — O 오늘 · P 계획 · R 기록 · E 심부름 · W 작업실 · L 들은 것 · T 도구 · D 자료실 · I 알림함.
-//   어디서나: ? 단축키 표 · J/K 목록 아래·위 · Enter 고른 줄 열기 · Esc 덮개 닫기 → 글칸 벗어나기 → 한 단계 뒤로 · / OTTO 줄 · N 새로 · [ ] 옆 세션. ⌘K 는 찾기(otto/find.tsx) 그대로.
+//   어디서나: ? 단축키 표 · J/K 목록 아래·위 · Enter 고른 줄 열기 · Esc 덮개 닫기 → 글칸 벗어나기 → 한 단계 뒤로 · / OTTO 줄 · N 새로 · [ ] 옆 세션 · V 말로 조작 켜기·끄기(O-43). ⌘K 는 찾기(otto/find.tsx) 그대로.
 // 열쇠는 물리 자리(KeyboardEvent.code)로 읽는다 — 한글 입력기가 켜져 있으면 e.key 가 「ㅎ」라서.
 // 글칸(input·textarea·select·contenteditable)과 터미널(.xterm) 안, ⌘·Ctrl·Alt 와 함께, 한글 조합 중에는 받지 않는다(Esc 만 글칸을 벗어나게 한다).
 // 다른 Esc(세션 입력칸 중지·슬래시 목록 닫기·시트·찾기·세션 바꾸기)는 먼저 돌고, preventDefault 했거나 덮개가 떠 있으면 손대지 않는다.
@@ -102,6 +102,7 @@ export type KeyCommand =
   | { type: "line" }
   | { type: "new" }
   | { type: "session"; by: 1 | -1 }
+  | { type: "voice" }
   | { type: "escape" };
 
 /** 열쇠 하나 → 할 일. gAt = G 를 누른 때(기다리는 중이 아니면 null). 다음 gAt 도 돌려준다 */
@@ -131,6 +132,8 @@ export function decide(key: string, gAt: number | null, now: number): { cmd: Key
       return { cmd: { type: "session", by: -1 }, gAt: null };
     case "]":
       return { cmd: { type: "session", by: 1 }, gAt: null };
+    case "v":
+      return { cmd: { type: "voice" }, gAt: null };
     case "escape":
       return { cmd: { type: "escape" }, gAt: null };
     default:
@@ -198,6 +201,8 @@ export interface KeyEnv {
   focusLine(): boolean;
   /** N 의 등록이 없을 때(자리마다 기본) */
   fallbackNew(): boolean;
+  /** V: 말로 조작 켜기·끄기(O-43) — 못 쓰는 브라우저면 false */
+  voice(): boolean;
 }
 
 export interface KeyEventLike extends KeyLike {
@@ -305,6 +310,9 @@ export function createKeymap(env: KeyEnv): (e: KeyEventLike) => void {
         else done = false;
         break;
       }
+      case "voice":
+        done = env.voice();
+        break;
       case "escape":
         break;
     }
@@ -338,7 +346,7 @@ export function focusRow(el: HTMLElement): void {
 /** OTTO 줄(보이는 것) → 없으면 세션 지시 칸 */
 const LINE_SELECTORS = ["textarea.shell-line__input", ".ccs-composer textarea"];
 
-export function domKeyEnv(p: { go(to: GoTarget): void; back(): boolean; sheetOpen(): boolean; setSheet(open: boolean): void; setPending(on: boolean): void; fallbackNew(): boolean }): KeyEnv {
+export function domKeyEnv(p: { go(to: GoTarget): void; back(): boolean; sheetOpen(): boolean; setSheet(open: boolean): void; setPending(on: boolean): void; fallbackNew(): boolean; voice(): boolean }): KeyEnv {
   return {
     ...p,
     now: () => Date.now(),
@@ -393,7 +401,7 @@ export interface SheetRow {
   keys: string[];
   label: string;
 }
-export function sheetGroups(findKey: string): { title: string; rows: SheetRow[] }[] {
+export function sheetGroups(findKey: string, voice = false): { title: string; rows: SheetRow[] }[] {
   return [
     { title: "가기", rows: GO_KEYS.map((g) => ({ keys: ["G", g.key.toUpperCase()], label: g.label })) },
     {
@@ -411,6 +419,7 @@ export function sheetGroups(findKey: string): { title: string; rows: SheetRow[] 
         { keys: ["/"], label: "OTTO 줄에 쓰기" },
         { keys: ["N"], label: "여기서 새로 — 작업실은 새 세션, 심부름은 맡기기" },
         { keys: ["[", "]"], label: "앞 · 뒤 세션" },
+        ...(voice ? [{ keys: ["V"], label: "말로 조작 켜기 · 끄기" }] : []),
         { keys: [findKey], label: "찾기" },
         { keys: ["?"], label: "이 표" },
       ],

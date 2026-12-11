@@ -1,5 +1,7 @@
 // 단축키 층(O-38): window keydown 하나(keys.ts createKeymap) + 「G…」 표시 + 단축키 표(? · ⌘K 「단축키」 · 나와 OTTO).
 // 자리는 useRovingList(J/K 목록)·useKeyAction(N·[ ])으로 등록한다. 폰(손가락만)에서는 표시를 숨긴다(keys.css).
+import { voiceMode } from "../voice/voice-mode.ts";
+import { toggleVoiceAnywhere } from "../voice/voice-toggle.tsx";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { createKeymap, domKeyEnv, KEYSHEET_EVENT, registerAction, registerList, sheetGroups, type GoTarget, type KeyActionName } from "./keys.ts";
@@ -42,6 +44,7 @@ export function KeyLayer({ go, back, fallbackNew, findKey }: { go: (to: GoTarget
         go: (to) => p.current.go(to),
         back: () => p.current.back(),
         fallbackNew: () => p.current.fallbackNew(),
+        voice: toggleVoiceAnywhere,
         sheetOpen: () => sheetRef.current,
         setSheet: (o) => {
           sheetRef.current = o;
@@ -75,7 +78,7 @@ export function KeyLayer({ go, back, fallbackNew, findKey }: { go: (to: GoTarget
 
 /** 단축키 표: 가운데 뜨는 한 장. Esc·? 로 닫음(KeyLayer), 바깥을 누르거나 「닫기」 */
 export function KeySheet({ findKey, onClose, portal = true }: { findKey: string; onClose: () => void; portal?: boolean }) {
-  const groups = useMemo(() => sheetGroups(findKey), [findKey]);
+  const groups = useMemo(() => sheetGroups(findKey, voiceMode.supported), [findKey]);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
