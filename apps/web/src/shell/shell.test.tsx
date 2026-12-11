@@ -386,7 +386,7 @@ describe("데스크(§4.2)", () => {
     expect(lineOf(renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "", receipt: { key: 1, what: "넣었어요" } })} tab="today" onOpen={() => {}} />))).toBe("idle");
   });
   it("자리표시는 자리마다 한 줄", () => {
-    expect(TABS.map((t) => placeholderOf(t.tab, null))).toEqual(["OTTO 에게", "목표를 이야기하기", "한 줄 적기", "#프로젝트 에 시키기", "들은 것을 묻기"]);
+    expect(TABS.map((t) => placeholderOf(t.tab, null))).toEqual(["OTTO 에게", "목표를 이야기하기", "한 줄 적기", "OTTO 에게", "#프로젝트 에 시키기", "들은 것을 묻기"]);
     // 방: 토큰이 줄 앞에 그려지면 자리표시는 그 뒤 말만, 토큰을 지우면 평소 OTTO
     expect(placeholderOf("workshop", { name: "이사 준비" }, true)).toBe("에 시키기");
     expect(placeholderOf("workshop", { name: "이사 준비" })).toBe("OTTO 에게");
@@ -400,7 +400,7 @@ describe("데스크(§4.2)", () => {
     expect(off).not.toContain("shell-line__token");
     expect(off).toContain('placeholder="OTTO 에게"');
   });
-  it("쉼: OTTO 점 + 명조 자리표시 + 마이크, 아래 자리 줄 낱말 다섯(아이콘 탭 없음)", () => {
+  it("쉼: OTTO 점 + 명조 자리표시 + 마이크, 아래 자리 줄 낱말 여섯(아이콘 탭 없음)", () => {
     const places = <PlaceRow current="records" alerts={placeAlerts(none)} hashOf={hashOf as never} />;
     const h = renderToStaticMarkup(<Desk line={fakeLine()} tab="records" places={places} onOpen={() => {}} />);
     expect(h).toContain('data-state="idle"');
@@ -408,7 +408,7 @@ describe("데스크(§4.2)", () => {
     expect(h).toContain('placeholder="한 줄 적기"');
     expect(h).toContain("shell-line__mic");
     const words = [...h.matchAll(/class="shell-place__word">([^<]+)</g)].map((m) => m[1]);
-    expect(words).toEqual(["오늘", "계획", "기록", "작업실", "들은 것"]);
+    expect(words).toEqual(["오늘", "계획", "기록", "심부름", "작업실", "들은 것"]);
     expect(h).toMatch(/class="shell-place shell-place--on" href="#\/records" aria-current="page"/);
     expect(h).not.toContain("<svg class=\"d-icon\" width=\"21\"");
   });
@@ -503,7 +503,7 @@ describe("자리 줄(§4.2)", () => {
 });
 
 describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", () => {
-  const contents = <ContentsColumn current="today" currentProject={null} lines={{ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "", workshop: "승인 기다림 1", heard: "듣는 중" }} alerts={placeAlerts(none)} projects={[{ id: "p1", name: "OTTO 새 화면", approvals: 1, quiet: false }, { id: "p2", name: "가족 사진첩", approvals: 0, quiet: true }]} hashOf={hashOf as never} onMe={() => {}} alert={false} />;
+  const contents = <ContentsColumn current="today" currentProject={null} lines={{ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "", errands: "확인 필요 1", workshop: "승인 기다림 1", heard: "듣는 중" }} alerts={placeAlerts(none)} projects={[{ id: "p1", name: "OTTO 새 화면", approvals: 1, quiet: false }, { id: "p2", name: "가족 사진첩", approvals: 0, quiet: true }]} hashOf={hashOf as never} onMe={() => {}} alert={false} />;
   it("폰: 지면 + 상태 점 + 데스크, 목차 단·여백 단 없음", () => {
     const h = renderToStaticMarkup(
       <Frame route={route("#/today")} layout="phone" onBack={() => {}} contents={contents} margin={<p>여백</p>} desk={<div className="shell-desk" />} status={<StatusDotView state="open" />}>
@@ -535,10 +535,10 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(s).not.toContain("shell-margin");
     expect(s).toContain("data-session");
   });
-  it("목차 단: 워드마크 · 01 오늘 … 05 들은 것 + 요약, 프로젝트(내 차례 표시 없음), 나와 OTTO", () => {
+  it("목차 단: 워드마크 · 01 오늘 … 06 들은 것 + 요약, 프로젝트(내 차례 표시 없음), 나와 OTTO", () => {
     const h = renderToStaticMarkup(contents);
     expect(h).toContain("d-wordmark");
-    expect([...h.matchAll(/shell-toc__no" aria-hidden="true">(\d+)</g)].map((m) => m[1])).toEqual(["01", "02", "03", "04", "05"]);
+    expect([...h.matchAll(/shell-toc__no" aria-hidden="true">(\d+)</g)].map((m) => m[1])).toEqual(["01", "02", "03", "04", "05", "06"]);
     expect(h).toContain("할 일 3 · 일정 2");
     expect(h).toMatch(/shell-toc shell-toc--on" href="#\/today"/);
     expect(h).not.toContain("shell-proj--mine");
@@ -547,7 +547,7 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
     expect(h).toContain("나와 OTTO");
     // 켜진 자리(오늘)에는 알림 점 없이 낭독 글만, 꺼진 자리(계획)는 알림 점(J1-5)
     const alerted = renderToStaticMarkup(
-      <ContentsColumn current="today" currentProject={null} lines={{ today: "", plan: "", records: "", workshop: "", heard: "" }} alerts={placeAlerts({ ...none, momo: { n: 1, label: "승인 대기 1건" } }, { planDue: true })} projects={[]} hashOf={hashOf as never} onMe={() => {}} alert={false} />,
+      <ContentsColumn current="today" currentProject={null} lines={{ today: "", plan: "", records: "", errands: "", workshop: "", heard: "" }} alerts={placeAlerts({ ...none, momo: { n: 1, label: "승인 대기 1건" } }, { planDue: true })} projects={[]} hashOf={hashOf as never} onMe={() => {}} alert={false} />,
     );
     expect(alerted).toContain('오늘<span class="d-sr"> — 승인 대기 1건</span>');
     expect(alerted).toContain('계획<span class="shell-toc__alert" aria-label="돌아볼 때" role="img"></span>');
@@ -698,7 +698,7 @@ describe("살아 있는 요약(/api/today)", () => {
       g2: { state: "listening", battery: null, talksToday: 2 },
     } as unknown as TodayView;
     const s = summariesOf(v);
-    expect(s.lines).toEqual({ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "아직 일기 · 식사 외 1", workshop: "승인 기다림 1", heard: "듣는 중" });
+    expect(s.lines).toEqual({ today: "할 일 3 · 일정 2", plan: "이번 주 2/4", records: "아직 일기 · 식사 외 1", errands: "", workshop: "승인 기다림 1", heard: "듣는 중" });
     expect(s.projects.map((p) => p.name)).toEqual(["내것", "움직임", "조용"]);
     expect(s.listening).toBe(true);
     expect(orderProjects([])).toEqual([]);

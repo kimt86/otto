@@ -113,7 +113,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
       className="ws-list__foot"
       items={[
         { label: "모든 세션", href: "#/workshop/sessions" },
-        { label: "맡긴 일", href: "#/workshop/aside" },
+        { label: "심부름", href: "#/errands" },
         ...(archived.length ? [{ label: vault ? "보관함 접기" : `보관함 ${archived.length}`, onClick: () => setVault((v) => !v), ...(vault ? { current: true } : {}) }] : []),
         ...(onCreate ? [{ label: "+ 프로젝트", onClick: onCreate }] : []),
       ]}

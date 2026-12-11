@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { ACCOUNT_RE, type AsideCli, type AsideInspect, type AsideProfiles, type AsideSessionInfo } from "./aside-cli.ts";
+import { errandFacts, settle, type Errand } from "./errand.ts";
 import { suggestTaskProjects, type TaskProjectPick } from "./suggest.ts";
 import { readTranscript, transcriptPath } from "./transcript.ts";
 
@@ -130,6 +131,8 @@ type Row = Record<string, unknown>;
 const sourceOf = (v: unknown): ChatSource => (v === "aside" || v === "master" ? v : "otto");
 const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
+/** 「확인함」 표시 열쇠(aside_kv) */
+const seenKey = (chatId: string) => `errand.seen.${chatId}`;
 const chatOf = (r: Row): AsideChat => ({
   id: String(r.id),
   asideId: s(r.aside_id),
@@ -242,6 +245,58 @@ export class TaskService {
 
   listChats(limit = 200): AsideChat[] {
     return (this.db.prepare("SELECT * FROM aside_chats ORDER BY updated_at DESC LIMIT ?").all(limit) as Row[]).map(chatOf);
+  }
+
+  // ── 심부름(O-31) ─────────────
+
+  /** 대화에 심부름 사실(묶음 · 까닭 · 물음 줄 · 한 줄 결과)을 붙인다 — 대화마다 마지막 말과 마지막 Aside 답을 한 번에 읽는다 */
+  withFacts(chats: AsideChat[]): Errand[] {
+    if (!chats.length) return [];
+    const ids = chats.map((c) => c.id);
+    const marks = ids.map(() => "?").join(",");
+    const lastRows = this.db
+      .prepare(
+        `SELECT m.chat_id, m.role, m.kind FROM aside_messages m JOIN (SELECT chat_id, MAX(id) AS id FROM aside_messages WHERE chat_id IN (${marks}) GROUP BY chat_id) x ON x.id = m.id`,
+      )
+      .all(...ids) as { chat_id: string; role: string; kind: string }[];
+    const ansRows = this.db
+      .prepare(
+        `SELECT m.chat_id, m.text FROM aside_messages m JOIN (SELECT chat_id, MAX(id) AS id FROM aside_messages WHERE kind = 'answer' AND chat_id IN (${marks}) GROUP BY chat_id) x ON x.id = m.id`,
+      )
+      .all(...ids) as { chat_id: string; text: string }[];
+    const last = new Map(lastRows.map((r) => [r.chat_id, { role: r.role as "me" | "aside", kind: r.kind as MessageKind }]));
+    const ans = new Map(ansRows.map((r) => [r.chat_id, String(r.text)]));
+    const seenRows = this.db.prepare(`SELECT key, value FROM aside_kv WHERE key IN (${marks})`).all(...ids.map(seenKey)) as { key: string; value: string }[];
+    const seen = new Map(seenRows.map((r) => [r.key, r.value]));
+    const now = this.d.now().getTime();
+    return chats.map((c) => ({ ...c, ...settle(errandFacts(c, last.get(c.id) ?? null, ans.get(c.id) ?? null), { seen: seen.get(seenKey(c.id)) === c.updatedAt, updatedAt: c.updatedAt, now }) }));
+  }
+
+  /** 「확인함」: 확인 필요 심부름을 끝남 묶음으로(지금 updatedAt 에 묶음 — 새로 움직이면 다시 확인 필요가 될 수 있다) */
+  errandSeen(id: string, actor = "me"): Errand {
+    const c = this.chat(id);
+    if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    this.db.prepare("INSERT INTO aside_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(seenKey(id), c.updatedAt);
+    this.d.audit(actor, "aside.seen", id, {});
+    this.d.publish("tasks.updated", { chatId: id, status: c.status });
+    return this.errand(id)!;
+  }
+
+  /** 심부름 목록(최근 순) */
+  errands(limit = 200): Errand[] {
+    return this.withFacts(this.listChats(limit));
+  }
+
+  /** 심부름 하나 */
+  errand(id: string): Errand | null {
+    const c = this.chat(id);
+    return c ? this.withFacts([c])[0]! : null;
+  }
+
+  /** 심부름 수: 확인 필요 · 하는 중(자리 줄 숫자·목차 단 한 줄) */
+  errandCounts(): { check: number; running: number } {
+    const recent = this.errands(200);
+    return { check: recent.filter((e) => e.state === "check").length, running: recent.filter((e) => e.state === "running").length };
   }
 
   // ── 프로젝트 묶기(U34, O-19) ─────────────

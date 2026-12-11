@@ -1,4 +1,5 @@
-// 맡긴 일(Aside) — 작업실 안 #/workshop/aside(tasks-nav.ts). docs/design.md §3 부품과 §5.4 작업실 말투로 새로 짠 화면(J1-1, 2026-12-09).
+// 심부름(Aside 맡긴 일)의 대화·대본·마스터·자세히 맡기기 — #/errands/…(tasks-nav.ts). 첫 화면(목록)은 O-31 부터 errands.tsx ErrandsHome.
+// docs/design.md §3 부품과 §5.4 작업실 말투로 새로 짠 화면(J1-1, 2026-12-09). 아래 「목록(TaskList)」 설명은 옛 판(O-31 전) 기록이다.
 // 모양은 옛 화면(떠 있는 + 단추·회색 판 줄·색 상태 점·테두리 입력창)에서 아무것도 가져오지 않았다. 자료·호출은 tasks-model.ts·api.ts 그대로.
 //   목록(TaskList): display 「맡긴 일」 + OTTO 문장(「확인할 일」을 누르면 그 장으로) + 낱말 링크(새로 맡기기 · 마스터 · 새로 읽기)
 //     → 인주 label 장 「확인 필요 n」(맨 위, §5.4) → 장 「도는 중」 → 장 「지난 일」(프로필이 둘 이상이면 label 소제목) → 장 「대본」.
@@ -21,15 +22,14 @@ import { MD_PLUGINS } from "./markdown-links.ts";
 import { DictateButton } from "./dictate-button.tsx";
 import { drafts, useDraft } from "./drafts.ts";
 import { TASKS_HASH, TASKS_MASTER_HASH, TASKS_NEW_HASH, taskChatHash, taskScriptHash } from "./tasks-nav.ts";
+import { CHECK_WORD, errandState } from "./errands-model.ts";
 import { ago } from "./sessions.tsx";
 import {
   asideImageSrc,
-  chatGroups,
   durationText,
   extractScripts,
   ofProfile,
   pickProfile,
-  profileGroups,
   profileName,
   PROJECT_AUTO,
   PROJECT_NONE,
@@ -154,7 +154,8 @@ function useProjects(): Project[] {
 /** 상태 낱말(색 점 대신 낱말): 도는 중 + 숨쉬는 점 · 끝남 ink-3 · 확인 필요 인주 · 멈춤 ink-3 */
 export type TaskState = "running" | "done" | "check" | "stopped";
 export const TASK_WORD: Record<TaskState, string> = { running: "도는 중", done: "끝남", check: "확인 필요", stopped: "멈춤" };
-const chatState = (s: TaskChat["status"]): TaskState => (s === "failed" ? "check" : s);
+/** 대화 → 상태 낱말(core 심부름 사실 state 가 있으면 그것 — 물음으로 끝난 답도 확인 필요) */
+const chatState = (c: Pick<TaskChat, "status" | "state">): TaskState => errandState(c);
 const runState = (s: TaskScriptRun["status"]): TaskState => (s === "ok" ? "done" : s === "failed" ? "check" : "running");
 
 export function StateText({ state, children }: { state: TaskState; children?: ReactNode }) {
@@ -192,13 +193,13 @@ const sinceText = (sec: number) => (sec < 60 ? `${sec}초` : `${Math.floor(sec /
 const join = (xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(" · ");
 
 /** 지면 머리: 위 label(맡긴 일 · …) + 명조 표제 + 아래 한 줄(상태·낱말 링크) */
-function Head({ crumb = true, eyebrow, title, size = "display", below }: { crumb?: boolean; eyebrow?: string; title: ReactNode; size?: "display" | "title"; below?: ReactNode }) {
+export function Head({ crumb = true, eyebrow, title, size = "display", below }: { crumb?: boolean; eyebrow?: string; title: ReactNode; size?: "display" | "title"; below?: ReactNode }) {
   return (
     <header className="tasks-head">
       <p className="t-label tasks-head__eyebrow">
         {crumb ? (
           <a className="tasks-head__crumb" href={TASKS_HASH}>
-            맡긴 일
+            심부름
           </a>
         ) : (
           "Aside"
@@ -216,15 +217,11 @@ const Wait = () => <div className="tasks-wait" aria-busy="true" aria-label="읽�
 
 // ── 목록 ─────────────────────────────
 
-/** 프로필 묶음 하나에 처음 보일 줄 수(나머지는 「n개 더」) */
-const GROUP_ROWS = 5;
 const SOURCE_WORD: Record<TaskChat["source"], string> = { otto: "", aside: "직접", master: "마스터가 맡김" };
 
-const runLast = (r: TaskScriptRun | null, now: number) =>
-  !r ? "아직 안 돌림" : r.status === "running" ? "도는 중" : join([r.status === "failed" ? "실패" : "성공", r.ms !== null ? durationText(r.ms) : "", ago(r.endedAt ?? r.startedAt, now)]);
 
 /** 새로 읽기: 맥의 Aside 에서 직접 한 대화를 지금 가져온다 */
-function useSync(onReload?: () => void): WordLinkProps {
+export function useSync(onReload?: () => void): WordLinkProps {
   const [busy, setBusy] = useState(false);
   return {
     label: busy ? "읽는 중" : "새로 읽기",
@@ -249,214 +246,12 @@ const COUNT_WORD = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일�
 /** 1~10 은 낱말(하나·둘…), 그 위는 「11개」 */
 export const countWord = (n: number) => COUNT_WORD[n] ?? `${n}개`;
 
-/** 「확인 필요」 장의 id(OTTO 문장의 「확인할 일」이 이리로 뛴다) */
-export const CHECK_ID = "tasks-check";
-
-/** 목록 머리의 OTTO 문장 조각: 도는 것 · 확인할 것(「확인할 일」 낱말과 그 뒤) · 할 일 없음 */
-function listSayParts(data: TaskListData, running: number): { run: string; check: [string, string] | null; idle: string } {
-  const check = data.chats.filter((c) => c.status === "failed").length;
-  const m = data.master?.running ? 1 : 0;
-  return {
-    run: running + m ? `지금 도는 일이 ${countWord(running + m)} 있어요.` : "",
-    check: check ? [`확인할 일${running + m ? "도" : "이"}`, ` ${countWord(check)} 있어요.`] : null,
-    idle: !running && !m && !check && data.chats.length ? "도는 일은 없어요. 맡긴 일은 모두 끝났어요." : "",
-  };
-}
-
-/** 목록 머리의 OTTO 한두 문장(지금 도는 것 · 확인할 것). 할 말이 없으면 null */
-export function listSay(data: TaskListData, running: number): string | null {
-  const x = listSayParts(data, running);
-  const s = [x.run, x.check ? x.check.join("") : "", x.idle].filter(Boolean).join(" ");
-  return s || null;
-}
-
-/** OTTO 문장. 「확인할 일」은 낱말 링크 — 누르면 「확인 필요」 장으로 뛴다 */
-function ListSay({ data, running }: { data: TaskListData; running: number }) {
-  const x = listSayParts(data, running);
-  if (!x.run && !x.check && !x.idle) return null;
-  const jump = x.check ? (
-    <>
-      <button
-        type="button"
-        className="tasks-jump"
-        onClick={() => {
-          const el = document.getElementById(CHECK_ID);
-          if (typeof el?.scrollIntoView === "function") el.scrollIntoView({ block: "start", behavior: "smooth" });
-        }}
-      >
-        {x.check[0]}
-      </button>
-      {x.check[1]}
-    </>
-  ) : null;
-  if (x.idle) return <Lead>{x.idle}</Lead>;
-  return <Lead>{x.run ? [x.run, jump] : [jump]}</Lead>;
-}
-
-/** 빈 목록 예시(누르면 새로 맡기기 입력칸에 채움) */
-export const TASK_EXAMPLES = ["다음 달 하프 마라톤 대회를 찾아 줘", "이사 업체 세 곳 견적을 표로 비교해 줘", "장바구니에 담아 둔 것 중 품절된 것 알려 줘"];
-
-export function TaskList({
-  data,
-  current,
-  now,
-  projects = [],
-  onReload,
-}: {
-  data: TaskListData | null;
-  current: { chat?: string; script?: number; fresh?: boolean; master?: boolean };
-  now: number;
-  projects?: { key: string; name: string }[];
-  onReload?: () => void;
-}) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const sync = useSync(onReload);
-  const p = data?.profiles ?? null;
-  const def = p?.defaultAccount ?? null;
-  const shown = data && p ? listedProfiles(data, p) : [];
-  const nameOf = (account: string | null) => {
-    const x = shown.find((y) => y.account === (account ?? def));
-    return x ? profileName(x, shown).name : "";
-  };
-  const projName = (id: string | null) => (id ? (projects.find((x) => x.key === id)?.name ?? "") : "");
-  const g = data ? chatGroups(data.chats) : null;
-  // 확인 필요(실패)는 — 「지난 일」 묶음에서 빼서 맨 위 장으로
-  const checks = g ? g.rest.filter((c) => c.status === "failed") : [];
-  const past = g ? g.rest.filter((c) => c.status !== "failed") : [];
-  const groups = g ? (p ? profileGroups(past, shown, def) : [{ profile: null, items: past }]).filter((x) => x.items.length > 0) : [];
-  const live = g?.running ?? [];
-  const master = data?.master ?? null;
-  const empty = !!data && data.chats.length === 0 && data.scripts.length === 0;
-  const links: WordLinkProps[] = [
-    { label: "새로 맡기기", href: TASKS_NEW_HASH, ...(data?.available === false ? {} : { seal: true }) },
-    ...(master ? [{ label: "마스터", href: TASKS_MASTER_HASH, current: !!current.master }] : []),
-    ...(data?.available ? [sync] : []),
-  ];
-  return (
-    <article className="ws-page tasks tasks--list" aria-label="맡긴 일">
-      <Head
-        crumb={false}
-        eyebrow="웹 일을 대신"
-        title="맡긴 일"
-        below={
-          <>
-            {data && <ListSay data={data} running={live.length} />}
-            <WordLinks className="tasks-head__links" items={links} />
-            {data && !data.available && <p className="t-caption tasks-head__note">지금은 Aside 에 닿지 않아요. 지난 일과 대본은 읽을 수 있어요.</p>}
-          </>
-        }
-      />
-      {!data || !g ? (
-        <Wait />
-      ) : empty ? (
-        <EmptyLine
-          sentence="아직 맡긴 일이 없어요."
-          sub="웹에서 해야 할 일을 Aside 에게 맡기면 여기 쌓여요."
-          examples={TASK_EXAMPLES}
-          onExample={(x) => {
-            drafts.set("tasks:new", x);
-            location.hash = TASKS_NEW_HASH;
-          }}
-        />
-      ) : (
-        <div className="tasks-chapters">
-          {checks.length > 0 && (
-            <Chapter id={CHECK_ID} small title={`확인 필요 ${checks.length}`} className="tasks-ch tasks-ch--check">
-              <ul className="tasks-lines">
-                {checks.map((c) => (
-                  <TaskRow
-                    key={c.id}
-                    href={taskChatHash(c.id)}
-                    on={current.chat === c.id}
-                    title={c.title}
-                    last={join([c.error, nameOf(c.account), projName(c.projectId), ago(c.updatedAt, now)])}
-                  />
-                ))}
-              </ul>
-            </Chapter>
-          )}
-          {(live.length > 0 || master?.running) && (
-            <Chapter title="도는 중" className="tasks-ch tasks-ch--live">
-              <ul className="tasks-lines">
-                {master?.running && <TaskRow href={TASKS_MASTER_HASH} on={!!current.master} title="마스터" last="여러 프로필에 나눠 맡기는 중" pulse />}
-                {live.map((c) => (
-                  <TaskRow
-                    key={c.id}
-                    href={taskChatHash(c.id)}
-                    on={current.chat === c.id}
-                    title={c.title}
-                    pulse
-                    last={join([c.progress ?? "하는 중", nameOf(c.account), c.turnAt ? ago(c.turnAt, now) : ""])}
-                  />
-                ))}
-              </ul>
-            </Chapter>
-          )}
-          {groups.length > 0 && (
-            <Chapter title="지난 일" className="tasks-ch">
-              {groups.map(({ profile, items }) => {
-                const key = profile?.account ?? "-";
-                const label = profile ? profileName(profile, shown).name : "다른 프로필";
-                const more = open.has(key) ? 0 : Math.max(0, items.length - GROUP_ROWS);
-                const rows = more ? items.slice(0, GROUP_ROWS) : items;
-                return (
-                  <section key={key} className="tasks-group" aria-label={`${label} ${items.length}`}>
-                    {groups.length > 1 && (
-                      <h3 className="t-label tasks-group__name">
-                        {label}
-                        {profile && !profile.connected && <span className="tasks-group__off"> · 닫힘</span>}
-                      </h3>
-                    )}
-                    <ul className="tasks-lines">
-                      {rows.map((c) => (
-                        <TaskRow
-                          key={c.id}
-                          href={taskChatHash(c.id)}
-                          on={current.chat === c.id}
-                          title={c.title}
-                          state={chatState(c.status)}
-                          last={join([SOURCE_WORD[c.source], projName(c.projectId), ago(c.updatedAt, now)])}
-                        />
-                      ))}
-                    </ul>
-                    {more > 0 && (
-                      <p className="tasks-group__more">
-                        <WordLink label={`${more}개 더`} onClick={() => setOpen((s) => new Set([...s, key]))} />
-                      </p>
-                    )}
-                  </section>
-                );
-              })}
-            </Chapter>
-          )}
-          {data.scripts.length > 0 && (
-            <Chapter title="대본" meta="저장해 두고 다시 돌리는 일" className="tasks-ch">
-              <ul className="tasks-lines">
-                {data.scripts.map((s) => (
-                  <TaskRow
-                    key={s.id}
-                    href={taskScriptHash(s.id)}
-                    on={current.script === s.id}
-                    title={s.name}
-                    state={s.lastRun?.status === "running" ? "running" : s.lastRun?.status === "failed" ? "check" : undefined}
-                    last={join([nameOf(s.account), runLast(s.lastRun, now)])}
-                  />
-                ))}
-              </ul>
-            </Chapter>
-          )}
-        </div>
-      )}
-    </article>
-  );
-}
-
 // ── 입력 한 줄(지면 끝) ─────────────────────────────
 
-const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+export const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 /** 글 높이만큼 자라는 입력(최대 줄 수까지) */
-function useGrow(el: React.RefObject<HTMLTextAreaElement | null>, value: string, max = 5) {
+export function useGrow(el: React.RefObject<HTMLTextAreaElement | null>, value: string, max = 5) {
   useEffect(() => {
     const t = el.current;
     if (!t) return;
@@ -900,11 +695,16 @@ export function workingText(chat: Pick<TaskChat, "progress">, messages: TaskMess
   return chat.progress && chat.progress.trim() !== lastSaid ? chat.progress : null;
 }
 
-/** 대화 머리: 눈썹 글 · 표제 · 상태 낱말 줄. 확인 필요면 까닭 한 줄 + 낱말 「이어서 말하기」(입력으로 뛴다) */
-export function ChatHead({ chat, profiles, onStop, onJump }: { chat: TaskChat; profiles?: AsideProfiles | null | undefined; onStop?: () => void; onJump?: () => void }) {
+/**
+ * 대화 머리: 눈썹 글 · 표제 · 상태 낱말 줄. 확인 필요면 까닭 한 줄(실패 까닭 · Aside 의 물음) + 낱말 「이어서 말하기」(입력으로 뛴다) · 「확인함」.
+ * 끝났으면 결과 한 줄을 표제 아래 lead 로(O-31 — 「결과 요약이 위에」). 결제·보내기·로그인 물음은 답을 보내야만 Aside 가 이어 간다(caption 으로 밝힘).
+ */
+export function ChatHead({ chat, profiles, onStop, onJump, onSeen }: { chat: TaskChat; profiles?: AsideProfiles | null | undefined; onStop?: () => void; onJump?: () => void; onSeen?: () => void }) {
   const running = chat.status === "running";
-  const state = chatState(chat.status);
+  const state = chatState(chat);
   const gone = isGoneChat(chat);
+  const why = state === "check" ? (chat.why === "failed" || !chat.why ? chat.error : chat.ask) : null;
+  const word = state === "check" && chat.why ? CHECK_WORD[chat.why] : undefined;
   return (
     <Head
       eyebrow={join([profileLabel(profiles, chat.account), SOURCE_WORD[chat.source]])}
@@ -913,12 +713,15 @@ export function ChatHead({ chat, profiles, onStop, onJump }: { chat: TaskChat; p
       below={
         <>
           <p className="tasks-head__state">
-            {!running && <StateText state={state} />}
+            {!running && <StateText state={state}>{word ? `${TASK_WORD.check} · ${word}` : undefined}</StateText>}
             <span className="t-caption">{dayTime(chat.createdAt)} 시작</span>
             {running && <WordLink label="멈추기" {...(onStop ? { onClick: onStop } : {})} />}
-            {state === "check" && !gone && <WordLink label="이어서 말하기" {...(onJump ? { onClick: onJump } : {})} />}
+            {state === "check" && !gone && <WordLink label={chat.why === "failed" || !chat.why ? "이어서 말하기" : "답하기"} {...(onJump ? { onClick: onJump } : {})} />}
+            {state === "check" && onSeen && <WordLink label="확인함" ariaLabel="확인함 — 끝남으로 옮기기(Aside 에는 아무것도 보내지 않아요)" onClick={onSeen} />}
           </p>
-          {state === "check" && chat.error && <p className="t-body tasks-head__why">{chat.error}</p>}
+          {why && <p className={`t-body tasks-head__why${chat.why === "asks" || chat.why === "consent" ? " tasks-head__why--ask" : ""}`}>{why}</p>}
+          {state === "check" && chat.why === "consent" && <p className="t-caption tasks-head__note">결제·보내기·로그인은 답을 보내야만 Aside 가 이어서 해요.</p>}
+          {state !== "check" && !running && chat.result && <p className="t-lead tasks-result">{chat.result}</p>}
         </>
       }
     />
@@ -946,13 +749,13 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
   useEffect(() => load(), [load, signal]);
   // 새 말이 오면 끝(입력 줄)이 보이게. 도는 중 · 확인 필요는 처음부터 끝에서 연다
   const count = data ? data.messages.length + (data.chat.progress ? 1 : 0) : 0;
-  useScrollOnMore(end, count, data ? data.chat.status === "running" || data.chat.status === "failed" : false);
+  useScrollOnMore(end, count, data ? data.chat.status === "running" || chatState(data.chat) === "check" : false);
 
   if (missing)
     return (
       <article className="ws-page tasks">
         <Head title="대화" />
-        <EmptyLine sentence="이 대화를 찾을 수 없어요." action={<WordLink label="맡긴 일로" href={TASKS_HASH} />} />
+        <EmptyLine sentence="이 심부름을 찾을 수 없어요." action={<WordLink label="심부름으로" href={TASKS_HASH} />} />
       </article>
     );
   if (!data)
@@ -974,9 +777,17 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
       })
       .catch(onError);
   const draftKey = `tasks:${chat.id}`;
+  // Aside 가 묻고 끝냈으면(심부름 확인 필요 · 물음/승인) 입력은 「답하기」
+  const asked = chatState(chat) === "check" && (chat.why === "asks" || chat.why === "consent");
   return (
     <article className="ws-page tasks tasks--chat" aria-label={chat.title}>
-      <ChatHead chat={chat} profiles={profiles} onStop={() => void act(api.taskStop(chat.id), "멈추라고 했어요")} onJump={() => focusLine(draftKey)} />
+      <ChatHead
+        chat={chat}
+        profiles={profiles}
+        onStop={() => void act(api.taskStop(chat.id), "멈추라고 했어요")}
+        onJump={() => focusLine(draftKey)}
+        onSeen={() => void act(api.errandSeen(chat.id), "끝남으로 옮겼어요")}
+      />
       <ol className="tasks-talk">
         {messages.map((m) => (
           <TaskMessageView key={m.id} m={m} title={chat.title} chatId={chat.id} onSaved={onListChanged} onError={onError} />
@@ -989,8 +800,8 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
         ) : (
           <TaskLine
             draftKey={draftKey}
-            label={running ? "끼어들어 말하기" : "이어서 말하기"}
-            placeholder={running ? "끼어들어 말하기" : "이어서 말하기"}
+            label={running ? "끼어들어 말하기" : asked ? "Aside 에게 답하기" : "이어서 말하기"}
+            placeholder={running ? "끼어들어 말하기" : asked ? "Aside 에게 답하기" : "이어서 말하기"}
             onSend={(t) => void (running ? act(api.taskSteer(chat.id, t), "끼어들어 말했어요") : act(api.taskSay(chat.id, t)))}
           />
         )}
@@ -1219,7 +1030,7 @@ function Dispatch({ cards, chats }: { cards: { id: number; card: NonNullable<Mas
           const verb = !card.ok ? "못 함" : card.kind === "follow_up" ? "이어서" : card.kind === "stop" ? "멈춤" : "";
           const who = join([card.profile ?? "?", verb]);
           const task = card.task || (card.ok ? "" : "까닭 없음");
-          if (card.chatId && card.ok) return <TaskRow key={id} href={taskChatHash(card.chatId)} title={task} state={chat ? chatState(chat.status) : undefined} last={who} />;
+          if (card.chatId && card.ok) return <TaskRow key={id} href={taskChatHash(card.chatId)} title={task} state={chat ? chatState(chat) : undefined} last={who} />;
           return (
             <li key={id} className="tasks-line">
               <span className="tasks-line__in">
@@ -1385,33 +1196,4 @@ export function MasterView({ signal, list, onError }: { signal: number; list: Ta
       </div>
     </article>
   );
-}
-
-/** 맡긴 일 자리: 목록(폰·넓은 화면 같음) · 새로 맡기기 · 대화 · 대본 · 마스터 */
-export function TasksSpace({
-  route,
-  list,
-  signal,
-  now,
-  onListChanged,
-  onError,
-}: {
-  route: { chat?: string; script?: number; fresh?: boolean; master?: boolean };
-  list: TaskListData | null;
-  /** 옛 꼴 맞춤(넓은 화면도 목록이 첫 자리다 — docs/open-items/J1-1.md) */
-  wide?: boolean;
-  signal: number;
-  now: number;
-  onListChanged: () => void;
-  onError: (e: unknown) => void;
-}) {
-  const available = list?.available ?? true;
-  const profiles = list?.profiles ?? null;
-  const projects = useProjects();
-  if (route.master) return <MasterView signal={signal} list={list} onError={onError} />;
-  if (route.chat) return <TaskChatView key={route.chat} id={route.chat} signal={signal} now={now} profiles={profiles} onListChanged={onListChanged} onError={onError} />;
-  if (route.script !== undefined)
-    return <TaskScriptView key={route.script} id={route.script} signal={signal} now={now} available={available} profiles={profiles} onListChanged={onListChanged} onError={onError} />;
-  if (route.fresh) return <TaskNew available={available} list={list} now={now} onError={onError} />;
-  return <TaskList data={list} current={route} now={now} projects={projects} onReload={onListChanged} />;
 }

@@ -1,0 +1,144 @@
+// 심부름(O-31) — 묶음·한 줄·#프로젝트 꼬리표 · 첫 화면(입력·세 장·빈 자리) · 대화 머리(물음·승인·결과) · 자리 숫자 · 찾기.
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { TaskChat } from "./api.ts";
+import { ErrandsHome, ErrandsSpace } from "./errands.tsx";
+import { errandGroups, errandLine, errandSummary, errandTag, ERRAND_EXAMPLES } from "./errands-model.ts";
+import { ChatHead } from "./tasks-view.tsx";
+import { placeAlerts } from "./shell/place-row.tsx";
+import { errandItems } from "./palette.ts";
+
+const now = Date.parse("2026-12-11T05:00:00Z");
+const chat = (id: string, o: Partial<TaskChat> = {}): TaskChat => ({
+  id,
+  asideId: "ses",
+  account: null,
+  source: "otto",
+  projectId: null,
+  title: `심부름 ${id}`,
+  status: "done",
+  error: null,
+  progress: null,
+  turnAt: "2026-12-11T04:00:00Z",
+  createdAt: "2026-12-11T03:00:00Z",
+  updatedAt: "2026-12-11T04:30:00Z",
+  ...o,
+});
+
+describe("묶음·한 줄", () => {
+  it("확인 필요 → 하는 중 → 끝남(멈춤 포함), 묶음 안은 최근 것 먼저. state 가 없는 옛 core 는 실패만 확인 필요", () => {
+    const g = errandGroups([
+      chat("a", { updatedAt: "2026-12-11T04:10:00Z" }),
+      chat("b", { status: "running", state: "running", turnAt: "2026-12-11T04:50:00Z" }),
+      chat("c", { status: "done", state: "check", why: "asks", ask: "어느 날로 할까요?", updatedAt: "2026-12-11T04:20:00Z" }),
+      chat("d", { status: "failed", updatedAt: "2026-12-11T04:40:00Z" }),
+      chat("e", { status: "stopped", updatedAt: "2026-12-11T04:45:00Z" }),
+      chat("f", { status: "running", state: "running", turnAt: "2026-12-11T04:55:00Z" }),
+    ]);
+    expect(g.check.map((c) => c.id)).toEqual(["d", "c"]);
+    expect(g.running.map((c) => c.id)).toEqual(["f", "b"]);
+    expect(g.done.map((c) => c.id)).toEqual(["e", "a"]);
+  });
+  it("errandLine: 물음·실패 까닭 / Aside 의 지금 한 줄 / 결과 한 줄 / 멈춤", () => {
+    expect(errandLine(chat("x", { state: "check", ask: "결제할까요?" }))).toBe("결제할까요?");
+    expect(errandLine(chat("x", { status: "failed", error: "로그인 필요" }))).toBe("로그인 필요");
+    expect(errandLine(chat("x", { status: "running", progress: "지도 여는 중" }))).toBe("지도 여는 중");
+    expect(errandLine(chat("x", { status: "running" }))).toBe("시작했어요");
+    expect(errandLine(chat("x", { result: "세 곳을 찾았어요" }))).toBe("세 곳을 찾았어요");
+    expect(errandLine(chat("x", { status: "stopped" }))).toBe("멈췄어요");
+  });
+  it("errandTag: 맨 앞 #프로젝트(이름 길게 맞춤)만 묶고, 모르는 이름·꼬리표 없음은 null(글 그대로)", () => {
+    const ps = [
+      { id: "p1", name: "이사 준비", archivedAt: null },
+      { id: "p2", name: "이사", archivedAt: null },
+    ];
+    expect(errandTag("#이사 준비 업체 견적 비교해 줘", ps)).toEqual({ projectId: "p1", name: "이사 준비", body: "업체 견적 비교해 줘" });
+    expect(errandTag("#이사 박스 주문", ps)).toEqual({ projectId: "p2", name: "이사", body: "박스 주문" });
+    expect(errandTag("#없음 뭔가", ps)).toBeNull();
+    expect(errandTag("주말 갈 곳 찾아 줘", ps)).toBeNull();
+  });
+  it("errandSummary: 확인 필요 n → 하는 중 n → 조용해요", () => {
+    expect(errandSummary({ check: 2, running: 1 })).toBe("확인 필요 2");
+    expect(errandSummary({ check: 0, running: 1 })).toBe("하는 중 1");
+    expect(errandSummary({ check: 0, running: 0 })).toBe("조용해요");
+    expect(errandSummary(null)).toBe("");
+  });
+});
+
+describe("첫 화면", () => {
+  const data = {
+    available: true,
+    chats: [
+      chat("done1", { title: "주말 아이랑 갈 곳", state: "done", result: "서울숲 놀이터 등 세 곳을 찾았어요", projectId: "p1" }),
+      chat("run1", { title: "하프 마라톤 접수", status: "running", state: "running", progress: "대회 일정 페이지 여는 중" }),
+      chat("ask1", { title: "기저귀 주문", state: "check", why: "consent", ask: "장바구니에 담았어요. 결제할까요?" }),
+    ],
+    scripts: [],
+  };
+  const home = (d: Parameters<typeof ErrandsHome>[0]["data"]) => renderToStaticMarkup(<ErrandsHome data={d} now={now} projects={[{ id: "p1", name: "가족", archivedAt: null }]} onReload={() => {}} onError={() => {}} />);
+  it("맨 위 명조 입력 「무엇을 시킬까요?」 + 글이 없으면 ↑ 없음 + #프로젝트 안내, 아래 세 장 차례", () => {
+    const h = home(data);
+    expect(h).toContain('placeholder="무엇을 시킬까요?"');
+    expect(h).toContain("errand-ask__input");
+    expect(h).not.toContain("errand-ask__send");
+    expect(h).toContain("#프로젝트 를 쓰면");
+    expect(h).toMatch(/확인 필요 1<.*기저귀 주문.*승인 필요.*결제할까요\?.*하는 중 1<.*하프 마라톤 접수.*tasks-state__pulse.*대회 일정 페이지 여는 중.*끝남<.*주말 아이랑 갈 곳.*서울숲 놀이터 등 세 곳을 찾았어요.*가족/s);
+    expect(h).toContain('href="#/errands/c/ask1"');
+    // 「내 차례」 말 없음(O-30)
+    expect(h).not.toContain("내 차례");
+  });
+  it("비었으면 명조 한 문장 + 예시 셋(버튼 — 누르면 입력칸에 채움), 읽는 중이면 빈 지면", () => {
+    const h = home({ available: true, chats: [], scripts: [] });
+    expect(h).toContain("아직 시킨 심부름이 없어요.");
+    expect(ERRAND_EXAMPLES).toHaveLength(3);
+    for (const x of ERRAND_EXAMPLES) expect(h).toContain(x);
+    expect(h.match(/class="d-empty__example t-body"/g)).toHaveLength(3);
+    expect(home(null)).toContain('class="tasks-wait" aria-busy="true"');
+  });
+  it("Aside 에 닿지 않으면 입력 아래 한 줄(인주)", () => {
+    expect(home({ ...data, available: false })).toContain("지금은 Aside 에 닿지 않아요");
+  });
+  it("#/errands 첫 자리는 이 화면, #/errands/c/<id> 는 대화", () => {
+    const h = renderToStaticMarkup(<ErrandsSpace path={[]} list={data} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
+    expect(h).toContain('aria-label="심부름"');
+  });
+});
+
+describe("대화 머리", () => {
+  it("Aside 가 물으면 「확인 필요 · 물음」 + 물음 한 줄 + 「답하기」 · 「확인함」", () => {
+    const h = renderToStaticMarkup(<ChatHead chat={chat("q", { state: "check", why: "asks", ask: "어느 날로 할까요?" })} onSeen={() => {}} />);
+    expect(h).toMatch(/data-state="check">확인 필요 · 물음<.*>답하기<.*>확인함<.*tasks-head__why tasks-head__why--ask">어느 날로 할까요\?</s);
+    expect(h).not.toContain("tasks-result");
+  });
+  it("결제·보내기·로그인 물음은 「승인 필요」 + 답을 보내야만 이어 간다는 caption(대신 답하는 단추 없음)", () => {
+    const h = renderToStaticMarkup(<ChatHead chat={chat("q", { state: "check", why: "consent", ask: "결제할까요?" })} onSeen={() => {}} />);
+    expect(h).toContain("확인 필요 · 승인 필요");
+    expect(h).toContain("결제·보내기·로그인은 답을 보내야만 Aside 가 이어서 해요.");
+    expect(h).not.toMatch(/>(허락|승인|결제)</);
+  });
+  it("끝났으면 결과 한 줄이 표제 아래 lead", () => {
+    const h = renderToStaticMarkup(<ChatHead chat={chat("d", { state: "done", result: "세 곳을 찾았어요" })} />);
+    expect(h).toMatch(/t-lead tasks-result">세 곳을 찾았어요</);
+  });
+});
+
+describe("자리 줄 · 목차 · 찾기", () => {
+  const none = { home: null, momo: null, ccWaiting: 0, ccError: false, nanalog: 0 };
+  it("심부름 자리 숫자 = 확인 필요 수만(하는 중은 숫자 없음)", () => {
+    expect(placeAlerts(none, { errandsCheck: 2 }).errands).toEqual({ kind: "count", n: 2, label: "확인 필요 2" });
+    expect(placeAlerts(none, { errandsCheck: 0 }).errands).toBeNull();
+  });
+  it("찾기: 심부름 줄(제목 · 상태 낱말 · 대화 주소), 물음·결과 글로도 걸림", () => {
+    const it = errandItems([chat("a", { state: "check", ask: "결제할까요?" }), chat("b", { status: "running", state: "running" })]);
+    expect(it[0]).toMatchObject({ id: "e:a", kind: "errand", title: "심부름 a", hint: "확인 필요", href: "#/errands/c/a", tone: "waiting" });
+    expect(it[0]!.keywords).toContain("결제할까요?");
+    expect(it[1]).toMatchObject({ hint: "하는 중", tone: "working" });
+  });
+  it("폰 자리 줄은 여섯 칸(grid repeat(6)), 누름 칸 높이 44px", () => {
+    const css = readFileSync(new URL("./shell/shell.css", import.meta.url), "utf8");
+    const rule = css.slice(css.indexOf(".shell-places {"), css.indexOf("}", css.indexOf(".shell-places {")));
+    expect(rule).toContain("repeat(6, minmax(0, 1fr))");
+    expect(rule).toContain("height: 44px");
+  });
+});

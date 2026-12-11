@@ -423,7 +423,7 @@ body:has(.shell) {
 
 .shell-places {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   height: 44px;
   touch-action: pan-y;
 }
@@ -451,6 +451,13 @@ body:has(.shell) {
   position: relative;
   display: inline-block;
   transition: transform var(--m-quick);
+}
+/* 자리 여섯(O-31): 375px 아래 폰은 낱말을 한 단 줄여 숫자 알림이 옆 낱말에 붙지 않게(칸 56px 안 「심부름 3」) */
+@media (max-width: 374px) {
+  .shell-place {
+    font-size: 0.875rem;
+    letter-spacing: -0.02em;
+  }
 }
 .shell-place--on {
   color: var(--ink);

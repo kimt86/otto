@@ -245,3 +245,12 @@
 - 함정: 숫자 가드를 숫자만으로 보면 「9편」이 재료의 「12월 9일」 속 9 로 통과한다 → 붙은 낱자까지 본다. 줄 머리표 지우기가 숫자로 시작하는 문장(「6편까지…」)의 숫자를 지웠다 → 「1.」「1)」 꼴만 뗀다.
 - 함정: WordLink 에 current={false} 를 넘기면 aria-pressed="false" 로 꺼진 낱말처럼 흐리게 그려진다(미리 보기 캡처에서 찾음) → 켜졌을 때만 넘긴다.
 - 미리 보기: seed 뒤 demo-relay.json statusDocs 에 <폴더>: CURRENT.md 글을 넣고 그 폴더를 저장소로 가진 프로젝트를 만들면 원문 접힘이 보인다. 모델 글은 kv projects.brief.<id> 에 {sentences,from:"otto",at,fp} 를 넣어 본다(시험 core 는 모델이 없어 규칙 문장).
+
+## 2026-12-11 심부름 O-31
+- 결정: 아래 자리 여섯째 「심부름」(#/errands). 맡긴 일 목록·시키기가 작업실 안(#/workshop/aside)에서 나왔다 — apps/web/src/errands.tsx, 사실 셈은 apps/core/src/tasks/errand.ts(state·why·ask·result·settled), 가벼운 읽기 GET /api/aside/errands(Aside 를 부르지 않음 — 자리 숫자·목차 단·찾기용), 「확인함」 POST /api/aside/chats/:id/seen.
+- 함정: Aside 답 끝의 「더 필요하시면 알려 주세요」「다른 것도 도와드릴까요?」를 물음으로 세면 끝난 심부름이 모두 확인 필요가 된다 → COURTESY 목록으로 뺀다. 목록 밖 맺음 인사는 여전히 확인 필요로 뜰 수 있다(「확인함」으로 내림).
+- 함정: 「결제할까요?」만 보이면 무엇을 결제하는지 모른다 → 물음이 24자 아래면 바로 앞 줄을 붙인다. 동의 낱말은 물음 자체에서만 찾는다(앞 줄의 「로그인 없이」를 승인으로 세지 않게).
+- 함정: 결과 한 줄이 「## 요약」 머리표를 집었다 → 8자 아래 머리표는 건너뛴다.
+- 함정: 미리 보기 seed 의 끝난 Aside 줄은 kind say 로 들어가 결과 한 줄이 없었다 → 끝난 것은 answer 로(scripts/preview/build.ts), 확인 필요 둘(물음·결제 물음)을 더함.
+- 미리 보기: OTTO_ASIDE_BIN=off 라 core 가 available:false 를 낸다 → 스크린숏은 CDP addScriptToEvaluateOnNewDocument 로 /api/aside 응답의 available 만 true 로 바꿔 그렸다(보내기는 안 함). 같은 Chrome 프로필이면 입력 초안(useDraft)이 남아 다음 캡처 입력칸에 보인다 — 캡처 전 localStorage 를 비운다.
+- 측정(시험 core 28871, headless Chrome 28879): 360×780 자리 줄 칸 56×44 여섯(낱말 좌우 끝 x: 오늘 28–52 … 들은 것 301–339, 작업실 숫자 끝과 들은 것 사이 약 11px). 390 에서도 잘림 없음.

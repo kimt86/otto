@@ -1,6 +1,6 @@
-// 자리 줄 — docs/design.md §4.2. 데스크 아래 40px, 낱말 다섯을 고르게.
+// 자리 줄 — docs/design.md §4.2. 데스크 아래 40px, 낱말 여섯을 고르게(O-31 심부름을 더함 — 360px 폭에서 칸 60px).
 // 켜진 자리 ink 600 + 낱말 아래 인주 점 4px. 꺼진 자리 ink-3 500. 알림은 낱말 오른쪽 위 인주 점
-// (작업실 = 승인·질문 카드를 기다리는 세션 수를 caption 숫자로(O-30), 들은 것 = 듣는 중이면 숨쉼). 아이콘 없음.
+// (작업실 = 승인·질문 카드를 기다리는 세션 수를 caption 숫자로(O-30), 심부름 = 확인 필요 수(O-31), 들은 것 = 듣는 중이면 숨쉼). 아이콘 없음.
 // 켜진 자리에는 알림 점을 그리지 않는다 — 낱말 아래 켜짐 점과 겹쳐 뜻이 안 읽혀서(J1-5). 숫자 알림과 낭독(aria-label)은 남긴다.
 // 켜진 자리를 다시 누르면 맨 위로(작업실은 O-19 대로 목록 — nav.ts tabLinkHash). 좌우로 밀면 옆 자리(낱말을 누르는 것과 같은 일).
 import { useRef, type PointerEvent } from "react";
@@ -13,13 +13,14 @@ export type PlaceAlert = { kind: "dot"; label: string } | { kind: "count"; n: nu
 /** 배지 → 자리 알림(순수) */
 export function placeAlerts(
   b: Pick<SpaceBadges, "home" | "momo" | "ccWaiting" | "ccError" | "nanalog">,
-  o: { listening?: boolean; planDue?: boolean } = {},
+  o: { listening?: boolean; planDue?: boolean; errandsCheck?: number } = {},
 ): Record<TabId, PlaceAlert> {
   const asks = b.ccWaiting;
   return {
     today: b.momo ? { kind: "dot", label: b.momo.label } : null,
     plan: o.planDue ? { kind: "dot", label: "돌아볼 때" } : null,
     records: b.nanalog > 0 ? { kind: "dot", label: `적을 줄 ${b.nanalog}` } : null,
+    errands: o.errandsCheck ? { kind: "count", n: o.errandsCheck, label: `확인 필요 ${o.errandsCheck}` } : null,
     workshop: asks > 0 ? { kind: "count", n: asks, label: `승인 기다림 ${asks}` } : b.ccError ? { kind: "dot", label: "확인 필요한 세션" } : null,
     heard: o.listening ? { kind: "breathe", label: "듣는 중" } : null,
   };

@@ -1,4 +1,4 @@
-// 맡긴 일(#/workshop/aside) — 순수 함수 · 새 지면(J1-1, docs/design.md §3·§5.4) · 답 그리기 · 입력 한 줄 · 프로젝트 고르기 · 새 세션 시트 · 주소.
+// 심부름의 대화·대본·마스터·자세히 맡기기(#/errands/…, O-31 전에는 #/workshop/aside) — 순수 함수 · 새 지면(J1-1, docs/design.md §3·§5.4) · 답 그리기 · 입력 한 줄 · 프로젝트 고르기 · 새 세션 시트 · 주소.
 // 새 화면 약속: 떠 있는 + 단추·회색 판 줄·색 상태 점·테두리 입력창·「Enter/Shift」 안내 줄·「맥서버」 말이 없다. 상태는 낱말(도는 중·끝남·확인 필요·멈춤).
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -20,7 +20,8 @@ import {
   shownProfiles,
 } from "./tasks-model.ts";
 import { TASKS_HASH, taskChatHash, taskScriptHash, tasksRoute } from "./tasks-nav.ts";
-import { ASIDE_GONE, ChatHead, CHECK_ID, countWord, isGoneChat, listSay, masterItems, PICK_ROWS, ProjectPicker, StateText, TaskLine, TaskList, TaskMessageView, TasksSpace, workingText } from "./tasks-view.tsx";
+import { ASIDE_GONE, ChatHead, countWord, isGoneChat, masterItems, PICK_ROWS, ProjectPicker, StateText, TaskLine, TaskMessageView, workingText } from "./tasks-view.tsx";
+import { ErrandsSpace } from "./errands.tsx";
 import { typedPathOf } from "./new-session.tsx";
 import { parseHash } from "./nav.ts";
 
@@ -97,16 +98,10 @@ describe("순수 함수", () => {
     expect(g.running.map((c) => c.id)).toEqual(["b"]);
     expect(g.rest.map((c) => c.id)).toEqual(["c", "a"]);
   });
-  it("listSay: 도는 일 · 확인할 일을 낱말 수로, 할 말이 없으면 null", () => {
+  it("countWord: 1~10 은 낱말, 그 위는 「n개」", () => {
     expect(countWord(1)).toBe("하나");
     expect(countWord(3)).toBe("셋");
     expect(countWord(12)).toBe("12개");
-    const d = (chats: TaskChat[], running = false) => ({ available: true, chats, scripts: [], master: running ? { running: true, last: null, at: null } : null });
-    expect(listSay(d([chat("a", { status: "running" }), chat("b", { status: "failed" })]), 1)).toBe("지금 도는 일이 하나 있어요. 확인할 일도 하나 있어요.");
-    expect(listSay(d([chat("b", { status: "failed" }), chat("c", { status: "failed" })]), 0)).toBe("확인할 일이 둘 있어요.");
-    expect(listSay(d([chat("a")], true), 0)).toBe("지금 도는 일이 하나 있어요.");
-    expect(listSay(d([chat("a")]), 0)).toBe("도는 일은 없어요. 맡긴 일은 모두 끝났어요.");
-    expect(listSay(d([]), 0)).toBeNull();
   });
 });
 
@@ -155,84 +150,10 @@ describe("프로필", () => {
   });
 });
 
-describe("목록 지면", () => {
-  const data = {
-    available: true,
-    chats: [
-      chat("a", { projectId: "p-move" }),
-      chat("b", { status: "running", progress: "열어 보는 중" }),
-      chat("c", { status: "failed", error: "로그인 필요", source: "aside", updatedAt: "2026-12-03T04:40:00Z" }),
-      chat("d", { status: "stopped", updatedAt: "2026-12-03T04:20:00Z" }),
-    ],
-    scripts: [script(1, { lastRun: { id: 1, scriptId: 1, status: "ok", output: "", error: null, ms: 1200, startedAt: "2026-12-03T04:58:00Z", endedAt: "2026-12-03T04:58:02Z" } }), script(2)],
-  };
-  it("명조 표제 「맡긴 일」 + OTTO 문장 + 낱말 링크, 장 「확인 필요 n · 도는 중 · 지난 일 · 대본」 차례", () => {
-    const h = renderToStaticMarkup(<TaskList data={data} current={{ chat: "b" }} now={now} projects={[{ key: "p-move", name: "이사 준비" }]} />);
-    expectNewFace(h);
-    expect(h).toMatch(/<h1 class="t-display tasks-head__title">맡긴 일<\/h1>/);
-    expect(h).toContain("지금 도는 일이 하나 있어요.");
-    // 「확인할 일」은 그 장으로 뛰는 낱말
-    expect(h).toMatch(/<button type="button" class="tasks-jump">확인할 일도<\/button> 하나 있어요\./);
-    expect(h).toMatch(/class="d-word d-word--seal" href="#\/workshop\/aside\/new"><span class="d-word__text">새로 맡기기/);
-    expect(h).toContain('aria-label="Aside 대화 새로 읽기"');
-    expect(h).toMatch(
-      new RegExp(
-        `id="${CHECK_ID}".*t-label d-chapter__title[^>]*>확인 필요 1<.*대화 c.*로그인 필요.*t-title d-chapter__title[^>]*>도는 중<.*대화 b.*열어 보는 중.*t-title d-chapter__title[^>]*>지난 일<.*대화 a.*끝남.*이사 준비.*대화 d.*멈춤.*t-title d-chapter__title[^>]*>대본<.*대본 1.*성공 · 1\\.2초.*대본 2.*아직 안 돌림`,
-        "s",
-      ),
-    );
-    expect(h).toContain("tasks-ch--check");
-    // 확인 필요 줄은 「지난 일」에 다시 나오지 않는다
-    expect(h.split("대화 c").length - 1).toBe(1);
-    // 지금 연 줄 · 상태는 낱말(도는 중 장 안에서는 숨쉬는 점만)
-    expect(h).toContain('href="#/workshop/aside/c/b" aria-current="page"');
-    expect(h).toContain('href="#/workshop/aside/s/1"');
-    expect(h).toContain('data-state="done"');
-    expect(h).toContain("tasks-line__pulse");
-  });
-  it("프로필이 둘 이상이면 「지난 일」 안에 label 소제목, 다섯 줄 넘으면 「n개 더」, 닫힌 프로필은 대화가 없으면 숨김", () => {
-    const many = [...Array.from({ length: 7 }, (_, i) => chat(`m${i}`, { account: A })), chat("x", { account: B })];
-    const h = renderToStaticMarkup(<TaskList data={{ available: true, chats: many, scripts: [], profiles: PROF }} current={{}} now={now} />);
-    expect(h).toMatch(/t-label tasks-group__name">first01<.*대화 m4.*2개 더.*t-label tasks-group__name">third03<.*대화 x/s);
-    expect(h).not.toContain("대화 m5");
-    expect(h).not.toContain("Profile 4");
-    // 한 묶음뿐이면 소제목 없음
-    expect(renderToStaticMarkup(<TaskList data={{ available: true, chats: [chat("a")], scripts: [] }} current={{}} now={now} />)).not.toContain("tasks-group__name");
-  });
-  it("마스터가 있으면 머리 낱말 「마스터」, 생각 중이면 「도는 중」 장 맨 위", () => {
-    const h = renderToStaticMarkup(
-      <TaskList data={{ available: true, chats: [chat("a", { source: "master" })], scripts: [], master: { running: true, last: "둘에게 맡겼어요", at: "2026-12-03T04:59:00Z" } }} current={{ master: true }} now={now} />,
-    );
-    expect(h).toMatch(/href="#\/workshop\/aside\/master" aria-current="page"><span class="d-word__text">마스터/);
-    expect(h).toMatch(/도는 중<.*href="#\/workshop\/aside\/master".*여러 프로필에 나눠 맡기는 중/s);
-    expect(h).toContain("마스터가 맡김");
-  });
-  it("Aside 에 닿지 않으면 caption 한 줄(「맥서버」 없음), 비었으면 명조 한 문장 + 예시, 읽는 중이면 빈 지면", () => {
-    const off = renderToStaticMarkup(<TaskList data={{ available: false, chats: [chat("a")], scripts: [] }} current={{}} now={now} />);
-    expect(off).toContain("지금은 Aside 에 닿지 않아요");
-    expect(off).not.toContain("새로 읽기");
-    expectNewFace(off);
-    const empty = renderToStaticMarkup(<TaskList data={{ available: true, chats: [], scripts: [] }} current={{}} now={now} />);
-    expect(empty).toContain("아직 맡긴 일이 없어요.");
-    expect(empty).toContain("d-empty__example");
-    const wait = renderToStaticMarkup(<TaskList data={null} current={{}} now={now} />);
-    expect(wait).toContain('class="tasks-wait" aria-busy="true"');
-    expect(wait).not.toMatch(/불러오는 중|skeleton/);
-  });
-  it("폰과 넓은 화면 모두 #/workshop/aside 첫 자리는 목록 지면", () => {
-    const list = { available: true, chats: [chat("a")], scripts: [] };
-    for (const wide of [false, true]) {
-      const h = renderToStaticMarkup(<TasksSpace route={{}} list={list} wide={wide} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
-      expect(h).toContain("tasks--list");
-      expect(h).toContain("대화 a");
-    }
-  });
-});
-
 describe("새로 맡기기", () => {
   const list = { available: true, chats: [chat("r", { account: B, status: "running" })], scripts: [], profiles: PROF, master: { running: false, last: null, at: null } };
   it("명조 질문 + 밑줄 입력 + 「누구에게」 낱말 고르기 + 「어느 프로젝트」 + 주 단추 하나", () => {
-    const h = renderToStaticMarkup(<TasksSpace route={{ fresh: true }} list={list} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
+    const h = renderToStaticMarkup(<ErrandsSpace path={["new"]} list={list} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
     expectNewFace(h);
     expect(h).toMatch(/t-display tasks-head__title">무엇을 맡길까요\?</);
     expect(h).toContain('class="tasks-new__input t-lead"');
@@ -247,7 +168,7 @@ describe("새로 맡기기", () => {
     expect(h).not.toContain("tasks-new__send");
   });
   it("Aside 에 닿지 않으면 caption 한 줄, 단추는 꺼짐", () => {
-    const h = renderToStaticMarkup(<TasksSpace route={{ fresh: true }} list={{ ...list, available: false }} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
+    const h = renderToStaticMarkup(<ErrandsSpace path={["new"]} list={{ ...list, available: false }} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
     expect(h).toContain("지금은 Aside 에 닿지 않아 맡길 수 없어요.");
     expect(h).toMatch(/class="d-button"[^>]*disabled/);
     expect(h).not.toContain("맥서버");
@@ -290,7 +211,7 @@ describe("대화 머리", () => {
     const h = renderToStaticMarkup(<ChatHead chat={chat("c", { status: "failed", error: "로그인이 풀려 있어요." })} />);
     expectNewFace(h);
     expect(h).toMatch(/tasks-state--check t-label" data-state="check">확인 필요<.*>이어서 말하기<.*t-body tasks-head__why">로그인이 풀려 있어요\.</s);
-    expect(h).toMatch(/<a class="tasks-head__crumb" href="#\/workshop\/aside">맡긴 일<\/a>/);
+    expect(h).toMatch(/<a class="tasks-head__crumb" href="#\/errands">심부름<\/a>/);
   });
   it("Aside 가 지운 대화는 「이어서 말하기」 없이 까닭만, 도는 중이면 「멈추기」", () => {
     const gone = renderToStaticMarkup(<ChatHead chat={chat("g", { status: "failed", error: `${ASIDE_GONE}.` })} />);
@@ -325,8 +246,8 @@ describe("마스터", () => {
     const it2 = masterItems([L(1, "me", "해 줘"), L(2, "master", ""), L(3, "tool", "", card("a")), L(4, "tool", "", null), L(5, "tool", "", card("b")), L(6, "master", "맡겼어요"), L(7, "tool", "", card("c"))]);
     expect(it2.map((x) => (x.kind === "disp" ? `disp:${x.cards.map((c) => c.card.profile).join("")}` : x.l.id))).toEqual([1, "disp:ab", 6, "disp:c"]);
   });
-  it("#/workshop/aside/master 는 읽는 동안 명조 표제 「마스터」와 빈 지면", () => {
-    const h = renderToStaticMarkup(<TasksSpace route={{ master: true }} list={{ available: true, chats: [], scripts: [] }} wide signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
+  it("#/errands/master 는 읽는 동안 명조 표제 「마스터」와 빈 지면", () => {
+    const h = renderToStaticMarkup(<ErrandsSpace path={["master"]} list={{ available: true, chats: [], scripts: [] }} signal={0} now={now} onListChanged={() => {}} onError={() => {}} />);
     expect(h).toMatch(/t-display tasks-head__title">마스터</);
     expect(h).toContain("tasks-wait");
     // 눈썹 글은 사람 말 — 모델 이름·OpenRouter 없음
@@ -375,20 +296,20 @@ describe("프로젝트 묶기", () => {
     expect(h).toContain("그 밖으로");
     expect(h).toContain("그만");
   });
-  it("주소: 작업실 안 #/workshop/aside, 모모 #/tasks 는 그리로 옮겨 적음", () => {
+  it("주소: 심부름 #/errands(O-31), 옛 #/workshop/aside · 모모 #/tasks 는 그리로 옮겨 적음", () => {
     const id = "0123abcd-0000-4000-8000-000000000000";
-    expect(taskChatHash(id)).toBe(`#/workshop/aside/c/${id}`);
-    expect(taskScriptHash(3)).toBe("#/workshop/aside/s/3");
+    expect(taskChatHash(id)).toBe(`#/errands/c/${id}`);
+    expect(taskScriptHash(3)).toBe("#/errands/s/3");
     const r = parseHash(taskChatHash(id)).route;
-    expect(r).toMatchObject({ view: "tab", tab: "workshop", path: ["aside", "c", id] });
+    expect(r).toMatchObject({ view: "tab", tab: "errands", path: ["c", id] });
     expect(tasksRoute(r.view === "tab" ? r.path : [])).toEqual({ chat: id });
-    expect(tasksRoute(["aside"])).toEqual({});
-    expect(tasksRoute(["aside", "new"])).toEqual({ fresh: true });
-    expect(tasksRoute(["aside", "master"])).toEqual({ master: true });
-    expect(tasksRoute(["aside", "s", "12"])).toEqual({ script: 12 });
-    expect(tasksRoute(["aside", "c", "nope"])).toEqual({});
-    expect(tasksRoute(["projects"])).toBeNull();
+    expect(tasksRoute([])).toEqual({});
+    expect(tasksRoute(["new"])).toEqual({ fresh: true });
+    expect(tasksRoute(["master"])).toEqual({ master: true });
+    expect(tasksRoute(["s", "12"])).toEqual({ script: 12 });
+    expect(tasksRoute(["c", "nope"])).toEqual({});
     expect(parseHash("#/tasks/c/x").canonical).toBe(TASKS_HASH);
+    expect(parseHash(`#/workshop/aside/c/${id}`).canonical).toBe(taskChatHash(id));
   });
 });
 

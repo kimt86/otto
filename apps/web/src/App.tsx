@@ -48,7 +48,9 @@ import {
   type TabId,
   type TabMemory,
 } from "./nav.ts";
-import { actionList, convItems, paletteIdOf, projectItems, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
+import { actionList, convItems, errandItems, paletteIdOf, projectItems, pushRecent, screenItems, sessionItems, type PaletteAction } from "./palette.ts";
+import { ErrandsSpace, useErrands } from "./errands.tsx";
+import { errandSummary } from "./errands-model.ts";
 import { MeView } from "./me/me.tsx";
 import { useEdgeBack } from "./swipe.ts";
 import { Crash } from "./ui/crash.tsx";
@@ -67,17 +69,18 @@ import { useLine } from "./shell/use-line.ts";
 import "./shell/shell.css";
 
 /** 작업실 안 칸 이름 */
-const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "아티팩트", aside: "맡긴 일" };
+const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "아티팩트" };
 
 /** 화면 이름(화면 읽기·찾기) */
 export function screenTitle(r: Route): string {
   if (r.view === "session") return "세션";
   if (r.view === "tab" && r.tab === "workshop") {
     if (r.path[0] === "projects" && r.path.length === 2) return "프로젝트";
-    const k = r.path.length === 1 ? r.path[0] : r.path[0] === "drafts" || r.path[0] === "aside" ? r.path[0] : null;
+    const k = r.path.length === 1 ? r.path[0] : r.path[0] === "drafts" ? r.path[0] : null;
     const name = k ? WORKSHOP_TITLES[k] : undefined;
     if (name) return name;
   }
+  if (r.view === "tab" && r.tab === "errands") return "심부름";
   if (r.view === "tab" && r.tab === "plan") {
     if (r.path[0] === "interview") return "계획 인터뷰";
     if (r.path[0] === "review") return "돌아보기";
@@ -242,7 +245,7 @@ export function App() {
   const [ccKey, setCcKey] = useState(0);
   /** 새 시안·새 판(drafts.updated) */
   const [draftsKey, setDraftsKey] = useState(0);
-  /** 맡긴 일 목록·화면(tasks.*) */
+  /** 심부름(맡긴 일) 목록·화면·자리 숫자(tasks.*) */
   const [tasksKey, setTasksKey] = useState(0);
   /** 프로젝트 보고판·방(U42b): projects.updated 는 바로, 세션 변화는 3초에 한 번으로 묶어 다시 읽는다 */
   const [projKey, setProjKey] = useState(0);
@@ -548,14 +551,26 @@ export function App() {
     [pending, sessions, bySession, newer, googleReconnect],
   );
   // 작업실 숫자 = 승인·질문 카드를 기다리는 세션 수(사실만 — O-30 「내 차례」 판단 없음)
-  const alerts = useMemo(() => placeAlerts(badges, { listening: summaries.listening, planDue: summaries.planDue }), [badges, summaries.listening, summaries.planDue]);
+  // 심부름 숫자 = 확인 필요 수(O-31 — Aside 가 묻거나 실패한 심부름, 사실만)
+  const errands = useErrands(tasksKey);
+  const alerts = useMemo(
+    () => placeAlerts(badges, { listening: summaries.listening, planDue: summaries.planDue, errandsCheck: errands?.check ?? 0 }),
+    [badges, summaries.listening, summaries.planDue, errands?.check],
+  );
 
   const projectBoard = useProjectBoard(projKey, silentUnlessAuth(handleError));
   const projectList = useMemo(() => allProjects(projectBoard.board), [projectBoard.board]);
   const keyLabel = useMemo(findKeyLabel, []);
   const paletteItems = useMemo(
-    () => [...convItems(threads, now), ...projectItems(projectList), ...sessionItems(sessions, bySession), ...screenItems(), ...actionList(hosts.some((h) => h.connected), true)],
-    [threads, projectList, sessions, bySession, hosts, now],
+    () => [
+      ...convItems(threads, now),
+      ...projectItems(projectList),
+      ...errandItems(errands?.errands ?? []),
+      ...sessionItems(sessions, bySession),
+      ...screenItems(),
+      ...actionList(hosts.some((h) => h.connected), true),
+    ],
+    [threads, projectList, errands, sessions, bySession, hosts, now],
   );
   const onPaletteAction = useCallback((a: PaletteAction) => {
     if (a.type === "thread") openChatSheet({ threadId: a.id, context: askContext(routeRef.current) });
@@ -606,7 +621,8 @@ export function App() {
     }
   }, [loadSessions, handleError]);
   const wsPane = workshopPane(route);
-  const tasks = useTaskList(tasksKey, wsPane?.kind === "aside", handleError);
+  const onErrands = route.view === "tab" && route.tab === "errands";
+  const tasks = useTaskList(tasksKey, onErrands, handleError);
   const wsData: WorkshopData = {
     sessions,
     hosts,
@@ -636,7 +652,9 @@ export function App() {
   };
   const wideLike = layout !== "phone";
   const screen = wsPane ? (
-    <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} draftsKey={draftsKey} tasks={tasks} tasksKey={tasksKey} onBack={back} act={wsAct} />
+    <WorkshopScreen pane={wsPane} wide={wideLike} data={wsData} now={now} refreshKey={ccKey} draftsKey={draftsKey} onBack={back} act={wsAct} />
+  ) : route.view === "tab" && route.tab === "errands" ? (
+    <ErrandsSpace path={route.path} list={tasks.data} signal={tasksKey} now={now} projects={projectList} onListChanged={tasks.reload} onError={handleError} />
   ) : (
     <TabScreen route={route} now={now} onBack={back} onError={handleError} newBuild={!!newer} refreshKey={usageKey} />
   );
@@ -703,7 +721,7 @@ export function App() {
           <ContentsColumn
             current={tab}
             currentProject={projectId}
-            lines={alerts.workshop?.kind === "count" ? { ...summaries.lines, workshop: alerts.workshop.label } : summaries.lines}
+            lines={{ ...summaries.lines, errands: errandSummary(errands), ...(alerts.workshop?.kind === "count" ? { workshop: alerts.workshop.label } : {}) }}
             alerts={alerts}
             projects={contentsProjects}
             hashOf={hashOf}

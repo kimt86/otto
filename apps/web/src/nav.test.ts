@@ -28,18 +28,18 @@ import {
 
 const tab = (t: Extract<Route, { view: "tab" }>["tab"], ...path: string[]): Route => ({ view: "tab", tab: t, path });
 
-describe("탭 다섯(O-12·O-13)", () => {
-  it("순서는 오늘 · 계획 · 기록 · 작업실 · 들은 것, 경로는 #/today · #/plan · #/records · #/workshop · #/heard", () => {
-    expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "기록", "작업실", "들은 것"]);
-    expect(TABS.map((t) => t.hash)).toEqual(["#/today", "#/plan", "#/records", "#/workshop", "#/heard"]);
-    expect(TABS.map((t) => t.tab)).toEqual(["today", "plan", "records", "workshop", "heard"]);
+describe("탭 여섯(O-12·O-13 + O-31 심부름)", () => {
+  it("순서는 오늘 · 계획 · 기록 · 심부름 · 작업실 · 들은 것, 경로는 #/today · #/plan · #/records · #/errands · #/workshop · #/heard", () => {
+    expect(TABS.map((t) => t.label)).toEqual(["오늘", "계획", "기록", "심부름", "작업실", "들은 것"]);
+    expect(TABS.map((t) => t.hash)).toEqual(["#/today", "#/plan", "#/records", "#/errands", "#/workshop", "#/heard"]);
+    expect(TABS.map((t) => t.tab)).toEqual(["today", "plan", "records", "errands", "workshop", "heard"]);
   });
-  it("폰 아래 탭도 정확히 다섯(같은 순서)", () => {
-    expect(PHONE_TABS).toHaveLength(5);
+  it("폰 아래 탭도 정확히 여섯(같은 순서)", () => {
+    expect(PHONE_TABS).toHaveLength(6);
     expect(PHONE_TABS.map((t) => t.hash)).toEqual(TABS.map((t) => t.hash));
   });
   it("탭 주소는 그 탭 화면(작업실 #/workshop 은 목록 #/workshop/projects 로 옮겨 적는다)", () => {
-    for (const t of ["today", "plan", "records", "heard"] as const) expect(parseHash(`#/${t}`)).toEqual({ route: tab(t), canonical: null });
+    for (const t of ["today", "plan", "records", "errands", "heard"] as const) expect(parseHash(`#/${t}`)).toEqual({ route: tab(t), canonical: null });
     expect(parseHash("#/workshop")).toEqual({ route: tab("workshop", "projects"), canonical: WORKSHOP_LIST_HASH });
     expect(parseHash(WORKSHOP_LIST_HASH)).toEqual({ route: tab("workshop", "projects"), canonical: null });
   });
@@ -47,6 +47,22 @@ describe("탭 다섯(O-12·O-13)", () => {
     expect(parseHash("#/records/memo/e/%ED%95%9C").route).toEqual(tab("records", "memo", "e", "한"));
     expect(parseHash("#/heard/talks/day/2026-12-08/").route).toEqual(tab("heard", "talks", "day", "2026-12-08"));
     expect(parseHash("#/plan/%E0%A4")).toEqual({ route: tab("plan"), canonical: "#/plan" });
+  });
+});
+
+describe("심부름 주소(O-31)", () => {
+  it("옛 작업실 안 맡긴 일 #/workshop/aside(/…)·모모 #/tasks 는 심부름으로 옮겨 적는다(하위 주소 그대로)", () => {
+    const id = "0f0e0d0c-0b0a-4908-8706-050403020100";
+    expect(parseHash("#/workshop/aside")).toEqual({ route: tab("errands"), canonical: "#/errands" });
+    expect(parseHash(`#/workshop/aside/c/${id}`)).toEqual({ route: tab("errands", "c", id), canonical: `#/errands/c/${id}` });
+    expect(parseHash("#/workshop/aside/master")).toEqual({ route: tab("errands", "master"), canonical: "#/errands/master" });
+    expect(parseHash("#/tasks/x")).toEqual({ route: tab("errands"), canonical: "#/errands" });
+    expect(parseHash(`#/errands/c/${id}`)).toEqual({ route: tab("errands", "c", id), canonical: null });
+  });
+  it("심부름 대화는 깊이 1(‹ 뒤로는 심부름 첫 화면), 첫 화면은 깊이 0", () => {
+    expect(isDeep(tab("errands"))).toBe(false);
+    expect(isDeep(tab("errands", "c", "x"))).toBe(true);
+    expect(parentHash(tab("errands", "c", "x"))).toBe("#/errands");
   });
 });
 

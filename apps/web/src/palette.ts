@@ -3,7 +3,8 @@
 // 화면 이름(탭·탭 안 자리·설정 묶음) · 하기 · 기록(otto/find.tsx 가 기록 API 로 모은다 — 보관함은 넣지 않는다).
 // 지난 대화는 주소가 아니라 대화 시트로 연다(action thread — App 이 시트 열림 이벤트로 넘긴다, docs/frame.md 「지난 대화는 ⌘K」).
 // 빈 글이면 최근에 간 곳 5개 — 이 기기 localStorage(otto.recentGo, 막힌 브라우저면 이번 실행 동안만).
-import type { CcSession, Thread } from "./api.ts";
+import type { CcSession, TaskChat, Thread } from "./api.ts";
+import { taskChatHash } from "./tasks-nav.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
 import { sessionHash, SETTINGS_GROUPS, TABS, WORKSHOP_DRAFTS_HASH, WORKSHOP_LIST_HASH, WORKSHOP_USAGE_HASH, type Route } from "./nav.ts";
 import { sessionKey } from "./sessions.tsx";
@@ -13,13 +14,14 @@ import type { IconName } from "./ui/icon.tsx";
 import type { TabId } from "./nav.ts";
 
 /** 찾기 창의 자리 표지(옛 아이콘 줄에서 옮김 — 찾기 창 모양을 새로 짜는 단위가 정리한다) */
-const TAB_ICON: Record<TabId, IconName> = { today: "home", plan: "calendar", records: "grid", workshop: "briefcase", heard: "glasses" };
+const TAB_ICON: Record<TabId, IconName> = { today: "home", plan: "calendar", records: "grid", errands: "aside", workshop: "briefcase", heard: "glasses" };
 
-export type PaletteKind = "session" | "conv" | "project" | "record" | "screen" | "action";
+export type PaletteKind = "session" | "conv" | "project" | "errand" | "record" | "screen" | "action";
 /** 결과 묶음 순서와 이름 */
 export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
   { kind: "conv", label: "지난 대화" },
   { kind: "project", label: "프로젝트" },
+  { kind: "errand", label: "심부름" },
   { kind: "record", label: "기록" },
   { kind: "session", label: "세션" },
   { kind: "screen", label: "화면" },
@@ -98,6 +100,25 @@ export function projectItems(projects: ProjectView[]): PaletteItem[] {
     }));
 }
 
+/** 심부름(O-31): 최근 심부름 줄 — 제목 · 상태 낱말(확인 필요 · 하는 중 · 끝남 · 멈춤), 한 줄(물음·결과)로도 찾는다 */
+export function errandItems(chats: TaskChat[]): PaletteItem[] {
+  const word = { check: "확인 필요", running: "하는 중", done: "끝남", stopped: "멈춤" } as const;
+  return chats.map((c) => {
+    const st = c.state ?? (c.status === "failed" ? "check" : c.status);
+    const line = c.ask ?? c.result ?? "";
+    return {
+      id: `e:${c.id}`,
+      kind: "errand" as const,
+      title: c.title,
+      icon: "aside" as const,
+      hint: word[st],
+      href: taskChatHash(c.id),
+      ...(st === "check" ? { tone: "waiting" as const } : st === "running" ? { tone: "working" as const } : {}),
+      keywords: ["심부름 errand aside 맡긴 일", line].join(" "),
+    };
+  });
+}
+
 /** 대화 시각: "14:05" · "어제" · "10/28" */
 export function convWhen(iso: string, now: number): string {
   const KST = 9 * 3600_000;
@@ -131,7 +152,8 @@ export function screenItems(): PaletteItem[] {
     today: "today 홈 브리핑 정리 보고판 일정",
     plan: "plan 목표 주 월 연 인생 돌아보기",
     records: "records 기록 가계부 일기 메모 나날로그",
-    workshop: "workshop 프로젝트 코드 세션 claude code aside",
+    errands: "errands 심부름 aside 맡긴 일 시키기 웹 대신 에이전트",
+    workshop: "workshop 프로젝트 코드 세션 claude code",
     heard: "heard 들은 것 대화 자막 회의록 g2 안경",
   };
   return [
@@ -237,6 +259,7 @@ export function paletteIdOf(r: Route): string | null {
     const g = r.query.get("section");
     return g ? `v:#/settings/${g}` : "v:#/settings";
   }
+  if (r.tab === "errands" && r.path[0] === "c" && r.path[1]) return `e:${r.path[1]}`;
   if (r.tab === "workshop") {
     const p = r.path[0];
     if (p === "projects" && r.path.length === 2) return `p:${r.path[1]}`;

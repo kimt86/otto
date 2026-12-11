@@ -1536,9 +1536,25 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     chatIds[title] = id;
     const t0 = new Date(base - hoursAgo * 3600_000).toISOString();
     const t1 = new Date(base - hoursAgo * 3600_000 + 20 * 60_000 > base ? base : base - hoursAgo * 3600_000 + 20 * 60_000).toISOString();
-    insChat.run(id, title, status, progress, t1, t0, t1, P[proj] ?? null);
+    // 하는 중이면 progress 는 Aside 의 지금 한 줄, 끝났으면 답(answer — 심부름 끝남 줄의 결과 한 줄, O-31)
+    insChat.run(id, title, status, status === "running" ? progress : null, t1, t0, t1, P[proj] ?? null);
     insChatMsg.run(id, "me", ask, t0);
-    insChatMsg.run(id, "aside", progress, t1);
+    if (status !== "running") db.prepare("INSERT INTO aside_messages (chat_id, role, kind, text, created_at) VALUES (?, 'aside', 'answer', ?, ?)").run(id, progress, t1);
+  }
+  // 심부름(O-31) 확인 필요 둘: Aside 가 물음으로 끝냄(예약 날짜) · 결제 동의를 물음 — 사용자가 답해야 이어 간다
+  {
+    const asks: [string, string, string, number][] = [
+      ["이번 주말 근처 아이랑 갈 만한 곳 찾아 줘", "이번 주말 근처 아이랑 갈 곳", "## 세 곳을 찾았어요\n\n- **서울숲 놀이터** — 집에서 15분, 모래놀이 있음\n- **어린이대공원** — 토요일 오전 동물 먹이 주기\n- **국립과천과학관** — 비 오면 여기\n\n어린이대공원 먹이 주기 체험은 예약이 필요해요. 토요일 10시로 예약할까요?", 2],
+      ["기저귀 2단계 두 박스 주문해 줘", "기저귀 주문", "장바구니에 2단계 두 박스(38,900원)를 담았어요. 배송지는 기본 주소예요.\n\n결제할까요?", 1],
+    ];
+    for (const [say, title, answer, hoursAgo] of asks) {
+      const id = randomUUID();
+      const t0 = new Date(base - hoursAgo * 3600_000).toISOString();
+      const t1 = new Date(base - hoursAgo * 3600_000 + 4 * 60_000).toISOString();
+      insChat.run(id, title, "done", null, t0, t0, t1, null);
+      insChatMsg.run(id, "me", say, t0);
+      db.prepare("INSERT INTO aside_messages (chat_id, role, kind, text, created_at) VALUES (?, 'aside', 'answer', ?, ?)").run(id, answer, t1);
+    }
   }
   // 끝난 일 하나에는 마크다운 답(소제목·표·코드)을 더 붙인다 — 답 꼴(명조 소제목·표 머리)을 미리 보기에서 보이게
   const moveId = chatIds["이사 업체 세 곳 견적 비교표 만들기"]!;

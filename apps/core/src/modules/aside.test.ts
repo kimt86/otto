@@ -198,3 +198,33 @@ describe("마스터 키(otto-aside-openrouter)", () => {
     expect(await get()).toBe("fake-key");
   });
 });
+
+describe("심부름 알림(O-31)", () => {
+  it("OTTO 에서 맡긴 심부름이 끝나면 알림 엔진에 한 번(끝남은 live 아님, ref 로 같은 차례 한 번), 물음으로 끝나면 live", async () => {
+    const cli = new FakeCli();
+    const c = await make({ background: true, cli });
+    const sent: { title: string; live?: boolean; ref?: string; url?: string }[] = [];
+    const orig = c.ctx.notify.notify.bind(c.ctx.notify);
+    c.ctx.notify.notify = async (i) => {
+      sent.push({ title: i.title, ...(i.live !== undefined ? { live: i.live } : {}), ...(i.ref ? { ref: i.ref } : {}), ...(i.url ? { url: i.url } : {}) });
+      return orig(i);
+    };
+    const a = await call(c, "POST", "/aside/chats", { text: "택배 조회해 줘" });
+    const id = (a.body.chat as AsideChat).id;
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ title: "심부름 · 끝났어요", live: false, url: `/#/errands/c/${id}` });
+    expect(sent[0]!.ref).toMatch(new RegExp(`^errand:${id}:`));
+    // 같은 차례를 다시 알려도 알림은 하나(ref UNIQUE)
+    const n = (c.ctx.repo.db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE ref LIKE 'errand:%'").get() as { n: number }).n;
+    expect(n).toBe(1);
+    // 물음으로 끝나는 답은 확인 필요 — live
+    cli.exec = async (prompt: string) => {
+      cli.calls.push(`exec ${prompt}`);
+      return { id: "ses_q", outcome: "completed", answer: "장바구니에 담았어요.\n\n결제할까요?", error: null };
+    };
+    await call(c, "POST", "/aside/chats", { text: "기저귀 주문해 줘" });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ title: "심부름 · 승인이 필요해요", live: true });
+    expect((await call(c, "GET", "/aside/errands")).body).toMatchObject({ check: 1, running: 0 });
+  });
+});

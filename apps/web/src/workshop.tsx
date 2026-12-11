@@ -2,7 +2,7 @@
 // 모모 App 의 코드 공간(#/cc·#/sessions/…)과 맡긴 일 공간(#/tasks)을 작업실 탭 한 곳에 모았다:
 //   #/workshop/session/<호스트>/<세션>(/docs/…) 세션 화면(cc-screen/screen.tsx CcScreen → session-view) · #/workshop/sessions 세션 첫 자리
 //   (넓은 화면은 가장 오래 밀린 일의 세션을 바로 연다 — cc-start, 폰은 세션 목록이 화면 전체) · #/workshop/approvals 승인함 ·
-//   #/workshop/usage 사용량 · #/workshop/drafts(/<id>) 아티팩트 · #/workshop/aside(…) 맡긴 일(U34 tasks-view).
+//   #/workshop/usage 사용량 · #/workshop/drafts(/<id>) 아티팩트. 맡긴 일(Aside)은 O-31 부터 아래 자리 「심부름」(#/errands — errands.tsx).
 //   #/workshop/projects(작업실 첫 화면)는 작업실 목록(projects/workshop-list.tsx), #/workshop/projects/<id> 는 프로젝트 방(projects/room.tsx) — docs/design.md §5.4.
 // 세션 화면은 종이 판(design Stage tone="paper" — 테마를 따른다)에 놓는다. 넓은 화면 프로젝트 이름 목록은 목차 단(shell/contents-column.tsx)이 맡는다.
 // 자료(세션·호스트·터미널·기다리는 승인)는 App 이 읽어 둔 것을 받는다.
@@ -17,10 +17,7 @@ import { ProjectList } from "./projects/workshop-list.tsx";
 import { ProjectRoom } from "./projects/room.tsx";
 import { SessionsPage } from "./projects/sessions-page.tsx";
 import { Stage } from "./design/index.ts";
-import { TasksSpace, type TaskListData } from "./tasks-view.tsx";
-import { tasksRoute, type TasksRoute } from "./tasks-nav.ts";
 import "./cc-screen/cc-screen.css";
-import "./tasks.css";
 import "./workshop-list.css";
 
 /** 작업실 안 칸 */
@@ -32,7 +29,6 @@ export type WorkshopPane =
   | { kind: "approvals" }
   | { kind: "usage" }
   | { kind: "drafts"; draft: string | null }
-  | { kind: "aside"; route: TasksRoute }
   | { kind: "session"; host: string; sessionId: string; file?: string; line?: number }
   /** 모르는 하위 주소 — 프로젝트 목록 자리로 그린다 */
   | { kind: "unknown" };
@@ -49,8 +45,6 @@ export function workshopPane(r: Route): WorkshopPane | null {
   if (a === "approvals" && one) return { kind: "approvals" };
   if (a === "usage" && one) return { kind: "usage" };
   if (a === "drafts" && (one || (r.path.length === 2 && /^[a-z0-9]{6,32}$/.test(b!)))) return { kind: "drafts", draft: one ? null : b! };
-  const t = tasksRoute(r.path);
-  if (t) return { kind: "aside", route: t };
   return { kind: "unknown" };
 }
 
@@ -145,8 +139,6 @@ export function WorkshopScreen({
   now,
   refreshKey,
   draftsKey = 0,
-  tasks,
-  tasksKey = 0,
   onBack,
   act,
 }: {
@@ -156,8 +148,6 @@ export function WorkshopScreen({
   now: number;
   refreshKey: number;
   draftsKey?: number;
-  tasks: { data: TaskListData | null; reload: () => void };
-  tasksKey?: number;
   onBack: () => void;
   act: WorkshopActions;
 }) {
@@ -201,8 +191,6 @@ export function WorkshopScreen({
         />
       </WsPage>
     );
-  if (pane.kind === "aside")
-    return <TasksSpace route={pane.route} list={tasks.data} wide={wide} signal={tasksKey} now={now} onListChanged={tasks.reload} onError={act.onError} />;
   const ccPane = pane.kind === "session" ? "sessions" : pane.kind;
   const screen = (
     <CcScreen

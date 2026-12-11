@@ -26,7 +26,7 @@ const CC_LINKS = [
   { pane: "usage", href: "#/workshop/usage", label: "사용량" },
   { pane: "drafts", href: "#/workshop/drafts", label: "아티팩트" },
   // OTTO(U41): 맡긴 일(Aside, U34)도 작업실 안이라 같은 줄에
-  { pane: "aside", href: "#/workshop/aside", label: "맡긴 일" },
+  { pane: "aside", href: "#/errands", label: "심부름" },
 ] as const;
 
 /**

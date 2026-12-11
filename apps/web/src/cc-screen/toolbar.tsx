@@ -13,7 +13,7 @@ export const CODE_NAV = [
   { key: "approvals", label: "승인함", href: "#/workshop/approvals" },
   { key: "usage", label: "사용량", href: "#/workshop/usage" },
   { key: "drafts", label: "아티팩트", href: "#/workshop/drafts" },
-  { key: "aside", label: "맡긴 일", href: "#/workshop/aside" },
+  { key: "aside", label: "심부름", href: "#/errands" },
 ] as const;
 export type CodePane = (typeof CODE_NAV)[number]["key"];
 

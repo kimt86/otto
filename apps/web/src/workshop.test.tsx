@@ -47,7 +47,6 @@ const list = (o: { hash?: string; data?: Partial<WorkshopData>; page?: boolean }
       <WorkshopList pane={pane(o.hash ?? sessionHash("mbp", "a1"))} data={data(o.data)} now={now} page={!!o.page} act={act} />
     </nav>,
   );
-const tasks = { data: null, reload: () => {} };
 const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) => {
   const route = parseHash(hash).route;
   const p = workshopPane(route);
@@ -55,7 +54,7 @@ const frame = (hash: string, o: Partial<FrameProps> & { wide?: boolean } = {}) =
   const wide = w ?? true;
   return renderToStaticMarkup(
     <Frame route={route} layout={wide ? "wide" : "phone"} onBack={() => {}} bare={workshopBare(p, wide)} {...rest}>
-      {p ? <WorkshopScreen pane={p} wide={wide} data={data()} now={now} refreshKey={0} tasks={tasks} onBack={() => {}} act={act} /> : undefined}
+      {p ? <WorkshopScreen pane={p} wide={wide} data={data()} now={now} refreshKey={0} onBack={() => {}} act={act} /> : undefined}
     </Frame>,
   );
 };
@@ -96,7 +95,8 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
     expect(pane("#/workshop/usage")).toEqual({ kind: "usage" });
     expect(pane("#/workshop/drafts")).toEqual({ kind: "drafts", draft: null });
     expect(pane("#/workshop/drafts/abcdef12")).toEqual({ kind: "drafts", draft: "abcdef12" });
-    expect(pane("#/workshop/aside/new")).toEqual({ kind: "aside", route: { fresh: true } });
+    // 맡긴 일은 O-31 부터 아래 자리 「심부름」 — 옛 주소는 심부름 탭으로 옮겨 적혀 작업실 칸이 아니다
+    expect(pane("#/workshop/aside/new")).toBeNull();
     expect(pane("#/workshop/zzz")).toEqual({ kind: "unknown" });
     expect(workshopPane(parseHash("#/today").route)).toBeNull();
     // 모모 꼴 주소도 같은 칸으로
@@ -105,7 +105,7 @@ describe("세션 화면 주소 #/workshop/session/<호스트>/<세션>", () => {
   });
   it("머리 이름: 작업실 안 칸은 그 이름", () => {
     expect(screenTitle(parseHash("#/workshop/approvals").route)).toBe("승인함");
-    expect(screenTitle(parseHash("#/workshop/aside/new").route)).toBe("맡긴 일");
+    expect(screenTitle(parseHash("#/workshop/aside/new").route)).toBe("심부름");
     expect(screenTitle(parseHash("#/workshop/drafts/abcdef12").route)).toBe("아티팩트");
   });
   it("앱 머리줄을 빼는 칸: 세션은 늘, 넓은 화면 코드 칸(세션 첫 자리·승인함·사용량·아티팩트)", () => {
@@ -129,7 +129,7 @@ describe("작업실 칸 화면", () => {
       expect(hrefs.length).toBeGreaterThan(0);
       expect(new Set(hrefs).size).toBe(hrefs.length);
       // 맨 위 코드 칸 낱말 줄(J1-4): 켜진 낱말은 「세션」 하나, 승인함·사용량·아티팩트·맡긴 일은 꺼진 낱말
-      expect(html).toMatch(/<nav class="ccn" aria-label="코드 칸">[^]*승인함[^]*사용량[^]*아티팩트[^]*맡긴 일/);
+      expect(html).toMatch(/<nav class="ccn" aria-label="코드 칸">[^]*승인함[^]*사용량[^]*아티팩트[^]*심부름/);
       expect(html).toMatch(/<a class="ccn__item t-ui ccn__item--on" href="#\/workshop\/sessions" aria-current="page">세션<\/a>/);
       expect(html).not.toContain("ws-sessions__foot");
     }
@@ -172,8 +172,8 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
     // 진행 중이 없으면 묶음도 없다
     expect(list({ data: { sessions: [sessions[2]!], pendingBySession: new Map() } })).not.toContain("snav__grp--active");
   });
-  it("머리 「코드」 · 새로고침 · 새 세션 + 아래 작은 링크(승인함 · 사용량 · 아티팩트 · 맡긴 일) — 작업실 주소", () => {
-    expect([...html.slice(html.indexOf('class="snav__links"')).matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/workshop/approvals", "#/workshop/usage", "#/workshop/drafts", "#/workshop/aside"]);
+  it("머리 「코드」 · 새로고침 · 새 세션 + 아래 작은 링크(승인함 · 사용량 · 아티팩트 · 심부름)", () => {
+    expect([...html.slice(html.indexOf('class="snav__links"')).matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/workshop/approvals", "#/workshop/usage", "#/workshop/drafts", "#/errands"]);
     expect(list({ hash: "#/workshop/usage" })).toContain('<a href="#/workshop/usage" aria-current="page">사용량</a>');
     expect(html).toContain('title="세션 상황 새로 받기');
     expect(html).toContain('title="새 Claude Code 세션"');

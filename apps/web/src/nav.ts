@@ -1,11 +1,12 @@
 // OTTO 앱 틀의 탭과 주소(순수 함수) — docs/decisions.md O-12·O-13, docs/frame.md, docs/migration.md U17.
 // 모모 nav.ts(공간 다섯 홈·코드·들은 것·기록·유튜브)를 바탕으로 다시 짰다: 탭 다섯 「오늘 · 계획 · 기록 · 작업실 · 들은 것」, 설정은 탭 밖.
+// 2026-12-11 O-31: 여섯째 자리 「심부름」(#/errands — Aside 에게 웹 일 시키기)을 기록과 작업실 사이에 더했다.
 // 주소: 오늘 #/today · 계획 #/plan · 기록 #/records · 작업실 #/workshop · 들은 것 #/heard · 설정 #/settings(/<묶음>).
 // 탭 안 화면은 주소 조각(path)으로만 받는다 — 무엇을 그릴지는 뒤 단위(U35a 오늘 · U36 계획 · U37a 기록 · U40~U42b 작업실 · U43 들은 것)가 정한다.
 // 세션 주소는 작업실 안 #/workshop/session/<호스트>/<세션>(/docs/…)(U41). 모모 꼴 #/sessions/… 는 옮겨 적는다.
 // 모르는 주소는 오늘로. core 가 아직 내는 모모 꼴 알림 주소(#/cc… · #/g2… · #/news · #/approvals 등)는 새 자리로 옮겨 적는다(canonical).
 
-export type TabId = "today" | "plan" | "records" | "workshop" | "heard";
+export type TabId = "today" | "plan" | "records" | "errands" | "workshop" | "heard";
 /** 지금 켜진 자리(설정은 탭이 아니라 아무 탭도 켜지지 않는다) */
 export type Tab = TabId | "settings";
 
@@ -13,15 +14,18 @@ export const TABS: { tab: TabId; label: string; hash: string }[] = [
   { tab: "today", label: "오늘", hash: "#/today" },
   { tab: "plan", label: "계획", hash: "#/plan" },
   { tab: "records", label: "기록", hash: "#/records" },
+  // 심부름(O-31): Aside 에게 웹 일을 시키는 자리 — 맡기는 자리 둘(생활 웹 일 · 코드 일)을 나란히
+  { tab: "errands", label: "심부름", hash: "#/errands" },
   { tab: "workshop", label: "작업실", hash: "#/workshop" },
   { tab: "heard", label: "들은 것", hash: "#/heard" },
 ];
-/** 폰 아래 탭 — 다섯 모두(더보기 단추 없음: 찾기·계정·사용량·설정은 폰 머리 「더보기」 시트) */
+/** 폰 아래 탭 — 여섯 모두(더보기 단추 없음: 찾기·계정·사용량·설정은 폰 머리 「더보기」 시트) */
 export const PHONE_TABS = TABS;
 
 export const TODAY_HASH = "#/today";
 export const PLAN_HASH = "#/plan";
 export const RECORDS_HASH = "#/records";
+export const ERRANDS_HASH = "#/errands";
 export const WORKSHOP_HASH = "#/workshop";
 export const HEARD_HASH = "#/heard";
 export const SETTINGS_HASH = "#/settings";
@@ -148,8 +152,8 @@ const LEGACY: [RegExp, string][] = [
   [/^#\/cc\/approvals$/, WORKSHOP_APPROVALS_HASH],
   [/^#\/cc(\/.*)?$/, WORKSHOP_SESSIONS_HASH],
   [/^#\/dev$/, WORKSHOP_LIST_HASH],
-  // 모모 맡긴 일 공간(#/tasks/…) → 작업실 안 Aside(U34, tasks-nav.ts TASKS_HASH)
-  [/^#\/tasks(\/.*)?$/, "#/workshop/aside"],
+  // 모모 맡긴 일 공간(#/tasks/…) → 심부름(O-31, tasks-nav.ts TASKS_HASH). 아래 주소는 parseHash 가 하위 주소까지 옮긴다
+  [/^#\/tasks(\/.*)?$/, ERRANDS_HASH],
   [/^#\/nanalog(\/.*)?$/, RECORDS_HASH],
   [/^#\/(news|chat|approvals|now|youtube|videos)(\/.*)?$/, TODAY_HASH],
   [/^#\/(t|c)\/[^/]+$/, TODAY_HASH],
@@ -183,6 +187,13 @@ export function parseHash(hash: string): { route: Route; canonical: string | nul
       const route: Route = { view: "session", host, sessionId, file, ...(line ? { line } : {}) };
       return { route, canonical: legacy ? filesHash(host, sessionId, file, line) : null };
     }
+  }
+
+  // 옛 작업실 안 맡긴 일(#/workshop/aside(/…), U34) → 심부름 같은 하위 주소(O-31)
+  const oldAside = path.match(/^#\/workshop\/aside(\/.*)?$/);
+  if (oldAside) {
+    const to = withQuery(`${ERRANDS_HASH}${oldAside[1] ?? ""}`, q);
+    return { route: parseHash(to).route, canonical: to };
   }
 
   // 탭: #/<탭>(/조각…)

@@ -187,7 +187,19 @@ export interface TaskChat {
   turnAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** 심부름 사실(O-31 — core tasks/errand.ts). 옛 core 는 없음 */
+  state?: ErrandState;
+  /** 확인 필요였다가 「확인함」·오래됨으로 끝남 묶음에 내려감 */
+  settled?: boolean;
+  /** 확인 필요 까닭: 실패 · Aside 가 물음 · 동의(결제·보내기·로그인)를 물음 */
+  why?: "failed" | "asks" | "consent" | null;
+  /** 확인 필요 한 줄(실패 까닭 · Aside 의 물음) */
+  ask?: string | null;
+  /** 마지막 답의 한 줄 */
+  result?: string | null;
 }
+/** 심부름 묶음(O-31): 확인 필요 · 하는 중 · 끝남 · 멈춤 */
+export type ErrandState = "check" | "running" | "done" | "stopped";
 export interface TaskMessage {
   id: number;
   chatId: string;
@@ -1432,6 +1444,8 @@ export const api = {
   masterStop: () => call<{ ok: true }>("/api/aside/master/stop", { method: "POST" }),
   masterReset: () => call<{ ok: true }>("/api/aside/master/reset", { method: "POST" }),
   masterModel: (model: string) => call<{ ok: true; model: string }>("/api/aside/master/model", { method: "PUT", body: JSON.stringify({ model }) }),
+  errands: (limit = 60) => call<{ check: number; running: number; errands: TaskChat[] }>(`/api/aside/errands?limit=${limit}`),
+  errandSeen: (id: string) => call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}/seen`, { method: "POST" }),
   taskChat: (id: string) => call<{ chat: TaskChat; messages: TaskMessage[] }>(`/api/aside/chats/${encodeURIComponent(id)}`),
   taskStart: (text: string, account?: string | null, projectId?: string | null) =>
     call<{ chat: TaskChat }>("/api/aside/chats", { method: "POST", body: JSON.stringify({ text, account: account ?? null, projectId: projectId ?? null }) }),

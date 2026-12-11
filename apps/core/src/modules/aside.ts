@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { asideRoutes } from "../api/aside.ts";
 import type { OttoModule } from "../core.ts";
 import { RealAsideCli, type AsideCli } from "../tasks/aside-cli.ts";
+import { errandNotice } from "../tasks/errand.ts";
 import { MasterService } from "../tasks/master.ts";
 import { asideOpenRouterKey } from "../tasks/master-key.ts";
 import { TaskService } from "../tasks/service.ts";
@@ -52,6 +53,13 @@ export function createAsideModule(o: AsideModuleOptions = {}): OttoModule {
         audit,
         log,
         turnMaxMs: cfg.aside.turnMaxMs,
+      });
+      // 심부름 알림(O-31): OTTO 에서 맡긴 심부름이 한 차례를 마치면 한 번(확인 필요는 live, 끝남은 조용 시간을 따름). 이 길 말고 Aside 대화를 푸시하는 곳은 없다
+      const svc = tasks;
+      tasks.onChatFinished((c) => {
+        const e = svc.errand(c.id);
+        const n = e ? errandNotice(e) : null;
+        if (n) void ctx.notify.notify(n).catch((err: unknown) => log(`심부름 알림 실패: ${err instanceof Error ? err.message : String(err)}`));
       });
       master = cli ? new MasterService({ db: repo.db, tasks, getKey: asideOpenRouterKey(secrets), publish, audit, log }) : null;
       services.provide("aside", tasks);

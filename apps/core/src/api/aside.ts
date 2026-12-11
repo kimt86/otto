@@ -47,7 +47,13 @@ export function asideRoutes(svc: TaskService, opts: { home?: string; master?: Ma
   /** 목록: 대화(새것부터)와 대본, 마스터 요약. 읽을 때마다 놓친 대화 가져오기를 건다(15초에 한 번까지, 기다리지 않음 — 들어오면 tasks.updated) */
   app.get("/aside", (c) => {
     void svc.sync().catch(() => null);
-    return c.json({ available: svc.available, chats: svc.listChats(), scripts: svc.listScripts(), master: master ? master.summary() : null });
+    return c.json({ available: svc.available, chats: svc.errands(), scripts: svc.listScripts(), master: master ? master.summary() : null });
+  });
+
+  /** 심부름(O-31) 가벼운 읽기: 수(확인 필요 · 하는 중)와 최근 심부름 — 자리 줄 숫자·목차 단·찾기. Aside 를 부르지 않는다(가져오기 없음) */
+  app.get("/aside/errands", (c) => {
+    const n = Math.min(200, Math.max(1, Number(c.req.query("limit") ?? 60) || 60));
+    return c.json({ ...svc.errandCounts(), errands: svc.errands(n) });
   });
 
   /** 놓친 대화 지금 가져오기 */
@@ -149,9 +155,18 @@ export function asideRoutes(svc: TaskService, opts: { home?: string; master?: Ma
 
   app.get("/aside/chats/:id", (c) => {
     const id = ChatId.safeParse(c.req.param("id"));
-    const chat = id.success ? svc.chat(id.data) : null;
+    const chat = id.success ? svc.errand(id.data) : null;
     if (!chat) return c.json({ error: "not_found", message: "대화를 찾을 수 없습니다" }, 404);
     return c.json({ chat, messages: svc.messages(chat.id) });
+  });
+
+  /** 심부름 「확인함」 — 확인 필요를 끝남 묶음으로(Aside 에는 아무것도 보내지 않는다) */
+  app.post("/aside/chats/:id/seen", (c) => {
+    try {
+      return c.json({ chat: svc.errandSeen(c.req.param("id")) });
+    } catch (e) {
+      return fail(c, e);
+    }
   });
 
   app.post("/aside/chats/:id/say", async (c) => {

@@ -24,7 +24,7 @@ export interface Summaries {
 }
 
 export const EMPTY_SUMMARIES: Summaries = {
-  lines: { today: "", plan: "", records: "", workshop: "", heard: "" },
+  lines: { today: "", plan: "", records: "", errands: "", workshop: "", heard: "" },
   projects: [],
   listening: false,
   planDue: false,
@@ -51,7 +51,8 @@ export function summariesOf(v: TodayView, ask?: string[] | null): Summaries {
   const listening = g2?.state === "listening";
   const heard = listening ? "듣는 중" : g2 && g2.talksToday ? `오늘 대화 ${g2.talksToday}` : "쉬는 중";
   return {
-    lines: { today, plan, records, workshop, heard },
+    // 심부름 줄은 App 이 /api/aside/errands 수로 채운다(errandSummary)
+    lines: { today, plan, records, errands: "", workshop, heard },
     projects: orderProjects(projects),
     listening,
     planDue: !!(v.strip?.review && (v.strip.review.week || v.strip.review.month)),
