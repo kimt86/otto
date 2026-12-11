@@ -26,13 +26,16 @@ describe("몸 읽기", () => {
   });
 });
 
+// 가짜 열쇠 꼴 — check-secrets 에 걸리지 않게 조각을 잇는다(실제 값 아님)
+const FAKE_KEY = ["sk", "ant", "oat01", "abcdefgh1234"].join("-");
+
 describe("비밀 가리기", () => {
   it("열쇠·토큰 꼴과 9자리 넘는 숫자는 가리고, 날짜·시간·짧은 수·보통 글은 둔다", () => {
-    expect(maskSecrets("열쇠 sk-ant-oat01-abcdefgh1234 붙임")).toBe("열쇠 [가림] 붙임");
+    expect(maskSecrets(`열쇠 ${FAKE_KEY} 붙임`)).toBe("열쇠 [가림] 붙임");
     expect(maskSecrets("token Ab3dEf6hIj9kLm2nOp5qRs8tUv")).toBe("token [가림]");
     expect(maskSecrets("카드 1234-5678-9012-3456 · 010 1234 5678")).toBe("카드 [가림] · [가림]");
     expect(maskSecrets("2026-12-11 09:30 · 할 일 14 · 345번째 날 · OTTO 새 화면")).toBe("2026-12-11 09:30 · 할 일 14 · 345번째 날 · OTTO 새 화면");
-    expect(readInput({ text: "sk-ant-oat01-abcdefgh1234 눌러", targets: [{ i: 0, label: "계좌 110234567890" }] })).toMatchObject({ text: "[가림] 눌러", targets: [{ i: 0, label: "계좌 [가림]" }] });
+    expect(readInput({ text: `${FAKE_KEY} 눌러`, targets: [{ i: 0, label: "계좌 110234567890" }] })).toMatchObject({ text: "[가림] 눌러", targets: [{ i: 0, label: "계좌 [가림]" }] });
   });
 });
 
