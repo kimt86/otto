@@ -299,3 +299,9 @@
 - 미리 보기 판: 시험 core 웹 28890(28870 은 다른 세션이 씀), seed.ts 데이터, headless Chrome CDP 28899 + --use-fake-device-for-media-stream, /api/dictate 와 받아쓰기 WebSocket 은 페이지 안 가짜로 바꿔 ready·글·utterance 를 흘렸다.
 - [2026-12-11] 늘 보이는 사용량(O-40): 웹 shell/usage-glance.tsx(UsageLine 목차 단 · DeskUsage 폰 데스크 윗변), 셈 usage.ts usageGlance. 함정: GET /api/usage 는 45초 넘게 묵었으면 cswap list 를 부른다 — 늘 보이는 표시처럼 자주 묻는 곳은 ?cached=1(읽어 둔 값만). 시험 core(OTTO_BACKGROUND=off)는 5분 표본이 없어 cached 가 비어 있으니 미리 보기에서는 /api/usage 를 한 번 불러 채운다. 목차 단은 1440×900 에서도 넘친다 — 위는 .shell-contents__scroll 안에서만 스크롤, 아래 묶음은 .shell-contents__dock(스크롤 밖). sticky 로 아래 일부만 붙이면 그 위 줄(도구·자료실·알림함)을 덮는다(효과 없던 시도).
 - [2026-12-11] 유튜브 → 글 썸네일(O-40): /api/videos/thumb/:id 가 data/videos/thumbs 에 받아 둔다(CSP 때문에 바깥 주소 직접 X). 미리 보기 seed 는 지어낸 PNG 를 미리 둔다 — 안 두면 시험 core 가 가짜 ID 로 i.ytimg.com 을 부른다.
+
+## 2026-12-11 음성 조작 모드 V2 O-37(규칙 조작)
+- 결정: 판단(parseVoice·pickByName·isDanger·runIntent)은 순수, DOM 은 act.ts domEnv 하나. 자리 이름은 단축키 GO_KEYS 를 그대로 읽는다(자리가 늘면 같이 는다).
+- 함정: 말은 빈칸을 뺀 꼴로 견주는데 그 꼴을 쪽지에 그대로 보이면 「전부보기」처럼 읽기 어렵다 → 누르기는 보여 줄 이름(say, 말한 그대로에서 말끝만 뗌)을 따로 든다.
+- 미리 보기 확인(시험 core 28890 · CDP 28899 · 페이지 안 가짜 받아쓰기 연결로 말 흘리기): 폰 390·넓은 1440 에서 「기록 탭」→#/records, 「아래로」→본문 scrollTop 675(폰)·720(넓은), 「맨 위로」→0, 「오늘 탭으로 가 줘」→#/today, 「전부 보기 눌러」→넓은 화면 #/workshop/projects(폰은 화면 밖이라 못 찾음), 「뒤로」, 「메일 보내기 눌러」→못 찾음, 「그만」→쪽지 닫힘. 8마디 중 8마디가 뜻대로(분모: 화면 꼴마다 흘린 8마디).
+

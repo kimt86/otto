@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Icon } from "../design/icon.tsx";
+import { domEnv, handleUtterance } from "./act.ts";
 import { voiceMode, type VoiceState } from "./voice-mode.ts";
 import "./voice.css";
 
@@ -54,8 +55,10 @@ export function mountVoiceSlip(): void {
   }
 }
 
-/** 모드를 켜고 쪽지를 띄운다 — 단추·칩이 부른다 */
+/** 모드를 켜고 쪽지를 띄운다 — 단추가 부른다. 말 한 마디는 act.ts 가 화면에 한다(V2) */
 export function toggleVoiceMode(onError: (m: string) => void): void {
   mountVoiceSlip();
+  const env = domEnv(() => voiceMode.stop());
+  voiceMode.setHandler((text) => handleUtterance(text, env));
   voiceMode.toggle(onError);
 }
