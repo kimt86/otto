@@ -965,6 +965,11 @@ button.d-row__line:active {
   overscroll-behavior: contain;
   padding: 0 var(--gutter) var(--s-5);
 }
+/* peek 은 답 한 덩이(넘치면 「더 보기」)라 안쪽을 스크롤하지 않는다 — 몸통을 끌어도 시트가 내려가게(2026-12-12 폰 보고 「아래 부분 안 내려가」).
+   몸통이 스크롤을 가져가면 iOS 가 pointercancel 을 보내 끌기가 끊겼다 */
+.d-sheet[data-detent="peek"] .d-sheet__body {
+  touch-action: pan-x;
+}
 .d-sheet__foot {
   padding: var(--s-3) var(--gutter) calc(var(--s-3) + env(safe-area-inset-bottom));
   border-top: 1px solid var(--rule);

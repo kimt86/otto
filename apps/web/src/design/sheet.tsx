@@ -192,6 +192,28 @@ export function Sheet({
     setDetent(d);
     onDetentChange?.(d);
   };
+  // half·full: 안쪽이 맨 위일 때 아래로 끌면 브라우저 스크롤(→ iOS pointercancel) 대신 시트 끌기가 손을 받게 한다.
+  // touchmove 는 passive:false 로 달아야 preventDefault 가 듣는다(React 의 onTouchMove 는 passive)
+  useEffect(() => {
+    const el = body.current;
+    if (!el || !shown) return;
+    let y0 = 0;
+    let top0 = false;
+    const onStart = (e: TouchEvent) => {
+      y0 = e.touches[0]?.clientY ?? 0;
+      top0 = el.scrollTop <= 0;
+    };
+    const onMove = (e: TouchEvent) => {
+      const dy = (e.touches[0]?.clientY ?? 0) - y0;
+      if (top0 && dy > 0 && el.scrollTop <= 0 && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+    };
+  }, [shown]);
   const drag = createDrag({
     axis: "y",
     // 위로 끌기는 가장 큰 자리가 아닐 때만, 아래로 끌기는 안쪽이 맨 위로 스크롤돼 있을 때만(나머지는 안쪽 스크롤)
