@@ -165,6 +165,7 @@ describe("하기", () => {
     const text: Record<"session" | "line", string> = { session: "", line: "" };
     const field = (session: boolean): "session" | "line" | null => (fields.session ? "session" : session ? null : fields.line ? "line" : null);
     const asked: { text: string; items: Target[] }[] = [];
+    const where = { at: "#/workshop/projects/akadiv" };
     const env: VoiceEnv = {
       targets: () => items,
       click: (i) => log.push(`click ${items[i]!.label}`),
@@ -210,9 +211,39 @@ describe("하기", () => {
         return f;
       },
       handoff: (t) => log.push(`otto ${t}`),
+      here: () => where.at,
+      bring: () => false,
     };
-    return { env, log, asked, text };
+    return { env, log, asked, text, where };
   };
+
+  it("「세션으로 이동해」: 프로젝트 방의 세션이 하나면 열고, 여럿이면 번호, 없으면 세션 첫 자리 — 모델·OTTO 로 넘기지 않는다", () => {
+    const S = (id: string, label: string): Target => ({ label, href: `#/workshop/session/macbook-pro/${id}` });
+    const one = fake([{ label: "작업실", href: "#/workshop" }, S("a1", "거품론 대본"), { label: "파일", href: "#/workshop/session/macbook-pro/a1/files" }]);
+    expect(handleUtterance("세션으로 이동해.", one.env)).toBe("「거품론 대본」 세션 엶");
+    expect(one.log).toEqual(["click 거품론 대본"]);
+    expect(one.asked).toEqual([]);
+
+    const many = fake([S("a1", "거품론 대본"), S("b2", "시청자 검사"), S("a1", "거품론 대본")]);
+    expect(handleUtterance("세션 열어 줘", many.env)).toBe("세션 2개 — 번호를 말해 주세요");
+    expect(many.log).toEqual(["number 0,1"]);
+    expect(handleUtterance("2번", many.env)).toBe("2번 「시청자 검사」 누름");
+
+    const none = fake([{ label: "작업실", href: "#/workshop" }]);
+    expect(handleUtterance("세션으로 가", none.env)).toBe("세션 목록으로 감");
+    expect(none.log).toEqual(["go #/workshop/sessions 세션"]);
+
+    // 세션 화면에서: 지금 세션은 빼고 다른 세션이 없으면 그대로
+    const inside = fake([S("a1", "거품론 대본")]);
+    inside.where.at = "#/workshop/session/macbook-pro/a1";
+    expect(handleUtterance("세션으로 이동", inside.env)).toBe("이미 세션 화면이에요");
+    expect(inside.log.filter((l) => l !== "clear")).toEqual([]);
+
+    for (const s of ["세션으로 이동해.", "세션으로", "그 세션 들어가", "세션 화면 보여 줘", "세션 열어", "세션으로 가요", "세션 이동해 줘"]) expect(parseVoice(s), s).toEqual({ kind: "session" });
+    // 맨 「세션」·「세션 중지」는 누르기 이름 그대로
+    expect(parseVoice("세션")?.kind).not.toBe("session");
+    expect(parseVoice("세션 중지 눌러")?.kind).toBe("click");
+  });
 
   it("가기·뒤로·스크롤·끄기를 하고 한 일 글을 돌려준다(받침에 맞는 조사)", () => {
     const { env, log } = fake();

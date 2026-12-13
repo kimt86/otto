@@ -11,7 +11,7 @@
 // 판단(고르기·위험 가리기·한 일 글)은 순수, DOM 을 읽고 누르는 것은 domEnv 하나.
 import type { VoiceInterpreted } from "../api.ts";
 import { OVERLAY_SELECTOR } from "../shell/keys.ts";
-import { tabHash } from "../nav.ts";
+import { SESSION_HASH_PREFIX, tabHash } from "../nav.ts";
 import { calledOtto, compact, parseVoice, placeOf, type ScrollHow, type VoiceIntent } from "./parse.ts";
 
 /** 누를 것 하나 */
@@ -103,6 +103,8 @@ export interface VoiceEnv {
   stop(): void;
   /** 지금 목록의 그 차례들에 1부터 번호를 띄운다 */
   number(indices: number[]): void;
+  /** 그 차례가 데스크 밑·화면 밖이면 보이게 굴린다(굴렸으면 true — 목록을 다시 읽을 것) */
+  bring(i: number): boolean;
   /** 띄운 번호 n 의 이름(없으면 null) */
   numbered(n: number): string | null;
   /** 띄운 번호 n 을 누른다 */
@@ -122,6 +124,8 @@ export interface VoiceEnv {
   clearTyped(): "session" | "line" | null;
   /** OTTO 줄로 보내기(말 명령·대화) */
   handoff(text: string): void;
+  /** 지금 주소(#/…) */
+  here(): string;
 }
 
 const SCROLL_DID: Record<ScrollHow, string> = { up: "위로 올림", down: "아래로 내림", top: "맨 위로", bottom: "맨 아래로" };
@@ -136,6 +140,8 @@ export function runIntent(intent: VoiceIntent, env: VoiceEnv): string {
       return env.back() ? "뒤로 감" : "더 뒤로 갈 곳이 없어요";
     case "scroll":
       return env.scroll(intent.how, intent.small) ? (intent.small ? `조금 ${SCROLL_DID[intent.how]}` : SCROLL_DID[intent.how]) : "움직일 곳이 없어요";
+    case "session":
+      return goSession(env);
     case "go": {
       const hash = "tab" in intent.to ? tabHash(intent.to.tab) : intent.to.hash;
       env.go(hash, intent.label);
@@ -211,6 +217,42 @@ function tap(items: Target[], index: number, env: VoiceEnv): string {
   if (isDanger(label)) return hold(label, () => env.click(index), env);
   env.click(index);
   return `「${short(label)}」 누름`;
+}
+
+/**
+ * 「세션으로 이동해」: 화면에 보이는 세션 링크(지금 연 세션은 빼고)가 하나면 열고, 여럿이면 번호를 띄운다.
+ * 없으면 세션 화면이면 그대로, 아니면 세션 첫 자리(#/workshop/sessions)로 간다.
+ */
+function goSession(env: VoiceEnv): string {
+  // 세션 하나 = #/workshop/session/<호스트>/<세션> — 그 아래 파일 탭 링크는 같은 세션
+  const key = (h: string) => (h.startsWith(SESSION_HASH_PREFIX) ? h.split(/[/?]/).slice(0, 5).join("/") : null);
+  const mine = key(env.here());
+  const read = () => {
+    const items = env.targets();
+    const seen = new Set<string>();
+    const is: number[] = [];
+    items.forEach((t, i) => {
+      const k = key(t.href ?? "");
+      if (!k || k === mine || seen.has(k)) return;
+      seen.add(k);
+      is.push(i);
+    });
+    return { items, is };
+  };
+  let { items, is } = read();
+  // 여럿이면 첫 세션을 보이게 굴린 뒤 다시 읽는다(굴려서 새로 보인 세션까지 번호)
+  if (is.length > 1 && env.bring(is[0]!)) ({ items, is } = read());
+  if (is.length === 1) {
+    env.click(is[0]!);
+    return `「${short(items[is[0]!]!.label)}」 세션 엶`;
+  }
+  if (is.length > 1) {
+    env.number(is);
+    return `세션 ${is.length}개 — 번호를 말해 주세요`;
+  }
+  if (mine) return "이미 세션 화면이에요";
+  env.go("#/workshop/sessions", "세션");
+  return "세션 목록으로 감";
 }
 
 /** 숫자 끝의 읽는 소리 받침(영·일·이·삼·사·오·육·칠·팔·구) */
@@ -358,7 +400,12 @@ class Numbers {
     });
     (document.querySelector(".shell") ?? document.body).appendChild(box);
     this.box = box;
-    addEventListener("scroll", this.onMove, { capture: true, passive: true });
+    // 방금 굴린 스크롤(bring)의 scroll 사건이 다음 프레임에 와서 번호를 바로 지우지 않게, 스크롤 듣기는 두 프레임 뒤부터
+    const arm = () => {
+      if (this.box === box) addEventListener("scroll", this.onMove, { capture: true, passive: true });
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(arm));
+    else arm();
     addEventListener("hashchange", this.onMove);
     addEventListener("resize", this.onMove);
     this.timer = setTimeout(this.onMove, NUMBER_MS);
@@ -425,6 +472,16 @@ export function domEnv(stop: () => void, ask: (text: string, where: string, targ
     number(indices) {
       nums.show(indices.flatMap((i) => (els[i] ? [els[i]!] : [])));
     },
+    bring(i) {
+      const el = els[i];
+      if (!el) return false;
+      // 데스크(OTTO 줄)·말로 조작 쪽지 밑에 깔렸거나 화면 밖이면 가운데로(번호가 데스크 위에 떠서 OTTO 줄을 가리키는 것처럼 보였다)
+      const floor = Math.min(innerHeight, ...[".shell-desk__card", ".voice-slip"].flatMap((q) => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect().top)));
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= floor && r.top >= 0) return false;
+      el.scrollIntoView({ block: "center", behavior: "instant" });
+      return true;
+    },
     numbered(n) {
       const el = nums.get(n);
       return el ? labelOf(el) : null;
@@ -460,6 +517,7 @@ export function domEnv(stop: () => void, ask: (text: string, where: string, targ
       return f.where;
     },
     handoff,
+    here: () => location.hash,
     clearNumbers: () => nums.clear(),
     async interpret(text, items) {
       return ask(text, location.hash, items.map((t, i) => ({ i, label: t.label })).filter((t) => t.label));

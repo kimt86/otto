@@ -27,7 +27,8 @@ export type VoiceIntent =
   | { kind: "no" }
   | { kind: "type"; text: string; session: boolean }
   | { kind: "send" }
-  | { kind: "clearText" };
+  | { kind: "clearText" }
+  | { kind: "session" };
 
 /** 「오토야」로 부른 말인가 — 부름을 뗀 나머지(없으면 null) */
 export function calledOtto(said: string): string | null {
@@ -93,6 +94,9 @@ export function placeOf(name: string): { label: string; to: GoTarget } | null {
 
 const POLITE = "(줘|줘요|주세요|봐|봐줘|라|자)?";
 const GO_TAIL = new RegExp(`^(.+?)(탭|화면|자리|칸|메뉴)?(으로|로|에)?(가|가줘|가자|이동|이동해|열어|열기|보여|보여줘|띄워|띄워줘|켜|켜줘)?${POLITE}$`);
+const SESSION_GO = new RegExp(
+  `^(그|이)?(코드)?세션(창|화면)?(((으로|로|에|을|를)?(가|가줘|가자|이동|이동해|열어|열기|들어가|들어가줘|보여|보여줘|띄워|띄워줘))|으로|로)${POLITE}(요)?$`,
+);
 const CLICK_TAIL = new RegExp(`^(.+?)(을|를)?(눌러|누르기|눌|클릭|클릭해|선택|선택해|탭해|열어)${POLITE}$`);
 
 /** 보여 줄 이름: 말한 그대로에서 부름·끝 부호·누르기 말끝만 뗀다(빈칸은 둔다) */
@@ -131,6 +135,9 @@ export function parseVoice(said: string): VoiceIntent | null {
     const n = numberOf(pick[1]!);
     if (n) return { kind: "pick", n };
   }
+
+  // 「세션으로 이동해」·「세션 열어」·「그 세션 들어가」: 화면의 세션 링크로(하나면 열고 여럿이면 번호). 맨 「세션」 한 낱말은 누르기 이름으로 둔다
+  if (SESSION_GO.test(s)) return { kind: "session" };
 
   const click = CLICK_TAIL.exec(s);
   if (click) {
