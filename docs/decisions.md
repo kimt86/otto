@@ -498,3 +498,13 @@
 - 자리: packages/shared/src/files.ts(scratchPathShape·scratchSecret)·relay.ts(FilesOp·CAP_FILES_SCRATCH) · apps/relay/src/files.ts(checkScratch) · apps/core/src/cc/files.ts(scratchFile·open scratch·감사)·hub.ts(caps) · apps/core/src/api/files.ts(raw 만 scratch 허용) · apps/web/src/cc-screen/path-links.tsx·turn.tsx·files-tab.tsx·files-md-model.ts.
 - 함정: RELAY_CAPS 가 이것으로 20개(옛 core hello caps 상한)에 닿았다(NOTES).
 - 되돌리기: 커밋 revert(데이터·DB 바뀜 없음). core·relay·웹을 같이 되돌린다 — relay 만 옛 판이면 core 가 409 로 막고, core 만 옛 판이면 절대 경로가 400 이라 둘 다 「못 열어요」로 돌아간다.
+
+## O-51 모두를 위한 OTTO — 한 사람당 하나(셀프 호스팅) · 두뇌는 에이전트 무관 · 앱 안 설정 · 간단 설치 (2026-12-14 사용자)
+- 계기: 저장소를 공개하고(Grok for Builders 신청) 보니 OTTO 가 1인용으로 짜여 남이 쓰기 어렵다. 사용자: 「어디 서버에 올려 두면 claude·grok·chatgpt·antigravity·opencode 등 CLI 에이전트가 있으면 종류 상관없이 쓰고, 세팅은 앱 안에서, 설치는 간단히」.
+- 잰 것(시험 파일 빼고): Claude Agent SDK 직접 부름 18파일, relay 의 Claude Code hooks·설정 27파일, opencode 4파일, codex·gemini·grok·antigravity 0파일, macOS Keychain 12파일, launchd 6파일, 고정 사용자 가정 32파일, 로그인은 Cloudflare Access(auth/access.ts).
+- 정한 것 1 — 설치 단위: 한 사람당 OTTO 하나(셀프 호스팅). 여러 사람이 한 서버를 쓰는 SaaS 는 하지 않는다. 개인 자료가 내 서버 밖으로 나가지 않는 지금 성질을 지키고, 1인 가정은 이름·시간대·언어를 설정에서 받는 것으로 푼다.
+- 정한 것 2 — 두뇌(비서·브리핑·힌트·번역 등 OTTO 가 생각하는 곳)는 「모델 제공자」 하나로 감싸고 세 가지를 둔다: ① Claude Agent SDK(지금) ② OpenAI 호환 API(Grok·ChatGPT·OpenRouter 를 한 번에) ③ 설치된 CLI 에이전트 headless 부르기(claude -p·codex exec·gemini -p·opencode run 등 — API 키 없이 구독 그대로, 도구는 core MCP 로). 설정에서 고른다.
+- 정한 것 3 — 작업실(코딩 에이전트 원격 조작)은 relay 의 PTY 위에 에이전트별 어댑터(상태·승인·모델 바꾸기)를 더한다.
+- 정한 것 4 — 순서: ① 두뇌 제공자 + Grok 연결 → ② 앱 안 설정·첫 실행 마법사·자체 로그인(패스키·비밀번호, Cloudflare Access 없이도) → ③ Docker 이미지 + docker compose 설치(비밀은 서버 암호 파일, 맥은 Keychain 도) → ④ 작업실 어댑터(codex·gemini·grok·antigravity 등).
+- 정한 것 5 — README: 라이선스는 아직 정하지 않음(모든 권리 보유) 그대로. 화면은 가짜 데이터로 찍은 캡처·GIF 를 넣는다(다음 일).
+- 되돌리기: 결정만(코드 바뀜 없음).
