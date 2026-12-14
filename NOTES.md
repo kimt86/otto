@@ -30,7 +30,8 @@
 
 ## 함정
 - [2026-12-08] 함정: pnpm test 는 --workspace-concurrency=1 로(모모에서 병렬이면 무거운 시험이 시간 넘김) — 모모 NOTES 30행, package.json scripts.test
-- [2026-12-08] 함정: scripts/check-secrets.mjs 는 스테이징된 파일만 보고 한글 이름 파일은 못 읽는다 — 커밋 전 git add 뒤에 돌리고 한글 이름 파일은 직접 훑는다(모모 NOTES 39행)
+- [2026-12-14] 결정: 저장소 공개(Grok for Builders 신청) 전에 개인 정보를 기록에서 지웠다. 이름·계정 id·학원 이름을 git filter-repo --replace-text/--replace-message 로 바꿔(파일·메시지 모두) 새 kimt86/otto 에 올리고, 옛 저장소는 kimt86/otto-archive-private(비공개)로 이름만 바꿔 남겼다(force push 대신 — GitHub 는 force push 뒤에도 옛 커밋을 해시로 보여 줄 수 있다). 커밋 해시가 모두 바뀌어 문서·NOTES 의 옛 해시는 archive 저장소에서만 찾을 수 있다. 작성자 「서풍월」은 사용자가 익명이라 둠. 옛 기록 위의 로컬 브랜치·worktree(redesign/*·worktree-*)를 새 master 에 합치거나 올리면 지운 정보가 되살아난다.
+- [2026-12-14] 결정: scripts/check-secrets.mjs 가 비밀값과 함께 개인 메일(가짜 me@·other@·user@ 등 빼고)·휴대폰 번호(가짜 010-1234-5678 빼고)·개인 낱말을 막는다. 개인 낱말 목록은 저장소 밖 ~/.config/otto/private-words.txt(목록 자체가 개인 정보). .githooks/pre-commit(스테이징 파일)·commit-msg(메시지)가 돌리고, 켜기는 git config core.hooksPath .githooks(clone 마다). 공개 전 전체 점검은 --tracked. 한글 이름 파일은 -z 로 이제 읽는다(옛 함정 해소). 걸리면 값은 내지 않고 종류·개수만 낸다.
 - [2026-12-08] 함정: scripts/·apps/** 에 launchctl 등록·로드 줄(또는 "launchctl" 인자)을 쓰면 repo-rules.test 가 실패한다. 허용은 apps/relay/src/install.ts 의 「launchctl 허용 시작~끝」 주석 구간 하나(U07) 시험 자료 글자에 있어도 실패하니 검사용 글자는 조각을 이어 만들 것(U49) — apps/core/src/repo-rules.test.ts
 - [2026-12-08] 함정: agent 모듈의 런타임·소식 줄은 처음 쓸 때 만든다 — 다른 모듈 setup 에서 agent.core() 를 부르면 그 뒤 등록한 도구 안내가 교대 해시에 빠진다. setup 에서는 tools.registerTools 만 — apps/core/src/modules/agent.ts
 - [2026-12-08] 함정: 모모 자료 값(kv momo.*·momo_shifts·data/momo-uploads·said_by 사용자 값)은 이어받기 때문에 이름을 바꾸지 않는다. 새로 쓰는 이벤트·감사 로그만 otto.* — docs/open-items.md U04 / F1-8: 문자열 리터럴 안 「모모」는 apps/core/src/momo-name.test.ts 허용 목록 밖에 없어야 한다(새 글은 OTTO). 모델 지시문의 사용자 이름은 아래 F2-1 줄. Drive 회의록 폴더 이름 특례(OTTO↔옛 모모 회의록)와 minutes 보내기 길은 F2-3 에서 없앰 — drive_create_file 은 folder_id 로만 폴더를 정한다. 안경 환경 변수는 VITE_OTTO_G2_* 먼저, 옛 VITE_MOMO_* 도 받음 — apps/g2/src/otto-config.test.ts

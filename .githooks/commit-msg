@@ -1,0 +1,3 @@
+#!/bin/sh
+# 커밋 메시지의 비밀값·개인 정보 점검(scripts/check-secrets.mjs --message).
+exec node scripts/check-secrets.mjs --message "$1"
