@@ -871,7 +871,11 @@ button.d-row__line:active {
 /* ── 시트 ─────────────────────────────────────────── */
 .d-sheet-layer {
   position: fixed;
-  inset: 0;
+  /* 시트 판도 보이는 창 자리 그대로(shell/viewport.ts) — inset 0 이면 iOS 자판이 올라와도 시트 입력 줄이 자판 뒤에 남았다(2026-12-14) */
+  top: var(--app-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--app-h, 100dvh);
   z-index: 50;
 }
 .d-sheet-overlay {
@@ -902,6 +906,8 @@ button.d-row__line:active {
   right: 0;
   bottom: 0;
   height: var(--sheet-h, 55dvh);
+  /* 자판이 올라와 판이 낮아지면 시트도 판 안으로 */
+  max-height: 100%;
   max-width: 720px;
   margin: 0 auto;
   display: flex;

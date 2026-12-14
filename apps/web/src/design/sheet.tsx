@@ -241,7 +241,7 @@ export function Sheet({
   });
 
   if (!shown || typeof document === "undefined") return null;
-  const style = { "--sheet-h": `${H[detent] * 100}dvh`, transform: offset ? `translate3d(0, ${offset}px, 0)` : undefined } as CSSProperties;
+  const style = { "--sheet-h": `calc(var(--app-h, 100dvh) * ${H[detent]})`, transform: offset ? `translate3d(0, ${offset}px, 0)` : undefined } as CSSProperties;
   const next = ORDER[(ORDER.indexOf(detent) + 1) % ORDER.length]!;
   return createPortal(
     <div

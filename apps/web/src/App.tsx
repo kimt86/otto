@@ -66,6 +66,7 @@ import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
 import { MeSheet, StatusDot, useConnState } from "./shell/status-dot.tsx";
 import { useVoicePhase, VoiceToggle } from "./voice/voice-toggle.tsx";
 import { DeskUsage, UsageLine } from "./shell/usage-glance.tsx";
+import { followViewport } from "./shell/viewport.ts";
 import { useUsageStatus } from "./shell/use-usage.ts";
 import { usageGlance } from "./usage.ts";
 import { useSummaries } from "./shell/summaries.ts";
@@ -178,22 +179,9 @@ function routeFromHash(): Route {
   return route;
 }
 
-/** iOS 키보드가 올라오면 visualViewport 높이에 맞춰 앱 높이를 줄인다(OTTO 줄이 가려지지 않게) */
+/** iOS 자판: 앱을 보이는 창(visualViewport) 자리·높이에 붙인다(shell/viewport.ts) */
 function useViewportHeight() {
-  useEffect(() => {
-    const vv = window.visualViewport;
-    const apply = () => {
-      document.documentElement.style.setProperty("--app-h", `${vv ? vv.height : window.innerHeight}px`);
-      window.scrollTo(0, 0);
-    };
-    apply();
-    vv?.addEventListener("resize", apply);
-    window.addEventListener("resize", apply);
-    return () => {
-      vv?.removeEventListener("resize", apply);
-      window.removeEventListener("resize", apply);
-    };
-  }, []);
+  useEffect(() => followViewport(), []);
 }
 
 /** 마지막으로 보던 화면(이 기기) — 10분 안에 다시 열면 그 화면으로(nav.ts restoreHash) */

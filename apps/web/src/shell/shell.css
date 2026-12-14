@@ -14,9 +14,12 @@ body:has(.shell) {
   --desk-h: 116px;
   --contents-w: 232px;
   --margin-w: 360px;
-  position: relative;
-  /* 앱 높이 = 보이는 창(visualViewport) 높이 — App useViewportHeight 가 --app-h 를 단다. iOS 는 자판이 올라와도 100dvh 가 줄지 않아
-     데스크·세션 작성기가 자판 뒤로 숨는다(모모에서 쓰던 길, O-46 에서 되살림 — D2-9 에서 옛 변수와 함께 빠졌었다) */
+  /* 앱 = 보이는 창(visualViewport) 자리 그대로 — shell/viewport.ts 가 --app-top·--app-h 를 단다. iOS 는 자판이 올라와도 레이아웃 창을
+     줄이지 않고 보이는 창만 줄이고 아래로 민다(offsetTop). 높이만 줄이면 밀린 만큼 앱 윗부분이 잘리거나 입력 줄이 자판 뒤에 남았다(2026-12-14) */
+  position: fixed;
+  top: var(--app-top, 0px);
+  left: 0;
+  right: 0;
   height: var(--app-h, 100dvh);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -38,6 +41,8 @@ body:has(.shell) {
   grid-row: 1;
   min-height: 0;
   overflow-y: auto;
+  /* 초점 칸을 보이게 굴릴 때 떠 있는 데스크 뒤에 숨기지 않게(자판 위 입력 — 2026-12-14) */
+  scroll-padding-bottom: calc(var(--desk-h) + var(--s-4));
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;

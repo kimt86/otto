@@ -406,3 +406,12 @@
 - 함정: 스크래치 그림은 files/raw 로 받는다(바로 보기 files/view 는 스크래치를 안 받음). raw 는 svg 를 octet-stream 으로 주므로 답 글 그림에서 svg 는 뺐다(레포 svg 그림도 같은 까닭으로 원본 길에서는 안 그려질 것 — 가설, 확인 안 함).
 - 파일 탭 주소의 절대 경로는 `…/files//tmp/claude-501/…`(빈 첫 조각)로 오가고 parseHash 가 그대로 되돌린다(files-tab.test). 이 꼴의 주소는 FilesTab 이 ScratchPane(트리 없음)으로 그린다.
 - 측정: 이 맥 실제 /tmp/claude-501 에서 relay answerFiles 를 직접 불러 봤다 — `/tmp/…`·`/private/tmp/…` 꼴 모두 ok, 같은 폴더 `.env` denied, `/tmp/claude-502/…` denied, 없는 파일 missing(시험 파일은 지움). 운영 relay·core 는 건드리지 않았다.
+
+## 2026-12-14 폰 자판 위 입력(보이는 창 따라가기)
+- 사용자 제보: 폰에서 입력하려 하면 입력창이 자판 위로 안 올라온다 — 10번 중 8번.
+- 원인(측정): iOS 는 자판이 올라와도 레이아웃 창(100dvh·position fixed 의 기준)을 줄이지 않고 보이는 창(visualViewport)만 줄이고 아래로 민다(offsetTop>0). 옛 길은 --app-h 만 줄이고 window.scrollTo(0,0) 로 되돌리려 했는데, iOS 가 그 뒤에 다시 밀면 앱이 보이는 창 위쪽에 붙은 채 남았다. 시트 판(.d-sheet-layer)은 inset 0 이라 시트 입력 줄은 늘 자판 뒤였다.
+  - 흉내(Chrome, visualViewport 인스턴스의 height·offsetTop 을 덮어써 452·300 으로): 옛 빌드 데스크 y 352~444(보이는 창 300~752 의 위쪽) · 시트 아래변 844(자판 뒤). 새 빌드 데스크 652~744 · 시트 아래변 752(자판 바로 위).
+- 고침: shell/viewport.ts followViewport — --app-top(offsetTop)·--app-h(height)를 달고 .shell 과 시트 판을 position fixed 로 그 자리에 붙인다. vv resize·scroll, focusin·focusout 뒤 1초 매 프레임 다시 잼(iOS 가 이벤트를 빠뜨림). 손으로 확대(scale>1)한 때는 따라가지 않음. 본문 단 초점 칸은 자판이 자리 잡은 뒤 scrollIntoView(nearest) + scroll-padding-bottom(데스크 높이)로 데스크 뒤에 숨지 않게. 시트 높이는 dvh 대신 --app-h 의 비율.
+- 함정: Chrome 에서 visualViewport 를 흉내 내려면 Window.prototype 게터를 덮어써도 안 먹는다 — 인스턴스(window.visualViewport)에 height·offsetTop 게터를 defineProperty 하고 그 인스턴스에 resize·scroll 을 dispatch. addScriptToEvaluateOnNewDocument 는 Page.enable 뒤에.
+- 함정: 이 맥 Xcode 에는 Simulator.app 이 없고(simctl 만), safaridriver 는 시뮬레이터 세션을 못 만든다 — 실제 iOS 자판 확인은 실기기로.
+- 남은 것: 실기기 확인(사용자). 시트 끌기 계산(vh())은 아직 innerHeight 기준.
