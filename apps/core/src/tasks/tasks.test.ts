@@ -637,3 +637,63 @@ esac
     expect(cli.running).toBe(0);
   });
 });
+
+describe("이름 · 고정 · 루틴(O-45)", () => {
+  it("바꾼 이름은 Aside 제목이 덮지 않고, updatedAt 도 그대로", async () => {
+    const { svc, audits } = make();
+    const c = svc.start("첫 말");
+    svc.rename(c.id, "  내가  지은 이름 ");
+    await vi.waitFor(() => expect(svc.chat(c.id)!.status).toBe("done"));
+    expect(svc.chat(c.id)!.title).toBe("내가 지은 이름");
+    const at = svc.chat(c.id)!.updatedAt;
+    svc.rename(c.id, "또 바꿈");
+    expect(svc.pin(c.id, true).pinnedAt).not.toBeNull();
+    expect(svc.chat(c.id)!.updatedAt).toBe(at);
+    expect(svc.pin(c.id, false).pinnedAt).toBeNull();
+    expect(() => svc.rename(c.id, "  ")).toThrow(/비었/);
+    expect(() => svc.pin("없음", true)).toThrow(/찾을 수/);
+    expect(audits.map((a) => a.action)).toEqual(["aside.exec", "aside.rename", "aside.rename", "aside.pin", "aside.unpin"]);
+    expect(JSON.stringify(audits)).not.toContain("지은");
+  });
+
+  it("homeErrands: 프로필마다 최근 per 개 + 고정은 넘쳐도 남는다", () => {
+    const { svc, db } = make();
+    const put = db.prepare("INSERT INTO aside_chats (id, account, title, status, pinned_at, created_at, updated_at) VALUES (?, ?, ?, 'done', ?, ?, ?)");
+    for (let i = 0; i < 5; i++) put.run(`a${i}`, "u0:x", `a${i}`, i === 0 ? "2026-12-14T00:00:00Z" : null, `2026-12-1${i}`, `2026-12-1${i}`);
+    put.run("b", "u2:y", "b", null, "2026-12-01", "2026-12-01");
+    expect(svc.homeErrands(2).map((c) => c.id)).toEqual(["a4", "a3", "a0", "b"]);
+  });
+
+  it("루틴: 지난 실행 결과는 inspect 로 한 번만, 만든 대화를 OTTO id 로", async () => {
+    let updatedAt = 1;
+    const { svc, cli, db } = make({
+      readRoutines: (accounts) => ({
+        failed: [],
+        routines: [{ id: "r", account: accounts[0]!, name: "예약", when: "매일 08:54", paused: false, nextAt: null, last: { at: "2026-12-13T00:00:00Z", running: false, session: "run", updatedAt }, parentSession: "ses_p" }],
+      }),
+    });
+    db.exec("INSERT INTO aside_chats (id, aside_id, title, status, created_at, updated_at) VALUES ('c1', 'ses_p', 'x', 'done', '2026', '2026')");
+    cli.lastInspect = { status: "idle", answer: "예약했어요\n\n자세히", error: null, title: null };
+    const r = (await svc.routines()).routines[0]!;
+    expect(r).toMatchObject({ chatId: "c1", last: { running: false, result: "예약했어요" } });
+    expect(r).not.toHaveProperty("parentSession");
+    await svc.routines();
+    expect(cli.calls.filter((x) => x === "inspect run")).toHaveLength(1);
+    updatedAt = 2;
+    await svc.routines();
+    expect(cli.calls.filter((x) => x === "inspect run")).toHaveLength(2);
+  });
+
+  it("PATCH /aside/chats/:id 이름·고정, 빈 몸은 400. GET /aside/routines", async () => {
+    const { svc, db } = make();
+    db.exec("INSERT INTO aside_chats (id, title, status, created_at, updated_at) VALUES ('c1', 'x', 'done', '2026', '2026')");
+    const app = asideRoutes(svc);
+    const patch = (b: unknown, id = "c1") => app.request(`/aside/chats/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    const ok = await patch({ title: "새 이름", pinned: true });
+    expect(((await ok.json()) as { chat: { title: string; pinnedAt: string } }).chat).toMatchObject({ title: "새 이름", pinnedAt: expect.any(String) });
+    expect((await patch({})).status).toBe(400);
+    expect((await patch({ title: " " })).status).toBe(400);
+    expect((await patch({ pinned: true }, "zz")).status).toBe(404);
+    expect(await (await app.request("/aside/routines")).json()).toEqual({ routines: [], failed: [] });
+  });
+});

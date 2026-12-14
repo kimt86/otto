@@ -185,6 +185,8 @@ export interface TaskChat {
   /** 하는 중일 때 Aside 의 중간 글 */
   progress: string | null;
   turnAt: string | null;
+  /** 고정한 때(O-45). 옛 core 는 없음 */
+  pinnedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   /** 심부름 사실(O-31 — core tasks/errand.ts). 옛 core 는 없음 */
@@ -240,6 +242,19 @@ export interface AsideProfile {
   email: string | null;
   /** Aside 에서 열려 있는지(아니면 맡길 수 없음) */
   connected: boolean;
+}
+/** Aside 루틴(O-45, 보기만) — 정해진 때 저절로 도는 일 */
+export interface AsideRoutine {
+  id: string;
+  account: string;
+  name: string;
+  /** 「매주 화요일 08:54」. 모르는 규칙이면 빈 글 */
+  when: string;
+  paused: boolean;
+  nextAt: string | null;
+  last: { at: string; running: boolean; result: string | null } | null;
+  /** 루틴을 만든 대화(OTTO 에 있으면) */
+  chatId: string | null;
 }
 export interface AsideProfiles {
   profiles: AsideProfile[];
@@ -1445,6 +1460,9 @@ export const api = {
   asideSync: () => call<{ added: number; updated: number; failed: number }>("/api/aside/sync", { method: "POST" }),
   errands: (limit = 60) => call<{ check: number; running: number; errands: TaskChat[] }>(`/api/aside/errands?limit=${limit}`),
   errandSeen: (id: string) => call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}/seen`, { method: "POST" }),
+  /** 이름 바꾸기 · 고정(O-45) */
+  errandEdit: (id: string, patch: { title?: string; pinned?: boolean }) => call<{ chat: TaskChat }>(`/api/aside/chats/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  asideRoutines: () => call<{ routines: AsideRoutine[]; failed: string[] }>("/api/aside/routines"),
   taskChat: (id: string) => call<{ chat: TaskChat; messages: TaskMessage[] }>(`/api/aside/chats/${encodeURIComponent(id)}`),
   taskStart: (text: string, account?: string | null, projectId?: string | null) =>
     call<{ chat: TaskChat }>("/api/aside/chats", { method: "POST", body: JSON.stringify({ text, account: account ?? null, projectId: projectId ?? null }) }),

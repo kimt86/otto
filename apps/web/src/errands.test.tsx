@@ -2,9 +2,9 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { TaskChat } from "./api.ts";
+import type { AsideRoutine, TaskChat } from "./api.ts";
 import { ErrandsHome, ErrandsSpace } from "./errands.tsx";
-import { errandGroups, errandLine, errandSummary, errandTag, ERRAND_EXAMPLES } from "./errands-model.ts";
+import { errandGroups, errandLine, errandSummary, errandTag, ERRAND_EXAMPLES, routineWhen } from "./errands-model.ts";
 import { ChatHead } from "./tasks-view.tsx";
 import { placeAlerts } from "./shell/place-row.tsx";
 import { errandItems } from "./palette.ts";
@@ -140,5 +140,48 @@ describe("자리 줄 · 목차 · 찾기", () => {
     const rule = css.slice(css.indexOf(".shell-places {"), css.indexOf("}", css.indexOf(".shell-places {")));
     expect(rule).toContain("repeat(6, minmax(0, 1fr))");
     expect(rule).toContain("height: 44px");
+  });
+});
+
+describe("프로필별 화면 · 고정 · 루틴(O-45)", () => {
+  const A = "u0:a";
+  const B = "u1:b";
+  const routine = (id: string, o: Partial<AsideRoutine> = {}): AsideRoutine => ({ id, account: A, name: `루틴 ${id}`, when: "매주 화요일 08:54", paused: false, nextAt: "2026-12-11T23:54:00Z", last: null, chatId: null, ...o });
+  const data = {
+    available: true,
+    profiles: { defaultAccount: A, profiles: [{ account: A, label: "첫째", email: "first@x.test", connected: true }, { account: B, label: "둘째", email: "second@x.test", connected: true }] },
+    chats: [
+      chat("a1", { account: A, title: "첫째 일", state: "done" }),
+      chat("a2", { account: A, title: "고정한 일", state: "check", why: "asks", ask: "할까요?", pinnedAt: "2026-12-11T00:00:00Z" }),
+      chat("b1", { account: B, title: "둘째 일", state: "check", why: "asks", ask: "언제요?" }),
+    ],
+    scripts: [],
+    routines: [routine("r1", { chatId: "a1", last: { at: "2026-12-07T23:54:00Z", running: false, result: "예약했어요" } }), routine("r2", { account: B, name: "둘째 루틴" })],
+  };
+  it("기본은 고른(없으면 기본) 프로필 것만 — 다른 프로필의 확인 필요는 낱말 위 점", () => {
+    const h = renderToStaticMarkup(<ErrandsHome data={data} now={now} onReload={() => {}} onError={() => {}} />);
+    expect(h).toMatch(/role="tab" data-id="u0:a" aria-selected="true"[^>]*class="d-rail__item t-ui">first</);
+    expect(h).toMatch(/data-id="u1:b" aria-selected="false"[^>]*d-rail__item--dot">second</);
+    expect(h).toContain(">모두<");
+    expect(h).toContain("first 에게 시켜요");
+    expect(h).toContain("첫째 일");
+    expect(h).not.toContain("둘째 일");
+    expect(h).not.toContain("둘째 루틴");
+  });
+  it("장 차례: 고정(확인 필요여도 여기) → 루틴 → 끝남. 루틴 줄은 때·다음·지난번 결과", () => {
+    const h = renderToStaticMarkup(<ErrandsHome data={data} now={now} onReload={() => {}} onError={() => {}} />);
+    expect(h).toMatch(/>고정<.*고정한 일.*물음.*>루틴<.*루틴 r1.*매주 화요일 08:54 · 다음 내일 08:54.*지난번 12월 8일 \(화\) 08:54 · 예약했어요.*>끝남<.*첫째 일/s);
+    expect(h).not.toContain("확인 필요 1");
+    expect(h).toContain('aria-label="첫째 일 손질(고정 · 이름)"');
+  });
+  it("프로필이 하나면 낱말 줄 없이 모두", () => {
+    const one = { ...data, profiles: { ...data.profiles, profiles: data.profiles.profiles.slice(0, 1) } };
+    const h = renderToStaticMarkup(<ErrandsHome data={one} now={now} onReload={() => {}} onError={() => {}} />);
+    expect(h).not.toContain('role="tab"');
+    expect(h).toContain("둘째 일");
+  });
+  it("routineWhen: 쉬는 중이면 다음 없음", () => {
+    expect(routineWhen(routine("x", { paused: true }), now)).toBe("매주 화요일 08:54");
+    expect(routineWhen(routine("x", { when: "" }), now)).toBe("다음 내일 08:54");
   });
 });

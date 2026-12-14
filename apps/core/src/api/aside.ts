@@ -22,6 +22,9 @@ const ScriptPatch = z
     code: z.string().min(1, "대본이 비었습니다").max(CODE_MAX, `대본은 ${CODE_MAX.toLocaleString("en-US")}자까지`).optional(),
   })
   .refine((b) => b.name !== undefined || b.code !== undefined, "바꿀 것이 없습니다");
+const ChatPatch = z
+  .object({ title: z.string().trim().min(1, "이름이 비었습니다").max(NAME_MAX, `이름은 ${NAME_MAX}자까지`).optional(), pinned: z.boolean().optional() })
+  .refine((b) => b.title !== undefined || b.pinned !== undefined, "바꿀 것이 없습니다");
 const Id = z.coerce.number().int().positive();
 const ChatId = z.string().regex(/^[0-9a-f-]{36}$/);
 
@@ -45,7 +48,7 @@ export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hon
   /** 목록: 대화(새것부터)와 대본. 읽을 때마다 놓친 대화 가져오기를 건다(15초에 한 번까지, 기다리지 않음 — 들어오면 tasks.updated) */
   app.get("/aside", (c) => {
     void svc.sync().catch(() => null);
-    return c.json({ available: svc.available, chats: svc.errands(), scripts: svc.listScripts() });
+    return c.json({ available: svc.available, chats: svc.homeErrands(), scripts: svc.listScripts() });
   });
 
   /** 심부름(O-31) 가벼운 읽기: 수(확인 필요 · 하는 중)와 최근 심부름 — 자리 줄 숫자·목차 단·찾기. Aside 를 부르지 않는다(가져오기 없음) */
@@ -67,6 +70,15 @@ export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hon
   app.get("/aside/profiles", async (c) => {
     try {
       return c.json(await svc.profiles(c.req.query("fresh") === "1"));
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
+  /** Aside 루틴(O-45, 보기만) */
+  app.get("/aside/routines", async (c) => {
+    try {
+      return c.json(await svc.routines());
     } catch (e) {
       return fail(c, e);
     }
@@ -119,6 +131,20 @@ export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hon
   app.post("/aside/chats/:id/seen", (c) => {
     try {
       return c.json({ chat: svc.errandSeen(c.req.param("id")) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
+  /** 이름 바꾸기 · 고정(O-45) */
+  app.patch("/aside/chats/:id", async (c) => {
+    const b = await body(c, ChatPatch);
+    if (!b.ok) return b.res;
+    try {
+      const id = c.req.param("id");
+      if (b.data.title !== undefined) svc.rename(id, b.data.title);
+      if (b.data.pinned !== undefined) svc.pin(id, b.data.pinned);
+      return c.json({ chat: svc.errand(id) });
     } catch (e) {
       return fail(c, e);
     }

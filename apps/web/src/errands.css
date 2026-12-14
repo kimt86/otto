@@ -116,3 +116,40 @@
 .errands .tasks-ch + .tasks-ch {
   margin-top: var(--s-7);
 }
+
+/* ── 프로필 낱말 줄 · 줄 손질(O-45) ── */
+.errands-head .d-rail {
+  margin-bottom: var(--s-5);
+}
+.errand .tasks-line__in {
+  padding-right: calc(var(--hit) + var(--s-1));
+}
+/* ⋯ 는 줄 링크 밖(링크 안에 단추를 넣지 않는다) — 오른쪽 위 44px 칸 */
+.errand__more {
+  position: absolute;
+  top: var(--s-1);
+  right: calc(-1 * var(--s-3));
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.errand__more:hover,
+.errand__more[aria-expanded="true"] {
+  color: var(--ink);
+}
+.errand-tools {
+  margin: 0;
+}
+.errand .errand-tools {
+  margin-top: calc(-1 * var(--s-3));
+  padding-bottom: var(--s-2);
+}
+.errand .errand-tools--name {
+  margin-top: 0;
+}

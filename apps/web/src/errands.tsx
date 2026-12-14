@@ -5,18 +5,21 @@
 //   → 장 「확인 필요 n」(인주 label, Aside 가 묻거나 실패) → 장 「하는 중」(숨쉬는 점 + Aside 의 지금 한 줄) → 장 「끝남」(결과 한 줄) → 장 「대본」.
 //   묶음 안은 최근 것 먼저. 「내 차례」 판단 없음(O-30) — 묶음은 core 사실(tasks/errand.ts).
 //   비었으면 명조 한 문장 + 예시 셋(누르면 입력칸에 채움, 보내지 않음).
+// O-45(2026-12-14): 맨 위 낱말 줄(LensRail)이 프로필 — 고른 프로필에게 시키고, 아래 목록·루틴·대본도 그 프로필 것만(기본 화면). 맨 끝 「모두」는 거르지 않는다
+//   (이때 시키는 곳은 마지막에 고른 프로필). 다른 프로필에 확인 필요가 있으면 그 이름 위 인주 점. 장 「고정」이 맨 위, 「루틴」(Aside 가 정해진 때 저절로 하는 일)은 끝남 위에 늘.
+//   줄 오른쪽 ⋯ → 고정하기 · 이름 바꾸기.
 // 줄을 누르면 그 심부름 대화(tasks-view TaskChatView — 결과 한 줄이 위, 아래 이어 말하기·답하기 입력).
 import { useEffect, useRef, useState } from "react";
 import { useKeyAction, useRovingList } from "./shell/key-layer.tsx";
-import { api, type TaskChat } from "./api.ts";
+import { api, type AsideRoutine, type TaskChat } from "./api.ts";
 import { DictateButton } from "./dictate-button.tsx";
 import { useDraft } from "./drafts.ts";
 import { ago } from "./sessions.tsx";
-import { CHECK_WORD, errandGroups, errandLine, errandState, errandTag, ERRAND_EXAMPLES, GROUP_WORD, type ErrandGroup } from "./errands-model.ts";
-import { profileName } from "./tasks-model.ts";
+import { CHECK_WORD, errandGroups, errandLine, errandState, errandTag, ERRAND_EXAMPLES, GROUP_WORD, routineTime, routineWhen, splitPinned, type ErrandGroup } from "./errands-model.ts";
+import { ofProfile, profileName } from "./tasks-model.ts";
 import { TASKS_NEW_HASH, taskChatHash, taskScriptHash, tasksRoute } from "./tasks-nav.ts";
-import { coarse, StateText, TaskChatView, TaskNew, TaskScriptView, TASK_WORD, useAsideTarget, useGrow, useSync, type TaskListData } from "./tasks-view.tsx";
-import { Chapter, EmptyLine, Icon, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
+import { chooseProfile, coarse, ErrandTools, StateText, TaskChatView, TaskNew, TaskScriptView, TASK_WORD, useAsideTarget, useGrow, useSync, type TaskListData } from "./tasks-view.tsx";
+import { Chapter, EmptyLine, Icon, LensRail, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
 import "./tasks.css";
 import "./projects/workshop.css";
 import "./errands.css";
@@ -50,8 +53,41 @@ const join = (xs: (string | null | undefined | false)[]) => xs.filter(Boolean).j
 
 type ProjectRef = { id: string; name: string; archivedAt: string | null };
 
+/** 프로필 낱말 줄의 「모두」 */
+const ALL = "all";
+/** 「모두」를 보던 중인지 — 대화에 다녀와도 그대로, 앱을 새로 열면 프로필별(기본 화면) */
+let allOpen = false;
+
+/** 루틴 한 줄: 이름 + (쉬는 중·도는 중), 때 · 다음, 지난번 결과. 만든 대화가 OTTO 에 있으면 그리로 */
+function RoutineRow({ r, now, who }: { r: AsideRoutine; now: number; who: string }) {
+  const inner = (
+    <>
+      <span className="tasks-line__top">
+        <span className="tasks-line__title t-body-strong">{r.name}</span>
+        {r.last?.running ? <StateText state="running" /> : r.paused ? <StateText state="stopped">쉬는 중</StateText> : null}
+      </span>
+      <span className="errand__line t-body">{routineWhen(r, now) || "때를 읽지 못했어요"}</span>
+      <span className="tasks-line__last t-caption">
+        {join([who, r.last ? `${r.last.running ? "시작" : "지난번"} ${routineTime(r.last.at, now)}` : "아직 안 돌았어요", r.last?.result])}
+      </span>
+    </>
+  );
+  return (
+    <li className="tasks-line errand-routine">
+      {r.chatId ? (
+        <a className="tasks-line__in" href={taskChatHash(r.chatId)} title="이 루틴을 만든 대화">
+          {inner}
+        </a>
+      ) : (
+        <div className="tasks-line__in">{inner}</div>
+      )}
+    </li>
+  );
+}
+
 /** 줄 하나: 제목 + 상태 낱말, 아래 한 줄(물음 · 지금 한 줄 · 결과) + caption(프로필 · 프로젝트 · 언제) */
-function ErrandRow({ c, now, who, project }: { c: TaskChat; now: number; who: string; project: string }) {
+function ErrandRow({ c, now, who, project, onChanged, onError }: { c: TaskChat; now: number; who: string; project: string; onChanged: () => void; onError: (e: unknown) => void }) {
+  const [open, setOpen] = useState(false);
   const state = errandState(c);
   const g: ErrandGroup = state === "stopped" ? "done" : state;
   const word = state === "check" && c.why ? `${CHECK_WORD[c.why]}` : c.settled ? "확인함" : state === "stopped" ? TASK_WORD.stopped : undefined;
@@ -68,6 +104,10 @@ function ErrandRow({ c, now, who, project }: { c: TaskChat; now: number; who: st
         </span>
         <span className="tasks-line__last t-caption">{join([who, project, ago(g === "running" ? (c.turnAt ?? c.updatedAt) : c.updatedAt, now)])}</span>
       </a>
+      <button type="button" className="errand__more" aria-label={`${c.title} 손질(고정 · 이름)`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="more" size={20} />
+      </button>
+      {open && <ErrandTools chat={c} onChanged={onChanged} onError={onError} onDone={() => setOpen(false)} />}
     </li>
   );
 }
@@ -188,21 +228,43 @@ export function ErrandsHome({
   useKeyAction("new", () => area.current?.focus());
   const sync = useSync(onReload);
   const p = data?.profiles ?? null;
-  const many = (p?.profiles.length ?? 0) > 1;
+  const { target, shown } = useAsideTarget(data);
+  const [all, setAllState] = useState(allOpen);
+  const setAll = (v: boolean) => {
+    allOpen = v;
+    setAllState(v);
+  };
+  // 프로필이 하나뿐이거나 못 읽었으면 거르지 않는다(낱말 줄도 없음)
+  const rail = shown.length > 1 && !!target;
+  const mine = rail && !all ? target : null;
+  const def = p?.defaultAccount ?? null;
+  const chats = ofProfile(data?.chats ?? [], mine, def);
+  const scripts = ofProfile(data?.scripts ?? [], mine, def);
+  const routines = ofProfile(data?.routines ?? [], mine, def);
+  const checks = new Set((data?.chats ?? []).filter((c) => errandState(c) === "check").map((c) => c.account ?? def));
+  const pickLens = (id: string) => {
+    setMore(false);
+    setAll(id === ALL);
+    if (id !== ALL) chooseProfile(id);
+  };
+  // 걸러 보는 중엔 줄마다 프로필 이름을 되풀이하지 않는다
+  const many = !mine && (p?.profiles.length ?? 0) > 1;
   const whoOf = (account: string | null) => {
     if (!p || !many) return "";
     const x = p.profiles.find((y) => y.account === (account ?? p.defaultAccount));
     return x ? profileName(x, p.profiles).name : "";
   };
   const projName = (id: string | null) => (id ? (projects.find((x) => x.id === id)?.name ?? "") : "");
-  const g = data ? errandGroups(data.chats) : null;
-  const empty = !!data && data.chats.length === 0 && data.scripts.length === 0;
+  const { pinned, rest } = splitPinned(chats);
+  const g = data ? errandGroups(rest) : null;
+  const empty = !!data && chats.length === 0 && scripts.length === 0 && routines.length === 0;
+  const mineName = mine ? profileName(shown.find((x) => x.account === mine)!, shown).name : "";
   const done = g ? (more ? g.done : g.done.slice(0, DONE_ROWS)) : [];
   const links: WordLinkProps[] = data?.available ? [sync] : [];
   const rows = (list: TaskChat[]) => (
     <ul className="tasks-lines">
       {list.map((c) => (
-        <ErrandRow key={c.id} c={c} now={now} who={whoOf(c.account)} project={projName(c.projectId)} />
+        <ErrandRow key={c.id} c={c} now={now} who={whoOf(c.account)} project={projName(c.projectId)} onChanged={onReload} onError={onError} />
       ))}
     </ul>
   );
@@ -215,14 +277,33 @@ export function ErrandsHome({
     <article className="ws-page tasks errands" aria-label="심부름">
       <header className="errands-head">
         <p className="t-label errands-head__eyebrow">심부름 · Aside 가 대신 해요</p>
+        {rail && (
+          <LensRail
+            label="누구에게 시키고 누구 것을 볼지"
+            items={[
+              ...shown.map((x) => {
+                const n = profileName(x, shown);
+                return { id: x.account, label: join([n.name, n.handle]), dot: checks.has(x.account) && x.account !== mine };
+              }),
+              { id: ALL, label: "모두" },
+            ]}
+            value={mine ?? ALL}
+            onChange={pickLens}
+          />
+        )}
         <ErrandInput text={text} setText={setText} area={area} list={data} projects={projects} onSent={onReload} onError={onError} />
       </header>
       {!data || !g ? (
         <div className="tasks-wait" aria-busy="true" aria-label="읽는 중" />
       ) : empty ? (
-        <EmptyLine sentence="아직 시킨 심부름이 없어요." sub="웹에서 해야 할 일을 한 문장으로 시키면, 끝나거나 물어볼 게 생길 때 알려 드려요." examples={ERRAND_EXAMPLES} onExample={fill} />
+        <EmptyLine sentence={mineName ? `${mineName} 에게 시킨 심부름이 아직 없어요.` : "아직 시킨 심부름이 없어요."} sub="웹에서 해야 할 일을 한 문장으로 시키면, 끝나거나 물어볼 게 생길 때 알려 드려요." examples={ERRAND_EXAMPLES} onExample={fill} />
       ) : (
         <div className="tasks-chapters">
+          {pinned.length > 0 && (
+            <Chapter small title="고정" className="tasks-ch">
+              {rows(pinned)}
+            </Chapter>
+          )}
           {g.check.length > 0 && (
             <Chapter id="errands-check" small title={`${GROUP_WORD.check} ${g.check.length}`} className="tasks-ch tasks-ch--check">
               {rows(g.check)}
@@ -231,6 +312,15 @@ export function ErrandsHome({
           {g.running.length > 0 && (
             <Chapter small title={`${GROUP_WORD.running} ${g.running.length}`} className="tasks-ch errands-ch--running">
               {rows(g.running)}
+            </Chapter>
+          )}
+          {routines.length > 0 && (
+            <Chapter small title="루틴" meta="Aside 가 정해진 때 저절로 해요. 고치거나 멈추는 건 Aside 에서 해요." className="tasks-ch">
+              <ul className="tasks-lines">
+                {routines.map((r) => (
+                  <RoutineRow key={r.id} r={r} now={now} who={whoOf(r.account)} />
+                ))}
+              </ul>
             </Chapter>
           )}
           {g.done.length > 0 && (
@@ -243,10 +333,10 @@ export function ErrandsHome({
               )}
             </Chapter>
           )}
-          {data.scripts.length > 0 && (
+          {scripts.length > 0 && (
             <Chapter small title="대본" meta="저장해 두고 다시 돌리는 일" className="tasks-ch">
               <ul className="tasks-lines">
-                {data.scripts.map((s) => (
+                {scripts.map((s) => (
                   <li key={s.id} className="tasks-line">
                     <a className="tasks-line__in" href={taskScriptHash(s.id)}>
                       <span className="tasks-line__top">

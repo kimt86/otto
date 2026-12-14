@@ -15,7 +15,7 @@
 // 바뀌면 core 가 tasks.updated · tasks.script_updated 를 내고 App 이 signal 을 올린다(다시 읽음).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import Markdown from "react-markdown";
-import { api, NotFoundError, type AsideProfiles, type AsideProjectPick, type Project, type TaskChat, type TaskMessage, type TaskScript, type TaskScriptRun } from "./api.ts";
+import { api, NotFoundError, type AsideProfiles, type AsideRoutine, type AsideProjectPick, type Project, type TaskChat, type TaskMessage, type TaskScript, type TaskScriptRun } from "./api.ts";
 import { CodeBlock } from "./code-block.tsx";
 import { MD_PLUGINS } from "./markdown-links.ts";
 import { DictateButton } from "./dictate-button.tsx";
@@ -46,15 +46,22 @@ export interface TaskListData {
   scripts: TaskScript[];
   /** Aside 프로필(못 읽으면 null — 프로필 묶음 없이 한 장) */
   profiles?: AsideProfiles | null;
+  /** Aside 루틴(O-45). 못 읽으면(옛 core 등) 없음 */
+  routines?: AsideRoutine[];
 }
 
 /** 목록 읽기(App 이 한 번). signal 이 오르면 다시 읽는다. 프로필은 공간에 들어올 때 한 번 */
 export function useTaskList(signal: number, on: boolean, onError: (e: unknown) => void): { data: TaskListData | null; reload: () => void } {
-  const [list, setList] = useState<Omit<TaskListData, "profiles"> | null>(null);
+  const [list, setList] = useState<Omit<TaskListData, "profiles" | "routines"> | null>(null);
   const [profiles, setProfiles] = useState<AsideProfiles | null>(null);
+  const [routines, setRoutines] = useState<AsideRoutine[]>([]);
   const err = useRef(onError);
   err.current = onError;
   const load = useCallback(() => {
+    api
+      .asideRoutines()
+      .then((r) => setRoutines(r.routines))
+      .catch(() => {});
     api
       .taskList()
       .then(setList)
@@ -70,7 +77,7 @@ export function useTaskList(signal: number, on: boolean, onError: (e: unknown) =
       .then(setProfiles)
       .catch(() => setProfiles(null));
   }, [on]);
-  return { data: list ? { ...list, profiles } : null, reload: load };
+  return { data: list ? { ...list, profiles, routines } : null, reload: load };
 }
 
 // ── 맡길 곳(프로필 — 이 기기에 기억) ──
@@ -115,7 +122,7 @@ export function useAsideTarget(data: TaskListData | null): { target: string | nu
   return { target: pickProfile(saved, shown, p.defaultAccount), shown, p };
 }
 
-const listedProfiles = (data: TaskListData, p: AsideProfiles) => shownProfiles(p, [...data.chats.map((c) => c.account), ...data.scripts.map((x) => x.account)]);
+const listedProfiles = (data: TaskListData, p: AsideProfiles) => shownProfiles(p, [...data.chats, ...data.scripts, ...(data.routines ?? [])].map((x) => x.account));
 
 /** 프로필 한 줄 이름(대화 머리 등) */
 export function profileLabel(p: AsideProfiles | null | undefined, account: string | null): string {
@@ -676,10 +683,59 @@ export function workingText(chat: Pick<TaskChat, "progress">, messages: TaskMess
 }
 
 /**
+ * 심부름 손질(O-45): 낱말 「고정하기/고정 풀기」 · 「이름 바꾸기」. 이름은 그 자리에서 적는다(Enter 로 저장).
+ * 목록 줄의 ⋯ 아래와 대화 머리가 같은 것을 쓴다.
+ */
+export function ErrandTools({ chat, onChanged, onError, onDone }: { chat: Pick<TaskChat, "id" | "title" | "pinnedAt">; onChanged: () => void; onError: (e: unknown) => void; onDone?: () => void }) {
+  const [name, setName] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const edit = (patch: { title?: string; pinned?: boolean }, said: string) => {
+    setBusy(true);
+    api
+      .errandEdit(chat.id, patch)
+      .then(() => {
+        toast(said, { tone: "success", key: "errand-edit" });
+        setName(null);
+        onChanged();
+        onDone?.();
+      })
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+  if (name === null)
+    return (
+      <WordLinks
+        className="errand-tools"
+        items={[
+          { label: chat.pinnedAt ? "고정 풀기" : "고정하기", disabled: busy, onClick: () => edit({ pinned: !chat.pinnedAt }, chat.pinnedAt ? "고정을 풀었어요" : "맨 위에 고정했어요") },
+          { label: "이름 바꾸기", disabled: busy, onClick: () => setName(chat.title) },
+        ]}
+      />
+    );
+  const next = name.trim();
+  const save = () => {
+    if (!next || busy) return;
+    if (next === chat.title) setName(null);
+    else edit({ title: next }, "이름을 바꿨어요");
+  };
+  return (
+    <div className="errand-tools errand-tools--name">
+      <Field label="심부름 이름" value={name} onChange={(v) => setName(v.slice(0, 80))} onSubmit={save} autoFocus note="OTTO 에서만 바뀌어요. Aside 안의 이름은 그대로예요." />
+      <WordLinks
+        items={[
+          { label: busy ? "바꾸는 중" : "저장", seal: true, disabled: busy || !next, onClick: save },
+          { label: "그만", onClick: () => setName(null) },
+        ]}
+      />
+    </div>
+  );
+}
+
+/**
  * 대화 머리: 눈썹 글 · 표제 · 상태 낱말 줄. 확인 필요면 까닭 한 줄(실패 까닭 · Aside 의 물음) + 낱말 「이어서 말하기」(입력으로 뛴다) · 「확인함」.
  * 끝났으면 결과 한 줄을 표제 아래 lead 로(O-31 — 「결과 요약이 위에」). 결제·보내기·로그인 물음은 답을 보내야만 Aside 가 이어 간다(caption 으로 밝힘).
  */
-export function ChatHead({ chat, profiles, onStop, onJump, onSeen }: { chat: TaskChat; profiles?: AsideProfiles | null | undefined; onStop?: () => void; onJump?: () => void; onSeen?: () => void }) {
+export function ChatHead({ chat, profiles, onStop, onJump, onSeen, tools }: { chat: TaskChat; profiles?: AsideProfiles | null | undefined; onStop?: () => void; onJump?: () => void; onSeen?: () => void; tools?: ReactNode }) {
   const running = chat.status === "running";
   const state = chatState(chat);
   const gone = isGoneChat(chat);
@@ -702,6 +758,7 @@ export function ChatHead({ chat, profiles, onStop, onJump, onSeen }: { chat: Tas
           {why && <p className={`t-body tasks-head__why${chat.why === "asks" || chat.why === "consent" ? " tasks-head__why--ask" : ""}`}>{why}</p>}
           {state === "check" && chat.why === "consent" && <p className="t-caption tasks-head__note">결제·보내기·로그인은 답을 보내야만 Aside 가 이어서 해요.</p>}
           {state !== "check" && !running && chat.result && <p className="t-lead tasks-result">{chat.result}</p>}
+          {tools}
         </>
       }
     />
@@ -767,6 +824,16 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
         onStop={() => void act(api.taskStop(chat.id), "멈추라고 했어요")}
         onJump={() => focusLine(draftKey)}
         onSeen={() => void act(api.errandSeen(chat.id), "끝남으로 옮겼어요")}
+        tools={
+          <ErrandTools
+            chat={chat}
+            onChanged={() => {
+              load();
+              onListChanged();
+            }}
+            onError={onError}
+          />
+        }
       />
       <ol className="tasks-talk">
         {messages.map((m) => (

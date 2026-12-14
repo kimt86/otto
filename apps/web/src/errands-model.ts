@@ -1,6 +1,6 @@
 // 심부름(O-31) 순수 함수 — 묶음(확인 필요 → 하는 중 → 끝남), 줄 아래 한 줄, #프로젝트 꼬리표 읽기, 빈 자리 예시.
 // 묶음 사실은 core 가 낸다(tasks/errand.ts — state·why·ask·result). 옛 core(state 없음)면 status 로만 가른다.
-import type { ErrandState, TaskChat } from "./api.ts";
+import type { AsideRoutine, ErrandState, TaskChat } from "./api.ts";
 import { projectIdOf, splitDispatch } from "./projects/dispatch-model.ts";
 
 /** 묶음 이름 */
@@ -26,6 +26,35 @@ export function errandGroups<T extends Pick<TaskChat, "status" | "state" | "upda
   out.running.sort((a, b) => (b.turnAt ?? b.updatedAt).localeCompare(a.turnAt ?? a.updatedAt));
   out.done.sort(by);
   return out;
+}
+
+/** 고정한 것(O-45)을 떼어 낸다: 고정은 상태와 상관없이 맨 위 한 장에(먼저 고정한 것 먼저 — 자리가 흔들리지 않게), 나머지는 세 묶음으로 */
+export function splitPinned<T extends Pick<TaskChat, "pinnedAt">>(chats: T[]): { pinned: T[]; rest: T[] } {
+  return {
+    pinned: chats.filter((c) => c.pinnedAt).sort((a, b) => a.pinnedAt!.localeCompare(b.pinnedAt!)),
+    rest: chats.filter((c) => !c.pinnedAt),
+  };
+}
+
+const seoul = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", ...o }).format(new Date(iso));
+/** 루틴 시각: 오늘·내일이면 그 낱말, 아니면 「12월 18일 (금)」 + 08:54 */
+export function routineTime(iso: string, now: number): string {
+  const day = (t: string) => seoul(t, { year: "numeric", month: "2-digit", day: "2-digit" });
+  const d = day(iso);
+  const name =
+    d === day(new Date(now).toISOString())
+      ? "오늘"
+      : d === day(new Date(now + 86_400_000).toISOString())
+        ? "내일"
+        : d === day(new Date(now - 86_400_000).toISOString())
+          ? "어제"
+          : seoul(iso, { month: "long", day: "numeric", weekday: "short" });
+  return `${name} ${seoul(iso, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+}
+
+/** 루틴 줄의 때 한 줄: 「매주 화요일 08:54 · 다음 내일 08:54」. 쉬는 중이면 다음 없음 */
+export function routineWhen(r: Pick<AsideRoutine, "when" | "paused" | "nextAt">, now: number): string {
+  return [r.when, !r.paused && r.nextAt ? `다음 ${routineTime(r.nextAt, now)}` : ""].filter(Boolean).join(" · ");
 }
 
 /** 확인 필요 까닭 낱말(줄 오른쪽 상태 낱말) */

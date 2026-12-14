@@ -1259,6 +1259,14 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX notifications_day ON notifications(day, kind);
   CREATE UNIQUE INDEX notifications_ref ON notifications(ref) WHERE ref IS NOT NULL;
   `,
+  // v39 — 심부름 고정 · 이름 바꾸기(O-45, tasks/service.ts).
+  //   aside_chats.pinned_at: 고정한 때(null 이면 고정 안 함). title_mine: 1 이면 사용자가 지은 이름 — Aside 가 준 제목으로 덮지 않는다.
+  // 되돌리기: ALTER TABLE aside_chats DROP COLUMN title_mine; ALTER TABLE aside_chats DROP COLUMN pinned_at; PRAGMA user_version = 38;
+  //          (옛 core 는 두 칸을 모른 채 돈다. 바꾼 이름은 title 에 남는다)
+  `
+  ALTER TABLE aside_chats ADD COLUMN pinned_at TEXT;
+  ALTER TABLE aside_chats ADD COLUMN title_mine INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

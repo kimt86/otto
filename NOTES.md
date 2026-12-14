@@ -340,3 +340,10 @@
 - 함정: 면을 한 빛 색으로 섞으면 paper·raised·sunk·rule 이 한 색으로 모여 괘선이 사라진다 → 면은 종이가 옮긴 만큼(oklab 차) 같이 옮긴다.
 - 함정(미리 보기): Chrome --headless --screenshot --virtual-time-budget 은 이 앱에서 끝나지 않았다(2분 넘게 멈춤) → puppeteer-core(akadia-studio/web/node_modules, lib/puppeteer/puppeteer-core.js).
 - 미리 보기: ?light=17:08 · ?light=2026-06-21T19:40 · localStorage otto.lightAt. 시험 core 28860, 캡처 /private/tmp/claude-501/s/358505412580/scratchpad/daylight-{today,session}-{1440,390}-HHMM.png.
+
+## 2026-12-14 심부름 프로필별 · 루틴 · 이름 · 고정 O-45
+- 결정: 프로필 낱말 줄(LensRail) 하나가 시킬 곳과 거르기를 함께 정한다(errands.tsx). 루틴은 tasks/routines.ts 가 ~/.aside/u/<n>/state.db(표 routines·sessions)를 readOnly 로 읽고, 지난 실행 결과만 `session inspect` 로 받는다(세션 updated_at 이 그대로면 다시 안 부름).
+- 실측(Aside CLI 2.26.1210.2014): 루틴 명령 없음 · 루틴 실행 세션은 `session list` 에 안 나옴 · `session inspect <id>` 는 답을 줌. 프로필은 sessions.browser_binding.profileId.
+- 함정: Aside 가 2.26.1210 에서 세션 기록 파일 messages.jsonl 을 남기지 않는다(2026-12-14 u0 세션 폴더 81개 중 0개). tasks/transcript.ts 로 읽던 「놓친 대화 가져오기」는 새 대화의 제목·때만 들이고 말은 비게 될 것(가설 — 이 뒤로 들어온 대화가 아직 없어 확인 전).
+- 함정: 루틴 표는 Aside 안쪽 꼴이라 새 판에서 바뀔 수 있다. 바뀌면 그 계정만 failed 로 빠지고 화면에는 루틴 장이 안 보인다.
+- 미리 보기: 시험 core 28840 + puppeteer 가 /api/aside* 를 가짜로 가로챔(scratchpad/err45/run.mjs). 1440·390 에서 가로 넘침 0, ⋯ 44×44.

@@ -7,10 +7,12 @@
 // - 감사 로그: 서비스가 exec·resume·steer·stop·repl·project 를 repo.audit 으로 남긴다(말·대본은 길이만).
 // projects 모듈 뒤에 와야 한다(projects 표를 읽어 묶고 권함).
 import { existsSync } from "node:fs";
+import os from "node:os";
 import { asideRoutes } from "../api/aside.ts";
 import type { OttoModule } from "../core.ts";
 import { RealAsideCli, type AsideCli } from "../tasks/aside-cli.ts";
 import { errandNotice } from "../tasks/errand.ts";
+import { readRoutines } from "../tasks/routines.ts";
 import { TaskService } from "../tasks/service.ts";
 
 declare module "../core.ts" {
@@ -46,6 +48,8 @@ export function createAsideModule(o: AsideModuleOptions = {}): OttoModule {
         db: repo.db,
         cli,
         ...(unavailable ? { unavailable } : {}),
+        // 루틴은 실제 CLI 를 쓸 때만 맥의 ~/.aside 에서 읽는다(시험은 안 읽음)
+        ...(cli instanceof RealAsideCli ? { readRoutines: (a: string[]) => readRoutines(os.homedir(), a) } : {}),
         publish,
         audit,
         log,

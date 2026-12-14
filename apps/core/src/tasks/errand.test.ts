@@ -68,6 +68,7 @@ describe("errandNotice", () => {
     error: null,
     progress: null,
     projectId: null,
+    pinnedAt: null,
     turnAt: "2026-12-11T01:00:00Z",
     createdAt: "",
     updatedAt: "",

@@ -21,7 +21,8 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { ACCOUNT_RE, type AsideCli, type AsideInspect, type AsideProfiles, type AsideSessionInfo } from "./aside-cli.ts";
-import { errandFacts, settle, type Errand } from "./errand.ts";
+import { errandFacts, resultLine, settle, type Errand } from "./errand.ts";
+import type { AsideRoutine, RoutineRead } from "./routines.ts";
 import { suggestTaskProjects, type TaskProjectPick } from "./suggest.ts";
 import { readTranscript, transcriptPath } from "./transcript.ts";
 
@@ -45,9 +46,14 @@ export interface AsideChat {
   projectId: string | null;
   /** 이번 차례를 시작한 때 */
   turnAt: string | null;
+  /** 고정한 때(O-45). null 은 고정 안 함 */
+  pinnedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+/** 심부름 화면이 보는 루틴(O-45) */
+export type RoutineView = Omit<AsideRoutine, "parentSession" | "last"> & { last: { at: string; running: boolean; result: string | null } | null; chatId: string | null };
 
 export interface AsideMessage {
   id: number;
@@ -144,6 +150,7 @@ const chatOf = (r: Row): AsideChat => ({
   progress: s(r.progress),
   projectId: s(r.project_id),
   turnAt: s(r.turn_at),
+  pinnedAt: s(r.pinned_at),
   createdAt: String(r.created_at),
   updatedAt: String(r.updated_at),
 });
@@ -189,6 +196,8 @@ export interface TaskDeps {
   tmpDir?: string;
   /** Aside 기록 파일(~/.aside/u/…)을 찾을 집 폴더 */
   home?: string;
+  /** Aside 루틴 읽기(O-45, 프로필 목록 → 루틴). 없으면 루틴 없음 — 시험·뒤 작업 끔에서 실제 ~/.aside 를 열지 않는다 */
+  readRoutines?: (accounts: string[]) => RoutineRead;
   /** 가져오기 간격(0 이면 저절로 안 함 — 시험) */
   syncEveryMs?: number;
   now?: () => Date;
@@ -210,6 +219,7 @@ export class TaskService {
   private profLoading: Promise<AsideProfiles> | null = null;
   private syncing: Promise<SyncResult> | null = null;
   private lastSync = 0;
+  private readonly runResults = new Map<string, { updatedAt: number; result: string | null }>();
   private syncTimer: NodeJS.Timeout | null = null;
   private finishedHooks: ((c: AsideChat) => void)[] = [];
 
@@ -228,6 +238,7 @@ export class TaskService {
       maxRepl: deps.maxRepl ?? 2,
       tmpDir: deps.tmpDir ?? path.join(os.tmpdir(), "otto-aside"),
       home: deps.home ?? os.homedir(),
+      readRoutines: deps.readRoutines ?? (() => ({ routines: [], failed: [] })),
       syncEveryMs: deps.syncEveryMs ?? 60_000,
       now: deps.now ?? (() => new Date()),
     };
@@ -245,6 +256,77 @@ export class TaskService {
 
   listChats(limit = 200): AsideChat[] {
     return (this.db.prepare("SELECT * FROM aside_chats ORDER BY updated_at DESC LIMIT ?").all(limit) as Row[]).map(chatOf);
+  }
+
+  /** 심부름 화면 목록(O-45): 프로필마다 최근 per 개 + 고정·하는 중은 모두 — 바쁜 프로필이 조용한 프로필 것을 밀어내지 않게 */
+  homeErrands(per = 100): Errand[] {
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY account ORDER BY updated_at DESC) AS n FROM aside_chats) WHERE n <= ? OR pinned_at IS NOT NULL OR status = 'running' ORDER BY updated_at DESC",
+      )
+      .all(per) as Row[];
+    return this.withFacts(rows.map(chatOf));
+  }
+
+  // ── 이름 · 고정(O-45) ─────────────
+
+  /** 이름 바꾸기(OTTO 안에서만 — Aside CLI 에 세션 이름 명령이 없다). 뒤에 Aside 가 제목을 주어도 덮지 않는다 */
+  rename(chatId: string, title: string, actor = "me"): Errand {
+    if (!this.chat(chatId)) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    const t = title.replace(/\s+/g, " ").trim();
+    if (!t) throw new TaskError(400, "이름이 비었습니다");
+    if (t.length > NAME_MAX) throw new TaskError(400, `이름은 ${NAME_MAX}자까지`);
+    // updated_at 은 그대로 — 차례·「확인함」(updatedAt 에 묶임)이 흔들리지 않게
+    this.db.prepare("UPDATE aside_chats SET title = ?, title_mine = 1 WHERE id = ?").run(t, chatId);
+    this.d.audit(actor, "aside.rename", chatId, { chars: t.length });
+    this.changed(chatId);
+    return this.errand(chatId)!;
+  }
+
+  /** 고정 · 고정 풀기 */
+  pin(chatId: string, on: boolean, actor = "me"): Errand {
+    const c = this.chat(chatId);
+    if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    if (!!c.pinnedAt !== on) {
+      this.db.prepare("UPDATE aside_chats SET pinned_at = ? WHERE id = ?").run(on ? this.iso() : null, chatId);
+      this.d.audit(actor, on ? "aside.pin" : "aside.unpin", chatId, {});
+      this.changed(chatId);
+    }
+    return this.errand(chatId)!;
+  }
+
+  // ── 루틴(O-45) ─────────────
+
+  /** 프로필마다 만들어 둔 Aside 루틴. chatId 는 루틴을 만든 대화가 OTTO 에 있으면 그 id */
+  async routines(): Promise<{ routines: RoutineView[]; failed: string[] }> {
+    const cli = this.cli;
+    if (!cli || this.closed) return { routines: [], failed: [] };
+    const p = await this.profiles();
+    const r = this.d.readRoutines(p.profiles.map((x) => x.account));
+    const find = this.db.prepare("SELECT id FROM aside_chats WHERE aside_id = ? ORDER BY created_at LIMIT 1");
+    const routines = await Promise.all(
+      r.routines.map(async ({ parentSession, last, ...x }) => ({
+        ...x,
+        last: last ? { at: last.at, running: last.running, result: last.running ? null : await this.runResult(cli, last.session, last.updatedAt, x.account) } : null,
+        chatId: parentSession ? s((find.get(parentSession) as Row | undefined)?.id) : null,
+      })),
+    );
+    return { failed: r.failed, routines };
+  }
+
+  /** 루틴 실행 하나의 결과 한 줄(실패면 까닭). 세션이 바뀌지 않았으면 다시 묻지 않는다. 못 읽으면 null(다음에 다시) */
+  private async runResult(cli: AsideCli, session: string, updatedAt: number, account: string): Promise<string | null> {
+    const hit = this.runResults.get(session);
+    if (hit?.updatedAt === updatedAt) return hit.result;
+    try {
+      const x = await cli.inspect(session, account);
+      const result = resultLine(x.answer) ?? resultLine(x.error);
+      this.runResults.set(session, { updatedAt, result });
+      return result;
+    } catch (e) {
+      this.d.log(`루틴 실행 ${session} 결과를 못 읽음: ${msg(e)}`);
+      return null;
+    }
   }
 
   // ── 심부름(O-31) ─────────────
@@ -644,7 +726,7 @@ export class TaskService {
     } else status = "done";
     const at = this.iso();
     this.db.prepare("UPDATE aside_chats SET status = ?, error = ?, progress = NULL, updated_at = ? WHERE id = ?").run(status, error, at, chatId);
-    if (r.title?.trim()) this.db.prepare("UPDATE aside_chats SET title = ? WHERE id = ?").run(titleOf(r.title), chatId);
+    if (r.title?.trim()) this.db.prepare("UPDATE aside_chats SET title = ? WHERE id = ? AND title_mine = 0").run(titleOf(r.title), chatId);
     this.d.log(`맡긴 일 ${chatId.slice(0, 8)} ${status}`);
     this.changed(chatId);
     const done = this.chat(chatId);
