@@ -344,9 +344,17 @@
 ## 2026-12-14 심부름 프로필별 · 루틴 · 이름 · 고정 O-45
 - 결정: 프로필 낱말 줄(LensRail) 하나가 시킬 곳과 거르기를 함께 정한다(errands.tsx). 루틴은 tasks/routines.ts 가 ~/.aside/u/<n>/state.db(표 routines·sessions)를 readOnly 로 읽고, 지난 실행 결과만 `session inspect` 로 받는다(세션 updated_at 이 그대로면 다시 안 부름).
 - 실측(Aside CLI 2.26.1210.2014): 루틴 명령 없음 · 루틴 실행 세션은 `session list` 에 안 나옴 · `session inspect <id>` 는 답을 줌. 프로필은 sessions.browser_binding.profileId.
-- 함정: Aside 가 2.26.1210 에서 세션 기록 파일 messages.jsonl 을 남기지 않는다(2026-12-14 u0 세션 폴더 81개 중 0개). tasks/transcript.ts 로 읽던 「놓친 대화 가져오기」는 새 대화의 제목·때만 들이고 말은 비게 될 것(가설 — 이 뒤로 들어온 대화가 아직 없어 확인 전).
+- 함정: Aside 가 2.26.1210 에서 세션 기록 파일 messages.jsonl 을 남기지 않는다(2026-12-14 u0 세션 폴더 81개 중 0개). 놓친 대화 가져오기가 조용히 빈 말로 들이고 있었다 — 고친 것은 아래 「Aside 대화 기록」.
 - 함정: 루틴 표는 Aside 안쪽 꼴이라 새 판에서 바뀔 수 있다. 바뀌면 그 계정만 failed 로 빠지고 화면에는 루틴 장이 안 보인다.
 - 미리 보기: 시험 core 28840 + puppeteer 가 /api/aside* 를 가짜로 가로챔(scratchpad/err45/run.mjs). 1440·390 에서 가로 넘침 0, ⋯ 44×44.
+
+## 2026-12-14 Aside 대화 기록 되살리기(O-45 뒤)
+- 측정(운영 DB): 맥에서 직접 해 들어온 대화 55개 모두 첫 질문이 없었다(13개는 말이 0개, 42개는 답부터 시작).
+- 고침: tasks/transcript.ts 가 ~/.aside/u/<n>/state.db 표 session_turns(한 줄 = 한 차례, 칸은 JSON 배열 글, 때는 unix 초)를 readOnly 로 읽는다. core 가 켜진 뒤 대화마다 한 번은 때가 그대로여도 기록과 견줘 빠진 말을 되살린다.
+- 함정: 통째로 바꿔 지으면 기록에 안 남은 OTTO 쪽 말이 사라진다(예행에서 3개) → mergeTranscript 가 합친다. 빠진 말은 차례 수가 아니라 글로 견준다.
+- 함정: 못 읽은 것을 빈 목록으로 돌려주면 고장이 안 보인다 → 던지고, 프로필마다 한 번 로그 「대화 기록을 읽지 못했습니다」, synced_at 을 비워 다음 차례에 다시 본다.
+- 예행(운영 DB 사본 + 실제 CLI): 56개 되살림(들어온 55 + 옛 마스터 1), 메시지 307 → 424, 사라진 말 0, 빈 대화 0, 1.2초.
+- 확인 전: 도는 중인 차례가 session_turns 에 미리 들어오는지(끝난 줄만 봤다). 미리 들어와도 끝나기 전 글은 답으로 치지 않는다.
 
 ## 2026-12-14 모바일 편의성 W2(O-47 — 폰 밀도 · 방 세션 먼저 · 승인 2탭)
 - 기준값(390×844, seed.ts, measure 스크립트는 .shell-main scrollHeight 와 첫 줄 getBoundingClientRect): 세션 목록 1302→926 · 첫 줄 433→261, 방 2331→1700 · 첫 세션 줄 702→323, 설정 2558→1874. 데스크 카드 윗변 y 744.

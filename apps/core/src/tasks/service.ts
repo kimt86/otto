@@ -24,7 +24,7 @@ import { ACCOUNT_RE, type AsideCli, type AsideInspect, type AsideProfiles, type 
 import { errandFacts, resultLine, settle, type Errand } from "./errand.ts";
 import type { AsideRoutine, RoutineRead } from "./routines.ts";
 import { suggestTaskProjects, type TaskProjectPick } from "./suggest.ts";
-import { readTranscript, transcriptPath } from "./transcript.ts";
+import { mergeTranscript, readTranscript, type TranscriptMessage } from "./transcript.ts";
 
 export type ChatStatus = "running" | "done" | "failed" | "stopped";
 /** otto OTTO 에서 맡김(모모에서 이어받은 줄의 'momo', 마스터를 뺀 O-33 전의 'master' 도 otto 로 읽음) · aside 맥서버 Aside 에서 직접 한 대화(가져옴) */
@@ -218,6 +218,10 @@ export class TaskService {
   private prof: { at: number; v: AsideProfiles } | null = null;
   private profLoading: Promise<AsideProfiles> | null = null;
   private syncing: Promise<SyncResult> | null = null;
+  /** 켜진 뒤 기록과 한 번 맞춰 본 대화 — 때가 그대로여도 빠진 말이 있으면 되살린다 */
+  private readonly compared = new Set<string>();
+  /** 기록을 못 읽었다고 이미 남긴 프로필(1분마다 되풀이하지 않게) */
+  private readonly transcriptDown = new Set<string>();
   private lastSync = 0;
   private readonly runResults = new Map<string, { updatedAt: number; result: string | null }>();
   private syncTimer: NodeJS.Timeout | null = null;
@@ -796,7 +800,8 @@ export class TaskService {
     if (!row) {
       // OTTO 가 막 띄운 세션은 id 를 받기 전일 수 있다 — 띄우는 중이면 새 세션은 다음 차례에
       if (this.starting.size > 0 && x.createdAt && this.d.now().getTime() - Date.parse(x.createdAt) < 120_000) return null;
-      const msgs = this.transcript(account, x.id);
+      const read = this.transcript(account, x.id);
+      const msgs = read ?? [];
       const id = randomUUID();
       const at = this.iso();
       const created = x.createdAt ?? msgs[0]?.at ?? at;
@@ -806,7 +811,7 @@ export class TaskService {
         .prepare(
           "INSERT INTO aside_chats (id, aside_id, account, source, title, status, turn_at, synced_at, created_at, updated_at) VALUES (?, ?, ?, 'aside', ?, ?, ?, ?, ?, ?)",
         )
-        .run(id, x.id, account, titleOf(title), busy ? "running" : "done", busy ? updated : null, x.updatedAt, created, updated);
+        .run(id, x.id, account, titleOf(title), busy ? "running" : "done", busy ? updated : null, read ? x.updatedAt : null, created, updated);
       this.putMessages(id, msgs, created);
       this.d.audit("core", "aside.import", id, { asideId: x.id, account, messages: msgs.length });
       if (busy) this.schedule(id, this.d.pollMs);
@@ -814,17 +819,21 @@ export class TaskService {
       return "added";
     }
     const c = chatOf(row);
-    if (x.updatedAt === s(row.synced_at)) return null;
-    this.db.prepare("UPDATE aside_chats SET synced_at = ? WHERE id = ?").run(x.updatedAt, c.id);
-    // OTTO 가 따라가는 중이면 그대로 둔다
+    if (x.updatedAt === s(row.synced_at) && this.compared.has(c.id)) return null;
+    // OTTO 가 따라가는 중이면 그대로 둔다(본 것으로 치지 않는다 — 끝난 뒤 맞춘다)
     if (c.status === "running" || this.starting.has(c.id)) return null;
-    const msgs = this.transcript(account, x.id);
-    const mine = this.messages(c.id).filter((m) => m.role === "me").length;
-    if (msgs.filter((m) => m.role === "me").length <= mine) return null;
-    // 맥서버에서 직접 이어 말함 — 기록으로 말을 다시 짓는다
+    const record = this.transcript(account, x.id);
+    if (!record) return null;
+    this.compared.add(c.id);
+    this.db.prepare("UPDATE aside_chats SET synced_at = ? WHERE id = ?").run(x.updatedAt, c.id);
+    const msgs = mergeTranscript(this.messages(c.id).map((m) => ({ ...m, at: m.createdAt })), record);
+    if (!msgs) return null;
+    // 맥서버에서 직접 이어 말했거나 예전에 빠진 말이 있다 — 기록과 합쳐 다시 짓는다
     this.db.prepare("DELETE FROM aside_messages WHERE chat_id = ?").run(c.id);
     this.putMessages(c.id, msgs, c.createdAt);
-    const updated = x.updatedAt ?? this.iso();
+    // 새 말이 있을 때만 위로 올린다 — 옛 대화의 빠진 말을 되살린 것이면 차례를 지킨다
+    const lastAt = record.at(-1)!.at;
+    const updated = lastAt && lastAt > c.updatedAt ? lastAt : c.updatedAt;
     this.db
       .prepare("UPDATE aside_chats SET status = ?, error = NULL, progress = NULL, turn_at = ?, updated_at = ? WHERE id = ?")
       .run(busy ? "running" : "done", busy ? updated : c.turnAt, updated, c.id);
@@ -834,10 +843,17 @@ export class TaskService {
     return "updated";
   }
 
-  private transcript(account: string, sessionId: string) {
-    const f = transcriptPath(this.d.home, account, sessionId);
-    if (!f) return [];
-    return readTranscript(f).map((m) => ({ ...m, text: m.text.slice(0, 200_000) }));
+  /** Aside 기록의 말들. 못 읽으면 null(다음 차례에 다시 본다) */
+  private transcript(account: string, sessionId: string): TranscriptMessage[] | null {
+    try {
+      const msgs = readTranscript(this.d.home, account, sessionId);
+      this.transcriptDown.delete(account);
+      return msgs.map((m) => ({ ...m, text: m.text.slice(0, 200_000) }));
+    } catch (e) {
+      if (!this.transcriptDown.has(account)) this.d.log(`Aside 가져오기: ${account.slice(0, 3)} 대화 기록을 읽지 못했습니다(Aside 새 판에서 꼴이 바뀌었을 수 있음) — ${msg(e)}`);
+      this.transcriptDown.add(account);
+      return null;
+    }
   }
 
   private putMessages(chatId: string, msgs: { role: "me" | "aside"; kind: MessageKind; text: string; at: string | null }[], fallbackAt: string): void {

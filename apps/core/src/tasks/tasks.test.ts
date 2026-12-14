@@ -20,7 +20,7 @@ import {
   type AsideTurn,
   type ReplResult,
 } from "./aside-cli.ts";
-import { parseTranscript } from "./transcript.ts";
+import { mergeTranscript, parseTurns, readTranscript } from "./transcript.ts";
 import { ASIDE_GONE, asideImagePath, isSessionGone, progressOf, TaskService, titleOf } from "./service.ts";
 
 /** 가짜 Aside: 부른 것을 적고, 시험이 정한 답을 준다 */
@@ -110,18 +110,20 @@ function make(over: Partial<ConstructorParameters<typeof TaskService>[0]> = {}) 
   const cli = new FakeCli();
   const events: { type: string; data: unknown }[] = [];
   const audits: { actor: string; action: string; detail: unknown }[] = [];
+  const logs: string[] = [];
   const svc = new TaskService({
     db,
     cli,
     publish: (type, data) => events.push({ type, data }),
     audit: (actor, action, _t, detail) => audits.push({ actor, action, detail }),
+    log: (l) => logs.push(l),
     pollMs: 5,
     tmpDir: path.join(tmp, "run"),
     home: tmp,
     syncEveryMs: 0,
     ...over,
   });
-  return { db, cli, svc, events, audits };
+  return { db, cli, svc, events, audits, logs };
 }
 
 describe("맡긴 일 대화", () => {
@@ -428,43 +430,82 @@ const sess = (id: string, o: Partial<AsideSessionInfo> = {}): AsideSessionInfo =
   ...o,
 });
 const line = (o: unknown) => JSON.stringify(o);
-/** 기록 파일 쓰기: ~/.aside/u/<n>/sessions/<날짜>_<id>/messages.jsonl */
-function writeTranscript(home: string, n: number, id: string, lines: unknown[]) {
-  const dir = path.join(home, ".aside", "u", String(n), "sessions", `2026-12-03_${id}`);
+type Turn = { q: string; a?: string | null; steer?: string; ts?: number; finished?: boolean; aborted?: boolean };
+const T0 = 1764723600; // 2025-12-03T01:00:00Z
+const turnRow = (t: Turn) => {
+  const ts = t.ts ?? T0;
+  return {
+    user_message: line([
+      { role: "system-message", content: "안내", kind: "x", metadata: {}, timestamp: ts * 1000 },
+      { role: "user", content: [{ type: "text", text: t.q }], timestamp: ts * 1000 },
+    ]),
+    steering_messages: line(t.steer ? [{ role: "steering", id: "s", content: [{ type: "text", text: t.steer }], timestamp: ts * 1000 + 500 }] : []),
+    final_assistant_message: t.a ? line([{ role: "assistant", content: [{ type: "thinking", thinking: "속생각" }, { type: "text", text: t.a }], stopReason: "stop", timestamp: ts * 1000 + 1000 }]) : null,
+    finished_at: t.finished === false ? null : ts + 1,
+    aborted_at: t.aborted ? ts + 1 : null,
+  };
+};
+/** Aside 기록 쓰기: ~/.aside/u/<n>/state.db 의 session_turns(그 세션 것을 갈아 끼운다) */
+function writeTranscript(home: string, n: number, id: string, turns: Turn[]) {
+  const dir = path.join(home, ".aside", "u", String(n));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "messages.jsonl"), lines.map(line).join("\n") + "\n");
+  const db = new DatabaseSync(path.join(dir, "state.db"));
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS session_turns (id INTEGER PRIMARY KEY, session_id TEXT, user_message TEXT, steering_messages TEXT, final_assistant_message TEXT, started_at INTEGER, finished_at INTEGER, aborted_at INTEGER)",
+  );
+  db.prepare("DELETE FROM session_turns WHERE session_id = ?").run(id);
+  for (const t of turns) {
+    const r = turnRow(t);
+    db.prepare("INSERT INTO session_turns (session_id, user_message, steering_messages, final_assistant_message, started_at, finished_at, aborted_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+      id, r.user_message, r.steering_messages, r.final_assistant_message, t.ts ?? T0, r.finished_at, r.aborted_at,
+    );
+  }
+  db.close();
 }
-const turnLines = (q: string, a: string, ts = 1796275884455) => [
-  { role: "turn-lifecycle", event: "started", turnId: "t", timestamp: ts },
-  { role: "user", content: [{ type: "text", text: q }], timestamp: ts },
-  { role: "assistant", content: [{ type: "thinking", thinking: "속생각" }, { type: "text", text: "보는 중" }], stopReason: "toolUse", timestamp: ts + 1 },
-  { role: "toolResult", toolCallId: "x", toolName: "repl", content: [{ type: "text", text: "도구 결과" }], timestamp: ts + 2 },
-  { role: "assistant", content: [{ type: "text", text: a }], stopReason: "stop", timestamp: ts + 3 },
-  { role: "turn-lifecycle", event: "finished", turnId: "t", timestamp: ts + 4 },
-];
 
 describe("기록 읽기 · 세션 목록(순수)", () => {
-  it("parseTranscript: 말 · 끼어들기 · 차례의 마지막 답만, 생각·도구는 뺌, 깨진 줄·글 하나 content", () => {
-    const jsonl = [
-      ...turnLines("쿠팡 열어 줘", "열었어요"),
-      { role: "turn-lifecycle", event: "started" },
-      { role: "user", content: "글 하나 꼴" },
-      { role: "user", content: [{ type: "text", text: "아니 네이버로" }] },
-      { role: "assistant", content: [{ type: "text", text: "중간" }], stopReason: "toolUse" },
-      "깨진 줄",
-      { role: "turn-lifecycle", event: "finished" },
-    ]
-      .map((x) => (typeof x === "string" ? x : line(x)))
-      .join("\n");
-    expect(parseTranscript(jsonl).map((m) => [m.role, m.kind, m.text])).toEqual([
+  it("parseTurns: 말 · 끼어들기 · 답 · 멈춤. 안내·생각은 빼고, 도는 차례의 중간 글은 답으로 치지 않는다", () => {
+    const out = parseTurns([
+      turnRow({ q: "쿠팡 열어 줘", a: "열었어요" }),
+      { ...turnRow({ q: "", a: "바꿨어요", steer: "아니 네이버로" }), user_message: line([{ role: "user", content: "글 하나 꼴" }]) },
+      turnRow({ q: "그만둘 일", a: null, aborted: true }),
+      { ...turnRow({ q: "x", a: "답만" }), user_message: "깨진 칸" },
+      turnRow({ q: "도는 중", a: "중간 글", finished: false }),
+    ]);
+    expect(out.map((m) => [m.role, m.kind, m.text])).toEqual([
       ["me", "say", "쿠팡 열어 줘"],
       ["aside", "answer", "열었어요"],
       ["me", "say", "글 하나 꼴"],
       ["me", "steer", "아니 네이버로"],
-      ["aside", "answer", "중간"],
+      ["aside", "answer", "바꿨어요"],
+      ["me", "say", "그만둘 일"],
+      ["aside", "stopped", "멈췄습니다"],
+      ["aside", "answer", "답만"],
+      ["me", "say", "도는 중"],
     ]);
-    expect(parseTranscript(turnLines("q", "a").map(line).join("\n"))[0]!.at).toBe(new Date(1796275884455).toISOString());
-    expect(parseTranscript("")).toEqual([]);
+    expect(out[0]!.at).toBe(new Date(T0 * 1000).toISOString());
+    expect(parseTurns([])).toEqual([]);
+  });
+  it("mergeTranscript: 빠진 말을 채우되 OTTO 에만 있는 말은 제자리에 남기고, 빠진 내 말이 없으면 null", () => {
+    const rec = parseTurns([turnRow({ q: "하나", a: "가" }), turnRow({ q: "둘", a: "나", ts: T0 + 60 })]);
+    const at = (s: number) => new Date((T0 + s) * 1000).toISOString();
+    const mine = [
+      { role: "aside", text: "가", at: at(1) },
+      { role: "me", text: "끼어들기", at: at(30) },
+      { role: "me", text: "기록에 없는 말", at: at(90) },
+    ];
+    const out = mergeTranscript(mine, rec)!;
+    expect(out.map((m) => m.text)).toEqual(["하나", "가", "끼어들기", "둘", "나", "기록에 없는 말"]);
+    expect(mergeTranscript(out, rec)).toBeNull();
+    // 같은 말을 두 번 했으면 두 번으로 센다
+    const twice = parseTurns([turnRow({ q: "하나", a: "가" }), turnRow({ q: "하나", a: "가", ts: T0 + 60 })]);
+    expect(mergeTranscript([{ role: "me", text: "하나", at: at(0) }], twice)).toHaveLength(4);
+  });
+  it("readTranscript: 그 계정의 그 세션만 때 순서로, 파일이 없으면 던진다", () => {
+    writeTranscript(tmp, 1, "a1", [{ q: "둘째", a: "나", ts: T0 + 60 }, { q: "첫째", a: "가" }]);
+    writeTranscript(tmp, 1, "b1", [{ q: "남의 것", a: "x" }]);
+    expect(readTranscript(tmp, `u1:${P1}`, "a1").map((m) => m.text)).toEqual(["첫째", "가", "둘째", "나"]);
+    expect(() => readTranscript(tmp, `u9:${P1}`, "a1")).toThrow();
   });
   it("parseSessions: 꼴 · 이상한 id 뺌 · trigger.source", () => {
     expect(
@@ -477,8 +518,8 @@ describe("기록 읽기 · 세션 목록(순수)", () => {
 describe("놓친 대화 가져오기(12-03 셋째 판)", () => {
   it("맥서버에서 직접 한 세션을 프로필별로 들이고(말·답), 시크릿·일회용·닫힌 프로필은 뺀다", async () => {
     const { svc, cli, audits } = make();
-    writeTranscript(tmp, 0, "appSess1", turnLines("관리비 읽어 줘", "12만 원이에요"));
-    writeTranscript(tmp, 2, "appSess2", turnLines("메일 확인", "새 메일 없어요"));
+    writeTranscript(tmp, 0, "appSess1", [{ q: "관리비 읽어 줘", a: "12만 원이에요" }]);
+    writeTranscript(tmp, 2, "appSess2", [{ q: "메일 확인", a: "새 메일 없어요" }]);
     cli.sessionList.set(`u0:${P0}`, [sess("appSess1"), sess("secret01", { incognito: true }), sess("ephem001", { ephemeral: true })]);
     cli.sessionList.set(`u2:${P2}`, [sess("appSess2", { status: "running" })]);
     cli.sessionList.set(`u1:${P1}`, [sess("closed01")]);
@@ -507,16 +548,42 @@ describe("놓친 대화 가져오기(12-03 셋째 판)", () => {
     const c = svc.start("example 읽기");
     await vi.waitFor(() => expect(svc.chat(c.id)!.status).toBe("done"));
     // OTTO 가 한 차례 그대로(내 말 1개) → 손대지 않음
-    writeTranscript(tmp, 0, "ses_1", turnLines("example 읽기", "답"));
+    writeTranscript(tmp, 0, "ses_1", [{ q: "example 읽기", a: "답" }]);
     cli.sessionList.set(`u0:${P0}`, [sess("ses_1", { updatedAt: "2026-12-03T02:00:00.000Z" })]);
     expect(await svc.sync(true)).toEqual({ added: 0, updated: 0, failed: 0 });
     // 맥서버에서 한 번 더 말함 → 다시 지음
-    writeTranscript(tmp, 0, "ses_1", [...turnLines("example 읽기", "답"), ...turnLines("아래도 읽어", "아래는 비었어요", 1796275990000)]);
+    writeTranscript(tmp, 0, "ses_1", [{ q: "example 읽기", a: "답" }, { q: "아래도 읽어", a: "아래는 비었어요", ts: T0 + 60 }]);
     cli.sessionList.set(`u0:${P0}`, [sess("ses_1", { updatedAt: "2026-12-03T03:00:00.000Z" })]);
     expect(await svc.sync(true)).toEqual({ added: 0, updated: 1, failed: 0 });
     expect(svc.chat(c.id)!.source).toBe("otto");
     expect(svc.messages(c.id).map((m) => m.text)).toEqual(["example 읽기", "답", "아래도 읽어", "아래는 비었어요"]);
     expect(svc.listChats()).toHaveLength(1);
+  });
+
+  it("말 없이 들어온 옛 대화는 다시 켠 뒤 되살린다 — 이름·고정·목록 차례는 그대로", async () => {
+    const { svc, cli, db } = make();
+    writeTranscript(tmp, 0, "old1", [{ q: "관리비 읽어 줘", a: "12만 원이에요" }]);
+    cli.sessionList.set(`u0:${P0}`, [sess("old1")]);
+    // 예전 판이 들인 꼴: 답만 있고 synced_at 은 Aside 와 같다
+    db.prepare(
+      "INSERT INTO aside_chats (id, aside_id, account, source, title, title_mine, pinned_at, status, synced_at, created_at, updated_at) VALUES ('c1', 'old1', ?, 'aside', '내 이름', 1, '2026-12-04T00:00:00.000Z', 'done', '2026-12-03T01:05:00.000Z', '2026-12-03T01:00:00.000Z', '2026-12-03T01:02:00.000Z')",
+    ).run(`u0:${P0}`);
+    db.prepare("INSERT INTO aside_messages (chat_id, role, kind, text, created_at) VALUES ('c1', 'aside', 'answer', '12만 원이에요', '2026-12-03T01:02:00.000Z')").run();
+    expect(await svc.sync(true)).toEqual({ added: 0, updated: 1, failed: 0 });
+    expect(svc.messages("c1").map((m) => [m.role, m.text])).toEqual([["me", "관리비 읽어 줘"], ["aside", "12만 원이에요"]]);
+    expect(svc.chat("c1")).toMatchObject({ title: "내 이름", pinnedAt: "2026-12-04T00:00:00.000Z", status: "done", updatedAt: "2026-12-03T01:02:00.000Z" });
+    expect(await svc.sync(true)).toEqual({ added: 0, updated: 0, failed: 0 });
+  });
+
+  it("기록을 못 읽으면 제목만 들이고 한 번만 남긴 뒤, 읽히면 말을 채운다", async () => {
+    const { svc, cli, logs } = make();
+    cli.sessionList.set(`u0:${P0}`, [sess("late1")]);
+    expect((await svc.sync(true)).added).toBe(1);
+    await svc.sync(true);
+    expect(logs.filter((l) => l.includes("대화 기록을 읽지 못했습니다"))).toHaveLength(1);
+    writeTranscript(tmp, 0, "late1", [{ q: "늦게", a: "왔어요" }]);
+    expect((await svc.sync(true)).updated).toBe(1);
+    expect(svc.messages(svc.listChats()[0]!.id).map((m) => m.text)).toEqual(["늦게", "왔어요"]);
   });
 
   it("OTTO 가 세션 id 를 받기 전에 가져오기가 먼저 들였으면 OTTO 대화로 합친다", async () => {
