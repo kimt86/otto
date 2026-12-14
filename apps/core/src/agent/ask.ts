@@ -5,6 +5,7 @@
 // result success + is_error 로, 글은 result 에 담아 준다(NOTES 10-23, 11-04 회의 때 한도 648번 — 「답 모양이 틀림」으로만 보였다).
 // resultError 가 실패를 ModelError(글 포함)로 바꾸고, 한도 글이면 등록한 onModelLimit 에 알린다(main.ts 가 계정을 「한도」로 적음).
 import { query } from "@anthropic-ai/claude-agent-sdk";
+import { brainFor } from "../brain/router.ts";
 import { isLimitText } from "./model-failure.ts";
 
 export { isLimitText, isModelFailureText, LIMIT_RE } from "./model-failure.ts";
@@ -59,6 +60,9 @@ export function resultError(m: { subtype?: string; is_error?: boolean; result?: 
 }
 
 export async function askOnce(o: AskOptions, system: string, prompt: string): Promise<string> {
+  // 두뇌 light 역할(O-51 ①): claude-sdk 밖 제공자를 골랐으면 그쪽으로(모델은 그 고름의 것). 기본값이면 아래 SDK 길 그대로
+  const alt = brainFor("light");
+  if (alt) return alt.ask({ system, prompt, ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}) });
   const q = query({
     prompt,
     options: {

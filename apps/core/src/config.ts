@@ -11,6 +11,13 @@ export const KEYCHAIN_PREFIX = "otto-";
 export const KEYCHAIN_NAMES = {
   claudeOauthToken: `${KEYCHAIN_PREFIX}claude-oauth-token`,
   openrouter: `${KEYCHAIN_PREFIX}openrouter`,
+  /** 두뇌 openai-compatible 프리셋 열쇠(O-51 ①) — core 가 부를 때 Keychain 에서 바로 읽는다(run-core.sh env 아님) */
+  xaiApiKey: `${KEYCHAIN_PREFIX}xai-api-key`,
+  openaiApiKey: `${KEYCHAIN_PREFIX}openai-api-key`,
+  /** 두뇌 openai-compatible 직접 주소(custom) 열쇠 */
+  llmApiKey: `${KEYCHAIN_PREFIX}llm-api-key`,
+  /** 두뇌 cli 제공자가 OTTO MCP(/mcp)에 붙을 토큰 — 처음 쓸 때 core 가 만들어 넣는다 */
+  brainMcpToken: `${KEYCHAIN_PREFIX}brain-mcp-token`,
   sonioxApiKey: `${KEYCHAIN_PREFIX}soniox-api-key`,
   /** 머문 곳 이름(Kakao Local REST) — run-core.sh 가 env 로 넘김(U14 가 씀) */
   kakaoRestKey: `${KEYCHAIN_PREFIX}kakao-rest-key`,

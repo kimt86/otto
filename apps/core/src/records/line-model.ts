@@ -3,6 +3,7 @@
 // 실제 호출(sdkLineModel)은 Agent SDK outputFormat json_schema — 시험은 가짜 LineModel 만 쓴다(모델을 부르지 않음).
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
+import { brainFor } from "../brain/router.ts";
 import type { PlanItem, PlanSet, LinePlan } from "./line-parse.ts";
 import type { RecordAppDef, RecordRegistry } from "./registry.ts";
 import { WORKOUT_APP_NAME } from "./workout.ts";
@@ -170,6 +171,12 @@ export function sdkLineModel(o: SdkLineModelOptions): LineModel {
   const q0 = o.queryFn ?? query;
   return {
     async parse(input) {
+      // 두뇌 light 역할(O-51 ①) — 시험이 queryFn 을 넣었으면 그것을 쓴다
+      const alt = o.queryFn ? null : brainFor("light");
+      if (alt) {
+        const v = await alt.askJson({ system: LINE_SYSTEM, prompt: linePrompt(input), schema: LINE_SCHEMA as unknown as Record<string, unknown>, timeoutMs: o.timeoutMs ?? 60_000 });
+        return isObj(v) ? (v as LineModelAnswer) : null;
+      }
       const env = o.env();
       const q = q0({
         prompt: linePrompt(input),

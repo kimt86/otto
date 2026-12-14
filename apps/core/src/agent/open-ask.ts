@@ -6,6 +6,7 @@
 //   - 앞 물음이 문맥으로 쌓이지 않게 MAX_ASKS 마다 새 세션. 오래(idleCloseMs) 안 쓰면 닫는다(프로세스를 붙잡아 두지 않게).
 //   - warm(): 첫 물음이 프로세스 시작을 기다리지 않게 미리 연다(음성 조작을 켤 때).
 import { query, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { brainFor } from "../brain/router.ts";
 import { resultError } from "./ask.ts";
 
 export interface OpenAskOptions {
@@ -92,12 +93,20 @@ export class OpenAsk {
 
   /** 세션이 없으면 열고 짧은 글 하나를 보내 프로세스를 데운다(답은 버림) */
   warm(): void {
-    if (this.it) return;
+    // 두뇌 light 역할이 claude-sdk 밖이면 데울 프로세스가 없다(O-51 ①)
+    if (this.it || brainFor("light")) return;
     void this.ask(this.o.warmPrompt ?? "준비", HARD_MS).catch(() => {});
   }
 
   /** 묻는 글 하나 → 모델 출력(앞뒤 빈칸 뗌). timeoutMs 안에 없으면 TimeoutError, 모델 실패면 그 오류 */
   ask(prompt: string, timeoutMs: number): Promise<string> {
+    // 두뇌 light 역할(O-51 ①): claude-sdk 밖이면 열어 둔 세션 없이 한 번 묻기(같은 시간 제한)
+    const alt = brainFor("light");
+    if (alt)
+      return Promise.race([
+        alt.ask({ system: this.o.system, prompt, timeoutMs: HARD_MS }).then((t) => t.trim()),
+        sleep(timeoutMs).then(() => Promise.reject(new TimeoutError())),
+      ]);
     const run = this.chain.then(() => this.once(prompt));
     this.chain = run.catch(() => "");
     return Promise.race([run, sleep(timeoutMs).then(() => Promise.reject(new TimeoutError()))]);

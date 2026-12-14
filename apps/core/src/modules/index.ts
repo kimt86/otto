@@ -6,6 +6,7 @@ import { agentModule } from "./agent.ts";
 import { asideModule } from "./aside.ts";
 import { asrModule } from "./asr.ts";
 import { baseModule } from "./base.ts";
+import { brainModule } from "./brain.ts";
 import { briefingsModule } from "./briefings.ts";
 import { candidatesModule } from "./candidates.ts";
 import { ccModule } from "./cc.ts";
@@ -37,6 +38,9 @@ export const MODULES: OttoModule[] = [
   baseModule,
   // 비서(U04) — 도구 레지스트리를 내주므로 도구를 등록하는 모듈들보다 앞에
   agentModule,
+  // 두뇌(O-51 ①) — 역할별 모델 제공자 고름. 도구를 등록하지 않아 agent 뒤에 둔다(agent 는 런타임을 처음 쓸 때 services "brain" 을 찾고,
+  // 한 번 묻기 부르는 곳들은 setup 뒤에야 모델을 부른다 — 전역 길잡이가 그 전에 들어감)
+  brainModule,
   // Google(U05) — 도구를 agent 레지스트리에 넣으므로 agent 뒤
   googleModule,
   // 코드 세션(U09) — cc 도구를 agent 레지스트리에 넣으므로 agent 뒤

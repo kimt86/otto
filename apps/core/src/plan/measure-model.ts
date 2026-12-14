@@ -5,6 +5,7 @@
 // 시험은 가짜 queryFn·가짜 MeasureModel 만 쓴다(실제 모델을 부르지 않음).
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
+import { brainFor } from "../brain/router.ts";
 import { jsonFromText } from "../records/line-model.ts";
 import { SOURCE_IDS, SOURCES, type CheckMeasure, type CountMeasure, type MeasureModel } from "./measure.ts";
 import type { Level } from "./period.ts";
@@ -90,6 +91,13 @@ export function sdkMeasureModel(o: SdkMeasureModelOptions): MeasureModel {
   return {
     name: o.model,
     async draft(text, level) {
+      // 두뇌 light 역할(O-51 ①) — 시험이 queryFn 을 넣었으면 그것을 쓴다
+      const alt = o.queryFn ? null : brainFor("light");
+      if (alt)
+        return toMeasure(
+          await alt.askJson({ system: MEASURE_SYSTEM, prompt: measurePrompt(text, level), schema: MEASURE_SCHEMA as unknown as Record<string, unknown>, timeoutMs: o.timeoutMs ?? 20_000 }),
+          level,
+        );
       const env = o.env();
       const q = q0({
         prompt: measurePrompt(text, level),

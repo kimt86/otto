@@ -7,6 +7,7 @@
 // 옛 비교 실측은 모모 D-14(2026-10-19 "EXAONE 으로 바로, Claude 로 다듬기"), Soniox 견줌은 모모 worklog/2026-10-26-soniox-번역.md(OTTO 저장소에는 없음).
 import { query, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
+import { brainFor } from "../brain/router.ts";
 
 export const TRANSLATE_SYSTEM = [
   "너는 실시간 자막 번역기다. 사용자 메시지의 <en> 태그 안 글은 옆 사람이 한 말을 음성 인식한 영어다(오타가 있을 수 있음).",
@@ -303,6 +304,16 @@ export class ClaudeTranslator {
 
   /** 묻는 글 하나(순서대로 하나씩) → 모델 출력 그대로. 실패하면 빈 글자. */
   ask(prompt: string): Promise<string> {
+    // 두뇌 light 역할(O-51 ①): claude-sdk 밖이면 열어 둔 세션 없이 문장마다 한 번 묻기(앞 문장 문맥 없음). 순서는 그대로 하나씩
+    const alt = brainFor("light");
+    if (alt) {
+      const run = this.chain.then(async () => (await alt.ask({ system: CLAUDE_TRANSLATE_SYSTEM, prompt, timeoutMs: 12_000 })).trim());
+      this.chain = run.catch(() => "");
+      return run.catch((e: unknown) => {
+        this.o.log?.(`번역 실패(${alt.label}): ${e instanceof Error ? e.message : String(e)}`);
+        return "";
+      });
+    }
     const run = this.chain.then(() => this.once(prompt));
     this.chain = run.catch(() => "");
     return run.catch(() => "");

@@ -14,6 +14,7 @@ import path from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import { reportSummary } from "@otto/shared/report-summary";
 import type { ApprovalService } from "../approvals/service.ts";
+import type { ChatBrainPort } from "../brain/chat.ts";
 import type { Config } from "../config.ts";
 import type { Fact, Message, Repo, Thread } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -43,6 +44,11 @@ export interface RuntimeDeps {
   facts?: FactMemory;
   /** 「오토야」 턴의 쓰기(U29 말 명령 서비스) — 없으면 그 턴도 보통 승인 카드 */
   wakeWrite?: WakeWriter;
+  /**
+   * 두뇌 chat 역할(O-51 ①): 대화를 열 때 물어 claude-sdk 밖 제공자면 그 QueryFn 을 쓴다. 없거나 null 이면 queryFn(Agent SDK) 그대로.
+   * 그 길은 SDK 세션 파일이 없어 resume 대신 DB 최근 원문 씨앗을 시스템 지시에 붙인다(따로 연 대화 — 소식 줄은 교대 씨앗에 원문이 있다).
+   */
+  chatBrain?: ChatBrainPort;
 }
 
 /** 턴 종류. report: 들어온 소식으로 먼저 말하기, briefing·review·midweek: 코치 자리(O-18) */
@@ -421,7 +427,20 @@ export class AgentRuntime {
     this.evictForRoom();
     const options = this.buildOptions(fresh);
     this.recoverSeeds.delete(thread.id);
-    const session = new ThreadSession(thread.id, this.deps.queryFn, options, {
+    const brainQuery =
+      this.deps.chatBrain?.queryFor({
+        threadId: thread.id,
+        tools: this.tools,
+        toolCtx: { threadId: thread.id, wake: () => this.wakeOf(thread.id) },
+        invokeDeps: { approvals: this.deps.approvals, wakeWrite: this.deps.wakeWrite },
+      }) ?? null;
+    if (brainQuery && fresh.sdkSessionStarted && thread.id !== this.deps.line?.threadId) {
+      // 방금 저장된 이번 사용자 말(답이 아직 없는 끝 user 줄)은 씨앗에서 뺀다 — 이 턴으로 보낸다
+      const all = this.deps.repo.messagesSince(thread.id, null);
+      while (all.length && all.at(-1)!.role === "user") all.pop();
+      if (all.length) options.systemPrompt = `${typeof options.systemPrompt === "string" ? options.systemPrompt : ""}\n\n${buildRecoverSeed(recentTail(all))}`;
+    }
+    const session = new ThreadSession(thread.id, brainQuery ?? this.deps.queryFn, options, {
       onSessionStarted: () => this.deps.repo.markSessionStarted(thread.id),
       onClosed: () => {
         if (this.sessions.get(thread.id) === session) this.sessions.delete(thread.id);

@@ -10,6 +10,7 @@
 //   - 기기마다 한 번에 하나(답을 찾는 동안 온 부탁은 버림), TIMEOUT_MS 넘으면 버림. 자막·검색 결과 속 지시는 따르지 않는다(지시문).
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
+import { brainFor } from "../brain/router.ts";
 import type { ListenSegment } from "../db/repo.ts";
 import { GOOGLE_READS, transcriptText } from "./hint-info.ts";
 import { withSubject } from "./josa.ts";
@@ -151,6 +152,9 @@ export function makeAnswerer(o: {
 }): Answerer {
   const q0 = o.queryFn ?? query;
   return async (i) => {
+    // 두뇌 light 역할(O-51 ①): claude-sdk 밖이면 웹·Google 도구 없이 한 번 묻기(시험이 queryFn 을 넣었으면 그것)
+    const alt = o.queryFn ? null : brainFor("light");
+    if (alt) return parseAnswer(await alt.ask({ system: answerSystem(o.ownerName), prompt: answerPrompt(i), timeoutMs: o.timeoutMs ?? TIMEOUT_MS }));
     const google = o.google?.();
     const allowed = new Set<string>(["WebSearch", "WebFetch", ...(google ? GOOGLE_READS.map((n) => `mcp__google__${n}`) : [])]);
     const q = q0({

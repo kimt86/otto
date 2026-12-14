@@ -65,7 +65,10 @@ export class AgentService {
     const line = new OttoLine({ repo, bus, ask, promptHash: promptHash(cfg, this.tools), backupDir: path.join(cfg.dataDir, "backups"), log });
     // 「오토야」 턴의 쓰기(U29): 말 명령 서비스(commands 모듈 — agent 뒤에 붙음)를 부를 때 찾는다. 없으면 보통 승인 카드
     const wakeWrite: WakeWriter = async (action, p, c) => (await this.ctx.services.get("commands")?.wakeWrite(action, p, c)) ?? null;
-    const runtime = new AgentRuntime({ cfg, repo, bus, memory: this.memory, queryFn: this.queryFn, tools: this.tools, approvals, line, facts: this.facts, wakeWrite });
+    // 두뇌 chat 역할(O-51 ①): brain 모듈이 있으면 대화를 열 때마다 물어 claude-sdk 밖 제공자면 그 길로. 고름이 바뀌면 쉬는 세션을 닫는다
+    const brain = this.ctx.services.get("brain");
+    const runtime = new AgentRuntime({ cfg, repo, bus, memory: this.memory, queryFn: this.queryFn, tools: this.tools, approvals, line, facts: this.facts, wakeWrite, ...(brain ? { chatBrain: brain } : {}) });
+    brain?.onChange(() => runtime.recycleIdle());
     const consolidator = new Consolidator({ repo, bus, facts: this.facts, line, ask, threadId: line.threadId, isBusy: () => runtime.isBusy(line.threadId), log });
     this.built = { runtime, line, consolidator };
     return this.built;

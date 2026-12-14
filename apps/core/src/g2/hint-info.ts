@@ -16,6 +16,7 @@
 //     그 위에 가벼운 모델(check)이 인용이 한 줄 글을 다 뒷받침하는지 본다(측정 M2: 인용에 없는 비교를 덧붙임). 하나라도 아니면 버림.
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
+import { brainFor } from "../brain/router.ts";
 import type { ListenSegment } from "../db/repo.ts";
 import { withSubject } from "./josa.ts";
 import type { HintDraft, HintSource } from "./suggestions.ts";
@@ -458,45 +459,51 @@ export function makeFinder(o: {
 }): Finder {
   const q0 = o.queryFn ?? query;
   return async (i) => {
-    const google = o.google?.();
-    const allowed = new Set<string>(["WebSearch", "WebFetch", ...(google ? GOOGLE_READS.map((n) => `mcp__google__${n}`) : [])]);
     const prompt = findPrompt(i);
-    const q = q0({
-      prompt,
-      options: {
-        model: o.model,
-        cwd: o.cwd,
-        env: o.env,
-        systemPrompt: findSystem(o.ownerName, o.ownerProfile),
-        settingSources: [],
-        skills: [],
-        tools: ["WebSearch", "WebFetch"],
-        strictMcpConfig: true,
-        mcpServers: google ? { google: google as never } : {},
-        maxTurns: MAX_TURNS,
-        permissionMode: "default",
-        canUseTool: async (name: string, input: Record<string, unknown>) =>
-          allowed.has(name) ? { behavior: "allow" as const, updatedInput: input } : { behavior: "deny" as const, message: "대화 정보 찾기에선 쓰지 않는 도구" },
-      },
-    });
-    const timer = setTimeout(() => q.close?.(), o.timeoutMs ?? TIMEOUT_MS);
     const tools: string[] = [];
     let found: Found | null = null;
-    try {
-      for await (const m of q as AsyncIterable<{ type?: string; subtype?: string; result?: string; is_error?: boolean; message?: { content?: unknown } }>) {
-        tools.push(...toolTexts(m));
-        if (m.type === "result") {
-          // 구독 토큰 401 은 success + is_error 로 온다(NOTES)
-          {
-            const err = resultError(m, o.env);
-            if (err) throw err;
+    // 두뇌 light 역할(O-51 ①): claude-sdk 밖이면 웹·Google 도구 없이 한 번 묻는다 — 도구 결과가 없으니 뒷받침은 묻는 글(기억·일정)에서만 찾는다(verify).
+    // 시험이 queryFn 을 넣었으면 그것(가짜 SDK)
+    const alt = o.queryFn ? null : brainFor("light");
+    if (alt) found = parseFound(await alt.ask({ system: findSystem(o.ownerName, o.ownerProfile), prompt, timeoutMs: o.timeoutMs ?? TIMEOUT_MS }));
+    else {
+      const google = o.google?.();
+      const allowed = new Set<string>(["WebSearch", "WebFetch", ...(google ? GOOGLE_READS.map((n) => `mcp__google__${n}`) : [])]);
+      const q = q0({
+        prompt,
+        options: {
+          model: o.model,
+          cwd: o.cwd,
+          env: o.env,
+          systemPrompt: findSystem(o.ownerName, o.ownerProfile),
+          settingSources: [],
+          skills: [],
+          tools: ["WebSearch", "WebFetch"],
+          strictMcpConfig: true,
+          mcpServers: google ? { google: google as never } : {},
+          maxTurns: MAX_TURNS,
+          permissionMode: "default",
+          canUseTool: async (name: string, input: Record<string, unknown>) =>
+            allowed.has(name) ? { behavior: "allow" as const, updatedInput: input } : { behavior: "deny" as const, message: "대화 정보 찾기에선 쓰지 않는 도구" },
+        },
+      });
+      const timer = setTimeout(() => q.close?.(), o.timeoutMs ?? TIMEOUT_MS);
+      try {
+        for await (const m of q as AsyncIterable<{ type?: string; subtype?: string; result?: string; is_error?: boolean; message?: { content?: unknown } }>) {
+          tools.push(...toolTexts(m));
+          if (m.type === "result") {
+            // 구독 토큰 401 은 success + is_error 로 온다(NOTES)
+            {
+              const err = resultError(m, o.env);
+              if (err) throw err;
+            }
+            found = parseFound(m.result ?? "");
+            break;
           }
-          found = parseFound(m.result ?? "");
-          break;
         }
+      } finally {
+        clearTimeout(timer);
       }
-    } finally {
-      clearTimeout(timer);
     }
     if (!found) return null;
     let why = await verify(found, { prompt, tools, fetch: o.fetchPage ?? fetchPage, transcript: i.transcript });

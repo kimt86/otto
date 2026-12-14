@@ -6,6 +6,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { resultError } from "../agent/ask.ts";
+import { brainFor } from "../brain/router.ts";
 import { jsonFromText } from "../records/line-model.ts";
 import { TURN_KINDS, type Choice, type Reply, type SlotInfo, type TurnKind, type TurnMode } from "./interview-rules.ts";
 
@@ -290,6 +291,15 @@ export function sdkInterviewerModel(o: SdkInterviewerOptions): InterviewerModel 
   return {
     name: o.model,
     async turn(input) {
+      // 두뇌 light 역할(O-51 ①) — 시험이 queryFn 을 넣었으면 그것을 쓴다
+      const alt = o.queryFn ? null : brainFor("light");
+      if (alt)
+        return alt.askJson({
+          system: INTERVIEWER_SYSTEM,
+          prompt: interviewerPrompt(input),
+          schema: INTERVIEWER_SCHEMA as unknown as Record<string, unknown>,
+          timeoutMs: o.timeoutMs ?? 45_000,
+        });
       const env = o.env();
       const q = q0({
         prompt: interviewerPrompt(input),

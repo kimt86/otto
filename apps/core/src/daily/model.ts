@@ -7,6 +7,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { resultError } from "../agent/ask.ts";
+import { brainFor } from "../brain/router.ts";
 import { jsonFromText } from "../records/line-model.ts";
 
 export interface PickInput {
@@ -140,6 +141,9 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 export function sdkDailyModel(o: SdkDailyOptions): DailyModel {
   const q0 = o.queryFn ?? query;
   const ask = async (model: string, system: string, prompt: string, schema: Record<string, unknown>, timeoutMs: number): Promise<unknown> => {
+    // 두뇌 light 역할(O-51 ①) — 시험이 queryFn 을 넣었으면 그것(가짜 SDK)을 쓴다
+    const alt = o.queryFn ? null : brainFor("light");
+    if (alt) return alt.askJson({ system, prompt, schema, timeoutMs });
     const env = o.env();
     const q = q0({
       prompt,
