@@ -364,3 +364,13 @@
 - 기준값(390×844, 같은 시드): 알림함 줄 오른 끝 346 → 366 · 계획 지면 폭 342 → 382, 문장~값 간격 12px · 들은 것 마이크 칸 141 → 46(펼침 173) · 할 일 고리 32×44 → 44×44, 몸통 34 → 44 높이.
 - 남김: WordLink(.d-word) 낱말 「끝냄」 26×44 · 「날짜」 26×44 · 「고치기」 39×44 와 기록 LensRail 낱말(13~43 폭)은 44 폭이 안 된다. WordLinks·LensRail 꼴은 다른 세션 몫이라 두었다.
 - 측정 스크립트: scratchpad/w3/measure.mjs + common.js(가로 넘침 · 44 미만 누름 칸 · 상자).
+
+## 2026-12-14 모바일 편의성 W1
+- 결정: O-46 — 폰 말로 조작 켜기는 데스크 OTTO 줄 마이크 왼쪽(세션 화면은 작성기 아래 줄), 자리 줄은 스크롤로 안 접음, 데스크 OTTO 점 = 「나와 OTTO」 단추, `.shell` 높이 = var(--app-h, 100dvh).
+- 함정: --app-h 는 App useViewportHeight 가 늘 달고 있었지만 D2-9(848e82f)에서 `.shell` 이 100dvh 로 바뀐 뒤 아무도 읽지 않았다. 자판 대응 코드가 "있어 보이는데" 죽어 있던 꼴 — 변수를 단 쪽과 읽는 쪽을 같이 grep 할 것.
+- 함정(미리 보기): headless Chrome 에서 Runtime.evaluate 로 focus() 해도 페이지가 초점이 없으면 React onFocus 가 안 불려 데스크가 쓰는 중으로 안 바뀐다 → `Emulation.setFocusEmulationEnabled {enabled:true}` 를 먼저.
+- 함정(미리 보기): 자판 흉내는 초점 뒤 `Emulation.setDeviceMetricsOverride` 390×508. 이 흉내에서는 innerHeight·100dvh 도 같이 줄어서 --app-h 를 안 써도 맞게 보인다 — iOS 의 「100dvh 는 자판에 안 줄어듦」은 흉내로 못 잡는다(실기기에서 볼 것).
+- 함정: `background-clip` 을 쓰고 아래에 `background:` 줄임꼴을 쓰면 clip 이 초기화된다(보내기 원이 44 로 커짐). `background: var(--rule) content-box` 한 줄로, 켜짐은 background-color 로.
+- 함정: 「글자 크게」(html 18px)에서 px 컨테이너 질의(@container max-width 359px)는 안 걸려 뜻 칩 줄 「+ 사진」이 잘렸다 → rem 으로(컨테이너 질의의 rem 은 뿌리 글자 크기를 따른다).
+- 기준값(390×844 시드): 데스크 장 366×92, OTTO 점 단추 44×48 @x18, 말로 조작 44×44 @x286, 마이크 44×44 @x330. 세션 머리 89px, 이름 칸 226px. 보내기 누름 칸 44(원 36). 세션 작성기 상자 위변은 창 아래에서 104px — 말로 조작 쪽지(.shell[data-session] bottom 116px)와 안 겹친다.
+- 미리 보기: 웹 28910·CDP 28919, scratchpad w1/probe.mjs(누름 칸·뷰포트·초점 글자 크기 측정), w1/final/.
