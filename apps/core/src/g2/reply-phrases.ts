@@ -6,6 +6,7 @@
 //   2. 같은 기기 PHRASES_ASK_MS(15초)에 한 번만 가벼운 모델에 묻는다 — 그 물음 + 앞 PHRASES_CONTEXT_MS(90초) 자막(가림).
 //      모델이 고른다: show false(되묻기·수사적 물음·영상 소리·무엇을 묻는지 모름) / show true + 물음 뜻(한국어) + 답 틀 2~3개.
 //   답 틀은 「무엇을 답할지」가 아니라 「어떤 문장 꼴로 답할지」다 — 사실을 지어내지 않게 빈칸(___)을 두고, 보기는 대화에 나온 내용으로만 채운다.
+import { localHms } from "@otto/shared/tz";
 import type { ListenSegment } from "../db/repo.ts";
 import { withSubject } from "./josa.ts";
 
@@ -69,7 +70,7 @@ export const phrasesSystem = (owner = "사용자"): string =>
     "받아쓰기는 음성 인식이라 틀린 글자가 있을 수 있다.",
   ].join("\n");
 
-const hms = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 19);
+const hms = (ms: number) => localHms(ms);
 
 /** 모델에 보내는 한 줄(mask: 가리는 함수) */
 export const phraseLine = (s: ListenSegment, mask: (t: string) => string): string => `[${hms(Date.parse(s.startAt))}${s.speaker ? ` 사람${s.speaker}` : ""}] ${mask(s.text)}`;

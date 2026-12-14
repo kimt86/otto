@@ -7,6 +7,7 @@
 //   모델 토큰은 core 처럼 Keychain 에서 환경 변수로만(Keychain otto-claude-oauth-token):
 //   CLAUDE_CODE_OAUTH_TOKEN="$(security find-generic-password -s otto-claude-oauth-token -w)" pnpm insights:regen --apply
 // --ids: 그 묶음(첫 대화 번호)만. 찾은 것이 아니어도 다시 만든다(--apply 일 때).
+import { tzLabel, wallClock } from "@otto/shared/tz";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
@@ -51,7 +52,7 @@ const summarizer = new TalkSummarizer({
   ownerProfile: cfg.ownerProfile,
 });
 const insights = new InsightsService({ repo, summarizer, transcriptDays: cfg.retention.transcriptDays });
-const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+const kst = (iso: string) => wallClock(Date.parse(iso)).toISOString().slice(0, 16).replace("T", " ");
 
 try {
   const found = insights.leaks();
@@ -61,7 +62,7 @@ try {
     console.log(`DB: ${dbFile}${apply ? "" : "(읽기 전용)"} · v${version(db)} · 요약 ${repo.listTalkSummaries().length}줄`);
     console.log(`규칙 문장이 섞인 요약: ${found.length}개`);
     for (const x of found) {
-      console.log(`  묶음 ${x.id} (${kst(x.startedAt)}~${kst(x.endedAt).slice(11)} KST, 만든 때 ${kst(x.updatedAt)})`);
+      console.log(`  묶음 ${x.id} (${kst(x.startedAt)}~${kst(x.endedAt).slice(11)} ${tzLabel()}, 만든 때 ${kst(x.updatedAt)})`);
       for (const f of x.found) console.log(`    ${f.where}: ${f.text}`);
     }
   }
@@ -73,7 +74,7 @@ try {
   } else {
     if (version(db) !== MIGRATIONS.length) throw new Error(`DB v${version(db)} 이 이 코드(v${MIGRATIONS.length})와 다름 — 바꾸지 않음`);
     if (!cfg.claudeOauthToken) throw new Error("CLAUDE_CODE_OAUTH_TOKEN 없음 — 모델을 부를 수 없어 바꾸지 않음");
-    const stamp = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+    const stamp = wallClock(Date.now()).toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
     const dest = path.join(path.dirname(dbFile), "backups", `otto-before-t23-regen-${stamp}.db`);
     mkdirSync(path.dirname(dest), { recursive: true });
     await backup(db, dest);

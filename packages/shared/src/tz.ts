@@ -89,3 +89,28 @@ export function dayBounds(day: string, tz: string = current): [number, number] {
   const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return [zonedMs(day, "00:00", tz), zonedMs(next, "00:00", tz)];
 }
+
+/** 그 순간의 주인 시간대 시각(HH:MM:SS) */
+export function localHms(ms: number, tz: string = current): string {
+  return new Date(ms + tzOffsetMs(ms, tz)).toISOString().slice(11, 19);
+}
+
+/** 그 순간의 주인 시간대 날 번호(1970-01-01 부터 며칠째) — 같은 날인가·며칠 차이를 셀 때(옛 `Math.floor((ms + KST) / 86_400_000)`) */
+export function localDayNumber(ms: number, tz: string = current): number {
+  return Math.floor((ms + tzOffsetMs(ms, tz)) / 86_400_000);
+}
+
+/** 그 순간을 주인 시간대 ISO 로(2026-12-14T09:30:00+09:00) — 옛 `${벽시계}+09:00` 자리 */
+export function localIso(ms: number, tz: string = current): string {
+  return `${new Date(ms + tzOffsetMs(ms, tz)).toISOString().slice(0, 19)}${isoOffset(ms, tz)}`;
+}
+
+/** 주인 시간대의 그 날 그 시각을 ISO 로(day YYYY-MM-DD, hhmm HH:MM 또는 HH:MM:SS → 2026-12-14T09:30:00+09:00) */
+export function zonedIso(day: string, hhmm = "00:00", tz: string = current): string {
+  return localIso(zonedMs(day, hhmm, tz), tz);
+}
+
+/** 사람·비서에게 보이는 시간대 이름. 서울은 옛 글 그대로 「KST」, 다른 곳은 IANA 이름(America/New_York) */
+export function tzLabel(tz: string = current): string {
+  return tz === DEFAULT_TIME_ZONE ? "KST" : tz;
+}

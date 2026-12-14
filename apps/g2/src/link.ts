@@ -1,3 +1,4 @@
+import { isTimeZone } from "@otto/shared/tz";
 import { mulawEncode } from "@otto/shared/mulaw";
 import type { Hint } from "./hint.ts";
 // OTTO 서버와의 연결(WebSocket). 연결 번호로 짝을 맺고, 소리 조각을 녹음 시각과 함께 보낸다.
@@ -77,6 +78,8 @@ export interface G2Settings {
   langs?: string[];
   /** 고를 수 있는 언어 후보(core 가 정함) */
   langOptions?: { code: string; name: string }[];
+  /** 주인 시간대(IANA, O-51 ②-2 core~). 옛 core 는 안 보낸다 → 플러그인은 기본 Asia/Seoul */
+  timeZone?: string;
 }
 
 /** 바꾼 칸만 보내는 설정({t:"settings.set", ...}) */
@@ -98,7 +101,7 @@ export interface AgendaItem {
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /** settings 메시지 읽기 — 칸이 하나라도 이상하면 null(옛·다른 모양은 버린다) */
-export function parseSettings(m: { screenSec?: unknown; screenAlways?: unknown; hints?: unknown; langs?: unknown; langOptions?: unknown }): G2Settings | null {
+export function parseSettings(m: { screenSec?: unknown; screenAlways?: unknown; hints?: unknown; langs?: unknown; langOptions?: unknown; timeZone?: unknown }): G2Settings | null {
   const h = m.hints as { glasses?: unknown; intervalMin?: unknown; showSec?: unknown } | null | undefined;
   if (!num(m.screenSec) || typeof m.screenAlways !== "boolean" || !h || typeof h !== "object") return null;
   if (typeof h.glasses !== "boolean" || !num(h.intervalMin) || !num(h.showSec)) return null;
@@ -114,6 +117,7 @@ export function parseSettings(m: { screenSec?: unknown; screenAlways?: unknown; 
     out.langOptions = opts;
     out.langs = opts.map((o) => o.code).filter((c) => (m.langs as unknown[]).includes(c));
   }
+  if (isTimeZone(m.timeZone)) out.timeZone = m.timeZone;
   return out;
 }
 

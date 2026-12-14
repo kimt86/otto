@@ -4,6 +4,7 @@
 // 저녁 정리 판이면 지면이 종이 → 먹지로 넘어간다(turn). 테마를 손으로 정했으면 색은 두고 label·리드만 바뀐다.
 // 몸(TodayBody)은 상태 없는 부품(시험은 정적 그림), 단추 일은 todayActions(시험은 가짜 API 로 부른다).
 // 자료: today-api.ts(한 장) · todos-api.ts(할 일) · candidates-api.ts(후보). 계산: today-model.ts·todo-model.ts.
+import { localHm } from "@otto/shared/tz";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { api as coreApi } from "../api.ts";
 import { candidateActions, type CandidateActions } from "../candidates/candidate-box.tsx";
@@ -562,7 +563,7 @@ export const foldLine = (view: TodayView, doneCount: number): string => {
 
 function Candidates({ n, ui, act }: { n: number; ui: TodayUi; act: TodayActions }) {
   if (n <= 0) return null;
-  const hm = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 16);
+  const hm = (iso: string) => localHm(Date.parse(iso));
   return (
     <section className="today-cands" data-part="candidates">
       <button type="button" className="today-cands__head" aria-expanded={ui.candOpen} onClick={act.cands}>

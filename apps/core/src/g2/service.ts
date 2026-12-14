@@ -4,6 +4,7 @@
 //   3. 그 뒤 바이너리 프레임(녹음 시각 + PCM, stream.ts)을 받아 data/g2/<날짜>/ 에 그대로 쌓고, 끊긴 구간을 data/g2/log.jsonl 에 남긴다.
 // 비밀값을 빌드에 넣지 않으려고 연결 번호 방식을 쓴다(.ehpk 는 Even 포털에 올라간다).
 // 녹음이 2분 넘게 끊기면 웹 푸시로 알린다(g2.stream_lost).
+import { dayBounds, localDay, localHm, localHms, ownerTimeZone, zonedMs } from "@otto/shared/tz";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync, createWriteStream, mkdirSync, readFileSync, renameSync, writeFileSync, type WriteStream } from "node:fs";
 import type { IncomingMessage, Server } from "node:http";
@@ -289,7 +290,7 @@ const hash = (t: string) => createHash("sha256").update(t).digest("hex");
 /** 시각 증명이 통하는 폭 */
 export const PROOF_MS = 10 * 60_000;
 const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const day = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10); // 한국 날짜
+const day = (ms: number) => localDay(ms); // 한국 날짜
 
 /** 배치 메시지: layout2 는 v2(0.1.16~), layout 은 옛 플러그인이 읽는 예전 모양 */
 const layoutMessage = (l: G2Layout) => ({ t: "layout", layout: toLegacy(l), layout2: l });
@@ -775,8 +776,8 @@ export class G2Service {
 
   private locationToday(): number {
     try {
-      const day = new Date(this.now() + 9 * 3600_000).toISOString().slice(0, 10);
-      const from = new Date(Date.parse(`${day}T00:00:00+09:00`)).toISOString();
+      const day = localDay(this.now());
+      const from = new Date(zonedMs(day)).toISOString();
       return this.repo.locations(from, new Date(Date.parse(from) + 86_400_000).toISOString()).length;
     } catch {
       return 0;
@@ -794,7 +795,7 @@ export class G2Service {
 
   /** 그 한국 날짜(YYYY-MM-DD)의 소리 1분 요약과 이어진 토막 */
   soundDay(day: string) {
-    const from = new Date(Date.parse(`${day}T00:00:00+09:00`)).toISOString();
+    const from = new Date(zonedMs(day)).toISOString();
     const to = new Date(Date.parse(from) + 86_400_000).toISOString();
     const minutes = mergeMinutes(this.repo.soundMinutes(from, to));
     const songs = this.repo.songs(from, to).map(({ at, artist, title, album, link }) => ({ at, artist, title, album, link }));
@@ -808,7 +809,7 @@ export class G2Service {
   surroundings(from: string, to: string): string | null {
     const f = Date.parse(from);
     const t = Date.parse(to);
-    const hm = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 16);
+    const hm = (ms: number) => localHm(ms);
     const lines: string[] = [];
     // 소리: 잡음·조용함을 뺀 토막(2분 이상, 없으면 1분짜리도), 10개까지 + 많이 난 라벨
     const minutes = mergeMinutes(this.repo.soundMinutes(new Date(f - 60_000).toISOString(), new Date(t + 60_000).toISOString()));
@@ -846,7 +847,7 @@ export class G2Service {
     const now = this.now();
     const from = new Date(now - SITUATION_WINDOW_MS).toISOString();
     const to = new Date(now + 60_000).toISOString();
-    const hm = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 16);
+    const hm = (ms: number) => localHm(ms);
     // 소리
     const minutes = mergeMinutes(this.repo.soundMinutes(from, to).filter((m) => m.deviceId === deviceId));
     const counts = new Map<string, number>();
@@ -920,7 +921,7 @@ export class G2Service {
     if (!segs.length) return null;
     const lastAt = Date.parse(segs.at(-1)!.endAt);
     const recent = segs.filter((x) => Date.parse(x.endAt) >= lastAt - RECAP_RECENT_MS);
-    const hm = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 16);
+    const hm = (ms: number) => localHm(ms);
     const talk: string[] = [];
     let chars = 0;
     for (let k = recent.length - 1; k >= 0; k--) {
@@ -953,7 +954,7 @@ export class G2Service {
     if (!segs.length) return null;
     this.notesDevices.add(deviceId);
     const after = since && since.conversationId === conv.id ? segs.filter((x) => x.id > since.segmentId) : segs;
-    const hm = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 16);
+    const hm = (ms: number) => localHm(ms);
     const talk: string[] = [];
     let chars = 0;
     for (let k = after.length - 1; k >= 0; k--) {
@@ -1109,6 +1110,8 @@ export class G2Service {
       // 0.5.0~ 플러그인: 들릴 수 있는 언어(고른 것·후보) — 옛 플러그인은 모르는 칸이라 버린다
       langs: this.langs(),
       langOptions: LISTEN_LANGS,
+      // O-51 ②-2~ 플러그인: 폰 화면 시각을 주인 시간대로 — 옛 플러그인은 모르는 칸이라 버린다
+      timeZone: ownerTimeZone(),
     };
   }
 
@@ -1151,8 +1154,8 @@ export class G2Service {
   private agendaMessage() {
     const now = this.now();
     const items = this.hud?.calendar(now)?.items ?? [];
-    const today = new Date(now + 9 * 3600_000).toISOString().slice(0, 10);
-    const end = Date.parse(`${today}T00:00:00+09:00`) + 2 * 86_400_000;
+    const today = localDay(now);
+    const end = zonedMs(new Date(Date.parse(`${today}T00:00:00Z`) + 2 * 86_400_000).toISOString().slice(0, 10));
     const list = calEvents(items, now)
       .filter((e) => !e.ended && e.s < end)
       .sort((a, b) => a.s - b.s || a.e - b.e)
@@ -1274,9 +1277,9 @@ export class G2Service {
 
   /** 그날(한국 날짜) 대화 목록 — 최근 것 먼저. 미리보기로 첫 문장 */
   listConversations(d: string): (ListenConversation & { preview: string })[] {
-    const from = new Date(`${d}T00:00:00+09:00`);
+    const from = new Date(zonedMs(d));
     if (Number.isNaN(from.getTime())) return [];
-    const to = new Date(from.getTime() + 24 * 3600_000);
+    const to = new Date(dayBounds(d)[1]);
     return this.repo.listConversations(from.toISOString(), to.toISOString()).map((c) => ({
       ...c,
       preview: (this.repo.listSegments(c.id)[0]?.text ?? "").slice(0, 80),
@@ -1314,7 +1317,7 @@ export class G2Service {
 
   /** 그 한국 날짜의 위치 점 수와 머문 곳 */
   placeDay(day: string) {
-    const from = new Date(Date.parse(`${day}T00:00:00+09:00`)).toISOString();
+    const from = new Date(zonedMs(day)).toISOString();
     const to = new Date(Date.parse(from) + 86_400_000).toISOString();
     const points = this.repo.locations(from, to);
     const list = stays(points);
@@ -2033,7 +2036,7 @@ export class G2Service {
       l.file?.end();
       const dir = path.join(this.dir, d);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const name = `${new Date(at + 9 * 3600_000).toISOString().slice(11, 19).replace(/:/g, "")}-${l.deviceId.slice(0, 8)}.pcm`;
+      const name = `${localHms(at).replace(/:/g, "")}-${l.deviceId.slice(0, 8)}.pcm`;
       l.file = createWriteStream(path.join(dir, name), { flags: "a", mode: 0o600 });
       l.fileDay = d;
       this.log({ t: "file", deviceId: l.deviceId, file: path.join(d, name), capturedAt: new Date(at).toISOString() });

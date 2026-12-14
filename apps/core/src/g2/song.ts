@@ -5,6 +5,7 @@
 //     확정한 뒤엔 RECHECK_MS 마다 곡이 바뀌었나 본다. 음악 아닌 창이 RUN_GAP_MS 이어지면 그 음악 토막은 끝(다음 음악은 처음부터).
 //   - 상한: 하루(한국 날짜) 보내기 dailyMax 번(kv 에 세어 core 를 다시 켜도 이어짐). 넘으면 그날은 쉰다.
 //   - 보내는 것은 그 12초 소리뿐. 받아 쓴 글은 안 보낸다.
+import { localDay } from "@otto/shared/tz";
 import type { ListenSong, Repo } from "../db/repo.ts";
 import type { SongHit } from "./audd.ts";
 
@@ -27,8 +28,7 @@ export const NOW_MS = 60_000;
 /** 분류 창 길이(sound-classify.swift windowDuration) */
 export const WINDOW_MS = 3_000;
 
-const KST = 9 * 3600_000;
-const dayOf = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+const dayOf = (ms: number) => localDay(ms);
 const countKey = (day: string) => `g2.song_tries.${day}`;
 /** 같은 곡인가 — 띄어쓰기·문장부호·대소문자 무시 */
 export const songKey = (h: Pick<SongHit, "artist" | "title">) => `${h.artist}\u0000${h.title}`.normalize("NFKC").replace(/[\s.,!?'"’·()[\]-]+/g, "").toLowerCase();

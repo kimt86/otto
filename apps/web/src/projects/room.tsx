@@ -6,6 +6,7 @@
 // 띠 줄 = 제목 + 상태 낱말(「승인 기다림」 인주 / 「도는 중」 + 숨쉬는 점 / 「오류」 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono).
 // 띠 안은 받은 차례(최근 것 먼저). 「내 차례」 판단은 없다(O-30) — 상태는 세션이 실제로 있는 상태만 낱말로.
 // 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
+import { wallClock } from "@otto/shared/tz";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
 import type { CcHost, CcSession } from "../api.ts";
@@ -257,10 +258,9 @@ function TagLine({ tags, act }: { tags: TagView[]; act: RoomActions }) {
   );
 }
 
-const KST = 9 * 3600_000;
 /** ms → 「12월 11일 14:20」(한국 시각) */
 export function briefStamp(at: number): string {
-  const d = new Date(at + KST);
+  const d = wallClock(at);
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 

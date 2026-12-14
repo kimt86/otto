@@ -4,11 +4,11 @@
 //    이하(atMost) 목표는 이미 넘었으면 늦음. 셀 수 없는(체크) 목표는 기대 진척이 없어 보지 않는다.
 //  - 한 주에 한 번: 그 주에 midweek 알림이 이미 있으면(상한에 걸려 미뤄진 것 포함) null. 하루 상한(suggest·midweek)은 엔진이 센다.
 //  - 글은 규칙 글(모델 없음) — 늦어지는 목표 3개까지.
+import { zonedMs } from "@otto/shared/tz";
 import type { Repo } from "../db/repo.ts";
 import type { RhythmDraft } from "../notify/drafts.ts";
 import type { Goal } from "../plan/store.ts";
 import { periodOf } from "../plan/period.ts";
-import { KST_MS } from "../notify/policy.ts";
 
 export const WEEK_MS = 7 * 86_400_000;
 
@@ -28,9 +28,9 @@ export interface LateGoal {
   over: boolean;
 }
 
-/** 그 날이 든 주(월 0시 KST)부터 now 까지 지난 비율(0~1) */
+/** 그 날이 든 주(월 0시, 주인 시간대)부터 now 까지 지난 비율(0~1) */
 export function weekFraction(day: string, now: number): number {
-  const start = Date.parse(`${periodOf("week", day).start}T00:00:00Z`) - KST_MS;
+  const start = zonedMs(periodOf("week", day).start);
   return Math.min(1, Math.max(0, (now - start) / WEEK_MS));
 }
 

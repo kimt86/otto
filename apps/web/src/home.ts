@@ -1,10 +1,10 @@
 // 모모 화면에 쓰는 계산(순수 함수): 날짜 글, 다가오는 일정(한눈에), 안 읽은 보고, 브리핑 줄. (새 대화 첫 화면의 오늘 한 줄·카드 셋은 2026-11-12 홈과 합치며 없앰 — home-lines.ts)
 // 시각은 모두 한국 시각으로 보인다.
+import { wallClock } from "@otto/shared/tz";
 import type { Message } from "./api.ts";
 
-const KST = 9 * 3600_000;
 const DAYS = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
-const kst = (ms: number) => new Date(ms + KST);
+const kst = (ms: number) => wallClock(ms);
 const kstDate = (ms: number) => kst(ms).toISOString().slice(0, 10);
 
 /** "10월 20일 화요일" */

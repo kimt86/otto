@@ -6,6 +6,7 @@
 // - 결과 알림은 알림 엔진(ctx.notify, kind command)만 거친다. 안경 HUD 한 줄은 엔진의 안경 입구(setGlass) ← 안경 서비스 notice(U14b).
 // - 들은 것(g2 모듈 hint-command)·입력칸(대화 보내기 — api/chat.ts)·에이전트 「오토야」 턴(agent 모듈 wakeWrite)이 이 서비스를 부를 때 찾는다.
 // records·record-lines·projects·todos·google·g2·agent 뒤(modules/index.ts).
+import { zonedMs } from "@otto/shared/tz";
 import { commandRoutes } from "../api/commands.ts";
 import { ACTION_GOAL_ADD, ACTION_PROJECT_CREATE, ACTION_RECORD_LINE, CommandService } from "../command/service.ts";
 import type { OttoModule } from "../core.ts";
@@ -16,7 +17,7 @@ import { recordItemsIn, type RecordCalItem } from "../records/calendar-items.ts"
 /** 그날(한국) 기록 캘린더 일정 — 기록 캘린더(앱)가 없으면 null. 서비스는 부를 때마다 찾는다(H3-2) */
 function recordsOnDay(services: Parameters<typeof recordItemsIn>[0], day: string): RecordCalItem[] | null {
   if (!services.get("records") || !services.get("records.registry")?.get("calendar")) return null;
-  const ms = Date.parse(`${day}T12:00:00+09:00`);
+  const ms = zonedMs(day, "12:00");
   return recordItemsIn(services, ms, ms);
 }
 

@@ -1,6 +1,7 @@
 // 첫 그리기 전에 테마를 정한다(깜빡임 방지). src/ui/theme.ts · src/ui/daylight.ts 와 같은 규칙 — 인라인 script 는 CSP 에 걸려 파일로 둔다.
 // 밝은(종이 #F5F2EA)·어두운(먹지 #151411) 두 벌 + 시간 따라(기본, O-44) + 기기 따름(docs/design.md §2.1). 값은 design/tokens.css 와 같다(시험이 본다).
-// 시간 따라: 서울 해 고도(NOAA 식)로 --side·--dusk 를 단다. daylight.ts lightAt 과 같은 값인지 daylight.test.ts 가 본다.
+// 시간 따라: 주인 자리 해 고도(NOAA 식)로 --side·--dusk 를 단다. daylight.ts lightAt 과 같은 값인지 daylight.test.ts 가 본다.
+// 자리는 웹이 써 둔 localStorage['otto.sun'](「위도,경도」 — daylight.ts rememberSunPlace), 없으면 서울. ?light= 의 시각은 localStorage['otto.tz'](주인 시간대) 벽시계.
 (function () {
   var BG = ["#F5F2EA", "#151411"];
   var v = null;
@@ -46,18 +47,54 @@
     if (!s) return now;
     var hm = /^(\d{1,2}):(\d{2})$/.exec(s);
     var full = /^(\d{4}-\d{2}-\d{2})T(\d{1,2}):(\d{2})$/.exec(s);
-    var ymd = hm ? new Date(now + 9 * 3600000).toISOString().slice(0, 10) : full ? full[1] : null;
+    var tz = null;
+    try {
+      tz = localStorage.getItem("otto.tz");
+    } catch (e) {}
+    var ymd = hm ? new Date(now + offsetAt(now, tz)).toISOString().slice(0, 10) : full ? full[1] : null;
     if (!ymd) return now;
     var h = hm ? hm[1] : full[2];
     var m = hm ? hm[2] : full[3];
-    var at = Date.parse(ymd + "T" + (h.length < 2 ? "0" + h : h) + ":" + m + ":00+09:00");
+    if (Number(h) > 23 || Number(m) > 59) return now;
+    // 그 시간대 벽시계 → ms(두 번 맞춤 — @otto/shared/tz zonedMs 와 같은 식). 서울은 +9시간 고정
+    var guess = Date.parse(ymd + "T" + (h.length < 2 ? "0" + h : h) + ":" + m + ":00Z");
+    var at = guess - offsetAt(guess, tz);
+    at = guess - offsetAt(at, tz);
     return isNaN(at) ? now : at;
+  }
+
+  // 그 순간 그 시간대의 UTC 와의 차이(ms) — @otto/shared/tz tzOffsetMs 와 같은 식. 없거나 서울이거나 모르는 이름이면 +9시간
+  function offsetAt(ms, tz) {
+    if (!tz || tz === "Asia/Seoul" || isNaN(ms)) return 9 * 3600000;
+    try {
+      var f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      var p = {};
+      var xs = f.formatToParts(new Date(ms));
+      for (var i = 0; i < xs.length; i++) if (xs[i].type !== "literal") p[xs[i].type] = Number(xs[i].value);
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+    } catch (e) {
+      return 9 * 3600000;
+    }
+  }
+
+  // 해를 볼 자리: localStorage['otto.sun'] = 「위도,경도」, 없거나 이상하면 서울(daylight.ts SEOUL)
+  function place() {
+    var s = null;
+    try {
+      s = localStorage.getItem("otto.sun");
+    } catch (e) {}
+    var x = s ? s.split(",") : [];
+    var la = Number(x[0]);
+    var lo = Number(x[1]);
+    if (x.length === 2 && x[0] !== "" && x[1] !== "" && isFinite(la) && isFinite(lo) && la >= -90 && la <= 90 && lo >= -180 && lo <= 180) return [la, lo];
+    return [37.5665, 126.978];
   }
 
   function lightAt(ms) {
     var D = Math.PI / 180;
-    var lat = 37.5665;
-    var lon = 126.978;
+    var where = place();
+    var lat = where[0];
+    var lon = where[1];
     var t = (ms / 86400000 + 2440587.5 - 2451545) / 36525;
     var l0 = (((280.46646 + t * (36000.76983 + t * 0.0003032)) % 360) + 360) % 360;
     var M = 357.52911 + t * (35999.05029 - 0.0001537 * t);

@@ -1,4 +1,4 @@
-// 순수 변환 함수: 메일 HTML→텍스트, MIME 메시지 만들기, KST 시간 변환. 모두 단위 테스트 대상.
+// 순수 변환 함수: 메일 HTML→텍스트, MIME 메시지 만들기, 주인 시간대(기본 KST) 시간 변환. 모두 단위 테스트 대상.
 import { isoOffset, ownerTimeZone, wallClock, zonedMs } from "@otto/shared/tz";
 
 /** 옛 고정 시간대 이름(기본값). 실제로 쓰는 것은 calendarTimeZone() — 주인 시간대(O-51 ②-1, @otto/shared/tz) */
@@ -143,7 +143,7 @@ export function buildRawMessage(m: OutgoingMail): string {
   return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${body}`, "utf8").toString("base64url");
 }
 
-// ── 시간 (KST) ─────────────────────────────
+// ── 시간 (주인 시간대, 기본 KST) ─────────────────────────────
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LOCAL_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?$/;
@@ -152,8 +152,8 @@ const ZONED_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d
 export const isDateOnly = (s: string) => DATE_RE.test(s);
 
 /**
- * 모모가 넘긴 시각을 RFC 3339 로. 시간대가 없으면 KST(+09:00)로 본다.
- * 날짜만 오면 그날 00:00 KST (`endOfDay` 면 다음 날 00:00 — 조회 구간의 끝으로 쓴다).
+ * 모모가 넘긴 시각을 RFC 3339 로. 시간대가 없으면 주인 시간대(서울이면 +09:00)로 본다.
+ * 날짜만 오면 그날 00:00 주인 시간대 (`endOfDay` 면 다음 날 00:00 — 조회 구간의 끝으로 쓴다).
  */
 export function toRfc3339(input: string, opts: { endOfDay?: boolean } = {}): string {
   const s = input.trim();
@@ -193,7 +193,7 @@ export function kstDate(d: Date): string {
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
-/** KST 기준 연·월·일·요일·시·분 */
+/** 주인 시간대 기준 연·월·일·요일·시·분 */
 function kstParts(d: Date) {
   const k = wallClock(d.getTime());
   return {
@@ -205,7 +205,7 @@ function kstParts(d: Date) {
   };
 }
 
-/** "10월 20일 (화) 15:00" — KST */
+/** "10월 20일 (화) 15:00" — 주인 시간대 */
 export function formatDateTime(iso: string): string {
   const p = kstParts(new Date(iso));
   return `${p.mo}월 ${p.d}일 (${p.wd}) ${p.hm}`;

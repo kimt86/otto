@@ -3,6 +3,7 @@
 //   방금 대화: 제목 · 요점 · 프로젝트 권함(「otto 에 붙이기 · 다른 곳 · 붙이지 않기」) · 후보마다 넣기·버리기.
 // 자료: GET /api/insights/talks/:id(정리·원문) · GET /api/talks/:id/candidates(후보) · POST /api/candidates/:id/accept·drop · POST /api/talks/:id/project.
 // 후보는 넣기를 눌러야만 할 일·기록이 된다(O-07). 정리가 없으면(짧은 대화·실패) 받아쓴 글만.
+import { localDay, localHm, wallClock } from "@otto/shared/tz";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, type InsightDetail, type Project } from "../api.ts";
 import { candidatesApi, type Candidate } from "../candidates/candidates-api.ts";
@@ -12,13 +13,12 @@ import { span } from "../talk-lines.ts";
 import { onCore } from "./core-events.ts";
 import { heardApi } from "./heard-home-model.ts";
 
-const KST = 9 * 3600_000;
-const hm = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(11, 16);
-const ymd = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(0, 10);
+const hm = (iso: string) => localHm(Date.parse(iso));
+const ymd = (iso: string) => localDay(Date.parse(iso));
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 /** 「12월 9일 수」 */
 export function dayLabel(iso: string): string {
-  const d = new Date(Date.parse(iso) + KST);
+  const d = wallClock(Date.parse(iso));
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${DOW[d.getUTCDay()]}`;
 }
 /** 「11:02–11:40 · 38분」 */

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { setOwnerTimeZone } from "@otto/shared/tz";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   buildRawMessage,
   decodeBody,
@@ -114,5 +115,19 @@ describe("KST 시간 변환", () => {
     expect(formatEventRange({ date: "2026-10-20" }, { date: "2026-10-23" })).toBe("2026년 10월 20일 (화) ~ 2026년 10월 22일 (목) 종일");
     // UTC 로 와도 KST 로 보여 준다
     expect(formatEventRange({ dateTime: "2026-10-20T06:00:00Z" }, undefined)).toBe("10월 20일 (화) 15:00");
+  });
+});
+
+describe("주인 시간대가 뉴욕이면(O-51 ②-2a)", () => {
+  afterEach(() => void setOwnerTimeZone(null));
+  it("시간대 없는 입력·날짜·표시가 뉴욕 기준(서머타임 앞뒤)", () => {
+    setOwnerTimeZone("America/New_York");
+    expect(toRfc3339("2026-07-01T09:00")).toBe("2026-07-01T09:00:00-04:00");
+    expect(toRfc3339("2026-12-01")).toBe("2026-12-01T00:00:00-05:00");
+    expect(toRfc3339("2026-11-01", { endOfDay: true })).toBe("2026-11-02T00:00:00-05:00");
+    expect(eventTime("2026-12-01T09:30")).toEqual({ dateTime: "2026-12-01T09:30:00-05:00", timeZone: "America/New_York" });
+    // 2026-10-21 01:00 UTC = 뉴욕 10/20 21:00
+    expect(taskDue("2026-10-21T01:00:00Z")).toBe("2026-10-20T00:00:00.000Z");
+    expect(formatEventRange({ dateTime: "2026-10-21T01:00:00Z" }, undefined)).toBe("10월 20일 (화) 21:00");
   });
 });

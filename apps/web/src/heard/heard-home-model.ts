@@ -3,6 +3,7 @@
 //   아니면: 켜기 단추(기기 고르기: 안경·폰·바깥 마이크)와 오늘 대화 목록(/api/insights/talks?from=오늘&to=오늘).
 //   어느 쪽이든: 오늘 명령 결과 줄(알림을 눌러 들어와도 되돌리기가 보이게), 회의가 끝나면 프로젝트 권함 확인.
 // 상태는 순수 함수 heardReduce 하나로 접는다 — 시험은 가짜 SSE(SourceLike)에서 나온 것을 그대로 접어 정적 그림으로 본다.
+import { localDay } from "@otto/shared/tz";
 import { call, type GlanceTalk, type Today } from "../api.ts";
 import type { SourceLike } from "../events.ts";
 import { applyEvent, applyStates, fromSnapshot, G2_LIVE_URL, type LiveEvent, type LiveModel, type LiveSnapshot, type LiveState } from "../g2-live.ts";
@@ -150,12 +151,12 @@ export function isListening(live: LiveModel | null, g2: Today["g2"] | undefined,
 
 /** 오늘 명령만(한국 날짜) — 시각을 모르는 줄(createdAt 없음)은 방금 온 이벤트라 둔다 */
 export function todayRuns(runs: readonly CommandRunView[], now: number): CommandRunView[] {
-  const day = (t: number) => new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
+  const day = (t: number) => localDay(t);
   const today = day(now);
   return runs.filter((r) => !r.createdAt || day(Date.parse(r.createdAt)) === today);
 }
 
-export const kstToday = (now: number): string => new Date(now + 9 * 3600_000).toISOString().slice(0, 10);
+export const kstToday = (now: number): string => localDay(now);
 
 /** /api/g2/live(SSE)를 붙여 snapshot·live·state 를 dispatch 로. 닫는 함수를 돌려준다(make 는 시험이 가짜 SourceLike 를 넣는다) */
 export function openLiveFeed(dispatch: (a: HeardAction) => void, make: (url: string) => SourceLike = (u) => new EventSource(u) as unknown as SourceLike): () => void {

@@ -8,6 +8,7 @@
 // - background(OTTO_BACKGROUND 가 켜졌을 때만): G2Service.start()(대화 닫기·HUD·지금 상황·요점·회의록·머문 곳 이름·힌트 기록 지우기),
 //   음악 찾기(소리 분류가 있을 때 — AudD), 기한 다시 알림·떠날 때 챙길 것(1분). 끔이면 소리는 받아 쌓지만 대화가 저절로 닫히지 않는다.
 // 기기 토큰은 kv g2.devices 에 sha256 해시만(모모와 같은 열쇠·모양 — 이어받으면 안경이 다시 짝 맺지 않는다).
+import { wallClock } from "@otto/shared/tz";
 import path from "node:path";
 import { Hono } from "hono";
 import { askOnce, isLimitError } from "../agent/ask.ts";
@@ -71,7 +72,7 @@ export const eventLines = (items: CalItem[], now: number) =>
     .filter((e) => !e.ended && e.s <= now + 2 * 86_400_000)
     .sort((a, b) => a.s - b.s)
     .slice(0, 12)
-    .map((e) => `${e.allDay ? e.start : new Date(e.s + 9 * 3600_000).toISOString().slice(5, 16).replace("T", " ")} ${e.title}`);
+    .map((e) => `${e.allDay ? e.start : wallClock(e.s).toISOString().slice(5, 16).replace("T", " ")} ${e.title}`);
 
 export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
   let g2: G2Service | null = null;

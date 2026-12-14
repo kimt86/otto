@@ -9,6 +9,7 @@
 //   요약은 묶음이 끝난 지 N일(시각까지)이면 지워져 같은 대화의 DB 자막(한국 날짜 단위)보다 늘 먼저 간다.
 // - 건드리지 않는 것: listen_segments 밖 DB 전부(모모 대화·기억·사실, listen_* 대화 줄·판단, 힌트 기록 — 그건 제 7/30일 규칙으로 DB 에서 지운다),
 //   data/memory·backups 등 data/g2 밖, data/g2 바로 아래 다른 파일(today.json 등), 날짜 폴더 안 다른 파일. 심볼릭 링크는 따라가지 않는다.
+import { localDay, zonedMs } from "@otto/shared/tz";
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import path from "node:path";
@@ -51,7 +52,7 @@ export function retentionConfig(env: NodeJS.ProcessEnv): RetentionConfig {
 }
 
 /** 한국 날짜(service.ts day 와 같은 계산) */
-const kstDay = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+const kstDay = (ms: number) => localDay(ms);
 /** 이 날짜보다 앞인 폴더가 대상 */
 export const cutoffDay = (now: number, days: number) => kstDay(now - days * DAY_MS);
 
@@ -211,7 +212,7 @@ function sum(ts: RetentionTarget[]): RetentionSum {
 
 const hasTable = (db: DatabaseSync, name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 /** 이 한국 날짜 0시(UTC ISO) — DB 시각과 글자로 견준다 */
-const dayStartIso = (day: string) => new Date(Date.parse(`${day}T00:00:00+09:00`)).toISOString();
+const dayStartIso = (day: string) => new Date(zonedMs(day)).toISOString();
 const dbSum = (days: DbRetentionDay[]): DbRetentionSum => ({ rows: days.reduce((a, d) => a + d.rows, 0), days });
 
 /** DB 자막: 끝난 한국 날짜가 cutoff 보다 앞인 대화의 문장(아무것도 안 바꿈) */

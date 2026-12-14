@@ -2,6 +2,7 @@
 // 대화가 늘 열려 있다: 위 맥락 눈썹 글(「오늘을 보며」), 가운데 대화와 영수증, 맨 아래 OTTO 줄.
 // 대화 논리는 chat-sheet.tsx ChatSheetHost 를 그대로 꽂는다(variant "margin"). 비어 있으면 오늘 OTTO 가 먼저 한 말(브리핑·점검)과
 // 지금 자리에 맞는 제안 문장 셋(누르면 OTTO 줄에 채워짐).
+import { localDay, localHm } from "@otto/shared/tz";
 import { useEffect, useState } from "react";
 import { api, type Message } from "../api.ts";
 import type { Tab } from "../nav.ts";
@@ -35,15 +36,15 @@ export function plainLead(md: string, max = 3): string {
   return parts.slice(0, max).join("").trim();
 }
 
-/** 오늘(KST 날짜 같음) OTTO 가 먼저 한 말 — 새 것부터 셋 */
+/** 오늘(주인 시간대 날짜 같음) OTTO 가 먼저 한 말 — 새 것부터 셋 */
 export function todaysWords(msgs: Message[], now: number): { id: string; at: string; text: string }[] {
-  const day = (t: number) => new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
+  const day = (t: number) => localDay(t);
   const today = day(now);
   return msgs
     .filter((m) => m.role === "assistant" && m.status === "complete" && m.content.trim() && day(Date.parse(m.createdAt)) === today)
     .slice(-3)
     .reverse()
-    .map((m) => ({ id: m.id, at: new Date(Date.parse(m.createdAt) + 9 * 3600_000).toISOString().slice(11, 16), text: plainLead(m.content) }));
+    .map((m) => ({ id: m.id, at: localHm(Date.parse(m.createdAt)), text: plainLead(m.content) }));
 }
 
 /** 여백 단이 비었을 때 */

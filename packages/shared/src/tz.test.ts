@@ -1,6 +1,6 @@
 // 주인 시간대(O-51 ②-1): 서울은 옛 +9시간 고정 셈과 같고, 다른 시간대는 Intl 로 서머타임까지 맞는다.
 import { afterEach, describe, expect, it } from "vitest";
-import { dayBounds, isoOffset, isTimeZone, localDay, localHm, ownerTimeZone, setOwnerTimeZone, tzOffsetMs, wallClock, zonedMs } from "./tz.ts";
+import { dayBounds, isoOffset, isTimeZone, localDay, localDayNumber, localHm, localHms, localIso, ownerTimeZone, setOwnerTimeZone, tzLabel, tzOffsetMs, wallClock, zonedIso, zonedMs } from "./tz.ts";
 
 afterEach(() => void setOwnerTimeZone(null));
 
@@ -36,5 +36,27 @@ describe("주인 시간대", () => {
     expect(setOwnerTimeZone("Mars/Base")).toBe(false);
     expect(ownerTimeZone()).toBe("Asia/Seoul");
     expect(isTimeZone("Europe/Berlin")).toBe(true);
+  });
+});
+
+describe("덧붙인 도우미(O-51 ②-2a)", () => {
+  const KST = 9 * 3600_000;
+  it("서울 — 옛 +9시간 글과 같다", () => {
+    for (const ms of [Date.parse("2026-12-14T14:59:59Z"), Date.parse("2026-12-14T15:00:00Z")]) {
+      expect(localHms(ms)).toBe(new Date(ms + KST).toISOString().slice(11, 19));
+      expect(localDayNumber(ms)).toBe(Math.floor((ms + KST) / 86_400_000));
+      expect(localIso(ms)).toBe(`${new Date(ms + KST).toISOString().slice(0, 19)}+09:00`);
+    }
+    expect(zonedIso("2026-12-08", "09:00")).toBe("2026-12-08T09:00:00+09:00");
+    expect(tzLabel()).toBe("KST");
+  });
+  it("뉴욕 — 그곳 벽시계·오프셋·이름", () => {
+    setOwnerTimeZone("America/New_York");
+    const ms = Date.parse("2026-12-02T04:59:30Z");
+    expect(localHms(ms)).toBe("23:59:30");
+    expect(localDayNumber(ms)).toBe(Math.floor(Date.parse("2026-12-01T00:00:00Z") / 86_400_000));
+    expect(localIso(ms)).toBe("2026-12-01T23:59:30-05:00");
+    expect(zonedIso("2026-07-01", "09:00")).toBe("2026-07-01T09:00:00-04:00");
+    expect(tzLabel()).toBe("America/New_York");
   });
 });

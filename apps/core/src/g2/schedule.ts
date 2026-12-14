@@ -5,6 +5,7 @@
 //     SCHEDULE_DAYS(60일, 11-04 전엔 7일) 밖은 띄우지 않는다. 시각은 「3시」처럼 오전/오후가 없으면 1~6시는 오후, 9~11시는 오전, 7·8시는 모름(그날 일정 요약으로).
 //   - 기다림 없음: 풀이·요약은 글과 메모리 캐시만 본다(네트워크·모델 안 부름). 캐시가 없거나 오래됐으면 띄우지 않는다(「비어 있음」을 잘못 말하지 않게).
 // 글만 보는 순수 함수 — 기록·안경 보내기는 suggestions.ts(SuggestionJudge)가 한다.
+import { localHm, wallClock, zonedMs } from "@otto/shared/tz";
 import { addDays, calEvents, kstDate, type CalItem } from "../calendar-pick.ts";
 
 /** 장면: 일정 확인 */
@@ -267,7 +268,7 @@ function sentenceWhen(s: string, said: number): Omit<Extract<WhenHit, { ok: true
   const pm = t ? null : [...s.matchAll(PART_RE)].map((m) => ({ start: m.index!, end: m.index! + m[0].length, part: m[1] as DayPart })).find(near);
   const time = t?.time ?? null;
   const part = pm ? pm.part : null;
-  const saidMin = Math.floor(((said + 9 * 3600_000) % DAY_MS) / 60_000);
+  const saidMin = Math.floor((wallClock(said).getTime() % DAY_MS) / 60_000);
   if (ahead === 0) {
     // 오늘: 시각·때가 있어야 띄운다(「오늘」만은 너무 흔하다 — 오늘 일정은 상태 줄에 이미 보인다). 지난 시각·때는 안 띄움
     if (time) {
@@ -298,7 +299,7 @@ export function findWhen(text: string, said: number): WhenHit | null {
   return skipped;
 }
 
-const hhmm = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 16);
+const hhmm = (ms: number) => localHm(ms);
 const clip = (t: string) => (t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX - 1).trimEnd()}…` : t);
 /** 앞 둘 + 「외 N」 */
 const list = (xs: string[]) => xs.slice(0, LIST_MAX).join(" · ") + (xs.length > LIST_MAX ? ` 외 ${xs.length - LIST_MAX}` : "");
@@ -326,7 +327,7 @@ export function topicMark(word: string): "은" | "는" {
  * 둘까지 쓰고 넘으면 「외 N」. 취소·거절한 일정은 뺀다(calendar-pick.ts).
  */
 export function scheduleLine(w: Extract<WhenHit, { ok: true }>, items: CalItem[], now: number): { kind: "free" | "busy"; title: string } {
-  const dayStart = Date.parse(`${w.date}T00:00:00+09:00`);
+  const dayStart = zonedMs(w.date);
   const dayEnd = dayStart + DAY_MS;
   const evs = calEvents(items, now);
   const allDay = evs.filter((x) => x.allDay && x.s <= dayStart && x.e > dayStart).map((x) => clip(x.title));

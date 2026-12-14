@@ -4,6 +4,7 @@
 //   - 사실 기록(memory_remember/update_fact/close_fact/forget_fact/search): DB — 찾아서 쓴다(L3).
 //   - history_on: 그날의 대화 원문(한국 날짜).
 // 기억 쓰기는 OTTO 자신의 것이라 승인 카드 없이 바로(kind direct, 모모와 같음).
+import { zonedMs } from "@otto/shared/tz";
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -17,7 +18,6 @@ export const MEMORY_GROUP = "memory";
 const nameSchema = z.string().describe("메모리 파일 이름. 소문자·숫자·하이픈 (예: profile, preferences, people, projects)");
 /** 모델에게 보이는 「누가 한 말」 — me 는 DB 에 OWNER 로 적는다(모모 표 기본값 그대로) */
 const SAID = ["me", "other", "unknown"] as const;
-const KST_MS = 9 * 3600_000;
 
 export function memoryTools(store: MemoryStore, repo: Repo, bus: EventBus, facts?: FactMemory): OttoTool[] {
   const record = (threadId: string, action: string, name: string, detail: Record<string, unknown>) => {
@@ -154,7 +154,7 @@ function factTools(facts: FactMemory, repo: Repo): OttoTool[] {
       description: "그날(한국 날짜)의 대화 원문을 본다 — '지난주 화요일에 무슨 얘기 했지' 같은 때. 길면 앞을 줄인다.",
       input: { date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD(한국 날짜)") },
       run: async ({ date }) => {
-        const from = new Date(Date.parse(`${date}T00:00:00Z`) - KST_MS).toISOString();
+        const from = new Date(zonedMs(date)).toISOString();
         const to = new Date(Date.parse(from) + 86_400_000).toISOString();
         const ms = repo.messagesBetween(null, from, to);
         const digest = repo.getDigest(date);

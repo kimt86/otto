@@ -1,4 +1,5 @@
 // 사용량 글자 만들기(순수 함수). 초기화까지 남은 시간, 토큰 수, 경고 단계, 앱 맨 아래 사용량 줄.
+import { localDayNumber, wallClock } from "@otto/shared/tz";
 import type { UsageStatus } from "./api.ts";
 
 /** 초기화까지 남은 시간: "2일 7시간", "2시간 50분", "12분", "1분 안". 지났으면 null. */
@@ -34,9 +35,9 @@ export function barStage(percent: number): Exclude<BarStage, "unknown"> {
   return percent >= 100 ? "stop" : percent >= 80 ? "warn" : "ok";
 }
 
-/** 한국 시각 "14:05", 오늘이 아니면 "10/19 14:05" */
+/** 주인 시간대 시각 "14:05", 오늘이 아니면 "10/19 14:05" */
 export function clockText(iso: string, now: number): string {
-  const kst = (ms: number) => new Date(ms + 9 * 3600_000).toISOString();
+  const kst = (ms: number) => wallClock(ms).toISOString();
   const t = kst(Date.parse(iso));
   const hm = t.slice(11, 16);
   if (t.slice(0, 10) === kst(now).slice(0, 10)) return hm;
@@ -50,8 +51,8 @@ export function clockText(iso: string, now: number): string {
 export function resetClock(iso: string, now: number): string | null {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return null;
-  const k = new Date(ms + 9 * 3600_000);
-  const day = (t: number) => Math.floor((t + 9 * 3600_000) / 86400_000);
+  const k = wallClock(ms);
+  const day = (t: number) => localDayNumber(t);
   const diff = day(ms) - day(now);
   const h = k.getUTCHours();
   const m = k.getUTCMinutes();
@@ -67,8 +68,8 @@ export function resetClock(iso: string, now: number): string | null {
 export function resetShort(iso: string, now: number): string | null {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return null;
-  const k = new Date(ms + 9 * 3600_000);
-  const day = (t: number) => Math.floor((t + 9 * 3600_000) / 86400_000);
+  const k = wallClock(ms);
+  const day = (t: number) => localDayNumber(t);
   const diff = day(ms) - day(now);
   const hm = `${k.getUTCHours()}:${String(k.getUTCMinutes()).padStart(2, "0")}`;
   if (diff <= 0) return hm;

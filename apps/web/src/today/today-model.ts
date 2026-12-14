@@ -1,5 +1,6 @@
 // 오늘 「오늘호」(#/today — docs/design.md §5.1)의 계산(순수 함수). 화면은 today.tsx·day-line.tsx·ladder-line.tsx·workshop-news.tsx.
 // 화면 차례: 제호 → 리드 → 사다리 줄 → 하루 줄(일정 + 할 일 한 시간축) → 후보 → 작업실 소식(design.md §9).
+import { localDay, localHm, wallClock } from "@otto/shared/tz";
 import { sessionHash } from "../nav.ts";
 import { projectHash } from "../projects/room-model.ts";
 import type { BoardOthers, BoardProject, BriefingKind, LadderGoal, LadderLevel, TodayEvent, TodayStrip, TodayTodo, TodayView } from "./today-api.ts";
@@ -8,7 +9,6 @@ import type { BoardOthers, BoardProject, BriefingKind, LadderGoal, LadderLevel, 
 export const TODAY_PARTS = ["masthead", "lead", "ladder", "day", "candidates", "workshop"] as const;
 export type TodayPartKey = (typeof TODAY_PARTS)[number];
 
-const KST = 9 * 3600_000;
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 머리 날짜: "12월 8일 화요일" */
@@ -89,7 +89,7 @@ export function othersText(o: BoardOthers): string {
 
 // ── 일정 ─────────────────────────────
 
-const hm = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(11, 16);
+const hm = (iso: string) => localHm(Date.parse(iso));
 
 /** 일정 시각 글: 종일 · "14:00~15:00" · 끝 없으면 "14:00" */
 export function eventTime(e: Pick<TodayEvent, "allDay" | "start" | "end">): string {
@@ -170,14 +170,14 @@ export function monthStarts(year: number): number[] {
 }
 
 /** 지금 한국 날짜(YYYY-MM-DD) */
-export const kstDate = (ms: number = Date.now()) => new Date(ms + KST).toISOString().slice(0, 10);
+export const kstDate = (ms: number = Date.now()) => localDay(ms);
 
 // ── 시각 ─────────────────────────────
 
 /** ISO(또는 ms) → 한국 시각 분(0~1439) */
 export function kstMinute(at: string | number): number {
   const t = typeof at === "number" ? at : Date.parse(at);
-  const s = new Date(t + KST).toISOString();
+  const s = wallClock(t).toISOString();
   return Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16));
 }
 /** 분 → 「10:42」 */

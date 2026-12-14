@@ -7,13 +7,13 @@
 //   - 한계: 계정을 바꾼 직전·직후 구간은 두 계정 토큰이 섞일 수 있다. 5시간 창은 보지 않는다.
 //   - 11-18 사용량 화면 한 장(시안 A 「한도 띠」): % 는 지금 계정 표본만 센다. 기간 cycle = 지금 계정의 7일 창 시작 시각부터(cycleStart —
 //     토큰 집계도 같은 시각에서 센다), today 는 오늘 0시와 창 시작 중 늦은 쪽부터. 30d 는 주기 목록(cycles — 표본 전 주기는 % 없음).
+import { localDay, zonedMs } from "@otto/shared/tz";
 import type { DatabaseSync } from "node:sqlite";
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import type { SubUsageCycle, SubUsageSummary, TokenRange } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import { AGENT_HOST } from "./tokens.ts";
 
-const KST = 9 * 3600_000;
 const WEEK = 7 * 86_400_000;
 const KEEP_DAYS = 90;
 const RANGE_DAYS: Record<Exclude<TokenRange, "cycle">, number> = { today: 1, "7d": 7, "30d": 30 };
@@ -21,7 +21,7 @@ const RANGE_DAYS: Record<Exclude<TokenRange, "cycle">, number> = { today: 1, "7d
 const SAME_WINDOW_MS = 3600_000;
 export const UNTRACKED = "기록 없는 사용";
 
-const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+const kstDate = (ms: number) => localDay(ms);
 
 /** 모델 단가($/100만 토큰: 입력·출력·캐시 읽기 — claude-api 가격표 2026-11-03). 모르는 Claude 모델은 종류로, Claude 가 아니면 null */
 export function modelPrice(model: string): { input: number; output: number; read: number } | null {
@@ -122,7 +122,7 @@ export class SubUsageStore {
       rangeStart = cyc ? cyc.start : nowMs - WEEK;
     } else {
       const from = kstDate(Date.parse(`${to}T12:00:00Z`) - (RANGE_DAYS[range] - 1) * 86_400_000);
-      rangeStart = Date.parse(`${from}T00:00:00Z`) - KST;
+      rangeStart = zonedMs(from);
       if (range === "today" && cyc) rangeStart = Math.max(rangeStart, cyc.start);
     }
     const from = range === "cycle" ? kstDate(rangeStart) : kstDate(Date.parse(`${to}T12:00:00Z`) - (RANGE_DAYS[range] - 1) * 86_400_000);

@@ -3,6 +3,7 @@
 // 예전 주소(#/heard/device·hints·sounds·voices·talks/raw)는 이 시트를 그 갈래에 열어 둔다.
 // 자료(core api/g2.ts 그대로): GET /api/g2 · POST /api/g2/pairings/:code/approve · DELETE /api/g2/devices/:id · GET /api/g2/hints · POST /api/g2/hints/score ·
 //   GET /api/g2/sounds·places?day= · GET·PUT /api/g2/voices(/:id) · GET /api/g2/conversations(?day=)·/:id.
+import { localDay, localHm } from "@otto/shared/tz";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, AuthError, type G2PlaceDay, type G2SoundDay, type G2Status, type G2Voices, type HintRecord, type HintScore, type HintSettings, type ListenConversation, type ListenSegment } from "../api.ts";
 import { Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
@@ -18,9 +19,8 @@ export const SETTINGS_PARTS: { id: SettingsPart; label: string }[] = [
   { id: "raw", label: "받아쓴 원문" },
 ];
 
-const KST = 9 * 3600_000;
-const hm = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(11, 16);
-const todayKst = () => new Date(Date.now() + KST).toISOString().slice(0, 10);
+const hm = (iso: string) => localHm(Date.parse(iso));
+const todayKst = () => localDay(Date.now());
 const ago = (iso: string, now: number) => {
   const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
   return m < 1 ? "방금" : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;

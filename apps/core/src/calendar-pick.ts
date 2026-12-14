@@ -16,7 +16,7 @@ export type CalItem = {
   attendees?: { self?: boolean; responseStatus?: string }[];
 };
 
-/** 한국 날짜(YYYY-MM-DD) — 캘린더도 Asia/Seoul 로 받는다 */
+/** 주인 시간대 날짜(YYYY-MM-DD) — 캘린더도 주인 시간대로 받는다 */
 export const kstDate = (ms: number) => localDay(ms);
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 

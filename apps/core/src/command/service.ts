@@ -10,6 +10,7 @@
 //  - wake 가 아닌 감지 명령: 읽기는 바로, 쓰기는 확인 카드(모모 그대로).
 //  - 「오토야 취소」·「오토야 되돌려」 → 가장 최근 done(되돌릴 수 있는 것) 하나만 되돌린다.
 // 푸시는 엔진만 거친다(push.notify 직접 부름 없음 — notify/engine.test grep).
+import { localDay, localHm } from "@otto/shared/tz";
 import type { ApprovalService, Registered } from "../approvals/service.ts";
 import { ApprovalError, reversibleFor } from "../approvals/service.ts";
 import type { ProposalText, ToolRegistry, ToolResult, WakeContext } from "../agent/registry.ts";
@@ -162,10 +163,10 @@ function recordBlock(it: RecordCalItem, day: string): { start: string; text: str
   const wd = "일월화수목금토"[new Date(`${day}T00:00:00Z`).getUTCDay()];
   const head = `${mo}월 ${d}일 (${wd})`;
   const title = it.summary ?? "(제목 없음)";
-  const hm = (iso: string | null | undefined) => (iso ? new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 16) : "");
+  const hm = (iso: string | null | undefined) => (iso ? localHm(Date.parse(iso)) : "");
   const s = it.start?.dateTime;
   if (!s) return { start: "00:00", text: `${head} 종일  ${title}` };
-  const startDay = new Date(Date.parse(s) + 9 * 3600_000).toISOString().slice(0, 10);
+  const startDay = localDay(Date.parse(s));
   const e = it.end?.dateTime;
   const range = e ? ` ~ ${hm(e)}` : "";
   // 여러 날 일정은 그날 앞서 시작했을 수 있다 — 시작 날짜를 그대로 밝힌다

@@ -4,7 +4,7 @@
 // - 오늘 목록 = 열린 것 중 날짜 없음 + 오늘 마감 + 지난 마감. 끝난 목록 = done(done_at 늦은 순).
 // - 알림 시각 remind_at(ISO UTC)은 마감 날짜·시각이 있고 따로 안 주면 그 시각(정각)으로 잡힌다(G3-3). 알림 엔진(U30)이 reminders(from, to) 로 읽는다.
 // - 권하기(suggest)는 TodoSuggester 인터페이스 — 지금은 낱말 겹침, 모델 권하기는 setSuggester 로 바꿔 끼운다.
-// 날짜는 한국 날짜(Asia/Seoul) 기준. 감사 로그에는 제목·메모 글을 넣지 않고 칸 이름만 넣는다.
+// 날짜는 주인 시간대 날짜(기본 Asia/Seoul) 기준. 감사 로그에는 제목·메모 글을 넣지 않고 칸 이름만 넣는다.
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -416,7 +416,7 @@ export class TodoStore {
     const col = status === "done" ? "t.done_at" : "t.updated_at";
     const where = [`t.status = ?`];
     const vals: (string | number)[] = [status];
-    // 한국 날짜 → UTC 경계(그날 00:00 KST = 전날 15:00Z)
+    // 주인 시간대 날짜 → UTC 경계(서울이면 그날 00:00 KST = 전날 15:00Z)
     if (o.from) {
       where.push(`${col} >= ?`);
       vals.push(new Date(dayBounds(check(isoDate, o.from))[0]).toISOString());

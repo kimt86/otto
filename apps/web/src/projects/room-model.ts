@@ -1,6 +1,7 @@
 // 프로젝트 화면의 계산(순수 함수 — 시험이 그대로 부른다, U42b).
 // 방 띠는 늘 세션 · 맡긴 일 · 회의록 · 문서 · 할 일 순(docs/frame.md 「프로젝트 방 — 정함」), 띠 안은 받은 차례 그대로(최근 것 먼저 — O-30 「내 차례」 차례 없음).
 // 띠 머리에는 개수를 쓰지 않는다(모모 NOTES 23행 — 묶음은 띠 하나+줄·띠 머리 개수 없음).
+import { localDay, wallClock } from "@otto/shared/tz";
 import type { TaskChat } from "../api.ts";
 
 /** 문서 띠 한 줄의 재료(레포 맨 위 마크다운 — O-24) */
@@ -55,11 +56,10 @@ const SESSION_STATE: Record<string, string> = {
 };
 const ASIDE_STATE: Record<TaskChat["status"], string> = { running: "하는 중", done: "끝남", failed: "실패", stopped: "멈춤" };
 
-const KST = 9 * 3600_000;
 /** 한국 날짜 YYYY-MM-DD */
-export const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+export const kstDate = (ms: number) => localDay(ms);
 const shortWhen = (iso: string) => {
-  const d = new Date(Date.parse(iso) + KST);
+  const d = wallClock(Date.parse(iso));
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 };
 

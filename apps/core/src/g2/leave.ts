@@ -9,6 +9,7 @@
 //   - 한 번만: 떠남 하나(기기·머문 끝 시각)는 한 번만 본다(kv DONE_KEY — 다시 켜도). 같은 기기는 LEAVE_GAP_MS 안에 또 안 띄운다.
 //     빈도·카드 간격에 막혔으면(limit·busy) 남기지 않고 다음 tick 에 다시(떠난 점이 LEAVE_FRESH_MS 안일 때까지).
 //   - 띄우기: G2Service 를 거쳐 공통 장치 offer(보통 — 빈도·카드 간격을 본다).
+import { wallClock } from "@otto/shared/tz";
 import { kstDate } from "../calendar-pick.ts";
 import type { ListenSuggestion, Repo } from "../db/repo.ts";
 import { readInsights } from "../talk-insights.ts";
@@ -48,9 +49,8 @@ export interface LeaveCandidate {
   src: string;
 }
 
-const KST = 9 * 3600_000;
 const kstMin = (ms: number) => {
-  const d = new Date(ms + KST);
+  const d = wallClock(ms);
   return d.getUTCHours() * 60 + d.getUTCMinutes();
 };
 

@@ -1,5 +1,7 @@
 // 폰 화면 글 만들기(0.3.0, research/2026-10-28-g2-앱-다시/계획.md P2·P3) — DOM 없이 순수 함수만.
-import { describe, expect, it } from "vitest";
+import { setOwnerTimeZone } from "@otto/shared/tz";
+import { afterEach, describe, expect, it } from "vitest";
+import { parseSettings } from "./link.ts";
 import { agendaHtml, agendaRows, applyPatch, langPatch, langsHtml, capsHtml, hintsHtml, linkify, noticeHtml, OLD_CORE_TEXT, patchOf, sheetHtml, speakerColor, statusHtml, type ShownHint } from "./ui.ts";
 
 const NOW = Date.parse("2026-10-28T14:30:00+09:00");
@@ -224,5 +226,32 @@ describe("다른 기기로 넘어감(12-07)", () => {
   it("폰 화면 위 안내 — 다시 열면 안경으로 가져온다", () => {
     expect(noticeHtml({ link: { kind: "replaced", by: "phone" }, update: null })).toContain("폰 마이크로 넘어가 안경 마이크를 껐어요. OTTO 앱을 다시 열면 안경으로 가져와요.");
     expect(noticeHtml({ link: { kind: "replaced", by: null }, update: null })).toContain("다른 기기로 넘어가");
+  });
+});
+
+describe("주인 시간대(O-51 ②-2a)", () => {
+  afterEach(() => void setOwnerTimeZone(null));
+  const ny = [
+    { start: "2026-10-28", end: "2026-10-29", title: "종일", allDay: true },
+    { start: "2026-10-28T22:30:00-04:00", end: "2026-10-28T23:30:00-04:00", title: "늦은 통화", allDay: false },
+  ];
+  // 2026-10-28 22:00 뉴욕 = 10-29 11:00 서울
+  const at = Date.parse("2026-10-28T22:00:00-04:00");
+  it("서울(기본): 뉴욕 밤 일정은 서울 날짜로 「오늘」, 시각은 서울 시각", () => {
+    const rows = agendaRows(ny, at);
+    expect(rows.map((r) => `${r.title}:${r.day}`)).toEqual(["종일:other", "늦은 통화:today"]);
+    expect(agendaHtml(ny, at)).toContain("11:30–12:30");
+  });
+  it("뉴욕: 그곳 날짜·시각으로 고른다", () => {
+    setOwnerTimeZone("America/New_York");
+    const rows = agendaRows(ny, at);
+    expect(rows.map((r) => `${r.title}:${r.day}/${r.state}`)).toEqual(["종일:today/now", "늦은 통화:today/next"]);
+    expect(agendaHtml(ny, at)).toContain("22:30–23:30");
+  });
+  it("settings 메시지의 timeZone 은 맞는 이름만 받는다", () => {
+    const base = { screenSec: 10, screenAlways: false, hints: { glasses: true, intervalMin: 0, showSec: 10 } };
+    expect(parseSettings({ ...base, timeZone: "America/New_York" })?.timeZone).toBe("America/New_York");
+    expect(parseSettings({ ...base, timeZone: "Mars/Base" })?.timeZone).toBeUndefined();
+    expect(parseSettings(base)?.timeZone).toBeUndefined();
   });
 });

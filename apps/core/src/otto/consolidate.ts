@@ -1,5 +1,5 @@
 // 쉴 때 정리(모모 momo/consolidate.ts → U04, 모모 docs/MEMORY-DESIGN.md §5) — 대화를 멈추게 하지 않도록 쉴 때 기억을 다듬는다.
-//   언제: 대화가 20분 멈췄고 새 대화가 있을 때 / 새벽 3시 30분(KST, 4시 교대 직전 — 교대가 정리된 기억을 이어받게).
+//   언제: 대화가 20분 멈췄고 새 대화가 있을 때 / 새벽 3시 30분(주인 시간대, 4시 교대 직전 — 교대가 정리된 기억을 이어받게).
 //   하는 일:
 //     1. 하루 요약(L2): 날짜마다 "지난 요약 + 그날 새 대화"로 다시 쓴다.
 //     2. 사실 후보 뽑기 → 후보마다 비슷한 기존 사실을 붙여 추가 / 고치기(옛것 닫고 이어 씀) / 그대로 중 하나(Mem0 방식).
@@ -7,6 +7,7 @@
 //     3. 날짜가 지난 계획은 닫거나 "있었던 일"로 고친다(ChatGPT 가 고치려 한 '낡은 기억').
 //     4. 작업 기억(L1) 다시 쓰기(끝난 일 걷어 내기).
 //   모델 답은 JSON 만 받고, 읽지 못하면 그 단계는 건너뛴다(기억을 망치지 않게).
+import { localDay, zonedMs } from "@otto/shared/tz";
 import type { Fact, Message, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { FACT_KINDS, OWNER, type FactMemory } from "../memory/facts.ts";
@@ -21,9 +22,8 @@ const CHUNK_CHARS = 60_000;
 const DIGEST_CHARS = 1_500;
 const STATE_KEY = "memory.consolidated";
 const NIGHT_KEY = "memory.consolidated_night";
-const KST_MS = 9 * 3600_000;
 
-export const kstDay = (iso: string) => new Date(Date.parse(iso) + KST_MS).toISOString().slice(0, 10);
+export const kstDay = (iso: string) => localDay(Date.parse(iso));
 
 export interface ConsolidateDeps {
   repo: Repo;
@@ -157,9 +157,8 @@ export class Consolidator {
   tick(): void {
     if (this.running || !this.d.ask || this.d.isBusy()) return;
     const now = this.now();
-    const k = new Date(now + KST_MS);
-    const night = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate(), NIGHT_HOUR, NIGHT_MIN) - KST_MS;
-    const day = new Date(night + KST_MS).toISOString().slice(0, 10);
+    const night = zonedMs(localDay(now), `${String(NIGHT_HOUR).padStart(2, "0")}:${String(NIGHT_MIN).padStart(2, "0")}`);
+    const day = localDay(night);
     if (now >= night && now < night + 3 * 3600_000 && this.d.repo.getKv(NIGHT_KEY) !== day) {
       this.d.repo.setKv(NIGHT_KEY, day);
       void this.run("night");

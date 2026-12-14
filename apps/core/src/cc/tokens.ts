@@ -1,7 +1,8 @@
 // Claude Code 토큰 사용량(2026-10-31 사용자 「세션 토큰량 쓰는 걸 추적하는 시스템 + OTTO 앱에서 보게」 — research/2026-10-31-토큰-추적/기준.md).
 //   - relay 가 보낸 기록(tokens)과 core 가 직접 읽은 OTTO 에이전트 기록(data/claude-config/projects, 호스트 「OTTO」·프로젝트 「OTTO 앱」)을 cc_tokens 표에.
 //   - 같은 응답은 (호스트, id) 로 한 번만(마지막 값). 90일 지나면 지운다.
-//   - 집계(GET /api/cc/tokens): 기간(이번 주기 — 7일 창 시작 시각부터·오늘·7일·30일, KST 날) — 프로젝트별·날마다·모델별·많이 쓴 세션 10개.
+//   - 집계(GET /api/cc/tokens): 기간(이번 주기 — 7일 창 시작 시각부터·오늘·7일·30일, 주인 시간대 날) — 프로젝트별·날마다·모델별·많이 쓴 세션 10개.
+import { localDay, zonedMs } from "@otto/shared/tz";
 import type { DatabaseSync } from "node:sqlite";
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import type { TokenRange, TokenRecord, TokenSums, TokenSummary } from "@otto/shared";
@@ -15,13 +16,12 @@ export const AGENT_PROJECT = "OTTO 앱";
 /** 모모 때 쌓인 에이전트 기록의 호스트 이름 — 모모 DB 를 이어받으므로(O-06) 세션 표에서 찾지 않는 이름으로 함께 본다 */
 export const LEGACY_AGENT_HOSTS: readonly string[] = ["모모"];
 const isAgentHost = (h: string) => h === AGENT_HOST || LEGACY_AGENT_HOSTS.includes(h);
-const KST = 9 * 3600_000;
 const RANGE_DAYS: Record<Exclude<TokenRange, "cycle">, number> = { today: 1, "7d": 7, "30d": 30 };
 const WEEK = 7 * 86_400_000;
 
-const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
-/** KST 날짜 00:00 의 UTC ISO */
-const kstStart = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - KST).toISOString();
+const kstDate = (ms: number) => localDay(ms);
+/** 주인 시간대 날짜 00:00 의 UTC ISO */
+const kstStart = (date: string) => new Date(zonedMs(date)).toISOString();
 
 type Row = Record<string, unknown>;
 const SUMS = "SUM(input) AS input, SUM(cache_write) AS cw, SUM(cache_read) AS cr, SUM(output) AS output, COUNT(*) AS n";
@@ -85,8 +85,8 @@ export class TokenStore {
   }
 
   /**
-   * 기간 집계 — 기간은 KST 날짜(오늘 포함 N일). cycle 은 cycleStart(7일 창 시작 시각 — SubUsageStore.cycleStart)부터 지금까지,
-   * 날마다는 그 시각의 KST 날짜부터 오늘까지. cycleStart 가 없으면(사용률 표본 없음) 지금 − 7일부터 세고 fallback 을 붙인다.
+   * 기간 집계 — 기간은 주인 시간대 날짜(오늘 포함 N일). cycle 은 cycleStart(7일 창 시작 시각 — SubUsageStore.cycleStart)부터 지금까지,
+   * 날마다는 그 시각의 주인 시간대 날짜부터 오늘까지. cycleStart 가 없으면(사용률 표본 없음) 지금 − 7일부터 세고 fallback 을 붙인다.
    */
   summary(range: TokenRange, cycleStart?: string | null): TokenSummary {
     const now = this.now();
@@ -110,7 +110,7 @@ export class TokenStore {
       `SELECT project, ${SUMS}, COUNT(DISTINCT host || ' ' || session_id) AS sessions FROM cc_tokens WHERE at >= ? GROUP BY project ORDER BY ${FRESH} DESC`,
       since,
     ).map((r) => ({ project: String(r.project), sessions: Number(r.sessions), ...sums(r) }));
-    // 날마다(KST): 비어 있는 날도 0 으로
+    // 날마다(주인 시간대): 비어 있는 날도 0 으로
     const dayRows = q(
       `SELECT date(datetime(at, '+9 hours')) AS d, project, ${SUMS} FROM cc_tokens WHERE at >= ? GROUP BY d, project`,
       since,

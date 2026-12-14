@@ -8,7 +8,8 @@
 //  2026-12-01 상황 네 줄(답을 마칠 때마다)도 — 1분 상한에 걸리면 버리지 않고 몇 ms 뒤에 다시 부를지 돌려준다(마지막 답의 상황이 남아야 해서).
 //  - 상한: 같은 세션(상태 요약은 같은 문서)·같은 종류는 1분에 1번까지(ASSIST_GAP_MS). 넘으면 부르지 않고 null(부른 쪽이 대신 글을 쓰거나 뺀다).
 //  - 대화형 세션만: 자동 실행(claude -p) 세션은 relay 가 core 로 올리지 않는다(NOTES 10-26) — 여기로 올 일이 없다.
-//  - 하루 부른 수: kv cc.haiku.daily(KST 날짜별 종류마다 센 수)에 두고, 부를 때마다 core 로그에 한 줄.
+//  - 하루 부른 수: kv cc.haiku.daily(주인 시간대 날짜별 종류마다 센 수)에 두고, 부를 때마다 core 로그에 한 줄.
+import { localDay } from "@otto/shared/tz";
 import { clipText, redactSecrets, type TranscriptItem } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import {
@@ -40,12 +41,12 @@ export const ASSIST_GAP_MS = 60_000;
 export type AssistKind = "context" | "task" | "timeline" | "status" | "summary" | "situation" | "route";
 const KIND_LABEL: Record<AssistKind, string> = { context: "맥락", task: "지금 한 줄", timeline: "흐름", status: "상태 요약", summary: "OTTO에게 요약", situation: "상황", route: "프로젝트에 시키기" };
 const DAILY_KEY = "cc.haiku.daily";
-/** 하루 부른 수(KST 날짜) */
+/** 하루 부른 수(주인 시간대 날짜) */
 export interface AssistDaily {
   date: string;
   counts: Partial<Record<AssistKind, number>>;
 }
-const kstDate = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+const kstDate = (d: Date) => localDay(d.getTime());
 
 export interface CcSummary {
   summary: string;
@@ -129,7 +130,7 @@ export class CcSummarizer implements CcAssistant {
 
   // ── 상한·하루 수(G10) ─────────────────────────────
 
-  /** 오늘(KST) 부른 수 */
+  /** 오늘(주인 시간대) 부른 수 */
   daily(): AssistDaily {
     const today = kstDate(this.now());
     try {

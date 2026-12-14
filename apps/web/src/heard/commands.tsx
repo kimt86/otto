@@ -4,6 +4,7 @@
 //   GET  /api/commands?limit=     최근 명령(새 것 먼저)
 //   POST /api/commands/:id/undo   되돌리기 → {status:"undone", notice, run}
 // 버스 command.run {id, status, action, notice, reversible, via, threadId, createdAt} 는 App 이 core-events.ts 로 알린다.
+import { localHm } from "@otto/shared/tz";
 import { call } from "../api.ts";
 import { Icon } from "../design/icon.tsx";
 
@@ -107,7 +108,7 @@ const VIA_KO: Record<CommandVia, string> = { glass: "안경", phone: "폰 마이
 const hhmm = (iso: string | undefined): string => {
   if (!iso) return "";
   const t = Date.parse(iso);
-  return Number.isNaN(t) ? "" : new Date(t + 9 * 3600_000).toISOString().slice(11, 16);
+  return Number.isNaN(t) ? "" : localHm(t);
 };
 
 /** 줄 메타(쉼표): 「14:05, 안경」·「되돌림」 */

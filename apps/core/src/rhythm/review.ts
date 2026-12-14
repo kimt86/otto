@@ -8,10 +8,11 @@
 //  - 중간 보기(G3-1): 기간 마지막 날(한국 날짜) 전에는 초안이 early — 못 한 것은 「아직 N일 남았어요」, 권하는 선택·다음 목표 제안·
 //    알게 된 것을 내지 않고, 고르기·알게 된 것 저장·끝내기는 conflict(409). 마지막 날부터는 그대로.
 //  - 놓친 지난 기간(G3-1): pending() — 주·월 각각 바로 앞 기간이 끝났는데 안 끝냈으면(돌아보기 줄이 있거나 그 기간 목표가 있으면) 알린다.
+import { localDay, wallClock } from "@otto/shared/tz";
 import { amountKind, sentenceTopic, topicParticle, toParticle, withUnit } from "./amount.ts";
 import { createHash } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
-import { addDays, KST_MS } from "../notify/policy.ts";
+import { addDays } from "../notify/policy.ts";
 import type { CountMeasure, Measure, SourceId } from "../plan/measure.ts";
 import { LEVEL_LABEL, periodOf, type Level, type Period } from "../plan/period.ts";
 import type { Goal, GoalSource, GoalStatus, PlanStore } from "../plan/store.ts";
@@ -175,8 +176,8 @@ const parseJson = <T>(s: string, d: T): T => {
 };
 
 export const learningKey = (text: string) => `l${createHash("sha1").update(text).digest("hex").slice(0, 8)}`;
-const kstDayOf = (iso: string) => new Date(Date.parse(iso) + KST_MS).toISOString().slice(0, 10);
-const weekdayOfIso = (iso: string) => new Date(Date.parse(iso) + KST_MS).getUTCDay();
+const kstDayOf = (iso: string) => localDay(Date.parse(iso));
+const weekdayOfIso = (iso: string) => wallClock(Date.parse(iso)).getUTCDay();
 /** today 에서 기간 마지막 날까지 남은 날(마지막 날·지난 기간은 0) */
 export const daysLeftOf = (today: string, end: string) => Math.max(0, Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000));
 const LAST_DAY: Record<ReviewLevel, string> = { week: "일요일", month: "말일" };

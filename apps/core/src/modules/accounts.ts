@@ -9,6 +9,7 @@
 // - 시험 core(OTTO_SECRETS=memory)는 실제 Keychain·cswap·~/.otto-relay/account 를 건드리지 않는다:
 //   계정 파일은 dataDir/account, Keychain 은 「있음」 가짜(값 없음 → 기본 열쇠), cswap 은 dataDir/fake-cswap(없으면 「미설치」).
 // 세션이 멈춘 글(StopFailure)은 cc 모듈이 ctx.services 의 "accounts" 로 넘긴다(AccountsController.onStopFailure).
+import { localHm, wallClock } from "@otto/shared/tz";
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
@@ -69,13 +70,13 @@ export interface AccountsModuleOptions {
 
 /** 「11/4(수) 23:00」(한국 시각) */
 export function kstShort(iso: string): string {
-  const d = new Date(Date.parse(iso) + 9 * 3600_000);
+  const d = wallClock(Date.parse(iso));
   if (Number.isNaN(d.getTime())) return iso;
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${"일월화수목금토"[d.getUTCDay()]}) ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 
 const name = (email: string) => email.split("@")[0] ?? email;
-const hhmm = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 16);
+const hhmm = (ms: number) => localHm(ms);
 
 /** 계정 판단·알림 한 덩어리(모모 main.ts 의 함수들). 바깥으로 나가는 일(전환·푸시·카드)은 running 일 때만 */
 export class AccountsController {

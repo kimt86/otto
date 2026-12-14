@@ -5,6 +5,7 @@
 //   - 새 세션은 씨앗(작업 기억 L1 + 최근 원문)을 시스템 지시 뒤에 받아 이어 간다. 씨앗은 교대 동안 고정(캐시·중복 없음).
 //   - 작업 기억(L1)은 교대 직전에 "지난 L1 + 그 사이 대화"로 다시 쓴다(요약의 요약이 쌓이지 않게 원문은 DB 에 그대로).
 // D-16(A0): 씨앗 약 2만 토큰의 새 세션 첫 응답 2.8초·$0.09(캐시 없음) — 교대는 하루 몇 번이면 부담이 작다.
+import { localDay, wallClock, zonedMs } from "@otto/shared/tz";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -14,8 +15,8 @@ import type { EventBus } from "../events/bus.ts";
 
 /** 이 토큰을 넘으면 다음 턴 뒤에 교대(자동 압축보다 먼저) */
 export const SHIFT_TOKENS = Number(process.env.OTTO_SHIFT_TOKENS ?? 120_000);
-/** 새벽 교대 시각(KST) */
-const DAILY_HOUR_KST = 4;
+/** 새벽 교대 시각(주인 시간대) */
+const DAILY_HOUR = 4;
 /** 새벽 교대는 이만큼 조용할 때만 */
 const DAILY_IDLE_MS = 20 * 60_000;
 /** 씨앗에 넣는 최근 원문: 메시지 수·글자 상한, 메시지 하나 상한 */
@@ -29,7 +30,7 @@ const WORKING_INPUT_CHARS = 80_000;
 
 const MAIN_KEY = "momo.thread";
 const WORKING_KEY = "momo.working";
-/** 새벽 교대를 한 날(KST, YYYY-MM-DD) — 하루 한 번만 */
+/** 새벽 교대를 한 날(주인 시간대, YYYY-MM-DD) — 하루 한 번만 */
 const DAILY_KEY = "momo.daily";
 
 export interface Working {
@@ -57,11 +58,10 @@ export interface LineDeps {
   now?: () => number;
 }
 
-const KST_MS = 9 * 3600_000;
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 /** [10월 20일(월) 14:03] */
 export function stamp(iso: string): string {
-  const d = new Date(Date.parse(iso) + KST_MS);
+  const d = wallClock(Date.parse(iso));
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${DAYS[d.getUTCDay()]}) ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 
@@ -296,10 +296,9 @@ export class OttoLine {
       void this.rotate("deploy").catch(() => {});
       return;
     }
-    // 오늘(KST) 새벽 4시
-    const k = new Date(now + KST_MS);
-    const today4 = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate(), DAILY_HOUR_KST) - KST_MS;
-    const day = new Date(today4 + KST_MS).toISOString().slice(0, 10);
+    // 오늘(주인 시간대) 새벽 4시
+    const today4 = zonedMs(localDay(now), `${String(DAILY_HOUR).padStart(2, "0")}:00`);
+    const day = localDay(today4);
     if (now < today4 || Date.parse(sh.startedAt) >= today4 || this.d.repo.getKv(DAILY_KEY) === day) return;
     const last = this.d.repo.lastMessageAt(this.threadId);
     if (last && now - Date.parse(last) < DAILY_IDLE_MS) return;

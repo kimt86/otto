@@ -3,7 +3,7 @@
 import type { RecordRegistry } from "../records/registry.ts";
 import { RecordError, type RecordStore } from "../records/store.ts";
 import type { TodoStore } from "../todos/store.ts";
-import { ToolError, type Json, type McpExtraTool } from "./server.ts";
+import { datesWord, ToolError, type Json, type McpExtraTool } from "./server.ts";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,8 +17,9 @@ export function todoListTool(store: TodoStore): McpExtraTool {
   return {
     def: {
       name: "todo_list",
-      description:
-        "The user's to-do list in OTTO (read-only). which=today (default): open items with no date + due today + overdue; open: all open items; done: finished items, newest first. Dates are Korean dates (Asia/Seoul).",
+      get description() {
+        return `The user's to-do list in OTTO (read-only). which=today (default): open items with no date + due today + overdue; open: all open items; done: finished items, newest first. Dates are ${datesWord("Korean dates (Asia/Seoul)", (tz) => `local dates in ${tz}`)}.`;
+      },
       inputSchema: {
         type: "object",
         properties: {
@@ -57,8 +58,9 @@ export function recordsReadTool(store: RecordStore, registry: RecordRegistry): M
   return {
     def: {
       name: "records_read",
-      description:
-        "Read the user's OTTO records (read-only): ledger, diary, calendar, meals, reading, travel, memo, workout ... Without `app`, lists the record apps (app id, label). With `app`, returns that app's records newest first, optionally within from..to (YYYY-MM-DD, Korean dates). Cannot write.",
+      get description() {
+        return `Read the user's OTTO records (read-only): ledger, diary, calendar, meals, reading, travel, memo, workout ... Without \`app\`, lists the record apps (app id, label). With \`app\`, returns that app's records newest first, optionally within from..to (YYYY-MM-DD, ${datesWord("Korean dates", (tz) => `local dates in ${tz}`)}). Cannot write.`;
+      },
       inputSchema: {
         type: "object",
         properties: {

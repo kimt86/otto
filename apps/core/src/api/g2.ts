@@ -1,4 +1,5 @@
 // G2 플러그인 연결·상태 API (web 리스너 /api/*, Access 뒤). 소리 받기는 machine 리스너의 WebSocket(g2/service.ts).
+import { localDay } from "@otto/shared/tz";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -109,13 +110,13 @@ export function g2Routes(g2: G2Service): Hono {
   });
   /** 소리 흐름(소리 상황 1단계): ?day=YYYY-MM-DD(한국 날짜, 없으면 오늘) — 1분 요약과 이어진 토막 */
   app.get("/g2/sounds", (c) => {
-    const day = c.req.query("day") ?? new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const day = c.req.query("day") ?? localDay(Date.now());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) return c.json({ error: "bad_request" }, 400);
     return c.json(g2.soundDay(day));
   });
   /** 머문 곳(소리 상황 2단계 앞부분): ?day=YYYY-MM-DD — 위치 점 수와 머문 곳(이름은 아직 없음) */
   app.get("/g2/places", (c) => {
-    const day = c.req.query("day") ?? new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const day = c.req.query("day") ?? localDay(Date.now());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) return c.json({ error: "bad_request" }, 400);
     return c.json(g2.placeDay(day));
   });
@@ -154,7 +155,7 @@ export function g2Routes(g2: G2Service): Hono {
   });
   /** 상시 청취 대화(③): ?day=YYYY-MM-DD(한국 날짜, 기본 오늘) */
   app.get("/g2/conversations", (c) => {
-    const d = c.req.query("day") ?? new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const d = c.req.query("day") ?? localDay(Date.now());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return c.json({ error: "bad_request" }, 400);
     return c.json({ day: d, conversations: g2.listConversations(d) });
   });

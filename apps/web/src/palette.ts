@@ -3,6 +3,7 @@
 // 화면 이름(탭·탭 안 자리·설정 묶음) · 하기 · 기록(otto/find.tsx 가 기록 API 로 모은다 — 보관함은 넣지 않는다).
 // 지난 대화는 주소가 아니라 대화 시트로 연다(action thread — App 이 시트 열림 이벤트로 넘긴다, docs/frame.md 「지난 대화는 ⌘K」).
 // 빈 글이면 최근에 간 곳 5개 — 이 기기 localStorage(otto.recentGo, 막힌 브라우저면 이번 실행 동안만).
+import { localDay, localHm, wallClock } from "@otto/shared/tz";
 import type { CcSession, TaskChat, Thread } from "./api.ts";
 import { taskChatHash } from "./tasks-nav.ts";
 import { sessionDisplayName, workspaceName } from "@otto/shared/workspace";
@@ -122,12 +123,11 @@ export function errandItems(chats: TaskChat[]): PaletteItem[] {
 
 /** 대화 시각: "14:05" · "어제" · "10/28" */
 export function convWhen(iso: string, now: number): string {
-  const KST = 9 * 3600_000;
-  const d = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+  const d = (ms: number) => localDay(ms);
   const t = Date.parse(iso);
-  if (d(t) === d(now)) return new Date(t + KST).toISOString().slice(11, 16);
+  if (d(t) === d(now)) return localHm(t);
   if (d(t) === d(now - 86_400_000)) return "어제";
-  const x = new Date(t + KST);
+  const x = wallClock(t);
   return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`;
 }
 

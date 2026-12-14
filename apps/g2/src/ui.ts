@@ -3,6 +3,7 @@
 // 설정은 톱니 → 시트(core 값을 받아 그리고, 바꾸면 settings.set). 마이크 단추·자동 끔 스위치는 없다(2026-10-28 사용자 「마이크 멈춤 완전히 없앰」).
 // 칸마다 그릴 글(HTML)을 만들어 지난번과 다를 때만 바꾼다 — 자막 스크롤·힌트 펼침·진단 접힘·시트 고르기가 다시 그리기에 깨지지 않게.
 // 글 만들기는 순수 함수(이 파일 아래쪽)라 ui.test.ts 가 DOM 없이 본다.
+import { localDay, ownerTimeZone, zonedMs } from "@otto/shared/tz";
 import { hintContent, hintTopic, type Hint } from "./hint.ts";
 import type { AgendaItem, Caption, G2Build, G2Settings, G2SettingsPatch, LinkState } from "./link.ts";
 import type { LocStatus } from "./location.ts";
@@ -264,8 +265,8 @@ export function render(v: View): void {
 
 // ── 글 만들기(순수) ──
 
-const TZ = "Asia/Seoul";
-const hm = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ });
+// 시각은 주인 시간대(core settings 메시지의 timeZone — main.ts 가 setOwnerTimeZone, 옛 core 면 기본 Asia/Seoul)
+const hm = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ownerTimeZone() });
 const min = (ms: number) => `${Math.floor(ms / 60_000)}분 ${Math.floor((ms % 60_000) / 1000)}초`;
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -384,11 +385,10 @@ export function hintsHtml(hints: readonly ShownHint[], open: ReadonlySet<number>
   return head + cards.join("");
 }
 
-const KST = 9 * 3600_000;
-const kstDay = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+const kstDay = (ms: number) => localDay(ms);
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-/** 일정 시각(ms) — 날짜만 온 것은 한국 0시 */
-const atMs = (s: string) => (DATE_ONLY.test(s) ? Date.parse(`${s}T00:00:00+09:00`) : Date.parse(s));
+/** 일정 시각(ms) — 날짜만 온 것은 주인 시간대 0시 */
+const atMs = (s: string) => (DATE_ONLY.test(s) ? zonedMs(s) : Date.parse(s));
 
 export type AgendaRow = AgendaItem & { s: number; e: number; day: "today" | "tomorrow" | "other"; state: "now" | "next" | "ended" | "later" };
 
@@ -517,7 +517,7 @@ const label = (b: G2Build) => `${b.version} (${b.sha}${b.dirty ? "+" : ""})`;
 /** 진단: 0.2.x 폰 화면의 숫자를 그대로 */
 export function diagHtml(v: View): string {
   const rows: [string, string][] = [
-    ["듣기 시작", v.since ? new Date(v.since).toLocaleTimeString("ko-KR", { hour12: false, timeZone: TZ }) : "-"],
+    ["듣기 시작", v.since ? new Date(v.since).toLocaleTimeString("ko-KR", { hour12: false, timeZone: ownerTimeZone() }) : "-"],
     ["마이크", `${v.micOn ? "켜짐" : v.micFails ? `못 켬(${v.micFails}번)` : "켜는 중"} · ${v.micSource === "phone" ? "폰" : "안경"}${v.heardSource ? ` (들어오는 소리: ${v.heardSource === "phone" ? "폰" : v.heardSource === "glasses" ? "안경" : v.heardSource})` : ""}`],
     ["받은 소리", `${min(v.audioMs)} (${v.frames}조각)`],
     ["못 보내 모아 둔 소리", `${min(v.bufferedMs)}${v.droppedMs ? ` · 넘쳐서 버림 ${min(v.droppedMs)}` : ""}`],

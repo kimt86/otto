@@ -1,8 +1,9 @@
 // 오늘 탭 할 일 줄 동작의 계산(U35b, 순수 함수). 화면은 today.tsx, 자료는 todos-api.ts.
 // - 편집 시트 초안(Draft) ↔ 할 일, 바뀐 칸만 PATCH 몸으로(patchOf).
 // - 반복 규칙: core todos/repeat.ts 와 같은 RRULE 부분집합(매일·평일·매주 요일·매월 날짜). 화면 고르기 ↔ RRULE 글자.
-// - 알림 시각: 화면은 한국 날짜·시각 두 칸, core 에는 시간대 붙은 ISO(2026-12-08T09:00:00+09:00).
+// - 알림 시각: 화면은 주인 시간대 날짜·시각 두 칸, core 에는 시간대 붙은 ISO(서울이면 2026-12-08T09:00:00+09:00).
 // - 완료 뒤 오늘 목록·지난 할 일 고치기(withDone·withReopened·withCreated).
+import { wallClock, zonedIso } from "@otto/shared/tz";
 import type { TodayTodo, TodayView } from "./today-api.ts";
 import type { Todo, TodoPatch, TodoSuggestion } from "./todos-api.ts";
 
@@ -100,22 +101,21 @@ export function toggleDay(f: RepeatForm, d: Weekday): RepeatForm {
 
 // ── 알림 시각 ─────────────────────────────
 
-const KST = 9 * 3600_000;
 
-/** ISO → 한국 날짜·시각 두 칸 */
+/** ISO → 주인 시간대 날짜·시각 두 칸 */
 export function remindParts(iso: string | null): { date: string; time: string } {
   if (!iso) return { date: "", time: "" };
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return { date: "", time: "" };
-  const s = new Date(t + KST).toISOString();
+  const s = wallClock(t).toISOString();
   return { date: s.slice(0, 10), time: s.slice(11, 16) };
 }
 
-/** 두 칸 → core 에 보낼 ISO(+09:00). 시각이 없으면 알림 없음(null), 날짜가 없으면 fallback(마감일 → 오늘) */
+/** 두 칸 → core 에 보낼 ISO(주인 시간대 오프셋, 서울 +09:00). 시각이 없으면 알림 없음(null), 날짜가 없으면 fallback(마감일 → 오늘) */
 export function remindIso(date: string, time: string, fallbackDate: string): string | null {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
   const d = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : fallbackDate;
-  return `${d}T${time}:00+09:00`;
+  return zonedIso(d, time);
 }
 
 // ── 편집 시트 초안 ─────────────────────────────
@@ -154,7 +154,7 @@ const orNull = (s: string) => (s.trim() ? s.trim() : null);
 const sameInstant = (a: string | null, b: string | null) => (a === null || b === null ? a === b : Date.parse(a) === Date.parse(b));
 
 /**
- * 초안 → PATCH 몸(바뀐 칸만). 반복 규칙은 RRULE 로(core 칸 repeat → 표 repeat_rule), 알림 시각은 +09:00 ISO(core 칸 remindAt → 표 remind_at).
+ * 초안 → PATCH 몸(바뀐 칸만). 반복 규칙은 RRULE 로(core 칸 repeat → 표 repeat_rule), 알림 시각은 주인 시간대 오프셋 ISO(core 칸 remindAt → 표 remind_at).
  * 날짜 없이 시각만 있으면 시각은 비운다(core 는 받지만 오늘 목록 차례가 흐려진다 — 화면에서 막음).
  */
 export function patchOf(t: Todo, d: TodoDraft, today: string): TodoPatch {

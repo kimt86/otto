@@ -5,6 +5,7 @@
 //   장 「날마다」(먹 막대, 오늘만 인주. 값이 없으면 그리지 않고 한 문장) → 장 「토큰」(새로 처리 + 내역 줄) → 추정 안내 caption.
 // 숫자는 GET /api/cc/tokens · /api/cc/sub-usage · /api/usage 그대로(뜻은 모모 #/cc/usage 와 같다 — 화면 꼴만 새로).
 // HTML style 속성을 쓰지 않는다(CSP style-src 'self') — 선·막대 길이는 SVG 속성, 눈금 자리는 CSS 클래스.
+import { wallClock } from "@otto/shared/tz";
 import { useEffect, useRef, useState } from "react";
 import { freshTokens, totalTokens, type SubUsageSummary, type TokenRange, type TokenSummary } from "@otto/shared/cc-tokens";
 import { api, AuthError, NotFoundError, type UsageStatus } from "../api.ts";
@@ -43,13 +44,13 @@ const dayLabel = (d: string) => {
   const t = new Date(`${d}T00:00:00Z`);
   return `${t.getUTCMonth() + 1}/${t.getUTCDate()}(${WD[t.getUTCDay()]})`;
 };
-const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000);
-/** "11/18" (KST) */
+const kst = (iso: string) => wallClock(Date.parse(iso));
+/** "11/18" (주인 시간대) */
 const md = (iso: string) => {
   const k = kst(iso);
   return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`;
 };
-/** "11/18(수) 23:00" (KST) */
+/** "11/18(수) 23:00" (주인 시간대) */
 const mdhm = (iso: string) => {
   const k = kst(iso);
   return `${k.getUTCMonth() + 1}/${k.getUTCDate()}(${WD[k.getUTCDay()]}) ${String(k.getUTCHours()).padStart(2, "0")}:${String(k.getUTCMinutes()).padStart(2, "0")}`;

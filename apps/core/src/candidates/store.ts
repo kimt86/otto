@@ -4,7 +4,7 @@
 //   record → 한 줄 갈라 넣기(U28 이 setRecordSink 로 단다 — 없으면 unavailable). 넣은 후보는 accepted, 만든 할 일 번호는 todo_id.
 // - 버리기(drop) → dropped. 넣기·버리기는 pending 에서만(두 번 누르면 conflict).
 // - talk_ref = 「talk:<묶음 첫 대화 번호>」. 같은 묶음·종류·글은 한 줄(다시 정리해도 늘지 않음 — 부분 UNIQUE).
-// 감사 로그에는 글을 넣지 않고 종류·번호만. 날짜는 한국 날짜(Asia/Seoul).
+// 감사 로그에는 글을 넣지 않고 종류·번호만. 날짜는 주인 시간대 날짜(기본 Asia/Seoul).
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { findWhen } from "../g2/schedule.ts";

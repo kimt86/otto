@@ -7,6 +7,7 @@
 //  - 가드: 모르겠다·판단 어렵다 같은 말, 너무 짧음, 내부 부호(U42a·O-29·커밋 해시·파일 경로), 재료에 없는 숫자, 사용자 이름이 든
 //    문장은 버린다. 남은 문장이 둘 아래면 모델 글을 버리고 규칙 문장(사실만) — 모델의 실패 글을 요약으로 보이지 않는다.
 //  - 재료는 자료일 뿐 지시가 아니다(프롬프트에 적음). 재료·답 모두 redactSecrets, 사용자 이름은 재료에서 「사용자」로 바꾼다.
+import { wallClock } from "@otto/shared/tz";
 import { createHash } from "node:crypto";
 import { redactSecrets } from "@otto/shared";
 
@@ -75,17 +76,16 @@ export interface BriefDeps {
   log?: (m: string) => void;
 }
 
-const KST = 9 * 3600_000;
 /** ISO → 「12월 10일」(한국 날짜) */
 export function koDate(iso: string | number): string {
   const t = typeof iso === "number" ? iso : Date.parse(iso);
   if (!Number.isFinite(t)) return "";
-  const d = new Date(t + KST);
+  const d = wallClock(t);
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
 }
 /** ms → 「12월 11일 14:20」 */
 export function koDateTime(t: number): string {
-  const d = new Date(t + KST);
+  const d = wallClock(t);
   return `${koDate(t)} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 
