@@ -3,7 +3,8 @@
 //   중간(700~1099px): 목차 단(232) + 본문 단, 본문 단 아래에 OTTO 줄만 떠 있다. 대화는 아래 시트.
 //   넓은(≥1100px): 목차 단(232) · 본문 단(72 띄워, 읽는 폭 640) · OTTO 여백 단(360, 대화가 늘 열림 + 맨 아래 OTTO 줄).
 //   세션 화면만 본문 단 + 여백 단을 합쳐 쓴다.
-// 이 파일은 상태 없는 틀(시험이 그대로 그린다)과 틀이 쓰는 작은 훅(넓이·스크롤 접힘·자리 바꿈 전환)을 든다.
+// 이 파일은 상태 없는 틀(시험이 그대로 그린다)과 틀이 쓰는 작은 훅(넓이·자리 바꿈 전환)을 든다.
+// 데스크 자리 줄은 스크롤로 접지 않는다(O-46 — 옛 useScrollFold·nextFold 를 걷었다).
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isDeep, parentHash, tabLabel, tabOf, type Route } from "../nav.ts";
@@ -28,37 +29,6 @@ export function useLayout(): Layout {
     };
   }, []);
   return l;
-}
-
-/** 접힘 판정(순수): 아래로 24px 넘게 내려가면 접고, 위로 올리거나 끝에 닿으면 편다 */
-export function nextFold(prev: { folded: boolean; anchor: number }, y: number, lastY: number, atEnd: boolean): { folded: boolean; anchor: number } {
-  if (atEnd || y <= 4) return { folded: false, anchor: y };
-  if (y < lastY - 2) return { folded: false, anchor: y };
-  if (!prev.folded && y > lastY && y - prev.anchor > 24) return { folded: true, anchor: y };
-  if (y < lastY) return { ...prev, anchor: y };
-  return prev;
-}
-
-/** 본문 스크롤로 자리 줄 접기. resetKey 가 바뀌면(자리 옮김) 편다 */
-export function useScrollFold(ref: RefObject<HTMLElement | null>, resetKey: string): boolean {
-  const [folded, setFolded] = useState(false);
-  const st = useRef({ folded: false, anchor: 0, last: 0 });
-  useEffect(() => {
-    st.current = { folded: false, anchor: 0, last: 0 };
-    setFolded(false);
-    const el = ref.current;
-    if (!el) return;
-    const onScroll = () => {
-      const y = el.scrollTop;
-      const atEnd = el.scrollHeight - el.clientHeight - y < 4;
-      const n = nextFold(st.current, y, st.current.last, atEnd);
-      st.current = { ...n, last: y };
-      setFolded(n.folded);
-    };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
-  }, [ref, resetKey]);
-  return folded;
 }
 
 /** 자리 바꿈 전환이 판 색을 넘기는가(순수): 바뀌기 전·뒤 틀 바탕색이 다르면 「turn」 — 저녁판(먹지) ↔ 다른 자리(종이) */
@@ -228,8 +198,6 @@ export interface FrameProps {
   status?: ReactNode;
   /** 화면이 제 머리를 그린다(세션 화면) — 뒤로 줄을 그리지 않는다 */
   bare?: boolean;
-  /** 데스크 자리줄 접힘 */
-  folded?: boolean;
   onBack: () => void;
   mainRef?: RefObject<HTMLDivElement | null>;
 }
@@ -244,7 +212,7 @@ export function Frame(p: FrameProps) {
   return (
     <div className="shell" data-layout={layout} data-tab={tab} data-session={session ? "" : undefined} data-margin={hasMargin ? "" : undefined} data-desk={p.desk ? "" : undefined}>
       {layout !== "phone" && p.contents}
-      <div className="shell-main d-behind" ref={p.mainRef} data-folded={p.folded ? "" : undefined}>
+      <div className="shell-main d-behind" ref={p.mainRef}>
         {deep && !p.bare && <BackLine route={route} onBack={p.onBack} />}
         <div className="shell-screen">{p.children}</div>
         {layout === "phone" && p.status && <div className="shell-main__status">{p.status}</div>}

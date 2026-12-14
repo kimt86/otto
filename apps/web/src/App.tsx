@@ -60,11 +60,11 @@ import { toast, ToastHost } from "./ui/toast.tsx";
 import { LOCAL, sameBuild, serverBuild, updateAndReload, updateStuck, type Build } from "./version.ts";
 import { ContentsColumn } from "./shell/contents-column.tsx";
 import { Desk } from "./shell/desk.tsx";
-import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, useScrollFold, type Layout } from "./shell/frame.tsx";
+import { Frame, placeTransition, useCloseOnNav, useLayout, useRevealLine, type Layout } from "./shell/frame.tsx";
 import { askContext, openChatSheet, openChatThreadFromHash } from "./shell/line-events.ts";
 import { PlaceRow, placeAlerts } from "./shell/place-row.tsx";
-import { MeSheet, StatusDot } from "./shell/status-dot.tsx";
-import { VoiceToggle } from "./voice/voice-toggle.tsx";
+import { MeSheet, StatusDot, useConnState } from "./shell/status-dot.tsx";
+import { useVoicePhase, VoiceToggle } from "./voice/voice-toggle.tsx";
 import { DeskUsage, UsageLine } from "./shell/usage-glance.tsx";
 import { useUsageStatus } from "./shell/use-usage.ts";
 import { usageGlance } from "./usage.ts";
@@ -250,6 +250,9 @@ export function App() {
   const [now, setNow] = useState(Date.now());
   const [palette, setPalette] = useState(false);
   const [me, setMe] = useState(false);
+  // 폰 데스크 OTTO 점(「나와 OTTO」 단추)의 연결 표시 · 자리표시 「말로 조작 듣는 중」(O-46)
+  const conn = useConnState();
+  const voicePhase = useVoicePhase();
   const [marginClosed, setMarginClosed] = useState(readMarginClosed);
   const [chatOpen, setChatOpen] = useState(false);
   const [newer, setNewer] = useState<Build | null>(null);
@@ -359,7 +362,6 @@ export function App() {
   const routeKey = route.view === "tab" ? `${route.tab}/${route.path.join("/")}` : route.view === "session" ? `s/${route.host}/${route.sessionId}` : route.view === "inbox" ? "inbox" : route.view === "tools" ? `tools/${route.path[0] ?? ""}` : "settings";
   // 알림함에서 안 본 수(O-32) — 화면을 옮길 때마다 다시 읽는다
   const [inboxUnseen, setInboxUnseen] = useInboxUnseen(routeKey);
-  const folded = useScrollFold(mainRef, routeKey);
   // 자리를 옮기면 본문 단을 맨 위로
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
@@ -781,9 +783,24 @@ export function App() {
   );
   // 늘 보이는 사용량(O-40): 목차 단 한 줄 · 폰 데스크 윗변 괘선. core 가 읽어 둔 값만 1분마다(+ 사용량 소식)
   const glance = usageGlance(usageNow.status, { now, failed: usageNow.failed });
+  const meAlert = badges.settingsDot || inboxUnseen > 0;
   const deskFloat =
     showDesk && !marginOn && !(chatOpen && !wide) ? (
-      <Desk line={line} tab={tab} folded={folded} onOpen={openFrom} {...(layout === "phone" ? { places, usage: <DeskUsage m={glance} /> } : {})} />
+      <Desk
+        line={line}
+        tab={tab}
+        onOpen={openFrom}
+        voiceOn={voicePhase === "listening"}
+        {...(layout === "phone"
+          ? {
+              places,
+              usage: <DeskUsage m={glance} />,
+              // 폰(O-46): OTTO 점 = 「나와 OTTO」 단추, 마이크 왼쪽 = 말로 조작 켜기(오른쪽 위 fixed 알약을 걷음)
+              me: { onOpen: () => setMe(true), conn, alert: meAlert },
+              voice: <VoiceToggle compact />,
+            }
+          : {})}
+      />
     ) : null;
 
   return (
@@ -794,7 +811,6 @@ export function App() {
         notice={notice}
         mainRef={mainRef}
         bare={workshopBare(wsPane, wideLike)}
-        folded={folded}
         onBack={back}
         contents={
           <ContentsColumn
@@ -818,9 +834,8 @@ export function App() {
         desk={deskFloat}
         status={
           <>
-            {/* 폰: 말로 조작 켜기(O-43)는 상태 점 왼쪽 — 오늘·계획·기록·세션 화면 어디서나 같은 자리 */}
-            <VoiceToggle />
-            <StatusDot alert={badges.settingsDot || inboxUnseen > 0} onClick={() => setMe(true)} />
+            {/* 폰 말로 조작 켜기는 데스크 OTTO 줄(세션 화면은 작성기 아래 줄)로 옮겼다(O-46) */}
+            <StatusDot alert={meAlert} onClick={() => setMe(true)} />
           </>
         }
       >

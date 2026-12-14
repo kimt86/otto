@@ -77,6 +77,26 @@ describe("말로 조작 켜기 단추(O-43)", () => {
     expect(renderToStaticMarkup(<VoiceToggleView phase="stopping" onToggle={() => {}} />)).toContain("disabled");
   });
 
+  it("폰 데스크용 compact(O-46): 낱말 없이 고리 점만, 이름·눌림 상태는 그대로", async () => {
+    const { VoiceToggleView } = await import("./voice-toggle.tsx");
+    const off = renderToStaticMarkup(<VoiceToggleView phase="off" onToggle={() => {}} compact />);
+    expect(off).toContain('class="voice-toggle voice-toggle--dot"');
+    expect(off).not.toContain("voice-toggle__word");
+    expect(off).toMatch(/aria-label="말로 조작 켜기[^"]*"/);
+    const on = renderToStaticMarkup(<VoiceToggleView phase="listening" onToggle={() => {}} compact />);
+    expect(on).toContain('class="voice-toggle voice-toggle--dot voice-toggle--on"');
+    expect(on).toContain('aria-pressed="true"');
+  });
+
+  it("옛 폰 자리(오른쪽 위 fixed 알약)를 걷었다(O-46): 본문을 덮는 고정 단추 없음, 세션 머리 오른쪽 84px 비우기 없음", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("./voice.css", import.meta.url), "utf8");
+    expect(css).not.toMatch(/\.shell-main__status \.voice-toggle/);
+    expect(css).not.toContain("84px");
+    // 세션 화면은 작성기 아래 줄에서만, 폰에서만 보인다
+    expect(css).toMatch(/\.shell\[data-layout="phone"\] \.ccs-composer__hint \.voice-toggle \{\s*display: inline-flex/);
+  });
+
   it("쓸 수 있는 브라우저면 목차 단 맨 아래 「나와 OTTO」 다음에 단추가 있다", async () => {
     const { ContentsColumn } = await import("../shell/contents-column.tsx");
     const h = renderToStaticMarkup(<ContentsColumn current="today" currentProject={null} lines={{} as never} alerts={{} as never} projects={[]} hashOf={(t) => `#/${t}`} onMe={() => {}} alert={false} />);
@@ -84,12 +104,14 @@ describe("말로 조작 켜기 단추(O-43)", () => {
     expect(dock.indexOf("voice-toggle")).toBeGreaterThan(dock.indexOf("나와 OTTO"));
   });
 
-  it("세션 줄에는 네모가 없다 — 말로 조작을 쓸 수 있어도 줄은 첨부 클립부터", async () => {
+  it("세션 줄에는 네모가 없다 — 말로 조작을 쓸 수 있어도 줄은 첨부 클립부터, 켜기 단추는 아래 「세션에게 ⇄ OTTO 에게」 줄 끝(O-46)", async () => {
     const { PromptComposer } = await import("../cc-screen/composer.tsx");
     const { ses } = await import("../cc-screen/test-fixtures.ts");
     const h = renderToStaticMarkup(<PromptComposer s={ses("a", "done")} onSent={() => {}} onError={() => {}} />);
     expect(h).not.toContain("ccs-composer__mark");
-    expect(h).not.toContain("말로 조작");
+    const row = h.slice(h.indexOf("ccs-composer__row"), h.indexOf("ccs-composer__hint"));
+    expect(row).not.toContain("말로 조작");
+    expect(h.slice(h.indexOf("ccs-composer__hint"))).toMatch(/OTTO 에게<\/button><\/span><button type="button" class="voice-toggle"/);
     expect(h).toMatch(/<div class="ccs-composer__row"><button type="button" class="ccs-composer__icon" aria-label="첨부/);
   });
 

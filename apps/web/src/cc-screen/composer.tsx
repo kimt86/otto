@@ -25,6 +25,7 @@ import { SLASH_LIST_ID, SlashList, slashOptionId } from "./slash-list.tsx";
 import { useCommands } from "./use-commands.ts";
 import { sendBlock, sentPreview } from "./send-rules.ts";
 import { DictateButton } from "../dictate-button.tsx";
+import { VoiceToggle } from "../voice/voice-toggle.tsx";
 
 interface Attached {
   id: string;
@@ -303,7 +304,7 @@ export function PromptComposer({
           onRemoveFile={(id) => setFiles((xs) => xs.filter((x) => x.id !== id))}
         />
         <div className="ccs-composer__row">
-          {/* 세션에게 말하는 줄은 첨부 클립부터(O-43 — 말로 조작 단추는 어느 화면에서도 보이는 한 자리로 옮겼다: voice/voice-toggle.tsx) */}
+          {/* 세션에게 말하는 줄은 첨부 클립부터(O-43 — 말로 조작 단추는 voice/voice-toggle.tsx, 폰은 아래 「세션에게 ⇄ OTTO 에게」 줄 끝 O-46) */}
           <button
             type="button"
             className="ccs-composer__icon"
@@ -463,6 +464,8 @@ export function PromptComposer({
           </button>
         </span>
         {attachedCount > 0 && <span className="ccs-composer__hint-att">첨부 {attachedCount} · 사진 4장, 파일 3개까지</span>}
+        {/* 폰 말로 조작 켜기(O-46): 데스크가 없는 세션 화면의 한 자리 — 넓은·중간 화면은 목차 단에 있으므로 CSS 가 폰에서만 보인다 */}
+        <VoiceToggle />
       </p>
     </form>
   );

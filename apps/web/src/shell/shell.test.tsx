@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseHash, TABS, type Route } from "../nav.ts";
 import { lensList, mergeEntries, type LensDef } from "../records/lens-types.ts";
 import { ContentsColumn } from "./contents-column.tsx";
-import { deskState, dotState, IntentChips, placeholderOf, Desk } from "./desk.tsx";
-import { Frame, layoutOf, navKey, nextFold, placeTransition, placeVtMode, REVEAL_EVENT, revealAfterNav, revealSelector, VT_ATTR, watchNav } from "./frame.tsx";
+import { deskState, deskUnder, dotState, IntentChips, meDotLabel, placeholderOf, Desk } from "./desk.tsx";
+import { Frame, layoutOf, navKey, placeTransition, placeVtMode, REVEAL_EVENT, revealAfterNav, revealSelector, VT_ATTR, watchNav } from "./frame.tsx";
 import { recordDayHash, recordItems, recordLineIds } from "../otto/find.tsx";
 import { CHAT_SHEET_EVENT, onChatSheet, sendAsk, type ChatSheetOpen } from "./line-events.ts";
 import { plainLead, todaysWords } from "./margin-column.tsx";
@@ -386,6 +386,25 @@ describe("데스크(§4.2)", () => {
     // 보낸 뒤(글이 비고 초점은 남음, 영수증) → 사라짐
     expect(lineOf(renderToStaticMarkup(<Desk line={fakeLine({ focused: true, text: "", receipt: { key: 1, what: "넣었어요" } })} tab="today" onOpen={() => {}} />))).toBe("idle");
   });
+  it("폰 OTTO 점 = 「나와 OTTO」 단추(O-46): 연결·확인할 것을 달고, 마이크 왼쪽에 말로 조작 켜기", () => {
+    let opened = 0;
+    const h = renderToStaticMarkup(
+      <Desk line={fakeLine()} tab="today" places={<p>자리</p>} onOpen={() => {}} me={{ onOpen: () => opened++, conn: "reconnecting", alert: true }} voice={<button className="voice-toggle voice-toggle--dot">v</button>} />,
+    );
+    expect(h).toMatch(/<button type="button" class="shell-line__dot shell-line__me" data-conn="reconnecting" data-alert="true" aria-label="나와 OTTO 열기 — 끊김 · 다시 붙는 중, 확인할 것 있음"/);
+    expect(h).toContain('aria-haspopup="dialog"');
+    // 차례: OTTO 점 단추 · 입력 · 말로 조작 · 마이크
+    const order = ["shell-line__me", "shell-line__input", "voice-toggle--dot", "shell-line__mic"].map((k) => h.indexOf(k));
+    expect(order.every((x, i) => x > -1 && (i === 0 || x > order[i - 1]!))).toBe(true);
+    expect(meDotLabel("open", false)).toBe("나와 OTTO 열기 — 이어짐");
+    expect(opened).toBe(0);
+    // 넓은 화면(여백 단·시트 안 줄)은 표식만
+    const dock = renderToStaticMarkup(<Desk line={fakeLine()} tab="today" onOpen={() => {}} variant="dock" />);
+    expect(dock).toContain('<span class="shell-line__dot">');
+    expect(dock).not.toContain("shell-line__me");
+    // 말로 조작 듣는 중이면 빈 줄 자리표시가 바뀐다
+    expect(renderToStaticMarkup(<Desk line={fakeLine()} tab="plan" onOpen={() => {}} voiceOn />)).toContain('placeholder="말로 조작 듣는 중"');
+  });
   it("자리표시는 자리마다 한 줄", () => {
     expect(TABS.map((t) => placeholderOf(t.tab, null))).toEqual(["OTTO 에게", "목표를 이야기하기", "한 줄 적기", "OTTO 에게", "#프로젝트 에 시키기", "들은 것을 묻기"]);
     // 방: 토큰이 줄 앞에 그려지면 자리표시는 그 뒤 말만, 토큰을 지우면 평소 OTTO
@@ -567,14 +586,15 @@ describe("틀(§4.1·§4.3) — 머리 막대·아이콘 탭·레일 없음", ()
   it("꼴 나눔: 700 아래 폰, 1100 아래 중간, 그 위 넓은", () => {
     expect([390, 699, 700, 1099, 1100, 1440].map(layoutOf)).toEqual(["phone", "phone", "mid", "mid", "wide", "wide"]);
   });
-  it("스크롤 접힘: 아래로 24px 넘게 → 접힘, 위로 → 폄, 끝에 닿음 → 폄", () => {
-    let s = { folded: false, anchor: 0 };
-    s = nextFold(s, 10, 0, false);
-    expect(s.folded).toBe(false);
-    s = nextFold(s, 40, 10, false);
-    expect(s.folded).toBe(true);
-    expect(nextFold(s, 30, 40, false).folded).toBe(false);
-    expect(nextFold(s, 60, 40, true).folded).toBe(false);
+  it("자리 줄은 스크롤로 접지 않는다(O-46): 쓰는 중·받아쓰는 중에만 그 칸이 뜻 칩 줄", () => {
+    expect((["idle", "receipt", "countdown"] as const).map(deskUnder)).toEqual(["places", "places", "places"]);
+    expect((["writing", "listening"] as const).map(deskUnder)).toEqual(["chips", "chips"]);
+    // 틀에도 데스크에도 접힘 표시가 없다
+    const h = renderToStaticMarkup(<Frame route={route("#/today")} layout="phone" onBack={() => {}} desk={<Desk line={fakeLine()} tab="today" places={<p>자리</p>} onOpen={() => {}} />} />);
+    expect(h).not.toContain("data-folded");
+    expect(h).toContain("<p>자리</p>");
+    const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");
+    expect(css).not.toContain("[data-folded]");
   });
   it("긴 영수증도 되돌리기는 화면 안(320·390): 데스크 위 칸이 minmax(0,1fr) 이고 글만 말줄임", () => {
     const css = readFileSync(join(import.meta.dirname, "shell.css"), "utf8");

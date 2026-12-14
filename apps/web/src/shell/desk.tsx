@@ -1,7 +1,8 @@
 // 데스크 — docs/design.md §4.2. OTTO 줄(48px)과 자리 줄(40px)이 한 장으로 화면 아래에 떠 있다(폰).
 // 넓은 화면은 OTTO 여백 단 맨 아래에 OTTO 줄만(DeskDock).
 // 상태: idle · writing(뜻 칩 줄 「적기 · 할 일 · 묻기 · 시키기」, 기록 자리면 갈래 미리보기) · listening(받아쓰기) · receipt(영수증 6초) · countdown(시키기 5초 셈).
-// 아래로 24px 넘게 스크롤하면 자리 줄이 접혀 OTTO 줄만 남는다(folded — 틀이 정한다).
+// 폰에서 자리 줄은 스크롤로 접지 않는다(O-46 — 어느 스크롤 위치에서도 여섯 자리로 1탭). 쓰는 중·받아쓰는 중에만 그 자리에 뜻 칩 줄이 온다(deskUnder).
+// 폰 OTTO 줄의 왼쪽 OTTO 점은 「나와 OTTO」 시트를 여는 44×44 단추(연결 끊김·확인할 것 표시를 단다), 마이크 왼쪽에 말로 조작 켜기(O-46).
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { applySaid, dictation, startSpot, type Spot } from "../dictate.ts";
 import { setFieldValue } from "../dictate-button.tsx";
@@ -12,6 +13,7 @@ import type { Tab } from "../nav.ts";
 import { Icon } from "../design/icon.tsx";
 import { OttoDot, type OttoState } from "../design/otto-dot.tsx";
 import { Receipt as ReceiptLine } from "../design/words.tsx";
+import type { ConnState } from "../events.ts";
 import { SplitPreview } from "../records/book/split-preview.tsx";
 import { INTENTS, type Intent } from "./route-line.ts";
 import type { LineController, Receipt } from "./use-line.ts";
@@ -25,6 +27,26 @@ export function deskState(o: { listening: boolean; dispatch: DispatchState | nul
   if (o.focused || o.text.trim()) return "writing";
   if (o.receipt) return "receipt";
   return "idle";
+}
+
+/** 데스크 아래 칸(순수): 쓰는 중·받아쓰는 중이면 뜻 칩 줄, 아니면 자리 줄. 스크롤로는 접지 않는다(O-46) */
+export function deskUnder(s: DeskState): "chips" | "places" {
+  return s === "writing" || s === "listening" ? "chips" : "places";
+}
+
+/** 연결 낱말(status-dot.tsx CONN_WORD 와 같은 말 — 무거운 시트 모듈을 데스크에 끌어오지 않으려고 여기 둔다) */
+const CONN_SAY: Record<ConnState, string> = { open: "이어짐", connecting: "붙는 중", reconnecting: "끊김 · 다시 붙는 중" };
+
+/** OTTO 점 단추 이름(순수): 「나와 OTTO 열기 — 이어짐, 확인할 것 있음」 */
+export function meDotLabel(conn: ConnState, alert: boolean): string {
+  return `나와 OTTO 열기 — ${CONN_SAY[conn]}${alert ? ", 확인할 것 있음" : ""}`;
+}
+
+/** 폰 OTTO 점이 여는 「나와 OTTO」(O-46) */
+export interface DeskMe {
+  onOpen: () => void;
+  conn: ConnState;
+  alert: boolean;
 }
 
 /** 자리표시(한 줄을 넘지 않는다) */
@@ -187,7 +209,27 @@ function LineMic({ id, line, onFail }: { id: string; line: LineController; onFai
 }
 
 /** OTTO 줄: 왼쪽 OTTO 점 · 가운데 입력(자리표시 명조) · 오른쪽 마이크/보내기. 최대 5줄까지 자란다 */
-export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTTO 에게" }: { line: LineController; placeholder: string; state: DeskState; micId: string; onFail: (m: string) => void; label?: string }) {
+export function OttoLine({
+  line,
+  placeholder,
+  state,
+  micId,
+  onFail,
+  label = "OTTO 에게",
+  me,
+  voice,
+}: {
+  line: LineController;
+  placeholder: string;
+  state: DeskState;
+  micId: string;
+  onFail: (m: string) => void;
+  label?: string;
+  /** 있으면 OTTO 점이 「나와 OTTO」를 여는 단추(폰) */
+  me?: DeskMe;
+  /** 마이크 왼쪽 말로 조작 켜기(폰) */
+  voice?: ReactNode;
+}) {
   const ref = line.inputRef;
   useLayoutEffect(() => {
     const el = ref.current;
@@ -220,10 +262,26 @@ export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTT
   };
   return (
     <form className="shell-line" onSubmit={onSubmit} aria-label={label}>
-      {/* OTTO 점은 표식만 — 말로 조작 켜기는 어느 화면에서도 보이는 한 자리로 옮겼다(O-43, voice/voice-toggle.tsx) */}
-      <span className="shell-line__dot">
-        <OttoDot state={dotState(state, line.busy, line.dispatch, line.text)} size={14} label="" />
-      </span>
+      {/* 폰: OTTO 점 = 「나와 OTTO」 단추(O-46). 넓은 화면(여백 단·시트 안 줄)은 표식만 */}
+      {me ? (
+        <button
+          type="button"
+          className="shell-line__dot shell-line__me"
+          data-conn={me.conn}
+          data-alert={me.alert || undefined}
+          aria-label={meDotLabel(me.conn, me.alert)}
+          title={meDotLabel(me.conn, me.alert)}
+          aria-haspopup="dialog"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={me.onOpen}
+        >
+          <OttoDot state={dotState(state, line.busy, line.dispatch, line.text)} size={14} label="" />
+        </button>
+      ) : (
+        <span className="shell-line__dot">
+          <OttoDot state={dotState(state, line.busy, line.dispatch, line.text)} size={14} label="" />
+        </span>
+      )}
       {line.token && (
         <button
           type="button"
@@ -252,6 +310,7 @@ export function OttoLine({ line, placeholder, state, micId, onFail, label = "OTT
         onFocus={() => line.setFocused(true)}
         onBlur={() => line.setFocused(false)}
       />
+      {voice}
       <LineMic id={micId} line={line} onFail={onFail} />
     </form>
   );
@@ -432,25 +491,30 @@ export interface DeskProps {
   tab: Tab;
   /** 자리 줄(폰). 없으면 OTTO 줄만(넓은 화면 여백 단·가운데 데스크) */
   places?: ReactNode;
-  /** 스크롤로 자리 줄이 접힘 */
-  folded?: boolean;
   /** 영수증·물음의 「넣은 자리」·「대화로」 */
   onOpen: (href: string) => void;
   /** 떠 있는 데스크(폰) / 단 안에 붙은 줄(넓은 화면) */
   variant?: "float" | "dock";
   /** 데스크 윗변 사용량 괘선(폰, O-40) */
   usage?: ReactNode;
+  /** OTTO 점 단추 → 「나와 OTTO」(폰, O-46) */
+  me?: DeskMe;
+  /** 마이크 왼쪽 말로 조작 켜기(폰, O-46) */
+  voice?: ReactNode;
+  /** 말로 조작이 듣는 중 — 빈 줄 자리표시가 「말로 조작 듣는 중」 */
+  voiceOn?: boolean;
 }
 
 /** 데스크 한 장 */
-export function Desk({ line, tab, places, folded = false, onOpen, variant = "float", usage }: DeskProps) {
+export function Desk({ line, tab, places, onOpen, variant = "float", usage, me, voice, voiceOn = false }: DeskProps) {
   const micId = useId();
   const mine = useMine(micId);
   const state = deskState({ listening: mine.on, dispatch: line.dispatch, focused: line.focused, text: line.text, receipt: line.receipt });
   const writing = state === "writing" || state === "listening";
-  const under = writing ? <IntentChips line={line} /> : places;
+  const under = deskUnder(state) === "chips" ? <IntentChips line={line} /> : places;
+  const placeholder = voiceOn && !line.token ? "말로 조작 듣는 중" : placeholderOf(tab, line.room, !!line.token);
   return (
-    <div className={`shell-desk shell-desk--${variant}`} data-state={state} data-folded={folded && !writing ? "" : undefined}>
+    <div className={`shell-desk shell-desk--${variant}`} data-state={state} data-voice={voiceOn ? "" : undefined}>
       {/* 영수증·시키기 한 줄과 데스크는 한 장(괘선 하나로 나눔) — 둘 사이 틈으로 뒤 본문이 비치지 않게(J2-5) */}
       {usage}
       <div className="shell-desk__sheet">
@@ -460,12 +524,8 @@ export function Desk({ line, tab, places, folded = false, onOpen, variant = "flo
         </div>
         <div className="shell-desk__card">
           {writing && tab === "records" && <BranchPreview text={line.text} />}
-          <OttoLine line={line} placeholder={placeholderOf(tab, line.room, !!line.token)} state={state} micId={micId} onFail={line.fail} />
-          {under !== undefined && under !== null && (
-            <div className="shell-desk__under" aria-hidden={folded && !writing ? true : undefined}>
-              {under}
-            </div>
-          )}
+          <OttoLine line={line} placeholder={placeholder} state={state} micId={micId} onFail={line.fail} {...(me ? { me } : {})} {...(voice ? { voice } : {})} />
+          {under !== undefined && under !== null && <div className="shell-desk__under">{under}</div>}
         </div>
       </div>
     </div>

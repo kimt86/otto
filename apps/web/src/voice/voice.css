@@ -178,34 +178,43 @@
   margin-left: auto;
   margin-right: calc(-1 * var(--s-2));
 }
-/* 폰: 상태 점 왼쪽. 낱말이 바뀌어도(말로 조작 ⇄ 듣는 중) 자리가 흔들리지 않게 폭을 정한다 */
-.shell-main__status {
-  display: flex;
-  align-items: center;
+/* 폰 데스크 OTTO 줄(O-46): 마이크 왼쪽 44×44 고리 점(낱말 없음 — 이름은 aria-label). 마이크와 틈 없이 붙인다(서로 겹치지 않는 44 두 칸).
+   꺼짐 ink-3 빈 고리 10px · 켜짐 인주 점 + 옅은 인주 고리 30px(숨쉼) — 받아쓰기 마이크(아이콘)와 다른 꼴. */
+.voice-toggle--dot {
+  justify-content: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
 }
-.shell-main__status .voice-toggle {
-  min-width: 84px;
-  justify-content: flex-end;
-  padding-right: 0;
+.voice-toggle--dot .voice-toggle__dot {
+  width: 10px;
+  height: 10px;
+  box-shadow: inset 0 0 0 1.5px currentColor;
 }
-/* 폰의 상태 점은 지면과 함께 올라가지만(§4.1) 이 단추는 늘 보여야 한다 — 지면을 내려도 오른쪽 위 같은 자리에 작은 종이 알약으로 남는다.
-   세션 화면은 머리가 움직이지 않으므로 그대로 둔다. */
-.shell:not([data-session]) .shell-main__status .voice-toggle {
-  position: fixed;
-  z-index: 30;
-  top: calc(env(safe-area-inset-top) + var(--s-2) + 6px);
-  right: calc(var(--s-2) + var(--hit));
-  min-width: 0;
-  min-height: 32px;
-  padding: 0 var(--s-3) 0 10px;
-  background: var(--paper);
-  box-shadow: 0 0 0 1px var(--rule);
+.voice-toggle--dot.voice-toggle--on {
+  position: relative;
 }
-@media (max-width: 899px) {
-  /* 세션 머리 오른쪽에 상태 점(44px) + 이 단추(84px) 자리 */
-  .shell:has(.shell-main__status .voice-toggle) .ccs-head {
-    padding-right: calc(var(--hit) + 84px + var(--s-1));
-  }
+.voice-toggle--dot.voice-toggle--on::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--seal) 45%, transparent);
+}
+.voice-toggle--dot[data-phase="starting"] .voice-toggle__dot {
+  animation: d-breathe var(--m-breathe) infinite;
+}
+.shell-line .voice-toggle--dot {
+  align-self: flex-end;
+  margin: 0 calc(-1 * var(--s-3)) 2px 0;
+}
+/* 세션 화면(폰, 데스크 없음): 작성기 아래 「세션에게 ⇄ OTTO 에게」 줄 오른쪽 끝. 넓은·중간 화면은 목차 단에 있으므로 숨긴다 */
+.ccs-composer__hint .voice-toggle {
+  display: none;
+}
+.shell[data-layout="phone"] .ccs-composer__hint .voice-toggle {
+  display: inline-flex;
+  margin: 0 calc(-1 * var(--s-2)) 0 auto;
 }
 @media (prefers-reduced-motion: reduce) {
   .voice-toggle--on .voice-toggle__dot {
