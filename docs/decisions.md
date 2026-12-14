@@ -550,6 +550,15 @@
 - 시간대: core·g2·Google·웹의 서울 고정(+9시간·"Asia/Seoul"·「KST」)을 주인 시간대로(@otto/shared/tz — localHms·localDayNumber·localIso·zonedIso·tzLabel 더함). 기본 Asia/Seoul 이라 운영은 같은 값·같은 글 — tzLabel 은 서울이면 「KST」, 그 밖은 IANA 이름. 안경 설정 메시지가 timeZone 을 싣는다. 웹은 main.tsx 가 첫 그리기 전에 otto.tz 를 넣고, root.tsx 가 상태를 받으면 고친다. 「시간 따라」 해 자리: 시간대마다 대표 도시 좌표 87곳(서울은 지금 값 그대로), 표에 없으면 경도 = 1월·7월 중 작은 시차 × 15°, 위도 40°(남반구 일광 절약이면 -35°). theme.js 가 otto.sun 을 읽는다. 주인 위치를 따로 묻지 않는 까닭: 마법사가 한 걸음 늘고, 빛 세기에는 도시 단위면 충분하다.
 - 하지 않은 것(다음 물결): 나머지 화면·core 글 — open-items O-51 ②-2a 표. 브라우저 Date 의 기기 시간대 셈(웹 약 20 파일), 한국어 날짜 글(「한국 날짜」), 영상(videos/*)은 맥 시간대.
 - 함정: NOTES.md 「2026-12-14 영어판 바탕·시간대(O-51 ②-2a)」.
+
+### O-51 ②-2b 영어판 물결 (2026-12-14)
+- 자리 21개를 Opus 에이전트 8개가 자리 단위로 나눠 동시에 옮겼다(자리 파일 담당 규칙 ②-2a 대로, common 은 한 에이전트만). 커밋: 21d967d(heard·otto·voice·tools) · 869d86f(coreAgent·coreG2·g2Hud) · 622c059(coreNotify·coreApi) · f1bf16d(today·plan·me·common·shell) · b285bd9(coreWork) · 1dfd230·c350341(errands·records) · 2d45ac5(connectors·relay) · 27a6a32(session·workshop).
+- 잰 것: `pnpm i18n:hangul` 화면 글 줄 8,052 → 1(남은 1줄은 demo-accounts.ts 의 시험용 throw). 로그 줄 265 는 운영자용이라 한국어로 둔다.
+- 한국어는 바이트 그대로: 자리마다 i18n-*.test 가 한국어 글을 고정하고, 원래 있던 한국어 단언은 고치지 않고 통과했다.
+- 일부러 한국어로 둔 것(i18n-ignore): 모델 지시문·모델이 읽는 도구 설명과 결과, 한국어 말 명령·날짜 가르기·낱말 목록, 저장 값(지출 범주·결제 수단·단위 등 — 영어 화면은 표시 이름만 영어), core 글을 웹이 가르는 표지, 매일 질문 은행(위기 번호 포함), 공개 홈·개인정보처리방침(법적 글).
+- 프로토콜: core→relay welcome 에 선택 칸 lang(옛 relay 는 버리고 한국어, 옛 core 면 relay 기본 ko — 시험). caps 는 늘리지 않음.
+- 남은 일(open-items O-51 ②-2b): 영어 말 명령 규칙, 영어 할 일 날짜 가르기, 영어 매일 질문 은행, 영상 글 영어(한국어 필수 칸과 답 언어가 부딪칠 수 있음 — 가설), 번역 목표 언어, MCP 안내 속 화면 이름, 영어 공개 홈·개인정보처리방침, 말풍선 시각(오후 10:55), 브라우저 Date 기기 시간대 셈.
+- 되돌리기: 커밋 revert(DB 바뀜 없음). relay 와 core 는 lang 칸이 선택이라 어느 쪽만 되돌려도 서로 깨지지 않는다.
 - 되돌리기: revert(새 표·kv 없음). localStorage otto.lang·otto.tz·otto.sun 은 남아도 옛 코드가 읽지 않는다(otto.sun 은 옛 theme.js 가 읽지 않음).
 
 ## O-52 힉스필드 크레딧 — 남은 양과 초기화까지 (2026-12-14 사용자)

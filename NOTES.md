@@ -457,6 +457,13 @@
 - 함정(②-2b g2Hud): 안경 앱 폰 화면 틀(mountUi)은 한 번만 그린다 — 언어가 바뀌면 relabelUi 가 data-i18n·data-i18n-label 을 다시 쓰고 drawn 을 비운다. CSS 안 한국어(진단 「펼치기·접기」 ::after)는 diagCss() 로 따로 넣는다. 템플릿 글 안 CSS 주석은 한글 세기가 화면 글로 센다 — JS 주석으로 옮김.
 - 미리 보기 판(②-2b g2Hud): apps/g2 에서 `npx vite --port <288xx> --strictPort` → mock.html(가짜 글라스, core 없음) · localStorage otto.lang 을 넣고 reload · puppeteer-core(akadia-studio/web/node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js) 420·1280.
 
+## 2026-12-14 영어판 물결 공통 함정(O-51 ②-2b)
+- 모듈 머리의 zod 까닭 글은 `{ error: () => t(...) }` 꼴로 써야 언어를 따른다(글을 바로 넣으면 모듈을 읽을 때의 언어로 굳는다).
+- 글 묶음 짝 검사는 자리표를 ko·en 똑같이 요구한다. 한국어 조사는 자리표로 두고 en 에서는 빈 값으로 넘긴다.
+- 지역 변수 `t` 가 많은 파일은 `import { t as tr }` 로 가져온다.
+- Write 도구가 줄 끝 빈칸을 지운다 — 값 끝 빈칸이 뜻이 있는 글(listJoin 등)은 저장 뒤 확인한다.
+- 에이전트 여럿이 같은 scratchpad 와 시험 포트 28800~28899 를 함께 쓴다 — 하위 폴더를 따로 쓰고, 포트는 빈 것을 골라 쓴 뒤 PID 로 끈다. 동시에 전체 시험을 돌리면 load 130~150 에서 core 시험이 시간 초과로 하나씩 깨진다(따로 돌리면 통과) — 판정은 조용할 때 다시 돌려서 한다.
+
 ## 2026-12-14 영어판 connectors·relay(O-51 ②-2b)
 - relay 언어: core welcome 의 `lang`(선택 칸, caps 안 늘림) → core-link setLanguage. 처음은 OTTO_LANGUAGE(없으면 ko). 할 일·까닭은 open-items O-51 ②-2b connectors·relay.
 - 함정: 한 줄 끝에 `// i18n-ignore` 를 붙일 때 줄이 삼항식 중간이면(`cond ? {…} // … : {…}`) 뒤가 주석이 되어 tsc 가 깨진다 — 윗줄에 따로 단다. 템플릿 글 안(셸 스크립트 등)에는 표지를 못 다니 파일 표지를 쓴다.
