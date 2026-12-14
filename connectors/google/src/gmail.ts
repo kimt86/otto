@@ -1,4 +1,5 @@
 // Gmail v1 — https://developers.google.com/workspace/gmail/api/reference/rest
+// i18n-ignore-file — 메일 요약·본문 글은 읽기 도구 결과 — 모델이 읽는 글. 지시문 정책(decisions O-51 ②-2a)대로 한국어 그대로, 모델이 주인 언어로 옮겨 말한다(O-51 ②-2b).
 import type { GoogleApi } from "./http.ts";
 import { charsetOf, decodeBody, formatDateTime, htmlToText, truncate } from "./text.ts";
 

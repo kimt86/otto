@@ -4,6 +4,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { parse } from "yaml";
 import { z } from "zod";
+import { t } from "./i18n.ts";
 
 export interface CcPolicy {
   /** 입력에 민감 경로가 없으면 자동 허용하는 도구 */
@@ -46,23 +47,23 @@ function pathsOf(input: Record<string, unknown>): string[] {
 export function decidePermission(req: PermissionInput, p: CcPolicy): PermissionDecision {
   if (req.toolName === "Bash") {
     const command = typeof req.toolInput.command === "string" ? req.toolInput.command.trim() : "";
-    if (!command) return { kind: "ask", danger: false, reason: "명령이 비어 있음" };
+    if (!command) return { kind: "ask", danger: false, reason: t("connectors.ccEmptyCommand") };
     const danger = p.dangerPatterns.find((re) => re.test(command));
-    if (danger) return { kind: "ask", danger: true, reason: `위험 패턴: ${danger.source}` };
+    if (danger) return { kind: "ask", danger: true, reason: t("connectors.ccDangerPattern", { pattern: danger.source }) };
     const sensitive = p.sensitivePaths.find((re) => re.test(command));
-    if (sensitive) return { kind: "ask", danger: true, reason: `민감 경로: ${sensitive.source}` };
-    if (hasShellMeta(command)) return { kind: "ask", danger: false, reason: "여러 명령을 잇거나 리다이렉션이 있는 명령" };
+    if (sensitive) return { kind: "ask", danger: true, reason: t("connectors.ccSensitivePath", { pattern: sensitive.source }) };
+    if (hasShellMeta(command)) return { kind: "ask", danger: false, reason: t("connectors.ccShellMeta") };
     const words = command.split(/\s+/);
     const hit = p.autoAllowBash.find((prefix) => prefix.length > 0 && prefix.every((w, i) => words[i] === w));
-    if (hit) return { kind: "allow", reason: `자동 허용 명령: ${hit.join(" ")}` };
-    return { kind: "ask", danger: false, reason: "자동 허용 목록에 없는 명령" };
+    if (hit) return { kind: "allow", reason: t("connectors.ccAutoAllowCommand", { command: hit.join(" ") }) };
+    return { kind: "ask", danger: false, reason: t("connectors.ccNotAllowedCommand") };
   }
 
   const paths = pathsOf(req.toolInput);
   const sensitive = p.sensitivePaths.find((re) => paths.some((x) => re.test(x)));
-  if (sensitive) return { kind: "ask", danger: true, reason: `민감 경로: ${sensitive.source}` };
-  if (p.autoAllowTools.has(req.toolName)) return { kind: "allow", reason: `읽기 전용 도구: ${req.toolName}` };
-  return { kind: "ask", danger: false, reason: "자동 허용 목록에 없는 도구" };
+  if (sensitive) return { kind: "ask", danger: true, reason: t("connectors.ccSensitivePath", { pattern: sensitive.source }) };
+  if (p.autoAllowTools.has(req.toolName)) return { kind: "allow", reason: t("connectors.ccReadOnlyTool", { tool: req.toolName }) };
+  return { kind: "ask", danger: false, reason: t("connectors.ccNotAllowedTool") };
 }
 
 // ── 정책 파일 ─────────────────────────────
@@ -90,6 +91,7 @@ function regex(src: string, where: string): RegExp {
   try {
     return new RegExp(src);
   } catch (e) {
+    // i18n-ignore — 정책 파일(config/cc-policy.yaml) 검사 오류: 개발자·설정 글
     throw new Error(`${where} 의 정규식이 잘못됨: ${src} (${e instanceof Error ? e.message : String(e)})`);
   }
 }
@@ -98,6 +100,7 @@ export function parseCcPolicy(text: string): CcPolicy {
   const raw = Schema.parse(parse(text) ?? {});
   const bash = (raw.auto_allow?.bash ?? []).map((s) => s.split(/\s+/));
   for (const words of bash) {
+    // i18n-ignore — 정책 파일 검사 오류: 개발자·설정 글
     if (words.some((w) => hasShellMeta(w))) throw new Error(`auto_allow.bash 에 셸 메타문자가 있음: ${words.join(" ")}`);
   }
   return {

@@ -17,6 +17,7 @@ import path from "node:path";
 import { isTrustScreen, MAX_FOLDERS, sameTrustPath, trustAcceptKeys, TRUST_WAIT_MS, trustScreenPath, type CoreToRelay, type RelayToCore, type SessionFolder, type TrustAsk } from "@otto/shared";
 import { attachedInInput, type PromptSender } from "./prompt.ts";
 import { scanTrust } from "./trust-scan.ts";
+import { t as tr } from "./i18n.ts";
 
 export class StartError extends Error {}
 
@@ -223,9 +224,9 @@ export class SessionStarter {
     try {
       dir = realpathSync(cwd);
     } catch {
-      throw new StartError("그 폴더가 없습니다");
+      throw new StartError(tr("relay.startNoFolder"));
     }
-    if (!isDir(dir)) throw new StartError("폴더가 아닙니다");
+    if (!isDir(dir)) throw new StartError(tr("relay.notFolder"));
 
     const label = path.basename(dir) || dir;
     // worktree: 저장소 안 .momo-worktrees/<브랜치> 에 새 작업 폴더(worktree 는 저장소의 신뢰를 이어받는다), git 이 그 폴더를 무시하게
@@ -255,7 +256,7 @@ export class SessionStarter {
       if (e instanceof StartError) throw e;
       // 띄우다 실패하면 빈 탭·작업 폴더를 남기지 않는다
       await opened.close().catch(() => {});
-      throw new StartError(`세션을 띄우지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
+      throw new StartError(tr("relay.startFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
   }
 
@@ -315,7 +316,7 @@ export class SessionStarter {
     const keys = trustAcceptKeys(await this.herdr.readVisible(p.pane).catch(() => ""));
     if (!keys) {
       await p.close().catch(() => {});
-      throw new StartError("신뢰 질문의 고른 줄을 읽지 못해 아무 키도 누르지 않고 탭을 닫았습니다. 다시 새 세션을 띄워 주세요.");
+      throw new StartError(tr("relay.trustNoCursor"));
     }
     await this.herdr.sendKeys(p.pane, keys);
     this.log(`신뢰 수락 ${p.pane} — ${keys.join(" ")} 보냄`);
@@ -323,20 +324,21 @@ export class SessionStarter {
       const screen = await this.waitScreen(p.pane, true);
       if (screen === "trust") {
         await p.close().catch(() => {});
-        throw new StartError("수락 키를 보냈지만 신뢰 질문이 그대로라 탭을 닫았습니다. 다시 새 세션을 띄워 주세요.");
+        throw new StartError(tr("relay.trustStuck"));
       }
       return { outcome: "accepted", pane: p.pane, ...p.extra, ...(await this.finish(p.pane, screen, p.name, p.prompt)) };
     } catch (e) {
       if (e instanceof StartError) throw e;
-      throw new StartError(`신뢰한 뒤 세션을 잇지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
+      throw new StartError(tr("relay.trustContinueFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
   }
 
   /** 입력칸이 뜬 뒤의 원래 흐름: 이름(/rename) → 첫 요청. 화면이 늦으면 보내지 않고 메모 */
   private async finish(pane: string, screen: StartScreen, name: string | undefined, prompt: string | undefined): Promise<{ note?: string }> {
-    const todo = [name?.trim() ? "이름" : "", prompt?.trim() ? "첫 요청" : ""].filter(Boolean);
-    if (!todo.length) return {};
-    if (screen !== "ready") return { note: `세션은 띄웠지만 화면이 늦게 떠서 ${todo.join("과 ")}은 보내지 않았습니다. 세션 화면에서 보내 주세요.` };
+    const hasName = !!name?.trim();
+    const hasPrompt = !!prompt?.trim();
+    if (!hasName && !hasPrompt) return {};
+    if (screen !== "ready") return { note: tr(hasName && hasPrompt ? "relay.lateNameAndPrompt" : hasName ? "relay.lateName" : "relay.latePrompt") };
     // /rename 은 Claude Code 안에서 바로 끝나는 명령 — 결과("Session renamed")가 보일 때까지 잠깐 기다린 뒤 첫 요청
     if (name?.trim()) {
       await this.prompts.send(pane, `/rename ${name.trim()}`, []);
@@ -385,7 +387,7 @@ export class SessionStarter {
 
 // 새 relay + 옛 core(신뢰 카드를 모름)일 때 core 가 그대로 보일 글. 새 core 는 이 글 대신 카드를 만든다.
 // 사용자가 그 사이 herdr 탭에서 직접 답하면 relay 는 탭을 닫지 않는다(만료 때 화면을 다시 봄).
-export const trustWaitMessage = "처음 여는 폴더라 Claude Code 신뢰 질문이 떴습니다. OTTO 승인함의 신뢰 카드에서 답해 주세요(카드가 안 보이면 core 가 옛 버전입니다 — 맥의 herdr 탭에서 직접 답할 수 있고, 10분 안에 답이 없으면 탭을 닫습니다).";
+export const trustWaitMessage = (): string => tr("relay.trustWait");
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -396,7 +398,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export async function startReply(starter: Pick<SessionStarter, "start">, m: Extract<CoreToRelay, { t: "session.start" }>): Promise<Extract<RelayToCore, { t: "session.start.result" }>> {
   try {
     const r = await starter.start(m.cwd, m.prompt, m.name, m.worktree);
-    if ("trust" in r) return { t: "session.start.result", cmdId: m.cmdId, ok: false, error: trustWaitMessage, pane: r.trust.pane, trust: r.trust };
+    if ("trust" in r) return { t: "session.start.result", cmdId: m.cmdId, ok: false, error: trustWaitMessage(), pane: r.trust.pane, trust: r.trust };
     return {
       t: "session.start.result",
       cmdId: m.cmdId,
@@ -428,7 +430,7 @@ export async function trustReply(starter: Pick<SessionStarter, "answerTrust">, m
       };
     return { t: "session.trust.result", cmdId: m.cmdId, ok: r.outcome === "declined", outcome: r.outcome, ...(r.pane ? { pane: r.pane } : {}) };
   } catch (e) {
-    return { t: "session.trust.result", cmdId: m.cmdId, ok: false, error: e instanceof StartError ? e.message : `신뢰 답을 전하지 못했습니다: ${errText(e)}` };
+    return { t: "session.trust.result", cmdId: m.cmdId, ok: false, error: e instanceof StartError ? e.message : tr("relay.trustAnswerFailed", { error: errText(e) }) };
   }
 }
 

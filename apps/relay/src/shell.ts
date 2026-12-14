@@ -9,6 +9,7 @@ import { chmodSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { t as tr } from "./i18n.ts";
 
 export interface PtyLike {
   readonly pid: number;
@@ -133,14 +134,14 @@ export class ShellHost {
       return;
     }
     if (this.shells.size >= this.opts.max) {
-      this.sink.exit(shellId, null, `셸은 한 번에 ${this.opts.max}개까지 열 수 있습니다. 안 쓰는 셸을 끝내 주세요.`);
+      this.sink.exit(shellId, null, tr("relay.shellMax", { max: this.opts.max }));
       return;
     }
     let pty: PtyLike;
     try {
       pty = this.spawn({ ...size, cwd: startDir(cwd), env: shellEnv(process.env) });
     } catch (e) {
-      this.sink.exit(shellId, null, `셸을 띄우지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
+      this.sink.exit(shellId, null, tr("relay.shellStartFailed", { error: e instanceof Error ? e.message : String(e) }));
       return;
     }
     const s: Shell = { pty, startedAt: this.now().toISOString(), attached: true, ...size, history: "", pending: "", flushTimer: undefined, lastFlush: 0, paused: false, idleTimer: undefined, subs: [] };
@@ -155,7 +156,7 @@ export class ShellHost {
       pty.onExit((e) => {
         this.flush(shellId, s);
         this.drop(shellId, s);
-        this.sink.exit(shellId, e.exitCode, e.signal ? `셸이 끝났습니다 (신호 ${e.signal})` : `셸이 끝났습니다 (코드 ${e.exitCode})`);
+        this.sink.exit(shellId, e.exitCode, e.signal ? tr("relay.shellEndedSignal", { signal: e.signal }) : tr("relay.shellEndedCode", { code: e.exitCode }));
       }),
     );
   }
@@ -226,14 +227,14 @@ export class ShellHost {
     s.pending = "";
     this.cancelFlush(s);
     clearTimeout(s.idleTimer);
-    s.idleTimer = setTimeout(() => this.kill(shellId, "오래 안 써서 끝냄"), this.opts.idleMs);
+    s.idleTimer = setTimeout(() => this.kill(shellId, tr("relay.shellIdle")), this.opts.idleMs);
   }
 
   detachAll(): void {
     for (const id of this.shells.keys()) this.detach(id);
   }
 
-  kill(shellId: string, reason = "웹에서 끝냄"): void {
+  kill(shellId: string, reason = tr("relay.shellKilledFromWeb")): void {
     const s = this.shells.get(shellId);
     if (!s) return;
     this.drop(shellId, s);
@@ -246,7 +247,7 @@ export class ShellHost {
   }
 
   killAll(): void {
-    for (const id of [...this.shells.keys()]) this.kill(id, "relay 종료");
+    for (const id of [...this.shells.keys()]) this.kill(id, tr("relay.shellRelayStopped"));
   }
 
   private flush(shellId: string, s: Shell): void {

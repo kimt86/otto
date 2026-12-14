@@ -19,7 +19,7 @@ export function projectResolver(home: string, git: (cwd: string) => string | nul
   const cache = new Map<string, string>();
   const exists = (name: string) => existsSync(path.join(home, "Projects", name));
   return (cwd) => {
-    if (!cwd) return "(알 수 없음)";
+    if (!cwd) return "(알 수 없음)"; // i18n-ignore — 토큰 기록에 저장되는 값(shared cc-tokens.ts 와 같은 글)
     const hit = cache.get(cwd);
     if (hit) return hit;
     let name: string | null = null;
@@ -30,7 +30,7 @@ export function projectResolver(home: string, git: (cwd: string) => string | nul
       name = m ? m[1]!.split("/").at(-1)! : path.basename(path.dirname(common.replace(/\/+$/, "")));
     }
     if (!name || name === "/" || name === ".") name = projectFromPath(cwd, home, exists);
-    name = name.slice(0, 100) || "(알 수 없음)";
+    name = name.slice(0, 100) || "(알 수 없음)"; // i18n-ignore — 토큰 기록에 저장되는 값
     cache.set(cwd, name);
     return name;
   };

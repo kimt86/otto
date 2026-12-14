@@ -51,6 +51,7 @@ import {
 } from "@otto/shared";
 import { applySourceEdits, isUtf8Text } from "@otto/shared/html-text";
 import { repoRoot } from "./commands.ts";
+import { t as tr } from "./i18n.ts";
 
 export interface FilesOptions {
   walkMax?: number;
@@ -90,17 +91,17 @@ type Root = { ok: true; root: string; git: boolean } | { ok: false; error: strin
 
 /** 세션 폴더 → 뿌리(실제 경로) */
 export async function filesRoot(cwd: string, o: FilesOptions = {}): Promise<Root> {
-  if (!path.isAbsolute(cwd)) return { ok: false, error: "세션 폴더가 절대 경로가 아닙니다" };
+  if (!path.isAbsolute(cwd)) return { ok: false, error: tr("relay.cwdNotAbsolute") };
   let root: string;
   try {
     const real = await realpath(cwd);
-    if (!(await stat(real)).isDirectory()) return { ok: false, error: "세션 폴더가 폴더가 아닙니다" };
+    if (!(await stat(real)).isDirectory()) return { ok: false, error: tr("relay.cwdNotDir") };
     root = await realpath(await repoRoot(real));
   } catch {
-    return { ok: false, error: "세션 폴더를 찾지 못했습니다" };
+    return { ok: false, error: tr("relay.cwdMissing") };
   }
   const home = await realpath(o.home ?? os.homedir()).catch(() => o.home ?? os.homedir());
-  if (root === path.parse(root).root || root === home || inside(home, root)) return { ok: false, denied: "홈 폴더나 장비 맨 위가 세션 폴더라 파일 탭을 열지 않습니다" };
+  if (root === path.parse(root).root || root === home || inside(home, root)) return { ok: false, denied: tr("relay.filesHomeRoot") };
   const git = await lstat(path.join(root, ".git")).then(
     () => true,
     () => false,
@@ -225,23 +226,23 @@ async function indexOf(root: string, git: boolean, fresh: boolean, o: FilesOptio
 
 // ── 경로 검사 ──
 type Checked = { ok: true; real: string; abs: string; parts: string[] } | { ok: false; status: "missing" } | { ok: false; status: "denied"; reason: string };
-const LINK_LOCKED = "열 수 없는 링크입니다";
+const LINK_LOCKED = (): string => tr("relay.linkLocked");
 
 /** 상대 경로 → 실제 파일. 경로 중간의 링크 폴더·레포 밖·.git 안은 거절 */
 export async function checkFile(root: string, rel: string): Promise<Checked> {
   const shape = relPathShape(rel);
   if (!shape.ok) return { ok: false, status: "denied", reason: shape.reason };
-  if (inGitDir(shape.parts)) return { ok: false, status: "denied", reason: ".git 안은 열지 않습니다" };
+  if (inGitDir(shape.parts)) return { ok: false, status: "denied", reason: tr("relay.insideGitDir") };
   let cur = root;
   for (let i = 0; i < shape.parts.length - 1; i++) {
     cur = path.join(cur, shape.parts[i]!);
     try {
       const st = await lstat(cur);
-      if (st.isSymbolicLink()) return { ok: false, status: "denied", reason: LINK_LOCKED };
+      if (st.isSymbolicLink()) return { ok: false, status: "denied", reason: LINK_LOCKED() };
       if (!st.isDirectory()) return { ok: false, status: "missing" };
     } catch (e) {
       const c = code(e);
-      return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: "경로를 읽지 못했습니다" };
+      return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: tr("relay.cantReadPath") };
     }
   }
   const abs = path.join(root, ...shape.parts);
@@ -250,19 +251,19 @@ export async function checkFile(root: string, rel: string): Promise<Checked> {
     st = await lstat(abs);
   } catch (e) {
     const c = code(e);
-    return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: "파일을 읽지 못했습니다" };
+    return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: tr("relay.cantReadFile") };
   }
   if (st.isSymbolicLink()) {
     try {
       const real = await realpath(abs);
-      if (!inside(real, root) || inGitDir(toRel(root, real).split("/"))) return { ok: false, status: "denied", reason: LINK_LOCKED };
-      if (!(await stat(real)).isFile()) return { ok: false, status: "denied", reason: LINK_LOCKED };
+      if (!inside(real, root) || inGitDir(toRel(root, real).split("/"))) return { ok: false, status: "denied", reason: LINK_LOCKED() };
+      if (!(await stat(real)).isFile()) return { ok: false, status: "denied", reason: LINK_LOCKED() };
       return { ok: true, real, abs, parts: shape.parts };
     } catch {
-      return { ok: false, status: "denied", reason: LINK_LOCKED };
+      return { ok: false, status: "denied", reason: LINK_LOCKED() };
     }
   }
-  if (!st.isFile()) return { ok: false, status: "denied", reason: st.isDirectory() ? "폴더입니다" : "보통 파일이 아닙니다" };
+  if (!st.isFile()) return { ok: false, status: "denied", reason: st.isDirectory() ? tr("relay.isFolder") : tr("relay.notRegularFile") };
   return { ok: true, real: abs, abs, parts: shape.parts };
 }
 
@@ -292,11 +293,11 @@ function gitFiles(root: string, o: FilesOptions): Promise<Set<string> | null> {
 /** 자동 흐름 검사: 비밀 이름(마지막 이름 isSecretFile + 조각 어디든 옛 isSecretName) 막기, git 레포면 git 이 보는 파일만 */
 async function autoBlocked(root: string, git: boolean, rel: string, real: string, o: FilesOptions): Promise<string | null> {
   const parts = rel.split("/");
-  if (isSecretFile(rel) || isSecretFile(real) || parts.some(isSecretName)) return "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다";
+  if (isSecretFile(rel) || isSecretFile(real) || parts.some(isSecretName)) return tr("relay.secretFile");
   if (!git) return null;
   const set = await gitFiles(root, o);
-  if (!set) return "git 으로 확인하지 못해 열지 않습니다";
-  return set.has(rel) ? null : "git 이 보지 않는 파일이라 이 길로는 열지 않습니다";
+  if (!set) return tr("relay.gitCheckFailed");
+  return set.has(rel) ? null : tr("relay.notTracked");
 }
 
 // ── 파일 읽기 ──
@@ -307,18 +308,18 @@ async function openPlain(real: string): Promise<{ ok: true; fh: FileHandle; size
   } catch (e) {
     const c = code(e);
     if (c === "ENOENT" || c === "ENOTDIR") return { ok: false, status: "missing" };
-    return { ok: false, status: "denied", reason: c === "EISDIR" ? "폴더입니다" : "파일을 열지 못했습니다" };
+    return { ok: false, status: "denied", reason: c === "EISDIR" ? tr("relay.isFolder") : tr("relay.cantOpenFile") };
   }
   try {
     const st = await fh.stat();
     if (!st.isFile()) {
       await fh.close().catch(() => {});
-      return { ok: false, status: "denied", reason: "보통 파일이 아닙니다" };
+      return { ok: false, status: "denied", reason: tr("relay.notRegularFile") };
     }
     return { ok: true, fh, size: st.size, mtime: st.mtime.toISOString(), mode: st.mode, uid: st.uid, gid: st.gid };
   } catch {
     await fh.close().catch(() => {});
-    return { ok: false, status: "denied", reason: "파일을 열지 못했습니다" };
+    return { ok: false, status: "denied", reason: tr("relay.cantOpenFile") };
   }
 }
 
@@ -396,7 +397,7 @@ async function readOneDir(root: string, rel: string, dirMax: number): Promise<Di
 export async function listFiles(root: string, git: boolean, dir: string, fresh: boolean, o: FilesOptions = {}): Promise<FilesResult<"list">> {
   const shape = dirShape(dir);
   if (!shape.ok) return { status: "denied", reason: shape.reason };
-  if (inGitDir(shape.parts)) return { status: "denied", reason: ".git 안은 열지 않습니다" };
+  if (inGitDir(shape.parts)) return { status: "denied", reason: tr("relay.insideGitDir") };
   // 경로 조각마다: 링크 폴더·건너뛴 폴더는 열지 않는다
   let cur = root;
   for (let i = 0; i < shape.parts.length; i++) {
@@ -404,13 +405,13 @@ export async function listFiles(root: string, git: boolean, dir: string, fresh: 
     cur = path.join(cur, name);
     try {
       const st = await lstat(cur);
-      if (st.isSymbolicLink()) return { status: "denied", reason: LINK_LOCKED };
+      if (st.isSymbolicLink()) return { status: "denied", reason: LINK_LOCKED() };
       if (!st.isDirectory()) return { status: "missing" };
     } catch {
       return { status: "missing" };
     }
-    if (SKIP_DIRS.has(name.toLowerCase())) return { status: "denied", reason: "너무 커서 훑지 않음" };
-    if (i < shape.parts.length && (await hasGit(cur))) return { status: "denied", reason: "따로 된 레포라 훑지 않음" };
+    if (SKIP_DIRS.has(name.toLowerCase())) return { status: "denied", reason: tr("relay.tooBigToScan") };
+    if (i < shape.parts.length && (await hasGit(cur))) return { status: "denied", reason: tr("relay.nestedRepo") };
   }
   const ix = await indexOf(root, git, fresh, o);
   let d = ix.dirs.get(dir);
@@ -469,14 +470,14 @@ async function readTextAt(real: string, o: FilesOptions): Promise<FilesResult<"r
     }
     // 형식 판정은 자른 끝(글자 경계)까지로 — 앞부분만 보던 판정이 잘린 글자를 깨진 UTF-8 로 보지 않게
     const kind: FileKind = fileKindOf(path.basename(real), buf.subarray(0, Math.min(end, FILES_SNIFF_BYTES)));
-    if (kind !== "text") return { status: "denied", reason: "글 파일이 아닙니다" };
+    if (kind !== "text") return { status: "denied", reason: tr("relay.notTextFile") };
     let text: string;
     try {
       text = new TextDecoder("utf-8", { fatal: true }).decode(buf.subarray(0, end));
     } catch {
-      return { status: "denied", reason: "UTF-8 글이 아닙니다" };
+      return { status: "denied", reason: tr("relay.notUtf8") };
     }
-    if (text.includes("\0")) return { status: "denied", reason: "글 파일이 아닙니다" };
+    if (text.includes("\0")) return { status: "denied", reason: tr("relay.notTextFile") };
     return { status: "ok", text, size: f.size, mtime: f.mtime, truncated, kind };
   } finally {
     await f.fh.close().catch(() => {});
@@ -499,7 +500,7 @@ async function readRawAt(real: string, offset: number, o: FilesOptions): Promise
   if (!f.ok) return f.status === "missing" ? { status: "missing" } : { status: "denied", reason: f.reason };
   try {
     if (f.size > (o.rawMax ?? FILES_RAW_MAX)) return { status: "too-large", size: f.size };
-    if (offset > f.size) return { status: "denied", reason: "범위가 파일 밖입니다" };
+    if (offset > f.size) return { status: "denied", reason: tr("relay.rangeOutside") };
     const buf = await readAt(f.fh, offset, Math.min(o.chunk ?? FILES_CHUNK, f.size - offset));
     return { status: "ok", chunk: buf.toString("base64"), size: f.size, mtime: f.mtime, done: offset + buf.length >= f.size };
   } finally {
@@ -508,7 +509,7 @@ async function readRawAt(real: string, offset: number, o: FilesOptions): Promise
 }
 
 // ── 스크래치 파일(O-50) ──
-const SCRATCH_SECRET = "비밀값이 들 수 있는 이름이라 스크래치 폴더에서는 열지 않습니다";
+const SCRATCH_SECRET = (): string => tr("relay.scratchSecret");
 
 /**
  * 스크래치 파일 절대 경로 → 실제 파일(읽기만). 거절은 모두 denied(까닭만 — 경로는 남기지 않는다).
@@ -519,15 +520,15 @@ export async function checkScratch(abs: string, o: FilesOptions = {}): Promise<C
   const shape = scratchPathShape(abs);
   if (!shape.ok) return { ok: false, status: "denied", reason: shape.reason };
   const uid = o.uid ?? process.getuid?.() ?? -1;
-  if (shape.uid !== uid) return { ok: false, status: "denied", reason: "이 장비 사용자의 스크래치 폴더가 아닙니다" };
-  if (scratchSecret(shape.parts)) return { ok: false, status: "denied", reason: SCRATCH_SECRET };
+  if (shape.uid !== uid) return { ok: false, status: "denied", reason: tr("relay.scratchOtherUser") };
+  if (scratchSecret(shape.parts)) return { ok: false, status: "denied", reason: SCRATCH_SECRET() };
   let root: string;
   try {
     root = await realpath(path.join(o.tmpDir ?? "/tmp", `claude-${uid}`));
     const st = await lstat(root);
-    if (!st.isDirectory() || st.uid !== uid || (st.mode & 0o022) !== 0) return { ok: false, status: "denied", reason: "스크래치 폴더의 소유·권한이 맞지 않아 열지 않습니다" };
+    if (!st.isDirectory() || st.uid !== uid || (st.mode & 0o022) !== 0) return { ok: false, status: "denied", reason: tr("relay.scratchBadPerms") };
   } catch (e) {
-    return code(e) === "ENOENT" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: "스크래치 폴더를 읽지 못했습니다" };
+    return code(e) === "ENOENT" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: tr("relay.scratchReadFailed") };
   }
   const want = path.join(root, ...shape.parts);
   let real: string;
@@ -535,14 +536,14 @@ export async function checkScratch(abs: string, o: FilesOptions = {}): Promise<C
     real = await realpath(want);
   } catch (e) {
     const c = code(e);
-    return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: "파일을 읽지 못했습니다" };
+    return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: tr("relay.cantReadFile") };
   }
-  if (real === root || !inside(real, root)) return { ok: false, status: "denied", reason: "스크래치 폴더 밖을 가리키는 링크라 열지 않습니다" };
+  if (real === root || !inside(real, root)) return { ok: false, status: "denied", reason: tr("relay.scratchLinkOutside") };
   const realParts = path.relative(root, real).split(path.sep);
-  if (scratchSecret(realParts)) return { ok: false, status: "denied", reason: SCRATCH_SECRET };
+  if (scratchSecret(realParts)) return { ok: false, status: "denied", reason: SCRATCH_SECRET() };
   try {
     const st = await stat(real);
-    if (!st.isFile()) return { ok: false, status: "denied", reason: st.isDirectory() ? "폴더입니다" : "보통 파일이 아닙니다" };
+    if (!st.isFile()) return { ok: false, status: "denied", reason: st.isDirectory() ? tr("relay.isFolder") : tr("relay.notRegularFile") };
   } catch {
     return { ok: false, status: "missing" };
   }
@@ -567,8 +568,8 @@ const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 export async function editHtml(root: string, rel: string, baseSha256: string, edits: { start: number; end: number; text: string }[], o: FilesOptions = {}): Promise<FilesResult<"edit">> {
   const c = await checkFile(root, rel);
   if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
-  if (!isHtmlPath(rel) || !isHtmlPath(c.real)) return { status: "denied", reason: "html·htm 파일만 고칠 수 있습니다" };
-  if (isSecretFile(rel) || isSecretFile(c.real)) return { status: "denied", reason: "비밀 이름 파일은 고칠 수 없습니다" };
+  if (!isHtmlPath(rel) || !isHtmlPath(c.real)) return { status: "denied", reason: tr("relay.htmlOnly") };
+  if (isSecretFile(rel) || isSecretFile(c.real)) return { status: "denied", reason: tr("relay.secretNoEdit") };
   const f = await openPlain(c.real);
   if (!f.ok) return f.status === "missing" ? { status: "missing" } : { status: "denied", reason: f.reason };
   let before: Buffer;
@@ -581,7 +582,7 @@ export async function editHtml(root: string, rel: string, baseSha256: string, ed
   const now = sha256(before);
   if (now !== baseSha256) return { status: "changed", sha256: now };
   const src = isUtf8Text(before);
-  if (src === null) return { status: "denied", reason: "UTF-8 글이 아니거나 NUL 이 있습니다" };
+  if (src === null) return { status: "denied", reason: tr("relay.notUtf8OrNul") };
   const applied = applySourceEdits(src, edits);
   if (!applied.ok) return { status: "denied", reason: applied.reason };
   const out = Buffer.from(applied.out, "utf8");
@@ -626,7 +627,7 @@ export async function editHtml(root: string, rel: string, baseSha256: string, ed
     return { status: "ok", sha256: sha256(out), size: out.length, before: before.length };
   } catch (e) {
     if (wrote) await unlink(tmp).catch(() => {});
-    if (code(e) === "EEXIST") return { status: "denied", reason: "임시 파일을 만들지 못했습니다" };
+    if (code(e) === "EEXIST") return { status: "denied", reason: tr("relay.tempFileFailed") };
     throw e;
   }
 }
@@ -679,11 +680,11 @@ export async function answerFiles(m: FilesCommand, log: (s: string) => void = ()
       case "resolve":
         return ok(await resolvePaths(root.root, root.git, op.paths, o));
       default:
-        return { t: "files.result", cmdId: m.cmdId, ok: false, error: "모르는 파일 명령입니다" };
+        return { t: "files.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownFilesOp") };
     }
   } catch (e) {
     const why = (e instanceof Error ? e.message : String(e)).slice(0, 200);
     log(`파일 탭 실패(${m.op.op}): ${why}`);
-    return { t: "files.result", cmdId: m.cmdId, ok: false, error: `파일을 읽지 못했습니다: ${why}` };
+    return { t: "files.result", cmdId: m.cmdId, ok: false, error: tr("relay.filesFailed", { why }) };
   }
 }

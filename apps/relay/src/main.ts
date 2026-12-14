@@ -35,10 +35,13 @@ import { answerFiles } from "./files.ts";
 import { answerMemo } from "./memo.ts";
 import { UsageWatcher } from "./usage.ts";
 import { CORE_CAP_TOKENS, TokenSender } from "./tokens.ts";
+import { bootLanguage, t as tr } from "./i18n.ts";
 
 const log = (m: string) => console.log(`[otto-relay] ${new Date().toISOString()} ${m}`);
 const version = (JSON.parse(readFileSync(path.join(import.meta.dirname, "../package.json"), "utf8")) as { version: string }).version;
 
+// 처음 언어: OTTO_LANGUAGE(없으면 ko). core 가 welcome 에 주인 언어를 실으면 그것으로 바뀐다(core-link.ts, O-51 ②-2b)
+bootLanguage();
 const cfg = loadRelayConfig();
 const token = process.env.OTTO_RELAY_TOKEN;
 if (!token) {
@@ -244,14 +247,14 @@ const link: CoreLink = new CoreLink({
         },
         (e: unknown) => {
           log(`세션 업데이트 안 함 ${pane}: ${errText(e)}`);
-          send({ t: "session.restart.result", cmdId, ok: false, error: e instanceof RestartError ? e.message : `세션을 다시 띄우지 못했습니다: ${errText(e)}` });
+          send({ t: "session.restart.result", cmdId, ok: false, error: e instanceof RestartError ? e.message : tr("relay.restartFailed", { error: errText(e) }) });
           void sendSnapshot();
         },
       );
     },
     // 설치 판 올리기(11-12): npm -g — 사용자가 앱에서 누른 것이 승인. 끝나면 cc.install 을 다시 보낸다
     onInstallUpdate: (cmdId) => {
-      if (installBusy) return send({ t: "cc.install.update.result", cmdId, ok: false, error: "이미 설치 판을 올리는 중입니다" });
+      if (installBusy) return send({ t: "cc.install.update.result", cmdId, ok: false, error: tr("relay.installBusy") });
       installBusy = true;
       log("Claude Code 설치 판 올리기 시작");
       install.update().then(
@@ -334,7 +337,7 @@ const link: CoreLink = new CoreLink({
         },
         (e: unknown) => {
           log(`세션 닫기 안 함 ${pane}: ${errText(e)}`);
-          send({ t: "session.exit.result", cmdId, ok: false, error: e instanceof ExitError ? e.message : `세션을 닫지 못했습니다: ${errText(e)}` });
+          send({ t: "session.exit.result", cmdId, ok: false, error: e instanceof ExitError ? e.message : tr("relay.exitFailed", { error: errText(e) }) });
         },
       );
     },
@@ -371,7 +374,7 @@ const link: CoreLink = new CoreLink({
             send({ t: "status.doc.result", cmdId, ok: false, error: r.error });
           }
         },
-        (e: unknown) => send({ t: "status.doc.result", cmdId, ok: false, error: `상태 문서를 읽지 못했습니다: ${errText(e)}` }),
+        (e: unknown) => send({ t: "status.doc.result", cmdId, ok: false, error: tr("relay.statusDocFailed", { error: errText(e) }) }),
       );
     },
     onRefresh: (cmdId) => {
@@ -390,7 +393,7 @@ const link: CoreLink = new CoreLink({
       const shells = file ? () => readRunningShells(file) : undefined;
       readLive(herdr, pane, { ...(subagents ? { subagents } : {}), ...(shells ? { shells } : {}) }).then(
         (r) => send(r.ok ? { t: "live.result", cmdId, ok: true, live: r.live } : { t: "live.result", cmdId, ok: false, error: r.error }),
-        (e: unknown) => send({ t: "live.result", cmdId, ok: false, error: `화면을 읽지 못했습니다: ${errText(e)}` }),
+        (e: unknown) => send({ t: "live.result", cmdId, ok: false, error: tr("relay.liveFailed", { error: errText(e) }) }),
       );
     },
     // 슬래시 명령·스킬 목록: 이름·설명·인자 안내만(본문은 보내지 않음). 기록에는 개수만
@@ -403,7 +406,7 @@ const link: CoreLink = new CoreLink({
             send({ t: "commands.result", cmdId, ok: false, error: r.error });
           }
         },
-        (e: unknown) => send({ t: "commands.result", cmdId, ok: false, error: `명령 목록을 읽지 못했습니다: ${errText(e)}` }),
+        (e: unknown) => send({ t: "commands.result", cmdId, ok: false, error: tr("relay.commandsFailed", { error: errText(e) }) }),
       );
     },
     // OTTO 도구 cc_list_files·cc_read_file 의 레포 읽기와 프로젝트 대표 이미지 찾기. 기록에는 종류·개수·길이만(성공한 읽기는 남기지 않음)
@@ -421,7 +424,7 @@ const link: CoreLink = new CoreLink({
     onTranscript: (cmdId, sessionId, opts) => {
       const file = transcripts.find(sessionId);
       if (!file) {
-        send({ t: "transcript.result", cmdId, ok: false, error: "이 세션의 대화 기록 파일을 찾지 못했습니다" });
+        send({ t: "transcript.result", cmdId, ok: false, error: tr("relay.transcriptMissing") });
         return;
       }
       readTranscript(file, opts).then(

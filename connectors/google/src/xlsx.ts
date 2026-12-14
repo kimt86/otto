@@ -1,4 +1,5 @@
 // xlsx(Office Open XML 스프레드시트)를 시트별 CSV 글로. xlsx 도 zip 이라 zip.ts 로 메모리에서 푼다.
+// i18n-ignore-file — 첨부 xlsx 읽기 오류·시트 이름 — 모델이 읽는 글. 지시문 정책(decisions O-51 ②-2a)대로 한국어 그대로, 모델이 주인 언어로 옮겨 말한다(O-51 ②-2b).
 // 읽는 것: 시트 이름·순서(xl/workbook.xml + rels), 공유 문자열, 셀 값(숫자·글·참거짓·수식 결과), 날짜 서식이면 날짜 글.
 // 수식 자체·서식·병합·숨김은 보지 않는다. 암호 걸린 엑셀(CFB 로 싼 EncryptedPackage)은 알아보고 거절한다.
 import { listZip, readEntry, ZipError, type ZipLimits, ZIP_LIMITS } from "./zip.ts";

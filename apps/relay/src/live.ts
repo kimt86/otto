@@ -6,6 +6,7 @@
 // 읽기만 한다(키를 보내지 않음). 다른 pane·셸은 읽지 않는다(agent 가 claude 가 아니면 거절).
 import { ansiCells, dialogStart, LIVE_PENDING_LINES, LiveState, parseLive, parsePendingReply, type LiveShell, type LiveSubagent } from "@otto/shared";
 import type { PaneInfo } from "./herdr.ts";
+import { t as tr } from "./i18n.ts";
 
 export interface LiveHerdr {
   paneInfo(pane: string): Promise<PaneInfo | null>;
@@ -24,16 +25,16 @@ export async function readLive(herdr: LiveHerdr, pane: string, o: { subagents?: 
   try {
     info = await herdr.paneInfo(pane);
   } catch {
-    return { ok: false, error: "herdr 에서 pane 정보를 읽지 못했습니다" };
+    return { ok: false, error: tr("relay.livePaneInfoFailed") };
   }
-  if (!info) return { ok: false, error: "그 pane 이 없습니다" };
+  if (!info) return { ok: false, error: tr("relay.liveNoPane") };
   // 읽기 직전에 다시 본다: 세션이 끝나 셸만 남았거나 다른 프로그램이면 읽지 않는다
-  if (info.agent !== "claude") return { ok: false, error: "그 pane 은 Claude Code 화면이 아닙니다" };
+  if (info.agent !== "claude") return { ok: false, error: tr("relay.liveNotClaude") };
   let ansi: string;
   try {
     ansi = await herdr.readVisibleAnsi(pane);
   } catch {
-    return { ok: false, error: "herdr 에서 화면을 읽지 못했습니다" };
+    return { ok: false, error: tr("relay.liveScreenFailed") };
   }
   const parsed: LiveState = parseLive(ansi);
   // 지금 화면에 질문·권한 창이 보일 때만 최근 줄을 더 읽는다(평소 읽기는 그대로 한 번)
@@ -63,7 +64,7 @@ export async function readLive(herdr: LiveHerdr, pane: string, o: { subagents?: 
     }
   }
   const live = LiveState.safeParse(parsed);
-  return live.success ? { ok: true, live: live.data } : { ok: false, error: "화면 해석 값이 형식에 맞지 않습니다" };
+  return live.success ? { ok: true, live: live.data } : { ok: false, error: tr("relay.liveBadShape") };
 }
 
 /**

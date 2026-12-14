@@ -4,19 +4,20 @@
 import { open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { MAX_STATUS_DOC_BYTES, STATUS_DOC_NAMES, type StatusDoc } from "@otto/shared";
+import { t as tr } from "./i18n.ts";
 
 export type StatusDocResult = { ok: true; doc: StatusDoc } | { ok: false; notFound: true } | { ok: false; error: string };
 
 const isMissing = (e: unknown) => (e as NodeJS.ErrnoException)?.code === "ENOENT" || (e as NodeJS.ErrnoException)?.code === "ENOTDIR";
 
 export async function readStatusDoc(cwd: string, max = MAX_STATUS_DOC_BYTES): Promise<StatusDocResult> {
-  if (!path.isAbsolute(cwd)) return { ok: false, error: "세션 폴더가 절대 경로가 아닙니다" };
+  if (!path.isAbsolute(cwd)) return { ok: false, error: tr("relay.cwdNotAbsolute") };
   let root: string;
   try {
     root = await realpath(cwd);
-    if (!(await stat(root)).isDirectory()) return { ok: false, error: "세션 폴더가 폴더가 아닙니다" };
+    if (!(await stat(root)).isDirectory()) return { ok: false, error: tr("relay.cwdNotDir") };
   } catch {
-    return { ok: false, error: "세션 폴더를 찾지 못했습니다" };
+    return { ok: false, error: tr("relay.cwdMissing") };
   }
   for (const name of STATUS_DOC_NAMES) {
     const p = path.join(cwd, name);
@@ -25,14 +26,14 @@ export async function readStatusDoc(cwd: string, max = MAX_STATUS_DOC_BYTES): Pr
       real = await realpath(p);
     } catch (e) {
       if (isMissing(e)) continue;
-      return { ok: false, error: `${name} 를 읽지 못했습니다` };
+      return { ok: false, error: tr("relay.statusDocRead", { name }) };
     }
-    if (!real.startsWith(root + path.sep)) return { ok: false, error: `${name} 가 세션 폴더 밖을 가리켜서 읽지 않았습니다` };
+    if (!real.startsWith(root + path.sep)) return { ok: false, error: tr("relay.statusDocOutside", { name }) };
     const fh = await open(real, "r").catch(() => null);
-    if (!fh) return { ok: false, error: `${name} 를 열지 못했습니다` };
+    if (!fh) return { ok: false, error: tr("relay.statusDocOpen", { name }) };
     try {
       const st = await fh.stat();
-      if (!st.isFile()) return { ok: false, error: `${name} 가 보통 파일이 아닙니다` };
+      if (!st.isFile()) return { ok: false, error: tr("relay.statusDocNotFile", { name }) };
       const want = Math.min(st.size, max);
       const buf = Buffer.alloc(want);
       const { bytesRead } = await fh.read(buf, 0, want, 0);

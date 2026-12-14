@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { setLanguage } from "@otto/shared/i18n";
 import { googleActions, type GoogleAction, type WriteAction } from "./actions.ts";
 import type { GoogleApi } from "./http.ts";
 
@@ -452,5 +453,32 @@ describe("되돌리기 선언(G1-5, O-14)", () => {
     const actions = googleActions(fakeApi([]).api);
     const declared = actions.filter((a): a is WriteAction => a.kind === "write" && !!a.reversible && !!a.undo).map((a) => a.name);
     expect(declared).toEqual(["calendar_create_event", "calendar_update_event", "tasks_create_task", "tasks_update_task", "tasks_complete_task"]);
+  });
+});
+
+describe("영어판(O-51 ②-2b) — 사람이 보는 카드·결과 글만 주인 언어로", () => {
+  it("en: 카드 제목·본문·날짜·실행 결과가 영어, 도구 설명(모델 글)은 한국어 그대로", async () => {
+    setLanguage("en");
+    try {
+      const { api } = fakeApi([[/^POST .*\/calendars\/primary\/events$/, { id: "e", summary: "Dentist", start: { dateTime: "2026-10-20T23:30:00+09:00" }, end: { dateTime: "2026-10-21T00:30:00+09:00" } }]]);
+      const a = write(googleActions(api), "calendar_create_event");
+      const p = await a.prepare({ title: "Dentist", start: "2026-10-20T23:30", location: "Gangnam" });
+      expect(p.summary).toBe("Create event: Dentist");
+      expect(p.detail).toBe("Time: Tue, Oct 20 23:30 ~ Wed, Oct 21 00:30\nLocation: Gangnam");
+      const r = await a.execute(JSON.parse(JSON.stringify(p.payload)));
+      expect(r.text).toBe("Created the event: Dentist (Tue, Oct 20 23:30 ~ Wed, Oct 21 00:30)");
+      expect(a.description).toBe("일정을 만든다(사용자 승인 후 실행). 참석자를 넣으면 초대 메일이 간다.");
+      const t = write(googleActions(fakeApi([]).api), "tasks_create_task");
+      expect((await t.prepare({ title: "Pay rent", due: "2026-10-20" })).detail).toBe("Due: Tue, Oct 20, 2026");
+      expect((await t.prepare({ title: "Pay rent" })).detail).toBe("No due date");
+    } finally {
+      setLanguage("ko");
+    }
+  });
+
+  it("ko: 같은 카드가 옮기기 전 글 그대로(바이트)", async () => {
+    const t = write(googleActions(fakeApi([]).api), "tasks_create_task");
+    expect((await t.prepare({ title: "월세", due: "2026-10-20", notes: "자동이체" })).detail).toBe("마감: 2026년 10월 20일 (화)\n메모: 자동이체");
+    expect((await t.prepare({ title: "월세" })).detail).toBe("마감 없음");
   });
 });

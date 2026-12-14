@@ -8,6 +8,7 @@
 // 메일·문서에 숨은 지시문이 IMPORTXML·HYPERLINK 같은 바깥으로 새는 수식을 넣으려 할 수 있어서다. 앞에 ' 를 붙이는 방법은 RAW 에선
 // ' 까지 글로 들어가 값이 바뀌므로 쓰지 않는다. 수식이 필요하면 사용자이 직접 넣는다.
 import type { GoogleApi } from "./http.ts";
+import { t as tr } from "./i18n.ts";
 
 const BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 const enc = encodeURIComponent;
@@ -171,32 +172,32 @@ const isBlank = (c: Cell) => typeof c === "string" && c.trim() === "";
  * - 빈 줄은 늘 거절. emptyCell=false(칸 고치기)면 빈 칸도 거절 — 빈 값으로 바꾸는 것은 지우기다.
  */
 export function checkCells(rows: Cell[][], o: { emptyCell: boolean; maxCells: number; at: (i: number, j: number) => string }): string | null {
-  if (!rows.length) return "쓸 줄이 없음";
-  if (rows.length > LIMITS.rows) return `한 번에 ${LIMITS.rows}줄까지(${rows.length}줄)`;
+  if (!rows.length) return "쓸 줄이 없음"; // i18n-ignore 모델 글
+  if (rows.length > LIMITS.rows) return `한 번에 ${LIMITS.rows}줄까지(${rows.length}줄)`; // i18n-ignore 모델 글
   let cells = 0;
   let chars = 0;
   for (const [i, row] of rows.entries()) {
     // 칸 고치기는 아래 칸 검사가 "지우기"라고 더 정확히 알려 준다
-    if (!row.length || (o.emptyCell && row.every(isBlank))) return `빈 줄은 쓰지 않음(${i + 1}번째 줄)`;
-    if (row.length > LIMITS.cols) return `한 줄에 ${LIMITS.cols}칸까지(${i + 1}번째 줄 ${row.length}칸)`;
+    if (!row.length || (o.emptyCell && row.every(isBlank))) return `빈 줄은 쓰지 않음(${i + 1}번째 줄)`; // i18n-ignore 모델 글
+    if (row.length > LIMITS.cols) return `한 줄에 ${LIMITS.cols}칸까지(${i + 1}번째 줄 ${row.length}칸)`; // i18n-ignore 모델 글
     cells += row.length;
     for (const [j, c] of row.entries()) {
-      if (typeof c === "number" && !Number.isFinite(c)) return `숫자가 아님(${o.at(i, j)})`;
+      if (typeof c === "number" && !Number.isFinite(c)) return `숫자가 아님(${o.at(i, j)})`; // i18n-ignore 모델 글
       if (typeof c !== "string") continue;
-      if (!o.emptyCell && isBlank(c)) return `빈 값으로 바꾸지 않음 — 지우기는 하지 않는다(${o.at(i, j)})`;
-      if (c.length > LIMITS.cellChars) return `한 칸에 ${LIMITS.cellChars}자까지(${o.at(i, j)} ${c.length}자)`;
-      if (c.trimStart().startsWith("=")) return `'=' 로 시작하는 값(수식)은 쓰지 않음 — 수식은 사용자이 직접 넣는다(${o.at(i, j)})`;
+      if (!o.emptyCell && isBlank(c)) return `빈 값으로 바꾸지 않음 — 지우기는 하지 않는다(${o.at(i, j)})`; // i18n-ignore 모델 글
+      if (c.length > LIMITS.cellChars) return `한 칸에 ${LIMITS.cellChars}자까지(${o.at(i, j)} ${c.length}자)`; // i18n-ignore 모델 글
+      if (c.trimStart().startsWith("=")) return `'=' 로 시작하는 값(수식)은 쓰지 않음 — 수식은 사용자이 직접 넣는다(${o.at(i, j)})`; // i18n-ignore 모델 글
       chars += c.length;
     }
   }
-  if (cells > o.maxCells) return `한 번에 ${o.maxCells}칸까지(${cells}칸)`;
-  if (chars > LIMITS.totalChars) return `한 번에 ${LIMITS.totalChars}자까지(${chars}자)`;
+  if (cells > o.maxCells) return `한 번에 ${o.maxCells}칸까지(${cells}칸)`; // i18n-ignore 모델 글
+  if (chars > LIMITS.totalChars) return `한 번에 ${LIMITS.totalChars}자까지(${chars}자)`; // i18n-ignore 모델 글
   return null;
 }
 
 /** 카드·읽기 결과의 칸 하나 */
 export function showCell(c: Cell | undefined): string {
-  if (c === undefined || c === "") return "(빈 칸)";
+  if (c === undefined || c === "") return tr("connectors.sheetEmptyCell");
   if (typeof c !== "string") return String(c);
   return c.replace(/\r?\n/g, "⏎").replace(/\|/g, "¦");
 }
@@ -209,5 +210,5 @@ export function formatGrid(values: Cell[][], startRow: number, startCol: number,
     return label === undefined || label === "" ? colLetter(startCol + j) : `${colLetter(startCol + j)}(${showCell(label)})`;
   });
   const body = values.map((r, i) => [String(startRow + i), ...Array.from({ length: width }, (_, j) => (r[j] === undefined || r[j] === "" ? "" : showCell(r[j])))].join(" | "));
-  return [["행", ...head].join(" | "), ...body].join("\n");
+  return [[tr("connectors.sheetRowHead"), ...head].join(" | "), ...body].join("\n");
 }

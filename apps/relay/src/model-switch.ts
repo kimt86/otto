@@ -8,6 +8,7 @@
 // 선택 창이 안 뜨면 Esc 를 보내지 않는다(세션이 일하는 중이면 Esc 가 하던 일을 멈춘다). 창이 뜬 뒤 막히면 Esc 로 창을 닫고 까닭을 돌려준다.
 // Enter 는 쓰지 않는다 — 선택 창의 Enter 는 새 세션 기본값까지 바꾼다(확인 창의 Yes 만 Enter).
 import { familyOf, familyOrder, isModelPicker, MODEL_FAMILY_LABEL, parseModelPicker, parseMoreRow, parseSwitchConfirm, sessionOnlyResult, type ModelFamily, type PickerRow } from "@otto/shared";
+import { t as tr } from "./i18n.ts";
 
 export interface ModelPane {
   prompt(pane: string, text: string): Promise<void>;
@@ -52,7 +53,7 @@ export async function switchModel(io: ModelPane, pane: string, family: ModelFami
 
   await io.prompt(pane, "/model");
   const first = await until(parseModelPicker);
-  if (!first) return { ok: false, error: "모델 고르는 창이 뜨지 않았습니다 — 세션 화면을 확인해 주세요" };
+  if (!first) return { ok: false, error: tr("relay.modelNoPicker") };
   // 커서를 그 종류 줄로. 좁은 칸이면 목록이 몇 줄만 보여(「… +4 models」) 줄이 안 보이면 한 칸씩 아래로 옮기며 다시 읽는다
   let rows: PickerRow[] = first;
   const seen = new Map<string, string>();
@@ -78,7 +79,7 @@ export async function switchModel(io: ModelPane, pane: string, family: ModelFami
       }
       break;
     }
-    if (moved >= MAX_MOVES) return close(`고르는 창에서 ${name} 줄을 찾지 못했습니다`);
+    if (moved >= MAX_MOVES) return close(tr("relay.modelRowMissing", { name }));
     const screenNow = await io.readVisible(pane);
     const more = parseMoreRow(screenNow);
     // 판 이름을 보이는 줄에서 못 찾았고 「More models」가 접혀 있으면 → 그 줄에 커서를 두고 Enter(펼침 — 모델을 정하지 않는다)
@@ -87,7 +88,7 @@ export async function switchModel(io: ModelPane, pane: string, family: ModelFami
         await io.sendKeys(pane, ["enter"]);
         expanded = true;
         const next = await until((sc) => (parseMoreRow(sc)?.expanded ? parseModelPicker(sc, true) : null));
-        if (!next) return close("「More models」를 펼치지 못했습니다");
+        if (!next) return close(tr("relay.modelMoreFailed"));
         rows = next;
         note(next);
         continue;
@@ -103,7 +104,7 @@ export async function switchModel(io: ModelPane, pane: string, family: ModelFami
         const c = r?.find((x: PickerRow) => x.cursor);
         return r && c && `${c.n}` !== before ? r : null;
       });
-      if (!next) return close(`${name} 줄로 옮기지 못했습니다`);
+      if (!next) return close(tr("relay.modelMoveFailed", { name }));
       rows = next;
       note(next);
       continue;
@@ -120,7 +121,7 @@ export async function switchModel(io: ModelPane, pane: string, family: ModelFami
       const c = r?.find((x: PickerRow) => x.cursor);
       return r && c && `${c.n}` !== before ? r : null;
     });
-    if (!next) return close(`${name} 줄로 옮기지 못했습니다`);
+    if (!next) return close(tr("relay.modelMoveFailed", { name }));
     rows = next;
     note(next);
   }
@@ -141,12 +142,12 @@ export async function switchModel(io: ModelPane, pane: string, family: ModelFami
     if (c && !confirmed) return { confirm: c };
     return null;
   });
-  if (!outcome) return close("모델이 바뀌었다는 표시를 보지 못했습니다 — 세션 화면을 확인해 주세요");
+  if (!outcome) return close(tr("relay.modelNoConfirm"));
   if ("done" in outcome) return { ok: true, model: outcome.done, changed: true, labels: [...seen.values()], rows: rowsSeen() };
-  if (!outcome.confirm.yesCursor) return close("바꿀지 묻는 창에서 「예」 줄을 찾지 못했습니다");
+  if (!outcome.confirm.yesCursor) return close(tr("relay.modelNoYes"));
   confirmed = true;
   await io.sendKeys(pane, ["enter"]);
   const done = await until(finished);
-  if (!done) return close("모델이 바뀌었다는 표시를 보지 못했습니다 — 세션 화면을 확인해 주세요");
+  if (!done) return close(tr("relay.modelNoConfirm"));
   return { ok: true, model: done, changed: true, labels: [...seen.values()], rows: rowsSeen() };
 }

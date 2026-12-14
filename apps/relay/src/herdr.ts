@@ -13,6 +13,7 @@ import { realpathSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { cleanHerdrTitle, HerdrStatus, type HerdrPane } from "@otto/shared";
+import { t as tr } from "./i18n.ts";
 
 interface RawAgent {
   agent?: string | null;
@@ -154,7 +155,7 @@ export class HerdrClient {
       let buf = "";
       const timer = setTimeout(() => {
         s.destroy();
-        reject(new HerdrError(`herdr 응답 없음 (${method})`));
+        reject(new HerdrError(tr("relay.herdrNoReply", { method })));
       }, timeoutMs);
       s.on("connect", () => s.write(`${JSON.stringify({ id, method, params })}\n`));
       s.on("data", (d) => {
@@ -178,7 +179,7 @@ export class HerdrClient {
       });
       s.on("error", (e) => {
         clearTimeout(timer);
-        reject(new HerdrError(`herdr 연결 실패: ${e.message}`));
+        reject(new HerdrError(tr("relay.herdrConnectFailed", { error: e.message })));
       });
     });
   }
@@ -231,7 +232,7 @@ export class HerdrClient {
       : await this.request<Created>("workspace.create", { cwd, label, focus: false });
     const pane = r.root_pane?.pane_id;
     const tabId = r.tab?.tab_id ?? r.root_pane?.tab_id;
-    if (!pane || !tabId) throw new HerdrError("herdr 가 새 탭 정보를 주지 않았습니다");
+    if (!pane || !tabId) throw new HerdrError(tr("relay.herdrNoTabInfo"));
     const created = workspaceId ? undefined : (r.workspace?.workspace_id ?? r.root_pane?.workspace_id);
     return { tabId, pane, ...(created ? { newWorkspace: created } : {}) };
   }
@@ -253,7 +254,7 @@ export class HerdrClient {
     });
     const pane = r.root_pane?.pane_id;
     const workspace = r.workspace?.workspace_id ?? r.root_pane?.workspace_id;
-    if (!pane || !workspace) throw new HerdrError("herdr 가 worktree 정보를 주지 않았습니다");
+    if (!pane || !workspace) throw new HerdrError(tr("relay.herdrNoWorktreeInfo"));
     return { workspace, pane };
   }
 
@@ -420,7 +421,7 @@ export class HerdrClient {
       const onEnd = (err?: Error) => {
         if (sock !== s) return;
         sock = undefined;
-        handlers.onDisconnected(err?.message ?? "연결 끊김");
+        handlers.onDisconnected(err?.message ?? "연결 끊김"); // i18n-ignore — 로그로만 쓰임(main.ts)
         if (!stopped) retry = setTimeout(connect, retryMs);
       };
       s.on("error", (e) => onEnd(e));

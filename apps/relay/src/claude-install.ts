@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { cleanVersion } from "@otto/shared";
+import { t as tr } from "./i18n.ts";
 
 export interface InstallInfo {
   installed: string | null;
@@ -93,7 +94,7 @@ export class ClaudeInstall {
 
   /** 설치 판 올리기(npm 전역일 때만). 돌아오는 값은 올린 뒤 판 */
   async update(): Promise<string | null> {
-    if ((await this.way()) !== "npm-global") throw new Error("이 호스트의 Claude Code 는 npm 전역 설치가 아니라 앱에서 올리지 못합니다(터미널에서 올려 주세요)");
+    if ((await this.way()) !== "npm-global") throw new Error(tr("relay.installNotNpm"));
     await this.r.run("npm", ["install", "-g", "@anthropic-ai/claude-code@latest", "--no-audit", "--no-fund", "--loglevel=error"], 240_000);
     return this.installed();
   }

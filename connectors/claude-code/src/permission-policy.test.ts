@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { setLanguage } from "@otto/shared/i18n";
 import { decidePermission, hasShellMeta, parseCcPolicy, SAFE_CC_POLICY } from "./permission-policy.ts";
 
 // 실제 정책 파일로 검사한다 — 사용자가 고칠 파일의 기본값이 의도대로인지 확인하는 것이 목적
@@ -112,5 +113,20 @@ describe("OTTO 기본 규칙(모모 NOTES 17행)", () => {
     expect(bash("pnpm test").kind).toBe("allow");
     for (const c of ["pnpm test && git push", "ls; rm -rf x", "cat a | sh", "pnpm test $(whoami)", "git status > out.txt"]) expect(bash(c).kind).not.toBe("allow");
     expect(decidePermission({ toolName: "Edit", toolInput: { file_path: "/p/a.ts" } }, policy).kind).not.toBe("allow");
+  });
+});
+
+describe("판단 까닭의 언어(O-51 ②-2b) — 승인 카드에 보이는 글", () => {
+  it("ko 는 옮기기 전 글 그대로, en 은 영어", () => {
+    expect(bash("").reason).toBe("명령이 비어 있음");
+    expect(bash("ls | head").reason).toBe("여러 명령을 잇거나 리다이렉션이 있는 명령");
+    expect(decidePermission({ toolName: "Nope", toolInput: {} }, policy).reason).toBe("자동 허용 목록에 없는 도구");
+    setLanguage("en");
+    try {
+      expect(bash("").reason).toBe("Empty command");
+      expect(decidePermission({ toolName: "Nope", toolInput: {} }, policy).reason).toBe("Tool not on the auto-allow list");
+    } finally {
+      setLanguage("ko");
+    }
   });
 });

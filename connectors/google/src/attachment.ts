@@ -1,4 +1,5 @@
 // 메일 첨부 읽기(모모 읽기 도구 gmail_read_attachment): messageId + 첨부 이름으로 내려받아 메모리에서 연다 — 디스크에 쓰지 않는다.
+// i18n-ignore-file — 메일 첨부 읽기 도구의 결과·오류 — 모델이 읽는 글. 지시문 정책(decisions O-51 ②-2a)대로 한국어 그대로, 모델이 주인 언어로 옮겨 말한다(O-51 ②-2b).
 // zip(옛 zip 암호면 비밀번호 인자) → 안의 xlsx·csv·txt, 또는 첨부가 바로 xlsx·csv·txt. xlsx 는 시트 목록 + 고른 시트의 CSV 를
 // 줄 offset 부터 글자 상한만큼 돌려주고 다음 offset 을 알려 준다. 비밀번호는 어디에도 남기지 않는다(오류 글에도 넣지 않음).
 import type { GmailMessage, GmailPart } from "./gmail.ts";

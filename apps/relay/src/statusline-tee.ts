@@ -1,4 +1,5 @@
 // Claude Code 상태줄(statusLine) 중계: 상태줄 JSON 을 ~/.otto-relay/statusline/<세션>.json 에 남기고 원래 상태줄에 그대로 넘긴다(사용자 동의 2026-10-19, 모모에서 이어 옴).
+// i18n-ignore-file — 이 파일의 한글은 맥에 까는 셸 스크립트의 주석(사람 화면이 아님, O-51 ②-2b).
 // 이 JSON 에만 컨텍스트 사용률(context_window)·5시간/7일 사용량(rate_limits)이 있다 — 대화 기록 파일에는 없다.
 // 화면의 상태줄은 그대로다. 원래 statusLine 설정은 ~/.otto-relay/statusline-original.json 에 두고, 해제할 때 되돌린다.
 // 모모 relay 중계가 이미 걸려 있으면 그것을 「원래 설정」으로 보관해 이어 부른다(두 relay 가 같이 떠도 둘 다 받음, 해제하면 모모 중계로 돌아감).

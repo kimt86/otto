@@ -1,4 +1,5 @@
 // Google Calendar v3 — https://developers.google.com/workspace/calendar/api/v3/reference
+// i18n-ignore-file — 일정 한 줄(describeEvent)은 읽기 도구 결과 — 모델이 읽는 글. 지시문 정책(decisions O-51 ②-2a)대로 한국어 그대로, 모델이 주인 언어로 옮겨 말한다(O-51 ②-2b).
 import type { GoogleApi } from "./http.ts";
 import { calendarTimeZone, formatEventRange, type EventTimeField } from "./text.ts";
 

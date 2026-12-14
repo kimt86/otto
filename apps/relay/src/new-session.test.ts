@@ -223,7 +223,7 @@ describe("새 세션 띄우기", () => {
     expect(sent).toEqual([]);
     expect(s.pendingTrusts).toBe(1);
     // 옛 core 에 보일 글
-    expect(trustWaitMessage).toContain("신뢰 질문");
+    expect(trustWaitMessage()).toContain("신뢰 질문");
   });
 
   it("R2 수락: 화면이 그대로면 수락 키 하나만 보내고, 입력칸이 뜨면 이름·첫 요청을 잇는다", async () => {

@@ -2,6 +2,7 @@
 // 끊기면 지수 백오프로 다시 붙고, 붙으면 core 가 마지막으로 받은 seq 다음부터 버퍼를 다시 보낸다.
 import { CORE_CAP_SUBAGENT_HOOKS, CoreToRelay, RELAY_CAPS, RELAY_PROTOCOL, RelayClose, SUBAGENT_HOOKS, type AskAnswers, type HookEvent, type ModelFamily, type EffortLevel, type PromptFile, type SettableMode, type PromptImage, type RelayToCore } from "@otto/shared";
 import type { EventBuffer } from "./buffer.ts";
+import { setLanguage, t as tr } from "./i18n.ts";
 
 export interface LinkHandlers {
   /** welcome 을 받아 쓸 수 있게 됨 */
@@ -146,7 +147,7 @@ export class CoreLink {
       this.ws = undefined;
       const wasReady = this.ready;
       this.ready = false;
-      const reason = e.code === RelayClose.unauthorized ? "토큰이 틀렸거나 해제된 호스트" : e.reason || `연결 끊김 (${e.code})`;
+      const reason = e.code === RelayClose.unauthorized ? "토큰이 틀렸거나 해제된 호스트" : e.reason || `연결 끊김 (${e.code})`; // i18n-ignore — onDown 로그로만 쓰임
       if (wasReady) this.o.handlers.onDown(reason);
       if (this.stopped) return;
       // 토큰이 틀렸으면 자주 두드리지 않는다
@@ -172,6 +173,8 @@ export class CoreLink {
         this.ready = true;
         this.attempt = 0;
         this.coreCaps = new Set(m.caps ?? []);
+        // 주인 언어(O-51 ②-2b) — 옛 core 는 보내지 않아 지금 언어(OTTO_LANGUAGE 또는 ko) 그대로. 모르는 이름이면 setLanguage 가 무시
+        if (m.lang) setLanguage(m.lang);
         const buf = this.o.buffer;
         buf.ack(m.lastSeq);
         // 옛 core 가 모르는 이벤트(서브 에이전트)는 건너뛴다 — 버퍼에는 남지만 뒤 이벤트의 ack 로 함께 지워진다
@@ -198,23 +201,23 @@ export class CoreLink {
         return;
       case "mode.set":
         if (this.o.handlers.onMode) this.o.handlers.onMode(m.cmdId, m.pane, m.mode);
-        else this.ws?.send(JSON.stringify({ t: "mode.result", cmdId: m.cmdId, ok: false, error: "모드 바꾸기를 모릅니다" } satisfies RelayToCore));
+        else this.ws?.send(JSON.stringify({ t: "mode.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownMode") } satisfies RelayToCore));
         return;
       case "session.restart":
         if (this.o.handlers.onRestart) this.o.handlers.onRestart(m.cmdId, m.pane, m.sessionId);
-        else this.ws?.send(JSON.stringify({ t: "session.restart.result", cmdId: m.cmdId, ok: false, error: "세션 업데이트를 모릅니다" } satisfies RelayToCore));
+        else this.ws?.send(JSON.stringify({ t: "session.restart.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownRestart") } satisfies RelayToCore));
         return;
       case "cc.install.update":
         if (this.o.handlers.onInstallUpdate) this.o.handlers.onInstallUpdate(m.cmdId);
-        else this.ws?.send(JSON.stringify({ t: "cc.install.update.result", cmdId: m.cmdId, ok: false, error: "설치 판 올리기를 모릅니다" } satisfies RelayToCore));
+        else this.ws?.send(JSON.stringify({ t: "cc.install.update.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownInstallUpdate") } satisfies RelayToCore));
         return;
       case "effort.set":
         if (this.o.handlers.onEffort) this.o.handlers.onEffort(m.cmdId, m.pane, m.level);
-        else this.ws?.send(JSON.stringify({ t: "effort.result", cmdId: m.cmdId, ok: false, error: "effort 바꾸기를 모릅니다" } satisfies RelayToCore));
+        else this.ws?.send(JSON.stringify({ t: "effort.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownEffort") } satisfies RelayToCore));
         return;
       case "model.set":
         if (this.o.handlers.onModel) this.o.handlers.onModel(m.cmdId, m.pane, m.family, m.label);
-        else this.ws?.send(JSON.stringify({ t: "model.result", cmdId: m.cmdId, ok: false, error: "모델 바꾸기를 모릅니다" } satisfies RelayToCore));
+        else this.ws?.send(JSON.stringify({ t: "model.result", cmdId: m.cmdId, ok: false, error: tr("relay.unknownModel") } satisfies RelayToCore));
         return;
       case "worktree.remove":
         this.o.handlers.onWorktreeRemove(m.cmdId, m.workspace);

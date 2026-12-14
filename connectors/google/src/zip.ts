@@ -1,4 +1,5 @@
 // 메일 첨부 zip 을 메모리에서 푼다(디스크에 쓰지 않음). 저장(0)·deflate(8), 암호는 옛 zip 암호(ZipCrypto)만.
+// i18n-ignore-file — 첨부 zip 풀기 오류 — 모델이 읽는 글. 지시문 정책(decisions O-51 ②-2a)대로 한국어 그대로, 모델이 주인 언어로 옮겨 말한다(O-51 ②-2b).
 // AES(WinZip, 방식 99)·zip64·여러 디스크는 거절한다. 형식: APPNOTE.TXT 6.3.10 (4.3.7 지역 머리·4.3.12 중앙 목록·6.1 ZipCrypto).
 // 지키는 것: 항목 수·한 파일·전체 풀린 크기 상한, 압축률(zip 폭탄), 풀 때 maxOutputLength, 이름의 ../·절대 경로, CRC 확인.
 import { crc32, inflateRawSync } from "node:zlib";

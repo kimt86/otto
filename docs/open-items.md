@@ -2678,6 +2678,16 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - (남음, errands) web `ASIDE_GONE`(tasks-view.tsx)은 core tasks/service.ts 오류 글과 맞대는 열쇠라 한국어 그대로 — core 쪽(coreWork)이 이 글을 영어로 바꾸면 웹 isGoneChat 도 함께 고쳐야 한다(지금은 `session not found` 대체 길만 남음).
 - (남음) 기록·심부름 영어 화면에 남은 다른 자리 글(캡처 en 420·1280으로 확인): 「56분 전」(ago — workshop 자리 sessions.tsx), 몸 렌즈 요일 점 「월 화 수…」(design/marks.tsx — common), EmptyLine 「예시」(common), 「찾기」 aria(shell). 씨앗 데이터(기록 제목·카테고리)는 한국어 그대로가 맞다.
 
+## O-51 ②-2b 영어판 물결 — connectors·relay (2026-12-14)
+- (끝남) 화면 글 줄 connectors 413→0 · relay 208→0(로그 줄 83 은 한국어 그대로 — 이 맥의 relay 기록). `pnpm i18n:hangul --area connectors|relay`.
+- (정함, 추천값) relay 는 주인 언어를 core 의 welcome 칸 `lang` 으로 받는다(packages/shared/src/relay.ts). 선택 칸이라 caps 를 늘리지 않는다(RELAY_CAPS 20개 상한 — NOTES). 옛 relay 는 칸을 버려 한국어 그대로, 옛 core 는 보내지 않아 relay 는 OTTO_LANGUAGE(없으면 ko). 모르는 언어 이름이 와도 welcome 을 거절하지 않게 enum 이 아니라 글로 받는다.
+- (남음) 주인이 언어를 바꾸면 relay 는 다음 연결(relay·core 다시 켬, 끊김 뒤 다시 붙음)부터 따른다. 바로 따르게 하려면 core→relay 새 메시지가 필요한데, 옛 relay 는 모르는 t 를 통째 버리므로 caps 확인이 붙는다 — 쓰임이 생기면 그때.
+- (정함, 추천값) Google 연결은 사람이 보는 글만 옮겼다: 승인 카드 summary·detail, 실행·되돌리기 결과 한 줄, 승인 뒤 실행이 멈춘 까닭, 연결(OAuth) 오류, 권한 이름. 모델이 읽는 글(도구·입력 설명, 읽기 도구 결과 — 메일·일정·할 일·첨부·zip, prepare 오류)은 지시문 정책대로 한국어 그대로 두고 `i18n-ignore 모델 글` 표지(파일 여섯은 i18n-ignore-file). 영어 주인에게는 모델이 옮겨 말한다(withAnswerLanguage).
+- (정함) 카드의 날짜 글(formatDate·formatDateTime)은 en 에서 「Tue, Oct 20 15:00」·「Tue, Oct 20, 2026」. 범위 가름 「 ~ 」 은 두 언어 같음. 읽기 도구 결과 속 날짜도 같은 함수라 en 이면 영어 날짜가 모델에게 간다.
+- (정함) Claude Code 권한 판단 까닭(승인 카드)·세션 「오류로 멈춤」은 옮겼다. 웹 approvals.tsx 가 「위험 패턴」 낱말로 까닭을 사람 말로 바꾸는데, 영어 까닭 「Risky pattern: \b…」 은 정규식 조각(\b)으로 같은 길에 걸린다(workshop 자리가 영어 낱말을 더할지 정함).
+- (그대로 둠, 까닭) relay 의 「첨부 파일:」(Claude Code 에 보내는 글이고 웹이 이 낱말로 첨부 줄을 가름)·「OTTO 웹에서 거절함」(Claude Code 에게 가는 거절 까닭)·토큰 기록의 「(알 수 없음)」(저장 값, shared cc-tokens.ts 와 같아야 함)·.git/info/exclude 에 쓰는 줄·상태줄 셸 스크립트 주석.
+- (남음) 설치 CLI(pnpm relay:install)는 core 에 붙기 전이라 주인 언어를 모른다 — OTTO_LANGUAGE=en 일 때만 영어.
+
 ## O-52 힉스필드 크레딧 (2026-12-14)
 - (정함, 추천값) 적게 남았을 때 알림은 보내지 않는다 · 늘 보이는 사용량 줄에는 넣지 않는다.
 - (남음) 다음 충전 뒤 예상 시각이 맞았는지, 월·연 구독 가리기가 맞는지(31일 달을 지난 충전 때) 확인.

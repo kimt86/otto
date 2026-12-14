@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AskQuestion, HookName, type AskAnswers, type HookEvent, type PermRequest } from "@otto/shared";
 import { unwrapPasted } from "./transcript.ts";
+import { t as tr } from "./i18n.ts";
 
 /** 화면에 보일 앞부분만 보낸다 */
 export const cut = (s: unknown, n: number): string | undefined =>
@@ -91,6 +92,7 @@ export function decisionBody(behavior: "allow" | "deny", message?: string, updat
   return JSON.stringify({
     hookSpecificOutput: {
       hookEventName: "PermissionRequest",
+      // i18n-ignore — 거절 까닭은 Claude Code(모델)에게 가는 글
       decision: behavior === "deny" ? { behavior, message: message ?? "OTTO 웹에서 거절함" } : { behavior, ...(updatedInput ? { updatedInput } : {}) },
     },
   });
@@ -158,7 +160,7 @@ export class HookServer {
   /** core 결정을 세션에 전달. 이미 닫혔으면(터미널에서 먼저 결정·시간 초과) 오류. */
   decide(reqId: string, behavior: "allow" | "deny", message?: string, answers?: AskAnswers): { ok: true } | { ok: false; error: string } {
     const h = this.held.get(reqId);
-    if (!h) return { ok: false, error: "요청이 이미 닫혔습니다(터미널에서 결정됐거나 시간이 지남)" };
+    if (!h) return { ok: false, error: tr("relay.permClosed") };
     this.held.delete(reqId);
     clearTimeout(h.timer);
     const updated = behavior === "allow" && answers ? { ...h.input, answers } : undefined;

@@ -10,6 +10,7 @@
 import type { HerdrStatus } from "@otto/shared";
 import { answerExitDialog } from "./exit-dialog.ts";
 import type { PaneInfo } from "./herdr.ts";
+import { t as tr } from "./i18n.ts";
 
 export class ExitError extends Error {}
 
@@ -46,16 +47,16 @@ export class SessionCloser {
 
   async exit(pane: string): Promise<{ tabClosed: boolean; note?: string }> {
     const before = await this.herdr.paneInfo(pane);
-    if (!before) return { tabClosed: false, note: "herdr 에 그 pane 이 없습니다 — 이미 닫혀 있었습니다" };
-    if (before.agent !== "claude") return { tabClosed: false, note: "그 pane 에 Claude Code 가 없습니다 — 이미 끝나 있었습니다" };
-    if (before.status === "working") throw new ExitError("작업 중이라 닫지 않았습니다. 먼저 멈추기를 하세요.");
-    if (before.status === "blocked") throw new ExitError("응답(권한·질문)을 기다리는 중이라 닫지 않았습니다. 먼저 답하세요.");
-    if (!CLOSABLE.has(before.status)) throw new ExitError("herdr 가 세션 상태를 모르는 중이라 닫지 않았습니다. 잠시 뒤 다시 하세요.");
+    if (!before) return { tabClosed: false, note: tr("relay.exitNoPane") };
+    if (before.agent !== "claude") return { tabClosed: false, note: tr("relay.noClaudeInPane") };
+    if (before.status === "working") throw new ExitError(tr("relay.exitWorking"));
+    if (before.status === "blocked") throw new ExitError(tr("relay.exitBlocked"));
+    if (!CLOSABLE.has(before.status)) throw new ExitError(tr("relay.exitUnknownState"));
 
     await this.herdr.prompt(pane, "/exit");
     const { after, moved } = await this.waitGone(pane);
-    if (after === "still") throw new ExitError("/exit 를 보냈지만 Claude Code 가 아직 끝나지 않았습니다. 터미널에서 확인하세요.");
-    const movedNote = moved ? "돌던 백그라운드 작업은 끄지 않고 백그라운드 세션으로 옮겼습니다(터미널 claude agents 에서 보입니다)." : undefined;
+    if (after === "still") throw new ExitError(tr("relay.exitStill"));
+    const movedNote = moved ? tr("relay.movedToBackground") : undefined;
     const done = after === null ? { tabClosed: false } : await this.tidy(pane, after);
     const note = [movedNote, done.note].filter(Boolean).join(" ");
     return note ? { tabClosed: done.tabClosed, note } : { tabClosed: done.tabClosed };
@@ -75,7 +76,7 @@ export class SessionCloser {
       if (p && p.agent !== "claude") return { after: p, moved };
       if (!moved) {
         const a = await answerExitDialog(this.herdr, pane, Math.min(150, this.timing.pollMs * 3));
-        if (a.kind === "stuck") throw new ExitError(`닫기 멈춤 — 터미널에서 확인하세요. /exit 때 뜬 창에 답하지 못했습니다(${a.why}). 아무것도 고르지 않았습니다.`);
+        if (a.kind === "stuck") throw new ExitError(tr("relay.exitStuck", { why: a.why }));
         if (a.kind === "answered") {
           moved = true;
           until = Date.now() + this.timing.exitTimeoutMs;
@@ -87,17 +88,17 @@ export class SessionCloser {
 
   /** 남은 빈 셸 탭 닫기(조건이 다 맞을 때만). 못 닫아도 세션은 이미 끝났으니 실패로 치지 않는다. */
   private async tidy(pane: string, p: PaneInfo): Promise<{ tabClosed: boolean; note?: string }> {
-    const keep = (why: string) => ({ tabClosed: false, note: `herdr 탭은 남겨 둠(${why})` });
+    const keep = (why: string) => ({ tabClosed: false, note: tr("relay.tabKept", { why }) });
     try {
-      if (!p.tabId || !p.workspaceId) return keep("탭을 알 수 없음");
+      if (!p.tabId || !p.workspaceId) return keep(tr("relay.keepNoTab"));
       const procs = await this.herdr.paneProcesses(pane);
-      if (procs.shellPid === null || procs.foreground.some((pid) => pid !== procs.shellPid)) return keep("셸에서 다른 것이 돎");
-      if ((await this.herdr.tabPaneCount(p.tabId)) !== 1) return keep("같은 탭에 다른 pane 이 있음");
-      if ((await this.herdr.workspaceTabCount(p.workspaceId)) < 2) return keep("작업공간의 마지막 탭");
+      if (procs.shellPid === null || procs.foreground.some((pid) => pid !== procs.shellPid)) return keep(tr("relay.keepShellBusy"));
+      if ((await this.herdr.tabPaneCount(p.tabId)) !== 1) return keep(tr("relay.keepOtherPane"));
+      if ((await this.herdr.workspaceTabCount(p.workspaceId)) < 2) return keep(tr("relay.keepLastTab"));
       await this.herdr.closeTab(p.tabId);
       return { tabClosed: true };
     } catch (e) {
-      return keep(`정리 못 함: ${e instanceof Error ? e.message : String(e)}`);
+      return keep(tr("relay.keepTidyFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
   }
 }

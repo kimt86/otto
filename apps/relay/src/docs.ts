@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { DOC_READ_MAX, FILE_DIR_MAX, FILE_DIR_SCAN, ICON_EXTS, ICON_MAX_BYTES, ICON_MAX_TRIES, iconCandidates, docExt, filePathShape, isSecretName, isTextBytes, utf8CutEnd, type DirEntry } from "@otto/shared";
 import { repoRoot } from "./commands.ts";
+import { t as tr } from "./i18n.ts";
 
 export interface DocsOptions {
   /** 시험용 상한 바꾸기 */
@@ -28,13 +29,13 @@ const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
 
 /** 세션 폴더 → 레포 뿌리(실제 경로) */
 async function docRoot(cwd: string): Promise<{ ok: true; root: string } | { ok: false; error: string }> {
-  if (!path.isAbsolute(cwd)) return { ok: false, error: "세션 폴더가 절대 경로가 아닙니다" };
+  if (!path.isAbsolute(cwd)) return { ok: false, error: tr("relay.cwdNotAbsolute") };
   try {
     const real = await realpath(cwd);
-    if (!(await stat(real)).isDirectory()) return { ok: false, error: "세션 폴더가 폴더가 아닙니다" };
+    if (!(await stat(real)).isDirectory()) return { ok: false, error: tr("relay.cwdNotDir") };
     return { ok: true, root: await realpath(await repoRoot(real)) };
   } catch {
-    return { ok: false, error: "세션 폴더를 찾지 못했습니다" };
+    return { ok: false, error: tr("relay.cwdMissing") };
   }
 }
 
@@ -46,11 +47,11 @@ async function fileRoot(cwd: string): Promise<{ ok: true; root: string } | { ok:
   if (!r.ok) return r;
   const home = await realpath(os.homedir()).catch(() => os.homedir());
   if (r.root === path.parse(r.root).root || r.root === home || inside(home, r.root))
-    return { ok: false, status: "denied", reason: "홈이나 장비 맨 위가 뿌리인 세션이라 열지 않습니다" };
+    return { ok: false, status: "denied", reason: tr("relay.docsHomeRoot") };
   try {
     await lstat(path.join(r.root, ".git"));
   } catch {
-    return { ok: false, status: "denied", reason: "git 저장소가 아닌 폴더라 열지 않습니다" };
+    return { ok: false, status: "denied", reason: tr("relay.docsNotRepo") };
   }
   return r;
 }
@@ -83,8 +84,8 @@ async function checkRepoFile(root: string, rel: string, raw = false): Promise<{ 
   if (!c.ok) return c;
   const relReal = path.relative(root, c.real).split(path.sep).join("/");
   const ign = await gitIgnored(root, relReal === rel ? [rel] : [rel, relReal]);
-  if (!ign) return { ok: false, status: "denied", reason: "git 으로 무시 파일인지 확인하지 못해 열지 않습니다" };
-  if (ign.size) return { ok: false, status: "denied", reason: "git 이 무시하는 파일(.gitignore)이라 열지 않습니다" };
+  if (!ign) return { ok: false, status: "denied", reason: tr("relay.gitIgnoreUnknown") };
+  if (ign.size) return { ok: false, status: "denied", reason: tr("relay.docsIgnored") };
   return c;
 }
 
@@ -105,12 +106,12 @@ export async function checkFilePath(root: string, rel: string, raw = false): Pro
   } catch (e) {
     const c = code(e);
     if (c === "ENOENT" || c === "ENOTDIR") return { ok: false, status: "missing" };
-    return { ok: false, status: "denied", reason: "링크를 따라가지 못했습니다" };
+    return { ok: false, status: "denied", reason: tr("relay.docsLinkFailed") };
   }
-  if (!inside(real, root)) return { ok: false, status: "denied", reason: "레포 밖을 가리키는 링크라 열지 않습니다" };
+  if (!inside(real, root)) return { ok: false, status: "denied", reason: tr("relay.docsLinkOutside") };
   const realShape = filePathShape(path.relative(root, real).split(path.sep).join("/"));
-  if (!realShape.ok) return { ok: false, status: "denied", reason: `링크가 가리키는 곳을 열지 않습니다(${realShape.reason})` };
-  if (raw && docExt(rel) !== docExt(real)) return { ok: false, status: "denied", reason: "링크한 파일과 실제 파일의 형식이 달라 받지 않습니다" };
+  if (!realShape.ok) return { ok: false, status: "denied", reason: tr("relay.docsLinkTarget", { reason: realShape.reason }) };
+  if (raw && docExt(rel) !== docExt(real)) return { ok: false, status: "denied", reason: tr("relay.docsLinkKind") };
   return { ok: true, real };
 }
 
@@ -122,18 +123,18 @@ async function openPlain(real: string): Promise<{ ok: true; fh: FileHandle; size
   } catch (e) {
     const c = code(e);
     if (c === "ENOENT" || c === "ENOTDIR") return { ok: false, status: "missing" };
-    return { ok: false, status: "denied", reason: c === "EISDIR" ? "보통 파일이 아닙니다" : "파일을 열지 못했습니다" };
+    return { ok: false, status: "denied", reason: c === "EISDIR" ? tr("relay.notRegularFile") : tr("relay.cantOpenFile") };
   }
   try {
     const st = await fh.stat();
     if (!st.isFile()) {
       await fh.close().catch(() => {});
-      return { ok: false, status: "denied", reason: "보통 파일이 아닙니다" };
+      return { ok: false, status: "denied", reason: tr("relay.notRegularFile") };
     }
     return { ok: true, fh, size: st.size, mtime: st.mtime.toISOString() };
   } catch {
     await fh.close().catch(() => {});
-    return { ok: false, status: "denied", reason: "파일을 열지 못했습니다" };
+    return { ok: false, status: "denied", reason: tr("relay.cantOpenFile") };
   }
 }
 
@@ -159,12 +160,12 @@ export async function readDoc(cwd: string, rel: string, o: DocsOptions = {}): Pr
     const max = o.readMax ?? DOC_READ_MAX;
     const truncated = f.size > max;
     const buf = await readAt(f.fh, 0, Math.min(f.size, max));
-    if (!isTextBytes(buf, truncated)) return { ok: true, status: "denied", reason: "글 파일이 아니라 읽지 않습니다", binary: true, size: f.size };
+    if (!isTextBytes(buf, truncated)) return { ok: true, status: "denied", reason: tr("relay.docsNotText"), binary: true, size: f.size };
     const end = truncated ? utf8CutEnd(buf, buf.length) : buf.length;
     const text = new TextDecoder("utf-8", { fatal: true }).decode(buf.subarray(0, end));
     return { ok: true, status: "ok", text, ...(truncated ? { truncated: true as const } : {}), size: f.size, mtime: f.mtime };
   } catch {
-    return { ok: true, status: "denied", reason: "글 파일이 아니라 읽지 않습니다" };
+    return { ok: true, status: "denied", reason: tr("relay.docsNotText") };
   } finally {
     await f.fh.close().catch(() => {});
   }
@@ -188,7 +189,7 @@ export async function listDir(cwd: string, rel: string, o: { max?: number; scan?
   } catch {
     return { ok: false, status: "missing" };
   }
-  if (!st.isDirectory()) return { ok: false, status: "denied", reason: "폴더가 아닙니다" };
+  if (!st.isDirectory()) return { ok: false, status: "denied", reason: tr("relay.notFolder") };
   const max = o.max ?? FILE_DIR_MAX;
   const scan = o.scan ?? FILE_DIR_SCAN;
   const got: DirEntry[] = [];
@@ -199,7 +200,7 @@ export async function listDir(cwd: string, rel: string, o: { max?: number; scan?
   try {
     d = await opendir(dir);
   } catch {
-    return { ok: false, status: "denied", reason: "폴더를 열지 못했습니다" };
+    return { ok: false, status: "denied", reason: tr("relay.cantOpenFolder") };
   }
   try {
     let seen = 0;
@@ -231,7 +232,7 @@ export async function listDir(cwd: string, rel: string, o: { max?: number; scan?
   // git 이 무시하는 것(data/·node_modules·.env 등)은 뺀다 — 읽다 멈췄어도 늘 거친다. 링크는 실제 자리도 본다
   const relOf = (name: string) => (rel ? `${rel}/${name}` : name);
   const ign = await gitIgnored(r.root, [...got.map((g) => relOf(g.name)), ...realOf.values()]);
-  if (!ign) return { ok: false, status: "denied", reason: "git 으로 무시 파일인지 확인하지 못해 열지 않습니다" };
+  if (!ign) return { ok: false, status: "denied", reason: tr("relay.gitIgnoreUnknown") };
   for (let i = got.length - 1; i >= 0; i--) {
     const name = got[i]!.name;
     if (ign.has(relOf(name)) || (realOf.has(name) && ign.has(realOf.get(name)!))) got.splice(i, 1);
@@ -263,7 +264,7 @@ export async function findIcon(cwd: string): Promise<{ ok: true; path: string | 
   const r = await fileRoot(cwd);
   if (!r.ok) return "error" in r ? r : { ok: true, path: null };
   const files = await trackedImages(r.root);
-  if (!files) return { ok: false, error: "git 으로 파일 목록을 읽지 못했습니다" };
+  if (!files) return { ok: false, error: tr("relay.docsGitListFailed") };
   for (const rel of iconCandidates(files).slice(0, ICON_MAX_TRIES)) {
     if (!filePathShape(rel).ok) continue;
     const c = await checkRepoFile(r.root, rel, true);
@@ -319,6 +320,6 @@ export async function answerDocs(m: DocsCommand, log: (s: string) => void = () =
     return { t: "docs.read.result", cmdId: m.cmdId, ok: true, status: "missing" };
   } catch (e) {
     const t = m.t === "docs.icon" ? "docs.icon.result" : m.t === "docs.read" ? "docs.read.result" : "docs.dir.result";
-    return { t, cmdId: m.cmdId, ok: false, error: `문서를 읽지 못했습니다: ${errText(e)}` } as DocsReply;
+    return { t, cmdId: m.cmdId, ok: false, error: tr("relay.docsReadFailed", { error: errText(e) }) } as DocsReply;
   }
 }

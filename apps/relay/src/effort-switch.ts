@@ -5,6 +5,7 @@
 // Enter 는 쓰지 않는다 — 슬라이더의 Enter 는 그 모델의 기본값(settings.json modelSettings)까지 바꾼다.
 import { effortSessionResult, isEffortSlider, parseEffortSlider, type EffortLevel } from "@otto/shared";
 import type { ModelPane, ModelTiming } from "./model-switch.ts";
+import { t as tr } from "./i18n.ts";
 
 /**
  * openMs: `/effort` 뒤 슬라이더가 처음 뜨기를 기다리는 시간. 다시 띄운 직후(큰 대화 기록을 읽는 중)에는 5초 넘게 걸린다 —
@@ -36,13 +37,13 @@ export async function switchEffort(io: ModelPane, pane: string, level: EffortLev
 
   await io.prompt(pane, "/effort");
   const first = await until(parseEffortSlider, Math.max(t.waitMs, t.openMs ?? 0));
-  if (!first) return { ok: false, error: "effort 고르는 창이 뜨지 않았습니다 — 세션 화면을 확인해 주세요" };
-  if (!first.levels.includes(level)) return close(`이 모델은 ${level} 단계를 고를 수 없습니다`);
+  if (!first) return { ok: false, error: tr("relay.effortNoPicker") };
+  if (!first.levels.includes(level)) return close(tr("relay.effortLevelUnavailable", { level }));
   const was = first.level;
   let cur = first.level;
   // 한 칸씩 옮기고 ▲ 가 옮겨졌는지 본다(키가 빠지거나 겹쳐도 단계를 잃지 않게)
   for (let moves = 0; cur !== level; moves++) {
-    if (moves >= first.levels.length) return close(`${level} 단계로 옮기지 못했습니다`);
+    if (moves >= first.levels.length) return close(tr("relay.effortMoveFailed", { level }));
     const right = first.levels.indexOf(level) > first.levels.indexOf(cur);
     await io.sendKeys(pane, [right ? "right" : "left"]);
     const before = cur;
@@ -50,12 +51,12 @@ export async function switchEffort(io: ModelPane, pane: string, level: EffortLev
       const r = parseEffortSlider(sc);
       return r && r.level !== before ? r.level : null;
     });
-    if (!next) return close(`${level} 단계로 옮기지 못했습니다`);
+    if (!next) return close(tr("relay.effortMoveFailed", { level }));
     cur = next;
   }
   await io.sendKeys(pane, ["s"]);
   // 결과는 창이 닫히고 고른 단계의 「this session only」 일 때만(창이 떠 있는 동안엔 앞서 바꾼 결과 줄이 남아 있다)
   const done = await until((s) => (isEffortSlider(s) ? null : effortSessionResult(s) === level ? level : null));
-  if (!done) return close("effort 가 바뀌었다는 표시를 보지 못했습니다 — 세션 화면을 확인해 주세요");
+  if (!done) return close(tr("relay.effortNoConfirm"));
   return { ok: true, level: done, changed: was !== level };
 }

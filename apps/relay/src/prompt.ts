@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isEffortSlider, isModelPicker, isPdfData, isPdfFile, type PromptFile, type PromptImage } from "@otto/shared";
+import { t as tr } from "./i18n.ts";
 
 const EXT: Record<PromptImage["mime"], string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp" };
 const KEEP_MS = 7 * 24 * 3600_000;
@@ -22,7 +23,7 @@ const FILE_KEEP_MS = 30 * 24 * 3600_000;
 const NAME_MAX_CHARS = 100;
 const NAME_MAX_BYTES = 200;
 /** 보낼 글 끝의 첨부 줄 머리. PDF 도 같은 꼴(예전 relay 는 `첨부 파일(PDF):`) */
-export const ATTACH_LABEL = "첨부 파일:";
+export const ATTACH_LABEL = "첨부 파일:"; // i18n-ignore — Claude Code(모델)에게 보내는 글이고 웹 작성기·대화가 이 낱말로 첨부 줄을 가른다
 /** 살리는 확장자 모양: 영문·숫자 1~16자 */
 const EXT_RE = /\.([A-Za-z0-9]{1,16})$/;
 
@@ -89,8 +90,8 @@ export interface PaneInput {
  */
 export function pickerOpen(screen: string): string | null {
   const tail = screen.split("\n").slice(-30).join("\n");
-  if (isEffortSlider(tail)) return "effort 고르는 창이 열려 있어 보내지 않았습니다 — 세션 화면에서 창을 닫은 뒤(Esc) 다시 보내세요";
-  if (isModelPicker(tail)) return "모델 고르는 창이 열려 있어 보내지 않았습니다 — 세션 화면에서 창을 닫은 뒤(Esc) 다시 보내세요";
+  if (isEffortSlider(tail)) return tr("relay.promptEffortOpen");
+  if (isModelPicker(tail)) return tr("relay.promptModelOpen");
   return null;
 }
 
@@ -130,10 +131,10 @@ export class PromptSender {
   }
 
   async send(pane: string, text: string, images: PromptImage[], attached: PromptFile[] = [], now = Date.now()): Promise<void> {
-    if (!text.trim() && images.length === 0 && attached.length === 0) throw new Error("보낼 내용이 없습니다");
+    if (!text.trim() && images.length === 0 && attached.length === 0) throw new Error(tr("relay.promptEmpty"));
     // core 도 먼저 보지만, relay 에서도 PDF 라는 파일이 PDF 가 아니면 아무것도 저장하지 않고 거절한다
     const fake = attached.find((f) => isPdfFile(f) && !isPdfData(f.data));
-    if (fake) throw new Error(`${fake.name}: PDF 파일이 아닙니다(내용이 %PDF- 로 시작하지 않음)`);
+    if (fake) throw new Error(tr("relay.promptNotPdf", { name: fake.name }));
     // 고르는 창이 떠 있으면 아무것도 넣지 않는다(화면을 못 읽으면 지금까지처럼 보낸다)
     const open = pickerOpen(await this.input.readVisible(pane).catch(() => ""));
     if (open) throw new Error(open);

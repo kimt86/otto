@@ -11,6 +11,7 @@ import { appendFile, lstat, mkdir, open, readdir, readFile, realpath, rename, st
 import path from "node:path";
 import { MEMO_DIR, MEMO_LIST_MAX, MEMO_MAX, memoNameOk, type MemoItem, type MemoStatus } from "@otto/shared";
 import { repoRoot } from "./commands.ts";
+import { t as tr } from "./i18n.ts";
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -35,16 +36,16 @@ type Fail = { ok: false; error: string } | { ok: false; status: "denied"; reason
 
 /** 세션 폴더 → 저장소 뿌리(실제 경로). 장비 맨 위(/)는 거절 */
 export async function memoRoot(cwd: string): Promise<{ ok: true; root: string } | Fail> {
-  if (!path.isAbsolute(cwd)) return { ok: false, error: "세션 폴더가 절대 경로가 아닙니다" };
+  if (!path.isAbsolute(cwd)) return { ok: false, error: tr("relay.cwdNotAbsolute") };
   let root: string;
   try {
     const real = await realpath(cwd);
-    if (!(await stat(real)).isDirectory()) return { ok: false, error: "세션 폴더가 폴더가 아닙니다" };
+    if (!(await stat(real)).isDirectory()) return { ok: false, error: tr("relay.cwdNotDir") };
     root = await realpath(await repoRoot(real));
   } catch {
-    return { ok: false, error: "세션 폴더를 찾지 못했습니다" };
+    return { ok: false, error: tr("relay.cwdMissing") };
   }
-  if (root === path.parse(root).root) return { ok: false, status: "denied", reason: "장비 맨 위 폴더에서 띄운 세션이라 메모 폴더를 두지 않습니다" };
+  if (root === path.parse(root).root) return { ok: false, status: "denied", reason: tr("relay.memoRootSession") };
   return { ok: true, root };
 }
 
@@ -56,15 +57,15 @@ async function memoDir(root: string, create: boolean): Promise<{ ok: true; dir: 
     at = path.join(at, part);
     try {
       const st = await lstat(at);
-      if (st.isSymbolicLink() || !st.isDirectory()) return { ok: false, status: "denied", reason: `${MEMO_DIR} 자리가 진짜 폴더가 아니라(링크·파일) 쓰지 않습니다` };
+      if (st.isSymbolicLink() || !st.isDirectory()) return { ok: false, status: "denied", reason: tr("relay.memoDirNotReal", { dir: MEMO_DIR }) };
     } catch (e) {
-      if (code(e) !== "ENOENT") return { ok: false, error: `메모 폴더를 보지 못했습니다(${code(e) ?? "알 수 없음"})` };
+      if (code(e) !== "ENOENT") return { ok: false, error: tr("relay.memoDirStatFailed", { code: code(e) ?? tr("relay.unknown") }) };
       if (!create) return { ok: true, dir: null, made: false };
       try {
         await mkdir(at);
         made = true;
       } catch (e2) {
-        if (code(e2) !== "EEXIST") return { ok: false, error: `메모 폴더를 만들지 못했습니다(${code(e2) ?? "알 수 없음"})` };
+        if (code(e2) !== "EEXIST") return { ok: false, error: tr("relay.memoDirMakeFailed", { code: code(e2) ?? tr("relay.unknown") }) };
       }
     }
   }
@@ -88,7 +89,7 @@ export async function excludeMomo(root: string): Promise<"added" | "present" | "
   if (cur.split("\n").some((l) => /^\/?\.momo\/?$/.test(l.trim()))) return "present";
   try {
     await mkdir(path.dirname(file), { recursive: true });
-    await appendFile(file, `${cur && !cur.endsWith("\n") ? "\n" : ""}# OTTO 세션 메모(.momo/memos — 이 맥에만)\n/.momo/\n`);
+    await appendFile(file, `${cur && !cur.endsWith("\n") ? "\n" : ""}# OTTO 세션 메모(.momo/memos — 이 맥에만)\n/.momo/\n`); // i18n-ignore — 저장소 .git/info/exclude 에 쓰는 줄(파일 내용)
     return "added";
   } catch {
     return "skipped";
@@ -138,15 +139,15 @@ async function read(dir: string | null, name: string): Promise<Out> {
   try {
     fh = await open(path.join(dir, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (e) {
-    return code(e) === "ENOENT" ? { ok: true, status: "missing" } : denied("메모 파일을 열지 못했습니다(링크이거나 권한 없음)");
+    return code(e) === "ENOENT" ? { ok: true, status: "missing" } : denied(tr("relay.memoOpenFailedLink"));
   }
   try {
     const st = await fh.stat();
-    if (!st.isFile()) return denied("보통 파일이 아닙니다");
-    if (st.size > MEMO_MAX) return denied(`${MEMO_MAX / 1024}KB 를 넘는 메모라 열지 않습니다`);
+    if (!st.isFile()) return denied(tr("relay.notRegularFile"));
+    if (st.size > MEMO_MAX) return denied(tr("relay.memoTooBigOpen", { kb: MEMO_MAX / 1024 }));
     const buf = await readAll(fh, st.size);
     const text = utf8(buf);
-    if (text === null || buf.includes(0)) return denied("글 파일이 아니라 열지 않습니다");
+    if (text === null || buf.includes(0)) return denied(tr("relay.memoNotText"));
     return { ok: true, status: "ok", name, text, size: buf.length, mtime: st.mtime.toISOString(), sha256: sha256(buf) };
   } finally {
     await fh.close().catch(() => {});
@@ -154,9 +155,9 @@ async function read(dir: string | null, name: string): Promise<Out> {
 }
 
 async function write(root: string, name: string, text: string, base: string | null): Promise<Out> {
-  if (text.includes("\0")) return denied("글에 NUL 문자가 있어 저장하지 않습니다");
+  if (text.includes("\0")) return denied(tr("relay.memoHasNul"));
   const body = Buffer.from(text, "utf8");
-  if (body.length > MEMO_MAX) return denied(`${MEMO_MAX / 1024}KB 를 넘어 저장하지 않습니다`);
+  if (body.length > MEMO_MAX) return denied(tr("relay.memoTooBigSave", { kb: MEMO_MAX / 1024 }));
   const d = await memoDir(root, base === null);
   if (!d.ok) return "error" in d ? d : denied(d.reason);
   if (!d.dir) return { ok: true, status: "missing" };
@@ -172,14 +173,14 @@ async function write(root: string, name: string, text: string, base: string | nu
     const k = code(e);
     if (k === "EEXIST") return { ok: true, status: "exists" };
     if (k === "ENOENT") return { ok: true, status: "missing" };
-    return denied(k === "EACCES" || k === "EPERM" ? "쓸 권한이 없는 메모입니다" : "메모 파일을 열지 못했습니다(링크이거나 보통 파일이 아님)");
+    return denied(k === "EACCES" || k === "EPERM" ? tr("relay.memoNoWrite") : tr("relay.memoOpenFailedNotFile"));
   }
   try {
     const st = await fh.stat();
-    if (!st.isFile()) return denied("보통 파일이 아닙니다");
-    if (st.nlink > 1) return denied("하드 링크된 파일이라 쓰지 않습니다");
+    if (!st.isFile()) return denied(tr("relay.notRegularFile"));
+    if (st.nlink > 1) return denied(tr("relay.memoHardLink"));
     if (base !== null) {
-      if (st.size > MEMO_MAX) return denied(`${MEMO_MAX / 1024}KB 를 넘는 메모라 쓰지 않습니다`);
+      if (st.size > MEMO_MAX) return denied(tr("relay.memoTooBigWrite", { kb: MEMO_MAX / 1024 }));
       const cur = sha256(await readAll(fh, st.size));
       if (cur !== base) return { ok: true, status: "conflict", sha256: cur, size: st.size, mtime: st.mtime.toISOString() };
     }
@@ -211,7 +212,7 @@ async function renameMemo(dir: string | null, name: string, to: string): Promise
   const dest = path.join(dir, to);
   const a = await plainFile(from);
   if (a === null) return { ok: true, status: "missing" };
-  if (a === "bad") return denied("보통 파일이 아닙니다");
+  if (a === "bad") return denied(tr("relay.notRegularFile"));
   const b = await plainFile(dest);
   // 대소문자만 바꾸는 이름(맥 기본 파일 시스템은 같은 파일로 봄)은 같은 파일이면 허락
   if (b !== null && (b === "bad" || b.ino !== a.ino)) return { ok: true, status: "exists" };
@@ -227,11 +228,11 @@ async function trash(dir: string | null, name: string, now = new Date()): Promis
   const from = path.join(dir, name);
   const a = await plainFile(from);
   if (a === null) return { ok: true, status: "missing" };
-  if (a === "bad") return denied("보통 파일이 아닙니다");
+  if (a === "bad") return denied(tr("relay.notRegularFile"));
   const bin = path.join(dir, ".trash");
   try {
     const st = await lstat(bin);
-    if (st.isSymbolicLink() || !st.isDirectory()) return denied(".trash 자리가 진짜 폴더가 아니라 옮기지 않습니다");
+    if (st.isSymbolicLink() || !st.isDirectory()) return denied(tr("relay.memoTrashNotReal"));
   } catch (e) {
     if (code(e) !== "ENOENT") throw e;
     await mkdir(bin);
@@ -247,10 +248,10 @@ export async function answerMemo(m: MemoCommand, log: (s: string) => void = () =
     const r = await memoRoot(m.cwd);
     if (!r.ok) return reply("error" in r ? r : denied(r.reason));
     const needName = m.op !== "list";
-    if (needName && (!m.name || !memoNameOk(m.name))) return reply(denied("메모 이름이 맞지 않습니다"));
-    if (m.op === "rename" && (!m.to || !memoNameOk(m.to))) return reply(denied("새 이름이 맞지 않습니다(.md 로 끝나고 / \\ : 없이)"));
+    if (needName && (!m.name || !memoNameOk(m.name))) return reply(denied(tr("relay.memoBadName")));
+    if (m.op === "rename" && (!m.to || !memoNameOk(m.to))) return reply(denied(tr("relay.memoBadNewName")));
     if (m.op === "write") {
-      if (typeof m.text !== "string" || m.base === undefined) return reply(denied("저장할 글이 없습니다"));
+      if (typeof m.text !== "string" || m.base === undefined) return reply(denied(tr("relay.memoNoText")));
       const out = await write(r.root, m.name!, m.text, m.base);
       log(`메모 ${m.base === null ? "만들기" : "저장"}(${Buffer.byteLength(m.text)}바이트): ${out.status ?? out.error}`);
       return reply(out);
@@ -270,6 +271,6 @@ export async function answerMemo(m: MemoCommand, log: (s: string) => void = () =
   } catch (e) {
     const msg = (e instanceof Error ? e.message : String(e)).slice(0, 200);
     log(`메모 ${m.op} 실패: ${msg}`);
-    return reply({ ok: false, error: `메모를 다루지 못했습니다: ${msg}` });
+    return reply({ ok: false, error: tr("relay.memoFailed", { error: msg }) });
   }
 }

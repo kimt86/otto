@@ -9,6 +9,7 @@ import { open } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { TranscriptItem, TranscriptPage } from "@otto/shared";
+import { t as tr } from "./i18n.ts";
 
 /** 도구 입력·결과는 길면 앞부분만(펼쳐 보는 용도). 요청과 답은 자르지 않는다. */
 const TOOL_TEXT_MAX = 8000;
@@ -84,7 +85,7 @@ export function toolSummary(name: string, input: Json): string {
     case "AskUserQuestion": {
       const qs = Array.isArray(input.questions) ? (input.questions as Json[]) : [];
       out = str(qs[0]?.question);
-      if (out && qs.length > 1) out += ` 외 ${qs.length - 1}개`;
+      if (out && qs.length > 1) out += tr("relay.transcriptMoreQuestions", { count: qs.length - 1 });
       break;
     }
     default:
@@ -104,7 +105,7 @@ function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content
-    .map((c: Json) => (c?.type === "text" ? String(c.text ?? "") : c?.type === "image" ? "[사진]" : ""))
+    .map((c: Json) => (c?.type === "text" ? String(c.text ?? "") : c?.type === "image" ? tr("relay.transcriptPhoto") : ""))
     .filter(Boolean)
     .join("\n");
 }
@@ -129,7 +130,7 @@ export function parseEntry(o: Json): TranscriptItem[] {
   const id = (i: number) => `${uuid}:${i}`;
 
   if (o.type === "system") {
-    return o.subtype === "compact_boundary" ? [{ kind: "notice", id: id(0), at, text: "여기서 이전 대화가 요약되었습니다" }] : [];
+    return o.subtype === "compact_boundary" ? [{ kind: "notice", id: id(0), at, text: tr("relay.transcriptCompacted") }] : [];
   }
   // 작업 중에 보낸 요청은 일반 user 줄 없이 queued_command 로만 남는다(실측). 시스템이 넣은 것은 origin 이 human 이 아님.
   if (o.type === "attachment") {
@@ -170,7 +171,7 @@ export function parseEntry(o: Json): TranscriptItem[] {
     });
     const text = texts.join("\n").trim();
     if (text && SYSTEM_TURN.test(text)) return out;
-    if (INTERRUPTED.test(text)) return [...out, { kind: "notice", id: id(99), at, text: "중단함" }];
+    if (INTERRUPTED.test(text)) return [...out, { kind: "notice", id: id(99), at, text: tr("relay.transcriptInterrupted") }];
     const local = text.match(/^<local-command-stdout>([\s\S]*)<\/local-command-stdout>$/);
     if (local) {
       const body = local[1]!.trim();
@@ -187,7 +188,7 @@ export function parseEntry(o: Json): TranscriptItem[] {
       if (b?.type === "text" && typeof b.text === "string" && b.text.trim()) {
         out.push({ kind: "assistant", id: id(i), at, text: b.text });
       } else if (b?.type === "tool_use") {
-        const name = String(b.name ?? "도구");
+        const name = String(b.name ?? tr("relay.transcriptTool"));
         const input = (b.input && typeof b.input === "object" ? b.input : {}) as Json;
         out.push({ kind: "tool", id: id(i), at, toolUseId: String(b.id ?? ""), name, summary: toolSummary(name, input), input: toolInput(name, input) });
       }

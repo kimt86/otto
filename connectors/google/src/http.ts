@@ -1,5 +1,6 @@
 // Google REST 호출. googleapis 패키지 대신 fetch 로 직접 부른다(D-06 갱신: 쓰는 엔드포인트가 적고, 의존성·로드 시간이 크다).
 import { GoogleAuthError, type GoogleAuth } from "./auth.ts";
+import { t } from "./i18n.ts";
 
 export class GoogleApiError extends Error {
   override name = "GoogleApiError";
@@ -74,7 +75,7 @@ export class GoogleApi {
       await this.sleep(this.retryDelaysMs[i]!);
       res = await send(false);
     }
-    if (res.status === 401) throw new GoogleAuthError("Google 인증 실패 — 설정에서 다시 연결 필요");
+    if (res.status === 401) throw new GoogleAuthError(t("connectors.authFailed"));
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       let message = text.slice(0, 300);

@@ -1,7 +1,7 @@
 // otto-relay ↔ core 프로토콜 (WebSocket, 메시지 하나 = JSON 하나). 양쪽 모두 이 스키마로 검사한다.
 //
 // 흐름:
-//   relay → hello(호스트 토큰) → core 가 확인 → welcome(lastSeq) → relay 가 lastSeq 다음 이벤트부터 재전송
+//   relay → hello(호스트 토큰) → core 가 확인 → welcome(lastSeq, lang) → relay 가 lastSeq 다음 이벤트부터 재전송(lang: 주인 언어 — O-51 ②-2b)
 //   relay → event(seq) …  core → ack(seq)  : 세션 이벤트(hooks)는 relay 가 파일에 쌓았다가 ack 받은 것만 지운다
 //   relay → herdr / snapshot              : herdr 상태는 그때그때의 값이라 쌓지 않는다(재연결 때 snapshot 으로 다시 채움)
 //   relay → perm.request … core → perm.decision → relay → perm.delivered
@@ -756,7 +756,12 @@ export const SessionName = z
 
 export const CoreToRelay = z.discriminatedUnion("t", [
   /** caps: 이 core 가 아는 기능(예: hooks.subagent). 옛 core 는 보내지 않고, 옛 relay 는 이 필드를 버린다. */
-  z.object({ t: z.literal("welcome"), lastSeq: z.number().int().nonnegative(), caps: z.array(z.string().max(40)).max(20).optional() }),
+  /**
+   * lang(O-51 ②-2b): 주인 언어("ko"·"en"). relay 가 앱으로 돌려보내는 사람 글(오류·안내)을 이 언어로 쓴다.
+   * 선택 필드라 caps 없이 보낸다 — 옛 relay 는 버리고 한국어 그대로, 옛 core 는 보내지 않아 relay 는 OTTO_LANGUAGE(없으면 ko).
+   * 모르는 언어 이름이 와도 welcome 을 통째로 버리지 않게 enum 이 아니라 글로 받는다(relay 가 모르면 무시). 연결할 때만 오므로 주인이 언어를 바꾸면 다음 연결부터.
+   */
+  z.object({ t: z.literal("welcome"), lastSeq: z.number().int().nonnegative(), caps: z.array(z.string().max(40)).max(20).optional(), lang: z.string().max(10).optional() }),
   z.object({ t: z.literal("ack"), seq: z.number().int().nonnegative() }),
   /** tokens 묶음을 받아 저장했다(relay 는 그때 읽은 위치를 저장) */
   z.object({ t: z.literal("tokens.ack"), batch: z.string().min(1).max(60) }),

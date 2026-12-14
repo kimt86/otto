@@ -56,7 +56,7 @@ import {
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { decodeRelayShell } from "@otto/shared/shell-wire";
 import type { Repo } from "../db/repo.ts";
-import { t } from "../i18n.ts";
+import { language, t } from "../i18n.ts";
 
 /** ws 가 준 이진 메시지 → 한 덩어리 바이트(조각이면 합친다) */
 export function rawBytes(d: RawData): Uint8Array {
@@ -563,7 +563,7 @@ export class RelayHub {
           this.log(`relay 연결: ${host} v${m.version}`);
         }
         // 이 core 가 아는 기능(서브 에이전트 hook 등) — 옛 relay 는 이 필드를 버린다
-        send({ t: "welcome", lastSeq, caps: [...CORE_CAPS] });
+        send({ t: "welcome", lastSeq, caps: [...CORE_CAPS], lang: language() });
         if (!check) this.sink?.hostUp(host);
         return;
       }

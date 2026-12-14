@@ -1,6 +1,7 @@
 // Claude Code 세션 상태 계산 (순수 함수). herdr 상태와 hooks 이벤트를 시각 순으로 합친다.
 // 이벤트는 늦게 도착할 수 있다(relay 버퍼 재전송) — 상태·요청·답은 각자 더 새로운 시각의 값만 받아들인다.
 import { cleanHerdrTitle, type CcSessionState, type ContextUsage, type HerdrPane, type HerdrStatus, type HookEvent } from "@otto/shared";
+import { t } from "./i18n.ts";
 
 /** 서브 에이전트 하나(SubagentStart·SubagentStop hook 으로, 2026-10-21 S2a 계약 2) */
 export interface CcSubagent {
@@ -245,7 +246,7 @@ export function applyHook(prev: CcSession | undefined, host: string, ev: HookEve
       }
       return withState(s, s.background > 0 ? "working" : "done", at);
     case "StopFailure":
-      return withState({ ...s, background: 0, lastError: ev.error ?? "오류로 멈춤" }, "error", at);
+      return withState({ ...s, background: 0, lastError: ev.error ?? t("connectors.ccStoppedByError") }, "error", at);
     case "Notification":
       if (ev.notificationType === "permission_prompt") return withState(s, "needs_attention", at);
       if (ev.notificationType === "idle_prompt") return withState(s, "waiting_input", at);

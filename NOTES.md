@@ -456,3 +456,9 @@
 - 함정(②-2b coreAgent): 지역 `const t`(mcp/tokens.ts 의 `const t: Stored`)가 같은 함수 뒤에 있으면 앞의 `t()` 가 TDZ 오류 — 그런 파일은 `import { t as tr }`. command/service.ts 되돌리기 알림은 저장된 알림 끝말(「넣었어요」 등)을 떼는데, en 알림은 머리(「Added …」)와 「 — done」을 뗀다(language() 가 en 일 때만).
 - 함정(②-2b g2Hud): 안경 앱 폰 화면 틀(mountUi)은 한 번만 그린다 — 언어가 바뀌면 relabelUi 가 data-i18n·data-i18n-label 을 다시 쓰고 drawn 을 비운다. CSS 안 한국어(진단 「펼치기·접기」 ::after)는 diagCss() 로 따로 넣는다. 템플릿 글 안 CSS 주석은 한글 세기가 화면 글로 센다 — JS 주석으로 옮김.
 - 미리 보기 판(②-2b g2Hud): apps/g2 에서 `npx vite --port <288xx> --strictPort` → mock.html(가짜 글라스, core 없음) · localStorage otto.lang 을 넣고 reload · puppeteer-core(akadia-studio/web/node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js) 420·1280.
+
+## 2026-12-14 영어판 connectors·relay(O-51 ②-2b)
+- relay 언어: core welcome 의 `lang`(선택 칸, caps 안 늘림) → core-link setLanguage. 처음은 OTTO_LANGUAGE(없으면 ko). 할 일·까닭은 open-items O-51 ②-2b connectors·relay.
+- 함정: 한 줄 끝에 `// i18n-ignore` 를 붙일 때 줄이 삼항식 중간이면(`cond ? {…} // … : {…}`) 뒤가 주석이 되어 tsc 가 깨진다 — 윗줄에 따로 단다. 템플릿 글 안(셸 스크립트 등)에는 표지를 못 다니 파일 표지를 쓴다.
+- 함정: connectors 의 actions.ts·docs.ts·text.ts 는 지역 변수 `t`(탭·할 일)가 많다 — `import { t as tr }`. relay 도 `{ t, cmdId }`(메시지 종류)를 써서 전부 tr.
+- 함정: core cc.test 의 welcome 는 toEqual 로 꼭 맞춰 본다 — welcome 에 칸을 더하면 그 시험(3곳)도 고친다.

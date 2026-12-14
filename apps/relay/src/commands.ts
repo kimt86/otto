@@ -33,6 +33,7 @@ import {
   utf8CutEnd,
   type CmdItem,
 } from "@otto/shared";
+import { t as tr } from "./i18n.ts";
 
 export interface CommandScanOptions {
   /** 사용자 Claude Code 폴더(기본 ~/.claude). 시험은 임시 폴더로 */
@@ -268,13 +269,13 @@ async function scanCommands(c: Collector, root: string, cmdDir: string, source: 
 
 /** 세션 폴더(cwd, core 가 아는 값) 기준 장비 명령·스킬 목록(내장 제외) */
 export async function listCommands(cwd: string, o: CommandScanOptions = {}): Promise<CommandsResult> {
-  if (!path.isAbsolute(cwd)) return { ok: false, error: "세션 폴더가 절대 경로가 아닙니다" };
+  if (!path.isAbsolute(cwd)) return { ok: false, error: tr("relay.cwdNotAbsolute") };
   let realCwd: string;
   try {
     realCwd = await realpath(cwd);
-    if (!(await stat(realCwd)).isDirectory()) return { ok: false, error: "세션 폴더가 폴더가 아닙니다" };
+    if (!(await stat(realCwd)).isDirectory()) return { ok: false, error: tr("relay.cwdNotDir") };
   } catch {
-    return { ok: false, error: "세션 폴더를 찾지 못했습니다" };
+    return { ok: false, error: tr("relay.cwdMissing") };
   }
   const c = new Collector(o.limit ?? MAX_CMD_ITEMS - BUILTIN_COMMANDS.length);
   const claudeDir = o.claudeDir ?? path.join(os.homedir(), ".claude");

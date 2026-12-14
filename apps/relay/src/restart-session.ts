@@ -13,6 +13,7 @@ import { isTrustScreen, modeOfScreen, SETTABLE_MODES, type PermissionMode, type 
 import type { ExitHerdr } from "./close-session.ts";
 import { answerExitDialog } from "./exit-dialog.ts";
 import { switchMode } from "./mode-switch.ts";
+import { t as tr } from "./i18n.ts";
 
 export class RestartError extends Error {}
 
@@ -73,29 +74,29 @@ export class SessionRestarter {
 
   async restart(pane: string, sessionId: string): Promise<RestartResult> {
     const before = await this.herdr.paneInfo(pane);
-    if (!before) throw new RestartError("herdr 에 그 pane 이 없습니다");
-    if (before.agent !== "claude") throw new RestartError("그 pane 에 Claude Code 가 없습니다 — 이미 끝나 있었습니다");
-    if (before.status === "working") throw new RestartError("일하는 중이라 다시 띄우지 않았습니다. 끝나거나 멈춘 뒤에 하세요.");
-    if (before.status === "blocked") throw new RestartError("권한·질문에 답을 기다리는 중이라 다시 띄우지 않았습니다. 먼저 답하세요.");
-    if (before.status !== "idle" && before.status !== "done") throw new RestartError("herdr 가 세션 상태를 모르는 중이라 다시 띄우지 않았습니다. 잠시 뒤 다시 하세요.");
+    if (!before) throw new RestartError(tr("relay.restartNoPane"));
+    if (before.agent !== "claude") throw new RestartError(tr("relay.noClaudeInPane"));
+    if (before.status === "working") throw new RestartError(tr("relay.restartWorking"));
+    if (before.status === "blocked") throw new RestartError(tr("relay.restartBlocked"));
+    if (before.status !== "idle" && before.status !== "done") throw new RestartError(tr("relay.restartUnknownState"));
     const wasMode = modeOfScreen(await this.herdr.readVisible(pane).catch(() => ""));
 
     await this.herdr.prompt(pane, "/exit");
     const gone = await this.waitGone(pane);
-    if (!gone.ok) throw new RestartError("다시 띄우기 멈춤 — 터미널에서 확인하세요. /exit 를 보냈지만 Claude Code 가 아직 끝나지 않았습니다.");
-    if (!(await this.waitShellOnly(pane))) throw new RestartError("/exit 뒤에도 옛 프로세스가 남아 있어 다시 띄우지 않았습니다. 터미널에서 확인하세요.");
+    if (!gone.ok) throw new RestartError(tr("relay.restartStill"));
+    if (!(await this.waitShellOnly(pane))) throw new RestartError(tr("relay.restartLeftover"));
     await sleep(this.timing.settleMs);
 
     // 빠져나간 셸에 띄운다. clear 로 앞 화면을 지워 옛 입력칸·결과 줄을 새 것으로 읽지 않게(실측: 스크롤백의 옛 줄이 그대로 보였다)
     const launchedAt = Date.now();
     await this.herdr.sendText(pane, `clear; claude --resume ${sessionId}\n`);
     const up = await this.waitUp(pane, sessionId, launchedAt);
-    if (up === "missing") throw new RestartError("Claude Code 가 그 세션의 대화 기록을 찾지 못했습니다(No conversation found) — 아직 글을 주고받지 않은 세션은 다시 띄울 수 없습니다. 세션 화면에서 새로 띄워 주세요.");
-    if (up === "trust") throw new RestartError("다시 띄우니 폴더 신뢰 질문이 떴습니다. 세션 화면에서 답해 주세요.");
-    if (!up) throw new RestartError("다시 띄웠지만 뜬 표시(상태줄)를 보지 못했습니다. 세션 화면을 확인하세요.");
+    if (up === "missing") throw new RestartError(tr("relay.restartNoConversation"));
+    if (up === "trust") throw new RestartError(tr("relay.restartTrust"));
+    if (!up) throw new RestartError(tr("relay.restartNoStatusLine"));
 
     const out: RestartResult = {};
-    if (gone.movedToBackground) out.note = "돌던 백그라운드 작업은 끄지 않고 백그라운드 세션으로 옮겼습니다(터미널 claude agents 에서 보입니다).";
+    if (gone.movedToBackground) out.note = tr("relay.movedToBackground");
     const version = up.version ?? headerVersion(await this.herdr.readVisible(pane).catch(() => ""));
     if (version) out.version = version;
     const nowMode = modeOfScreen(await this.herdr.readVisible(pane).catch(() => ""));
@@ -104,7 +105,7 @@ export class SessionRestarter {
       const r = await switchMode(this.herdr, pane, wasMode as SettableMode);
       out.modeRestored = r.ok && r.mode === wasMode;
       if (r.ok) out.mode = r.mode;
-      else out.note = [out.note, `권한 모드를 ${wasMode} 로 되돌리지 못했습니다: ${r.error}`].filter(Boolean).join(" ");
+      else out.note = [out.note, tr("relay.restartModeNotRestored", { mode: wasMode, error: String(r.error) })].filter(Boolean).join(" ");
       this.log(`세션 다시 띄움 ${pane} — 권한 모드 ${nowMode}→${wasMode} ${out.modeRestored ? "되돌림" : "못 되돌림"}`);
     }
     return out;
@@ -120,11 +121,11 @@ export class SessionRestarter {
     for (;;) {
       await sleep(this.timing.pollMs);
       const p = await this.herdr.paneInfo(pane).catch(() => undefined);
-      if (p === null) throw new RestartError("/exit 뒤에 pane 까지 사라졌습니다 — 다시 띄울 자리가 없습니다");
+      if (p === null) throw new RestartError(tr("relay.restartPaneGone"));
       if (p && p.agent !== "claude") return { ok: true, movedToBackground: moved };
       if (!moved) {
         const a = await answerExitDialog(this.herdr, pane, Math.min(150, this.timing.pollMs * 3));
-        if (a.kind === "stuck") throw new RestartError(`다시 띄우기 멈춤 — 터미널에서 확인하세요. /exit 때 뜬 창에 답하지 못했습니다(${a.why}). 아무것도 고르지 않았습니다.`);
+        if (a.kind === "stuck") throw new RestartError(tr("relay.restartStuck", { why: a.why }));
         if (a.kind === "answered") {
           moved = true;
           until = Date.now() + this.timing.exitTimeoutMs;

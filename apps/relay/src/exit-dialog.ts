@@ -1,3 +1,4 @@
+import { t as tr } from "./i18n.ts";
 // /exit 때 뜨는 「Background work is running」 창(2026-11-12 사용자: 「무조건 기존 프로세스 백그라운드로 옮기고 종료를 선택하도록」).
 // 돌던 백그라운드 셸·서브 에이전트가 있으면 Claude Code 가 끝내기 전에 묻는다. 실측(11-12 tmux, 2.1.316·2.1.322 같음):
 //    Background work is running
@@ -70,18 +71,18 @@ export async function answerExitDialog(io: ExitDialogIo, pane: string, stepMs = 
   let moves = 0;
   for (;;) {
     const d = parseExitDialog(await io.readVisible(pane).catch(() => ""));
-    if (!d) return moves === 0 ? { kind: "none" } : { kind: "stuck", why: "커서를 옮기는 중에 창이 사라졌습니다" };
-    if (!d.known) return { kind: "stuck", why: "모르는 창이 떴습니다" };
+    if (!d) return moves === 0 ? { kind: "none" } : { kind: "stuck", why: tr("relay.dialogGone") };
+    if (!d.known) return { kind: "stuck", why: tr("relay.dialogUnknown") };
     const target = d.rows.findIndex((r) => TARGET.test(r.text));
-    if (target < 0) return { kind: "stuck", why: "「Move to background and exit」 줄을 찾지 못했습니다" };
+    if (target < 0) return { kind: "stuck", why: tr("relay.dialogNoBackgroundRow") };
     const cursors = d.rows.filter((r) => r.cursor).length;
     const at = d.rows.findIndex((r) => r.cursor);
-    if (cursors !== 1) return { kind: "stuck", why: "창에서 커서 자리를 읽지 못했습니다" };
+    if (cursors !== 1) return { kind: "stuck", why: tr("relay.dialogNoCursor") };
     if (at === target) {
       await io.sendKeys(pane, ["enter"]);
       return { kind: "answered" };
     }
-    if (moves >= d.rows.length + 2) return { kind: "stuck", why: "커서가 고를 줄로 옮겨지지 않았습니다" };
+    if (moves >= d.rows.length + 2) return { kind: "stuck", why: tr("relay.dialogCursorStuck") };
     await io.sendKeys(pane, [at < target ? "down" : "up"]);
     moves++;
     await sleep(stepMs);

@@ -13,6 +13,7 @@
 // 구분선 요청은 API 에 없어 빈 문단의 아래 테두리로 그린다. 표는 insertTable 뒤 칸마다 글을 넣는다(칸 위치는 tableCellIndex).
 // 위치 단위는 UTF-16 — JS 문자열 길이와 같다.
 import type { GoogleApi } from "./http.ts";
+import { t as tr } from "./i18n.ts";
 
 const BASE = "https://docs.googleapis.com/v1/documents";
 const enc = encodeURIComponent;
@@ -98,14 +99,14 @@ export function flattenTabs(doc: Pick<Document, "tabs">): Tab[] {
 /** 탭 고르기: tabId, 또는 이름(같은 이름 먼저, 없으면 대소문자·앞뒤 공백 무시). 없으면 첫 탭. 못 찾으면 오류(있는 탭 이름과 함께) */
 export function pickTab(doc: Pick<Document, "tabs">, ref?: string): Tab {
   const tabs = flattenTabs(doc);
-  if (!tabs.length) throw new Error("문서에 탭이 없음");
+  if (!tabs.length) throw new Error("문서에 탭이 없음"); // i18n-ignore 모델 글
   const want = ref?.trim();
   if (!want) return tabs[0]!;
   const t =
     tabs.find((x) => x.tabProperties.tabId === want) ??
     tabs.find((x) => x.tabProperties.title === want) ??
     tabs.find((x) => (x.tabProperties.title ?? "").trim().toLowerCase() === want.toLowerCase());
-  if (!t) throw new Error(`탭이 없음: ${want} (있는 탭: ${tabs.map((x) => x.tabProperties.title).join(", ")})`);
+  if (!t) throw new Error(`탭이 없음: ${want} (있는 탭: ${tabs.map((x) => x.tabProperties.title).join(", ")})`); // i18n-ignore 모델 글
   return t;
 }
 
@@ -151,7 +152,7 @@ export function tabText(tab: Tab): string {
           out.push(`| ${cells.join(" | ")} |`);
         }
         out.push("");
-      } else if (el.tableOfContents) out.push("(목차)");
+      } else if (el.tableOfContents) out.push("(목차)"); // i18n-ignore 모델 글
     }
   };
   walk(tab.documentTab?.body?.content);
@@ -163,7 +164,7 @@ export function docsApiHint(e: unknown): string | null {
   const m = e instanceof Error ? e.message : String(e);
   if (!/Docs API has not been used|docs\.googleapis\.com.*disabled|SERVICE_DISABLED/i.test(m)) return null;
   const project = /project (\d+)/.exec(m)?.[1];
-  return `Google Docs API 가 OTTO 의 Google Cloud 프로젝트에서 꺼져 있습니다. 사용자이 Cloud 콘솔에서 켜야 합니다: https://console.developers.google.com/apis/api/docs.googleapis.com/overview${project ? `?project=${project}` : ""} (다시 연결은 필요 없음)`;
+  return tr("connectors.docsApiOff", { url: `https://console.developers.google.com/apis/api/docs.googleapis.com/overview${project ? `?project=${project}` : ""}` });
 }
 
 // ── 서식 블록(모모가 주는 것) ──
@@ -204,7 +205,7 @@ export const LIMITS = { blocks: 400, tableCells: 400, chars: 60_000 };
 const HEX = /^#?([0-9a-f]{6})$/i;
 export function rgb(hex: string): { color: { rgbColor: { red: number; green: number; blue: number } } } {
   const m = HEX.exec(hex.trim());
-  if (!m) throw new Error(`색은 #rrggbb 로: ${hex}`);
+  if (!m) throw new Error(`색은 #rrggbb 로: ${hex}`); // i18n-ignore 모델 글
   const n = parseInt(m[1]!, 16);
   const c = (v: number) => Math.round((v / 255) * 1000) / 1000;
   return { color: { rgbColor: { red: c((n >> 16) & 255), green: c((n >> 8) & 255), blue: c(n & 255) } } };
@@ -217,30 +218,30 @@ const inlineText = (t: Inline) => spansOf(t).map((s) => flat(s.text)).join("");
 
 /** 넣은 블록들이 지키는지: 개수·글자 수·표 칸 수·색·링크 */
 export function checkBlocks(blocks: Block[]): string | null {
-  if (!blocks.length) return "넣을 내용이 없음";
-  if (blocks.length > LIMITS.blocks) return `블록이 너무 많음(${blocks.length}, 상한 ${LIMITS.blocks}) — 나눠서`;
+  if (!blocks.length) return "넣을 내용이 없음"; // i18n-ignore 모델 글
+  if (blocks.length > LIMITS.blocks) return `블록이 너무 많음(${blocks.length}, 상한 ${LIMITS.blocks}) — 나눠서`; // i18n-ignore 모델 글
   let chars = 0;
   let cells = 0;
   const spans: Span[] = [];
   for (const b of blocks) {
     if (b.type === "bullets") b.items.forEach((i) => spans.push(...spansOf(i)));
     else if (b.type === "table") {
-      if (!b.rows.length || !b.rows[0]!.length) return "빈 표";
+      if (!b.rows.length || !b.rows[0]!.length) return "빈 표"; // i18n-ignore 모델 글
       cells += b.rows.length * Math.max(...b.rows.map((r) => r.length));
       b.rows.forEach((r) => r.forEach((c) => spans.push(...spansOf(c))));
-      for (const c of [b.headerColor, b.headerTextColor]) if (c && !HEX.test(c)) return `색은 #rrggbb 로: ${c}`;
+      for (const c of [b.headerColor, b.headerTextColor]) if (c && !HEX.test(c)) return `색은 #rrggbb 로: ${c}`; // i18n-ignore 모델 글
     } else if (b.type === "divider") {
-      if (b.color && !HEX.test(b.color)) return `색은 #rrggbb 로: ${b.color}`;
+      if (b.color && !HEX.test(b.color)) return `색은 #rrggbb 로: ${b.color}`; // i18n-ignore 모델 글
     } else spans.push(...spansOf(b.text));
   }
   for (const s of spans) {
     chars += s.text.length;
-    for (const c of [s.color, s.background]) if (c && !HEX.test(c)) return `색은 #rrggbb 로: ${c}`;
-    if (s.link && !/^(https?:\/\/|mailto:)/i.test(s.link)) return `링크는 http(s)·mailto 만: ${s.link}`;
-    if (s.size !== undefined && !(s.size >= 6 && s.size <= 96)) return `글자 크기는 6~96pt: ${s.size}`;
+    for (const c of [s.color, s.background]) if (c && !HEX.test(c)) return `색은 #rrggbb 로: ${c}`; // i18n-ignore 모델 글
+    if (s.link && !/^(https?:\/\/|mailto:)/i.test(s.link)) return `링크는 http(s)·mailto 만: ${s.link}`; // i18n-ignore 모델 글
+    if (s.size !== undefined && !(s.size >= 6 && s.size <= 96)) return `글자 크기는 6~96pt: ${s.size}`; // i18n-ignore 모델 글
   }
-  if (cells > LIMITS.tableCells) return `표 칸이 너무 많음(${cells}, 상한 ${LIMITS.tableCells})`;
-  if (chars > LIMITS.chars) return `글이 너무 김(${chars}자, 상한 ${LIMITS.chars}) — 나눠서`;
+  if (cells > LIMITS.tableCells) return `표 칸이 너무 많음(${cells}, 상한 ${LIMITS.tableCells})`; // i18n-ignore 모델 글
+  if (chars > LIMITS.chars) return `글이 너무 김(${chars}자, 상한 ${LIMITS.chars}) — 나눠서`; // i18n-ignore 모델 글
   return null;
 }
 
@@ -483,18 +484,32 @@ export function inlineMd(s: string): Inline {
   return spans.length === 1 && Object.keys(spans[0]!).length === 1 ? spans[0]!.text : spans;
 }
 
+type BlockKind = "heading" | "paragraph" | "bullets" | "ordered" | "table" | "divider";
+const BLOCK_LABEL: Record<BlockKind, () => string> = {
+  heading: () => tr("connectors.blockHeading"),
+  paragraph: () => tr("connectors.blockParagraph"),
+  bullets: () => tr("connectors.blockBullets"),
+  ordered: () => tr("connectors.blockOrdered"),
+  table: () => tr("connectors.blockTable"),
+  divider: () => tr("connectors.blockDivider"),
+};
+
 /** 카드에 보일 블록 요약: "제목 2 · 문단 5 · 글머리 3(12줄) · 표 1(4×3) · 구분선 1" + 앞 글 */
 export function describeBlocks(blocks: Block[]): string {
-  const n: Record<string, number> = {};
+  const n: Partial<Record<BlockKind, number>> = {};
   let bulletLines = 0;
   const tables: string[] = [];
   for (const b of blocks) {
-    const k = b.type === "title" || b.type === "subtitle" || b.type === "heading" ? "제목" : b.type === "paragraph" ? "문단" : b.type === "bullets" ? (b.ordered ? "번호 목록" : "글머리") : b.type === "table" ? "표" : "구분선";
+    const k: BlockKind = b.type === "title" || b.type === "subtitle" || b.type === "heading" ? "heading" : b.type === "paragraph" ? "paragraph" : b.type === "bullets" ? (b.ordered ? "ordered" : "bullets") : b.type === "table" ? "table" : "divider";
     n[k] = (n[k] ?? 0) + 1;
     if (b.type === "bullets") bulletLines += b.items.length;
     if (b.type === "table") tables.push(`${b.rows.length}×${Math.max(...b.rows.map((r) => r.length))}`);
   }
-  const parts = Object.entries(n).map(([k, v]) => (k === "표" ? `표 ${v}(${tables.join(", ")})` : (k === "글머리" || k === "번호 목록") && bulletLines ? `${k} ${v}(${bulletLines}줄)` : `${k} ${v}`));
+  const parts = (Object.entries(n) as [BlockKind, number][]).map(([k, v]) => {
+    const label = BLOCK_LABEL[k]();
+    if (k === "table") return `${label} ${v}(${tables.join(", ")})`;
+    return (k === "bullets" || k === "ordered") && bulletLines ? `${label} ${v}(${tr("connectors.blockLines", { count: bulletLines })})` : `${label} ${v}`;
+  });
   return parts.join(" · ");
 }
 
@@ -502,8 +517,8 @@ export function describeBlocks(blocks: Block[]): string {
 export function previewBlocks(blocks: Block[]): string {
   return blocks
     .map((b) => {
-      if (b.type === "title") return `[문서 제목] ${inlineText(b.text)}`;
-      if (b.type === "subtitle") return `[부제] ${inlineText(b.text)}`;
+      if (b.type === "title") return `${tr("connectors.blockPreviewTitle")} ${inlineText(b.text)}`;
+      if (b.type === "subtitle") return `${tr("connectors.blockPreviewSubtitle")} ${inlineText(b.text)}`;
       if (b.type === "heading") return `${"#".repeat(b.level)} ${inlineText(b.text)}`;
       if (b.type === "paragraph") return inlineText(b.text);
       if (b.type === "bullets") return b.items.map((x, i) => `${b.ordered ? `${i + 1}.` : "-"} ${inlineText(x)}`).join("\n");

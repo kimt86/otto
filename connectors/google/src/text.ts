@@ -1,5 +1,6 @@
 // 순수 변환 함수: 메일 HTML→텍스트, MIME 메시지 만들기, 주인 시간대(기본 KST) 시간 변환. 모두 단위 테스트 대상.
 import { isoOffset, ownerTimeZone, wallClock, zonedMs } from "@otto/shared/tz";
+import { language, t } from "./i18n.ts";
 
 /** 옛 고정 시간대 이름(기본값). 실제로 쓰는 것은 calendarTimeZone() — 주인 시간대(O-51 ②-1, @otto/shared/tz) */
 export const TZ = "Asia/Seoul";
@@ -92,7 +93,7 @@ export function encodeHeaderValue(s: string): string {
 /** "홍길동 <a@b.com>, c@d.com" → 표시 이름만 인코딩. 주소 형식이 아니면 오류. */
 export function encodeAddressList(list: string): string {
   const parts = splitAddresses(list);
-  if (parts.length === 0) throw new Error("받는 사람이 없음");
+  if (parts.length === 0) throw new Error("받는 사람이 없음"); // i18n-ignore — 준비 단계 오류: 모델이 읽고 고쳐 다시 부른다
   return parts
     .map((p) => {
       const m = p.match(/^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/);
@@ -102,7 +103,7 @@ export function encodeAddressList(list: string): string {
         return `${isAscii(name) ? `"${name.replace(/"/g, "")}"` : encodeHeaderValue(name)} <${m[2]}>`;
       }
       if (/^[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+$/.test(p)) return p;
-      throw new Error(`메일 주소 형식이 아님: ${p}`);
+      throw new Error(`메일 주소 형식이 아님: ${p}`); // i18n-ignore — 준비 단계 오류: 모델이 읽는다
     })
     .join(", ");
 }
@@ -164,7 +165,7 @@ export function toRfc3339(input: string, opts: { endOfDay?: boolean } = {}): str
   const local = s.match(LOCAL_RE);
   if (local) return `${local[1]}T${local[2]}${local[3] ?? ":00"}${isoOffset(zonedMs(local[1]!, `${local[2]}${local[3] ?? ":00"}`))}`;
   if (ZONED_RE.test(s)) return s;
-  throw new Error(`시각 형식이 아님: ${input} (예: 2026-10-20, 2026-10-20T15:00)`);
+  throw new Error(`시각 형식이 아님: ${input} (예: 2026-10-20, 2026-10-20T15:00)`); // i18n-ignore — 준비 단계 오류: 모델이 읽는다
 }
 
 export function addDays(date: string, n: number): string {
@@ -191,7 +192,9 @@ export function kstDate(d: Date): string {
   return d.toLocaleDateString("sv-SE", { timeZone: calendarTimeZone() });
 }
 
-const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"]; // i18n-ignore — 한국어 날짜 글(영어는 아래 EN_*)
+const EN_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** 주인 시간대 기준 연·월·일·요일·시·분 */
 function kstParts(d: Date) {
@@ -201,23 +204,26 @@ function kstParts(d: Date) {
     mo: k.getUTCMonth() + 1,
     d: k.getUTCDate(),
     wd: WEEKDAYS[k.getUTCDay()]!,
+    wdEn: EN_WEEKDAYS[k.getUTCDay()]!,
     hm: `${String(k.getUTCHours()).padStart(2, "0")}:${String(k.getUTCMinutes()).padStart(2, "0")}`,
   };
 }
 
-/** "10월 20일 (화) 15:00" — 주인 시간대 */
+/** "10월 20일 (화) 15:00" — 주인 시간대. 영어는 "Tue, Oct 20 15:00"(O-51 ②-2b) */
 export function formatDateTime(iso: string): string {
   const p = kstParts(new Date(iso));
-  return `${p.mo}월 ${p.d}일 (${p.wd}) ${p.hm}`;
+  if (language() === "en") return `${p.wdEn}, ${EN_MONTHS[p.mo - 1]} ${p.d} ${p.hm}`;
+  return `${p.mo}월 ${p.d}일 (${p.wd}) ${p.hm}`; // i18n-ignore — 한국어 날짜 글
 }
 
 const formatTime = (iso: string) => kstParts(new Date(iso)).hm;
 
-/** "2026년 10월 20일 (화)" — 날짜만(종일 일정, 할 일 마감) */
+/** "2026년 10월 20일 (화)" — 날짜만(종일 일정, 할 일 마감). 영어는 "Tue, Oct 20, 2026" */
 export function formatDate(date: string): string {
   const [y, mo, d] = date.slice(0, 10).split("-").map(Number) as [number, number, number];
-  const wd = WEEKDAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]!;
-  return `${y}년 ${mo}월 ${d}일 (${wd})`;
+  const day = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  if (language() === "en") return `${EN_WEEKDAYS[day]}, ${EN_MONTHS[mo - 1]} ${d}, ${y}`;
+  return `${y}년 ${mo}월 ${d}일 (${WEEKDAYS[day]!})`; // i18n-ignore — 한국어 날짜 글
 }
 
 export interface EventTimeField {
@@ -231,9 +237,9 @@ export interface EventTimeField {
 export function formatEventRange(start: EventTimeField | undefined, end: EventTimeField | undefined): string {
   if (start?.date) {
     const last = end?.date ? addDays(end.date, -1) : start.date;
-    return last === start.date ? `${formatDate(start.date)} 종일` : `${formatDate(start.date)} ~ ${formatDate(last)} 종일`;
+    return last === start.date ? t("connectors.allDay", { date: formatDate(start.date) }) : t("connectors.allDayRange", { from: formatDate(start.date), to: formatDate(last) });
   }
-  if (!start?.dateTime) return "(시간 없음)";
+  if (!start?.dateTime) return t("connectors.noTime");
   const s = formatDateTime(start.dateTime);
   if (!end?.dateTime) return s;
   const sameDay = kstDate(new Date(start.dateTime)) === kstDate(new Date(end.dateTime));
@@ -241,5 +247,5 @@ export function formatEventRange(start: EventTimeField | undefined, end: EventTi
 }
 
 export function truncate(s: string, max: number): string {
-  return s.length <= max ? s : `${s.slice(0, max)}\n…(${s.length - max}자 생략)`;
+  return s.length <= max ? s : `${s.slice(0, max)}\n${t("connectors.truncated", { count: s.length - max })}`;
 }

@@ -19,6 +19,7 @@ import { CoreToRelay, HostName, RELAY_PROTOCOL } from "@otto/shared";
 import { DEFAULTS, PERMISSION_HOOK_TIMEOUT_S, type RelayConfig } from "./config.ts";
 import { addRelayHooks, hookUrl, removeRelayHooks, type Settings } from "./settings-hooks.ts";
 import { addStatusTee, removeStatusTee, teeCommand, teeScript, type StatusLine } from "./statusline-tee.ts";
+import { bootLanguage, t as tr } from "./i18n.ts";
 
 export const LABEL = "com.akadia.otto-relay";
 export const KEYCHAIN_SERVICE = "otto-relay-token";
@@ -88,10 +89,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
     if (a === "--load") load = true;
     else if (a === "--home") home = argv[++i];
     else if (a.startsWith("--home=")) home = a.slice("--home=".length);
-    else if (a.startsWith("--")) throw new InstallError(`모르는 옵션: ${a}`);
+    else if (a.startsWith("--")) throw new InstallError(tr("relay.cliUnknownOption", { option: a }));
     else rest.push(a);
   }
-  if (home === "") throw new InstallError("--home 값이 비었습니다");
+  if (home === "") throw new InstallError(tr("relay.cliEmptyHome"));
   const targetHome = path.resolve(home ?? (env.OTTO_INSTALL_HOME || realHome));
   const relayDir = env.OTTO_RELAY_DIR ? path.resolve(env.OTTO_RELAY_DIR) : path.join(targetHome, ".otto-relay");
   const [cmd, host] = rest;
@@ -158,10 +159,10 @@ export function applyLaunchd(ctx: InstallCtx, action: "load" | "unload", plist: 
 export type InstallOptions = { host: string; token: string; load: boolean; verify?: (url: string, host: string, token: string) => Promise<void> };
 
 export async function install(ctx: InstallCtx, o: InstallOptions): Promise<void> {
-  if (!HostName.safeParse(o.host).success) throw new InstallError("호스트 이름은 영문 소문자·숫자·- (예: macbook-pro)");
-  if (o.token.length < 32) throw new InstallError("토큰이 너무 짧습니다 — 웹앱에서 받은 값을 그대로 붙여 넣으세요");
+  if (!HostName.safeParse(o.host).success) throw new InstallError(tr("relay.cliBadHost"));
+  if (o.token.length < 32) throw new InstallError(tr("relay.cliTokenShort"));
   // 값이 프로세스 인자에 보이지 않게 security -i 의 표준입력으로 넣는다(토큰은 base64url 이라 따옴표 문제 없음)
-  if (!/^[A-Za-z0-9_-]+$/.test(o.token)) throw new InstallError("토큰 형식이 아닙니다");
+  if (!/^[A-Za-z0-9_-]+$/.test(o.token)) throw new InstallError(tr("relay.cliTokenShape"));
   const p = pathsFor(ctx);
 
   const cfg: RelayConfig = { host: o.host, coreUrl: DEFAULTS.coreUrl, hookPort: DEFAULTS.hookPort, holdSeconds: DEFAULTS.holdSeconds };
@@ -172,7 +173,7 @@ export async function install(ctx: InstallCtx, o: InstallOptions): Promise<void>
 
   ctx.log(`2/4 Keychain(${KEYCHAIN_SERVICE})·설정 저장`);
   const r = ctx.exec("security", ["-i"], { input: `add-generic-password -U -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -w ${o.token}\n` });
-  if (r.status !== 0) throw new InstallError(`Keychain 저장 실패: ${r.stderr ?? ""}`);
+  if (r.status !== 0) throw new InstallError(tr("relay.cliKeychainFailed", { error: r.stderr ?? "" }));
   ctx.files.mkdir(ctx.relayDir, 0o700);
   ctx.files.write(p.config, `${JSON.stringify(cfg, null, 2)}\n`, 0o600);
 
@@ -183,7 +184,7 @@ export async function install(ctx: InstallCtx, o: InstallOptions): Promise<void>
   ctx.files.mkdir(p.logsDir);
   ctx.files.mkdir(path.dirname(p.plist));
   ctx.files.write(p.plist, plistText(ctx.repo, ctx.home));
-  if (ctx.exec("plutil", ["-lint", p.plist]).status !== 0) throw new InstallError(`plist 가 올바르지 않습니다: ${p.plist}`);
+  if (ctx.exec("plutil", ["-lint", p.plist]).status !== 0) throw new InstallError(tr("relay.cliBadPlist", { path: p.plist }));
   if (o.load) {
     applyLaunchd(ctx, "load", p.plist);
     ctx.log(`✓ 설치하고 서비스를 띄움: ${o.host} (로그: ${p.logsDir}/relay.log)`);
@@ -199,7 +200,7 @@ export function refreshHooks(ctx: InstallCtx): "updated" | "same" {
   try {
     cfg = JSON.parse(readFileSync(p.config, "utf8")) as RelayConfig;
   } catch {
-    throw new InstallError("설치되어 있지 않습니다 — pnpm relay:install <호스트 이름>");
+    throw new InstallError(tr("relay.cliNotInstalled"));
   }
   const before = readSettings(p);
   const after = withStatusTee(ctx, p, addRelayHooks(before, hookUrl(cfg.hookPort), PERMISSION_HOOK_TIMEOUT_S));
@@ -241,7 +242,7 @@ async function verify(url: string, host: string, token: string): Promise<void> {
     const ws = new WebSocket(url);
     const timer = setTimeout(() => {
       ws.close();
-      reject(new Error("core 응답 없음 — otto-core 가 실행 중인지 확인"));
+      reject(new Error(tr("relay.cliCoreNoReply")));
     }, 5000);
     ws.addEventListener("open", () =>
       ws.send(JSON.stringify({ t: "hello", protocol: RELAY_PROTOCOL, host, token, version: "install-check", epoch: `install-${randomUUID()}` })),
@@ -256,7 +257,7 @@ async function verify(url: string, host: string, token: string): Promise<void> {
     });
     ws.addEventListener("close", (e) => {
       clearTimeout(timer);
-      reject(new Error(e.code === 4001 ? "토큰이 틀렸거나 웹앱에서 해제된 호스트입니다" : `연결이 닫힘 (${e.code} ${e.reason})`));
+      reject(new Error(e.code === 4001 ? tr("relay.cliTokenRejected") : tr("relay.cliClosed", { code: e.code, reason: e.reason })));
     });
     ws.addEventListener("error", () => {
       // close 가 뒤따라 온다
@@ -273,7 +274,7 @@ function readToken(): Promise<string> {
     });
   }
   // 터미널: 입력을 화면에 보이지 않게 받는다
-  process.stdout.write("웹앱 설정 화면에서 받은 호스트 토큰을 붙여 넣고 Enter (화면에 보이지 않음): ");
+  process.stdout.write(tr("relay.cliTokenPrompt"));
   return new Promise((resolve) => {
     let s = "";
     process.stdin.setRawMode(true);
@@ -295,11 +296,13 @@ function readToken(): Promise<string> {
   });
 }
 
-const USAGE = "사용법: pnpm relay:install <호스트 이름> [--home DIR] [--load] | pnpm relay:hooks [--home DIR] | pnpm relay:uninstall [--home DIR] [--load]";
+const USAGE = (): string => tr("relay.cliUsage");
 
 async function main(argv: string[]): Promise<void> {
+  // CLI 는 core 에 붙기 전이라 주인 언어를 모른다 — OTTO_LANGUAGE=en 이면 영어(O-51 ②-2b)
+  bootLanguage();
   const a = parseArgs(argv);
-  if (process.platform !== "darwin") throw new InstallError("지금은 맥에서만 설치합니다");
+  if (process.platform !== "darwin") throw new InstallError(tr("relay.cliMacOnly"));
   const ctx: InstallCtx = {
     home: a.home,
     relayDir: a.relayDir,
@@ -315,7 +318,7 @@ async function main(argv: string[]): Promise<void> {
   if (a.cmd === "install" && a.host) await install(ctx, { host: a.host, token: await readToken(), load: a.load });
   else if (a.cmd === "hooks") refreshHooks(ctx);
   else if (a.cmd === "uninstall") uninstall(ctx, { load: a.load });
-  else throw new InstallError(USAGE);
+  else throw new InstallError(USAGE());
 }
 
 if (import.meta.main) {

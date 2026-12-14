@@ -3,6 +3,7 @@
 // 공유 드라이브 파일도 같은 ID 로 다루도록 supportsAllDrives 를 붙인다.
 import type { GoogleApi } from "./http.ts";
 import { formatDateTime } from "./text.ts";
+import { t as tr } from "./i18n.ts";
 
 const BASE = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
@@ -32,10 +33,10 @@ export const MIME = {
 } as const;
 
 const KIND_LABEL: Record<string, string> = {
-  [MIME.doc]: "문서",
-  [MIME.sheet]: "스프레드시트",
-  [MIME.slides]: "프레젠테이션",
-  [MIME.folder]: "폴더",
+  [MIME.doc]: "문서", // i18n-ignore 모델 글
+  [MIME.sheet]: "스프레드시트", // i18n-ignore 모델 글
+  [MIME.slides]: "프레젠테이션", // i18n-ignore 모델 글
+  [MIME.folder]: "폴더", // i18n-ignore 모델 글
   [MIME.pdf]: "PDF",
 };
 
@@ -128,7 +129,7 @@ export async function findOrCreateFolder(api: GoogleApi, name: string, parentId 
 /** 「나날로그/일기/2026」 같은 경로의 폴더(내 드라이브 맨 위부터 한 칸씩 찾고, 없으면 만든다) — 나날로그 본문 문서(10-30) */
 export async function findOrCreatePath(api: GoogleApi, path: string): Promise<DriveFile> {
   const parts = path.split("/").map((x) => x.trim()).filter(Boolean);
-  if (!parts.length) throw new Error("폴더 경로가 비었습니다");
+  if (!parts.length) throw new Error("폴더 경로가 비었습니다"); // i18n-ignore 개발자 글(core 나날로그가 주는 폴더 경로)
   let parent = "root";
   let f: DriveFile | undefined;
   for (const name of parts) {
@@ -148,11 +149,11 @@ export function trashFile(api: GoogleApi, id: string) {
  * 텍스트 파일은 원래 형식 그대로 올린다. 스프레드시트·프레젠테이션·PDF·오피스·이미지 등은 글로 덮으면 망가지므로 막는다.
  */
 export function replaceTarget(f: DriveFile): { contentType: string; doc: boolean } | { refuse: string } {
-  if (f.capabilities?.canEdit === false) return { refuse: "이 파일은 보기(또는 댓글) 권한만 있어 고칠 수 없음" };
+  if (f.capabilities?.canEdit === false) return { refuse: "이 파일은 보기(또는 댓글) 권한만 있어 고칠 수 없음" }; // i18n-ignore 모델 글
   if (f.mimeType === MIME.doc) return { contentType: "text/plain; charset=UTF-8", doc: true };
   if (f.mimeType.startsWith("text/") || f.mimeType === "application/json") return { contentType: `${f.mimeType}; charset=UTF-8`, doc: false };
-  if (f.mimeType === MIME.sheet) return { refuse: "스프레드시트는 내용 통째 바꾸기를 하지 않음 — 칸 단위로 sheets_update_range·sheets_append_rows(Sheets API)" };
-  return { refuse: `이 형식(${KIND_LABEL[f.mimeType] ?? f.mimeType})은 글로 덮어쓸 수 없음 — Google 문서·텍스트 파일만 고친다` };
+  if (f.mimeType === MIME.sheet) return { refuse: "스프레드시트는 내용 통째 바꾸기를 하지 않음 — 칸 단위로 sheets_update_range·sheets_append_rows(Sheets API)" }; // i18n-ignore 모델 글
+  return { refuse: `이 형식(${KIND_LABEL[f.mimeType] ?? f.mimeType})은 글로 덮어쓸 수 없음 — Google 문서·텍스트 파일만 고친다` }; // i18n-ignore 모델 글
 }
 
 /** 내용 전체 교체. contentType 은 replaceTarget 이 정한 값. */
@@ -166,8 +167,8 @@ export function replaceContent(api: GoogleApi, id: string, content: string, cont
 
 export function describeFile(f: DriveFile): string {
   const kind = KIND_LABEL[f.mimeType] ?? f.mimeType;
-  const when = f.modifiedTime ? `수정 ${formatDateTime(f.modifiedTime)}` : "";
-  const owner = f.owners?.[0]?.displayName ? `  소유자: ${f.owners[0].displayName}` : "";
+  const when = f.modifiedTime ? `수정 ${formatDateTime(f.modifiedTime)}` : ""; // i18n-ignore 모델 글
+  const owner = f.owners?.[0]?.displayName ? `  소유자: ${f.owners[0].displayName}` : ""; // i18n-ignore 모델 글
   return `${f.name}  (${kind}, ${when})${owner}\n  fileId: ${f.id}${f.webViewLink ? `\n  ${f.webViewLink}` : ""}`;
 }
 
@@ -177,7 +178,27 @@ export function describeFile(f: DriveFile): string {
 
 export const SHARE_ROLES = ["reader", "commenter", "writer"] as const;
 export type ShareRole = (typeof SHARE_ROLES)[number];
-export const ROLE_LABEL: Record<string, string> = { owner: "소유자", organizer: "관리자", fileOrganizer: "콘텐츠 관리자", writer: "편집", commenter: "댓글", reader: "보기" };
+/** 권한 이름(승인 카드·공유 목록). getter — 부를 때의 언어로 */
+export const ROLE_LABEL: Record<string, string> = {
+  get owner() {
+    return tr("connectors.roleOwner");
+  },
+  get organizer() {
+    return tr("connectors.roleOrganizer");
+  },
+  get fileOrganizer() {
+    return tr("connectors.roleFileOrganizer");
+  },
+  get writer() {
+    return tr("connectors.roleWriter");
+  },
+  get commenter() {
+    return tr("connectors.roleCommenter");
+  },
+  get reader() {
+    return tr("connectors.roleReader");
+  },
+};
 
 export interface DrivePermission {
   id: string;
@@ -215,8 +236,8 @@ export const userPermission = (perms: DrivePermission[], email: string) => perms
 /** 사람이 읽을 한 줄: 「user@example.com (사용자) — 편집」, 링크 공개 등도 그대로 보여 준다(만들지는 않음) */
 export function describePermission(p: DrivePermission): string {
   const who =
-    p.type === "anyone" ? "링크가 있는 모든 사용자" : p.type === "domain" ? `도메인 ${p.domain ?? ""} 전체` : `${p.emailAddress ?? "(주소 없음)"}${p.displayName ? ` (${p.displayName})` : ""}${p.type === "group" ? " [그룹]" : ""}`;
-  const inherited = p.permissionDetails?.some((d) => d.inherited) ? " · 상위 폴더·공유 드라이브에서 이어받음" : "";
+    p.type === "anyone" ? "링크가 있는 모든 사용자" : p.type === "domain" ? `도메인 ${p.domain ?? ""} 전체` : `${p.emailAddress ?? "(주소 없음)"}${p.displayName ? ` (${p.displayName})` : ""}${p.type === "group" ? " [그룹]" : ""}`; // i18n-ignore 모델 글
+  const inherited = p.permissionDetails?.some((d) => d.inherited) ? " · 상위 폴더·공유 드라이브에서 이어받음" : ""; // i18n-ignore 모델 글
   return `${who} — ${ROLE_LABEL[p.role] ?? p.role}${inherited}`;
 }
 

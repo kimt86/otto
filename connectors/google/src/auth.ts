@@ -1,6 +1,7 @@
 // Google OAuth: 웹 클라이언트 + 인가 코드 흐름 (DECISIONS D-06).
 // 클라이언트 ID/보안 비밀과 refresh token 은 SecretStore(core 에서는 macOS Keychain)에만 둔다.
 // access token 은 메모리에만 두고 만료 직전에 refresh token 으로 다시 받는다.
+import { t } from "./i18n.ts";
 
 /** 비밀값 저장소. core 는 Keychain 구현을, 테스트는 메모리 구현을 넣는다. */
 export interface SecretStore {
@@ -100,8 +101,8 @@ export class GoogleAuth {
   }
 
   async setClient(id: string, secret: string): Promise<void> {
-    if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(id)) throw new Error("클라이언트 ID 형식이 아님 (…apps.googleusercontent.com)");
-    if (!secret.trim()) throw new Error("클라이언트 보안 비밀이 비어 있음");
+    if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(id)) throw new Error(t("connectors.authBadClientId"));
+    if (!secret.trim()) throw new Error(t("connectors.authEmptySecret"));
     await this.opts.secrets.set(this.names.client, JSON.stringify({ id, secret: secret.trim() } satisfies ClientCreds));
     this.emit();
   }
@@ -137,9 +138,9 @@ export class GoogleAuth {
     const refreshToken = typeof body.refresh_token === "string" ? body.refresh_token : "";
     if (email !== this.opts.ownerEmail.toLowerCase()) {
       await this.revoke(refreshToken || String(body.access_token ?? ""));
-      throw new Error(`허용되지 않은 계정: ${email || "(알 수 없음)"}`);
+      throw new Error(t("connectors.authAccountNotAllowed", { email: email || t("connectors.authUnknown") }));
     }
-    if (!refreshToken) throw new Error("Google 이 refresh token 을 주지 않음 — 다시 연결해 보세요");
+    if (!refreshToken) throw new Error(t("connectors.authNoRefreshToken"));
     const scopes = String(body.scope ?? "").split(/\s+/).filter(Boolean);
     const grant: Grant = { refreshToken, email, scopes, connectedAt: new Date(this.now()).toISOString() };
     await this.opts.secrets.set(this.names.grant, JSON.stringify(grant));
@@ -193,7 +194,7 @@ export class GoogleAuth {
 
   private async refresh(): Promise<string> {
     const grant = await this.readJson<Grant>(this.names.grant);
-    if (!grant) throw new GoogleAuthError("Google 이 연결되지 않음");
+    if (!grant) throw new GoogleAuthError(t("connectors.authNotConnected"));
     const client = await this.client();
     try {
       const body = await this.tokenRequest({
@@ -214,7 +215,7 @@ export class GoogleAuth {
         this.needsReconnect = true;
         this.lastError = `${e.code}: ${e.message}`;
         this.emit();
-        throw new GoogleAuthError("Google 연결이 만료·취소됨 — 설정에서 다시 연결 필요");
+        throw new GoogleAuthError(t("connectors.authExpired"));
       }
       throw e;
     }
@@ -248,7 +249,7 @@ export class GoogleAuth {
 
   private async client(): Promise<ClientCreds> {
     const c = await this.readJson<ClientCreds>(this.names.client);
-    if (!c) throw new GoogleAuthError("Google OAuth 클라이언트가 설정되지 않음");
+    if (!c) throw new GoogleAuthError(t("connectors.authNoClient"));
     return c;
   }
 
