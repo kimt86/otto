@@ -121,14 +121,17 @@
 .errands-head .d-rail {
   margin-bottom: var(--s-5);
 }
-.errand .tasks-line__in {
-  padding-right: calc(var(--hit) + var(--s-1));
+/* 줄 링크와 ⋯ 는 나란한 두 칸 — 누름 칸이 겹치지 않는다. ⋯ 칸은 44px 중 12px 를 오른쪽 여백으로 내민다 */
+.errand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--hit) - var(--s-3));
+  column-gap: var(--s-2);
 }
-/* ⋯ 는 줄 링크 밖(링크 안에 단추를 넣지 않는다) — 오른쪽 위 44px 칸 */
+.errand > .errand-tools {
+  grid-column: 1 / -1;
+}
 .errand__more {
-  position: absolute;
-  top: var(--s-1);
-  right: calc(-1 * var(--s-3));
+  margin-top: var(--s-1);
   display: grid;
   place-items: center;
   width: var(--hit);
@@ -147,9 +150,5 @@
   margin: 0;
 }
 .errand .errand-tools {
-  margin-top: calc(-1 * var(--s-3));
   padding-bottom: var(--s-2);
-}
-.errand .errand-tools--name {
-  margin-top: 0;
 }
