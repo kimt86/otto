@@ -2,6 +2,7 @@
 //   명조 입력 한 줄(밑줄형) + 결과 줄(지난 대화 · 프로젝트 · 기록 · 세션 · 화면). 보관함은 나오지 않는다(기록은 레지스트리 앱만 모은다).
 //   빈 글이면 최근에 간 곳과 지난 대화. 못 찾으면 명조 한 문장 + 「OTTO 에게 묻기」(그 글을 OTTO 줄에 채움).
 //   ↑↓ 고르기, Enter 가기, Esc 닫기. 결과 줄은 높이 52(누름 칸 44 이상).
+import { localDay } from "@otto/shared/tz";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records/records-api.ts";
 import { loadRecent, PALETTE_KINDS, pushRecent, RECENT_MAX, recentItems, searchPalette, type PaletteAction, type PaletteItem } from "../palette.ts";
@@ -81,7 +82,7 @@ export function recordItems(apps: Pick<RecordAppInfo, "app" | "label" | "titleFi
 /** 기록 결과를 한 번 모은다(찾기를 열 때). 지난 180일, 앱마다 300줄까지 */
 export async function loadRecordItems(now = Date.now(), a: Pick<typeof recordsApi, "apps" | "list"> = recordsApi): Promise<PaletteItem[]> {
   const { apps } = await a.apps();
-  const from = new Date(now - 180 * 86_400_000 + 9 * 3600_000).toISOString().slice(0, 10);
+  const from = localDay(now - 180 * 86_400_000);
   const mine = apps.filter((x) => x.table && RECORD_LENS[x.app]);
   const lists = await Promise.all(mine.map((x) => a.list(x.app, { from, limit: 300 }).then((r) => [x.app, r.records] as const).catch(() => [x.app, [] as RecordData[]] as const)));
   return recordItems(mine, Object.fromEntries(lists), todayIso(now));

@@ -4,6 +4,7 @@
 //   듣는 중:  화면 전체 종이 판(live-stage.tsx — 테마를 따름, O-25). 접으면 쉬는 중 지면으로 돌아오고 듣기 단추가 「듣는 중」이 된다(누르면 다시 판).
 //   대화 지면 #/heard/talks/<번호>(talk-page.tsx) · 지난 대화 #/heard/talks(/day/<날짜>) · 듣기 설정 시트(listen-settings.tsx — #/heard/device 등 예전 주소는 시트를 그 갈래에 연다).
 // 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(HeardRestBody)은 상태가 없어 시험이 그대로 그린다.
+import { wallClock } from "@otto/shared/tz";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { api, call, type GlanceTalk, type TalkDay, type TalkDayData, type Today } from "../api.ts";
 import { candidatesApi, type Candidate } from "../candidates/candidates-api.ts";
@@ -44,11 +45,10 @@ export function heardEvent(kind: HeardEventKind): void {
 /** 지금 폰 마이크 상태(앱에 하나) */
 export const usePhoneMic = (): PhoneMicState => useSyncExternalStore(phoneMic.subscribe, () => phoneMic.get(), () => phoneMic.get());
 
-const KST = 9 * 3600_000;
 const DOW_LONG = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
 /** 「12월 9일 수요일」 */
 export function todayEyebrow(now: number): string {
-  const d = new Date(now + KST);
+  const d = wallClock(now);
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${DOW_LONG[d.getUTCDay()]}`;
 }
 

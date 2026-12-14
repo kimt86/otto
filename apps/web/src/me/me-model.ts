@@ -1,5 +1,6 @@
 // 「나와 OTTO」(docs/design.md §5.7)의 계산 — 순수 함수만. 화면은 me.tsx.
 // 줄 = 이름 + 오른쪽 지금 값. 값 글은 여기서 짓는다(시험이 그대로 본다).
+import { localDay, wallClock } from "@otto/shared/tz";
 import type { BrainSelection, BrainStatus, CcHost, GoogleStatus, MemoryData, PushState, RhythmSettings, Settings } from "../api.ts";
 import type { SettingsGroup } from "../nav.ts";
 
@@ -179,10 +180,10 @@ export function factsValue(d: Pick<MemoryData, "facts"> | null, recent: number):
 export const coreValue = (d: Pick<MemoryData, "core" | "coreChars"> | null): string =>
   !d ? "" : d.core.length ? `${d.core.length}개 · ${d.coreChars.toLocaleString("ko-KR")}자` : "아직 없음";
 
-/** 「12.9 03:30」 (KST) */
+/** 「12.9 03:30」 (주인 시간대) */
 export function shortWhen(iso: string | null | undefined): string {
   if (!iso) return "";
-  const d = new Date(Date.parse(iso) + 9 * 3600_000);
+  const d = wallClock(Date.parse(iso));
   if (Number.isNaN(d.getTime())) return "";
   return `${d.getUTCMonth() + 1}.${d.getUTCDate()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
@@ -243,7 +244,7 @@ export const auditActor = (actor: string): string => ({ me: "나", cc: "Claude C
 /** 최근 먼저 */
 export const auditSorted = <T extends { ts: string; id: number }>(rows: T[]): T[] => [...rows].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts) || b.id - a.id);
 
-const kstDay = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+const kstDay = (ms: number) => localDay(ms);
 
 /** 줄 값: 「오늘 2 · 마지막 11:14」, 오늘 없으면 「마지막 12.8 18:30」 */
 export function auditValue(rows: { ts: string; id: number }[] | null, now: number): string {

@@ -1,4 +1,4 @@
-// 「시간 따라」 빛(O-44) — 서울 해의 높이를 따라 앱 전체 종이·먹 토큰이 낮 ↔ 밤으로 천천히 넘어간다. docs/design.md §2.1-1.
+// 「시간 따라」 빛(O-44) — 주인 자리(주인 시간대의 대표 도시, 기본 서울) 해의 높이를 따라 앱 전체 종이·먹 토큰이 낮 ↔ 밤으로 천천히 넘어간다. docs/design.md §2.1-1.
 // 망 없이 날짜·시각만으로 해 고도를 계산한다(NOAA 태양 위치 계산식 — NOAA Global Monitoring Laboratory 「Solar Calculator」 스프레드시트와 같은 식).
 // public/theme.js 가 첫 그리기 전에 같은 계산을 한다(인라인 script 는 CSP 에 걸려 파일로 둔다). 둘이 같은 값을 내는지 design/daylight.test.ts 가 본다.
 //
@@ -7,8 +7,138 @@
 //   --dusk   0~1. 낮 한가운데·밤 한가운데 0, 넘어가는 자리 1. 종이는 저녁(dusk)·새벽(dawn) 빛 쪽으로, 글자는 대비를 지키는 쪽으로 간다.
 //   data-daylight="day|night" · data-daylight-tint="dusk|dawn"  — color-scheme·xterm ANSI 처럼 반드시 한쪽으로 정해야 하는 것은 이것을 본다.
 // 글자 대비 AA(4.5)는 모든 단계에서 지킨다: 가운데(종이·먹이 같은 밝기)를 지나지 않고, 넘어가는 자리에서 글자 벌이 한 번에 바뀐다.
+import { DEFAULT_TIME_ZONE, localDay, ownerTimeZone, tzOffsetMs, zonedMs } from "@otto/shared/tz";
 
 export const SEOUL = { lat: 37.5665, lon: 126.978 } as const;
+
+// ── 해를 볼 자리(O-51 ②-2a) ─────────────────────────────
+// 주인 시간대에서 자리를 고른다(위치 권한 없이). 표에 있으면 그 시간대에서 가장 큰 도시, 없으면 시간대 오프셋으로 어림.
+/** 시간대 → 대표 도시 [위도, 경도]. 서울은 SEOUL 그대로(운영 값이 바뀌지 않게) */
+export const SUN_PLACES: Readonly<Record<string, readonly [lat: number, lon: number]>> = {
+  "Asia/Seoul": [SEOUL.lat, SEOUL.lon],
+  "Asia/Tokyo": [35.6762, 139.6503],
+  "Asia/Shanghai": [31.2304, 121.4737],
+  "Asia/Hong_Kong": [22.3193, 114.1694],
+  "Asia/Taipei": [25.033, 121.5654],
+  "Asia/Pyongyang": [39.0392, 125.7625],
+  "Asia/Ulaanbaatar": [47.8864, 106.9057],
+  "Asia/Manila": [14.5995, 120.9842],
+  "Asia/Singapore": [1.3521, 103.8198],
+  "Asia/Kuala_Lumpur": [3.139, 101.6869],
+  "Asia/Jakarta": [-6.2088, 106.8456],
+  "Asia/Bangkok": [13.7563, 100.5018],
+  "Asia/Ho_Chi_Minh": [10.8231, 106.6297],
+  "Asia/Yangon": [16.8409, 96.1735],
+  "Asia/Dhaka": [23.8103, 90.4125],
+  "Asia/Kathmandu": [27.7172, 85.324],
+  "Asia/Kolkata": [19.076, 72.8777],
+  "Asia/Calcutta": [19.076, 72.8777],
+  "Asia/Karachi": [24.8607, 67.0011],
+  "Asia/Tashkent": [41.2995, 69.2401],
+  "Asia/Almaty": [43.222, 76.8512],
+  "Asia/Dubai": [25.2048, 55.2708],
+  "Asia/Tehran": [35.6892, 51.389],
+  "Asia/Riyadh": [24.7136, 46.6753],
+  "Asia/Jerusalem": [31.7683, 35.2137],
+  "Asia/Istanbul": [41.0082, 28.9784],
+  "Asia/Novosibirsk": [55.0084, 82.9357],
+  "Asia/Yekaterinburg": [56.8389, 60.6057],
+  "Asia/Vladivostok": [43.1155, 131.8855],
+  "Europe/Istanbul": [41.0082, 28.9784],
+  "Europe/Moscow": [55.7558, 37.6173],
+  "Europe/Kyiv": [50.4501, 30.5234],
+  "Europe/Kiev": [50.4501, 30.5234],
+  "Europe/Athens": [37.9838, 23.7275],
+  "Europe/Bucharest": [44.4268, 26.1025],
+  "Europe/Helsinki": [60.1699, 24.9384],
+  "Europe/Warsaw": [52.2297, 21.0122],
+  "Europe/Prague": [50.0755, 14.4378],
+  "Europe/Vienna": [48.2082, 16.3738],
+  "Europe/Berlin": [52.52, 13.405],
+  "Europe/Copenhagen": [55.6761, 12.5683],
+  "Europe/Stockholm": [59.3293, 18.0686],
+  "Europe/Oslo": [59.9139, 10.7522],
+  "Europe/Amsterdam": [52.3676, 4.9041],
+  "Europe/Brussels": [50.8503, 4.3517],
+  "Europe/Zurich": [47.3769, 8.5417],
+  "Europe/Rome": [41.9028, 12.4964],
+  "Europe/Paris": [48.8566, 2.3522],
+  "Europe/Madrid": [40.4168, -3.7038],
+  "Europe/Lisbon": [38.7223, -9.1393],
+  "Europe/Dublin": [53.3498, -6.2603],
+  "Europe/London": [51.5074, -0.1278],
+  "Atlantic/Reykjavik": [64.1466, -21.9426],
+  "Africa/Casablanca": [33.5731, -7.5898],
+  "Africa/Lagos": [6.5244, 3.3792],
+  "Africa/Cairo": [30.0444, 31.2357],
+  "Africa/Johannesburg": [-26.2041, 28.0473],
+  "Africa/Nairobi": [-1.2921, 36.8219],
+  "Africa/Addis_Ababa": [8.9806, 38.7578],
+  "America/St_Johns": [47.5615, -52.7126],
+  "America/Halifax": [44.6488, -63.5752],
+  "America/Toronto": [43.6532, -79.3832],
+  "America/New_York": [40.7128, -74.006],
+  "America/Chicago": [41.8781, -87.6298],
+  "America/Mexico_City": [19.4326, -99.1332],
+  "America/Denver": [39.7392, -104.9903],
+  "America/Phoenix": [33.4484, -112.074],
+  "America/Los_Angeles": [34.0522, -118.2437],
+  "America/Vancouver": [49.2827, -123.1207],
+  "America/Anchorage": [61.2181, -149.9003],
+  "America/Bogota": [4.711, -74.0721],
+  "America/Lima": [-12.0464, -77.0428],
+  "America/Caracas": [10.4806, -66.9036],
+  "America/Santiago": [-33.4489, -70.6693],
+  "America/Argentina/Buenos_Aires": [-34.6037, -58.3816],
+  "America/Buenos_Aires": [-34.6037, -58.3816],
+  "America/Sao_Paulo": [-23.5505, -46.6333],
+  "Pacific/Honolulu": [21.3069, -157.8583],
+  "Pacific/Auckland": [-36.8485, 174.7633],
+  "Australia/Sydney": [-33.8688, 151.2093],
+  "Australia/Melbourne": [-37.8136, 144.9631],
+  "Australia/Brisbane": [-27.4698, 153.0251],
+  "Australia/Adelaide": [-34.9285, 138.6007],
+  "Australia/Perth": [-31.9505, 115.8605],
+  UTC: [51.4779, 0],
+  "Etc/UTC": [51.4779, 0],
+};
+
+/** 표에 없는 시간대의 어림 자리: 경도 = 표준시 오프셋(1월·7월 중 작은 쪽) × 15°, 위도 = 7월이 1월보다 늦으면(남반구 서머타임) -35°, 아니면 40° */
+export function sunPlaceOf(tz: string): { lat: number; lon: number } {
+  if (tz === DEFAULT_TIME_ZONE) return SEOUL;
+  const p = SUN_PLACES[tz];
+  if (p) return { lat: p[0], lon: p[1] };
+  try {
+    const jan = tzOffsetMs(Date.UTC(2026, 0, 15), tz);
+    const jul = tzOffsetMs(Date.UTC(2026, 6, 15), tz);
+    const lon = Math.max(-180, Math.min(180, (Math.min(jan, jul) / 3_600_000) * 15));
+    return { lat: jul < jan ? -35 : 40, lon };
+  } catch {
+    return SEOUL;
+  }
+}
+
+/** 지금 주인 시간대의 해 자리 */
+export const sunPlace = (): { lat: number; lon: number } => sunPlaceOf(ownerTimeZone());
+
+/** public/theme.js 가 첫 그리기 전에 읽는 자리(「위도,경도」). 모듈을 못 읽는 theme.js 대신 웹이 써 둔다 */
+export const SUN_KEY = "otto.sun";
+/** 주인 시간대가 정해질 때마다(켤 때 main.tsx · 칠할 때마다 paintDaylight) 자리를 써 둔다 — 값이 같으면 쓰지 않는다 */
+export function rememberSunPlace(storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage): void {
+  rememberSunFor(ownerTimeZone(), storage);
+}
+
+/** 그 시간대의 해 자리를 써 둔다(owner-tz.ts applyOwnerTimeZone 이 부른다). 돌고 있는 「시간 따라」 는 칠할 때마다 ownerTimeZone() 을 읽으므로 따로 고칠 것이 없다 */
+export function rememberSunFor(tz: string, storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage): void {
+  if (!storage) return;
+  const p = sunPlaceOf(tz);
+  const v = `${p.lat},${p.lon}`;
+  try {
+    if (storage.getItem(SUN_KEY) !== v) storage.setItem(SUN_KEY, v);
+  } catch {
+    // 저장소를 못 쓰면 첫 그리기만 서울 자리(곧 paintDaylight 가 바로잡는다)
+  }
+}
 /** 해 고도(도) 이 구간에서 낮 ↔ 밤이 넘어간다. 위 끝 = 낮이 기울기 시작, 아래 끝 = 밤이 다 내려앉음.
  *  서울에서 넘어가기 앞 44~55분 · 뒤 43~54분(2026-12-11·03-20·06-21 해돋이·해넘이를 분 단위로 계산한 출력).
  *  넘어가는 자리(daylight 0.5)는 고도 -1° — 해넘이 0~1분 뒤, 해돋이 0~1분 앞 */
@@ -36,7 +166,7 @@ function solar(ms: number) {
 }
 
 /** 해 고도(도, 대기 굴절 빼고) · 시간각(도, 오전 음수 · 오후 양수) */
-export function sunAt(ms: number, lat: number = SEOUL.lat, lon: number = SEOUL.lon): { elevation: number; hourAngle: number } {
+export function sunAt(ms: number, lat: number = sunPlace().lat, lon: number = sunPlace().lon): { elevation: number; hourAngle: number } {
   const { decl, eqt } = solar(ms);
   const utcMin = (((ms / 60000) % 1440) + 1440) % 1440;
   const tst = (((utcMin + eqt + 4 * lon) % 1440) + 1440) % 1440;
@@ -45,9 +175,9 @@ export function sunAt(ms: number, lat: number = SEOUL.lat, lon: number = SEOUL.l
   return { elevation: 90 - Math.acos(Math.max(-1, Math.min(1, cosZ))) / DEG, hourAngle: ha };
 }
 
-/** 해돋이·해넘이(ms, 고도 -0.833° = 굴절·해 반지름 포함). ymd 는 KST 날짜. 두 번 고쳐 푼다 */
-export function sunTimes(ymd: string, lat: number = SEOUL.lat, lon: number = SEOUL.lon): { rise: number; set: number } {
-  const noonUtc = Date.parse(`${ymd}T12:00:00+09:00`);
+/** 해돋이·해넘이(ms, 고도 -0.833° = 굴절·해 반지름 포함). ymd 는 주인 시간대 날짜. 두 번 고쳐 푼다 */
+export function sunTimes(ymd: string, lat: number = sunPlace().lat, lon: number = sunPlace().lon): { rise: number; set: number } {
+  const noonUtc = zonedMs(ymd, "12:00");
   const solve = (sign: 1 | -1) => {
     let at = noonUtc;
     for (let i = 0; i < 3; i++) {
@@ -55,7 +185,7 @@ export function sunTimes(ymd: string, lat: number = SEOUL.lat, lon: number = SEO
       const cosH = (Math.cos(90.833 * DEG) - Math.sin(lat * DEG) * Math.sin(decl)) / (Math.cos(lat * DEG) * Math.cos(decl));
       const h = Math.acos(Math.max(-1, Math.min(1, cosH))) / DEG;
       const minUtc = 720 - 4 * (lon - sign * h) - eqt; // 그날 UTC 0시부터 분
-      const day0 = Date.parse(`${new Date(noonUtc).toISOString().slice(0, 10)}T00:00:00Z`);
+      const day0 = Date.parse(`${ymd}T00:00:00Z`); // 그 날 남중은 늘 UTC 그 날 안(경도 -180~180)
       at = day0 + minUtc * 60000;
     }
     return at;
@@ -192,15 +322,15 @@ export function tokenAt(name: string, s: Pick<LightState, "side" | "dusk" | "tin
 
 // ── 시각 정하기(미리 보기·시험): ?light=18:40 · ?light=2026-06-21T19:40 · localStorage['otto.lightAt'] ──
 export const LIGHT_AT_KEY = "otto.lightAt";
-/** 「HH:MM」(오늘 KST) 또는 「YYYY-MM-DDTHH:MM」(KST) → 그 시각(ms, 멈춘 시계). 못 읽으면 null */
+/** 「HH:MM」(오늘, 주인 시간대) 또는 「YYYY-MM-DDTHH:MM」(주인 시간대) → 그 시각(ms, 멈춘 시계). 못 읽으면 null */
 export function parseLightAt(v: string | null | undefined, nowMs: number): number | null {
   if (!v) return null;
   const hm = /^(\d{1,2}):(\d{2})$/.exec(v);
   const full = /^(\d{4}-\d{2}-\d{2})T(\d{1,2}):(\d{2})$/.exec(v);
-  const today = new Date(nowMs + 9 * 3600000).toISOString().slice(0, 10);
+  const today = localDay(nowMs);
   const [ymd, h, m] = hm ? [today, hm[1]!, hm[2]!] : full ? [full[1]!, full[2]!, full[3]!] : [null, "", ""];
   if (!ymd) return null;
-  const at = Date.parse(`${ymd}T${h.padStart(2, "0")}:${m}:00+09:00`);
+  const at = /^\d{1,2}$/.test(h) && Number(h) < 24 && Number(m) < 60 ? zonedMs(ymd, `${h.padStart(2, "0")}:${m}`) : NaN;
   return Number.isNaN(at) ? null : at;
 }
 
@@ -231,6 +361,8 @@ const ATTRS = ["data-daylight", "data-daylight-tint"] as const;
 /** <html data-theme="time"> 이면 그 시각의 빛을 단다(React 를 거치지 않고 변수만). 아니면 떼고 null */
 export function paintDaylight(doc: Document = document, at: number = readLightAt() ?? Date.now()): LightState | null {
   const root = doc.documentElement;
+  // 주인 시간대가 바뀌었으면(root.tsx 가 /api/auth/state 로 받음) 다음 첫 그리기(theme.js)도 그 자리로
+  rememberSunPlace(doc.defaultView?.localStorage ?? null);
   if (root.getAttribute("data-theme") !== "time") {
     for (const a of ATTRS) root.removeAttribute(a);
     root.style.removeProperty("--side");

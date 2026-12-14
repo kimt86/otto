@@ -1,4 +1,5 @@
 // 소리 흐름(core g2/sound.ts — 소리 상황 1단계)의 글 — 순수 함수(시험: sounds.test.ts).
+import { localHm } from "@otto/shared/tz";
 import type { PlaceName, SoundRun } from "./api.ts";
 
 export const SOUND_LABEL: Record<string, string> = {
@@ -17,7 +18,7 @@ export function visibleRuns(runs: SoundRun[], o: { hideNoise: boolean; minMinute
   return runs.filter((r) => (!o.hideNoise || r.main !== "noise") && r.minutes >= o.minMinutes);
 }
 
-const hm = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 16);
+const hm = (iso: string) => localHm(Date.parse(iso));
 const mins = (n: number) => (n < 60 ? `${n}분` : `${Math.floor(n / 60)}시간${n % 60 ? ` ${n % 60}분` : ""}`);
 
 /** "14:02~14:20 · 음악 · 18분" */

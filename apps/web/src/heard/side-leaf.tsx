@@ -2,6 +2,7 @@
 //   폰: 판 아래에서 조금 올라온 지면(peek). 끌어올리거나 손잡이를 누르면 반까지. 낱말 셋으로 갈래를 고른다.
 //   넓은 화면: 판 오른쪽 여백 단(360). 세 갈래를 위에서 아래로 다 편다.
 // 명령 결과는 영수증 한 줄(「넣은 것 · 언제·어디서 — 되돌리기」). 후보는 안경에 띄운 약속·기한 — 대화가 끝나면 넣기·버리기로 고른다.
+import { localHm } from "@otto/shared/tz";
 import { useRef, useState, type CSSProperties } from "react";
 import { createDrag, LensRail, Receipt, type RailItem } from "../design/index.ts";
 import { hintLabel, listedHints, type LiveDevice } from "../g2-live.ts";
@@ -17,7 +18,7 @@ export interface SideLeafProps {
   onUndo: (id: number) => void;
 }
 
-const hm = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 16);
+const hm = (iso: string) => localHm(Date.parse(iso));
 
 /** 요점: 지금 상황 한 줄 + 요점 줄 */
 export function LeafPoints({ device }: Pick<SideLeafProps, "device">) {

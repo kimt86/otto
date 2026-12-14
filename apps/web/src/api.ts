@@ -547,7 +547,7 @@ export interface Today {
  * core insights.ts days·day — 대화 정리 묶음(GlanceTalk) 위. 묶음 번호 = 대화 상세 #/heard/talks/<번호>·후보함 talk_ref 와 같은 번호.
  */
 export interface TalkDay {
-  /** YYYY-MM-DD(KST, 묶음이 시작한 날) */
+  /** YYYY-MM-DD(주인 시간대, 묶음이 시작한 날) */
   date: string;
   count: number;
 }

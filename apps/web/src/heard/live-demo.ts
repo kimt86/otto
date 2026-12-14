@@ -5,6 +5,7 @@
 //   흐름: 듣는 중 → 접기(#/heard?demo, 단추 「듣는 중」·자리 줄 숨쉼) → 다시 펴기 → 그만 듣기(자막이 접히며 #/heard?demo=ended).
 // 화면 상태는 heardReduce 가 접는 것과 같은 액션만 쓴다 — 서버에는 아무것도 쓰지 않는다.
 // 자료는 모두 지어낸 것(사람·곳 이름 포함).
+import { localDay } from "@otto/shared/tz";
 import type { Candidate } from "../candidates/candidates-api.ts";
 import type { LiveCaption, LiveDevice, LiveSnapshot, LiveState } from "../g2-live.ts";
 import type { CommandRunView } from "./commands.tsx";
@@ -161,7 +162,7 @@ export function demoTalk(now: number): DemoTalk {
 
 /** 지어낸 회의에서 나온 후보 셋(번호는 음수 — 서버에 보내지 않는다) */
 export function demoCandidates(now: number): Candidate[] {
-  const day = (d: number) => new Date(now + 9 * 3600_000 + d * 86_400_000).toISOString().slice(0, 10);
+  const day = (d: number) => new Date(Date.parse(`${localDay(now)}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
   const base = { talkRef: `talk:${DEMO_TALK_ID}`, talk: null, projectId: null, projectName: null, status: "pending" as const, todoId: null, recordLineId: null, createdAt: iso(now), decidedAt: null };
   return [
     { ...base, id: -1, kind: "todo", text: "들은 것 시안 하나 더 만들기", dueDate: day(2), dueTime: null },

@@ -1,11 +1,11 @@
 // 들은 것 하루 대화 기록(#/heard/talks · #/heard/talks/day/<날짜>)의 순수 계산 — 화면(talks-day.tsx)과 시험이 같이 쓴다.
 // 자료는 core 하루 묶음 API(GET /api/insights/days · /api/insights/days/:date — 대화 정리 묶음 위, F1-4). 모모 talk-cards 카드(종류·보내기·치우기)는 걷었다.
+import { wallClock } from "@otto/shared/tz";
 import type { GlanceTalk } from "./api.ts";
 import { span, talkLine, type SayPart } from "./talk-lines.ts";
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-const KST_MS = 9 * 3600_000;
-const kst = (ms: number) => new Date(ms + KST_MS);
+const kst = (ms: number) => wallClock(ms);
 /** 한국 날짜 YYYY-MM-DD */
 export const kstDay = (ms: number) => kst(ms).toISOString().slice(0, 10);
 const hm = (ms: number) => kst(ms).toISOString().slice(11, 16);

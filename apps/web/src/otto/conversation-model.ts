@@ -3,6 +3,7 @@
 //   - 「오토야 …」는 말 명령 규칙 먼저(routeWake).
 //   - 대화 줄 짓기(buildTurns): 말 · OTTO 말 · 그 아래 영수증 줄(OTTO 가 한 일 = 명령 기록 command_runs, 확인이 필요한 쓰기 = 승인).
 //   - 흘러오는 답을 문장 단위로 가르기(sentencesOf) — 문장마다 페이드로 들어온다.
+import { localDay, localHm, wallClock } from "@otto/shared/tz";
 import type { Approval, Message, Thread } from "../api.ts";
 import { commandsApi, type CommandOutcome, type CommandRunView, type CommandsApi, isWakeText } from "../heard/commands.tsx";
 import { tabLabel, type TabId } from "../nav.ts";
@@ -240,28 +241,27 @@ export function sentencesOf(text: string): string[] {
   return out.filter((s) => s.length > 0);
 }
 
-/** 시각 「09:05」(KST) */
+/** 시각 「09:05」(주인 시간대) */
 export function hhmm(iso: string): string {
   const t = Date.parse(iso);
-  return Number.isNaN(t) ? "" : new Date(t + 9 * 3600_000).toISOString().slice(11, 16);
+  return Number.isNaN(t) ? "" : localHm(t);
 }
 
 /** 날 머리: 오늘이면 null, 어제면 「어제」, 그 밖은 「12월 7일 월」 */
 export function dayHead(iso: string, now: number): string | null {
-  const KST = 9 * 3600_000;
-  const day = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+  const day = (ms: number) => localDay(ms);
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
   if (day(t) === day(now)) return null;
   if (day(t) === day(now - 86_400_000)) return "어제";
-  const d = new Date(t + KST);
+  const d = wallClock(t);
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${"일월화수목금토"[d.getUTCDay()]}`;
 }
 
 /** 같은 날 묶음의 첫 줄마다 날 머리 */
 export function dayKey(iso: string): string {
   const t = Date.parse(iso);
-  return Number.isNaN(t) ? "" : new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
+  return Number.isNaN(t) ? "" : localDay(t);
 }
 
 // ── 답하지 못한 때(J1-6) ─────────────────────────────

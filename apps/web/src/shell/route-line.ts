@@ -15,6 +15,7 @@
 //   할 일로 보낼 때는 날짜·시각을 떼어 dueDate·dueTime 으로 넣고 제목에서 뺀다(splitTodoWhen).
 // 기본 칩은 자리를 따른다(placeIntent): 기록 = 적기, 작업실 프로젝트 방 = 시키기, 그 밖 = 묻기.
 // 줄에 직접 친 글은 「오토야」 없이도 쓰기를 바로 실행한다(명령 API 에 wake:true). 되돌릴 수 없는 일만 core 가 먼저 묻는다(O-14).
+import { localDay, localHm } from "@otto/shared/tz";
 import { askTrim, isQuestion as sharedIsQuestion } from "@otto/shared/ask";
 import { AuthError, call } from "../api.ts";
 import { commandsApi, type CommandOutcome } from "../heard/commands.tsx";
@@ -114,7 +115,7 @@ const WEEK = "일월화수목금토";
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const addDay = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** 한국 날짜 YYYY-MM-DD */
-export const kstToday = (now: number = Date.now()): string => new Date(now + 9 * 3600_000).toISOString().slice(0, 10);
+export const kstToday = (now: number = Date.now()): string => localDay(now);
 /** 날짜 말 뒤 조사(에·까지·에는·안에·전에) */
 const JOSA = "(?:까지는|까지|에는|에|은|는|\\s*안에|\\s*전에)?";
 
@@ -265,7 +266,7 @@ export function todoReceipt(w: TodoWhen, r: { todo: { id: number; title: string 
 export const shortWhen = (when: string): string => (/^(다음|이번)\s*주 /.test(when) ? when.replace(/([일월화수목금토])요일/, "$1") : when);
 
 /** 한국 시각 HH:MM */
-export const kstNow = (now: number = Date.now()): string => new Date(now + 9 * 3600_000).toISOString().slice(11, 16);
+export const kstNow = (now: number = Date.now()): string => localHm(now);
 
 /** 길 고르기가 부르는 것(시험은 가짜를 넣는다). 기본은 진짜 API */
 export interface LineDeps {

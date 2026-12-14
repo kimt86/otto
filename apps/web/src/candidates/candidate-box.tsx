@@ -2,6 +2,7 @@
 // 줄마다: 종류(할 일·약속·기록) · 글 · 날짜(있으면) · 어느 대화에서 나왔나 한 줄(누르면 #/heard/talks/<id>) · 넣기·버리기.
 // 부품은 상태 없다(목록·누르는 중 번호를 prop 으로). 단추 일은 candidateActions — 시험은 이것을 가짜 API 로 부른다.
 // 넣기·버리기는 pending 줄에만 단추가 있다(이미 넣은·버린 줄은 표시만 — U44 대화 상세는 모든 상태를 보인다).
+import { wallClock } from "@otto/shared/tz";
 import { talkHash } from "../nav.ts";
 import { Button } from "../ui/button.tsx";
 import type { Candidate, CandidatesApi } from "./candidates-api.ts";
@@ -10,7 +11,6 @@ import "./candidates.css";
 const KIND_KO: Record<Candidate["kind"], string> = { todo: "할 일", promise: "약속", record: "기록" };
 export const candidateKindText = (k: Candidate["kind"]) => KIND_KO[k] ?? k;
 
-const KST = 9 * 3600_000;
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 「어느 대화에서 나왔나」 한 줄: "12월 8일(화) 14:05 대화, 주간 회의" · 대화가 없으면(손으로 넣은 후보) null */
@@ -20,7 +20,7 @@ export function candidateSource(c: Pick<Candidate, "talk">): string | null {
   const when = Number.isNaN(t)
     ? null
     : (() => {
-        const d = new Date(t + KST);
+        const d = wallClock(t);
         return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${DAYS[d.getUTCDay()]}) ${d.toISOString().slice(11, 16)}`;
       })();
   const head = when ? `${when} 대화` : "대화";

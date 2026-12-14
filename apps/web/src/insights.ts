@@ -1,11 +1,11 @@
 // 대화 정리 #/now/talks(docs/insights.md)의 계산(순수 함수). 화면은 들은 것 대화 지면(heard/talk-page.tsx).
 // 기간 칩 → 한국 날짜 범위, 목록을 날짜 머리로 묶기, 항목 수 글, 할 일 줄의 상태(올릴 수 있나·승인 기다림 등). 시각은 모두 한국 시각.
+import { localDay, localHm } from "@otto/shared/tz";
 import type { GlanceTalk, InsightCounts, InsightDetail, InsightTodo } from "./api.ts";
 
-const KST = 9 * 3600_000;
 const DAY_MS = 86_400_000;
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+const kstDate = (ms: number) => localDay(ms);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
 /** 들은 대화 주소(2026-10-28 G2 화면 대화 칸으로 옮김 — nav.ts) */
@@ -79,7 +79,7 @@ export function dueShort(d: string): string {
 }
 
 /** 근거 시각 14:05 */
-export const refTime = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(11, 16);
+export const refTime = (iso: string) => localHm(Date.parse(iso));
 
 /**
  * 상세의 항목 정리 상태 글 + "다시 정리" 버튼을 띄울지. "정리 중"은 서버가 실제로 줄에 세웠을 때(pending)만 —

@@ -1,5 +1,6 @@
 // 설정 리듬 칸(U30)의 모델: 칸 목록, 칸 값 읽기, 칸 하나 고침 → PUT /api/settings/rhythm 조각. 화면(settings.tsx RhythmCard)은 이것만 부른다
 // (apps/web 시험엔 DOM 이 없어 단추 일을 함수로 뗌 — NOTES 함정).
+import { wallClock } from "@otto/shared/tz";
 import type { RhythmPatch, RhythmSettings, RhythmState } from "./api.ts";
 
 export type RhythmField = "weekdayBriefing" | "weekdayWrap" | "weekendBriefing" | "weekendWrap" | "quietFrom" | "quietTo" | "suggestCap";
@@ -114,7 +115,7 @@ export async function commitDraft(drafts: RhythmDrafts, f: RhythmField, save: (f
 /** 다음 예정 한 줄(「다음 브리핑 12월 9일 08:00」) */
 export function nextLine(state: RhythmState): string {
   const f = (iso: string) => {
-    const d = new Date(Date.parse(iso) + 9 * 3600_000);
+    const d = wallClock(Date.parse(iso));
     return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
   };
   return `다음 브리핑 ${f(state.next.briefing)}, 다음 정리 ${f(state.next.wrap)}`;
