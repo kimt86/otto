@@ -20,6 +20,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { t as tr } from "../i18n.ts";
 import { ACCOUNT_RE, type AsideCli, type AsideInspect, type AsideProfiles, type AsideSessionInfo } from "./aside-cli.ts";
 import { errandFacts, resultLine, settle, type Errand } from "./errand.ts";
 import type { AsideRoutine, RoutineRead } from "./routines.ts";
@@ -100,8 +101,8 @@ export const NAME_MAX = 80;
  * Aside 가 세션을 지웠을 때 대화에 남기는 오류(12-04): 「저장 안 함」(ephemeral) 세션은 끝나고 15~20분 뒤 Aside 가 지운다
  * (데몬 로그 「Purged … ephemeral session(s)」). 그 뒤 resume·inspect 는 「Session not found」. 웹은 이 글로 시작하면 입력칸 대신 「새로 맡기기」를 보인다.
  */
-export const ASIDE_GONE = "Aside 가 이 세션을 지웠습니다";
-const GONE_TEXT = `${ASIDE_GONE}. 이어서 말할 수 없으니 새로 맡겨 주세요.`;
+export const ASIDE_GONE = "Aside 가 이 세션을 지웠습니다"; // i18n-ignore — 표지 글(DB 에 남고 core·웹이 startsWith 로 맞춰 봄)
+const GONE_TEXT = `${ASIDE_GONE}. 이어서 말할 수 없으니 새로 맡겨 주세요.`; // i18n-ignore — 표지 글(DB 에 남고 core·웹이 startsWith 로 맞춰 봄)
 export const isSessionGone = (e: string | null | undefined): boolean => !!e && /session not found/i.test(e);
 
 export class TaskError extends Error {
@@ -234,7 +235,7 @@ export class TaskService {
       publish: deps.publish,
       audit: deps.audit,
       log: deps.log ?? (() => {}),
-      unavailable: deps.unavailable ?? "맥서버에 Aside CLI 가 없습니다",
+      unavailable: deps.unavailable ?? tr("coreWork.workTaskUnavailableDefault"),
       waitSec: deps.waitSec ?? 5,
       pollMs: deps.pollMs ?? 3000,
       turnMaxMs: deps.turnMaxMs ?? 30 * 60_000,
@@ -276,10 +277,10 @@ export class TaskService {
 
   /** 이름 바꾸기(OTTO 안에서만 — Aside CLI 에 세션 이름 명령이 없다). 뒤에 Aside 가 제목을 주어도 덮지 않는다 */
   rename(chatId: string, title: string, actor = "me"): Errand {
-    if (!this.chat(chatId)) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    if (!this.chat(chatId)) throw new TaskError(404, tr("coreWork.workTaskChatNotFound"));
     const t = title.replace(/\s+/g, " ").trim();
-    if (!t) throw new TaskError(400, "이름이 비었습니다");
-    if (t.length > NAME_MAX) throw new TaskError(400, `이름은 ${NAME_MAX}자까지`);
+    if (!t) throw new TaskError(400, tr("coreWork.workTaskNameEmpty"));
+    if (t.length > NAME_MAX) throw new TaskError(400, tr("coreWork.workTaskNameTooLong", { max: NAME_MAX }));
     // updated_at 은 그대로 — 차례·「확인함」(updatedAt 에 묶임)이 흔들리지 않게
     this.db.prepare("UPDATE aside_chats SET title = ?, title_mine = 1 WHERE id = ?").run(t, chatId);
     this.d.audit(actor, "aside.rename", chatId, { chars: t.length });
@@ -290,7 +291,7 @@ export class TaskService {
   /** 고정 · 고정 풀기 */
   pin(chatId: string, on: boolean, actor = "me"): Errand {
     const c = this.chat(chatId);
-    if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    if (!c) throw new TaskError(404, tr("coreWork.workTaskChatNotFound"));
     if (!!c.pinnedAt !== on) {
       this.db.prepare("UPDATE aside_chats SET pinned_at = ? WHERE id = ?").run(on ? this.iso() : null, chatId);
       this.d.audit(actor, on ? "aside.pin" : "aside.unpin", chatId, {});
@@ -361,7 +362,7 @@ export class TaskService {
   /** 「확인함」: 확인 필요 심부름을 끝남 묶음으로(지금 updatedAt 에 묶음 — 새로 움직이면 다시 확인 필요가 될 수 있다) */
   errandSeen(id: string, actor = "me"): Errand {
     const c = this.chat(id);
-    if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    if (!c) throw new TaskError(404, tr("coreWork.workTaskChatNotFound"));
     this.db.prepare("INSERT INTO aside_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(seenKey(id), c.updatedAt);
     this.d.audit(actor, "aside.seen", id, {});
     this.d.publish("tasks.updated", { chatId: id, status: c.status });
@@ -439,14 +440,14 @@ export class TaskService {
   private checkProject(projectId: string | null | undefined): string | null {
     if (projectId === null || projectId === undefined || projectId === "") return null;
     const r = this.db.prepare("SELECT id, archived_at FROM projects WHERE id = ?").get(projectId) as { id: string; archived_at: string | null } | undefined;
-    if (!r) throw new TaskError(400, "모르는 프로젝트입니다");
+    if (!r) throw new TaskError(400, tr("coreWork.workTaskUnknownProject"));
     return r.id;
   }
 
   /** 대화를 다른 프로젝트로 옮기기(null 은 「그 밖」). 대화에서 만든 대본도 같이 옮긴다 */
   setProject(chatId: string, projectId: string | null, actor = "me"): AsideChat {
     const c = this.chat(chatId);
-    if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    if (!c) throw new TaskError(404, tr("coreWork.workTaskChatNotFound"));
     const pid = this.checkProject(projectId);
     this.db.prepare("UPDATE aside_chats SET project_id = ? WHERE id = ?").run(pid, chatId);
     this.db.prepare("UPDATE aside_scripts SET project_id = ? WHERE chat_id = ?").run(pid, chatId);
@@ -515,17 +516,17 @@ export class TaskService {
   /** 맡기기 전 프로필 확인: 꼴 · 목록에 있는지 · 열려 있는지 */
   private checkAccount(account: string | null | undefined): string | null {
     if (account === null || account === undefined) return null;
-    if (!ACCOUNT_RE.test(account)) throw new TaskError(400, "프로필 값이 맞지 않습니다");
+    if (!ACCOUNT_RE.test(account)) throw new TaskError(400, tr("coreWork.workTaskBadProfile"));
     const p = this.prof?.v.profiles.find((x) => x.account === account);
-    if (!p) throw new TaskError(400, "모르는 프로필입니다 — 목록을 새로 읽어 주세요");
-    if (!p.connected) throw new TaskError(409, `「${p.label}」 프로필이 Aside 에서 열려 있지 않습니다`);
+    if (!p) throw new TaskError(400, tr("coreWork.workTaskUnknownProfile"));
+    if (!p.connected) throw new TaskError(409, tr("coreWork.workTaskProfileClosed", { label: p.label }));
     return account;
   }
 
   // ── 대화 ─────────────────────────────
 
   private need(): AsideCli {
-    if (!this.cli || this.closed) throw new TaskError(409, `Aside 를 쓸 수 없습니다 — ${this.d.unavailable}`);
+    if (!this.cli || this.closed) throw new TaskError(409, tr("coreWork.workTaskAsideUnavailable", { why: this.d.unavailable }));
     return this.cli;
   }
 
@@ -548,10 +549,10 @@ export class TaskService {
   start(text: string, account?: string | null, opts: { projectId?: string | null } = {}): AsideChat {
     const cli = this.need();
     const t = text.trim();
-    if (!t) throw new TaskError(400, "맡길 말이 비었습니다");
+    if (!t) throw new TaskError(400, tr("coreWork.workTaskTextEmpty"));
     const acc = this.checkAccount(account) ?? this.prof?.v.defaultAccount ?? null;
     const pid = this.checkProject(opts.projectId);
-    if (this.runningCount() >= this.d.maxRunning) throw new TaskError(409, `하는 중인 일이 ${this.d.maxRunning}개라 더 맡길 수 없습니다 — 하나가 끝나면 다시`);
+    if (this.runningCount() >= this.d.maxRunning) throw new TaskError(409, tr("coreWork.workTaskTooManyStart", { count: this.d.maxRunning }));
     const id = randomUUID();
     const at = this.iso();
     this.db
@@ -570,13 +571,13 @@ export class TaskService {
   say(chatId: string, text: string): AsideChat {
     const cli = this.need();
     const c = this.chat(chatId);
-    if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    if (!c) throw new TaskError(404, tr("coreWork.workTaskChatNotFound"));
     const t = text.trim();
-    if (!t) throw new TaskError(400, "말이 비었습니다");
-    if (c.status === "running") throw new TaskError(409, "아직 하는 중입니다 — 끼어들어 말하거나 멈춘 뒤에 보내세요");
-    if (!c.asideId) throw new TaskError(409, "Aside 세션이 열리지 않은 대화라 이어 말할 수 없습니다 — 새로 맡기세요");
-    if (c.error?.startsWith(ASIDE_GONE)) throw new TaskError(409, `${ASIDE_GONE} — 새로 맡겨 주세요`);
-    if (this.runningCount() >= this.d.maxRunning) throw new TaskError(409, `하는 중인 일이 ${this.d.maxRunning}개라 더 보낼 수 없습니다 — 하나가 끝나면 다시`);
+    if (!t) throw new TaskError(400, tr("coreWork.workTaskMessageEmpty"));
+    if (c.status === "running") throw new TaskError(409, tr("coreWork.workTaskStillRunning"));
+    if (!c.asideId) throw new TaskError(409, tr("coreWork.workTaskNoSession"));
+    if (c.error?.startsWith(ASIDE_GONE)) throw new TaskError(409, tr("coreWork.workTaskGone"));
+    if (this.runningCount() >= this.d.maxRunning) throw new TaskError(409, tr("coreWork.workTaskTooManySend", { count: this.d.maxRunning }));
     const at = this.iso();
     this.db.prepare("UPDATE aside_chats SET status = 'running', error = NULL, progress = NULL, turn_at = ?, updated_at = ? WHERE id = ?").run(at, at, chatId);
     this.addMessage(chatId, "me", "say", t);
@@ -590,11 +591,11 @@ export class TaskService {
   async steer(chatId: string, text: string): Promise<void> {
     const cli = this.need();
     const c = this.chat(chatId);
-    if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
+    if (!c) throw new TaskError(404, tr("coreWork.workTaskChatNotFound"));
     const t = text.trim();
-    if (!t) throw new TaskError(400, "말이 비었습니다");
-    if (c.status !== "running") throw new TaskError(409, "하는 중이 아닙니다 — 그냥 보내면 이어 말합니다");
-    if (!c.asideId) throw new TaskError(409, "Aside 세션을 여는 중입니다 — 잠시 뒤에 끼어드세요");
+    if (!t) throw new TaskError(400, tr("coreWork.workTaskMessageEmpty"));
+    if (c.status !== "running") throw new TaskError(409, tr("coreWork.workTaskNotRunningSend"));
+    if (!c.asideId) throw new TaskError(409, tr("coreWork.workTaskOpening"));
     this.d.audit("me", "aside.steer", chatId, { asideId: c.asideId, chars: t.length });
     await cli.steer(c.asideId, t, c.account);
     this.addMessage(chatId, "me", "steer", t);
@@ -605,8 +606,8 @@ export class TaskService {
   async stop(chatId: string): Promise<void> {
     const cli = this.need();
     const c = this.chat(chatId);
-    if (!c) throw new TaskError(404, "대화를 찾을 수 없습니다");
-    if (c.status !== "running") throw new TaskError(409, "하는 중이 아닙니다");
+    if (!c) throw new TaskError(404, tr("coreWork.workTaskChatNotFound"));
+    if (c.status !== "running") throw new TaskError(409, tr("coreWork.workTaskNotRunning"));
     this.stopWanted.add(chatId);
     this.d.audit("me", "aside.stop", chatId, { asideId: c.asideId });
     if (c.asideId) await cli.stop(c.asideId, c.account);
@@ -641,7 +642,7 @@ export class TaskService {
       }
       if (r.outcome !== "timed_out") {
         if (asideId && isSessionGone(r.error) && !r.answer) return this.finish(chatId, { answer: null, error: GONE_TEXT });
-        this.finish(chatId, { answer: r.answer, error: r.error ?? `Aside 가 「${r.outcome}」로 끝냈습니다` });
+        this.finish(chatId, { answer: r.answer, error: r.error ?? tr("coreWork.workTaskEndedAs", { outcome: r.outcome }) });
         return;
       }
       this.schedule(chatId, this.d.pollMs, before);
@@ -710,7 +711,7 @@ export class TaskService {
       this.d.audit("core", "aside.stop", c.id, { asideId: c.asideId, reason: "turn_max" });
       void this.cli.stop(c.asideId, c.account).catch((e: unknown) => this.d.log(`Aside 멈추기 실패: ${msg(e)}`));
     }
-    this.finish(c.id, { answer: null, error: `한 번에 ${mins}분을 넘겨 멈췄습니다` });
+    this.finish(c.id, { answer: null, error: tr("coreWork.workTaskTurnTimeout", { mins }) });
   }
 
   private finish(chatId: string, r: { answer: string | null; error: string | null; title?: string | null }): void {
@@ -722,7 +723,7 @@ export class TaskService {
     let error: string | null = null;
     if (stopped) {
       status = "stopped";
-      this.addMessage(chatId, "aside", "stopped", "멈췄습니다");
+      this.addMessage(chatId, "aside", "stopped", tr("coreWork.workTaskStopped"));
     } else if (r.error && !r.answer) {
       status = "failed";
       error = r.error.slice(0, 2000);
@@ -806,7 +807,7 @@ export class TaskService {
       const at = this.iso();
       const created = x.createdAt ?? msgs[0]?.at ?? at;
       const updated = x.updatedAt ?? msgs.at(-1)?.at ?? created;
-      const title = x.title?.trim() || (msgs[0] ? titleOf(msgs[0].text) : "Aside 대화");
+      const title = x.title?.trim() || (msgs[0] ? titleOf(msgs[0].text) : tr("coreWork.workTaskChatTitle"));
       this.db
         .prepare(
           "INSERT INTO aside_chats (id, aside_id, account, source, title, status, turn_at, synced_at, created_at, updated_at) VALUES (?, ?, ?, 'aside', ?, ?, ?, ?, ?, ?)",
@@ -870,8 +871,8 @@ export class TaskService {
   /** 대본 저장. 프로필은 만든 대화의 것을 따른다(대화 없이 저장하면 Aside 기본) */
   saveScript(b: { name: string; code: string; chatId?: string | null | undefined }): AsideScript {
     const name = b.name.trim();
-    if (!name) throw new TaskError(400, "대본 이름이 비었습니다");
-    if (!b.code.trim()) throw new TaskError(400, "대본이 비었습니다");
+    if (!name) throw new TaskError(400, tr("coreWork.workTaskScriptNameEmpty"));
+    if (!b.code.trim()) throw new TaskError(400, tr("coreWork.workTaskScriptEmpty"));
     const from = b.chatId ? this.chat(b.chatId) : null;
     const account = b.chatId ? (from?.account ?? null) : (this.prof?.v.defaultAccount ?? null);
     const at = this.iso();
@@ -886,11 +887,11 @@ export class TaskService {
 
   updateScript(id: number, b: { name?: string | undefined; code?: string | undefined }): AsideScript {
     const cur = this.script(id);
-    if (!cur) throw new TaskError(404, "대본을 찾을 수 없습니다");
+    if (!cur) throw new TaskError(404, tr("coreWork.workTaskScriptNotFound"));
     const name = b.name === undefined ? cur.name : b.name.trim().slice(0, NAME_MAX);
-    if (!name) throw new TaskError(400, "대본 이름이 비었습니다");
+    if (!name) throw new TaskError(400, tr("coreWork.workTaskScriptNameEmpty"));
     const code = b.code ?? cur.code;
-    if (!code.trim()) throw new TaskError(400, "대본이 비었습니다");
+    if (!code.trim()) throw new TaskError(400, tr("coreWork.workTaskScriptEmpty"));
     this.db.prepare("UPDATE aside_scripts SET name = ?, code = ?, updated_at = ? WHERE id = ?").run(name, code, this.iso(), id);
     this.d.audit("me", "aside.script.edit", String(id), { chars: code.length });
     this.scriptChanged(id);
@@ -898,7 +899,7 @@ export class TaskService {
   }
 
   deleteScript(id: number): void {
-    if (!this.script(id)) throw new TaskError(404, "대본을 찾을 수 없습니다");
+    if (!this.script(id)) throw new TaskError(404, tr("coreWork.workTaskScriptNotFound"));
     this.db.prepare("DELETE FROM aside_script_runs WHERE script_id = ?").run(id);
     this.db.prepare("DELETE FROM aside_scripts WHERE id = ?").run(id);
     this.d.audit("me", "aside.script.delete", String(id), {});
@@ -909,9 +910,9 @@ export class TaskService {
   runScript(id: number): ScriptRun {
     const cli = this.need();
     const sc = this.script(id);
-    if (!sc) throw new TaskError(404, "대본을 찾을 수 없습니다");
-    if (sc.lastRun?.status === "running") throw new TaskError(409, "이 대본은 이미 도는 중입니다");
-    if (this.replRunning >= this.d.maxRepl) throw new TaskError(409, `대본이 이미 ${this.d.maxRepl}개 도는 중입니다 — 끝나면 다시`);
+    if (!sc) throw new TaskError(404, tr("coreWork.workTaskScriptNotFound"));
+    if (sc.lastRun?.status === "running") throw new TaskError(409, tr("coreWork.workTaskScriptRunning"));
+    if (this.replRunning >= this.d.maxRepl) throw new TaskError(409, tr("coreWork.workTaskTooManyScripts", { count: this.d.maxRepl }));
     const r = this.db.prepare("INSERT INTO aside_script_runs (script_id, status, started_at) VALUES (?, 'running', ?)").run(id, this.iso());
     const runId = Number(r.lastInsertRowid);
     this.d.audit("me", "aside.repl", String(id), { run: runId, chars: sc.code.length, account: sc.account });
@@ -962,11 +963,11 @@ export class TaskService {
     }
     for (const c of this.listChats(1000).filter((x) => x.status === "running")) {
       if (c.asideId && this.cli) this.schedule(c.id, 1000);
-      else this.finish(c.id, { answer: null, error: "OTTO 가 다시 켜져 이어 받지 못했습니다" });
+      else this.finish(c.id, { answer: null, error: tr("coreWork.workTaskRestartChat") });
     }
     const n = this.db
-      .prepare("UPDATE aside_script_runs SET status = 'failed', error = 'OTTO 가 다시 켜져 결과를 받지 못했습니다', ended_at = ? WHERE status = 'running'")
-      .run(this.iso()).changes;
+      .prepare("UPDATE aside_script_runs SET status = 'failed', error = ?, ended_at = ? WHERE status = 'running'")
+      .run(tr("coreWork.workTaskRestartScript"), this.iso()).changes;
     if (n) this.d.log(`끝나지 않은 대본 실행 ${n}개를 실패로 닫음`);
   }
 

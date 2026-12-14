@@ -4,7 +4,8 @@
 // 쓰기는 모두 감사 로그(records.* — 값은 남기지 않고 칸 이름만: 일기 본문 같은 글이 로그에 남지 않게)와 이벤트 records.changed.
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
-import type { FieldDef, RecordAppDef, RecordRegistry } from "./registry.ts";
+import { t } from "../i18n.ts";
+import { type FieldDef, koLabelOf, type RecordAppDef, type RecordRegistry } from "./registry.ts";
 
 export type RecordValue = string | number | boolean | string[] | null;
 export type RecordInput = Record<string, unknown>;
@@ -148,7 +149,7 @@ export class RecordStore {
   /** 표가 있는 앱만(없으면 unknown_app) */
   app(app: string): RecordAppDef & { table: string } {
     const def = this.registry.get(app);
-    if (!def?.table) throw new RecordError("unknown_app", `기록 앱이 없어요: ${app}`);
+    if (!def?.table) throw new RecordError("unknown_app", t("coreWork.recordsErrNoApp", { app }));
     return def as RecordAppDef & { table: string };
   }
 
@@ -166,60 +167,61 @@ export class RecordStore {
     };
     if (TEXTISH.has(f.type)) {
       if (v === null || v === undefined) return "";
-      if (typeof v !== "string" && typeof v !== "number") return bad("글자가 아니에요");
+      if (typeof v !== "string" && typeof v !== "number") return bad(t("coreWork.recordsErrNotText"));
       const s = f.type === "markdown" || f.type === "longtext" ? String(v) : String(v).trim();
-      if (s.length > (TEXT_MAX[f.type] ?? 1_000)) return bad("너무 길어요");
+      if (s.length > (TEXT_MAX[f.type] ?? 1_000)) return bad(t("coreWork.recordsErrTooLong"));
       return s;
     }
     if (empty(v)) return f.type === "bool" ? 0 : f.type === "list" ? "[]" : null;
     switch (f.type) {
       case "date":
-        return typeof v === "string" && isIsoDate(v.trim()) ? v.trim() : bad("날짜는 YYYY-MM-DD");
+        return typeof v === "string" && isIsoDate(v.trim()) ? v.trim() : bad(t("coreWork.recordsErrDate"));
       case "time":
-        return typeof v === "string" && TIME.test(v.trim()) ? v.trim() : bad("시각은 HH:MM");
+        return typeof v === "string" && TIME.test(v.trim()) ? v.trim() : bad(t("coreWork.recordsErrTime"));
       case "duration": {
         const d = parseDuration(v);
-        if (d === false || d === null) return bad("시간은 초(숫자) 또는 mm:ss·h:mm:ss·분");
-        if (f.positive && d <= 0) return bad("0보다 커야 해요");
+        if (d === false || d === null) return bad(t("coreWork.recordsErrDuration"));
+        if (f.positive && d <= 0) return bad(t("coreWork.recordsErrPositive"));
         return d;
       }
       case "number":
       case "int":
       case "rating": {
         const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[,\s원₩]/g, "")) : NaN;
-        if (!Number.isFinite(n)) return bad("숫자가 아니에요");
-        if (f.type !== "number" && !Number.isInteger(n)) return bad("정수가 아니에요");
+        if (!Number.isFinite(n)) return bad(t("coreWork.recordsErrNotNumber"));
+        if (f.type !== "number" && !Number.isInteger(n)) return bad(t("coreWork.recordsErrNotInt"));
         if (f.type === "rating" && (n < 1 || n > 5)) return bad("1~5");
-        if (f.positive && n <= 0) return bad("0보다 커야 해요");
+        if (f.positive && n <= 0) return bad(t("coreWork.recordsErrPositive"));
         return n;
       }
       case "bool":
         if (typeof v === "boolean") return v ? 1 : 0;
         if (v === 0 || v === 1) return v;
-        return bad("참·거짓이 아니에요");
+        return bad(t("coreWork.recordsErrNotBool"));
       case "select": {
-        if (typeof v !== "string") return bad("글자가 아니에요");
+        if (typeof v !== "string") return bad(t("coreWork.recordsErrNotText"));
         const s = v.trim();
-        const o = f.options?.find((x) => x.value === s) ?? f.options?.find((x) => x.label === s);
-        return o ? o.value : bad(`고를 수 있는 값: ${(f.options ?? []).map((x) => x.label).join("·")}`);
+        // 이름으로 고른 값은 지금 언어 이름과 한국어 이름 둘 다 받는다(한국어 한 줄·옛 입력)
+        const o = f.options?.find((x) => x.value === s) ?? f.options?.find((x) => x.label === s || koLabelOf(x) === s);
+        return o ? o.value : bad(t("coreWork.recordsErrChoices", { list: (f.options ?? []).map((x) => x.label).join("·") }));
       }
       case "list": {
         const arr = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : null;
-        if (!arr || !arr.every((x) => typeof x === "string")) return bad("글자 목록이 아니에요");
+        if (!arr || !arr.every((x) => typeof x === "string")) return bad(t("coreWork.recordsErrNotList"));
         const clean = [...new Set((arr as string[]).map((x) => x.trim()).filter(Boolean))];
-        if (clean.length > 100) return bad("너무 많아요");
+        if (clean.length > 100) return bad(t("coreWork.recordsErrTooMany"));
         return JSON.stringify(clean);
       }
       case "ref": {
         const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
-        if (!Number.isInteger(n) || n <= 0) return bad("기록 번호가 아니에요");
+        if (!Number.isInteger(n) || n <= 0) return bad(t("coreWork.recordsErrNotRecordId"));
         const target = f.ref ? this.registry.get(f.ref) : undefined;
-        if (!target?.table) return bad("잇는 앱이 없어요");
-        if (!this.db.prepare(`SELECT 1 FROM ${target.table} WHERE id = ?`).get(n)) return bad(`${target.label} ${n}번이 없어요`);
+        if (!target?.table) return bad(t("coreWork.recordsErrNoRefApp"));
+        if (!this.db.prepare(`SELECT 1 FROM ${target.table} WHERE id = ?`).get(n)) return bad(t("coreWork.recordsErrRefMissing", { label: target.label, n }));
         return n;
       }
       default:
-        return bad(`모르는 칸 종류 ${String(f.type)}`);
+        return bad(t("coreWork.recordsErrUnknownType", { type: String(f.type) }));
     }
   }
 
@@ -228,14 +230,14 @@ export class RecordStore {
     const problems: string[] = [];
     const out: Values = { cols: new Map(), json: new Map(), keys: [] };
     const byKey = new Map(def.fields.map((f) => [f.key, f]));
-    for (const k of Object.keys(input)) if (!byKey.has(k)) problems.push(`모르는 칸: ${k}`);
+    for (const k of Object.keys(input)) if (!byKey.has(k)) problems.push(t("coreWork.recordsErrUnknownField", { k }));
     for (const f of def.fields) {
       const has = Object.prototype.hasOwnProperty.call(input, f.key);
       let v = has ? input[f.key] : undefined;
       if (mode === "create" && empty(v) && f.default !== undefined) v = f.default;
       if (mode === "patch" && !has) continue;
       if (f.required && empty(v)) {
-        problems.push(`${f.label}(${f.key}): 꼭 채워야 해요`);
+        problems.push(t("coreWork.recordsErrRequired", { label: f.label, key: f.key }));
         continue;
       }
       const c = this.cell(f, v, problems);
@@ -320,8 +322,8 @@ export class RecordStore {
 
   private lineCheck(v: unknown): number | null {
     if (v === undefined || v === null) return null;
-    if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) throw new RecordError("invalid", "sourceLineId 가 줄 번호가 아니에요");
-    if (!this.getLine(v)) throw new RecordError("invalid", `한 줄 ${v}번이 없어요`);
+    if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) throw new RecordError("invalid", t("coreWork.recordsErrSourceLineId"));
+    if (!this.getLine(v)) throw new RecordError("invalid", t("coreWork.recordsErrNoLine", { n: v }));
     return v;
   }
 
@@ -348,8 +350,8 @@ export class RecordStore {
     const args: SqlValue[] = [];
     const dcol = this.col(def, def.dateField);
     const ecol = this.col(def, def.endDateField);
-    for (const [k, v] of [["from", q.from], ["to", q.to]] as const) if (v !== undefined && !isIsoDate(v)) throw new RecordError("invalid", `${k} 는 YYYY-MM-DD`);
-    if ((q.from || q.to) && !dcol) throw new RecordError("invalid", `${def.label}은 날짜 범위로 고를 수 없어요`);
+    for (const [k, v] of [["from", q.from], ["to", q.to]] as const) if (v !== undefined && !isIsoDate(v)) throw new RecordError("invalid", t("coreWork.recordsErrRangeDate", { k }));
+    if ((q.from || q.to) && !dcol) throw new RecordError("invalid", t("coreWork.recordsErrNoRangeList", { label: def.label }));
     if (dcol && q.to) {
       where.push(`${dcol} <= ?`);
       args.push(q.to);
@@ -377,13 +379,13 @@ export class RecordStore {
     const vals = this.values(def, input, "create");
     const extId = normExtId(opts.extId);
     const line = this.lineCheck(opts.sourceLineId);
-    if (extId && this.getByExtId(app, extId)) throw new RecordError("invalid", `같은 ext_id 가 이미 있어요: ${extId}`);
-    const t = now();
+    if (extId && this.getByExtId(app, extId)) throw new RecordError("invalid", t("coreWork.recordsErrExtIdDup", { extId }));
+    const ts = now();
     const json = [...vals.json].map(([c, b]) => [c, this.mergeJson("{}", b)] as const);
     const cols = [...vals.cols.keys(), ...json.map(([c]) => c), "source_line_id", "ext_id", "created_at", "updated_at"];
     const r = this.db
       .prepare(`INSERT INTO ${def.table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`)
-      .run(...vals.cols.values(), ...json.map(([, v]) => v), line, extId, t, t);
+      .run(...vals.cols.values(), ...json.map(([, v]) => v), line, extId, ts, ts);
     const id = Number(r.lastInsertRowid);
     this.changed(opts.actor ?? "me", "created", def, id, { fields: vals.keys, extId, sourceLineId: line });
     return this.get(app, id)!;
@@ -419,7 +421,7 @@ export class RecordStore {
    */
   upsertByExtId(app: string, extId: unknown, input: RecordInput, opts: { actor?: string; sourceLineId?: unknown } = {}): { record: RecordRow; created: boolean } {
     const e = normExtId(extId);
-    if (!e) throw new RecordError("invalid", "ext_id 가 비었어요");
+    if (!e) throw new RecordError("invalid", t("coreWork.recordsErrExtIdEmpty"));
     const had = this.getByExtId(app, e);
     if (had) return { record: this.update(app, had.id, input, opts)!, created: false };
     return { record: this.create(app, input, { ...opts, extId: e }), created: true };
@@ -455,7 +457,7 @@ export class RecordStore {
     const extId = normExtId(opts.extId);
     if (extId) {
       const other = this.getByExtId(app, extId);
-      if (other && other.id !== id) throw new RecordError("invalid", `같은 ext_id 가 이미 있어요: ${extId}`);
+      if (other && other.id !== id) throw new RecordError("invalid", t("coreWork.recordsErrExtIdDup", { extId }));
     }
     const raw = this.db.prepare(`SELECT * FROM ${def.table} WHERE id = ?`).get(id) as Record<string, unknown>;
     const json = [...vals.json].map(([c, b]) => [c, this.mergeJson(raw[c], b)] as const);
@@ -473,11 +475,11 @@ export class RecordStore {
 
   addLine(l: { text: string; via: LineVia; receivedAt?: string; parsed?: unknown; status?: LineStatus }, actor = "me"): RecordLine {
     const text = l.text.trim();
-    if (!text) throw new RecordError("invalid", "한 줄이 비었어요");
-    if (text.length > 5_000) throw new RecordError("invalid", "한 줄이 너무 길어요");
-    if (!LINE_VIAS.includes(l.via)) throw new RecordError("invalid", `via 는 ${LINE_VIAS.join("·")}`);
+    if (!text) throw new RecordError("invalid", t("coreWork.recordsErrLineEmpty"));
+    if (text.length > 5_000) throw new RecordError("invalid", t("coreWork.recordsErrLineLong"));
+    if (!LINE_VIAS.includes(l.via)) throw new RecordError("invalid", t("coreWork.recordsErrVia", { list: LINE_VIAS.join("·") }));
     const status = l.status ?? "pending";
-    if (!LINE_STATUSES.includes(status)) throw new RecordError("invalid", `status 는 ${LINE_STATUSES.join("·")}`);
+    if (!LINE_STATUSES.includes(status)) throw new RecordError("invalid", t("coreWork.recordsErrStatus", { list: LINE_STATUSES.join("·") }));
     const r = this.db
       .prepare("INSERT INTO record_lines (text, via, received_at, parsed_json, status) VALUES (?, ?, ?, ?, ?)")
       .run(text, l.via, l.receivedAt ?? now(), l.parsed === undefined ? null : JSON.stringify(l.parsed), status);
@@ -504,7 +506,7 @@ export class RecordStore {
   }
 
   setLineStatus(id: number, status: LineStatus, parsed?: unknown, actor = "me"): RecordLine | undefined {
-    if (!LINE_STATUSES.includes(status)) throw new RecordError("invalid", `status 는 ${LINE_STATUSES.join("·")}`);
+    if (!LINE_STATUSES.includes(status)) throw new RecordError("invalid", t("coreWork.recordsErrStatus", { list: LINE_STATUSES.join("·") }));
     const r =
       parsed === undefined
         ? this.db.prepare("UPDATE record_lines SET status = ? WHERE id = ?").run(status, id)
@@ -535,7 +537,7 @@ export class RecordStore {
 
   /** 그날(YYYY-MM-DD) 날마다 쓰기를 기대하는 앱(daily) 중 기록이 하나도 없는 것 — 저녁 정리(U31) */
   gaps(date: string): Gap[] {
-    if (!isIsoDate(date)) throw new RecordError("invalid", "날짜는 YYYY-MM-DD");
+    if (!isIsoDate(date)) throw new RecordError("invalid", t("coreWork.recordsErrDate"));
     return this.tableApps()
       .filter((d) => d.daily && d.dateField)
       .filter((d) => !this.db.prepare(`SELECT 1 FROM ${d.table} WHERE ${this.col(d, d.dateField)} = ? LIMIT 1`).get(date))
@@ -544,7 +546,7 @@ export class RecordStore {
 
   /** 가계부 한 달 합계. 지출은 kind=expense 만, 수입은 kind=income 만(이체는 빠짐), 통화별 */
   ledgerMonth(month: string, currency = "KRW"): LedgerMonthSummary {
-    if (!MONTH.test(month)) throw new RecordError("invalid", "달은 YYYY-MM");
+    if (!MONTH.test(month)) throw new RecordError("invalid", t("coreWork.recordsErrMonth"));
     const r = this.db
       .prepare(
         `SELECT COALESCE(SUM(CASE WHEN kind = 'expense' THEN amount END), 0) AS expense,
@@ -562,8 +564,8 @@ export class RecordStore {
     const dcol = this.col(def, def.dateField);
     const where: string[] = [];
     const args: SqlValue[] = [];
-    for (const [k, v] of [["from", q.from], ["to", q.to]] as const) if (v !== undefined && !isIsoDate(v)) throw new RecordError("invalid", `${k} 는 YYYY-MM-DD`);
-    if ((q.from || q.to) && !dcol) throw new RecordError("invalid", `${def.label}은 날짜 범위로 셀 수 없어요`);
+    for (const [k, v] of [["from", q.from], ["to", q.to]] as const) if (v !== undefined && !isIsoDate(v)) throw new RecordError("invalid", t("coreWork.recordsErrRangeDate", { k }));
+    if ((q.from || q.to) && !dcol) throw new RecordError("invalid", t("coreWork.recordsErrNoRangeCount", { label: def.label }));
     if (q.from) {
       where.push(`${dcol} >= ?`);
       args.push(q.from);
@@ -574,7 +576,7 @@ export class RecordStore {
     }
     for (const [k, v] of Object.entries(q.where ?? {})) {
       const f = def.fields.find((x) => x.key === k);
-      if (!f) throw new RecordError("invalid", `모르는 칸: ${k}`);
+      if (!f) throw new RecordError("invalid", t("coreWork.recordsErrUnknownField", { k }));
       const problems: string[] = [];
       const c = this.cell(f, v, problems);
       if (c === undefined) throw new RecordError("invalid", problems.join(" / "), problems);
@@ -584,7 +586,7 @@ export class RecordStore {
     let expr = "COUNT(*)";
     if (q.agg === "sum") {
       const f = def.fields.find((x) => x.key === q.field);
-      if (!f?.summable) throw new RecordError("invalid", `합할 수 없는 칸: ${q.field ?? "(없음)"}`);
+      if (!f?.summable) throw new RecordError("invalid", t("coreWork.recordsErrNotSummable", { field: q.field ?? t("coreWork.recordsNone") }));
       expr = `COALESCE(SUM(${this.expr(f)}), 0)`;
     }
     const r = this.db.prepare(`SELECT ${expr} AS v FROM ${def.table}${where.length ? ` WHERE ${where.join(" AND ")}` : ""}`).get(...args) as { v: number };

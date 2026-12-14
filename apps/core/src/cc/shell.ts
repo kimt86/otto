@@ -6,6 +6,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import type { RelayHub, ShellListReply, ShellSink } from "./hub.ts";
 
 /** out.data: UTF-8 바이트(relay 가 보낸 한 덩어리 — 글자 중간에서 잘리지 않는다) */
@@ -86,12 +87,12 @@ export class ShellService implements ShellSink {
     const created = shellId === null;
     const id = shellId ?? randomBytes(12).toString("base64url");
     const at = created && cwd ? { cwd } : {};
-    if (!this.hub.sendShell(host, { t: "shell.open", shellId: id, ...size, ...at })) return { ok: false, error: `${host} relay 가 연결되어 있지 않습니다` };
+    if (!this.hub.sendShell(host, { t: "shell.open", shellId: id, ...size, ...at })) return { ok: false, error: t("coreWork.ccRelayNotConnected", { host }) };
     const k = key(host, id);
     const prev = this.viewers.get(k);
     if (prev) {
-      this.left(host, id, prev, "다른 창에서 열림");
-      prev.listener({ kind: "closed", reason: "다른 창에서 이 셸을 열었습니다" });
+      this.left(host, id, prev, "다른 창에서 열림"); // i18n-ignore — 감사 로그 까닭
+      prev.listener({ kind: "closed", reason: t("coreWork.ccShellOpenedElsewhere") });
     }
     this.viewers.set(k, { listener, actor, openedAt: this.now(), inputs: 0, bytes: 0 });
     if (created) {
@@ -127,7 +128,7 @@ export class ShellService implements ShellSink {
   leave(host: string, shellId: string, listener: (e: ShellEvent) => void): void {
     const v = this.viewers.get(key(host, shellId));
     if (!v || v.listener !== listener) return;
-    this.left(host, shellId, v, "화면을 떠남");
+    this.left(host, shellId, v, "화면을 떠남"); // i18n-ignore — 감사 로그 까닭
     this.hub.sendShell(host, { t: "shell.detach", shellId });
   }
 
@@ -156,8 +157,8 @@ export class ShellService implements ShellSink {
     for (const [k, v] of [...this.viewers]) {
       if (!k.startsWith(`${host}/`)) continue;
       const shellId = k.slice(host.length + 1);
-      this.left(host, shellId, v, "relay 끊김");
-      v.listener({ kind: "closed", reason: `${host} relay 연결이 끊겼습니다. 다시 붙으면 이어서 쓸 수 있습니다.` });
+      this.left(host, shellId, v, "relay 끊김"); // i18n-ignore — 감사 로그 까닭
+      v.listener({ kind: "closed", reason: t("coreWork.ccShellRelayLost", { host }) });
     }
   }
 

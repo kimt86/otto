@@ -1,4 +1,5 @@
 // 프로젝트 OTTO 한 줄(U42a, docs/migration.md §3.3 「요약(CURRENT.md 「## 요약」, 없으면 OTTO 한 줄)」).
+// i18n-ignore-file — 모델 지시문·재료 글(사람에게 안 보임) — 지시문은 askOnce 가 withAnswerLanguage 로 감쌈
 // 상태 문서 요약이 없는 프로젝트만 light 모델에 한 번 물어 한 줄을 만든다. 캐시: kv `projects.oneline.<id>` = { line, fp, at }.
 //  - 같은 재료(fp — 이름·저장소·최근 지시·맡긴 일 제목)면 다시 묻지 않는다.
 //  - 재료가 바뀌어도 REFRESH_MIN_MS(1시간) 안이면 지난 줄 그대로(방을 열 때마다 모델을 부르지 않게). 하루가 넘으면 재료가 같아도 다시.

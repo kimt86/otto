@@ -6,6 +6,7 @@
 //   멈춤(사용자가 멈춤)·맥에서 직접 한 대화(source aside)는 알리지 않는다(마스터는 O-33 로 뺐다 — 옛 master 줄은 otto 로 읽음).
 //   ref 는 대화 id + 이번 차례 시작 시각 — 같은 차례를 두 번 알리지 않는다(알림 엔진 ref UNIQUE).
 // 결제·메시지 보내기·로그인 같은 확인은 Aside 가 대화 안에서 묻고 사용자의 다음 말을 기다린다 — OTTO 는 그 물음을 「확인 필요」로 올릴 뿐 대신 답하지 않는다.
+import { t as tr } from "../i18n.ts";
 import type { AsideChat, AsideMessage } from "./service.ts";
 
 export type ErrandState = "check" | "running" | "done" | "stopped";
@@ -105,7 +106,7 @@ export function settle(f: ErrandFacts, o: { seen: boolean; updatedAt: string; no
  */
 export function errandFacts(c: Pick<AsideChat, "status" | "error">, last: Pick<AsideMessage, "role" | "kind"> | null, answer: string | null): ErrandFacts {
   const result = resultLine(answer);
-  if (c.status === "failed") return { state: "check", settled: false, why: "failed", ask: c.error ? cut(c.error.replace(/\s+/g, " "), 140) : "실패했어요", result };
+  if (c.status === "failed") return { state: "check", settled: false, why: "failed", ask: c.error ? cut(c.error.replace(/\s+/g, " "), 140) : tr("coreWork.workErrandFailed"), result };
   if (c.status === "running") return { state: "running", settled: false, why: null, ask: null, result };
   if (c.status === "done" && last?.role === "aside" && last.kind === "answer") {
     const a = askParts(answer);
@@ -122,8 +123,8 @@ export function errandNotice(e: Errand): { kind: "my_turn"; live: boolean; title
   const base = { kind: "my_turn" as const, url, tag: `errand-${e.id}`, ref: `errand:${e.id}:${e.turnAt ?? e.updatedAt}` };
   const title = cut(e.title.replace(/\s+/g, " "), 60);
   if (e.state === "check") {
-    const head = e.why === "consent" ? "심부름 · 승인이 필요해요" : e.why === "asks" ? "심부름 · Aside 가 물어요" : "심부름 · 실패했어요";
+    const head = e.why === "consent" ? tr("coreWork.workErrandConsentTitle") : e.why === "asks" ? tr("coreWork.workErrandAsksTitle") : tr("coreWork.workErrandFailedTitle");
     return { ...base, live: true, title: head, body: cut(`${title} — ${e.ask ?? ""}`.replace(/ — $/, ""), 180) };
   }
-  return { ...base, live: false, title: "심부름 · 끝났어요", body: cut(e.result ? `${title} — ${e.result}` : title, 180) };
+  return { ...base, live: false, title: tr("coreWork.workErrandDoneTitle"), body: cut(e.result ? `${title} — ${e.result}` : title, 180) };
 }

@@ -5,6 +5,7 @@
 // 상태 파일(data/videos): latest.json(채널별 최근 영상 — 처음 켤 때 아카디브 state/youtube_latest.json 을 가져옴) · runs.json(채널별 마지막 회차) · jobs.json(글 만들기 기록).
 import fs from "node:fs";
 import path from "node:path";
+import { t as tr } from "../i18n.ts";
 import { ChannelStore, latestSlot, nextSlot, type Channel, type ChannelFile, type VideoMode } from "./channels.ts";
 import type { VideoModel } from "./claude.ts";
 import { countPostsBetween } from "./count.ts";
@@ -150,7 +151,7 @@ export class VideoBlog {
     let changed = false;
     for (const j of this.jobs)
       if (j.status === "running") {
-        Object.assign(j, { status: "failed", step: "", error: "OTTO core 가 다시 켜져 멈췄습니다. 다시 눌러 주세요.", finishedAt: new Date().toISOString() });
+        Object.assign(j, { status: "failed", step: "", error: tr("coreWork.workVideoRestarted"), finishedAt: new Date().toISOString() });
         changed = true;
       }
     if (changed) this.saveJobs();
@@ -311,7 +312,7 @@ export class VideoBlog {
       this.setRun(ch.id, { ...(slot ? { lastSlot: minuteIso(slot) } : {}), lastRunAt: at.toISOString(), error: null, fails: 0, retryAt: null, newCount: n });
       if (n) this.d.notify({ kind: "latest", channelId: ch.id, fresh: n });
     } catch (e) {
-      const msg = `목록 받기 실패: ${(e instanceof Error ? e.message : String(e)).slice(-300)}`;
+      const msg = tr("coreWork.workVideoListFailed", { detail: (e instanceof Error ? e.message : String(e)).slice(-300) });
       this.log(`[videos] ${ch.name} ${msg}`);
       const fails = (this.runs()[ch.id]?.fails ?? 0) + 1;
       if (slot && fails < SLOT_RETRIES) this.setRun(ch.id, { lastRunAt: at.toISOString(), error: msg, fails, retryAt: new Date(at.getTime() + RETRY_AFTER_MS).toISOString() });
@@ -346,7 +347,7 @@ export class VideoBlog {
     const row = this.videos().find((v) => v.id === videoId);
     if (row?.post || this.library.byVideo().has(videoId)) return { ok: false, error: "has_post" };
     const ch = row ? this.settings().channels.find((c) => c.id === row.channelId) : undefined;
-    return this.enqueue({ videoId, title: row?.title ?? `영상 ${videoId}`, channelId: ch?.id ?? "", channel: ch?.name ?? "", mode }, actor);
+    return this.enqueue({ videoId, title: row?.title ?? tr("coreWork.workVideoDefaultTitle", { id: videoId }), channelId: ch?.id ?? "", channel: ch?.name ?? "", mode }, actor);
   }
 
   private enqueue(o: Pick<Job, "videoId" | "title" | "channelId" | "channel" | "mode">, actor: string): { ok: true; job: Job } | { ok: false; error: "busy"; job: Job } {
@@ -356,7 +357,7 @@ export class VideoBlog {
     const job: Job = {
       ...o,
       status: "queued",
-      step: "차례 기다림",
+      step: tr("coreWork.workVideoStepQueued"),
       error: null,
       requestedAt: new Date().toISOString(),
       startedAt: null,
@@ -390,7 +391,7 @@ export class VideoBlog {
       for (;;) {
         const job = [...this.jobs].reverse().find((j) => j.status === "queued"); // 먼저 누른 것부터
         if (!job) break;
-        this.update(job, { status: "running", step: "영상 정보 받는 중", startedAt: new Date().toISOString() });
+        this.update(job, { status: "running", step: tr("coreWork.workVideoStepInfo"), startedAt: new Date().toISOString() });
         try {
           const out = await this.make(job);
           this.update(job, { status: "done", step: "", finishedAt: new Date().toISOString(), post: out });
@@ -417,14 +418,14 @@ export class VideoBlog {
       ({ info, raw } = await fetchInfo(run, job.videoId));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (NOT_YET.some((s) => msg.includes(s))) throw new Error("아직 공개 전인 영상입니다(프리미어·라이브 예정).");
-      if (PERMANENT_ERRORS.some((s) => msg.includes(s))) throw new Error(`글로 만들 수 없는 영상: ${msg.slice(-300)}`);
-      throw new Error(`영상 정보 받기 실패: ${msg.slice(-300)}`);
+      if (NOT_YET.some((s) => msg.includes(s))) throw new Error(tr("coreWork.workVideoNotYet"));
+      if (PERMANENT_ERRORS.some((s) => msg.includes(s))) throw new Error(tr("coreWork.workVideoCantWrite", { detail: msg.slice(-300) }));
+      throw new Error(tr("coreWork.workVideoInfoFailed", { detail: msg.slice(-300) }));
     }
     if (info.live_status === "is_upcoming" || info.live_status === "is_live" || info.live_status === "post_live")
-      throw new Error("라이브 중이거나 막 끝난 영상입니다. 다시 처리된 뒤에 눌러 주세요.");
+      throw new Error(tr("coreWork.workVideoLive"));
     // 링크로 맡긴 영상: 채널 이름(글 폴더)·제목을 영상 정보에서
-    if (!job.channelId) this.update(job, { channel: (info.channel ?? "").trim().slice(0, 40) || "유튜브", title: info.title || job.title });
+    if (!job.channelId) this.update(job, { channel: (info.channel ?? "").trim().slice(0, 40) || tr("coreWork.workVideoDefaultChannel"), title: info.title || job.title });
     const ud = info.upload_date ?? "";
     const published = /^\d{8}$/.test(ud) ? `${ud.slice(0, 4)}-${ud.slice(4, 6)}-${ud.slice(6, 8)}` : minuteIso(this.now()).slice(0, 10);
     const base: Material = {
@@ -447,12 +448,12 @@ export class VideoBlog {
     let watched: WatchResult | null = null;
     try {
       if (mode === "auto") {
-        this.update(job, { step: "자막 받는 중" });
+        this.update(job, { step: tr("coreWork.workVideoStepSubtitle") });
         const sub = await this.withSubtitle(base, info, raw).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
-        this.update(job, { step: "자막·영상 중 고르는 중" });
+        this.update(job, { step: tr("coreWork.workVideoStepChoosing") });
         const [m, reason] = await this.decide(base, sub instanceof Error ? "" : sub.content);
         const choice = { mode_choice: "auto", auto_reason: reason };
-        this.update(job, { note: `auto: ${m === "video" ? "영상" : "자막"} — ${reason}` });
+        this.update(job, { note: tr("coreWork.workVideoAutoNote", { mode: m === "video" ? tr("coreWork.workVideoModeVideo") : tr("coreWork.workVideoModeSubtitle"), reason }) });
         if (m === "subtitle") {
           if (sub instanceof Error) throw sub;
           material = { ...sub, meta: { ...sub.meta, ...choice } };
@@ -463,37 +464,37 @@ export class VideoBlog {
         }
       }
       if (!material && mode === "video") {
-        this.update(job, { step: "영상 받아 장면 뽑는 중" });
+        this.update(job, { step: tr("coreWork.workVideoStepFrames") });
         try {
           watched = await (this.d.watch ?? watchVideo)(url, this.workDir);
           material = {
             ...base,
-            content: watched.transcript || "(자막 없음 — 화면만으로 작성)",
-            contentKind: "유튜브 영상의 타임스탬프 자막과 장면 프레임 이미지",
+            content: watched.transcript || "(자막 없음 — 화면만으로 작성)", // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
+            contentKind: "유튜브 영상의 타임스탬프 자막과 장면 프레임 이미지", // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
             frames: watched.frames,
             framesDir: watched.framesDir,
             meta: { ...base.meta, analysis: "video", frames: watched.frames.length },
           };
         } catch (e) {
           if (!(e instanceof VideoError)) throw e;
-          const note = "영상 분석에 실패해 자막만으로 작성";
+          const note = tr("coreWork.workVideoAnalysisFailed");
           this.log(`[videos] ${job.title} 영상 분석 실패, 자막으로: ${e.message.slice(0, 200)}`);
           this.update(job, { note: `${note} (${e.message.slice(0, 120)})` });
           if (fallback instanceof Error) throw fallback;
           if (fallback) material = { ...fallback, meta: { ...fallback.meta, analysis_note: note } };
           else {
-            this.update(job, { step: "자막 받는 중" });
+            this.update(job, { step: tr("coreWork.workVideoStepSubtitle") });
             const sub = await this.withSubtitle({ ...base, meta: { ...base.meta, analysis_note: note } }, info, raw);
             material = sub;
           }
         }
       }
       if (!material) {
-        this.update(job, { step: "자막 받는 중" });
+        this.update(job, { step: tr("coreWork.workVideoStepSubtitle") });
         material = await this.withSubtitle(base, info, raw);
       }
 
-      this.update(job, { step: material.frames.length ? `글 쓰는 중(장면 ${material.frames.length}장 보며)` : "글 쓰는 중" });
+      this.update(job, { step: material.frames.length ? tr("coreWork.workVideoStepWritingFrames", { count: material.frames.length }) : tr("coreWork.workVideoStepWriting") });
       const prompt = userPrompt(material);
       let out: string;
       if (material.frames.length && material.framesDir) {
@@ -502,7 +503,7 @@ export class VideoBlog {
         out = await this.d.model.ask(this.d.models.write, SYSTEM_PROMPT, prompt, 15 * 60_000);
       }
       const [title, body] = parsePost(out);
-      this.update(job, { step: "저장하는 중" });
+      this.update(job, { step: tr("coreWork.workVideoStepSaving") });
       const file = savePost(material, title, body, this.d.postsDir);
       return { folder: path.basename(path.dirname(file)), file: path.basename(file) };
     } finally {
@@ -513,19 +514,19 @@ export class VideoBlog {
   private async withSubtitle(base: Material, info: VideoInfo, raw: string): Promise<Material> {
     const choice = chooseSubtitle(info);
     // 업로드 직후엔 자동 자막이 아직 없을 수 있다
-    if (!choice) throw new WriteError("자막이 없습니다(막 올라온 영상이면 조금 뒤 다시).");
+    if (!choice) throw new WriteError(tr("coreWork.workVideoNoSubtitle"));
     const [kind, lang] = choice;
     let text: string;
     try {
       text = await downloadSubtitle(this.d.run, raw, kind, lang);
     } catch (e) {
-      throw new YtDlpError(`자막 받기 실패: ${(e instanceof Error ? e.message : String(e)).slice(-300)}`);
+      throw new YtDlpError(tr("coreWork.workVideoSubtitleFailed", { detail: (e instanceof Error ? e.message : String(e)).slice(-300) }));
     }
-    if (text.length < 200) throw new WriteError(`자막이 너무 짧습니다(${text.length}자).`);
+    if (text.length < 200) throw new WriteError(tr("coreWork.workVideoSubtitleShort", { n: text.length }));
     return {
       ...base,
       content: text,
-      contentKind: "유튜브 영상 자막" + (kind === "auto" ? " (자동 생성, 오인식이 있을 수 있음)" : ""),
+      contentKind: "유튜브 영상 자막" + (kind === "auto" ? " (자동 생성, 오인식이 있을 수 있음)" : ""), // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
       meta: { ...base.meta, analysis: "subtitle", subtitle: `${kind}:${lang}` },
     };
   }
@@ -533,7 +534,7 @@ export class VideoBlog {
   /** auto: 영상마다 video/subtitle 고르기(60분 넘으면 묻지 않고 자막, 실패면 자막) */
   private async decide(m: Material, transcript: string): Promise<["video" | "subtitle", string]> {
     const minutes = (Number(m.meta.duration) || 0) / 60;
-    if (minutes > 60) return ["subtitle", `${minutes.toFixed(0)}분으로 길어 자막 모드 (기준 60분)`];
+    if (minutes > 60) return ["subtitle", tr("coreWork.workVideoTooLong", { min: minutes.toFixed(0) })];
     try {
       const out = await this.d.model.ask(this.d.models.decide, AUTO_PROMPT, autoPrompt(m, minutes, transcript), 180_000);
       const r = parseAuto(out);
@@ -541,6 +542,6 @@ export class VideoBlog {
     } catch (e) {
       this.log(`[videos] auto 판단 실패, 자막으로: ${e instanceof Error ? e.message : String(e)}`);
     }
-    return ["subtitle", "자동 판단에 실패해 자막 모드"];
+    return ["subtitle", tr("coreWork.workVideoAutoFailed")];
   }
 }

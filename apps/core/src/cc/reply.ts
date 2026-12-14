@@ -1,4 +1,5 @@
 // Claude Code 세션 마지막 답 — 목록·알림에는 앞부분만(잘림 표시·전체 길이), 전문은 cc_read_session 으로 이어 읽기(작업 #41).
+// i18n-ignore-file — OTTO(모델)가 읽는 도구 결과·소식 글(cc_read_session·알림 잘림 표시). 주인 언어로 답하는 것은 모델 몫(withAnswerLanguage).
 // 글자 수는 JS 문자열 길이(UTF-16 단위) — offset 도 같은 단위라 그대로 이어 읽으면 된다.
 
 /** cc_list_sessions 의 마지막 답 미리보기 */

@@ -5,7 +5,9 @@
 //  - 흐름(G6): 한 차례(지시~답) → {title 30자, detail 60자}. 못 만들면 지시·답 앞부분.
 //  - 현재 상태(G8): 문서 맨 위 「## 요약」 칸(3줄까지). 없으면 haiku 3줄.
 //  - 상황(2026-12-01): 앞 차례 흐름 + 최근 지시 + 마지막 답 → {did, wait, next}(asked 는 비움). 못 만들면 답 첫 줄(did 만).
+// i18n-ignore-file — 거의 모두 haiku 지시문·모델에 보내는 글(정책: 한국어 그대로, 부르는 곳 summary.ts 에서 withAnswerLanguage). 사람에게 보이는 대신 글(firstLineOf·fallback*)은 t() 로.
 import { redactSecrets } from "@otto/shared";
+import { t } from "../i18n.ts";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 
 export const TASK_LINE_MAX = 40;
@@ -76,7 +78,7 @@ const strip = (s: string) => {
 const firstLineOf = (s: string) => {
   const v = promptView(s);
   const line = v.text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-  return v.kind === "session" ? `${v.from ?? "다른 세션"}: ${line}` : v.kind === "agent" ? `서브 에이전트 보고: ${line}` : line;
+  return v.kind === "session" ? `${v.from ?? t("coreWork.ccOtherSession")}: ${line}` : v.kind === "agent" ? t("coreWork.ccAgentReport", { line }) : line;
 };
 /** 못 만들 때 쓰는 한 줄의 길이(모델 한 줄보다 넉넉히 — 화면은 줄이지 않고 줄바꿈한다) */
 export const FALLBACK_LINE_MAX = 80;
@@ -132,7 +134,7 @@ export function timelinePrompt(prompt: string | null, message: string): string {
 /** 못 만들 때: 지시(없으면 답 첫 줄) 앞 30자, 답 첫 줄 앞 60자 */
 export function fallbackTimeline(prompt: string | null, message: string): { title: string; detail: string | null } {
   const first = message.split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").trim()).find(Boolean) ?? "";
-  const title = clipTo(redactSecrets(prompt ? firstLineOf(prompt) : first), TIMELINE_TITLE_MAX) || "세션 답";
+  const title = clipTo(redactSecrets(prompt ? firstLineOf(prompt) : first), TIMELINE_TITLE_MAX) || t("coreWork.ccSessionReply");
   const detail = clipTo(redactSecrets(first), TIMELINE_DETAIL_MAX);
   return { title, detail: detail && detail !== title ? detail : null };
 }
@@ -346,7 +348,7 @@ export function parseSituation(text: string): SituationLines | null {
 /** 못 만들 때: 답 첫 줄(기다림·다음은 비운다 — 지어내지 않는다) */
 export function fallbackSituation(input: Pick<SituationInput, "message">): SituationLines {
   const first = input.message.split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").trim()).find(Boolean) ?? "";
-  return { asked: "", did: clipTo(redactSecrets(first), SITUATION_LINE_MAX) || "답을 남김", wait: null, next: null };
+  return { asked: "", did: clipTo(redactSecrets(first), SITUATION_LINE_MAX) || t("coreWork.ccLeftReply"), wait: null, next: null };
 }
 
 /** 모델 답에서 첫 JSON 객체(``` 울타리·앞뒤 글이 있어도) */

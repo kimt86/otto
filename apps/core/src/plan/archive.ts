@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import { today } from "./period.ts";
 import { PlanError } from "./store.ts";
 
@@ -88,7 +89,7 @@ export class ArchiveConflict extends Error {
   }
 }
 
-export const archiveLabel = (day: string): string => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일까지의 계획`;
+export const archiveLabel = (day: string): string => t("coreWork.planChatArchiveLabel", { m: Number(day.slice(5, 7)), d: Number(day.slice(8, 10)) });
 
 export interface PlanArchiveDeps {
   repo: Repo;
@@ -187,7 +188,7 @@ export class PlanArchive {
   /** 처음부터 다시: 지금 계획을 보관하고 비운다. 비울 것이 없으면 invalid */
   reset(actor = "me", why: "reset" | "replace" = "reset"): ArchiveSummary {
     const s = this.snapshot();
-    if (!this.hasAny(s)) throw new PlanError("invalid", "비울 계획이 없어요");
+    if (!this.hasAny(s)) throw new PlanError("invalid", t("coreWork.planChatNothingToReset"));
     const at = new Date(this.now()).toISOString();
     const day = today(this.now());
     const id = `${this.now().toString(36)}-${randomUUID().slice(0, 8)}`;
@@ -236,7 +237,8 @@ export class PlanArchive {
     for (const r of this.kvLike(ARCHIVE_PREFIX)) {
       const id = r.key.slice(ARCHIVE_PREFIX.length);
       const s = this.load(id);
-      if (s) out.push({ id, at: s.at, day: s.day, label: s.label, counts: s.counts, lines: s.lines ?? [] });
+      // 이름은 날짜로 다시 만든다(보관 때 언어와 지금 언어가 다를 수 있다 — ko 는 같은 함수라 같은 글)
+      if (s) out.push({ id, at: s.at, day: s.day, label: s.day ? archiveLabel(s.day) : s.label, counts: s.counts, lines: s.lines ?? [] });
     }
     return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   }
@@ -246,11 +248,11 @@ export class PlanArchive {
    */
   restore(id: string, o: { replace?: boolean } = {}, actor = "me"): { restored: ArchiveSummary; replaced: string | null } {
     const st = this.load(id);
-    if (!st) throw new PlanError("not_found", `없는 지난 계획: ${id}`);
+    if (!st) throw new PlanError("not_found", t("coreWork.planChatNoArchive", { id }));
     const cur = this.snapshot();
     let replaced: string | null = null;
     if (this.hasAny(cur)) {
-      if (!o.replace) throw new ArchiveConflict("지금 계획이 있어요 — 바꾸면 지금 것은 지난 계획으로 보관돼요", this.countsOf(cur));
+      if (!o.replace) throw new ArchiveConflict(t("coreWork.planChatRestoreConflict"), this.countsOf(cur));
       replaced = this.reset(actor, "replace").id;
     }
     const s = st.snapshot;
@@ -290,6 +292,6 @@ export class PlanArchive {
     this.bus?.publish("plan.changed", { why: "restore", archive: id });
     if (st.counts.todos) this.bus?.publish("todos.changed", { op: "link", why: "plan.restore" });
     if (st.counts.tags) this.bus?.publish("projects.updated", { why: "goal_restore" });
-    return { restored: { id, at: st.at, day: st.day, label: st.label, counts: st.counts, lines: st.lines ?? [] }, replaced };
+    return { restored: { id, at: st.at, day: st.day, label: st.day ? archiveLabel(st.day) : st.label, counts: st.counts, lines: st.lines ?? [] }, replaced };
   }
 }

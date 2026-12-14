@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { t as tr } from "../i18n.ts";
 
 export const VIDEO_MODES = ["subtitle", "video", "auto"] as const;
 export type VideoMode = (typeof VIDEO_MODES)[number];
@@ -87,7 +88,7 @@ export class ChannelStore {
   save(f: ChannelFile): void {
     const ok = ChannelFile.parse(f);
     const ids = ok.channels.map((c) => c.id);
-    if (new Set(ids).size !== ids.length) throw new Error("채널 id 가 겹칩니다");
+    if (new Set(ids).size !== ids.length) throw new Error(tr("coreWork.workVideoDupChannel"));
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(ok, null, 2) + "\n");

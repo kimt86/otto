@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import type { FilesOp } from "@otto/shared";
 import { describe, expect, it } from "vitest";
-import { DEMO_CANNOT, DEMO_CAPS, demoAnswer, demoPermRequest, type DemoRelayFixture } from "./demo-relay.ts";
+import { demoCannot, DEMO_CAPS, demoAnswer, demoPermRequest, type DemoRelayFixture } from "./demo-relay.ts";
 import { RelayHub } from "./hub.ts";
 import type { Repo } from "../db/repo.ts";
 
@@ -40,7 +40,7 @@ describe("가짜 relay 답", () => {
     expect(files({ op: "read", path: "없음.md" })).toEqual({ ok: true, r: { status: "missing" } });
     expect(files({ op: "resolve", paths: ["./CURRENT.md:3", "x.md"] })).toEqual({ ok: true, r: { status: "ok", files: [{ input: "./CURRENT.md:3", path: "CURRENT.md" }] } });
     expect(ans({ t: "status.doc", cmdId: "c", cwd: "/Users/demo/p" })).toMatchObject({ ok: true, doc: { path: "/Users/demo/p/CURRENT.md", text: "# 상태" } });
-    expect(ans({ t: "session.exit", cmdId: "c", pane: SID })).toEqual({ ok: false, error: DEMO_CANNOT });
+    expect(ans({ t: "session.exit", cmdId: "c", pane: SID })).toEqual({ ok: false, error: demoCannot() });
   });
   it("HTML 글자 저장: liveEdits 파일은 첫 저장만 changed, 새 sha256 으로 다시 보내면 받는다", () => {
     expect(DEMO_CAPS).toContain("files.tab");

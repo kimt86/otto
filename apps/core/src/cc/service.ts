@@ -17,6 +17,7 @@ import type { ApprovalService } from "../approvals/service.ts";
 import type { Approval, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { ProposalText } from "../agent/registry.ts";
+import { t } from "../i18n.ts";
 import { decisionQuestions, decisionReply, digestOf, findDecisions, mayAskUser, type Decision, type DecideQuestion } from "./decisions.ts";
 import { docSummaryLines, fallbackSituation, fallbackTaskLine, fallbackTimeline, SITUATION_HISTORY, skipPrompt, type CcAssistant, type CcContext, type SituationLines, type StatusSummary, type TimelineItem } from "./assist.ts";
 import type { EffortReply, InstallUpdateReply, RestartReply, CommandsReply, Delivery, DocDirReply, DocIconReply, DocReadReply, ExitReply, MemoCmd, MemoReply, FoldersReply, LiveReply, ModeReply, ModelReply, RelayHub, RelaySink, StatusDocReply, TranscriptReply } from "./hub.ts";
@@ -110,11 +111,11 @@ export interface PermissionPayload {
 /** 질문 카드의 답 검사: 모든 질문에 답이 있어야 한다. 문제가 있으면 설명. */
 export function checkAnswers(questions: AskQuestion[], input: unknown): { ok: true; answers: AskAnswers } | { ok: false; error: string } {
   const parsed = AskAnswers.safeParse((input as { answers?: unknown } | undefined)?.answers);
-  if (!parsed.success) return { ok: false, error: "답 형식이 맞지 않습니다" };
+  if (!parsed.success) return { ok: false, error: t("coreWork.ccAnswerShapeBad") };
   const answers: AskAnswers = {};
   for (const q of questions) {
     const a = parsed.data[q.question]?.trim();
-    if (!a) return { ok: false, error: `답하지 않은 질문이 있습니다: ${q.header || q.question.slice(0, 40)}` };
+    if (!a) return { ok: false, error: t("coreWork.ccUnanswered", { question: q.header || q.question.slice(0, 40) }) };
     answers[q.question] = a;
   }
   return { ok: true, answers };
@@ -150,7 +151,7 @@ export interface TrustPayload {
 }
 
 /** 신뢰 카드 제목(웹도 같은 글) */
-export const TRUST_TITLE = "이 폴더를 Claude Code 에서 신뢰할까요?";
+export const trustTitle = () => t("coreWork.ccTrustTitle");
 
 export interface RenameSessionPayload {
   host: string;
@@ -183,8 +184,8 @@ export class CcError extends Error {}
  * 막을 까닭(사용자에게 보일 글)을 돌려주고, 닫아도 되면 null. 웹도 같은 조건으로 미리 경고한다(web cc.ts closeWarning).
  */
 export function closeBlock(s: Pick<CcSession, "state" | "background">, o: { pendingCards: number }): string | null {
-  if (o.pendingCards > 0 || s.state === "needs_attention") return "권한·질문 카드에 답을 기다리는 중이라 닫지 않았습니다. 먼저 답하세요.";
-  if (s.state === "working" || (s.background ?? 0) > 0) return "작업 중이라 닫지 않았습니다. 먼저 멈추기를 하고, 쉬는 중이 되면 닫으세요.";
+  if (o.pendingCards > 0 || s.state === "needs_attention") return t("coreWork.ccCloseBlockCards");
+  if (s.state === "working" || (s.background ?? 0) > 0) return t("coreWork.ccCloseBlockWorking");
   return null;
 }
 
@@ -243,7 +244,7 @@ export class CcService implements RelaySink {
     /** 결정 칸 머리에 받을 주인 이름(cfg.ownerName — OTTO_OWNER_NAME). 없으면 「사용자」만 */
     ownerName?: string;
   }) {
-    this.ownerName = deps.ownerName ?? "사용자";
+    this.ownerName = deps.ownerName ?? "사용자"; // i18n-ignore — 결정 칸 머리 정규식에 넣는 한국어 낱말
     this.situationDelayMs = deps.situationDelayMs ?? SITUATION_DELAY_MS;
     this.contextRetryMs = deps.contextRetryMs ?? CONTEXT_RETRY_MS;
     this.statusWaitMs = deps.statusWaitMs ?? STATUS_SUMMARY_WAIT_MS;
@@ -258,7 +259,9 @@ export class CcService implements RelaySink {
     this.approvals.register({
       id: ACTION_PERMISSION,
       kind: "write",
-      label: "Claude Code 권한 허용",
+      get label() {
+        return t("coreWork.ccActPermission");
+      },
       hidden: true,
       checkInput: (payload, input) => {
         const p = payload as PermissionPayload;
@@ -279,41 +282,47 @@ export class CcService implements RelaySink {
           ...(d.ok ? {} : { error: d.error }),
         });
         if (!d.ok) throw new CcError(d.error);
-        return { text: a ? `답을 전달했습니다 — ${Object.values(a).map((v) => cut(v, 60)).join(" / ")}` : "세션에 허용을 전달했습니다" };
+        return { text: a ? t("coreWork.ccAnswerDelivered", { answers: Object.values(a).map((v) => cut(v, 60)).join(" / ") }) : t("coreWork.ccAllowDelivered") };
       },
       onDeny: async (a) => {
         const p = a.payload as PermissionPayload;
-        const d = await this.hub.sendDecision(p.host, p.reqId, "deny", p.questions ? "사용자가 OTTO 웹에서 이 질문에 답하지 않기로 함" : "사용자가 OTTO 웹에서 거절함");
+        const d = await this.hub.sendDecision(p.host, p.reqId, "deny", p.questions ? t("coreWork.ccDenySkipQuestion") : t("coreWork.ccDenied"));
         this.repo.audit("core", d.ok ? "cc.permission.delivered" : "cc.permission.delivery_failed", p.host, { reqId: p.reqId, behavior: "deny", ...(d.ok ? {} : { error: d.error }) });
       },
     });
     this.approvals.register({
       id: ACTION_SEND_PROMPT,
       kind: "write",
-      label: "Claude Code 세션에 보내기",
+      get label() {
+        return t("coreWork.ccActSendPrompt");
+      },
       execute: async (payload) => {
         const p = payload as SendPromptPayload;
         const r = await this.sendPrompt(p.host, p.sessionId, p.text, "core");
         if (!r.ok) throw new CcError(r.error);
-        return { text: "세션에 보냈습니다" };
+        return { text: t("coreWork.ccSent") };
       },
     });
     this.approvals.register({
       id: ACTION_START_SESSION,
       kind: "write",
-      label: "Claude Code 새 세션 띄우기",
+      get label() {
+        return t("coreWork.ccActStartSession");
+      },
       execute: async (payload) => {
         const p = payload as StartSessionPayload;
         const r = await this.startSession(p.host, p.cwd, { prompt: p.prompt, name: p.name }, "core");
         if (!r.ok) throw new CcError(r.error);
-        const who = p.name ? `「${p.name}」` : p.cwd;
-        return { text: `새 세션 ${who} 을 띄웠습니다${r.sessionId ? ` (session_id: ${r.sessionId})` : ""}${r.note ? ` — ${r.note}` : ""}` };
+        const who = p.name ? t("coreWork.ccQuoted", { name: p.name }) : p.cwd;
+        return { text: t("coreWork.ccStartedSession", { who, id: r.sessionId ? ` (session_id: ${r.sessionId})` : "", note: r.note ? ` — ${r.note}` : "" }) };
       },
     });
     this.approvals.register({
       id: ACTION_TRUST,
       kind: "write",
-      label: "Claude Code 폴더 신뢰",
+      get label() {
+        return t("coreWork.ccActTrust");
+      },
       hidden: true,
       execute: (payload) => this.acceptTrust(payload as TrustPayload),
       onDeny: (a) => this.declineTrust(a.payload as TrustPayload, a.id),
@@ -321,44 +330,48 @@ export class CcService implements RelaySink {
     this.approvals.register({
       id: ACTION_DECIDE,
       kind: "write",
-      label: "Claude Code 결정 답하기",
+      get label() {
+        return t("coreWork.ccActDecide");
+      },
       hidden: true,
       checkInput: (payload, input) => {
         const p = payload as DecidePayload;
         const r = checkAnswers(p.questions, input);
         if (!r.ok) return r.error;
-        return decisionReply(p.decisions, r.answers) ? null : "모두 「나중에」라 보낼 답이 없습니다 — 닫으려면 「답하지 않기」";
+        return decisionReply(p.decisions, r.answers) ? null : t("coreWork.ccDecideAllLater");
       },
       execute: async (payload, input) => {
         const p = payload as DecidePayload;
         const r = checkAnswers(p.questions, input);
         if (!r.ok) throw new CcError(r.error);
         const text = decisionReply(p.decisions, r.answers);
-        if (!text) throw new CcError("보낼 답이 없습니다");
+        if (!text) throw new CcError(t("coreWork.ccNoAnswerToSend"));
         // 사용자가 카드에서 답한 것 — 입력칸으로 보낸 것과 같다(actor me)
         const d = await this.sendPrompt(p.host, p.sessionId, text, "me");
         if (!d.ok) throw new CcError(d.error);
-        return { text: `답을 세션에 보냈습니다 — ${Object.values(r.answers).map((v) => cut(v, 40)).join(" / ")}` };
+        return { text: t("coreWork.ccAnswersSent", { answers: Object.values(r.answers).map((v) => cut(v, 40)).join(" / ") }) };
       },
     });
     this.approvals.register({
       id: ACTION_RENAME_SESSION,
       kind: "write",
-      label: "Claude Code 세션 이름 바꾸기",
+      get label() {
+        return t("coreWork.ccActRename");
+      },
       execute: async (payload) => {
         const p = payload as RenameSessionPayload;
         const r = await this.renameSession(p.host, p.sessionId, p.name, "core");
         if (!r.ok) throw new CcError(r.error);
-        return { text: `세션 이름을 「${p.name}」(으)로 바꿨습니다` };
+        return { text: t("coreWork.ccRenamed", { name: p.name }) };
       },
       // 되돌리기(G1-5, O-14): 앞 이름으로 다시 /rename. 앞 이름이 없던 세션은 이름을 비울 수 없어 되돌릴 수 없음(카드)
       reversible: (payload) => !!(payload as RenameSessionPayload).prevName,
       undo: async (payload) => {
         const p = payload as RenameSessionPayload;
-        if (!p.prevName) throw new CcError("앞 이름이 없어 되돌릴 수 없습니다");
+        if (!p.prevName) throw new CcError(t("coreWork.ccNoPrevName"));
         const r = await this.renameSession(p.host, p.sessionId, p.prevName, "core");
         if (!r.ok) throw new CcError(r.error);
-        return `세션 이름을 「${p.prevName}」(으)로 되돌렸습니다`;
+        return t("coreWork.ccRenameUndone", { name: p.prevName });
       },
     });
   }
@@ -366,7 +379,7 @@ export class CcService implements RelaySink {
   /** core 시작: 이전 실행에서 남은 권한 요청 카드는 relay 쪽 요청이 이미 사라졌으니 닫는다 */
   recover(): void {
     // 결정 카드는 relay 쪽 기다림이 없어 재시작 뒤에도 답할 수 있다 — 남긴다
-    for (const a of this.repo.listPendingCc()) if (a.action !== ACTION_DECIDE) this.approvals.close(a.id, "withdrawn", "core", "core 재시작 — 터미널에서 결정하세요");
+    for (const a of this.repo.listPendingCc()) if (a.action !== ACTION_DECIDE) this.approvals.close(a.id, "withdrawn", "core", t("coreWork.ccCloseCoreRestart"));
   }
 
   // ── 조회 ─────────────────────────────
@@ -408,11 +421,11 @@ export class CcService implements RelaySink {
       this.repo.audit(actor, "cc.mode.failed", key, { mode, error });
       return { ok: false, error };
     };
-    if (!s) return fail("세션을 찾을 수 없습니다");
-    if (s.state === "ended") return fail("끝난 세션입니다");
-    if (!s.viaHerdr || !s.pane) return fail("herdr 밖에서 도는 세션이라 바꿀 수 없습니다(보기 전용)");
-    if (s.state === "needs_attention") return fail("권한·질문에 답을 기다리는 중이라 지금은 바꿀 수 없습니다. 먼저 답하세요.");
-    if (this.switching.has(key)) return fail("이미 바꾸는 중입니다");
+    if (!s) return fail(t("coreWork.ccSessionNotFound"));
+    if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
+    if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrChange"));
+    if (s.state === "needs_attention") return fail(t("coreWork.ccWaitingAnswerChange"));
+    if (this.switching.has(key)) return fail(t("coreWork.ccAlreadySwitching"));
     this.switching.add(key);
     try {
       const d = await this.hub.setMode(host, s.pane, mode);
@@ -526,13 +539,13 @@ export class CcService implements RelaySink {
       this.repo.audit(actor, "cc.model.failed", key, { family, ...(label ? { label } : {}), error });
       return { ok: false, error };
     };
-    if (label && familyOf(label) !== family) return fail("판 이름이 종류와 맞지 않습니다");
-    if (!s) return fail("세션을 찾을 수 없습니다");
-    if (s.state === "ended") return fail("끝난 세션입니다");
-    if (!s.viaHerdr || !s.pane) return fail("herdr 밖에서 도는 세션이라 바꿀 수 없습니다(보기 전용)");
-    if (s.state === "needs_attention") return fail("권한·질문에 답을 기다리는 중이라 지금은 바꿀 수 없습니다. 먼저 답하세요.");
-    if (s.state === "working") return fail("일하는 중이라 지금은 바꿀 수 없습니다. 끝나거나 멈춘 뒤에 바꾸세요.");
-    if (this.switching.has(key)) return fail("이미 모델을 바꾸는 중입니다");
+    if (label && familyOf(label) !== family) return fail(t("coreWork.ccLabelFamilyMismatch"));
+    if (!s) return fail(t("coreWork.ccSessionNotFound"));
+    if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
+    if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrChange"));
+    if (s.state === "needs_attention") return fail(t("coreWork.ccWaitingAnswerChange"));
+    if (s.state === "working") return fail(t("coreWork.ccWorkingChange"));
+    if (this.switching.has(key)) return fail(t("coreWork.ccAlreadySwitchingModel"));
     this.switching.add(key);
     try {
       const d = await this.hub.setModel(host, s.pane, family, label);
@@ -578,12 +591,12 @@ export class CcService implements RelaySink {
       this.repo.audit(actor, "cc.effort.failed", key, { level, error });
       return { ok: false, error };
     };
-    if (!s) return fail("세션을 찾을 수 없습니다");
-    if (s.state === "ended") return fail("끝난 세션입니다");
-    if (!s.viaHerdr || !s.pane) return fail("herdr 밖에서 도는 세션이라 바꿀 수 없습니다(보기 전용)");
-    if (s.state === "needs_attention") return fail("권한·질문에 답을 기다리는 중이라 지금은 바꿀 수 없습니다. 먼저 답하세요.");
-    if (s.state === "working") return fail("일하는 중이라 지금은 바꿀 수 없습니다. 끝나거나 멈춘 뒤에 바꾸세요.");
-    if (this.effortSwitching.has(key) || this.switching.has(key)) return fail("이미 effort·모델을 바꾸는 중입니다");
+    if (!s) return fail(t("coreWork.ccSessionNotFound"));
+    if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
+    if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrChange"));
+    if (s.state === "needs_attention") return fail(t("coreWork.ccWaitingAnswerChange"));
+    if (s.state === "working") return fail(t("coreWork.ccWorkingChange"));
+    if (this.effortSwitching.has(key) || this.switching.has(key)) return fail(t("coreWork.ccAlreadySwitchingEffort"));
     this.effortSwitching.add(key);
     try {
       const d = await this.hub.setEffort(host, s.pane, level);
@@ -673,13 +686,13 @@ export class CcService implements RelaySink {
       this.repo.audit(actor, "cc.session.restart_failed", key, { error });
       return { ok: false, error };
     };
-    if (!s) return fail("세션을 찾을 수 없습니다");
-    if (s.state === "ended") return fail("끝난 세션입니다");
-    if (!s.viaHerdr || !s.pane) return fail("herdr 밖에서 도는 세션이라 다시 띄울 수 없습니다(보기 전용)");
-    if (s.state === "needs_attention") return fail("권한·질문에 답을 기다리는 중이라 지금은 할 수 없습니다. 먼저 답하세요.");
-    if (s.state === "working") return fail("일하는 중이라 지금은 할 수 없습니다. 끝나거나 멈춘 뒤에 하세요.");
-    if (this.repo.listPendingCc(host).some((a) => (a.payload as Partial<PermissionPayload>).sessionId === sessionId)) return fail("답을 기다리는 카드가 있어 지금은 할 수 없습니다. 먼저 답하세요.");
-    if (this.restarting.has(key) || this.switching.has(key) || this.effortSwitching.has(key)) return fail("이미 이 세션을 바꾸는 중입니다");
+    if (!s) return fail(t("coreWork.ccSessionNotFound"));
+    if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
+    if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrRestart"));
+    if (s.state === "needs_attention") return fail(t("coreWork.ccWaitingAnswerDo"));
+    if (s.state === "working") return fail(t("coreWork.ccWorkingDo"));
+    if (this.repo.listPendingCc(host).some((a) => (a.payload as Partial<PermissionPayload>).sessionId === sessionId)) return fail(t("coreWork.ccPendingCardDo"));
+    if (this.restarting.has(key) || this.switching.has(key) || this.effortSwitching.has(key)) return fail(t("coreWork.ccAlreadySwitchingSession"));
     this.restarting.add(key);
     const wasVersion = this.versionOf(host, sessionId);
     const wantModel = this.switched.get(key);
@@ -701,14 +714,14 @@ export class CcService implements RelaySink {
         if (r.ok) {
           restored.model = r.model;
           this.switched.set(key, { model: r.model, at: new Date().toISOString() });
-        } else notes.push(`모델을 ${wantModel!.model} 로 다시 맞추지 못했습니다: ${r.error}`);
+        } else notes.push(t("coreWork.ccRestoreModelFailed", { model: wantModel!.model, error: r.error }));
       }
       if (wantEffort) {
         const r = await this.hub.setEffort(host, s.pane, wantEffort.level);
         if (r.ok) {
           restored.effort = r.level;
           this.efforts.set(key, { level: r.level, at: new Date().toISOString() });
-        } else notes.push(`effort 를 ${wantEffort.level} 로 다시 맞추지 못했습니다: ${r.error}`);
+        } else notes.push(t("coreWork.ccRestoreEffortFailed", { level: wantEffort.level, error: r.error }));
       }
       this.repo.audit(actor, "cc.session.restart", key, { title: s.name || s.title || null, pane: s.pane, from: wasVersion, to: d.version ?? null, mode: d.mode ?? null, modeRestored: d.modeRestored ?? null, restored, ...(notes.length ? { notes } : {}) });
       this.bus.publish("cc.session_updated", { host, sessionId, state: s.state, prevState: s.state, model: true });
@@ -722,7 +735,7 @@ export class CcService implements RelaySink {
   /** 호스트의 Claude Code 설치 판 올리기(npm -g — relay). 사용자가 웹에서 직접 누른 것이 승인, 감사 로그 cc.install.update */
   async updateInstall(host: string, actor: "me"): Promise<InstallUpdateReply> {
     const before = this.installOf(host);
-    if (!this.hub.isConnected(host)) return { ok: false, error: `${host} relay 가 연결되어 있지 않습니다` };
+    if (!this.hub.isConnected(host)) return { ok: false, error: t("coreWork.ccRelayNotConnected", { host }) };
     const r = await this.hub.updateInstall(host);
     this.repo.audit(actor, r.ok ? "cc.install.update" : "cc.install.update_failed", host, { from: before?.installed ?? null, ...(r.ok ? { to: r.installed ?? null } : { error: r.error }) });
     if (r.ok && r.installed && before) this.install(host, { t: "cc.install", at: new Date().toISOString(), installed: r.installed, latest: before.latest, way: before.way });
@@ -745,10 +758,10 @@ export class CcService implements RelaySink {
       this.repo.audit(actor, "cc.prompt.failed", `${host}/${sessionId}`, { text: cut(text, 500), ...attached, error });
       return { ok: false, error };
     };
-    if (!text.trim() && images.length === 0 && files.length === 0) return fail("보낼 내용이 없습니다");
-    if (!s) return fail("세션을 찾을 수 없습니다");
-    if (s.state === "ended") return fail("끝난 세션입니다");
-    if (!s.viaHerdr || !s.pane) return fail("herdr 밖에서 도는 세션이라 보낼 수 없습니다(보기 전용)");
+    if (!text.trim() && images.length === 0 && files.length === 0) return fail(t("coreWork.ccNothingToSend"));
+    if (!s) return fail(t("coreWork.ccSessionNotFound"));
+    if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
+    if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrSend"));
     const d = await this.hub.sendPrompt(host, s.pane, text, images, files);
     if (!d.ok) return fail(d.error);
     this.repo.audit(actor, "cc.prompt.sent", `${host}/${sessionId}`, { title: s.name || s.title, pane: s.pane, text: cut(text, 2000), ...attached });
@@ -767,9 +780,9 @@ export class CcService implements RelaySink {
       this.repo.audit(actor, "cc.interrupt.failed", `${host}/${sessionId}`, { error });
       return { ok: false, error };
     };
-    if (!s) return fail("세션을 찾을 수 없습니다");
-    if (s.state === "ended") return fail("끝난 세션입니다");
-    if (!s.viaHerdr || !s.pane) return fail("herdr 밖에서 도는 세션이라 멈출 수 없습니다(보기 전용)");
+    if (!s) return fail(t("coreWork.ccSessionNotFound"));
+    if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
+    if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrStop"));
     const d = await this.hub.interrupt(host, s.pane);
     if (!d.ok) return fail(d.error);
     this.repo.audit(actor, "cc.interrupt.sent", `${host}/${sessionId}`, { title: s.name || s.title, pane: s.pane, state: s.state });
@@ -779,9 +792,9 @@ export class CcService implements RelaySink {
   /** 닫으면 안 되는 까닭(없으면 null). 웹에서 확인 대화를 띄우기 전에도 쓴다. */
   closeCheck(host: string, sessionId: string): string | null {
     const s = this.repo.getCcSession(host, sessionId);
-    if (!s) return "세션을 찾을 수 없습니다";
-    if (s.state === "ended") return "이미 끝난 세션입니다";
-    if (!s.viaHerdr || !s.pane) return "herdr 밖에서 도는 세션이라 닫을 수 없습니다(보기 전용)";
+    if (!s) return t("coreWork.ccSessionNotFound");
+    if (s.state === "ended") return t("coreWork.ccAlreadyEnded");
+    if (!s.viaHerdr || !s.pane) return t("coreWork.ccOutsideHerdrClose");
     const pendingCards = this.repo.listPendingCc(host).filter((a) => (a.payload as Partial<PermissionPayload>).sessionId === sessionId).length;
     return closeBlock(s, { pendingCards });
   }
@@ -798,7 +811,7 @@ export class CcService implements RelaySink {
       return { ok: false, error };
     };
     const blocked = this.closeCheck(host, sessionId);
-    if (blocked || !s?.pane) return fail(blocked ?? "세션을 찾을 수 없습니다");
+    if (blocked || !s?.pane) return fail(blocked ?? t("coreWork.ccSessionNotFound"));
     const r = await this.hub.exitSession(host, s.pane);
     if (!r.ok) return fail(r.error);
     this.repo.audit(actor, "cc.session.closed", `${host}/${sessionId}`, { title: s.name || s.title, pane: s.pane, tabClosed: r.tabClosed, ...(r.note ? { note: r.note } : {}) });
@@ -817,9 +830,9 @@ export class CcService implements RelaySink {
       this.repo.audit(actor, "cc.session.hide_failed", `${host}/${sessionId}`, { error });
       return { ok: false as const, error, status };
     };
-    if (!s) return fail("세션을 찾을 수 없습니다", 404);
-    if (s.state !== "ended") return fail("끝난 세션만 목록에서 지울 수 있습니다", 409);
-    if (!this.repo.hideCcSession(host, sessionId)) return fail("이미 목록에서 지운 세션입니다", 409);
+    if (!s) return fail(t("coreWork.ccSessionNotFound"), 404);
+    if (s.state !== "ended") return fail(t("coreWork.ccHideOnlyEnded"), 409);
+    if (!this.repo.hideCcSession(host, sessionId)) return fail(t("coreWork.ccAlreadyHidden"), 409);
     this.repo.audit(actor, "cc.session.hidden", `${host}/${sessionId}`, { title: s.name || s.title || null, cwd: s.cwd, endedAt: s.endedAt });
     // 웹은 cc.session_updated 를 받으면 목록을 다시 읽는다(새 이벤트 이름을 만들지 않음)
     this.bus.publish("cc.session_updated", { host, sessionId, state: s.state, prevState: s.state, hidden: true });
@@ -832,8 +845,8 @@ export class CcService implements RelaySink {
    */
   async statusDoc(host: string, sessionId: string): Promise<SessionStatusDocReply> {
     const s = this.repo.getCcSession(host, sessionId);
-    if (!s) return { ok: false, noSession: true, error: "세션을 찾을 수 없습니다" };
-    if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, error: "세션 폴더를 모릅니다" };
+    if (!s) return { ok: false, noSession: true, error: t("coreWork.ccSessionNotFound") };
+    if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, error: t("coreWork.ccNoCwd") };
     const r = await this.hub.statusDoc(host, s.cwd);
     if (!r.ok) return r;
     return { ...r, summary: r.doc ? await this.docSummary(host, r.doc) : null };
@@ -874,9 +887,9 @@ export class CcService implements RelaySink {
    */
   live(host: string, sessionId: string, now = Date.now()): Promise<SessionLiveReply> {
     const s = this.repo.getCcSession(host, sessionId);
-    if (!s) return Promise.resolve({ ok: false, notFound: true, error: "세션을 찾을 수 없습니다" });
-    if (s.state === "ended") return Promise.resolve({ ok: false, notFound: true, error: "끝난 세션입니다" });
-    if (!s.viaHerdr || !s.pane) return Promise.resolve({ ok: false, notFound: true, error: "herdr 밖에서 도는 세션이라 화면을 읽을 수 없습니다" });
+    if (!s) return Promise.resolve({ ok: false, notFound: true, error: t("coreWork.ccSessionNotFound") });
+    if (s.state === "ended") return Promise.resolve({ ok: false, notFound: true, error: t("coreWork.ccSessionEnded") });
+    if (!s.viaHerdr || !s.pane) return Promise.resolve({ ok: false, notFound: true, error: t("coreWork.ccOutsideHerdrLive") });
     // 실행 중 서브 에이전트의 지금 도구도 relay 가 읽게(G7 — 옛 relay 는 이 칸을 버린다)
     // relay 스키마에 맞지 않는 id 가 하나라도 있으면 명령 전체가 버려지므로 모양을 먼저 거른다
     const agents = (s.subagents ?? []).filter((a) => a.state === "running" && AGENT_ID_RE.test(a.id)).map((a) => a.id).slice(-LIVE_SUBAGENTS_MAX);
@@ -900,9 +913,9 @@ export class CcService implements RelaySink {
    */
   async commands(host: string, sessionId: string, now = Date.now()): Promise<SessionCommandsReply> {
     const s = this.repo.getCcSession(host, sessionId);
-    if (!s) return { ok: false, notFound: true, error: "세션을 찾을 수 없습니다" };
-    if (s.state === "ended") return { ok: false, notFound: true, error: "끝난 세션입니다" };
-    if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, noCwd: true, error: "세션 폴더를 모릅니다" };
+    if (!s) return { ok: false, notFound: true, error: t("coreWork.ccSessionNotFound") };
+    if (s.state === "ended") return { ok: false, notFound: true, error: t("coreWork.ccSessionEnded") };
+    if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, noCwd: true, error: t("coreWork.ccNoCwd") };
     const key = `${host}\n${s.cwd}`;
     const hit = this.commandsCache.get(key);
     let entry = hit && (hit.doneAt === null || now - hit.doneAt < COMMANDS_CACHE_MS) ? hit : undefined;
@@ -924,9 +937,9 @@ export class CcService implements RelaySink {
   /** 파일 탭·대표 이미지가 읽을 세션 폴더(core 가 아는 cwd). 모르는·끝난 세션은 notFound, 폴더를 모르면 noCwd */
   docsCwd(host: string, sessionId: string): { ok: true; cwd: string } | { ok: false; notFound: true; error: string } | { ok: false; noCwd: true; error: string } {
     const s = this.repo.getCcSession(host, sessionId);
-    if (!s) return { ok: false, notFound: true, error: "세션을 찾을 수 없습니다" };
-    if (s.state === "ended") return { ok: false, notFound: true, error: "끝난 세션입니다" };
-    if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, noCwd: true, error: "세션 폴더를 모릅니다" };
+    if (!s) return { ok: false, notFound: true, error: t("coreWork.ccSessionNotFound") };
+    if (s.state === "ended") return { ok: false, notFound: true, error: t("coreWork.ccSessionEnded") };
+    if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, noCwd: true, error: t("coreWork.ccNoCwd") };
     return { ok: true, cwd: s.cwd };
   }
 
@@ -936,8 +949,8 @@ export class CcService implements RelaySink {
    */
   async memo(host: string, sessionId: string, cmd: MemoCmd, actor: "me"): Promise<SessionMemoReply> {
     const s = this.repo.getCcSession(host, sessionId);
-    if (!s) return { ok: false, notFound: true, error: "세션을 찾을 수 없습니다" };
-    if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, noCwd: true, error: "세션 폴더를 모릅니다" };
+    if (!s) return { ok: false, notFound: true, error: t("coreWork.ccSessionNotFound") };
+    if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, noCwd: true, error: t("coreWork.ccNoCwd") };
     const r = await this.hub.memo(host, s.cwd, cmd);
     if (cmd.op === "list" || cmd.op === "read") return r;
     const key = `${host}/${sessionId}`;
@@ -954,12 +967,12 @@ export class CcService implements RelaySink {
    * relay 가 .git 있는 저장소만·뿌리가 홈/맨 위면 거절·.gitignore 대상과 비밀 이름 뺌·읽기만. path 는 folder 기준 상대 경로(folder 로 시작하는 절대 경로도 받음).
    */
   private repoTarget(host: string, folder: string, path: string): { ok: true; cwd: string; rel: string } | { ok: false; error: string } {
-    if (!this.hub.isConnected(host)) return { ok: false, error: `호스트 ${host} 의 relay 가 연결돼 있지 않다` };
+    if (!this.hub.isConnected(host)) return { ok: false, error: t("coreWork.ccRepoHostOff", { host }) };
     const cwd = folder.trim().replace(/\/+$/, "");
-    if (!cwd.startsWith("/") || cwd.length < 2) return { ok: false, error: "folder 는 저장소 맨 위 폴더의 절대 경로여야 한다(cc_list_folders)" };
+    if (!cwd.startsWith("/") || cwd.length < 2) return { ok: false, error: t("coreWork.ccRepoFolderAbs") };
     let rel = path.trim();
     if (rel.startsWith("/")) {
-      if (!rel.startsWith(`${cwd}/`) && rel !== cwd) return { ok: false, error: "path 가 folder 밖이다(folder 아래 상대 경로로)" };
+      if (!rel.startsWith(`${cwd}/`) && rel !== cwd) return { ok: false, error: t("coreWork.ccRepoPathOutside") };
       rel = rel.slice(cwd.length).replace(/^\/+/, "");
     }
     rel = rel.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
@@ -971,15 +984,15 @@ export class CcService implements RelaySink {
   }
 
   async repoDir(host: string, folder: string, path: string): Promise<DocDirReply> {
-    const t = this.repoTarget(host, folder, path);
-    return t.ok ? this.hub.docsDir(host, t.cwd, t.rel) : { ok: false, error: t.error };
+    const tg = this.repoTarget(host, folder, path);
+    return tg.ok ? this.hub.docsDir(host, tg.cwd, tg.rel) : { ok: false, error: tg.error };
   }
 
   async repoFile(host: string, folder: string, path: string): Promise<DocReadReply> {
-    const t = this.repoTarget(host, folder, path);
-    if (!t.ok) return { ok: false, error: t.error };
-    if (!t.rel) return { ok: false, error: "파일 경로가 없다(폴더 목록은 cc_list_files)" };
-    return this.hub.docsRead(host, t.cwd, t.rel);
+    const tg = this.repoTarget(host, folder, path);
+    if (!tg.ok) return { ok: false, error: tg.error };
+    if (!tg.rel) return { ok: false, error: t("coreWork.ccRepoNoFile") };
+    return this.hub.docsRead(host, tg.cwd, tg.rel);
   }
 
   private iconCache = new Map<string, { promise: Promise<DocIconReply>; at: number }>();
@@ -1007,7 +1020,7 @@ export class CcService implements RelaySink {
     const hosts = this.hosts().filter((h) => !h.revokedAt && (!host || h.name === host));
     return Promise.all(
       hosts.map(async (h) => {
-        if (!h.connected) return { host: h.name, ok: false, error: `${h.name} relay 가 연결되어 있지 않습니다` };
+        if (!h.connected) return { host: h.name, ok: false, error: t("coreWork.ccRelayNotConnected", { host: h.name }) };
         const d = await this.hub.refresh(h.name);
         return d.ok ? { host: h.name, ok: true } : { host: h.name, ok: false, error: d.error };
       }),
@@ -1042,9 +1055,9 @@ export class CcService implements RelaySink {
     if (!r.ok && r.trust) {
       // 처음 여는 폴더의 신뢰 질문: 사용자의 카드로(OTTO가 시킨 것이어도 답은 사용자만)
       const a = this.askTrust(host, r.trust, { actor, name, hasPrompt: Boolean(prompt?.trim()) });
-      const note = "처음 여는 폴더라 Claude Code 신뢰 질문이 떴습니다 — 승인함의 신뢰 카드에서 답해 주세요";
+      const note = t("coreWork.ccTrustNote");
       if (actor === "me") return { ok: true, pane: r.trust.pane, sessionId: null, note, trust: { approvalId: a.id, expiresAt: a.expiresAt } };
-      return { ok: false, error: `${note}(OTTO는 답할 수 없고 사용자가 카드로 답합니다 — 카드 ${a.id})` };
+      return { ok: false, error: t("coreWork.ccTrustNoteAgent", { note, id: a.id }) };
     }
     if (!r.ok) {
       this.repo.audit(actor, "cc.session.start_failed", host, { ...detail, error: r.error });
@@ -1067,45 +1080,45 @@ export class CcService implements RelaySink {
   // ── 신뢰 질문 카드 ───────────────────────────────
 
   /** relay 가 알린 신뢰 질문 대기를 사용자의 카드로. 기다릴 시간(relay 의 expiresAt)이 다 되면 만료로 닫고 relay 에 탭을 닫게 한다. */
-  private askTrust(host: string, t: TrustAsk, o: { actor: CcActor; name: string | undefined; hasPrompt: boolean }): Approval {
-    const risky = trustRisky(t.spots);
+  private askTrust(host: string, ta: TrustAsk, o: { actor: CcActor; name: string | undefined; hasPrompt: boolean }): Approval {
+    const risky = trustRisky(ta.spots);
     const payload: TrustPayload = {
       host,
-      trustId: t.id,
-      cwd: t.cwd,
-      pane: t.pane,
-      expiresAt: t.expiresAt,
-      spots: t.spots,
+      trustId: ta.id,
+      cwd: ta.cwd,
+      pane: ta.pane,
+      expiresAt: ta.expiresAt,
+      spots: ta.spots,
       risky,
       requestedBy: o.actor,
       ...(o.name ? { name: o.name } : {}),
       hasPrompt: o.hasPrompt,
     };
-    const ttlMs = Math.max(10_000, Date.parse(t.expiresAt) - Date.now());
+    const ttlMs = Math.max(10_000, Date.parse(ta.expiresAt) - Date.now());
     const a = this.approvals.proposePending(
       {
         source: "cc",
         threadId: null,
         action: ACTION_TRUST,
-        summary: cut(`Claude Code 폴더 신뢰 · ${host}: ${t.cwd}`, 120),
+        summary: cut(t("coreWork.ccTrustSummary", { host, cwd: ta.cwd }), 120),
         detail: [
-          `호스트: ${host}`,
-          `폴더: ${t.cwd}`,
-          ...(o.name ? [`이름: ${o.name}`] : []),
-          ...(o.actor !== "me" ? [`시킨 쪽: ${o.actor === "core" ? "OTTO" : o.actor}`] : []),
+          t("coreWork.ccLineHost", { host }),
+          t("coreWork.ccLineFolder", { cwd: ta.cwd }),
+          ...(o.name ? [t("coreWork.ccLineName", { name: o.name })] : []),
+          ...(o.actor !== "me" ? [t("coreWork.ccLineRequestedBy", { who: o.actor === "core" ? "OTTO" : o.actor })] : []),
           "",
-          TRUST_TITLE,
-          "신뢰하면 Claude Code 가 이 폴더의 파일을 읽고 고치고 실행할 수 있고, 아래 설정이 묻지 않고 적용됩니다.",
+          trustTitle(),
+          t("coreWork.ccTrustExplain"),
           "",
-          "살펴본 것(본문은 보지 않음):",
-          ...trustLines(t.spots).map((l) => `${l.warn ? "⚠ " : "- "}${l.text}`),
+          t("coreWork.ccTrustChecked"),
+          ...trustLines(ta.spots).map((l) => `${l.warn ? "⚠ " : "- "}${l.text}`),
         ].join("\n"),
         payload,
       },
       ttlMs,
       "cc",
     );
-    this.repo.audit("cc", "cc.trust.asked", `${host}/${t.pane}`, { approvalId: a.id, cwd: t.cwd, requestedBy: o.actor, risky, spots: t.spots, expiresAt: t.expiresAt });
+    this.repo.audit("cc", "cc.trust.asked", `${host}/${ta.pane}`, { approvalId: a.id, cwd: ta.cwd, requestedBy: o.actor, risky, spots: ta.spots, expiresAt: ta.expiresAt });
     const timer = setTimeout(() => this.expireTrust(a.id), ttlMs);
     timer.unref?.();
     return a;
@@ -1116,7 +1129,7 @@ export class CcService implements RelaySink {
     let a = this.repo.getApproval(id);
     if (!a) return;
     if (a.status === "pending") {
-      this.approvals.close(id, "expired", "timeout", "10분 안에 답이 없어 신뢰 질문 탭을 닫습니다");
+      this.approvals.close(id, "expired", "timeout", t("coreWork.ccTrustExpired"));
       a = this.repo.getApproval(id)!;
     }
     // 사용자가 이미 골랐으면(승인·거절) 그대로. 만료(이 타이머 또는 주기 정리)일 때 한 번만
@@ -1128,6 +1141,7 @@ export class CcService implements RelaySink {
         approvalId: id,
         cwd: p.cwd,
         tabClosed: r.ok,
+        // i18n-ignore — 감사 로그에 남기는 운영 메모
         ...(r.ok ? {} : { note: r.outcome === "mismatch" ? "화면이 바뀌어 탭을 그대로 둠" : r.outcome === "gone" ? "relay 가 이미 닫음" : r.error }),
       }),
     );
@@ -1141,12 +1155,12 @@ export class CcService implements RelaySink {
       this.repo.audit("me", r.outcome === "mismatch" ? "cc.trust.mismatch" : "cc.trust.failed", `${p.host}/${p.pane}`, { cwd: p.cwd, accept: true, error: r.error });
       throw new CcError(r.error);
     }
-    if (r.outcome !== "accepted") throw new CcError("relay 가 수락을 전하지 못했습니다");
+    if (r.outcome !== "accepted") throw new CcError(t("coreWork.ccRelayAcceptFailed"));
     this.repo.audit("me", "cc.trust.accepted", `${p.host}/${r.pane}`, { cwd: p.cwd, key: TRUST_ACCEPT_KEY, ...(r.note ? { note: r.note } : {}) });
     this.repo.audit(p.requestedBy, "cc.session.started", `${p.host}/${r.pane}`, { cwd: p.cwd, ...(p.name ? { name: p.name } : {}), trusted: true, ...(r.worktreePath ? { worktreePath: r.worktreePath, workspace: r.workspace } : {}) });
     const found = await this.waitForPane(p.host, r.pane, t0, 8000);
     if (p.requestedBy === "core" && found) this.bus.publish("cc.managed", { host: p.host, sessionId: found, why: "start" });
-    return { text: `신뢰하고 세션을 열었습니다${found ? ` (session_id: ${found})` : " — 목록에 곧 나타납니다"}${r.note ? ` — ${r.note}` : ""}` };
+    return { text: t("coreWork.ccTrustOpened", { id: found ? ` (session_id: ${found})` : t("coreWork.ccSoonInList"), note: r.note ? ` — ${r.note}` : "" }) };
   }
 
   /** 사용자가 「열지 않기」: relay 가 키 없이 탭을 닫는다(화면이 바뀌어 있으면 그대로 둔다) */
@@ -1168,7 +1182,7 @@ export class CcService implements RelaySink {
 
   /** 세션 대화 기록 한 쪽(읽기만 — 감사 로그에 남기지 않는다). 끝난 세션·보기 전용 세션도 읽을 수 있다. */
   async transcript(host: string, sessionId: string, opts: { before?: number; after?: number; limit: number }): Promise<TranscriptReply> {
-    if (!this.repo.getCcSession(host, sessionId)) return { ok: false, error: "세션을 찾을 수 없습니다" };
+    if (!this.repo.getCcSession(host, sessionId)) return { ok: false, error: t("coreWork.ccSessionNotFound") };
     return this.hub.transcript(host, sessionId, opts);
   }
 
@@ -1183,12 +1197,12 @@ export class CcService implements RelaySink {
       this.repo.audit(actor, "cc.session.rename_failed", `${host}/${sessionId}`, { name: cut(name, 100), error });
       return { ok: false, error };
     };
-    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "이름이 맞지 않습니다");
-    if (!s) return fail("세션을 찾을 수 없습니다");
-    if (s.state === "ended") return fail("끝난 세션입니다");
-    if (!s.viaHerdr || !s.pane) return fail("herdr 밖에서 도는 세션이라 바꿀 수 없습니다(보기 전용)");
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? t("coreWork.ccNameInvalid"));
+    if (!s) return fail(t("coreWork.ccSessionNotFound"));
+    if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
+    if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrChange"));
     // 권한·질문 대화상자가 떠 있으면 넣은 글이 그 대화상자의 답으로 읽힐 수 있다
-    if (s.state === "needs_attention") return fail("권한·질문에 답을 기다리는 중이라 지금은 바꿀 수 없습니다. 먼저 답하세요.");
+    if (s.state === "needs_attention") return fail(t("coreWork.ccWaitingAnswerChange"));
     const d = await this.hub.sendPrompt(host, s.pane, `/rename ${parsed.data}`);
     if (!d.ok) return fail(d.error);
     this.repo.audit(actor, "cc.session.renamed", `${host}/${sessionId}`, { from: s.name || s.title || null, to: parsed.data, pane: s.pane });
@@ -1200,21 +1214,21 @@ export class CcService implements RelaySink {
    * 카드는 레지스트리 쓰기 도구(cc_start_session)가 승인 서비스에 올린다 — 이 함수는 올리지 않는다.
    */
   async startSessionProposal(host: string, cwd: string, name?: string, prompt?: string): Promise<ProposalText> {
-    if (!this.hub.isConnected(host)) throw new CcError(`호스트 ${host} 의 relay 가 연결돼 있지 않습니다. 호스트 이름은 cc_list_folders 결과에서 쓰세요.`);
-    if (!StartCwd.safeParse(cwd).success) throw new CcError("폴더는 / 나 ~ 로 시작하는 전체 경로로 주세요.");
+    if (!this.hub.isConnected(host)) throw new CcError(t("coreWork.ccStartHostOff", { host }));
+    if (!StartCwd.safeParse(cwd).success) throw new CcError(t("coreWork.ccStartCwdFull"));
     const n = name === undefined || name.trim() === "" ? undefined : SessionName.safeParse(name);
-    if (n && !n.success) throw new CcError(n.error.issues[0]?.message ?? "이름이 맞지 않습니다");
+    if (n && !n.success) throw new CcError(n.error.issues[0]?.message ?? t("coreWork.ccNameInvalid"));
     // 신뢰한 폴더(와 그 아래)만 — 승인한 뒤에야 안 된다는 걸 알지 않게 미리 본다
     const folders = await this.sessionFolders(host);
     if (folders.ok) {
       // 신뢰는 그 폴더 자체에만 붙는다(하위 폴더는 Claude Code 가 따로 묻는다, 2026-10-20 실측)
       const ok = folders.folders.some((f) => cwd.replace(/\/+$/, "") === f.path || (cwd.startsWith("~") && f.path.endsWith(cwd.slice(1))));
-      if (!ok) throw new CcError(`그 폴더(${cwd})는 Claude Code 가 신뢰한 폴더가 아닙니다. cc_list_folders 로 고를 수 있는 폴더를 보세요.`);
+      if (!ok) throw new CcError(t("coreWork.ccStartNotTrusted", { cwd }));
     }
     const p: StartSessionPayload = { host, cwd, ...(n?.success ? { name: n.data } : {}), ...(prompt?.trim() ? { prompt } : {}) };
     return {
-      summary: `Claude Code 새 세션: ${p.name ?? cwd}`,
-      detail: [`호스트: ${host}`, `폴더: ${cwd}`, `이름: ${p.name ?? "(없음)"}`, "", "첫 요청:", p.prompt ?? "(없음 — 세션만 띄움)"].join("\n"),
+      summary: t("coreWork.ccStartSummary", { name: p.name ?? cwd }),
+      detail: [t("coreWork.ccLineHost", { host }), t("coreWork.ccLineFolder", { cwd }), t("coreWork.ccLineName", { name: p.name ?? t("coreWork.ccNone") }), "", t("coreWork.ccFirstRequest"), p.prompt ?? t("coreWork.ccNoPromptJustStart")].join("\n"),
       payload: p,
     };
   }
@@ -1228,14 +1242,14 @@ export class CcService implements RelaySink {
   /** OTTO 가 세션 이름을 바꾸자고 할 때의 승인 카드 글(검사 포함 — 틀리면 CcError) */
   renameSessionProposal(host: string, sessionId: string, name: string): ProposalText {
     const s = this.repo.getCcSession(host, sessionId);
-    if (!s) throw new CcError("세션을 찾을 수 없습니다. 먼저 세션 목록을 조회하세요.");
-    if (!s.viaHerdr || !s.pane || s.state === "ended") throw new CcError("이 세션은 이름을 바꿀 수 없습니다(끝났거나 herdr 밖 세션).");
+    if (!s) throw new CcError(t("coreWork.ccSessionNotFoundList"));
+    if (!s.viaHerdr || !s.pane || s.state === "ended") throw new CcError(t("coreWork.ccCantRename"));
     const n = SessionName.safeParse(name);
-    if (!n.success) throw new CcError(n.error.issues[0]?.message ?? "이름이 맞지 않습니다");
+    if (!n.success) throw new CcError(n.error.issues[0]?.message ?? t("coreWork.ccNameInvalid"));
     const before = this.displayName(s);
     return {
-      summary: `Claude Code 세션 이름 바꾸기: ${before} → ${n.data}`,
-      detail: [`호스트: ${host}`, `세션: ${before}`, `폴더: ${s.cwd ?? "-"}`, `새 이름: ${n.data}`, "", s.state === "working" ? "지금 작업 중이라 하던 차례가 끝난 뒤 바뀝니다." : "세션에 /rename 명령을 보냅니다."].join("\n"),
+      summary: t("coreWork.ccRenameSummary", { before, after: n.data }),
+      detail: [t("coreWork.ccLineHost", { host }), t("coreWork.ccLineSession", { name: before }), t("coreWork.ccLineFolder", { cwd: s.cwd ?? "-" }), t("coreWork.ccLineNewName", { name: n.data }), "", s.state === "working" ? t("coreWork.ccRenameWhenDone") : t("coreWork.ccRenameSendCmd")].join("\n"),
       payload: { host, sessionId, name: n.data, prevName: s.name || null } satisfies RenameSessionPayload,
     };
   }
@@ -1248,11 +1262,11 @@ export class CcService implements RelaySink {
   /** OTTO 가 대신 보낼 때의 승인 카드 글(검사 포함 — 틀리면 CcError) */
   promptProposal(host: string, sessionId: string, text: string): ProposalText {
     const s = this.repo.getCcSession(host, sessionId);
-    if (!s) throw new CcError("세션을 찾을 수 없습니다. 먼저 세션 목록을 조회하세요.");
-    if (!s.viaHerdr || !s.pane || s.state === "ended") throw new CcError("이 세션에는 보낼 수 없습니다(끝났거나 herdr 밖 세션).");
+    if (!s) throw new CcError(t("coreWork.ccSessionNotFoundList"));
+    if (!s.viaHerdr || !s.pane || s.state === "ended") throw new CcError(t("coreWork.ccCantSend"));
     return {
-      summary: `Claude Code 세션에 보내기: ${this.displayName(s)}`,
-      detail: [`호스트: ${host}`, `세션: ${this.displayName(s)}`, `폴더: ${s.cwd ?? "-"}`, "", "보낼 내용:", text].join("\n"),
+      summary: t("coreWork.ccSendSummary", { name: this.displayName(s) }),
+      detail: [t("coreWork.ccLineHost", { host }), t("coreWork.ccLineSession", { name: this.displayName(s) }), t("coreWork.ccLineFolder", { cwd: s.cwd ?? "-" }), "", t("coreWork.ccToSend"), text].join("\n"),
       payload: { host, sessionId, text } satisfies SendPromptPayload,
     };
   }
@@ -1270,7 +1284,7 @@ export class CcService implements RelaySink {
 
   hostDown(host: string): void {
     // 신뢰 카드는 남긴다: relay 가 잠깐 끊겼다 붙어도 그 대기는 relay 에 살아 있고, 아니면 답할 때 실패·만료로 정리된다
-    for (const a of this.repo.listPendingCc(host)) if (a.action !== ACTION_TRUST && a.action !== ACTION_DECIDE) this.approvals.close(a.id, "withdrawn", "core", "relay 연결이 끊김 — 터미널에서 결정하세요");
+    for (const a of this.repo.listPendingCc(host)) if (a.action !== ACTION_TRUST && a.action !== ACTION_DECIDE) this.approvals.close(a.id, "withdrawn", "core", t("coreWork.ccCloseRelayDown"));
     this.bus.publish("cc.host_updated", { host, connected: false });
   }
 
@@ -1337,7 +1351,7 @@ export class CcService implements RelaySink {
     }
     // 세션에 새 요청이 갔다(터미널에서 직접 답함 포함) → 지난 답의 결정 카드는 거둔다
     else if (ev.hook === "UserPromptSubmit") {
-      this.withdrawDecisions(host, ev.sessionId, "세션에 새 요청이 가서 닫음");
+      this.withdrawDecisions(host, ev.sessionId, t("coreWork.ccWithdrawNewPrompt"));
       if (ev.prompt) void this.updateTaskLine(host, ev.sessionId, ev.prompt, at);
     } else if (ev.hook === "StopFailure" && ev.error) this.onStopFailure?.(ev.error);
   }
@@ -1495,8 +1509,8 @@ export class CcService implements RelaySink {
     const digest = digestOf(message);
     const pending = this.pendingDecisions(s.host, s.sessionId);
     if (pending.some((a) => (a.payload as DecidePayload).digest === digest)) return;
-    for (const a of pending) this.approvals.close(a.id, "withdrawn", "core", "세션이 새 답을 남겨 닫음");
-    if (decisions.length) return this.proposeDecisions(s, decisions, digest, "세션이 정해 달라고 남긴 것", message);
+    for (const a of pending) this.approvals.close(a.id, "withdrawn", "core", t("coreWork.ccWithdrawNewReply"));
+    if (decisions.length) return this.proposeDecisions(s, decisions, digest, t("coreWork.ccWhyDecideBox"), message);
     // 칸 머리는 없지만 사용자에게 묻고 끝났을 낌새(백그라운드 작업이 도는 중이면 아직 안 끝난 것) → 모델에게 묻는다
     if (this.decideAsk && (s.background ?? 0) === 0 && mayAskUser(message)) void this.askDecisions(s, message, digest);
   }
@@ -1510,8 +1524,8 @@ export class CcService implements RelaySink {
         source: "cc",
         threadId: null,
         action: ACTION_DECIDE,
-        summary: cut(`Claude Code 질문 · ${label}: ${decisions[0]!.question}${decisions.length > 1 ? ` (외 ${decisions.length - 1}개)` : ""}`, 120),
-        detail: [`호스트: ${s.host}`, `세션: ${label}`, `폴더: ${s.cwd ?? "-"}`, `${why} — 답하면 번호를 붙여 한 번에 세션으로 보냅니다.`, "", describeQuestions(questions)].join("\n"),
+        summary: cut(t("coreWork.ccQuestionSummary", { label, question: decisions[0]!.question, more: decisions.length > 1 ? t("coreWork.ccMoreCount", { n: decisions.length - 1 }) : "" }), 120),
+        detail: [t("coreWork.ccLineHost", { host: s.host }), t("coreWork.ccLineSession", { name: label }), t("coreWork.ccLineFolder", { cwd: s.cwd ?? "-" }), t("coreWork.ccDecideWhy", { why }), "", describeQuestions(questions)].join("\n"),
         payload: { host: s.host, sessionId: s.sessionId, decisions, questions, digest } satisfies DecidePayload,
       },
       DECIDE_TTL_MS,
@@ -1534,7 +1548,7 @@ export class CcService implements RelaySink {
       const now = this.repo.getCcSession(s.host, s.sessionId);
       if (!decisions?.length || !now || now.state === "working" || now.state === "ended" || !now.lastMessage || digestOf(now.lastMessage) !== digest) return;
       if (this.pendingDecisions(s.host, s.sessionId).some((a) => (a.payload as DecidePayload).digest === digest)) return;
-      this.proposeDecisions(now, decisions, digest, "세션이 묻고 끝난 답을 OTTO가 읽고 고른 것", message);
+      this.proposeDecisions(now, decisions, digest, t("coreWork.ccWhyDecideInferred"), message);
       this.repo.audit("core", "cc.decide.inferred", key, { questions: decisions.length });
     } catch (e) {
       console.warn(`[otto-core] 결정 카드 판단 실패(${key}): ${e instanceof Error ? e.message : String(e)}`);
@@ -1613,17 +1627,17 @@ export class CcService implements RelaySink {
         threadId: null,
         action: ACTION_PERMISSION,
         summary: r.questions
-          ? cut(`Claude Code 질문 · ${label}: ${oneLine(r.questions[0]!.question)}`, 120)
-          : cut(`Claude Code 권한 · ${label}: ${r.toolName} ${oneLine(what)}`, 120),
+          ? cut(t("coreWork.ccQuestionSummary", { label, question: oneLine(r.questions[0]!.question), more: "" }), 120)
+          : cut(t("coreWork.ccPermSummary", { label, tool: r.toolName, what: oneLine(what) }), 120),
         detail: [
-          `호스트: ${host}`,
-          `세션: ${label}${r.pane ? ` (${r.pane})` : ""}`,
-          `폴더: ${r.cwd ?? "-"}`,
-          ...(r.permissionMode ? [`권한 모드: ${r.permissionMode}`] : []),
-          `도구: ${r.toolName}`,
+          t("coreWork.ccLineHost", { host }),
+          t("coreWork.ccLineSession", { name: `${label}${r.pane ? ` (${r.pane})` : ""}` }),
+          t("coreWork.ccLineFolder", { cwd: r.cwd ?? "-" }),
+          ...(r.permissionMode ? [t("coreWork.ccLinePermMode", { mode: r.permissionMode })] : []),
+          t("coreWork.ccLineTool", { tool: r.toolName }),
           "",
           what,
-          ...(d.danger ? ["", `⚠ 주의 — ${d.reason}`] : []),
+          ...(d.danger ? ["", t("coreWork.ccDanger", { reason: d.reason })] : []),
         ].join("\n"),
         payload: {
           host,
@@ -1645,8 +1659,8 @@ export class CcService implements RelaySink {
   permClosed(host: string, reqId: string, reason: "terminal" | "timeout"): void {
     const a = this.repo.findPendingCcByReq(reqId);
     if (!a) return;
-    if (reason === "timeout") this.approvals.close(a.id, "expired", "timeout", "기다릴 시간이 다 됨 — 터미널에서 결정하세요");
-    else this.approvals.close(a.id, "withdrawn", "terminal", `터미널에서 결정됨 (${host})`);
+    if (reason === "timeout") this.approvals.close(a.id, "expired", "timeout", t("coreWork.ccPermTimeout"));
+    else this.approvals.close(a.id, "withdrawn", "terminal", t("coreWork.ccPermTerminal", { host }));
   }
 
   // ── 저장 ─────────────────────────────
@@ -1668,7 +1682,7 @@ export class CcService implements RelaySink {
   private put(s: CcSession): void {
     const prev = this.repo.getCcSession(s.host, s.sessionId);
     this.repo.putCcSession(s);
-    if (s.state === "ended" && prev?.state !== "ended") this.withdrawDecisions(s.host, s.sessionId, "세션이 끝나 닫음");
+    if (s.state === "ended" && prev?.state !== "ended") this.withdrawDecisions(s.host, s.sessionId, t("coreWork.ccWithdrawEnded"));
     if (
       !prev ||
       prev.state !== s.state ||
@@ -1688,7 +1702,7 @@ export class CcService implements RelaySink {
 /** 질문 카드 본문(알림·카드 글). 웹은 payload.questions 로 선택지를 그린다. */
 export function describeQuestions(questions: AskQuestion[]): string {
   return questions
-    .map((q) => [`${q.header ? `[${q.header}] ` : ""}${q.question}${q.multiSelect ? " (여러 개 선택)" : ""}`, ...q.options.map((o) => `- ${o.label}${o.description ? ` — ${o.description}` : ""}`)].join("\n"))
+    .map((q) => [`${q.header ? `[${q.header}] ` : ""}${q.question}${q.multiSelect ? t("coreWork.ccMultiSelect") : ""}`, ...q.options.map((o) => `- ${o.label}${o.description ? ` — ${o.description}` : ""}`)].join("\n"))
     .join("\n\n");
 }
 
@@ -1699,7 +1713,7 @@ export function describeTool(toolName: string, input: Record<string, unknown>): 
   const file = str("file_path") ?? str("notebook_path") ?? str("path");
   if (toolName === "Write") return [file, "", cut(str("content") ?? "", 1500)].filter((x) => x !== undefined).join("\n");
   if (toolName === "Edit")
-    return [file, "", "- 바꿀 부분:", cut(str("old_string") ?? "", 700), "", "+ 새 내용:", cut(str("new_string") ?? "", 700)].join("\n");
+    return [file, "", t("coreWork.ccEditOld"), cut(str("old_string") ?? "", 700), "", t("coreWork.ccEditNew"), cut(str("new_string") ?? "", 700)].join("\n");
   if (toolName === "WebFetch") return str("url") ?? "";
   if (file && Object.keys(input).length === 1) return file;
   return cut(JSON.stringify(input, null, 2), 2000);

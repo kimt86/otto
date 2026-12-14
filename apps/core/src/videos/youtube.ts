@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { t as tr } from "../i18n.ts";
 
 // lang=ko: 제목·설명을 한국어(원어가 한국어면 원문)로 받는다. 기본값이면 영어 자동번역 제목이 섞여 나온다.
 export const YTDLP_BASE = ["--extractor-args", "youtube:lang=ko", "--sleep-requests", "1", "--no-progress"];
@@ -104,7 +105,7 @@ export async function listChannel(run: Run, handle: string, n: number): Promise<
 /** 설정 화면 채널 더하기: {handle, name, latest} */
 export async function lookupChannel(run: Run, text: string): Promise<{ handle: string; name: string; latest: string | null }> {
   let handle = handleOf(text);
-  if (!handle) throw new YtDlpError("채널 핸들이나 주소를 알아볼 수 없습니다.");
+  if (!handle) throw new YtDlpError(tr("coreWork.workVideoBadHandle"));
   const l = await listChannel(run, handle, 1);
   if (handle.startsWith("UC") && l.uploaderId) handle = l.uploaderId.replace(/^@/, "");
   return { handle, name: l.channel ?? handle, latest: l.entries[0]?.title ?? null };
@@ -181,7 +182,7 @@ export async function downloadSubtitle(run: Run, infoRaw: string, kind: "manual"
     const flag = kind === "manual" ? "--write-subs" : "--write-auto-subs";
     await run(["--load-info-json", infoPath, "--skip-download", flag, "--sub-langs", lang, "--sub-format", "json3", "-o", `${tmp}/sub.%(ext)s`], 300_000);
     const file = fs.readdirSync(tmp).find((f) => f.startsWith("sub.") && f.endsWith(".json3"));
-    if (!file) throw new YtDlpError(`자막 파일이 생기지 않음 (${kind}:${lang})`);
+    if (!file) throw new YtDlpError(tr("coreWork.workVideoNoSubFile", { kind, lang }));
     return json3ToText(fs.readFileSync(path.join(tmp, file), "utf8"));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

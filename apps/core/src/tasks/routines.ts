@@ -7,6 +7,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { t as tr } from "../i18n.ts";
 
 export interface AsideRoutine {
   id: string;
@@ -30,44 +31,61 @@ export interface RoutineRead {
   failed: string[];
 }
 
-const DAY: Record<string, string> = { MO: "월", TU: "화", WE: "수", TH: "목", FR: "금", SA: "토", SU: "일" };
+/** 요일 낱자(주인 언어 — 부를 때 읽는다) */
+const DAY: Record<string, () => string> = {
+  MO: () => tr("coreWork.workRrMo"),
+  TU: () => tr("coreWork.workRrTu"),
+  WE: () => tr("coreWork.workRrWe"),
+  TH: () => tr("coreWork.workRrTh"),
+  FR: () => tr("coreWork.workRrFr"),
+  SA: () => tr("coreWork.workRrSa"),
+  SU: () => tr("coreWork.workRrSu"),
+};
 const WEEK = Object.keys(DAY);
 const p2 = (n: number) => String(n).padStart(2, "0");
 
-/** RRULE 글 → 「매주 화요일 08:54」(순수). 모르는 꼴은 빈 글 */
+/** RRULE 글 → 「매주 화요일 08:54」(순수 — 주인 언어). 모르는 꼴은 빈 글 */
 export function whenText(rrule: string): string {
   const start = rrule.match(/DTSTART[^:\n]*:(\d{8})T(\d{2})(\d{2})/);
   const rule = rrule.match(/(?:RRULE:|^)(FREQ=[^\s]+)/m)?.[1];
-  if (!rule) return start ? "한 번" : "";
+  if (!rule) return start ? tr("coreWork.workRrOnce") : "";
   const r = new Map(rule.split(";").map((x) => x.split("=") as [string, string]));
   const n = Number(r.get("INTERVAL") ?? 1) || 1;
   const hours = r.get("BYHOUR")?.split(",").map(Number) ?? (start ? [Number(start[2])] : []);
   const min = Number(r.get("BYMINUTE")?.split(",")[0] ?? start?.[3] ?? 0);
   const time = hours.map((h) => `${p2(h)}:${p2(min)}`).join("·");
   const join = (a: string) => (time ? `${a} ${time}` : a);
-  if (r.get("COUNT") === "1") return "한 번";
+  if (r.get("COUNT") === "1") return tr("coreWork.workRrOnce");
   // 「-1FR」·「2TU」처럼 몇째 요일은 옮기지 않는다(틀린 말보다 빈 글)
   const by = r.get("BYDAY")?.split(",") ?? [];
   if (by.some((d) => !DAY[d])) return "";
   const days = WEEK.filter((d) => by.includes(d));
-  const dayText = days.length === 7 ? "매일" : days.join() === "MO,TU,WE,TH,FR" ? "평일" : days.length === 1 ? `${DAY[days[0]!]}요일` : days.map((d) => DAY[d]).join("·");
+  const everyDay = days.length === 7;
+  const weekdays = !everyDay && days.join() === "MO,TU,WE,TH,FR";
+  const dayText = everyDay
+    ? tr("coreWork.workRrDaily")
+    : weekdays
+      ? tr("coreWork.workRrWeekdays")
+      : days.length === 1
+        ? tr("coreWork.workRrDayName", { day: DAY[days[0]!]!() })
+        : days.map((d) => DAY[d]!()).join("·");
   switch (r.get("FREQ")) {
     case "MINUTELY":
-      return `${n}분마다`;
+      return tr("coreWork.workRrMinutes", { n });
     case "HOURLY":
-      return n === 1 ? "매시간" : `${n}시간마다`;
+      return n === 1 ? tr("coreWork.workRrHourly") : tr("coreWork.workRrHours", { n });
     case "DAILY":
-      if (days.length && days.length < 7) return n === 1 ? join(dayText === "평일" ? dayText : `매주 ${dayText}`) : "";
-      return join(n === 1 ? "매일" : `${n}일마다`);
+      if (days.length && days.length < 7) return n === 1 ? join(weekdays ? dayText : tr("coreWork.workRrOn", { every: tr("coreWork.workRrWeekly"), days: dayText })) : "";
+      return join(n === 1 ? tr("coreWork.workRrDaily") : tr("coreWork.workRrDays", { n }));
     case "WEEKLY": {
-      const every = n === 1 ? "매주" : `${n}주마다`;
-      if (n === 1 && (dayText === "매일" || dayText === "평일")) return join(dayText);
-      return join(dayText ? `${every} ${dayText}` : every);
+      const every = n === 1 ? tr("coreWork.workRrWeekly") : tr("coreWork.workRrWeeks", { n });
+      if (n === 1 && (everyDay || weekdays)) return join(dayText);
+      return join(dayText ? tr("coreWork.workRrOn", { every, days: dayText }) : every);
     }
     case "MONTHLY": {
       const d = r.get("BYMONTHDAY") ?? (start && !days.length ? String(Number(start[1]!.slice(6))) : "");
       if (!/^\d+(,\d+)*$/.test(d)) return "";
-      return join(`${n === 1 ? "매월" : `${n}달마다`} ${d.split(",").join("·")}일`);
+      return join(tr("coreWork.workRrMonthDays", { every: n === 1 ? tr("coreWork.workRrMonthly") : tr("coreWork.workRrMonths", { n }), days: d.split(",").join("·") }));
     }
     default:
       return "";

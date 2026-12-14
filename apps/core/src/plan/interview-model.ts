@@ -3,6 +3,7 @@
 //   모델 답은 믿지 않고 parseOutput(zod) → interview.ts 의 가드·칸 검사·한 메시지 규칙을 거친다.
 // - task turn: 가르기+쓰기+다음 말. task write: 서버가 정한 다음 차례(decided)에 맞는 말만 다시 쓰기(turn 답이 차례와 어긋났거나 규칙을 어겼을 때).
 // - 실제 호출(sdkInterviewerModel)은 Agent SDK outputFormat json_schema, 도구 없음, heavy 등급(opus). 시험은 가짜 InterviewerModel 만 쓴다.
+// i18n-ignore-file — 모델 지시문·스키마·SDK 거절 글(사람에게 안 보임) — 지시문은 withAnswerLanguage 로 감쌈
 import { withAnswerLanguage } from "@otto/shared/i18n";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";

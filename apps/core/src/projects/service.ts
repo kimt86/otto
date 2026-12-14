@@ -16,6 +16,7 @@ import { docSummaryLines } from "../cc/assist.ts";
 import type { StatusDocReply } from "../cc/hub.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t as tr } from "../i18n.ts";
 import { goalExists } from "../plan/ref.ts";
 import { activityAt, clipDoing, DONE_MS, doingFromDoc, inProjects, isShallowDir, ms, projectRoot, QUIET_LONG_MS, QUIET_MS, repoTop, underPath, type ProjSession } from "./rules.ts";
 
@@ -160,7 +161,7 @@ const iso = (t: number) => new Date(t).toISOString();
 /** 로컬 폴더의 상태 문서(CURRENT.md, 없으면 HANDOFF.md) — core 와 같은 맥의 저장소이거나 relay 가 못 읽을 때 */
 export function readLocalStatusDoc(dir: string): StatusDocReply {
   try {
-    if (!path.isAbsolute(dir) || !existsSync(dir) || !statSync(dir).isDirectory()) return { ok: false, error: "폴더가 이 맥에 없습니다" };
+    if (!path.isAbsolute(dir) || !existsSync(dir) || !statSync(dir).isDirectory()) return { ok: false, error: tr("coreWork.workProjectNoLocalFolder") };
     for (const name of ["CURRENT.md", "HANDOFF.md"]) {
       const f = path.join(dir, name);
       if (!existsSync(f)) continue;
@@ -476,11 +477,11 @@ export class ProjectsService {
    */
   create(o: { name: string; repos?: { host: string; path: string }[]; goalIds?: string[]; by: "user" | "otto"; keepOwned?: boolean }): ProjectRow {
     const name = o.name.trim();
-    if (!name) throw new ProjectError("프로젝트 이름이 없습니다");
+    if (!name) throw new ProjectError(tr("coreWork.workProjectNoName"));
     const repos = (o.repos ?? []).map((r) => this.normRepo(r));
     const goals = (o.goalIds ?? []).map((g) => g.trim());
-    if (goals.some((g) => !g)) throw new ProjectError("목표 id 가 없습니다");
-    for (const g of goals) if (!goalExists(this.db, g)) throw new ProjectError(`없는 목표: ${g}`);
+    if (goals.some((g) => !g)) throw new ProjectError(tr("coreWork.workProjectNoGoalId"));
+    for (const g of goals) if (!goalExists(this.db, g)) throw new ProjectError(tr("coreWork.workProjectUnknownGoal", { goal: g }));
     const now = this.now();
     const moved: string[] = [];
     let id: string;
@@ -516,8 +517,8 @@ export class ProjectsService {
   private normRepo(r: { host: string; path: string }): { host: string; dir: string } {
     const host = r.host.trim();
     const dir = projectRoot(r.path.trim());
-    if (!host) throw new ProjectError("호스트가 없습니다");
-    if (!dir || !path.isAbsolute(dir)) throw new ProjectError("저장소 폴더는 절대 경로여야 합니다");
+    if (!host) throw new ProjectError(tr("coreWork.workProjectNoHost"));
+    if (!dir || !path.isAbsolute(dir)) throw new ProjectError(tr("coreWork.workProjectDirNotAbsolute"));
     return { host, dir };
   }
 
@@ -537,14 +538,14 @@ export class ProjectsService {
 
   private must(id: string): ProjectRow {
     const p = this.get(id);
-    if (!p) throw new ProjectError("프로젝트를 찾지 못했습니다", 404);
+    if (!p) throw new ProjectError(tr("coreWork.workProjectNotFound"), 404);
     return p;
   }
 
   rename(id: string, name: string): ProjectRow {
     this.must(id);
     const n = name.trim();
-    if (!n) throw new ProjectError("프로젝트 이름이 없습니다");
+    if (!n) throw new ProjectError(tr("coreWork.workProjectNoName"));
     this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run(n.slice(0, NAME_MAX), id);
     this.d.repo.audit("me", "project.rename", id, { chars: n.length });
     this.d.bus?.publish("projects.updated", { id, why: "rename" });
@@ -580,8 +581,8 @@ export class ProjectsService {
   setGoalTag(id: string, goalId: string, suggested: boolean): void {
     this.must(id);
     const g = goalId.trim();
-    if (!g) throw new ProjectError("목표 id 가 없습니다");
-    if (!goalExists(this.db, g)) throw new ProjectError(`없는 목표: ${g}`);
+    if (!g) throw new ProjectError(tr("coreWork.workProjectNoGoalId"));
+    if (!goalExists(this.db, g)) throw new ProjectError(tr("coreWork.workProjectUnknownGoal", { goal: g }));
     this.db
       .prepare("INSERT INTO project_goal_tags (project_id, goal_id, suggested, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (project_id, goal_id) DO UPDATE SET suggested = excluded.suggested")
       .run(id, g, suggested ? 1 : 0, iso(this.now()));
@@ -826,19 +827,19 @@ function strip(v: ProjectView & { rep?: unknown; members?: unknown }): ProjectVi
   return out;
 }
 
-const STATE_KO: Record<string, string> = { working: "작업 중", waiting_input: "입력 대기", needs_attention: "승인 기다림", done: "완료", error: "오류", ended: "끝남", unknown: "알 수 없음" };
+const STATE_KO: Record<string, string> = { working: "작업 중", waiting_input: "입력 대기", needs_attention: "승인 기다림", done: "완료", error: "오류", ended: "끝남", unknown: "알 수 없음" }; // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
 
 /** cc_projects 도구 글(모모 formatProjects — 상태는 사실 낱말만, O-30). 24시간 넘게 조용한 프로젝트는 뺀다 */
 export function formatProjects(ps: ProjectView[]): string {
   const shown = ps.filter((p) => !p.folded);
-  if (!shown.length) return "(최근 24시간 안에 움직인 프로젝트 없음)";
+  if (!shown.length) return "(최근 24시간 안에 움직인 프로젝트 없음)"; // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
   return shown
     .map((p) => {
       const c = p.counts;
-      const counts = [p.approvals && `승인 기다림 ${p.approvals}`, c.working && `작업 중 ${c.working}`, c.waiting && `입력 대기 ${c.waiting}`, c.done && `끝남 ${c.done}`].filter(Boolean).join(" · ") || "세션 없음";
-      const doing = p.doing ? `${p.doingFrom === "current" ? "CURRENT.md 진행 중" : "마지막 요청"}: ${p.doing}` : "진행 한 줄 없음";
+      const counts = [p.approvals && `승인 기다림 ${p.approvals}`, c.working && `작업 중 ${c.working}`, c.waiting && `입력 대기 ${c.waiting}`, c.done && `끝남 ${c.done}`].filter(Boolean).join(" · ") || "세션 없음"; // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
+      const doing = p.doing ? `${p.doingFrom === "current" ? "CURRENT.md 진행 중" : "마지막 요청"}: ${p.doing}` : "진행 한 줄 없음"; // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
       const sessions = p.sessions.slice(0, 6).map((s) => `  - ${s.name} [${STATE_KO[s.state] ?? s.state}] — host: ${s.host}, session_id: ${s.sessionId}`);
-      return [`- ${p.name} (${counts})${p.cwd ? ` · 폴더: ${p.cwd}` : ""}`, `  ${doing}`, ...sessions, ...(p.sessions.length > 6 ? [`  - …외 ${p.sessions.length - 6}개`] : [])].join("\n");
+      return [`- ${p.name} (${counts})${p.cwd ? ` · 폴더: ${p.cwd}` : ""}`, `  ${doing}`, ...sessions, ...(p.sessions.length > 6 ? [`  - …외 ${p.sessions.length - 6}개`] : [])].join("\n"); // i18n-ignore — 모델이 읽는 도구 글(cc_projects)
     })
     .join("\n");
 }

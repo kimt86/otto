@@ -25,6 +25,7 @@ import { editsToSource, htmlPieces, isUtf8Text, type EditOne, type HtmlPiece } f
 import type { Repo } from "../db/repo.ts";
 import type { RelayHub } from "./hub.ts";
 import type { CcService } from "./service.ts";
+import { t } from "../i18n.ts";
 import { ViewTokens } from "./view-token.ts";
 
 /** 실패(웹 상태 코드로 바꾸는 것은 api/files.ts) */
@@ -47,7 +48,7 @@ const fail = (f: FilesFail): { ok: false } & FilesFail => ({ ok: false, ...f });
 export const SCRATCH_AUDIT_QUIET_MS = 10 * 60_000;
 const SCRATCH_AUDIT_KEEP = 500;
 
-export const TOO_LARGE_MESSAGE = "20MB가 넘는 파일은 OTTO에서 받을 수 없습니다. 장비에서 여세요.";
+export const tooLargeMessage = () => t("coreWork.ccFilesTooLarge");
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 export class FilesService {
@@ -61,8 +62,8 @@ export class FilesService {
   /** 세션 → 폴더. 모르는·끝난 세션은 session, 폴더 모름·relay 끊김은 offline */
   private cwd(host: string, sessionId: string): Out<string> {
     const c = this.o.cc.docsCwd(host, sessionId);
-    if (!c.ok) return "notFound" in c ? fail({ fail: "session", message: "세션을 찾을 수 없습니다" }) : fail({ fail: "offline", message: c.error });
-    if (!this.o.hub.isConnected(host)) return fail({ fail: "offline", message: "장비가 오프라인입니다" });
+    if (!c.ok) return "notFound" in c ? fail({ fail: "session", message: t("coreWork.ccSessionNotFound") }) : fail({ fail: "offline", message: c.error });
+    if (!this.o.hub.isConnected(host)) return fail({ fail: "offline", message: t("coreWork.ccDeviceOffline") });
     return { ok: true, v: c.cwd };
   }
 
@@ -76,11 +77,11 @@ export class FilesService {
     const r = await this.o.hub.files(host, cwd, op);
     if (!r.ok) {
       if (r.oldRelay) return fail({ fail: "old", message: r.error });
-      if (!this.o.hub.isConnected(host)) return fail({ fail: "offline", message: "장비가 오프라인입니다" });
+      if (!this.o.hub.isConnected(host)) return fail({ fail: "offline", message: t("coreWork.ccDeviceOffline") });
       return fail({ fail: "error", message: r.error });
     }
     const p = (FilesResultOf[op.op] as unknown as { safeParse(x: unknown): { success: boolean; data?: unknown } }).safeParse(r.r);
-    if (!p.success) return fail({ fail: "error", message: "장비의 답 모양이 맞지 않습니다" });
+    if (!p.success) return fail({ fail: "error", message: t("coreWork.ccDeviceBadReply") });
     return { ok: true, v: p.data as FilesResult<K> };
   }
 
@@ -101,7 +102,7 @@ export class FilesService {
   private scratchShape(path: string): FilesFail | null {
     const shape = scratchPathShape(path);
     if (!shape.ok) return { fail: "bad", message: shape.reason };
-    if (scratchSecret(shape.parts)) return { fail: "forbidden", message: "비밀값이 들 수 있는 이름이라 스크래치 폴더에서는 열지 않습니다" };
+    if (scratchSecret(shape.parts)) return { fail: "forbidden", message: t("coreWork.ccScratchSecret") };
     return null;
   }
 
@@ -113,12 +114,12 @@ export class FilesService {
   async list(host: string, sessionId: string, dir: string, fresh: boolean) {
     const shape = dirShape(dir);
     if (!shape.ok) return fail({ fail: "bad", message: shape.reason });
-    if (inGitDir(shape.parts)) return fail({ fail: "forbidden", message: ".git 안은 열지 않습니다" });
+    if (inGitDir(shape.parts)) return fail({ fail: "forbidden", message: t("coreWork.ccNoGitDir") });
     const c = this.cwd(host, sessionId);
     if (!c.ok) return c;
     const r = await this.ask(host, c.v, { op: "list", dir, ...(fresh ? { fresh: true } : {}) });
     if (!r.ok) return r;
-    if (r.v.status === "missing") return fail({ fail: "missing", message: "폴더를 찾을 수 없습니다" });
+    if (r.v.status === "missing") return fail({ fail: "missing", message: t("coreWork.ccFolderMissing") });
     if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
     return { ok: true as const, v: r.v.list };
   }
@@ -139,7 +140,7 @@ export class FilesService {
   private fileShape(path: string): FilesFail | null {
     const shape = relPathShape(path);
     if (!shape.ok) return { fail: "bad", message: shape.reason };
-    if (inGitDir(shape.parts)) return { fail: "forbidden", message: ".git 안은 열지 않습니다" };
+    if (inGitDir(shape.parts)) return { fail: "forbidden", message: t("coreWork.ccNoGitDir") };
     return null;
   }
 
@@ -151,7 +152,7 @@ export class FilesService {
     if (!c.ok) return c;
     const r = await this.ask(host, c.v, { op: "read", path });
     if (!r.ok) return r;
-    if (r.v.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다" });
+    if (r.v.status === "missing") return fail({ fail: "missing", message: t("coreWork.ccFileMissing") });
     if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
     const secret = isSecretFile(path);
     if (secret) this.secretRead(host, sessionId, path, "file");
@@ -166,7 +167,7 @@ export class FilesService {
     if (!c.ok) return c;
     const r = await this.ask(host, c.v, { op: "scratch.read", path });
     if (!r.ok) return r;
-    if (r.v.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다 — 스크래치 폴더는 지워질 수 있습니다" });
+    if (r.v.status === "missing") return fail({ fail: "missing", message: t("coreWork.ccScratchMissing") });
     if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
     this.scratchRead(host, sessionId, path, "file");
     return { ok: true as const, v: { path, text: r.v.text, size: r.v.size, mtime: r.v.mtime, truncated: r.v.truncated }, secret: false };
@@ -181,7 +182,7 @@ export class FilesService {
     const scratch = !!o.scratch && !o.auto && path.startsWith("/");
     const bad = scratch ? this.scratchShape(path) : this.fileShape(path);
     if (bad) return fail(bad);
-    if (o.auto && isSecretFile(path)) return fail({ fail: "forbidden", message: "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다" });
+    if (o.auto && isSecretFile(path)) return fail({ fail: "forbidden", message: t("coreWork.ccSecretAuto") });
     const c = this.cwd(host, sessionId);
     if (!c.ok) return c;
     const cwd = c.v;
@@ -192,9 +193,9 @@ export class FilesService {
     const first = await this.ask<RawK>(host, cwd, rawOp(start));
     if (!first.ok) return first;
     const f = first.v;
-    if (f.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다 — 지워졌거나 옮겨졌을 수 있습니다" });
+    if (f.status === "missing") return fail({ fail: "missing", message: t("coreWork.ccFileGone") });
     if (f.status === "denied") return fail({ fail: "forbidden", message: f.reason });
-    if (f.status === "too-large" || f.size > (o.max ?? FILES_RAW_MAX)) return fail({ fail: "too-large", message: TOO_LARGE_MESSAGE, size: f.status === "too-large" ? f.size : f.size });
+    if (f.status === "too-large" || f.size > (o.max ?? FILES_RAW_MAX)) return fail({ fail: "too-large", message: tooLargeMessage(), size: f.status === "too-large" ? f.size : f.size });
     const { size, mtime } = f;
     const firstChunk = Buffer.from(f.chunk, "base64");
     const firstDone = f.done;
@@ -206,14 +207,18 @@ export class FilesService {
       let done = firstDone;
       while (!done) {
         const r = await ask<RawK>(host, cwd, rawOp(at));
+        // i18n-ignore — 스트림 도중 끊김(운영 기록 — 응답 머리는 이미 나갔다)
         if (!r.ok || r.v.status !== "ok") throw new Error("다음 조각을 받지 못함");
+        // i18n-ignore — 위와 같음
         if (r.v.size !== size || r.v.mtime !== mtime) throw new Error("받는 도중 파일이 바뀜");
         const b = Buffer.from(r.v.chunk, "base64");
+        // i18n-ignore — 위와 같음
         if (b.length === 0 && !r.v.done) throw new Error("조각이 맞지 않음");
         at += b.length;
         done = r.v.done;
         yield b;
       }
+      // i18n-ignore — 위와 같음
       if (at !== size) throw new Error("크기가 맞지 않음");
     }
     const secret = !scratch && isSecretFile(path);
@@ -223,7 +228,7 @@ export class FilesService {
   /** 파일 전체(편집용 — 5MB 까지) */
   private async whole(host: string, sessionId: string, path: string): Promise<Out<{ bytes: Buffer; size: number }>> {
     const r = await this.open(host, sessionId, path, { max: EDIT_FILE_MAX });
-    if (!r.ok) return r.fail === "too-large" ? fail({ fail: "too-large", message: "5MB 가 넘는 HTML 은 편집할 수 없습니다", size: r.size }) : r;
+    if (!r.ok) return r.fail === "too-large" ? fail({ fail: "too-large", message: t("coreWork.ccHtmlTooLarge"), size: r.size }) : r;
     const parts: Buffer[] = [];
     for await (const b of r.v.chunks()) parts.push(b);
     return { ok: true, v: { bytes: Buffer.concat(parts), size: r.v.size } };
@@ -233,12 +238,12 @@ export class FilesService {
   async editMap(host: string, sessionId: string, path: string): Promise<Out<{ path: string; sha256: string; size: number; pieces: HtmlPiece[] }>> {
     const bad = this.fileShape(path);
     if (bad) return fail(bad);
-    if (!isHtmlPath(path)) return fail({ fail: "type", message: "html·htm 파일만 편집할 수 있습니다" });
-    if (isSecretFile(path)) return fail({ fail: "forbidden", message: "비밀 이름 파일은 편집할 수 없습니다" });
+    if (!isHtmlPath(path)) return fail({ fail: "type", message: t("coreWork.ccHtmlOnly") });
+    if (isSecretFile(path)) return fail({ fail: "forbidden", message: t("coreWork.ccSecretNoEdit") });
     const w = await this.whole(host, sessionId, path);
     if (!w.ok) return w;
     const src = isUtf8Text(w.v.bytes);
-    if (src === null) return fail({ fail: "bad", message: "UTF-8 글이 아니거나 NUL 이 있어 편집할 수 없습니다" });
+    if (src === null) return fail({ fail: "bad", message: t("coreWork.ccNotUtf8") });
     return { ok: true, v: { path, sha256: sha256(w.v.bytes), size: w.v.size, pieces: htmlPieces(src) } };
   }
 
@@ -246,14 +251,14 @@ export class FilesService {
   async edit(host: string, sessionId: string, path: string, baseSha256: string, edits: EditOne[]): Promise<Out<{ ok: true; sha256: string; size: number; before: number } | { unchanged: true }>> {
     const bad = this.fileShape(path);
     if (bad) return fail(bad);
-    if (!isHtmlPath(path)) return fail({ fail: "type", message: "html·htm 파일만 편집할 수 있습니다" });
-    if (isSecretFile(path)) return fail({ fail: "forbidden", message: "비밀 이름 파일은 편집할 수 없습니다" });
+    if (!isHtmlPath(path)) return fail({ fail: "type", message: t("coreWork.ccHtmlOnly") });
+    if (isSecretFile(path)) return fail({ fail: "forbidden", message: t("coreWork.ccSecretNoEdit") });
     const w = await this.whole(host, sessionId, path);
     if (!w.ok) return w;
     const now = sha256(w.v.bytes);
-    if (now !== baseSha256) return fail({ fail: "changed", message: "파일이 그 사이 바뀌었습니다. 저장하지 않았습니다.", sha256: now });
+    if (now !== baseSha256) return fail({ fail: "changed", message: t("coreWork.ccFileChanged"), sha256: now });
     const src = isUtf8Text(w.v.bytes);
-    if (src === null) return fail({ fail: "bad", message: "UTF-8 글이 아니거나 NUL 이 있어 편집할 수 없습니다" });
+    if (src === null) return fail({ fail: "bad", message: t("coreWork.ccNotUtf8") });
     const conv = editsToSource(src, htmlPieces(src), edits);
     if (!conv.ok) return fail({ fail: "bad", message: conv.reason });
     if (conv.changed === 0 || conv.sourceEdits.length === 0) return { ok: true, v: { unchanged: true } };
@@ -262,10 +267,10 @@ export class FilesService {
     const r = await this.ask(host, c.v, { op: "edit", path, baseSha256, edits: conv.sourceEdits });
     if (!r.ok) return r;
     const v = r.v;
-    if (v.status === "changed") return fail({ fail: "changed", message: "파일이 그 사이 바뀌었습니다. 저장하지 않았습니다.", sha256: v.sha256 });
-    if (v.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다" });
+    if (v.status === "changed") return fail({ fail: "changed", message: t("coreWork.ccFileChanged"), sha256: v.sha256 });
+    if (v.status === "missing") return fail({ fail: "missing", message: t("coreWork.ccFileMissing") });
     if (v.status === "denied") return fail({ fail: "forbidden", message: v.reason });
-    if (v.status === "too-large") return fail({ fail: "too-large", message: "5MB 가 넘는 HTML 은 편집할 수 없습니다", size: v.size });
+    if (v.status === "too-large") return fail({ fail: "too-large", message: t("coreWork.ccHtmlTooLarge"), size: v.size });
     // 장비·경로·바뀐 곳 수·크기만(글 내용은 남기지 않는다)
     this.o.repo.audit("me", "file.edited", `${host}/${sessionId}`, { host, path, edits: conv.changed, size: v.size, before: v.before });
     return { ok: true, v: { ok: true, sha256: v.sha256, size: v.size, before: v.before } };

@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import type { ProjectsService } from "../projects/service.ts";
 import type { RecordStore } from "../records/store.ts";
 import { suggestByWords } from "../todos/suggest.ts";
@@ -120,7 +121,7 @@ export class PlanError extends Error {
 const idText = z.string().trim().min(1).max(100);
 const CreateSchema = z
   .object({
-    text: z.string().trim().min(1, "목표 문장이 없어요").max(300),
+    text: z.string().trim().min(1, { error: () => t("coreWork.planDataErrNoText") }).max(300),
     level: z.enum(LEVELS as [Level, ...Level[]]).optional(),
     /** 이 날이 든 층 기간(기본 오늘) */
     date: z.string().refine(isDay, "YYYY-MM-DD").optional(),
@@ -145,7 +146,7 @@ const LifeSchema = z
   .object({
     direction: z.string().trim().max(2000),
     areas: z
-      .array(z.object({ name: z.string().trim().min(1, "영역 이름이 없어요").max(40), vision: z.string().trim().max(1000).default("") }).strict())
+      .array(z.object({ name: z.string().trim().min(1, { error: () => t("coreWork.planDataErrNoAreaName") }).max(40), vision: z.string().trim().max(1000).default("") }).strict())
       .max(12),
   })
   .strict();
@@ -155,9 +156,9 @@ function check<T>(schema: z.ZodType<T>, v: unknown): T {
   const r = schema.safeParse(v);
   if (!r.success) {
     const i = r.error.issues[0];
-    const where = i?.path.join(".") || "입력";
-    if (i?.path[0] === "parentId" && Array.isArray((v as { parentId?: unknown })?.parentId)) throw new PlanError("invalid", "위 목표는 하나만 묶을 수 있어요");
-    throw new PlanError("invalid", `${where}: ${i?.message ?? "형식이 맞지 않아요"}`);
+    const where = i?.path.join(".") || t("coreWork.planDataErrInput");
+    if (i?.path[0] === "parentId" && Array.isArray((v as { parentId?: unknown })?.parentId)) throw new PlanError("invalid", t("coreWork.planDataErrOneParent"));
+    throw new PlanError("invalid", `${where}: ${i?.message ?? t("coreWork.planDataErrFormat")}`);
   }
   return r.data;
 }
@@ -260,7 +261,7 @@ export class PlanStore {
 
   private must(id: string): Row {
     const r = this.row(id);
-    if (!r) throw new PlanError("not_found", `없는 목표: ${id}`);
+    if (!r) throw new PlanError("not_found", t("coreWork.planDataErrNoGoal", { id }));
     return r;
   }
 
@@ -339,7 +340,7 @@ export class PlanStore {
       args.push(o.level);
     }
     if (o.date) {
-      if (!isDay(o.date)) throw new PlanError("invalid", "date 는 YYYY-MM-DD");
+      if (!isDay(o.date)) throw new PlanError("invalid", t("coreWork.planDataErrDate"));
       where.push("period_start <= ? AND period_end >= ?");
       args.push(o.date, o.date);
     }
@@ -357,9 +358,9 @@ export class PlanStore {
 
   /** 세는 법 초안(규칙 → 모델 → check) */
   draft(text: string, level?: Level): Promise<Draft> {
-    const t = String(text ?? "").trim();
-    if (!t) throw new PlanError("invalid", "목표 문장이 없어요");
-    return draftMeasure(t, { ...(level ? { level } : {}), model: this.model });
+    const goalText = String(text ?? "").trim();
+    if (!goalText) throw new PlanError("invalid", t("coreWork.planDataErrNoText"));
+    return draftMeasure(goalText, { ...(level ? { level } : {}), model: this.model });
   }
 
   private measureOf(raw: unknown, level: Level): Measure {
@@ -377,11 +378,11 @@ export class PlanStore {
   private checkParent(level: Level, period: Period, parentId: string | null | undefined, selfId?: string): void {
     if (parentId == null) return;
     const want = PARENT_LEVEL[level];
-    if (!want) throw new PlanError("invalid", "올해 목표는 위 목표에 묶지 않아요");
+    if (!want) throw new PlanError("invalid", t("coreWork.planDataErrYearNoParent"));
     const p = this.row(parentId);
-    if (!p || p.id === selfId) throw new PlanError("invalid", `없는 위 목표: ${parentId}`);
-    if (p.level !== want) throw new PlanError("invalid", `${LEVEL_LABEL[level]} 목표는 ${LEVEL_LABEL[want]} 목표에만 묶어요`);
-    if (!overlaps(period, { start: p.period_start, end: p.period_end })) throw new PlanError("invalid", "위 목표와 기간이 겹치지 않아요");
+    if (!p || p.id === selfId) throw new PlanError("invalid", t("coreWork.planDataErrNoParent", { id: parentId }));
+    if (p.level !== want) throw new PlanError("invalid", t("coreWork.planDataErrParentLevel", { level: LEVEL_LABEL[level], want: LEVEL_LABEL[want] }));
+    if (!overlaps(period, { start: p.period_start, end: p.period_end })) throw new PlanError("invalid", t("coreWork.planDataErrParentPeriod"));
   }
 
   /**
@@ -469,7 +470,7 @@ export class PlanStore {
    */
   overview(date?: string): { date: string; levels: Record<Level, LevelBlock>; upcoming: { year?: LevelBlock }; life: LifePlan } {
     const day = date ?? this.today();
-    if (!isDay(day)) throw new PlanError("invalid", "date 는 YYYY-MM-DD");
+    if (!isDay(day)) throw new PlanError("invalid", t("coreWork.planDataErrDate"));
     const levels = {} as Record<Level, LevelBlock>;
     for (const l of LEVELS) levels[l] = this.levelBlock(l, day);
     const upcoming: { year?: LevelBlock } = {};
@@ -579,7 +580,7 @@ export class PlanStore {
     const projects = this.d.projects?.();
     if (projects) projects.setGoalTag(projectId, goalId, false);
     else {
-      if (!this.db.prepare("SELECT 1 FROM projects WHERE id = ?").get(projectId)) throw new PlanError("not_found", `없는 프로젝트: ${projectId}`);
+      if (!this.db.prepare("SELECT 1 FROM projects WHERE id = ?").get(projectId)) throw new PlanError("not_found", t("coreWork.planDataErrNoProject", { id: projectId }));
       this.db
         .prepare("INSERT INTO project_goal_tags (project_id, goal_id, suggested, created_at) VALUES (?, ?, 0, ?) ON CONFLICT (project_id, goal_id) DO UPDATE SET suggested = 0")
         .run(projectId, goalId, this.iso());

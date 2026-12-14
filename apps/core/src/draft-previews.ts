@@ -40,7 +40,7 @@ export type Run = (bin: string, args: string[], timeoutMs: number) => Promise<st
 const defaultRun: Run = (bin, args, timeoutMs) =>
   new Promise((res, rej) => {
     execFile(bin, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) rej(new Error(`${path.basename(bin)} 실패: ${String(stderr || err.message).trim().split("\n").slice(-2).join(" ").slice(0, 300)}`));
+      if (err) rej(new Error(`${path.basename(bin)} 실패: ${String(stderr || err.message).trim().split("\n").slice(-2).join(" ").slice(0, 300)}`)); // i18n-ignore — 로그에만 남는 오류(미리보기 실패 로그)
       else res(stdout);
     });
   });
@@ -199,7 +199,7 @@ export class DraftPreviews {
     const out = await this.run(this.ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,pix_fmt:format=duration", "-of", "json", file], 30_000);
     const j = JSON.parse(out) as { streams?: { width?: number; height?: number; pix_fmt?: string }[]; format?: { duration?: string } };
     const s = j.streams?.[0];
-    if (!s?.width || !s.height) throw new Error("가로·세로를 못 읽음");
+    if (!s?.width || !s.height) throw new Error("가로·세로를 못 읽음"); // i18n-ignore — 로그에만 남는 오류(미리보기 실패 로그)
     const dur = Number(j.format?.duration);
     return { w: s.width, h: s.height, dur: Number.isFinite(dur) && dur > 0 ? Math.round(dur * 10) / 10 : null, pix: s.pix_fmt ?? "" };
   }

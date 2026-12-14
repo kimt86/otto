@@ -7,6 +7,7 @@
 // 줄 쓰기는 정의에 없는 칸을 거절한다. 줄 공통 칸(source_line_id·ext_id)은 U22 기록과 같은 규칙(ext_id 는 앱마다 UNIQUE).
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import { isIsoDate, normExtId, parseDuration, RecordError } from "./store.ts";
 
 export const CUSTOM_FORMAT = 1;
@@ -82,32 +83,32 @@ const empty = (v: unknown) => v === undefined || v === null || (typeof v === "st
 export function checkCustomSpec(raw: unknown): CustomSpec {
   const errors: string[] = [];
   const err = (s: string) => errors.push(s);
-  if (!isObj(raw)) throw new RecordError("invalid", "정의(spec)가 JSON 객체가 아니에요");
+  if (!isObj(raw)) throw new RecordError("invalid", t("coreWork.recordsCErrSpecObj"));
   const format = raw.format ?? CUSTOM_FORMAT;
-  if (format !== CUSTOM_FORMAT) err(`format 은 ${CUSTOM_FORMAT} 이어야 해요`);
+  if (format !== CUSTOM_FORMAT) err(t("coreWork.recordsCErrFormat", { format: CUSTOM_FORMAT }));
   const cols: CustomCol[] = [];
-  if (!Array.isArray(raw.cols) || !raw.cols.length) err("cols 에 칸이 하나는 있어야 해요");
-  else if (raw.cols.length > CUSTOM_LIMITS.cols) err(`칸은 ${CUSTOM_LIMITS.cols}개까지예요`);
-  else raw.cols.forEach((c, j) => cols.push(checkCol(c, `칸 ${j + 1}`, err)));
+  if (!Array.isArray(raw.cols) || !raw.cols.length) err(t("coreWork.recordsCErrNoCols"));
+  else if (raw.cols.length > CUSTOM_LIMITS.cols) err(t("coreWork.recordsCErrColsMax", { max: CUSTOM_LIMITS.cols }));
+  else raw.cols.forEach((c, j) => cols.push(checkCol(c, t("coreWork.recordsCColAt", { n: j + 1 }), err)));
   const keys = cols.map((c) => c.key);
-  keys.forEach((k, j) => k && keys.indexOf(k) !== j && err(`칸 key "${k}" 가 겹쳐요`));
+  keys.forEach((k, j) => k && keys.indexOf(k) !== j && err(t("coreWork.recordsCErrKeyDup", { k })));
   const heads = cols.map((c) => c.header);
-  heads.forEach((h, j) => h && heads.indexOf(h) !== j && err(`머리글 "${h}" 이 겹쳐요`));
-  if (cols.length && cols.every((c) => c.hidden)) err("보이는 칸이 하나는 있어야 해요");
-  if (cols.filter((c) => c.kind === "doc").length > 1) err("본문(doc) 칸은 하나까지예요");
+  heads.forEach((h, j) => h && heads.indexOf(h) !== j && err(t("coreWork.recordsCErrHeaderDup", { h })));
+  if (cols.length && cols.every((c) => c.hidden)) err(t("coreWork.recordsCErrNoVisible"));
+  if (cols.filter((c) => c.kind === "doc").length > 1) err(t("coreWork.recordsCErrOneDoc"));
   const date = text(raw.date);
-  if (date && cols.find((c) => c.key === date)?.kind !== "date") err("date 는 날짜(date) 칸의 key 여야 해요");
+  if (date && cols.find((c) => c.key === date)?.kind !== "date") err(t("coreWork.recordsCErrDateKey"));
   let record: CustomSpec["record"];
   if (raw.record !== undefined) {
     const rec = isObj(raw.record) ? raw.record : {};
     record = { title: text(rec.title), ...(text(rec.sub) ? { sub: text(rec.sub) } : {}) };
-    if (!record.title) err("record.title(줄을 부를 모양, 예: \"{name} {amount}ml\")이 비었어요");
+    if (!record.title) err(t("coreWork.recordsCErrRecordTitle", { name: "{name}", amount: "{amount}" }));
     for (const s of [record.title, record.sub ?? ""]) {
-      if (s.length > CUSTOM_LIMITS.template) err(`record 글은 ${CUSTOM_LIMITS.template}자까지예요`);
+      if (s.length > CUSTOM_LIMITS.template) err(t("coreWork.recordsCErrTemplateMax", { max: CUSTOM_LIMITS.template }));
       for (const m of s.matchAll(TEMPLATE_RE)) {
         const c = cols.find((x) => x.key === m[1]);
-        if (!c) err(`record 의 {${m[1]}} — 그런 칸이 없어요`);
-        else if (c.kind === "doc") err(`record 에 본문 칸({${m[1]}})은 못 써요`);
+        if (!c) err(t("coreWork.recordsCErrTemplateNoCol", { key: `{${m[1]}}` }));
+        else if (c.kind === "doc") err(t("coreWork.recordsCErrTemplateDoc", { key: `{${m[1]}}` }));
       }
     }
   }
@@ -119,29 +120,29 @@ export function checkCustomSpec(raw: unknown): CustomSpec {
 function checkCol(raw: unknown, at: string, err: (s: string) => void): CustomCol {
   const c = isObj(raw) ? raw : {};
   const key = text(c.key);
-  if (!KEY_RE.test(key)) err(`${at}: key 는 영어 소문자로 시작하는 소문자·숫자·_ 31자까지예요`);
+  if (!KEY_RE.test(key)) err(t("coreWork.recordsCErrKeyRe", { at }));
   const header = text(c.header);
-  if (!header) err(`${at}: header(칸 이름)가 비었어요`);
-  else if (header.length > CUSTOM_LIMITS.header) err(`${at}: header 는 ${CUSTOM_LIMITS.header}자까지예요`);
+  if (!header) err(t("coreWork.recordsCErrHeaderEmpty", { at }));
+  else if (header.length > CUSTOM_LIMITS.header) err(t("coreWork.recordsCErrHeaderMax", { at, max: CUSTOM_LIMITS.header }));
   const kind = c.kind as CustomKind;
-  if (!(CUSTOM_KINDS as readonly string[]).includes(kind)) err(`${at}: kind 는 다음 중 하나예요: ${CUSTOM_KINDS.join(", ")}`);
+  if (!(CUSTOM_KINDS as readonly string[]).includes(kind)) err(t("coreWork.recordsCErrKind", { at, list: CUSTOM_KINDS.join(", ") }));
   const out: CustomCol = { key, header, kind };
   if (kind === "select") {
     const options = Array.isArray(c.options) ? c.options.map(text).filter(Boolean) : [];
-    if (!options.length) err(`${at}: select 칸엔 options(고를 값)가 있어야 해요`);
-    else if (options.length > CUSTOM_LIMITS.options) err(`${at}: options 는 ${CUSTOM_LIMITS.options}개까지예요`);
-    if (new Set(options).size !== options.length) err(`${at}: options 가 겹쳐요`);
+    if (!options.length) err(t("coreWork.recordsCErrNoOptions", { at }));
+    else if (options.length > CUSTOM_LIMITS.options) err(t("coreWork.recordsCErrOptionsMax", { at, max: CUSTOM_LIMITS.options }));
+    if (new Set(options).size !== options.length) err(t("coreWork.recordsCErrOptionsDup", { at }));
     out.options = options;
   }
   if (kind === "rating") {
     const max = c.max ?? 5;
-    if (typeof max !== "number" || !Number.isInteger(max) || max < 1 || max > 10) err(`${at}: rating 의 max 는 1~10 정수예요`);
+    if (typeof max !== "number" || !Number.isInteger(max) || max < 1 || max > 10) err(t("coreWork.recordsCErrRatingMax", { at }));
     else out.max = max;
   }
   const unit = text(c.unit);
   if (unit) {
-    if (kind !== "number") err(`${at}: unit 은 숫자(number) 칸에만 써요`);
-    else if (unit.length > CUSTOM_LIMITS.unit) err(`${at}: unit 은 ${CUSTOM_LIMITS.unit}자까지예요`);
+    if (kind !== "number") err(t("coreWork.recordsCErrUnitKind", { at }));
+    else if (unit.length > CUSTOM_LIMITS.unit) err(t("coreWork.recordsCErrUnitMax", { at, max: CUSTOM_LIMITS.unit }));
     else out.unit = unit;
   }
   if (c.hidden === true) out.hidden = true;
@@ -161,38 +162,38 @@ function cellOf(c: CustomCol, v: unknown, problems: string[]): CustomValue | und
     case "url":
     case "longtext":
     case "doc": {
-      if (typeof v !== "string" && typeof v !== "number") return bad("글자가 아니에요");
+      if (typeof v !== "string" && typeof v !== "number") return bad(t("coreWork.recordsErrNotText"));
       const s = c.kind === "doc" || c.kind === "longtext" ? String(v) : String(v).trim();
-      return s.length > TEXT_MAX[c.kind]! ? bad("너무 길어요") : s;
+      return s.length > TEXT_MAX[c.kind]! ? bad(t("coreWork.recordsErrTooLong")) : s;
     }
     case "date":
-      return typeof v === "string" && isIsoDate(v.trim()) ? v.trim() : bad("날짜는 YYYY-MM-DD");
+      return typeof v === "string" && isIsoDate(v.trim()) ? v.trim() : bad(t("coreWork.recordsErrDate"));
     case "time":
-      return typeof v === "string" && TIME.test(v.trim()) ? v.trim() : bad("시각은 HH:MM");
+      return typeof v === "string" && TIME.test(v.trim()) ? v.trim() : bad(t("coreWork.recordsErrTime"));
     case "number": {
       const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[,\s]/g, "")) : NaN;
-      return Number.isFinite(n) ? n : bad("숫자가 아니에요");
+      return Number.isFinite(n) ? n : bad(t("coreWork.recordsErrNotNumber"));
     }
     case "duration": {
       const d = parseDuration(v);
-      return d === false || d === null ? bad("시간은 초(숫자) 또는 mm:ss·h:mm:ss·분") : d;
+      return d === false || d === null ? bad(t("coreWork.recordsErrDuration")) : d;
     }
     case "rating": {
       const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
       const max = c.max ?? 5;
-      return Number.isInteger(n) && n >= 1 && n <= max ? n : bad(`1~${max} 정수`);
+      return Number.isInteger(n) && n >= 1 && n <= max ? n : bad(t("coreWork.recordsCErrRatingRange", { max }));
     }
     case "check":
-      return typeof v === "boolean" ? v : bad("참·거짓이 아니에요");
+      return typeof v === "boolean" ? v : bad(t("coreWork.recordsErrNotBool"));
     case "select": {
       const s = typeof v === "string" ? v.trim() : "";
-      return c.options?.includes(s) ? s : bad(`고를 수 있는 값: ${(c.options ?? []).join("·")}`);
+      return c.options?.includes(s) ? s : bad(t("coreWork.recordsErrChoices", { list: (c.options ?? []).join("·") }));
     }
     case "list": {
       const arr = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : null;
-      if (!arr || !arr.every((x) => typeof x === "string")) return bad("글자 목록이 아니에요");
+      if (!arr || !arr.every((x) => typeof x === "string")) return bad(t("coreWork.recordsErrNotList"));
       const clean = [...new Set((arr as string[]).map((x) => x.trim()).filter(Boolean))];
-      return clean.length > 100 ? bad("너무 많아요") : clean;
+      return clean.length > 100 ? bad(t("coreWork.recordsErrTooMany")) : clean;
     }
   }
 }
@@ -233,10 +234,10 @@ export class CustomStore {
 
   private checkName(raw: unknown, exceptId?: number): string {
     const name = text(raw);
-    if (!name) throw new RecordError("invalid", "앱 이름(name)이 비었어요");
-    if (name.length > CUSTOM_LIMITS.name) throw new RecordError("invalid", `앱 이름은 ${CUSTOM_LIMITS.name}자까지예요`);
+    if (!name) throw new RecordError("invalid", t("coreWork.recordsCErrNameEmpty"));
+    if (name.length > CUSTOM_LIMITS.name) throw new RecordError("invalid", t("coreWork.recordsCErrNameMax", { max: CUSTOM_LIMITS.name }));
     const dup = this.db.prepare("SELECT id FROM custom_apps WHERE name = ? AND archived_at IS NULL").get(name) as { id: number } | undefined;
-    if (dup && dup.id !== exceptId) throw new RecordError("invalid", `같은 이름의 앱이 있어요: ${name}`);
+    if (dup && dup.id !== exceptId) throw new RecordError("invalid", t("coreWork.recordsCErrNameDup", { name }));
     return name;
   }
 
@@ -248,7 +249,7 @@ export class CustomStore {
   /** 없으면 not_found */
   app(id: number): CustomApp {
     const a = this.getApp(id);
-    if (!a) throw new RecordError("not_found", `직접 만든 앱이 없어요: ${id}`);
+    if (!a) throw new RecordError("not_found", t("coreWork.recordsCErrNoApp", { id }));
     return a;
   }
 
@@ -261,9 +262,9 @@ export class CustomStore {
     const name = this.checkName(input.name);
     const spec = checkCustomSpec(input.spec);
     const extId = normExtId(input.extId);
-    if (extId && this.db.prepare("SELECT 1 FROM custom_apps WHERE ext_id = ?").get(extId)) throw new RecordError("invalid", `같은 ext_id 의 앱이 있어요: ${extId}`);
-    const t = now();
-    const r = this.db.prepare("INSERT INTO custom_apps (name, spec_json, ext_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(name, JSON.stringify(spec), extId, t, t);
+    if (extId && this.db.prepare("SELECT 1 FROM custom_apps WHERE ext_id = ?").get(extId)) throw new RecordError("invalid", t("coreWork.recordsCErrAppExtIdDup", { extId }));
+    const ts = now();
+    const r = this.db.prepare("INSERT INTO custom_apps (name, spec_json, ext_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(name, JSON.stringify(spec), extId, ts, ts);
     const id = Number(r.lastInsertRowid);
     this.repo.audit(actor, "custom.app.created", `custom:${id}`, { id, cols: spec.cols.map((c) => c.key), extId });
     this.bus?.publish("records.changed", { app: `custom:${id}`, op: "app.created" });
@@ -282,8 +283,8 @@ export class CustomStore {
       const problems: string[] = [];
       for (const old of had.spec.cols) {
         const next = spec.cols.find((c) => c.key === old.key);
-        if (!next) problems.push(`칸 ${old.key} 을 지울 수 없어요 — 숨기려면 hidden: true`);
-        else if (next.kind !== old.kind) problems.push(`칸 ${old.key} 의 종류를 바꿀 수 없어요(${old.kind} → ${next.kind})`);
+        if (!next) problems.push(t("coreWork.recordsCErrColRemove", { key: old.key }));
+        else if (next.kind !== old.kind) problems.push(t("coreWork.recordsCErrColKind", { key: old.key, from: old.kind, to: next.kind }));
       }
       if (problems.length) throw new RecordError("invalid", problems.join(" / "), problems);
     }
@@ -349,29 +350,29 @@ export class CustomStore {
 
   /** 입력 → 합친 줄 값. 정의에 없는 칸은 거절, 빈 값은 그 칸을 지움. 꼭 채울 칸은 합친 뒤에 본다 */
   private merge(app: CustomApp, base: Record<string, CustomValue>, input: unknown): { data: Record<string, CustomValue>; keys: string[] } {
-    if (!isObj(input)) throw new RecordError("invalid", "줄 값(data)이 JSON 객체가 아니에요");
+    if (!isObj(input)) throw new RecordError("invalid", t("coreWork.recordsCErrDataObj"));
     const problems: string[] = [];
     const data = { ...base };
     const byKey = new Map(app.spec.cols.map((c) => [c.key, c]));
     for (const [k, v] of Object.entries(input)) {
       const c = byKey.get(k);
       if (!c) {
-        problems.push(`정의에 없는 칸: ${k}`);
+        problems.push(t("coreWork.recordsCErrNotInSpec", { k }));
         continue;
       }
       const got = cellOf(c, v, problems);
       if (got === undefined) delete data[k];
       else data[k] = got;
     }
-    for (const c of app.spec.cols) if (c.required && empty(data[c.key])) problems.push(`${c.header}(${c.key}): 꼭 채워야 해요`);
+    for (const c of app.spec.cols) if (c.required && empty(data[c.key])) problems.push(t("coreWork.recordsErrRequired", { label: c.header, key: c.key }));
     if (problems.length) throw new RecordError("invalid", problems.join(" / "), problems);
     return { data, keys: Object.keys(input) };
   }
 
   private lineCheck(v: unknown): number | null {
     if (v === undefined || v === null) return null;
-    if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) throw new RecordError("invalid", "sourceLineId 가 줄 번호가 아니에요");
-    if (!this.db.prepare("SELECT 1 FROM record_lines WHERE id = ?").get(v)) throw new RecordError("invalid", `한 줄 ${v}번이 없어요`);
+    if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) throw new RecordError("invalid", t("coreWork.recordsErrSourceLineId"));
+    if (!this.db.prepare("SELECT 1 FROM record_lines WHERE id = ?").get(v)) throw new RecordError("invalid", t("coreWork.recordsErrNoLine", { n: v }));
     return v;
   }
 
@@ -397,7 +398,7 @@ export class CustomStore {
     this.app(appId);
     const where = ["app_id = ?"];
     const args: (string | number)[] = [appId];
-    for (const [k, v] of [["from", q.from], ["to", q.to]] as const) if (v !== undefined && !isIsoDate(v)) throw new RecordError("invalid", `${k} 는 YYYY-MM-DD`);
+    for (const [k, v] of [["from", q.from], ["to", q.to]] as const) if (v !== undefined && !isIsoDate(v)) throw new RecordError("invalid", t("coreWork.recordsErrRangeDate", { k }));
     if (q.from) {
       where.push("date >= ?");
       args.push(q.from);
@@ -425,11 +426,11 @@ export class CustomStore {
     const { data, keys } = this.merge(app, {}, input);
     const extId = normExtId(opts.extId);
     const line = this.lineCheck(opts.sourceLineId);
-    if (extId && this.getRowByExtId(appId, extId)) throw new RecordError("invalid", `같은 ext_id 가 이미 있어요: ${extId}`);
-    const t = now();
+    if (extId && this.getRowByExtId(appId, extId)) throw new RecordError("invalid", t("coreWork.recordsErrExtIdDup", { extId }));
+    const ts = now();
     const r = this.db
       .prepare("INSERT INTO custom_rows (app_id, date, data_json, source_line_id, ext_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(appId, this.dateOf(app.spec, data), JSON.stringify(data), line, extId, t, t);
+      .run(appId, this.dateOf(app.spec, data), JSON.stringify(data), line, extId, ts, ts);
     const id = Number(r.lastInsertRowid);
     this.changed(opts.actor ?? "me", "created", appId, id, { fields: keys, extId, sourceLineId: line });
     return this.getRow(appId, id)!;
@@ -457,7 +458,7 @@ export class CustomStore {
   /** ext_id 로 넣거나 고치기(가져오기 다시 돌리기 — U47). 같은 앱·같은 ext_id 는 몇 번을 돌려도 한 줄 */
   upsertRowByExtId(appId: number, extId: unknown, input: unknown, opts: { actor?: string; sourceLineId?: unknown } = {}): { row: CustomRow; created: boolean } {
     const e = normExtId(extId);
-    if (!e) throw new RecordError("invalid", "ext_id 가 비었어요");
+    if (!e) throw new RecordError("invalid", t("coreWork.recordsErrExtIdEmpty"));
     const had = this.getRowByExtId(appId, e);
     if (had) return { row: this.updateRow(appId, had.id, input, opts)!, created: false };
     return { row: this.createRow(appId, input, { ...opts, extId: e }), created: true };
@@ -478,8 +479,8 @@ export class CustomStore {
   /** 기간 안 줄 수(계획 셈 — 날짜 칸이 있는 앱만) */
   countRows(appId: number, q: { from?: string; to?: string } = {}): number {
     const app = this.app(appId);
-    if ((q.from || q.to) && !app.spec.date) throw new RecordError("invalid", "날짜 칸이 없는 앱은 기간으로 셀 수 없어요");
-    for (const [k, v] of [["from", q.from], ["to", q.to]] as const) if (v !== undefined && !isIsoDate(v)) throw new RecordError("invalid", `${k} 는 YYYY-MM-DD`);
+    if ((q.from || q.to) && !app.spec.date) throw new RecordError("invalid", t("coreWork.recordsCErrNoDateCount"));
+    for (const [k, v] of [["from", q.from], ["to", q.to]] as const) if (v !== undefined && !isIsoDate(v)) throw new RecordError("invalid", t("coreWork.recordsErrRangeDate", { k }));
     const where = ["app_id = ?"];
     const args: (string | number)[] = [appId];
     if (q.from) {

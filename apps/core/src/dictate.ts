@@ -13,6 +13,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { isTranslationToken, type SonioxToken } from "./g2/soniox.ts";
 import type { SttFactory, SttStream } from "./g2/sonioxline.ts";
+import { t as tr } from "./i18n.ts";
 
 export const DICTATE_PATH = "/api/dictate/stream";
 /** 한 번 받아쓰기 최대 길이 — 넘으면 말 끝으로 보고 닫는다(단추를 켜 둔 채 잊어도 과금이 길어지지 않게) */
@@ -114,7 +115,7 @@ export class DictateService {
     const send = (m: object) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m));
     };
-    const helloTimer = setTimeout(() => ws.close(4001, "hello 없음"), HELLO_MS);
+    const helloTimer = setTimeout(() => ws.close(4001, "hello 없음"), HELLO_MS); // i18n-ignore — WebSocket 닫는 까닭(웹에 보이지 않음)
     ws.once("message", (data: RawData, isBinary: boolean) => {
       clearTimeout(helloTimer);
       let m: { t?: string; token?: unknown } = {};
@@ -125,11 +126,11 @@ export class DictateService {
           /* 아래에서 닫음 */
         }
       }
-      if (m.t !== "hello" || !this.take(m.token)) return ws.close(4001, "토큰이 맞지 않음");
-      if (!this.d.stt) return ws.close(4003, "받아쓰기 없음");
+      if (m.t !== "hello" || !this.take(m.token)) return ws.close(4001, "토큰이 맞지 않음"); // i18n-ignore — WebSocket 닫는 까닭(웹에 보이지 않음)
+      if (!this.d.stt) return ws.close(4003, "받아쓰기 없음"); // i18n-ignore — WebSocket 닫는 까닭(웹에 보이지 않음)
       if (this.active >= MAX_ACTIVE) {
-        send({ t: "error", message: "받아쓰기가 이미 여러 곳에서 켜져 있습니다." });
-        return ws.close(4029, "너무 많음");
+        send({ t: "error", message: tr("coreWork.workDictateBusy") });
+        return ws.close(4029, "너무 많음"); // i18n-ignore — WebSocket 닫는 까닭(웹에 보이지 않음)
       }
       this.run(ws, send, this.d.stt);
     });
@@ -189,7 +190,7 @@ export class DictateService {
       },
       onError: (e) => {
         this.d.log?.(`받아쓰기 Soniox 오류: ${e.code ?? ""} ${e.message}`);
-        send({ t: "error", message: "받아쓰기 서버에서 오류가 났습니다." });
+        send({ t: "error", message: tr("coreWork.workDictateServerError") });
       },
       onClose: () => finish(ended ? reason : "soniox_closed"),
     });
@@ -206,7 +207,7 @@ export class DictateService {
         }
       },
       () => {
-        send({ t: "error", message: "받아쓰기 서버에 연결하지 못했습니다." });
+        send({ t: "error", message: tr("coreWork.workDictateConnectFailed") });
         finish("open_failed");
       },
     );
@@ -234,7 +235,7 @@ export class DictateService {
   }
 
   close(): void {
-    for (const c of this.wss.clients) c.close(1001, "core 종료");
+    for (const c of this.wss.clients) c.close(1001, "core 종료"); // i18n-ignore — WebSocket 닫는 까닭(웹에 보이지 않음)
     this.wss.close();
   }
 }

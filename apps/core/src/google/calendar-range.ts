@@ -7,6 +7,7 @@
 //   그래서 한 번에 RANGE_FETCH_MAX(Google 상한 2500)까지 받고, 꽉 차면 truncated 로 알린다.
 import { localHm, zonedMs } from "@otto/shared/tz";
 import { addDays, dropped, kstDate, type CalItem } from "../calendar-pick.ts";
+import { t } from "../i18n.ts";
 
 /** 한 번에 받는 일정 수 — Google events.list maxResults 상한 */
 export const RANGE_FETCH_MAX = 2500;
@@ -39,7 +40,7 @@ export function fromGoogle(ev: GoogleRangeItem): RangeEvent | null {
   if (dropped(ev) || !ev.start) return null;
   const base: Omit<RangeEvent, "start" | "end"> = {
     id: ev.id ?? "",
-    title: ev.summary?.trim() || "(제목 없음)",
+    title: ev.summary?.trim() || t("coreWork.recordsNoTitle"),
     ...(ev.location ? { place: ev.location } : {}),
     ...(ev.htmlLink && /^https:\/\//.test(ev.htmlLink) ? { href: ev.htmlLink } : {}),
   };
@@ -58,9 +59,9 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** from·to(YYYY-MM-DD, 양 끝 포함) 확인 → Google timeMin·timeMax(한국 0시). 잘못이면 까닭 글 */
 export function rangeOf(from: string | undefined, to: string | undefined): { timeMin: string; timeMax: string } | string {
-  if (!from || !to || !ISO.test(from) || !ISO.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return "from·to 는 YYYY-MM-DD";
-  if (to < from) return "to 가 from 보다 빠릅니다";
-  if ((Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > RANGE_MAX_DAYS) return `한 번에 ${RANGE_MAX_DAYS}일까지 볼 수 있습니다`;
+  if (!from || !to || !ISO.test(from) || !ISO.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return t("coreWork.recordsRangeErrDay");
+  if (to < from) return t("coreWork.recordsRangeErrOrder");
+  if ((Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > RANGE_MAX_DAYS) return t("coreWork.recordsRangeErrMax", { max: RANGE_MAX_DAYS });
   return { timeMin: new Date(zonedMs(from)).toISOString(), timeMax: new Date(zonedMs(addDays(to, 1))).toISOString() };
 }
 

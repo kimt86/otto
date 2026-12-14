@@ -3,6 +3,7 @@
 // 토큰은 Bearer 하나, kv 에는 sha256 해시만(값은 만들 때 한 번만 보여 준다).
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
+import { t } from "../i18n.ts";
 import { RecordError, type RecordInput, type RecordStore } from "./store.ts";
 import { findWorkoutTwin, kstDate, kstTime, WORKOUT_APP_NAME, type TwinProbe, type WorkoutKind } from "./workout.ts";
 
@@ -117,23 +118,23 @@ const ITEM_KEYS = new Set([
 /** 운동 하나 → 레지스트리 칸. 틀리면 problems 를 채우고 undefined */
 export function toWorkoutFields(w: Record<string, unknown>, source: HealthSource, problems: string[]): { extId: string; fields: RecordInput } | undefined {
   const id = typeof w.id === "string" || typeof w.id === "number" ? String(w.id).trim() : "";
-  if (!id) problems.push("id 가 비었어요");
-  else if (id.length > 200) problems.push("id 가 너무 길어요");
-  for (const k of Object.keys(w)) if (!ITEM_KEYS.has(k)) problems.push(`모르는 칸: ${k}`);
+  if (!id) problems.push(t("coreWork.recordsHErrIdEmpty"));
+  else if (id.length > 200) problems.push(t("coreWork.recordsHErrIdLong"));
+  for (const k of Object.keys(w)) if (!ITEM_KEYS.has(k)) problems.push(t("coreWork.recordsErrUnknownField", { k }));
   const start = typeof w.start === "string" ? new Date(w.start) : null;
-  if (!start || Number.isNaN(start.getTime())) problems.push("start 는 ISO 시각(예: 2026-12-08T07:00:00+09:00)");
+  if (!start || Number.isNaN(start.getTime())) problems.push(t("coreWork.recordsHErrStart"));
   const end = typeof w.end === "string" ? new Date(w.end) : undefined;
-  if (w.end !== undefined && (!end || Number.isNaN(end.getTime()))) problems.push("end 는 ISO 시각");
+  if (w.end !== undefined && (!end || Number.isNaN(end.getTime()))) problems.push(t("coreWork.recordsHErrEnd"));
   const type = typeof w.type === "string" ? w.type.trim().slice(0, 100) : "";
   let kind: WorkoutKind = kindOfType(type);
   if (w.kind !== undefined) {
     if (typeof w.kind === "string" && KIND_SET.has(w.kind as WorkoutKind)) kind = w.kind as WorkoutKind;
-    else problems.push("kind 는 run·weight·body·other");
+    else problems.push(t("coreWork.recordsHErrKind"));
   }
   const numbers: Record<string, number | undefined> = {};
   for (const k of ["durationS", "distanceM", "distanceKm", "energyKcal", "avgHr", "cadence", "weightKg", "fatPct", "fatKg", "muscleKg"]) {
     const n = num(w[k]);
-    if (n !== undefined && (!Number.isFinite(n) || n < 0)) problems.push(`${k}: 0 이상 숫자여야 해요`);
+    if (n !== undefined && (!Number.isFinite(n) || n < 0)) problems.push(t("coreWork.recordsErrNonNegNum", { what: k }));
     else numbers[k] = n;
   }
   if (problems.length || !start) return undefined;
@@ -171,18 +172,18 @@ export function toWorkoutFields(w: Record<string, unknown>, source: HealthSource
  * 사용자가 적은 값을 워치 값으로 덮지 않는다(H1-1).
  */
 export function ingestHealth(records: RecordStore, repo: Repo, body: unknown): IngestResult {
-  if (!isObj(body)) throw new RecordError("invalid", "JSON 객체가 필요해요");
+  if (!isObj(body)) throw new RecordError("invalid", t("coreWork.recordsHErrBodyObj"));
   const unknown = Object.keys(body).filter((k) => !TOP_KEYS.has(k));
-  if (unknown.length) throw new RecordError("invalid", `모르는 칸: ${unknown.join(", ")}`);
+  if (unknown.length) throw new RecordError("invalid", t("coreWork.recordsErrUnknownField", { k: unknown.join(", ") }));
   const source = (body.source ?? "health") as HealthSource;
-  if (!HEALTH_SOURCES.includes(source)) throw new RecordError("invalid", `source 는 ${HEALTH_SOURCES.join("·")}`);
-  if (!Array.isArray(body.workouts)) throw new RecordError("invalid", "workouts 목록이 필요해요");
-  if (body.workouts.length > MAX_WORKOUTS) throw new RecordError("invalid", `한 번에 ${MAX_WORKOUTS}개까지예요`);
+  if (!HEALTH_SOURCES.includes(source)) throw new RecordError("invalid", t("coreWork.recordsHErrSource", { list: HEALTH_SOURCES.join("·") }));
+  if (!Array.isArray(body.workouts)) throw new RecordError("invalid", t("coreWork.recordsHErrWorkouts"));
+  if (body.workouts.length > MAX_WORKOUTS) throw new RecordError("invalid", t("coreWork.recordsHErrMax", { max: MAX_WORKOUTS }));
   const out: IngestResult = { source, received: body.workouts.length, created: 0, updated: 0, merged: 0, failed: [] };
   for (const [i, w] of body.workouts.entries()) {
     const problems: string[] = [];
     const label = isObj(w) && (typeof w.id === "string" || typeof w.id === "number") ? String(w.id).slice(0, 200) : `#${i + 1}`;
-    const got = isObj(w) ? toWorkoutFields(w, source, problems) : (problems.push("운동은 객체여야 해요"), undefined);
+    const got = isObj(w) ? toWorkoutFields(w, source, problems) : (problems.push(t("coreWork.recordsHErrItemObj")), undefined);
     if (!got) {
       out.failed.push({ id: label, problems });
       continue;

@@ -6,26 +6,28 @@ import { z } from "zod";
 import { fail, ottoTool, text, type OttoTool } from "../agent/registry.ts";
 import { addDays, kstDate } from "../calendar-pick.ts";
 import type { Services } from "../core.ts";
+import { t } from "../i18n.ts";
 import { byStart, recordItemsIn, type RecordCalItem } from "./calendar-items.ts";
 
 /** 한 번에 읽는 기간 상한(일, 양 끝 포함) */
 export const SCHEDULE_MAX_DAYS = 31;
 
 export const SCHEDULE_READ_GUIDE =
+  // i18n-ignore — 모델 지시문
   "일정 질문(오늘·내일·이번 주 일정)은 Google 일정 도구와 schedule_read 를 함께 봐요 — schedule_read 는 OTTO 기록 캘린더의 매주 반복·여러 날 일정을 날마다 펼쳐 줘요(from·to 는 YYYY-MM-DD, 최대 31일).";
 
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 const hm = (iso: string) => localHm(Date.parse(iso));
 
 function lineOf(it: RecordCalItem, day: string): string {
-  const wd = "일월화수목금토"[new Date(`${day}T00:00:00Z`).getUTCDay()];
+  const wd = t("coreWork.recordsWeekdays").split(",")[new Date(`${day}T00:00:00Z`).getUTCDay()];
   const head = `${day} (${wd})`;
-  const title = it.summary ?? "(제목 없음)";
+  const title = it.summary ?? t("coreWork.recordsNoTitle");
   const s = it.start?.dateTime;
   if (!s) {
     const first = it.start?.date ?? day;
     const last = it.end?.date ? addDays(it.end.date, -1) : first;
-    return `${head} 종일  ${title}${last > first ? ` (${first} ~ ${last})` : ""}`;
+    return `${head} ${t("coreWork.recordsAllDay")}  ${title}${last > first ? ` (${first} ~ ${last})` : ""}`;
   }
   const e = it.end?.dateTime;
   const sd = kstDate(Date.parse(s));
@@ -37,21 +39,23 @@ export function scheduleReadTool(services: Services): OttoTool {
   return ottoTool({
     kind: "read",
     name: "schedule_read",
+    // i18n-ignore — 도구 설명(모델 지시문)
     description: `OTTO 기록 캘린더의 일정을 from..to(YYYY-MM-DD, 한국 날짜, 최대 ${SCHEDULE_MAX_DAYS}일)로 읽는다 — 매주 반복·여러 날 일정을 날마다 펼쳐 날짜·시작 순으로 준다(읽기만). Google 일정은 Google 일정 도구로 따로 본다. 기록 캘린더가 없으면 빈 결과.`,
+    // i18n-ignore — 입력 설명(모델 지시문)
     input: { from: z.string().describe("첫날 YYYY-MM-DD"), to: z.string().optional().describe("끝날 YYYY-MM-DD(없으면 첫날 하루)") },
     run: async ({ from, to }) => {
       const end = to ?? from;
-      if (!isDay(from) || !isDay(end)) return fail("from·to 는 YYYY-MM-DD 여야 해요");
-      if (end < from) return fail("to 가 from 보다 앞이에요");
+      if (!isDay(from) || !isDay(end)) return fail(t("coreWork.recordsSchedErrDay"));
+      if (end < from) return fail(t("coreWork.recordsSchedErrOrder"));
       const n = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
-      if (n > SCHEDULE_MAX_DAYS) return fail(`한 번에 ${SCHEDULE_MAX_DAYS}일까지만 읽어요`);
+      if (n > SCHEDULE_MAX_DAYS) return fail(t("coreWork.recordsSchedErrMax", { max: SCHEDULE_MAX_DAYS }));
       const lines: string[] = [];
       for (let i = 0; i < n; i++) {
         const day = addDays(from, i);
         const ms = zonedMs(day, "12:00");
         for (const it of byStart(recordItemsIn(services, ms, ms))) lines.push(lineOf(it, day));
       }
-      return text(lines.length ? lines.join("\n") : "(해당 기간에 기록 일정 없음)");
+      return text(lines.length ? lines.join("\n") : t("coreWork.recordsSchedEmpty"));
     },
   });
 }

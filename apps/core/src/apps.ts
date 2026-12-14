@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type MiddlewareHandler } from "hono";
+import { t } from "./i18n.ts";
 import { HOME_HTML, PRIVACY_HTML } from "./public/pages.ts";
 
 export interface WebDeps {
@@ -63,7 +64,7 @@ export function createWebApp(deps?: WebDeps): Hono {
   // node 서버는 라우팅 전에 URL 해석으로 /api/photos/../../etc 를 /etc 로 접어 버려 경로마다의 검사에 닿지 않는다 — 접기 전 날 경로를 여기서 본다.
   app.use("*", async (c, next) => {
     const raw = (c.env as { incoming?: { url?: string } } | undefined)?.incoming?.url;
-    if (raw && hasDotSegment(raw)) return c.json({ error: "bad_path", message: "경로에 . 이나 .. 조각을 쓸 수 없어요" }, 400);
+    if (raw && hasDotSegment(raw)) return c.json({ error: "bad_path", message: t("coreWork.workBadPath") }, 400);
     return next();
   });
 
@@ -113,7 +114,7 @@ export function createWebApp(deps?: WebDeps): Hono {
   // 기계용 경로(/g2/stream·/g2/app/* — machine 리스너 몫)는 web 리스너에 없다. SPA 대체(index.html)로 떨어지지 않게 먼저 막는다(U14b)
   app.all("/g2/*", (c) => c.json({ error: "not_found" }, 404));
   // 파일 탭 열쇠 보기 /v/ 는 machine 리스너 몫(O-24). 옛 화면이 웹 주소로 부르면 SPA index.html 대신 404
-  app.all("/v/*", (c) => c.text("찾을 수 없습니다", 404));
+  app.all("/v/*", (c) => c.text(t("coreWork.workNotFound"), 404));
 
   // 웹앱 정적 파일 (apps/web/dist). SPA 이므로 모르는 경로는 index.html.
   if (deps.webDistDir && existsSync(deps.webDistDir)) {

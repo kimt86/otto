@@ -14,7 +14,7 @@ import { EventBus } from "../events/bus.ts";
 import { MemorySecrets } from "../memory-secrets.ts";
 import { PolicyFile } from "../policy/policy.ts";
 import { PushService } from "../push/service.ts";
-import { COMMANDS_WAIT_MS, hashToken, LIVE_OLD_RELAY, RelayHub } from "./hub.ts";
+import { COMMANDS_WAIT_MS, hashToken, liveOldRelay, RelayHub } from "./hub.ts";
 import { CcService, COMMANDS_CACHE_MS } from "./service.ts";
 
 const TOKEN = "t".repeat(43);
@@ -155,7 +155,7 @@ describe("GET /cc/sessions/:host/:sessionId/commands", () => {
     expect(res.status).toBe(409);
     const body = (await res.json()) as { error: string; message: string };
     expect(body.error).toBe("old_relay");
-    expect(body.message).toContain(LIVE_OLD_RELAY);
+    expect(body.message).toContain(liveOldRelay());
     await sleep(20);
     expect(r.got.some((m) => m.t === "commands")).toBe(false);
   });

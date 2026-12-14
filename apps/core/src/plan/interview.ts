@@ -13,9 +13,11 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
+import { t as tr } from "../i18n.ts";
 import { briefHeadline, briefText, buildBrief, factsFor, type DataBrief } from "./interview-brief.ts";
 import {
   AREA_CHOICES,
+  areaChoice,
   checkAnswerable,
   checkReply,
   coreLen,
@@ -76,10 +78,22 @@ export const EXPLORE_MIN = 2;
 export const EXPLORE_MAX = 4;
 /** O-28 목표 후보 화면의 「이 영역은 올해 안 정하기」 — 칸에 적지 않고 다음 영역으로 */
 /** 장애물 할 일 추천 「빼기」 — then 을 비워 두고 넘어간다 */
-export const THEN_DROP = "할 일은 비워 두기";
+export const THEN_DROP = "할 일은 비워 두기"; // i18n-ignore — 조작 낱말(고르면 가는 값·비교 값). 보이는 이름은 planDataIv* 열쇠
 /** 세는 법 화면의 「고치기」 — 확정 화면에서 고친다 */
-export const MEASURE_FIX = "확정 화면에서 고치기";
-export const SKIP_AREA_GOAL = "올해는 안 정하기";
+export const MEASURE_FIX = "확정 화면에서 고치기"; // i18n-ignore — 조작 낱말(값)
+export const SKIP_AREA_GOAL = "올해는 안 정하기"; // i18n-ignore — 조작 낱말(값)
+// 영어판(O-51 ②-2b): 앱이 붙이는 조작 보기는 이름(label)만 그 언어로, 고르면 가는 값(value)은 한국어 낱말 그대로(interview-rules 와 같은 꼴).
+// ko 는 이름 = 값이라 지금 모양 그대로(value 없는 보기는 value 없이).
+const KEEP_AS_IS = "그대로 적기"; // i18n-ignore — 조작 낱말(값)
+const SAY_AGAIN = "다시 말하기"; // i18n-ignore — 조작 낱말(값)
+const OK_AS_IS = "이대로 좋아요"; // i18n-ignore — 조작 낱말(값)
+const ENOUGH = "이 정도면 돼요"; // i18n-ignore — 조작 낱말(값)
+const KEEP_ALL = "전부 그대로"; // i18n-ignore — 조작 낱말(값)
+const PART2_START = "2부 시작"; // i18n-ignore — 조작 낱말(값)
+/** 조작 보기(값이 이름과 같으면 value 를 두지 않는다 — ko 모양 그대로) */
+const ctlChoice = (value: string, label: string, description?: string): Choice => ({ label, ...(label !== value ? { value } : {}), ...(description ? { description } : {}) });
+/** 「올해는 안 정하기」 보기인가(이름이 한국어·지금 언어 어느 쪽이어도) */
+const isSkipChoice = (c: Choice): boolean => c.label === SKIP_AREA_GOAL || c.label === tr("coreWork.planDataIvSkipArea");
 export type SlotStatus = "open" | "set" | "held";
 
 const MAX_AREAS = 12;
@@ -280,9 +294,9 @@ interface State {
   confirmedAt: string | null;
 }
 
-const AreaSchema = z.object({ name: z.string().trim().min(1, "영역 이름이 없어요").max(40), vision: z.string().trim().max(1000).default("") }).strict();
+const AreaSchema = z.object({ name: z.string().trim().min(1, { error: () => tr("coreWork.planDataErrNoAreaName") }).max(40), vision: z.string().trim().max(1000).default("") }).strict();
 const ObstacleSchema = z.object({ if: z.string().trim().max(300), then: z.string().trim().max(300) }).strict();
-const DraftGoalInput = z.object({ text: z.string().trim().min(1, "목표 문장이 없어요").max(300), measure: z.unknown().optional(), obstacle: ObstacleSchema.nullable().optional() }).strict();
+const DraftGoalInput = z.object({ text: z.string().trim().min(1, { error: () => tr("coreWork.planDataErrNoText") }).max(300), measure: z.unknown().optional(), obstacle: ObstacleSchema.nullable().optional() }).strict();
 /** 초안 고치기: 준 칸만 통째로 바꾼다. 인생 층에 숫자 칸(target 등)은 strict 로 거절 */
 const DraftPatchSchema = z
   .object({
@@ -308,7 +322,7 @@ function check<T>(schema: z.ZodType<T>, v: unknown): T {
   const r = schema.safeParse(v);
   if (!r.success) {
     const i = r.error.issues[0];
-    throw new PlanError("invalid", `${i?.path.join(".") || "입력"}: ${i?.message ?? "형식이 맞지 않아요"}`);
+    throw new PlanError("invalid", `${i?.path.join(".") || tr("coreWork.planDataErrInput")}: ${i?.message ?? tr("coreWork.planDataErrFormat")}`);
   }
   return r.data;
 }
@@ -394,7 +408,7 @@ export class PlanInterview {
 
   private must(threadId: string): State {
     const s = this.load(threadId);
-    if (!s) throw new PlanError("not_found", `인터뷰가 없는 대화: ${threadId}`);
+    if (!s) throw new PlanError("not_found", tr("coreWork.planDataIvNoInterview", { id: threadId }));
     return s;
   }
 
@@ -437,19 +451,19 @@ export class PlanInterview {
 
   private info(s: State, key: string): SlotInfo {
     const y = s.year;
-    if (key === "recap") return { key, label: "지난 계획", explain: "지난번 계획에서 다시 볼 영역을 고르는 차례예요 — 고르지 않은 영역은 그대로 둬요." };
-    if (key === "areas") return { key, label: "영역", explain: "이번에 함께 살펴볼 영역을 고르는 차례예요." };
+    if (key === "recap") return { key, label: tr("coreWork.planDataIvRecapLabel"), explain: tr("coreWork.planDataIvRecapExplain") };
+    if (key === "areas") return { key, label: tr("coreWork.planDataIvAreasLabel"), explain: tr("coreWork.planDataIvAreasExplain") };
     if (key.startsWith("vision:")) {
       const area = key.slice(7);
-      return { key, label: `${area}의 모습`, explain: `${area} 쪽 요즘 장면부터 내년 이맘때 하루까지 여쭙고, 들은 말로 모습 초안을 써 드리는 차례예요.`, area };
+      return { key, label: tr("coreWork.planDataIvVisionLabel", { area }), explain: tr("coreWork.planDataIvVisionExplain", { area }), area };
     }
-    if (key === "direction") return { key, label: "방향", explain: "앞에 적은 모습들을 묶은 방향 문장 후보 가운데 고르는 차례예요." };
-    if (key === "gate") return { key, label: "1부 정리", explain: "1부를 마치고 2부로 넘어갈지 여쭙고 있어요." };
-    if (key === "goals") return { key, label: `${y}년 목표`, explain: `${y}년 안에 이루고 싶은 목표를 여쭙고 있어요.` };
-    if (key === "measures") return { key, label: "세는 법", explain: "목표마다 진척을 어떻게 셀지 확인하는 차례예요." };
-    if (key === "outcome") return { key, label: "바라는 결과", explain: `목표를 이룬 ${y}년 말에 제일 좋은 게 무엇일지 여쭙고 있어요.`, goal: s.goals[0]?.text ?? "" };
+    if (key === "direction") return { key, label: tr("coreWork.planDataIvDirectionLabel"), explain: tr("coreWork.planDataIvDirectionExplain") };
+    if (key === "gate") return { key, label: tr("coreWork.planDataIvGateLabel"), explain: tr("coreWork.planDataIvGateExplain") };
+    if (key === "goals") return { key, label: tr("coreWork.planDataIvGoalsLabel", { year: y }), explain: tr("coreWork.planDataIvGoalsExplain", { year: y }) };
+    if (key === "measures") return { key, label: tr("coreWork.planDataIvMeasuresLabel"), explain: tr("coreWork.planDataIvMeasuresExplain") };
+    if (key === "outcome") return { key, label: tr("coreWork.planDataIvOutcomeLabel"), explain: tr("coreWork.planDataIvOutcomeExplain", { year: y }), goal: s.goals[0]?.text ?? "" };
     const g = this.goalOf(s, key);
-    return { key, label: `장애물 — ${g?.text ?? ""}`, explain: `「${g?.text ?? ""}」을 가로막을 만한 것과 그때 할 일을 여쭙고 있어요.`, goal: g?.text ?? "" };
+    return { key, label: tr("coreWork.planDataIvObstacleLabel", { goal: g?.text ?? "" }), explain: tr("coreWork.planDataIvObstacleExplain", { goal: g?.text ?? "" }), goal: g?.text ?? "" };
   }
 
   /** O-28: 목표 후보를 낼 영역 — 고른 영역 가운데 아직 목표를 정하지도 넘기지도 않은 맨 앞(올해만 다시 하기처럼 영역이 없으면 null) */
@@ -653,7 +667,7 @@ export class PlanInterview {
     const w: WriteCtx = { by: "script", goalsDone: false, why: null };
     let hit = false;
     for (const u of ups) if ((await this.applyUpdate(c, u, key, "answer", text, w, true)) === "target") hit = true;
-    return hit ? null : (w.why ?? "칸에 넣을 말이 없어요");
+    return hit ? null : (w.why ?? "칸에 넣을 말이 없어요"); // i18n-ignore — 까닭 메모(로그·모델 메모)
   }
 
   /** 「이렇게 적어 둘까요?」에 보일 글(검사를 넘는 것만) */
@@ -675,12 +689,12 @@ export class PlanInterview {
     const prev = this.preview(s, key, ups);
     const short = prev.length > 140 ? `${prev.slice(0, 139)}…` : prev;
     return {
-      lead: `${key.startsWith("obstacle:") ? "장애물" : this.info(s, key).label} — 「${short.replace(/[?？]/g, "")}」`,
-      question: "이렇게 적어 둘까요?",
+      lead: tr("coreWork.planDataIvConfirmLead", { label: key.startsWith("obstacle:") ? tr("coreWork.planDataIvObstacleShort") : this.info(s, key).label, text: short.replace(/[?？]/g, "") }),
+      question: tr("coreWork.planDataIvConfirmQuestion"),
       target: key,
       choices: [
-        { label: "그대로 적기", description: "들은 말 그대로 초안에 적어요" },
-        { label: "다시 말하기", description: "이 질문에 다시 답해요" },
+        ctlChoice(KEEP_AS_IS, tr("coreWork.planDataIvConfirmKeep"), tr("coreWork.planDataIvConfirmKeepDesc")),
+        ctlChoice(SAY_AGAIN, tr("coreWork.planDataIvConfirmAgain"), tr("coreWork.planDataIvConfirmAgainDesc")),
       ],
     };
   }
@@ -709,6 +723,7 @@ export class PlanInterview {
       year: s.year,
       today: today(this.now()),
       scope: s.scope,
+      // i18n-ignore — 모델 입력
       target: { ...this.info(s, t.target), mode: t.mode, lastQuestion: [t.lead, t.question, t.proposal ? `초안: ${t.proposal}` : ""].filter(Boolean).join(" "), probes: st.probes, choices: t.choices.map((c) => c.value ?? c.label) },
       user: text,
       ...extra,
@@ -800,7 +815,7 @@ export class PlanInterview {
       const area = key.slice(7);
       proposal = squash(r.proposal ?? choices[0]?.value ?? "") || null;
       const alts = choices.filter((c) => (c.value ?? c.label) !== proposal && validateVision(c.value ?? "", area).ok).slice(0, 2).map(withValueDescription);
-      return { choices: proposal ? [{ label: "이대로 좋아요", value: proposal }, ...alts] : alts, multi, preset, proposal };
+      return { choices: proposal ? [{ label: tr("coreWork.planDataIvOkAsIs"), value: proposal }, ...alts] : alts, multi, preset, proposal };
     }
     // 영역을 살피는 질문(explore·reframe)의 보기는 칸에 적히는 글이 아니라 답 — 이름 그대로 둔다
     const exploring = key.startsWith("vision:") && mode !== "hypotheses";
@@ -832,37 +847,38 @@ export class PlanInterview {
     if (key === "areas") {
       const saved = this.plan.life().areas.map((a) => a.name);
       const extra = [...saved, ...s.areas].filter((a, i, all) => !(AREA_CHOICES as readonly string[]).includes(a) && all.indexOf(a) === i);
-      choices = [...AREA_CHOICES, ...extra].map((a) => ({ label: a }));
+      choices = [...AREA_CHOICES, ...extra].map((a) => areaChoice(a));
       multi = true;
       preset = s.areas.length ? [...s.areas] : saved;
     } else if (key === "measures") {
-      if (!choices.some((c) => (c.value ?? c.label) === "이대로 좋아요")) choices = [{ label: "이대로 좋아요", value: "이대로 좋아요" }, ...choices].slice(0, 3);
+      if (!choices.some((c) => (c.value ?? c.label) === OK_AS_IS)) choices = [{ label: tr("coreWork.planDataIvOkAsIs"), value: OK_AS_IS }, ...choices].slice(0, 3);
       // 고치기(O-28 검토): 세는 법은 확정 화면에서 목표마다 고친다 — 여기서는 그 자리로 미루고 넘어간다
-      if (!choices.some((c) => c.label === MEASURE_FIX)) choices = [...choices, { label: MEASURE_FIX, value: MEASURE_FIX, description: "확정 화면에서 목표마다 세는 법을 고칠 수 있어요" }];
+      if (!choices.some((c) => c.label === MEASURE_FIX || c.label === tr("coreWork.planDataIvMeasureFix")))
+        choices = [...choices, { label: tr("coreWork.planDataIvMeasureFix"), value: MEASURE_FIX, description: tr("coreWork.planDataIvMeasureFixDesc") }];
     } else if (key.startsWith("obstacle:") && mode === "propose") {
       // 할 일 추천 하나: 이대로 좋아요(값 = 추천) · 빼기(then 비움)
       const v = squash(r.proposal ?? "");
       proposal = v && validateObstaclePart(v).ok && !isSituationText(v) ? v : null;
-      choices = [...(proposal ? [{ label: "이대로 좋아요", value: proposal }] : []), { label: "빼기", value: THEN_DROP }];
+      choices = [...(proposal ? [{ label: tr("coreWork.planDataIvOkAsIs"), value: proposal }] : []), { label: tr("coreWork.planDataIvThenDrop"), value: THEN_DROP }];
     } else if (key === "goals" && mode === "propose") {
       // 모르겠어요 뒤 추천 하나(C24-3): 이대로 좋아요(값 = 추천) · 고쳐 쓰기(화면의 초안 단추) · 올해는 안 정하기
-      const v = squash(r.proposal ?? choices.find((c) => !isFinishWord(c.value ?? c.label) && c.label !== SKIP_AREA_GOAL)?.value ?? "");
+      const v = squash(r.proposal ?? choices.find((c) => !isFinishWord(c.value ?? c.label) && !isSkipChoice(c))?.value ?? "");
       proposal = v && validateGoal(v, s.year, s.areas).ok ? v : null;
-      choices = [...(proposal ? [{ label: "이대로 좋아요", value: proposal }] : []), { label: SKIP_AREA_GOAL, value: SKIP_AREA_GOAL }];
-    } else if (key === "goals" && (mode === "ask" || mode === "more") && this.goalArea(s) && choices.filter((c) => !isFinishWord(c.value ?? c.label) && c.label !== SKIP_AREA_GOAL).length < 2) {
+      choices = [...(proposal ? [{ label: tr("coreWork.planDataIvOkAsIs"), value: proposal }] : []), { label: tr("coreWork.planDataIvSkipArea"), value: SKIP_AREA_GOAL }];
+    } else if (key === "goals" && (mode === "ask" || mode === "more") && this.goalArea(s) && choices.filter((c) => !isFinishWord(c.value ?? c.label) && !isSkipChoice(c)).length < 2) {
       // 영역 목표 후보가 하나뿐이면 데이터 후보로 채운다(O-28 평가 — 「보기가 사실상 하나」)
       const have = new Set(choices.map((c) => squash(c.value ?? c.label)));
       const fill = areaGoalCandidates(this.goalArea(s)!, factsFor(s.brief, this.goalArea(s)!), s.year).filter((c) => !have.has(squash(c.value ?? c.label)));
-      const own = choices.filter((c) => !isFinishWord(c.value ?? c.label) && c.label !== SKIP_AREA_GOAL);
+      const own = choices.filter((c) => !isFinishWord(c.value ?? c.label) && !isSkipChoice(c));
       choices = [...own, ...fill].slice(0, 3);
-      choices = [...choices.map((c) => ({ label: c.label, value: c.value ?? c.label, ...(c.description ? { description: c.description } : {}) })), { label: SKIP_AREA_GOAL, value: SKIP_AREA_GOAL }, ...(mode === "more" ? [{ label: "이 정도면 돼요", value: "이 정도면 돼요" }] : [])];
+      choices = [...choices.map((c) => ({ label: c.label, value: c.value ?? c.label, ...(c.description ? { description: c.description } : {}) })), { label: tr("coreWork.planDataIvSkipArea"), value: SKIP_AREA_GOAL }, ...(mode === "more" ? [{ label: tr("coreWork.planDataIvEnough"), value: ENOUGH }] : [])];
     } else if (key === "goals" && mode === "more") {
       // 끝내기 보기는 앱 것 하나만(모델의 「이제 됐어요」「이걸로 충분해요」는 뺀다). 후보가 있으면 「올해는 안 정하기」(플레이북 C17 — 안 하기도 메뉴에)
-      choices = choices.filter((c) => !isFinishWord(c.value ?? c.label) && !isFinishWord(c.label) && c.label !== SKIP_AREA_GOAL).slice(0, 3);
-      choices = [...choices, ...(choices.length ? [{ label: SKIP_AREA_GOAL, value: SKIP_AREA_GOAL }] : []), { label: "이 정도면 돼요", value: "이 정도면 돼요" }];
+      choices = choices.filter((c) => !isFinishWord(c.value ?? c.label) && !isFinishWord(c.label) && !isSkipChoice(c)).slice(0, 3);
+      choices = [...choices, ...(choices.length ? [{ label: tr("coreWork.planDataIvSkipArea"), value: SKIP_AREA_GOAL }] : []), { label: tr("coreWork.planDataIvEnough"), value: ENOUGH }];
     } else if (key === "goals" && choices.length) {
       // O-28: 영역 하나의 목표 후보(작게/중간/크게) + 「올해는 안 정하기」(플레이북 규칙 24)
-      choices = [...choices.filter((c) => c.label !== SKIP_AREA_GOAL).slice(0, 3), { label: SKIP_AREA_GOAL, value: SKIP_AREA_GOAL }];
+      choices = [...choices.filter((c) => !isSkipChoice(c)).slice(0, 3), { label: tr("coreWork.planDataIvSkipArea"), value: SKIP_AREA_GOAL }];
     }
     return { choices, multi, preset, proposal };
   }
@@ -894,7 +910,7 @@ export class PlanInterview {
       source: r.source?.trim() || null,
     };
     s.step = stepOfKey(key);
-    if (summary && !again && key === "gate") this.say(s.threadId, "assistant", `여기까지 정리했어요.\n${summary.join("\n")}`, { slot: key, kind: "summary" });
+    if (summary && !again && key === "gate") this.say(s.threadId, "assistant", tr("coreWork.planDataIvSummarySaid", { lines: summary.join("\n") }), { slot: key, kind: "summary" });
     const body = [r.lead, r.question, d.proposal ? `「${d.proposal}」` : null].filter(Boolean).join("\n");
     this.say(s.threadId, "assistant", body, { slot: key, mode, by: who, questionId: s.turn.id, ...(s.turn.source ? { source: s.turn.source } : {}) });
   }
@@ -902,19 +918,25 @@ export class PlanInterview {
   /** 모델 답 하나를 다음 차례에 맞춰 검사(작은 흠은 고쳐 쓴다). 문제가 있으면 까닭 */
   private replyProblem(s: State, nx: { key: string; mode: TurnMode }, raw: Reply & { mode?: TurnMode | undefined }): { r: Reply; problem: string | null } {
     const r = repairReply(raw);
+    // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
     if (r.target !== nx.key) return { r, problem: `차례 ${r.target}≠${nx.key}` };
     const rm = raw.mode ?? (r.proposal ? "propose" : null);
+    // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
     if (rm && (rm === "propose") !== (nx.mode === "propose")) return { r, problem: `꼴 ${rm}≠${nx.mode}` };
     const p = checkReply(r, nx.mode, LIFE_KEYS(nx.key)) ?? checkAnswerable(r, nx.mode);
     if (p) return { r, problem: p };
     if (nx.mode === "propose" && nx.key.startsWith("vision:")) {
       const prop = squash(r.proposal ?? r.choices[0]?.value ?? "");
       const v = validateVision(prop, nx.key.slice(7));
+      // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
       if (!v.ok) return { r, problem: `모습 초안 검사: ${v.why}` };
       const over = exceedsUser(v.value, this.context(s, ""), s.year);
+      // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
       if (over) return { r, problem: `모습 초안이 들은 말을 넘음: ${over}` };
     }
+    // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
     if (nx.mode === "propose" && nx.key === "direction" && this.decorate(s, nx.key, nx.mode, r).choices.length < 1) return { r, problem: "방향 후보가 검사를 못 넘음" };
+    // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
     if (nx.key === "goals" && nx.mode === "ask" && r.choices.length && this.decorate(s, nx.key, nx.mode, r).choices.length < 1) return { r, problem: "목표 후보가 검사를 못 넘음" };
     return { r, problem: null };
   }
@@ -932,12 +954,15 @@ export class PlanInterview {
       const rest = s.areas.filter((a) => !(s.goalDone ?? []).includes(a));
       const g =
         nx.mode === "propose"
+          // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
           ? `목표 차례: 사용자가 모르겠다·귀찮다고 했다. 판정 없이 받고, 「${ga}」 영역의 작은 목표 하나를 proposal 에 넣어 「이대로 둘까요?」로 묻는다(보기는 앱이 「이대로 좋아요 · 올해는 안 정하기」를 붙인다).`
+          // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
           : `목표 차례: 이번 후보는 「${ga}」 영역 하나만(남은 영역 ${rest.join("·")}). 데이터 기준선이 있으면 「지금 → 목표」로.`;
       o = { ...o, note: [o.note, g].filter(Boolean).join(" ") };
     }
     const tries: string[] = [];
     if (out) {
+      // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
       if (out.kind !== kind) tries.push(`turn: 종류 ${out.kind}≠${kind}`);
       else {
         const c = this.replyProblem(s, nx, out.reply);
@@ -946,12 +971,14 @@ export class PlanInterview {
       }
     }
     if (this.model && o.modelOk !== false) {
+      // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
       const fix = tries.length ? `앞서 쓴 말이 앱 규칙에 걸렸다(${tries.join("; ")}). 이 까닭을 고쳐 다시 써라.` : null;
       const wr = await this.callModel(this.modelInput(s, "write", text, { decided: { kind, next: this.next(s, nx.key, nx.mode), ...(o.note || fix ? { note: [o.note, fix].filter(Boolean).join(" ") } : {}) } }));
       if (wr) {
         const c = this.replyProblem(s, nx, wr.reply);
         if (!c.problem) return this.ask(s, nx.key, nx.mode, c.r, "model", text);
         tries.push(`write: ${c.problem}`);
+      // i18n-ignore — 모델에 넘기는 까닭·메모(로그)
       } else tries.push("write: 답 없음");
     }
     if (this.model) this.log(`계획 인터뷰 대본으로(${nx.key}·${nx.mode}): ${tries.join(" / ") || "모델 실패"}`);
@@ -975,7 +1002,10 @@ export class PlanInterview {
   /** 지난 계획 줄(recap 요약) */
   private savedLines(): string[] {
     const life = this.plan.life();
-    return [...life.areas.map((a) => `· ${a.name} — ${a.vision.trim() || "(비어 있음)"}`), ...(life.direction.trim() ? [`방향: ${life.direction.trim()}`] : [])];
+    return [
+      ...life.areas.map((a) => `· ${a.name} — ${a.vision.trim() || tr("coreWork.planDataIvEmpty")}`),
+      ...(life.direction.trim() ? [tr("coreWork.planDataIvDirectionLine", { text: life.direction.trim() })] : []),
+    ];
   }
 
   /** 데이터 요약(시작 때 한 번 — 읽기만). 실패해도 인터뷰는 돈다 */
@@ -984,7 +1014,7 @@ export class PlanInterview {
       const on = today(this.now());
       const goals = this.plan.list({ level: "year", date: on }).map((g) => ({
         text: g.text,
-        progress: g.progress.kind === "count" ? g.progress.text : g.status === "done" ? "끝냄" : "진행 중(체크)",
+        progress: g.progress.kind === "count" ? g.progress.text : g.status === "done" ? tr("coreWork.planDataIvBriefDone") : tr("coreWork.planDataIvBriefChecking"),
       }));
       return buildBrief(this.repo.db, on, goals);
     } catch (e) {
@@ -997,10 +1027,11 @@ export class PlanInterview {
   private recapTurn(s: State): Reply {
     const life = this.plan.life();
     return {
-      lead: `${s.year}년 계획을 같이 세워 볼게요. 지난번 계획이 있어서, 바뀐 영역만 다시 보고 나머지는 그대로 둘게요.`,
-      question: "다시 볼 영역만 골라 주시겠어요?",
+      lead: tr("coreWork.planDataIvRecapLead", { year: s.year }),
+      question: tr("coreWork.planDataIvRecapQuestion"),
       target: "recap",
-      choices: [{ label: "전부 그대로", description: "모습·방향을 지난번 그대로 두고 올해 목표로" }, ...life.areas.map((a) => ({ label: a.name, ...(a.vision.trim() ? { description: a.vision.trim().slice(0, 60) } : {}) }))],
+      choices: [
+        ctlChoice(KEEP_ALL, tr("coreWork.planDataIvKeepAll"), tr("coreWork.planDataIvKeepAllDesc")), ...life.areas.map((a) => ({ label: a.name, ...(a.vision.trim() ? { description: a.vision.trim().slice(0, 60) } : {}) }))],
     };
   }
 
@@ -1010,13 +1041,13 @@ export class PlanInterview {
     if (f.threadId) {
       const old = this.load(f.threadId);
       if (old) return { resumed: true, interview: this.view(old) };
-      if (!this.repo.getThread(f.threadId)) throw new PlanError("not_found", `없는 대화: ${f.threadId}`);
+      if (!this.repo.getThread(f.threadId)) throw new PlanError("not_found", tr("coreWork.planDataIvNoThread", { id: f.threadId }));
     }
     const year = f.year ?? this.defaultYear();
     const thisYear = Number(today(this.now()).slice(0, 4));
-    if (year !== thisYear && year !== thisYear + 1) throw new PlanError("invalid", `해는 ${thisYear} 또는 ${thisYear + 1} 만`);
+    if (year !== thisYear && year !== thisYear + 1) throw new PlanError("invalid", tr("coreWork.planDataIvBadYear", { a: thisYear, b: thisYear + 1 }));
     const scope = f.scope ?? "all";
-    const threadId = f.threadId ?? this.repo.createThread(scope === "year" ? `${year}년 계획 인터뷰` : "계획 인터뷰").id;
+    const threadId = f.threadId ?? this.repo.createThread(scope === "year" ? tr("coreWork.planDataIvThreadYear", { year }) : tr("coreWork.planDataIvThread")).id;
     const at = this.iso();
     const life = this.plan.life();
     const recap = scope !== "year" && life.areas.some((a) => a.vision.trim());
@@ -1052,7 +1083,7 @@ export class PlanInterview {
   }
 
   private async locked<T>(threadId: string, f: () => Promise<T>): Promise<T> {
-    if (this.busy.has(threadId)) throw new InterviewError("busy", "앞 답을 아직 처리하고 있어요");
+    if (this.busy.has(threadId)) throw new InterviewError("busy", tr("coreWork.planDataIvBusy"));
     this.busy.add(threadId);
     try {
       return await f();
@@ -1071,7 +1102,7 @@ export class PlanInterview {
     const items = (Array.isArray(raw) ? raw.map((x) => squash(x)).filter(Boolean) : []).filter((x) => !isControlWord(x));
     let pick: string[] | null = null;
     let extra: string[] = [];
-    const keepAll = (t: string) => t === "전부 그대로" || isKeepText(t) || /^(전부|다|모두)\s*그대로/.test(t);
+    const keepAll = (x: string) => x === KEEP_ALL || x === tr("coreWork.planDataIvKeepAll") || isKeepText(x) || /^(전부|다|모두)\s*그대로/.test(x);
     if (items.some(keepAll) || (!items.length && keepAll(text))) pick = [];
     else if (items.length) {
       pick = items.filter((x) => names.includes(x));
@@ -1083,7 +1114,7 @@ export class PlanInterview {
     }
     if (!pick) {
       s.lastKind = localKind(text) ?? "partial";
-      this.ask(s, "recap", "recap", { ...this.recapTurn(s), lead: "영역 이름을 고르거나 「전부 그대로」를 눌러 주세요. 고르지 않은 영역은 지난번 그대로 둬요." }, "fixed", text);
+      this.ask(s, "recap", "recap", { ...this.recapTurn(s), lead: tr("coreWork.planDataIvRecapRetry") }, "fixed", text);
       return;
     }
     s.lastKind = "answer";
@@ -1091,11 +1122,11 @@ export class PlanInterview {
     for (const a of life.areas) {
       // 모습이 비어 있던 영역은 고르지 않아도 다시 본다(빈 칸을 「그대로」 둘 수는 없다)
       if (pick.includes(a.name) || !a.vision.trim()) continue;
-      if (a.vision.trim()) s.visions[a.name] = { statement: a.vision.trim(), quote: "지난번 그대로", by: "keep" };
+      if (a.vision.trim()) s.visions[a.name] = { statement: a.vision.trim(), quote: tr("coreWork.planDataIvKeptQuote"), by: "keep" };
       this.slot(s, `vision:${a.name}`).status = a.vision.trim() ? "set" : "held";
     }
     if (!pick.length && !extra.length && life.direction.trim() && life.areas.every((a) => a.vision.trim())) {
-      s.direction = { statement: life.direction.trim(), quote: "지난번 그대로", by: "keep" };
+      s.direction = { statement: life.direction.trim(), quote: tr("coreWork.planDataIvKeptQuote"), by: "keep" };
       this.slot(s, "direction").status = "set";
     }
     this.slot(s, "recap").status = "set";
@@ -1105,6 +1136,7 @@ export class PlanInterview {
     const kept = life.areas.filter((a) => !pick!.includes(a.name) && a.vision.trim()).map((a) => a.name);
     const again = life.areas.filter((a) => !pick!.includes(a.name) && !a.vision.trim()).map((a) => a.name);
     await this.speak(s, nx, null, "answer", text, {
+      // i18n-ignore — 모델에 넘기는 메모
       note: `사용자가 지난 계획에서 ${pick.length || extra.length ? `「${[...pick, ...extra].join("·")}」만 다시 보고` : "전부 그대로 두고"}${kept.length ? ` 「${kept.join("·")}」은 그대로 두기로 했다` : ""}.${again.length ? ` 「${again.join("·")}」은 지난번 모습이 비어 있어 앱이 다시 묻는다(그대로 둔다고 말하지 않는다).` : ""} lead 한 문장으로 이것을 짧게 받고 다음 차례를 묻는다.`,
     });
   }
@@ -1117,13 +1149,13 @@ export class PlanInterview {
   answer(threadId: string, input: unknown): Promise<InterviewView> {
     return this.locked(threadId, async () => {
       const s = this.must(threadId);
-      if (s.step === "draft" || s.step === "confirmed" || !s.turn) throw new InterviewError("conflict", s.step === "confirmed" ? "이미 확정한 인터뷰예요" : "질문이 끝났어요 — 초안을 고치거나 확정해 주세요");
+      if (s.step === "draft" || s.step === "confirmed" || !s.turn) throw new InterviewError("conflict", s.step === "confirmed" ? tr("coreWork.planDataIvConfirmed") : tr("coreWork.planDataIvQuestionsDone"));
       const f = check(AnswerSchema, input);
       const t = s.turn;
-      if (f.questionId !== undefined && f.questionId !== t.id) throw new InterviewError("conflict", "다른 질문에 대한 답이에요 — 지금 질문을 다시 불러 주세요");
+      if (f.questionId !== undefined && f.questionId !== t.id) throw new InterviewError("conflict", tr("coreWork.planDataIvOtherQuestion"));
       let raw: string | string[] = f.answer;
       let text = squash(Array.isArray(raw) ? raw.join(", ") : raw);
-      if (!text) throw new PlanError("invalid", "answer: 답이 비었어요");
+      if (!text) throw new PlanError("invalid", tr("coreWork.planDataIvEmptyAnswer"));
       const key = t.target;
       s.answered++;
       const ownChoice = (x: string): boolean => t.choices.some((c) => squash(c.value ?? c.label) === squash(x) || squash(c.label) === squash(x));
@@ -1164,6 +1196,7 @@ export class PlanInterview {
           st0.status = "set";
           const nx = this.advance(s);
           if (!nx) this.makeDraft(s);
+          // i18n-ignore — 모델에 넘기는 메모
           else await this.speak(s, nx, null, k0 ?? "answer", text, { note: s.outcome ? `사용자가 바란 연말 결과: 「${s.outcome}」. 이걸 짧게 반영하고, 그 결과를 막을 만한 내 안의 장면을 묻는다(WOOP Obstacle).` : null });
         }
         this.save(s);
@@ -1184,12 +1217,12 @@ export class PlanInterview {
         s.pending = null;
         t.mode = pend?.mode ?? "ask";
       }
-      const accept = !!pend && f.intent !== "dont_know" && f.intent !== "skip" && (text === "그대로 적기" || isYesText(text));
+      const accept = !!pend && f.intent !== "dont_know" && f.intent !== "skip" && (text === KEEP_AS_IS || isYesText(text));
       if (pend && !accept && /^다시(\s*말|\s*할|$)/.test(text) && coreLen(text) <= 10) {
         this.say(threadId, "user", text, { slot: key, kind: "retry" });
         s.lastKind = null;
         const base = scriptTurn(this.info(s, key), pend.mode, this.ctx(s, false, key), "");
-        this.ask(s, key, pend.mode, { ...base, lead: "좋아요, 다시 들을게요." }, "script", text);
+        this.ask(s, key, pend.mode, { ...base, lead: tr("coreWork.planDataIvHearAgain") }, "script", text);
         this.save(s);
         return this.view(s);
       }
@@ -1201,6 +1234,7 @@ export class PlanInterview {
         // 남은 영역이 있으면 그 영역 후보, 없으면 목표 칸을 닫는다(목표가 하나도 없으면 보류)
         const nx = this.goalArea(s) ? { key, mode: (s.goals.length ? "more" : "ask") as TurnMode } : (s.goals.length ? (st.status = "set") : this.close(s, key), this.advance(s));
         if (!nx) this.makeDraft(s);
+        // i18n-ignore — 모델에 넘기는 메모
         else await this.speak(s, nx, null, "answer", text, { note: "사용자가 방금 영역의 목표는 올해 안 정하기로 했다. 판정 없이 받고, 아직 목표가 없는 다음 영역의 후보를 낸다." });
         this.save(s);
         return this.view(s);
@@ -1216,6 +1250,7 @@ export class PlanInterview {
         s.lastKind = "answer";
         const nx = this.advance(s);
         if (!nx) this.makeDraft(s);
+        // i18n-ignore — 모델에 넘기는 메모
         else await this.speak(s, nx, null, "answer", text, { note: `사용자가 「${this.info(s, key).label}」을 지난번 그대로(「${prev.slice(0, 60)}」) 두기로 했다. lead 한 문장으로 그대로 둔다고만 받고 다음 차례를 묻는다.` });
         this.save(s);
         return this.view(s);
@@ -1326,7 +1361,7 @@ export class PlanInterview {
         // 할 일 질문에서 「대충 해줘/모르겠어」(O-28 평가 r3-fresh #32): 빈 then 으로 닫지 않고 첫 후보를 이대로/빼기로(목표와 같은 C24-3)
         const cand = t.choices.map((c) => c.value ?? c.label).find((v) => v !== THEN_DROP && !isControlWord(v) && !isSituationText(v) && validateObstaclePart(v).ok);
         if (cand) {
-          this.ask(s, key, "propose", { lead: "괜찮아요, 제가 하나 골라 볼게요.", question: `「${og!.obstacle!.if}」 날엔 이걸로 둘까요?`, target: key, choices: [], proposal: cand }, "script", text);
+          this.ask(s, key, "propose", { lead: tr("coreWork.planDataIvPickForYou"), question: tr("coreWork.planDataIvPickForYouQuestion", { if: og!.obstacle!.if }), target: key, choices: [], proposal: cand }, "script", text);
           this.save(s);
           return this.view(s);
         }
@@ -1421,7 +1456,7 @@ export class PlanInterview {
         return this.view(s);
       }
       // 4. 다음 말: turn 답이 맞으면 그대로, 아니면 까닭을 붙여 write 로 다시, 그래도 안 되면 대본
-      const note = w.why ? `칸에 넣지 못한 까닭: ${w.why}` : null;
+      const note = w.why ? `칸에 넣지 못한 까닭: ${w.why}` : null; // i18n-ignore — 모델에 넘기는 메모
       await this.speak(s, nx, out, kind, text, { note, modelOk: modelOk || !!f.intent });
       this.save(s);
       return this.view(s);
@@ -1455,6 +1490,7 @@ export class PlanInterview {
       };
     }
     const written: TurnNext | undefined =
+      // i18n-ignore — 모델에 넘기는 차례 설명
       key === "goals" ? this.next(s, "goals", "more") : key === "areas" ? { key: "vision:<고른 첫 영역>", label: "첫 영역의 모습", mode: "explore", explain: "고른 영역 가운데 첫 영역의 요즘 장면부터 묻는다" } : after();
     const probe = (k: TurnKind): TurnNext | undefined => {
       if (this.hasContent(s, key)) return after();
@@ -1485,7 +1521,7 @@ export class PlanInterview {
       this.reopenHeld(s, 1);
     } else if (yesNoGate.isPause(pick) && !meta && !isYesText(pick) && coreLen(pick) <= 20) {
       s.paused = true;
-      this.say(s.threadId, "assistant", "여기까지 저장해 뒀어요. 다음에 열면 2부부터 이어 해요.", { slot: "gate", kind: "pause" });
+      this.say(s.threadId, "assistant", tr("coreWork.planDataIvPaused"), { slot: "gate", kind: "pause" });
       return;
     } else if ((intent === "choice" && /2부/.test(pick)) || isYesText(pick)) {
       this.slot(s, "gate").status = "set";
@@ -1502,7 +1538,8 @@ export class PlanInterview {
     await this.speak(s, nx, null, "answer", text, {
       note:
         nx.key === "goals"
-          ? `2부의 첫 질문이다. lead 한 문장으로 2부가 무엇을 하는지(1부 모습을 ${s.year}년 한 해 할 일로 옮기기) 말하고, 첫 영역 하나를 골라 그 모습과 데이터 기준선에서 뽑은 ${s.year}년 목표 후보 2~3개(작게/중간/크게)를 choices 로 낸다. 1부 모습: ${visions.join(" / ") || "(없음)"}`
+          ? // i18n-ignore — 모델에 넘기는 메모
+            `2부의 첫 질문이다. lead 한 문장으로 2부가 무엇을 하는지(1부 모습을 ${s.year}년 한 해 할 일로 옮기기) 말하고, 첫 영역 하나를 골라 그 모습과 데이터 기준선에서 뽑은 ${s.year}년 목표 후보 2~3개(작게/중간/크게)를 choices 로 낸다. 1부 모습: ${visions.join(" / ") || "(없음)"}`
           : null,
     });
   }
@@ -1524,17 +1561,17 @@ export class PlanInterview {
   resume(threadId: string, input: unknown): Promise<InterviewView> {
     return this.locked(threadId, async () => {
       const s = this.must(threadId);
-      if (s.step === "confirmed") throw new InterviewError("conflict", "이미 확정한 인터뷰예요");
+      if (s.step === "confirmed") throw new InterviewError("conflict", tr("coreWork.planDataIvConfirmed"));
       const from = (input as { from?: unknown } | null)?.from;
-      if (from !== "held" && from !== "here") throw new PlanError("invalid", "from 은 held 또는 here");
+      if (from !== "held" && from !== "here") throw new PlanError("invalid", tr("coreWork.planDataIvBadFrom"));
       if (from === "held") {
-        if (!this.reopenHeld(s)) throw new InterviewError("conflict", "보류한 칸이 없어요");
+        if (!this.reopenHeld(s)) throw new InterviewError("conflict", tr("coreWork.planDataIvNoHeld"));
         if (s.turn?.target === "gate") this.slot(s, "gate").status = "open";
         s.paused = false;
         const nx = this.advance(s)!;
         this.ask(s, nx.key, nx.mode, null, "script");
       } else if (s.paused && s.turn?.target === "gate") {
-        await this.gate(s, "2부 시작", "choice");
+        await this.gate(s, PART2_START, "choice");
       } else s.paused = false;
       this.save(s);
       return this.view(s);
@@ -1594,9 +1631,9 @@ export class PlanInterview {
     const d = this.buildDraft(s);
     if (phase === 1)
       return [
-        `영역: ${d.areas.map((a) => a.name).join(", ") || "(보류)"}`,
-        ...d.areas.map((a) => `· ${a.name} — ${a.vision || "(보류)"}`),
-        `방향: ${d.direction || "(보류)"}`,
+        tr("coreWork.planDataIvAreasLine", { list: d.areas.map((a) => a.name).join(", ") || tr("coreWork.planDataIvHeld") }),
+        ...d.areas.map((a) => `· ${a.name} — ${a.vision || tr("coreWork.planDataIvHeld")}`),
+        tr("coreWork.planDataIvDirectionLine", { text: d.direction || tr("coreWork.planDataIvHeld") }),
       ];
     return d.yearGoals.map((g, i) => `${i + 1}. ${g.text} — ${g.explain}${g.obstacle ? ` / ${g.obstacle.then ? `${g.obstacle.if} → ${g.obstacle.then}` : g.obstacle.if}` : ""}`);
   }
@@ -1605,12 +1642,12 @@ export class PlanInterview {
     s.step = "draft";
     s.turn = null;
     s.paused = false;
-    const lines = [...(s.scope !== "year" ? this.summaryLines(s, 1) : []), ...(s.scope !== "life" ? [`${s.year}년 목표:`, ...this.summaryLines(s, 2)] : [])];
+    const lines = [...(s.scope !== "year" ? this.summaryLines(s, 1) : []), ...(s.scope !== "life" ? [tr("coreWork.planDataIvGoalsHeader", { year: s.year }), ...this.summaryLines(s, 2)] : [])];
     const held = this.buildDraft(s).held;
     this.say(
       s.threadId,
       "assistant",
-      `초안을 만들었어요. 항목마다 그대로·고치기·빼기를 골라 확정해 주세요.${held.length ? ` 보류한 칸 ${held.length}개는 빈칸으로 두었어요.` : ""}\n${lines.join("\n")}`,
+      `${tr("coreWork.planDataIvDraftMade")}${held.length ? tr("coreWork.planDataIvDraftHeld", { count: held.length }) : ""}\n${lines.join("\n")}`,
       { step: "draft" },
     );
   }
@@ -1618,9 +1655,23 @@ export class PlanInterview {
   private recap(s: State): string[] {
     const d = this.buildDraft(s);
     const vs = d.areas.filter((a) => a.vision).length;
-    const l1 = s.scope === "year" ? `방향: ${d.direction || "아직 없어요"}` : d.areas.length || d.direction ? `방향 ${d.direction ? `「${d.direction}」` : "(아직)"} · 영역 ${d.areas.length}개 중 모습 ${vs}개` : "1부(영역·모습·방향)는 아직이에요";
-    const l2 = s.scope === "life" ? "올해 목표는 이번 범위가 아니에요" : d.yearGoals.length ? `${s.year}년 목표 ${d.yearGoals.length}개: ${d.yearGoals.map((g) => g.text).join(" · ")}` : `${s.year}년 목표는 아직이에요`;
-    const l3 = d.held.length ? `보류 ${d.held.length}칸: ${d.held.map((h) => h.label).join(", ")}` : s.turn ? `다음: ${this.info(s, s.turn.target).label}` : "질문을 다 마쳤어요";
+    const l1 =
+      s.scope === "year"
+        ? tr("coreWork.planDataIvDirectionLine", { text: d.direction || tr("coreWork.planDataIvNotYet") })
+        : d.areas.length || d.direction
+          ? tr("coreWork.planDataIvRecapPart1", { direction: d.direction ? `「${d.direction}」` : tr("coreWork.planDataIvNotYetParen"), areas: d.areas.length, visions: vs })
+          : tr("coreWork.planDataIvRecapPart1None");
+    const l2 =
+      s.scope === "life"
+        ? tr("coreWork.planDataIvRecapGoalsOut")
+        : d.yearGoals.length
+          ? tr("coreWork.planDataIvRecapGoals", { year: s.year, count: d.yearGoals.length, list: d.yearGoals.map((g) => g.text).join(" · ") })
+          : tr("coreWork.planDataIvRecapGoalsNone", { year: s.year });
+    const l3 = d.held.length
+      ? tr("coreWork.planDataIvRecapHeld", { count: d.held.length, list: d.held.map((h) => h.label).join(", ") })
+      : s.turn
+        ? tr("coreWork.planDataIvRecapNext", { label: this.info(s, s.turn.target).label })
+        : tr("coreWork.planDataIvRecapAllDone");
     return [l1, l2, l3];
   }
 
@@ -1660,7 +1711,7 @@ export class PlanInterview {
       // 목표가 아직 없으면 세는 법·장애물 차례가 order 에 없다 — 걸음 수가 「7/7」로 끝나 보이던 일(O-28 검토) → 자리만 미리 보인다
       steps: [
         ...order.map((k) => ({ key: k, label: this.info(s, k).label, phase: phaseOfKey(k), status: this.status(s, k), current: k === cur })),
-        ...(ahead ? [{ key: "measures", label: "세는 법", phase: 2 as const, status: "open" as const, current: false }, { key: "obstacles", label: "장애물", phase: 2 as const, status: "open" as const, current: false }] : []),
+        ...(ahead ? [{ key: "measures", label: tr("coreWork.planDataIvMeasuresLabel"), phase: 2 as const, status: "open" as const, current: false }, { key: "obstacles", label: tr("coreWork.planDataIvObstaclesStep"), phase: 2 as const, status: "open" as const, current: false }] : []),
       ],
       recap: this.recap(s),
       paused: s.paused,
@@ -1679,7 +1730,7 @@ export class PlanInterview {
     try {
       m = checkMeasure(raw);
     } catch (e) {
-      throw new PlanError("invalid", `${i + 1}번째 세는 법: ${e instanceof MeasureError ? e.message : String(e)}`);
+      throw new PlanError("invalid", tr("coreWork.planDataIvMeasureNth", { n: i + 1, message: e instanceof MeasureError ? e.message : String(e) }));
     }
     return isCheck(m) ? m : { ...m, period: "year" };
   }
@@ -1688,10 +1739,10 @@ export class PlanInterview {
   editDraft(threadId: string, patch: unknown): Promise<InterviewView> {
     return this.locked(threadId, async () => {
       const s = this.must(threadId);
-      if (s.step !== "draft") throw new InterviewError("conflict", s.step === "confirmed" ? "이미 확정한 인터뷰예요" : "아직 질문이 남았어요");
+      if (s.step !== "draft") throw new InterviewError("conflict", s.step === "confirmed" ? tr("coreWork.planDataIvConfirmed") : tr("coreWork.planDataIvQuestionsLeft"));
       const f = check(DraftPatchSchema, patch);
-      if (s.scope === "year" && (f.direction !== undefined || f.areas !== undefined)) throw new PlanError("invalid", "올해 계획만 다시 하는 중이에요 — 인생 층은 고치지 않아요");
-      if (s.scope === "life" && f.yearGoals !== undefined) throw new PlanError("invalid", "인생 층만 다시 하는 중이에요 — 올해 목표는 고치지 않아요");
+      if (s.scope === "year" && (f.direction !== undefined || f.areas !== undefined)) throw new PlanError("invalid", tr("coreWork.planDataIvYearOnly"));
+      if (s.scope === "life" && f.yearGoals !== undefined) throw new PlanError("invalid", tr("coreWork.planDataIvLifeOnly"));
       if (f.direction !== undefined) {
         s.direction = { statement: f.direction, quote: s.direction?.quote ?? "", by: "edit" };
         this.slot(s, "direction").status = f.direction ? "set" : "held";
@@ -1731,13 +1782,13 @@ export class PlanInterview {
   confirm(threadId: string): Promise<{ interview: InterviewView; life: LifePlan; goals: Goal[]; skipped: string[]; cap: CapState }> {
     return this.locked(threadId, async () => {
       const s = this.must(threadId);
-      if (s.step === "confirmed") throw new InterviewError("conflict", "이미 확정한 인터뷰예요");
-      if (s.step !== "draft") throw new InterviewError("conflict", "아직 질문이 남았어요");
+      if (s.step === "confirmed") throw new InterviewError("conflict", tr("coreWork.planDataIvConfirmed"));
+      if (s.step !== "draft") throw new InterviewError("conflict", tr("coreWork.planDataIvQuestionsLeft"));
       const before = this.plan.life();
       const direction = s.direction?.statement.trim() || before.direction;
       const names = s.areas.length ? s.areas : before.areas.map((a) => a.name);
       const areas = names.map((n) => ({ name: n, vision: s.visions[n]?.statement.trim() || before.areas.find((a) => a.name === n)?.vision || "" }));
-      if (s.scope === "life" && !direction.trim() && !areas.length) throw new PlanError("invalid", "방향이나 영역이 하나는 있어야 해요");
+      if (s.scope === "life" && !direction.trim() && !areas.length) throw new PlanError("invalid", tr("coreWork.planDataIvNeedLife"));
       const goals = s.goals.map((g, i) => ({ text: g.text.trim(), measure: this.yearMeasure(g.measure, i), obstacle: g.obstacle }));
       const lifeChanged = s.scope !== "year" && (direction.trim() || areas.length);
       const life = lifeChanged ? this.plan.saveLife({ direction, areas }, "me") : before;
@@ -1761,7 +1812,7 @@ export class PlanInterview {
       s.confirmedAt = this.iso();
       s.turn = null;
       this.save(s);
-      this.say(threadId, "assistant", `계획을 저장했어요.${made.length ? ` 올해 목표 ${made.length}개를 넣었어요.` : ""}`, { step: "confirmed" });
+      this.say(threadId, "assistant", `${tr("coreWork.planDataIvSaved")}${made.length ? tr("coreWork.planDataIvSavedGoals", { count: made.length }) : ""}`, { step: "confirmed" });
       this.repo.audit("me", "plan.interview.confirm", `thread:${threadId}`, { scope: s.scope, year: s.year, goals: made.length, skipped: skipped.length });
       return { interview: this.view(s), life, goals: made, skipped, cap: this.plan.capState("year", periodOf("year", `${s.year}-01-01`).start) };
     });
@@ -1791,11 +1842,11 @@ const clip = (t: string, n: number): string => (t.length <= n ? t : `${t.slice(0
 export function closingLines(s: Pick<State, "areas" | "notes" | "direction" | "goals">): string[] {
   const out: string[] = [];
   const heard = s.areas.map((a) => ({ a, n: (s.notes?.[a] ?? []).at(-1) })).find((x) => x.n && x.n.a.length >= 4);
-  if (heard) out.push(`「${clip(heard.n!.a, 28)}」 같은 장면을 꺼내 주셔서 ${heard.a}의 모습을 쓸 수 있었어요.`);
-  else if (s.goals.length) out.push(`올해 목표 ${s.goals.length}개를 하나씩 골라 주셨어요.`);
-  if (s.direction?.statement) out.push(`바라는 쪽은 「${clip(s.direction.statement, 40)}」로 적었어요.`);
+  if (heard) out.push(tr("coreWork.planDataIvCloseHeard", { scene: clip(heard.n!.a, 28), area: heard.a }));
+  else if (s.goals.length) out.push(tr("coreWork.planDataIvCloseGoals", { count: s.goals.length }));
+  if (s.direction?.statement) out.push(tr("coreWork.planDataIvCloseDirection", { direction: clip(s.direction.statement, 40) }));
   const step = s.goals.find((g) => g.obstacle?.then);
-  if (step) out.push(`이번 주엔 막히는 날 「${clip(step.obstacle!.then, 30)}」를 한 번 해 보는 것부터요.`);
-  else if (s.goals[0]) out.push(`이번 주엔 「${clip(s.goals[0].text, 30)}」 쪽으로 한 걸음 간 순간이 있는지 알아채 보기만 해도 돼요.`);
+  if (step) out.push(tr("coreWork.planDataIvCloseStep", { then: clip(step.obstacle!.then, 30) }));
+  else if (s.goals[0]) out.push(tr("coreWork.planDataIvCloseNotice", { goal: clip(s.goals[0].text, 30) }));
   return out;
 }

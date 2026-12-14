@@ -31,13 +31,15 @@ export interface Sealed {
 
 /** 열쇠 모양이 틀림(Keychain 값이 망가짐 등) */
 export class VaultKeyFormatError extends Error {}
-/** 열 수 없음(다른 열쇠·망가진 암호문·판이 다름) */
-export class VaultDecryptError extends Error {}
+/** 열 수 없음(다른 열쇠·망가진 암호문·판이 다름). versions: 판이 다를 때 — 화면 글은 vault/service.ts 가 다시 만든다 */
+export class VaultDecryptError extends Error {
+  versions?: { value: number; key: number };
+}
 
 /** 새 열쇠(무작위 32바이트) */
 export function generateKey(version = VAULT_KEY_VERSION, rand: (n: number) => Buffer = randomBytes): VaultKey {
   const key = rand(KEY_BYTES);
-  if (key.length !== KEY_BYTES) throw new VaultKeyFormatError("무작위 바이트 길이가 틀림");
+  if (key.length !== KEY_BYTES) throw new VaultKeyFormatError("무작위 바이트 길이가 틀림"); // i18n-ignore — 열쇠 모양 오류: 운영 CLI(scripts/vault-key.mjs) 글, API 는 bad_key 로 바꿔 냄
   return { version, key: Buffer.from(key) };
 }
 
@@ -49,9 +51,9 @@ export function formatKey(k: VaultKey): string {
 /** Keychain 글자 → 열쇠. 모양이 틀리면 VaultKeyFormatError(값은 메시지에 넣지 않는다) */
 export function parseKey(s: string): VaultKey {
   const m = /^v(\d{1,4}):([A-Za-z0-9+/]{43}=)$/.exec(s.trim());
-  if (!m) throw new VaultKeyFormatError("열쇠 모양이 틀려요(v<판>:<base64 32바이트>)");
+  if (!m) throw new VaultKeyFormatError("열쇠 모양이 틀려요(v<판>:<base64 32바이트>)"); // i18n-ignore — 열쇠 모양 오류: 운영 CLI(scripts/vault-key.mjs) 글, API 는 bad_key 로 바꿔 냄
   const key = Buffer.from(m[2]!, "base64");
-  if (key.length !== KEY_BYTES) throw new VaultKeyFormatError("열쇠 길이가 32바이트가 아니에요");
+  if (key.length !== KEY_BYTES) throw new VaultKeyFormatError("열쇠 길이가 32바이트가 아니에요"); // i18n-ignore — 열쇠 모양 오류: 운영 CLI(scripts/vault-key.mjs) 글, API 는 bad_key 로 바꿔 냄
   return { version: Number(m[1]), key };
 }
 
@@ -69,14 +71,18 @@ export function encrypt(k: VaultKey, plaintext: string): Sealed {
 }
 
 export function decrypt(k: VaultKey, s: Sealed): string {
-  if (s.keyVersion !== k.version) throw new VaultDecryptError(`열쇠 판이 달라요(값 v${s.keyVersion}, 열쇠 v${k.version})`);
+  if (s.keyVersion !== k.version) {
+    const e = new VaultDecryptError(`열쇠 판이 달라요(값 v${s.keyVersion}, 열쇠 v${k.version})`); // i18n-ignore — API 글은 vault/service.ts 가 t() 로 다시 냄(이 파일은 운영 CLI 도 node 로 바로 읽음)
+    e.versions = { value: s.keyVersion, key: k.version };
+    throw e;
+  }
   try {
     const d = createDecipheriv("aes-256-gcm", k.key, s.iv);
     d.setAAD(aad(k.version));
     d.setAuthTag(s.tag);
     return Buffer.concat([d.update(s.ciphertext), d.final()]).toString("utf8");
   } catch {
-    throw new VaultDecryptError("열 수 없어요(다른 열쇠이거나 암호문이 망가졌어요)");
+    throw new VaultDecryptError("열 수 없어요(다른 열쇠이거나 암호문이 망가졌어요)"); // i18n-ignore — API 글은 vault/service.ts 가 t() 로 다시 냄(이 파일은 운영 CLI 도 node 로 바로 읽음)
   }
 }
 
@@ -107,7 +113,7 @@ function b32decode(s: string): Buffer {
   const out: number[] = [];
   for (const ch of s) {
     const v = B32.indexOf(ch);
-    if (v < 0) throw new VaultKeyFormatError("복구 문구에 쓸 수 없는 글자가 있어요");
+    if (v < 0) throw new VaultKeyFormatError("복구 문구에 쓸 수 없는 글자가 있어요"); // i18n-ignore — 열쇠 모양 오류: 운영 CLI(scripts/vault-key.mjs) 글, API 는 bad_key 로 바꿔 냄
     acc = (acc << 5) | v;
     bits += 5;
     if (bits >= 8) {
@@ -132,12 +138,12 @@ export function toRecoveryPhrase(k: VaultKey): string {
 export function fromRecoveryPhrase(phrase: string): VaultKey {
   const p = phrase.trim().toUpperCase().replace(/\s+/g, "");
   const m = /^OTTO(\d{1,4})-([0-9A-Z-]+)$/.exec(p);
-  if (!m) throw new VaultKeyFormatError("복구 문구는 OTTO<판>- 로 시작해요");
+  if (!m) throw new VaultKeyFormatError("복구 문구는 OTTO<판>- 로 시작해요"); // i18n-ignore — 열쇠 모양 오류: 운영 CLI(scripts/vault-key.mjs) 글, API 는 bad_key 로 바꿔 냄
   const body = m[2]!.replace(/-/g, "").replace(/[IL]/g, "1").replace(/O/g, "0");
   const raw = b32decode(body);
-  if (raw.length < KEY_BYTES + CHECK_BYTES) throw new VaultKeyFormatError("복구 문구가 짧아요");
+  if (raw.length < KEY_BYTES + CHECK_BYTES) throw new VaultKeyFormatError("복구 문구가 짧아요"); // i18n-ignore — 열쇠 모양 오류: 운영 CLI(scripts/vault-key.mjs) 글, API 는 bad_key 로 바꿔 냄
   const key = raw.subarray(0, KEY_BYTES);
   const sum = raw.subarray(KEY_BYTES, KEY_BYTES + CHECK_BYTES);
-  if (!timingSafeEqual(sum, check(key))) throw new VaultKeyFormatError("복구 문구 검사가 맞지 않아요(옮겨 적은 글자를 확인해 주세요)");
+  if (!timingSafeEqual(sum, check(key))) throw new VaultKeyFormatError("복구 문구 검사가 맞지 않아요(옮겨 적은 글자를 확인해 주세요)"); // i18n-ignore — 열쇠 모양 오류: 운영 CLI(scripts/vault-key.mjs) 글, API 는 bad_key 로 바꿔 냄
   return { version: Number(m[1]), key: Buffer.from(key) };
 }

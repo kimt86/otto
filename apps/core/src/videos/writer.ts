@@ -1,8 +1,10 @@
 // 영상 재료 → 한국어 블로그 글(아카디브 akadiv/writer.py 를 옮김, 2026-11-10). 프롬프트는 아카디브 것 그대로.
+// i18n-ignore-file — 모델 지시문(블로그 글·auto 고르기)과 저장 글 꼴(필수 칸 「## 요약」 등은 parsePost 가 맞춰 보는 값). 화면에 나가는 오류만 t()
 // 저장 형식도 그대로: <글 폴더>/<채널 이름>/<게시일>_<원제목>.md + assets/<영상 id>/frame_*.jpg (이미 있는 136편과 같은 모양).
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { t as tr } from "../i18n.ts";
 
 export const SYSTEM_PROMPT = `너는 한국어 블로그 에디터다. 사용자가 주는 재료(영상 자막 등)를 읽고, 그 내용을 처음 접하는 독자가 원본을 보지 않아도 이해할 수 있는 블로그 포스트를 쓴다.
 
@@ -106,9 +108,9 @@ export function parsePost(out: string): [string, string] {
   let text = out.trim();
   text = text.replace(/^```(?:markdown|md)?\s*\n|\n```\s*$/g, ""); // 지시를 어기고 펜스를 두른 경우
   const m = /^# (.+)$/m.exec(text);
-  if (!m) throw new WriteError(`제목(# ...)이 없는 답: ${text.slice(0, 300)}`);
+  if (!m) throw new WriteError(tr("coreWork.workVideoNoTitle", { text: text.slice(0, 300) }));
   const missing = REQUIRED.filter((s) => !new RegExp(`^${s}\\s*$`, "m").test(text));
-  if (missing.length) throw new WriteError(`필수 칸 빠짐 ${missing.join(", ")}: ${text.slice(0, 300)}`);
+  if (missing.length) throw new WriteError(tr("coreWork.workVideoMissing", { missing: missing.join(", "), text: text.slice(0, 300) }));
   return [m[1]!.trim(), text.slice(m.index + m[0].length).trim()];
 }
 

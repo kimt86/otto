@@ -12,6 +12,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { MAX_SHELL_INPUT } from "@otto/shared";
 import { decodeClient, encodeEvent, encodeOutput, SHELL_WS_PATH, type ShellHello } from "@otto/shared/shell-wire";
+import { t } from "../i18n.ts";
 import { rawBytes } from "./hub.ts";
 import type { ShellEvent, ShellService, ShellTicket } from "./shell.ts";
 
@@ -55,7 +56,7 @@ export class ShellSocketServer {
   }
 
   accept(ws: WebSocket): void {
-    const helloTimer = setTimeout(() => ws.close(4001, "hello 없음"), HELLO_MS);
+    const helloTimer = setTimeout(() => ws.close(4001, "hello 없음") /* i18n-ignore — 소켓 닫기 까닭(운영) */, HELLO_MS);
     ws.once("message", (data: RawData, isBinary: boolean) => {
       clearTimeout(helloTimer);
       let m: Partial<ShellHello> = {};
@@ -67,7 +68,7 @@ export class ShellSocketServer {
         }
       }
       const ticket = this.shells.takeTicket(m.token);
-      if (!ticket) return ws.close(4001, "표가 맞지 않음");
+      if (!ticket) return ws.close(4001, "표가 맞지 않음"); // i18n-ignore — 소켓 닫기 까닭(운영)
       this.run(ws, ticket, { cols: clamp(m.cols, 10, 500, 80), rows: clamp(m.rows, 4, 200, 24) });
     });
     ws.on("close", () => clearTimeout(helloTimer));
@@ -126,7 +127,7 @@ export class ShellSocketServer {
         case "input":
           for (const part of splitInput(utf8.decode(f.data))) {
             if (!this.shells.input(host, shellId, part)) {
-              listener({ kind: "closed", reason: "셸 화면이 닫혔습니다" });
+              listener({ kind: "closed", reason: t("coreWork.ccShellClosed") });
               return;
             }
           }

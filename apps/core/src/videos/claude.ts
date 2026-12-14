@@ -5,6 +5,7 @@ import { withAnswerLanguage } from "@otto/shared/i18n";
 import path from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { askOnce, resultError } from "../agent/ask.ts";
+import { t as tr } from "../i18n.ts";
 
 export interface VideoModel {
   /** 도구 없이 한 번 */
@@ -40,7 +41,7 @@ export function sdkVideoModel(cwd: string, env: Env, queryFn: typeof query = que
             const p = typeof input.file_path === "string" ? path.resolve(framesDir, input.file_path) : "";
             return name === "Read" && p.startsWith(root)
               ? { behavior: "allow" as const, updatedInput: input }
-              : { behavior: "deny" as const, message: "프레임 폴더의 그림만 읽을 수 있다" };
+              : { behavior: "deny" as const, message: "프레임 폴더의 그림만 읽을 수 있다" }; // i18n-ignore — 모델에게 주는 도구 거절 글
           },
         },
       });
@@ -53,7 +54,7 @@ export function sdkVideoModel(cwd: string, env: Env, queryFn: typeof query = que
             return m.result ?? "";
           }
         }
-        throw new Error("답 없이 끝남(시간 초과일 수 있음)");
+        throw new Error(tr("coreWork.workVideoNoAnswer"));
       } finally {
         clearTimeout(timer);
       }

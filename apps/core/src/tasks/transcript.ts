@@ -6,6 +6,7 @@
 // 생각(thinking)·도구 호출·도구 결과는 싣지 않는다.
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { t as tr } from "../i18n.ts";
 
 export interface TranscriptMessage {
   role: "me" | "aside";
@@ -64,7 +65,7 @@ export function parseTurns(rows: TurnRow[]): TranscriptMessage[] {
     if (r.finished_at === null && r.aborted_at === null) continue;
     const a = said(r.final_assistant_message, "assistant").at(-1);
     if (a) out.push({ role: "aside", kind: "answer", ...a });
-    if (r.aborted_at !== null) out.push({ role: "aside", kind: "stopped", text: "멈췄습니다", at: isoSec(r.aborted_at) });
+    if (r.aborted_at !== null) out.push({ role: "aside", kind: "stopped", text: tr("coreWork.workTaskStopped"), at: isoSec(r.aborted_at) });
   }
   return out;
 }

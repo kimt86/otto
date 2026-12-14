@@ -3,6 +3,7 @@
 // 모델에 주는 source 목록은 SOURCES 레지스트리에서 만든다(규칙 복사 금지). 모델 답은 믿지 않는다 — toMeasure 가 아는 칸만 골라
 // 세는 법 모양으로 만들고, draftMeasure 가 checkMeasure 로 다시 본다(틀린 모양·없는 source·시간 초과는 check).
 // 시험은 가짜 queryFn·가짜 MeasureModel 만 쓴다(실제 모델을 부르지 않음).
+// i18n-ignore-file — 모델 지시문·SDK 거절 글(사람에게 안 보임) — 지시문은 withAnswerLanguage 로 감쌈
 import { withAnswerLanguage } from "@otto/shared/i18n";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";

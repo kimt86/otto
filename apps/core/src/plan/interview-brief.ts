@@ -6,6 +6,7 @@
 // - 값싸게: SQL 몇 번, 사실은 영역마다 3줄 안, 모델에는 이 줄만 넘긴다(기록 원문을 넘기지 않음).
 // - 숫자는 사실 줄 안에만 있다. 모델 정리 문장의 숫자 검사(exceedsUser)는 이 글도 「사용자가 본 숫자」로 받는다.
 import type { DatabaseSync } from "node:sqlite";
+import { language, t } from "../i18n.ts";
 
 export interface BriefFact {
   /** 영역(건강·돈·일·가족·배움·마음·취미·놀이) */
@@ -24,6 +25,8 @@ export interface DataBrief {
   facts: BriefFact[];
 }
 
+// 영역 이름(area)은 저장·비교하는 값이라 한국어 그대로 둔다(i18n-ignore 표지). 사실 글(text)·출처(source)는 주인 언어로 —
+// 영어 글도 interview-rules 의 숫자 꺼내기(주 X회꼴·월급 밖 수입 …)가 읽도록 정규식에 영어 꼴을 함께 둔다.
 const FAMILY_RE = /(가족|아이|애들|아들|딸|아내|와이프|남편|부모|엄마|아빠|어머니|아버지|장모|장인|시댁|처가|생일|기념일|어린이집|유치원|학교|학부모|돌잔치)/;
 const SALARY_RE = /(월급|급여|상여|보너스|연봉)/;
 
@@ -41,14 +44,16 @@ function lastMonth(day: string): { start: string; end: string; label: string } {
   const py = m === 1 ? y - 1 : y;
   const pm = m === 1 ? 12 : m - 1;
   const end = new Date(Date.UTC(py, pm, 0)).toISOString().slice(0, 10);
-  return { start: `${py}-${String(pm).padStart(2, "0")}-01`, end, label: `${pm}월` };
+  return { start: `${py}-${String(pm).padStart(2, "0")}-01`, end, label: t("coreWork.planChatMonthNames").split("|")[pm - 1]! };
 }
 
 const md = (d: string): string => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-/** 원 → 「312만 원」「8,500원」 */
+/** 원 → 「312만 원」「8,500원」(en: 「₩3.1M」「₩8.5K」) */
 export function won(n: number): string {
-  if (n >= 10_000) return `${Math.round(n / 10_000).toLocaleString("ko-KR")}만 원`;
-  return `${Math.round(n).toLocaleString("ko-KR")}원`;
+  // 「만 원」 단위는 한국어만. 영어는 짧은 꼴(₩1.5M·₩8.5K) — 사실 글의 첫 마디를 쉼표로 자르므로(head) 자리 쉼표를 쓰지 않는다
+  if (language() !== "ko") return t("coreWork.planChatWon", { n: new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Math.round(n)) });
+  if (n >= 10_000) return t("coreWork.planChatWonMan", { n: Math.round(n / 10_000).toLocaleString("ko-KR") });
+  return t("coreWork.planChatWon", { n: Math.round(n).toLocaleString("ko-KR") });
 }
 const km = (m: number): string => `${(Math.round(m / 100) / 10).toFixed(1)}km`;
 
@@ -63,10 +68,10 @@ const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0) 
 
 /** 운동 이름(other 의 제목 · run 은 러닝 · weight 는 웨이트) */
 function workoutName(kind: string, title: string): string {
-  if (kind === "run") return "러닝";
-  if (kind === "weight") return "웨이트";
-  const t = title.trim();
-  return t ? t.slice(0, 12) : "운동";
+  if (kind === "run") return t("coreWork.planChatWorkoutRun");
+  if (kind === "weight") return t("coreWork.planChatWorkoutWeight");
+  const tt = title.trim();
+  return tt ? tt.slice(0, 12) : t("coreWork.planChatWorkoutOther");
 }
 
 function health(db: DatabaseSync, on: string): BriefFact[] {
@@ -81,16 +86,27 @@ function health(db: DatabaseSync, on: string): BriefFact[] {
     const parts = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`);
     const last = String(rows[rows.length - 1]!.date);
     out.push({
-      area: "건강",
-      text: `지난 4주 운동 ${rows.length}번(${parts.join("·")}), 주 ${(rows.length / 4).toFixed(1).replace(/\.0$/, "")}회꼴, 마지막은 ${md(last)}. 그 앞 4주는 ${prev}번`,
-      source: "운동 기록",
+      area: "건강", // i18n-ignore — 영역 이름(저장·비교 값)
+      text: t("coreWork.planChatBriefWorkouts", {
+        count: rows.length,
+        parts: parts.join(language() === "ko" ? "·" : ", "),
+        rate: (rows.length / 4).toFixed(1).replace(/\.0$/, ""),
+        last: md(last),
+        prev,
+      }),
+      source: t("coreWork.planChatSrcWorkout"),
     });
   } else {
     const last = one(db, "SELECT date FROM rec_workout WHERE kind != 'body' AND date <= ? ORDER BY date DESC LIMIT 1", on);
-    out.push({ area: "건강", text: last ? `지난 4주 운동 기록 없음, 마지막 운동은 ${md(String(last.date))}` : "운동 기록이 아직 없어요", source: "운동 기록" });
+    out.push({
+      area: "건강", // i18n-ignore — 영역 이름(저장·비교 값)
+      text: last ? t("coreWork.planChatBriefNoWorkouts4w", { last: md(String(last.date)) }) : t("coreWork.planChatBriefNoWorkouts"),
+      source: t("coreWork.planChatSrcWorkout"),
+    });
   }
   const best = one(db, "SELECT date, distance_m FROM rec_workout WHERE kind = 'run' AND distance_m > 0 AND date BETWEEN ? AND ? ORDER BY distance_m DESC LIMIT 1", daysBefore(on, 89), on);
-  if (best) out.push({ area: "건강", text: `지난 석 달 가장 길게 뛴 날 ${md(String(best.date))} ${km(num(best.distance_m))}`, source: "운동 기록" });
+  // i18n-ignore — 영역 이름(저장·비교 값)
+  if (best) out.push({ area: "건강", text: t("coreWork.planChatBriefLongestRun", { day: md(String(best.date)), km: km(num(best.distance_m)) }), source: t("coreWork.planChatSrcWorkout") });
   const body = all(
     db,
     "SELECT date, json_extract(metrics_json, '$.weightKg') AS w FROM rec_workout WHERE kind = 'body' AND json_extract(metrics_json, '$.weightKg') IS NOT NULL AND date BETWEEN ? AND ? ORDER BY date",
@@ -100,15 +116,18 @@ function health(db: DatabaseSync, on: string): BriefFact[] {
   if (body.length >= 2) {
     const a = body[0]!;
     const b = body[body.length - 1]!;
-    out.push({ area: "건강", text: `체중 ${md(String(a.date))} ${num(a.w)}kg → ${md(String(b.date))} ${num(b.w)}kg(${body.length}번 잼)`, source: "몸 기록" });
-  } else if (body.length === 1) out.push({ area: "건강", text: `체중 ${md(String(body[0]!.date))} ${num(body[0]!.w)}kg(한 번 잼)`, source: "몸 기록" });
+    // i18n-ignore — 영역 이름(저장·비교 값)
+    out.push({ area: "건강", text: t("coreWork.planChatBriefWeight", { from: md(String(a.date)), fromKg: num(a.w), to: md(String(b.date)), toKg: num(b.w), count: body.length }), source: t("coreWork.planChatSrcBody") });
+    // i18n-ignore — 영역 이름(저장·비교 값)
+  } else if (body.length === 1) out.push({ area: "건강", text: t("coreWork.planChatBriefWeightOnce", { day: md(String(body[0]!.date)), kg: num(body[0]!.w) }), source: t("coreWork.planChatSrcBody") });
   return out;
 }
 
 function hobby(db: DatabaseSync, on: string): BriefFact[] {
   if (!tableExists(db, "rec_workout")) return [];
   const rows = all(db, "SELECT title, COUNT(*) AS n, MAX(date) AS last FROM rec_workout WHERE kind = 'other' AND title != '' AND date BETWEEN ? AND ? GROUP BY title ORDER BY n DESC LIMIT 2", daysBefore(on, 89), on);
-  return rows.map((r) => ({ area: "취미·놀이", text: `지난 석 달 ${String(r.title).slice(0, 12)} ${num(r.n)}번, 마지막 ${md(String(r.last))}`, source: "운동 기록" }));
+  // i18n-ignore — 영역 이름(저장·비교 값)
+  return rows.map((r) => ({ area: "취미·놀이", text: t("coreWork.planChatBriefHobby", { title: String(r.title).slice(0, 12), count: num(r.n), last: md(String(r.last)) }), source: t("coreWork.planChatSrcWorkout") }));
 }
 
 function money(db: DatabaseSync, on: string): BriefFact[] {
@@ -123,9 +142,16 @@ function money(db: DatabaseSync, on: string): BriefFact[] {
       lm.start,
       lm.end,
     );
-    out.push({ area: "돈", text: `${lm.label} 지출 ${won(num(tot.s))}(${num(tot.n)}건)${top ? `, 가장 큰 항목 ${String(top.category)} ${won(num(top.s))}` : ""}`, source: "가계부" });
+    const topText = top ? t("coreWork.planChatBriefSpendTop", { category: String(top.category), amount: won(num(top.s)) }) : "";
+    // i18n-ignore — 영역 이름(저장·비교 값)
+    out.push({ area: "돈", text: t("coreWork.planChatBriefSpend", { month: lm.label, total: won(num(tot.s)), count: num(tot.n), top: topText }), source: t("coreWork.planChatSrcLedger") });
     const big = one(db, "SELECT date, amount, category, memo FROM rec_ledger WHERE kind = 'expense' AND currency = 'KRW' AND date BETWEEN ? AND ? ORDER BY amount DESC LIMIT 1", lm.start, lm.end);
-    if (big) out.push({ area: "돈", text: `${lm.label} 가장 큰 한 번: ${md(String(big.date))} ${String(big.memo || big.category).slice(0, 14)} ${won(num(big.amount))}`, source: "가계부" });
+    if (big)
+      out.push({
+        area: "돈", // i18n-ignore — 영역 이름(저장·비교 값)
+        text: t("coreWork.planChatBriefBiggest", { month: lm.label, day: md(String(big.date)), what: String(big.memo || big.category).slice(0, 14), amount: won(num(big.amount)) }),
+        source: t("coreWork.planChatSrcLedger"),
+      });
   }
   const inc = all(db, "SELECT category, memo, amount FROM rec_ledger WHERE kind = 'income' AND currency = 'KRW' AND date BETWEEN ? AND ?", daysBefore(on, 89), on);
   const side = inc.filter((r) => !SALARY_RE.test(`${String(r.category)} ${String(r.memo)}`));
@@ -133,9 +159,13 @@ function money(db: DatabaseSync, on: string): BriefFact[] {
   const memos = [...new Set(side.map((r) => String(r.memo || "").trim()).filter(Boolean))].slice(0, 3);
   if (inc.length)
     out.push({
-      area: "돈",
-      text: `지난 석 달 수입 중 월급 밖 수입 ${side.length}건${side.length ? ` ${won(side.reduce((a, r) => a + num(r.amount), 0))}` : ""}${memos.length ? `(메모: ${memos.join("·")})` : ""}`,
-      source: "가계부",
+      area: "돈", // i18n-ignore — 영역 이름(저장·비교 값)
+      text: t("coreWork.planChatBriefSideIncome", {
+        count: side.length,
+        sum: side.length ? ` ${won(side.reduce((a, r) => a + num(r.amount), 0))}` : "",
+        memo: memos.length ? t("coreWork.planChatBriefMemo", { memos: memos.join(language() === "ko" ? "·" : ", ") }) : "",
+      }),
+      source: t("coreWork.planChatSrcLedger"),
     });
   return out;
 }
@@ -144,13 +174,15 @@ function work(db: DatabaseSync, on: string): BriefFact[] {
   const out: BriefFact[] = [];
   if (tableExists(db, "rec_calendar")) {
     const n = num(one(db, "SELECT COUNT(*) AS n FROM rec_calendar WHERE date BETWEEN ? AND ?", daysBefore(on, 13), on)?.n);
-    if (n) out.push({ area: "일", text: `지난 2주 달력 일정 ${n}건`, source: "달력" });
+    // i18n-ignore — 영역 이름(저장·비교 값)
+    if (n) out.push({ area: "일", text: t("coreWork.planChatBriefCalendar", { count: n }), source: t("coreWork.planChatSrcCalendar") });
   }
   if (tableExists(db, "todos")) {
     const open = num(one(db, "SELECT COUNT(*) AS n FROM todos WHERE status = 'open'")?.n);
     const old = num(one(db, "SELECT COUNT(*) AS n FROM todos WHERE status = 'open' AND substr(created_at,1,10) <= ?", daysBefore(on, 21))?.n);
     const done = num(one(db, "SELECT COUNT(*) AS n FROM todos WHERE status = 'done' AND substr(done_at,1,10) BETWEEN ? AND ?", daysBefore(on, 13), on)?.n);
-    if (open || done) out.push({ area: "일", text: `할 일 열린 것 ${open}개(3주 넘은 것 ${old}개), 지난 2주 끝낸 것 ${done}개`, source: "할 일" });
+    // i18n-ignore — 영역 이름(저장·비교 값)
+    if (open || done) out.push({ area: "일", text: t("coreWork.planChatBriefTodos", { open, old, done }), source: t("coreWork.planChatSrcTodos") });
   }
   return out;
 }
@@ -160,7 +192,8 @@ function family(db: DatabaseSync, on: string): BriefFact[] {
   const rows = all(db, "SELECT date, title FROM rec_calendar WHERE date BETWEEN ? AND ? ORDER BY date DESC", daysBefore(on, 59), on).filter((r) => FAMILY_RE.test(String(r.title)));
   if (!rows.length) return [];
   const ex = rows.slice(0, 2).map((r) => `${md(String(r.date))} ${String(r.title).slice(0, 14)}`);
-  return [{ area: "가족", text: `지난 두 달 가족 일정 ${rows.length}번(예: ${ex.join(", ")})`, source: "달력" }];
+  // i18n-ignore — 영역 이름(저장·비교 값)
+  return [{ area: "가족", text: t("coreWork.planChatBriefFamily", { count: rows.length, examples: ex.join(", ") }), source: t("coreWork.planChatSrcCalendar") }];
 }
 
 function learning(db: DatabaseSync, on: string): BriefFact[] {
@@ -169,7 +202,9 @@ function learning(db: DatabaseSync, on: string): BriefFact[] {
   const done = num(one(db, "SELECT COUNT(*) AS n FROM rec_reading WHERE status = 'done' AND substr(COALESCE(finished,''),1,4) = ?", y)?.n);
   const now = one(db, "SELECT title FROM rec_reading WHERE status = 'reading' ORDER BY COALESCE(started,'') DESC LIMIT 1");
   if (!done && !now) return [];
-  return [{ area: "배움", text: `올해 다 읽은 책 ${done}권${now ? `, 지금 읽는 책 「${String(now.title).slice(0, 16)}」` : ""}`, source: "독서 기록" }];
+  const reading = now ? t("coreWork.planChatBriefReadingNow", { title: String(now.title).slice(0, 16) }) : "";
+  // i18n-ignore — 영역 이름(저장·비교 값)
+  return [{ area: "배움", text: t("coreWork.planChatBriefBooks", { count: done, reading }), source: t("coreWork.planChatSrcReading") }];
 }
 
 function mind(db: DatabaseSync, on: string): BriefFact[] {
@@ -177,7 +212,8 @@ function mind(db: DatabaseSync, on: string): BriefFact[] {
   const n = num(one(db, "SELECT COUNT(*) AS n FROM rec_diary WHERE date BETWEEN ? AND ?", daysBefore(on, 29), on)?.n);
   if (!n) return [];
   // 내용·기분 낱말은 읽지 않는다 — 편수만(민감 자료, research-2 §3 ③)
-  return [{ area: "마음", text: `지난 30일 일기 ${n}편(내용은 묻기 전엔 꺼내지 않음)`, source: "일기", sensitive: true }];
+  // i18n-ignore — 영역 이름(저장·비교 값)
+  return [{ area: "마음", text: t("coreWork.planChatBriefDiary", { count: n }), source: t("coreWork.planChatSrcDiary"), sensitive: true }];
 }
 
 /** 지금 해 목표와 진척(지난 목표 — 돌아보기 재료) */
@@ -187,7 +223,8 @@ export interface BriefGoal {
 }
 
 function goals(list: BriefGoal[]): BriefFact[] {
-  return list.slice(0, 4).map((g) => ({ area: "지난 목표", text: `「${g.text.slice(0, 40)}」 — ${g.progress}`, source: "계획" }));
+  // i18n-ignore — 영역 이름(저장·비교 값)
+  return list.slice(0, 4).map((g) => ({ area: "지난 목표", text: t("coreWork.planChatBriefGoal", { text: g.text.slice(0, 40), progress: g.progress }), source: t("coreWork.planChatSrcPlan") }));
 }
 
 /** 인터뷰 시작 때 한 번. 실패한 갈래는 빼고 나머지를 낸다(요약이 없어도 인터뷰는 돈다) */
@@ -203,6 +240,9 @@ export function buildBrief(db: DatabaseSync, on: string, yearGoals: BriefGoal[] 
   facts.push(...goals(yearGoals));
   return { on, facts };
 }
+
+/** 「없음」 사실(기록이 없다는 줄) — 데이터로 짚는 질문에 쓰지 않는다. 영어 글은 「No …」로 시작한다 */
+export const isEmptyFact = (text: string): boolean => /없어요|없음|^No /.test(text);
 
 /** 영역 하나의 사실(영역 이름이 다르면 비슷한 이름도 — 「취미」 → 취미·놀이) */
 export function factsFor(b: DataBrief | null | undefined, area: string): BriefFact[] {
@@ -220,8 +260,9 @@ export function briefText(b: DataBrief | null | undefined): string {
 export function briefHeadline(b: DataBrief | null | undefined): { line: string; sources: string[] } | null {
   if (!b) return null;
   const picks: BriefFact[] = [];
+  // i18n-ignore — 영역 이름(저장·비교 값)
   for (const area of ["건강", "돈", "일", "가족", "취미·놀이", "배움"]) {
-    const f = b.facts.find((x) => x.area === area && !x.sensitive && !/없어요|없음/.test(x.text));
+    const f = b.facts.find((x) => x.area === area && !x.sensitive && !isEmptyFact(x.text));
     if (f) picks.push(f);
     if (picks.length >= 3) break;
   }

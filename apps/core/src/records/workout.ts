@@ -11,17 +11,18 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
-import type { FieldDef, RecordAppDef } from "./registry.ts";
+import { t } from "../i18n.ts";
+import { type FieldDef, fld, koLabelOf, labeled, type RecordAppDef, withUnit } from "./registry.ts";
 import { isIsoDate, RecordError, type RecordInput, type RecordStore, type RecordValue } from "./store.ts";
 
 export const WORKOUT_APP_NAME = "workout";
 
 export type WorkoutKind = "run" | "weight" | "body" | "other";
 export const WORKOUT_KINDS: { value: WorkoutKind; label: string }[] = [
-  { value: "run", label: "러닝" },
-  { value: "weight", label: "웨이트" },
-  { value: "body", label: "몸" },
-  { value: "other", label: "운동 한 번" },
+  labeled({ value: "run" as WorkoutKind }, "coreWork.recordsWkRun"),
+  labeled({ value: "weight" as WorkoutKind }, "coreWork.recordsWkWeight"),
+  labeled({ value: "body" as WorkoutKind }, "coreWork.recordsWkBody"),
+  labeled({ value: "other" as WorkoutKind }, "coreWork.recordsWkOther"),
 ];
 /** 주 운동 횟수에 세는 종류 — 몸(체성분 측정)은 운동한 것이 아니라 뺀다 */
 export const COUNTED_KINDS: WorkoutKind[] = ["run", "weight", "other"];
@@ -29,17 +30,19 @@ export const COUNTED_KINDS: WorkoutKind[] = ["run", "weight", "other"];
 export const SET_KINDS: WorkoutKind[] = ["weight", "other"];
 
 export const WORKOUT_SOURCES = [
-  { value: "manual", label: "직접" },
-  { value: "health", label: "Apple 건강" },
+  labeled({ value: "manual" }, "coreWork.recordsWsManual"),
+  labeled({ value: "health" }, "coreWork.recordsWsHealth"),
   { value: "garmin", label: "Garmin" },
-  { value: "import", label: "가져오기" },
+  labeled({ value: "import" }, "coreWork.recordsWsImport"),
 ];
 
 /** 나날로그 체성분 「측정 기계」 값 — 고르기 도움만(다른 값도 받음) */
+// i18n-ignore — 기계 이름(고르기 도움 값, 저장되는 글)
 export const BODY_DEVICES = ["인바디 270", "인바디 H30"];
 
 const M = "metrics_json";
-const metric = (f: Omit<FieldDef, "json">): FieldDef => ({ ...f, json: M });
+// 화면 이름(label)은 getter 라 펼쳐 옮기지 않고 json 만 단다
+const metric = (f: FieldDef): FieldDef => Object.assign(f, { json: M });
 
 /** 1km 에 걸린 초 → `6'05"/km`(나날로그 fmtPace 와 같은 꼴) */
 export function fmtPace(secPerKm: number | null): string {
@@ -54,51 +57,51 @@ export function paceSecPerKm(distanceM: unknown, durationS: unknown): number | n
   return Math.round((durationS / (distanceM / 1000)) * 10) / 10;
 }
 
-export const WORKOUT_APP: RecordAppDef = {
+export const WORKOUT_APP: RecordAppDef = labeled<Omit<RecordAppDef, "label">>({
   app: WORKOUT_APP_NAME,
-  label: "운동",
   icon: "dumbbell",
   table: "rec_workout",
   dateField: "date",
   titleField: "title",
   fields: [
-    { key: "date", col: "date", type: "date", label: "날짜", required: true },
-    { key: "kind", col: "kind", type: "select", label: "종류", required: true, options: WORKOUT_KINDS },
-    { key: "title", col: "title", type: "text", label: "제목" },
-    metric({ key: "startTime", col: "start_time", type: "time", label: "시작 시각" }),
-    { key: "distanceM", col: "distance_m", type: "number", label: "거리", unit: "m", summable: true },
-    { key: "durationS", col: "duration_s", type: "duration", label: "시간", unit: "초", summable: true },
+    fld({ key: "date", col: "date", type: "date", required: true }, "coreWork.recordsFDate"),
+    fld({ key: "kind", col: "kind", type: "select", required: true, options: WORKOUT_KINDS }, "coreWork.recordsFKind"),
+    fld({ key: "title", col: "title", type: "text" }, "coreWork.recordsFTitle"),
+    metric(fld({ key: "startTime", col: "start_time", type: "time" }, "coreWork.recordsFStartTime")),
+    fld({ key: "distanceM", col: "distance_m", type: "number", unit: "m", summable: true }, "coreWork.recordsFDistance"),
+    withUnit(fld({ key: "durationS", col: "duration_s", type: "duration", summable: true }, "coreWork.recordsFDuration"), "coreWork.recordsUnitSec"),
     // 러닝(나날로그 러닝 탭)
-    metric({ key: "pace", col: "pace", type: "text", label: "페이스" }),
-    metric({ key: "hr", col: "hr", type: "number", label: "심박수", unit: "BPM" }),
-    metric({ key: "cadence", col: "cadence", type: "number", label: "케이던스", unit: "SPM" }),
-    metric({
-      key: "place",
-      col: "place",
-      type: "select",
-      label: "장소",
-      options: [
-        { value: "indoor", label: "실내" },
-        { value: "outdoor", label: "실외" },
-      ],
-    }),
-    metric({ key: "strideM", col: "stride_m", type: "number", label: "평균 보폭", unit: "m" }),
-    metric({ key: "vratioPct", col: "vratio_pct", type: "number", label: "수직 비율", unit: "%" }),
-    metric({ key: "voscCm", col: "vosc_cm", type: "number", label: "수직 진폭", unit: "cm" }),
-    metric({ key: "gctMs", col: "gct_ms", type: "number", label: "지면 접촉", unit: "ms" }),
+    metric(fld({ key: "pace", col: "pace", type: "text" }, "coreWork.recordsFPace")),
+    metric(fld({ key: "hr", col: "hr", type: "number", unit: "BPM" }, "coreWork.recordsFHr")),
+    metric(fld({ key: "cadence", col: "cadence", type: "number", unit: "SPM" }, "coreWork.recordsFCadence")),
+    metric(
+      fld(
+        {
+          key: "place",
+          col: "place",
+          type: "select",
+          options: [labeled({ value: "indoor" }, "coreWork.recordsOptIndoor"), labeled({ value: "outdoor" }, "coreWork.recordsOptOutdoor")],
+        },
+        "coreWork.recordsFPlace",
+      ),
+    ),
+    metric(fld({ key: "strideM", col: "stride_m", type: "number", unit: "m" }, "coreWork.recordsFStride")),
+    metric(fld({ key: "vratioPct", col: "vratio_pct", type: "number", unit: "%" }, "coreWork.recordsFVratio")),
+    metric(fld({ key: "voscCm", col: "vosc_cm", type: "number", unit: "cm" }, "coreWork.recordsFVosc")),
+    metric(fld({ key: "gctMs", col: "gct_ms", type: "number", unit: "ms" }, "coreWork.recordsFGct")),
     // 건강 앱·Garmin 이 주는 것
-    metric({ key: "energyKcal", col: "energy_kcal", type: "number", label: "칼로리", unit: "kcal", summable: true }),
+    metric(fld({ key: "energyKcal", col: "energy_kcal", type: "number", unit: "kcal", summable: true }, "coreWork.recordsFKcal")),
     // 몸(나날로그 체성분 탭)
-    metric({ key: "weightKg", col: "weight_kg", type: "number", label: "체중", unit: "kg" }),
-    metric({ key: "muscleKg", col: "muscle_kg", type: "number", label: "골격근량", unit: "kg" }),
-    metric({ key: "fatKg", col: "fat_kg", type: "number", label: "체지방량", unit: "kg" }),
-    metric({ key: "fatPct", col: "fat_pct", type: "number", label: "체지방률", unit: "%" }),
-    metric({ key: "visceral", col: "visceral", type: "number", label: "내장지방 레벨" }),
-    metric({ key: "device", col: "device", type: "text", label: "측정 기계", suggestions: BODY_DEVICES }),
+    metric(fld({ key: "weightKg", col: "weight_kg", type: "number", unit: "kg" }, "coreWork.recordsFWeightKg")),
+    metric(fld({ key: "muscleKg", col: "muscle_kg", type: "number", unit: "kg" }, "coreWork.recordsFMuscleKg")),
+    metric(fld({ key: "fatKg", col: "fat_kg", type: "number", unit: "kg" }, "coreWork.recordsFFatKg")),
+    metric(fld({ key: "fatPct", col: "fat_pct", type: "number", unit: "%" }, "coreWork.recordsFFatPct")),
+    metric(fld({ key: "visceral", col: "visceral", type: "number" }, "coreWork.recordsFVisceral")),
+    metric(fld({ key: "device", col: "device", type: "text", suggestions: BODY_DEVICES }, "coreWork.recordsFDevice")),
     // 공통
-    { key: "tags", col: "tags", type: "list", label: "태그" },
-    { key: "note", col: "note", type: "longtext", label: "메모" },
-    { key: "source", col: "source", type: "select", label: "출처", options: WORKOUT_SOURCES, default: "manual" },
+    fld({ key: "tags", col: "tags", type: "list" }, "coreWork.recordsFTags"),
+    fld({ key: "note", col: "note", type: "longtext" }, "coreWork.recordsFNote"),
+    fld({ key: "source", col: "source", type: "select", options: WORKOUT_SOURCES, default: "manual" }, "coreWork.recordsFSource"),
   ],
   derived: ["distanceKm", "paceSecPerKm", "paceLabel"],
   derive(row) {
@@ -111,7 +114,7 @@ export const WORKOUT_APP: RecordAppDef = {
       paceLabel: written || fmtPace(pace),
     };
   },
-};
+}, "coreWork.recordsAppWorkout");
 
 export interface WorkoutSet {
   seq: number;
@@ -164,7 +167,7 @@ export function kstTime(d: Date): string {
 
 /** 그 날이 든 주(월~일)의 첫날·끝날 */
 export function weekRange(date: string): { from: string; to: string } {
-  if (!isIsoDate(date)) throw new RecordError("invalid", "날짜는 YYYY-MM-DD");
+  if (!isIsoDate(date)) throw new RecordError("invalid", t("coreWork.recordsErrDate"));
   const d = new Date(`${date}T00:00:00Z`);
   const back = (d.getUTCDay() + 6) % 7; // 월요일이면 0
   const from = new Date(d.getTime() - back * 86_400_000);
@@ -176,7 +179,7 @@ const numOrNull = (v: unknown, what: string, problems: string[], int = false): n
   if (v === undefined || v === null || (typeof v === "string" && v.trim() === "")) return null;
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/(kg|회|번|reps?)$/i, "").replace(/[,\s]/g, "")) : NaN;
   if (!Number.isFinite(n) || n < 0 || (int && !Number.isInteger(n))) {
-    problems.push(`${what}: ${int ? "0 이상 정수" : "0 이상 숫자"}여야 해요`);
+    problems.push(int ? t("coreWork.recordsErrNonNegInt", { what }) : t("coreWork.recordsErrNonNegNum", { what }));
     return null;
   }
   return n;
@@ -184,22 +187,22 @@ const numOrNull = (v: unknown, what: string, problems: string[], int = false): n
 
 /** 세트 입력 검사 → 순서대로 seq 1.. 을 붙인 세트. 틀리면 RecordError(invalid) */
 export function checkSets(raw: unknown): WorkoutSet[] {
-  if (!Array.isArray(raw)) throw new RecordError("invalid", "sets 는 목록이어야 해요");
-  if (raw.length > MAX_SETS) throw new RecordError("invalid", `세트는 ${MAX_SETS}개까지예요`);
+  if (!Array.isArray(raw)) throw new RecordError("invalid", t("coreWork.recordsErrSetsList"));
+  if (raw.length > MAX_SETS) throw new RecordError("invalid", t("coreWork.recordsErrSetsMax", { max: MAX_SETS }));
   const problems: string[] = [];
   const out = raw.map((s: unknown, i): WorkoutSet => {
-    const at = `세트 ${i + 1}`;
+    const at = t("coreWork.recordsSetAt", { n: i + 1 });
     const o = (typeof s === "object" && s !== null && !Array.isArray(s) ? s : {}) as SetInput;
-    for (const k of Object.keys(o)) if (!["exercise", "weightKg", "reps", "note"].includes(k)) problems.push(`${at}: 모르는 칸 ${k}`);
+    for (const k of Object.keys(o)) if (!["exercise", "weightKg", "reps", "note"].includes(k)) problems.push(t("coreWork.recordsErrSetUnknown", { at, k }));
     const exercise = typeof o.exercise === "string" ? o.exercise.trim() : "";
-    if (!exercise) problems.push(`${at}: 종목(exercise)이 비었어요`);
-    else if (exercise.length > 200) problems.push(`${at}: 종목이 너무 길어요`);
-    const note = o.note === undefined || o.note === null ? "" : typeof o.note === "string" ? o.note.trim() : (problems.push(`${at}: note 는 글자`), "");
+    if (!exercise) problems.push(t("coreWork.recordsErrSetNoExercise", { at }));
+    else if (exercise.length > 200) problems.push(t("coreWork.recordsErrSetExerciseLong", { at }));
+    const note = o.note === undefined || o.note === null ? "" : typeof o.note === "string" ? o.note.trim() : (problems.push(t("coreWork.recordsErrSetNote", { at })), "");
     return {
       seq: i + 1,
       exercise,
-      weightKg: numOrNull(o.weightKg, `${at} 무게`, problems),
-      reps: numOrNull(o.reps, `${at} 횟수`, problems, true),
+      weightKg: numOrNull(o.weightKg, t("coreWork.recordsSetWeight", { at }), problems),
+      reps: numOrNull(o.reps, t("coreWork.recordsSetReps", { at }), problems, true),
       note: note.slice(0, 1_000),
     };
   });
@@ -323,8 +326,8 @@ export class WorkoutStore {
   /** 운동 하나 + 세트(있으면) 만들기. 세트는 먼저 검사하고(틀리면 아무것도 안 만듦) 운동을 만든 뒤 넣는다 */
   create(input: RecordInput, opts: { sets?: unknown; actor?: string; extId?: unknown; sourceLineId?: unknown } = {}): WorkoutRow {
     const sets = opts.sets === undefined ? [] : checkSets(opts.sets);
-    if (sets.length && !SET_KINDS.includes(input.kind as WorkoutKind) && !WORKOUT_KINDS.some((k) => k.label === input.kind && SET_KINDS.includes(k.value)))
-      throw new RecordError("invalid", "세트는 웨이트·운동 한 번에만 붙여요");
+    if (sets.length && !SET_KINDS.includes(input.kind as WorkoutKind) && !WORKOUT_KINDS.some((k) => (k.label === input.kind || koLabelOf(k) === input.kind) && SET_KINDS.includes(k.value)))
+      throw new RecordError("invalid", t("coreWork.recordsErrSetKinds"));
     const row = this.records.create(WORKOUT_APP_NAME, input, opts);
     if (sets.length) this.writeSets(row.id, sets);
     return { ...row, sets: this.sets(row.id) };
@@ -368,7 +371,7 @@ export class WorkoutStore {
     const row = this.records.get(WORKOUT_APP_NAME, workoutId);
     if (!row) return undefined;
     const sets = checkSets(raw);
-    if (sets.length && !SET_KINDS.includes(row.kind as WorkoutKind)) throw new RecordError("invalid", "세트는 웨이트·운동 한 번에만 붙여요");
+    if (sets.length && !SET_KINDS.includes(row.kind as WorkoutKind)) throw new RecordError("invalid", t("coreWork.recordsErrSetKinds"));
     this.writeSets(workoutId, sets);
     this.db.prepare("UPDATE rec_workout SET updated_at = ? WHERE id = ?").run(new Date().toISOString(), workoutId);
     this.repo.audit(actor, "records.updated", `${WORKOUT_APP_NAME}:${workoutId}`, { app: WORKOUT_APP_NAME, id: workoutId, fields: ["sets"], sets: sets.length });

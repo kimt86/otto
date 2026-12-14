@@ -12,9 +12,9 @@ import type { Repo } from "../db/repo.ts";
 export const TOKEN_KEEP_DAYS = 90;
 /** OTTO 에이전트 기록의 호스트·프로젝트 이름(새로 쓰는 줄) */
 export const AGENT_HOST = "OTTO";
-export const AGENT_PROJECT = "OTTO 앱";
+export const AGENT_PROJECT = "OTTO 앱"; // i18n-ignore — 저장되는 프로젝트 이름 값(웹 cc-screen/usage.tsx 가 비교해 화면 이름으로 바꾼다)
 /** 모모 때 쌓인 에이전트 기록의 호스트 이름 — 모모 DB 를 이어받으므로(O-06) 세션 표에서 찾지 않는 이름으로 함께 본다 */
-export const LEGACY_AGENT_HOSTS: readonly string[] = ["모모"];
+export const LEGACY_AGENT_HOSTS: readonly string[] = ["모모"]; // i18n-ignore — 저장된 옛 호스트 이름 값
 const isAgentHost = (h: string) => h === AGENT_HOST || LEGACY_AGENT_HOSTS.includes(h);
 const RANGE_DAYS: Record<Exclude<TokenRange, "cycle">, number> = { today: 1, "7d": 7, "30d": 30 };
 const WEEK = 7 * 86_400_000;

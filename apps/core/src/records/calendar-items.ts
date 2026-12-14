@@ -8,6 +8,7 @@ import { zonedIso, zonedMs } from "@otto/shared/tz";
 import { spanOn, spansIn } from "@otto/shared/calendar-repeat";
 import { addDays, kstDate, type CalItem } from "../calendar-pick.ts";
 import type { Services } from "../core.ts";
+import { t } from "../i18n.ts";
 
 /** 기록 캘린더 한 줄(core RecordRow 의 일정 칸) */
 export interface RecordEventRow {
@@ -27,7 +28,7 @@ const TIME = /^\d{2}:\d{2}$/;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 function itemOf(r: RecordEventRow, span: { start: string; end: string }): RecordCalItem {
-  const base = { id: `record-${r.id}-${span.start}`, summary: str(r.title).trim() || "(제목 없음)", source: "record" as const, recordId: r.id };
+  const base = { id: `record-${r.id}-${span.start}`, summary: str(r.title).trim() || t("coreWork.recordsNoTitle"), source: "record" as const, recordId: r.id };
   const st = str(r.startTime);
   if (TIME.test(st)) {
     const start = zonedIso(span.start, st);

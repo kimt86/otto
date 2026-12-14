@@ -1,3 +1,4 @@
+// i18n-ignore-file — 시험 도우미(가짜 자료), 화면 글 아님
 // 시험용: goals 표에 가짜 목표 한 줄을 바로 넣는다(v32 부터 할 일·프로젝트 태그의 goal_id 는 goals.id 만 받는다).
 import type { DatabaseSync } from "node:sqlite";
 

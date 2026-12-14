@@ -13,6 +13,10 @@
 //  - 여행: 여행·시작일·종료일·태그·비고 + 장소, 본문(구글 문서 → body_md).
 //  - 메모: 제목·라벨(tags)·색·고정·날짜·내용(구글 문서 → body_md).
 // 나날로그 할 일 앱은 OTTO 할 일(todos)로 합쳤으므로 여기 없다(O-15).
+//
+// 영어판(O-51 ②-2b): 앱·칸·고를 값의 화면 이름(label)·단위(unit)는 getter 로 지금 언어 글을 읽는다(labeled·withUnit).
+// 값(value)·칸 이름(key)·범주 이름처럼 DB 에 들어가거나 한국어 말과 맞춰 보는 것은 한국어·영어 코드 그대로 둔다.
+import { t, tIn } from "../i18n.ts";
 
 export type FieldType = "text" | "longtext" | "markdown" | "date" | "time" | "number" | "int" | "rating" | "bool" | "select" | "list" | "url" | "ref" | "duration";
 
@@ -76,19 +80,52 @@ export interface RecordAppDef {
   derived?: string[];
 }
 
-const opts = (pairs: [string, string][]): FieldOption[] => pairs.map(([value, label]) => ({ value, label }));
+/** 글 묶음 열쇠(core 모음) */
+export type CoreKey = Parameters<typeof t>[0];
+// 자리표 없는 열쇠만 넘긴다 — 열쇠 합집합으로는 t() 의 자리표 형을 못 가려 글자 함수로 부른다.
+const tr = (lang: "ko" | null, key: CoreKey): string => (lang ? (tIn as unknown as (l: string, k: string) => string)(lang, key) : (t as unknown as (k: string) => string)(key));
+const labelKeys = new WeakMap<object, CoreKey>();
+
+/**
+ * o.label 을 지금 언어 글을 읽는 getter 로 단다(core 는 켠 뒤에 언어를 정하므로 모듈 머리에서 t() 를 부르지 않는다).
+ * enumerable 이라 JSON(GET /api/records/apps)에 그대로 실린다.
+ */
+export function labeled<T extends object>(o: T, key: CoreKey): T & { label: string } {
+  Object.defineProperty(o, "label", { get: () => tr(null, key), enumerable: true, configurable: true });
+  labelKeys.set(o, key);
+  return o as T & { label: string };
+}
+
+/** labeled 로 단 이름의 한국어 글 — 사용자가 한국어 이름(「지출」)으로 값을 고를 때 언어와 상관없이 받으려고 */
+export function koLabelOf(o: object): string | undefined {
+  const k = labelKeys.get(o);
+  return k ? tr("ko", k) : undefined;
+}
+
+/** o.unit 을 지금 언어 글을 읽는 getter 로 단다(화면용 단위) */
+export function withUnit<T extends object>(o: T, key: CoreKey): T & { unit: string } {
+  Object.defineProperty(o, "unit", { get: () => tr(null, key), enumerable: true, configurable: true });
+  return o as T & { unit: string };
+}
+
+const opts = (pairs: [string, CoreKey][]): FieldOption[] => pairs.map(([value, key]) => labeled({ value }, key));
+/** 칸 정의 + 화면 이름 열쇠 */
+export const fld = (f: Omit<FieldDef, "label">, key: CoreKey): FieldDef => labeled(f, key);
 
 // ── 가계부 ─────────────────────────────
 export const LEDGER_KINDS = opts([
-  ["expense", "지출"],
-  ["income", "수입"],
-  ["transfer", "이체"],
+  ["expense", "coreWork.recordsOptExpense"],
+  ["income", "coreWork.recordsOptIncome"],
+  ["transfer", "coreWork.recordsOptTransfer"],
 ]);
 /** 나날로그 DEFAULT_ACCOUNTS 의 「비용」 계정 */
+// i18n-ignore — 저장 값(범주·결제 수단 이름)이고 한국어 말 맞추기(line-parse·measure)에 쓴다
 export const EXPENSE_CATEGORIES = ["식비", "교통", "주거·통신", "생활", "문화·여가", "건강", "기타 지출"];
 /** 나날로그 DEFAULT_ACCOUNTS 의 「수입」 계정 */
+// i18n-ignore — 저장 값(범주·결제 수단 이름)이고 한국어 말 맞추기(line-parse·measure)에 쓴다
 export const INCOME_CATEGORIES = ["월급", "기타 수입"];
 /** 나날로그 DEFAULT_ACCOUNTS 의 「자산」·「부채」 계정 — 결제 수단(받은 곳) */
+// i18n-ignore — 저장 값(범주·결제 수단 이름)이고 한국어 말 맞추기(line-parse·measure)에 쓴다
 export const PAYMENT_METHODS = ["현금", "은행 통장", "신용카드"];
 
 // ── 일기(나날로그 diary MOODS·WEATHERS 그대로) ─────────────────────────────
@@ -97,172 +134,165 @@ export const WEATHERS = ["☀️", "⛅", "☁️", "🌧️", "⛈️", "🌨�
 
 // ── 캘린더 ─────────────────────────────
 export const REPEATS = opts([
-  ["weekly", "매주"],
-  ["monthly", "매달"],
-  ["yearly", "매년"],
+  ["weekly", "coreWork.recordsOptWeekly"],
+  ["monthly", "coreWork.recordsOptMonthly"],
+  ["yearly", "coreWork.recordsOptYearly"],
 ]);
 
 // ── 식사 ─────────────────────────────
 export const MEAL_SLOTS = opts([
-  ["breakfast", "아침"],
-  ["lunch", "점심"],
-  ["dinner", "저녁"],
-  ["snack", "간식"],
+  ["breakfast", "coreWork.recordsOptBreakfast"],
+  ["lunch", "coreWork.recordsOptLunch"],
+  ["dinner", "coreWork.recordsOptDinner"],
+  ["snack", "coreWork.recordsOptSnack"],
 ]);
 export const NUTRI = opts([
-  ["estimated", "추정"],
-  ["measured", "실측"],
+  ["estimated", "coreWork.recordsOptEstimated"],
+  ["measured", "coreWork.recordsOptMeasured"],
 ]);
 
 // ── 독서 ─────────────────────────────
 export const READING_STATUSES = opts([
-  ["reading", "읽는 중"],
-  ["want", "읽고 싶음"],
-  ["done", "완독"],
-  ["paused", "보류"],
-  ["dropped", "방출"],
+  ["reading", "coreWork.recordsOptReading"],
+  ["want", "coreWork.recordsOptWant"],
+  ["done", "coreWork.recordsOptDone"],
+  ["paused", "coreWork.recordsOptPaused"],
+  ["dropped", "coreWork.recordsOptDropped"],
 ]);
 
 // ── 메모(나날로그 COLORS 순서 그대로, 「기본」은 NULL) ─────────────────────────────
 export const MEMO_COLORS = opts([
-  ["yellow", "노랑"],
-  ["green", "초록"],
-  ["blue", "파랑"],
-  ["purple", "보라"],
-  ["red", "빨강"],
-  ["gray", "회색"],
+  ["yellow", "coreWork.recordsOptYellow"],
+  ["green", "coreWork.recordsOptGreen"],
+  ["blue", "coreWork.recordsOptBlue"],
+  ["purple", "coreWork.recordsOptPurple"],
+  ["red", "coreWork.recordsOptRed"],
+  ["gray", "coreWork.recordsOptGray"],
 ]);
 
 export const CORE_APPS: RecordAppDef[] = [
-  {
+  labeled({
     app: "ledger",
-    label: "가계부",
     icon: "wallet",
     table: "rec_ledger",
     dateField: "date",
     daily: true,
     titleField: "memo",
     fields: [
-      { key: "date", col: "date", type: "date", label: "날짜", required: true },
-      { key: "kind", col: "kind", type: "select", label: "종류", required: true, options: LEDGER_KINDS, default: "expense" },
-      { key: "amount", col: "amount", type: "number", label: "금액", required: true, unit: "원", summable: true, positive: true },
-      { key: "currency", col: "currency", type: "text", label: "통화", default: "KRW" },
-      { key: "category", col: "category", type: "text", label: "범주", suggestions: [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES] },
-      { key: "method", col: "method", type: "text", label: "결제 수단", suggestions: PAYMENT_METHODS },
-      { key: "memo", col: "memo", type: "text", label: "내용" },
-      { key: "note", col: "note", type: "longtext", label: "메모" },
+      fld({ key: "date", col: "date", type: "date", required: true }, "coreWork.recordsFDate"),
+      fld({ key: "kind", col: "kind", type: "select", required: true, options: LEDGER_KINDS, default: "expense" }, "coreWork.recordsFKind"),
+      withUnit(fld({ key: "amount", col: "amount", type: "number", required: true, summable: true, positive: true }, "coreWork.recordsFAmount"), "coreWork.recordsUnitWon"),
+      fld({ key: "currency", col: "currency", type: "text", default: "KRW" }, "coreWork.recordsFCurrency"),
+      fld({ key: "category", col: "category", type: "text", suggestions: [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES] }, "coreWork.recordsFCategory"),
+      fld({ key: "method", col: "method", type: "text", suggestions: PAYMENT_METHODS }, "coreWork.recordsFMethod"),
+      fld({ key: "memo", col: "memo", type: "text" }, "coreWork.recordsFLedgerMemo"),
+      fld({ key: "note", col: "note", type: "longtext" }, "coreWork.recordsFNote"),
     ],
-  },
-  {
+  }, "coreWork.recordsAppLedger"),
+  labeled({
     app: "diary",
-    label: "일기",
     icon: "book-open",
     table: "rec_diary",
     dateField: "date",
     daily: true,
     titleField: "title",
     fields: [
-      { key: "date", col: "date", type: "date", label: "날짜", required: true },
-      { key: "title", col: "title", type: "text", label: "제목" },
-      { key: "mood", col: "mood", type: "select", label: "기분", options: MOODS.map((m) => ({ value: m, label: m })) },
-      { key: "weather", col: "weather", type: "select", label: "날씨", options: WEATHERS.map((w) => ({ value: w, label: w })) },
-      { key: "place", col: "place", type: "text", label: "장소" },
-      { key: "people", col: "people", type: "list", label: "사람" },
-      { key: "tags", col: "tags", type: "list", label: "태그" },
-      { key: "bodyMd", col: "body_md", type: "markdown", label: "본문" },
+      fld({ key: "date", col: "date", type: "date", required: true }, "coreWork.recordsFDate"),
+      fld({ key: "title", col: "title", type: "text" }, "coreWork.recordsFTitle"),
+      fld({ key: "mood", col: "mood", type: "select", options: MOODS.map((m) => ({ value: m, label: m })) }, "coreWork.recordsFMood"),
+      fld({ key: "weather", col: "weather", type: "select", options: WEATHERS.map((w) => ({ value: w, label: w })) }, "coreWork.recordsFWeather"),
+      fld({ key: "place", col: "place", type: "text" }, "coreWork.recordsFPlace"),
+      fld({ key: "people", col: "people", type: "list" }, "coreWork.recordsFPeople"),
+      fld({ key: "tags", col: "tags", type: "list" }, "coreWork.recordsFTags"),
+      fld({ key: "bodyMd", col: "body_md", type: "markdown" }, "coreWork.recordsFBody"),
     ],
-  },
-  {
+  }, "coreWork.recordsAppDiary"),
+  labeled({
     app: "calendar",
-    label: "캘린더",
     icon: "calendar",
     table: "rec_calendar",
     dateField: "date",
     endDateField: "endDate",
     titleField: "title",
     fields: [
-      { key: "title", col: "title", type: "text", label: "일정", required: true },
-      { key: "date", col: "date", type: "date", label: "시작일", required: true },
-      { key: "startTime", col: "start_time", type: "time", label: "시작 시각" },
-      { key: "endDate", col: "end_date", type: "date", label: "종료일" },
-      { key: "endTime", col: "end_time", type: "time", label: "종료 시각" },
-      { key: "place", col: "place", type: "text", label: "장소" },
-      { key: "repeat", col: "repeat", type: "select", label: "반복", options: REPEATS },
-      { key: "note", col: "note", type: "longtext", label: "메모" },
+      fld({ key: "title", col: "title", type: "text", required: true }, "coreWork.recordsFEvent"),
+      fld({ key: "date", col: "date", type: "date", required: true }, "coreWork.recordsFStartDate"),
+      fld({ key: "startTime", col: "start_time", type: "time" }, "coreWork.recordsFStartTime"),
+      fld({ key: "endDate", col: "end_date", type: "date" }, "coreWork.recordsFEndDate"),
+      fld({ key: "endTime", col: "end_time", type: "time" }, "coreWork.recordsFEndTime"),
+      fld({ key: "place", col: "place", type: "text" }, "coreWork.recordsFPlace"),
+      fld({ key: "repeat", col: "repeat", type: "select", options: REPEATS }, "coreWork.recordsFRepeat"),
+      fld({ key: "note", col: "note", type: "longtext" }, "coreWork.recordsFNote"),
     ],
-  },
-  {
+  }, "coreWork.recordsAppCalendar"),
+  labeled({
     app: "meal",
-    label: "식사",
     icon: "utensils",
     table: "rec_meal",
     dateField: "date",
     titleField: "food",
     fields: [
-      { key: "date", col: "date", type: "date", label: "날짜", required: true },
-      { key: "slot", col: "slot", type: "select", label: "끼니", options: MEAL_SLOTS },
-      { key: "food", col: "food", type: "text", label: "메뉴" },
-      { key: "kcal", col: "kcal", type: "number", label: "칼로리", unit: "kcal", summable: true },
-      { key: "proteinG", col: "protein_g", type: "number", label: "단백질", unit: "g", summable: true },
-      { key: "nutri", col: "nutri", type: "select", label: "영양 정보", options: NUTRI },
-      { key: "place", col: "place", type: "text", label: "장소" },
-      { key: "rating", col: "rating", type: "rating", label: "만족도" },
-      { key: "note", col: "note", type: "longtext", label: "메모" },
-      { key: "ledgerId", col: "ledger_id", type: "ref", label: "가계부", ref: "ledger" },
+      fld({ key: "date", col: "date", type: "date", required: true }, "coreWork.recordsFDate"),
+      fld({ key: "slot", col: "slot", type: "select", options: MEAL_SLOTS }, "coreWork.recordsFSlot"),
+      fld({ key: "food", col: "food", type: "text" }, "coreWork.recordsFFood"),
+      fld({ key: "kcal", col: "kcal", type: "number", unit: "kcal", summable: true }, "coreWork.recordsFKcal"),
+      fld({ key: "proteinG", col: "protein_g", type: "number", unit: "g", summable: true }, "coreWork.recordsFProtein"),
+      fld({ key: "nutri", col: "nutri", type: "select", options: NUTRI }, "coreWork.recordsFNutri"),
+      fld({ key: "place", col: "place", type: "text" }, "coreWork.recordsFPlace"),
+      fld({ key: "rating", col: "rating", type: "rating" }, "coreWork.recordsFSatisfaction"),
+      fld({ key: "note", col: "note", type: "longtext" }, "coreWork.recordsFNote"),
+      fld({ key: "ledgerId", col: "ledger_id", type: "ref", ref: "ledger" }, "coreWork.recordsAppLedger"),
     ],
-  },
-  {
+  }, "coreWork.recordsAppMeal"),
+  labeled({
     app: "reading",
-    label: "독서",
     icon: "book",
     table: "rec_reading",
     dateField: "started",
     titleField: "title",
     fields: [
-      { key: "title", col: "title", type: "text", label: "제목", required: true },
-      { key: "author", col: "author", type: "text", label: "저자" },
-      { key: "status", col: "status", type: "select", label: "상태", options: READING_STATUSES },
-      { key: "rating", col: "rating", type: "rating", label: "별점" },
-      { key: "started", col: "started", type: "date", label: "시작일" },
-      { key: "finished", col: "finished", type: "date", label: "완독일" },
-      { key: "link", col: "link", type: "url", label: "링크" },
-      { key: "note", col: "note", type: "longtext", label: "한줄평" },
+      fld({ key: "title", col: "title", type: "text", required: true }, "coreWork.recordsFTitle"),
+      fld({ key: "author", col: "author", type: "text" }, "coreWork.recordsFAuthor"),
+      fld({ key: "status", col: "status", type: "select", options: READING_STATUSES }, "coreWork.recordsFStatus"),
+      fld({ key: "rating", col: "rating", type: "rating" }, "coreWork.recordsFStars"),
+      fld({ key: "started", col: "started", type: "date" }, "coreWork.recordsFStartDate"),
+      fld({ key: "finished", col: "finished", type: "date" }, "coreWork.recordsFFinished"),
+      fld({ key: "link", col: "link", type: "url" }, "coreWork.recordsFLink"),
+      fld({ key: "note", col: "note", type: "longtext" }, "coreWork.recordsFReview"),
     ],
-  },
-  {
+  }, "coreWork.recordsAppReading"),
+  labeled({
     app: "travel",
-    label: "여행",
     icon: "plane",
     table: "rec_travel",
     dateField: "startDate",
     endDateField: "endDate",
     titleField: "title",
     fields: [
-      { key: "title", col: "title", type: "text", label: "여행", required: true },
-      { key: "startDate", col: "start_date", type: "date", label: "시작일", required: true },
-      { key: "endDate", col: "end_date", type: "date", label: "종료일" },
-      { key: "place", col: "place", type: "text", label: "장소" },
-      { key: "tags", col: "tags", type: "list", label: "태그" },
-      { key: "note", col: "note", type: "text", label: "비고" },
-      { key: "bodyMd", col: "body_md", type: "markdown", label: "본문" },
+      fld({ key: "title", col: "title", type: "text", required: true }, "coreWork.recordsFTrip"),
+      fld({ key: "startDate", col: "start_date", type: "date", required: true }, "coreWork.recordsFStartDate"),
+      fld({ key: "endDate", col: "end_date", type: "date" }, "coreWork.recordsFEndDate"),
+      fld({ key: "place", col: "place", type: "text" }, "coreWork.recordsFPlace"),
+      fld({ key: "tags", col: "tags", type: "list" }, "coreWork.recordsFTags"),
+      fld({ key: "note", col: "note", type: "text" }, "coreWork.recordsFRemarks"),
+      fld({ key: "bodyMd", col: "body_md", type: "markdown" }, "coreWork.recordsFBody"),
     ],
-  },
-  {
+  }, "coreWork.recordsAppTravel"),
+  labeled({
     app: "memo",
-    label: "메모",
     icon: "sticky-note",
     table: "rec_memo",
     dateField: "date",
     titleField: "title",
     fields: [
-      { key: "title", col: "title", type: "text", label: "제목" },
-      { key: "tags", col: "tags", type: "list", label: "라벨" },
-      { key: "color", col: "color", type: "select", label: "색", options: MEMO_COLORS },
-      { key: "pinned", col: "pinned", type: "bool", label: "고정", default: false },
-      { key: "date", col: "date", type: "date", label: "날짜" },
-      { key: "bodyMd", col: "body_md", type: "markdown", label: "내용" },
+      fld({ key: "title", col: "title", type: "text" }, "coreWork.recordsFTitle"),
+      fld({ key: "tags", col: "tags", type: "list" }, "coreWork.recordsFLabels"),
+      fld({ key: "color", col: "color", type: "select", options: MEMO_COLORS }, "coreWork.recordsFColor"),
+      fld({ key: "pinned", col: "pinned", type: "bool", default: false }, "coreWork.recordsFPinned"),
+      fld({ key: "date", col: "date", type: "date" }, "coreWork.recordsFDate"),
+      fld({ key: "bodyMd", col: "body_md", type: "markdown" }, "coreWork.recordsFMemoBody"),
     ],
-  },
+  }, "coreWork.recordsAppMemo"),
 ];
 
 /** 웹·계획 셈·갈라 넣기가 읽는 레지스트리. 뒤 단위(U23 운동, U24, U25 영상 글)가 register 로 더한다(직접 만드는 앱은 custom.ts — 정의가 DB 에 있어 따로) */
@@ -274,17 +304,25 @@ export class RecordRegistry {
   }
 
   register(def: RecordAppDef): void {
+    // i18n-ignore — 개발자 오류(앱 정의 검사, 켤 때만)
     if (!/^[a-z][a-z0-9-]*$/.test(def.app)) throw new Error(`기록 앱 이름이 잘못됨: ${def.app}`);
+    // i18n-ignore — 개발자 오류(앱 정의 검사, 켤 때만)
     if (RESERVED.has(def.app)) throw new Error(`기록 앱 이름이 경로와 겹침: ${def.app}`);
+    // i18n-ignore — 개발자 오류(앱 정의 검사, 켤 때만)
     if (this.apps.has(def.app)) throw new Error(`기록 앱 중복: ${def.app}`);
     const keys = new Set<string>();
     for (const f of def.fields) {
+      // i18n-ignore — 개발자 오류(앱 정의 검사, 켤 때만)
       if (!/^[a-z][a-zA-Z0-9]*$/.test(f.key) || !/^[a-z][a-z0-9_]*$/.test(f.col)) throw new Error(`칸 이름이 잘못됨: ${def.app}.${f.key}`);
+      // i18n-ignore — 개발자 오류(앱 정의 검사, 켤 때만)
       if (f.json !== undefined && (!/^[a-z][a-z0-9_]*$/.test(f.json) || !JSON_FIELD_TYPES.has(f.type))) throw new Error(`JSON 칸이 잘못됨: ${def.app}.${f.key}`);
+      // i18n-ignore — 개발자 오류(앱 정의 검사, 켤 때만)
       if (keys.has(f.key) || COMMON_KEYS.has(f.key)) throw new Error(`칸 이름 중복: ${def.app}.${f.key}`);
       keys.add(f.key);
     }
+    // i18n-ignore — 개발자 오류(앱 정의 검사, 켤 때만)
     for (const k of [def.dateField, def.endDateField, def.titleField]) if (k && !keys.has(k)) throw new Error(`없는 칸: ${def.app}.${k}`);
+    // i18n-ignore — 개발자 오류(앱 정의 검사, 켤 때만)
     for (const k of [def.dateField, def.endDateField]) if (k && def.fields.find((f) => f.key === k)?.json) throw new Error(`날짜 칸은 JSON 칸이 될 수 없음: ${def.app}.${k}`);
     this.apps.set(def.app, def);
   }

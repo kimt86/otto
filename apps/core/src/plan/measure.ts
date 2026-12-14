@@ -7,9 +7,10 @@
 // 그래도 모르면 check. 저축·비상금·잔액·투자처럼 가계부 한 줄 합으로 못 세는 돈 목표는 규칙이 바로 check(H2-2 — 지출 합으로 세지 않음).
 import { z } from "zod";
 import type { DatabaseSync } from "node:sqlite";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, MEAL_SLOTS } from "../records/registry.ts";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, koLabelOf, MEAL_SLOTS } from "../records/registry.ts";
 import type { RecordStore } from "../records/store.ts";
 import { COUNTED_KINDS } from "../records/workout.ts";
+import { language, t } from "../i18n.ts";
 import { LEVELS, PERIOD_SPAN, type Level, type Period } from "./period.ts";
 
 export type SourceId = "workout" | "expense" | "income" | "diary" | "reading" | "videos" | "todos" | "meal" | "travel" | "body";
@@ -64,23 +65,29 @@ export interface SourceDef {
   count(d: SourceDeps, range: Period, m: CountMeasure): number | null;
 }
 
-const WORKOUT_KIND_LABEL: Record<string, string> = { run: "러닝", weight: "웨이트", other: "운동" };
+// 운동 종류 → 보이는 이름(t 는 부를 때 — core 는 모듈을 읽은 뒤 언어를 정한다)
+const workoutKindLabel = (kind: string | undefined): string =>
+  kind === "run" ? t("coreWork.planDataKindRun") : kind === "weight" ? t("coreWork.planDataKindWeight") : t("coreWork.planDataKindOther");
+/** 거르기 글 「(식비)」 — ko 는 붙여, en 은 한 칸 띄워 */
+const paren = (v: string): string => t("coreWork.planDataLabelParen", { v });
 
 /** 레지스트리. 새 source = 여기 한 줄 + SOURCE_IDS */
 export const SOURCES: Record<SourceId, SourceDef> = {
   workout: {
     id: "workout",
     label: (m) => {
-      const kind = m.filter?.kind ? WORKOUT_KIND_LABEL[m.filter.kind] : "운동";
-      if (m.filter?.minKm) return `${m.filter.minKm}km 이상 ${kind} 횟수`;
-      if (m.filter?.title) return `운동 기록 「${m.filter.title}」 횟수`;
-      return m.agg === "sum" ? `${kind} ${m.field === "duration" ? "시간" : "거리"} 합` : `${kind} 기록 횟수`;
+      const kind = workoutKindLabel(m.filter?.kind);
+      if (m.filter?.minKm) return t("coreWork.planDataLabelWorkoutMinKm", { km: m.filter.minKm, kind });
+      if (m.filter?.title) return t("coreWork.planDataLabelWorkoutTitle", { title: m.filter.title });
+      if (m.agg === "sum") return m.field === "duration" ? t("coreWork.planDataLabelWorkoutHours", { kind }) : t("coreWork.planDataLabelWorkoutDistance", { kind });
+      return t("coreWork.planDataLabelWorkoutCount", { kind });
     },
-    unit: (m) => (m.agg !== "sum" ? "번" : m.field === "duration" ? "시간" : "km"),
+    unit: (m) => (m.agg !== "sum" ? "번" : m.field === "duration" ? "시간" : "km"), // i18n-ignore — 단위 낱말은 자료 값(비교·rhythm/amount·모델 목록), 보이는 글은 fmtNumber·progressText
     aggs: ["count", "sum"],
     filters: { kind: [...COUNTED_KINDS], minKm: [], title: [] },
     sumFields: ["distance", "duration"],
     sumFieldRequired: true,
+    // i18n-ignore — 모델 목록 설명(지시문)
     about: "운동 기록(러닝·웨이트·운동 한 번). count 는 횟수, sum 은 field distance(km)·duration(시간). 거르기 kind run·weight·other, minKm(한 번에 그 거리 이상 뛴 기록만 셈 — 「10km 한 번 끝까지」), title(제목에 그 말이 든 기록만 — 테니스·수영 같은 종목)",
     // 운동 횟수·거리·시간은 러닝·웨이트·운동 한 번(몸 — 체성분 측정은 뺌, workout.weekCount 와 같은 규칙).
     // sum 은 field distance(m → km) · duration(초 → 시간). 종류를 안 주면 센 종류 전체의 합
@@ -111,11 +118,12 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   },
   expense: {
     id: "expense",
-    label: (m) => `가계부 지출 ${m.agg === "sum" ? "합" : "건수"}${m.filter?.category ? `(${m.filter.category})` : ""}`,
-    unit: (m) => (m.agg === "sum" ? "원" : "건"),
+    label: (m) => t(m.agg === "sum" ? "coreWork.planDataLabelExpenseSum" : "coreWork.planDataLabelExpenseCount", { filter: m.filter?.category ? paren(m.filter.category) : "" }),
+    unit: (m) => (m.agg === "sum" ? "원" : "건"), // i18n-ignore — 단위 낱말은 자료 값
     aggs: ["sum", "count"],
     filters: { category: [], method: [], currency: [] },
     sumFields: ["amount"],
+    // i18n-ignore — 모델 목록 설명(지시문)
     about: `가계부 지출(kind=expense) 줄. sum 은 금액 합(원) — 지출 금액 목표는 예산이라 보통 direction atMost. count 는 지출 건수. 거르기 category(${EXPENSE_CATEGORIES.join("·")})`,
     // 가계부에서 kind=expense 줄만(수입·이체는 빼고), 통화는 기본 KRW(통화를 섞어 더하지 않는다 — 월 합계와 같은 규칙)
     count(d, r, m) {
@@ -128,11 +136,15 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   },
   income: {
     id: "income",
-    label: (m) => `가계부 수입 ${m.agg === "sum" ? "합" : "건수"}${m.filter?.category ? `(${m.filter.category})` : m.filter?.except ? `(${m.filter.except} 밖)` : ""}`,
-    unit: (m) => (m.agg === "sum" ? "원" : "건"),
+    label: (m) =>
+      t(m.agg === "sum" ? "coreWork.planDataLabelIncomeSum" : "coreWork.planDataLabelIncomeCount", {
+        filter: m.filter?.category ? paren(m.filter.category) : m.filter?.except ? t("coreWork.planDataLabelExcept", { v: m.filter.except }) : "",
+      }),
+    unit: (m) => (m.agg === "sum" ? "원" : "건"), // i18n-ignore — 단위 낱말은 자료 값
     aggs: ["sum", "count"],
     filters: { category: [], method: [], currency: [], except: [] },
     sumFields: ["amount"],
+    // i18n-ignore — 모델 목록 설명(지시문)
     about: `가계부 수입(kind=income) 줄. sum 은 금액 합(원) — 벌기·부수입·월급 목표, direction atLeast. 거르기 category(${INCOME_CATEGORIES.join("·")}), except(그 범주를 뺀 수입 — 「월급 밖 수입」은 except 월급)`,
     // 가계부에서 kind=income 줄만(지출·이체는 빼고), 통화 기본 KRW — expense 와 같은 규칙
     count(d, r, m) {
@@ -149,11 +161,12 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   },
   body: {
     id: "body",
-    label: () => "몸 기록 체중(마지막 잰 값)",
+    label: () => t("coreWork.planDataLabelBody"),
     unit: () => "kg",
     aggs: ["last"],
     filters: {},
     sumFields: [],
+    // i18n-ignore — 모델 목록 설명(지시문)
     about: "몸 기록(운동 기록 kind=body)의 체중. agg last — 기간 끝까지 마지막으로 잰 체중, 「84kg 되기」는 direction atMost. 「10kg 빼기」처럼 기준이 필요한 목표는 쓰지 않는다(check)",
     // 기간 끝까지 가장 최근에 잰 체중(기간 안에 잰 게 없으면 그 앞 마지막 값 — 지금 몸무게)
     count(d, r) {
@@ -165,24 +178,24 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   },
   diary: {
     id: "diary",
-    label: () => "일기 편수",
-    unit: () => "편",
+    label: () => t("coreWork.planDataLabelDiary"),
+    unit: () => "편", // i18n-ignore — 단위 낱말은 자료 값
     aggs: ["count"],
     filters: {},
     sumFields: [],
-    about: "일기 편수(count)",
+    about: "일기 편수(count)", // i18n-ignore — 모델 목록 설명
     count(d, r) {
       return d.records ? d.records.aggregate("diary", { from: r.start, to: r.end, agg: "count" }) : null;
     },
   },
   reading: {
     id: "reading",
-    label: () => "다 읽은 책 권수",
-    unit: () => "권",
+    label: () => t("coreWork.planDataLabelReading"),
+    unit: () => "권", // i18n-ignore — 단위 낱말은 자료 값
     aggs: ["count"],
     filters: {},
     sumFields: [],
-    about: "완독일이 기간 안인 책 권수(count)",
+    about: "완독일이 기간 안인 책 권수(count)", // i18n-ignore — 모델 목록 설명
     // 완독일(finished)이 기간 안인 책. 레지스트리 날짜 칸은 시작일이라 aggregate 대신 완독일로 센다
     count(d, r) {
       const row = d.db.prepare("SELECT COUNT(*) AS n FROM rec_reading WHERE finished >= ? AND finished <= ? AND (status IS NULL OR status = 'done')").get(r.start, r.end) as { n: number };
@@ -191,24 +204,24 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   },
   videos: {
     id: "videos",
-    label: () => "영상 글 편수",
-    unit: () => "편",
+    label: () => t("coreWork.planDataLabelVideos"),
+    unit: () => "편", // i18n-ignore — 단위 낱말은 자료 값
     aggs: ["count"],
     filters: {},
     sumFields: [],
-    about: "유튜브 영상을 글로 옮긴 블로그 글 편수(count)",
+    about: "유튜브 영상을 글로 옮긴 블로그 글 편수(count)", // i18n-ignore — 모델 목록 설명
     count(d, r) {
       return d.countPosts ? d.countPosts(r.start, r.end) : null;
     },
   },
   todos: {
     id: "todos",
-    label: (m) => `할 일 완료 수${m.filter?.goalId ? "(이 목표에 묶인 것)" : m.filter?.projectId ? "(프로젝트)" : ""}`,
-    unit: () => "개",
+    label: (m) => t("coreWork.planDataLabelTodos", { filter: m.filter?.goalId ? t("coreWork.planDataLabelTodosGoal") : m.filter?.projectId ? t("coreWork.planDataLabelTodosProject") : "" }),
+    unit: () => "개", // i18n-ignore — 단위 낱말은 자료 값
     aggs: ["count"],
     filters: { goalId: [], projectId: [] },
     sumFields: [],
-    about: "끝낸 할 일 개수(count). 거르기는 쓰지 않는다",
+    about: "끝낸 할 일 개수(count). 거르기는 쓰지 않는다", // i18n-ignore — 모델 목록 설명
     // 끝낸 날(done_at, UTC) → 한국 날짜로 기간 안
     count(d, r, m) {
       const where = ["status = 'done'", "date(done_at, '+9 hours') >= ?", "date(done_at, '+9 hours') <= ?"];
@@ -226,11 +239,17 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   },
   meal: {
     id: "meal",
-    label: (m) => `식사 기록 횟수${m.filter?.slot ? `(${MEAL_SLOTS.find((o) => o.value === m.filter!.slot)?.label ?? m.filter.slot})` : ""}`,
-    unit: () => "번",
+    label: (m) => {
+      // 끼니 이름은 records 레지스트리의 한국어 label — en 은 값(breakfast 등)을 그대로 쓴다
+      const slot = m.filter?.slot;
+      const name = slot ? (language() === "ko" ? (MEAL_SLOTS.find((o) => o.value === slot)?.label ?? slot) : slot) : "";
+      return t("coreWork.planDataLabelMeal", { filter: name ? paren(name) : "" });
+    },
+    unit: () => "번", // i18n-ignore — 단위 낱말은 자료 값
     aggs: ["count"],
     filters: { slot: MEAL_SLOTS.map((o) => o.value) },
     sumFields: [],
+    // i18n-ignore — 모델 목록 설명(지시문)
     about: "식사 기록 줄 수(count). 거르기 slot breakfast(아침)·lunch(점심)·dinner(저녁)·snack(간식). 외식·집밥은 가를 칸이 없다",
     // 식사 기록(날짜 칸 date) 줄 수
     count(d, r, m) {
@@ -240,12 +259,12 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   },
   travel: {
     id: "travel",
-    label: () => "여행 횟수",
-    unit: () => "번",
+    label: () => t("coreWork.planDataLabelTravel"),
+    unit: () => "번", // i18n-ignore — 단위 낱말은 자료 값
     aggs: ["count"],
     filters: {},
     sumFields: [],
-    about: "여행 기록 수(count) — 시작일이 기간 안인 여행",
+    about: "여행 기록 수(count) — 시작일이 기간 안인 여행", // i18n-ignore — 모델 목록 설명
     // 여행 기록은 시작일(startDate)로 센다 — 기간 경계에 걸친 여행은 시작한 기간에 한 번
     count(d, r) {
       return d.records ? d.records.aggregate("travel", { from: r.start, to: r.end, agg: "count" }) : null;
@@ -272,24 +291,24 @@ export class MeasureError extends Error {}
 export function checkMeasure(raw: unknown): Measure {
   if (raw && typeof raw === "object" && (raw as { source?: unknown }).source === "check") {
     const r = CheckSchema.safeParse(raw);
-    if (!r.success) throw new MeasureError("check 세는 법에는 다른 칸이 없어요");
+    if (!r.success) throw new MeasureError(t("coreWork.planDataErrCheckExtra"));
     return r.data;
   }
   const r = CountSchema.safeParse(raw);
   if (!r.success) {
     const i = r.error.issues[0];
-    throw new MeasureError(`세는 법 ${i?.path.join(".") || ""}: ${i?.message ?? "형식이 맞지 않아요"}`);
+    throw new MeasureError(t("coreWork.planDataErrShape", { path: i?.path.join(".") || "", message: i?.message ?? t("coreWork.planDataErrFormat") }));
   }
   const m = r.data as CountMeasure;
   const def = SOURCES[m.source];
-  if (!def.aggs.includes(m.agg)) throw new MeasureError(`${def.label(m)}는 ${m.agg} 로 셀 수 없어요`);
-  if (m.field !== undefined && !def.sumFields.includes(m.field)) throw new MeasureError(`모르는 칸: ${m.field}`);
-  if (def.sumFieldRequired && m.agg === "sum" && !m.field) throw new MeasureError(`${def.label(m)}은 field(${def.sumFields.join("·")})가 필요해요`);
-  if (def.sumFieldRequired && m.agg === "count" && m.field) throw new MeasureError(`${def.label(m)}에는 field 가 없어요`);
+  if (!def.aggs.includes(m.agg)) throw new MeasureError(t("coreWork.planDataErrAgg", { label: def.label(m), agg: m.agg }));
+  if (m.field !== undefined && !def.sumFields.includes(m.field)) throw new MeasureError(t("coreWork.planDataErrField", { field: m.field }));
+  if (def.sumFieldRequired && m.agg === "sum" && !m.field) throw new MeasureError(t("coreWork.planDataErrFieldNeeded", { label: def.label(m), fields: def.sumFields.join("·") }));
+  if (def.sumFieldRequired && m.agg === "count" && m.field) throw new MeasureError(t("coreWork.planDataErrFieldNone", { label: def.label(m) }));
   for (const [k, v] of Object.entries(m.filter ?? {})) {
     const allowed = def.filters[k];
-    if (!allowed) throw new MeasureError(`${m.source} 에 없는 거르기 칸: ${k}`);
-    if (allowed.length && !allowed.includes(v)) throw new MeasureError(`${k} 는 ${allowed.join("·")} 중 하나`);
+    if (!allowed) throw new MeasureError(t("coreWork.planDataErrFilter", { source: m.source, key: k }));
+    if (allowed.length && !allowed.includes(v)) throw new MeasureError(t("coreWork.planDataErrFilterValue", { key: k, values: allowed.join("·") }));
   }
   if (m.filter && !Object.keys(m.filter).length) delete m.filter;
   return m;
@@ -297,9 +316,23 @@ export function checkMeasure(raw: unknown): Measure {
 
 // ── 한 줄 설명 ─────────────────────────────
 
+// 단위 낱말(자료 값 — SOURCES[].unit) → 숫자 붙인 글의 열쇠. km·kg 은 두 언어 같은 꼴이라 열쇠 없이
+const AMOUNT_KEY = {
+  // i18n-ignore — 단위 낱말(자료 값)로 열쇠 고르기
+  원: "coreWork.planDataAmountWon",
+  번: "coreWork.planDataAmountTimes", // i18n-ignore — 단위 낱말
+  편: "coreWork.planDataAmountEntries", // i18n-ignore — 단위 낱말
+  권: "coreWork.planDataAmountBooks", // i18n-ignore — 단위 낱말
+  개: "coreWork.planDataAmountTasks", // i18n-ignore — 단위 낱말
+  건: "coreWork.planDataAmountTransactions", // i18n-ignore — 단위 낱말
+  시간: "coreWork.planDataAmountHours", // i18n-ignore — 단위 낱말
+} as const;
+
 function fmtNumber(n: number, unit: string): string {
-  if (unit === "원" && n >= 10_000 && n % 10_000 === 0) return `${(n / 10_000).toLocaleString("ko-KR")}만원`;
-  return `${n.toLocaleString("ko-KR")}${unit}`;
+  // i18n-ignore — 「만원」 꼴은 한국어 숫자 읽기(ko 만)
+  if (language() === "ko" && unit === "원" && n >= 10_000 && n % 10_000 === 0) return t("coreWork.planDataAmountManWon", { count: (n / 10_000).toLocaleString("ko-KR") });
+  const key = AMOUNT_KEY[unit as keyof typeof AMOUNT_KEY];
+  return key ? t(key, { count: n.toLocaleString("ko-KR") }) : `${n.toLocaleString("ko-KR")}${unit}`;
 }
 
 const trunc1 = (n: number) => Math.floor(n * 10 + 1e-9) / 10;
@@ -307,6 +340,7 @@ const trunc1 = (n: number) => Math.floor(n * 10 + 1e-9) / 10;
 /** 진척 글 숫자 한쪽 — 단위에 맞는 꼴(km·시간은 소수 한 자리 아래로 버림 — 달성 전에 달성처럼 안 보이게, 원은 천 단위 쉼표) */
 function fmtProgressNum(n: number, unit: string): string {
   if (unit === "kg") return (Math.round(n * 10) / 10).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
+  // i18n-ignore — 단위 낱말(자료 값) 비교
   if (unit === "km" || unit === "시간") return trunc1(n).toLocaleString("ko-KR", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
   return n.toLocaleString("ko-KR");
 }
@@ -314,16 +348,17 @@ function fmtProgressNum(n: number, unit: string): string {
 /** 진척 글: 「3/4」(횟수) · 「12,000/300,000원」 · 「12.4/50km」 · 「1.5/4시간」. 센 값이 없으면 「?/목표」 */
 export function progressText(m: CountMeasure, current: number | null): string {
   const unit = SOURCES[m.source].unit(m);
-  const suffix = unit === "원" || unit === "km" || unit === "시간" || unit === "kg" ? unit : "";
+  // i18n-ignore — 단위 낱말(자료 값) 비교. 원·시간은 보이는 글로 바꾼다
+  const suffix = unit === "원" ? t("coreWork.planDataSuffixWon") : unit === "시간" ? t("coreWork.planDataSuffixHours") : unit === "km" || unit === "kg" ? unit : "";
   return `${current === null ? "?" : fmtProgressNum(current, unit)}/${fmtProgressNum(m.target, unit)}${suffix}`;
 }
 
 /** 「운동 기록 횟수, 월~일, 4번이면 달성」 */
 export function explain(m: Measure): string {
-  if (isCheck(m)) return "셀 수 있는 기록이 없어 완료 체크로 확인";
+  if (isCheck(m)) return t("coreWork.planDataExplainCheck");
   const def = SOURCES[m.source];
-  const t = fmtNumber(m.target, def.unit(m));
-  return `${def.label(m)}, ${PERIOD_SPAN[m.period]}, ${t}${m.direction === "atMost" ? " 이하면" : "이면"} 달성`;
+  const amount = fmtNumber(m.target, def.unit(m));
+  return t(m.direction === "atMost" ? "coreWork.planDataExplainAtMost" : "coreWork.planDataExplainAtLeast", { label: def.label(m), span: PERIOD_SPAN[m.period], amount });
 }
 
 // ── 규칙 초안 ─────────────────────────────
@@ -351,8 +386,9 @@ export function levelFromText(text: string): Level | null {
   return null;
 }
 
+// i18n-ignore — 한국어 수사 읽기
 const NATIVE: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
-const COUNTER = "번|회|권|편|개|건|차례";
+const COUNTER = "번|회|권|편|개|건|차례"; // i18n-ignore — 한국어 세는 말
 
 /**
  * 돈(원) 숫자: 「30만원」·「300,000원」·「5천 원」.
@@ -364,6 +400,7 @@ function moneyOf(text: string, loose = false): number | null {
   if (!m) return null;
   const n = Number(m[1]!.replace(/,/g, ""));
   if (!Number.isFinite(n)) return null;
+  // i18n-ignore — 한국어 숫자 읽기
   return Math.round(n * (m[2] === "만" ? 10_000 : m[2] === "천" ? 1_000 : 1));
 }
 
@@ -459,17 +496,19 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
   if (/일기/.test(text)) return { source: "diary" };
   if (/독서|책|완독/.test(text)) return { source: "reading" };
   // 「N편」+글·영상·블로그 낱말은 영상 글 편수(frame 「유튜브 → 글」, O-04). 일기·책이 먼저 이긴다
+  // i18n-ignore — 한국어 말 읽기
   if (/글|영상|블로그/.test(text) && new RegExp(`(?:\\d+|${Object.keys(NATIVE).join("|")})\\s*편`).test(text)) return { source: "videos" };
   // 수입(H2-2): 벌기·부수입·월급 — 지출보다 먼저(「부수입 50만원 벌기」가 지출 합이 되지 않게). 저축 꼴은 draftByRules 가 먼저 거른다.
   // 다만 버는 동사 없이 수입 말과 「지출·소비」가 함께면 지출(「수입보다 지출 적게 지출 100만원 이하」)
   if (EARN_WORDS.test(text) || (INCOME_WORDS.test(text) && !SPEND_WORDS.test(text))) {
-    if (SIDE_INCOME_WORDS.test(text)) return { source: "income", filter: { except: "월급" } };
+    if (SIDE_INCOME_WORDS.test(text)) return { source: "income", filter: { except: "월급" } }; // i18n-ignore — 저장되는 범주 값
     const category = INCOME_CATEGORIES.find((c) => text.includes(c));
     return { source: "income", ...(category ? { filter: { category } } : {}) };
   }
   // 지출은 금액·「원」·지출 낱말이 있을 때만(「쓰기」는 돈 쓰기가 아니다 — 글 쓰기·일기 쓰기).
   // 범주 낱말(건강·생활·교통…)만으로는 지출이 아니다 — 「건강을 위해 운동 4번」은 운동. 범주는 지출로 정해진 뒤 filter 로만,
   // 다만 「교통비」처럼 「범주+비」 꼴은 지출 낱말로 본다
+  // i18n-ignore — 한국어 말 읽기
   if (/지출|소비|쓰는\s*돈|용돈|생활비|식비|아끼|절약|돈/.test(text) || moneyOf(text) !== null || EXPENSE_CATEGORIES.some((c) => text.includes(`${c}비`))) {
     const category = EXPENSE_CATEGORIES.find((c) => text.includes(c));
     return { source: "expense", ...(category ? { filter: { category } } : {}) };
@@ -486,7 +525,11 @@ function sourceOf(text: string): { source: SourceId; filter?: Record<string, str
   // 여행·식사 기록(H2-2). 「외식」은 식사 기록에 가를 칸이 없어 규칙이 읽지 않는다(모델 → check)
   if (/여행/.test(text)) return { source: "travel" };
   if (/식사|끼니/.test(text)) {
-    const slot = MEAL_SLOTS.find((o) => text.includes(`${o.label} 식사`) || text.includes(`${o.label}식사`) || text.includes(`${o.label} 먹`) || text.includes(`${o.label}밥`));
+    // i18n-ignore — 한국어 목표 글 가르기: 끼니 이름은 언어와 상관없이 한국어(koLabelOf)로 맞춘다
+    const slot = MEAL_SLOTS.find((o) => {
+      const ko = koLabelOf(o) ?? o.label;
+      return text.includes(`${ko} 식사`) || text.includes(`${ko}식사`) || text.includes(`${ko} 먹`) || text.includes(`${ko}밥`); // i18n-ignore
+    });
     return { source: "meal", ...(slot ? { filter: { slot: slot.value } } : {}) };
   }
   return null;
@@ -558,7 +601,7 @@ export const MODEL_TIMEOUT_MS = 20_000;
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new MeasureError("모델 시간 초과")), ms);
+    timer = setTimeout(() => reject(new MeasureError(t("coreWork.planDataErrModelTimeout"))), ms);
   });
   return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }

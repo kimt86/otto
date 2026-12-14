@@ -2660,6 +2660,16 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - (남음) 영어 화면에 남은 한국어(캡처 en 420·1280, otto·heard 물결이 합쳐지기 전 빌드): 여백 단 머리·제안 묶음 이름(otto 자리 — 그 물결에서 옮겨졌을 수 있음), 목차 단 「확인 필요 3」(errands), 「Usage 5시간 46% · 초기화」(workshop usage), memory.ts KIND·whoLabel(otto), HEALTH_STEPS(records), core 가 주는 글(브리핑·후보·편지 본문 — core 자리). 시드 데이터 본문은 한국어(가짜 데이터).
 - (남음) plan-model.ts projectStatus 「최근 활동 M/D」 는 서울 +9시간 고정 — 시간대 일.
 
+## O-51 ②-2b 영어판 물결 — coreWork (2026-12-14)
+- (끝남) 화면 글 줄 coreWork 1697→0(로그 줄 48→46, `pnpm i18n:hangul --area coreWork`).
+- (정함, 추천값) coreWork 글 묶음은 갈래 파일 다섯(ko·en/coreWork/{cc,planChat,planData,records,work}.ts)을 ko/coreWork.ts 가 펼쳐 담는다 — 1,700줄을 나눠 옮기려고. 열쇠 앞머리가 갈래 이름이라 겹치지 않는다.
+- (정함, 추천값) coreWork: 조작 낱말 보기(「2부 시작」「오늘은 여기까지」·영역 이름·결정 카드 「추천대로」 등)는 en 에서 label 만 영어, 보내는 value 는 한국어 그대로 — core 의 판정 낱말이 안 바뀌게. 저장 값(지출 범주·결제 수단·영역 이름·「장애물 없음」·ASIDE_GONE·기기 이름·단위 낱말)은 한국어 그대로(i18n-ignore).
+- (남음) coreWork 범위 밖이라 안 고침: modules/cc.ts:84 `askLight(DECIDE_LLM_SYSTEM…)` 이 withAnswerLanguage 로 안 감싸짐(coreApi) · modules/aside.ts 「맥서버에 Aside CLI 가 없습니다」(coreApi) · 웹 approvals.tsx DECIDE_REC_LABEL「추천대로」 비교(en 에서 추천 강조 빠짐) · 웹 cc-screen/usage.tsx UNTRACKED·AGENT_PROJECT 표시 이름 · 웹 계획 인터뷰 payloadFor 「잘 모르겠어요」「나중에」 한국어로 보냄 · shared trustLines(spots)·권한 정책 d.reason·relay 오류 글 한국어.
+- (남음) 영상 글: writer 지시문은 한국어 필수 칸(「## 요약」)을 정하는데 videos/claude.ts 의 withAnswerLanguage 가 영어 답을 요구한다 — en 주인이면 모델이 「## Summary」로 써서 parsePost 검사가 실패할 수 있다(가설, 시험 안 함). 필수 칸을 언어마다 받게 하거나 칸 머리만 한국어로 두라고 지시해야 한다.
+- (남음) 계획 인터뷰의 칸 검사·한 메시지 규칙(KO_NUM·「왜」 금지·추상 질문)은 한국어 중심 — 영어 답은 덜 엄격히 통과한다. 몇몇 가드 정규식(모르겠어요·건너뛰기·끝·네·없음)에만 영어 꼴을 더했다.
+- (남음) 이미 저장된 글(대화 오류·캐시된 규칙 브리프·영상 작업 단계·보관 이름 일부)은 쓸 때의 언어로 남는다. en 이면 영상 기본 채널 폴더 이름이 「YouTube」.
+- (남음) en 에서 기록 줄 갈라 넣기 모델에 영어 칸·보기 이름이 간다(값·열쇠는 같음 — 해 없음 가설). 지출 범주·결제 수단 제안은 en 에서도 한국어.
+
 ## O-52 힉스필드 크레딧 (2026-12-14)
 - (정함, 추천값) 적게 남았을 때 알림은 보내지 않는다 · 늘 보이는 사용량 줄에는 넣지 않는다.
 - (남음) 다음 충전 뒤 예상 시각이 맞았는지, 월·연 구독 가리기가 맞는지(31일 달을 지난 충전 때) 확인.

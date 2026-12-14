@@ -4,6 +4,7 @@
 //   - 세션에 보내기·새 세션·이름 바꾸기(cc_send_prompt·cc_start_session·cc_rename_session)는 write — 승인 카드만 올린다
 //     (모모 NOTES 13행: OTTO 가 세션을 띄우거나 보낼 땐 승인 카드, 사용자가 앱에서 직접 누른 것은 카드 없이 감사 로그만).
 //   - 승인·거절·신뢰·결정 카드에 답하는 도구는 없다(답은 사용자만 — 웹 API).
+// i18n-ignore-file — 도구 설명·입력 설명·도구 결과는 모두 OTTO(모델)가 읽는 글(정책: 한국어 그대로, 답 언어는 withAnswerLanguage). 승인 카드 글은 service.ts 가 t() 로 만든다.
 // 프로젝트별 진행 도구(cc_projects)는 여기 없다: 프로젝트 모듈(U20, projects/tools.ts ccProjectsTool)이 이 묶음에 addTools 로 붙인다
 // (cc 가 프로젝트 서비스를 import 하지 않게).
 import { sessionDisplayName, workspaceName } from "@otto/shared";

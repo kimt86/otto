@@ -56,6 +56,7 @@ import {
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { decodeRelayShell } from "@otto/shared/shell-wire";
 import type { Repo } from "../db/repo.ts";
+import { t } from "../i18n.ts";
 
 /** ws 가 준 이진 메시지 → 한 덩어리 바이트(조각이면 합친다) */
 export function rawBytes(d: RawData): Uint8Array {
@@ -152,10 +153,10 @@ export const COMMANDS_WAIT_MS = 10_000;
 /** relay 가 문서 목록·글·원본 조각을 읽어 답하기를 기다리는 시간 */
 export const DOCS_WAIT_MS = 15_000;
 /** 옛 relay(cc.live 없음)일 때 웹에 보이는 안내 */
-export const LIVE_OLD_RELAY = "relay 업데이트가 필요합니다";
+export const liveOldRelay = () => t("coreWork.ccRelayUpdateNeeded");
 
 /** 옛 relay 라 이 기능을 못 쓸 때의 까닭(조용히 빠지지 않게 늘 글로 돌려준다) */
-export const oldRelay = (host: string, what: string) => `${host} relay 가 옛 버전이라 ${what}(relay 를 다시 시작해야 합니다)`;
+export const oldRelay = (host: string, what: string) => t("coreWork.ccOldRelay", { host, what });
 
 interface Waiter {
   resolve: (d: Reply) => void;
@@ -220,6 +221,7 @@ export class RelayHub {
    * 모모는 hub 가 제 http 서버를 열었다(listen). OTTO 는 U03 이 연 relay 리스너(/healthz)를 같이 쓴다.
    */
   attach(server: Server): void {
+    // i18n-ignore — 운영 오류(코드가 두 번 붙임)
     if (this.wss) throw new Error("relay hub 가 이미 붙었다");
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
     server.on("upgrade", (req, socket, head) => {
@@ -253,6 +255,7 @@ export class RelayHub {
     this.conns.clear();
     this.caps.clear();
     this.locals.clear();
+    // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
     for (const ws of open) ws.close(1001, "core 종료");
     this.wss?.close();
     this.server?.close();
@@ -273,6 +276,7 @@ export class RelayHub {
 
   /** 해제한 호스트를 바로 끊는다 */
   disconnect(host: string): void {
+    // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
     this.conns.get(host)?.close(RelayClose.unauthorized, "호스트 해제됨");
   }
 
@@ -302,10 +306,10 @@ export class RelayHub {
     let out = files;
     if (files.length && this.conns.has(host) && !this.hasCap(host, CAP_PROMPT_ANY_FILE)) {
       // 옛 relay(caps 없음): 파일을 모르는 필드로 버려 글만 가 버린다 → 보내지 않는다
-      if (!this.hasCap(host, CAP_PROMPT_FILES)) return Promise.resolve({ ok: false, error: oldRelay(host, "첨부 파일을 받지 못합니다") });
+      if (!this.hasCap(host, CAP_PROMPT_FILES)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwAttach")) });
       // PDF 만 아는 relay(prompt.files): mime 이 application/pdf 가 아니면 prompt 메시지를 통째로 버린다(응답 없음) → PDF 아닌 것은 보내지 않는다
       const other = files.find((f) => !isPdfFile(f));
-      if (other) return Promise.resolve({ ok: false, error: oldRelay(host, `PDF 가 아닌 파일(${other.name})을 받지 못합니다`) });
+      if (other) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwNonPdf", { name: other.name })) });
       // 이름으로만 PDF 인 것도 그 relay 가 받는 모양으로
       out = files.map((f) => (f.mime === PDF_MIME ? f : { ...f, mime: PDF_MIME }));
     }
@@ -315,7 +319,7 @@ export class RelayHub {
 
   /** 세션 폴더의 상태 문서(CURRENT.md, 없으면 HANDOFF.md). relay 가 status.doc 을 알아야 한다. */
   statusDoc(host: string, cwd: string): Promise<StatusDocReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_STATUS_DOC)) return Promise.resolve({ ok: false, error: oldRelay(host, "상태 문서를 읽지 못합니다") });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_STATUS_DOC)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwStatusDoc")) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `doc:${cmdId}`, { t: "status.doc", cmdId, cwd }, 10_000);
   }
@@ -326,22 +330,22 @@ export class RelayHub {
    * 지금 도는 쉘·모니터(live.shells, 2026-11-02)를 붙인다(옛 relay 는 이 칸들을 버린다)
    */
   live(host: string, pane: string, sub?: { sessionId: string; agents: string[] }): Promise<LiveReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_LIVE)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 화면 진행 표시를 읽지 못합니다)` });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_LIVE)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwLive") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `live:${cmdId}`, { t: "live", cmdId, pane, ...(sub ? { sessionId: sub.sessionId } : {}), ...(sub?.agents.length ? { agents: sub.agents } : {}) }, LIVE_WAIT_MS);
   }
 
   /** 세션 폴더 기준 장비의 슬래시 명령·스킬 목록(이름·설명·인자 안내만). relay 가 cc.commands 를 알아야 한다 — 모르면 보내지 않는다. */
   commands(host: string, cwd: string): Promise<CommandsReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_COMMANDS)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 장비의 명령·스킬 목록을 읽지 못합니다)` });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_COMMANDS)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwCommands") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `cmds:${cmdId}`, { t: "commands", cmdId, cwd }, COMMANDS_WAIT_MS);
   }
 
   /** 문서 글 하나(256KB). path 는 레포 뿌리 기준 상대 경로 — relay 가 다시 검사한다 */
   docsRead(host: string, cwd: string, path: string): Promise<DocReadReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_DOCS)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 문서를 읽지 못합니다)` });
-    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 파일을 읽지 못합니다)` });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_DOCS)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwDocs") }) });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwFiles") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `docr:${cmdId}`, { t: "docs.read", cmdId, cwd, path }, DOCS_WAIT_MS);
   }
@@ -351,31 +355,31 @@ export class RelayHub {
    * edit 은 쓰기라 조금 더 기다린다.
    */
   files(host: string, cwd: string, op: FilesOp): Promise<FilesReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES_TAB)) return Promise.resolve({ ok: false, oldRelay: true, error: `relay 를 업데이트해야 합니다(${host} relay 가 옛 버전이라 파일 탭을 모릅니다)` });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES_TAB)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayFiles", { host, what: t("coreWork.ccOwFilesTab") }) });
     // 스크래치 파일(O-50): 옛 relay 는 모르는 op 가 든 files 명령을 통째로 버린다 — 보내지 않고 oldRelay
     if ((op.op === "scratch.read" || op.op === "scratch.raw") && this.conns.has(host) && !this.hasCap(host, CAP_FILES_SCRATCH))
-      return Promise.resolve({ ok: false, oldRelay: true, error: `relay 를 업데이트해야 합니다(${host} relay 가 옛 버전이라 스크래치 파일을 모릅니다)` });
+      return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayFiles", { host, what: t("coreWork.ccOwScratch") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `files:${cmdId}`, { t: "files", cmdId, cwd, op }, op.op === "edit" ? 30_000 : DOCS_WAIT_MS);
   }
 
   /** 세션 메모 파일(.momo/memos). relay 가 cc.memo 를 알아야 한다 — 모르면 보내지 않는다 */
   memo(host: string, cwd: string, cmd: MemoCmd): Promise<MemoReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_MEMO)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 메모 파일을 다루지 못합니다)` });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_MEMO)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwMemo") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `memo:${cmdId}`, { t: "memo", cmdId, cwd, ...cmd } as CoreToRelay, DOCS_WAIT_MS);
   }
 
   /** 폴더 하나의 목록(파일 탭). path 는 레포 뿌리 기준 상대 경로("" 는 뿌리) — relay 가 다시 검사한다 */
   docsDir(host: string, cwd: string, path: string): Promise<DocDirReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 폴더 목록을 읽지 못합니다)` });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_FILES)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwDir") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `docd:${cmdId}`, { t: "docs.dir", cmdId, cwd, path }, DOCS_WAIT_MS);
   }
 
   /** 프로젝트 대표 이미지 경로(규칙은 @otto/shared cc-icon.ts). relay 가 files.icon 을 알아야 한다 — 모르면 보내지 않는다 */
   docsIcon(host: string, cwd: string): Promise<DocIconReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_ICON)) return Promise.resolve({ ok: false, oldRelay: true, error: `${LIVE_OLD_RELAY}(${host} relay 가 옛 버전이라 대표 이미지를 찾지 못합니다)` });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_ICON)) return Promise.resolve({ ok: false, oldRelay: true, error: t("coreWork.ccOldRelayLive", { host, what: t("coreWork.ccOwIcon") }) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `doci:${cmdId}`, { t: "docs.icon", cmdId, cwd }, DOCS_WAIT_MS);
   }
@@ -383,7 +387,7 @@ export class RelayHub {
 
   /** relay 가 herdr 상태를 지금 다시 보내게 한다(snapshot). relay 가 refresh 를 알아야 한다. */
   refresh(host: string): Promise<Delivery> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_REFRESH)) return Promise.resolve({ ok: false, error: oldRelay(host, "새로고침을 못 합니다") });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_REFRESH)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwRefresh")) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `cmd:${cmdId}`, { t: "refresh", cmdId }, 10_000);
   }
@@ -397,15 +401,15 @@ export class RelayHub {
   /** 세션 모델을 그 세션만 바꾼다(relay 가 /model 선택 창에서 고르고 s — @otto/shared cc-model.ts). relay 가 cc.model 을 알아야 한다 */
   /** 세션 effort 를 그 세션만 바꾼다(relay caps cc.effort 일 때만 — /effort 슬라이더에서 s) */
   setEffort(host: string, pane: string, level: EffortLevel): Promise<EffortReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_EFFORT)) return Promise.resolve({ ok: false, error: oldRelay(host, "effort 를 바꾸지 못합니다") });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_EFFORT)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwEffort")) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `effort:${cmdId}`, { t: "effort.set", cmdId, pane, level }, 40_000);
   }
 
   /** label(「Fable 5.2」)은 relay 가 판 이름 고르기(cc.model.label)를 알 때만 보낸다 — 옛 relay 는 그 칸을 버려 종류의 첫 줄로 가 버리므로 보내지 않고 거절 */
   setModel(host: string, pane: string, family: ModelFamily, label?: string): Promise<ModelReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_MODEL)) return Promise.resolve({ ok: false, error: oldRelay(host, "모델을 바꾸지 못합니다") });
-    if (label && this.conns.has(host) && !this.hasCap(host, CAP_MODEL_LABEL)) return Promise.resolve({ ok: false, oldLabel: true, error: oldRelay(host, "판을 골라 바꾸지 못합니다(종류만)") });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_MODEL)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwModel")) });
+    if (label && this.conns.has(host) && !this.hasCap(host, CAP_MODEL_LABEL)) return Promise.resolve({ ok: false, oldLabel: true, error: oldRelay(host, t("coreWork.ccOwModelLabel")) });
     const cmdId = randomBytes(12).toString("base64url");
     // relay 쪽은 단계마다 최대 5초씩 기다린다(선택 창·커서·결과·확인 창) — 넉넉히
     return this.request(host, `model:${cmdId}`, { t: "model.set", cmdId, pane, family, ...(label ? { label } : {}) }, 40_000);
@@ -413,7 +417,7 @@ export class RelayHub {
 
   /** 세션 권한 모드를 바꾼다(relay 가 Shift+Tab 을 상태 줄이 그 모드가 될 때까지 — @otto/shared cc-mode.ts). relay 가 cc.mode 를 알아야 한다 */
   setMode(host: string, pane: string, mode: SettableMode): Promise<ModeReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_MODE)) return Promise.resolve({ ok: false, error: oldRelay(host, "권한 모드를 바꾸지 못합니다") });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_MODE)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwMode")) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `mode:${cmdId}`, { t: "mode.set", cmdId, pane, mode }, 30_000);
   }
@@ -446,7 +450,7 @@ export class RelayHub {
    * 수락이면 relay 가 수락 키를 보내고 입력칸·이름·첫 요청까지 기다리므로 넉넉히 기다린다.
    */
   answerTrust(host: string, trustId: string, accept: boolean): Promise<TrustReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_TRUST)) return Promise.resolve({ ok: false, error: oldRelay(host, "신뢰 질문 답을 받지 못합니다") });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_TRUST)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwTrust")) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `trust:${cmdId}`, { t: "session.trust", cmdId, trustId, accept }, 90_000);
   }
@@ -460,14 +464,14 @@ export class RelayHub {
   /** 쉬고 있는 세션에 /exit 를 보내 끝나게 한다(relay 가 herdr 상태를 다시 보고, Claude Code 가 빠져나갈 때까지 기다린다) */
   /** 세션 업데이트(relay caps cc.restart 일 때만): /exit → 같은 칸에서 claude --resume → 권한 모드 되돌림 */
   restartSession(host: string, pane: string, sessionId: string): Promise<RestartReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_RESTART)) return Promise.resolve({ ok: false, oldRelay: true, error: oldRelay(host, "세션을 업데이트하지 못합니다") });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_RESTART)) return Promise.resolve({ ok: false, oldRelay: true, error: oldRelay(host, t("coreWork.ccOwRestart")) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `restart:${cmdId}`, { t: "session.restart", cmdId, pane, sessionId }, 90_000);
   }
 
   /** 호스트의 Claude Code 설치 판 올리기(relay caps cc.restart 일 때만, npm -g) */
   updateInstall(host: string): Promise<InstallUpdateReply> {
-    if (this.conns.has(host) && !this.hasCap(host, CAP_RESTART)) return Promise.resolve({ ok: false, oldRelay: true, error: oldRelay(host, "Claude Code 를 올리지 못합니다") });
+    if (this.conns.has(host) && !this.hasCap(host, CAP_RESTART)) return Promise.resolve({ ok: false, oldRelay: true, error: oldRelay(host, t("coreWork.ccOwInstall")) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `install:${cmdId}`, { t: "cc.install.update", cmdId }, 300_000);
   }
@@ -481,11 +485,11 @@ export class RelayHub {
     const ws = this.conns.get(host);
     const local = ws ? undefined : this.locals.get(host);
     if (local) return Promise.resolve(local.answer(m)).then((r) => r as R, (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }) as R);
-    if (!ws) return Promise.resolve({ ok: false, error: `${host} relay 가 연결되어 있지 않습니다` } as R);
+    if (!ws) return Promise.resolve({ ok: false, error: t("coreWork.ccRelayNotConnected", { host }) } as R);
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.waiters.delete(key);
-        resolve({ ok: false, error: `${host} relay 응답 없음` } as R);
+        resolve({ ok: false, error: t("coreWork.ccRelayNoReply", { host }) } as R);
       }, timeoutMs);
       this.waiters.set(key, { resolve: resolve as (d: Reply) => void, timer });
       ws.send(JSON.stringify(m));
@@ -502,6 +506,7 @@ export class RelayHub {
 
   private accept(ws: WebSocket): void {
     let host: string | undefined;
+    // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
     const helloTimer = setTimeout(() => ws.close(RelayClose.unauthorized, "hello 없음"), 5000);
     const send = (m: CoreToRelay) => ws.send(JSON.stringify(m));
 
@@ -519,17 +524,20 @@ export class RelayHub {
         m = RelayToCore.parse(JSON.parse(String(data)));
       } catch {
         this.log(`relay 메시지 형식 오류${host ? ` (${host})` : ""}`);
+        // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
         if (!host) ws.close(RelayClose.protocol, "형식 오류");
         return;
       }
 
       if (!host) {
         if (m.t !== "hello") {
+          // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
           ws.close(RelayClose.unauthorized, "hello 먼저");
           return;
         }
         clearTimeout(helloTimer);
         if (m.protocol !== RELAY_PROTOCOL) {
+          // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
           ws.close(RelayClose.protocol, `프로토콜 ${RELAY_PROTOCOL} 이 필요함`);
           return;
         }
@@ -537,6 +545,7 @@ export class RelayHub {
         const ok = h && !h.revokedAt && safeEqual(h.tokenHash, hashToken(m.token));
         if (!ok) {
           this.repo.audit("core", "relay.auth_failed", m.host, { reason: !h ? "unknown_host" : h.revokedAt ? "revoked" : "bad_token" });
+          // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
           ws.close(RelayClose.unauthorized, "인증 실패");
           return;
         }
@@ -548,6 +557,7 @@ export class RelayHub {
           const old = this.conns.get(host);
           this.conns.set(host, ws);
           this.caps.set(host, new Set(m.caps ?? []));
+          // i18n-ignore — relay 에 보내는 소켓 닫기 까닭(운영 기록)
           old?.close(RelayClose.replaced, "새 연결로 바뀜");
           this.repo.audit("core", "relay.connected", host, { version: m.version, ...(m.caps?.length ? { caps: m.caps } : {}) });
           this.log(`relay 연결: ${host} v${m.version}`);
@@ -607,22 +617,22 @@ export class RelayHub {
         this.sink?.permClosed(host, m.reqId, m.reason);
         return;
       case "perm.delivered":
-        this.settle(`perm:${m.reqId}`, m.ok ? { ok: true } : { ok: false, error: m.error ?? "전달 실패" });
+        this.settle(`perm:${m.reqId}`, m.ok ? { ok: true } : { ok: false, error: m.error ?? t("coreWork.ccDeliverFailed") });
         return;
       case "prompt.result":
-        this.settle(`cmd:${m.cmdId}`, m.ok ? { ok: true } : { ok: false, error: m.error ?? "전송 실패" });
+        this.settle(`cmd:${m.cmdId}`, m.ok ? { ok: true } : { ok: false, error: m.error ?? t("coreWork.ccSendFailed") });
         return;
       case "mode.result":
-        this.settle(`mode:${m.cmdId}`, m.ok && m.mode ? { ok: true, mode: m.mode, changed: m.changed ?? true } : { ok: false, error: m.error ?? "모드를 바꾸지 못했습니다", ...(m.mode ? { mode: m.mode } : {}) });
+        this.settle(`mode:${m.cmdId}`, m.ok && m.mode ? { ok: true, mode: m.mode, changed: m.changed ?? true } : { ok: false, error: m.error ?? t("coreWork.ccModeFailed"), ...(m.mode ? { mode: m.mode } : {}) });
         return;
       case "effort.result":
-        this.settle(`effort:${m.cmdId}`, m.ok && m.level ? { ok: true, level: m.level, changed: m.changed ?? true } : { ok: false, error: m.error ?? "effort 를 바꾸지 못했습니다" });
+        this.settle(`effort:${m.cmdId}`, m.ok && m.level ? { ok: true, level: m.level, changed: m.changed ?? true } : { ok: false, error: m.error ?? t("coreWork.ccEffortFailed") });
         return;
       case "model.result":
-        this.settle(`model:${m.cmdId}`, m.ok && m.model ? { ok: true, model: m.model, changed: m.changed ?? true, ...(m.labels ? { labels: m.labels } : {}), ...(m.rows ? { rows: m.rows } : {}) } : { ok: false, error: m.error ?? "모델을 바꾸지 못했습니다" });
+        this.settle(`model:${m.cmdId}`, m.ok && m.model ? { ok: true, model: m.model, changed: m.changed ?? true, ...(m.labels ? { labels: m.labels } : {}), ...(m.rows ? { rows: m.rows } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccModelFailed") });
         return;
       case "transcript.result":
-        this.settle(`tr:${m.cmdId}`, m.ok && m.page ? { ok: true, page: m.page } : { ok: false, error: m.error ?? "기록을 읽지 못했습니다" });
+        this.settle(`tr:${m.cmdId}`, m.ok && m.page ? { ok: true, page: m.page } : { ok: false, error: m.error ?? t("coreWork.ccTranscriptFailed") });
         return;
       case "shell.output":
         this.shellSink?.output(host, m.shellId, Buffer.from(m.data, "utf8"), m.replay);
@@ -649,26 +659,26 @@ export class RelayHub {
         this.settle(
           `doc:${m.cmdId}`,
           // relay 의 notFound(파일이 둘 다 없음)는 "아직 없음" — 실패가 아니라 빈 값
-          m.ok && m.doc ? { ok: true, doc: m.doc } : m.notFound ? { ok: true, doc: null } : { ok: false, error: m.error ?? "상태 문서를 읽지 못했습니다" },
+          m.ok && m.doc ? { ok: true, doc: m.doc } : m.notFound ? { ok: true, doc: null } : { ok: false, error: m.error ?? t("coreWork.ccStatusDocFailed") },
         );
         return;
       case "live.result":
-        this.settle(`live:${m.cmdId}`, m.ok && m.live ? { ok: true, live: m.live } : { ok: false, error: m.error ?? "화면을 읽지 못했습니다" });
+        this.settle(`live:${m.cmdId}`, m.ok && m.live ? { ok: true, live: m.live } : { ok: false, error: m.error ?? t("coreWork.ccLiveFailed") });
         return;
       case "commands.result":
-        this.settle(`cmds:${m.cmdId}`, m.ok && m.items ? { ok: true, items: m.items } : { ok: false, error: m.error ?? "명령 목록을 읽지 못했습니다" });
+        this.settle(`cmds:${m.cmdId}`, m.ok && m.items ? { ok: true, items: m.items } : { ok: false, error: m.error ?? t("coreWork.ccCommandsFailed") });
         return;
       case "docs.read.result":
         this.settle(
           `docr:${m.cmdId}`,
           !m.ok || !m.status
-            ? { ok: false, error: m.error ?? "문서를 읽지 못했습니다" }
+            ? { ok: false, error: m.error ?? t("coreWork.ccDocFailed") }
             : m.status === "ok"
               ? m.text === undefined
-                ? { ok: false, error: "문서를 읽지 못했습니다" }
+                ? { ok: false, error: t("coreWork.ccDocFailed") }
                 : { ok: true, status: "ok", text: m.text, ...(m.truncated ? { truncated: true } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.mtime ? { mtime: m.mtime } : {}) }
               : m.status === "denied"
-                ? { ok: true, status: "denied", reason: m.reason ?? "열 수 없는 문서입니다", ...(m.binary ? { binary: true } : {}), ...(m.size !== undefined ? { size: m.size } : {}) }
+                ? { ok: true, status: "denied", reason: m.reason ?? t("coreWork.ccDocDenied"), ...(m.binary ? { binary: true } : {}), ...(m.size !== undefined ? { size: m.size } : {}) }
                 : { ok: true, status: "missing" },
         );
         return;
@@ -676,9 +686,9 @@ export class RelayHub {
         this.settle(
           `memo:${m.cmdId}`,
           !m.ok || !m.status
-            ? { ok: false, error: m.error ?? "메모를 다루지 못했습니다" }
+            ? { ok: false, error: m.error ?? t("coreWork.ccMemoFailed") }
             : m.status === "denied"
-              ? { ok: true, status: "denied", reason: m.reason ?? "다룰 수 없는 메모입니다" }
+              ? { ok: true, status: "denied", reason: m.reason ?? t("coreWork.ccMemoDenied") }
               : m.status === "conflict"
                 ? { ok: true, status: "conflict", ...(m.sha256 ? { sha256: m.sha256 } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.mtime ? { mtime: m.mtime } : {}) }
                 : m.status === "ok"
@@ -699,45 +709,45 @@ export class RelayHub {
         this.settle(
           `docd:${m.cmdId}`,
           !m.ok
-            ? { ok: false, error: m.error ?? "폴더 목록을 읽지 못했습니다" }
+            ? { ok: false, error: m.error ?? t("coreWork.ccDirFailed") }
             : m.status === "missing"
               ? { ok: true, status: "missing" }
               : m.status === "denied"
-                ? { ok: true, status: "denied", reason: m.reason ?? "열 수 없는 폴더입니다" }
+                ? { ok: true, status: "denied", reason: m.reason ?? t("coreWork.ccDirDenied") }
                 : m.entries
                   ? { ok: true, status: "ok", entries: m.entries, truncated: m.truncated ?? false }
-                  : { ok: false, error: "폴더 목록을 읽지 못했습니다" },
+                  : { ok: false, error: t("coreWork.ccDirFailed") },
         );
         return;
       case "docs.icon.result":
-        this.settle(`doci:${m.cmdId}`, m.ok ? { ok: true, path: m.path ?? null } : { ok: false, error: m.error ?? "대표 이미지를 찾지 못했습니다" });
+        this.settle(`doci:${m.cmdId}`, m.ok ? { ok: true, path: m.path ?? null } : { ok: false, error: m.error ?? t("coreWork.ccIconFailed") });
         return;
       case "files.result":
-        this.settle(`files:${m.cmdId}`, m.ok ? { ok: true, r: m.r } : { ok: false, error: m.error ?? "파일을 읽지 못했습니다" });
+        this.settle(`files:${m.cmdId}`, m.ok ? { ok: true, r: m.r } : { ok: false, error: m.error ?? t("coreWork.ccFileReadFailed") });
         return;
       case "session.restart.result":
         this.settle(
           `restart:${m.cmdId}`,
           m.ok
             ? { ok: true, ...(m.version ? { version: m.version } : {}), ...(m.mode ? { mode: m.mode } : {}), ...(m.modeRestored !== undefined ? { modeRestored: m.modeRestored } : {}), ...(m.note ? { note: m.note } : {}) }
-            : { ok: false, error: m.error ?? "세션을 다시 띄우지 못했습니다" },
+            : { ok: false, error: m.error ?? t("coreWork.ccRestartFailed") },
         );
         return;
       case "cc.install.update.result":
-        this.settle(`install:${m.cmdId}`, m.ok ? { ok: true, ...(m.installed ? { installed: m.installed } : {}) } : { ok: false, error: m.error ?? "Claude Code 를 올리지 못했습니다" });
+        this.settle(`install:${m.cmdId}`, m.ok ? { ok: true, ...(m.installed ? { installed: m.installed } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccInstallFailed") });
         return;
       case "cc.install":
         this.sink?.install(host, m);
         return;
       case "session.exit.result":
-        this.settle(`ex:${m.cmdId}`, m.ok ? { ok: true, tabClosed: m.tabClosed ?? false, ...(m.note ? { note: m.note } : {}) } : { ok: false, error: m.error ?? "세션을 닫지 못했습니다" });
+        this.settle(`ex:${m.cmdId}`, m.ok ? { ok: true, tabClosed: m.tabClosed ?? false, ...(m.note ? { note: m.note } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccExitFailed") });
         return;
       case "session.start.result":
         this.settle(
           `st:${m.cmdId}`,
           m.ok && m.pane
             ? { ok: true, pane: m.pane, ...(m.note ? { note: m.note } : {}), ...(m.workspace ? { workspace: m.workspace } : {}), ...(m.worktreePath ? { worktreePath: m.worktreePath } : {}) }
-            : { ok: false, error: m.error ?? "세션을 띄우지 못했습니다", ...(!m.ok && m.trust ? { trust: m.trust } : {}) },
+            : { ok: false, error: m.error ?? t("coreWork.ccStartFailed"), ...(!m.ok && m.trust ? { trust: m.trust } : {}) },
         );
         return;
       case "session.trust.result":
@@ -748,10 +758,10 @@ export class RelayHub {
             : m.ok && m.outcome === "declined"
               ? { ok: true, outcome: "declined" }
               : m.outcome === "mismatch"
-                ? { ok: false, outcome: "mismatch", error: "화면이 신뢰 질문이 아니라 아무 키도 누르지 않았습니다(터미널에서 먼저 답했거나 탭이 바뀜)" }
+                ? { ok: false, outcome: "mismatch", error: t("coreWork.ccTrustMismatch") }
                 : m.outcome === "gone"
-                  ? { ok: false, outcome: "gone", error: "relay 가 이 신뢰 질문을 모릅니다(이미 닫았거나 relay 가 다시 켜짐)" }
-                  : { ok: false, error: m.error ?? "신뢰 답을 전하지 못했습니다" },
+                  ? { ok: false, outcome: "gone", error: t("coreWork.ccTrustGone") }
+                  : { ok: false, error: m.error ?? t("coreWork.ccTrustSendFailed") },
         );
         return;
     }

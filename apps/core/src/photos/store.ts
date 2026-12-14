@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import path from "node:path";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import { normExtId } from "../records/store.ts";
 
 export const PHOTO_EXTS = ["jpg", "png", "gif", "webp", "heic"] as const;
@@ -117,7 +118,7 @@ function optInt(v: unknown, label: string): number | null | undefined {
   if (v === undefined) return undefined;
   if (v === null || v === "") return null;
   const n = Number(v);
-  if (!Number.isInteger(n) || n <= 0 || n > 100_000) throw new PhotoError("invalid", `${label} 은 양의 정수예요`);
+  if (!Number.isInteger(n) || n <= 0 || n > 100_000) throw new PhotoError("invalid", t("coreWork.recordsPhotoErrPosInt", { label }));
   return n;
 }
 
@@ -125,7 +126,7 @@ function optTaken(v: unknown): string | null | undefined {
   if (v === undefined) return undefined;
   if (v === null || v === "") return null;
   const s = String(v).trim();
-  if (!TAKEN_RE.test(s)) throw new PhotoError("invalid", "찍은 때는 YYYY-MM-DD 또는 ISO 시각이에요");
+  if (!TAKEN_RE.test(s)) throw new PhotoError("invalid", t("coreWork.recordsPhotoErrTaken"));
   return s;
 }
 
@@ -207,18 +208,18 @@ export class PhotoStore {
     if ((kind === null || kind === "") && (id === null || id === "" || id === undefined)) return null;
     const k = typeof kind === "string" ? kind.trim() : "";
     const n = Number(id);
-    if (!k || !Number.isInteger(n) || n <= 0) throw new PhotoError("invalid", "붙일 기록은 recordKind(앱 이름)·recordId(줄 번호) 둘 다 필요해요");
+    if (!k || !Number.isInteger(n) || n <= 0) throw new PhotoError("invalid", t("coreWork.recordsPhotoErrAttach"));
     const r = this.lookup ? this.lookup(k, n) : "ok";
-    if (r === "unknown_app") throw new PhotoError("invalid", `기록 앱이 없어요: ${k}`);
-    if (r === "not_found") throw new PhotoError("invalid", `${k} ${n}번 기록이 없어요`);
+    if (r === "unknown_app") throw new PhotoError("invalid", t("coreWork.recordsErrNoApp", { app: k }));
+    if (r === "not_found") throw new PhotoError("invalid", t("coreWork.recordsPhotoErrNoRecord", { kind: k, n }));
     return { kind: k, id: n };
   }
 
   private lineCheck(v: unknown): number | null {
     if (v === undefined || v === null || v === "") return null;
     const n = Number(v);
-    if (!Number.isInteger(n) || n <= 0) throw new PhotoError("invalid", "sourceLineId 는 줄 번호예요");
-    if (!this.db.prepare("SELECT 1 FROM record_lines WHERE id = ?").get(n)) throw new PhotoError("invalid", `한 줄 ${n}번이 없어요`);
+    if (!Number.isInteger(n) || n <= 0) throw new PhotoError("invalid", t("coreWork.recordsPhotoErrSourceLine"));
+    if (!this.db.prepare("SELECT 1 FROM record_lines WHERE id = ?").get(n)) throw new PhotoError("invalid", t("coreWork.recordsErrNoLine", { n }));
     return n;
   }
 
@@ -228,10 +229,10 @@ export class PhotoStore {
    */
   add(input: PhotoInput, o: { actor?: string; extId?: unknown; sourceLineId?: unknown } = {}): { photo: Photo; created: boolean } {
     const b = input.bytes;
-    if (!b.length) throw new PhotoError("invalid", "빈 파일이에요");
-    if (b.length > PHOTO_MAX_BYTES) throw new PhotoError("too_large", `사진은 ${PHOTO_MAX_BYTES / 1024 / 1024}MB 까지예요`);
+    if (!b.length) throw new PhotoError("invalid", t("coreWork.recordsPhotoErrEmpty"));
+    if (b.length > PHOTO_MAX_BYTES) throw new PhotoError("too_large", t("coreWork.recordsPhotoErrTooLarge", { mb: PHOTO_MAX_BYTES / 1024 / 1024 }));
     const ext = sniffPhoto(b);
-    if (!ext) throw new PhotoError("unsupported", "사진 형식(jpg·png·gif·webp·heic)이 아니에요");
+    if (!ext) throw new PhotoError("unsupported", t("coreWork.recordsPhotoErrFormat"));
     const extId = normExtId(o.extId);
     const sha = createHash("sha256").update(b).digest("hex");
     const attach = this.attachCheck(input.recordKind, input.recordId);
@@ -252,19 +253,19 @@ export class PhotoStore {
       return { photo: this.get(same.id)!, created: false };
     }
     const size = photoSize(b, ext);
-    const width = optInt(input.width, "가로") ?? size?.width ?? null;
-    const height = optInt(input.height, "세로") ?? size?.height ?? null;
+    const width = optInt(input.width, t("coreWork.recordsPhotoWidth")) ?? size?.width ?? null;
+    const height = optInt(input.height, t("coreWork.recordsPhotoHeight")) ?? size?.height ?? null;
     const line = this.lineCheck(o.sourceLineId);
     const [yy, mm] = takenAt ? [takenAt.slice(0, 4), takenAt.slice(5, 7)] : kstYearMonth(new Date());
     const rel = `${yy}/${mm}/${sha}.${ext}`;
     this.writeFile(rel, b);
-    const t = now();
+    const ts = now();
     const r = this.db
       .prepare(
         `INSERT INTO rec_photos (path, sha256, ext, bytes, taken_at, width, height, caption, record_kind, record_id, source_line_id, ext_id, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(rel, sha, ext, b.length, takenAt ?? null, width, height, caption ?? "", attach?.kind ?? null, attach?.id ?? null, line, extId, t, t);
+      .run(rel, sha, ext, b.length, takenAt ?? null, width, height, caption ?? "", attach?.kind ?? null, attach?.id ?? null, line, extId, ts, ts);
     const id = Number(r.lastInsertRowid);
     this.changed(o.actor ?? "me", "added", id, { sha: sha.slice(0, 12), bytes: b.length, ext, ...(attach ? { record: `${attach.kind}:${attach.id}` } : {}), ...(extId ? { extId } : {}), ...(line ? { sourceLineId: line } : {}) });
     return { photo: this.get(id)!, created: true };
@@ -277,9 +278,9 @@ export class PhotoStore {
     if (patch.caption !== undefined) fill.caption = patch.caption === null ? "" : String(patch.caption).slice(0, 2000);
     const taken = optTaken(patch.takenAt);
     if (taken !== undefined) fill.taken_at = taken;
-    const w = optInt(patch.width, "가로");
+    const w = optInt(patch.width, t("coreWork.recordsPhotoWidth"));
     if (w !== undefined) fill.width = w;
-    const h = optInt(patch.height, "세로");
+    const h = optInt(patch.height, t("coreWork.recordsPhotoHeight"));
     if (h !== undefined) fill.height = h;
     const attach = this.attachCheck(patch.recordKind, patch.recordId);
     if (attach !== undefined) Object.assign(fill, { record_kind: attach?.kind ?? null, record_id: attach?.id ?? null });
@@ -330,23 +331,23 @@ export class PhotoStore {
 
   /** 상대 경로 → 절대 경로(모양 검사만, 파일이 없어도 됨). 틀리면 PhotoError bad_path */
   resolvePath(rel: string): string {
-    if (typeof rel !== "string" || rel.length > 100 || rel.includes("\0") || rel.includes("\\")) throw new PhotoError("bad_path", "사진 경로가 아니에요");
+    if (typeof rel !== "string" || rel.length > 100 || rel.includes("\0") || rel.includes("\\")) throw new PhotoError("bad_path", t("coreWork.recordsPhotoErrBadPath"));
     const parts = rel.split("/");
-    if (parts.length !== 3 || !YEAR_RE.test(parts[0]!) || !MONTH_RE.test(parts[1]!) || !NAME_RE.test(parts[2]!)) throw new PhotoError("bad_path", "사진 경로는 YYYY/MM/<sha256>.<ext> 예요");
+    if (parts.length !== 3 || !YEAR_RE.test(parts[0]!) || !MONTH_RE.test(parts[1]!) || !NAME_RE.test(parts[2]!)) throw new PhotoError("bad_path", t("coreWork.recordsPhotoErrPathShape"));
     const abs = path.resolve(this.root, ...parts);
     const r = path.relative(this.root, abs);
-    if (!r || r.startsWith("..") || path.isAbsolute(r)) throw new PhotoError("bad_path", "사진 폴더 밖이에요");
+    if (!r || r.startsWith("..") || path.isAbsolute(r)) throw new PhotoError("bad_path", t("coreWork.recordsPhotoErrOutside"));
     return abs;
   }
 
   /** 읽을 파일의 실제 경로. 모양 검사 + 심볼릭 링크를 따라간 실제 경로도 photos 폴더 안이어야 한다. 없으면 not_found */
   resolveFile(rel: string): string {
     const abs = this.resolvePath(rel);
-    if (!existsSync(abs)) throw new PhotoError("not_found", "사진 파일이 없어요");
+    if (!existsSync(abs)) throw new PhotoError("not_found", t("coreWork.recordsPhotoErrNoFile"));
     const realRoot = realpathSync(this.root);
     const real = realpathSync(abs);
     const r = path.relative(realRoot, real);
-    if (!r || r.startsWith("..") || path.isAbsolute(r)) throw new PhotoError("bad_path", "사진 폴더 밖이에요");
+    if (!r || r.startsWith("..") || path.isAbsolute(r)) throw new PhotoError("bad_path", t("coreWork.recordsPhotoErrOutside"));
     return real;
   }
 

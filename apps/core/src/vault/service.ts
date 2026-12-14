@@ -6,6 +6,7 @@
 // - 값 읽기(reveal)는 한 번마다 감사 로그 vault.read 한 줄(값 없음, via api·agent). 쓰기는 vault.created·updated·deleted(칸 이름만).
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t as tr } from "../i18n.ts";
 import { normExtId } from "../records/store.ts";
 import { decrypt, encrypt, keyFingerprint, parseKey, VAULT_KEY_NAME, VaultDecryptError, VaultKeyFormatError, type VaultKey } from "./crypto.ts";
 
@@ -17,13 +18,13 @@ export const VAULT_KINDS = ["password", "pin", "card", "bank", "key", "note", "o
 export type VaultKind = (typeof VAULT_KINDS)[number];
 /** 화면 글(나날로그에는 종류 칸이 없었다 — 가져오기는 password) */
 export const VAULT_KIND_LABELS: Record<VaultKind, string> = {
-  password: "비밀번호",
+  password: "비밀번호", // i18n-ignore — 도구 글(모델)·한국어 입력 맞춰 보기(asKind)에 쓰는 낱말, 웹은 제 글을 씀
   pin: "PIN",
-  card: "카드",
-  bank: "계좌",
-  key: "열쇠·토큰",
-  note: "비밀 메모",
-  other: "그 밖",
+  card: "카드", // i18n-ignore — 도구 글(모델)·한국어 입력 맞춰 보기(asKind)에 쓰는 낱말, 웹은 제 글을 씀
+  bank: "계좌", // i18n-ignore — 도구 글(모델)·한국어 입력 맞춰 보기(asKind)에 쓰는 낱말, 웹은 제 글을 씀
+  key: "열쇠·토큰", // i18n-ignore — 도구 글(모델)·한국어 입력 맞춰 보기(asKind)에 쓰는 낱말, 웹은 제 글을 씀
+  note: "비밀 메모", // i18n-ignore — 도구 글(모델)·한국어 입력 맞춰 보기(asKind)에 쓰는 낱말, 웹은 제 글을 씀
+  other: "그 밖", // i18n-ignore — 도구 글(모델)·한국어 입력 맞춰 보기(asKind)에 쓰는 낱말, 웹은 제 글을 씀
 };
 
 const FP_KV = "vault.key_fp";
@@ -60,11 +61,20 @@ export interface VaultInput {
 }
 
 export type VaultUnavailableReason = "no_key" | "bad_key" | "wrong_key" | "key_error";
+/** 화면 글(주인 언어 — 부를 때 읽는다) */
 export const VAULT_REASON_TEXT: Record<VaultUnavailableReason, string> = {
-  no_key: "보관함 열쇠가 없어요. 맥에서 `node scripts/vault-key.mjs` 로 열쇠를 만들거나 `--import` 로 복구 문구를 넣어 주세요.",
-  bad_key: "Keychain 의 보관함 열쇠 모양이 틀려요. 복구 문구로 다시 넣어 주세요(`node scripts/vault-key.mjs --import`).",
-  wrong_key: "보관함을 처음 만든 열쇠와 다른 열쇠예요. 그 열쇠의 복구 문구로 되살려 주세요.",
-  key_error: "Keychain 에서 보관함 열쇠를 읽지 못했어요.",
+  get no_key() {
+    return tr("coreWork.workVaultNoKey");
+  },
+  get bad_key() {
+    return tr("coreWork.workVaultBadKey");
+  },
+  get wrong_key() {
+    return tr("coreWork.workVaultWrongKey");
+  },
+  get key_error() {
+    return tr("coreWork.workVaultKeyError");
+  },
 };
 
 /** 열쇠가 없어 보관함을 못 씀(API 503) */
@@ -108,15 +118,15 @@ function asKind(v: unknown): VaultKind | undefined {
   if ((VAULT_KINDS as readonly string[]).includes(s)) return s as VaultKind;
   const byLabel = (Object.entries(VAULT_KIND_LABELS) as [VaultKind, string][]).find(([, l]) => l === s);
   if (byLabel) return byLabel[0];
-  throw new VaultError("invalid", `종류는 ${VAULT_KINDS.join("·")} 중 하나예요`);
+  throw new VaultError("invalid", tr("coreWork.workVaultBadKind", { kinds: VAULT_KINDS.join("·") }));
 }
 
 function asText(v: unknown, label: string, max: number): string | undefined {
   if (v === undefined) return undefined;
   if (v === null) return "";
-  if (typeof v !== "string" && typeof v !== "number") throw new VaultError("invalid", `${label} 은 글자여야 해요`);
+  if (typeof v !== "string" && typeof v !== "number") throw new VaultError("invalid", tr("coreWork.workVaultNotText", { label }));
   const s = String(v);
-  if (s.length > max) throw new VaultError("invalid", `${label} 이 너무 길어요(${max}자까지)`);
+  if (s.length > max) throw new VaultError("invalid", tr("coreWork.workVaultTooLong", { label, max }));
   return s;
 }
 
@@ -215,8 +225,8 @@ export class VaultService {
   private lineCheck(v: unknown): number | null {
     if (v === undefined || v === null || v === "") return null;
     const n = Number(v);
-    if (!Number.isInteger(n) || n <= 0) throw new VaultError("invalid", "sourceLineId 는 줄 번호예요");
-    if (!this.db.prepare("SELECT 1 FROM record_lines WHERE id = ?").get(n)) throw new VaultError("invalid", `한 줄 ${n}번이 없어요`);
+    if (!Number.isInteger(n) || n <= 0) throw new VaultError("invalid", tr("coreWork.workVaultBadLineId"));
+    if (!this.db.prepare("SELECT 1 FROM record_lines WHERE id = ?").get(n)) throw new VaultError("invalid", tr("coreWork.workVaultNoLine", { n }));
     return n;
   }
 
@@ -227,11 +237,11 @@ export class VaultService {
   }
 
   private plainFields(input: VaultInput, mode: "create" | "patch") {
-    const title = asText(input.title, "이름", 200)?.trim();
-    if (mode === "create" && !title) throw new VaultError("invalid", "이름(서비스)이 필요해요");
-    if (mode === "patch" && title !== undefined && !title) throw new VaultError("invalid", "이름(서비스)은 비울 수 없어요");
+    const title = asText(input.title, tr("coreWork.workVaultFieldTitle"), 200)?.trim();
+    if (mode === "create" && !title) throw new VaultError("invalid", tr("coreWork.workVaultTitleRequired"));
+    if (mode === "patch" && title !== undefined && !title) throw new VaultError("invalid", tr("coreWork.workVaultTitleEmpty"));
     const date = input.date === undefined ? undefined : input.date === null || input.date === "" ? null : String(input.date);
-    if (date && !ISO_DATE.test(date)) throw new VaultError("invalid", "적은 날은 YYYY-MM-DD 예요");
+    if (date && !ISO_DATE.test(date)) throw new VaultError("invalid", tr("coreWork.workVaultBadDate"));
     return { title, kind: asKind(input.kind), tags: asTags(input.tags), date };
   }
 
@@ -243,12 +253,12 @@ export class VaultService {
   async create(input: VaultInput, o: { actor?: string; extId?: unknown; sourceLineId?: unknown } = {}): Promise<VaultItemMeta> {
     const p = this.plainFields(input, "create");
     const secret: VaultSecret = {
-      value: asText(input.value, "값", VALUE_MAX) ?? "",
-      account: asText(input.account, "계정", 500) ?? "",
-      note: asText(input.note, "메모", VALUE_MAX) ?? "",
+      value: asText(input.value, tr("coreWork.workVaultFieldValue"), VALUE_MAX) ?? "",
+      account: asText(input.account, tr("coreWork.workVaultFieldAccount"), 500) ?? "",
+      note: asText(input.note, tr("coreWork.workVaultFieldNote"), VALUE_MAX) ?? "",
     };
     const extId = normExtId(o.extId);
-    if (extId && this.getByExtId(extId)) throw new VaultError("invalid", `같은 ext_id 가 이미 있어요: ${extId}`);
+    if (extId && this.getByExtId(extId)) throw new VaultError("invalid", tr("coreWork.workVaultDupExtId", { id: extId }));
     const line = this.lineCheck(o.sourceLineId);
     const s = await this.seal(secret);
     const t = now();
@@ -281,9 +291,9 @@ export class VaultService {
     if (input.value !== undefined || input.account !== undefined || input.note !== undefined) {
       const old = this.open(cur, await this.key());
       const s = await this.seal({
-        value: asText(input.value, "값", VALUE_MAX) ?? old.value,
-        account: asText(input.account, "계정", 500) ?? old.account,
-        note: asText(input.note, "메모", VALUE_MAX) ?? old.note,
+        value: asText(input.value, tr("coreWork.workVaultFieldValue"), VALUE_MAX) ?? old.value,
+        account: asText(input.account, tr("coreWork.workVaultFieldAccount"), 500) ?? old.account,
+        note: asText(input.note, tr("coreWork.workVaultFieldNote"), VALUE_MAX) ?? old.note,
       });
       put("ciphertext", s.ciphertext);
       put("iv", s.iv);
@@ -300,7 +310,7 @@ export class VaultService {
   /** ext_id 로 넣거나 고치기(가져오기 다시 돌리기 — U47b). 같은 ext_id 로 몇 번을 돌려도 한 줄 */
   async upsertByExtId(extId: unknown, input: VaultInput, o: { actor?: string; sourceLineId?: unknown } = {}): Promise<{ item: VaultItemMeta; created: boolean }> {
     const e = normExtId(extId);
-    if (!e) throw new VaultError("invalid", "ext_id 가 비었어요");
+    if (!e) throw new VaultError("invalid", tr("coreWork.workVaultEmptyExtId"));
     const cur = this.getByExtId(e);
     if (cur) return { item: (await this.update(cur.id, input, o))!, created: false };
     return { item: await this.create(input, { ...o, extId: e }), created: true };
@@ -322,7 +332,7 @@ export class VaultService {
         keyVersion: r.key_version as number,
       });
     } catch (e) {
-      if (e instanceof VaultDecryptError) throw new VaultError("decrypt_failed", e.message);
+      if (e instanceof VaultDecryptError) throw new VaultError("decrypt_failed", e.versions ? tr("coreWork.workVaultKeyVersion", e.versions) : tr("coreWork.workVaultCantOpen"));
       throw e;
     }
     const j = JSON.parse(text) as Partial<VaultSecret>;
@@ -335,7 +345,7 @@ export class VaultService {
    */
   async reveal(id: number, o: { actor: string; via: "api" | "agent" | "script"; threadId?: string }): Promise<VaultItemMeta & VaultSecret> {
     const r = this.db.prepare("SELECT * FROM vault_items WHERE id = ?").get(id) as Row | undefined;
-    if (!r) throw new VaultError("not_found", `보관함 ${id}번이 없어요`);
+    if (!r) throw new VaultError("not_found", tr("coreWork.workVaultNotFound", { id }));
     const k = await this.key();
     const detail = { id, title: r.title as string, via: o.via, ...(o.threadId ? { threadId: o.threadId } : {}) };
     try {

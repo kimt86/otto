@@ -11,6 +11,7 @@
 // 여러 기록 만들기는 트랜잭션으로 묶지 않는다(운동 세트 쓰기가 제 트랜잭션을 연다) — 중간에 뜻밖의 오류가 나면 그 줄로 만든 것을 지워 되돌린다.
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import type { CustomStore } from "./custom.ts";
 import { modelAppSpecs, sanitizeModelAnswer, type LineModel } from "./line-model.ts";
 import { parseLineByRules, placeOf, type LinePlan, type PlanItem } from "./line-parse.ts";
@@ -69,7 +70,7 @@ export class LineError extends Error {
   }
 }
 
-const won = (n: unknown) => (typeof n === "number" ? `${n.toLocaleString("en-US")}원` : "");
+const won = (n: unknown) => (typeof n === "number" ? t("coreWork.recordsLineWon", { n: n.toLocaleString("en-US") }) : "");
 
 /** 만든 기록 한 마디 */
 export function describeRecord(app: string, label: string, row: Record<string, unknown>, registry: RecordRegistry): string {
@@ -85,9 +86,9 @@ export function describeRecord(app: string, label: string, row: Record<string, u
     const kind = WORKOUT_KINDS.find((k) => k.value === row.kind)?.label ?? "";
     const km = typeof row.distanceM === "number" ? `${Math.round(row.distanceM) / 1000}km` : "";
     const dur = typeof row.durationS === "number" ? durText(row.durationS) : "";
-    const sets = Array.isArray(row.sets) && row.sets.length ? `${row.sets.length}세트` : "";
+    const sets = Array.isArray(row.sets) && row.sets.length ? t("coreWork.recordsLineSets", { count: row.sets.length }) : "";
     const pace = row.kind === "run" && typeof row.paceSecPerKm === "number" ? fmtPace(row.paceSecPerKm) : "";
-    const body = [typeof row.weightKg === "number" ? `${row.weightKg}kg` : "", typeof row.fatPct === "number" ? `체지방 ${row.fatPct}%` : ""];
+    const body = [typeof row.weightKg === "number" ? `${row.weightKg}kg` : "", typeof row.fatPct === "number" ? t("coreWork.recordsLineFatPct", { pct: row.fatPct }) : ""];
     bits = [kind, String(row.title ?? ""), km, dur, pace, sets, ...body];
   } else {
     const def = registry.get(app);
@@ -96,8 +97,8 @@ export function describeRecord(app: string, label: string, row: Record<string, u
     const body = typeof row.bodyMd === "string" ? row.bodyMd.replace(/\s+/g, " ").trim() : "";
     bits = [title || (body.length > 20 ? `${body.slice(0, 20)}…` : body)];
   }
-  const t = bits.filter(Boolean).join(" ");
-  return t ? `${label}(${t})` : label;
+  const joined = bits.filter(Boolean).join(" ");
+  return joined ? `${label}(${joined})` : label;
 }
 
 /** parsed_json.matched → 맞춘 운동 목록(꼴이 틀린 것은 버림) */
@@ -114,7 +115,7 @@ function durText(s: number): string {
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = Math.round(s % 60);
-  return [h ? `${h}시간` : "", m ? `${m}분` : "", sec ? `${sec}초` : ""].filter(Boolean).join(" ") || "0분";
+  return [h ? t("coreWork.recordsLineHours", { n: h }) : "", m ? t("coreWork.recordsLineMinutes", { n: m }) : "", sec ? t("coreWork.recordsLineSeconds", { n: sec }) : ""].filter(Boolean).join(" ") || t("coreWork.recordsLineMinutes", { n: 0 });
 }
 
 export class LineService {
@@ -220,10 +221,10 @@ export class LineService {
     const added = made.filter((m) => !m.matched);
     const merged = made.filter((m) => m.matched);
     const parts = [
-      ...(added.length ? [`${added.map((m) => m.text).join(" · ")}에 넣었어요`] : []),
-      ...(merged.length ? [`${merged.map((m) => m.text).join(" · ")}은 이미 있는 운동 기록에 맞췄어요`] : []),
+      ...(added.length ? [t("coreWork.recordsLineAdded", { what: added.map((m) => m.text).join(" · ") })] : []),
+      ...(merged.length ? [t("coreWork.recordsLineMerged", { what: merged.map((m) => m.text).join(" · ") })] : []),
     ];
-    const notice = parts.length ? parts.join(" · ") : "어디에 넣을지 못 알아들었어요 — 기록 앱에서 직접 넣어 주세요";
+    const notice = parts.length ? parts.join(" · ") : t("coreWork.recordsLineNotUnderstood");
     if (made.length) this.d.repo.audit(actor, "records.line.applied", `line:${line.id}`, { id: line.id, apps: made.map((m) => m.app), count: made.length, ...(merged.length ? { matched: merged.length } : {}) });
     this.d.bus?.publish("records.line", { id: line.id, status: line.status, notice, made: made.map(({ app, id }) => ({ app, id })) });
     return { line, made, notice };
@@ -232,15 +233,15 @@ export class LineService {
   /** 되돌리기: 그 줄로 만든 기록을 모두 지우고 status=undone. applied 인 줄만 */
   undo(lineId: number, actor = "me"): UndoResult {
     const line = this.d.records.getLine(lineId);
-    if (!line) throw new LineError("not_found", `한 줄 ${lineId}번이 없어요`);
-    if (line.status !== "applied") throw new LineError("conflict", line.status === "undone" ? "이미 되돌린 줄이에요" : "넣은 기록이 없는 줄이에요");
+    if (!line) throw new LineError("not_found", t("coreWork.recordsErrNoLine", { n: lineId }));
+    if (line.status !== "applied") throw new LineError("conflict", line.status === "undone" ? t("coreWork.recordsLineAlreadyUndone") : t("coreWork.recordsLineNothingApplied"));
     const deleted = this.removeAll(lineId, actor);
     // 워치 줄에 맞춘 것은 지우지 않고 이 한 줄로 채운 칸·세트만 비운다
     const matched = matchesOf(line.parsed);
     for (const m of matched) this.d.workout?.unmerge(m, actor);
     const after = this.d.records.setLineStatus(lineId, "undone", undefined, actor)!;
     this.d.repo.audit(actor, "records.line.undone", `line:${lineId}`, { id: lineId, deleted });
-    const notice = `되돌렸어요 — 기록 ${deleted}개를 지웠어요${matched.length ? ` · 맞춘 운동 기록 ${matched.length}개는 남겨 두었어요` : ""}`;
+    const notice = t("coreWork.recordsLineUndone", { count: deleted }) + (matched.length ? t("coreWork.recordsLineUndoneKept", { count: matched.length }) : "");
     this.d.bus?.publish("records.line", { id: lineId, status: "undone", notice, made: [] });
     return { line: after, deleted, notice };
   }

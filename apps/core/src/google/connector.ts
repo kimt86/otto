@@ -20,56 +20,58 @@ import {
 import type { Approval, ExecOutcome } from "../db/repo.ts";
 import { type ApprovalService } from "../approvals/service.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 
-const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], ...(isError ? { isError } : {}) });
+const text = (s: string, isError = false) => ({ content: [{ type: "text" as const, text: s }], ...(isError ? { isError } : {}) });
 
-const LABELS: Record<string, string> = {
-  calendar_list_calendars: "캘린더 목록",
-  calendar_list_events: "일정 조회",
-  calendar_create_event: "일정 만들기",
-  calendar_update_event: "일정 바꾸기",
-  calendar_delete_event: "일정 지우기",
-  tasks_list_lists: "할 일 목록들",
-  tasks_list_tasks: "할 일 조회",
-  tasks_create_task: "할 일 추가",
-  tasks_update_task: "할 일 바꾸기",
-  tasks_complete_task: "할 일 완료",
-  tasks_delete_task: "할 일 지우기",
-  gmail_search: "메일 검색",
-  gmail_read_thread: "메일 읽기",
-  gmail_read_attachment: "메일 첨부 읽기",
-  gmail_create_draft: "메일 초안 만들기",
-  gmail_send: "메일 보내기",
-  gmail_send_draft: "초안 보내기",
-  drive_search: "Drive 검색",
-  drive_read_file: "Drive 파일 읽기",
-  drive_create_file: "Drive 파일 만들기",
-  drive_update_file: "Drive 파일 고치기",
-  drive_list_permissions: "Drive 공유 목록",
-  drive_share_file: "Drive 공유",
-  drive_unshare: "Drive 공유 빼기",
-  docs_read: "문서 읽기",
-  docs_create: "문서 만들기",
-  docs_add_tab: "문서 탭 더하기",
-  docs_write_tab: "문서 탭 쓰기",
-  docs_rename_tab: "문서 탭 이름 바꾸기",
-  docs_delete_tab: "문서 탭 지우기",
-  sheets_list_tabs: "시트 탭 목록",
-  sheets_read_range: "시트 범위 읽기",
-  sheets_append_rows: "시트 줄 더하기",
-  sheets_update_range: "시트 칸 고치기",
+/** 행동 이름 — 지금 언어 글(승인 서비스가 listActions 때 읽는다) */
+const LABELS: Record<string, () => string> = {
+  calendar_list_calendars: () => t("coreWork.recordsGoogleCalendarListCalendars"),
+  calendar_list_events: () => t("coreWork.recordsGoogleCalendarListEvents"),
+  calendar_create_event: () => t("coreWork.recordsGoogleCalendarCreateEvent"),
+  calendar_update_event: () => t("coreWork.recordsGoogleCalendarUpdateEvent"),
+  calendar_delete_event: () => t("coreWork.recordsGoogleCalendarDeleteEvent"),
+  tasks_list_lists: () => t("coreWork.recordsGoogleTasksListLists"),
+  tasks_list_tasks: () => t("coreWork.recordsGoogleTasksListTasks"),
+  tasks_create_task: () => t("coreWork.recordsGoogleTasksCreateTask"),
+  tasks_update_task: () => t("coreWork.recordsGoogleTasksUpdateTask"),
+  tasks_complete_task: () => t("coreWork.recordsGoogleTasksCompleteTask"),
+  tasks_delete_task: () => t("coreWork.recordsGoogleTasksDeleteTask"),
+  gmail_search: () => t("coreWork.recordsGoogleGmailSearch"),
+  gmail_read_thread: () => t("coreWork.recordsGoogleGmailReadThread"),
+  gmail_read_attachment: () => t("coreWork.recordsGoogleGmailReadAttachment"),
+  gmail_create_draft: () => t("coreWork.recordsGoogleGmailCreateDraft"),
+  gmail_send: () => t("coreWork.recordsGoogleGmailSend"),
+  gmail_send_draft: () => t("coreWork.recordsGoogleGmailSendDraft"),
+  drive_search: () => t("coreWork.recordsGoogleDriveSearch"),
+  drive_read_file: () => t("coreWork.recordsGoogleDriveReadFile"),
+  drive_create_file: () => t("coreWork.recordsGoogleDriveCreateFile"),
+  drive_update_file: () => t("coreWork.recordsGoogleDriveUpdateFile"),
+  drive_list_permissions: () => t("coreWork.recordsGoogleDriveListPermissions"),
+  drive_share_file: () => t("coreWork.recordsGoogleDriveShareFile"),
+  drive_unshare: () => t("coreWork.recordsGoogleDriveUnshare"),
+  docs_read: () => t("coreWork.recordsGoogleDocsRead"),
+  docs_create: () => t("coreWork.recordsGoogleDocsCreate"),
+  docs_add_tab: () => t("coreWork.recordsGoogleDocsAddTab"),
+  docs_write_tab: () => t("coreWork.recordsGoogleDocsWriteTab"),
+  docs_rename_tab: () => t("coreWork.recordsGoogleDocsRenameTab"),
+  docs_delete_tab: () => t("coreWork.recordsGoogleDocsDeleteTab"),
+  sheets_list_tabs: () => t("coreWork.recordsGoogleSheetsListTabs"),
+  sheets_read_range: () => t("coreWork.recordsGoogleSheetsReadRange"),
+  sheets_append_rows: () => t("coreWork.recordsGoogleSheetsAppendRows"),
+  sheets_update_range: () => t("coreWork.recordsGoogleSheetsUpdateRange"),
 };
 
 /** 실행·조회 오류를 사용자과 모모가 읽을 문장으로 */
 export function describeGoogleError(e: unknown): string {
-  if (e instanceof GoogleAuthError) return `Google 다시 연결 필요: ${e.message}`;
+  if (e instanceof GoogleAuthError) return t("coreWork.recordsGoogleErrReconnect", { msg: e.message });
   if (e instanceof GoogleApiError) {
     // GCP 프로젝트에서 그 API(예: Sheets)를 켜지 않았으면 403 "… has not been used in project … or it is disabled"
     if (e.status === 403 && /has not been used in project|it is disabled|SERVICE_DISABLED/i.test(e.message)) {
-      return `Google Cloud 프로젝트에서 이 API 가 꺼져 있음 — GCP 콘솔 API 라이브러리에서 사용 설정 필요(403) — ${e.message}`;
+      return t("coreWork.recordsGoogleErrApiDisabled", { msg: e.message });
     }
-    if (e.status === 403) return `권한 없음(403) — ${e.message}`;
-    if (e.status === 404) return `찾을 수 없음(404) — ${e.message}`;
+    if (e.status === 403) return t("coreWork.recordsGoogleErr403", { msg: e.message });
+    if (e.status === 404) return t("coreWork.recordsGoogleErr404", { msg: e.message });
     return e.message;
   }
   return e instanceof Error ? e.message : String(e);
@@ -100,7 +102,9 @@ export class GoogleConnector {
       this.approvals.register({
         id: policyId(a.name),
         kind: a.kind,
-        label: LABELS[a.name] ?? a.name,
+        get label() {
+          return LABELS[a.name]?.() ?? a.name;
+        },
         ...(a.kind === "write"
           ? {
               execute: (p: unknown) => a.execute(p),
@@ -160,7 +164,7 @@ export class GoogleConnector {
       tools: reads.map((a) =>
         tool(a.name, a.description, a.input, async (args: unknown) => {
           try {
-            if (a.kind !== "read") return text("읽기 도구가 아님", true);
+            if (a.kind !== "read") return text(t("coreWork.recordsGoogleErrNotRead"), true);
             return text(await a.run(args));
           } catch (e) {
             return text(describeGoogleError(e), true);
@@ -173,6 +177,7 @@ export class GoogleConnector {
   /** 승인된 쓰기 행동 실행(GoogleApprovalPort). 승인 서비스는 등록된 execute 를 직접 부르지만, 설정·시험·바깥 입구가 같은 길로 부르게 둔다 */
   async execute(action: string, payload: unknown): Promise<ExecOutcome> {
     const a = this.actions.find((x) => policyId(x.name) === action);
+    // i18n-ignore — 개발자 오류(등록 안 된 행동 id)
     if (!a || a.kind !== "write") throw new Error(`Google 쓰기 행동이 없음: ${action}`);
     return a.execute(payload);
   }
@@ -210,5 +215,7 @@ function wrap(e: unknown): never {
 
 /** 시스템 지시의 「도구 묶음」 칸에 들어갈 안내 */
 export const GOOGLE_GUIDE =
+  // i18n-ignore — 모델 지시문
   "Google(캘린더·할 일·Gmail·Drive·문서·시트) 도구예요. 조회는 바로 하고, 만들기·고치기·보내기·공유는 승인 카드만 올려요(승인 전에는 실행되지 않아요). " +
+  // i18n-ignore — 모델 지시문
   "승인 카드를 올린 뒤에는 결과를 기다리지 말고 올렸다고만 알려 주세요. 할 일과 기록의 원본은 OTTO 이고, Google 은 바깥 일정·메일·파일에만 써요.";

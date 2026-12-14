@@ -1,4 +1,5 @@
 // 프로젝트 방 「지금 상황」(decisions O-30): 사람이 읽는 3~5 문장.
+// i18n-ignore-file — 모델 지시문·재료 글·답 가드(한국어 낱말 정규식). 화면에 나가는 규칙 문장(ruleBrief)은 t()
 //   차례: 이 프로젝트가 무엇인지(한 문장) · 최근에 끝난 것 · 지금 하고 있는 것 · 다음에 할 것/막힌 것 · 사용자가 해야 할 것(있을 때만).
 // 재료: CURRENT.md 전체(요약 칸만이 아님) · 최근 세션(지시·마지막 답·하는 일·상황) · 맡긴 일 · 저장소 git log 제목 · 회의록 제목.
 // 모델: chat 등급(models.ts brief). 캐시 kv `projects.brief.<id>` = { sentences, from, fp, at }.
@@ -10,6 +11,7 @@
 import { wallClock } from "@otto/shared/tz";
 import { createHash } from "node:crypto";
 import { redactSecrets } from "@otto/shared";
+import { language, t as tr } from "../i18n.ts";
 
 export const REFRESH_MIN_MS = 60 * 60_000;
 export const BRIEF_TIMEOUT_MS = 90_000;
@@ -95,6 +97,22 @@ const clip = (s: string, n: number) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 /** 글 속 ISO 날짜(2026-12-10, 2026-12-10T…)를 「12월 10일」로 */
+/** 규칙 문장의 날짜(화면 글) — ko 는 koDate 그대로, en 은 「Dec 10」 */
+function dayLabel(iso: string | number): string {
+  if (language() !== "en") return koDate(iso);
+  const t = typeof iso === "number" ? iso : Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  return wallClock(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+const TASK_LABEL: Record<string, () => string> = {
+  running: () => tr("coreWork.workBriefTaskRunning"),
+  done: () => tr("coreWork.workBriefTaskDone"),
+  failed: () => tr("coreWork.workBriefTaskFailed"),
+  stopped: () => tr("coreWork.workBriefTaskStopped"),
+};
+/** 글 속 ISO 날짜 바꾸기 — en 이면 그대로(영어 글에 한국어 날짜를 넣지 않게) */
+const localDates = (s: string) => (language() === "en" ? s : koDates(s));
+
 export const koDates = (s: string) => s.replace(/\b(\d{4})-(\d{2})-(\d{2})(?:[T ][0-9:.]+Z?)?/g, (_, _y, m: string, d: string) => `${Number(m)}월 ${Number(d)}일`);
 
 const STATE_KO: Record<string, string> = { working: "도는 중", waiting_input: "쉬는 중", needs_attention: "승인 기다림", done: "끝남", error: "오류", ended: "끝남", unknown: "모름" };
@@ -167,7 +185,7 @@ export function cleanBrief(text: string, materialText: string, owner?: string): 
   // 숫자는 붙은 낱자(편·개·월·일·%…)까지 같이 본다 — 「9편」이 재료의 「12월 9일」 속 9 로 통과하지 않게
   const nums = (s: string) => s.match(/\d+(?:[.,]\d+)?[가-힣a-zA-Z%]?/g) ?? [];
   const ok = lines
-    .map((l) => redactSecrets(koDates(l)))
+    .map((l) => redactSecrets(localDates(l)))
     .filter((l) => l.length >= 8 && l.length <= 160)
     .filter((l) => !REFUSAL.test(l))
     .filter((l) => !CODE.test(l.replace(/\bG2\b/g, "")))
@@ -185,20 +203,20 @@ export function ruleBrief(m: BriefMaterial, now: number): string[] {
   const recent = m.sessions.filter((s) => s.at && now - Date.parse(s.at) <= 3 * dayMs);
   const working = m.sessions.filter((s) => s.state === "working").length;
   const asking = m.sessions.filter((s) => s.state === "needs_attention").length;
-  if (recent.length) out.push(`최근 3일 동안 세션 ${recent.length}개가 움직였어요.`);
+  if (recent.length) out.push(tr("coreWork.workBriefRecent", { count: recent.length }));
   else {
     const last = m.sessions.map((s) => (s.at ? Date.parse(s.at) : NaN)).filter(Number.isFinite).sort((a, b) => b - a)[0];
-    out.push(last ? `최근 3일 동안 움직인 세션이 없어요. 마지막 움직임은 ${koDate(last)}이에요.` : "아직 이 프로젝트에서 돈 세션이 없어요.");
+    out.push(last ? tr("coreWork.workBriefQuietSince", { date: dayLabel(last) }) : tr("coreWork.workBriefNoSessions"));
   }
-  if (working) out.push(`지금 도는 세션이 ${working}개예요.`);
-  if (asking) out.push(`승인을 기다리는 세션이 ${asking}개 있어요.`);
+  if (working) out.push(tr("coreWork.workBriefWorking", { count: working }));
+  if (asking) out.push(tr("coreWork.workBriefAsking", { count: asking }));
   const lastPrompt = m.sessions.find((s) => s.prompt?.trim());
-  if (lastPrompt) out.push(`마지막 지시: 「${clip(lastPrompt.prompt!, 80)}」`);
+  if (lastPrompt) out.push(tr("coreWork.workBriefLastPrompt", { text: clip(lastPrompt.prompt!, 80) }));
   const commit = m.commits.flatMap((c) => c.lines)[0];
-  if (commit) out.push(`마지막 커밋(${koDate(commit.date)}): 「${clip(commit.subject, 80)}」`);
+  if (commit) out.push(tr("coreWork.workBriefLastCommit", { date: dayLabel(commit.date), subject: clip(commit.subject, 80) }));
   const task = m.tasks.find((t) => t.status === "running") ?? m.tasks[0];
-  if (task && out.length < MAX_SENTENCES) out.push(`맡긴 일 「${clip(task.title, 60)}」 — ${TASK_KO[task.status] ?? task.status}.`);
-  return out.slice(0, MAX_SENTENCES).map((s) => redactSecrets(koDates(s)));
+  if (task && out.length < MAX_SENTENCES) out.push(tr("coreWork.workBriefTask", { title: clip(task.title, 60), status: TASK_LABEL[task.status]?.() ?? task.status }));
+  return out.slice(0, MAX_SENTENCES).map((s) => redactSecrets(localDates(s)));
 }
 
 /** 재료 지문(시각 칸은 날짜만 — 쉬는 세션의 스냅숏 시각 흔들림에 다시 쓰지 않게) */

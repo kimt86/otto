@@ -19,7 +19,7 @@ const KEEP_DAYS = 90;
 const RANGE_DAYS: Record<Exclude<TokenRange, "cycle">, number> = { today: 1, "7d": 7, "30d": 30 };
 /** 같은 7일 창으로 보는 초기화 시각 차이 */
 const SAME_WINDOW_MS = 3600_000;
-export const UNTRACKED = "기록 없는 사용";
+export const UNTRACKED = "기록 없는 사용"; // i18n-ignore — 웹(cc-screen/usage.tsx)과 맞춘 열쇠 값
 
 const kstDate = (ms: number) => localDay(ms);
 

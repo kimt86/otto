@@ -11,6 +11,7 @@
 // (없으면 Aside 기본 계정의 첫 프로필). 목록은 `account list --json`(계정·이메일·기본 계정) + 계정마다 `host profiles --account u<n> --json`(이름·연결).
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
+import { t as tr } from "../i18n.ts";
 
 export interface AsideTurn {
   id: string;
@@ -117,7 +118,7 @@ interface RunOut {
 /** 출력 상한(자) — 대본이 끝없이 찍어도 core 메모리를 지킨다 */
 export const OUTPUT_MAX = 64_000;
 
-const clip = (s: string, n = OUTPUT_MAX) => (s.length > n ? `${s.slice(0, n)}\n…(${(s.length - n).toLocaleString("en-US")}자 더 있음)` : s);
+const clip = (s: string, n = OUTPUT_MAX) => (s.length > n ? `${s.slice(0, n)}${tr("coreWork.workAsideMore", { n: (s.length - n).toLocaleString("en-US") })}` : s);
 
 /** CLI 오류 글 한 줄(비밀값이 없는 Aside 자체 글만 — 그래도 짧게) */
 const oneLine = (s: string) => s.trim().split("\n").filter(Boolean).slice(-3).join(" · ").slice(0, 300);
@@ -172,7 +173,7 @@ export class RealAsideCli implements AsideCli {
     const r = await this.run(args, (waitSec + 60) * 1000);
     const j = parseJson(r.stdout) as { session?: { id?: unknown }; outcome?: unknown; answer?: unknown; error?: unknown } | null;
     const id = j?.session?.id;
-    if (typeof id !== "string" || !id) throw new Error(`Aside 가 세션을 열지 못했습니다${r.timedOut ? "(시간 넘김)" : ""}: ${oneLine(r.stderr || r.stdout) || `exit ${r.code}`}`);
+    if (typeof id !== "string" || !id) throw new Error(tr("coreWork.workAsideOpenFailed", { timedOut: r.timedOut ? tr("coreWork.workAsideTimedOut") : "", detail: oneLine(r.stderr || r.stdout) || `exit ${r.code}` }));
     return {
       id,
       outcome: typeof j!.outcome === "string" ? j!.outcome : "unknown",
@@ -192,7 +193,7 @@ export class RealAsideCli implements AsideCli {
   async inspect(id: string, account?: Account): Promise<AsideInspect> {
     const r = await this.run(["session", "inspect", id, "--json", ...acct(account)], this.shortMs);
     const j = parseJson(r.stdout) as { session?: { status?: unknown; title?: unknown }; answer?: unknown; error?: unknown } | null;
-    if (!j?.session) throw new Error(`Aside 세션을 읽지 못했습니다: ${oneLine(r.stderr || r.stdout) || `exit ${r.code}`}`);
+    if (!j?.session) throw new Error(tr("coreWork.workAsideReadFailed", { detail: oneLine(r.stderr || r.stdout) || `exit ${r.code}` }));
     return {
       status: typeof j.session.status === "string" ? j.session.status : "unknown",
       answer: typeof j.answer === "string" ? j.answer : null,
@@ -203,19 +204,19 @@ export class RealAsideCli implements AsideCli {
 
   private async simple(args: string[], what: string): Promise<void> {
     const r = await this.run(args, this.shortMs);
-    if (r.code !== 0) throw new Error(`Aside ${what} 실패: ${oneLine(r.stderr || r.stdout) || `exit ${r.code}`}`);
+    if (r.code !== 0) throw new Error(tr("coreWork.workAsideActionFailed", { what, detail: oneLine(r.stderr || r.stdout) || `exit ${r.code}` }));
   }
 
   steer(id: string, prompt: string, account?: Account): Promise<void> {
-    return this.simple(["session", "steer", id, ...acct(account), "--", prompt], "끼어들기");
+    return this.simple(["session", "steer", id, ...acct(account), "--", prompt], tr("coreWork.workAsideSteer"));
   }
 
   stop(id: string, account?: Account): Promise<void> {
-    return this.simple(["session", "stop", id, ...acct(account)], "멈추기");
+    return this.simple(["session", "stop", id, ...acct(account)], tr("coreWork.workAsideStop"));
   }
 
   archive(id: string, account?: Account): Promise<void> {
-    return this.simple(["session", "archive", id, ...acct(account)], "보관");
+    return this.simple(["session", "archive", id, ...acct(account)], tr("coreWork.workAsideArchive"));
   }
 
   async repl(file: string, account?: Account): Promise<ReplResult> {
@@ -227,14 +228,14 @@ export class RealAsideCli implements AsideCli {
   async sessions(account: Account): Promise<AsideSessionInfo[]> {
     const r = await this.run(["session", "list", "--json", ...acct(account)], this.shortMs);
     const list = parseSessions(parseJson(r.stdout));
-    if (!list) throw new Error(`Aside 세션 목록을 읽지 못했습니다: ${oneLine(r.stderr || r.stdout) || `exit ${r.code}`}`);
+    if (!list) throw new Error(tr("coreWork.workAsideListFailed", { detail: oneLine(r.stderr || r.stdout) || `exit ${r.code}` }));
     return list;
   }
 
   async profiles(): Promise<AsideProfiles> {
     const r = await this.run(["account", "list", "--json"], this.shortMs);
     const accounts = parseAccounts(parseJson(r.stdout));
-    if (!accounts) throw new Error(`Aside 계정 목록을 읽지 못했습니다: ${oneLine(r.stderr || r.stdout) || `exit ${r.code}`}`);
+    if (!accounts) throw new Error(tr("coreWork.workAsideAccountsFailed", { detail: oneLine(r.stderr || r.stdout) || `exit ${r.code}` }));
     const per = await Promise.all(
       accounts.list.map(async (a) => {
         const h = await this.run(["host", "profiles", "--account", `u${a.id}`, "--json"], this.shortMs).catch(() => null);
@@ -327,7 +328,7 @@ function parseJson(s: string): unknown {
 
 /** repl --json 출력 → 결과(순수). JSON 이 아니면 글 그대로 */
 export function replResult(r: RunOut, measuredMs: number): ReplResult {
-  if (r.timedOut) return { ok: false, output: clip(r.stdout + r.stderr), error: "시간 상한을 넘겨 멈췄습니다", ms: measuredMs };
+  if (r.timedOut) return { ok: false, output: clip(r.stdout + r.stderr), error: tr("coreWork.workAsideTimeLimit"), ms: measuredMs };
   const j = parseJson(r.stdout) as { run?: { content?: { type?: string; text?: string }[]; error?: unknown; elapsedMs?: unknown } } | null;
   if (j?.run) {
     const text = (j.run.content ?? [])

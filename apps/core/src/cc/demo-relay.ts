@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_MEMO, CAP_STATUS_DOC, baseName, fileKindOf, isSecretFile, type CoreToRelay, type DocItem, type FileEntry, type FilesOp, type PermRequest, type TranscriptItem } from "@otto/shared";
 import { applySourceEdits } from "@otto/shared/html-text";
+import { t } from "../i18n.ts";
 import type { Reply } from "./hub.ts";
 
 export const DEMO_RELAY_FILE = "demo-relay.json";
@@ -40,7 +41,7 @@ export interface DemoRelayFixture {
 }
 
 /** 미리 보기에서 할 수 없는 일의 답 */
-export const DEMO_CANNOT = "미리 보기에서는 할 수 없어요";
+export const demoCannot = () => t("coreWork.ccDemoCannot");
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -109,7 +110,7 @@ export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (
       case "memo": {
         const box = memosOf(m.cwd);
         if (m.op === "list") return { ok: true, status: "ok", items: [...(box ?? [])].map(([name, v]) => ({ name, size: Buffer.byteLength(v.text), mtime: v.mtime })) };
-        if (!box || !m.name) return { ok: false, error: DEMO_CANNOT };
+        if (!box || !m.name) return { ok: false, error: demoCannot() };
         const cur = box.get(m.name);
         if (m.op === "read") return cur ? { ok: true, status: "ok", name: m.name, text: cur.text, size: Buffer.byteLength(cur.text), mtime: cur.mtime, sha256: sha(cur.text) } : { ok: true, status: "missing" };
         if (m.op === "write") {
@@ -150,12 +151,12 @@ export function demoAnswer(f: DemoRelayFixture, now: () => number = Date.now): (
           const items = logs.get(sid)!;
           n++;
           items.push({ kind: "user", id: `demo-u${n}`, at, text: m.text, images: [] });
-          items.push({ kind: "assistant", id: `demo-a${n}`, at, text: "미리 보기라 세션이 실제로 돌지는 않아요. 보낸 말은 여기까지 닿았어요." });
+          items.push({ kind: "assistant", id: `demo-a${n}`, at, text: t("coreWork.ccDemoReply") });
         }
         return { ok: true };
       }
       default:
-        return { ok: false, error: DEMO_CANNOT };
+        return { ok: false, error: demoCannot() };
     }
   };
 }
@@ -164,7 +165,7 @@ type DemoRepo = { root: string; files: Map<string, { text: string; mtime: string
 
 /** 파일 탭 명령(O-24)에 가짜 레포 글로 답한다 — 폴더는 파일 경로에서 만든다 */
 function demoFiles(d: DemoRepo | undefined, op: FilesOp, now: () => number): Reply {
-  if (!d) return op.op === "resolve" ? { ok: true, r: { status: "ok", files: [] } } : { ok: true, r: { status: "denied", reason: DEMO_CANNOT } };
+  if (!d) return op.op === "resolve" ? { ok: true, r: { status: "ok", files: [] } } : { ok: true, r: { status: "denied", reason: demoCannot() } };
   const entryOf = (p: string): FileEntry => {
     const f = d.files.get(p);
     if (!f) return { name: baseName(p), path: p, type: "dir" };
@@ -195,7 +196,7 @@ function demoFiles(d: DemoRepo | undefined, op: FilesOp, now: () => number): Rep
     case "raw": {
       const f = d.files.get(op.path);
       if (!f) return { ok: true, r: { status: "missing" } };
-      if (op.auto && isSecretFile(op.path)) return { ok: true, r: { status: "denied", reason: "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다" } };
+      if (op.auto && isSecretFile(op.path)) return { ok: true, r: { status: "denied", reason: t("coreWork.ccSecretAuto") } };
       const b = Buffer.from(f.text);
       return { ok: true, r: { status: "ok", chunk: b.subarray(op.offset).toString("base64"), size: b.length, mtime: f.mtime, done: true } };
     }

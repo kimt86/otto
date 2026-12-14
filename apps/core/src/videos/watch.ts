@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { t as tr } from "../i18n.ts";
 
 export const WATCH_PY = path.resolve(import.meta.dirname, "../../../../vendor/claude-video/scripts/watch.py");
 
@@ -33,7 +34,7 @@ export function parseWatch(stdout: string, stderr: string, workRoot: string): Wa
   if (workdir && !(workdir + path.sep).startsWith(root + path.sep)) workdir = null; // 우리 폴더 밖이면 지우지 않는다
   const frames = [...stdout.matchAll(/^- `([^`]+\.jpg)` \(t=([\d:]+)/gm)].map((m) => [m[1]!, m[2]!] as const);
   const tm = /^## Transcript\n[\s\S]*?^```\n([\s\S]*?)^```/m.exec(stdout);
-  if (frames.length < 3) throw new VideoError(`프레임 ${frames.length}개`);
+  if (frames.length < 3) throw new VideoError(tr("coreWork.workVideoFewFrames", { count: frames.length }));
   return {
     frames: frames.map(([f, t]) => [path.basename(f), t]),
     framesDir: path.dirname(frames[0]![0]),
@@ -62,7 +63,7 @@ export function watchVideo(url: string, workRoot: string, o: WatchOptions = {}):
           if (wd && wd.startsWith(path.resolve(workRoot) + path.sep)) fs.rmSync(wd, { recursive: true, force: true });
         }
         const killed = err && (err as { killed?: boolean }).killed;
-        reject(new VideoError(killed ? "프레임 뽑기 시간 초과" : ((stderr || stdout || "").trim().slice(-800) || why || String(err))));
+        reject(new VideoError(killed ? tr("coreWork.workVideoFramesTimeout") : ((stderr || stdout || "").trim().slice(-800) || why || String(err))));
         return;
       }
       // 원본 영상은 프레임만 뽑으면 필요 없다

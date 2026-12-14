@@ -15,7 +15,7 @@ import { PushService } from "../push/service.ts";
 import { MemorySecrets } from "../memory-secrets.ts";
 import { ccRoutes } from "../api/cc.ts";
 import { hashToken, RelayHub } from "./hub.ts";
-import { ACTION_TRUST, CcService, TRUST_TITLE, type TrustPayload } from "./service.ts";
+import { ACTION_TRUST, CcService, trustTitle, type TrustPayload } from "./service.ts";
 import { createClaudeCodeServer } from "./tools.ts";
 
 const TOKEN = "t".repeat(43);
@@ -119,7 +119,7 @@ describe("신뢰 질문 카드(R1~R8 core 쪽)", () => {
     expect(res).toMatchObject({ ok: true, pane: "w1:p20", sessionId: null, note: expect.stringContaining("신뢰 카드") });
     expect(card).toMatchObject({ source: "cc", action: ACTION_TRUST, status: "pending", threadId: null });
     expect(card.summary).toBe("Claude Code 폴더 신뢰 · mbp: /Users/a/Projects/new");
-    expect(card.detail).toContain(TRUST_TITLE);
+    expect(card.detail).toContain(trustTitle());
     expect(card.detail).toContain("폴더: /Users/a/Projects/new");
     expect(card.detail).toContain("호스트: mbp");
     expect(card.detail).toContain("⚠ hooks 있음 (.claude/settings.json)");

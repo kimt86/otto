@@ -4,6 +4,7 @@
 //    둘 다 없으면 null(→ light 모델), 둘 다 있으면 확신 낮음(→ 후보 둘).
 //  - 없는 이름이면 비슷한 이름(similarNames): 앞붙음·들어 있음·편집 거리.
 // 모델은 이 파일에 없다(부른 쪽 DispatchModel). 규칙은 사람이 읽고 고치기 쉽게 낱말 목록 그대로 둔다.
+import { t as tr } from "../i18n.ts";
 
 /** 이 점수 이상이면 확신(5초 셈 뒤 보냄 — U42b 화면) */
 export const CONFIDENT_SCORE = 0.75;
@@ -14,18 +15,18 @@ export type DispatchTarget = "session" | "aside";
 
 /** 코드 일 낱말(소문자로 견줌 — 줄기만 적어 「고쳐줘·고치고·고친」을 같이 잡는다) */
 export const CODE_WORDS = [
-  "고쳐", "고치", "고친", "수정", "테스트", "시험", "커밋", "리팩", "버그", "빌드", "타입체크", "typecheck", "tsc", "컴파일", "린트", "lint",
-  "코드", "함수", "구현", "브랜치", "머지", "병합", "풀리퀘", "pr ", "배포", "마이그레이션", "디버그", "디버깅", "에러", "오류", "스택",
-  "저장소", "리포", "레포", "리뷰", "스크립트", "모듈", "컴포넌트", "api", "엔드포인트", "의존성", "패키지", "pnpm", "npm", "git",
+  "고쳐", "고치", "고친", "수정", "테스트", "시험", "커밋", "리팩", "버그", "빌드", "타입체크", "typecheck", "tsc", "컴파일", "린트", "lint", // i18n-ignore — 한국어 지시 글에서 찾는 낱말
+  "코드", "함수", "구현", "브랜치", "머지", "병합", "풀리퀘", "pr ", "배포", "마이그레이션", "디버그", "디버깅", "에러", "오류", "스택", // i18n-ignore — 한국어 지시 글에서 찾는 낱말
+  "저장소", "리포", "레포", "리뷰", "스크립트", "모듈", "컴포넌트", "api", "엔드포인트", "의존성", "패키지", "pnpm", "npm", "git", // i18n-ignore — 한국어 지시 글에서 찾는 낱말
   "fix", "test", "commit", "refactor", "bug", "build", "deploy", "merge",
 ] as const;
 
 /** 웹·앱 일 낱말 */
 export const WEB_WORDS = [
-  "사이트", "홈페이지", "웹에서", "웹사이트", "브라우저", "예약", "주문", "구매", "결제", "장바구니", "쇼핑", "영수증", "송장", "택배", "배송",
-  "티켓", "예매", "로그인해", "가입", "신청", "다운로드", "내려받", "가격", "최저가", "검색해", "찾아봐", "메일함", "이메일", "지메일",
-  "쿠팡", "네이버", "카카오", "배민", "배달의민족", "지마켓", "g마켓", "11번가", "아마존", "당근", "토스", "홈택스", "정부24", "코레일", "srt",
-  "앱에서", "사이트에서", "웹으로", "booking", "order", "receipt",
+  "사이트", "홈페이지", "웹에서", "웹사이트", "브라우저", "예약", "주문", "구매", "결제", "장바구니", "쇼핑", "영수증", "송장", "택배", "배송", // i18n-ignore — 한국어 지시 글에서 찾는 낱말
+  "티켓", "예매", "로그인해", "가입", "신청", "다운로드", "내려받", "가격", "최저가", "검색해", "찾아봐", "메일함", "이메일", "지메일", // i18n-ignore — 한국어 지시 글에서 찾는 낱말
+  "쿠팡", "네이버", "카카오", "배민", "배달의민족", "지마켓", "g마켓", "11번가", "아마존", "당근", "토스", "홈택스", "정부24", "코레일", "srt", // i18n-ignore — 한국어 지시 글에서 찾는 낱말
+  "앱에서", "사이트에서", "웹으로", "booking", "order", "receipt", // i18n-ignore — 한국어 지시 글에서 찾는 낱말
 ] as const;
 
 export interface RuleResult {
@@ -53,17 +54,17 @@ export function classifyByRule(text: string, o: { hasCodePlace: boolean }): Rule
   const web = hits(text, WEB_WORDS);
   const c = code.length;
   const w = web.length;
-  if (c === 0 && w === 0) return { target: null, score: 0, code, web, reason: "규칙 낱말이 없습니다" };
+  if (c === 0 && w === 0) return { target: null, score: 0, code, web, reason: tr("coreWork.workDispatchNoRuleWords") };
   const step = (n: number) => Math.min(0.95, 0.8 + 0.05 * (n - 1));
   if (w === 0) {
-    if (!o.hasCodePlace) return { target: "session", score: 0.5, code, web, reason: `코드 일로 보이지만(${code.join("·")}) 이 프로젝트에 저장소·세션이 없습니다` };
-    return { target: "session", score: step(c), code, web, reason: `코드 일(${code.join("·")})` };
+    if (!o.hasCodePlace) return { target: "session", score: 0.5, code, web, reason: tr("coreWork.workDispatchCodeNoPlace", { words: code.join("·") }) };
+    return { target: "session", score: step(c), code, web, reason: tr("coreWork.workDispatchCode", { words: code.join("·") }) };
   }
-  if (c === 0) return { target: "aside", score: step(w), code, web, reason: `웹·앱 일(${web.join("·")})` };
+  if (c === 0) return { target: "aside", score: step(w), code, web, reason: tr("coreWork.workDispatchWeb", { words: web.join("·") }) };
   // 둘 다: 많은 쪽으로 기울되 확신은 하지 않는다
   const target: DispatchTarget = c >= w ? "session" : "aside";
   const score = Math.min(0.7, 0.5 + 0.1 * Math.abs(c - w));
-  return { target, score, code, web, reason: `코드 낱말(${code.join("·")})과 웹 낱말(${web.join("·")})이 같이 있습니다` };
+  return { target, score, code, web, reason: tr("coreWork.workDispatchBoth", { code: code.join("·"), web: web.join("·") }) };
 }
 
 /** '#이름 나머지' → { name, body }. # 로 시작하지 않거나 이름이 없으면 null */

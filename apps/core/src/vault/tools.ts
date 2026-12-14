@@ -1,4 +1,5 @@
 // 비밀 보관함 도구(U24): 레지스트리 묶음 "vault"(vault_list·vault_read). 둘 다 read(바로 실행).
+// i18n-ignore-file — MCP 도구 설명·결과 글(모델이 읽음, 웹은 도구 결과를 그리지 않음 — 답 언어는 withAnswerLanguage). 오류 글은 VaultError(t())
 // 모모도 비서가 보관함을 읽는 것은 막지 않았다(모모 NOTES 21행). 대신 값 읽기는 부를 때마다 감사 로그 vault.read(actor agent, via agent, 대화 id) 한 줄.
 // 값을 고치거나 지우는 도구는 두지 않는다 — 보관함 값 지우기는 되돌릴 수 없는 행동(docs/open-items.md 「오토야」 목록)이라 사용자가 앱에서.
 import { z } from "zod";

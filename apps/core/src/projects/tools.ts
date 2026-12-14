@@ -1,4 +1,5 @@
 // 프로젝트 도구(U20): 레지스트리 묶음 "projects"(project_list·project_create)와 cc 묶음에 붙는 cc_projects(모모 cc/tools 의 프로젝트 도구).
+// i18n-ignore-file — MCP 도구 설명·결과 글(모델이 읽음, 웹은 도구 결과를 그리지 않음 — 답 언어는 withAnswerLanguage). 오류 글은 ProjectError(t())
 // - project_list·cc_projects 는 읽기(read) — 바로.
 // - project_create 는 OTTO 자신의 자료(프로젝트 표)라 direct — 승인 카드 없이 만들고 감사 로그(actor agent)를 남긴다.
 //   바깥(세션·저장소)을 건드리지 않고, 사용자가 방에서 고치거나 보관할 수 있어서(docs/open-items.md U20).

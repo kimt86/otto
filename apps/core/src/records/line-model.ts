@@ -1,10 +1,12 @@
 // 한 줄 갈라 넣기 light 모델(U28): 규칙 파서가 못 읽은 줄만 묻는다. 모델에는 레지스트리 칸 정의를 주고 구조화 출력(JSON 스키마)으로 받는다.
 // 모델 답은 믿지 않는다 — sanitizeModelAnswer 가 모르는 앱 이름·모르는 칸·잇기 칸(ref)·공통 칸을 버리고, 값 검사는 저장소가 한다.
 // 실제 호출(sdkLineModel)은 Agent SDK outputFormat json_schema — 시험은 가짜 LineModel 만 쓴다(모델을 부르지 않음).
+// i18n-ignore-file — 남은 한국어는 모델 지시문·프롬프트 틀(정책: 한국어 그대로, withAnswerLanguage)이고 화면 글은 t() 로 옮겼다
 import { withAnswerLanguage } from "@otto/shared/i18n";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
 import { brainFor } from "../brain/router.ts";
+import { t } from "../i18n.ts";
 import type { PlanItem, PlanSet, LinePlan } from "./line-parse.ts";
 import type { RecordAppDef, RecordRegistry } from "./registry.ts";
 import { WORKOUT_APP_NAME } from "./workout.ts";
@@ -91,7 +93,7 @@ export function sanitizeModelAnswer(ans: LineModelAnswer | null, registry: Recor
     const name = typeof r.app === "string" ? r.app.trim() : "";
     const def: RecordAppDef | undefined = name ? registry.get(name) : undefined;
     if (!def?.table || (only !== undefined && def.app !== only)) {
-      dropped.push(name.slice(0, 40) || "(이름 없음)");
+      dropped.push(name.slice(0, 40) || t("coreWork.recordsNoName"));
       continue;
     }
     const allowed = new Map(def.fields.filter((f) => !MODEL_SKIP.has(f.type)).map((f) => [f.key, f]));
@@ -144,12 +146,12 @@ export function linePrompt(input: LineModelInput): string {
 }
 
 /** 답 글에서 JSON 덩이 꺼내기(구조화 출력이 비었을 때의 대비) */
-export function jsonFromText(t: string): LineModelAnswer | null {
-  const s = t.indexOf("{");
-  const e = t.lastIndexOf("}");
+export function jsonFromText(raw: string): LineModelAnswer | null {
+  const s = raw.indexOf("{");
+  const e = raw.lastIndexOf("}");
   if (s < 0 || e <= s) return null;
   try {
-    const v = JSON.parse(t.slice(s, e + 1)) as unknown;
+    const v = JSON.parse(raw.slice(s, e + 1)) as unknown;
     return isObj(v) ? (v as LineModelAnswer) : null;
   } catch {
     return null;

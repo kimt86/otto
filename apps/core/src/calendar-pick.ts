@@ -6,6 +6,7 @@
 //     시작이 같으면 끝 이른 것 → 제목 → id(늘 같은 차례).
 //   - 받기: Google 은 시작 순으로 주는데 종일·진행 중 일정이 앞에 서서, 10개만 받으면 종일 10개가 다 채워 뒤 시간 일정을 못 받았다(#37) — 넉넉히.
 import { localDay, zonedMs } from "@otto/shared/tz";
+import { t } from "./i18n.ts";
 
 export type CalItem = {
   id?: string;
@@ -55,7 +56,7 @@ export function calEvents<T extends CalItem>(items: T[], now: number): CalEvent<
   const out: CalEvent<T>[] = [];
   for (const it of items) {
     if (dropped(it)) continue;
-    const title = it.summary?.trim() || "(제목 없음)";
+    const title = it.summary?.trim() || t("coreWork.recordsNoTitle");
     if (it.start?.dateTime) {
       const s = Date.parse(it.start.dateTime);
       const e = Date.parse(it.end?.dateTime ?? it.start.dateTime);
