@@ -10,6 +10,21 @@ It is built by one person, for one person, and runs in production on my own Mac.
 
 ---
 
+## Screenshots
+
+All screenshots show a test instance filled with generated demo data (`scripts/preview/seed.ts`). No real personal data is shown.
+
+| | | |
+|:-:|:-:|:-:|
+| <img src="docs/screens/today.png" width="250" alt="Today screen on a phone"> | <img src="docs/screens/plan.png" width="250" alt="Weekly plan on a phone"> | <img src="docs/screens/records.png" width="250" alt="Records timeline on a phone"> |
+| **Today**: date, a morning question drawn from yesterday's records, and the morning briefing | **Plan**: this week's goals; progress counts itself from records | **Records**: one timeline for spending, meals, photos, notes and more |
+| <img src="docs/screens/workshop-session.png" width="250" alt="A live Claude Code session with an approval card"> | <img src="docs/screens/heard-talk.png" width="250" alt="A summarized conversation"> | <img src="docs/screens/workshop-projects.png" width="250" alt="Workshop project board"> |
+| **Workshop**: a live Claude Code session asking to run a risky command; approve from the phone | **Heard**: a captured conversation, summarized with what was decided | **Workshop**: the project board, with the session that needs approval on top |
+
+<img src="docs/screens/today-desktop.png" alt="Today screen on a desktop browser">
+
+**Today on desktop**: navigation with counts on the left, today's calendar and todos around a "now" line in the middle, and the assistant on the right.
+
 ## What it does
 
 | Area | What happens |
