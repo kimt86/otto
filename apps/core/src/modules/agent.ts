@@ -23,6 +23,7 @@ import { FactMemory } from "../memory/facts.ts";
 import { MemoryStore } from "../memory/store.ts";
 import { Consolidator } from "../otto/consolidate.ts";
 import { OttoLine } from "../otto/line.ts";
+import { hasBrain } from "../brain/router.ts";
 
 /** 대화 첨부 폴더 이름 — 모모 data/ 를 이어받으므로 모모 이름 그대로(docs/open-items.md U04) */
 export const UPLOADS_DIR = "momo-uploads";
@@ -59,7 +60,7 @@ export class AgentService {
     const { cfg, repo, bus, approvals, log } = this.ctx;
     const dirs = agentDirs(cfg);
     // 작업 기억·쉴 때 정리는 한 번씩 묻는다(도구 없음). 열쇠가 없으면 묻지 않는다(지난 작업 기억 그대로)
-    const ask = cfg.claudeOauthToken
+    const ask = hasBrain(cfg, "light")
       ? (system: string, prompt: string) => askOnce({ model: modelFor(cfg, "working"), cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir), timeoutMs: 180_000 }, system, prompt)
       : null;
     const line = new OttoLine({ repo, bus, ask, promptHash: promptHash(cfg, this.tools), backupDir: path.join(cfg.dataDir, "backups"), log });

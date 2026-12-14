@@ -2,6 +2,7 @@
 // 값은 kv 에 열쇠 하나씩 둔다(설정 화면 리듬 칸·PUT /api/settings/rhythm 이 고친다). 없거나 틀린 값이면 기본값.
 // 시각은 모두 한국 시각(Asia/Seoul, 서머타임 없음 → +09:00 고정).
 import type { Repo } from "../db/repo.ts";
+import { localDay, wallClock, zonedMs } from "@otto/shared/tz";
 
 export const KST_MS = 9 * 3600_000;
 const DAY_MS = 86_400_000;
@@ -93,17 +94,17 @@ export function writeRhythm(repo: Pick<Repo, "setKv" | "getKv">, p: RhythmPatch)
 }
 
 /** 한국 날짜(YYYY-MM-DD) */
-export const kstDay = (ms: number) => new Date(ms + KST_MS).toISOString().slice(0, 10);
+export const kstDay = (ms: number) => localDay(ms);
 /** 한국 시각의 하루 안 분(0~1439) */
 const kstMinutes = (ms: number) => {
-  const d = new Date(ms + KST_MS);
+  const d = wallClock(ms);
   return d.getUTCHours() * 60 + d.getUTCMinutes();
 };
 /** 그 날짜의 요일(0 일요일 ~ 6 토요일) */
 export const dowOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 /** 한국 날짜 + HH:MM → ms */
-export const atKst = (day: string, hhmm: string) => Date.parse(`${day}T${hhmm}:00+09:00`);
+export const atKst = (day: string, hhmm: string) => (/^\d{2}:\d{2}$/.test(hhmm) ? zonedMs(day, hhmm) : Date.parse(`${day}T${hhmm}:00+09:00`));
 export const isWeekend = (day: string) => {
   const d = dowOf(day);
   return d === 0 || d === 6;

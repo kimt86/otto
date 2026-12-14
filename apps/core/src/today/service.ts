@@ -20,6 +20,7 @@ import type { Briefing, BriefingKind, DoneLine, EveningMaterial, Suggestion } fr
 import { recordCalItems, type RecordCalItem, type RecordEventRow } from "../records/calendar-items.ts";
 import type { Todo } from "../todos/store.ts";
 import { Slot } from "./slot.ts";
+import { zonedMs } from "@otto/shared/tz";
 
 // ── 돌려주는 모양 ─────────────────────────────
 
@@ -265,8 +266,8 @@ export function ladderLevels(levels: Record<Level, { period: Period; goals: Goal
 /** 오늘(한국) 일정: 오늘에 걸친 것 모두(지난 것 포함), 시작 순 — 거르기는 안경·모모와 같은 calendar-pick */
 export function todayEvents(items: TodayCalItem[], now: number): TodayEvent[] {
   const today = kstDay(now);
-  const from = Date.parse(`${today}T00:00:00+09:00`);
-  const to = Date.parse(`${addDays(today, 1)}T00:00:00+09:00`);
+  const from = zonedMs(today);
+  const to = zonedMs(addDays(today, 1));
   return calEvents(items, now)
     .filter((x) => x.s < to && x.e > from)
     .sort(byTime)
@@ -342,8 +343,8 @@ export class TodayService {
     this.events = new Slot({ ttlMs: EVENTS_TTL_MS, retryMs: EVENTS_RETRY_MS, timeoutMs: this.timeoutMs, now, slow: "Google 응답이 늦습니다 — 잠시 뒤 다시" }, async () => {
       if (!this.eventsFn) throw new Error("Google 연결 없음");
       const day = kstDay(now());
-      const from = new Date(Date.parse(`${day}T00:00:00+09:00`)).toISOString();
-      const to = new Date(Date.parse(`${addDays(day, 1)}T00:00:00+09:00`)).toISOString();
+      const from = new Date(zonedMs(day)).toISOString();
+      const to = new Date(zonedMs(addDays(day, 1))).toISOString();
       return this.eventsFn(from, to, EVENTS_FETCH_MAX);
     });
   }

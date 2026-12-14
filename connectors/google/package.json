@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@otto/shared": "workspace:*",
     "unpdf": "^1.8.1",
     "zod": "^4.6.7"
   }

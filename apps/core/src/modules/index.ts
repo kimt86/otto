@@ -27,6 +27,7 @@ import { recordsModule } from "./records.ts";
 import { retentionModule } from "./retention.ts";
 import { reviewsModule } from "./reviews.ts";
 import { rhythmModule } from "./rhythm.ts";
+import { setupModule } from "./setup.ts";
 import { talksModule } from "./talks.ts";
 import { todayModule } from "./today.ts";
 import { todosModule } from "./todos.ts";
@@ -107,4 +108,6 @@ export const MODULES: OttoModule[] = [
   voiceModule,
   // 힉스필드 크레딧(O-52) — /api/higgsfield. 다른 서비스를 쓰지 않는다. CLI 가 없거나 OTTO_BACKGROUND=off 면 {available:false}
   higgsfieldModule,
+  // 첫 실행 마법사·앱 안 설정(O-51 ②-1) — /api/setup*. brain(두뇌 준비)·주인 설정·앱 열쇠를 읽기만 하므로 맨 뒤
+  setupModule,
 ];

@@ -11,7 +11,7 @@ import * as gmail from "./gmail.ts";
 import type { GoogleApi } from "./http.ts";
 import * as sheets from "./sheets.ts";
 import * as tasks from "./tasks.ts";
-import { buildRawMessage, eventTime, TZ, formatDate, formatDateTime, formatEventRange, isDateOnly, kstDate, taskDue, toRfc3339, truncate } from "./text.ts";
+import { buildRawMessage, calendarTimeZone, eventTime, formatDate, formatDateTime, formatEventRange, isDateOnly, kstDate, taskDue, toRfc3339, truncate } from "./text.ts";
 
 export interface Proposal {
   /** 카드 제목 한 줄: "일정 만들기: 치과" */
@@ -80,7 +80,7 @@ export function calendarBefore(before: cal.CalendarEvent, patch: cal.EventInput)
     if (patch[k] === undefined) continue;
     const t = before[k];
     if (t?.date) out[k] = { date: t.date, dateTime: null, timeZone: null };
-    else if (t?.dateTime) out[k] = { dateTime: t.dateTime, timeZone: t.timeZone ?? TZ, date: null };
+    else if (t?.dateTime) out[k] = { dateTime: t.dateTime, timeZone: t.timeZone ?? calendarTimeZone(), date: null };
     else return null;
   }
   return out;
@@ -1274,5 +1274,5 @@ function shiftDate(date: string, n: number): string {
 function addHour(start: string): string {
   const t = new Date(toRfc3339(start)).getTime() + 3600_000;
   const d = new Date(t);
-  return `${kstDate(d)}T${d.toLocaleTimeString("sv-SE", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" })}`;
+  return `${kstDate(d)}T${d.toLocaleTimeString("sv-SE", { timeZone: calendarTimeZone(), hour: "2-digit", minute: "2-digit" })}`;
 }

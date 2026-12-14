@@ -18,6 +18,7 @@ import { briefMaterial } from "../projects/brief-material.ts";
 import { OneLineService } from "../projects/oneline.ts";
 import type { ProjectRow, ProjectsService } from "../projects/service.ts";
 import { TaskError } from "../tasks/service.ts";
+import { hasBrain } from "../brain/router.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -104,7 +105,7 @@ export function createDispatchModule(): OttoModule {
       services.provide("projects.oneline", oneline);
       // 「지금 상황」: chat 등급 모델 한 번(열쇠가 없으면 규칙 문장만). 시험(OTTO_TEST_MODE)·뒤 작업 끔이어도 요청이 올 때만 부른다
       const dirs = agentDirs(cfg);
-      const askBrief = cfg.claudeOauthToken
+      const askBrief = hasBrain(cfg, "light")
         ? (system: string, prompt: string) => askOnce({ model: modelFor(cfg, "brief"), cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir), timeoutMs: 90_000 }, system, prompt)
         : null;
       brief = new BriefService({ getKv: (k) => repo.getKv(k), setKv: (k, v) => repo.setKv(k, v), ask: askBrief, ownerName: cfg.ownerName, log });

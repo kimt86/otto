@@ -13,6 +13,7 @@ import type { CoreCtx, OttoModule } from "../core.ts";
 import { TalkSummarizer } from "../heard/day-view.ts";
 import { InsightsService } from "../insights.ts";
 import { TalkAutoSummary } from "../talk-auto.ts";
+import { hasBrain } from "../brain/router.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -62,7 +63,7 @@ export const talksModule: OttoModule = {
     const dirs = agentDirs(cfg);
     // 정리 모델은 chat 등급(모모 측정: haiku 는 전화 묶음을 못 나눔) — OTTO_TALK_MODEL 로 바꿀 수 있다
     const model = process.env.OTTO_TALK_MODEL || modelFor(cfg, "chat");
-    const ask = cfg.claudeOauthToken
+    const ask = hasBrain(cfg, "light")
       ? (system: string, prompt: string) => askOnce({ model, cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir) }, system, prompt)
       : null;
     const talks = new TalksService(ctx, ask, model);

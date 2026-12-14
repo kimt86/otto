@@ -13,6 +13,7 @@
     "check-secrets": "node scripts/check-secrets.mjs",
     "g2:retention": "node --env-file-if-exists=.env apps/core/src/g2/retention-cli.ts",
     "insights:regen": "node --env-file-if-exists=.env apps/core/src/insights-regen-cli.ts",
+    "otto:reset-password": "node --env-file-if-exists=.env apps/core/src/auth/reset-cli.ts",
     "relay:install": "node apps/relay/src/install.ts install",
     "relay:hooks": "node apps/relay/src/install.ts hooks",
     "relay:uninstall": "node apps/relay/src/install.ts uninstall"

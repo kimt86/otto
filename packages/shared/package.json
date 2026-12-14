@@ -28,7 +28,8 @@
     "./cc-tokens-scan": "./src/cc-tokens-scan.ts",
     "./calendar-repeat": "./src/calendar-repeat.ts",
     "./ask": "./src/ask.ts",
-    "./shell-wire": "./src/shell-wire.ts"
+    "./shell-wire": "./src/shell-wire.ts",
+    "./tz": "./src/tz.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

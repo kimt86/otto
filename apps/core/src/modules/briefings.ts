@@ -14,6 +14,7 @@ import { KST_MS } from "../notify/policy.ts";
 import { byStart, recordCalItems, recordEventRows, type RecordCalItem } from "../records/calendar-items.ts";
 import { BriefingService, type EventLine } from "../rhythm/briefing.ts";
 import { CoachTurnWriter } from "../rhythm/coach-writer.ts";
+import { hasBrain } from "../brain/router.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -106,7 +107,7 @@ export function createBriefingsModule(): OttoModule {
         // 돌아보기 자리(U32) — reviews 모듈이 뒤에 붙으므로 부를 때 찾는다
         review: (day, which) => services.get("reviews")?.slotFor(day, which) ?? null,
         // 열쇠가 없으면 코치 턴을 열지 않는다(규칙 글) — 시험·열쇠 없는 core 가 SDK 프로세스를 띄우지 않게
-        writer: services.get("agent") && ctx.cfg.claudeOauthToken
+        writer: services.get("agent") && hasBrain(ctx.cfg, "chat")
           ? new CoachTurnWriter({
               repo,
               line: () => {

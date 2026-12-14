@@ -9,12 +9,14 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { Config } from "../config.ts";
 import type { QueryFn } from "./session.ts";
+import { hasBrain } from "../brain/router.ts";
 
 /** 열쇠 없는 SDK 가 답 자리에 넣는 글(화면은 이 글을 보이지 않고 「확인 필요」 한 줄로 바꾼다) */
 export const NOT_LOGGED_IN = "Not logged in · Please run /login";
 
 export function previewAnswersOn(cfg: Pick<Config, "testMode" | "dataDir" | "claudeOauthToken">): boolean {
-  if (cfg.claudeOauthToken) return false;
+  // 대화 두뇌가 있으면 지어낸 답을 쓰지 않는다(O-51 ②-1 — Claude 토큰만 보지 않음)
+  if (hasBrain(cfg, "chat")) return false;
   return cfg.testMode || path.basename(path.resolve(cfg.dataDir)).startsWith("preview");
 }
 

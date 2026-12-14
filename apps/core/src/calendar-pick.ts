@@ -5,6 +5,7 @@
 //     → 4 오늘 종일 → 5 그 뒤 날의 시간 일정 → 6 그 뒤 날의 종일. 진행 중인 것은 늦게 시작한 것, 나머지는 이른 것 먼저,
 //     시작이 같으면 끝 이른 것 → 제목 → id(늘 같은 차례).
 //   - 받기: Google 은 시작 순으로 주는데 종일·진행 중 일정이 앞에 서서, 10개만 받으면 종일 10개가 다 채워 뒤 시간 일정을 못 받았다(#37) — 넉넉히.
+import { localDay, zonedMs } from "@otto/shared/tz";
 
 export type CalItem = {
   id?: string;
@@ -15,9 +16,8 @@ export type CalItem = {
   attendees?: { self?: boolean; responseStatus?: string }[];
 };
 
-const KST = 9 * 3600_000;
 /** 한국 날짜(YYYY-MM-DD) — 캘린더도 Asia/Seoul 로 받는다 */
-export const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+export const kstDate = (ms: number) => localDay(ms);
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** 한 번에 받는 일정 수(안경 HUD_MAX_EVENTS 와 같음) */
@@ -77,8 +77,8 @@ export function calEvents<T extends CalItem>(items: T[], now: number): CalEvent<
         allDay: true,
         now: started && !ended,
         ended,
-        s: Date.parse(`${d}T00:00:00+09:00`),
-        e: Date.parse(`${end}T00:00:00+09:00`),
+        s: zonedMs(d),
+        e: zonedMs(end),
         day: started ? today : d,
         rank: ended ? 0 : started ? 4 : 6,
       });

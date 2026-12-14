@@ -5,6 +5,13 @@ import type { ModelTier } from "@otto/shared";
 import { retentionConfig, type RetentionConfig } from "./g2/retention.ts";
 
 export type AccessMode = "enforce" | "off";
+/**
+ * 로그인 길(O-51 ②-1). access = Cloudflare Access JWT(운영 지금), builtin = OTTO 자체 로그인(비밀번호·패스키), off = 시험 전용(Access 끔과 같음).
+ * 고르는 차례: OTTO_AUTH(access|builtin) → OTTO_ACCESS(_MODE)=off 면 off → OTTO_ACCESS(_MODE)=enforce 를 적었거나 CF_ACCESS_TEAM_DOMAIN 이 있으면 access → 그 밖(새 설치)은 builtin.
+ * 운영 .env 는 OTTO_ACCESS_MODE=enforce·CF_ACCESS_TEAM_DOMAIN 을 둘 다 가져 아무것도 고치지 않아도 access 다.
+ */
+export type AuthMode = "access" | "builtin" | "off";
+export type OwnerLanguage = "ko" | "en";
 
 /** Keychain 서비스 이름 머리. 모모(momo.*·momo-*)와 겹치지 않게 otto- 로 시작한다. 값은 사용자가 넣는다. */
 export const KEYCHAIN_PREFIX = "otto-";
@@ -83,7 +90,13 @@ export interface Config {
   ownerName: string;
   /** 모델 지시에 넣을 주인 신상 한두 문장(OTTO_OWNER_PROFILE, 기본 빈 글 — 비면 지시문에서 그 문장을 뺀다). 값은 사용자가 .env 에 넣는다 — 코드·커밋·시험 자료에 실제 신상을 넣지 않는다 */
   ownerProfile: string;
+  /** 주인의 시간대(IANA). kv owner.settings → OTTO_TIME_ZONE → Asia/Seoul. core 가 켤 때 @otto/shared/tz 에 넣는다 */
+  timeZone: string;
+  /** 주인이 고른 화면·지시 언어(O-51 ②-1 은 저장만 — 영어판은 ②-2). kv owner.settings → OTTO_LANGUAGE → ko */
+  language: OwnerLanguage;
   claudeOauthToken: string | undefined;
+  /** 로그인 길(위 AuthMode) */
+  auth: { mode: AuthMode };
   access: {
     mode: AccessMode;
     teamDomain: string;
@@ -113,6 +126,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // OTTO_ACCESS 는 짧은 이름(같은 뜻). 둘 다 있으면 OTTO_ACCESS_MODE 가 먼저
   const mode = env.OTTO_ACCESS_MODE ?? env.OTTO_ACCESS ?? "enforce";
   if (mode !== "enforce" && mode !== "off") throw new Error(`OTTO_ACCESS_MODE 값이 잘못됨: ${mode}`);
+  const authEnv = env.OTTO_AUTH?.trim();
+  if (authEnv && authEnv !== "access" && authEnv !== "builtin") throw new Error(`OTTO_AUTH 값이 잘못됨: ${authEnv}`);
+  const accessWritten = (env.OTTO_ACCESS_MODE ?? env.OTTO_ACCESS) === "enforce";
+  const authMode: AuthMode = authEnv ? (authEnv as AuthMode) : mode === "off" ? "off" : accessWritten || env.CF_ACCESS_TEAM_DOMAIN?.trim() ? "access" : "builtin";
+  const lang = env.OTTO_LANGUAGE?.trim();
   return {
     bindHost: env.OTTO_BIND_HOST || "127.0.0.1",
     testMode: /^(1|true|on|yes)$/i.test(env.OTTO_TEST_MODE?.trim() ?? ""),
@@ -138,7 +156,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     ownerName: env.OTTO_OWNER_NAME?.trim() || "사용자",
     ownerProfile: env.OTTO_OWNER_PROFILE?.trim() ?? "",
+    timeZone: env.OTTO_TIME_ZONE?.trim() || "Asia/Seoul",
+    language: lang === "en" ? "en" : "ko",
     claudeOauthToken: env.CLAUDE_CODE_OAUTH_TOKEN || undefined,
+    auth: { mode: authMode },
     access: {
       mode,
       teamDomain: env.CF_ACCESS_TEAM_DOMAIN ?? "",

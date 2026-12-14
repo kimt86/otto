@@ -11,6 +11,7 @@ import { OpenAsk, TimeoutError } from "../agent/open-ask.ts";
 import { agentDirs, childEnv } from "../agent/runtime.ts";
 import type { CoreCtx, OttoModule } from "../core.ts";
 import { interpret, readInput, SYSTEM, type AskFn } from "../voice/interpret.ts";
+import { hasBrain } from "../brain/router.ts";
 
 /** 한 번 묻기 최대 시간 — 넘으면 「모름」(측정 최대 2.1초 + 새 세션 여는 여유) */
 export const INTERPRET_TIMEOUT_MS = 4_000;
@@ -29,10 +30,11 @@ export function createVoiceModule(o: { asker?: (ctx: CoreCtx) => VoiceAsker | nu
     o.asker ??
     ((ctx: CoreCtx): VoiceAsker | null => {
       const cfg = ctx.cfg;
-      if (!cfg.claudeOauthToken) return null;
+      if (!hasBrain(cfg, "light")) return null;
+      const token = cfg.claudeOauthToken ?? "";
       const model = modelFor(cfg, "voice");
       // 열쇠·모델이 바뀌면 새로 연다(값을 들고 있지 않게 길이·끝 몇 자만 견줌)
-      const key = `${model}:${cfg.claudeOauthToken.length}:${cfg.claudeOauthToken.slice(-6)}`;
+      const key = `${model}:${token.length}:${token.slice(-6)}`;
       if (!open || open.key !== key) {
         open?.o.close();
         const dirs = agentDirs(cfg);

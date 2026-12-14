@@ -1,6 +1,6 @@
 // Google Calendar v3 — https://developers.google.com/workspace/calendar/api/v3/reference
 import type { GoogleApi } from "./http.ts";
-import { formatEventRange, TZ, type EventTimeField } from "./text.ts";
+import { calendarTimeZone, formatEventRange, type EventTimeField } from "./text.ts";
 
 const BASE = "https://www.googleapis.com/calendar/v3";
 const enc = encodeURIComponent;
@@ -35,7 +35,7 @@ export function listCalendars(api: GoogleApi) {
 
 export function listEvents(api: GoogleApi, p: { calendarId: string; timeMin: string; timeMax: string; q?: string | undefined; max: number }) {
   return api.get<{ items?: CalendarEvent[] }>(`${BASE}/calendars/${enc(p.calendarId)}/events`, {
-    query: { timeMin: p.timeMin, timeMax: p.timeMax, q: p.q, maxResults: p.max, singleEvents: true, orderBy: "startTime", timeZone: TZ },
+    query: { timeMin: p.timeMin, timeMax: p.timeMax, q: p.q, maxResults: p.max, singleEvents: true, orderBy: "startTime", timeZone: calendarTimeZone() },
   });
 }
 

@@ -14,10 +14,11 @@
     "@otto/connector-claude-code": "workspace:*",
     "@otto/connector-google": "workspace:*",
     "@otto/shared": "workspace:*",
+    "@simplewebauthn/server": "14.2.0",
     "hono": "^4.13.16",
     "jose": "^6.2.15",
-    "web-push": "^3.6.7",
     "onnxruntime-node": "1.30.0",
+    "web-push": "^3.6.7",
     "ws": "^8.23.1",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"

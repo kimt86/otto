@@ -58,6 +58,7 @@ import {
   type EveningHistory,
 } from "./rules.ts";
 import { eveningBase, positions, type PastAsk, type TodayAnswers } from "./select.ts";
+import { localHm, zonedMs } from "@otto/shared/tz";
 
 export type AskStatus = "open" | "answered" | "skipped" | "expired";
 export type AskKind = "question" | "followup" | "system";
@@ -170,9 +171,9 @@ const json = <T>(v: unknown, d: T): T => {
     return d;
   }
 };
-const KST_MS = 9 * 3600_000;
-const kstHm = (ms: number) => new Date(ms + KST_MS).toISOString().slice(11, 16);
-const atKst = (day: string, hhmm: string) => Date.parse(`${day}T${hhmm}:00+09:00`);
+// 주인 시간대(기본 Asia/Seoul — O-51 ②-1)
+const kstHm = (ms: number) => localHm(ms);
+const atKst = (day: string, hhmm: string) => zonedMs(day, hhmm);
 const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** 초안 보관 기간(확정하지 않은 초안은 7일 뒤 지움 — O-29) */

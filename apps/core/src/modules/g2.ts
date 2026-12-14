@@ -40,6 +40,7 @@ import { SonioxStream } from "../g2/soniox.ts";
 import type { SttCallbacks } from "../g2/sonioxline.ts";
 import type { HintSource } from "../g2/suggestions.ts";
 import { ClaudeTranslator, claudeEngines } from "../g2/translate.ts";
+import { hasBrain } from "../brain/router.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -104,7 +105,8 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
           throw e;
         }
       };
-      const hasModel = !!cfg.claudeOauthToken;
+      // 두뇌(light)가 있으면 켬 — Claude 토큰만 보지 않는다(O-51 ②-1, brain/router.ts hasBrain)
+      const hasModel = hasBrain(cfg, "light");
       const askG2 = (system: string, prompt: string) => askWith({}, system, prompt);
       const askG2Quick = (system: string, prompt: string) => askWith({ effort: "low" }, system, prompt);
       const fetchOpt = o.fetch ? { fetch: o.fetch } : {};

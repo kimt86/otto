@@ -11,6 +11,7 @@ import { sdkLineModel } from "../records/line-model.ts";
 import { RECORDS_READ_GUIDE, recordsReadAgentTool } from "../plan/tools.ts";
 import { recordLineTools, RECORDS_GROUP, RECORDS_GUIDE } from "../records/line-tools.ts";
 import { scheduleReadTool, SCHEDULE_READ_GUIDE } from "../records/schedule-tool.ts";
+import { hasBrain } from "../brain/router.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -27,7 +28,7 @@ export const recordLinesModule: OttoModule = {
     if (!records || !registry) throw new Error("record-lines 모듈은 records 모듈 뒤에 와야 한다");
     const { cfg } = ctx;
     const dirs = agentDirs(cfg);
-    const model = cfg.claudeOauthToken ? sdkLineModel({ model: modelFor(cfg, "classify"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir) }) : null;
+    const model = hasBrain(cfg, "light") ? sdkLineModel({ model: modelFor(cfg, "classify"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir) }) : null;
     const lines = new LineService({
       repo: ctx.repo,
       records,

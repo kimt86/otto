@@ -24,6 +24,8 @@ export interface WebDeps {
   allowedOrigins?: string[];
   /** 로컬 시험(Access 끔)에서 http://localhost·127.0.0.1 Origin 도 받기 */
   allowLocalOrigins?: boolean;
+  /** 자체 로그인(O-51 ②-1): 요청의 Host 와 같은 http://localhost·127.0.0.1 Origin 만 받기 */
+  allowSelfLocalOrigin?: boolean;
 }
 
 /**
@@ -31,13 +33,13 @@ export interface WebDeps {
  * 브라우저는 다른 출처로 보내는 쓰기 요청에 Origin 을 붙이므로, Origin 이 있는데 우리 것이 아니면 거절한다.
  * Origin 이 없는 요청(curl·테스트)은 브라우저 요청이 아니므로 Access 검사만 받는다.
  */
-export function sameOriginWrites(allowed: string[], allowLocal: boolean): MiddlewareHandler {
+export function sameOriginWrites(allowed: string[], allowLocal: boolean, allowSelfLocal = false): MiddlewareHandler {
   const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
   return async (c, next) => {
     if (c.req.method === "GET" || c.req.method === "HEAD" || c.req.method === "OPTIONS") return next();
     const origin = c.req.header("origin");
     const crossSite = c.req.header("sec-fetch-site") === "cross-site";
-    const ok = !origin || allowed.includes(origin) || (allowLocal && local.test(origin));
+    const ok = !origin || allowed.includes(origin) || (allowLocal && local.test(origin)) || (allowSelfLocal && local.test(origin) && origin === `http://${c.req.header("host") ?? ""}`);
     if (!ok || crossSite) return c.json({ error: "forbidden_origin" }, 403);
     return next();
   };
@@ -79,7 +81,7 @@ export function createWebApp(deps?: WebDeps): Hono {
     }
   });
   app.use("/api/*", deps.guard);
-  if (deps.allowedOrigins) app.use("/api/*", sameOriginWrites(deps.allowedOrigins, deps.allowLocalOrigins ?? false));
+  if (deps.allowedOrigins) app.use("/api/*", sameOriginWrites(deps.allowedOrigins, deps.allowLocalOrigins ?? false, deps.allowSelfLocalOrigin ?? false));
   // 웹이 겪은 연결 실패(502·503·504·530·네트워크 오류) 보고 — 언제 어떤 요청이 실패했는지 core 로그에 시각과 함께 남긴다(원인 찾기용)
   app.post("/api/client-errors", async (c) => {
     const b = (await c.req.json().catch(() => null)) as { items?: unknown } | null;

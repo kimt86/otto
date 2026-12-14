@@ -1267,6 +1267,38 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE aside_chats ADD COLUMN pinned_at TEXT;
   ALTER TABLE aside_chats ADD COLUMN title_mine INTEGER NOT NULL DEFAULT 0;
   `,
+  // v40 — OTTO 자체 로그인(O-51 ②-1, auth/builtin.ts). Cloudflare Access 운영(auth=access)에서는 비어 있는 채 쓰지 않는다.
+  //   auth_owner: 주인 한 줄(id=1 고정 — 한 사람당 OTTO 하나). password_hash 는 scrypt 글(비밀번호 없이 패스키만이면 null).
+  //   auth_passkeys: 패스키(WebAuthn) 공개 열쇠. auth_sessions: 로그인 세션 — 쿠키 값은 두지 않고 sha256 만.
+  // 되돌리기: DROP TABLE auth_sessions; DROP TABLE auth_passkeys; DROP TABLE auth_owner; PRAGMA user_version = 39;
+  //          (옛 core 는 세 표를 모른 채 돈다 — 자체 로그인 주인·세션만 사라짐)
+  `
+  CREATE TABLE auth_owner (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    name          TEXT NOT NULL,
+    password_hash TEXT,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+  );
+  CREATE TABLE auth_passkeys (
+    id           TEXT PRIMARY KEY,
+    public_key   BLOB NOT NULL,
+    counter      INTEGER NOT NULL DEFAULT 0,
+    transports   TEXT,
+    label        TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT
+  );
+  CREATE TABLE auth_sessions (
+    id_hash      TEXT PRIMARY KEY,
+    created_at   TEXT NOT NULL,
+    expires_at   TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    method       TEXT NOT NULL,
+    label        TEXT
+  );
+  CREATE INDEX auth_sessions_expiry ON auth_sessions(expires_at);
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

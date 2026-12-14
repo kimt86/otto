@@ -25,6 +25,7 @@ import { sdkInterviewerModel } from "../plan/interview-model.ts";
 import { PlanStore } from "../plan/store.ts";
 import { PlanArchive } from "../plan/archive.ts";
 import { PLAN_GROUP, PLAN_GUIDE, planTools } from "../plan/tools.ts";
+import { hasBrain } from "../brain/router.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -39,7 +40,7 @@ declare module "../core.ts" {
 
 /** 세는 법 모델: 구독 열쇠가 있고 시험 모드가 아닐 때만(classify = light 등급, 20초 상한). 아니면 null */
 export function measureModelFor(cfg: Config): MeasureModel | null {
-  if (!cfg.claudeOauthToken || cfg.testMode) return null;
+  if (!hasBrain(cfg, "light") || cfg.testMode) return null;
   const dirs = agentDirs(cfg);
   return sdkMeasureModel({ model: modelFor(cfg, "classify"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir), timeoutMs: 20_000 });
 }
@@ -71,7 +72,7 @@ export function createPlanModule(): OttoModule {
       const { cfg } = ctx;
       const dirs = agentDirs(cfg);
       const model =
-        cfg.claudeOauthToken && !cfg.testMode ? sdkInterviewerModel({ model: modelFor(cfg, "interview"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir), timeoutMs: 45_000 }) : null;
+        hasBrain(cfg, "light") && !cfg.testMode ? sdkInterviewerModel({ model: modelFor(cfg, "interview"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir), timeoutMs: 45_000 }) : null;
       services.provide("plan.interview", new PlanInterview({ repo: ctx.repo, plan: store, model, log: ctx.log }));
       services.provide("plan.archive", new PlanArchive({ repo: ctx.repo, bus: ctx.bus, now: ctx.now }));
     },

@@ -27,6 +27,7 @@ import { CcSummarizer } from "../cc/summary.ts";
 import { AgentTokenReader, TOKEN_KEEP_DAYS, TokenStore } from "../cc/tokens.ts";
 import { CC_GROUP, CC_GUIDE, ccTools } from "../cc/tools.ts";
 import type { OttoModule } from "../core.ts";
+import { hasBrain } from "../brain/router.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -74,7 +75,7 @@ export function createCcModule(): OttoModule {
       const shells = new ShellService({ repo, hub, bus });
       // 가벼운 모델(light) 한 번 묻기 — 열쇠가 없으면 붙이지 않는다(대신 글만)
       const dirs = agentDirs(cfg);
-      const askLight = cfg.claudeOauthToken
+      const askLight = hasBrain(cfg, "light")
         ? (system: string, prompt: string) => askOnce({ model: modelFor(cfg, "light"), cwd: dirs.workDir, env: childEnv(cfg, dirs.configDir) }, system, prompt)
         : null;
       const summarizer = new CcSummarizer({ repo, cc, ask: askLight, log });

@@ -16,6 +16,8 @@ import type { SecretStore } from "@otto/connector-google";
 import { createMachineApp, createRelayApp, createWebApp } from "./apps.ts";
 import { ApprovalService } from "./approvals/service.ts";
 import { accessGuard, accessIdentity, createAccessVerifier, type Identify } from "./auth/access.ts";
+import { BuiltinAuth, ensureSetupCode, LoginLimiter } from "./auth/builtin.ts";
+import { authRoutes, builtinGuard, builtinIdentity } from "./auth/routes.ts";
 import { dbPath, loadConfig, type Config } from "./config.ts";
 import { openDb } from "./db/db.ts";
 import { Repo } from "./db/repo.ts";
@@ -25,6 +27,8 @@ import { PolicyFile } from "./policy/policy.ts";
 import { NotificationEngine } from "./notify/engine.ts";
 import { PushService, type Sender } from "./push/service.ts";
 import { KeychainSecrets } from "./secrets/keychain.ts";
+import { AppSecrets } from "./owner/app-secrets.ts";
+import { OwnerSettings } from "./owner/settings.ts";
 
 /**
  * 모듈끼리 나누는 서비스 이름표. 각 단위가 제 모듈 파일에서 늘린다:
@@ -60,6 +64,12 @@ export interface CoreCtx {
   log: (m: string) => void;
   /** 요청한 사람(Access 계정, 끔이면 "local", 못 믿으면 null) — /api 밖 경로(열쇠 보기 /v/)가 스스로 확인할 때 */
   identify: Identify;
+  /** 주인 설정(이름·언어·시간대 — O-51 ②-1). 켤 때 cfg 에 넣어 두었다 */
+  owner: OwnerSettings;
+  /** 앱에서 넣는 열쇠(Soniox·Claude 토큰 — 값은 돌려주지 않음) */
+  appSecrets: AppSecrets;
+  /** 자체 로그인(auth=builtin 일 때만, 아니면 null) */
+  auth: BuiltinAuth | null;
 }
 
 export interface CoreServers {
@@ -129,7 +139,7 @@ export const LOOPBACK = "127.0.0.1";
 /** 시작 전 안전 검사. 어기면 던진다(core 가 뜨지 않음) */
 export function checkStartup(cfg: Config): void {
   if (cfg.bindHost !== LOOPBACK) throw new Error(`바인드 주소는 ${LOOPBACK} 만 받는다(바깥 노출은 cloudflared 만): ${cfg.bindHost}`);
-  if (cfg.access.mode === "off" && !(cfg.bindHost === LOOPBACK && cfg.testMode)) {
+  if ((cfg.access.mode === "off" || cfg.auth.mode === "off") && !(cfg.bindHost === LOOPBACK && cfg.testMode)) {
     throw new Error("OTTO_ACCESS=off 는 바인드 127.0.0.1 + 시험 모드(OTTO_TEST_MODE=1)에서만 받는다");
   }
 }
@@ -143,22 +153,35 @@ const defaultLog = (m: string) => console.log(`[otto-core] ${new Date().toISOStr
 
 /** 바탕 서비스와 세 앱(Hono)을 만든다. 리스너는 열지 않는다(시험은 app.request 로) */
 export async function buildCore(o: CoreOptions = {}): Promise<Core> {
-  const cfg = loadConfig(o.env ?? process.env);
+  const env = o.env ?? process.env;
+  const cfg = loadConfig(env);
   checkStartup(cfg);
   const log = o.log ?? defaultLog;
   mkdirSync(cfg.dataDir, { recursive: true });
   const repo = new Repo(openDb(dbPath(cfg)));
   const bus = new EventBus(repo);
   const secrets = createSecrets(cfg, o.keychain);
+  // 주인 설정(kv owner.settings — 없으면 env·기본, 운영은 지금 그대로)과 앱에서 넣은 열쇠를 모듈보다 먼저 cfg 에 넣는다(O-51 ②-1)
+  const owner = new OwnerSettings(repo, cfg, env);
+  owner.apply();
+  const appSecrets = new AppSecrets({ repo, secrets, cfg, env });
+  await appSecrets.load();
   const policy = new PolicyFile(cfg.policyFile);
   const approvals = new ApprovalService({ repo, bus, policy });
   const push = new PushService({ repo, secrets, subject: cfg.publicWebUrl, ...(o.pushSender ? { send: o.pushSender } : {}) });
   const now = o.now ?? Date.now;
   const notify = new NotificationEngine({ repo, push, now, log });
-  // Access 검증기는 /api 문지기와 identify(누가 받았나 — 파일 탭 열쇠 발급 감사)가 함께 쓴다
-  const verifier = cfg.access.mode === "enforce" ? createAccessVerifier(cfg.access, o.accessKeys) : undefined;
-  const identify = accessIdentity(cfg.access.mode, verifier);
-  const ctx: CoreCtx = { cfg, repo, bus, secrets, policy, approvals, push, notify, now, services: new Services(), log, identify };
+  // Access 검증기는 /api 문지기와 identify(누가 받았나 — 파일 탭 열쇠 발급 감사)가 함께 쓴다. 자체 로그인(builtin)은 세션 표로
+  const verifier = cfg.auth.mode === "access" ? createAccessVerifier(cfg.access, o.accessKeys) : undefined;
+  const auth = cfg.auth.mode === "builtin" ? new BuiltinAuth({ db: repo.db, now }) : null;
+  const limiter = auth ? new LoginLimiter({ now }) : undefined;
+  if (auth && !auth.hasOwner()) {
+    // 주인 만들기 코드는 데이터 폴더의 파일에만(바깥 주소로 연 사람용). 로그에는 경로만 — 코드 값은 남기지 않는다
+    const { file } = ensureSetupCode(cfg.dataDir);
+    log(`자체 로그인: 아직 주인이 없다 — 이 맥의 http://localhost:${cfg.webPort} 에서 만들거나, 바깥 주소면 ${file} 의 설정 코드를 넣는다`);
+  }
+  const identify = auth ? builtinIdentity(auth) : accessIdentity(cfg.auth.mode === "access" ? "enforce" : "off", verifier);
+  const ctx: CoreCtx = { cfg, repo, bus, secrets, policy, approvals, push, notify, now, services: new Services(), log, identify, owner, appSecrets, auth };
   const modules = o.modules ?? [];
   const names = new Set<string>();
   for (const m of modules) {
@@ -174,7 +197,8 @@ export async function buildCore(o: CoreOptions = {}): Promise<Core> {
   if (policy.current() && policy.error) log(`⚠ 정책 파일 오류 — 기본값 사용: ${policy.error}`);
 
   let guard: MiddlewareHandler;
-  if (cfg.access.mode === "enforce") guard = accessGuard("enforce", verifier);
+  if (auth) guard = builtinGuard(auth);
+  else if (cfg.auth.mode === "access") guard = accessGuard("enforce", verifier);
   else {
     guard = accessGuard("off");
     log("⚠ OTTO_ACCESS=off — 시험 전용(터널 경유 요청은 403)");
@@ -182,13 +206,26 @@ export async function buildCore(o: CoreOptions = {}): Promise<Core> {
 
   const web = createWebApp({
     guard,
-    api: modules.flatMap((m) => (m.routes?.web ? [m.routes.web(ctx)] : [])),
+    api: [
+      authRoutes({
+        cfg,
+        owner,
+        ...(auth && limiter ? { auth, limiter } : {}),
+        setupCode: () => (auth && !auth.hasOwner() ? ensureSetupCode(cfg.dataDir).code : null),
+        audit: (action, detail) => repo.audit("user", action, "auth", detail),
+        log,
+        now,
+      }),
+      ...modules.flatMap((m) => (m.routes?.web ? [m.routes.web(ctx)] : [])),
+    ],
     webDistDir: cfg.webDistDir,
     // 파일 탭 열쇠 보기(machine 리스너) 출처 — 끔(시험)이면 루프백 machine 포트
     viewOrigins: cfg.access.mode === "enforce" ? [cfg.publicMachineUrl] : [`http://127.0.0.1:${cfg.machinePort}`, `http://localhost:${cfg.machinePort}`],
     status: () => ({ pendingApprovals: repo.countPending(), background: cfg.background, modules: modules.map((m) => m.name) }),
     allowedOrigins: [cfg.publicWebUrl],
     allowLocalOrigins: cfg.access.mode === "off",
+    // 자체 로그인을 이 맥 http://localhost 로 쓸 때 — 그 요청의 Host 와 같은 local Origin 만(다른 local 포트의 사이트는 막힘)
+    allowSelfLocalOrigin: cfg.auth.mode === "builtin",
   });
   const machine = createMachineApp({ routes: modules.flatMap((m) => (m.routes?.machine ? [m.routes.machine(ctx)] : [])) });
   const relay = createRelayApp({ routes: modules.flatMap((m) => (m.routes?.relay ? [m.routes.relay(ctx)] : [])) });

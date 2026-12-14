@@ -3,6 +3,7 @@
 // - 데이터로 짚는 질문은 출처를 밝힌다(조사 2 §3, 플레이북 C16 EPE). 일기·들은 대화 내용은 질문 빈칸에 넣지 않는다(먼저 묻기 규칙 — 일기 초안만 예외, O-29).
 // - 값싸게: SQL 몇 번. 표가 없거나 모양이 다르면 그 갈래만 비운다.
 import type { DatabaseSync } from "node:sqlite";
+import { localDay, zonedMs } from "@otto/shared/tz";
 
 export interface CalLine {
   time: string | null;
@@ -65,7 +66,6 @@ export interface DayFacts {
   heard: HeardTalk[];
 }
 
-const KST_MS = 9 * 3600_000;
 const SALARY_RE = /(월급|급여|상여|보너스|연봉)/;
 const ACTIVITY_RE = /(운동|러닝|달리|뛰|테니스|헬스|웨이트|걷|수영|자전거|요가|체중|kg|살|몸무게|스트레칭)/;
 const MEAL_RE = /(체중|kg|살|몸무게|식단|야식|먹|다이어트)/;
@@ -79,9 +79,9 @@ export const addDays = (day: string, n: number): string => {
   return d.toISOString().slice(0, 10);
 };
 export const dowOf = (day: string): number => new Date(`${day}T00:00:00Z`).getUTCDay();
-export const kstDayOf = (ms: number): string => new Date(ms + KST_MS).toISOString().slice(0, 10);
+export const kstDayOf = (ms: number): string => localDay(ms);
 /** 한국 날짜 하루의 [시작, 끝) ISO */
-export const dayRange = (day: string): [string, string] => [new Date(Date.parse(`${day}T00:00:00+09:00`)).toISOString(), new Date(Date.parse(`${addDays(day, 1)}T00:00:00+09:00`)).toISOString()];
+export const dayRange = (day: string): [string, string] => [new Date(zonedMs(day)).toISOString(), new Date(zonedMs(addDays(day, 1))).toISOString()];
 /** 이번 주 월요일 */
 export const mondayOf = (day: string): string => addDays(day, -((dowOf(day) + 6) % 7));
 

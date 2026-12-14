@@ -1,6 +1,10 @@
 // 순수 변환 함수: 메일 HTML→텍스트, MIME 메시지 만들기, KST 시간 변환. 모두 단위 테스트 대상.
+import { isoOffset, ownerTimeZone, wallClock, zonedMs } from "@otto/shared/tz";
 
+/** 옛 고정 시간대 이름(기본값). 실제로 쓰는 것은 calendarTimeZone() — 주인 시간대(O-51 ②-1, @otto/shared/tz) */
 export const TZ = "Asia/Seoul";
+/** 지금 주인 시간대(기본 Asia/Seoul) — 일정 만들기·조회의 timeZone 칸 */
+export const calendarTimeZone = (): string => ownerTimeZone();
 
 // ── HTML → 텍스트 ─────────────────────────────
 
@@ -153,9 +157,12 @@ export const isDateOnly = (s: string) => DATE_RE.test(s);
  */
 export function toRfc3339(input: string, opts: { endOfDay?: boolean } = {}): string {
   const s = input.trim();
-  if (DATE_RE.test(s)) return `${opts.endOfDay ? addDays(s, 1) : s}T00:00:00+09:00`;
+  if (DATE_RE.test(s)) {
+    const day = opts.endOfDay ? addDays(s, 1) : s;
+    return `${day}T00:00:00${isoOffset(zonedMs(day))}`;
+  }
   const local = s.match(LOCAL_RE);
-  if (local) return `${local[1]}T${local[2]}${local[3] ?? ":00"}+09:00`;
+  if (local) return `${local[1]}T${local[2]}${local[3] ?? ":00"}${isoOffset(zonedMs(local[1]!, `${local[2]}${local[3] ?? ":00"}`))}`;
   if (ZONED_RE.test(s)) return s;
   throw new Error(`시각 형식이 아님: ${input} (예: 2026-10-20, 2026-10-20T15:00)`);
 }
@@ -170,7 +177,7 @@ export function addDays(date: string, n: number): string {
 export function eventTime(input: string): { date: string } | { dateTime: string; timeZone: string } {
   const s = input.trim();
   if (DATE_RE.test(s)) return { date: s };
-  return { dateTime: toRfc3339(s), timeZone: TZ };
+  return { dateTime: toRfc3339(s), timeZone: calendarTimeZone() };
 }
 
 /** Tasks 의 due 는 날짜만 의미가 있다(시각은 API 가 버린다). */
@@ -181,14 +188,14 @@ export function taskDue(input: string): string {
 }
 
 export function kstDate(d: Date): string {
-  return d.toLocaleDateString("sv-SE", { timeZone: TZ });
+  return d.toLocaleDateString("sv-SE", { timeZone: calendarTimeZone() });
 }
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** KST 기준 연·월·일·요일·시·분 */
 function kstParts(d: Date) {
-  const k = new Date(d.getTime() + 9 * 3600_000);
+  const k = wallClock(d.getTime());
   return {
     y: k.getUTCFullYear(),
     mo: k.getUTCMonth() + 1,

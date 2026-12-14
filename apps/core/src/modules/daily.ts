@@ -13,6 +13,7 @@ import { sdkDailyModel } from "../daily/model.ts";
 import { DailyService } from "../daily/service.ts";
 import { FactMemory } from "../memory/facts.ts";
 import { isWeekend, readRhythm } from "../notify/policy.ts";
+import { hasBrain } from "../brain/router.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -31,7 +32,7 @@ export function createDailyModule(): OttoModule {
       if (!rhythm) throw new Error("daily 모듈은 rhythm 모듈 뒤에 와야 한다");
       const dirs = agentDirs(cfg);
       const model =
-        cfg.claudeOauthToken && !cfg.testMode
+        hasBrain(cfg, "light") && !cfg.testMode
           ? sdkDailyModel({ model: modelFor(cfg, "daily"), writeModel: modelFor(cfg, "diary"), cwd: dirs.workDir, env: () => childEnv(cfg, dirs.configDir) })
           : null;
       let ownFacts: FactMemory | null = null;

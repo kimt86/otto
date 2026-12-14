@@ -11,6 +11,7 @@ import type { EventBus } from "../events/bus.ts";
 import { goalExists } from "../plan/ref.ts";
 import { addDays, describeRepeat, nextDate, normalizeRepeat, parseRepeat, RepeatRuleError } from "./repeat.ts";
 import { WordOverlapSuggester, type SuggestTarget, type Suggestion, type TodoSuggester } from "./suggest.ts";
+import { dayBounds, localDay, zonedMs } from "@otto/shared/tz";
 
 export type TodoStatus = "open" | "done" | "dropped";
 export const TODO_SOURCES = ["manual", "google", "nanalog", "candidate", "briefing", "command", "agent"] as const;
@@ -49,13 +50,12 @@ export class TodoError extends Error {
   }
 }
 
-const KST = 9 * 3600_000;
-/** 한국 날짜(YYYY-MM-DD) */
-export const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+/** 주인 시간대 날짜(YYYY-MM-DD) — 이름은 옛 그대로(기본 Asia/Seoul, O-51 ②-1 owner 시간대) */
+export const kstDate = (ms: number) => localDay(ms);
 /** 한국 날짜·시각(YYYY-MM-DD, HH:MM)의 UTC ISO. 없는 값이면 null */
 const kstIso = (date: string | null, time: string | null): string | null => {
   if (!date || !time) return null;
-  const ms = Date.parse(`${date}T${time}:00+09:00`);
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? zonedMs(date, time) : NaN;
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 };
 
@@ -419,11 +419,11 @@ export class TodoStore {
     // 한국 날짜 → UTC 경계(그날 00:00 KST = 전날 15:00Z)
     if (o.from) {
       where.push(`${col} >= ?`);
-      vals.push(new Date(Date.parse(`${check(isoDate, o.from)}T00:00:00Z`) - KST).toISOString());
+      vals.push(new Date(dayBounds(check(isoDate, o.from))[0]).toISOString());
     }
     if (o.to) {
       where.push(`${col} < ?`);
-      vals.push(new Date(Date.parse(`${check(isoDate, o.to)}T00:00:00Z`) - KST + 86_400_000).toISOString());
+      vals.push(new Date(dayBounds(check(isoDate, o.to))[1]).toISOString());
     }
     if (o.projectId) {
       where.push("t.project_id = ?");
