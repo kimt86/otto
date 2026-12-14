@@ -10,6 +10,7 @@ import { freshTokens, totalTokens, type SubUsageSummary, type TokenRange, type T
 import { api, AuthError, NotFoundError, type UsageStatus } from "../api.ts";
 import { sessionHash } from "../nav.ts";
 import { Chapter, EmptyLine, LensRail, Numeral, WordLinks } from "../design/index.ts";
+import { higgsModel, HiggsLine, useHiggsfield } from "../higgsfield.tsx";
 import { resetClock, untilText } from "../usage.ts";
 import "./usage.css";
 
@@ -102,6 +103,7 @@ export function UsagePane({ refreshKey, now, onError }: { refreshKey: number; no
   const [usage, setUsage] = useState<UsageStatus | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [old, setOld] = useState(false);
+  const higgs = higgsModel(useHiggsfield(), now ?? Date.now());
 
   useEffect(() => {
     let alive = true;
@@ -154,6 +156,7 @@ export function UsagePane({ refreshKey, now, onError }: { refreshKey: number; no
         <p className="t-label ccu-head__eyebrow">Claude Code</p>
         <h1 className="t-display ccu-head__title">사용량</h1>
         <Accounts usage={usage} sub={data?.sub ?? null} />
+        {higgs && <HiggsLine m={higgs} />}
       </header>
       {old ? (
         <EmptyLine sentence="OTTO 서버가 아직 옛 판이에요." sub="서버를 새로 올리면 사용량이 여기에 보여요." />

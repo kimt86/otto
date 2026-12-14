@@ -103,6 +103,8 @@ export interface Config {
     bin: string | null;
     turnMaxMs: number;
   };
+  /** 힉스필드 CLI 절대 경로(O-52, OTTO_HIGGSFIELD_BIN=off 면 null — 파일이 없어도 기능만 감춘다) */
+  higgsfield: { bin: string | null };
 }
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
@@ -163,6 +165,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       bin: env.OTTO_ASIDE_BIN === "off" ? null : path.resolve(env.OTTO_ASIDE_BIN || path.join(os.homedir(), ".local", "bin", "aside")),
       turnMaxMs: Number(env.OTTO_ASIDE_TURN_MAX_MS ?? 30 * 60_000),
     },
+    higgsfield: { bin: env.OTTO_HIGGSFIELD_BIN === "off" ? null : path.resolve(env.OTTO_HIGGSFIELD_BIN || "/opt/homebrew/bin/higgsfield") },
   };
 }
 

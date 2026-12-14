@@ -10,6 +10,7 @@ import { INBOX_HASH, SETTINGS_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_U
 import { TOOLS } from "../tools/registry.ts";
 import { usageRing, type RingModel } from "../usage.ts";
 import { Sheet } from "../design/sheet.tsx";
+import { higgsModel, HiggsDetail, useHiggsfield, type HiggsModel } from "../higgsfield.tsx";
 import { useUsageStatus } from "./use-usage.ts";
 import { openKeySheet } from "./keys.ts";
 
@@ -37,12 +38,13 @@ export function StatusDot({ alert = false, onClick }: { alert?: boolean; onClick
 /** 사용량 한 줄 값: 「5시간 46% · 7일 71%」 */
 export const usageValue = (m: RingModel): string => (m.windows.every((w) => w.percent === null) ? "아직 못 읽었어요" : m.windows.map((w) => `${w.label} ${w.text}`).join(" · "));
 
-type Open = "usage" | "account" | null;
+type Open = "usage" | "account" | "higgs" | null;
 
 /** 「나와 OTTO」 시트 속(순수에 가깝게 — 자료는 위에서 받는다) */
 export function MeRows({
   conn,
   usage,
+  higgs = null,
   accounts,
   keyLabel,
   newBuild,
@@ -63,6 +65,8 @@ export function MeRows({
 }: {
   conn: ConnState;
   usage: RingModel;
+  /** 힉스필드 크레딧(O-52) — 쓰지 않는 서버면 null, 줄 없음 */
+  higgs?: HiggsModel | null;
   accounts: ReactNode | null;
   accountValue: string | null;
   keyLabel: string | null;
@@ -186,6 +190,19 @@ export function MeRows({
             </div>
           )}
         </li>
+        {higgs && (
+          <li className={open === "higgs" ? "shell-me__open" : undefined}>
+            <button type="button" className="shell-me__row" aria-expanded={open === "higgs"} onClick={() => onToggle(open === "higgs" ? null : "higgs")}>
+              <span className="shell-me__name t-body">힉스필드</span>
+              <span className={`shell-me__value${higgs.low ? " shell-me__value--seal" : ""}`}>{higgs.value}</span>
+            </button>
+            {open === "higgs" && (
+              <div className="shell-me__detail">
+                <HiggsDetail m={higgs} />
+              </div>
+            )}
+          </li>
+        )}
         <li>
           <div className="shell-me__row" role="group" aria-label={`연결 ${CONN_WORD[conn]}`}>
             <span className="shell-me__name t-body">연결</span>
@@ -242,6 +259,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
   const conn = useConnState();
   const { status, failed } = useUsageStatus(p.usageKey);
   const { state, switchTo } = useAccounts(p.onError);
+  const higgs = useHiggsfield();
   const [open, setOpen] = useState<Open>(null);
   const many = !!state && state.accounts.length > 1;
   const cur = state?.accounts.find((a) => a.current);
@@ -260,6 +278,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
     <MeRows
       conn={conn}
       usage={usageRing(status, { now: p.now, failed })}
+      higgs={higgsModel(higgs, p.now)}
       accounts={accounts}
       accountValue={cur ? cur.email.split("@")[0]! : null}
       keyLabel={p.keyLabel}

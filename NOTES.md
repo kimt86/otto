@@ -424,3 +424,9 @@
 - 함정: 가짜 QueryFn 이 동기로 던지면 ThreadSession 생성자에서 던져 runtime.send 가 바로 던진다(턴 이벤트가 아님) — brain/chat.test.ts.
 - 함정: OpenAI 함수 이름은 `^[a-zA-Z0-9_-]{1,64}$` — 묶음(32)+도구(64) 이름이 길면 `mcp__묶음__도구` 가 64자를 넘어 그 도구는 OpenAI 호환 대화에서 빠진다(registryToolDefs). 지금 도구는 모두 안에 든다.
 - 측정: core vitest 바꾸기 전 200 파일 2147 시험 → 뒤 203 파일 2180 시험(바깥 서비스·진짜 CLI 부름 없음 — 가짜 fetch·spawn·findBin).
+
+## 2026-12-14 힉스필드 크레딧 O-52
+- 실측(CLI 1.2.2): `account status` 는 잔액·요금제뿐, 다음 초기화 때가 없다. `account transactions` 에 충전(grant 「Subscription Credits」)과 그 직전 남은 것 없애기(deduct 「Subscription Credits Reset」)가 남는다. 처음 읽기 5.2초(여러 쪽), 그 뒤 1.2초.
+- 로그인이 풀리면 exit 2 + 「Run: higgsfield auth login」, 통신이 끊기면 exit 3 이고 그 안내가 없다 → 안내 글로 가린다.
+- 함정: 30일짜리 달(11월)은 월·연 구독 셈이 같은 날이라 간격으로 못 가린다. 31일 달을 한 번 지나야 안다.
+- 함정: vitest 는 생성자 parameter property 를 통과시키지만 core 는 Node 가 TS 를 바로 읽어 죽는다 → typecheck(erasableSyntaxOnly)를 꼭 본다.

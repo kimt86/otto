@@ -421,6 +421,20 @@ export interface UsageStatus {
   accounts?: AccountBrief[];
 }
 
+/** 힉스필드 크레딧(GET /api/higgsfield, O-52). 초기화 때는 지난 충전에서 셈한 예상이다 */
+export interface HiggsStatus {
+  /** 이 서버에 힉스필드 CLI 가 있나 — false 면 화면에서 감춘다 */
+  available: boolean;
+  credits: number | null;
+  plan: string | null;
+  /** 이번 주기에 채워진 크레딧 */
+  granted: number | null;
+  grantedAt: string | null;
+  resetAt: string | null;
+  at: string | null;
+  trouble: "login" | "failed" | null;
+}
+
 /** 계정 하나의 사용량 요약 — 값을 못 읽었으면 null(그 계정만 「확인 안 됨」) */
 export interface AccountBrief {
   id: string;
@@ -1280,6 +1294,7 @@ export type VoiceInterpreted =
 export const api = {
   /** cached: core 가 읽어 둔 값만(cswap 을 새로 부르지 않음 — 늘 보이는 사용량 줄 O-40) */
   usage: (cached = false) => call<UsageStatus>(cached ? "/api/usage?cached=1" : "/api/usage"),
+  higgsfield: () => call<HiggsStatus>("/api/higgsfield"),
   accounts: () => call<AccountsState>("/api/accounts"),
   switchAccount: (id: string) => call<AccountsState>("/api/accounts/current", { method: "POST", body: JSON.stringify({ id }) }),
   recheckAccounts: () => call<AccountsState>("/api/accounts/recheck", { method: "POST" }),

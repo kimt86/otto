@@ -13,6 +13,7 @@ import { usageRing } from "../usage.ts";
 import { Chapter, Page } from "../design/page.tsx";
 import { Lead } from "../design/words.tsx";
 import { useUsageStatus } from "../shell/use-usage.ts";
+import { higgsModel, HiggsDetail, useHiggsfield } from "../higgsfield.tsx";
 import { toast } from "../ui/toast.tsx";
 import { readTextSize, readTheme, setTextSize, setTheme, THEME_CHOICES, type TextSize, type ThemeChoice } from "../ui/theme.ts";
 import { AccountsPanel, useAccounts } from "./account-list.tsx";
@@ -101,6 +102,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
   const [text, setTextState] = useState<TextSize>(readTextSize);
   const { status: usageStatus, failed: usageFailed } = useUsageStatus(refreshKey);
   const { state: accounts } = useAccounts(onError);
+  const higgs = higgsModel(useHiggsfield(), Date.now());
   const quiet = useCallback(() => {}, []);
 
   const loadSettings = useCallback(
@@ -430,6 +432,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       ),
       row("claude", "Claude 계정", accounts && current >= 0 ? `${String.fromCharCode(65 + current)} · ${accounts.accounts[current]!.email.split("@")[0]}` : "", <AccountsPanel onError={onError} />),
       row("usage", "사용량", usageValue(usage), <UsagePanel usage={usage} />),
+      ...(higgs ? [row("higgs", "힉스필드", higgs.low ? { word: higgs.value, tone: "seal" as const } : higgs.value, <HiggsDetail m={higgs} />, "그림·영상 만들기 크레딧")] : []),
     ],
     more: [
       row("policy", "허락 받기", policy, settings && <PolicyPanel settings={settings} />, "OTTO 가 밖에 쓰기 전에 묻는 일"),

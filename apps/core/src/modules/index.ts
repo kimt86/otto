@@ -17,6 +17,7 @@ import { dispatchModule } from "./dispatch.ts";
 import { draftsModule } from "./drafts.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
+import { higgsfieldModule } from "./higgsfield.ts";
 import { mcpModule } from "./mcp.ts";
 import { projectsModule } from "./projects.ts";
 import { photosModule } from "./photos.ts";
@@ -104,4 +105,6 @@ export const MODULES: OttoModule[] = [
   mcpModule,
   // 음성 조작 말 풀기(O-37 V3) — /api/voice/interpret. 다른 서비스를 쓰지 않는다(모델 한 번 묻기만)
   voiceModule,
+  // 힉스필드 크레딧(O-52) — /api/higgsfield. 다른 서비스를 쓰지 않는다. CLI 가 없거나 OTTO_BACKGROUND=off 면 {available:false}
+  higgsfieldModule,
 ];

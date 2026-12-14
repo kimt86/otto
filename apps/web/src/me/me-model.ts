@@ -37,6 +37,7 @@ export type MeRowId =
   | "brain"
   | "claude"
   | "usage"
+  | "higgs"
   | "policy"
   | "audit"
   | "version";

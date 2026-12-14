@@ -1,0 +1,52 @@
+/* 힉스필드 크레딧(higgsfield.tsx, O-52) — 「나와 OTTO」 사용량 칸과 같은 말투 */
+.higgs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.higgs p {
+  margin: 0;
+}
+.higgs__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.higgs__num {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.higgs__track {
+  position: relative;
+  display: block;
+  height: 2px;
+  margin-bottom: var(--s-1);
+  background: var(--rule);
+  overflow: hidden;
+}
+.higgs__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--rule-strong);
+  transform-origin: left;
+  transition: transform var(--m-settle);
+}
+.higgs__fill--seal {
+  background: var(--seal);
+}
+.higgs__note {
+  color: var(--ink-3);
+}
+.higgs-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-2);
+  margin: var(--s-2) 0 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.higgs-line__name {
+  color: var(--ink-3);
+}
