@@ -469,3 +469,13 @@
 - 함정: 한 줄 끝에 `// i18n-ignore` 를 붙일 때 줄이 삼항식 중간이면(`cond ? {…} // … : {…}`) 뒤가 주석이 되어 tsc 가 깨진다 — 윗줄에 따로 단다. 템플릿 글 안(셸 스크립트 등)에는 표지를 못 다니 파일 표지를 쓴다.
 - 함정: connectors 의 actions.ts·docs.ts·text.ts 는 지역 변수 `t`(탭·할 일)가 많다 — `import { t as tr }`. relay 도 `{ t, cmdId }`(메시지 종류)를 써서 전부 tr.
 - 함정: core cc.test 의 welcome 는 toEqual 로 꼭 맞춰 본다 — welcome 에 칸을 더하면 그 시험(3곳)도 고친다.
+
+## 2026-12-14 README 스크린숏 영어판(O-51 ②-2 뒤)
+- 가짜 데이터 영어판: `node scripts/preview/seed.ts --data-dir <폴더> --lang en --tz America/New_York`. build.ts 는 한국어로 다 만든 뒤 en.ts 가 DB 모든 글 칸(JSON 안 글·열쇠까지)·demo-relay.json·voice·videos·memory·blog 를 en-dict.ts 사전으로 바꾼다(전체 글 → 없으면 EN_PARTS 조각). 데이터 셈(날짜·개수·목표 측정)은 한 벌.
+- build.ts 에 글을 더하면 en-dict.ts 에도 더한다 — seed.ts 가 「사전에 없어 한글이 남은 글」을 찍고, seed.test 영어판 시험이 untranslated 0 을 본다. 기준 시각·씨앗을 여덟 가지로 돌려 모은 것까지 넣었다(뽑는 패 글).
+- --tz: 날짜·시각을 그 시간대 벽시계로 만든다(기본 서울 — 옛 데이터와 바이트 같음). 시험 core 의 OTTO_TIME_ZONE 과 맞춰야 오늘 일정·들은 것 시각이 맞다. buildPreview 가 그동안 setOwnerTimeZone 을 바꿨다 되돌린다(core 저장소 함수의 주·달 기간 셈).
+- 함정: headless Chrome 은 맥 시간대(서울)를 써서 기록장 줄 시각·세션 말풍선 시각이 서울로 나왔다 → puppeteer `page.emulateTimezone("America/New_York")`.
+- 함정: 첫 실행 마법사를 「Skip」 낱말까지 누르게 하면 오늘 탭 아침 질문까지 건너뛴다 — Next/Finish 만.
+- 함정: 매일 질문 은행은 한국어뿐이라 영어판 오늘 탭 아침 질문은 한국어로 보인다(의도된 남은 것). daily.mode paused 로 숨기려 했더니 월요일 「다시 시작할까요」 한국어 물음이 대신 떴다(효과 없음 — 되돌림).
+- 함정(가설 아님, 코드로 봄): 영어판 가계부의 「기초 잔액」을 「Opening balance」로 바꾸면 web money/model.ts isEquityName(한국어 낱말 정규식)이 자본으로 못 알아봐 자산 보기 순자산이 어긋난다 — 영어 사용자도 같은 문제. 스크린숏 화면에는 안 나옴.
+- 미리 보기 판: seed 새 폴더 + 시험 core(웹 28836·machine 28837·relay 28838, OTTO_TEST_MODE=1·SECRETS memory·BACKGROUND off·AUTH builtin·LANGUAGE en·TIME_ZONE America/New_York·WEB_DIST_DIR=scratchpad 빌드), puppeteer-core pipe 모드(포트 없음) 420×900·1280×800 deviceScaleFactor 2. 7장 135–322KB.

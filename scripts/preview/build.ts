@@ -30,6 +30,8 @@ import { writePreviewDrafts } from "./drafts.ts";
 import { DEMO_ACCOUNTS_FILE, type DemoAccountsFixture } from "../../apps/core/src/demo-accounts.ts";
 import { tokenWeight } from "../../apps/core/src/cc/sub-usage.ts";
 import { SCENES, scenePng } from "./photos.ts";
+import { DEFAULT_TIME_ZONE, localDay, ownerTimeZone, setOwnerTimeZone, wallClock, zonedIso, zonedMs } from "../../packages/shared/src/tz.ts";
+import { localizePreview } from "./en.ts";
 
 export interface BuildOptions {
   dataDir: string;
@@ -38,6 +40,10 @@ export interface BuildOptions {
   now?: number;
   /** 난수 씨앗 */
   seed?: number;
+  /** 데이터 글의 언어. en 이면 다 만든 뒤 en.ts 사전으로 글을 영어로 바꾼다(기본 ko) */
+  lang?: "ko" | "en";
+  /** 주인 시간대(IANA). 날짜·시각을 이 시간대 벽시계로 만든다(기본 Asia/Seoul) */
+  timeZone?: string;
   log?: (m: string) => void;
 }
 
@@ -47,10 +53,11 @@ export interface BuildResult {
   counts: Record<string, number>;
   posts: number;
   voices: number;
+  /** lang en 일 때 사전에 없어 한글이 남은 글(고칠 거리) */
+  untranslated?: string[];
 }
 
 const DAY_MS = 86_400_000;
-const KST_MS = 9 * 3600_000;
 export const PREVIEW_HOST = "demo-studio";
 export const GLASSES_DEVICE = "g2-demo";
 /** 가짜 코드 세션 ID(relay 와 같은 UUID 모양이어야 세션 화면 API 가 받는다) */
@@ -101,6 +108,18 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const hm = (h: number, m: number) => `${pad(h)}:${pad(m)}`;
 
 export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
+  // core 저장소 함수(주·달 기간 셈 등)도 같은 시간대를 쓰게 — 끝나면 되돌린다
+  const prevTz = ownerTimeZone();
+  setOwnerTimeZone(o.timeZone ?? DEFAULT_TIME_ZONE);
+  try {
+    return await build(o);
+  } finally {
+    setOwnerTimeZone(prevTz);
+  }
+}
+
+async function build(o: BuildOptions): Promise<BuildResult> {
+  const tz = o.timeZone ?? DEFAULT_TIME_ZONE;
   const log = o.log ?? (() => {});
   const base = o.now ?? Date.now();
   const R = rng(o.seed ?? 20261209);
@@ -110,12 +129,12 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   const db = openDb(dbPath);
   const repo = new Repo(db);
 
-  // ── 날짜 도우미(한국 날짜) ─────────────────────────────
-  const todayStr = new Date(base + KST_MS).toISOString().slice(0, 10);
+  // ── 날짜 도우미(주인 시간대 날짜 — 기본 한국) ─────────────────────────────
+  const todayStr = localDay(base, tz);
   const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
   /** 오늘에서 n 날 떨어진 한국 날짜 */
   const day = (n: number) => new Date(todayMs + n * DAY_MS).toISOString().slice(0, 10);
-  const atMs = (n: number, hhmm: string) => Date.parse(`${day(n)}T${hhmm}:00+09:00`);
+  const atMs = (n: number, hhmm: string) => zonedMs(day(n), hhmm, tz);
   /** 오늘에서 n 날, 한국 HH:MM 의 UTC ISO */
   const at = (n: number, hhmm: string) => new Date(atMs(n, hhmm)).toISOString();
   /** 요일(0=일) */
@@ -189,7 +208,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
   // 지난주·지난달 목표의 위 목표가 이번 달·이번 주 것이면 기간이 안 겹친다 — 위 목표는 같은 기간이 겹칠 때만 잇는다
   const goals: Record<string, string> = {};
   for (const g of goalPlan) {
-    clock = g.level === "year" ? atMs(-85, "09:00") : notAfterNow(Date.parse(`${g.date}T08:00:00+09:00`));
+    clock = g.level === "year" ? atMs(-85, "09:00") : notAfterNow(zonedMs(g.date, "08:00", tz));
     let parentId: string | null = g.parent ? (goals[g.parent] ?? null) : null;
     try {
       const r = await plan.create({ text: g.text, level: g.level, date: g.date, measure: g.measure, parentId, sort: g.sort });
@@ -760,7 +779,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
       id: `demo-run-${day(n)}`,
       type: indoor ? "Indoor Run" : "Outdoor Run",
       title: indoor ? `트레드밀 ${km.toFixed(1)}km` : wd === 6 ? longRun() : weekRun(),
-      start: `${day(n)}T${start}:00+09:00`,
+      start: zonedIso(day(n), start, tz),
       durationS: dur,
       distanceKm: km,
       energyKcal: Math.round(km * 68),
@@ -1477,7 +1496,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
       early: false,
       daysLeft: 0,
     };
-    const t = new Date(Date.parse(`${pm.periodEnd}T21:00:00+09:00`)).toISOString();
+    const t = new Date(zonedMs(pm.periodEnd, "21:00", tz)).toISOString();
     insReview.run("month", pm.periodStart, pm.periodEnd, JSON.stringify(draft), "", t, t, t);
   }
 
@@ -1718,7 +1737,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
 
   // ── 22. 가짜 relay(세션 대화·문서·승인 하나) ─────────────────────────────
   log("가짜 relay");
-  fs.writeFileSync(path.join(o.dataDir, "demo-relay.json"), JSON.stringify(demoRelay(base), null, 1));
+  fs.writeFileSync(path.join(o.dataDir, "demo-relay.json"), JSON.stringify(demoRelay(base, tz), null, 1));
   // 세션이 올린 자료(시안 그림·견본 페이지) — 자료실·세션 「자료실」 탭
   writePreviewDrafts(o.dataDir, base, { otto1: DEMO_SESS.otto1, otto2: DEMO_SESS.otto2, crew1: DEMO_SESS.crew1 });
   // 가짜 계정 사용량(core demo-accounts.ts) — 5시간·7일 진척과 초기화 시각이 찬 얼굴로. 시각은 「지금부터 몇 분 뒤」
@@ -1731,7 +1750,7 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     ],
   };
   fs.writeFileSync(path.join(o.dataDir, DEMO_ACCOUNTS_FILE), JSON.stringify(demoAccounts, null, 1));
-  seedUsage(db, base);
+  seedUsage(db, base, tz);
 
   // ── 23. 나와 OTTO: 기억이 찬 모습(D2-9) — 사실 더·닫힌 사실·하루 요약·교대·지금 챙기는 것·핵심 기억 파일 ──
   ([
@@ -1819,9 +1838,15 @@ export async function buildPreview(o: BuildOptions): Promise<BuildResult> {
     if (n) counts[t] = n;
   }
   log(`끝: 끝낸 할 일 ${doneCount} · 일기 ${diaryCount} · 러닝 ${ing.created}(실패 ${ing.failed.length}) · 웨이트 ${weightCount}`);
+  let untranslated: string[] | undefined;
+  if (o.lang === "en") {
+    const left = localizePreview(db, o.dataDir);
+    untranslated = left.missed;
+    log(`영어로 바꿈: 글 ${left.changed}개 · 사전에 없어 한글이 남은 글 ${left.missed.length}개`);
+  }
   db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   db.close();
-  return { dbPath, counts, posts: postDates.length, voices: voiceSamples.length };
+  return { dbPath, counts, posts: postDates.length, voices: voiceSamples.length, ...(untranslated ? { untranslated } : {}) };
 }
 
 /** 짧은 사인파 wav(16kHz mono 16bit) — 목소리 샘플 자리 */
@@ -1855,7 +1880,7 @@ function toneWav(sec: number, hz: number): Buffer {
  * 그제 새벽 한 번은 토큰 없이 2% 가 올라 「기록 없는 사용」 줄이 생긴다. 지난 두 창은 끝 % 63·86, 그 앞 창은 표본이 없다(「% 기록 없음」).
  * 프로젝트 이름은 지어낸 저장소 이름. 다른 칸의 난수가 바뀌지 않게 따로 씨앗을 쓴다.
  */
-function seedUsage(db: ReturnType<typeof openDb>, base: number) {
+function seedUsage(db: ReturnType<typeof openDb>, base: number, tz: string) {
   const R = rng(20261209 + 77);
   const WEEK = 7 * DAY_MS;
   const ACCOUNT = "acct-a";
@@ -1873,16 +1898,16 @@ function seedUsage(db: ReturnType<typeof openDb>, base: number) {
     "INSERT INTO cc_tokens (host, msg_id, session_id, project, model, at, input, cache_write, cache_read, output, sub) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
   );
   const events: { t: number; w: number }[] = [];
-  const todayKst = new Date(base + KST_MS).toISOString().slice(0, 10);
-  /** 오늘에서 n 날, 한국 h 시 */
-  const kstAt = (n: number, h: number) => Date.parse(`${todayKst}T${String(h).padStart(2, "0")}:00:00+09:00`) + n * DAY_MS;
+  const todayKst = localDay(base, tz);
+  /** 오늘에서 n 날, 주인 시간대 h 시 */
+  const kstAt = (n: number, h: number) => zonedMs(todayKst, `${String(h).padStart(2, "0")}:00`, tz) + n * DAY_MS;
   // 「기록 없는 사용」 틈: 그제 새벽 01:00–04:00(토큰은 9시부터라 이 틈에 없다)
   const gapStart = kstAt(-2, 1);
   const gapEnd = kstAt(-2, 4);
   let msg = 0;
   for (let n = -29; n <= 0; n++) {
     // 날마다 바쁜 정도가 다르다(주말은 덜)
-    const dow = new Date(kstAt(n, 12) + KST_MS).getUTCDay();
+    const dow = wallClock(kstAt(n, 12), tz).getUTCDay();
     const busy = (dow === 0 || dow === 6 ? 0.45 : 1) * (0.6 + R.next() * 0.9);
     for (let h = 9; h <= 23; h++) {
       const t0 = kstAt(n, h);

@@ -137,8 +137,39 @@ describe("인자", () => {
     expect(() => parseArgs([])).toThrow(/data-dir/);
     expect(() => parseArgs(["--data-dir", path.resolve(import.meta.dirname, "../../data")])).toThrow(/운영/);
     expect(parseArgs(["--data-dir", "/tmp/x", "--seed", "3"]).seed).toBe(3);
+    expect(parseArgs(["--data-dir", "/tmp/x", "--lang", "en", "--tz", "America/New_York"])).toMatchObject({ lang: "en", timeZone: "America/New_York" });
+    expect(() => parseArgs(["--data-dir", "/tmp/x", "--tz", "Mars/Base"])).toThrow(/IANA/);
   });
 });
+
+describe("영어판(--lang en --tz America/New_York)", () => {
+  it("사전에 없는 글이 없고, 화면 글 칸에 한글이 남지 않으며, 날짜·시각은 그 시간대 벽시계", async () => {
+    const d2 = fs.mkdtempSync(path.join(os.tmpdir(), "otto-preview-"));
+    const ny = Date.parse("2026-12-14T20:17:00Z"); // 뉴욕 15:17
+    try {
+      const r2 = await buildPreview({ dataDir: d2, now: ny, lang: "en", timeZone: "America/New_York" });
+      expect(r2.untranslated).toEqual([]);
+      const db2 = new DatabaseSync(r2.dbPath);
+      try {
+        const hangul = (sql: string) => (db2.prepare(sql).all() as { t: string | null }[]).filter((x) => /[가-힣]/.test(x.t ?? "")).map((x) => x.t);
+        for (const sql of [
+          "SELECT title AS t FROM todos", "SELECT title AS t FROM rec_calendar", "SELECT text AS t FROM goals", "SELECT body_md AS t FROM rec_diary",
+          "SELECT text AS t FROM listen_segments", "SELECT insights AS t FROM listen_talk_summaries", "SELECT content AS t FROM messages", "SELECT body_md AS t FROM briefings",
+        ])
+          expect(hangul(sql), sql).toEqual([]);
+        expect(fs.readFileSync(path.join(d2, "demo-relay.json"), "utf8")).not.toMatch(/[가-힣]/);
+        // 오늘 점심 일정은 뉴욕 날짜(12-14)에, 시각 글 그대로
+        expect(count2(db2, "SELECT COUNT(*) AS n FROM rec_calendar WHERE date = '2026-12-14' AND start_time = '12:30'")).toBe(1);
+      } finally {
+        db2.close();
+      }
+    } finally {
+      fs.rmSync(d2, { recursive: true, force: true });
+    }
+  });
+});
+
+const count2 = (d: DatabaseSync, sql: string) => (d.prepare(sql).get() as { n: number }).n;
 
 describe("가짜 데이터 — 기록 렌즈 B(D2-5 다듬기)", () => {
   it("보관함: 지어낸 열쇠 파일과 지어낸 항목 다섯 개 이상(값은 암호문)", () => {

@@ -2,6 +2,7 @@
 // 대화 기록·문서는 지어낸 것이다(실제 사람·계정 없음).
 import type { DemoRelayFixture } from "../../apps/core/src/cc/demo-relay.ts";
 import type { DocItem, TranscriptItem } from "../../packages/shared/src/index.ts";
+import { DEFAULT_TIME_ZONE, localDay } from "../../packages/shared/src/tz.ts";
 
 const HOST = "demo-studio";
 const OTTO_REPO = "/Users/demo/Projects/otto-ui";
@@ -207,8 +208,8 @@ function doc(path: string, kind: DocItem["kind"], text: string, minsAgo: number,
   ];
 }
 
-export function demoRelay(base: number): DemoRelayFixture {
-  const today = new Date(base + 9 * 3600_000).toISOString().slice(0, 10);
+export function demoRelay(base: number, tz: string = DEFAULT_TIME_ZONE): DemoRelayFixture {
+  const today = localDay(base, tz);
   const ottoDocs = [
     doc("CURRENT.md", "state", CURRENT_MD, 30, base),
     doc("docs/record-drafts.md", "notes", DESIGN_MD, 50, base),

@@ -4,7 +4,7 @@
 
 OTTO sits between a planner, a personal assistant and a remote control for coding agents. It holds a plan ladder (life → year → month → week → today). Todos, records, projects and calendar hang off that plan. An always-on agent keeps everything moving. You talk to it by typing, by voice, or through smart glasses.
 
-It is built by one person, for one person, and runs in production on my own Mac. The UI is in Korean. This README is in English for outside readers.
+It is built by one person, for one person, and runs in production on my own Mac. The UI is in English or Korean, chosen at first run. This README is in English for outside readers.
 
 > Status: personal daily-use software. It is not a hosted service and is not designed for multiple users. It is the successor to an earlier personal assistant (October 2026). OTTO was rebuilt from scratch on a new skeleton in December 2026: about 550 commits and 423 test files in its first week.
 
@@ -12,12 +12,12 @@ It is built by one person, for one person, and runs in production on my own Mac.
 
 ## Screenshots
 
-All screenshots show a test instance filled with generated demo data (`scripts/preview/seed.ts`). No real personal data is shown.
+All screenshots show the English UI on a test instance filled with generated demo data (`scripts/preview/seed.ts --lang en --tz America/New_York`). No real personal data is shown. One part is still Korean: the morning question on Today, because the daily-question bank has no English version yet (see the roadmap).
 
 | | | |
 |:-:|:-:|:-:|
 | <img src="docs/screens/today.png" width="250" alt="Today screen on a phone"> | <img src="docs/screens/plan.png" width="250" alt="Weekly plan on a phone"> | <img src="docs/screens/records.png" width="250" alt="Records timeline on a phone"> |
-| **Today**: date, a morning question drawn from yesterday's records, and the morning briefing | **Plan**: this week's goals; progress counts itself from records | **Records**: one timeline for spending, meals, photos, notes and more |
+| **Today**: date, a morning question drawn from your plan and records (still Korean), and the morning briefing | **Plan**: this week's goals; progress counts itself from records | **Records**: one timeline for spending, meals, photos, notes and more |
 | <img src="docs/screens/workshop-session.png" width="250" alt="A live Claude Code session with an approval card"> | <img src="docs/screens/heard-talk.png" width="250" alt="A summarized conversation"> | <img src="docs/screens/workshop-projects.png" width="250" alt="Workshop project board"> |
 | **Workshop**: a live Claude Code session asking to run a risky command; approve from the phone | **Heard**: a captured conversation, summarized with what was decided | **Workshop**: the project board, with the session that needs approval on top |
 
@@ -119,7 +119,7 @@ OTTO is built with coding agents. I set the direction, make the decisions and re
 OTTO is turning from a one-person app into something anyone can self-host. The plan is still one instance per person, so personal data never leaves your own server.
 
 1. **Pluggable brain.** Done: Claude, OpenAI-compatible APIs (Grok and others), and CLI agents.
-2. **In-app setup and English UI.** A first-run wizard with language choice and built-in login (passkey or password), so you configure everything in the app instead of in config files. The UI and OTTO's own messages will follow the chosen language. Today they are Korean only.
+2. **In-app setup and English UI.** Done: a first-run wizard with language choice and built-in login (passkey or password), so you configure everything in the app instead of in config files. English and Korean are both supported: the UI and OTTO's own messages follow the chosen language, and OTTO answers in that language. Still Korean: the prompts sent to the model (an instruction to answer in English is appended), the voice-command grammar (spoken commands are parsed as Korean), the daily-question bank, and the public legal pages.
 3. **One-line install.** A Docker image plus `docker compose up`, on a Mac, a Linux server or a NAS.
 4. **Any coding agent in the Workshop.** Adapters for Codex, Gemini, Grok and other CLIs on top of the existing PTY relay.
 
