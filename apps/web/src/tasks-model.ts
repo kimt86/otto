@@ -1,19 +1,62 @@
 // 맡긴 일(U34 — 모모 tasks-model.ts 를 옮김, 모모 첫 판 2026-12-03) 순수 함수 — 상태 이름, 답 속 대본(```js) 뽑기, 스크린샷 경로 → core 그림 주소, 실행 시간 글, 프로젝트 고르기 값.
 import type { AsideProfiles, TaskChat, TaskScriptRun } from "./api.ts";
+import { t } from "./i18n.ts";
 
 /** 대화 상태 → 이름 · 배지 색 · 목록 점(hr__dot 꼴) */
 export const CHAT_STATE: Record<TaskChat["status"], { label: string; tone: "blue" | "green" | "red" | "gray"; dot: "spin" | "warn" | "" }> = {
-  running: { label: "하는 중", tone: "blue", dot: "spin" },
-  done: { label: "끝남", tone: "green", dot: "" },
-  failed: { label: "실패", tone: "red", dot: "warn" },
-  stopped: { label: "멈춤", tone: "gray", dot: "" },
+  running: {
+    get label() {
+      return t("errands.chatRunning");
+    },
+    tone: "blue",
+    dot: "spin",
+  },
+  done: {
+    get label() {
+      return t("errands.chatDone");
+    },
+    tone: "green",
+    dot: "",
+  },
+  failed: {
+    get label() {
+      return t("errands.chatFailed");
+    },
+    tone: "red",
+    dot: "warn",
+  },
+  stopped: {
+    get label() {
+      return t("errands.chatStopped");
+    },
+    tone: "gray",
+    dot: "",
+  },
 };
 
 /** 대본 실행 상태 이름 */
 export const RUN_STATE: Record<TaskScriptRun["status"], { label: string; tone: "blue" | "green" | "red"; dot: "spin" | "warn" | "" }> = {
-  running: { label: "도는 중", tone: "blue", dot: "spin" },
-  ok: { label: "성공", tone: "green", dot: "" },
-  failed: { label: "실패", tone: "red", dot: "warn" },
+  running: {
+    get label() {
+      return t("errands.runRunning");
+    },
+    tone: "blue",
+    dot: "spin",
+  },
+  ok: {
+    get label() {
+      return t("errands.runOk");
+    },
+    tone: "green",
+    dot: "",
+  },
+  failed: {
+    get label() {
+      return t("errands.runFailed");
+    },
+    tone: "red",
+    dot: "warn",
+  },
 };
 
 /** 답 마크다운에서 ```js · ```javascript 코드 블록(대본으로 저장할 수 있는 것)만, 나온 차례대로 */
@@ -41,15 +84,15 @@ export function asideImageSrc(src: string | undefined): string | undefined {
 /** 걸린 시간 글: 14ms → 「0.01초」, 12345 → 「12.3초」, 125000 → 「2분 5초」 */
 export function durationText(ms: number | null): string {
   if (ms === null || !Number.isFinite(ms)) return "";
-  if (ms < 60_000) return `${ms < 10_000 ? (ms / 1000).toFixed(ms < 100 ? 2 : 1) : Math.round(ms / 1000)}초`;
+  if (ms < 60_000) return t("errands.secs", { n: ms < 10_000 ? (ms / 1000).toFixed(ms < 100 ? 2 : 1) : Math.round(ms / 1000) });
   const m = Math.floor(ms / 60_000);
   const s = Math.round((ms % 60_000) / 1000);
-  return s ? `${m}분 ${s}초` : `${m}분`;
+  return s ? t("errands.minSecs", { m, s }) : t("errands.mins", { m });
 }
 
 /** 대본 이름 기본값: 대화 제목(+ 여러 개면 번호) */
 export function scriptName(title: string, index: number, total: number): string {
-  const base = title.trim() || "대본";
+  const base = title.trim() || t("errands.scriptDefault");
   return total > 1 ? `${base} ${index + 1}` : base;
 }
 

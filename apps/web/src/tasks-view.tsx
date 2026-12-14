@@ -38,6 +38,7 @@ import {
 } from "./tasks-model.ts";
 import { Button, Chapter, EmptyLine, Field, Icon, Lead, WordLink, WordLinks, type WordLinkProps } from "./design/index.ts";
 import { toast } from "./ui/index.ts";
+import { language, t as tr, useT } from "./i18n.ts";
 import "./tasks.css";
 
 export interface TaskListData {
@@ -152,7 +153,20 @@ function useProjects(): Project[] {
 
 /** 상태 낱말(색 점 대신 낱말): 도는 중 + 숨쉬는 점 · 끝남 ink-3 · 확인 필요 인주 · 멈춤 ink-3 */
 export type TaskState = "running" | "done" | "check" | "stopped";
-export const TASK_WORD: Record<TaskState, string> = { running: "도는 중", done: "끝남", check: "확인 필요", stopped: "멈춤" };
+export const TASK_WORD: Record<TaskState, string> = {
+  get running() {
+    return tr("errands.taskRunning");
+  },
+  get done() {
+    return tr("errands.taskDone");
+  },
+  get check() {
+    return tr("errands.taskCheck");
+  },
+  get stopped() {
+    return tr("errands.taskStopped");
+  },
+};
 /** 대화 → 상태 낱말(core 심부름 사실 state 가 있으면 그것 — 물음으로 끝난 답도 확인 필요) */
 const chatState = (c: Pick<TaskChat, "status" | "state">): TaskState => errandState(c);
 const runState = (s: TaskScriptRun["status"]): TaskState => (s === "ok" ? "done" : s === "failed" ? "check" : "running");
@@ -186,19 +200,21 @@ function TaskRow({ href, title, state, last, on = false, pulse = false }: { href
   );
 }
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
-const dayTime = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-const sinceText = (sec: number) => (sec < 60 ? `${sec}초` : `${Math.floor(sec / 60)}분 ${sec % 60}초`);
+const loc = () => (language() === "en" ? "en-US" : "ko-KR");
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit", hour12: false });
+const dayTime = (iso: string) => new Date(iso).toLocaleString(loc(), { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const sinceText = (sec: number) => (sec < 60 ? tr("errands.secs", { n: sec }) : tr("errands.minSecs", { m: Math.floor(sec / 60), s: sec % 60 }));
 const join = (xs: (string | null | undefined | false)[]) => xs.filter(Boolean).join(" · ");
 
 /** 지면 머리: 위 label(맡긴 일 · …) + 명조 표제 + 아래 한 줄(상태·낱말 링크) */
 export function Head({ crumb = true, eyebrow, title, size = "display", below }: { crumb?: boolean; eyebrow?: string; title: ReactNode; size?: "display" | "title"; below?: ReactNode }) {
+  const t = useT();
   return (
     <header className="tasks-head">
       <p className="t-label tasks-head__eyebrow">
         {crumb ? (
           <a className="tasks-head__crumb" href={TASKS_HASH}>
-            심부름
+            {t("errands.pageLabel")}
           </a>
         ) : (
           "Aside"
@@ -212,19 +228,25 @@ export function Head({ crumb = true, eyebrow, title, size = "display", below }: 
 }
 
 /** 읽는 동안: 글자 대신 빈 지면(표제·괘선이 먼저, 줄은 들어오며) */
-const Wait = () => <div className="tasks-wait" aria-busy="true" aria-label="읽는 중" />;
+const Wait = () => <div className="tasks-wait" aria-busy="true" aria-label={useT()("errands.reading")} />;
 
 // ── 목록 ─────────────────────────────
 
-const SOURCE_WORD: Record<TaskChat["source"], string> = { otto: "", aside: "직접" };
+const SOURCE_WORD: Record<TaskChat["source"], string> = {
+  otto: "",
+  get aside() {
+    return tr("errands.sourceAside");
+  },
+};
 
 
 /** 새로 읽기: 맥의 Aside 에서 직접 한 대화를 지금 가져온다 */
 export function useSync(onReload?: () => void): WordLinkProps {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   return {
-    label: busy ? "읽는 중" : "새로 읽기",
-    ariaLabel: "Aside 대화 새로 읽기",
+    label: busy ? t("errands.reading") : t("errands.sync"),
+    ariaLabel: t("errands.syncLabel"),
     disabled: busy,
     onClick: () => {
       setBusy(true);
@@ -233,17 +255,18 @@ export function useSync(onReload?: () => void): WordLinkProps {
         .then((r) => {
           onReload?.();
           const n = r.added + r.updated;
-          toast(n ? `대화 ${n}개를 가져왔어요` : "새로 가져올 대화가 없어요", { tone: r.failed ? "warn" : "info", key: "aside-sync", ...(r.failed ? { body: `${r.failed}곳은 읽지 못했어요` } : {}) });
+          toast(n ? tr("errands.synced", { count: n }) : tr("errands.syncNone"), { tone: r.failed ? "warn" : "info", key: "aside-sync", ...(r.failed ? { body: tr("errands.syncSomeFailed", { count: r.failed }) } : {}) });
         })
-        .catch(() => toast("Aside 를 읽지 못했어요", { tone: "warn", key: "aside-sync" }))
+        .catch(() => toast(tr("errands.syncFailed"), { tone: "warn", key: "aside-sync" }))
         .finally(() => setBusy(false));
     },
   };
 }
 
-const COUNT_WORD = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
-/** 1~10 은 낱말(하나·둘…), 그 위는 「11개」 */
-export const countWord = (n: number) => COUNT_WORD[n] ?? `${n}개`;
+// 한국어 셈 낱말(영어는 숫자 그대로)
+const COUNT_WORD = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉", "열"]; // i18n-ignore
+/** 1~10 은 낱말(하나·둘…), 그 위는 「11개」. 영어는 숫자 */
+export const countWord = (n: number) => (language() === "en" ? String(n) : (COUNT_WORD[n] ?? `${n}개`)); // i18n-ignore
 
 // ── 입력 한 줄(지면 끝) ─────────────────────────────
 
@@ -265,13 +288,14 @@ export function useGrow(el: React.RefObject<HTMLTextAreaElement | null>, value: 
  * PC 는 Enter 로 보내고(설명 줄은 없다), 폰은 ↑ 로만 보낸다.
  */
 export function TaskLine({ draftKey, label, placeholder, disabled = false, onSend }: { draftKey: string; label: string; placeholder: string; disabled?: boolean; onSend: (t: string) => void }) {
+  const t = useT();
   const [text, setText] = useDraft(draftKey);
   const ref = useRef<HTMLTextAreaElement>(null);
   useGrow(ref, text);
   const send = () => {
-    const t = text.trim();
-    if (!t || disabled) return;
-    onSend(t);
+    const body = text.trim();
+    if (!body || disabled) return;
+    onSend(body);
     setText("");
   };
   return (
@@ -302,7 +326,7 @@ export function TaskLine({ draftKey, label, placeholder, disabled = false, onSen
         }}
       />
       {text.trim() ? (
-        <button type="submit" className="tasks-say__send" aria-label="보내기" disabled={disabled}>
+        <button type="submit" className="tasks-say__send" aria-label={t("errands.sendLabel")} disabled={disabled}>
           <Icon name="send" size={18} />
         </button>
       ) : (
@@ -342,27 +366,28 @@ export function ProjectPicker({
   /** 처음부터 펼쳐 둘지(기본은 한 줄로 접음) */
   defaultOpen?: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(defaultOpen);
   const [all, setAll] = useState(false);
   if (pending)
     return (
-      <div className="tasks-ask" role="group" aria-label="OTTO 권함">
+      <div className="tasks-ask" role="group" aria-label={t("errands.ottoPick")}>
         <Lead
           after={
             <WordLinks
               items={[
-                ...pending.picks.map((x) => ({ label: x.name, seal: true, disabled: !!disabled, onClick: () => onPick(x.id), ...(x.why.length ? { ariaLabel: `${x.name} — 겹친 낱말 ${x.why.join(", ")}` } : {}) })),
-                { label: "그 밖으로", disabled: !!disabled, onClick: () => onPick(null) },
-                { label: "그만", disabled: !!disabled, onClick: onCancel },
+                ...pending.picks.map((x) => ({ label: x.name, seal: true, disabled: !!disabled, onClick: () => onPick(x.id), ...(x.why.length ? { ariaLabel: t("errands.overlapWords", { name: x.name, words: x.why.join(", ") }) } : {}) })),
+                { label: t("errands.toOther"), disabled: !!disabled, onClick: () => onPick(null) },
+                { label: t("errands.cancel"), disabled: !!disabled, onClick: onCancel },
               ]}
             />
           }
         >
-          {["이 일은 어느 프로젝트 일인가요?", pending.picks.length > 1 ? "겹치는 낱말로 보면 이쪽들이에요." : "겹치는 낱말로 보면 이쪽이에요."]}
+          {[t("errands.askWhichProject"), pending.picks.length > 1 ? t("errands.overlapMany") : t("errands.overlapOne")]}
         </Lead>
       </div>
     );
-  const chosen = value === PROJECT_AUTO ? "OTTO 권함" : value === PROJECT_NONE ? "그 밖" : (projects.find((x) => x.key === value)?.name ?? "OTTO 권함");
+  const chosen = value === PROJECT_AUTO ? t("errands.ottoPick") : value === PROJECT_NONE ? t("errands.other") : (projects.find((x) => x.key === value)?.name ?? t("errands.ottoPick"));
   // 최근 넷(고른 것이 그 밖에 있으면 끝에 하나 더) — 「더 보기」를 누르면 모두
   const head = projects.slice(0, PICK_ROWS);
   const picked = projects.find((x) => x.key === value);
@@ -373,14 +398,14 @@ export function ProjectPicker({
   return (
     <section className="tasks-pick" aria-labelledby="tasks-pick-proj">
       <h2 className="t-label tasks-pick__name" id="tasks-pick-proj">
-        어느 프로젝트
+        {t("errands.whichProject")}
       </h2>
       {!open ? (
         <WordLinks
           className="tasks-pick__words"
           items={[
             { label: chosen, current: true, disabled: !!disabled, onClick: () => setOpen(true) },
-            { label: "바꾸기", disabled: !!disabled, onClick: () => setOpen(true) },
+            { label: t("errands.change"), disabled: !!disabled, onClick: () => setOpen(true) },
           ]}
         />
       ) : (
@@ -388,21 +413,22 @@ export function ProjectPicker({
           <WordLinks
             className="tasks-pick__words tasks-pick__words--all"
             items={[
-              { label: "OTTO 권함", current: value === PROJECT_AUTO, disabled: !!disabled, onClick: () => onChange(PROJECT_AUTO) },
-              { label: "그 밖", ariaLabel: "그 밖(프로젝트 없음)", current: value === PROJECT_NONE, disabled: !!disabled, onClick: () => onChange(PROJECT_NONE) },
+              { label: t("errands.ottoPick"), current: value === PROJECT_AUTO, disabled: !!disabled, onClick: () => onChange(PROJECT_AUTO) },
+              { label: t("errands.other"), ariaLabel: t("errands.otherLabel"), current: value === PROJECT_NONE, disabled: !!disabled, onClick: () => onChange(PROJECT_NONE) },
               ...list.map((x) => ({ label: x.name, current: value === x.key, disabled: !!disabled, onClick: () => onChange(x.key) })),
-              ...(hidden > 0 ? [{ label: `${hidden}개 더 보기`, onClick: () => setAll(true) }] : []),
+              ...(hidden > 0 ? [{ label: t("errands.showMore", { count: hidden }), onClick: () => setAll(true) }] : []),
             ]}
           />
         </div>
       )}
-      <p className="t-caption tasks-pick__note">{value === PROJECT_AUTO ? "보낼 때 OTTO 가 맞는 프로젝트를 한 번 물어요." : value === PROJECT_NONE ? "프로젝트에 묶지 않아요." : "이 프로젝트 방 「맡긴 일」에 함께 보여요."}</p>
+      <p className="t-caption tasks-pick__note">{value === PROJECT_AUTO ? t("errands.pickAutoNote") : value === PROJECT_NONE ? t("errands.pickNoneNote") : t("errands.pickProjectNote")}</p>
     </section>
   );
 }
 
 /** 새로 맡기기: 무엇을(명조 밑줄 입력) → 누구에게 → 어느 프로젝트 → 주 단추 「맡기기」 */
 export function TaskNew({ available, list, now, onError }: { available: boolean; list: TaskListData | null; now: number; onError: (e: unknown) => void }) {
+  const t = useT();
   const [text, setText] = useDraft("tasks:new");
   const area = useRef<HTMLTextAreaElement>(null);
   useGrow(area, text, 8);
@@ -417,23 +443,23 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
   const def = p?.defaultAccount ?? null;
   const chats = list?.chats ?? [];
   const blocked = !available || closed || (!target && !!p);
-  const start = (t: string, projectId: string | null) =>
-    api.taskStart(t, target, projectId).then(({ chat }) => {
+  const start = (body: string, projectId: string | null) =>
+    api.taskStart(body, target, projectId).then(({ chat }) => {
       setPending(null);
       setText("");
       location.hash = taskChatHash(chat.id);
     });
   const send = () => {
-    const t = text.trim();
-    if (!t || busy || blocked || pending) return;
+    const body = text.trim();
+    if (!body || busy || blocked || pending) return;
     setBusy(true);
     let work: Promise<unknown>;
     if (proj === PROJECT_AUTO)
       work = api
-        .asideProjectSuggest(t)
+        .asideProjectSuggest(body)
         .catch(() => ({ picks: [] as AsideProjectPick[] }))
-        .then(({ picks }) => (picks.length ? setPending({ text: t, picks }) : start(t, null)));
-    else work = start(t, projectIdOf(proj));
+        .then(({ picks }) => (picks.length ? setPending({ text: body, picks }) : start(body, null)));
+    else work = start(body, projectIdOf(proj));
     work.catch(onError).finally(() => setBusy(false));
   };
   const pick = (projectId: string | null) => {
@@ -444,17 +470,17 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
       .finally(() => setBusy(false));
   };
   const profileNote = (x: AsideProfiles["profiles"][number]) => {
-    if (!x.connected) return "Aside 에서 닫혀 있어요. 맥의 Aside 에서 이 프로필을 열면 맡길 수 있어요.";
+    if (!x.connected) return t("errands.profileClosed");
     const mine = ofProfile(chats, x.account, def);
     const run = mine.filter((c) => c.status === "running").length;
-    if (run) return `지금 ${run}개를 하는 중이에요.`;
+    if (run) return t("errands.profileRunning", { count: run });
     const last = mine.reduce<string | null>((a, c) => (!a || c.updatedAt > a ? c.updatedAt : a), null);
-    return last ? `마지막으로 맡긴 때 ${ago(last, now)}` : "이 프로필에는 아직 맡긴 일이 없어요.";
+    return last ? t("errands.profileLast", { ago: ago(last, now) }) : t("errands.profileNone");
   };
   const whoNote = cur ? profileNote(cur) : "";
   return (
-    <article className="ws-page tasks tasks--new" aria-label="새로 맡기기">
-      <Head eyebrow="새로 맡기기" title="무엇을 맡길까요?" />
+    <article className="ws-page tasks tasks--new" aria-label={t("errands.newTitle")}>
+      <Head eyebrow={t("errands.newTitle")} title={t("errands.newQuestion")} />
       <form
         className="tasks-new"
         onSubmit={(e) => {
@@ -464,7 +490,7 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
       >
         <div className="tasks-new__what">
           <label className="d-sr" htmlFor="tasks-new-text">
-            맡길 일
+            {t("errands.newLabel")}
           </label>
           <textarea
             id="tasks-new-text"
@@ -472,7 +498,7 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
             className="tasks-new__input t-lead"
             rows={2}
             value={text}
-            placeholder="예: example.com 을 열고 제목 알려 줘"
+            placeholder={t("errands.newPlaceholder")}
             disabled={busy || !!pending}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -483,7 +509,7 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
             }}
           />
           {text.trim() && !pending ? (
-            <button type="submit" className="tasks-say__send tasks-new__send" aria-label={curName ? `${curName} 에게 맡기기` : "맡기기"} disabled={busy || blocked}>
+            <button type="submit" className="tasks-say__send tasks-new__send" aria-label={curName ? t("errands.assignTo", { who: curName }) : t("errands.assign")} disabled={busy || blocked}>
               <Icon name="send" size={18} />
             </button>
           ) : (
@@ -497,7 +523,7 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
             {shown.length > 0 && (
               <section className="tasks-pick" aria-labelledby="tasks-pick-who">
                 <h2 className="t-label tasks-pick__name" id="tasks-pick-who">
-                  누구에게
+                  {t("errands.toWhom")}
                 </h2>
                 <WordLinks
                   className="tasks-pick__words"
@@ -515,13 +541,13 @@ export function TaskNew({ available, list, now, onError }: { available: boolean;
               onCancel={() => setPending(null)}
               disabled={busy}
             />
-            {!available && <p className="t-caption tasks-new__note">지금은 Aside 에 닿지 않아 맡길 수 없어요. 쓴 글은 남겨 둘게요.</p>}
+            {!available && <p className="t-caption tasks-new__note">{t("errands.newUnavailable")}</p>}
             {!pending && (
               <div className="tasks-new__go">
                 <Button type="submit" busy={busy} disabled={!text.trim() || blocked}>
-                  {curName ? `${curName} 에게 맡기기` : "맡기기"}
+                  {curName ? t("errands.assignTo", { who: curName }) : t("errands.assign")}
                 </Button>
-                <p className="t-caption tasks-new__after">몇 초에서 몇 분 걸려요. 답에 코드가 있으면 대본으로 남길 수 있어요.</p>
+                <p className="t-caption tasks-new__after">{t("errands.newAfter")}</p>
               </div>
             )}
           </>
@@ -556,6 +582,7 @@ const MD = { pre: CodeBlock, img: AsideImg, a: AsideLink };
 
 /** 답 아래 「대본으로 저장」: js 블록마다 낱말 하나, 누르면 이름 Field */
 function SaveScripts({ codes, title, chatId, onSaved, onError }: { codes: string[]; title: string; chatId: string; onSaved: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [open, setOpen] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -569,7 +596,7 @@ function SaveScripts({ codes, title, chatId, onSaved, onError }: { codes: string
       .then(({ script }) => {
         setOpen(null);
         onSaved();
-        toast("대본으로 남겼어요", { tone: "success", body: script.name, key: "task-script" });
+        toast(t("errands.scriptKept"), { tone: "success", body: script.name, key: "task-script" });
         location.hash = taskScriptHash(script.id);
       })
       .catch(onError)
@@ -580,7 +607,7 @@ function SaveScripts({ codes, title, chatId, onSaved, onError }: { codes: string
       <WordLinks
         className="tasks-said__acts"
         items={codes.map((_, i) => ({
-          label: codes.length > 1 ? `대본 ${i + 1} 저장` : "대본으로 저장",
+          label: codes.length > 1 ? t("errands.saveScriptN", { n: i + 1 }) : t("errands.saveScript"),
           onClick: () => {
             setName(scriptName(title, i, codes.length));
             setOpen(i);
@@ -590,11 +617,11 @@ function SaveScripts({ codes, title, chatId, onSaved, onError }: { codes: string
     );
   return (
     <div className="tasks-said__save">
-      <Field label="대본 이름" value={name} onChange={(v) => setName(v.slice(0, 80))} onSubmit={() => save(open)} autoFocus />
+      <Field label={t("errands.scriptName")} value={name} onChange={(v) => setName(v.slice(0, 80))} onSubmit={() => save(open)} autoFocus />
       <WordLinks
         items={[
-          { label: busy ? "남기는 중" : "저장", seal: true, disabled: busy || !name.trim(), onClick: () => save(open) },
-          { label: "그만", onClick: () => setOpen(null) },
+          { label: busy ? t("errands.keeping") : t("errands.save"), seal: true, disabled: busy || !name.trim(), onClick: () => save(open) },
+          { label: t("errands.cancel"), onClick: () => setOpen(null) },
         ]}
       />
     </div>
@@ -602,11 +629,12 @@ function SaveScripts({ codes, title, chatId, onSaved, onError }: { codes: string
 }
 
 export function TaskMessageView({ m, title, chatId, onSaved, onError }: { m: TaskMessage; title: string; chatId: string; onSaved: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   if (m.role === "me")
     return (
       <li className={`tasks-me${m.kind === "steer" ? " tasks-me--steer" : ""}`}>
         <p className="tasks-me__chip t-ui">
-          {m.kind === "steer" && <span className="t-label tasks-me__tag">끼어들기</span>}
+          {m.kind === "steer" && <span className="t-label tasks-me__tag">{t("errands.steerTag")}</span>}
           {m.text}
         </p>
         <span className="t-caption tasks-me__time">{clock(m.createdAt)}</span>
@@ -615,7 +643,7 @@ export function TaskMessageView({ m, title, chatId, onSaved, onError }: { m: Tas
   if (m.kind === "error")
     return (
       <li className="tasks-note tasks-note--bad" role="alert">
-        <span className="t-label t-seal">확인 필요</span>
+        <span className="t-label t-seal">{t("errands.taskCheck")}</span>
         <span className="t-body">{m.text}</span>
       </li>
     );
@@ -661,11 +689,13 @@ const focusLine = (draftKey: string) => {
 };
 
 /** 도는 중: 숨쉬는 점 · 지난 시간 · Aside 중간 글 */
-function Working({ since, text, label = "도는 중" }: { since: string | null; text?: string | null; label?: string }) {
+function Working({ since, text, label: given }: { since: string | null; text?: string | null; label?: string }) {
+  const t = useT();
+  const label = given ?? t("errands.runRunning");
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, []);
   const sec = since ? Math.max(0, Math.round((now - Date.parse(since)) / 1000)) : null;
   return (
@@ -687,6 +717,7 @@ export function workingText(chat: Pick<TaskChat, "progress">, messages: TaskMess
  * 목록 줄의 ⋯ 아래와 대화 머리가 같은 것을 쓴다.
  */
 export function ErrandTools({ chat, onChanged, onError, onDone }: { chat: Pick<TaskChat, "id" | "title" | "pinnedAt">; onChanged: () => void; onError: (e: unknown) => void; onDone?: () => void }) {
+  const t = useT();
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const edit = (patch: { title?: string; pinned?: boolean }, said: string) => {
@@ -707,8 +738,8 @@ export function ErrandTools({ chat, onChanged, onError, onDone }: { chat: Pick<T
       <WordLinks
         className="errand-tools"
         items={[
-          { label: chat.pinnedAt ? "고정 풀기" : "고정하기", disabled: busy, onClick: () => edit({ pinned: !chat.pinnedAt }, chat.pinnedAt ? "고정을 풀었어요" : "맨 위에 고정했어요") },
-          { label: "이름 바꾸기", disabled: busy, onClick: () => setName(chat.title) },
+          { label: chat.pinnedAt ? t("errands.unpin") : t("errands.pin"), disabled: busy, onClick: () => edit({ pinned: !chat.pinnedAt }, chat.pinnedAt ? t("errands.unpinned") : t("errands.pinnedTop")) },
+          { label: t("errands.rename"), disabled: busy, onClick: () => setName(chat.title) },
         ]}
       />
     );
@@ -716,15 +747,15 @@ export function ErrandTools({ chat, onChanged, onError, onDone }: { chat: Pick<T
   const save = () => {
     if (!next || busy) return;
     if (next === chat.title) setName(null);
-    else edit({ title: next }, "이름을 바꿨어요");
+    else edit({ title: next }, t("errands.renamed"));
   };
   return (
     <div className="errand-tools errand-tools--name">
-      <Field label="심부름 이름" value={name} onChange={(v) => setName(v.slice(0, 80))} onSubmit={save} autoFocus note="OTTO 에서만 바뀌어요. Aside 안의 이름은 그대로예요." />
+      <Field label={t("errands.errandName")} value={name} onChange={(v) => setName(v.slice(0, 80))} onSubmit={save} autoFocus note={t("errands.renameNote")} />
       <WordLinks
         items={[
-          { label: busy ? "바꾸는 중" : "저장", seal: true, disabled: busy || !next, onClick: save },
-          { label: "그만", onClick: () => setName(null) },
+          { label: busy ? t("errands.renaming") : t("errands.save"), seal: true, disabled: busy || !next, onClick: save },
+          { label: t("errands.cancel"), onClick: () => setName(null) },
         ]}
       />
     </div>
@@ -736,6 +767,7 @@ export function ErrandTools({ chat, onChanged, onError, onDone }: { chat: Pick<T
  * 끝났으면 결과 한 줄을 표제 아래 lead 로(O-31 — 「결과 요약이 위에」). 결제·보내기·로그인 물음은 답을 보내야만 Aside 가 이어 간다(caption 으로 밝힘).
  */
 export function ChatHead({ chat, profiles, onStop, onJump, onSeen, tools }: { chat: TaskChat; profiles?: AsideProfiles | null | undefined; onStop?: () => void; onJump?: () => void; onSeen?: () => void; tools?: ReactNode }) {
+  const t = useT();
   const running = chat.status === "running";
   const state = chatState(chat);
   const gone = isGoneChat(chat);
@@ -750,13 +782,13 @@ export function ChatHead({ chat, profiles, onStop, onJump, onSeen, tools }: { ch
         <>
           <p className="tasks-head__state">
             {!running && <StateText state={state}>{word ? `${TASK_WORD.check} · ${word}` : undefined}</StateText>}
-            <span className="t-caption">{dayTime(chat.createdAt)} 시작</span>
-            {running && <WordLink label="멈추기" {...(onStop ? { onClick: onStop } : {})} />}
-            {state === "check" && !gone && <WordLink label={chat.why === "failed" || !chat.why ? "이어서 말하기" : "답하기"} {...(onJump ? { onClick: onJump } : {})} />}
-            {state === "check" && onSeen && <WordLink label="확인함" ariaLabel="확인함 — 끝남으로 옮기기(Aside 에는 아무것도 보내지 않아요)" onClick={onSeen} />}
+            <span className="t-caption">{t("errands.startedAt", { when: dayTime(chat.createdAt) })}</span>
+            {running && <WordLink label={t("errands.stop")} {...(onStop ? { onClick: onStop } : {})} />}
+            {state === "check" && !gone && <WordLink label={chat.why === "failed" || !chat.why ? t("errands.continue") : t("errands.reply")} {...(onJump ? { onClick: onJump } : {})} />}
+            {state === "check" && onSeen && <WordLink label={t("errands.seen")} ariaLabel={t("errands.seenLabel")} onClick={onSeen} />}
           </p>
           {why && <p className={`t-body tasks-head__why${chat.why === "asks" || chat.why === "consent" ? " tasks-head__why--ask" : ""}`}>{why}</p>}
-          {state === "check" && chat.why === "consent" && <p className="t-caption tasks-head__note">결제·보내기·로그인은 답을 보내야만 Aside 가 이어서 해요.</p>}
+          {state === "check" && chat.why === "consent" && <p className="t-caption tasks-head__note">{t("errands.consentNote")}</p>}
           {state !== "check" && !running && chat.result && <p className="t-lead tasks-result">{chat.result}</p>}
           {tools}
         </>
@@ -766,6 +798,7 @@ export function ChatHead({ chat, profiles, onStop, onJump, onSeen, tools }: { ch
 }
 
 export function TaskChatView({ id, signal, profiles, onListChanged, onError }: { id: string; signal: number; now?: number; profiles?: AsideProfiles | null; onListChanged: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [data, setData] = useState<{ chat: TaskChat; messages: TaskMessage[] } | null>(null);
   const [missing, setMissing] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -791,8 +824,8 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
   if (missing)
     return (
       <article className="ws-page tasks">
-        <Head title="대화" />
-        <EmptyLine sentence="이 심부름을 찾을 수 없어요." action={<WordLink label="심부름으로" href={TASKS_HASH} />} />
+        <Head title={t("errands.chatTitle")} />
+        <EmptyLine sentence={t("errands.chatMissing")} action={<WordLink label={t("errands.toErrands")} href={TASKS_HASH} />} />
       </article>
     );
   if (!data)
@@ -821,9 +854,9 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
       <ChatHead
         chat={chat}
         profiles={profiles}
-        onStop={() => void act(api.taskStop(chat.id), "멈추라고 했어요")}
+        onStop={() => void act(api.taskStop(chat.id), t("errands.stopAsked"))}
         onJump={() => focusLine(draftKey)}
-        onSeen={() => void act(api.errandSeen(chat.id), "끝남으로 옮겼어요")}
+        onSeen={() => void act(api.errandSeen(chat.id), t("errands.movedDone"))}
         tools={
           <ErrandTools
             chat={chat}
@@ -847,9 +880,9 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
         ) : (
           <TaskLine
             draftKey={draftKey}
-            label={running ? "끼어들어 말하기" : asked ? "Aside 에게 답하기" : "이어서 말하기"}
-            placeholder={running ? "끼어들어 말하기" : asked ? "Aside 에게 답하기" : "이어서 말하기"}
-            onSend={(t) => void (running ? act(api.taskSteer(chat.id, t), "끼어들어 말했어요") : act(api.taskSay(chat.id, t)))}
+            label={running ? t("errands.steer") : asked ? t("errands.replyAside") : t("errands.continue")}
+            placeholder={running ? t("errands.steer") : asked ? t("errands.replyAside") : t("errands.continue")}
+            onSend={(said) => void (running ? act(api.taskSteer(chat.id, said), t("errands.steered")) : act(api.taskSay(chat.id, said)))}
           />
         )}
       </div>
@@ -858,18 +891,19 @@ export function TaskChatView({ id, signal, profiles, onListChanged, onError }: {
 }
 
 /** core tasks/service.ts ASIDE_GONE 과 같은 글 — Aside 가 「저장 안 함」 세션을 지운 대화 */
-export const ASIDE_GONE = "Aside 가 이 세션을 지웠습니다";
+export const ASIDE_GONE = "Aside 가 이 세션을 지웠습니다"; // i18n-ignore — core 오류 글과 맞대는 열쇠(화면 글 아님)
 /** 이 판 전에 실패한 대화는 Aside 글(「Session not found: …」) 그대로 남아 있다 */
 export const isGoneChat = (c: Pick<TaskChat, "status" | "error">): boolean => c.status === "failed" && !!c.error && (c.error.startsWith(ASIDE_GONE) || /session not found/i.test(c.error));
 
 /** 지워진 세션 대화의 입력 자리: 한 문장 + 낱말 하나(같은 프로필을 고르고 마지막 말을 새로 맡기기 칸에 채운다 — 보내지는 않는다) */
 function GoneLine({ chat, messages }: { chat: TaskChat; messages: TaskMessage[] }) {
+  const t = useT();
   const last = [...messages].reverse().find((m) => m.role === "me" && m.kind === "say")?.text ?? "";
   return (
     <div className="tasks-gone" role="status">
-      <p className="t-body tasks-gone__text">Aside 가 이 대화를 지워서 이어 말할 수 없어요.</p>
+      <p className="t-body tasks-gone__text">{t("errands.goneText")}</p>
       <WordLink
-        label="마지막 말로 새로 맡기기"
+        label={t("errands.goneAgain")}
         onClick={() => {
           if (chat.account) chooseProfile(chat.account);
           if (last) drafts.set("tasks:new", last);
@@ -883,15 +917,16 @@ function GoneLine({ chat, messages }: { chat: TaskChat; messages: TaskMessage[] 
 // ── 대본 ─────────────────────────────
 
 function RunItem({ r, now }: { r: TaskScriptRun; now: number }) {
+  const t = useT();
   return (
     <li className="tasks-run">
       <p className="tasks-run__head">
-        <StateText state={runState(r.status)}>{r.status === "ok" ? "성공" : r.status === "failed" ? "실패" : "도는 중"}</StateText>
-        <span className="t-caption">{join([ago(r.startedAt, now), r.ms !== null ? `${durationText(r.ms)} 걸림` : ""])}</span>
+        <StateText state={runState(r.status)}>{r.status === "ok" ? t("errands.runOk") : r.status === "failed" ? t("errands.runFailed") : t("errands.runRunning")}</StateText>
+        <span className="t-caption">{join([ago(r.startedAt, now), r.ms !== null ? t("errands.took", { d: durationText(r.ms) }) : ""])}</span>
       </p>
       {r.output && <pre className="tasks-pre">{r.output}</pre>}
       {r.error && <pre className="tasks-pre tasks-pre--bad">{r.error}</pre>}
-      {r.status !== "running" && !r.output && !r.error && <p className="t-caption tasks-run__none">출력이 없었어요.</p>}
+      {r.status !== "running" && !r.output && !r.error && <p className="t-caption tasks-run__none">{t("errands.noOutput")}</p>}
     </li>
   );
 }
@@ -913,6 +948,7 @@ export function TaskScriptView({
   onListChanged: () => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   const [data, setData] = useState<{ script: TaskScript; runs: TaskScriptRun[] } | null>(null);
   const [missing, setMissing] = useState(false);
   const [code, setCode] = useState<string | null>(null);
@@ -943,8 +979,8 @@ export function TaskScriptView({
   if (missing)
     return (
       <article className="ws-page tasks">
-        <Head title="대본" />
-        <EmptyLine sentence="이 대본을 찾을 수 없어요." action={<WordLink label="맡긴 일로" href={TASKS_HASH} />} />
+        <Head title={t("errands.scriptDefault")} />
+        <EmptyLine sentence={t("errands.scriptMissing")} action={<WordLink label={t("errands.toTasks")} href={TASKS_HASH} />} />
       </article>
     );
   if (!data)
@@ -968,7 +1004,7 @@ export function TaskScriptView({
         setName(null);
         load();
         onListChanged();
-        toast("대본을 고쳤어요", { tone: "success", key: "task-script" });
+        toast(t("errands.scriptEdited"), { tone: "success", key: "task-script" });
       })
       .catch(onError)
       .finally(() => setBusy(""));
@@ -985,7 +1021,7 @@ export function TaskScriptView({
       .finally(() => setBusy(""));
   };
   const del = () => {
-    if (!confirm(`「${script.name}」 대본을 지울까요? 실행 기록도 함께 지워져요.`)) return;
+    if (!confirm(t("errands.scriptDeleteAsk", { name: script.name }))) return;
     setBusy("delete");
     api
       .taskScriptDelete(script.id)
@@ -999,21 +1035,21 @@ export function TaskScriptView({
   return (
     <article className="ws-page tasks tasks--script" aria-label={script.name}>
       <Head
-        eyebrow={join(["대본", profileLabel(profiles, script.account)])}
+        eyebrow={join([t("errands.scriptDefault"), profileLabel(profiles, script.account)])}
         title={script.name}
         size={script.name.length > 18 ? "title" : "display"}
         below={
           <p className="tasks-head__state">
-            {runs[0] && <StateText state={runState(runs[0].status)}>{runs[0].status === "ok" ? "지난번 성공" : runs[0].status === "failed" ? "지난번 실패" : "도는 중"}</StateText>}
-            <span className="t-caption">{dayTime(script.updatedAt)} 고침</span>
+            {runs[0] && <StateText state={runState(runs[0].status)}>{runs[0].status === "ok" ? t("errands.lastOk") : runs[0].status === "failed" ? t("errands.lastFailed") : t("errands.runRunning")}</StateText>}
+            <span className="t-caption">{t("errands.editedAt", { when: dayTime(script.updatedAt) })}</span>
           </p>
         }
       />
       <div className="tasks-script">
-        <Field label="이름" value={curName} onChange={(v) => setName(v.slice(0, 80))} />
+        <Field label={t("errands.name")} value={curName} onChange={(v) => setName(v.slice(0, 80))} />
         <div className="tasks-script__code">
           <label className="t-label tasks-script__label" htmlFor={`tasks-code-${script.id}`}>
-            대본 · JavaScript, 한 번에 120초까지
+            {t("errands.codeLabel")}
           </label>
           <textarea
             id={`tasks-code-${script.id}`}
@@ -1028,11 +1064,11 @@ export function TaskScriptView({
         <WordLinks
           className="tasks-script__acts"
           items={[
-            { label: busy === "save" ? "저장하는 중" : "저장", disabled: !dirty || !!busy || !curName.trim() || !curCode.trim(), onClick: save },
+            { label: busy === "save" ? t("errands.savingEdit") : t("errands.save"), disabled: !dirty || !!busy || !curName.trim() || !curCode.trim(), onClick: save },
             ...(dirty
               ? [
                   {
-                    label: "되돌리기",
+                    label: t("errands.revert"),
                     onClick: () => {
                       setCode(null);
                       setName(null);
@@ -1040,19 +1076,19 @@ export function TaskScriptView({
                   },
                 ]
               : []),
-            ...(script.chatId ? [{ label: "만든 대화", href: taskChatHash(script.chatId) }] : []),
-            { label: busy === "delete" ? "지우는 중" : "지우기", disabled: !!busy || running, onClick: del },
+            ...(script.chatId ? [{ label: t("errands.sourceChat"), href: taskChatHash(script.chatId) }] : []),
+            { label: busy === "delete" ? t("errands.deleting") : t("errands.remove"), disabled: !!busy || running, onClick: del },
           ]}
         />
         <div className="tasks-script__go">
           <Button busy={busy === "run"} disabled={!available || running || dirty || !!busy} onClick={run}>
-            실행
+            {t("errands.run")}
           </Button>
-          <p className="t-caption tasks-script__after">{!available ? "지금은 Aside 에 닿지 않아 돌릴 수 없어요." : dirty ? "고친 것을 먼저 저장해 주세요." : "Aside 브라우저에서 이 대본을 돌려요."}</p>
+          <p className="t-caption tasks-script__after">{!available ? t("errands.runUnavailable") : dirty ? t("errands.runDirty") : t("errands.runHint")}</p>
         </div>
       </div>
-      <Chapter title="실행 기록" meta={runs.length ? `${runs.length}번` : undefined} className="tasks-ch">
-        {runs.length === 0 ? <p className="t-caption tasks-script__none">아직 돌린 적이 없어요.</p> : <ul className="tasks-runs">{runs.map((r) => <RunItem key={r.id} r={r} now={now} />)}</ul>}
+      <Chapter title={t("errands.runs")} meta={runs.length ? t("errands.runCount", { count: runs.length }) : undefined} className="tasks-ch">
+        {runs.length === 0 ? <p className="t-caption tasks-script__none">{t("errands.runNone")}</p> : <ul className="tasks-runs">{runs.map((r) => <RunItem key={r.id} r={r} now={now} />)}</ul>}
       </Chapter>
     </article>
   );

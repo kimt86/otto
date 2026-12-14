@@ -15,7 +15,8 @@ import { api, type AsideRoutine, type TaskChat } from "./api.ts";
 import { DictateButton } from "./dictate-button.tsx";
 import { useDraft } from "./drafts.ts";
 import { ago } from "./sessions.tsx";
-import { CHECK_WORD, errandGroups, errandLine, errandState, errandTag, ERRAND_EXAMPLES, GROUP_WORD, routineTime, routineWhen, splitPinned, type ErrandGroup } from "./errands-model.ts";
+import { useT } from "./i18n.ts";
+import { CHECK_WORD, errandExamples, errandGroups, errandLine, errandState, errandTag, GROUP_WORD, routineTime, routineWhen, splitPinned, type ErrandGroup } from "./errands-model.ts";
 import { ofProfile, profileName } from "./tasks-model.ts";
 import { TASKS_NEW_HASH, taskChatHash, taskScriptHash, tasksRoute } from "./tasks-nav.ts";
 import { chooseProfile, coarse, ErrandTools, StateText, TaskChatView, TaskNew, TaskScriptView, TASK_WORD, useAsideTarget, useGrow, useSync, type TaskListData } from "./tasks-view.tsx";
@@ -60,22 +61,23 @@ let allOpen = false;
 
 /** 루틴 한 줄: 이름 + (쉬는 중·도는 중), 때 · 다음, 지난번 결과. 만든 대화가 OTTO 에 있으면 그리로 */
 function RoutineRow({ r, now, who }: { r: AsideRoutine; now: number; who: string }) {
+  const t = useT();
   const inner = (
     <>
       <span className="tasks-line__top">
         <span className="tasks-line__title t-body-strong">{r.name}</span>
-        {r.last?.running ? <StateText state="running" /> : r.paused ? <StateText state="stopped">쉬는 중</StateText> : null}
+        {r.last?.running ? <StateText state="running" /> : r.paused ? <StateText state="stopped">{t("errands.resting")}</StateText> : null}
       </span>
-      <span className="errand__line t-body">{routineWhen(r, now) || "때를 읽지 못했어요"}</span>
+      <span className="errand__line t-body">{routineWhen(r, now) || t("errands.whenUnknown")}</span>
       <span className="tasks-line__last t-caption">
-        {join([who, r.last ? `${r.last.running ? "시작" : "지난번"} ${routineTime(r.last.at, now)}` : "아직 안 돌았어요", r.last?.result])}
+        {join([who, r.last ? t(r.last.running ? "errands.lastStarted" : "errands.lastRan", { when: routineTime(r.last.at, now) }) : t("errands.neverRan"), r.last?.result])}
       </span>
     </>
   );
   return (
     <li className="tasks-line errand-routine">
       {r.chatId ? (
-        <a className="tasks-line__in" href={taskChatHash(r.chatId)} title="이 루틴을 만든 대화">
+        <a className="tasks-line__in" href={taskChatHash(r.chatId)} title={t("errands.routineChat")}>
           {inner}
         </a>
       ) : (
@@ -87,10 +89,11 @@ function RoutineRow({ r, now, who }: { r: AsideRoutine; now: number; who: string
 
 /** 줄 하나: 제목 + 상태 낱말, 아래 한 줄(물음 · 지금 한 줄 · 결과) + caption(프로필 · 프로젝트 · 언제) */
 function ErrandRow({ c, now, who, project, onChanged, onError }: { c: TaskChat; now: number; who: string; project: string; onChanged: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const state = errandState(c);
   const g: ErrandGroup = state === "stopped" ? "done" : state;
-  const word = state === "check" && c.why ? `${CHECK_WORD[c.why]}` : c.settled ? "확인함" : state === "stopped" ? TASK_WORD.stopped : undefined;
+  const word = state === "check" && c.why ? `${CHECK_WORD[c.why]}` : c.settled ? t("errands.seen") : state === "stopped" ? TASK_WORD.stopped : undefined;
   return (
     <li className={`tasks-line errand errand--${g}`} data-state={state}>
       <a className="tasks-line__in" href={taskChatHash(c.id)}>
@@ -104,7 +107,7 @@ function ErrandRow({ c, now, who, project, onChanged, onError }: { c: TaskChat; 
         </span>
         <span className="tasks-line__last t-caption">{join([who, project, ago(g === "running" ? (c.turnAt ?? c.updatedAt) : c.updatedAt, now)])}</span>
       </a>
-      <button type="button" className="errand__more" aria-label={`${c.title} 손질(고정 · 이름)`} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="errand__more" aria-label={t("errands.rowTools", { title: c.title })} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="more" size={20} />
       </button>
       {open && <ErrandTools chat={c} onChanged={onChanged} onError={onError} onDone={() => setOpen(false)} />}
@@ -123,13 +126,14 @@ function ErrandInput({
   onError,
 }: {
   text: string;
-  setText: (t: string) => void;
+  setText: (s: string) => void;
   area: React.RefObject<HTMLTextAreaElement | null>;
   list: TaskListData | null;
   projects: ProjectRef[];
   onSent: () => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   useGrow(area, text, 6);
   const [busy, setBusy] = useState(false);
   const { target, shown, p } = useAsideTarget(list);
@@ -140,11 +144,11 @@ function ErrandInput({
   const tag = errandTag(text, projects);
   const who = cur ? profileName(cur, shown).name : "";
   const send = () => {
-    const t = text.trim();
-    if (!t || busy || blocked) return;
+    const body = text.trim();
+    if (!body || busy || blocked) return;
     setBusy(true);
     api
-      .taskStart(tag ? tag.body : t, target, tag ? tag.projectId : null)
+      .taskStart(tag ? tag.body : body, target, tag ? tag.projectId : null)
       .then(() => {
         // 보낸 뒤 목록에 그대로 머문다(일은 뒤에서 돈다 — 줄의 「하는 중」이 바로 보임)
         setText("");
@@ -154,14 +158,14 @@ function ErrandInput({
       .finally(() => setBusy(false));
   };
   const note = !available
-    ? "지금은 Aside 에 닿지 않아요. 쓴 글은 남겨 둘게요."
+    ? t("errands.noteUnavailable")
     : closed
-      ? `「${who}」 프로필이 Aside 에서 닫혀 있어요.`
+      ? t("errands.noteClosed", { who })
       : tag
-        ? `#${tag.name} 프로젝트에 묶어요.`
+        ? t("errands.noteTag", { name: tag.name })
         : who
-          ? `${who} 에게 시켜요. 맨 앞에 #프로젝트 를 쓰면 그 프로젝트에 묶어요.`
-          : "맨 앞에 #프로젝트 를 쓰면 그 프로젝트에 묶어요.";
+          ? t("errands.noteWho", { who })
+          : t("errands.noteHint");
   return (
     <form
       className="errand-ask"
@@ -171,7 +175,7 @@ function ErrandInput({
       }}
     >
       <label className="d-sr" htmlFor={ERRAND_INPUT_ID}>
-        시킬 일
+        {t("errands.askLabel")}
       </label>
       <div className="errand-ask__what">
         <textarea
@@ -180,7 +184,7 @@ function ErrandInput({
           className="errand-ask__input"
           rows={1}
           value={text}
-          placeholder="무엇을 시킬까요?"
+          placeholder={t("errands.askPlaceholder")}
           disabled={busy}
           enterKeyHint="send"
           onChange={(e) => setText(e.target.value)}
@@ -192,7 +196,7 @@ function ErrandInput({
           }}
         />
         {text.trim() ? (
-          <button type="submit" className="tasks-say__send errand-ask__send" aria-label={who ? `${who} 에게 시키기` : "시키기"} disabled={busy || blocked}>
+          <button type="submit" className="tasks-say__send errand-ask__send" aria-label={who ? t("errands.sendTo", { who }) : t("errands.sendPlain")} disabled={busy || blocked}>
             <Icon name="send" size={18} />
           </button>
         ) : (
@@ -200,7 +204,7 @@ function ErrandInput({
         )}
       </div>
       <p className={`t-caption errand-ask__note${!available || closed ? " t-seal" : ""}`}>
-        {note} <WordLink label="자세히" ariaLabel="누구에게·어느 프로젝트 고르기" href={TASKS_NEW_HASH} />
+        {note} <WordLink label={t("errands.detail")} ariaLabel={t("errands.detailLabel")} href={TASKS_NEW_HASH} />
       </p>
     </form>
   );
@@ -220,6 +224,7 @@ export function ErrandsHome({
   onReload: () => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   const [more, setMore] = useState(false);
   const [text, setText] = useDraft(ERRAND_DRAFT);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -274,18 +279,18 @@ export function ErrandsHome({
     area.current?.focus();
   };
   return (
-    <article className="ws-page tasks errands" aria-label="심부름">
+    <article className="ws-page tasks errands" aria-label={t("errands.pageLabel")}>
       <header className="errands-head">
-        <p className="t-label errands-head__eyebrow">심부름 · Aside 가 대신 해요</p>
+        <p className="t-label errands-head__eyebrow">{t("errands.eyebrow")}</p>
         {rail && (
           <LensRail
-            label="누구에게 시키고 누구 것을 볼지"
+            label={t("errands.railLabel")}
             items={[
               ...shown.map((x) => {
                 const n = profileName(x, shown);
                 return { id: x.account, label: join([n.name, n.handle]), dot: checks.has(x.account) && x.account !== mine };
               }),
-              { id: ALL, label: "모두" },
+              { id: ALL, label: t("errands.all") },
             ]}
             value={mine ?? ALL}
             onChange={pickLens}
@@ -294,13 +299,13 @@ export function ErrandsHome({
         <ErrandInput text={text} setText={setText} area={area} list={data} projects={projects} onSent={onReload} onError={onError} />
       </header>
       {!data || !g ? (
-        <div className="tasks-wait" aria-busy="true" aria-label="읽는 중" />
+        <div className="tasks-wait" aria-busy="true" aria-label={t("errands.reading")} />
       ) : empty ? (
-        <EmptyLine sentence={mineName ? `${mineName} 에게 시킨 심부름이 아직 없어요.` : "아직 시킨 심부름이 없어요."} sub="웹에서 해야 할 일을 한 문장으로 시키면, 끝나거나 물어볼 게 생길 때 알려 드려요." examples={ERRAND_EXAMPLES} onExample={fill} />
+        <EmptyLine sentence={mineName ? t("errands.emptyMine", { who: mineName }) : t("errands.empty")} sub={t("errands.emptySub")} examples={errandExamples()} onExample={fill} />
       ) : (
         <div className="tasks-chapters">
           {pinned.length > 0 && (
-            <Chapter small title="고정" className="tasks-ch">
+            <Chapter small title={t("errands.pinned")} className="tasks-ch">
               {rows(pinned)}
             </Chapter>
           )}
@@ -315,7 +320,7 @@ export function ErrandsHome({
             </Chapter>
           )}
           {routines.length > 0 && (
-            <Chapter small title="루틴" meta="Aside 가 정해진 때 저절로 해요. 고치거나 멈추는 건 Aside 에서 해요." className="tasks-ch">
+            <Chapter small title={t("errands.routines")} meta={t("errands.routinesMeta")} className="tasks-ch">
               <ul className="tasks-lines">
                 {routines.map((r) => (
                   <RoutineRow key={r.id} r={r} now={now} who={whoOf(r.account)} />
@@ -328,13 +333,13 @@ export function ErrandsHome({
               {rows(done)}
               {g.done.length > done.length && (
                 <p className="tasks-group__more">
-                  <WordLink label={`${g.done.length - done.length}개 더`} onClick={() => setMore(true)} />
+                  <WordLink label={t("errands.moreCount", { count: g.done.length - done.length })} onClick={() => setMore(true)} />
                 </p>
               )}
             </Chapter>
           )}
           {scripts.length > 0 && (
-            <Chapter small title="대본" meta="저장해 두고 다시 돌리는 일" className="tasks-ch">
+            <Chapter small title={t("errands.scripts")} meta={t("errands.scriptsMeta")} className="tasks-ch">
               <ul className="tasks-lines">
                 {scripts.map((s) => (
                   <li key={s.id} className="tasks-line">

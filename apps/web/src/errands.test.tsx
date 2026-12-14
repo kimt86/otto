@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AsideRoutine, TaskChat } from "./api.ts";
 import { ErrandsHome, ErrandsSpace } from "./errands.tsx";
-import { errandGroups, errandLine, errandSummary, errandTag, ERRAND_EXAMPLES, routineWhen } from "./errands-model.ts";
+import { errandGroups, errandLine, errandSummary, errandExamples, errandTag, routineWhen } from "./errands-model.ts";
 import { ChatHead } from "./tasks-view.tsx";
 import { placeAlerts } from "./shell/place-row.tsx";
 import { errandItems } from "./palette.ts";
@@ -91,8 +91,8 @@ describe("첫 화면", () => {
   it("비었으면 명조 한 문장 + 예시 셋(버튼 — 누르면 입력칸에 채움), 읽는 중이면 빈 지면", () => {
     const h = home({ available: true, chats: [], scripts: [] });
     expect(h).toContain("아직 시킨 심부름이 없어요.");
-    expect(ERRAND_EXAMPLES).toHaveLength(3);
-    for (const x of ERRAND_EXAMPLES) expect(h).toContain(x);
+    expect(errandExamples()).toHaveLength(3);
+    for (const x of errandExamples()) expect(h).toContain(x);
     expect(h.match(/class="d-empty__example t-body"/g)).toHaveLength(3);
     expect(home(null)).toContain('class="tasks-wait" aria-busy="true"');
   });
