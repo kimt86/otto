@@ -10,14 +10,17 @@ import { api as coreApi } from "../api.ts";
 import { candidateActions, type CandidateActions } from "../candidates/candidate-box.tsx";
 import { candidatesApi, type Candidate, type CandidatesApi } from "../candidates/candidates-api.ts";
 import { Button, Lead, Masthead, OttoDot, Receipt, SlotLine, WordLinks, MOTION, prefersReducedMotion } from "../design/index.ts";
+import { language, t as tr, useT } from "../i18n.ts";
 import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { fillLine, showDeskReceipt, type DeskReceiptOpen } from "../shell/line-events.ts";
 import { DailyCard } from "./daily-card.tsx";
+import { monthDay } from "./dates.ts";
 import { FoldedDay, foldDay, useDayFold } from "./day-fold.tsx";
 import { DayLine, emptyDayUi, type DayActions, type DayUi } from "./day-line.tsx";
 import { LadderLine, type ReachNote } from "./ladder-line.tsx";
 import { todayApi, type BriefingKind, type Level, type TodayApi, type TodayStrip, type TodayTodo, type TodayView } from "./today-api.ts";
 import {
+  candidateLine,
   editionLabel,
   goalOf,
   keepDoneInPlace,
@@ -174,7 +177,7 @@ export function todayActions(
         const r = await d.today.acceptSuggestion(s.id, key);
         o.view((v) => withSuggestions(v, r.briefing.suggestions));
         day((x) => ({ ...x, fresh: [...x.fresh, r.todo.id] }));
-        receipt({ what: r.todo.title, where: "오늘 할 일에 넣었어요" });
+        receipt({ what: r.todo.title, where: tr("today.rcAddedToday") });
         o.reload();
       } catch (e) {
         fail(e);
@@ -190,7 +193,7 @@ export function todayActions(
       try {
         const r = await d.today.bulkCandidates(ids, action);
         o.view((v) => withoutCandidates(v, r.results.filter((x) => x.ok).map((x) => x.id), r.pending));
-        receipt({ what: `후보 ${ids.length}`, where: action === "accept" ? "넣었어요" : "버렸어요" });
+        receipt({ what: candidateLine(ids.length) ?? "", where: action === "accept" ? tr("today.rcAdded") : tr("today.rcDropped") });
         o.reload();
       } catch (e) {
         fail(e);
@@ -236,7 +239,7 @@ export function todayActions(
       onDecided: (c, todo) => {
         o.ui((u) => ({ ...u, cands: (u.cands ?? []).filter((x) => x.id !== c.id) }));
         o.view((v) => withoutCandidates(v, [c.id], Math.max(0, (v.ladder?.candidates ?? 1) - 1)));
-        receipt({ what: c.text, where: todo ? "오늘 할 일에 넣었어요" : "버렸어요" });
+        receipt({ what: c.text, where: todo ? tr("today.rcAddedToday") : tr("today.rcDropped") });
         if (todo) {
           day((x) => ({ ...x, fresh: [...x.fresh, todo.id] }));
           o.reload();
@@ -281,7 +284,7 @@ export function todayActions(
             o.ui((u) => (u.reach?.key === t.id ? { ...u, reach: { ...u.reach, landed: true } } : u));
           }
         }
-        receipt({ what: t.title, where: hit ? `끝냄 ↑ ${hit.goal.text}` : "끝냄", undo: () => void self.undo(t.id) });
+        receipt({ what: t.title, where: hit ? tr("today.rcDoneGoal", { goal: hit.goal.text }) : tr("today.todoDone"), undo: () => void self.undo(t.id) });
         if (!hit) void o.reload();
       } catch (e) {
         day((x) => forget(x, t.id));
@@ -320,7 +323,7 @@ export function todayActions(
         day((x) => ({ ...x, dating: null, open: r.todo.dueDate && r.todo.dueDate > date() ? null : x.open }));
         receipt({
           what: t.title,
-          where: to === nextDay(date()) ? "내일로" : `${Number(to.slice(5, 7))}월 ${Number(to.slice(8, 10))}일로`,
+          where: to === nextDay(date()) ? tr("today.toTomorrow") : tr("today.rcMovedTo", { date: monthDay(Number(to.slice(5, 7)), Number(to.slice(8, 10))) }),
           // 되돌리기 = 옮기기 전 날짜로(날짜가 없던 할 일은 다시 없음으로)
           undo: () =>
             void d.todos
@@ -360,7 +363,7 @@ export function todayActions(
         const r = await d.todos.link(t.id, s.kind === "goal" ? { goalId: s.id } : { projectId: s.id });
         o.view((v) => withUpdated(v, r.todo));
         day((x) => ({ ...x, reach: { id: t.id, items: [] } }));
-        receipt({ what: t.title, where: `↑ ${s.text}에 묶었어요` });
+        receipt({ what: t.title, where: tr("today.rcLinked", { text: s.text }) });
         o.reload();
       } catch (e) {
         fail(e);
@@ -400,29 +403,31 @@ export function todayActions(
 
 /** 365 눈금: 지난 날 먹 · 오늘 인주 점 · 남은 날 괘선. 달 첫날마다 가는 마디 */
 export function YearRule({ date }: { date: string }) {
+  const t = useT();
   const m = mastheadOf(date);
   const past = ((m.dayOfYear - 0.5) / m.daysInYear) * 100;
   return (
-    <div className="today-year" role="img" aria-label={`${m.year}년 ${m.daysInYear}일 중 ${m.dayOfYear}번째 날`} style={{ "--past": `${past}%` } as CSSProperties}>
+    <div className="today-year" role="img" aria-label={t("today.yearLabel", { y: m.year, total: m.daysInYear, n: m.dayOfYear })} style={{ "--past": `${past}%` } as CSSProperties}>
       <span className="today-year__rest" />
       <span className="today-year__past" />
       {monthStarts(m.year).map((d, i) => (
         <i key={i} className={`today-year__month${d < m.dayOfYear ? " is-past" : ""}`} style={{ left: `${(d / m.daysInYear) * 100}%` }} />
       ))}
       <span className="today-year__today" />
-      <span className="today-year__left t-caption">{m.daysInYear - m.dayOfYear}일 남음</span>
+      <span className="today-year__left t-caption">{t("today.daysLeft", { count: m.daysInYear - m.dayOfYear })}</span>
     </div>
   );
 }
 
 function MorningLead({ s, time, act }: { s: TodayStrip; time: string | null; act: TodayActions }) {
+  const t = useT();
   const lines = leadSentences(s.body);
   const open = s.suggestions.filter((x) => !x.todoId);
   return (
     <section className="today-lead" data-part="lead" data-edition="morning">
-      <button type="button" className="today-lead__edition t-label" onClick={act.swap} aria-label="저녁판 미리 보기">
+      <button type="button" className="today-lead__edition t-label" onClick={act.swap} aria-label={t("today.peekEvening")}>
         {editionLabel("morning", time)}
-        <span className="today-lead__peek">저녁판 미리 보기</span>
+        <span className="today-lead__peek">{t("today.peekEvening")}</span>
       </button>
       {lines.length > 0 && <Lead>{[lines[0], lines.slice(1).join(" ")]}</Lead>}
       {open.length > 0 && (
@@ -438,7 +443,7 @@ function MorningLead({ s, time, act }: { s: TodayStrip; time: string | null; act
             ))}
           </ul>
           <WordLinks
-            items={[{ label: open.length > 1 ? `이 ${open.length === 2 ? "둘" : "셋"}을 오늘 할 일로` : "오늘 할 일로", seal: true, onClick: () => void act.acceptAll() }]}
+            items={[{ label: open.length > 1 ? (open.length === 2 ? t("today.acceptTwo") : t("today.acceptThree")) : t("today.acceptOne"), seal: true, onClick: () => void act.acceptAll() }]}
           />
         </div>
       )}
@@ -446,14 +451,16 @@ function MorningLead({ s, time, act }: { s: TodayStrip; time: string | null; act
   );
 }
 
+// i18n-ignore — 한국어 고유어 수(「세 가지」). 영어는 eveningLetter 가 today.thingCount 로
 const NATIVE = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"];
 /** 「가지」 앞 수: 1~99 는 고유어(한·두·…·열두·스무·서른…), 그 위는 숫자 */
 export function nativeCount(n: number): string {
   if (n < 1 || n > 99 || !Number.isInteger(n)) return String(n);
+  // i18n-ignore
   const TENS = ["", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"];
   const t = Math.floor(n / 10);
   const o = n % 10;
-  if (t === 2 && o === 0) return "스무";
+  if (t === 2 && o === 0) return "스무"; // i18n-ignore
   return `${TENS[t]}${NATIVE[o]}`;
 }
 
@@ -461,18 +468,19 @@ export function nativeCount(n: number): string {
  *  0 은 말하지 않는다: 닿은 일이 없으면 「목표에 닿은 일은 없었고」, 남은 일이 없으면 그 문장을 뺀다. 후보·빈 기록은 아래 줄이 따로 말한다. */
 export function eveningLetter(o: { reached: number; notReached: number; left: number }): string[] {
   const done = o.reached + o.notReached;
-  const n = (k: number) => (k >= 1 && k <= 99 ? `${nativeCount(k)} 가지` : `${k}가지`);
+  // 한국어는 1~99 를 고유어(「세 가지」), 그 밖과 영어는 today.thingCount(「140가지」·「3 things」)
+  const n = (k: number) => (language() === "ko" && k >= 1 && k <= 99 ? `${nativeCount(k)} 가지` /* i18n-ignore */ : tr("today.thingCount", { count: k }));
   const out: string[] = [];
-  if (done === 0) out.push(o.left > 0 ? "오늘은 끝낸 일 없이 하루를 닫아요." : "오늘은 정해 둔 일 없이 조용히 지나갔어요.");
-  else if (o.reached === done) out.push(`오늘은 ${n(done)}를 끝냈고, 모두 목표에 닿았어요.`);
-  else out.push(`오늘은 ${n(done)}를 끝냈어요.`);
-  const leftWords = o.left > 0 ? `${n(o.left)}가 내일로 넘어가요.` : "";
-  if (done > 0 && o.reached === 0) out.push(leftWords ? `목표에 닿은 일은 없었고, ${leftWords}` : "목표에 닿은 일은 없었어요.");
+  if (done === 0) out.push(o.left > 0 ? tr("today.letNoneDone") : tr("today.letQuiet"));
+  else if (o.reached === done) out.push(tr("today.letAllReached", { n: n(done) }));
+  else out.push(tr("today.letDone", { n: n(done) }));
+  const leftWords = o.left > 0 ? tr("today.letLeft", { n: n(o.left) }) : "";
+  if (done > 0 && o.reached === 0) out.push(leftWords ? tr("today.letNoneReachedLeft", { left: leftWords }) : tr("today.letNoneReached"));
   else {
-    if (done > 0 && o.reached < done) out.push(`그중 ${n(o.reached)}가 목표에 닿았어요.`);
-    if (leftWords) out.push(done === 0 ? `${n(o.left)}는 내일 다시 펼쳐요.` : leftWords);
+    if (done > 0 && o.reached < done) out.push(tr("today.letSomeReached", { n: n(o.reached) }));
+    if (leftWords) out.push(done === 0 ? tr("today.letPickUp", { n: n(o.left) }) : leftWords);
   }
-  if (done > 0 && o.left === 0) out.push("남은 일 없이 깨끗하게 닫혀요.");
+  if (done > 0 && o.left === 0) out.push(tr("today.letClean"));
   return out.slice(0, 3);
 }
 
@@ -488,21 +496,22 @@ export function eveningLines(s: TodayStrip, view: TodayView): string[] {
 }
 
 function EveningLead({ s, view, time, act, onClose }: { s: TodayStrip; view: TodayView; time: string | null; act: TodayActions; onClose?: (() => void) | undefined }) {
+  const t = useT();
   const lines = eveningLines(s, view);
   const reviews = reviewLinks(s, view.ladder?.levels ?? []);
   const ids = s.candidates.items.map((c) => c.id);
   return (
     <section className="today-lead" data-part="lead" data-edition="evening">
-      <button type="button" className="today-lead__edition t-label" onClick={act.swap} aria-label="아침판으로">
+      <button type="button" className="today-lead__edition t-label" onClick={act.swap} aria-label={t("today.toMorning")}>
         {editionLabel("evening", time)}
-        <span className="today-lead__peek">아침판</span>
+        <span className="today-lead__peek">{t("today.morningEd")}</span>
       </button>
       {lines.length > 0 && <Lead>{[lines[0], lines.slice(1).join(" ")]}</Lead>}
       {(s.reached.length > 0 || s.notReached.length > 0) && (
         <div className="today-lead__groups">
           {s.reached.length > 0 && (
             <div className="today-lead__group" data-group="reached">
-              <p className="t-label">목표에 닿은 일</p>
+              <p className="t-label">{t("today.reachedHead")}</p>
               <ul>
                 {s.reached.map((d) => (
                   <li key={d.id} className="t-body">
@@ -515,7 +524,7 @@ function EveningLead({ s, view, time, act, onClose }: { s: TodayStrip; view: Tod
           )}
           {s.notReached.length > 0 && (
             <div className="today-lead__group" data-group="not-reached">
-              <p className="t-label">안 닿은 일</p>
+              <p className="t-label">{t("today.notReachedHead")}</p>
               <ul>
                 {s.notReached.map((d) => (
                   <li key={d.id} className="t-body today-lead__quiet">
@@ -536,17 +545,17 @@ function EveningLead({ s, view, time, act, onClose }: { s: TodayStrip; view: Tod
       )}
       {s.candidates.count > 0 && (
         <p className="today-lead__left" data-group="candidates">
-          <span className="t-ui">남은 후보 {s.candidates.count}</span>
+          <span className="t-ui">{t("today.candLeft", { count: s.candidates.count })}</span>
           <WordLinks
             items={[
-              { label: "모두 넣기", onClick: () => void act.bulk(ids, "accept") },
-              { label: "모두 버리기", onClick: () => void act.bulk(ids, "drop") },
+              { label: t("today.addAll"), onClick: () => void act.bulk(ids, "accept") },
+              { label: t("today.dropAll"), onClick: () => void act.bulk(ids, "drop") },
             ]}
           />
         </p>
       )}
-      {reviews.length > 0 && <WordLinks className="today-lead__review" items={reviews.map((r) => ({ label: r.level === "week" ? "이번 주 돌아보기 시작" : "이번 달 돌아보기 시작", href: r.href, seal: true }))} />}
-      {onClose && <WordLinks className="today-lead__close" items={[{ label: "오늘 닫기", onClick: onClose, seal: true }]} />}
+      {reviews.length > 0 && <WordLinks className="today-lead__review" items={reviews.map((r) => ({ label: r.level === "week" ? t("today.reviewWeekStart") : t("today.reviewMonthStart"), href: r.href, seal: true }))} />}
+      {onClose && <WordLinks className="today-lead__close" items={[{ label: t("today.closeToday"), onClick: onClose, seal: true }]} />}
     </section>
   );
 }
@@ -557,17 +566,18 @@ export const foldLine = (view: TodayView, doneCount: number): string => {
   const left = view.ladder?.todos.length ?? 0;
   // 끝낸 일: 저녁판 리드가 센 것(닿은 일 + 안 닿은 일)과 이 화면에서 방금 끝낸 것 중 큰 쪽 — 리드 「끝낸 일 1개」와 어긋나지 않게
   const stripDone = (view.strip?.reached?.length ?? 0) + (view.strip?.notReached?.length ?? 0);
-  const parts = [events ? `일정 ${events}` : "", `끝낸 일 ${Math.max(doneCount, stripDone)}`, left ? `내일로 ${left}` : ""].filter(Boolean);
+  const parts = [events ? tr("today.foldEvents", { count: events }) : "", tr("today.foldDone", { count: Math.max(doneCount, stripDone) }), left ? tr("today.foldTomorrow", { count: left }) : ""].filter(Boolean);
   return `${parts.join(" · ")}.`;
 };
 
 function Candidates({ n, ui, act }: { n: number; ui: TodayUi; act: TodayActions }) {
+  const t = useT();
   if (n <= 0) return null;
   const hm = (iso: string) => localHm(Date.parse(iso));
   return (
     <section className="today-cands" data-part="candidates">
       <button type="button" className="today-cands__head" aria-expanded={ui.candOpen} onClick={act.cands}>
-        <span className="t-ui">대화에서 나온 후보</span>
+        <span className="t-ui">{t("today.candFromTalks")}</span>
         <span className="today-cands__n">{n}</span>
       </button>
       {ui.candOpen && ui.cands && (
@@ -576,13 +586,13 @@ function Candidates({ n, ui, act }: { n: number; ui: TodayUi; act: TodayActions 
             <li key={c.id} className="today-cand" data-candidate={c.id}>
               <p className="t-body today-cand__text">{c.text}</p>
               <p className="t-caption today-cand__from">
-                {c.talk ? `${hm(c.talk.startedAt)} ${c.talk.title ?? "대화"}에서` : "손으로 넣은 후보"}
+                {c.talk ? t("today.candFrom", { time: hm(c.talk.startedAt), title: c.talk.title ?? t("today.talk") }) : t("today.candByHand")}
                 {c.dueDate ? ` · ${Number(c.dueDate.slice(5, 7))}.${Number(c.dueDate.slice(8, 10))}${c.dueTime ? ` ${c.dueTime}` : ""}` : ""}
               </p>
               <WordLinks
                 items={[
-                  { label: "넣기", seal: true, onClick: () => void act.cand.accept(c.id), disabled: ui.candBusy === c.id },
-                  { label: "버리기", onClick: () => void act.cand.drop(c.id), disabled: ui.candBusy === c.id },
+                  { label: t("today.candAdd"), seal: true, onClick: () => void act.cand.accept(c.id), disabled: ui.candBusy === c.id },
+                  { label: t("today.candDrop"), onClick: () => void act.cand.drop(c.id), disabled: ui.candBusy === c.id },
                 ]}
               />
             </li>
@@ -594,15 +604,16 @@ function Candidates({ n, ui, act }: { n: number; ui: TodayUi; act: TodayActions 
 }
 
 function BottomLinks({ view, ui, act }: { view: TodayView; ui: TodayUi; act: TodayActions }) {
+  const tt = useT();
   const late = view.ladder?.todos.filter((t) => t.overdue).length ?? 0;
   const up = ui.upcomingCount ?? 0;
   if (!late && !up) return null;
   const items = [
-    ...(up ? [{ label: `내일부터 ${up}`, onClick: act.upcoming, ...(ui.upOpen ? { current: true } : {}) }] : []),
+    ...(up ? [{ label: tt("today.fromTomorrow", { count: up }), onClick: act.upcoming, ...(ui.upOpen ? { current: true } : {}) }] : []),
     ...(late
       ? [
           {
-            label: `밀린 것 ${late}`,
+            label: tt("today.lateCount", { count: late }),
             onClick: act.late,
             ...(ui.day.lateOpen ? { current: true } : {}),
           },
@@ -650,6 +661,7 @@ export function TodayBody({
   /** 매일 질문 자리(O-29 — 스스로 받아 오는 부품을 화면이 넘긴다) */
   daily?: ReactNode;
 }) {
+  const t = useT();
   const m = mastheadOf(view.date);
   const levels = view.ladder?.levels ?? [];
   const todos = view.ladder?.todos ?? [];
@@ -669,17 +681,17 @@ export function TodayBody({
     )
   ) : view.errors.strip ? (
     <section className="today-lead" data-part="lead">
-      <p className="t-caption">브리핑을 아직 못 읽었어요</p>
+      <p className="t-caption">{t("today.briefingUnread")}</p>
     </section>
   ) : blank ? (
     <section className="today-lead today-lead--empty" data-part="lead">
-      <Lead>{["오늘은 비어 있어요."]}</Lead>
+      <Lead>{[t("today.dayEmpty")]}</Lead>
     </section>
   ) : null;
 
   return (
     <div className={`today${turning ? " today--turning" : ""}`} data-edition={kind ?? "none"}>
-      <main className="d-page today__page" aria-label={`오늘 ${m.label}`}>
+      <main className="d-page today__page" aria-label={t("today.todayOf", { date: m.label })}>
         <div data-part="masthead" className="today-masthead">
           <Masthead eyebrow={m.eyebrow} title={m.numeral} titleLabel={m.label} below={<YearRule date={view.date} />} />
         </div>
@@ -694,7 +706,7 @@ export function TodayBody({
               {lead}
               {daily}
               {fold?.closed ? (
-                <FoldedDay head={`${m.label} · 닫은 하루`} line={foldLine(view, Object.keys(ui.day.done).length)} onOpen={fold.open} />
+                <FoldedDay head={t("today.foldHead", { date: m.label })} line={foldLine(view, Object.keys(ui.day.done).length)} onOpen={fold.open} />
               ) : (
               <DayLine
                 events={events}
@@ -703,7 +715,7 @@ export function TodayBody({
                 nowMs={nowMs}
                 ui={ui.day}
                 act={act}
-                error={view.events === null ? (view.errors.events ?? "") || "못 읽음" : undefined}
+                error={view.events === null ? (view.errors.events ?? "") || t("today.notRead") : undefined}
                 onRetry={act.reload}
               />
               )}
@@ -719,7 +731,7 @@ export function TodayBody({
                 <WorkshopNews board={view.board} quietOpen={ui.quietOpen} onQuiet={act.quiet} />
               ) : view.errors.board ? (
                 <p className="t-caption today-ws__error" data-part="workshop">
-                  작업실 소식을 아직 못 읽었어요
+                  {t("today.wsUnread")}
                 </p>
               ) : null}
             </div>
@@ -748,11 +760,12 @@ export function TodayBody({
 
 /** 받기 전: 제호와 괘선만 먼저(글자 로딩 없음 — §2.4) */
 export function TodaySkeleton({ nowMs }: { nowMs: number }) {
+  const t = useT();
   const date = kstDate(nowMs);
   const m = mastheadOf(date);
   return (
     <div className="today">
-      <main className="d-page today__page" aria-label={`오늘 ${m.label}`} aria-busy="true">
+      <main className="d-page today__page" aria-label={t("today.todayOf", { date: m.label })} aria-busy="true">
         <div data-part="masthead" className="today-masthead">
           <Masthead eyebrow={m.eyebrow} title={m.numeral} titleLabel={m.label} below={<YearRule date={date} />} />
         </div>
@@ -1046,15 +1059,15 @@ export function TodayScreen({ onError = () => {}, api = todayApi, deps = default
   }, [kind]);
 
   if (!view) return <TodaySkeleton nowMs={nowMs} />;
-  const wd = mastheadOf(view.date).weekday;
-  const weekend = wd === "토요일" || wd === "일요일";
+  const wd = new Date(`${view.date}T00:00:00Z`).getUTCDay();
+  const weekend = wd === 6 || wd === 0;
   const r = rhythm ? (weekend ? rhythm.weekend : rhythm.weekday) : null;
   const fold = {
     closed: dayFold.closed,
     open: dayFold.open,
     close: () => {
       const day = document.querySelector<HTMLElement>(".today__col--day [data-part='day']") ?? document.querySelector<HTMLElement>(".today__col--day");
-      const head = `${mastheadOf(view.date).label} · 닫은 하루`;
+      const head = tr("today.foldHead", { date: mastheadOf(view.date).label });
       const line = foldLine(view, Object.keys(ui.day.done).length);
       void foldDay(day, { head, line }).then(() => dayFold.close(line));
     },

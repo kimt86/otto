@@ -1,7 +1,9 @@
 // 오늘 「오늘호」(#/today — docs/design.md §5.1)의 계산(순수 함수). 화면은 today.tsx·day-line.tsx·ladder-line.tsx·workshop-news.tsx.
 // 화면 차례: 제호 → 리드 → 사다리 줄 → 하루 줄(일정 + 할 일 한 시간축) → 후보 → 작업실 소식(design.md §9).
 import { localDay, localHm, wallClock } from "@otto/shared/tz";
+import { t } from "../i18n.ts";
 import { sessionHash } from "../nav.ts";
+import { monthParam, weekdayLong } from "./dates.ts";
 import { projectHash } from "../projects/room-model.ts";
 import type { BoardOthers, BoardProject, BriefingKind, LadderGoal, LadderLevel, TodayEvent, TodayStrip, TodayTodo, TodayView } from "./today-api.ts";
 
@@ -9,12 +11,10 @@ import type { BoardOthers, BoardProject, BriefingKind, LadderGoal, LadderLevel, 
 export const TODAY_PARTS = ["masthead", "lead", "ladder", "day", "candidates", "workshop"] as const;
 export type TodayPartKey = (typeof TODAY_PARTS)[number];
 
-const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-
 /** 머리 날짜: "12월 8일 화요일" */
 export function todayTitle(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
-  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${DAYS[d.getUTCDay()]}요일`;
+  return t("today.dateLong", { m: monthParam(d.getUTCMonth() + 1), d: d.getUTCDate(), wd: weekdayLong(d.getUTCDay()) });
 }
 
 // ── 주소 ─────────────────────────────
@@ -30,7 +30,7 @@ export { projectHash };
 export const othersHash = (o: BoardOthers) => (o.approvals.count ? "#/workshop/approvals" : "#/errands");
 
 /** 후보 줄 글 — 0 이면 줄 없음(null) */
-export const candidateLine = (n: number) => (n > 0 ? `후보 ${n}` : null);
+export const candidateLine = (n: number) => (n > 0 ? t("today.candidateLine", { count: n }) : null);
 
 // ── 띠 ─────────────────────────────
 
@@ -42,13 +42,14 @@ export function reviewLinks(
   if (!s.review) return [];
   const start = (l: "week" | "month") => levels.find((x) => x.level === l)?.period.start ?? null;
   const out: { level: "week" | "month"; label: string; href: string }[] = [];
-  if (s.review.week) out.push({ level: "week", label: "이번 주 돌아보기", href: reviewHash("week", start("week")) });
-  if (s.review.month) out.push({ level: "month", label: "이번 달 돌아보기", href: reviewHash("month", start("month")) });
+  if (s.review.week) out.push({ level: "week", label: t("today.reviewWeek"), href: reviewHash("week", start("week")) });
+  if (s.review.month) out.push({ level: "month", label: t("today.reviewMonth"), href: reviewHash("month", start("month")) });
   return out;
 }
 
 /** 띠 글을 문단으로(빈 줄로 나눔, 「## 제안」 칸은 단추가 따로 있으니 뺌) */
 export function stripParagraphs(body: string): string[] {
+  // i18n-ignore — core 띠 글의 「## 제안」 칸 머리(언어와 상관없이 core 가 쓰는 표지)
   const cut = body.split(/\n##\s*제안[\s\S]*$/)[0] ?? body;
   return cut
     .split(/\n\s*\n/)
@@ -69,21 +70,41 @@ export const sessionOrder = (p: BoardProject) => [...p.sessions];
 /** 프로젝트 줄 메타(쉼표): "회의록 2, 맡긴 일 1" */
 export function projectMeta(p: BoardProject): string {
   const parts: string[] = [];
-  if (p.notes) parts.push(p.notes.live ? `회의록 ${p.notes.count}, 회의 중` : `회의록 ${p.notes.count}`);
-  if (p.asideRunning) parts.push(`맡긴 일 ${p.asideRunning}`);
+  if (p.notes) parts.push(p.notes.live ? t("today.notesLive", { count: p.notes.count }) : t("today.notes", { count: p.notes.count }));
+  if (p.asideRunning) parts.push(t("today.errandsCount", { count: p.asideRunning }));
   return parts.join(", ");
 }
 
-const STATE_KO: Record<string, string> = { working: "도는 중", waiting_input: "쉬는 중", needs_attention: "승인 기다림", done: "끝남", error: "오류", ended: "끝남", unknown: "" };
+const STATE_KO: Record<string, string> = {
+  get working() {
+    return t("today.stWorking");
+  },
+  get waiting_input() {
+    return t("today.stIdle");
+  },
+  get needs_attention() {
+    return t("today.stNeedsApproval");
+  },
+  get done() {
+    return t("today.stDone");
+  },
+  get error() {
+    return t("today.stError");
+  },
+  get ended() {
+    return t("today.stEnded");
+  },
+  unknown: "",
+};
 export const stateText = (s: string) => STATE_KO[s] ?? s;
 
 /** 「그 밖」 한 줄: "맡긴 일 2, 하는 중 1, 확인 카드 1" */
 export function othersText(o: BoardOthers): string {
   const parts: string[] = [];
-  if (o.aside.total) parts.push(`맡긴 일 ${o.aside.total}`);
-  if (o.aside.running) parts.push(`하는 중 ${o.aside.running}`);
-  if (o.aside.failed) parts.push(`실패 ${o.aside.failed}`);
-  if (o.approvals.count) parts.push(`확인 카드 ${o.approvals.count}`);
+  if (o.aside.total) parts.push(t("today.errandsCount", { count: o.aside.total }));
+  if (o.aside.running) parts.push(t("today.runningCount", { count: o.aside.running }));
+  if (o.aside.failed) parts.push(t("today.failedCount", { count: o.aside.failed }));
+  if (o.approvals.count) parts.push(t("today.approvalCards", { count: o.approvals.count }));
   return parts.join(", ");
 }
 
@@ -93,7 +114,7 @@ const hm = (iso: string) => localHm(Date.parse(iso));
 
 /** 일정 시각 글: 종일 · "14:00~15:00" · 끝 없으면 "14:00" */
 export function eventTime(e: Pick<TodayEvent, "allDay" | "start" | "end">): string {
-  if (e.allDay) return "종일";
+  if (e.allDay) return t("today.allDay");
   return e.end ? `${hm(e.start)}~${hm(e.end)}` : hm(e.start);
 }
 
@@ -125,8 +146,6 @@ export function stripSwapTarget(s: Pick<TodayStrip, "kind" | "auto">): BriefingK
 
 // ── 제호 ─────────────────────────────
 
-const WEEKDAY_FULL = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
-
 export interface Masthead {
   year: number;
   month: number;
@@ -146,10 +165,10 @@ export interface Masthead {
 /** 날짜(YYYY-MM-DD) → 제호. 화면에서 계산한다(§5.1-1) */
 export function mastheadOf(date: string): Masthead {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-  const t = Date.UTC(y, m - 1, d);
-  const dayOfYear = Math.round((t - Date.UTC(y, 0, 1)) / 86_400_000) + 1;
+  const ms = Date.UTC(y, m - 1, d);
+  const dayOfYear = Math.round((ms - Date.UTC(y, 0, 1)) / 86_400_000) + 1;
   const daysInYear = Math.round((Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86_400_000);
-  const weekday = WEEKDAY_FULL[new Date(t).getUTCDay()]!;
+  const weekday = weekdayLong(new Date(ms).getUTCDay());
   return {
     year: y,
     month: m,
@@ -157,9 +176,9 @@ export function mastheadOf(date: string): Masthead {
     weekday,
     dayOfYear,
     daysInYear,
-    eyebrow: `${y} · ${weekday} · ${dayOfYear}번째 날`,
+    eyebrow: t("today.mastEyebrow", { y, wd: weekday, n: dayOfYear }),
     numeral: `${m}.${d}`,
-    label: `${m}월 ${d}일 ${weekday}`,
+    label: t("today.dateLong", { m: monthParam(m), d, wd: weekday }),
   };
 }
 
@@ -176,8 +195,8 @@ export const kstDate = (ms: number = Date.now()) => localDay(ms);
 
 /** ISO(또는 ms) → 한국 시각 분(0~1439) */
 export function kstMinute(at: string | number): number {
-  const t = typeof at === "number" ? at : Date.parse(at);
-  const s = wallClock(t).toISOString();
+  const ms = typeof at === "number" ? at : Date.parse(at);
+  const s = wallClock(ms).toISOString();
   return Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16));
 }
 /** 분 → 「10:42」 */
@@ -189,10 +208,10 @@ export function minuteOf(hm: string | null | undefined): number | null {
 }
 /** 남은 시간 글: 「38분 뒤」 「1시간 20분 뒤」 「5시간 뒤」 */
 export function untilText(min: number): string {
-  if (min < 60) return `${min}분 뒤`;
+  if (min < 60) return t("today.inMin", { min });
   const h = Math.floor(min / 60);
   const r = min % 60;
-  return r && h < 3 ? `${h}시간 ${r}분 뒤` : `${h}시간 뒤`;
+  return r && h < 3 ? t("today.inHourMin", { h, r }) : t("today.inHour", { h });
 }
 
 // ── 리드 ─────────────────────────────
@@ -223,7 +242,7 @@ export function leadSentences(body: string, max = 3): string[] {
 
 /** 판 이름과 시각: 「아침 · 07:30」 / 「저녁판 · 21:30」 */
 export function editionLabel(kind: BriefingKind, time: string | null): string {
-  const name = kind === "morning" ? "아침" : "저녁판";
+  const name = kind === "morning" ? t("today.edMorning") : t("today.edEvening");
   return time ? `${name} · ${time}` : name;
 }
 
@@ -242,7 +261,7 @@ export function ladderWords(levels: LadderLevel[], date: string): LadderWord[] {
   const month = Number(date.slice(5, 7));
   return levels
     .filter((l) => l.count > 0)
-    .map((l) => ({ level: l.level, word: l.level === "month" ? `${month}월` : l.level === "year" ? "올해" : "이번 주", reached: l.reached, count: l.count }));
+    .map((l) => ({ level: l.level, word: l.level === "month" ? t("today.monthWord", { m: monthParam(month) }) : l.level === "year" ? t("today.thisYear") : t("today.thisWeek"), reached: l.reached, count: l.count }));
 }
 
 /** 계획이 하나도 없나(연·월·주 모두 목표 0) — 그러면 리드가 인터뷰를 권한다 */
@@ -310,11 +329,11 @@ export function dayPlan(events: TodayEvent[], todos: TodayTodo[], nowMin: number
 }
 
 /** 할 일 줄 caption: 「otto · ↑ 주 3회 운동」 (밀린 것은 「밀림 12.7」 먼저) */
-export function todoMeta(t: TodayTodo, levels: LadderLevel[]): string {
+export function todoMeta(x: TodayTodo, levels: LadderLevel[]): string {
   const parts: string[] = [];
-  if (t.overdue && t.dueDate) parts.push(`밀림 ${Number(t.dueDate.slice(5, 7))}.${Number(t.dueDate.slice(8, 10))}`);
-  if (t.projectName) parts.push(t.projectName);
-  const g = goalOf(levels, t.goalId);
+  if (x.overdue && x.dueDate) parts.push(t("today.overdueOn", { m: Number(x.dueDate.slice(5, 7)), d: Number(x.dueDate.slice(8, 10)) }));
+  if (x.projectName) parts.push(x.projectName);
+  const g = goalOf(levels, x.goalId);
   if (g) parts.push(`↑ ${g.goal.text}`);
   return parts.join(" · ");
 }
@@ -327,10 +346,10 @@ export function nextDay(date: string): string {
 
 /** 걸리는 시간 글: 「50분」 「1시간 30분」 「2시간」 */
 export function durationText(min: number): string {
-  if (min < 60) return `${min}분`;
+  if (min < 60) return t("today.durMin", { min });
   const h = Math.floor(min / 60);
   const r = min % 60;
-  return r ? `${h}시간 ${r}분` : `${h}시간`;
+  return r ? t("today.durHourMin", { h, r }) : t("today.durHour", { h });
 }
 
 // ── 막 끝낸 할 일 제자리 ─────────────────────────────

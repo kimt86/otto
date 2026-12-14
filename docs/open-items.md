@@ -2654,6 +2654,12 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - (남음) g2/translate.ts 는 들은 말을 늘 한국어로 번역한다. en 주인의 번역 목표 언어는 다음 일. relevance.ts 버림 까닭(「판단 실패」 등)은 기록에 한국어로 남는다(모델 판단 자료).
 - (정함, 추천값) 글라스 「내일」은 en 「Tmrw」(폰 화면 일정 머리는 「Tomorrow」) · 연결 토막 「○ Linking」 — 글라스 칸 폭(pretext)을 ko 폭 +24px 안으로(i18n-g2Hud.test). core 쪽 힌트 머리글 「Quick answer」·「Reply ideas」는 ko 보다 조금 넓지만 576px 한 줄 안(가설 — 측정 함수가 core 에 없음).
 
+## O-51 ②-2b 영어판 물결 — today·plan·me·common·shell (2026-12-14)
+- (정함, 추천값) 화면 글 줄 today 231→0 · plan 258→0 · me 332→0 · common 150→0 · shell 80→0(`pnpm i18n:hangul --area`). 일부러 한국어로 둔 줄은 `// i18n-ignore`: route-line.ts 한국어 날짜·낱말 읽기(영어 날짜 가르기는 따로 짜야 함 — 영어 줄은 지금 날짜를 떼지 않고 제목 그대로), palette.ts ⌘K 숨은 찾기 낱말(두 말로 다 걸리게), summaries.ts 끼니 낱말(records book todaySlots 가 한국어로 견줌), plan 고유어 셈·조사, core 표지를 읽는 정규식. design/gallery.tsx 는 시험 모드 견본이라 파일 통째 i18n-ignore-file.
+- (정함, 추천값) me.clientSay 영어는 「stored only in this server's secret store」(한국어 「맥북 키체인에만」은 바이트 그대로 — ③ 때 함께).
+- (남음) 영어 화면에 남은 한국어(캡처 en 420·1280, otto·heard 물결이 합쳐지기 전 빌드): 여백 단 머리·제안 묶음 이름(otto 자리 — 그 물결에서 옮겨졌을 수 있음), 목차 단 「확인 필요 3」(errands), 「Usage 5시간 46% · 초기화」(workshop usage), memory.ts KIND·whoLabel(otto), HEALTH_STEPS(records), core 가 주는 글(브리핑·후보·편지 본문 — core 자리). 시드 데이터 본문은 한국어(가짜 데이터).
+- (남음) plan-model.ts projectStatus 「최근 활동 M/D」 는 서울 +9시간 고정 — 시간대 일.
+
 ## O-52 힉스필드 크레딧 (2026-12-14)
 - (정함, 추천값) 적게 남았을 때 알림은 보내지 않는다 · 늘 보이는 사용량 줄에는 넣지 않는다.
 - (남음) 다음 충전 뒤 예상 시각이 맞았는지, 월·연 구독 가리기가 맞는지(31일 달을 지난 충전 때) 확인.

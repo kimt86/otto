@@ -9,12 +9,14 @@
 //   - 돌아보기(#/plan/review/…)·인터뷰(#/plan/interview)는 전체 화면 지면(review-view.tsx·interview-view.tsx).
 // 자료는 plan-api.ts, 셈은 plan-model.ts·altitude.ts. 몸(PlanBody)은 상태 없는 부품 — 시험은 정적 그림 + planActions 로 본다.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useT } from "../i18n.ts";
 import { Button, Chapter, DotRow, EmptyLine, Field, Lead, Progress, Receipt, Scale, Sheet, SwipeRow, WordLink, WordLinks, prefersReducedMotion } from "../design/index.ts";
 import type { ProjectBoard } from "../projects/projects-api.ts";
 import { liveRefresh, PLAN_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { isCheck, planApi, type Goal, type GoalTodo, type LevelView, type PendingReviewRef, type PlanApi, type PlanArchive, type PlanOverview, type ResetPreview } from "./plan-api.ts";
 import {
   blockLabel,
+  monthWord,
   confirmState,
   editCheck,
   editConfirm,
@@ -79,7 +81,7 @@ import {
 } from "./altitude.ts";
 import { InterviewScreen } from "./interview-view.tsx";
 import { ReviewScreen } from "./review-view.tsx";
-import { emptyUpkeep, interviewOpen, PlanUpkeep, RESET_TITLE, ResetSheetBody, showUpkeep, upkeepActions, type UpkeepActions, type UpkeepState } from "./reset-view.tsx";
+import { emptyUpkeep, interviewOpen, PlanUpkeep, resetTitle, ResetSheetBody, showUpkeep, upkeepActions, type UpkeepActions, type UpkeepState } from "./reset-view.tsx";
 import { useLayout } from "../shell/frame.tsx";
 import "./plan.css";
 
@@ -348,9 +350,10 @@ function Count({ g, size = "lead" }: { g: Goal; size?: "lead" | "small" }) {
 
 /** 열두 달 띠: 달마다 한 만큼 먹이 짙어진다. 안 온 달은 빈 칸, 이번 달은 인주 밑점 */
 function Band({ g, beats, today }: { g: Goal; beats: (number | null)[] | undefined; today: string }) {
+  const t = useT();
   const cells = yearBand(g, beats, today);
   return (
-    <div className="plan-band" role="img" aria-label={`열두 달 띠${g.progress.kind === "count" ? ` · ${g.progress.text}` : ""}`}>
+    <div className="plan-band" role="img" aria-label={`${t("plan.yearBand")}${g.progress.kind === "count" ? ` · ${g.progress.text}` : ""}`}>
       {cells.map((c) => (
         <span key={c.month} className={`plan-band__cell${c.now ? " plan-band__cell--now" : ""}`} data-shade={c.shade}>
           <i />
@@ -379,22 +382,23 @@ function MeasureFix({
   onParent: (id: string | null) => void;
   suggested?: string | null;
 }) {
+  const t = useT();
   const count = !isCheck(measure);
   return (
     <div className="plan-fix">
       {count && (
         <div className="plan-fix__target">
-          <Field label="목표 숫자" type="number" inputMode="decimal" value={String(measure.target)} onChange={(v) => onTarget(Number(v))} />
+          <Field label={t("plan.targetNumber")} type="number" inputMode="decimal" value={String(measure.target)} onChange={(v) => onTarget(Number(v))} />
         </div>
       )}
-      <WordLinks items={[{ label: "셀 수 없어요 — 끝냄으로", current: !count, onClick: () => onCheck(count) }]} />
+      <WordLinks items={[{ label: t("plan.notCountable"), current: !count, onClick: () => onCheck(count) }]} />
       {parents.length > 0 && (
         <div className="plan-fix__parents">
-          <p className="t-label">위 목표</p>
+          <p className="t-label">{t("plan.parentGoal")}</p>
           <WordLinks
             items={[
               ...parents.map((p) => ({ label: p.text, current: parentId === p.id, suggested: suggested === p.id && parentId !== p.id, onClick: () => onParent(p.id) })),
-              { label: "묶지 않기", current: parentId === null, onClick: () => onParent(null) },
+              { label: t("plan.noParent"), current: parentId === null, onClick: () => onParent(null) },
             ]}
           />
         </div>
@@ -405,7 +409,8 @@ function MeasureFix({
 
 /** 「+ 이번 주 목표」 → 밑줄 입력 → OTTO 가 세는 법을 되묻는 줄 */
 function AddLine({ ov, slot, s, ui, act }: { ov: PlanOverview; slot: Slot; s: AddState; ui: PlanUi; act: PlanActions }) {
-  const label = `${blockLabel(ov, slot)} 목표`;
+  const t = useT();
+  const label = t("plan.goalOf", { label: blockLabel(ov, slot) });
   const open = ui.adding === slot && s.step !== "idle" && s.step !== "saved";
   if (!open)
     return (
@@ -419,8 +424,8 @@ function AddLine({ ov, slot, s, ui, act }: { ov: PlanOverview; slot: Slot; s: Ad
   if (s.step === "text")
     return (
       <div className="plan-adding" data-adding={slot}>
-        <Field label={label} serif autoFocus value={s.text} onChange={(t) => act.setAdd(slot, { step: "text", text: t })} onSubmit={(t) => void act.draft(slot, t)} />
-        <WordLinks items={[{ label: s.busy ? "OTTO 가 읽는 중" : "다음", seal: true, disabled: !!s.busy || !s.text.trim(), onClick: () => void act.draft(slot, s.text) }, { label: "그만", onClick: () => act.openAdd(null) }]} />
+        <Field label={label} serif autoFocus value={s.text} onChange={(x) => act.setAdd(slot, { step: "text", text: x })} onSubmit={(x) => void act.draft(slot, x)} />
+        <WordLinks items={[{ label: s.busy ? t("plan.ottoReading") : t("plan.next"), seal: true, disabled: !!s.busy || !s.text.trim(), onClick: () => void act.draft(slot, s.text) }, { label: t("plan.stop"), onClick: () => act.openAdd(null) }]} />
       </div>
     );
   if (s.step !== "confirm") return null;
@@ -446,18 +451,18 @@ function AddLine({ ov, slot, s, ui, act }: { ov: PlanOverview; slot: Slot; s: Ad
                 suggested={s.suggestedParent}
               />
             )}
-            {over && <p className="t-caption t-seal plan-adding__cap">넣으면 {blockLabel(ov, slot)} 목표가 {countWord(count)}이 돼요</p>}
+            {over && <p className="t-caption t-seal plan-adding__cap">{t("plan.overCapAdd", { label: blockLabel(ov, slot), word: countWord(count) })}</p>}
             <WordLinks
               items={[
-                { label: "맞아요", seal: true, disabled: !!s.busy, onClick: () => void act.confirm(slot) },
-                ...(ui.fixing ? [] : [{ label: "고칠게요", onClick: () => act.setFixing(true) }]),
-                { label: "그만", onClick: () => act.openAdd(null) },
+                { label: t("plan.yes"), seal: true, disabled: !!s.busy, onClick: () => void act.confirm(slot) },
+                ...(ui.fixing ? [] : [{ label: t("plan.fixIt"), onClick: () => act.setFixing(true) }]),
+                { label: t("plan.stop"), onClick: () => act.openAdd(null) },
               ]}
             />
           </>
         }
       >
-        {[`이렇게 셀게요 — ${s.explain}.`, parent ? `‘${parent.text}’에 묶을게요.` : parents.length ? "위 목표 없이 둘게요." : undefined]}
+        {[t("plan.willCount", { explain: s.explain }), parent ? t("plan.willBind", { text: parent.text }) : parents.length ? t("plan.noParentLine") : undefined]}
       </Lead>
     </div>
   );
@@ -466,19 +471,20 @@ function AddLine({ ov, slot, s, ui, act }: { ov: PlanOverview; slot: Slot; s: Ad
 /** 목표 고치기(펼친 줄 「고치기」) */
 function EditForm({ ov, e, act }: { ov: PlanOverview; e: EditState; act: PlanActions }) {
   const g = goalsOnPage(ov).find((x) => x.id === e.goalId);
+  const t = useT();
   const parents = g ? editParentChoices(ov, g) : [];
   if (e.step === "confirm")
     return (
       <div className="plan-edit" data-edit={e.goalId}>
         <p className="t-lead plan-adding__text">{e.text}</p>
-        <Lead after={<WordLinks items={[{ label: "맞아요", seal: true, disabled: !!e.busy, onClick: () => void act.saveEdit() }, { label: "그만", onClick: () => act.setEdit(null) }]} />}>
-          {[`글이 바뀌어 다시 셀게요 — ${e.explain}.`, undefined]}
+        <Lead after={<WordLinks items={[{ label: t("plan.yes"), seal: true, disabled: !!e.busy, onClick: () => void act.saveEdit() }, { label: t("plan.stop"), onClick: () => act.setEdit(null) }]} />}>
+          {[t("plan.recount", { explain: e.explain }), undefined]}
         </Lead>
       </div>
     );
   return (
     <div className="plan-edit" data-edit={e.goalId}>
-      <Field label="목표 문장" serif value={e.text} onChange={(t) => act.setEdit({ ...e, text: t })} onSubmit={() => void act.saveEdit()} note={e.explain} />
+      <Field label={t("plan.goalSentence")} serif value={e.text} onChange={(x) => act.setEdit({ ...e, text: x })} onSubmit={() => void act.saveEdit()} note={e.explain} />
       <MeasureFix
         measure={e.measure}
         onTarget={(n) => act.setEdit(editTarget(e, n))}
@@ -489,10 +495,10 @@ function EditForm({ ov, e, act }: { ov: PlanOverview; e: EditState; act: PlanAct
       />
       <WordLinks
         items={[
-          { label: "저장", seal: true, disabled: !!e.busy, onClick: () => void act.saveEdit() },
-          { label: "그만", onClick: () => act.setEdit(null) },
-          { label: "내려놓기", disabled: !!e.busy, onClick: () => void act.drop() },
-          { label: e.sure === "remove" ? "정말 지우기" : "지우기", seal: e.sure === "remove", disabled: !!e.busy, onClick: () => void act.remove() },
+          { label: t("plan.save"), seal: true, disabled: !!e.busy, onClick: () => void act.saveEdit() },
+          { label: t("plan.stop"), onClick: () => act.setEdit(null) },
+          { label: t("plan.letGo"), disabled: !!e.busy, onClick: () => void act.drop() },
+          { label: e.sure === "remove" ? t("plan.reallyDelete") : t("plan.delete"), seal: e.sure === "remove", disabled: !!e.busy, onClick: () => void act.remove() },
         ]}
       />
     </div>
@@ -505,28 +511,29 @@ function Touch({ ov, g, beats, ui, stems, act }: { ov: PlanOverview; g: Goal; be
   const loose = !stems.up.has(g.id) && g.level !== "year";
   const sp = loose ? suggestParent(g.text, parentChoices(ov, g.level)) : null;
   const spGoal = sp ? goalsOnPage(ov).find((x) => x.id === sp) : null;
+  const t = useT();
   const todos = ui.touch;
   return (
     <div className="plan-touch" data-touch={g.id}>
-      <p className="t-label plan-touch__head">닿아 있는 것</p>
-      {days && <p className="t-caption plan-touch__days">이번 주 {days}에 기록이 닿았어요</p>}
+      <p className="t-label plan-touch__head">{t("plan.touching")}</p>
+      {days && <p className="t-caption plan-touch__days">{t("plan.touchedDays", { days })}</p>}
       {todos && todos.length > 0 && (
         <ul className="plan-touch__todos">
-          {todos.slice(0, 6).map((t) => (
-            <li key={t.id} className={`t-body plan-touch__todo${t.status === "done" ? " plan-touch__todo--done" : ""}`}>
+          {todos.slice(0, 6).map((x) => (
+            <li key={x.id} className={`t-body plan-touch__todo${x.status === "done" ? " plan-touch__todo--done" : ""}`}>
               <span className="plan-touch__ring" aria-hidden="true" />
-              <span className="plan-touch__title">{t.title}</span>
+              <span className="plan-touch__title">{x.title}</span>
             </li>
           ))}
         </ul>
       )}
-      {todos && todos.length === 0 && !days && <p className="t-caption">아직 닿은 할 일이 없어요.</p>}
-      {spGoal && <Lead after={<WordLinks items={[{ label: "묶기", seal: true, onClick: () => void act.bind(g, spGoal.id) }, { label: "그만", onClick: () => act.select(null) }]} />}>{[`‘${spGoal.text}’에 묶을까요?`, undefined]}</Lead>}
+      {todos && todos.length === 0 && !days && <p className="t-caption">{t("plan.noTouchedTodos")}</p>}
+      {spGoal && <Lead after={<WordLinks items={[{ label: t("plan.bind"), seal: true, onClick: () => void act.bind(g, spGoal.id) }, { label: t("plan.stop"), onClick: () => act.select(null) }]} />}>{[t("plan.bindAsk", { text: spGoal.text }), undefined]}</Lead>}
       <WordLinks
         items={[
-          { label: "고치기", onClick: () => act.setEdit(startEdit(g)) },
-          ...(g.level !== "year" ? [{ label: "위 목표 고르기", onClick: () => act.setEdit(startEdit(g)) }] : []),
-          { label: "내려놓기", onClick: () => void act.dropGoal(g) },
+          { label: t("plan.edit"), onClick: () => act.setEdit(startEdit(g)) },
+          ...(g.level !== "year" ? [{ label: t("plan.pickParent"), onClick: () => act.setEdit(startEdit(g)) }] : []),
+          { label: t("plan.letGo"), onClick: () => void act.dropGoal(g) },
         ]}
       />
     </div>
@@ -549,6 +556,7 @@ interface BodyCtx {
 
 /** 목표 한 줄(층마다 조판이 다르다: 주 lead + 점 줄, 달 title + 주 눈금 진척 선, 해 title + 열두 달 띠) */
 function GoalItem({ g, c }: { g: Goal; c: BodyCtx }) {
+  const t = useT();
   const lit = !!c.chain?.has(g.id);
   const selected = c.ui.selected === g.id;
   const done = reached(g);
@@ -580,20 +588,20 @@ function GoalItem({ g, c }: { g: Goal; c: BodyCtx }) {
         <>
           <div className="plan-goal__head">
             {check && (
-              <button type="button" className={`plan-ring${g.status === "done" ? " plan-ring--done" : ""}`} aria-pressed={g.status === "done"} aria-label={g.status === "done" ? "끝냄 되돌리기" : "끝냄"} onClick={() => void c.act.check(g)} data-check={g.id} />
+              <button type="button" className={`plan-ring${g.status === "done" ? " plan-ring--done" : ""}`} aria-pressed={g.status === "done"} aria-label={g.status === "done" ? t("plan.undoDone") : t("plan.markDone")} onClick={() => void c.act.check(g)} data-check={g.id} />
             )}
             {sentence}
             {g.level === "year" && n && <Count g={g} size="small" />}
           </div>
           {g.level === "week" && n && (
             <div className="plan-goal__dots">
-              {weekDots(beats) ? <DotRow filled={weekDots(beats)!} week {...dayProp(todayIndex({ start: g.periodStart, end: g.periodEnd }, c.today))} label={`요일마다 닿은 날 · ${g.progress.kind === "count" ? g.progress.text : ""}`} /> : <span />}
+              {weekDots(beats) ? <DotRow filled={weekDots(beats)!} week {...dayProp(todayIndex({ start: g.periodStart, end: g.periodEnd }, c.today))} label={t("plan.dotsLabel", { text: g.progress.kind === "count" ? g.progress.text : "" })} /> : <span />}
               <Count g={g} />
             </div>
           )}
           {g.level === "month" && n && (
             <div className="plan-goal__progress">
-              <Progress value={Math.min(n.current, n.target)} max={n.target} ticks={beats?.length ?? 4} count={false} label={g.progress.kind === "count" ? g.progress.text : `${n.target} 중 ${n.current}`} />
+              <Progress value={Math.min(n.current, n.target)} max={n.target} ticks={beats?.length ?? 4} count={false} label={g.progress.kind === "count" ? g.progress.text : t("plan.ofTarget", { current: n.current, target: n.target })} />
               <Count g={g} />
             </div>
           )}
@@ -620,24 +628,23 @@ function GoalItem({ g, c }: { g: Goal; c: BodyCtx }) {
   return (
     <li className={`plan-goals__item plan-goals__item--${g.level}`}>
       <Node id={g.id} stems={c.stems} lit={lit} />
-      <SwipeRow left={{ label: "내려놓기", onAct: () => void c.act.dropGoal(g) }}>{body}</SwipeRow>
+      <SwipeRow left={{ label: t("plan.letGo"), onAct: () => void c.act.dropGoal(g) }}>{body}</SwipeRow>
     </li>
   );
 }
 
 const dayProp = (i: number | undefined): { today?: number } => (i === undefined ? {} : { today: i });
 
-const LEVEL_WORD: Record<Slot, string> = { week: "이번 주", month: "이번 달", year: "올해", nextYear: "다가오는 해" };
-
 function GoalLayer({ slot, v, add, c }: { slot: Slot; v: LevelView; add: AddState; c: BodyCtx }) {
+  const t = useT();
   const level = slotLevel(slot);
   const review = slot === "nextYear" ? null : reviewHash(level, v.period.start);
   // 안 끝낸 지난 주·달이 있으면 층 머리 링크가 그리로 간다(인주 점) — 끝나는 날이면 이번 것(인주 점)
   const late = slot === "week" || slot === "month" ? c.pending.find((p) => p.level === slot) : undefined;
   const link = late
-    ? { label: `지난 ${slot === "week" ? "주" : "달"} 돌아보기`, href: reviewHash(late.level, late.periodStart) ?? review ?? "", dot: true }
+    ? { label: slot === "week" ? t("plan.reviewLastWeek") : t("plan.reviewLastMonth"), href: reviewHash(late.level, late.periodStart) ?? review ?? "", dot: true }
     : review
-      ? { label: "돌아보기", href: review, dot: reviewDue(level, v.period, c.today) }
+      ? { label: t("plan.review"), href: review, dot: reviewDue(level, v.period, c.today) }
       : null;
   const title = blockLabel(c.ov, slot);
   return (
@@ -655,7 +662,7 @@ function GoalLayer({ slot, v, add, c }: { slot: Slot; v: LevelView; add: AddStat
           </ul>
         )}
         <AddLine ov={c.ov} slot={slot} s={add} ui={c.ui} act={c.act} />
-        {v.overCap && <Lead>{[capSentence(LEVEL_WORD[slot] === "다가오는 해" ? title : LEVEL_WORD[slot], v.count), undefined]}</Lead>}
+        {v.overCap && <Lead>{[capSentence(title, v.count), undefined]}</Lead>}
       </Chapter>
     </section>
   );
@@ -666,12 +673,13 @@ function LifeLayer({ c, life }: { c: BodyCtx; life: LifeEdit | null }) {
   const lit = !!c.chain?.has(LIFE_NODE);
   const s = lifeSentences(lp.direction);
   if (life) return <LifeForm life={life} act={c.act} />;
+  const t = useT();
   const empty = !lp.direction.trim() && lp.areas.length === 0;
   return (
-    <section className="plan-layer plan-layer--life" data-layer="life" id="plan-layer-life" aria-label="인생" data-lit={lit ? "" : undefined}>
-      <p className="t-label plan-life__eyebrow">인생</p>
+    <section className="plan-layer plan-layer--life" data-layer="life" id="plan-layer-life" aria-label={t("plan.life")} data-lit={lit ? "" : undefined}>
+      <p className="t-label plan-life__eyebrow">{t("plan.life")}</p>
       {empty ? (
-        <EmptyLine sentence="어떤 사람으로 살고 싶으세요?" action={<WordLinks items={[{ label: "인터뷰로 세우기", href: INTERVIEW_HASH }, { label: "직접 쓰기", onClick: () => c.act.setLife(startLifeEdit(lp)) }]} />} />
+        <EmptyLine sentence={t("plan.lifeAsk")} action={<WordLinks items={[{ label: t("plan.buildByInterview"), href: INTERVIEW_HASH }, { label: t("plan.writeMyself"), onClick: () => c.act.setLife(startLifeEdit(lp)) }]} />} />
       ) : (
         <>
           <div className="plan-life__direction">
@@ -683,9 +691,9 @@ function LifeLayer({ c, life }: { c: BodyCtx; life: LifeEdit | null }) {
                 aria-hidden="true"
               />
             )}
-            {s.big.map((t, i) => (
+            {s.big.map((x, i) => (
               <p key={i} className="t-display plan-life__big">
-                {t}
+                {x}
               </p>
             ))}
             {s.rest && <p className="t-lead plan-life__rest">{s.rest}</p>}
@@ -700,7 +708,7 @@ function LifeLayer({ c, life }: { c: BodyCtx; life: LifeEdit | null }) {
               ))}
             </dl>
           )}
-          <WordLinks className="plan-life__links" items={[{ label: "고치기", onClick: () => c.act.setLife(startLifeEdit(lp)) }, { label: "인터뷰로 다시 세우기", href: INTERVIEW_HASH }]} />
+          <WordLinks className="plan-life__links" items={[{ label: t("plan.edit"), onClick: () => c.act.setLife(startLifeEdit(lp)) }, { label: t("plan.rebuildByInterview"), href: INTERVIEW_HASH }]} />
         </>
       )}
     </section>
@@ -708,25 +716,26 @@ function LifeLayer({ c, life }: { c: BodyCtx; life: LifeEdit | null }) {
 }
 
 function LifeForm({ life, act }: { life: LifeEdit; act: PlanActions }) {
+  const t = useT();
   const problem = lifeProblem(life);
   const set = (p: Partial<LifeEdit>) => act.setLife({ ...life, ...p });
   return (
-    <section className="plan-layer plan-layer--life plan-life--edit" data-layer="life" id="plan-layer-life" aria-label="인생 고치기" data-life-edit>
-      <p className="t-label plan-life__eyebrow">인생</p>
-      <Field label="방향" serif multiline value={life.direction} onChange={(t) => set({ direction: t })} />
+    <section className="plan-layer plan-layer--life plan-life--edit" data-layer="life" id="plan-layer-life" aria-label={t("plan.editLife")} data-life-edit>
+      <p className="t-label plan-life__eyebrow">{t("plan.life")}</p>
+      <Field label={t("plan.direction")} serif multiline value={life.direction} onChange={(x) => set({ direction: x })} />
       {life.areas.map((a, i) => (
         <div key={i} className="plan-life__edit-area">
-          <Field label="영역" value={a.name} onChange={(t) => set({ areas: life.areas.map((x, j) => (j === i ? { ...x, name: t } : x)) })} />
-          <Field label={`${a.name || "이 영역"}에서 되고 싶은 모습`} serif value={a.vision} onChange={(t) => set({ areas: life.areas.map((x, j) => (j === i ? { ...x, vision: t } : x)) })} />
-          <WordLinks items={[{ label: "이 영역 빼기", onClick: () => set({ areas: life.areas.filter((_, j) => j !== i) }) }]} />
+          <Field label={t("plan.area")} value={a.name} onChange={(v) => set({ areas: life.areas.map((x, j) => (j === i ? { ...x, name: v } : x)) })} />
+          <Field label={t("plan.areaVision", { area: a.name || t("plan.thisArea") })} serif value={a.vision} onChange={(v) => set({ areas: life.areas.map((x, j) => (j === i ? { ...x, vision: v } : x)) })} />
+          <WordLinks items={[{ label: t("plan.removeArea"), onClick: () => set({ areas: life.areas.filter((_, j) => j !== i) }) }]} />
         </div>
       ))}
       {problem && <p className="t-caption t-seal">{problem}</p>}
       <WordLinks
         items={[
-          { label: "저장", seal: true, disabled: !!life.busy || !!problem, onClick: () => void act.saveLife() },
-          ...(life.areas.length < MAX_AREAS ? [{ label: "영역 더하기", onClick: () => set({ areas: [...life.areas, { name: "", vision: "" }] }) }] : []),
-          { label: "그만", onClick: () => act.setLife(null) },
+          { label: t("plan.save"), seal: true, disabled: !!life.busy || !!problem, onClick: () => void act.saveLife() },
+          ...(life.areas.length < MAX_AREAS ? [{ label: t("plan.addArea"), onClick: () => set({ areas: [...life.areas, { name: "", vision: "" }] }) }] : []),
+          { label: t("plan.stop"), onClick: () => act.setLife(null) },
         ]}
       />
     </section>
@@ -815,9 +824,10 @@ export interface PlanBodyProps {
 }
 
 /** 계획 지면(상태 없음) */
-const RESUME_SUB = "하다 만 인터뷰가 있어요. 멈춘 데서 이어 가요.";
 
 export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), edit = null, life = null, altitude = "week", onTurn = () => {}, pending = [], upkeep, up, phone = false }: PlanBodyProps) {
+  const t = useT();
+  const resumeSub = t("plan.resumeSub");
   const paper = useRef<HTMLDivElement>(null);
   const stems = useMemo(() => stemsOf(view), [view]);
   const chain = ui.selected ? chainOf(stems, ui.selected) : null;
@@ -829,11 +839,11 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
   const noGoals = !empty && goalsOnPage(view).length === 0 && ui.adding === null && !life && !edit;
   // 마치지 않은 인터뷰가 있으면 처음부터가 아니라 이어서(인터뷰 화면은 마지막 것을 이어 연다)
   const resume = !!upkeep && interviewOpen(upkeep);
-  const interviewButton = <Button onClick={() => (location.hash = INTERVIEW_HASH)}>{resume ? "인터뷰 이어서 하기" : "OTTO 와 인터뷰로 세우기"}</Button>;
+  const interviewButton = <Button onClick={() => (location.hash = INTERVIEW_HASH)}>{resume ? t("plan.resumeInterview") : t("plan.startInterview")}</Button>;
   const upkeepLine = upkeep && up && showUpkeep(upkeep, empty) ? <PlanUpkeep s={upkeep} act={up} empty={empty} /> : null;
   const scale = (
-    <aside className="plan-scale" aria-label="고도">
-      <Scale items={ALTITUDES} value={altitude} onChange={onTurn} label="고도 눈금" orientation={phone ? "horizontal" : "vertical"} />
+    <aside className="plan-scale" aria-label={t("plan.altitude")}>
+      <Scale items={ALTITUDES} value={altitude} onChange={onTurn} label={t("plan.altitudeScale")} orientation={phone ? "horizontal" : "vertical"} />
     </aside>
   );
   const version = `${JSON.stringify(view)}|${ui.selected}|${ui.adding}|${ui.fixing}|${edit?.goalId ?? ""}|${edit?.step ?? ""}|${life ? 1 : 0}|${Object.keys(beats).length}|${ui.touch?.length ?? -1}`;
@@ -843,21 +853,19 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
       <div className="plan-paper" ref={paper}>
         {!empty && <StemLines stems={stems} chain={chain} paper={paper} version={version} />}
         <header className="plan-head">
-          <p className="t-label">계획</p>
-          <p className="t-caption plan-head__date">
-            {Number(today.slice(5, 7))}월 {Number(today.slice(8, 10))}일
-          </p>
+          <p className="t-label">{t("plan.plan")}</p>
+          <p className="t-caption plan-head__date">{t("plan.headDate", { month: monthWord(Number(today.slice(5, 7))), day: Number(today.slice(8, 10)) })}</p>
         </header>
         {empty ? (
           <section className="plan-empty" data-empty>
             <EmptyLine
               big
-              sentence="어디로 가고 싶으세요?"
-              sub={resume ? RESUME_SUB : "10분만 이야기하면 OTTO 가 올해 초안을 만들어요."}
+              sentence={t("plan.whereTo")}
+              sub={resume ? resumeSub : t("plan.emptySub")}
               action={
                 <>
                   {interviewButton}
-                  <WordLinks items={[{ label: "이번 주 목표만 먼저", onClick: () => act.openAdd("week") }]} />
+                  <WordLinks items={[{ label: t("plan.weekFirst"), onClick: () => act.openAdd("week") }]} />
                 </>
               }
             />
@@ -866,7 +874,7 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
           noGoals && (
             <>
               <section className="plan-empty plan-empty--goals" data-empty="goals">
-                <EmptyLine sentence="아직 목표가 없어요." sub={resume ? RESUME_SUB : "10분만 이야기하면 OTTO 가 인생 방향에서 올해 목표 초안을 만들어요."} action={interviewButton} />
+                <EmptyLine sentence={t("plan.noGoals")} sub={resume ? resumeSub : t("plan.noGoalsSub")} action={interviewButton} />
               </section>
               {upkeepLine}
             </>
@@ -888,12 +896,12 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
         {!noGoals && upkeepLine}
         {ui.dropped && (
           <div className="plan-receipt">
-            <Receipt what="내려놓았어요" where={ui.dropped.text} onUndo={() => void act.undoDrop()} />
+            <Receipt what={t("plan.dropped")} where={ui.dropped.text} onUndo={() => void act.undoDrop()} />
           </div>
         )}
         {upkeep?.receipt && up && (
           <div className="plan-receipt" data-reset-receipt>
-            <Receipt what="계획을 보관했어요" where={upkeep.receipt.label} onUndo={() => void up.undo()} />
+            <Receipt what={t("plan.archived")} where={upkeep.receipt.label} onUndo={() => void up.undo()} />
           </div>
         )}
       </div>
@@ -1065,7 +1073,7 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
   return (
     <>
       <PlanBody view={view} beats={beats} add={add} board={board} act={act} ui={ui} edit={edit} life={life} altitude={altitude} onTurn={turn} pending={pending} upkeep={upkeep} up={up} phone={phone} />
-      <Sheet open={upkeep.sheet} onClose={up.closeReset} title={RESET_TITLE} detent="half" halfAt={0.8}>
+      <Sheet open={upkeep.sheet} onClose={up.closeReset} title={resetTitle()} detent="half" halfAt={0.8}>
         <ResetSheetBody preview={upkeep.preview} busy={upkeep.busy} act={up} />
       </Sheet>
     </>

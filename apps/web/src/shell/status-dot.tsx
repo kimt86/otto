@@ -4,7 +4,7 @@
 // 설정 전부(OTTO 가 아는 나·리듬·연결·모양·계정·고급)는 #/settings 의 「나와 OTTO」 한 장(me/me.tsx). 이 시트는 들어가는 길이다.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccountList, AccountNotice, useAccounts } from "../me/account-list.tsx";
-import { SWITCH_NOTE } from "../accounts.ts";
+import { switchNote } from "../accounts.ts";
 import { connState, subscribeConn, type ConnState } from "../events.ts";
 import { INBOX_HASH, SETTINGS_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { TOOLS } from "../tools/registry.ts";
@@ -271,7 +271,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
     <div>
       <AccountNotice state={state} />
       <AccountList state={state} switchTo={switchTo} compact />
-      <p className="t-caption">{SWITCH_NOTE}.</p>
+      <p className="t-caption">{switchNote()}.</p>
     </div>
   ) : null;
   const go = (f: () => void) => () => {

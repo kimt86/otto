@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRovingList } from "./shell/key-layer.tsx";
 import { call } from "./api.ts";
 import { Chapter, EmptyLine, Page, WordLink } from "./design/index.ts";
+import { useT } from "./i18n.ts";
 import { dayLabel, groupByDay, inboxHref, isUnseen, kindWord, lineOf, timeOf, type InboxItem, type InboxPage } from "./inbox-model.ts";
 
 export const inboxApi = {
@@ -27,17 +28,18 @@ export function useInboxUnseen(signal: unknown): [number, (n: number) => void] {
     read();
     const onVis = () => document.visibilityState === "visible" && read();
     document.addEventListener("visibilitychange", onVis);
-    const t = setInterval(read, 60_000);
+    const timer = setInterval(read, 60_000);
     return () => {
       live = false;
       document.removeEventListener("visibilitychange", onVis);
-      clearInterval(t);
+      clearInterval(timer);
     };
   }, [signal]);
   return [n, setN];
 }
 
 export function InboxRow({ n, unseen }: { n: InboxItem; unseen: boolean }) {
+  const t = useT();
   const k = kindWord(n);
   const { title, body } = lineOf(n);
   const later = n.status === "capped" || n.status === "folded";
@@ -47,7 +49,7 @@ export function InboxRow({ n, unseen }: { n: InboxItem; unseen: boolean }) {
         <span className="inbox-row__top">
           <span className={`inbox-row__kind t-label${k.seal ? " t-seal" : ""}`}>{k.word}</span>
           <span className="inbox-row__time t-caption">
-            {later ? "정리로 · " : ""}
+            {later ? t("me.inboxLater") : ""}
             {timeOf(n.at)}
           </span>
         </span>
@@ -56,7 +58,7 @@ export function InboxRow({ n, unseen }: { n: InboxItem; unseen: boolean }) {
           {body && <span className="inbox-row__body"> {body}</span>}
         </span>
       </a>
-      {unseen && <span className="d-sr">, 새 알림</span>}
+      {unseen && <span className="d-sr">{t("me.inboxNewSr")}</span>}
     </li>
   );
 }
@@ -80,20 +82,21 @@ export function InboxBody({
   onMore: () => void;
   onUpdate: () => void;
 }) {
+  const t = useT();
   const days = items ? groupByDay(items) : [];
   return (
-    <Page eyebrow="OTTO" title="알림함" className="inbox">
+    <Page eyebrow="OTTO" title={t("me.inboxTitle")} className="inbox">
       {newBuild && (
         <p className="inbox-build">
           <span className="inbox-build__dot" aria-hidden="true" />
-          <span className="t-body">새 버전이 있어요</span>
-          <WordLink label="지금 바꾸기" seal onClick={onUpdate} />
+          <span className="t-body">{t("me.updateReady")}</span>
+          <WordLink label={t("me.updateNow")} seal onClick={onUpdate} />
         </p>
       )}
       {items === null ? (
-        <p className="t-caption inbox-wait">불러오는 중…</p>
+        <p className="t-caption inbox-wait">{t("me.loading")}</p>
       ) : items.length === 0 ? (
-        <EmptyLine sentence="아직 지나간 알림이 없어요." sub="브리핑·정리, 승인 요청, 심부름 결과, 매일 질문처럼 OTTO 가 보낸 알림이 여기에 쌓여요." />
+        <EmptyLine sentence={t("me.inboxEmpty")} sub={t("me.inboxEmptySub")} />
       ) : (
         days.map((d) => (
           <Chapter key={d.key} small title={dayLabel(d.key, now)} className="inbox-day">
@@ -107,7 +110,7 @@ export function InboxBody({
       )}
       {more && (
         <p className="inbox-more">
-          <WordLink label={busy ? "불러오는 중…" : "더 보기"} onClick={onMore} disabled={busy} />
+          <WordLink label={busy ? t("me.loading") : t("me.more")} onClick={onMore} disabled={busy} />
         </p>
       )}
     </Page>

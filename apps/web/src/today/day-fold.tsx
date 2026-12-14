@@ -3,6 +3,7 @@
 // 기록을 열면 그 날 머리에 「닫은 하루」 요약 줄이 붙는다(records/book — closedDayOf). 방금 닫았으면 인주 씻김 4초.
 import { useCallback, useState } from "react";
 import { MOTION, prefersReducedMotion, WordLinks } from "../design/index.ts";
+import { useT } from "../i18n.ts";
 
 export const DAY_CLOSED_KEY = "otto.dayClosed";
 /** 닫은 하루의 요약 한 줄과 닫은 시각(기록 흐름의 날 머리가 읽는다) — { date, line, at } */
@@ -146,15 +147,16 @@ export async function foldDay(day: HTMLElement | null, card: { head: string; lin
 
 /** 접힌 하루: 날 머리 + 요약 한 줄 + 「다시 펼치기 · 기록에서 보기」 */
 export function FoldedDay({ head, line, onOpen }: { head: string; line: string; onOpen: () => void }) {
+  const t = useT();
   return (
-    <section className="today-fold" data-part="day-folded" aria-label="닫은 하루">
+    <section className="today-fold" data-part="day-folded" aria-label={t("today.foldLabel")}>
       <p className="t-label today-fold__head">{head}</p>
       <p className="t-lead today-fold__line">{line}</p>
       <WordLinks
         className="today-fold__acts"
         items={[
-          { label: "기록에서 보기", href: "#/records" },
-          { label: "다시 펼치기", onClick: onOpen },
+          { label: t("today.viewInRecords"), href: "#/records" },
+          { label: t("today.reopen"), onClick: onOpen },
         ]}
       />
     </section>

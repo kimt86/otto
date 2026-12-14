@@ -4,13 +4,37 @@
 // - 알림 시각: 화면은 주인 시간대 날짜·시각 두 칸, core 에는 시간대 붙은 ISO(서울이면 2026-12-08T09:00:00+09:00).
 // - 완료 뒤 오늘 목록·지난 할 일 고치기(withDone·withReopened·withCreated).
 import { wallClock, zonedIso } from "@otto/shared/tz";
+import { t as tr } from "../i18n.ts";
+import { monthDay } from "./dates.ts";
 import type { TodayTodo, TodayView } from "./today-api.ts";
 import type { Todo, TodoPatch, TodoSuggestion } from "./todos-api.ts";
 
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
 /** 화면 차례(월~일) */
 export const WEEKDAY_ORDER: Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-export const WEEKDAY_KO: Record<Weekday, string> = { MO: "월", TU: "화", WE: "수", TH: "목", FR: "금", SA: "토", SU: "일" };
+export const WEEKDAY_KO: Record<Weekday, string> = {
+  get MO() {
+    return tr("today.wdMon");
+  },
+  get TU() {
+    return tr("today.wdTue");
+  },
+  get WE() {
+    return tr("today.wdWed");
+  },
+  get TH() {
+    return tr("today.wdThu");
+  },
+  get FR() {
+    return tr("today.wdFri");
+  },
+  get SA() {
+    return tr("today.wdSat");
+  },
+  get SU() {
+    return tr("today.wdSun");
+  },
+};
 const WEEKDAYS_ONLY: Weekday[] = ["MO", "TU", "WE", "TH", "FR"];
 
 export type RepeatKind = "none" | "daily" | "weekdays" | "weekly" | "monthly";
@@ -23,11 +47,11 @@ export interface RepeatForm {
 }
 
 export const REPEAT_KINDS: { kind: RepeatKind; label: string }[] = [
-  { kind: "none", label: "반복 없음" },
-  { kind: "daily", label: "매일" },
-  { kind: "weekdays", label: "평일" },
-  { kind: "weekly", label: "매주" },
-  { kind: "monthly", label: "매월" },
+  { kind: "none", get label() { return tr("today.repNone"); } },
+  { kind: "daily", get label() { return tr("today.repDaily"); } },
+  { kind: "weekdays", get label() { return tr("today.repWeekdays"); } },
+  { kind: "weekly", get label() { return tr("today.repWeekly"); } },
+  { kind: "monthly", get label() { return tr("today.repMonthly"); } },
 ];
 
 /** RRULE 글자 → 화면 고르기. 모르는 꼴이면 반복 없음(core 가 정규화해 두므로 거의 없다) */
@@ -81,15 +105,15 @@ export function repeatRule(f: RepeatForm): string | null {
 export function repeatText(f: RepeatForm): string {
   switch (f.kind) {
     case "none":
-      return "반복 없음";
+      return tr("today.repNone");
     case "daily":
-      return "매일";
+      return tr("today.repDaily");
     case "weekdays":
-      return "평일";
+      return tr("today.repWeekdays");
     case "weekly":
-      return f.days.length ? `매주 ${WEEKDAY_ORDER.filter((d) => f.days.includes(d)).map((d) => WEEKDAY_KO[d]).join("·")}` : "반복 없음";
+      return f.days.length ? tr("today.repWeeklyOn", { days: WEEKDAY_ORDER.filter((d) => f.days.includes(d)).map((d) => WEEKDAY_KO[d]).join("·") }) : tr("today.repNone");
     case "monthly":
-      return `매월 ${f.monthDay}일`;
+      return tr("today.repMonthlyOn", { d: f.monthDay });
   }
 }
 
@@ -241,7 +265,7 @@ export function withUpcoming(list: Todo[] | null, t: Todo, today: string): Todo[
 /** 다가오는 줄 메타: "12월 12일 14:00, 가짜앱" */
 export function upcomingMeta(t: Pick<Todo, "dueDate" | "dueTime" | "projectName">): string {
   const parts: string[] = [];
-  if (t.dueDate) parts.push(`${Number(t.dueDate.slice(5, 7))}월 ${Number(t.dueDate.slice(8, 10))}일${t.dueTime ? ` ${t.dueTime}` : ""}`);
+  if (t.dueDate) parts.push(`${monthDay(Number(t.dueDate.slice(5, 7)), Number(t.dueDate.slice(8, 10)))}${t.dueTime ? ` ${t.dueTime}` : ""}`);
   if (t.projectName) parts.push(t.projectName);
   return parts.join(", ");
 }
@@ -253,7 +277,7 @@ export const prependDone = (done: Todo[] | null, t: Todo): Todo[] => [t, ...(don
 export function doneMeta(t: Pick<Todo, "doneAt" | "projectName">): string {
   const parts: string[] = [];
   const at = t.doneAt ? remindParts(t.doneAt).date : "";
-  if (at) parts.push(`${Number(at.slice(5, 7))}월 ${Number(at.slice(8, 10))}일 끝냄`);
+  if (at) parts.push(tr("today.doneOn", { date: monthDay(Number(at.slice(5, 7)), Number(at.slice(8, 10))) }));
   if (t.projectName) parts.push(t.projectName);
   return parts.join(", ");
 }
@@ -261,7 +285,7 @@ export function doneMeta(t: Pick<Todo, "doneAt" | "projectName">): string {
 // ── 권함 줄 ─────────────────────────────
 
 /** 권함 줄 글: 목표 「운동 4번」 · 프로젝트 「가짜앱」 */
-export const suggestionText = (s: Pick<TodoSuggestion, "kind" | "text">) => `${s.kind === "goal" ? "목표" : "프로젝트"} 「${s.text}」`;
+export const suggestionText = (s: Pick<TodoSuggestion, "kind" | "text">) => (s.kind === "goal" ? tr("today.sugGoal", { text: s.text }) : tr("today.sugProject", { text: s.text }));
 
 /** 권함 줄에 보일 것: 목표 하나·프로젝트 하나씩(점수 높은 것) — 줄이 길어지지 않게 */
 export function topSuggestions(r: { goals: TodoSuggestion[]; projects: TodoSuggestion[] } | null | undefined): TodoSuggestion[] {

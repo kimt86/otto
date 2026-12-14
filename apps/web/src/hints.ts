@@ -1,16 +1,43 @@
 // 힌트 기록 화면(g2-hints.tsx)의 글·계산 — 순수 함수(시험: hints.test.ts).
+import { t } from "./i18n.ts";
+import { weekdayShort } from "./today/dates.ts";
 import type { HintCounts, HintRecord, HintScene, HintScore, HintStats } from "./api.ts";
 
 export const SCORES: readonly HintScore[] = ["good", "ok", "bad"];
-export const SCORE_LABEL: Record<HintScore, string> = { good: "잘했다", ok: "보통", bad: "못했다" };
-export const SCENE_LABEL: Record<string, string> = { commitment: "약속·기한", curious: "궁금증 답" };
+export const SCORE_LABEL: Record<HintScore, string> = {
+  get good() {
+    return t("today.scoreGood");
+  },
+  get ok() {
+    return t("today.scoreOk");
+  },
+  get bad() {
+    return t("today.scoreBad");
+  },
+};
+export const SCENE_LABEL: Record<string, string> = {
+  get commitment() {
+    return t("today.sceneCommitment");
+  },
+  get curious() {
+    return t("today.sceneCurious");
+  },
+};
 /** 장면(기록 거르기 순서 — 약속·기한은 2026-10-27 에 없앴지만 30일 동안 기록이 남는다) */
 export const SCENES: readonly HintScene[] = ["commitment", "curious"];
 export const SHOWN_LABEL: Record<NonNullable<HintRecord["shown"]>, string> = {
-  glasses: "안경에 띄움",
-  off: "안경 끔",
-  offline: "안경 연결 없음",
-  late: "늦어서 안 띄움",
+  get glasses() {
+    return t("today.shownGlasses");
+  },
+  get off() {
+    return t("today.shownOff");
+  },
+  get offline() {
+    return t("today.shownOffline");
+  },
+  get late() {
+    return t("today.shownLate");
+  },
 };
 /** 빈도 고르기(0 = 제한 없음) */
 export const INTERVALS = [0, 1, 2, 3, 5, 10, 15, 30, 60] as const;
@@ -18,23 +45,22 @@ export const INTERVALS = [0, 1, 2, 3, 5, 10, 15, 30, 60] as const;
 export const SHOW_SECS = [5, 8, 10, 15, 20, 30] as const;
 
 /** 빈도 글: 0 → "제한 없음", n → "n분에 1개" */
-export const intervalText = (min: number) => (min <= 0 ? "제한 없음" : `${min}분에 1개`);
+export const intervalText = (min: number) => (min <= 0 ? t("today.intervalNone") : t("today.intervalEvery", { min }));
 
-const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 2026-10-22 → 10/22 (목), 시각이 있으면 붙임 */
 export function dueText(h: Pick<HintRecord, "due" | "dueTime">): string | null {
   if (!h.due) return h.dueTime ?? null;
   const d = new Date(`${h.due}T00:00:00Z`);
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${WEEKDAY[d.getUTCDay()]})${h.dueTime ? ` ${h.dueTime}` : ""}`;
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${weekdayShort(d.getUTCDay())})${h.dueTime ? ` ${h.dueTime}` : ""}`;
 }
 
 export const kindText = (h: Pick<HintRecord, "scene" | "kind">) =>
-  h.scene === "commitment" ? (h.kind === "event" ? "일정" : "할 일") : (SCENE_LABEL[h.scene] ?? h.scene);
+  h.scene === "commitment" ? (h.kind === "event" ? t("today.kindEvent") : t("today.kindTodo")) : (SCENE_LABEL[h.scene] ?? h.scene);
 
 /** 머리 글: "안경에 바로 · 제한 없음" */
 export function modeText(s: { glasses: boolean; intervalMin: number }): string {
-  return s.glasses ? `안경에 바로, ${intervalText(s.intervalMin)}` : "안경엔 안 띄움, 기록만";
+  return s.glasses ? t("today.modeGlasses", { interval: intervalText(s.intervalMin) }) : t("today.modeLogOnly");
 }
 
 /** 며칠 뒤 지우나: 점수도 담음도 없으면 bare 일, 있으면 scored 일(core g2/suggestions.ts 와 같게) */
@@ -45,8 +71,8 @@ export function daysLeft(h: Pick<HintRecord, "createdAt" | "score" | "acceptedAt
 
 /** 2026-10-19 → 10/19 (월) */
 const md = (d: string) => {
-  const t = new Date(`${d}T00:00:00Z`);
-  return `${t.getUTCMonth() + 1}/${t.getUTCDate()} (${WEEKDAY[t.getUTCDay()]})`;
+  const x = new Date(`${d}T00:00:00Z`);
+  return `${x.getUTCMonth() + 1}/${x.getUTCDate()} (${weekdayShort(x.getUTCDay())})`;
 };
 export const periodText = (b: { start: string; end: string }, by: HintStats["by"]) => (by === "day" || b.start === b.end ? md(b.start) : `${md(b.start)} ~ ${md(b.end)}`);
 

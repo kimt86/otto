@@ -5,6 +5,7 @@
 // 폰에서 한 층을 펼치면 펼친 목표 문장·진척 선·숫자가 떠 있는 데스크 위로 다 보이게 스크롤을 내린다(revealLadder — 사다리 줄은 화면 안에 남긴다).
 import { Fragment, useEffect, useRef } from "react";
 import { Numeral, Progress, prefersReducedMotion } from "../design/index.ts";
+import { useT } from "../i18n.ts";
 import type { LadderLevel, Level } from "./today-api.ts";
 import { ladderWords, progressPair, revealDelta } from "./today-model.ts";
 
@@ -47,6 +48,7 @@ export function reachProgress(reach: ReachNote, levels: LadderLevel[]): string {
 }
 
 function GoalLine({ id, text, progress, done }: { id: string; text: string; progress: string; done: boolean }) {
+  const t = useT();
   const pair = progressPair(progress);
   return (
     <li className={`today-goal${done ? " today-goal--done" : ""}`} data-goal-line={id}>
@@ -56,7 +58,7 @@ function GoalLine({ id, text, progress, done }: { id: string; text: string; prog
           <Progress value={pair.value} max={pair.max} label={`${text} ${progress}`} />
         </div>
       ) : (
-        <p className="t-caption today-goal__check">{done ? "이룸" : progress}</p>
+        <p className="t-caption today-goal__check">{done ? t("today.goalDone") : progress}</p>
       )}
     </li>
   );
@@ -75,6 +77,7 @@ export function LadderLine({
   onToggle: (l: Level) => void;
   reach?: ReachNote | null;
 }) {
+  const t = useT();
   const words = ladderWords(levels, date);
   const opened = open ? levels.find((l) => l.level === open && l.count > 0) : undefined;
   const part = useRef<HTMLElement>(null);
@@ -89,7 +92,7 @@ export function LadderLine({
   if (!words.length) return null;
   const shown = reach ? reachProgress(reach, levels) : "";
   return (
-    <section className="today-ladder" data-part="ladder" aria-label="계획 사다리" ref={part}>
+    <section className="today-ladder" data-part="ladder" aria-label={t("today.ladderLabel")} ref={part}>
       <div className={`today-ladder__band${reach ? (reach.leaving ? " is-leaving" : " is-reach") : ""}`}>
       <p className="today-ladder__line" aria-hidden={reach && !reach.leaving ? true : undefined}>
         {words.map((w, i) => (
@@ -104,7 +107,7 @@ export function LadderLine({
               className={`today-ladder__word${open === w.level ? " is-open" : ""}`}
               data-ladder={w.level}
               aria-expanded={open === w.level}
-              aria-label={`${w.word} 목표 ${w.count}개 중 ${w.reached}개 닿음`}
+              aria-label={t("today.ladderWordLabel", { word: w.word, count: w.count, reached: w.reached })}
               onClick={() => onToggle(w.level)}
             >
               <span className="today-ladder__name">{w.word}</span>
@@ -118,7 +121,7 @@ export function LadderLine({
       </p>
       {reach && (
         <p className="today-ladder__reach" key={reach.key} role="status" data-reach-goal={reach.goalId} data-progress={shown}>
-          <span className="t-label t-seal">닿음</span>
+          <span className="t-label t-seal">{t("today.reachedSeal")}</span>
           <span className="today-ladder__reach-text">↑ {reach.goalText}</span>
           <span className="today-ladder__reach-num">
             <Numeral value={shown} size="title" label={shown} />

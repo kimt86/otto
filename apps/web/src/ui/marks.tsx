@@ -6,6 +6,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { CcState } from "../api.ts";
 import { OttoDot } from "../design/otto-dot.tsx";
 import { Icon, type IconName } from "./icon.tsx";
+import { t as tr, useT } from "../i18n.ts";
 import "./kit.css";
 
 // ── 낱말 표지 ──
@@ -24,14 +25,14 @@ export function Badge({ tone = "gray", icon, children, title, className }: { ton
 export type DisplayState = CcState | "idle";
 
 export const STATE: Record<DisplayState, { label: string; tone: Tone }> = {
-  working: { label: "작업 중", tone: "blue" },
-  needs_attention: { label: "승인 대기", tone: "amber" },
-  waiting_input: { label: "입력 대기", tone: "green" },
-  done: { label: "완료", tone: "green" },
-  error: { label: "오류", tone: "red" },
-  idle: { label: "유휴", tone: "gray" },
-  ended: { label: "끝남", tone: "muted" },
-  unknown: { label: "알 수 없음", tone: "gray" },
+  working: { get label() { return tr("common.stateWorking"); }, tone: "blue" },
+  needs_attention: { get label() { return tr("common.stateNeedsAttention"); }, tone: "amber" },
+  waiting_input: { get label() { return tr("common.stateWaitingInput"); }, tone: "green" },
+  done: { get label() { return tr("common.stateDone"); }, tone: "green" },
+  error: { get label() { return tr("common.stateError"); }, tone: "red" },
+  idle: { get label() { return tr("common.stateIdle"); }, tone: "gray" },
+  ended: { get label() { return tr("common.stateEnded"); }, tone: "muted" },
+  unknown: { get label() { return tr("common.stateUnknown"); }, tone: "gray" },
 };
 
 const stateOf = (s: string): DisplayState => (s in STATE ? (s as DisplayState) : "unknown");
@@ -235,6 +236,7 @@ export function Tabs<T extends string>({
   mode?: "tabs" | "filter";
   className?: string;
 }) {
+  const t = useT();
   const tabs = mode === "tabs";
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!tabs) return;
@@ -247,26 +249,26 @@ export function Tabs<T extends string>({
   };
   return (
     <div className={`ui-chips${className ? ` ${className}` : ""}`} role={tabs ? "tablist" : "group"} aria-label={label} onKeyDown={onKey}>
-      {items.map((t) => {
-        const on = t.id === value;
+      {items.map((it) => {
+        const on = it.id === value;
         return (
           <button
-            key={t.id}
+            key={it.id}
             type="button"
             className="ui-chip"
-            data-tab={t.id}
+            data-tab={it.id}
             role={tabs ? "tab" : undefined}
             aria-selected={tabs ? on : undefined}
             aria-pressed={tabs ? undefined : on}
-            aria-controls={t.controls}
-            aria-label={t.short ? (t.n !== undefined ? `${t.label} ${t.n}개` : t.label) : undefined}
-            title={t.short ? t.label : undefined}
+            aria-controls={it.controls}
+            aria-label={it.short ? (it.n !== undefined ? t("common.tabCount", { label: it.label, count: it.n }) : it.label) : undefined}
+            title={it.short ? it.label : undefined}
             tabIndex={tabs && !on ? -1 : undefined}
-            onClick={() => onChange(t.id)}
+            onClick={() => onChange(it.id)}
           >
-            {t.icon && <Icon name={t.icon} size={15} />}
-            {t.short ?? t.label}
-            {t.n !== undefined && <span className="ui-chip__n">{t.n}</span>}
+            {it.icon && <Icon name={it.icon} size={15} />}
+            {it.short ?? it.label}
+            {it.n !== undefined && <span className="ui-chip__n">{it.n}</span>}
           </button>
         );
       })}

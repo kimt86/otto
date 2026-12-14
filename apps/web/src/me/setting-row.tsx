@@ -2,6 +2,7 @@
 // 연결 상태는 색 점이 아니라 낱말: 이어짐 ink · 끊김 인주 · 값 자리에 행동 낱말(밑줄).
 import type { ReactNode } from "react";
 import type { LinkTone } from "./me-model.ts";
+import { useT } from "../i18n.ts";
 
 export function SettingRow({
   id,
@@ -92,9 +93,10 @@ export function Pairs({ items }: { items: [string, ReactNode][] }) {
 
 /** 한 번만 보이는 값(토큰): 고정폭 한 줄 + 복사 낱말 */
 export function OnceValue({ label, value, actions }: { label: string; value: string; actions: ReactNode }) {
+  const t = useT();
   return (
     <div className="me-once" role="group" aria-label={label}>
-      <p className="t-label me-once__label">{label} — 이 화면을 떠나면 다시 볼 수 없어요</p>
+      <p className="t-label me-once__label">{t("me.onceNote", { label })}</p>
       <code className="me-once__value">{value}</code>
       <div className="me-once__acts">{actions}</div>
     </div>

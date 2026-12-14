@@ -2,6 +2,7 @@
 // 차트는 먹 농담 + 인주 한 점(오늘·최댓값). 종류를 가를 때만 삶의 결 색(docs/design.md §2.1).
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { MOTION, prefersReducedMotion } from "./spring.ts";
+import { t as tr, useT } from "../i18n.ts";
 
 /** 기록 종류 → 삶의 결 변수. 모르는 종류(내가 만든 렌즈)는 ink-3 */
 export const GRAINS = ["money", "body", "food", "words", "read", "place", "seen"] as const;
@@ -26,6 +27,7 @@ export function GrainDot({ grain, pair, label }: { grain: string; pair?: string;
 
 /** 진척 선: 폭 전체 1px 괘선 위 달성분 2px 먹(다 이루면 솔). 오른쪽 「3/4」(serif). ticks 면 눈금 칸 */
 export function Progress({ value, max, label, ticks, count = true }: { value: number; max: number; label?: string; ticks?: number; count?: boolean }) {
+  const t = useT();
   const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   const done = max > 0 && value >= max;
   return (
@@ -36,7 +38,7 @@ export function Progress({ value, max, label, ticks, count = true }: { value: nu
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={Math.min(value, max)}
-        aria-label={label ?? `${max}개 중 ${value}개`}
+        aria-label={label ?? t("common.progressOf", { value, max })}
       >
         <span className="d-progress__fill" style={{ transform: `scaleX(${ratio})` }} />
         {ticks !== undefined && ticks > 1 && (
@@ -58,19 +60,22 @@ export function Progress({ value, max, label, ticks, count = true }: { value: nu
   );
 }
 
-const WEEK = ["월", "화", "수", "목", "금", "토", "일"];
+/** 요일 일곱 칸 눈금(월요일부터) — 글 묶음에 쉼표로 */
+const weekDays = (): string[] => tr("common.weekdaysShort").split(",");
 
 /** 점 줄 ●●●○. week 면 요일 일곱 칸 눈금 위(오늘 칸에 인주 밑점) */
 /** 점 줄. soft 칸은 채운 점이 아니라 고리 안 작은 점(세는 것에는 안 들지만 무언가 있던 날 — 목표 밖 운동) */
 export function DotRow({ filled, total, week, today, label, soft }: { filled: boolean[] | number; total?: number; week?: boolean; today?: number; label?: string; soft?: boolean[] }) {
+  const t = useT();
+  const days = weekDays();
   const marks = Array.isArray(filled) ? filled : Array.from({ length: total ?? 0 }, (_, i) => i < filled);
   const n = marks.filter(Boolean).length;
   return (
-    <div className={`d-dots${week ? " d-dots--week" : ""}`} role="img" aria-label={label ?? `${marks.length}칸 중 ${n}칸`}>
+    <div className={`d-dots${week ? " d-dots--week" : ""}`} role="img" aria-label={label ?? t("common.dotsOf", { n, total: marks.length })}>
       {marks.map((on, i) => (
         <span key={i} className={`d-dots__cell${today === i ? " d-dots__cell--today" : ""}`}>
           <span className={`d-dots__dot${on ? " d-dots__dot--on" : soft?.[i] ? " d-dots__dot--soft" : ""}`} />
-          {week && <span className="d-dots__day t-caption">{WEEK[i % 7]}</span>}
+          {week && <span className="d-dots__day t-caption">{days[i % 7]}</span>}
         </span>
       ))}
     </div>

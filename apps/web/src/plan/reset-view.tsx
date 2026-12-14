@@ -5,6 +5,7 @@
 // 몸(PlanUpkeep·ResetSheetBody)은 상태 없는 부품, 단추 일은 upkeepActions(시험은 가짜 API 로 부른다).
 import { ConflictError } from "../api.ts";
 import { WordLink, WordLinks } from "../design/index.ts";
+import { t, useT } from "../i18n.ts";
 import type { PlanApi, PlanArchive, ResetCounts, ResetPreview } from "./plan-api.ts";
 
 export interface UpkeepState {
@@ -129,14 +130,14 @@ export function upkeepActions(
 
 /** 비워지는 것 줄들(셈이 0 인 줄은 뺀다) */
 export function resetLines(c: ResetCounts): string[] {
-  const goals = [c.year && `올해 목표 ${c.year}개`, c.month && `이번 달 목표 ${c.month}개`, c.week && `이번 주 목표 ${c.week}개`].filter(Boolean).join(" · ");
-  const life = [c.direction && "인생 방향", c.areas && `영역 ${c.areas}개`].filter(Boolean).join(" · ");
+  const goals = [c.year && t("plan.resetYearGoals", { count: c.year }), c.month && t("plan.resetMonthGoals", { count: c.month }), c.week && t("plan.resetWeekGoals", { count: c.week })].filter(Boolean).join(" · ");
+  const life = [c.direction && t("plan.lifeDirection"), c.areas && t("plan.resetAreas", { count: c.areas })].filter(Boolean).join(" · ");
   return [
-    goals && `${goals}와 세는 법·장애물`,
+    goals && t("plan.resetGoalsAnd", { goals }),
     life,
-    c.interviews ? `마치지 않은 인터뷰 ${c.interviews}개` : "",
-    c.todos ? `목표에 묶인 할 일 ${c.todos}개는 묶음만 풀려요` : "",
-    c.tags ? `프로젝트에 붙인 목표 표시 ${c.tags}개가 빠져요` : "",
+    c.interviews ? t("plan.resetInterviews", { count: c.interviews }) : "",
+    c.todos ? t("plan.resetTodos", { count: c.todos }) : "",
+    c.tags ? t("plan.resetTags", { count: c.tags }) : "",
   ].filter((x): x is string => !!x);
 }
 
@@ -148,22 +149,23 @@ export const clip = (t: string, n: number): string => {
 
 /** 지난 계획 한 줄 아래 caption: 「올해 목표 3 · 이번 주 2 · 영역 4」 */
 export function archiveMeta(c: ResetCounts): string {
-  const parts = [c.year && `올해 목표 ${c.year}`, c.month && `이번 달 ${c.month}`, c.week && `이번 주 ${c.week}`, c.areas && `영역 ${c.areas}`].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "방향만";
+  const parts = [c.year && t("plan.metaYear", { count: c.year }), c.month && t("plan.metaMonth", { count: c.month }), c.week && t("plan.metaWeek", { count: c.week }), c.areas && t("plan.metaAreas", { count: c.areas })].filter(Boolean);
+  return parts.length ? parts.join(" · ") : t("plan.metaDirectionOnly");
 }
 
 // ── 그림 ─────────────────────────────
 
-/** 처음부터 다시 시트 몸(시트 머리 = RESET_TITLE) */
-export const RESET_TITLE = "계획을 처음부터 다시 세울까요?";
+/** 처음부터 다시 시트 몸(시트 머리 = resetTitle()) */
+export const resetTitle = (): string => t("plan.resetTitle");
 export function ResetSheetBody({ preview, busy, act }: { preview: ResetPreview | null; busy: boolean; act: Pick<UpkeepActions, "reset" | "closeReset"> }) {
-  if (!preview) return <p className="t-caption plan-reset__wait">지금 계획을 세는 중</p>;
+  const t = useT();
+  if (!preview) return <p className="t-caption plan-reset__wait">{t("plan.resetCounting")}</p>;
   const lines = resetLines(preview.counts);
   return (
     <div className="plan-reset" data-reset-sheet>
       {lines.length > 0 && (
         <>
-          <p className="t-label plan-reset__label">비우는 것</p>
+          <p className="t-label plan-reset__label">{t("plan.resetClears")}</p>
           <ul className="plan-reset__list">
             {lines.map((l) => (
               <li key={l} className="t-body">
@@ -174,14 +176,14 @@ export function ResetSheetBody({ preview, busy, act }: { preview: ResetPreview |
         </>
       )}
       <p className="t-body plan-reset__keep">
-        지금 계획은 「{preview.label}」으로 보관돼요. 계획 손질 › 지난 계획에서 언제든 되살릴 수 있어요.
+        {t("plan.resetKeep", { label: preview.label })}
       </p>
-      <p className="t-caption plan-reset__untouched">기록·매일 질문 답·일기·할 일은 그대로예요. 지난 주·달 목표와 돌아보기도 남아요.</p>
+      <p className="t-caption plan-reset__untouched">{t("plan.resetUntouched")}</p>
       <WordLinks
         className="plan-reset__acts"
         items={[
-          { label: busy ? "보관하는 중" : "처음부터 다시", seal: true, disabled: busy, onClick: () => void act.reset() },
-          { label: "그만두기", onClick: act.closeReset },
+          { label: busy ? t("plan.archiving") : t("plan.resetGo"), seal: true, disabled: busy, onClick: () => void act.reset() },
+          { label: t("plan.quit"), onClick: act.closeReset },
         ]}
       />
     </div>
@@ -190,21 +192,22 @@ export function ResetSheetBody({ preview, busy, act }: { preview: ResetPreview |
 
 /** 지면 맨 아래 「계획 손질」 줄 + 지난 계획 목록. 「계획 처음부터 다시」는 비울 것이 있을 때만(canReset — 빈 화면이어도 인터뷰 초안이 있으면 놓는다, O-42) */
 export function PlanUpkeep({ s, act, empty }: { s: UpkeepState; act: UpkeepActions; empty: boolean }) {
+  const t = useT();
   return (
     <footer className="plan-upkeep" data-upkeep>
-      <p className="t-label plan-upkeep__label">계획 손질</p>
+      <p className="t-label plan-upkeep__label">{t("plan.upkeep")}</p>
       <WordLinks
         items={[
-          { label: "지난 계획", onClick: () => void act.toggleArchives(), ...(s.open ? { current: true } : {}) },
-          ...(canReset(s, empty) ? [{ label: "계획 처음부터 다시", onClick: () => void act.openReset() }] : []),
+          { label: t("plan.pastPlans"), onClick: () => void act.toggleArchives(), ...(s.open ? { current: true } : {}) },
+          ...(canReset(s, empty) ? [{ label: t("plan.resetPlan"), onClick: () => void act.openReset() }] : []),
         ]}
       />
       {s.open && (
         <div className="plan-upkeep__open" data-archives>
           {s.archives === null ? (
-            <p className="t-caption plan-upkeep__none">불러오는 중</p>
+            <p className="t-caption plan-upkeep__none">{t("plan.loading")}</p>
           ) : s.archives.length === 0 ? (
-            <p className="t-caption plan-upkeep__none">보관한 계획이 아직 없어요.</p>
+            <p className="t-caption plan-upkeep__none">{t("plan.noArchives")}</p>
           ) : (
             s.archives.map((a) => (
               <div key={a.id} className="plan-upkeep__row" data-archive={a.id}>
@@ -215,16 +218,16 @@ export function PlanUpkeep({ s, act, empty }: { s: UpkeepState; act: UpkeepActio
                 </div>
                 {s.sure === a.id ? (
                   <div className="plan-upkeep__sure">
-                    <p className="t-caption">지금 계획은 지난 계획으로 보관되고 이것으로 바뀌어요.</p>
+                    <p className="t-caption">{t("plan.restoreSure")}</p>
                     <WordLinks
                       items={[
-                        { label: s.busy ? "되살리는 중" : "바꾸기", seal: true, disabled: s.busy, onClick: () => void act.restore(a.id) },
-                        { label: "그만두기", onClick: act.cancelRestore },
+                        { label: s.busy ? t("plan.restoring") : t("plan.swap"), seal: true, disabled: s.busy, onClick: () => void act.restore(a.id) },
+                        { label: t("plan.quit"), onClick: act.cancelRestore },
                       ]}
                     />
                   </div>
                 ) : (
-                  <WordLink label="되살리기" ariaLabel={`${a.label} 되살리기`} disabled={s.busy} onClick={() => void act.restore(a.id)} />
+                  <WordLink label={t("plan.restore")} ariaLabel={t("plan.restoreNamed", { label: a.label })} disabled={s.busy} onClick={() => void act.restore(a.id)} />
                 )}
               </div>
             ))

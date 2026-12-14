@@ -13,6 +13,7 @@ import type { ProjectView } from "./projects/projects-api.ts";
 import { projectHash } from "./projects/room-model.ts";
 import type { IconName } from "./ui/icon.tsx";
 import { TOOLS } from "./tools/registry.ts";
+import { t as tr } from "./i18n.ts";
 import type { TabId } from "./nav.ts";
 
 /** 찾기 창의 자리 표지(옛 아이콘 줄에서 옮김 — 찾기 창 모양을 새로 짜는 단위가 정리한다) */
@@ -21,13 +22,13 @@ const TAB_ICON: Record<TabId, IconName> = { today: "home", plan: "calendar", rec
 export type PaletteKind = "session" | "conv" | "project" | "errand" | "record" | "screen" | "action";
 /** 결과 묶음 순서와 이름 */
 export const PALETTE_KINDS: { kind: PaletteKind; label: string }[] = [
-  { kind: "conv", label: "지난 대화" },
-  { kind: "project", label: "프로젝트" },
-  { kind: "errand", label: "심부름" },
-  { kind: "record", label: "기록" },
-  { kind: "session", label: "세션" },
-  { kind: "screen", label: "화면" },
-  { kind: "action", label: "하기" },
+  { kind: "conv", get label() { return tr("shell.pastChats"); } },
+  { kind: "project", get label() { return tr("shell.kindProject"); } },
+  { kind: "errand", get label() { return tr("shell.tabErrands"); } },
+  { kind: "record", get label() { return tr("shell.tabRecords"); } },
+  { kind: "session", get label() { return tr("shell.kindSession"); } },
+  { kind: "screen", get label() { return tr("shell.kindScreen"); } },
+  { kind: "action", get label() { return tr("shell.kindAction"); } },
 ];
 
 /** 주소 대신 하는 일: 새 코드 세션 열기 · 지난 대화를 시트로 열기 */
@@ -54,12 +55,12 @@ export interface PaletteItem {
 }
 
 const STATE_TEXT: Partial<Record<CcSession["state"], string>> = {
-  working: "일하는 중",
-  needs_attention: "답할 차례",
-  waiting_input: "입력 기다림",
-  done: "쉬는 중",
-  error: "오류",
-  ended: "끝남",
+  get working() { return tr("shell.stateWorking"); },
+  get needs_attention() { return tr("shell.stateNeedsAttention"); },
+  get waiting_input() { return tr("shell.stateWaitingInput"); },
+  get done() { return tr("shell.stateDone"); },
+  get error() { return tr("shell.stateError"); },
+  get ended() { return tr("shell.stateEnded"); },
 };
 
 export function sessionItems(sessions: CcSession[], pendingBySession: Map<string, number>): PaletteItem[] {
@@ -76,7 +77,7 @@ export function sessionItems(sessions: CcSession[], pendingBySession: Map<string
         kind: "session" as const,
         title: sessionDisplayName(s),
         sub: [ws && !sessionDisplayName(s).startsWith(ws) ? ws : "", line ?? ""].filter(Boolean).join(", ") || undefined,
-        hint: waiting ? "답 기다림" : (STATE_TEXT[s.state] ?? ""),
+        hint: waiting ? tr("shell.awaitingReply") : (STATE_TEXT[s.state] ?? ""),
         icon: "sessions" as const,
         tone: waiting ? ("waiting" as const) : s.state === "working" ? ("working" as const) : s.state === "error" ? ("error" as const) : ("idle" as const),
         keywords: [ws, s.name ?? "", s.title ?? "", s.cwd ?? "", s.host].join(" "),
@@ -97,14 +98,15 @@ export function projectItems(projects: ProjectView[]): PaletteItem[] {
       title: p.name,
       icon: "folder" as const,
       href: projectHash(p.id),
-      ...(p.archivedAt ? { sub: "보관함", hint: "보관" } : p.approvals ? { hint: "승인 기다림" } : {}),
+      ...(p.archivedAt ? { sub: tr("shell.archive"), hint: tr("shell.archived") } : p.approvals ? { hint: tr("shell.awaitingApproval") } : {}),
+      // i18n-ignore — 찾기 숨은 낱말(두 말 다 걸리게)
       keywords: ["프로젝트 project", p.archivedAt ? "보관 archived" : "", ...p.repos.flatMap((r) => [r.path, r.workspace ?? ""])].join(" "),
     }));
 }
 
 /** 심부름(O-31): 최근 심부름 줄 — 제목 · 상태 낱말(확인 필요 · 하는 중 · 끝남 · 멈춤), 한 줄(물음·결과)로도 찾는다 */
 export function errandItems(chats: TaskChat[]): PaletteItem[] {
-  const word = { check: "확인 필요", running: "하는 중", done: "끝남", stopped: "멈춤" } as const;
+  const word = { check: tr("shell.errandCheck"), running: tr("shell.errandRunning"), done: tr("shell.stateEnded"), stopped: tr("shell.errandStopped") } as const;
   return chats.map((c) => {
     const st = c.state ?? (c.status === "failed" ? "check" : c.status);
     const line = c.ask ?? c.result ?? "";
@@ -116,6 +118,7 @@ export function errandItems(chats: TaskChat[]): PaletteItem[] {
       hint: word[st],
       href: taskChatHash(c.id),
       ...(st === "check" ? { tone: "waiting" as const } : st === "running" ? { tone: "working" as const } : {}),
+      // i18n-ignore — 찾기 숨은 낱말
       keywords: ["심부름 errand aside 맡긴 일", line].join(" "),
     };
   });
@@ -126,13 +129,13 @@ export function convWhen(iso: string, now: number): string {
   const d = (ms: number) => localDay(ms);
   const t = Date.parse(iso);
   if (d(t) === d(now)) return localHm(t);
-  if (d(t) === d(now - 86_400_000)) return "어제";
+  if (d(t) === d(now - 86_400_000)) return tr("shell.yesterday");
   const x = wallClock(t);
   return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`;
 }
 
 /** 대화 제목(비었으면 「새 대화」) */
-export const convTitle = (t: Pick<Thread, "title">) => t.title.trim() || "새 대화";
+export const convTitle = (t: Pick<Thread, "title">) => t.title.trim() || tr("shell.newChat");
 
 export function convItems(threads: Thread[], now: number): PaletteItem[] {
   return threads.map((t) => ({ id: `c:${t.id}`, kind: "conv" as const, title: convTitle(t), hint: convWhen(t.updatedAt, now), icon: "chat" as const, action: { type: "thread" as const, id: t.id } }));
@@ -149,24 +152,25 @@ export function screenItems(): PaletteItem[] {
     ...(sub ? { sub } : {}),
     ...(keywords ? { keywords } : {}),
   });
+  // 찾기 숨은 낱말(한국어로 쳐도 영어로 쳐도 걸리게) — 줄마다 i18n-ignore
   const KEYWORDS: Record<string, string> = {
-    today: "today 홈 브리핑 정리 보고판 일정",
-    plan: "plan 목표 주 월 연 인생 돌아보기",
-    records: "records 기록 가계부 일기 메모 나날로그",
-    errands: "errands 심부름 aside 맡긴 일 시키기 웹 대신 에이전트",
-    workshop: "workshop 프로젝트 코드 세션 claude code",
-    heard: "heard 들은 것 대화 자막 회의록 g2 안경",
+    today: "today 홈 브리핑 정리 보고판 일정", // i18n-ignore
+    plan: "plan 목표 주 월 연 인생 돌아보기", // i18n-ignore
+    records: "records 기록 가계부 일기 메모 나날로그", // i18n-ignore
+    errands: "errands 심부름 aside 맡긴 일 시키기 웹 대신 에이전트", // i18n-ignore
+    workshop: "workshop 프로젝트 코드 세션 claude code", // i18n-ignore
+    heard: "heard 들은 것 대화 자막 회의록 g2 안경", // i18n-ignore
   };
   return [
     ...TABS.map((t) => v(t.tab === "workshop" ? WORKSHOP_LIST_HASH : t.hash, t.label, TAB_ICON[t.tab], undefined, KEYWORDS[t.tab])),
-    v(WORKSHOP_USAGE_HASH, "사용량", "chart", "작업실", "토큰 usage 구독"),
-    v(WORKSHOP_DRAFTS_HASH, "자료실", "image", "작업실", "아티팩트 artifact library 시안 draft 자료 게시판"),
-    v(INBOX_HASH, "알림함", "clock", undefined, "inbox 알림 지난 알림 푸시 notifications 소식 승인 심부름"),
+    v(WORKSHOP_USAGE_HASH, tr("shell.usage"), "chart", tr("shell.tabWorkshop"), "토큰 usage 구독"), // i18n-ignore — 숨은 낱말
+    v(WORKSHOP_DRAFTS_HASH, tr("shell.library"), "image", tr("shell.tabWorkshop"), "아티팩트 artifact library 시안 draft 자료 게시판"), // i18n-ignore — 숨은 낱말
+    v(INBOX_HASH, tr("shell.inbox"), "clock", undefined, "inbox 알림 지난 알림 푸시 notifications 소식 승인 심부름"), // i18n-ignore — 숨은 낱말
     // 도구(O-39): 도구 첫 화면 + 도구마다 한 줄(tools/registry.ts)
-    v(TOOLS_HASH, "도구", "sparkle", undefined, `tools 도구 앱 미니앱 작은 앱 ${TOOLS.map((t) => t.name).join(" ")}`),
-    ...TOOLS.map((t) => v(toolHash(t.id), t.name, t.icon ?? "sparkle", "도구", t.keywords)),
-    v("#/settings", "설정", "gear", undefined, "settings"),
-    ...SETTINGS_GROUPS.map((g) => v(`#/settings/${g.id}`, g.label, "gear", "설정", `settings ${g.id}`)),
+    v(TOOLS_HASH, tr("shell.tools"), "sparkle", undefined, `tools 도구 앱 미니앱 작은 앱 ${TOOLS.map((t) => t.name).join(" ")}`), // i18n-ignore — 숨은 낱말
+    ...TOOLS.map((t) => v(toolHash(t.id), t.name, t.icon ?? "sparkle", tr("shell.tools"), t.keywords)),
+    v("#/settings", tr("shell.settings"), "gear", undefined, "settings"),
+    ...SETTINGS_GROUPS.map((g) => v(`#/settings/${g.id}`, g.label, "gear", tr("shell.settings"), `settings ${g.id}`)),
   ];
 }
 
@@ -174,10 +178,10 @@ export function screenItems(): PaletteItem[] {
 export function actionList(canNewSession: boolean, canNewProject = false, keys = false): PaletteItem[] {
   return [
     ...(canNewSession
-      ? [{ id: "a:cc-new", kind: "action" as const, title: "새 Claude Code 세션", sub: "작업실", icon: "terminal" as const, action: { type: "newSession" as const }, keywords: "세션 열기 시작 cc code 코드 new" }]
+      ? [{ id: "a:cc-new", kind: "action" as const, title: tr("shell.newCcSession"), sub: tr("shell.tabWorkshop"), icon: "terminal" as const, action: { type: "newSession" as const }, keywords: "세션 열기 시작 cc code 코드 new" }] // i18n-ignore — 숨은 낱말
       : []),
-    ...(canNewProject ? [{ id: "a:proj-new", kind: "action" as const, title: "새 프로젝트", sub: "작업실", icon: "plus" as const, action: { type: "newProject" as const }, keywords: "프로젝트 만들기 추가 project new" }] : []),
-    ...(keys ? [{ id: "a:keys", kind: "action" as const, title: "단축키", sub: "?", icon: "key" as const, action: { type: "keys" as const }, keywords: "단축키 키보드 shortcut keyboard keys 열쇠 hotkey" }] : []),
+    ...(canNewProject ? [{ id: "a:proj-new", kind: "action" as const, title: tr("shell.newProject"), sub: tr("shell.tabWorkshop"), icon: "plus" as const, action: { type: "newProject" as const }, keywords: "프로젝트 만들기 추가 project new" }] : []), // i18n-ignore — 숨은 낱말
+    ...(keys ? [{ id: "a:keys", kind: "action" as const, title: tr("shell.shortcuts"), sub: "?", icon: "key" as const, action: { type: "keys" as const }, keywords: "단축키 키보드 shortcut keyboard keys 열쇠 hotkey" }] : []), // i18n-ignore — 숨은 낱말
   ];
 }
 

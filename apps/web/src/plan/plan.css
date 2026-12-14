@@ -92,6 +92,10 @@
   flex-direction: row;
   align-items: center;
 }
+/* 영어(O-51 ②-2b): 「Week」「Month」 가 44px 칸을 넘어 붙는다 — 영어에서만 칸 사이를 띄운다(한국어는 그대로) */
+:lang(en) .plan.plan--phone .plan-scale .d-scale {
+  gap: var(--s-3);
+}
 .plan.plan--phone .plan-scale .d-scale::before {
   display: none;
 }

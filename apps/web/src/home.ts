@@ -2,15 +2,16 @@
 // 시각은 모두 한국 시각으로 보인다.
 import { wallClock } from "@otto/shared/tz";
 import type { Message } from "./api.ts";
+import { t } from "./i18n.ts";
+import { monthParam, weekdayLong, weekdayShort } from "./today/dates.ts";
 
-const DAYS = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
 const kst = (ms: number) => wallClock(ms);
 const kstDate = (ms: number) => kst(ms).toISOString().slice(0, 10);
 
 /** "10월 20일 화요일" */
 export function dateLabel(now: number): string {
   const d = kst(now);
-  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${DAYS[d.getUTCDay()]}`;
+  return t("today.dateLong", { m: monthParam(d.getUTCMonth() + 1), d: d.getUTCDate(), wd: weekdayLong(d.getUTCDay()) });
 }
 
 type EventSpan = { start: string; end: string | null; allDay: boolean };
@@ -33,7 +34,7 @@ export function upcomingRows<T extends EventSpan>(events: T[], extra: number | u
 /** 홈 미리보기용 한 줄 글: 코드 블록은 [코드], 마크다운 기호·링크 주소는 빼고 공백은 하나로 */
 export function plain(md: string): string {
   return md
-    .replace(/```[\s\S]*?(```|$)/g, " [코드] ")
+    .replace(/```[\s\S]*?(```|$)/g, ` ${t("today.codeTag")} `)
     .replace(/`([^`]*)`/g, "$1")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
@@ -53,7 +54,7 @@ export function unreadReports(messages: Pick<Message, "role" | "meta" | "created
 /** 머리 요약의 짧은 날짜: "10월 20일 (화)" */
 export function dateShort(now: number): string {
   const d = kst(now);
-  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${DAYS[d.getUTCDay()]![0]})`;
+  return t("today.dateShort", { m: monthParam(d.getUTCMonth() + 1), d: d.getUTCDate(), wd: weekdayShort(d.getUTCDay()) });
 }
 
 /**

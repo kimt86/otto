@@ -265,7 +265,7 @@ export function Sheet({
         onPointerUp={drag.onPointerUp}
         onPointerCancel={drag.onPointerCancel}
       >
-        <button type="button" className="d-sheet__grip" onClick={() => go(next)} aria-label={next === "peek" ? "작게" : "더 크게"}>
+        <button type="button" className="d-sheet__grip" onClick={() => go(next)} aria-label={next === "peek" ? tr("common.sheetSmaller") : tr("common.sheetBigger")}>
           <span />
         </button>
         <div className={`d-sheet__head${actions !== undefined ? " d-sheet__head--line" : ""}`}>

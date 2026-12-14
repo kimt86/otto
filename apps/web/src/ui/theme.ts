@@ -3,16 +3,17 @@
 // 첫 그리기 전에는 public/theme.js 가 같은 일을 한다(깜빡임 방지 — 인라인 script 는 CSP 에 걸려 파일로 둔다).
 // <html data-theme> 와 theme-color meta 두 개(밝은·어두운)를 맞춘다. 색 테마 여러 벌은 없앴다(옛 색 테마 저장값은 읽지 않는다).
 import { paintDaylight } from "./daylight.ts";
+import { t } from "../i18n.ts";
 
 export type ThemeChoice = "time" | "system" | "light" | "dark";
 export const THEME_KEY = "otto.theme";
 /** 주소창·상태 막대 색 = 종이(--paper). design/tokens.css 와 같은 값(시험이 본다) */
 export const THEME_COLOR = { light: "#F5F2EA", dark: "#151411" } as const;
 export const THEME_CHOICES: { id: ThemeChoice; label: string; icon: "clock" | "monitor" | "sun" | "moon" }[] = [
-  { id: "time", label: "시간 따라", icon: "clock" },
-  { id: "light", label: "밝은", icon: "sun" },
-  { id: "dark", label: "어두운", icon: "moon" },
-  { id: "system", label: "기기 따라", icon: "monitor" },
+  { id: "time", get label() { return t("common.themeTime"); }, icon: "clock" },
+  { id: "light", get label() { return t("common.themeLight"); }, icon: "sun" },
+  { id: "dark", get label() { return t("common.themeDark"); }, icon: "moon" },
+  { id: "system", get label() { return t("common.themeSystem"); }, icon: "monitor" },
 ];
 
 /** 저장값 → 고른 것. 없거나 모르는 값이면 시간 따라(기본) */

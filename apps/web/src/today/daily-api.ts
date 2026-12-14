@@ -1,5 +1,6 @@
 // 매일 질문 API(core /api/daily — O-29). 오늘 카드·답·건너뛰기·일기 초안·알게 된 것.
 import { call } from "../api.ts";
+import { monthDay } from "./dates.ts";
 
 export type AskForm = "choice" | "scale" | "short" | "free";
 export type AskStatus = "open" | "answered" | "skipped" | "expired";
@@ -128,4 +129,4 @@ export function slotOf(v: DailyView): "morning" | "evening" | null {
 export const currentAsk = (asks: DailyAsk[]): DailyAsk | null => asks.find((a) => a.status === "open") ?? null;
 
 /** 「12월 14일」 */
-export const dayKo = (day: string) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`;
+export const dayKo = (day: string) => monthDay(Number(day.slice(5, 7)), Number(day.slice(8, 10)));

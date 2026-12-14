@@ -1,5 +1,6 @@
 // 부품 견본 지면(#/design) — 시험 모드(이 컴퓨터 127.0.0.1·localhost 로 열 때)에서만 열린다(root.tsx).
 // 디자인 언어 「오늘호」(docs/design.md)의 토큰·글자 단계·부품을 실제 크기로 한 장에 놓는다. 글과 숫자는 모두 지어낸 것.
+// i18n-ignore-file — 시험 모드에서만 여는 개발자용 견본(지어낸 한국어 보기 글). 주인에게 나가지 않는다(O-51 ②-2b).
 import { useEffect, useState, type CSSProperties } from "react";
 import { applyTheme, readTheme, setTheme, type ThemeChoice } from "../ui/theme.ts";
 import "./gallery.css";

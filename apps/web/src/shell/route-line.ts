@@ -23,7 +23,7 @@ import { isDispatchText, projectIdOf, splitDispatch } from "../projects/dispatch
 import { dispatchTo, type DispatchReply } from "../projects/projects-api.ts";
 import { recordsApi, type LineSendResult } from "../records/records-api.ts";
 import type { Route } from "../nav.ts";
-import { t } from "../i18n.ts";
+import { t, t as tr } from "../i18n.ts";
 import { askContext, openChatSheet, type AskContext, type ChatSheetOpen } from "./line-events.ts";
 
 /** 뜻 칩 넷 */
@@ -58,17 +58,17 @@ export function isQuestion(text: string): boolean {
 }
 const TODO = /(해야\s*(해|돼|함|지)|하기\s*$|챙기기|사기\s*$|보내기\s*$|까지\s*\S+|^할\s*일\s*[:：]?)|(오늘|내일|모레|다음\s*주|[월화수목금토일]요일)\s.*(하기|사기|보내기|전화|예약|제출|마감)/;
 /** 「N일」 뒤에 오면 날짜가 아니라 기간·차례인 말(「3일 동안」「3일째」「3일 전」) — 「N일 뒤·후」는 상대 날짜로 따로 읽는다 */
-const DAY_SPAN = "(?!\\s*(?:동안|간|째|치|차|뒤|후|전(?!에)))";
+const DAY_SPAN = "(?!\\s*(?:동안|간|째|치|차|뒤|후|전(?!에)))"; // i18n-ignore — 한국어 날짜·낱말 읽기
 /** 날짜·시각 낱말 — 할 일 꼴을 읽는 단서 */
 const WHEN_WORD = new RegExp(
-  `(?<![가-힣])(오늘|내일|낼|모레|글피|다음\\s*주|담주|이번\\s*주)(?![가-힣])|[월화수목금토일]요일|\\d{1,2}\\s*시(?!간)|\\d{1,2}:\\d{2}|\\d{1,2}\\s*일\\s*(?:뒤|후)|\\d{1,2}\\s*일${DAY_SPAN}(?![가-힣])|\\d{1,2}\\s*월\\s*\\d{1,2}\\s*일`,
+  `(?<![가-힣])(오늘|내일|낼|모레|글피|다음\\s*주|담주|이번\\s*주)(?![가-힣])|[월화수목금토일]요일|\\d{1,2}\\s*시(?!간)|\\d{1,2}:\\d{2}|\\d{1,2}\\s*일\\s*(?:뒤|후)|\\d{1,2}\\s*일${DAY_SPAN}(?![가-힣])|\\d{1,2}\\s*월\\s*\\d{1,2}\\s*일`, // i18n-ignore — 한국어 날짜·낱말 읽기
 );
 /** 앞날 낱말 — 끼니·운동 낱말이 있어도 기록보다 할 일로 먼저 읽는다(「내일 점심 약속」) */
 const FUTURE_WORD = /(?<![가-힣])(내일|낼|모레|글피|다음\s*주|담주)(?![가-힣])|[월화수목금토일]요일|\d{1,2}\s*일\s*(?:뒤|후)|\d{1,2}\s*월\s*\d{1,2}\s*일/;
 /** 시각 낱말(N시·HH:MM) — 「오늘」만으로는 할 일로 안 읽지만 시각이 붙으면 약속이다(「오늘 저녁 7시 하람이랑 저녁」) */
 const TIME_WORD = /\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}/;
 /** 「오늘」·「이번 주」 말고 날을 짚는 낱말(앞날·요일·N일) — 이것이나 시각이 있어야 명사형 끝을 할 일로 읽는다 */
-const DAY_WORD = new RegExp(`${FUTURE_WORD.source}|\\d{1,2}\\s*일${DAY_SPAN}(?![가-힣])`);
+const DAY_WORD = new RegExp(`${FUTURE_WORD.source}|\\d{1,2}\\s*일${DAY_SPAN}(?![가-힣])`); // i18n-ignore — 한국어 날짜·낱말 읽기
 /** 동사·형용사 말끝(명사형이 아닌 끝) — 「내일 비 온대」「내일 회의 길었어」는 할 일 아님 */
 const VERB_END = /(다|요|어|아|야|해|지|네|까|니|래|자|죠|게|데|고|서|면|며|나|군|걸|대|든|줘|와|워|봐|라|냐|ㅋ|ㅎ|함|됨)$/;
 /** 조회 명사 끝 — 물음표 없이 치는 짧은 조회(「오늘 날씨」「내일 일정」「오늘 매출」)는 묻기다(J1-5 다듬기) */
@@ -112,13 +112,13 @@ export function readIntent(text: string, base: Intent): Intent {
 /** 할 일 한 줄에서 뗀 날짜·시각 — 제목·마감 날(YYYY-MM-DD)·시각(HH:MM)·영수증 낱말(「내일 10:00」) */
 export type TodoWhen = { title: string; dueDate: string | null; dueTime: string | null; when: string };
 
-const WEEK = "일월화수목금토";
+const WEEK = "일월화수목금토"; // i18n-ignore — 한국어 날짜·낱말 읽기
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const addDay = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** 한국 날짜 YYYY-MM-DD */
 export const kstToday = (now: number = Date.now()): string => localDay(now);
 /** 날짜 말 뒤 조사(에·까지·에는·안에·전에) */
-const JOSA = "(?:까지는|까지|에는|에|은|는|\\s*안에|\\s*전에)?";
+const JOSA = "(?:까지는|까지|에는|에|은|는|\\s*안에|\\s*전에)?"; // i18n-ignore — 한국어 날짜·낱말 읽기
 
 /**
  * 할 일 한 줄 → 제목 + 마감(화면 규칙, 순수 — core command/parse.ts takeDate·takeTime 과 같은 읽기).
@@ -139,26 +139,26 @@ export function splitTodoWhen(text: string, today: string, now?: string): TodoWh
   const after = cut(/(?<![\d월])(\d{1,2})\s*일\s*(뒤|후)에?(?![가-힣])/);
   if (after && +after[1]! >= 1) {
     dueDate = addDay(today, +after[1]!);
-    label = `${+after[1]!}일 뒤`;
+    label = `${+after[1]!}일 뒤`; // i18n-ignore — 한국어 날짜·낱말 읽기
   }
-  const rel = dueDate ? null : cut(new RegExp(`(?<![가-힣])(오늘|내일|낼|모레|글피)${JOSA}(?![가-힣])`));
+  const rel = dueDate ? null : cut(new RegExp(`(?<![가-힣])(오늘|내일|낼|모레|글피)${JOSA}(?![가-힣])`)); // i18n-ignore — 한국어 날짜·낱말 읽기
   if (rel) {
     const w = rel[1]!;
-    dueDate = addDay(today, w === "오늘" ? 0 : w === "내일" || w === "낼" ? 1 : w === "모레" ? 2 : 3);
-    label = w === "낼" ? "내일" : w;
+    dueDate = addDay(today, w === "오늘" ? 0 : w === "내일" || w === "낼" ? 1 : w === "모레" ? 2 : 3); // i18n-ignore — 한국어 날짜·낱말 읽기
+    label = w === "낼" ? "내일" : w; // i18n-ignore — 한국어 날짜·낱말 읽기
   }
   if (!dueDate) {
-    const md = cut(new RegExp(`(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일${JOSA}(?![가-힣])`));
+    const md = cut(new RegExp(`(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일${JOSA}(?![가-힣])`)); // i18n-ignore — 한국어 날짜·낱말 읽기
     if (md && +md[1]! >= 1 && +md[1]! <= 12 && +md[2]! >= 1 && +md[2]! <= 31) {
       let y = +today.slice(0, 4);
       let d = `${y}-${pad2(+md[1]!)}-${pad2(+md[2]!)}`;
       if (d < today) d = `${++y}-${pad2(+md[1]!)}-${pad2(+md[2]!)}`;
       dueDate = d;
-      label = `${+md[1]!}월 ${+md[2]!}일`;
+      label = `${+md[1]!}월 ${+md[2]!}일`; // i18n-ignore — 한국어 날짜·낱말 읽기
     }
   }
   if (!dueDate) {
-    const wd = cut(new RegExp(`(이번\\s*주|다음\\s*주|담주)?\\s*([일월화수목금토])요일${JOSA}(?![가-힣])`));
+    const wd = cut(new RegExp(`(이번\\s*주|다음\\s*주|담주)?\\s*([일월화수목금토])요일${JOSA}(?![가-힣])`)); // i18n-ignore — 한국어 날짜·낱말 읽기
     if (wd) {
       const target = WEEK.indexOf(wd[2]!);
       const cur = new Date(`${today}T00:00:00Z`).getUTCDay();
@@ -167,12 +167,12 @@ export function splitTodoWhen(text: string, today: string, now?: string): TodoWh
         const monday = addDay(today, (8 - (cur === 0 ? 7 : cur)) % 7 || 7);
         dueDate = addDay(monday, (target + 6) % 7);
       } else dueDate = addDay(today, (target - cur + 7) % 7);
-      label = `${next ? "다음 주 " : ""}${wd[2]}요일`;
+      label = `${next ? "다음 주 " : ""}${wd[2]}요일`; // i18n-ignore — 한국어 날짜·낱말 읽기
     }
   }
   if (!dueDate) {
     // 「15일」만 — 이번 달 그날(지났으면 다음 달)
-    const dm = cut(new RegExp(`(?<![\\d월])(\\d{1,2})\\s*일${DAY_SPAN}${JOSA}(?![가-힣])`));
+    const dm = cut(new RegExp(`(?<![\\d월])(\\d{1,2})\\s*일${DAY_SPAN}${JOSA}(?![가-힣])`)); // i18n-ignore — 한국어 날짜·낱말 읽기
     if (dm && +dm[1]! >= 1 && +dm[1]! <= 31) {
       let y = +today.slice(0, 4);
       let mo = +today.slice(5, 7);
@@ -181,7 +181,7 @@ export function splitTodoWhen(text: string, today: string, now?: string): TodoWh
         if (mo > 12) (mo = 1), y++;
       }
       dueDate = `${y}-${pad2(mo)}-${pad2(+dm[1]!)}`;
-      label = `${mo}월 ${+dm[1]!}일`;
+      label = `${mo}월 ${+dm[1]!}일`; // i18n-ignore — 한국어 날짜·낱말 읽기
     }
   }
   let dueTime: string | null = null;
@@ -190,7 +190,7 @@ export function splitTodoWhen(text: string, today: string, now?: string): TodoWh
     cut(/(오전|오후|아침|저녁|밤|낮|새벽)?\s*(\d{1,2})\s*시(?!간)\s*(?:(\d{1,2})\s*분|(반))?(?:에|까지|부터)?(?![가-힣])/);
   if (tm) {
     let h = +tm[2]!;
-    const min = tm[4] === "반" ? 30 : tm[3] ? +tm[3] : 0;
+    const min = tm[4] === "반" ? 30 : tm[3] ? +tm[3] : 0; // i18n-ignore — 한국어 날짜·낱말 읽기
     const ampm = tm[1];
     if (h <= 24 && min <= 59) {
       if (ampm && /오후|저녁|밤|낮/.test(ampm)) {
@@ -204,7 +204,7 @@ export function splitTodoWhen(text: string, today: string, now?: string): TodoWh
         // 날짜 낱말 없이 시각만 — 지났으면 내일로
         const past = !!now && dueTime < now;
         dueDate = past ? addDay(today, 1) : today;
-        label = past ? "내일" : "오늘";
+        label = past ? tr("shell.whenTomorrow") : tr("shell.whenToday");
       }
     }
   }
@@ -216,7 +216,12 @@ export function splitTodoWhen(text: string, today: string, now?: string): TodoWh
 
 /** 기록 자리 갈래 미리보기(화면 규칙): 「점심 김치찌개 12,000원」 → 먹은 것 · 점심 김치찌개 / 돈 · 식비 12,000 */
 export type Branch = { grain: "money" | "food" | "body" | "words"; label: string; text: string };
-const GRAIN_LABEL: Record<Branch["grain"], string> = { money: "돈", food: "먹은 것", body: "몸", words: "글" };
+const GRAIN_LABEL: Record<Branch["grain"], string> = {
+  get money() { return tr("shell.grainMoney"); },
+  get food() { return tr("shell.grainFood"); },
+  get body() { return tr("shell.grainBody"); },
+  get words() { return tr("shell.grainWords"); },
+};
 export function previewBranches(text: string): Branch[] {
   const t = text.trim();
   if (!t) return [];
@@ -230,8 +235,8 @@ export function previewBranches(text: string): Branch[] {
   if (meal) out.push({ grain: "food", label: GRAIN_LABEL.food, text: rest });
   if (money) {
     const unit = money[2]!.replace(/\s/g, "");
-    const n = Number(money[1]!.replace(/,/g, "")) * (unit === "만원" ? 10_000 : unit === "천원" ? 1_000 : 1);
-    out.push({ grain: "money", label: GRAIN_LABEL.money, text: `${meal ? "식비 " : ""}${n.toLocaleString("ko-KR")}` });
+    const n = Number(money[1]!.replace(/,/g, "")) * (unit === "만원" ? 10_000 : unit === "천원" ? 1_000 : 1); // i18n-ignore — 한국어 날짜·낱말 읽기
+    out.push({ grain: "money", label: GRAIN_LABEL.money, text: `${meal ? tr("shell.mealCostPrefix") : ""}${n.toLocaleString("ko-KR")}` });
   }
   if (!out.length && BODY.test(t)) out.push({ grain: "body", label: GRAIN_LABEL.body, text: t });
   if (!out.length && DIARY.test(t)) out.push({ grain: "words", label: GRAIN_LABEL.words, text: t.replace(DIARY, "").trim() });
@@ -261,7 +266,7 @@ export type TodoInput = { title: string; dueDate?: string; dueTime?: string };
 
 /** 할 일 영수증: 「세탁소 들르기 · 내일 10:00 — 되돌리기」(제목은 말줄임, 어디에는 늘 보인다) */
 export function todoReceipt(w: TodoWhen, r: { todo: { id: number; title: string } }): LineOutcome {
-  return { kind: "receipt", what: r.todo.title, where: shortWhen(w.when) || "할 일", undo: { kind: "todo", id: r.todo.id }, open: "#/today" };
+  return { kind: "receipt", what: r.todo.title, where: shortWhen(w.when) || tr("shell.intentTodo"), undo: { kind: "todo", id: r.todo.id }, open: "#/today" };
 }
 /** 영수증 언제 낱말 줄이기 — 「다음 주 월요일 15:30」 → 「다음 주 월 15:30」(제목에 자리를 더 준다). 요일만이면 그대로 */
 export const shortWhen = (when: string): string => (/^(다음|이번)\s*주 /.test(when) ? when.replace(/([일월화수목금토])요일/, "$1") : when);
@@ -322,26 +327,40 @@ export function commandReceipt(o: CommandOutcome): LineOutcome | null {
 }
 
 /** 기록 앱 key → 삶의 결 이름(docs/design.md §6 렌즈 낱말). 모르는 앱(내가 만든 것)은 「기록」 */
-const APP_GRAIN: Record<string, string> = {
-  ledger: "돈",
-  workout: "몸",
-  meal: "먹은 것",
-  diary: "글",
-  memo: "글",
-  reading: "읽은 것",
-  travel: "다닌 곳",
-  photos: "사진",
-  videos: "영상 글",
-  calendar: "일정",
+type GrainId = "money" | "body" | "food" | "words" | "read" | "photo" | "place" | "video" | "calendar" | "other";
+const APP_GRAIN: Record<string, GrainId> = {
+  ledger: "money",
+  workout: "body",
+  meal: "food",
+  diary: "words",
+  memo: "words",
+  reading: "read",
+  travel: "place",
+  photos: "photo",
+  videos: "video",
+  calendar: "calendar",
 };
 /** 갈래 순서(렌즈 줄 순서) */
-const GRAIN_ORDER = ["돈", "몸", "먹은 것", "글", "읽은 것", "사진", "다닌 곳", "영상 글", "일정", "기록"];
-export const grainNameOf = (app: string): string => APP_GRAIN[app] ?? "기록";
+const GRAIN_ORDER: readonly GrainId[] = ["money", "body", "food", "words", "read", "photo", "place", "video", "calendar", "other"];
+const GRAIN_NAME: Record<GrainId, () => string> = {
+  money: () => tr("shell.grainMoney"),
+  body: () => tr("shell.grainBody"),
+  food: () => tr("shell.grainFood"),
+  words: () => tr("shell.grainWords"),
+  read: () => tr("shell.grainRead"),
+  photo: () => tr("shell.grainPhoto"),
+  place: () => tr("shell.grainPlace"),
+  video: () => tr("shell.grainVideo"),
+  calendar: () => tr("shell.grainCalendar"),
+  other: () => tr("shell.grainOther"),
+};
+const grainOf = (app: string): GrainId => APP_GRAIN[app] ?? "other";
+export const grainNameOf = (app: string): string => GRAIN_NAME[grainOf(app)]();
 /** core 레지스트리의 기록 앱 이름(낡은 이름) → app key — 명령 길 notice 에서 갈래만 뽑을 때 */
-const LABEL_APP: Record<string, string> = { 가계부: "ledger", 식사: "meal", 운동: "workout", 일기: "diary", 메모: "memo", 독서: "reading", 여행: "travel", 사진: "photos", "영상 글": "videos", 캘린더: "calendar" };
+const LABEL_APP: Record<string, string> = { 가계부: "ledger", 식사: "meal", 운동: "workout", 일기: "diary", 메모: "memo", 독서: "reading", 여행: "travel", 사진: "photos", "영상 글": "videos", 캘린더: "calendar" }; // i18n-ignore — core notice 의 한국어 앱 이름 읽기
 /** 「가계부(…) · 식사(…)에 넣었어요」 → ["ledger","meal"] (명령 API 결과는 made 를 주지 않아서 — open-items) */
 export function appsOfNotice(notice: string): string[] {
-  const head = notice.split("에 넣었어요")[0] ?? "";
+  const head = notice.split("에 넣었어요")[0] ?? ""; // i18n-ignore — core notice 의 한국어 앱 이름 읽기
   const out: string[] = [];
   let depth = 0;
   let cur = "";
@@ -356,8 +375,8 @@ export function appsOfNotice(notice: string): string[] {
   return out.map((l) => LABEL_APP[l] ?? l);
 }
 const grainsLine = (apps: string[]): string => {
-  const names = [...new Set(apps.map(grainNameOf))].sort((a, b) => GRAIN_ORDER.indexOf(a) - GRAIN_ORDER.indexOf(b));
-  return names.length ? `${names.join("·")}에 넣었어요` : "기록에 넣었어요";
+  const names = [...new Set(apps.map(grainOf))].sort((a, b) => GRAIN_ORDER.indexOf(a) - GRAIN_ORDER.indexOf(b)).map((g) => GRAIN_NAME[g]());
+  return names.length ? tr("shell.savedTo", { names: names.join("·") }) : tr("shell.savedToRecords");
 };
 
 /**
@@ -365,7 +384,7 @@ const grainsLine = (apps: string[]): string => {
  * 서버 notice(「가계부(지출 12,000원 …) · 식사(…)에 넣었어요」)는 쓰지 않는다 — made 의 갈래(app)만 뽑아 화면에서 짓는다.
  */
 export function lineReceipt(r: LineSendResult): LineOutcome {
-  if (!r.ok) return { kind: "fail", text: "어디에 넣을지 못 알아들었어요" };
+  if (!r.ok) return { kind: "fail", text: tr("shell.lineNotUnderstood") };
   return { kind: "receipt", what: grainsLine(r.made.map((m) => m.app)), undo: { kind: "line", id: r.line.id }, open: "#/records" };
 }
 
@@ -426,19 +445,19 @@ function toChat(text: string, context: AskContext, deps: LineDeps): LineOutcome 
 export async function undoReceipt(u: Undo, api: Pick<typeof lineApi, "undoCommand" | "undoLine" | "undoTodo" | "undoPhoto"> = lineApi): Promise<string> {
   if (u.kind === "local") {
     u.run();
-    return "되돌렸어요";
+    return tr("shell.undone");
   }
   if (u.kind === "photo") {
     await api.undoPhoto(u.id);
-    return "사진을 뺐어요";
+    return tr("shell.photoRemoved");
   }
-  if (u.kind === "command") return (await api.undoCommand(u.id)).notice || "되돌렸어요";
+  if (u.kind === "command") return (await api.undoCommand(u.id)).notice || tr("shell.undone");
   if (u.kind === "line") {
     const r = await api.undoLine(u.id);
-    return r.deleted > 0 ? `되돌렸어요 · ${r.deleted}개 지움` : "되돌렸어요";
+    return r.deleted > 0 ? tr("shell.undoneDeleted", { count: r.deleted }) : tr("shell.undone");
   }
   await api.undoTodo(u.id);
-  return "할 일을 지웠어요";
+  return tr("shell.todoRemoved");
 }
 
 /** DispatchReply 를 시험이 쓰도록 다시 내보낸다 */

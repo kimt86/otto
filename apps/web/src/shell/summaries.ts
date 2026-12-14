@@ -66,13 +66,14 @@ export function orderProjects(ps: ContentsProject[]): ContentsProject[] {
   return [...ps].sort((a, b) => rank(a) - rank(b));
 }
 
-const SLOT_WORD: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
+// records/book todaySlots 가 한국어 끼니 낱말로 견준다(화면 낱말은 records 자리가 바꾼다)
+const SLOT_WORD: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" }; // i18n-ignore
 
 /** 기록장 리드와 같은 「아직 없는 것」 — 오늘 끼니(meal) + core 빈 곳(/api/records/gaps) + 지금 시각 */
 export async function recordAsk(now: number = Date.now()): Promise<string[]> {
   const date = todayIso(now);
   const [g, m] = await Promise.all([recordsApi.gaps(date), recordsApi.list("meal", { from: date, to: date, limit: 50 })]);
-  const meals = m.records.map((r) => ({ id: `meal:${r.id}`, lens: "food", date, title: "", raw: { word: SLOT_WORD[String(r.slot ?? "")] ?? "간식" } }));
+  const meals = m.records.map((r) => ({ id: `meal:${r.id}`, lens: "food", date, title: "", raw: { word: SLOT_WORD[String(r.slot ?? "")] ?? "간식" } })); // i18n-ignore
   return askWords(todaySlots(meals, g.gaps, new Date(now).getHours()));
 }
 

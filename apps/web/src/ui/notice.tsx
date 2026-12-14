@@ -4,6 +4,7 @@
 // - Skeleton: 글자(「불러오는 중」) 대신 가는 괘선 자리(화면 읽기에만 이름). 반짝이지 않는다.
 import type { ReactNode } from "react";
 import "./quiet.css";
+import { useT } from "../i18n.ts";
 
 type Tone = "amber" | "red" | "accent" | "green";
 
@@ -11,10 +12,11 @@ type Tone = "amber" | "red" | "accent" | "green";
 const needs = (tone: Tone | undefined) => tone === "amber" || tone === "red";
 
 export function Banner({ tone = "amber", children, action, className }: { tone?: Tone; icon?: string; children: ReactNode; action?: ReactNode; className?: string }) {
+  const t = useT();
   return (
     <div className={`note${className ? ` ${className}` : ""}`} role={tone === "red" ? "alert" : "status"}>
       <p className="note__text t-caption">
-        {needs(tone) && <span className="note__flag">확인 필요</span>}
+        {needs(tone) && <span className="note__flag">{t("common.needsCheck")}</span>}
         {children}
       </p>
       {action !== undefined && <div className="note__action">{action}</div>}
@@ -23,10 +25,11 @@ export function Banner({ tone = "amber", children, action, className }: { tone?:
 }
 
 export function Callout({ tone, children, className }: { tone?: "red" | "amber"; icon?: string; children: ReactNode; className?: string }) {
+  const t = useT();
   return (
     <div className={`note${className ? ` ${className}` : ""}`}>
       <p className="note__text t-caption">
-        {needs(tone) && <span className="note__flag">확인 필요</span>}
+        {needs(tone) && <span className="note__flag">{t("common.needsCheck")}</span>}
         {children}
       </p>
     </div>
@@ -47,7 +50,9 @@ export function Empty({ title, children, actions, className }: { icon?: string; 
  * 불러오는 동안의 자리: 가는 괘선 줄(높이는 그릴 것과 비슷하게). lines 를 주면 줄 여러 개, 마지막 줄이 짧다.
  * 높이는 React style(CSSOM)로 넣는다 — CSP(style-src 'self')에 걸리지 않는다.
  */
-export function Skeleton({ height = 16, width, lines, label = "불러오는 중", className }: { height?: number; width?: number | string; lines?: number; label?: string; className?: string }) {
+export function Skeleton({ height = 16, width, lines, label: given, className }: { height?: number; width?: number | string; lines?: number; label?: string; className?: string }) {
+  const t = useT();
+  const label = given ?? t("common.loading");
   if (lines && lines > 1)
     return (
       <div className={`quiet-wait${className ? ` ${className}` : ""}`} role="status" aria-label={label}>

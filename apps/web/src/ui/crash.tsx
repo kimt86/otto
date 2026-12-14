@@ -5,6 +5,7 @@
 import { Component, type ReactNode } from "react";
 import { reportClientCrash } from "../api.ts";
 import { Gate } from "./gate.tsx";
+import { t } from "../i18n.ts";
 
 const KEY = "otto-chunk-reload";
 
@@ -64,12 +65,12 @@ export class Crash extends Component<Props, { error: Error | null; key: string |
     const chunk = isChunkError(error);
     return (
       <Gate
-        sentence={chunk ? "새 버전이 나왔어요." : "이 화면을 그리다 멈췄어요."}
-        sub={chunk ? "열어 둔 앱이 옛 버전이라 이 화면을 못 불러왔어요. 다시 불러오면 새 버전으로 열려요." : "기록은 그대로 있어요. 다시 불러와도 계속되면 아래 글을 알려 주세요."}
-        action="다시 불러오기"
+        sentence={chunk ? t("common.crashNewVersion") : t("common.crashStopped")}
+        sub={chunk ? t("common.crashNewVersionSub") : t("common.crashStoppedSub")}
+        action={t("common.reload")}
         onAction={() => location.reload()}
         second={{
-          label: "홈으로",
+          label: t("common.goHome"),
           onClick: () => {
             this.setState({ error: null });
             location.hash = this.props.home;

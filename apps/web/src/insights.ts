@@ -1,10 +1,11 @@
 // 대화 정리 #/now/talks(docs/insights.md)의 계산(순수 함수). 화면은 들은 것 대화 지면(heard/talk-page.tsx).
 // 기간 칩 → 한국 날짜 범위, 목록을 날짜 머리로 묶기, 항목 수 글, 할 일 줄의 상태(올릴 수 있나·승인 기다림 등). 시각은 모두 한국 시각.
 import { localDay, localHm } from "@otto/shared/tz";
+import { t } from "./i18n.ts";
+import { monthParam, weekdayLong, weekdayShort } from "./today/dates.ts";
 import type { GlanceTalk, InsightCounts, InsightDetail, InsightTodo } from "./api.ts";
 
 const DAY_MS = 86_400_000;
-const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const kstDate = (ms: number) => localDay(ms);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
@@ -13,10 +14,10 @@ export { TALKS_HASH } from "./nav.ts";
 
 export type RangeKey = "today" | "yesterday" | "7d" | "30d" | "day";
 export const RANGES: { key: Exclude<RangeKey, "day">; label: string }[] = [
-  { key: "today", label: "오늘" },
-  { key: "yesterday", label: "어제" },
-  { key: "7d", label: "7일" },
-  { key: "30d", label: "30일" },
+  { key: "today", get label() { return t("today.rangeToday"); } },
+  { key: "yesterday", get label() { return t("today.rangeYesterday"); } },
+  { key: "7d", get label() { return t("today.range7d"); } },
+  { key: "30d", get label() { return t("today.range30d"); } },
 ];
 export const DEFAULT_RANGE: RangeKey = "7d";
 
@@ -39,10 +40,10 @@ export function rangeDates(r: RangeKey, now: number, day?: string | null): { fro
 
 /** 2026-10-20 → "10월 20일 화요일"(오늘·어제면 앞에) */
 export function dayLabel(d: string, now: number): string {
-  const t = new Date(`${d}T00:00:00Z`);
-  const base = `${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 ${DAYS[t.getUTCDay()]}요일`;
+  const x = new Date(`${d}T00:00:00Z`);
+  const base = t("today.dateLong", { m: monthParam(x.getUTCMonth() + 1), d: x.getUTCDate(), wd: weekdayLong(x.getUTCDay()) });
   const today = kstDate(now);
-  return d === today ? `오늘, ${base}` : d === addDays(today, -1) ? `어제, ${base}` : base;
+  return d === today ? t("today.todayComma", { date: base }) : d === addDays(today, -1) ? t("today.yesterdayComma", { date: base }) : base;
 }
 
 /** 목록(새 것부터)을 시작한 한국 날짜로 묶는다 — 순서는 그대로 */
@@ -61,21 +62,31 @@ export function byDay<T extends Pick<GlanceTalk, "startedAt">>(talks: T[]): { da
 export function countsText(c: InsightCounts | null | undefined): string {
   if (!c) return "";
   return [
-    c.decisions && `결정 ${c.decisions}`,
-    c.todos && `할 일 ${c.todos}`,
-    c.questions && `질문 ${c.questions}`,
-    c.hints && `힌트 ${c.hints}`,
+    c.decisions && t("today.countDecisions", { count: c.decisions }),
+    c.todos && t("today.countTodos", { count: c.todos }),
+    c.questions && t("today.countQuestions", { count: c.questions }),
+    c.hints && t("today.countHints", { count: c.hints }),
   ]
     .filter(Boolean)
     .join(", ");
 }
 
-export const WHO: Record<InsightTodo["who"], string> = { me: "나", other: "다른 사람", unknown: "누가 할지 모름" };
+export const WHO: Record<InsightTodo["who"], string> = {
+  get me() {
+    return t("today.whoMe");
+  },
+  get other() {
+    return t("today.whoOther");
+  },
+  get unknown() {
+    return t("today.whoUnknown");
+  },
+};
 
 /** 2026-10-22 → 10/22(목) */
 export function dueShort(d: string): string {
-  const t = new Date(`${d}T00:00:00Z`);
-  return `${t.getUTCMonth() + 1}/${t.getUTCDate()}(${DAYS[t.getUTCDay()]})`;
+  const x = new Date(`${d}T00:00:00Z`);
+  return `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${weekdayShort(x.getUTCDay())})`;
 }
 
 /** 근거 시각 14:05 */
@@ -85,19 +96,19 @@ export const refTime = (iso: string) => localHm(Date.parse(iso));
  * 상세의 항목 정리 상태 글 + "다시 정리" 버튼을 띄울지. "정리 중"은 서버가 실제로 줄에 세웠을 때(pending)만 —
  * 한 번 실패해 기다림(retry)·두 번 실패(failed)·정리할 것 없음(빈 항목)은 다른 글과 다시 정리. 끝나지 않은 묶음·짧은 묶음은 null(요약 자리 글로 충분).
  */
-export function insightsNote(t: Pick<InsightDetail, "state" | "insightsState" | "retryAt" | "canRetry" | "insights">): { text: string; retry: boolean } | null {
-  if (t.state !== "done") return null;
-  const retry = t.canRetry;
-  switch (t.insightsState) {
+export function insightsNote(x: Pick<InsightDetail, "state" | "insightsState" | "retryAt" | "canRetry" | "insights">): { text: string; retry: boolean } | null {
+  if (x.state !== "done") return null;
+  const retry = x.canRetry;
+  switch (x.insightsState) {
     case "pending":
-      return { text: "AI 가 항목을 정리하는 중… (잠시 뒤 채워집니다)", retry: false };
+      return { text: t("today.insPending"), retry: false };
     case "retry":
-      return { text: `항목 정리에 실패했습니다 — ${t.retryAt ? `${refTime(t.retryAt)}쯤 ` : ""}저절로 다시 해 봅니다.`, retry };
+      return { text: x.retryAt ? t("today.insRetryAt", { time: refTime(x.retryAt) }) : t("today.insRetry"), retry };
     case "failed":
-      return { text: retry ? "항목 정리에 두 번 실패했습니다 — 원문을 보거나 다시 정리해 보세요." : "항목을 정리하지 못했습니다(AI 연결 없음) — 원문을 보세요.", retry };
+      return { text: retry ? t("today.insFailedRetry") : t("today.insFailed"), retry };
     case "ready": {
-      const i = t.insights;
-      return i && i.points.length + i.decisions.length + i.todos.length + i.questions.length === 0 ? { text: "결정·할 일·질문으로 정리할 것이 없는 대화입니다.", retry } : null;
+      const i = x.insights;
+      return i && i.points.length + i.decisions.length + i.todos.length + i.questions.length === 0 ? { text: t("today.insEmpty"), retry } : null;
     }
     default:
       return null;

@@ -25,15 +25,15 @@ export function googlePhase(g: GoogleStatus | null, waiting: boolean): GooglePha
 export function phaseBadge(phase: GooglePhase, g: GoogleStatus | null): { label: string; tone: Tone } {
   switch (phase) {
     case "unconfigured":
-      return { label: "준비 안 됨", tone: "gray" };
+      return { label: t("me.phaseUnconfigured"), tone: "gray" };
     case "waiting":
-      return { label: "기다리는 중", tone: "blue" };
+      return { label: t("me.phaseWaiting"), tone: "blue" };
     case "connected":
-      return { label: "연결됨", tone: "green" };
+      return { label: t("me.phaseConnected"), tone: "green" };
     case "broken":
-      return { label: g?.connectedAt ? "끊김" : "연결 실패", tone: "red" };
+      return { label: g?.connectedAt ? t("me.phaseBroken") : t("me.phaseFailed"), tone: "red" };
     case "disconnected":
-      return { label: "연결 안 됨", tone: "gray" };
+      return { label: t("me.phaseDisconnected"), tone: "gray" };
   }
 }
 

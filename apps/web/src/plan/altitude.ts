@@ -1,7 +1,8 @@
 // 계획 「고도」(docs/design.md §5.2·§6-3)의 순수 셈 — 층 차례·고도 눈금, 기간 한 줄, 줄기(lane·마디·이음), 점 줄·주 눈금·열두 달 띠, 상한 한 마디.
 // 화면(plan-view.tsx)은 이것만 부르고, 시험은 DOM 없이 이것을 본다. 자료 뜻은 plan-api.ts·plan-model.ts.
 import { isCheck, type Goal, type Level, type PlanOverview } from "./plan-api.ts";
-import { slotView, type Slot } from "./plan-model.ts";
+import { language, t } from "../i18n.ts";
+import { monthWord, slotView, type Slot } from "./plan-model.ts";
 
 // ── 층과 고도 눈금 ─────────────────────────────
 
@@ -10,10 +11,30 @@ export type LayerId = Slot | "life";
 /** 고도 눈금 칸(오른쪽 가장자리): 주 · 달 · 해 · 생 */
 export type Altitude = "week" | "month" | "year" | "life";
 export const ALTITUDES: readonly { id: Altitude; label: string }[] = [
-  { id: "week", label: "주" },
-  { id: "month", label: "달" },
-  { id: "year", label: "해" },
-  { id: "life", label: "생" },
+  {
+    id: "week",
+    get label() {
+      return t("plan.altWeek");
+    },
+  },
+  {
+    id: "month",
+    get label() {
+      return t("plan.altMonth");
+    },
+  },
+  {
+    id: "year",
+    get label() {
+      return t("plan.altYear");
+    },
+  },
+  {
+    id: "life",
+    get label() {
+      return t("plan.altLife");
+    },
+  },
 ];
 /** 층 → 눈금 칸(다가오는 해는 「해」) */
 export const altitudeOf = (l: LayerId): Altitude => (l === "nextYear" ? "year" : l);
@@ -39,36 +60,36 @@ const DAY_MS = 86_400_000;
 const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
 export const daysBetween = (a: string, b: string): number => Math.round((ms(b) - ms(a)) / DAY_MS);
 const md = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
-const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
-export const weekdayOf = (d: string): string => WEEKDAY[new Date(ms(d)).getUTCDay()]!;
+/** 요일 이름(글 묶음 plan.weekdays — 쉼표로 일~토) */
+export const weekdayOf = (d: string): string => t("plan.weekdays").split(",")[new Date(ms(d)).getUTCDay()]!;
 
-/** 고유어 날 수(하루~열흘), 그 밖은 「N일」 */
-const NATIVE_DAYS = ["", "하루", "이틀", "사흘", "나흘", "닷새", "엿새", "이레", "여드레", "아흐레", "열흘"];
-export const dayWord = (n: number): string => NATIVE_DAYS[n] ?? `${n}일`;
+/** 고유어 날 수(하루~열흘 — 한국어만), 그 밖은 「N일」(영어는 늘 「N days」) */
+const NATIVE_DAYS = ["", "하루", "이틀", "사흘", "나흘", "닷새", "엿새", "이레", "여드레", "아흐레", "열흘"]; // i18n-ignore — 한국어 고유어 셈
+export const dayWord = (n: number): string => (language() === "ko" ? NATIVE_DAYS[n] : undefined) ?? t("plan.days", { count: n });
 
 /** 남은 날 한 줄: 「나흘 남음」 · 끝나는 날이면 「오늘 끝나요」 · 지났으면 「끝남」 */
 export function leftText(end: string, today: string): string {
   const n = daysBetween(today, end);
-  if (n < 0) return "끝남";
-  if (n === 0) return "오늘 끝나요";
-  return `${dayWord(n)} 남음`;
+  if (n < 0) return t("plan.ended");
+  if (n === 0) return t("plan.endsToday");
+  return t("plan.left", { days: dayWord(n) });
 }
 
 /** 층 머리 아래 caption: 「12.7 – 12.13 · 나흘 남음」 · 「12월 · 22일 남음」 · 「2026 · 23일 남음」 */
 export function periodLine(level: Level, period: { start: string; end: string }, today: string): string {
-  const head = level === "week" ? `${md(period.start)} – ${md(period.end)}` : level === "month" ? `${Number(period.start.slice(5, 7))}월` : period.start.slice(0, 4);
+  const head = level === "week" ? `${md(period.start)} – ${md(period.end)}` : level === "month" ? monthWord(Number(period.start.slice(5, 7))) : period.start.slice(0, 4);
   if (today < period.start) {
     const n = daysBetween(today, period.start);
-    return `${head} · ${n <= 10 ? dayWord(n) : `${n}일`} 뒤 시작`;
+    return t("plan.startsIn", { head, days: n <= 10 ? dayWord(n) : t("plan.days", { count: n }) });
   }
   return `${head} · ${leftText(period.end, today)}`;
 }
 
 // ── 세는 말 ─────────────────────────────
 
-const NATIVE = ["영", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
-/** 고유어 개수(열까지), 그 밖은 「11개」 */
-export const countWord = (n: number): string => NATIVE[n] ?? `${n}개`;
+const NATIVE = ["영", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉", "열"]; // i18n-ignore — 한국어 고유어 셈
+/** 고유어 개수(열까지 — 한국어만), 그 밖은 「11개」(영어는 숫자) */
+export const countWord = (n: number): string => (language() === "ko" ? NATIVE[n] : undefined) ?? t("plan.countN", { count: n });
 
 /** 받침이 있나(마지막 글자가 한글일 때만 본다, 숫자·로마자는 받침 없음으로) */
 export function hasBatchim(word: string): boolean {
@@ -76,10 +97,10 @@ export function hasBatchim(word: string): boolean {
   if (c < 0xac00 || c > 0xd7a3) return false;
   return (c - 0xac00) % 28 !== 0;
 }
-const copula = (w: string) => `${w}${hasBatchim(w) ? "이에요" : "예요"}`;
+const copula = (w: string) => `${w}${hasBatchim(w) ? "이에요" : "예요"}`; // i18n-ignore — 한국어 받침 따라 붙는 말
 
-/** 상한 한 마디: 「이번 주 목표가 여섯이에요. 하나 내려놓을까요?」 */
-export const capSentence = (label: string, count: number): string => `${label} 목표가 ${copula(countWord(count))}. 하나 내려놓을까요?`;
+/** 상한 한 마디: 「이번 주 목표가 여섯이에요. 하나 내려놓을까요?」(영어 「This week has 6 goals. Let one go?」) */
+export const capSentence = (label: string, count: number): string => t("plan.capSentence", { label, word: language() === "ko" ? copula(countWord(count)) : countWord(count) });
 
 // ── 줄기 ─────────────────────────────
 // 목표마다 마디가 있고, 묶인 위 목표로 선이 이어진다. 올해(와 다가오는 해) 목표는 인생 방향 문장으로 이어진다(인생 문장이 있을 때).
@@ -182,9 +203,10 @@ export function counts(g: Goal): { current: number; target: number; over: boolea
 
 /** 돈은 만 단위로 줄인다: 92,000 → 「9.2만」, 350,000 → 「35만」 */
 export function shortWon(n: number): string {
+  if (language() !== "ko") return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
   if (Math.abs(n) < 10_000) return n.toLocaleString("ko-KR");
   const v = Math.round((n / 10_000) * 10) / 10;
-  return `${v.toLocaleString("ko-KR")}만`;
+  return `${v.toLocaleString("ko-KR")}만`; // i18n-ignore — 한국어 만 단위(영어는 위 compact)
 }
 
 /** 진척 글의 세 쪽: 「12.5/80km」 → ["12.5", "80", "km"]. 원은 만 단위로 줄인다 */
@@ -195,6 +217,7 @@ export function progressParts(g: Goal): [string, string, string] | null {
   if (i < 0) return [text, "", ""];
   const m = /^([\d.,]+)(.*)$/.exec(text.slice(i + 1));
   const [target, unit] = m ? [m[1]!, m[2]!] : [text.slice(i + 1), ""];
+  // i18n-ignore — 「원」은 core 가 준 단위 값(비교만)
   if (unit === "원" && g.progress.target >= 10_000) return [g.progress.current === null ? text.slice(0, i) : shortWon(g.progress.current), shortWon(g.progress.target), "원"];
   return [text.slice(0, i), target, unit];
 }
@@ -221,7 +244,7 @@ export function parentLine(ov: PlanOverview, g: Goal): string | null {
   if (!g.parentId) return null;
   const p = goalsOnPage(ov).find((x) => x.id === g.parentId);
   if (!p) return null;
-  const where = p.level === "month" ? `${Number(p.periodStart.slice(5, 7))}월` : p.periodStart.slice(0, 4);
+  const where = p.level === "month" ? monthWord(Number(p.periodStart.slice(5, 7))) : p.periodStart.slice(0, 4);
   return `↑ ${where}: ${p.text}`;
 }
 

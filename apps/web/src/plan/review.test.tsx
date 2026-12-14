@@ -374,3 +374,33 @@ describe("J4-2 — 편지와 표가 같은 말, 조사 줄바꿈", () => {
     expect(glueParticles(t).map((x) => x.text).join("")).toBe(t);
   });
 });
+
+describe("영어판(O-51 ②-2b) — 편지와 지면", () => {
+  it("영어 편지는 조사·고유어 없이 영어 문장, 목표 글만 따온다. 지면 글에도 목표 글 밖 한글이 없다", async () => {
+    const { setLanguage } = await import("@otto/shared/i18n");
+    const { addBundle } = await import("../i18n.ts");
+    addBundle("en", (await import("@otto/shared/i18n/en/all-web")).default);
+    setLanguage("en");
+    try {
+      const r = review(
+        "week",
+        { early: true, daysLeft: 4 },
+        { early: true, daysLeft: 4, missed: [missed("g1", "run", { current: 1, target: 3, unit: "" }), missed("g2", "journal", { current: 2, target: 5, unit: "entries" })] },
+      );
+      const letter = letterOf(r, TODAY);
+      expect(letter.split("\n")[0]).toBe("4 days to go. You reached “책 한 권 읽기”.");
+      expect(letter).toContain("“run” has 2 to go. “journal” has 3 entries to go.");
+      expect(letter).toContain("Let's look back together Sunday evening.");
+      expect(letterTo(review("week", { periodStart: "2026-11-30", periodEnd: "2026-12-06" }))).toBe("Dear first week of December,");
+      for (const step of [0, 1, 2, 3]) {
+        const h = html(review("week", { early: false, daysLeft: 0 }), step)
+          .replace(/<!-- -->/g, "")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/책 한 권 읽기|운동 4번|일기 5번|방 정리|운동 3번|운동|체크 전|지금 속도로는 3번쯤이에요\.|화요일에 가장 많이 끝냈어요\.|이번 주 한 일이 어느 달 목표에도 닿지 않았어요\./g, "");
+        expect(h).not.toMatch(/[가-힣]/);
+      }
+    } finally {
+      setLanguage("ko");
+    }
+  });
+});

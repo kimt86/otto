@@ -5,11 +5,22 @@
 import { useEffect, useRef, useState } from "react";
 import { NotFoundError } from "../api.ts";
 import { Button, Masthead, OttoDot, WordLinks } from "../design/index.ts";
+import { t, useT } from "../i18n.ts";
 import { dailyApi, dayKo, type DailyApi, type DiaryDraft, type DraftSentence } from "./daily-api.ts";
 import "./daily.css";
 
 export const MOODS = ["🥰", "😊", "🙂", "😌", "😐", "😔", "😢", "😣", "😡", "😴", "🤩", "🤔"];
-const SRC_NAME = { answer: "내 답", record: "기록", heard: "들은 대화" } as const;
+const SRC_NAME: Record<DraftSentence["src"], string> = {
+  get answer() {
+    return t("today.srcAnswer");
+  },
+  get record() {
+    return t("today.srcRecord");
+  },
+  get heard() {
+    return t("today.srcHeard");
+  },
+};
 
 interface Line extends DraftSentence {
   key: number;
@@ -18,6 +29,7 @@ interface Line extends DraftSentence {
 }
 
 export function DiaryDraftScreen({ day, api = dailyApi, onError = () => {} }: { day: string; api?: DailyApi; onError?: (e: unknown) => void }) {
+  const t = useT();
   const [draft, setDraft] = useState<DiaryDraft | null>(null);
   const [missing, setMissing] = useState(false);
   const err = useRef(onError);
@@ -35,7 +47,7 @@ export function DiaryDraftScreen({ day, api = dailyApi, onError = () => {} }: { 
     return (
       <div className="diary-draft">
         <main className="d-page diary-draft__page">
-          <p className="t-lead">{dayKo(day)} 일기 초안이 없어요. 그날 답이 없었거나 7일이 지나 지웠어요.</p>
+          <p className="t-lead">{t("today.draftMissing", { day: dayKo(day) })}</p>
         </main>
       </div>
     );
@@ -51,6 +63,7 @@ export function DiaryDraftScreen({ day, api = dailyApi, onError = () => {} }: { 
 }
 
 export function DiaryDraftBody({ draft, api = dailyApi, onError = () => {}, onChange = () => {} }: { draft: DiaryDraft; api?: DailyApi; onError?: (e: unknown) => void; onChange?: (d: DiaryDraft) => void }) {
+  const t = useT();
   const seq = useRef(0);
   const [lines, setLines] = useState<Line[]>(() => draft.sentences.map((s) => ({ ...s, key: ++seq.current, edited: false })));
   const [mood, setMood] = useState<string | null>(draft.mood);
@@ -83,37 +96,37 @@ export function DiaryDraftBody({ draft, api = dailyApi, onError = () => {}, onCh
 
   return (
     <div className="diary-draft" data-screen="diary-draft">
-      <main className="d-page diary-draft__page" aria-label={`${dayKo(draft.day)} 일기 초안`}>
+      <main className="d-page diary-draft__page" aria-label={t("today.draftOf", { day: dayKo(draft.day) })}>
         {/* 「← 오늘」은 틀의 뒤로 줄(shell BackLine)이 그린다 — 여기서 또 그리면 폰에 둘이 보였다(O-29 판정) */}
-        <Masthead eyebrow="일기 초안 · 내 말로 모은 것" title={dayKo(draft.day)} size="display" />
+        <Masthead eyebrow={t("today.draftEyebrow")} title={dayKo(draft.day)} size="display" />
         <p className="t-body diary-draft__lead">
           {done
-            ? "일기에 넣었어요. 기록 › 글에서 다시 고칠 수 있어요."
+            ? t("today.draftDone")
             : draft.status === "skipped"
-              ? "버린 초안이에요."
-              : "오늘 답과 기록, 들은 대화를 그대로 모아 붙였어요. 내 말이 아니면 고치거나 빼 주세요. 확정해야 일기에 들어가요."}
+              ? t("today.draftSkipped")
+              : t("today.draftLead")}
         </p>
         {draft.note && !done && <p className="t-caption diary-draft__note">{draft.note}</p>}
         <ol className="diary-lines" data-lines>
           {lines.map((l, i) => (
             <li key={l.key} className="diary-line" data-src={l.src}>
               <span className={`t-caption diary-line__src diary-line__src--${l.edited ? "mine" : l.src}`}>
-                {l.edited ? "고침" : SRC_NAME[l.src]}
-                {l.quote ? <span className="diary-line__quote">인용</span> : null}
+                {l.edited ? t("today.edited") : SRC_NAME[l.src]}
+                {l.quote ? <span className="diary-line__quote">{t("today.quote")}</span> : null}
               </span>
               <textarea
                 className="diary-line__text"
                 rows={1}
                 value={l.text}
                 disabled={locked || !!done}
-                aria-label={`${i + 1}번째 문장 — ${SRC_NAME[l.src]}`}
+                aria-label={t("today.sentenceLabel", { n: i + 1, src: SRC_NAME[l.src] })}
                 onChange={(e) => {
                   const v = e.target.value;
                   setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, text: v, edited: true } : x)));
                 }}
               />
               {!locked && !done ? (
-                <button type="button" className="diary-line__del" aria-label={`${i + 1}번째 문장 빼기`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                <button type="button" className="diary-line__del" aria-label={t("today.sentenceRemove", { n: i + 1 })} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
                   ×
                 </button>
               ) : (
@@ -125,15 +138,16 @@ export function DiaryDraftBody({ draft, api = dailyApi, onError = () => {}, onCh
         {!locked && !done && (
           <p className="diary-draft__add">
             <button type="button" className="d-word" onClick={() => setLines((ls) => [...ls, { text: "", src: "answer", refs: [], quote: false, key: ++seq.current, edited: true }])}>
-              <span className="d-word__text">+ 문장 더하기</span>
+              <span className="d-word__text">{t("today.addSentence")}</span>
             </button>
           </p>
         )}
         <p className="t-caption diary-draft__count" data-count>
-          {chars}자{quotes ? ` · 들은 말 ${quotes}개` : ""}
+          {t("today.charCount", { count: chars })}
+          {quotes ? t("today.quotesCount", { count: quotes }) : ""}
         </p>
-        <p className="t-label">기분</p>
-        <ul className="diary-moods" role="group" aria-label="기분">
+        <p className="t-label">{t("today.mood")}</p>
+        <ul className="diary-moods" role="group" aria-label={t("today.mood")}>
           {MOODS.map((m) => (
             <li key={m}>
               <button type="button" className="diary-mood" aria-pressed={mood === m} disabled={locked || !!done} onClick={() => setMood((x) => (x === m ? null : m))}>
@@ -143,18 +157,18 @@ export function DiaryDraftBody({ draft, api = dailyApi, onError = () => {}, onCh
           ))}
         </ul>
         {done ? (
-          <WordLinks items={[{ label: "기록 › 글에서 보기", href: "#/records/words", seal: true }, { label: "오늘로", href: "#/today" }]} />
+          <WordLinks items={[{ label: t("today.viewInWords"), href: "#/records/words", seal: true }, { label: t("today.toToday"), href: "#/today" }]} />
         ) : !locked ? (
           <div className="diary-draft__acts">
             <Button onClick={confirm} busy={busy} disabled={!chars}>
-              확정해서 일기에 넣기
+              {t("today.confirmDraft")}
             </Button>
-            <WordLinks items={[{ label: "버리기", onClick: discard, disabled: busy }]} />
+            <WordLinks items={[{ label: t("today.draftDiscard"), onClick: discard, disabled: busy }]} />
           </div>
         ) : null}
         {draft.sources.length > 0 && (
-          <section className="diary-draft__sources" aria-label="재료">
-            <p className="t-label">재료 · 초안이 기댄 것</p>
+          <section className="diary-draft__sources" aria-label={t("today.sources")}>
+            <p className="t-label">{t("today.sourcesHead")}</p>
             <ul>
               {draft.sources.map((s) => (
                 <li key={s.id} className="t-caption">

@@ -1,6 +1,8 @@
 // 설정 리듬 칸(U30)의 모델: 칸 목록, 칸 값 읽기, 칸 하나 고침 → PUT /api/settings/rhythm 조각. 화면(settings.tsx RhythmCard)은 이것만 부른다
 // (apps/web 시험엔 DOM 이 없어 단추 일을 함수로 뗌 — NOTES 함정).
 import { wallClock } from "@otto/shared/tz";
+import { t } from "./i18n.ts";
+import { monthDay } from "./today/dates.ts";
 import type { RhythmPatch, RhythmSettings, RhythmState } from "./api.ts";
 
 export type RhythmField = "weekdayBriefing" | "weekdayWrap" | "weekendBriefing" | "weekendWrap" | "quietFrom" | "quietTo" | "suggestCap";
@@ -13,16 +15,29 @@ export interface RhythmFieldDef {
 }
 
 export const RHYTHM_FIELDS: RhythmFieldDef[] = [
-  { id: "weekdayBriefing", label: "아침 브리핑", kind: "time", group: "weekday" },
-  { id: "weekdayWrap", label: "저녁 정리", kind: "time", group: "weekday" },
-  { id: "weekendBriefing", label: "아침 브리핑", kind: "time", group: "weekend" },
-  { id: "weekendWrap", label: "저녁 정리", kind: "time", group: "weekend" },
-  { id: "quietFrom", label: "시작", kind: "time", group: "quiet" },
-  { id: "quietTo", label: "끝", kind: "time", group: "quiet" },
-  { id: "suggestCap", label: "하루 권유", kind: "count", group: "cap" },
+  { id: "weekdayBriefing", get label() { return t("today.rhyBriefing"); }, kind: "time", group: "weekday" },
+  { id: "weekdayWrap", get label() { return t("today.rhyWrap"); }, kind: "time", group: "weekday" },
+  { id: "weekendBriefing", get label() { return t("today.rhyBriefing"); }, kind: "time", group: "weekend" },
+  { id: "weekendWrap", get label() { return t("today.rhyWrap"); }, kind: "time", group: "weekend" },
+  { id: "quietFrom", get label() { return t("today.rhyStart"); }, kind: "time", group: "quiet" },
+  { id: "quietTo", get label() { return t("today.rhyEnd"); }, kind: "time", group: "quiet" },
+  { id: "suggestCap", get label() { return t("today.rhyCap"); }, kind: "count", group: "cap" },
 ];
 
-export const RHYTHM_GROUP_LABEL: Record<RhythmFieldDef["group"], string> = { weekday: "평일", weekend: "주말", quiet: "조용 시간", cap: "하루 상한" };
+export const RHYTHM_GROUP_LABEL: Record<RhythmFieldDef["group"], string> = {
+  get weekday() {
+    return t("today.rhyWeekday");
+  },
+  get weekend() {
+    return t("today.rhyWeekend");
+  },
+  get quiet() {
+    return t("today.rhyQuiet");
+  },
+  get cap() {
+    return t("today.rhyCapGroup");
+  },
+};
 
 /** 하루 권유 상한 고르기 칸(0~10) */
 export const CAP_CHOICES = Array.from({ length: 11 }, (_, i) => i);
@@ -78,7 +93,7 @@ export type SaveResult = { ok: true; state: RhythmState } | { ok: false; error: 
 export async function saveRhythmField(a: { saveRhythm: (p: RhythmPatch) => Promise<RhythmState> }, current: RhythmSettings, f: RhythmField, raw: string): Promise<SaveResult | null> {
   if (fieldValue(current, f) === raw.trim()) return null;
   const patch = patchFor(f, raw);
-  if (!patch) return { ok: false, error: f === "suggestCap" ? "0~20 사이 숫자" : "시각은 HH:MM" };
+  if (!patch) return { ok: false, error: f === "suggestCap" ? t("today.rhyErrCap") : t("today.rhyErrTime") };
   try {
     return { ok: true, state: await a.saveRhythm(patch) };
   } catch (e) {
@@ -116,7 +131,7 @@ export async function commitDraft(drafts: RhythmDrafts, f: RhythmField, save: (f
 export function nextLine(state: RhythmState): string {
   const f = (iso: string) => {
     const d = wallClock(Date.parse(iso));
-    return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+    return `${monthDay(d.getUTCMonth() + 1, d.getUTCDate())} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
   };
-  return `다음 브리핑 ${f(state.next.briefing)}, 다음 정리 ${f(state.next.wrap)}`;
+  return t("today.rhyNext", { briefing: f(state.next.briefing), wrap: f(state.next.wrap) });
 }

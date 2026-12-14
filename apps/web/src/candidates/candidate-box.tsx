@@ -3,27 +3,37 @@
 // 부품은 상태 없다(목록·누르는 중 번호를 prop 으로). 단추 일은 candidateActions — 시험은 이것을 가짜 API 로 부른다.
 // 넣기·버리기는 pending 줄에만 단추가 있다(이미 넣은·버린 줄은 표시만 — U44 대화 상세는 모든 상태를 보인다).
 import { wallClock } from "@otto/shared/tz";
+import { t, useT } from "../i18n.ts";
 import { talkHash } from "../nav.ts";
+import { monthDay, monthParam, weekdayShort } from "../today/dates.ts";
 import { Button } from "../ui/button.tsx";
 import type { Candidate, CandidatesApi } from "./candidates-api.ts";
 import "./candidates.css";
 
-const KIND_KO: Record<Candidate["kind"], string> = { todo: "할 일", promise: "약속", record: "기록" };
+const KIND_KO: Record<Candidate["kind"], string> = {
+  get todo() {
+    return t("today.kindTodo");
+  },
+  get promise() {
+    return t("today.kindPromise");
+  },
+  get record() {
+    return t("today.kindRecord");
+  },
+};
 export const candidateKindText = (k: Candidate["kind"]) => KIND_KO[k] ?? k;
-
-const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 「어느 대화에서 나왔나」 한 줄: "12월 8일(화) 14:05 대화, 주간 회의" · 대화가 없으면(손으로 넣은 후보) null */
 export function candidateSource(c: Pick<Candidate, "talk">): string | null {
   if (!c.talk) return null;
-  const t = Date.parse(c.talk.startedAt);
-  const when = Number.isNaN(t)
+  const ms = Date.parse(c.talk.startedAt);
+  const when = Number.isNaN(ms)
     ? null
     : (() => {
-        const d = wallClock(t);
-        return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${DAYS[d.getUTCDay()]}) ${d.toISOString().slice(11, 16)}`;
+        const d = wallClock(ms);
+        return t("today.candWhen", { m: monthParam(d.getUTCMonth() + 1), d: d.getUTCDate(), wd: weekdayShort(d.getUTCDay()), time: d.toISOString().slice(11, 16) });
       })();
-  const head = when ? `${when} 대화` : "대화";
+  const head = when ? t("today.talkAt", { when }) : t("today.talk");
   return c.talk.title ? `${head}, ${c.talk.title}` : head;
 }
 
@@ -32,7 +42,7 @@ export function candidateMeta(c: Pick<Candidate, "kind" | "dueDate" | "dueTime" 
   const parts: string[] = [candidateKindText(c.kind)];
   if (c.dueDate) {
     const [, m, d] = c.dueDate.split("-");
-    parts.push(`${Number(m)}월 ${Number(d)}일${c.dueTime ? ` ${c.dueTime}` : ""}`);
+    parts.push(`${monthDay(Number(m), Number(d))}${c.dueTime ? ` ${c.dueTime}` : ""}`);
   }
   if (c.projectName) parts.push(c.projectName);
   return parts.join(", ");
@@ -75,13 +85,21 @@ export function candidateActions(
   };
 }
 
-const STATUS_KO: Record<Candidate["status"], string> = { pending: "", accepted: "넣음", dropped: "버림" };
+const STATUS_KO: Record<Candidate["status"], string> = {
+  pending: "",
+  get accepted() {
+    return t("today.candAccepted");
+  },
+  get dropped() {
+    return t("today.candDropped");
+  },
+};
 
 export function CandidateBox({
   items,
   act,
   busy = null,
-  empty = "기다리는 후보가 없어요",
+  empty,
   showSource = true,
 }: {
   /** null 이면 받는 중 */
@@ -92,11 +110,12 @@ export function CandidateBox({
   /** 대화 상세 안에서는 출처 줄이 그 대화라 끈다(U44) */
   showSource?: boolean;
 }) {
-  if (!items) return <p className="cand-muted" data-block="candidate-box">후보를 불러오는 중…</p>;
+  const t = useT();
+  if (!items) return <p className="cand-muted" data-block="candidate-box">{t("today.candLoading")}</p>;
   if (!items.length)
     return (
       <p className="cand-muted" data-block="candidate-box">
-        {empty}
+        {empty ?? t("today.candEmpty")}
       </p>
     );
   return (
@@ -117,10 +136,10 @@ export function CandidateBox({
             {c.status === "pending" ? (
               <div className="cand-row__acts">
                 <Button size="sm" variant="secondary" icon="plus" busy={busy === c.id} disabled={busy !== null} data-cand-accept={c.id} onClick={() => void act.accept(c.id)}>
-                  넣기
+                  {t("today.candAdd")}
                 </Button>
                 <Button size="sm" variant="ghost" icon="x" disabled={busy !== null} data-cand-drop={c.id} onClick={() => void act.drop(c.id)}>
-                  버리기
+                  {t("today.candDrop")}
                 </Button>
               </div>
             ) : (

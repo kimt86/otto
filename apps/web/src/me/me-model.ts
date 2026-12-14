@@ -1,18 +1,18 @@
 // 「나와 OTTO」(docs/design.md §5.7)의 계산 — 순수 함수만. 화면은 me.tsx.
 // 줄 = 이름 + 오른쪽 지금 값. 값 글은 여기서 짓는다(시험이 그대로 본다).
 import { localDay, wallClock } from "@otto/shared/tz";
-import { t } from "../i18n.ts";
+import { language, t } from "../i18n.ts";
 import type { BrainSelection, BrainStatus, CcHost, GoogleStatus, MemoryData, PushState, RhythmSettings, Settings } from "../api.ts";
 import type { SettingsGroup } from "../nav.ts";
 
 /** 묶음 여섯(§5.7). 순서 그대로 그린다 */
 export const ME_GROUPS = [
-  { id: "know", label: "OTTO 가 아는 나" },
-  { id: "rhythm", label: "리듬" },
-  { id: "links", label: "연결" },
-  { id: "look", label: "모양" },
-  { id: "account", label: "계정·사용량" },
-  { id: "more", label: "고급" },
+  { id: "know", get label() { return t("me.groupKnow"); } },
+  { id: "rhythm", get label() { return t("me.groupRhythm"); } },
+  { id: "links", get label() { return t("me.groupLinks"); } },
+  { id: "look", get label() { return t("me.groupLook"); } },
+  { id: "account", get label() { return t("me.groupAccount"); } },
+  { id: "more", get label() { return t("me.groupMore"); } },
 ] as const;
 export type MeGroup = (typeof ME_GROUPS)[number]["id"];
 
@@ -61,14 +61,14 @@ export const SECTION_ROW: Record<SettingsGroup, MeRowId> = {
 // ── 리듬 ─────────────────────────────────────────
 
 /** 「평일 07:30 · 주말 09:00」 */
-export const pairValue = (weekday: string, weekend: string): string => (weekday === weekend ? `매일 ${weekday}` : `평일 ${weekday} · 주말 ${weekend}`);
+export const pairValue = (weekday: string, weekend: string): string => (weekday === weekend ? t("me.daily", { time: weekday }) : t("me.weekdayWeekend", { weekday, weekend }));
 
 export function rhythmValues(s: RhythmSettings): Record<"briefing" | "wrap" | "quiet" | "cap", string> {
   return {
     briefing: pairValue(s.weekday.briefing, s.weekend.briefing),
     wrap: pairValue(s.weekday.wrap, s.weekend.wrap),
     quiet: `${s.quiet.from} – ${s.quiet.to}`,
-    cap: s.suggestCap === 0 ? "권하지 않음" : `하루 ${s.suggestCap}번까지`,
+    cap: s.suggestCap === 0 ? t("me.capNone") : t("me.capPerDay", { count: s.suggestCap }),
   };
 }
 
@@ -118,55 +118,55 @@ export interface LinkWord {
 
 export function googleWord(g: GoogleStatus | null | undefined, loaded: boolean): LinkWord {
   if (!loaded) return { word: "", tone: "dim" };
-  if (!g || !g.clientConfigured) return { word: "준비하기", tone: "word" };
-  if (g.needsReconnect) return { word: "끊김 · 다시 연결", tone: "seal" };
-  if (g.connected) return { word: "이어짐", tone: "ink" };
-  if (g.lastError) return { word: "끊김", tone: "seal" };
-  return { word: "연결하기", tone: "word" };
+  if (!g || !g.clientConfigured) return { word: t("me.wordSetUp"), tone: "word" };
+  if (g.needsReconnect) return { word: t("me.wordBrokenReconnect"), tone: "seal" };
+  if (g.connected) return { word: t("me.wordLive"), tone: "ink" };
+  if (g.lastError) return { word: t("me.wordBroken"), tone: "seal" };
+  return { word: t("me.wordConnect"), tone: "word" };
 }
 
 export function hostsWord(hosts: Pick<CcHost, "connected">[] | null): LinkWord {
   if (hosts === null) return { word: "", tone: "dim" };
-  if (!hosts.length) return { word: "더하기", tone: "word" };
+  if (!hosts.length) return { word: t("me.wordAdd"), tone: "word" };
   const live = hosts.filter((h) => h.connected).length;
-  if (live === hosts.length) return { word: hosts.length === 1 ? "이어짐" : `이어짐 ${live}`, tone: "ink" };
-  if (live === 0) return { word: "끊김", tone: "seal" };
-  return { word: `이어짐 ${live} · 끊김 ${hosts.length - live}`, tone: "seal" };
+  if (live === hosts.length) return { word: hosts.length === 1 ? t("me.wordLive") : t("me.wordLiveN", { count: live }), tone: "ink" };
+  if (live === 0) return { word: t("me.wordBroken"), tone: "seal" };
+  return { word: t("me.wordLiveBroken", { live, broken: hosts.length - live }), tone: "seal" };
 }
 
 export function asideWord(available: boolean | null): LinkWord {
   if (available === null) return { word: "", tone: "dim" };
-  return available ? { word: "이어짐", tone: "ink" } : { word: "꺼짐", tone: "dim" };
+  return available ? { word: t("me.wordLive"), tone: "ink" } : { word: t("me.wordOff"), tone: "dim" };
 }
 
 export function glassesWord(g: { devices: { connected: boolean }[]; live: unknown } | null): LinkWord {
   if (!g) return { word: "", tone: "dim" };
   // core /api/g2 의 live 는 지금 이어진 연결의 배열 — 빈 배열([])도 참이라 「듣는 중」으로 읽히면 들은 것(「연결 안 됨」)과 어긋난다
-  if (Array.isArray(g.live) ? g.live.length > 0 : !!g.live) return { word: "듣는 중", tone: "ink" };
-  if (g.devices.some((d) => d.connected)) return { word: "이어짐", tone: "ink" };
-  if (g.devices.length) return { word: "쉬는 중", tone: "dim" };
-  return { word: "연결하기", tone: "word" };
+  if (Array.isArray(g.live) ? g.live.length > 0 : !!g.live) return { word: t("me.wordListening"), tone: "ink" };
+  if (g.devices.some((d) => d.connected)) return { word: t("me.wordLive"), tone: "ink" };
+  if (g.devices.length) return { word: t("me.wordResting"), tone: "dim" };
+  return { word: t("me.wordConnect"), tone: "word" };
 }
 
 export function healthWord(s: { configured: boolean } | null | undefined): LinkWord {
   if (s === undefined) return { word: "", tone: "dim" };
-  if (s === null) return { word: "없음", tone: "dim" };
-  return s.configured ? { word: "이어짐", tone: "ink" } : { word: "연결하기", tone: "word" };
+  if (s === null) return { word: t("me.wordNone"), tone: "dim" };
+  return s.configured ? { word: t("me.wordLive"), tone: "ink" } : { word: t("me.wordConnect"), tone: "word" };
 }
 
 export function mcpWord(m: { tokens: unknown[]; live: { subscribed: boolean } } | null | undefined): LinkWord {
   if (m === undefined) return { word: "", tone: "dim" };
-  if (m === null) return { word: "없음", tone: "dim" };
-  if (m.live.subscribed) return { word: "읽는 중", tone: "ink" };
-  if (m.tokens.length) return { word: `토큰 ${m.tokens.length}`, tone: "ink" };
-  return { word: "토큰 만들기", tone: "word" };
+  if (m === null) return { word: t("me.wordNone"), tone: "dim" };
+  if (m.live.subscribed) return { word: t("me.wordReading"), tone: "ink" };
+  if (m.tokens.length) return { word: t("me.wordTokens", { count: m.tokens.length }), tone: "ink" };
+  return { word: t("me.wordMakeToken"), tone: "word" };
 }
 
 export function pushWord(state: PushState | null, mine: boolean, supported: boolean): LinkWord {
-  if (!supported) return { word: "이 화면에선 못 켬", tone: "dim" };
+  if (!supported) return { word: t("me.wordPushUnsupported"), tone: "dim" };
   if (!state) return { word: "", tone: "dim" };
-  if (mine) return { word: state.devices.length > 1 ? `이 기기 켜짐 · 모두 ${state.devices.length}` : "이 기기 켜짐", tone: "ink" };
-  return { word: "켜기", tone: "word" };
+  if (mine) return { word: state.devices.length > 1 ? t("me.wordPushOnAll", { count: state.devices.length }) : t("me.wordPushOn"), tone: "ink" };
+  return { word: t("me.wordTurnOn"), tone: "word" };
 }
 
 // ── OTTO 가 아는 나 ─────────────────────────────────
@@ -174,12 +174,12 @@ export function pushWord(state: PushState | null, mine: boolean, supported: bool
 /** 기억 줄 값: 「12가지 · 이번 주 새로 3」 */
 export function factsValue(d: Pick<MemoryData, "facts"> | null, recent: number): string {
   if (!d) return "";
-  if (!d.facts.length) return "아직 없음";
-  return recent ? `${d.facts.length}가지 · 이번 주 새로 ${recent}` : `${d.facts.length}가지`;
+  if (!d.facts.length) return t("me.noneYet");
+  return recent ? t("me.factsRecent", { count: d.facts.length, recent }) : t("me.facts", { count: d.facts.length });
 }
 
 export const coreValue = (d: Pick<MemoryData, "core" | "coreChars"> | null): string =>
-  !d ? "" : d.core.length ? `${d.core.length}개 · ${d.coreChars.toLocaleString("ko-KR")}자` : "아직 없음";
+  !d ? "" : d.core.length ? t("me.coreValue", { count: d.core.length, chars: d.coreChars.toLocaleString(language() === "ko" ? "ko-KR" : "en-US") }) : t("me.noneYet");
 
 /** 「12.9 03:30」 (주인 시간대) */
 export function shortWhen(iso: string | null | undefined): string {
@@ -191,29 +191,50 @@ export function shortWhen(iso: string | null | undefined): string {
 
 // ── 모양 ─────────────────────────────────────────
 
-export const THEME_WORD = { time: "시간 따라", light: "밝은", dark: "어두운", system: "기기 따라" } as const;
-export const TEXT_WORD = { normal: "보통", large: "크게" } as const;
+export const THEME_WORD = {
+  get time() {
+    return t("me.themeTime");
+  },
+  get light() {
+    return t("me.themeLight");
+  },
+  get dark() {
+    return t("me.themeDark");
+  },
+  get system() {
+    return t("me.themeSystem");
+  },
+};
+export const TEXT_WORD = {
+  get normal() {
+    return t("me.textNormal");
+  },
+  get large() {
+    return t("me.textLarge");
+  },
+};
 
 // ── 고급 ─────────────────────────────────────────
 
 export function policyValue(s: Pick<Settings, "actions" | "policy"> | null): LinkWord {
   if (!s) return { word: "", tone: "dim" };
-  if (s.policy.error || s.policy.unknownAutoApprove.length) return { word: "확인 필요", tone: "seal" };
+  if (s.policy.error || s.policy.unknownAutoApprove.length) return { word: t("me.needsCheck"), tone: "seal" };
   const writes = s.actions.filter((a) => a.kind === "write");
   const auto = writes.filter((a) => a.mode === "auto").length;
-  return { word: auto ? `쓰기 ${writes.length} · 바로 ${auto}` : `쓰기 ${writes.length} · 모두 물음`, tone: "ink" };
+  return { word: auto ? t("me.policyAuto", { count: writes.length, auto }) : t("me.policyAllAsk", { count: writes.length }), tone: "ink" };
 }
 
 /** 허락 받기 묶음(§5.7) — 쓰는 일을 어디에 쓰는지로 나눈다. 순서 그대로 그린다 */
+// strip 은 core 가 주는 일 이름(한국어)의 앞머리를 뗀다 — 영어 이름이면 영어 앞머리도 뗀다
 const POLICY_GROUPS: { label: string; test: (id: string) => boolean; strip: string[] }[] = [
-  { label: "일정", test: (id) => id.startsWith("google.calendar_"), strip: ["일정 "] },
-  { label: "할 일", test: (id) => id.startsWith("google.tasks_"), strip: ["할 일 "] },
-  { label: "메일", test: (id) => id.startsWith("google.gmail_"), strip: ["메일 "] },
+  { get label() { return t("me.policyCalendar"); }, test: (id) => id.startsWith("google.calendar_"), strip: ["일정 ", "Calendar "] }, // i18n-ignore
+  { get label() { return t("me.policyTasks"); }, test: (id) => id.startsWith("google.tasks_"), strip: ["할 일 ", "Tasks "] }, // i18n-ignore
+  { get label() { return t("me.policyMail"); }, test: (id) => id.startsWith("google.gmail_"), strip: ["메일 ", "Gmail "] }, // i18n-ignore
   { label: "Drive", test: (id) => id.startsWith("google.drive_"), strip: ["Drive "] },
-  { label: "문서", test: (id) => id.startsWith("google.docs_"), strip: ["문서 "] },
-  { label: "시트", test: (id) => id.startsWith("google.sheets_"), strip: ["시트 "] },
+  { get label() { return t("me.policyDocs"); }, test: (id) => id.startsWith("google.docs_"), strip: ["문서 ", "Docs "] }, // i18n-ignore
+  { get label() { return t("me.policySheets"); }, test: (id) => id.startsWith("google.sheets_"), strip: ["시트 ", "Sheets "] }, // i18n-ignore
   { label: "Claude Code", test: (id) => id.startsWith("claude_code.") || id === "otto.account_switch", strip: ["Claude Code "] },
-  { label: "OTTO 기록", test: () => true, strip: [] },
+  { get label() { return t("me.policyOtto"); }, test: () => true, strip: [] },
 ];
 
 export interface PolicyGroup {
@@ -240,7 +261,7 @@ export function policyGroups(actions: { id: string; kind: string; label: string;
 // ── OTTO 가 한 일 ─────────────────────────────────
 
 /** 하는 이: 나 · Claude Code · 터미널, 그 밖(core·agent·정책·만료)은 모두 OTTO */
-export const auditActor = (actor: string): string => ({ me: "나", cc: "Claude Code", terminal: "터미널" })[actor] ?? "OTTO";
+export const auditActor = (actor: string): string => ({ me: t("me.actorMe"), cc: "Claude Code", terminal: t("me.actorTerminal") })[actor] ?? "OTTO";
 
 /** 최근 먼저 */
 export const auditSorted = <T extends { ts: string; id: number }>(rows: T[]): T[] => [...rows].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts) || b.id - a.id);
@@ -250,10 +271,10 @@ const kstDay = (ms: number) => localDay(ms);
 /** 줄 값: 「오늘 2 · 마지막 11:14」, 오늘 없으면 「마지막 12.8 18:30」 */
 export function auditValue(rows: { ts: string; id: number }[] | null, now: number): string {
   if (!rows) return "";
-  if (!rows.length) return "아직 없음";
+  if (!rows.length) return t("me.noneYet");
   const last = auditSorted(rows)[0]!;
   const today = rows.filter((r) => kstDay(Date.parse(r.ts)) === kstDay(now)).length;
-  return today ? `오늘 ${today} · 마지막 ${shortWhen(last.ts).split(" ")[1]}` : `마지막 ${shortWhen(last.ts)}`;
+  return today ? t("me.auditToday", { count: today, time: shortWhen(last.ts).split(" ")[1] ?? "" }) : t("me.auditLast", { when: shortWhen(last.ts) });
 }
 
 // ── 두뇌(O-51 ①) ─────────────────────────────────
@@ -261,16 +282,16 @@ export function auditValue(rows: { ts: string; id: number }[] | null, now: numbe
 /** 두뇌 줄 값: 기본(두 역할 Claude)이면 「Claude」, 아니면 역할마다 짧게 */
 export function brainWord(b: BrainStatus | null | undefined): LinkWord {
   if (b === undefined) return { word: "", tone: "dim" };
-  if (b === null) return { word: "없음", tone: "dim" };
+  if (b === null) return { word: t("me.wordNone"), tone: "dim" };
   const short = (s: BrainSelection) =>
     s.provider === "claude-sdk"
       ? "Claude"
       : s.provider === "openai-compatible"
-        ? (b.presets["openai-compatible"].find((p) => p.id === s.preset)?.label ?? "OpenAI 호환")
+        ? (b.presets["openai-compatible"].find((p) => p.id === s.preset)?.label ?? t("me.providerOpenAiShort"))
         : (b.presets.cli.find((p) => p.id === s.preset)?.label.split("(")[0] ?? "CLI");
   const chat = short(b.selection.chat);
   const light = short(b.selection.light);
-  return { word: chat === light ? chat : `대화 ${chat} · 묻기 ${light}`, tone: "ink" };
+  return { word: chat === light ? chat : t("me.brainSplit", { chat, light }), tone: "ink" };
 }
 
 /** 두뇌 고르기 칸(글자 그대로) */

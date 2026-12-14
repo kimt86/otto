@@ -2,6 +2,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./icon.tsx";
 import { OttoDot, type OttoState } from "./otto-dot.tsx";
+import { useT } from "../i18n.ts";
 
 export interface WordLinkProps {
   label: ReactNode;
@@ -124,13 +125,14 @@ export function EmptyLine({
   /** display 크기(화면 전체가 빌 때) */
   big?: boolean;
 }) {
+  const t = useT();
   return (
     <div className={`d-empty${big ? " d-empty--big" : ""}`}>
       <p className={big ? "t-display d-empty__sentence" : "t-lead d-empty__sentence"}>{sentence}</p>
       {sub !== undefined && <p className="t-body d-empty__sub">{sub}</p>}
       {action !== undefined && <div className="d-empty__action">{action}</div>}
       {examples && examples.length > 0 && (
-        <ul className="d-empty__examples" aria-label="예시">
+        <ul className="d-empty__examples" aria-label={t("common.examples")}>
           {examples.map((x) => (
             <li key={x}>
               <button type="button" className="d-empty__example t-body" onClick={() => onExample?.(x)}>
@@ -145,12 +147,13 @@ export function EmptyLine({
 }
 
 /** 빈 자리: ink-3 점선 줄 「일기 — 아직」. 누르면 OTTO 줄에 「일기: 」 */
-export function SlotLine({ label, hint = "아직", onFill }: { label: string; hint?: string; onFill?: (prefix: string) => void }) {
+export function SlotLine({ label, hint, onFill }: { label: string; hint?: string; onFill?: (prefix: string) => void }) {
+  const t = useT();
   return (
     <button type="button" className="d-slot" onClick={() => onFill?.(`${label}: `)}>
       <span className="d-slot__label t-body">{label}</span>
       <span className="d-slot__fill" aria-hidden="true" />
-      <span className="d-slot__hint t-caption">{hint}</span>
+      <span className="d-slot__hint t-caption">{hint ?? t("common.notYet")}</span>
     </button>
   );
 }
@@ -184,16 +187,17 @@ export function Receipt({
   ttlMs?: number;
   onExpire?: () => void;
 }) {
+  const t = useT();
   const expire = useRef(onExpire);
   expire.current = onExpire;
   useEffect(() => {
     if (!floating) return;
-    const t = setTimeout(() => expire.current?.(), ttlMs);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => expire.current?.(), ttlMs);
+    return () => clearTimeout(timer);
   }, [floating, ttlMs]);
   const body = (
     <span className="d-receipt__what">
-      {fail && <span className="t-label t-seal d-receipt__fail">확인 필요</span>}
+      {fail && <span className="t-label t-seal d-receipt__fail">{t("common.needsCheck")}</span>}
       <span className="t-ui">{what}</span>
       {where !== undefined && <span className="t-caption d-receipt__where"> · {where}</span>}
     </span>
@@ -211,24 +215,24 @@ export function Receipt({
         {onUndo && !fail && (
           <button type="button" className="d-receipt__act" onClick={onUndo}>
             <Icon name="undo" size={16} />
-            되돌리기
+            {t("common.undo")}
           </button>
         )}
         {fail && onRetry && (
           <button type="button" className="d-receipt__act d-receipt__act--seal" onClick={onRetry}>
-            다시
+            {t("common.retry")}
           </button>
         )}
         {confirm && (
           <>
             <button type="button" className="d-receipt__act d-receipt__act--seal" onClick={confirm.onYes}>
-              {confirm.yes ?? "넣기"}
+              {confirm.yes ?? t("common.confirmYes")}
             </button>
             <span className="d-words__sep" aria-hidden="true">
               ·
             </span>
             <button type="button" className="d-receipt__act" onClick={confirm.onNo}>
-              {confirm.no ?? "그만"}
+              {confirm.no ?? t("common.confirmNo")}
             </button>
           </>
         )}

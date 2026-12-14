@@ -6,16 +6,44 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Button, Field, Icon, Lead, OttoDot, WordLink, WordLinks } from "../design/index.ts";
+import { language, t, useT } from "../i18n.ts";
 import { dayWord } from "./altitude.ts";
-import { PLAN_HASH, reviewHash } from "./plan-model.ts";
+import { monthWord, PLAN_HASH, reviewHash } from "./plan-model.ts";
 import { reviewApi, type Choice, type MissedGoal, type PendingReview, type Review, type ReviewApi, type ReviewLevel } from "./review-api.ts";
 import "./plan.css";
 
-export const CHOICE_TEXT: Record<Choice, string> = { carry: "이어가기", shrink: "줄이기", drop: "내려놓기" };
-const CHOICE_DONE: Record<Choice, string> = { carry: "이어가기로 했어요", shrink: "줄이기로 했어요", drop: "내려놓았어요" };
-const LEVEL_WORD: Record<ReviewLevel, string> = { week: "주", month: "달" };
-const LAST_DAY: Record<ReviewLevel, string> = { week: "일요일", month: "말일" };
-export const STEPS = ["한 것", "못 이룬 것", "다음 목표", "알게 된 것"] as const;
+export const CHOICE_TEXT: Record<Choice, string> = {
+  get carry() {
+    return t("plan.choiceCarry");
+  },
+  get shrink() {
+    return t("plan.choiceShrink");
+  },
+  get drop() {
+    return t("plan.letGo");
+  },
+};
+const CHOICE_DONE: Record<Choice, string> = {
+  get carry() {
+    return t("plan.choseCarry");
+  },
+  get shrink() {
+    return t("plan.choseShrink");
+  },
+  get drop() {
+    return t("plan.dropped");
+  },
+};
+const LEVEL_WORD: Record<ReviewLevel, string> = {
+  get week() {
+    return t("plan.weekWord");
+  },
+  get month() {
+    return t("plan.monthWord");
+  },
+};
+/** 네 걸음 이름(지금 언어로) */
+export const reviewSteps = (): readonly string[] => [t("plan.stepDone"), t("plan.stepMissed"), t("plan.stepNext"), t("plan.stepLearned")];
 
 /** 중간 보기인가 — 응답 맨 위 칸 먼저, 없으면 초안 칸 */
 export const isEarly = (r: Review): boolean => r.status !== "done" && (r.early ?? r.draft.early ?? false);
@@ -44,28 +72,39 @@ export function endsWithBatchim(text: string): boolean {
   if (/[0-9]/.test(c)) return "013678".includes(c);
   return false;
 }
-const topic = (w: string) => (endsWithBatchim(w) ? "은" : "는");
-const object = (w: string) => (endsWithBatchim(w) ? "을" : "를");
+// ── 편지의 한국어 문법(받침 따라 붙는 말·고유어 셈) — 일부러 한국어. 영어는 아래 *En 짝을 쓴다 ──
+const topic = (w: string) => (endsWithBatchim(w) ? "은" : "는"); // i18n-ignore
+const object = (w: string) => (endsWithBatchim(w) ? "을" : "를"); // i18n-ignore
 
-const NATIVE = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+const NATIVE = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉", "열"]; // i18n-ignore
 /** 세는 말 앞 꼴(한 번 · 두 편 · 세 장) */
-const NATIVE_MOD = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
-const COUNTERS = new Set(["번", "편", "개", "권", "장", "끼", "곳", "명"]);
+const NATIVE_MOD = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"]; // i18n-ignore
+const COUNTERS = new Set(["번", "편", "개", "권", "장", "끼", "곳", "명"]); // i18n-ignore
 /** 남은·모자란 양: 세는 말이면 「두 번」, 잰 단위면 「12.5km」, 없으면 고유어(열까지) */
-const amount = (n: number, unit: string): string => {
+const amountKo = (n: number, unit: string): string => {
   const v = Math.round(n * 10) / 10;
   const small = Number.isInteger(v) && v >= 1 && v <= 10;
   if (unit && COUNTERS.has(unit)) return small ? `${NATIVE_MOD[v]} ${unit}` : `${v.toLocaleString("ko-KR")}${unit}`;
   if (unit) return `${v.toLocaleString("ko-KR")}${unit}`;
-  return small ? NATIVE[v]! : `${v}개`;
+  return small ? NATIVE[v]! : `${v}개`; // i18n-ignore
 };
+/** 영어 양: 「2 runs」 대신 단위를 그대로 붙인다(「12.5 km」 · 「2」) */
+const amountEn = (n: number, unit: string): string => {
+  const v = (Math.round(n * 10) / 10).toLocaleString("en-US");
+  return unit ? `${v} ${unit}` : v;
+};
+const amount = (n: number, unit: string): string => (language() === "ko" ? amountKo(n, unit) : amountEn(n, unit));
 /** 「A」, 「B」와 「C」 — 마지막 둘은 와/과로 잇는다 */
-const joinAnd = (xs: string[]): string => {
+const joinAndKo = (xs: string[]): string => {
   if (xs.length < 2) return xs.join("");
   const head = xs.slice(0, -1);
   const prev = head[head.length - 1]!;
-  return `${head.join(", ")}${endsWithBatchim(prev.replace(/[「」]/g, "")) ? "과" : "와"} ${xs[xs.length - 1]}`;
+  return `${head.join(", ")}${endsWithBatchim(prev.replace(/[「」]/g, "")) ? "과" : "와"} ${xs[xs.length - 1]}`; // i18n-ignore
 };
+/** “A”, “B” and “C” */
+const joinAndEn = (xs: string[]): string => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${t("plan.and")} ${xs[xs.length - 1]}`);
+/** 편지 속 목표 이름: 한국어는 「목표」+은/는, 영어는 “goal” */
+const quoteTopic = (s: string): string => (language() === "ko" ? `「${s}」${topic(s)}` : `“${s}”`);
 type DoneGoal = Review["draft"]["done"]["goals"][number];
 
 /** 진척 글 「3/4」 · 「12.4/50km」 · 「12,000/300,000원」 읽기. 「끝냄」·「?/2」처럼 못 읽으면 null */
@@ -81,7 +120,7 @@ export function parseProgress(text: string): { current: number; target: number; 
  *  못 읽는 진척(체크 목표 「끝냄」)과 「원」 목표(쓰는 돈 상한 — 목표값 이하가 이룸일 수 있다)는 core 판단을 믿는다 */
 export function reachedGoal(g: Pick<DoneGoal, "progress">): boolean {
   const p = parseProgress(g.progress);
-  if (!p || p.unit === "원") return true;
+  if (!p || p.unit === "원") return true; // i18n-ignore — core 진척 글의 단위 값
   return p.current >= p.target;
 }
 
@@ -127,13 +166,13 @@ const addDaysIso = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z
 /** 그 기간을 부르는 말: 「이번 주」 · 「지난 주」 · 그보다 앞이면 「그 주」(달도 같게) */
 export function periodWord(r: Pick<Review, "level" | "periodStart" | "periodEnd">, today: string = localToday()): string {
   const w = LEVEL_WORD[r.level];
-  if (today >= r.periodStart && today <= r.periodEnd) return `이번 ${w}`;
+  if (today >= r.periodStart && today <= r.periodEnd) return t("plan.periodThis", { w });
   if (today > r.periodEnd) {
     const prevEnd = r.level === "week" ? addDaysIso(today, -7) : addDaysIso(`${today.slice(0, 8)}01`, -1);
-    if (r.periodEnd >= (r.level === "week" ? addDaysIso(prevEnd, -6) : `${prevEnd.slice(0, 8)}01`) && r.periodStart <= prevEnd) return `지난 ${w}`;
-    return `그 ${w}`;
+    if (r.periodEnd >= (r.level === "week" ? addDaysIso(prevEnd, -6) : `${prevEnd.slice(0, 8)}01`) && r.periodStart <= prevEnd) return t("plan.periodLast", { w });
+    return t("plan.periodThat", { w });
   }
-  return `이번 ${w}`;
+  return t("plan.periodThis", { w });
 }
 
 /** OTTO 가 쓰는 편지(규칙 글 — 모델 없음). 쌍점 나열·「0개」 없이 문장으로: 남은 날 → 이룬 것 → 못 이룬 것(남은·모자란 양) → 맺음.
@@ -145,49 +184,55 @@ export function letterOf(r: Review, today?: string): string {
   const word = periodWord(r, today);
   const paras: string[] = [];
   const head: string[] = [];
-  if (early) head.push(`${dayWord(daysLeft)} 남았어요.`);
+  const ko = language() === "ko";
+  if (early) head.push(t("plan.letterDaysLeft", { days: dayWord(daysLeft) }));
   // 이룬 목표는 센 값이 목표값 이상인 것만 — 표의 솔색(이룸)과 같은 조건(reachedGoal)
   const reached = d.done.goals.filter(reachedGoal);
-  const won = reached.map((g) => `「${g.text}」`);
+  const won = reached.map((g) => (ko ? `「${g.text}」` : `“${g.text}”`));
   if (won.length) {
     const last = reached[reached.length - 1]!.text;
-    head.push(`${joinAnd(won)}${object(last)} 이뤘어요.`);
+    head.push(t("plan.letterWon", { list: ko ? `${joinAndKo(won)}${object(last)}` : joinAndEn(won) }));
   }
   if (head.length) paras.push(head.join(" "));
   // 끝냄으로 두었지만 목표값에 못 미친 것 — 이뤘다고 하지 않고 모자란 양을 말한다
   const short = d.done.goals.flatMap((g) => {
     const p = reachedGoal(g) ? null : parseProgress(g.progress);
-    return p ? [`「${g.text}」${topic(g.text)} ${amount(p.target - p.current, shortUnit(g, p))} 모자란 채로 끝냈어요.`] : [];
+    return p ? [t("plan.letterEndedShort", { q: quoteTopic(g.text), amount: amount(p.target - p.current, shortUnit(g, p)) })] : [];
   });
   const miss = d.missed.slice(0, LETTER_MISSED).map((m) => {
-    const q = `「${m.text}」${topic(m.text)}`;
-    if (m.decided) return `${q} ${m.decided.choice === "carry" ? "이어가기로 했어요" : m.decided.choice === "shrink" ? "줄여서 이어가기로 했어요" : "내려놓았어요"}.`;
-    if (!m.measurable || m.current === null || m.target === null) return early ? `${q} 아직이에요.` : `${q} 끝내지 못했어요.`;
+    const q = quoteTopic(m.text);
+    if (m.decided) return m.decided.choice === "carry" ? t("plan.letterCarry", { q }) : m.decided.choice === "shrink" ? t("plan.letterShrink", { q }) : t("plan.letterDropped", { q });
+    if (!m.measurable || m.current === null || m.target === null) return early ? t("plan.letterNotYet", { q }) : t("plan.letterUnfinished", { q });
     const gap = m.target - m.current;
-    if (gap <= 0) return `${q} 선을 넘었어요.`;
-    return early ? `${q} ${amount(gap, m.unit ?? "")} 남았어요.` : `${q} ${amount(gap, m.unit ?? "")} 모자랐어요.`;
+    if (gap <= 0) return t("plan.letterOver", { q });
+    return early ? t("plan.letterToGo", { q, amount: amount(gap, m.unit ?? "") }) : t("plan.letterFellShort", { q, amount: amount(gap, m.unit ?? "") });
   });
   const more = d.missed.length - LETTER_MISSED;
-  if (more > 0) miss.push(`나머지 ${NATIVE[more] ?? `${more}개`}${endsWithBatchim(NATIVE[more] ?? "개") ? "은" : "는"} 다음 장에 적어 두었어요.`);
+  // i18n-ignore — 「나머지 둘은」: 고유어 셈 + 받침 따라 붙는 말(영어는 숫자)
+  if (more > 0) miss.push(t("plan.letterMore", { rest: ko ? `${NATIVE[more] ?? `${more}개`}${endsWithBatchim(NATIVE[more] ?? "개") ? "은" : "는"}` : String(more) }));
   if (short.length || miss.length) paras.push([...short, ...miss].join(" "));
-  if (!paras.length) return d.done.todos > 0 || d.done.records.length > 0 ? `${word}에는 목표에 닿은 것은 없지만, 손이 간 일은 아래에 적어 두었어요.` : `${word}에 남은 것이 아직 없어요.`;
-  if (early) paras.push(`${LAST_DAY[r.level]} 저녁에 같이 돌아봐요.`);
-  else if (r.status !== "done" && d.missed.some((m) => !m.decided)) paras.push(d.missed.length > 1 ? "못 이룬 것은 하나씩 어떻게 할지 정해 봐요." : "못 이룬 것은 어떻게 할지 정해 봐요.");
+  if (!paras.length) return d.done.todos > 0 || d.done.records.length > 0 ? t("plan.letterNoGoalsButWork", { word }) : t("plan.letterNothing", { word });
+  if (early) paras.push(r.level === "week" ? t("plan.letterLaterWeek") : t("plan.letterLaterMonth"));
+  else if (r.status !== "done" && d.missed.some((m) => !m.decided)) paras.push(d.missed.length > 1 ? t("plan.letterDecideEach") : t("plan.letterDecideOne"));
   return paras.join("\n");
 }
 
 /** 편지 머리 한 줄: 「12월 둘째 주에게」. 그 달 1일이 든 주가 첫째 주 — 11.30–12.6 은 12월 첫째 주 */
 export function letterTo(r: Review): string {
-  if (r.level === "month") return `${Number(r.periodStart.slice(5, 7))}월에게`;
+  if (r.level === "month") return t("plan.toMonth", { month: monthLong(Number(r.periodStart.slice(5, 7))) });
   const end = addDaysIso(r.periodStart, 6);
   // 주 안에 다음 달 1일이 들면 그 달의 첫째 주
-  if (end.slice(5, 7) !== r.periodStart.slice(5, 7)) return `${Number(end.slice(5, 7))}월 첫째 주에게`;
+  if (end.slice(5, 7) !== r.periodStart.slice(5, 7)) return t("plan.toWeek", { month: monthLong(Number(end.slice(5, 7))), nth: nthWord(0) });
   const m = Number(r.periodStart.slice(5, 7));
   // 주는 월~일. 그 달 1일의 요일(월 = 0)
   const first = (new Date(`${r.periodStart.slice(0, 8)}01T00:00:00Z`).getUTCDay() + 6) % 7;
   const nth = Math.floor((Number(r.periodStart.slice(8, 10)) - 1 + first) / 7);
-  return `${m}월 ${["첫째", "둘째", "셋째", "넷째", "다섯째"][nth] ?? `${nth + 1}번째`} 주에게`;
+  return t("plan.toWeek", { month: monthLong(m), nth: nthWord(nth) });
 }
+/** 달 이름(편지 머리 — 영어는 긴 이름 「December」) */
+const monthLong = (m: number): string => t("plan.monthsLong").split(",")[m - 1] ?? monthWord(m);
+/** 몇째(0 = 첫째) */
+const nthWord = (i: number): string => t("plan.nths").split(",")[i] ?? String(i + 1);
 
 const md = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
 
@@ -297,23 +342,24 @@ export function FullPage({
   /** 본문을 화면 가운데에(인터뷰 질문) */
   center?: boolean;
 }) {
+  const t = useT();
   const page = (
     <div className="plan-full" role="dialog" aria-modal="true" aria-label={label}>
       <header className="plan-full__top">
         <a className="plan-full__back t-ui" href={PLAN_HASH}>
           <Icon name="back" size={18} />
-          계획
+          {t("plan.plan")}
         </a>
         {!ticks && <span aria-hidden="true" />}
         {ticks && (
-          <ol className="plan-ticks" aria-label="걸음">
-            {ticks.map((t, i) => (
-              <li key={t}>
+          <ol className="plan-ticks" aria-label={t("plan.steps")}>
+            {ticks.map((x, i) => (
+              <li key={x}>
                 <button
                   type="button"
                   className={`plan-ticks__tick${i === at ? " plan-ticks__tick--on" : ""}${at !== undefined && i < at ? " plan-ticks__tick--past" : ""}`}
                   aria-current={i === at ? "step" : undefined}
-                  aria-label={`${i + 1}. ${t}`}
+                  aria-label={`${i + 1}. ${x}`}
                   onClick={() => onTick?.(i)}
                 >
                   <i />
@@ -335,6 +381,7 @@ export function FullPage({
 // ── 걸음마다 ─────────────────────────────
 
 function Missed({ g, shrink, done, early, busy, act }: { g: MissedGoal; shrink: ShrinkMap; done: boolean; early: boolean; busy: boolean; act: ReviewActions }) {
+  const t = useT();
   const open = g.id in shrink && !g.decided && !early;
   return (
     <li className="plan-rv-missed" data-missed={g.id}>
@@ -353,15 +400,15 @@ function Missed({ g, shrink, done, early, busy, act }: { g: MissedGoal; shrink: 
             label: CHOICE_TEXT[c],
             suggested: c === g.recommend,
             disabled: done || busy || early,
-            ...(c === g.recommend ? { ariaLabel: `${CHOICE_TEXT[c]}(OTTO 권함)` } : {}),
+            ...(c === g.recommend ? { ariaLabel: t("plan.ottoSuggests", { label: CHOICE_TEXT[c] }) } : {}),
             onClick: () => (c === "shrink" ? act.openShrink(g) : void act.choose(g, c)),
           }))}
         />
       )}
       {open && (
         <div className="plan-rv-shrink" data-shrink={g.id}>
-          <Field label="줄인 값" type="number" inputMode="numeric" value={shrink[g.id] ?? ""} onChange={(t) => act.setShrink(g.id, t)} onSubmit={() => void act.shrink(g)} />
-          <WordLinks items={[{ label: "이 값으로 줄이기", seal: true, disabled: busy || parseShrink(shrink[g.id] ?? "", g) === null, onClick: () => void act.shrink(g) }]} />
+          <Field label={t("plan.shrunkValue")} type="number" inputMode="numeric" value={shrink[g.id] ?? ""} onChange={(x) => act.setShrink(g.id, x)} onSubmit={() => void act.shrink(g)} />
+          <WordLinks items={[{ label: t("plan.shrinkTo"), seal: true, disabled: busy || parseShrink(shrink[g.id] ?? "", g) === null, onClick: () => void act.shrink(g) }]} />
         </div>
       )}
     </li>
@@ -389,7 +436,9 @@ export interface ReviewBodyProps {
 }
 
 export function ReviewBody({ review, shrink, note, busy = false, act, pending = [], archived = {}, ui = { step: 0, writing: false }, setUi = () => {}, today = localToday() }: ReviewBodyProps) {
-  if (!review) return <FullPage label="돌아보기" ticks={STEPS}>{null}</FullPage>;
+  const t = useT();
+  const STEPS = reviewSteps();
+  if (!review) return <FullPage label={t("plan.review")} ticks={STEPS}>{null}</FullPage>;
   const d = review.draft;
   const done = review.status === "done";
   const early = isEarly(review);
@@ -398,22 +447,22 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
   const step = Math.max(0, Math.min(3, ui.step));
   const go = (i: number) => setUi({ step: Math.max(0, Math.min(3, i)), writing: false });
   const pword = periodWord(review, today);
-  const eyebrow = `${pword} 돌아보기 · ${md(review.periodStart)} – ${md(review.periodEnd)}${early ? ` · ${dayWord(daysLeft)} 남음, 미리 보기` : ""}`;
+  const eyebrow = `${t("plan.rvEyebrow", { word: pword, range: `${md(review.periodStart)} – ${md(review.periodEnd)}` })}${early ? t("plan.rvEarly", { days: dayWord(daysLeft) }) : ""}`;
   const letter = letterText(review, done ? "" : note, today);
-  const facts = [...(d.done.todos > 0 ? [`끝낸 할 일 ${d.done.todos}`] : []), ...d.done.records.map((r) => `${r.label} ${r.count}`)];
+  const facts = [...(d.done.todos > 0 ? [t("plan.doneTodos", { count: d.done.todos })] : []), ...d.done.records.map((r) => `${r.label} ${r.count}`)];
 
   let body: React.ReactNode;
   if (step === 0)
     body = (
       <section className="plan-rv-step" data-step="done" data-sec="done">
         {pending.length > 0 && (
-          <WordLinks className="plan-rv-pending" items={pending.map((p) => ({ label: `지난 ${LEVEL_WORD[p.level]} 돌아보기 마무리하기`, href: reviewHash(p.level, p.periodStart) ?? PLAN_HASH, dot: true }))} />
+          <WordLinks className="plan-rv-pending" items={pending.map((p) => ({ label: t("plan.finishPending", { w: LEVEL_WORD[p.level] }), href: reviewHash(p.level, p.periodStart) ?? PLAN_HASH, dot: true }))} />
         )}
-        <h1 className="t-title plan-rv-title">한 것</h1>
+        <h1 className="t-title plan-rv-title">{STEPS[0]}</h1>
         <article className="plan-letter" data-letter>
           <p className="t-label plan-letter__to">{letterTo(review)}</p>
           {ui.writing && !done ? (
-            <Field label="편지 고치기" hideLabel serif multiline autoFocus value={letter} onChange={(t) => act.setNote(t)} />
+            <Field label={t("plan.editLetter")} hideLabel serif multiline autoFocus value={letter} onChange={(x) => act.setNote(x)} />
           ) : (
             <div className="plan-letter__body">
               {letter.split(/\n+/).map((p, i) => (
@@ -434,7 +483,7 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
           <p className="plan-letter__sign t-caption">
             <OttoDot size={8} label="" /> OTTO
           </p>
-          {!done && <WordLinks items={[ui.writing ? { label: "다 고쳤어요", onClick: () => setUi({ ...ui, writing: false }) } : { label: "고치기", onClick: () => setUi({ ...ui, writing: true }) }]} />}
+          {!done && <WordLinks items={[ui.writing ? { label: t("plan.doneEditing"), onClick: () => setUi({ ...ui, writing: false }) } : { label: t("plan.edit"), onClick: () => setUi({ ...ui, writing: true }) }]} />}
         </article>
         {(d.done.goals.length > 0 || facts.length > 0) && (
           <div className="plan-rv-facts">
@@ -455,9 +504,9 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
   else if (step === 1)
     body = (
       <section className="plan-rv-step" data-step="missed" data-sec="missed">
-        <h1 className="t-title plan-rv-title">{early ? "아직 못 이룬 것" : "못 이룬 것"}</h1>
+        <h1 className="t-title plan-rv-title">{early ? t("plan.stillMissed") : STEPS[1]}</h1>
         {d.missed.length === 0 ? (
-          <Lead>{[`못 이룬 목표가 없어요.`, `${pword}는 다 닿았어요.`]}</Lead>
+          <Lead>{[t("plan.noMissed"), t("plan.allReached", { word: pword })]}</Lead>
         ) : (
           <ul className="plan-rv-list">
             {d.missed.map((g) => (
@@ -465,14 +514,14 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
             ))}
           </ul>
         )}
-        {early && d.missed.length > 0 && <p className="t-caption plan-rv-note">{LAST_DAY[review.level]} 저녁에 고를 수 있어요. 점선은 OTTO 가 권하는 것.</p>}
-        {!early && !done && d.missed.some((g) => !g.decided) && <p className="t-caption plan-rv-note plan-rv-missed__rec">점선은 OTTO 가 권하는 것</p>}
+        {early && d.missed.length > 0 && <p className="t-caption plan-rv-note">{review.level === "week" ? t("plan.pickLaterWeek") : t("plan.pickLaterMonth")}</p>}
+        {!early && !done && d.missed.some((g) => !g.decided) && <p className="t-caption plan-rv-note plan-rv-missed__rec">{t("plan.dottedIsSuggested")}</p>}
       </section>
     );
   else if (step === 2)
     body = (
       <section className="plan-rv-step" data-step="next" data-sec="next">
-        <h1 className="t-title plan-rv-title">다음 {word}</h1>
+        <h1 className="t-title plan-rv-title">{t("plan.nextPeriod", { w: word })}</h1>
         {d.next.length > 0 ? (
           <ul className="plan-rv-list">
             {d.next.map((n) => (
@@ -486,9 +535,9 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
             ))}
           </ul>
         ) : (
-          <p className="t-body t-ink-2 plan-rv-note">못 이룬 목표를 이어가거나 줄이면 여기에 놓여요.</p>
+          <p className="t-body t-ink-2 plan-rv-note">{t("plan.nextEmpty")}</p>
         )}
-        <WordLinks items={[{ label: `계획에서 다음 ${word} 목표 더하기`, href: PLAN_HASH }]} />
+        <WordLinks items={[{ label: t("plan.addNextGoals", { w: word }), href: PLAN_HASH }]} />
         {d.untouched.line && (
           <div className="plan-rv-untouched" data-untouched>
             <Lead>{d.untouched.line}</Lead>
@@ -496,17 +545,17 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
         )}
         {review.level === "month" && d.archive.length > 0 && (
           <div className="plan-rv-archive" data-sec="archive">
-            <p className="t-label">조용한 프로젝트</p>
+            <p className="t-label">{t("plan.quietProjects")}</p>
             {d.archive.map((p) => (
               <p key={p.projectId} className="plan-rv-archive__row" data-archive={p.projectId}>
                 <span className="t-body">{p.name}</span>
-                <span className="t-caption"> · {p.quietDays}일째 조용해요</span>
+                <span className="t-caption">{t("plan.quietDays", { count: p.quietDays })}</span>
                 {archived[p.projectId] ? (
                   <span className="t-caption plan-rv-archive__done" data-archived>
-                    보관했어요
+                    {t("plan.archivedShort")}
                   </span>
                 ) : (
-                  <WordLink label="보관" disabled={busy} onClick={() => void act.archive(p.projectId)} />
+                  <WordLink label={t("plan.archive")} disabled={busy} onClick={() => void act.archive(p.projectId)} />
                 )}
               </p>
             ))}
@@ -517,9 +566,9 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
   else
     body = (
       <section className="plan-rv-step" data-step="learnings" data-sec="learnings">
-        <h1 className="t-title plan-rv-title">알게 된 것</h1>
+        <h1 className="t-title plan-rv-title">{STEPS[3]}</h1>
         {d.learnings.length === 0 ? (
-          <p className="t-body t-ink-2 plan-rv-note">{pword}에 OTTO 가 짚은 것은 아직 없어요.</p>
+          <p className="t-body t-ink-2 plan-rv-note">{t("plan.noLearnings", { word: pword })}</p>
         ) : (
           <ul className="plan-rv-list">
             {d.learnings.map((l) => {
@@ -529,7 +578,7 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
                   <button type="button" className="plan-rv-learning__line" disabled={saved || done || early || busy} onClick={() => void act.saveLearning(l.key)} data-save-learning>
                     <span className="t-lead">{l.text}</span>
                     <span className={`t-label plan-rv-learning__state${saved ? " plan-rv-learning__state--saved" : ""}`} data-saved={saved ? "" : undefined}>
-                      {saved ? "기억함" : early || done ? "" : "기억하기"}
+                      {saved ? t("plan.remembered") : early || done ? "" : t("plan.remember")}
                     </span>
                   </button>
                 </li>
@@ -539,7 +588,7 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
         )}
         {done && (
           <div data-finished>
-            <Lead>{["돌아보기를 마쳤어요.", review.note ? `남긴 말: ${review.note}` : undefined]}</Lead>
+            <Lead>{[t("plan.reviewFinished"), review.note ? t("plan.leftNote", { note: review.note }) : undefined]}</Lead>
           </div>
         )}
       </section>
@@ -551,20 +600,20 @@ export function ReviewBody({ review, shrink, note, busy = false, act, pending = 
       {step < 3 ? (
         <WordLink label={`${STEPS[step + 1]} →`} onClick={() => go(step + 1)} />
       ) : done ? (
-        <WordLink label="계획 보기" href={PLAN_HASH} />
+        <WordLink label={t("plan.seePlan")} href={PLAN_HASH} />
       ) : early ? (
-        <WordLink label="계획으로" href={PLAN_HASH} />
+        <WordLink label={t("plan.toPlan")} href={PLAN_HASH} />
       ) : (
         <span data-finish>
           <Button busy={busy} onClick={() => void act.finish()}>
-            이대로 닫기
+            {t("plan.closeAsIs")}
           </Button>
         </span>
       )}
     </>
   );
   return (
-    <FullPage label="돌아보기" ticks={STEPS} at={step} onTick={go} right={`${step + 1} / 4`} foot={foot}>
+    <FullPage label={t("plan.review")} ticks={STEPS} at={step} onTick={go} right={`${step + 1} / 4`} foot={foot}>
       <div className="plan-rv" data-review={review.level} data-status={review.status} style={{ "--step": step } as CSSProperties}>
         <p className="t-label plan-rv__eyebrow">{eyebrow}</p>
         <div className="plan-rv__step" key={step}>

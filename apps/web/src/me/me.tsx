@@ -15,6 +15,7 @@ import { Lead } from "../design/words.tsx";
 import { useUsageStatus } from "../shell/use-usage.ts";
 import { higgsModel, HiggsDetail, useHiggsfield } from "../higgsfield.tsx";
 import { toast } from "../ui/toast.tsx";
+import { t, useT } from "../i18n.ts";
 import { readTextSize, readTheme, setTextSize, setTheme, THEME_CHOICES, type TextSize, type ThemeChoice } from "../ui/theme.ts";
 import { AccountsPanel, useAccounts } from "./account-list.tsx";
 import { BrainPanel } from "./brain-panel.tsx";
@@ -52,7 +53,7 @@ import "./me.css";
 
 /** 사용량 줄 값: 「5시간 46% · 7일 71%」, 아직 못 읽었으면 그렇게 */
 export const usageValue = (u: { windows: { label: string; text: string; percent: number | null }[] }): string =>
-  u.windows.every((w) => w.percent === null) ? "아직 못 읽었어요" : u.windows.map((w) => `${w.label} ${w.text}`).join(" · ");
+  u.windows.every((w) => w.percent === null) ? t("me.usageUnread") : u.windows.map((w) => `${w.label} ${w.text}`).join(" · ");
 
 /** 옛 주소의 펼칠 줄 */
 export function rowFromQuery(q: URLSearchParams): MeRowId | null {
@@ -69,12 +70,12 @@ export const factFromQuery = (q: URLSearchParams): number | null => {
 /** OTTO 한 마디: 확인할 것이 있으면 그것부터, 없으면 아는 것과 리듬 */
 export function meLead(x: { google: LinkWord; memory: MemoryData | null; rhythm: RhythmState | null; newBuild: boolean }): string | null {
   const first: string[] = [];
-  if (x.google.tone === "seal") first.push("Google 연결이 끊겼어요. 연결에서 다시 이어 주세요.");
-  if (x.newBuild) first.push("새 버전이 올라와 있어요.");
+  if (x.google.tone === "seal") first.push(t("me.leadGoogleBroken"));
+  if (x.newBuild) first.push(t("me.leadNewBuild"));
   const facts = x.memory?.facts.length ?? 0;
-  const know = facts ? `당신에 대해 ${facts}가지를 기억하고 있어요.` : "아직 기억하는 것이 없어요. 이야기할수록 하나씩 적어 둘게요.";
+  const know = facts ? t("me.leadKnow", { count: facts }) : t("me.leadKnowNone");
   const r = x.rhythm?.settings;
-  const rhythm = r ? `아침 ${r.weekday.briefing}에 하루를 열고, 밤 ${r.weekday.wrap}에 닫아요.` : "";
+  const rhythm = r ? t("me.leadRhythm", { briefing: r.weekday.briefing, wrap: r.weekday.wrap }) : "";
   if (!x.memory && !x.rhythm && !first.length) return null;
   return [...first, know, rhythm].filter(Boolean).join(" ");
 }
@@ -82,6 +83,7 @@ export function meLead(x: { google: LinkWord; memory: MemoryData | null; rhythm:
 type RhythmDraft = Partial<Record<RhythmField, string>>;
 
 export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { query: URLSearchParams; refreshKey?: number; newBuild?: boolean; onError: (e: unknown) => void }) {
+  const t = useT();
   const [open, setOpen] = useState<MeRowId | null>(() => rowFromQuery(query));
   const focusFact = factFromQuery(query);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -167,21 +169,21 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     if (!open) return;
     const delay = first.current ? 260 : 40;
     first.current = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       const el = document.getElementById(`me-${open}`);
       if (!el) return;
       const r = el.getBoundingClientRect();
       if (r.top < 0 || r.top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }, delay);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [open]);
 
   // Google 동의를 마치고 돌아온 창(?google=connected|error): 한 번 알리고 주소는 연결 묶음으로
   const flashKind = query.get("google");
   const flashMsg = query.get("message");
   useEffect(() => {
-    if (flashKind === "connected") toast("Google 을 이었어요", { tone: "success" });
-    else if (flashKind === "error") toast("Google 에 잇지 못했어요", { tone: "error", ...(flashMsg ? { body: flashMsg } : {}) });
+    if (flashKind === "connected") toast(t("me.googleConnected"), { tone: "success" });
+    else if (flashKind === "error") toast(t("me.googleFailedToast"), { tone: "error", ...(flashMsg ? { body: flashMsg } : {}) });
     if (flashKind) history.replaceState(null, "", "#/settings/connect");
   }, [flashKind, flashMsg]);
 
@@ -189,7 +191,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
   const timers = useRef<Partial<Record<RhythmField, ReturnType<typeof setTimeout>>>>({});
   const rhythmRef = useRef(rhythm);
   rhythmRef.current = rhythm;
-  useEffect(() => () => Object.values(timers.current).forEach((t) => t && clearTimeout(t)), []);
+  useEffect(() => () => Object.values(timers.current).forEach((x) => x && clearTimeout(x)), []);
   const setField = (f: RhythmField, v: string) => {
     setDraft((d) => ({ ...d, [f]: v }));
     const old = timers.current[f];
@@ -202,26 +204,26 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       if (r && r.ok) {
         setRhythm(r.state);
         // 영수증 한 줄 + 「되돌리기」(바꾸기 전 값으로 다시 저장)
-        toast("리듬을 바꿨어요", {
+        toast(t("me.rhythmChanged"), {
           tone: "success",
           body: nextLine(r.state),
           key: "rhythm",
           ...(before !== v
             ? {
                 action: {
-                  label: "되돌리기",
+                  label: t("me.undo"),
                   onClick: () =>
                     void saveRhythmField(api, r.state.settings, f, before).then((back) => {
                       if (back?.ok) {
                         setRhythm(back.state);
-                        toast("되돌렸어요", { tone: "success", body: nextLine(back.state), key: "rhythm" });
-                      } else if (back) toast("되돌리지 못했어요", { tone: "error", body: back.error, key: "rhythm" });
+                        toast(t("me.undone"), { tone: "success", body: nextLine(back.state), key: "rhythm" });
+                      } else if (back) toast(t("me.undoFailed"), { tone: "error", body: back.error, key: "rhythm" });
                     }),
                 },
               }
             : {}),
         });
-      } else if (r && !r.ok) toast("리듬을 저장하지 못했어요", { tone: "error", body: r.error, key: "rhythm" });
+      } else if (r && !r.ok) toast(t("me.rhythmSaveFailed"), { tone: "error", body: r.error, key: "rhythm" });
       setDraft((d) => {
         const { [f]: _gone, ...rest } = d;
         return rest;
@@ -259,33 +261,33 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
 
   const groups: Record<MeGroup, ReactNode[]> = {
     know: [
-      row("facts", "기억", factsValue(memory, recent), memory && <FactsPanel data={memory} focus={focusFact} reload={loadMemory} onError={onError} />),
+      row("facts", t("me.rowFacts"), factsValue(memory, recent), memory && <FactsPanel data={memory} focus={focusFact} reload={loadMemory} onError={onError} />),
       row(
         "working",
-        "지금 챙기는 것",
-        mind ? (mind.working ? `${shortWhen(mind.working.at)} 고침` : "아직 없음") : "",
+        t("me.rowWorking"),
+        mind ? (mind.working ? t("me.editedAt", { when: shortWhen(mind.working.at) }) : t("me.noneYet")) : "",
         mind && <WorkingPanel working={mind.working} onSaved={loadMind} onError={onError} />,
       ),
-      row("core", "핵심 기억", coreValue(memory), memory && <CorePanel data={memory} onSaved={loadMemory} onError={onError} />),
+      row("core", t("me.rowCore"), coreValue(memory), memory && <CorePanel data={memory} onSaved={loadMemory} onError={onError} />),
       row(
         "tidy",
-        "쉴 때 정리",
-        memory ? (memory.consolidated ? `${shortWhen(memory.consolidated.at)} 정리함` : "아직") : "",
+        t("me.rowTidy"),
+        memory ? (memory.consolidated ? t("me.tidiedAt", { when: shortWhen(memory.consolidated.at) }) : t("me.notYet")) : "",
         memory && <TidyPanel data={memory} shifts={mind?.shifts ?? null} reload={loadMemory} reloadMind={loadMind} onError={onError} />,
       ),
       row(
         "pause",
-        "기억 멈춤",
-        memory ? (memory.paused ? { word: "멈춤", tone: "seal" } : { word: "기억하는 중", tone: "ink" }) : "",
+        t("me.rowPause"),
+        memory ? (memory.paused ? { word: t("me.paused"), tone: "seal" } : { word: t("me.remembering"), tone: "ink" }) : "",
         memory && (
           <div className="me-link">
-            <RowSay>{memory.paused ? "멈춰 있는 동안 OTTO 가 새로 기억하지 않아요." : "멈추면 그동안 OTTO 가 새로 기억하지 않아요. 이미 아는 것은 그대로예요."}</RowSay>
+            <RowSay>{memory.paused ? t("me.pausedSay") : t("me.pauseSay")}</RowSay>
             <ChoiceRow
-              label="기억"
+              label={t("me.rowFacts")}
               value={memory.paused ? "pause" : "on"}
               items={[
-                { id: "on", label: "기억하기" },
-                { id: "pause", label: "멈추기" },
+                { id: "on", label: t("me.remember") },
+                { id: "pause", label: t("me.pause") },
               ]}
               onPick={(v) => {
                 const paused = v === "pause";
@@ -293,7 +295,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
                 void api
                   .memoryPause(paused)
                   .then((r) => {
-                    toast(r.paused ? "기억을 멈췄어요" : "다시 기억해요", { tone: "success" });
+                    toast(r.paused ? t("me.pausedToast") : t("me.resumedToast"), { tone: "success" });
                     loadMemory();
                   })
                   .catch(onError);
@@ -306,48 +308,48 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     rhythm: [
       row(
         "briefing",
-        "아침 브리핑",
+        t("me.rowBriefing"),
         rv?.briefing ?? "",
         rs && (
           <div className="me-dials">
-            <TimeDial label="평일" value={rs.weekday.briefing} onChange={(v) => setField("weekdayBriefing", v)} />
-            <TimeDial label="주말" value={rs.weekend.briefing} onChange={(v) => setField("weekendBriefing", v)} />
+            <TimeDial label={t("me.weekday")} value={rs.weekday.briefing} onChange={(v) => setField("weekdayBriefing", v)} />
+            <TimeDial label={t("me.weekend")} value={rs.weekend.briefing} onChange={(v) => setField("weekendBriefing", v)} />
             {rhythm && <p className="t-caption me-dials__note">{nextLine(rhythm).split(", ")[0]}</p>}
           </div>
         ),
       ),
       row(
         "wrap",
-        "저녁 정리",
+        t("me.rowWrap"),
         rv?.wrap ?? "",
         rs && (
           <div className="me-dials">
-            <TimeDial label="평일" value={rs.weekday.wrap} onChange={(v) => setField("weekdayWrap", v)} />
-            <TimeDial label="주말" value={rs.weekend.wrap} onChange={(v) => setField("weekendWrap", v)} />
+            <TimeDial label={t("me.weekday")} value={rs.weekday.wrap} onChange={(v) => setField("weekdayWrap", v)} />
+            <TimeDial label={t("me.weekend")} value={rs.weekend.wrap} onChange={(v) => setField("weekendWrap", v)} />
             {rhythm && <p className="t-caption me-dials__note">{nextLine(rhythm).split(", ")[1]}</p>}
           </div>
         ),
       ),
       row(
         "quiet",
-        "조용한 시간",
+        t("me.rowQuiet"),
         rv?.quiet ?? "",
         rs && (
           <div className="me-dials">
-            <TimeDial label="시작" value={rs.quiet.from} onChange={(v) => setField("quietFrom", v)} />
-            <TimeDial label="끝" value={rs.quiet.to} onChange={(v) => setField("quietTo", v)} />
-            <p className="t-caption me-dials__note">이 사이에 생긴 알림은 모았다가 끝날 때 한꺼번에 보내요. 승인 요청·명령 결과는 바로 와요.</p>
+            <TimeDial label={t("me.from")} value={rs.quiet.from} onChange={(v) => setField("quietFrom", v)} />
+            <TimeDial label={t("me.to")} value={rs.quiet.to} onChange={(v) => setField("quietTo", v)} />
+            <p className="t-caption me-dials__note">{t("me.quietNote")}</p>
           </div>
         ),
       ),
       row(
         "cap",
-        "OTTO 가 먼저 권하기",
+        t("me.rowCap"),
         rv?.cap ?? "",
         rs && (
           <div className="me-dials">
-            <CountDial label="하루" value={rs.suggestCap} unit="번까지" onChange={(n) => setField("suggestCap", String(n))} />
-            <p className="t-caption me-dials__note">넘는 권유는 저녁 정리로 미뤄요.</p>
+            <CountDial label={t("me.perDay")} value={rs.suggestCap} unit={t("me.capUnit")} onChange={(n) => setField("suggestCap", String(n))} />
+            <p className="t-caption me-dials__note">{t("me.capNote")}</p>
           </div>
         ),
       ),
@@ -355,39 +357,39 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     links: [
       row(
         "google",
-        "Google 캘린더",
+        t("me.rowGoogle"),
         google,
         settings && <GooglePanel settings={settings} onSettings={setSettings} reload={loadSettings} flash={flashKind === "error" ? { kind: "error", message: flashMsg } : null} />,
-        "일정 · 할 일 · 메일 · Drive",
+        t("me.rowGoogleNote"),
       ),
-      row("hosts", "Claude Code", hostsWord(hosts), hosts && <HostsPanel hosts={hosts} policyError={settings?.ccPolicy?.error ?? null} reload={loadHosts} onError={onError} />, "작업실 세션을 보내 주는 맥"),
+      row("hosts", "Claude Code", hostsWord(hosts), hosts && <HostsPanel hosts={hosts} policyError={settings?.ccPolicy?.error ?? null} reload={loadHosts} onError={onError} />, t("me.rowHostsNote")),
       row(
         "aside",
         "Aside",
         asideWord(aside),
         <div className="me-link">
-          <RowSay>{aside ? "맡긴 일을 Aside 가 브라우저에서 해요." : "맥서버에서 Aside 가 꺼져 있어 맡긴 일을 보낼 수 없어요."}</RowSay>
+          <RowSay>{aside ? t("me.asideOn") : t("me.asideOff")}</RowSay>
         </div>,
-        "맡긴 일",
+        t("me.rowAsideNote"),
       ),
       row(
         "glasses",
-        "안경 · 마이크",
+        t("me.rowGlasses"),
         glassesWord(g2),
         <div className="me-link">
-          <RowSay>안경·폰·바깥 마이크는 들은 것에서 고르고, 힌트·소리·목소리는 「듣기 설정」 한 곳에 있어요.</RowSay>
+          <RowSay>{t("me.glassesSay")}</RowSay>
           <p className="d-words">
             <a className="d-word" href="#/heard">
-              <span className="d-word__text">들은 것으로</span>
+              <span className="d-word__text">{t("me.toHeard")}</span>
             </a>
           </p>
         </div>,
       ),
-      row("health", "건강 가져오기", healthWord(health), health ? <HealthPanel s={health} reload={loadHealth} onError={onError} /> : <RowSay>이 서버에는 건강 가져오기 입구가 없어요.</RowSay>, "워치 운동 → 기록의 몸"),
-      row("mcp", "외부 도구(MCP)", mcpWord(mcp), mcp ? <McpPanel m={mcp} reload={loadMcp} onError={onError} /> : <RowSay>이 서버에는 MCP 입구가 없어요.</RowSay>),
+      row("health", t("me.rowHealth"), healthWord(health), health ? <HealthPanel s={health} reload={loadHealth} onError={onError} /> : <RowSay>{t("me.healthMissing")}</RowSay>, t("me.rowHealthNote")),
+      row("mcp", t("me.rowMcp"), mcpWord(mcp), mcp ? <McpPanel m={mcp} reload={loadMcp} onError={onError} /> : <RowSay>{t("me.mcpMissing")}</RowSay>),
       row(
         "push",
-        "푸시 알림",
+        t("me.rowPush"),
         pushWord(push, !!mine && !!push?.devices.some((d) => d.endpoint === mine), pushSupported()),
         push && <PushPanel state={push} mine={mine} onMine={setMine} reload={loadPush} onError={onError} />,
       ),
@@ -395,11 +397,11 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     look: [
       row(
         "theme",
-        "테마",
+        t("me.rowTheme"),
         THEME_WORD[theme],
         <div className="me-link">
           <ChoiceRow
-            label="테마"
+            label={t("me.rowTheme")}
             value={theme}
             items={THEME_CHOICES.map((c) => ({ id: c.id, label: THEME_WORD[c.id], sample: <span className={`me-swatch me-swatch--${c.id}`} aria-hidden="true" /> }))}
             onPick={(c) => {
@@ -407,18 +409,18 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
               setThemeState(c as ThemeChoice);
             }}
           />
-          <p className="t-caption">이 기기에만 적용돼요. 「시간 따라」면 서울의 해를 따라 해질녘에 종이가 물들고 밤에는 먹지가 돼요.</p>
+          <p className="t-caption">{t("me.themeNote")}</p>
         </div>,
       ),
       row(
         "text",
-        "글자 크기",
+        t("me.rowText"),
         TEXT_WORD[text],
         <div className="me-link">
           <ChoiceRow
-            label="글자 크기"
+            label={t("me.rowText")}
             value={text}
-            items={(["normal", "large"] as const).map((s) => ({ id: s, label: TEXT_WORD[s], sample: <span className={`me-textsample me-textsample--${s}`} aria-hidden="true">가</span> }))}
+            items={(["normal", "large"] as const).map((s) => ({ id: s, label: TEXT_WORD[s], sample: <span className={`me-textsample me-textsample--${s}`} aria-hidden="true">{t("me.textSample")}</span> }))}
             onPick={(s) => {
               setTextSize(s as TextSize);
               setTextState(s as TextSize);
@@ -428,27 +430,27 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       ),
     ],
     account: [
-      ...(setup ? [row("setup", "나·처음 설정", setupRowValue(setup), <SetupRowPanel status={setup} reload={loadSetup} />, "이름·언어·시간대·로그인")] : []),
+      ...(setup ? [row("setup", t("me.rowSetup"), setupRowValue(setup), <SetupRowPanel status={setup} reload={loadSetup} />, t("me.rowSetupNote"))] : []),
       row(
         "brain",
-        "두뇌",
+        t("me.rowBrain"),
         brainWord(brain),
-        brain ? <BrainPanel status={brain} reload={loadBrain} onError={onError} /> : <RowSay>이 서버에는 두뇌 고르기 입구가 없어요.</RowSay>,
-        "OTTO 가 생각할 때 쓰는 모델",
+        brain ? <BrainPanel status={brain} reload={loadBrain} onError={onError} /> : <RowSay>{t("me.brainMissing")}</RowSay>,
+        t("me.rowBrainNote"),
       ),
-      row("claude", "Claude 계정", accounts && current >= 0 ? `${String.fromCharCode(65 + current)} · ${accounts.accounts[current]!.email.split("@")[0]}` : "", <AccountsPanel onError={onError} />),
-      row("usage", "사용량", usageValue(usage), <UsagePanel usage={usage} />),
-      ...(higgs ? [row("higgs", "힉스필드", higgs.low ? { word: higgs.value, tone: "seal" as const } : higgs.value, <HiggsDetail m={higgs} />, "그림·영상 만들기 크레딧")] : []),
+      row("claude", t("me.rowClaude"), accounts && current >= 0 ? `${String.fromCharCode(65 + current)} · ${accounts.accounts[current]!.email.split("@")[0]}` : "", <AccountsPanel onError={onError} />),
+      row("usage", t("me.rowUsage"), usageValue(usage), <UsagePanel usage={usage} />),
+      ...(higgs ? [row("higgs", t("me.rowHiggs"), higgs.low ? { word: higgs.value, tone: "seal" as const } : higgs.value, <HiggsDetail m={higgs} />, t("me.rowHiggsNote"))] : []),
     ],
     more: [
-      row("policy", "허락 받기", policy, settings && <PolicyPanel settings={settings} />, "OTTO 가 밖에 쓰기 전에 묻는 일"),
-      row("audit", "OTTO 가 한 일", auditValue(audit, Date.now()), <AuditPanel rows={audit} />),
-      row("version", "버전", newBuild ? { word: "새 버전 있음", tone: "seal" } : "최신", <VersionPanel />),
+      row("policy", t("me.rowPolicy"), policy, settings && <PolicyPanel settings={settings} />, t("me.rowPolicyNote")),
+      row("audit", t("me.rowAudit"), auditValue(audit, Date.now()), <AuditPanel rows={audit} />),
+      row("version", t("me.rowVersion"), newBuild ? { word: t("me.newVersion"), tone: "seal" } : t("me.latest"), <VersionPanel />),
     ],
   };
 
   return (
-    <Page eyebrow="OTTO" title="나와 OTTO" className="me">
+    <Page eyebrow="OTTO" title={t("me.meTitle")} className="me">
       {lead && (
         <div className="me-lead d-enter">
           <Lead>{lead}</Lead>
@@ -459,7 +461,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
           <ul className="me-rows">{groups[g.id]}</ul>
         </Chapter>
       ))}
-      <p className="me-foot t-caption">OTTO 는 이 맥 한 대에서 당신 한 사람을 위해 돌아요.</p>
+      <p className="me-foot t-caption">{t("me.foot")}</p>
     </Page>
   );
 }

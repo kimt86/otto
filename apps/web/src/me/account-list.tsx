@@ -3,7 +3,8 @@
 // 다른 계정을 누르면 그 줄 안에서 「B 로 바꿀까요? — 바꾸기 · 그대로」. 바꾸면 core 가 claude-swap 으로 세션 로그인을 바꾼다.
 // 준비(세션 로그인·OTTO 열쇠)가 빠진 계정은 줄을 펼쳐 할 명령만 보인다(값은 사용자가 넣는다).
 import { useCallback, useEffect, useState } from "react";
-import { ACCOUNT_EVENT, accountMark, accountUsageLine, announceAccount, shortName, SWITCH_NOTE, weeklyFull } from "../accounts.ts";
+import { ACCOUNT_EVENT, accountMark, accountUsageLine, announceAccount, shortName, switchNote, weeklyFull } from "../accounts.ts";
+import { t, useT } from "../i18n.ts";
 import { api, AuthError, type AccountsState } from "../api.ts";
 import { WordLink, WordLinks } from "../design/words.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -33,11 +34,11 @@ export function useAccounts(onError: (e: unknown) => void) {
     const on = () => void load();
     window.addEventListener(ACCOUNT_EVENT, on);
     const onTick = () => document.visibilityState === "visible" && void load();
-    const t = setInterval(onTick, 60_000);
+    const timer = setInterval(onTick, 60_000);
     document.addEventListener("visibilitychange", onTick);
     return () => {
       window.removeEventListener(ACCOUNT_EVENT, on);
-      clearInterval(t);
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", onTick);
     };
   }, [load]);
@@ -45,11 +46,11 @@ export function useAccounts(onError: (e: unknown) => void) {
     try {
       setState(await api.switchAccount(a.id));
       announceAccount();
-      toast(`${accountMark(i)} 계정으로 바꿨어요`, { tone: "success", body: `${shortName(a.email)} — 떠 있는 세션도 보통 다음 질문부터 따라와요` });
+      toast(t("me.switchedTo", { mark: accountMark(i) }), { tone: "success", body: t("me.switchedBody", { name: shortName(a.email) }) });
       return true;
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else toast("계정을 바꾸지 못했어요", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+      else toast(t("me.switchFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
       return false;
     }
   };
@@ -58,6 +59,7 @@ export function useAccounts(onError: (e: unknown) => void) {
 
 /** 계정 줄들. compact 면 준비 명령 없이(상태 점 시트) */
 export function AccountList({ state, switchTo, compact = false }: { state: AccountsState; switchTo: (a: Account, i: number) => Promise<boolean>; compact?: boolean }) {
+  const t = useT();
   const [ask, setAsk] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -65,7 +67,7 @@ export function AccountList({ state, switchTo, compact = false }: { state: Accou
       {state.accounts.map((a, i) => {
         const asking = ask === a.id;
         const ready = a.swapReady || a.current;
-        const usage = a.problem ? `${a.problem} · ${accountUsageLine(a)}` : !ready ? `세션 로그인 없음 · ${accountUsageLine(a)}` : accountUsageLine(a);
+        const usage = a.problem ? `${a.problem} · ${accountUsageLine(a)}` : !ready ? t("me.noSessionLogin", { usage: accountUsageLine(a) }) : accountUsageLine(a);
         const mark = accountMark(i);
         return (
           <li key={a.id} className={`me-acct${a.current ? " me-acct--now" : ""}`}>
@@ -75,7 +77,7 @@ export function AccountList({ state, switchTo, compact = false }: { state: Accou
               disabled={a.current || busy || !a.swapReady}
               aria-expanded={a.current ? undefined : asking}
               onClick={() => setAsk(asking ? null : a.id)}
-              aria-label={`${mark} 계정 ${a.email}${a.current ? " — 지금 계정" : " — 이 계정으로 바꾸기"}, ${usage}`}
+              aria-label={t(a.current ? "me.accountNowLabel" : "me.accountSwitchLabel", { mark, email: a.email, usage })}
             >
               <span className="me-acct__mark" aria-hidden="true">
                 {mark}
@@ -84,13 +86,13 @@ export function AccountList({ state, switchTo, compact = false }: { state: Accou
                 <span className="me-acct__name t-body">{a.email}</span>
                 <span className={`me-acct__usage t-caption${weeklyFull(a) ? " t-seal" : ""}`}>{usage}</span>
               </span>
-              {a.current && <span className="t-label me-acct__now">지금</span>}
+              {a.current && <span className="t-label me-acct__now">{t("me.now")}</span>}
             </button>
             {asking && (
-              <p className="me-ask t-ui" role="group" aria-label={`${mark} 로 바꾸기 확인`}>
-                <span>{mark} 계정으로 바꿀까요?</span>
+              <p className="me-ask t-ui" role="group" aria-label={t("me.confirmSwitchLabel", { mark })}>
+                <span>{t("me.confirmSwitch", { mark })}</span>
                 <WordLink
-                  label="바꾸기"
+                  label={t("me.switch")}
                   seal
                   disabled={busy}
                   onClick={async () => {
@@ -100,7 +102,7 @@ export function AccountList({ state, switchTo, compact = false }: { state: Accou
                     if (ok) setAsk(null);
                   }}
                 />
-                <WordLink label="그대로" onClick={() => setAsk(null)} />
+                <WordLink label={t("me.keep")} onClick={() => setAsk(null)} />
               </p>
             )}
             {!compact && !(a.hasKey && a.swapReady) && <AccountPrep a={a} swapBroken={!!state.swapError} />}
@@ -113,11 +115,12 @@ export function AccountList({ state, switchTo, compact = false }: { state: Accou
 
 /** 계정마다 사용자가 할 일(세션 로그인·OTTO 열쇠) — 명령만(값은 사용자가 넣음) */
 export function AccountPrep({ a, swapBroken }: { a: Account; swapBroken?: boolean }) {
+  const t = useT();
   const steps: { title: string; cmds: string[] }[] = [];
   if (!a.swapReady && !swapBroken)
-    steps.push({ title: `세션 로그인${a.problem ? ` — ${a.problem}` : ""}: 아무 세션에서 이 계정으로 로그인한 뒤 「지금 로그인을 등록」`, cmds: ["/login", "cswap add"] });
+    steps.push({ title: t("me.prepLogin", { problem: a.problem ? ` — ${a.problem}` : "" }), cmds: ["/login", "cswap add"] });
   if (!a.hasKey)
-    steps.push({ title: "OTTO 열쇠: 이 계정으로 열쇠를 만들고 키체인에 넣기(물으면 붙여 넣기)", cmds: ["claude setup-token", `security add-generic-password -U -a "$USER" -s ${a.keychain} -w`] });
+    steps.push({ title: t("me.prepKey"), cmds: ["claude setup-token", `security add-generic-password -U -a "$USER" -s ${a.keychain} -w`] });
   if (!steps.length) return null;
   return (
     <ol className="me-prep">
@@ -137,23 +140,24 @@ export function AccountPrep({ a, swapBroken }: { a: Account; swapBroken?: boolea
 
 /** 도구 실패·전환 실패·세션 로그인 문제 — 인주 caption 한 줄씩(붉은 상자 없음) */
 export function AccountNotice({ state }: { state: AccountsState }) {
+  const t = useT();
   if (!state.swapError && !state.switchFailed && !state.trouble) return null;
   return (
     <div className="me-notes" role="alert">
       {state.swapError && (
         <p className="t-caption">
-          <span className="t-seal">확인 필요</span> 계정 전환 도구를 못 불러요: {state.swapError}. 세션은 마지막 로그인으로 계속 돌아요. 고치는 명령{" "}
+          <span className="t-seal">{t("me.needsCheck")}</span> {t("me.swapError", { error: state.swapError })}{" "}
           <code className="me-code">uv tool install --force --python 3.13 claude-swap==0.29.0</code>
         </p>
       )}
       {state.switchFailed && (
         <p className="t-caption">
-          <span className="t-seal">확인 필요</span> 계정을 바꾸지 못했어요: {state.switchFailed.message}. 지금 계정은 그대로예요.
+          <span className="t-seal">{t("me.needsCheck")}</span> {t("me.switchFailedNote", { error: state.switchFailed.message })}
         </p>
       )}
       {state.trouble && (
         <p className="t-caption">
-          <span className="t-seal">확인 필요</span> 세션이 로그인 문제로 멈췄어요: {state.trouble.reason}. 다른 계정으로 바꾸거나, 이 계정으로 /login 한 뒤 「지금 로그인을 등록」.
+          <span className="t-seal">{t("me.needsCheck")}</span> {t("me.troubleNote", { reason: state.trouble.reason })}
         </p>
       )}
     </div>
@@ -162,6 +166,7 @@ export function AccountNotice({ state }: { state: AccountsState }) {
 
 /** 계정 줄 펼침 전부(나와 OTTO) */
 export function AccountsPanel({ onError }: { onError: (e: unknown) => void }) {
+  const t = useT();
   const { state, setState, failed, load, switchTo } = useAccounts(onError);
   const [busy, setBusy] = useState<"check" | "register" | null>(null);
   const run = async (kind: "check" | "register") => {
@@ -169,10 +174,10 @@ export function AccountsPanel({ onError }: { onError: (e: unknown) => void }) {
     try {
       setState(kind === "check" ? await api.recheckAccounts() : await api.registerAccount());
       announceAccount();
-      if (kind === "register") toast("지금 로그인을 등록했어요", { tone: "success" });
+      if (kind === "register") toast(t("me.registered"), { tone: "success" });
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else toast(kind === "check" ? "다시 확인하지 못했어요" : "등록하지 못했어요", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+      else toast(kind === "check" ? t("me.recheckFailed") : t("me.registerFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(null);
     }
@@ -180,18 +185,18 @@ export function AccountsPanel({ onError }: { onError: (e: unknown) => void }) {
   if (!state)
     return failed ? (
       <p className="t-caption">
-        계정 목록을 아직 못 읽었어요 · <WordLink label="다시" onClick={() => void load()} />
+        {t("me.accountsUnread")} · <WordLink label={t("me.retry")} onClick={() => void load()} />
       </p>
     ) : null;
   return (
     <div className="me-accounts">
       <AccountNotice state={state} />
       <AccountList state={state} switchTo={switchTo} />
-      <p className="t-caption me-accounts__note">{SWITCH_NOTE}.</p>
+      <p className="t-caption me-accounts__note">{switchNote()}.</p>
       <WordLinks
         items={[
-          { label: busy === "register" ? "등록하는 중…" : "지금 로그인을 등록", onClick: () => void run("register"), disabled: busy !== null },
-          { label: busy === "check" ? "확인하는 중…" : "다시 확인", onClick: () => void run("check"), disabled: busy !== null },
+          { label: busy === "register" ? t("me.registering") : t("me.register"), onClick: () => void run("register"), disabled: busy !== null },
+          { label: busy === "check" ? t("me.checking") : t("me.recheck"), onClick: () => void run("check"), disabled: busy !== null },
         ]}
       />
       <button
@@ -202,12 +207,12 @@ export function AccountsPanel({ onError }: { onError: (e: unknown) => void }) {
         onClick={() =>
           void api.setAccountAsk(!state.askOnFull).then(setState, (e: unknown) => {
             if (e instanceof AuthError) onError(e);
-            else toast("바꾸지 못했어요", { tone: "error" });
+            else toast(t("me.changeFailed"), { tone: "error" });
           })
         }
       >
-        <span className="me-switch__text">7일이 다 차면 다른 계정으로 바꿀지 묻기</span>
-        <span className="me-switch__word">{state.askOnFull ? "묻기" : "안 묻기"}</span>
+        <span className="me-switch__text">{t("me.askOnFull")}</span>
+        <span className="me-switch__word">{state.askOnFull ? t("me.ask") : t("me.dontAsk")}</span>
       </button>
     </div>
   );

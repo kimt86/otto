@@ -268,7 +268,8 @@ export function mcpAddCommand(url: string, token: string): string {
 }
 
 export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => void; onError: (e: unknown) => void }) {
-  const [name, setName] = useState("테오");
+  const t = useT();
+  const [name, setName] = useState(() => tr("me.mcpDefaultName"));
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<{ name: string; token: string; url: string } | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -277,11 +278,11 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
     try {
       const r = await api.mcpCreateToken(name.trim());
       setIssued({ name: r.name, token: r.token, url: r.url });
-      ok("토큰을 만들었어요", `${r.name} — 지금 한 번만 보여요`);
+      ok(t("me.tokenMade"), t("me.tokenMadeBody", { name: r.name }));
       reload();
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else fail("토큰을 만들지 못했어요", e);
+      else fail(t("me.tokenMakeFailed"), e);
     } finally {
       setBusy(false);
     }
@@ -289,27 +290,27 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
   const remove = async (id: string, n: string) => {
     try {
       await api.mcpDeleteToken(id);
-      ok("토큰을 지웠어요", `${n} — 지금부터 막혀요`);
+      ok(t("me.tokenRemoved"), t("me.tokenRemovedBody", { name: n }));
       setAsking(null);
       reload();
     } catch (e) {
-      fail("토큰을 지우지 못했어요", e);
+      fail(t("me.tokenRemoveFailed"), e);
     }
   };
   return (
     <div className="me-link">
-      <RowSay>바깥 에이전트가 실시간 자막·번역·회의록·지난 대화를 읽게 해요. 읽기만 열어요.</RowSay>
-      <p className="t-caption">주소 <code className="me-code">{m.url}</code></p>
+      <RowSay>{t("me.mcpSay")}</RowSay>
+      <p className="t-caption">{t("me.address")} <code className="me-code">{m.url}</code></p>
       {m.tokens.length > 0 && (
         <ul className="me-sublist">
-          {m.tokens.map((t) => (
-            <li key={t.id} className="me-subrow">
-              <span className="me-subrow__name t-body">{t.name}</span>
-              <span className="t-ui t-ink-2">{t.lastUsedAt ? `${shortWhen(t.lastUsedAt)} 에 읽음` : "아직 안 씀"}</span>
-              {asking === t.id ? (
-                <Confirm text={`${t.name} 토큰을 지울까요?`} act="지우기" onAct={() => void remove(t.id, t.name)} onCancel={() => setAsking(null)} />
+          {m.tokens.map((tk) => (
+            <li key={tk.id} className="me-subrow">
+              <span className="me-subrow__name t-body">{tk.name}</span>
+              <span className="t-ui t-ink-2">{tk.lastUsedAt ? t("me.readAt", { when: shortWhen(tk.lastUsedAt) }) : t("me.notUsed")}</span>
+              {asking === tk.id ? (
+                <Confirm text={t("me.confirmRemoveToken", { name: tk.name })} act={t("me.delete")} onAct={() => void remove(tk.id, tk.name)} onCancel={() => setAsking(null)} />
               ) : (
-                <WordLink label="지우기" onClick={() => setAsking(t.id)} />
+                <WordLink label={t("me.delete")} onClick={() => setAsking(tk.id)} />
               )}
             </li>
           ))}
@@ -317,15 +318,15 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
       )}
       {issued ? (
         <OnceValue
-          label={`${issued.name} 토큰`}
+          label={t("me.hostToken", { name: issued.name })}
           value={issued.token}
           actions={
             <WordLinks
               items={[
-                { label: "토큰 복사", seal: true, onClick: () => copy(issued.token, "토큰") },
-                { label: "헤더 복사", onClick: () => copy(`Authorization: Bearer ${issued.token}`, "헤더") },
-                { label: "Claude Code 명령 복사", onClick: () => copy(mcpAddCommand(issued.url, issued.token), "명령") },
-                { label: "다 했어요", onClick: () => setIssued(null) },
+                { label: t("me.copyToken"), seal: true, onClick: () => copy(issued.token, t("me.whatToken")) },
+                { label: t("me.copyHeader"), onClick: () => copy(`Authorization: Bearer ${issued.token}`, t("me.whatHeader")) },
+                { label: t("me.copyCcCommand"), onClick: () => copy(mcpAddCommand(issued.url, issued.token), t("me.whatCommand")) },
+                { label: t("me.done"), onClick: () => setIssued(null) },
               ]}
             />
           }
@@ -338,8 +339,8 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
             void make();
           }}
         >
-          <Field label="새 토큰 이름" value={name} onChange={setName} />
-          <WordLink label={busy ? "만드는 중…" : "토큰 만들기"} onClick={() => void make()} disabled={busy || !name.trim() || m.tokens.length >= 20} />
+          <Field label={t("me.newTokenName")} value={name} onChange={setName} />
+          <WordLink label={busy ? t("me.making") : t("me.wordMakeToken")} onClick={() => void make()} disabled={busy || !name.trim() || m.tokens.length >= 20} />
         </form>
       )}
     </div>
@@ -349,6 +350,7 @@ export function McpPanel({ m, reload, onError }: { m: McpTokens; reload: () => v
 // ── 건강 가져오기 ───────────────────────────────────
 
 export function HealthPanel({ s, reload, onError }: { s: HealthIngestState; reload: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<"remake" | "close" | null>(null);
   const [issued, setIssued] = useState<string | null>(null);
@@ -362,12 +364,12 @@ export function HealthPanel({ s, reload, onError }: { s: HealthIngestState; relo
       else {
         setIssued(r.token);
         setAsking(null);
-        ok("토큰을 만들었어요", "지금 한 번만 보여요");
+        ok(t("me.tokenMade"), t("me.shownOnce"));
         reload();
       }
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else fail("토큰을 만들지 못했어요", e);
+      else fail(t("me.tokenMakeFailed"), e);
     } finally {
       setBusy(false);
     }
@@ -378,54 +380,54 @@ export function HealthPanel({ s, reload, onError }: { s: HealthIngestState; relo
       await closeHealthIngest(healthIngestApi);
       setIssued(null);
       setAsking(null);
-      ok("입구를 닫았어요", "지금부터 단축어가 보내도 받지 않아요");
+      ok(t("me.healthClosed"), t("me.healthClosedBody"));
       reload();
     } catch (e) {
-      fail("닫지 못했어요", e);
+      fail(t("me.closeFailed"), e);
     } finally {
       setBusy(false);
     }
   };
   return (
     <div className="me-link">
-      <RowSay>워치·건강 앱의 운동을 단축어가 밤마다 보내면 기록의 「몸」에 들어가요.</RowSay>
+      <RowSay>{t("me.healthSay")}</RowSay>
       {issued && (
         <OnceValue
-          label="건강 가져오기 토큰"
+          label={t("me.healthToken")}
           value={issued}
           actions={
             <WordLinks
               items={[
-                { label: "토큰 복사", seal: true, onClick: () => copy(issued, "토큰") },
-                { label: "헤더 복사", onClick: () => copy(`Authorization: Bearer ${issued}`, "헤더") },
-                { label: "다 했어요", onClick: () => setIssued(null) },
+                { label: t("me.copyToken"), seal: true, onClick: () => copy(issued, t("me.whatToken")) },
+                { label: t("me.copyHeader"), onClick: () => copy(`Authorization: Bearer ${issued}`, t("me.whatHeader")) },
+                { label: t("me.done"), onClick: () => setIssued(null) },
               ]}
             />
           }
         />
       )}
       {asking === "remake" ? (
-        <Confirm text="다시 만들면 지금 토큰은 바로 막혀요." act="다시 만들기" busy={busy} onAct={() => void make(true)} onCancel={() => setAsking(null)} />
+        <Confirm text={t("me.remakeAsk")} act={t("me.remake")} busy={busy} onAct={() => void make(true)} onCancel={() => setAsking(null)} />
       ) : asking === "close" ? (
-        <Confirm text="입구를 닫을까요? 토큰을 지워요." act="닫기" busy={busy} onAct={() => void close()} onCancel={() => setAsking(null)} />
+        <Confirm text={t("me.healthCloseAsk")} act={t("me.close")} busy={busy} onAct={() => void close()} onCancel={() => setAsking(null)} />
       ) : (
         !issued && (
           <WordLinks
             items={[
-              { label: s.configured ? "토큰 다시 만들기" : "토큰 만들기", seal: !s.configured, onClick: () => void make(false), disabled: busy },
-              { label: "주소 복사", onClick: () => copy(url, "주소") },
-              { label: steps ? "순서 접기" : "단축어 만드는 순서", onClick: () => setSteps(!steps) },
-              ...(s.configured ? [{ label: "닫기", onClick: () => setAsking("close") }] : []),
+              { label: s.configured ? t("me.remakeToken") : t("me.wordMakeToken"), seal: !s.configured, onClick: () => void make(false), disabled: busy },
+              { label: t("me.copyAddress"), onClick: () => copy(url, t("me.whatAddress")) },
+              { label: steps ? t("me.stepsHide") : t("me.stepsShow"), onClick: () => setSteps(!steps) },
+              ...(s.configured ? [{ label: t("me.close"), onClick: () => setAsking("close") }] : []),
             ]}
           />
         )
       )}
       {steps && (
         <ol className="me-steps">
-          {HEALTH_STEPS.map((t, i) => (
-            <li key={t} className="t-caption">
+          {HEALTH_STEPS.map((step, i) => (
+            <li key={step} className="t-caption">
               <span className="me-steps__n">{i + 1}</span>
-              {t}
+              {step}
             </li>
           ))}
         </ol>
@@ -446,8 +448,8 @@ function urlBase64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 
 function deviceLabel(): string {
   const ua = navigator.userAgent;
-  const device = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Macintosh/.test(ua) ? "Mac" : /Android/.test(ua) ? "Android" : "기기";
-  return `${device}${matchMedia("(display-mode: standalone)").matches ? " 홈 화면 앱" : " 브라우저"}`;
+  const device = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Macintosh/.test(ua) ? "Mac" : /Android/.test(ua) ? "Android" : tr("me.device");
+  return `${device}${matchMedia("(display-mode: standalone)").matches ? tr("me.homeScreenApp") : tr("me.browser")}`;
 }
 
 export const pushSupported = () => typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -466,6 +468,7 @@ export function useMyPush(): string | null {
 }
 
 export function PushPanel({ state, mine, onMine, reload, onError }: { state: PushState; mine: string | null; onMine: (e: string | null) => void; reload: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const supported = pushSupported();
   const on = !!mine && state.devices.some((d) => d.endpoint === mine);
@@ -475,7 +478,7 @@ export function PushPanel({ state, mine, onMine, reload, onError }: { state: Pus
       await fn();
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else fail("알림을 바꾸지 못했어요", e);
+      else fail(t("me.pushChangeFailed"), e);
     } finally {
       setBusy(false);
     }
@@ -484,14 +487,14 @@ export function PushPanel({ state, mine, onMine, reload, onError }: { state: Pus
     run(async () => {
       const perm = await Notification.requestPermission();
       if (perm !== "granted") {
-        toast("알림이 허용되지 않았어요", { tone: "warn", body: "아이폰 설정 › 알림 › OTTO 에서 켤 수 있어요" });
+        toast(t("me.pushDenied"), { tone: "warn", body: t("me.pushDeniedBody") });
         return;
       }
       const reg = await navigator.serviceWorker.ready;
       const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(state.publicKey) }));
       await api.pushSubscribe(sub.toJSON(), deviceLabel());
       onMine(sub.endpoint);
-      ok("이 기기에서 알림을 켰어요");
+      ok(t("me.pushOn"));
       reload();
     });
   const disable = () =>
@@ -503,22 +506,22 @@ export function PushPanel({ state, mine, onMine, reload, onError }: { state: Pus
         await sub.unsubscribe();
       }
       onMine(null);
-      ok("이 기기의 알림을 껐어요");
+      ok(t("me.pushOff"));
       reload();
     });
   return (
     <div className="me-link">
-      <RowSay>OTTO 가 허락을 물을 때와 세션이 승인을 물을 때 알려요.</RowSay>
+      <RowSay>{t("me.pushSay")}</RowSay>
       {!supported ? (
-        <p className="t-caption">아이폰은 Safari 에서 홈 화면에 더한 OTTO 로 열어야 켤 수 있어요.</p>
+        <p className="t-caption">{t("me.pushUnsupported")}</p>
       ) : (
         <WordLinks
           items={[
-            on ? { label: "이 기기 알림 끄기", onClick: () => void disable(), disabled: busy } : { label: "이 기기 알림 켜기", seal: true, onClick: () => void enable(), disabled: busy },
-            ...(state.devices.length ? [{ label: "시험 알림", onClick: () => void run(async () => {
+            on ? { label: t("me.pushTurnOff"), onClick: () => void disable(), disabled: busy } : { label: t("me.pushTurnOn"), seal: true, onClick: () => void enable(), disabled: busy },
+            ...(state.devices.length ? [{ label: t("me.pushTest"), onClick: () => void run(async () => {
               const r = await api.pushTest();
-              if (r.sent > 0) ok("시험 알림을 보냈어요", `기기 ${r.sent}대`);
-              else toast("알림을 켠 기기가 없어요", { tone: "warn" });
+              if (r.sent > 0) ok(t("me.pushTestSent"), t("me.pushTestDevices", { count: r.sent }));
+              else toast(t("me.pushNoDevices"), { tone: "warn" });
             }), disabled: busy }] : []),
           ]}
         />
@@ -530,11 +533,11 @@ export function PushPanel({ state, mine, onMine, reload, onError }: { state: Pus
         className="me-switch t-ui"
         onClick={() => void api.pushPrefs(!state.sessionDone).then(() => reload(), onError)}
       >
-        <span className="me-switch__text">세션이 일을 마치면 알림</span>
-        <span className="me-switch__word">{state.sessionDone ? "알림" : "안 함"}</span>
+        <span className="me-switch__text">{t("me.pushSessionDone")}</span>
+        <span className="me-switch__word">{state.sessionDone ? t("me.pushNotify") : t("me.pushOffWord")}</span>
       </button>
       {state.devices.length > 0 && (
-        <p className="t-caption">켠 기기 · {state.devices.map((d) => `${d.label || "기기"}${d.endpoint === mine ? "(이 기기)" : ""}`).join(" · ")}</p>
+        <p className="t-caption">{t("me.pushDevices", { list: state.devices.map((d) => `${d.label || t("me.device")}${d.endpoint === mine ? t("me.thisDevice") : ""}`).join(" · ") })}</p>
       )}
     </div>
   );

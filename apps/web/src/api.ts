@@ -4,6 +4,7 @@ import type { CmdItem } from "@otto/shared/cc-commands";
 import type { DirEntry, DocItem } from "@otto/shared/cc-docs";
 import type { SubUsageSummary, TokenRange, TokenSummary } from "@otto/shared/cc-tokens";
 import { promptBody } from "./prompt-file.ts";
+import { t as tr } from "./i18n.ts";
 
 export interface Thread {
   id: string;
@@ -1230,10 +1231,10 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (res.ok) reportFailures();
   // Access 세션이 끝나면 로그인 페이지로 리다이렉트된다 → fetch 에서는 opaqueredirect 로 보인다.
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(tr("common.signInNeeded"));
   if (res.status === 409 || res.status === 400) {
     const body = (await res.json().catch(() => ({}))) as { message?: string; approval?: Approval };
-    throw new ConflictError(body.message ?? `요청이 거절됨 (${res.status})`, body.approval ?? null);
+    throw new ConflictError(body.message ?? tr("common.requestRejected", { status: res.status }), body.approval ?? null);
   }
   if (res.status === 404) throw new NotFoundError(await failureMessage(res));
   if (!res.ok) throw new Error(await failureMessage(res));
@@ -1243,7 +1244,7 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
 /** 실패 응답을 사람이 읽을 문장으로. 모모가 다시 시작하는 동안 Cloudflare 가 주는 HTML 오류 페이지는 그대로 보이지 않게. */
 async function failureMessage(res: Response): Promise<string> {
   if (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 530) {
-    return `OTTO 서버에 닿지 않습니다 — 잠시 뒤 다시 시도하세요 (${res.status})`;
+    return tr("common.serverUnreachable", { status: res.status });
   }
   const text = await res.text().catch(() => "");
   try {
@@ -1252,7 +1253,7 @@ async function failureMessage(res: Response): Promise<string> {
   } catch {
     // JSON 이 아님
   }
-  return /^\s*</.test(text) ? `요청 실패 (${res.status})` : `요청 실패 (${res.status}) ${text.slice(0, 200)}`;
+  return /^\s*</.test(text) ? tr("common.requestFailed", { status: res.status }) : `${tr("common.requestFailed", { status: res.status })} ${text.slice(0, 200)}`;
 }
 
 /** ?a=1&b=2 — 값이 없는 것은 뺀다(없으면 빈 글) */
@@ -1640,13 +1641,13 @@ export async function sendMessage(
     body: JSON.stringify({ text, ...(attachments.length ? { attachments } : {}), ...(context ? { context } : {}) }),
     ...(signal ? { signal } : {}),
   });
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
-  if (res.status === 409) throw new BusyError("OTTO가 아직 말하는 중이에요. 끝나면 다시 보내 주세요.");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(tr("common.signInNeeded"));
+  if (res.status === 409) throw new BusyError(tr("common.ottoBusy"));
   if (res.status === 400 && attachments.length) {
     const b = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
-    throw new Error(b?.message ?? (b?.error === "attachments_unsupported" ? "이 OTTO는 아직 첨부를 받지 못합니다(core 가 옛 판)" : "첨부를 보내지 못했습니다"));
+    throw new Error(b?.message ?? (b?.error === "attachments_unsupported" ? tr("common.attachUnsupported") : tr("common.attachFailed")));
   }
-  if (!res.ok || !res.body) throw new Error(`전송 실패 (${res.status})`);
+  if (!res.ok || !res.body) throw new Error(tr("common.sendFailed", { status: res.status }));
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";

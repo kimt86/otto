@@ -2,11 +2,32 @@
 // F1-1: 다가오는 해 덩어리(자리 Slot), 이미 만든 목표 고치기(EditState)·인생 층 손 고침(LifeEdit).
 // 화면(plan-view.tsx)은 이 함수들만 부르고, 시험은 DOM 없이 이것과 정적 그림으로 본다.
 import type { ProjectBoard, ProjectView } from "../projects/projects-api.ts";
+import { t, t as tr } from "../i18n.ts";
 import { isCheck, type Block, type Goal, type GoalPatch, type LevelView, type LifeInput, type LifePlan, type Level, type Measure, type MeasureDraft, type PlanOverview } from "./plan-api.ts";
 
 /** 덩어리 차례: 이번 주(펼침) → 이번 달 → 올해 → 다가오는 해(있을 때만) → 인생 */
 export const BLOCKS: Block[] = ["week", "month", "year", "nextYear", "life"];
-export const BLOCK_LABEL: Record<Block, string> = { week: "이번 주", month: "이번 달", year: "올해", nextYear: "다가오는 해", life: "인생" };
+export const BLOCK_LABEL: Record<Block, string> = {
+  get week() {
+    return t("plan.thisWeek");
+  },
+  get month() {
+    return t("plan.thisMonth");
+  },
+  get year() {
+    return t("plan.thisYear");
+  },
+  get nextYear() {
+    return t("plan.nextYear");
+  },
+  get life() {
+    return t("plan.life");
+  },
+};
+/** 달 이름: 「12월」(영어 「Dec」) — 글 묶음 plan.months 의 쉼표 목록 */
+export const monthWord = (m: number): string => t("plan.months").split(",")[m - 1] ?? String(m);
+/** 해 이름: 「2027년」(영어 「2027」) */
+export const yearWord = (y: string): string => t("plan.yearName", { year: y });
 
 /** 목표가 놓이는 덩어리 자리: 세 층 + 다가오는 해(층은 year, 기간은 다음 해) */
 export type Slot = Level | "nextYear";
@@ -19,7 +40,7 @@ export const slotDate = (ov: PlanOverview, s: Slot): string | undefined => (s ==
 export function blockLabel(ov: PlanOverview, b: Block): string {
   if (b !== "nextYear") return BLOCK_LABEL[b];
   const v = ov.upcoming?.year;
-  return v ? `${v.period.start.slice(0, 4)}년` : BLOCK_LABEL.nextYear;
+  return v ? yearWord(v.period.start.slice(0, 4)) : BLOCK_LABEL.nextYear;
 }
 /** 처음 펼침: 주 + 다가오는 해에 목표가 있으면 그것도(연말 인터뷰 확정 뒤 「계획 보기」로 왔을 때 바로 보이게) */
 export function initialOpenFor(ov: PlanOverview): Set<Block> {
@@ -45,7 +66,7 @@ export const INTERVIEW_HASH = "#/plan/interview";
 export const PLAN_HASH = "#/plan";
 
 /** 상한을 넘었을 때 OTTO 한 마디(막지는 않는다 — U26 overCap) */
-export const capLine = (label: string, count: number): string => `${label} 목표가 ${count}개예요. 하나 내려놓을까요?`;
+export const capLine = (label: string, count: number): string => t("plan.capLine", { label, count });
 /** 하나 더 넣으면 상한을 넘나(확인 줄에서 미리) */
 export function willOverCap(ov: PlanOverview, s: Slot): boolean {
   const v = slotView(ov, s);
@@ -120,15 +141,17 @@ export function confirmState(text: string, d: MeasureDraft, parents: Goal[]): Ad
 }
 
 /** 세는 법 한 줄의 목표 숫자 고치기 — 「운동 횟수, 월~일, 4번이면 달성」의 숫자만 바꾼다 */
+// 세는 법 글은 core(모델)가 쓴 한국어 꼴을 숫자만 바꾼다 — 영어 글이면 맞지 않아 그대로 둔다.
 export function explainWithTarget(explain: string, target: number): string {
   const m = explain.match(/^(.*, )([\d,.]+)(만)?([^\d,]*?)( 이하면| ?이면) 달성$/);
   if (!m) return explain;
   const unit = m[4] ?? "";
+  // i18n-ignore — core 세는 법 글의 한국어 꼴(원·만·달성)을 그대로 잇는다
   const num = unit === "원" && target >= 10_000 && target % 10_000 === 0 ? `${target / 10_000}만` : target.toLocaleString("ko-KR");
-  return `${m[1]}${num}${unit}${m[5]} 달성`;
+  return `${m[1]}${num}${unit}${m[5]} 달성`; // i18n-ignore
 }
 
-export const CHECK_EXPLAIN = "셀 수 있는 기록이 없어 완료 체크로 확인";
+export const checkExplain = (): string => t("plan.checkExplain");
 
 /** 세는 법을 고칠 수 있는 상태(더하기 확인 줄·목표 고치기 칸) */
 interface MeasureFix {
@@ -144,7 +167,7 @@ function fixTarget<T extends MeasureFix>(s: T, target: number): T {
 }
 
 function fixCheck<T extends MeasureFix>(s: T, check: boolean): T {
-  if (check) return { ...s, measure: { source: "check" }, explain: CHECK_EXPLAIN };
+  if (check) return { ...s, measure: { source: "check" }, explain: checkExplain() };
   return isCheck(s.drafted) ? s : { ...s, measure: s.drafted, explain: s.draftedExplain };
 }
 
@@ -173,7 +196,7 @@ export function projectStatus(p: ProjectView): string | null {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return null;
   const k = new Date(d.getTime() + 9 * 3_600_000);
-  return `최근 활동 ${k.getUTCMonth() + 1}/${k.getUTCDate()}`;
+  return t("plan.recentActivity", { date: `${k.getUTCMonth() + 1}/${k.getUTCDate()}` });
 }
 
 export interface GoalProject {
@@ -205,8 +228,8 @@ export const lifeEmpty = (ov: PlanOverview): boolean => !ov.life.direction.trim(
 export function periodText(level: Level, start: string, end: string): string {
   const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
   if (level === "week") return `${md(start)}~${md(end)}`;
-  if (level === "month") return `${Number(start.slice(5, 7))}월`;
-  return `${start.slice(0, 4)}년`;
+  if (level === "month") return monthWord(Number(start.slice(5, 7)));
+  return yearWord(start.slice(0, 4));
 }
 
 // ── 이미 만든 목표 고치기(F1-1) ─────────────────────────────
@@ -287,13 +310,13 @@ export function lifeInput(e: LifeEdit): LifeInput {
 }
 
 /** 저장 전에 막을 일(모습만 있고 이름이 빈 영역) — 없으면 null */
-export const lifeProblem = (e: LifeEdit): string | null => (lifeInput(e).areas.some((a) => !a.name) ? "영역 이름을 적어 주세요" : null);
+export const lifeProblem = (e: LifeEdit): string | null => (lifeInput(e).areas.some((a) => !a.name) ? t("plan.needAreaName") : null);
 
 /** 목표 장애물 한 줄(O-26 WOOP): 「막히면 — 야근이 이어질 때 → 아침에 30분 뛴다」. 한쪽만 있으면 있는 쪽만 */
 export function obstacleLine(o: { if: string; then: string }): string {
   const i = o.if.trim();
   const t = o.then.trim();
-  if (i && t) return `막히면 — ${i} → ${t}`;
-  if (i) return `막힐 때 — ${i}`;
-  return `막히면 — ${t}`;
+  if (i && t) return tr("plan.obstacleBoth", { when: i, then: t });
+  if (i) return tr("plan.obstacleWhen", { when: i });
+  return tr("plan.obstacleThen", { then: t });
 }

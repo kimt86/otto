@@ -3,6 +3,7 @@
 // (손가락을 1:1 로 따라오고 놓으면 제자리로). 키보드는 ↑↓(spinbutton). 값은 바로 onChange — 저장은 부른 쪽이 모아서 한다.
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { dragSteps, neighbor, stepTime } from "./me-model.ts";
+import { useT } from "../i18n.ts";
 
 const CELL = 28;
 
@@ -86,17 +87,18 @@ function Column({
 
 /** 「07:30」 한 벌. step 은 분 칸(기본 5분) */
 export function TimeDial({ label, value, onChange, step = 5 }: { label: string; value: string; onChange: (v: string) => void; step?: number }) {
+  const t = useT();
   const h = value.slice(0, 2);
   const m = value.slice(3, 5);
   return (
     <div className="me-dial" role="group" aria-label={`${label} ${value}`}>
       <span className="t-label me-dial__label">{label}</span>
       <span className="me-dial__face">
-        <Column shown={h} above={neighbor(value, "h", -1, step)} below={neighbor(value, "h", 1, step)} label={`${label} 시`} now={Number(h)} min={0} max={23} onStep={(d) => onChange(stepTime(value, "h", d, step))} />
+        <Column shown={h} above={neighbor(value, "h", -1, step)} below={neighbor(value, "h", 1, step)} label={t("me.dialHour", { label })} now={Number(h)} min={0} max={23} onStep={(d) => onChange(stepTime(value, "h", d, step))} />
         <span className="me-dial__colon" aria-hidden="true">
           :
         </span>
-        <Column shown={m} above={neighbor(value, "m", -1, step)} below={neighbor(value, "m", 1, step)} label={`${label} 분`} now={Number(m)} min={0} max={59} onStep={(d) => onChange(stepTime(value, "m", d, step))} />
+        <Column shown={m} above={neighbor(value, "m", -1, step)} below={neighbor(value, "m", 1, step)} label={t("me.dialMinute", { label })} now={Number(m)} min={0} max={59} onStep={(d) => onChange(stepTime(value, "m", d, step))} />
       </span>
     </div>
   );
