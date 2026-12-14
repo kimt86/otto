@@ -6,6 +6,9 @@ import { Hono } from "hono";
 import type { OttoModule } from "../core.ts";
 import { agyUsage, GEMINI_KEY, GeminiUsageService } from "../gemini.ts";
 
+/** 켜진 뒤 첫 읽기 — 처음 여는 화면이 「읽는 중」으로 시작하지 않게 */
+const FIRST_MS = 20_000;
+
 export function createGeminiModule(o: { run?: () => Promise<unknown> } = {}): OttoModule {
   let svc: GeminiUsageService | null = null;
   return {
@@ -22,6 +25,11 @@ export function createGeminiModule(o: { run?: () => Promise<unknown> } = {}): Ot
         r.get("/gemini", (c) => c.json(svc!.view()));
         return r;
       },
+    },
+    background() {
+      const t = setTimeout(() => void svc?.refreshIfStale(), FIRST_MS);
+      t.unref?.();
+      return () => clearTimeout(t);
     },
   };
 }

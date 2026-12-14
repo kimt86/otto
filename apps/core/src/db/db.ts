@@ -1300,6 +1300,13 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX auth_sessions_expiry ON auth_sessions(expires_at);
   `,
+  // 41 — 실행마다 새 작업 폴더에서 돈 자동 기록의 이름 모으기(O-53): 「kit-<번호> (자동)」·「call-<여덟 글자> (자동)」 → 「akadia-studio (자동)」.
+  //      토큰 수·세션·시각은 그대로, 이름만. 새 기록은 relay 의 이름 규칙(projectFromPath 의 _run)이 처음부터 이렇게 붙인다.
+  // 되돌리기: PRAGMA user_version = 40; (옛 core 는 그대로 돈다. 옛 이름은 배포 전 백업에만 있다)
+  `
+  UPDATE cc_tokens SET project = 'akadia-studio (자동)'
+   WHERE project GLOB 'kit-[0-9]* (자동)' OR project GLOB 'call-???????? (자동)';
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

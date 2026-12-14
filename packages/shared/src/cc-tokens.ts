@@ -76,6 +76,7 @@ export const totalTokens = (r: Pick<TokenRecord, "input" | "cacheWrite" | "cache
  * git 을 못 물을 때(폴더가 없어졌거나 git 밖) 경로로 프로젝트 이름을 정한다.
  *   - 세션 scratchpad /private/tmp/claude-<uid>/-Users-<me>-Projects-<이름…>/… → ~/Projects 아래 실제 있는 폴더 이름(exists 로 확인)
  *   - <home>/Projects/<이름>/… → <이름>, 단 <저장소>-wt-… 이고 <저장소> 가 있으면 <저장소>
+ *   - <home>/<이름>-…/_run/… (실행마다 새로 만드는 작업 폴더) → ~/Projects 에 있는 <이름>. 안 그러면 실행마다 프로젝트가 하나씩 생긴다(O-53)
  *   - 그 밖 → 마지막 폴더 이름
  * exists: ~/Projects/<이름> 폴더가 있는지(부르는 쪽이 준다 — 시험에서 바꿀 수 있게)
  */
@@ -86,14 +87,9 @@ export function projectFromPath(cwd: string, home: string, exists: (name: string
     const enc = tmp[1]!;
     const prefix = projects.replace(/\//g, "-");
     if (enc.startsWith(prefix)) {
-      let rest = enc.slice(prefix.length);
       // 폴더 이름의 「/」 도 「-」 로 바뀌어 있으니, 실제 있는 이름이 나올 때까지 뒤를 잘라 본다
-      while (rest) {
-        if (exists(rest)) return wtBase(rest, exists);
-        const cut = rest.lastIndexOf("-");
-        if (cut <= 0) break;
-        rest = rest.slice(0, cut);
-      }
+      const name = longestExisting(enc.slice(prefix.length), exists);
+      if (name) return wtBase(name, exists);
     }
     return "(임시 폴더)";
   }
@@ -101,8 +97,17 @@ export function projectFromPath(cwd: string, home: string, exists: (name: string
     const name = cwd.slice(projects.length).split("/")[0] ?? "";
     if (name) return wtBase(name, exists);
   }
+  const run = cwd.startsWith(`${home.replace(/\/+$/, "")}/`) ? /^\/([^/]+)\/_run\//.exec(cwd.slice(home.replace(/\/+$/, "").length)) : null;
+  const owner = run && longestExisting(run[1]!, exists);
+  if (owner) return owner;
   const parts = cwd.split("/").filter(Boolean);
   return parts.at(-1) ?? "(알 수 없음)";
+}
+
+/** 「a-b-c」 → 「a-b-c」·「a-b」·「a」 가운데 처음으로 있는 이름 */
+function longestExisting(name: string, exists: (name: string) => boolean): string | null {
+  for (let rest = name; rest; rest = rest.slice(0, Math.max(0, rest.lastIndexOf("-")))) if (exists(rest)) return rest;
+  return null;
 }
 
 /** <저장소>-wt-<가지> worktree 이름 → <저장소>(있을 때) */

@@ -483,3 +483,4 @@
 ## 2026-12-15 제미나이 사용량 O-53 · 사용량 화면의 kit-<숫자>
 - 실측(agy 1.5.30): `agy usage --json` → command.data.groups[](Gemini Models · Claude and GPT models)의 buckets[](window 5h·weekly, remaining_fraction, reset_time). 안 쓴 창은 reset_time 이 없다. HOME·PATH 만 있는 환경에서도 읽힌다.
 - 알게 된 것: 작업실 사용량의 「kit-<숫자> (자동)」은 akadia-studio 의 제작 파이프라인(kit/akadiv/writer.py WORK_DIR = _run/kit-<프로세스 번호>)이 claude -p 로 부른 것이다. 프로세스마다 폴더가 달라 프로젝트가 잘게 나뉜다. projectFromPath 가 ~/Projects 밖이면 마지막 폴더 이름을 쓰기 때문이다.
+- 묶기(DB v41 + projectFromPath 의 `<home>/<이름>-…/_run/` 규칙): 운영 DB 사본 연습에서 프로젝트 이름 398 → 51, 기록 186,251줄과 토큰 합은 그대로, 27ms. 같은 원인의 `call-<여덟 글자>`(_run/llm/call-…)도 함께 묶었다. 배포는 relay 먼저, 그다음 core(옛 relay 가 v41 뒤에 옛 이름을 또 보내지 않게).

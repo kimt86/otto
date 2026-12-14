@@ -42,6 +42,12 @@ describe("토큰 줄 읽기(cc-tokens)", () => {
     expect(projectFromPath("/private/tmp/claude-501/-Users-me-Projects-sample-webapp/abc/scratchpad", "/Users/me", ex)).toBe("sample-webapp");
     expect(projectFromPath("/private/tmp/claude-501/-Users-me-Projects-momo-wt-x/s/scratchpad", "/Users/me", (n) => n === "momo")).toBe("momo");
     expect(projectFromPath("/Users/me/HANA", "/Users/me", ex)).toBe("HANA");
+    // 실행마다 새로 만드는 작업 폴더(_run) → 그 프로젝트. 맞는 프로젝트가 없으면 전처럼 마지막 폴더
+    const st = (n: string) => n === "my-studio";
+    expect(projectFromPath("/Users/me/my-studio-media/_run/kit-123", "/Users/me", st)).toBe("my-studio");
+    expect(projectFromPath("/Users/me/my-studio-smoke-media/_run/llm/call-ab12cd_x", "/Users/me/", st)).toBe("my-studio");
+    expect(projectFromPath("/Users/me/other-media/_run/kit-123", "/Users/me", st)).toBe("kit-123");
+    expect(projectFromPath("/Users/me/my-studio-media/kit-123", "/Users/me", st)).toBe("kit-123");
   });
 });
 

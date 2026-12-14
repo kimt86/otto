@@ -97,3 +97,18 @@ describe("마이그레이션", () => {
     expect(() => db.exec("INSERT INTO life_plan (id, direction_md, updated_at) VALUES (2, 'x', 'now')")).toThrow();
   });
 });
+
+it("v41: 실행마다 갈라진 자동 기록 이름만 모은다(토큰 수 그대로)", () => {
+  const db = new DatabaseSync(":memory:");
+  migrateTo(db, 40);
+  const put = db.prepare("INSERT INTO cc_tokens (host, msg_id, session_id, project, model, at, input, cache_write, cache_read, output, sub) VALUES ('h', ?, 's', ?, 'm', '2026-12-01T00:00:00Z', 10, 0, 0, 1, 0)");
+  ["kit-123 (자동)", "call-ab12cd_x (자동)", "akadia-studio (자동)", "akadia-studio", "kit-123", "kit-app (자동)", "call-center (자동)"].forEach((p, i) => put.run(`m${i}`, p));
+  migrateTo(db, 41);
+  expect(db.prepare("SELECT project, COUNT(*) AS n, SUM(input) AS t FROM cc_tokens GROUP BY project ORDER BY project").all().map((r) => ({ ...r }))).toEqual([
+    { project: "akadia-studio", n: 1, t: 10 },
+    { project: "akadia-studio (자동)", n: 3, t: 30 },
+    { project: "call-center (자동)", n: 1, t: 10 },
+    { project: "kit-123", n: 1, t: 10 },
+    { project: "kit-app (자동)", n: 1, t: 10 },
+  ]);
+});
