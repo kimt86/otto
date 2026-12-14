@@ -31,6 +31,7 @@ import {
   Row,
   rubberBand,
   Scale,
+  scaleIndexAt,
   shouldCommit,
   SlotLine,
   Spark,
@@ -233,6 +234,15 @@ describe("낱말 줄·눈금", () => {
     expect(h).toContain('role="tablist" aria-label="렌즈"');
     expect(h).toContain('data-id="money" aria-selected="true" tabindex="0" class="d-rail__item t-ui d-rail__item--dot"');
     expect(h).toContain('data-id="all" aria-selected="false" tabindex="-1"');
+  });
+  it("Scale 가로(O-48): aria-orientation horizontal · d-scale--row, 문지르기는 가로면 x 로 센다", () => {
+    expect(html(<Scale items={items} value="all" onChange={() => {}} label="고도" orientation="horizontal" />)).toContain('class="d-scale d-scale--row" role="tablist" aria-orientation="horizontal"');
+    const box = { left: 100, top: 0, width: 200, height: 44 };
+    expect(scaleIndexAt(box, 101, 40, 4, true)).toBe(0);
+    expect(scaleIndexAt(box, 260, 2, 4, true)).toBe(3);
+    expect(scaleIndexAt(box, 999, 0, 4, true)).toBe(3);
+    // 세로는 y 로(가로 줄을 y 로 세면 손가락이 떨릴 때 칸이 튄다)
+    expect(scaleIndexAt({ left: 0, top: 0, width: 44, height: 176 }, 999, 50, 4, false)).toBe(1);
   });
   it("Scale: 세로 tablist", () => {
     expect(html(<Scale items={items} value="all" onChange={() => {}} label="고도" />)).toContain('role="tablist" aria-orientation="vertical" aria-label="고도"');

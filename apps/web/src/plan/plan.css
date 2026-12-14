@@ -69,6 +69,55 @@
   background: var(--ink-3);
 }
 
+/* 폰(O-48): 눈금 단(40px)을 비우고 지면 위에 붙는 가로 낱말 줄 「주 · 달 · 해 · 생」(44px). 지금 층은 인주 점.
+   오른쪽 44px 은 상태 점 자리. 층으로 뛰면 머리가 줄 아래로 들어가지 않게 scroll-margin 을 늘린다 */
+.plan.plan--phone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.plan.plan--phone .plan-paper {
+  padding-top: var(--s-5);
+  padding-right: var(--gutter);
+}
+.plan.plan--phone .plan-scale {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  justify-self: stretch;
+  margin: 0 0 0 calc(-1 * var(--s-2));
+  padding: env(safe-area-inset-top) var(--hit) 0 calc(var(--s-2) + var(--stem) - var(--s-3));
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.plan.plan--phone .plan-scale .d-scale {
+  flex-direction: row;
+  align-items: center;
+}
+.plan.plan--phone .plan-scale .d-scale::before {
+  display: none;
+}
+.plan.plan--phone .plan-scale .d-scale__item {
+  justify-content: center;
+  gap: 0;
+  font-size: 0.9375rem;
+}
+.plan.plan--phone .plan-scale .d-scale__tick {
+  display: none;
+}
+.plan.plan--phone .plan-scale .d-scale__item[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.plan.plan--phone .plan-layer {
+  scroll-margin-top: calc(var(--hit) + env(safe-area-inset-top) + var(--s-4));
+}
+
 /* ── 층 ───────────────────────────────────────── */
 :is(.plan, .plan-full) .plan-layers > * + * {
   margin-top: var(--s-8);
@@ -312,9 +361,12 @@
   color: var(--ink-2);
   word-break: keep-all;
 }
+/* 누름 칸 44(O-48): 글줄 높이 18 은 그대로 보이게 위아래 13px 를 안쪽 여백으로 넓히고 바깥 여백으로 되돌린다 */
 :is(.plan, .plan-full) .plan-goal__explain {
-  padding: 0;
-  margin: 0;
+  display: inline-block;
+  min-height: var(--hit);
+  padding: 13px 0;
+  margin: -13px 0;
   border: 0;
   background: none;
   font: inherit;

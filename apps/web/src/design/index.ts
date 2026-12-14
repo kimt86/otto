@@ -5,7 +5,7 @@ export { Row, SwipeRow, type SwipeAction } from "./row.tsx";
 export { Lead, WordLink, WordLinks, Button, EmptyLine, SlotLine, Receipt, splitFirstSentence, type WordLinkProps } from "./words.tsx";
 export { Field } from "./field.tsx";
 export { Progress, DotRow, Spark, Numeral, GrainDot, GRAINS, grainVar, type Grain } from "./marks.tsx";
-export { LensRail, Scale, nextItem, railScrollTo, type RailItem } from "./rails.tsx";
+export { LensRail, Scale, nextItem, railScrollTo, scaleIndexAt, type RailItem } from "./rails.tsx";
 export { Sheet, Stage, pickDetent, DETENTS, type Detent } from "./sheet.tsx";
 export { OttoDot, Wordmark, type OttoState } from "./otto-dot.tsx";
 export { Icon, ICON_SET, type IconId } from "./icon.tsx";

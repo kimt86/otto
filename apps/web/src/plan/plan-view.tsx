@@ -1,6 +1,7 @@
 // 계획 — 「고도」(#/plan, docs/design.md §5.2·§6-3). 한 장의 긴 지면: 이번 주 → 이번 달 → 올해 → (다가오는 해) → 인생.
 // 아래로 내려갈수록(높이 오를수록) 글이 lead → title → display 로 커지고 여백이 넓어지고 숫자가 사라진다.
 //   - 오른쪽 가장자리 고도 눈금(Scale) 「주 · 달 · 해 · 생」: 지금 보는 층이 인주 점, 누르거나 문지르면 그 층으로 넘어간다.
+//     폰은 오른쪽 단을 비우고 지면 위에 붙는 가로 낱말 줄(44px)로 둔다(O-48 — 세로 눈금이 본문 폭을 먹어 목표 문장과 값이 붙었다).
 //   - 왼쪽 가장자리 줄기: 목표마다 마디, 묶인 위 목표로 1px 선(올해 목표는 인생 문장으로). 묶이지 않은 목표는 선이 없다.
 //     목표를 누르면 그 줄기만 인주로 켜지고 아래에 「닿아 있는 것」(닿은 요일·할 일)이 그 자리에서 펼쳐진다.
 //   - 목표 더하기: 「+ 이번 주 목표」 줄이 밑줄 입력이 되고, 쓰면 OTTO 가 세는 법을 되묻는다(맞아요 · 고칠게요). 맞아요를 눌러야 저장.
@@ -79,6 +80,7 @@ import {
 import { InterviewScreen } from "./interview-view.tsx";
 import { ReviewScreen } from "./review-view.tsx";
 import { emptyUpkeep, interviewOpen, PlanUpkeep, RESET_TITLE, ResetSheetBody, showUpkeep, upkeepActions, type UpkeepActions, type UpkeepState } from "./reset-view.tsx";
+import { useLayout } from "../shell/frame.tsx";
 import "./plan.css";
 
 export type AddMap = Record<Slot, AddState>;
@@ -808,12 +810,14 @@ export interface PlanBodyProps {
   /** 계획 손질(처음부터 다시 · 지난 계획 — O-41). 없으면 손질 줄을 그리지 않는다 */
   upkeep?: UpkeepState;
   up?: UpkeepActions;
+  /** 폰: 고도 눈금을 오른쪽 단 대신 위에 붙는 가로 낱말 줄로(O-48 — 본문 폭을 비운다) */
+  phone?: boolean;
 }
 
 /** 계획 지면(상태 없음) */
 const RESUME_SUB = "하다 만 인터뷰가 있어요. 멈춘 데서 이어 가요.";
 
-export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), edit = null, life = null, altitude = "week", onTurn = () => {}, pending = [], upkeep, up }: PlanBodyProps) {
+export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), edit = null, life = null, altitude = "week", onTurn = () => {}, pending = [], upkeep, up, phone = false }: PlanBodyProps) {
   const paper = useRef<HTMLDivElement>(null);
   const stems = useMemo(() => stemsOf(view), [view]);
   const chain = ui.selected ? chainOf(stems, ui.selected) : null;
@@ -827,9 +831,15 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
   const resume = !!upkeep && interviewOpen(upkeep);
   const interviewButton = <Button onClick={() => (location.hash = INTERVIEW_HASH)}>{resume ? "인터뷰 이어서 하기" : "OTTO 와 인터뷰로 세우기"}</Button>;
   const upkeepLine = upkeep && up && showUpkeep(upkeep, empty) ? <PlanUpkeep s={upkeep} act={up} empty={empty} /> : null;
+  const scale = (
+    <aside className="plan-scale" aria-label="고도">
+      <Scale items={ALTITUDES} value={altitude} onChange={onTurn} label="고도 눈금" orientation={phone ? "horizontal" : "vertical"} />
+    </aside>
+  );
   const version = `${JSON.stringify(view)}|${ui.selected}|${ui.adding}|${ui.fixing}|${edit?.goalId ?? ""}|${edit?.step ?? ""}|${life ? 1 : 0}|${Object.keys(beats).length}|${ui.touch?.length ?? -1}`;
   return (
-    <div className={`plan${chain ? " plan--lit" : ""}`} data-plan>
+    <div className={`plan${chain ? " plan--lit" : ""}${phone ? " plan--phone" : ""}`} data-plan>
+      {phone && !empty && scale}
       <div className="plan-paper" ref={paper}>
         {!empty && <StemLines stems={stems} chain={chain} paper={paper} version={version} />}
         <header className="plan-head">
@@ -887,11 +897,7 @@ export function PlanBody({ view, beats = {}, add, board, act, ui = emptyUi(), ed
           </div>
         )}
       </div>
-      {!empty && (
-        <aside className="plan-scale" aria-label="고도">
-          <Scale items={ALTITUDES} value={altitude} onChange={onTurn} label="고도 눈금" />
-        </aside>
-      )}
+      {!phone && !empty && scale}
     </div>
   );
 }
@@ -1054,10 +1060,11 @@ export function PlanScreen({ onError = () => {}, api = planApi }: { onError?: (e
   }, [upkeep.receipt, up]);
 
   const [altitude, turn] = useAltitude(!!view, view ? `${layersOf(view).join()}|${planEmpty(view)}` : "");
+  const phone = useLayout() === "phone";
   if (!view) return <div className="plan plan--loading" aria-busy="true" />;
   return (
     <>
-      <PlanBody view={view} beats={beats} add={add} board={board} act={act} ui={ui} edit={edit} life={life} altitude={altitude} onTurn={turn} pending={pending} upkeep={upkeep} up={up} />
+      <PlanBody view={view} beats={beats} add={add} board={board} act={act} ui={ui} edit={edit} life={life} altitude={altitude} onTurn={turn} pending={pending} upkeep={upkeep} up={up} phone={phone} />
       <Sheet open={upkeep.sheet} onClose={up.closeReset} title={RESET_TITLE} detent="half" halfAt={0.8}>
         <ResetSheetBody preview={upkeep.preview} busy={upkeep.busy} act={up} />
       </Sheet>

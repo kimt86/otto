@@ -4,6 +4,8 @@
 // 고도 눈금 「주 · 달 · 해 · 생」, 줄기(묶인 목표만 선, 켠 목표의 줄기만 인주). 목표 더하기 → OTTO 가 세는 법을 되묻고 「맞아요」를 눌러야 저장.
 // 상한 한 마디. 인터뷰 화면은 interview.test.tsx.
 // DOM 이 없는 시험 환경이라 그리기는 renderToStaticMarkup, 단추 일은 planActions 로 본다. 자료는 모두 가짜(지어낸 목표).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TabScreen } from "../App.tsx";
@@ -163,7 +165,7 @@ function planHarness(f: ReturnType<typeof fakePlan>, beats: Beats = {}) {
     },
     onError: (e) => errors.push(e),
   });
-  const html = () => renderToStaticMarkup(<PlanBody view={st.view!} beats={beats} add={st.add} board={st.board} act={act} ui={st.ui} edit={st.edit} life={st.life} />);
+  const html = (o: { phone?: boolean } = {}) => renderToStaticMarkup(<PlanBody view={st.view!} beats={beats} add={st.add} board={st.board} act={act} ui={st.ui} edit={st.edit} life={st.life} phone={o.phone ?? false} />);
   return { st, act, html, errors };
 }
 
@@ -233,6 +235,29 @@ describe("고도 — 셈", () => {
     expect([...chainOf(st, "w2")]).toEqual(["w2"]);
     // 인생 문장이 없으면 올해 목표는 선이 없다
     expect(stemsOf(fakePlan(ladder()).overview()).up.has("y1")).toBe(false);
+  });
+});
+
+describe("고도 눈금 — 폰(O-48)", () => {
+  it("폰: 눈금이 지면 앞 가로 낱말 줄(plan--phone · d-scale--row · aria-orientation horizontal), 넓은 화면은 지면 뒤 세로", async () => {
+    const h = planHarness(fakePlan(ladder(), LIFE), BEATS);
+    h.st.view = await fakePlan(ladder(), LIFE).api.overview();
+    const phone = h.html({ phone: true });
+    expect(phone).toContain('class="plan plan--phone"');
+    expect(phone.indexOf("plan-scale")).toBeLessThan(phone.indexOf("plan-paper"));
+    expect(phone).toMatch(/class="d-scale d-scale--row"[^>]*aria-orientation="horizontal"/);
+    const wide = h.html();
+    expect(wide).not.toContain("plan--phone");
+    expect(wide.indexOf("plan-scale")).toBeGreaterThan(wide.indexOf("plan-paper"));
+    expect(wide).toMatch(/class="d-scale"[^>]*aria-orientation="vertical"/);
+  });
+  it("폰 CSS: 눈금 단을 비운다(한 단) · 위에 붙는다(sticky top 0) · 층 머리가 줄 아래로 안 들어가게 scroll-margin", () => {
+    const css = readFileSync(join(import.meta.dirname, "plan.css"), "utf8");
+    expect(css).toMatch(/\.plan\.plan--phone \{\s*grid-template-columns: minmax\(0, 1fr\);/);
+    expect(css).toMatch(/\.plan\.plan--phone \.plan-scale \{[^}]*position: sticky;[^}]*top: 0;/);
+    expect(css).toMatch(/\.plan\.plan--phone \.plan-layer \{\s*scroll-margin-top: calc\(var\(--hit\)/);
+    // 세는 법 낱말 누름 칸 44
+    expect(css).toMatch(/\.plan-goal__explain \{[^}]*min-height: var\(--hit\);/);
   });
 });
 

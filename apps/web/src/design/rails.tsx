@@ -117,15 +117,22 @@ export function LensRail<T extends string>({ items, value, onChange, label }: { 
   );
 }
 
-/** 세로 눈금(계획의 주·달·해·생, 기록의 달 눈금). 지금 칸은 인주 점. 누르거나 위아래로 문지르면 그 칸으로 */
-export function Scale<T extends string>({ items, value, onChange, label, onScrub }: { items: readonly RailItem<T>[]; value: T; onChange: (id: T) => void; label: string; onScrub?: (id: T | null) => void }) {
+/** 문지른 자리 → 칸 번호. 가로 눈금은 x 로, 세로 눈금은 y 로 센다(가로 줄을 y 로 세면 손가락이 조금만 떨려도 칸이 튄다) */
+export function scaleIndexAt(box: { left: number; top: number; width: number; height: number }, x: number, y: number, n: number, horizontal: boolean): number {
+  const f = horizontal ? (x - box.left) / box.width : (y - box.top) / box.height;
+  return Math.max(0, Math.min(n - 1, Math.floor(f * n)));
+}
+
+/** 눈금(계획의 주·달·해·생). 기본은 세로 — 지금 칸은 인주 점, 누르거나 위아래로 문지르면 그 칸으로.
+ *  horizontal: 폰 계획 화면 위에 붙는 가로 낱말 줄(O-48 — 세로 눈금이 본문 폭을 40px 먹었다). 좌우로 문지른다 */
+export function Scale<T extends string>({ items, value, onChange, label, onScrub, orientation = "vertical" }: { items: readonly RailItem<T>[]; value: T; onChange: (id: T) => void; label: string; onScrub?: (id: T | null) => void; orientation?: "vertical" | "horizontal" }) {
   const ref = useRef<HTMLDivElement>(null);
   const scrubbing = useRef(false);
-  const at = (clientY: number): T | null => {
+  const horizontal = orientation === "horizontal";
+  const at = (e: { clientX: number; clientY: number }): T | null => {
     const box = ref.current?.getBoundingClientRect();
     if (!box || !items.length) return null;
-    const i = Math.floor(((clientY - box.top) / box.height) * items.length);
-    return items[Math.max(0, Math.min(items.length - 1, i))]!.id;
+    return items[scaleIndexAt(box, e.clientX, e.clientY, items.length, horizontal)]!.id;
   };
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse") return; // 마우스는 낱말을 누른다
@@ -138,7 +145,7 @@ export function Scale<T extends string>({ items, value, onChange, label, onScrub
   };
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!scrubbing.current) return;
-    const id = at(e.clientY);
+    const id = at(e);
     onScrub?.(id);
     if (id && id !== value) onChange(id);
   };
@@ -147,10 +154,10 @@ export function Scale<T extends string>({ items, value, onChange, label, onScrub
     onScrub?.(null);
   };
   return (
-    <div className="d-scale" ref={ref} role="tablist" aria-orientation="vertical" aria-label={label} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+    <div className={`d-scale${horizontal ? " d-scale--row" : ""}`} ref={ref} role="tablist" aria-orientation={orientation} aria-label={label} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
       onKeyDown={(e) => {
         const to = nextItem(items, value, e.key);
-        if (!to || e.key === "ArrowLeft" || e.key === "ArrowRight") return;
+        if (!to || (horizontal ? e.key === "ArrowUp" || e.key === "ArrowDown" : e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
         e.preventDefault();
         onChange(to);
         ref.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(to)}"]`)?.focus();
