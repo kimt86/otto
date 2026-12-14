@@ -16,11 +16,13 @@ import { useUsageStatus } from "../shell/use-usage.ts";
 import { toast } from "../ui/toast.tsx";
 import { readTextSize, readTheme, setTextSize, setTheme, THEME_CHOICES, type TextSize, type ThemeChoice } from "../ui/theme.ts";
 import { AccountsPanel, useAccounts } from "./account-list.tsx";
+import { BrainPanel } from "./brain-panel.tsx";
 import { GooglePanel, HealthPanel, HostsPanel, McpPanel, PushPanel, pushSupported, useMyPush } from "./links.tsx";
 import { CorePanel, FactsPanel, TidyPanel, WorkingPanel } from "./memory-list.tsx";
 import {
   asideWord,
   auditValue,
+  brainWord,
   coreValue,
   factsValue,
   glassesWord,
@@ -89,6 +91,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
   const [g2, setG2] = useState<Awaited<ReturnType<typeof api.g2>> | null>(null);
   const [health, setHealth] = useState<HealthIngestState | null | undefined>(undefined);
   const [mcp, setMcp] = useState<Awaited<ReturnType<typeof api.mcpTokens>> | null | undefined>(undefined);
+  const [brain, setBrain] = useState<Awaited<ReturnType<typeof api.brain>> | null | undefined>(undefined);
   const [push, setPush] = useState<PushState | null>(null);
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
   const [mineState, setMine] = useState<string | null | undefined>(undefined);
@@ -123,6 +126,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     [],
   );
   const loadMcp = useCallback(() => void api.mcpTokens().then(setMcp).catch(() => setMcp(null)), []);
+  const loadBrain = useCallback(() => void api.brain().then(setBrain).catch(() => setBrain(null)), []);
   const loadPush = useCallback(() => void api.push().then(setPush).catch(quiet), [quiet]);
 
   useEffect(() => {
@@ -133,6 +137,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     loadHosts();
     loadHealth();
     loadMcp();
+    loadBrain();
     loadPush();
     api
       .taskList()
@@ -140,7 +145,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       .catch(() => setAside(false));
     api.g2().then(setG2).catch(quiet);
     api.audit(60).then(setAudit).catch(quiet);
-  }, [refreshKey, loadSettings, loadMemory, loadMind, loadHosts, loadHealth, loadMcp, loadPush, quiet]);
+  }, [refreshKey, loadSettings, loadMemory, loadMind, loadHosts, loadHealth, loadMcp, loadBrain, loadPush, quiet]);
 
   // 옛 주소로 다시 들어오면(같은 화면, 다른 묶음) 그 줄을 편다
   const qKey = query.toString();
@@ -416,6 +421,13 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       ),
     ],
     account: [
+      row(
+        "brain",
+        "두뇌",
+        brainWord(brain),
+        brain ? <BrainPanel status={brain} reload={loadBrain} onError={onError} /> : <RowSay>이 서버에는 두뇌 고르기 입구가 없어요.</RowSay>,
+        "OTTO 가 생각할 때 쓰는 모델",
+      ),
       row("claude", "Claude 계정", accounts && current >= 0 ? `${String.fromCharCode(65 + current)} · ${accounts.accounts[current]!.email.split("@")[0]}` : "", <AccountsPanel onError={onError} />),
       row("usage", "사용량", usageValue(usage), <UsagePanel usage={usage} />),
     ],

@@ -415,3 +415,12 @@
 - 함정: Chrome 에서 visualViewport 를 흉내 내려면 Window.prototype 게터를 덮어써도 안 먹는다 — 인스턴스(window.visualViewport)에 height·offsetTop 게터를 defineProperty 하고 그 인스턴스에 resize·scroll 을 dispatch. addScriptToEvaluateOnNewDocument 는 Page.enable 뒤에.
 - 함정: 이 맥 Xcode 에는 Simulator.app 이 없고(simctl 만), safaridriver 는 시뮬레이터 세션을 못 만든다 — 실제 iOS 자판 확인은 실기기로.
 - 남은 것: 실기기 확인(사용자). 시트 끌기 계산(vh())은 아직 innerHeight 기준.
+
+## 2026-12-14 두뇌 제공자 층(O-51 ①)
+- 결정·자리는 decisions O-51 ①. 새 모델 부르는 곳을 만들면 `brainFor("light")`(도구 없음)를 먼저 보고, null 일 때만 Agent SDK 를 부른다 — 시험이 queryFn 을 넣은 길은 `o.queryFn ? null : brainFor(...)` 로 두뇌를 건너뛴다(시험 가짜 SDK 가 그대로 돈다).
+- 함정: brain 모듈을 base 바로 뒤에 두면 agent.test 「agent 가 base 바로 뒤」가 깨진다 — agent 바로 뒤에 둔다. agent 는 런타임을 처음 쓸 때(모든 setup 뒤) services "brain" 을 찾으므로 순서가 뒤여도 된다.
+- 함정: KeychainSecrets 는 값을 base64 로 넣고 읽는다(secrets/keychain.ts). run-core.sh 처럼 `security … -w` 로 날값을 넣으면 core 의 secrets.get 이 엉뚱한 글을 돌려준다 — 두뇌 열쇠는 화면(/api/brain/keys)으로 넣거나 base64 로 넣는다.
+- 함정: 대화 어댑터(brain/chat.ts)가 내는 메시지는 ThreadSession.handle 이 `parent_tool_use_id !== null` 이면 버린다 — 꼭 null 을 넣는다. 모델 실패는 SDK 처럼 result success + is_error 로 내야 runtime turnFailure(보고·코치 턴은 저장 안 함)가 같은 길로 다룬다.
+- 함정: 가짜 QueryFn 이 동기로 던지면 ThreadSession 생성자에서 던져 runtime.send 가 바로 던진다(턴 이벤트가 아님) — brain/chat.test.ts.
+- 함정: OpenAI 함수 이름은 `^[a-zA-Z0-9_-]{1,64}$` — 묶음(32)+도구(64) 이름이 길면 `mcp__묶음__도구` 가 64자를 넘어 그 도구는 OpenAI 호환 대화에서 빠진다(registryToolDefs). 지금 도구는 모두 안에 든다.
+- 측정: core vitest 바꾸기 전 200 파일 2147 시험 → 뒤 203 파일 2180 시험(바깥 서비스·진짜 CLI 부름 없음 — 가짜 fetch·spawn·findBin).

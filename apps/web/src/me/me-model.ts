@@ -1,6 +1,6 @@
 // 「나와 OTTO」(docs/design.md §5.7)의 계산 — 순수 함수만. 화면은 me.tsx.
 // 줄 = 이름 + 오른쪽 지금 값. 값 글은 여기서 짓는다(시험이 그대로 본다).
-import type { CcHost, GoogleStatus, MemoryData, PushState, RhythmSettings, Settings } from "../api.ts";
+import type { BrainSelection, BrainStatus, CcHost, GoogleStatus, MemoryData, PushState, RhythmSettings, Settings } from "../api.ts";
 import type { SettingsGroup } from "../nav.ts";
 
 /** 묶음 여섯(§5.7). 순서 그대로 그린다 */
@@ -34,6 +34,7 @@ export type MeRowId =
   | "push"
   | "theme"
   | "text"
+  | "brain"
   | "claude"
   | "usage"
   | "policy"
@@ -249,4 +250,53 @@ export function auditValue(rows: { ts: string; id: number }[] | null, now: numbe
   const last = auditSorted(rows)[0]!;
   const today = rows.filter((r) => kstDay(Date.parse(r.ts)) === kstDay(now)).length;
   return today ? `오늘 ${today} · 마지막 ${shortWhen(last.ts).split(" ")[1]}` : `마지막 ${shortWhen(last.ts)}`;
+}
+
+// ── 두뇌(O-51 ①) ─────────────────────────────────
+
+/** 두뇌 줄 값: 기본(두 역할 Claude)이면 「Claude」, 아니면 역할마다 짧게 */
+export function brainWord(b: BrainStatus | null | undefined): LinkWord {
+  if (b === undefined) return { word: "", tone: "dim" };
+  if (b === null) return { word: "없음", tone: "dim" };
+  const short = (s: BrainSelection) =>
+    s.provider === "claude-sdk"
+      ? "Claude"
+      : s.provider === "openai-compatible"
+        ? (b.presets["openai-compatible"].find((p) => p.id === s.preset)?.label ?? "OpenAI 호환")
+        : (b.presets.cli.find((p) => p.id === s.preset)?.label.split("(")[0] ?? "CLI");
+  const chat = short(b.selection.chat);
+  const light = short(b.selection.light);
+  return { word: chat === light ? chat : `대화 ${chat} · 묻기 ${light}`, tone: "ink" };
+}
+
+/** 두뇌 고르기 칸(글자 그대로) */
+export interface BrainDraft {
+  provider: BrainSelection["provider"];
+  preset: string;
+  model: string;
+  baseUrl: string;
+  /** 직접 명령 — 빈칸으로 나눔 */
+  command: string;
+}
+
+/** 보낼 수 없는 까닭(없으면 null) — core 도 다시 검사한다 */
+export function brainDraftError(d: BrainDraft): string | null {
+  if (d.provider === "claude-sdk") return null;
+  if (!d.preset) return d.provider === "cli" ? "CLI 를 고르세요" : "회사를 고르세요";
+  if (d.provider === "openai-compatible") {
+    if (!d.model.trim()) return "모델 이름을 적으세요";
+    if (d.preset === "custom" && !d.baseUrl.trim()) return "주소를 적으세요";
+  }
+  if (d.provider === "cli" && d.preset === "custom" && !d.command.trim()) return "명령을 적으세요";
+  return null;
+}
+
+/** 칸 → PUT /api/brain 의 고름(쓰지 않는 칸은 뺌) */
+export function brainSelectionOf(d: BrainDraft): BrainSelection {
+  if (d.provider === "claude-sdk") return { provider: "claude-sdk" };
+  const model = d.model.trim();
+  if (d.provider === "openai-compatible")
+    return { provider: d.provider, preset: d.preset, model, ...(d.preset === "custom" ? { baseUrl: d.baseUrl.trim() } : {}) };
+  const command = d.command.trim().split(/\s+/).filter(Boolean);
+  return { provider: "cli", preset: d.preset, ...(model ? { model } : {}), ...(d.preset === "custom" ? { command } : {}) };
 }

@@ -961,6 +961,28 @@ export interface McpTokens {
   live: { subscribed: boolean; lastCallAt: string | null };
 }
 
+/** 두뇌(O-51 ①) — GET /api/brain. 열쇠 값은 없다(있음/없음만) */
+export type BrainProviderId = "claude-sdk" | "openai-compatible" | "cli";
+export type BrainRoleId = "chat" | "light";
+export interface BrainSelection {
+  provider: BrainProviderId;
+  preset?: string;
+  model?: string;
+  baseUrl?: string;
+  command?: string[];
+}
+export interface BrainStatus {
+  providers: { id: BrainProviderId; label: string; supports: { ask: boolean; json: boolean; tools: string; streaming: string } }[];
+  roles: { id: BrainRoleId; label: string }[];
+  presets: {
+    "openai-compatible": { id: string; label: string; baseUrl: string; keyName: string; modelExample: string; keySet: boolean }[];
+    cli: { id: string; label: string; bin: string; installed: boolean; tools: "mcp" | "none"; note: string }[];
+  };
+  selection: Record<BrainRoleId, BrainSelection>;
+  keys: Record<string, boolean>;
+  notes: string[];
+}
+
 export interface CcHost {
   name: string;
   createdAt: string;
@@ -1552,6 +1574,12 @@ export const api = {
   mcpTokens: () => call<McpTokens>("/api/mcp/tokens"),
   mcpCreateToken: (name: string) => call<McpToken & { token: string; url: string }>("/api/mcp/tokens", { method: "POST", body: JSON.stringify({ name }) }),
   mcpDeleteToken: (id: string) => call<{ ok: boolean }>(`/api/mcp/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** 두뇌(O-51 ①) — 옛 core 는 NotFoundError */
+  brain: () => call<BrainStatus>("/api/brain"),
+  brainUpdate: (patch: Partial<Record<BrainRoleId, BrainSelection>>) =>
+    call<{ selection: Record<BrainRoleId, BrainSelection> }>("/api/brain", { method: "PUT", body: JSON.stringify(patch) }),
+  brainSetKey: (preset: string, value: string) => call<{ ok: true; keySet: true }>(`/api/brain/keys/${encodeURIComponent(preset)}`, { method: "PUT", body: JSON.stringify({ value }) }),
+  brainDeleteKey: (preset: string) => call<{ ok: true; keySet: false }>(`/api/brain/keys/${encodeURIComponent(preset)}`, { method: "DELETE" }),
   ccRevokeHost: (name: string) => call<{ ok: boolean }>(`/api/cc/hosts/${encodeURIComponent(name)}`, { method: "DELETE" }),
   push: () => call<PushState>("/api/push"),
   pushSubscribe: (sub: PushSubscriptionJSON, label: string) =>

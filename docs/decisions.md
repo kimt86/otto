@@ -508,3 +508,16 @@
 - 정한 것 4 — 순서: ① 두뇌 제공자 + Grok 연결 → ② 앱 안 설정·첫 실행 마법사·자체 로그인(패스키·비밀번호, Cloudflare Access 없이도) → ③ Docker 이미지 + docker compose 설치(비밀은 서버 암호 파일, 맥은 Keychain 도) → ④ 작업실 어댑터(codex·gemini·grok·antigravity 등).
 - 정한 것 5 — README: 라이선스는 아직 정하지 않음(모든 권리 보유) 그대로. 화면은 가짜 데이터로 찍은 캡처·GIF 를 넣는다(다음 일).
 - 되돌리기: 결정만(코드 바뀜 없음).
+
+### O-51 ① 두뇌 제공자 층 (2026-12-14 구현)
+- 자리: `apps/core/src/brain/` — types.ts(제공자·역할), router.ts(전역 길잡이 `brainFor(role)`), presets.ts(OpenAI 호환·CLI 프리셋), openai.ts(fetch), cli.ts(spawn·PATH 찾기), chat.ts(대화 어댑터), service.ts(kv `brain.settings`·열쇠·MCP 설정). 모듈 `modules/brain.ts`(agent 바로 뒤), API `api/brain.ts`, 웹 「나와 OTTO › 계정·사용량 › 두뇌」(`apps/web/src/me/brain-panel.tsx`).
+- 역할 둘: `chat`(비서 대화 — 도구 씀) · `light`(도구 없는 한 번 묻기 전부: 작업 기억·정리·브리핑 정리·분류·번역·인터뷰어·매일 질문·세는 법·한 줄 갈라 넣기·안경 힌트). claude-sdk 는 지금처럼 등급(light·chat·heavy → OTTO_MODEL_*)대로 모델을 고르고, 다른 제공자는 역할마다 고른 모델 하나를 쓴다.
+- 기본값: 두 역할 모두 claude-sdk. 이때 `brainFor` 는 null 이고 부르는 곳은 원래 Agent SDK 코드를 그대로 탄다 — claude-sdk 를 새 인터페이스로 감싸지 않은 까닭은 운영 호출 바이트를 하나도 바꾸지 않으려고(감싸면 옵션 순서·기본값이 조금씩 달라질 틈이 생긴다). 시험이 `queryFn` 을 넣은 길(가짜 SDK)도 두뇌를 보지 않는다.
+- 제공자마다 되는 것: claude-sdk = 묻기·JSON·도구 전부·글자 스트리밍. openai-compatible = 묻기·JSON(response_format json_schema + 지시에 스키마 글)·도구(레지스트리 전부, zod → JSON Schema, 부를 때 tool-gate → zod 검사 → registry.invoke — 쓰기는 승인 서비스)·스트리밍 없음(걸음마다 통째로)·웹 읽기 없음. cli = 묻기·JSON(claude 는 --json-schema, 나머지는 지시 글)·도구는 claude 프리셋만 OTTO MCP 읽기 도구(쓰기 도구 없음)·스트리밍 없음.
+- 번역(g2/translate.ts): claude-sdk 는 열어 둔 세션 그대로, 다른 제공자는 문장마다 한 번 묻기(앞 문장 문맥 없음, 같은 12초 제한·같은 코드 검사). 가장 단순하고 맞는 길이라 골랐다. 음성 조작(OpenAsk)도 같은 꼴.
+- 안경 힌트: 「부탁 답」(hint-command)·「찾아봄」(hint-info)은 다른 제공자면 웹·Google 도구 없이 한 번 묻기 — 찾아봄은 도구 결과가 없어 뒷받침을 묻는 글(기억·일정)에서만 찾으므로 웹 출처 힌트는 나오지 않는다.
+- 열쇠: Keychain `otto-xai-api-key`·`otto-openai-api-key`·`otto-openrouter`(있던 것)·`otto-llm-api-key`(직접 주소), cli MCP 토큰 `otto-brain-mcp-token`. core 가 부를 때마다 비밀 저장소에서 읽는다(run-core.sh env 아님). 어떤 API 도 값을 돌려주지 않는다.
+- CLI 프리셋: 이 맥에 설치된 것만 실제 --help 로 확인(claude 2.1.346 · opencode 2.2.5). claude 는 Agent SDK 0.3.300 이 CLI 에 넘기는 깃발과 같게(`-p --output-format json --system-prompt … --tools "" --setting-sources "" --strict-mcp-config --no-session-persistence [--model] [--json-schema] [--mcp-config 파일 --allowedTools mcp__otto]`), 묻는 글은 표준입력. opencode 는 `run --format default [--model]` + 지시를 묻는 글 앞에(시스템 지시·MCP 깃발 없음 → 도구 없음). codex·gemini 는 설치되지 않아 뺐다(open-items).
+- 대화 기록: 다른 제공자의 세션 기록은 프로세스 안에만. 세션이 닫혔다 다시 열리면(유휴 15분·재시작·고름 바꿈) 따로 연 대화는 DB 최근 원문 씨앗(buildRecoverSeed)을 시스템 지시에 붙이고, 소식 줄은 원래 교대 씨앗에 원문이 있다.
+- 함정: 아래 NOTES.md 「2026-12-14 두뇌 제공자 층」.
+- 되돌리기: 화면에서 두 역할을 「Claude(지금)」로 고르거나 `PUT /api/brain {"chat":{"provider":"claude-sdk"},"light":{"provider":"claude-sdk"}}`(kv 만 바뀜). 코드는 revert 로 충분하다 — kv `brain.settings` 가 남아도 옛 코드는 읽지 않고, MCP 토큰 「OTTO 두뇌(CLI)」는 설정 화면 「외부 도구」에서 지운다.
