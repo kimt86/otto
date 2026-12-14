@@ -47,8 +47,10 @@ body:has(.shell) {
 .shell-screen {
   min-height: 100%;
 }
-/* 폰: 오른쪽 위 상태 점 자리(44px)를 비운다 — 화면 첫 줄(머리·단추)이 점 아래로 들어가지 않게 */
-.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-screen > :first-child {
+/* 폰: 오른쪽 위 상태 점 자리(44px)를 비운다 — 화면 첫 줄(머리·단추)이 점 아래로 들어가지 않게.
+   깊이 1 화면(뒤로 줄이 먼저 오는 화면)은 뒤로 줄이 점 높이를 차지하므로 빼낸다 — 첫 자식이 지면 통째라
+   알림함·도구 괘선이 오른쪽 44px 앞에서 끝났다(O-48). :where 로 무게는 그대로(0,5,0 — 화면들이 이 규칙을 덮는다) */
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-screen:where(.shell-main > :first-child) > :first-child {
   padding-right: max(var(--hit), var(--gutter, 0px));
 }
 /* 아직 새로 짜지 않은 화면 자리(옛 tabscreen)도 데스크에 가리지 않게 */

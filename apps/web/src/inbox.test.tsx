@@ -84,6 +84,29 @@ describe("알림함 자리", () => {
   });
 });
 
+describe("알림함 줄 두 층(O-48)", () => {
+  it("윗줄 종류 낱말 · 시각, 아랫줄 제목 + 본문(두 줄까지 — 한 줄 말줄임 없음)", () => {
+    const now = new Date(2026, 11, 11, 15, 0).getTime();
+    const html = renderToStaticMarkup(
+      <InboxBody items={[item(1, new Date(now - 60_000).toISOString(), { title: "아침 브리핑", body: "일정 다섯 개 · 승인 기다림 1 · 밀린 일 3" })]} seenAt={null} now={now} more={false} busy={false} newBuild={false} onMore={() => {}} onUpdate={() => {}} />,
+    );
+    expect(html).toMatch(/<span class="inbox-row__top"><span class="inbox-row__kind t-label">브리핑<\/span><span class="inbox-row__time t-caption">\d\d:\d\d<\/span><\/span><span class="inbox-row__text t-body"><span class="inbox-row__title">아침 브리핑<\/span>/);
+    const css = readFileSync(new URL("./inbox.css", import.meta.url), "utf8");
+    const text = css.slice(css.indexOf(".inbox-row__text {"), css.indexOf("}", css.indexOf(".inbox-row__text {")));
+    expect(text).toContain("-webkit-line-clamp: 2");
+    expect(text).not.toContain("nowrap");
+    expect(css).not.toMatch(/grid-template-columns: 3\.5rem/);
+  });
+  it("폰 상태 점 자리 44px 는 깊이 1 화면(뒤로 줄이 먼저)에는 걸지 않는다 — 무게(0,5,0)는 그대로", () => {
+    const css = readFileSync(new URL("./shell/shell.css", import.meta.url), "utf8");
+    expect(css).toContain('.shell:not([data-layout="mid"]):not([data-layout="wide"]) .shell-screen:where(.shell-main > :first-child) > :first-child {');
+    expect(css).not.toMatch(/\]\) \.shell-screen > :first-child \{/);
+    // 깊이 1 화면에서는 뒤로 줄이 본문 단 첫 자식이다(.shell-screen 은 둘째)
+    const deep = renderToStaticMarkup(<Frame route={parseHash("#/inbox").route} layout="phone" onBack={() => {}} />);
+    expect(deep).toMatch(/class="shell-main[^"]*"[^>]*><div class="shell-back">/);
+  });
+});
+
 describe("새 버전 쪽지(O-32)", () => {
   it("「새 버전이 있어요 · 지금 바꾸기」 + 닫기, 흐름 밖 쪽지(shell-slip)", () => {
     const html = renderToStaticMarkup(<UpdateSlip onUpdate={() => {}} onClose={() => {}} />);

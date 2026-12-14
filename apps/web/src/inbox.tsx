@@ -1,6 +1,6 @@
 // 알림함(#/inbox) — docs/decisions.md O-32. 사용자 「알림함이 따로 있어야 할듯 지나간 알림을 보기가 힘드네」.
 // 지면: label 「OTTO」 + display 「알림함」 → (새 버전이 있으면 맨 위 한 줄) → 날 장(오늘 · 어제 · 12월 9일 (화))마다 줄.
-// 줄 = 종류 낱말(label, 승인만 인주) · 제목 + 본문 한 줄(ink-2) · 시각(caption). 안 본 줄은 앞에 인주 점. 누르면 그 알림이 연 자리로.
+// 줄 = 윗줄 종류 낱말(label, 승인만 인주) · 시각(caption), 아랫줄 제목 + 본문(ink-2) 두 줄까지(O-48 — 폰에서 한 줄 말줄임이면 다 잘렸다). 안 본 줄은 앞에 인주 점. 누르면 그 알림이 연 자리로.
 // 맨 아래 낱말 「더 보기」로 앞 날까지 거슬러 읽는다(커서). 화면을 열면 본 것으로 적는다(POST /api/notifications/seen).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRovingList } from "./shell/key-layer.tsx";
@@ -44,14 +44,16 @@ export function InboxRow({ n, unseen }: { n: InboxItem; unseen: boolean }) {
   return (
     <li className={`inbox-row${unseen ? " inbox-row--new" : ""}`}>
       <a className="inbox-row__in" href={inboxHref(n.url)}>
-        <span className={`inbox-row__kind t-label${k.seal ? " t-seal" : ""}`}>{k.word}</span>
-        <span className="inbox-row__text">
-          <span className="inbox-row__title t-body">{title}</span>
-          {body && <span className="inbox-row__body t-body"> {body}</span>}
+        <span className="inbox-row__top">
+          <span className={`inbox-row__kind t-label${k.seal ? " t-seal" : ""}`}>{k.word}</span>
+          <span className="inbox-row__time t-caption">
+            {later ? "정리로 · " : ""}
+            {timeOf(n.at)}
+          </span>
         </span>
-        <span className="inbox-row__time t-caption">
-          {later ? "정리로 · " : ""}
-          {timeOf(n.at)}
+        <span className="inbox-row__text t-body">
+          <span className="inbox-row__title">{title}</span>
+          {body && <span className="inbox-row__body"> {body}</span>}
         </span>
       </a>
       {unseen && <span className="d-sr">, 새 알림</span>}

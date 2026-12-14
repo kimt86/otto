@@ -29,11 +29,10 @@
   position: relative;
   border-bottom: 1px solid var(--rule);
 }
+/* 줄 두 층(O-48): 윗줄 종류 낱말 · 시각, 아랫줄 제목 + 본문 두 줄까지. 한 줄 말줄임은 폰에서 일곱 줄 모두 잘렸다 */
 .inbox-row__in {
   display: grid;
-  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: var(--s-3);
+  gap: 2px;
   min-height: var(--hit);
   padding: var(--s-3) 0;
   color: var(--ink);
@@ -43,18 +42,23 @@
   text-decoration: underline 1px var(--rule-strong);
   text-underline-offset: 4px;
 }
+.inbox-row__top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
 .inbox-row__kind {
   color: var(--ink-2);
   white-space: nowrap;
 }
 .inbox-row__text {
   min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.inbox-row__text > span {
-  white-space: nowrap;
 }
 .inbox-row__body {
   color: var(--ink-2);
