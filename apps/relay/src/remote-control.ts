@@ -72,11 +72,11 @@ export function readSessions(dir: string, isAlive: (pid: number) => boolean = al
 /** 이미 켜진 세션에 쳤을 때의 창 */
 const isPanel = (screen: string) => /Disconnect this session/.test(screen) && /esc to close/i.test(screen);
 
-/** 마지막으로 친 /remote-control 의 답이 로그인 거절인가 — 그 프로세스에서는 다시 쳐도 같다(실측 2.1.322, 오래 띄워 둔 세션) */
-export function loginRefused(screen: string): boolean {
-  const i = screen.lastIndexOf("❯ /remote-control");
-  return i >= 0 && /requires (a )?claude\.ai subscription|Run \/login/.test(screen.slice(i));
-}
+/**
+ * 화면에 보이는 로그인 거절 수 — 치기 전보다 늘었으면 이번에 거절된 것이고, 그 프로세스에서는 다시 쳐도 같다(실측 2.1.322, 오래 띄워 둔 세션).
+ * 수로 보는 까닭: 다시 띄운 세션의 화면에는 지난 거절 줄이 그대로 남아 있다.
+ */
+export const refusals = (screen: string): number => screen.match(/\/remote-control requires a claude\.ai subscription/g)?.length ?? 0;
 
 export interface RcDeps {
   herdr: RcHerdr;
@@ -159,6 +159,7 @@ export class RemoteControlKeeper {
     st.waiting = null;
     st.next = this.now() + BACKOFF_MS[Math.min(st.tries, BACKOFF_MS.length - 1)]!;
     st.tries++;
+    const before = refusals(await this.d.herdr.readVisible(pane));
     await this.d.herdr.prompt(pane, "/remote-control");
     const isOn = () => this.d.sessions().some((x) => x.pid === s.pid && x.on);
     const end = this.now() + WAIT_MS;
@@ -172,7 +173,7 @@ export class RemoteControlKeeper {
         this.d.log(`Remote Control 켬: ${s.name}`);
         return;
       }
-      if (loginRefused(screen)) {
+      if (refusals(screen) > before) {
         // pid 가 바뀌면(세션을 다시 띄우면) 새로 본다
         st.next = Infinity;
         this.d.log(`Remote Control 멈춤: ${s.name} — 이 세션은 로그인을 다시 읽어야 함(세션을 다시 띄우면 켜짐)`);
