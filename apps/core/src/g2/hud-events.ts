@@ -32,7 +32,7 @@ export function hudEventsSource(services: Services): (timeMin: string, timeMax: 
       }
     }
     if (googleErr && !records.length) throw googleErr;
-    if (!g && !hasRecords) throw new Error("일정을 읽을 곳이 없음");
+    if (!g && !hasRecords) throw new Error("일정을 읽을 곳이 없음"); // i18n-ignore — 서버 기록
     // 여러 날 시각 일정은 (id, 시작)으로 한 번만
     const seen = new Set<string>();
     const merged = byStart<CalItem>([...google, ...records]).filter((it) => {

@@ -234,7 +234,7 @@ describe("G2 소리 받기", () => {
     a.ws.send(JSON.stringify({ t: "hello", deviceId: "dev-settsett" }));
     const { code } = (await a.next("pair")) as { code: string };
     g2.approve(code, "me");
-    expect(await a.next("settings")).toEqual({ t: "settings", screenSec: 10, screenAlways: false, hints: { glasses: true, intervalMin: 0, showSec: 10 }, langs: ["ko", "en"], langOptions: LISTEN_LANGS, timeZone: "Asia/Seoul" });
+    expect(await a.next("settings")).toEqual({ t: "settings", screenSec: 10, screenAlways: false, hints: { glasses: true, intervalMin: 0, showSec: 10 }, langs: ["ko", "en"], langOptions: LISTEN_LANGS, timeZone: "Asia/Seoul", language: "ko" });
     const agenda = (await a.next("agenda")) as { items: { title: string }[] };
     expect(agenda.items.map((x) => x.title)).toEqual(["주간 회의"]);
     a.got.length = 0;

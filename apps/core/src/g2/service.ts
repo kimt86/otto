@@ -38,6 +38,7 @@ import { hudKey, type Hud, type HudService } from "./hud.ts";
 import { DEFAULT_LANGS, LISTEN_LANGS, normalizeLangs } from "./languages.ts";
 import { hintKey, LiveFeed, type LiveCaption, type LiveHint, type LiveMemory } from "./live-feed.ts";
 import { normalizeLayout, toLegacy, type G2Layout } from "@otto/shared/g2-layout";
+import { language, t as tr } from "../i18n.ts";
 
 /** 머문 곳 이름 붙이기 주기·한 번에 묻는 칸 수(칸 하나 = Kakao 15번) */
 const NAME_EVERY_MS = 10 * 60_000;
@@ -169,12 +170,22 @@ export interface MicSelection {
 }
 
 /** 마이크 종류 낱말 */
-export const MIC_KIND_LABEL: Record<MicKind, string> = { glasses: "안경", phone: "브라우저", external: "바깥 마이크" };
+export const MIC_KIND_LABEL: Record<MicKind, string> = {
+  get glasses() {
+    return tr("coreG2.micGlasses");
+  },
+  get phone() {
+    return tr("coreG2.micBrowser");
+  },
+  get external() {
+    return tr("coreG2.micExternal");
+  },
+};
 
 /** 이름이 없는 기기의 이름 */
 export function defaultMicName(kind: MicKind, deviceId: string): string {
-  if (deviceId === WEB_MIC_ID) return "이 앱의 폰 마이크";
-  return kind === "glasses" ? "안경" : kind === "phone" ? "브라우저 마이크" : `바깥 마이크 ${deviceId.replace(/^(ext|theo)-/, "").slice(0, 4)}`;
+  if (deviceId === WEB_MIC_ID) return tr("coreG2.micAppPhone");
+  return kind === "glasses" ? tr("coreG2.micGlasses") : kind === "phone" ? tr("coreG2.micBrowserMic") : tr("coreG2.micExternalId", { id: deviceId.replace(/^(ext|theo)-/, "").slice(0, 4) });
 }
 
 /** hello·웹이 보낸 이름 다듬기(40자, 줄바꿈·제어 문자 없앰). 비면 null */
@@ -745,7 +756,7 @@ export class G2Service {
     if (this.ownsSounds) this.sounds?.close();
     for (const d of [...this.tallies.keys()]) this.flushTally(d);
     this.saveToday();
-    for (const l of this.live.values()) l.ws.close(1001, "core 종료");
+    for (const l of this.live.values()) l.ws.close(1001, tr("coreG2.closeShutdown"));
     for (const t of this.lostTimers.values()) clearTimeout(t);
     this.wss.close();
   }
@@ -816,11 +827,11 @@ export class G2Service {
     const runs = soundRuns(minutes).filter((r) => r.main !== "noise");
     const shown = (runs.some((r) => r.minutes >= 2) ? runs.filter((r) => r.minutes >= 2) : runs).slice(0, 10);
     const label = (g: string) => GROUP_LABEL[g as SoundGroup] ?? g;
-    if (shown.length) lines.push(`소리(1분마다 분류한 대표 소리, 잡음 뺌): ${shown.map((r) => `${hm(Date.parse(r.from))}~${hm(Date.parse(r.to))} ${label(r.main)}`).join(" · ")}`);
+    if (shown.length) lines.push(`소리(1분마다 분류한 대표 소리, 잡음 뺌): ${shown.map((r) => `${hm(Date.parse(r.from))}~${hm(Date.parse(r.to))} ${label(r.main)}`).join(" · ")}`); // i18n-ignore — 모델 자료
     const counts = new Map<string, number>();
     for (const m of minutes) for (const [l, n] of m.top) if (groupOf(l) !== "noise") counts.set(l, (counts.get(l) ?? 0) + n);
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-    if (top.length) lines.push(`자주 난 소리 라벨(3초 창 수): ${top.map(([l, n]) => `${l} ${n}`).join(", ")}`);
+    if (top.length) lines.push(`자주 난 소리 라벨(3초 창 수): ${top.map(([l, n]) => `${l} ${n}`).join(", ")}`); // i18n-ignore — 모델 자료
     // 머문 곳: 그 시간과 겹치는 체류점(앞뒤로 넉넉히 읽어 묶는다), 이름이 붙은 것만
     const list = stays(this.repo.locations(new Date(f - 3 * 3600_000).toISOString(), new Date(t + 30 * 60_000).toISOString())).filter(
       (x) => Date.parse(x.to) >= f && Date.parse(x.from) <= t,
@@ -831,11 +842,11 @@ export class G2Service {
       if (!raw) return [];
       const n = JSON.parse(raw) as PlaceName;
       const name = [n.place ? `${n.place}${n.category ? `(${n.category})` : ""}` : null, n.region].filter(Boolean).join(" · ");
-      return name ? [`${hm(Date.parse(x.from))}~${hm(Date.parse(x.to))} ${name} 근처`] : [];
+      return name ? [`${hm(Date.parse(x.from))}~${hm(Date.parse(x.to))} ${name} 근처`] : []; // i18n-ignore — 모델 자료
     });
-    if (places.length) lines.push(`머문 곳(폰 위치 근처 장소, 가장 가까운 가게 이름일 뿐 실제로 그 안인지는 모름): ${places.join(" · ")}`);
+    if (places.length) lines.push(`머문 곳(폰 위치 근처 장소, 가장 가까운 가게 이름일 뿐 실제로 그 안인지는 모름): ${places.join(" · ")}`); // i18n-ignore — 모델 자료
     const songs = this.repo.songs(new Date(f - 60_000).toISOString(), new Date(t + 60_000).toISOString());
-    if (songs.length) lines.push(`들은 노래(노래 찾기): ${songs.map((x) => `${hm(Date.parse(x.at))} ${x.artist} — ${x.title}`).join(" · ")}`);
+    if (songs.length) lines.push(`들은 노래(노래 찾기): ${songs.map((x) => `${hm(Date.parse(x.at))} ${x.artist} — ${x.title}`).join(" · ")}`); // i18n-ignore — 모델 자료
     return lines.length ? lines.join("\n") : null;
   }
 
@@ -859,10 +870,10 @@ export class G2Service {
       return by.size
         ? [...by.entries()]
             .sort((a, b) => b[1] - a[1])
-            .map(([g, n]) => `${GROUP_LABEL[g as SoundGroup] ?? g} ${n}분`)
+            .map(([g, n]) => `${GROUP_LABEL[g as SoundGroup] ?? g} ${n}분`) // i18n-ignore — 모델 자료
             .join(" · ")
         : ms.length
-          ? "잡음·조용함뿐"
+          ? "잡음·조용함뿐" // i18n-ignore — 모델 자료
           : null;
     };
     const sounds = soundText(minutes);
@@ -884,16 +895,16 @@ export class G2Service {
       const first = recent[0]!;
       const d = distM(first, last);
       const min = (Date.parse(last.at) - Date.parse(first.at)) / 60_000;
-      const where = [area, near ? `근처 가게 ${near}` : null].filter(Boolean).join(", ") || "이름 모르는 곳";
-      if (cur) place = `${where} — ${Math.round((Date.parse(cur.to) - Date.parse(cur.from)) / 60_000)}분째 머묾`;
-      else if (d >= 300 && min > 0) place = `${area ? `${area} 부근` : "어딘가"} 이동 중(최근 ${Math.round(min)}분에 ${(d / 1000).toFixed(1)}km, 시속 약 ${Math.round(d / 1000 / (min / 60))}km)`;
+      const where = [area, near ? `근처 가게 ${near}` : null].filter(Boolean).join(", ") || "이름 모르는 곳"; // i18n-ignore — 모델 자료
+      if (cur) place = `${where} — ${Math.round((Date.parse(cur.to) - Date.parse(cur.from)) / 60_000)}분째 머묾`; // i18n-ignore — 모델 자료
+      else if (d >= 300 && min > 0) place = `${area ? `${area} 부근` : "어딘가"} 이동 중(최근 ${Math.round(min)}분에 ${(d / 1000).toFixed(1)}km, 시속 약 ${Math.round(d / 1000 / (min / 60))}km)`; // i18n-ignore — 모델 자료
       else place = where;
     }
     // 일정(노래는 모델에 주지 않고 코드가 줄에 붙인다 — situation.ts)
     const ev = calEvents(this.hud?.calendar(now)?.items ?? [], now)
       .filter((e) => !e.allDay && !e.ended && e.s <= now + 15 * 60_000)
       .sort((a, b) => a.s - b.s)[0];
-    const event = ev ? `${ev.now ? "지금" : `${hm(ev.s)} 시작`} 「${ev.title}」${ev.e ? ` ~${hm(ev.e)}` : ""}` : null;
+    const event = ev ? `${ev.now ? "지금" : `${hm(ev.s)} 시작`} 「${ev.title}」${ev.e ? ` ~${hm(ev.e)}` : ""}` : null; // i18n-ignore — 모델 자료
     // 최근 5분 받아쓴 말
     const conv = this.repo.openConversation(deviceId);
     const since = new Date(now - 5 * 60_000).toISOString();
@@ -908,7 +919,7 @@ export class G2Service {
       area,
       labels: top.length ? top.map(([l, n]) => `${l} ${n}`).join(", ") : null,
       event,
-      talk: segs.map((x) => `[${hm(Date.parse(x.startAt))}${x.speaker ? ` 사람${x.speaker}` : ""}] ${maskForAi(x.text)}`),
+      talk: segs.map((x) => `[${hm(Date.parse(x.startAt))}${x.speaker ? ` 사람${x.speaker}` : ""}] ${maskForAi(x.text)}`), // i18n-ignore — 모델 자료
       lastSegmentId: segs.at(-1)?.id ?? null,
     };
   }
@@ -926,7 +937,7 @@ export class G2Service {
     let chars = 0;
     for (let k = recent.length - 1; k >= 0; k--) {
       const x = recent[k]!;
-      const line = `[${hm(Date.parse(x.startAt))}${x.speaker ? ` 사람${x.speaker}` : ""}] ${maskForAi(x.text)}`;
+      const line = `[${hm(Date.parse(x.startAt))}${x.speaker ? ` 사람${x.speaker}` : ""}] ${maskForAi(x.text)}`; // i18n-ignore — 모델 자료
       if (chars + line.length > RECAP_TALK_CHARS) break;
       talk.unshift(line);
       chars += line.length;
@@ -959,7 +970,7 @@ export class G2Service {
     let chars = 0;
     for (let k = after.length - 1; k >= 0; k--) {
       const x = after[k]!;
-      const line = `[${hm(Date.parse(x.startAt))}${x.speaker ? ` 사람${x.speaker}` : ""}] ${maskForAi(x.text)}`;
+      const line = `[${hm(Date.parse(x.startAt))}${x.speaker ? ` 사람${x.speaker}` : ""}] ${maskForAi(x.text)}`; // i18n-ignore — 모델 자료
       if (chars + line.length > NOTES_NEW_CHARS) break;
       talk.unshift(line);
       chars += line.length;
@@ -1112,6 +1123,8 @@ export class G2Service {
       langOptions: LISTEN_LANGS,
       // O-51 ②-2~ 플러그인: 폰 화면 시각을 주인 시간대로 — 옛 플러그인은 모르는 칸이라 버린다
       timeZone: ownerTimeZone(),
+      // O-51 ②-2b~ 플러그인: 안경 화면 글을 주인 언어로(ko|en) — 옛 플러그인은 모르는 칸이라 버린다
+      language: language(),
     };
   }
 
@@ -1201,7 +1214,7 @@ export class G2Service {
     return Array.from({ length: LAYOUT_SLOTS }, (_, i) => {
       const s = arr[i] as { name?: unknown; layout?: unknown; savedAt?: unknown } | null | undefined;
       if (!s || typeof s !== "object") return null;
-      return { name: typeof s.name === "string" && s.name.trim() ? s.name.trim().slice(0, 20) : `내 배치 ${i + 1}`, layout: normalizeLayout(s.layout), savedAt: typeof s.savedAt === "string" ? s.savedAt : "" };
+      return { name: typeof s.name === "string" && s.name.trim() ? s.name.trim().slice(0, 20) : tr("coreG2.layoutSlot", { n: i + 1 }), layout: normalizeLayout(s.layout), savedAt: typeof s.savedAt === "string" ? s.savedAt : "" };
     });
   }
 
@@ -1210,7 +1223,7 @@ export class G2Service {
     const slots = this.layoutSlots();
     if (!Number.isInteger(i) || i < 0 || i >= LAYOUT_SLOTS) return slots;
     slots[i] = v
-      ? { name: (v.name ?? "").trim().slice(0, 20) || `내 배치 ${i + 1}`, layout: v.layout ? normalizeLayout(v.layout) : this.layout(), savedAt: new Date(this.now()).toISOString() }
+      ? { name: (v.name ?? "").trim().slice(0, 20) || tr("coreG2.layoutSlot", { n: i + 1 }), layout: v.layout ? normalizeLayout(v.layout) : this.layout(), savedAt: new Date(this.now()).toISOString() }
       : null;
     this.repo.setKv(SLOTS_KEY, JSON.stringify(slots));
     this.repo.audit(actor, "g2.layout_slot", String(i), slots[i] ? { name: slots[i].name } : { cleared: true });
@@ -1425,7 +1438,7 @@ export class G2Service {
     if (!list.some((d) => d.id === deviceId)) return false;
     this.saveDevices(list.filter((d) => d.id !== deviceId));
     if (this.pinned() === deviceId) this.repo.setKv(SELECTED_KEY, "");
-    this.live.get(deviceId)?.ws.close(4001, "기기 해제됨");
+    this.live.get(deviceId)?.ws.close(4001, tr("coreG2.closeUnpaired"));
     this.repo.audit(actor, "g2.device_revoked", deviceId, {});
     this.changed();
     return true;
@@ -1454,7 +1467,7 @@ export class G2Service {
     let build: G2Build | null = null;
     /** 일부러 멈춤(웹 앱 「멈추기」 — { t: "bye" }): 끊겨도 「녹음 끊김」 알림을 걸지 않는다 */
     let bye = false;
-    const helloTimer = setTimeout(() => ws.close(4000, "hello 없음"), 10_000);
+    const helloTimer = setTimeout(() => ws.close(4000, tr("coreG2.closeNoHello")), 10_000);
     ws.on("message", (data: RawData, isBinary: boolean) => {
       if (isBinary) {
         if (authed && deviceId) this.frame(deviceId, data as Buffer, ws);
@@ -1469,11 +1482,11 @@ export class G2Service {
       if (m.t === "hello" && !deviceId) {
         clearTimeout(helloTimer);
         if (typeof m.deviceId !== "string" || !DEVICE_ID_RE.test(m.deviceId)) {
-          ws.close(4000, "기기 ID 형식이 아닙니다");
+          ws.close(4000, tr("coreG2.closeBadId"));
           return;
         }
         if (web && (!isWebMicId(m.deviceId) || typeof m.token !== "string" || !this.tokenOk(m.deviceId, m.token))) {
-          ws.close(4001, "웹 마이크 토큰이 맞지 않습니다");
+          ws.close(4001, tr("coreG2.closeBadToken"));
           return;
         }
         deviceId = m.deviceId;
@@ -1522,7 +1535,7 @@ export class G2Service {
       // OTTO: close() 뒤 늦게 오는 닫힘은 DB·버스를 건드리지 않는다(core 가 DB 를 먼저 닫는다 — U09 hub 와 같은 함정)
       if (this.closed) return;
       for (const [code, p] of this.pending) if (p.ws === ws) this.pending.delete(code);
-      if (deviceId && this.live.get(deviceId)?.ws === ws) this.dropped(deviceId, bye ? "멈춤" : "연결 끊김", bye);
+      if (deviceId && this.live.get(deviceId)?.ws === ws) this.dropped(deviceId, bye ? "멈춤" : "연결 끊김", bye); // i18n-ignore — 서버 기록
       this.changed();
     });
     ws.on("error", () => {});
@@ -1535,7 +1548,7 @@ export class G2Service {
     this.expirePending(now);
     for (const [code, p] of this.pending) if (p.deviceId === deviceId) this.pending.delete(code);
     if (this.pending.size >= MAX_PENDING) {
-      ws.close(4029, "연결 요청이 너무 많습니다");
+      ws.close(4029, tr("coreG2.closeTooMany"));
       return;
     }
     let code = pairCode();
@@ -1706,14 +1719,14 @@ export class G2Service {
     // 같은 기기에서 플러그인 두 벌이 동시에 돌면(새 버전을 설치했는데 옛 버전이 뒤에 살아 있음) 서로 밀어내며 2~3초마다 끊겼다
     // (2026-10-19 실측). 더 새 버전이 이미 붙어 있으면 옛 버전을 받지 않는다.
     if (prev && prev.ws !== ws && isNewer(prev.build, build)) {
-      this.send(ws, { t: "rejected", reason: "더 새 버전의 OTTO 가 이미 연결되어 있습니다" });
-      ws.close(4009, "더 새 버전이 연결 중");
+      this.send(ws, { t: "rejected", reason: tr("coreG2.rejectedNewer") });
+      ws.close(4009, tr("coreG2.closeNewer"));
       return false;
     }
     ws.emit("otto:ready");
     if (prev && prev.ws !== ws) {
-      prev.ws.close(4003, "새 연결로 바뀜");
-      this.dropped(deviceId, "새 연결로 바뀜");
+      prev.ws.close(4003, tr("coreG2.closeReplaced"));
+      this.dropped(deviceId, "새 연결로 바뀜"); // i18n-ignore — 서버 기록(disconnected reason)
     }
     const lost = this.lostTimers.get(deviceId);
     if (lost) {
@@ -2059,7 +2072,7 @@ export class G2Service {
     for (const [code, p] of this.pending) {
       if (now - p.at > PAIR_TTL_MS) {
         this.pending.delete(code);
-        p.ws.close(4008, "연결 번호가 만료됐습니다");
+        p.ws.close(4008, tr("coreG2.closeCodeExpired"));
       }
     }
   }

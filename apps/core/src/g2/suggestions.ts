@@ -1,4 +1,5 @@
 // 실시간 비서 2단계 "힌트 기록"(docs/realtime-assistant-design.md §3·§4, docs/hint-tuning.md): 확정 자막에서 약속·기한·할 일을 찾아
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // 바로 안경에 한 줄 카드로 띄우고(show), 띄운 것·안 띄운 것 모두 기록 목록(DB listen_suggestions)에 남긴다.
 // 사용자는 힌트마다 바로 맞음/틀림을 고르지 않고, 나중에 웹에서 여러 개를 한꺼번에 잘했다/보통/못했다로 매긴다(안 매겨도 된다).
 //   1차 규칙(suggest-rules.ts, 맥북 안) → 걸린 문장만 2차 haiku → 할 일·일정이고 확신이 있으면 저장 → 안경.
@@ -22,6 +23,7 @@
 //   0.1.24 까지의 플러그인에는 보내지 않는다(accepts — 날짜를 두 번 쓰고 「누르면 담기」를 붙여 그린다).
 import { localDay, localHms, wallClock } from "@otto/shared/tz";
 import type { CalItem } from "../calendar-pick.ts";
+import { t } from "../i18n.ts";
 import type { HintMark, HintScore, HintShown, ListenSegment, ListenSuggestion, Repo } from "../db/repo.ts";
 import { CURIOUS_RULES_VERSION, curiousRule } from "./curious-rules.ts";
 import { commitmentRule, type RuleHit, sentenceAt, SUGGEST_RULES_VERSION } from "./suggest-rules.ts";
@@ -390,7 +392,10 @@ export const SOURCE_DUP_MS = 30 * 60_000;
 /** 어느 장면이든 안경 카드를 띄운 뒤 이 안에는 새 보통 카드를 띄우지 않는다(앞 카드를 덮지 않게 — 11-05 사용자 「20초 너무 길다, 15초」) */
 export const CARD_GAP_MS = 15_000;
 /** 지금 있는 장면의 안경 머리글(플러그인 0.2.7~ 은 head 를 주제 줄로). deadline·leave(11-04 — g2/deadline.ts·leave.ts)는 모모 아이콘 */
-export const SCENE_HEAD: Record<string, string> = { curious: "궁금증 답", schedule: "일정 확인", song: "노래", otto: "오토", momo: "오토", deadline: "오토", leave: "오토", phrase: "영어 답" };
+const SCENE_HEAD_KEY = { curious: "headCurious", schedule: "headSchedule", song: "headSong", otto: "headOtto", momo: "headOtto", deadline: "headOtto", leave: "headOtto", phrase: "headPhrase" } as const;
+/** 장면의 기본 머리글(주인 언어) — 모르는 장면이면 undefined */
+export const sceneHead = (scene: string): string | undefined =>
+  Object.hasOwn(SCENE_HEAD_KEY, scene) ? t(`coreG2.${SCENE_HEAD_KEY[scene as keyof typeof SCENE_HEAD_KEY]}`) : undefined;
 
 /** 어느 장면으로 판단할지(규칙 걸림) */
 interface Job {
@@ -498,7 +503,7 @@ export class SuggestionJudge {
 
   /** 장면의 안경 머리글(모르면 undefined — 플러그인이 옛 모양으로) */
   headOf(scene: string): string | undefined {
-    return this.sources.find((x) => x.scene === scene)?.head ?? SCENE_HEAD[scene];
+    return this.sources.find((x) => x.scene === scene)?.head ?? sceneHead(scene);
   }
 
   settings(): HintSettings {

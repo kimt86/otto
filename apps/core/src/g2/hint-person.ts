@@ -1,4 +1,5 @@
 // 힌트 장면 「사람이 처음 불릴 때 그 사람과의 지난 약속」(scene "person", research/2026-11-04-힌트-쓸모-다시/조사.md 3장 후보 8, 지시문-새장면.md 2):
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // 한 대화에서 호칭(형·엄마·팀장님·○○ 씨 …)이 처음 나온 문장이면, 최근 30일 대화 정리에서 그 호칭이 나온 아직 안 지난 약속 하나를
 // 안경에 「형(10/26): 온수 매트 가져다주기로 함」 꼴로 띄운다.
 //   - 호칭: 코드 상수(안경 주인의 가족·회사 말투 위주). 짧은 호칭(형·엄마 …)은 앞이 한글이 아니고 뒤가 조사·끝일 때만(「형태」「유형」을 막음).
@@ -14,6 +15,7 @@ import { kstDate } from "../calendar-pick.ts";
 import { maskForAi, readInsights } from "../talk-insights.ts";
 import { withSubject } from "./josa.ts";
 import type { HintDraft, HintSource, SourceCtx } from "./suggestions.ts";
+import { t } from "../i18n.ts";
 
 export const PERSON_SCENE = "person";
 /** 안경 머리글 — 글 앞에 종류 이름을 쓰지 않고 플러그인이 아이콘을 붙인다 */
@@ -216,7 +218,7 @@ export function personSource(deps: PersonDeps): HintSource {
         ctx.log(`person: ${p.id}(문장 ${seg.id})`);
         return {
           title: personLine(h, p),
-          quote: `[${p.day} ${p.side === "me" ? "할 일" : "상대 약속"}] ${p.text}`.slice(0, 200),
+          quote: `[${p.day} ${p.side === "me" ? t("coreG2.personMine") : t("coreG2.personTheirs")}] ${p.text}`.slice(0, 200),
           rule: `p${PERSON_VERSION}:${p.side}`,
           kind: `person:${p.side}`,
           key: `${h.base}|${p.id}`,

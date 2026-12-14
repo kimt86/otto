@@ -1,4 +1,5 @@
 // 힌트 장면 「안경에 대고 하는 부탁」(command, 머리글 「오토」 — 2026-10-30 사용자 「내가 "일정 확인해", "~~해 ~~해줘" 이런 식으로 말하면
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // 응답 바로바로 해서 힌트 띄워 주고」): 확정 문장이 부탁 꼴이면 → (「오토」를 부르지 않았으면) 가벼운 모델이 오토에게 하는 부탁인지 가린다 →
 // 읽기 도구로 답을 찾아 안경 힌트로. 빈도 설정·카드 간격을 보지 않고 바로 띄운다(HintSource.priority).
 //   - 부탁 꼴(commandLike): 문장 끝이 「~해 줘·알려 줘·찾아 줘·보여 줘·확인해·체크해·정리해 …」거나 「오토(야)」를 부른 문장.
@@ -17,9 +18,10 @@ import type { ListenSegment } from "../db/repo.ts";
 import { GOOGLE_READS, transcriptText } from "./hint-info.ts";
 import { withSubject } from "./josa.ts";
 import { ANSWER_MAX, type HintDraft, type HintSource } from "./suggestions.ts";
+import { t } from "../i18n.ts";
 
 export const COMMAND_SCENE = "command";
-export const COMMAND_HEAD = "오토";
+export const commandHead = () => t("coreG2.headOtto");
 /** 규칙·지시문 버전(기록 rule 칸 「c1」) */
 export const COMMAND_RULES_VERSION = 1;
 /** 부탁 앞 문맥으로 보는 시간 */
@@ -225,7 +227,9 @@ export function commandSource(deps: {
   const wakeOnly = new Map<string, number>();
   return {
     scene: COMMAND_SCENE,
-    head: COMMAND_HEAD,
+    get head() {
+      return commandHead();
+    },
     lateMs: LATE_COMMAND_MS,
     parallel: true,
     priority: true,

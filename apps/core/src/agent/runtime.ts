@@ -105,7 +105,7 @@ export function promptHash(cfg: Pick<Config, "models" | "ownerName">, tools?: To
 }
 
 /** 보고 턴에서 "알릴 것 없음" */
-export const SILENT = "(조용)";
+export const SILENT = "(조용)"; // i18n-ignore — 모델과 맞춘 표지(화면에 안 나감)
 /** 사용자가 세션에 직접 보낸 글 중 OTTO 에게 이미 알린 것(kv — 모모 열쇠 그대로): 마지막 시각과 그 시각의 메시지 id */
 const CC_SENT_FED_KEY = "momo.ccSent.fed";
 /** 처음(kv 없음)엔 이만큼 앞까지만 본다 */
@@ -219,7 +219,7 @@ export class AgentRuntime {
       }
       const autoInTurn = this.deps.repo.listApprovals({ threadId: thread.id, status: "auto_approved", limit: 50 }).filter((a) => a.createdAt >= turnStartedAt);
       const artifacts = turnArtifacts(notified, autoInTurn);
-      const content = e.content || (e.type === "error" ? "(응답 실패)" : "");
+      const content = e.content || (e.type === "error" ? "(응답 실패)" : ""); // i18n-ignore — 웹이 이 글로 알아본다(conversation-model.ts)
       const title = report && e.type === "done" ? reportSummary(content).title : null;
       const recalled = this.recalled.get(thread.id);
       const msg: Message = this.deps.repo.addMessage({
@@ -310,7 +310,7 @@ export class AgentRuntime {
     const text = fresh
       .map((m) => {
         const t = m.content.trim();
-        return ccSentText(ccSentOf(m)!.name, t.length > CC_SENT_CHARS ? `${t.slice(0, CC_SENT_CHARS)} …(줄임)` : t);
+        return ccSentText(ccSentOf(m)!.name, t.length > CC_SENT_CHARS ? `${t.slice(0, CC_SENT_CHARS)} …(줄임)` : t); // i18n-ignore — 모델이 읽는 대화 원문
       })
       .join("\n");
     const ids = [...fresh.filter((m) => m.createdAt === last).map((m) => m.id), ...(fed?.at === last ? fed.ids : [])];

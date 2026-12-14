@@ -1,4 +1,5 @@
 // 기억 도구 묶음(레지스트리 묶음 "memory" — agent 모듈이 등록한다). 쓰기는 모두 감사 로그 + 이벤트로 남긴다.
+// i18n-ignore-file — 도구 설명·도구 결과(모델이 읽는 글) — 지시문 정책대로 한국어
 // 모모 memory-tools 는 SDK 서버를 직접 만들었다. OTTO 는 레지스트리 도구(read·direct)로 내고, 서버는 runtime 이 레지스트리에서 만든다.
 //   - 핵심 기억 파일(memory_list/read/append/write/delete): data/memory/*.md — 늘 시스템 지시에 들어간다(L0, 작게).
 //   - 사실 기록(memory_remember/update_fact/close_fact/forget_fact/search): DB — 찾아서 쓴다(L3).

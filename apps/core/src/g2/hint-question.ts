@@ -1,4 +1,5 @@
 // 힌트 장면 「질문 답」(scene "question", 머리글 「질문 답」 — 2026-11-16 사용자 「만약 질문이 감지되면 그 대답을 힌트로 띄워주고」):
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // 대화에서 누가 물어본 말(확정 문장)이 정보를 묻는 물음이면 답 한 줄을 힌트로 띄운다(앱 실시간 보기 + 안경).
 // 「궁금증 답」(curious — 혼잣말로 궁금해하는 말, suggestions.ts)·「안경에 대고 하는 부탁」(command)과 겹치지 않게, 그 규칙에 걸린 문장은 여기서 다루지 않는다.
 //   1. 규칙(모델 전, 글만 봄 — questionRule): 물음표로 끝나거나 물음 끝말(~까요·~나요·~죠·~습니까·~니·~냐 …)이고 띄어쓰기 빼고 QUESTION_MIN_CHARS 자 이상.
@@ -12,9 +13,10 @@ import { localHms, wallClock } from "@otto/shared/tz";
 import type { ListenSegment } from "../db/repo.ts";
 import { curiousRule } from "./curious-rules.ts";
 import type { HintDraft, HintSource, SourceCtx } from "./suggestions.ts";
+import { t } from "../i18n.ts";
 
 export const QUESTION_SCENE = "question";
-export const QUESTION_HEAD = "질문 답";
+export const questionHead = () => t("coreG2.headQuestion");
 /** 규칙이 바뀌면 올린다(기록의 rule 이 q1: 처럼) */
 export const QUESTION_RULES_VERSION = 1;
 export const QUESTION_ASK_MS = 20_000;
@@ -123,7 +125,9 @@ export function questionSource(deps: {
   const nowText = deps.nowText ?? ((ms: number) => wallClock(ms).toISOString().slice(0, 16).replace("T", " "));
   return {
     scene: QUESTION_SCENE,
-    head: QUESTION_HEAD,
+    get head() {
+      return questionHead();
+    },
     // 답을 찾는 동안 온 문장이 줄에서 늦음으로 세어지지 않게 — 겹침은 여기서 막는다
     parallel: true,
     // 물음에 바로 답해야 쓸모가 있다 — 빈도 설정·카드 간격을 보지 않는다(같은 기기 20초에 한 번은 여기서 지킨다)

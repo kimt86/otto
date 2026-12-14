@@ -27,7 +27,7 @@ export interface TurnMeta {
 /** 모델 호출이 실패한 턴이면 그 까닭(error 이벤트, 또는 API 오류로 끝난 done), 아니면 null */
 export function turnFailure(e: TurnEvent): string | null {
   if (e.type === "error") return e.error;
-  if (e.type === "done" && e.isError) return e.content || "API 오류";
+  if (e.type === "done" && e.isError) return e.content || "API 오류"; // i18n-ignore — 실패 까닭(감사 로그)
   return null;
 }
 
@@ -154,7 +154,7 @@ export class ThreadSession {
   private async loop(): Promise<void> {
     try {
       for await (const msg of this.q) this.handle(msg);
-      this.failCurrent("세션이 예기치 않게 끝남");
+      this.failCurrent("세션이 예기치 않게 끝남"); // i18n-ignore — 실패 까닭(감사 로그)
     } catch (e) {
       this.failCurrent(e instanceof Error ? e.message : String(e));
     } finally {

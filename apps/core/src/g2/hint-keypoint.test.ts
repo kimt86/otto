@@ -5,7 +5,7 @@ import {
   grounded,
   KEYPOINT_ASK_MS,
   KEYPOINT_GAP_MS,
-  KEYPOINT_HEAD,
+  keypointHead,
   KEYPOINT_MAX,
   KEYPOINT_SCENE,
   keypointSystem,
@@ -208,7 +208,7 @@ describe("요점 되짚기 모듈(keypointSource)", () => {
     const src = keypointSource({ ask: async () => answer });
     const judge = new SuggestionJudge({ repo, ask: null, now: () => clock.t, show: (s) => (sent.push(s), true), onSkipped: (r) => skipped.push(r), sources: [src] });
     expect(src.scene).toBe(KEYPOINT_SCENE);
-    expect(judge.headOf(KEYPOINT_SCENE)).toBe(KEYPOINT_HEAD);
+    expect(judge.headOf(KEYPOINT_SCENE)).toBe(keypointHead());
     const conv = repo.createConversation("g2", iso(-120_000));
     const say = (endMs: number, text: string) => repo.addSegment(conv.id, { startAt: iso(endMs - 3000), endAt: iso(endMs), text, speaker: "1", stream: 1, lang: "ko" });
     await judge.handle("g2", say(0, "견적이 120만 원이고 금요일까지 답 달래요."));

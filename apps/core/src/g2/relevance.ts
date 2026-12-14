@@ -1,4 +1,5 @@
 // 상시 청취 ④ 버릴지 판단: 규칙(relevance-rules.ts) → 애매하면 가장 싼 모델(haiku) → 실패하면 남김(fail-open).
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // Omi(MIT) backend/utils/llm/conversation_processing.py should_discard_conversation·discard_parser.py(커밋 e983fef)를 한국어로 옮겼다.
 //   - 2분 안 되는 대화는 기준을 높인다(분명한 할 일·부탁·이름·약속만 남김).
 //   - 바로 앞에 남긴 대화가 가까우면 간격만 알려 준다(내용은 넣지 않음) — 그 대화의 이어짐·대답·마무리뿐이면 버림.

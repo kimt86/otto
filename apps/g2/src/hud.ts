@@ -1,6 +1,7 @@
 // 글라스 글 도우미: 연결 상태 한 토막, 칸 줄 수에 맞추기(글라스 글자 폭은 pretext 로 잰다).
 // 0.2.0~ 그림(시계·날씨·배터리·전구)과 상태 줄은 버렸다(screen.ts — 고정 화면, 글 칸만). 자막 이어 붙이기는 0.2.8 에 0.1.26 것을 되살렸다.
 import { measureTextWrap, getTextWidth } from "@evenrealities/pretext";
+import { t } from "./i18n.ts";
 import type { NowWeather, RainSpell } from "./screen.ts";
 
 /** core 가 30초마다 바뀔 때 보내는 묶음(core g2/hud.ts Hud) 중 쓰는 것 — 옛 core 는 rain 이 없다. 옛 core 의 dust(미세먼지)는 0.3.3~ 안 쓴다 */
@@ -29,15 +30,15 @@ export interface Conn {
  * 마이크 멈춤·벗음·케이스는 가운데 안내로 보이니 여기선 뺀다. 글라스 글꼴에 있는 기호만(✓✕☂ 는 없다 — pretext 로 확인).
  */
 export function connText(c: Conn): string {
-  if (c.link === "pair") return "연결 번호";
-  if (c.link === "connecting") return "○ 연결 중";
-  if (c.link === "down") return "○ 끊김";
+  if (c.link === "pair") return t("g2Hud.connPair");
+  if (c.link === "connecting") return t("g2Hud.connConnecting");
+  if (c.link === "down") return t("g2Hud.connDown");
   let s: string;
-  if (c.pongAgeMs !== null && c.pongAgeMs > 25_000) s = "◐ 답 없음";
-  else if (c.rttMs !== null && c.rttMs >= 800) s = "◐ 느림";
-  else if (c.micOn && c.audioAgeMs !== null && c.audioAgeMs > 5000) s = "◐ 소리 없음";
+  if (c.pongAgeMs !== null && c.pongAgeMs > 25_000) s = t("g2Hud.connNoReply");
+  else if (c.rttMs !== null && c.rttMs >= 800) s = t("g2Hud.connSlow");
+  else if (c.micOn && c.audioAgeMs !== null && c.audioAgeMs > 5000) s = t("g2Hud.connNoAudio");
   else s = "●";
-  if (c.newer) s += " 새 버전";
+  if (c.newer) s += t("g2Hud.connNewer");
   return s;
 }
 

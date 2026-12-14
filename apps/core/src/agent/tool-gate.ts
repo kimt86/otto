@@ -15,14 +15,14 @@ export const WEB_TOOLS = ["WebSearch", "WebFetch"] as const;
 export function decideTool(toolName: string, registry: ToolRegistry): PermissionResult {
   if (registry.find(toolName)) return { behavior: "allow" };
   if ((WEB_TOOLS as readonly string[]).includes(toolName)) return { behavior: "allow" };
-  return { behavior: "deny", message: `OTTO 에 등록되지 않은 도구: ${toolName}` };
+  return { behavior: "deny", message: `OTTO 에 등록되지 않은 도구: ${toolName}` }; // i18n-ignore — SDK 가 모델에 주는 거절 글
 }
 
 /** 그 도구를 부르면 정책상 어떻게 되나: read·direct → allow, write → 정책 파일(ask 기본·auto_approve 면 auto), 등록 안 됨 → deny */
 export function toolPolicy(toolName: string, registry: ToolRegistry, policy: Pick<PolicyFile, "current">): Decision {
   if ((WEB_TOOLS as readonly string[]).includes(toolName)) return { kind: "allow" };
   const found = registry.find(toolName);
-  if (!found) return { kind: "deny", reason: "등록되지 않은 도구" };
+  if (!found) return { kind: "deny", reason: "등록되지 않은 도구" }; // i18n-ignore — 거절 까닭(로그)
   const t = found.tool;
   if (t.kind !== "write") return { kind: "allow" };
   return decide({ id: t.action, kind: "write" }, policy.current());

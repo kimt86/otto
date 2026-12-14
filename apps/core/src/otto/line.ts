@@ -1,4 +1,5 @@
 // OTTO 소식 줄(모모 momo/line.ts → U04, 모모 docs/MEMORY-DESIGN.md §3) — 화면엔 대화 하나가 끝없이 이어지고, 뒤에서는 Claude 세션을 교대한다.
+// i18n-ignore-file — 작업 기억·이어 가기 지시문과 대화 원문 꼴(모델이 읽는 글) — 정책대로 한국어
 // kv 열쇠(momo.thread·momo.working·momo.daily·momo.ccSent.fed)와 표(momo_shifts)는 모모 DB 를 이어받으려고 이름을 그대로 둔다(NOTES 표 구조 결정).
 //   - 원문 대화는 DB(messages)가 영원히 갖는다. 세션은 그 위에서 일하는 "머리".
 //   - 교대: 컨텍스트가 SHIFT_TOKENS 를 넘을 때 / 새벽 4시(쉬고 있을 때) / 시스템 지시가 바뀌었을 때(배포) / SDK 가 압축하려 할 때.

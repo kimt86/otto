@@ -11,6 +11,7 @@ import type { Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-age
 import type { Config } from "../config.ts";
 import type { QueryFn } from "./session.ts";
 import { hasBrain } from "../brain/router.ts";
+import { language, t, tIn } from "../i18n.ts";
 
 /** 열쇠 없는 SDK 가 답 자리에 넣는 글(화면은 이 글을 보이지 않고 「확인 필요」 한 줄로 바꾼다) */
 export const NOT_LOGGED_IN = "Not logged in · Please run /login";
@@ -33,12 +34,14 @@ export const normQuestion = (s: string): string => s.replace(/\s+/g, "").replace
 
 const won = (n: number): string => {
   const v = Math.round(n);
+  // 영어는 「₩214,500」(만 단위는 한국어만)
+  if (language() !== "ko") return t("coreAgent.won", { n: v.toLocaleString("en-US") });
   if (v >= 10_000) {
     const man = Math.floor(v / 10_000);
     const rest = Math.round((v % 10_000) / 100) * 100;
-    return rest ? `${man}만 ${rest.toLocaleString("ko-KR")}원` : `${man}만 원`;
+    return rest ? t("coreAgent.wonManRest", { man, rest: rest.toLocaleString("ko-KR") }) : t("coreAgent.wonMan", { man });
   }
-  return `${v.toLocaleString("ko-KR")}원`;
+  return t("coreAgent.won", { n: v.toLocaleString("ko-KR") });
 };
 
 /** 한국 날짜(YYYY-MM-DD), 오늘에서 n 날 */
@@ -77,12 +80,14 @@ export class PreviewLook {
   /** 이번 달(1일~오늘) 식비 합·건수·가장 큰 한 건 */
   food(month = this.today().slice(0, 7), until = this.today()): { sum: number; count: number; top: { memo: string; amount: number } | null } | null {
     const r = this.one<{ sum: number | null; count: number }>(
+      // i18n-ignore — 가짜 DB 의 분류 값(데이터)
       "SELECT SUM(amount) AS sum, COUNT(*) AS count FROM rec_ledger WHERE kind = 'expense' AND category = '식비' AND date >= ? AND date <= ?",
       `${month}-01`,
       until,
     );
     if (!r || !r.count) return null;
     const top = this.one<{ memo: string; amount: number }>(
+      // i18n-ignore — 가짜 DB 의 분류 값(데이터)
       "SELECT memo, amount FROM rec_ledger WHERE kind = 'expense' AND category = '식비' AND date >= ? AND date <= ? ORDER BY amount DESC LIMIT 1",
       `${month}-01`,
       until,
@@ -147,23 +152,28 @@ export class PreviewLook {
   }
 }
 
+/** 답하는 물음(웹 shell 제안 문장과 같은 글 — coreAgent.q*) */
+const QUESTIONS = ["coreAgent.qFood", "coreAgent.qWorkouts", "coreAgent.qRunsWeek", "coreAgent.qRunToday", "coreAgent.qVsLastMonth", "coreAgent.qStartWith", "coreAgent.qBacklog", "coreAgent.qFreeTime", "coreAgent.qWeekGoals"] as const;
+
 /** 제안 문장 → 지어낸 답. 모르는 물음은 null */
 export function previewReply(question: string, look: PreviewLook): PreviewReply | null {
-  const q = normQuestion(question);
+  // 물음은 두 언어 다 받는다(주인 언어와 다른 말로 쳐도) — 답은 주인 언어로
+  const q = QUESTIONS.find((k) => normQuestion(question) === normQuestion(tIn("ko", k)) || normQuestion(question) === normQuestion(tIn("en", k)));
   const tomorrow = look.today(1);
+  const tomorrowAt = (time: string) => t("coreAgent.aTomorrowAt", { time });
   switch (q) {
-    case normQuestion("이번 달 식비 얼마야?"): {
+    case "coreAgent.qFood": {
       const f = look.food();
       const sum = f?.sum ?? 214_500;
       const count = f?.count ?? 23;
       // peek(답 하나)에 다 들어가게 세 문장 — 390 폭 명조 4줄 안(J1-6 다듬기)
-      const top = f?.top ? ` 가장 큰 건 ${f.top.memo} ${won(f.top.amount)}이에요.` : "";
+      const top = f?.top ? t("coreAgent.aFoodTop", { memo: f.top.memo, amount: won(f.top.amount) }) : "";
       return {
-        text: `이번 달 식비는 **${won(sum)}** · ${count}번이에요.${top} 내일 점심 도시락을 할 일에 넣었어요.`,
-        todo: { title: "점심 도시락 싸기", dueDate: tomorrow, dueTime: "08:00", when: "내일 08:00" },
+        text: t("coreAgent.aFood", { sum: won(sum), count, top }),
+        todo: { title: t("coreAgent.aFoodTodo"), dueDate: tomorrow, dueTime: "08:00", when: tomorrowAt("08:00") },
       };
     }
-    case normQuestion("이번 주 운동 몇 번 했어?"): {
+    case "coreAgent.qWorkouts": {
       const w = look.workoutsThisWeek();
       const count = w?.count ?? 3;
       const runs = w?.runs ?? 2;
@@ -171,69 +181,73 @@ export function previewReply(question: string, look: PreviewLook): PreviewReply 
       return {
         text:
           count > 0
-            ? `이번 주는 **${count}번** 움직였어요. 그중 달리기가 ${runs}번, 모두 ${km}km 예요.\n\n주 목표(주 3회)에 ${count >= 3 ? "이미 닿았어요. 남은 날은 가볍게 걷기만 해도 충분해요." : `${3 - count}번 남았어요. 내일 아침 7시가 비어 있어요.`}`
-            : "이번 주는 아직 운동 기록이 없어요.\n\n주 목표(주 3회)까지 세 번 남았어요. 내일 아침 7시가 비어 있어요.",
+            ? t("coreAgent.aWorkouts", { count, runs, km, rest: count >= 3 ? t("coreAgent.aWorkoutsReached") : t("coreAgent.aWorkoutsLeft", { left: 3 - count }) })
+            : t("coreAgent.aWorkoutsNone"),
       };
     }
     // J5-1: OTTO 줄에 친 물음이 기록 대신 대화로 오는 것을 미리 보기에서도 보이게(제안 문장은 아니지만 고정 예문)
-    case normQuestion("이번 주 러닝 몇 번 했어?"): {
+    case "coreAgent.qRunsWeek": {
       const w = look.workoutsThisWeek();
       const runs = w?.runs ?? 2;
       const km = w?.km ?? 11.4;
       return {
         text:
           runs > 0
-            ? `이번 주는 **${runs}번** 달렸어요. 모두 ${km}km 예요.\n\n주 목표(러닝 3번)까지 ${runs >= 3 ? "다 채웠어요." : `${3 - runs}번 남았어요.`}`
-            : "이번 주는 아직 달린 기록이 없어요.\n\n주 목표(러닝 3번)까지 세 번 남았어요.",
+            ? t("coreAgent.aRunsWeek", { runs, km, rest: runs >= 3 ? t("coreAgent.aRunsWeekDone") : t("coreAgent.aRunsWeekLeft", { left: 3 - runs }) })
+            : t("coreAgent.aRunsWeekNone"),
       };
     }
-    case normQuestion("오늘 몇 km 뛰었지?"): {
+    case "coreAgent.qRunToday": {
       const r = look.runsToday();
       const runs = r?.runs ?? 0;
       return {
-        text: runs > 0 ? `오늘은 **${r!.km}km** 뛰었어요${runs > 1 ? ` · ${runs}번에 나눠서` : ""}.` : "오늘은 아직 달린 기록이 없어요.\n\n저녁 러닝을 마치면 거리를 한 줄로 적어 주세요.",
+        text: runs > 0 ? t("coreAgent.aRunToday", { km: r!.km, split: runs > 1 ? t("coreAgent.aRunTodaySplit", { runs }) : "" }) : t("coreAgent.aRunTodayNone"),
       };
     }
-    case normQuestion("지난달 이맘때랑 비교해 줘"): {
+    case "coreAgent.qVsLastMonth": {
       const m = look.monthVsLast();
       const now = m?.now ?? 1_284_000;
       const last = m?.last ?? 1_412_000;
       const diff = now - last;
-      const cat = m?.topCat ?? "식비";
+      const cat = m?.topCat ?? t("coreAgent.foodCategory");
       return {
         text:
-          `이번 달 지출은 오늘까지 **${won(now)}**, 지난달 같은 날까지는 ${won(last)}였어요. ` +
-          (diff <= 0 ? `${won(-diff)} 덜 썼어요.` : `${won(diff)} 더 썼어요.`) +
-          `\n\n가장 많이 쓴 곳은 이번에도 ${cat}예요. 지난달과 달리 큰 지출 없이 고르게 나갔어요.`,
+          t("coreAgent.aVsLastMonth", { now: won(now), last: won(last) }) +
+          (diff <= 0 ? t("coreAgent.aSpentLess", { diff: won(-diff) }) : t("coreAgent.aSpentMore", { diff: won(diff) })) +
+          t("coreAgent.aVsLastMonthTail", { cat }),
       };
     }
-    case normQuestion("오늘 뭐부터 할까요?"): {
+    case "coreAgent.qStartWith": {
       const list = look.todosToday();
       const first = list[0];
-      const rest = list.slice(1, 3).map((t) => `${t.dueTime ? `${t.dueTime} ` : ""}${t.title}`);
+      const rest = list.slice(1, 3).map((x) => `${x.dueTime ? `${x.dueTime} ` : ""}${x.title}`);
       return {
         text: first
-          ? `**${first.title}**부터 하세요. ${first.dueTime ? `${first.dueTime}까지라 오늘 가장 급해요.` : "오늘 마감이고 30분이면 끝나요."}\n\n${rest.length ? `그다음은 ${rest.join(", ")} 차례예요. ` : ""}오후 3시 뒤로 일정이 비어 있으니 긴 일은 그때 몰아서 하면 좋아요.`
-          : "오늘 마감인 할 일은 없어요.\n\n오후 3시 뒤로 일정이 비어 있어요. 미뤄 둔 긴 일 하나를 그때 해 보면 어때요?",
+          ? t("coreAgent.aStartWith", {
+              title: first.title,
+              why: first.dueTime ? t("coreAgent.aStartWithDue", { time: first.dueTime }) : t("coreAgent.aStartWithNoTime"),
+              next: rest.length ? t("coreAgent.aStartWithNext", { list: rest.join(", ") }) : "",
+            })
+          : t("coreAgent.aStartWithNone"),
       };
     }
-    case normQuestion("밀린 것 정리해 줘"): {
+    case "coreAgent.qBacklog": {
       const o = look.overdue();
-      const names = o.slice(0, 3).map((t) => t.title);
+      const names = o.slice(0, 3).map((x) => x.title);
       return {
         text: o.length
-          ? `마감이 지난 할 일이 **${o.length}개** 있어요. ${names.join(", ")}${o.length > 3 ? " 외" : ""}.\n\n한꺼번에 하면 지치니 내일 아침 9시에 30분을 잡아 몰아서 하도록 할 일에 넣어 둘게요. 버릴 것은 거기서 지우면 돼요.`
-          : "마감이 지난 할 일은 없어요. 깔끔해요.\n\n대신 이번 주 안에 끝낼 일을 내일 아침 9시에 한 번 훑어보도록 넣어 둘게요.",
-        todo: { title: "밀린 할 일 몰아서 정리", dueDate: tomorrow, dueTime: "09:00", when: "내일 09:00" },
+          ? t("coreAgent.aBacklog", { count: o.length, names: names.join(", "), more: o.length > 3 ? t("coreAgent.aBacklogMore") : "" })
+          : t("coreAgent.aBacklogNone"),
+        todo: { title: t("coreAgent.aBacklogTodo"), dueDate: tomorrow, dueTime: "09:00", when: tomorrowAt("09:00") },
       };
     }
-    case normQuestion("오늘 일정 사이에 빈 시간은?"):
+    case "coreAgent.qFreeTime":
       return {
-        text: "오늘은 **13:30~15:00**과 **17:00 뒤**가 비어 있어요.\n\n점심 뒤 한 시간 반은 집중하는 일에, 저녁은 운동에 쓰기 좋아요.",
+        text: t("coreAgent.aFreeTime"),
       };
-    case normQuestion("이번 주 목표 같이 잡자"):
+    case "coreAgent.qWeekGoals":
       return {
-        text: "좋아요. 이번 달 목표에서 이번 주 몫을 먼저 떼어 볼게요.\n\n체력은 **주 3회 달리기**, 돈은 **외식 다섯 번 이하**, 일은 **기록 화면 마무리**를 추천해요. 하나씩 고르면 이번 주 사다리에 올려 둘게요.",
+        text: t("coreAgent.aWeekGoals"),
       };
     default:
       return null;

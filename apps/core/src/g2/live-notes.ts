@@ -1,4 +1,5 @@
 // 실시간 회의록·대화록(2026-11-16 사용자 「실시간 듣기 화면에서 회의 및 대화하는 게 감지되면 실시간으로 회의록이나 대화록을 바로바로 작성해서 확인할 수 있게」).
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // 붙어 있는 기기의 열린 대화가 MIN_LINES 문장을 넘으면, EVERY_MS 마다(새 말이 MIN_NEW 문장·MIN_NEW_CHARS 자 넘게 쌓였을 때만) 가벼운 모델에
 // 「지금까지의 기록(줄글) + 그 뒤 새로 들은 말」을 주고 **바뀐 것만**(더할 줄·뺄 줄 — NotesDelta) 받아 코드가 합친다(applyDelta).
 //   - 11-17 사용자 「갱신 주기를 최대한 짧게, 토큰을 최대한 효율적으로」: 전에는 75초마다 고쳐 쓴 기록 전체를 받았다(답이 길어 9~11초).
@@ -9,6 +10,8 @@
 //   - 받은 기록의 숫자는 받아쓴 말에 있는 것만 남긴다(코드 확인 — 지어낸 금액·날짜를 막는다).
 //   - 모델에 보내는 말은 maskForAi 로 가린다(service 가). 기록은 메모리에만(다시 시작하면 사라진다 — 오래 남는 정리는 하루 정리 카드가 맡는다).
 // 11-17 사용자: 15초로 올렸다가 같은 날 「30초로 바꾸자」(15초는 지어낸 24문장 회의에서 출력 토큰이 옛 방식의 3.7배였다)
+import { t as tr } from "../i18n.ts";
+
 export const EVERY_MS = 30_000;
 /** 닫힌 대화의 마무리 고쳐 쓰기: 앞 물음 뒤 이만큼은 기다린다 */
 export const CLOSE_RETRY_MS = 30_000;
@@ -240,12 +243,12 @@ export function dropUnheardNumbers(b: NotesBody, heard: ReadonlySet<string>): { 
 
 /** 기록 → 붙여 넣기 좋은 글(마크다운). 웹의 「복사」와 같은 모양을 core 시험에서도 본다 */
 export function notesMarkdown(n: Pick<LiveNotes, "kind" | "title" | "summary" | "topics" | "decisions" | "todos" | "questions">): string {
-  const out: string[] = [`# ${n.title || (n.kind === "meeting" ? "회의록" : "대화록")}`];
+  const out: string[] = [`# ${n.title || (n.kind === "meeting" ? tr("coreG2.notesMeeting") : tr("coreG2.notesTalk"))}`];
   if (n.summary) out.push("", n.summary);
   for (const t of n.topics) out.push("", `## ${t.title}`, ...t.points.map((p) => `- ${p}`));
-  if (n.decisions.length) out.push("", "## 정한 것", ...n.decisions.map((d) => `- ${d}`));
-  if (n.todos.length) out.push("", "## 할 일", ...n.todos.map((t) => `- ${t.who ? `${t.who}: ` : ""}${t.what}${t.due ? ` (${t.due})` : ""}`));
-  if (n.questions.length) out.push("", "## 남은 물음", ...n.questions.map((q) => `- ${q}`));
+  if (n.decisions.length) out.push("", `## ${tr("coreG2.notesDecisions")}`, ...n.decisions.map((d) => `- ${d}`));
+  if (n.todos.length) out.push("", `## ${tr("coreG2.notesTodos")}`, ...n.todos.map((t) => `- ${t.who ? `${t.who}: ` : ""}${t.what}${t.due ? ` (${t.due})` : ""}`));
+  if (n.questions.length) out.push("", `## ${tr("coreG2.notesQuestions")}`, ...n.questions.map((q) => `- ${q}`));
   return out.join("\n");
 }
 

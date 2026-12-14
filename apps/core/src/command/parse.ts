@@ -1,4 +1,5 @@
 // 「오토야」 말 명령 규칙 파서(U29, docs/decisions.md O-14·docs/migration.md §3.7). 모델을 부르지 않는 순수 함수.
+// i18n-ignore-file — 한국어 말 명령 문법(낱말·정규식·한국어 날짜 이름) — 일부러 한국어
 // 말 한 줄(부름을 뗀 것) → 무엇을 할지(intent). 못 읽으면 null — 그때 부른 쪽이 OTTO 대화(에이전트)로 넘긴다
 // (에이전트 쓰기 도구도 「오토야」 턴이면 말 명령 서비스가 바로 실행한다 — agent/registry.ts WakeWriter).
 //

@@ -5,8 +5,10 @@
 //     SCHEDULE_DAYS(60일, 11-04 전엔 7일) 밖은 띄우지 않는다. 시각은 「3시」처럼 오전/오후가 없으면 1~6시는 오후, 9~11시는 오전, 7·8시는 모름(그날 일정 요약으로).
 //   - 기다림 없음: 풀이·요약은 글과 메모리 캐시만 본다(네트워크·모델 안 부름). 캐시가 없거나 오래됐으면 띄우지 않는다(「비어 있음」을 잘못 말하지 않게).
 // 글만 보는 순수 함수 — 기록·안경 보내기는 suggestions.ts(SuggestionJudge)가 한다.
+// i18n-ignore-file — 남은 한글은 한국어 날짜·때 말 풀이(낱말·정규식)뿐. 안경에 나가는 글은 t("coreG2.sched…")(O-51 ②-2b).
 import { localHm, wallClock, zonedMs } from "@otto/shared/tz";
 import { addDays, calEvents, kstDate, type CalItem } from "../calendar-pick.ts";
+import { language, t } from "../i18n.ts";
 
 /** 장면: 일정 확인 */
 export const SCHEDULE_SCENE = "schedule";
@@ -29,6 +31,9 @@ const TITLE_MAX = 10;
 
 const DAY_MS = 86_400_000;
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+/** 안경 글의 요일·때 이름(주인 언어) — 위 WEEKDAY·PARTS 는 한국어 말 풀이용 */
+const WEEKDAY_KEY = ["wdSun", "wdMon", "wdTue", "wdWed", "wdThu", "wdFri", "wdSat"] as const;
+const PART_KEY = { 새벽: "partDawn", 아침: "partMorning", 오전: "partAm", 점심: "partLunch", 낮: "partDay", 오후: "partPm", 저녁: "partEvening", 밤: "partNight" } as const;
 
 /** 하루 중 때 — [시작 시, 끝 시) */
 const PARTS = {
@@ -300,14 +305,14 @@ export function findWhen(text: string, said: number): WhenHit | null {
 }
 
 const hhmm = (ms: number) => localHm(ms);
-const clip = (t: string) => (t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX - 1).trimEnd()}…` : t);
+const clip = (x: string) => (x.length > TITLE_MAX ? `${x.slice(0, TITLE_MAX - 1).trimEnd()}…` : x);
 /** 앞 둘 + 「외 N」 */
-const list = (xs: string[]) => xs.slice(0, LIST_MAX).join(" · ") + (xs.length > LIST_MAX ? ` 외 ${xs.length - LIST_MAX}` : "");
+const list = (xs: string[]) => xs.slice(0, LIST_MAX).join(" · ") + (xs.length > LIST_MAX ? t("coreG2.schedMore", { count: xs.length - LIST_MAX }) : "");
 
 /** 2026-10-26 → "월 10/26" */
 export function dayLabel(date: string): string {
   const [, m, d] = date.split("-").map(Number);
-  return `${WEEKDAY[weekdayOf(date)]} ${m}/${d}`;
+  return t("coreG2.schedDay", { weekday: t(`coreG2.${WEEKDAY_KEY[weekdayOf(date)]!}`), m: m!, d: d! });
 }
 
 /** 은/는 — 끝 글자 받침(숫자는 읽는 소리: 2·4·5·9 는 받침 없음) */
@@ -344,14 +349,15 @@ export function scheduleLine(w: Extract<WhenHit, { ok: true }>, items: CalItem[]
     to = dayStart + PARTS[w.part][1] * 3600_000;
   }
   const hit = timed.filter((x) => x.s < to && Math.max(x.e, x.s + 1) > from);
-  const head = `${dayLabel(w.date)}${w.time ? ` ${w.time}` : w.part ? ` ${w.part}` : ""}`;
+  const head = `${dayLabel(w.date)}${w.time ? ` ${w.time}` : w.part ? ` ${t(`coreG2.${PART_KEY[w.part]}`)}` : ""}`;
   // 문장으로(2026-11-03 사용자 「모모 아이콘에 바로 내용 — 6/13 00시에 ㅇㅇㅇ 일정이 있습니다」 — 머리글 「일정 확인」을 없앴다)
   if (!w.time && !w.part) {
     const xs = [...allDay, ...hit.map(label)];
-    return { kind: xs.length ? "busy" : "free", title: xs.length ? `${head}에 ${list(xs)} 일정이 있습니다.` : `${head}에는 일정이 없습니다.` };
+    return { kind: xs.length ? "busy" : "free", title: xs.length ? t("coreG2.schedBusy", { head, list: list(xs) }) : t("coreG2.schedNone", { head }) };
   }
-  if (hit.length) return { kind: "busy", title: `${head}에 ${list(hit.map(label))} 일정이 ${w.time ? "겹칩니다" : "있습니다"}.` };
-  return { kind: "free", title: `${head}${topicMark(head)} 비어 있습니다.${allDay.length ? `(종일 ${list(allDay)})` : ""}` };
+  if (hit.length) return { kind: "busy", title: t(w.time ? "coreG2.schedOverlap" : "coreG2.schedBusy", { head, list: list(hit.map(label)) }) };
+  // 은/는(topicMark)은 한국어 문법이라 ko 에서만 머리에 붙인다(자리표가 언어마다 같아야 해서 글 묶음에 두지 않음)
+  return { kind: "free", title: t("coreG2.schedFree", { head: language() === "ko" ? `${head}${topicMark(head)}` : head }) + (allDay.length ? t("coreG2.schedAllDay", { list: list(allDay) }) : "") };
 }
 
 /** "0.1.25" ≥ "0.1.24" — 숫자 칸끼리. 모르면 false */

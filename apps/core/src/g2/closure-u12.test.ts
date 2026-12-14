@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const U12 = ["conversations", "conversations.test", "retention", "retention.test", "retention-cli", "live-notes", "live-notes.test", "recap"];
-const ALLOWED = new Set(["../config.ts", "../db/db.ts", "../db/repo.ts", "../memory/store.ts", "./captions.ts", "./conversations.ts", "./retention.ts", "./live-notes.ts", "./recap.ts", "./suggestions.ts"]); // suggestions 는 U13 에서 생김 — retention.test 의 KEEP_MS 시험만 쓴다
+const ALLOWED = new Set(["../config.ts", "../db/db.ts", "../db/repo.ts", "../memory/store.ts", "./captions.ts", "./conversations.ts", "./retention.ts", "./live-notes.ts", "./recap.ts", "./suggestions.ts", "../i18n.ts"]); // suggestions 는 U13 에서 생김 — retention.test 의 KEEP_MS 시험만 쓴다. i18n(O-51 ②-2b)은 글 묶음뿐인 잎 모듈
 
 describe("U12 g2 파일 import 닫힘", () => {
   for (const n of U12) {

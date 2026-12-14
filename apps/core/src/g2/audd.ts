@@ -49,7 +49,7 @@ export function parseAudd(j: unknown): SongHit | null {
   const o = (j && typeof j === "object" ? j : {}) as Record<string, unknown>;
   if (o.status !== "success") {
     const e = (o.error && typeof o.error === "object" ? o.error : {}) as Record<string, unknown>;
-    throw new Error(`AudD 오류 ${String(e.error_code ?? "?")}`);
+    throw new Error(`AudD 오류 ${String(e.error_code ?? "?")}`); // i18n-ignore — 서버 기록
   }
   const r = o.result && typeof o.result === "object" ? (o.result as Record<string, unknown>) : null;
   if (!r) return null;

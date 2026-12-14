@@ -16,6 +16,7 @@ import { readInsights } from "../talk-insights.ts";
 import { dueMinutesInText } from "./deadline.ts";
 import { ACC_MAX_M, distM, stays, type Stay } from "./places.ts";
 import type { HintDraft } from "./suggestions.ts";
+import { t as tr } from "../i18n.ts";
 
 export const LEAVE_SCENE = "leave";
 /** 규칙이 바뀌면 올린다(기록 rule 이 l1 처럼) */
@@ -79,7 +80,7 @@ export function leaveCandidates(
     const rules = (s.rule.split(":")[1] ?? "").split("+");
     const taskish = rules.includes("due") || rules.includes("ask");
     if (!place && !taskish) continue;
-    out.push({ text: s.title, rank: place ? 0 : 2, at: said, src: `[요점 ${s.id}] ${s.title}` });
+    out.push({ text: s.title, rank: place ? 0 : 2, at: said, src: tr("coreG2.quoteKeypoint", { id: s.id, text: s.title }) });
   }
   for (const s of repo.listTalkSummaries()) {
     const a = Date.parse(s.startedAt);
@@ -96,7 +97,7 @@ export function leaveCandidates(
         const [h, mm] = t.time.split(":").map(Number);
         if (h! * 60 + mm! <= kstMin(now)) continue;
       }
-      out.push({ text: t.text.trim(), rank: PLACE_WORD_RE.test(t.text) ? 0 : 1, at: b, src: `[정리 ${s.firstConversationId}] ${t.text}` });
+      out.push({ text: t.text.trim(), rank: PLACE_WORD_RE.test(t.text) ? 0 : 1, at: b, src: tr("coreG2.quoteSummary", { id: s.firstConversationId, text: t.text }) });
     }
   }
   return out.sort((x, y) => x.rank - y.rank || y.at - x.at);
@@ -113,7 +114,7 @@ export function lastLeave(points: { at: string; lat: number; lon: number; acc: n
 }
 
 /** 안경 글 「떠나기 전: 주차 등록(1,000원 지원)」 */
-export const leaveLine = (text: string) => `떠나기 전: ${text.replace(/\s+/g, " ").trim()}`;
+export const leaveLine = (text: string) => tr("coreG2.leaveLine", { text: text.replace(/\s+/g, " ").trim() });
 
 export interface LeaveDeps {
   repo: Pick<Repo, "locations" | "listSuggestions" | "listTalkSummaries" | "getConversation" | "getKv" | "setKv">;

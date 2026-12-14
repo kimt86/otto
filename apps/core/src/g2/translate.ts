@@ -1,4 +1,5 @@
 // 영어 자막 → 한국어 번역 엔진.
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 //   2026-10-26 사용자 "추천대로 하되 haiku 다듬기에서 질문에 답해 버리면 안되니까 확실한 장치가 있어야할듯"(research/2026-10-26-soniox-번역/계획.md):
 //   - 초벌은 Soniox 한 방향 번역(soniox.ts). EXAONE 은 번역 길에서 부르지 않는다(S-D3). 2026-10-26 사용자 답으로 llama-server 도 띄우지 않아 LocalTranslator 를 지웠다.
 //   - 다듬기·대신 번역: Claude haiku(light 등급), 열어 둔 세션(ClaudeTranslator) — 받아쓰기 실수(wall→WAL)·관용구를 바로잡는다.

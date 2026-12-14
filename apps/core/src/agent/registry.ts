@@ -1,4 +1,5 @@
 // OTTO 비서 도구 레지스트리(U04). 모모 runtime 은 google·cc·listen·nanalog 도구 서버를 직접 import 했다.
+// i18n-ignore-file — 개발자 오류(등록 검사)와 도구 결과(모델이 읽는 글) — 화면에 안 나감
 // OTTO 는 각 단위가 제 모듈 setup 에서 registerTools(묶음 이름, 도구들)로 넣고, runtime 은 이 레지스트리만 본다
 // (docs/migration.md §7 U04, docs/open-items.md 「에이전트 도구 묶음」).
 //

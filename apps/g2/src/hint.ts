@@ -6,6 +6,7 @@
 // 보이는 시간은 core 가 보낸 showMs(플러그인 설정 시트 「힌트 보이는 시간」 — 0.2.x 는 웹 설정, 기본 10초), 없으면 HINT_MS.
 // 누르기: 담기(hint.accept)는 2026-10-28 사용자 「힌트담기 기능은 없애자」로 없앴다 — 한 번 누름은 위쪽 줄 켜기.
 import { getTextWidth } from "@evenrealities/pretext";
+import { t } from "./i18n.ts";
 
 /** OTTO가 보내는 힌트(core g2/suggestions.ts) */
 export interface Hint {
@@ -30,7 +31,7 @@ export interface Hint {
 
 export const HINT_MS = 10_000;
 
-const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+const weekday = (i: number) => t("g2Hud.weekdays").split(" ")[i]!;
 type Measure = (s: string) => number;
 
 /** 2026-10-22 + 15:00 → "목 10/22 15:00" */
@@ -38,7 +39,7 @@ export function whenText(due: string | null, time: string | null): string {
   const parts: string[] = [];
   if (due) {
     const d = new Date(`${due}T00:00:00Z`);
-    if (!Number.isNaN(d.getTime())) parts.push(`${WEEKDAY[d.getUTCDay()]} ${d.getUTCMonth() + 1}/${d.getUTCDate()}`);
+    if (!Number.isNaN(d.getTime())) parts.push(`${weekday(d.getUTCDay())} ${d.getUTCMonth() + 1}/${d.getUTCDate()}`);
   }
   if (time) parts.push(time);
   return parts.join(" ");
@@ -76,10 +77,10 @@ export function wrapText(text: string, width: number, max: number, measure: Meas
 /** 주제 한 줄: core 가 보낸 머리글(head), 없으면 약속·기한은 「할 일?」(일정이면 「일정?」), 궁금증은 「궁금증 답」, 일정 확인은 「일정 확인」 */
 export function hintTopic(h: Hint): string {
   if (h.head) return h.head;
-  if (h.scene === "curious") return "궁금증 답";
-  if (h.scene === "schedule") return "일정 확인";
-  if (h.scene === "commitment") return h.kind === "event" ? "일정?" : "할 일?";
-  return "힌트";
+  if (h.scene === "curious") return t("g2Hud.topicCurious");
+  if (h.scene === "schedule") return t("g2Hud.topicSchedule");
+  if (h.scene === "commitment") return h.kind === "event" ? t("g2Hud.topicEvent") : t("g2Hud.topicTask");
+  return t("g2Hud.topicHint");
 }
 
 /** 내용 글: 약속·기한은 「제목 · 목 10/22까지」(일정은 「· 화 10/27 15:00」), 나머지는 제목 그대로 */
@@ -87,7 +88,7 @@ export function hintContent(h: Hint): string {
   const title = h.title.replace(/\s+/g, " ").trim();
   if (h.scene !== "commitment") return title;
   const when = whenText(h.due, h.time);
-  return when ? `${title} · ${when}${h.kind === "task" && h.due ? "까지" : ""}` : title;
+  return when ? `${title} · ${h.kind === "task" && h.due ? t("g2Hud.dueBy", { when }) : when}` : title;
 }
 
 

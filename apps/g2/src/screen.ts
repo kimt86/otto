@@ -18,6 +18,7 @@
 // 그림 칸은 위쪽 줄에 셋(0.3.10~): 시간 뒤 날씨(WX_BAND, 0.3.12~ — 0.3.10~0.3.11 은 날짜 앞), 기온 뒤 우산(RAIN_BAND), 오른쪽 배터리(BATT_BAND). 날씨·우산은 칸 안에서 자리만 바뀐다.
 // 0.3.2~0.3.9 는 가운데 띠 하나(날씨 ↔ 우산을 4초마다 번갈아)였다. 배터리 숫자는 따로 작은 글 칸(BOXES.batt, 0.3.9~).
 import { getTextWidth } from "@evenrealities/pretext";
+import { t } from "./i18n.ts";
 import { captionBreak } from "./hud.ts";
 import { batteryStep, ICON, speakerIcon, type BandItem, type BatteryKind, type IconKind, type SpeakerKind } from "./icon.ts";
 
@@ -94,13 +95,13 @@ export const litMsOf = (sec: unknown) => (typeof sec === "number" && Number.isFi
 export const CAPTION_MS = 10_000;
 
 /** 요일은 한자(2026-10-28 사용자 「요일은 한자로」 — 안경 글꼴에 있음, 한 글자 20px) */
-const WEEKDAY = ["日", "月", "火", "水", "木", "金", "土"];
+const weekdayTop = (i: number) => t("g2Hud.weekdaysTop").split(" ")[i]!;
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** 폰 시계 → 「10/27 月 14:05」 */
 export function dateText(d: Date): string {
   // 0.3.12~ 요일이 앞(2026-10-30 사용자 「[요일] 날짜 시간」) — 0.3.11 까지 「10/30 金 15:34」
-  return `${WEEKDAY[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return `${weekdayTop(d.getDay())} ${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 /** core g2/hud.ts RainSpell — 7일 안 강수확률 50% 이상 첫 연속 시간대 */
@@ -128,7 +129,7 @@ const dayDiff = (a: Date, now: Date) =>
 /** 오늘·내일, 그 뒤는 요일만(7일 안이라 겹치지 않는다) */
 const dayLabel = (d: Date, now: Date) => {
   const n = dayDiff(d, now);
-  return n === 0 ? "오늘" : n === 1 ? "내일" : WEEKDAY[d.getDay()]!;
+  return n === 0 ? t("g2Hud.today") : n === 1 ? t("g2Hud.tomorrow") : weekdayTop(d.getDay());
 };
 
 /**
@@ -144,9 +145,9 @@ export function rainText(r: RainSpell | null | undefined, now: Date): string {
   // 끝이 자정이면 그 앞날 24시로
   const endDay = e.getHours() === 0 && e.getMinutes() === 0 ? new Date(e.getTime() - 1) : e;
   const endH = e.getHours() === 0 ? 24 : e.getHours();
-  if (s.getTime() <= now.getTime()) return dayDiff(endDay, now) === 0 ? `지금~${endH}시` : `지금~${dayLabel(endDay, now)}`;
-  if (dayDiff(endDay, s) === 0) return `${dayLabel(s, now)} ${s.getHours()}~${endH}시`;
-  return `${dayLabel(s, now)} ${s.getHours()}시부터`;
+  if (s.getTime() <= now.getTime()) return dayDiff(endDay, now) === 0 ? t("g2Hud.rainNowUntilHour", { h: endH }) : t("g2Hud.rainNowUntilDay", { day: dayLabel(endDay, now) });
+  if (dayDiff(endDay, s) === 0) return t("g2Hud.rainSpan", { day: dayLabel(s, now), s: s.getHours(), e: endH });
+  return t("g2Hud.rainFrom", { day: dayLabel(s, now), s: s.getHours() });
 }
 
 /** core HUD 중 위쪽 줄에 쓰는 것. 0.3.2 까지 쓰던 미세먼지(dust)는 받아도 안 쓴다(2026-10-28 사용자 「미세먼지 경보는 빼」, core 도 7406395 부터 안 보냄) */
@@ -463,8 +464,8 @@ export function midText(block: readonly string[] | null, notice: string, capsSho
  * 플러그인은 다시 붙지 않고, 앱을 다시 열면 안경이 최우선으로 가져온다.
  */
 export function replacedNotice(by: "glasses" | "phone" | "external" | null): string {
-  const to = by === "phone" ? "폰 마이크로" : by === "external" ? "다른 도구로" : by === "glasses" ? "다른 안경으로" : "다른 기기로";
-  return `${to} 넘어갔어요\nOTTO 앱을 다시 열면 가져와요`;
+  const to = by === "phone" ? t("g2Hud.toPhone") : by === "external" ? t("g2Hud.toExternal") : by === "glasses" ? t("g2Hud.toGlasses") : t("g2Hud.toOther");
+  return t("g2Hud.replacedGlass", { to });
 }
 
 // ── 지금 상황 한 줄(0.3.7~) ──

@@ -67,7 +67,7 @@ export class SonioxStream {
     const ws = this.o.makeWs ? this.o.makeWs(url, headers) : new WebSocket(url, { headers });
     this.ws = ws;
     return new Promise<void>((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error("Soniox 연결 시간 초과")), 10_000);
+      const t = setTimeout(() => reject(new Error("Soniox 연결 시간 초과")), 10_000); // i18n-ignore — 서버 기록
       ws.on("open", () => {
         clearTimeout(t);
         ws.send(
@@ -98,7 +98,7 @@ export class SonioxStream {
         } catch {
           return;
         }
-        if (m.error_code !== undefined || m.error_message) this.o.onError({ code: m.error_code, message: m.error_message ?? "Soniox 오류" });
+        if (m.error_code !== undefined || m.error_message) this.o.onError({ code: m.error_code, message: m.error_message ?? "Soniox 오류" }); // i18n-ignore — 서버 기록
         if (m.tokens?.length) this.o.onTokens(m.tokens);
         if (m.finished) this.close();
       });

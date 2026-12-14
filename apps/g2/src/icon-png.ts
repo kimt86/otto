@@ -19,6 +19,6 @@ export async function drawIconBand(key: string, w: number, h: number): Promise<U
     img.data[i * 4 + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("toBlob 실패"))), "image/png"));
+  const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("toBlob 실패"))), "image/png")); // i18n-ignore — 개발자 오류 글(화면에 안 나감)
   return new Uint8Array(await blob.arrayBuffer());
 }

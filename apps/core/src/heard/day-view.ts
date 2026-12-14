@@ -194,8 +194,8 @@ export class TalkSummarizer {
 
   /** 다시 만들기(옛 요약에 규칙 문장이 섞인 것 — pnpm insights:regen): 캐시가 있어도 한 번 더 부르고 끝날 때까지 기다린다 */
   async regenerate(g: TalkGroup): Promise<TalkCacheView> {
-    if (!this.ask) throw new Error("모델 없음(CLAUDE_CODE_OAUTH_TOKEN)");
-    if (g.state !== "done") throw new Error(`묶음 ${g.id} 이 아직 안 끝남`);
+    if (!this.ask) throw new Error("모델 없음(CLAUDE_CODE_OAUTH_TOKEN)"); // i18n-ignore — 서버 기록(정리 실패 로그)
+    if (g.state !== "done") throw new Error(`묶음 ${g.id} 이 아직 안 끝남`); // i18n-ignore — 서버 기록(정리 실패 로그)
     await (this.queued.has(g.id) ? this.idle() : this.enqueue(g));
     return this.view(g);
   }
@@ -226,7 +226,7 @@ export class TalkSummarizer {
     // 답 전체가 한도·인증 실패 글이면 이번 시도는 실패(요약으로 저장하지 않고 30분 뒤·「다시 정리」로 다시) — askOnce 가 is_error 를 못 본 경우까지
     const ask = async (system: string, prompt: string) => {
       const t = await raw(system, prompt);
-      if (isModelFailureText(t)) throw new Error(`모델 실패 글: ${t.replace(/\s+/g, " ").trim().slice(0, 120)}`);
+      if (isModelFailureText(t)) throw new Error(`모델 실패 글: ${t.replace(/\s+/g, " ").trim().slice(0, 120)}`); // i18n-ignore — 서버 기록(정리 실패 로그)
       return t;
     };
     const t0 = this.now();
@@ -239,13 +239,13 @@ export class TalkSummarizer {
         // 긴 묶음: 조각마다 차례로 묻고(가운데를 버리지 않음), 조각 정리들을 합쳐 한 번 더. 하나라도 실패하면 이번 시도 전체가 실패(30분 뒤 다시)
         const parts: ChunkResult[] = [];
         for (const c of plan.chunks) parts.push({ chunk: c, ...parseInsights(await ask(this.system, c.prompt), c.refs) });
-        if (parts.every((p) => !p.summary && !p.insights)) throw new Error("조각 정리가 모두 빈 답");
+        if (parts.every((p) => !p.summary && !p.insights)) throw new Error("조각 정리가 모두 빈 답"); // i18n-ignore — 서버 기록(정리 실패 로그)
         ({ summary, insights } = parseInsights(await ask(this.system, plan.mergePrompt(parts)), plan.refs, false));
       }
-      if (!summary && !insights) throw new Error("빈 답");
+      if (!summary && !insights) throw new Error("빈 답"); // i18n-ignore — 서버 기록(정리 실패 로그)
       ok = true;
       const n = insights ? insights.points.length + insights.decisions.length + insights.todos.length + insights.questions.length : 0;
-      const how = plan.kind === "chunks" ? `(조각 ${plan.chunks.length}개 + 합치기)` : plan.truncated ? "(가운데 생략)" : "";
+      const how = plan.kind === "chunks" ? `(조각 ${plan.chunks.length}개 + 합치기)` : plan.truncated ? "(가운데 생략)" : ""; // i18n-ignore — 서버 기록(정리 실패 로그)
       this.log(`대화 묶음 ${g.id} 정리: ${g.chars}자 → 요약 ${summary?.length ?? 0}자·항목 ${insights ? n : "못 읽음"}${how}, ${((this.now() - t0) / 1000).toFixed(1)}초`);
     } catch (e) {
       this.log(`대화 묶음 ${g.id} 정리 실패: ${e instanceof Error ? e.message : String(e)}`);

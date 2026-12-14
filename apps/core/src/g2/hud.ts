@@ -4,6 +4,7 @@
 // 비 소식(플러그인 0.2.0~, 2026-10-27 사용자): 같은 응답의 시간별 강수확률(8일 치)에서 7일 안 50% 이상인 가장 가까운 시간대(pickRain).
 // 일정: 5분마다 7일 뒤 날 끝까지 받아 메모리에 둔다 — 상태 줄(다음 일정)과 일정 확인 힌트(schedule.ts, calendar())가 함께 쓴다.
 import { localDay, localIso, ownerTimeZone, zonedMs } from "@otto/shared/tz";
+import { t } from "../i18n.ts";
 import { SCHEDULE_DAYS, SCHEDULE_STALE_MS } from "./schedule.ts";
 
 export interface Weather {
@@ -27,18 +28,18 @@ export type WeatherIcon = "sun" | "partly" | "cloud" | "fog" | "drizzle" | "rain
 
 /** WMO 날씨 코드(Open-Meteo 문서 표) → 한국어·그림 */
 export function wmo(code: number): { text: string; icon: WeatherIcon } {
-  if (code === 0) return { text: "맑음", icon: "sun" };
-  if (code === 1) return { text: "대체로 맑음", icon: "sun" };
-  if (code === 2) return { text: "구름 조금", icon: "partly" };
-  if (code === 3) return { text: "흐림", icon: "cloud" };
-  if (code === 45 || code === 48) return { text: "안개", icon: "fog" };
-  if (code >= 51 && code <= 57) return { text: "이슬비", icon: "drizzle" };
-  if (code >= 61 && code <= 67) return { text: code === 65 || code === 67 ? "많은 비" : "비", icon: "rain" };
-  if (code >= 71 && code <= 77) return { text: "눈", icon: "snow" };
-  if (code >= 80 && code <= 82) return { text: code === 82 ? "세찬 소나기" : "소나기", icon: "rain" };
-  if (code === 85 || code === 86) return { text: "눈", icon: "snow" };
-  if (code >= 95) return { text: "뇌우", icon: "storm" };
-  return { text: "날씨", icon: "cloud" };
+  if (code === 0) return { text: t("coreG2.weatherClear"), icon: "sun" };
+  if (code === 1) return { text: t("coreG2.weatherMostlyClear"), icon: "sun" };
+  if (code === 2) return { text: t("coreG2.weatherPartlyCloudy"), icon: "partly" };
+  if (code === 3) return { text: t("coreG2.weatherCloudy"), icon: "cloud" };
+  if (code === 45 || code === 48) return { text: t("coreG2.weatherFog"), icon: "fog" };
+  if (code >= 51 && code <= 57) return { text: t("coreG2.weatherDrizzle"), icon: "drizzle" };
+  if (code >= 61 && code <= 67) return { text: code === 65 || code === 67 ? t("coreG2.weatherHeavyRain") : t("coreG2.weatherRain"), icon: "rain" };
+  if (code >= 71 && code <= 77) return { text: t("coreG2.weatherSnow"), icon: "snow" };
+  if (code >= 80 && code <= 82) return { text: code === 82 ? t("coreG2.weatherHeavyShowers") : t("coreG2.weatherShowers"), icon: "rain" };
+  if (code === 85 || code === 86) return { text: t("coreG2.weatherSnow"), icon: "snow" };
+  if (code >= 95) return { text: t("coreG2.weatherStorm"), icon: "storm" };
+  return { text: t("coreG2.weatherUnknown"), icon: "cloud" };
 }
 
 /** 비 소식: 강수확률이 이 % 이상인 시간 */
@@ -185,7 +186,7 @@ export function pickNextEvent(items: CalItem[], now: number): NextEvent | null {
   for (const it of items) {
     if (it.status === "cancelled") continue;
     if (it.attendees?.some((a) => a.self && a.responseStatus === "declined")) continue;
-    const title = it.summary?.trim() || "(제목 없음)";
+    const title = it.summary?.trim() || t("coreG2.untitled");
     const id = it.id ?? "";
     if (it.start?.dateTime) {
       const s = Date.parse(it.start.dateTime);
@@ -215,7 +216,7 @@ export function pickNextEvent(items: CalItem[], now: number): NextEvent | null {
   const notStarted = (x: Pick) => x.rank === 2 || x.rank >= 5;
   const n = rest.filter((x) => x.day === p.day && (notStarted(x) || (p.allDay && x.allDay))).length;
   if (!n) return { title: p.title, start: p.start, allDay: p.allDay };
-  const more = `외 ${n}건`;
+  const more = t("coreG2.moreEvents", { count: n });
   return { title: `${p.title} ${more}`, start: p.start, allDay: p.allDay, more };
 }
 

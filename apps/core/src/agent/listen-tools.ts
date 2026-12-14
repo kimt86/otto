@@ -1,4 +1,5 @@
 // 들은 대화 읽기 도구 묶음(SDK 내장 MCP 서버 "listen", 2026-11-05 사용자 「방금 회의 회의록 써줘」): G2 로 들은 대화의 자막 글과 정리를 읽기만 한다.
+// i18n-ignore-file — 도구 설명·도구 결과(모델이 읽는 글) — 지시문 정책대로 한국어(답 언어는 withAnswerLanguage)
 //   - transcripts_list: 그날(한국 날짜) 대화 묶음 목록 — 묶음은 들은 대화 화면과 같다(heard/day-view.ts groupTalks: 같은 기기에서 10분 안에 이어진 대화, 버림 판단 뺌).
 //   - transcripts_read: 묶음 하나(또는 시각 범위)의 자막 원문 listen_segments — 화자·연결·언어 포함, 길면 offset 으로 이어 읽기.
 //   - insights_read: 묶음의 정리(listen_talk_summaries 의 summary·insights) — 결정·할 일 등.

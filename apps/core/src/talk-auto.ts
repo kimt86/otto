@@ -55,7 +55,7 @@ export class TalkAutoSummary {
       this.sweep = setInterval(() => this.safe(""), AUTO_SWEEP_MS);
       this.sweep.unref?.();
     }
-    return this.safe("켤 때 지난 24시간 ");
+    return this.safe("켤 때 지난 24시간 "); // i18n-ignore — 로그 머리
   }
 
   stop(): void {

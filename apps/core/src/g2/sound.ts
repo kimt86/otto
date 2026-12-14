@@ -29,15 +29,16 @@ const SWIFTC = "/usr/bin/swiftc";
 
 export const GROUPS = ["talk", "music", "vehicle", "kitchen", "home", "outdoor", "noise", "other"] as const;
 export type SoundGroup = (typeof GROUPS)[number];
+// 아래 라벨은 모델 자료(상황 한 줄·대화 정리 둘레, service.ts)에만 쓴다(지시문 정책: 한국어 그대로)
 export const GROUP_LABEL: Record<SoundGroup, string> = {
-  talk: "말소리",
-  music: "음악",
-  vehicle: "차·지하철",
-  kitchen: "부엌·식당",
-  home: "생활 소리",
-  outdoor: "바깥 소리",
-  noise: "잡음·조용함",
-  other: "기타",
+  talk: "말소리", // i18n-ignore
+  music: "음악", // i18n-ignore
+  vehicle: "차·지하철", // i18n-ignore
+  kitchen: "부엌·식당", // i18n-ignore
+  home: "생활 소리", // i18n-ignore
+  outdoor: "바깥 소리", // i18n-ignore
+  noise: "잡음·조용함", // i18n-ignore
+  other: "기타", // i18n-ignore
 };
 
 const words = (s: string) => s.trim().split(/\s+/);

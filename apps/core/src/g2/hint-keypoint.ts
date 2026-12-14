@@ -1,4 +1,5 @@
 // 힌트 장면 「요점 되짚기」(scene "keypoint", research/2026-10-28-힌트-쓸모/계획.md 장면 4): 대화 중 금액·날짜·부탁·기한처럼
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // 놓치면 아까운 말이 나오면 안경에 한 줄(「견적 120만원 · 금요일까지」)로 되짚어 준다.
 //   1. 규칙(모델 전, 글만 봄): 한 문장에 숫자+단위, 날짜 말(schedule.ts findWhen), 부탁·기한 말이 있고 띄어쓰기 빼고 8자 이상.
 //      안 걸리면 모델을 부르지 않는다(밖으로 안 나감).
@@ -13,10 +14,11 @@ import { kstDate } from "../calendar-pick.ts";
 import { withSubject } from "./josa.ts";
 import { findWhen } from "./schedule.ts";
 import type { HintDraft, HintSource, SourceCtx } from "./suggestions.ts";
+import { t } from "../i18n.ts";
 
 /** 장면 이름·안경 머리글 */
 export const KEYPOINT_SCENE = "keypoint";
-export const KEYPOINT_HEAD = "요점";
+export const keypointHead = () => t("coreG2.headKeypoint");
 /** 규칙이 바뀌면 올린다(기록의 rule 이 k1: 처럼) */
 export const KEYPOINT_RULES_VERSION = 2;
 /** 같은 기기에서 이 안에는 모델에 다시 묻지 않는다 */
@@ -185,7 +187,9 @@ export function keypointSource(deps: KeypointDeps): HintSource {
   };
   return {
     scene: KEYPOINT_SCENE,
-    head: KEYPOINT_HEAD,
+    get head() {
+      return keypointHead();
+    },
     async onSegment(ctx: SourceCtx, seg: ListenSegment): Promise<HintDraft | null> {
       const now = (deps.now ?? ctx.now)();
       const hit = keypointRule(seg.text, Date.parse(seg.endAt));

@@ -15,6 +15,7 @@
 //  - 폰 화면(ui.ts): 자막·힌트(근거)·오늘·내일 일정·설정 시트(core settings ↔ settings.set)·진단. 화면 꺼짐은 되면 막는다(wake.ts).
 // 빌드 템플릿: even-realities/evenhub-templates asr (MIT).
 import { setOwnerTimeZone } from "@otto/shared/tz";
+import { applyLanguage, bootLanguage, t } from "./i18n.ts";
 import type { ShellInfo } from "./shell.ts";
 import { versionNote } from "./version-line.ts";
 import {
@@ -39,7 +40,7 @@ import { BATT_BAND, BATT_ROOM, batteryOf, replacedNotice, statusLineText, iconSl
 import { getTextWidth } from "@evenrealities/pretext";
 import { drawIconBand } from "./icon-png.ts";
 import { bandKey } from "./icon.ts";
-import { applyPatch, mountUi, onMicSource, onReload, onSettingsChange, render, type Line, type MicSource, type ShownHint } from "./ui.ts";
+import { applyPatch, mountUi, relabelUi, onMicSource, onReload, onSettingsChange, render, type Line, type MicSource, type ShownHint } from "./ui.ts";
 import { fetchText } from "./fetch-remote.ts";
 import { KEYS } from "./loader.ts";
 import { httpBase, newerRemote, parseBad, UPDATE_CHECK_MS } from "./update.ts";
@@ -50,6 +51,7 @@ import { errText, LocBuffer, newLocStatus, POLL_MS, toPoint } from "./location.t
 const devServer = import.meta.env.DEV ? (globalThis as { __ottoServer?: string; __momoServer?: string }).__ottoServer ?? (globalThis as { __momoServer?: string }).__momoServer : undefined;
 const SERVER = devServer || (import.meta.env.VITE_OTTO_G2_URL ?? import.meta.env.VITE_MOMO_G2_URL ?? "wss://otto-api.akadia.app/g2/stream");
 
+bootLanguage();
 mountUi();
 // 개발 서버에서만: 미리 보기 페이지(mock.html)가 가짜 브리지를 넣어 두면 그것을 쓴다(빌드에선 import.meta.env.DEV 가 거짓이라 빠진다)
 const devBridge = import.meta.env.DEV ? (globalThis as { __momoBridge?: Awaited<ReturnType<typeof waitForEvenAppBridge>> }).__momoBridge : undefined;
@@ -118,7 +120,7 @@ function containers() {
 // 힌트 글이 그 뒤에 서 있다가 늦게(사라질 때쯤) 보일 수 있었다(가설 — 글라스 쪽 시간 기록이 없어 확인 못 함 → hint.glass 로 잰다).
 // 보낼 칸이 여럿이면 힌트 칸(mid)부터.
 const glass = new GlassQueue();
-const shownText = new Map<string, string>([["mid", "OTTO · 연결 중"]]);
+const shownText = new Map<string, string>([["mid", t("g2Hud.bootMid")]]);
 const wantText = new Map<string, string>();
 const TEXT_ORDER: BoxName[] = ["mid", "top", "batt", "caps", "status"];
 let paintTimer: ReturnType<typeof setTimeout> | null = null;
@@ -359,12 +361,12 @@ function refreshScreen() {
   const capView = captionView(finals.slice(-6).map(withKo), partial && withKo(partial), lastCaptionAt, now);
   const caps = capView.text;
   let notice = "";
-  if (link.kind === "pair") notice = `OTTO 연결 번호  ${link.code}\nOTTO 웹 G2 → 기기에서 허용`;
+  if (link.kind === "pair") notice = t("g2Hud.pairGlass", { code: link.code });
   // 다른 기기로 넘어감(12-07 한 번에 하나): 다시 붙지 않는다 — 앱을 다시 열면 안경이 가져온다
   else if (link.kind === "replaced") notice = replacedNotice(link.by);
-  else if (ready && now < greetUntil) notice = "OTTO 연결됨";
+  else if (ready && now < greetUntil) notice = t("g2Hud.connected");
   // 켜기를 3번 다시 해도 안 될 때만(잠깐 켜는 중은 안 띄운다) — 한 번 누르면 다시 켜 본다
-  else if (ready && !micOn && micFails > 3) notice = "마이크를 못 켰어요 — 한 번 누르면 다시 켜요";
+  else if (ready && !micOn && micFails > 3) notice = t("g2Hud.micFailedGlass");
   const lit = always || now < litUntil || !!hint || !!caps || link.kind === "pair";
   // 위쪽 줄(0.3.12~): 요일 날짜 시간  [날씨] 최저/지금/최고°C  [☂] 비 소식 … 오른쪽 [배터리] 45%(0.3.8~ — 연결 표시는 없앰).
   // 아이콘 자리만큼 띄어 쓰고(iconSlot) 그 자리에 그림 칸으로 아이콘
@@ -535,17 +537,17 @@ function startLocation() {
   try {
     if (!loc.startAppLocationUpdates) {
       locStatus.start = "error";
-      locStatus.err = "SDK 에 startAppLocationUpdates 없음";
+      locStatus.err = "SDK 에 startAppLocationUpdates 없음"; // i18n-ignore — 쓰지 않는 길(0.2.6~)의 개발자 진단 글
       return;
     }
     void loc
       .startAppLocationUpdates({ accuracy: AppLocationAccuracy.Medium, distanceFilter: 30, intervalMs: 60_000 })
       .then((ok) => (locStatus.start = ok ? "ok" : "refused"))
-      .catch((e: unknown) => ((locStatus.start = "error"), (locStatus.err = `켜기: ${errText(e)}`)));
+      .catch((e: unknown) => ((locStatus.start = "error"), (locStatus.err = t("g2Hud.locStartErr", { err: errText(e) }))));
   } catch (e) {
     // 권한이 없거나 옛 Even 앱
     locStatus.start = "error";
-    locStatus.err = `켜기: ${errText(e)}`;
+    locStatus.err = t("g2Hud.locStartErr", { err: errText(e) });
   }
 }
 function pollLocation() {
@@ -553,9 +555,9 @@ function pollLocation() {
     void loc
       .getAppLocation?.({ accuracy: AppLocationAccuracy.Medium, timeoutMs: 15_000 })
       ?.then((l) => (l ? gotLoc(l) : locStatus.empty++))
-      .catch((e: unknown) => (locStatus.err = `묻기: ${errText(e)}`));
+      .catch((e: unknown) => (locStatus.err = t("g2Hud.locAskErr", { err: errText(e) })));
   } catch (e) {
-    locStatus.err = `묻기: ${errText(e)}`;
+    locStatus.err = t("g2Hud.locAskErr", { err: errText(e) });
   }
 }
 try {
@@ -621,6 +623,8 @@ const momo = new MomoLink(
       settings = st;
       // 폰 화면 시각·일정 날짜를 주인 시간대로(안경 위쪽 시계는 폰 시계 그대로)
       if (st.timeZone) setOwnerTimeZone(st.timeZone);
+      // 주인 언어(O-51 ②-2b): 바뀌면 폰 화면 틀 글도 다시
+      if (st.language && applyLanguage(st.language)) relabelUi();
       refresh();
     },
     agenda: (items) => {

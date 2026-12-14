@@ -12,6 +12,7 @@ import type { ListenConversation, ListenSegment } from "../db/repo.ts";
 import type { LiveFeed } from "../g2/live-feed.ts";
 import type { LiveNotes } from "../g2/live-notes.ts";
 import type { LiveSnapshot } from "../g2/service.ts";
+import { t } from "../i18n.ts";
 import { McpLiveBuffer, type McpItem } from "./live-buffer.ts";
 import type { McpTokenStore } from "./tokens.ts";
 
@@ -87,6 +88,7 @@ export const TOOLS = [
   {
     name: "live_status",
     description:
+      // i18n-ignore — MCP(바깥 AI)에 주는 영어 글. 「」 안 한국어는 앱 화면 이름(open-items O-51 ②-2b: 영어 화면 이름이 정해지면 바꿈)
       "OTTO live listening status: whether a device (smart glasses, the phone mic or an external tool — source glasses|phone-mic|external; only one device sends audio at a time) is connected and listening now, mic on/off, the time of the last audio frame, the open conversation (id, start, last line), and whether 「회의록 쓰기」 (live meeting notes) and translation are on. Call this first.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { title: "Live status", ...READ_ONLY },
@@ -119,6 +121,7 @@ export const TOOLS = [
   {
     name: "live_notes",
     description:
+      // i18n-ignore — MCP(바깥 AI)에 주는 영어 글. 「」 안 한국어는 앱 화면 이름(open-items O-51 ②-2b: 영어 화면 이름이 정해지면 바꿈)
       "Current live meeting notes / conversation notes (kind meeting|talk, title, summary, topics with points, decisions, todos, open questions), written every ~30 s by a small model while 「회의록 쓰기」 is on. If it is off, says so — only the user can turn it on in the OTTO app (실시간 보기 → 기록 panel → 「회의록 쓰기」 switch); this server cannot change settings.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { title: "Live meeting notes", ...READ_ONLY },
@@ -127,6 +130,7 @@ export const TOOLS = [
     name: "conversations_list",
     // 게터: 주인 시간대를 부를 때마다 읽는다(목록을 내줄 때 JSON 으로 옮긴다)
     get description() {
+      // i18n-ignore — MCP(바깥 AI)에 주는 영어 글. 「」 안 한국어는 앱 화면 이름(open-items O-51 ②-2b: 영어 화면 이름이 정해지면 바꿈)
       return `Past listened conversations (the 「들은 것」 space), newest first: id, device, start/end, status, line and character counts, keep/discard decision, and a preview (first line). Dates are ${datesWord("Korean dates (Asia/Seoul)", (tz) => `local dates in ${tz}`)}.`;
     },
     inputSchema: {
@@ -251,7 +255,7 @@ export class McpServer {
       return c.body(null, 401, { "WWW-Authenticate": 'Bearer realm="otto"' });
     }
     const raw = await c.req.text().catch(() => "");
-    if (raw.length > BODY_MAX) return send(c, rpcErr(null, -32600, "요청이 너무 큽니다"), 413);
+    if (raw.length > BODY_MAX) return send(c, rpcErr(null, -32600, t("coreAgent.mcpTooLarge")), 413);
     let body: unknown;
     try {
       body = JSON.parse(raw);
@@ -465,11 +469,14 @@ export class McpServer {
         ...(on
           ? notes.length
             ? {}
+            // i18n-ignore — MCP(바깥 AI)에 주는 영어 글. 「」 안 한국어는 앱 화면 이름(open-items O-51 ②-2b: 영어 화면 이름이 정해지면 바꿈)
             : { message: "「회의록 쓰기」 is on, but there are no notes yet (they start after about 4 lines of an open conversation and update every ~30 s)." }
           : {
               message:
+                // i18n-ignore — MCP(바깥 AI)에 주는 영어 글. 「」 안 한국어는 앱 화면 이름(open-items O-51 ②-2b: 영어 화면 이름이 정해지면 바꿈)
                 "「회의록 쓰기」 (live meeting notes) is off, so notes are not being written" +
                 (notes.length ? " (the notes below are from earlier and are not updating)" : "") +
+                // i18n-ignore — MCP(바깥 AI)에 주는 영어 글. 「」 안 한국어는 앱 화면 이름(open-items O-51 ②-2b: 영어 화면 이름이 정해지면 바꿈)
                 ". Only the user can turn it on: OTTO app → 실시간 보기 → 기록 panel → 「회의록 쓰기」 switch. This MCP server cannot change settings.",
             }),
       },

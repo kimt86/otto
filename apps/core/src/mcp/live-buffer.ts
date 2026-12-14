@@ -4,6 +4,7 @@
 //   - live-feed 는 구독자가 있을 때만 흐른다 — 도구를 부를 때마다 touch(), 마지막 부름 뒤 IDLE_MS 가 지나면 구독을 풀고 버퍼를 비운다
 //     (평소 비용을 늘리지 않게). 풀린 동안의 일은 버퍼에 없으므로 그때의 커서는 「다시 시작」으로 알린다(epoch 가 바뀜).
 //   - 커서 = "<epoch>.<번호>". core 가 다시 켜지거나 구독이 풀렸다 다시 걸리면 epoch 가 바뀐다.
+import { t as tr } from "../i18n.ts";
 import type { LiveEvent, LiveFeed } from "../g2/live-feed.ts";
 import type { LiveNotes } from "../g2/live-notes.ts";
 
@@ -144,7 +145,7 @@ export class McpLiveBuffer {
     const first = this.read(startCursor);
     if (first.items.length || first.reset) return { ...first, timedOut: false };
     if (signal?.aborted) return { ...first, timedOut: true };
-    if (this.waiters.size >= MAX_WAITERS) throw new Error(`동시에 기다리는 요청은 ${MAX_WAITERS}개까지입니다`);
+    if (this.waiters.size >= MAX_WAITERS) throw new Error(tr("coreAgent.mcpWaiters", { max: MAX_WAITERS }));
     const got = await new Promise<boolean>((resolve) => {
       let done = false;
       const finish = (v: boolean) => {

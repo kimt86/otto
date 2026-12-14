@@ -4,23 +4,81 @@
 // 사용자 수로는 벵골어·우르두어도 10위 안이지만 사용자가 들을 일이 적어 빼고, 11-05 실제로 들었던 일본어와 독일어를 넣었다.
 // 값은 kv g2.langs(쉼표로 이은 코드). 플러그인 설정 시트가 settings.set {langs} 로 바꾼다.
 
+import { t } from "../i18n.ts";
+
 export interface ListenLang {
   code: string;
   name: string;
 }
 
+/** 이름은 주인 언어(getter — 설정 메시지를 보낼 때 읽는다) */
 export const LISTEN_LANGS: readonly ListenLang[] = [
-  { code: "ko", name: "한국어" },
-  { code: "en", name: "영어" },
-  { code: "zh", name: "중국어" },
-  { code: "ja", name: "일본어" },
-  { code: "es", name: "스페인어" },
-  { code: "fr", name: "프랑스어" },
-  { code: "de", name: "독일어" },
-  { code: "ru", name: "러시아어" },
-  { code: "pt", name: "포르투갈어" },
-  { code: "ar", name: "아랍어" },
-  { code: "hi", name: "힌디어" },
+  {
+    code: "ko",
+    get name() {
+      return t("coreG2.langKo");
+    },
+  },
+  {
+    code: "en",
+    get name() {
+      return t("coreG2.langEn");
+    },
+  },
+  {
+    code: "zh",
+    get name() {
+      return t("coreG2.langZh");
+    },
+  },
+  {
+    code: "ja",
+    get name() {
+      return t("coreG2.langJa");
+    },
+  },
+  {
+    code: "es",
+    get name() {
+      return t("coreG2.langEs");
+    },
+  },
+  {
+    code: "fr",
+    get name() {
+      return t("coreG2.langFr");
+    },
+  },
+  {
+    code: "de",
+    get name() {
+      return t("coreG2.langDe");
+    },
+  },
+  {
+    code: "ru",
+    get name() {
+      return t("coreG2.langRu");
+    },
+  },
+  {
+    code: "pt",
+    get name() {
+      return t("coreG2.langPt");
+    },
+  },
+  {
+    code: "ar",
+    get name() {
+      return t("coreG2.langAr");
+    },
+  },
+  {
+    code: "hi",
+    get name() {
+      return t("coreG2.langHi");
+    },
+  },
 ];
 
 /** 기본: 한국어·영어(11-06 사용자). 11-05 의 ko·en·ja 를 바꿈 — 일본어는 설정에서 고르면 된다 */

@@ -5,7 +5,7 @@ import {
   ASK_EVERY_MS,
   checkWho,
   parseRecall,
-  RECALL_HEAD,
+  recallHead,
   RECALL_SCENE,
   recallSystem,
   RECALL_TOP,
@@ -94,7 +94,7 @@ describe("지난 이야기(recall) 장면", () => {
     const seg = t.say(0, "번호판 도색 다시 알아봐야 하는데 정비소에 물어볼까");
     const d = await t.run(seg);
     expect(t.src.scene).toBe(RECALL_SCENE);
-    expect(t.src.head).toBe(RECALL_HEAD);
+    expect(t.src.head).toBe(recallHead());
     expect(t.prompts).toHaveLength(1);
     expect(t.prompts[0]!.system).toBe(recallSystem("사용자"));
     // 후보 번호는 무게 순 — 1번이 요점 줄이 되게 답을 고정했으니 무엇이 1번인지 본다

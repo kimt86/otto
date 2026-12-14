@@ -1,4 +1,5 @@
 // 대화 정리의 옛 요약 중 묻는 글의 규칙 문장이 섞인 것("…는 주제만 남긴다")을 찾고 다시 만든다(작업 #23):
+// i18n-ignore-file — 운영자 CLI 오류 글 — 화면에 안 나감
 //   pnpm insights:regen [--apply] [--ids 35,42] [--db 파일] [--json]
 // 기본은 찾기만 — DB(data/otto.db)를 읽기 전용으로 연다(마이그레이션 안 돌림, core 가 떠 있어도 된다).
 // --apply: 먼저 같은 폴더의 backups/ 에 백업(sqlite backup → integrity_check)을 만들고 경로를 보인 뒤, 찾은 묶음마다

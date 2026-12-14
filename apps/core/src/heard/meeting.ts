@@ -17,6 +17,7 @@ import type { EventBus } from "../events/bus.ts";
 import { readInsights } from "../talk-insights.ts";
 import { suggestByWords, type SuggestTarget } from "../todos/suggest.ts";
 import { groupTalks, type TalkGroup } from "./day-view.ts";
+import { t as tr } from "../i18n.ts";
 
 /** 회의 조건: 묶음이 이만큼 넘게 이어짐(docs/open-items.md 계획 단계 — 모모 대화 묶음 10분과 맞춤) */
 export const MEETING_MIN_MS = 10 * 60_000;
@@ -194,7 +195,7 @@ export class MeetingWatcher {
 
   private must(groupId: number): Meeting {
     const m = this.get(groupId);
-    if (!m) throw new MeetingError("not_found", `없는 회의: ${groupId}`);
+    if (!m) throw new MeetingError("not_found", tr("coreG2.meetingNotFound", { id: groupId }));
     return m;
   }
 
@@ -277,10 +278,10 @@ export class MeetingWatcher {
   /** 「회의록 쓸까요?」 켬 — 한 번 누르면 회의록 쓰기를 켠다 */
   accept(groupId: number, actor = "me"): Meeting {
     const m = this.must(groupId);
-    if (m.endedAt) throw new MeetingError("invalid", "이미 끝난 회의예요");
+    if (m.endedAt) throw new MeetingError("invalid", tr("coreG2.meetingEnded"));
     const g = this.groups(this.now()).find((x) => x.id === groupId);
-    if (!g || g.state !== "live") throw new MeetingError("invalid", "이미 끝난 대화예요");
-    if (!this.notes || this.notes.on() === null) throw new MeetingError("unavailable", "회의록 쓰기를 할 수 없어요(모델·안경 서비스 없음)");
+    if (!g || g.state !== "live") throw new MeetingError("invalid", tr("coreG2.talkEnded"));
+    if (!this.notes || this.notes.on() === null) throw new MeetingError("unavailable", tr("coreG2.notesUnavailable"));
     const wasOn = this.notes.on() === true;
     if (!wasOn) this.notes.set(true, actor);
     this.db.prepare("UPDATE listen_meetings SET accepted_at = COALESCE(accepted_at, ?), dismissed_at = NULL, turned_on = ? WHERE group_id = ?").run(new Date(this.now()).toISOString(), wasOn && !m.turnedOn ? 0 : 1, groupId);
@@ -292,11 +293,11 @@ export class MeetingWatcher {
   /** 권함 거절(다시 권하지 않음). 이미 받아들였거나 끝났거나 거절한 회의는 invalid */
   dismiss(groupId: number, actor = "me"): Meeting {
     const m = this.must(groupId);
-    if (m.acceptedAt) throw new MeetingError("invalid", "이미 회의록을 켠 회의예요");
+    if (m.acceptedAt) throw new MeetingError("invalid", tr("coreG2.notesAlreadyOn"));
     const n = this.db
       .prepare("UPDATE listen_meetings SET dismissed_at = ? WHERE group_id = ? AND accepted_at IS NULL AND dismissed_at IS NULL AND ended_at IS NULL")
       .run(new Date(this.now()).toISOString(), groupId).changes;
-    if (!n) throw new MeetingError("invalid", m.endedAt ? "이미 끝난 대화예요" : "이미 거절한 권함이에요");
+    if (!n) throw new MeetingError("invalid", m.endedAt ? tr("coreG2.talkEnded") : tr("coreG2.offerDeclined"));
     this.repo.audit(actor, "meeting.dismiss", `talk:${groupId}`, {});
     return this.get(groupId)!;
   }
@@ -391,12 +392,12 @@ export class MeetingWatcher {
     let name: string | null = null;
     if (projectId !== null) {
       const p = this.db.prepare("SELECT name FROM projects WHERE id = ?").get(projectId) as { name: string } | undefined;
-      if (!p) throw new MeetingError("invalid", `없는 프로젝트: ${projectId}`);
+      if (!p) throw new MeetingError("invalid", tr("coreG2.projectNotFound", { id: projectId }));
       name = p.name;
     }
     const a = this.db.prepare("UPDATE listen_talk_summaries SET project_id = ? WHERE first_conversation_id = ?").run(projectId, groupId).changes;
     const b = this.db.prepare("UPDATE listen_meetings SET project_id = ? WHERE group_id = ?").run(projectId, groupId).changes;
-    if (!a && !b) throw new MeetingError("not_found", `정리도 회의 기록도 없는 대화: ${groupId}`);
+    if (!a && !b) throw new MeetingError("not_found", tr("coreG2.talkNoRecord", { id: groupId }));
     this.onProject(groupId, projectId);
     this.repo.audit(actor, "talk.project", `talk:${groupId}`, { projectId });
     this.bus?.publish("talk.project", { groupId, projectId });

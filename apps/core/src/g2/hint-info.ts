@@ -1,4 +1,5 @@
 // 힌트 장면 「궁금한 것 넓히기」(info, 머리글 「찾아봄」 — research/2026-10-28-힌트-쓸모/계획.md 장면 3): 대화에 새 영어 낱말·숫자·이름이
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // 나오면 최근 3분 자막을 보고, 안경 주인이 지금 대화에서 바로 쓸 만한 정보 하나를 찾아 안경에 한 줄로(끝에 출처 짧은 이름). 못 찾았거나 확신이 낮으면 null.
 // 회의 모드 정보 찾기(72daa59 g2/meeting-info.ts)를 대화용으로 옮겼다(회의 모드는 2026-10-28 그만둠).
 //   - 부르는 때(infoSource): 같은 기기 ASK_EVERY_MS(3분)에 한 번, 최근 CONTEXT_MS(3분) 확정 문장 MIN_LINES(6)줄 이상이고
@@ -22,9 +23,10 @@ import { brainFor } from "../brain/router.ts";
 import type { ListenSegment } from "../db/repo.ts";
 import { withSubject } from "./josa.ts";
 import type { HintDraft, HintSource } from "./suggestions.ts";
+import { t } from "../i18n.ts";
 
 export const INFO_SCENE = "info";
-export const INFO_HEAD = "찾아봄";
+export const infoHead = () => t("coreG2.headInfo");
 /** 규칙·지시문 버전(기록 rule 칸 「i1」) */
 export const INFO_RULES_VERSION = 1;
 /** 같은 기기에서 찾기 사이 */
@@ -71,7 +73,23 @@ export const GOOGLE_READS = ["gmail_search", "gmail_read_thread", "drive_search"
 
 export type InfoSrc = "memory" | "calendar" | "mail" | "drive" | "web";
 /** 출처 → 안경 짧은 이름 */
-export const SRC_LABEL: Record<InfoSrc, string> = { memory: "기억", calendar: "일정", mail: "메일", drive: "드라이브", web: "웹" };
+export const SRC_LABEL: Record<InfoSrc, string> = {
+  get memory() {
+    return t("coreG2.srcMemory");
+  },
+  get calendar() {
+    return t("coreG2.srcCalendar");
+  },
+  get mail() {
+    return t("coreG2.srcMail");
+  },
+  get drive() {
+    return t("coreG2.srcDrive");
+  },
+  get web() {
+    return t("coreG2.srcWeb");
+  },
+};
 export const isInfoSrc = (v: unknown): v is InfoSrc => typeof v === "string" && Object.hasOwn(SRC_LABEL, v);
 
 /** 찾기에 넘기는 것 */
@@ -196,7 +214,9 @@ export function infoSource(deps: {
   const state = new Map<string, DeviceState>();
   return {
     scene: INFO_SCENE,
-    head: INFO_HEAD,
+    get head() {
+      return infoHead();
+    },
     lateMs: LATE_INFO_MS,
     // 찾는 동안 온 문장은 줄 세우지 않고 바로 null(겹침은 finding 으로 막는다)
     parallel: true,
@@ -238,7 +258,7 @@ export function infoSource(deps: {
         return {
           title: infoTitle(got),
           // 출처 주소도 남긴다(웹 힌트 기록에서 확인·측정) — 주소가 앞, 근거 문장이 뒤
-          quote: `${got.ref ? `출처 ${got.ref} · ` : ""}${(qi >= 0 ? recent[qi]! : seg).text.trim()}`.slice(0, SAVE_QUOTE_MAX),
+          quote: `${got.ref ? t("coreG2.quoteSource", { ref: got.ref }) : ""}${(qi >= 0 ? recent[qi]! : seg).text.trim()}`.slice(0, SAVE_QUOTE_MAX),
           rule: `i${INFO_RULES_VERSION}`,
           kind: got.src,
           // 같은 출처(같은 웹 쪽·메일)는 30분 안 다시 안 띄움, 주소가 없으면 글로

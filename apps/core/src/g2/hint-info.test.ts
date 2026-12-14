@@ -6,7 +6,7 @@ import {
   findSystem,
   findPrompt,
   htmlText,
-  INFO_HEAD,
+  infoHead,
   MAIL_EVERY_MS,
   MAIL_RE,
   INFO_MAX,
@@ -157,7 +157,7 @@ describe("infoSource — 부르는 때", () => {
     const calls: FindInput[] = [];
     const src = infoSource({ find: async (i) => (calls.push(i), null) });
     expect(src.scene).toBe("info");
-    expect(src.head).toBe(INFO_HEAD);
+    expect(src.head).toBe(infoHead());
     // 5줄(Cursor 있음) — 6줄 안 됨
     for (let i = 0; i < 5; i++) {
       const s = h.say(i * 10_000, i === 0 ? "Cursor 써 봤어?" : CHAT[i]!);

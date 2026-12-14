@@ -453,3 +453,6 @@
 - 함정: 새 worktree 는 `pnpm install --frozen-lockfile --offline` 부터(node_modules 없음).
 - 미리 보기 판: 시험 core 둘 — ko(28841, 기본 서울) · en(28845, OTTO_LANGUAGE=en·OTTO_TIME_ZONE=America/New_York), 둘 다 OTTO_TEST_MODE=1·SECRETS memory·BACKGROUND off·AUTH builtin·seed.ts 새 폴더·http://localhost. 마법사는 /api/auth/setup POST 로 주인을 만든 뒤 reload, 걸음은 「다음」(en 「Next」) 낱말로 누른다. 끄기는 lsof PID.
 - 측정: 이 단계 뒤 pnpm test — shared 28 파일 257, web 129 파일 1579, core 208 파일 2228, g2 14 파일 194, google 7 파일 143 (앞: shared 25·211, web 127·1565, core 206·2213).
+- 함정(②-2b coreAgent): 지역 `const t`(mcp/tokens.ts 의 `const t: Stored`)가 같은 함수 뒤에 있으면 앞의 `t()` 가 TDZ 오류 — 그런 파일은 `import { t as tr }`. command/service.ts 되돌리기 알림은 저장된 알림 끝말(「넣었어요」 등)을 떼는데, en 알림은 머리(「Added …」)와 「 — done」을 뗀다(language() 가 en 일 때만).
+- 함정(②-2b g2Hud): 안경 앱 폰 화면 틀(mountUi)은 한 번만 그린다 — 언어가 바뀌면 relabelUi 가 data-i18n·data-i18n-label 을 다시 쓰고 drawn 을 비운다. CSS 안 한국어(진단 「펼치기·접기」 ::after)는 diagCss() 로 따로 넣는다. 템플릿 글 안 CSS 주석은 한글 세기가 화면 글로 센다 — JS 주석으로 옮김.
+- 미리 보기 판(②-2b g2Hud): apps/g2 에서 `npx vite --port <288xx> --strictPort` → mock.html(가짜 글라스, core 없음) · localStorage otto.lang 을 넣고 reload · puppeteer-core(akadia-studio/web/node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js) 420·1280.

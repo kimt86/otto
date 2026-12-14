@@ -2645,6 +2645,15 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - (남음) heard 목소리 이름 기본 낱말은 en 에서 「Me·Unknown」 — 영어로 고르면 서버에 영어 이름이 저장된다. g2-live.ts 시각은 아직 기기 시간대(②-2a 「웹 브라우저 Date 셈」).
 - (정함) 듣기 설정 시트 칸 줄이 폰(420)에서 넘쳐 en 「Raw transcript」를 「Transcript」로 줄였다(CSS 손대지 않음).
 
+## O-51 ②-2b 영어판 물결 — coreAgent·coreG2·g2Hud (2026-12-14)
+- (끝남) 화면 글 줄 coreAgent 491→0 · coreG2 475→0 · g2Hud 123→0(`pnpm i18n:hangul --area …`). 안경 앱은 core settings 메시지의 language 를 따르고 localStorage otto.lang 에 둔다.
+- (남음) mcp/server.ts 의 MCP 도구 설명·안내 글(바깥 AI 에 주는 영어 글) 안 「들은 것」·「회의록 쓰기」·「실시간 보기 → 기록」은 한국어 화면 이름 그대로(i18n-ignore). en 주인이면 영어 화면 이름(heard·otto 자리 en 글)으로 바꿔야 맞다 — 주인 언어에 따라 고르게 할지 정한다.
+- (남음) 말 명령(command/parse.ts)은 한국어 말만 읽는다(i18n-ignore-file). 알림 글 틀은 영어지만 그 안의 때 이름(「내일」·「이번 주」)과 반복 글(todos/repeat.ts describeRepeat — coreNotify 자리)은 한국어로 온다. 영어 말 명령 규칙은 voice 의 영어 규칙과 함께 짠다.
+- (남음) 말 명령 일정 읽기 답은 Google 도구 글(connectors 자리, 「12월 8일 (화)」 꼴)과 기록 일정 줄을 합친다. 기록 줄은 en 에서 「Tue 12/8」이지만 Google 줄은 connectors 자리가 옮길 때까지 한국어. command/service.ts 가 Google 글 머리(「Google 다시 연결 필요」·「(해당 기간에 일정 없음)」)와 날짜 꼴(googleBlockStart 정규식)을 읽으니, connectors 가 그 글을 바꾸면 여기 표지도 함께 바꿔야 한다.
+- (남음) 미리 보기 답의 물음(coreAgent.q*)은 shell 제안 문장(shell.suggest*) en 글과 같은 값을 따로 둔다 — shell en 글을 바꾸면 함께 바꾼다.
+- (남음) g2/translate.ts 는 들은 말을 늘 한국어로 번역한다. en 주인의 번역 목표 언어는 다음 일. relevance.ts 버림 까닭(「판단 실패」 등)은 기록에 한국어로 남는다(모델 판단 자료).
+- (정함, 추천값) 글라스 「내일」은 en 「Tmrw」(폰 화면 일정 머리는 「Tomorrow」) · 연결 토막 「○ Linking」 — 글라스 칸 폭(pretext)을 ko 폭 +24px 안으로(i18n-g2Hud.test). core 쪽 힌트 머리글 「Quick answer」·「Reply ideas」는 ko 보다 조금 넓지만 576px 한 줄 안(가설 — 측정 함수가 core 에 없음).
+
 ## O-52 힉스필드 크레딧 (2026-12-14)
 - (정함, 추천값) 적게 남았을 때 알림은 보내지 않는다 · 늘 보이는 사용량 줄에는 넣지 않는다.
 - (남음) 다음 충전 뒤 예상 시각이 맞았는지, 월·연 구독 가리기가 맞는지(31일 달을 지난 충전 때) 확인.

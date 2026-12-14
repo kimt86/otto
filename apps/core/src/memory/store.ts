@@ -15,7 +15,7 @@ export class MemoryStore {
 
   /** 경로 탈출 방지: 이름은 소문자·숫자·하이픈만. */
   private file(name: string): string {
-    if (!NAME_RE.test(name)) throw new Error(`메모리 이름 형식이 잘못됨: ${name} (소문자·숫자·하이픈)`);
+    if (!NAME_RE.test(name)) throw new Error(`메모리 이름 형식이 잘못됨: ${name} (소문자·숫자·하이픈)`); // i18n-ignore — 도구 오류(모델이 읽는 글)
     return path.join(this.dir, `${name}.md`);
   }
 

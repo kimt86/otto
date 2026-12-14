@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { t } from "../i18n.ts";
 
 export const MAX_ATTACH = 6;
 export const MAX_IMAGES = 4;
@@ -49,7 +50,7 @@ export function safeName(name: string): string {
 }
 
 function decode(data: string, what: string): Buffer {
-  if (!/^[A-Za-z0-9+/]+=*$/.test(data)) throw new AttachError(`${what}: 파일 내용을 읽지 못했습니다`);
+  if (!/^[A-Za-z0-9+/]+=*$/.test(data)) throw new AttachError(t("coreAgent.attachUnreadable", { what }));
   return Buffer.from(data, "base64");
 }
 
@@ -64,11 +65,11 @@ export interface Prepared {
  * 받은 첨부를 살펴 파일로 저장하고, 모델에 넘길 블록·글과 메시지 meta 를 만든다. 한도·형식이 어긋나면 AttachError(아무것도 저장 안 함).
  */
 export function prepareAttachments(dir: string, threadId: string, list: AttachmentIn[]): Prepared {
-  if (list.length > MAX_ATTACH) throw new AttachError(`첨부는 한 번에 ${MAX_ATTACH}개까지입니다`);
+  if (list.length > MAX_ATTACH) throw new AttachError(t("coreAgent.attachMax", { max: MAX_ATTACH }));
   const count = (k: AttachmentIn["kind"]) => list.filter((a) => a.kind === k).length;
-  if (count("image") > MAX_IMAGES) throw new AttachError(`사진은 한 번에 ${MAX_IMAGES}장까지입니다`);
-  if (count("pdf") > MAX_PDFS) throw new AttachError(`PDF 는 한 번에 ${MAX_PDFS}개까지입니다`);
-  if (count("text") > MAX_TEXTS) throw new AttachError(`글 파일은 한 번에 ${MAX_TEXTS}개까지입니다`);
+  if (count("image") > MAX_IMAGES) throw new AttachError(t("coreAgent.attachMaxImages", { max: MAX_IMAGES }));
+  if (count("pdf") > MAX_PDFS) throw new AttachError(t("coreAgent.attachMaxPdfs", { max: MAX_PDFS }));
+  if (count("text") > MAX_TEXTS) throw new AttachError(t("coreAgent.attachMaxTexts", { max: MAX_TEXTS }));
 
   const files: { name: string; body: Buffer }[] = [];
   const items: AttachmentMeta["items"] = [];
@@ -78,31 +79,32 @@ export function prepareAttachments(dir: string, threadId: string, list: Attachme
     const name = safeName(a.name);
     if (a.kind === "image") {
       const body = decode(a.data, name);
-      if (body.length > MAX_IMAGE_BYTES) throw new AttachError(`${name}: 사진이 너무 큽니다(5MB 까지)`);
+      if (body.length > MAX_IMAGE_BYTES) throw new AttachError(t("coreAgent.attachImageTooBig", { name }));
       files.push({ name, body });
       items.push({ kind: "image", name, mime: a.mime, bytes: body.length });
       blocks.push({ type: "image", source: { type: "base64", media_type: a.mime, data: a.data } });
     } else if (a.kind === "pdf") {
       const body = decode(a.data, name);
-      if (body.length > MAX_PDF_BYTES) throw new AttachError(`${name}: PDF 가 너무 큽니다(10MB 까지)`);
-      if (body.subarray(0, 5).toString("latin1") !== "%PDF-") throw new AttachError(`${name}: PDF 파일이 아닙니다`);
+      if (body.length > MAX_PDF_BYTES) throw new AttachError(t("coreAgent.attachPdfTooBig", { name }));
+      if (body.subarray(0, 5).toString("latin1") !== "%PDF-") throw new AttachError(t("coreAgent.attachNotPdf", { name }));
       files.push({ name, body });
       items.push({ kind: "pdf", name, mime: "application/pdf", bytes: body.length });
       blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: a.data }, title: name });
     } else {
-      if (a.text.includes("\u0000")) throw new AttachError(`${name}: 글 파일이 아닙니다`);
+      if (a.text.includes("\u0000")) throw new AttachError(t("coreAgent.attachNotText", { name }));
       const body = Buffer.from(a.text, "utf8");
       files.push({ name, body });
       items.push({ kind: "text", name, mime: "text/plain; charset=utf-8", bytes: body.length });
-      tail.push(`[첨부 파일: ${name}]\n${a.text}\n[첨부 파일 끝: ${name}]`);
+      tail.push(`[첨부 파일: ${name}]\n${a.text}\n[첨부 파일 끝: ${name}]`); // i18n-ignore — 모델이 읽는 글
     }
   }
   const group = randomUUID();
   const base = path.join(dir, threadId, group);
   mkdirSync(base, { recursive: true });
   files.forEach((f, i) => writeFileSync(path.join(base, `${i}-${f.name}`), f.body, { mode: 0o600 }));
+  // i18n-ignore — 아래 두 줄은 모델이 읽는 글
   const seen = items.filter((x) => x.kind !== "text").map((x) => `${x.kind === "image" ? "사진" : "PDF"} ${x.name}`);
-  if (seen.length) tail.unshift(`(사용자가 이 글에 붙인 파일: ${seen.join(", ")})`);
+  if (seen.length) tail.unshift(`(사용자가 이 글에 붙인 파일: ${seen.join(", ")})`); // i18n-ignore — 모델이 읽는 글
   return { meta: { group, items }, blocks, promptTail: tail.join("\n\n") };
 }
 

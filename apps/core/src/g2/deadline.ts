@@ -13,6 +13,7 @@ import { kstDate } from "../calendar-pick.ts";
 import type { ListenSuggestion, Repo, TalkSummary } from "../db/repo.ts";
 import { readInsights } from "../talk-insights.ts";
 import type { HintDraft } from "./suggestions.ts";
+import { t as tr } from "../i18n.ts";
 
 export const DEADLINE_SCENE = "deadline";
 /** 규칙이 바뀌면 올린다(기록 rule 이 d1 처럼) */
@@ -63,10 +64,13 @@ export function dueMinutesInText(text: string, saidMs: number): number | null {
   const min = m[3] !== undefined ? Number(m[3]) : m[4] ? 30 : m[5] !== undefined ? Number(m[5]) : 0;
   if (!Number.isInteger(h) || h > 24 || min > 59) return null;
   if (h === 24) h = 0;
+  // i18n-ignore — 한국어 때 말 풀이
   if (marker === "오후" || marker === "저녁" || marker === "밤") {
     if (h < 12) h += 12;
+    // i18n-ignore
   } else if (marker === "낮") {
     if (h >= 1 && h <= 6) h += 12;
+    // i18n-ignore
   } else if (marker === "새벽" || marker === "오전" || marker === "아침") {
     if (h === 12) h = 0;
   } else if (h >= 1 && h <= 6) h += 12;
@@ -143,7 +147,7 @@ function fromKeypoints(list: ListenSuggestion[], today: string): Raw[] {
     if (m === null) continue;
     const what = stripDue(s.title);
     if (!what) continue;
-    out.push({ min: m, what, saidAt: said, src: "keypoint", quote: `[요점 ${s.id}] ${s.title}` });
+    out.push({ min: m, what, saidAt: said, src: "keypoint", quote: tr("coreG2.quoteKeypoint", { id: s.id, text: s.title }) });
   }
   return out;
 }
@@ -160,7 +164,7 @@ function fromSummaries(list: TalkSummary[], today: string, now: number): Raw[] {
       const min = parseHhmm(t.time ?? null);
       const what = stripDue(t.text ?? "");
       if (min === null || !what) continue;
-      out.push({ min, what, saidAt: Date.parse(s.endedAt), src: "todo", quote: `[정리 ${s.firstConversationId}] ${t.text}` });
+      out.push({ min, what, saidAt: Date.parse(s.endedAt), src: "todo", quote: tr("coreG2.quoteSummary", { id: s.firstConversationId, text: t.text ?? "" }) });
     }
   }
   return out;
@@ -204,7 +208,7 @@ export function stageAt(at: number, now: number): number | null {
 }
 
 /** 안경 글 「18:00 마감 · 그룹웨어 2단계 인증」 */
-export const deadlineLine = (it: Pick<DeadlineItem, "time" | "what">) => `${it.time} 마감 · ${it.what}`;
+export const deadlineLine = (it: Pick<DeadlineItem, "time" | "what">) => tr("coreG2.deadlineLine", { time: it.time, what: it.what });
 
 export interface DeadlineDeps {
   repo: Pick<Repo, "listSuggestions" | "listTalkSummaries" | "getKv" | "setKv">;

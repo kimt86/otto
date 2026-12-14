@@ -5,15 +5,18 @@
 //   - 턴 글에는 안경 지침(G2_NOTE)을 붙인다: 할 일은 평소처럼, 답 맨 끝 줄은 「안경: …」(GLASS_MAX 자 안) 요약. 저장되는 사용자 말은 말한 그대로.
 //   - 받자마자 안경에 「「…」 알아보는 중입니다.」 힌트(11-03 문장으로), 턴이 끝나면 「안경:」 줄(없으면 가벼운 모델로 요약, 그것도 안 되면 첫 문장)을 힌트로 — 빈도·카드 간격 안 봄.
 //   - OTTO 가 그 대화에서 답하는 중이면 끝날 때까지 기다렸다(최대 WAIT_MS) 차례로 보낸다. 실패하면 안경에 「못 보냄」.
+// i18n-ignore-file — 남은 한글은 모델 지시문(G2_NOTE·SUMMARY_SYSTEM — 정책: 한국어 그대로 + withAnswerLanguage)뿐. 안경·웹에 나가는 글은 tr("coreG2.otto…")(O-51 ②-2b).
 import type { WakeContext } from "../agent/registry.ts";
 import type { TurnEvent } from "../agent/session.ts";
 import type { Repo, Thread } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { WAKE_LEAD } from "./hint-command.ts";
+import { t as tr } from "../i18n.ts";
 
 // 모모 kv 이름 그대로 — 이어받은 「안경 대화」를 계속 쓴다
 export const THREAD_KEY = "g2.momo_thread";
-export const THREAD_TITLE = "안경 대화";
+/** 전용 대화 제목(만들 때의 주인 언어) */
+export const threadTitle = () => tr("coreG2.glassesThread");
 /** 안경 요약 한도(힌트 내용 ANSWER_MAX 56 안) */
 export const GLASS_MAX = 50;
 export const WAIT_MS = 120_000;
@@ -32,7 +35,7 @@ export const summaryPrompt = (text: string) => `${GLASS_MAX}자 안의 한 줄�
 
 /** 답 글에서 마지막 「안경:」 줄 — 없으면 null */
 export function glassLine(text: string): string | null {
-  const m = [...text.matchAll(/^\s*\**안경\**\s*[:：]\s*(.+)$/gm)].at(-1);
+  const m = [...text.matchAll(/^\s*\**(?:안경|glasses)\**\s*[:：]\s*(.+)$/gim)].at(-1);
   const t = m?.[1]?.replace(/\*+/g, "").replace(/\s+/g, " ").trim();
   return t ? t.slice(0, GLASS_MAX) : null;
 }
@@ -74,7 +77,7 @@ export class G2OttoBridge {
     const id = this.d.repo.getKv(THREAD_KEY);
     const t = id ? this.d.repo.getThread(id) : undefined;
     if (t && !t.archived) return t;
-    const nt = this.d.repo.createThread(THREAD_TITLE);
+    const nt = this.d.repo.createThread(threadTitle());
     this.d.repo.setKv(THREAD_KEY, nt.id);
     this.d.bus.publish("chat.thread_created", { threadId: nt.id });
     return nt;
@@ -84,7 +87,7 @@ export class G2OttoBridge {
   send(deviceId: string, spoken: string, o: { wake?: WakeContext } = {}): Promise<void> {
     const text = stripWake(spoken);
     const k = `otto:${this.now()}:${++this.n}`;
-    this.d.hint(deviceId, `「${text.slice(0, 30)}」 알아보는 중입니다.`, spoken, `${k}:ack`);
+    this.d.hint(deviceId, tr("coreG2.ottoAck", { text: text.slice(0, 30) }), spoken, `${k}:ack`);
     const run = this.chain.then(() => this.once(deviceId, text, k, o.wake));
     this.chain = run.catch(() => {});
     return run;
@@ -101,15 +104,15 @@ export class G2OttoBridge {
       thread = this.thread();
       const until = this.now() + WAIT_MS;
       while (this.d.runtime.isBusy(thread.id)) {
-        if (this.now() > until) throw new Error("OTTO 가 앞 일을 하는 중");
+        if (this.now() > until) throw new Error(tr("coreG2.ottoBusy"));
         await new Promise((r) => setTimeout(r, 1000));
       }
     } catch (e) {
-      this.d.hint(deviceId, `못 보냄 · ${e instanceof Error ? e.message : String(e)}`.slice(0, GLASS_MAX), text, `${k}:fail`);
+      this.d.hint(deviceId, tr("coreG2.ottoSendFail", { reason: e instanceof Error ? e.message : String(e) }).slice(0, GLASS_MAX), text, `${k}:fail`);
       return;
     }
     this.d.repo.addMessage({ threadId: thread.id, role: "user", content: text, status: "complete", model: null, meta: null });
-    if (!thread.title) this.d.repo.setThreadTitle(thread.id, THREAD_TITLE);
+    if (!thread.title) this.d.repo.setThreadTitle(thread.id, threadTitle());
     log(`안경 → OTTO 대화(${thread.id})`);
     const done = await new Promise<TurnEvent>((resolve) => {
       const turn = this.d.runtime.send(thread, `${text}\n${G2_NOTE}`, wake ? { wake } : {});
@@ -121,7 +124,7 @@ export class G2OttoBridge {
       });
     });
     if (done.type !== "done" || done.isError) {
-      this.d.hint(deviceId, "OTTO 답 실패 — 웹 「안경 대화」에서 확인", text, `${k}:fail`);
+      this.d.hint(deviceId, tr("coreG2.ottoFail"), text, `${k}:fail`);
       return;
     }
     const content = done.content;
@@ -132,7 +135,7 @@ export class G2OttoBridge {
         .then((t) => t.replace(/\s+/g, " ").trim().slice(0, GLASS_MAX) || null)
         .catch(() => null);
     }
-    line ??= firstSentence(content) || "답했어요 — 웹 「안경 대화」에서 확인";
+    line ??= firstSentence(content) || tr("coreG2.ottoDone");
     this.d.hint(deviceId, line, text, `${k}:done`);
   }
 }

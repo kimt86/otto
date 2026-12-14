@@ -1,4 +1,5 @@
 // 힌트 장면 「지난 이야기」(scene "recall", research/2026-10-28-힌트-쓸모/계획.md 장면 2):
+// i18n-ignore-file — 남은 한글은 모델 지시문·모델 자료(정책: 한국어 그대로 + withAnswerLanguage)와 서버 기록뿐. 안경·웹에 나가는 글은 t("coreG2.…")(O-51 ②-2b).
 // 지금 주변에서 오가는 말(최근 2분 확정 자막)과 낱말이 겹치는 지난 대화 정리·OTTO 기억을 후보로 모아,
 // 가벼운 모델(haiku)이 「지금 대화에 안경 주인이 떠올리면 도움 될 지난 이야기 하나」를 고르거나 고르지 않는다.
 //   안경 한 줄 예: 「10/21 동료와: 번호판 도색은 유상 교체」(≤ 56자).
@@ -16,9 +17,10 @@ import { GROUP_GAP_MS } from "../heard/day-view.ts";
 import { stem } from "../memory/facts.ts";
 import { maskForAi, readInsights } from "../talk-insights.ts";
 import { SOURCE_DUP_MS, type HintDraft, type HintSource, type SourceCtx } from "./suggestions.ts";
+import { t } from "../i18n.ts";
 
 export const RECALL_SCENE = "recall";
-export const RECALL_HEAD = "지난 이야기";
+export const recallHead = () => t("coreG2.headRecall");
 /** 규칙·지시가 바뀌면 올린다(기록 rule 이 r1 처럼) */
 export const RECALL_VERSION = 1;
 /** 같은 기기에서 모델에 묻는 간격 */
@@ -266,7 +268,9 @@ export const RELATIVE_DAY = /(어제|오늘|내일|모레|그제|그저께|이�
 
 /** 안경 한 줄: 「10/21 동료와: 내용」, 기억은 「기억: 내용」 */
 export function recallLine(c: RecallCandidate, who: string, point: string): string {
-  const head = who ? `${c.prefix} ${who}` : c.prefix;
+  // 기억 머리 「기억」은 모델·검사용 표지 — 안경에는 주인 언어로
+  const prefix = c.prefix === "기억" ? t("coreG2.recallMemory") : c.prefix; // i18n-ignore
+  const head = who ? `${prefix} ${who}` : prefix;
   const room = LINE_MAX - head.length - 2;
   const p = point.length > room ? `${point.slice(0, room - 1).trimEnd()}…` : point;
   return `${head}: ${p}`;
@@ -291,7 +295,9 @@ export function recallSource(deps: RecallDeps): HintSource {
   const given = new Map<string, { at: number; id: string; words: Set<string> }[]>();
   return {
     scene: RECALL_SCENE,
-    head: RECALL_HEAD,
+    get head() {
+      return recallHead();
+    },
     async onSegment(ctx: SourceCtx, seg: ListenSegment): Promise<HintDraft | null> {
       const now = (deps.now ?? ctx.now)();
       const last = askedAt.get(ctx.deviceId);

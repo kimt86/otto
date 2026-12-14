@@ -22,6 +22,6 @@ describe("U13 닫힘", () => {
   });
   it("힌트 명령의 부르는 말은 오토(모모 아님)", async () => {
     const m = await import("../g2/hint-command.ts");
-    expect(m.COMMAND_HEAD).toBe("오토");
+    expect(m.commandHead()).toBe("오토");
   });
 });

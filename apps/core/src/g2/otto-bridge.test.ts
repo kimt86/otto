@@ -3,7 +3,7 @@ import type { TurnEvent } from "../agent/session.ts";
 import { openDb } from "../db/db.ts";
 import { Repo, type Thread } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
-import { G2_NOTE, G2OttoBridge, glassLine, stripWake, THREAD_KEY, THREAD_TITLE, type OttoRuntime } from "./otto-bridge.ts";
+import { G2_NOTE, G2OttoBridge, glassLine, stripWake, THREAD_KEY, threadTitle, type OttoRuntime } from "./otto-bridge.ts";
 
 const done = (content: string): TurnEvent => ({ type: "done", content, model: "m", meta: { warm: true, ttftMs: 1, durationMs: 1 } });
 
@@ -34,7 +34,7 @@ describe("안경 → OTTO 대화(10-30 사용자 「오토야 하면 OTTO 대화
     const { repo, b, sent, hints } = setup(done("세션 3개 중 soom 이 테스트 중이에요.\n\n안경: soom 테스트 중, 나머지 둘 쉼"));
     await b.send("g2-a", "오토야, 개발 상황 알려 줘");
     const id = repo.getKv(THREAD_KEY)!;
-    expect(repo.getThread(id)!.title).toBe(THREAD_TITLE);
+    expect(repo.getThread(id)!.title).toBe(threadTitle());
     expect(repo.listMessages(id).map((m) => [m.role, m.content])).toEqual([["user", "개발 상황 알려 줘"]]);
     expect(sent[0]!.text).toBe(`개발 상황 알려 줘\n${G2_NOTE}`);
     expect(hints).toEqual([

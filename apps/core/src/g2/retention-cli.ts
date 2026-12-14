@@ -1,4 +1,5 @@
 // G2 보관 기한을 손으로 한 번 돌린다: pnpm g2:retention [--audio-days N] [--transcript-days N] [--json]
+// i18n-ignore-file — 운영 정리 도구 — 남은 한글은 서버 기록·CLI 출력뿐(O-51 ②-2b).
 // 기한·스위치는 core 와 같다(.env·환경 변수, g2/retention.ts). OTTO_RETENTION_DELETE=1 이 아니면 대상 수·크기만 보이고 지우지 않는다.
 // --audio-days·--transcript-days 는 이번 한 번만 기한을 바꿔 본다(지울지는 여전히 스위치가 정함).
 // DB(data/otto.db)는 dry-run 이면 읽기 전용으로 연다(마이그레이션도 안 돌림) — core 가 떠 있어도 된다.

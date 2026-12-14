@@ -5,6 +5,7 @@
 // 글 만들기는 순수 함수(이 파일 아래쪽)라 ui.test.ts 가 DOM 없이 본다.
 import { localDay, ownerTimeZone, zonedMs } from "@otto/shared/tz";
 import { hintContent, hintTopic, type Hint } from "./hint.ts";
+import { language, t } from "./i18n.ts";
 import type { AgendaItem, Caption, G2Build, G2Settings, G2SettingsPatch, LinkState } from "./link.ts";
 import type { LocStatus } from "./location.ts";
 
@@ -89,21 +90,21 @@ export function mountUi(): void {
   app.innerHTML = `
     <header class="bar">
       <div class="bar__status" id="status"></div>
-      <button type="button" class="icon-btn" data-act="settings" aria-label="설정" aria-haspopup="dialog">${GEAR}</button>
+      <button type="button" class="icon-btn" data-act="settings" data-i18n-label="settings" aria-label="${t("g2Hud.settings")}" aria-haspopup="dialog">${GEAR}</button>
     </header>
     <main class="page">
       <div id="notice"></div>
       <p class="now-line" id="situation" hidden></p>
       <div class="grid">
-        <section class="caps-wrap" aria-label="실시간 자막">
+        <section class="caps-wrap" data-i18n-label="liveCaptions" aria-label="${t("g2Hud.liveCaptions")}">
           <div class="caps" id="caps" aria-live="polite"></div>
-          <button type="button" class="jump" data-act="jump" hidden>새 자막 ↓</button>
+          <button type="button" class="jump" data-act="jump" data-i18n="jumpNew" hidden>${t("g2Hud.jumpNew")}</button>
         </section>
         <div class="side">
-          <section class="sec" id="hints-sec" aria-label="힌트"></section>
-          <section class="sec" id="agenda-sec" aria-label="오늘·내일 일정"></section>
+          <section class="sec" id="hints-sec" data-i18n-label="hints" aria-label="${t("g2Hud.hints")}"></section>
+          <section class="sec" id="agenda-sec" data-i18n-label="agendaTitle" aria-label="${t("g2Hud.agendaTitle")}"></section>
           <details class="diag" id="diag">
-            <summary>진단</summary>
+            <summary data-i18n="diag">${t("g2Hud.diag")}</summary>
             <div id="diag-body"></div>
           </details>
         </div>
@@ -113,13 +114,13 @@ export function mountUi(): void {
       <div class="sheet__backdrop" data-act="close"></div>
       <div class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <div class="sheet__head">
-          <h2 id="sheet-title">설정</h2>
-          <button type="button" class="text-btn" data-act="close">닫기</button>
+          <h2 id="sheet-title" data-i18n="settings">${t("g2Hud.settings")}</h2>
+          <button type="button" class="text-btn" data-act="close" data-i18n="close">${t("g2Hud.close")}</button>
         </div>
         <div id="sheet-body"></div>
         <div class="sheet__foot">
-          <button type="button" class="text-btn" data-act="reload">플러그인 새로 불러오기</button>
-          <p class="help">서버에 새 판이 있으면 받아서 다시 켜요. 자막은 몇 초 끊겨요.</p>
+          <button type="button" class="text-btn" data-act="reload" data-i18n="reloadPlugin">${t("g2Hud.reloadPlugin")}</button>
+          <p class="help" data-i18n="reloadHelp">${t("g2Hud.reloadHelp")}</p>
         </div>
       </div>
     </div>`;
@@ -182,6 +183,30 @@ export function mountUi(): void {
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.appendChild(style);
+  langStyle = document.createElement("style");
+  document.head.appendChild(langStyle);
+  relabelUi();
+}
+
+let langStyle: HTMLStyleElement | null = null;
+/** 틀의 data-i18n 열쇠(자리표 없는 글만 붙인다) */
+const tAny = (key: string) => (t as (k: string) => string)(key);
+/** 언어에 따라 바뀌는 CSS 글(진단 펼치기·접기) */
+export const diagCss = () =>
+  `.diag summary::after { content: ${JSON.stringify(t("g2Hud.diagOpen"))}; } .diag[open] summary::after { content: ${JSON.stringify(t("g2Hud.diagClose"))}; }`;
+
+/**
+ * 언어가 바뀌었을 때(O-51 ②-2b — core settings 의 language): 고정 틀 글(data-i18n·data-i18n-label)과 언어 CSS 를 다시 쓰고,
+ * 칸 글은 지난번 것을 잊어 다음 render 가 새 언어로 다시 그리게 한다.
+ */
+export function relabelUi(): void {
+  document.documentElement.lang = language();
+  if (langStyle) langStyle.textContent = diagCss();
+  if (!root) return;
+  for (const n of root.querySelectorAll<HTMLElement>("[data-i18n]")) n.textContent = tAny(`g2Hud.${n.dataset.i18n}`);
+  for (const n of root.querySelectorAll<HTMLElement>("[data-i18n-label]")) n.setAttribute("aria-label", tAny(`g2Hud.${n.dataset.i18nLabel}`));
+  drawn.clear();
+  if (lastView) render(lastView);
 }
 
 function setSheet(open: boolean) {
@@ -241,7 +266,7 @@ export function render(v: View): void {
   put("status", statusHtml(v));
   put("notice", noticeHtml(v));
   el.situation!.hidden = !v.situation;
-  put("situation", v.situation ? `<span class="now-line__k">지금</span>${esc(v.situation)}` : "");
+  put("situation", v.situation ? `<span class="now-line__k">${t("g2Hud.nowLabel")}</span>${esc(v.situation)}` : "");
 
   // 자막: 맨 아래에 있었으면 새 글을 따라 내려간다
   const caps = el.caps!;
@@ -267,7 +292,7 @@ export function render(v: View): void {
 
 // 시각은 주인 시간대(core settings 메시지의 timeZone — main.ts 가 setOwnerTimeZone, 옛 core 면 기본 Asia/Seoul)
 const hm = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ownerTimeZone() });
-const min = (ms: number) => `${Math.floor(ms / 60_000)}분 ${Math.floor((ms % 60_000) / 1000)}초`;
+const min = (ms: number) => t("g2Hud.minSec", { m: Math.floor(ms / 60_000), s: Math.floor((ms % 60_000) / 1000) });
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** 위 한 줄: 연결 점·글라스 배터리·착용(작게) */
@@ -276,38 +301,38 @@ export function statusHtml(v: Pick<View, "link" | "micOn" | "micFails" | "device
   const d = v.device;
   const parts: string[] = [`<span class="conn conn--${tone}"><i class="dot" aria-hidden="true"></i>${esc(text)}</span>`];
   // 폰 마이크로 듣는 중이면 늘 보이게 — 켜 둔 걸 잊으면 안경 마이크를 안 쓴다
-  if (v.micSource === "phone") parts.push(`<span class="warn">폰 마이크</span>`);
-  if (d.glasses === "disconnected" || d.glasses === "connectionFailed") parts.push(`<span class="warn">글라스 끊김</span>`);
+  if (v.micSource === "phone") parts.push(`<span class="warn">${t("g2Hud.phoneMic")}</span>`);
+  if (d.glasses === "disconnected" || d.glasses === "connectionFailed") parts.push(`<span class="warn">${t("g2Hud.glassesDown")}</span>`);
   else if (d.glasses === "connected") {
-    if (d.battery !== undefined) parts.push(`<span>글라스 ${d.battery}%${d.charging ? " 충전 중" : ""}</span>`);
+    if (d.battery !== undefined) parts.push(`<span>${t("g2Hud.glassesBattery", { pct: d.battery })}${d.charging ? t("g2Hud.charging") : ""}</span>`);
     // 착용 false 는 「모름」일 수 있다(SDK 가 안 온 값을 false 로 채움 — NOTES) — 확실한 것만
-    const wear = d.inCase ? "케이스 안" : d.wearing ? "착용" : "";
+    const wear = d.inCase ? t("g2Hud.inCase") : d.wearing ? t("g2Hud.wearing") : "";
     if (wear) parts.push(`<span>${wear}</span>`);
   }
   return parts.join(`<span class="sep" aria-hidden="true">·</span>`);
 }
 
 function connOf(v: Pick<View, "link" | "micOn" | "micFails" | "rttMs" | "audioAgeMs" | "micSource">): ["ok" | "warn" | "bad", string] {
-  if (v.link.kind === "pair") return ["warn", "연결 번호 기다림"];
-  if (v.link.kind === "connecting") return ["warn", "연결 중"];
-  if (v.link.kind === "down") return ["bad", "끊김 · 다시 붙는 중"];
-  if (v.link.kind === "replaced") return ["bad", "다른 기기로 넘어감"];
-  if (!v.micOn) return v.micFails > 3 ? ["bad", "마이크 못 켬"] : ["warn", "마이크 켜는 중"];
-  if (v.rttMs !== null && v.rttMs >= 800) return ["warn", "느림"];
-  if (v.audioAgeMs !== null && v.audioAgeMs > 5000) return ["warn", v.micSource === "phone" ? "폰 소리 없음" : "글라스 소리 없음"];
-  return ["ok", "듣는 중"];
+  if (v.link.kind === "pair") return ["warn", t("g2Hud.waitPair")];
+  if (v.link.kind === "connecting") return ["warn", t("g2Hud.connecting")];
+  if (v.link.kind === "down") return ["bad", t("g2Hud.downRetrying")];
+  if (v.link.kind === "replaced") return ["bad", t("g2Hud.replaced")];
+  if (!v.micOn) return v.micFails > 3 ? ["bad", t("g2Hud.micFailed")] : ["warn", t("g2Hud.micStarting")];
+  if (v.rttMs !== null && v.rttMs >= 800) return ["warn", t("g2Hud.slow")];
+  if (v.audioAgeMs !== null && v.audioAgeMs > 5000) return ["warn", v.micSource === "phone" ? t("g2Hud.phoneNoAudio") : t("g2Hud.glassesNoAudio")];
+  return ["ok", t("g2Hud.listening")];
 }
 
 /** 연결 번호·새 버전 안내 */
 export function noticeHtml(v: Pick<View, "link" | "update">): string {
   if (v.link.kind === "pair")
-    return `<div class="pair"><p class="pair__lead">OTTO 웹 G2 → 기기에서 이 번호를 허용하세요</p><p class="pair__code">${esc(v.link.code)}</p></div>`;
+    return `<div class="pair"><p class="pair__lead">${t("g2Hud.pairLead")}</p><p class="pair__code">${esc(v.link.code)}</p></div>`;
   // 다른 기기로 넘어감(12-07 한 번에 하나): 다시 붙지 않는다 — 앱을 다시 열면 안경이 가져온다
   if (v.link.kind === "replaced")
-    return `<p class="banner">${v.link.by === "phone" ? "폰 마이크로" : v.link.by === "external" ? "다른 도구로" : "다른 기기로"} 넘어가 안경 마이크를 껐어요. OTTO 앱을 다시 열면 안경으로 가져와요.</p>`;
+    return `<p class="banner">${t("g2Hud.replacedBanner", { to: v.link.by === "phone" ? t("g2Hud.toPhone") : v.link.by === "external" ? t("g2Hud.toExternal") : t("g2Hud.toOther") })}</p>`;
   if (v.update)
-    return `<div class="banner banner--act"><span>새 판 ${esc(v.update.version)} (${esc(v.update.sha)}) 이 있어요.</span><button type="button" class="text-btn" data-act="reload">지금 바꾸기</button></div>`;
-  if (v.link.kind === "ready" && v.link.newer) return `<p class="banner">새 버전 ${esc(label(v.link.newer))} 이 있어요. 개발자 허브에서 새 빌드를 설치하세요.</p>`;
+    return `<div class="banner banner--act"><span>${t("g2Hud.updateReady", { version: esc(v.update.version), sha: esc(v.update.sha) })}</span><button type="button" class="text-btn" data-act="reload">${t("g2Hud.updateNow")}</button></div>`;
+  if (v.link.kind === "ready" && v.link.newer) return `<p class="banner">${t("g2Hud.newerBuild", { build: esc(label(v.link.newer)) })}</p>`;
   return "";
 }
 
@@ -326,7 +351,7 @@ export function speakerColor(speaker: string | undefined): string {
 export function capsHtml(finals: readonly Line[], partial: Line | null): string {
   type Item = Line & { live?: boolean };
   const items: Item[] = [...finals.filter((c) => c.text.trim()), ...(partial?.text.trim() ? [{ ...partial, live: true }] : [])];
-  if (!items.length) return `<p class="empty">말하면 여기에 바로 자막이 나와요.</p>`;
+  if (!items.length) return `<p class="empty">${t("g2Hud.capsEmpty")}</p>`;
   const out: string[] = [];
   let ko: string[] = [];
   const close = () => {
@@ -339,7 +364,7 @@ export function capsHtml(finals: readonly Line[], partial: Line | null): string 
     if (!same) {
       if (prev) close();
       const at = Date.parse(c.at);
-      const who = c.speaker ? `<span class="who">화자 ${esc(c.speaker)}</span>` : c.refined ? `<span class="who who--plain">다듬음</span>` : "";
+      const who = c.speaker ? `<span class="who">${t("g2Hud.speaker", { n: esc(c.speaker) })}</span>` : c.refined ? `<span class="who who--plain">${t("g2Hud.refined")}</span>` : "";
       out.push(`<div class="utt" style="--c:${speakerColor(c.speaker)}"><p class="utt__meta">${who}${Number.isFinite(at) ? `<time>${hm(at)}</time>` : ""}</p><p class="utt__text">`);
     } else out.push(" ");
     out.push(c.live ? `<span class="live">${esc(c.text)}</span>` : esc(c.text));
@@ -367,8 +392,8 @@ export function linkify(text: string): string {
 
 /** 힌트 카드: 새 것이 위. 누르면 근거·출처가 펼쳐진다 */
 export function hintsHtml(hints: readonly ShownHint[], open: ReadonlySet<number>, now: number): string {
-  const head = `<h2 class="sec__title">힌트</h2>`;
-  if (!hints.length) return `${head}<p class="empty">OTTO가 띄운 힌트가 여기에 쌓여요.</p>`;
+  const head = `<h2 class="sec__title">${t("g2Hud.hints")}</h2>`;
+  if (!hints.length) return `${head}<p class="empty">${t("g2Hud.hintsEmpty")}</p>`;
   const cards = [...hints].reverse().map((h, i) => {
     const isOpen = open.has(h.id);
     const fresh = i === 0 && now - h.at < (h.showMs ?? 10_000);
@@ -377,9 +402,9 @@ export function hintsHtml(hints: readonly ShownHint[], open: ReadonlySet<number>
           <span class="hint__head">${esc(hintTopic(h))}</span>
           <time class="hint__at">${hm(h.at)}</time>
           <span class="hint__body">${esc(hintContent(h))}</span>
-          <span class="hint__more" aria-hidden="true">${isOpen ? "근거 접기" : "근거 보기"}</span>
+          <span class="hint__more" aria-hidden="true">${isOpen ? t("g2Hud.hideDetail") : t("g2Hud.showDetail")}</span>
         </button>
-        ${isOpen ? `<div class="hint__detail">${h.detail ? `<p>${linkify(h.detail)}</p>` : `<p class="muted">근거가 남지 않았어요.</p>`}</div>` : ""}
+        ${isOpen ? `<div class="hint__detail">${h.detail ? `<p>${linkify(h.detail)}</p>` : `<p class="muted">${t("g2Hud.noDetail")}</p>`}</div>` : ""}
       </article>`;
   });
   return head + cards.join("");
@@ -413,44 +438,45 @@ export function agendaRows(items: readonly AgendaItem[], now: number): AgendaRow
 
 const untilText = (ms: number) => {
   const m = Math.round(ms / 60_000);
-  if (m < 1) return "곧";
-  if (m < 60) return `${m}분 뒤`;
+  if (m < 1) return t("g2Hud.soon");
+  if (m < 60) return t("g2Hud.inMin", { m });
   const h = Math.floor(m / 60);
-  return m % 60 ? `${h}시간 ${m % 60}분 뒤` : `${h}시간 뒤`;
+  return m % 60 ? t("g2Hud.inHourMin", { h, m: m % 60 }) : t("g2Hud.inHour", { h });
 };
 
 /** 오늘·내일 일정. null(옛 core)이면 빈 글 — 칸을 숨긴다 */
 export function agendaHtml(items: readonly AgendaItem[] | null, now: number): string {
   if (items === null) return "";
-  const head = `<h2 class="sec__title">오늘·내일 일정</h2>`;
+  const head = `<h2 class="sec__title">${t("g2Hud.agendaTitle")}</h2>`;
   const rows = agendaRows(items, now).filter((r) => r.day !== "other");
-  if (!rows.length) return `${head}<p class="empty">오늘·내일 일정이 없어요.</p>`;
+  if (!rows.length) return `${head}<p class="empty">${t("g2Hud.agendaEmpty")}</p>`;
   const group = (day: "today" | "tomorrow", name: string) => {
     const rs = rows.filter((r) => r.day === day);
     if (!rs.length) return "";
     return `<h3 class="day">${name}</h3><ul class="agenda">${rs
       .map((r) => {
-        const time = r.allDay ? "종일" : `${hm(r.s)}${r.e > r.s ? `–${hm(r.e)}` : ""}`;
+        const time = r.allDay ? t("g2Hud.allDay") : `${hm(r.s)}${r.e > r.s ? `–${hm(r.e)}` : ""}`;
         // 종일 일정은 「지금」으로 칠하지 않는다(하루 내내 강조되면 진행 중 회의가 묻힌다)
         const state = r.allDay && r.state === "now" ? "allday" : r.state;
         const badge =
           state === "now"
-            ? `<span class="tag tag--now">지금 · ${hm(r.e)}까지</span>`
+            ? `<span class="tag tag--now">${t("g2Hud.nowUntil", { time: hm(r.e) })}</span>`
             : r.state === "next"
-              ? `<span class="tag tag--next">다음 · ${untilText(r.s - now)}</span>`
+              ? `<span class="tag tag--next">${t("g2Hud.nextIn", { until: untilText(r.s - now) })}</span>`
               : r.state === "ended"
-                ? `<span class="tag tag--ended">끝남</span>`
+                ? `<span class="tag tag--ended">${t("g2Hud.ended")}</span>`
                 : "";
         return `<li class="ev ev--${state}"><span class="ev__time">${time}</span><span class="ev__title">${esc(r.title)}</span>${badge}</li>`;
       })
       .join("")}</ul>`;
   };
-  return head + group("today", "오늘") + group("tomorrow", "내일");
+  return head + group("today", t("g2Hud.today")) + group("tomorrow", t("g2Hud.tomorrowFull"));
 }
 
 const INTERVALS = [0, 1, 2, 3, 5, 10, 15, 30, 60];
 const SECS = [3, 5, 8, 10, 15, 20, 30, 45, 60];
-const intervalText = (m: number) => (m <= 0 ? "제한 없음" : `${m}분에 1개`);
+const secs = (n: number) => t("g2Hud.secs", { n });
+const intervalText = (m: number) => (m <= 0 ? t("g2Hud.noLimit") : t("g2Hud.perMin", { count: m }));
 function select(key: string, value: number, choices: number[], text: (n: number) => string, disabled: boolean): string {
   const all = choices.includes(value) ? choices : [...choices, value].sort((a, b) => a - b);
   return `<select data-set="${key}" id="set-${key}"${disabled ? " disabled" : ""}>${all.map((n) => `<option value="${n}"${n === value ? " selected" : ""}>${esc(text(n))}</option>`).join("")}</select>`;
@@ -458,27 +484,28 @@ function select(key: string, value: number, choices: number[], text: (n: number)
 const toggle = (key: string, on: boolean, disabled: boolean) =>
   `<input type="checkbox" role="switch" class="switch" data-set="${key}" id="set-${key}"${on ? " checked" : ""}${disabled ? " disabled" : ""}>`;
 
-export const OLD_CORE_TEXT = "OTTO를 새로 고쳐야 설정을 바꿀 수 있어요.";
+/** 옛 core 안내(시험이 이 글로 찾는다 — 언어마다 다르니 함수) */
+export const oldCoreText = () => t("g2Hud.oldCore");
 
 /** 설정 시트 몸통. settings 가 없으면 안내 글 */
 export function sheetHtml(s: G2Settings | null, ready: boolean, phoneMic = false): string {
-  const help = `<p class="help">안경 조작: 힌트가 보일 때 한 번 누르면 담기, 아니면 한 번 누르면 날짜·시간·연결 줄. 두 번 누르면 앱을 끕니다. 마이크는 앱이 켜져 있는 동안 늘 켜져 있어요.</p>`;
+  const help = `<p class="help">${t("g2Hud.glassesHelp")}</p>`;
   const mic = micHtml(phoneMic);
-  if (!s) return `${mic}<p class="sheet__note">${ready ? OLD_CORE_TEXT : "OTTO에 연결되면 설정을 바꿀 수 있어요."}</p>${help}`;
+  if (!s) return `${mic}<p class="sheet__note">${ready ? oldCoreText() : t("g2Hud.notConnected")}</p>${help}`;
   const off = !ready;
   const row = (key: string, name: string, desc: string, control: string) =>
     `<label class="row" for="set-${key}"><span class="row__text"><span class="row__name">${name}</span>${desc ? `<span class="row__desc">${desc}</span>` : ""}</span>${control}</label>`;
   return `
-    <h3 class="group">안경 화면</h3>
-    ${row("screenSec", "누르면 보이는 시간", "한 번 누르면 날짜·시간·연결 줄이 이만큼", select("screenSec", s.screenSec, SECS, (n) => `${n}초`, off))}
-    ${row("screenAlways", "위쪽 줄 늘 켜 두기", "날짜·시간·비 소식·연결을 계속", toggle("screenAlways", s.screenAlways, off))}
-    <h3 class="group">힌트</h3>
-    ${row("glasses", "안경에 힌트 띄우기", "끄면 OTTO 웹 기록에만 남아요", toggle("glasses", s.hints.glasses, off))}
-    ${row("intervalMin", "힌트 빈도", "", select("intervalMin", s.hints.intervalMin, INTERVALS, intervalText, off))}
-    ${row("showSec", "힌트 보이는 시간", "", select("showSec", s.hints.showSec, SECS, (n) => `${n}초`, off))}
+    <h3 class="group">${t("g2Hud.groupScreen")}</h3>
+    ${row("screenSec", t("g2Hud.screenSecName"), t("g2Hud.screenSecDesc"), select("screenSec", s.screenSec, SECS, secs, off))}
+    ${row("screenAlways", t("g2Hud.screenAlwaysName"), t("g2Hud.screenAlwaysDesc"), toggle("screenAlways", s.screenAlways, off))}
+    <h3 class="group">${t("g2Hud.groupHints")}</h3>
+    ${row("glasses", t("g2Hud.hintGlassesName"), t("g2Hud.hintGlassesDesc"), toggle("glasses", s.hints.glasses, off))}
+    ${row("intervalMin", t("g2Hud.hintIntervalName"), "", select("intervalMin", s.hints.intervalMin, INTERVALS, intervalText, off))}
+    ${row("showSec", t("g2Hud.hintShowName"), "", select("showSec", s.hints.showSec, SECS, secs, off))}
     ${langsHtml(s, off)}
     ${mic}
-    ${off ? `<p class="sheet__note">OTTO와 끊겨 있어요 — 다시 붙으면 바꿀 수 있어요.</p>` : ""}
+    ${off ? `<p class="sheet__note">${t("g2Hud.offNote")}</p>` : ""}
     ${help}`;
 }
 
@@ -488,8 +515,8 @@ export function sheetHtml(s: G2Settings | null, ready: boolean, phoneMic = false
  */
 export function micHtml(phoneMic: boolean): string {
   return `
-    <h3 class="group">마이크</h3>
-    <label class="row" for="set-mic"><span class="row__text"><span class="row__name">폰 마이크로 듣기</span><span class="row__desc">화상회의처럼 스피커 소리를 받아쓸 때 — 폰을 소리 나는 곳 가까이 두세요. 끝나면 꺼 주세요(켜 둔 동안 안경 마이크는 안 써요).</span></span><input type="checkbox" role="switch" class="switch" data-mic id="set-mic"${phoneMic ? " checked" : ""}></label>`;
+    <h3 class="group">${t("g2Hud.groupMic")}</h3>
+    <label class="row" for="set-mic"><span class="row__text"><span class="row__name">${t("g2Hud.phoneMicName")}</span><span class="row__desc">${t("g2Hud.phoneMicDesc")}</span></span><input type="checkbox" role="switch" class="switch" data-mic id="set-mic"${phoneMic ? " checked" : ""}></label>`;
 }
 
 /** 들릴 수 있는 언어(0.5.0~): 여러 개 고르는 칩. 옛 core(후보 없음)면 칸 없음 */
@@ -504,44 +531,47 @@ export function langsHtml(s: G2Settings, disabled: boolean): string {
     )
     .join("");
   return `
-    <h3 class="group">들릴 수 있는 언어</h3>
-    <p class="chips__help">고른 언어 쪽으로 받아써요(여러 개). 고르지 않은 말은 잘 안 잡혀요. 다음 말부터 바뀌어요.</p>
+    <h3 class="group">${t("g2Hud.groupLangs")}</h3>
+    <p class="chips__help">${t("g2Hud.langsHelp")}</p>
     <div class="chips">${chips}</div>`;
 }
 
-const GLASSES: Record<string, string> = { connected: "연결됨", connecting: "연결 중", disconnected: "끊김", connectionFailed: "연결 실패", none: "-" };
-const WAKE: Record<WakeState, string> = { on: "켜짐(화면 안 꺼짐)", off: "꺼짐", unsupported: "이 앱에서 안 됨", error: "실패" };
-const LOC_START: Record<string, string> = { none: "1분마다 묻기", ok: "연속 받기 켜짐", refused: "거절됨", error: "오류" };
+// 언어가 바뀔 수 있어 부를 때마다 만든다
+const GLASSES = (): Record<string, string> => ({ connected: t("g2Hud.gConnected"), connecting: t("g2Hud.gConnecting"), disconnected: t("g2Hud.gDisconnected"), connectionFailed: t("g2Hud.gFailed"), none: "-" });
+const WAKE = (): Record<WakeState, string> => ({ on: t("g2Hud.wakeOn"), off: t("g2Hud.wakeOff"), unsupported: t("g2Hud.wakeUnsupported"), error: t("g2Hud.wakeError") });
+const LOC_START = (): Record<string, string> => ({ none: t("g2Hud.locNone"), ok: t("g2Hud.locOk"), refused: t("g2Hud.locRefused"), error: t("g2Hud.locError") });
 const label = (b: G2Build) => `${b.version} (${b.sha}${b.dirty ? "+" : ""})`;
 
 /** 진단: 0.2.x 폰 화면의 숫자를 그대로 */
 export function diagHtml(v: View): string {
   const rows: [string, string][] = [
-    ["듣기 시작", v.since ? new Date(v.since).toLocaleTimeString("ko-KR", { hour12: false, timeZone: ownerTimeZone() }) : "-"],
-    ["마이크", `${v.micOn ? "켜짐" : v.micFails ? `못 켬(${v.micFails}번)` : "켜는 중"} · ${v.micSource === "phone" ? "폰" : "안경"}${v.heardSource ? ` (들어오는 소리: ${v.heardSource === "phone" ? "폰" : v.heardSource === "glasses" ? "안경" : v.heardSource})` : ""}`],
-    ["받은 소리", `${min(v.audioMs)} (${v.frames}조각)`],
-    ["못 보내 모아 둔 소리", `${min(v.bufferedMs)}${v.droppedMs ? ` · 넘쳐서 버림 ${min(v.droppedMs)}` : ""}`],
-    ["밀려서 건너뜀", min(v.skippedMs)],
-    ["왕복 시간", v.rttMs === null ? "-" : `${v.rttMs}ms`],
-    ["OTTO 연결", v.link.kind === "ready" ? "연결됨" : v.link.kind === "down" ? `끊김 · ${v.link.reason}` : v.link.kind === "replaced" ? "다른 기기로 넘어감" : v.link.kind === "pair" ? "연결 번호 기다림" : "연결 중"],
-    ["글라스 연결", `${GLASSES[v.device.glasses ?? ""] ?? v.device.glasses ?? "-"}${v.device.inCase ? " · 케이스 안" : ""}`],
-    ["글라스 배터리", v.device.battery === undefined ? "-" : `${v.device.battery}%${v.device.charging ? " (충전 중)" : ""}`],
-    ["착용", v.device.wearing === undefined ? "-" : v.device.wearing ? "예" : "아니요"],
-    ["화면 꺼짐 막기", WAKE[v.wake]],
+    [t("g2Hud.dListenSince"), v.since ? new Date(v.since).toLocaleTimeString(language() === "ko" ? "ko-KR" : "en-US", { hour12: false, timeZone: ownerTimeZone() }) : "-"],
+    [t("g2Hud.dMic"), `${v.micOn ? t("g2Hud.on") : v.micFails ? t("g2Hud.micFailedN", { count: v.micFails }) : t("g2Hud.starting")} · ${v.micSource === "phone" ? t("g2Hud.phone") : t("g2Hud.glasses")}${v.heardSource ? t("g2Hud.heardFrom", { src: v.heardSource === "phone" ? t("g2Hud.phone") : v.heardSource === "glasses" ? t("g2Hud.glasses") : v.heardSource }) : ""}`],
+    [t("g2Hud.dAudio"), t("g2Hud.frames", { time: min(v.audioMs), n: v.frames })],
+    [t("g2Hud.dBuffered"), `${min(v.bufferedMs)}${v.droppedMs ? t("g2Hud.dropped", { time: min(v.droppedMs) }) : ""}`],
+    [t("g2Hud.dSkipped"), min(v.skippedMs)],
+    [t("g2Hud.dRtt"), v.rttMs === null ? "-" : `${v.rttMs}ms`],
+    [t("g2Hud.dLink"), v.link.kind === "ready" ? t("g2Hud.gConnected") : v.link.kind === "down" ? t("g2Hud.downReason", { reason: v.link.reason }) : v.link.kind === "replaced" ? t("g2Hud.replaced") : v.link.kind === "pair" ? t("g2Hud.waitPair") : t("g2Hud.connecting")],
+    [t("g2Hud.dGlasses"), `${GLASSES()[v.device.glasses ?? ""] ?? v.device.glasses ?? "-"}${v.device.inCase ? t("g2Hud.inCaseTail") : ""}`],
+    [t("g2Hud.dBattery"), v.device.battery === undefined ? "-" : `${v.device.battery}%${v.device.charging ? t("g2Hud.chargingTail") : ""}`],
+    [t("g2Hud.dWearing"), v.device.wearing === undefined ? "-" : v.device.wearing ? t("g2Hud.yes") : t("g2Hud.no")],
+    [t("g2Hud.dWake"), WAKE()[v.wake]],
     [
-      "위치",
-      `${LOC_START[v.loc.start] ?? v.loc.start} · 받음 ${v.loc.fixes} · 빈 답 ${v.loc.empty} · 보냄 ${v.loc.sent} · 모아 둠 ${v.loc.buffered}${v.loc.lastFixAt ? ` · 마지막 ${hm(v.loc.lastFixAt)}` : ""}${v.loc.err ? ` · ${v.loc.err}` : ""}`,
+      t("g2Hud.dLocation"),
+      `${t("g2Hud.locLine", { start: LOC_START()[v.loc.start] ?? v.loc.start, fixes: v.loc.fixes, empty: v.loc.empty, sent: v.loc.sent, buffered: v.loc.buffered })}${v.loc.lastFixAt ? t("g2Hud.locLast", { time: hm(v.loc.lastFixAt) }) : ""}${v.loc.err ? ` · ${v.loc.err}` : ""}`,
     ],
-    ["기기", v.deviceId.slice(0, 11)],
-    ["버전", `${label(v.build)}${v.versionNote ? ` · ${v.versionNote}` : ""}${v.link.kind === "ready" && v.link.newer ? ` → 새 설치 판 ${label(v.link.newer)} 있음(허브에서 Install)` : ""}`],
+    [t("g2Hud.dDevice"), v.deviceId.slice(0, 11)],
+    [t("g2Hud.dVersion"), `${label(v.build)}${v.versionNote ? ` · ${v.versionNote}` : ""}${v.link.kind === "ready" && v.link.newer ? t("g2Hud.newerInstall", { build: label(v.link.newer) }) : ""}`],
   ];
-  if (v.created !== 0) rows.push(["화면 오류", String(v.created)]);
+  if (v.created !== 0) rows.push([t("g2Hud.dScreenErrors"), String(v.created)]);
   return `<dl>${rows.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>`;
 }
 
 const GEAR = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
 
 // 색은 OTTO 웹 어두운 토큰(apps/web/src/styles.css)과 같게 — 안경과 함께 쓰는 화면이라 어두운 바탕만.
+// 스위치(.switch): 눌림 칸은 56×44, 그림은 가운데 52×32. 가로로 돌리면(@media landscape) 자막 왼쪽, 힌트·일정 오른쪽.
+// 진단 접기 글(펼치기·접기)은 언어를 따라 diagCss() 가 따로 넣는다.
 const CSS = `
   :root {
     color-scheme: dark;
@@ -629,8 +659,7 @@ const CSS = `
   .diag { border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
   .diag summary { min-height: 48px; display: flex; align-items: center; padding: 0 16px; font-size: 16px; color: var(--text-2); cursor: pointer; list-style: none; }
   .diag summary::-webkit-details-marker { display: none; }
-  .diag summary::after { content: "펼치기"; margin-left: auto; font-size: 14px; color: var(--text-3); }
-  .diag[open] summary::after { content: "접기"; }
+  .diag summary::after { margin-left: auto; font-size: 14px; color: var(--text-3); }
   .diag dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0; padding: 0 16px 16px; font-size: 14px; }
   .diag dt { color: var(--text-3); }
   .diag dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -658,7 +687,6 @@ const CSS = `
   .row__desc { font-size: 14px; color: var(--text-3); }
   .row select { min-height: 44px; min-width: 7.5em; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-2); font-size: 16px; }
   .row select:disabled, .switch:disabled { opacity: .5; }
-  /* 스위치: 눌림 칸은 56×44, 그림은 가운데 52×32 */
   .switch { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 56px; height: 44px; margin: 0; background: transparent; border: 0; cursor: pointer; }
   .switch::before { content: ""; position: absolute; left: 2px; top: 6px; width: 52px; height: 32px; border-radius: 16px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border-strong); transition: background .15s; }
   .switch::after { content: ""; position: absolute; left: 6px; top: 10px; width: 24px; height: 24px; border-radius: 50%; background: var(--text-2); transition: transform .15s; }
@@ -666,7 +694,6 @@ const CSS = `
   .switch:checked::after { transform: translateX(20px); background: #fff; }
   .sheet__note { margin: 8px 0; padding: 12px 14px; border-radius: 12px; background: var(--amber-soft); color: var(--amber); font-size: 16px; }
   .help { margin: 16px 0 0; font-size: 14px; color: var(--text-3); line-height: 1.55; }
-  /* 가로로 돌리면 자막 왼쪽, 힌트·일정 오른쪽 */
   @media (orientation: landscape) and (min-width: 600px) {
     .grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
     .caps-wrap { position: sticky; top: 64px; }

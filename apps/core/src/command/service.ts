@@ -24,6 +24,7 @@ import type { RecordCalItem } from "../records/calendar-items.ts";
 import type { Todo } from "../todos/store.ts";
 import { describeRepeat } from "../todos/repeat.ts";
 import { parseCommand, type CommandIntent } from "./parse.ts";
+import { language, t } from "../i18n.ts";
 
 export type CommandVia = "glass" | "phone" | "input";
 export const COMMAND_VIAS: readonly CommandVia[] = ["glass", "phone", "input"];
@@ -136,6 +137,7 @@ export interface CommandDeps {
 const WRITE_KINDS: ReadonlySet<CommandIntent["kind"]> = new Set(["calendar_add", "todo_add", "record", "project_create", "goal_add"]);
 
 /** 반복 규칙 → 알림 글(「매주 월요일」) */
+// i18n-ignore — describeRepeat 의 한국어 글(todos/repeat.ts)을 다듬는 정규식
 const repeatLabel = (rule: string) => describeRepeat(rule).replace(/^매주 ([월화수목금토일])$/, "매주 $1요일");
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -160,17 +162,17 @@ function googleBlockStart(block: string, range: { start: string; end: string }):
 /** 기록 일정 한 줄 — Google 도구 글과 같은 첫 줄 꼴(「12월 8일 (화) 21:00 ~ 22:00  제목」), 줄 하나(시각·제목만) */
 function recordBlock(it: RecordCalItem, day: string): { start: string; text: string } {
   const [, mo, d] = day.split("-").map(Number);
-  const wd = "일월화수목금토"[new Date(`${day}T00:00:00Z`).getUTCDay()];
-  const head = `${mo}월 ${d}일 (${wd})`;
-  const title = it.summary ?? "(제목 없음)";
+  const wd = t("coreAgent.recWeekdays").split(" ")[new Date(`${day}T00:00:00Z`).getUTCDay()]!;
+  const head = t("coreAgent.recHead", { mo: mo!, d: d!, wd });
+  const title = it.summary ?? t("coreAgent.untitled");
   const hm = (iso: string | null | undefined) => (iso ? localHm(Date.parse(iso)) : "");
   const s = it.start?.dateTime;
-  if (!s) return { start: "00:00", text: `${head} 종일  ${title}` };
+  if (!s) return { start: "00:00", text: t("coreAgent.recAllDay", { head, title }) };
   const startDay = localDay(Date.parse(s));
   const e = it.end?.dateTime;
   const range = e ? ` ~ ${hm(e)}` : "";
   // 여러 날 일정은 그날 앞서 시작했을 수 있다 — 시작 날짜를 그대로 밝힌다
-  const h = startDay === day ? head : `${Number(startDay.slice(5, 7))}월 ${Number(startDay.slice(8, 10))}일`;
+  const h = startDay === day ? head : t("coreAgent.recStartDay", { mo: Number(startDay.slice(5, 7)), d: Number(startDay.slice(8, 10)) });
   return { start: startDay === day ? hm(s) : "00:00", text: `${h} ${hm(s)}${range}  ${title}` };
 }
 
@@ -182,10 +184,12 @@ function recordBlock(it: RecordCalItem, day: string): { start: string; text: str
 function mergeCalendarText(r: ToolResult | null, records: { day: string; item: RecordCalItem }[], range: { start: string; end: string }, when: string): string | null {
   const gText = r ? textOf(r) : "";
   const gFail = !r || !!r.isError;
+  // i18n-ignore — Google 도구 글(connectors)의 머리를 알아보는 표지
   const authLost = !r || gText.startsWith("Google 다시 연결 필요");
-  if (gFail && !records.length) return authLost ? `${when} 일정 없어요` : null;
+  if (gFail && !records.length) return authLost ? t("coreAgent.calNoEvents", { when }) : null;
   const blocks: { start: string; text: string }[] = [];
   if (!gFail) {
+    // i18n-ignore — Google 도구 글(connectors)의 「없음」 표지
     for (const b of gText.split(/\n(?=\S)/)) if (b.trim() && !b.startsWith("(해당 기간에 일정 없음)")) blocks.push({ start: googleBlockStart(b, range), text: b });
   }
   // 기록 일정은 날마다 펼친 것 — 여러 날 일정은 날마다 같은 줄이 나오니 한 번만(기간 읽기, H4-1)
@@ -198,16 +202,17 @@ function mergeCalendarText(r: ToolResult | null, records: { day: string; item: R
   }
   // 같은 시각이면 넣은 차례 그대로(Google 먼저)
   const sorted = blocks.map((b, i) => ({ b, i })).sort((a, c) => (a.b.start < c.b.start ? -1 : a.b.start > c.b.start ? 1 : a.i - c.i)).map((x) => x.b.text);
-  if (!sorted.length) return "(해당 기간에 일정 없음)";
-  return gFail && !authLost ? `${sorted.join("\n")}\n(Google 일정은 못 읽었어요)` : sorted.join("\n");
+  if (!sorted.length) return t("coreAgent.calNoneInRange");
+  return gFail && !authLost ? `${sorted.join("\n")}\n${t("coreAgent.calGoogleFailed")}` : sorted.join("\n");
 }
 
 const textOf = (r: ToolResult) => r.content.map((c) => c.text).join("\n").trim();
 
 /** 날짜 있는 할 일 읽기 한 줄(todos/tools.ts todo_list 줄과 같은 꼴) */
-function todoLine(t: Todo): string {
-  const bits = [[t.dueDate, t.dueTime].filter(Boolean).join(" ") ? `마감 ${[t.dueDate, t.dueTime].filter(Boolean).join(" ")}` : "", t.repeatText ? `반복 ${t.repeatText}` : "", t.projectName ? `프로젝트 ${t.projectName}` : ""].filter(Boolean);
-  return `- [${t.id}] ${t.title}${bits.length ? ` — ${bits.join(" · ")}` : ""}`;
+function todoLine(x: Todo): string {
+  const due = [x.dueDate, x.dueTime].filter(Boolean).join(" ");
+  const bits = [due ? t("coreAgent.todoDue", { due }) : "", x.repeatText ? t("coreAgent.todoRepeatBit", { repeat: x.repeatText }) : "", x.projectName ? t("coreAgent.todoProject", { name: x.projectName }) : ""].filter(Boolean);
+  return `- [${x.id}] ${x.title}${bits.length ? ` — ${bits.join(" · ")}` : ""}`;
 }
 
 /** 기간의 날들(양 끝 포함, 최대 62일) */
@@ -361,31 +366,31 @@ export class CommandService {
     switch (intent.kind) {
       case "calendar_add": {
         const w = await viaTool(CALENDAR_TOOL, { title: intent.title, start: intent.time ? `${intent.date}T${intent.time}` : intent.date });
-        return w && { ...w, notice: `${intent.when} ${intent.title} 넣었어요` };
+        return w && { ...w, notice: t("coreAgent.calAdded", { when: intent.when, title: intent.title }) };
       }
       case "todo_add": {
         const w = await viaTool(TODO_ADD_TOOL, { title: intent.title, ...(intent.date ? { due_date: intent.date } : {}), ...(intent.time && intent.date ? { due_time: intent.time } : {}), ...(intent.repeat ? { repeat: intent.repeat } : {}) });
         if (!w) return null;
         // 출처 command(todos/tools.ts todoActions — payload.via 는 저장 칸이 아니라 출처 표시)
         const payload = { ...(w.proposal.payload as object), via: "command" };
-        return { action: w.action, proposal: { ...w.proposal, payload }, notice: `${intent.when ? `${intent.when} ` : ""}${intent.repeat ? `${repeatLabel(intent.repeat)} 반복 ` : ""}할 일 「${intent.title}」 넣었어요` };
+        return { action: w.action, proposal: { ...w.proposal, payload }, notice: t("coreAgent.todoAdded", { when: intent.when ? t("coreAgent.todoWhen", { when: intent.when }) : "", repeat: intent.repeat ? t("coreAgent.todoRepeat", { label: repeatLabel(intent.repeat) }) : "", title: intent.title }) };
       }
       case "record":
         if (!this.d.approvals.action(ACTION_RECORD_LINE)) return null;
-        return { action: ACTION_RECORD_LINE, proposal: { summary: `기록 한 줄: ${cut(intent.text, 60)}`, detail: intent.text, payload: { text: intent.text } } };
+        return { action: ACTION_RECORD_LINE, proposal: { summary: t("coreAgent.recordSummary", { text: cut(intent.text, 60) }), detail: intent.text, payload: { text: intent.text } } };
       case "goal_add":
         if (!this.d.approvals.action(ACTION_GOAL_ADD)) return null;
         // 알림 글은 실행 결과(세는 법 한 줄 — 초안은 실행 때 정해진다)로: notice 를 주지 않으면 행동 선언의 notice 가 쓰인다
         return {
           action: ACTION_GOAL_ADD,
-          proposal: { summary: `${intent.when} 목표 만들기: ${cut(intent.text, 60)}`, detail: "세는 법은 문장에서 정해요(못 세면 완료 체크)", payload: { text: intent.text, level: intent.level, date: intent.date, when: intent.when } },
+          proposal: { summary: t("coreAgent.goalSummary", { when: intent.when, text: cut(intent.text, 60) }), detail: t("coreAgent.goalDetail"), payload: { text: intent.text, level: intent.level, date: intent.date, when: intent.when } },
         };
       case "project_create":
         if (!this.d.approvals.action(ACTION_PROJECT_CREATE)) return null;
         return {
           action: ACTION_PROJECT_CREATE,
-          proposal: { summary: `프로젝트 만들기: ${intent.name}`, detail: "코드 없는 프로젝트(저장소는 나중에 붙일 수 있어요)", payload: { name: intent.name } },
-          notice: `프로젝트 「${intent.name}」 만들었어요`,
+          proposal: { summary: t("coreAgent.projectSummary", { name: intent.name }), detail: t("coreAgent.projectDetail"), payload: { name: intent.name } },
+          notice: t("coreAgent.projectCreated", { name: intent.name }),
         };
       default:
         return null;
@@ -429,7 +434,7 @@ export class CommandService {
         failed = false;
       }
     }
-    const summary = intent.kind === "calendar_read" ? `${intent.when} 일정 보기` : "오늘 할 일 보기";
+    const summary = intent.kind === "calendar_read" ? t("coreAgent.calReadSummary", { when: intent.when }) : t("coreAgent.todayTodosSummary");
     return this.saveRead({ spoken, i, action: `${ref.group}.${ref.name}`, summary, args, text, failed });
   }
 
@@ -444,8 +449,8 @@ export class CommandService {
     }
     if (list === null) return { status: "unknown", notice: "" };
     const span = end === intent.date ? intent.date : `${intent.date}~${end}`;
-    const text = [`${intent.when}(${span}) 할 일 ${list.length}개`, ...(list.length ? list.map(todoLine) : ["(없음)"])].join("\n");
-    return this.saveRead({ spoken, i, action: `${TODO_LIST_TOOL.group}.${TODO_LIST_TOOL.name}`, summary: `${intent.when} 할 일 보기`, args: { start: intent.date, end }, text, failed: false });
+    const text = [t("coreAgent.todosDueHead", { when: intent.when, span, count: list.length }), ...(list.length ? list.map(todoLine) : [t("coreAgent.none")])].join("\n");
+    return this.saveRead({ spoken, i, action: `${TODO_LIST_TOOL.group}.${TODO_LIST_TOOL.name}`, summary: t("coreAgent.todosDueSummary", { when: intent.when }), args: { start: intent.date, end }, text, failed: false });
   }
 
   /** 읽기 결과를 command_runs(done·reversible 0)·감사 로그·버스에 남긴다 */
@@ -478,7 +483,7 @@ export class CommandService {
    */
   async runWrite(w: { utterance: string; via: CommandVia; wake: boolean; action: string; proposal: ProposalText; notice?: string; threadId?: string | null }): Promise<CommandOutcome> {
     const reg = this.d.approvals.action(w.action);
-    if (!reg || reg.kind !== "write") throw new CommandError("bad_request", `선언되지 않은 쓰기 행동: ${w.action}`);
+    if (!reg || reg.kind !== "write") throw new CommandError("bad_request", `선언되지 않은 쓰기 행동: ${w.action}`); // i18n-ignore — 개발자 오류(코드가 잘못 부름)
     const actor = actorOf(w.wake, w.via);
     // 되돌릴 수 있나는 payload 로 본다(참석자 있는 일정 만들기 = 초대 메일 → 되돌릴 수 없음 → 확인 카드)
     const reversible = reversibleFor(reg, w.proposal.payload);
@@ -494,14 +499,14 @@ export class CommandService {
       out = await reg.execute!(payload);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      const notice = `못 했어요 — ${cut(summary, 40)}: ${cut(msg, 80)}`;
+      const notice = t("coreAgent.failed", { what: `${cut(summary, 40)}: ${cut(msg, 80)}` });
       const run = this.insert({ utterance: w.utterance, via: w.via, wake: true, action: reg.id, kind: "write", summary, notice, args: payload, result: { text: msg }, reversible: true, status: "failed", decidedBy: "wake", threadId: w.threadId ?? null });
       this.d.repo.audit(actor, "command.failed", reg.id, { runId: run.id, decided_by: "wake", via: w.via, summary, error: cut(msg, 300) });
       this.publish(run);
       await this.tell({ kind: "command", title: notice, url: COMMAND_URL, tag: `otto-command-${run.id}`, ref: `command:${run.id}`, glass: notice });
       return { status: "failed", notice, run, told: true };
     }
-    const notice = w.notice ?? reg.notice?.(payload, out) ?? `${summary} — 했어요`;
+    const notice = w.notice ?? reg.notice?.(payload, out) ?? t("coreAgent.done", { summary });
     const run = this.insert({ utterance: w.utterance, via: w.via, wake: true, action: reg.id, kind: "write", summary, notice, args: payload, result: out, reversible: true, status: "done", decidedBy: "wake", threadId: w.threadId ?? null });
     this.d.repo.audit(actor, "command.executed", reg.id, { runId: run.id, decided_by: "wake", via: w.via, utterance: cut(w.utterance, 200), summary, result: out.text });
     this.publish(run);
@@ -511,7 +516,7 @@ export class CommandService {
       url: COMMAND_URL,
       tag: `otto-command-${run.id}`,
       ref: `command:${run.id}`,
-      actions: [{ action: "undo", title: "되돌리기", post: `/api/commands/${run.id}/undo` }],
+      actions: [{ action: "undo", title: t("coreAgent.undo"), post: `/api/commands/${run.id}/undo` }],
       glass: notice,
     });
     return { status: "done", notice, run, told: true };
@@ -525,7 +530,7 @@ export class CommandService {
       a = await this.d.approvals.propose({ source: "agent", threadId: w.threadId ?? null, action: reg.id, summary, detail, payload });
     } catch (e) {
       if (!(e instanceof ApprovalError)) throw e;
-      const notice = `못 했어요 — ${cut(e.message, 100)}`;
+      const notice = t("coreAgent.failed", { what: cut(e.message, 100) });
       const run = this.insert({ utterance: w.utterance, via: w.via, wake: w.wake, action: reg.id, kind: "write", summary, notice, args: payload, result: { text: e.message }, reversible, status: "failed", decidedBy: null, threadId: w.threadId ?? null });
       this.d.repo.audit(actor, "command.failed", reg.id, { runId: run.id, via: w.via, summary, error: e.message });
       this.publish(run);
@@ -534,7 +539,7 @@ export class CommandService {
     // 정책 auto_approve 면 승인 서비스가 실행까지 했다
     const ran = a.status === "auto_approved";
     const status: RunStatus = ran ? (a.execStatus === "succeeded" ? "done" : "failed") : "asked";
-    const notice = ran ? `${summary} — ${a.execStatus === "succeeded" ? "했어요" : "못 했어요"}` : `확인 카드를 올렸어요 — ${summary}`;
+    const notice = ran ? (a.execStatus === "succeeded" ? t("coreAgent.done", { summary }) : t("coreAgent.doneFailed", { summary })) : t("coreAgent.asked", { summary });
     const run = this.insert({
       utterance: w.utterance,
       via: w.via,
@@ -559,14 +564,14 @@ export class CommandService {
   /** 되돌리기 하나(알림의 「되돌리기」·API). done 이고 되돌릴 수 있는 것만 */
   async undo(id: number, actor = "me"): Promise<CommandOutcome> {
     const run = this.get(id);
-    if (!run) throw new CommandError("not_found", `명령 ${id}번이 없어요`);
-    if (run.status !== "done" || !run.reversible) throw new CommandError("conflict", run.status === "undone" ? "이미 되돌렸어요" : "되돌릴 수 없는 명령이에요");
+    if (!run) throw new CommandError("not_found", t("coreAgent.errNoCommand", { id }));
+    if (run.status !== "done" || !run.reversible) throw new CommandError("conflict", run.status === "undone" ? t("coreAgent.errAlreadyUndone") : t("coreAgent.errNotReversible"));
     const reg = this.d.approvals.action(run.action);
-    if (!reg?.undo) throw new CommandError("conflict", "되돌리기 함수가 없는 행동이에요");
+    if (!reg?.undo) throw new CommandError("conflict", t("coreAgent.errNoUndo"));
     // 동시에 두 번 누르면 하나만(먼저 done → undone 으로 잡는다)
     const at = this.iso();
     const claim = this.d.repo.db.prepare("UPDATE command_runs SET status = 'undone', undone_at = ? WHERE id = ? AND status = 'done'").run(at, id);
-    if (!claim.changes) throw new CommandError("conflict", "이미 되돌렸어요");
+    if (!claim.changes) throw new CommandError("conflict", t("coreAgent.errAlreadyUndone"));
     let said: string;
     try {
       said = (await reg.undo(run.args, run.result ?? { text: "" })) || "";
@@ -574,10 +579,13 @@ export class CommandService {
       const msg = e instanceof Error ? e.message : String(e);
       this.d.repo.db.prepare("UPDATE command_runs SET status = 'done', undone_at = NULL WHERE id = ?").run(id);
       this.d.repo.audit(actor, "command.undo_failed", run.action, { runId: id, error: cut(msg, 300) });
-      throw new CommandError("conflict", `되돌리지 못했어요: ${cut(msg, 120)}`);
+      throw new CommandError("conflict", t("coreAgent.errUndoFailed", { msg: cut(msg, 120) }));
     }
     // 「… 넣었어요 — 세는 법 한 줄」(목표 — H4-1)처럼 뒤에 덧붙은 설명도 뗀다
-    const notice = `되돌렸어요 — ${run.notice.replace(/\s*(넣었어요|만들었어요|했어요)(?:\s+—\s.*)?$/, "") || run.summary}`;
+    // i18n-ignore — 한국어 알림 끝말 떼기(영어 알림은 아래 줄)
+    let what = run.notice.replace(/\s*(넣었어요|만들었어요|했어요)(?:\s+—\s.*)?$/, "");
+    if (language() === "en") what = what.replace(/^(?:Added (?:to-do )?|Created project )/, "").replace(/ — done$/, "");
+    const notice = t("coreAgent.undone", { what: what || run.summary });
     this.d.repo.db.prepare("UPDATE command_runs SET undo_json = ? WHERE id = ?").run(JSON.stringify({ text: said || notice, at }), id);
     this.d.repo.audit(actor, "command.undone", run.action, { runId: id, decided_by: actor, summary: run.summary });
     const after = this.get(id)!;
@@ -595,7 +603,7 @@ export class CommandService {
     const r = this.d.repo.db.prepare("SELECT id FROM command_runs WHERE status = 'done' AND reversible = 1 AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1").get(since) as { id: number } | undefined;
     if (r) return this.undo(r.id, actor);
     const older = this.d.repo.db.prepare("SELECT 1 AS x FROM command_runs WHERE status = 'done' AND reversible = 1 LIMIT 1").get();
-    return { status: "nothing", notice: older ? "되돌릴 명령이 없어요 — 들은 것 화면에서 골라 주세요" : "되돌릴 명령이 없어요" };
+    return { status: "nothing", notice: older ? t("coreAgent.nothingToUndoOlder") : t("coreAgent.nothingToUndo") };
   }
 
   /**
@@ -611,7 +619,7 @@ export class CommandService {
     let result: ExecOutcome | null = null;
     if (a.status === "denied" || a.status === "expired" || a.status === "withdrawn") {
       status = "failed";
-      notice = "거절했어요";
+      notice = t("coreAgent.denied");
     } else if (a.execStatus === "succeeded") {
       status = "done";
       result = a.execResult;
@@ -623,8 +631,8 @@ export class CommandService {
     if (!row) return null;
     const run0 = this.view(row);
     const reg = this.d.approvals.action(run0.action);
-    if (status === "done") notice = reg?.notice?.(run0.args, result!) ?? `${run0.summary} — 했어요`;
-    else if (a.execStatus) notice = `못 했어요 — ${cut(run0.summary, 40)}${result?.text ? `: ${cut(result.text, 80)}` : ""}`;
+    if (status === "done") notice = reg?.notice?.(run0.args, result!) ?? t("coreAgent.done", { summary: run0.summary });
+    else if (a.execStatus) notice = t("coreAgent.failed", { what: `${cut(run0.summary, 40)}${result?.text ? `: ${cut(result.text, 80)}` : ""}` });
     const decidedBy = status === "done" || a.execStatus ? "me" : null;
     const claim = this.d.repo.db
       .prepare("UPDATE command_runs SET status = ?, notice = ?, result_json = ?, decided_by = ? WHERE id = ? AND status = 'asked'")
@@ -642,7 +650,7 @@ export class CommandService {
         url: COMMAND_URL,
         tag: `otto-command-${run.id}`,
         ref: `command:${run.id}`,
-        ...(status === "done" && run.reversible ? { actions: [{ action: "undo", title: "되돌리기", post: `/api/commands/${run.id}/undo` }] } : {}),
+        ...(status === "done" && run.reversible ? { actions: [{ action: "undo", title: t("coreAgent.undo"), post: `/api/commands/${run.id}/undo` }] } : {}),
         glass: notice!,
       });
     }
@@ -654,10 +662,11 @@ export class CommandService {
     const reg = this.d.approvals.action(action);
     if (!reg || reg.kind !== "write") return null;
     const r = await this.runWrite({ utterance: c.wake.utterance, via: c.wake.via, wake: true, action, proposal: p, threadId: c.threadId });
-    const t = (s: string, isError = false) => ({ content: [{ type: "text" as const, text: s }], ...(isError ? { isError } : {}) });
-    if (r.status === "done") return t(`「오토야」 명령이라 바로 실행했어요(되돌리기는 결과 알림에): ${r.run?.result?.text ?? r.notice}`);
-    if (r.status === "asked") return t(`되돌릴 수 없는 일이라 확인 카드를 올렸어요(아직 실행 안 됨): ${p.summary}`);
-    return t(r.notice, r.status === "failed");
+    // 도구 결과(모델이 읽는 글) — 지시문 정책대로 한국어
+    const out = (s: string, isError = false) => ({ content: [{ type: "text" as const, text: s }], ...(isError ? { isError } : {}) });
+    if (r.status === "done") return out(`「오토야」 명령이라 바로 실행했어요(되돌리기는 결과 알림에): ${r.run?.result?.text ?? r.notice}`); // i18n-ignore
+    if (r.status === "asked") return out(`되돌릴 수 없는 일이라 확인 카드를 올렸어요(아직 실행 안 됨): ${p.summary}`); // i18n-ignore
+    return out(r.notice, r.status === "failed");
   }
 
   private async tell(i: NotifyInput): Promise<void> {

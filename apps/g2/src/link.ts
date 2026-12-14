@@ -1,5 +1,7 @@
+import { isLang, type Lang } from "@otto/shared/i18n";
 import { isTimeZone } from "@otto/shared/tz";
 import { mulawEncode } from "@otto/shared/mulaw";
+import { t } from "./i18n.ts";
 import type { Hint } from "./hint.ts";
 // OTTO 서버와의 연결(WebSocket). 연결 번호로 짝을 맺고, 소리 조각을 녹음 시각과 함께 보낸다.
 // 끊기면 다시 붙고(1초 → 30초까지 늘림), 그 사이 소리는 최대 3분까지 모아 뒀다가 다시 붙으면 보낸다.
@@ -80,6 +82,8 @@ export interface G2Settings {
   langOptions?: { code: string; name: string }[];
   /** 주인 시간대(IANA, O-51 ②-2 core~). 옛 core 는 안 보낸다 → 플러그인은 기본 Asia/Seoul */
   timeZone?: string;
+  /** 주인 언어(O-51 ②-2b core~). 옛 core 는 안 보낸다 → 플러그인은 저장해 둔 언어 또는 ko */
+  language?: Lang;
 }
 
 /** 바꾼 칸만 보내는 설정({t:"settings.set", ...}) */
@@ -101,7 +105,7 @@ export interface AgendaItem {
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /** settings 메시지 읽기 — 칸이 하나라도 이상하면 null(옛·다른 모양은 버린다) */
-export function parseSettings(m: { screenSec?: unknown; screenAlways?: unknown; hints?: unknown; langs?: unknown; langOptions?: unknown; timeZone?: unknown }): G2Settings | null {
+export function parseSettings(m: { screenSec?: unknown; screenAlways?: unknown; hints?: unknown; langs?: unknown; langOptions?: unknown; timeZone?: unknown; language?: unknown }): G2Settings | null {
   const h = m.hints as { glasses?: unknown; intervalMin?: unknown; showSec?: unknown } | null | undefined;
   if (!num(m.screenSec) || typeof m.screenAlways !== "boolean" || !h || typeof h !== "object") return null;
   if (typeof h.glasses !== "boolean" || !num(h.intervalMin) || !num(h.showSec)) return null;
@@ -118,6 +122,7 @@ export function parseSettings(m: { screenSec?: unknown; screenAlways?: unknown; 
     out.langs = opts.map((o) => o.code).filter((c) => (m.langs as unknown[]).includes(c));
   }
   if (isTimeZone(m.timeZone)) out.timeZone = m.timeZone;
+  if (isLang(m.language)) out.language = m.language;
   return out;
 }
 
@@ -130,7 +135,7 @@ export function parseAgenda(items: unknown): AgendaItem[] | null {
     out.push({
       start: x.start,
       end: typeof x.end === "string" && x.end ? x.end : null,
-      title: typeof x.title === "string" && x.title.trim() ? x.title.trim() : "(제목 없음)",
+      title: typeof x.title === "string" && x.title.trim() ? x.title.trim() : t("g2Hud.untitled"),
       allDay: x.allDay === true,
     });
     if (out.length >= 20) break;
@@ -439,7 +444,7 @@ export class MomoLink {
         this.hooks.state({ kind: "replaced", by: this.replacedBy });
         return;
       }
-      this.hooks.state({ kind: "down", reason: e.reason || `연결 끊김 (${e.code})` });
+      this.hooks.state({ kind: "down", reason: e.reason || t("g2Hud.linkDown", { code: e.code }) });
       if (e.code === 4001) this.token = null; // 해제된 기기: 다시 연결 번호부터
       // 다른 화면(같은 기기의 다른 플러그인)이 연결을 가져감(4003)·더 새 버전이 붙어 있음(4009): 서로 밀어내지 않게 스스로 다시 붙지 않는다.
       // 이 화면을 다시 앞으로 꺼내면(nudge) 그때 다시 붙는다(4003). 옛 버전(4009)은 다시 붙지 않는다.

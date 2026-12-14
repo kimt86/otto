@@ -3,6 +3,7 @@
 // 비교는 해시끼리 timingSafeEqual 로, 모든 토큰을 끝까지 돈다(시간 일정). g2 기기 토큰(g2/service.ts tokenOk)과 같은 방식.
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
+import { t as tr } from "../i18n.ts";
 
 export const MCP_TOKENS_KEY = "mcp.tokens";
 /** 토큰 앞머리 — 비밀 찾기 도구가 알아보게 */
@@ -40,9 +41,9 @@ export class McpTokenStore {
   /** 새 토큰(값은 이 반환에만). 이름이 비었거나 너무 많으면 오류 */
   create(name: string, actor: string): McpTokenInfo & { token: string } {
     const n = name.trim().replace(/\s+/g, " ");
-    if (!n || n.length > MCP_NAME_MAX) throw new Error(`이름은 1~${MCP_NAME_MAX}자로 적어 주세요`);
+    if (!n || n.length > MCP_NAME_MAX) throw new Error(tr("coreAgent.mcpNameLength", { max: MCP_NAME_MAX }));
     const list = this.load();
-    if (list.length >= MCP_TOKEN_MAX) throw new Error(`토큰은 ${MCP_TOKEN_MAX}개까지입니다 — 안 쓰는 것을 지워 주세요`);
+    if (list.length >= MCP_TOKEN_MAX) throw new Error(tr("coreAgent.mcpTokenMax", { max: MCP_TOKEN_MAX }));
     const token = MCP_TOKEN_PREFIX + randomBytes(32).toString("base64url");
     const t: Stored = { id: randomUUID(), name: n, tokenHash: hash(token).toString("hex"), createdAt: new Date(this.now()).toISOString(), lastUsedAt: null };
     this.save([...list, t]);

@@ -2,7 +2,7 @@
 import { setOwnerTimeZone } from "@otto/shared/tz";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseSettings } from "./link.ts";
-import { agendaHtml, agendaRows, applyPatch, langPatch, langsHtml, capsHtml, hintsHtml, linkify, noticeHtml, OLD_CORE_TEXT, patchOf, sheetHtml, speakerColor, statusHtml, type ShownHint } from "./ui.ts";
+import { agendaHtml, agendaRows, applyPatch, langPatch, langsHtml, capsHtml, hintsHtml, linkify, noticeHtml, oldCoreText, patchOf, sheetHtml, speakerColor, statusHtml, type ShownHint } from "./ui.ts";
 
 const NOW = Date.parse("2026-10-28T14:30:00+09:00");
 const kst = (d: string, hm: string) => `${d}T${hm}:00+09:00`;
@@ -134,7 +134,7 @@ describe("설정 시트", () => {
   });
 
   it("옛 core(설정 안 옴)면 안내 글, 끊겨 있으면 고르기를 막는다", () => {
-    expect(sheetHtml(null, true)).toContain(OLD_CORE_TEXT);
+    expect(sheetHtml(null, true)).toContain(oldCoreText());
     expect(sheetHtml(null, true)).not.toContain("data-set");
     expect(sheetHtml(null, false)).toContain("연결되면");
     expect(sheetHtml(S, false)).toContain("disabled");
