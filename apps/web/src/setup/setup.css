@@ -1,0 +1,145 @@
+/* 첫 실행 마법사·로그인(O-51 ②-1) — 「오늘호」 꼴(docs/design.md §3·§5.7). 상자 없음, 구분은 여백과 1px 괘선.
+   색은 tokens.css 변수만, 지속 시간은 motion.css 변수만. 클래스 접두 setup-. */
+
+/* ── 마법사 지면: 화면 전체를 덮는 종이 한 장 ── */
+.setup {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  animation: d-fade var(--m-settle) both;
+}
+.setup__inner {
+  width: 100%;
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: var(--s-7) var(--gutter) calc(var(--s-8) + env(safe-area-inset-bottom));
+}
+.setup__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: var(--hit);
+  margin-bottom: var(--s-6);
+}
+
+/* 걸음 낱말 줄: 지금 걸음 ink + 아래 인주 점, 지난 걸음 ink-2, 남은 걸음 ink-3 */
+.setup__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  margin: 0 0 var(--s-6);
+  padding: 0 0 var(--s-3);
+  list-style: none;
+  border-bottom: 1px solid var(--rule);
+}
+.setup__step {
+  position: relative;
+  color: var(--ink-3);
+}
+.setup__step--done {
+  color: var(--ink-2);
+}
+.setup__step--now {
+  color: var(--ink);
+}
+.setup__step--now::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(-1 * var(--s-3) + 2px);
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 999px;
+  background: var(--seal);
+}
+.setup__count {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.setup__title {
+  margin: 0;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.setup__sub {
+  margin: var(--s-4) 0 0;
+  max-width: 34em;
+  color: var(--ink-2);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.setup__form {
+  display: flex;
+  flex-direction: column;
+}
+.setup__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  margin-top: var(--s-6);
+}
+.setup__choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.setup__zones {
+  margin: 0;
+}
+.setup__panel {
+  margin-top: var(--s-6);
+}
+.setup__ready {
+  margin: var(--s-5) 0 0;
+  color: var(--ink-2);
+}
+.setup__secret {
+  margin-top: var(--s-6);
+}
+.setup__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-5);
+  margin-top: var(--s-7);
+}
+
+/* 고정폭 명령·주소: 줄을 넘겨도 잘리지 않게 */
+.setup-code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+/* 틀림·안내 한 줄 — 붉은 상자 없이 인주 글 */
+.setup-say {
+  margin: var(--s-4) 0 0;
+  color: var(--seal);
+}
+
+/* ── 로그인(문 한 장) ── */
+.setup-login .gate__inner {
+  max-width: 420px;
+}
+.setup-login__field {
+  width: 100%;
+  margin-top: var(--s-6);
+}
+.setup-login__forgot {
+  margin: var(--s-7) 0 0;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup {
+    animation: none;
+  }
+}

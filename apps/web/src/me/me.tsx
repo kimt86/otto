@@ -46,6 +46,8 @@ import {
 import { AuditPanel, PolicyPanel, UsagePanel, VersionPanel } from "./more.tsx";
 import { RowSay, SettingRow } from "./setting-row.tsx";
 import { CountDial, TimeDial } from "./time-dial.tsx";
+import { setupRowValue, SetupRowPanel } from "../setup/account-panel.tsx";
+import { setupApi, type SetupStatus } from "../setup/setup-api.ts";
 import "./me.css";
 
 /** 사용량 줄 값: 「5시간 46% · 7일 71%」, 아직 못 읽었으면 그렇게 */
@@ -94,6 +96,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
   const [mcp, setMcp] = useState<Awaited<ReturnType<typeof api.mcpTokens>> | null | undefined>(undefined);
   const [brain, setBrain] = useState<Awaited<ReturnType<typeof api.brain>> | null | undefined>(undefined);
   const [push, setPush] = useState<PushState | null>(null);
+  const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
   const [mineState, setMine] = useState<string | null | undefined>(undefined);
   const myPush = useMyPush();
@@ -130,6 +133,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
   const loadMcp = useCallback(() => void api.mcpTokens().then(setMcp).catch(() => setMcp(null)), []);
   const loadBrain = useCallback(() => void api.brain().then(setBrain).catch(() => setBrain(null)), []);
   const loadPush = useCallback(() => void api.push().then(setPush).catch(quiet), [quiet]);
+  const loadSetup = useCallback(() => void setupApi.status().then((r) => setSetup(r.ok ? r.value : null)), []);
 
   useEffect(() => {
     void loadSettings();
@@ -141,13 +145,14 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     loadMcp();
     loadBrain();
     loadPush();
+    loadSetup();
     api
       .taskList()
       .then((r) => setAside(r.available))
       .catch(() => setAside(false));
     api.g2().then(setG2).catch(quiet);
     api.audit(60).then(setAudit).catch(quiet);
-  }, [refreshKey, loadSettings, loadMemory, loadMind, loadHosts, loadHealth, loadMcp, loadBrain, loadPush, quiet]);
+  }, [refreshKey, loadSettings, loadMemory, loadMind, loadHosts, loadHealth, loadMcp, loadBrain, loadPush, loadSetup, quiet]);
 
   // 옛 주소로 다시 들어오면(같은 화면, 다른 묶음) 그 줄을 편다
   const qKey = query.toString();
@@ -423,6 +428,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       ),
     ],
     account: [
+      ...(setup ? [row("setup", "나·처음 설정", setupRowValue(setup), <SetupRowPanel status={setup} reload={loadSetup} />, "이름·언어·시간대·로그인")] : []),
       row(
         "brain",
         "두뇌",

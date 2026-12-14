@@ -1,12 +1,53 @@
 // 맨 위(모모 root.tsx 그대로, docs/migration.md U17): 주소가 #/draft-view/<id> 면 시안 전용 보기(앱 틀 없음), #/file-window/… 면 파일 하나 창(O-24), 아니면 앱 틀(App.tsx).
 // 앱을 띄운 동안은 문서 전체의 링크 누름을 먼저 보고(capture) OTTO 시안 링크면 전용 보기로 연다(draft-view.ts).
-import { lazy, Suspense, useEffect, useState } from "react";
+// 자체 로그인(O-51 ②-1): /api/auth/state 를 보고 주인이 없거나 마법사를 마치지 않았으면 마법사, 로그인 전이면 로그인 화면(setup/).
+// Access 운영은 지난번에 본 길이 access 면 상태를 묻지 않고 앱을 바로 띄운다(첫 화면이 기다리지 않게 — 처음 한 번만 묻는다).
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { App } from "./App.tsx";
 import { DraftWindow } from "./cc-screen/draft-window.tsx";
 import { FileWindow } from "./cc-screen/files-tab.tsx";
 import { fileWindowOf } from "./cc-screen/files-model.ts";
 import { galleryAllowed } from "./design/gallery-gate.ts";
 import { draftLinkId, draftViewId, openDraftView, plainClick } from "./draft-view.ts";
+import { doorFor, type Door } from "./setup/door.ts";
+import { AUTH_MODE_KEY, isSetupHash, setupApi } from "./setup/setup-api.ts";
+
+// 로그인·마법사는 그 화면이 필요할 때만 받는다(운영 첫 화면 묶음에 넣지 않음)
+const LoginScreen = lazy(() => import("./setup/login.tsx").then((m) => ({ default: m.LoginScreen })));
+const SetupWizard = lazy(() => import("./setup/wizard.tsx").then((m) => ({ default: m.SetupWizard })));
+
+function cachedMode(): string | null {
+  try {
+    return localStorage.getItem(AUTH_MODE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function useDoor(): [Door, () => void] {
+  const [door, setDoor] = useState<Door>(() => (cachedMode() === "builtin" || isSetupHash(location.hash) ? { kind: "wait" } : { kind: "app" }));
+  const check = useCallback(() => {
+    void setupApi.state().then((r) => {
+      if (!r.ok) return setDoor({ kind: "app" });
+      try {
+        localStorage.setItem(AUTH_MODE_KEY, r.value.mode);
+      } catch {
+        /* 저장 못 해도 다음에 다시 물을 뿐 */
+      }
+      setDoor(doorFor(r.value, isSetupHash(location.hash)));
+    });
+  }, []);
+  useEffect(() => {
+    if (cachedMode() !== "access" || isSetupHash(location.hash)) check();
+    const onHash = () => {
+      if (isSetupHash(location.hash)) check();
+      else setDoor((d) => (d.kind === "setup" && !d.first ? { kind: "app" } : d));
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [check]);
+  return [door, check];
+}
 
 const VIEW_EVENT = "otto:draft-view";
 // 부품 견본 지면(#/design): 시험 모드(127.0.0.1)에서만. 따로 떼어 받아 운영 첫 화면 묶음에는 들어가지 않는다.
@@ -20,6 +61,7 @@ export function Root() {
   const [gallery, setGallery] = useState(isGallery);
   // 파일 탭 「새 창」(O-24): #/file-window/<호스트>/<세션>/<경로> — 목록 없이 그 파일만
   const [fileWin, setFileWin] = useState(() => fileWindowOf(location.hash));
+  const [door, recheck] = useDoor();
   useEffect(() => {
     const sync = () => {
       setViewId(draftViewId(location.hash));
@@ -67,5 +109,26 @@ export function Root() {
         {location.hash.startsWith("#/design/lens") ? <LensPreview /> : <DesignGallery />}
       </Suspense>
     );
-  return viewId ? <DraftWindow key={viewId} id={viewId} /> : <App />;
+  if (viewId) return <DraftWindow key={viewId} id={viewId} />;
+  if (door.kind === "wait") return null;
+  if (door.kind === "login")
+    return (
+      <Suspense fallback={null}>
+        <LoginScreen state={door.state} onIn={recheck} />
+      </Suspense>
+    );
+  if (door.kind === "setup")
+    return (
+      <Suspense fallback={null}>
+        <SetupWizard
+          state={door.state}
+          onDone={() => {
+            history.replaceState(null, "", "#/today");
+            recheck();
+          }}
+          {...(door.first ? {} : { onClose: () => (location.hash = "#/settings") })}
+        />
+      </Suspense>
+    );
+  return <App />;
 }

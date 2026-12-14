@@ -34,6 +34,7 @@ export type MeRowId =
   | "push"
   | "theme"
   | "text"
+  | "setup"
   | "brain"
   | "claude"
   | "usage"
