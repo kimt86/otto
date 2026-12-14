@@ -5,7 +5,7 @@
 // 주인 언어·시간대(O-51 ②-2a): 상태의 language·timeZone 을 넣고 localStorage 에 둔다(다음에 열 때 기다리지 않게).
 //   처음이라 둔 언어가 없으면 상태가 올 때까지 그리지 않는다(영어 브라우저의 한국어 주인에게 영어가 번쩍이지 않게). 서버에 닿지 않으면 브라우저 언어.
 //   Access 운영(상태를 기다리지 않는 길)도 뒤에서 한 번 물어 바뀐 언어·시간대를 넣는다.
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { App } from "./App.tsx";
 import { DraftWindow } from "./cc-screen/draft-window.tsx";
 import { FileWindow } from "./cc-screen/files-tab.tsx";
@@ -37,13 +37,21 @@ async function applyOwner(s: Pick<AuthState, "language" | "timeZone">): Promise<
 
 /** 언어 준비: 둔 언어가 있으면 그것(en 은 글 묶음을 받은 뒤), 없으면 상태(useDoor)를 기다린다 */
 function useLangBoot(): [boolean, (ok: boolean) => void] {
-  const [ready, setReady] = useState(() => cachedLang() === "ko");
+  const [ready, setReady0] = useState(() => cachedLang() === "ko");
+  // 상태가 언어를 정했으면 뒤늦은 브라우저 언어 타이머가 덮지 않게(함정: 정한 en 을 2.5초 뒤 ko 로 되돌렸다)
+  const decided = useRef(false);
+  const setReady = useCallback((ok: boolean) => {
+    decided.current = true;
+    setReady0(ok);
+  }, []);
   useEffect(() => {
     const c = cachedLang();
-    if (c === "en") void switchLanguage("en", false).then(() => setReady(true));
+    if (c === "en") void switchLanguage("en", false).then(() => setReady0(true));
     if (c) return;
     // 상태가 늦거나 오지 않으면 브라우저 언어로(2.5초)
-    const timer = setTimeout(() => void switchLanguage(browserLang(), false).then(() => setReady(true)), 2500);
+    const timer = setTimeout(() => {
+      if (!decided.current) void switchLanguage(browserLang(), false).then(() => setReady0(true));
+    }, 2500);
     return () => clearTimeout(timer);
   }, []);
   return [ready, setReady];

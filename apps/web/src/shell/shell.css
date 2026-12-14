@@ -587,6 +587,16 @@ body:has(.shell) {
     letter-spacing: -0.02em;
   }
 }
+/* 영어 낱말은 한국어 두 글자보다 길다(「Workshop」 ≈ 칸 66px 넘침) — 영어에서만 한 단 작게. 한국어는 그대로(O-51 ②-2a) */
+:lang(en) .shell-place {
+  font-size: 0.8125rem;
+  letter-spacing: -0.01em;
+}
+@media (max-width: 374px) {
+  :lang(en) .shell-place {
+    font-size: 0.75rem;
+  }
+}
 .shell-place--on {
   color: var(--ink);
   font-weight: 600;

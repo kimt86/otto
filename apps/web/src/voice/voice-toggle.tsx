@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from "react";
 import { toast } from "../ui/toast.tsx";
 import { voiceMode, type VoicePhase } from "./voice-mode.ts";
+import { t as tr, useT } from "../i18n.ts";
 import { toggleVoiceMode } from "./voice-slip.tsx";
 
 /** 단추 낱말·이름(순수) */
@@ -15,8 +16,8 @@ export function voiceToggleText(phase: VoicePhase): { word: string; label: strin
   const on = phase !== "off";
   return {
     on,
-    word: on ? (phase === "starting" ? "켜는 중" : "듣는 중") : "말로 조작",
-    label: on ? "말로 조작 끄기" : "말로 조작 켜기 — 켜 두면 말한 대로 화면을 움직여요",
+    word: on ? (phase === "starting" ? tr("voice.toggleStarting") : tr("voice.toggleListening")) : tr("voice.toggleWord"),
+    label: on ? tr("voice.toggleOff") : tr("voice.toggleOnLong"),
   };
 }
 
@@ -30,7 +31,8 @@ export function toggleVoiceAnywhere(): boolean {
 /** 모양만(시험이 그대로 그린다) */
 export function VoiceToggleView({ phase, onToggle, keyHint = false, compact = false }: { phase: VoicePhase; onToggle: () => void; keyHint?: boolean; compact?: boolean }) {
   const t = voiceToggleText(phase);
-  const title = keyHint ? `${t.on ? "말로 조작 끄기" : "말로 조작 켜기"} (V)` : t.label;
+  useT();
+  const title = keyHint ? `${t.on ? tr("voice.toggleOff") : tr("voice.toggleOn")} (V)` : t.label;
   return (
     <button
       type="button"

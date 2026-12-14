@@ -3,6 +3,7 @@
 // 뒤 막(overlay)을 누르거나 Esc(dialog 기본 동작)면 닫힌다. 열면 첫 입력·버튼에 포커스(dialog 기본), 닫히면 연 버튼으로 돌아간다(브라우저 기본).
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Icon, type IconName } from "./icon.tsx";
+import { t as tr } from "../i18n.ts";
 import "./kit.css";
 
 export function Sheet({
@@ -13,7 +14,7 @@ export function Sheet({
   children,
   footer,
   size = "md",
-  closeLabel = "닫기",
+  closeLabel = tr("common.close"),
 }: {
   open: boolean;
   onClose: () => void;

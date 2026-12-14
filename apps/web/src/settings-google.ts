@@ -3,6 +3,7 @@
 //   - 권한을 사람 말로(받은 범위, 연결 전이면 OTTO가 받을 범위)
 //   - "OTTO가 할 수 없는 것": OTTO 정책 API(GET /api/settings 의 actions)에 없는 Google 일
 //   - 동의를 기다리는 동안 4초마다 상태를 받고 10분이면 그만 — 끝났는지 판단
+import { t } from "./i18n.ts";
 import type { GoogleStatus, Settings } from "./api.ts";
 /** 단계 이름의 결(화면은 낱말 색으로만 쓴다 — 색 점 없음) */
 type Tone = "gray" | "blue" | "green" | "red";
@@ -50,21 +51,21 @@ export const OTTO_SCOPES = [
 
 /** 범위 끝 조각 → 사람 말(쓰기는 모두 승인 카드 뒤 — NOTES 10-16) */
 const SCOPE_TEXT: Record<string, { text: string; icon: IconName }> = {
-  openid: { text: "계정 이메일 확인", icon: "user" },
-  email: { text: "계정 이메일 확인", icon: "user" },
-  "userinfo.email": { text: "계정 이메일 확인", icon: "user" },
-  "calendar.readonly": { text: "일정 보기", icon: "calendar" },
-  "calendar.events": { text: "일정 만들기·바꾸기·지우기(승인 뒤)", icon: "calendar" },
-  calendar: { text: "캘린더 보기·바꾸기(승인 뒤)", icon: "calendar" },
-  tasks: { text: "할 일 보기·추가·완료(승인 뒤)", icon: "check" },
-  "tasks.readonly": { text: "할 일 보기", icon: "check" },
-  "gmail.readonly": { text: "메일 읽기·찾기", icon: "mail" },
-  "gmail.compose": { text: "메일 초안 만들기·보내기(승인 뒤)", icon: "mail" },
-  "gmail.send": { text: "메일 보내기(승인 뒤)", icon: "mail" },
-  drive: { text: "Drive 파일 찾기·읽기·만들기·고치기(쓰기는 승인 뒤)", icon: "file" },
-  "drive.readonly": { text: "Drive 파일 읽기", icon: "file" },
-  "drive.file": { text: "OTTO가 만든 Drive 파일 다루기", icon: "file" },
-  spreadsheets: { text: "시트 읽기·고치기(승인 뒤)", icon: "file" },
+  openid: { get text() { return t("me.scopeEmail"); }, icon: "user" },
+  email: { get text() { return t("me.scopeEmail"); }, icon: "user" },
+  "userinfo.email": { get text() { return t("me.scopeEmail"); }, icon: "user" },
+  "calendar.readonly": { get text() { return t("me.scopeCalRead"); }, icon: "calendar" },
+  "calendar.events": { get text() { return t("me.scopeCalEvents"); }, icon: "calendar" },
+  calendar: { get text() { return t("me.scopeCal"); }, icon: "calendar" },
+  tasks: { get text() { return t("me.scopeTasks"); }, icon: "check" },
+  "tasks.readonly": { get text() { return t("me.scopeTasksRead"); }, icon: "check" },
+  "gmail.readonly": { get text() { return t("me.scopeMailRead"); }, icon: "mail" },
+  "gmail.compose": { get text() { return t("me.scopeMailCompose"); }, icon: "mail" },
+  "gmail.send": { get text() { return t("me.scopeMailSend"); }, icon: "mail" },
+  drive: { get text() { return t("me.scopeDrive"); }, icon: "file" },
+  "drive.readonly": { get text() { return t("me.scopeDriveRead"); }, icon: "file" },
+  "drive.file": { get text() { return t("me.scopeDriveFile"); }, icon: "file" },
+  spreadsheets: { get text() { return t("me.scopeSheets"); }, icon: "file" },
 };
 
 const scopeTail = (s: string) => s.replace(/^https:\/\/www\.googleapis\.com\/auth\//, "");
@@ -89,10 +90,10 @@ export function scopeLabels(scopes: string[]): { text: string; icon: IconName; r
  * 행동 id 는 google.<도구 이름>(예 google.gmail_send) — 나중에 그 도구가 생기면 목록에서 저절로 빠진다.
  */
 const CANDIDATES: { text: string; has: RegExp }[] = [
-  { text: "메일 지우기·라벨·보관", has: /^google\.gmail_(delete|trash|modify|label|archive)/ },
-  { text: "Drive 파일 지우기", has: /^google\.drive_(delete|trash)/ },
-  { text: "공유 권한 바꾸기", has: /^google\.(drive_share|drive_permission)/ },
-  { text: "캘린더 공유 바꾸기", has: /^google\.calendar_(share|acl)/ },
+  { get text() { return t("me.cannotMail"); }, has: /^google\.gmail_(delete|trash|modify|label|archive)/ },
+  { get text() { return t("me.cannotDrive"); }, has: /^google\.drive_(delete|trash)/ },
+  { get text() { return t("me.cannotShare"); }, has: /^google\.(drive_share|drive_permission)/ },
+  { get text() { return t("me.cannotCalShare"); }, has: /^google\.calendar_(share|acl)/ },
 ];
 
 export function cannotDo(actions: Settings["actions"]): string[] {
@@ -136,7 +137,7 @@ export function waitOutcome(w: Waiting, g: GoogleStatus | null, now: number): "c
 
 /** 끝난 까닭 → 토스트 */
 export const WAIT_TOAST: Record<"connected" | "failed" | "timeout", { title: string; body: string; tone: "success" | "error" | "warn" }> = {
-  connected: { title: "Google 계정을 연결했습니다", body: "", tone: "success" },
-  failed: { title: "Google에 연결하지 못했습니다", body: "카드의 오류 내용을 확인하세요.", tone: "error" },
-  timeout: { title: "동의를 기다리다 멈췄습니다", body: "연결하려면 다시 눌러 주세요.", tone: "warn" },
+  connected: { get title() { return t("me.waitConnected"); }, body: "", tone: "success" },
+  failed: { get title() { return t("me.waitFailed"); }, get body() { return t("me.waitFailedBody"); }, tone: "error" },
+  timeout: { get title() { return t("me.waitTimeout"); }, get body() { return t("me.waitTimeoutBody"); }, tone: "warn" },
 };

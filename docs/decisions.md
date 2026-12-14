@@ -537,6 +537,21 @@
 - 함정: 아래 NOTES.md 「2026-12-14 자체 로그인·첫 실행 마법사(O-51 ②-1)」.
 - 되돌리기: DB v40 은 새 표 셋 — revert 뒤 `DROP TABLE auth_sessions; DROP TABLE auth_passkeys; DROP TABLE auth_owner; PRAGMA user_version = 39;`(옛 core 는 표를 모른 채 돈다). kv owner.settings·secrets.app·비밀 저장소 otto-app-* 는 남아도 옛 코드가 읽지 않는다. 자체 로그인을 끄고 Access 로 가려면 .env 에 OTTO_AUTH=access(또는 CF_ACCESS_* ).
 
+### O-51 ②-2a 영어판 바탕·시간대 (2026-12-14 구현)
+- 글 묶음: 바깥 라이브러리 없이 `packages/shared/src/i18n/`(index.ts 약 200줄). 자리(area)마다 언어마다 한 파일 — `ko/<자리>.ts`(원본, `as const`)·`en/<자리>.ts`(`satisfies Shape<typeof ko>` — 열쇠가 빠지거나 남으면 typecheck 가 깨진다). 앱마다 모음 `all-web`·`all-core`·`all-g2`·`all-connectors`·`all-relay`. 열쇠는 `"자리.열쇠"`(영어 camelCase), 자리표는 `{이름}`, 셈 꼴은 `{ one, other }`(Intl.PluralRules, 값 count). `t()` 는 열쇠와 자리표 값을 형으로 검사한다. 없는 열쇠는 그 언어 → ko → 열쇠 글.
+- 자리와 맡는 경로: `areas.ts`(웹 15 — setup·shell·common·today·plan·records·errands·workshop·session·heard·otto·me·tools·voice·webMisc, core 6 — coreApi·coreNotify·coreAgent·coreG2·coreWork·coreMisc, g2Hud·connectors·relay). 위에서부터 처음 맞는 경로. 규칙: 한 물결에서 한 담당이 한 자리(ko·en 파일 둘 + 그 경로)를 맡는다. common 과 다른 자리 파일은 고치지 않는다 — 필요한 글은 제 자리에 같은 값으로 둔다(겹침이 병합 충돌보다 싸다).
+- 언어 고르기: 주인 설정(②-1 cfg.language·/api/auth/state)이 정한다. 웹은 받은 값을 localStorage otto.lang 에 두고 다음에는 기다리지 않는다. 처음(둔 값 없음)에는 상태를 기다리고(영어가 한국어로 번쩍이지 않게), 2.5초 안에 못 받으면 브라우저 언어(ko… 면 ko, 그 밖 en). en 글 묶음은 en 을 고를 때만 동적 import(한국어 첫 화면 묶음이 커지지 않게). 마법사에서 언어를 고르면 다시 읽기 없이 바로 바뀐다(useT·useSyncExternalStore). 모듈 머리 표(TABS 등)는 label 을 getter 로 둔다. 영어에서만 `:lang(en)` CSS 로 자리 줄 글을 한 단 작게(「Workshop」 이 칸을 넘음).
+- core 글: core/i18n.ts — 주인 설정 apply 가 setLanguage. 옮긴 것: 로그인·주인 설정·앱 열쇠·두뇌 상태·두뇌 검사 오류(coreApi), 할 일·리듬 알림(coreNotify — 본보기). 운영(ko)은 같은 글.
+- 모델 지시문 정책: 지시문은 한국어 원문 그대로 둔다(번역하지 않음 — 지시를 두 벌 관리하면 어긋난다). 주인 언어가 ko 가 아니면 `withAnswerLanguage(system)` 이 끝에 영어 한 단락(「주인은 영어를 읽는다, 모든 답·만드는 글을 영어로, 따온 말·고유명사는 그대로, JSON 열쇠는 정한 그대로」)을 붙인다. ko 면 같은 글(바이트 같음 — 시험). 붙인 곳: askOnce(도구 없는 한 번 묻기 전부)·비서 대화 runtime·OpenAsk·매일 질문·영상 화면 보기·안경 부탁 답·찾아봄·한 줄 갈라 넣기·계획 인터뷰·세는 법(SDK 길·다른 두뇌 길 둘 다). 번역(g2/translate.ts)은 목적 언어가 따로 있어 붙이지 않는다.
+- 짝 검사(CI = pnpm test): catalogs.test.ts — ko↔en 열쇠 같음·자리표 같음·빈 글 없음·en 에 한글 없음(언어 이름 「한국어」만 예외)·자리 파일이 areas.ts 와 같음·앱 모음이 자리를 모두 담음.
+- 남은 한글 세기: `pnpm i18n:hangul [--area 자리] [--list] [--md]`(scripts/i18n-hangul.ts → shared/i18n/hangul-scan.ts). 손으로 짠 스캐너가 주석·정규식 글을 지우고 남은 한글 줄을 센다. 빼는 것: 시험 파일(.test.·test-helper·fixtures·test-setup), .d.ts, 글 묶음 자체, 줄 표지 `// i18n-ignore`(그 줄이나 바로 윗줄) — 일부러 한국어인 줄(한국어 날짜·뜻 가르기 낱말, 지시문 조각, 화면에 안 나가는 옛 표), 파일 표지 `// i18n-ignore-file`(첫 30줄). log·console·throw 안 개발자 글은 「로그 줄」로 따로 센다. 셈은 open-items O-51 ②-2a.
+- 옮긴 화면(완전 영어): 첫 실행 마법사 여섯 걸음(Google·작업실 걸음의 GooglePanel·HostsPanel 포함)·로그인·패스키·「나·처음 설정」·두뇌 펼친 자리, 앱 틀 — 자리 줄·목차 단·여백 단 제안·데스크(OTTO 줄·뜻 칩·영수증)·「나와 OTTO」 시트·뒤로 줄·단축키 표·새 버전 쪽지·toast·시트 닫기·말로 조작 단추. 낱말 표(en): 오늘 Today · 계획 Plan · 기록 Records · 심부름 Errands · 작업실 Workshop · 들은 것 Heard · 나와 OTTO Me & OTTO · 두뇌 Brain · 자료실 Library · 알림함 Inbox · 도구 Tools · 말로 조작 Voice.
+- 두뇌 걸음 맨 아래 글: 개발자 글(「claude-sdk 는 모델 이름을 설정(OTTO_MODEL_LIGHT·CHAT·HEAVY)의 등급대로…」)을 「Claude 를 고르면 일에 맞춰 가벼운·보통·무거운 모델을 OTTO 가 알아서 골라요. 다른 제공자는 역할마다 고른 모델 하나를 써요.」로 바꿨다(이 줄만 한국어 글이 바뀜).
+- 시간대: core·g2·Google·웹의 서울 고정(+9시간·"Asia/Seoul"·「KST」)을 주인 시간대로(@otto/shared/tz — localHms·localDayNumber·localIso·zonedIso·tzLabel 더함). 기본 Asia/Seoul 이라 운영은 같은 값·같은 글 — tzLabel 은 서울이면 「KST」, 그 밖은 IANA 이름. 안경 설정 메시지가 timeZone 을 싣는다. 웹은 main.tsx 가 첫 그리기 전에 otto.tz 를 넣고, root.tsx 가 상태를 받으면 고친다. 「시간 따라」 해 자리: 시간대마다 대표 도시 좌표 87곳(서울은 지금 값 그대로), 표에 없으면 경도 = 1월·7월 중 작은 시차 × 15°, 위도 40°(남반구 일광 절약이면 -35°). theme.js 가 otto.sun 을 읽는다. 주인 위치를 따로 묻지 않는 까닭: 마법사가 한 걸음 늘고, 빛 세기에는 도시 단위면 충분하다.
+- 하지 않은 것(다음 물결): 나머지 화면·core 글 — open-items O-51 ②-2a 표. 브라우저 Date 의 기기 시간대 셈(웹 약 20 파일), 한국어 날짜 글(「한국 날짜」), 영상(videos/*)은 맥 시간대.
+- 함정: NOTES.md 「2026-12-14 영어판 바탕·시간대(O-51 ②-2a)」.
+- 되돌리기: revert(새 표·kv 없음). localStorage otto.lang·otto.tz·otto.sun 은 남아도 옛 코드가 읽지 않는다(otto.sun 은 옛 theme.js 가 읽지 않음).
+
 ## O-52 힉스필드 크레딧 — 남은 양과 초기화까지 (2026-12-14 사용자)
 - 계기: 「힉스필드 크레딧 초기화까지 얼마나남았는지, 지금 잔액은 어떤지 이런것도 확인할 수있게 otto 앱에 추가해줘」.
 - 정한 것 1 — 자리 셋, 같은 글: 「나와 OTTO」 시트의 줄 「힉스필드 · 1,240 남음 · 5일 뒤 초기화」(누르면 남은 크레딧·쓴 몫 막대·초기화 때·기준 시각), 설정 「계정·사용량」의 같은 줄, 작업실 사용량 머리의 한 줄. 늘 보이는 사용량 줄(O-40)에는 넣지 않는다 — Claude 한도와 섞이지 않게.

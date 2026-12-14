@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { createPortal } from "react-dom";
 import { clampRubber, createDrag, shouldCommit } from "./gesture.ts";
 import { animateSpring } from "./spring.ts";
+import { t as tr } from "../i18n.ts";
 
 export type Detent = "peek" | "half" | "full";
 export const DETENTS: Record<Detent, number> = { peek: 0.3, half: 0.55, full: 0.92 };
@@ -278,7 +279,7 @@ export function Sheet({
           </div>
           {actions}
           <button type="button" className={`d-word${actions !== undefined ? " d-sheet__close--quiet" : ""}`} onClick={onClose}>
-            <span className="d-word__text">닫기</span>
+            <span className="d-word__text">{tr("common.close")}</span>
           </button>
         </div>
         <div className="d-sheet__body" ref={body}>

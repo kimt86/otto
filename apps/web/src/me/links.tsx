@@ -11,6 +11,7 @@ import { WordLink, WordLinks } from "../design/words.tsx";
 import { toast } from "../ui/toast.tsx";
 import { OnceValue, Pairs, RowSay } from "./setting-row.tsx";
 import { shortWhen } from "./me-model.ts";
+import { t as tr, useT } from "../i18n.ts";
 
 /** Google 연결 시작 주소(core: 302 → Google 동의 → /api/google/callback → /#/settings/connect?google=…) */
 export const GOOGLE_CONNECT = "/api/google/connect";
@@ -19,17 +20,18 @@ const ok = (title: string, body?: string) => toast(title, { tone: "success", ...
 const fail = (title: string, e: unknown) => toast(title, { tone: "error", body: e instanceof Error ? e.message : String(e) });
 const copy = (text: string, what: string) =>
   void navigator.clipboard.writeText(text).then(
-    () => ok(`${what}을 복사했어요`),
-    () => toast("복사하지 못했어요", { tone: "error", body: "글을 길게 눌러 복사하세요" }),
+    () => ok(tr("me.copied", { what })),
+    () => toast(tr("me.copyFailed"), { tone: "error", body: tr("me.copyFailedBody") }),
   );
 
 /** 그 줄 안에서 한 번 더 묻기(되돌리기 어려운 일) */
 function Confirm({ text, act, onAct, onCancel, busy }: { text: string; act: string; onAct: () => void; onCancel: () => void; busy?: boolean }) {
+  const t = useT();
   return (
     <p className="me-ask t-ui">
       <span>{text}</span>
       <WordLink label={act} seal onClick={onAct} disabled={!!busy} />
-      <WordLink label="그만" onClick={onCancel} />
+      <WordLink label={t("me.cancel")} onClick={onCancel} />
     </p>
   );
 }
@@ -37,6 +39,7 @@ function Confirm({ text, act, onAct, onCancel, busy }: { text: string; act: stri
 // ── Google ───────────────────────────────────────
 
 function ClientForm({ onSaved, onCancel }: { onSaved: (g: NonNullable<Settings["google"]>) => void; onCancel?: () => void }) {
+  const t = useT();
   const [id, setId] = useState("");
   const [secret, setSecret] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +50,7 @@ function ClientForm({ onSaved, onCancel }: { onSaved: (g: NonNullable<Settings["
     try {
       onSaved(await api.setGoogleClient(id.trim(), secret.trim()));
       setSecret("");
-      ok("OAuth 클라이언트를 저장했어요", "이제 Google 계정을 이을 수 있어요");
+      ok(t("me.clientSaved"), t("me.clientSavedBody"));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -62,15 +65,16 @@ function ClientForm({ onSaved, onCancel }: { onSaved: (g: NonNullable<Settings["
         void save();
       }}
     >
-      <RowSay>Google Cloud 콘솔의 OAuth 클라이언트(웹 애플리케이션) 값을 넣어 주세요. 맥북 키체인에만 저장돼요.</RowSay>
-      <Field label="클라이언트 ID" value={id} onChange={setId} />
-      <Field label="클라이언트 보안 비밀번호" type="password" value={secret} onChange={setSecret} note={error ? <span className="t-seal">확인 필요 · {error}</span> : undefined} />
-      <WordLinks items={[{ label: busy ? "저장하는 중…" : "저장", seal: true, onClick: () => void save(), disabled: busy || !id.trim() || !secret.trim() }, ...(onCancel ? [{ label: "그만", onClick: onCancel }] : [])]} />
+      <RowSay>{t("me.clientSay")}</RowSay>
+      <Field label={t("me.clientId")} value={id} onChange={setId} />
+      <Field label={t("me.clientSecret")} type="password" value={secret} onChange={setSecret} note={error ? <span className="t-seal">{t("me.needsCheckWith", { error })}</span> : undefined} />
+      <WordLinks items={[{ label: busy ? t("me.saving") : t("me.save"), seal: true, onClick: () => void save(), disabled: busy || !id.trim() || !secret.trim() }, ...(onCancel ? [{ label: t("me.cancel"), onClick: onCancel }] : [])]} />
     </form>
   );
 }
 
 export function GooglePanel({ settings, onSettings, reload, flash }: { settings: Settings; onSettings: (s: Settings) => void; reload: () => Promise<Settings | null>; flash: { kind: string; message: string | null } | null }) {
+  const t = useT();
   const g = settings.google;
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [client, setClient] = useState(false);
@@ -83,9 +87,9 @@ export function GooglePanel({ settings, onSettings, reload, flash }: { settings:
     if (!out) return;
     setWaiting(null);
     if (out === "gone") return;
-    const t = WAIT_TOAST[out];
-    toast(out === "connected" ? "Google 을 이었어요" : t.title, { tone: t.tone, body: out === "connected" ? (g?.email ?? "") : t.body });
-  }, [g, waiting]);
+    const w = WAIT_TOAST[out];
+    toast(out === "connected" ? t("me.googleConnected") : w.title, { tone: w.tone, body: out === "connected" ? (g?.email ?? "") : w.body });
+  }, [g, waiting, t]);
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(() => {
@@ -120,9 +124,9 @@ export function GooglePanel({ settings, onSettings, reload, flash }: { settings:
       const st = await api.disconnectGoogle();
       onSettings({ ...settings, google: st });
       setAsking(false);
-      ok("Google 연결을 끊었어요", "만든 일정·초안·파일은 Google 에 그대로 남아요");
+      ok(t("me.googleDisconnected"), t("me.googleDisconnectedBody"));
     } catch (e) {
-      fail("연결을 끊지 못했어요", e);
+      fail(t("me.disconnectFailed"), e);
     }
   };
 
@@ -133,45 +137,45 @@ export function GooglePanel({ settings, onSettings, reload, flash }: { settings:
   if (phase === "unconfigured") return <ClientForm onSaved={(st) => onSettings({ ...settings, google: st })} />;
   return (
     <div className="me-link">
-      {flash?.kind === "error" && <p className="t-caption"><span className="t-seal">확인 필요</span> 잇지 못했어요{flash.message ? ` · ${flash.message}` : ""}</p>}
+      {flash?.kind === "error" && <p className="t-caption"><span className="t-seal">{t("me.needsCheck")}</span> {t("me.couldNotConnect")}{flash.message ? ` · ${flash.message}` : ""}</p>}
       {phase === "waiting" ? (
         <p className="me-wait t-body">
           <OttoDot state="thinking" size={10} label="" />
-          <span>{waiting?.blocked ? "새 창이 막혔어요. 아래 「동의 창 열기」를 눌러 주세요." : "새 창에서 로그인하고 허용을 누르면 여기가 바로 바뀌어요."}</span>
+          <span>{waiting?.blocked ? t("me.waitBlocked") : t("me.waitOpen")}</span>
         </p>
       ) : phase === "connected" ? (
-        <Pairs items={[["계정", g?.email ?? "알 수 없음"], ["마지막으로 읽음", shortWhen(g?.lastOkAt) || "아직"], ...(g?.connectedAt ? ([["이은 때", shortWhen(g.connectedAt)]] as [string, string][]) : [])]} />
+        <Pairs items={[[t("me.account"), g?.email ?? t("me.unknown")], [t("me.lastRead"), shortWhen(g?.lastOkAt) || t("me.notYet")], ...(g?.connectedAt ? ([[t("me.connectedAt"), shortWhen(g.connectedAt)]] as [string, string][]) : [])]} />
       ) : (
         <RowSay>
-          {phase === "broken" ? (g?.connectedAt ? "Google 연결이 끊겼어요. 토큰이 만료됐거나 취소됐어요." : "Google 에 잇지 못했어요.") : "일정·할 일·메일·Drive 를 OTTO 가 읽게 해요. 쓰기는 늘 먼저 물어요."}
+          {phase === "broken" ? (g?.connectedAt ? t("me.googleBroken") : t("me.googleFailed")) : t("me.googleIntro")}
         </RowSay>
       )}
       {phase === "broken" && g?.lastError && <p className="t-caption me-mono">{g.lastError}</p>}
-      {phase === "connected" && g?.lastError && <p className="t-caption"><span className="t-seal">최근 오류</span> {g.lastError}</p>}
-      {missing.length > 0 && <p className="t-caption"><span className="t-seal">빠진 권한</span> {missing.map((m) => m.text).join(", ")} — 다시 이으며 모두 체크해 주세요.</p>}
+      {phase === "connected" && g?.lastError && <p className="t-caption"><span className="t-seal">{t("me.recentError")}</span> {g.lastError}</p>}
+      {missing.length > 0 && <p className="t-caption"><span className="t-seal">{t("me.missingScopes")}</span> {missing.map((m) => m.text).join(", ")}{t("me.missingScopesTail")}</p>}
       {asking ? (
-        <Confirm text="정말 끊을까요? 만든 일정·초안·파일은 남아요." act="끊기" onAct={() => void disconnect()} onCancel={() => setAsking(false)} />
+        <Confirm text={t("me.confirmDisconnect")} act={t("me.disconnect")} onAct={() => void disconnect()} onCancel={() => setAsking(false)} />
       ) : phase === "waiting" ? (
         <WordLinks
           items={[
-            { label: waiting?.blocked ? "동의 창 열기" : "창 다시 열기", href: GOOGLE_CONNECT, seal: !!waiting?.blocked },
-            { label: "이 창에서 열기", href: GOOGLE_CONNECT },
-            { label: "그만", onClick: () => setWaiting(null) },
+            { label: waiting?.blocked ? t("me.openConsent") : t("me.reopen"), href: GOOGLE_CONNECT, seal: !!waiting?.blocked },
+            { label: t("me.openHere"), href: GOOGLE_CONNECT },
+            { label: t("me.cancel"), onClick: () => setWaiting(null) },
           ]}
         />
       ) : (
         <WordLinks
           items={[
-            phase === "connected" ? { label: "다시 잇기", onClick: connect } : { label: phase === "broken" ? "다시 잇기" : "Google 계정 잇기", seal: true, onClick: connect },
-            ...(g && (g.connected || g.needsReconnect) ? [{ label: "끊기", onClick: () => setAsking(true) }] : []),
-            { label: "OAuth 클라이언트", onClick: () => setClient(!client) },
+            phase === "connected" ? { label: t("me.reconnect"), onClick: connect } : { label: phase === "broken" ? t("me.reconnect") : t("me.connectGoogle"), seal: true, onClick: connect },
+            ...(g && (g.connected || g.needsReconnect) ? [{ label: t("me.disconnect"), onClick: () => setAsking(true) }] : []),
+            { label: t("me.oauthClient"), onClick: () => setClient(!client) },
           ]}
         />
       )}
       {client && <ClientForm onSaved={(st) => (onSettings({ ...settings, google: st }), setClient(false))} onCancel={() => setClient(false)} />}
       <div className="me-scope">
-        {scopes.length > 0 && <p className="t-caption">쓰는 권한 · {scopes.map((s) => s.text).join(" · ")}</p>}
-        <p className="t-caption">OTTO 가 하지 않는 것 · {[...cannot, "승인 없이 쓰기"].join(" · ")}</p>
+        {scopes.length > 0 && <p className="t-caption">{t("me.scopesUsed", { list: scopes.map((s) => s.text).join(" · ") })}</p>}
+        <p className="t-caption">{t("me.wontDo", { list: [...cannot, t("me.writeWithoutApproval")].join(" · ") })}</p>
       </div>
     </div>
   );
@@ -180,6 +184,7 @@ export function GooglePanel({ settings, onSettings, reload, flash }: { settings:
 // ── Claude Code 호스트 ─────────────────────────────
 
 export function HostsPanel({ hosts, policyError, reload, onError }: { hosts: CcHost[]; policyError: string | null; reload: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [name, setName] = useState("macbook-pro");
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
@@ -189,11 +194,11 @@ export function HostsPanel({ hosts, policyError, reload, onError }: { hosts: CcH
     try {
       const r = await api.ccAddHost(name.trim());
       setIssued(r);
-      ok("호스트를 더했어요", `${r.name} — 토큰은 지금 한 번만 보여요`);
+      ok(t("me.hostAdded"), t("me.hostAddedBody", { name: r.name }));
       reload();
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else fail("호스트를 더하지 못했어요", e);
+      else fail(t("me.hostAddFailed"), e);
     } finally {
       setBusy(false);
     }
@@ -201,28 +206,28 @@ export function HostsPanel({ hosts, policyError, reload, onError }: { hosts: CcH
   const revoke = async (n: string) => {
     try {
       await api.ccRevokeHost(n);
-      ok("호스트를 뗐어요", n);
+      ok(t("me.hostRemoved"), n);
       setAsking(null);
       if (issued?.name === n) setIssued(null);
       reload();
     } catch (e) {
-      fail("호스트를 떼지 못했어요", e);
+      fail(t("me.hostRemoveFailed"), e);
     }
   };
   return (
     <div className="me-link">
-      {policyError && <p className="t-caption"><span className="t-seal">확인 필요</span> 권한 정책 파일 오류 — 직전 정책을 계속 써요: {policyError}</p>}
-      {hosts.length === 0 && <RowSay>맥에 otto-relay 를 깔면 그 맥의 Claude Code 세션이 작업실에 보여요.</RowSay>}
+      {policyError && <p className="t-caption"><span className="t-seal">{t("me.needsCheck")}</span> {t("me.policyError", { error: policyError })}</p>}
+      {hosts.length === 0 && <RowSay>{t("me.hostsEmpty")}</RowSay>}
       {hosts.length > 0 && (
         <ul className="me-sublist">
           {hosts.map((h) => (
             <li key={h.name} className="me-subrow">
               <span className="me-subrow__name t-body">{h.name}</span>
-              <span className={`t-ui ${h.connected ? "t-ink" : "t-seal"}`}>{h.connected ? `이어짐 · v${h.version ?? "?"}` : `끊김 · ${h.lastConnectedAt ? shortWhen(h.lastConnectedAt) : "아직 안 붙음"}`}</span>
+              <span className={`t-ui ${h.connected ? "t-ink" : "t-seal"}`}>{h.connected ? t("me.hostOn", { version: h.version ?? "?" }) : t("me.hostOff", { when: h.lastConnectedAt ? shortWhen(h.lastConnectedAt) : t("me.neverJoined") })}</span>
               {asking === h.name ? (
-                <Confirm text={`${h.name} 를 뗄까요? 그 맥의 relay 는 다시 깔아야 붙어요.`} act="떼기" onAct={() => void revoke(h.name)} onCancel={() => setAsking(null)} />
+                <Confirm text={t("me.confirmRemoveHost", { name: h.name })} act={t("me.remove")} onAct={() => void revoke(h.name)} onCancel={() => setAsking(null)} />
               ) : (
-                <WordLink label="떼기" onClick={() => setAsking(h.name)} />
+                <WordLink label={t("me.remove")} onClick={() => setAsking(h.name)} />
               )}
             </li>
           ))}
@@ -230,12 +235,12 @@ export function HostsPanel({ hosts, policyError, reload, onError }: { hosts: CcH
       )}
       {issued ? (
         <OnceValue
-          label={`${issued.name} 토큰`}
+          label={t("me.hostToken", { name: issued.name })}
           value={issued.token}
           actions={
             <>
-              <p className="t-caption">그 맥 터미널에서 <code className="me-code">pnpm relay:install {issued.name}</code> 을 실행하고, 물으면 붙여 넣으세요.</p>
-              <WordLinks items={[{ label: "토큰 복사", seal: true, onClick: () => copy(issued.token, "토큰") }, { label: "다 했어요", onClick: () => setIssued(null) }]} />
+              <p className="t-caption">{t("me.installBefore")}<code className="me-code">pnpm relay:install {issued.name}</code>{t("me.installAfter")}</p>
+              <WordLinks items={[{ label: t("me.copyToken"), seal: true, onClick: () => copy(issued.token, t("me.whatToken")) }, { label: t("me.done"), onClick: () => setIssued(null) }]} />
             </>
           }
         />
@@ -247,8 +252,8 @@ export function HostsPanel({ hosts, policyError, reload, onError }: { hosts: CcH
             void add();
           }}
         >
-          <Field label="새 호스트 이름" value={name} onChange={setName} />
-          <WordLink label={busy ? "더하는 중…" : "호스트 더하기"} onClick={() => void add()} disabled={busy || !name.trim()} />
+          <Field label={t("me.newHostName")} value={name} onChange={setName} />
+          <WordLink label={busy ? t("me.adding") : t("me.addHost")} onClick={() => void add()} disabled={busy || !name.trim()} />
         </form>
       )}
     </div>

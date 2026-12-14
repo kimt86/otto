@@ -440,3 +440,16 @@
 - 시간대: 하루 경계·시각은 @otto/shared/tz(localDay·zonedMs·dayBounds·wallClock·isoOffset). 서울이면 옛 셈과 같은 값 — 새 코드에 `+09:00`·`9 * 3600_000` 을 쓰지 않는다.
 - 미리 보기 판: seed.ts 폴더, 시험 core 웹 28840(OTTO_AUTH=builtin·OTTO_TEST_MODE=1·SECRETS memory·BACKGROUND off·OTTO_PUBLIC_WEB_URL=http://localhost:28840·WEB_DIST_DIR=scratchpad 빌드), puppeteer-core headless 420·1280. http://localhost 로 열어야 패스키 낱말이 보인다(127.0.0.1 은 rpID 가 못 됨).
 - 측정: core vitest 새 시험 파일을 더하기 전 204 파일 2187 시험 → 더한 뒤 206 파일 2213, web 뒤 127 파일 1565(앞은 안 잼), shared 25 파일 211, google 7 파일 142.
+
+## 2026-12-14 영어판 바탕·시간대(O-51 ②-2a)
+- 결정·자리는 decisions O-51 ②-2a. 화면 글은 `t("자리.열쇠")`, React 는 `const t = useT()`(언어가 바뀌면 다시 그림), 모듈 머리 표는 getter(`get label() { return t(...) }`). 열쇠를 더하면 ko·en 둘 다 — 빠지면 typecheck 가 깨진다.
+- 함정: 첫 방문 언어 타이머 — 상태가 en 을 정한 뒤 2.5초짜리 브라우저 언어 타이머가 ko 로 되돌렸다(headless Chrome 이 맥 언어 ko 를 줌). 상태가 정하면 타이머가 아무것도 안 하게 했다(root.tsx useLangBoot decided). 시험(jsdom)에서는 안 보이고 캡처에서만 보였다.
+- 함정: 컴포넌트 안 지역 변수 `t`(toast 글·loop 변수 `for (const t of …)`)가 `t()` 를 가린다 — 옮길 때 지역 변수 이름을 x·w·task 로 바꾼다. 한 파일에 둘 다 필요하면 `import { t as tr }`.
+- 함정: JSX 안 문자열 속성을 python 으로 바꾸다 `{t(\"…\")}` 처럼 따옴표가 이스케이프된 채 남으면 tsc 가 「Invalid character」. 바꾼 뒤 typecheck 를 곧바로 돌린다.
+- 함정: 글 앞뒤 빈칸·쉼표가 붙어 있던 조각(「 미뤄 둔 권유 N개도 있어요.」·「 · 마감 …」)은 빈칸까지 열쇠 값에 넣어야 한국어가 바이트 같다. JSX `</span> 잇지 못했어요` 는 `</span> {t(…)}`(같은 줄 빈칸은 남음).
+- 함정: 영어 낱말이 길어 폰 자리 줄(6칸·칸 약 66px)에서 「Errands」「Workshop」이 붙었고, 목차 단 맨 아래 「Voice control」이 「Me & OTTO」를 두 줄로 밀었다 → `:lang(en)` 에서만 자리 줄 글 13px, 말로 조작 낱말은 「Voice」. 한국어 CSS 는 그대로.
+- 함정: puppeteer 로 해시만 다른 주소에 goto 하면 다시 읽지 않는다(상태를 다시 안 물음) — reload. 앱은 SSE 가 있어 networkidle0 을 기다리면 30초 시간 초과 → load.
+- 함정(시간대): ESM 은 import 를 먼저 평가해 main.tsx 의 setOwnerTimeZone 보다 모듈 머리 날짜 셈이 먼저 돈다 → 모듈 머리에서 날짜를 셈하지 않는다(MCP TOOLS 설명은 getter). `+86_400_000` 「다음 날」은 일광 절약 날 틀린다 — 날짜 글은 localDay 로 셈. demo-relay 의 `9 * 3600_000` 은 시간대가 아니라 「9시간 전」 가짜 값.
+- 함정: 새 worktree 는 `pnpm install --frozen-lockfile --offline` 부터(node_modules 없음).
+- 미리 보기 판: 시험 core 둘 — ko(28841, 기본 서울) · en(28845, OTTO_LANGUAGE=en·OTTO_TIME_ZONE=America/New_York), 둘 다 OTTO_TEST_MODE=1·SECRETS memory·BACKGROUND off·AUTH builtin·seed.ts 새 폴더·http://localhost. 마법사는 /api/auth/setup POST 로 주인을 만든 뒤 reload, 걸음은 「다음」(en 「Next」) 낱말로 누른다. 끄기는 lsof PID.
+- 측정: 이 단계 뒤 pnpm test — shared 28 파일 257, web 129 파일 1579, core 208 파일 2228, g2 14 파일 194, google 7 파일 143 (앞: shared 25·211, web 127·1565, core 206·2213).
