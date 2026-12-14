@@ -461,10 +461,10 @@ describe("지운 것·화면 글", () => {
     expect(css).toMatch(/\.book-day__head::after[\s\S]*?top: calc\(100% \+ 1px\)/);
     expect(css).toMatch(/@container scroll-state\(stuck: top\)/);
   });
-  it("폰: 상태 점 자리(44)는 머리 줄에만 — 본문은 좌우 여백 24 로 같고 달 눈금은 오른쪽 여백 24 안(J5-3)", () => {
+  it("폰: 상태 점 자리(44)는 머리 줄에만 — 본문은 좌우 여백 24 로 같고 달 눈금은 오른쪽 여백 24 안(J5-3, 머리 줄 비움 44 는 O-49)", () => {
     const css = readFileSync(join(dir, "book.css"), "utf8");
     expect(css).toMatch(/\.shell\[data-tab\] \.shell-screen > \.tabscreen\.tabscreen--records:has\(> \.book\) \{\s*padding-right: 0;/);
-    expect(css).toMatch(/\.shell:not\(\[data-layout="mid"\]\):not\(\[data-layout="wide"\]\) \.book-head__top \{\s*padding-right: calc\(var\(--hit\) - var\(--gutter\)\);/);
+    expect(css).toMatch(/\.shell:not\(\[data-layout="mid"\]\):not\(\[data-layout="wide"\]\) \.book-head__top \{\s*(\/\*[^*]*\*\/\s*)?padding-right: var\(--hit\);/);
     const scale = css.match(/\.book-scale \{[^}]*\}/)?.[0] ?? "";
     expect(scale).toMatch(/right: calc\(-1 \* var\(--gutter\)\)/);
     expect(scale).toMatch(/width: var\(--gutter\)/);

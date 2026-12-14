@@ -265,6 +265,18 @@ button.d-row__line:active {
 .d-word:disabled .d-word__text {
   text-decoration: none;
 }
+/* 폰(굵은 손가락) 누름 칸(O-49): 보이는 꼴은 그대로, 누르는 칸만 좌우로 넓힌다.
+   패딩만큼 음의 여백을 줘 자리는 그대로다. 낱말 사이(.d-words 8 + 점 + 8 ≈ 20px)보다 덜 넓혀 이웃 칸과 겹치지 않는다.
+   「끝냄」(26px) 같은 두 글자 낱말이 44px 이 된다. 렌즈 줄(.d-rail)은 그 규칙 아래에 따로. */
+@media (pointer: coarse), (max-width: 760px) {
+  .d-word {
+    padding-inline: 9px;
+    margin-inline: -9px;
+  }
+  .d-word--dot::after {
+    right: 1px;
+  }
+}
 .d-words {
   display: flex;
   flex-wrap: wrap;
@@ -802,6 +814,17 @@ button.d-row__line:active {
   height: 5px;
   border-radius: var(--r-round);
   background: var(--seal);
+}
+/* 폰 누름 칸(O-49): 렌즈 낱말은 간격 24 를 반씩 나눠 이웃과 맞닿게, 한 글자 낱말(「돈」)도 44 를 채운다(그 낱말만 글자 사이가 몇 px 넓어진다) */
+@media (pointer: coarse), (max-width: 760px) {
+  .d-rail__item {
+    min-width: var(--hit);
+    padding-inline: 12px;
+    margin-inline: -12px;
+  }
+  .d-rail__item--dot::before {
+    right: 5px;
+  }
 }
 
 .d-scale {

@@ -422,8 +422,9 @@ body:has(.shell) {
   flex: none;
   align-self: center;
   max-width: 45%;
-  margin: 0 -6px 0 0;
-  padding: 0;
+  /* 누름 칸 44(O-49): 위아래 10px 안쪽 여백을 음의 여백으로 되돌려 줄 높이는 그대로 */
+  margin: -10px -6px -10px 0;
+  padding: 10px 0;
   border: 0;
   background: none;
   overflow: hidden;
@@ -1176,16 +1177,12 @@ body:has(.shell) {
 .shell-deskuse {
   position: absolute;
   z-index: 1;
-  left: 0;
   right: 0;
-  top: -12px;
-  height: 14px;
+  top: calc(-1 * var(--hit));
+  width: 88px;
+  height: var(--hit);
   pointer-events: auto;
   text-decoration: none;
-}
-.shell-deskuse[data-high] {
-  top: -28px;
-  height: 30px;
 }
 .shell-deskuse__word {
   position: absolute;

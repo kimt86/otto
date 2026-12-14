@@ -866,4 +866,8 @@ describe("늘 보이는 사용량(O-40)", () => {
     expect(renderToStaticMarkup(<DeskUsage m={m(61, "ok")} />)).toContain("inset(0 39% 0 0)");
     expect(renderToStaticMarkup(<DeskUsage m={m(84, "warn")} />)).toContain("5시간 84%");
   });
+  it("폰 데스크 괘선: 평소엔 보기만(누름 칸 없음), 높을 때만 한마디가 작업실 사용량 링크(O-49)", () => {
+    expect(renderToStaticMarkup(<DeskUsage m={m(61, "ok")} />)).not.toContain("href=");
+    expect(renderToStaticMarkup(<DeskUsage m={m(84, "warn")} />)).toContain('href="#/workshop/usage"');
+  });
 });

@@ -366,7 +366,8 @@
   display: inline-block;
   min-height: var(--hit);
   padding: 13px 0;
-  margin: -13px 0;
+  /* 위는 8 만 되돌린다 — 13 이면 바로 위 목표 단추와 5px 겹쳤다(O-49 측정) */
+  margin: -8px 0 -13px;
   border: 0;
   background: none;
   font: inherit;

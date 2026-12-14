@@ -295,6 +295,8 @@
   min-width: var(--hit);
   justify-content: center;
   padding: 0 var(--s-2);
+  /* 공통 폰 낱말 누름 칸(parts.css O-49 음의 여백)은 여기선 끈다 — 안쪽 여백으로 이미 넓혔다 */
+  margin-inline: 0;
 }
 .ws-index .ws-index__item:first-child .d-word {
   margin-left: calc(-1 * var(--s-2));
@@ -380,8 +382,11 @@ a.ws-line__in:active {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* 줄의 유일한 정보라 한 줄 말줄임 대신 두 줄까지(O-49, 폰 편의성 판정 기준 6) */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   color: var(--ink);
 }
 a.ws-line__in:hover .ws-line__title {
@@ -641,6 +646,11 @@ a.ws-line__in:hover .ws-line__title {
   font-family: var(--font-sans);
   letter-spacing: 0;
   color: var(--ink-2);
+  /* 사람 말 둘째 줄(회의록 요약·세션 한 줄)도 두 줄까지(O-49) */
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .ws-line--ask .ws-line__last--words {
   color: var(--seal);
@@ -809,6 +819,8 @@ a.ws-line__in:hover .ws-line__title {
 }
 .shell[data-layout="phone"] .ws-list__top {
   margin-bottom: var(--s-1);
+  /* 오른쪽 위 상태 점(44, 오른쪽 8)과 「+ 새 프로젝트」가 겹치지 않게(O-49) */
+  padding-right: var(--hit);
 }
 .shell[data-layout="phone"] .ws-proj__in {
   gap: 2px;

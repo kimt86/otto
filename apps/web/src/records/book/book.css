@@ -23,6 +23,15 @@
   min-width: 28px;
   justify-content: center;
 }
+/* 폰 누름 칸(O-49): 한 글자 「날 · 달 · 해」도 44. 낱말 사이 8px 씩을 양쪽 칸이 나눠 가져 서로 겹치지 않고 자리(28)는 그대로.
+   상태 점과의 간격은 아래 폰 머리 줄 규칙(.book-head__top padding-right) */
+@media (pointer: coarse), (max-width: 760px) {
+  .book-zoom .d-word {
+    min-width: var(--hit);
+    padding-inline: 0;
+    margin-inline: calc(-1 * var(--s-2));
+  }
+}
 .book-title {
   margin-top: var(--s-4);
 }
@@ -948,7 +957,8 @@
   padding-right: 0;
 }
 .shell:not([data-layout="mid"]):not([data-layout="wide"]) .book-head__top {
-  padding-right: calc(var(--hit) - var(--gutter));
+  /* 44 - 24 였을 때 「해」 누름 칸(O-49 로 넓힘)이 상태 점(x 338~382)과 16px 겹쳤다 → 44 */
+  padding-right: var(--hit);
 }
 
 /* ── 아주 넓은 화면: 대표 자리 왼 단 · 흐름 오른 단(J5-3) ── */

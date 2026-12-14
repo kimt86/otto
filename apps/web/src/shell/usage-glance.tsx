@@ -25,16 +25,20 @@ export function UsageLine({ m, onPick }: { m: GlanceModel; onPick?: () => void }
 
 /**
  * 폰 데스크 윗변 괘선 막대(+ 높을 때 한마디). 막대는 데스크 장과 같은 상자에 윗변 선(border-top)으로 그려
- * 둥근 모서리를 따라 왼쪽 끝부터 시작하고, 길이는 오른쪽을 잘라(clip-path) 낸다. 누름 자리는 윗변 바로 위 띠.
+ * 둥근 모서리를 따라 왼쪽 끝부터 시작하고, 길이는 오른쪽을 잘라(clip-path) 낸다. 누름 자리는 높을 때 한마디 둘레만(O-49).
  */
 export function DeskUsage({ m }: { m: GlanceModel }) {
   const cut = 100 - Math.max(0, Math.min(100, m.stage === "unknown" ? 0 : (m.percent ?? 0)));
   return (
     <>
       <span className="shell-deskuse__edge" data-high={high(m) || undefined} style={{ clipPath: `inset(0 ${cut}% 0 0)` }} aria-hidden="true" />
-      <a className="shell-deskuse" href={WORKSHOP_USAGE_HASH} data-stage={m.stage} data-high={high(m) || undefined} title={m.title} aria-label={m.title}>
-        {high(m) && <span className="shell-deskuse__word">{m.short}</span>}
-      </a>
+      {/* 평소에는 보기만(O-49): 윗변 14px 띠는 엄지로 누르기에 낮고, 놓치면 그 위 본문 줄이 눌린다. 사용량은 데스크 OTTO 점 → 「나와 OTTO」 사용량 줄.
+          높을 때(80%↑)만 한마디 둘레 44×88 이 작업실 사용량으로 간다 */}
+      {high(m) && (
+        <a className="shell-deskuse" href={WORKSHOP_USAGE_HASH} data-stage={m.stage} data-high="" title={m.title} aria-label={m.title}>
+          <span className="shell-deskuse__word">{m.short}</span>
+        </a>
+      )}
     </>
   );
 }

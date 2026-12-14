@@ -21,6 +21,14 @@
   text-decoration: none;
   font-size: 0.9375rem;
 }
+/* 폰 누름 칸(O-49): 세션으로 가는 이름 링크를 위아래로 44 까지, 줄 높이는 그대로 */
+@media (pointer: coarse), (max-width: 760px) {
+  a.apv-who {
+    display: inline-block;
+    padding-block: 13px;
+    margin-block: -13px;
+  }
+}
 a.apv-who:hover {
   text-decoration: underline;
   text-decoration-thickness: 1px;

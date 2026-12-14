@@ -2489,3 +2489,12 @@ a.ccs-tl__mono.ccs-pathlink:hover {
     animation: none;
   }
 }
+
+/* 폰 누름 칸(O-49): 도구 묶음 줄 · 도구 한 줄을 펼치는 머리는 손가락으로 44. 줄 사이가 몇 px 늘어난다(겹치지 않게 음의 여백은 쓰지 않음) */
+@media (pointer: coarse), (max-width: 760px) {
+  .ccs-tl__line,
+  .ccs-toolrow__head {
+    min-height: var(--hit);
+    align-items: center;
+  }
+}
