@@ -356,3 +356,11 @@
 - 함정: 방 목차 낱말 사이 틈(gap 8)을 그대로 두고 낱말을 44 로 넓히면 줄이 벌어진다 → 틈 0 + 낱말 좌우 안쪽 8, 첫 낱말은 왼쪽 -8 로 줄 머리에 맞춤. 인주 점(::after right -8)은 right 0.
 - 남은 것(가설): 「말로 조작」 알약(W1 몫)이 방 붙은 목차와 작업실 머리 오른쪽을 덮는다 — W1 이 알약을 옮기면 사라진다.
 
+## 2026-12-14 모바일 편의성 W3 — 알림함 · 할 일 줄 · 계획 눈금 · 달 눈금 · 마이크 칸(O-48)
+- 원인: 알림함·도구 괘선이 화면 끝 44pt 앞에서 끝난 것은 shell.css `.shell-screen > :first-child { padding-right: 44px }` 가 깊이 1 화면에서 지면 통째에 걸렸기 때문(뒤로 줄은 .shell-screen 밖 앞 형제라 첫 자식이 지면이 된다).
+- 함정: 이 규칙의 선택자를 바꿀 때 무게를 올리면 안 된다. 계획(plan.css)·기록(book.css)·작업실(workshop.css)이 0,6,0 으로 덮는다. `.shell-screen:where(.shell-main > :first-child)` 로 무게 0,5,0 을 지켰다.
+- 함정: 미리 보기 tour 의 js 는 hash 를 바꾼 바로 뒤에 돈다 — 새 화면 요소가 아직 없다. setTimeout 으로 미루거나 measure 의 pre 단계를 쓴다. 기준선 16-today-task-menu 가 안 찍힌 까닭은 ⋯ 단추에 글자가 없어서(svg 아이콘) 「⋯」 글자로 못 찾은 것 — `.today-todo__more` 로 찾아 scrollIntoView 뒤 누른다.
+- 함정: Scale 을 CSS 로만 가로로 눕히면 문지르기가 여전히 y 로 칸을 센다(44px 줄 안에서 손가락이 떨리면 칸이 튄다). orientation="horizontal" 로 x 로 세게 했다.
+- 기준값(390×844, 같은 시드): 알림함 줄 오른 끝 346 → 366 · 계획 지면 폭 342 → 382, 문장~값 간격 12px · 들은 것 마이크 칸 141 → 46(펼침 173) · 할 일 고리 32×44 → 44×44, 몸통 34 → 44 높이.
+- 남김: WordLink(.d-word) 낱말 「끝냄」 26×44 · 「날짜」 26×44 · 「고치기」 39×44 와 기록 LensRail 낱말(13~43 폭)은 44 폭이 안 된다. WordLinks·LensRail 꼴은 다른 세션 몫이라 두었다.
+- 측정 스크립트: scratchpad/w3/measure.mjs + common.js(가로 넘침 · 44 미만 누름 칸 · 상자).
