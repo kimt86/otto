@@ -1,6 +1,7 @@
 // 「영상 글」 모델 호출 — OTTO 가 쓰는 Agent SDK·구독 토큰(아카디브는 claude -p). 설정·CLAUDE.md·skills 안 읽음.
 // 자막 글·auto 판단은 도구 없이, video 모드 글은 Read 하나만 — 그것도 프레임 폴더 안 파일만(canUseTool 이 막음).
 // 두뇌(O-51 ①): ask 는 askOnce 를 거쳐 light 역할 고름을 따른다. askWithFrames(그림 읽기)는 claude-sdk 로만 돈다(open-items O-51 ①).
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import path from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { askOnce, resultError } from "../agent/ask.ts";
@@ -27,7 +28,7 @@ export function sdkVideoModel(cwd: string, env: Env, queryFn: typeof query = que
           model,
           cwd: framesDir,
           env: e,
-          systemPrompt: system,
+          systemPrompt: withAnswerLanguage(system),
           settingSources: [],
           skills: [],
           tools: ["Read"],

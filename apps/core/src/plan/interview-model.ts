@@ -3,6 +3,7 @@
 //   모델 답은 믿지 않고 parseOutput(zod) → interview.ts 의 가드·칸 검사·한 메시지 규칙을 거친다.
 // - task turn: 가르기+쓰기+다음 말. task write: 서버가 정한 다음 차례(decided)에 맞는 말만 다시 쓰기(turn 답이 차례와 어긋났거나 규칙을 어겼을 때).
 // - 실제 호출(sdkInterviewerModel)은 Agent SDK outputFormat json_schema, 도구 없음, heavy 등급(opus). 시험은 가짜 InterviewerModel 만 쓴다.
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { resultError } from "../agent/ask.ts";
@@ -295,7 +296,7 @@ export function sdkInterviewerModel(o: SdkInterviewerOptions): InterviewerModel 
       const alt = o.queryFn ? null : brainFor("light");
       if (alt)
         return alt.askJson({
-          system: INTERVIEWER_SYSTEM,
+          system: withAnswerLanguage(INTERVIEWER_SYSTEM),
           prompt: interviewerPrompt(input),
           schema: INTERVIEWER_SCHEMA as unknown as Record<string, unknown>,
           timeoutMs: o.timeoutMs ?? 45_000,
@@ -307,7 +308,7 @@ export function sdkInterviewerModel(o: SdkInterviewerOptions): InterviewerModel 
           model: o.model,
           cwd: o.cwd,
           env,
-          systemPrompt: INTERVIEWER_SYSTEM,
+          systemPrompt: withAnswerLanguage(INTERVIEWER_SYSTEM),
           effort: o.effort ?? "low",
           settingSources: [],
           skills: [],

@@ -5,6 +5,7 @@
 //     그래도 HARD_MS 안에 안 오면 세션을 닫는다.
 //   - 앞 물음이 문맥으로 쌓이지 않게 MAX_ASKS 마다 새 세션. 오래(idleCloseMs) 안 쓰면 닫는다(프로세스를 붙잡아 두지 않게).
 //   - warm(): 첫 물음이 프로세스 시작을 기다리지 않게 미리 연다(음성 조작을 켤 때).
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { query, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { brainFor } from "../brain/router.ts";
 import { resultError } from "./ask.ts";
@@ -63,7 +64,7 @@ export class OpenAsk {
         model: this.o.model,
         cwd: this.o.cwd,
         env: this.o.env,
-        systemPrompt: this.o.system,
+        systemPrompt: withAnswerLanguage(this.o.system),
         ...(this.o.effort ? { effort: this.o.effort } : {}),
         settingSources: [],
         skills: [],
@@ -104,7 +105,7 @@ export class OpenAsk {
     const alt = brainFor("light");
     if (alt)
       return Promise.race([
-        alt.ask({ system: this.o.system, prompt, timeoutMs: HARD_MS }).then((t) => t.trim()),
+        alt.ask({ system: withAnswerLanguage(this.o.system), prompt, timeoutMs: HARD_MS }).then((t) => t.trim()),
         sleep(timeoutMs).then(() => Promise.reject(new TimeoutError())),
       ]);
     const run = this.chain.then(() => this.once(prompt));

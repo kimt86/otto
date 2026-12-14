@@ -2,4 +2,12 @@
 import type { Shape } from "../index.ts";
 import type ko from "../ko/coreNotify.ts";
 
-export default {} satisfies Shape<typeof ko>;
+export default {
+  rhythmBriefing: "Morning briefing",
+  rhythmWrap: "Evening wrap-up",
+  rhythmMidweek: "Midweek check-in",
+  deferredMore: { one: " There's also {count} postponed suggestion.", other: " There are also {count} postponed suggestions." },
+  todoTitle: "To-do · {title}",
+  todoBody: "It's time{when}.",
+  todoDue: " · due {due}",
+} satisfies Shape<typeof ko>;

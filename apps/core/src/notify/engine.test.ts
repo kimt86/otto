@@ -13,6 +13,7 @@ import { NotificationEngine, type PushPort } from "./engine.ts";
 import { DEFAULT_RHYTHM, firedKey, isQuiet, nextRhythm, quietEnd, readRhythm, rhythmAt, RHYTHM_KV, writeRhythm } from "./policy.ts";
 import { RhythmScheduler } from "./scheduler.ts";
 import { rhythmRoutes } from "../api/rhythm.ts";
+import { setLanguage } from "../i18n.ts";
 
 const KST = (s: string) => Date.parse(`${s}+09:00`);
 
@@ -291,6 +292,25 @@ describe("리듬 스케줄러", () => {
     await s.scheduler.tick();
     expect(s.pushed).toEqual([expect.objectContaining({ title: "할 일 · 치과", tag: `todo-${todo.id}` })]);
     expect(s.engine.listDay("2026-12-08").filter((n) => n.kind === "pre_event")).toHaveLength(1);
+  });
+
+  it("주인 언어를 따른다(O-51 ②-2a): ko 는 지금 글 그대로, en 은 영어 — 사람이 적은 제목은 그대로", async () => {
+    const run = async () => {
+      const s = setup("2026-12-08T14:50:00");
+      s.repo.setKv(firedKey("briefing"), "2026-12-08");
+      await s.scheduler.tick();
+      s.todos.create({ title: "치과", dueDate: "2026-12-08", dueTime: "15:00" }, { source: "command" });
+      s.set("2026-12-08T15:00:00");
+      await s.scheduler.tick();
+      return s.pushed[0]!;
+    };
+    try {
+      expect(await run()).toMatchObject({ title: "할 일 · 치과", body: "알림 시각이에요 · 마감 2026-12-08 15:00." });
+      setLanguage("en");
+      expect(await run()).toMatchObject({ title: "To-do · 치과", body: "It's time · due 2026-12-08 15:00." });
+    } finally {
+      setLanguage("ko");
+    }
   });
 });
 

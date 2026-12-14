@@ -14,6 +14,7 @@
 //     코드가 인용이 실제 출처에 있는지 본다 — 웹은 ref 쪽을 직접 받아(fetchPage) 그 글에, 메일·드라이브는 도구가 돌려준 글에,
 //     기억·일정은 지시문 + 도구 글에. 그리고 한 줄 글의 숫자·영어 낱말이 인용(또는 자막)에 모두 있어야 한다.
 //     그 위에 가벼운 모델(check)이 인용이 한 줄 글을 다 뒷받침하는지 본다(측정 M2: 인용에 없는 비교를 덧붙임). 하나라도 아니면 버림.
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { localHm } from "@otto/shared/tz";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
@@ -466,7 +467,7 @@ export function makeFinder(o: {
     // 두뇌 light 역할(O-51 ①): claude-sdk 밖이면 웹·Google 도구 없이 한 번 묻는다 — 도구 결과가 없으니 뒷받침은 묻는 글(기억·일정)에서만 찾는다(verify).
     // 시험이 queryFn 을 넣었으면 그것(가짜 SDK)
     const alt = o.queryFn ? null : brainFor("light");
-    if (alt) found = parseFound(await alt.ask({ system: findSystem(o.ownerName, o.ownerProfile), prompt, timeoutMs: o.timeoutMs ?? TIMEOUT_MS }));
+    if (alt) found = parseFound(await alt.ask({ system: withAnswerLanguage(findSystem(o.ownerName, o.ownerProfile)), prompt, timeoutMs: o.timeoutMs ?? TIMEOUT_MS }));
     else {
       const google = o.google?.();
       const allowed = new Set<string>(["WebSearch", "WebFetch", ...(google ? GOOGLE_READS.map((n) => `mcp__google__${n}`) : [])]);
@@ -476,7 +477,7 @@ export function makeFinder(o: {
           model: o.model,
           cwd: o.cwd,
           env: o.env,
-          systemPrompt: findSystem(o.ownerName, o.ownerProfile),
+          systemPrompt: withAnswerLanguage(findSystem(o.ownerName, o.ownerProfile)),
           settingSources: [],
           skills: [],
           tools: ["WebSearch", "WebFetch"],

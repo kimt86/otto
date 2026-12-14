@@ -8,6 +8,7 @@
 //  - 코치 자리 턴(브리핑·돌아보기·주 중반 점검, O-18)은 턴 머리에 <coach> 지시를 붙인다. 보통 대화에는 붙지 않는다.
 //  - 대화 시트를 연 탭·화면(view)을 턴 머리 <view> 로 넘긴다(frame 4차 — 모든 탭 아래 입력칸).
 //  - 유휴 닫기·소식 줄 교대 타이머는 생성자에서 돌리지 않고 tick() 으로 낸다 — agent 모듈 background 가 부른다(OTTO_BACKGROUND=off 면 타이머 없음).
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -372,10 +373,11 @@ export class AgentRuntime {
       env: childEnv(cfg, this.configDir),
       // 소식 줄: 시스템 지시 뒤에 이 교대의 씨앗(작업 기억 + 최근 원문) — 교대 동안 고정.
       // 따로 연 대화: 소식 줄의 작업 기억(읽기만) — 세션을 열 때 한 번
-      systemPrompt: `${main ? `${base}\n\n${line.seed()}` : line ? `${base}\n\n${buildSideSeed(line.working(), this.fromReport(thread.id))}` : base}${
+      // 답 언어(O-51 ②-2a): ko 면 같은 글, 아니면 끝에 답 언어 한 단락
+      systemPrompt: withAnswerLanguage(`${main ? `${base}\n\n${line.seed()}` : line ? `${base}\n\n${buildSideSeed(line.working(), this.fromReport(thread.id))}` : base}${
         // resume 실패 뒤 새로 여는 대화: 이 대화의 DB 최근 원문(소식 줄은 교대 씨앗에 이미 원문이 있다)
         !main && !thread.sdkSessionStarted && this.recoverSeeds.has(thread.id) ? `\n\n${this.recoverSeeds.get(thread.id)}` : ""
-      }`,
+      }`),
       ...(main || facts
         ? {
             hooks: {

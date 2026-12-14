@@ -4,6 +4,7 @@
 // 모델 실패 가르기(모모 11-05 — 「한도면 다른 계정으로 힌트, 알리고 이유 남기기」): SDK 는 구독 토큰 401·사용 한도를
 // result success + is_error 로, 글은 result 에 담아 준다(NOTES 10-23, 11-04 회의 때 한도 648번 — 「답 모양이 틀림」으로만 보였다).
 // resultError 가 실패를 ModelError(글 포함)로 바꾸고, 한도 글이면 등록한 onModelLimit 에 알린다(main.ts 가 계정을 「한도」로 적음).
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { localDay, zonedMs } from "@otto/shared/tz";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { brainFor } from "../brain/router.ts";
@@ -60,7 +61,9 @@ export function resultError(m: { subtype?: string; is_error?: boolean; result?: 
   return new ModelError(text, limit);
 }
 
-export async function askOnce(o: AskOptions, system: string, prompt: string): Promise<string> {
+export async function askOnce(o: AskOptions, system0: string, prompt: string): Promise<string> {
+  // 답 언어(O-51 ②-2a 정책): ko 주인은 지시문 그대로(같은 글), 다른 언어면 끝에 「그 언어로 답하라」 한 단락
+  const system = withAnswerLanguage(system0);
   // 두뇌 light 역할(O-51 ①): claude-sdk 밖 제공자를 골랐으면 그쪽으로(모델은 그 고름의 것). 기본값이면 아래 SDK 길 그대로
   const alt = brainFor("light");
   if (alt) return alt.ask({ system, prompt, ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}) });

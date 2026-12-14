@@ -44,7 +44,7 @@ export const OPENAI_PRESETS: OpenAiPreset[] = [
   { id: "xai", label: "xAI Grok", baseUrl: "https://api.x.ai/v1", keyName: KEYCHAIN_NAMES.xaiApiKey, modelExample: "grok-4" },
   { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1", keyName: KEYCHAIN_NAMES.openaiApiKey, modelExample: "gpt-5" },
   { id: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyName: KEYCHAIN_NAMES.openrouter, modelExample: "x-ai/grok-4" },
-  { id: "custom", label: "직접 주소", baseUrl: "", keyName: KEYCHAIN_NAMES.llmApiKey, modelExample: "" },
+  { id: "custom", label: "직접 주소", baseUrl: "", keyName: KEYCHAIN_NAMES.llmApiKey, modelExample: "" }, // i18n-ignore: 화면 글은 brain/service.ts 가 coreApi 열쇠로 낸다
 ];
 
 export const openAiPreset = (id: string | undefined): OpenAiPreset | undefined => OPENAI_PRESETS.find((p) => p.id === id);
@@ -99,7 +99,7 @@ const claudePreset: CliPreset = {
   label: "Claude Code(claude -p)",
   bin: "claude",
   mcp: true,
-  note: "도구는 OTTO MCP 읽기 도구(자막·대화·할 일·기록 읽기)만. 로그인은 claude 자신의 것.",
+  note: "도구는 OTTO MCP 읽기 도구(자막·대화·할 일·기록 읽기)만. 로그인은 claude 자신의 것.", // i18n-ignore: 화면 글은 brain/service.ts 가 coreApi 열쇠로 낸다
   build(c) {
     const args = ["-p", "--output-format", "json", "--system-prompt", c.system, "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"];
     if (c.model) args.push("--model", c.model);
@@ -124,7 +124,7 @@ const opencodePreset: CliPreset = {
   label: "opencode(opencode run)",
   bin: "opencode",
   mcp: false,
-  note: "도구 없음(opencode run 에 MCP 설정 깃발이 없음). 묻는 글이 명령 인자로 넘어간다.",
+  note: "도구 없음(opencode run 에 MCP 설정 깃발이 없음). 묻는 글이 명령 인자로 넘어간다.", // i18n-ignore: 화면 글은 brain/service.ts 가 coreApi 열쇠로 낸다
   build(c) {
     const args = ["run", "--format", "default"];
     if (c.model) args.push("--model", c.model);
@@ -137,10 +137,10 @@ const opencodePreset: CliPreset = {
 /** 직접 명령: command[0] 실행, 나머지 인자, 지시+묻는 글은 표준입력, 표준출력이 답 */
 const customPreset: CliPreset = {
   id: "custom",
-  label: "직접 명령",
+  label: "직접 명령", // i18n-ignore: 화면 글은 brain/service.ts 가 coreApi 열쇠로 낸다
   bin: "",
   mcp: false,
-  note: "도구 없음. 지시와 묻는 글을 표준입력으로 넘기고 표준출력을 답으로 쓴다.",
+  note: "도구 없음. 지시와 묻는 글을 표준입력으로 넘기고 표준출력을 답으로 쓴다.", // i18n-ignore: 화면 글은 brain/service.ts 가 coreApi 열쇠로 낸다
   build(c, command) {
     const [bin, ...rest] = command ?? [];
     if (!bin) throw new Error("직접 명령이 비었어요");

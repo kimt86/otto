@@ -6,6 +6,7 @@
 // 리듬 초안이 없으면 탈 것이 준 알림을 혼자 보낸다.
 // 시계는 주입(시험이 고정). 시각·개수 값은 kv(notify/policy.ts) — 바꾸면 다음 tick 부터 따른다.
 import type { Repo } from "../db/repo.ts";
+import { t } from "../i18n.ts";
 import type { DraftProvider } from "./drafts.ts";
 import type { NotificationEngine, NotifyInput } from "./engine.ts";
 import { firedKey, kstDay, readRhythm, rhythmAt, type RhythmKind } from "./policy.ts";
@@ -29,7 +30,18 @@ export type RhythmRider = (kind: RhythmKind, day: string) => Promise<RideOut | n
 
 export const RHYTHM_KINDS: RhythmKind[] = ["briefing", "midweek", "wrap"];
 
-const TITLE: Record<RhythmKind, string> = { briefing: "아침 브리핑", wrap: "저녁 정리", midweek: "주 중반 점검" };
+/** 리듬 알림 이름 — 주인 언어(O-51 ②-2a). getter 라 읽을 때마다 지금 언어 */
+const TITLE: Record<RhythmKind, string> = {
+  get briefing() {
+    return t("coreNotify.rhythmBriefing");
+  },
+  get wrap() {
+    return t("coreNotify.rhythmWrap");
+  },
+  get midweek() {
+    return t("coreNotify.rhythmMidweek");
+  },
+};
 
 export class RhythmScheduler {
   private readonly repo: Repo;
@@ -80,11 +92,11 @@ export class RhythmScheduler {
     try {
       for (const k of RHYTHM_KINDS) await this.rhythm(k);
       await this.reminders();
-      for (const t of this.tasks) {
+      for (const task of this.tasks) {
         try {
-          await t.run();
+          await task.run();
         } catch (e) {
-          this.log(`${t.name} 실패: ${e instanceof Error ? e.message : String(e)}`);
+          this.log(`${task.name} 실패: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
       await this.engine.flush();
@@ -131,7 +143,7 @@ export class RhythmScheduler {
       if (kind !== "midweek" && !rides.length) this.log(`${TITLE[kind]}: 초안 없음 — 알림 안 냄`);
       return;
     }
-    const more = deferred.length ? ` 미뤄 둔 권유 ${deferred.length}개도 있어요.` : "";
+    const more = deferred.length ? t("coreNotify.deferredMore", { count: deferred.length }) : "";
     const lead = rides.map((x) => x.lead).join(" ");
     const r = await this.engine.notify({
       kind,
@@ -152,10 +164,10 @@ export class RhythmScheduler {
     const last = Date.parse(this.repo.getKv(REMINDER_CHECKED_KEY) ?? "");
     const from = Math.max(Number.isFinite(last) ? last : now - 10 * 60_000, now - REMINDER_LOOKBACK_MS);
     const to = now + 1; // remind_at == now 도 넣는다([from, to))
-    for (const t of todos.reminders(new Date(from).toISOString(), new Date(to).toISOString())) {
-      const due = [t.dueDate, t.dueTime].filter(Boolean).join(" ");
-      const when = due ? ` · 마감 ${due}` : "";
-      await this.engine.notify({ kind: "pre_event", title: `할 일 · ${t.title}`, body: `알림 시각이에요${when}.`, ref: `todo:${t.id}:${t.remindAt}`, tag: `todo-${t.id}`, url: "/#/today" });
+    for (const x of todos.reminders(new Date(from).toISOString(), new Date(to).toISOString())) {
+      const due = [x.dueDate, x.dueTime].filter(Boolean).join(" ");
+      const when = due ? t("coreNotify.todoDue", { due }) : "";
+      await this.engine.notify({ kind: "pre_event", title: t("coreNotify.todoTitle", { title: x.title }), body: t("coreNotify.todoBody", { when }), ref: `todo:${x.id}:${x.remindAt}`, tag: `todo-${x.id}`, url: "/#/today" });
     }
     this.repo.setKv(REMINDER_CHECKED_KEY, new Date(to).toISOString());
   }

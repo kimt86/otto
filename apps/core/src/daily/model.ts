@@ -4,6 +4,7 @@
 //  diary  : 재료(답·기록·들은 대화)에서 일기 초안 문장 + 문장마다 근거 id
 // 모델 답은 믿지 않는다: parse* 가 모양을 보고, service·diary 가드가 다시 거른다(틀리면 규칙 길). 실제 호출은 Agent SDK(도구 없음, json_schema),
 // 계획 인터뷰(interview-model.ts)와 같은 꼴. 시험은 가짜 DailyModel 만 쓴다.
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { resultError } from "../agent/ask.ts";
@@ -140,7 +141,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** Agent SDK 로 매일 질문 모델(도구 없음, outputFormat json_schema). 운영에서만 — 시험은 가짜 DailyModel */
 export function sdkDailyModel(o: SdkDailyOptions): DailyModel {
   const q0 = o.queryFn ?? query;
-  const ask = async (model: string, system: string, prompt: string, schema: Record<string, unknown>, timeoutMs: number): Promise<unknown> => {
+  const ask = async (model: string, system0: string, prompt: string, schema: Record<string, unknown>, timeoutMs: number): Promise<unknown> => {
+    const system = withAnswerLanguage(system0);
     // 두뇌 light 역할(O-51 ①) — 시험이 queryFn 을 넣었으면 그것(가짜 SDK)을 쓴다
     const alt = o.queryFn ? null : brainFor("light");
     if (alt) return alt.askJson({ system, prompt, schema, timeoutMs });

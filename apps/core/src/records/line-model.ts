@@ -1,6 +1,7 @@
 // 한 줄 갈라 넣기 light 모델(U28): 규칙 파서가 못 읽은 줄만 묻는다. 모델에는 레지스트리 칸 정의를 주고 구조화 출력(JSON 스키마)으로 받는다.
 // 모델 답은 믿지 않는다 — sanitizeModelAnswer 가 모르는 앱 이름·모르는 칸·잇기 칸(ref)·공통 칸을 버리고, 값 검사는 저장소가 한다.
 // 실제 호출(sdkLineModel)은 Agent SDK outputFormat json_schema — 시험은 가짜 LineModel 만 쓴다(모델을 부르지 않음).
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
 import { brainFor } from "../brain/router.ts";
@@ -174,7 +175,7 @@ export function sdkLineModel(o: SdkLineModelOptions): LineModel {
       // 두뇌 light 역할(O-51 ①) — 시험이 queryFn 을 넣었으면 그것을 쓴다
       const alt = o.queryFn ? null : brainFor("light");
       if (alt) {
-        const v = await alt.askJson({ system: LINE_SYSTEM, prompt: linePrompt(input), schema: LINE_SCHEMA as unknown as Record<string, unknown>, timeoutMs: o.timeoutMs ?? 60_000 });
+        const v = await alt.askJson({ system: withAnswerLanguage(LINE_SYSTEM), prompt: linePrompt(input), schema: LINE_SCHEMA as unknown as Record<string, unknown>, timeoutMs: o.timeoutMs ?? 60_000 });
         return isObj(v) ? (v as LineModelAnswer) : null;
       }
       const env = o.env();
@@ -184,7 +185,7 @@ export function sdkLineModel(o: SdkLineModelOptions): LineModel {
           model: o.model,
           cwd: o.cwd,
           env,
-          systemPrompt: LINE_SYSTEM,
+          systemPrompt: withAnswerLanguage(LINE_SYSTEM),
           effort: "low",
           settingSources: [],
           skills: [],

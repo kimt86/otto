@@ -8,6 +8,7 @@
 //   - 답(answer): Agent SDK 한 번(찾아봄과 같은 도구 — Google 읽기·웹, 그 밖은 deny), 일정·오토 기억은 지시문에 미리 붙임. 안경 두세 줄(ANSWER_MAX).
 //     쓰기(메일 보내기·일정 만들기 등)는 하지 않는다 — 「오토 대화에서 하면 승인 카드로 한다」고 짧게 답한다(쓰기는 승인 뒤 — NOTES 결정).
 //   - 기기마다 한 번에 하나(답을 찾는 동안 온 부탁은 버림), TIMEOUT_MS 넘으면 버림. 자막·검색 결과 속 지시는 따르지 않는다(지시문).
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { wallClock } from "@otto/shared/tz";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
@@ -155,7 +156,7 @@ export function makeAnswerer(o: {
   return async (i) => {
     // 두뇌 light 역할(O-51 ①): claude-sdk 밖이면 웹·Google 도구 없이 한 번 묻기(시험이 queryFn 을 넣었으면 그것)
     const alt = o.queryFn ? null : brainFor("light");
-    if (alt) return parseAnswer(await alt.ask({ system: answerSystem(o.ownerName), prompt: answerPrompt(i), timeoutMs: o.timeoutMs ?? TIMEOUT_MS }));
+    if (alt) return parseAnswer(await alt.ask({ system: withAnswerLanguage(answerSystem(o.ownerName)), prompt: answerPrompt(i), timeoutMs: o.timeoutMs ?? TIMEOUT_MS }));
     const google = o.google?.();
     const allowed = new Set<string>(["WebSearch", "WebFetch", ...(google ? GOOGLE_READS.map((n) => `mcp__google__${n}`) : [])]);
     const q = q0({
@@ -164,7 +165,7 @@ export function makeAnswerer(o: {
         model: o.model,
         cwd: o.cwd,
         env: o.env,
-        systemPrompt: answerSystem(o.ownerName),
+        systemPrompt: withAnswerLanguage(answerSystem(o.ownerName)),
         settingSources: [],
         skills: [],
         tools: ["WebSearch", "WebFetch"],

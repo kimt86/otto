@@ -3,6 +3,7 @@
 // 모델에 주는 source 목록은 SOURCES 레지스트리에서 만든다(규칙 복사 금지). 모델 답은 믿지 않는다 — toMeasure 가 아는 칸만 골라
 // 세는 법 모양으로 만들고, draftMeasure 가 checkMeasure 로 다시 본다(틀린 모양·없는 source·시간 초과는 check).
 // 시험은 가짜 queryFn·가짜 MeasureModel 만 쓴다(실제 모델을 부르지 않음).
+import { withAnswerLanguage } from "@otto/shared/i18n";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
 import { brainFor } from "../brain/router.ts";
@@ -95,7 +96,7 @@ export function sdkMeasureModel(o: SdkMeasureModelOptions): MeasureModel {
       const alt = o.queryFn ? null : brainFor("light");
       if (alt)
         return toMeasure(
-          await alt.askJson({ system: MEASURE_SYSTEM, prompt: measurePrompt(text, level), schema: MEASURE_SCHEMA as unknown as Record<string, unknown>, timeoutMs: o.timeoutMs ?? 20_000 }),
+          await alt.askJson({ system: withAnswerLanguage(MEASURE_SYSTEM), prompt: measurePrompt(text, level), schema: MEASURE_SCHEMA as unknown as Record<string, unknown>, timeoutMs: o.timeoutMs ?? 20_000 }),
           level,
         );
       const env = o.env();
@@ -105,7 +106,7 @@ export function sdkMeasureModel(o: SdkMeasureModelOptions): MeasureModel {
           model: o.model,
           cwd: o.cwd,
           env,
-          systemPrompt: MEASURE_SYSTEM,
+          systemPrompt: withAnswerLanguage(MEASURE_SYSTEM),
           effort: "low",
           settingSources: [],
           skills: [],
