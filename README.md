@@ -119,7 +119,7 @@ OTTO is built with coding agents. I set the direction, make the decisions and re
 OTTO is turning from a one-person app into something anyone can self-host. The plan is still one instance per person, so personal data never leaves your own server.
 
 1. **Pluggable brain.** Done: Claude, OpenAI-compatible APIs (Grok and others), and CLI agents.
-2. **In-app setup.** A first-run wizard and built-in login (passkey or password), so you configure everything in the app instead of in config files.
+2. **In-app setup and English UI.** A first-run wizard with language choice and built-in login (passkey or password), so you configure everything in the app instead of in config files. The UI and OTTO's own messages will follow the chosen language. Today they are Korean only.
 3. **One-line install.** A Docker image plus `docker compose up`, on a Mac, a Linux server or a NAS.
 4. **Any coding agent in the Workshop.** Adapters for Codex, Gemini, Grok and other CLIs on top of the existing PTY relay.
 
