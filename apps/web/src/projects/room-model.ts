@@ -3,6 +3,7 @@
 // 띠 머리에는 개수를 쓰지 않는다(모모 NOTES 23행 — 묶음은 띠 하나+줄·띠 머리 개수 없음).
 import { localDay, wallClock } from "@otto/shared/tz";
 import type { TaskChat } from "../api.ts";
+import { t } from "../i18n.ts";
 
 /** 문서 띠 한 줄의 재료(레포 맨 위 마크다운 — O-24) */
 export interface RoomDoc {
@@ -21,11 +22,11 @@ export type BandKey = "sessions" | "aside" | "notes" | "docs" | "todos";
 
 /** 띠 순서와 이름 — 바꾸지 않는다(완료 기준) */
 export const BANDS: { key: BandKey; label: string }[] = [
-  { key: "sessions", label: "세션" },
-  { key: "aside", label: "맡긴 일" },
-  { key: "notes", label: "회의록" },
-  { key: "docs", label: "문서" },
-  { key: "todos", label: "할 일" },
+  { key: "sessions", get label() { return t("workshop.roomModelBandSessions"); } },
+  { key: "aside", get label() { return t("workshop.roomModelBandAside"); } },
+  { key: "notes", get label() { return t("workshop.roomModelBandNotes"); } },
+  { key: "docs", get label() { return t("workshop.roomModelBandDocs"); } },
+  { key: "todos", get label() { return t("workshop.roomModelBandTodos"); } },
 ];
 
 export interface BandLine {
@@ -47,14 +48,19 @@ export interface Band {
 }
 
 const SESSION_STATE: Record<string, string> = {
-  working: "도는 중",
-  needs_attention: "승인 기다림",
-  waiting_input: "쉬는 중",
-  done: "끝남",
-  error: "오류",
-  ended: "끝남",
+  get working() { return t("workshop.roomModelWorking"); },
+  get needs_attention() { return t("workshop.roomModelNeedsAttention"); },
+  get waiting_input() { return t("workshop.roomModelIdle"); },
+  get done() { return t("workshop.roomModelDone"); },
+  get error() { return t("workshop.roomModelError"); },
+  get ended() { return t("workshop.roomModelEnded"); },
 };
-const ASIDE_STATE: Record<TaskChat["status"], string> = { running: "하는 중", done: "끝남", failed: "실패", stopped: "멈춤" };
+const ASIDE_STATE: Record<TaskChat["status"], string> = {
+  get running() { return t("workshop.roomModelAsideRunning"); },
+  get done() { return t("workshop.roomModelAsideDone"); },
+  get failed() { return t("workshop.roomModelAsideFailed"); },
+  get stopped() { return t("workshop.roomModelAsideStopped"); },
+};
 
 /** 한국 날짜 YYYY-MM-DD */
 export const kstDate = (ms: number) => localDay(ms);
@@ -77,7 +83,7 @@ export const sessionLines = (xs: ProjectSessionLine[]): BandLine[] =>
 export const asideLines = (xs: TaskChat[]): BandLine[] =>
   xs.map((c) => ({
     id: `a:${c.id}`,
-    title: c.title || "제목 없음",
+    title: c.title || t("workshop.roomModelUntitled"),
     sub: [ASIDE_STATE[c.status], shortWhen(c.updatedAt)].join(", "),
     href: taskChatHash(c.id),
     ask: false,
@@ -87,8 +93,8 @@ export const asideLines = (xs: TaskChat[]): BandLine[] =>
 export const noteLines = (xs: ProjectNote[]): BandLine[] =>
   xs.map((n) => ({
     id: `n:${n.groupId}`,
-    title: n.title ?? (n.live ? "진행 중인 회의" : "정리 전 대화"),
-    sub: [shortWhen(n.startedAt), n.live ? "이어지는 중" : "", n.pending ? `후보 ${n.pending}개 기다림` : ""].filter(Boolean).join(", "),
+    title: n.title ?? (n.live ? t("workshop.roomModelLiveMeeting") : t("workshop.roomModelUnsorted")),
+    sub: [shortWhen(n.startedAt), n.live ? t("workshop.roomModelLive") : "", n.pending ? t("workshop.roomModelCandidates", { count: n.pending }) : ""].filter(Boolean).join(", "),
     href: talkHash(n.groupId),
     ask: false,
   }));
@@ -108,12 +114,12 @@ export const docLines = (xs: RoomDoc[], at: { host: string; sessionId: string } 
 
 /** 할 일: 기한(지남·오늘·날짜) + 시각 */
 export const todoLines = (xs: TodoBrief[], today: string): BandLine[] =>
-  xs.map((t) => {
-    const due = t.dueDate ? (t.dueDate < today ? "기한 지남" : t.dueDate === today ? "오늘" : t.dueDate.slice(5).replace("-", "/")) : "";
+  xs.map((x) => {
+    const due = x.dueDate ? (x.dueDate < today ? t("workshop.roomModelOverdue") : x.dueDate === today ? t("workshop.roomModelToday") : x.dueDate.slice(5).replace("-", "/")) : "";
     return {
-      id: `t:${t.id}`,
-      title: t.title,
-      ...(due || t.dueTime ? { sub: [due, t.dueTime ?? ""].filter(Boolean).join(", ") } : {}),
+      id: `t:${x.id}`,
+      title: x.title,
+      ...(due || x.dueTime ? { sub: [due, x.dueTime ?? ""].filter(Boolean).join(", ") } : {}),
       ask: false,
     };
   });
@@ -131,13 +137,13 @@ export interface BandInput {
 /** 방 띠 다섯(순서 고정, 띠 안은 받은 차례 — 세션 띠만 승인 기다림이 먼저) */
 export function roomBands(i: BandInput): Band[] {
   const pend = <T>(v: T | null | undefined, f: (x: T) => BandLine[]): { lines: BandLine[]; note?: string } =>
-    v === undefined ? { lines: [], note: "읽는 중" } : v === null ? { lines: [], note: "읽지 못했어요" } : { lines: f(v) };
+    v === undefined ? { lines: [], note: t("workshop.roomModelLoading") } : v === null ? { lines: [], note: t("workshop.roomModelLoadFailed") } : { lines: f(v) };
   const by: Record<BandKey, { lines: BandLine[]; note?: string }> = {
     sessions: { lines: sessionLines(i.sessions) },
     aside: pend(i.aside, asideLines),
     notes: pend(i.notes, noteLines),
-    docs: i.docs && !i.docs.at && !i.docs.items.length ? { lines: [], note: "세션이 없어 문서를 못 읽어요" } : pend(i.docs, (d) => docLines(d.items, d.at)),
-    todos: pend(i.todos, (t) => todoLines(t, kstDate(i.now))),
+    docs: i.docs && !i.docs.at && !i.docs.items.length ? { lines: [], note: t("workshop.roomModelNoDocs") } : pend(i.docs, (d) => docLines(d.items, d.at)),
+    todos: pend(i.todos, (x) => todoLines(x, kstDate(i.now))),
   };
   return BANDS.map((b) => ({ ...b, ...by[b.key] }));
 }
@@ -157,29 +163,33 @@ export interface TagView {
   suggested: boolean;
 }
 
-const LEVEL: Record<GoalBrief["level"], string> = { year: "올해", month: "이달", week: "이번 주" };
+const LEVEL: Record<GoalBrief["level"], string> = {
+  get year() { return t("workshop.roomModelYear"); },
+  get month() { return t("workshop.roomModelMonth"); },
+  get week() { return t("workshop.roomModelWeek"); },
+};
 
 /** 태그 → 보일 글(목표 글을 모르면 「지난 목표」) */
 export function tagViews(tags: GoalTag[], goals: GoalBrief[] | null): TagView[] {
   const by = new Map((goals ?? []).map((g) => [g.id, g]));
-  return tags.map((t) => {
-    const g = by.get(t.goalId);
-    return { goalId: t.goalId, label: g ? `${LEVEL[g.level]} · ${g.text}` : goals ? "지난 목표" : "목표", suggested: t.suggested };
+  return tags.map((tag) => {
+    const g = by.get(tag.goalId);
+    return { goalId: tag.goalId, label: g ? `${LEVEL[g.level]} · ${g.text}` : goals ? t("workshop.roomModelPastGoal") : t("workshop.roomModelGoal"), suggested: tag.suggested };
   });
 }
 
 /** 붙일 수 있는 목표(진행 중이고 아직 안 붙은 것) */
-export const taggableGoals = (goals: GoalBrief[], tags: GoalTag[]) => goals.filter((g) => g.status === "active" && !tags.some((t) => t.goalId === g.id));
+export const taggableGoals = (goals: GoalBrief[], tags: GoalTag[]) => goals.filter((g) => g.status === "active" && !tags.some((tag) => tag.goalId === g.id));
 
 // ── 목록 ─────────────────────────────
 
 /** 목록 줄 흐린 글: 승인 기다림(사실) → 하는 일 한 줄 → 조용함 */
 export function projectSub(p: ProjectView, now: number): string {
   const parts: string[] = [];
-  if (p.approvals) parts.push(`승인 기다림 ${p.approvals}`);
+  if (p.approvals) parts.push(t("workshop.roomModelApprovals", { n: p.approvals }));
   if (p.doing) parts.push(p.doing);
   else if (p.summary?.lines[0]) parts.push(p.summary.lines[0]);
-  if (!p.approvals && p.lastAt && now - p.lastAt > 86_400_000) parts.push(`${Math.floor((now - p.lastAt) / 86_400_000)}일 조용`);
+  if (!p.approvals && p.lastAt && now - p.lastAt > 86_400_000) parts.push(t("workshop.roomModelQuiet", { n: Math.floor((now - p.lastAt) / 86_400_000) }));
   return parts.join(", ");
 }
 

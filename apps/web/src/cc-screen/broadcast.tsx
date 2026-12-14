@@ -14,6 +14,7 @@ import { toast } from "../ui/toast.tsx";
 import { Dictate } from "../dictate-button.tsx";
 import { displayState } from "./list-model.ts";
 import { sessionOwnTitle, STATE_WORD } from "./session-header.tsx";
+import { t, useT } from "../i18n.ts";
 import "./broadcast.css";
 
 export type Result = { key: string; name: string; ok: boolean; error?: string };
@@ -52,7 +53,7 @@ export function bunchByProject(list: CcSession[]): ProjectBunch[] {
   for (const s of list) {
     const ws = workspaceName(s);
     const key = ws.toLowerCase();
-    const b = by.get(key) ?? by.set(key, { key, label: ws || "그 밖", sessions: [] }).get(key)!;
+    const b = by.get(key) ?? by.set(key, { key, label: ws || t("session.broadcastOther"), sessions: [] }).get(key)!;
     b.sessions.push(s);
   }
   const bunches = [...by.values()];
@@ -62,7 +63,7 @@ export function bunchByProject(list: CcSession[]): ProjectBunch[] {
 }
 
 /** 주 단추 글: 고른 수가 그대로 */
-export const sendLabel = (n: number) => (n === 0 ? "보낼 세션을 고르세요" : `세션 ${n}곳에 보내기`);
+export const sendLabel = (n: number) => (n === 0 ? t("session.broadcastPick") : t("session.broadcastSendTo", { count: n }));
 
 /** 줄 아래 caption: 상태 낱말(승인 기다림은 인주) · 호스트(여럿일 때) · 마지막 지시 */
 function lineNote(s: CcSession, now: number, showHost: boolean): { state: string; mine: boolean; rest: string } {
@@ -94,6 +95,7 @@ export function BroadcastBody({
   onToggle: (key: string) => void;
   onPreset: (p: "mine" | "all" | "none") => void;
 }) {
+  const t = useT();
   const bunches = bunchByProject(pool);
   const anyMine = pool.some(isAsking);
   const resultOf = (k: string) => results?.find((r) => r.key === k);
@@ -104,13 +106,16 @@ export function BroadcastBody({
           <WordLinks
             className="bcast-presets__words"
             items={[
-              { label: "승인 기다림만", onClick: () => onPreset("mine"), disabled: busy || !anyMine },
-              { label: "모두", onClick: () => onPreset("all"), disabled: busy || picked.size === pool.length },
-              { label: "모두 풀기", onClick: () => onPreset("none"), disabled: busy || picked.size === 0 },
+              { label: t("session.broadcastPresetMine"), onClick: () => onPreset("mine"), disabled: busy || !anyMine },
+              { label: t("session.broadcastPresetAll"), onClick: () => onPreset("all"), disabled: busy || picked.size === pool.length },
+              { label: t("session.broadcastPresetNone"), onClick: () => onPreset("none"), disabled: busy || picked.size === 0 },
             ]}
           />
           <p className="t-caption bcast-presets__count" aria-live="polite">
-            <span className="bcast-num">{pool.length}</span>곳 중 <span className={picked.size ? "bcast-num bcast-num--on" : "bcast-num"}>{picked.size}</span>곳
+            <span className="bcast-num">{pool.length}</span>
+            {t("session.broadcastCountOf")}
+            <span className={picked.size ? "bcast-num bcast-num--on" : "bcast-num"}>{picked.size}</span>
+            {t("session.broadcastCountPicked")}
           </p>
         </div>
       )}
@@ -119,7 +124,7 @@ export function BroadcastBody({
           <section key={b.key} className="bcast-bunch" aria-label={b.label}>
             <h3 className="bcast-bunch__head">
               <span className="bcast-bunch__name">{b.label}</span>
-              <span className="t-caption bcast-bunch__count">세션 {b.sessions.length}</span>
+              <span className="t-caption bcast-bunch__count">{t("session.broadcastBunchCount", { n: b.sessions.length })}</span>
             </h3>
             <ul className="bcast-lines">
               {b.sessions.map((s) => {
@@ -135,10 +140,10 @@ export function BroadcastBody({
                       <span className="t-caption bcast-row__note">
                         {r ? (
                           r.ok ? (
-                            <span className="bcast-row__sent">보냄</span>
+                            <span className="bcast-row__sent">{t("session.broadcastSent")}</span>
                           ) : (
                             <>
-                              <span className="bcast-row__fail">확인 필요</span>
+                              <span className="bcast-row__fail">{t("session.broadcastCheck")}</span>
                               {r.error ? ` · ${r.error}` : ""}
                             </>
                           )
@@ -188,11 +193,12 @@ export function BroadcastFoot({
   onSend: () => void;
   inputRef?: React.Ref<HTMLTextAreaElement>;
 }) {
+  const t = useT();
   return (
     <div className="bcast-foot">
       <div className="bcast-say">
         <label className="t-label bcast-say__label" htmlFor="bcast-say">
-          지시
+          {t("session.broadcastSay")}
         </label>
         <Dictate className="bcast-say__wrap">
           <textarea
@@ -202,7 +208,7 @@ export function BroadcastFoot({
             rows={2}
             value={text}
             onChange={(e) => onText(e.target.value)}
-            placeholder="예: 지금까지 한 일을 CURRENT.md 에 정리해 줘"
+            placeholder={t("session.broadcastPlaceholder")}
             disabled={busy}
           />
         </Dictate>
@@ -234,6 +240,7 @@ export function BroadcastSheet({
   onSent: () => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Result[] | null>(null);
@@ -272,7 +279,7 @@ export function BroadcastSheet({
       const r = await broadcast(targets, text.trim());
       setResults(r);
       if (r.every((x) => x.ok)) {
-        toast(`세션 ${r.length}곳에 보냈어요`, { tone: "success", timeout: 3500 });
+        toast(t("session.broadcastSentToast", { count: r.length }), { tone: "success", timeout: 3500 });
         setText("");
         onSent();
         setTimeout(onClose, 1100);
@@ -288,8 +295,8 @@ export function BroadcastSheet({
     <Sheet
       open={open}
       onClose={() => !busy && onClose()}
-      eyebrow="여러 세션에 보내기"
-      title="같은 지시를 한 번에"
+      eyebrow={t("session.broadcastEyebrow")}
+      title={t("session.broadcastTitle")}
       detent="full"
       foot={<BroadcastFoot text={text} count={targets.length} busy={busy} onText={setText} onSend={() => void send()} inputRef={ref} />}
     >

@@ -47,6 +47,7 @@ import { useSession } from "./use-session.ts";
 import { PendingReply } from "./turn.tsx";
 import { SessionPathContext } from "./path-links.tsx";
 import { SessionUsageTab } from "./session-usage-tab.tsx";
+import { useT } from "../i18n.ts";
 
 
 export function SessionView({
@@ -95,6 +96,8 @@ export function SessionView({
   onReload: () => void;
   onError: (e: unknown) => void;
 }) {
+  // 이 함수에는 지역 이름 t(타이머·탭)가 여럿이라 글 함수는 tr
+  const tr = useT();
   const d = useSession(host, sessionId, sessions, loaded, refreshKey, onError);
   const { session } = d;
   const cwd = session?.cwd ?? null;
@@ -154,7 +157,7 @@ export function SessionView({
   const live = useLive(
     host,
     sessionId,
-    { enabled: sendable && tab === "chat", offReason: blocked ?? "대화 탭이 아닙니다", working, stateAt: session?.stateAt },
+    { enabled: sendable && tab === "chat", offReason: blocked ?? tr("session.sessionViewNotChat"), working, stateAt: session?.stateAt },
     onError,
   );
   // 보낼 수 없는 세션이 작업 중이면(herdr 밖 등) 입력창 대신 줄 위에 대신 보이는 띠
@@ -175,11 +178,11 @@ export function SessionView({
     try {
       await api.ccInterrupt(session.host, session.sessionId);
       live.markStopped();
-      toast("중단했습니다", { tone: "success", body: "하던 일을 멈추라고 보냈습니다.", timeout: 2500 });
+      toast(tr("session.sessionViewStopped"), { tone: "success", body: tr("session.sessionViewStoppedBody"), timeout: 2500 });
       setTimeout(() => void d.poll(), 600);
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else toast("중단하지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+      else toast(tr("session.sessionViewStopFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
     }
   };
 
@@ -192,7 +195,7 @@ export function SessionView({
   // 사라진 세션(설계서 §5.4): 머리는 뒤로 + 제목만, 본문은 빈 상태 + 「세션 목록으로」
   if (session === null)
     return (
-      <section className="ccs-session ccs-session--gone" aria-label="세션">
+      <section className="ccs-session ccs-session--gone" aria-label={tr("session.sessionViewAria")}>
         <SessionHeader
           session={null}
           now={now}
@@ -205,12 +208,12 @@ export function SessionView({
           onMore={() => {}}
         />
         <div className="ccs-log__fail ccs-gone">
-          <p className="t-lead ccs-log__fail-line">{d.vanished ? "목록에서 빠진 세션이에요." : "세션을 찾지 못했어요."}</p>
+          <p className="t-lead ccs-log__fail-line">{d.vanished ? tr("session.sessionViewVanished") : tr("session.sessionViewNotFound")}</p>
           <p className="t-caption ccs-log__fail-why">
-            {d.vanished ? "다른 기기에서 지웠거나 끝난 지 오래됐어요. 맥의 대화 기록 파일은 그대로 있어요." : "끝난 지 하루가 지났거나, 목록에서 지웠거나, 맥 연결을 해제했어요."}
+            {d.vanished ? tr("session.sessionViewVanishedWhy") : tr("session.sessionViewNotFoundWhy")}
           </p>
           <p className="ccs-gone__act">
-            <WordLink label="세션 목록으로" href="#/workshop/sessions" />
+            <WordLink label={tr("session.sessionViewToList")} href="#/workshop/sessions" />
           </p>
         </div>
       </section>
@@ -269,8 +272,8 @@ export function SessionView({
     wide || tab === "chat" ? null : (
       <p className="ccs-viewline">
         <span className="t-label ccs-viewline__now">{MAIN_TABS.find((t) => t.id === tab)?.label}</span>
-        <WordLink label="대화로" onClick={() => setTab("chat")} />
-        <WordLink label="다른 보기" onClick={() => setSheet("more")} />
+        <WordLink label={tr("session.sessionViewToChat")} onClick={() => setTab("chat")} />
+        <WordLink label={tr("session.sessionViewOtherViews")} onClick={() => setSheet("more")} />
       </p>
     );
   // 넓은 화면 옆 판의 낱말 줄(LensRail — 켜진 낱말 ink + 아래 인주 점).
@@ -278,7 +281,7 @@ export function SessionView({
   const panelWords = PANEL_TABS.map(({ id, label }) => ({ id, label }));
   const panelBar = (
     <div className="ccs-sidetabs">
-      <LensRail<PanelTab> label="세션 옆 판" items={panelWords} value={panelTab} onChange={setTab} />
+      <LensRail<PanelTab> label={tr("session.sessionViewSideRail")} items={panelWords} value={panelTab} onChange={setTab} />
     </div>
   );
   /** 패널 탭 하나의 내용(넓은 화면 오른쪽 · 좁은 화면 위 탭) */
@@ -302,7 +305,7 @@ export function SessionView({
   // 대화가 아닌 보기의 맨 아래 줄: 제 입력이 없는 보기(정보·문서·자료실·사용량)에서 보낼 수 있으면
   const otherLine = !!session && tab !== "chat" && tab !== "memo" && tab !== "term" && blocked === null;
   return (
-    <section className={`ccs-session ccs-session--${layout}${sideOpen && sidePanel ? " ccs-session--side" : ""}`} aria-label="세션">
+    <section className={`ccs-session ccs-session--${layout}${sideOpen && sidePanel ? " ccs-session--side" : ""}`} aria-label={tr("session.sessionViewAria")}>
       {header}
       {errband}
       {strip}
@@ -368,7 +371,7 @@ export function SessionView({
         </div>
         {sidePanel && <SideResizer bodyRef={bodyRef} width={side.width} bodyWidth={side.bodyWidth} sideWidth={side.sideWidth} onChange={side.set} />}
         {sidePanel && (
-          <aside className={`ccs-side ccs-side--${panelTab}`} aria-label="세션 패널" ref={sideRef}>
+          <aside className={`ccs-side ccs-side--${panelTab}`} aria-label={tr("session.sessionViewPanel")} ref={sideRef}>
             {panelBar}
             <div className="ccs-side__body" id={`ccs-pane-${panelTab}`} role="tabpanel">
               {panelBody(panelTab)}

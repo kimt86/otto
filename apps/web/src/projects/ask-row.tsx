@@ -5,6 +5,7 @@ import { useContext } from "react";
 import { sessionHash } from "../nav.ts";
 import { SessionsContext } from "../sessions.tsx";
 import { sessionOwnTitle } from "../cc-screen/session-header.tsx";
+import { useT } from "../i18n.ts";
 import "./workshop.css";
 
 export interface AskSession {
@@ -41,14 +42,15 @@ export function useSessionTitle(): (s: AskSession) => string | undefined {
 }
 
 export function AskRow({ face }: { face: AskRowFace | null }) {
+  const t = useT();
   if (!face) return null;
   return (
-    <a className="ws-ask-row" href={face.href} aria-label={`승인 기다림 — ${face.title}${face.more ? ` 외 ${face.more}개` : ""} 세션 열기`}>
+    <a className="ws-ask-row" href={face.href} aria-label={t("workshop.askRowAria", { title: face.title, more: face.more ? t("workshop.askRowMoreAria", { n: face.more }) : "" })}>
       <span className="ws-ask-row__dot" aria-hidden="true" />
-      <span className="ws-ask-row__word t-label">승인 기다림</span>
+      <span className="ws-ask-row__word t-label">{t("workshop.askRowWord")}</span>
       <span className="ws-ask-row__title t-ui">
         {face.title}
-        {face.more > 0 && <span className="ws-ask-row__more"> 외 {face.more}</span>}
+        {face.more > 0 && <span className="ws-ask-row__more">{t("workshop.askRowMore", { n: face.more })}</span>}
       </span>
       <span className="ws-ask-row__go" aria-hidden="true">
         →

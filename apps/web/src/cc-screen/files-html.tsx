@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EDIT_MSG_TYPE, parseFrameMessage, reapplyEdits, type EditItem, type ParentMsg } from "@otto/shared/html-edit-msg";
 import { WordLink } from "../design/index.ts";
 import { toast } from "../ui/index.ts";
+import { useT } from "../i18n.ts";
 import { FilesError, filesApi, keyViewUrl, precheckKeyView, viewTokenFor, type EditMap } from "./files-api.ts";
 
 /** 저장하지 않은 바뀐 곳(이 창 안) — 파일마다 */
@@ -44,6 +45,7 @@ export function HtmlPreview({
   editBlockedWhy?: string | null;
   onOpenWindow?: (() => void) | undefined;
 }) {
+  const t = useT();
   const frame = useRef<HTMLIFrameElement>(null);
   const saveBtn = useRef<HTMLButtonElement>(null);
   const [base, setBase] = useState<string | null>(null);
@@ -125,7 +127,7 @@ export function HtmlPreview({
         setEditing(true);
         setReload((n) => n + 1);
       } catch (e) {
-        toast("편집을 켜지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+        toast(t("session.filesHtmlEditStartFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
       }
     },
     [host, sessionId, path],
@@ -143,7 +145,7 @@ export function HtmlPreview({
         if (m.sha256 !== map.sha256) {
           mismatch.current++;
           if (mismatch.current > 2) {
-            toast("파일이 계속 바뀌고 있습니다", { tone: "error", body: "편집을 껐습니다. 잠시 뒤 다시 켜 보세요." });
+            toast(t("session.filesHtmlKeepsChanging"), { tone: "error", body: t("session.filesHtmlKeepsChangingBody") });
             stopEditing();
             return;
           }
@@ -192,35 +194,35 @@ export function HtmlPreview({
       // 고치는 중인 글까지 받는다(1.5초 안에 답이 없으면 받아 둔 것)
       const id = Math.random().toString(36).slice(2);
       const got = await new Promise<EditItem[]>((resolve) => {
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
           flushWait.current = null;
           resolve(editsRef.current);
         }, FLUSH_WAIT_MS);
         flushWait.current = {
           id,
           done: (e) => {
-            clearTimeout(t);
+            clearTimeout(timer);
             resolve(e);
           },
         };
         post(frame.current?.contentWindow, { kind: "flush", id });
       });
       if (!got.length) {
-        toast("바뀐 것이 없어 저장하지 않았습니다");
+        toast(t("session.filesHtmlNothingChanged"));
         return;
       }
       const r = await filesApi.edit(host, sessionId, path, map.sha256, got);
       if ("unchanged" in r) {
-        toast("바뀐 것이 없어 저장하지 않았습니다");
+        toast(t("session.filesHtmlNothingChanged"));
         return;
       }
-      toast("저장했습니다", { tone: "success" });
+      toast(t("session.filesHtmlSaved"), { tone: "success" });
       pendingEdits.delete(fileKey);
       setStored(null);
       await startEditing();
     } catch (e) {
       if (e instanceof FilesError && e.status === 409 && e.code === "changed") setChanged(true);
-      else toast("저장하지 못했습니다", { tone: "error", body: `${e instanceof Error ? e.message : String(e)} — 바뀐 곳은 그대로 남겨 두었습니다.` });
+      else toast(t("session.filesHtmlSaveFailed"), { tone: "error", body: t("session.filesHtmlSaveFailedBody", { error: e instanceof Error ? e.message : String(e) }) });
     } finally {
       setSaving(false);
     }
@@ -242,7 +244,7 @@ export function HtmlPreview({
   // 떠나기 확인: 브라우저 닫기·다른 파일·탭
   useEffect(() => {
     if (!dirty) return;
-    const msg = `저장하지 않은 바뀐 곳 ${edits.length}개가 있습니다. 떠날까요?`;
+    const msg = t("session.filesHtmlLeaveConfirm", { count: edits.length });
     const before = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
@@ -269,15 +271,15 @@ export function HtmlPreview({
       window.removeEventListener("hashchange", onHash);
       leaveGuard = null;
     };
-  }, [dirty, edits.length]);
+  }, [dirty, edits.length, t]);
 
   const revertAll = () => {
     if (!edits.length) return;
-    if (!window.confirm(`저장하지 않은 바뀐 곳 ${edits.length}개를 모두 처음 글로 돌릴까요?`)) return;
+    if (!window.confirm(t("session.filesHtmlRevertConfirm", { count: edits.length }))) return;
     post(frame.current?.contentWindow, { kind: "revert" });
   };
   const endEditing = () => {
-    if (dirty && !window.confirm(`저장하지 않은 바뀐 곳 ${edits.length}개를 버리고 편집을 끝낼까요?`)) return;
+    if (dirty && !window.confirm(t("session.filesHtmlEndConfirm", { count: edits.length }))) return;
     pendingEdits.delete(fileKey);
     setStored(null);
     stopEditing();
@@ -293,32 +295,32 @@ export function HtmlPreview({
 
   return (
     <div className="files-html">
-      <p className="files-html__note t-label">스크립트는 OTTO와 떨어진 칸에서 돕니다 (네트워크·OTTO 접근 없음)</p>
+      <p className="files-html__note t-label">{t("session.filesHtmlSandboxNote")}</p>
       <p className="files-html__acts">
-        <WordLink label="키보드를 칸으로" onClick={() => frame.current?.focus()} disabled={!src} />
+        <WordLink label={t("session.filesHtmlFocusFrame")} onClick={() => frame.current?.focus()} disabled={!src} />
         <span aria-hidden="true"> · </span>
-        <WordLink label="새 탭" onClick={() => newTab && window.open(newTab, "_blank", "noopener,noreferrer")} disabled={!newTab} />
+        <WordLink label={t("session.filesHtmlNewTab")} onClick={() => newTab && window.open(newTab, "_blank", "noopener,noreferrer")} disabled={!newTab} />
         {onOpenWindow && (
           <>
             <span aria-hidden="true"> · </span>
-            <WordLink label="새 창" onClick={onOpenWindow} />
+            <WordLink label={t("session.filesHtmlNewWindow")} onClick={onOpenWindow} />
           </>
         )}
         {!editing && canEdit && (
           <>
             <span aria-hidden="true"> · </span>
-            <WordLink label="편집" onClick={() => void startEditing()} />
+            <WordLink label={t("session.filesHtmlEdit")} onClick={() => void startEditing()} />
           </>
         )}
         {!editing && !canEdit && editBlockedWhy && <span className="files-html__why"> {editBlockedWhy}</span>}
       </p>
       {!editing && stored && stored.length > 0 && canEdit && (
         <p className="files-band" role="status">
-          저장하지 않은 바뀐 곳 {stored.length}개가 남아 있습니다.{" "}
-          <WordLink label="편집 켜고 다시 적용" onClick={() => void startEditing(stored)} />
+          {t("session.filesHtmlStoredLeft", { count: stored.length })}{" "}
+          <WordLink label={t("session.filesHtmlReapply")} onClick={() => void startEditing(stored)} />
           <span aria-hidden="true"> · </span>
           <WordLink
-            label="버리기"
+            label={t("session.filesHtmlDiscard")}
             onClick={() => {
               pendingEdits.delete(fileKey);
               setStored(null);
@@ -327,26 +329,26 @@ export function HtmlPreview({
         </p>
       )}
       {editing && (
-        <div className="files-editbar" role="toolbar" aria-label="HTML 글자 편집">
-          <span className="files-editbar__count">바뀐 곳 {edits.length}</span>
+        <div className="files-editbar" role="toolbar" aria-label={t("session.filesHtmlEditBarAria")}>
+          <span className="files-editbar__count">{t("session.filesHtmlEditCount", { count: edits.length })}</span>
           <button ref={saveBtn} type="button" className="files-editbar__save" onClick={() => void save()} disabled={saving}>
-            {saving ? "저장 중…" : "저장"}
+            {saving ? t("session.filesHtmlSaving") : t("session.filesHtmlSave")}
           </button>
-          {enterHint && <span className="files-editbar__hint">Enter로 저장</span>}
-          <WordLink label="모두 되돌리기" onClick={revertAll} disabled={!edits.length} />
-          <WordLink label="내 바뀐 곳 보기" onClick={() => setShowMine((v) => !v)} disabled={!edits.length && !failed.length} />
-          <WordLink label="편집 끝" onClick={endEditing} />
+          {enterHint && <span className="files-editbar__hint">{t("session.filesHtmlEnterHint")}</span>}
+          <WordLink label={t("session.filesHtmlRevertAll")} onClick={revertAll} disabled={!edits.length} />
+          <WordLink label={t("session.filesHtmlShowMine")} onClick={() => setShowMine((v) => !v)} disabled={!edits.length && !failed.length} />
+          <WordLink label={t("session.filesHtmlEndEdit")} onClick={endEditing} />
         </div>
       )}
       {changed && (
         <p className="files-band files-band--warn" role="alert">
-          파일이 그 사이 바뀌었습니다. 저장하지 않았습니다.{" "}
-          <WordLink label={`새로 읽기 (내 바뀐 곳 ${edits.length}개 다시 적용)`} onClick={reloadAndReapply} />
+          {t("session.filesHtmlChangedMeanwhile")}{" "}
+          <WordLink label={t("session.filesHtmlReloadReapply", { count: edits.length })} onClick={reloadAndReapply} />
         </p>
       )}
       {failed.length > 0 && (
         <div className="files-band files-band--warn" role="status">
-          <p>다시 적용하지 못한 바뀐 곳 {failed.length}개(원래 글이 없어졌습니다):</p>
+          <p>{t("session.filesHtmlReapplyFailed", { count: failed.length })}</p>
           <ul className="files-mine">
             {failed.map((f) => (
               <li key={f.i}>
@@ -357,7 +359,7 @@ export function HtmlPreview({
         </div>
       )}
       {showMine && edits.length > 0 && (
-        <ul className="files-mine" aria-label="내 바뀐 곳">
+        <ul className="files-mine" aria-label={t("session.filesHtmlMineAria")}>
           {edits.map((f) => (
             <li key={f.i}>
               <span className="files-mine__old">{f.old}</span> → <span className="files-mine__new">{f.text}</span>
@@ -365,13 +367,13 @@ export function HtmlPreview({
           ))}
         </ul>
       )}
-      {phase.kind === "wait" && <p className="files-wait">미리보기를 여는 중…</p>}
+      {phase.kind === "wait" && <p className="files-wait">{t("session.filesHtmlOpening")}</p>}
       {phase.kind === "fail" && (
         <div className="files-unviewable">
-          <p className="files-unviewable__line">미리보기를 열 수 없습니다</p>
+          <p className="files-unviewable__line">{t("session.filesHtmlCantOpen")}</p>
           <p className="files-unviewable__why">{phase.message}</p>
           <p className="files-unviewable__acts">
-            <WordLink label="다시 시도" onClick={() => setReload((n) => n + 1)} />
+            <WordLink label={t("session.filesHtmlRetry")} onClick={() => setReload((n) => n + 1)} />
           </p>
         </div>
       )}
@@ -380,7 +382,7 @@ export function HtmlPreview({
           key={`${reload}:${editing ? "e" : "v"}`}
           ref={frame}
           className="files-html__frame"
-          title={`미리보기: ${path}`}
+          title={t("session.filesHtmlFrameTitle", { path })}
           src={src}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"

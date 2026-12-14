@@ -4,6 +4,7 @@
 // 사진(image/*)은 예전처럼 줄여서 사진으로 보낸다(Claude 가 바로 본다).
 import type { PromptFile, PromptImage } from "./api.ts";
 import { MAX_IMAGES } from "./prompt-image.ts";
+import { t } from "./i18n.ts";
 
 /** shared MAX_PROMPT_FILES · MAX_FILE_BYTES · MAX_FILES_TOTAL_BYTES 와 같은 값 */
 export const MAX_FILES = 3;
@@ -41,7 +42,7 @@ export function middleEllipsis(name: string, max = 28): string {
 /** 파일 칩의 확장자 꼬리표(대문자, 없으면 "파일") */
 export function extOf(name: string): string {
   const m = name.trim().match(/\.([A-Za-z0-9]{1,8})$/);
-  return m ? m[1]!.toUpperCase() : "파일";
+  return m ? m[1]!.toUpperCase() : t("session.promptFileExtFallback");
 }
 
 /** 고른·붙여넣은·끌어다 놓은 파일을 나눈다. 한도를 넘거나 빈 파일이면 빼고 까닭 한 줄(error) */
@@ -58,13 +59,13 @@ export function planAttach<F extends FileLike>(files: F[], have: { images: numbe
   let count = have.fileBytes.length;
   let total = have.fileBytes.reduce((a, b) => a + b, 0);
   for (const f of files) {
-    if (f.size === 0) errors.push(`${f.name || "이 파일"}: 빈 파일은 보낼 수 없습니다`);
+    if (f.size === 0) errors.push(t("session.promptFileEmpty", { name: f.name || t("session.promptFileThisFile") }));
     else if (isImageFile(f)) {
-      if (have.images + images.length >= MAX_IMAGES) errors.push(`사진은 한 번에 ${MAX_IMAGES}장까지 보낼 수 있습니다`);
+      if (have.images + images.length >= MAX_IMAGES) errors.push(t("session.promptFileMaxImages", { count: MAX_IMAGES }));
       else images.push(f);
-    } else if (f.size > MAX_FILE_BYTES) errors.push(`${f.name}: 파일 하나는 25MB 까지 보낼 수 있습니다`);
-    else if (count >= MAX_FILES) errors.push(`파일은 한 번에 ${MAX_FILES}개까지 보낼 수 있습니다`);
-    else if (total + f.size > MAX_FILES_TOTAL_BYTES) errors.push("파일은 합쳐서 30MB 까지 보낼 수 있습니다");
+    } else if (f.size > MAX_FILE_BYTES) errors.push(`${f.name}: ${t("session.promptFileTooBig")}`);
+    else if (count >= MAX_FILES) errors.push(t("session.promptFileMaxFiles", { count: MAX_FILES }));
+    else if (total + f.size > MAX_FILES_TOTAL_BYTES) errors.push(t("session.promptFileTotalTooBig"));
     else {
       picked.push(f);
       count++;
@@ -76,10 +77,10 @@ export function planAttach<F extends FileLike>(files: F[], have: { images: numbe
 
 /** 보내기 직전 한 번 더: 한도를 넘으면 까닭, 아니면 null */
 export function attachError(images: number, fileBytes: number[]): string | null {
-  if (images > MAX_IMAGES) return `사진은 한 번에 ${MAX_IMAGES}장까지 보낼 수 있습니다`;
-  if (fileBytes.length > MAX_FILES) return `파일은 한 번에 ${MAX_FILES}개까지 보낼 수 있습니다`;
-  if (fileBytes.some((b) => b > MAX_FILE_BYTES)) return "파일 하나는 25MB 까지 보낼 수 있습니다";
-  if (fileBytes.reduce((a, b) => a + b, 0) > MAX_FILES_TOTAL_BYTES) return "파일은 합쳐서 30MB 까지 보낼 수 있습니다";
+  if (images > MAX_IMAGES) return t("session.promptFileMaxImages", { count: MAX_IMAGES });
+  if (fileBytes.length > MAX_FILES) return t("session.promptFileMaxFiles", { count: MAX_FILES });
+  if (fileBytes.some((b) => b > MAX_FILE_BYTES)) return t("session.promptFileTooBig");
+  if (fileBytes.reduce((a, b) => a + b, 0) > MAX_FILES_TOTAL_BYTES) return t("session.promptFileTotalTooBig");
   return null;
 }
 
@@ -98,10 +99,10 @@ export function readAttachment(file: File): Promise<PromptFile> {
     r.onload = () => {
       const data = String(r.result).split(",")[1] ?? "";
       const name = file.name.trim() || "file";
-      if (isPdfFile(file) && !looksLikePdf(data)) reject(new Error(`${name}: 이름은 PDF 인데 내용이 PDF 가 아닙니다`));
+      if (isPdfFile(file) && !looksLikePdf(data)) reject(new Error(t("session.promptFileNotPdf", { name })));
       else resolve({ mime: isPdfFile(file) ? "application/pdf" : file.type, name, data });
     };
-    r.onerror = () => reject(new Error(`${file.name}: 파일을 읽지 못했습니다`));
+    r.onerror = () => reject(new Error(t("session.promptFileReadFailed", { name: file.name })));
     r.readAsDataURL(file);
   });
 }

@@ -9,6 +9,7 @@ import { ago } from "../sessions.tsx";
 import { EmptyLine, WordLink } from "../design/index.ts";
 import { BackLink, Cover, DraftBody, Wait } from "./drafts.tsx";
 import { sessionOwnName } from "@otto/shared/workspace";
+import { useT } from "../i18n.ts";
 import "./drafts.css";
 
 /** 세션 폴더 → 프로젝트 이름(worktree 폴더 「momo-wt-x」는 원래 이름 「momo」로 — draft.mjs projectOf 는 원래 저장소 이름을 쓴다) */
@@ -29,6 +30,7 @@ export function sessionArtifacts(list: DraftSummary[], s: Pick<CcSession, "sessi
 }
 
 export function ArtifactsTab({ s, refreshKey, now, onError }: { s: CcSession; refreshKey: number; now: number; onError: (e: unknown) => void }) {
+  const t = useT();
   const [list, setList] = useState<DraftSummary[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -45,7 +47,7 @@ export function ArtifactsTab({ s, refreshKey, now, onError }: { s: CcSession; re
       .catch((e) => {
         if (!alive) return;
         if (e instanceof AuthError) onError(e);
-        else setFailed(e instanceof NotFoundError ? "OTTO 서버가 아직 옛 판이에요" : e instanceof Error ? e.message : String(e));
+        else setFailed(e instanceof NotFoundError ? t("session.artifactsTabOldServer") : e instanceof Error ? e.message : String(e));
       });
     return () => {
       alive = false;
@@ -56,13 +58,13 @@ export function ArtifactsTab({ s, refreshKey, now, onError }: { s: CcSession; re
   if (failed && !list)
     return (
       <div className="sart sart--side">
-        <EmptyLine sentence={`자료실을 아직 못 읽었어요 — ${failed}`} action={<WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} />} />
+        <EmptyLine sentence={t("session.artifactsTabListFailed", { error: failed })} action={<WordLink label={t("session.artifactsTabReload")} onClick={() => setTick((n) => n + 1)} />} />
       </div>
     );
   if (!list)
     return (
       <div className="sart sart--side">
-        <Wait label="자료실 불러오는 중" />
+        <Wait label={t("session.artifactsTabLoadingList")} />
       </div>
     );
   return <ArtifactsList groups={sessionArtifacts(list, s)} now={now} onOpen={setOpen} onRefresh={() => setTick((n) => n + 1)} />;
@@ -70,6 +72,7 @@ export function ArtifactsTab({ s, refreshKey, now, onError }: { s: CcSession; re
 
 /** 목록 그리기(서버 렌더 시험이 바로 부른다) */
 export function ArtifactsList({ groups, now, onOpen, onRefresh }: { groups: { mine: DraftSummary[]; project: DraftSummary[] }; now: number; onOpen: (id: string) => void; onRefresh: () => void }) {
+  const t = useT();
   const [more, setMore] = useState(false);
   const row = (d: DraftSummary) => (
     <li key={d.id}>
@@ -88,21 +91,21 @@ export function ArtifactsList({ groups, now, onOpen, onRefresh }: { groups: { mi
     <div className="sart sart--side">
       <div className="sart-side__head">
         <h3 className="t-label sart-side__label">
-          이 세션이 만든 것<span className="sdoc-num"> {groups.mine.length}</span>
+          {t("session.artifactsTabMine")}<span className="sdoc-num"> {groups.mine.length}</span>
         </h3>
-        <WordLink label="다시 읽기" onClick={onRefresh} />
+        <WordLink label={t("session.artifactsTabReload")} onClick={onRefresh} />
       </div>
       {groups.mine.length ? (
         <ul className="sart-rows">{groups.mine.map(row)}</ul>
       ) : (
-        <EmptyLine sentence="이 세션이 올린 자료는 아직 없어요." sub="세션이 scripts/draft.mjs 로 시안을 올리면 여기 모여요." action={<WordLink label="자료실 전체 보기" href="#/workshop/drafts" />} />
+        <EmptyLine sentence={t("session.artifactsTabNoneYet")} sub={t("session.artifactsTabNoneYetSub")} action={<WordLink label={t("session.artifactsTabAllLibrary")} href="#/workshop/drafts" />} />
       )}
       {groups.project.length > 0 && (
         <section className="sart-more">
           <button type="button" className="d-word sart-more__toggle" aria-expanded={more} onClick={() => setMore((v) => !v)}>
             <span className="d-word__text">
-              같은 프로젝트의 다른 것 {groups.project.length}
-              {more ? " — 접기" : ""}
+              {t("session.artifactsTabSameProject", { count: groups.project.length })}
+              {more ? t("session.artifactsTabCollapse") : ""}
             </span>
           </button>
           {more && <ul className="sart-rows">{groups.project.map(row)}</ul>}
@@ -113,6 +116,7 @@ export function ArtifactsList({ groups, now, onOpen, onRefresh }: { groups: { mi
 }
 
 function ArtifactView({ id, now, onBack, onError }: { id: string; now: number; onBack: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
@@ -131,8 +135,8 @@ function ArtifactView({ id, now, onBack, onError }: { id: string; now: number; o
   }, [id, onError]);
   const back = (
     <p className="sart-bar">
-      <BackLink label="이 세션의 것" onClick={onBack} />
-      <WordLink label="크게 보기" href={workshopDraftHash(id)} />
+      <BackLink label={t("session.artifactsTabBack")} onClick={onBack} />
+      <WordLink label={t("session.artifactsTabOpenLarge")} href={workshopDraftHash(id)} />
     </p>
   );
   return (
@@ -142,12 +146,12 @@ function ArtifactView({ id, now, onBack, onError }: { id: string; now: number; o
       ) : failed ? (
         <>
           {back}
-          <EmptyLine sentence={`자료를 못 열었어요 — ${failed}`} />
+          <EmptyLine sentence={t("session.artifactsTabOpenFailed", { error: failed })} />
         </>
       ) : (
         <>
           {back}
-          <Wait label="자료 불러오는 중" />
+          <Wait label={t("session.artifactsTabLoading")} />
         </>
       )}
     </div>

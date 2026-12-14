@@ -7,6 +7,7 @@ import type { CcSession, CcState } from "../api.ts";
 import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { sessionTitle } from "../sessions.tsx";
 import type { DisplayState } from "../ui/marks.tsx";
+import { t } from "../i18n.ts";
 
 /** 입력 대기가 이보다 오래되면 「유휴」로 보인다(설계서 idle) */
 export const IDLE_MS = 30 * 60_000;
@@ -21,11 +22,11 @@ export type ChipFilter = "all" | "working" | "needs_attention" | "waiting" | "er
 
 /** short: 넓은 화면 왼쪽 목록(280px)에서 칩 5개가 한 줄에 들도록 쓰는 짧은 이름 — 요약 줄 낱말과 같다 */
 export const CHIPS: { key: ChipFilter; label: string; short: string }[] = [
-  { key: "all", label: "전체", short: "전체" },
-  { key: "working", label: "작업 중", short: "작업" },
-  { key: "needs_attention", label: "승인 대기", short: "승인" },
-  { key: "waiting", label: "입력 대기", short: "대기" },
-  { key: "error", label: "오류", short: "오류" },
+  { key: "all", get label() { return t("session.listModelAll"); }, get short() { return t("session.listModelAllShort"); } },
+  { key: "working", get label() { return t("session.listModelWorking"); }, get short() { return t("session.listModelWorkingShort"); } },
+  { key: "needs_attention", get label() { return t("session.listModelAttention"); }, get short() { return t("session.listModelAttentionShort"); } },
+  { key: "waiting", get label() { return t("session.listModelWaiting"); }, get short() { return t("session.listModelWaitingShort"); } },
+  { key: "error", get label() { return t("session.listModelError"); }, get short() { return t("session.listModelErrorShort"); } },
 ];
 
 /** 보이는 상태 → 칩(전체 말고). 알 수 없음·끝남은 어느 칩에도 안 든다 */
@@ -39,9 +40,9 @@ export const isLive = (s: Pick<CcSession, "state">) => s.state !== "ended";
 
 /** 세션 줄의 한마디(사람이 할 일이 있으면 왜인지). 그냥 쉬는 중이면 null */
 export function waitNote(s: Pick<CcSession, "state">): string | null {
-  if (s.state === "needs_attention") return "권한·질문에 답할 차례";
-  if (s.state === "error") return "오류로 멈춤";
-  if (s.state === "done") return "답이 끝남";
+  if (s.state === "needs_attention") return t("session.listModelNoteAttention");
+  if (s.state === "error") return t("session.listModelNoteError");
+  if (s.state === "done") return t("session.listModelNoteDone");
   return null;
 }
 
@@ -102,22 +103,22 @@ export function summarize(sessions: CcSession[], now: number): Summary {
 
 /** 요약 줄 글: "실행 중 5 · 작업 1 · 승인 2 · 대기 1 · 오류 1"(0 인 칸은 뺀다) */
 export function summaryText(m: Summary): string {
-  const parts = [`실행 중 ${m.running}`];
-  if (m.working) parts.push(`작업 ${m.working}`);
-  if (m.attention) parts.push(`승인 ${m.attention}`);
-  if (m.waiting) parts.push(`대기 ${m.waiting}`);
-  if (m.error) parts.push(`오류 ${m.error}`);
+  const parts = [t("session.listModelSumRunning", { n: m.running })];
+  if (m.working) parts.push(t("session.listModelSumWorking", { n: m.working }));
+  if (m.attention) parts.push(t("session.listModelSumAttention", { n: m.attention }));
+  if (m.waiting) parts.push(t("session.listModelSumWaiting", { n: m.waiting }));
+  if (m.error) parts.push(t("session.listModelSumError", { n: m.error }));
   return parts.join(", ");
 }
 
 /** 워크스페이스 아래 세션 줄의 이름(워크스페이스 이름은 묶음 머리에 있으니 빼고): 세션 이름 → 세션 ID 앞 8자 */
-export const leafName = (s: Pick<CcSession, "name" | "title" | "sessionId">) => sessionOwnName(s) || s.sessionId.slice(0, 8) || "세션";
+export const leafName = (s: Pick<CcSession, "name" | "title" | "sessionId">) => sessionOwnName(s) || s.sessionId.slice(0, 8) || t("session.listModelSession");
 
 /** 묶음의 열쇠 — 워크스페이스 이름(없으면 폴더 이름, 둘 다 모르면 ""). 이름이 같으면 호스트·폴더가 달라도 한 묶음 */
 export const projectKey = (s: Pick<CcSession, "workspace" | "cwd">) => workspaceName(s);
 
 /** /Users/x/Projects/momo → momo (모르면 "폴더 모름" — 묶음 머리용) */
-export const folderName = (path: string | null) => path?.split("/").filter(Boolean).pop() ?? "폴더 모름";
+export const folderName = (path: string | null) => path?.split("/").filter(Boolean).pop() ?? t("session.listModelNoFolder");
 
 export interface ProjectGroup {
   key: string;
@@ -147,7 +148,7 @@ export function buildList(sessions: CcSession[], filter: ChipFilter, query: stri
   for (const s of picked) {
     const key = projectKey(s);
     let g = byKey.get(key);
-    if (!g) byKey.set(key, (g = { key, label: key || "폴더 모름", path: s.cwd, sessions: [] }));
+    if (!g) byKey.set(key, (g = { key, label: key || t("session.listModelNoFolder"), path: s.cwd, sessions: [] }));
     else if (g.path !== s.cwd) g.path = null;
     g.sessions.push(s);
   }
@@ -205,12 +206,12 @@ export function bucketsOf(sessions: CcSession[], pendingBySession: Map<string, n
  * 다른 세션 메시지·서브 에이전트 보고는 겉포장을 벗기고 보낸 쪽을 머리에(「app-x: 작업 폴더 규칙 공지」). 예전에 겉포장째 저장된 taskLine 도 같이 고친다.
  */
 export function taskLineOf(s: Pick<CcSession, "taskLine" | "lastPrompt">): string | null {
-  const t = s.taskLine?.trim();
-  if (t && !/^<(cross-session-message|agent-message)\b/.test(t)) return t;
-  const raw = s.lastPrompt?.trim() || t;
+  const tl = s.taskLine?.trim();
+  if (tl && !/^<(cross-session-message|agent-message)\b/.test(tl)) return tl;
+  const raw = s.lastPrompt?.trim() || tl;
   if (!raw) return null;
   const v = promptView(raw);
   const line = v.text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   if (!line) return null;
-  return v.kind === "session" ? `${v.from ?? "다른 세션"}: ${line}` : v.kind === "agent" ? `서브 에이전트 보고: ${line}` : line;
+  return v.kind === "session" ? t("session.listModelFrom", { from: v.from ?? t("session.listModelOtherSession"), line }) : v.kind === "agent" ? t("session.listModelAgentReport", { line }) : line;
 }

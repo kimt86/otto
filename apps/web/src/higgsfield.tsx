@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, type HiggsStatus } from "./api.ts";
 import { clockText, resetClock, untilText } from "./usage.ts";
+import { t as tt, useT } from "./i18n.ts";
 import "./higgsfield.css";
 
 /** 쓴 몫이 이만큼이면 인주(사용량의 경고 기준과 같다) */
@@ -29,20 +30,21 @@ const num = (n: number) => Math.floor(n).toLocaleString("ko-KR");
 /** 화면 글(순수). 쓰지 않는 서버이거나 아직 안 왔으면 null — 줄을 그리지 않는다 */
 export function higgsModel(s: HiggsStatus | null, now: number): HiggsModel | null {
   if (!s?.available) return null;
-  const trouble = s.trouble === "login" ? "다시 로그인이 필요해요. 터미널에서 higgsfield auth login" : s.trouble === "failed" ? "이번에는 못 읽었어요" : null;
-  if (s.credits === null) return { value: s.trouble === "login" ? "로그인 필요" : "아직 못 읽었어요", left: null, used: null, low: false, spent: null, reset: "초기화 때를 아직 몰라요", note: trouble ?? "" };
+  const trouble = s.trouble === "login" ? tt("workshop.higgsTroubleLogin") : s.trouble === "failed" ? tt("workshop.higgsTroubleFailed") : null;
+  if (s.credits === null) return { value: s.trouble === "login" ? tt("workshop.higgsNeedLogin") : tt("workshop.higgsNotYet"), left: null, used: null, low: false, spent: null, reset: tt("workshop.higgsResetUnknown"), note: trouble ?? "" };
   const left = num(s.credits);
   const used = s.granted && s.credits <= s.granted ? ((s.granted - s.credits) / s.granted) * 100 : null;
   const until = s.resetAt ? untilText(s.resetAt, now) : null;
-  const reset = !s.resetAt ? "초기화 때를 아직 몰라요" : until ? `${resetClock(s.resetAt, now)} 초기화 예상 · ${until} 남음` : "초기화 예정일이 지났는데 새 충전이 아직 안 보여요";
+  const reset = !s.resetAt ? tt("workshop.higgsResetUnknown") : until ? tt("workshop.higgsResetExpected", { when: String(resetClock(s.resetAt, now)), until }) : tt("workshop.higgsResetOverdue");
   return {
-    value: [`${left} 남음`, until && `${/^\d+(일|시간|분)/.exec(until)![0]} 뒤 초기화`].filter(Boolean).join(" · "),
+    // 큰 단위만: 「5일 22시간」 → 「5일」(untilText 의 첫 마디)
+    value: [tt("workshop.higgsLeft", { left }), until && tt("workshop.higgsResetIn", { unit: until.split(" ")[0]! })].filter(Boolean).join(" · "),
     left,
     used,
     low: used !== null && used >= WARN,
-    spent: used === null ? null : `${num(s.granted!)} 중 ${num(s.granted! - Math.floor(s.credits))} 씀`,
+    spent: used === null ? null : tt("workshop.higgsSpent", { granted: num(s.granted!), used: num(s.granted! - Math.floor(s.credits)) }),
     reset,
-    note: [s.at ? `${clockText(s.at, now)} 기준` : null, trouble].filter(Boolean).join(" · "),
+    note: [s.at ? tt("workshop.higgsAsOf", { at: clockText(s.at, now) }) : null, trouble].filter(Boolean).join(" · "),
   };
 }
 
@@ -59,11 +61,11 @@ export function useHiggsfield(): HiggsStatus | null {
         .catch(() => {});
     };
     load();
-    const t = setInterval(load, 5 * 60_000);
+    const timer = setInterval(load, 5 * 60_000);
     document.addEventListener("visibilitychange", load);
     return () => {
       alive = false;
-      clearInterval(t);
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", load);
     };
   }, []);
@@ -72,16 +74,17 @@ export function useHiggsfield(): HiggsStatus | null {
 
 /** 펼친 자리: 큰 숫자 + 쓴 몫 막대 + 초기화 */
 export function HiggsDetail({ m }: { m: HiggsModel }) {
+  const t = useT();
   return (
     <div className="higgs">
       {m.left !== null && (
         <p className="higgs__head">
-          <span className="t-label">남은 크레딧</span>
+          <span className="t-label">{t("workshop.higgsCreditsLeft")}</span>
           <span className={`higgs__num${m.low ? " t-seal" : ""}`}>{m.left}</span>
         </p>
       )}
       {m.used !== null && (
-        <span className="higgs__track" role="progressbar" aria-label="이번 주기에 쓴 크레딧" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.used)}>
+        <span className="higgs__track" role="progressbar" aria-label={t("workshop.higgsUsedAria")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.used)}>
           <span className={`higgs__fill${m.low ? " higgs__fill--seal" : ""}`} style={{ transform: `scaleX(${m.used / 100})` }} />
         </span>
       )}
@@ -94,9 +97,10 @@ export function HiggsDetail({ m }: { m: HiggsModel }) {
 
 /** 작업실 사용량 머리의 한 줄 */
 export function HiggsLine({ m }: { m: HiggsModel }) {
+  const t = useT();
   return (
     <p className="t-caption higgs-line" title={[m.spent, m.reset, m.note].filter(Boolean).join(" · ")}>
-      <span className="t-label higgs-line__name">힉스필드</span>
+      <span className="t-label higgs-line__name">{t("workshop.higgsName")}</span>
       <span className={m.low ? "t-seal" : undefined}>{m.value}</span>
     </p>
   );

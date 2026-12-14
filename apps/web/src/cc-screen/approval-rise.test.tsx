@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Approval } from "../api.ts";
 import { ConflictError } from "../api.ts";
-import { ApprovalDock, ApprovalInline, approveFromLine, CardsJump, FOLD_DANGER_TEXT, FoldLine, foldAnswerable, jumpLabel } from "./approval-rise.tsx";
+import { ApprovalDock, ApprovalInline, approveFromLine, CardsJump, foldDangerText, FoldLine, foldAnswerable, jumpLabel } from "./approval-rise.tsx";
 import { askOutOfView, Transcript } from "./transcript.tsx";
 
 const card = (o: Partial<Approval> = {}): Approval => ({
@@ -129,9 +129,9 @@ describe("접힌 줄의 허락 누름", () => {
   it("위험 명령을 한 번 누른 줄(armed): 제목 자리에 인주색 까닭, 알림 칸에 읽어 줄 글, 「—」·엿보기 없이 「한 번 더」", () => {
     const rm = card({ payload: { host: "mbp", sessionId: "s1", toolName: "Bash", danger: true }, summary: "Claude Code 권한 · 시안-세션: Bash rm -rf dist" });
     const html = renderToStaticMarkup(<FoldLine a={rm} more={1} onChange={noop} onOpen={noop} initialArmed />);
-    expect(FOLD_DANGER_TEXT).toBe("지우는 명령이 들어 있어요");
+    expect(foldDangerText()).toBe("지우는 명령이 들어 있어요");
     expect(html).toContain('class="ccs-fold ccs-fold--armed"');
-    expect(html).toContain(`<span class="ccs-fold__title ccs-fold__title--warn">${FOLD_DANGER_TEXT}</span>`);
+    expect(html).toContain(`<span class="ccs-fold__title ccs-fold__title--warn">${foldDangerText()}</span>`);
     expect(html).toMatch(/aria-live="polite">지우는 명령이 들어 있어요\. 한 번 더 누르면 허락해요\.<\/span>/);
     expect(html).toContain(">한 번 더</span>");
     expect(html).not.toContain("ccs-fold__dash");
@@ -143,7 +143,7 @@ describe("접힌 줄의 허락 누름", () => {
     expect(html).toContain("Bash 허락을 기다려요");
     expect(html).toContain('aria-live="polite"></span>');
     expect(html).toContain("ccs-fold__dash");
-    expect(html).not.toContain(FOLD_DANGER_TEXT);
+    expect(html).not.toContain(foldDangerText());
   });
   it("이미 다른 곳에서 답했으면 그 카드로 바꾼다", async () => {
     const got: Approval[] = [];

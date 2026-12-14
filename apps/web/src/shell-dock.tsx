@@ -6,6 +6,7 @@ import { lazy, Suspense, useState } from "react";
 import { WordLink } from "./design/index.ts";
 import "./shell-view.css";
 import type { ShellStatus } from "./shell-view.tsx";
+import { t, useT } from "./i18n.ts";
 
 // 터미널(xterm)은 무거워서 열 때만 내려받는다
 const ShellView = lazy(() => import("./shell-view.tsx").then((m) => ({ default: m.ShellView })));
@@ -21,20 +22,26 @@ export interface Dock {
 
 /** 창 낱말: 「크게 / 작게 · 닫기」(넓은 화면만 「크게」) */
 export function DockControls({ large, onLarge, onClose }: { large: boolean; onLarge: (v: boolean) => void; onClose: () => void }) {
+  const t = useT();
   return (
     <>
       <span className="shdock__size">
-        <WordLink label={large ? "창 작게" : "창 크게"} onClick={() => onLarge(!large)} />
+        <WordLink label={large ? t("session.shellDockSmaller") : t("session.shellDockLarger")} onClick={() => onLarge(!large)} />
         <span className="d-words__sep" aria-hidden="true">
           ·
         </span>
       </span>
-      <WordLink label="닫기" ariaLabel="터미널 창 닫기(셸은 맥에 남음)" onClick={onClose} />
+      <WordLink label={t("session.shellDockClose")} ariaLabel={t("session.shellDockCloseAria")} onClick={onClose} />
     </>
   );
 }
 
-const TAB_STATE: Record<ShellStatus, string> = { connecting: "잇는 중", open: "이어짐", closed: "끊김", exited: "끝남" };
+const TAB_STATE: Record<ShellStatus, string> = {
+  get connecting() { return t("session.shellViewConnecting"); },
+  get open() { return t("session.shellViewOpen"); },
+  get closed() { return t("session.shellViewClosed"); },
+  get exited() { return t("session.shellViewExited"); },
+};
 
 /** 내려 둔 손잡이의 점 — 이어짐일 때만 숨 쉰다 */
 export function ShellTabDot({ status }: { status: ShellStatus }) {
@@ -63,11 +70,12 @@ export function ShellDock({
   onShellId: (id: string) => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   const [large, setLarge] = useState(false);
   const [status, setStatus] = useState<ShellStatus>("connecting");
   return (
     <>
-      <div className={`shdock${large ? " shdock--large" : ""}${minimized ? " shdock--min" : ""}`} role="dialog" aria-label="터미널" aria-hidden={minimized}>
+      <div className={`shdock${large ? " shdock--large" : ""}${minimized ? " shdock--min" : ""}`} role="dialog" aria-label={t("session.shellDockTerminal")} aria-hidden={minimized}>
         <Suspense fallback={<div className="d-stage d-stage--paper shv" />}>
           <ShellView
             key={dock.seq}
@@ -77,7 +85,7 @@ export function ShellDock({
             hidden={minimized}
             onShellId={onShellId}
             onMinimize={onMinimize}
-            backLabel="내려 두기"
+            backLabel={t("session.shellDockMinimize")}
             place="dock"
             onStatus={setStatus}
             controls={<DockControls large={large} onLarge={setLarge} onClose={onClose} />}
@@ -86,9 +94,9 @@ export function ShellDock({
         </Suspense>
       </div>
       {minimized && (
-        <button type="button" className="shdock__tab" onClick={onRestore} aria-label="터미널 다시 올리기">
+        <button type="button" className="shdock__tab" onClick={onRestore} aria-label={t("session.shellDockRestore")}>
           <ShellTabDot status={status} />
-          <span>터미널</span>
+          <span>{t("session.shellDockTerminal")}</span>
         </button>
       )}
     </>

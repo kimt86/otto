@@ -6,6 +6,7 @@ import type { LiveShell, LiveState } from "@otto/shared";
 import { Chapter } from "../design/index.ts";
 import { durationText } from "./activity.ts";
 import { Spin } from "./side-panel.tsx";
+import { language, t, useT } from "../i18n.ts";
 
 export interface ShellsModel {
   rows: { key: string; title: string; command: string | null; tag: string; started: number | null }[];
@@ -26,19 +27,20 @@ export function shellsModel(live: Pick<LiveState, "shells" | "bgCount"> | null |
     const started = s.startedAt ? Date.parse(s.startedAt) : NaN;
     return {
       key: `${i}:${s.startedAt}:${s.command}`,
-      title: desc || s.command || (s.kind === "monitor" ? "모니터" : "쉘 명령"),
+      title: desc || s.command || (s.kind === "monitor" ? t("session.runningShellsMonitor") : t("session.runningShellsCommand")),
       command: desc && s.command ? s.command : null,
-      tag: s.kind === "monitor" ? "모니터" : s.background ? "뒤에서" : "지금",
+      tag: s.kind === "monitor" ? t("session.runningShellsMonitor") : s.background ? t("session.runningShellsBackground") : t("session.runningShellsNow"),
       started: Number.isFinite(started) ? started : null,
     };
   });
   const shells = list.filter((s) => s.kind === "shell").length + Math.max(0, (live?.bgCount?.shells ?? 0) - bgShells);
   const monitors = bgMonitors + Math.max(0, (live?.bgCount?.monitors ?? 0) - bgMonitors);
-  const note = [shells ? `쉘 ${shells}` : "", monitors ? `모니터 ${monitors}` : ""].filter(Boolean).join(", ") + " 도는 중";
+  const note = [shells ? t("session.runningShellsShells", { count: shells }) : "", monitors ? t("session.runningShellsMonitors", { count: monitors }) : ""].filter(Boolean).join(", ") + t("session.runningShellsRunningSuffix");
   return { rows, more, note };
 }
 
 export function ShellsCard({ live }: { live: Pick<LiveState, "shells" | "bgCount"> | null | undefined }) {
+  const tr = useT();
   const m = shellsModel(live);
   const [now, setNow] = useState(Date.now());
   const ticking = !!m?.rows.length;
@@ -49,11 +51,11 @@ export function ShellsCard({ live }: { live: Pick<LiveState, "shells" | "bgCount
   }, [ticking]);
   if (!m) return null;
   return (
-    <Chapter small title="도는 쉘" meta={m.note} className="ccs-pn">
+    <Chapter small title={tr("session.runningShellsTitle")} meta={m.note} className="ccs-pn">
       <ul className="ccs-pn__rows">
         {m.rows.map((r) => (
           <li key={r.key} className="ccs-pn__row ccs-pn__row--live">
-            <span className="ccs-pn__when" role="img" aria-label="도는 중" title="도는 중">
+            <span className="ccs-pn__when" role="img" aria-label={tr("session.runningShellsRunning")} title={tr("session.runningShellsRunning")}>
               <Spin />
             </span>
             <span className="ccs-pn__body">
@@ -67,14 +69,14 @@ export function ShellsCard({ live }: { live: Pick<LiveState, "shells" | "bgCount
                 </code>
               )}
               {r.started !== null && (
-                <span className="ccs-pn__note" title={`시작 ${new Date(r.started).toLocaleString("ko-KR")}`}>
-                  {durationText(Math.max(0, now - r.started))}째
+                <span className="ccs-pn__note" title={tr("session.runningShellsStarted", { at: new Date(r.started).toLocaleString(language() === "ko" ? "ko-KR" : "en-US") })}>
+                  {tr("session.runningShellsFor", { d: durationText(Math.max(0, now - r.started)) })}
                 </span>
               )}
             </span>
           </li>
         ))}
-        {m.more > 0 && <li className="ccs-pn__empty t-caption">그 밖에 {m.more}개 — 오래전에 띄워 무슨 일인지 못 읽음</li>}
+        {m.more > 0 && <li className="ccs-pn__empty t-caption">{tr("session.runningShellsMore", { count: m.more })}</li>}
       </ul>
     </Chapter>
   );

@@ -4,27 +4,28 @@ import { sessionOwnName, workspaceName } from "@otto/shared/workspace";
 import { createContext, useContext } from "react";
 import type { CcSession, CcState, ShellInfo } from "./api.ts";
 import { tokensText } from "./usage.ts";
+import { language, t as tt, useT } from "./i18n.ts";
 import "./sessions.css";
 
 /** 보기 전용 세션의 까닭 한 줄 — 모모 웹 터미널에서 띄운 claude 도 herdr 밖이라 보기만 된다(2026-10-26 조사) */
-export const VIEW_ONLY_WHY = "herdr 밖에서 띄운 세션(웹 터미널·다른 터미널)이라 보기만 됩니다.";
+export const viewOnlyWhy = () => tt("workshop.sessionsViewOnlyWhy");
 
 export const STATE: Record<CcState, { label: string; tone: string; order: number }> = {
-  needs_attention: { label: "응답 필요", tone: "attn", order: 0 },
-  error: { label: "오류", tone: "bad", order: 1 },
-  done: { label: "완료", tone: "done", order: 2 },
-  working: { label: "작업 중", tone: "busy", order: 3 },
-  waiting_input: { label: "입력 대기", tone: "idle", order: 4 },
-  unknown: { label: "알 수 없음", tone: "idle", order: 5 },
-  ended: { label: "끝남", tone: "gone", order: 6 },
+  needs_attention: { get label() { return tt("workshop.sessionsStateNeedsAttention"); }, tone: "attn", order: 0 },
+  error: { get label() { return tt("workshop.sessionsStateError"); }, tone: "bad", order: 1 },
+  done: { get label() { return tt("workshop.sessionsStateDone"); }, tone: "done", order: 2 },
+  working: { get label() { return tt("workshop.sessionsStateWorking"); }, tone: "busy", order: 3 },
+  waiting_input: { get label() { return tt("workshop.sessionsStateWaiting"); }, tone: "idle", order: 4 },
+  unknown: { get label() { return tt("workshop.sessionsStateUnknown"); }, tone: "idle", order: 5 },
+  ended: { get label() { return tt("workshop.sessionsStateEnded"); }, tone: "gone", order: 6 },
 };
 
 export function ago(iso: string, now: number): string {
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (s < 60) return "방금";
-  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
-  if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
-  return new Date(iso).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" });
+  if (s < 60) return tt("workshop.sessionsJustNow");
+  if (s < 3600) return tt("workshop.sessionsMinAgo", { n: Math.floor(s / 60) });
+  if (s < 86400) return tt("workshop.sessionsHourAgo", { n: Math.floor(s / 3600) });
+  return new Date(iso).toLocaleDateString(language() === "en" ? "en-US" : "ko-KR", { month: "numeric", day: "numeric" });
 }
 
 /** /Users/name/Projects/otto → ~/Projects/otto */
@@ -45,9 +46,10 @@ export const sessionTitle = (s: NamedSession) =>
  * inWorkspace: 워크스페이스 묶음 아래(머리에 워크스페이스 이름이 있는 자리 — 2026-10-27 사이드바·개요) — 알약 없이 세션 이름(→ 세션 ID 앞 8자)만.
  */
 export function SessionLabel({ s, className, wrap = false, inWorkspace = false }: { s: NamedSession; className?: string; wrap?: boolean; inWorkspace?: boolean }) {
+  const t = useT();
   const ws = inWorkspace ? "" : workspaceName(s);
   const own = sessionOwnName(s);
-  const title = ws ? (own && own.toLowerCase() !== ws.toLowerCase() ? own : "") : own || s.sessionId.slice(0, 8) || "세션";
+  const title = ws ? (own && own.toLowerCase() !== ws.toLowerCase() ? own : "") : own || s.sessionId.slice(0, 8) || t("workshop.sessionsFallback");
   return (
     <span className={`sname${wrap ? " sname--wrap" : ""}${className ? ` ${className}` : ""}`}>
       {ws && <span className="sname__ws">{ws}</span>}
@@ -65,7 +67,7 @@ export function useSessionOf(host: string | null | undefined, sessionId: string 
 }
 
 /** 상태 글자. 백그라운드 서브에이전트를 기다리는 중이면 그렇게 적는다. */
-export const stateLabel = (s: CcSession) => (s.state === "working" && (s.background ?? 0) > 0 ? `에이전트 ${s.background}개 작업 중` : STATE[s.state].label);
+export const stateLabel = (s: CcSession) => (s.state === "working" && (s.background ?? 0) > 0 ? tt("workshop.sessionsAgents", { count: s.background ?? 0 }) : STATE[s.state].label);
 
 export const sessionKey = (s: { host: string; sessionId: string }) => `${s.host}/${s.sessionId}`;
 export const sessionHash = (s: { host: string; sessionId: string }) => `#/workshop/session/${encodeURIComponent(s.host)}/${encodeURIComponent(s.sessionId)}`;
@@ -81,7 +83,7 @@ export type HostShells = { host: string; connected: boolean; shells: ShellInfo[]
 
 /** 컨텍스트 한 줄: "컨텍스트 47% · 466k/1M" */
 export function ctxText(c: NonNullable<CcSession["ctx"]>): string {
-  const t = c.tokens !== undefined && c.window ? `, ${tokensText(c.tokens)}/${tokensText(c.window)}` : "";
-  return `컨텍스트 ${Math.round(c.percent)}%${t}`;
+  const rest = c.tokens !== undefined && c.window ? `, ${tokensText(c.tokens)}/${tokensText(c.window)}` : "";
+  return tt("workshop.sessionsCtx", { pct: Math.round(c.percent), rest });
 }
 

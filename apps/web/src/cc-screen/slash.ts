@@ -1,5 +1,6 @@
 // 슬래시 명령 목록(2차 B — research/2026-10-26-cc-진행표시/계획.md, 원문 4.4절)의 순수 계산. 화면(slash-list.tsx·composer.tsx)은 이 함수들만 보고 정한다.
 import { BUILTIN_COMMANDS, type CmdItem } from "@otto/shared/cc-commands";
+import { t } from "../i18n.ts";
 
 /** 서버 목록을 못 받을 때(옛 core 404·옛 relay 409·실패) 보이는 목록 — core 목록 앞 7개와 같은 상수 */
 export const FALLBACK_COMMANDS: readonly CmdItem[] = BUILTIN_COMMANDS;
@@ -54,8 +55,15 @@ export function argHintOf(text: string, items: readonly CmdItem[]): string | nul
   return items.find((it) => it.name === m[1])?.argumentHint ?? null;
 }
 
-export const SOURCE_LABEL: Record<CmdItem["source"], string> = { builtin: "내장", user: "사용자", project: "프로젝트" };
-export const KIND_LABEL: Record<CmdItem["kind"], string> = { command: "명령", skill: "스킬" };
+export const SOURCE_LABEL: Record<CmdItem["source"], string> = {
+  get builtin() { return t("session.slashSourceBuiltin"); },
+  get user() { return t("session.slashSourceUser"); },
+  get project() { return t("session.slashSourceProject"); },
+};
+export const KIND_LABEL: Record<CmdItem["kind"], string> = {
+  get command() { return t("session.slashKindCommand"); },
+  get skill() { return t("session.slashKindSkill"); },
+};
 
 /** ↑↓ 로 옮기기(끝에서 처음으로 돈다) */
 export function moveActive(active: number, n: number, dir: 1 | -1): number {

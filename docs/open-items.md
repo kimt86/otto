@@ -2677,6 +2677,9 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - (남음, records) 데이터와 맞대는 한국어는 그대로: 묶음 열쇠 「날짜 없음」(custom/views·diary-model·travel-model — 보이는 글은 지금 언어), 읽은 것 메모의 쪽 꼴 「…/320쪽」(PAGES 정규식이 다시 읽음).
 - (남음, errands) web `ASIDE_GONE`(tasks-view.tsx)은 core tasks/service.ts 오류 글과 맞대는 열쇠라 한국어 그대로 — core 쪽(coreWork)이 이 글을 영어로 바꾸면 웹 isGoneChat 도 함께 고쳐야 한다(지금은 `session not found` 대체 길만 남음).
 - (남음) 기록·심부름 영어 화면에 남은 다른 자리 글(캡처 en 420·1280으로 확인): 「56분 전」(ago — workshop 자리 sessions.tsx), 몸 렌즈 요일 점 「월 화 수…」(design/marks.tsx — common), EmptyLine 「예시」(common), 「찾기」 aria(shell). 씨앗 데이터(기록 제목·카테고리)는 한국어 그대로가 맞다.
+- (남음, session·workshop) 두 자리 화면 글 줄 0(session 874→0, workshop 292→0). 영어 화면에 아직 한국어로 남는 곳(다른 자리 것): 대화 말풍선 시각 「오후 10:55」(chat-parts.tsx bubbleTime — otto 자리). 모드·effort 시트 낱말은 shared cc-mode·cc-effort 의 표(areas.ts 에 자리가 없음)를 고치지 않고 session 글 묶음에 같은 한국어로 두고 웹에서 바꿔 낸다(modeName·effortHint_*) — shared 표를 쓰는 곳(tools/youtube)은 그대로.
+- (남음, session·workshop) core 가 보내는 한국어 글을 웹이 가르는 곳은 한국어 정규식 그대로 뒀다(i18n-ignore): 승인 요약 앞머리 `Claude Code (권한|질문)`(approval-parts.ts — 못 맞추면 요약 전체를 보임), 승인 detail 머리 `도구·세션·폴더`, 방 상태 낱말(room.tsx fromSub — 지금 언어 낱말도 함께 봄), 셸 끊김 까닭(shell-view.tsx), 사용량 기록 열쇠 「OTTO 앱」(usage.tsx AGENT_PROJECT). core 쪽(coreWork·coreNotify·relay)이 영어 글을 내면 이 가르기도 함께 고친다.
+- (정함, 추천값) 세션 옆 판 탭(Info·Terminal·Files·Memo·Library·Usage)은 영어에서 약 400px 아래 폭이면 끝을 흐리게 하고 옆으로 민다(`:lang(en)`, 1280 화면의 옆 판 약 334px). 「승인 기다림」 은 영어 「Awaiting approval」 하나로, 「승인 대기」(목록 칩)는 「Needs approval」.
 
 ## O-51 ②-2b 영어판 물결 — connectors·relay (2026-12-14)
 - (끝남) 화면 글 줄 connectors 413→0 · relay 208→0(로그 줄 83 은 한국어 그대로 — 이 맥의 relay 기록). `pnpm i18n:hangul --area connectors|relay`.

@@ -2,12 +2,13 @@
 import { MEMO_NAME_MAX, memoNameOk } from "@otto/shared/cc-memo";
 import type { CcSession } from "../api.ts";
 import { sendBlock } from "./send-rules.ts";
+import { t as tr } from "../i18n.ts";
 
 /** 탭에 보이는 이름(.md 뺌) */
 export const memoTitle = (name: string) => name.replace(/\.md$/, "");
 
 /** 새 메모 이름: 「메모.md」, 있으면 「메모 2.md」 … */
-export function newMemoName(existing: readonly string[], base = "메모"): string {
+export function newMemoName(existing: readonly string[], base = tr("session.memoModelDefaultName")): string {
   const taken = new Set(existing.map((n) => n.normalize("NFC").toLowerCase()));
   for (let i = 1; ; i++) {
     const name = `${i === 1 ? base : `${base} ${i}`}.md`;
@@ -18,10 +19,10 @@ export function newMemoName(existing: readonly string[], base = "메모"): strin
 /** 사람이 친 제목 → 파일 이름. 틀리면 까닭 */
 export function toMemoName(title: string): { ok: true; name: string } | { ok: false; why: string } {
   const t = title.trim().replace(/\.md$/i, "").trim();
-  if (!t) return { ok: false, why: "이름이 비었습니다" };
+  if (!t) return { ok: false, why: tr("session.memoModelNameEmpty") };
   const name = `${t}.md`;
-  if (name.length > MEMO_NAME_MAX) return { ok: false, why: `이름은 ${MEMO_NAME_MAX - 3}자까지입니다` };
-  if (!memoNameOk(name)) return { ok: false, why: "이름에 / \\ : 를 쓰거나 점으로 시작할 수 없습니다" };
+  if (name.length > MEMO_NAME_MAX) return { ok: false, why: tr("session.memoModelNameTooLong", { max: MEMO_NAME_MAX - 3 }) };
+  if (!memoNameOk(name)) return { ok: false, why: tr("session.memoModelNameBadChars") };
   return { ok: true, name };
 }
 
@@ -32,7 +33,7 @@ export function toMemoName(title: string): { ok: true; name: string } | { ok: fa
 export function memoSendBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected" | "host">, waitingCards: number): string | null {
   const b = sendBlock(s);
   if (b) return b;
-  if (waitingCards > 0 || s.state === "needs_attention") return "지금 질문·권한 창이 떠 있어 보낼 수 없습니다. 창에 먼저 답하세요.";
+  if (waitingCards > 0 || s.state === "needs_attention") return tr("session.memoModelSendBlockedCard");
   return null;
 }
 
@@ -87,7 +88,7 @@ export function applyFormat(e: Edit, f: Format): Edit {
     case "quote":
       return linePrefix(e, "> ");
     case "link": {
-      const sel = e.text.slice(e.start, e.end) || "글";
+      const sel = e.text.slice(e.start, e.end) || tr("session.memoModelLinkText");
       const ins = `[${sel}](https://)`;
       const text = e.text.slice(0, e.start) + ins + e.text.slice(e.end);
       // 주소 자리를 고른다
@@ -121,4 +122,10 @@ export function checkCount(text: string): { done: number; all: number } {
 
 /** 저장 상태 글 */
 export type SaveState = "saved" | "dirty" | "saving" | "conflict" | "error";
-export const saveLabel: Record<SaveState, string> = { saved: "저장됨", dirty: "고치는 중", saving: "저장 중…", conflict: "다른 곳에서 바뀜", error: "저장 못 함" };
+export const saveLabel: Record<SaveState, string> = {
+  get saved() { return tr("session.memoModelSaved"); },
+  get dirty() { return tr("session.memoModelDirty"); },
+  get saving() { return tr("session.memoModelSaving"); },
+  get conflict() { return tr("session.memoModelConflict"); },
+  get error() { return tr("session.memoModelError"); },
+};

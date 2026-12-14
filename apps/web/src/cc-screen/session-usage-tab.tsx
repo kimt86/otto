@@ -7,6 +7,7 @@ import { WORKSHOP_USAGE_HASH } from "../nav.ts";
 import { ctxText } from "../sessions.tsx";
 import { WordLink } from "../design/index.ts";
 import { tokenShort } from "./usage.tsx";
+import { t as tr, useT } from "../i18n.ts";
 import "./usage.css";
 
 /** 이 세션이 속한 프로젝트 이름 후보(relay 는 저장소 폴더 이름을 프로젝트로 적는다) */
@@ -16,29 +17,31 @@ const projectNames = (s: Pick<CcSession, "workspace" | "cwd">): string[] => {
 };
 
 /** 탭에 보일 줄(순수 함수 — 시험이 본다) */
-export function sessionUsageRows(s: Pick<CcSession, "host" | "sessionId" | "workspace" | "cwd" | "ctx">, t: TokenSummary | null): { label: string; value: string }[] {
+export function sessionUsageRows(s: Pick<CcSession, "host" | "sessionId" | "workspace" | "cwd" | "ctx">, sum: TokenSummary | null): { label: string; value: string }[] {
   const rows: { label: string; value: string }[] = [];
-  if (s.ctx) rows.push({ label: "컨텍스트", value: ctxText(s.ctx).replace(/^컨텍스트 /, "") });
-  if (!t) return rows;
-  const mine = t.topSessions.find((x) => x.host === s.host && x.sessionId === s.sessionId);
-  rows.push({ label: "이 세션(이번 주기)", value: mine ? tokenShort(freshTokens(mine)) : "상위 10개 밖" });
+  // ctxText 는 앞머리 「컨텍스트 」(en 「Context 」)를 붙인다 — 값 칸에서는 뗀다
+  if (s.ctx) rows.push({ label: tr("session.sessionUsageTabContext"), value: ctxText(s.ctx).replace(/^(컨텍스트|Context) /, "") });
+  if (!sum) return rows;
+  const mine = sum.topSessions.find((x) => x.host === s.host && x.sessionId === s.sessionId);
+  rows.push({ label: tr("session.sessionUsageTabThisSession"), value: mine ? tokenShort(freshTokens(mine)) : tr("session.sessionUsageTabNotTop") });
   const names = projectNames(s);
-  const proj = t.byProject.find((p) => names.includes(p.project));
-  if (proj) rows.push({ label: `${proj.project} 프로젝트`, value: `${tokenShort(freshTokens(proj))}, 세션 ${proj.sessions}개` });
-  rows.push({ label: "전체(이번 주기)", value: tokenShort(freshTokens(t.totals)) });
+  const proj = sum.byProject.find((p) => names.includes(p.project));
+  if (proj) rows.push({ label: tr("session.sessionUsageTabProject", { project: proj.project }), value: tr("session.sessionUsageTabProjectValue", { tokens: tokenShort(freshTokens(proj)), count: proj.sessions }) });
+  rows.push({ label: tr("session.sessionUsageTabTotal"), value: tokenShort(freshTokens(sum.totals)) });
   return rows;
 }
 
 export function SessionUsageTab({ s, refreshKey, onError }: { s: CcSession; refreshKey: number; onError: (e: unknown) => void }) {
+  const t = useT();
   const [data, setData] = useState<TokenSummary | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "old" | "failed">("loading");
   useEffect(() => {
     let alive = true;
     api
       .ccTokens("cycle")
-      .then((t) => {
+      .then((sum) => {
         if (!alive) return;
-        setData(t);
+        setData(sum);
         setState("ok");
       })
       .catch((e: unknown) => {
@@ -52,7 +55,7 @@ export function SessionUsageTab({ s, refreshKey, onError }: { s: CcSession; refr
   }, [refreshKey, onError]);
   const rows = sessionUsageRows(s, data);
   return (
-    <section className="ccu-tab" aria-label="사용량">
+    <section className="ccu-tab" aria-label={t("session.sessionUsageTabLabel")}>
       {rows.length ? (
         <dl className="ccu-tab__rows">
           {rows.map((r) => (
@@ -63,10 +66,10 @@ export function SessionUsageTab({ s, refreshKey, onError }: { s: CcSession; refr
           ))}
         </dl>
       ) : state === "loading" ? null : (
-        <p className="t-body ccu-tab__none">{state === "old" ? "OTTO 서버가 아직 옛 판이에요." : "사용량을 아직 못 읽었어요."}</p>
+        <p className="t-body ccu-tab__none">{state === "old" ? t("session.sessionUsageTabOld") : t("session.sessionUsageTabFailed")}</p>
       )}
       <p className="ccu-tab__more">
-        <WordLink label="사용량 화면에서 자세히" href={WORKSHOP_USAGE_HASH} />
+        <WordLink label={t("session.sessionUsageTabMore")} href={WORKSHOP_USAGE_HASH} />
       </p>
     </section>
   );

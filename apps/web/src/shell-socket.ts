@@ -3,6 +3,7 @@
 // 프레임 꼴은 packages/shared/src/shell-wire.ts, core 쪽은 apps/core/src/cc/shell-ws.ts.
 import { decodeServer, encodeInput, encodePause, encodeResize, encodeResume, type ShellHello, type ShellWireEvent } from "@otto/shared/shell-wire";
 import { call } from "./api.ts";
+import { t as tr } from "./i18n.ts";
 
 export interface ShellSocketHandlers {
   onReady(shellId: string, created: boolean): void;
@@ -58,7 +59,7 @@ export class ShellSocket {
     ws.onclose = (e) => {
       if (this.ws !== ws || this.ended) return;
       this.ended = true;
-      this.h.onDrop(e.code === 4001 ? "셸 화면을 여는 표가 맞지 않습니다" : "연결이 끊겼습니다");
+      this.h.onDrop(e.code === 4001 ? tr("session.shellSocketBadTicket") : tr("session.shellSocketDropped"));
     };
   }
 

@@ -5,6 +5,7 @@
 // docx: 제목(스타일의 outlineLvl·이름 Heading N/제목 N), 번호 목록(numbering.xml — 1. 가. i. A. a. •), 표, 못 그리는 것(그림·차트·글상자)은 자리 표시.
 // 못 읽으면 OfficeError(한국어 까닭)를 던진다.
 import { FILES_XLSX_COLS, FILES_XLSX_ROWS } from "@otto/shared/files";
+import { t as tr } from "../i18n.ts";
 
 export class OfficeError extends Error {}
 
@@ -31,15 +32,15 @@ export function zipEntries(buf: ArrayBuffer): Map<string, ZipEntry> {
       break;
     }
   }
-  if (eocd < 0) throw new OfficeError("zip 파일이 아닙니다(끝 표시가 없음)");
+  if (eocd < 0) throw new OfficeError(tr("session.filesOfficeNotZip"));
   const count = v.getUint16(eocd + 10, true);
   const cdOffset = v.getUint32(eocd + 16, true);
-  if (count === 0xffff || cdOffset === 0xffffffff) throw new OfficeError("zip64 형식은 읽지 못합니다");
+  if (count === 0xffff || cdOffset === 0xffffffff) throw new OfficeError(tr("session.filesOfficeZip64"));
   const dec = new TextDecoder();
   const out = new Map<string, ZipEntry>();
   let p = cdOffset;
   for (let k = 0; k < count; k++) {
-    if (p + 46 > n || v.getUint32(p, true) !== 0x02014b50) throw new OfficeError("zip 목록이 깨졌습니다");
+    if (p + 46 > n || v.getUint32(p, true) !== 0x02014b50) throw new OfficeError(tr("session.filesOfficeZipDirBroken"));
     const flags = v.getUint16(p + 8, true);
     const method = v.getUint16(p + 10, true);
     const compSize = v.getUint32(p + 20, true);
@@ -49,7 +50,7 @@ export function zipEntries(buf: ArrayBuffer): Map<string, ZipEntry> {
     const commentLen = v.getUint16(p + 32, true);
     const offset = v.getUint32(p + 42, true);
     const name = dec.decode(new Uint8Array(buf, p + 46, nameLen));
-    if (flags & 1) throw new OfficeError("암호가 걸린 파일은 읽지 못합니다");
+    if (flags & 1) throw new OfficeError(tr("session.filesOfficeEncrypted"));
     out.set(name, { name, method, compSize, size, offset });
     p += 46 + nameLen + extraLen + commentLen;
   }
@@ -70,7 +71,7 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
     total += value.length;
     if (total > ENTRY_MAX) {
       void r.cancel();
-      throw new OfficeError("압축을 푼 크기가 너무 큽니다");
+      throw new OfficeError(tr("session.filesOfficeTooBig"));
     }
     chunks.push(value);
   }
@@ -88,21 +89,21 @@ export async function zipRead(buf: ArrayBuffer, entries: Map<string, ZipEntry>, 
   const e = entries.get(name);
   if (!e) return null;
   const v = new DataView(buf);
-  if (e.offset + 30 > buf.byteLength || v.getUint32(e.offset, true) !== 0x04034b50) throw new OfficeError("zip 항목이 깨졌습니다");
+  if (e.offset + 30 > buf.byteLength || v.getUint32(e.offset, true) !== 0x04034b50) throw new OfficeError(tr("session.filesOfficeEntryBroken"));
   const start = e.offset + 30 + v.getUint16(e.offset + 26, true) + v.getUint16(e.offset + 28, true);
-  if (start + e.compSize > buf.byteLength) throw new OfficeError("zip 항목이 잘렸습니다");
+  if (start + e.compSize > buf.byteLength) throw new OfficeError(tr("session.filesOfficeEntryCut"));
   const data = new Uint8Array(buf, start, e.compSize);
-  if (e.size > ENTRY_MAX) throw new OfficeError("압축을 푼 크기가 너무 큽니다");
+  if (e.size > ENTRY_MAX) throw new OfficeError(tr("session.filesOfficeTooBig"));
   if (e.method === 0) return data;
   if (e.method === 8) {
     try {
       return await inflateRaw(data);
     } catch (err) {
       if (err instanceof OfficeError) throw err;
-      throw new OfficeError("압축을 풀지 못했습니다");
+      throw new OfficeError(tr("session.filesOfficeInflateFailed"));
     }
   }
-  throw new OfficeError(`모르는 압축 방식(${e.method})입니다`);
+  throw new OfficeError(tr("session.filesOfficeUnknownMethod", { method: e.method }));
 }
 
 async function zipText(buf: ArrayBuffer, entries: Map<string, ZipEntry>, name: string): Promise<string | null> {
@@ -146,27 +147,27 @@ export function parseXml(src: string): XNode {
     if (lt > i) stack[stack.length - 1]!.text += decodeXml(src.slice(i, lt));
     if (src.startsWith("<?", lt)) {
       const e = src.indexOf("?>", lt);
-      if (e < 0) throw new OfficeError("XML 이 깨졌습니다");
+      if (e < 0) throw new OfficeError(tr("session.filesOfficeXmlBroken"));
       i = e + 2;
     } else if (src.startsWith("<!--", lt)) {
       const e = src.indexOf("-->", lt);
-      if (e < 0) throw new OfficeError("XML 이 깨졌습니다");
+      if (e < 0) throw new OfficeError(tr("session.filesOfficeXmlBroken"));
       i = e + 3;
     } else if (src.startsWith("<![CDATA[", lt)) {
       const e = src.indexOf("]]>", lt);
-      if (e < 0) throw new OfficeError("XML 이 깨졌습니다");
+      if (e < 0) throw new OfficeError(tr("session.filesOfficeXmlBroken"));
       stack[stack.length - 1]!.text += src.slice(lt + 9, e);
       i = e + 3;
     } else if (src.startsWith("<!", lt)) {
       const e = src.indexOf(">", lt);
-      if (e < 0) throw new OfficeError("XML 이 깨졌습니다");
+      if (e < 0) throw new OfficeError(tr("session.filesOfficeXmlBroken"));
       i = e + 1;
     } else if (src[lt + 1] === "/") {
       const e = src.indexOf(">", lt);
-      if (e < 0) throw new OfficeError("XML 이 깨졌습니다");
+      if (e < 0) throw new OfficeError(tr("session.filesOfficeXmlBroken"));
       const name = src.slice(lt + 2, e).trim();
       const top = stack.pop();
-      if (!top || top.name !== name || !stack.length) throw new OfficeError("XML 이 깨졌습니다(닫는 태그가 맞지 않음)");
+      if (!top || top.name !== name || !stack.length) throw new OfficeError(tr("session.filesOfficeXmlMismatch"));
       i = e + 1;
     } else {
       // 여는 태그: 속성 값 안의 > 를 건너뛰며 끝을 찾는다
@@ -179,12 +180,12 @@ export function parseXml(src: string): XNode {
         } else if (ch === '"' || ch === "'") q = ch;
         else if (ch === ">") break;
       }
-      if (j >= n) throw new OfficeError("XML 이 깨졌습니다");
+      if (j >= n) throw new OfficeError(tr("session.filesOfficeXmlBroken"));
       let body = src.slice(lt + 1, j);
       const self = body.endsWith("/");
       if (self) body = body.slice(0, -1);
       const m = /^([^\s/>]+)/.exec(body);
-      if (!m) throw new OfficeError("XML 이 깨졌습니다");
+      if (!m) throw new OfficeError(tr("session.filesOfficeXmlBroken"));
       const node: XNode = { name: m[1]!, attrs: {}, children: [], text: "" };
       const re = /([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
       let a: RegExpExecArray | null;
@@ -195,7 +196,7 @@ export function parseXml(src: string): XNode {
       i = j + 1;
     }
   }
-  if (stack.length !== 1) throw new OfficeError("XML 이 깨졌습니다(닫히지 않은 태그)");
+  if (stack.length !== 1) throw new OfficeError(tr("session.filesOfficeXmlUnclosed"));
   return root;
 }
 
@@ -392,7 +393,7 @@ function richText(n: XNode): string {
 export async function parseXlsx(buf: ArrayBuffer): Promise<Xlsx> {
   const ents = zipEntries(buf);
   const wbXml = await zipText(buf, ents, "xl/workbook.xml");
-  if (!wbXml) throw new OfficeError("xlsx 통합 문서(xl/workbook.xml)가 없습니다");
+  if (!wbXml) throw new OfficeError(tr("session.filesOfficeNoWorkbook"));
   const wb = parseXml(wbXml);
   const pr = find(wb, "workbookPr");
   const d1904 = pr ? /^(1|true)$/i.test(attr(pr, "date1904") ?? "") : false;
@@ -416,7 +417,7 @@ export async function parseXlsx(buf: ArrayBuffer): Promise<Xlsx> {
   const sheets: XlsxSheet[] = [];
   const list = find(wb, "sheets");
   for (const s of list ? kids(list, "sheet") : []) {
-    const name = attr(s, "name") ?? "시트";
+    const name = attr(s, "name") ?? tr("session.filesOfficeSheet");
     const target = rel.get(attr(s, "id") ?? "") ?? "";
     const xml = target ? await zipText(buf, ents, target) : null;
     if (!xml) {
@@ -425,7 +426,7 @@ export async function parseXlsx(buf: ArrayBuffer): Promise<Xlsx> {
     }
     sheets.push({ name, ...sheetRows(parseXml(xml), shared, xfFmt, d1904) });
   }
-  if (!sheets.length) throw new OfficeError("시트가 없습니다");
+  if (!sheets.length) throw new OfficeError(tr("session.filesOfficeNoSheets"));
   return { sheets };
 }
 
@@ -484,8 +485,9 @@ interface LvlDef {
   text: string;
   start: number;
 }
+// i18n-ignore — 한국어 번호 목록 꼴(문서 내용)
 const GANADA = "가나다라마바사아자차카타파하";
-const CHOSUNG = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ";
+const CHOSUNG = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"; // i18n-ignore
 function roman(n: number): string {
   const t: [number, string][] = [
     [1000, "m"],
@@ -538,7 +540,7 @@ export function numText(n: number, fmt: string): string {
 export async function parseDocx(buf: ArrayBuffer): Promise<DocxBlock[]> {
   const ents = zipEntries(buf);
   const docXml = await zipText(buf, ents, "word/document.xml");
-  if (!docXml) throw new OfficeError("docx 본문(word/document.xml)이 없습니다");
+  if (!docXml) throw new OfficeError(tr("session.filesOfficeNoDocument"));
   const doc = parseXml(docXml);
   // 스타일: id → { 제목 단계, 번호 }
   const styles = new Map<string, { level: number | null; numId?: string; ilvl?: number; basedOn?: string }>();
@@ -552,6 +554,7 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxBlock[]> {
       const ppr = kid(s, "pPr");
       const ol = kid(ppr, "outlineLvl");
       let level: number | null = ol ? Number(attr(ol, "val")) + 1 : null;
+      // i18n-ignore — 한국어 Word 의 제목 스타일 이름
       const m = /^(?:heading|제목)\s*(\d)$/i.exec(name) ?? /^(?:heading|제목)(\d)$/i.exec(id);
       if (level === null && m) level = Number(m[1]);
       if (level !== null && !(level >= 1 && level <= 9)) level = null;
@@ -620,7 +623,7 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxBlock[]> {
 
   const blocks: DocxBlock[] = [];
   const body = find(doc, "body");
-  if (!body) throw new OfficeError("docx 본문이 비었습니다");
+  if (!body) throw new OfficeError(tr("session.filesOfficeEmptyBody"));
   const visit = (n: XNode) => {
     for (const c of n.children) {
       const l = local(c.name);
@@ -677,10 +680,10 @@ function runText(p: XNode): { text: string; holes: string[] } {
 function placeholderOf(n: XNode): string {
   for (const c of walk(n)) {
     const l = local(c.name);
-    if (l === "chart") return "차트";
-    if (l === "txbxContent") return "글상자";
+    if (l === "chart") return tr("session.filesOfficeChart");
+    if (l === "txbxContent") return tr("session.filesOfficeTextBox");
   }
-  return "그림";
+  return tr("session.filesOfficePicture");
 }
 function tableRows(t: XNode): string[][] {
   return kids(t, "tr").map((tr) =>

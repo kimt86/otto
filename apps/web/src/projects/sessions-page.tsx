@@ -19,6 +19,7 @@ import { sessionHash } from "../sessions.tsx";
 import { collapsedLine } from "../approvals.tsx";
 import { FaceLine, type LineFace, type LineState } from "./room.tsx";
 import { agoWord } from "./workshop-list.tsx";
+import { t as tt, useT } from "../i18n.ts";
 import "./workshop.css";
 
 /** 승인 기다림 줄의 둘째 줄: 무엇을 기다리나(사람 말) · 언제 — 명령은 줄을 눌러 들어가서 본다 */
@@ -28,9 +29,9 @@ export function waitLine(r: CcRow, cards: Approval[], now: number): string {
     return r.s && p.host === r.s.host && p.sessionId === r.s.sessionId;
   });
   const ws = r.s ? workspaceName(r.s) : "";
-  if (!card) return [ws, "승인을 기다려요", r.s ? agoWord(Date.parse(r.s.updatedAt), now) : ""].filter(Boolean).join(" · ");
+  if (!card) return [ws, tt("workshop.sessionsPageWaiting"), r.s ? agoWord(Date.parse(r.s.updatedAt), now) : ""].filter(Boolean).join(" · ");
   const more = cards.filter((a) => a !== card && r.s && (a.payload as { sessionId?: string } | undefined)?.sessionId === r.s.sessionId).length;
-  return [ws, `${collapsedLine(card).title}${more ? ` 외 ${more}개` : ""}`, agoWord(Date.parse(card.createdAt), now)].filter(Boolean).join(" · ");
+  return [ws, `${collapsedLine(card).title}${more ? tt("workshop.sessionsPageMore", { n: more }) : ""}`, agoWord(Date.parse(card.createdAt), now)].filter(Boolean).join(" · ");
 }
 
 /** 줄 하나의 얼굴(순수) */
@@ -71,6 +72,7 @@ export interface SessionsPageProps {
 
 /** 모든 세션(그리기 — 자료는 App 이 읽어 둔 것) */
 export function SessionsPage({ sessions, hosts, pending, pendingBySession, loaded, now, onNewSession, onRefresh, onReload, onError }: SessionsPageProps) {
+  const t = useT();
   const [hide, setHide] = useState<CcSession[] | null>(null);
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -81,14 +83,14 @@ export function SessionsPage({ sessions, hosts, pending, pendingBySession, loade
   const rows = ccRows(sessions, ccPending, pendingBySession, now, hosts.length > 1);
   const connected = hosts.some((h) => h.connected);
   const chapters: { key: string; title: string; faces: LineFace[]; link?: WordLinkProps }[] = [
-    { key: "ask", title: "승인 기다림", faces: rows.waiting.map((r) => sessionFace(r, now, ccPending)) },
-    { key: "running", title: "도는 중", faces: rows.working.map((r) => sessionFace(r, now)) },
-    { key: "rest", title: "쉬는 중", faces: rows.idle.map((r) => sessionFace(r, now)) },
+    { key: "ask", title: t("workshop.sessionsPageAsk"), faces: rows.waiting.map((r) => sessionFace(r, now, ccPending)) },
+    { key: "running", title: t("workshop.sessionsPageRunning"), faces: rows.working.map((r) => sessionFace(r, now)) },
+    { key: "rest", title: t("workshop.sessionsPageIdle"), faces: rows.idle.map((r) => sessionFace(r, now)) },
     {
       key: "done",
-      title: "끝남",
+      title: t("workshop.sessionsPageEnded"),
       faces: rows.ended.slice(0, 12).map((s) => endedFace(s, now)),
-      ...(rows.ended.length ? { link: { label: "목록에서 정리", onClick: () => setHide(rows.ended) } } : {}),
+      ...(rows.ended.length ? { link: { label: t("workshop.sessionsPageClear"), onClick: () => setHide(rows.ended) } } : {}),
     },
   ].filter((c) => c.faces.length > 0);
   const sendable = sessions.filter(isLive).filter(canSend);
@@ -101,27 +103,27 @@ export function SessionsPage({ sessions, hosts, pending, pendingBySession, loade
     }
   };
   return (
-    <article className="ws-sessions" aria-label="모든 세션">
+    <article className="ws-sessions" aria-label={t("workshop.sessionsPageAria")}>
       <CcNav pane="sessions" approvals={ccPending.length} />
       <header className="ws-sessions__head">
         <p className="t-label ws-sessions__eyebrow">Claude Code</p>
-        <h1 className="t-display ws-sessions__title">세션</h1>
+        <h1 className="t-display ws-sessions__title">{t("workshop.sessionsPageTitle")}</h1>
         {chapters.length > 0 && <p className="t-caption ws-sessions__sum">{chapters.map((c) => `${c.title} ${c.faces.length}`).join(" · ")}</p>}
         <WordLinks
           className="ws-sessions__tools"
           items={[
-            { label: "새 세션", onClick: onNewSession, disabled: !connected },
-            { label: refreshing ? "새로 받는 중" : "새로 고침", onClick: () => void refresh(), disabled: refreshing || !connected },
-            ...(sendable.length > 1 ? [{ label: "여러 세션에 보내기", onClick: () => setSending(true) }] : []),
+            { label: t("workshop.sessionsPageNew"), onClick: onNewSession, disabled: !connected },
+            { label: refreshing ? t("workshop.sessionsPageRefreshing") : t("workshop.sessionsPageRefresh"), onClick: () => void refresh(), disabled: refreshing || !connected },
+            ...(sendable.length > 1 ? [{ label: t("workshop.sessionsPageBroadcast"), onClick: () => setSending(true) }] : []),
           ]}
         />
       </header>
       {!loaded ? (
-        <div className="ws-sessions__wait" aria-busy="true" aria-label="세션 목록을 읽는 중" />
+        <div className="ws-sessions__wait" aria-busy="true" aria-label={t("workshop.sessionsPageLoading")} />
       ) : !hosts.length ? (
-        <EmptyLine sentence="연결된 맥이 아직 없어요." sub="맥에 relay 를 깔고 이으면 그 맥의 세션이 여기 모여요." action={<WordLink label="설정에서 잇기" href="#/settings/connect" />} />
+        <EmptyLine sentence={t("workshop.sessionsPageNoMac")} sub={t("workshop.sessionsPageNoMacSub")} action={<WordLink label={t("workshop.sessionsPageConnect")} href="#/settings/connect" />} />
       ) : !chapters.length ? (
-        <EmptyLine sentence="지금 도는 세션이 없어요." sub="새 세션을 띄우거나 맥의 herdr 에서 claude 를 실행하면 생겨요." action={connected ? <WordLink label="새 세션" onClick={onNewSession} /> : undefined} />
+        <EmptyLine sentence={t("workshop.sessionsPageNone")} sub={t("workshop.sessionsPageNoneSub")} action={connected ? <WordLink label={t("workshop.sessionsPageNew")} onClick={onNewSession} /> : undefined} />
       ) : (
         <div className="ws-sessions__chapters">
           {chapters.map((c) => (

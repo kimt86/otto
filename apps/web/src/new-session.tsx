@@ -8,6 +8,7 @@ import { shortPath } from "./sessions.tsx";
 import { Button, Field, Sheet, WordLinks } from "./design/index.ts";
 import { toast } from "./ui/index.ts";
 import { Dictate } from "./dictate-button.tsx";
+import { t as tt, useT } from "./i18n.ts";
 import "./tasks.css";
 
 type Folder = { path: string; recent: boolean };
@@ -43,6 +44,7 @@ export function NewSessionSheet({
   onStarted: (host: string, sessionId: string | null, note?: string) => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   const [host, setHost] = useState(initialHost && hosts.some((h) => h.name === initialHost) ? initialHost : (hosts[0]?.name ?? ""));
   const preset = presetFolder(host, initialHost, initialPath);
   const [folders, setFolders] = useState<Folder[] | null>(null);
@@ -87,12 +89,12 @@ export function NewSessionSheet({
       const r = await api.ccStartSession(host, target, prompt.trim() || undefined, name.trim() || undefined);
       if (r.trust) {
         // 신뢰 질문 → 승인함 카드. 세션은 사용자가 「신뢰하고 열기」를 누른 뒤에 열린다
-        toast("신뢰 질문을 승인함에 보냈어요", { tone: "warn", body: `${shortPath(target)} — 「신뢰하고 열기」를 누르면 세션이 열려요`, timeout: 6000 });
+        toast(tt("workshop.newSessionTrustToast"), { tone: "warn", body: tt("workshop.newSessionTrustBody", { path: shortPath(target) }), timeout: 6000 });
         onStarted(host, null, r.note);
         location.hash = "#/workshop/approvals";
         return;
       }
-      toast("세션을 띄웠어요", { tone: "success", body: r.note ?? (r.sessionId ? shortPath(target) : `${shortPath(target)} — 목록에 곧 나타나요`), timeout: 3500 });
+      toast(tt("workshop.newSessionStarted"), { tone: "success", body: r.note ?? (r.sessionId ? shortPath(target) : tt("workshop.newSessionSoon", { path: shortPath(target) })), timeout: 3500 });
       onStarted(host, r.sessionId, r.note);
     } catch (e) {
       if (e instanceof AuthError) onError(e);
@@ -106,24 +108,24 @@ export function NewSessionSheet({
       open
       detent="full"
       onClose={() => !busy && onClose()}
-      eyebrow="작업실"
-      title="새 세션"
+      eyebrow={t("workshop.newSessionEyebrow")}
+      title={t("workshop.newSessionTitle")}
       foot={
         <div className="tasks-sheet__foot">
-          <p className="t-caption tasks-sheet__target">{target ? shortPath(target) : "폴더를 골라 주세요"}</p>
-          <WordLinks items={[{ label: "그만", onClick: onClose, disabled: busy }]} />
+          <p className="t-caption tasks-sheet__target">{target ? shortPath(target) : t("workshop.newSessionPickFolder")}</p>
+          <WordLinks items={[{ label: t("workshop.newSessionStop"), onClick: onClose, disabled: busy }]} />
           <Button busy={busy} disabled={!target} onClick={() => void start()}>
-            세션 띄우기
+            {t("workshop.newSessionStart")}
           </Button>
         </div>
       }
     >
       <div className="tasks-sheet">
-        <p className="t-body tasks-sheet__lead">맥의 herdr 에 새 탭을 열고 그 폴더에서 Claude Code 를 띄워요.</p>
+        <p className="t-body tasks-sheet__lead">{t("workshop.newSessionLead")}</p>
         {hosts.length > 1 && (
           <section className="tasks-pick" aria-labelledby="newsession-host">
             <h3 className="t-label tasks-pick__name" id="newsession-host">
-              어느 맥
+              {t("workshop.newSessionWhichMac")}
             </h3>
             <WordLinks className="tasks-pick__words" items={hosts.map((h) => ({ label: h.name, current: host === h.name, disabled: busy, onClick: () => setHost(h.name) }))} />
           </section>
@@ -131,22 +133,22 @@ export function NewSessionSheet({
 
         <div>
           <Field
-            label="폴더"
+            label={t("workshop.newSessionFolder")}
             value={filter}
             onChange={(v) => {
               setFilter(v);
               setPicked(null);
             }}
             type="search"
-            placeholder="찾기 또는 ~/Projects/…"
-            note="처음 여는 폴더는 경로를 직접 써요. 신뢰 질문이 승인함에 오고, 「신뢰하고 열기」를 누르면 열려요."
+            placeholder={t("workshop.newSessionSearch")}
+            note={t("workshop.newSessionFolderNote")}
           />
-          <ul className="tasks-folders" aria-label="폴더 목록" aria-busy={folders === null || undefined}>
+          <ul className="tasks-folders" aria-label={t("workshop.newSessionFolders")} aria-busy={folders === null || undefined}>
             {preset && !q && (
               <li>
                 <button type="button" className="tasks-folder" onClick={() => setPicked(preset)} disabled={busy} aria-pressed={target === preset}>
                   <span className="tasks-folder__path">{shortPath(preset)}</span>
-                  <span className="tasks-folder__tag t-caption">이 프로젝트</span>
+                  <span className="tasks-folder__tag t-caption">{t("workshop.newSessionThisProject")}</span>
                 </button>
               </li>
             )}
@@ -154,7 +156,7 @@ export function NewSessionSheet({
               <li>
                 <button type="button" className="tasks-folder" aria-pressed={picked === null} onClick={() => setPicked(null)} disabled={busy}>
                   <span className="tasks-folder__path">{typedPath}</span>
-                  <span className="tasks-folder__tag t-caption">직접 쓴 경로</span>
+                  <span className="tasks-folder__tag t-caption">{t("workshop.newSessionTyped")}</span>
                 </button>
               </li>
             )}
@@ -162,22 +164,22 @@ export function NewSessionSheet({
               <li key={f.path}>
                 <button type="button" className="tasks-folder" onClick={() => setPicked(f.path)} disabled={busy} aria-pressed={target === f.path}>
                   <span className="tasks-folder__path">{shortPath(f.path)}</span>
-                  {f.recent && <span className="tasks-folder__tag t-caption">최근</span>}
+                  {f.recent && <span className="tasks-folder__tag t-caption">{t("workshop.newSessionRecent")}</span>}
                 </button>
               </li>
             ))}
-            {folders !== null && shown.length === 0 && !typedPath && !(preset && !q) && <li className="t-caption tasks-folders__none">맞는 폴더가 없어요.</li>}
+            {folders !== null && shown.length === 0 && !typedPath && !(preset && !q) && <li className="t-caption tasks-folders__none">{t("workshop.newSessionNoMatch")}</li>}
           </ul>
         </div>
 
-        <Field label="이름" value={name} onChange={(v) => setName(v.replace(/[\r\n]/g, "").replace(/^\/+/, "").slice(0, 60))} placeholder="비워 두면 Claude Code 가 지어요" />
+        <Field label={t("workshop.newSessionName")} value={name} onChange={(v) => setName(v.replace(/[\r\n]/g, "").replace(/^\/+/, "").slice(0, 60))} placeholder={t("workshop.newSessionNameHint")} />
         <Dictate className="tasks-sheet__dict">
-          <Field label="첫 지시" value={prompt} onChange={setPrompt} multiline placeholder="비워 두면 띄우기만 해요" />
+          <Field label={t("workshop.newSessionPrompt")} value={prompt} onChange={setPrompt} multiline placeholder={t("workshop.newSessionPromptHint")} />
         </Dictate>
 
         {problem && (
           <p className="tasks-sheet__problem" role="alert">
-            <span className="t-label t-seal">확인 필요</span>
+            <span className="t-label t-seal">{t("workshop.newSessionCheck")}</span>
             <span className="t-caption">{problem}</span>
           </p>
         )}

@@ -18,6 +18,7 @@ import { MarkdownView } from "./files-viewers.tsx";
 import { applyFormat, checkCount, formatKey, memoSendBlock, memoTitle, newMemoName, saveLabel, toMemoName, type Format, type SaveState } from "./memo-model.ts";
 import "./memo.css";
 import { DictateButton } from "../dictate-button.tsx";
+import { t as tr, useT } from "../i18n.ts";
 
 /** 멈춘 뒤 저절로 저장할 때까지 */
 export const AUTOSAVE_MS = 1000;
@@ -43,24 +44,25 @@ function readBackup(key: string): { base: string; text: string } | null {
 }
 
 function failOf(e: unknown): { title: string; body: string; retry: boolean } {
-  if (e instanceof NotFoundError) return { title: "OTTO 서버 업데이트가 필요합니다", body: "이 OTTO 서버(core)가 메모 파일을 아직 모릅니다.", retry: false };
-  if (e instanceof ConflictError) return { title: "메모를 열 수 없습니다", body: errText(e), retry: true };
-  return { title: "메모를 불러오지 못했습니다", body: errText(e), retry: true };
+  if (e instanceof NotFoundError) return { title: tr("session.memoTabNeedUpdate"), body: tr("session.memoTabNeedUpdateBody"), retry: false };
+  if (e instanceof ConflictError) return { title: tr("session.memoTabCantOpen"), body: errText(e), retry: true };
+  return { title: tr("session.memoTabLoadFailed"), body: errText(e), retry: true };
 }
 
 /** 서식 낱말(아이콘 없이 낱말로 — docs/design.md §2.6) */
 export const FORMATS: { f: Format; label: string; key?: string }[] = [
-  { f: "h2", label: "제목" },
-  { f: "bold", label: "굵게", key: "⌘B" },
-  { f: "italic", label: "기울임", key: "⌘I" },
-  { f: "list", label: "목록" },
-  { f: "check", label: "할 일" },
-  { f: "quote", label: "인용" },
-  { f: "code", label: "코드" },
-  { f: "link", label: "링크", key: "⌘K" },
+  { f: "h2", get label() { return tr("session.memoTabFmtHeading"); } },
+  { f: "bold", get label() { return tr("session.memoTabFmtBold"); }, key: "⌘B" },
+  { f: "italic", get label() { return tr("session.memoTabFmtItalic"); }, key: "⌘I" },
+  { f: "list", get label() { return tr("session.memoTabFmtList"); } },
+  { f: "check", get label() { return tr("session.memoTabFmtCheck"); } },
+  { f: "quote", get label() { return tr("session.memoTabFmtQuote"); } },
+  { f: "code", get label() { return tr("session.memoTabFmtCode"); } },
+  { f: "link", get label() { return tr("session.memoTabFmtLink"); }, key: "⌘K" },
 ];
 
 export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; waitingCards: number; onSent: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const host = s.host;
   const sessionId = s.sessionId;
   const folderKey = `${host}\n${s.cwd ?? sessionId}`;
@@ -93,7 +95,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
       .then((r) => {
         if (!alive) return;
         if (r.status === "ok") setList({ kind: "ok", items: r.items });
-        else setList({ kind: "fail", title: "메모를 열 수 없습니다", body: r.status === "denied" ? r.reason : "메모 폴더를 찾지 못했습니다", retry: true });
+        else setList({ kind: "fail", title: t("session.memoTabCantOpen"), body: r.status === "denied" ? r.reason : t("session.memoTabNoFolder"), retry: true });
       })
       .catch((e) => {
         if (!alive) return;
@@ -126,7 +128,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
         if (!alive) return;
         if (r.status !== "ok") {
           setDoc(null);
-          if (r.status === "denied") toast("메모를 열 수 없습니다", { tone: "error", body: r.reason });
+          if (r.status === "denied") toast(tr("session.memoTabCantOpen"), { tone: "error", body: r.reason });
           else setTick((n) => n + 1);
           return;
         }
@@ -138,7 +140,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
           setDoc({ name: shown, text: r.text, saved: r.text, base: r.sha256, state: "saved" });
         }
       })
-      .catch((e) => alive && fail("메모를 불러오지 못했습니다")(e));
+      .catch((e) => alive && fail(tr("session.memoTabLoadFailed"))(e));
     return () => {
       alive = false;
     };
@@ -163,12 +165,12 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
           setDoc((x) => (x && x.name === d.name ? { ...x, state: "conflict", disk: disk?.status === "ok" ? { text: disk.text, sha256: disk.sha256 } : undefined } : x));
         } else {
           setDoc((x) => (x && x.name === d.name ? { ...x, state: "error" } : x));
-          toast("메모를 저장하지 못했습니다", { tone: "error", body: r.status === "denied" ? r.reason : "메모 파일이 없어졌습니다. 목록을 다시 읽습니다." });
+          toast(tr("session.memoTabSaveFailed"), { tone: "error", body: r.status === "denied" ? r.reason : tr("session.memoTabFileGoneReload") });
           if (r.status === "missing") setTick((n) => n + 1);
         }
       } catch (e) {
         setDoc((x) => (x && x.name === d.name ? { ...x, state: "error" } : x));
-        fail("메모를 저장하지 못했습니다")(e);
+        fail(tr("session.memoTabSaveFailed"))(e);
       }
     },
     [host, sessionId, s.cwd, fail],
@@ -178,8 +180,8 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
   useEffect(() => {
     if (!doc || doc.state !== "dirty") return;
     drafts.set(backupKey(host, s.cwd ?? "", doc.name), JSON.stringify({ base: doc.base, text: doc.text }));
-    const t = setTimeout(() => void save(), AUTOSAVE_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => void save(), AUTOSAVE_MS);
+    return () => clearTimeout(timer);
   }, [doc, host, s.cwd, save]);
   // 탭을 떠나거나 메모를 바꾸기 전에 저장
   useEffect(() => () => void save(), [save, shown]);
@@ -213,9 +215,9 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
         setMode("edit");
         setTick((n) => n + 1);
       } else if (r.status === "exists") setTick((n) => n + 1);
-      else toast("새 메모를 만들지 못했습니다", { tone: "error", body: r.status === "denied" ? r.reason : "메모 폴더를 찾지 못했습니다" });
+      else toast(t("session.memoTabCreateFailed"), { tone: "error", body: r.status === "denied" ? r.reason : t("session.memoTabNoFolder") });
     } catch (e) {
-      fail("새 메모를 만들지 못했습니다")(e);
+      fail(t("session.memoTabCreateFailed"))(e);
     }
   };
 
@@ -224,7 +226,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
     const el = area.current;
     const sel = mode === "edit" && el && el.selectionEnd > el.selectionStart ? doc.text.slice(el.selectionStart, el.selectionEnd) : "";
     const text = (sel || doc.text).trim();
-    if (!text) return void toast("보낼 글이 없습니다", { tone: "info", timeout: 2500 });
+    if (!text) return void toast(t("session.memoTabNothingToSend"), { tone: "info", timeout: 2500 });
     setSheet({ send: text });
   };
 
@@ -239,7 +241,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
   const newWord = (
     <button type="button" className="d-word smemo-new" onClick={() => void create()}>
       <Icon name="plus" size={16} />
-      <span className="d-word__text">새 메모</span>
+      <span className="d-word__text">{t("session.memoTabNew")}</span>
     </button>
   );
 
@@ -247,7 +249,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
     return (
       <div className="smemo">
         <div className="smemo__in">
-          <div className="smemo-wait" role="status" aria-label="메모 불러오는 중" />
+          <div className="smemo-wait" role="status" aria-label={t("session.memoTabLoading")} />
         </div>
       </div>
     );
@@ -255,7 +257,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
     return (
       <div className="smemo">
         <div className="smemo__in">
-          <EmptyLine sentence={`${list.title}. ${list.body}`} action={list.retry ? <WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} /> : undefined} />
+          <EmptyLine sentence={`${list.title}. ${list.body}`} action={list.retry ? <WordLink label={t("session.memoTabRetry")} onClick={() => setTick((n) => n + 1)} /> : undefined} />
         </div>
       </div>
     );
@@ -265,9 +267,9 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
       <div className="smemo">
         <div className="smemo__in">
           <EmptyLine
-            sentence="이 저장소에 적어 둔 메모가 아직 없어요."
-            sub="메모는 저장소의 .momo/memos/ 에 마크다운으로 남고, 같은 저장소의 세션이 함께 봐요."
-            action={<Button onClick={() => void create()}>첫 메모 쓰기</Button>}
+            sentence={t("session.memoTabEmpty")}
+            sub={t("session.memoTabEmptySub")}
+            action={<Button onClick={() => void create()}>{t("session.memoTabFirst")}</Button>}
           />
         </div>
       </div>
@@ -284,20 +286,20 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
     <div className="smemo">
       <div className="smemo__in">
         <div className="smemo-names">
-          <LensRail label="메모" items={items.map((i) => ({ id: i.name, label: memoTitle(i.name), dot: i.name === shown && unsaved }))} value={shown ?? ""} onChange={pick} />
+          <LensRail label={t("session.memoTabMemo")} items={items.map((i) => ({ id: i.name, label: memoTitle(i.name), dot: i.name === shown && unsaved }))} value={shown ?? ""} onChange={pick} />
           {newWord}
         </div>
 
         {!doc ? (
-          <div className="smemo-wait" role="status" aria-label="메모 불러오는 중" />
+          <div className="smemo-wait" role="status" aria-label={t("session.memoTabLoading")} />
         ) : (
           <>
             <div className="smemo-bar">
-              <p className="d-words smemo-mode" role="group" aria-label="보기">
-                <WordLink label="쓰기" current={mode === "edit"} onClick={() => setMode("edit")} />
+              <p className="d-words smemo-mode" role="group" aria-label={t("session.memoTabViewMode")}>
+                <WordLink label={t("session.memoTabWrite")} current={mode === "edit"} onClick={() => setMode("edit")} />
                 <span className="d-words__item">
                   {sep}
-                  <WordLink label="읽기" current={mode === "view"} onClick={() => setMode("view")} />
+                  <WordLink label={t("session.memoTabRead")} current={mode === "view"} onClick={() => setMode("view")} />
                 </span>
               </p>
               <span className={`t-caption smemo-state smemo-state--${doc.state}${stateTone}`} role="status">
@@ -306,7 +308,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
             </div>
 
             {mode === "edit" && (
-              <div className="smemo-fmt" role="toolbar" aria-label="서식">
+              <div className="smemo-fmt" role="toolbar" aria-label={t("session.memoTabFormat")}>
                 {FORMATS.map((x) => (
                   <button key={x.f} type="button" className="smemo-fmt__w" title={x.key ? `${x.label} (${x.key})` : x.label} onMouseDown={(e) => e.preventDefault()} onClick={() => format(x.f)}>
                     {x.label}
@@ -318,19 +320,19 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
 
             {doc.restored && doc.state === "dirty" && (
               <p className="t-caption smemo-note">
-                <span className="t-label">되살림</span> 지난번에 저장하지 못한 글을 이 브라우저에서 되살렸어요. 잠시 뒤 저장돼요.
+                <span className="t-label">{t("session.memoTabRestored")}</span>{t("session.memoTabRestoredBody")}
               </p>
             )}
             {doc.state === "conflict" && (
               <div className="smemo-note">
                 <p className="t-caption">
-                  <span className="t-label t-seal">확인 필요</span> 그사이 다른 곳(세션·다른 기기)에서 이 메모가 바뀌어 저장하지 않았어요.
+                  <span className="t-label t-seal">{t("session.memoTabCheck")}</span>{t("session.memoTabConflictBody")}
                 </p>
                 <p className="d-words">
-                  <WordLink label="디스크 판 불러오기" disabled={!doc.disk} onClick={() => doc.disk && setDoc({ name: doc.name, text: doc.disk.text, saved: doc.disk.text, base: doc.disk.sha256, state: "saved" })} />
+                  <WordLink label={t("session.memoTabLoadDisk")} disabled={!doc.disk} onClick={() => doc.disk && setDoc({ name: doc.name, text: doc.disk.text, saved: doc.disk.text, base: doc.disk.sha256, state: "saved" })} />
                   <span className="d-words__item">
                     {sep}
-                    <WordLink label="내 글로 덮어쓰기" seal disabled={!doc.disk} onClick={() => doc.disk && void save(doc.disk.sha256)} />
+                    <WordLink label={t("session.memoTabOverwrite")} seal disabled={!doc.disk} onClick={() => doc.disk && void save(doc.disk.sha256)} />
                   </span>
                 </p>
               </div>
@@ -345,14 +347,14 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
                 onKeyDown={onKey}
                 onBlur={() => void save()}
                 spellCheck={false}
-                aria-label={`메모 ${memoTitle(doc.name)}`}
+                aria-label={t("session.memoTabEditLabel", { name: memoTitle(doc.name) })}
               />
             ) : (
               <div className="smemo-view">
                 {doc.text.trim() ? (
                   <MarkdownView text={doc.text} path={`.momo/memos/${doc.name}`} host={host} sessionId={sessionId} />
                 ) : (
-                  <EmptyLine sentence="아직 아무것도 적지 않은 메모예요." action={<WordLink label="쓰기" onClick={() => setMode("edit")} />} />
+                  <EmptyLine sentence={t("session.memoTabBlank")} action={<WordLink label={t("session.memoTabWrite")} onClick={() => setMode("edit")} />} />
                 )}
               </div>
             )}
@@ -361,21 +363,21 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
               <span className="t-caption smemo-foot__meta">
                 {checks.all > 0 && (
                   <>
-                    할 일 <span className="sdoc-num">{checks.done}/{checks.all}</span>
+                    {t("session.memoTabTodo")}<span className="sdoc-num">{checks.done}/{checks.all}</span>
                     {" · "}
                   </>
                 )}
-                {bytes > MEMO_MAX ? <span className="t-seal">256KB 넘음 — 저장 안 됨</span> : `${doc.text.length.toLocaleString()}자`}
+                {bytes > MEMO_MAX ? <span className="t-seal">{t("session.memoTabTooBig")}</span> : t("session.memoTabChars", { count: doc.text.length, n: doc.text.length.toLocaleString() })}
               </span>
               <p className="d-words smemo-foot__acts">
-                <WordLink label="이름 바꾸기" onClick={() => setSheet("rename")} />
+                <WordLink label={t("session.memoTabRename")} onClick={() => setSheet("rename")} />
                 <span className="d-words__item">
                   {sep}
-                  <WordLink label="휴지통" onClick={() => setSheet("trash")} />
+                  <WordLink label={t("session.memoTabTrash")} onClick={() => setSheet("trash")} />
                 </span>
                 <span className="d-words__item">
                   {sep}
-                  <WordLink label="세션에 보내기" seal onClick={openSend} ariaLabel="고른 글(없으면 메모 전체)을 이 세션에 보내기" />
+                  <WordLink label={t("session.memoTabSend")} seal onClick={openSend} ariaLabel={t("session.memoTabSendAria")} />
                 </span>
               </p>
             </div>
@@ -393,7 +395,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
                   setSheet(null);
                   return null;
                 }
-                return r.status === "exists" ? "같은 이름의 메모가 있어요" : r.status === "denied" ? r.reason : "메모 파일이 없어졌어요";
+                return r.status === "exists" ? t("session.memoTabNameTaken") : r.status === "denied" ? r.reason : t("session.memoTabFileGone");
               }}
             />
             <TrashSheet
@@ -401,11 +403,11 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
               name={doc.name}
               onClose={() => setSheet(null)}
               onTrash={async () => {
-                const r = await api.ccMemoTrash(host, sessionId, doc.name).catch((e: unknown) => (fail("휴지통으로 옮기지 못했어요")(e), null));
+                const r = await api.ccMemoTrash(host, sessionId, doc.name).catch((e: unknown) => (fail(t("session.memoTabTrashFailed"))(e), null));
                 if (!r) return;
-                if (r.status === "denied") return void toast("휴지통으로 옮기지 못했어요", { tone: "error", body: r.reason });
+                if (r.status === "denied") return void toast(t("session.memoTabTrashFailed"), { tone: "error", body: r.reason });
                 drafts.set(backupKey(host, s.cwd ?? "", doc.name), "");
-                toast("휴지통으로 옮겼어요", { tone: "success", body: ".momo/memos/.trash/ 에 남아 있어요.", timeout: 4000 });
+                toast(t("session.memoTabTrashed"), { tone: "success", body: t("session.memoTabTrashedBody"), timeout: 4000 });
                 setCur(null);
                 setSheet(null);
                 setTick((n) => n + 1);
@@ -420,11 +422,11 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
                 try {
                   await api.ccPrompt(s.host, s.sessionId, text);
                 } catch (e) {
-                  fail("보내지 못했어요")(e);
+                  fail(t("session.memoTabSendFailed"))(e);
                   return;
                 }
                 setSheet(null);
-                toast("메모 글을 보냈어요", { tone: "success", body: text.length > 60 ? `${text.slice(0, 60)}…` : text, timeout: 5000 });
+                toast(t("session.memoTabSent"), { tone: "success", body: text.length > 60 ? `${text.slice(0, 60)}…` : text, timeout: 5000 });
                 onSent();
               }}
             />
@@ -436,6 +438,7 @@ export function MemoTab({ s, waitingCards, onSent, onError }: { s: CcSession; wa
 }
 
 function RenameSheet({ open, name, onClose, onRename }: { open: boolean; name: string; onClose: () => void; onRename: (to: string) => Promise<string | null> }) {
+  const t = useT();
   const [v, setV] = useState(memoTitle(name));
   const [why, setWhy] = useState<string | null>(null);
   const [busy, run] = useBusy();
@@ -447,21 +450,21 @@ function RenameSheet({ open, name, onClose, onRename }: { open: boolean; name: s
   }, [open, name]);
   const go = () =>
     void run(async () => {
-      const t = toMemoName(v);
-      if (!t.ok) return setWhy(t.why);
-      if (t.name === name) return onClose();
+      const m = toMemoName(v);
+      if (!m.ok) return setWhy(m.why);
+      if (m.name === name) return onClose();
       try {
-        setWhy(await onRename(t.name));
+        setWhy(await onRename(m.name));
       } catch (e) {
         setWhy(errText(e));
       }
     });
   const file = toMemoName(v).ok ? `${v.trim().replace(/\.md$/i, "")}.md` : "…";
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} detent="half" eyebrow="메모" title="이름 바꾸기">
+    <Sheet open={open} onClose={() => !busy && onClose()} detent="half" eyebrow={t("session.memoTabMemo")} title={t("session.memoTabRename")}>
       <div className="smemo-sheet">
         <Field
-          label="새 이름"
+          label={t("session.memoTabNewName")}
           value={v}
           autoFocus
           onChange={(x) => {
@@ -469,13 +472,13 @@ function RenameSheet({ open, name, onClose, onRename }: { open: boolean; name: s
             setWhy(null);
           }}
           onSubmit={go}
-          note={why ? <span className="t-seal">{why}</span> : `파일 이름은 「${file}」`}
+          note={why ? <span className="t-seal">{why}</span> : t("session.memoTabFileName", { file })}
         />
         <p className="smemo-sheet__acts">
           <Button busy={busy} onClick={go}>
-            바꾸기
+            {t("session.memoTabRenameGo")}
           </Button>
-          <WordLink label="그만" onClick={onClose} disabled={busy} />
+          <WordLink label={t("session.memoTabCancel")} onClick={onClose} disabled={busy} />
         </p>
       </div>
     </Sheet>
@@ -483,16 +486,17 @@ function RenameSheet({ open, name, onClose, onRename }: { open: boolean; name: s
 }
 
 function TrashSheet({ open, name, onClose, onTrash }: { open: boolean; name: string; onClose: () => void; onTrash: () => Promise<void> }) {
+  const t = useT();
   const [busy, run] = useBusy();
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} detent="peek" eyebrow="메모" title={`「${memoTitle(name)}」을 휴지통으로 옮길까요?`}>
+    <Sheet open={open} onClose={() => !busy && onClose()} detent="peek" eyebrow={t("session.memoTabMemo")} title={t("session.memoTabTrashAsk", { name: memoTitle(name) })}>
       <div className="smemo-sheet">
-        <p className="t-body t-ink-2">.momo/memos/.trash/ 로 옮겨요. 지우지 않으니 맥에서 되살릴 수 있어요.</p>
+        <p className="t-body t-ink-2">{t("session.memoTabTrashBody")}</p>
         <p className="smemo-sheet__acts">
           <Button busy={busy} onClick={() => void run(onTrash)}>
-            휴지통으로
+            {t("session.memoTabTrashGo")}
           </Button>
-          <WordLink label="그만" onClick={onClose} disabled={busy} />
+          <WordLink label={t("session.memoTabCancel")} onClick={onClose} disabled={busy} />
         </p>
       </div>
     </Sheet>
@@ -501,31 +505,33 @@ function TrashSheet({ open, name, onClose, onTrash }: { open: boolean; name: str
 
 /** 보내기 확인의 속(서버 렌더 시험이 바로 부른다): 받는 세션 · 보낼 글 그대로 · 막힌 까닭 · 「보내기」 */
 export function MemoSendBody({ text, s, block, busy = false, onClose, onSend }: { text: string; s: CcSession; block: string | null; busy?: boolean; onClose: () => void; onSend: () => void }) {
+  const t = useT();
   return (
     <div className="smemo-sheet">
       <p className="t-caption smemo-send__to">
-        받는 세션 <SessionLabel s={s} className="smemo-send__name" />
+        {t("session.memoTabSendTo")}<SessionLabel s={s} className="smemo-send__name" />
       </p>
       <pre className="smemo-send__text">{text}</pre>
       {block && (
         <p className="t-caption smemo-note">
-          <span className="t-label t-seal">확인 필요</span> {block}
+          <span className="t-label t-seal">{t("session.memoTabCheck")}</span> {block}
         </p>
       )}
       <p className="smemo-sheet__acts">
         <Button busy={busy} disabled={block !== null} onClick={onSend}>
-          보내기
+          {t("session.memoTabSendGo")}
         </Button>
-        <WordLink label="그만" onClick={onClose} disabled={busy} />
+        <WordLink label={t("session.memoTabCancel")} onClick={onClose} disabled={busy} />
       </p>
     </div>
   );
 }
 
 export function MemoSendSheet({ text, s, block, onClose, onSend }: { text: string | null; s: CcSession; block: string | null; onClose: () => void; onSend: (text: string) => Promise<void> }) {
+  const t = useT();
   const [busy, run] = useBusy();
   return (
-    <Sheet open={text !== null} onClose={() => !busy && onClose()} detent="half" eyebrow="메모" title="이 글을 세션에 보낼까요?">
+    <Sheet open={text !== null} onClose={() => !busy && onClose()} detent="half" eyebrow={t("session.memoTabMemo")} title={t("session.memoTabSendAsk")}>
       {text !== null && <MemoSendBody text={text} s={s} block={block} busy={busy} onClose={onClose} onSend={() => void run(() => onSend(text))} />}
     </Sheet>
   );

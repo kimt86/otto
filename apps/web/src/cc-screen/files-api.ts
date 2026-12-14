@@ -2,6 +2,7 @@
 // 공통 call() 은 400·409 를 한 오류로 접어 버려서(코드·sha256 이 사라짐) 파일 탭은 제 부르기(FilesError: 상태·코드·본문)를 쓴다.
 import type { FileEntry, FilesList } from "@otto/shared/files";
 import { AuthError } from "../api.ts";
+import { t } from "../i18n.ts";
 
 const enc = encodeURIComponent;
 export const filesBase = (host: string, sessionId: string) => `/api/cc/sessions/${enc(host)}/${enc(sessionId)}/files`;
@@ -30,7 +31,7 @@ export class FilesError extends Error {
   readonly code: string;
   readonly body: Record<string, unknown>;
   constructor(status: number, body: Record<string, unknown>) {
-    super(typeof body.message === "string" ? body.message : `요청 실패 (${status})`);
+    super(typeof body.message === "string" ? body.message : t("session.filesApiRequestFailed", { status }));
     this.status = status;
     this.code = typeof body.code === "string" ? body.code : typeof body.error === "string" ? body.error : "";
     this.body = body;
@@ -39,7 +40,7 @@ export class FilesError extends Error {
 
 async function fcall<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, redirect: "manual", headers: { "content-type": "application/json", ...init?.headers } });
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(t("session.filesApiSignIn"));
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     let body: Record<string, unknown> = {};
@@ -47,7 +48,7 @@ async function fcall<T>(path: string, init?: RequestInit): Promise<T> {
       const j = JSON.parse(text) as unknown;
       if (j && typeof j === "object") body = j as Record<string, unknown>;
     } catch {
-      body = { message: [502, 503, 504, 530].includes(res.status) ? `OTTO 서버에 닿지 않습니다 — 잠시 뒤 다시 시도하세요 (${res.status})` : `요청 실패 (${res.status})` };
+      body = { message: [502, 503, 504, 530].includes(res.status) ? t("session.filesApiUnreachable", { status: res.status }) : t("session.filesApiRequestFailed", { status: res.status }) };
     }
     throw new FilesError(res.status, body);
   }
@@ -69,7 +70,7 @@ export const filesApi = {
 /** 원본 바이트 전체(뷰어 — 20MB 까지). 413 등은 FilesError */
 export async function fetchRaw(host: string, sessionId: string, path: string): Promise<ArrayBuffer> {
   const res = await fetch(filesRawUrl(host, sessionId, path), { redirect: "manual" });
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(t("session.filesApiSignIn"));
   if (!res.ok) throw new FilesError(res.status, (await res.json().catch(() => ({}))) as Record<string, unknown>);
   return res.arrayBuffer();
 }
@@ -90,10 +91,10 @@ export function viewTokenFor(host: string, sessionId: string, fresh = false): Pr
 export async function precheckKeyView(url: string): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
   try {
     const res = await fetch(url, { headers: { range: "bytes=0-0" }, redirect: "manual", cache: "no-store" });
-    if (res.type === "opaqueredirect") return { ok: false, status: 401, message: "로그인이 필요합니다" };
+    if (res.type === "opaqueredirect") return { ok: false, status: 401, message: t("session.filesApiSignIn") };
     if (res.ok) return { ok: true };
     const text = await res.text().catch(() => "");
-    return { ok: false, status: res.status, message: text.slice(0, 200) || `열 수 없습니다 (${res.status})` };
+    return { ok: false, status: res.status, message: text.slice(0, 200) || t("session.filesApiCantOpen", { status: res.status }) };
   } catch (e) {
     return { ok: false, status: 0, message: e instanceof Error ? e.message : String(e) };
   }

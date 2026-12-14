@@ -5,6 +5,7 @@ import { api, type CcSession } from "../api.ts";
 import { folderName, sessionDisplayName, workspaceName } from "@otto/shared/workspace";
 import { ago, SessionLabel, sessionHash, sessionKey } from "../sessions.tsx";
 import { Badge, Button, Callout, Icon, Sheet, toast, useBusy } from "../ui/index.ts";
+import { useT } from "../i18n.ts";
 
 /** 세션들을 목록에서 지운다(하나씩, 실패는 모아서). 지운 수와 실패 까닭들 */
 export async function hideSessions(list: CcSession[]): Promise<{ hidden: number; failed: string[] }> {
@@ -23,6 +24,7 @@ export async function hideSessions(list: CcSession[]): Promise<{ hidden: number;
 
 /** 지우기 확인 창 */
 export function HideSheet({ targets, onClose, onDone }: { targets: CcSession[] | null; onClose: () => void; onDone: () => void }) {
+  const t = useT();
   const [busy, run] = useBusy();
   const n = targets?.length ?? 0;
   const go = () =>
@@ -31,22 +33,22 @@ export function HideSheet({ targets, onClose, onDone }: { targets: CcSession[] |
       const r = await hideSessions(targets);
       onClose();
       onDone();
-      if (r.failed.length) toast(r.hidden ? `세션 ${r.hidden}개를 목록에서 지웠습니다` : "목록에서 지우지 못했습니다", { tone: r.hidden ? "warn" : "error", body: r.failed.join(", "), timeout: 7000 });
-      else toast(n === 1 ? "세션을 목록에서 지웠습니다" : `세션 ${r.hidden}개를 목록에서 지웠습니다`, { tone: "success", ...(n === 1 ? { body: sessionDisplayName(targets[0]!) } : {}), timeout: 3500 });
+      if (r.failed.length) toast(r.hidden ? t("session.endedHiddenN", { count: r.hidden }) : t("session.endedHideFailed"), { tone: r.hidden ? "warn" : "error", body: r.failed.join(", "), timeout: 7000 });
+      else toast(n === 1 ? t("session.endedHiddenOne") : t("session.endedHiddenN", { count: r.hidden }), { tone: "success", ...(n === 1 ? { body: sessionDisplayName(targets[0]!) } : {}), timeout: 3500 });
     });
   return (
     <Sheet
       open={targets !== null}
       onClose={() => !busy && onClose()}
       size="sm"
-      title={n === 1 ? "세션을 목록에서 지울까요?" : `끝난 세션 ${n}개를 정리할까요?`}
+      title={n === 1 ? t("session.endedConfirmOne") : t("session.endedConfirmN", { count: n })}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            취소
+            {t("session.endedCancel")}
           </Button>
           <Button variant="danger" icon="trash" busy={busy} onClick={() => void go()}>
-            지우기
+            {t("session.endedRemove")}
           </Button>
         </>
       }
@@ -57,26 +59,28 @@ export function HideSheet({ targets, onClose, onDone }: { targets: CcSession[] |
             <SessionLabel s={targets[0]!} />
           </b>
         ) : null}
-        {n === 1 ? "OTTO 세션 목록에서 지웁니다." : `최근 끝난 세션 ${n}개를 모두 OTTO 세션 목록에서 지웁니다. 실행 중인 세션은 그대로입니다.`}
+        {n === 1 ? t("session.endedBodyOne") : t("session.endedBodyN", { count: n })}
       </p>
-      <Callout>호스트의 대화 기록 파일은 지우지 않고 그대로 남깁니다.</Callout>
+      <Callout>{t("session.endedKeepFiles")}</Callout>
     </Sheet>
   );
 }
 
 export function EndedSection({ sessions, now, showHost, onHidden }: { sessions: CcSession[]; now: number; showHost: boolean; onHidden: () => void }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [targets, setTargets] = useState<CcSession[] | null>(null);
   if (sessions.length === 0) return null;
   return (
-    <section className="ccs-ended" aria-label="최근 끝난 세션">
+    <section className="ccs-ended" aria-label={t("session.endedRecent")}>
       <div className="ccs-ended__head">
         <button className="ccs-ended__toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
           <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
-          최근 끝난 세션 {sessions.length}개<span className="ccs-ended__hint">24시간</span>
+          {t("session.endedRecentN", { count: sessions.length })}
+          <span className="ccs-ended__hint">{t("session.endedHint24h")}</span>
         </button>
-        <Button variant="ghost" size="sm" icon="trash" title={`끝난 세션 ${sessions.length}개를 OTTO 목록에서 지웁니다`} onClick={() => setTargets(sessions)}>
-          정리
+        <Button variant="ghost" size="sm" icon="trash" title={t("session.endedClearTitle", { count: sessions.length })} onClick={() => setTargets(sessions)}>
+          {t("session.endedClear")}
         </Button>
       </div>
       {open && (
@@ -84,14 +88,14 @@ export function EndedSection({ sessions, now, showHost, onHidden }: { sessions: 
           {sessions.map((s) => (
             <li key={sessionKey(s)} className="ccs-ended__row">
               <a className="ccs-ended__link" href={sessionHash(s)}>
-                <Badge tone="muted">끝남</Badge>
+                <Badge tone="muted">{t("session.endedBadge")}</Badge>
                 <SessionLabel s={s} className="ccs-ended__name" />
                 <span className="ccs-ended__where">{[showHost ? s.host : "", s.cwd && folderName(s.cwd) !== workspaceName(s) ? folderName(s.cwd) : ""].filter(Boolean).join(", ")}</span>
                 <time className="ccs-ended__when" dateTime={s.endedAt ?? s.updatedAt}>
                   {ago(s.endedAt ?? s.updatedAt, now)}
                 </time>
               </a>
-              <Button variant="ghost" size="sm" icon="trash" title={`${sessionDisplayName(s)} 목록에서 지우기`} onClick={() => setTargets([s])} />
+              <Button variant="ghost" size="sm" icon="trash" title={t("session.endedRemoveOne", { name: sessionDisplayName(s) })} onClick={() => setTargets([s])} />
             </li>
           ))}
         </ul>

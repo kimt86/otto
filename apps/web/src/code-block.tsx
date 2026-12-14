@@ -1,24 +1,25 @@
 // 대화 속 코드 블록(```)마다 머리줄에 복사 버튼 — 폰에서 긴 지시문을 길게 눌러 고르기 어려워서(2026-10-20 사용자).
 // 버튼은 복사 아이콘(두 겹 사각형)만. 누르면 그 블록 글만 클립보드로, 아이콘이 체크로 2초 바뀌고 화면 읽기 프로그램에도 알린다.
 import { isValidElement, useEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
+import { t, useT } from "./i18n.ts";
 import "./chat-parts.css";
 
 /** 블록 글: 마크다운이 붙이는 마지막 줄바꿈 하나는 뺀다 */
 export const blockText = (raw: string) => raw.replace(/\n$/, "");
 
 /** 클립보드에 쓰기. 안 되면(오래된 브라우저·권한) 숨긴 글칸을 골라 복사 명령으로 */
-export async function copyText(t: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(t);
+    await navigator.clipboard.writeText(text);
     return true;
   } catch {
     const ta = document.createElement("textarea");
-    ta.value = t;
+    ta.value = text;
     ta.setAttribute("readonly", "");
     Object.assign(ta.style, { position: "fixed", top: "0", left: "0", opacity: "0" });
     document.body.appendChild(ta);
     ta.select();
-    ta.setSelectionRange(0, t.length);
+    ta.setSelectionRange(0, text.length);
     let ok = false;
     try {
       ok = document.execCommand("copy");
@@ -33,7 +34,7 @@ export async function copyText(t: string): Promise<boolean> {
 type CopyState = "idle" | "copied" | "failed";
 
 /** 버튼 이름(aria-label·title) — 아이콘만 있어 글로 된 이름이 따로 필요하다 */
-export const copyLabel = (state: CopyState) => (state === "copied" ? "복사됨" : state === "failed" ? "복사 못 함" : "코드 복사");
+export const copyLabel = (state: CopyState) => (state === "copied" ? t("session.codeBlockCopied") : state === "failed" ? t("session.codeBlockCopyFailed") : t("session.codeBlockCopyCode"));
 
 const COPY_ICON = (
   <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
@@ -51,10 +52,11 @@ const CHECK_ICON = (
 type PreProps = ComponentPropsWithoutRef<"pre"> & { node?: unknown; copyAs?: "icon" | "word" };
 
 /** 낱말 복사 단추의 글: 평소 「복사」, 복사 뒤 「복사됨」 — 문서 지면은 아이콘 대신 낱말(design.md §2.6 한 벌 밖이라) */
-export const copyWord = (state: CopyState) => (state === "copied" ? "복사됨" : state === "failed" ? "복사 못 함" : "복사");
+export const copyWord = (state: CopyState) => (state === "copied" ? t("session.codeBlockCopied") : state === "failed" ? t("session.codeBlockCopyFailed") : t("session.codeBlockCopy"));
 
 /** react-markdown 의 pre 자리. copyAs="word" 면 복사를 낱말로, 긴 줄이 오른쪽으로 넘치면 오른 끝에 페이드(cb--more) */
 export function CodeBlock({ node: _node, children, copyAs = "icon", ...rest }: PreProps) {
+  useT();
   const ref = useRef<HTMLPreElement>(null);
   const [state, setState] = useState<CopyState>("idle");
   const [more, setMore] = useState(false);
@@ -107,7 +109,7 @@ export function CodeBlock({ node: _node, children, copyAs = "icon", ...rest }: P
         {children}
       </pre>
       <span className="visually-hidden" role="status" aria-live="polite">
-        {state === "copied" ? "복사했습니다" : state === "failed" ? "복사하지 못했습니다" : ""}
+        {state === "copied" ? t("session.codeBlockCopiedLive") : state === "failed" ? t("session.codeBlockCopyFailedLive") : ""}
       </span>
     </div>
   );

@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { LiveState } from "../api.ts";
 import { WordLink } from "../design/index.ts";
+import { useT } from "../i18n.ts";
 import { bandText, doneText, fallbackTitle, nextAnchor, SPIN_GLYPHS, SPIN_MS, type Band, type ElapsedAnchor } from "./live.ts";
 
 function reducedMotion(): boolean {
@@ -51,22 +52,23 @@ function useAnchorTick(a: ElapsedAnchor | null): void {
 
 export function LiveBand({ band, canStop, stopping, onStop }: { band: Band; canStop: boolean; stopping: boolean; onStop: () => void }) {
   // 같은 작업 동안 기준점을 지킨다(새 응답마다 옮기지 않음 — nextAnchor). 같은 입력이면 같은 값이라 두 번 그려도 된다
+  const t = useT();
   const anchor = useRef<ElapsedAnchor | null>(null);
   anchor.current = nextAnchor(anchor.current, band);
   useAnchorTick(anchor.current);
-  const t = bandText(band, Date.now(), anchor.current);
+  const bt = bandText(band, Date.now(), anchor.current);
   const fallback = band.kind === "fallback";
   return (
     <div className={`ccs-live${fallback ? " ccs-live--fallback" : ""}`} role="status" title={fallback ? fallbackTitle(band) : undefined} data-live={band.kind} data-source={fallback ? band.source : undefined}>
       {fallback ? <span className="ccs-live__pulse" aria-hidden="true" /> : <Spinner />}
       <span className="ccs-live__text">
-        <span className="ccs-live__verb">{t.main}</span>
-        {t.elapsed && <span className="ccs-live__elapsed">{t.elapsed}</span>}
-        {t.tokens && <span className="ccs-live__tokens">· {t.tokens}</span>}
+        <span className="ccs-live__verb">{bt.main}</span>
+        {bt.elapsed && <span className="ccs-live__elapsed">{bt.elapsed}</span>}
+        {bt.tokens && <span className="ccs-live__tokens">· {bt.tokens}</span>}
       </span>
       {canStop && (
         <span className="ccs-live__stop">
-          <WordLink label={stopping ? "멈추는 중" : "멈추기"} ariaLabel="중지 — 지금 하는 일을 멈춥니다" onClick={onStop} disabled={stopping} />
+          <WordLink label={stopping ? t("session.liveBandStopping") : t("session.liveBandStop")} ariaLabel={t("session.liveBandStopAria")} onClick={onStop} disabled={stopping} />
         </span>
       )}
     </div>
@@ -74,8 +76,9 @@ export function LiveBand({ band, canStop, stopping, onStop }: { band: Band; canS
 }
 
 export function DoneLine({ done }: { done: NonNullable<LiveState["done"]> }) {
+  const t = useT();
   return (
-    <p className="ccs-live-done" role="status" title={done.at ? `끝난 시각 ${done.at}` : undefined}>
+    <p className="ccs-live-done" role="status" title={done.at ? t("session.liveBandDoneAt", { at: done.at }) : undefined}>
       {doneText(done)}
     </p>
   );

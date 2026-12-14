@@ -1,4 +1,5 @@
 // Claude Code 세션 이름 규칙(순수 함수). 예전 한 목록 거르기·팀장 작업 섞기(cc-view.tsx)는 10-28 팀장 체계 코드와 함께 없앰.
+import { t } from "./i18n.ts";
 
 /** 세션 이름 최대 길이(core SessionName 과 같다) */
 export const SESSION_NAME_MAX = 60;
@@ -9,9 +10,9 @@ export const SESSION_NAME_MAX = 60;
  */
 export function sessionNameError(name: string): string | null {
   const n = name.trim();
-  if (!n) return "이름을 쓰세요";
-  if (/[\r\n]/.test(n)) return "이름은 한 줄이어야 합니다";
-  if (n.length > SESSION_NAME_MAX) return `이름은 ${SESSION_NAME_MAX}자 이내여야 합니다(지금 ${n.length}자)`;
-  if (n.startsWith("/")) return "이름은 / 로 시작할 수 없습니다";
+  if (!n) return t("workshop.ccNameEmpty");
+  if (/[\r\n]/.test(n)) return t("workshop.ccNameOneLine");
+  if (n.length > SESSION_NAME_MAX) return t("workshop.ccNameTooLong", { max: SESSION_NAME_MAX, n: n.length });
+  if (n.startsWith("/")) return t("workshop.ccNameSlash");
   return null;
 }

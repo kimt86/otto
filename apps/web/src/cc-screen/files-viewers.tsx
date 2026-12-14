@@ -14,6 +14,7 @@ import { LensRail } from "../design/index.ts";
 import { filesRawUrl } from "./files-api.ts";
 import { baseOf, imageTarget, isExternal, lineCountOf, linkTarget, parseCsv, stripAnsi } from "./files-md-model.ts";
 import { OfficeError, parseDocx, parseXlsx, type DocxBlock, type Xlsx } from "./files-office.ts";
+import { t as tr, useT } from "../i18n.ts";
 import "./files-viewers.css";
 
 export type Fallback = (reason: string) => ReactNode;
@@ -22,15 +23,16 @@ const defaultFallback: Fallback = (reason) => <Unviewable reason={reason} />;
 // ── 못 그림 ──
 /** 「이 형식으로 보여 줄 수 없습니다」 + 까닭 + [코드로 보기]·[내려받기] */
 export function Unviewable({ reason, onCode, downloadHref }: { reason: string; onCode?: (() => void) | undefined; downloadHref?: string | undefined }) {
+  useT();
   return (
     <div className="files-unviewable" role="note">
-      <p className="t-body files-unviewable__line">이 형식으로 보여 줄 수 없습니다</p>
+      <p className="t-body files-unviewable__line">{tr("session.filesViewersUnviewable")}</p>
       <p className="t-caption files-unviewable__why">{reason}</p>
       {(onCode || downloadHref) && (
         <p className="d-words files-unviewable__acts">
           {onCode && (
             <button type="button" className="d-word" onClick={onCode}>
-              <span className="d-word__text">코드로 보기</span>
+              <span className="d-word__text">{tr("session.filesViewersViewAsCode")}</span>
             </button>
           )}
           {onCode && downloadHref && (
@@ -46,10 +48,11 @@ export function Unviewable({ reason, onCode, downloadHref }: { reason: string; o
 }
 
 /** 「내려받기」 낱말(design WordLink 는 download 를 받지 않아 여기 따로) */
-export function DownloadWord({ href, label = "내려받기", name }: { href: string; label?: string; name?: string }) {
+export function DownloadWord({ href, label, name }: { href: string; label?: string; name?: string }) {
+  useT();
   return (
     <a className="d-word" href={href} download={name ?? ""}>
-      <span className="d-word__text">{label}</span>
+      <span className="d-word__text">{label ?? tr("session.filesViewersDownload")}</span>
     </a>
   );
 }
@@ -69,6 +72,7 @@ function scrollerOf(el: HTMLElement): HTMLElement {
 }
 
 export function CodeView({ text, line, onLineMissing }: { text: string; line?: number | null | undefined; onLineMissing?: ((lineCount: number) => void) | undefined }) {
+  useT();
   const count = useMemo(() => Math.max(1, lineCountOf(text)), [text]);
   const nums = useMemo(() => {
     let s = "";
@@ -109,7 +113,7 @@ export function CodeView({ text, line, onLineMissing }: { text: string; line?: n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [want, count]);
   return (
-    <div className="files-code" ref={boxRef} tabIndex={0} aria-label="코드">
+    <div className="files-code" ref={boxRef} tabIndex={0} aria-label={tr("session.filesViewersCodeAria")}>
       <div className="files-code__grid">
         {/* 띠는 글 밑에 깔린다(글이 뒤에 그려져 위에 온다) */}
         {band && <div className="files-code__band" style={{ top: band.top, height: band.height }} aria-hidden="true" />}
@@ -127,6 +131,7 @@ export function CodeView({ text, line, onLineMissing }: { text: string; line?: n
 // ── 그림 크게 보기 ──
 /** 그림 크게 보기: 어두운 판 위 그림 하나 + 위 한 줄 「받기 · 닫기」. Esc·바깥 누름으로 닫는다 */
 export function Lightbox({ src, alt, download, onClose }: { src: string; alt: string; download: string | null; onClose: () => void }) {
+  useT();
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -140,12 +145,12 @@ export function Lightbox({ src, alt, download, onClose }: { src: string; alt: st
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="files-zoom" role="dialog" aria-modal="true" aria-label={`그림 크게 보기: ${alt || "그림"}`} onClick={onClose}>
+    <div className="files-zoom" role="dialog" aria-modal="true" aria-label={tr("session.filesViewersZoomAria", { name: alt || tr("session.filesViewersImage") })} onClick={onClose}>
       <p className="files-zoom__bar d-words" onClick={(e) => e.stopPropagation()}>
         <span className="t-caption files-zoom__name">{alt}</span>
-        {download && <DownloadWord href={download} label="받기" name={alt || "그림"} />}
+        {download && <DownloadWord href={download} label={tr("session.filesViewersSave")} name={alt || tr("session.filesViewersImage")} />}
         <button ref={closeRef} type="button" className="d-word" onClick={onClose}>
-          <span className="d-word__text">닫기</span>
+          <span className="d-word__text">{tr("session.filesViewersClose")}</span>
         </button>
       </p>
       <img src={src} alt={alt} onClick={(e) => e.stopPropagation()} />
@@ -155,13 +160,14 @@ export function Lightbox({ src, alt, download, onClose }: { src: string; alt: st
 
 /** 그림(누르면 크게) */
 export function ImageView({ src, alt, downloadHref }: { src: string; alt: string; downloadHref?: string | undefined }) {
+  useT();
   const [zoom, setZoom] = useState(false);
   return (
     <figure className="files-figure">
-      <button type="button" className="files-figure__btn" onClick={() => setZoom(true)} aria-label={`그림 크게 보기: ${alt}`}>
+      <button type="button" className="files-figure__btn" onClick={() => setZoom(true)} aria-label={tr("session.filesViewersZoomAria", { name: alt })}>
         <img src={src} alt={alt} />
       </button>
-      <figcaption className="t-caption">누르면 크게 봐요.</figcaption>
+      <figcaption className="t-caption">{tr("session.filesViewersTapToZoom")}</figcaption>
       {zoom && <Lightbox src={src} alt={alt} download={downloadHref ?? null} onClose={() => setZoom(false)} />}
     </figure>
   );
@@ -169,10 +175,11 @@ export function ImageView({ src, alt, downloadHref }: { src: string; alt: string
 
 /** 소리·영상 재생기(바로 보기 주소 — Range 를 받는다) */
 export function MediaView({ src, kind }: { src: string; kind: "audio" | "video" }) {
+  useT();
   return (
     <figure className="files-figure">
       {kind === "video" ? <video src={src} controls playsInline preload="metadata" /> : <audio src={src} controls preload="metadata" />}
-      <figcaption className="t-caption">재생이 안 되면 내려받아 여세요.</figcaption>
+      <figcaption className="t-caption">{tr("session.filesViewersMediaHint")}</figcaption>
     </figure>
   );
 }
@@ -189,6 +196,7 @@ function MdCodeBlock(props: ComponentProps<typeof CodeBlock>) {
  * host 가 비면(레포를 모르는 자리) 레포 그림·링크도 글자만.
  */
 export function MarkdownView({ text, path, host, sessionId, lead = false }: { text: string; path: string; host: string; sessionId: string; lead?: boolean }) {
+  useT();
   const [zoom, setZoom] = useState<{ path: string; alt: string } | null>(null);
   const repo = !!host && !!sessionId;
   const components = useMemo<Components>(
@@ -209,19 +217,19 @@ export function MarkdownView({ text, path, host, sessionId, lead = false }: { te
       img: ({ node: _n, src, alt }) => {
         const s = typeof src === "string" ? src : "";
         const target = repo ? imageTarget(s, path) : null;
-        const label = alt || baseOf(s) || "그림";
+        const label = alt || baseOf(s) || tr("session.filesViewersImage");
         if (target)
           return (
-            <button type="button" className="files-md__img" onClick={() => setZoom({ path: target, alt: alt ?? "" })} aria-label={`그림 크게 보기: ${label}`}>
+            <button type="button" className="files-md__img" onClick={() => setZoom({ path: target, alt: alt ?? "" })} aria-label={tr("session.filesViewersZoomAria", { name: label })}>
               <img src={filesRawUrl(host, sessionId, target)} alt={alt ?? ""} loading="lazy" />
             </button>
           );
         return isExternal(s) ? (
           <a className="files-md__imglink" href={s} target="_blank" rel="noreferrer noopener">
-            그림: {label}
+            {tr("session.filesViewersImageLink", { name: label })}
           </a>
         ) : (
-          <span className="files-md__imglink">그림(열 수 없는 주소): {label}</span>
+          <span className="files-md__imglink">{tr("session.filesViewersImageBadLink", { name: label })}</span>
         );
       },
     }),
@@ -281,11 +289,12 @@ function Grid({ rows, label }: { rows: string[][]; label: string }) {
 
 /** CSV·TSV 표(5,000행 × 100열, 넘으면 잘렸다는 글) */
 export function CsvView({ text, tsv }: { text: string; tsv: boolean }) {
-  const t = useMemo(() => parseCsv(text, tsv ? "\t" : ","), [text, tsv]);
+  useT();
+  const csv = useMemo(() => parseCsv(text, tsv ? "\t" : ","), [text, tsv]);
   return (
     <div className="files-csv">
-      {t.cut && <p className="t-caption files-cut">앞 5,000행 · 100열까지만 보여 줍니다.</p>}
-      <Grid rows={t.rows} label={tsv ? "TSV 표" : "CSV 표"} />
+      {csv.cut && <p className="t-caption files-cut">{tr("session.filesViewersCsvCut")}</p>}
+      <Grid rows={csv.rows} label={tsv ? tr("session.filesViewersTsvTable") : tr("session.filesViewersCsvTable")} />
     </div>
   );
 }
@@ -297,7 +306,7 @@ export function parseJsonView(text: string, lines: boolean): JsonParsed {
     try {
       return { ok: true, roots: [{ value: JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) }], cut: false };
     } catch (e) {
-      return { ok: false, reason: `JSON 을 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}` };
+      return { ok: false, reason: tr("session.filesViewersJsonFailed", { error: e instanceof Error ? e.message : String(e) }) };
     }
   }
   const roots: { value: unknown; line: number }[] = [];
@@ -313,7 +322,7 @@ export function parseJsonView(text: string, lines: boolean): JsonParsed {
     try {
       roots.push({ value: JSON.parse(s), line: k + 1 });
     } catch (e) {
-      return { ok: false, reason: `${k + 1}번째 줄을 JSON 으로 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}` };
+      return { ok: false, reason: tr("session.filesViewersJsonLineFailed", { line: k + 1, error: e instanceof Error ? e.message : String(e) }) };
     }
   }
   return { ok: true, roots, cut };
@@ -331,6 +340,7 @@ function JsonLeaf({ v }: { v: unknown }) {
 }
 
 function JsonNode({ k, v, depth }: { k: string | null; v: unknown; depth: number }) {
+  useT();
   const key = k !== null ? <span className="files-json__key">{k}: </span> : null;
   if (v === null || typeof v !== "object")
     return (
@@ -359,7 +369,7 @@ function JsonNode({ k, v, depth }: { k: string | null; v: unknown; depth: number
         {entries.slice(0, JSON_CHILD_MAX).map(([ck, cv]) => (
           <JsonNode key={ck} k={ck} v={cv} depth={depth + 1} />
         ))}
-        {entries.length > JSON_CHILD_MAX && <p className="t-caption files-json__more">… {(entries.length - JSON_CHILD_MAX).toLocaleString("en-US")}개 더</p>}
+        {entries.length > JSON_CHILD_MAX && <p className="t-caption files-json__more">{tr("session.filesViewersJsonMore", { count: entries.length - JSON_CHILD_MAX, n: (entries.length - JSON_CHILD_MAX).toLocaleString("en-US") })}</p>}
       </div>
     </details>
   );
@@ -367,13 +377,14 @@ function JsonNode({ k, v, depth }: { k: string | null; v: unknown; depth: number
 
 /** JSON 접는 나무(lines: .jsonl·.ndjson — 줄마다 뿌리, 5,000줄) */
 export function JsonView({ text, lines, fallback = defaultFallback }: { text: string; lines: boolean; fallback?: Fallback }) {
+  useT();
   const p = useMemo(() => parseJsonView(text, lines), [text, lines]);
   if (!p.ok) return <>{fallback(p.reason)}</>;
   return (
     <div className="files-json">
-      {p.cut && <p className="t-caption files-cut">앞 {FILES_JSONL_LINES.toLocaleString("en-US")}줄까지만 보여 줍니다.</p>}
+      {p.cut && <p className="t-caption files-cut">{tr("session.filesViewersJsonlCut", { n: FILES_JSONL_LINES.toLocaleString("en-US") })}</p>}
       {p.roots.map((r, i) => (
-        <JsonNode key={i} k={r.line !== undefined ? `${r.line}행` : null} v={r.value} depth={lines ? 1 : 0} />
+        <JsonNode key={i} k={r.line !== undefined ? tr("session.filesViewersJsonlRow", { line: r.line }) : null} v={r.value} depth={lines ? 1 : 0} />
       ))}
     </div>
   );
@@ -392,10 +403,10 @@ export function parseNotebook(text: string): { ok: true; cells: NbCell[] } | { o
   try {
     nb = JSON.parse(text);
   } catch (e) {
-    return { ok: false, reason: `노트북 JSON 을 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}` };
+    return { ok: false, reason: tr("session.filesViewersNbJsonFailed", { error: e instanceof Error ? e.message : String(e) }) };
   }
   const cells = (nb as { cells?: unknown })?.cells;
-  if (!Array.isArray(cells)) return { ok: false, reason: "노트북 셀 목록(cells)이 없습니다(nbformat 4 만 읽습니다)" };
+  if (!Array.isArray(cells)) return { ok: false, reason: tr("session.filesViewersNbNoCells") };
   const out: NbCell[] = [];
   for (const c of cells as Record<string, unknown>[]) {
     const kind = c?.cell_type === "markdown" ? "markdown" : c?.cell_type === "code" ? "code" : "raw";
@@ -410,10 +421,10 @@ export function parseNotebook(text: string): { ok: true; cells: NbCell[] } | { o
         if (img) {
           const b = joinSrc(d[img]).replace(/\s+/g, "");
           if (B64_RE.test(b) && b.length <= 8 * 1024 * 1024) outputs.push({ kind: "image", src: `data:${img};base64,${b}` });
-          else outputs.push({ kind: "text", text: "(그림 출력 — 형식이 맞지 않아 그리지 않음)", cut: false });
+          else outputs.push({ kind: "text", text: tr("session.filesViewersNbBadImage"), cut: false });
         } else if (d["text/markdown"] !== undefined) outputs.push({ kind: "md", text: capOut(joinSrc(d["text/markdown"])).text });
         else if (d["text/plain"] !== undefined) outputs.push({ kind: "text", ...capOut(joinSrc(d["text/plain"])) });
-        else outputs.push({ kind: "text", text: `(출력 형식 ${Object.keys(d).join(", ") || "없음"} — 그리지 않음)`, cut: false });
+        else outputs.push({ kind: "text", text: tr("session.filesViewersNbUnknownOutput", { kinds: Object.keys(d).join(", ") || tr("session.filesViewersNbNone") }), cut: false });
       }
     }
     const ec = c?.execution_count;
@@ -424,9 +435,10 @@ export function parseNotebook(text: string): { ok: true; cells: NbCell[] } | { o
 
 /** 노트북 셀(마크다운 셀은 안전한 마크다운, 코드 셀은 원문 + 출력 — 출력 하나 20,000자) */
 export function NotebookView({ text, path = "", host = "", sessionId = "", fallback = defaultFallback }: { text: string; path?: string; host?: string; sessionId?: string; fallback?: Fallback }) {
+  useT();
   const p = useMemo(() => parseNotebook(text), [text]);
   if (!p.ok) return <>{fallback(p.reason)}</>;
-  if (!p.cells.length) return <p className="t-caption files-cut">셀이 없는 노트북입니다.</p>;
+  if (!p.cells.length) return <p className="t-caption files-cut">{tr("session.filesViewersNbEmpty")}</p>;
   return (
     <div className="files-nb">
       {p.cells.map((c, i) => (
@@ -439,13 +451,13 @@ export function NotebookView({ text, path = "", host = "", sessionId = "", fallb
               <pre className="files-nb__src">{c.source}</pre>
               {c.outputs.map((o, k) =>
                 o.kind === "image" ? (
-                  <img key={k} className="files-nb__img" src={o.src} alt={`출력 그림 ${k + 1}`} />
+                  <img key={k} className="files-nb__img" src={o.src} alt={tr("session.filesViewersNbOutputImage", { n: k + 1 })} />
                 ) : o.kind === "md" ? (
                   <MarkdownView key={k} text={o.text} path={path} host={host} sessionId={sessionId} />
                 ) : (
                   <div key={k} className="files-nb__out">
                     <pre className={`files-nb__text${o.error ? " files-nb__text--err" : ""}`}>{o.text}</pre>
-                    {o.cut && <p className="t-caption files-cut">출력이 길어 앞 {FILES_NB_OUTPUT_MAX.toLocaleString("en-US")}자까지만 보여 줍니다.</p>}
+                    {o.cut && <p className="t-caption files-cut">{tr("session.filesViewersNbOutputCut", { n: FILES_NB_OUTPUT_MAX.toLocaleString("en-US") })}</p>}
                   </div>
                 ),
               )}
@@ -466,7 +478,7 @@ function useParsed<T>(bytes: ArrayBuffer, parse: (b: ArrayBuffer) => Promise<T>)
     setSt({ kind: "loading" });
     parse(bytes).then(
       (v) => live && setSt({ kind: "ok", v }),
-      (e: unknown) => live && setSt({ kind: "fail", reason: e instanceof OfficeError ? e.message : `파일을 풀지 못했습니다(${e instanceof Error ? e.message : String(e)})` }),
+      (e: unknown) => live && setSt({ kind: "fail", reason: e instanceof OfficeError ? e.message : tr("session.filesViewersUnpackFailed", { error: e instanceof Error ? e.message : String(e) }) }),
     );
     return () => {
       live = false;
@@ -475,41 +487,44 @@ function useParsed<T>(bytes: ArrayBuffer, parse: (b: ArrayBuffer) => Promise<T>)
   return st;
 }
 
-const OFFICE_NOTE = "글자 모양·쪽 나눔도 원본과 다를 수 있습니다.";
 
 /** xlsx 시트 표(시트 고르기 — 시트당 2,000행 × 100열) */
 export function XlsxView({ bytes, fallback = defaultFallback }: { bytes: ArrayBuffer; fallback?: Fallback }) {
+  useT();
   const st = useParsed<Xlsx>(bytes, parseXlsx);
   const [pick, setPick] = useState("0");
-  if (st.kind === "loading") return <p className="t-caption files-wait">시트를 푸는 중…</p>;
+  if (st.kind === "loading") return <p className="t-caption files-wait">{tr("session.filesViewersXlsxLoading")}</p>;
   if (st.kind === "fail") return <>{fallback(st.reason)}</>;
   return <XlsxSheets x={st.v} pick={pick} onPick={setPick} />;
 }
 /** 푼 결과 그리기(시험에서 바로 부른다) */
 export function XlsxSheets({ x, pick, onPick }: { x: Xlsx; pick: string; onPick: (id: string) => void }) {
+  useT();
   const idx = Math.min(Number(pick) || 0, x.sheets.length - 1);
   const sheet = x.sheets[idx]!;
   return (
     <div className="files-xlsx">
-      {x.sheets.length > 1 && <LensRail<string> label="시트" items={x.sheets.map((s, i) => ({ id: String(i), label: s.name }))} value={String(idx)} onChange={onPick} />}
-      {sheet.truncated && <p className="t-caption files-cut">앞 2,000행 · 100열까지만 보여 줍니다.</p>}
-      {sheet.rows.length ? <Grid rows={sheet.rows} label={`시트 ${sheet.name}`} /> : <p className="t-caption files-cut">빈 시트입니다.</p>}
-      <p className="t-caption files-office__note">{OFFICE_NOTE}</p>
+      {x.sheets.length > 1 && <LensRail<string> label={tr("session.filesViewersSheet")} items={x.sheets.map((s, i) => ({ id: String(i), label: s.name }))} value={String(idx)} onChange={onPick} />}
+      {sheet.truncated && <p className="t-caption files-cut">{tr("session.filesViewersXlsxCut")}</p>}
+      {sheet.rows.length ? <Grid rows={sheet.rows} label={tr("session.filesViewersSheetLabel", { name: sheet.name })} /> : <p className="t-caption files-cut">{tr("session.filesViewersSheetEmpty")}</p>}
+      <p className="t-caption files-office__note">{tr("session.filesViewersOfficeNote")}</p>
     </div>
   );
 }
 
 /** docx 글(제목·번호 목록·표, 못 그리는 것은 자리만) */
 export function DocxView({ bytes, fallback = defaultFallback }: { bytes: ArrayBuffer; fallback?: Fallback }) {
+  useT();
   const st = useParsed<DocxBlock[]>(bytes, parseDocx);
-  if (st.kind === "loading") return <p className="t-caption files-wait">문서를 푸는 중…</p>;
+  if (st.kind === "loading") return <p className="t-caption files-wait">{tr("session.filesViewersDocxLoading")}</p>;
   if (st.kind === "fail") return <>{fallback(st.reason)}</>;
   return <DocxBlocks blocks={st.v} />;
 }
 export function DocxBlocks({ blocks }: { blocks: DocxBlock[] }) {
+  useT();
   return (
     <div className="files-docx">
-      <p className="t-caption files-office__note">{OFFICE_NOTE}</p>
+      <p className="t-caption files-office__note">{tr("session.filesViewersOfficeNote")}</p>
       {blocks.map((b, i) => {
         switch (b.kind) {
           case "heading": {
@@ -533,7 +548,7 @@ export function DocxBlocks({ blocks }: { blocks: DocxBlock[] }) {
             ) : null;
           case "table":
             return (
-              <div key={i} className="files-grid files-docx__table" tabIndex={0} aria-label="표">
+              <div key={i} className="files-grid files-docx__table" tabIndex={0} aria-label={tr("session.filesViewersTable")}>
                 <table className="files-grid__table">
                   <tbody>
                     {b.rows.map((r, ri) => (
@@ -550,7 +565,7 @@ export function DocxBlocks({ blocks }: { blocks: DocxBlock[] }) {
           case "placeholder":
             return (
               <p key={i} className="t-caption files-docx__hole">
-                [{b.what} — 여기서는 그리지 않음]
+                {tr("session.filesViewersDocxHole", { what: b.what })}
               </p>
             );
         }

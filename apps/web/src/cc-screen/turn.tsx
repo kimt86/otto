@@ -15,13 +15,15 @@ import { filesRawUrl } from "./files-api.ts";
 import { extOf } from "@otto/shared/files";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { bubbleTime } from "../chat-parts.tsx";
-import { artifactUrl, baseName, groupReply, inputText, NO_ASK_CARD, splitAttachments, toolName, toolSummary, type ReplyPart, type ToolStep, type Turn } from "./turns.ts";
+import { t, useT } from "../i18n.ts";
+import { artifactUrl, baseName, groupReply, inputText, noAskCard, splitAttachments, toolName, toolSummary, type ReplyPart, type ToolStep, type Turn } from "./turns.ts";
 
 export { bubbleTime };
 
 /** 내 말: 오른쪽 칩 + 아래 시각(모르면 없음) */
 export function RequestBubble({ request, at = "", onPhoto }: { request: NonNullable<Turn["request"]>; at?: string; onPhoto: (src: string) => void }) {
   // 다른 세션 메시지·서브 에이전트 보고는 겉포장을 벗기고 보낸 쪽 한마디를 위에(2026-11-01)
+  const tr = useT();
   const view = promptView(request.text);
   const src = promptSourceLabel(view);
   const { text, files } = splitAttachments(view.text);
@@ -32,12 +34,12 @@ export function RequestBubble({ request, at = "", onPhoto }: { request: NonNulla
         <div className="ccs-me__photos">
           {request.images.map((im, i) =>
             im.data ? (
-              <button key={i} type="button" className="ccs-me__photo" onClick={() => onPhoto(`data:${im.mime};base64,${im.data}`)} aria-label="사진 크게 보기">
+              <button key={i} type="button" className="ccs-me__photo" onClick={() => onPhoto(`data:${im.mime};base64,${im.data}`)} aria-label={tr("session.turnPhotoZoom")}>
                 <img src={`data:${im.mime};base64,${im.data}`} alt="" />
               </button>
             ) : (
               <span key={i} className="ccs-me__photo ccs-me__photo--missing">
-                사진
+                {tr("session.turnPhoto")}
               </span>
             ),
           )}
@@ -48,7 +50,7 @@ export function RequestBubble({ request, at = "", onPhoto }: { request: NonNulla
           {src && <p className="ccs-me__src t-label">{src}</p>}
           {text && <div className="ccs-me__text">{text}</div>}
           {files.length > 0 && (
-            <p className="ccs-me__files" aria-label={`첨부 파일 ${files.length}개`}>
+            <p className="ccs-me__files" aria-label={tr("session.turnFiles", { count: files.length })}>
               {files.map((f, i) => (
                 <span key={f} className="ccs-me__file" title={f}>
                   {i > 0 && <span aria-hidden="true"> · </span>}
@@ -113,15 +115,17 @@ export function replyImageSrc(src: string, ctx: PathCtx | null): string | null {
 
 /** 답 글 그림: 받을 수 있으면 그림(누르면 새 탭 원본), 못 받으면 「그림 · 이름 — 세션 폴더 밖 파일이라 여기서 못 열어요」 한 줄 */
 function ReplyImage({ node: _n, src, alt }: ComponentPropsWithoutRef<"img"> & { node?: unknown }) {
+  const tr = useT();
   const ctx = useContext(SessionPathContext);
   const [broken, setBroken] = useState(false);
   const raw = typeof src === "string" ? src : "";
   const url = replyImageSrc(raw, ctx);
-  const name = alt || raw.slice(raw.lastIndexOf("/") + 1) || "그림";
+  const name = alt || raw.slice(raw.lastIndexOf("/") + 1) || tr("session.turnImage");
   if (!url || broken)
     return (
       <span className="ccs-prose__noimg t-caption" title={raw}>
-        그림 · {name} — {!url ? "세션 폴더 밖 파일이라 여기서 못 열어요" : scratchTarget(raw) ? "여기서 못 열어요(지워졌거나 장비 relay 가 옛 판)" : "받지 못했어요"}
+        {tr("session.turnImagePrefix", { name })}
+        {!url ? tr("session.turnImageOutside") : scratchTarget(raw) ? tr("session.turnImageGone") : tr("session.turnImageFailed")}
       </span>
     );
   return (
@@ -154,38 +158,40 @@ export function ReplyText({ text }: { text: string }) {
 
 /** 줄 끝 상태 낱말: 도는 중(숨쉬는 점) · 실패(인주). 끝난 줄은 아무것도 없다 */
 function StepState({ running, failed }: { running: boolean; failed: number }) {
+  const tr = useT();
   if (running)
     return (
       <span className="ccs-tl__state ccs-tl__state--run">
         <span className="ccs-tl__pulse" aria-hidden="true" />
-        도는 중
+        {tr("session.turnRunning")}
       </span>
     );
-  if (failed) return <span className="ccs-tl__state ccs-tl__state--bad">{failed > 1 ? `실패 ${failed}` : "실패"}</span>;
+  if (failed) return <span className="ccs-tl__state ccs-tl__state--bad">{failed > 1 ? tr("session.turnFailedN", { count: failed }) : tr("session.turnFailed")}</span>;
   return null;
 }
 
 /** 묶음 줄의 도구 이름(나온 차례, 겹치면 한 번, 넷부터 「외 n」) */
 export function groupNames(steps: ToolStep[]): string {
   const names = [...new Set(steps.map((s) => toolName(s.name)))];
-  return names.length > 3 ? `${names.slice(0, 3).join(" · ")} 외 ${names.length - 3}` : names.join(" · ");
+  return names.length > 3 ? t("session.turnMoreNames", { names: names.slice(0, 3).join(" · "), count: names.length - 3 }) : names.join(" · ");
 }
 
 /** 연달은 도구: 하나면 그 줄 그대로, 여럿이면 묶음 한 줄(누르면 도구마다 한 줄). 아티팩트 페이지 주소는 접혀 있어도 줄 끝에 */
 export function ToolGroup({ steps }: { steps: ToolStep[] }) {
+  const tr = useT();
   if (steps.length === 1) return <ToolRow step={steps[0]!} />;
   const pages = steps.map(artifactUrl).filter((u): u is string => !!u);
   const running = steps.some((s) => s.status === "running");
   const failed = steps.filter((s) => s.status === "failed").length;
   return (
     <details className="ccs-tl ccs-tl--group" data-status={running ? "running" : failed ? "failed" : "ok"}>
-      <summary className="ccs-tl__line" aria-label={`도구 ${steps.length}개 — ${groupNames(steps)}${running ? ", 도는 중" : ""}${failed ? `, 실패 ${failed}` : ""}`}>
-        <span className="ccs-tl__name">도구 {steps.length}</span>
+      <summary className="ccs-tl__line" aria-label={`${tr("session.turnToolsAria", { count: steps.length, names: groupNames(steps) })}${running ? tr("session.turnToolsRunning") : ""}${failed ? tr("session.turnToolsFailed", { count: failed }) : ""}`}>
+        <span className="ccs-tl__name">{tr("session.turnTools", { count: steps.length })}</span>
         <span className="ccs-tl__sum">{groupNames(steps)}</span>
         <StepState running={running} failed={failed} />
         {pages.map((u) => (
           <a key={u} className="ccs-tl__open" href={u} target="_blank" rel="noreferrer" title={u} onClick={(e) => e.stopPropagation()}>
-            페이지 열기
+            {tr("session.turnOpenPage")}
           </a>
         ))}
       </summary>
@@ -203,11 +209,12 @@ export function ToolGroup({ steps }: { steps: ToolStep[] }) {
  * 화면 글이라 굵게·표 같은 꾸밈은 빠져 있을 수 있다.
  */
 export function PendingReply({ text }: { text: string }) {
+  useT();
   return (
     <div className="ccs-turn">
       <div className="ccs-cc ccs-cc--screen">
         <ReplyText text={text} />
-        <p className="ccs-cc__from t-caption">터미널 화면에서 읽은 글 · 질문에 답하면 기록에 남아요</p>
+        <p className="ccs-cc__from t-caption">{t("session.turnFromScreen")}</p>
       </div>
     </div>
   );
@@ -224,6 +231,7 @@ const FILE_TOOLS = new Set(["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"
 
 /** 도구 한 줄(details — 줄을 누르면 그 자리에서 입력과 결과) */
 export function ToolRow({ step }: { step: ToolStep }) {
+  const tr = useT();
   const sum = toolSummary(step);
   const page = artifactUrl(step);
   const input = inputText(step);
@@ -238,23 +246,24 @@ export function ToolRow({ step }: { step: ToolStep }) {
         <StepState running={step.status === "running"} failed={step.status === "failed" ? 1 : 0} />
         {page && (
           <a className="ccs-tl__open" href={page} target="_blank" rel="noreferrer" title={page} onClick={(e) => e.stopPropagation()}>
-            페이지 열기
+            {tr("session.turnOpenPage")}
           </a>
         )}
       </summary>
       <div className="ccs-tl__body">
         {input && (
           <>
-            <p className="ccs-tl__label t-label">입력</p>
+            <p className="ccs-tl__label t-label">{tr("session.turnInput")}</p>
             <pre className="ccs-tl__pre">{input}</pre>
           </>
         )}
         <p className="ccs-tl__label t-label">
-          결과{step.status === "failed" && <span className="ccs-tl__bad"> · 오류</span>}
+          {tr("session.turnResult")}
+          {step.status === "failed" && <span className="ccs-tl__bad">{tr("session.turnResultError")}</span>}
         </p>
         <pre className="ccs-tl__pre">
-          {step.result === null ? "아직 결과가 없습니다." : step.result || "(빈 결과)"}
-          {step.truncated ? `\n… (${step.truncated.toLocaleString()}자 중 일부)` : ""}
+          {step.result === null ? tr("session.turnNoResult") : step.result || tr("session.turnEmptyResult")}
+          {step.truncated ? tr("session.turnTruncated", { count: step.truncated.toLocaleString() }) : ""}
         </pre>
       </div>
     </details>
@@ -262,11 +271,12 @@ export function ToolRow({ step }: { step: ToolStep }) {
 }
 
 function AskPart({ p, askCard }: { p: Extract<ReplyPart, { kind: "ask" }>; askCard: boolean }) {
+  const tr = useT();
   // 답을 기다리는 지면이 줄 위에 떠 있으면 물음·선택지를 여기 또 그리지 않는다(같은 것이 두 번 보임) — 한 줄만
-  if (!p.done && askCard) return <p className="ccs-q ccs-q--waiting t-caption">Claude 가 물었어요 · 아래 지면에서 답할 수 있어요</p>;
+  if (!p.done && askCard) return <p className="ccs-q ccs-q--waiting t-caption">{tr("session.turnAskedBelow")}</p>;
   return (
     <div className="ccs-q">
-      <p className="ccs-q__eyebrow t-label">{p.done ? "Claude 의 질문" : "질문 — 답을 기다려요"}</p>
+      <p className="ccs-q__eyebrow t-label">{p.done ? tr("session.turnAskDone") : tr("session.turnAskWaiting")}</p>
       {p.questions.length === 0 && <p className="ccs-q__q">{p.summary}</p>}
       {p.questions.map((q, i) => (
         <div key={i} className="ccs-q__one">
@@ -280,7 +290,7 @@ function AskPart({ p, askCard }: { p: Extract<ReplyPart, { kind: "ask" }>; askCa
           )}
         </div>
       ))}
-      {!p.done && !askCard && <p className="ccs-q__wait t-caption">{NO_ASK_CARD}</p>}
+      {!p.done && !askCard && <p className="ccs-q__wait t-caption">{noAskCard()}</p>}
     </div>
   );
 }

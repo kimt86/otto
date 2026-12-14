@@ -9,6 +9,7 @@ import { onDispatch } from "../shell/line-events.ts";
 import { sessionHash } from "../nav.ts";
 import { taskChatHash } from "../tasks-nav.ts";
 import { toast } from "../ui/toast.tsx";
+import { t as tt, useT } from "../i18n.ts";
 import { DISPATCH_COUNTDOWN_S, DispatchFlow, optionText, projectIdOf, sendSentence, sentHref, splitDispatch, type DispatchState } from "./dispatch-model.ts";
 
 export { sendSentence };
@@ -47,6 +48,7 @@ export function DispatchCountdown({
   onSimilar: (id: string, name: string) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const project = "plan" in state ? state.plan.project.name : state.name;
   const body = "plan" in state ? state.plan.text : state.body;
   const eyebrow = (
@@ -63,7 +65,7 @@ export function DispatchCountdown({
         </span>
         <div className="ws-dsp__main">
           {eyebrow}
-          <p className="t-ui ws-dsp__what">{state.phase === "planning" ? "어디로 보낼지 고르는 중" : `${optLabel(state.option)} 로 보내는 중`}</p>
+          <p className="t-ui ws-dsp__what">{state.phase === "planning" ? t("workshop.dispatchCountdownPlanning") : t("workshop.dispatchCountdownSending", { label: optLabel(state.option) })}</p>
         </div>
       </div>
     );
@@ -73,31 +75,31 @@ export function DispatchCountdown({
       <div className="ws-dsp" data-phase="countdown" role="status" aria-live="polite">
         <span className="ws-dsp__dot">
           {/* 고리는 한 번만 그린다(초마다 다시 그리지 않게 key 고정) — 5초 동안 한 바퀴 지워진다 */}
-          <OttoDot key="ring" state="countdown" size={12} countdownMs={DISPATCH_COUNTDOWN_S * 1000} label={`${state.left}초 뒤 보냄`} />
+          <OttoDot key="ring" state="countdown" size={12} countdownMs={DISPATCH_COUNTDOWN_S * 1000} label={t("workshop.dispatchCountdownRing", { n: state.left })} />
         </span>
         <div className="ws-dsp__main">
           {eyebrow}
           <p className="t-ui ws-dsp__what">
             {sendSentence(o)}
-            <span className="ws-dsp__sec"> {state.left}초</span>
+            <span className="ws-dsp__sec">{t("workshop.dispatchCountdownSec", { n: state.left })}</span>
           </p>
         </div>
         <span className="ws-dsp__acts">
-          <WordLink label="취소" onClick={onCancel} />
-          <WordLink label="지금" seal onClick={onNow} />
+          <WordLink label={t("workshop.dispatchCountdownCancel")} onClick={onCancel} />
+          <WordLink label={t("workshop.dispatchCountdownNow")} seal onClick={onNow} />
         </span>
       </div>
     );
   }
   if (state.phase === "choose" || state.phase === "cancelled")
     return (
-      <div className="ws-dsp ws-dsp--choose" data-phase={state.phase} role="group" aria-label="어디로 보낼까요">
+      <div className="ws-dsp ws-dsp--choose" data-phase={state.phase} role="group" aria-label={t("workshop.dispatchCountdownWhere")}>
         <span className="ws-dsp__dot">
           <OttoDot size={12} label="" />
         </span>
         <div className="ws-dsp__main">
           {eyebrow}
-          <p className="t-ui ws-dsp__what">{state.phase === "cancelled" ? "보내지 않았어요. 고르면 보내요." : "어디로 보낼까요"}</p>
+          <p className="t-ui ws-dsp__what">{state.phase === "cancelled" ? t("workshop.dispatchCountdownCancelled") : t("workshop.dispatchCountdownWhere")}</p>
           <p className="ws-dsp__opts">
             {state.plan.options.map((o, i) => (
               <Fragment key={i}>
@@ -108,14 +110,14 @@ export function DispatchCountdown({
               </Fragment>
             ))}
             <span aria-hidden="true">·</span>
-            <WordLink label="그만" onClick={onClose} />
+            <WordLink label={t("workshop.dispatchCountdownStop")} onClick={onClose} />
           </p>
         </div>
       </div>
     );
   if (state.phase === "not_found")
     return (
-      <div className="ws-dsp ws-dsp--choose" data-phase="not_found" role="group" aria-label="비슷한 프로젝트">
+      <div className="ws-dsp ws-dsp--choose" data-phase="not_found" role="group" aria-label={t("workshop.dispatchCountdownSimilar")}>
         <span className="ws-dsp__dot">
           <OttoDot size={12} label="" />
         </span>
@@ -125,11 +127,11 @@ export function DispatchCountdown({
             {state.similar.map((s, i) => (
               <Fragment key={s.id}>
                 {i > 0 && <span aria-hidden="true">·</span>}
-                <WordLink label={`${s.name}${s.archived ? " (보관)" : ""}`} onClick={() => onSimilar(s.id, s.name)} />
+                <WordLink label={`${s.name}${s.archived ? t("workshop.dispatchCountdownArchived") : ""}`} onClick={() => onSimilar(s.id, s.name)} />
               </Fragment>
             ))}
             {state.similar.length > 0 && <span aria-hidden="true">·</span>}
-            <WordLink label="그만" onClick={onClose} />
+            <WordLink label={t("workshop.dispatchCountdownStop")} onClick={onClose} />
           </p>
         </div>
       </div>
@@ -138,11 +140,11 @@ export function DispatchCountdown({
     return (
       <div className="ws-dsp" data-phase="error" role="alert">
         <div className="ws-dsp__main">
-          <p className="t-label t-seal ws-dsp__eyebrow">확인 필요</p>
+          <p className="t-label t-seal ws-dsp__eyebrow">{t("workshop.dispatchCountdownCheck")}</p>
           <p className="t-ui ws-dsp__what">{state.message}</p>
         </div>
         <span className="ws-dsp__acts">
-          <WordLink label="닫기" onClick={onClose} />
+          <WordLink label={t("workshop.dispatchCountdownClose")} onClick={onClose} />
         </span>
       </div>
     );
@@ -153,7 +155,7 @@ export function DispatchCountdown({
       </span>
       <div className="ws-dsp__main">
         {eyebrow}
-        <p className="t-ui ws-dsp__what">{state.sent?.target === "aside" ? "Aside 에 맡겼어요." : state.sent && "how" in state.sent && state.sent.how === "card" ? "승인을 기다려요." : "세션에 보냈어요."}</p>
+        <p className="t-ui ws-dsp__what">{state.sent?.target === "aside" ? t("workshop.dispatchCountdownAside") : state.sent && "how" in state.sent && state.sent.how === "card" ? t("workshop.dispatchCountdownWaiting") : t("workshop.dispatchCountdownSent")}</p>
       </div>
     </div>
   );
@@ -180,7 +182,7 @@ export function DispatchHost({ projects, onError }: { projects: Named[]; onError
         setState(s);
         if (s.phase === "sent") {
           const href = sentHref(s.sent, hashes);
-          toast(`「${s.plan.project.name}」에 시켰어요`, { tone: "success", timeout: 4000, ...(href ? { onClick: () => (location.hash = href) } : {}) });
+          toast(tt("workshop.dispatchCountdownToast", { name: s.plan.project.name }), { tone: "success", timeout: 4000, ...(href ? { onClick: () => (location.hash = href) } : {}) });
           setTimeout(() => {
             if (flow.current === f) close();
           }, 1600);

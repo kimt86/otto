@@ -35,6 +35,7 @@ import { useSessionOf } from "./sessions.tsx";
 import { TermKeys } from "./term-keys.tsx";
 import { isSwipeDown } from "./swipe.ts";
 import { KEYS, withCtrl } from "./terminal-screen.ts";
+import { t as tr, useT } from "./i18n.ts";
 
 const FONT_KEY = "otto.shell.font";
 const FONT_MIN = 9;
@@ -84,7 +85,7 @@ function loadCodingFont(): Promise<boolean> {
     () => {},
   );
   return fontCss
-    .then(() => document.fonts.load(`400 14px "${CODING_FONT}"`, "가a"))
+    .then(() => document.fonts.load(`400 14px "${CODING_FONT}"`, "가a")) // i18n-ignore 한글 글꼴을 미리 받는 표본 글
     .then((faces) => faces.length > 0)
     .catch(() => false);
 }
@@ -117,10 +118,10 @@ export function termTheme(): { background: string; foreground: string; cursor: s
 
 /** 머리 줄 오른쪽 상태 낱말(docs/design.md §4.1 — 이어짐 ink-3 · 끊김 인주) */
 export const STATUS_WORD: Record<ShellStatus, string> = {
-  connecting: "잇는 중",
-  open: "이어짐",
-  closed: "끊김",
-  exited: "끝남",
+  get connecting() { return tr("session.shellViewConnecting"); },
+  get open() { return tr("session.shellViewOpen"); },
+  get closed() { return tr("session.shellViewClosed"); },
+  get exited() { return tr("session.shellViewExited"); },
 };
 
 /**
@@ -129,13 +130,14 @@ export const STATUS_WORD: Record<ShellStatus, string> = {
  */
 export function shellNotice(status: ShellStatus, reason: string | null, host: string): { sentence: string; sub: string | null } | null {
   if (status === "open" || status === "connecting") return null;
-  if (status === "exited") return { sentence: "셸이 끝났어요.", sub: "새로 열면 같은 폴더에서 다시 시작해요." };
+  if (status === "exited") return { sentence: tr("session.shellViewExitedSentence"), sub: tr("session.shellViewExitedSub") };
   const r = reason ?? "";
-  if (/다른 창/.test(r)) return { sentence: "다른 창에서 이 셸을 이어 쓰고 있어요.", sub: "다시 이으면 이쪽으로 가져와요." };
-  if (/relay/i.test(r) && /끊겼/.test(r)) return { sentence: `${host} 와 연결이 끊겼어요.`, sub: "맥이 다시 붙으면 쓰던 셸에 그대로 이어져요." };
-  if (/relay/i.test(r)) return { sentence: `${host} 와 아직 이어지지 않았어요.`, sub: "맥이 깨어 있고 OTTO 가 붙어 있으면 바로 열려요." };
-  if (/닫혔/.test(r)) return { sentence: "셸이 닫혔어요.", sub: "다시 이으면 새로 열어요." };
-  return { sentence: "연결이 끊겼어요.", sub: "쓰던 셸은 맥에 남아 있어요." };
+  // core 가 보낸 까닭 글(한국어)을 가른다
+  if (/다른 창/.test(r)) return { sentence: tr("session.shellViewElsewhereSentence"), sub: tr("session.shellViewElsewhereSub") };
+  if (/relay/i.test(r) && /끊겼/.test(r)) return { sentence: tr("session.shellViewRelayLostSentence", { host }), sub: tr("session.shellViewRelayLostSub") };
+  if (/relay/i.test(r)) return { sentence: tr("session.shellViewRelayWaitSentence", { host }), sub: tr("session.shellViewRelayWaitSub") };
+  if (/닫혔/.test(r)) return { sentence: tr("session.shellViewShutSentence"), sub: tr("session.shellViewShutSub") };
+  return { sentence: tr("session.shellViewDropSentence"), sub: tr("session.shellViewDropSub") };
 }
 
 /** 머리 줄: ← 프로젝트 / 세션 / 터미널 + 상태 낱말. 이름을 누르면 돌아간다(대화로 · 창 내려 두기) */
@@ -153,10 +155,11 @@ export function ShellHead({
   backLabel: string;
   onBack: () => void;
 }) {
-  const down = backLabel === "내려 두기";
+  const t = useT();
+  const down = backLabel === t("session.shellDockMinimize");
   return (
     <header className="shv__head">
-      <button type="button" className="shv__back" onClick={onBack} aria-label={`${backLabel} — ${[project, session].filter(Boolean).join(" / ") || "터미널"}`}>
+      <button type="button" className="shv__back" onClick={onBack} aria-label={`${backLabel} — ${[project, session].filter(Boolean).join(" / ") || t("session.shellViewTerminal")}`}>
         {/* 떠 있는 창의 ← 는 「뒤로」가 아니라 「내려 두기」 — 같은 화살표를 아래로 돌려 뜻과 맞춘다(아이콘 열넷 밖은 만들지 않는다) */}
         <Icon name="back" size={20} className={down ? "shv__backicon shv__backicon--down" : "shv__backicon"} />
         <span className="shv__crumbs">
@@ -172,7 +175,7 @@ export function ShellHead({
               /
             </span>
           )}
-          <span className="shv__here">터미널</span>
+          <span className="shv__here">{t("session.shellViewTerminal")}</span>
         </span>
       </button>
       <span className={`t-label shv__state shv__state--${status}`} role="status">
@@ -202,9 +205,10 @@ export function ShellTools({
   /** 좁은 세션 옆 판에서 머리와 한 줄로 합쳤을 때: 「셸 끝내기」를 「끝내기」로(합친 줄에는 「닫기」가 없어 헷갈리지 않는다) */
   compact?: boolean;
 }) {
+  const t = useT();
   const zoom: WordLinkProps[] = [
-    { label: "−", ariaLabel: "글자 작게", onClick: () => onZoom(-1) },
-    { label: "＋", ariaLabel: "글자 크게", onClick: () => onZoom(1) },
+    { label: "−", ariaLabel: t("session.shellViewFontSmaller"), onClick: () => onZoom(-1) },
+    { label: "＋", ariaLabel: t("session.shellViewFontLarger"), onClick: () => onZoom(1) },
   ];
   return (
     <div className="shv__tools">
@@ -212,13 +216,13 @@ export function ShellTools({
       <div className="shv__words">
         <div className="shv__group shv__zoom">
           <span className="t-caption shv__zoomlabel" aria-hidden="true">
-            글자
+            {t("session.shellViewFont")}
           </span>
           <WordLinks items={zoom} className="shv__wordlist" />
         </div>
         {status === "open" && (
           <div className="shv__group">
-            <WordLink label={compact ? "끝내기" : "셸 끝내기"} ariaLabel="이 셸 끝내기" onClick={onKill} />
+            <WordLink label={compact ? t("session.shellViewEnd") : t("session.shellViewEndShell")} ariaLabel={t("session.shellViewEndShellAria")} onClick={onKill} />
           </div>
         )}
         {controls && <div className="shv__group shv__controls">{controls}</div>}
@@ -245,16 +249,17 @@ export function ShellNotice({
   onFresh: () => void;
   onBack: () => void;
 }) {
+  useT(); // 언어가 바뀌면 다시 그림
   if (status === "open") return null;
   if (status === "connecting")
     return (
       <div className="shv__notice shv__notice--wait">
-        <OttoDot state="thinking" size={10} label="잇는 중" />
+        <OttoDot state="thinking" size={10} label={tr("session.shellViewConnecting")} />
       </div>
     );
   const n = shellNotice(status, reason, host)!;
   const words: WordLinkProps[] = [
-    status === "exited" ? { label: "새 셸 열기", seal: true, onClick: onFresh } : { label: "다시 잇기", seal: true, onClick: onRetry },
+    status === "exited" ? { label: tr("session.shellViewNewShell"), seal: true, onClick: onFresh } : { label: tr("session.shellViewReconnect"), seal: true, onClick: onRetry },
     { label: backLabel, onClick: onBack },
   ];
   return (
@@ -277,6 +282,7 @@ interface Pick {
  * 단추를 누르는 순간 고른 것이 풀릴 수 있어(iOS) 고른 글은 selectionchange 때마다 적어 둔다.
  */
 export function ShellPick({ pick, font, onClose, onCopied }: { pick: Pick; font: number; onClose: () => void; onCopied: () => void }) {
+  useT();
   const body = useRef<HTMLDivElement>(null);
   const chosen = useRef("");
   useEffect(() => {
@@ -307,14 +313,14 @@ export function ShellPick({ pick, font, onClose, onCopied }: { pick: Pick; font:
     });
   };
   const words: WordLinkProps[] = [
-    { label: "복사", seal: true, ariaLabel: "고른 글 복사", onClick: () => copy(false) },
-    { label: "모두 복사", onClick: () => copy(true) },
-    { label: "닫기", onClick: onClose },
+    { label: tr("session.shellViewCopy"), seal: true, ariaLabel: tr("session.shellViewCopyAria"), onClick: () => copy(false) },
+    { label: tr("session.shellViewCopyAll"), onClick: () => copy(true) },
+    { label: tr("session.shellViewClose"), onClick: onClose },
   ];
   return (
-    <div className="shv__pick" role="dialog" aria-label="글 고르기" onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+    <div className="shv__pick" role="dialog" aria-label={tr("session.shellViewPick")} onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
       <div className="shv__pickbar">
-        <span className="t-caption shv__pickhint">손잡이로 넓혀 고르세요</span>
+        <span className="t-caption shv__pickhint">{tr("session.shellViewPickHint")}</span>
         <WordLinks items={words} className="shv__wordlist" />
       </div>
       <div className="shv__picktext" ref={body} style={{ fontSize: `${font}px` }}>
@@ -338,7 +344,7 @@ export function ShellView({
   controls,
   onError,
   onStatus,
-  backLabel = "대화로",
+  backLabel = tr("session.shellViewBackToChat"),
   place = "side",
 }: {
   host: string;
@@ -361,6 +367,7 @@ export function ShellView({
   /** 돌아가는 곳의 이름. 세션 옆 판은 「대화로」, 떠 있는 창은 「내려 두기」 */
   backLabel?: string;
 }) {
+  useT();
   const [touch] = useState(isTouch);
   const [line, setLine] = useState("");
   const [status, setStatus] = useState<ShellStatus>("connecting");
@@ -754,7 +761,7 @@ export function ShellView({
   return (
     <section
       className={`d-stage d-stage--paper shv shv--${place}${touch ? " shv--touch" : ""}${merged ? " shv--merged" : ""}`}
-      aria-label="터미널"
+      aria-label={tr("session.shellViewTerminal")}
       // 폰: 머리 줄을 아래로 밀면 돌아가기(머리의 ← 와 같은 일)
       onTouchStart={(e) => {
         const t = e.touches[0];
@@ -774,7 +781,7 @@ export function ShellView({
         <div className="shv__fill" ref={box} />
         {copied && (
           <span className="t-caption shv__copied" role="status">
-            복사함
+            {tr("session.shellViewCopied")}
           </span>
         )}
         {pick && <ShellPick pick={pick} font={font} onClose={() => setPick(null)} onCopied={flashCopied} />}
@@ -798,7 +805,7 @@ export function ShellView({
               autoCorrect="off"
               autoComplete="off"
               spellCheck={false}
-              aria-label="셸에 보낼 명령"
+              aria-label={tr("session.shellViewCommandAria")}
             />
           </label>
           <TermKeys

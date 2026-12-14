@@ -3,6 +3,7 @@
 //   확신이면 5초 셈(취소 가능) 뒤 첫 후보로 보냄, 확신이 없으면 후보(둘)를 단추로 보이고 누른 것으로 보냄.
 //   없는 이름이면 비슷한 이름을 단추로(누르면 그 프로젝트로 다시 고르기).
 // 타이머·fetch 는 주입(시험은 가짜 시계·가짜 fetch). 얼굴(dispatch-countdown.tsx·shell/desk.tsx)은 상태만 그린다.
+import { t } from "../i18n.ts";
 import { choiceOf, dispatchTo, type DispatchOption, type DispatchReply, type DispatchResult, type DispatchSent, type SimilarName } from "./projects-api.ts";
 
 /** 확신일 때 보내기 전 셈(초) */
@@ -46,11 +47,11 @@ export function projectIdOf(name: string, projects: { id: string; name: string; 
 
 /** 셈 문장: 「main 세션으로 보냅니다」 · 「새 세션으로 보냅니다」 · 「Aside 로 보냅니다」(docs/design.md §5.4) */
 export function sendSentence(o: DispatchOption): string {
-  if (o.target === "aside") return "Aside 로 보냅니다";
+  if (o.target === "aside") return t("workshop.dispatchModelToAside");
   // 「otto-ui · main」 → 「main 세션으로」(방·줄이 이미 그 프로젝트)
-  if (o.session) return `${o.session.name.replace(/^[^·]+ · /, "")} 세션으로 보냅니다`;
+  if (o.session) return t("workshop.dispatchModelToSession", { name: o.session.name.replace(/^[^·]+ · /, "") });
   const dir = o.newSession.cwd.split("/").filter(Boolean).pop();
-  return dir ? `새 세션(${dir})으로 보냅니다` : "새 세션으로 보냅니다";
+  return dir ? t("workshop.dispatchModelToNewDir", { dir }) : t("workshop.dispatchModelToNew");
 }
 
 export type DispatchState =
@@ -194,7 +195,7 @@ export function sentHref(sent: DispatchSent | null, hashes: { session: (h: strin
 
 /** 후보 설명 한 줄 */
 export function optionText(o: DispatchOption): string {
-  if (o.target === "aside") return "Aside 에 맡기기";
-  if (o.session) return `세션 「${o.session.name}」에 보내기`;
-  return "새 세션 띄워 보내기";
+  if (o.target === "aside") return t("workshop.dispatchModelOptAside");
+  if (o.session) return t("workshop.dispatchModelOptSession", { name: o.session.name });
+  return t("workshop.dispatchModelOptNew");
 }

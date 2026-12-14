@@ -15,11 +15,18 @@ import { sessionHash, sessionKey } from "../sessions.tsx";
 import { lastLineOf, shortAgo } from "./cc-home-model.ts";
 import { matchesQuery } from "./list-model.ts";
 import { sessionOwnTitle } from "./session-header.tsx";
+import { t, useT } from "../i18n.ts";
 import "./session-switch.css";
 
 /** 상태 점(사실만 — O-30): ask = 승인·질문 카드 기다림 · error = 오류 · working = 일하는 중 · rest = 쉬는 중 · ended = 끝 */
 export type SwitchMark = "ask" | "error" | "working" | "rest" | "ended";
-export const MARK_WORD: Record<SwitchMark, string> = { ask: "승인 기다림", error: "오류", working: "도는 중", rest: "쉬는 중", ended: "끝남" };
+export const MARK_WORD: Record<SwitchMark, string> = {
+  get ask() { return t("session.sessionSwitchMarkAsk"); },
+  get error() { return t("session.sessionSwitchMarkError"); },
+  get working() { return t("session.sessionSwitchMarkWorking"); },
+  get rest() { return t("session.sessionSwitchMarkRest"); },
+  get ended() { return t("session.sessionSwitchMarkEnded"); },
+};
 
 export interface SwitchRow {
   key: string;
@@ -146,6 +153,7 @@ export function SessionSwitch({
   onClose: () => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const { found, busy } = useFound(open, query, onError);
@@ -184,15 +192,15 @@ export function SessionSwitch({
   };
 
   const q = query.trim();
-  const note = rows.length === 0 ? (found === null || busy ? "찾는 중…" : q ? `「${q}」에 맞는 세션이 없어요` : "최근 7일 안에 움직인 세션이 없어요") : q ? `모든 세션에서 찾음 · ${rows.length}${rows.length >= SWITCH_LIMIT ? "+" : ""}` : "최근 7일 · 최근 순";
+  const note = rows.length === 0 ? (found === null || busy ? t("session.sessionSwitchFinding") : q ? t("session.sessionSwitchNoMatch", { q }) : t("session.sessionSwitchNoRecent")) : q ? t("session.sessionSwitchFound", { n: `${rows.length}${rows.length >= SWITCH_LIMIT ? "+" : ""}` }) : t("session.sessionSwitchRecent");
   const body = (
     <div className="ccs-switch">
       <input
         ref={input}
         className="ccs-switch__find"
         type="search"
-        placeholder="세션·프로젝트 찾기"
-        aria-label="세션 찾기"
+        placeholder={t("session.sessionSwitchPlaceholder")}
+        aria-label={t("session.sessionSwitchFindAria")}
         aria-controls="ccs-switch-list"
         aria-activedescendant={rows[active] ? `ccs-switch-${active}` : undefined}
         value={query}
@@ -205,7 +213,7 @@ export function SessionSwitch({
       <p className="ccs-switch__note t-caption" aria-live="polite">
         {note}
       </p>
-      <ul className="ccs-switch__list" id="ccs-switch-list" role="listbox" aria-label="세션" ref={list}>
+      <ul className="ccs-switch__list" id="ccs-switch-list" role="listbox" aria-label={t("session.sessionSwitchListAria")} ref={list}>
         {rows.map((r, i) => (
           <li key={r.key} role="option" id={`ccs-switch-${i}`} aria-selected={i === active} aria-current={r.current ? "page" : undefined} data-i={i}>
             <a
@@ -220,7 +228,7 @@ export function SessionSwitch({
             >
               <span className={`ccs-switch__dot ccs-switch__dot--${r.mark}`} role="img" aria-label={MARK_WORD[r.mark]} />
               <span className="ccs-switch__title">{r.title}</span>
-              <span className="ccs-switch__when">{r.current ? "지금" : r.when}</span>
+              <span className="ccs-switch__when">{r.current ? t("session.sessionSwitchNow") : r.when}</span>
               <span className="ccs-switch__last">
                 {r.project && <span className="ccs-switch__proj">{r.project}</span>}
                 {r.project && " · "}
@@ -235,7 +243,7 @@ export function SessionSwitch({
 
   if (narrow)
     return (
-      <Sheet open={open} onClose={onClose} eyebrow="세션 바꾸기" title="어느 세션으로 갈까요" detent="full" within>
+      <Sheet open={open} onClose={onClose} eyebrow={t("session.sessionSwitchEyebrow")} title={t("session.sessionSwitchTitle")} detent="full" within>
         {body}
       </Sheet>
     );
@@ -260,6 +268,7 @@ function SwitchPopover({
   onNav: (key: string) => boolean;
   children: ReactNode;
 }) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -279,8 +288,8 @@ function SwitchPopover({
   useEffect(() => {
     const steer = (e: globalThis.KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
-      const t = e.target as Node | null;
-      if (t && box.current?.contains(t)) return;
+      const target = e.target as Node | null;
+      if (target && box.current?.contains(target)) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -296,10 +305,10 @@ function SwitchPopover({
   }, [input]);
   useEffect(() => {
     const down = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (box.current?.contains(t)) return;
+      const target = e.target as Node;
+      if (box.current?.contains(target)) return;
       // 이름을 다시 누르면 머리 단추가 닫는다(여기서 닫으면 바로 다시 열린다)
-      if ((t as Element).closest?.(".ccs-head__switch")) return;
+      if ((target as Element).closest?.(".ccs-head__switch")) return;
       onClose();
     };
     const key = (e: globalThis.KeyboardEvent) => e.key === "Escape" && onClose();
@@ -311,7 +320,7 @@ function SwitchPopover({
     };
   }, [onClose]);
   const pop = (
-    <div className="ccs-switch-pop" role="dialog" aria-label="세션 바꾸기" ref={box} style={at ? { left: at.left, top: at.top } : { visibility: "hidden" }}>
+    <div className="ccs-switch-pop" role="dialog" aria-label={t("session.sessionSwitchEyebrow")} ref={box} style={at ? { left: at.left, top: at.top } : { visibility: "hidden" }}>
       {children}
     </div>
   );

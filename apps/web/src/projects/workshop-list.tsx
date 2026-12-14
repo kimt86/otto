@@ -14,6 +14,7 @@ import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/
 import { fillLine } from "../shell/line-events.ts";
 import { projectsApi, type GoalBrief, type ProjectBoard, type ProjectView } from "./projects-api.ts";
 import { listOf, projectHash } from "./room-model.ts";
+import { t as tt, useT } from "../i18n.ts";
 import "../tasks.css";
 import "./workshop.css";
 
@@ -24,10 +25,10 @@ const DAY = 24 * HOUR;
 export function agoWord(at: number | null, now: number): string {
   if (!at) return "";
   const d = Math.max(0, now - at);
-  if (d < 60_000) return "방금";
-  if (d < HOUR) return `${Math.floor(d / 60_000)}분 전`;
-  if (d < DAY) return `${Math.floor(d / HOUR)}시간 전`;
-  return `${Math.floor(d / DAY)}일 전`;
+  if (d < 60_000) return tt("workshop.workshopListJustNow");
+  if (d < HOUR) return tt("workshop.workshopListMinAgo", { n: Math.floor(d / 60_000) });
+  if (d < DAY) return tt("workshop.workshopListHourAgo", { n: Math.floor(d / HOUR) });
+  return tt("workshop.workshopListDayAgo", { n: Math.floor(d / DAY) });
 }
 
 export interface ProjectGroups {
@@ -51,7 +52,7 @@ export function groupProjects(board: ProjectBoard | null, now: number): ProjectG
 /** 줄 아래 caption: 「세션 2 · 승인 기다림 1 · 도는 중 1 · 2시간 전」 */
 export function projectMeta(p: ProjectView, now: number): string {
   const live = p.sessions.filter((s) => s.state !== "ended").length;
-  return [live ? `세션 ${live}` : "", p.approvals ? `승인 기다림 ${p.approvals}` : "", p.counts.working ? `도는 중 ${p.counts.working}` : "", agoWord(p.lastAt, now)].filter(Boolean).join(" · ");
+  return [live ? tt("workshop.workshopListSessions", { count: live }) : "", p.approvals ? tt("workshop.workshopListApprovals", { n: p.approvals }) : "", p.counts.working ? tt("workshop.workshopListRunning", { n: p.counts.working }) : "", agoWord(p.lastAt, now)].filter(Boolean).join(" · ");
 }
 
 /** 한 문장: 「지금 상황」 첫 문장(받아 둔 것) → 지금 하는 일 → 요약 첫 줄 */
@@ -110,6 +111,7 @@ export interface ListViewProps {
 
 /** 작업실 목록(그리기만) */
 export function ProjectListView({ board, now, goals = null, current = null, onCreate, onUnarchive }: ListViewProps) {
+  const t = useT();
   const [vault, setVault] = useState(false);
   // J/K 프로젝트 줄(O-38)
   useRovingList(".ws-list", { items: "a.ws-proj__in, a.ws-quiet__name" });
@@ -120,9 +122,9 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
     <WordLinks
       className="ws-list__foot"
       items={[
-        { label: "심부름", href: "#/errands" },
-        ...(archived.length ? [{ label: vault ? "보관함 접기" : `보관함 ${archived.length}`, onClick: () => setVault((v) => !v), ...(vault ? { current: true } : {}) }] : []),
-        ...(onCreate ? [{ label: "+ 프로젝트", onClick: onCreate }] : []),
+        { label: t("workshop.workshopListErrands"), href: "#/errands" },
+        ...(archived.length ? [{ label: vault ? t("workshop.workshopListVaultHide") : t("workshop.workshopListVaultN", { n: archived.length }), onClick: () => setVault((v) => !v), ...(vault ? { current: true } : {}) }] : []),
+        ...(onCreate ? [{ label: t("workshop.workshopListAddProject"), onClick: onCreate }] : []),
       ]}
     />
   );
@@ -130,27 +132,27 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
     <div className="ws-list" data-ready={board ? "1" : "0"}>
       <header className="ws-list__head">
         <div className="ws-list__top">
-          <p className="t-label ws-list__eyebrow">{board && total ? `프로젝트 ${total}` : "프로젝트"}</p>
+          <p className="t-label ws-list__eyebrow">{board && total ? t("workshop.workshopListProjectsN", { n: total }) : t("workshop.workshopListProjects")}</p>
           {/* 「모든 세션」은 머리로(O-47 — 맨 아래에만 있어 폰에서 스크롤 끝까지 가야 했다) */}
-          <WordLinks className="ws-list__acts" items={[{ label: "모든 세션", href: "#/workshop/sessions" }, ...(onCreate ? [{ label: "+ 새 프로젝트", onClick: onCreate }] : [])]} />
+          <WordLinks className="ws-list__acts" items={[{ label: t("workshop.workshopListAllSessions"), href: "#/workshop/sessions" }, ...(onCreate ? [{ label: t("workshop.workshopListNewProjectLink"), onClick: onCreate }] : [])]} />
         </div>
-        <h1 className="t-display ws-list__title">작업실</h1>
+        <h1 className="t-display ws-list__title">{t("workshop.workshopListTitle")}</h1>
       </header>
       {!board ? null : !total ? (
         <EmptyLine
           big
-          sentence="아직 벌인 일이 없어요."
-          sub="저장소에서 세션을 띄우면 저절로 생겨요."
-          {...(onCreate ? { action: <WordLink label="새 프로젝트 만들기" onClick={onCreate} /> } : {})}
-          examples={["오토야, 이사 준비 프로젝트 만들어"]}
-          onExample={(t) => fillLine(t)}
+          sentence={t("workshop.workshopListEmpty")}
+          sub={t("workshop.workshopListEmptySub")}
+          {...(onCreate ? { action: <WordLink label={t("workshop.workshopListCreateLink")} onClick={onCreate} /> } : {})}
+          examples={[t("workshop.workshopListExample")]}
+          onExample={(x) => fillLine(x)}
         />
       ) : (
         <>
           {g.moving.length > 0 && (
             <section className="ws-group" aria-labelledby="ws-g-moving">
               <h2 className="t-label ws-group__label" id="ws-g-moving">
-                움직이는 것
+                {t("workshop.workshopListMoving")}
               </h2>
               <ul className="ws-group__list">
                 {g.moving.map((p) => (
@@ -162,7 +164,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
           {g.quiet.length > 0 && (
             <section className="ws-group ws-quiet" aria-labelledby="ws-g-quiet">
               <h2 className="t-label ws-group__label" id="ws-g-quiet">
-                조용한 것
+                {t("workshop.workshopListQuiet")}
               </h2>
               <ul className="ws-quiet__list">
                 {g.quiet.map((p) => (
@@ -176,7 +178,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
       {board && vault && archived.length > 0 && (
         <section className="ws-group ws-vault" aria-labelledby="ws-g-vault">
           <h2 className="t-label ws-group__label" id="ws-g-vault">
-            보관함
+            {t("workshop.workshopListVault")}
           </h2>
           <ul className="ws-quiet__list">
             {archived.map((p) => (
@@ -184,7 +186,7 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
                 <a className="ws-quiet__name t-ui" href={projectHash(p.id)}>
                   {p.name}
                 </a>
-                {onUnarchive && <WordLink label="되살리기" onClick={() => onUnarchive(p.id)} />}
+                {onUnarchive && <WordLink label={t("workshop.workshopListRestore")} onClick={() => onUnarchive(p.id)} />}
               </li>
             ))}
           </ul>
@@ -228,6 +230,7 @@ const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? "";
 
 /** 직접 만들기 시트: 이름 + (있으면) 저장소 폴더. 밑줄형 칸 둘과 주 단추 하나. 폴더는 맥이 아는 폴더 목록에서 고르거나 직접 쓴다 */
 export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }: { open: boolean; hosts: CcHost[]; onClose: () => void; onCreated: (p: ProjectView) => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [name, setName] = useState("");
   const [host, setHost] = useState("");
   const [dir, setDir] = useState("");
@@ -265,13 +268,13 @@ export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }:
     }
   };
   return (
-    <Sheet open={open} onClose={onClose} eyebrow="작업실" title="새 프로젝트" detent="half">
+    <Sheet open={open} onClose={onClose} eyebrow={t("workshop.workshopListEyebrow")} title={t("workshop.workshopListNewProject")} detent="half">
       <form className="ws-form" onSubmit={(e) => void submit(e)}>
-        <Field label="이름" value={name} onChange={setName} serif autoFocus />
+        <Field label={t("workshop.workshopListName")} value={name} onChange={setName} serif autoFocus />
         <div>
-          <Field label="저장소 폴더" value={dir} onChange={setDir} placeholder="찾기 또는 ~/Projects/…" note="없어도 돼요. 세션을 띄우면 저절로 붙어요." />
+          <Field label={t("workshop.workshopListRepoFolder")} value={dir} onChange={setDir} placeholder={t("workshop.workshopListSearch")} note={t("workshop.workshopListRepoNote")} />
           {choices.length > 0 && (
-            <ul className="tasks-folders ws-form__folders" aria-label="폴더 목록">
+            <ul className="tasks-folders ws-form__folders" aria-label={t("workshop.workshopListFolders")}>
               {choices.map((f) => (
                 <li key={f.path}>
                   <button
@@ -284,7 +287,7 @@ export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }:
                     }}
                   >
                     <span className="tasks-folder__path">{shortPath(f.path)}</span>
-                    {f.recent && <span className="tasks-folder__tag t-caption">최근</span>}
+                    {f.recent && <span className="tasks-folder__tag t-caption">{t("workshop.workshopListRecent")}</span>}
                   </button>
                 </li>
               ))}
@@ -292,7 +295,7 @@ export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }:
           )}
         </div>
         {hosts.length > 1 && (
-          <p className="ws-form__hosts" role="radiogroup" aria-label="어느 맥">
+          <p className="ws-form__hosts" role="radiogroup" aria-label={t("workshop.workshopListWhichMac")}>
             {hosts.map((h, i) => (
               <Fragment key={h.name}>
                 {i > 0 && <span aria-hidden="true"> · </span>}
@@ -303,7 +306,7 @@ export function CreateProjectSheet({ open, hosts, onClose, onCreated, onError }:
         )}
         <div className="ws-form__end">
           <Button type="submit" busy={busy} disabled={!name.trim()}>
-            만들기
+            {t("workshop.workshopListCreate")}
           </Button>
         </div>
       </form>

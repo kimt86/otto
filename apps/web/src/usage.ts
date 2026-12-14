@@ -1,6 +1,7 @@
 // 사용량 글자 만들기(순수 함수). 초기화까지 남은 시간, 토큰 수, 경고 단계, 앱 맨 아래 사용량 줄.
 import { localDayNumber, wallClock } from "@otto/shared/tz";
 import type { UsageStatus } from "./api.ts";
+import { t } from "./i18n.ts";
 
 /** 초기화까지 남은 시간: "2일 7시간", "2시간 50분", "12분", "1분 안". 지났으면 null. */
 export function untilText(resetsAt: string, now: number): string | null {
@@ -9,10 +10,10 @@ export function untilText(resetsAt: string, now: number): string | null {
   const d = Math.floor(left / 86400);
   const h = Math.floor((left % 86400) / 3600);
   const m = Math.floor((left % 3600) / 60);
-  if (d > 0) return h > 0 ? `${d}일 ${h}시간` : `${d}일`;
-  if (h > 0) return m > 0 ? `${h}시간 ${m}분` : `${h}시간`;
-  if (m > 0) return `${m}분`;
-  return "1분 안";
+  if (d > 0) return h > 0 ? t("workshop.usageUntilDH", { d, h }) : t("workshop.usageUntilD", { d });
+  if (h > 0) return m > 0 ? t("workshop.usageUntilHM", { h, m }) : t("workshop.usageUntilH", { h });
+  if (m > 0) return t("workshop.usageUntilM", { m });
+  return t("workshop.usageUntilSoon");
 }
 
 /** 466171 → "466k", 1000000 → "1M", 200000 → "200k" */
@@ -38,11 +39,14 @@ export function barStage(percent: number): Exclude<BarStage, "unknown"> {
 /** 주인 시간대 시각 "14:05", 오늘이 아니면 "10/19 14:05" */
 export function clockText(iso: string, now: number): string {
   const kst = (ms: number) => wallClock(ms).toISOString();
-  const t = kst(Date.parse(iso));
-  const hm = t.slice(11, 16);
-  if (t.slice(0, 10) === kst(now).slice(0, 10)) return hm;
-  return `${Number(t.slice(5, 7))}/${Number(t.slice(8, 10))} ${hm}`;
+  const w = kst(Date.parse(iso));
+  const hm = w.slice(11, 16);
+  if (w.slice(0, 10) === kst(now).slice(0, 10)) return hm;
+  return `${Number(w.slice(5, 7))}/${Number(w.slice(8, 10))} ${hm}`;
 }
+
+/** 요일 짧은 이름(일요일 = 0) */
+const weekday = (i: number) => t("workshop.usageWeekdays").split(",")[i] ?? "";
 
 /**
  * 초기화 시각(한국 시각, 사람이 읽는 꼴): 「오늘 오후 4:20」 · 「내일 오전 9:00」 · 「11/19(목) 오전 9:00」.
@@ -56,8 +60,9 @@ export function resetClock(iso: string, now: number): string | null {
   const diff = day(ms) - day(now);
   const h = k.getUTCHours();
   const m = k.getUTCMinutes();
-  const clock = `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")}`;
-  const date = diff === 0 ? "오늘" : diff === 1 ? "내일" : `${k.getUTCMonth() + 1}/${k.getUTCDate()}(${"일월화수목금토"[k.getUTCDay()]})`;
+  const hm = { h: h % 12 === 0 ? 12 : h % 12, mm: String(m).padStart(2, "0") };
+  const clock = h < 12 ? t("workshop.usageAm", hm) : t("workshop.usagePm", hm);
+  const date = diff === 0 ? t("workshop.usageToday") : diff === 1 ? t("workshop.usageTomorrow") : t("workshop.usageMonthDay", { m: k.getUTCMonth() + 1, d: k.getUTCDate(), dow: weekday(k.getUTCDay()) });
   return `${date} ${clock}`;
 }
 
@@ -73,13 +78,14 @@ export function resetShort(iso: string, now: number): string | null {
   const diff = day(ms) - day(now);
   const hm = `${k.getUTCHours()}:${String(k.getUTCMinutes()).padStart(2, "0")}`;
   if (diff <= 0) return hm;
-  if (diff === 1) return `내일 ${hm}`;
-  if (diff < 7) return `${"일월화수목금토"[k.getUTCDay()]} ${hm}`;
+  if (diff === 1) return t("workshop.usageShortTomorrow", { hm });
+  if (diff < 7) return `${weekday(k.getUTCDay())} ${hm}`;
   return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${hm}`;
 }
 
 export interface BarWindow {
-  label: "5시간" | "7일";
+  /** 「5시간」·「7일」(지금 언어 — usageWindowLabel) */
+  label: string;
   /** "42%" 또는 "확인 안 됨" */
   text: string;
   stage: BarStage;
@@ -115,15 +121,15 @@ export interface BarModel {
 export function usageBar(s: UsageStatus | null, o: { now: number; failed: boolean }): BarModel {
   const loading = !s && !o.failed;
   const win = (label: BarWindow["label"], w: UsageStatus["fiveHour"]): BarWindow => {
-    if (loading) return { label, text: "…", stage: "unknown", percent: null, reset: null, until: null, resetAt: null, resetShort: null, title: `${label} 사용량 불러오는 중` };
+    if (loading) return { label, text: "…", stage: "unknown", percent: null, reset: null, until: null, resetAt: null, resetShort: null, title: t("workshop.usageLoadingTitle", { label }) };
     const until = w?.resetsAt ? untilText(w.resetsAt, o.now) : null;
     const past = !!w?.resetsAt && until === null;
     if (o.failed || !w || past) {
-      const why = o.failed ? "core 에서 못 읽음" : past ? `${clockText(w!.resetsAt!, o.now)} 초기화 뒤 새 값 없음` : "Claude Code 상태줄 값을 아직 못 받음";
-      return { label, text: "확인 안 됨", stage: "unknown", percent: null, reset: null, until: null, resetAt: null, resetShort: null, title: `${label} 사용량 확인 안 됨 — ${why}` };
+      const why = o.failed ? t("workshop.usageWhyFailed") : past ? t("workshop.usageWhyPast", { clock: clockText(w!.resetsAt!, o.now) }) : t("workshop.usageWhyNone");
+      return { label, text: t("workshop.usageUnknown"), stage: "unknown", percent: null, reset: null, until: null, resetAt: null, resetShort: null, title: t("workshop.usageUnknownTitle", { label, why }) };
     }
     const pct = Math.round(w.percent);
-    const reset = until ? `${until} 뒤 초기화` : null;
+    const reset = until ? t("workshop.usageResetIn", { until }) : null;
     const resetAt = until && w.resetsAt ? resetClock(w.resetsAt, o.now) : null;
     const resetShortText = until && w.resetsAt ? resetShort(w.resetsAt, o.now) : null;
     return {
@@ -138,14 +144,16 @@ export function usageBar(s: UsageStatus | null, o: { now: number; failed: boolea
       title: [`${label} ${pct}%`, reset].filter(Boolean).join(", "),
     };
   };
-  const windows = s?.noFiveHour ? [win("7일", s.sevenDay)] : [win("5시간", s?.fiveHour ?? null)];
-  if (!s?.noFiveHour && s?.sevenDay) windows.push(win("7일", s.sevenDay));
+  const w5 = t("workshop.usageWin5h");
+  const w7 = t("workshop.usageWin7d");
+  const windows = s?.noFiveHour ? [win(w7, s.sevenDay)] : [win(w5, s?.fiveHour ?? null)];
+  if (!s?.noFiveHour && s?.sevenDay) windows.push(win(w7, s.sevenDay));
   // 아는 칸 중 가장 높은 단계(모두 모르면 unknown)
   const stage = windows.reduce<BarStage>((a, w) => (RANK[w.stage] > RANK[a] ? w.stage : a), "unknown");
   const allKnown = windows.every((w) => w.stage !== "unknown");
   const at = s?.at ? clockText(s.at, o.now) : null;
-  const time = loading ? "" : allKnown && at ? `${at} 기준` : at ? `마지막 갱신 ${at}` : "갱신 기록 없음";
-  const label = ["Claude 사용량", ...windows.map((w) => `${w.label} ${w.text}`), time].filter(Boolean).join(", ");
+  const time = loading ? "" : allKnown && at ? t("workshop.usageAsOf", { at }) : at ? t("workshop.usageLastUpdated", { at }) : t("workshop.usageNoUpdates");
+  const label = [t("workshop.usageClaude"), ...windows.map((w) => `${w.label} ${w.text}`), time].filter(Boolean).join(", ");
   return { windows, stage, time, label };
 }
 
@@ -172,10 +180,15 @@ export interface CreditsChip {
 export function creditsChip(s: UsageStatus | null): CreditsChip | null {
   const c = s?.credits;
   if (!c || !c.enabled || c.usedMinor === null) return null;
-  const text = `크레딧 ${moneyText(c.usedMinor, c.currency)}`;
-  const limit = c.limitMinor === null ? "한도 없음" : `/ ${moneyText(c.limitMinor, c.currency)}`;
+  const text = t("workshop.usageCredits", { money: moneyText(c.usedMinor, c.currency) });
+  const limit = c.limitMinor === null ? t("workshop.usageNoLimit") : `/ ${moneyText(c.limitMinor, c.currency)}`;
   const active = (s?.sevenDay?.percent ?? 0) >= 100;
-  const title = [`이번 달 사용량 크레딧 지출 ${moneyText(c.usedMinor, c.currency)}`, c.limitMinor === null ? "월 한도 없음" : `월 한도 ${moneyText(c.limitMinor, c.currency)}`, active ? "7일 상한이 다 차 크레딧으로 도는 중(추정)" : "", "남은 잔액은 claude.ai 설정에서"]
+  const title = [
+    t("workshop.usageCreditsSpent", { money: moneyText(c.usedMinor, c.currency) }),
+    c.limitMinor === null ? t("workshop.usageNoMonthly") : t("workshop.usageMonthly", { money: moneyText(c.limitMinor, c.currency) }),
+    active ? t("workshop.usageCreditsActive") : "",
+    t("workshop.usageBalanceWhere"),
+  ]
     .filter(Boolean)
     .join(", ");
   return { text, limit, active, title };
@@ -201,16 +214,16 @@ export interface RingModel {
  */
 export function usageRing(s: UsageStatus | null, o: { now: number; failed: boolean }): RingModel {
   const m = usageBar(s, o);
-  const seven = m.windows.find((w) => w.label === "7일") ?? null;
+  const seven = m.windows.find((w) => w.label === t("workshop.usageWin7d")) ?? null;
   // 11-18: 남은 시간 대신 초기화 시각(「5시간 오늘 오후 2:13 초기화」)
-  const resets = m.windows.filter((w) => w.resetAt).map((w) => `${w.label} ${w.resetAt} 초기화`);
-  const title = [`사용량 ${m.windows.map((w) => `${w.label} ${w.text}`).join(", ")}`, ...resets, m.time].filter(Boolean).join(" — ");
+  const resets = m.windows.filter((w) => w.resetAt).map((w) => t("workshop.usageWinResetsAt", { label: w.label, when: w.resetAt! }));
+  const title = [t("workshop.usageRingTitle", { list: m.windows.map((w) => `${w.label} ${w.text}`).join(", ") }), ...resets, m.time].filter(Boolean).join(" — ");
   return {
     percent: seven?.percent ?? null,
     stage: seven?.stage ?? "unknown",
     title,
     time: m.time,
-    windows: m.windows.map((w) => ({ label: w.label, text: w.text === "확인 안 됨" ? "?" : w.text, stage: w.stage, percent: w.percent, resetAt: w.resetAt, short: w.resetShort })),
+    windows: m.windows.map((w) => ({ label: w.label, text: w.text === t("workshop.usageUnknown") ? "?" : w.text, stage: w.stage, percent: w.percent, resetAt: w.resetAt, short: w.resetShort })),
   };
 }
 
@@ -238,14 +251,16 @@ export function usageGlance(s: UsageStatus | null, o: { now: number; failed: boo
   const known = m.windows.filter((w) => w.percent !== null);
   const top = known.reduce<BarWindow | null>((a, w) => (!a || (w.percent ?? 0) > (a.percent ?? 0) ? w : a), null);
   const loading = !s && !o.failed;
-  const text = loading ? "…" : known.length ? m.windows.map((w) => `${w.label} ${w.text}`).join(" · ") : "확인 안 됨";
-  const parts = m.windows.map((w) => (w.percent === null ? `${w.label} ${w.text}` : `${w.label} ${w.text}${w.resetShort ? `, ${w.resetShort} 초기화` : ""}`));
+  const text = loading ? "…" : known.length ? m.windows.map((w) => `${w.label} ${w.text}`).join(" · ") : t("workshop.usageUnknown");
+  const parts = m.windows.map((w) => (w.percent === null || !w.resetShort ? `${w.label} ${w.text}` : t("workshop.usageWinWithReset", { label: w.label, text: w.text, short: w.resetShort })));
   const pct = (w: { percent: number; resetsAt?: string } | null) => (w ? `${Math.round(w.percent)}%` : "?");
-  const others = (s?.accounts ?? []).filter((a) => !a.current).map((a) => `${a.email.split("@")[0]} ${a.noFiveHour ? "" : `5시간 ${pct(a.fiveHour)} · `}7일 ${pct(a.sevenDay)}`);
+  const w5 = t("workshop.usageWin5h");
+  const w7 = t("workshop.usageWin7d");
+  const others = (s?.accounts ?? []).filter((a) => !a.current).map((a) => `${a.email.split("@")[0]} ${a.noFiveHour ? "" : `${w5} ${pct(a.fiveHour)} · `}${w7} ${pct(a.sevenDay)}`);
   const cur = (s?.accounts?.length ?? 0) > 1 ? s!.accounts!.find((a) => a.current) : undefined;
-  const title = [`사용량${cur ? `(${cur.email.split("@")[0]})` : ""} ${parts.join(" · ")}`, ...(others.length ? [`다른 계정 ${others.join(" / ")}`] : []), m.time].filter(Boolean).join(" — ");
+  const title = [t("workshop.usageGlanceTitle", { who: cur ? `(${cur.email.split("@")[0]})` : "", parts: parts.join(" · ") }), ...(others.length ? [t("workshop.usageOtherAccounts", { list: others.join(" / ") })] : []), m.time].filter(Boolean).join(" — ");
   const clocks = known.map((w) => w.resetShort).filter((c): c is string => !!c);
-  const reset = clocks.length ? `초기화 ${clocks.join(" · ")}` : "";
-  const short = top ? `${top.label} ${top.text}${top.resetShort ? ` · ${top.resetShort} 초기화` : ""}` : text;
+  const reset = clocks.length ? t("workshop.usageResetsList", { clocks: clocks.join(" · ") }) : "";
+  const short = top ? (top.resetShort ? t("workshop.usageShort", { label: top.label, text: top.text, short: top.resetShort }) : `${top.label} ${top.text}`) : text;
   return { percent: top?.percent ?? null, stage: top?.stage ?? "unknown", text, reset, short, title };
 }

@@ -26,6 +26,7 @@ import { useCommands } from "./use-commands.ts";
 import { sendBlock, sentPreview } from "./send-rules.ts";
 import { DictateButton } from "../dictate-button.tsx";
 import { VoiceToggle } from "../voice/voice-toggle.tsx";
+import { t, useT } from "../i18n.ts";
 
 interface Attached {
   id: string;
@@ -52,13 +53,14 @@ export function AttachList({
   onRemoveImage: (id: string) => void;
   onRemoveFile: (id: string) => void;
 }) {
+  // 부르는 쪽(PromptComposer)이 useT 로 다시 그린다 — 시험이 함수로 바로 부르므로 훅을 쓰지 않는다
   if (!images.length && !files.length) return null;
   return (
     <div className="ccs-composer__thumbs">
       {images.map((im) => (
         <span key={im.id} className="ccs-composer__thumb">
           <img src={im.preview} alt="" />
-          <button type="button" onClick={() => onRemoveImage(im.id)} aria-label="사진 빼기">
+          <button type="button" onClick={() => onRemoveImage(im.id)} aria-label={t("session.composerRemovePhoto")}>
             ×
           </button>
         </span>
@@ -70,7 +72,7 @@ export function AttachList({
           </span>
           <span className="ccs-composer__chip-name">{middleEllipsis(p.file.name)}</span>
           <span className="ccs-composer__chip-size">{formatSize(p.size)}</span>
-          <button type="button" onClick={() => onRemoveFile(p.id)} aria-label={`${p.file.name} 빼기`}>
+          <button type="button" onClick={() => onRemoveFile(p.id)} aria-label={t("session.composerRemoveFile", { name: p.file.name })}>
             ×
           </button>
         </span>
@@ -93,6 +95,7 @@ export function PromptComposer({
   onSent: () => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   // 쓰다 만 글은 세션마다 남긴다(탭을 옮겨도 — drafts.ts, 폰 SessionComposer 와 같은 자리)
   const [text, setText] = useDraft(`cc:${s.host}/${s.sessionId}`);
   const [images, setImages] = useState<Attached[]>([]);
@@ -176,15 +179,15 @@ export function PromptComposer({
       await api.ccInterrupt(s.host, s.sessionId);
       setStoppedAt(s.stateAt);
       live?.markStopped();
-      toast(after === "cancel" ? "보낸 지시를 취소했습니다" : "멈췄습니다", {
+      toast(after === "cancel" ? t("session.composerCancelled") : t("session.composerStopped"), {
         tone: "info",
-        body: after === "cancel" ? "Claude가 막 시작한 일을 멈췄습니다." : "하던 일을 멈추라고 보냈습니다.",
+        body: after === "cancel" ? t("session.composerCancelledBody") : t("session.composerStoppedBody"),
         timeout: 3500,
       });
       onSent();
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else toast(after === "cancel" ? "취소하지 못했습니다" : "멈추지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+      else toast(after === "cancel" ? t("session.composerCancelFailed") : t("session.composerStopFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
     }
   };
 
@@ -213,7 +216,7 @@ export function PromptComposer({
       // 보낸 뒤에는 그 추천을 지운다(원문 5절)
       if (live?.status.kind === "ok" && live.status.live.suggestion) setDismissed(live.status.live.suggestion);
       live?.refresh();
-      toast("보냈습니다", { tone: "success", body: sentPreview(sent, attached), timeout: 7000, action: { label: "취소", onClick: () => void interrupt("cancel") } });
+      toast(t("session.composerSent"), { tone: "success", body: sentPreview(sent, attached), timeout: 7000, action: { label: t("session.composerCancel"), onClick: () => void interrupt("cancel") } });
       onSent();
     } catch (e) {
       fail(e);
@@ -244,14 +247,14 @@ export function PromptComposer({
 
   /** 슬래시 목록에서 고른 것 넣기: `/이름 ` 만 넣고 보내지 않는다 */
   const pick = (m: SlashMatch) => {
-    const t = insertText(m.item);
-    setText(t);
+    const ins = insertText(m.item);
+    setText(ins);
     setSlashClosed(null);
     requestAnimationFrame(() => {
       const el = ref.current;
       if (!el) return;
       el.focus();
-      el.setSelectionRange(t.length, t.length);
+      el.setSelectionRange(ins.length, ins.length);
     });
   };
 
@@ -293,7 +296,7 @@ export function PromptComposer({
       <div className={`ccs-composer__box${dropping ? " ccs-composer__box--drop" : ""}`}>
         {dropping && (
           <div className="ccs-composer__drop" aria-hidden="true">
-            여기에 놓으면 첨부합니다
+            {t("session.composerDropHere")}
           </div>
         )}
         {listOpen && <SlashList matches={matches} active={at} status={cmds.status} q={q ?? ""} onPick={pick} onHover={setActive} />}
@@ -308,8 +311,8 @@ export function PromptComposer({
           <button
             type="button"
             className="ccs-composer__icon"
-            aria-label={full ? "더 붙일 수 없습니다(사진 4장, 파일 3개)" : "첨부 (사진 4장, 파일 3개, 파일 하나 25MB)"}
-            title={full ? "더 붙일 수 없습니다" : "첨부"}
+            aria-label={full ? t("session.composerAttachFull") : t("session.composerAttachAria")}
+            title={full ? t("session.composerAttachFullTitle") : t("session.composerAttach")}
             onClick={() => fileRef.current?.click()}
             disabled={full || busy !== "idle"}
           >
@@ -343,7 +346,7 @@ export function PromptComposer({
               rows={1}
               value={text}
               placeholder={
-                suggestion ? "" : s.state === "working" ? "다음 지시 쌓아 두기" : "이 세션에 지시하기"
+                suggestion ? "" : s.state === "working" ? t("session.composerQueueNext") : t("session.composerInstruct")
               }
               onChange={(e) => setText(e.target.value)}
               onFocus={() => setSlashClosed(null)}
@@ -400,7 +403,7 @@ export function PromptComposer({
                   void stop();
                 }
               }}
-              aria-label={`${sessionDisplayName(s)}에 보낼 요청`}
+              aria-label={t("session.composerRequestAria", { name: sessionDisplayName(s) })}
               aria-describedby={suggestion ? "ccs-composer-suggestion" : argHint ? "ccs-composer-arghint" : undefined}
               aria-autocomplete="list"
               aria-expanded={listOpen}
@@ -409,26 +412,26 @@ export function PromptComposer({
             />
             {suggestion && (
               <span id="ccs-composer-suggestion" className="visually-hidden">
-                추천: {suggestion}
+                {t("session.composerSuggestion", { text: suggestion })}
               </span>
             )}
             {argHint && (
               <span id="ccs-composer-arghint" className="visually-hidden">
-                인자: {argHint}
+                {t("session.composerArgs", { text: argHint })}
               </span>
             )}
           </div>
           {suggestion && (
-            <button type="button" className="ccs-composer__fill" title={`추천 채우기: ${suggestion}`} onClick={fill}>
-              채우기
+            <button type="button" className="ccs-composer__fill" title={t("session.composerFillTitle", { text: suggestion })} onClick={fill}>
+              {t("session.composerFill")}
             </button>
           )}
           {canStop && !band && (
             <button
               type="button"
               className="ccs-composer__icon ccs-composer__stop"
-              aria-label="중지 — 지금 하는 일을 멈춥니다"
-              title="멈추기"
+              aria-label={t("session.composerStopAria")}
+              title={t("session.composerStopTitle")}
               onClick={() => void stop()}
               disabled={busy !== "idle" && busy !== "stopping"}
               aria-busy={busy === "stopping" || undefined}
@@ -440,8 +443,8 @@ export function PromptComposer({
           <button
             type="submit"
             className={`ccs-composer__send${canSubmit || busy === "sending" ? " ccs-composer__send--on" : ""}`}
-            aria-label={busy === "preparing" ? "첨부 준비 중" : "보내기"}
-            title={busy === "preparing" ? "첨부 준비 중" : "보내기"}
+            aria-label={busy === "preparing" ? t("session.composerPreparing") : t("session.composerSend")}
+            title={busy === "preparing" ? t("session.composerPreparing") : t("session.composerSend")}
             disabled={!canSubmit}
             aria-busy={busy === "sending" || undefined}
           >
@@ -456,14 +459,14 @@ export function PromptComposer({
       )}
       <p className="ccs-composer__hint">
         {/* 줄의 상대: 세션에게 ⇄ OTTO 에게(누르면 OTTO 대화가 이 세션을 맥락으로 열린다) */}
-        <span className="ccs-composer__to" role="group" aria-label="누구에게">
-          <span className="ccs-composer__to-on">세션에게</span>
+        <span className="ccs-composer__to" role="group" aria-label={t("session.composerTo")}>
+          <span className="ccs-composer__to-on">{t("session.composerToSession")}</span>
           <span aria-hidden="true">⇄</span>
           <button type="button" className="ccs-composer__to-otto" onClick={() => openChatSheet({ context: { tab: "workshop", screen: `session/${s.host}/${s.sessionId}` } })}>
-            OTTO 에게
+            {t("session.composerToOtto")}
           </button>
         </span>
-        {attachedCount > 0 && <span className="ccs-composer__hint-att">첨부 {attachedCount} · 사진 4장, 파일 3개까지</span>}
+        {attachedCount > 0 && <span className="ccs-composer__hint-att">{t("session.composerAttached", { count: attachedCount })}</span>}
         {/* 폰 말로 조작 켜기(O-46): 데스크가 없는 세션 화면의 한 자리 — 넓은·중간 화면은 목차 단에 있으므로 CSS 가 폰에서만 보인다 */}
         <VoiceToggle />
       </p>

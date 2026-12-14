@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { api, AuthError, type Approval, type CcHost, type CcSession } from "../api.ts";
 import type { HostShells } from "../sessions.tsx";
 import { toast } from "../ui/index.ts";
+import { t } from "../i18n.ts";
 import { ApprovalsPane } from "./approvals-pane.tsx";
 import { CcStart } from "./cc-start.tsx";
 import { useCcLayout, type CcLayout } from "./layout.ts";
@@ -23,9 +24,9 @@ export function refreshMessage(r: { ok: boolean; hosts?: { host: string; ok: boo
   const hosts = r.hosts ?? [];
   const ok = hosts.filter((h) => h.ok).length;
   const bad = hosts.filter((h) => !h.ok);
-  if (!hosts.length) return r.ok ? { title: "새로 받았습니다", tone: "success" } : { title: "연결된 호스트가 없습니다", tone: "info" };
-  if (!bad.length) return { title: `호스트 ${ok}대에서 새로 받았습니다`, tone: "success" };
-  return { title: ok ? `호스트 ${ok}대에서 새로 받았습니다` : "새로 받지 못했습니다", body: bad.map((h) => `${h.host}: ${h.error ?? "실패"}`).join(", "), tone: "warn" };
+  if (!hosts.length) return r.ok ? { title: t("session.screenRefreshed"), tone: "success" } : { title: t("session.screenNoHosts"), tone: "info" };
+  if (!bad.length) return { title: t("session.screenRefreshedHosts", { count: ok }), tone: "success" };
+  return { title: ok ? t("session.screenRefreshedHosts", { count: ok }) : t("session.screenRefreshFailed"), body: bad.map((h) => `${h.host}: ${h.error ?? t("session.screenFailed")}`).join(", "), tone: "warn" };
 }
 
 export function CcScreen({
@@ -109,7 +110,7 @@ export function CcScreen({
       setTimeout(reload, 1000);
     } catch (e) {
       if (e instanceof AuthError) onError(e);
-      else toast("새로 받지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+      else toast(t("session.screenRefreshFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
     }
   };
 

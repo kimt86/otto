@@ -9,16 +9,20 @@ import { api, AuthError, type Approval, type AuditEntry } from "../api.ts";
 import { ApprovalCard, whenShort } from "../approvals.tsx";
 import { Chapter, EmptyLine, Row, WordLink } from "../design/index.ts";
 import { actParts } from "./approval-parts.ts";
+import { t, useT } from "../i18n.ts";
 import { CcNav } from "./toolbar.tsx";
 import "../approvals.css";
 
 /** 자동 판단 줄에 넣는 감사 로그 행동과 낱말(실패만 인주) */
 export const AUTO_ACTIONS: Record<string, { label: string; check: boolean }> = {
-  "cc.permission.auto_allowed": { label: "대신 허락", check: false },
-  "cc.permission.delivery_failed": { label: "전하지 못함", check: true },
+  "cc.permission.auto_allowed": { get label() { return t("session.approvalsPaneAutoAllowed"); }, check: false },
+  "cc.permission.delivery_failed": { get label() { return t("session.approvalsPaneDeliveryFailed"); }, check: true },
 };
 /** 내가 정한 것 */
-export const MINE_ACTIONS: Record<string, string> = { "approval.approved": "허락함", "approval.denied": "거절함" };
+export const MINE_ACTIONS: Record<string, string> = {
+  get "approval.approved"() { return t("session.approvalsPaneApproved"); },
+  get "approval.denied"() { return t("session.approvalsPaneDenied"); },
+};
 /** 감사 로그를 이만큼 받아 거른다(core 상한 500) — 오래된 판단은 빠진다 */
 export const AUDIT_LIMIT = 500;
 
@@ -40,11 +44,12 @@ export function mineLine(e: AuditEntry): { who: string; tool: string | null; wha
   const p = actParts({ source: cc ? "cc" : "agent", summary, payload: undefined, action: e.target });
   const text = p.text || summary || e.target;
   // Claude Code 권한은 「Bash rm -rf …」 — 도구 이름과 명령(mono)을 가른다
-  const m = cc && p.kind === "권한" ? /^(\S+)\s+([\s\S]+)$/.exec(text) : null;
+  const m = cc && p.kind === t("session.approvalPartsPermission") ? /^(\S+)\s+([\s\S]+)$/.exec(text) : null;
   return { who: (p.who || (cc ? "Claude Code" : "OTTO")).replace(" · ", " / "), tool: m ? m[1]! : null, what: m ? m[2]! : text, word: MINE_ACTIONS[e.action] ?? "" };
 }
 
 export function ApprovalsPane({ pending, now, refreshKey, onChange, onError, nav = false }: { pending: Approval[]; now: number; refreshKey: number; onChange: () => void; onError: (e: unknown) => void; /** 위에 코드 칸 낱말 줄을 그린다 */ nav?: boolean }) {
+  const t = useT();
   const cards = pending.filter((a) => a.source === "cc" && a.status === "pending");
   const [log, setLog] = useState<AuditEntry[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -63,8 +68,8 @@ export function ApprovalsPane({ pending, now, refreshKey, onChange, onError, nav
   const focusShown = focus !== null && cards.some((a) => a.id === focus);
   useEffect(() => {
     if (!focusShown) return;
-    const t = setTimeout(() => document.querySelector(`[data-approval-id="${CSS.escape(focus!)}"]`)?.scrollIntoView({ block: "center" }), 60);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => document.querySelector(`[data-approval-id="${CSS.escape(focus!)}"]`)?.scrollIntoView({ block: "center" }), 60);
+    return () => clearTimeout(timer);
   }, [focus, focusShown]);
   useEffect(() => {
     let alive = true;
@@ -94,20 +99,20 @@ export function ApprovalsPane({ pending, now, refreshKey, onChange, onError, nav
   const mine = log ? mineRows(log) : [];
   const failLine = (
     <p className="t-caption apx-fail">
-      기록을 아직 못 읽었어요 · <WordLink label="다시" onClick={() => setAgain((n) => n + 1)} />
+      {t("session.approvalsPaneLogFail")} · <WordLink label={t("session.approvalsPaneRetry")} onClick={() => setAgain((n) => n + 1)} />
     </p>
   );
 
   return (
-    <article className="apx" aria-label="승인함">
+    <article className="apx" aria-label={t("session.approvalsPaneTitle")}>
       {nav && <CcNav pane="approvals" approvals={cards.length} />}
       <header className="apx-head">
         <p className="t-label apx-head__eyebrow">Claude Code</p>
-        <h1 className="t-display apx-head__title">승인함</h1>
-        <p className="t-body apx-head__sub">세션이 묻는 것과, 나와 OTTO 가 정한 것.</p>
+        <h1 className="t-display apx-head__title">{t("session.approvalsPaneTitle")}</h1>
+        <p className="t-body apx-head__sub">{t("session.approvalsPaneSub")}</p>
       </header>
 
-      <Chapter title={waiting ? <span className="t-seal">기다리는 것 {waiting}</span> : "기다리는 것"} className="apx-ch">
+      <Chapter title={waiting ? <span className="t-seal">{t("session.approvalsPaneWaitingN", { n: waiting })}</span> : t("session.approvalsPaneWaiting")} className="apx-ch">
         {shown.length > 0 && (
           <ul className="apx-list">
             {shown.map((a) => (
@@ -117,22 +122,22 @@ export function ApprovalsPane({ pending, now, refreshKey, onChange, onError, nav
             ))}
           </ul>
         )}
-        {waiting === 0 && <EmptyLine sentence="지금 기다리는 승인이 없어요." sub="세션이 물으면 여기와 그 세션 화면에 함께 떠요." />}
+        {waiting === 0 && <EmptyLine sentence={t("session.approvalsPaneEmpty")} sub={t("session.approvalsPaneEmptySub")} />}
       </Chapter>
 
-      <Chapter title="내가 정한 것" meta="내가 허락하거나 거절한 것 — 최근 12개" className="apx-ch">
+      <Chapter title={t("session.approvalsPaneMine")} meta={t("session.approvalsPaneMineMeta")} className="apx-ch">
         {problem ? (
           failLine
         ) : log === null ? (
           <div className="apx-wait" aria-busy="true" />
         ) : mine.length === 0 ? (
-          <p className="t-body apx-quiet">허락하거나 거절하면 여기에 남아요.</p>
+          <p className="t-body apx-quiet">{t("session.approvalsPaneMineEmpty")}</p>
         ) : (
           <ul className="apx-rows">
             {mine.slice(0, 12).map((e) => {
               const m = mineLine(e);
               return (
-                <Row key={e.id} as="li" lead={whenShort(e.ts, now)} sub={`${m.word} · ${m.who}`} muted={m.word === "거절함"}>
+                <Row key={e.id} as="li" lead={whenShort(e.ts, now)} sub={`${m.word} · ${m.who}`} muted={e.action === "approval.denied"}>
                   {m.tool ? (
                     <>
                       <span className="apx-tool">{m.tool}</span>
@@ -148,13 +153,13 @@ export function ApprovalsPane({ pending, now, refreshKey, onChange, onError, nav
         )}
       </Chapter>
 
-      <Chapter title="OTTO 가 대신 정한 것" meta="정책이 묻지 않고 허락한 도구와 전하지 못한 답" className="apx-ch">
+      <Chapter title={t("session.approvalsPaneAuto")} meta={t("session.approvalsPaneAutoMeta")} className="apx-ch">
         {problem ? (
           failLine
         ) : log === null ? (
           <div className="apx-wait" aria-busy="true" />
         ) : auto.length === 0 ? (
-          <p className="t-body apx-quiet">정책이 읽기 전용 도구·시험 명령을 대신 허락하면 여기에 남아요.</p>
+          <p className="t-body apx-quiet">{t("session.approvalsPaneAutoEmpty")}</p>
         ) : (
           <ul className="apx-rows">
             {auto.slice(0, 40).map((e) => {

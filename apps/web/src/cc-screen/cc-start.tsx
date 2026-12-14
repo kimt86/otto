@@ -7,6 +7,7 @@ import { Button, Empty, LinkButton } from "../ui/index.ts";
 import { ccRows } from "./cc-home-model.ts";
 import { isLive } from "./list-model.ts";
 import { sessionHash } from "../sessions.tsx";
+import { useT } from "../i18n.ts";
 
 /** 넓은 화면 #/workshop/sessions 에서 열 세션 주소(없으면 null) */
 export function startHref(sessions: CcSession[], pending: Approval[], pendingBySession: Map<string, number>, now: number): string | null {
@@ -38,24 +39,25 @@ export function CcStart({
   useEffect(() => {
     if (href) location.replace(href);
   }, [href]);
+  const t = useT();
   if (!loaded || href) return <div className="ccs-start" aria-busy="true" />;
   return (
     <div className="ccs-start">
       {hosts.length === 0 ? (
-        <Empty icon="hosts" title="먼저 호스트를 연결하세요" actions={<LinkButton variant="primary" icon="plus" href="#/settings/connect">호스트 연결하기</LinkButton>}>
-          맥에 otto-relay 를 설치하고 설정 「연결」에서 호스트를 추가하면, 그 맥의 Claude Code 세션이 여기에 모입니다.
+        <Empty icon="hosts" title={t("session.ccStartNoHostsTitle")} actions={<LinkButton variant="primary" icon="plus" href="#/settings/connect">{t("session.ccStartConnect")}</LinkButton>}>
+          {t("session.ccStartNoHostsBody")}
         </Empty>
       ) : (
         <Empty
           icon="sessions"
-          title="실행 중인 세션이 없습니다"
+          title={t("session.ccStartNoSessionsTitle")}
           actions={
             <Button variant="primary" icon="plus" disabled={!hosts.some((h) => h.connected)} onClick={onNewSession}>
-              새 세션
+              {t("session.ccStartNewSession")}
             </Button>
           }
         >
-          새 세션을 띄우거나, 맥의 herdr 에서 claude 를 실행하면 왼쪽 목록에 나타납니다.
+          {t("session.ccStartNoSessionsBody")}
         </Empty>
       )}
     </div>

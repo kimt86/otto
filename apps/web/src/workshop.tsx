@@ -17,6 +17,7 @@ import { ProjectList } from "./projects/workshop-list.tsx";
 import { ProjectRoom } from "./projects/room.tsx";
 import { SessionsPage } from "./projects/sessions-page.tsx";
 import { Stage } from "./design/index.ts";
+import { t } from "./i18n.ts";
 import "./cc-screen/cc-screen.css";
 import "./workshop-list.css";
 
@@ -220,7 +221,7 @@ export function WorkshopScreen({
   // 세션 화면은 종이 판(Stage tone="paper" — 테마를 따른다. 2026-12-10 「세션 화면이 다크모드로 나와」로 늘 어두운 판을 걷음). 승인함·사용량·자료실 칸은 종이 지면(좌우 24 — 목록·방과 같은 지면)
   if (pane.kind !== "session") return <WsPage>{screen}</WsPage>;
   return (
-    <Stage tone="paper" className="ws-stage" label="세션">
+    <Stage tone="paper" className="ws-stage" label={t("workshop.workshopStageLabel")}>
       {screen}
     </Stage>
   );

@@ -3,6 +3,7 @@
 // 키가 터미널의 입력 초점을 뺏지 않게 pointerdown 에서 기본 동작을 막는다(아이폰 자판이 닫히지 않게).
 import type { PointerEvent } from "react";
 import { KEYS } from "./terminal-screen.ts";
+import { t, useT } from "./i18n.ts";
 
 export interface TermKey {
   label: string;
@@ -19,10 +20,10 @@ export const KEY_ROW: TermKey[] = [
 ];
 export const ARROWS: TermKey[] = [
   { label: "^C", data: KEYS.ctrlC, aria: "Ctrl+C" },
-  { label: "←", data: KEYS.left, aria: "왼쪽" },
-  { label: "↑", data: KEYS.up, aria: "위" },
-  { label: "↓", data: KEYS.down, aria: "아래" },
-  { label: "→", data: KEYS.right, aria: "오른쪽" },
+  { label: "←", data: KEYS.left, get aria() { return t("session.termKeysLeft"); } },
+  { label: "↑", data: KEYS.up, get aria() { return t("session.termKeysUp"); } },
+  { label: "↓", data: KEYS.down, get aria() { return t("session.termKeysDown"); } },
+  { label: "→", data: KEYS.right, get aria() { return t("session.termKeysRight"); } },
 ];
 
 export function TermKeys({
@@ -36,15 +37,16 @@ export function TermKeys({
   ctrl: boolean;
   onCtrl: (on: boolean) => void;
 }) {
+  const t = useT();
   const press = (data: string) => (e: PointerEvent) => {
     e.preventDefault();
     onKey(data);
   };
   return (
-    <div className="tk" role="toolbar" aria-label="터미널 키">
+    <div className="tk" role="toolbar" aria-label={t("session.termKeysToolbar")}>
       <div className="tk__scroll">
-        <button type="button" className="tk__key tk__key--word" onPointerDown={(e) => (e.preventDefault(), onFocus())} aria-label="자판 열기">
-          자판
+        <button type="button" className="tk__key tk__key--word" onPointerDown={(e) => (e.preventDefault(), onFocus())} aria-label={t("session.termKeysOpenKeyboard")}>
+          {t("session.termKeysKeyboard")}
         </button>
         {KEY_ROW.map((k) => (
           <button type="button" key={k.label} className="tk__key" onPointerDown={press(k.data)} aria-label={k.aria}>
@@ -70,7 +72,7 @@ export function TermKeys({
         ))}
       </div>
       <button type="button" className="tk__key tk__key--enter" onPointerDown={press(KEYS.enter)} aria-label="Enter">
-        실행
+        {t("session.termKeysEnter")}
       </button>
     </div>
   );

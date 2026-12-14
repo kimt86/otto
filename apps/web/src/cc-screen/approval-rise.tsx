@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { ConflictError, type Approval } from "../api.ts";
 import { WordLinks } from "../design/index.ts";
 import { toast } from "../ui/index.ts";
+import { t, useT } from "../i18n.ts";
 import { ApprovalCard, collapsedLine, decideApproval, isCcTrust } from "../approvals.tsx";
 
 const pendingOf = (cards: Approval[]) => cards.filter((c) => c.status === "pending");
@@ -16,18 +17,19 @@ const isQuestion = (a: Approval) => a.source === "cc" && Array.isArray((a.payloa
 
 /** 대화 기록 맨 끝의 카드(기다리는 것이 없으면 그리지 않는다) */
 export function ApprovalInline({ cards, onChange }: { cards: Approval[]; onChange: (a: Approval) => void }) {
+  const t = useT();
   const [showAll, setShowAll] = useState(false);
   const pending = pendingOf(cards);
   if (!pending.length) return null;
   const shown = showAll ? pending : pending.slice(0, 1);
   return (
-    <section className="ccs-pend" aria-label="이 세션이 묻는 것" id="ccs-cards">
+    <section className="ccs-pend" aria-label={t("session.approvalRiseAsks")} id="ccs-cards">
       {shown.map((a) => (
         <div key={a.id} className="ccs-pend__card">
           <ApprovalCard approval={a} onChange={onChange} compact />
         </div>
       ))}
-      {pending.length > 1 && !showAll && <WordLinks className="ccs-pend__more" items={[{ label: `다음 ${pending.length - 1}`, onClick: () => setShowAll(true) }]} />}
+      {pending.length > 1 && !showAll && <WordLinks className="ccs-pend__more" items={[{ label: t("session.approvalRiseNext", { n: pending.length - 1 }), onClick: () => setShowAll(true) }]} />}
     </section>
   );
 }
@@ -36,14 +38,15 @@ export function ApprovalInline({ cards, onChange }: { cards: Approval[]; onChang
 export function jumpLabel(cards: Approval[]): string | null {
   const pending = pendingOf(cards);
   if (!pending.length) return null;
-  const kind = pending.every(isQuestion) ? "질문" : pending.every((a) => !isQuestion(a) && !isCcTrust(a)) ? "허락" : "답할 것";
-  return `${kind} ${pending.length}`;
+  const n = pending.length;
+  return pending.every(isQuestion) ? t("session.approvalRiseJumpQuestion", { n }) : pending.every((a) => !isQuestion(a) && !isCcTrust(a)) ? t("session.approvalRiseJumpAllow", { n }) : t("session.approvalRiseJumpMixed", { n });
 }
 
 /** 카드로 가는 작은 낱말(고정 지면 아님) — 누르면 기록을 카드까지 굴린다 */
 export function CardsJump({ label, onJump }: { label: string; onJump: () => void }) {
+  const t = useT();
   return (
-    <button type="button" className="ccs-jump" onClick={onJump} aria-label={`${label} — 카드로 내려가기`}>
+    <button type="button" className="ccs-jump" onClick={onJump} aria-label={t("session.approvalRiseJumpAria", { label })}>
       <span className="ccs-jump__dot" aria-hidden="true" />
       {label}
       <span aria-hidden="true"> ↓</span>
@@ -53,10 +56,11 @@ export function CardsJump({ label, onJump }: { label: string; onJump: () => void
 
 /** 폰의 다른 보기 맨 아래 한 줄: 맨 앞 카드의 FoldLine. 「답하기·보기」는 onOpen(대화로 가서 카드를 보인다) */
 export function ApprovalDock({ cards, onChange, onOpen }: { cards: Approval[]; onChange: (a: Approval) => void; onOpen: () => void }) {
+  const t = useT();
   const pending = pendingOf(cards);
   if (!pending.length) return null;
   return (
-    <section className="ccs-dockcard" aria-label="이 세션이 묻는 것">
+    <section className="ccs-dockcard" aria-label={t("session.approvalRiseAsks")}>
       <FoldLine a={pending[0]!} more={pending.length - 1} onChange={onChange} onOpen={onOpen} />
     </section>
   );
@@ -83,22 +87,23 @@ export async function approveFromLine(a: Approval, onChange: (a: Approval) => vo
       onChange(e.approval);
       return false;
     }
-    toast("허락하지 못했어요", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+    toast(t("session.approvalRiseApproveFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
     return false;
   }
 }
 
 /** 위험 권한을 접힌 줄에서 한 번 눌렀을 때 제목 자리에 보이는 까닭(펼친 지면의 경고와 같은 말) */
-export const FOLD_DANGER_TEXT = "지우는 명령이 들어 있어요";
+export const foldDangerText = () => t("session.approvalRiseDanger");
 
 /** 접힌 한 줄: 인주 점 · 무엇을 기다리나 · 엿보기(mono) — 허락 · 보기 */
 export function FoldLine({ a, more, onChange, onOpen, initialArmed = false }: { a: Approval; more: number; onChange: (a: Approval) => void; onOpen: () => void; initialArmed?: boolean }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(initialArmed);
   useEffect(() => {
     if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
   }, [armed]);
   const line = collapsedLine(a);
   const answerable = foldAnswerable(a);
@@ -114,15 +119,15 @@ export function FoldLine({ a, more, onChange, onOpen, initialArmed = false }: { 
   };
   return (
     <div className={armed ? "ccs-fold ccs-fold--armed" : "ccs-fold"} data-approval-id={a.id}>
-      <button type="button" className="ccs-fold__open" onClick={onOpen} aria-expanded="false" aria-label={`${line.title} — 펼치기`}>
+      <button type="button" className="ccs-fold__open" onClick={onOpen} aria-expanded="false" aria-label={t("session.approvalRiseExpandAria", { title: line.title })}>
         <span className="ccs-fold__dot" aria-hidden="true" />
-        {armed ? <span className="ccs-fold__title ccs-fold__title--warn">{FOLD_DANGER_TEXT}</span> : <span className="ccs-fold__title">{line.title}</span>}
+        {armed ? <span className="ccs-fold__title ccs-fold__title--warn">{foldDangerText()}</span> : <span className="ccs-fold__title">{line.title}</span>}
         {!armed && line.peek && <span className="ccs-fold__peek">{line.peek}</span>}
-        {!armed && more > 0 && <span className="ccs-fold__count">외 {more}</span>}
+        {!armed && more > 0 && <span className="ccs-fold__count">{t("session.approvalRiseMore", { n: more })}</span>}
       </button>
       {/* 까닭을 읽어 주는 칸: 늘 있어야 바뀐 글을 알린다 */}
       <span className="d-sr" aria-live="polite">
-        {armed ? `${FOLD_DANGER_TEXT}. 한 번 더 누르면 허락해요.` : ""}
+        {armed ? t("session.approvalRiseDangerSr", { danger: foldDangerText() }) : ""}
       </span>
       {!armed && (
         <span className="ccs-fold__dash" aria-hidden="true">
@@ -133,12 +138,12 @@ export function FoldLine({ a, more, onChange, onOpen, initialArmed = false }: { 
         <WordLinks
           className="ccs-fold__acts"
           items={[
-            { label: busy ? "허락하는 중" : armed ? "한 번 더" : "허락", seal: true, disabled: busy, onClick: () => void approve(), ariaLabel: armed ? "한 번 더 눌러 허락" : `${line.title} — 허락` },
-            { label: "보기", onClick: onOpen },
+            { label: busy ? t("session.approvalRiseApproving") : armed ? t("session.approvalRiseOnceMore") : t("session.approvalRiseApprove"), seal: true, disabled: busy, onClick: () => void approve(), ariaLabel: armed ? t("session.approvalRiseOnceMoreAria") : t("session.approvalRiseApproveAria", { title: line.title }) },
+            { label: t("session.approvalRiseView"), onClick: onOpen },
           ]}
         />
       ) : (
-        <WordLinks className="ccs-fold__acts" items={[{ label: "답하기", seal: true, onClick: onOpen }]} />
+        <WordLinks className="ccs-fold__acts" items={[{ label: t("session.approvalRiseAnswer"), seal: true, onClick: onOpen }]} />
       )}
     </div>
   );

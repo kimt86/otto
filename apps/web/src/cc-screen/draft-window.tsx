@@ -5,6 +5,7 @@ import { api, AuthError, NotFoundError, type Draft } from "../api.ts";
 import { EventsConnection } from "../events.ts";
 import { EmptyLine } from "../design/index.ts";
 import { BackLink, DraftBody, Wait } from "./drafts.tsx";
+import { useT } from "../i18n.ts";
 import "./drafts.css";
 
 export function closeDraftView(id: string): void {
@@ -18,6 +19,7 @@ export function closeDraftView(id: string): void {
 }
 
 export function DraftWindow({ id }: { id: string }) {
+  const t = useT();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [key, setKey] = useState(0);
@@ -39,23 +41,23 @@ export function DraftWindow({ id }: { id: string }) {
         if (!alive) return;
         setDraft(r.draft);
         setFailed(null);
-        document.title = `${r.draft.title} · OTTO 자료실`;
+        document.title = t("session.draftWindowDocTitle", { title: r.draft.title });
       })
       .catch((e) => {
         if (!alive) return;
-        setFailed(e instanceof AuthError ? "로그인이 풀렸습니다 — 창을 다시 열어 주세요" : e instanceof NotFoundError ? "없는 자료입니다" : e instanceof Error ? e.message : String(e));
+        setFailed(e instanceof AuthError ? t("session.draftWindowSignedOut") : e instanceof NotFoundError ? t("session.draftWindowNotFound") : e instanceof Error ? e.message : String(e));
       });
     return () => {
       alive = false;
     };
-  }, [id, key]);
-  const close = <BackLink label="닫기" onClick={() => closeDraftView(id)} />;
+  }, [id, key, t]);
+  const close = <BackLink label={t("session.draftWindowClose")} onClick={() => closeDraftView(id)} />;
   return (
     <div className="sart sart--window">
       {failed && !draft ? (
-        <EmptyLine sentence={`자료를 못 열었어요 — ${failed}`} action={close} />
+        <EmptyLine sentence={t("session.draftWindowOpenFailed", { error: failed })} action={close} />
       ) : !draft ? (
-        <Wait label="자료 불러오는 중" />
+        <Wait label={t("session.draftWindowLoading")} />
       ) : (
         <DraftBody draft={draft} now={now} back={close} />
       )}

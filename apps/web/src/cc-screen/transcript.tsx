@@ -8,6 +8,7 @@ import { WordLink } from "../design/index.ts";
 import { RequestBubble, ReplyBlock } from "./turn.tsx";
 import { CardsJump } from "./approval-rise.tsx";
 import { toTurns } from "./turns.ts";
+import { useT } from "../i18n.ts";
 
 export function Transcript({
   page,
@@ -39,6 +40,7 @@ export function Transcript({
   /** 기록 맨 끝의 카드: key 는 맨 앞 카드 id(바뀌면 새 카드), label 은 카드가 칸 밖일 때 낱말(「질문 1」) */
   ask?: { node: ReactNode; key: string; label: string } | null;
 }) {
+  const tr = useT();
   const [photo, setPhoto] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -127,36 +129,36 @@ export function Transcript({
 
   return (
     <div className="ccs-logwrap">
-      <div className="ccs-log" ref={scroller} onScroll={onScroll} role="log" aria-label="대화 기록">
+      <div className="ccs-log" ref={scroller} onScroll={onScroll} role="log" aria-label={tr("session.transcriptAria")}>
         <div className="ccs-log__column" ref={column}>
           {missing ? null : problem ? (
             <div className="ccs-log__fail">
-              <p className="t-lead ccs-log__fail-line">대화 기록을 아직 못 읽었어요.</p>
+              <p className="t-lead ccs-log__fail-line">{tr("session.transcriptFail")}</p>
               <p className="t-caption ccs-log__fail-why">
                 {problem}
                 {onRetry && (
                   <>
                     <span aria-hidden="true"> · </span>
-                    <WordLink label="다시" onClick={onRetry} />
+                    <WordLink label={tr("session.transcriptRetry")} onClick={onRetry} />
                   </>
                 )}
               </p>
             </div>
           ) : !page ? (
-            <div className="ccs-log__loading" aria-busy="true" aria-label="대화 기록을 읽는 중" />
+            <div className="ccs-log__loading" aria-busy="true" aria-label={tr("session.transcriptLoading")} />
           ) : turns.length === 0 ? (
             <div className="ccs-log__fail">
-              <p className="t-lead ccs-log__fail-line">아직 대화가 없어요.</p>
-              <p className="t-caption ccs-log__fail-why">아래 줄로 첫 지시를 보내 보세요.</p>
+              <p className="t-lead ccs-log__fail-line">{tr("session.transcriptEmpty")}</p>
+              <p className="t-caption ccs-log__fail-why">{tr("session.transcriptEmptyHint")}</p>
             </div>
           ) : (
             <>
               {page.start > 0 ? (
                 <p className="ccs-older">
-                  <WordLink label={loadingOlder ? "이전 기록 읽는 중" : "이전 기록 더 보기"} onClick={older} disabled={loadingOlder} />
+                  <WordLink label={loadingOlder ? tr("session.transcriptOlderLoading") : tr("session.transcriptOlder")} onClick={older} disabled={loadingOlder} />
                 </p>
               ) : (
-                <p className="ccs-log__start t-label">세션의 처음</p>
+                <p className="ccs-log__start t-label">{tr("session.transcriptStart")}</p>
               )}
               {turns.map((t) => (
                 <div key={t.id} className="ccs-turn">
@@ -174,7 +176,7 @@ export function Transcript({
           )}
         </div>
         {photo && (
-          <div className="lightbox" role="dialog" aria-label="사진 크게 보기" onClick={() => setPhoto(null)}>
+          <div className="lightbox" role="dialog" aria-label={tr("session.transcriptPhoto")} onClick={() => setPhoto(null)}>
             <img src={photo} alt="" />
           </div>
         )}

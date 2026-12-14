@@ -3,6 +3,7 @@
 // 리디자인 S2b(설계서 §5.4): 도구는 하나에 한 줄(아이콘·이름·요약, 펼치면 입력·결과). 대화 글은 접지 않는다(2026-11-19).
 import type { AskQuestion, TranscriptItem } from "../api.ts";
 import { toolChipLabel, toolChipNames } from "../chat-parts.tsx";
+import { t } from "../i18n.ts";
 
 export type ToolStatus = "running" | "ok" | "failed";
 
@@ -37,7 +38,7 @@ export interface Turn {
 type ResultItem = Extract<TranscriptItem, { kind: "result" }>;
 
 /** 답 없는 질문인데 기다리는 카드가 없을 때(relay 가 hook 을 30분 붙잡은 뒤 만료됐거나 연결이 끊김 — 터미널 대화상자는 그대로 떠 있다) */
-export const NO_ASK_CARD = "OTTO 에서 답할 카드가 없습니다(30분이 지나 닫혔거나 연결이 끊김 등) — 터미널에서 답하세요";
+export const noAskCard = () => t("session.turnsNoAskCard");
 
 function questionsOf(input: string): AskQuestion[] {
   try {
@@ -115,9 +116,9 @@ export function toolSummary(step: Pick<ToolStep, "name" | "summary" | "input">):
   if (step.name === "TodoWrite") {
     const todos = parseTodos(step.input);
     if (todos) {
-      const done = todos.filter((t) => t.status === "completed").length;
-      const doing = todos.find((t) => t.status === "in_progress");
-      return { text: `할 일 ${done}/${todos.length}${doing ? `, ${doing.activeForm || doing.content}` : ""}`, mono: "" };
+      const done = todos.filter((x) => x.status === "completed").length;
+      const doing = todos.find((x) => x.status === "in_progress");
+      return { text: t("session.turnsTodos", { done, total: todos.length, doing: doing ? `, ${doing.activeForm || doing.content}` : "" }), mono: "" };
     }
   }
   if (step.name === "Bash") {

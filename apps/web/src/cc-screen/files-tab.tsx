@@ -33,24 +33,25 @@ import {
   type FailView,
 } from "./files-model.ts";
 import { CodeView, CsvView, DocxView, DownloadWord, ImageView, JsonView, MarkdownView, MediaView, NotebookView, Unviewable, XlsxView } from "./files-viewers.tsx";
+import { t as tr, useT } from "../i18n.ts";
 import "./files.css";
 
 const KIND_LABEL: Record<ViewKind, string> = {
-  locked: "잠금",
+  get locked() { return tr("session.filesTabKindLocked"); },
   html: "HTML",
   svg: "SVG",
-  text: "글",
-  audio: "소리",
-  video: "영상",
-  xlsx: "엑셀",
-  docx: "워드",
+  get text() { return tr("session.filesTabKindText"); },
+  get audio() { return tr("session.filesTabKindAudio"); },
+  get video() { return tr("session.filesTabKindVideo"); },
+  get xlsx() { return tr("session.filesTabKindXlsx"); },
+  get docx() { return tr("session.filesTabKindDocx"); },
   pdf: "PDF",
-  image: "그림",
-  binary: "이진",
-  csv: "표",
+  get image() { return tr("session.filesTabKindImage"); },
+  get binary() { return tr("session.filesTabKindBinary"); },
+  get csv() { return tr("session.filesTabKindCsv"); },
   json: "JSON",
-  ipynb: "노트북",
-  markdown: "마크다운",
+  get ipynb() { return tr("session.filesTabKindIpynb"); },
+  get markdown() { return tr("session.filesTabKindMarkdown"); },
 };
 /** 트리 | 보기 좌우로 둘 칸 폭(이보다 좁으면 위아래) */
 const SIDE_BY_SIDE_PX = 560;
@@ -85,10 +86,11 @@ function useViewportWide(): boolean {
 
 /** 오류 화면(8절) */
 function Fail({ f, onRetry, onReloadList }: { f: FailView; onRetry?: () => void; onReloadList?: () => void }) {
+  useT();
   if (f.kind === "old")
     return (
       <p className="files-band files-band--warn" role="alert">
-        relay 를 업데이트해야 합니다 — 장비에서 relay 를 다시 시작하면 파일 탭을 쓸 수 있습니다.
+        {tr("session.filesTabOldRelay")}
       </p>
     );
   return (
@@ -96,9 +98,9 @@ function Fail({ f, onRetry, onReloadList }: { f: FailView; onRetry?: () => void;
       <p className="files-unviewable__line">{f.message}</p>
       {f.kind === "denied" && <p className="files-unviewable__why">{f.why}</p>}
       <p className="files-unviewable__acts">
-        {f.kind === "offline" && onRetry && <WordLink label="다시 시도" onClick={onRetry} />}
-        {f.kind === "missing" && onReloadList && <WordLink label="목록 새로 읽기" onClick={onReloadList} />}
-        {f.kind === "other" && onRetry && <WordLink label="다시 시도" onClick={onRetry} />}
+        {f.kind === "offline" && onRetry && <WordLink label={tr("session.filesTabRetry")} onClick={onRetry} />}
+        {f.kind === "missing" && onReloadList && <WordLink label={tr("session.filesTabReloadList")} onClick={onReloadList} />}
+        {f.kind === "other" && onRetry && <WordLink label={tr("session.filesTabRetry")} onClick={onRetry} />}
       </p>
     </div>
   );
@@ -191,7 +193,7 @@ function useEntry(host: string, sessionId: string, path: string, nonce: number):
     const pick = (l: FilesList) => {
       const e = l.entries.find((x) => x.path === path);
       if (!alive) return;
-      if (!e || e.type !== "file") setSt({ fail: { kind: "missing", message: "파일을 찾을 수 없습니다 — 지워졌거나 옮겨졌을 수 있습니다" } });
+      if (!e || e.type !== "file") setSt({ fail: { kind: "missing", message: tr("session.filesTabMissing") } });
       else setSt({ entry: e });
     };
     const hit = nonce === 0 ? cachedDir(host, sessionId, dir) : null;
@@ -215,6 +217,7 @@ function useEntry(host: string, sessionId: string, path: string, nonce: number):
 
 /** 파일 하나 보기(파일 탭 오른쪽 칸·새 창 공통): 머리 줄 + 종류별 보기 */
 export function FileView({ host, sessionId, path, line, standalone = false, onReloadList }: { host: string; sessionId: string; path: string; line?: number | undefined; standalone?: boolean; onReloadList?: () => void }) {
+  useT();
   const [nonce, setNonce] = useState(0);
   const got = useEntry(host, sessionId, path, nonce);
   const entry = got && "entry" in got ? got.entry : null;
@@ -249,25 +252,25 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
   };
   const openWindow = () => {
     const w = window.open(fileWindowHash(host, sessionId, path, line), fileWindowName(host, sessionId, path), "popup,width=1100,height=860");
-    if (!w) toast("새 창이 막혔습니다", { tone: "warn", body: "브라우저의 팝업 막기를 풀어 주세요." });
+    if (!w) toast(tr("session.filesTabPopupBlocked"), { tone: "warn", body: tr("session.filesTabPopupBlockedBody") });
   };
   const copy = async () => {
     if (!fullText) return;
     try {
       await navigator.clipboard.writeText(fullText);
-      toast("내용을 복사했습니다", { tone: "success" });
+      toast(tr("session.filesTabCopied"), { tone: "success" });
     } catch {
-      toast("복사하지 못했습니다", { tone: "error" });
+      toast(tr("session.filesTabCopyFailed"), { tone: "error" });
     }
   };
 
-  if (!got) return <p className="files-wait">여는 중…</p>;
+  if (!got) return <p className="files-wait">{tr("session.filesTabOpening")}</p>;
   if ("fail" in got) return <Fail f={got.fail} onRetry={() => setNonce((n) => n + 1)} {...(onReloadList ? { onReloadList } : {})} />;
   const k = kind!;
 
   const fallback = (reason: string) => <Unviewable reason={reason} onCode={TEXT_VIEWS.has(k) ? () => setModeSafe("code") : undefined} downloadHref={rawDownload} />;
   const textBody = (draw: (t: string) => ReactNode) => {
-    if (!text) return <p className="files-wait">읽는 중…</p>;
+    if (!text) return <p className="files-wait">{tr("session.filesTabReading")}</p>;
     if ("fail" in text) return <Fail f={text.fail} onRetry={() => setNonce((n) => n + 1)} {...(onReloadList ? { onReloadList } : {})} />;
     const t = text.full ?? text.r.text;
     const cut = text.r.truncated && !text.full;
@@ -275,7 +278,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
       <>
         {cut && (
           <p className="files-band files-band--warn" role="status">
-            앞부분만 보여 줍니다{FULL_VIEWS.has(k) && mode === "view" && text.fullFailed ? " — 전체를 받지 못했습니다" : ""}.
+            {FULL_VIEWS.has(k) && mode === "view" && text.fullFailed ? tr("session.filesTabCutFullFailed") : tr("session.filesTabCut")}
           </p>
         )}
         {draw(t)}
@@ -285,17 +288,17 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
   const code = () =>
     textBody((t) => (
       <>
-        {lineMissing !== null && line ? <p className="files-band files-band--warn">이 파일은 {lineMissing}줄이라 {line}번째 줄이 없습니다</p> : null}
+        {lineMissing !== null && line ? <p className="files-band files-band--warn">{tr("session.filesTabLineMissing", { count: lineMissing, line })}</p> : null}
         <CodeView text={t} line={line} onLineMissing={setLineMissing} />
       </>
     ));
 
   let body: ReactNode;
-  if (tooBig && k !== "audio" && k !== "video" && k !== "binary" && k !== "pdf") body = <Fail f={{ kind: "too-large", message: "20MB가 넘는 파일은 OTTO에서 받을 수 없습니다. 장비에서 여세요." }} />;
+  if (tooBig && k !== "audio" && k !== "video" && k !== "binary" && k !== "pdf") body = <Fail f={{ kind: "too-large", message: tr("session.filesTabTooLarge") }} />;
   else
     switch (k) {
       case "locked":
-        body = <Unviewable reason="열 수 없는 링크입니다" />;
+        body = <Unviewable reason={tr("session.filesTabLockedLink")} />;
         break;
       case "html":
         body =
@@ -307,7 +310,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
               sessionId={sessionId}
               path={path}
               canEdit={viewportWide && isHtmlPath(path) && !isSecretFile(path) && (entry?.size ?? 0) <= 5 * 1024 * 1024}
-              editBlockedWhy={!viewportWide ? "편집은 넓은 화면(PC)에서 할 수 있습니다" : (entry?.size ?? 0) > 5 * 1024 * 1024 ? "5MB 가 넘는 HTML 은 편집할 수 없습니다" : null}
+              editBlockedWhy={!viewportWide ? tr("session.filesTabEditWideOnly") : (entry?.size ?? 0) > 5 * 1024 * 1024 ? tr("session.filesTabEditTooBig") : null}
             />
           );
         break;
@@ -321,7 +324,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
       case "xlsx":
       case "docx":
         body = !bytes ? (
-          <p className="files-wait">받는 중…</p>
+          <p className="files-wait">{tr("session.filesTabDownloading")}</p>
         ) : "fail" in bytes ? (
           <Fail f={bytes.fail} onRetry={() => setNonce((n) => n + 1)} />
         ) : k === "xlsx" ? (
@@ -333,9 +336,9 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
       case "pdf":
         body = (
           <div className="files-card">
-            <p className="files-card__line">PDF 는 화면 안에 그리지 않습니다.</p>
+            <p className="files-card__line">{tr("session.filesTabPdfNote")}</p>
             <p className="files-card__acts">
-              <WordLink label="새 탭에서 열기" onClick={() => window.open(filesRawUrl(host, sessionId, path), "_blank", "noopener")} />
+              <WordLink label={tr("session.filesTabOpenNewTab")} onClick={() => window.open(filesRawUrl(host, sessionId, path), "_blank", "noopener")} />
               <span aria-hidden="true"> · </span>
               <DownloadWord href={rawDownload} name={name} />
             </p>
@@ -346,7 +349,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
         body = <ImageView src={filesRawUrl(host, sessionId, path)} alt={name} downloadHref={rawDownload} />;
         break;
       case "binary":
-        body = <Unviewable reason="글이 아닌 파일이라 보여 줄 수 없습니다" downloadHref={rawDownload} />;
+        body = <Unviewable reason={tr("session.filesTabBinary")} downloadHref={rawDownload} />;
         break;
       case "csv":
         body = mode === "code" ? code() : textBody((t) => <CsvView text={t} tsv={extOf(path) === "tsv"} />);
@@ -366,9 +369,9 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
     }
 
   const size = entry?.size ?? (loaded ? loaded.size : undefined);
-  const meta = [scratch ? "스크래치(읽기만)" : null, KIND_LABEL[k], size !== undefined ? sizeText(size) : null, lines !== null && TEXT_VIEWS.has(k) ? `${lines.toLocaleString()}줄` : null, agoText(entry?.mtime ?? loaded?.mtime, now)].filter(Boolean);
+  const meta = [scratch ? tr("session.filesTabScratch") : null, KIND_LABEL[k], size !== undefined ? sizeText(size) : null, lines !== null && TEXT_VIEWS.has(k) ? tr("session.filesTabLines", { count: lines, n: lines.toLocaleString() }) : null, agoText(entry?.mtime ?? loaded?.mtime, now)].filter(Boolean);
   return (
-    <article className="files-file" aria-label={`파일 ${path}`}>
+    <article className="files-file" aria-label={tr("session.filesTabFileAria", { path })}>
       <header className="files-file__head">
         <p className="files-file__path t-mono">{path}</p>
         <h3 className="files-file__name">{name}</h3>
@@ -376,9 +379,9 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
         <p className="files-file__acts">
           {TOGGLE.has(k) && (
             <>
-              <WordLink label="보기" current={mode === "view"} onClick={() => setModeSafe("view")} />
+              <WordLink label={tr("session.filesTabView")} current={mode === "view"} onClick={() => setModeSafe("view")} />
               <span aria-hidden="true"> · </span>
-              <WordLink label={k === "markdown" ? "원문" : "코드"} current={mode === "code"} onClick={() => setModeSafe("code")} />
+              <WordLink label={k === "markdown" ? tr("session.filesTabSource") : tr("session.filesTabCode")} current={mode === "code"} onClick={() => setModeSafe("code")} />
               <span aria-hidden="true"> · </span>
             </>
           )}
@@ -386,15 +389,15 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
           {fullText !== null && (
             <>
               <span aria-hidden="true"> · </span>
-              <WordLink label="내용 복사" onClick={() => void copy()} />
+              <WordLink label={tr("session.filesTabCopyContent")} onClick={() => void copy()} />
             </>
           )}
           <span aria-hidden="true"> · </span>
-          <WordLink label="새로 읽기" onClick={refresh} />
+          <WordLink label={tr("session.filesTabReload")} onClick={refresh} />
           {!standalone && !scratch && (
             <>
               <span aria-hidden="true"> · </span>
-              <WordLink label="새 창" onClick={openWindow} />
+              <WordLink label={tr("session.filesTabNewWindow")} onClick={openWindow} />
             </>
           )}
         </p>
@@ -406,15 +409,17 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
 
 /** 개요: 레포 이름·맨 위 수·안내·README */
 function Overview({ host, sessionId, root }: { host: string; sessionId: string; root: FilesList }) {
+  useT();
   const o = overviewOf(root);
   const readme = useText(host, sessionId, o.readme ?? "", root.entries.find((e) => e.path === o.readme)?.mtime, !!o.readme, false, 0);
   return (
-    <article className="files-overview" aria-label="개요">
+    <article className="files-overview" aria-label={tr("session.filesTabOverview")}>
       <h3 className="files-overview__name">{o.name}</h3>
       <p className="files-overview__meta t-label">
-        맨 위 폴더 {o.dirs}개 · 파일 {o.files}개{root.git ? " · git 레포" : ""}
+        {tr("session.filesTabOverviewCounts", { dirs: o.dirs, files: o.files })}
+        {root.git ? tr("session.filesTabGitRepo") : ""}
       </p>
-      <p className="files-overview__hint">목록에서 파일을 고르면 여기에 보입니다. 이름 찾기로 경로에 든 글을 찾을 수 있습니다.</p>
+      <p className="files-overview__hint">{tr("session.filesTabOverviewHint")}</p>
       {o.readme && readme && "r" in readme && (
         <div className="files-overview__readme">
           <MarkdownView text={readme.r.text} path={o.readme} host={host} sessionId={sessionId} />
@@ -426,7 +431,7 @@ function Overview({ host, sessionId, root }: { host: string; sessionId: string; 
 
 /** 트리 줄 하나의 아이콘 대신 글 표시(상자·배지 없이) */
 const mark = (e: FileEntry, open: boolean) => (e.type === "dir" ? (open ? "▾" : "▸") : e.locked ? "🔒" : "·");
-const skippedWhy = (e: FileEntry) => (e.locked ? "열 수 없는 링크입니다" : e.nested ? "따로 된 레포라 훑지 않음" : "너무 커서 훑지 않음");
+const skippedWhy = (e: FileEntry) => (e.locked ? tr("session.filesTabLockedLink") : e.nested ? tr("session.filesTabSkippedNested") : tr("session.filesTabSkippedBig"));
 
 /** 파일 탭: 스크래치 파일(O-50)이면 그 파일 하나만, 아니면 레포 트리 + 보기 */
 export function FilesTab(p: { host: string; sessionId: string; path: string; line?: number | undefined }) {
@@ -435,10 +440,11 @@ export function FilesTab(p: { host: string; sessionId: string; path: string; lin
 
 /** 스크래치 파일 하나(트리 없음 — 스크래치 폴더 목록은 열지 않는다) */
 function ScratchPane({ host, sessionId, path, line }: { host: string; sessionId: string; path: string; line?: number | undefined }) {
+  useT();
   return (
     <div className="files-tab files-tab--stack files-tab--notree">
       <p className="files-tab__reopen">
-        <WordLink label="레포 목록" onClick={() => (location.hash = filesHash(host, sessionId))} />
+        <WordLink label={tr("session.filesTabRepoList")} onClick={() => (location.hash = filesHash(host, sessionId))} />
       </p>
       <div className="files-view">
         <FileView key={path} host={host} sessionId={sessionId} path={path} line={line} />
@@ -449,6 +455,7 @@ function ScratchPane({ host, sessionId, path, line }: { host: string; sessionId:
 
 /** 레포 트리 + 보기 */
 function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId: string; path: string; line?: number | undefined }) {
+  useT();
   const box = useRef<HTMLDivElement>(null);
   const side = useWide(box, SIDE_BY_SIDE_PX);
   const [nonce, setNonce] = useState(0);
@@ -598,13 +605,13 @@ function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId
   const partial = root?.partial || (found && "matches" in found && found.partial);
   const showTree = side ? !treeHidden : listOpen || !path;
   const tree = (
-    <nav className="files-tree" aria-label="파일 목록">
+    <nav className="files-tree" aria-label={tr("session.filesTabTreeAria")}>
       <div className="files-tree__head">
         <input
           className="files-find"
           type="search"
-          placeholder="이름 찾기"
-          aria-label="파일 이름 찾기"
+          placeholder={tr("session.filesTabFindPlaceholder")}
+          aria-label={tr("session.filesTabFindAria")}
           value={q}
           maxLength={100}
           onChange={(e) => setQ(e.target.value)}
@@ -612,21 +619,21 @@ function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId
             if (e.key === "Escape") setQ("");
           }}
         />
-        <WordLink label="↻" ariaLabel="목록 새로 읽기" onClick={refreshAll} />
-        {side && <WordLink label="접기" ariaLabel="목록 접기" onClick={() => hideTree(true)} />}
+        <WordLink label="↻" ariaLabel={tr("session.filesTabReloadList")} onClick={refreshAll} />
+        {side && <WordLink label={tr("session.filesTabCollapse")} ariaLabel={tr("session.filesTabCollapseAria")} onClick={() => hideTree(true)} />}
       </div>
       {partial && (
         <p className="files-band files-band--warn" role="status">
-          일부만 보임 — 파일이 5만 개를 넘거나 32단계보다 깊어 그 아래는 훑지 않았습니다. 파일 이름 찾기도 보인 파일 안에서만 찾습니다.
+          {tr("session.filesTabPartial")}
         </p>
       )}
       {q.trim() ? (
         !found ? (
-          <p className="files-wait">찾는 중…</p>
+          <p className="files-wait">{tr("session.filesTabFinding")}</p>
         ) : "fail" in found ? (
           <Fail f={found.fail} />
         ) : found.matches.length === 0 ? (
-          <p className="files-empty">찾은 파일이 없습니다</p>
+          <p className="files-empty">{tr("session.filesTabNoMatches")}</p>
         ) : (
           <ul className="files-found">
             {found.matches.map((m) => (
@@ -637,17 +644,17 @@ function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId
                 </button>
               </li>
             ))}
-            {found.truncated && <li className="files-empty">200개까지만 보입니다 — 더 좁혀 찾으세요</li>}
+            {found.truncated && <li className="files-empty">{tr("session.filesTabFindTruncated")}</li>}
           </ul>
         )
       ) : !root ? (
-        <p className="files-wait">목록을 읽는 중…</p>
+        <p className="files-wait">{tr("session.filesTabListLoading")}</p>
       ) : root.entries.length === 0 ? (
         <p className="files-empty">
-          보여 줄 파일이 없습니다 <WordLink label="다시 읽기" onClick={refreshAll} />
+          {tr("session.filesTabNoFiles")} <WordLink label={tr("session.filesTabReloadShort")} onClick={refreshAll} />
         </p>
       ) : (
-        <ul className="files-rows" role="tree" aria-label="폴더 트리" ref={treeRef} onKeyDown={onTreeKey}>
+        <ul className="files-rows" role="tree" aria-label={tr("session.filesTabFolderTree")} ref={treeRef} onKeyDown={onTreeKey}>
           {rows.map((r) => {
             const e = r.entry;
             const on = e.path === path;
@@ -673,11 +680,11 @@ function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId
                   {e.type === "file" && e.size !== undefined && <span className="files-row__size t-mono">{sizeText(e.size)}</span>}
                 </button>
                 {r.open && (e.skipped || e.locked) && <p className={`files-row__why files-row--d${Math.min(r.depth + 1, 12)}`}>{skippedWhy(e)}</p>}
-                {r.loading && <p className={`files-row__why files-row--d${Math.min(r.depth + 1, 12)}`}>읽는 중…</p>}
+                {r.loading && <p className={`files-row__why files-row--d${Math.min(r.depth + 1, 12)}`}>{tr("session.filesTabReading")}</p>}
               </li>
             );
           })}
-          {root.truncated && <li className="files-empty">이 폴더는 2,000개까지만 보입니다</li>}
+          {root.truncated && <li className="files-empty">{tr("session.filesTabDirTruncated")}</li>}
         </ul>
       )}
     </nav>
@@ -688,7 +695,7 @@ function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId
       {showTree && tree}
       {!showTree && (
         <p className="files-tab__reopen">
-          <WordLink label={side ? "목록 펴기" : "목록"} onClick={() => (side ? hideTree(false) : setListOpen(true))} />
+          <WordLink label={side ? tr("session.filesTabExpandList") : tr("session.filesTabList")} onClick={() => (side ? hideTree(false) : setListOpen(true))} />
         </p>
       )}
       <div className="files-view">

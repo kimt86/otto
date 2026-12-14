@@ -1640,6 +1640,16 @@ a.ccs-tl__mono.ccs-pathlink:hover {
     mask-image: linear-gradient(to right, black calc(100% - var(--s-6)), transparent);
   }
 }
+/* 영어 낱말(Info·Terminal…Usage)은 길어 약 400px 아래에서 넘친다 — 간격을 줄이고, 넘치면 끝을 흐리게(한국어 CSS 는 그대로) */
+:lang(en) .ccs-sidetabs .d-rail {
+  gap: 0 var(--s-3);
+}
+@container (max-width: 400px) {
+  :lang(en) .ccs-sidetabs .d-rail {
+    padding-right: var(--s-7);
+    mask-image: linear-gradient(to right, black calc(100% - var(--s-6)), transparent);
+  }
+}
 .ccs-side__body {
   flex: 1;
   display: flex;

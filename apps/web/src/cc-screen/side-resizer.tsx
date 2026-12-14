@@ -2,6 +2,7 @@
 // role separator(세로) · aria-valuenow/min/max · 끌기(포인터 캡처) · ←/→(Shift)·Home·End · 더블클릭 기본 폭.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { clampSide, dragWidth, keyWidth, loadSide, saveSide, SIDE_KEY, SIDE_MIN, sideMax } from "./side-width.ts";
+import { useT } from "../i18n.ts";
 
 /** 패널 폭 상태: null = CSS 기본. 본문 폭이 바뀌면 범위 안으로 다시 맞춘다. sideWidth: 지금 그려진 패널 폭(aria 값) */
 /** 패널 폭(모든 탭·모든 세션이 같은 값 — 이 브라우저에 저장) */
@@ -58,6 +59,7 @@ export function SideResizer({
   sideWidth: number;
   onChange: (w: number | null, persist?: boolean) => void;
 }) {
+  const t = useT();
   const [dragging, setDragging] = useState(false);
   const live = useRef<number | null>(null);
   const now = () => width ?? (sideWidth || 340);
@@ -72,12 +74,12 @@ export function SideResizer({
       className={`ccs-resizer${dragging ? " ccs-resizer--drag" : ""}`}
       role="separator"
       aria-orientation="vertical"
-      aria-label="사이드 패널 폭"
+      aria-label={t("session.sideResizerLabel")}
       aria-valuenow={now()}
       aria-valuemin={SIDE_MIN}
       aria-valuemax={max}
       tabIndex={0}
-      title="끌어서 폭 조절, 더블클릭하면 기본 폭"
+      title={t("session.sideResizerTitle")}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();

@@ -3,6 +3,7 @@
 // 「창으로 띄우기」는 같은 셸을 떠 있는 터미널 창(shell-dock.tsx)으로 연다 — 떠 있는 창도 그대로 쓸 수 있다.
 import { lazy, Suspense, useState } from "react";
 import { Button as DButton, Chapter, WordLink } from "../design/index.ts";
+import { useT } from "../i18n.ts";
 
 const ShellView = lazy(() => import("../shell-view.tsx").then((m) => ({ default: m.ShellView })));
 
@@ -26,24 +27,25 @@ export function TerminalTab({
   onPopOut: (shellId: string) => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   const key = `${host}/${sessionId}`;
   const [shellId, setShellId] = useState<string | null>(() => tabShells.get(key) ?? null);
 
   if (blocked)
     return (
       <div className="ccs-term ccs-term--empty">
-        <Chapter small title="터미널">
-          <p className="t-body ccs-term__note">터미널을 열 수 없어요. {blocked}</p>
+        <Chapter small title={t("session.terminalTabTitle")}>
+          <p className="t-body ccs-term__note">{t("session.terminalTabBlocked", { reason: blocked })}</p>
         </Chapter>
       </div>
     );
   if (shellId === null)
     return (
       <div className="ccs-term ccs-term--empty">
-        <Chapter small title="터미널">
-          <p className="t-body ccs-term__note">세션 폴더에서 새 셸을 열어요. Claude 화면과는 따로예요. 연 셸은 맥에 남아서 탭을 오가도 이어져요.</p>
+        <Chapter small title={t("session.terminalTabTitle")}>
+          <p className="t-body ccs-term__note">{t("session.terminalTabIntro")}</p>
           <div className="ccs-term__act">
-            <DButton onClick={() => setShellId("new")}>터미널 열기</DButton>
+            <DButton onClick={() => setShellId("new")}>{t("session.terminalTabOpen")}</DButton>
           </div>
         </Chapter>
       </div>
@@ -65,8 +67,8 @@ export function TerminalTab({
           controls={(status) =>
             status === "open" ? (
               <WordLink
-                label="창으로"
-                ariaLabel="떠 있는 창으로 띄우기"
+                label={t("session.terminalTabPopOut")}
+                ariaLabel={t("session.terminalTabPopOutAria")}
                 onClick={() => {
                   onPopOut(shellId);
                   onBackToChat();

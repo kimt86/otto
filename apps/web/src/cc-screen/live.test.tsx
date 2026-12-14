@@ -17,7 +17,7 @@ import {
   LIVE_CONFLICT_MS,
   nextAnchor,
   nextDelay,
-  NOLINE_REASON,
+  noLineReason,
   shouldShowDone,
   STOP_HIDE_MS,
   suggestionOf,
@@ -80,7 +80,7 @@ describe("띠", () => {
 
   it("화면엔 진행·기다림 줄이 없는데 세션은 작업 중(서브 에이전트를 기다리는 메인 세션) → 409 때 모양으로 대신, title 에 까닭", () => {
     const b = bandOf(ok(DONE_SUG), s, null, Date.parse("2026-10-26T00:00:12Z"))!;
-    expect(b).toMatchObject({ kind: "fallback", source: "noline", reason: NOLINE_REASON, since: "2026-10-26T00:00:00Z" });
+    expect(b).toMatchObject({ kind: "fallback", source: "noline", reason: noLineReason(), since: "2026-10-26T00:00:00Z" });
     expect(bandText(b, Date.parse("2026-10-26T00:00:12Z"))).toEqual({ main: "작업 중…", elapsed: "12초", tokens: null });
     expect(bandText(bandOf(ok(DONE_SUG), { ...s, background: 3 }, null, AT)!, AT).main).toBe("작업 중… 백그라운드 에이전트 3개");
     // 중지 직후엔 숨김, 응답 기다림·쉼이면 없음
@@ -89,7 +89,7 @@ describe("띠", () => {
     const html = renderToStaticMarkup(<LiveBand band={b} canStop stopping={false} onStop={() => {}} />);
     expect(html).toContain("ccs-live--fallback");
     expect(html).toContain('data-source="noline"');
-    expect(html).toContain(`title="Claude Code 화면에 진행 줄이 없어 세션 상태(작업 중)로 대신 보입니다 — ${NOLINE_REASON}"`);
+    expect(html).toContain(`title="Claude Code 화면에 진행 줄이 없어 세션 상태(작업 중)로 대신 보입니다 — ${noLineReason()}"`);
   });
 
   it("화면을 못 읽으면(409 등) 세션이 작업 중일 때만 「작업 중…」 + 마지막 지시 뒤 경과로 대신(모양 다름·까닭)", () => {

@@ -1,6 +1,7 @@
 // 세션 화면 진행 표시·추천 문구의 순수 계산(1차 A+C — research/2026-10-26-cc-진행표시/계획.md, 원문 3.4·5절).
 // 화면(live-band.tsx·composer.tsx)과 주기(use-live.ts)는 이 함수들만 보고 정한다 — 시험은 live.test.ts.
 import type { CcSession, LiveState, TranscriptItem } from "../api.ts";
+import { t } from "../i18n.ts";
 
 /** 주기(원문 3.4절): 작업 중 1.5초, 아니면 5초, 409·404 면 20초 뒤, 그 밖의 실패는 5→10→20→30초 */
 export const LIVE_BUSY_MS = 1500;
@@ -36,14 +37,14 @@ export function nextDelay(s: LiveStatus, working: boolean): number {
 /** 경과 시간 글: 12초 · 1분 34초 · 1시간 2분 · 1일 2시간 */
 export function formatElapsed(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
-  if (s < 60) return `${s}초`;
-  if (s < 3600) return `${Math.floor(s / 60)}분 ${s % 60}초`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`;
-  return `${Math.floor(s / 86_400)}일 ${Math.floor((s % 86_400) / 3600)}시간`;
+  if (s < 60) return t("session.liveSec", { s });
+  if (s < 3600) return t("session.liveMinSec", { m: Math.floor(s / 60), s: s % 60 });
+  if (s < 86_400) return t("session.liveHourMin", { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
+  return t("session.liveDayHour", { d: Math.floor(s / 86_400), h: Math.floor((s % 86_400) / 3600) });
 }
 
 /** 토큰 글: 받은 글 뒤에 " 토큰"만(화살표를 또 붙이지 않는다 — 원문 8절 함정) */
-export const tokensText = (tokens: string) => `${tokens} 토큰`;
+export const tokensText = (tokens: string) => t("session.liveTokens", { tokens });
 
 /**
  * 진행 띠 모양. live: 화면에서 읽음, fallback: 세션 상태로 대신(모양이 다르고, 마우스를 올리면 까닭).
@@ -55,7 +56,7 @@ export type Band =
   | { kind: "fallback"; source: "unread" | "noline"; since: string | null; background: number; reason: string };
 
 /** 화면엔 진행 줄이 없는데 세션이 작업 중일 때 대신 보이는 띠의 까닭 */
-export const NOLINE_REASON = "서브 에이전트를 기다리는 중일 수 있습니다";
+export const noLineReason = () => t("session.liveNoLineReason");
 
 /**
  * 띠를 보일지·어떤 모양인지. stoppedAt: 사용자가 중지를 누른 시각(ms) — 그 뒤 화면이 작업 중을 멈출 때까지 띠를 숨긴다.
@@ -71,7 +72,7 @@ export function bandOf(s: LiveStatus, session: Pick<CcSession, "state" | "stateA
   if (session.state !== "working") return null;
   const since = session.lastPromptAt ?? session.stateAt;
   const background = session.background ?? 0;
-  if (s.kind === "ok") return { kind: "fallback", source: "noline", since, background, reason: NOLINE_REASON };
+  if (s.kind === "ok") return { kind: "fallback", source: "noline", since, background, reason: noLineReason() };
   return { kind: "fallback", source: "unread", since, background, reason: s.reason };
 }
 
@@ -134,15 +135,15 @@ export function bandElapsed(b: Band, now: number): number | null {
 export function bandText(b: Band, now: number, anchor: ElapsedAnchor | null = anchorOf(b)): { main: string; elapsed: string | null; tokens: string | null } {
   const sec = anchor ? anchoredElapsed(anchor, now) : null;
   const elapsed = sec === null ? null : formatElapsed(sec);
-  if (b.kind === "fallback") return { main: b.background > 0 ? `작업 중… 백그라운드 에이전트 ${b.background}개` : "작업 중…", elapsed, tokens: null };
-  if (b.waitingAgents !== null) return { main: `백그라운드 에이전트 ${b.waitingAgents}개 기다리는 중`, elapsed, tokens: b.tokens ? tokensText(b.tokens) : null };
-  return { main: `${b.verb ?? "작업 중"}…`, elapsed, tokens: b.tokens ? tokensText(b.tokens) : null };
+  if (b.kind === "fallback") return { main: b.background > 0 ? t("session.liveWorkingBg", { n: b.background }) : t("session.liveWorking"), elapsed, tokens: null };
+  if (b.waitingAgents !== null) return { main: t("session.liveWaitingAgents", { n: b.waitingAgents }), elapsed, tokens: b.tokens ? tokensText(b.tokens) : null };
+  return { main: `${b.verb ?? t("session.liveWorkingVerb")}…`, elapsed, tokens: b.tokens ? tokensText(b.tokens) : null };
 }
 
 /** 대신 보이는 띠에 마우스를 올리면 보이는 까닭 */
 export function fallbackTitle(b: Extract<Band, { kind: "fallback" }>): string {
-  if (b.source === "noline") return `Claude Code 화면에 진행 줄이 없어 세션 상태(작업 중)로 대신 보입니다 — ${b.reason}`;
-  return `Claude Code 화면을 읽지 못해 세션 상태로 대신 보입니다 — ${b.reason}`;
+  if (b.source === "noline") return t("session.liveFallbackNoLine", { reason: b.reason });
+  return t("session.liveFallbackUnread", { reason: b.reason });
 }
 
 /** 완료 줄 글: `✻ Baked · 55초` */

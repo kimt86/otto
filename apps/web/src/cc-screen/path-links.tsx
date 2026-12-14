@@ -12,6 +12,7 @@ import { isSecretFile, scratchPathShape, scratchSecret } from "@otto/shared/file
 import { filesHash } from "../nav.ts";
 import { toast } from "../ui/index.ts";
 import { filesApi } from "./files-api.ts";
+import { t, useT } from "../i18n.ts";
 
 /** 세션 화면이 알려 주는 자리(없으면 경로를 링크로 바꾸지 않는다) */
 export type PathCtx = { host: string; sessionId: string; cwd: string | null };
@@ -95,7 +96,7 @@ export function openPathLink(e: ReactMouseEvent | MouseEvent, ctx: PathCtx, raw:
     .then((r) => {
       const f = r.files[0];
       if (f) location.hash = filesHash(ctx.host, ctx.sessionId, f.path, line);
-      else toast("이 경로는 파일 탭에서 열 수 없습니다", { tone: "warn", body: "레포 밖이거나, 비밀값이 들 수 있는 이름이거나, git 이 보지 않는 파일입니다." });
+      else toast(t("session.pathLinksCantOpen"), { tone: "warn", body: t("session.pathLinksCantOpenBody") });
     })
     .catch(() => {
       location.hash = filesHash(ctx.host, ctx.sessionId, rel, line);
@@ -153,6 +154,7 @@ export function remarkSessionPaths(ctx: PathCtx) {
 
 /** 도구 줄의 경로(Read·Write·Edit 요약): 세션 폴더 안·스크래치 파일이면 파일 탭 링크, 아니면 글 그대로 */
 export function PathLink({ path, className, children }: { path: string; className?: string; children?: ReactNode }) {
+  const tr = useT();
   const ctx = useContext(SessionPathContext);
   const rel = ctx ? (pathTarget(path, ctx.cwd) ?? scratchTarget(path)) : null;
   const href = ctx ? pathHref(ctx, path) : null;
@@ -161,7 +163,7 @@ export function PathLink({ path, className, children }: { path: string; classNam
     <a
       className={`${className ?? ""} ccs-pathlink`}
       href={href}
-      title={rel.startsWith("/") ? `스크래치 파일 보기(읽기만) — ${rel}` : `파일 탭에서 열기 — ${rel}`}
+      title={rel.startsWith("/") ? tr("session.pathLinksScratchTitle", { path: rel }) : tr("session.pathLinksOpenTitle", { path: rel })}
       onClick={(e) => {
         e.stopPropagation();
         openPathLink(e, ctx, path);

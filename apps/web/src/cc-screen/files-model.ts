@@ -2,6 +2,7 @@
 import { FILES_WEB_DIR_TTL_MS, type FileEntry, type FilesList } from "@otto/shared/files";
 import { AuthError } from "../api.ts";
 import { FilesError } from "./files-api.ts";
+import { t } from "../i18n.ts";
 
 // ── 폴더 목록 기억(화면 1분 — 명세 3.2). 새로 읽기(↻)는 모두 비운다 ──
 const dirCache = new Map<string, { at: number; list: FilesList }>();
@@ -90,16 +91,16 @@ export function lineCountOf(text: string): number {
 /** 「수정 N분 전」 */
 export function agoText(iso: string | undefined, now: number): string | null {
   if (!iso) return null;
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return null;
-  const m = Math.max(0, Math.floor((now - t) / 60_000));
-  if (m < 1) return "방금 수정";
-  if (m < 60) return `수정 ${m}분 전`;
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return null;
+  const m = Math.max(0, Math.floor((now - at) / 60_000));
+  if (m < 1) return t("session.filesModelJustNow");
+  if (m < 60) return t("session.filesModelMinutesAgo", { count: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `수정 ${h}시간 전`;
+  if (h < 24) return t("session.filesModelHoursAgo", { count: h });
   const d = Math.floor(h / 24);
-  if (d < 30) return `수정 ${d}일 전`;
-  return `수정 ${iso.slice(0, 10)}`;
+  if (d < 30) return t("session.filesModelDaysAgo", { count: d });
+  return t("session.filesModelOnDate", { date: iso.slice(0, 10) });
 }
 
 // ── 트리 접기 기억(이 브라우저) ──
@@ -148,16 +149,15 @@ export type FailView =
   | { kind: "denied"; message: string; why: string }
   | { kind: "too-large"; message: string }
   | { kind: "other"; message: string };
-export const TOO_LARGE = "20MB가 넘는 파일은 OTTO에서 받을 수 없습니다. 장비에서 여세요.";
 export function failView(e: unknown): FailView {
-  if (e instanceof AuthError) return { kind: "other", message: "로그인이 필요합니다 — 화면을 새로 고치세요" };
+  if (e instanceof AuthError) return { kind: "other", message: t("session.filesModelSignIn") };
   if (e instanceof FilesError) {
-    if (e.code === "offline") return { kind: "offline", message: "장비가 오프라인입니다" };
-    if (e.code === "old_relay") return { kind: "old", message: "relay 를 업데이트해야 합니다" };
-    if (e.code === "session") return { kind: "session", message: "세션을 찾을 수 없습니다" };
-    if (e.status === 404) return { kind: "missing", message: "파일을 찾을 수 없습니다 — 지워졌거나 옮겨졌을 수 있습니다" };
-    if (e.status === 400 || e.status === 403 || e.status === 415) return { kind: "denied", message: "열 수 없는 파일입니다", why: e.message };
-    if (e.status === 413) return { kind: "too-large", message: TOO_LARGE };
+    if (e.code === "offline") return { kind: "offline", message: t("session.filesModelOffline") };
+    if (e.code === "old_relay") return { kind: "old", message: t("session.filesModelOldRelay") };
+    if (e.code === "session") return { kind: "session", message: t("session.filesModelNoSession") };
+    if (e.status === 404) return { kind: "missing", message: t("session.filesModelMissing") };
+    if (e.status === 400 || e.status === 403 || e.status === 415) return { kind: "denied", message: t("session.filesModelDenied"), why: e.message };
+    if (e.status === 413) return { kind: "too-large", message: t("session.filesModelTooLarge") };
     return { kind: "other", message: e.message };
   }
   return { kind: "other", message: e instanceof Error ? e.message : String(e) };

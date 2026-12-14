@@ -15,6 +15,7 @@ import { AuthError, call } from "../api.ts";
 import type { TaskChat } from "../api.ts";
 import type { FilesList } from "@otto/shared/files";
 import type { RoomDoc } from "./room-model.ts";
+import { t } from "../i18n.ts";
 
 export type ProjectKind = "repo" | "workspace" | "manual";
 
@@ -214,13 +215,13 @@ export async function dispatchTo(key: string, text: string, o: { dryRun?: boolea
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text, ...(o.dryRun ? { dryRun: true } : {}), ...(o.choice ? { choice: o.choice } : {}) }),
   });
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(t("workshop.projectsApiLogin"));
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.ok) return { ok: true, result: body as unknown as DispatchResult };
   return {
     ok: false,
     status: res.status,
-    message: typeof body.message === "string" ? body.message : `요청 실패 (${res.status})`,
+    message: typeof body.message === "string" ? body.message : t("workshop.projectsApiFailed", { status: res.status }),
     similar: Array.isArray(body.similar) ? (body.similar as SimilarName[]) : [],
   };
 }

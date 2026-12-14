@@ -18,26 +18,28 @@ import { Button, Lead, Receipt, Row, WordLink, WordLinks, type WordLinkProps } f
 import { drafts } from "./drafts.ts";
 import { Dictate } from "./dictate-button.tsx";
 import { openThreadSheet } from "./shell/line-events.ts";
+import { language, t as tt, useT } from "./i18n.ts";
 import "./approvals.css";
 
 
+/** 「자세히」의 남은 때: 「3일 남았어요」 · 「5시간 남았어요」 · 「12분 남았어요」 · 「곧 끝나요」 */
 function remaining(iso: string, now: number): string {
   const ms = new Date(iso).getTime() - now;
-  if (ms <= 0) return "곧 만료";
+  if (ms <= 0) return tt("workshop.approvalsRemainSoon");
   const h = Math.floor(ms / 3600_000);
-  if (h >= 24) return `${Math.floor(h / 24)}일 뒤 만료`;
-  if (h >= 1) return `${h}시간 뒤 만료`;
-  return `${Math.max(1, Math.round(ms / 60_000))}분 뒤 만료`;
+  if (h >= 24) return tt("workshop.approvalsRemainD", { n: Math.floor(h / 24) });
+  if (h >= 1) return tt("workshop.approvalsRemainH", { n: h });
+  return tt("workshop.approvalsRemainM", { n: Math.max(1, Math.round(ms / 60_000)) });
 }
 
 /** 머리 오른쪽 알약: 「23시간 남음」 · 「3일 남음」 · 「12분 남음」 · 「곧 만료」 */
 export function remainingShort(iso: string, now: number): string {
   const ms = new Date(iso).getTime() - now;
-  if (ms <= 0) return "곧 만료";
+  if (ms <= 0) return tt("workshop.approvalsExpiringSoon");
   const h = Math.floor(ms / 3600_000);
-  if (h >= 24) return `${Math.floor(h / 24)}일 남음`;
-  if (h >= 1) return `${h}시간 남음`;
-  return `${Math.max(1, Math.round(ms / 60_000))}분 남음`;
+  if (h >= 24) return tt("workshop.approvalsLeftD", { n: Math.floor(h / 24) });
+  if (h >= 1) return tt("workshop.approvalsLeftH", { n: h });
+  return tt("workshop.approvalsLeftM", { n: Math.max(1, Math.round(ms / 60_000)) });
 }
 
 const isCc = (a: Approval) => a.source === "cc";
@@ -52,6 +54,8 @@ type CcPayload = { host?: string; sessionId?: string; toolName?: string; danger?
 export const CC_TRUST_ACTION = "claude_code.trust";
 /** 세션 결정 질문 카드(core cc/decisions.ts, 2026-10-27): 세션이 답 끝에 남긴 「정해 주실 것」 — 답하면 그 세션에 글로 간다 */
 export const CC_DECIDE_ACTION = "claude_code.decide";
+/** core cc/service.ts TRUST_TITLE 과 같은 한국어 원문(카드 detail 에 든 글 — 시험이 비교). 화면 글은 approvalsTrustTitle */
+// i18n-ignore
 export const TRUST_TITLE = "이 폴더를 Claude Code 에서 신뢰할까요?";
 export const isCcTrust = (a: Approval) => isCc(a) && a.action === CC_TRUST_ACTION;
 type TrustPayload = { host?: string; cwd?: string; spots?: TrustSpot[]; risky?: boolean; name?: string; hasPrompt?: boolean };
@@ -96,6 +100,7 @@ export function contextOf(a: Approval): ApprovalContext | null {
 /** 선택지 이름 끝·사이의 추천 표시(「(추천)」·「[추천]」·「(Recommended)」) */
 const REC_MARK = /\s*[(\[（［]\s*(?:추천|recommended)\s*[)\]）］]\s*/i;
 /** 세션 결정 카드의 「추천대로」 보기(core cc/decisions.ts DECIDE_REC) */
+// i18n-ignore — core 가 보내는 보기 이름(약속된 글)
 export const DECIDE_REC_LABEL = "추천대로";
 
 /** 선택지 이름 → 보일 이름과 추천 여부(보내는 답은 원래 이름 그대로) */
@@ -133,7 +138,7 @@ export function parseCcDetail(detail: string): { fields: Record<string, string>;
   const body: string[] = [];
   for (const l of rest) {
     const d = l.match(/^⚠\s*주의\s*—\s*(.*)$/);
-    if (d) dangerReason = d[1]!.trim() || "항상 묻는 행동입니다";
+    if (d) dangerReason = d[1]!.trim() || tt("workshop.approvalsDangerDefault");
     else body.push(l);
   }
   return { fields, body: body.join("\n").trim(), dangerReason };
@@ -141,7 +146,7 @@ export function parseCcDetail(detail: string): { fields: Record<string, string>;
 
 /** 정책의 위험 까닭을 사람 말로(「위험 패턴: \\brm…」 같은 정규식은 보이지 않는다) */
 export function plainDanger(reason: string): string {
-  if (/위험 패턴|\\b|[[\]*+]{2,}/.test(reason)) return /rm|삭제|지우/.test(reason) ? "지우는 명령이 들어 있어요. 되돌리기 어려워요." : "되돌리기 어려운 명령일 수 있어요.";
+  if (/위험 패턴|\\b|[[\]*+]{2,}/.test(reason)) return /rm|삭제|지우/.test(reason) ? tt("workshop.approvalsDangerDelete") : tt("workshop.approvalsDangerHard");
   return reason;
 }
 
@@ -153,54 +158,55 @@ const sessionNameOf = (v: string | undefined) => v?.replace(/\s*\([^()]*\)\s*$/,
 /** 왼쪽 칸 때: 방금 · 12분 · 3시간 · 2일 */
 export function whenShort(iso: string, now: number): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (s < 60) return "방금";
-  if (s < 3600) return `${Math.floor(s / 60)}분`;
-  if (s < 86400) return `${Math.floor(s / 3600)}시간`;
-  return `${Math.floor(s / 86400)}일`;
+  if (s < 60) return tt("workshop.approvalsJustNow");
+  if (s < 3600) return tt("workshop.approvalsMin", { n: Math.floor(s / 60) });
+  if (s < 86400) return tt("workshop.approvalsHour", { n: Math.floor(s / 3600) });
+  return tt("workshop.approvalsDay", { n: Math.floor(s / 86400) });
 }
 
 /** 「오후 12:49」 */
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(language() === "en" ? "en-US" : "ko-KR", { hour: "numeric", minute: "2-digit" });
 
 /** 답한 뒤 영수증 낱말(사람 말). fail 이면 인주 「확인 필요」 */
 export function decidedWord(a: Approval): { what: string; fail: boolean } {
   const trust = trustOf(a);
   const running = a.execStatus === "running" || a.execStatus === null;
   if (trust) {
-    if (a.status === "expired") return { what: "시간이 지나 닫음", fail: false };
-    if (a.status === "denied") return { what: "열지 않음", fail: false };
-    if (a.status === "withdrawn") return { what: "취소됨", fail: false };
-    if (running) return { what: "여는 중", fail: false };
-    if (a.execStatus === "failed") return { what: "열지 못함", fail: true };
-    return { what: "신뢰하고 엶", fail: false };
+    if (a.status === "expired") return { what: tt("workshop.approvalsTrustTimedOut"), fail: false };
+    if (a.status === "denied") return { what: tt("workshop.approvalsTrustDenied"), fail: false };
+    if (a.status === "withdrawn") return { what: tt("workshop.approvalsWithdrawn"), fail: false };
+    if (running) return { what: tt("workshop.approvalsOpening"), fail: false };
+    if (a.execStatus === "failed") return { what: tt("workshop.approvalsOpenFailed"), fail: true };
+    return { what: tt("workshop.approvalsTrustOpened"), fail: false };
   }
   if (isCc(a)) {
     const q = !!questionsOf(a);
-    if (a.status === "withdrawn") return { what: a.decidedBy === "terminal" ? "터미널에서 정함" : "터미널에 맡김", fail: false };
-    if (a.status === "expired") return { what: "시간이 지나 터미널에 맡김", fail: false };
-    if (a.status === "denied") return { what: q ? "답하지 않음" : "거절함", fail: false };
-    if (running) return { what: "전하는 중", fail: false };
-    if (a.execStatus === "failed") return { what: "전하지 못함", fail: true };
-    return { what: q ? "답함" : "허락함", fail: false };
+    if (a.status === "withdrawn") return { what: a.decidedBy === "terminal" ? tt("workshop.approvalsDecidedInTerminal") : tt("workshop.approvalsLeftToTerminal"), fail: false };
+    if (a.status === "expired") return { what: tt("workshop.approvalsTimedOutTerminal"), fail: false };
+    if (a.status === "denied") return { what: q ? tt("workshop.approvalsNotAnswered") : tt("workshop.approvalsDenied"), fail: false };
+    if (running) return { what: tt("workshop.approvalsSending"), fail: false };
+    if (a.execStatus === "failed") return { what: tt("workshop.approvalsSendFailed"), fail: true };
+    return { what: q ? tt("workshop.approvalsAnswered") : tt("workshop.approvalsAllowed"), fail: false };
   }
-  if (a.status === "denied") return { what: "거절함", fail: false };
-  if (a.status === "expired") return { what: "시간이 지나 하지 않음", fail: false };
-  if (a.status === "withdrawn") return { what: "취소됨", fail: false };
-  if (running) return { what: "하는 중", fail: false };
-  if (a.execStatus === "failed") return { what: "하지 못함", fail: true };
-  return { what: a.status === "auto_approved" ? "정책이 대신 허락함" : "허락함", fail: false };
+  if (a.status === "denied") return { what: tt("workshop.approvalsDenied"), fail: false };
+  if (a.status === "expired") return { what: tt("workshop.approvalsTimedOutNotDone"), fail: false };
+  if (a.status === "withdrawn") return { what: tt("workshop.approvalsWithdrawn"), fail: false };
+  if (running) return { what: tt("workshop.approvalsRunning"), fail: false };
+  if (a.execStatus === "failed") return { what: tt("workshop.approvalsRunFailed"), fail: true };
+  return { what: a.status === "auto_approved" ? tt("workshop.approvalsAutoAllowed") : tt("workshop.approvalsAllowed"), fail: false };
 }
 
 /** 묻는 문장·도구(사람 말 — 「도구 실행 허용」 같은 구현 말투 없음) */
 export function cardHead(a: Approval): { icon: IconName; tone: "blue" | "red" | "accent"; title: string; tool: string | null } {
   const trust = trustOf(a);
-  if (trust) return { icon: trustWarn(trust) ? "alert" : "folder", tone: trustWarn(trust) ? "red" : "accent", title: TRUST_TITLE, tool: null };
+  if (trust) return { icon: trustWarn(trust) ? "alert" : "folder", tone: trustWarn(trust) ? "red" : "accent", title: tt("workshop.approvalsTrustTitle"), tool: null };
   const qs = questionsOf(a);
-  if (qs && a.action === CC_DECIDE_ACTION) return { icon: "question", tone: "blue", title: "세션이 정해 달라고 해요", tool: null };
-  if (qs) return { icon: "question", tone: "blue", title: "Claude 가 물어요", tool: null };
+  if (qs && a.action === CC_DECIDE_ACTION) return { icon: "question", tone: "blue", title: tt("workshop.approvalsHeadDecide"), tool: null };
+  if (qs) return { icon: "question", tone: "blue", title: tt("workshop.approvalsHeadAsk"), tool: null };
   if (isCcPermission(a)) {
+    // i18n-ignore — core detail 의 머리 줄 이름
     const tool = payloadOf(a).toolName ?? parseCcDetail(a.detail).fields["도구"] ?? null;
-    return { icon: isDanger(a) ? "alert" : "shield", tone: isDanger(a) ? "red" : "accent", title: tool ? `${tool} 를 실행해도 될까요?` : "실행해도 될까요?", tool };
+    return { icon: isDanger(a) ? "alert" : "shield", tone: isDanger(a) ? "red" : "accent", title: tool ? tt("workshop.approvalsHeadRunTool", { tool }) : tt("workshop.approvalsHeadRun"), tool };
   }
   return { icon: "shield", tone: "accent", title: a.summary, tool: null };
 }
@@ -208,26 +214,26 @@ export function cardHead(a: Approval): { icon: IconName; tone: "blue" | "red" | 
 /** 접힌 한 줄: 무엇을 기다리나(사람 말) · 엿보기 */
 export function collapsedLine(a: Approval): { title: string; peek: string } {
   const trust = trustOf(a);
-  if (trust) return { title: "폴더 신뢰를 기다려요", peek: trust.cwd ?? a.summary };
+  if (trust) return { title: tt("workshop.approvalsWaitTrust"), peek: trust.cwd ?? a.summary };
   const qs = questionsOf(a);
   if (qs?.length) {
     const first = qs[0]!;
-    return { title: a.action === CC_DECIDE_ACTION ? "정해 주실 것을 기다려요" : "답을 기다려요", peek: `${first.question}${qs.length > 1 ? ` 외 ${qs.length - 1}개` : ""}` };
+    return { title: a.action === CC_DECIDE_ACTION ? tt("workshop.approvalsWaitDecide") : tt("workshop.approvalsWaitAnswer"), peek: `${first.question}${qs.length > 1 ? tt("workshop.approvalsMore", { n: qs.length - 1 }) : ""}` };
   }
   const h = cardHead(a);
   const body = isCc(a) ? parseCcDetail(a.detail).body : a.detail;
-  return { title: h.tool ? `${h.tool} 허락을 기다려요` : "허락을 기다려요", peek: body.replace(/\s+/g, " ").trim() };
+  return { title: h.tool ? tt("workshop.approvalsWaitTool", { tool: h.tool }) : tt("workshop.approvalsWaitAllow"), peek: body.replace(/\s+/g, " ").trim() };
 }
 
 /** 왜 묻나(사람 말 한 문장) */
 export function whyAsk(a: Approval): string {
-  if (trustOf(a)) return "처음 여는 폴더라 Claude Code 가 믿어도 되는지 여쭤봐요.";
+  if (trustOf(a)) return tt("workshop.approvalsWhyTrust");
   const reason = isCcPermission(a) ? parseCcDetail(a.detail).dangerReason : null;
-  if (isDanger(a)) return /rm|삭제|지우/.test(reason ?? a.detail) ? "지우는 명령이라 늘 여쭤봐요." : "되돌리기 어려운 명령이라 늘 여쭤봐요.";
+  if (isDanger(a)) return /rm|삭제|지우/.test(reason ?? a.detail) ? tt("workshop.approvalsWhyDelete") : tt("workshop.approvalsWhyHard");
   const qs = questionsOf(a);
-  if (qs) return a.action === CC_DECIDE_ACTION ? "세션이 답 끝에 정해 달라고 남겼어요." : "Claude 가 고를 길을 물어요.";
-  if (isCcPermission(a)) return "정책이 대신 허락하는 도구가 아니라 여쭤봐요.";
-  return "OTTO 가 대신 하기 전에 여쭤봐요.";
+  if (qs) return a.action === CC_DECIDE_ACTION ? tt("workshop.approvalsWhyDecide") : tt("workshop.approvalsWhyAsk");
+  if (isCcPermission(a)) return tt("workshop.approvalsWhyPolicy");
+  return tt("workshop.approvalsWhyOtto");
 }
 
 /** 질문 카드에 고르다 만 답·쓰다 만 의견을 남길 열쇠(2026-11-19 사용자 「의견 넣는 텍스트가 다른 데 갔다 오면 다 없어져 있다」) */
@@ -267,8 +273,8 @@ export function QuestionForm({
   hint,
   onSubmit,
   onSkip,
-  submitLabel = "답 보내기",
-  skipLabel = "답하지 않기",
+  submitLabel,
+  skipLabel,
   blocked = false,
   recommend = false,
   onLater,
@@ -296,6 +302,7 @@ export function QuestionForm({
   /** 발 줄 끝에 더 붙일 낱말(「자세히」) */
   links?: WordLinkProps[];
 }) {
+  const t = useT();
   const [init] = useState(() => readAskDraft(draftKey ? drafts.get(draftKey) : "", questions));
   const [picks, setPicks] = useState<string[][]>(init.picks);
   const [other, setOther] = useState<string[]>(init.other);
@@ -339,7 +346,7 @@ export function QuestionForm({
               <LinkText text={q.detail} />
             </p>
           )}
-          {q.multiSelect && <p className="t-caption apv-q__detail">여러 개 고를 수 있어요</p>}
+          {q.multiSelect && <p className="t-caption apv-q__detail">{t("workshop.approvalsMulti")}</p>}
           <div className="apv-opts">
             {q.options.map((o) => {
               const on = picks[i]!.includes(o.label);
@@ -356,7 +363,7 @@ export function QuestionForm({
                       </span>
                     )}
                   </span>
-                  {r.rec && <span className="t-label t-seal apv-opt__rec">추천</span>}
+                  {r.rec && <span className="t-label t-seal apv-opt__rec">{t("workshop.approvalsRec")}</span>}
                 </label>
               );
             })}
@@ -368,16 +375,16 @@ export function QuestionForm({
                 rows={2}
                 value={other[i]}
                 onChange={(e) => write(i, e.target.value, q.multiSelect)}
-                placeholder={q.multiSelect ? "보기에 없는 것 더하기" : "직접 쓰기"}
-                aria-label={`${q.header || "질문"} 직접 쓰기`}
+                placeholder={q.multiSelect ? t("workshop.approvalsAddOther") : t("workshop.approvalsWriteOwn")}
+                aria-label={t("workshop.approvalsWriteOwnAria", { header: q.header || t("workshop.approvalsQuestion") })}
               />
             ) : (
               <input
                 className="apv-write"
                 value={other[i]}
                 onChange={(e) => write(i, e.target.value, q.multiSelect)}
-                placeholder={q.multiSelect ? "보기에 없는 것 더하기" : "직접 쓰기"}
-                aria-label={`${q.header || "질문"} 직접 쓰기`}
+                placeholder={q.multiSelect ? t("workshop.approvalsAddOther") : t("workshop.approvalsWriteOwn")}
+                aria-label={t("workshop.approvalsWriteOwnAria", { header: q.header || t("workshop.approvalsQuestion") })}
               />
             )}
           </Dictate>
@@ -385,12 +392,12 @@ export function QuestionForm({
       ))}
       <div className="apv-acts">
         <Button type="submit" disabled={!ready || blocked} busy={busy === "approve"}>
-          {byRec ? "추천대로 답하기" : submitLabel}
+          {byRec ? t("workshop.approvalsByRec") : (submitLabel ?? t("workshop.approvalsSubmit"))}
         </Button>
         <WordLinks
           items={[
-            { label: skipLabel, onClick: onSkip, disabled: busy !== null },
-            ...(onLater ? [{ label: "나중에", onClick: onLater, disabled: busy !== null }] : []),
+            { label: skipLabel ?? t("workshop.approvalsSkip"), onClick: onSkip, disabled: busy !== null },
+            ...(onLater ? [{ label: t("workshop.approvalsLater"), onClick: onLater, disabled: busy !== null }] : []),
             ...links,
           ]}
         />
@@ -406,27 +413,30 @@ export function decideApproval(id: string, kind: "approve" | "deny", answers?: R
 }
 
 /** 허락·거절 발: 주 단추 하나 + 낱말 줄 */
-function Acts({ busy, armed, approveLabel, denyLabel = "거절", links, onApprove, onDeny }: { busy: "approve" | "deny" | null; armed: boolean; approveLabel: string; denyLabel?: string; links: WordLinkProps[]; onApprove: () => void; onDeny: () => void }) {
+function Acts({ busy, armed, approveLabel, denyLabel, links, onApprove, onDeny }: { busy: "approve" | "deny" | null; armed: boolean; approveLabel: string; denyLabel?: string; links: WordLinkProps[]; onApprove: () => void; onDeny: () => void }) {
+  const t = useT();
   return (
     <div className="apv-acts">
       <Button onClick={onApprove} disabled={busy !== null} busy={busy === "approve"}>
-        {armed ? "한 번 더 눌러 허락" : approveLabel}
+        {armed ? t("workshop.approvalsArmed") : approveLabel}
       </Button>
-      <WordLinks items={[{ label: busy === "deny" ? "거절하는 중" : denyLabel, onClick: onDeny, disabled: busy !== null }, ...links]} />
+      <WordLinks items={[{ label: busy === "deny" ? t("workshop.approvalsDenying") : (denyLabel ?? t("workshop.approvalsDeny")), onClick: onDeny, disabled: busy !== null }, ...links]} />
     </div>
   );
 }
 
 /** 「자세히」로 덧붙는 caption 줄: 물은 때 · 왜 묻나 · 남은 때 · 폴더 */
 function MoreLines({ a, now, folder, hint }: { a: Approval; now: number; folder: string | null; hint: string | null }) {
+  const t = useT();
+  const ago = whenShort(a.createdAt, now);
   const lines: [string, ReactNode][] = [
-    ["물은 때", `${clock(a.createdAt)} · ${whenShort(a.createdAt, now) === "방금" ? "방금" : `${whenShort(a.createdAt, now)} 전`}`],
-    ["왜 묻나", whyAsk(a)],
-    ["남은 때", `${remaining(a.expiresAt, now).replace(" 뒤 만료", " 남았어요").replace("곧 만료", "곧 끝나요")}${isCc(a) && !trustOf(a) ? " — 그 뒤엔 터미널에 맡겨요" : ""}`],
+    [t("workshop.approvalsAsked"), `${clock(a.createdAt)} · ${ago === t("workshop.approvalsJustNow") ? ago : t("workshop.approvalsAgo", { when: ago })}`],
+    [t("workshop.approvalsWhy"), whyAsk(a)],
+    [t("workshop.approvalsTimeLeft"), `${remaining(a.expiresAt, now)}${isCc(a) && !trustOf(a) ? t("workshop.approvalsThenTerminal") : ""}`],
   ];
-  if (folder) lines.push(["폴더", <span className="apv-mono">{folder}</span>]);
+  if (folder) lines.push([t("workshop.approvalsFolder"), <span className="apv-mono">{folder}</span>]);
   return (
-    <dl className="apv-more" aria-label="자세히">
+    <dl className="apv-more" aria-label={t("workshop.approvalsDetails")}>
       {lines.map(([k, v]) => (
         <div key={k} className="apv-more__line t-caption">
           <dt className="apv-more__k">{k}</dt>
@@ -466,6 +476,7 @@ export function ApprovalCard({
   /** 「나중에」: 없으면 스스로 한 줄로 접힌다 */
   onLater?: () => void;
 }) {
+  const t = useT();
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   /** 위험한 허락을 한 번 눌러 둔 상태(4초 안에 한 번 더) */
   const [armed, setArmed] = useState(false);
@@ -473,8 +484,8 @@ export function ApprovalCard({
   const [more, setMore] = useState(false);
   useEffect(() => {
     if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
   }, [armed]);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -486,8 +497,8 @@ export function ApprovalCard({
   }, [pending, a.id]);
   useEffect(() => {
     if (!pending) return;
-    const t = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
   }, [pending]);
 
   const questions = questionsOf(a);
@@ -514,11 +525,13 @@ export function ApprovalCard({
   const fields = parsed?.fields ?? (isCc(a) ? parseCcDetail(a.detail).fields : {});
   // 세션 이름: 「otto-ui / 기록 화면 시안」 — detail 의 「세션:」 줄 → 세션 목록 → 요약 앞머리
   const who =
-    ((session ? sessionDisplayName(session) : null) ?? sessionNameOf(fields["세션"]) ?? a.summary.match(/^Claude Code (?:권한|질문) · (.+?): /)?.[1] ?? (trust ? (trust.name ?? "새 세션") : isCc(a) ? "Claude Code" : "OTTO"))
+    // i18n-ignore — core detail 머리 줄 이름·요약 앞머리(약속된 글)
+    ((session ? sessionDisplayName(session) : null) ?? sessionNameOf(fields["세션"]) ?? a.summary.match(/^Claude Code (?:권한|질문) · (.+?): /)?.[1] ?? (trust ? (trust.name ?? t("workshop.approvalsNewSession")) : isCc(a) ? "Claude Code" : "OTTO"))
       .replace(" · ", " / ");
   const href = p.host && p.sessionId ? sessionHash({ host: p.host, sessionId: p.sessionId }) : null;
+  // i18n-ignore — core detail 머리 줄 이름
   const folder = trust ? null : (fields["폴더"] ?? null);
-  const hint = compact ? null : trust ? "10분 안에 답이 없으면 탭을 닫아요." : isCc(a) ? "터미널에서 먼저 답해도 돼요." : null;
+  const hint = compact ? null : trust ? t("workshop.approvalsHintTrust") : isCc(a) ? t("workshop.approvalsHintTerminal") : null;
   const later = onLater ?? (() => setFolded(true));
   const approve = () => {
     if (confirmDanger && danger && !armed) setArmed(true);
@@ -539,7 +552,7 @@ export function ApprovalCard({
     const irreversible = danger && (a.status === "approved" || a.status === "auto_approved");
     return (
       <div className={`${cls} apv--done`} data-approval-id={a.id} aria-label={a.summary}>
-        <Receipt what={w.what} where={`${who}${irreversible ? " · 되돌릴 수 없음" : ""}`} fail={w.fail} {...(href ? { onOpen: () => (location.hash = href) } : {})} />
+        <Receipt what={w.what} where={`${who}${irreversible ? t("workshop.approvalsIrreversible") : ""}`} fail={w.fail} {...(href ? { onOpen: () => (location.hash = href) } : {})} />
         {a.execResult && (
           <p className={`t-caption apv-result${a.execStatus === "failed" ? " t-seal" : ""}`}>
             {a.execResult.text}
@@ -547,13 +560,13 @@ export function ApprovalCard({
               <>
                 {" "}
                 <a href={a.execResult.link} target="_blank" rel="noreferrer">
-                  열기
+                  {t("workshop.approvalsOpen")}
                 </a>
               </>
             )}
           </p>
         )}
-        {showThreadLink && a.threadId && <WordLinks className="apv-thread" items={[{ label: "이 요청이 나온 대화 보기", onClick: () => openThreadSheet(a.threadId!) }]} />}
+        {showThreadLink && a.threadId && <WordLinks className="apv-thread" items={[{ label: t("workshop.approvalsThread"), onClick: () => openThreadSheet(a.threadId!) }]} />}
       </div>
     );
   }
@@ -563,20 +576,20 @@ export function ApprovalCard({
     const line = collapsedLine(a);
     return (
       <div className={`${cls} apv--folded`} data-approval-id={a.id} aria-label={a.summary}>
-        <Row lead={whenShort(a.createdAt, now)} sub={line.title} trail={<span className="t-ui apv-open">{questions || trust ? "답하기" : "펼치기"}</span>} onClick={() => setFolded(false)} mine={danger} ariaLabel={`${who} — ${line.title}`}>
+        <Row lead={whenShort(a.createdAt, now)} sub={line.title} trail={<span className="t-ui apv-open">{questions || trust ? t("workshop.approvalsAnswer") : t("workshop.approvalsExpand")}</span>} onClick={() => setFolded(false)} mine={danger} ariaLabel={`${who} — ${line.title}`}>
           {who}
         </Row>
       </div>
     );
   }
 
-  const moreLink: WordLinkProps = { label: more ? "접기" : "자세히", onClick: () => setMore((m) => !m) };
-  const laterLinks: WordLinkProps[] = [{ label: "나중에", onClick: later, disabled: busy !== null }];
+  const moreLink: WordLinkProps = { label: more ? t("workshop.approvalsCollapse") : t("workshop.approvalsDetails"), onClick: () => setMore((m) => !m) };
+  const laterLinks: WordLinkProps[] = [{ label: t("workshop.approvalsLater"), onClick: later, disabled: busy !== null }];
   const ctx = contextOf(a);
   const bt = briefTitle(a);
   const errorLine = error && (
     <p className="t-caption t-seal apv-error" role="alert">
-      확인 필요 · {error}
+      {t("workshop.approvalsCheck")} · {error}
     </p>
   );
   const face = (
@@ -584,7 +597,7 @@ export function ApprovalCard({
       <Lead state={busy ? "thinking" : "idle"}>{[bt.title]}</Lead>
       <div className="apv-body">
         {parsed?.body && !questions ? <pre className="apv-cmd">{parsed.body}</pre> : !questions && !trust && a.detail ? <p className="t-body apv-detail"><LinkText text={a.detail} /></p> : null}
-        {danger && !trust && <p className="t-caption t-seal apv-warn">{parsed?.dangerReason ? plainDanger(parsed.dangerReason) : "되돌리기 어려울 수 있어요."}</p>}
+        {danger && !trust && <p className="t-caption t-seal apv-warn">{parsed?.dangerReason ? plainDanger(parsed.dangerReason) : t("workshop.approvalsMayBeHard")}</p>}
         {ctx && <BriefContext ctx={ctx} host={p.host ?? null} sessionId={p.sessionId ?? null} cwd={session?.cwd ?? null} />}
         {trust && <TrustLines trust={trust} />}
         {questions ? (
@@ -594,7 +607,7 @@ export function ApprovalCard({
             hint={null}
             recommend={isBrief(a)}
             onLater={later}
-            {...(bt.questionInTitle ? { soloLegend: "고를 길" } : {})}
+            {...(bt.questionInTitle ? { soloLegend: t("workshop.approvalsSoloLegend") } : {})}
             draftKey={askDraftKey(a.id)}
             onSubmit={(answers) => void act("approve", answers)}
             onSkip={() => void act("deny")}
@@ -604,15 +617,15 @@ export function ApprovalCard({
           <Acts
             busy={busy}
             armed={armed}
-            approveLabel={trust ? "신뢰하고 열기" : isCc(a) ? "허락" : "허락하고 실행"}
-            denyLabel={trust ? "열지 않기" : "거절"}
+            approveLabel={trust ? t("workshop.approvalsTrustOpen") : isCc(a) ? t("workshop.approvalsAllow") : t("workshop.approvalsAllowRun")}
+            denyLabel={trust ? t("workshop.approvalsDontOpen") : t("workshop.approvalsDeny")}
             links={[...laterLinks, moreLink]}
             onApprove={trust ? () => void act("approve") : approve}
             onDeny={() => void act("deny")}
           />
         )}
         {more && <MoreLines a={a} now={now} folder={folder} hint={hint} />}
-        {showThreadLink && a.threadId && <WordLinks className="apv-thread" items={[{ label: "이 요청이 나온 대화 보기", onClick: () => openThreadSheet(a.threadId!) }]} />}
+        {showThreadLink && a.threadId && <WordLinks className="apv-thread" items={[{ label: t("workshop.approvalsThread"), onClick: () => openThreadSheet(a.threadId!) }]} />}
         {errorLine}
       </div>
     </div>
@@ -656,17 +669,18 @@ export function briefPath(path: string, cwd: string | null): string | null {
 
 /** 맥락: 왜 묻나 · 알아낸 것 · 근거 — label 머리 + 본문 caption, 상자 없음 */
 function BriefContext({ ctx, host, sessionId, cwd }: { ctx: ApprovalContext; host: string | null; sessionId: string | null; cwd: string | null }) {
+  const t = useT();
   return (
-    <div className="apv-ctx" aria-label="맥락">
+    <div className="apv-ctx" aria-label={t("workshop.approvalsContext")}>
       {ctx.why && (
         <section className="apv-ctx__part">
-          <h4 className="t-label apv-ctx__h">왜 묻나</h4>
+          <h4 className="t-label apv-ctx__h">{t("workshop.approvalsWhy")}</h4>
           <p className="t-body apv-ctx__why">{ctx.why}</p>
         </section>
       )}
       {ctx.found.length > 0 && (
         <section className="apv-ctx__part">
-          <h4 className="t-label apv-ctx__h">알아낸 것</h4>
+          <h4 className="t-label apv-ctx__h">{t("workshop.approvalsFound")}</h4>
           <ul className="apv-ctx__found">
             {ctx.found.map((f, i) => (
               <li key={i} className="t-caption">
@@ -678,7 +692,7 @@ function BriefContext({ ctx, host, sessionId, cwd }: { ctx: ApprovalContext; hos
       )}
       {ctx.links.length > 0 && (
         <section className="apv-ctx__part">
-          <h4 className="t-label apv-ctx__h">근거</h4>
+          <h4 className="t-label apv-ctx__h">{t("workshop.approvalsSources")}</h4>
           <p className="apv-ctx__links">
             {ctx.links.map((l, i) => (
               <BriefLink key={i} l={l} host={host} sessionId={sessionId} cwd={cwd} />
@@ -692,19 +706,21 @@ function BriefContext({ ctx, host, sessionId, cwd }: { ctx: ApprovalContext; hos
 
 /** 신뢰 질문: 경로(mono), 살펴본 것 caption 줄(hooks·MCP 는 인주 「주의」) */
 function TrustLines({ trust }: { trust: TrustPayload }) {
+  const t = useT();
   const lines = trust.spots?.length ? trustLines(trust.spots) : [];
+  const then = trust.name && trust.hasPrompt ? t("workshop.approvalsTrustThenBoth", { name: trust.name }) : trust.name ? t("workshop.approvalsTrustThenName", { name: trust.name }) : t("workshop.approvalsTrustThenPrompt");
   return (
     <div className="apv-trust">
       <p className="apv-mono apv-trust__path">{trust.cwd ?? "-"}</p>
-      <p className="t-caption apv-trust__lead">신뢰하면 Claude Code 가 이 폴더의 파일을 읽고 고치고 실행할 수 있고, 아래 설정이 묻지 않고 적용돼요.</p>
+      <p className="t-caption apv-trust__lead">{t("workshop.approvalsTrustLead")}</p>
       {(trust.name || trust.hasPrompt) && (
-        <p className="t-caption apv-trust__then">{[trust.name ? `이름 「${trust.name}」` : "", trust.hasPrompt ? "첫 요청" : ""].filter(Boolean).join("과 ")}은 열린 뒤에 보내요.</p>
+        <p className="t-caption apv-trust__then">{then}</p>
       )}
       {lines.length > 0 && (
-        <ul className="apv-trust__list" aria-label="살펴본 것">
+        <ul className="apv-trust__list" aria-label={t("workshop.approvalsChecked")}>
           {lines.map((l, i) => (
             <li key={i} className={`t-caption apv-trust__item${l.warn ? " apv-trust__item--warn" : ""}`}>
-              <span className={`t-label apv-trust__mark${l.warn ? " t-seal" : ""}`}>{l.warn ? "주의" : "봄"}</span>
+              <span className={`t-label apv-trust__mark${l.warn ? " t-seal" : ""}`}>{l.warn ? t("workshop.approvalsCaution") : t("workshop.approvalsSeen")}</span>
               <span>{l.text}</span>
             </li>
           ))}

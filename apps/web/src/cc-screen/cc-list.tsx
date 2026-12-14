@@ -20,13 +20,14 @@ import { ShellList } from "./shells.tsx";
 import { ProjectIcon } from "./project-icon.tsx";
 import { NewSessionButton, RefreshButton } from "./toolbar.tsx";
 import { ClaudeUpdateNotice } from "./update.tsx";
+import { t, useT } from "../i18n.ts";
 
 const CC_LINKS = [
-  { pane: "approvals", href: "#/workshop/approvals", label: "승인함" },
-  { pane: "usage", href: "#/workshop/usage", label: "사용량" },
-  { pane: "drafts", href: "#/workshop/drafts", label: "자료실" },
+  { pane: "approvals", href: "#/workshop/approvals", get label() { return t("session.ccListApprovals"); } },
+  { pane: "usage", href: "#/workshop/usage", get label() { return t("session.ccListUsage"); } },
+  { pane: "drafts", href: "#/workshop/drafts", get label() { return t("session.ccListLibrary"); } },
   // OTTO(U41): 맡긴 일(Aside, U34)도 작업실 안이라 같은 줄에
-  { pane: "aside", href: "#/errands", label: "심부름" },
+  { pane: "aside", href: "#/errands", get label() { return t("session.ccListErrands"); } },
 ] as const;
 
 /**
@@ -35,6 +36,7 @@ const CC_LINKS = [
  * 대표 이미지(project-icon.tsx)는 머리 글줄 높이 안에서만, 없으면 아무것도 그리지 않는다.
  */
 function ProjectGroup({ label, rows, current, waiting, icon = true, active = false }: { label: string; rows: CcRow[]; current: string | null; waiting: number; icon?: boolean; active?: boolean }) {
+  const t = useT();
   if (rows.length === 0) return null;
   const s = icon ? (rows.find((r) => r.s)?.s ?? null) : null;
   return (
@@ -43,7 +45,7 @@ function ProjectGroup({ label, rows, current, waiting, icon = true, active = fal
         {s && <ProjectIcon s={s} className="pico--grp" />}
         {label}
         {/* 숫자는 아이콘 줄·폰 탭 한 곳에서만 센다(12-04) — 여기는 세션 줄의 「답하기」 배지가 같은 것을 말한다 */}
-        {waiting > 0 && <span className="visually-hidden">답을 기다림 {waiting}</span>}
+        {waiting > 0 && <span className="visually-hidden">{t("session.ccListWaitingN", { n: waiting })}</span>}
       </h3>
       {rows.map((r) => (
         <a
@@ -111,6 +113,7 @@ export function CcList({
   onKillShell: (host: string, shellId: string) => void;
   onError: (e: unknown) => void;
 }) {
+  const t = useT();
   const [sending, setSending] = useState(false);
   const showHost = hosts.length > 1;
   const rows = ccRows(sessions, pending, pendingBySession, now, showHost);
@@ -122,12 +125,12 @@ export function CcList({
   const sendable = live.filter(canSend);
 
   return (
-    <section className={`snav__sec snav__sec--cc${page ? " cct--page" : ""}`} aria-label="Claude Code 세션">
+    <section className={`snav__sec snav__sec--cc${page ? " cct--page" : ""}`} aria-label={t("session.ccListAria")}>
       <div className="snav__head snav__head--on">
         <span className="snav__title cct__title">
           <Icon name="sessions" size={16} />
-          <span>코드</span>
-          {ccDot && <span className="snav__dot snav__dot--bad" role="img" aria-label="오류 난 세션 있음" />}
+          <span>{t("session.ccListCode")}</span>
+          {ccDot && <span className="snav__dot snav__dot--bad" role="img" aria-label={t("session.ccListErrorDot")} />}
         </span>
         <span className="snav__tools">
           <RefreshButton onRefresh={onRefresh} />
@@ -138,29 +141,29 @@ export function CcList({
       {!loaded ? (
         <div className="snav__loading">
           {Array.from({ length: 3 }, (_, i) => (
-            <Skeleton key={i} height={30} label="세션 목록을 불러오는 중" />
+            <Skeleton key={i} height={30} label={t("session.ccListLoading")} />
           ))}
         </div>
       ) : (
         <div className="snav__cc">
           {hosts.length === 0 && (
             <p className="ccs-note">
-              연결된 호스트가 없습니다. <a href="#/settings/connect">설정 「연결」</a>에서 추가하세요.
+              {t("session.ccListNoHosts")} <a href="#/settings/connect">{t("session.ccListNoHostsLink")}</a>{t("session.ccListNoHostsTail")}
             </p>
           )}
-          {hosts.length > 0 && !anySession && <p className="ccs-note">실행 중인 세션이 없습니다. 새 세션을 띄우거나 맥의 herdr 에서 claude 를 실행하세요.</p>}
+          {hosts.length > 0 && !anySession && <p className="ccs-note">{t("session.ccListNoSessions")}</p>}
           {/* 맨 위 「진행 중」 강조 묶음: 답을 기다림(승인·질문 카드 · 응답 필요) → 일하는 중 */}
-          <ProjectGroup label="진행 중" rows={active} waiting={rows.waiting.length} current={current} icon={false} active />
+          <ProjectGroup label={t("session.ccListActive")} rows={active} waiting={rows.waiting.length} current={current} icon={false} active />
           {ccByProject(rows).map((p) => (
             <ProjectGroup key={p.name} label={p.name} rows={p.rows} waiting={p.waiting} current={current} />
           ))}
           {endedNow && (
             <ProjectGroup
-              label="끝난 세션"
+              label={t("session.ccListEnded")}
               icon={false}
               waiting={0}
               current={current}
-              rows={[{ key: current!, s: endedNow, group: "idle", dot: null, name: sessionDisplayName(endedNow), listName: sessionDisplayName(endedNow), sub: "", small: "끝남", text: "", end: "", href: sessionHash(endedNow) }]}
+              rows={[{ key: current!, s: endedNow, group: "idle", dot: null, name: sessionDisplayName(endedNow), listName: sessionDisplayName(endedNow), sub: "", small: t("session.ccListEndedBadge"), text: "", end: "", href: sessionHash(endedNow) }]}
             />
           )}
           <EndedSection sessions={rows.ended} now={now} showHost={showHost} onHidden={onReload} />
@@ -171,12 +174,12 @@ export function CcList({
         {CC_LINKS.map((x) => (
           <a key={x.pane} href={x.href} aria-current={pane === x.pane ? "page" : undefined}>
             {x.label}
-            {x.pane === "approvals" && ccApprovals > 0 && <span className="snav__dot snav__dot--wait" role="img" aria-label={`승인 대기 ${ccApprovals}건`} />}
+            {x.pane === "approvals" && ccApprovals > 0 && <span className="snav__dot snav__dot--wait" role="img" aria-label={t("session.ccListApprovalsWaiting", { n: ccApprovals })} />}
           </a>
         ))}
         {sendable.length > 1 && (
-          <button type="button" className="snav__linkbtn" onClick={() => setSending(true)} title="세션을 여러 개 골라 같은 지시를 한꺼번에 보냅니다">
-            여러 세션에 보내기
+          <button type="button" className="snav__linkbtn" onClick={() => setSending(true)} title={t("session.ccListBroadcastTitle")}>
+            {t("session.ccListBroadcast")}
           </button>
         )}
       </p>

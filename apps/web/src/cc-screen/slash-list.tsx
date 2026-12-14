@@ -3,15 +3,16 @@
 import { useEffect } from "react";
 import type { CommandsStatus } from "./use-commands.ts";
 import { KIND_LABEL, SOURCE_LABEL, splitHit, type SlashMatch } from "./slash.ts";
+import { t, useT } from "../i18n.ts";
 
 export const SLASH_LIST_ID = "ccs-slash-list";
 export const slashOptionId = (i: number) => `ccs-slash-opt-${i}`;
 
 /** 목록 아래 한 줄: 받는 중·못 받음(내장만)·맞는 것 없음 */
 export function slashNote(status: CommandsStatus, q: string, count: number): string | null {
-  if (count === 0) return q ? `「/${q}」에 맞는 명령이 없습니다` : "명령이 없습니다";
-  if (status.kind === "loading") return "장비의 명령·스킬을 읽는 중… (지금은 내장 명령만)";
-  if (status.kind === "fallback") return `내장 명령만 보입니다 — ${status.reason}`;
+  if (count === 0) return q ? t("session.slashListNoMatch", { q }) : t("session.slashListNone");
+  if (status.kind === "loading") return t("session.slashListLoading");
+  if (status.kind === "fallback") return t("session.slashListFallback", { reason: status.reason });
   return null;
 }
 
@@ -30,6 +31,7 @@ export function SlashList({
   onPick: (m: SlashMatch) => void;
   onHover: (i: number) => void;
 }) {
+  const t = useT();
   // 고른 줄이 늘 보이게
   useEffect(() => {
     document.getElementById(slashOptionId(active))?.scrollIntoView?.({ block: "nearest" });
@@ -37,7 +39,7 @@ export function SlashList({
   const note = slashNote(status, q, matches.length);
   return (
     <div className="ccs-slash">
-      <div className="ccs-slash__list" role="listbox" id={SLASH_LIST_ID} aria-label="슬래시 명령">
+      <div className="ccs-slash__list" role="listbox" id={SLASH_LIST_ID} aria-label={t("session.slashListAria")}>
         {matches.map((m, i) => {
           const [pre, hit, post] = splitHit(m);
           return (

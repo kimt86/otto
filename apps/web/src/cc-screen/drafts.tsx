@@ -12,6 +12,7 @@ import { useRovingList } from "../shell/key-layer.tsx";
 import { api, AuthError, draftFileUrl, NotFoundError, type Draft, type DraftFile, type DraftSummary } from "../api.ts";
 import { EmptyLine, Icon, WordLink } from "../design/index.ts";
 import { ago } from "../sessions.tsx";
+import { t, useT } from "../i18n.ts";
 import "./drafts.css";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -26,7 +27,13 @@ export const durText = (sec: number) => {
 };
 
 /** 덮개 없는 자료의 종류 낱말 */
-export const KIND_WORD: Record<DraftFile["kind"], string> = { image: "그림", video: "영상", page: "페이지", pdf: "PDF", text: "글" };
+export const KIND_WORD: Record<DraftFile["kind"], string> = {
+  get image() { return t("session.draftsKindImage"); },
+  get video() { return t("session.draftsKindVideo"); },
+  get page() { return t("session.draftsKindPage"); },
+  pdf: "PDF",
+  get text() { return t("session.draftsKindText"); },
+};
 
 export function DraftsPane({ draftId, refreshKey, now, onError }: { draftId: string | null; refreshKey: number; now: number; onError: (e: unknown) => void }) {
   // J/K 로 자료 고르기(O-38)
@@ -40,6 +47,7 @@ export function Wait({ label }: { label: string }) {
 }
 
 function DraftList({ refreshKey, now, onError }: { refreshKey: number; now: number; onError: (e: unknown) => void }) {
+  useT();
   const [list, setList] = useState<DraftSummary[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -55,19 +63,20 @@ function DraftList({ refreshKey, now, onError }: { refreshKey: number; now: numb
       .catch((e) => {
         if (!alive) return;
         if (e instanceof AuthError) onError(e);
-        else setFailed(e instanceof NotFoundError ? "OTTO 서버가 아직 옛 판이에요" : errText(e));
+        else setFailed(e instanceof NotFoundError ? t("session.draftsOldServer") : errText(e));
       });
     return () => {
       alive = false;
     };
   }, [refreshKey, tick, onError]);
-  if (failed && !list) return <EmptyLine sentence={`자료실을 아직 못 읽었어요 — ${failed}`} action={<WordLink label="다시 읽기" onClick={() => setTick((n) => n + 1)} />} />;
-  if (!list) return <Wait label="자료실 불러오는 중" />;
+  if (failed && !list) return <EmptyLine sentence={t("session.draftsListFailed", { error: failed })} action={<WordLink label={t("session.draftsReload")} onClick={() => setTick((n) => n + 1)} />} />;
+  if (!list) return <Wait label={t("session.draftsLoadingList")} />;
   return <DraftListBody list={list} now={now} />;
 }
 
 /** 덮개: 작은 판이 있으면 그것(영상은 첫 장면 + 재생 표시), 그림이면 원본, 그 밖은 종류 낱말 */
 export function Cover({ d, size = "card" }: { d: DraftSummary; size?: "card" | "thumb" }) {
+  useT();
   const c = d.cover;
   const img = c && (c.thumb || c.kind === "image");
   return (
@@ -79,10 +88,10 @@ export function Cover({ d, size = "card" }: { d: DraftSummary; size?: "card" | "
         // 견본 페이지: 그 페이지를 1/4 로 줄여 덮개로(격자 덮개·세션 옆 판 56px 줄 덮개 모두 — 한 목록 안에서 꼴이 갈리지 않게)(같은 sandbox — OTTO 출처를 주지 않는다). 누르기·초점은 받지 않는다
         <iframe className="sart-cover__page" src={draftFileUrl(d.id, c.v, c.name)} title="" tabIndex={-1} aria-hidden="true" sandbox={DRAFT_IFRAME_SANDBOX} loading="lazy" referrerPolicy="no-referrer" />
       ) : (
-        <span className="t-caption sart-cover__word">{c ? KIND_WORD[c.kind] : "빈 판"}</span>
+        <span className="t-caption sart-cover__word">{c ? KIND_WORD[c.kind] : t("session.draftsEmptyVersion")}</span>
       )}
       {c?.kind === "video" && c.thumb && (
-        <span className="sart-cover__play" aria-label="영상">
+        <span className="sart-cover__play" aria-label={t("session.draftsKindVideo")}>
           <Icon name="play" size={size === "card" ? 18 : 14} />
         </span>
       )}
@@ -92,24 +101,25 @@ export function Cover({ d, size = "card" }: { d: DraftSummary; size?: "card" | "
 
 /** 목록 그리기(서버 렌더 시험이 바로 부른다): 표제 「자료실」 → 프로젝트마다 장(이름 명조) → 덮개 격자(덮개 + 제목 + 설명 + caption) */
 export function DraftListBody({ list, now }: { list: DraftSummary[]; now: number }) {
+  useT();
   if (!list.length)
     return (
       <div className="sart-list">
-        <p className="t-label sart-list__eyebrow">작업실</p>
-        <h2 className="t-display sart-list__title">자료실</h2>
-        <EmptyLine sentence="세션이 올린 시안이 아직 없어요." sub="세션이 scripts/draft.mjs 로 그림·견본 페이지를 올리면 프로젝트마다 여기에 모여요." />
+        <p className="t-label sart-list__eyebrow">{t("session.draftsWorkshop")}</p>
+        <h2 className="t-display sart-list__title">{t("session.draftsLibrary")}</h2>
+        <EmptyLine sentence={t("session.draftsNoneYet")} sub={t("session.draftsNoneYetSub")} />
       </div>
     );
   const groups = groupByProject(list);
   return (
     <div className="sart-list">
-      <p className="t-label sart-list__eyebrow">작업실 · {list.length}개</p>
-      <h2 className="t-display sart-list__title">자료실</h2>
+      <p className="t-label sart-list__eyebrow">{t("session.draftsWorkshopCount", { count: list.length })}</p>
+      <h2 className="t-display sart-list__title">{t("session.draftsLibrary")}</h2>
       {groups.map((g) => (
-        <section key={g.project ?? ""} className="sart-group" aria-label={`${g.label} 자료 ${g.items.length}개`}>
+        <section key={g.project ?? ""} className="sart-group" aria-label={t("session.draftsGroupAria", { label: g.label, count: g.items.length })}>
           <header className="sart-group__head">
             <h3 className="t-title sart-group__name">{g.label}</h3>
-            <span className="t-caption sart-group__n">{g.items.length}개</span>
+            <span className="t-caption sart-group__n">{t("session.draftsCount", { count: g.items.length })}</span>
           </header>
           <ul className="sart-grid">
             {g.items.map((d, i) => (
@@ -144,10 +154,11 @@ export function groupByProject(list: DraftSummary[]): { project: string | null; 
   }
   const named = [...groups].filter(([k]) => k !== null).map(([k, items]) => ({ project: k, label: k!, items }));
   const rest = groups.get(null);
-  return rest ? [...named, { project: null, label: "그 밖", items: rest }] : named;
+  return rest ? [...named, { project: null, label: t("session.draftsOther"), items: rest }] : named;
 }
 
 function DraftPage({ id, refreshKey, now, onError }: { id: string; refreshKey: number; now: number; onError: (e: unknown) => void }) {
+  useT();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
@@ -162,14 +173,14 @@ function DraftPage({ id, refreshKey, now, onError }: { id: string; refreshKey: n
       .catch((e) => {
         if (!alive) return;
         if (e instanceof AuthError) onError(e);
-        else setFailed(e instanceof NotFoundError ? "없는 자료예요" : errText(e));
+        else setFailed(e instanceof NotFoundError ? t("session.draftsNotFound") : errText(e));
       });
     return () => {
       alive = false;
     };
   }, [id, refreshKey, onError]);
-  if (failed && !draft) return <EmptyLine sentence={`자료를 못 열었어요 — ${failed}`} action={<WordLink label="자료실로" href="#/workshop/drafts" />} />;
-  if (!draft) return <Wait label="자료 불러오는 중" />;
+  if (failed && !draft) return <EmptyLine sentence={t("session.draftsOpenFailed", { error: failed })} action={<WordLink label={t("session.draftsToLibrary")} href="#/workshop/drafts" />} />;
+  if (!draft) return <Wait label={t("session.draftsLoading")} />;
   return <DraftBody draft={draft} now={now} />;
 }
 
@@ -197,21 +208,22 @@ export function BackLink({ href, label, onClick }: { href?: string; label: strin
  * 처음엔 마지막 판 — 새 판이 오면 마지막 판을 따라간다(옛 판을 고른 동안은 그대로).
  */
 export function DraftBody({ draft, now, back }: { draft: Draft; now: number; back?: ReactNode }) {
+  useT();
   const [picked, setPicked] = useState<number | null>(null);
   const last = draft.versions.at(-1)!;
   const v = draft.versions.find((x) => x.n === picked) ?? last;
   return (
     <article className="sart-page">
-      <div className="sart-page__bar">{back === undefined ? <BackLink href="#/workshop/drafts" label="자료실" /> : back}</div>
+      <div className="sart-page__bar">{back === undefined ? <BackLink href="#/workshop/drafts" label={t("session.draftsLibrary")} /> : back}</div>
       {draft.project && <p className="t-label sart-page__eyebrow">{draft.project}</p>}
       <h2 className="t-display sart-page__title">{draft.title}</h2>
       {draft.desc && <p className="t-lead sart-page__desc">{draft.desc}</p>}
       <p className="t-caption sart-page__meta">
         {draft.from ? `${draft.from} · ` : ""}
-        {ago(v.at, now)} 올림
+        {t("session.draftsPostedAt", { ago: ago(v.at, now) })}
       </p>
       {draft.versions.length > 1 && (
-        <p className="d-words sart-versions" role="group" aria-label="판">
+        <p className="d-words sart-versions" role="group" aria-label={t("session.draftsVersions")}>
           {[...draft.versions].reverse().map((x, i) => (
             <span key={x.n} className="d-words__item">
               {i > 0 && (
@@ -219,7 +231,7 @@ export function DraftBody({ draft, now, back }: { draft: Draft; now: number; bac
                   ·
                 </span>
               )}
-              <WordLink label={`v${x.n}`} current={x.n === v.n} onClick={() => setPicked(x.n === last.n ? null : x.n)} ariaLabel={`${x.n}판${x.n === last.n ? "(마지막)" : ""}`} />
+              <WordLink label={`v${x.n}`} current={x.n === v.n} onClick={() => setPicked(x.n === last.n ? null : x.n)} ariaLabel={x.n === last.n ? t("session.draftsVersionLast", { n: x.n }) : t("session.draftsVersionN", { n: x.n })} />
             </span>
           ))}
         </p>
@@ -229,20 +241,21 @@ export function DraftBody({ draft, now, back }: { draft: Draft; now: number; bac
         {v.files.map((f) => (
           <FileView key={`${v.n}/${f.name}`} id={draft.id} n={v.n} file={f} />
         ))}
-        {v.files.length === 0 && <EmptyLine sentence="이 판의 파일을 찾지 못했어요." />}
+        {v.files.length === 0 && <EmptyLine sentence={t("session.draftsNoFiles")} />}
       </div>
     </article>
   );
 }
 
 function FileView({ id, n, file }: { id: string; n: number; file: DraftFile }) {
+  useT();
   const url = draftFileUrl(id, n, file.name);
   const pv = file.preview ?? null;
   return (
     <figure className={`sart-file sart-file--${file.kind}`} aria-label={file.name}>
       {file.kind === "image" ? (
         // 본문은 가벼운 판(있으면), 누르면 원본
-        <a href={url} target="_blank" rel="noreferrer" title="누르면 원본">
+        <a href={url} target="_blank" rel="noreferrer" title={t("session.draftsOpenOriginal")}>
           <img className="sart-file__img" src={pv?.view ? draftFileUrl(id, n, file.name, "view") : url} alt={file.name} loading="lazy" decoding="async" />
         </a>
       ) : file.kind === "video" ? (
@@ -273,14 +286,14 @@ function FileView({ id, n, file }: { id: string; n: number; file: DraftFile }) {
         </span>
         <span className="d-words sart-file__acts">
           <a className="d-word" href={url} target="_blank" rel="noreferrer">
-            <span className="d-word__text">새 창</span>
+            <span className="d-word__text">{t("session.draftsNewWindow")}</span>
           </a>
           <span className="d-words__item">
             <span className="d-words__sep" aria-hidden="true">
               ·
             </span>
             <a className="d-word" href={`${url}?download=1`}>
-              <span className="d-word__text">받기</span>
+              <span className="d-word__text">{t("session.draftsDownload")}</span>
             </a>
           </span>
         </span>

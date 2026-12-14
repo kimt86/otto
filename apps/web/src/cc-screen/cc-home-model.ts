@@ -9,6 +9,7 @@ import { ago, sessionHash, sessionKey } from "../sessions.tsx";
 import { durationText } from "./activity.ts";
 import { isLive, leafName, runningSubagents, taskLineOf } from "./list-model.ts";
 import { situationOf } from "./todo-model.ts";
+import { t } from "../i18n.ts";
 
 // ── 세션 줄 ─────────────────────────────
 
@@ -37,17 +38,17 @@ export interface CcRow {
 }
 
 const oneLine = (s: string, max = 160) => {
-  const t = s.replace(/\s+/g, " ").trim();
-  return [...t].length > max ? `${[...t].slice(0, max).join("")}…` : t;
+  const x = s.replace(/\s+/g, " ").trim();
+  return [...x].length > max ? `${[...x].slice(0, max).join("")}…` : x;
 };
 
 /** 왼쪽 목록 작은 글의 시간: 방금 · n분 · n시간 · n일 */
 export function shortAgo(iso: string, now: number): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (s < 60) return "방금";
-  if (s < 3600) return `${Math.floor(s / 60)}분`;
-  if (s < 86400) return `${Math.floor(s / 3600)}시간`;
-  return `${Math.floor(s / 86400)}일`;
+  if (s < 60) return t("session.ccHomeModelJustNow");
+  if (s < 3600) return t("session.ccHomeModelMinutes", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("session.ccHomeModelHours", { n: Math.floor(s / 3600) });
+  return t("session.ccHomeModelDays", { n: Math.floor(s / 86400) });
 }
 
 /** 승인 카드 하나를 물음 한 줄로: 질문은 첫 질문, 권한은 「git push 를 실행해도 될까요?」, 그 밖은 요약 */
@@ -57,17 +58,17 @@ export function askText(a: Pick<Approval, "source" | "summary" | "payload" | "ac
   if (p.questions?.length) return oneLine(p.questions[0]!.question || parts.text);
   if (CC_PERMISSION_ACTIONS.includes(a.action)) {
     const tool = parts.text.match(/^(\S+)\s+([\s\S]+)$/);
-    return tool?.[1] === "Bash" ? `${oneLine(tool[2]!, 120)} 를 실행해도 될까요?` : `${oneLine(parts.text, 120)} — 허용할까요?`;
+    return tool?.[1] === "Bash" ? t("session.ccHomeModelRunBash", { cmd: oneLine(tool[2]!, 120) }) : t("session.ccHomeModelAllow", { what: oneLine(parts.text, 120) });
   }
   return oneLine(parts.text);
 }
 
 /** 쉬는 세션의 한 줄: 오류 글 → Claude 마지막 답 → 내 마지막 요청 → 없음 */
 export function lastLineOf(s: Pick<CcSession, "state" | "lastError" | "lastMessage" | "lastPrompt">): string {
-  if (s.state === "error") return s.lastError ? `오류로 멈췄습니다 — ${oneLine(s.lastError)}` : "오류로 멈췄습니다";
+  if (s.state === "error") return s.lastError ? t("session.ccHomeModelErrorWith", { error: oneLine(s.lastError) }) : t("session.ccHomeModelError");
   if (s.lastMessage) return oneLine(s.lastMessage);
   if (s.lastPrompt) return oneLine(s.lastPrompt);
-  return "아직 대화가 없습니다";
+  return t("session.ccHomeModelNoChat");
 }
 
 const nameOf = (s: CcSession) => {
@@ -80,7 +81,7 @@ const nameOf = (s: CcSession) => {
 function subOf(s: CcSession, name: string, showHost: boolean): string {
   const ws = workspaceName(s);
   const bots = runningSubagents(s);
-  return [ws && ws !== name ? ws : "", showHost ? s.host : "", bots > 0 ? `서브 에이전트 ${bots}` : "", !s.viaHerdr ? "보기 전용" : "", !s.hostConnected ? "relay 끊김" : ""].filter(Boolean).join(", ");
+  return [ws && ws !== name ? ws : "", showHost ? s.host : "", bots > 0 ? t("session.ccHomeModelSubagents", { count: bots }) : "", !s.viaHerdr ? t("session.ccHomeModelViewOnly") : "", !s.hostConnected ? t("session.ccHomeModelRelayDown") : ""].filter(Boolean).join(", ");
 }
 
 const byPlace = (a: CcSession, b: CcSession) =>
@@ -120,16 +121,16 @@ export function ccRows(sessions: CcSession[], pending: Approval[], pendingBySess
     const n = pendingBySession.get(key) ?? 0;
     if (n > 0 || s.state === "needs_attention") {
       const mine = cards.filter((a) => cardOf(a) === key);
-      const text = mine[0] ? askText(mine[0]) : s.lastMessage ? oneLine(s.lastMessage) : "승인을 기다려요";
-      waiting.push({ ...base, group: "waiting", dot: "warn", small: workspaceName(s), text: mine.length > 1 ? `${text} (외 ${mine.length - 1}개)` : text, end: "답하기" });
+      const text = mine[0] ? askText(mine[0]) : s.lastMessage ? oneLine(s.lastMessage) : t("session.ccHomeModelAwaiting");
+      waiting.push({ ...base, group: "waiting", dot: "warn", small: workspaceName(s), text: mine.length > 1 ? t("session.ccHomeModelMore", { text, count: mine.length - 1 }) : text, end: t("session.ccHomeModelAnswer") });
     } else if (s.state === "working") {
       const took = now - Date.parse(s.stateAt);
-      working.push({ ...base, group: "working", dot: "spin", small: took < 60_000 ? durationText(took) : shortAgo(s.stateAt, now), text: taskLineOf(s) ?? "일하는 중", end: durationText(took) });
+      working.push({ ...base, group: "working", dot: "spin", small: took < 60_000 ? durationText(took) : shortAgo(s.stateAt, now), text: taskLineOf(s) ?? t("session.ccHomeModelWorking"), end: durationText(took) });
     } else {
       const bad = s.state === "error";
       // 쉬는 세션의 한 줄: 이 답의 상황(core haiku 「세션이 한 일」)이 있으면 그것, 없으면 마지막 말(2026-12-01)
       const did = bad ? null : situationOf(s)?.did;
-      idle.push({ ...base, group: "idle", dot: bad ? "bad" : null, small: bad ? "오류" : shortAgo(s.updatedAt, now), text: did || lastLineOf(s), end: ago(s.updatedAt, now) });
+      idle.push({ ...base, group: "idle", dot: bad ? "bad" : null, small: bad ? t("session.ccHomeModelErrorShort") : shortAgo(s.updatedAt, now), text: did || lastLineOf(s), end: ago(s.updatedAt, now) });
     }
   }
   idle.sort((a, b) => Number(b.dot === "bad") - Number(a.dot === "bad") || (a.s!.updatedAt < b.s!.updatedAt ? 1 : a.s!.updatedAt > b.s!.updatedAt ? -1 : 0));
@@ -144,12 +145,12 @@ export function ccRows(sessions: CcSession[], pending: Approval[], pendingBySess
       s: null,
       group: "waiting",
       dot: "warn",
-      name: trust ? "새 세션" : parts.who || "세션",
-      listName: trust ? "새 세션" : parts.who || "세션",
-      sub: trust ? ["신뢰 질문", p.host ?? ""].filter(Boolean).join(", ") : parts.kind,
-      small: trust ? "신뢰 질문" : parts.kind,
-      text: trust ? `이 폴더를 신뢰할까요? ${trust.path || trust.folder}` : askText(a),
-      end: "답하기",
+      name: trust ? t("session.ccHomeModelNewSession") : parts.who || t("session.ccHomeModelSession"),
+      listName: trust ? t("session.ccHomeModelNewSession") : parts.who || t("session.ccHomeModelSession"),
+      sub: trust ? [t("session.ccHomeModelTrust"), p.host ?? ""].filter(Boolean).join(", ") : parts.kind,
+      small: trust ? t("session.ccHomeModelTrust") : parts.kind,
+      text: trust ? t("session.ccHomeModelTrustAsk", { path: trust.path || trust.folder }) : askText(a),
+      end: t("session.ccHomeModelAnswer"),
       href: approvalCardHash(a.id),
     });
   }
@@ -183,13 +184,14 @@ export interface CcProject {
  */
 export function ccByProject(rows: Pick<CcRows, "waiting" | "working" | "idle">): CcProject[] {
   const by = new Map<string, CcRow[]>();
+  const other = t("session.ccHomeModelOther");
   for (const r of [...rows.waiting, ...rows.working, ...rows.idle]) {
-    const name = r.s ? workspaceName(r.s) : "그 밖";
-    const row = { ...r, listName: r.name, small: r.group === "waiting" ? "답하기" : r.small };
+    const name = r.s ? workspaceName(r.s) : other;
+    const row = { ...r, listName: r.name, small: r.group === "waiting" ? t("session.ccHomeModelAnswer") : r.small };
     by.set(name, [...(by.get(name) ?? []), row]);
   }
   return [...by.entries()]
-    .sort(([a], [b]) => Number(a === "그 밖") - Number(b === "그 밖") || a.localeCompare(b, "ko"))
+    .sort(([a], [b]) => Number(a === other) - Number(b === other) || a.localeCompare(b, "ko"))
     .map(([name, list]) => ({ name, rows: list, waiting: list.filter((r) => r.group === "waiting").length }));
 }
 
@@ -200,6 +202,6 @@ export function ccByProject(rows: Pick<CcRows, "waiting" | "working" | "idle">):
 export function activeRows(rows: Pick<CcRows, "waiting" | "working">): CcRow[] {
   return [...rows.waiting, ...rows.working].map((r) => {
     const ws = r.s ? workspaceName(r.s) : "";
-    return { ...r, listName: ws && ws !== r.name ? `${ws} · ${r.name}` : r.name, small: r.group === "waiting" ? "답하기" : r.small };
+    return { ...r, listName: ws && ws !== r.name ? `${ws} · ${r.name}` : r.name, small: r.group === "waiting" ? t("session.ccHomeModelAnswer") : r.small };
   });
 }

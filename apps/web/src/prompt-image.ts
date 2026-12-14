@@ -1,5 +1,6 @@
 // 세션에 보낼 사진 준비(세션 상세·Claude Code 화면 입력창이 같이 씀).
 import type { PromptImage } from "./api.ts";
+import { t } from "./i18n.ts";
 
 /** 한 번에 보낼 수 있는 사진 수 */
 export const MAX_IMAGES = 4;
@@ -13,7 +14,7 @@ function blobToBase64(b: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => reject(new Error("사진을 읽지 못했습니다"));
+    r.onerror = () => reject(new Error(t("session.promptImageReadFailed")));
     r.readAsDataURL(b);
   });
 }
@@ -27,7 +28,7 @@ export async function prepareImage(file: File): Promise<PromptImage> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("이 사진 형식은 열 수 없습니다"));
+      el.onerror = () => reject(new Error(t("session.promptImageUnsupported")));
       el.src = url;
     });
     const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
@@ -36,7 +37,7 @@ export async function prepareImage(file: File): Promise<PromptImage> {
     canvas.height = Math.round(img.naturalHeight * scale);
     canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    if (!blob) throw new Error("사진을 줄이지 못했습니다");
+    if (!blob) throw new Error(t("session.promptImageShrinkFailed"));
     return { mime: "image/jpeg", data: await blobToBase64(blob) };
   } finally {
     URL.revokeObjectURL(url);
