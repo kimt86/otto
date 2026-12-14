@@ -308,6 +308,8 @@ export default {
   rowBrainNote: "OTTO 가 생각할 때 쓰는 모델",
   rowClaude: "Claude 계정",
   rowUsage: "사용량",
+  rowGemini: "제미나이",
+  rowGeminiNote: "Google 구독(Antigravity) 한도",
   rowHiggs: "힉스필드",
   rowHiggsNote: "그림·영상 만들기 크레딧",
   rowPolicy: "허락 받기",

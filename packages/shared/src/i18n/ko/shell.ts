@@ -184,6 +184,7 @@ export default {
   resetUnknown: "초기화 시각 모름",
   more: "자세히",
   higgsfield: "힉스필드",
+  gemini: "제미나이",
   connLabel: "연결 {conn}",
   connection: "연결",
   googleCalendar: "Google 캘린더",

@@ -422,6 +422,18 @@ export interface UsageStatus {
   accounts?: AccountBrief[];
 }
 
+/** 제미나이 사용량(GET /api/gemini, O-53) — Google 구독의 5시간·주간 한도. percent 는 쓴 몫 */
+export interface GeminiStatus {
+  /** 이 서버에 Antigravity CLI 가 있나 — false 면 화면에서 감춘다 */
+  available: boolean;
+  fiveHour: { percent: number; resetsAt?: string } | null;
+  noFiveHour: boolean;
+  sevenDay: { percent: number; resetsAt?: string } | null;
+  at: string | null;
+  failed: boolean;
+  refreshing: boolean;
+}
+
 /** 힉스필드 크레딧(GET /api/higgsfield, O-52). 초기화 때는 지난 충전에서 셈한 예상이다 */
 export interface HiggsStatus {
   /** 이 서버에 힉스필드 CLI 가 있나 — false 면 화면에서 감춘다 */
@@ -1295,6 +1307,7 @@ export type VoiceInterpreted =
 export const api = {
   /** cached: core 가 읽어 둔 값만(cswap 을 새로 부르지 않음 — 늘 보이는 사용량 줄 O-40) */
   usage: (cached = false) => call<UsageStatus>(cached ? "/api/usage?cached=1" : "/api/usage"),
+  gemini: () => call<GeminiStatus>("/api/gemini"),
   higgsfield: () => call<HiggsStatus>("/api/higgsfield"),
   accounts: () => call<AccountsState>("/api/accounts"),
   switchAccount: (id: string) => call<AccountsState>("/api/accounts/current", { method: "POST", body: JSON.stringify({ id }) }),

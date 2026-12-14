@@ -2701,3 +2701,6 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - (남음, coreNotify) 모델에게 가는 글은 정책대로 한국어로 두었다. 대상은 소식 보고(notify/reporter.ts)·코치 브리핑 재료(rhythm/briefing.ts prompt)·할 일 도구 설명과 목록 줄(todos/tools.ts)이다.
 - (남음, coreApi) 공개 홈·개인정보처리방침(public/pages.ts)은 Google OAuth 심사용 법적 글이라 한국어 그대로 두었다. 영어판은 따로 검토해서 만든다. 운영자 CLI(auth/reset-cli.ts)·SQL 스키마(db/db.ts)·내부 불변식 throw·모델 지시 조각도 i18n-ignore 로 두었다.
 - O-51 ②-2b 덧붙임(2026-12-15) · 가계부 기초 잔액 이름 · web money/model.ts isEquityName 이 한국어 「기초 잔액」만 알아본다 — 영어로 적은 「Opening balance」는 자산 보기 순자산이 어긋난다(영어판 미리 보기에서 찾음). 추천: 이름 대신 계정 종류(equity) 표지로 가르기.
+
+## O-53 제미나이 사용량 (2026-12-15)
+- (남음) 사용량 화면의 「kit-<숫자> (자동)」을 「akadia-studio (자동)」 한 줄로 묶을지 — 사용자 답 기다림. 묶으면 relay 이름 규칙과 이미 쌓인 cc_tokens 이름을 함께 고쳐야 한다.

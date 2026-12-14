@@ -479,3 +479,7 @@
 - 함정: 매일 질문 은행은 한국어뿐이라 영어판 오늘 탭 아침 질문은 한국어로 보인다(의도된 남은 것). daily.mode paused 로 숨기려 했더니 월요일 「다시 시작할까요」 한국어 물음이 대신 떴다(효과 없음 — 되돌림).
 - 함정(가설 아님, 코드로 봄): 영어판 가계부의 「기초 잔액」을 「Opening balance」로 바꾸면 web money/model.ts isEquityName(한국어 낱말 정규식)이 자본으로 못 알아봐 자산 보기 순자산이 어긋난다 — 영어 사용자도 같은 문제. 스크린숏 화면에는 안 나옴.
 - 미리 보기 판: seed 새 폴더 + 시험 core(웹 28836·machine 28837·relay 28838, OTTO_TEST_MODE=1·SECRETS memory·BACKGROUND off·AUTH builtin·LANGUAGE en·TIME_ZONE America/New_York·WEB_DIST_DIR=scratchpad 빌드), puppeteer-core pipe 모드(포트 없음) 420×900·1280×800 deviceScaleFactor 2. 7장 135–322KB.
+
+## 2026-12-15 제미나이 사용량 O-53 · 사용량 화면의 kit-<숫자>
+- 실측(agy 1.5.30): `agy usage --json` → command.data.groups[](Gemini Models · Claude and GPT models)의 buckets[](window 5h·weekly, remaining_fraction, reset_time). 안 쓴 창은 reset_time 이 없다. HOME·PATH 만 있는 환경에서도 읽힌다.
+- 알게 된 것: 작업실 사용량의 「kit-<숫자> (자동)」은 akadia-studio 의 제작 파이프라인(kit/akadiv/writer.py WORK_DIR = _run/kit-<프로세스 번호>)이 claude -p 로 부른 것이다. 프로세스마다 폴더가 달라 프로젝트가 잘게 나뉜다. projectFromPath 가 ~/Projects 밖이면 마지막 폴더 이름을 쓰기 때문이다.

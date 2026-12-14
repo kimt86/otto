@@ -171,6 +171,7 @@ export default {
   resetUnknown: "reset time unknown",
   more: "Details",
   higgsfield: "Higgsfield",
+  gemini: "Gemini",
   connLabel: "Connection {conn}",
   connection: "Connection",
   googleCalendar: "Google Calendar",

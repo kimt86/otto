@@ -58,6 +58,10 @@ export default {
   higgsCreditsLeft: "남은 크레딧",
   higgsUsedAria: "이번 주기에 쓴 크레딧",
   higgsName: "힉스필드",
+  // gemini.tsx — 제미나이 사용량
+  geminiName: "제미나이",
+  geminiReading: "읽는 중",
+  geminiFailed: "이번에는 못 읽었어요",
 
   // cc.ts — 세션 이름 검사
   ccNameEmpty: "이름을 쓰세요",

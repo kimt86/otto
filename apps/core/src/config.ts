@@ -118,6 +118,8 @@ export interface Config {
   };
   /** 힉스필드 CLI 절대 경로(O-52, OTTO_HIGGSFIELD_BIN=off 면 null — 파일이 없어도 기능만 감춘다) */
   higgsfield: { bin: string | null };
+  /** Antigravity CLI 절대 경로(제미나이 사용량 O-53, OTTO_AGY_BIN=off 면 null) */
+  gemini: { bin: string | null };
 }
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
@@ -190,6 +192,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       turnMaxMs: Number(env.OTTO_ASIDE_TURN_MAX_MS ?? 30 * 60_000),
     },
     higgsfield: { bin: env.OTTO_HIGGSFIELD_BIN === "off" ? null : path.resolve(env.OTTO_HIGGSFIELD_BIN || "/opt/homebrew/bin/higgsfield") },
+    gemini: { bin: env.OTTO_AGY_BIN === "off" ? null : path.resolve(env.OTTO_AGY_BIN || path.join(os.homedir(), ".local", "bin", "agy")) },
   };
 }
 

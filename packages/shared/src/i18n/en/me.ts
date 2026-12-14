@@ -308,6 +308,8 @@ export default {
   rowBrainNote: "The model OTTO thinks with",
   rowClaude: "Claude accounts",
   rowUsage: "Usage",
+  rowGemini: "Gemini",
+  rowGeminiNote: "Google subscription (Antigravity) limits",
   rowHiggs: "Higgsfield",
   rowHiggsNote: "Image & video credits",
   rowPolicy: "Permissions",

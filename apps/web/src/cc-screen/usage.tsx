@@ -11,6 +11,7 @@ import { freshTokens, totalTokens, type SubUsageSummary, type TokenRange, type T
 import { api, AuthError, NotFoundError, type UsageStatus } from "../api.ts";
 import { sessionHash } from "../nav.ts";
 import { Chapter, EmptyLine, LensRail, Numeral, WordLinks } from "../design/index.ts";
+import { GeminiLine, geminiModel, useGemini } from "../gemini.tsx";
 import { higgsModel, HiggsLine, useHiggsfield } from "../higgsfield.tsx";
 import { resetClock, untilText } from "../usage.ts";
 import { t as tr, useT } from "../i18n.ts";
@@ -116,6 +117,7 @@ export function UsagePane({ refreshKey, now, onError }: { refreshKey: number; no
   const [usage, setUsage] = useState<UsageStatus | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [old, setOld] = useState(false);
+  const gemini = geminiModel(useGemini(), now ?? Date.now());
   const higgs = higgsModel(useHiggsfield(), now ?? Date.now());
 
   useEffect(() => {
@@ -169,6 +171,7 @@ export function UsagePane({ refreshKey, now, onError }: { refreshKey: number; no
         <p className="t-label ccu-head__eyebrow">Claude Code</p>
         <h1 className="t-display ccu-head__title">{t("session.usageTitle")}</h1>
         <Accounts usage={usage} sub={data?.sub ?? null} />
+        {gemini && <GeminiLine m={gemini} />}
         {higgs && <HiggsLine m={higgs} />}
       </header>
       {old ? (

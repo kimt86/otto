@@ -10,7 +10,7 @@ import { t, useT } from "../i18n.ts";
 import { auditActor, auditSorted, policyGroups, shortWhen } from "./me-model.ts";
 
 /** 사용량: 창마다 label + 진척 선 + 큰 숫자 + 초기화 시각 */
-export function UsagePanel({ usage }: { usage: RingModel }) {
+export function UsagePanel({ usage, breakdown = true }: { usage: RingModel; /** 날·프로젝트별 화면으로 가는 낱말 — Claude 것만 있다 */ breakdown?: boolean }) {
   const t = useT();
   return (
     <div className="me-usage">
@@ -28,10 +28,14 @@ export function UsagePanel({ usage }: { usage: RingModel }) {
       ))}
       <p className="t-caption">
         {usage.time}
-        {usage.time ? " · " : ""}
-        <a className="me-inline-link" href={WORKSHOP_USAGE_HASH}>
-          {t("me.usageBreakdown")}
-        </a>
+        {breakdown && (
+          <>
+            {usage.time ? " · " : ""}
+            <a className="me-inline-link" href={WORKSHOP_USAGE_HASH}>
+              {t("me.usageBreakdown")}
+            </a>
+          </>
+        )}
       </p>
     </div>
   );

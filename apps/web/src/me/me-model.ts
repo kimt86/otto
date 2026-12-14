@@ -41,6 +41,7 @@ export type MeRowId =
   | "claude"
   | "usage"
   | "higgs"
+  | "gemini"
   | "policy"
   | "audit"
   | "version";

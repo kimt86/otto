@@ -17,6 +17,7 @@ import { dispatchModule } from "./dispatch.ts";
 import { draftsModule } from "./drafts.ts";
 import { g2Module } from "./g2.ts";
 import { googleModule } from "./google.ts";
+import { geminiModule } from "./gemini.ts";
 import { higgsfieldModule } from "./higgsfield.ts";
 import { mcpModule } from "./mcp.ts";
 import { projectsModule } from "./projects.ts";
@@ -108,6 +109,8 @@ export const MODULES: OttoModule[] = [
   voiceModule,
   // 힉스필드 크레딧(O-52) — /api/higgsfield. 다른 서비스를 쓰지 않는다. CLI 가 없거나 OTTO_BACKGROUND=off 면 {available:false}
   higgsfieldModule,
+  // 제미나이 사용량(O-53) — /api/gemini. 힉스필드와 같은 규칙(CLI 가 없으면 {available:false})
+  geminiModule,
   // 첫 실행 마법사·앱 안 설정(O-51 ②-1) — /api/setup*. brain(두뇌 준비)·주인 설정·앱 열쇠를 읽기만 하므로 맨 뒤
   setupModule,
 ];

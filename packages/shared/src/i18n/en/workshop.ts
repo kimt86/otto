@@ -58,6 +58,10 @@ export default {
   higgsCreditsLeft: "Credits left",
   higgsUsedAria: "Credits used this cycle",
   higgsName: "Higgsfield",
+  // gemini.tsx — 제미나이 사용량
+  geminiName: "Gemini",
+  geminiReading: "Reading…",
+  geminiFailed: "Couldn't read it this time",
 
   ccNameEmpty: "Enter a name",
   ccNameOneLine: "Name must be a single line",

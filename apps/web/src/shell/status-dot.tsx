@@ -10,6 +10,7 @@ import { INBOX_HASH, SETTINGS_HASH, TOOLS_HASH, WORKSHOP_DRAFTS_HASH, WORKSHOP_U
 import { TOOLS } from "../tools/registry.ts";
 import { usageRing, type RingModel } from "../usage.ts";
 import { Sheet } from "../design/sheet.tsx";
+import { geminiModel, useGemini, type GeminiModel } from "../gemini.tsx";
 import { higgsModel, HiggsDetail, useHiggsfield, type HiggsModel } from "../higgsfield.tsx";
 import { useUsageStatus } from "./use-usage.ts";
 import { openKeySheet } from "./keys.ts";
@@ -40,13 +41,33 @@ export function StatusDot({ alert = false, onClick }: { alert?: boolean; onClick
 /** 사용량 한 줄 값: 「5시간 46% · 7일 71%」 */
 export const usageValue = (m: RingModel): string => (m.windows.every((w) => w.percent === null) ? t("shell.usageUnread") : m.windows.map((w) => `${w.label} ${w.text}`).join(" · "));
 
-type Open = "usage" | "account" | "higgs" | null;
+type Open = "usage" | "account" | "higgs" | "gemini" | null;
+
+/** 창마다 막대 한 줄(5시간·7일) — Claude 와 제미나이가 같이 쓴다 */
+function UsageWindows({ usage }: { usage: RingModel }) {
+  const t = useT();
+  return (
+    <>
+      {usage.windows.map((w) => (
+        <p key={w.label} className="shell-me__use">
+          <span className="t-label">{w.label}</span>
+          <span className="shell-me__track" aria-hidden="true">
+            <span className="shell-me__fill" style={{ transform: `scaleX(${Math.max(0, Math.min(100, w.percent ?? 0)) / 100})` }} />
+          </span>
+          <span className="shell-me__pct">{w.text}</span>
+          <span className="t-caption shell-me__reset">{w.resetAt ? t("shell.resetAt", { at: w.resetAt }) : t("shell.resetUnknown")}</span>
+        </p>
+      ))}
+    </>
+  );
+}
 
 /** 「나와 OTTO」 시트 속(순수에 가깝게 — 자료는 위에서 받는다) */
 export function MeRows({
   conn,
   usage,
   higgs = null,
+  gemini = null,
   accounts,
   keyLabel,
   newBuild,
@@ -69,6 +90,8 @@ export function MeRows({
   usage: RingModel;
   /** 힉스필드 크레딧(O-52) — 쓰지 않는 서버면 null, 줄 없음 */
   higgs?: HiggsModel | null;
+  /** 제미나이 사용량(O-53) — 쓰지 않는 서버면 null */
+  gemini?: GeminiModel | null;
   accounts: ReactNode | null;
   accountValue: string | null;
   keyLabel: string | null;
@@ -173,16 +196,7 @@ export function MeRows({
           </button>
           {open === "usage" && (
             <div className="shell-me__detail">
-              {usage.windows.map((w) => (
-                <p key={w.label} className="shell-me__use">
-                  <span className="t-label">{w.label}</span>
-                  <span className="shell-me__track" aria-hidden="true">
-                    <span className="shell-me__fill" style={{ transform: `scaleX(${Math.max(0, Math.min(100, w.percent ?? 0)) / 100})` }} />
-                  </span>
-                  <span className="shell-me__pct">{w.text}</span>
-                  <span className="t-caption shell-me__reset">{w.resetAt ? t("shell.resetAt", { at: w.resetAt }) : t("shell.resetUnknown")}</span>
-                </p>
-              ))}
+              <UsageWindows usage={usage} />
               <p className="t-caption shell-me__time">
                 {usage.time}
                 {usage.time ? " · " : ""}
@@ -193,6 +207,20 @@ export function MeRows({
             </div>
           )}
         </li>
+        {gemini && (
+          <li className={open === "gemini" ? "shell-me__open" : undefined}>
+            <button type="button" className="shell-me__row" aria-expanded={open === "gemini"} onClick={() => onToggle(open === "gemini" ? null : "gemini")}>
+              <span className="shell-me__name t-body">{t("shell.gemini")}</span>
+              <span className={`shell-me__value${gemini.low ? " shell-me__value--seal" : ""}`}>{gemini.value}</span>
+            </button>
+            {open === "gemini" && (
+              <div className="shell-me__detail">
+                <UsageWindows usage={gemini.ring} />
+                <p className="t-caption shell-me__time">{gemini.ring.time}</p>
+              </div>
+            )}
+          </li>
+        )}
         {higgs && (
           <li className={open === "higgs" ? "shell-me__open" : undefined}>
             <button type="button" className="shell-me__row" aria-expanded={open === "higgs"} onClick={() => onToggle(open === "higgs" ? null : "higgs")}>
@@ -264,6 +292,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
   const { status, failed } = useUsageStatus(p.usageKey);
   const { state, switchTo } = useAccounts(p.onError);
   const higgs = useHiggsfield();
+  const gemini = useGemini();
   const [open, setOpen] = useState<Open>(null);
   const many = !!state && state.accounts.length > 1;
   const cur = state?.accounts.find((a) => a.current);
@@ -283,6 +312,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
       conn={conn}
       usage={usageRing(status, { now: p.now, failed })}
       higgs={higgsModel(higgs, p.now)}
+      gemini={geminiModel(gemini, p.now)}
       accounts={accounts}
       accountValue={cur ? cur.email.split("@")[0]! : null}
       keyLabel={p.keyLabel}
