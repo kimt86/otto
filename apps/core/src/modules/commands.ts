@@ -13,6 +13,7 @@ import type { OttoModule } from "../core.ts";
 import type { ExecOutcome } from "../db/repo.ts";
 import { LEVELS, type Level } from "../plan/period.ts";
 import { recordItemsIn, type RecordCalItem } from "../records/calendar-items.ts";
+import { t as tr } from "../i18n.ts";
 
 /** 그날(한국) 기록 캘린더 일정 — 기록 캘린더(앱)가 없으면 null. 서비스는 부를 때마다 찾는다(H3-2) */
 function recordsOnDay(services: Parameters<typeof recordItemsIn>[0], day: string): RecordCalItem[] | null {
@@ -37,7 +38,9 @@ export const commandsModule: OttoModule = {
       approvals.register({
         id: ACTION_RECORD_LINE,
         kind: "write",
-        label: "기록 한 줄 넣기",
+        get label() {
+          return tr("coreApi.cmdRecordLineLabel");
+        },
         execute: async (payload): Promise<ExecOutcome> => {
           const r = await lines.submit(String((payload as { text?: unknown }).text ?? ""), { via: "command", actor: "command" });
           if (r.line.status !== "applied") throw new Error(r.notice);
@@ -53,14 +56,16 @@ export const commandsModule: OttoModule = {
       approvals.register({
         id: ACTION_PROJECT_CREATE,
         kind: "write",
-        label: "프로젝트 만들기",
+        get label() {
+          return tr("coreApi.cmdProjectCreateLabel");
+        },
         execute: async (payload): Promise<ExecOutcome> => {
           const p = projects.create({ name: String((payload as { name?: unknown }).name ?? ""), by: "otto" });
-          return { text: `프로젝트를 만들었어요: ${p.name}`, ref: p.id };
+          return { text: tr("coreApi.cmdProjectCreated", { name: p.name }), ref: p.id };
         },
         // 되돌리기 = 보관(지우지 않음 — 그 사이 붙은 세션·할 일이 있을 수 있어서)
         reversible: true,
-        undo: async (_p, r) => `프로젝트를 보관했어요: ${projects.archive(String(r.ref), "agent").name}`,
+        undo: async (_p, r) => tr("coreApi.cmdProjectArchived", { name: projects.archive(String(r.ref), "agent").name }),
       });
     }
     const plan = services.get("plan");
@@ -68,7 +73,9 @@ export const commandsModule: OttoModule = {
       approvals.register({
         id: ACTION_GOAL_ADD,
         kind: "write",
-        label: "목표 만들기",
+        get label() {
+          return tr("coreApi.cmdGoalAddLabel");
+        },
         execute: async (payload): Promise<ExecOutcome> => {
           const p = payload as { text?: unknown; level?: unknown; date?: unknown; when?: unknown };
           const level = LEVELS.includes(p.level as Level) ? (p.level as Level) : undefined;
@@ -76,14 +83,14 @@ export const commandsModule: OttoModule = {
           const r = await plan.create({ text: String(p.text ?? ""), ...(level ? { level } : {}), ...(typeof p.date === "string" ? { date: p.date } : {}) }, "command");
           const when = typeof p.when === "string" && p.when ? p.when : "";
           const g = r.goal;
-          const cap = r.cap.overCap ? ` (권장 ${r.cap.cap}개를 넘었어요 — 지금 ${r.cap.count}개)` : "";
-          return { text: `${when ? `${when} ` : ""}목표 「${g.text}」 넣었어요 — ${g.explain}${cap}`, ref: g.id };
+          const cap = r.cap.overCap ? tr("coreApi.cmdGoalOverCap", { cap: r.cap.cap, count: r.cap.count }) : "";
+          return { text: `${when ? `${when} ` : ""}${tr("coreApi.cmdGoalAdded", { text: g.text, explain: g.explain })}${cap}`, ref: g.id };
         },
         reversible: true,
         undo: async (_p, r) => {
           const g = plan.get(String(r.ref));
-          if (!g || !plan.remove(g.id, "command")) return "이미 지운 목표예요";
-          return `목표를 지웠어요: ${g.text}`;
+          if (!g || !plan.remove(g.id, "command")) return tr("coreApi.cmdGoalGone");
+          return tr("coreApi.cmdGoalRemoved", { text: g.text });
         },
         notice: (_p, r) => r.text,
       });

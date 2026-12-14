@@ -24,6 +24,7 @@ import { MemoryStore } from "../memory/store.ts";
 import { Consolidator } from "../otto/consolidate.ts";
 import { OttoLine } from "../otto/line.ts";
 import { hasBrain } from "../brain/router.ts";
+import { t } from "../i18n.ts";
 
 /** 대화 첨부 폴더 이름 — 모모 data/ 를 이어받으므로 모모 이름 그대로(docs/open-items.md U04) */
 export const UPLOADS_DIR = "momo-uploads";
@@ -109,8 +110,8 @@ function previewQueryFor(ctx: CoreCtx): QueryFn {
         via: "input",
         wake: true,
         action: "todos.add",
-        proposal: { summary: `할 일: ${todo.title} (${when})`, detail: `마감 ${when}`, payload },
-        notice: `할 일에 「${todo.title}」 넣었어요`,
+        proposal: { summary: t("coreApi.agentTodoSummary", { title: todo.title, when }), detail: t("coreApi.agentTodoDetail", { when }), payload },
+        notice: t("coreApi.agentTodoNotice", { title: todo.title }),
         threadId: row.id,
       });
     },

@@ -3,6 +3,7 @@
 // codex·gemini 는 설치되어 있지 않아 깃발을 확인하지 못해 넣지 않았다(docs/open-items.md O-51 ①).
 import { KEYCHAIN_NAMES } from "../config.ts";
 import type { ProviderId } from "./types.ts";
+import { t as tr } from "../i18n.ts";
 
 /** 제공자마다 되는 것(GET /api/brain 이 그대로 보여 줌) */
 export interface ProviderInfo {
@@ -14,18 +15,51 @@ export interface ProviderInfo {
 export const PROVIDERS: ProviderInfo[] = [
   {
     id: "claude-sdk",
-    label: "Claude Agent SDK(지금 길)",
-    supports: { ask: true, json: true, tools: "비서 도구 전부 + 웹 읽기", streaming: "글자 단위" },
+    get label() {
+      return tr("coreApi.providerClaudeSdk");
+    },
+    supports: {
+      ask: true,
+      json: true,
+      get tools() {
+        return tr("coreApi.providerClaudeSdkTools");
+      },
+      get streaming() {
+        return tr("coreApi.providerClaudeSdkStreaming");
+      },
+    },
   },
   {
     id: "openai-compatible",
-    label: "OpenAI 호환 API(Grok·OpenAI·OpenRouter)",
-    supports: { ask: true, json: true, tools: "비서 도구 전부(쓰기는 승인 카드) — 웹 읽기 없음", streaming: "없음 — 모델 한 번 답마다 통째로" },
+    get label() {
+      return tr("coreApi.providerOpenAi");
+    },
+    supports: {
+      ask: true,
+      json: true,
+      get tools() {
+        return tr("coreApi.providerOpenAiTools");
+      },
+      get streaming() {
+        return tr("coreApi.providerOpenAiStreaming");
+      },
+    },
   },
   {
     id: "cli",
-    label: "설치된 CLI 에이전트",
-    supports: { ask: true, json: true, tools: "OTTO MCP 읽기 도구(MCP 를 받는 CLI 만) — 쓰기 도구 없음", streaming: "없음 — 턴 끝에 통째로" },
+    get label() {
+      return tr("coreApi.providerCli");
+    },
+    supports: {
+      ask: true,
+      json: true,
+      get tools() {
+        return tr("coreApi.providerCliTools");
+      },
+      get streaming() {
+        return tr("coreApi.providerCliStreaming");
+      },
+    },
   },
 ];
 
@@ -87,6 +121,7 @@ export const withSystem = (system: string, prompt: string) => (system.trim() ? `
 
 /** 시스템 지시 깃발이 없는 길에 JSON 모양을 글로 알린다 */
 export const schemaHint = (schema: Record<string, unknown>) =>
+  // i18n-ignore — 모델 지시문
   `\n\n답은 다음 JSON Schema 에 맞는 JSON 객체 하나로만 낸다(설명·울타리 없이):\n${JSON.stringify(schema)}`;
 
 /**
@@ -143,7 +178,7 @@ const customPreset: CliPreset = {
   note: "도구 없음. 지시와 묻는 글을 표준입력으로 넘기고 표준출력을 답으로 쓴다.", // i18n-ignore: 화면 글은 brain/service.ts 가 coreApi 열쇠로 낸다
   build(c, command) {
     const [bin, ...rest] = command ?? [];
-    if (!bin) throw new Error("직접 명령이 비었어요");
+    if (!bin) throw new Error(tr("coreApi.brainCommandEmpty"));
     return { bin, args: rest, stdin: withSystem(c.system, c.prompt + (c.schema ? schemaHint(c.schema) : "")) };
   },
   parse: (stdout) => ({ text: stdout.trim() }),

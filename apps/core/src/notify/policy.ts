@@ -75,7 +75,7 @@ export interface RhythmPatch {
 export function writeRhythm(repo: Pick<Repo, "setKv" | "getKv">, p: RhythmPatch): RhythmSettings {
   const put = (key: string, v: string | undefined) => {
     if (v === undefined) return;
-    if (!isHhmm(v)) throw new Error(`시각은 HH:MM: ${v}`);
+    if (!isHhmm(v)) throw new Error(`시각은 HH:MM: ${v}`); // i18n-ignore — API zod 가 먼저 거르는 개발자 글
     repo.setKv(key, v);
   };
   put(RHYTHM_KV.weekdayBriefing, p.weekday?.briefing);
@@ -86,7 +86,7 @@ export function writeRhythm(repo: Pick<Repo, "setKv" | "getKv">, p: RhythmPatch)
   put(RHYTHM_KV.quietFrom, p.quiet?.from);
   put(RHYTHM_KV.quietTo, p.quiet?.to);
   if (p.suggestCap !== undefined) {
-    if (!Number.isInteger(p.suggestCap) || p.suggestCap < 0 || p.suggestCap > SUGGEST_CAP_MAX) throw new Error(`하루 상한은 0~${SUGGEST_CAP_MAX}: ${p.suggestCap}`);
+    if (!Number.isInteger(p.suggestCap) || p.suggestCap < 0 || p.suggestCap > SUGGEST_CAP_MAX) throw new Error(`하루 상한은 0~${SUGGEST_CAP_MAX}: ${p.suggestCap}`); // i18n-ignore — API zod 가 먼저 거르는 개발자 글
     repo.setKv(RHYTHM_KV.suggestCap, String(p.suggestCap));
   }
   return readRhythm(repo);
@@ -139,5 +139,5 @@ export function nextRhythm(kind: RhythmKind, now: number, s: RhythmSettings): nu
     const t = rhythmAt(kind, addDays(today, i), s);
     if (t !== null && t > now) return t;
   }
-  throw new Error(`다음 ${kind} 시각을 못 찾음`);
+  throw new Error(`다음 ${kind} 시각을 못 찾음`); // i18n-ignore — API zod 가 먼저 거르는 개발자 글
 }

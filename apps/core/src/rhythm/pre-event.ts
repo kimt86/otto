@@ -9,6 +9,7 @@
 //    없으면 「최근 활동 M/D」. 모델은 부르지 않는다.
 import { localHm, wallClock } from "@otto/shared/tz";
 import type { Repo } from "../db/repo.ts";
+import { t } from "../i18n.ts";
 import type { NotifyInput, NotifyResult } from "../notify/engine.ts";
 import { onelineKey } from "../projects/oneline.ts";
 import { suggestByWords } from "../todos/suggest.ts";
@@ -171,15 +172,15 @@ export class PreEventWatcher {
         line = null;
       }
     }
-    if (!line) line = `최근 활동 ${md(p.last_active_at ?? p.created_at)}`;
+    if (!line) line = t("coreNotify.preRecent", { date: md(p.last_active_at ?? p.created_at) });
     return { id: p.id, name: p.name, line: cut(line, 100) };
   }
 }
 
 /** 알림 본문: 시작 시각 + 지난 회의록 한 줄 + 프로젝트 상황 한 줄 */
 export function bodyOf(e: CalEvent, p: Prep): string {
-  const out = [`${hhmm(e.start)}에 시작해요.`];
-  if (p.notes) out.push(`지난 회의록(${md(p.notes.at)}): ${p.notes.line}`);
+  const out = [t("coreNotify.preStarts", { time: hhmm(e.start) })];
+  if (p.notes) out.push(t("coreNotify.preNotes", { date: md(p.notes.at), line: p.notes.line }));
   if (p.project) out.push(`${p.project.name}: ${p.project.line}`);
   return out.join("\n");
 }

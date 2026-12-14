@@ -18,6 +18,7 @@ import { QwenAsr } from "../g2/qwen.ts";
 import { SoundScene } from "../g2/sound.ts";
 import { SonioxStream } from "../g2/soniox.ts";
 import type { SttCallbacks } from "../g2/sonioxline.ts";
+import { t } from "../i18n.ts";
 
 /** 들릴 수 있는 언어 설정 열쇠(kv — 모모와 같아 이어받은 값이 그대로) */
 export const LANGS_KEY = "g2.langs";
@@ -107,7 +108,7 @@ export function createAsrModule(o: AsrModuleOptions = {}): OttoModule {
         // 받아쓰기 토큰(한 번 쓰고 60초). Soniox 키가 없으면 409 와 까닭(웹은 503 을 「서버에 닿지 않음」으로 읽는다)
         app.post("/dictate", (c) => {
           const d = ctx.services.get("g2.asr")!.dictate;
-          return d.available ? c.json(d.issue()) : c.json({ error: "no_stt", message: "받아쓰기를 쓸 수 없습니다 — OTTO 에 Soniox 키가 없습니다" }, 409);
+          return d.available ? c.json(d.issue()) : c.json({ error: "no_stt", message: t("coreApi.noStt") }, 409);
         });
         return app;
       },

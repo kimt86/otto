@@ -292,7 +292,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
   app.post("/auth/passkey/login-options", async (c) => {
     if (!auth.hasOwner()) return c.json({ error: "no_owner" }, 409);
     const site = webAuthnSite(c);
-    if (!site) return c.json({ error: "passkey_site", message: "이 주소에서는 패스키를 쓸 수 없어요" }, 400);
+    if (!site) return c.json({ error: "passkey_site", message: t("coreApi.passkeySiteUse") }, 400);
     const opts = await generateAuthenticationOptions({ rpID: site.rpID, userVerification: "preferred" });
     putChallenge(opts.challenge, "login");
     return c.json(opts);
@@ -302,7 +302,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
     const stop = blocked(c);
     if (stop) return stop;
     const site = webAuthnSite(c);
-    if (!site) return c.json({ error: "passkey_site", message: "이 주소에서는 패스키를 쓸 수 없어요" }, 400);
+    if (!site) return c.json({ error: "passkey_site", message: t("coreApi.passkeySiteUse") }, 400);
     const b = (await c.req.json().catch(() => null)) as { response?: AuthenticationResponseJSON } | null;
     const pk = b?.response?.id ? auth.passkey(b.response.id) : null;
     const failed = () => {

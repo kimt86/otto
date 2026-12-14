@@ -7,6 +7,7 @@
 // 감사 로그에는 글을 넣지 않고 종류·번호만. 날짜는 주인 시간대 날짜(기본 Asia/Seoul).
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import { findWhen } from "../g2/schedule.ts";
 import { readInsights, type TalkInsights } from "../talk-insights.ts";
 import { kstDate, type Todo, type TodoStore } from "../todos/store.ts";
@@ -195,7 +196,7 @@ export class CandidateStore {
 
   private must(id: number): Candidate {
     const c = this.get(id);
-    if (!c) throw new CandidateError("not_found", `없는 후보: ${id}`);
+    if (!c) throw new CandidateError("not_found", t("coreNotify.candNotFound", { id }));
     return c;
   }
 
@@ -243,13 +244,13 @@ export class CandidateStore {
     input: { kind: CandidateKind; text: string; dueDate?: string | null | undefined; dueTime?: string | null | undefined; talkRef?: string | null | undefined; projectId?: string | null | undefined },
     actor = "otto",
   ): { candidate: Candidate; created: boolean } {
-    if (!CANDIDATE_KINDS.includes(input.kind)) throw new CandidateError("invalid", `kind 는 ${CANDIDATE_KINDS.join("·")}`);
+    if (!CANDIDATE_KINDS.includes(input.kind)) throw new CandidateError("invalid", t("coreNotify.candBadKind", { kinds: CANDIDATE_KINDS.join("·") }));
     const text = typeof input.text === "string" ? clip(input.text) : "";
-    if (!text) throw new CandidateError("invalid", "후보 글이 없어요");
-    if (input.dueDate != null && !okDate(input.dueDate)) throw new CandidateError("invalid", "dueDate 는 YYYY-MM-DD");
-    if (input.dueTime != null && !okTime(input.dueTime)) throw new CandidateError("invalid", "dueTime 은 HH:MM");
+    if (!text) throw new CandidateError("invalid", t("coreNotify.candNoText"));
+    if (input.dueDate != null && !okDate(input.dueDate)) throw new CandidateError("invalid", t("coreNotify.candBadDate"));
+    if (input.dueTime != null && !okTime(input.dueTime)) throw new CandidateError("invalid", t("coreNotify.candBadTime"));
     const talkRef = input.talkRef?.trim() || null;
-    if (input.projectId != null && !this.liveProject(input.projectId)) throw new CandidateError("invalid", `없는 프로젝트: ${input.projectId}`);
+    if (input.projectId != null && !this.liveProject(input.projectId)) throw new CandidateError("invalid", t("coreNotify.noProject", { id: input.projectId }));
     if (talkRef) {
       const same = this.db.prepare("SELECT id FROM candidates WHERE talk_ref = ? AND kind = ? AND text = ?").get(talkRef, input.kind, text) as { id: number } | undefined;
       if (same) return { candidate: this.get(same.id)!, created: false };
@@ -299,13 +300,13 @@ export class CandidateStore {
   /** 넣기. todo·promise 는 할 일을 만들고(source candidate, source_ref candidate:<id>), record 는 한 줄 갈라 넣기로 */
   async accept(id: number, actor = "me"): Promise<{ candidate: Candidate; todo: Todo | null; recordLineId: number | null }> {
     const c = this.must(id);
-    if (c.status !== "pending") throw new CandidateError("conflict", `이미 ${c.status === "accepted" ? "넣은" : "버린"} 후보예요`);
-    if (this.accepting.has(id)) throw new CandidateError("conflict", "지금 넣고 있는 후보예요");
+    if (c.status !== "pending") throw new CandidateError("conflict", (c.status === "accepted" ? t("coreNotify.candAlreadyAccepted") : t("coreNotify.candAlreadyDropped")));
+    if (this.accepting.has(id)) throw new CandidateError("conflict", t("coreNotify.candAccepting"));
     const g = groupOfRef(c.talkRef);
     const projectId = this.liveProject(c.projectId ?? (g !== null ? this.projectOfTalk(g) : null));
     const at = new Date(this.now()).toISOString();
     if (c.kind === "record") {
-      if (!this.recordSink) throw new CandidateError("unavailable", "기록 후보 넣기는 아직 연결되지 않았어요(한 줄 갈라 넣기)");
+      if (!this.recordSink) throw new CandidateError("unavailable", t("coreNotify.candNoRecordSink"));
       // 두 번 누름·한꺼번에 넣기가 겹쳐도 줄·기록이 한 벌만 생기게, sink 를 부르기 전에 잡아 둔다
       this.accepting.add(id);
       let res: RecordSinkResult;
@@ -323,7 +324,7 @@ export class CandidateStore {
         } catch {
           /* 되돌리기 실패는 conflict 로 함께 알림 — 줄은 기록 화면에서 되돌릴 수 있음 */
         }
-        throw new CandidateError("conflict", "그 사이 바뀐 후보예요");
+        throw new CandidateError("conflict", t("coreNotify.candChanged"));
       }
       this.changed(actor, "accepted", id, { kind: c.kind, recordLineId: lineId });
       return { candidate: this.get(id)!, todo: null, recordLineId: lineId };
@@ -335,7 +336,7 @@ export class CandidateStore {
       dueDate = w?.date ?? this.todos.today();
       dueTime = dueTime ?? w?.time ?? null;
     }
-    const notes = c.talk ? `대화 ${c.talk.title ? `「${c.talk.title}」 ` : ""}${kstDate(Date.parse(c.talk.startedAt))} 에서 나온 ${c.kind === "promise" ? "약속" : "할 일"}` : "";
+    const notes = c.talk ? t(c.kind === "promise" ? "coreNotify.candNotePromise" : "coreNotify.candNoteTodo", { title: c.talk.title ? t("coreNotify.candNoteTitle", { title: c.talk.title }) : "", date: kstDate(Date.parse(c.talk.startedAt)) }) : "";
     const { todo } = this.todos.create(
       { title: c.text, notes, dueDate, dueTime: dueDate ? dueTime : null, projectId },
       { actor, source: "candidate", sourceRef: `candidate:${id}` },
@@ -352,16 +353,16 @@ export class CandidateStore {
    */
   async reopen(id: number, from: "accepted" | "dropped", actor = "me"): Promise<Candidate> {
     const c = this.must(id);
-    if (c.status !== from) throw new CandidateError("conflict", c.status === "pending" ? "이미 기다리는 후보예요" : `${c.status === "accepted" ? "넣은" : "버린"} 후보예요`);
-    if (this.accepting.has(id)) throw new CandidateError("conflict", "지금 넣고 있는 후보예요");
+    if (c.status !== from) throw new CandidateError("conflict", c.status === "pending" ? t("coreNotify.candAlreadyPending") : c.status === "accepted" ? t("coreNotify.candWasAccepted") : t("coreNotify.candWasDropped"));
+    if (this.accepting.has(id)) throw new CandidateError("conflict", t("coreNotify.candAccepting"));
     if (from === "accepted" && c.recordLineId !== null) {
-      if (!this.recordUndo) throw new CandidateError("unavailable", "기록 줄 되돌리기가 연결되지 않았어요");
+      if (!this.recordUndo) throw new CandidateError("unavailable", t("coreNotify.candNoRecordUndo"));
       await this.recordUndo(c.recordLineId, actor);
     }
     const r = this.db
       .prepare("UPDATE candidates SET status = 'pending', todo_id = NULL, record_line_id = NULL, decided_at = NULL WHERE id = ? AND status = ?")
       .run(id, from);
-    if (r.changes !== 1) throw new CandidateError("conflict", "그 사이 바뀐 후보예요");
+    if (r.changes !== 1) throw new CandidateError("conflict", t("coreNotify.candChanged"));
     if (from === "accepted" && c.todoId !== null) this.todos.remove(c.todoId, actor);
     this.changed(actor, "reopened", id, { kind: c.kind, from });
     return this.get(id)!;
@@ -370,8 +371,8 @@ export class CandidateStore {
   /** 버리기 */
   drop(id: number, actor = "me"): Candidate {
     const c = this.must(id);
-    if (c.status !== "pending") throw new CandidateError("conflict", `이미 ${c.status === "accepted" ? "넣은" : "버린"} 후보예요`);
-    if (this.accepting.has(id)) throw new CandidateError("conflict", "지금 넣고 있는 후보예요");
+    if (c.status !== "pending") throw new CandidateError("conflict", (c.status === "accepted" ? t("coreNotify.candAlreadyAccepted") : t("coreNotify.candAlreadyDropped")));
+    if (this.accepting.has(id)) throw new CandidateError("conflict", t("coreNotify.candAccepting"));
     this.db.prepare("UPDATE candidates SET status = 'dropped', decided_at = ? WHERE id = ?").run(new Date(this.now()).toISOString(), id);
     this.changed(actor, "dropped", id, { kind: c.kind });
     return this.get(id)!;

@@ -1,3 +1,4 @@
+// i18n-ignore-file — 매일 질문·일기 초안은 한국어 말 처리(은행 문장·조사·감정 낱말·모델 지시문)다. 영어 질문 은행은 따로 — open-items O-51 ②-2b.
 // 매일 질문 은행(O-29, docs/ref/daily-questions-research.md §3.1 틀 · §3.2 예시 40개).
 // - 문장은 은행 문장 + 빈칸({goal}·{event} …)이다. 빈칸은 그날 기록·답으로만 채운다(select.ts fill). 모델은 문장을 새로 쓰지 않는다
 //   — research §9 추천 기본값: 답하기 쉬움을 미리 점검할 수 있고(조사 2 cognitive interviewing), 반복을 셀 수 있고, 말투가 흔들리지 않는다.

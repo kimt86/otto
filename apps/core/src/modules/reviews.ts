@@ -17,6 +17,7 @@ import { MidweekCheck } from "../rhythm/midweek.ts";
 import { PreEventWatcher, type CalEvent } from "../rhythm/pre-event.ts";
 import { ReviewService } from "../rhythm/review.ts";
 import { recordItemsIn, type RecordCalItem } from "../records/calendar-items.ts";
+import { t } from "../i18n.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -46,7 +47,7 @@ export function calEvents(items: (CalendarEvent | RecordCalItem)[]): CalEvent[] 
     const end = e.end?.dateTime ? Date.parse(e.end.dateTime) : NaN;
     out.push({
       id: e.id ?? "",
-      title: (e.summary ?? "").trim() || "(제목 없음)",
+      title: (e.summary ?? "").trim() || t("coreApi.untitled"),
       start,
       end: Number.isNaN(end) ? null : end,
       attendees: (e.attendees ?? []).filter((a) => !a.self && a.email).map((a) => a.email!),
@@ -98,6 +99,7 @@ export function createReviewsModule(): OttoModule {
     setup(ctx) {
       const { services, repo } = ctx;
       const rhythm = services.get("rhythm");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!rhythm) throw new Error("reviews 모듈은 rhythm 모듈 뒤에 와야 한다");
       const midweek = new MidweekCheck({ repo, now: ctx.now, goals: () => services.get("plan") });
       const base = rhythm.scheduler.draftProvider();
@@ -122,6 +124,7 @@ export function createReviewsModule(): OttoModule {
         },
         log: ctx.log,
       });
+      // i18n-ignore — 일정 작업 이름(로그)
       rhythm.scheduler.addTask("일정 전 준비", async () => void (await pre.tick()));
 
       let ownFacts: FactMemory | null = null;

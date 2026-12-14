@@ -2,6 +2,7 @@
 // 실행은 이 서비스만 한다. OTTO 에이전트는 제안만 하고 결과를 기다리지 않는다(D-05).
 import type { Approval, ExecOutcome, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import { decide, type ActionKind, type PolicyFile } from "../policy/policy.ts";
 
 /** input: 승인할 때 사용자가 함께 준 것(Claude 질문의 답 등). 없으면 undefined. */
@@ -84,9 +85,10 @@ export class ApprovalService {
   }
 
   register(a: Registered): void {
-    if (this.actions.has(a.id)) throw new Error(`행동 중복 등록: ${a.id}`);
-    if (a.kind === "write" && !a.execute) throw new Error(`쓰기 행동에 실행 함수가 없음: ${a.id}`);
-    if (a.reversible && !a.undo) throw new Error(`되돌릴 수 있다는 행동에 되돌리기 함수가 없음: ${a.id}`);
+    // 아래 셋은 등록 실수(개발자 글) — 화면에 안 나간다
+    if (this.actions.has(a.id)) throw new Error(`행동 중복 등록: ${a.id}`); // i18n-ignore
+    if (a.kind === "write" && !a.execute) throw new Error(`쓰기 행동에 실행 함수가 없음: ${a.id}`); // i18n-ignore
+    if (a.reversible && !a.undo) throw new Error(`되돌릴 수 있다는 행동에 되돌리기 함수가 없음: ${a.id}`); // i18n-ignore
     this.actions.set(a.id, a);
   }
 
@@ -130,10 +132,10 @@ export class ApprovalService {
   async propose(p: Proposal, o: { neverAuto?: boolean } = {}): Promise<Approval> {
     const reg = this.actions.get(p.action);
     const policy = this.policy.current();
-    if (reg?.hidden) throw new ApprovalError("denied_by_policy", `${p.action}: 이 경로로 올릴 수 없는 행동`);
+    if (reg?.hidden) throw new ApprovalError("denied_by_policy", `${p.action}: 이 경로로 올릴 수 없는 행동`); // i18n-ignore — 정책 거절은 도구를 부른 모델·개발자 글
     const d = decide(reg && { id: reg.id, kind: reg.kind }, policy);
     if (d.kind === "deny") throw new ApprovalError("denied_by_policy", `${p.action}: ${d.reason}`);
-    if (d.kind === "allow") throw new ApprovalError("denied_by_policy", `${p.action}: 읽기 행동은 승인 대상이 아님`);
+    if (d.kind === "allow") throw new ApprovalError("denied_by_policy", `${p.action}: 읽기 행동은 승인 대상이 아님`); // i18n-ignore — 정책 거절은 도구를 부른 모델·개발자 글
     const auto = d.kind === "auto" && !o.neverAuto && !reg?.alwaysAsk;
     const a = this.repo.createApproval({ ...p, ttlMs: policy.approvalTtlMs, auto });
     this.repo.audit("agent", "approval.proposed", a.action, { approvalId: a.id, summary: a.summary, detail: a.detail, payload: a.payload });
@@ -152,10 +154,10 @@ export class ApprovalService {
    */
   async pressed(p: Proposal, created?: (a: Approval) => void): Promise<Approval> {
     const reg = this.actions.get(p.action);
-    if (reg?.hidden) throw new ApprovalError("denied_by_policy", `${p.action}: 이 경로로 올릴 수 없는 행동`);
+    if (reg?.hidden) throw new ApprovalError("denied_by_policy", `${p.action}: 이 경로로 올릴 수 없는 행동`); // i18n-ignore — 정책 거절은 도구를 부른 모델·개발자 글
     const d = decide(reg && { id: reg.id, kind: reg.kind }, this.policy.current());
     if (d.kind === "deny") throw new ApprovalError("denied_by_policy", `${p.action}: ${d.reason}`);
-    if (d.kind === "allow") throw new ApprovalError("denied_by_policy", `${p.action}: 읽기 행동은 승인 대상이 아님`);
+    if (d.kind === "allow") throw new ApprovalError("denied_by_policy", `${p.action}: 읽기 행동은 승인 대상이 아님`); // i18n-ignore — 정책 거절은 도구를 부른 모델·개발자 글
     const made = this.repo.createApproval({ ...p, ttlMs: this.policy.current().approvalTtlMs, auto: false });
     this.repo.audit("me", "approval.proposed", made.action, { approvalId: made.id, summary: made.summary, detail: made.detail, payload: made.payload, pressed: true });
     if (!this.repo.decideApproval(made.id, "approved")) throw this.notDecidable(made.id);
@@ -171,7 +173,7 @@ export class ApprovalService {
    * actor: 감사 로그에 남길 요청 주체.
    */
   proposePending(p: Proposal, ttlMs: number, actor: string): Approval {
-    if (!this.actions.has(p.action)) throw new ApprovalError("denied_by_policy", `${p.action}: 선언되지 않은 행동`);
+    if (!this.actions.has(p.action)) throw new ApprovalError("denied_by_policy", `${p.action}: 선언되지 않은 행동`); // i18n-ignore — 개발자 글
     const a = this.repo.createApproval({ ...p, ttlMs, auto: false });
     this.repo.audit(actor, "approval.proposed", a.action, { approvalId: a.id, summary: a.summary, detail: a.detail, payload: a.payload });
     this.bus.publish("approval.created", { approvalId: a.id, threadId: a.threadId, status: a.status });
@@ -258,7 +260,7 @@ export class ApprovalService {
     this.publishUpdate(id);
     const reg = this.actions.get(a.action);
     try {
-      if (!reg?.execute) throw new Error(`실행 함수가 없음: ${a.action}`);
+      if (!reg?.execute) throw new Error(`실행 함수가 없음: ${a.action}`); // i18n-ignore — 개발자 글
       const out = await reg.execute(a.payload, input);
       this.repo.finishExecution(id, true, out);
       this.repo.audit("core", "action.executed", a.action, { approvalId: id, result: out });
@@ -273,9 +275,9 @@ export class ApprovalService {
 
   private notDecidable(id: string): ApprovalError {
     const a = this.repo.getApproval(id);
-    if (!a) return new ApprovalError("not_found", "승인 요청이 없음");
-    if (a.status === "expired") return new ApprovalError("expired", "만료된 요청이라 실행할 수 없음");
-    return new ApprovalError("already_decided", `이미 결정된 요청 (${a.status})`);
+    if (!a) return new ApprovalError("not_found", t("coreNotify.approvalNotFound"));
+    if (a.status === "expired") return new ApprovalError("expired", t("coreNotify.approvalExpired"));
+    return new ApprovalError("already_decided", t("coreNotify.approvalDecided", { status: a.status }));
   }
 
   private publishUpdate(id: string): void {

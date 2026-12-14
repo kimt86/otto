@@ -37,6 +37,7 @@ import { usageRoutes } from "../api/usage.ts";
 import { SubUsageStore } from "../cc/sub-usage.ts";
 import { demoSwap, readDemoAccounts } from "../demo-accounts.ts";
 import type { CoreCtx, OttoModule } from "../core.ts";
+import { t } from "../i18n.ts";
 
 /** 구독 표본 지우기: 처음 90초 뒤, 그 뒤 6시간마다(모모 main) */
 export const SUB_SWEEP_FIRST_MS = 90_000;
@@ -72,7 +73,7 @@ export interface AccountsModuleOptions {
 export function kstShort(iso: string): string {
   const d = wallClock(Date.parse(iso));
   if (Number.isNaN(d.getTime())) return iso;
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${"일월화수목금토"[d.getUTCDay()]}) ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${t("coreApi.weekdaysShort").split(",")[d.getUTCDay()]}) ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 
 const name = (email: string) => email.split("@")[0] ?? email;
@@ -163,23 +164,23 @@ export class AccountsController {
     const a = views.find((v) => v.id === policy.primary);
     const to = views.find((v) => v.id === move.to);
     if (!from || !a || !to) return;
-    const why = move.reason === "fallback" ? `${name(a.email)} ${a.usage ? fullWindows(a.usage) : ""}` : `${name(a.email)} 풀림`;
+    const why = move.reason === "fallback" ? `${name(a.email)} ${a.usage ? fullWindows(a.usage) : ""}` : t("coreApi.acctFreed", { name: name(a.email) });
     this.autoBusy = true;
     this.switchAccount(move.to, "core")
       .then(() => {
         repo.audit("core", "account.auto_switch", move.to, { from: from.id, to: move.to, reason: move.reason, why, backAt: move.until && Number.isFinite(move.until) ? new Date(move.until).toISOString() : null });
         const body =
           move.reason === "fallback"
-            ? `${why} — ${name(to.email)} 로 바꿨어요.${move.until && Number.isFinite(move.until) ? ` ${kstShort(new Date(move.until).toISOString())} 에 ${name(a.email)} 로 돌아와요.` : ""}`
-            : `${name(a.email)} 사용량이 풀려 ${name(from.email)} 에서 ${name(a.email)} 로 돌아왔어요.`;
+            ? `${t("coreApi.acctSwitched", { why, to: name(to.email) })}${move.until && Number.isFinite(move.until) ? t("coreApi.acctBackAt", { when: kstShort(new Date(move.until).toISOString()), name: name(a.email) }) : ""}`
+            : t("coreApi.acctReturned", { name: name(a.email), from: name(from.email) });
         log(`계정 자동 전환: ${from.id} → ${move.to}(${why})`);
-        void notify.notify({ kind: "my_turn", live: true, title: "OTTO · Claude 계정 자동 전환", body, url: "/#/settings", tag: "account-auto" }).catch(() => {});
+        void notify.notify({ kind: "my_turn", live: true, title: t("coreApi.acctAutoTitle"), body, url: "/#/settings", tag: "account-auto" }).catch(() => {});
       })
       .catch((e: unknown) => {
         this.autoFailedAt = this.now();
         const message = e instanceof Error ? e.message : String(e);
         log(`계정 자동 전환 실패: ${from.id} → ${move.to}: ${message}`);
-        void notify.notify({ kind: "my_turn", live: true, title: "OTTO · Claude 계정 자동 전환 실패", body: `${name(to.email)} 로 바꾸지 못했어요(${why}): ${message.slice(0, 120)}. 10분 뒤 다시 해 볼게요.`, url: "/#/settings", tag: "account-auto" }).catch(() => {});
+        void notify.notify({ kind: "my_turn", live: true, title: t("coreApi.acctAutoFailTitle"), body: t("coreApi.acctAutoFailBody", { to: name(to.email), why, message: message.slice(0, 120) }), url: "/#/settings", tag: "account-auto" }).catch(() => {});
       })
       .finally(() => {
         this.autoBusy = false;
@@ -211,8 +212,8 @@ export class AccountsController {
         threadId: null,
         action: ACCOUNT_SWITCH,
         payload: { from: cur.id, to },
-        summary: `${name(target.email)} 로 바꿀까요 — ${name(cur.email)} 이번 주 상한 다 참`,
-        detail: `${cur.email} 의 이번 주 상한이 다 찼어요${resets ? `(${resets} 에 풀림)` : ""}. ${target.email} 는 7일 ${left}예요. 승인하면 모든 세션(떠 있는 것 포함)과 OTTO 가 그 계정으로 돌아요. 앞 thinking 은 이어지지 않아요. 「거절」하면 지금 계정으로 계속해요(이 주기엔 다시 안 물어요).`,
+        summary: t("coreApi.acctSwitchSummary", { target: name(target.email), cur: name(cur.email) }),
+        detail: t("coreApi.acctSwitchDetail", { cur: cur.email, resets: resets ? t("coreApi.acctResetsAt", { when: resets }) : "", target: target.email, left }),
       })
       .catch((e: unknown) => log(`계정 바꾸기 카드 실패: ${e instanceof Error ? e.message : String(e)}`));
   }
@@ -252,7 +253,7 @@ export class AccountsController {
     const text = error.replace(/\s+/g, " ").trim().slice(0, 140);
     log(`구독 한도(세션 멈춤): ${cur.id} — ${text}`);
     repo.audit("core", "account.limit", cur.id, { stop: text });
-    this.sendLimitPush({ title: "OTTO · Claude 구독 한도", body: `${name(cur.email)} 계정의 세션이 한도로 멈췄어요: ${text}` });
+    this.sendLimitPush({ title: t("coreApi.acctLimitTitle"), body: t("coreApi.acctLimitStopBody", { name: name(cur.email), text }) });
   }
 
   /** 세션 로그인에 문제가 생기면 다른 계정으로 바꿀지 묻는 카드 — 같은 시간엔 한 번만. 옮겨 갈 계정이 없으면 설정 › 계정·머리줄에 원인만 보인다 */
@@ -273,8 +274,8 @@ export class AccountsController {
         threadId: null,
         action: ACCOUNT_SWITCH,
         payload: { from: cur.id, to: target.id },
-        summary: `${name(target.email)} 로 바꿀까요 — ${name(cur.email)} 로그인 문제로 세션이 멈춤`,
-        detail: `${cur.email} 로그인에 문제가 있어 세션이 멈췄어요: ${reason.slice(0, 200)}. 승인하면 ${target.email} 로 바꿔요(떠 있는 세션도 다음 질문부터). ${cur.email} 을 다시 쓰려면 그 계정으로 /login 한 뒤 설정 › 계정에서 「지금 로그인을 등록」을 눌러요.`,
+        summary: t("coreApi.acctLoginSummary", { target: name(target.email), cur: name(cur.email) }),
+        detail: t("coreApi.acctLoginDetail", { cur: cur.email, reason: reason.slice(0, 200), target: target.email }),
       })
       .catch((e: unknown) => log(`로그인 문제 카드 실패: ${e instanceof Error ? e.message : String(e)}`));
   }
@@ -297,12 +298,12 @@ export class AccountsController {
     if (!svc.markLimited(id, until, text)) return;
     const alt = svc.realtimeAccount();
     const fallback = alt && alt !== id && svc.limitedUntil(alt) === null ? alt : null;
-    const what = fallback ? `안경 힌트는 ${fallback} 계정으로 이어 가요` : "다른 계정도 한도라 안경 힌트가 멈춰요";
+    const what = fallback ? t("coreApi.acctHintsFallback", { name: fallback }) : t("coreApi.acctHintsStopped");
     log(`모델 한도: ${id}(${hhmm(until)}까지) — ${what} · ${text.replace(/\s+/g, " ").slice(0, 120)}`);
     repo.audit("core", "model.limit", id, { until: new Date(until).toISOString(), fallback, text: text.slice(0, 160) });
-    void notify.notify({ kind: "my_turn", live: true, title: "OTTO · 모델 한도", body: `${id} 계정 한도(${hhmm(until)}에 풀림). ${what}.`, url: "/#/settings/usage", tag: "model-limit" }).catch((e: unknown) => log(`한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
+    void notify.notify({ kind: "my_turn", live: true, title: t("coreApi.modelLimitTitle"), body: t("coreApi.modelLimitBody", { id, when: hhmm(until), what }), url: "/#/settings/usage", tag: "model-limit" }).catch((e: unknown) => log(`한도 푸시 실패: ${e instanceof Error ? e.message : String(e)}`));
     try {
-      services.get("g2.limitNotice")?.(fallback ? `모델 한도 · ${fallback} 계정으로 힌트` : `모델 한도 · ${hhmm(until)}까지 힌트 멈춤`, id, until);
+      services.get("g2.limitNotice")?.(fallback ? t("coreApi.g2LimitFallback", { name: fallback }) : t("coreApi.g2LimitPaused", { when: hhmm(until) }), id, until);
     } catch {
       /* 안경 쪽이 아직 없음 — 폰 알림·기록만 */
     }
@@ -362,12 +363,14 @@ export function createAccountsModule(o: AccountsModuleOptions = {}): OttoModule 
       approvals.register({
         id: ACCOUNT_SWITCH,
         kind: "write",
-        label: "Claude 계정 바꾸기",
+        get label() {
+          return t("coreApi.acctSwitchLabel");
+        },
         alwaysAsk: true,
         execute: async (payload) => {
           const to = String((payload as { to?: unknown } | null)?.to ?? "");
           await ctl!.switchAccount(to, "me");
-          return { text: `지금 계정을 ${to} 로 바꿨어요 — 떠 있는 세션도 다음 질문부터 따라와요` };
+          return { text: t("coreApi.acctSwitchDone", { to }) };
         },
       });
       services.provide("accounts", ctl);

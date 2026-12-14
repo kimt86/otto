@@ -73,7 +73,7 @@ export function nextReset(grants: HiggsState["grants"]): string | null {
 type Tx = { action: string; at: string; credits: number; name: string };
 function readPage(j: unknown): { items: Tx[]; cursor: string | null } {
   const o = j as { items?: unknown; cursor?: unknown } | null;
-  if (!o || !Array.isArray(o.items)) throw new Error("거래 기록 꼴이 다름");
+  if (!o || !Array.isArray(o.items)) throw new Error("거래 기록 꼴이 다름"); // i18n-ignore — CLI 꼴 검사(서버 기록)
   const items = (o.items as Record<string, unknown>[])
     .filter((x) => typeof x?.created_at === "string" && Number.isFinite(ms(x.created_at)) && typeof x.credits === "number")
     .map((x) => ({ action: String(x.action), at: new Date(String(x.created_at)).toISOString(), credits: x.credits as number, name: String(x.display_name ?? "") }));
@@ -136,7 +136,7 @@ export class HiggsfieldService {
     const before = this.trouble;
     try {
       const j = (await run(["account", "status", "--json"])) as { credits?: unknown; subscription_plan_type?: unknown } | null;
-      if (typeof j?.credits !== "number") throw new Error("잔액 꼴이 다름");
+      if (typeof j?.credits !== "number") throw new Error("잔액 꼴이 다름"); // i18n-ignore — CLI 꼴 검사(서버 기록)
       const plan = typeof j.subscription_plan_type === "string" ? j.subscription_plan_type : null;
       this.state = { grants: [], scannedTo: null, ...this.state, credits: j.credits, plan, at: new Date(this.d.now()).toISOString() };
       await this.scan(run, this.state);
@@ -187,7 +187,7 @@ export function higgsCli(bin: string): HiggsRun {
         try {
           resolve(JSON.parse(stdout));
         } catch {
-          reject(new Error("JSON 이 아님"));
+          reject(new Error("JSON 이 아님")); // i18n-ignore — CLI 꼴 검사(서버 기록)
         }
       });
     });

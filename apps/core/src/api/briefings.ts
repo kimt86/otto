@@ -5,6 +5,7 @@
 // 후보 일괄 넣기·버리기는 /api/candidates/bulk(api/candidates.ts).
 import { Hono, type Context } from "hono";
 import { BriefingError, type BriefingKind, type BriefingService } from "../rhythm/briefing.ts";
+import { t } from "../i18n.ts";
 
 function fail(c: Context, e: unknown) {
   if (e instanceof BriefingError) return c.json({ error: e.code, message: e.message }, e.code === "not_found" ? 404 : e.code === "invalid" ? 400 : 503);
@@ -16,7 +17,7 @@ export function briefingRoutes(svc: BriefingService): Hono {
 
   app.get("/briefings/today", async (c) => {
     const kind = (c.req.query("kind") ?? "morning") as BriefingKind;
-    if (kind !== "morning" && kind !== "evening") return c.json({ error: "invalid", message: "kind 는 morning·evening" }, 400);
+    if (kind !== "morning" && kind !== "evening") return c.json({ error: "invalid", message: t("coreApi.fieldIsNeun", { field: "kind", values: "morning·evening" }) }, 400);
     return c.json({ briefing: await svc.preview(kind, svc.today()) });
   });
 

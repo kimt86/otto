@@ -8,30 +8,31 @@ import path from "node:path";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { asideImagePath, CODE_MAX, NAME_MAX, TaskError, TEXT_MAX, type TaskService } from "../tasks/service.ts";
+import { t } from "../i18n.ts";
 
-const Text = z.object({ text: z.string("말이 없습니다").trim().min(1, "말이 비었습니다").max(TEXT_MAX, `말은 ${TEXT_MAX.toLocaleString("en-US")}자까지`) });
+const Text = z.object({ text: z.string({ error: () => t("coreApi.asideNoText") }).trim().min(1, { error: () => t("coreApi.asideEmptyText") }).max(TEXT_MAX, { error: () => t("coreApi.asideTextMax", { max: TEXT_MAX.toLocaleString("en-US") }) }) });
 const Start = Text.extend({ account: z.string().max(64).nullable().optional(), projectId: z.string().max(64).nullable().optional() });
 const ScriptBody = z.object({
-  name: z.string("이름이 없습니다").trim().min(1, "이름이 비었습니다").max(NAME_MAX, `이름은 ${NAME_MAX}자까지`),
-  code: z.string("대본이 없습니다").min(1, "대본이 비었습니다").max(CODE_MAX, `대본은 ${CODE_MAX.toLocaleString("en-US")}자까지`),
+  name: z.string({ error: () => t("coreApi.asideNoName") }).trim().min(1, { error: () => t("coreApi.nameEmpty") }).max(NAME_MAX, { error: () => t("coreApi.nameMax", { max: NAME_MAX }) }),
+  code: z.string({ error: () => t("coreApi.asideNoScript") }).min(1, { error: () => t("coreApi.asideEmptyScript") }).max(CODE_MAX, { error: () => t("coreApi.asideScriptMax", { max: CODE_MAX.toLocaleString("en-US") }) }),
   chatId: z.string().max(64).nullable().optional(),
 });
 const ScriptPatch = z
   .object({
-    name: z.string().trim().min(1, "이름이 비었습니다").max(NAME_MAX, `이름은 ${NAME_MAX}자까지`).optional(),
-    code: z.string().min(1, "대본이 비었습니다").max(CODE_MAX, `대본은 ${CODE_MAX.toLocaleString("en-US")}자까지`).optional(),
+    name: z.string().trim().min(1, { error: () => t("coreApi.nameEmpty") }).max(NAME_MAX, { error: () => t("coreApi.nameMax", { max: NAME_MAX }) }).optional(),
+    code: z.string().min(1, { error: () => t("coreApi.asideEmptyScript") }).max(CODE_MAX, { error: () => t("coreApi.asideScriptMax", { max: CODE_MAX.toLocaleString("en-US") }) }).optional(),
   })
-  .refine((b) => b.name !== undefined || b.code !== undefined, "바꿀 것이 없습니다");
+  .refine((b) => b.name !== undefined || b.code !== undefined, { error: () => t("coreApi.nothingToChange") });
 const ChatPatch = z
-  .object({ title: z.string().trim().min(1, "이름이 비었습니다").max(NAME_MAX, `이름은 ${NAME_MAX}자까지`).optional(), pinned: z.boolean().optional() })
-  .refine((b) => b.title !== undefined || b.pinned !== undefined, "바꿀 것이 없습니다");
+  .object({ title: z.string().trim().min(1, { error: () => t("coreApi.nameEmpty") }).max(NAME_MAX, { error: () => t("coreApi.nameMax", { max: NAME_MAX }) }).optional(), pinned: z.boolean().optional() })
+  .refine((b) => b.title !== undefined || b.pinned !== undefined, { error: () => t("coreApi.nothingToChange") });
 const Id = z.coerce.number().int().positive();
 const ChatId = z.string().regex(/^[0-9a-f-]{36}$/);
 
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 const IMAGE_MAX = 20 * 1024 * 1024;
 
-const first = (issues: readonly { message: string }[]) => issues[0]?.message ?? "형식이 맞지 않습니다";
+const first = (issues: readonly { message: string }[]) => issues[0]?.message ?? t("coreApi.badFormat");
 
 export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hono {
   const home = opts.home ?? os.homedir();
@@ -98,7 +99,7 @@ export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hon
 
   /** OTTO 권함: 맡길 말과 프로젝트 이름·저장소 폴더 낱말 겹침(많은 순 3개). 고르기는 사용자 — 권하기만 한다 */
   app.post("/aside/project-suggest", async (c) => {
-    const b = await body(c, z.object({ text: z.string("말이 없습니다").max(TEXT_MAX) }));
+    const b = await body(c, z.object({ text: z.string({ error: () => t("coreApi.asideNoText") }).max(TEXT_MAX) }));
     if (!b.ok) return b.res;
     return c.json({ picks: svc.suggestProjects(b.data.text) });
   });
@@ -123,7 +124,7 @@ export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hon
   app.get("/aside/chats/:id", (c) => {
     const id = ChatId.safeParse(c.req.param("id"));
     const chat = id.success ? svc.errand(id.data) : null;
-    if (!chat) return c.json({ error: "not_found", message: "대화를 찾을 수 없습니다" }, 404);
+    if (!chat) return c.json({ error: "not_found", message: t("coreApi.chatNotFound") }, 404);
     return c.json({ chat, messages: svc.messages(chat.id) });
   });
 
@@ -193,13 +194,13 @@ export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hon
   app.get("/aside/scripts/:id", (c) => {
     const id = Id.safeParse(c.req.param("id"));
     const script = id.success ? svc.script(id.data) : null;
-    if (!script) return c.json({ error: "not_found", message: "대본을 찾을 수 없습니다" }, 404);
+    if (!script) return c.json({ error: "not_found", message: t("coreApi.scriptNotFound") }, 404);
     return c.json({ script, runs: svc.runs(script.id) });
   });
 
   app.patch("/aside/scripts/:id", async (c) => {
     const id = Id.safeParse(c.req.param("id"));
-    if (!id.success) return c.json({ error: "not_found", message: "대본을 찾을 수 없습니다" }, 404);
+    if (!id.success) return c.json({ error: "not_found", message: t("coreApi.scriptNotFound") }, 404);
     const b = await body(c, ScriptPatch);
     if (!b.ok) return b.res;
     try {
@@ -211,7 +212,7 @@ export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hon
 
   app.delete("/aside/scripts/:id", (c) => {
     const id = Id.safeParse(c.req.param("id"));
-    if (!id.success) return c.json({ error: "not_found", message: "대본을 찾을 수 없습니다" }, 404);
+    if (!id.success) return c.json({ error: "not_found", message: t("coreApi.scriptNotFound") }, 404);
     try {
       svc.deleteScript(id.data);
       return c.json({ ok: true });
@@ -222,7 +223,7 @@ export function asideRoutes(svc: TaskService, opts: { home?: string } = {}): Hon
 
   app.post("/aside/scripts/:id/run", (c) => {
     const id = Id.safeParse(c.req.param("id"));
-    if (!id.success) return c.json({ error: "not_found", message: "대본을 찾을 수 없습니다" }, 404);
+    if (!id.success) return c.json({ error: "not_found", message: t("coreApi.scriptNotFound") }, 404);
     try {
       return c.json({ run: svc.runScript(id.data) }, 202);
     } catch (e) {

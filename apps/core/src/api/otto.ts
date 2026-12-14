@@ -11,6 +11,7 @@ import { MAX_PROMPT_CHARS } from "@otto/shared";
 import type { Approval, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { CcSentMeta, OttoLine } from "../otto/line.ts";
+import { t } from "../i18n.ts";
 
 const PAGE = 60;
 /** 세션에 한 번에 보낼 수 있는 글 상한 — relay 규약(shared MAX_PROMPT_CHARS)과 같은 값 */
@@ -21,7 +22,7 @@ const SendToSession = z.object({
   sessionId: z.string().min(1).max(100),
   /** 보낸 대화(없으면 소식 줄). @ 보내기는 보낸 그 대화에 남긴다 */
   threadId: z.string().min(1).max(100).optional(),
-  text: z.string("보낼 글이 없습니다").trim().min(1, "보낼 글이 없습니다").max(MAX_SEND_CHARS, `글은 한 번에 ${MAX_SEND_CHARS.toLocaleString("en-US")}자까지 보낼 수 있습니다`),
+  text: z.string({ error: () => t("coreApi.ccNoText") }).trim().min(1, { error: () => t("coreApi.ccNoText") }).max(MAX_SEND_CHARS, { error: () => t("coreApi.ccTextMax", { max: MAX_SEND_CHARS.toLocaleString("en-US") }) }),
 });
 
 /** 세션에 바로 보내기(@)에 쓰는 코드 세션 서비스의 좁은 입구 — U09 CcService 가 그대로 맞는다 */
@@ -118,13 +119,13 @@ export function ottoRoutes(repo: Repo, runtime: AgentRuntime, line: OttoLine, ex
     if (!cc || !bus) return c.json({ error: "not_found" }, 404);
     const parsed = SendToSession.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
-      const ko = parsed.error.issues.find((i) => /[가-힣]/.test(i.message));
-      return c.json({ ok: false, message: ko?.message ?? "보낼 세션·글의 형식이 맞지 않습니다" }, 400);
+      const ko = parsed.error.issues.find((i) => /[가-힣]/.test(i.message) || i.message === t("coreApi.ccNoText") || i.message === t("coreApi.ccTextMax", { max: MAX_SEND_CHARS.toLocaleString("en-US") }));
+      return c.json({ ok: false, message: ko?.message ?? t("coreApi.ottoBadSend") }, 400);
     }
     const { host, sessionId, text } = parsed.data;
     const into = parsed.data.threadId ?? line.threadId;
     const thread = repo.getThread(into);
-    if (!thread || thread.archived) return c.json({ ok: false, message: "그 대화를 찾을 수 없습니다" }, 404);
+    if (!thread || thread.archived) return c.json({ ok: false, message: t("coreApi.threadNotFound") }, 404);
     const r = await cc.sendPrompt(host, sessionId, text, "me");
     if (!r.ok) return c.json({ ok: false, message: r.error }, 409);
     const s = cc.session(host, sessionId);

@@ -11,6 +11,7 @@
 // (목록은 암호문을 열지 않지만, 열쇠 없이 목록만 보이면 값을 못 여는 까닭을 화면마다 따로 알려야 해서 같이 막는다)
 import { Hono, type Context } from "hono";
 import { VaultError, VaultUnavailable, type VaultService } from "../vault/service.ts";
+import { t } from "../i18n.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -69,7 +70,7 @@ export function vaultRoutes(vault: VaultService): Hono {
 
   app.post("/vault", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const { extId, sourceLineId, ...input } = b;
       return c.json({ item: await vault.create(input, { actor: "me", extId, sourceLineId }) }, 201);
@@ -80,7 +81,7 @@ export function vaultRoutes(vault: VaultService): Hono {
 
   app.put("/vault/ext/:extId", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const { extId: _ignored, sourceLineId, ...input } = b;
       const r = await vault.upsertByExtId(c.req.param("extId"), input, { actor: "me", sourceLineId });
@@ -93,7 +94,7 @@ export function vaultRoutes(vault: VaultService): Hono {
   app.patch("/vault/:id", async (c) => {
     const id = idOf(c.req.param("id"));
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const it = id ? await vault.update(id, b, { actor: "me" }) : undefined;
       return it ? c.json({ item: it }) : c.json({ error: "not_found" }, 404);

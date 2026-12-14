@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
 import type { PushService } from "../push/service.ts";
+import { t } from "../i18n.ts";
 
 const SubscribeBody = z.object({
   endpoint: z.url().max(2000),
@@ -27,6 +28,7 @@ export function pushRoutes(repo: Repo, push: PushService): Hono {
     if (!parsed.success) return c.json({ error: "bad_request" }, 400);
     const { endpoint, keys, label } = parsed.data;
     repo.upsertPushSubscription({ endpoint, p256dh: keys.p256dh, auth: keys.auth, label });
+    // i18n-ignore — 감사 로그 대상 이름
     repo.audit("me", "push.subscribed", label || "기기", { host: new URL(endpoint).host });
     return c.json({ ok: true });
   });
@@ -40,11 +42,12 @@ export function pushRoutes(repo: Repo, push: PushService): Hono {
     } catch {
       return c.json({ error: "bad_request" }, 400);
     }
+    // i18n-ignore — 감사 로그 대상 이름
     if (repo.deletePushSubscription(body.endpoint)) repo.audit("me", "push.unsubscribed", "기기", { host });
     return c.json({ ok: true });
   });
 
-  app.post("/push/test", async (c) => c.json(await push.notify({ title: "OTTO", body: "알림이 잘 옵니다.", url: "/#/settings/push", tag: "test" })));
+  app.post("/push/test", async (c) => c.json(await push.notify({ title: "OTTO", body: t("coreApi.pushTestBody"), url: "/#/settings/push", tag: "test" })));
 
   app.put("/push/prefs", async (c) => {
     const body = (await c.req.json().catch(() => null)) as { sessionDone?: unknown } | null;

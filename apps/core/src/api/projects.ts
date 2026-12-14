@@ -17,9 +17,10 @@ import type { ProjectRouter, RouteSession } from "../cc/route.ts";
 import type { Repo } from "../db/repo.ts";
 import { ProjectError, type ProjectsService } from "../projects/service.ts";
 import type { ProjSession } from "../projects/rules.ts";
+import { t as tr } from "../i18n.ts";
 
 const RouteBody = z.object({
-  text: z.string().trim().min(1, "시킬 글이 없습니다").max(MAX_PROMPT_CHARS),
+  text: z.string().trim().min(1, { error: () => tr("coreApi.noTask") }).max(MAX_PROMPT_CHARS),
   /** 웹 띠의 세션들(host/sessionId) — 웹이 함께 주면 그것을 쓴다. 없으면 프로젝트(id·이름)로 찾는다 */
   sessions: z.array(z.string().min(3).max(220)).max(200).optional(),
 });
@@ -36,7 +37,7 @@ const LogBody = z.object({
 
 const RepoBody = z.object({ host: z.string().trim().min(1).max(100), path: z.string().trim().min(1).max(1000) });
 const CreateBody = z.object({
-  name: z.string().trim().min(1, "프로젝트 이름이 없습니다").max(80),
+  name: z.string().trim().min(1, { error: () => tr("coreApi.projectNoName") }).max(80),
   repos: z.array(RepoBody).max(20).optional(),
   goalIds: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
 });
@@ -60,7 +61,7 @@ const bad = (c: Context, message: string) => c.json({ error: "bad_request", mess
 
 async function body<T>(c: Context, schema: z.ZodType<T>): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
   const parsed = schema.safeParse(await c.req.json().catch(() => null));
-  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, message: parsed.error.issues[0]?.message ?? "형식이 맞지 않습니다" };
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, message: parsed.error.issues[0]?.message ?? tr("coreApi.badFormat") };
 }
 
 export function projectsRoutes(projects: ProjectsService, route?: ProjectRouteDeps): Hono {
@@ -121,7 +122,7 @@ export function projectsRoutes(projects: ProjectsService, route?: ProjectRouteDe
     if (!id) return c.json({ error: "not_found" }, 404);
     const host = c.req.query("host");
     const dir = c.req.query("path");
-    if (!host || !dir) return bad(c, "host·path 가 필요합니다");
+    if (!host || !dir) return bad(c, tr("coreApi.needField", { field: "host·path" }));
     return guard(c, () => (projects.removeRepo(id, host, dir) ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404)));
   });
 
@@ -149,7 +150,7 @@ export function projectsRoutes(projects: ProjectsService, route?: ProjectRouteDe
   app.post("/projects/:key/route", async (c) => {
     const key = c.req.param("key");
     const parsed = RouteBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: "bad_request", message: parsed.error.issues[0]?.message ?? "형식이 맞지 않습니다" }, 400);
+    if (!parsed.success) return c.json({ error: "bad_request", message: parsed.error.issues[0]?.message ?? tr("coreApi.badFormat") }, 400);
     const all = route.sessions();
     let members: LiveSession[];
     if (parsed.data.sessions) {

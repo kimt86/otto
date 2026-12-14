@@ -23,6 +23,7 @@ export function createMcpModule(): OttoModule {
   name: "mcp",
   setup(ctx) {
     const g2 = ctx.services.get("g2");
+    // i18n-ignore — 모듈 차례 불변식(로그)
     if (!g2) throw new Error("mcp 모듈은 g2 모듈 뒤에 와야 한다");
     const todos = ctx.services.get("todos");
     const records = ctx.services.get("records");

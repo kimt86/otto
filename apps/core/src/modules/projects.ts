@@ -2,6 +2,7 @@
 // - setup: ProjectsService 를 만들고, 지금 세션으로 프로젝트를 한 번 잇고(DB 만), cc.session_updated 를 구독해 세션이 보이면
 //   저절로 만든다(버스 구독은 타이머·바깥 호출이 아니라 OTTO_BACKGROUND=off 에서도 돈다).
 //   도구: 묶음 "projects"(project_list·project_create)를 등록하고, cc 묶음(claude_code)에 cc_projects 를 붙인다.
+// i18n-ignore — 모듈 차례 불변식(로그)
 //   cc 모듈 뒤에 와야 한다(cc 서비스·relay·cc 도구 묶음).
 // - 상태 문서(요약·진행 한 줄): relay status.doc 으로 읽고, relay 가 못 읽으면(끊김·옛 relay·없는 호스트) core 맥의 같은 폴더를 읽는다.
 import type { StatusDocReply } from "../cc/hub.ts";
@@ -29,6 +30,7 @@ export function createProjectsModule(): OttoModule {
       const cc = services.get("cc");
       const hub = services.get("cc.hub");
       const agent = services.get("agent");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!cc || !hub || !agent) throw new Error("projects 모듈은 agent·cc 모듈 뒤에 와야 한다");
       const statusDoc = async (host: string, dir: string): Promise<StatusDocReply> => {
         const r = await hub.statusDoc(host, dir).catch((e: unknown): StatusDocReply => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));

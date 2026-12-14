@@ -29,6 +29,7 @@ export function createDailyModule(): OttoModule {
     setup(ctx) {
       const { services, cfg } = ctx;
       const rhythm = services.get("rhythm");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!rhythm) throw new Error("daily 모듈은 rhythm 모듈 뒤에 와야 한다");
       const dirs = agentDirs(cfg);
       const model =
@@ -53,7 +54,9 @@ export function createDailyModule(): OttoModule {
         },
       });
       services.provide("daily", svc);
+      // i18n-ignore — 일정 작업 이름(로그)
       rhythm.scheduler.addRider("매일 질문", (kind, day) => svc!.rideRhythm(kind, day));
+      // i18n-ignore — 일정 작업 이름(로그)
       rhythm.scheduler.addTask("매일 질문", () => svc!.tick());
     },
     routes: {

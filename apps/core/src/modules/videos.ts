@@ -13,6 +13,7 @@ import type { RecordAppDef } from "../records/registry.ts";
 import { sdkVideoModel } from "../videos/claude.ts";
 import { VideoBlog } from "../videos/service.ts";
 import { runYtDlp } from "../videos/youtube.ts";
+import { t as tr } from "../i18n.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -24,17 +25,49 @@ declare module "../core.ts" {
 /** 기록 앱 「영상 글」: 저장 표가 없다(글은 글 폴더, 상태는 data/videos) — 레지스트리에만 있다 */
 export const VIDEO_APP: RecordAppDef = {
   app: "videos",
-  label: "영상 글",
+  get label() {
+    return tr("coreApi.videoAppLabel");
+  },
   icon: "video",
   dateField: "created",
   titleField: "title",
   fields: [
-    { key: "title", col: "title", type: "text", label: "제목" },
-    { key: "group", col: "group_name", type: "text", label: "채널" },
-    { key: "url", col: "url", type: "url", label: "영상 주소" },
-    { key: "published", col: "published", type: "date", label: "올린 날" },
-    { key: "created", col: "created", type: "date", label: "글 만든 날" },
-    { key: "summary", col: "summary", type: "longtext", label: "요약" },
+    {
+      key: "title", col: "title", type: "text",
+      get label() {
+        return tr("coreApi.videoFieldTitle");
+      },
+    },
+    {
+      key: "group", col: "group_name", type: "text",
+      get label() {
+        return tr("coreApi.videoFieldChannel");
+      },
+    },
+    {
+      key: "url", col: "url", type: "url",
+      get label() {
+        return tr("coreApi.videoFieldUrl");
+      },
+    },
+    {
+      key: "published", col: "published", type: "date",
+      get label() {
+        return tr("coreApi.videoFieldPublished");
+      },
+    },
+    {
+      key: "created", col: "created", type: "date",
+      get label() {
+        return tr("coreApi.videoFieldCreated");
+      },
+    },
+    {
+      key: "summary", col: "summary", type: "longtext",
+      get label() {
+        return tr("coreApi.videoFieldSummary");
+      },
+    },
   ],
 };
 
@@ -45,6 +78,7 @@ export function createVideosModule(env: NodeJS.ProcessEnv = process.env): OttoMo
     setup(ctx) {
       if (!enabled) return;
       const registry = ctx.services.get("records.registry");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!registry) throw new Error("videos 모듈은 records 모듈 뒤에 와야 한다");
       registry.register(VIDEO_APP);
       const { cfg } = ctx;

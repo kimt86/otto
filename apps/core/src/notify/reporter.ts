@@ -1,3 +1,4 @@
+// i18n-ignore-file — 소식 글은 OTTO 모델 턴에 넣는 지시·재료다(정책: 지시문은 한국어 그대로 + withAnswerLanguage).
 // OTTO 가 먼저 말하기(소식, 모모 momo/reporter.ts 를 U30 에서 다시 짬).
 // core 이벤트를 "소식"으로 모았다가, 알맞은 때에 OTTO 소식 줄에 보고 턴을 연다(OTTO 가 제 말로 보고 — 이어지는 대화 그대로).
 //   - 어떤 소식: OTTO 가 맡은 Claude Code 세션(OTTO 가 띄웠거나 지시한 세션, 24시간)의 끝남·응답 필요·오류, OTTO 가 올린 승인의 실패·만료.

@@ -23,6 +23,7 @@ const CLI_NOTE = { claude: "coreApi.brainCliNoteClaude", opencode: "coreApi.brai
 
 export const BRAIN_SETTINGS_KEY = "brain.settings";
 /** cli 가 OTTO MCP 에 붙을 토큰 이름(설정 화면 「외부 도구」 목록에 보임) */
+// i18n-ignore — 저장된 토큰 이름(찾기 열쇠)
 export const BRAIN_MCP_TOKEN_NAME = "OTTO 두뇌(CLI)";
 
 export const DEFAULT_BRAIN_SETTINGS: BrainSettings = { roles: { chat: { provider: "claude-sdk" }, light: { provider: "claude-sdk" } } };
@@ -44,7 +45,7 @@ const isLocalHttp = (u: URL) => u.protocol === "http:" && (u.hostname === "127.0
 /** 고름 하나 검사 → 깨끗한 고름(쓰지 않는 칸은 뺌). 틀리면 Error(사람이 읽을 글) */
 export function cleanSelection(raw: unknown): RoleSelection {
   const r = Selection.safeParse(raw);
-  if (!r.success) throw new Error(t("coreApi.brainBadSelection", { why: r.error.issues.map((i) => `${i.path.join(".") || "(전체)"} ${i.message}`).join("; ") }));
+  if (!r.success) throw new Error(t("coreApi.brainBadSelection", { why: r.error.issues.map((i) => `${i.path.join(".") || t("coreApi.wholeInput")} ${i.message}`).join("; ") }));
   const s = r.data;
   const model = s.model || undefined;
   if (model !== undefined && !MODEL_RE.test(model)) throw new Error(t("coreApi.brainModelBadChars"));

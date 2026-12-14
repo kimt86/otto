@@ -8,23 +8,24 @@ import { HostName, SESSION_ID_RE } from "@otto/shared";
 import type { CcNote, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { CcService } from "../cc/service.ts";
+import { t } from "../i18n.ts";
 
 /** 메모 글 상한(자) */
 export const NOTE_MAX = 2000;
 
 const NoteText = z
-  .string("메모 글이 없습니다")
+  .string({ error: () => t("coreApi.noteNoText") })
   .trim()
-  .min(1, "메모 글이 비었습니다")
-  .max(NOTE_MAX, `메모는 ${NOTE_MAX.toLocaleString("en-US")}자까지 쓸 수 있습니다`);
+  .min(1, { error: () => t("coreApi.noteEmpty") })
+  .max(NOTE_MAX, { error: () => t("coreApi.noteMax", { max: NOTE_MAX.toLocaleString("en-US") }) });
 const AddBody = z.object({ text: NoteText });
 const PatchBody = z
   .object({ text: NoteText.optional(), done: z.boolean().optional(), sent: z.literal(true).optional() })
-  .refine((b) => b.text !== undefined || b.done !== undefined || b.sent !== undefined, "바꿀 것이 없습니다");
+  .refine((b) => b.text !== undefined || b.done !== undefined || b.sent !== undefined, { error: () => t("coreApi.nothingToChange") });
 const MoveBody = z.object({ host: HostName, sessionId: z.string().regex(SESSION_ID_RE) });
 const NoteId = z.coerce.number().int().positive();
 
-const firstMessage = (issues: readonly { message: string }[]) => issues[0]?.message ?? "형식이 맞지 않습니다";
+const firstMessage = (issues: readonly { message: string }[]) => issues[0]?.message ?? t("coreApi.badFormat");
 
 export function ccNoteRoutes(deps: { repo: Repo; bus: EventBus; cc: Pick<CcService, "session"> }): Hono {
   const { repo, bus, cc } = deps;
@@ -52,7 +53,7 @@ export function ccNoteRoutes(deps: { repo: Repo; bus: EventBus; cc: Pick<CcServi
     const body = AddBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "bad_request", message: firstMessage(body.error.issues) }, 400);
     const s = cc.session(host.data, sessionId);
-    if (!s) return c.json({ error: "not_found", message: "세션을 찾을 수 없습니다" }, 404);
+    if (!s) return c.json({ error: "not_found", message: t("coreApi.sessionNotFound") }, 404);
     const note = repo.addCcNote({ host: host.data, sessionId, cwd: s.cwd, workspace: s.workspace, text: body.data.text });
     changed(note);
     return c.json({ note }, 201);
@@ -65,7 +66,7 @@ export function ccNoteRoutes(deps: { repo: Repo; bus: EventBus; cc: Pick<CcServi
     const body = PatchBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "bad_request", message: firstMessage(body.error.issues) }, 400);
     const note = repo.updateCcNote(id.data, body.data);
-    if (!note) return c.json({ error: "not_found", message: "메모를 찾을 수 없습니다" }, 404);
+    if (!note) return c.json({ error: "not_found", message: t("coreApi.noteNotFound") }, 404);
     changed(note);
     return c.json({ note });
   });
@@ -75,7 +76,7 @@ export function ccNoteRoutes(deps: { repo: Repo; bus: EventBus; cc: Pick<CcServi
     const id = NoteId.safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "bad_request" }, 400);
     const note = repo.getCcNote(id.data);
-    if (!note || !repo.deleteCcNote(id.data)) return c.json({ error: "not_found", message: "메모를 찾을 수 없습니다" }, 404);
+    if (!note || !repo.deleteCcNote(id.data)) return c.json({ error: "not_found", message: t("coreApi.noteNotFound") }, 404);
     changed(note);
     return c.json({ ok: true });
   });
@@ -89,10 +90,10 @@ export function ccNoteRoutes(deps: { repo: Repo; bus: EventBus; cc: Pick<CcServi
     const body = MoveBody.safeParse(await c.req.json().catch(() => null));
     if (!id.success || !body.success) return c.json({ error: "bad_request" }, 400);
     const before = repo.getCcNote(id.data);
-    if (!before) return c.json({ error: "not_found", message: "메모를 찾을 수 없습니다" }, 404);
-    if (before.host !== body.data.host) return c.json({ error: "conflict", message: "다른 호스트의 세션으로는 옮길 수 없습니다" }, 409);
+    if (!before) return c.json({ error: "not_found", message: t("coreApi.noteNotFound") }, 404);
+    if (before.host !== body.data.host) return c.json({ error: "conflict", message: t("coreApi.noteOtherHost") }, 409);
     const s = cc.session(body.data.host, body.data.sessionId);
-    if (!s) return c.json({ error: "not_found", message: "세션을 찾을 수 없습니다" }, 404);
+    if (!s) return c.json({ error: "not_found", message: t("coreApi.sessionNotFound") }, 404);
     const note = repo.moveCcNote(id.data, { host: s.host, sessionId: s.sessionId, cwd: s.cwd, workspace: s.workspace })!;
     changed(before);
     if (before.sessionId !== note.sessionId) changed(note);

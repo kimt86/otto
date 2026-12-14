@@ -7,10 +7,13 @@
 // 다음 날짜: 할 일 마감일(없으면 완료한 날) 다음 날부터, 완료한 날까지는 건너뛰고 규칙에 맞는 첫날(docs/open-items.md U21) —
 //   밀린 할 일을 늦게 끝내도 다음 것이 이미 지난 날짜로 생기지 않는다.
 
+import { t } from "../i18n.ts";
+
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
 /** getUTCDay 순서(일=0) */
 export const WEEKDAYS: Weekday[] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-const WEEKDAY_KO: Record<Weekday, string> = { SU: "일", MO: "월", TU: "화", WE: "수", TH: "목", FR: "금", SA: "토" };
+/** 요일 짧은 이름(「월」·「Mon」) */
+const weekdayName = (w: Weekday): string => t("coreNotify.weekdaysShort").split(",")[WEEKDAYS.indexOf(w)] ?? w;
 const ORDER: Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
 export type RepeatRule = { freq: "daily" } | { freq: "weekly"; days: Weekday[] } | { freq: "monthly"; day: number };
@@ -27,29 +30,29 @@ export function parseRepeat(input: string): RepeatRule {
   for (const p of s.split(";")) {
     if (!p.trim()) continue;
     const [k, v, ...more] = p.split("=");
-    if (!k || v === undefined || more.length) throw new RepeatRuleError(`반복 규칙 형식이 틀렸어요: ${input}`);
+    if (!k || v === undefined || more.length) throw new RepeatRuleError(t("coreNotify.repeatBadFormat", { input }));
     const key = k.trim().toUpperCase();
-    if (parts.has(key)) throw new RepeatRuleError(`반복 규칙 칸이 겹쳐요: ${key}`);
+    if (parts.has(key)) throw new RepeatRuleError(t("coreNotify.repeatDupField", { key }));
     parts.set(key, v.trim().toUpperCase());
   }
   const freq = parts.get("FREQ");
   const allowed = freq === "DAILY" ? [] : freq === "WEEKLY" ? ["BYDAY"] : freq === "MONTHLY" ? ["BYMONTHDAY"] : null;
-  if (!allowed) throw new RepeatRuleError(`반복은 매일·매주·매월만 돼요: ${input}`);
-  for (const k of parts.keys()) if (k !== "FREQ" && !allowed.includes(k)) throw new RepeatRuleError(`받지 않는 반복 칸: ${k}`);
+  if (!allowed) throw new RepeatRuleError(t("coreNotify.repeatBadFreq", { input }));
+  for (const k of parts.keys()) if (k !== "FREQ" && !allowed.includes(k)) throw new RepeatRuleError(t("coreNotify.repeatBadField", { key: k }));
   if (freq === "DAILY") return { freq: "daily" };
   if (freq === "WEEKLY") {
     const raw = parts.get("BYDAY");
-    if (!raw) throw new RepeatRuleError("매주 반복에는 요일(BYDAY)이 있어야 해요");
+    if (!raw) throw new RepeatRuleError(t("coreNotify.repeatNeedDay"));
     const days = new Set<Weekday>();
     for (const d of raw.split(",")) {
       const w = d.trim() as Weekday;
-      if (!ORDER.includes(w)) throw new RepeatRuleError(`모르는 요일: ${d}`);
+      if (!ORDER.includes(w)) throw new RepeatRuleError(t("coreNotify.repeatBadDay", { day: d }));
       days.add(w);
     }
     return { freq: "weekly", days: ORDER.filter((d) => days.has(d)) };
   }
   const day = Number(parts.get("BYMONTHDAY"));
-  if (!Number.isInteger(day) || day < 1 || day > 31) throw new RepeatRuleError("매월 반복에는 1~31 날짜(BYMONTHDAY)가 있어야 해요");
+  if (!Number.isInteger(day) || day < 1 || day > 31) throw new RepeatRuleError(t("coreNotify.repeatNeedMonthDay"));
   return { freq: "monthly", day };
 }
 
@@ -69,10 +72,10 @@ export function normalizeRepeat(input: string | null | undefined): string | null
 /** 사람이 읽는 말(도구·화면 한 줄) */
 export function describeRepeat(rule: string): string {
   const r = parseRepeat(rule);
-  if (r.freq === "daily") return "매일";
-  if (r.freq === "monthly") return `매월 ${r.day}일`;
-  if (r.days.join(",") === "MO,TU,WE,TH,FR") return "평일";
-  return `매주 ${r.days.map((d) => WEEKDAY_KO[d]).join("·")}`;
+  if (r.freq === "daily") return t("coreNotify.repeatDaily");
+  if (r.freq === "monthly") return t("coreNotify.repeatMonthly", { day: r.day });
+  if (r.days.join(",") === "MO,TU,WE,TH,FR") return t("coreNotify.repeatWeekdays");
+  return t("coreNotify.repeatWeekly", { days: r.days.map(weekdayName).join(t("coreNotify.repeatDayJoin")) });
 }
 
 const DAY_MS = 86_400_000;
@@ -99,5 +102,5 @@ export function nextDate(rule: string | RepeatRule, after: string, notBefore?: s
   let d = addDays(after, 1);
   if (notBefore && d < notBefore) d = notBefore;
   for (let i = 0; i < 400; i++, d = addDays(d, 1)) if (matches(r, d)) return d;
-  throw new RepeatRuleError("다음 날짜를 찾지 못했어요");
+  throw new RepeatRuleError("다음 날짜를 찾지 못했어요"); // i18n-ignore — 일어날 수 없는 개발자 글
 }

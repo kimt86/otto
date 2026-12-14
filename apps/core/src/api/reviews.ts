@@ -11,6 +11,7 @@ import { Hono, type Context } from "hono";
 import { PlanError } from "../plan/store.ts";
 import { isDay } from "../plan/period.ts";
 import { REVIEW_LEVELS, ReviewError, type ReviewLevel, type ReviewService } from "../rhythm/review.ts";
+import { t } from "../i18n.ts";
 
 const STATUS = { not_found: 404, invalid: 400, conflict: 409, unavailable: 503 } as const;
 
@@ -42,9 +43,9 @@ export function reviewRoutes(svc: ReviewService): Hono {
   app.get("/plan/reviews", (c) =>
     run(c, () => {
       const level = (c.req.query("level") ?? "week") as ReviewLevel;
-      if (!REVIEW_LEVELS.includes(level)) return c.json({ error: "invalid", message: "level 은 week·month" }, 400);
+      if (!REVIEW_LEVELS.includes(level)) return c.json({ error: "invalid", message: t("coreApi.fieldIsEun", { field: "level", values: "week·month" }) }, 400);
       const date = c.req.query("date");
-      if (date !== undefined && !isDay(date)) return c.json({ error: "invalid", message: "date 는 YYYY-MM-DD" }, 400);
+      if (date !== undefined && !isDay(date)) return c.json({ error: "invalid", message: t("coreApi.fieldIsNeun", { field: "date", values: "YYYY-MM-DD" }) }, 400);
       const review = svc.open(level, date);
       const pending = svc.pending().filter((p) => !(p.level === review.level && p.periodStart === review.periodStart));
       return c.json({ review, pending });

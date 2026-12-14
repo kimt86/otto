@@ -5,6 +5,7 @@
 // - background: recover(하는 중이던 대화 다시 따라가기·놓친 대화 가져오기 1분 타이머). OTTO_BACKGROUND=off 면 안 불려 폴링이 안 돈다.
 // - 마스터(여러 프로필에 나눠 맡기기)는 O-33 로 뺐다 — aside_master_messages·aside_kv 표와 옛 줄은 그대로 둔다.
 // - 감사 로그: 서비스가 exec·resume·steer·stop·repl·project 를 repo.audit 으로 남긴다(말·대본은 길이만).
+// i18n-ignore — 모듈 차례 불변식(로그)
 // projects 모듈 뒤에 와야 한다(projects 표를 읽어 묶고 권함).
 import { existsSync } from "node:fs";
 import os from "node:os";
@@ -14,6 +15,7 @@ import { RealAsideCli, type AsideCli } from "../tasks/aside-cli.ts";
 import { errandNotice } from "../tasks/errand.ts";
 import { readRoutines } from "../tasks/routines.ts";
 import { TaskService } from "../tasks/service.ts";
+import { t } from "../i18n.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -33,14 +35,15 @@ export function createAsideModule(o: AsideModuleOptions = {}): OttoModule {
     name: "aside",
     setup(ctx) {
       const { cfg, repo, bus, services, log } = ctx;
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!services.get("projects")) throw new Error("aside 모듈은 projects 모듈 뒤에 와야 한다");
       const bin = cfg.aside.bin && existsSync(cfg.aside.bin) ? cfg.aside.bin : null;
       let cli: AsideCli | null = null;
       let unavailable: string | undefined;
-      if (!cfg.background) unavailable = "뒤 작업이 꺼져 있습니다(OTTO_BACKGROUND=off)";
+      if (!cfg.background) unavailable = t("coreApi.asideBackgroundOff");
       else if (o.cli) cli = o.cli;
       else if (bin) cli = new RealAsideCli({ bin });
-      else unavailable = "맥서버에 Aside CLI 가 없습니다";
+      else unavailable = t("coreApi.asideNoCli");
       if (!cli) log(`맡긴 일: Aside 를 쓰지 않음(${unavailable}) — 보기만`);
       const audit = (actor: string, action: string, target: string, detail: unknown) => repo.audit(actor, action, target, detail);
       const publish = (type: string, data: unknown) => bus.publish(type, data);

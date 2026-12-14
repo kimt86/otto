@@ -6,6 +6,7 @@
 // 7일이 찼고 바꿀 계정이 있으면 「바꿀까요」 카드도 따로 뜬다(11-03, main.ts offerAccountSwitch) — 이 알림은 카드와 별개로 늘 보낸다.
 import { localDayNumber, wallClock } from "@otto/shared/tz";
 import type { AccountView } from "./accounts.ts";
+import { t } from "./i18n.ts";
 
 export type LimitWindow = "session" | "weekly";
 export interface LimitHit {
@@ -18,7 +19,14 @@ export interface LimitHit {
   key: string;
 }
 
-const LABEL: Record<LimitWindow, string> = { session: "5시간", weekly: "7일" };
+const LABEL: Record<LimitWindow, string> = {
+  get session() {
+    return t("coreNotify.window5h");
+  },
+  get weekly() {
+    return t("coreNotify.window7d");
+  },
+};
 
 /** 풀리는 때를 시간 단위로 반올림한 글(모르면 "") */
 const roundedReset = (resetsAt: string | null | undefined): string => {
@@ -45,16 +53,22 @@ export function kstWhen(iso: string, now: number): string {
   if (Number.isNaN(d.getTime())) return iso;
   const hm = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
   const sameDay = localDayNumber(Date.parse(iso)) === localDayNumber(now);
-  return sameDay ? hm : `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${"일월화수목금토"[d.getUTCDay()]}) ${hm}`;
+  return sameDay ? hm : t("coreNotify.whenOtherDay", { m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: weekdayShort(d.getUTCDay()), hm });
 }
+
+/** 요일 짧은 이름(0 = 일요일) — 「일」·「Sun」 */
+export const weekdayShort = (dow: number): string => t("coreNotify.weekdaysShort").split(",")[dow] ?? "";
 
 const short = (email: string) => email.split("@")[0] ?? email;
 
 /** 다른 계정 한 줄: 「acct-b 는 5시간 12% · 7일 40%」(사용량을 모르면 뺀다) */
 function otherLine(v: Pick<AccountView, "email" | "usage" | "swapReady">): string | null {
-  const parts = [v.usage?.session ? `5시간 ${Math.round(v.usage.session.percent)}%` : "", v.usage?.weekly ? `7일 ${Math.round(v.usage.weekly.percent)}%` : ""].filter(Boolean);
+  const parts = [
+    v.usage?.session ? `${LABEL.session} ${Math.round(v.usage.session.percent)}%` : "",
+    v.usage?.weekly ? `${LABEL.weekly} ${Math.round(v.usage.weekly.percent)}%` : "",
+  ].filter(Boolean);
   if (!parts.length) return null;
-  return `${short(v.email)} 는 ${parts.join(" · ")}${v.swapReady ? "" : "(바꿀 수 없음)"}`;
+  return t("coreNotify.limitOther", { who: short(v.email), parts: parts.join(" · "), noSwap: v.swapReady ? "" : t("coreNotify.limitNoSwap") });
 }
 
 /** 푸시 글: 제목 + 본문(어느 계정·어느 한도·언제 풀림 + 다른 계정 남은 양) */
@@ -64,11 +78,11 @@ export function limitMessage(
   others: Pick<AccountView, "email" | "usage" | "swapReady">[],
   now: number,
 ): { title: string; body: string } {
-  const what = hits.map((h) => `${h.label} 한도${h.resetsAt ? `(${kstWhen(h.resetsAt, now)} 에 풀림)` : ""}`).join(" · ");
+  const what = hits.map((h) => t("coreNotify.limitWhat", { label: h.label, resets: h.resetsAt ? t("coreNotify.limitResets", { when: kstWhen(h.resetsAt, now) }) : "" })).join(" · ");
   const rest = others.map(otherLine).filter((x): x is string => !!x);
   return {
-    title: "OTTO · Claude 구독 한도",
-    body: `${short(cur.email)} 계정이 ${what}에 걸렸습니다.${rest.length ? ` ${rest.join(", ")}.` : ""}`,
+    title: t("coreNotify.limitTitle"),
+    body: t("coreNotify.limitBody", { who: short(cur.email), what, rest: rest.length ? ` ${rest.join(", ")}.` : "" }),
   };
 }
 

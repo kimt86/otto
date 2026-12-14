@@ -8,6 +8,7 @@ import path from "node:path";
 import { isLimitText, ModelError } from "../agent/ask.ts";
 import { jsonObjectFrom, type CliCall, type CliPreset } from "./presets.ts";
 import type { AskJsonRequest, AskRequest, ModelProvider } from "./types.ts";
+import { t } from "../i18n.ts";
 
 export interface SpawnResult {
   code: number | null;
@@ -30,8 +31,8 @@ export const defaultSpawn: SpawnFn = (bin, args, o) =>
       killed = why;
       p.kill("SIGTERM");
     };
-    const timer = setTimeout(() => kill("시간 초과"), o.timeoutMs);
-    const onAbort = () => kill("중단됨");
+    const timer = setTimeout(() => kill(t("coreApi.timedOut")), o.timeoutMs);
+    const onAbort = () => kill(t("coreApi.aborted"));
     o.signal?.addEventListener("abort", onAbort);
     p.stdout.on("data", (d: Buffer) => {
       if (stdout.length < OUT_MAX) stdout += d.toString("utf8");
@@ -137,7 +138,7 @@ export class CliProvider implements ModelProvider {
     });
     const parsed = this.o.preset.parse(r.stdout);
     if (r.code !== 0 || parsed.isError) {
-      const msg = (parsed.isError && parsed.text) || r.stderr.trim() || parsed.text || `종료 코드 ${r.code}`;
+      const msg = (parsed.isError && parsed.text) || r.stderr.trim() || parsed.text || t("coreApi.exitCode", { code: String(r.code) });
       throw new ModelError(`${this.o.preset.label}: ${msg}`, isLimitText(msg));
     }
     return { text: parsed.text, ...(parsed.json !== undefined ? { json: parsed.json } : {}) };

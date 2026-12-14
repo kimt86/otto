@@ -5,15 +5,16 @@
 //   DELETE /api/brain/keys/:preset → { ok, keySet: false }
 import { Hono } from "hono";
 import type { BrainService } from "../brain/service.ts";
+import { t } from "../i18n.ts";
 
 export function brainRoutes(brain: BrainService): Hono {
   const app = new Hono();
   app.get("/brain", async (c) => c.json(await brain.status()));
   app.put("/brain", async (c) => {
     const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!b || typeof b !== "object" || Array.isArray(b)) return c.json({ error: "bad_request", message: "JSON 객체가 필요합니다" }, 400);
+    if (!b || typeof b !== "object" || Array.isArray(b)) return c.json({ error: "bad_request", message: t("coreApi.needJson") }, 400);
     const extra = Object.keys(b).filter((k) => k !== "chat" && k !== "light");
-    if (extra.length) return c.json({ error: "bad_request", message: `모르는 역할: ${extra.join(", ")}` }, 400);
+    if (extra.length) return c.json({ error: "bad_request", message: t("coreApi.unknownRole", { roles: extra.join(", ") }) }, 400);
     try {
       return c.json({ selection: brain.update({ chat: b.chat, light: b.light }).roles });
     } catch (e) {
@@ -22,7 +23,7 @@ export function brainRoutes(brain: BrainService): Hono {
   });
   app.put("/brain/keys/:preset", async (c) => {
     const b = (await c.req.json().catch(() => null)) as { value?: unknown } | null;
-    if (typeof b?.value !== "string") return c.json({ error: "bad_request", message: "value 가 필요합니다" }, 400);
+    if (typeof b?.value !== "string") return c.json({ error: "bad_request", message: t("coreApi.needField", { field: "value" }) }, 400);
     try {
       await brain.setKey(c.req.param("preset"), b.value);
       return c.json({ ok: true, keySet: true });

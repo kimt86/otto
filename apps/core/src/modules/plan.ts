@@ -51,6 +51,7 @@ export function createPlanModule(): OttoModule {
     name: "plan",
     setup(ctx) {
       const { services } = ctx;
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!services.get("records")) throw new Error("plan 모듈은 records 모듈 뒤에 와야 한다");
       const store = new PlanStore({
         repo: ctx.repo,

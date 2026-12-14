@@ -10,6 +10,7 @@
 //  - 받는 곳: 푸시 한 줄 + 오늘 띠(/api/today/strip 이 오늘 알림 목록을 읽는다).
 import type { Repo, StoredEvent } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { t } from "../i18n.ts";
 import type { PushAction, PushMessage } from "../push/service.ts";
 import { addDays, firedKey, isQuiet, kstDay, quietEnd, readRhythm } from "./policy.ts";
 
@@ -309,7 +310,7 @@ export class NotificationEngine {
             ...(items[0]!.actions.length ? { actions: items[0]!.actions } : {}),
           }
         : {
-            title: `OTTO · 알림 ${items.length}개`,
+            title: t("coreNotify.bundleTitle", { count: items.length }),
             body: cut(items.map((n) => n.title).join(" · "), 180),
             url: TODAY_URL,
             tag: "otto-bundle",

@@ -20,7 +20,7 @@ export function amountKind(m: Measure): AmountKind {
 
 /** 소수 한 자리로 반올림(0.1+0.2 꼴 꼬리 제거). 원은 정수·천 단위 쉼표 */
 export function fmtAmount(n: number, unit: string): string {
-  if (unit === "원") return Math.round(n).toLocaleString("ko-KR");
+  if (unit === "원") return Math.round(n).toLocaleString("ko-KR"); // i18n-ignore — 단위 값 견주기·한국어 조사
   return (Math.round(n * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 }
 
@@ -28,9 +28,9 @@ export function fmtAmount(n: number, unit: string): string {
 export const withUnit = (n: number, unit: string) => `${fmtAmount(n, unit)}${unit}`;
 
 /** 받침 없는 소리의 단위(km=킬로미터, 개) — 는·로, 나머지(시간·원·번·편·권·건)는 은·으로 */
-const OPEN_UNITS = ["km", "개"];
-export const topicParticle = (unit: string) => (OPEN_UNITS.includes(unit) ? "는" : "은");
-export const toParticle = (unit: string) => (OPEN_UNITS.includes(unit) ? "로" : "으로");
+const OPEN_UNITS = ["km", "개"]; // i18n-ignore — 단위 값 견주기·한국어 조사
+export const topicParticle = (unit: string) => (OPEN_UNITS.includes(unit) ? "는" : "은"); // i18n-ignore — 단위 값 견주기·한국어 조사
+export const toParticle = (unit: string) => (OPEN_UNITS.includes(unit) ? "로" : "으로"); // i18n-ignore — 단위 값 견주기·한국어 조사
 
 /**
  * 목표 문장 뒤 은/는. 문장이 그 목표의 세는 말로 끝나면(「…20km」·「…4번」) 그 말의 소리로 고르고(km=킬로미터 → 는),

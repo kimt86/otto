@@ -7,6 +7,7 @@
 // 날짜는 주인 시간대 날짜(기본 Asia/Seoul) 기준. 감사 로그에는 제목·메모 글을 넣지 않고 칸 이름만 넣는다.
 import { z } from "zod";
 import type { Repo } from "../db/repo.ts";
+import { t as tr } from "../i18n.ts";
 import type { EventBus } from "../events/bus.ts";
 import { goalExists } from "../plan/ref.ts";
 import { addDays, describeRepeat, nextDate, normalizeRepeat, parseRepeat, RepeatRuleError } from "./repeat.ts";
@@ -61,18 +62,18 @@ const kstIso = (date: string | null, time: string | null): string | null => {
 
 const isoDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "날짜는 YYYY-MM-DD")
-  .refine((s) => new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s, "없는 날짜");
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "시각은 HH:MM");
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: () => tr("coreNotify.todoBadDate") })
+  .refine((s) => new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s, { error: () => tr("coreNotify.todoNoSuchDate") });
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: () => tr("coreNotify.todoBadTime") });
 const remind = z
   .string()
-  .refine((s) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s) && !Number.isNaN(Date.parse(s)), "알림 시각은 시간대가 붙은 ISO 시각(예: 2026-12-08T09:00:00+09:00)");
+  .refine((s) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s) && !Number.isNaN(Date.parse(s)), { error: () => tr("coreNotify.todoBadRemind") });
 const idText = z.string().trim().min(1).max(100);
 
 /** 만들기·고치기 칸(고치기는 모두 선택, null 은 비우기) */
 export const TodoFields = z
   .object({
-    title: z.string().trim().min(1, "제목이 없어요").max(300),
+    title: z.string().trim().min(1, { error: () => tr("coreNotify.todoNoTitle") }).max(300),
     notes: z.string().max(10_000),
     dueDate: isoDate.nullable(),
     dueTime: hhmm.nullable(),
@@ -132,7 +133,7 @@ function check<T>(schema: z.ZodType<T>, v: unknown): T {
   const r = schema.safeParse(v);
   if (!r.success) {
     const i = r.error.issues[0];
-    throw new TodoError("invalid", `${i?.path.join(".") || "입력"}: ${i?.message ?? "형식이 맞지 않아요"}`);
+    throw new TodoError("invalid", tr("coreNotify.todoInvalid", { field: i?.path.join(".") || tr("coreNotify.todoInput"), message: i?.message ?? tr("coreNotify.todoBadShape") }));
   }
   return r.data;
 }
@@ -210,19 +211,19 @@ export class TodoStore {
 
   private must(id: number): Todo {
     const t = this.get(id);
-    if (!t) throw new TodoError("not_found", `없는 할 일: ${id}`);
+    if (!t) throw new TodoError("not_found", tr("coreNotify.todoNotFound", { id }));
     return t;
   }
 
   private checkProject(projectId: string | null | undefined): void {
     if (projectId == null) return;
-    if (!this.db.prepare("SELECT 1 FROM projects WHERE id = ?").get(projectId)) throw new TodoError("invalid", `없는 프로젝트: ${projectId}`);
+    if (!this.db.prepare("SELECT 1 FROM projects WHERE id = ?").get(projectId)) throw new TodoError("invalid", tr("coreNotify.noProject", { id: projectId }));
   }
 
   /** 목표는 goals 표의 것만(v32 — U26 이 잇는다. 트리거도 막지만 400 으로 알리려고 먼저 본다) */
   private checkGoal(goalId: string | null | undefined): void {
     if (goalId == null) return;
-    if (!goalExists(this.db, goalId)) throw new TodoError("invalid", `없는 목표: ${goalId}`);
+    if (!goalExists(this.db, goalId)) throw new TodoError("invalid", tr("coreNotify.noGoal", { id: goalId }));
   }
 
   private repeatOf(input: string | null | undefined): string | null {
@@ -246,7 +247,7 @@ export class TodoStore {
   create(input: unknown, o: { actor?: string; source?: TodoSource; sourceRef?: string | null } = {}): { todo: Todo; created: boolean } {
     const f = check(CreateSchema, input);
     const source = o.source ?? "manual";
-    if (!TODO_SOURCES.includes(source)) throw new TodoError("invalid", `모르는 출처: ${source}`);
+    if (!TODO_SOURCES.includes(source)) throw new TodoError("invalid", tr("coreNotify.todoBadSource", { source }));
     const sourceRef = o.sourceRef?.trim() ? o.sourceRef.trim().slice(0, 300) : null;
     if (sourceRef) {
       const same = this.db.prepare("SELECT id FROM todos WHERE source = ? AND source_ref = ?").get(source, sourceRef) as { id: number } | undefined;

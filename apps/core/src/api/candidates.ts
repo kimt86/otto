@@ -15,6 +15,7 @@
 import { Hono, type Context } from "hono";
 import { CANDIDATE_KINDS, CandidateError, type CandidateKind, type CandidateStatus, type CandidateStore } from "../candidates/store.ts";
 import { MeetingError, type MeetingWatcher } from "../heard/meeting.ts";
+import { t } from "../i18n.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const STATUSES = ["pending", "accepted", "dropped", "all"] as const;
@@ -48,17 +49,17 @@ export function candidateRoutes(store: CandidateStore, meetings: MeetingWatcher)
   app.get("/candidates", (c) => {
     const q = c.req.query();
     const status = (q.status ?? "pending") as CandidateStatus | "all";
-    if (!STATUSES.includes(status)) return c.json({ error: "invalid", message: "status 는 pending·accepted·dropped·all" }, 400);
+    if (!STATUSES.includes(status)) return c.json({ error: "invalid", message: t("coreApi.fieldIsNeun", { field: "status", values: "pending·accepted·dropped·all" }) }, 400);
     const talk = q.talk ? Number(q.talk) : undefined;
-    if (talk !== undefined && !(Number.isInteger(talk) && talk > 0)) return c.json({ error: "invalid", message: "talk 는 대화 묶음 번호" }, 400);
+    if (talk !== undefined && !(Number.isInteger(talk) && talk > 0)) return c.json({ error: "invalid", message: t("coreApi.talkIsGroupNo") }, 400);
     const limit = q.limit ? Number(q.limit) || undefined : undefined;
     return c.json({ candidates: store.list({ status, ...(talk ? { talk } : {}), ...(limit ? { limit } : {}) }), pending: store.pendingCount() });
   });
 
   app.post("/candidates", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
-    if (!CANDIDATE_KINDS.includes(b.kind as CandidateKind)) return c.json({ error: "invalid", message: `kind 는 ${CANDIDATE_KINDS.join("·")}` }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
+    if (!CANDIDATE_KINDS.includes(b.kind as CandidateKind)) return c.json({ error: "invalid", message: t("coreApi.fieldIsNeun", { field: "kind", values: CANDIDATE_KINDS.join("·") }) }, 400);
     const str = (v: unknown) => (typeof v === "string" ? v : v === null ? null : undefined);
     try {
       const r = store.add(
@@ -77,6 +78,7 @@ export function candidateRoutes(store: CandidateStore, meetings: MeetingWatcher)
     const ids: unknown[] | null = isObj(b) && Array.isArray(b.ids) ? (b.ids as unknown[]) : null;
     const action = isObj(b) ? b.action : null;
     if (!ids || !ids.length || ids.length > 100 || !ids.every((x) => Number.isInteger(x) && (x as number) > 0) || (action !== "accept" && action !== "drop"))
+      // i18n-ignore — API 꼴 안내(개발자 글)
       return c.json({ error: "invalid", message: "{ids: 후보 번호 1~100개, action: accept|drop} 이 필요해요" }, 400);
     const results: { id: number; ok: boolean; candidate?: unknown; todo?: unknown; recordLineId?: number | null; error?: string; message?: string }[] = [];
     for (const id of [...new Set(ids as number[])]) {
@@ -101,6 +103,7 @@ export function candidateRoutes(store: CandidateStore, meetings: MeetingWatcher)
     "/talks/:id/project",
     withId(async (id, c) => {
       const b = await c.req.json().catch(() => null);
+      // i18n-ignore — API 꼴 안내(개발자 글)
       if (!isObj(b) || !(b.projectId === null || typeof b.projectId === "string")) return c.json({ error: "invalid", message: "{projectId: 문자열|null} 이 필요해요" }, 400);
       return c.json(meetings.setProject(id, b.projectId as string | null, "me"));
     }),

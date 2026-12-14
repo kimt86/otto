@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { CcSession, CcSituation } from "@otto/connector-claude-code";
 import type { ApprovalStatus } from "@otto/shared";
+import { t as tr } from "../i18n.ts";
 
 export interface Thread {
   id: string;
@@ -844,7 +845,7 @@ export class Repo {
   failInterruptedExecutions(): Approval[] {
     const rows = (this.db.prepare("SELECT id FROM approvals WHERE exec_status = 'running'").all() as Row[]).map((r) => r.id as string);
     for (const id of rows) {
-      this.finishExecution(id, false, { text: "core 가 실행 도중 다시 시작되어 결과를 확인하지 못했습니다. 실제로 반영됐는지 Google 에서 확인하세요." });
+      this.finishExecution(id, false, { text: tr("coreApi.restartedMidExec") });
     }
     return rows.map((id) => this.getApproval(id)!);
   }

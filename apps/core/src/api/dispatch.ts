@@ -14,6 +14,7 @@ import { z } from "zod";
 import { DISPATCH_TEXT_MAX } from "../projects/dispatch-rules.ts";
 import type { BriefView } from "../projects/brief.ts";
 import { DispatchError, type DispatchChoice, type DispatchService } from "../projects/dispatch.ts";
+import { t } from "../i18n.ts";
 
 const Choice = z.union([
   z.object({ target: z.literal("aside") }),
@@ -22,7 +23,7 @@ const Choice = z.union([
 ]);
 
 const DispatchBody = z.object({
-  text: z.string().trim().min(1, "시킬 글이 없습니다").max(DISPATCH_TEXT_MAX),
+  text: z.string().trim().min(1, { error: () => t("coreApi.noTask") }).max(DISPATCH_TEXT_MAX),
   dryRun: z.boolean().optional(),
   choice: Choice.optional(),
   account: z.string().trim().min(1).max(200).nullable().optional(),
@@ -56,12 +57,12 @@ export function dispatchRoutes(d: DispatchRouteDeps): Hono {
 
   const run = async (c: Context, key: string | null, raw: unknown): Promise<Response> => {
     const parsed = DispatchBody.safeParse(raw);
-    if (!parsed.success) return c.json({ error: "bad_request", message: parsed.error.issues[0]?.message ?? "형식이 맞지 않습니다" }, 400);
+    if (!parsed.success) return c.json({ error: "bad_request", message: parsed.error.issues[0]?.message ?? t("coreApi.badFormat") }, 400);
     const b = parsed.data;
     let k = key;
     if (k === null) {
       const h = d.dispatch.splitHash(b.text);
-      if (!h) return c.json({ error: "bad_request", message: "'#프로젝트 이름 …' 으로 시작해 주세요" }, 400);
+      if (!h) return c.json({ error: "bad_request", message: t("coreApi.dispatchNeedHash") }, 400);
       k = h.name;
     }
     try {

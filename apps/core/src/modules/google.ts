@@ -31,6 +31,7 @@ export function createGoogleModule(o: { fetch?: typeof fetch } = {}): OttoModule
       ctx.services.provide("google", google);
       ctx.services.provide("google.approvals", google);
       const agent = ctx.services.get("agent");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!agent) throw new Error("google 모듈은 agent 모듈 뒤에 와야 한다(도구 레지스트리)");
       agent.tools.registerTools(GOOGLE_GROUP, google.tools(), { guide: GOOGLE_GUIDE });
     },

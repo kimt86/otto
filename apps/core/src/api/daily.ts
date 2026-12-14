@@ -14,6 +14,7 @@
 //   POST   /daily/insights/:id/accept    {text?} 「맞아요」 → 기억 · POST /daily/insights/:id/reject 「아니에요」 · POST /daily/insights/:id/pass 「넘김」
 import { Hono, type Context } from "hono";
 import { DailyError, draftPublic, type DailyService } from "../daily/service.ts";
+import { t } from "../i18n.ts";
 
 const STATUS = { not_found: 404, invalid: 400, conflict: 409, unavailable: 503 } as const;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -34,20 +35,20 @@ export function dailyRoutes(svc: DailyService): Hono {
   };
   const idOf = (c: Context) => {
     const n = Number(c.req.param("id"));
-    if (!Number.isInteger(n) || n <= 0) throw new DailyError("invalid", "id 가 틀렸어요");
+    if (!Number.isInteger(n) || n <= 0) throw new DailyError("invalid", t("coreApi.badId"));
     return n;
   };
   const dayOf = (c: Context) => {
     const d = c.req.param("day") ?? "";
-    if (!DAY_RE.test(d)) throw new DailyError("invalid", "day 는 YYYY-MM-DD");
+    if (!DAY_RE.test(d)) throw new DailyError("invalid", t("coreApi.fieldIsNeun", { field: "day", values: "YYYY-MM-DD" }));
     return d;
   };
   const sentencesOf = (b: Record<string, unknown>) => {
     if (b.sentences === undefined) return undefined;
-    if (!Array.isArray(b.sentences)) throw new DailyError("invalid", "sentences 는 목록");
+    if (!Array.isArray(b.sentences)) throw new DailyError("invalid", t("coreApi.sentencesList"));
     return b.sentences.map((s) => {
       const o = (typeof s === "object" && s ? s : {}) as Record<string, unknown>;
-      if (typeof o.text !== "string") throw new DailyError("invalid", "문장 글이 없어요");
+      if (typeof o.text !== "string") throw new DailyError("invalid", t("coreApi.sentenceNoText"));
       return { text: o.text, ...(typeof o.src === "string" ? { src: o.src } : {}), refs: Array.isArray(o.refs) ? o.refs.filter((x): x is string => typeof x === "string") : [], quote: o.quote === true };
     });
   };
@@ -95,7 +96,7 @@ export function dailyRoutes(svc: DailyService): Hono {
     run(c, async () => {
       const b = await body(c);
       const mode = b.mode === "on" || b.mode === "three" || b.mode === "paused" ? b.mode : undefined;
-      if (b.mode !== undefined && !mode) throw new DailyError("invalid", "mode 는 on·three·paused");
+      if (b.mode !== undefined && !mode) throw new DailyError("invalid", t("coreApi.fieldIsNeun", { field: "mode", values: "on·three·paused" }));
       return c.json({
         settings: svc.setSettings({
           ...(typeof b.morning === "string" ? { morning: b.morning } : {}),
@@ -111,7 +112,7 @@ export function dailyRoutes(svc: DailyService): Hono {
   app.get("/daily/diary/:day", (c) =>
     run(c, () => {
       const d = svc.draftRow(dayOf(c));
-      return d ? c.json({ draft: draftPublic(d) }) : c.json({ error: "not_found", message: "초안이 없어요" }, 404);
+      return d ? c.json({ draft: draftPublic(d) }) : c.json({ error: "not_found", message: t("coreApi.draftNotFound") }, 404);
     }),
   );
   app.put("/daily/diary/:day", (c) => run(c, async () => c.json({ draft: draftPublic(svc.saveDraft(dayOf(c), patch(await body(c)))) })));
@@ -125,7 +126,7 @@ export function dailyRoutes(svc: DailyService): Hono {
     run(c, async () => {
       const b = await body(c);
       const d = await svc.build(dayOf(c), { force: b.force === true });
-      return d ? c.json({ draft: draftPublic(d) }) : c.json({ error: "not_found", message: "그날 답이 없어 초안을 만들 수 없어요" }, 404);
+      return d ? c.json({ draft: draftPublic(d) }) : c.json({ error: "not_found", message: t("coreApi.draftNoAnswers") }, 404);
     }),
   );
   app.delete("/daily/diary/:day", (c) => run(c, () => c.json({ draft: draftPublic(svc.discard(dayOf(c))) })));

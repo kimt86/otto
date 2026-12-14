@@ -5,6 +5,7 @@
 import { isLimitText, ModelError } from "../agent/ask.ts";
 import { jsonObjectFrom, schemaHint } from "./presets.ts";
 import type { AskJsonRequest, AskRequest, ModelProvider } from "./types.ts";
+import { t as tr } from "../i18n.ts";
 
 export type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{
   ok: boolean;
@@ -87,7 +88,7 @@ export class OpenAiCompatibleProvider implements ModelProvider {
     signal?: AbortSignal,
   ): Promise<CompleteResult> {
     const key = (await this.o.apiKey())?.trim();
-    if (!key) throw new ModelError(`${this.o.label} 열쇠가 없어요`, false);
+    if (!key) throw new ModelError(tr("coreApi.modelNoKey", { label: this.o.label }), false);
     const ctl = new AbortController();
     const onAbort = () => ctl.abort();
     signal?.addEventListener("abort", onAbort);
@@ -107,7 +108,7 @@ export class OpenAiCompatibleProvider implements ModelProvider {
       }
       return parseCompletion(raw);
     } catch (e) {
-      if (ctl.signal.aborted && !(e instanceof ModelError)) throw new Error(signal?.aborted ? "중단됨" : "시간 초과");
+      if (ctl.signal.aborted && !(e instanceof ModelError)) throw new Error(signal?.aborted ? tr("coreApi.aborted") : tr("coreApi.timedOut"));
       throw e;
     } finally {
       clearTimeout(timer);
@@ -133,10 +134,10 @@ export function parseCompletion(raw: string): CompleteResult {
   try {
     j = JSON.parse(raw) as typeof j;
   } catch {
-    throw new ModelError("답이 JSON 이 아님", false);
+    throw new ModelError(tr("coreApi.modelAnswerNotJson"), false);
   }
   const c = j.choices?.[0];
-  if (!c?.message) throw new ModelError("답에 choices 가 없음", false);
+  if (!c?.message) throw new ModelError(tr("coreApi.modelAnswerNoChoices"), false);
   const content = typeof c.message.content === "string" ? c.message.content : "";
   const toolCalls: ToolCall[] = [];
   if (Array.isArray(c.message.tool_calls))

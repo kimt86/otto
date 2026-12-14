@@ -10,8 +10,9 @@ import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { DRAFT_FILE_RE, DRAFT_ID_RE, DRAFT_SANDBOX_CSP, SANDBOXED, type Draft, type DraftStore } from "../drafts.ts";
 import { PREVIEW_KINDS, type DraftPreviews, type PreviewKind } from "../draft-previews.ts";
+import { t } from "../i18n.ts";
 
-const BAD_PATH = { error: "bad_path", message: "자료 경로 모양이 틀렸어요" } as const;
+const badPath = () => ({ error: "bad_path", message: t("coreApi.draftBadPath") }) as const;
 /** 판 안 파일 이름으로 받을 수 있나: 경로 조각 없이(/·\\·NUL 없음), 점으로 시작하지 않음 */
 export const draftNameOk = (name: string) => DRAFT_FILE_RE.test(name) && !name.startsWith(".");
 
@@ -29,21 +30,21 @@ export function draftRoutes(store: DraftStore, previews?: DraftPreviews): Hono {
     }),
   );
   app.get("/drafts/:id", (c) => {
-    if (!DRAFT_ID_RE.test(c.req.param("id"))) return c.json(BAD_PATH, 400);
+    if (!DRAFT_ID_RE.test(c.req.param("id"))) return c.json(badPath(), 400);
     const d = store.get(c.req.param("id"));
-    return d ? c.json({ draft: withPreview(d) }) : c.json({ error: "not_found", message: "그 자료가 없습니다" }, 404);
+    return d ? c.json({ draft: withPreview(d) }) : c.json({ error: "not_found", message: t("coreApi.libraryItemNotFound") }, 404);
   });
   app.get("/drafts/:id/v/:n/:name", (c) => {
     const id = c.req.param("id");
     const n = Number(c.req.param("n"));
     const name = c.req.param("name");
-    if (!DRAFT_ID_RE.test(id) || !/^\d{1,6}$/.test(c.req.param("n")) || !Number.isInteger(n) || n < 1 || !draftNameOk(name)) return c.json(BAD_PATH, 400);
+    if (!DRAFT_ID_RE.test(id) || !/^\d{1,6}$/.test(c.req.param("n")) || !Number.isInteger(n) || n < 1 || !draftNameOk(name)) return c.json(badPath(), 400);
     const hit = store.file(id, n, name);
-    if (!hit) return c.json({ error: "not_found", message: "파일이 없습니다" }, 404);
+    if (!hit) return c.json({ error: "not_found", message: t("coreApi.fileNotFound") }, 404);
     const p = c.req.query("p");
     const kind = PREVIEW_KINDS.includes(p as PreviewKind) ? (p as PreviewKind) : null;
     const pv = kind && previews ? previews.file(id, n, name, kind) : null;
-    if (kind === "poster" && !pv) return c.json({ error: "not_found", message: "포스터가 아직 없습니다" }, 404);
+    if (kind === "poster" && !pv) return c.json({ error: "not_found", message: t("coreApi.posterNotYet") }, 404);
     const { size, type } = pv ?? hit.file;
     const filePath = pv?.path ?? hit.path;
     const headers: Record<string, string> = {

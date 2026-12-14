@@ -13,6 +13,7 @@
 import { Hono, type Context } from "hono";
 import { InterviewError, type PlanInterview } from "../plan/interview.ts";
 import { PlanError } from "../plan/store.ts";
+import { t } from "../i18n.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -50,7 +51,7 @@ export function planInterviewRoutes(iv: PlanInterview): Hono {
         parsed = null;
       }
     }
-    if (!parsed) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!parsed) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     const input = parsed;
     return run(c, async () => {
       const r = await iv.start(input);
@@ -65,19 +66,19 @@ export function planInterviewRoutes(iv: PlanInterview): Hono {
 
   app.post("/plan/interview/:threadId/answer", async (c) => {
     const b = await body(c);
-    if (!b || !("answer" in b)) return c.json({ error: "invalid", message: "answer 가 필요해요" }, 400);
+    if (!b || !("answer" in b)) return c.json({ error: "invalid", message: t("coreApi.needFieldYo", { field: "answer" }) }, 400);
     return run(c, async () => c.json({ interview: await iv.answer(c.req.param("threadId"), b) }));
   });
 
   app.post("/plan/interview/:threadId/resume", async (c) => {
     const b = await body(c);
-    if (!b) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!b) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     return run(c, async () => c.json({ interview: await iv.resume(c.req.param("threadId"), b) }));
   });
 
   app.patch("/plan/interview/:threadId/draft", async (c) => {
     const b = await body(c);
-    if (!b) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!b) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     return run(c, async () => c.json({ interview: await iv.editDraft(c.req.param("threadId"), b) }));
   });
 

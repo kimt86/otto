@@ -6,6 +6,7 @@
 // 순수 함수만 — 바꾸기·알림·깨우기는 main.ts.
 import { readFileSync } from "node:fs";
 import type { AccountUsage, AccountView } from "./accounts.ts";
+import { t as tr } from "./i18n.ts";
 
 /** 이 % 이상이면 그 칸은 막힌 것으로 본다(100% 에 닿기 전에 옮겨 세션이 한도 글로 멈추지 않게) */
 export const FULL_PERCENT = 99;
@@ -75,8 +76,8 @@ export function backWakeAt(views: readonly AutoView[], p: AutoPolicy, now: numbe
 /** 막힌 칸 글: 「5시간 99%」·「5시간 99% · 7일 100%」 */
 export function fullWindows(u: Pick<AccountUsage, "session" | "weekly">): string {
   const rows: [string, AccountUsage["session"]][] = [
-    ["5시간", u.session],
-    ["7일", u.weekly],
+    [tr("coreNotify.window5h"), u.session],
+    [tr("coreNotify.window7d"), u.weekly],
   ];
   return rows
     .flatMap(([l, w]) => (w && w.percent >= FULL_PERCENT ? [`${l} ${Math.round(w.percent)}%`] : []))

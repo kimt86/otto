@@ -12,6 +12,7 @@ import { RECORDS_READ_GUIDE, recordsReadAgentTool } from "../plan/tools.ts";
 import { recordLineTools, RECORDS_GROUP, RECORDS_GUIDE } from "../records/line-tools.ts";
 import { scheduleReadTool, SCHEDULE_READ_GUIDE } from "../records/schedule-tool.ts";
 import { hasBrain } from "../brain/router.ts";
+import { t } from "../i18n.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -25,6 +26,7 @@ export const recordLinesModule: OttoModule = {
   setup(ctx) {
     const records = ctx.services.get("records");
     const registry = ctx.services.get("records.registry");
+    // i18n-ignore — 모듈 차례 불변식(로그)
     if (!records || !registry) throw new Error("record-lines 모듈은 records 모듈 뒤에 와야 한다");
     const { cfg } = ctx;
     const dirs = agentDirs(cfg);
@@ -49,7 +51,7 @@ export const recordLinesModule: OttoModule = {
     // 후보함 kind=record 넣기 → 한 줄 갈라 넣기(들은 대화에서 나온 것이라 via voice). 못 읽으면 후보는 pending 그대로(400)
     ctx.services.get("candidates")?.setRecordSink(async (text, o) => {
       const r = await lines.submit(text, { via: "voice", actor: o.actor, candidateId: o.candidateId });
-      if (r.line.status !== "applied") throw new CandidateError("invalid", `${r.notice}(한 줄 ${r.line.id}번)`);
+      if (r.line.status !== "applied") throw new CandidateError("invalid", t("coreApi.lineNotice", { notice: r.notice, id: r.line.id }));
       return { lineId: r.line.id, undo: (actor) => void lines.undo(r.line.id, actor) };
     }, (lineId, actor) => {
       // 후보 넣기 되돌리기(G1-5): 이미 손으로 되돌린 줄이면 그대로 둔다

@@ -10,6 +10,7 @@ import type { Repo } from "../db/repo.ts";
 import type { GoogleConnector } from "../google/connector.ts";
 import { describeGoogleError } from "../google/connector.ts";
 import { RANGE_FETCH_MAX, rangeEvents, rangeOf } from "../google/calendar-range.ts";
+import { t } from "../i18n.ts";
 
 const ClientBody = z.object({ clientId: z.string().trim().min(1), clientSecret: z.string().trim().min(1) });
 
@@ -77,9 +78,9 @@ export function googleCallbackRoutes(repo: Repo, google: GoogleConnector, webUrl
   const app = new Hono();
   app.get(GOOGLE_CALLBACK_PATH, async (c) => {
     const { code, state, error } = c.req.query();
-    if (!state || !google.consumeState(state)) return c.redirect(backTo(webUrl, "error", "연결 요청이 만료됐거나 올바르지 않습니다. 다시 시도하세요."), 302);
-    if (error) return c.redirect(backTo(webUrl, "error", error === "access_denied" ? "동의를 취소했습니다." : error), 302);
-    if (!code) return c.redirect(backTo(webUrl, "error", "인가 코드가 없습니다."), 302);
+    if (!state || !google.consumeState(state)) return c.redirect(backTo(webUrl, "error", t("coreApi.googleStateExpired")), 302);
+    if (error) return c.redirect(backTo(webUrl, "error", error === "access_denied" ? t("coreApi.googleDenied") : error), 302);
+    if (!code) return c.redirect(backTo(webUrl, "error", t("coreApi.googleNoCode")), 302);
     try {
       const r = await google.auth.exchange(code);
       repo.audit("me", "google.connected", "google", { email: r.email, scopes: r.scopes });

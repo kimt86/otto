@@ -15,6 +15,7 @@
 import { Hono, type Context } from "hono";
 import type { RecordRegistry } from "../records/registry.ts";
 import { RecordError, type LineStatus, type LineVia, type RecordStore } from "../records/store.ts";
+import { t } from "../i18n.ts";
 
 function fail(c: Context, e: unknown) {
   if (e instanceof RecordError) {
@@ -63,7 +64,7 @@ export function recordRoutes(store: RecordStore, registry: RecordRegistry, first
 
   app.post("/records/lines", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b) || typeof b.text !== "string") return c.json({ error: "invalid", message: "text 가 필요해요" }, 400);
+    if (!isObj(b) || typeof b.text !== "string") return c.json({ error: "invalid", message: t("coreApi.needFieldYo", { field: "text" }) }, 400);
     try {
       const line = store.addLine({
         text: b.text,
@@ -89,7 +90,7 @@ export function recordRoutes(store: RecordStore, registry: RecordRegistry, first
   app.get("/records/:app", (c) => {
     try {
       const line = intParam(c.req.query("line"));
-      if (Number.isNaN(line)) return c.json({ error: "invalid", message: "line 은 줄 번호" }, 400);
+      if (Number.isNaN(line)) return c.json({ error: "invalid", message: t("coreApi.lineIsLineNo") }, 400);
       const q = c.req.query();
       const records = store.list(c.req.param("app"), {
         ...(q.from ? { from: q.from } : {}),
@@ -116,7 +117,7 @@ export function recordRoutes(store: RecordStore, registry: RecordRegistry, first
 
   app.post("/records/:app", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const { fields, extId, sourceLineId } = splitBody(b);
       return c.json({ record: store.create(c.req.param("app"), fields, { actor: "me", extId, sourceLineId }) }, 201);
@@ -127,7 +128,7 @@ export function recordRoutes(store: RecordStore, registry: RecordRegistry, first
 
   app.put("/records/:app/ext/:extId", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const { fields, sourceLineId } = splitBody(b);
       const r = store.upsertByExtId(c.req.param("app"), c.req.param("extId"), fields, { actor: "me", sourceLineId });
@@ -139,7 +140,7 @@ export function recordRoutes(store: RecordStore, registry: RecordRegistry, first
 
   app.patch("/records/:app/:id", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const id = intParam(c.req.param("id"));
       const r = id ? store.update(c.req.param("app"), id, splitBody(b).fields, { actor: "me" }) : (store.app(c.req.param("app")), undefined);

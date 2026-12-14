@@ -1,3 +1,4 @@
+// i18n-ignore-file — 매일 질문·일기 초안은 한국어 말 처리(은행 문장·조사·감정 낱말·모델 지시문)다. 영어 질문 은행은 따로 — open-items O-51 ②-2b.
 // 매일 질문 규칙(O-29): 모델 없이 도는 순수 함수 — 답하기 쉬움 검사, 위기·힘든 마음, follow-up 판정, 반영 한 문장, 무시 줄이기(back-off).
 // 근거 문서: docs/ref/daily-questions-research.md(§3.4 follow-up, §4.2 빈도·피로, §5 일기), plan-interview-playbook.md(카드 C2·C5·C17·C21),
 // plan-interview-research-2.md(§4 답하기 쉬운 질문 — 계획 인터뷰의 checkAnswerable 를 그대로 쓴다).

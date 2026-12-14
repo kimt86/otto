@@ -12,6 +12,7 @@ const ACCOUNT = "otto";
 const NAME_RE = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 
 function checkName(name: string): void {
+  // i18n-ignore — 내부 오류(로그)
   if (!NAME_RE.test(name)) throw new Error(`비밀값 이름 형식이 아님: ${name}`);
 }
 
@@ -43,6 +44,7 @@ export class KeychainSecrets implements SecretStore {
     const b64 = Buffer.from(value, "utf8").toString("base64");
     const r = await securityStdin(`add-generic-password -U -s ${name} -a ${ACCOUNT} -l ${name} -w ${b64}`);
     // `security -i` 는 명령이 실패해도 0 으로 끝날 수 있어 읽어서 확인한다.
+    // i18n-ignore — 내부 오류(로그)
     if ((await this.get(name)) !== value) throw new Error(`Keychain 저장 실패: ${name} ${r.out.slice(0, 200)}`);
   }
 

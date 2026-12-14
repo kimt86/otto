@@ -10,18 +10,28 @@ import type { CcService } from "../cc/service.ts";
 import type { CcSummarizer } from "../cc/summary.ts";
 import type { ShellEvent, ShellService } from "../cc/shell.ts";
 import { SHELL_WS_PATH } from "@otto/shared/shell-wire";
+import { t as tr } from "../i18n.ts";
 
 const utf8 = new TextDecoder();
 
 /** files: 첨부 파일(선택, 아무 형식 — PDF 는 내용 검사). 형식이 틀리면 400 과 한국어 까닭(message) — 사진·글도 같게(2026-10-21 S3 고침) */
 const PromptBody = z
   .object({
-    text: z.string("보낼 글이 없습니다").trim().max(MAX_PROMPT_CHARS, `글은 한 번에 ${MAX_PROMPT_CHARS.toLocaleString("en-US")}자까지 보낼 수 있습니다`),
-    images: z.array(PromptImage, "사진 형식이 맞지 않습니다").max(MAX_PROMPT_IMAGES, `사진은 한 번에 ${MAX_PROMPT_IMAGES}장까지 보낼 수 있습니다`).default([]),
+    text: z.string({ error: () => tr("coreApi.ccNoText") }).trim().max(MAX_PROMPT_CHARS, { error: () => tr("coreApi.ccTextMax", { max: MAX_PROMPT_CHARS.toLocaleString("en-US") }) }),
+    images: z.array(PromptImage, { error: () => tr("coreApi.ccBadImages") }).max(MAX_PROMPT_IMAGES, { error: () => tr("coreApi.ccImagesMax", { max: MAX_PROMPT_IMAGES }) }).default([]),
     files: PromptFiles.default([]),
   })
-  .refine((b) => b.text.length > 0 || b.images.length > 0 || b.files.length > 0, "보낼 내용이 없습니다");
+  .refine((b) => b.text.length > 0 || b.images.length > 0 || b.files.length > 0, { error: () => tr("coreApi.ccNothing") });
 const HANGUL = /[가-힣]/;
+/** 이 파일이 직접 단 까닭 글(지금 언어) — 영어판에서는 한글 검사로 못 가려서 함께 본다 */
+const ourPromptMessages = () =>
+  new Set([
+    tr("coreApi.ccNoText"),
+    tr("coreApi.ccTextMax", { max: MAX_PROMPT_CHARS.toLocaleString("en-US") }),
+    tr("coreApi.ccBadImages"),
+    tr("coreApi.ccImagesMax", { max: MAX_PROMPT_IMAGES }),
+    tr("coreApi.ccNothing"),
+  ]);
 
 /** 메모 저장 본문: base 는 불러온 때 sha256, null 이면 새로 만들기 */
 const MemoWriteBody = z.object({ name: MemoName, text: z.string().max(MEMO_MAX), base: Sha256.nullable() });
@@ -34,13 +44,13 @@ function clip(t: string | null): string | null {
 }
 /** 보내기 400 의 까닭 한 줄: 스키마에 적은 한국어 글을 쓰고, zod 기본 글(영어)이면 자리별 한국어로 */
 export function promptIssueMessage(issues: readonly { path: PropertyKey[]; message: string }[]): string {
-  const ko = issues.find((i) => HANGUL.test(i.message));
+  const ko = issues.find((i) => HANGUL.test(i.message) || ourPromptMessages().has(i.message));
   if (ko) return ko.message;
   const where = issues[0]?.path[0];
-  if (where === "images") return "사진 형식이 맞지 않습니다";
-  if (where === "files") return "첨부 파일 형식이 맞지 않습니다";
-  if (where === "text") return "보낼 글의 형식이 맞지 않습니다";
-  return "보낼 내용의 형식이 맞지 않습니다";
+  if (where === "images") return tr("coreApi.ccBadImages");
+  if (where === "files") return tr("coreApi.ccBadFiles");
+  if (where === "text") return tr("coreApi.ccBadText");
+  return tr("coreApi.ccBadContent");
 }
 /** content-disposition: inline/attachment + 한글 이름(filename* UTF-8, 옛 브라우저용 filename 은 ASCII 로 바꿈) */
 export function contentDisposition(name: string, download: boolean): string {
@@ -116,7 +126,7 @@ export function ccRoutes(deps: {
             replay = true;
           } else {
             backlog += text;
-            if (backlog.length > SHELL_BACKLOG) backlog = `\r\n\x1b[2m[출력이 너무 많아 앞부분을 건너뜀]\x1b[0m\r\n${backlog.slice(-SHELL_BACKLOG / 2)}`;
+            if (backlog.length > SHELL_BACKLOG) backlog = `\r\n\x1b[2m${tr("coreApi.shellSkipped")}\x1b[0m\r\n${backlog.slice(-SHELL_BACKLOG / 2)}`;
           }
         } else end = e;
         wake?.();
@@ -187,7 +197,7 @@ export function ccRoutes(deps: {
     const shellId = ShellId.safeParse(c.req.param("shellId"));
     const body = ShellInput.safeParse(await c.req.json().catch(() => null));
     if (!shellId.success || !body.success) return c.json({ error: "bad_request" }, 400);
-    return shells.input(c.req.param("host"), shellId.data, body.data.data) ? c.json({ ok: true }) : c.json({ ok: false, message: "셸 화면이 닫혔습니다" }, 409);
+    return shells.input(c.req.param("host"), shellId.data, body.data.data) ? c.json({ ok: true }) : c.json({ ok: false, message: tr("coreApi.shellClosed") }, 409);
   });
 
   app.post("/cc/shells/:host/:shellId/resize", async (c) => {
@@ -195,14 +205,14 @@ export function ccRoutes(deps: {
     const shellId = ShellId.safeParse(c.req.param("shellId"));
     const size = ShellSize.safeParse(await c.req.json().catch(() => null));
     if (!shellId.success || !size.success) return c.json({ error: "bad_request" }, 400);
-    return shells.resize(c.req.param("host"), shellId.data, size.data) ? c.json({ ok: true }) : c.json({ ok: false, message: "셸 화면이 닫혔습니다" }, 409);
+    return shells.resize(c.req.param("host"), shellId.data, size.data) ? c.json({ ok: true }) : c.json({ ok: false, message: tr("coreApi.shellClosed") }, 409);
   });
 
   app.delete("/cc/shells/:host/:shellId", (c) => {
     if (!shells) return c.json({ error: "not_found" }, 404);
     const shellId = ShellId.safeParse(c.req.param("shellId"));
     if (!shellId.success) return c.json({ error: "bad_request" }, 400);
-    return shells.kill(c.req.param("host"), shellId.data, "me") ? c.json({ ok: true }) : c.json({ ok: false, message: "relay 가 연결되어 있지 않습니다" }, 409);
+    return shells.kill(c.req.param("host"), shellId.data, "me") ? c.json({ ok: true }) : c.json({ ok: false, message: tr("coreApi.relayNotConnected") }, 409);
   });
 
   // 목록에는 마지막 요청·답을 앞 LIST_TEXT_MAX 자만 싣는다 — 자동 실행 세션의 긴 요청 원문 때문에 목록이 15MB 가 되어
@@ -251,7 +261,7 @@ export function ccRoutes(deps: {
     const { text, images, files } = parsed.data;
     // PDF(형식 이름이나 확장자)만 내용을 본다 — 다른 파일은 형식을 묻지 않는다
     const notPdf = files.find((f) => isPdfFile(f) && !isPdfData(f.data));
-    if (notPdf) return c.json({ error: "bad_request", message: `${notPdf.name}: PDF 파일이 아닙니다(내용이 %PDF- 로 시작하지 않음)` }, 400);
+    if (notPdf) return c.json({ error: "bad_request", message: tr("coreApi.notPdf", { name: notPdf.name }) }, 400);
     const r = await cc.sendPrompt(c.req.param("host"), c.req.param("sessionId"), text, "me", images, files);
     return r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -272,7 +282,7 @@ export function ccRoutes(deps: {
 
   app.post("/cc/sessions/:host/:sessionId/model", async (c) => {
     const parsed = ModelBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ ok: false, message: "모델은 opus·fable·sonnet·haiku 중 하나여야 합니다" }, 400);
+    if (!parsed.success) return c.json({ ok: false, message: tr("coreApi.badModel") }, 400);
     const r = await cc.setModel(c.req.param("host"), c.req.param("sessionId"), parsed.data.family, "me", parsed.data.label);
     return r.ok ? c.json({ ok: true, model: r.model, changed: r.changed }) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -289,7 +299,7 @@ export function ccRoutes(deps: {
   /** 호스트의 Claude Code 설치 판 올리기(11-12, npm -g). 사용자가 직접 누름 — 승인 없이, 감사 로그. 답 { ok, installed? }, 못 하면 409 */
   app.post("/cc/hosts/:host/claude/update", async (c) => {
     const host = HostName.safeParse(c.req.param("host"));
-    if (!host.success) return c.json({ ok: false, message: "호스트 이름이 맞지 않습니다" }, 400);
+    if (!host.success) return c.json({ ok: false, message: tr("coreApi.badHostName") }, 400);
     const r = await cc.updateInstall(host.data, "me");
     return r.ok ? c.json({ ok: true, ...(r.installed ? { installed: r.installed } : {}) }) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -300,7 +310,7 @@ export function ccRoutes(deps: {
    */
   app.post("/cc/sessions/:host/:sessionId/effort", async (c) => {
     const parsed = EffortBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ ok: false, message: "effort 는 low·medium·high·xhigh·max 중 하나여야 합니다" }, 400);
+    if (!parsed.success) return c.json({ ok: false, message: tr("coreApi.badEffort") }, 400);
     const r = await cc.setEffort(c.req.param("host"), c.req.param("sessionId"), parsed.data.level, "me");
     return r.ok ? c.json({ ok: true, level: r.level, changed: r.changed }) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -311,7 +321,7 @@ export function ccRoutes(deps: {
    */
   app.post("/cc/sessions/:host/:sessionId/mode", async (c) => {
     const parsed = ModeBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ ok: false, message: "모드는 auto·default·acceptEdits·plan 중 하나여야 합니다" }, 400);
+    if (!parsed.success) return c.json({ ok: false, message: tr("coreApi.badMode") }, 400);
     const r = await cc.setMode(c.req.param("host"), c.req.param("sessionId"), parsed.data.mode, "me");
     return r.ok ? c.json({ ok: true, mode: r.mode, changed: r.changed }) : c.json({ ok: false, message: r.error, ...(r.mode ? { mode: r.mode } : {}) }, 409);
   });
@@ -319,7 +329,7 @@ export function ccRoutes(deps: {
   /** 사용자가 웹에서 직접 바꾸는 세션 이름 — 확인 뒤 세션에 /rename 이름 을 보낸다(OTTO 카드와 같은 경로). 감사 로그에 남는다. */
   app.post("/cc/sessions/:host/:sessionId/rename", async (c) => {
     const parsed = RenameBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ ok: false, message: parsed.error.issues[0]?.message ?? "이름이 맞지 않습니다" }, 400);
+    if (!parsed.success) return c.json({ ok: false, message: parsed.error.issues[0]?.message ?? tr("coreApi.badName") }, 400);
     const r = await cc.renameSession(c.req.param("host"), c.req.param("sessionId"), parsed.data.name, "me");
     return r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.error }, 409);
   });
@@ -371,7 +381,7 @@ export function ccRoutes(deps: {
     const sessionId = c.req.param("sessionId");
     if (!host.success || !SESSION_ID_RE.test(sessionId)) return c.json({ error: "bad_request" }, 400);
     const items = cc.timeline(host.data, sessionId);
-    return items ? c.json({ items }) : c.json({ error: "not_found", message: "세션을 찾을 수 없습니다" }, 404);
+    return items ? c.json({ items }) : c.json({ error: "not_found", message: tr("coreApi.sessionNotFound") }, 404);
   });
 
   /** 상황 「했음」(2026-12-01): 그 세션의 지금 상황을 「다음 할 일」에서 뺀다(세션이 새로 답하면 새 상황이 다시 뜬다) */
@@ -379,7 +389,7 @@ export function ccRoutes(deps: {
     const host = HostName.safeParse(c.req.param("host"));
     const sessionId = c.req.param("sessionId");
     if (!host.success || !SESSION_ID_RE.test(sessionId)) return c.json({ error: "bad_request" }, 400);
-    return cc.markSituationDone(host.data, sessionId) ? c.json({ ok: true }) : c.json({ error: "not_found", message: "이 세션의 상황이 없습니다" }, 404);
+    return cc.markSituationDone(host.data, sessionId) ? c.json({ ok: true }) : c.json({ error: "not_found", message: tr("coreApi.noSituation") }, 404);
   });
 
   /**
@@ -454,14 +464,14 @@ export function ccRoutes(deps: {
   app.put("/cc/sessions/:host/:sessionId/memos/file", async (c) => {
     const t = docsTarget(c);
     const body = MemoWriteBody.safeParse(await c.req.json().catch(() => null));
-    if (!t || !body.success) return c.json({ error: "bad_request", message: "메모 이름이나 글의 형식이 맞지 않습니다" }, 400);
+    if (!t || !body.success) return c.json({ error: "bad_request", message: tr("coreApi.badMemo") }, 400);
     return memoOut(c, t.host, cc.memo(t.host, t.sessionId, { op: "write", ...body.data }, "me"));
   });
   /** 메모 이름 바꾸기 → { status: "ok", name } | exists | missing | denied */
   app.post("/cc/sessions/:host/:sessionId/memos/rename", async (c) => {
     const t = docsTarget(c);
     const body = MemoRenameBody.safeParse(await c.req.json().catch(() => null));
-    if (!t || !body.success) return c.json({ error: "bad_request", message: "새 이름은 .md 로 끝나고 / \\ : 없이 100자까지입니다" }, 400);
+    if (!t || !body.success) return c.json({ error: "bad_request", message: tr("coreApi.badMemoName") }, 400);
     return memoOut(c, t.host, cc.memo(t.host, t.sessionId, { op: "rename", ...body.data }, "me"));
   });
   /** 메모 휴지통으로(.momo/memos/.trash — 지우지 않음) → { status: "ok" } | missing | denied */
@@ -525,9 +535,9 @@ export function ccRoutes(deps: {
   /** 호스트 추가: 토큰은 이 응답에서 한 번만 보인다(DB 에는 해시만) */
   app.post("/cc/hosts", async (c) => {
     const parsed = HostBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: "bad_request", message: "호스트 이름은 영문 소문자·숫자·- (32자 이내)" }, 400);
+    if (!parsed.success) return c.json({ error: "bad_request", message: tr("coreApi.hostNameRule") }, 400);
     const token = newRelayToken();
-    if (!repo.createHost(parsed.data.name, hashToken(token))) return c.json({ error: "exists", message: "이미 있는 호스트 이름입니다" }, 409);
+    if (!repo.createHost(parsed.data.name, hashToken(token))) return c.json({ error: "exists", message: tr("coreApi.hostExists") }, 409);
     repo.audit("me", "relay.host_added", parsed.data.name, {});
     bus.publish("cc.host_updated", { host: parsed.data.name, connected: false });
     return c.json({ name: parsed.data.name, token }, 201);

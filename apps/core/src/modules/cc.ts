@@ -63,6 +63,7 @@ export function createCcModule(): OttoModule {
     setup(ctx) {
       const { cfg, repo, bus, approvals, push, services, log } = ctx;
       const agent = services.get("agent");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!agent) throw new Error("cc 모듈은 agent 모듈 뒤에 와야 한다(도구 레지스트리)");
       const policy = new CcPolicyFile(cfg.ccPolicyFile);
       const hub = new RelayHub(repo, log);

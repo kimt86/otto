@@ -15,6 +15,7 @@ import { byStart, recordCalItems, recordEventRows, type RecordCalItem } from "..
 import { BriefingService, type EventLine } from "../rhythm/briefing.ts";
 import { CoachTurnWriter } from "../rhythm/coach-writer.ts";
 import { hasBrain } from "../brain/router.ts";
+import { t as tr } from "../i18n.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -34,7 +35,7 @@ export function kstHhmm(t: { date?: string | null | undefined; dateTime?: string
 export function eventLines(items: CalItem[]): EventLine[] {
   return items
     .filter((e) => e.status !== "cancelled")
-    .map((e) => ({ start: kstHhmm(e.start), end: kstHhmm(e.end), title: (e.summary ?? "").trim() || "(제목 없음)" }));
+    .map((e) => ({ start: kstHhmm(e.start), end: kstHhmm(e.end), title: (e.summary ?? "").trim() || tr("coreApi.untitled") }));
 }
 
 /** 그날(한국) 0시~다음 날 0시 */
@@ -60,6 +61,7 @@ export async function dayEventLines(
   }
   let google: CalItem[];
   try {
+    // i18n-ignore — 내부 오류 — 브리핑 재료 쪽 로그
     if (!src.google) throw new Error("Google 연결 없음");
     const { from, to } = dayRange(day);
     google = await src.google(from, to, 20);
@@ -77,6 +79,7 @@ export function createBriefingsModule(): OttoModule {
     setup(ctx) {
       const { services, repo } = ctx;
       const rhythm = services.get("rhythm");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!rhythm) throw new Error("briefings 모듈은 rhythm 모듈 뒤에 와야 한다");
       const googleEvents = () => {
         const g = services.get("google");

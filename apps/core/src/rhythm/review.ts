@@ -10,6 +10,7 @@
 //  - 놓친 지난 기간(G3-1): pending() — 주·월 각각 바로 앞 기간이 끝났는데 안 끝냈으면(돌아보기 줄이 있거나 그 기간 목표가 있으면) 알린다.
 import { localDay, wallClock } from "@otto/shared/tz";
 import { amountKind, sentenceTopic, topicParticle, toParticle, withUnit } from "./amount.ts";
+import { language, t } from "../i18n.ts";
 import { createHash } from "node:crypto";
 import type { Repo } from "../db/repo.ts";
 import { addDays } from "../notify/policy.ts";
@@ -21,7 +22,17 @@ export type ReviewLevel = "week" | "month";
 export const REVIEW_LEVELS: ReviewLevel[] = ["week", "month"];
 export type Choice = "carry" | "shrink" | "drop";
 export const CHOICES: Choice[] = ["carry", "shrink", "drop"];
-export const CHOICE_LABEL: Record<Choice, string> = { carry: "이어가기", shrink: "줄이기", drop: "내려놓기" };
+export const CHOICE_LABEL: Record<Choice, string> = {
+  get carry() {
+    return t("coreNotify.choiceCarry");
+  },
+  get shrink() {
+    return t("coreNotify.choiceShrink");
+  },
+  get drop() {
+    return t("coreNotify.choiceDrop");
+  },
+};
 const CHOICE_STATUS: Record<Choice, GoalStatus> = { carry: "carried", shrink: "shrunk", drop: "dropped" };
 
 /** 보관을 권하는 조용한 날 수(월 돌아보기) */
@@ -33,18 +44,42 @@ export const NOTE_MAX = 1000;
 
 /** 돌아보기에서 세는 기록(「한 것」·위 목표에 닿았나) */
 const RECORD_SOURCES: { source: SourceId; label: string }[] = [
-  { source: "workout", label: "운동" },
-  { source: "diary", label: "일기" },
-  { source: "reading", label: "다 읽은 책" },
-  { source: "expense", label: "가계부 지출" },
-  { source: "videos", label: "영상 글" },
+  { source: "workout", get label() { return t("coreNotify.recWorkout"); } },
+  { source: "diary", get label() { return t("coreNotify.recDiary"); } },
+  { source: "reading", get label() { return t("coreNotify.recReading"); } },
+  { source: "expense", get label() { return t("coreNotify.recExpense"); } },
+  { source: "videos", get label() { return t("coreNotify.recVideos"); } },
 ];
 
 const UPPER: Record<ReviewLevel, Level[]> = { week: ["month", "year"], month: ["year"] };
-const PERIOD_WORD: Record<ReviewLevel, string> = { week: "이번 주", month: "이번 달" };
-const PAST_WORD: Record<ReviewLevel, string> = { week: "그 주", month: "그 달" };
-const NEXT_WORD: Record<ReviewLevel, string> = { week: "다음 주", month: "다음 달" };
-const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+const PERIOD_WORD: Record<ReviewLevel, string> = {
+  get week() {
+    return t("coreNotify.reviewThisWeek");
+  },
+  get month() {
+    return t("coreNotify.reviewThisMonth");
+  },
+};
+const PAST_WORD: Record<ReviewLevel, string> = {
+  get week() {
+    return t("coreNotify.pastWeek");
+  },
+  get month() {
+    return t("coreNotify.pastMonth");
+  },
+};
+const NEXT_WORD: Record<ReviewLevel, string> = {
+  get week() {
+    return t("coreNotify.nextWeek");
+  },
+  get month() {
+    return t("coreNotify.nextMonth");
+  },
+};
+/** 요일 이름(0 = 일요일) — 「월요일」·「Monday」 */
+const weekdayLong = (dow: number): string => t("coreNotify.weekdaysLong").split(",")[dow] ?? "";
+/** 한국어 조사(은/는·으로/로) — 영어에서는 붙이지 않는다 */
+const ko = (particle: string): string => (language() === "ko" ? particle : "");
 
 export interface MissedGoal {
   id: string;
@@ -180,30 +215,44 @@ const kstDayOf = (iso: string) => localDay(Date.parse(iso));
 const weekdayOfIso = (iso: string) => wallClock(Date.parse(iso)).getUTCDay();
 /** today 에서 기간 마지막 날까지 남은 날(마지막 날·지난 기간은 0) */
 export const daysLeftOf = (today: string, end: string) => Math.max(0, Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000));
-const LAST_DAY: Record<ReviewLevel, string> = { week: "일요일", month: "말일" };
+const LAST_DAY: Record<ReviewLevel, string> = {
+  get week() {
+    return t("coreNotify.lastDayWeek");
+  },
+  get month() {
+    return t("coreNotify.lastDayMonth");
+  },
+};
 /** 「이번 주는」·「이번 달은」 */
-const PERIOD_TOPIC: Record<ReviewLevel, string> = { week: "이번 주는", month: "이번 달은" };
+const PERIOD_TOPIC: Record<ReviewLevel, string> = {
+  get week() {
+    return t("coreNotify.topicWeek");
+  },
+  get month() {
+    return t("coreNotify.topicMonth");
+  },
+};
 
 /** 중간 보기의 못 이룬 목표: 권하는 선택 없이 남은 날만 */
 function earlyMissed(progress: string, daysLeft: number): Pick<MissedGoal, "recommend" | "why" | "shrinkTo" | "choices"> {
-  return { recommend: "carry", why: `${progress} — 아직 ${daysLeft}일 남았어요.`, shrinkTo: null, choices: [] };
+  return { recommend: "carry", why: t("coreNotify.whyEarly", { progress, count: daysLeft }), shrinkTo: null, choices: [] };
 }
 
 /** 못 이룬 목표의 권하는 선택 */
 export function recommendFor(g: Goal): Pick<MissedGoal, "recommend" | "why" | "shrinkTo" | "choices"> {
-  if (g.progress.kind === "check") return { recommend: "carry", why: "셀 수 없는 목표라 한 번 더 이어가 보거나 내려놓아요.", shrinkTo: null, choices: ["carry", "drop"] };
+  if (g.progress.kind === "check") return { recommend: "carry", why: t("coreNotify.whyCheck"), shrinkTo: null, choices: ["carry", "drop"] };
   const p = g.progress;
-  if (p.direction === "atMost") return { recommend: "carry", why: "상한 목표는 한 기간 더 지켜봐요.", shrinkTo: null, choices: ["carry", "drop"] };
+  if (p.direction === "atMost") return { recommend: "carry", why: t("coreNotify.whyAtMost"), shrinkTo: null, choices: ["carry", "drop"] };
   const target = p.target;
   const current = p.current ?? 0;
   const shrinkTo = target >= 2 ? Math.max(1, Math.min(target - 1, Math.max(current, Math.ceil(target * 0.75)))) : null;
   const choices: Choice[] = shrinkTo !== null ? ["carry", "shrink", "drop"] : ["carry", "drop"];
   const { word: unit } = amountKind(g.measure);
   const ratio = p.current === null ? null : current / target;
-  if (ratio === null) return { recommend: "carry", why: "셀 수 없었어요 — 그대로 이어가요.", shrinkTo, choices };
-  if (ratio >= 0.75) return { recommend: "carry", why: `${p.text} — 거의 닿았어요. 그대로 이어가요.`, shrinkTo, choices };
-  if (ratio < 0.25 && g.source) return { recommend: "drop", why: `${p.text} — 이어 온 목표인데 또 거의 못 했어요. 내려놓고 다른 것에 힘을 써요.`, shrinkTo, choices };
-  if (shrinkTo !== null) return { recommend: "shrink", why: `${p.text} — ${withUnit(target, unit)}${topicParticle(unit)} 버거웠어요. ${withUnit(shrinkTo, unit)}${toParticle(unit)} 줄여 이어가요.`, shrinkTo, choices };
+  if (ratio === null) return { recommend: "carry", why: t("coreNotify.whyUncounted"), shrinkTo, choices };
+  if (ratio >= 0.75) return { recommend: "carry", why: t("coreNotify.whyAlmost", { text: p.text }), shrinkTo, choices };
+  if (ratio < 0.25 && g.source) return { recommend: "drop", why: t("coreNotify.whyDrop", { text: p.text }), shrinkTo, choices };
+  if (shrinkTo !== null) return { recommend: "shrink", why: t("coreNotify.whyShrink", { text: p.text, target: withUnit(target, unit), topic: ko(topicParticle(unit)), to: withUnit(shrinkTo, unit), toP: ko(toParticle(unit)) }), shrinkTo, choices };
   return { recommend: ratio < 0.25 ? "drop" : "carry", why: `${p.text}.`, shrinkTo, choices };
 }
 
@@ -235,7 +284,7 @@ export class ReviewService {
 
   private plan(): PlanStore {
     const p = this.d.plan();
-    if (!p) throw new ReviewError("unavailable", "계획이 연결되지 않았어요");
+    if (!p) throw new ReviewError("unavailable", t("coreNotify.planUnavailable"));
     return p;
   }
 
@@ -252,7 +301,7 @@ export class ReviewService {
     const missedGoals = goals.filter((g) => decisions.goals[g.id] || (g.status === "active" && !achieved(g)));
     const missed: MissedGoal[] = missedGoals.map((g) => {
       const p = g.progress;
-      const progress = p.kind === "check" ? (p.done ? "끝냄" : "체크 전") : p.text;
+      const progress = p.kind === "check" ? (p.done ? t("coreNotify.goalDone") : t("coreNotify.goalUnchecked")) : p.text;
       return {
         id: g.id,
         text: g.text,
@@ -294,7 +343,7 @@ export class ReviewService {
     const draft: ReviewDraft = {
       level,
       period,
-      done: { goals: doneGoals.map((g) => ({ id: g.id, text: g.text, progress: g.progress.kind === "check" ? "끝냄" : g.progress.text })), todos: todos.length, todoTitles: todos.slice(-5).map((t) => t.title), records },
+      done: { goals: doneGoals.map((g) => ({ id: g.id, text: g.text, progress: g.progress.kind === "check" ? t("coreNotify.goalDone") : g.progress.text })), todos: todos.length, todoTitles: todos.slice(-5).map((x) => x.title), records },
       missed,
       next,
       learnings,
@@ -345,11 +394,11 @@ export class ReviewService {
     const total = todos.length + recordCount;
     const flagged = total > 0 && touched === 0;
     const where = UPPER[level].map((l) => LEVEL_LABEL[l]).join("·");
-    const what = [todos.length && `끝낸 할 일 ${todos.length}개`, recordCount && `기록 ${recordCount}개`].filter(Boolean).join("·");
+    const what = [todos.length && t("coreNotify.untouchedTodos", { count: todos.length }), recordCount && t("coreNotify.untouchedRecords", { count: recordCount })].filter(Boolean).join(t("coreNotify.listJoin"));
     const line = flagged
       ? upper.length
-        ? `${PERIOD_WORD[level]} ${what}가 어느 위 목표(${where})에도 닿지 않았어요.`
-        : `${PERIOD_WORD[level]} ${what}가 있었지만 위 목표(${where})가 없어 어디에도 닿지 않았어요.`
+        ? t("coreNotify.untouchedUpper", { period: PERIOD_WORD[level], what, where })
+        : t("coreNotify.untouchedNoUpper", { period: PERIOD_WORD[level], what, where })
       : null;
     return { flagged, todos: todos.length, records: recordCount, touched, upperGoals: upper.length, line };
   }
@@ -359,14 +408,14 @@ export class ReviewService {
     const out: string[] = [];
     if (todos.length >= 3) {
       const by = new Array<number>(7).fill(0);
-      for (const t of todos) by[weekdayOfIso(t.done_at)]!++;
+      for (const x of todos) by[weekdayOfIso(x.done_at)]!++;
       const max = Math.max(...by);
       const top = by.flatMap((n, i) => (n === max ? [i] : []));
-      if (top.length === 1) out.push(`할 일을 가장 많이 끝낸 요일은 ${WEEKDAY[top[0]!]}요일이에요(${word} ${max}개).`);
+      if (top.length === 1) out.push(t("coreNotify.learnTopDay", { day: weekdayLong(top[0]!), word, max }));
     }
     const slow = missed.find((m) => m.measurable && m.current !== null && m.target !== null && m.current > 0 && m.current < m.target);
-    if (slow) out.push(`「${slow.text}」${sentenceTopic(slow.text, slow.unit)} ${word} ${withUnit(slow.current!, slow.unit)}에 그쳤어요 — 지금 속도는 ${withUnit(slow.current!, slow.unit)} 안팎이에요.`);
-    if (out.length < MAX_LEARNINGS && goals.length) out.push(`${word} 목표 ${goals.length}개 중 ${doneCount}개를 이뤘어요.`);
+    if (slow) out.push(t("coreNotify.learnSlow", { goal: slow.text, topic: ko(sentenceTopic(slow.text, slow.unit)), word, cur: withUnit(slow.current!, slow.unit) }));
+    if (out.length < MAX_LEARNINGS && goals.length) out.push(t("coreNotify.learnGoals", { word, total: goals.length, done: doneCount }));
     return out.slice(0, MAX_LEARNINGS);
   }
 
@@ -397,7 +446,7 @@ export class ReviewService {
   /** 중간 보기면 conflict — 마지막 날부터 할 수 있는 일(고르기·저장·끝내기) */
   private mustBeOver(r: Review, what: string): void {
     if (!r.early || r.status === "done") return;
-    throw new ReviewError("conflict", `${PERIOD_TOPIC[r.level]} 아직 ${r.daysLeft}일 남았어요 — 끝나는 날(${LAST_DAY[r.level]}) 저녁부터 ${what} 수 있어요`);
+    throw new ReviewError("conflict", t("coreNotify.reviewNotOver", { topic: PERIOD_TOPIC[r.level], count: r.daysLeft, last: LAST_DAY[r.level], what }));
   }
 
   /** 끝났는데 안 끝낸 바로 앞 기간(주·월 각각 하나) — 그 기간 돌아보기 줄이 있거나 목표가 있었을 때만 */
@@ -446,7 +495,7 @@ export class ReviewService {
 
   private must(id: number): Review {
     const r = this.get(id);
-    if (!r) throw new ReviewError("not_found", "없는 돌아보기예요");
+    if (!r) throw new ReviewError("not_found", t("coreNotify.reviewNotFound"));
     return r;
   }
 
@@ -467,19 +516,19 @@ export class ReviewService {
   async decide(id: number, goalId: string, input: { choice: unknown; target?: unknown }, actor = "me"): Promise<{ review: Review; goal: Goal; next: Goal | null }> {
     const review = this.must(id);
     const plan = this.plan();
-    this.mustBeOver(review, "고를");
+    this.mustBeOver(review, t("coreNotify.whatChoose"));
     const choice = input.choice as Choice;
-    if (!CHOICES.includes(choice)) throw new ReviewError("invalid", "choice 는 carry·shrink·drop");
+    if (!CHOICES.includes(choice)) throw new ReviewError("invalid", t("coreNotify.reviewBadChoice"));
     const goal = plan.get(goalId);
-    if (!goal || goal.level !== review.level || goal.periodStart !== review.periodStart) throw new ReviewError("not_found", "이 돌아보기의 목표가 아니에요");
+    if (!goal || goal.level !== review.level || goal.periodStart !== review.periodStart) throw new ReviewError("not_found", t("coreNotify.reviewNotGoal"));
     const had = review.decisions.goals[goalId];
     if (had) {
-      if (had.choice !== choice) throw new ReviewError("conflict", `이미 ${CHOICE_LABEL[had.choice]}를 골랐어요`);
+      if (had.choice !== choice) throw new ReviewError("conflict", t("coreNotify.reviewAlreadyChose", { choice: CHOICE_LABEL[had.choice] }));
       return { review, goal, next: had.nextId ? plan.get(had.nextId) : null };
     }
-    if (goal.status !== "active") throw new ReviewError("conflict", "이미 끝난 목표예요");
+    if (goal.status !== "active") throw new ReviewError("conflict", t("coreNotify.reviewGoalEnded"));
     const rec = recommendFor(goal);
-    if (!rec.choices.includes(choice)) throw new ReviewError("invalid", `이 목표는 ${CHOICE_LABEL[choice]}를 할 수 없어요`);
+    if (!rec.choices.includes(choice)) throw new ReviewError("invalid", t("coreNotify.reviewCantChoose", { choice: CHOICE_LABEL[choice] }));
 
     let target: number | undefined;
     let next: Goal | null = null;
@@ -488,11 +537,11 @@ export class ReviewService {
       let text = goal.text;
       if (choice === "shrink") {
         const m = goal.measure as CountMeasure;
-        const t = input.target === undefined ? rec.shrinkTo : Number(input.target);
-        if (t === null || !Number.isInteger(t) || t < 1 || t >= m.target) throw new ReviewError("invalid", `줄인 목표값은 1 이상 ${m.target} 아래 정수예요`);
-        target = t;
-        measure = { ...m, target: t };
-        text = shrinkText(goal.text, m.target, t);
+        const to = input.target === undefined ? rec.shrinkTo : Number(input.target);
+        if (to === null || !Number.isInteger(to) || to < 1 || to >= m.target) throw new ReviewError("invalid", t("coreNotify.reviewShrinkRange", { target: m.target }));
+        target = to;
+        measure = { ...m, target: to };
+        text = shrinkText(goal.text, m.target, to);
       }
       const date = addDays(goal.periodEnd, 1);
       const source: GoalSource = choice === "carry" ? "carried" : "shrunk";
@@ -517,13 +566,13 @@ export class ReviewService {
   saveLearning(id: number, key: string): { review: Review; factId: number; created: boolean } {
     const review = this.must(id);
     const had = review.decisions.learnings[key];
-    if (!had) this.mustBeOver(review, "저장할");
+    if (!had) this.mustBeOver(review, t("coreNotify.whatSave"));
     if (had) return { review, factId: had.factId, created: false };
     const l = review.draft.learnings.find((x) => x.key === key);
-    if (!l) throw new ReviewError("not_found", "없는 알게 된 것이에요");
+    if (!l) throw new ReviewError("not_found", t("coreNotify.reviewLearnNotFound"));
     const facts = this.d.facts();
-    if (!facts) throw new ReviewError("unavailable", "기억이 연결되지 않았어요");
-    const f = facts.remember({ kind: "other", subject: `${LEVEL_LABEL[review.level]} 돌아보기`, text: l.text, sourceType: "plan_review", sourceId: `${id}:${key}` }, "me");
+    if (!facts) throw new ReviewError("unavailable", t("coreNotify.memoryUnavailable"));
+    const f = facts.remember({ kind: "other", subject: t("coreNotify.reviewSubject", { level: LEVEL_LABEL[review.level] }), text: l.text, sourceType: "plan_review", sourceId: `${id}:${key}` }, "me");
     const fresh = this.must(id).decisions;
     fresh.learnings[key] = { factId: f.id, text: l.text };
     this.saveDecisions(id, fresh);
@@ -534,9 +583,9 @@ export class ReviewService {
   finish(id: number, note: unknown, actor = "me"): Review {
     const review = this.must(id);
     if (review.status === "done") return review;
-    this.mustBeOver(review, "끝낼");
+    this.mustBeOver(review, t("coreNotify.whatFinish"));
     const text = typeof note === "string" ? note.trim() : "";
-    if (text.length > NOTE_MAX) throw new ReviewError("invalid", `한두 마디는 ${NOTE_MAX}자까지예요`);
+    if (text.length > NOTE_MAX) throw new ReviewError("invalid", t("coreNotify.reviewNoteMax", { max: NOTE_MAX }));
     const fresh = this.open(review.level, review.periodStart);
     const plan = this.plan();
     for (const g of fresh.draft.done.goals) {
@@ -586,19 +635,26 @@ export interface SlotSummary {
 export function rulesBody(d: ReviewDraft): string {
   const w = PERIOD_WORD[d.level];
   const out: string[] = [];
-  if (d.early) out.push(`중간 보기: ${PERIOD_TOPIC[d.level]} 아직 ${d.daysLeft ?? 0}일 남았어요.`);
+  if (d.early) out.push(t("coreNotify.rbEarly", { topic: PERIOD_TOPIC[d.level], count: d.daysLeft ?? 0 }));
   const recs = d.done.records.map((r) => `${r.label} ${r.count}`).join("·");
-  out.push(`${w} 한 것: 이룬 목표 ${d.done.goals.length}개, 끝낸 할 일 ${d.done.todos}개${recs ? `, 기록 ${recs}` : ""}.`);
-  if (d.missed.length && d.early) out.push(`아직 못 이룬 것: ${d.missed.map((m) => `「${m.text}」 ${m.progress}`).join(", ")}.`);
-  else if (d.missed.length) out.push(`못 한 것: ${d.missed.map((m) => `「${m.text}」 ${m.progress} → ${CHOICE_LABEL[m.decided?.choice ?? m.recommend]}`).join(", ")}.`);
-  if (d.next.length) out.push(`${NEXT_WORD[d.level]} 목표 제안: ${d.next.map((n) => `「${n.text}」`).join(", ")}.`);
+  out.push(t("coreNotify.rbDone", { period: w, goals: d.done.goals.length, todos: d.done.todos, recs: recs ? t("coreNotify.rbRecs", { recs }) : "" }));
+  if (d.missed.length && d.early) out.push(t("coreNotify.rbMissedEarly", { list: d.missed.map((m) => `${t("coreNotify.quote", { text: m.text })} ${m.progress}`).join(", ") }));
+  else if (d.missed.length) out.push(t("coreNotify.rbMissed", { list: d.missed.map((m) => `${t("coreNotify.quote", { text: m.text })} ${m.progress} → ${CHOICE_LABEL[m.decided?.choice ?? m.recommend]}`).join(", ") }));
+  if (d.next.length) out.push(t("coreNotify.rbNext", { next: NEXT_WORD[d.level], list: d.next.map((n) => t("coreNotify.quote", { text: n.text })).join(", ") }));
   if (d.untouched.line) out.push(d.untouched.line);
-  if (d.archive.length) out.push(`${d.archive.map((p) => `${p.name}(${p.quietDays}일 조용)`).join(", ")} — 보관할까요?`);
-  for (const l of d.learnings) out.push(`알게 된 것: ${l.text}`);
+  if (d.archive.length) out.push(t("coreNotify.rbArchive", { list: d.archive.map((p) => t("coreNotify.rbQuiet", { name: p.name, count: p.quietDays })).join(", ") }));
+  for (const l of d.learnings) out.push(t("coreNotify.rbLearning", { text: l.text }));
   return out.join("\n");
 }
 
-const TITLE: Record<ReviewLevel, string> = { week: "주 돌아보기", month: "월 돌아보기" };
+const TITLE: Record<ReviewLevel, string> = {
+  get week() {
+    return t("coreNotify.reviewTitleWeek");
+  },
+  get month() {
+    return t("coreNotify.reviewTitleMonth");
+  },
+};
 
 function view(r: Row, today: string): Review {
   const daysLeft = daysLeftOf(today, r.period_end);

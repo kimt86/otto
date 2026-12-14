@@ -1,3 +1,4 @@
+// i18n-ignore-file — 운영자가 서버 터미널에서 돌리는 CLI 글
 // 자체 로그인 비밀번호 다시 정하기(O-51 ②-1) — 비밀번호를 잊은 사람이 서버에서 직접 돌린다(메일 길 없음).
 //   pnpm otto:reset-password                     새 비밀번호를 두 번 묻는다(화면에 안 보임)
 //   pnpm otto:reset-password --remove-passkeys   패스키도 모두 지운다(잃어버린 기기)

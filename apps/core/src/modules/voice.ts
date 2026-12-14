@@ -12,11 +12,13 @@ import { agentDirs, childEnv } from "../agent/runtime.ts";
 import type { CoreCtx, OttoModule } from "../core.ts";
 import { interpret, readInput, SYSTEM, type AskFn } from "../voice/interpret.ts";
 import { hasBrain } from "../brain/router.ts";
+import { t } from "../i18n.ts";
 
 /** 한 번 묻기 최대 시간 — 넘으면 「모름」(측정 최대 2.1초 + 새 세션 여는 여유) */
 export const INTERPRET_TIMEOUT_MS = 4_000;
 /** 이만큼 물으면 새 세션(앞 물음이 문맥으로 쌓여 느려지고 흐려지지 않게 — 12번이면 11/12·중앙값 1.3초, 4번이면 12/12·1.2초) */
 export const OPEN_MAX_ASKS = 4;
+// i18n-ignore — 모델 지시문(데우기)
 const WARM = '말: "준비"\n{"do":"none"} 로만 답하세요';
 
 export interface VoiceAsker {
@@ -55,9 +57,9 @@ export function createVoiceModule(o: { asker?: (ctx: CoreCtx) => VoiceAsker | nu
         });
         app.post("/voice/interpret", async (c) => {
           const x = readInput(await c.req.json().catch(() => null));
-          if (!x) return c.json({ error: "bad_request", message: "말이 없습니다" }, 400);
+          if (!x) return c.json({ error: "bad_request", message: t("coreApi.asideNoText") }, 400);
           const a = askerOf(ctx);
-          if (!a) return c.json({ error: "no_model", message: "모델 열쇠가 없습니다" }, 409);
+          if (!a) return c.json({ error: "no_model", message: t("coreApi.noModelKey") }, 409);
           const started = Date.now();
           try {
             const r = await interpret(x, a.ask);
@@ -67,7 +69,7 @@ export function createVoiceModule(o: { asker?: (ctx: CoreCtx) => VoiceAsker | nu
             const timeout = e instanceof TimeoutError;
             ctx.repo.audit("me", "voice.interpret", "model", { chars: x.text.length, targets: x.targets.length, do: timeout ? "timeout" : "error", ms: Date.now() - started });
             if (!timeout) ctx.log(`음성 조작 풀기 실패: ${e instanceof ModelError ? e.message : String(e).slice(0, 120)}`);
-            return c.json({ do: "none", why: timeout ? "답이 늦음" : "모델이 답하지 못함" });
+            return c.json({ do: "none", why: timeout ? t("coreApi.voiceSlow") : t("coreApi.voiceNoAnswer") });
           }
         });
         return app;

@@ -39,6 +39,7 @@ export interface ServiceMap {}
 export class Services {
   private readonly m = new Map<string, unknown>();
   provide<K extends keyof ServiceMap>(name: K, value: ServiceMap[K]): void {
+    // i18n-ignore — 내부 불변식(로그)
     if (this.m.has(name as string)) throw new Error(`서비스 중복 등록: ${String(name)}`);
     this.m.set(name as string, value);
   }
@@ -138,8 +139,10 @@ export const LOOPBACK = "127.0.0.1";
 
 /** 시작 전 안전 검사. 어기면 던진다(core 가 뜨지 않음) */
 export function checkStartup(cfg: Config): void {
+  // i18n-ignore — 운영 설정 오류(로그)
   if (cfg.bindHost !== LOOPBACK) throw new Error(`바인드 주소는 ${LOOPBACK} 만 받는다(바깥 노출은 cloudflared 만): ${cfg.bindHost}`);
   if ((cfg.access.mode === "off" || cfg.auth.mode === "off") && !(cfg.bindHost === LOOPBACK && cfg.testMode)) {
+    // i18n-ignore — 운영 설정 오류(로그)
     throw new Error("OTTO_ACCESS=off 는 바인드 127.0.0.1 + 시험 모드(OTTO_TEST_MODE=1)에서만 받는다");
   }
 }
@@ -185,6 +188,7 @@ export async function buildCore(o: CoreOptions = {}): Promise<Core> {
   const modules = o.modules ?? [];
   const names = new Set<string>();
   for (const m of modules) {
+    // i18n-ignore — 내부 불변식(로그)
     if (names.has(m.name)) throw new Error(`모듈 이름 중복: ${m.name}`);
     names.add(m.name);
   }

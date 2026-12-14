@@ -12,6 +12,7 @@
 import { Hono, type Context } from "hono";
 import type { CustomStore } from "../records/custom.ts";
 import { RecordError } from "../records/store.ts";
+import { t } from "../i18n.ts";
 
 function fail(c: Context, e: unknown) {
   if (e instanceof RecordError) {
@@ -24,7 +25,7 @@ function fail(c: Context, e: unknown) {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const idOf = (s: string | undefined): number => {
   const n = Number(s);
-  if (!Number.isInteger(n) || n <= 0) throw new RecordError("not_found", "번호가 잘못됐어요");
+  if (!Number.isInteger(n) || n <= 0) throw new RecordError("not_found", t("coreApi.badNumber"));
   return n;
 };
 
@@ -38,7 +39,7 @@ export function customRoutes(store: CustomStore): Hono {
   const app = new Hono();
   const body = async (c: Context) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) throw new RecordError("invalid", "JSON 몸이 필요해요");
+    if (!isObj(b)) throw new RecordError("invalid", t("coreApi.needJsonBody"));
     return b;
   };
 
@@ -95,7 +96,7 @@ export function customRoutes(store: CustomStore): Hono {
     try {
       const q = c.req.query();
       const line = q.line ? Number(q.line) : undefined;
-      if (line !== undefined && !(Number.isInteger(line) && line > 0)) return c.json({ error: "invalid", message: "line 은 줄 번호" }, 400);
+      if (line !== undefined && !(Number.isInteger(line) && line > 0)) return c.json({ error: "invalid", message: t("coreApi.lineIsLineNo") }, 400);
       const rows = store.listRows(idOf(c.req.param("id")), {
         ...(q.from ? { from: q.from } : {}),
         ...(q.to ? { to: q.to } : {}),

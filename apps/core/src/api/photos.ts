@@ -11,6 +11,7 @@
 // (주소에 그대로 쓴 /api/photos/../../etc 는 URL 해석이 라우팅 전에 /etc 로 접어 이 경로까지 오지 않는다 — 사진 폴더 밖을 내주지 않는 것은 같다)
 import { Hono, type Context } from "hono";
 import { PhotoError, type PhotoStore } from "../photos/store.ts";
+import { t } from "../i18n.ts";
 
 const STATUS: Record<PhotoError["code"], 400 | 404 | 413 | 415> = { invalid: 400, bad_path: 400, not_found: 404, too_large: 413, unsupported: 415 };
 
@@ -20,7 +21,7 @@ function fail(c: Context, e: unknown) {
 }
 
 const ID_RE = /^[1-9]\d{0,15}$/;
-const badPath = (c: Context) => c.json({ error: "bad_path", message: "사진 경로가 아니에요" }, 400);
+const badPath = (c: Context) => c.json({ error: "bad_path", message: t("coreApi.notPhotoPath") }, 400);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -42,7 +43,7 @@ export function photoRoutes(photos: PhotoStore): Hono {
   app.get("/photos", (c) => {
     const q = c.req.query();
     const recordId = q.recordId ? Number(q.recordId) : undefined;
-    if (recordId !== undefined && !(Number.isInteger(recordId) && recordId > 0)) return c.json({ error: "invalid", message: "recordId 는 줄 번호" }, 400);
+    if (recordId !== undefined && !(Number.isInteger(recordId) && recordId > 0)) return c.json({ error: "invalid", message: t("coreApi.recordIdIsLineNo") }, 400);
     return c.json({
       photos: photos.list({
         ...(q.recordKind ? { recordKind: q.recordKind } : {}),
@@ -56,14 +57,14 @@ export function photoRoutes(photos: PhotoStore): Hono {
   app.post("/photos", async (c) => {
     const ct = c.req.header("content-type") ?? "";
     const len = Number(c.req.header("content-length") ?? 0);
-    if (len > 60 * 1024 * 1024) return c.json({ error: "too_large", message: "너무 커요" }, 413);
+    if (len > 60 * 1024 * 1024) return c.json({ error: "too_large", message: t("coreApi.tooLarge") }, 413);
     let bytes: Uint8Array;
     let meta: Record<string, unknown>;
     if (ct.startsWith("multipart/form-data")) {
       const body = await c.req.parseBody().catch(() => null);
-      if (!body) return c.json({ error: "invalid", message: "multipart 몸을 읽지 못했어요" }, 400);
+      if (!body) return c.json({ error: "invalid", message: t("coreApi.multipartUnreadable") }, 400);
       const file = body.file;
-      if (!(file instanceof File)) return c.json({ error: "invalid", message: "file 칸이 필요해요" }, 400);
+      if (!(file instanceof File)) return c.json({ error: "invalid", message: t("coreApi.needFileField") }, 400);
       bytes = new Uint8Array(await file.arrayBuffer());
       meta = Object.fromEntries(Object.entries(body).filter(([k]) => k !== "file").map(([k, v]) => [k, field(v)]));
     } else {
@@ -99,7 +100,7 @@ export function photoRoutes(photos: PhotoStore): Hono {
     const s = c.req.param("id");
     if (!ID_RE.test(s)) return badPath(c);
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const p = photos.update(Number(s), b, { actor: "me" });
       return p ? c.json({ photo: p }) : c.json({ error: "not_found" }, 404);

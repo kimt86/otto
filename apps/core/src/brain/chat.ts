@@ -12,6 +12,7 @@ import { MCP_PREFIX } from "../agent/registry.ts";
 import type { QueryFn } from "../agent/session.ts";
 import type { CliProvider } from "./cli.ts";
 import type { ChatMessage, OpenAiCompatibleProvider, ToolDef } from "./openai.ts";
+import { t as tr } from "../i18n.ts";
 
 /** 한 턴에 모델을 부르는 걸음 상한(도구 부르기 고리) */
 export const MAX_STEPS = 24;
@@ -70,12 +71,14 @@ function userContent(m: SDKUserMessage): ChatMessage & { role: "user" } {
     for (const b of c as { type?: string; text?: string; title?: string; source?: { media_type?: string; data?: string } }[]) {
       if (b?.type === "text" && typeof b.text === "string") parts.push({ type: "text", text: b.text });
       else if (b?.type === "image" && b.source?.data) parts.push({ type: "image_url", image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } });
+      // i18n-ignore — 모델에 넘기는 말
       else if (b?.type === "document") parts.push({ type: "text", text: `(첨부 PDF 「${b.title ?? "문서"}」는 이 모델에 넘기지 못했어요)` });
     }
   return { role: "user", content: parts.length === 1 && parts[0]!.type === "text" ? parts[0]!.text : parts };
 }
 
 const plainText = (m: ChatMessage & { role: "user" }) =>
+  // i18n-ignore — 모델에 넘기는 말
   typeof m.content === "string" ? m.content : m.content.map((p) => (p.type === "text" ? p.text : "(사진)")).join("\n");
 
 /** UserPromptSubmit 훅(기억 미리 찾기 — runtime buildOptions)을 SDK 처럼 불러 덧붙일 글을 받는다 */
@@ -151,7 +154,7 @@ function adapterQuery(model: string, prompt: AsyncIterable<SDKUserMessage>, opti
           out.push({ type: "result", subtype: "success", is_error: false, result: text });
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
-          if (ctl.signal.aborted) out.push({ type: "result", subtype: "error_during_execution", is_error: true, errors: [msg || "중단됨"] });
+          if (ctl.signal.aborted) out.push({ type: "result", subtype: "error_during_execution", is_error: true, errors: [msg || tr("coreApi.aborted")] });
           // 모델 호출 실패(열쇠 없음·HTTP 오류·한도)는 SDK 의 API 오류처럼 success + is_error 로 — runtime turnFailure 가 같은 길로 다룬다
           else out.push({ type: "result", subtype: "success", is_error: true, result: msg });
         } finally {
@@ -204,7 +207,7 @@ export function openAiChatQuery(provider: OpenAiCompatibleProvider, ctx: ChatOpe
           out.push({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: u.id, is_error: res.isError === true, content: [{ type: "text", text: txt }] }] } });
         }
       }
-      return finalText || "(도구를 너무 여러 번 불러 멈췄어요)";
+      return finalText || tr("coreApi.toolLoopStopped");
     };
     return adapterQuery(provider.model, prompt, options, run);
   };
@@ -229,13 +232,16 @@ async function callTool(
 ): Promise<ToolResult> {
   const fail = (t: string): ToolResult => ({ content: [{ type: "text", text: t }], isError: true });
   const found = byName.get(name);
+  // i18n-ignore — 모델에 돌려주는 도구 결과
   if (!found) return fail(`없는 도구: ${name}`);
   const args = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   if (options.canUseTool) {
     const d = await options.canUseTool(name, args, { signal, toolUseID: "", suggestions: [] } as never);
+    // i18n-ignore — 모델에 돌려주는 도구 결과
     if (!d || d.behavior !== "allow") return fail((d && "message" in d && typeof d.message === "string" && d.message) || "막힌 도구");
   }
   const parsed = z.object(found.tool.input).safeParse(args);
+  // i18n-ignore — 모델에 돌려주는 도구 결과
   if (!parsed.success) return fail(`도구 입력이 틀림: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ").slice(0, 300)}`);
   return ctx.tools.invoke(found.group, found.tool.name, parsed.data, ctx.toolCtx, ctx.invokeDeps);
 }

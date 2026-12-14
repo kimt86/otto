@@ -125,8 +125,10 @@ const repoRoot = path.resolve(import.meta.dirname, "../../..");
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // OTTO_ACCESS 는 짧은 이름(같은 뜻). 둘 다 있으면 OTTO_ACCESS_MODE 가 먼저
   const mode = env.OTTO_ACCESS_MODE ?? env.OTTO_ACCESS ?? "enforce";
+  // i18n-ignore — 운영 설정 오류(로그)
   if (mode !== "enforce" && mode !== "off") throw new Error(`OTTO_ACCESS_MODE 값이 잘못됨: ${mode}`);
   const authEnv = env.OTTO_AUTH?.trim();
+  // i18n-ignore — 운영 설정 오류(로그)
   if (authEnv && authEnv !== "access" && authEnv !== "builtin") throw new Error(`OTTO_AUTH 값이 잘못됨: ${authEnv}`);
   const accessWritten = (env.OTTO_ACCESS_MODE ?? env.OTTO_ACCESS) === "enforce";
   const authMode: AuthMode = authEnv ? (authEnv as AuthMode) : mode === "off" ? "off" : accessWritten || env.CF_ACCESS_TEAM_DOMAIN?.trim() ? "access" : "builtin";
@@ -154,6 +156,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       chat: env.OTTO_MODEL_CHAT ?? "sonnet",
       heavy: env.OTTO_MODEL_HEAVY ?? "opus",
     },
+    // i18n-ignore — 모델 지시문에 들어가는 기본 호칭
     ownerName: env.OTTO_OWNER_NAME?.trim() || "사용자",
     ownerProfile: env.OTTO_OWNER_PROFILE?.trim() ?? "",
     timeZone: env.OTTO_TIME_ZONE?.trim() || "Asia/Seoul",

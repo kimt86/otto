@@ -20,6 +20,7 @@ import type { Briefing, BriefingKind, DoneLine, EveningMaterial, Suggestion } fr
 import { recordCalItems, type RecordCalItem, type RecordEventRow } from "../records/calendar-items.ts";
 import type { Todo } from "../todos/store.ts";
 import { Slot } from "./slot.ts";
+import { t as tr } from "../i18n.ts";
 import { zonedMs } from "@otto/shared/tz";
 
 // ── 돌려주는 모양 ─────────────────────────────
@@ -246,7 +247,7 @@ export function stripKind(now: number, repo: TodayDeps["repo"]): BriefingKind {
 
 /** 목표가 닿았나(셀 수 있으면 achieved, 체크면 done, 상태 done) */
 const reachedGoal = (g: Goal) => g.status === "done" || (g.progress.kind === "count" ? g.progress.achieved : g.progress.done);
-const progressText = (g: Goal) => (g.progress.kind === "count" ? g.progress.text : g.progress.done ? "끝냄" : "체크 전");
+const progressText = (g: Goal) => (g.progress.kind === "count" ? g.progress.text : g.progress.done ? tr("coreNotify.goalDone") : tr("coreNotify.goalUnchecked"));
 
 /** 사다리 층(연 → 월 → 주) */
 export function ladderLevels(levels: Record<Level, { period: Period; goals: Goal[] }>): LadderLevel[] {
@@ -334,14 +335,14 @@ export class TodayService {
     this.eventsFn = d.events;
     const now = d.now;
     this.timeoutMs = d.timeoutMs ?? 3000;
-    this.board = new Slot({ ttlMs: BOARD_TTL_MS, retryMs: BOARD_TTL_MS, timeoutMs: this.timeoutMs, now, slow: "보고판 응답이 늦습니다" }, async () => {
+    this.board = new Slot({ ttlMs: BOARD_TTL_MS, retryMs: BOARD_TTL_MS, timeoutMs: this.timeoutMs, now, get slow() { return tr("coreNotify.todayBoardSlow"); } }, async () => {
       const p = d.projects();
-      if (!p) throw new Error("프로젝트 연결 없음");
+      if (!p) throw new Error(tr("coreNotify.todayNoProjects"));
       return p.list();
     });
     // 받는 범위는 부를 때의 오늘(한국 0시 ~ 다음 날 0시). 받은 목록으로 부를 때마다 다시 고르므로 끝남 표시는 5분 받기를 기다리지 않는다
-    this.events = new Slot({ ttlMs: EVENTS_TTL_MS, retryMs: EVENTS_RETRY_MS, timeoutMs: this.timeoutMs, now, slow: "Google 응답이 늦습니다 — 잠시 뒤 다시" }, async () => {
-      if (!this.eventsFn) throw new Error("Google 연결 없음");
+    this.events = new Slot({ ttlMs: EVENTS_TTL_MS, retryMs: EVENTS_RETRY_MS, timeoutMs: this.timeoutMs, now, get slow() { return tr("coreNotify.todayGoogleSlow"); } }, async () => {
+      if (!this.eventsFn) throw new Error(tr("coreNotify.todayNoGoogle"));
       const day = kstDay(now());
       const from = new Date(zonedMs(day)).toISOString();
       const to = new Date(zonedMs(addDays(day, 1))).toISOString();
@@ -360,9 +361,9 @@ export class TodayService {
     let slot = this.strips.get(key);
     if (!slot) {
       for (const k of this.strips.keys()) if (!k.endsWith(`:${day}`)) this.strips.delete(k);
-      slot = new Slot({ ttlMs: STRIP_TTL_MS, retryMs: STRIP_TTL_MS, timeoutMs: this.timeoutMs, now: this.d.now, slow: "브리핑 준비가 늦습니다" }, async () => {
+      slot = new Slot({ ttlMs: STRIP_TTL_MS, retryMs: STRIP_TTL_MS, timeoutMs: this.timeoutMs, now: this.d.now, get slow() { return tr("coreNotify.todayStripSlow"); } }, async () => {
         const b = this.d.briefings();
-        if (!b) throw new Error("브리핑 연결 없음");
+        if (!b) throw new Error(tr("coreNotify.todayNoBriefing"));
         return b.preview(kind, day);
       });
       this.strips.set(key, slot);
@@ -475,7 +476,7 @@ export class TodayService {
 
     let stripView: TodayStrip | null = null;
     if (strip.value) stripView = this.stripOf(strip.value, day, auto);
-    else errors.strip = strip.error ?? "브리핑을 아직 못 받았습니다";
+    else errors.strip = strip.error ?? tr("coreNotify.todayStripPending");
 
     let ladder: TodayLadder | null = null;
     try {
@@ -489,7 +490,7 @@ export class TodayService {
       const projects = boardOf(board.value, this.d);
       boardView = { projects, others: this.others(t, projects) };
     }
-    else errors.board = board.error ?? "보고판을 아직 못 받았습니다";
+    else errors.board = board.error ?? tr("coreNotify.todayBoardPending");
 
     // 기록 일정은 Google 과 따로: Google 을 못 읽어도(미연결·늦음) 기록에 적은 일정은 보인다. 둘 다 없으면 null(못 읽음) 그대로
     let records: TodayCalItem[] = [];
@@ -501,7 +502,7 @@ export class TodayService {
     let eventsView: TodayEvent[] | null = null;
     if (events.value) eventsView = todayEvents([...events.value, ...records], t);
     else {
-      errors.events = events.error ?? "일정을 아직 못 받았습니다";
+      errors.events = events.error ?? tr("coreNotify.todayEventsPending");
       if (records.length) eventsView = todayEvents(records, t);
     }
 

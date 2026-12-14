@@ -15,6 +15,7 @@ export const photosModule: OttoModule = {
   name: "photos",
   setup(ctx) {
     const records = ctx.services.get("records");
+    // i18n-ignore — 모듈 차례 불변식(로그)
     if (!records) throw new Error("photos 모듈은 records 모듈 뒤에 와야 한다");
     const lookup: RecordLookup = (kind, id) => {
       try {

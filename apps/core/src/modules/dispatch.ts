@@ -48,6 +48,7 @@ export function createDispatchModule(): OttoModule {
       const { cfg, repo, bus, services, log } = ctx;
       const projects = services.get("projects");
       const cc = services.get("cc");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!projects || !cc) throw new Error("dispatch 모듈은 projects·cc 모듈 뒤에 와야 한다");
       const aside = services.get("aside") ?? null;
       const summarizer = services.get("cc.summarizer");

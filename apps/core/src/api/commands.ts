@@ -8,6 +8,7 @@
 import { Hono, type Context } from "hono";
 import { COMMAND_VIAS, CommandError, type CommandService, type CommandVia } from "../command/service.ts";
 import { commandLike } from "../g2/hint-command.ts";
+import { t } from "../i18n.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -21,9 +22,9 @@ export function commandRoutes(commands: CommandService): Hono {
 
   app.post("/commands", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b) || typeof b.text !== "string" || !b.text.trim() || b.text.length > 2000) return c.json({ error: "bad_request", message: "text 가 필요해요" }, 400);
+    if (!isObj(b) || typeof b.text !== "string" || !b.text.trim() || b.text.length > 2000) return c.json({ error: "bad_request", message: t("coreApi.needFieldYo", { field: "text" }) }, 400);
     const via = (b.via ?? "input") as CommandVia;
-    if (!COMMAND_VIAS.includes(via)) return c.json({ error: "bad_request", message: `via 는 ${COMMAND_VIAS.join("·")}` }, 400);
+    if (!COMMAND_VIAS.includes(via)) return c.json({ error: "bad_request", message: t("coreApi.fieldIsNeun", { field: "via", values: COMMAND_VIAS.join("·") }) }, 400);
     const wake = typeof b.wake === "boolean" ? b.wake : !!commandLike(b.text)?.startsWithWake;
     try {
       return c.json(await commands.handle({ text: b.text, via, wake }));

@@ -26,7 +26,7 @@ export interface Policy {
 export const DEFAULT_POLICY: Policy = { autoApprove: new Set(), approvalTtlMs: 24 * 3600_000 };
 
 export function decide(action: DeclaredAction | undefined, policy: Policy): Decision {
-  if (!action) return { kind: "deny", reason: "선언되지 않은 행동" };
+  if (!action) return { kind: "deny", reason: "선언되지 않은 행동" }; // i18n-ignore — 정책 파일·개발자 글
   if (action.kind === "read") return { kind: "allow" };
   return policy.autoApprove.has(action.id) ? { kind: "auto" } : { kind: "ask" };
 }
@@ -34,7 +34,7 @@ export function decide(action: DeclaredAction | undefined, policy: Policy): Deci
 const PolicySchema = z
   .object({
     auto_approve: z
-      .array(z.string().regex(/^[a-z0-9_-]+\.[a-z0-9_]+$/, "행동 ID 형식: <커넥터>.<행동> (예: google.tasks_create_task)"))
+      .array(z.string().regex(/^[a-z0-9_-]+\.[a-z0-9_]+$/, "행동 ID 형식: <커넥터>.<행동> (예: google.tasks_create_task)")) // i18n-ignore — 정책 파일·개발자 글
       .nullish(),
     approval_ttl_hours: z.number().min(0.01).max(24 * 7).nullish(),
   })

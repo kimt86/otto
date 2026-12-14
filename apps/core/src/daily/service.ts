@@ -8,6 +8,7 @@
 // - 일기 확정: 기록 일기(rec_diary)에 ext_id otto-daily:<날>로 넣는다(따로 저장소를 두지 않음). 확정 전 초안은 7일 뒤 지운다.
 // - 알게 된 것: 사용자가 「맞아요」 한 것만 기억(memory_facts)에.
 import type { Repo } from "../db/repo.ts";
+import { t as tr } from "../i18n.ts";
 import type { FactMemory } from "../memory/facts.ts";
 import type { NotifyInput } from "../notify/engine.ts";
 import { squash } from "../plan/interview-rules.ts";
@@ -179,7 +180,7 @@ const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** 초안 보관 기간(확정하지 않은 초안은 7일 뒤 지움 — O-29) */
 export const DRAFT_KEEP_DAYS = 7;
 /** 아침 한 줄 질문(고를 질문이 없는 날)의 보기 — 위기 다음 날에는 보기 없이 */
-const MORNING_LINE_CHOICES = ["푹 잤다", "조금 피곤하다", "바쁜 날이 될 것 같다", "느긋한 아침"];
+const MORNING_LINE_CHOICES = ["푹 잤다", "조금 피곤하다", "바쁜 날이 될 것 같다", "느긋한 아침"]; // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
 /** 정한 「알게 된 것」 key 가 쉬는 날 수(8주) */
 export const INSIGHT_REST_DAYS = 56;
 /** 저녁 답을 받는 끝(다음 날 03:00) */
@@ -219,13 +220,13 @@ export class DailyService {
   }
 
   setSettings(p: { morning?: string; evening?: string; mode?: DailyMode }): ReturnType<DailyService["settings"]> {
-    if (this.d.slotTimes && (p.morning !== undefined || p.evening !== undefined)) throw new DailyError("invalid", "질문 시각은 아침 브리핑·저녁 정리 시각을 따라요(설정 › 리듬에서 바꿔요)");
+    if (this.d.slotTimes && (p.morning !== undefined || p.evening !== undefined)) throw new DailyError("invalid", tr("coreNotify.dailySlotFollows"));
     if (p.morning !== undefined) {
-      if (!HM_RE.test(p.morning)) throw new DailyError("invalid", "아침 시각은 HH:MM");
+      if (!HM_RE.test(p.morning)) throw new DailyError("invalid", tr("coreNotify.dailyBadMorning"));
       this.d.repo.setKv("daily.morning", p.morning);
     }
     if (p.evening !== undefined) {
-      if (!HM_RE.test(p.evening)) throw new DailyError("invalid", "저녁 시각은 HH:MM");
+      if (!HM_RE.test(p.evening)) throw new DailyError("invalid", tr("coreNotify.dailyBadEvening"));
       this.d.repo.setKv("daily.evening", p.evening);
     }
     if (p.mode !== undefined) this.setMode(p.mode, kstDayOf(this.d.now()));
@@ -233,7 +234,7 @@ export class DailyService {
   }
 
   private setMode(mode: DailyMode, day: string): void {
-    if (!["on", "three", "paused"].includes(mode)) throw new DailyError("invalid", "mode 는 on·three·paused");
+    if (!["on", "three", "paused"].includes(mode)) throw new DailyError("invalid", tr("coreNotify.dailyBadMode"));
     this.d.repo.setKv("daily.mode", mode);
     // 무시 셈을 오늘부터 다시(정한 날은 답한 날로 본다)
     this.d.repo.setKv("daily.resetFrom", day);
@@ -520,18 +521,18 @@ export class DailyService {
    */
   async answer(id: number, input: { text?: string; choice?: number }): Promise<{ ask: Ask; followup: Ask | null; crisis: string[] | null }> {
     const a = this.ask(id);
-    if (!a) throw new DailyError("not_found", "없는 질문이에요");
-    if (a.status !== "open") throw new DailyError("conflict", "이미 닫힌 질문이에요");
+    if (!a) throw new DailyError("not_found", tr("coreNotify.dailyNoAsk"));
+    if (a.status !== "open") throw new DailyError("conflict", tr("coreNotify.dailyAskClosed"));
     let answer = squash(input.text ?? "");
     let choice = -1;
     if (typeof input.choice === "number") {
-      if (!Number.isInteger(input.choice) || input.choice < 0 || input.choice >= a.choices.length) throw new DailyError("invalid", "없는 보기예요");
+      if (!Number.isInteger(input.choice) || input.choice < 0 || input.choice >= a.choices.length) throw new DailyError("invalid", tr("coreNotify.dailyNoChoice"));
       choice = input.choice;
       answer = answer ? `${a.choices[choice]} — ${answer}` : a.choices[choice]!;
     }
-    if (a.form === "scale" && !answer) throw new DailyError("invalid", "점수를 골라 주세요");
-    if (!answer) throw new DailyError("invalid", "답이 비었어요");
-    if (answer.length > 2000) throw new DailyError("invalid", "답이 너무 길어요");
+    if (a.form === "scale" && !answer) throw new DailyError("invalid", tr("coreNotify.dailyPickScore"));
+    if (!answer) throw new DailyError("invalid", tr("coreNotify.dailyEmptyAnswer"));
+    if (answer.length > 2000) throw new DailyError("invalid", tr("coreNotify.dailyLongAnswer"));
     const at = new Date(this.d.now()).toISOString();
     const meta: AskMeta = { ...a.meta, ...(choice >= 0 ? { choice } : {}) };
 
@@ -547,9 +548,9 @@ export class DailyService {
     // 앱 물음(쉬기·다시 시작)
     if (a.kind === "system") {
       const label = choice >= 0 ? a.choices[choice]! : answer;
-      const mode: DailyMode = /3/.test(label) ? "three" : /쉬/.test(label) ? "paused" : "on";
+      const mode: DailyMode = /3/.test(label) ? "three" : /쉬/.test(label) ? "paused" : "on"; // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
       this.setMode(mode, a.day);
-      const reflection = mode === "on" ? "그대로 이어 갈게요." : mode === "three" ? "월·수·금 저녁에만 물을게요." : "쉬어 갈게요. 월요일이나 1일에 한 번만 다시 물을게요.";
+      const reflection = mode === "on" ? "그대로 이어 갈게요." : mode === "three" ? "월·수·금 저녁에만 물을게요." : "쉬어 갈게요. 월요일이나 1일에 한 번만 다시 물을게요."; // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
       this.db.prepare("UPDATE daily_asks SET status = 'answered', answer = ?, reflection = ?, meta_json = ?, answered_at = ? WHERE id = ?").run(answer, reflection, JSON.stringify(meta), at, id);
       return { ask: this.ask(id)!, followup: null, crisis: null };
     }
@@ -596,7 +597,7 @@ export class DailyService {
       }
       if (ask) {
         const key = keyPhrase(answer, choice >= 0);
-        const ifPart = a.qid === "m03_hard_moment" ? (key ? `「${key}」에 계획이 밀리면` : "그때 계획이 밀리면") : a.qid === "e23_blocked" || a.qid === "e24_obstacle_showed" ? "같은 상황이 오면" : null;
+        const ifPart = a.qid === "m03_hard_moment" ? (key ? `「${key}」에 계획이 밀리면` : "그때 계획이 밀리면") : a.qid === "e23_blocked" || a.qid === "e24_obstacle_showed" ? "같은 상황이 오면" : null; // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
         followup = this.insert({
           day: a.day,
           slot: a.slot,
@@ -646,7 +647,7 @@ export class DailyService {
     try {
       const again = parseFollow(await this.model.follow({ ...input, candidate: null, retry: { reflection: first, why } }));
       const r = again?.reflection ?? "";
-      const why2 = r ? checkReflection(r, answer, question) : "빈 반영";
+      const why2 = r ? checkReflection(r, answer, question) : "빈 반영"; // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
       if (!why2) return r;
       this.d.log(`매일 질문: 반영 가드 — 다시 쓴 것도 ${why2}, 규칙 반영으로`);
     } catch (e) {
@@ -661,19 +662,19 @@ export class DailyService {
    */
   async editAnswer(id: number, input: { text?: string; choice?: number }): Promise<Ask> {
     const a = this.ask(id);
-    if (!a) throw new DailyError("not_found", "없는 질문이에요");
-    if (a.status !== "answered" || a.kind === "system") throw new DailyError("conflict", "답한 질문만 고칠 수 있어요");
-    if (a.meta.closed === "crisis") throw new DailyError("conflict", "이 답은 고칠 수 없어요");
+    if (!a) throw new DailyError("not_found", tr("coreNotify.dailyNoAsk"));
+    if (a.status !== "answered" || a.kind === "system") throw new DailyError("conflict", tr("coreNotify.dailyEditAnswered"));
+    if (a.meta.closed === "crisis") throw new DailyError("conflict", tr("coreNotify.dailyCantEdit"));
     let answer = squash(input.text ?? "");
     const meta: AskMeta = { ...a.meta, editedAt: new Date(this.d.now()).toISOString() };
     delete meta.choice;
     if (typeof input.choice === "number") {
-      if (!Number.isInteger(input.choice) || input.choice < 0 || input.choice >= a.choices.length) throw new DailyError("invalid", "없는 보기예요");
+      if (!Number.isInteger(input.choice) || input.choice < 0 || input.choice >= a.choices.length) throw new DailyError("invalid", tr("coreNotify.dailyNoChoice"));
       meta.choice = input.choice;
       answer = answer ? `${a.choices[input.choice]} — ${answer}` : a.choices[input.choice]!;
     }
-    if (!answer) throw new DailyError("invalid", "답이 비었어요");
-    if (answer.length > 2000) throw new DailyError("invalid", "답이 너무 길어요");
+    if (!answer) throw new DailyError("invalid", tr("coreNotify.dailyEmptyAnswer"));
+    if (answer.length > 2000) throw new DailyError("invalid", tr("coreNotify.dailyLongAnswer"));
     if (isCrisisText(answer)) {
       this.db.prepare("UPDATE daily_asks SET answer = ?, reflection = NULL, meta_json = ? WHERE id = ?").run(answer, JSON.stringify({ ...meta, closed: "crisis" }), id);
       this.closeOpen(a.day, "crisis");
@@ -691,7 +692,7 @@ export class DailyService {
    * 초안을 「만들지 않았어요」로 적어 두었으면 지운다(밤에 다시 만든다).
    */
   undoCrisis(day: string): Ask[] {
-    if (!this.crisisDay(day)) throw new DailyError("conflict", "위기 안내가 없는 날이에요");
+    if (!this.crisisDay(day)) throw new DailyError("conflict", tr("coreNotify.dailyNoCrisis"));
     this.d.repo.setKv(`daily.crisis.${day}`, "");
     for (const x of this.asks(day)) {
       if (x.meta.closed !== "crisis") continue;
@@ -711,8 +712,8 @@ export class DailyService {
 
   skip(id: number): Ask {
     const a = this.ask(id);
-    if (!a) throw new DailyError("not_found", "없는 질문이에요");
-    if (a.status !== "open") throw new DailyError("conflict", "이미 닫힌 질문이에요");
+    if (!a) throw new DailyError("not_found", tr("coreNotify.dailyNoAsk"));
+    if (a.status !== "open") throw new DailyError("conflict", tr("coreNotify.dailyAskClosed"));
     this.db.prepare("UPDATE daily_asks SET status = 'skipped', answered_at = ? WHERE id = ?").run(new Date(this.d.now()).toISOString(), id);
     this.markDone(a.day);
     return this.ask(id)!;
@@ -817,7 +818,7 @@ export class DailyService {
     const lead = pushLead(slot, qs);
     return {
       lead,
-      alone: { kind: "question", title: slot === "morning" ? "OTTO · 아침 질문" : "OTTO · 저녁 질문", body: lead, url: "/#/today", tag: `otto-daily-${slot}`, ref: `daily:${slot}:${day}` },
+      alone: { kind: "question", title: slot === "morning" ? tr("coreNotify.dailyPushMorning") : tr("coreNotify.dailyPushEvening"), body: lead, url: "/#/today", tag: `otto-daily-${slot}`, ref: `daily:${slot}:${day}` },
     };
   }
 
@@ -893,14 +894,14 @@ export class DailyService {
         .run(day, d.status, JSON.stringify(d.sentences), JSON.stringify(d.sources), d.mood, d.note, d.by, nowIso, nowIso);
       return this.draftRow(day)!;
     };
-    if (this.crisisDay(day)) return save({ status: "skipped", sentences: [], sources: [], mood: null, note: "오늘은 초안을 만들지 않았어요", by: "rules" });
+    if (this.crisisDay(day)) return save({ status: "skipped", sentences: [], sources: [], mood: null, note: tr("coreNotify.draftSkippedCrisis"), by: "rules" });
     if (this.answeredCount(day) === 0) return null;
     const sources = this.sources(day);
     // 답한 날엔 초안을 만든다: 쓸 만한 답이 없으면(「몰라」만) 기록·들은 대화로, 그것도 없으면 그렇다고 한 줄(Fable 재판정)
     let shortNote: string | null = null;
     if (!sources.some((s) => s.kind === "answer")) {
-      if (!sources.length) return save({ status: "skipped", sentences: [], sources: [], mood: null, note: "답이 짧고 그날 기록도 없어 초안을 만들지 않았어요", by: "rules" });
-      shortNote = "답이 짧아 기록과 들은 대화로만 모았어요";
+      if (!sources.length) return save({ status: "skipped", sentences: [], sources: [], mood: null, note: tr("coreNotify.draftSkippedEmpty"), by: "rules" });
+      shortNote = tr("coreNotify.draftShort");
     }
     let sentences: DraftSentence[] | null = null;
     let by: DraftRow["by"] = "rules";
@@ -915,7 +916,7 @@ export class DailyService {
           sentences = g.sentences;
           by = "model";
           if (g.dropped.length) {
-            note = `근거를 못 찾은 문장 ${g.dropped.length}개는 원래 말로 바꿨어요`;
+            note = tr("coreNotify.draftDropped", { count: g.dropped.length });
             this.d.log(`매일 질문: ${day} 초안 가드 — ${g.dropped.map((x) => x.why).join(", ")}`);
           }
         }
@@ -933,14 +934,14 @@ export class DailyService {
   /** 사용자가 고친 초안 저장(사용자 글은 가드하지 않는다 — 그 사람 말이다). 출처 표시는 사용자가 고친 문장이면 「내 글」 */
   saveDraft(day: string, p: { sentences?: { text: string; src?: string; refs?: string[]; quote?: boolean }[]; mood?: string | null }): DraftRow {
     const d = this.draftRow(day);
-    if (!d) throw new DailyError("not_found", "초안이 없어요");
-    if (d.status !== "draft") throw new DailyError("conflict", "이미 확정했거나 버린 초안이에요");
+    if (!d) throw new DailyError("not_found", tr("coreNotify.dailyNoDraft"));
+    if (d.status !== "draft") throw new DailyError("conflict", tr("coreNotify.dailyDraftDone"));
     const sentences = p.sentences
       ? p.sentences
           .map((s) => ({ text: squash(s.text), src: (["answer", "record", "heard"].includes(s.src ?? "") ? s.src : "answer") as DraftSentence["src"], refs: (s.refs ?? []).filter((x) => typeof x === "string"), quote: !!s.quote }))
           .filter((s) => s.text)
       : d.sentences;
-    if (sentences.reduce((n, s) => n + s.text.length, 0) > 4000) throw new DailyError("invalid", "일기가 너무 길어요");
+    if (sentences.reduce((n, s) => n + s.text.length, 0) > 4000) throw new DailyError("invalid", tr("coreNotify.dailyDiaryLong"));
     const mood = p.mood === undefined ? d.mood : p.mood;
     this.db.prepare("UPDATE daily_drafts SET sentences_json = ?, mood = ?, updated_at = ? WHERE day = ?").run(JSON.stringify(sentences), mood, new Date(this.d.now()).toISOString(), day);
     return this.draftRow(day)!;
@@ -950,13 +951,13 @@ export class DailyService {
   confirm(day: string, p: { sentences?: { text: string; src?: string; refs?: string[]; quote?: boolean }[]; mood?: string | null } = {}): { draft: DraftRow; diaryId: number } {
     if (p.sentences || p.mood !== undefined) this.saveDraft(day, p);
     const d = this.draftRow(day);
-    if (!d) throw new DailyError("not_found", "초안이 없어요");
-    if (d.status === "skipped") throw new DailyError("conflict", "버린 초안이에요");
+    if (!d) throw new DailyError("not_found", tr("coreNotify.dailyNoDraft"));
+    if (d.status === "skipped") throw new DailyError("conflict", tr("coreNotify.dailyDraftDropped"));
     const records = this.d.records();
-    if (!records) throw new DailyError("unavailable", "기록이 연결되지 않았어요");
+    if (!records) throw new DailyError("unavailable", tr("coreNotify.dailyNoRecords"));
     const body = bodyOf(d.sentences);
-    if (!body) throw new DailyError("invalid", "일기가 비었어요");
-    const { record } = records.upsertByExtId("diary", `otto-daily:${day}`, { date: day, bodyMd: body, ...(d.mood ? { mood: d.mood } : {}), tags: ["매일 질문"] }, { actor: "me" });
+    if (!body) throw new DailyError("invalid", tr("coreNotify.dailyDiaryEmpty"));
+    const { record } = records.upsertByExtId("diary", `otto-daily:${day}`, { date: day, bodyMd: body, ...(d.mood ? { mood: d.mood } : {}), tags: ["매일 질문"] }, { actor: "me" }); // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
     const at = new Date(this.d.now()).toISOString();
     this.db.prepare("UPDATE daily_drafts SET status = 'confirmed', diary_id = ?, confirmed_at = ?, updated_at = ? WHERE day = ?").run(record.id, at, at, day);
     return { draft: this.draftRow(day)!, diaryId: Number(record.id) };
@@ -964,8 +965,8 @@ export class DailyService {
 
   discard(day: string): DraftRow {
     const d = this.draftRow(day);
-    if (!d) throw new DailyError("not_found", "초안이 없어요");
-    if (d.status === "confirmed") throw new DailyError("conflict", "이미 확정한 일기예요 — 기록에서 고쳐 주세요");
+    if (!d) throw new DailyError("not_found", tr("coreNotify.dailyNoDraft"));
+    if (d.status === "confirmed") throw new DailyError("conflict", tr("coreNotify.dailyDiaryConfirmed"));
     this.db.prepare("UPDATE daily_drafts SET status = 'skipped', updated_at = ? WHERE day = ?").run(new Date(this.d.now()).toISOString(), day);
     return this.draftRow(day)!;
   }
@@ -1026,13 +1027,13 @@ export class DailyService {
   /** 「맞아요」: 기억에 넣는다(고친 글이 있으면 그 글). 기억 화면에서 고치기·잊기 */
   acceptInsight(id: number, text?: string): InsightRow {
     const r = this.insights().find((x) => x.id === id) ?? this.insights("passed").find((x) => x.id === id);
-    if (!r) throw new DailyError("not_found", "없는 후보예요");
+    if (!r) throw new DailyError("not_found", tr("coreNotify.dailyNoCandidate"));
     if (r.status === "accepted") return r;
     const facts = this.d.facts();
-    if (!facts) throw new DailyError("unavailable", "기억이 연결되지 않았어요");
+    if (!facts) throw new DailyError("unavailable", tr("coreNotify.memoryUnavailable"));
     const body = squash(text ?? r.text);
-    if (!body || body.length > 300) throw new DailyError("invalid", "글이 비었거나 너무 길어요");
-    const f = facts.remember({ kind: "preference", subject: "나(매일 질문)", text: body, sourceType: "daily_question", sourceId: `daily:${r.week}:${r.key}` }, "me");
+    if (!body || body.length > 300) throw new DailyError("invalid", tr("coreNotify.dailyBadText"));
+    const f = facts.remember({ kind: "preference", subject: "나(매일 질문)", text: body, sourceType: "daily_question", sourceId: `daily:${r.week}:${r.key}` }, "me"); // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
     this.db.prepare("UPDATE daily_insights SET status = 'accepted', text = ?, fact_id = ?, decided_at = ? WHERE id = ?").run(body, f.id, new Date(this.d.now()).toISOString(), id);
     return this.insights().find((x) => x.id === id)!;
   }
@@ -1040,7 +1041,7 @@ export class DailyService {
   /** 「넘김」: 이번엔 정하지 않는다(8주 쉼) */
   passInsight(id: number): InsightRow {
     const r = this.insights().find((x) => x.id === id);
-    if (!r) throw new DailyError("not_found", "없는 후보예요");
+    if (!r) throw new DailyError("not_found", tr("coreNotify.dailyNoCandidate"));
     if (r.status !== "proposed") return r;
     this.db.prepare("UPDATE daily_insights SET status = 'passed', decided_at = ? WHERE id = ?").run(new Date(this.d.now()).toISOString(), id);
     return this.insights().find((x) => x.id === id)!;
@@ -1048,8 +1049,8 @@ export class DailyService {
 
   rejectInsight(id: number): InsightRow {
     const r = this.insights().find((x) => x.id === id);
-    if (!r) throw new DailyError("not_found", "없는 후보예요");
-    if (r.status === "accepted") throw new DailyError("conflict", "이미 기억에 넣었어요 — 기억 화면에서 잊기를 눌러 주세요");
+    if (!r) throw new DailyError("not_found", tr("coreNotify.dailyNoCandidate"));
+    if (r.status === "accepted") throw new DailyError("conflict", tr("coreNotify.dailyInMemory"));
     this.db.prepare("UPDATE daily_insights SET status = 'rejected', decided_at = ? WHERE id = ?").run(new Date(this.d.now()).toISOString(), id);
     return this.insights().find((x) => x.id === id)!;
   }
@@ -1092,9 +1093,9 @@ export interface DailyView {
 
 /** 푸시 맨 앞 글. 잠금 화면: 돈·사람·할 일 질문이 끼면 글을 싣지 않고 수만(Fable 판정 O-29) */
 export function pushLead(slot: Slot, qs: { qid: string; text: string }[]): string {
-  const name = slot === "morning" ? "아침 질문" : "저녁 질문";
-  if (qs.some((x) => byId(x.qid)?.private)) return `${name} ${qs.length}개`;
-  return qs.length > 1 ? `${qs[0]!.text} (질문 ${qs.length}개)` : qs[0]!.text;
+  const name = slot === "morning" ? tr("coreNotify.dailyMorning") : tr("coreNotify.dailyEvening");
+  if (qs.some((x) => byId(x.qid)?.private)) return tr("coreNotify.dailyLeadCount", { name, count: qs.length });
+  return qs.length > 1 ? tr("coreNotify.dailyLeadMore", { text: qs[0]!.text, count: qs.length }) : qs[0]!.text;
 }
 
 export const publicAsk = (a: Ask): PublicAsk => ({
@@ -1137,19 +1138,19 @@ export const draftPublic = (d: DraftRow) => ({
 const formOf = (form: BankItem["answerForm"], choices: string[]): AskForm => (form === "scale" ? "scale" : choices.length >= 2 ? "choice" : form === "choice" ? "choice" : "short");
 
 function ifPartOf(item: BankItem, vals: Record<string, string>): string | null {
-  if (item.id === "m01_cal_shift" && vals.event) return `「${vals.event}」 때문에 운동이 밀리면`;
+  if (item.id === "m01_cal_shift" && vals.event) return `「${vals.event}」 때문에 운동이 밀리면`; // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
   return null;
 }
 
 /** 고르기 모델에 넘길 그날 사실 몇 줄 */
 function factLines(f: DayFacts): string[] {
   const out: string[] = [];
-  if (f.goals.length) out.push(`올해 목표: ${f.goals.map((g) => g.short).join(" / ")}`);
-  if (f.calendarToday.length) out.push(`오늘 달력: ${f.calendarToday.slice(0, 4).map((e) => `${e.time ?? ""} ${e.title}`.trim()).join(", ")}`);
-  if (f.workoutsToday.length) out.push(`오늘 운동: ${f.workoutsToday.map((w) => w.name).join(", ")}`);
-  if (f.mealsToday.length) out.push(`오늘 식사 기록 ${f.mealsToday.length}건`);
-  if (f.overUsual) out.push(`오늘 ${f.overUsual.category} 지출이 평소보다 많음`);
-  out.push(`지난 7일 목표 쪽 기록 ${f.goalActivity7d}건`);
+  if (f.goals.length) out.push(`올해 목표: ${f.goals.map((g) => g.short).join(" / ")}`); // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
+  if (f.calendarToday.length) out.push(`오늘 달력: ${f.calendarToday.slice(0, 4).map((e) => `${e.time ?? ""} ${e.title}`.trim()).join(", ")}`); // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
+  if (f.workoutsToday.length) out.push(`오늘 운동: ${f.workoutsToday.map((w) => w.name).join(", ")}`); // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
+  if (f.mealsToday.length) out.push(`오늘 식사 기록 ${f.mealsToday.length}건`); // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
+  if (f.overUsual) out.push(`오늘 ${f.overUsual.category} 지출이 평소보다 많음`); // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
+  out.push(`지난 7일 목표 쪽 기록 ${f.goalActivity7d}건`); // i18n-ignore — 매일 질문 한국어 흐름(은행·보기·반영·모델 재료·꼬리표)
   return out;
 }
 

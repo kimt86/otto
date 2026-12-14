@@ -1,3 +1,4 @@
+// i18n-ignore-file — Google OAuth 심사용 공개 법적 쪽(홈·개인정보처리방침) — 영어판은 따로 검토해 만든다(open-items)
 // otto-api.akadia.app 의 공개 정적 페이지 (Access 없음).
 // Google OAuth 동의 화면을 프로덕션으로 두려면 홈페이지·개인정보처리방침 URL 이 필요하다(모모 MILESTONES M2 #2 — U03 에서 이름만 OTTO 로).
 // 웹앱(otto.akadia.app)은 전부 Access 뒤라서 여기에 둔다. 앱 기능·데이터는 없다.

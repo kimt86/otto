@@ -81,6 +81,7 @@ export type AccessVerifier = (token: string) => Promise<{ email: string }>;
 
 export function createAccessVerifier(cfg: Config["access"], keys?: JWTVerifyGetKey): AccessVerifier {
   if (!cfg.teamDomain || !cfg.aud || !cfg.ownerEmail) {
+    // i18n-ignore — 운영 설정 오류(로그)
     throw new Error("Access 검증에 CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, OTTO_OWNER_EMAIL 이 모두 필요함");
   }
   const issuer = `https://${cfg.teamDomain}`;
@@ -93,6 +94,7 @@ export function createAccessVerifier(cfg: Config["access"], keys?: JWTVerifyGetK
   return async (token) => {
     const { payload } = await jwtVerify(token, jwks, { issuer, audience: cfg.aud });
     const email = typeof payload.email === "string" ? payload.email.toLowerCase() : "";
+    // i18n-ignore — Access 검증 내부 오류(로그)
     if (email !== cfg.ownerEmail) throw new Error("허용되지 않은 계정");
     return { email };
   };

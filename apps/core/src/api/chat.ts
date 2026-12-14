@@ -11,6 +11,7 @@ import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { commandLike } from "../g2/hint-command.ts";
 import { AttachError, AttachmentIn, attachmentsOf, MAX_ATTACH, prepareAttachments, readAttachment, removeThreadAttachments, type Prepared } from "../otto/attachments.ts";
+import { t as tr } from "../i18n.ts";
 
 // 글 또는 첨부 하나는 있어야 한다(첨부만 보내면 글은 "")
 /** 대화 시트를 연 곳(모든 탭 아래 입력칸). 화면 이름은 짧은 글만 */
@@ -27,7 +28,7 @@ export function reportTitle(content: string): string {
     .split("\n")
     .map((l) => l.replace(/^#{1,6}\s+|^[-*>]\s+|\*\*|__|`/g, "").trim())
     .find((l) => l && !/^단계\s*[:：]/.test(l));
-  return (line ?? "소식에서 이어서").replace(/\s+/g, " ").slice(0, 40);
+  return (line ?? tr("coreApi.reportTitleFallback")).replace(/\s+/g, " ").slice(0, 40);
 }
 
 /** mainId: 소식 줄(없으면 모든 대화를 같게 다룬다 — 시험) */
@@ -50,7 +51,7 @@ export function chatRoutes(repo: Repo, bus: EventBus, runtime: AgentRuntime, mai
   app.post("/threads/:id/title", async (c) => {
     const t = live(c.req.param("id"));
     if (!t) return c.json({ error: "not_found" }, 404);
-    if (t.id === mainId) return c.json({ error: "main_thread", message: "기본 대화 이름은 바꿀 수 없습니다" }, 409);
+    if (t.id === mainId) return c.json({ error: "main_thread", message: tr("coreApi.mainThreadRename") }, 409);
     const parsed = TitleBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "bad_request" }, 400);
     repo.setThreadTitle(t.id, parsed.data.title);
@@ -63,8 +64,8 @@ export function chatRoutes(repo: Repo, bus: EventBus, runtime: AgentRuntime, mai
   app.post("/threads/:id/archive", async (c) => {
     const t = live(c.req.param("id"));
     if (!t) return c.json({ error: "not_found" }, 404);
-    if (t.id === mainId) return c.json({ error: "main_thread", message: "기본 대화는 지울 수 없습니다" }, 409);
-    if (runtime.isBusy(t.id)) return c.json({ error: "thread_busy", message: "답하는 중에는 지울 수 없습니다" }, 409);
+    if (t.id === mainId) return c.json({ error: "main_thread", message: tr("coreApi.mainThreadDelete") }, 409);
+    if (runtime.isBusy(t.id)) return c.json({ error: "thread_busy", message: tr("coreApi.threadBusy") }, 409);
     runtime.closeThread(t.id);
     repo.archiveThread(t.id);
     if (uploadsDir) removeThreadAttachments(uploadsDir, t.id);
@@ -81,7 +82,7 @@ export function chatRoutes(repo: Repo, bus: EventBus, runtime: AgentRuntime, mai
     const body = FromBody.safeParse(await c.req.json().catch(() => ({})));
     const fromId = body.success ? body.data.fromMessage : undefined;
     const src = fromId ? repo.getMessage(fromId) : null;
-    if (fromId && (!src || src.role !== "assistant" || (mainId !== null && src.threadId !== mainId))) return c.json({ error: "not_found", message: "그 보고를 찾을 수 없습니다" }, 404);
+    if (fromId && (!src || src.role !== "assistant" || (mainId !== null && src.threadId !== mainId))) return c.json({ error: "not_found", message: tr("coreApi.reportNotFound") }, 404);
     const t = repo.createThread(src ? reportTitle(src.content) : "");
     if (src) {
       repo.addMessage({ threadId: t.id, role: "assistant", content: src.content, status: "complete", model: src.model, meta: { fromReport: { threadId: src.threadId, messageId: src.id } } });
@@ -140,10 +141,11 @@ export function chatRoutes(repo: Repo, bus: EventBus, runtime: AgentRuntime, mai
     }
     const userMsg = repo.addMessage({ threadId: thread.id, role: "user", content: text, status: "complete", model: null, meta: prepared || context ? { ...(prepared ? { attachments: prepared.meta } : {}), ...(context ? { view: context } : {}) } : null });
     if (!thread.title) {
-      const title = (text || prepared?.meta.items[0]?.name || "첨부").replace(/\s+/g, " ").slice(0, 40);
+      const title = (text || prepared?.meta.items[0]?.name || tr("coreApi.attachTitle")).replace(/\s+/g, " ").slice(0, 40);
       repo.setThreadTitle(thread.id, title);
       bus.publish("chat.thread_updated", { threadId: thread.id, title });
     }
+    // i18n-ignore — 모델에 넘기는 말(지시문 정책)
     const prompt = [text || "첨부한 파일을 봐 주세요.", prepared?.promptTail].filter(Boolean).join("\n\n");
     // 입력칸에서 「오토야」로 시작한 말(U29 — O-14): 이 턴의 쓰기는 되돌릴 수 있으면 바로 실행(결과 알림 + 되돌리기), 아니면 확인 카드
     const wake = text && commandLike(text)?.startsWithWake ? { utterance: text, via: "input" as const } : null;

@@ -2,6 +2,7 @@
 // 할 일·약속은 여기서 보내지 않는다 — 후보함(/api/candidates, /api/talks/:id/candidates)에서 넣기·버리기로만 OTTO 할 일이 된다.
 import { Hono } from "hono";
 import type { InsightsService } from "../insights.ts";
+import { t as tr } from "../i18n.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -32,7 +33,7 @@ export function insightsRoutes(insights: InsightsService): Hono {
     const id = Number(c.req.param("id"));
     const r = Number.isInteger(id) && id > 0 ? insights.retry(id) : null;
     if (r === null) return c.json({ error: "not_found" }, 404);
-    return r ? c.json({ queued: true }, 202) : c.json({ error: "not_needed", message: "다시 정리할 상태가 아닙니다" }, 409);
+    return r ? c.json({ queued: true }, 202) : c.json({ error: "not_needed", message: tr("coreApi.insightsNotNeeded") }, 409);
   });
   return app;
 }

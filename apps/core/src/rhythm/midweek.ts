@@ -6,6 +6,7 @@
 //  - 글은 규칙 글(모델 없음) — 늦어지는 목표 3개까지.
 import { zonedMs } from "@otto/shared/tz";
 import type { Repo } from "../db/repo.ts";
+import { t } from "../i18n.ts";
 import type { RhythmDraft } from "../notify/drafts.ts";
 import type { Goal } from "../plan/store.ts";
 import { periodOf } from "../plan/period.ts";
@@ -77,12 +78,12 @@ export class MidweekCheck {
     const late = this.late(day);
     if (!late.length) return null;
     const lines = late.slice(0, 3).map((g) =>
-      g.over ? `「${g.text}」 ${g.progress} — 벌써 넘었어요.` : `「${g.text}」 ${g.progress} — 지금쯤 기대치(${Math.floor(g.expected)})보다 늦어요.`,
+      g.over ? t("coreNotify.midweekOver", { goal: g.text, progress: g.progress }) : t("coreNotify.midweekLate", { goal: g.text, progress: g.progress, expected: Math.floor(g.expected) }),
     );
-    const more = late.length > 3 ? ` 외 ${late.length - 3}개` : "";
+    const more = late.length > 3 ? t("coreNotify.midweekMore", { count: late.length - 3 }) : "";
     return {
-      title: "주 중반 점검",
-      body: `${lines.join(" ")}${more} 남은 나흘에 어떻게 넣을지 정해 볼까요?`,
+      title: t("coreNotify.rhythmMidweek"),
+      body: t("coreNotify.midweekBody", { lines: lines.join(" "), more }),
       items: late.map((g) => g.text),
       briefing: { kind: "midweek", late },
     };

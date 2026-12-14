@@ -1,3 +1,4 @@
+// i18n-ignore-file — SQL 스키마 주석·마이그레이션 오류뿐 — 화면 글 없음
 // SQLite (node:sqlite) 열기 + 스키마 마이그레이션. 버전은 PRAGMA user_version 으로 관리한다.
 import { DatabaseSync } from "node:sqlite";
 

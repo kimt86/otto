@@ -7,6 +7,7 @@ import type { HintScore } from "../db/repo.ts";
 import type { LiveEvent } from "../g2/live-feed.ts";
 import { LAYOUT_SLOTS, SCREEN_SEC_RANGE, WEB_MIC_PATH, type G2Service } from "../g2/service.ts";
 import { INTERVAL_RANGE, KEEP_MS, KEEP_SCORED_MS, SHOW_SEC_RANGE } from "../g2/suggestions.ts";
+import { t } from "../i18n.ts";
 
 const SCORES = new Set<string>(["good", "ok", "bad"]);
 const SCORE_FILTERS = new Set<string>([...SCORES, "none"]);
@@ -36,11 +37,11 @@ export function g2Routes(g2: G2Service): Hono {
   app.post("/g2/mics/select", async (c) => {
     const b = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
     if (!b || (b.id !== null && typeof b.id !== "string")) return c.json({ error: "bad_request" }, 400);
-    return g2.select(b.id as string | null, "me") ? c.json(g2.mics()) : c.json({ message: "짝 맺은 마이크가 아닙니다" }, 404);
+    return g2.select(b.id as string | null, "me") ? c.json(g2.mics()) : c.json({ message: t("coreApi.micNotPaired") }, 404);
   });
   /** 그 기기의 지금 연결 번호 요청 허용(알림의 「허용」 단추 — 번호는 다시 요청할 때마다 바뀐다) */
   app.post("/g2/mics/:id/approve", (c) =>
-    g2.approveDevice(c.req.param("id"), "me") ? c.json({ ok: true }) : c.json({ message: "그 마이크의 연결 요청이 없거나 만료됐습니다" }, 409),
+    g2.approveDevice(c.req.param("id"), "me") ? c.json({ ok: true }) : c.json({ message: t("coreApi.micRequestGone") }, 409),
   );
   /** 이름 바꾸기 { name } — 빈 이름이면 기본 이름 */
   app.put("/g2/mics/:id", async (c) => {
@@ -91,7 +92,7 @@ export function g2Routes(g2: G2Service): Hono {
   );
   /** 글라스·폰에 뜬 4자리 번호를 허용 → 그 기기에 토큰을 내려 준다 */
   app.post("/g2/pairings/:code/approve", (c) =>
-    g2.approve(c.req.param("code"), "me") ? c.json({ ok: true }) : c.json({ message: "그 연결 번호가 없거나 만료됐습니다" }, 409),
+    g2.approve(c.req.param("code"), "me") ? c.json({ ok: true }) : c.json({ message: t("coreApi.pairCodeGone") }, 409),
   );
   /** 목소리 이름 붙이기(2026-10-30, g2/voices.ts): 샘플 목록·붙인 이름 */
   app.get("/g2/voices", (c) => c.json(g2.voices.view()));
@@ -161,14 +162,14 @@ export function g2Routes(g2: G2Service): Hono {
   });
   app.get("/g2/conversations/:id", (c) => {
     const r = g2.conversation(Number(c.req.param("id")));
-    return r ? c.json(r) : c.json({ message: "그 대화가 없습니다" }, 404);
+    return r ? c.json(r) : c.json({ message: t("coreApi.talkNotFound") }, 404);
   });
   /** 사용자가 고른 남김/버림 — 모델 판단과 비교해 "남길 걸 버린 수"를 본다 */
   app.post("/g2/conversations/:id/label", async (c) => {
     const b = (await c.req.json().catch(() => null)) as { label?: unknown } | null;
     const label = b?.label === "keep" || b?.label === "discard" ? b.label : b?.label === null ? null : undefined;
     if (label === undefined) return c.json({ error: "bad_request" }, 400);
-    return g2.labelConversation(Number(c.req.param("id")), label, "me") ? c.json({ ok: true }) : c.json({ message: "그 대화가 없습니다" }, 404);
+    return g2.labelConversation(Number(c.req.param("id")), label, "me") ? c.json({ ok: true }) : c.json({ message: t("coreApi.talkNotFound") }, 404);
   });
   /**
    * 힌트 기록(실시간 비서 2단계 — docs/hint-tuning.md): 최근 것 먼저 + 설정.
@@ -227,6 +228,6 @@ export function g2Routes(g2: G2Service): Hono {
       return c.json({ error: "bad_request" }, 400);
     return c.json({ ok: true, settings: g2.setHintSettings(b, "me") });
   });
-  app.delete("/g2/devices/:id", (c) => (g2.revoke(c.req.param("id"), "me") ? c.json({ ok: true }) : c.json({ message: "그 기기가 없습니다" }, 409)));
+  app.delete("/g2/devices/:id", (c) => (g2.revoke(c.req.param("id"), "me") ? c.json({ ok: true }) : c.json({ message: t("coreApi.deviceNotFound") }, 409)));
   return app;
 }

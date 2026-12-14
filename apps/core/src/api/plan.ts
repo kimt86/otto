@@ -19,6 +19,7 @@ import { ProjectError } from "../projects/service.ts";
 import { LEVELS, type Level } from "../plan/period.ts";
 import { SOURCE_IDS, SOURCES } from "../plan/measure.ts";
 import { GOAL_STATUSES, PlanError, type GoalStatus, type PlanStore } from "../plan/store.ts";
+import { t as tr } from "../i18n.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -53,9 +54,9 @@ export function planRoutes(store: PlanStore): Hono {
     run(c, () => {
       const q = c.req.query();
       const level = levelOf(q.level);
-      if (level === null) return c.json({ error: "invalid", message: "level 은 year·month·week" }, 400);
+      if (level === null) return c.json({ error: "invalid", message: tr("coreApi.fieldIsEun", { field: "level", values: "year·month·week" }) }, 400);
       const status = q.status ?? "live";
-      if (status !== "live" && status !== "all" && !GOAL_STATUSES.includes(status as GoalStatus)) return c.json({ error: "invalid", message: `status 는 live·all·${GOAL_STATUSES.join("·")}` }, 400);
+      if (status !== "live" && status !== "all" && !GOAL_STATUSES.includes(status as GoalStatus)) return c.json({ error: "invalid", message: tr("coreApi.fieldIsNeun", { field: "status", values: `live·all·${GOAL_STATUSES.join("·")}` }) }, 400);
       return c.json({ goals: store.list({ ...(level ? { level } : {}), ...(q.date ? { date: q.date } : {}), status: status as GoalStatus | "live" | "all" }) });
     }),
   );
@@ -67,13 +68,13 @@ export function planRoutes(store: PlanStore): Hono {
 
   app.post("/plan/goals", async (c) => {
     const b = await body(c);
-    if (!b) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!b) return c.json({ error: "invalid", message: tr("coreApi.needJsonBody") }, 400);
     return run(c, async () => c.json(await store.create(b, "me"), 201));
   });
 
   app.patch("/plan/goals/:id", async (c) => {
     const b = await body(c);
-    if (!b) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!b) return c.json({ error: "invalid", message: tr("coreApi.needJsonBody") }, 400);
     return run(c, () => c.json({ goal: store.update(c.req.param("id"), b, "me") }));
   });
 
@@ -81,9 +82,9 @@ export function planRoutes(store: PlanStore): Hono {
 
   app.post("/plan/measure/draft", async (c) => {
     const b = await body(c);
-    if (!b || typeof b.text !== "string") return c.json({ error: "invalid", message: "text 가 필요해요" }, 400);
+    if (!b || typeof b.text !== "string") return c.json({ error: "invalid", message: tr("coreApi.needFieldYo", { field: "text" }) }, 400);
     const level = levelOf(b.level === undefined ? undefined : String(b.level));
-    if (level === null) return c.json({ error: "invalid", message: "level 은 year·month·week" }, 400);
+    if (level === null) return c.json({ error: "invalid", message: tr("coreApi.fieldIsEun", { field: "level", values: "year·month·week" }) }, 400);
     return run(c, async () => c.json(await store.draft(b.text as string, level)));
   });
 
@@ -100,14 +101,14 @@ export function planRoutes(store: PlanStore): Hono {
   app.get("/plan/life", (c) => c.json(store.life()));
   app.put("/plan/life", async (c) => {
     const b = await body(c);
-    if (!b) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!b) return c.json({ error: "invalid", message: tr("coreApi.needJsonBody") }, 400);
     return run(c, () => c.json(store.saveLife(b, "me")));
   });
 
   app.get("/plan/caps", (c) => c.json({ caps: store.caps() }));
   app.put("/plan/caps", async (c) => {
     const b = await body(c);
-    if (!b) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!b) return c.json({ error: "invalid", message: tr("coreApi.needJsonBody") }, 400);
     return run(c, () => c.json({ caps: store.setCaps(b) }));
   });
 
@@ -117,7 +118,7 @@ export function planRoutes(store: PlanStore): Hono {
   };
   app.post("/plan/tags/confirm", async (c) => {
     const t = await tagBody(c);
-    if (!t) return c.json({ error: "invalid", message: "projectId·goalId 가 필요해요" }, 400);
+    if (!t) return c.json({ error: "invalid", message: tr("coreApi.needFieldYo", { field: "projectId·goalId" }) }, 400);
     return run(c, () => {
       store.confirmTag(t.projectId, t.goalId, "me");
       return c.json({ ok: true, projects: store.projectsOf(t.goalId) });
@@ -125,7 +126,7 @@ export function planRoutes(store: PlanStore): Hono {
   });
   app.post("/plan/tags/dismiss", async (c) => {
     const t = await tagBody(c);
-    if (!t) return c.json({ error: "invalid", message: "projectId·goalId 가 필요해요" }, 400);
+    if (!t) return c.json({ error: "invalid", message: tr("coreApi.needFieldYo", { field: "projectId·goalId" }) }, 400);
     return run(c, () => (store.dismissTag(t.projectId, t.goalId, "me") ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404)));
   });
 

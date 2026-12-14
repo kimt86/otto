@@ -1,6 +1,7 @@
 // 오늘 띠·리듬 알림의 초안 제공자(U30). 스케줄러와 /api/today/strip 은 이 인터페이스만 부른다.
 // 브리핑·정리 내용은 U31 이 제 제공자로 바꾼다(rhythm 서비스 setDraftProvider). 그 전까지는 할 일 수만 세는 기본 제공자.
 import type { Todo } from "../todos/store.ts";
+import { t } from "../i18n.ts";
 import type { RhythmKind } from "./policy.ts";
 
 export interface RhythmDraft {
@@ -32,19 +33,19 @@ export interface TodoReadPort {
 export function defaultDraftProvider(todos: () => TodoReadPort | undefined): DraftProvider {
   return {
     draft(kind, day) {
-      const t = todos();
+      const td = todos();
       if (kind === "midweek") return null;
       if (kind === "briefing") {
-        const list = t?.listToday({ date: day }) ?? [];
+        const list = td?.listToday({ date: day }) ?? [];
         return {
-          title: "아침 브리핑",
-          body: list.length ? `오늘 할 일 ${list.length}개예요.` : "오늘 정한 할 일이 없어요.",
+          title: t("coreNotify.rhythmBriefing"),
+          body: list.length ? t("coreNotify.draftTodayCount", { count: list.length }) : t("coreNotify.draftTodayNone"),
           items: list.slice(0, 3).map((x) => x.title),
         };
       }
-      const done = t?.listFinished({ status: "done", from: day, to: day, limit: 200 }) ?? [];
-      const left = t?.listToday({ date: day }) ?? [];
-      return { title: "저녁 정리", body: `오늘 끝낸 할 일 ${done.length}개, 남은 할 일 ${left.length}개예요.`, items: done.slice(0, 3).map((x) => x.title) };
+      const done = td?.listFinished({ status: "done", from: day, to: day, limit: 200 }) ?? [];
+      const left = td?.listToday({ date: day }) ?? [];
+      return { title: t("coreNotify.rhythmWrap"), body: t("coreNotify.draftWrap", { done: done.length, left: left.length }), items: done.slice(0, 3).map((x) => x.title) };
     },
   };
 }

@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import type { McpServer } from "../mcp/server.ts";
 import type { McpTokenStore } from "../mcp/tokens.ts";
+import { t } from "../i18n.ts";
 
 export interface McpRouteDeps {
   tokens: McpTokenStore;
@@ -19,13 +20,13 @@ export function mcpRoutes(d: McpRouteDeps): Hono {
   });
   app.post("/mcp/tokens", async (c) => {
     const b = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
-    if (typeof b?.name !== "string") return c.json({ error: "bad_request", message: "이름이 필요합니다" }, 400);
+    if (typeof b?.name !== "string") return c.json({ error: "bad_request", message: t("coreApi.nameRequired") }, 400);
     try {
       return c.json({ ...d.tokens.create(b.name, "me"), url: d.url });
     } catch (e) {
       return c.json({ error: "bad_request", message: e instanceof Error ? e.message : String(e) }, 400);
     }
   });
-  app.delete("/mcp/tokens/:id", (c) => (d.tokens.remove(c.req.param("id"), "me") ? c.json({ ok: true }) : c.json({ message: "그 토큰이 없습니다" }, 404)));
+  app.delete("/mcp/tokens/:id", (c) => (d.tokens.remove(c.req.param("id"), "me") ? c.json({ ok: true }) : c.json({ message: t("coreApi.tokenNotFound") }, 404)));
   return app;
 }

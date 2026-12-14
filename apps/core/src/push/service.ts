@@ -8,6 +8,7 @@ import { sessionDisplayName } from "@otto/shared";
 import { KEYCHAIN_NAMES } from "../config.ts";
 import webpush from "web-push";
 import type { Approval, Repo, StoredEvent } from "../db/repo.ts";
+import { t } from "../i18n.ts";
 
 const SECRET_VAPID = KEYCHAIN_NAMES.webpushVapid;
 const KV_SESSION_DONE = "push.session_done";
@@ -118,7 +119,7 @@ export class PushService {
           const status = (e as { statusCode?: number }).statusCode;
           if (status === 404 || status === 410) {
             this.repo.deletePushSubscription(s.endpoint);
-            this.repo.audit("core", "push.subscription_removed", s.label || "기기", { status });
+            this.repo.audit("core", "push.subscription_removed", s.label || "기기", { status }); // i18n-ignore — 감사 로그
           } else {
             this.repo.markPush(s.endpoint, false);
             console.warn(`[otto-core] 푸시 실패 (${s.label}): ${status ?? ""} ${e instanceof Error ? e.message : String(e)}`);
@@ -137,46 +138,48 @@ export class PushService {
       if (a.source === "cc" && a.action === "claude_code.trust") {
         // 새 세션 폴더 신뢰 질문(cc/service.ts ACTION_TRUST): 사용자만 답한다 — 승인함으로
         const p = a.payload as { cwd?: string; risky?: boolean };
-        return { title: `${p.risky ? "⚠ " : ""}Claude Code 신뢰 질문`, body: cut(`이 폴더를 신뢰할까요? ${p.cwd ?? ""}`, 180), url: "/#/workshop/approvals", tag: a.id };
+        return { title: `${p.risky ? "⚠ " : ""}${t("coreNotify.pushTrustTitle")}`, body: cut(t("coreNotify.pushTrustBody", { cwd: p.cwd ?? "" }), 180), url: "/#/workshop/approvals", tag: a.id };
       }
       if (a.source === "cc") {
         const p = a.payload as { danger?: boolean; questions?: unknown[]; host?: string; sessionId?: string };
-        // 권한 요청·질문 모두 그 세션 화면에서 바로 답하게(세션을 모르면 승인 목록)
+        // 권한 요청·질문 모두 그 세션 화면에서 바로 답하게(세션을 모르면 승인 목록). summary 머리(「Claude Code 질문 · 」)는 cc 쪽이 붙인 글이라 그대로 떼어 낸다
         const url = p.host && p.sessionId ? sessionUrl(p.host, p.sessionId) : "/#/workshop/approvals";
-        if (p.questions) return { title: "Claude Code 질문", body: cut(a.summary.replace(/^Claude Code 질문 · /, ""), 180), url, tag: a.id };
-        return { title: `${p.danger ? "⚠ " : ""}Claude Code 권한 요청`, body: cut(a.summary.replace(/^Claude Code 권한 · /, ""), 180), url, tag: a.id };
+        // i18n-ignore — summary 머리 떼기(cc 쪽 글과 맞춤)
+        if (p.questions) return { title: t("coreNotify.pushCcQuestion"), body: cut(a.summary.replace(/^Claude Code 질문 · /, ""), 180), url, tag: a.id };
+        // i18n-ignore — summary 머리 떼기(cc 쪽 글과 맞춤)
+        return { title: `${p.danger ? "⚠ " : ""}${t("coreNotify.pushCcPermission")}`, body: cut(a.summary.replace(/^Claude Code 권한 · /, ""), 180), url, tag: a.id };
       }
-      return { title: "OTTO 승인 요청", body: cut(a.summary, 180), url: a.threadId ? `/#/today?thread=${encodeURIComponent(a.threadId)}` : "/#/workshop/approvals", tag: a.id };
+      return { title: t("coreNotify.pushApproval"), body: cut(a.summary, 180), url: a.threadId ? `/#/today?thread=${encodeURIComponent(a.threadId)}` : "/#/workshop/approvals", tag: a.id };
     }
     // OTTO 보고(otto.report)는 여기서 다루지 않는다 — 알림 엔진(notify/engine.ts inputFor)이 정책(조용 시간)대로 받는다(U30)
     if (e.type === "g2.stream_lost") {
       // OTTO 연결은 살아 있는데 글라스 소리만 안 오는 경우(글라스↔폰이 끊김 등)와 OTTO 연결 자체가 끊긴 경우를 나눠 안내
       const body =
         d.reason !== "silent"
-          ? "2분 넘게 OTTO 와 연결이 끊겼습니다. 폰에서 Even 앱의 OTTO 를 다시 열어 주세요."
+          ? t("coreNotify.pushG2Lost")
           : d.glasses === "disconnected" || d.glasses === "connectionFailed"
-            ? "글라스가 폰과 끊겨 2분 넘게 소리가 안 들어옵니다. 글라스를 다시 연결해 주세요(다시 붙으면 OTTO 가 자동으로 다시 켭니다)."
-            : "OTTO 는 연결돼 있는데 2분 넘게 글라스 소리가 안 들어옵니다. 글라스에서 OTTO 앱을 다시 열어 주세요.";
-      return { title: "G2 녹음이 끊겼습니다", body, url: "/#/heard/mics", tag: "g2-lost" };
+            ? t("coreNotify.pushG2GlassesOff")
+            : t("coreNotify.pushG2Silent");
+      return { title: t("coreNotify.pushG2Title"), body, url: "/#/heard/mics", tag: "g2-lost" };
     }
     if (e.type === "g2.pair_requested" && typeof d.deviceId === "string") {
       // 새 마이크(안경·브라우저·바깥 마이크)의 연결 번호 요청(O-25) — 「허용」 단추는 그 기기의 지금 요청을 허용(번호는 다시 요청할 때마다 바뀐다)
-      const name = typeof d.name === "string" ? d.name : "새 마이크";
-      const code = typeof d.code === "string" ? ` · 번호 ${d.code}` : "";
+      const name = typeof d.name === "string" ? d.name : t("coreNotify.pushMicNew");
+      const code = typeof d.code === "string" ? t("coreNotify.pushMicCode", { code: d.code }) : "";
       return {
-        title: "새 마이크가 연결을 기다려요",
-        body: cut(`${name}${code}. 허용하면 OTTO 가 이 마이크로 들을 수 있어요.`, 180),
+        title: t("coreNotify.pushMicTitle"),
+        body: cut(t("coreNotify.pushMicBody", { name, code }), 180),
         url: "/#/heard/mics",
         tag: `g2-pair-${d.deviceId}`,
-        actions: [{ action: "approve", title: "허용", post: `/api/g2/mics/${encodeURIComponent(d.deviceId)}/approve` }],
+        actions: [{ action: "approve", title: t("coreNotify.pushMicAllow"), post: `/api/g2/mics/${encodeURIComponent(d.deviceId)}/approve` }],
       };
     }
     if (e.type === "cc.session_updated" && d.state === "done" && d.prevState !== "done" && this.sessionDone) {
       const s = this.repo.getCcSession(String(d.host), String(d.sessionId));
       if (!s) return null;
       return {
-        title: `Claude Code 완료 · ${sessionDisplayName({ ...s, workspace: this.workspaceOf(s.host, s.sessionId) })}`,
-        body: cut((s.lastMessage ?? "").replace(/\s+/g, " "), 180) || "턴을 마쳤습니다",
+        title: t("coreNotify.pushCcDone", { name: sessionDisplayName({ ...s, workspace: this.workspaceOf(s.host, s.sessionId) }) }),
+        body: cut((s.lastMessage ?? "").replace(/\s+/g, " "), 180) || t("coreNotify.pushCcDoneBody"),
         url: sessionUrl(s.host, s.sessionId),
         tag: `cc-${s.sessionId}`,
       };

@@ -41,6 +41,7 @@ export function createCandidatesModule(): OttoModule {
     name: "candidates",
     setup(ctx) {
       const todos = ctx.services.get("todos");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!todos) throw new Error("candidates 모듈은 todos 모듈 뒤에 와야 한다");
       const store = new CandidateStore({ repo: ctx.repo, todos, bus: ctx.bus, now: ctx.now });
       const meetings = new MeetingWatcher({

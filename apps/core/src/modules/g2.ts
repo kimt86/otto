@@ -42,6 +42,7 @@ import type { SttCallbacks } from "../g2/sonioxline.ts";
 import type { HintSource } from "../g2/suggestions.ts";
 import { ClaudeTranslator, claudeEngines } from "../g2/translate.ts";
 import { hasBrain } from "../brain/router.ts";
+import { t as tr } from "../i18n.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -86,6 +87,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       const env = process.env;
       const log = (m: string) => ctx.log(m);
       const asr = ctx.services.get("g2.asr");
+      // i18n-ignore — 모듈 차례 불변식(로그)
       if (!asr) throw new Error("g2 모듈은 asr 모듈 뒤에 와야 한다(받아쓰기 엔진)");
       const agent = ctx.services.get("agent");
       const google = ctx.services.get("google");
@@ -114,7 +116,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
 
       // HUD: 날씨(Open-Meteo, OTTO_WEATHER_* — 기본 부산)·다음 일정(Google + 기록 캘린더 — H1-2)·기다리는 승인. 받기는 start() 뒤 30초마다 + 기기가 붙을 때
       const hud = new HudService({
-        place: { lat: Number(env.OTTO_WEATHER_LAT ?? 35.1796), lon: Number(env.OTTO_WEATHER_LON ?? 129.0756), name: env.OTTO_WEATHER_PLACE ?? "부산" },
+        place: { lat: Number(env.OTTO_WEATHER_LAT ?? 35.1796), lon: Number(env.OTTO_WEATHER_LON ?? 129.0756), name: env.OTTO_WEATHER_PLACE ?? tr("coreApi.defaultWeatherPlace") },
         events: hudEventsSource(ctx.services),
         approvals: () => repo.countPending(),
         ...(o.fetch ? { fetch: o.fetch } : {}),
@@ -156,7 +158,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
           // 바로 실행의 결과(done·undone·실행 실패)는 알림 엔진이 안경 HUD 로 보냈다(told). 그 밖(확인 카드·읽기·되돌릴 것 없음 등)은 여기서 한 줄
           if (!r.told && r.notice) g2?.ottoHint(d, r.notice, text, `cmd:${r.run?.id ?? Date.now()}:${r.status}`);
         } catch (e) {
-          g2?.ottoHint(d, `못 했어요 — ${e instanceof Error ? e.message : String(e)}`.slice(0, 50), text, `cmd:fail:${Date.now()}`);
+          g2?.ottoHint(d, tr("coreApi.cmdFailed", { why: e instanceof Error ? e.message : String(e) }).slice(0, 50), text, `cmd:fail:${Date.now()}`);
         }
       };
       // 부름 없이 감지된 부탁: 쓰기면 확인 카드(모모 그대로)·정책 자동 실행 결과 한 줄, 읽기·못 읽음은 답 찾기로
@@ -191,6 +193,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
                 events,
               }),
               ...(!off(env.OTTO_G2_QUESTION)
+                // i18n-ignore — 모델 지시문
                 ? [questionSource({ ask: askG2, ownerName: cfg.ownerName, lookup: mineLookup("(대화 중 누가 물은 말 — 사용자의 일정·메일·문서·기억에서 찾아 답만 한 줄로, 못 찾으면 「못 찾음」)"), nowText: (ms: number) => kst(ms) })]
                 : []),
               ...(!off(env.OTTO_G2_COMMAND)
@@ -222,6 +225,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         ownerProfile: cfg.ownerProfile,
         ...(hasModel ? { ask: askG2, notesAsk: askG2Quick } : {}),
         ...(hasModel && answer
+          // i18n-ignore — 모델 지시문
           ? { hintMine: (_d: string, q: string, c: string) => mineLookup("(사용자가 혼잣말로 떠올리려는 자기 일 — 기록에서 찾아 답, 날짜를 꼭 붙임)")(q, c) }
           : {}),
         ...(hintSources.length ? { hintSources } : {}),

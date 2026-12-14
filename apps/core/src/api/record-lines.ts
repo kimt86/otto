@@ -7,6 +7,7 @@ import { isQuestion } from "@otto/shared/ask";
 import { Hono, type Context } from "hono";
 import { LineError, type LineService } from "../records/line.ts";
 import { LINE_VIAS, RecordError, type LineVia, type RecordStore } from "../records/store.ts";
+import { t } from "../i18n.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -21,11 +22,11 @@ export function recordLineRoutes(lines: LineService, records: RecordStore): Hono
 
   app.post("/records/line", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b) || typeof b.text !== "string") return c.json({ error: "invalid", message: "text 가 필요해요" }, 400);
+    if (!isObj(b) || typeof b.text !== "string") return c.json({ error: "invalid", message: t("coreApi.needFieldYo", { field: "text" }) }, 400);
     const via = (b.via ?? "text") as LineVia;
-    if (!LINE_VIAS.includes(via)) return c.json({ error: "invalid", message: `via 는 ${LINE_VIAS.join("·")}` }, 400);
+    if (!LINE_VIAS.includes(via)) return c.json({ error: "invalid", message: t("coreApi.fieldIsNeun", { field: "via", values: LINE_VIAS.join("·") }) }, 400);
     // 묻는 말은 기록이 아니다 — 사람이 「적기」를 직접 골랐을 때만 화면이 force 를 보낸다
-    if (b.force !== true && isQuestion(b.text)) return c.json({ error: "question", line: null, notice: "묻는 말은 기록으로 넣지 않아요" }, 422);
+    if (b.force !== true && isQuestion(b.text)) return c.json({ error: "question", line: null, notice: t("coreApi.questionNotRecorded") }, 422);
     try {
       const r = await lines.submit(b.text, { via, actor: "me" });
       if (r.line.status !== "applied") return c.json({ error: "unparsed", line: r.line, notice: r.notice }, 422);

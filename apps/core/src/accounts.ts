@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { promisify } from "node:util";
 import type { Credits } from "./cc/credits.ts";
+import { t } from "./i18n.ts";
 
 export interface Account {
   id: string;
@@ -104,10 +105,18 @@ export function swapRowsFrom(json: unknown, now: string): SwapRow[] {
 
 /** 세션 로그인에 사람 손이 필요한 상태(그 밖의 상태 — 잠깐 만료·사용량 못 읽음 — 는 저절로 풀린다) */
 const LOGIN_PROBLEMS: Record<string, string> = {
-  relogin_required: "로그인이 만료됐습니다",
-  no_credentials: "저장된 로그인이 없습니다",
-  keychain_unavailable: "키체인을 못 읽습니다",
-  foreign_credential: "지금 로그인이 다른 계정입니다",
+  get relogin_required() {
+    return t("coreNotify.loginExpired");
+  },
+  get no_credentials() {
+    return t("coreNotify.loginNone");
+  },
+  get keychain_unavailable() {
+    return t("coreNotify.loginKeychain");
+  },
+  get foreign_credential() {
+    return t("coreNotify.loginForeign");
+  },
 };
 
 /** StopFailure 오류 글이 로그인 문제인가(요금 한도·서버 오류는 아니다) */
@@ -138,8 +147,8 @@ export function cswapCli(bin: string, env: NodeJS.ProcessEnv = process.env): Swa
       return stdout;
     } catch (e) {
       const x = e as { code?: unknown; stdout?: unknown; stderr?: unknown; killed?: unknown };
-      if (x.code === "ENOENT") throw new Error("claude-swap 이 설치되어 있지 않습니다");
-      if (x.killed) throw new Error("claude-swap 이 응답하지 않습니다");
+      if (x.code === "ENOENT") throw new Error(t("coreNotify.swapMissing"));
+      if (x.killed) throw new Error(t("coreNotify.swapTimeout"));
       let why = "";
       try {
         why = String((JSON.parse(String(x.stdout)) as { error?: { message?: unknown } }).error?.message ?? "");
@@ -147,7 +156,7 @@ export function cswapCli(bin: string, env: NodeJS.ProcessEnv = process.env): Swa
         // JSON 이 아니면 사람이 읽는 글을 쓴다(토큰꼴은 가림)
         why = (String(x.stderr ?? "").trim() || String(x.stdout ?? "").trim()).replace(/sk-ant-[\w-]+/g, "***");
       }
-      throw new Error(`claude-swap 오류: ${why.slice(0, 200) || `종료 코드 ${String(x.code)}`}`);
+      throw new Error(t("coreNotify.swapError", { why: why.slice(0, 200) || t("coreNotify.swapExitCode", { code: String(x.code) }) }));
     }
   };
   return {
@@ -286,7 +295,7 @@ export class AccountService {
    */
   switchTo(id: string): Promise<void> {
     const a = this.accounts.find((x) => x.id === id);
-    if (!a) return Promise.reject(new Error(`모르는 계정: ${id}`));
+    if (!a) return Promise.reject(new Error(t("coreNotify.unknownAccount", { id })));
     const run = this.switching.then(async () => {
       this.switchEpoch++;
       try {

@@ -20,6 +20,7 @@ export const workoutModule: OttoModule = {
   setup(ctx) {
     const registry = ctx.services.get("records.registry");
     const records = ctx.services.get("records");
+    // i18n-ignore — 모듈 차례 불변식(로그)
     if (!registry || !records) throw new Error("workout 모듈은 records 모듈 뒤에 와야 한다");
     registry.register(WORKOUT_APP);
     ctx.services.provide("workout", new WorkoutStore(ctx.repo, records, ctx.bus));

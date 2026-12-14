@@ -25,7 +25,7 @@ export class CoachTurnWriter implements CoachWriter {
 
   async write(_kind: BriefingKind, prompt: string): Promise<string> {
     const l = this.d.line();
-    if (!l) throw new Error("비서가 없어요");
+    if (!l) throw new Error("비서가 없어요"); // i18n-ignore — 서버 기록(규칙 글로 넘어감)
     const sleep = this.d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     const waitUntil = Date.now() + (this.d.busyWaitMs ?? 120_000);
     while (l.runtime.isBusy(l.threadId)) {
@@ -33,10 +33,10 @@ export class CoachTurnWriter implements CoachWriter {
       await sleep(2_000);
     }
     const thread = this.d.repo.getThread(l.threadId);
-    if (!thread) throw new Error("소식 줄 대화가 없어요");
+    if (!thread) throw new Error("소식 줄 대화가 없어요"); // i18n-ignore — 서버 기록
     const turn = l.runtime.send(thread, prompt, { kind: "briefing", push: false });
     const e = await new Promise<TurnEvent>((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error("코치 턴 시간 넘김")), this.d.timeoutMs ?? 180_000);
+      const t = setTimeout(() => reject(new Error("코치 턴 시간 넘김")) /* i18n-ignore — 서버 기록 */, this.d.timeoutMs ?? 180_000);
       t.unref?.();
       turn.subscribe((ev) => {
         if (ev.type !== "done" && ev.type !== "error") return;

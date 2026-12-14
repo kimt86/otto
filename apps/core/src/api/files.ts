@@ -41,6 +41,7 @@ import type { Identify } from "../auth/access.ts";
 import type { FilesFail, FilesService } from "../cc/files.ts";
 import { editModeHtml } from "../cc/html-edit.ts";
 import { contentDisposition } from "./cc.ts";
+import { t as tr } from "../i18n.ts";
 
 const EditBody = z.object({
   path: z.string().min(1).max(1000),
@@ -63,7 +64,7 @@ export function failStatus(f: FilesFail): { status: 400 | 403 | 404 | 409 | 413 
     case "offline":
       return { status: 409, body: { error: "offline", message: f.message } };
     case "old":
-      return { status: 409, body: { error: "old_relay", message: "relay 를 업데이트해야 합니다" } };
+      return { status: 409, body: { error: "old_relay", message: tr("coreApi.relayOutdated") } };
     case "too-large":
       return { status: 413, body: { error: "too_large", message: f.message, size: f.size } };
     case "type":
@@ -159,6 +160,7 @@ function bodyOf(o: Opened, length: number, log: (s: string) => void): ReadableSt
       try {
         const r = await it.next();
         if (r.done) {
+          // i18n-ignore — 스트림 내부 오류(로그)
           if (sent < length) ctl.error(new Error("크기가 맞지 않음"));
           else ctl.close();
           return;
@@ -280,13 +282,13 @@ export function filesRoutes(d: FilesRouteDeps): Hono {
   app.get(`${P}/view/*`, async (c) => {
     const t = target(c);
     const plain = (status: number, msg: string) => new Response(msg, { status, headers: { ...VIEW_COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
-    if (!t) return plain(400, "주소가 맞지 않습니다");
+    if (!t) return plain(400, tr("coreApi.badAddress"));
     const raw = rawTarget(c).split("?")[0]!;
     const at = raw.indexOf("/files/view/");
     const path = at < 0 ? null : decodeRawPath(raw.slice(at + "/files/view/".length));
-    if (!path) return plain(400, "경로가 맞지 않습니다");
+    if (!path) return plain(400, tr("coreApi.badPath"));
     const type = directViewType(path);
-    if (!type) return plain(415, "이 형식은 바로 보기로 열지 않습니다");
+    if (!type) return plain(415, tr("coreApi.noPreviewType"));
     return serveView(c, { files, log: d.log }, t, path, type, {
       csp: directViewCsp(`${appOrigin(c, d.cfg)}/api/cc/sessions/${encodeURIComponent(t.host)}/${encodeURIComponent(t.sessionId)}/files/view/`),
       auto: false,
@@ -299,7 +301,7 @@ export function filesRoutes(d: FilesRouteDeps): Hono {
     const who = await d.identify(c);
     if (!who) return c.json({ error: "unauthorized" }, 401);
     const s = files.sessionKnown(t.host, t.sessionId);
-    if (!s) return c.json({ error: "session", message: "세션을 찾을 수 없습니다" }, 404);
+    if (!s) return c.json({ error: "session", message: tr("coreApi.sessionNotFound") }, 404);
     const g = files.tokens.issue(t.host, t.sessionId, who, appOrigin(c, d.cfg));
     // 열쇠 보기는 machine 리스너(다른 출처·Access 없음 — 칸의 하위 요청이 Access 쿠키에 기대지 않게)
     return c.json({ token: g.token, base: `${keyOriginForIssue(c, d.cfg)}/v/${g.token}/`, expiresAt: new Date(g.expiresAt).toISOString() });
@@ -316,9 +318,9 @@ export function filesRoutes(d: FilesRouteDeps): Hono {
     const t = target(c);
     if (!t) return c.json({ error: "bad_request" }, 400);
     const len = Number(c.req.header("content-length") ?? "0");
-    if (len > EDIT_BODY_MAX) return c.json({ error: "too_large", message: "바뀐 글이 너무 많습니다" }, 413);
+    if (len > EDIT_BODY_MAX) return c.json({ error: "too_large", message: tr("coreApi.editTooLarge") }, 413);
     const text = await c.req.text();
-    if (Buffer.byteLength(text, "utf8") > EDIT_BODY_MAX) return c.json({ error: "too_large", message: "바뀐 글이 너무 많습니다" }, 413);
+    if (Buffer.byteLength(text, "utf8") > EDIT_BODY_MAX) return c.json({ error: "too_large", message: tr("coreApi.editTooLarge") }, 413);
     let json: unknown = null;
     try {
       json = JSON.parse(text);
@@ -326,15 +328,15 @@ export function filesRoutes(d: FilesRouteDeps): Hono {
       // 아래에서 400
     }
     const b = EditBody.safeParse(json);
-    if (!b.success) return c.json({ error: "bad_request", message: "저장할 내용의 형식이 맞지 않습니다" }, 400);
+    if (!b.success) return c.json({ error: "bad_request", message: tr("coreApi.saveBadFormat") }, 400);
     const seen = new Set<number>();
     let total = 0;
     for (const e of b.data.edits) {
-      if (seen.has(e.i)) return c.json({ error: "bad_request", message: "같은 조각이 두 번 왔습니다" }, 400);
+      if (seen.has(e.i)) return c.json({ error: "bad_request", message: tr("coreApi.dupChunk") }, 400);
       seen.add(e.i);
       total += e.old.length + e.text.length;
     }
-    if (total > EDIT_TOTAL_MAX) return c.json({ error: "bad_request", message: "한 번에 보내는 글이 너무 많습니다" }, 400);
+    if (total > EDIT_TOTAL_MAX) return c.json({ error: "bad_request", message: tr("coreApi.editTotalTooLarge") }, 400);
     const r = await files.edit(t.host, t.sessionId, b.data.path, b.data.baseSha256, b.data.edits);
     return r.ok ? c.json(r.v) : out(c, r);
   });
@@ -343,7 +345,7 @@ export function filesRoutes(d: FilesRouteDeps): Hono {
     const t = target(c);
     if (!t) return c.json({ error: "bad_request" }, 400);
     const b = ResolveBody.safeParse(await c.req.json().catch(() => null));
-    if (!b.success) return c.json({ error: "bad_request", message: "경로 목록의 형식이 맞지 않습니다" }, 400);
+    if (!b.success) return c.json({ error: "bad_request", message: tr("coreApi.pathListBad") }, 400);
     const r = await files.resolve(t.host, t.sessionId, b.data.paths);
     return r.ok ? c.json(r.v) : out(c, r);
   });
@@ -366,21 +368,21 @@ async function serveView(
   const pre = rangeH ? /^bytes=(\d+)-/.exec(rangeH.trim()) : null;
   const start0 = pre ? Number(pre[1]) : 0;
   let r = await d.files.open(t.host, t.sessionId, path, { auto: o.auto, start: start0 });
-  if (!r.ok && r.fail === "forbidden" && start0 > 0 && /범위/.test(r.message)) return plain(416, "범위가 맞지 않습니다", { "content-range": "bytes */*" });
+  if (!r.ok && r.fail === "forbidden" && start0 > 0 && /범위/.test(r.message)) return plain(416, tr("coreApi.badRange"), { "content-range": "bytes */*" });
   if (!r.ok) {
     const s = failStatus(r);
-    return plain(s.status, String(s.body.message ?? "열 수 없습니다"));
+    return plain(s.status, String(s.body.message ?? tr("coreApi.cantOpen")));
   }
   if (r.v.secret && !o.auto) d.files.noteSecret(t.host, t.sessionId, path, "view");
   const size = r.v.size;
   const range = parseRange(rangeH, size);
-  if (range === "bad") return plain(416, "범위가 맞지 않습니다", { "content-range": `bytes */${size}` });
+  if (range === "bad") return plain(416, tr("coreApi.badRange"), { "content-range": `bytes */${size}` });
   if (range && range.start !== start0) {
     // 끝에서 n 바이트(bytes=-n): 그 자리에서 다시 받는다
     r = await d.files.open(t.host, t.sessionId, path, { auto: o.auto, start: range.start });
     if (!r.ok) {
       const s = failStatus(r);
-      return plain(s.status, String(s.body.message ?? "열 수 없습니다"));
+      return plain(s.status, String(s.body.message ?? tr("coreApi.cantOpen")));
     }
   }
   if (!range) return new Response(bodyOf(r.v, size, d.log), { status: 200, headers: headers({ "content-type": type, "content-length": String(size), "accept-ranges": "bytes" }) });
@@ -409,7 +411,7 @@ export function keyViewRoutes(d: FilesRouteDeps): Hono {
     return {};
   };
   const notFound = (c: Context) =>
-    new Response("찾을 수 없습니다", { status: 404, headers: { ...VIEW_COMMON_HEADERS, ...corsFor(c, null), "content-type": "text/plain; charset=utf-8" } });
+    new Response(tr("coreApi.notFoundPlain"), { status: 404, headers: { ...VIEW_COMMON_HEADERS, ...corsFor(c, null), "content-type": "text/plain; charset=utf-8" } });
   // 화면의 미리 확인(Range: bytes=0-0)이 사전 요청을 낼 때(Range 를 안전 머리로 안 보는 브라우저)
   app.options("/v/*", (c) => {
     const p = parse(c);
@@ -434,27 +436,27 @@ export function keyViewRoutes(d: FilesRouteDeps): Hono {
       new Response(msg, { status, headers: { ...VIEW_COMMON_HEADERS, "content-security-policy": csp, ...extra, "content-type": "text/plain; charset=utf-8" } });
     // machine 리스너에는 웹 리스너의 「. · .. 조각 400」 미들웨어가 없다 — 여기서 날 경로로 본다
     const path = keyViewDotted(p.rest) ? null : decodeRawPath(p.rest);
-    if (!path) return plain(400, "경로가 맞지 않습니다");
-    if (isSecretFile(path)) return plain(403, "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다");
+    if (!path) return plain(400, tr("coreApi.badPath"));
+    if (isSecretFile(path)) return plain(403, tr("coreApi.secretFile"));
     const type = keyViewType(path);
-    if (!type) return plain(415, "이 형식은 열지 않습니다");
+    if (!type) return plain(415, tr("coreApi.typeNotOpen"));
     const t = { host: grant.host, sessionId: grant.sessionId };
     // 편집 모드: 질의가 정확히 otto-edit=1 이고 HTML 일 때만. 그 밖에는 보통 보기와 응답 바이트가 같다
     if (query === "otto-edit=1" && isHtmlPath(path)) {
       const r = await d.files.open(t.host, t.sessionId, path, { auto: true, max: EDIT_FILE_MAX });
       if (!r.ok) {
         const s = failStatus(r);
-        return plain(s.status, String(s.body.message ?? "열 수 없습니다"));
+        return plain(s.status, String(s.body.message ?? tr("coreApi.cantOpen")));
       }
       const parts: Buffer[] = [];
       try {
         for await (const b of r.v.chunks()) parts.push(b);
       } catch {
-        return plain(500, "파일을 받지 못했습니다");
+        return plain(500, tr("coreApi.fileFetchFailed"));
       }
       const bytes = Buffer.concat(parts);
       const src = isUtf8Text(bytes);
-      if (src === null) return plain(400, "UTF-8 글이 아니라 편집할 수 없습니다");
+      if (src === null) return plain(400, tr("coreApi.notUtf8"));
       const sha = createHash("sha256").update(bytes).digest("hex");
       const html = editModeHtml(src, htmlPieces(src), { nonce: randomBytes(9).toString("base64url"), sha256: sha, parentOrigin: grant.webOrigin });
       return new Response(html, { status: 200, headers: { ...VIEW_COMMON_HEADERS, "content-security-policy": csp, ...extra, "content-type": "text/html; charset=utf-8" } });

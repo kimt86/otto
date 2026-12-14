@@ -58,6 +58,7 @@ export const talksModule: OttoModule = {
   name: "talks",
   setup(ctx) {
     const agent = ctx.services.get("agent");
+    // i18n-ignore — 모듈 차례 불변식(로그)
     if (!agent) throw new Error("talks 모듈은 agent 모듈 뒤에 와야 한다(도구 레지스트리)");
     const { cfg } = ctx;
     const dirs = agentDirs(cfg);

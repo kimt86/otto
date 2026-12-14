@@ -14,6 +14,7 @@ import { HealthToken, ingestHealth, MAX_BODY_BYTES } from "../records/health.ts"
 import { RecordError, type RecordStore } from "../records/store.ts";
 import type { Repo } from "../db/repo.ts";
 import type { WorkoutStore } from "../records/workout.ts";
+import { t } from "../i18n.ts";
 
 function fail(c: Context, e: unknown) {
   if (e instanceof RecordError) {
@@ -34,7 +35,7 @@ export function workoutRoutes(workouts: WorkoutStore, token: HealthToken): Hono 
 
   app.post("/workouts", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const { fields, sets, extId, sourceLineId, ...rest } = b;
       const input = isObj(fields) ? fields : rest;
@@ -61,7 +62,7 @@ export function workoutRoutes(workouts: WorkoutStore, token: HealthToken): Hono 
 
   app.put("/workouts/:id/sets", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: t("coreApi.needJsonBody") }, 400);
     try {
       const id = intParam(c.req.param("id"));
       const w = id ? workouts.setSets(id, b.sets, "me") : undefined;
@@ -94,7 +95,7 @@ export function healthIngestRoutes(records: RecordStore, repo: Repo, token: Heal
     try {
       body = JSON.parse(text);
     } catch {
-      return c.json({ error: "invalid", message: "JSON 이 아니에요" }, 400);
+      return c.json({ error: "invalid", message: t("coreApi.notJson") }, 400);
     }
     try {
       return c.json(ingestHealth(records, repo, body));

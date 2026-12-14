@@ -12,6 +12,7 @@
 //   GET    /todos/:id/suggest         어울리는 목표·프로젝트 후보 {goals, projects, by}
 import { Hono, type Context } from "hono";
 import { TODO_SOURCES, TodoError, type TodoSource, type TodoStore } from "../todos/store.ts";
+import { t as tr } from "../i18n.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -44,7 +45,7 @@ export function todoRoutes(store: TodoStore): Hono {
             todos: store.listFinished({ status: q.view === "dropped" ? "dropped" : "done", ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}), ...(q.project ? { projectId: q.project } : {}), ...(limit ? { limit } : {}) }),
           });
         default:
-          return c.json({ error: "invalid", message: "view 는 today·open·done·dropped" }, 400);
+          return c.json({ error: "invalid", message: tr("coreApi.fieldIsNeun", { field: "view", values: "today·open·done·dropped" }) }, 400);
       }
     } catch (e) {
       return fail(c, e);
@@ -59,10 +60,10 @@ export function todoRoutes(store: TodoStore): Hono {
 
   app.post("/todos", async (c) => {
     const b = await c.req.json().catch(() => null);
-    if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+    if (!isObj(b)) return c.json({ error: "invalid", message: tr("coreApi.needJsonBody") }, 400);
     const { source, sourceRef, ...fields } = b;
-    if (source !== undefined && !TODO_SOURCES.includes(source as TodoSource)) return c.json({ error: "invalid", message: `source 는 ${TODO_SOURCES.join("·")}` }, 400);
-    if (sourceRef !== undefined && sourceRef !== null && typeof sourceRef !== "string") return c.json({ error: "invalid", message: "sourceRef 는 글자" }, 400);
+    if (source !== undefined && !TODO_SOURCES.includes(source as TodoSource)) return c.json({ error: "invalid", message: tr("coreApi.fieldIsNeun", { field: "source", values: TODO_SOURCES.join("·") }) }, 400);
+    if (sourceRef !== undefined && sourceRef !== null && typeof sourceRef !== "string") return c.json({ error: "invalid", message: tr("coreApi.sourceRefText") }, 400);
     try {
       const r = store.create(fields, { actor: "me", ...(source ? { source: source as TodoSource } : {}), sourceRef: (sourceRef as string | null | undefined) ?? null });
       return c.json({ todo: r.todo, created: r.created }, r.created ? 201 : 200);
@@ -85,7 +86,7 @@ export function todoRoutes(store: TodoStore): Hono {
     "/todos/:id",
     withId(async (id, c) => {
       const b = await c.req.json().catch(() => null);
-      if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+      if (!isObj(b)) return c.json({ error: "invalid", message: tr("coreApi.needJsonBody") }, 400);
       return c.json({ todo: store.update(id, b, "me") });
     }),
   );
@@ -97,7 +98,7 @@ export function todoRoutes(store: TodoStore): Hono {
     "/todos/:id/link",
     withId(async (id, c) => {
       const b = await c.req.json().catch(() => null);
-      if (!isObj(b)) return c.json({ error: "invalid", message: "JSON 몸이 필요해요" }, 400);
+      if (!isObj(b)) return c.json({ error: "invalid", message: tr("coreApi.needJsonBody") }, 400);
       return c.json({ todo: store.link(id, b, "me") });
     }),
   );

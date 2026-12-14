@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { Hono, type Context } from "hono";
+import { t as tr } from "../i18n.ts";
 
 /** G2 서버 판(플러그인 0.4.0~ 껍데기가 켤 때 받는 코드) 내주기 */
 export interface G2AppDeps {
@@ -39,10 +40,10 @@ export function g2AppRoutes(deps: G2AppDeps): Hono {
     const type = files[name];
     const head = { ...G2_APP_CORS, "Cache-Control": "no-store" };
     const done = (status: number) => log(`G2 서버 판 ${how} ${name} ${status} ${device.slice(0, 10)}`);
-    if (!type) return done(404), c.body("없음", 404, head);
-    if (!ok(device)) return done(401), c.body("기기 확인 실패", 401, head);
+    if (!type) return done(404), c.body(tr("coreApi.g2NotFound"), 404, head);
+    if (!ok(device)) return done(401), c.body(tr("coreApi.deviceCheckFailed"), 401, head);
     const file = path.join(deps.dir, name);
-    if (!existsSync(file)) return done(404), c.body("서버 판 없음", 404, head);
+    if (!existsSync(file)) return done(404), c.body(tr("coreApi.noServerBuild"), 404, head);
     done(200);
     return c.body(readFileSync(file), 200, { ...head, "Content-Type": type });
   };
