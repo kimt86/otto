@@ -522,6 +522,21 @@
 - 함정: 아래 NOTES.md 「2026-12-14 두뇌 제공자 층」.
 - 되돌리기: 화면에서 두 역할을 「Claude(지금)」로 고르거나 `PUT /api/brain {"chat":{"provider":"claude-sdk"},"light":{"provider":"claude-sdk"}}`(kv 만 바뀜). 코드는 revert 로 충분하다 — kv `brain.settings` 가 남아도 옛 코드는 읽지 않고, MCP 토큰 「OTTO 두뇌(CLI)」는 설정 화면 「외부 도구」에서 지운다.
 
+### O-51 ②-1 앱 안 설정·첫 실행 마법사·자체 로그인 (2026-12-14 구현)
+- 자리: core `auth/builtin.ts`(주인·scrypt·세션·틀림 막기·설정 코드)·`auth/routes.ts`(/api/auth/*·문지기)·`auth/reset-cli.ts`(`pnpm otto:reset-password`), `owner/settings.ts`(kv owner.settings — 이름·언어·시간대·마법사 마침)·`owner/app-secrets.ts`(Soniox·Claude 토큰), `modules/setup.ts`(/api/setup*), `@otto/shared/tz`(주인 시간대), `brain/router.ts` hasBrain. 웹 `apps/web/src/setup/`(문 고르기·로그인·마법사·「나·처음 설정」 줄), 주소 #/setup.
+- 로그인 길(cfg.auth.mode): OTTO_AUTH(access|builtin) → OTTO_ACCESS(_MODE)=off 면 off(시험) → OTTO_ACCESS_MODE=enforce 를 적었거나 CF_ACCESS_TEAM_DOMAIN 이 있으면 access → 그 밖(새 설치)은 builtin. 운영 .env 는 OTTO_ACCESS_MODE=enforce 와 CF_ACCESS_TEAM_DOMAIN 을 둘 다 가져 고칠 것 없이 access — 문지기·identify·출처 검사·viewOrigins 가 지금과 같다. access 에서 새로 생기는 것은 /api/auth/state(Access 뒤)와 /api/setup* 뿐.
+- 자체 로그인 기본값(추천값): 주인 한 사람(auth_owner id=1), 비밀번호 10자 이상·scrypt N=2^15 r=8 p=1·소금 16B·timingSafeEqual, 주인이 없거나 비밀번호가 없어도 같은 만큼 해시(시간으로 안 알림). 세션 30일(쓰지 않으면 끝)·하루 지나면 다음 요청에서 새 값·옛 값 2분 틈, 표에는 sha256 만. 쿠키 `otto_session` HttpOnly·SameSite=Lax·Path=/·Secure(Host 가 localhost·127.0.0.1 인 평문 http 만 뺌). 틀림 막기: 한 곳(cf-connecting-ip, 없으면 local) 15분 5번까지 그냥, 넘으면 30초부터 두 배·최대 15분, 모든 곳 합 1시간 30번이면 15분 모두 잠금(메모리만). 패스키: @simplewebauthn/server·browser 14.2.0(WebAuthn 은 CBOR·COSE·증명 검사가 커서 직접 짜지 않음 — 가장 널리 쓰이고 관리되는 TS 구현), rpID 는 OTTO_PUBLIC_WEB_URL(https)의 이름 또는 이 맥 localhost, 증명 none, 기기 안 열쇠(resident) 필수. 마지막 들어오는 길(비밀번호 없음 + 패스키 하나)은 지우지 못한다.
+- 첫 주인 만들기: 주인이 없을 때 한 번만(PRIMARY KEY 로 겹침도 하나만). 이 맥에서 localhost(cf-ray·x-forwarded-for 없음)로 연 사람은 코드 없이, 바깥 주소는 data/setup-code.txt(0600, 로그에는 경로만)의 8자 코드. 만든 뒤 파일을 지운다. 이유: 새 서버를 터널에 먼저 붙이면 남이 먼저 주인이 될 수 있다.
+- 비밀번호 잊음: 메일 길 없이 서버에서 `pnpm otto:reset-password [--remove-passkeys] [--stdin]` — 비밀번호를 바꾸고 모든 세션을 끝낸다.
+- 마법사: builtin 에서 주인이 없거나 마치지 않았으면 앱 대신 뜬다. access 운영은 저절로 뜨지 않고 「나와 OTTO › 계정·사용량 › 나·처음 설정 › 처음 설정 다시 보기」(#/setup)에서만. 두뇌·Google·작업실 걸음은 있던 펼친 자리(BrainPanel·GooglePanel·HostsPanel)를 그대로 쓴다. 웹은 지난번 본 길이 access 면 상태를 묻지 않고 앱을 바로 띄운다.
+- 언어: ko·en 을 저장만(cfg.language·/api/auth/state). 영어 화면·지시는 ②-2.
+- 시간대: kv → OTTO_TIME_ZONE → Asia/Seoul. 서울이면 옛 +9시간 고정 셈과 같은 값·같은 글(지시문 「KST」)이라 운영이 바뀌지 않는다. 바꾼 곳: 비서 지시문 시각 두 곳, 오늘 하루 경계, 할 일 날짜·알림 시각·완료 구간, 알림 정책(kstDay·atKst·분), 캘린더 고르기, 매일 질문(날짜·시각·하루 구간), Google(toRfc3339·일정 timeZone·조회 timeZone·날짜 글). 나머지는 open-items.
+- Claude 토큰 의존: 작업 기억·쉴 때 정리·대화 정리·cc 요약·프로젝트 상황·매일 질문·계획 인터뷰·세는 법·한 줄 갈라 넣기·안경(번역·힌트·요점)·음성 조작은 hasBrain(cfg,"light"), 코치 턴·미리 보기 답은 hasBrain(cfg,"chat"). 그 역할이 claude-sdk 밖이면 토큰 없이 켜고, claude-sdk 면 지금처럼 토큰이 있어야. 켤 때 한 번 읽는 곳이라 두뇌를 처음 고른 뒤에는 core 를 다시 켜야 켜진다(/api/setup restartNeeded, 화면 알림).
+- 앱에서 넣는 열쇠: Soniox·Claude 토큰은 비밀 저장소 otto-app-* 이름에만. run-core.sh 가 읽는 otto-soniox-api-key·otto-claude-oauth-token(날 값)과 이름을 나눈 까닭: KeychainSecrets 는 base64 로 넣어 같은 이름이면 run-core.sh 가 base64 글을 env 로 넘긴다. env 로 들어오는 열쇠(운영)는 앱에서 못 바꾼다(409). 앱에서 넣은 적 있는 것만(kv secrets.app) 켤 때 읽어 운영은 Keychain 을 더 부르지 않는다.
+- 하지 않은 것: 여러 사람(O-51 「한 사람당 하나」 그대로), 메일 재설정, 세션 목록 화면, 두뇌 「연결 시험」 단추.
+- 함정: 아래 NOTES.md 「2026-12-14 자체 로그인·첫 실행 마법사(O-51 ②-1)」.
+- 되돌리기: DB v40 은 새 표 셋 — revert 뒤 `DROP TABLE auth_sessions; DROP TABLE auth_passkeys; DROP TABLE auth_owner; PRAGMA user_version = 39;`(옛 core 는 표를 모른 채 돈다). kv owner.settings·secrets.app·비밀 저장소 otto-app-* 는 남아도 옛 코드가 읽지 않는다. 자체 로그인을 끄고 Access 로 가려면 .env 에 OTTO_AUTH=access(또는 CF_ACCESS_* ).
+
 ## O-52 힉스필드 크레딧 — 남은 양과 초기화까지 (2026-12-14 사용자)
 - 계기: 「힉스필드 크레딧 초기화까지 얼마나남았는지, 지금 잔액은 어떤지 이런것도 확인할 수있게 otto 앱에 추가해줘」.
 - 정한 것 1 — 자리 셋, 같은 글: 「나와 OTTO」 시트의 줄 「힉스필드 · 1,240 남음 · 5일 뒤 초기화」(누르면 남은 크레딧·쓴 몫 막대·초기화 때·기준 시각), 설정 「계정·사용량」의 같은 줄, 작업실 사용량 머리의 한 줄. 늘 보이는 사용량 줄(O-40)에는 넣지 않는다 — Claude 한도와 섞이지 않게.

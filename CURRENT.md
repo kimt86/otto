@@ -1,6 +1,7 @@
 # CURRENT
 
 ## 요약
+2026-12-14 O-51 ②-1 을 master 에 올렸다(배포는 안 함): Cloudflare Access 없이 쓰는 자체 로그인(비밀번호·패스키)·첫 실행 마법사(주인 → 언어·시간대 → 두뇌 → Google → 받아쓰기 → 작업실)·주인 시간대 설정, Claude 토큰 없이 Grok 등만으로도 기능이 켜진다. 운영 .env 는 그대로 Access 다. 사용자가 할 것: 배포 때 core 재시작(DB v40 새 표 셋), 웹 빌드.
 2026-12-14 힉스필드 크레딧(남은 양·초기화까지)을 「나와 OTTO」 시트·설정·작업실 사용량에 넣고 운영에 배포했다(O-52, 95423d7 — 두뇌 제공자 층 O-51 ①도 함께). 사용자가 답할 것은 없다.
 2026-12-14 저장소를 공개했다(개인 정보를 기록에서 지우고 새 kimt86/otto, 옛 것은 otto-archive-private). 커밋마다 hook 이 비밀값·개인 정보를 막는다. 영어 README 를 올렸고, O-51(모두를 위한 OTTO)을 정했고, README 화면 7장(가짜 데이터)과 ① 두뇌 제공자(Claude SDK 기본·OpenAI 호환 Grok 등·CLI, 46ce194)를 master 에 올렸고, ①은 15:49 core 재시작·웹 빌드(O-52 배포와 함께)로 운영에 들어갔다. 사용자가 할 것: Grok 을 쓰려면 xAI 열쇠를 「나와 OTTO › 두뇌」에서 넣기.
 2026-12-14 13:44 세션 화면 그림·스크래치 파일 보기를 운영에 올렸다(4ce9029 · O-50 da4adf2, 웹 + core·relay 재시작). 답 글의 로컬 경로 그림이 깨진 아이콘이던 것을 고쳤고, Claude 스크래치 폴더(/tmp/claude-501/) 안 그림·문서를 읽기만으로 연다(비밀 이름·폴더 밖 링크는 막음). 사용자가 볼 것: 폰 세션에서 스크래치 그림이 보이는지.
@@ -26,10 +27,10 @@
 - 지금: 시험·typecheck 통과, 실제 계정 읽기 확인, 미리 보기 1440·390 확인
 - 다음: 다음 충전 때 예상 시각 맞는지
 - 자세히: docs/decisions.md O-52, NOTES.md 「힉스필드 크레딧 O-52」
-### 모두를 위한 OTTO O-51 · ① 운영 배포됨
-- 지금: ① 두뇌 제공자(5ff2db9·46ce194) — 역할 chat·light 마다 claude-sdk(기본)·OpenAI 호환(xAI·OpenAI·OpenRouter)·CLI(claude·opencode) 고름, 웹 「나와 OTTO › 두뇌」. README 화면 7장(067e50f).
-- 다음: ② 앱 안 설정·첫 실행 마법사·자체 로그인 → ③ Docker 설치 → ④ 작업실 어댑터.
-- 자세히: docs/decisions.md O-51, README.md
+### 모두를 위한 OTTO O-51 · ② -1 master(배포 안 함)
+- 지금: ① 두뇌 제공자 운영 배포됨. ②-1 자체 로그인·첫 실행 마법사·주인 설정(이름·언어·시간대)·hasBrain 을 master 에(core b15903e·웹 e764776). 운영은 OTTO_ACCESS_MODE=enforce 로 access 그대로.
+- 다음: 운영 배포(core 재시작 — DB v40, 웹 빌드) → ②-2 영어판(i18n)·남은 서울 고정 곳 → ③ Docker 설치 → ④ 작업실 어댑터.
+- 자세히: docs/decisions.md O-51 ②-1, docs/open-items.md O-51 ②-1, NOTES.md 「자체 로그인·첫 실행 마법사」
 
 ### 폰 편의성 O-46~O-49 · 운영 배포됨
 - 지금: Fable advisor 3차 판정 「굉장히 개선됨」(기준 7개 충족, 자판은 에뮬레이션 한정). 시험 1535·typecheck 통과, master a99f665

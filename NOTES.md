@@ -430,3 +430,13 @@
 - 로그인이 풀리면 exit 2 + 「Run: higgsfield auth login」, 통신이 끊기면 exit 3 이고 그 안내가 없다 → 안내 글로 가린다.
 - 함정: 30일짜리 달(11월)은 월·연 구독 셈이 같은 날이라 간격으로 못 가린다. 31일 달을 한 번 지나야 안다.
 - 함정: vitest 는 생성자 parameter property 를 통과시키지만 core 는 Node 가 TS 를 바로 읽어 죽는다 → typecheck(erasableSyntaxOnly)를 꼭 본다.
+
+## 2026-12-14 자체 로그인·첫 실행 마법사(O-51 ②-1)
+- 결정·자리는 decisions O-51 ②-1. 운영은 OTTO_ACCESS_MODE=enforce·CF_ACCESS_TEAM_DOMAIN 이 있어 access 그대로 — .env 에서 둘을 지우면 builtin 이 되어 주인 만들기 화면이 뜬다(조심).
+- 함정: accounts 모듈은 cfg.claudeOauthToken 을 게터로 바꾼다(setter 없음) — 그 뒤에 대입하면 strict 모드에서 던진다. 앱에서 넣은 Claude 토큰은 켤 때(모듈 전) cfg 에 넣고, 그 뒤 바꾼 것은 다시 켜야 들어간다.
+- 함정: 시험에서 app.request 는 Host 머리를 넣지 않는다 — 자체 로그인 시험은 host 를 직접 넣는다(localhost 면 코드 없이·Secure 없이).
+- 함정: 새 파일에 생성자 parameter property(private readonly x 를 생성자 인자에)를 쓰지 않는다 — Node 가 TS 를 바로 읽어 죽는다(O-52 함정과 같음).
+- 함정: KeychainSecrets(base64)와 run-core.sh(날 값)가 같은 이름을 쓰면 엉킨다 → 앱에서 넣는 열쇠는 otto-app-* 이름.
+- 시간대: 하루 경계·시각은 @otto/shared/tz(localDay·zonedMs·dayBounds·wallClock·isoOffset). 서울이면 옛 셈과 같은 값 — 새 코드에 `+09:00`·`9 * 3600_000` 을 쓰지 않는다.
+- 미리 보기 판: seed.ts 폴더, 시험 core 웹 28840(OTTO_AUTH=builtin·OTTO_TEST_MODE=1·SECRETS memory·BACKGROUND off·OTTO_PUBLIC_WEB_URL=http://localhost:28840·WEB_DIST_DIR=scratchpad 빌드), puppeteer-core headless 420·1280. http://localhost 로 열어야 패스키 낱말이 보인다(127.0.0.1 은 rpID 가 못 됨).
+- 측정: core vitest 새 시험 파일을 더하기 전 204 파일 2187 시험 → 더한 뒤 206 파일 2213, web 뒤 127 파일 1565(앞은 안 잼), shared 25 파일 211, google 7 파일 142.
