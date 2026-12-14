@@ -4,6 +4,7 @@
 //    잠깐 끊긴 것은 Claude Code 가 스스로 다시 잇고, 오래(약 30분) 못 닿거나 거절되면 꺼진 채로 남는다(공식 문서) — 그때만 우리가 친다.
 //  - 자동 실행(claude -p·SDK)은 entrypoint 가 sdk-* 라 빠진다. herdr 칸이 없는 세션도 칠 자리가 없어 빠진다.
 //  - 일하는 중이어도 바로 켜지고 하던 일은 이어진다(실측). 입력칸에 쓰던 글이 있거나 다른 창이 떠 있으면 치지 않고 다음에 본다.
+//  - 「claude.ai 구독이 필요」 로 거절되면 그 프로세스에는 더 치지 않는다(세션을 다시 띄울 때까지).
 //  - 이미 켜진 세션에 치면 「Disconnect this session」 이 든 창이 뜬다 → Esc 로 닫는다.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -70,6 +71,12 @@ export function readSessions(dir: string, isAlive: (pid: number) => boolean = al
 
 /** 이미 켜진 세션에 쳤을 때의 창 */
 const isPanel = (screen: string) => /Disconnect this session/.test(screen) && /esc to close/i.test(screen);
+
+/** 마지막으로 친 /remote-control 의 답이 로그인 거절인가 — 그 프로세스에서는 다시 쳐도 같다(실측 2.1.322, 오래 띄워 둔 세션) */
+export function loginRefused(screen: string): boolean {
+  const i = screen.lastIndexOf("❯ /remote-control");
+  return i >= 0 && /requires (a )?claude\.ai subscription|Run \/login/.test(screen.slice(i));
+}
 
 export interface RcDeps {
   herdr: RcHerdr;
@@ -158,10 +165,17 @@ export class RemoteControlKeeper {
     while (this.now() < end) {
       await this.sleep(1000);
       // 그사이 스스로 이어졌으면 창이 뜬다 — 닫는다
-      if (isPanel(await this.d.herdr.readVisible(pane))) await this.d.herdr.sendKeys(pane, ["esc"]);
+      const screen = await this.d.herdr.readVisible(pane);
+      if (isPanel(screen)) await this.d.herdr.sendKeys(pane, ["esc"]);
       if (isOn()) {
         st.onSince = this.now();
         this.d.log(`Remote Control 켬: ${s.name}`);
+        return;
+      }
+      if (loginRefused(screen)) {
+        // pid 가 바뀌면(세션을 다시 띄우면) 새로 본다
+        st.next = Infinity;
+        this.d.log(`Remote Control 멈춤: ${s.name} — 이 세션은 로그인을 다시 읽어야 함(세션을 다시 띄우면 켜짐)`);
         return;
       }
     }

@@ -9,7 +9,7 @@ import { inProjects, readSessions, RemoteControlKeeper, type RcSession } from ".
 const RULE = "─".repeat(40);
 const screen = (input: string) => `⏺ 답\n\n${RULE}\n❯ ${input}\n${RULE}\n  mac │ otto\n  ⏵⏵ auto mode on`;
 
-function setup(o: { input?: string; works?: boolean; panel?: boolean } = {}) {
+function setup(o: { input?: string; works?: boolean; panel?: boolean; refused?: boolean } = {}) {
   const x = { now: 0, input: o.input ?? "", works: o.works ?? true, panel: false };
   const s: RcSession = { pid: 1, sessionId: "s1", cwd: "/Users/me/Projects/otto", name: "otto", on: false };
   const calls: string[] = [];
@@ -33,7 +33,7 @@ function setup(o: { input?: string; works?: boolean; panel?: boolean } = {}) {
         x.panel = false;
       },
       readVisibleAnsi: async () => screen(x.input),
-      readVisible: async () => (x.panel ? "Remote Control\n  Disconnect this session\n ❯ Continue\n enter to select · esc to close" : screen(x.input)),
+      readVisible: async () => (x.panel ? "Remote Control\n  Disconnect this session\n ❯ Continue\n enter to select · esc to close" : `${o.refused && calls.length ? "❯ /remote-control\n  ⎿  /remote-control requires a claude.ai subscription. Run /login to sign in\n" : ""}${screen(x.input)}`),
     },
   });
   return { x, s, calls, logs, k };
@@ -75,6 +75,16 @@ describe("Remote Control 켜 두기", () => {
     const b = setup({ panel: true });
     await b.k.check();
     expect(b.calls).toEqual(["p1 /remote-control", "p1 esc"]);
+  });
+  it("로그인 거절이면 그 프로세스엔 더 치지 않고, 다시 띄우면 친다", async () => {
+    const { x, s, calls, k } = setup({ works: false, refused: true });
+    await k.check();
+    x.now += 24 * 3600_000;
+    await k.check();
+    expect(calls).toHaveLength(1);
+    s.pid = 9;
+    await k.check();
+    expect(calls).toHaveLength(2);
   });
   it("프로젝트 맞추기 · 자동 실행과 죽은 세션은 뺀다", () => {
     const on = (c: string) => inProjects(c, "/Users/me", ["wakka", "otto"]);
