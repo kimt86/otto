@@ -51,7 +51,7 @@ flowchart LR
   end
 
   subgraph mac[Home Mac — always on]
-    core[core<br/>Hono + node:sqlite<br/>Claude Agent SDK]
+    core[core<br/>Hono + node:sqlite<br/>pluggable model provider]
     asr[asr<br/>local Qwen3-ASR server]
     db[(SQLite)]
   end
@@ -97,7 +97,11 @@ About 230k lines of TypeScript over 1,000+ source files.
 ## Tech choices
 
 - **Node 25, TypeScript run natively, no build step on the server.** `node:sqlite` for storage, Hono for HTTP, `ws` for sockets.
-- **Agent:** Claude Agent SDK. Tools are registered by modules. Every write tool goes through a confirm/undo layer.
+- **Brain (pluggable model provider):** OTTO's thinking (assistant chat with tools, briefings, hints, translation, plan interviews, record parsing) goes through one provider layer. Each role (`chat`, `light`) can use one of three providers, picked in the app's settings:
+  - **Claude Agent SDK**, the default and current production path.
+  - **Any OpenAI-compatible API**, with presets for **xAI Grok**, OpenAI and OpenRouter, plus a custom URL. All assistant tools are exposed through function calling.
+  - **An installed CLI agent run headless** (`claude -p`, `opencode run`, or a custom command), so an existing subscription can power OTTO. The Claude CLI gets OTTO's tools through OTTO's own MCP server.
+- **Tools:** modules register them once, and every provider sees the same set. Every write tool goes through a confirm/undo layer.
 - **Speech:** Soniox streaming STT with speaker labels for live use. A local Qwen3-ASR server rewrites rolling captions. Silero VAD runs through `onnxruntime-node`, plus a loudness filter.
 - **Web:** React + xterm.js (WebGL) for live terminals, installable PWA, Web Push (VAPID).
 - **Secrets:** macOS Keychain only. They are never in files. `scripts/check-secrets.mjs` runs as a git pre-commit and commit-msg hook. It blocks tokens, personal emails, phone numbers and a private word list kept outside the repo.
@@ -109,6 +113,15 @@ OTTO is built with coding agents. I set the direction, make the decisions and re
 - Work proceeds in numbered units (`docs/migration.md`). A unit is committed only when its tests and the typecheck pass.
 - Decisions and their reasons go in `docs/decisions.md`. Open choices get a recommended default and are logged in `docs/open-items.md`. Pitfalls, including attempts that did not work, go in `NOTES.md`.
 - Numbers in reports must come from real command output. Measured facts and interpretations are written in separate sentences.
+
+## Roadmap: OTTO for everyone
+
+OTTO is turning from a one-person app into something anyone can self-host. The plan is still one instance per person, so personal data never leaves your own server.
+
+1. **Pluggable brain.** Done: Claude, OpenAI-compatible APIs (Grok and others), and CLI agents.
+2. **In-app setup.** A first-run wizard and built-in login (passkey or password), so you configure everything in the app instead of in config files.
+3. **One-line install.** A Docker image plus `docker compose up`, on a Mac, a Linux server or a NAS.
+4. **Any coding agent in the Workshop.** Adapters for Codex, Gemini, Grok and other CLIs on top of the existing PTY relay.
 
 ## Running it
 
