@@ -5,12 +5,14 @@
 //     연달은 도구는 한 줄 「도구 4  Read · Edit · Bash」로 묶고, 펼치면 도구마다 한 줄. 도는 중이면 줄 끝 「도는 중」 + 숨쉬는 점, 실패는 인주 「실패」.
 //   질문: label 「질문」 + lead 명조 물음 + 선택지 caption. 답을 기다리는 지면이 줄 위에 있으면 기록에는 한 줄만.
 // 글·파일 도구 줄 속 세션 폴더 안 경로는 이 세션 문서 보기 링크(path-links.tsx).
-import { useContext, useMemo, type ComponentPropsWithoutRef } from "react";
+import { useContext, useMemo, useState, type ComponentPropsWithoutRef } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { MD_PLUGINS } from "../markdown-links.ts";
 import { CodeBlock } from "../code-block.tsx";
 import { LinkText } from "../link-text.tsx";
-import { PathLink, pathLinkClick, remarkSessionPaths, SessionPathContext } from "./path-links.tsx";
+import { PathLink, pathLinkClick, pathTarget, remarkSessionPaths, SessionPathContext, type PathCtx } from "./path-links.tsx";
+import { filesRawUrl } from "./files-api.ts";
+import { extOf } from "@otto/shared/files";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
 import { bubbleTime } from "../chat-parts.tsx";
 import { artifactUrl, baseName, groupReply, inputText, NO_ASK_CARD, splitAttachments, toolName, toolSummary, type ReplyPart, type ToolStep, type Turn } from "./turns.ts";
@@ -88,8 +90,45 @@ function Table({ node: _n, ...t }: ComponentPropsWithoutRef<"table"> & { node?: 
   );
 }
 
+const IMG_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"]);
+
+/**
+ * 답 글 속 그림 주소 → 화면이 받을 주소(2026-12-14 사용자 「세션에서 그림 깨져 보여」).
+ * Claude 는 맥의 로컬 경로(/Users/…/x.png, /tmp/…/x.jpg)로 그림을 적는다 — 브라우저가 그대로 받으면 깨진다.
+ * 세션 폴더 안 그림은 파일 탭 원본 길(…/files/raw)로, http(s) 는 그대로, 그 밖(세션 폴더 밖·data:·모르는 꼴)은 null(글로 알림).
+ */
+export function replyImageSrc(src: string, ctx: PathCtx | null): string | null {
+  const s = src.trim();
+  if (/^https?:\/\//i.test(s)) return s;
+  if (!ctx) return null;
+  const rel = pathTarget(s, ctx.cwd);
+  if (!rel || !IMG_EXT.has(extOf(rel))) return null;
+  return filesRawUrl(ctx.host, ctx.sessionId, rel);
+}
+
+/** 답 글 그림: 받을 수 있으면 그림(누르면 새 탭 원본), 못 받으면 「그림 · 이름 — 세션 폴더 밖 파일이라 여기서 못 열어요」 한 줄 */
+function ReplyImage({ node: _n, src, alt }: ComponentPropsWithoutRef<"img"> & { node?: unknown }) {
+  const ctx = useContext(SessionPathContext);
+  const [broken, setBroken] = useState(false);
+  const raw = typeof src === "string" ? src : "";
+  const url = replyImageSrc(raw, ctx);
+  const name = alt || raw.slice(raw.lastIndexOf("/") + 1) || "그림";
+  if (!url || broken)
+    return (
+      <span className="ccs-prose__noimg t-caption" title={raw}>
+        그림 · {name} — {url ? "받지 못했어요" : "세션 폴더 밖 파일이라 여기서 못 열어요"}
+      </span>
+    );
+  return (
+    <a className="ccs-prose__img" href={url} target="_blank" rel="noreferrer">
+      <img src={url} alt={alt ?? ""} loading="lazy" decoding="async" onError={() => setBroken(true)} />
+    </a>
+  );
+}
+
 /** 답 글 링크: 앱 안 주소(#/ — 문서 보기)는 그 자리에서, 바깥 주소는 새 탭 */
 const REPLY_MD: Components = {
+  img: ReplyImage,
   a: ({ node: _n, ...a }) => (a.href?.startsWith("#/") ? <a {...a} className="ccs-pathlink" /> : <a {...a} target="_blank" rel="noreferrer" />),
   pre: CodeBlock,
   table: Table,

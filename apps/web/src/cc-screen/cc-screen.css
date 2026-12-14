@@ -723,6 +723,25 @@ button.ccs-head__set:hover {
   background: none;
 }
 /* 표: 본문 폭 안에서 가로로 굴린다. 머리 아래 먹 괘선, 줄마다 가는 괘선 */
+/* 답 글 그림(2026-12-14): 본문 폭 안, 누르면 새 탭 원본. 못 받는 그림은 caption 한 줄 */
+.ccs-prose__img {
+  display: block;
+  margin: var(--s-3) 0;
+  max-width: 100%;
+}
+.ccs-prose__img img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  height: auto;
+  border-radius: var(--r-1, 6px);
+  background: var(--paper-sunk);
+}
+.ccs-prose__noimg {
+  display: inline-block;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
 .ccs-prose__table {
   overflow-x: auto;
 }

@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SessionPathContext } from "./path-links.tsx";
-import { ReplyBlock, ToolRow } from "./turn.tsx";
+import { ReplyBlock, replyImageSrc, ToolRow } from "./turn.tsx";
 import type { ToolStep, Turn } from "./turns.ts";
 
 const CWD = "/Users/a/Projects/otto";
@@ -56,5 +56,26 @@ describe("도구 줄", () => {
     expect(row(step("Read", "~/Projects/other/a.ts"))).not.toContain("ccs-pathlink");
     expect(row(step("Bash", "cat apps/web/src/App.tsx"))).not.toContain("ccs-pathlink");
     expect(row(step("Grep", "foo  ~/Projects/otto/apps/web/src/App.tsx"))).not.toContain("ccs-pathlink");
+  });
+});
+
+describe("세션 답 글 그림(2026-12-14 「세션에서 그림 깨져 보여」)", () => {
+  it("세션 폴더 안 로컬 그림은 파일 탭 원본 길로, http(s) 는 그대로", () => {
+    expect(replyImageSrc(`${CWD}/docs/shot.png`, ctx)).toBe("/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png");
+    expect(replyImageSrc("docs/a b/x.jpg".replace(" ", "_"), ctx)).toBe("/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fa_b%2Fx.jpg");
+    expect(replyImageSrc("https://a.com/x.png", null)).toBe("https://a.com/x.png");
+  });
+  it("세션 폴더 밖(/tmp 스크래치)·그림 아닌 파일·data:·자리 모름은 null", () => {
+    expect(replyImageSrc("/tmp/claude-501/s/1/scratchpad/deep7-v2.jpg", ctx)).toBeNull();
+    expect(replyImageSrc(`${CWD}/NOTES.md`, ctx)).toBeNull();
+    expect(replyImageSrc("data:image/png;base64,AAAA", ctx)).toBeNull();
+    expect(replyImageSrc(`${CWD}/x.png`, null)).toBeNull();
+  });
+  it("못 여는 그림은 깨진 그림 대신 이름 한 줄, 여는 그림은 새 탭 원본 링크 속 img", () => {
+    const out = reply("![2화 새 그림 미리보기](/tmp/claude-501/s/1/scratchpad/deep7-v2.jpg)");
+    expect(out).not.toContain("<img");
+    expect(out).toContain("그림 · 2화 새 그림 미리보기 — 세션 폴더 밖 파일이라 여기서 못 열어요");
+    const ok = reply(`![시안](${CWD}/docs/shot.png)`);
+    expect(ok).toContain('<a class="ccs-prose__img" href="/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png" target="_blank" rel="noreferrer"><img src="/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png" alt="시안"');
   });
 });
