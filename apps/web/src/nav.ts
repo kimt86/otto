@@ -6,18 +6,21 @@
 // 세션 주소는 작업실 안 #/workshop/session/<호스트>/<세션>(/docs/…)(U41). 모모 꼴 #/sessions/… 는 옮겨 적는다.
 // 모르는 주소는 오늘로. core 가 아직 내는 모모 꼴 알림 주소(#/cc… · #/g2… · #/news · #/approvals 등)는 새 자리로 옮겨 적는다(canonical).
 
+import { t } from "./i18n.ts";
+
 export type TabId = "today" | "plan" | "records" | "errands" | "workshop" | "heard";
 /** 지금 켜진 자리(설정은 탭이 아니라 아무 탭도 켜지지 않는다) */
 export type Tab = TabId | "settings";
 
 export const TABS: { tab: TabId; label: string; hash: string }[] = [
-  { tab: "today", label: "오늘", hash: "#/today" },
-  { tab: "plan", label: "계획", hash: "#/plan" },
-  { tab: "records", label: "기록", hash: "#/records" },
+  // label 은 getter — 읽을 때마다 주인 언어(i18n.ts 머리, O-51 ②-2a)
+  { tab: "today", get label() { return t("shell.tabToday"); }, hash: "#/today" },
+  { tab: "plan", get label() { return t("shell.tabPlan"); }, hash: "#/plan" },
+  { tab: "records", get label() { return t("shell.tabRecords"); }, hash: "#/records" },
   // 심부름(O-31): Aside 에게 웹 일을 시키는 자리 — 맡기는 자리 둘(생활 웹 일 · 코드 일)을 나란히
-  { tab: "errands", label: "심부름", hash: "#/errands" },
-  { tab: "workshop", label: "작업실", hash: "#/workshop" },
-  { tab: "heard", label: "들은 것", hash: "#/heard" },
+  { tab: "errands", get label() { return t("shell.tabErrands"); }, hash: "#/errands" },
+  { tab: "workshop", get label() { return t("shell.tabWorkshop"); }, hash: "#/workshop" },
+  { tab: "heard", get label() { return t("shell.tabHeard"); }, hash: "#/heard" },
 ];
 /** 폰 아래 탭 — 여섯 모두(더보기 단추 없음: 찾기·계정·사용량·설정은 폰 머리 「더보기」 시트) */
 export const PHONE_TABS = TABS;
@@ -39,11 +42,11 @@ export const toolHash = (id: string, ...parts: string[]) => `${TOOLS_HASH}/${[id
 /** 들은 것 안 칸(첫 화면 = 하루 대화 줄. 아래 작은 줄 링크로 닿는다 — 예전 왼쪽 목록·폰 칸 막대는 없앰) */
 export type G2Section = "talks" | "hints" | "sounds" | "voices" | "device";
 export const G2_SECTIONS: { id: G2Section; label: string; hash: string }[] = [
-  { id: "talks", label: "대화", hash: HEARD_HASH },
-  { id: "hints", label: "힌트", hash: `${HEARD_HASH}/hints` },
-  { id: "sounds", label: "소리·장소", hash: `${HEARD_HASH}/sounds` },
-  { id: "voices", label: "목소리", hash: `${HEARD_HASH}/voices` },
-  { id: "device", label: "기기", hash: `${HEARD_HASH}/device` },
+  { id: "talks", get label() { return t("shell.heardTalks"); }, hash: HEARD_HASH },
+  { id: "hints", get label() { return t("shell.heardHints"); }, hash: `${HEARD_HASH}/hints` },
+  { id: "sounds", get label() { return t("shell.heardSounds"); }, hash: `${HEARD_HASH}/sounds` },
+  { id: "voices", get label() { return t("shell.heardVoices"); }, hash: `${HEARD_HASH}/voices` },
+  { id: "device", get label() { return t("shell.heardDevice"); }, hash: `${HEARD_HASH}/device` },
 ];
 /** 모든 대화 목록(기간·찾기) — 첫 화면 아래 깊이 1. 받아쓴 원문은 ${TALKS_HASH}/raw */
 export const TALKS_HASH = `${HEARD_HASH}/talks`;
@@ -97,15 +100,15 @@ export const tabHash = (t: Tab) => (t === "settings" ? SETTINGS_HASH : TABS.find
 
 /** 설정 묶음 — #/settings/<id>. 묶음 안 화면은 settings.tsx(U19) */
 export const SETTINGS_GROUPS = [
-  { id: "connect", label: "연결" },
-  { id: "account", label: "계정" },
-  { id: "usage", label: "사용량" },
-  { id: "memory", label: "기억" },
-  { id: "news", label: "소식" },
-  { id: "otto", label: "OTTO" },
-  { id: "push", label: "알림" },
-  { id: "app", label: "앱" },
-  { id: "log", label: "기록" },
+  { id: "connect", get label() { return t("shell.settingsConnect"); } },
+  { id: "account", get label() { return t("shell.settingsAccount"); } },
+  { id: "usage", get label() { return t("shell.settingsUsage"); } },
+  { id: "memory", get label() { return t("shell.settingsMemory"); } },
+  { id: "news", get label() { return t("shell.settingsNews"); } },
+  { id: "otto", get label() { return t("shell.settingsOtto"); } },
+  { id: "push", get label() { return t("shell.settingsPush"); } },
+  { id: "app", get label() { return t("shell.settingsApp"); } },
+  { id: "log", get label() { return t("shell.settingsLog"); } },
 ] as const;
 /** 기억 화면 칸(#/settings/memory?pane=working|log, ?fact=<id> 는 그 사실 펼침) */
 export type MemoryPane = "facts" | "working" | "log";

@@ -20,6 +20,7 @@ import {
 } from "@simplewebauthn/server";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import type { Config } from "../config.ts";
+import { t } from "../i18n.ts";
 import type { OwnerSettings } from "../owner/settings.ts";
 import { cleanOwnerPatch } from "../owner/settings.ts";
 import { passwordProblem, removeSetupCode, SESSION_COOKIE, SESSION_TTL_MS, setupCodeMatches, type BuiltinAuth, type LoginLimiter } from "./builtin.ts";
@@ -143,7 +144,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
   };
   const blocked = (c: Context) => {
     const r = limiter.check(clientKey(c));
-    return r.ok ? null : c.json({ error: "too_many_attempts", message: "너무 많이 틀렸어요. 잠시 뒤에 다시 해 주세요.", retryAfterMs: r.retryAfterMs }, 429, { "retry-after": String(Math.ceil(r.retryAfterMs / 1000)) });
+    return r.ok ? null : c.json({ error: "too_many_attempts", message: t("coreApi.tooManyAttempts"), retryAfterMs: r.retryAfterMs }, 429, { "retry-after": String(Math.ceil(r.retryAfterMs / 1000)) });
   };
 
   const state = (c: Context) => {
@@ -165,16 +166,16 @@ export function authRoutes(d: AuthRouteDeps): Hono {
   app.get("/auth/state", (c) => c.json(state(c), 200, { "cache-control": "no-store" }));
 
   app.post("/auth/setup", async (c) => {
-    if (auth.hasOwner()) return c.json({ error: "owner_exists", message: "이미 주인이 있어요. 로그인해 주세요." }, 409);
+    if (auth.hasOwner()) return c.json({ error: "owner_exists", message: t("coreApi.ownerExists") }, 409);
     const stop = blocked(c);
     if (stop) return stop;
     const b = (await c.req.json().catch(() => null)) as { name?: unknown; password?: unknown; code?: unknown } | null;
-    if (!b) return c.json({ error: "bad_request", message: "JSON 객체가 필요합니다" }, 400);
+    if (!b) return c.json({ error: "bad_request", message: t("coreApi.needJson") }, 400);
     if (!isLocalRequest(c)) {
       const code = d.setupCode?.() ?? null;
       if (!code || !setupCodeMatches(b.code, code)) {
         limiter.fail(clientKey(c));
-        return c.json({ error: "bad_setup_code", message: "설정 코드가 맞지 않아요. 서버의 data/setup-code.txt 를 확인해 주세요." }, 403);
+        return c.json({ error: "bad_setup_code", message: t("coreApi.badSetupCode") }, 403);
       }
     }
     let name: string;
@@ -189,7 +190,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
       if (p) return c.json({ error: "weak_password", message: p }, 400);
     }
     const made = await auth.createOwner(name, pw);
-    if (!made) return c.json({ error: "owner_exists", message: "이미 주인이 있어요. 로그인해 주세요." }, 409);
+    if (!made) return c.json({ error: "owner_exists", message: t("coreApi.ownerExists") }, 409);
     removeSetupCode(d.cfg.dataDir);
     d.owner.update({ name });
     limiter.succeed(clientKey(c));
@@ -208,7 +209,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
     if (!ok) {
       limiter.fail(clientKey(c));
       audit("auth.login_failed", { method: "password" });
-      return c.json({ error: "wrong_password", message: "비밀번호가 맞지 않아요" }, 401);
+      return c.json({ error: "wrong_password", message: t("coreApi.wrongPassword") }, 401);
     }
     limiter.succeed(clientKey(c));
     audit("auth.login", { method: "password" });
@@ -241,7 +242,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
       const cur = typeof b?.current === "string" ? b.current.slice(0, 1024) : "";
       if (!cur || !(await auth.checkPassword(cur))) {
         limiter.fail(clientKey(c));
-        return c.json({ error: "wrong_password", message: "지금 비밀번호가 맞지 않아요" }, 401);
+        return c.json({ error: "wrong_password", message: t("coreApi.wrongCurrentPassword") }, 401);
       }
     }
     await auth.setPassword(b!.next as string);
@@ -254,7 +255,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
   app.post("/auth/passkey/register-options", async (c) => {
     if (!loggedIn(c)) return c.json({ error: "unauthorized" }, 401);
     const site = webAuthnSite(c);
-    if (!site) return c.json({ error: "passkey_site", message: "패스키는 공개 주소(https)나 이 맥의 http://localhost 에서만 만들 수 있어요" }, 400);
+    if (!site) return c.json({ error: "passkey_site", message: t("coreApi.passkeySiteMake") }, 400);
     const o = auth.owner()!;
     const opts = await generateRegistrationOptions({
       rpName: "OTTO",
@@ -272,19 +273,19 @@ export function authRoutes(d: AuthRouteDeps): Hono {
   app.post("/auth/passkey/register", async (c) => {
     if (!loggedIn(c)) return c.json({ error: "unauthorized" }, 401);
     const site = webAuthnSite(c);
-    if (!site) return c.json({ error: "passkey_site", message: "패스키를 만들 수 없는 주소예요" }, 400);
+    if (!site) return c.json({ error: "passkey_site", message: t("coreApi.passkeySiteBad") }, 400);
     const b = (await c.req.json().catch(() => null)) as { response?: RegistrationResponseJSON; label?: unknown } | null;
-    if (!b?.response) return c.json({ error: "bad_request", message: "response 가 필요합니다" }, 400);
+    if (!b?.response) return c.json({ error: "bad_request", message: t("coreApi.needField", { field: "response" }) }, 400);
     try {
       const r = await verifyRegistrationResponse({ response: b.response, expectedChallenge: takeChallenge("register"), expectedOrigin: site.origin, expectedRPID: site.rpID, requireUserVerification: false });
-      if (!r.verified) return c.json({ error: "passkey_failed", message: "패스키를 확인하지 못했어요" }, 400);
+      if (!r.verified) return c.json({ error: "passkey_failed", message: t("coreApi.passkeyVerifyFailed") }, 400);
       const cred = r.registrationInfo.credential;
-      const label = typeof b.label === "string" && b.label.trim() ? b.label.trim() : "패스키";
+      const label = typeof b.label === "string" && b.label.trim() ? b.label.trim() : t("coreApi.passkeyDefaultLabel");
       auth.addPasskey({ id: cred.id, publicKey: cred.publicKey, counter: cred.counter, ...(cred.transports ? { transports: cred.transports } : {}), label });
       audit("auth.passkey_added", { label });
       return c.json({ ok: true });
     } catch (e) {
-      return c.json({ error: "passkey_failed", message: `패스키를 확인하지 못했어요: ${e instanceof Error ? e.message : String(e)}` }, 400);
+      return c.json({ error: "passkey_failed", message: t("coreApi.passkeyVerifyFailedWhy", { message: e instanceof Error ? e.message : String(e) }) }, 400);
     }
   });
 
@@ -307,7 +308,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
     const failed = () => {
       limiter.fail(clientKey(c));
       audit("auth.login_failed", { method: "passkey" });
-      return c.json({ error: "passkey_failed", message: "패스키로 들어오지 못했어요" }, 401);
+      return c.json({ error: "passkey_failed", message: t("coreApi.passkeyLoginFailed") }, 401);
     };
     if (!b?.response || !pk) return failed();
     try {
@@ -338,7 +339,7 @@ export function authRoutes(d: AuthRouteDeps): Hono {
   app.delete("/auth/passkeys/:id", (c) => {
     if (!loggedIn(c)) return c.json({ error: "unauthorized" }, 401);
     const o = auth.owner()!;
-    if (!o.hasPassword && o.passkeys <= 1) return c.json({ error: "last_credential", message: "마지막 들어오는 길이라 지울 수 없어요. 비밀번호를 먼저 넣어 주세요." }, 409);
+    if (!o.hasPassword && o.passkeys <= 1) return c.json({ error: "last_credential", message: t("coreApi.lastCredential") }, 409);
     if (!auth.removePasskey(c.req.param("id"))) return c.json({ error: "not_found" }, 404);
     audit("auth.passkey_removed", {});
     return c.json({ ok: true });

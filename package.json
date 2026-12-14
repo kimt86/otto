@@ -16,7 +16,8 @@
     "otto:reset-password": "node --env-file-if-exists=.env apps/core/src/auth/reset-cli.ts",
     "relay:install": "node apps/relay/src/install.ts install",
     "relay:hooks": "node apps/relay/src/install.ts hooks",
-    "relay:uninstall": "node apps/relay/src/install.ts uninstall"
+    "relay:uninstall": "node apps/relay/src/install.ts uninstall",
+    "i18n:hangul": "node scripts/i18n-hangul.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

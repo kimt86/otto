@@ -3,6 +3,7 @@
 // 실패는 앞에 인주 눈썹 글 「확인 필요」, 됨은 OTTO 점 한 번 톡. 기본 6초 뒤 사라짐(timeout 0 이면 안 사라짐), 한꺼번에 4개까지.
 // 동작(예: 「되돌리기」)을 누르면 닫고 실행. onClick 이 있으면 글을 누를 수 있고 누르면 닫힌다.
 // 자리: 폰은 데스크 바로 위, 넓은 화면은 본문 단 아래 가운데(데스크 자리).
+import { t as tr } from "../i18n.ts";
 import { useSyncExternalStore } from "react";
 import { Icon } from "../design/icon.tsx";
 import { OttoDot } from "../design/otto-dot.tsx";
@@ -101,7 +102,7 @@ export const dismissToast = (id: number) => toasts.dismiss(id);
 export function ToastView({ t, onDismiss }: { t: ToastItem; onDismiss: (id: number) => void }) {
   const text = (
     <>
-      {(t.tone === "error" || t.tone === "warn") && <span className="toast__flag">{t.tone === "error" ? "확인 필요" : "알림"}</span>}
+      {(t.tone === "error" || t.tone === "warn") && <span className="toast__flag">{t.tone === "error" ? tr("common.needsCheck") : tr("common.notice")}</span>}
       <span className="toast__title">{t.title}</span>
       {t.body && <span className="toast__body">{t.body}</span>}
     </>
@@ -137,7 +138,7 @@ export function ToastView({ t, onDismiss }: { t: ToastItem; onDismiss: (id: numb
           <span className="d-word__text">{t.action.label}</span>
         </button>
       )}
-      <button type="button" className="toast__close" aria-label="닫기" title="닫기" onClick={() => onDismiss(t.id)}>
+      <button type="button" className="toast__close" aria-label={tr("common.close")} title={tr("common.close")} onClick={() => onDismiss(t.id)}>
         <Icon name="close" size={16} />
       </button>
     </div>

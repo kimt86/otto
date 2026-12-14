@@ -1,6 +1,7 @@
 // 아래 탭 배지(순수 함수). docs/ui-redesign.md §2.2 — 숫자는 모모 메뉴에만(한눈에가 모모 안으로 옮겨 감, 작업 #43), 다른 탭은 점.
 // 한눈에 = 나를 기다리는 것 수 = 기다리는 승인 + 승인 없이 응답이 필요한 세션.
 // 겹쳐 세지 않는다: 권한·질문 카드가 있는 "응답 필요" 세션은 그 승인으로만 센다.
+import { t } from "./i18n.ts";
 import type { Approval, CcSession } from "./api.ts";
 
 type SitFields = Partial<Pick<CcSession, "situation" | "lastMessageAt">>;
@@ -47,7 +48,7 @@ export function tabBadges(
 export type MomoMark = { kind: "count"; n: number; label: string } | { kind: "busy" } | null;
 
 export function momoMark(waiting: number, unread: number, busy: boolean): MomoMark {
-  const parts = [waiting > 0 ? `기다리는 것 ${waiting}개` : "", unread > 0 ? `새 보고 ${unread}개` : ""].filter(Boolean);
+  const parts = [waiting > 0 ? t("shell.badgeWaiting", { count: waiting }) : "", unread > 0 ? t("shell.badgeReports", { count: unread }) : ""].filter(Boolean);
   if (waiting > 0) return { kind: "count", n: waiting, label: parts.join(", ") };
   if (unread > 0) return { kind: "count", n: unread, label: parts.join(", ") };
   return busy ? { kind: "busy" } : null;
@@ -91,10 +92,10 @@ export function spaceBadges(
     if ((pendingBySession.get(`${s.host}/${s.sessionId}`) ?? 0) > 0 || s.state === "needs_attention") ccWaiting++;
     else if (s.state === "working") ccWorking++;
   }
-  const momo = o.unread > 0 ? { n: o.unread, label: `새 소식 ${o.unread}개` } : momoWaiting > 0 ? { n: momoWaiting, label: `승인 대기 ${momoWaiting}건` } : null;
+  const momo = o.unread > 0 ? { n: o.unread, label: t("shell.badgeNews", { count: o.unread }) } : momoWaiting > 0 ? { n: momoWaiting, label: t("shell.badgeApprovalsMomo", { count: momoWaiting }) } : null;
   const waiting = waitingCount(pending, sessions);
   return {
-    home: waiting > 0 ? { n: waiting, label: `승인 기다림 ${waiting}개`, warn: true } : momo ? { ...momo, warn: false } : null,
+    home: waiting > 0 ? { n: waiting, label: t("shell.badgeApprovals", { count: waiting }), warn: true } : momo ? { ...momo, warn: false } : null,
     momo,
     ccWorking,
     ccWaiting,

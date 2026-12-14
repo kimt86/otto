@@ -5,6 +5,7 @@ import { AuthError } from "../api.ts";
 import { DispatchFlow, sentHref, type DispatchState } from "../projects/dispatch-model.ts";
 import type { DispatchOption } from "../projects/projects-api.ts";
 import { sessionHash, type Route } from "../nav.ts";
+import { t } from "../i18n.ts";
 import { taskChatHash } from "../tasks-nav.ts";
 import { onDeskReceipt, onLineFill, onLineSend, openChatSheet, askContext } from "./line-events.ts";
 import { lineApi, placeIntent, readIntent, routeLine, undoReceipt, type Intent, type LineOutcome, type Undo } from "./route-line.ts";
@@ -139,7 +140,7 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
           setDispatch(s);
           if (s.phase === "sent") {
             const href = sentHref(s.sent, { session: sessionHash, aside: taskChatHash });
-            show({ what: `${s.plan.project.name} 에 보냈어요`, ...(href ? { open: href } : {}) });
+            show({ what: t("shell.sentTo", { name: s.plan.project.name }), ...(href ? { open: href } : {}) });
             flow.current = null;
             setDispatch(null);
           } else if (s.phase === "error") {
@@ -198,14 +199,14 @@ export function useLine({ route, projects, onError }: { route: Route; projects: 
     async (file: File) => {
       if (busy) return;
       if (!file.type.startsWith("image/")) {
-        show({ what: "지금은 사진만 넣을 수 있어요", fail: true });
+        show({ what: t("shell.photoOnly"), fail: true });
         return;
       }
       setBusy(true);
       setReceipt(null);
       try {
         const id = await lineApi.attachPhoto(file);
-        show({ what: "사진에 넣었어요", undo: { kind: "photo", id }, open: "#/records" });
+        show({ what: t("shell.photoSaved"), undo: { kind: "photo", id }, open: "#/records" });
       } catch (e) {
         if (e instanceof AuthError) onError(e);
         show({ what: e instanceof Error ? e.message : String(e), fail: true });

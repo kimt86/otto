@@ -22,15 +22,16 @@ import { isDispatchText, projectIdOf, splitDispatch } from "../projects/dispatch
 import { dispatchTo, type DispatchReply } from "../projects/projects-api.ts";
 import { recordsApi, type LineSendResult } from "../records/records-api.ts";
 import type { Route } from "../nav.ts";
+import { t } from "../i18n.ts";
 import { askContext, openChatSheet, type AskContext, type ChatSheetOpen } from "./line-events.ts";
 
 /** 뜻 칩 넷 */
 export type Intent = "write" | "todo" | "ask" | "order";
 export const INTENTS: readonly { id: Intent; label: string }[] = [
-  { id: "write", label: "적기" },
-  { id: "todo", label: "할 일" },
-  { id: "ask", label: "묻기" },
-  { id: "order", label: "시키기" },
+  { id: "write", get label() { return t("shell.intentWrite"); } },
+  { id: "todo", get label() { return t("shell.intentTodo"); } },
+  { id: "ask", get label() { return t("shell.intentAsk"); } },
+  { id: "order", get label() { return t("shell.intentOrder"); } },
 ];
 export const intentLabel = (i: Intent): string => INTENTS.find((x) => x.id === i)!.label;
 

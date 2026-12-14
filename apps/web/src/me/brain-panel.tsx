@@ -5,17 +5,20 @@ import { useEffect, useState } from "react";
 import { api, AuthError, type BrainRoleId, type BrainSelection, type BrainStatus } from "../api.ts";
 import { Field } from "../design/field.tsx";
 import { WordLink } from "../design/words.tsx";
+import { t as tt, useT } from "../i18n.ts";
 import { toast } from "../ui/toast.tsx";
 import { ChoiceRow } from "./me.tsx";
 import { brainDraftError, brainSelectionOf, type BrainDraft } from "./me-model.ts";
 import { RowSay } from "./setting-row.tsx";
 
-const PROVIDER_WORD: Record<BrainSelection["provider"], string> = { "claude-sdk": "Claude(지금)", "openai-compatible": "OpenAI 호환", cli: "CLI 에이전트" };
+const PROVIDER_KEY = { "claude-sdk": "me.providerClaude", "openai-compatible": "me.providerOpenAi", cli: "me.providerCli" } as const satisfies Record<BrainSelection["provider"], string>;
+const providerWord = (p: BrainSelection["provider"]): string => tt(PROVIDER_KEY[p]);
 
 export function BrainPanel({ status, reload, onError }: { status: BrainStatus; reload: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   return (
     <div className="me-link">
-      <RowSay>OTTO 가 생각할 때 쓰는 모델이에요. 비서 대화와 한 번 묻기(요약·분류·번역)를 따로 고를 수 있어요.</RowSay>
+      <RowSay>{t("me.brainIntro")}</RowSay>
       {status.roles.map((r) => (
         <RoleBlock key={r.id} role={r.id} label={r.label} status={status} reload={reload} onError={onError} />
       ))}
@@ -29,6 +32,7 @@ export function BrainPanel({ status, reload, onError }: { status: BrainStatus; r
 }
 
 function RoleBlock({ role, label, status, reload, onError }: { role: BrainRoleId; label: string; status: BrainStatus; reload: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
   const [d, setD] = useState<BrainDraft>(() => draftOf(status.selection[role]));
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,10 +47,10 @@ function RoleBlock({ role, label, status, reload, onError }: { role: BrainRoleId
     setBusy(true);
     try {
       await api.brainUpdate({ [role]: brainSelectionOf(d) });
-      toast("두뇌를 바꿨어요", { tone: "success", body: `${label} — ${PROVIDER_WORD[d.provider]}` });
+      toast(tt("me.brainChanged"), { tone: "success", body: `${label} — ${providerWord(d.provider)}` });
       reload();
     } catch (e) {
-      fail("두뇌를 바꾸지 못했어요", e);
+      fail(tt("me.brainChangeFailed"), e);
     } finally {
       setBusy(false);
     }
@@ -57,10 +61,10 @@ function RoleBlock({ role, label, status, reload, onError }: { role: BrainRoleId
     try {
       await api.brainSetKey(preset.id, key);
       setKey("");
-      toast("열쇠를 넣었어요", { tone: "success", body: preset.label });
+      toast(tt("me.keyPut"), { tone: "success", body: preset.label });
       reload();
     } catch (e) {
-      fail("열쇠를 넣지 못했어요", e);
+      fail(tt("me.keyPutFailed"), e);
     } finally {
       setBusy(false);
     }
@@ -68,12 +72,12 @@ function RoleBlock({ role, label, status, reload, onError }: { role: BrainRoleId
   return (
     <div className="me-form" role="group" aria-label={label}>
       <p className="t-label">{label}</p>
-      <ChoiceRow label={`${label} 제공자`} value={d.provider} items={status.providers.map((p) => ({ id: p.id, label: PROVIDER_WORD[p.id] }))} onPick={(v) => set({ provider: v as BrainSelection["provider"], preset: "" })} />
+      <ChoiceRow label={t("me.providerOf", { role: label })} value={d.provider} items={status.providers.map((p) => ({ id: p.id, label: providerWord(p.id) }))} onPick={(v) => set({ provider: v as BrainSelection["provider"], preset: "" })} />
       {d.provider === "openai-compatible" && (
         <>
-          <ChoiceRow label="회사" value={d.preset} items={openai.map((p) => ({ id: p.id, label: p.label }))} onPick={(v) => set({ preset: v })} />
-          {d.preset === "custom" && <Field label="주소(…/v1)" value={d.baseUrl} onChange={(v) => set({ baseUrl: v })} note="https:// 이거나 이 맥의 http://127.0.0.1" />}
-          <Field label="모델" value={d.model} onChange={(v) => set({ model: v })} note={preset?.modelExample ? `예: ${preset.modelExample}(그 회사 문서에서 이름 확인)` : undefined} />
+          <ChoiceRow label={t("me.company")} value={d.preset} items={openai.map((p) => ({ id: p.id, label: p.label }))} onPick={(v) => set({ preset: v })} />
+          {d.preset === "custom" && <Field label={t("me.customUrl")} value={d.baseUrl} onChange={(v) => set({ baseUrl: v })} note={t("me.customUrlNote")} />}
+          <Field label={t("me.model")} value={d.model} onChange={(v) => set({ model: v })} note={preset?.modelExample ? t("me.modelExample", { example: preset.modelExample }) : undefined} />
           {preset && (
             <form
               className="me-form me-form--inline"
@@ -82,22 +86,22 @@ function RoleBlock({ role, label, status, reload, onError }: { role: BrainRoleId
                 void putKey();
               }}
             >
-              <Field label={`열쇠 — ${preset.keySet ? "넣어 둠" : "없음"}`} type="password" value={key} onChange={setKey} />
-              <WordLink label="열쇠 넣기" onClick={() => void putKey()} disabled={busy || !key.trim()} />
+              <Field label={t("me.keyLabel", { state: preset.keySet ? t("me.keySet") : t("me.keyNone") })} type="password" value={key} onChange={setKey} />
+              <WordLink label={t("me.putKey")} onClick={() => void putKey()} disabled={busy || !key.trim()} />
             </form>
           )}
         </>
       )}
       {d.provider === "cli" && (
         <>
-          <ChoiceRow label="CLI" value={d.preset} items={cli.map((p) => ({ id: p.id, label: p.id === "custom" || p.installed ? p.label : `${p.label} — 설치 안 됨` }))} onPick={(v) => set({ preset: v })} />
-          {d.preset === "custom" && <Field label="명령(빈칸으로 나눔)" value={d.command} onChange={(v) => set({ command: v })} note="지시와 묻는 글은 표준입력으로 넘어가요" />}
-          <Field label="모델(비우면 그 CLI 기본)" value={d.model} onChange={(v) => set({ model: v })} />
+          <ChoiceRow label={t("me.cli")} value={d.preset} items={cli.map((p) => ({ id: p.id, label: p.id === "custom" || p.installed ? p.label : t("me.notInstalled", { label: p.label }) }))} onPick={(v) => set({ preset: v })} />
+          {d.preset === "custom" && <Field label={t("me.command")} value={d.command} onChange={(v) => set({ command: v })} note={t("me.commandNote")} />}
+          <Field label={t("me.modelOptional")} value={d.model} onChange={(v) => set({ model: v })} />
           {cli.find((p) => p.id === d.preset) && <p className="t-caption">{cli.find((p) => p.id === d.preset)!.note}</p>}
         </>
       )}
       {err && <p className="t-caption">{err}</p>}
-      <WordLink label={busy ? "저장하는 중…" : "이대로 쓰기"} seal onClick={() => void save()} disabled={busy || !!err} />
+      <WordLink label={busy ? t("me.saving") : t("me.useThis")} seal onClick={() => void save()} disabled={busy || !!err} />
     </div>
   );
 }

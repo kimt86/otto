@@ -5,12 +5,14 @@ import { useState } from "react";
 import { Wordmark } from "../design/otto-dot.tsx";
 import { Field } from "../design/field.tsx";
 import { Button, WordLink } from "../design/words.tsx";
+import { useT } from "../i18n.ts";
 import { loginWithPasskey, passkeySupported } from "./passkey.ts";
 import { setupApi, waitWord, type AuthState } from "./setup-api.ts";
 import "../ui/quiet.css";
 import "./setup.css";
 
 export function LoginScreen({ state, onIn }: { state: AuthState; onIn: () => void }) {
+  const t = useT();
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [say, setSay] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function LoginScreen({ state, onIn }: { state: AuthState; onIn: () => voi
       onIn();
       return;
     }
-    setSay(r.status === 429 && r.retryAfterMs ? `너무 많이 틀렸어요. ${waitWord(r.retryAfterMs)} 뒤에 다시 해 주세요.` : r.message);
+    setSay(r.status === 429 && r.retryAfterMs ? t("setup.tooMany", { wait: waitWord(r.retryAfterMs) }) : r.message);
   };
   const passkey = async () => {
     setBusy(true);
@@ -37,7 +39,7 @@ export function LoginScreen({ state, onIn }: { state: AuthState; onIn: () => voi
   };
   const canPasskey = state.passkeyReady && passkeySupported();
   return (
-    <div className="gate gate--cover setup-login" role="dialog" aria-modal="true" aria-label="OTTO 에 들어가기">
+    <div className="gate gate--cover setup-login" role="dialog" aria-modal="true" aria-label={t("setup.loginLabel")}>
       <form
         className="gate__inner"
         onSubmit={(e) => {
@@ -48,9 +50,9 @@ export function LoginScreen({ state, onIn }: { state: AuthState; onIn: () => voi
         <p className="gate__mark">
           <Wordmark />
         </p>
-        <h1 className="t-display gate__sentence">들어가려면 비밀번호를 적어 주세요.</h1>
+        <h1 className="t-display gate__sentence">{t("setup.loginTitle")}</h1>
         <div className="setup-login__field">
-          <Field label="비밀번호" type="password" value={pw} onChange={setPw} onSubmit={() => void go()} autoFocus />
+          <Field label={t("setup.password")} type="password" value={pw} onChange={setPw} onSubmit={() => void go()} autoFocus />
         </div>
         {say && (
           <p className="t-caption setup-say" role="alert">
@@ -59,12 +61,14 @@ export function LoginScreen({ state, onIn }: { state: AuthState; onIn: () => voi
         )}
         <div className="gate__acts">
           <Button type="submit" busy={busy} disabled={!pw}>
-            들어가기
+            {t("setup.loginGo")}
           </Button>
-          {canPasskey && <WordLink label="패스키로" onClick={() => void passkey()} disabled={busy} />}
+          {canPasskey && <WordLink label={t("setup.loginPasskey")} onClick={() => void passkey()} disabled={busy} />}
         </div>
         <p className="t-caption setup-login__forgot">
-          비밀번호를 잊었으면 OTTO 서버에서 <code className="setup-code">pnpm otto:reset-password</code> 를 실행해요.
+          {t("setup.loginForgotBefore")}
+          <code className="setup-code">pnpm otto:reset-password</code>
+          {t("setup.loginForgotAfter")}
         </p>
       </form>
     </div>

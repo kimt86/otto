@@ -5,6 +5,7 @@
 // 켜진 자리를 다시 누르면 맨 위로(작업실은 O-19 대로 목록 — nav.ts tabLinkHash). 좌우로 밀면 옆 자리(낱말을 누르는 것과 같은 일).
 import { useRef, type PointerEvent } from "react";
 import type { SpaceBadges } from "../badges.ts";
+import { t, useT } from "../i18n.ts";
 import { TABS, type Tab, type TabId } from "../nav.ts";
 
 /** 자리마다 알림 한 가지 */
@@ -18,11 +19,11 @@ export function placeAlerts(
   const asks = b.ccWaiting;
   return {
     today: b.momo ? { kind: "dot", label: b.momo.label } : null,
-    plan: o.planDue ? { kind: "dot", label: "돌아볼 때" } : null,
-    records: b.nanalog > 0 ? { kind: "dot", label: `적을 줄 ${b.nanalog}` } : null,
-    errands: o.errandsCheck ? { kind: "count", n: o.errandsCheck, label: `확인 필요 ${o.errandsCheck}` } : null,
-    workshop: asks > 0 ? { kind: "count", n: asks, label: `승인 기다림 ${asks}` } : b.ccError ? { kind: "dot", label: "확인 필요한 세션" } : null,
-    heard: o.listening ? { kind: "breathe", label: "듣는 중" } : null,
+    plan: o.planDue ? { kind: "dot", label: t("shell.planDue") } : null,
+    records: b.nanalog > 0 ? { kind: "dot", label: t("shell.recordsToWrite", { count: b.nanalog }) } : null,
+    errands: o.errandsCheck ? { kind: "count", n: o.errandsCheck, label: t("shell.errandsCheck", { count: o.errandsCheck }) } : null,
+    workshop: asks > 0 ? { kind: "count", n: asks, label: t("shell.workshopAsks", { count: asks }) } : b.ccError ? { kind: "dot", label: t("shell.workshopError") } : null,
+    heard: o.listening ? { kind: "breathe", label: t("shell.listening") } : null,
   };
 }
 
@@ -67,18 +68,18 @@ export function PlaceRow({
     location.hash = hashOf(to);
   };
   return (
-    <nav className="shell-places" aria-label="자리" onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)}>
-      {TABS.map((t) => {
-        const on = current === t.tab;
-        const a = alerts[t.tab];
-        const href = hashOf(t.tab);
+    <nav className="shell-places" aria-label={t("shell.placesLabel")} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)}>
+      {TABS.map((x) => {
+        const on = current === x.tab;
+        const a = alerts[x.tab];
+        const href = hashOf(x.tab);
         return (
           <a
-            key={t.tab}
+            key={x.tab}
             className={`shell-place${on ? " shell-place--on" : ""}`}
             href={href}
             aria-current={on ? "page" : undefined}
-            aria-label={a ? `${t.label} — ${a.label}` : t.label}
+            aria-label={a ? `${x.label} — ${a.label}` : x.label}
             draggable={false}
             onClick={(e) => {
               if (on && href === location.hash) {
@@ -90,7 +91,7 @@ export function PlaceRow({
             }}
           >
             <span className="shell-place__word">
-              {t.label}
+              {x.label}
               {a?.kind === "count" ? (
                 <span className="shell-place__count" aria-hidden="true">
                   {a.n}

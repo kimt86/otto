@@ -8,12 +8,25 @@
 import type { SecretStore } from "@otto/connector-google";
 import type { Config } from "../config.ts";
 import type { Repo } from "../db/repo.ts";
+import { t } from "../i18n.ts";
 
 export const APP_SECRETS_KEY = "secrets.app";
 
 export const APP_SECRETS = {
-  soniox: { name: "otto-app-soniox-api-key", env: "OTTO_SONIOX_API_KEY", label: "Soniox 받아쓰기 키" },
-  claude: { name: "otto-app-claude-oauth-token", env: "CLAUDE_CODE_OAUTH_TOKEN", label: "Claude 토큰" },
+  soniox: {
+    name: "otto-app-soniox-api-key",
+    env: "OTTO_SONIOX_API_KEY",
+    get label() {
+      return t("coreApi.secretSonioxLabel");
+    },
+  },
+  claude: {
+    name: "otto-app-claude-oauth-token",
+    env: "CLAUDE_CODE_OAUTH_TOKEN",
+    get label() {
+      return t("coreApi.secretClaudeLabel");
+    },
+  },
 } as const;
 export type AppSecretId = keyof typeof APP_SECRETS;
 export const isAppSecretId = (s: string): s is AppSecretId => Object.hasOwn(APP_SECRETS, s);
@@ -68,16 +81,16 @@ export class AppSecrets {
   }
 
   async set(id: AppSecretId, value: string): Promise<void> {
-    if (this.fromEnv[id]) throw new EnvManagedError(`${APP_SECRETS[id].label}는 이 서버의 환경 변수(${APP_SECRETS[id].env})로 들어와요 — 앱에서 바꾸지 않아요`);
+    if (this.fromEnv[id]) throw new EnvManagedError(t("coreApi.secretEnvManagedWhy", { label: APP_SECRETS[id].label, env: APP_SECRETS[id].env }));
     const v = value.trim();
-    if (!v || v.length > VALUE_MAX || /\s/.test(v)) throw new Error("값이 비었거나 모양이 틀렸어요");
+    if (!v || v.length > VALUE_MAX || /\s/.test(v)) throw new Error(t("coreApi.secretBadValue"));
     await this.secrets.set(APP_SECRETS[id].name, v);
     this.mark([...this.marked(), id]);
     put(this.cfg, id, v);
   }
 
   async delete(id: AppSecretId): Promise<void> {
-    if (this.fromEnv[id]) throw new EnvManagedError(`${APP_SECRETS[id].label}는 이 서버의 환경 변수로 들어와요`);
+    if (this.fromEnv[id]) throw new EnvManagedError(t("coreApi.secretEnvManaged", { label: APP_SECRETS[id].label }));
     await this.secrets.delete(APP_SECRETS[id].name);
     this.mark(this.marked().filter((x) => x !== id));
     put(this.cfg, id, undefined);

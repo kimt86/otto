@@ -4,43 +4,46 @@ import { useState } from "react";
 import { Field } from "../design/field.tsx";
 import { WordLink, WordLinks } from "../design/words.tsx";
 import { Pairs, RowSay } from "../me/setting-row.tsx";
+import { t as tt, useT } from "../i18n.ts";
 import { toast } from "../ui/toast.tsx";
 import { setupApi, type SetupStatus } from "./setup-api.ts";
 
-const MODE_WORD = { access: "Cloudflare Access", builtin: "OTTO 로그인(비밀번호·패스키)", off: "시험(로그인 없음)" } as const;
-const LANG_WORD = { ko: "한국어", en: "English(화면은 다음 판)" } as const;
+const MODE_KEY = { access: "setup.modeAccess", builtin: "setup.modeBuiltin", off: "setup.modeOff" } as const;
+const LANG_KEY = { ko: "setup.langKo", en: "setup.langEn" } as const;
 
 /** 줄 오른쪽 값: 「가짜민준 · Asia/Seoul」 */
 export const setupRowValue = (s: SetupStatus | null): string => (s ? `${s.owner.name} · ${s.owner.timeZone}` : "");
 
 export function SetupRowPanel({ status, reload }: { status: SetupStatus; reload: () => void }) {
+  const t = useT();
   const builtin = status.auth.mode === "builtin";
   return (
     <div className="me-link">
       <Pairs
         items={[
-          ["이름", status.owner.name],
-          ["언어", LANG_WORD[status.owner.language]],
-          ["시간대", status.owner.timeZone],
-          ["로그인", MODE_WORD[status.auth.mode]],
+          [t("setup.rowName"), status.owner.name],
+          [t("setup.rowLanguage"), t(LANG_KEY[status.owner.language])],
+          [t("setup.rowTimeZone"), status.owner.timeZone],
+          [t("setup.rowLogin"), t(MODE_KEY[status.auth.mode])],
         ]}
       />
-      {status.restartNeeded && <p className="t-caption"><span className="t-seal">다시 켜기</span> 두뇌·열쇠를 바꿨어요. OTTO 서버를 한 번 다시 켜면 모든 기능이 그 값을 써요.</p>}
-      <WordLink label="처음 설정 다시 보기" href="#/setup" seal />
+      {status.restartNeeded && <p className="t-caption"><span className="t-seal">{t("setup.restartTag")}</span>{t("setup.restartNote")}</p>}
+      <WordLink label={t("setup.reopenSetup")} href="#/setup" seal />
       {builtin && <LoginControls reload={reload} />}
     </div>
   );
 }
 
 function LoginControls({ reload }: { reload: () => void }) {
+  const t = useT();
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
   const passkey = async () => {
     const { addPasskey, deviceLabel } = await import("./passkey.ts");
     const r = await addPasskey(deviceLabel());
-    if (r.ok) toast("패스키를 더했어요", { tone: "success", body: deviceLabel() });
-    else if (!r.cancelled) toast("패스키를 더하지 못했어요", { tone: "error", body: r.message });
+    if (r.ok) toast(tt("setup.passkeyAdded"), { tone: "success", body: deviceLabel() });
+    else if (!r.cancelled) toast(tt("setup.passkeyAddFailed"), { tone: "error", body: r.message });
     reload();
   };
   const change = async () => {
@@ -49,8 +52,8 @@ function LoginControls({ reload }: { reload: () => void }) {
     setBusy(false);
     setCur("");
     setNext("");
-    if (r.ok) toast("비밀번호를 바꿨어요", { tone: "success", body: "다른 기기는 다시 로그인해야 해요" });
-    else toast("비밀번호를 바꾸지 못했어요", { tone: "error", body: r.message });
+    if (r.ok) toast(tt("setup.passwordChanged"), { tone: "success", body: tt("setup.passwordChangedBody") });
+    else toast(tt("setup.passwordChangeFailed"), { tone: "error", body: r.message });
   };
   const out = async (all: boolean) => {
     await (all ? setupApi.logoutAll() : setupApi.logout());
@@ -58,12 +61,12 @@ function LoginControls({ reload }: { reload: () => void }) {
   };
   return (
     <>
-      <RowSay>들어오는 길을 고쳐요.</RowSay>
+      <RowSay>{t("setup.loginControls")}</RowSay>
       <WordLinks
         items={[
-          { label: "이 기기에 패스키 더하기", onClick: () => void passkey() },
-          { label: "로그아웃", onClick: () => void out(false) },
-          { label: "모든 기기에서 로그아웃", onClick: () => void out(true) },
+          { label: t("setup.addPasskeyHere"), onClick: () => void passkey() },
+          { label: t("setup.logout"), onClick: () => void out(false) },
+          { label: t("setup.logoutAll"), onClick: () => void out(true) },
         ]}
       />
       <form
@@ -73,9 +76,9 @@ function LoginControls({ reload }: { reload: () => void }) {
           if (next) void change();
         }}
       >
-        <Field label="지금 비밀번호" type="password" value={cur} onChange={setCur} note="비밀번호 없이 패스키만 썼으면 비워 둬요" />
-        <Field label="새 비밀번호" type="password" value={next} onChange={setNext} note="10자 이상" />
-        <WordLink label={busy ? "바꾸는 중…" : "비밀번호 바꾸기"} onClick={() => void change()} disabled={busy || !next} />
+        <Field label={t("setup.currentPassword")} type="password" value={cur} onChange={setCur} note={t("setup.currentPasswordNote")} />
+        <Field label={t("setup.newPassword")} type="password" value={next} onChange={setNext} note={t("setup.newPasswordNote")} />
+        <WordLink label={busy ? t("setup.changing") : t("setup.changePassword")} onClick={() => void change()} disabled={busy || !next} />
       </form>
     </>
   );

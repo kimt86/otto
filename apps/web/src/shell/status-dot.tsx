@@ -13,9 +13,10 @@ import { Sheet } from "../design/sheet.tsx";
 import { higgsModel, HiggsDetail, useHiggsfield, type HiggsModel } from "../higgsfield.tsx";
 import { useUsageStatus } from "./use-usage.ts";
 import { openKeySheet } from "./keys.ts";
+import { t, useT } from "../i18n.ts";
 
 /** 연결 상태 낱말(색 점이 아니라 낱말 — §5.7) */
-export const CONN_WORD: Record<ConnState, string> = { open: "이어짐", connecting: "붙는 중", reconnecting: "끊김 · 다시 붙는 중" };
+export const CONN_WORD: Record<ConnState, string> = { get open() { return t("shell.connOpen"); }, get connecting() { return t("shell.connConnecting"); }, get reconnecting() { return t("shell.connReconnecting"); } };
 
 export function useConnState(): ConnState {
   return useSyncExternalStore(subscribeConn, connState, connState);
@@ -23,7 +24,8 @@ export function useConnState(): ConnState {
 
 /** 상태 점 모양만(순수 — 시험이 그대로 그린다) */
 export function StatusDotView({ state, alert = false, onClick, label }: { state: ConnState; alert?: boolean; onClick?: () => void; label?: string }) {
-  const name = label ?? `나와 OTTO — ${CONN_WORD[state]}${alert ? ", 확인할 것 있음" : ""}`;
+  useT();
+  const name = label ?? `${t("shell.meDot", { conn: CONN_WORD[state] })}${alert ? t("shell.needsCheck") : ""}`;
   return (
     <button type="button" className="shell-status" data-conn={state} data-alert={alert || undefined} onClick={onClick} aria-label={name} title={name} aria-haspopup="dialog">
       <span className="shell-status__dot" aria-hidden="true" />
@@ -36,7 +38,7 @@ export function StatusDot({ alert = false, onClick }: { alert?: boolean; onClick
 }
 
 /** 사용량 한 줄 값: 「5시간 46% · 7일 71%」 */
-export const usageValue = (m: RingModel): string => (m.windows.every((w) => w.percent === null) ? "아직 못 읽었어요" : m.windows.map((w) => `${w.label} ${w.text}`).join(" · "));
+export const usageValue = (m: RingModel): string => (m.windows.every((w) => w.percent === null) ? t("shell.usageUnread") : m.windows.map((w) => `${w.label} ${w.text}`).join(" · "));
 
 type Open = "usage" | "account" | "higgs" | null;
 
@@ -91,72 +93,73 @@ export function MeRows({
   /** 도구 줄 오른쪽 값(도구 이름들) */
   toolNames?: string;
 }) {
+  useT();
   return (
     <div className="shell-me">
       <ul className="shell-me__rows">
         {newBuild && (
           <li>
             <button type="button" className="shell-me__row shell-me__row--seal" onClick={onUpdate}>
-              <span className="shell-me__name t-body">새 버전이 있어요</span>
-              <span className="shell-me__value t-ui">업데이트</span>
+              <span className="shell-me__name t-body">{t("shell.updateReady")}</span>
+              <span className="shell-me__value t-ui">{t("shell.update")}</span>
             </button>
           </li>
         )}
         <li>
           <button type="button" className="shell-me__row" onClick={onInbox}>
-            <span className="shell-me__name t-body">알림함</span>
-            <span className={`shell-me__value${inboxUnseen > 0 ? " shell-me__value--seal" : ""}`}>{inboxUnseen > 0 ? `새 알림 ${inboxUnseen}` : "지난 알림"}</span>
+            <span className="shell-me__name t-body">{t("shell.inbox")}</span>
+            <span className={`shell-me__value${inboxUnseen > 0 ? " shell-me__value--seal" : ""}`}>{inboxUnseen > 0 ? t("shell.newInbox", { count: inboxUnseen }) : t("shell.pastInbox")}</span>
           </button>
         </li>
         <li>
           <button type="button" className="shell-me__row" onClick={onTools}>
-            <span className="shell-me__name t-body">도구</span>
-            <span className="shell-me__value">{toolNames || "OTTO 안 작은 앱"}</span>
+            <span className="shell-me__name t-body">{t("shell.tools")}</span>
+            <span className="shell-me__value">{toolNames || t("shell.toolsSub")}</span>
           </button>
         </li>
         <li>
           <button type="button" className="shell-me__row" onClick={onLibrary}>
-            <span className="shell-me__name t-body">자료실</span>
-            <span className="shell-me__value">세션이 올린 시안 · 그림 · 문서</span>
+            <span className="shell-me__name t-body">{t("shell.library")}</span>
+            <span className="shell-me__value">{t("shell.librarySub")}</span>
           </button>
         </li>
         <li>
           <button type="button" className="shell-me__row" onClick={onSearch}>
-            <span className="shell-me__name t-body">찾기</span>
-            <span className="shell-me__value">{keyLabel ?? "대화 · 프로젝트 · 화면"}</span>
+            <span className="shell-me__name t-body">{t("shell.find")}</span>
+            <span className="shell-me__value">{keyLabel ?? t("shell.findSub")}</span>
           </button>
         </li>
         {/* 단축키 표(O-38) — 키보드가 있는 넓은 화면에서만(찾기 열쇠 글이 있을 때) */}
         {keyLabel !== null && (
           <li>
             <button type="button" className="shell-me__row" onClick={onKeys}>
-              <span className="shell-me__name t-body">단축키</span>
+              <span className="shell-me__name t-body">{t("shell.shortcuts")}</span>
               <span className="shell-me__value">?</span>
             </button>
           </li>
         )}
         <li>
           <button type="button" className="shell-me__row" onClick={onHistory}>
-            <span className="shell-me__name t-body">지난 대화</span>
-            <span className="shell-me__value">열기</span>
+            <span className="shell-me__name t-body">{t("shell.pastChats")}</span>
+            <span className="shell-me__value">{t("shell.open")}</span>
           </button>
         </li>
         <li>
           <button type="button" className="shell-me__row" onClick={onSettings}>
-            <span className="shell-me__name t-body">설정</span>
-            <span className="shell-me__value">기억 · 리듬 · 연결 · 모양</span>
+            <span className="shell-me__name t-body">{t("shell.settings")}</span>
+            <span className="shell-me__value">{t("shell.settingsSub")}</span>
           </button>
         </li>
         {accountValue !== null && (
           <li className={open === "account" ? "shell-me__open" : undefined}>
             {accounts !== null ? (
               <button type="button" className="shell-me__row" aria-expanded={open === "account"} onClick={() => onToggle(open === "account" ? null : "account")}>
-                <span className="shell-me__name t-body">Claude 계정</span>
+                <span className="shell-me__name t-body">{t("shell.claudeAccounts")}</span>
                 <span className="shell-me__value">{accountValue}</span>
               </button>
             ) : (
-              <div className="shell-me__row" role="group" aria-label={`Claude 계정 ${accountValue}`}>
-                <span className="shell-me__name t-body">Claude 계정</span>
+              <div className="shell-me__row" role="group" aria-label={t("shell.claudeAccountsLabel", { value: accountValue })}>
+                <span className="shell-me__name t-body">{t("shell.claudeAccounts")}</span>
                 <span className="shell-me__value">{accountValue}</span>
               </div>
             )}
@@ -165,7 +168,7 @@ export function MeRows({
         )}
         <li className={open === "usage" ? "shell-me__open" : undefined}>
           <button type="button" className="shell-me__row" aria-expanded={open === "usage"} onClick={() => onToggle(open === "usage" ? null : "usage")}>
-            <span className="shell-me__name t-body">사용량</span>
+            <span className="shell-me__name t-body">{t("shell.usage")}</span>
             <span className="shell-me__value">{usageValue(usage)}</span>
           </button>
           {open === "usage" && (
@@ -177,14 +180,14 @@ export function MeRows({
                     <span className="shell-me__fill" style={{ transform: `scaleX(${Math.max(0, Math.min(100, w.percent ?? 0)) / 100})` }} />
                   </span>
                   <span className="shell-me__pct">{w.text}</span>
-                  <span className="t-caption shell-me__reset">{w.resetAt ? `${w.resetAt} 초기화` : "초기화 시각 모름"}</span>
+                  <span className="t-caption shell-me__reset">{w.resetAt ? t("shell.resetAt", { at: w.resetAt }) : t("shell.resetUnknown")}</span>
                 </p>
               ))}
               <p className="t-caption shell-me__time">
                 {usage.time}
                 {usage.time ? " · " : ""}
                 <a className="shell-me__link" href={WORKSHOP_USAGE_HASH}>
-                  자세히
+                  {t("shell.more")}
                 </a>
               </p>
             </div>
@@ -193,7 +196,7 @@ export function MeRows({
         {higgs && (
           <li className={open === "higgs" ? "shell-me__open" : undefined}>
             <button type="button" className="shell-me__row" aria-expanded={open === "higgs"} onClick={() => onToggle(open === "higgs" ? null : "higgs")}>
-              <span className="shell-me__name t-body">힉스필드</span>
+              <span className="shell-me__name t-body">{t("shell.higgsfield")}</span>
               <span className={`shell-me__value${higgs.low ? " shell-me__value--seal" : ""}`}>{higgs.value}</span>
             </button>
             {open === "higgs" && (
@@ -204,16 +207,16 @@ export function MeRows({
           </li>
         )}
         <li>
-          <div className="shell-me__row" role="group" aria-label={`연결 ${CONN_WORD[conn]}`}>
-            <span className="shell-me__name t-body">연결</span>
+          <div className="shell-me__row" role="group" aria-label={t("shell.connLabel", { conn: CONN_WORD[conn] })}>
+            <span className="shell-me__name t-body">{t("shell.connection")}</span>
             <span className={`shell-me__value${conn === "open" ? " shell-me__value--ink" : conn === "reconnecting" ? " shell-me__value--seal" : ""}`}>{CONN_WORD[conn]}</span>
           </div>
         </li>
         {googleReconnect && (
           <li>
             <button type="button" className="shell-me__row" onClick={onSettings}>
-              <span className="shell-me__name t-body">Google 캘린더</span>
-              <span className="shell-me__value shell-me__value--seal">다시 연결하기</span>
+              <span className="shell-me__name t-body">{t("shell.googleCalendar")}</span>
+              <span className="shell-me__value shell-me__value--seal">{t("shell.reconnect")}</span>
             </button>
           </li>
         )}
@@ -248,8 +251,9 @@ export function MeSheet({
   onUpdate: () => void;
   onError: (e: unknown) => void;
 }) {
+  useT();
   return (
-    <Sheet open={open} onClose={onClose} eyebrow="OTTO" title="나와 OTTO" detent="half">
+    <Sheet open={open} onClose={onClose} eyebrow="OTTO" title={t("shell.meAndOtto")} detent="half">
       {open && <MeBody now={now} usageKey={usageKey} keyLabel={keyLabel} newBuild={newBuild} googleReconnect={googleReconnect} inboxUnseen={inboxUnseen} onSearch={onSearch} onUpdate={onUpdate} onClose={onClose} onError={onError} />}
     </Sheet>
   );
@@ -301,6 +305,7 @@ function MeBody(p: { now: number; usageKey: number; keyLabel: string | null; new
 
 /** 좁은 머리 안(세션 화면)에 끊겼을 때만 보이는 연결 낱말 — 이어져 있으면 아무것도 그리지 않는다 */
 export function ConnWord() {
+  useT();
   const conn = useConnState();
   if (conn === "open") return null;
   return (

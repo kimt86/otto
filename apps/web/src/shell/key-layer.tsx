@@ -5,6 +5,7 @@ import { toggleVoiceAnywhere } from "../voice/voice-toggle.tsx";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { createKeymap, domKeyEnv, KEYSHEET_EVENT, registerAction, registerList, sheetGroups, type GoTarget, type KeyActionName } from "./keys.ts";
+import { useT } from "../i18n.ts";
 import "./keys.css";
 
 /**
@@ -78,6 +79,7 @@ export function KeyLayer({ go, back, fallbackNew, findKey }: { go: (to: GoTarget
 
 /** 단축키 표: 가운데 뜨는 한 장. Esc·? 로 닫음(KeyLayer), 바깥을 누르거나 「닫기」 */
 export function KeySheet({ findKey, onClose, portal = true }: { findKey: string; onClose: () => void; portal?: boolean }) {
+  const t = useT();
   const groups = useMemo(() => sheetGroups(findKey, voiceMode.supported), [findKey]);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -90,13 +92,13 @@ export function KeySheet({ findKey, onClose, portal = true }: { findKey: string;
       <div className="keysheet__box" role="dialog" aria-modal="true" aria-labelledby="keysheet-title" tabIndex={-1} ref={box} onClick={(e) => e.stopPropagation()}>
         <div className="keysheet__head">
           <h2 className="t-title keysheet__title" id="keysheet-title">
-            단축키
+            {t("shell.shortcuts")}
           </h2>
           <button type="button" className="d-word" onClick={onClose}>
-            닫기
+            {t("shell.close")}
           </button>
         </div>
-        <p className="t-caption keysheet__note">한글 입력 중에도 같은 자리 열쇠로 돼요. 글칸 안에서는 Esc 로 먼저 나와요.</p>
+        <p className="t-caption keysheet__note">{t("shell.shortcutsNote")}</p>
         <div className="keysheet__groups">
           {groups.map((g) => (
             <section key={g.title} className="keysheet__group" aria-label={g.title}>

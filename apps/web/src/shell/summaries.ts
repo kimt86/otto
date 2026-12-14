@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLiveRefresh, type DataType } from "../live-data.ts";
 import type { TabId } from "../nav.ts";
+import { t } from "../i18n.ts";
 import { todayApi, type TodayView } from "../today/today-api.ts";
 import { askWords, todaySlots } from "../records/book/book-data.ts";
 import { todayIso } from "../records/book/dates.ts";
@@ -37,19 +38,19 @@ export const EMPTY_SUMMARIES: Summaries = {
 export function summariesOf(v: TodayView, ask?: string[] | null): Summaries {
   const todos = v.ladder?.todos.length ?? 0;
   const events = (v.events ?? []).filter((e) => !e.ended).length;
-  const today = todos || events ? [todos ? `할 일 ${todos}` : "", events ? `일정 ${events}` : ""].filter(Boolean).join(" · ") : "오늘은 비어 있어요";
+  const today = todos || events ? [todos ? t("shell.sumTodos", { count: todos }) : "", events ? t("shell.sumEvents", { count: events }) : ""].filter(Boolean).join(" · ") : t("shell.sumTodayEmpty");
   const week = v.ladder?.levels.find((l) => l.level === "week");
   const month = v.ladder?.levels.find((l) => l.level === "month");
-  const plan = week && week.count ? `이번 주 ${week.reached}/${week.count}` : month && month.count ? `이번 달 ${month.reached}/${month.count}` : "아직 계획이 없어요";
+  const plan = week && week.count ? t("shell.sumWeek", { reached: week.reached, count: week.count }) : month && month.count ? t("shell.sumMonth", { reached: month.reached, count: month.count }) : t("shell.sumNoPlan");
   const gaps = ask ?? (v.strip?.gaps ?? []).map((g) => g.label);
-  const records = gaps.length ? `아직 ${gaps.slice(0, 2).join(" · ")}${gaps.length > 2 ? ` 외 ${gaps.length - 2}` : ""}` : ask || v.strip ? "오늘 다 적었어요" : "";
+  const records = gaps.length ? (gaps.length > 2 ? t("shell.sumGapsMore", { list: gaps.slice(0, 2).join(" · "), more: gaps.length - 2 }) : t("shell.sumGaps", { list: gaps.slice(0, 2).join(" · ") })) : ask || v.strip ? t("shell.sumAllWritten") : "";
   const projects = (v.board?.projects ?? []).map((p) => ({ id: p.id, name: p.name, approvals: p.approvals, quiet: p.folded }));
   const asks = projects.reduce((n, p) => n + p.approvals, 0);
   const moving = projects.filter((p) => !p.quiet).length;
-  const workshop = asks ? `승인 기다림 ${asks}` : moving ? `움직이는 것 ${moving}` : projects.length ? "조용해요" : "";
+  const workshop = asks ? t("shell.workshopAsks", { count: asks }) : moving ? t("shell.sumMoving", { count: moving }) : projects.length ? t("shell.sumQuiet") : "";
   const g2 = v.g2;
   const listening = g2?.state === "listening";
-  const heard = listening ? "듣는 중" : g2 && g2.talksToday ? `오늘 대화 ${g2.talksToday}` : "쉬는 중";
+  const heard = listening ? t("shell.listening") : g2 && g2.talksToday ? t("shell.sumTalksToday", { count: g2.talksToday }) : t("shell.sumResting");
   return {
     // 심부름 줄은 App 이 /api/aside/errands 수로 채운다(errandSummary)
     lines: { today, plan, records, errands: "", workshop, heard },
@@ -100,5 +101,5 @@ export function useSummaries(on: boolean, signal: number): Summaries {
     window.addEventListener(DEMO_LISTEN_EVENT, on);
     return () => window.removeEventListener(DEMO_LISTEN_EVENT, on);
   }, []);
-  return demo && !s.listening ? { ...s, listening: true, lines: { ...s.lines, heard: "듣는 중" } } : s;
+  return demo && !s.listening ? { ...s, listening: true, lines: { ...s.lines, heard: t("shell.listening") } } : s;
 }

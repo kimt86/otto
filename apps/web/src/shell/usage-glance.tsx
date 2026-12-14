@@ -4,16 +4,18 @@
 // 평소 ink-3, 높은 쪽(5시간·7일 중)이 80% 를 넘으면 인주. 누르면 작업실 사용량. 값은 core 가 읽어 둔 것만(usage(cached)).
 import { WORKSHOP_USAGE_HASH } from "../nav.ts";
 import type { GlanceModel } from "../usage.ts";
+import { useT } from "../i18n.ts";
 
 const high = (m: GlanceModel) => m.stage === "warn" || m.stage === "stop";
 const scale = (m: GlanceModel) => ({ transform: `scaleX(${Math.max(0, Math.min(100, m.percent ?? 0)) / 100})` });
 
 /** 목차 단 한 줄: 「사용량 5시간 42% · 7일 61%」 + 괘선 막대 */
 export function UsageLine({ m, onPick }: { m: GlanceModel; onPick?: () => void }) {
+  const t = useT();
   return (
     <a className="shell-use" href={WORKSHOP_USAGE_HASH} data-stage={m.stage} data-high={high(m) || undefined} title={m.title} aria-label={m.title} onClick={onPick}>
       <span className="shell-use__text">
-        <span className="shell-use__name">사용량</span> {m.text}
+        <span className="shell-use__name">{t("shell.usage")}</span> {m.text}
       </span>
       {m.reset && <span className="shell-use__reset">{m.reset}</span>}
       <span className="shell-use__track" aria-hidden="true">

@@ -5,6 +5,7 @@
 // 글칸(input·textarea·select·contenteditable)과 터미널(.xterm) 안, ⌘·Ctrl·Alt 와 함께, 한글 조합 중에는 받지 않는다(Esc 만 글칸을 벗어나게 한다).
 // 다른 Esc(세션 입력칸 중지·슬래시 목록 닫기·시트·찾기·세션 바꾸기)는 먼저 돌고, preventDefault 했거나 덮개가 떠 있으면 손대지 않는다.
 // DOM 을 직접 읽는 곳은 domKeyEnv 하나 — 나머지(열쇠 이름·차례·판단)는 순수라 시험이 DOM 없이 본다(keys.test.ts).
+import { t } from "../i18n.ts";
 import type { TabId } from "../nav.ts";
 
 // ── 열쇠 이름 ─────────────────────────────
@@ -15,15 +16,15 @@ export const SEQ_MS = 1200;
 /** 가기 표: G 다음 글자 → 자리 또는 주소. 도구(#/tools)는 O-39 */
 export type GoTarget = { tab: TabId } | { hash: string };
 export const GO_KEYS: { key: string; label: string; to: GoTarget }[] = [
-  { key: "o", label: "오늘", to: { tab: "today" } },
-  { key: "p", label: "계획", to: { tab: "plan" } },
-  { key: "r", label: "기록", to: { tab: "records" } },
-  { key: "e", label: "심부름", to: { tab: "errands" } },
-  { key: "w", label: "작업실", to: { tab: "workshop" } },
-  { key: "l", label: "들은 것", to: { tab: "heard" } },
-  { key: "t", label: "도구", to: { hash: "#/tools" } },
-  { key: "d", label: "자료실", to: { hash: "#/workshop/drafts" } },
-  { key: "i", label: "알림함", to: { hash: "#/inbox" } },
+  { key: "o", get label() { return t("shell.tabToday"); }, to: { tab: "today" } },
+  { key: "p", get label() { return t("shell.tabPlan"); }, to: { tab: "plan" } },
+  { key: "r", get label() { return t("shell.tabRecords"); }, to: { tab: "records" } },
+  { key: "e", get label() { return t("shell.tabErrands"); }, to: { tab: "errands" } },
+  { key: "w", get label() { return t("shell.tabWorkshop"); }, to: { tab: "workshop" } },
+  { key: "l", get label() { return t("shell.tabHeard"); }, to: { tab: "heard" } },
+  { key: "t", get label() { return t("shell.tools"); }, to: { hash: "#/tools" } },
+  { key: "d", get label() { return t("shell.library"); }, to: { hash: "#/workshop/drafts" } },
+  { key: "i", get label() { return t("shell.inbox"); }, to: { hash: "#/inbox" } },
 ];
 const GO_OF = new Map(GO_KEYS.map((g) => [g.key, g.to]));
 
@@ -403,25 +404,25 @@ export interface SheetRow {
 }
 export function sheetGroups(findKey: string, voice = false): { title: string; rows: SheetRow[] }[] {
   return [
-    { title: "가기", rows: GO_KEYS.map((g) => ({ keys: ["G", g.key.toUpperCase()], label: g.label })) },
+    { title: t("shell.keysGo"), rows: GO_KEYS.map((g) => ({ keys: ["G", g.key.toUpperCase()], label: g.label })) },
     {
-      title: "목록",
+      title: t("shell.keysList"),
       rows: [
-        { keys: ["J"], label: "아래 줄" },
-        { keys: ["K"], label: "위 줄" },
-        { keys: ["Enter"], label: "고른 줄 열기" },
-        { keys: ["Esc"], label: "닫기 · 글칸에서 나오기 · 뒤로" },
+        { keys: ["J"], label: t("shell.keysDown") },
+        { keys: ["K"], label: t("shell.keysUp") },
+        { keys: ["Enter"], label: t("shell.keysOpen") },
+        { keys: ["Esc"], label: t("shell.keysEsc") },
       ],
     },
     {
-      title: "어디서나",
+      title: t("shell.keysAnywhere"),
       rows: [
-        { keys: ["/"], label: "OTTO 줄에 쓰기" },
-        { keys: ["N"], label: "여기서 새로 — 작업실은 새 세션, 심부름은 맡기기" },
-        { keys: ["[", "]"], label: "앞 · 뒤 세션" },
-        ...(voice ? [{ keys: ["V"], label: "말로 조작 켜기 · 끄기" }] : []),
-        { keys: [findKey], label: "찾기" },
-        { keys: ["?"], label: "이 표" },
+        { keys: ["/"], label: t("shell.keysLine") },
+        { keys: ["N"], label: t("shell.keysNew") },
+        { keys: ["[", "]"], label: t("shell.keysPrevNext") },
+        ...(voice ? [{ keys: ["V"], label: t("shell.keysVoice") }] : []),
+        { keys: [findKey], label: t("shell.keysFind") },
+        { keys: ["?"], label: t("shell.keysThis") },
       ],
     },
   ];

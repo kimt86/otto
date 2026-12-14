@@ -1,6 +1,7 @@
 // 화면 안 알림 토스트(설계서 §5.0.9): 앱을 보는 중에 온 실시간 이벤트 → 짧은 토스트(누르면 그 화면으로).
 // 웹 푸시는 앱을 보는 중엔 안 뜰 수 있어 화면 안에서도 알린다. 지금 그 자리를 보고 있으면 띄우지 않는다.
 // 순수 함수만(App 이 이벤트를 받아 부르고 ui/toast 로 띄운다).
+import { t } from "./i18n.ts";
 import type { Approval, CcSession } from "./api.ts";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import type { NamedSession } from "./sessions.tsx";
@@ -32,7 +33,7 @@ const APPROVALS_HASH = "#/workshop/approvals";
 
 /** 토스트 제목: "momo · main"(워크스페이스 · 세션 이름, 같으면 한 번) — 세션을 모르면 "세션" */
 export function sessionName(s: NamedSession | undefined): string {
-  return s ? sessionDisplayName(s) : "세션";
+  return s ? sessionDisplayName(s) : t("shell.toastSession");
 }
 
 const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
@@ -46,9 +47,9 @@ export function sessionToast(
   if (typeof ev.host !== "string" || typeof ev.sessionId !== "string" || typeof ev.state !== "string") return null;
   if (ev.state === ev.prevState) return null;
   const what: Partial<Record<string, { text: string; tone: ToastTone }>> = {
-    done: { text: "작업을 마치고 다음 지시를 기다립니다", tone: "success" },
-    error: { text: "오류로 멈췄습니다", tone: "error" },
-    ended: { text: "세션이 끝났습니다", tone: "info" },
+    done: { get text() { return t("shell.toastDone"); }, tone: "success" },
+    error: { get text() { return t("shell.toastError"); }, tone: "error" },
+    ended: { get text() { return t("shell.toastEnded"); }, tone: "info" },
   };
   const w = what[ev.state];
   if (!w) return null;
@@ -69,14 +70,14 @@ export function approvalToast(a: Approval, viewing: Viewing): LiveToast | null {
   if (a.source === "cc" && a.action === "claude_code.trust") {
     // 새 세션 폴더 신뢰 질문 — 승인함에서 답한다
     const p = (a.payload ?? {}) as { cwd?: string; risky?: boolean };
-    return { title: "Claude Code 신뢰 질문", body: cut(`이 폴더를 신뢰할까요? ${p.cwd ?? ""}`, 140), tone: p.risky ? "error" : "warn", href: APPROVALS_HASH, key: `ap:${a.id}` };
+    return { title: t("shell.toastTrustTitle"), body: cut(t("shell.toastTrustBody", { cwd: p.cwd ?? "" }), 140), tone: p.risky ? "error" : "warn", href: APPROVALS_HASH, key: `ap:${a.id}` };
   }
   if (a.source === "cc") {
     const p = (a.payload ?? {}) as { host?: string; sessionId?: string; danger?: boolean; questions?: unknown[] };
     if (p.host && p.sessionId && viewing.session?.host === p.host && viewing.session.sessionId === p.sessionId) return null;
     const ask = Array.isArray(p.questions) && p.questions.length > 0;
     return {
-      title: ask ? "Claude Code 질문" : p.danger ? "Claude Code 권한 요청, 주의" : "Claude Code 권한 요청",
+      title: ask ? t("shell.toastAsk") : p.danger ? t("shell.toastPermissionDanger") : t("shell.toastPermission"),
       body: cut(a.summary.replace(/^Claude Code (권한|질문) · /, ""), 140),
       tone: p.danger ? "error" : "warn",
       href: p.host && p.sessionId ? sessionHash(p.host, p.sessionId) : APPROVALS_HASH,
@@ -85,5 +86,5 @@ export function approvalToast(a: Approval, viewing: Viewing): LiveToast | null {
   }
   // 모모 대화에서 만든 카드는 그 대화를 보고 있으면 거기 바로 보인다. 누르면 카드가 붙은 대화로(#/t/<대화> — 기본 대화면 홈)
   if (a.threadId && (viewing.thread !== undefined ? viewing.thread === a.threadId : viewing.momoChat)) return null;
-  return { title: "승인 요청", body: cut(a.summary, 140), tone: "warn", href: a.threadId ? `#/t/${encodeURIComponent(a.threadId)}` : "#/today", key: `ap:${a.id}` };
+  return { title: t("shell.toastApproval"), body: cut(a.summary, 140), tone: "warn", href: a.threadId ? `#/t/${encodeURIComponent(a.threadId)}` : "#/today", key: `ap:${a.id}` };
 }

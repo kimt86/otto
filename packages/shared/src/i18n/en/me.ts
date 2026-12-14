@@ -1,0 +1,36 @@
+// 자리 「me」(web) 영어 글 — ko/me.ts 와 열쇠가 같아야 한다(빠지거나 남으면 typecheck 가 깨진다).
+import type { Shape } from "../index.ts";
+import type ko from "../ko/me.ts";
+
+export default {
+  providerClaude: "Claude (default)",
+  providerOpenAi: "OpenAI-compatible",
+  providerCli: "CLI agent",
+  brainIntro: "The model OTTO thinks with. You can pick separately for assistant chat and for quick asks (summaries, sorting, translation).",
+  brainChanged: "Brain changed",
+  brainChangeFailed: "Couldn't change the brain",
+  keyPut: "Key saved",
+  keyPutFailed: "Couldn't save the key",
+  providerOf: "{role} provider",
+  company: "Provider",
+  customUrl: "Address (…/v1)",
+  customUrlNote: "https:// or http://127.0.0.1 on this machine",
+  model: "Model",
+  modelExample: "e.g. {example} (check the exact name in the provider's docs)",
+  keyLabel: "Key — {state}",
+  keySet: "saved",
+  keyNone: "none",
+  putKey: "Save key",
+  cli: "CLI",
+  notInstalled: "{label} — not installed",
+  command: "Command (space-separated)",
+  commandNote: "Instructions and the prompt are sent to standard input",
+  modelOptional: "Model (empty = the CLI's default)",
+  saving: "Saving…",
+  useThis: "Use this",
+  pickCli: "Pick a CLI",
+  pickCompany: "Pick a provider",
+  needModel: "Enter a model name",
+  needUrl: "Enter the address",
+  needCommand: "Enter the command",
+} satisfies Shape<typeof ko>;

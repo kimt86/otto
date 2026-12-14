@@ -11,6 +11,7 @@ import { projectHash } from "../projects/room-model.ts";
 import { Wordmark } from "../design/otto-dot.tsx";
 import { goKeyOf } from "./keys.ts";
 import type { PlaceAlert } from "./place-row.tsx";
+import { t, useT } from "../i18n.ts";
 import { StatusDot } from "./status-dot.tsx";
 import type { ContentsProject } from "./summaries.ts";
 
@@ -60,26 +61,27 @@ export function ContentsColumn({
   /** 늘 보이는 사용량 한 줄(O-40) */
   usage?: ReactNode;
 }) {
+  useT();
   const shown = projects.slice(0, CONTENTS_PROJECTS);
   return (
-    <nav className="shell-contents" aria-label="목차">
+    <nav className="shell-contents" aria-label={t("shell.contentsLabel")}>
       {/* 위(워드마크·자리·프로젝트)만 단 안에서 스크롤하고, 아래 묶음(도구·자료실·알림함·사용량·나와 OTTO)은 늘 제자리(O-40) */}
       <div className="shell-contents__scroll">
-        <a className="shell-contents__mark" href="#/today" aria-label="OTTO — 오늘" onClick={onPick}>
+        <a className="shell-contents__mark" href="#/today" aria-label={t("shell.homeLabel")} onClick={onPick}>
           <Wordmark />
         </a>
         <ol className="shell-contents__places">
-          {TABS.map((t, i) => {
-            const on = current === t.tab;
-            const a = alerts[t.tab];
-            const href = hashOf(t.tab);
+          {TABS.map((x, i) => {
+            const on = current === x.tab;
+            const a = alerts[x.tab];
+            const href = hashOf(x.tab);
             return (
-              <li key={t.tab}>
+              <li key={x.tab}>
                 <a
                   className={`shell-toc${on ? " shell-toc--on" : ""}`}
                   href={href}
                   aria-current={on ? "page" : undefined}
-                  title={keyTitle(t.label, t.tab)}
+                  title={keyTitle(x.label, x.tab)}
                   onClick={(e) => {
                     if (on && href === location.hash) {
                       e.preventDefault();
@@ -94,10 +96,10 @@ export function ContentsColumn({
                   </span>
                   {/* 켜진 자리에는 알림 점을 그리지 않는다 — 앞의 켜짐 점과 겹쳐서(J1-5, 자리 줄과 같은 규칙) */}
                   <span className="shell-toc__name">
-                    {t.label}
+                    {x.label}
                     {a?.kind === "count" ? <span className="shell-toc__count">{a.n}</span> : a && !on ? <span className={`shell-toc__alert${a.kind === "breathe" ? " shell-toc__alert--breathe" : ""}`} aria-label={a.label} role="img" /> : a ? <span className="d-sr">{` — ${a.label}`}</span> : null}
                   </span>
-                  {lines[t.tab] && <span className="shell-toc__sum">{lines[t.tab]}</span>}
+                  {lines[x.tab] && <span className="shell-toc__sum">{lines[x.tab]}</span>}
                 </a>
               </li>
             );
@@ -105,7 +107,7 @@ export function ContentsColumn({
         </ol>
         {shown.length > 0 && (
           <div className="shell-contents__projects">
-            <p className="t-label shell-contents__eyebrow">프로젝트</p>
+            <p className="t-label shell-contents__eyebrow">{t("shell.projects")}</p>
             <ul>
               {shown.map((p) => (
                 <li key={p.id}>
@@ -117,7 +119,7 @@ export function ContentsColumn({
             </ul>
             {projects.length > shown.length && (
               <a className="shell-contents__more t-caption" href="#/workshop/projects">
-                모든 프로젝트 {projects.length}
+                {t("shell.allProjects", { count: projects.length })}
               </a>
             )}
           </div>
@@ -126,16 +128,16 @@ export function ContentsColumn({
       <div className="shell-contents__dock">
         <div className="shell-contents__links">
           <a className={`shell-contents__link${toolsOn ? " shell-contents__link--on" : ""}`} href={TOOLS_HASH} aria-current={toolsOn ? "page" : undefined} onClick={onPick}>
-            도구
+            {t("shell.tools")}
           </a>
           <a className={`shell-contents__link${libraryOn ? " shell-contents__link--on" : ""}`} href={WORKSHOP_DRAFTS_HASH} aria-current={libraryOn ? "page" : undefined} onClick={onPick}>
-            자료실
+            {t("shell.library")}
           </a>
           {inbox && (
             <a className={`shell-contents__link${inbox.on ? " shell-contents__link--on" : ""}`} href={INBOX_HASH} aria-current={inbox.on ? "page" : undefined} onClick={onPick}>
-              알림함
+              {t("shell.inbox")}
               {inbox.unseen > 0 && <span className="shell-toc__count">{countText(inbox.unseen)}</span>}
-              {inbox.unseen > 0 && <span className="d-sr">{`, 새 알림 ${inbox.unseen}`}</span>}
+              {inbox.unseen > 0 && <span className="d-sr">{t("shell.newInboxSr", { count: inbox.unseen })}</span>}
             </a>
           )}
         </div>
@@ -143,7 +145,7 @@ export function ContentsColumn({
         <div className="shell-contents__foot">
           <StatusDot alert={alert} onClick={onMe} />
           <button type="button" className="shell-contents__me" onClick={onMe} aria-haspopup="dialog">
-            나와 OTTO
+            {t("shell.meAndOtto")}
           </button>
           {/* 말로 조작 켜기(O-43): 앱 전체를 조작하니 늘 보이는 이 묶음에 — 세션 화면에서도 보인다 */}
           <VoiceToggle keyHint />

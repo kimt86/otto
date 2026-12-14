@@ -11,15 +11,17 @@ import { Button, WordLink, WordLinks } from "../design/words.tsx";
 import { BrainPanel } from "../me/brain-panel.tsx";
 import { GooglePanel, HostsPanel } from "../me/links.tsx";
 import { ChoiceRow } from "../me/me.tsx";
+import { switchLanguage, t as tt, useT } from "../i18n.ts";
 import { toast, ToastHost } from "../ui/toast.tsx";
 import { addPasskey, deviceLabel, passkeySupported } from "./passkey.ts";
 import { COMMON_TIME_ZONES, deviceTimeZone, ownerFormProblem, SETUP_STEPS, setupApi, stepsFor, type AuthState, type OwnerLanguage, type SetupStatus, type SetupStepId } from "./setup-api.ts";
 import "../me/me.css";
 import "./setup.css";
 
-const STEP_WORD = Object.fromEntries(SETUP_STEPS.map((s) => [s.id, s.word])) as Record<SetupStepId, string>;
+const stepWord = (id: SetupStepId): string => SETUP_STEPS.find((s) => s.id === id)!.word;
 
 export function SetupWizard({ state, onDone, onClose, standalone = true }: { state: AuthState; onDone: () => void; onClose?: () => void; standalone?: boolean }) {
+  const t = useT();
   const needOwner = state.mode === "builtin" && !state.owner;
   const [steps] = useState(() => stepsFor(needOwner));
   const [at, setAt] = useState(0);
@@ -40,28 +42,28 @@ export function SetupWizard({ state, onDone, onClose, standalone = true }: { sta
   const back = () => setAt((i) => Math.max(i - 1, needOwner ? 1 : 0));
   const finish = async () => {
     const r = await setupApi.done();
-    if (!r.ok) return toast("마치지 못했어요", { tone: "error", body: r.message });
+    if (!r.ok) return toast(tt("setup.finishFailed"), { tone: "error", body: r.message });
     const s = await loadStatus();
     if (s?.restartNeeded) setFinished(true);
     else onDone();
   };
 
   return (
-    <div className="setup" role="dialog" aria-modal="true" aria-label="OTTO 처음 설정">
+    <div className="setup" role="dialog" aria-modal="true" aria-label={t("setup.dialogLabel")}>
       {standalone && <ToastHost />}
       <div className="setup__inner">
         <header className="setup__head">
           <Wordmark />
-          {onClose && !needOwner && <WordLink label="닫기" onClick={onClose} />}
+          {onClose && !needOwner && <WordLink label={t("setup.close")} onClick={onClose} />}
         </header>
         {finished ? (
           <Finished onOpen={onDone} />
         ) : (
           <>
-            <ol className="setup__steps" aria-label="걸음">
+            <ol className="setup__steps" aria-label={t("setup.stepsLabel")}>
               {steps.map((id, i) => (
                 <li key={id} className={`setup__step t-ui${i === at ? " setup__step--now" : ""}${i < at ? " setup__step--done" : ""}`} aria-current={i === at ? "step" : undefined}>
-                  {STEP_WORD[id]}
+                  {stepWord(id)}
                 </li>
               ))}
             </ol>
@@ -90,12 +92,13 @@ export function SetupWizard({ state, onDone, onClose, standalone = true }: { sta
 }
 
 function Acts({ first, last = false, onBack, onNext, busy = false, nextLabel }: { first: boolean; last?: boolean; onBack: () => void; onNext: () => void; busy?: boolean; nextLabel?: string }) {
+  const t = useT();
   return (
     <div className="setup__acts">
       <Button onClick={onNext} busy={busy}>
-        {nextLabel ?? (last ? "마치기" : "다음")}
+        {nextLabel ?? (last ? t("setup.finish") : t("setup.next"))}
       </Button>
-      {!first && <WordLink label="뒤로" onClick={onBack} />}
+      {!first && <WordLink label={t("setup.back")} onClick={onBack} />}
     </div>
   );
 }
@@ -111,12 +114,13 @@ function Head({ sentence, sub }: { sentence: string; sub?: ReactNode }) {
 
 const onPanelError = (e: unknown) => {
   if (e instanceof AuthError) location.reload();
-  else toast("하지 못했어요", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+  else toast(tt("setup.actionFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
 };
 
 // ── 1. 주인 만들기 ─────────────────────────────
 
 function OwnerStep({ state, onMade }: { state: AuthState; onMade: () => void }) {
+  const t = useT();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -152,7 +156,7 @@ function OwnerStep({ state, onMade }: { state: AuthState; onMade: () => void }) 
       if (!p.ok) {
         setNeedPassword(true);
         setPasskeyOnly(false);
-        return setSay(`${p.message} — 대신 비밀번호를 정해 주세요.`);
+        return setSay(t("setup.passkeyFailedUsePassword", { message: p.message }));
       }
     } else setBusy(false);
     onMade();
@@ -167,19 +171,19 @@ function OwnerStep({ state, onMade }: { state: AuthState; onMade: () => void }) 
       }}
     >
       <Head
-        sentence={needPassword ? "들어올 비밀번호를 정해 주세요." : "이 OTTO 의 주인을 만들어요."}
-        sub={needPassword ? "패스키 없이도 들어올 수 있게요. 10자 이상이면 돼요." : "OTTO 는 한 사람을 위한 비서예요. 이 서버에는 주인 한 사람만 있어요."}
+        sentence={needPassword ? t("setup.ownerPasswordTitle") : t("setup.ownerTitle")}
+        sub={needPassword ? t("setup.ownerPasswordSub") : t("setup.ownerSub")}
       />
       <div className="setup__fields">
-        {!needPassword && <Field label="OTTO 가 부를 이름" value={name} onChange={setName} autoFocus />}
-        {state.setupCodeNeeded && !needPassword && <Field label="설정 코드" value={code} onChange={setCode} note="서버의 data/setup-code.txt 에 있어요. 이 맥에서 localhost 로 열면 필요 없어요." />}
+        {!needPassword && <Field label={t("setup.ownerName")} value={name} onChange={setName} autoFocus />}
+        {state.setupCodeNeeded && !needPassword && <Field label={t("setup.setupCode")} value={code} onChange={setCode} note={t("setup.setupCodeNote")} />}
         {!(passkeyOnly && !needPassword) && (
           <>
-            <Field label="비밀번호" type="password" value={password} onChange={setPassword} note="10자 이상. 잊으면 서버에서 pnpm otto:reset-password 로 다시 정해요." />
-            <Field label="한 번 더" type="password" value={again} onChange={setAgain} />
+            <Field label={t("setup.password")} type="password" value={password} onChange={setPassword} note={t("setup.passwordNote")} />
+            <Field label={t("setup.passwordAgain")} type="password" value={again} onChange={setAgain} />
           </>
         )}
-        {passkeyOnly && !needPassword && <p className="t-caption">만들기를 누르면 이 기기({deviceLabel()})에 패스키를 만들어요. 지문·얼굴·기기 암호로 들어와요.</p>}
+        {passkeyOnly && !needPassword && <p className="t-caption">{t("setup.passkeyOnlyNote", { device: deviceLabel() })}</p>}
       </div>
       {say && (
         <p className="t-caption setup-say" role="alert">
@@ -188,9 +192,9 @@ function OwnerStep({ state, onMade }: { state: AuthState; onMade: () => void }) 
       )}
       <div className="setup__acts">
         <Button type="submit" busy={busy}>
-          {needPassword ? "정하기" : "만들기"}
+          {needPassword ? t("setup.set") : t("setup.create")}
         </Button>
-        {canPasskey && !needPassword && <WordLink label={passkeyOnly ? "비밀번호로 만들기" : "비밀번호 없이 패스키로"} onClick={() => setPasskeyOnly((v) => !v)} />}
+        {canPasskey && !needPassword && <WordLink label={passkeyOnly ? t("setup.createWithPassword") : t("setup.createWithPasskey")} onClick={() => setPasskeyOnly((v) => !v)} />}
       </div>
     </form>
   );
@@ -199,6 +203,7 @@ function OwnerStep({ state, onMade }: { state: AuthState; onMade: () => void }) 
 // ── 2. 언어·시간대 ─────────────────────────────
 
 function MeStep({ status, onSaved, acts }: { status: SetupStatus | null; onSaved: (s: SetupStatus) => void; acts: (save: () => Promise<boolean>) => ReactNode }) {
+  const t = useT();
   const [name, setName] = useState(status?.owner.name ?? "");
   const [lang, setLang] = useState<OwnerLanguage>(status?.owner.language ?? "ko");
   const [tz, setTz] = useState(status?.owner.timeZone ?? "Asia/Seoul");
@@ -223,25 +228,28 @@ function MeStep({ status, onSaved, acts }: { status: SetupStatus | null; onSaved
   };
   return (
     <div className="setup__form">
-      <Head sentence="어떻게 부르고, 어느 시간에 맞출까요?" sub="하루가 바뀌는 때·알림 시각·일정 시각이 이 시간대를 따라요." />
+      <Head sentence={t("setup.meTitle")} sub={t("setup.meSub")} />
       <div className="setup__fields">
-        <Field label="OTTO 가 부를 이름" value={name} onChange={setName} />
+        <Field label={t("setup.ownerName")} value={name} onChange={setName} />
         <div className="setup__choice">
-          <p className="t-label">언어</p>
+          <p className="t-label">{t("setup.language")}</p>
           <ChoiceRow
-            label="언어"
+            label={t("setup.language")}
             value={lang}
             items={[
-              { id: "ko", label: "한국어" },
-              { id: "en", label: "English" },
+              { id: "ko", label: t("setup.langKo") },
+              { id: "en", label: t("setup.langEn") },
             ]}
-            onPick={(v) => setLang(v as OwnerLanguage)}
+            onPick={(v) => {
+              // 고르는 대로 이 화면부터 그 언어로(저장은 「다음」에서)
+              setLang(v as OwnerLanguage);
+              void switchLanguage(v as OwnerLanguage);
+            }}
           />
-          {lang === "en" && <p className="t-caption">영어 화면은 다음 판에서 와요. 지금은 고른 언어만 저장해 두고, 화면과 OTTO 의 말은 한국어예요.</p>}
         </div>
         <div className="setup__choice">
-          <Field label="시간대" value={tz} onChange={setTz} note="IANA 이름(예: Asia/Seoul, Europe/Berlin)" />
-          <WordLinks items={zones.map((z) => ({ label: z === here ? `이 기기 · ${z}` : z, onClick: () => setTz(z), current: z === tz }))} className="setup__zones" />
+          <Field label={t("setup.timeZone")} value={tz} onChange={setTz} note={t("setup.timeZoneNote")} />
+          <WordLinks items={zones.map((z) => ({ label: z === here ? t("setup.thisDevice", { zone: z }) : z, onClick: () => setTz(z), current: z === tz }))} className="setup__zones" />
         </div>
       </div>
       {say && (
@@ -257,6 +265,7 @@ function MeStep({ status, onSaved, acts }: { status: SetupStatus | null; onSaved
 // ── 3. 두뇌 ─────────────────────────────
 
 function BrainStep({ status, reload, acts }: { status: SetupStatus | null; reload: () => Promise<SetupStatus | null>; acts: ReactNode }) {
+  const t = useT();
   const [brain, setBrain] = useState<BrainStatus | null | undefined>(undefined);
   const load = useCallback(() => {
     api
@@ -270,26 +279,27 @@ function BrainStep({ status, reload, acts }: { status: SetupStatus | null; reloa
   return (
     <div className="setup__form">
       <Head
-        sentence="OTTO 가 생각할 때 쓸 모델을 골라요."
-        sub="Claude 는 claude setup-token 으로 받은 토큰을, Grok·ChatGPT·OpenRouter 는 그 회사 열쇠를 넣어요. 이 서버에 깔린 CLI(claude·opencode)는 열쇠 없이 그 구독으로 돌아요."
+        sentence={t("setup.brainTitle")}
+        sub={t("setup.brainSub")}
       />
       {status && <ReadyLine brain={status.brain} />}
       <div className="setup__panel">
-        {brain === undefined && <p className="t-caption">불러오는 중…</p>}
-        {brain === null && <p className="t-caption">두뇌 설정을 읽지 못했어요.</p>}
+        {brain === undefined && <p className="t-caption">{t("setup.loading")}</p>}
+        {brain === null && <p className="t-caption">{t("setup.brainReadFailed")}</p>}
         {brain && <BrainPanel status={brain} reload={load} onError={onPanelError} />}
       </div>
-      {usesClaude && status && <SecretField id="claude" label="Claude 토큰" status={status} reload={reload} note="claude setup-token 이 준 긴 토큰. Claude 계정이 여럿이면 「나와 OTTO › Claude 계정」에서." />}
+      {usesClaude && status && <SecretField id="claude" label={t("setup.claudeToken")} status={status} reload={reload} note={t("setup.claudeTokenNote")} />}
       {acts}
     </div>
   );
 }
 
 function ReadyLine({ brain }: { brain: SetupStatus["brain"] }) {
-  const w = (ok: boolean) => (ok ? <span className="t-ink">준비됨</span> : <span className="t-seal">아직</span>);
+  const t = useT();
+  const w = (ok: boolean) => (ok ? <span className="t-ink">{t("setup.ready")}</span> : <span className="t-seal">{t("setup.notYet")}</span>);
   return (
     <p className="t-ui setup__ready">
-      비서 대화 {w(brain.chat)} · 한 번 묻기(요약·분류·번역) {w(brain.light)}
+      {t("setup.readyChat")} {w(brain.chat)} · {t("setup.readyLight")} {w(brain.light)}
     </p>
   );
 }
@@ -297,6 +307,7 @@ function ReadyLine({ brain }: { brain: SetupStatus["brain"] }) {
 // ── 4. Google ─────────────────────────────
 
 function GoogleStep({ acts }: { acts: ReactNode }) {
+  const t = useT();
   const [settings, setSettings] = useState<Settings | null | undefined>(undefined);
   const reload = useCallback(
     () =>
@@ -314,16 +325,18 @@ function GoogleStep({ acts }: { acts: ReactNode }) {
   return (
     <div className="setup__form">
       <Head
-        sentence="Google 캘린더·메일·할 일을 이어요."
+        sentence={t("setup.googleTitle")}
         sub={
           <>
-            Google Cloud 콘솔에서 OAuth 클라이언트(웹 애플리케이션)를 만들고, 승인된 리디렉션 URI 에 <code className="setup-code">{`${location.origin}/api/google/callback`}</code> 을 넣어요. 받은 클라이언트 ID·보안 비밀을 아래에 넣고 「연결하기」를 누르면 Google 동의 화면으로 가요. 나중에 해도 돼요.
+            {t("setup.googleSubBefore")}
+            <code className="setup-code">{`${location.origin}/api/google/callback`}</code>
+            {t("setup.googleSubAfter")}
           </>
         }
       />
       <div className="setup__panel">
-        {settings === undefined && <p className="t-caption">불러오는 중…</p>}
-        {settings === null && <p className="t-caption">Google 상태를 읽지 못했어요.</p>}
+        {settings === undefined && <p className="t-caption">{t("setup.loading")}</p>}
+        {settings === null && <p className="t-caption">{t("setup.googleReadFailed")}</p>}
         {settings && <GooglePanel settings={settings} onSettings={setSettings} reload={reload} flash={null} />}
       </div>
       {acts}
@@ -334,16 +347,18 @@ function GoogleStep({ acts }: { acts: ReactNode }) {
 // ── 5. 받아쓰기 ─────────────────────────────
 
 function SpeechStep({ status, reload, acts }: { status: SetupStatus | null; reload: () => Promise<SetupStatus | null>; acts: ReactNode }) {
+  const t = useT();
   return (
     <div className="setup__form">
-      <Head sentence="받아쓰기 키를 넣어요(없어도 돼요)." sub="Soniox 키가 있으면 입력칸 마이크와 안경 받아쓰기가 실시간으로 돼요. soniox.com 에서 받아요." />
-      {status ? <SecretField id="soniox" label="Soniox 키" status={status} reload={reload} /> : <p className="t-caption">불러오는 중…</p>}
+      <Head sentence={t("setup.speechTitle")} sub={t("setup.speechSub")} />
+      {status ? <SecretField id="soniox" label={t("setup.sonioxKey")} status={status} reload={reload} /> : <p className="t-caption">{t("setup.loading")}</p>}
       {acts}
     </div>
   );
 }
 
 function SecretField({ id, label, status, reload, note }: { id: "soniox" | "claude"; label: string; status: SetupStatus; reload: () => Promise<SetupStatus | null>; note?: string }) {
+  const t = useT();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const s = status.secrets[id];
@@ -352,16 +367,16 @@ function SecretField({ id, label, status, reload, note }: { id: "soniox" | "clau
     const r = await setupApi.setSecret(id, value);
     setBusy(false);
     setValue("");
-    if (!r.ok) return toast(`${label}를 넣지 못했어요`, { tone: "error", body: r.message });
-    toast(`${label}를 넣었어요`, { tone: "success" });
+    if (!r.ok) return toast(tt("setup.secretPutFailed", { label }), { tone: "error", body: r.message });
+    toast(tt("setup.secretPut", { label }), { tone: "success" });
     void reload();
   };
   const del = async () => {
     const r = await setupApi.deleteSecret(id);
-    if (!r.ok) return toast(`${label}를 지우지 못했어요`, { tone: "error", body: r.message });
+    if (!r.ok) return toast(tt("setup.secretDeleteFailed", { label }), { tone: "error", body: r.message });
     void reload();
   };
-  if (s.fromEnv) return <p className="t-caption setup__secret">{label} — 이 서버의 환경 변수로 들어와 있어요. 바꾸려면 서버 설정에서 바꿔요.</p>;
+  if (s.fromEnv) return <p className="t-caption setup__secret">{t("setup.secretFromEnv", { label })}</p>;
   return (
     <form
       className="me-form me-form--inline setup__secret"
@@ -370,8 +385,8 @@ function SecretField({ id, label, status, reload, note }: { id: "soniox" | "clau
         if (value.trim()) void put();
       }}
     >
-      <Field label={`${label} — ${s.set ? "넣어 둠" : "없음"}`} type="password" value={value} onChange={setValue} note={note} />
-      <WordLinks items={[{ label: busy ? "넣는 중…" : "넣기", onClick: () => void put(), disabled: busy || !value.trim() }, ...(s.set ? [{ label: "지우기", onClick: () => void del() }] : [])]} />
+      <Field label={`${label} — ${s.set ? t("setup.secretSet") : t("setup.secretNone")}`} type="password" value={value} onChange={setValue} note={note} />
+      <WordLinks items={[{ label: busy ? t("setup.putting") : t("setup.put"), onClick: () => void put(), disabled: busy || !value.trim() }, ...(s.set ? [{ label: t("setup.remove"), onClick: () => void del() }] : [])]} />
     </form>
   );
 }
@@ -379,31 +394,35 @@ function SecretField({ id, label, status, reload, note }: { id: "soniox" | "clau
 // ── 6. 작업실(relay) ─────────────────────────────
 
 function RelayStep({ status, acts }: { status: SetupStatus | null; acts: ReactNode }) {
+  const t = useT();
   const [hosts, setHosts] = useState<CcHost[] | null>(null);
   const load = useCallback(() => void api.ccHosts().then(setHosts).catch(() => setHosts([])), []);
   useEffect(load, [load]);
   return (
     <div className="setup__form">
       <Head
-        sentence="코딩 세션을 작업실에 이어요(없어도 돼요)."
+        sentence={t("setup.relayTitle")}
         sub={
           <>
-            OTTO 서버와 같은 맥에 otto-relay 를 깔면 그 맥의 Claude Code 세션이 작업실에 보여요. 아래에서 호스트를 더해 토큰을 받고, 그 맥의 OTTO 폴더에서 <code className="setup-code">{status?.relayCommand ?? "pnpm relay:install <호스트 이름> --load"}</code> 을 실행해 토큰을 붙여 넣어요.
+            {t("setup.relaySubBefore")}
+            <code className="setup-code">{status?.relayCommand ?? t("setup.relayCommandFallback")}</code>
+            {t("setup.relaySubAfter")}
           </>
         }
       />
-      <div className="setup__panel">{hosts ? <HostsPanel hosts={hosts} policyError={null} reload={load} onError={onPanelError} /> : <p className="t-caption">불러오는 중…</p>}</div>
+      <div className="setup__panel">{hosts ? <HostsPanel hosts={hosts} policyError={null} reload={load} onError={onPanelError} /> : <p className="t-caption">{t("setup.loading")}</p>}</div>
       {acts}
     </div>
   );
 }
 
 function Finished({ onOpen }: { onOpen: () => void }) {
+  const t = useT();
   return (
     <div className="setup__form">
-      <Head sentence="다 됐어요." sub="두뇌나 열쇠를 처음 넣었으면 OTTO 서버를 한 번 다시 켜야 작업 기억·대화 정리·받아쓰기 같은 일이 켜져요. 설정은 「나와 OTTO › 나·처음 설정」에서 다시 볼 수 있어요." />
+      <Head sentence={t("setup.doneTitle")} sub={t("setup.doneSub")} />
       <div className="setup__acts">
-        <Button onClick={onOpen}>OTTO 열기</Button>
+        <Button onClick={onOpen}>{t("setup.openOtto")}</Button>
       </div>
     </div>
   );

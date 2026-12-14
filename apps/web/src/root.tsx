@@ -2,6 +2,9 @@
 // 앱을 띄운 동안은 문서 전체의 링크 누름을 먼저 보고(capture) OTTO 시안 링크면 전용 보기로 연다(draft-view.ts).
 // 자체 로그인(O-51 ②-1): /api/auth/state 를 보고 주인이 없거나 마법사를 마치지 않았으면 마법사, 로그인 전이면 로그인 화면(setup/).
 // Access 운영은 지난번에 본 길이 access 면 상태를 묻지 않고 앱을 바로 띄운다(첫 화면이 기다리지 않게 — 처음 한 번만 묻는다).
+// 주인 언어·시간대(O-51 ②-2a): 상태의 language·timeZone 을 넣고 localStorage 에 둔다(다음에 열 때 기다리지 않게).
+//   처음이라 둔 언어가 없으면 상태가 올 때까지 그리지 않는다(영어 브라우저의 한국어 주인에게 영어가 번쩍이지 않게). 서버에 닿지 않으면 브라우저 언어.
+//   Access 운영(상태를 기다리지 않는 길)도 뒤에서 한 번 물어 바뀐 언어·시간대를 넣는다.
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { App } from "./App.tsx";
 import { DraftWindow } from "./cc-screen/draft-window.tsx";
@@ -10,7 +13,9 @@ import { fileWindowOf } from "./cc-screen/files-model.ts";
 import { galleryAllowed } from "./design/gallery-gate.ts";
 import { draftLinkId, draftViewId, openDraftView, plainClick } from "./draft-view.ts";
 import { doorFor, type Door } from "./setup/door.ts";
-import { AUTH_MODE_KEY, isSetupHash, setupApi } from "./setup/setup-api.ts";
+import { AUTH_MODE_KEY, isSetupHash, setupApi, type AuthState } from "./setup/setup-api.ts";
+import { browserLang, cachedLang, switchLanguage } from "./i18n.ts";
+import { applyOwnerTimeZone } from "./owner-tz.ts";
 
 // 로그인·마법사는 그 화면이 필요할 때만 받는다(운영 첫 화면 묶음에 넣지 않음)
 const LoginScreen = lazy(() => import("./setup/login.tsx").then((m) => ({ default: m.LoginScreen })));
@@ -24,21 +29,52 @@ function cachedMode(): string | null {
   }
 }
 
-function useDoor(): [Door, () => void] {
-  const [door, setDoor] = useState<Door>(() => (cachedMode() === "builtin" || isSetupHash(location.hash) ? { kind: "wait" } : { kind: "app" }));
-  const check = useCallback(() => {
-    void setupApi.state().then((r) => {
-      if (!r.ok) return setDoor({ kind: "app" });
-      try {
-        localStorage.setItem(AUTH_MODE_KEY, r.value.mode);
-      } catch {
-        /* 저장 못 해도 다음에 다시 물을 뿐 */
-      }
-      setDoor(doorFor(r.value, isSetupHash(location.hash)));
-    });
+/** 상태의 주인 언어·시간대를 화면에 넣는다(글 묶음을 받은 뒤 돌아온다) */
+async function applyOwner(s: Pick<AuthState, "language" | "timeZone">): Promise<void> {
+  applyOwnerTimeZone(s.timeZone);
+  await switchLanguage(s.language);
+}
+
+/** 언어 준비: 둔 언어가 있으면 그것(en 은 글 묶음을 받은 뒤), 없으면 상태(useDoor)를 기다린다 */
+function useLangBoot(): [boolean, (ok: boolean) => void] {
+  const [ready, setReady] = useState(() => cachedLang() === "ko");
+  useEffect(() => {
+    const c = cachedLang();
+    if (c === "en") void switchLanguage("en", false).then(() => setReady(true));
+    if (c) return;
+    // 상태가 늦거나 오지 않으면 브라우저 언어로(2.5초)
+    const timer = setTimeout(() => void switchLanguage(browserLang(), false).then(() => setReady(true)), 2500);
+    return () => clearTimeout(timer);
   }, []);
+  return [ready, setReady];
+}
+
+function useDoor(onLang: (ok: boolean) => void): [Door, () => void] {
+  const [door, setDoor] = useState<Door>(() => (cachedMode() === "builtin" || isSetupHash(location.hash) ? { kind: "wait" } : { kind: "app" }));
+  const check = useCallback(
+    (doorToo = true) => {
+      void setupApi.state().then(async (r) => {
+        if (!r.ok) {
+          if (!cachedLang()) await switchLanguage(browserLang(), false);
+          onLang(true);
+          if (doorToo) setDoor({ kind: "app" });
+          return;
+        }
+        try {
+          localStorage.setItem(AUTH_MODE_KEY, r.value.mode);
+        } catch {
+          /* 저장 못 해도 다음에 다시 물을 뿐 */
+        }
+        await applyOwner(r.value);
+        onLang(true);
+        if (doorToo) setDoor(doorFor(r.value, isSetupHash(location.hash)));
+      });
+    },
+    [onLang],
+  );
   useEffect(() => {
     if (cachedMode() !== "access" || isSetupHash(location.hash)) check();
+    else check(false);
     const onHash = () => {
       if (isSetupHash(location.hash)) check();
       else setDoor((d) => (d.kind === "setup" && !d.first ? { kind: "app" } : d));
@@ -61,7 +97,8 @@ export function Root() {
   const [gallery, setGallery] = useState(isGallery);
   // 파일 탭 「새 창」(O-24): #/file-window/<호스트>/<세션>/<경로> — 목록 없이 그 파일만
   const [fileWin, setFileWin] = useState(() => fileWindowOf(location.hash));
-  const [door, recheck] = useDoor();
+  const [langReady, setLangReady] = useLangBoot();
+  const [door, recheck] = useDoor(setLangReady);
   useEffect(() => {
     const sync = () => {
       setViewId(draftViewId(location.hash));
@@ -110,7 +147,7 @@ export function Root() {
       </Suspense>
     );
   if (viewId) return <DraftWindow key={viewId} id={viewId} />;
-  if (door.kind === "wait") return null;
+  if (door.kind === "wait" || !langReady) return null;
   if (door.kind === "login")
     return (
       <Suspense fallback={null}>

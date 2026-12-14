@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { SecretStore } from "@otto/connector-google";
 import { KEYCHAIN_NAMES, type Config } from "../config.ts";
 import type { Repo } from "../db/repo.ts";
+import { t } from "../i18n.ts";
 import { MCP_PATH } from "../mcp/server.ts";
 import type { McpTokenStore } from "../mcp/tokens.ts";
 import { cliChatQuery, openAiChatQuery, type ChatBrainPort, type ChatOpenContext } from "./chat.ts";
@@ -16,6 +17,9 @@ import { CLI_PRESETS, cliPreset, OPENAI_PRESETS, openAiPreset, PROVIDERS } from 
 import type { BrainRouter } from "./router.ts";
 import { BRAIN_ROLES, PROVIDER_IDS, type BrainRole, type BrainSettings, type ModelProvider, type RoleSelection } from "./types.ts";
 import type { QueryFn } from "../agent/session.ts";
+
+/** CLI 프리셋 설명 글(화면) — presets.ts 의 note 는 코드 설명으로 남고, 화면에는 주인 언어로 */
+const CLI_NOTE = { claude: "coreApi.brainCliNoteClaude", opencode: "coreApi.brainCliNoteOpencode", custom: "coreApi.brainCliNoteCustom" } as const;
 
 export const BRAIN_SETTINGS_KEY = "brain.settings";
 /** cli 가 OTTO MCP 에 붙을 토큰 이름(설정 화면 「외부 도구」 목록에 보임) */
@@ -40,29 +44,29 @@ const isLocalHttp = (u: URL) => u.protocol === "http:" && (u.hostname === "127.0
 /** 고름 하나 검사 → 깨끗한 고름(쓰지 않는 칸은 뺌). 틀리면 Error(사람이 읽을 글) */
 export function cleanSelection(raw: unknown): RoleSelection {
   const r = Selection.safeParse(raw);
-  if (!r.success) throw new Error(`고름 모양이 틀림: ${r.error.issues.map((i) => `${i.path.join(".") || "(전체)"} ${i.message}`).join("; ")}`);
+  if (!r.success) throw new Error(t("coreApi.brainBadSelection", { why: r.error.issues.map((i) => `${i.path.join(".") || "(전체)"} ${i.message}`).join("; ") }));
   const s = r.data;
   const model = s.model || undefined;
-  if (model !== undefined && !MODEL_RE.test(model)) throw new Error("모델 이름에 쓸 수 없는 글자가 있어요");
+  if (model !== undefined && !MODEL_RE.test(model)) throw new Error(t("coreApi.brainModelBadChars"));
   if (s.provider === "claude-sdk") return { provider: "claude-sdk" };
   if (s.provider === "openai-compatible") {
     const p = openAiPreset(s.preset);
-    if (!p) throw new Error(`OpenAI 호환 프리셋이 아님: ${s.preset ?? "(없음)"}`);
-    if (!model) throw new Error("OpenAI 호환은 모델 이름이 있어야 해요");
+    if (!p) throw new Error(t("coreApi.brainNotOpenAiPreset", { preset: s.preset ?? t("coreApi.brainNone") }));
+    if (!model) throw new Error(t("coreApi.brainOpenAiNeedsModel"));
     if (p.id !== "custom") return { provider: s.provider, preset: p.id, model };
     let u: URL;
     try {
       u = new URL(s.baseUrl ?? "");
     } catch {
-      throw new Error("직접 주소가 URL 이 아니에요");
+      throw new Error(t("coreApi.brainUrlNotUrl"));
     }
-    if (u.protocol !== "https:" && !isLocalHttp(u)) throw new Error("직접 주소는 https:// 이거나 이 맥(127.0.0.1·localhost)의 http:// 여야 해요");
+    if (u.protocol !== "https:" && !isLocalHttp(u)) throw new Error(t("coreApi.brainUrlNotHttps"));
     return { provider: s.provider, preset: "custom", model, baseUrl: u.toString().replace(/\/+$/, "") };
   }
   const p = cliPreset(s.preset);
-  if (!p) throw new Error(`CLI 프리셋이 아님: ${s.preset ?? "(없음)"}`);
+  if (!p) throw new Error(t("coreApi.brainNotCliPreset", { preset: s.preset ?? t("coreApi.brainNone") }));
   if (p.id === "custom") {
-    if (!s.command?.[0]?.trim()) throw new Error("직접 명령이 비었어요");
+    if (!s.command?.[0]?.trim()) throw new Error(t("coreApi.brainCommandEmpty"));
     return { provider: "cli", preset: "custom", command: s.command, ...(model ? { model } : {}) };
   }
   return { provider: "cli", preset: p.id, ...(model ? { model } : {}) };
@@ -220,16 +224,16 @@ export class BrainService implements BrainRouter, ChatBrainPort {
   /** 열쇠 넣기(프리셋 id). 값은 돌려주지 않는다 */
   async setKey(presetId: string, value: string, actor = "me"): Promise<void> {
     const p = openAiPreset(presetId);
-    if (!p) throw new Error(`열쇠를 넣을 프리셋이 아님: ${presetId}`);
+    if (!p) throw new Error(t("coreApi.brainNoKeyPreset", { preset: presetId }));
     const v = value.trim();
-    if (!v || v.length > 1000 || /\s/.test(v)) throw new Error("열쇠 모양이 아니에요(빈칸 없이 1~1000자)");
+    if (!v || v.length > 1000 || /\s/.test(v)) throw new Error(t("coreApi.brainBadKey"));
     await this.d.secrets.set(p.keyName, v);
     this.d.repo.audit(actor, "brain.key.set", p.keyName, {});
   }
 
   async deleteKey(presetId: string, actor = "me"): Promise<void> {
     const p = openAiPreset(presetId);
-    if (!p) throw new Error(`열쇠를 지울 프리셋이 아님: ${presetId}`);
+    if (!p) throw new Error(t("coreApi.brainNoKeyPresetDelete", { preset: presetId }));
     await this.d.secrets.delete(p.keyName);
     this.d.repo.audit(actor, "brain.key.delete", p.keyName, {});
   }
@@ -239,26 +243,24 @@ export class BrainService implements BrainRouter, ChatBrainPort {
     const find = this.d.findBin ?? ((b: string) => findOnPath(b));
     const settings = this.settings();
     const openai = await Promise.all(
-      OPENAI_PRESETS.map(async (p) => ({ id: p.id, label: p.label, baseUrl: p.baseUrl, keyName: p.keyName, modelExample: p.modelExample, keySet: !!(await this.d.secrets.get(p.keyName).catch(() => undefined)) })),
+      OPENAI_PRESETS.map(async (p) => ({ id: p.id, label: p.id === "custom" ? t("coreApi.brainPresetCustomUrl") : p.label, baseUrl: p.baseUrl, keyName: p.keyName, modelExample: p.modelExample, keySet: !!(await this.d.secrets.get(p.keyName).catch(() => undefined)) })),
     );
     const customCmd = [settings.roles.chat, settings.roles.light].find((s) => s.provider === "cli" && s.preset === "custom")?.command?.[0];
     const cli = CLI_PRESETS.map((p) => {
       const bin = p.id === "custom" ? (customCmd ?? "") : p.bin;
-      return { id: p.id, label: p.label, bin, installed: bin ? !!find(bin) : false, tools: p.mcp ? "mcp" : "none", note: p.note };
+      return { id: p.id, label: p.id === "custom" ? t("coreApi.brainPresetCustomCommand") : p.label, bin, installed: bin ? !!find(bin) : false, tools: p.mcp ? "mcp" : "none", note: t(CLI_NOTE[p.id]) };
     });
     return {
       providers: PROVIDERS,
       roles: [
-        { id: "chat", label: "비서 대화(도구 씀)" },
-        { id: "light", label: "한 번 묻기(요약·분류·번역·JSON — 도구 없음)" },
+        { id: "chat", label: t("coreApi.brainRoleChat") },
+        { id: "light", label: t("coreApi.brainRoleLight") },
       ],
       presets: { "openai-compatible": openai, cli },
       selection: settings.roles,
       keys: Object.fromEntries(openai.map((p) => [p.id, p.keySet])),
-      notes: [
-        "claude-sdk 는 모델 이름을 설정(OTTO_MODEL_LIGHT·CHAT·HEAVY)의 등급대로 고른다. 다른 제공자는 역할마다 고른 모델 하나를 쓴다.",
-        "영상 「화면 보기」 글(프레임 읽기)은 claude-sdk 로만 돈다.",
-      ],
+      // 화면 맨 아래 설명 — 사람이 읽는 말로(O-51 ②-2a: 예전 「claude-sdk 는 … OTTO_MODEL_LIGHT·CHAT·HEAVY …」 개발자 글을 고침)
+      notes: [t("coreApi.brainNoteModels"), t("coreApi.brainNoteVideo")],
     };
   }
 }

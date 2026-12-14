@@ -79,30 +79,31 @@ import { ToolsScreen } from "./tools/tools.tsx";
 import { KeyLayer, useRovingList } from "./shell/key-layer.tsx";
 import { keyboardLike, openKeySheet, type GoTarget } from "./shell/keys.ts";
 import { toolById } from "./tools/registry.ts";
+import { t as tt, useT } from "./i18n.ts";
 
 /** 작업실 안 칸 이름 */
-const WORKSHOP_TITLES: Record<string, string> = { sessions: "세션", approvals: "승인함", usage: "사용량", drafts: "자료실" };
+const WORKSHOP_TITLES = { sessions: "shell.sessions", approvals: "shell.approvals", usage: "shell.usage", drafts: "shell.library" } as const;
 
 /** 화면 이름(화면 읽기·찾기) */
 export function screenTitle(r: Route): string {
-  if (r.view === "session") return "세션";
+  if (r.view === "session") return tt("shell.session");
   if (r.view === "tab" && r.tab === "workshop") {
-    if (r.path[0] === "projects" && r.path.length === 2) return "프로젝트";
+    if (r.path[0] === "projects" && r.path.length === 2) return tt("shell.project");
     const k = r.path.length === 1 ? r.path[0] : r.path[0] === "drafts" ? r.path[0] : null;
-    const name = k ? WORKSHOP_TITLES[k] : undefined;
+    const name = k && Object.hasOwn(WORKSHOP_TITLES, k) ? tt(WORKSHOP_TITLES[k as keyof typeof WORKSHOP_TITLES]) : undefined;
     if (name) return name;
   }
-  if (r.view === "tab" && r.tab === "errands") return "심부름";
+  if (r.view === "tab" && r.tab === "errands") return tt("shell.tabErrands");
   if (r.view === "tab" && r.tab === "plan") {
-    if (r.path[0] === "interview") return "계획 인터뷰";
-    if (r.path[0] === "review") return "돌아보기";
+    if (r.path[0] === "interview") return tt("shell.planInterview");
+    if (r.path[0] === "review") return tt("shell.planReview");
   }
   if (r.view === "settings") {
     const g = settingsGroup(r);
-    return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? "나와 OTTO") : "나와 OTTO";
+    return g ? (SETTINGS_GROUPS.find((x) => x.id === g)?.label ?? tt("shell.meAndOtto")) : tt("shell.meAndOtto");
   }
-  if (r.view === "inbox") return "알림함";
-  if (r.view === "tools") return toolById(r.path[0])?.name ?? "도구";
+  if (r.view === "inbox") return tt("shell.inbox");
+  if (r.view === "tools") return toolById(r.path[0])?.name ?? tt("shell.tools");
   return tabLabel(r.tab);
 }
 
@@ -148,17 +149,18 @@ export function TabScreen({
  * 닫으면 이번 실행 동안만 숨는다 — 앱을 다시 열면 또 뜬다(조르지 않되 잊히지도 않게).
  */
 export function UpdateSlip({ stuck = false, busy = false, onUpdate, onClose }: { stuck?: boolean; busy?: boolean; onUpdate: () => void; onClose: () => void }) {
+  const t = useT();
   return (
     <div className="shell-slip" role="status">
       <span className="shell-slip__dot" aria-hidden="true" />
       <span className="shell-slip__text">
-        <span className="t-ui">새 버전이 있어요</span>
-        {stuck && <span className="t-caption shell-slip__sub">안 바뀌면 나와 OTTO → 버전 → 「완전히 새로 받기」</span>}
+        <span className="t-ui">{t("shell.updateReady")}</span>
+        {stuck && <span className="t-caption shell-slip__sub">{t("shell.updateStuck")}</span>}
       </span>
       <button type="button" className="shell-slip__go" onClick={onUpdate} disabled={busy}>
-        {busy ? "바꾸는 중…" : "지금 바꾸기"}
+        {busy ? t("shell.updating") : t("shell.updateNow")}
       </button>
-      <button type="button" className="shell-slip__close" onClick={onClose} aria-label="닫기 — 다음에 앱을 열 때 다시 알려요" title="닫기">
+      <button type="button" className="shell-slip__close" onClick={onClose} aria-label={t("shell.updateCloseLabel")} title={t("shell.close")}>
         <Icon name="close" size={16} />
       </button>
     </div>
@@ -216,6 +218,8 @@ function readMarginClosed(): boolean {
 export const hasDesk = (r: Route): boolean => r.view !== "session";
 
 export function App() {
+  // 언어가 바뀌면 틀 전체를 다시 그린다(자리 이름 등 getter 글)
+  useT();
   useViewportHeight();
   const layout: Layout = useLayout();
   const wide = layout === "wide";
@@ -292,7 +296,7 @@ export function App() {
     if (e instanceof AuthError) setNeedLogin(true);
     else {
       const msg = e instanceof Error ? e.message : String(e);
-      toast("하지 못했습니다", { body: msg, tone: "error", key: `err:${msg}` });
+      toast(tt("shell.failed"), { body: msg, tone: "error", key: `err:${msg}` });
     }
   }, []);
 
@@ -673,7 +677,7 @@ export function App() {
       }, 1000);
     } catch (e) {
       if (e instanceof AuthError) handleError(e);
-      else toast("새로 받지 못했습니다", { tone: "error", body: e instanceof Error ? e.message : String(e) });
+      else toast(tt("shell.refetchFailed"), { tone: "error", body: e instanceof Error ? e.message : String(e) });
     }
   }, [loadSessions, handleError]);
   const wsPane = workshopPane(route);
@@ -837,7 +841,7 @@ export function App() {
       {needLogin && (
         // 로그인 화면(docs/design.md §5.7): 워드마크 + 한 문장 + 행동 하나. 새로 고침은 서비스 워커가 저장된 화면을 띄워 로그인으로 안 가므로
         // 서비스 워커가 안 가로채는 /api/login 으로 간다
-        <Gate sentence="로그인이 끝났어요." sub="다시 들어오면 하던 곳에서 이어서 볼 수 있어요." action="다시 로그인" onAction={() => location.assign("/api/login")} cover />
+        <Gate sentence={tt("shell.signedOutTitle")} sub={tt("shell.signedOutSub")} action={tt("shell.signInAgain")} onAction={() => location.assign("/api/login")} cover />
       )}
       <MeSheet
         open={me}

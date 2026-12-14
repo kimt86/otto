@@ -9,10 +9,11 @@ import { Hono } from "hono";
 import { hasBrain } from "../brain/router.ts";
 import type { OttoModule } from "../core.ts";
 import { EnvManagedError, isAppSecretId } from "../owner/app-secrets.ts";
+import { t } from "../i18n.ts";
 import { cleanOwnerPatch } from "../owner/settings.ts";
 
-/** relay 설치 명령(apps/relay install.ts). 호스트 이름 자리는 화면이 채운다 */
-export const RELAY_INSTALL_COMMAND = "pnpm relay:install <호스트 이름> --load";
+/** relay 설치 명령(apps/relay install.ts). 호스트 이름 자리는 화면이 채운다. 주인 언어로(ko 는 「<호스트 이름>」) */
+export const relayInstallCommand = (): string => t("coreApi.relayInstallCommand");
 
 export const setupModule: OttoModule = {
   name: "setup",
@@ -38,7 +39,7 @@ export const setupModule: OttoModule = {
             brain: brainState(),
             secrets: appSecrets.status(),
             restartNeeded,
-            relayCommand: RELAY_INSTALL_COMMAND,
+            relayCommand: relayInstallCommand(),
           },
           200,
           { "cache-control": "no-store" },
@@ -59,7 +60,7 @@ export const setupModule: OttoModule = {
         const id = c.req.param("id");
         if (!isAppSecretId(id)) return c.json({ error: "not_found" }, 404);
         const b = (await c.req.json().catch(() => null)) as { value?: unknown } | null;
-        if (typeof b?.value !== "string") return c.json({ error: "bad_request", message: "value 가 필요합니다" }, 400);
+        if (typeof b?.value !== "string") return c.json({ error: "bad_request", message: t("coreApi.needField", { field: "value" }) }, 400);
         try {
           await appSecrets.set(id, b.value);
           restartNeeded = true;

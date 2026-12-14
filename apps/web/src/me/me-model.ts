@@ -1,5 +1,6 @@
 // 「나와 OTTO」(docs/design.md §5.7)의 계산 — 순수 함수만. 화면은 me.tsx.
 // 줄 = 이름 + 오른쪽 지금 값. 값 글은 여기서 짓는다(시험이 그대로 본다).
+import { t } from "../i18n.ts";
 import type { BrainSelection, BrainStatus, CcHost, GoogleStatus, MemoryData, PushState, RhythmSettings, Settings } from "../api.ts";
 import type { SettingsGroup } from "../nav.ts";
 
@@ -284,12 +285,12 @@ export interface BrainDraft {
 /** 보낼 수 없는 까닭(없으면 null) — core 도 다시 검사한다 */
 export function brainDraftError(d: BrainDraft): string | null {
   if (d.provider === "claude-sdk") return null;
-  if (!d.preset) return d.provider === "cli" ? "CLI 를 고르세요" : "회사를 고르세요";
+  if (!d.preset) return d.provider === "cli" ? t("me.pickCli") : t("me.pickCompany");
   if (d.provider === "openai-compatible") {
-    if (!d.model.trim()) return "모델 이름을 적으세요";
-    if (d.preset === "custom" && !d.baseUrl.trim()) return "주소를 적으세요";
+    if (!d.model.trim()) return t("me.needModel");
+    if (d.preset === "custom" && !d.baseUrl.trim()) return t("me.needUrl");
   }
-  if (d.provider === "cli" && d.preset === "custom" && !d.command.trim()) return "명령을 적으세요";
+  if (d.provider === "cli" && d.preset === "custom" && !d.command.trim()) return t("me.needCommand");
   return null;
 }
 

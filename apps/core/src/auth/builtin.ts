@@ -6,6 +6,7 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual, type Scry
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { t } from "../i18n.ts";
 
 const scrypt = (pw: string, salt: Buffer, len: number, o: ScryptOptions) =>
   new Promise<Buffer>((resolve, reject) => scryptCb(pw, salt, len, o, (e, k) => (e ? reject(e) : resolve(k))));
@@ -42,9 +43,9 @@ export async function verifyPassword(pw: string, stored: string | null | undefin
 
 /** 비밀번호 규칙 — 틀리면 사람이 읽을 글, 맞으면 null */
 export function passwordProblem(pw: unknown): string | null {
-  if (typeof pw !== "string") return "비밀번호가 비었어요";
-  if ([...pw].length < PASSWORD_MIN) return `비밀번호는 ${PASSWORD_MIN}자 이상이어야 해요`;
-  if (pw.length > PASSWORD_MAX) return `비밀번호는 ${PASSWORD_MAX}자까지예요`;
+  if (typeof pw !== "string") return t("coreApi.passwordEmpty");
+  if ([...pw].length < PASSWORD_MIN) return t("coreApi.passwordTooShort", { min: PASSWORD_MIN });
+  if (pw.length > PASSWORD_MAX) return t("coreApi.passwordTooLong", { max: PASSWORD_MAX });
   return null;
 }
 

@@ -4,6 +4,7 @@
 // (부를 때마다 cfg 를 읽는 곳 — 비서 지시문 등 — 은 바로, 켤 때 한 번 읽은 곳은 다시 켠 뒤에).
 import { isTimeZone, setOwnerTimeZone } from "@otto/shared/tz";
 import type { Config, OwnerLanguage } from "../config.ts";
+import { setLanguage, t } from "../i18n.ts";
 import type { Repo } from "../db/repo.ts";
 
 export const OWNER_SETTINGS_KEY = "owner.settings";
@@ -40,23 +41,23 @@ export function readOwnerSettings(repo: Kv): StoredOwnerSettings {
 
 /** 고칠 값 검사 → 깨끗한 값. 틀리면 Error(사람이 읽을 글) */
 export function cleanOwnerPatch(raw: unknown): Partial<StoredOwnerSettings> {
-  if (!raw || typeof raw !== "object") throw new Error("고칠 값이 없어요");
+  if (!raw || typeof raw !== "object") throw new Error(t("coreApi.ownerNoPatch"));
   const b = raw as Record<string, unknown>;
   const out: Partial<StoredOwnerSettings> = {};
   if (b.name !== undefined) {
-    if (typeof b.name !== "string") throw new Error("이름이 글이 아니에요");
+    if (typeof b.name !== "string") throw new Error(t("coreApi.ownerNameNotText"));
     const n = b.name.trim().replace(/\s+/g, " ");
-    if (!n) throw new Error("이름이 비었어요");
-    if ([...n].length > OWNER_NAME_MAX) throw new Error(`이름은 ${OWNER_NAME_MAX}자까지예요`);
-    if (/[\u0000-\u001f<>]/.test(n)) throw new Error("이름에 쓸 수 없는 글자가 있어요");
+    if (!n) throw new Error(t("coreApi.ownerNameEmpty"));
+    if ([...n].length > OWNER_NAME_MAX) throw new Error(t("coreApi.ownerNameTooLong", { max: OWNER_NAME_MAX }));
+    if (/[\u0000-\u001f<>]/.test(n)) throw new Error(t("coreApi.ownerNameBadChars"));
     out.name = n;
   }
   if (b.language !== undefined) {
-    if (b.language !== "ko" && b.language !== "en") throw new Error("언어는 ko 또는 en 이에요");
+    if (b.language !== "ko" && b.language !== "en") throw new Error(t("coreApi.ownerBadLanguage"));
     out.language = b.language;
   }
   if (b.timeZone !== undefined) {
-    if (!isTimeZone(b.timeZone)) throw new Error("모르는 시간대예요(예: Asia/Seoul, Europe/Berlin)");
+    if (!isTimeZone(b.timeZone)) throw new Error(t("coreApi.ownerBadTimeZone"));
     out.timeZone = b.timeZone;
   }
   return out;
@@ -94,11 +95,12 @@ export class OwnerSettings {
     };
   }
 
-  /** 켤 때·고친 뒤: cfg 와 전역 시간대에 넣는다 */
+  /** 켤 때·고친 뒤: cfg 와 전역 시간대·언어(i18n — 푸시·API 글·답 언어)에 넣는다 */
   apply(): void {
     const v = this.view();
     this.cfg.ownerName = v.name;
     this.cfg.language = v.language;
+    setLanguage(v.language);
     this.cfg.timeZone = v.timeZone;
     if (!setOwnerTimeZone(v.timeZone)) setOwnerTimeZone(null);
   }

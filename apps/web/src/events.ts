@@ -2,6 +2,7 @@
 // 상태: connecting(처음 붙는 중) → open(실시간 연결됨) → reconnecting(끊겨 다시 붙는 중).
 // EventSource 는 네트워크가 끊기면 스스로 다시 붙지만, 서버가 오류 코드(모모 재시작 중 Cloudflare 502·530 등)로 답하면
 // 영영 닫힌다(readyState CLOSED). 그때는 여기서 간격을 늘려 가며 새로 연다. 다시 붙으면 onReopen(놓친 것 다시 읽기).
+import { t } from "./i18n.ts";
 
 export type ConnState = "connecting" | "open" | "reconnecting";
 /**
@@ -177,6 +178,6 @@ export const subscribeConn = (l: () => void) => {
   return () => void holders.delete(l);
 };
 
-export const CONN_LABEL: Record<ConnState, string> = { connecting: "연결 중…", open: "실시간 연결됨", reconnecting: "다시 연결 중…" };
+export const CONN_LABEL: Record<ConnState, string> = { get connecting() { return t("shell.connLong"); }, get open() { return t("shell.connLive"); }, get reconnecting() { return t("shell.connRetry"); } };
 /** 좁은 제목 줄 안(폰 세션 머리)에 보이는 짧은 글 — 이름은 CONN_LABEL 그대로(화면 읽기·툴팁) */
-export const CONN_SHORT: Record<ConnState, string> = { connecting: "연결 중", open: "", reconnecting: "끊김" };
+export const CONN_SHORT: Record<ConnState, string> = { get connecting() { return t("shell.connShortConnecting"); }, open: "", get reconnecting() { return t("shell.connShortLost"); } };

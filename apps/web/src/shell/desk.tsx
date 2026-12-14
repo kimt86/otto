@@ -10,6 +10,7 @@ import { micSupported } from "../phone-mic.ts";
 import { optionText, sendSentence, type DispatchState } from "../projects/dispatch-model.ts";
 import type { DispatchOption } from "../projects/projects-api.ts";
 import type { Tab } from "../nav.ts";
+import { t, useT } from "../i18n.ts";
 import { Icon } from "../design/icon.tsx";
 import { OttoDot, type OttoState } from "../design/otto-dot.tsx";
 import { Receipt as ReceiptLine } from "../design/words.tsx";
@@ -35,11 +36,11 @@ export function deskUnder(s: DeskState): "chips" | "places" {
 }
 
 /** 연결 낱말(status-dot.tsx CONN_WORD 와 같은 말 — 무거운 시트 모듈을 데스크에 끌어오지 않으려고 여기 둔다) */
-const CONN_SAY: Record<ConnState, string> = { open: "이어짐", connecting: "붙는 중", reconnecting: "끊김 · 다시 붙는 중" };
+const CONN_SAY: Record<ConnState, string> = { get open() { return t("shell.connOpen"); }, get connecting() { return t("shell.connConnecting"); }, get reconnecting() { return t("shell.connReconnecting"); } };
 
 /** OTTO 점 단추 이름(순수): 「나와 OTTO 열기 — 이어짐, 확인할 것 있음」 */
 export function meDotLabel(conn: ConnState, alert: boolean): string {
-  return `나와 OTTO 열기 — ${CONN_SAY[conn]}${alert ? ", 확인할 것 있음" : ""}`;
+  return `${t("shell.meDotOpen", { conn: CONN_SAY[conn] })}${alert ? t("shell.needsCheck") : ""}`;
 }
 
 /** 폰 OTTO 점이 여는 「나와 OTTO」(O-46) */
@@ -52,19 +53,19 @@ export interface DeskMe {
 /** 자리표시(한 줄을 넘지 않는다) */
 export function placeholderOf(tab: Tab, room: { name: string } | null, token = false): string {
   // 토큰이 줄 앞에 그려져 있으면 그 뒤에 이어지는 말만(「#OTTO 새 화면」 + 「에 시키기」)
-  if (room && token) return "에 시키기";
-  if (room) return "OTTO 에게";
+  if (room && token) return t("shell.phToToken");
+  if (room) return t("shell.phToOtto");
   switch (tab) {
     case "plan":
-      return "목표를 이야기하기";
+      return t("shell.phPlan");
     case "records":
-      return "한 줄 적기";
+      return t("shell.phRecords");
     case "workshop":
-      return "#프로젝트 에 시키기";
+      return t("shell.phWorkshop");
     case "heard":
-      return "들은 것을 묻기";
+      return t("shell.phHeard");
     default:
-      return "OTTO 에게";
+      return t("shell.phToOtto");
   }
 }
 
@@ -95,6 +96,7 @@ const CANCEL_DX = -64;
  * 글이 있으면 인주 원 안 ↑(보내기)로 바뀐다.
  */
 function LineMic({ id, line, onFail }: { id: string; line: LineController; onFail: (m: string) => void }) {
+  useT();
   const mine = useMine(id);
   const spot = useRef<Spot | null>(null);
   const press = useRef<{ x: number; at: number; hold: boolean; started: boolean } | null>(null);
@@ -107,7 +109,7 @@ function LineMic({ id, line, onFail }: { id: string; line: LineController; onFai
     const el = line.inputRef.current;
     if (!el) return;
     if (!micSupported()) {
-      onFail("이 브라우저에서는 마이크를 쓸 수 없어요");
+      onFail(t("shell.noMic"));
       return;
     }
     before.current = el.value;
@@ -182,11 +184,11 @@ function LineMic({ id, line, onFail }: { id: string; line: LineController; onFai
 
   if (has && !mine.on)
     return (
-      <button type="submit" className="shell-line__send" aria-label="보내기" disabled={line.busy} onMouseDown={(e) => e.preventDefault()}>
+      <button type="submit" className="shell-line__send" aria-label={t("shell.send")} disabled={line.busy} onMouseDown={(e) => e.preventDefault()}>
         <Icon name="send" size={20} />
       </button>
     );
-  const label = mine.on ? (mine.kind === "finishing" ? "받아쓴 글 마무리하는 중" : "받아쓰기 끝내기") : "누르고 말하기 · 짧게 누르면 계속 받아쓰기";
+  const label = mine.on ? (mine.kind === "finishing" ? t("shell.micFinishing") : t("shell.micStop")) : t("shell.micHold");
   return (
     <button
       type="button"
@@ -215,7 +217,7 @@ export function OttoLine({
   state,
   micId,
   onFail,
-  label = "OTTO 에게",
+  label = t("shell.phToOtto"),
   me,
   voice,
 }: {
@@ -230,6 +232,7 @@ export function OttoLine({
   /** 마이크 왼쪽 말로 조작 켜기(폰) */
   voice?: ReactNode;
 }) {
+  useT();
   const ref = line.inputRef;
   useLayoutEffect(() => {
     const el = ref.current;
@@ -286,8 +289,8 @@ export function OttoLine({
         <button
           type="button"
           className="shell-line__token"
-          aria-label={`#${line.token.name} 에 시키는 중 — 누르거나 맨 앞에서 지우면 평소 OTTO`}
-          title="지우기"
+          aria-label={t("shell.tokenLabel", { name: line.token.name })}
+          title={t("shell.clear")}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             line.dropToken();
@@ -318,6 +321,7 @@ export function OttoLine({
 
 /** 뜻 칩 줄: 적기 · 할 일 · 묻기 · 시키기 + # 프로젝트 · @ 날짜 · + 사진. 누를 때 줄의 초점을 지킨다 */
 export function IntentChips({ line }: { line: LineController }) {
+  useT();
   const keep = (e: { preventDefault: () => void }) => e.preventDefault();
   const file = useRef<HTMLInputElement | null>(null);
   const insert = (token: string) => {
@@ -332,7 +336,7 @@ export function IntentChips({ line }: { line: LineController }) {
     });
   };
   return (
-    <div className="shell-chips" role="radiogroup" aria-label="무엇을 할까요">
+    <div className="shell-chips" role="radiogroup" aria-label={t("shell.chipsLabel")}>
       {INTENTS.map((c, i) => (
         <Fragment key={c.id}>
           {i > 0 && (
@@ -346,17 +350,17 @@ export function IntentChips({ line }: { line: LineController }) {
         </Fragment>
       ))}
       <span className="shell-chips__gap" />
-      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => insert("#")} aria-label="# 프로젝트" title="프로젝트에 시키기">
+      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => insert("#")} aria-label={t("shell.chipProjectLabel")} title={t("shell.chipProjectTitle")}>
         <span className="shell-chip__sym">#</span>
-        <span className="shell-chip__word">프로젝트</span>
+        <span className="shell-chip__word">{t("shell.chipProject")}</span>
       </button>
-      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => insert("@")} aria-label="@ 날짜" title="날짜 붙이기">
+      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => insert("@")} aria-label={t("shell.chipDateLabel")} title={t("shell.chipDateTitle")}>
         <span className="shell-chip__sym">@</span>
-        <span className="shell-chip__word">날짜</span>
+        <span className="shell-chip__word">{t("shell.chipDate")}</span>
       </button>
-      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => file.current?.click()} aria-label="+ 사진·파일" title="사진 넣기">
+      <button type="button" className="shell-chip shell-chip--token" onMouseDown={keep} onClick={() => file.current?.click()} aria-label={t("shell.chipPhotoLabel")} title={t("shell.chipPhotoTitle")}>
         <span className="shell-chip__sym">+</span>
-        <span className="shell-chip__word">사진</span>
+        <span className="shell-chip__word">{t("shell.chipPhoto")}</span>
       </button>
       <input
         ref={file}
@@ -380,13 +384,14 @@ const optLabel = (o: DispatchOption) => o.label?.trim() || optionText(o);
 
 /** 시키기 상태 한 줄(셈 · 고르기 · 비슷한 이름) — 데스크 위에 */
 export function DispatchNotice({ line }: { line: LineController }) {
+  useT();
   const s = line.dispatch;
   if (!s) return null;
   if (s.phase === "planning" || s.phase === "sending")
     return (
       <div className="shell-notice" role="status">
         <OttoDot state="thinking" size={10} label="" />
-        <span className="t-ui">{s.phase === "planning" ? `${s.name} 에 보낼 곳을 고르는 중` : `${optLabel(s.option)}`}</span>
+        <span className="t-ui">{s.phase === "planning" ? t("shell.planning", { name: s.name }) : `${optLabel(s.option)}`}</span>
       </div>
     );
   if (s.phase === "countdown") {
@@ -397,7 +402,7 @@ export function DispatchNotice({ line }: { line: LineController }) {
         <span className="shell-notice__what t-ui">{sendSentence(o)}</span>
         <span className="shell-notice__acts">
           <button type="button" className="shell-notice__act" onClick={line.cancelDispatch}>
-            취소
+            {t("shell.cancel")}
           </button>
         </span>
       </div>
@@ -405,8 +410,8 @@ export function DispatchNotice({ line }: { line: LineController }) {
   }
   if (s.phase === "choose" || s.phase === "cancelled")
     return (
-      <div className="shell-notice shell-notice--choose" role="group" aria-label="어디로 보낼까요">
-        <span className="t-label shell-notice__eyebrow">{s.plan.project.name} · 어디로 보낼까요</span>
+      <div className="shell-notice shell-notice--choose" role="group" aria-label={t("shell.whereToLabel")}>
+        <span className="t-label shell-notice__eyebrow">{t("shell.whereTo", { name: s.plan.project.name })}</span>
         <span className="shell-notice__opts">
           {s.plan.options.map((o, i) => (
             <button key={i} type="button" className="shell-notice__act" onClick={() => line.pickOption(o)}>
@@ -414,14 +419,14 @@ export function DispatchNotice({ line }: { line: LineController }) {
             </button>
           ))}
           <button type="button" className="shell-notice__act shell-notice__act--quiet" onClick={line.closeDispatch}>
-            그만
+            {t("shell.stop")}
           </button>
         </span>
       </div>
     );
   if (s.phase === "not_found")
     return (
-      <div className="shell-notice shell-notice--choose" role="group" aria-label="비슷한 프로젝트">
+      <div className="shell-notice shell-notice--choose" role="group" aria-label={t("shell.similarProjects")}>
         <span className="t-label shell-notice__eyebrow t-seal">{s.message}</span>
         <span className="shell-notice__opts">
           {s.similar.map((x) => (
@@ -430,7 +435,7 @@ export function DispatchNotice({ line }: { line: LineController }) {
             </button>
           ))}
           <button type="button" className="shell-notice__act shell-notice__act--quiet" onClick={line.closeDispatch}>
-            그만
+            {t("shell.stop")}
           </button>
         </span>
       </div>
@@ -440,6 +445,7 @@ export function DispatchNotice({ line }: { line: LineController }) {
 
 /** 영수증·OTTO 한 마디(데스크 위 6초) */
 export function DeskReceipt({ line, onOpen }: { line: LineController; onOpen: (href: string) => void }) {
+  useT();
   const r = line.receipt;
   if (!r) return null;
   if (r.say)
@@ -450,11 +456,11 @@ export function DeskReceipt({ line, onOpen }: { line: LineController; onOpen: (h
         <span className="shell-say__acts">
           {r.open && (
             <button type="button" className="shell-notice__act shell-notice__act--seal" onClick={() => onOpen(r.open!)}>
-              대화로
+              {t("shell.toChat")}
             </button>
           )}
           <button type="button" className="shell-notice__act shell-notice__act--quiet" onClick={line.clearReceipt}>
-            닫기
+            {t("shell.close")}
           </button>
         </span>
         <Expire ttl={r.ttl ?? 6000} onExpire={line.clearReceipt} />
@@ -507,12 +513,13 @@ export interface DeskProps {
 
 /** 데스크 한 장 */
 export function Desk({ line, tab, places, onOpen, variant = "float", usage, me, voice, voiceOn = false }: DeskProps) {
+  useT();
   const micId = useId();
   const mine = useMine(micId);
   const state = deskState({ listening: mine.on, dispatch: line.dispatch, focused: line.focused, text: line.text, receipt: line.receipt });
   const writing = state === "writing" || state === "listening";
   const under = deskUnder(state) === "chips" ? <IntentChips line={line} /> : places;
-  const placeholder = voiceOn && !line.token ? "말로 조작 듣는 중" : placeholderOf(tab, line.room, !!line.token);
+  const placeholder = voiceOn && !line.token ? t("shell.phVoice") : placeholderOf(tab, line.room, !!line.token);
   return (
     <div className={`shell-desk shell-desk--${variant}`} data-state={state} data-voice={voiceOn ? "" : undefined}>
       {/* 영수증·시키기 한 줄과 데스크는 한 장(괘선 하나로 나눔) — 둘 사이 틈으로 뒤 본문이 비치지 않게(J2-5) */}

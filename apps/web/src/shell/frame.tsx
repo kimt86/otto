@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { flushSync } from "react-dom";
 import { isDeep, parentHash, tabLabel, tabOf, type Route } from "../nav.ts";
 import { Icon } from "../design/icon.tsx";
+import { t as tt, useT } from "../i18n.ts";
 
 export type Layout = "phone" | "mid" | "wide";
 export const MID_MIN = 700;
@@ -162,8 +163,9 @@ export function useRevealLine(): void {
 
 /** 깊이 1 화면의 위 한 줄 「← 기록」(머리 막대 대신 지면 안 낱말) */
 export function BackLine({ route, onBack }: { route: Route; onBack: () => void }) {
+  useT();
   const t = tabOf(route);
-  const name = route.view === "tools" && route.path.length > 0 ? "도구" : t === "settings" ? "나와 OTTO" : tabLabel(t);
+  const name = route.view === "tools" && route.path.length > 0 ? tt("shell.tools") : t === "settings" ? tt("shell.meAndOtto") : tabLabel(t);
   return (
     <div className="shell-back">
       <a
