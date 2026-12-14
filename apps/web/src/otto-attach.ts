@@ -4,6 +4,7 @@
 import type { OttoAttachment } from "./api.ts";
 import { isImageFile, isPdfFile } from "./prompt-file.ts";
 import { prepareImage } from "./prompt-image.ts";
+import { t } from "./i18n.ts";
 
 export const MAX_ATTACH = 6;
 export const MAX_IMAGES = 4;
@@ -39,18 +40,18 @@ export function attachKind(f: FileLike): "image" | "pdf" | "text" | null {
 export function planOttoAttach<F extends FileLike>(files: F[], have: Pick<AttachItem, "send">[]): { take: F[]; error: string | null } {
   const n = { image: have.filter((a) => a.send.kind === "image").length, pdf: have.filter((a) => a.send.kind === "pdf").length, text: have.filter((a) => a.send.kind === "text").length };
   const max = { image: MAX_IMAGES, pdf: MAX_PDFS, text: MAX_TEXTS };
-  const label = { image: `사진은 한 번에 ${MAX_IMAGES}장까지입니다`, pdf: `PDF 는 한 번에 ${MAX_PDFS}개까지입니다`, text: `글 파일은 한 번에 ${MAX_TEXTS}개까지입니다` };
+  const label = { image: t("otto.attachMaxImages", { count: MAX_IMAGES }), pdf: t("otto.attachMaxPdfs", { count: MAX_PDFS }), text: t("otto.attachMaxTexts", { count: MAX_TEXTS }) };
   let total = have.length;
   const take: F[] = [];
   const errors: string[] = [];
   for (const f of files) {
     const k = attachKind(f);
-    if (!k) errors.push(`${f.name}: 사진·PDF·글 파일만 붙일 수 있습니다`);
-    else if (f.size === 0) errors.push(`${f.name}: 빈 파일입니다`);
-    else if (total >= MAX_ATTACH) errors.push(`첨부는 한 번에 ${MAX_ATTACH}개까지입니다`);
+    if (!k) errors.push(t("otto.attachWrongKind", { name: f.name }));
+    else if (f.size === 0) errors.push(t("otto.attachEmpty", { name: f.name }));
+    else if (total >= MAX_ATTACH) errors.push(t("otto.attachMax", { count: MAX_ATTACH }));
     else if (n[k] >= max[k]) errors.push(label[k]);
-    else if (k === "pdf" && f.size > MAX_PDF_BYTES) errors.push(`${f.name}: PDF 가 너무 큽니다(10MB 까지)`);
-    else if (k === "text" && f.size > MAX_TEXT_CHARS * 4) errors.push(`${f.name}: 글 파일이 너무 큽니다(200,000자까지)`);
+    else if (k === "pdf" && f.size > MAX_PDF_BYTES) errors.push(t("otto.attachPdfBig", { name: f.name }));
+    else if (k === "text" && f.size > MAX_TEXT_CHARS * 4) errors.push(t("otto.attachTextBig", { name: f.name }));
     else {
       take.push(f);
       n[k]++;
@@ -64,7 +65,7 @@ function toBase64(b: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => reject(new Error("파일을 읽지 못했습니다"));
+    r.onerror = () => reject(new Error(t("otto.attachReadFail")));
     r.readAsDataURL(b);
   });
 }
@@ -74,7 +75,7 @@ let seq = 0;
 export async function loadAttach(f: File): Promise<AttachItem> {
   const id = `at${++seq}`;
   const kind = attachKind(f);
-  const name = f.name || (kind === "image" ? "사진" : "파일");
+  const name = f.name || (kind === "image" ? t("otto.attachPhoto") : t("otto.attachFile"));
   if (kind === "image") {
     const img = await prepareImage(f);
     return { id, send: { kind: "image", name, mime: img.mime, data: img.data }, bytes: Math.floor((img.data.length * 3) / 4), preview: `data:${img.mime};base64,${img.data}` };
@@ -82,11 +83,11 @@ export async function loadAttach(f: File): Promise<AttachItem> {
   if (kind === "pdf") return { id, send: { kind: "pdf", name, data: await toBase64(f) }, bytes: f.size };
   if (kind === "text") {
     const text = await f.text();
-    if (text.length > MAX_TEXT_CHARS) throw new Error(`${name}: 글 파일이 너무 큽니다(200,000자까지)`);
-    if (text.includes("\u0000")) throw new Error(`${name}: 글 파일이 아닙니다`);
+    if (text.length > MAX_TEXT_CHARS) throw new Error(t("otto.attachTextBig", { name }));
+    if (text.includes("\u0000")) throw new Error(t("otto.attachNotText", { name }));
     return { id, send: { kind: "text", name, text }, bytes: f.size };
   }
-  throw new Error(`${name}: 사진·PDF·글 파일만 붙일 수 있습니다`);
+  throw new Error(t("otto.attachWrongKind", { name }));
 }
 
 /** 메시지 meta.attachments(목록만) — 모양이 맞을 때만 */

@@ -1,6 +1,9 @@
 // 도구(O-39) 시험: 도구 모음 약속 · 주소(옛 영상 글 주소 옮겨 적기) · 들어가는 길(목차 단·나와 OTTO·⌘K) · 「유튜브 → 글」 셈과 그리기. 시험 자료는 가짜.
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { setLanguage } from "@otto/shared/i18n";
+import en from "@otto/shared/i18n/en/all-web";
+import { addBundle } from "../i18n.ts";
 import type { VideoChannel, VideoJob, VideoPostMeta } from "../api.ts";
 import { isDeep, parentHash, parseHash, screenOf, TOOLS_HASH, toolHash } from "../nav.ts";
 import { paletteIdOf, screenItems } from "../palette.ts";
@@ -12,7 +15,7 @@ import { usageRing } from "../usage.ts";
 import { TOOLS, toolById, toolList, type ToolDef } from "./registry.ts";
 import { ToolsHome, ToolsScreen } from "./tools.tsx";
 import youtube from "./youtube/tool.ts";
-import { countYear, dayText, factLine, postBody, postOfPath, videoPostHash, weekRange, youtubeHash } from "./youtube/model.ts";
+import { countYear, dayText, factLine, postBody, scheduleText, seenText, postOfPath, videoPostHash, weekRange, youtubeHash } from "./youtube/model.ts";
 import { ChannelEdit, LinkMaker, Posts } from "./youtube/screen.tsx";
 
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -173,5 +176,31 @@ describe("유튜브 → 글 썸네일(2026-12-11)", () => {
     expect(h.match(/class="yt-thumb /g)).toHaveLength(2);
     expect(h).toContain("yt-thumb--none");
     expect(h.match(/<img/g)).toHaveLength(1);
+  });
+});
+
+describe("영어판(O-51 ②-2b) — 한국어는 그대로, en 이면 영어", () => {
+  beforeAll(() => addBundle("en", en));
+  afterEach(() => setLanguage("ko"));
+  it("한국어 글은 옮기기 전과 바이트 같음", () => {
+    expect(scheduleText(chan({ every: 120, days: [0, 2] }))).toBe("월·수 2시간마다");
+    expect(scheduleText(chan({ every: null, times: ["06:00", "18:00"], days: [0, 1, 2, 3, 4] }))).toBe("평일 06:00, 18:00");
+    expect(seenText(new Date(NOW - 3 * 3600_000).toISOString(), NOW)).toBe("3시간 전");
+    expect(youtube.name).toBe("유튜브 → 글");
+    const h = text(renderToStaticMarkup(<ToolsHome tools={[]} facts={{}} />));
+    expect(h).toContain("OTTO 안에서 만든 작은 앱이에요.");
+    expect(h).toContain("아직 도구가 없어요.");
+  });
+  it("en: 같은 함수·화면이 영어", () => {
+    setLanguage("en");
+    expect(scheduleText(chan({ every: 120, days: [0, 2] }))).toBe("Mon·Wed, every 2h");
+    expect(seenText(new Date(NOW - 3600_000).toISOString(), NOW)).toBe("1 hour ago");
+    expect(factLine({ jobs: [], settings: { paused: false, channels: [chan()] } as never }, [], NOW)).toEqual({ text: "1 channel · 0 posts this week", busy: false });
+    expect(dayText("2026-12-10")).toBe("12/10");
+    expect(youtube.name).toBe("YouTube → Post");
+    const h = text(renderToStaticMarkup(<LinkMaker onMade={() => {}} />));
+    expect(h).toContain("Make from a link");
+    expect(h).toContain("Write post");
+    expect(h).not.toMatch(/[가-힣]/);
   });
 });

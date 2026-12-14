@@ -11,7 +11,7 @@ import { DemoJustNow, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recen
 import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
 import { DeviceBody, HintsBody, SETTINGS_PARTS, secText } from "./listen-settings.tsx";
 import { browserName, ConnectBody, micGuide, MicList, micLine, micSummary, withThisBrowser, type MicsData, type MicView } from "./mics.tsx";
-import { DEMO_GROUP, DEMO_LINES, DEMO_TALK_MIN, demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
+import { DEMO_GROUP, demoLines, DEMO_TALK_MIN, demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
 import { receiptText } from "./commands.tsx";
 import { LeafCommands } from "./side-leaf.tsx";
@@ -78,7 +78,7 @@ const restProps = (s: HeardHomeState, o: Partial<HeardRestProps> = {}): HeardRes
 });
 
 const demoInterimText = (() => {
-  const w = DEMO_LINES[6]![1].split(" ");
+  const w = demoLines()[6]![1].split(" ");
   return w.slice(0, Math.max(2, Math.ceil(w.length / 2))).join(" ");
 })();
 
@@ -270,7 +270,7 @@ describe("듣는 중 판(시험용 자막)", () => {
     let s2 = st;
     for (const a of demoStep(0, NOW + 4_000)) s2 = heardReduce(s2, a);
     const l2 = stageLines(s2.live!.device);
-    expect(l2.at(-2)!.c.text).toBe(DEMO_LINES[6]![1]);
+    expect(l2.at(-2)!.c.text).toBe(demoLines()[6]![1]);
     expect(l2.at(-2)!.interim).toBe(false);
     expect(l2.at(-1)!.interim).toBe(true);
   });
@@ -301,9 +301,9 @@ describe("듣는 중 판(시험용 자막)", () => {
   });
 
   it("가짜 자막이 한 바퀴 돌아도 화자가 바뀌어 label 이 붙는다 · 멈추면 판의 기기를 비운다", () => {
-    expect(DEMO_LINES.at(-1)![0]).not.toBe(DEMO_LINES[0]![0]);
+    expect(demoLines().at(-1)![0]).not.toBe(demoLines()[0]![0]);
     let s2 = st;
-    for (let k = 0; k < DEMO_LINES.length - 6; k++) for (const a of demoStep(k, NOW + (k + 1) * 4_000)) s2 = heardReduce(s2, a);
+    for (let k = 0; k < demoLines().length - 6; k++) for (const a of demoStep(k, NOW + (k + 1) * 4_000)) s2 = heardReduce(s2, a);
     const wrap = stageLines(s2.live!.device).find((l) => l.c.text.startsWith("그럼 이번 분기"));
     expect(wrap?.turn).toBe(true);
     let s3 = s2;
@@ -541,7 +541,7 @@ describe("미리 보기 듣기(J1-7)", () => {
     expect(demoTalk(NOW).id).toBeLessThan(0);
     expect(demoCandidates(NOW).every((c) => c.id < 0 && c.status === "pending")).toBe(true);
     // 후보가 지어낸 회의 자막과 같은 이야기
-    expect(DEMO_LINES.some(([, line]) => line.includes("목요일 세 시"))).toBe(true);
+    expect(demoLines().some(([, line]) => line.includes("목요일 세 시"))).toBe(true);
   });
 
   it("「방금 대화」 장은 굴러 올 때 인주 괘선 위에 숨 쉴 자리를 둔다", () => {

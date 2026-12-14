@@ -7,6 +7,7 @@
 import { localHm } from "@otto/shared/tz";
 import { call } from "../api.ts";
 import { Icon } from "../design/icon.tsx";
+import { t as tr, useT } from "../i18n.ts";
 
 export type CommandStatus = "done" | "undone" | "asked" | "failed";
 export type CommandVia = "glass" | "phone" | "input";
@@ -104,7 +105,12 @@ export function commandActions(
   };
 }
 
-const VIA_KO: Record<CommandVia, string> = { glass: "안경", phone: "폰 마이크", input: "OTTO 줄" };
+// 읽을 때마다 지금 언어(getter)
+const VIA_KO: Record<CommandVia, string> = {
+  get glass() { return tr("heard.viaGlass"); },
+  get phone() { return tr("heard.viaPhone"); },
+  get input() { return tr("heard.viaInput"); },
+};
 const hhmm = (iso: string | undefined): string => {
   if (!iso) return "";
   const t = Date.parse(iso);
@@ -114,9 +120,9 @@ const hhmm = (iso: string | undefined): string => {
 /** 줄 메타(쉼표): 「14:05, 안경」·「되돌림」 */
 export function runMeta(r: CommandRunView): string {
   const parts = [hhmm(r.createdAt), VIA_KO[r.via] ?? ""];
-  if (r.status === "undone") parts.push("되돌림");
-  else if (r.status === "asked") parts.push("확인 카드");
-  else if (r.status === "failed") parts.push("못 함");
+  if (r.status === "undone") parts.push(tr("heard.runUndone"));
+  else if (r.status === "asked") parts.push(tr("heard.runAsked"));
+  else if (r.status === "failed") parts.push(tr("heard.runFailed"));
   return parts.filter(Boolean).join(", ");
 }
 
@@ -124,32 +130,50 @@ export function runMeta(r: CommandRunView): string {
 // core 알림 글(「가계부(지출 12,000원 식비 김치찌개) · 식사(점심 김치찌개)에 넣었어요」)을 그대로 놓지 않고
 // 렌즈 낱말로 영수증 꼴 「김치찌개 12,000 · 돈·먹은 것」을 만든다(docs/design.md §3 Receipt — 「넣은 것 · 어디에」).
 
-/** core 기록 종류 이름 → 렌즈 낱말(docs/design.md §2.1 삶의 결) */
-const LENS_OF: Record<string, string> = {
-  가계부: "돈",
-  식사: "먹은 것",
-  운동: "몸",
-  몸: "몸",
-  건강: "몸",
-  일기: "글",
-  메모: "글",
-  독서: "읽은 것",
-  여행: "다닌 곳",
-  사진: "다닌 곳",
-  캘린더: "일정",
-  일정: "일정",
-  "할 일": "할 일",
+type Lens = "money" | "food" | "body" | "writing" | "reading" | "places" | "schedule" | "todo" | "record";
+/** 렌즈 낱말(docs/design.md §2.1 삶의 결) — 지금 언어 */
+const LENS_WORD: Record<Lens, () => string> = {
+  money: () => tr("heard.lensMoney"),
+  food: () => tr("heard.lensFood"),
+  body: () => tr("heard.lensBody"),
+  writing: () => tr("heard.lensWriting"),
+  reading: () => tr("heard.lensReading"),
+  places: () => tr("heard.lensPlaces"),
+  schedule: () => tr("heard.lensSchedule"),
+  todo: () => tr("heard.lensTodo"),
+  record: () => tr("heard.lensRecord"),
+};
+/** core 기록 종류 이름(core 알림 글 속 한국어 낱말 — 가르기용이라 한국어 그대로) → 렌즈 */
+const LENS_OF: Record<string, Lens> = {
+  가계부: "money", // i18n-ignore
+  식사: "food", // i18n-ignore
+  운동: "body", // i18n-ignore
+  몸: "body", // i18n-ignore
+  건강: "body", // i18n-ignore
+  일기: "writing", // i18n-ignore
+  메모: "writing", // i18n-ignore
+  독서: "reading", // i18n-ignore
+  여행: "places", // i18n-ignore
+  사진: "places", // i18n-ignore
+  캘린더: "schedule", // i18n-ignore
+  일정: "schedule", // i18n-ignore
+  "할 일": "todo", // i18n-ignore
+};
+/** 알림 글의 종류 이름 → 렌즈 낱말(모르는 이름이면 그대로) */
+const lensName = (label: string): string => {
+  const l = LENS_OF[label];
+  return l ? LENS_WORD[l]() : label;
 };
 /** 행동 id → 자리 낱말(알림 글에서 종류를 못 읽을 때) */
-const LENS_OF_ACTION: [RegExp, string][] = [
-  [/^todos?\./, "할 일"],
-  [/^calendar\./, "일정"],
-  [/^record/, "기록"],
-  [/^memo/, "글"],
+const LENS_OF_ACTION: [RegExp, Lens][] = [
+  [/^todos?\./, "todo"],
+  [/^calendar\./, "schedule"],
+  [/^record/, "record"],
+  [/^memo/, "writing"],
 ];
 const DONE_TAIL = /\s*(?:을|를|에|은|는)?\s*(?:넣었어요|적었어요|만들었어요|바꿨어요|했어요|지웠어요)[.!]?\s*$/;
-const KIND_WORDS = new Set(["지출", "수입", "이체"]);
-const SLOT_WORDS = new Set(["아침", "점심", "저녁", "간식"]);
+const KIND_WORDS = new Set(["지출", "수입", "이체"]); // i18n-ignore — core 알림 글 가르기 낱말
+const SLOT_WORDS = new Set(["아침", "점심", "저녁", "간식"]); // i18n-ignore — core 알림 글 가르기 낱말
 
 /** 괄호 밖의 「 · 」로만 가른다 */
 function splitTop(s: string): string[] {
@@ -187,16 +211,17 @@ export function receiptText(r: Pick<CommandRunView, "notice" | "action" | "statu
     return m ? { label: m[1]!.trim(), body: m[2]!.trim() } : { label: p, body: "" };
   });
   const known = parts.length > 0 && parts.every((p) => p.body && LENS_OF[p.label] !== undefined);
-  const undone = r.status === "undone" ? " · 되돌림" : "";
+  const undone = r.status === "undone" ? tr("heard.undoneTail") : "";
   if (!known) {
     const raw = r.notice.trim();
     // 「목요일 15:00 시안 맞춰 보기를 일정에 넣었어요」 → 시안 맞춰 보기 · 일정
     const into = /^(.+?)(?:을|를)\s+([^\s()]+)에\s+(?:넣었어요|적었어요|만들었어요)[.!]?$/.exec(raw);
     // 「할 일에 「회의실 잡기」」 → 회의실 잡기 · 할 일
     const quoted = /^(.+?)에\s+「(.+)」/.exec(raw);
-    if (into) return { what: into[1]!.trim(), where: `${LENS_OF[into[2]!] ?? into[2]!}${undone}` };
-    if (quoted) return { what: quoted[2]!.trim(), where: `${LENS_OF[quoted[1]!.trim()] ?? quoted[1]!.trim()}${undone}` };
-    const where = LENS_OF_ACTION.find(([re]) => re.test(r.action))?.[1] ?? "";
+    if (into) return { what: into[1]!.trim(), where: `${lensName(into[2]!)}${undone}` };
+    if (quoted) return { what: quoted[2]!.trim(), where: `${lensName(quoted[1]!.trim())}${undone}` };
+    const lens = LENS_OF_ACTION.find(([re]) => re.test(r.action))?.[1];
+    const where = lens ? LENS_WORD[lens]() : "";
     return { what: notice || r.notice, where: `${where}${where ? undone : undone.replace(/^ · /, "")}` };
   }
   const names: string[] = [];
@@ -205,14 +230,14 @@ export function receiptText(r: Pick<CommandRunView, "notice" | "action" | "statu
   let amount: string | null = null;
   for (const p of parts) {
     const words = p.body.split(/\s+/).filter(Boolean);
-    if (p.label === "가계부") {
+    if (p.label === "가계부") { // i18n-ignore — core 알림 글 가르기 낱말
       amount ??= amountOf(p.body);
       // 지출 12,000원 식비 김치찌개 → 범주(첫 낱말) 뒤가 내용. 내용이 없으면 범주
       const rest = words.filter((w) => !KIND_WORDS.has(w) && !/원$/.test(w));
       const memo = rest.slice(1).join(" ");
       if (memo) names.push(memo);
       else if (rest[0]) fallback.push(rest[0]);
-    } else if (p.label === "식사") {
+    } else if (p.label === "식사") { // i18n-ignore — core 알림 글 가르기 낱말
       const food = words.filter((w) => !SLOT_WORDS.has(w)).join(" ");
       if (food) names.push(food);
     } else names.push(p.body);
@@ -220,16 +245,17 @@ export function receiptText(r: Pick<CommandRunView, "notice" | "action" | "statu
   const uniq = [...new Set(names)];
   // 돈과 먹은 것이 같은 것(김치찌개)이면 한 번만 — 다르면 앞 것만(영수증은 한 줄)
   const what = [uniq[0] ?? fallback[0] ?? "", amount ?? ""].filter(Boolean).join(" ");
-  const where = [...new Set(parts.map((p) => LENS_OF[p.label]!))].join("·");
+  const where = [...new Set(parts.map((p) => lensName(p.label)))].join("·");
   return { what, where: `${where}${undone}` };
 }
 
 /** 명령 결과 한 줄 — 영수증 꼴(docs/design.md §3 Receipt): 「김치찌개 12,000 · 돈·먹은 것 — 되돌리기」(바로 실행된 되돌릴 수 있는 것만 되돌리기) */
 export function CommandRunRow({ run, busy = null, onUndo }: { run: CommandRunView; busy?: number | null; onUndo: (id: number) => void }) {
+  useT();
   return (
     <li className={`d-receipt cmdrun cmdrun--${run.status}${run.status === "failed" ? " d-receipt--fail" : ""}`} data-run={run.id}>
       <span className="d-receipt__what cmdrun__main">
-        {run.status === "failed" && <span className="t-label t-seal d-receipt__fail">확인 필요</span>}
+        {run.status === "failed" && <span className="t-label t-seal d-receipt__fail">{tr("heard.needsCheck")}</span>}
         <span className="t-ui cmdrun__text">{receiptText(run).what}</span>
         <span className="t-caption d-receipt__where cmdrun__meta"> · {[receiptText(run).where, hhmm(run.createdAt)].filter(Boolean).join(" · ")}</span>
       </span>
@@ -237,7 +263,7 @@ export function CommandRunRow({ run, busy = null, onUndo }: { run: CommandRunVie
         <span className="d-receipt__acts">
           <button type="button" className="d-receipt__act" disabled={busy !== null} aria-busy={busy === run.id || undefined} data-undo={run.id} onClick={() => onUndo(run.id)}>
             <Icon name="undo" size={16} />
-            되돌리기
+            {tr("heard.undo")}
           </button>
         </span>
       )}

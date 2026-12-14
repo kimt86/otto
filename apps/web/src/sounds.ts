@@ -1,16 +1,18 @@
 // 소리 흐름(core g2/sound.ts — 소리 상황 1단계)의 글 — 순수 함수(시험: sounds.test.ts).
 import { localHm } from "@otto/shared/tz";
 import type { PlaceName, SoundRun } from "./api.ts";
+import { t } from "./i18n.ts";
 
+// 읽을 때마다 지금 언어(getter)
 export const SOUND_LABEL: Record<string, string> = {
-  talk: "말소리",
-  music: "음악",
-  vehicle: "차·지하철",
-  kitchen: "부엌·식당",
-  home: "생활 소리",
-  outdoor: "바깥 소리",
-  noise: "잡음·조용함",
-  other: "기타",
+  get talk() { return t("heard.soundTalk"); },
+  get music() { return t("heard.soundMusic"); },
+  get vehicle() { return t("heard.soundVehicle"); },
+  get kitchen() { return t("heard.soundKitchen"); },
+  get home() { return t("heard.soundHome"); },
+  get outdoor() { return t("heard.soundOutdoor"); },
+  get noise() { return t("heard.soundNoise"); },
+  get other() { return t("heard.soundOther"); },
 };
 
 /** 보일 토막: 잡음·조용함은 빼고(hideNoise), 짧은 토막(minMinutes 아래)도 뺀다 */
@@ -19,7 +21,7 @@ export function visibleRuns(runs: SoundRun[], o: { hideNoise: boolean; minMinute
 }
 
 const hm = (iso: string) => localHm(Date.parse(iso));
-const mins = (n: number) => (n < 60 ? `${n}분` : `${Math.floor(n / 60)}시간${n % 60 ? ` ${n % 60}분` : ""}`);
+const mins = (n: number) => (n < 60 ? t("heard.mins", { n }) : n % 60 ? t("heard.hoursMins", { h: Math.floor(n / 60), m: n % 60 }) : t("heard.hours", { h: Math.floor(n / 60) }));
 
 /** "14:02~14:20 · 음악 · 18분" */
 export const runText = (r: SoundRun) => `${hm(r.from)}~${hm(r.to)}, ${SOUND_LABEL[r.main] ?? r.main}, ${mins(r.minutes)}`;

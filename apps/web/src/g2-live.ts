@@ -3,6 +3,7 @@
 // 처음 「snapshot」(지금 대화 확정 문장·힌트·말하는 중 자막·요점·상황·곡) → 「live」 하나씩 → 「state」 몇 초마다(마이크·배터리).
 // 스냅숏과 live 가 겹쳐 올 수 있어(core 가 구독을 먼저 걸고 스냅숏을 만든다) 확정 문장·힌트는 번호로 거른다.
 // 화면은 g2-live-view.tsx, 「듣는 중」 줄은 LiveNowLink(홈·들은 것 첫 화면).
+import { t as tr } from "./i18n.ts";
 
 /** core 와 같은 모양(core g2/live-feed.ts LiveCaption) */
 export interface LiveCaption {
@@ -81,16 +82,16 @@ export interface LiveNotes {
 }
 
 /** 칸 이름: 회의면 「회의록」, 그 밖의 대화면 「대화록」 */
-export const notesName = (kind: LiveNotes["kind"] | null | undefined): string => (kind === "meeting" ? "회의록" : kind === "talk" ? "대화록" : "기록");
+export const notesName = (kind: LiveNotes["kind"] | null | undefined): string => (kind === "meeting" ? tr("heard.notesMeeting") : kind === "talk" ? tr("heard.notesTalk") : tr("heard.notesOther"));
 
 /** 기록 → 붙여 넣을 글(마크다운) — core notesMarkdown 과 같은 모양 */
 export function notesMarkdown(n: Pick<LiveNotes, "kind" | "title" | "summary" | "topics" | "decisions" | "todos" | "questions">): string {
   const out: string[] = [`# ${n.title || notesName(n.kind)}`];
   if (n.summary) out.push("", n.summary);
   for (const t of n.topics) out.push("", `## ${t.title}`, ...t.points.map((p) => `- ${p}`));
-  if (n.decisions.length) out.push("", "## 정한 것", ...n.decisions.map((d) => `- ${d}`));
-  if (n.todos.length) out.push("", "## 할 일", ...n.todos.map((t) => `- ${t.who ? `${t.who}: ` : ""}${t.what}${t.due ? ` (${t.due})` : ""}`));
-  if (n.questions.length) out.push("", "## 남은 물음", ...n.questions.map((q) => `- ${q}`));
+  if (n.decisions.length) out.push("", `## ${tr("heard.notesDecisions")}`, ...n.decisions.map((d) => `- ${d}`));
+  if (n.todos.length) out.push("", `## ${tr("heard.notesTodos")}`, ...n.todos.map((t) => `- ${t.who ? `${t.who}: ` : ""}${t.what}${t.due ? ` (${t.due})` : ""}`));
+  if (n.questions.length) out.push("", `## ${tr("heard.notesQuestions")}`, ...n.questions.map((q) => `- ${q}`));
   return out.join("\n");
 }
 
@@ -253,14 +254,24 @@ export function isTurn(prev: LiveCaption | undefined, c: LiveCaption): boolean {
 /** 외국어 문장(번역을 나란히 보여 줄 것) */
 export const isForeign = (c: Pick<LiveCaption, "lang">) => !!c.lang && c.lang !== "ko";
 
-const SCENE_NAME: Record<string, string> = { commitment: "약속·기한", curious: "궁금증 답", schedule: "일정 확인", song: "노래", momo: "OTTO", deadline: "OTTO", leave: "OTTO", phrase: "영어 답" };
+// 읽을 때마다 지금 언어(getter)
+const SCENE_NAME: Record<string, string> = {
+  get commitment() { return tr("heard.sceneCommitment"); },
+  get curious() { return tr("heard.sceneCurious"); },
+  get schedule() { return tr("heard.sceneSchedule"); },
+  get song() { return tr("heard.sceneSong"); },
+  momo: "OTTO",
+  deadline: "OTTO",
+  leave: "OTTO",
+  get phrase() { return tr("heard.scenePhrase"); },
+};
 
 /** 영어 답 표현의 안경 카드(장면 phrase) — 앱에서는 「영어 답 표현」 칸이 따로 보여 주므로 힌트 칸에서는 뺀다 */
 export const listedHints = <T extends { scene: string }>(hints: readonly T[]): T[] => hints.filter((h) => h.scene !== "phrase");
 
 /** 힌트 종류 이름: core 가 준 안경 머리글이 먼저, 없으면 장면 이름 */
 export function hintLabel(h: Pick<LiveHint, "scene" | "head">): string {
-  return h.head || SCENE_NAME[h.scene] || "힌트";
+  return h.head || SCENE_NAME[h.scene] || tr("heard.hint");
 }
 
 const hms = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -268,16 +279,16 @@ export const hm = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { h
 
 /** 힌트가 안경에 어떻게 됐나 */
 export function shownText(h: Pick<LiveHint, "shown" | "shownAt" | "glassAt">): string {
-  if (h.glassAt) return `안경에 뜸 ${hms(h.glassAt)}`;
+  if (h.glassAt) return tr("heard.shownOnGlassesAt", { time: hms(h.glassAt) });
   switch (h.shown) {
     case "glasses":
-      return h.shownAt ? `안경에 보냄 ${hms(h.shownAt)}` : "안경에 보냄";
+      return h.shownAt ? tr("heard.sentToGlassesAt", { time: hms(h.shownAt) }) : tr("heard.sentToGlasses");
     case "off":
-      return "안경 힌트 꺼짐 — 여기서만";
+      return tr("heard.glassHintsOff");
     case "offline":
-      return "안경 연결 없음 — 여기서만";
+      return tr("heard.glassOffline");
     case "late":
-      return "늦어서 안경엔 안 띄움";
+      return tr("heard.glassLate");
     default:
       return "";
   }
@@ -287,30 +298,30 @@ export function shownText(h: Pick<LiveHint, "shown" | "shownAt" | "glassAt">): s
 export function dueText(h: Pick<LiveHint, "due" | "dueTime">): string {
   if (!h.due) return "";
   const [, mo, da] = h.due.split("-").map(Number);
-  return `${mo}월 ${da}일${h.dueTime ? ` ${h.dueTime}` : ""}`;
+  return `${tr("heard.dueDate", { mo: mo ?? "", da: da ?? "" })}${h.dueTime ? ` ${h.dueTime}` : ""}`;
 }
 
 /** 길이 「23분」·「1시간 5분」 */
 export function took(fromIso: string, now: number): string {
   const m = Math.max(0, Math.floor((now - Date.parse(fromIso)) / 60_000));
-  return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`;
+  return m < 60 ? tr("heard.mins", { n: m }) : tr("heard.hoursMins", { h: Math.floor(m / 60), m: m % 60 });
 }
 
 /** 마이크 상태: 듣는 중 · 멈춤(벗음·케이스) · 소리 안 옴 */
 export function micText(d: Pick<LiveState, "micOn" | "micHold" | "lastFrameAt">, now: number): { text: string; tone: "on" | "warn" | "off" } {
-  if (d.micOn === false) return { text: d.micHold === "case" ? "마이크 멈춤, 케이스 안" : d.micHold === "off" ? "마이크 멈춤, 벗음" : "마이크 멈춤", tone: "off" };
+  if (d.micOn === false) return { text: d.micHold === "case" ? tr("heard.micPausedCase") : d.micHold === "off" ? tr("heard.micPausedOff") : tr("heard.micPaused"), tone: "off" };
   const fresh = !!d.lastFrameAt && now - Date.parse(d.lastFrameAt) < 30_000;
-  return fresh ? { text: "듣는 중", tone: "on" } : { text: "소리가 안 옴", tone: "warn" };
+  return fresh ? { text: tr("heard.listening"), tone: "on" } : { text: tr("heard.noSound"), tone: "warn" };
 }
 
 /** 위 상태 줄: 「14:02부터 23분 · 배터리 72% · 받은 소리 98%」 — 아는 것만 */
 export function statusParts(d: LiveDevice, now: number): string[] {
   const from = d.conversation?.startedAt ?? null;
   return [
-    from ? `이 대화 ${hm(from)}부터 ${took(from, now)}` : `${hm(d.connectedAt)} 연결`,
-    d.battery !== null ? `배터리 ${d.battery}%` : "",
-    d.glasses && d.glasses !== "connected" ? `안경↔폰 ${d.glasses === "disconnected" ? "끊김" : d.glasses}` : "",
-    d.percent !== null && d.percent < 95 ? `받은 소리 ${d.percent >= 99.95 ? 100 : d.percent.toFixed(0)}%` : "",
-    d.translate ? "외국어 번역 켬" : "",
+    from ? tr("heard.thisTalkSince", { time: hm(from), took: took(from, now) }) : tr("heard.connectedAt", { time: hm(d.connectedAt) }),
+    d.battery !== null ? tr("heard.battery", { n: d.battery }) : "",
+    d.glasses && d.glasses !== "connected" ? tr("heard.glassesPhone", { state: d.glasses === "disconnected" ? tr("heard.cut") : d.glasses }) : "",
+    d.percent !== null && d.percent < 95 ? tr("heard.audioReceived", { n: d.percent >= 99.95 ? 100 : d.percent.toFixed(0) }) : "",
+    d.translate ? tr("heard.translateOn") : "",
   ].filter(Boolean);
 }

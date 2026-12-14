@@ -6,6 +6,7 @@
 //   - V1 은 듣기·보여 주기까지. 말을 화면 조작으로 바꾸는 것은 handler(V2~)가 맡는다.
 import { dictation, type DictState } from "../dictate.ts";
 import { micSupported } from "../phone-mic.ts";
+import { t } from "../i18n.ts";
 
 export const VOICE_OWNER = "voice-mode";
 /** 이만큼 새 말이 없으면 끈다 */
@@ -152,10 +153,10 @@ class VoiceMode {
     try {
       const r = h(text);
       // 모델에 묻는 동안(1~3초) 「알아보는 중」
-      if (r instanceof Promise) this.setDid(id, "알아보는 중…");
+      if (r instanceof Promise) this.setDid(id, t("voice.thinking"));
       did = await r;
     } catch {
-      did = "못 알아들었어요";
+      did = t("voice.notUnderstood");
     }
     if (did) this.setDid(id, did);
   }

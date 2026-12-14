@@ -7,6 +7,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import { createDrag, LensRail, Receipt, type RailItem } from "../design/index.ts";
 import { hintLabel, listedHints, type LiveDevice } from "../g2-live.ts";
 import { canUndo, receiptText, type CommandRunView } from "./commands.tsx";
+import { t as tr, useT } from "../i18n.ts";
 
 export type LeafTab = "points" | "commands" | "candidates";
 
@@ -24,7 +25,8 @@ const hm = (iso: string) => localHm(Date.parse(iso));
 export function LeafPoints({ device }: Pick<SideLeafProps, "device">) {
   const lines = device?.recap?.lines ?? [];
   const situation = device?.situation?.text ?? "";
-  if (!lines.length && !situation) return <p className="t-caption heard-leaf__quiet">이야기가 조금 쌓이면 요점이 여기에 모여요.</p>;
+  useT();
+  if (!lines.length && !situation) return <p className="t-caption heard-leaf__quiet">{tr("heard.leafPointsEmpty")}</p>;
   return (
     <div className="heard-leaf__points">
       {situation && <p className="t-caption heard-leaf__situation">{situation}</p>}
@@ -44,7 +46,7 @@ export function LeafPoints({ device }: Pick<SideLeafProps, "device">) {
 
 /** 명령: 영수증 줄 */
 export function LeafCommands({ runs, undoBusy, onUndo }: Pick<SideLeafProps, "runs" | "undoBusy" | "onUndo">) {
-  if (!runs.length) return <p className="t-caption heard-leaf__quiet">「오토야, 내일 세 시 치과 넣어 줘」처럼 말하면 여기에 남아요.</p>;
+  if (!runs.length) return <p className="t-caption heard-leaf__quiet">{tr("heard.leafCommandsEmpty")}</p>;
   return (
     <div className="heard-leaf__receipts" data-block="command-runs">
       {runs.map((r) => (
@@ -59,7 +61,7 @@ export function LeafCommands({ runs, undoBusy, onUndo }: Pick<SideLeafProps, "ru
 /** 후보: 안경에 띄운 약속·기한(대화가 끝나면 넣기·버리기) */
 export function LeafCandidates({ device }: Pick<SideLeafProps, "device">) {
   const hints = listedHints(device?.hints ?? []);
-  if (!hints.length) return <p className="t-caption heard-leaf__quiet">약속이나 기한이 들리면 후보로 모아 둘게요.</p>;
+  if (!hints.length) return <p className="t-caption heard-leaf__quiet">{tr("heard.leafCandidatesEmpty")}</p>;
   return (
     <div className="heard-leaf__cands">
       <ul className="heard-leaf__list">
@@ -73,7 +75,7 @@ export function LeafCandidates({ device }: Pick<SideLeafProps, "device">) {
           </li>
         ))}
       </ul>
-      <p className="t-caption heard-leaf__after">대화가 끝나면 넣기·버리기로 골라요.</p>
+      <p className="t-caption heard-leaf__after">{tr("heard.leafCandidatesAfter")}</p>
     </div>
   );
 }
@@ -84,13 +86,19 @@ export const leafCount = (p: Pick<SideLeafProps, "device" | "runs">): Record<Lea
   candidates: listedHints(p.device?.hints ?? []).length,
 });
 
-const LABEL: Record<LeafTab, string> = { points: "요점", commands: "명령", candidates: "후보" };
+// 읽을 때마다 지금 언어(getter)
+const LABEL: Record<LeafTab, string> = {
+  get points() { return tr("heard.leafPoints"); },
+  get commands() { return tr("heard.leafCommands"); },
+  get candidates() { return tr("heard.leafCandidates"); },
+};
 
 /** 넓은 화면: 여백 단에 세 갈래를 다 편다 */
 export function SideColumn(p: SideLeafProps) {
   const n = leafCount(p);
+  useT();
   return (
-    <aside className="heard-side" aria-label="요점 · 명령 · 후보">
+    <aside className="heard-side" aria-label={tr("heard.leafAll")}>
       {(["points", "commands", "candidates"] as const).map((t) => (
         <section key={t} className="heard-side__part" aria-label={LABEL[t]}>
           <h2 className="t-label heard-side__head">
@@ -111,6 +119,7 @@ export function SideLeaf(p: SideLeafProps & { initial?: LeafTab }) {
   const [dy, setDy] = useState(0);
   const leaf = useRef<HTMLDivElement>(null);
   const n = leafCount(p);
+  useT();
   const items: RailItem<LeafTab>[] = (["points", "commands", "candidates"] as const).map((t) => ({ id: t, label: n[t] ? `${LABEL[t]} ${n[t]}` : LABEL[t] }));
   const drag = createDrag({
     axis: "y",
@@ -126,14 +135,14 @@ export function SideLeaf(p: SideLeafProps & { initial?: LeafTab }) {
       className={`heard-leaf${tall ? " heard-leaf--tall" : ""}${dy ? " heard-leaf--drag" : ""}`}
       ref={leaf}
       style={dy ? ({ "--leaf-dy": `${dy}px` } as CSSProperties) : undefined}
-      aria-label="요점 · 명령 · 후보"
+      aria-label={tr("heard.leafAll")}
       role="region"
     >
       <div className="heard-leaf__top" onPointerDown={drag.onPointerDown} onPointerMove={drag.onPointerMove} onPointerUp={drag.onPointerUp} onPointerCancel={drag.onPointerCancel}>
-        <button type="button" className="heard-leaf__grip" onClick={() => setTall((v) => !v)} aria-label={tall ? "곁 지면 작게" : "곁 지면 크게"} aria-expanded={tall}>
+        <button type="button" className="heard-leaf__grip" onClick={() => setTall((v) => !v)} aria-label={tall ? tr("heard.leafSmaller") : tr("heard.leafBigger")} aria-expanded={tall}>
           <span />
         </button>
-        <LensRail items={items} value={tab} onChange={setTab} label="곁 지면 갈래" />
+        <LensRail items={items} value={tab} onChange={setTab} label={tr("heard.leafTabs")} />
       </div>
       <div className="heard-leaf__body" role="tabpanel">
         {tab === "points" ? <LeafPoints device={p.device} /> : tab === "commands" ? <LeafCommands runs={p.runs} undoBusy={p.undoBusy} onUndo={p.onUndo} /> : <LeafCandidates device={p.device} />}

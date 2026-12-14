@@ -7,6 +7,7 @@ import { Icon } from "../design/icon.tsx";
 import { sendLine } from "../shell/line-events.ts";
 import { domEnv, handleUtterance } from "./act.ts";
 import { voiceMode, type VoiceState } from "./voice-mode.ts";
+import { t as tr, useT } from "../i18n.ts";
 import "./voice.css";
 
 /** 쪽지의 둘째 줄(순수): 말하는 중이면 그 글, 아니면 마지막 마디(한 일이 있으면 「→ 한 일」) */
@@ -14,20 +15,21 @@ export function slipLine(s: VoiceState): { text: string; kind: "live" | "heard" 
   if (s.live) return { text: s.live, kind: "live" };
   const last = s.recent[0];
   if (last) return { text: last.did ? `「${last.text}」 → ${last.did}` : `「${last.text}」`, kind: "heard" };
-  return { text: s.phase === "starting" ? "마이크 켜는 중" : "말해 보세요", kind: "hint" };
+  return { text: s.phase === "starting" ? tr("voice.slipStarting") : tr("voice.slipHint"), kind: "hint" };
 }
 
 export function VoiceSlipView({ state, onStop }: { state: VoiceState; onStop: () => void }) {
+  const t = useT();
   if (state.phase === "off") return null;
   const line = slipLine(state);
   return (
     <div className="voice-slip" role="status" aria-live="polite" data-phase={state.phase}>
       <span className="voice-slip__dot" aria-hidden="true" />
       <span className="voice-slip__text">
-        <span className="t-ui voice-slip__title">말로 조작</span>
+        <span className="t-ui voice-slip__title">{t("voice.slipTitle")}</span>
         <span className={`t-caption voice-slip__line voice-slip__line--${line.kind}`}>{line.text}</span>
       </span>
-      <button type="button" className="voice-slip__stop" onClick={onStop} disabled={state.phase === "stopping"} aria-label="말로 조작 끄기" title="끄기">
+      <button type="button" className="voice-slip__stop" onClick={onStop} disabled={state.phase === "stopping"} aria-label={t("voice.toggleOff")} title={t("voice.slipOff")}>
         <Icon name="close" size={16} />
       </button>
     </div>

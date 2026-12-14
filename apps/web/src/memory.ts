@@ -1,24 +1,26 @@
 // OTTO의 머리 #/memory (docs/ui-redesign.md §3.3) 기억 칸의 묶기(순수 함수). 화면은 memory-view.tsx.
 import type { Fact } from "./api.ts";
+import { t } from "./i18n.ts";
 
+/** 종류 이름(getter — 읽을 때마다 지금 언어) */
 export const KIND: Record<string, string> = {
-  person: "사람",
-  preference: "취향",
-  plan: "계획·약속",
-  event: "있었던 일",
-  project: "일·프로젝트",
-  place: "장소",
-  thing: "물건·서비스",
-  other: "기타",
+  get person() { return t("otto.kindPerson"); },
+  get preference() { return t("otto.kindPreference"); },
+  get plan() { return t("otto.kindPlan"); },
+  get event() { return t("otto.kindEvent"); },
+  get project() { return t("otto.kindProject"); },
+  get place() { return t("otto.kindPlace"); },
+  get thing() { return t("otto.kindThing"); },
+  get other() { return t("otto.kindOther"); },
 };
 /** 묶음 순서 */
 const KIND_ORDER = Object.keys(KIND);
 
 /** 누가 기억했나: OTTO 대화 중 / 쉴 때 정리 / 사용자 */
 export function whoLabel(f: Pick<Fact, "createdBy">): string {
-  if (f.createdBy === "consolidation") return "쉴 때 정리";
-  if (f.createdBy === "me") return "사용자";
-  return "대화 중, OTTO";
+  if (f.createdBy === "consolidation") return t("otto.whoConsolidation");
+  if (f.createdBy === "me") return t("otto.whoMe");
+  return t("otto.whoChat");
 }
 
 /** 새로 기억한 것: 최근 days 일 안에 생긴 열린 사실, 새것부터 */
@@ -40,14 +42,14 @@ export interface FactApi {
   memoryForget: (id: number) => Promise<unknown>;
 }
 
-const short = (t: string, n = 40) => (t.length > n ? `${t.slice(0, n)}…` : t);
+const short = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 /** 끝난 뒤 토스트 제목 */
 export const FACT_DONE: Record<FactOp["op"] | "add", string> = {
-  edit: "기억을 고쳤습니다",
-  close: "‘더는 아님’으로 옮겼습니다",
-  forget: "잊었습니다",
-  add: "기억했습니다",
+  get edit() { return t("otto.factEdited"); },
+  get close() { return t("otto.factClosed"); },
+  get forget() { return t("otto.factForgot"); },
+  get add() { return t("otto.factAdded"); },
 };
 
 /**
@@ -62,7 +64,7 @@ export async function runFactOp(
   try {
     if (o.op === "edit") {
       const text = o.text.trim();
-      if (!text) return { ok: false, error: new Error("사실 글이 비었습니다") };
+      if (!text) return { ok: false, error: new Error(t("otto.factEmpty")) };
       await a.memoryEdit(f.id, { text, subject: o.subject.trim() });
       return { ok: true, title: FACT_DONE.edit, body: short(text) };
     }

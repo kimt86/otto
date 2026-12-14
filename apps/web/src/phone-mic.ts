@@ -14,6 +14,7 @@
 import { mulawEncode } from "@otto/shared/mulaw";
 import { api } from "./api.ts";
 import { browserName, thisMicId } from "./mic-id.ts";
+import { t } from "./i18n.ts";
 
 export const MIC_RATE = 16_000;
 /** 프레임 하나 길이(ms) — 플러그인과 비슷하게 100ms */
@@ -73,11 +74,11 @@ export interface MicActive {
   since: string;
 }
 
-const KIND_NAME: Record<MicKind, string> = { glasses: "안경", phone: "다른 곳의 폰 마이크", external: "다른 도구" };
 /** 「안경이 이미 듣는 중입니다」 */
-export const busyTitle = (a: MicActive): string => `${a.kind === "glasses" ? "안경이" : a.kind === "phone" ? "다른 곳의 폰 마이크가" : "다른 도구가"} 이미 듣는 중입니다`;
+export const busyTitle = (a: MicActive): string => (a.kind === "glasses" ? t("voice.busyGlasses") : a.kind === "phone" ? t("voice.busyPhone") : t("voice.busyOther"));
 /** 다른 기기로 넘어가 꺼졌을 때 안내 */
-export const replacedText = (by: MicKind | null): string => `${by ? `${KIND_NAME[by]}(으)로` : "다른 기기로"} 넘어가 폰 마이크를 멈췄습니다.`;
+export const replacedText = (by: MicKind | null): string =>
+  by === "glasses" ? t("voice.replacedGlasses") : by === "phone" ? t("voice.replacedPhone") : by === "external" ? t("voice.replacedOther") : t("voice.replacedDevice");
 
 export type PhoneMicState =
   /** note: 꺼진 까닭(다른 기기로 넘어감 등) */
@@ -188,10 +189,10 @@ export function rms(f: Float32Array): number {
 /** 마이크를 못 켠 까닭을 한 줄로 */
 export function micErrorText(e: unknown): string {
   const name = (e as { name?: string } | null)?.name ?? "";
-  if (name === "NotAllowedError" || name === "SecurityError") return "마이크 쓰기를 허락하지 않았습니다. 브라우저(또는 폰 설정)에서 이 앱의 마이크를 허용한 뒤 다시 눌러 주세요.";
-  if (name === "NotFoundError" || name === "OverconstrainedError") return "쓸 수 있는 마이크를 찾지 못했습니다.";
-  if (name === "NotReadableError" || name === "AbortError") return "다른 앱이 마이크를 쓰고 있어 켜지 못했습니다.";
-  return e instanceof Error && e.message ? e.message : "마이크를 켜지 못했습니다.";
+  if (name === "NotAllowedError" || name === "SecurityError") return t("voice.micDenied");
+  if (name === "NotFoundError" || name === "OverconstrainedError") return t("voice.micNotFound");
+  if (name === "NotReadableError" || name === "AbortError") return t("voice.micInUse");
+  return e instanceof Error && e.message ? e.message : t("voice.micFailed");
 }
 
 /** 경과 「3:07」·「1:02:07」 */
@@ -249,7 +250,7 @@ class PhoneMic {
   async start(): Promise<void> {
     if (this.state.kind === "starting" || this.state.kind === "on" || this.state.kind === "busy") return;
     if (!micSupported()) {
-      this.set({ kind: "error", message: "이 브라우저에서는 마이크를 쓸 수 없습니다(https 로 연 앱에서만 됩니다)." });
+      this.set({ kind: "error", message: t("voice.micUnsupported") });
       return;
     }
     const run = ++this.run;
@@ -288,7 +289,7 @@ class PhoneMic {
       mute.connect(ctx.destination);
       this.node = node;
       // 마이크가 밖에서 꺼지면(권한 회수·기기 빠짐) 멈춘다
-      stream.getAudioTracks()[0]?.addEventListener("ended", () => this.fail("마이크가 꺼졌습니다."));
+      stream.getAudioTracks()[0]?.addEventListener("ended", () => this.fail(t("voice.micEnded")));
       document.addEventListener("visibilitychange", this.onVisible);
       void this.holdWake();
       // 사람이 「듣기」를 눌렀다 = 이 마이크를 고름(O-25 — core 는 고른 마이크가 있을 때 이 기기로 바꾼다). 다시 붙을 때는 보내지 않는다
@@ -354,7 +355,7 @@ class PhoneMic {
       ws.onmessage = null;
       ws.onerror = null;
       try {
-        ws.close(1000, "멈춤");
+        ws.close(1000, "멈춤"); // i18n-ignore — 닫는 까닭(화면에 안 나감)
       } catch {
         /* 이미 닫힘 */
       }
@@ -429,8 +430,8 @@ class PhoneMic {
       this.ws = null;
       this.wsReady = false;
       // 4001: 토큰이 안 맞음 — 다른 곳(다른 창·기기)에서 폰 마이크를 켰다
-      if (e.code === 4001) return this.fail("다른 곳에서 폰 마이크를 켜서 여기는 멈췄습니다.");
-      if (e.code === 4003) return this.fail("같은 폰 마이크 연결이 새로 열려 여기는 멈췄습니다.");
+      if (e.code === 4001) return this.fail(t("voice.phoneTakenElsewhere"));
+      if (e.code === 4003) return this.fail(t("voice.phoneReopened"));
       // 4004: 다른 기기(안경 등)로 넘어감 — 끄고 다시 붙지 않는다
       if (e.code === REPLACED_CODE) return this.off(replacedText(this.replacedBy));
       // busy 를 기다리는 중 끊김: 그대로 묻고, 「대체」면 다시 붙는다(takeover)

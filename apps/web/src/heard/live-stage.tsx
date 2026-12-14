@@ -10,6 +10,7 @@ import { isForeign, isTurn, type LiveCaption, type LiveDevice } from "../g2-live
 import { micElapsed } from "../phone-mic.ts";
 import type { MeetingAsk } from "./heard-home-model.ts";
 import { SideColumn, SideLeaf, type SideLeafProps } from "./side-leaf.tsx";
+import { t as tr, useT } from "../i18n.ts";
 
 /** 판에 남기는 문장 수(그 위는 흐려져 사라진다) */
 export const STAGE_LINES = 6;
@@ -63,24 +64,27 @@ export interface LiveStageProps extends SideLeafProps {
 
 function MeetingLine({ asks, busy, onAccept, onDismiss }: { asks: MeetingAsk[]; busy: string | null; onAccept: (id: number) => void; onDismiss: (id: number) => void }) {
   const m = asks[asks.length - 1];
+  useT();
   if (!m) return null;
   if (m.accepted)
     return (
       <p className="heard-stage__ask t-caption" data-meeting={m.groupId}>
         <span className="heard-stage__askdot" aria-hidden="true" />
-        회의록을 쓰는 중이에요. 대화가 끝나면 저절로 멈춰요.
+        {tr("heard.meetingWriting")}
       </p>
     );
   return (
     <p className="heard-stage__ask t-caption" data-meeting={m.groupId}>
       <span>
-        회의 같아요{m.minutes ? ` · ${m.minutes}분째` : ""}
-        {m.speakers ? ` · ${m.speakers}명` : ""}. 회의록 쓸까요?
+        {tr("heard.meetingLike")}
+        {m.minutes ? tr("heard.meetingMinutes", { n: m.minutes }) : ""}
+        {m.speakers ? tr("heard.meetingSpeakers", { n: m.speakers }) : ""}
+        {tr("heard.meetingAskTail")}
       </span>
       <span className="heard-stage__askacts">
         <span aria-hidden="true">—</span>
-        <WordLink label="쓰기" seal disabled={busy !== null} onClick={() => onAccept(m.groupId)} />
-        <WordLink label="괜찮아요" disabled={busy !== null} onClick={() => onDismiss(m.groupId)} />
+        <WordLink label={tr("heard.meetingWrite")} seal disabled={busy !== null} onClick={() => onAccept(m.groupId)} />
+        <WordLink label={tr("heard.noThanks")} disabled={busy !== null} onClick={() => onDismiss(m.groupId)} />
       </span>
     </p>
   );
@@ -88,10 +92,11 @@ function MeetingLine({ asks, busy, onAccept, onDismiss }: { asks: MeetingAsk[]; 
 
 /** 자막 판(상태 없음) */
 export function Captions({ lines, waiting }: { lines: StageLine[]; waiting?: boolean | undefined }) {
+  useT();
   if (!lines.length)
     return (
       <div className="heard-stage__captions heard-stage__captions--empty">
-        <p className="heard-stage__wait">{waiting ? "말이 들리면 여기에 바로 떠요." : "듣고 있어요. 말이 들리면 여기에 떠요."}</p>
+        <p className="heard-stage__wait">{waiting ? tr("heard.captionsWaiting") : tr("heard.captionsListening")}</p>
       </div>
     );
   return (
@@ -99,7 +104,7 @@ export function Captions({ lines, waiting }: { lines: StageLine[]; waiting?: boo
       <ol className="heard-stage__lines">
         {lines.map((l) => (
           <li key={l.key} className={`heard-cap${l.interim ? " heard-cap--interim" : ""}`} data-age={Math.min(l.age, 4)} data-caption={l.interim ? "interim" : l.c.id}>
-            {l.turn && l.c.speaker && <span className="t-label heard-cap__who">화자 {l.c.speaker}</span>}
+            {l.turn && l.c.speaker && <span className="t-label heard-cap__who">{tr("heard.speaker", { n: l.c.speaker })}</span>}
             <span className="heard-cap__text">
               {l.c.text}
               {l.interim && <i className="heard-cap__caret" aria-hidden="true" />}
@@ -118,18 +123,19 @@ type DragHandlers = Pick<ReturnType<typeof createDrag>, "onPointerDown" | "onPoi
 export function LiveStageBody(p: LiveStageProps & { pull?: number; drag?: DragHandlers }) {
   const lines = stageLines(p.device);
   const elapsed = p.since !== null ? micElapsed(Math.max(0, p.now - p.since)) : null;
+  useT();
   return (
-    <Stage tone="paper" className={`heard-stage${p.wide ? " heard-stage--wide" : ""}${p.closing ? " heard-stage--closing" : ""}`} label="듣는 중">
+    <Stage tone="paper" className={`heard-stage${p.wide ? " heard-stage--wide" : ""}${p.closing ? " heard-stage--closing" : ""}`} label={tr("heard.listening")}>
       <div className="heard-stage__main" style={p.pull ? ({ "--pull": `${p.pull}px` } as CSSProperties) : undefined} data-pulled={p.pull ? "" : undefined} {...(p.drag ?? {})}>
         <header className="heard-stage__top">
-          <div className="heard-stage__clock" role="status" aria-label={elapsed ? `듣는 중, ${elapsed}` : "듣는 중"}>
+          <div className="heard-stage__clock" role="status" aria-label={elapsed ? tr("heard.listeningFor", { elapsed }) : tr("heard.listening")}>
             <span className="heard-stage__dot" aria-hidden="true" />
-            <span className="heard-stage__time">{elapsed ?? "듣는 중"}</span>
+            <span className="heard-stage__time">{elapsed ?? tr("heard.listening")}</span>
             {p.source && <span className="t-caption heard-stage__source">{p.source}</span>}
           </div>
           <div className="heard-stage__acts">
-            <WordLink label="접기" onClick={p.onFold} />
-            <WordLink label="그만 듣기" onClick={p.onStop} />
+            <WordLink label={tr("heard.fold")} onClick={p.onFold} />
+            <WordLink label={tr("heard.stopListening")} onClick={p.onStop} />
           </div>
         </header>
         <MeetingLine asks={p.asks} busy={p.busy} onAccept={p.onAcceptMeeting} onDismiss={p.onDismissMeeting} />

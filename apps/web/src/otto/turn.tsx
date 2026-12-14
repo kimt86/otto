@@ -14,6 +14,7 @@ import { sessionDisplayName } from "@otto/shared/workspace";
 import { OttoDot } from "../design/otto-dot.tsx";
 import { failureOf, hhmm, isRawFailureText, sentencesOf, type Failure, type ReceiptView } from "./conversation-model.ts";
 import { Receipts, ReceiptWhat, type ReceiptActs } from "./receipt-line.tsx";
+import { t, useT } from "../i18n.ts";
 
 /** OTTO 말 마크다운 → 지면 조판(상자 없음). 링크는 https 만 새 창 */
 const MD: Components = {
@@ -37,9 +38,9 @@ const MD: Components = {
 /** 도구 이름들 → 「일정 살펴봄 · 기억 찾아봄」(같은 것은 한 번) */
 export function toolsLine(m: Pick<Message, "tools">): string {
   const seen = new Set<string>();
-  for (const t of toolsOf(m)) {
-    const i = toolInfo(t.name);
-    if (!i.raw) seen.add(t.ok ? i.label : `${i.label}(못 함)`);
+  for (const x of toolsOf(m)) {
+    const i = toolInfo(x.name);
+    if (!i.raw) seen.add(x.ok ? i.label : t("otto.toolFailedLabel", { label: i.label }));
   }
   return [...seen].join(" · ");
 }
@@ -58,9 +59,10 @@ export function MeBrief({ text, pending = false }: { text: string; pending?: boo
  * 구독 연결·한도·끊김은 「다시」(같은 말을 다시 보냄), Google 은 「다시 연결」.
  */
 export function FailLine({ f, onRetry }: { f: Pick<Failure, "kind" | "text">; onRetry?: (() => void) | undefined }) {
+  const t = useT();
   return (
     <p className="otto-fail" role="status" data-fail={f.kind}>
-      <span className="t-label otto-fail__label">확인 필요</span>
+      <span className="t-label otto-fail__label">{t("otto.needsCheck")}</span>
       <span className="otto-fail__sep" aria-hidden="true">
         ·
       </span>
@@ -71,7 +73,7 @@ export function FailLine({ f, onRetry }: { f: Pick<Failure, "kind" | "text">; on
             ·
           </span>
           <a className="otto-fail__act" href="#/settings/connect">
-            다시 연결
+            {t("otto.reconnect")}
           </a>
         </>
       ) : (
@@ -81,7 +83,7 @@ export function FailLine({ f, onRetry }: { f: Pick<Failure, "kind" | "text">; on
               ·
             </span>
             <button type="button" className="otto-fail__act" onClick={onRetry}>
-              다시
+              {t("otto.retry")}
             </button>
           </>
         )
@@ -92,6 +94,7 @@ export function FailLine({ f, onRetry }: { f: Pick<Failure, "kind" | "text">; on
 
 /** 내 말: 오른쪽 칩. 보내는 중(pending)도 저장된 칩과 같은 폭 규칙 — 흐림(opacity)으로만 다르다 */
 export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "threadId" | "content" | "createdAt" | "meta">; pending?: boolean }) {
+  const t = useT();
   const sessions = useContext(SessionsContext);
   const sent = ccSentOf(m.meta);
   const files = m.id ? sentAttachments(m) : [];
@@ -106,7 +109,7 @@ export function MeLine({ m, pending = false }: { m: Pick<Message, "id" | "thread
       </div>
       {(sent || files.length > 0) && (
         <p className="otto-me__note">
-          {sent && <>→ {target ? sessionDisplayName(target) : sent.name} 에 보냄</>}
+          {sent && t("otto.sentTo", { name: target ? sessionDisplayName(target) : sent.name })}
           {files.map((f) => (
             <a key={f.href} className="otto-me__file" href={f.href} target="_blank" rel="noreferrer">
               {f.name}
@@ -151,11 +154,12 @@ export function OttoLine({
   /** 답하지 못한 말의 「다시」 */
   onRetry?: (() => void) | undefined;
 }) {
+  const t = useT();
   const fail = failureOf(m, { googleBroken, needsGoogle });
   const text = fail?.hideBody ? "" : m.content;
   const tools = toolsLine(m);
   const made = artifactsOf(m);
-  const eyebrow = m.meta?.briefing ? `브리핑 · ${hhmm(m.createdAt)}` : m.meta?.report ? `보고 · ${hhmm(m.createdAt)}` : undefined;
+  const eyebrow = m.meta?.briefing ? t("otto.briefingAt", { time: hhmm(m.createdAt) }) : m.meta?.report ? t("otto.reportAt", { time: hhmm(m.createdAt) }) : undefined;
   return (
     <>
       {text ? (
@@ -166,7 +170,7 @@ export function OttoLine({
             </Markdown>
           </div>
           {fail && <FailLine f={fail} onRetry={onRetry} />}
-          {m.status === "interrupted" && <p className="otto-says__aside">여기서 멈췄어요.</p>}
+          {m.status === "interrupted" && <p className="otto-says__aside">{t("otto.stoppedHere")}</p>}
           {tools && <p className="otto-says__aside">{tools}</p>}
         </OttoFrame>
       ) : fail ? (
@@ -175,24 +179,24 @@ export function OttoLine({
         </div>
       ) : (
         <OttoFrame eyebrow={eyebrow} fresh={fresh}>
-          {m.status === "interrupted" && <p className="otto-says__aside">여기서 멈췄어요.</p>}
+          {m.status === "interrupted" && <p className="otto-says__aside">{t("otto.stoppedHere")}</p>}
           {tools && <p className="otto-says__aside">{tools}</p>}
         </OttoFrame>
       )}
       {made.length > 0 && (
-        <div className="otto-receipts" aria-label="OTTO 가 만든 것">
+        <div className="otto-receipts" aria-label={t("otto.madeThings")}>
           {made.map((a, i) => {
             const url = safeUrl(a.url);
             return (
               <div key={i} className="otto-receipt" data-state="made">
-                <ReceiptWhat word={`${ARTIFACT[a.kind].label} 만듦`} where={a.title} />
+                <ReceiptWhat word={t("otto.made", { label: ARTIFACT[a.kind].label })} where={a.title} />
                 {url && (
                   <span className="otto-receipt__acts">
                     <span className="otto-receipt__dash" aria-hidden="true">
                       —
                     </span>
                     <a className="otto-receipt__act" href={url} target="_blank" rel="noreferrer">
-                      열기
+                      {t("otto.open")}
                     </a>
                   </span>
                 )}
@@ -231,10 +235,11 @@ export function StreamingSays({ text }: { text: string }) {
 
 /** 생각 중 한 줄 글: 도는 도구가 있으면 그 일(「일정 살펴보는 중」), 아니면 「생각하는 중」 */
 export const thinkingText = (d: Pick<Draft, "tool" | "phase"> | null, remote = false): string =>
-  d?.phase === "lost" ? "연결이 잠깐 끊겼어요. 답은 계속 만들고 있어요" : d?.tool ? toolInfo(d.tool).running : remote ? "답하는 중" : "생각하는 중";
+  d?.phase === "lost" ? t("otto.lostLink") : d?.tool ? toolInfo(d.tool).running : remote ? t("otto.answering") : t("otto.thinking");
 
 /** 답을 기다리는 동안: 글이 오기 전엔 생각 중 줄, 오기 시작하면 문장 페이드 */
 export function DraftLine({ draft, remote = false, onStop }: { draft: Draft | null; remote?: boolean; onStop?: () => void }) {
+  const t = useT();
   // 흘러온 글이 영어 날 실패 글이면 OTTO 목소리로 흘리지 않는다(저장되면 「확인 필요」 한 줄로 바뀐다)
   const streaming = !!draft && draft.text.length > 0 && !isRawFailureText(draft.text);
   return (
@@ -254,7 +259,7 @@ export function DraftLine({ draft, remote = false, onStop }: { draft: Draft | nu
         <span className="otto-thinking__text">{streaming ? (draft?.tool ? toolInfo(draft.tool).running : "") : thinkingText(draft, remote)}</span>
         {onStop && (
           <button type="button" className="otto-thinking__stop" onClick={onStop}>
-            그만
+            {t("otto.deny")}
           </button>
         )}
       </p>

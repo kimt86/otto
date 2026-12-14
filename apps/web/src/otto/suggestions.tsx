@@ -7,16 +7,18 @@ import type { Tab } from "../nav.ts";
 import { OttoDot } from "../design/otto-dot.tsx";
 import { fillLine } from "../shell/line-events.ts";
 import { SUGGEST, todaysWords } from "../shell/margin-column.tsx";
+import { useT } from "../i18n.ts";
 
 /** 자리별 제안 셋(shell/margin-column.tsx SUGGEST 가 한 벌) */
 export const suggestionsFor = (tab: Tab): string[] => SUGGEST[tab] ?? SUGGEST.today;
 
 /** 제안 문장 셋: 명조 한 줄씩, 사이 괘선. 누르면 OTTO 줄에 채움 */
 export function Suggestions({ tab, onPick = fillLine, lead }: { tab: Tab; onPick?: (text: string) => void; lead?: string }) {
+  const t = useT();
   return (
     <div className="otto-suggest">
       {lead !== undefined && <p className="t-label otto-suggest__lead">{lead}</p>}
-      <ul className="otto-suggest__list" aria-label="이렇게 물어보세요">
+      <ul className="otto-suggest__list" aria-label={t("otto.askLikeThis")}>
         {suggestionsFor(tab).map((s, i) => (
           <li key={s} style={{ "--i": i } as React.CSSProperties}>
             <button type="button" className="otto-suggest__line" onClick={() => onPick(s)}>
@@ -36,8 +38,9 @@ export type SaidWord = { id: string; at: string; text: string };
 
 /** 오늘 OTTO 가 먼저 한 말(새 것이 위) — 첫 말만 ink, 나머지는 ink-2 */
 export function TodaysWords({ words }: { words: SaidWord[] }) {
+  const t = useT();
   return (
-    <ol className="otto-said" aria-label="오늘 OTTO 가 한 말">
+    <ol className="otto-said" aria-label={t("otto.saidToday")}>
       {words.map((w, i) => (
         <li key={w.id} className="otto-said__item" style={{ "--i": i } as React.CSSProperties}>
           <span className="otto-said__dot">
@@ -53,6 +56,7 @@ export function TodaysWords({ words }: { words: SaidWord[] }) {
 
 /** 여백 단이 비었을 때(넓은 화면) */
 export function MarginQuiet({ tab }: { tab: Tab }) {
+  const t = useT();
   const [words, setWords] = useState<SaidWord[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -74,11 +78,11 @@ export function MarginQuiet({ tab }: { tab: Tab }) {
             <span className="otto-says__dot">
               <OttoDot size={8} label="" />
             </span>
-            무엇이든 적거나 물어보세요. 지금 보는 화면을 같이 봅니다.
+            {t("otto.quietHello")}
           </p>
         )
       )}
-      <Suggestions tab={tab} lead="이렇게 물어보세요" />
+      <Suggestions tab={tab} lead={t("otto.askLikeThis")} />
     </div>
   );
 }

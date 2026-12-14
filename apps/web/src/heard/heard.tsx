@@ -32,6 +32,7 @@ import { LiveStage } from "./live-stage.tsx";
 import { demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { setDemoListening } from "../shell/summaries.ts";
 import { dayLabel, JustNow, JustNowBody, rangeText, TalkPage } from "./talk-page.tsx";
+import { t as tr, useT } from "../i18n.ts";
 import "./heard.css";
 
 export const HEARD_EVENT = "otto:heard";
@@ -45,11 +46,10 @@ export function heardEvent(kind: HeardEventKind): void {
 /** 지금 폰 마이크 상태(앱에 하나) */
 export const usePhoneMic = (): PhoneMicState => useSyncExternalStore(phoneMic.subscribe, () => phoneMic.get(), () => phoneMic.get());
 
-const DOW_LONG = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
 /** 「12월 9일 수요일」 */
 export function todayEyebrow(now: number): string {
   const d = wallClock(now);
-  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${DOW_LONG[d.getUTCDay()]}`;
+  return tr("heard.dayTitle", { mon: tr("heard.months").split(" ")[d.getUTCMonth()] ?? "", d: d.getUTCDate(), w: tr("heard.weekdaysLong").split(" ")[d.getUTCDay()] ?? "" });
 }
 
 /** 끝난 지 이만큼 안이면 「방금 대화」 한 장으로 보인다 */
@@ -59,13 +59,14 @@ export const JUST_MS = 20 * 60_000;
 
 /** 듣기 단추: 지름 96 인주 점. 쉬는 중 「듣기」(숨쉼), 듣는 중(판을 접었을 때) 「듣는 중 — 펴기」(파문), 켜는 중 「켜는 중」 */
 export function ListenButton({ state, onPress }: { state: "idle" | "starting" | "listening"; onPress: () => void }) {
-  const text = state === "listening" ? "듣는 중" : state === "starting" ? "켜는 중" : "듣기";
+  useT();
+  const text = state === "listening" ? tr("heard.listening") : state === "starting" ? tr("heard.starting") : tr("heard.listen");
   return (
-    <button type="button" className="heard-listen__button" data-state={state} onClick={onPress} disabled={state === "starting"} aria-label={state === "listening" ? "듣는 중 — 자막 보기" : text} data-heard-start="">
+    <button type="button" className="heard-listen__button" data-state={state} onClick={onPress} disabled={state === "starting"} aria-label={state === "listening" ? tr("heard.listeningShowCaptions") : text} data-heard-start="">
       <span className="heard-listen__ring" aria-hidden="true" />
       <span className="heard-listen__face">
         <span className="heard-listen__word">{text}</span>
-        {state === "listening" && <span className="heard-listen__sub">펴기</span>}
+        {state === "listening" && <span className="heard-listen__sub">{tr("heard.unfold")}</span>}
       </span>
     </button>
   );
@@ -73,15 +74,16 @@ export function ListenButton({ state, onPress }: { state: "idle" | "starting" | 
 
 /** 폰 마이크 알림 한 줄: 다른 기기가 듣는 중(대체 · 취소) · 오류(확인 필요 · 다시) · 꺼진 까닭 */
 export function PhoneMicNote({ s, onTakeover, onCancel, onRetry }: { s: PhoneMicState; onTakeover: () => void; onCancel: () => void; onRetry: () => void }) {
+  useT();
   if (s.kind === "busy")
     return (
-      <div className="heard-micnote" role="alertdialog" aria-label="대체할까요">
-        <Lead>{`${busyTitle(s.active)}. 대체할까요?`}</Lead>
-        <p className="t-caption heard-micnote__sub">소리를 보내는 기기는 한 번에 하나예요. 대체하면 듣던 기기는 멈춰요.</p>
+      <div className="heard-micnote" role="alertdialog" aria-label={tr("heard.takeoverAsk")}>
+        <Lead>{tr("heard.takeoverTitle", { busy: busyTitle(s.active) })}</Lead>
+        <p className="t-caption heard-micnote__sub">{tr("heard.takeoverSub")}</p>
         <WordLinks
           items={[
-            { label: "대체", seal: true, onClick: onTakeover },
-            { label: "취소", onClick: onCancel },
+            { label: tr("heard.takeover"), seal: true, onClick: onTakeover },
+            { label: tr("heard.cancel"), onClick: onCancel },
           ]}
         />
       </div>
@@ -89,9 +91,9 @@ export function PhoneMicNote({ s, onTakeover, onCancel, onRetry }: { s: PhoneMic
   if (s.kind === "error")
     return (
       <p className="heard-micnote heard-micnote--line" role="alert">
-        <span className="t-label heard-seal">확인 필요</span>
+        <span className="t-label heard-seal">{tr("heard.needsCheck")}</span>
         <span className="t-caption">{s.message}</span>
-        <WordLink label="다시" onClick={onRetry} />
+        <WordLink label={tr("heard.retry")} onClick={onRetry} />
       </p>
     );
   if (s.kind === "off" && s.note)
@@ -113,16 +115,17 @@ export interface TalkTags {
 /** 요점이 아직 없는 대화의 label 낱말(해요체). 요점이 있으면 null */
 export function talkStatus(t: Pick<GlanceTalk, "state" | "summary" | "summaryState" | "segments">): string | null {
   if (t.summary) return null;
-  if (t.state === "live") return "이어지는 중 · 끝나면 요점을 붙일게요";
-  if (t.state === "settling" || t.summaryState === "pending" || t.summaryState === "none") return "정리 중 · 곧 요점을 붙일게요";
-  if (t.summaryState === "short") return `짧은 대화 · ${t.segments}문장`;
-  if (t.summaryState === "retry") return "요점을 못 붙였어요 · 잠시 뒤 다시 해 볼게요";
-  return "요점을 못 붙였어요";
+  if (t.state === "live") return tr("heard.statusLive");
+  if (t.state === "settling" || t.summaryState === "pending" || t.summaryState === "none") return tr("heard.statusSettling");
+  if (t.summaryState === "short") return tr("heard.statusShort", { n: t.segments });
+  if (t.summaryState === "retry") return tr("heard.statusRetry");
+  return tr("heard.statusFailed");
 }
 
 /** 대화 줄: 시각 범위(caption) · OTTO 가 붙인 제목(명조 19) · 요점 한 문장(ink-2) · label.
  *  요점·제목이 아직 없으면 제목 자리에 받아쓴 첫 문장(ink-2)을 두고 「정리 중」은 label 줄로 내린다 */
 export function TalkRow({ t, tags = {}, index = 0 }: { t: GlanceTalk; tags?: TalkTags | undefined; index?: number }) {
+  useT();
   const title = t.title?.trim() || null;
   const status = talkStatus(t);
   const head = title ?? t.summary ?? (t.first?.trim() ? `「${t.first.trim()}」` : null);
@@ -133,10 +136,10 @@ export function TalkRow({ t, tags = {}, index = 0 }: { t: GlanceTalk; tags?: Tal
     tags.project ? <span key="p">{tags.project}</span> : null,
     tags.candidates ? (
       <span key="c" className="heard-seal">
-        후보 {tags.candidates}
+        {tr("heard.candidatesN", { n: tags.candidates })}
       </span>
     ) : null,
-    tags.minutes ? <span key="m">회의록</span> : null,
+    tags.minutes ? <span key="m">{tr("heard.notesMeeting")}</span> : null,
   ].filter(Boolean);
   return (
     <li className={`heard-talk${pending ? " heard-talk--pending" : ""}`} style={{ "--i": index } as CSSProperties}>
@@ -188,12 +191,13 @@ export function HeardRestBody(p: HeardRestProps) {
   const btn = p.listening ? "listening" : p.phone.kind === "starting" ? "starting" : "idle";
   const total = (p.s.talks ?? []).reduce((n, t) => n + Math.max(0, Date.parse(t.endedAt) - Date.parse(t.startedAt)), 0);
   const totalMin = Math.round(total / 60_000);
+  useT();
   return (
-    <Page className="heard" eyebrow={todayEyebrow(p.now)} title="들은 것" label="들은 것">
-      <section className="heard-listen" data-block="heard-start" data-listening={p.listening ? "1" : "0"} aria-label="듣기">
+    <Page className="heard" eyebrow={todayEyebrow(p.now)} title={tr("heard.title")} label={tr("heard.title")}>
+      <section className="heard-listen" data-block="heard-start" data-listening={p.listening ? "1" : "0"} aria-label={tr("heard.listen")}>
         <ListenButton state={btn} onPress={p.onListen} />
         {p.listening ? (
-          <p className="heard-listen__last">{last ? `「${last}」` : "듣고 있어요."}</p>
+          <p className="heard-listen__last">{last ? `「${last}」` : tr("heard.listeningNow")}</p>
         ) : (
           <p className="t-caption heard-listen__guide">{p.guide}</p>
         )}
@@ -205,19 +209,19 @@ export function HeardRestBody(p: HeardRestProps) {
       {p.justSlot}
 
       {!(p.justId !== null && talks.length === 0 && !p.talksError) && (
-      <section className="heard-today" aria-label="오늘 들은 것" data-block="today-talks">
+      <section className="heard-today" aria-label={tr("heard.todayHeard")} data-block="today-talks">
         <div className="heard-today__head">
-          <h2 className="t-label">오늘</h2>
+          <h2 className="t-label">{tr("heard.today")}</h2>
           {talks.length > 0 && (
             <span className="t-caption">
-              대화 {(p.s.talks ?? []).length}
-              {totalMin > 0 ? ` · ${totalMin < 60 ? `${totalMin}분` : `${Math.floor(totalMin / 60)}시간 ${totalMin % 60}분`}` : ""}
+              {tr("heard.talksN", { n: (p.s.talks ?? []).length })}
+              {totalMin > 0 ? ` · ${totalMin < 60 ? tr("heard.mins", { n: totalMin }) : tr("heard.hoursMins", { h: Math.floor(totalMin / 60), m: totalMin % 60 })}` : ""}
             </span>
           )}
         </div>
         {p.talksError ? (
           <p className="t-caption heard-today__error">
-            오늘 대화를 아직 못 읽었어요 · <WordLink label="다시" onClick={() => p.onReloadTalks?.()} />
+            {tr("heard.todayLoadFailed")}<WordLink label={tr("heard.retry")} onClick={() => p.onReloadTalks?.()} />
           </p>
         ) : p.s.talks === null ? null : talks.length ? (
           <ol className="heard-talks d-enter">
@@ -226,7 +230,7 @@ export function HeardRestBody(p: HeardRestProps) {
             ))}
           </ol>
         ) : (
-          <p className="t-lead heard-quiet heard-today__empty">오늘은 아직 들은 것이 없어요.</p>
+          <p className="t-lead heard-quiet heard-today__empty">{tr("heard.todayEmpty")}</p>
         )}
       </section>
       )}
@@ -234,8 +238,8 @@ export function HeardRestBody(p: HeardRestProps) {
       <WordLinks
         className="heard-foot"
         items={[
-          { label: "지난 대화", href: TALKS_HASH },
-          { label: "듣기 설정", onClick: p.onSettings },
+          { label: tr("heard.pastTalks"), href: TALKS_HASH },
+          { label: tr("heard.listenSettings"), onClick: p.onSettings },
         ]}
       />
     </Page>
@@ -248,11 +252,12 @@ const DAYS_FIRST = 3;
 
 export function PastTalksBody({ days, date, more, onMore }: { days: TalkDayData[]; date: string | null; more: boolean; onMore?: () => void }) {
   const one = date ? days[0] : null;
+  useT();
   return (
-    <Page className="heard heard-past" eyebrow="지난 대화" title={one ? dayLabel(`${one.date}T03:00:00Z`) : "날마다 들은 것"} label="지난 대화">
-      {days.length === 0 && <p className="t-lead heard-quiet">아직 남은 대화가 없어요.</p>}
+    <Page className="heard heard-past" eyebrow={tr("heard.pastTalks")} title={one ? dayLabel(`${one.date}T03:00:00Z`) : tr("heard.byDay")} label={tr("heard.pastTalks")}>
+      {days.length === 0 && <p className="t-lead heard-quiet">{tr("heard.pastEmpty")}</p>}
       {days.map((d) => (
-        <Chapter key={d.date} title={one ? "대화" : dayLabel(`${d.date}T03:00:00Z`)} small={!!one} meta={`대화 ${d.talks.length}`} className="heard-past__day">
+        <Chapter key={d.date} title={one ? tr("heard.talks") : dayLabel(`${d.date}T03:00:00Z`)} small={!!one} meta={tr("heard.talksN", { n: d.talks.length })} className="heard-past__day">
           <ol className="heard-talks" data-day={d.date}>
             {d.talks.map((t, i) => (
               <TalkRow key={t.id} t={t} index={i} />
@@ -266,11 +271,11 @@ export function PastTalksBody({ days, date, more, onMore }: { days: TalkDayData[
           items={[
             ...(one.prev ? [{ label: `← ${dayLabel(`${one.prev}T03:00:00Z`)}`, href: talkDayHash(one.prev) }] : []),
             ...(one.next ? [{ label: `${dayLabel(`${one.next}T03:00:00Z`)} →`, href: talkDayHash(one.next) }] : []),
-            { label: "모든 날", href: TALKS_HASH },
+            { label: tr("heard.allDays"), href: TALKS_HASH },
           ]}
         />
       ) : (
-        more && <WordLinks className="heard-foot" items={[{ label: "앞 날 더 보기", onClick: () => onMore?.() }]} />
+        more && <WordLinks className="heard-foot" items={[{ label: tr("heard.moreDays"), onClick: () => onMore?.() }]} />
       )}
     </Page>
   );
@@ -305,7 +310,7 @@ export function PastTalks({ date, talkKey, onError }: { date: string | null; tal
       live = false;
     };
   }, [date, n, talkKey]);
-  if (!days) return <Page className="heard heard-past" eyebrow="지난 대화" title=" " label="지난 대화" />;
+  if (!days) return <Page className="heard heard-past" eyebrow={tr("heard.pastTalks")} title=" " label={tr("heard.pastTalks")} />;
   return <PastTalksBody days={days} date={date} more={!date && list.length > n} onMore={() => setN((x) => x + DAYS_FIRST)} />;
 }
 
@@ -402,11 +407,12 @@ export function HeardHome({
   const [closing, setClosing] = useState(false);
   const [demo, setDemo] = useState<"live" | "ended" | null>(() => (typeof location === "undefined" ? null : demoMode(location.hash)));
   /** 미리 보기 core 면 듣기 단추가 지어낸 대화로 간다 */
+  useT();
   const [preview, setPreview] = useState(false);
   const phone = usePhoneMic();
   const [mics, reloadMics, setMics] = useMics(HEARD_EVENT, onError);
   const thisId = useMemo(() => (typeof window === "undefined" ? "web-phone-mic" : thisMicId()), []);
-  const thisName = useMemo(() => (typeof navigator === "undefined" ? "이 브라우저" : browserName(navigator.userAgent)), []);
+  const thisName = useMemo(() => (typeof navigator === "undefined" ? tr("heard.thisBrowser") : browserName(navigator.userAgent)), []);
   const browserOk = typeof window !== "undefined" && micSupported();
   /** 지금 듣는 마이크(바뀌면 실시간 자료를 다시 붙여 그 마이크의 스냅숏을 받는다) */
   const heardId = mics?.selection.heard ?? null;
@@ -548,8 +554,8 @@ export function HeardHome({
     const m = heardMic ?? micOf(s.live?.device?.deviceId ?? null);
     setStopNote(
       m?.kind === "glasses" || (!m && s.live?.device?.kind === "glasses")
-        ? "안경의 마이크는 안경에서 멈춰요. OTTO 를 닫거나 케이스에 넣어 주세요. 아래 마이크 줄에서 다른 마이크를 골라도 돼요."
-        : `${m?.name ?? "이 마이크"}은(는) 그 기기에서 멈춰요. 마이크 줄에서 다른 마이크를 고를 수도 있어요.`,
+        ? tr("heard.stopGlassesNote")
+        : tr("heard.stopMicNote", { name: m?.name ?? tr("heard.thisMic") }),
     );
   };
   const listen = () => {
@@ -595,9 +601,9 @@ export function HeardHome({
   };
   const d = s.live?.device ?? null;
   const since = phone.kind === "on" ? phone.since : d?.conversation ? Date.parse(d.conversation.startedAt) : null;
-  const srcName = heardMic?.name ?? (phone.kind === "on" ? thisName : d ? (d.kind === "glasses" ? "안경" : d.kind === "phone" ? "브라우저" : "바깥 마이크") : "");
+  const srcName = heardMic?.name ?? (phone.kind === "on" ? thisName : d ? (d.kind === "glasses" ? tr("heard.micGlasses") : d.kind === "phone" ? tr("heard.browser") : tr("heard.micExternal")) : "");
   // 판 위 「듣는 중」 아래 caption: 듣는 마이크 이름(· 배터리)
-  const source = srcName ? [`마이크 ${srcName}`, d?.battery != null ? `배터리 ${d.battery}%` : ""].filter(Boolean).join(" · ") : "";
+  const source = srcName ? [tr("heard.micSource", { name: srcName }), d?.battery != null ? tr("heard.battery", { n: d.battery }) : ""].filter(Boolean).join(" · ") : "";
   const settingsPart: SettingsPart | null = (part !== "mics" ? part : null) ?? (settings && settings !== "open" ? settings : null);
   const settingsOpen = (part !== null && part !== "mics") || settings !== null;
 

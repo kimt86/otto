@@ -7,6 +7,7 @@
 //   끊김에서는 마이크를 켠 채 새 토큰으로 다시 붙는다(그사이 소리는 모아 두었다 새 연결에 보낸다). 물러나는 연결은 남은 마디만 넘기고 닫힌다.
 // 소리 받기는 phone-mic.ts 와 같은 방식(ScriptProcessor + Resampler — 아이폰 홈 화면 앱에서도 돈다).
 import { api, ConflictError, NotFoundError } from "./api.ts";
+import { t } from "./i18n.ts";
 import { floatToPcm16, MIC_RATE, micErrorText, micSupported, Resampler } from "./phone-mic.ts";
 
 /** 이만큼 새 글이 없으면 저절로 멈춘다 */
@@ -128,7 +129,7 @@ class Dictation {
   async start(owner: string, h: DictHandlers, opts: DictOptions = {}): Promise<void> {
     if (this.state.kind !== "off") this.finish();
     if (!micSupported()) {
-      h.onError?.("이 브라우저에서는 마이크를 쓸 수 없습니다(https 로 연 앱에서만 됩니다).");
+      h.onError?.(t("voice.micUnsupported"));
       return;
     }
     const run = ++this.run;
@@ -168,7 +169,7 @@ class Dictation {
       node.connect(mute);
       mute.connect(ctx.destination);
       this.node = node;
-      stream.getAudioTracks()[0]?.addEventListener("ended", () => this.fail("마이크가 꺼졌습니다."));
+      stream.getAudioTracks()[0]?.addEventListener("ended", () => this.fail(t("voice.micEnded")));
       document.addEventListener("visibilitychange", this.onVisible);
       this.set({ kind: "on", owner, since: Date.now() });
       this.idle = setInterval(() => {
@@ -182,7 +183,7 @@ class Dictation {
       this.connect(auth, run);
     } catch (e) {
       if (run !== this.run) return;
-      this.fail(e instanceof ConflictError ? e.message : e instanceof NotFoundError ? "OTTO 가 아직 받아쓰기를 모릅니다(OTTO 서버를 새로 시작해야 합니다)." : micErrorText(e));
+      this.fail(e instanceof ConflictError ? e.message : e instanceof NotFoundError ? t("voice.dictateUnknown") : micErrorText(e));
     }
   }
 
@@ -240,10 +241,10 @@ class Dictation {
       this.retiring.delete(ws);
       if (this.ws !== ws) return;
       if (this.state.kind === "off") return;
-      if (ev.code === 4001 || ev.code === 4003) return this.fail("받아쓰기 연결을 열지 못했습니다. 다시 눌러 주세요.");
+      if (ev.code === 4001 || ev.code === 4003) return this.fail(t("voice.dictateOpenFailed"));
       if (this.state.kind === "finishing") return this.finish();
       if (this.opts.keep && this.state.kind === "on" && ev.code !== 4029) return this.renew(run, ws);
-      this.fail("받아쓰기 연결이 끊겼습니다.");
+      this.fail(t("voice.dictateDropped"));
     };
   }
 
@@ -253,7 +254,7 @@ class Dictation {
    */
   private renew(run: number, from: WebSocket) {
     if (run !== this.run || this.state.kind !== "on" || this.ws !== from) return;
-    if (++this.renews > MAX_RENEW) return this.fail("받아쓰기 연결이 자꾸 끊깁니다. 잠시 뒤 다시 켜 주세요.");
+    if (++this.renews > MAX_RENEW) return this.fail(t("voice.dictateFlaky"));
     this.sending = false;
     this.ws = null;
     if (from.readyState <= WebSocket.OPEN) this.retiring.add(from);
@@ -262,7 +263,7 @@ class Dictation {
         if (run === this.run && this.state.kind === "on") this.connect(auth, run);
       },
       (e: unknown) => {
-        if (run === this.run) this.fail(e instanceof ConflictError ? e.message : "받아쓰기 연결을 다시 열지 못했습니다.");
+        if (run === this.run) this.fail(e instanceof ConflictError ? e.message : t("voice.dictateReopenFailed"));
       },
     );
   }

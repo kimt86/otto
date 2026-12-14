@@ -13,6 +13,7 @@ import { loadYearGoal, type YearGoal } from "../../records/writing/goal.ts";
 import { ReadingSurface } from "../../records/writing/writing.tsx";
 import { toast } from "../../ui/toast.tsx";
 import type { ToolScreenProps } from "../registry.ts";
+import { language, t as tr, useT } from "../../i18n.ts";
 import {
   activeJobs,
   assetSrc,
@@ -33,24 +34,24 @@ import {
   seenText,
   thumbSrc,
   videoPostHash,
+  weekdayNames,
   weekRange,
   youtubeHash,
 } from "./model.ts";
 import "./youtube.css";
 
 const MODES: VideoMode[] = ["auto", "subtitle", "video"];
-const DAYS = "월화수목금토일";
 const EVERY: { v: number | null; label: string }[] = [
-  { v: 30, label: "30분" },
-  { v: 60, label: "1시간" },
-  { v: 180, label: "3시간" },
-  { v: 360, label: "6시간" },
-  { v: 1440, label: "하루" },
-  { v: null, label: "정한 시각" },
+  { v: 30, get label() { return tr("tools.every30m"); } },
+  { v: 60, get label() { return tr("tools.every1h"); } },
+  { v: 180, get label() { return tr("tools.every3h"); } },
+  { v: 360, get label() { return tr("tools.every6h"); } },
+  { v: 1440, get label() { return tr("tools.every1d"); } },
+  { v: null, get label() { return tr("tools.everyFixed"); } },
 ];
 const NEW_SHOWN = 6;
 const POSTS_SHOWN = 10;
-const clock = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const clock = (iso: string) => new Date(iso).toLocaleString(language() === "en" ? "en-US" : "ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
@@ -111,13 +112,14 @@ export default function YoutubeTool({ path, now, onError }: ToolScreenProps) {
     if (active < lastActive.current) void list.reload();
     lastActive.current = active;
     if (!active) return;
-    const t = setInterval(() => void vids.reload(), 4000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => void vids.reload(), 4000);
+    return () => clearInterval(timer);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = useCallback(() => void vids.reload(), [vids.reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const t = useT();
 
   return (
-    <Page eyebrow="도구" title="유튜브 → 글" className="yt">
+    <Page eyebrow={t("tools.title")} title={t("tools.ytName")} className="yt">
       <YearHead posts={list.data} goal={goal} now={now} />
       <LinkMaker onMade={changed} />
       {vids.data && openJobs(vids.data.jobs).length > 0 && <Jobs jobs={openJobs(vids.data.jobs)} rows={vids.data.videos} onChanged={changed} onError={onError} />}
@@ -139,18 +141,20 @@ function YearHead({ posts, goal, now }: { posts: VideoPostMeta[] | null; goal: Y
   const target = goal?.target;
   const [from, to] = weekRange(now);
   const week = posts ? countBetween(posts, from, to) : null;
+  const t = useT();
   return (
-    <section className="yt-year" aria-label={`올해 글 ${shown ?? 0}편${target ? `, 목표 ${target}편` : ""}`}>
+    <section className="yt-year" aria-label={target ? t("tools.yearAriaGoal", { shown: shown ?? 0, target }) : t("tools.yearAria", { count: shown ?? 0 })}>
       <div className="yt-year__count">
-        <Numeral value={shown ?? "–"} size="display" {...(target ? {} : { unit: "편" })} />
-        {target ? <span className="yt-year__of">/ {target}편</span> : null}
+        <Numeral value={shown ?? "–"} size="display" {...(target ? {} : { unit: t("tools.postsUnit") })} />
+        {target ? <span className="yt-year__of">{t("tools.ofTarget", { target })}</span> : null}
         <span className="t-caption yt-year__sub">
-          {year}년{week !== null ? ` · 이번 주 ${week}편` : ""}
+          {t("tools.yearLabel", { year })}
+          {week !== null ? t("tools.thisWeek", { count: week }) : ""}
         </span>
       </div>
       {target && shown !== null ? (
         <div className="yt-year__goal">
-          <Progress value={shown} max={target} count={false} label={`목표 ${target}편 가운데 ${shown}편`} />
+          <Progress value={shown} max={target} count={false} label={t("tools.goalProgress", { target, shown })} />
           <p className="t-caption yt-year__goaltext">↑ {goal!.text}</p>
         </div>
       ) : null}
@@ -166,6 +170,7 @@ export function LinkMaker({ onMade, send = api.videoLink }: { onMade: () => void
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
+  const t = useT();
   const submit = async () => {
     if (!text.trim() || busy) return;
     setBusy(true);
@@ -183,19 +188,19 @@ export function LinkMaker({ onMade, send = api.videoLink }: { onMade: () => void
     }
   };
   return (
-    <Chapter small title="링크로 만들기" className="yt-make">
-      <Field label="유튜브 주소" hideLabel value={text} onChange={setText} onSubmit={() => void submit()} placeholder="유튜브 주소 붙이기" note={err ? <span className="t-seal">{err}</span> : MODE_HINT[mode]} />
+    <Chapter small title={t("tools.linkTitle")} className="yt-make">
+      <Field label={t("tools.linkField")} hideLabel value={text} onChange={setText} onSubmit={() => void submit()} placeholder={t("tools.linkPlaceholder")} note={err ? <span className="t-seal">{err}</span> : MODE_HINT[mode]} />
       <div className="yt-make__row">
-        <span className="yt-make__modes" role="group" aria-label="쓰는 법">
+        <span className="yt-make__modes" role="group" aria-label={t("tools.modeGroup")}>
           <WordLinks items={MODES.map((m) => ({ label: MODE_LABEL[m], current: mode === m, onClick: () => setMode(m) }))} />
         </span>
         <Button busy={busy} disabled={!text.trim()} onClick={() => void submit()}>
-          글로 만들기
+          {t("tools.makePost")}
         </Button>
       </div>
       {made && (
         <p className="t-caption yt-make__done" role="status">
-          맡겼어요 — 「{made}」. 아래 「만드는 중」에 보여요.
+          {t("tools.madeNote", { title: made })}
         </p>
       )}
     </Chapter>
@@ -216,8 +221,9 @@ function Jobs({ jobs, rows, onChanged, onError }: { jobs: VideoJob[]; rows: Vide
       onChanged();
     }
   };
+  const t = useT();
   return (
-    <Chapter small title="만드는 중" meta={[activeJobs(jobs).length ? `${activeJobs(jobs).length}개 진행` : "", jobs.some((j) => j.status === "failed") ? `안 된 것 ${jobs.filter((j) => j.status === "failed").length}` : ""].filter(Boolean).join(" · ")} className="yt-jobs">
+    <Chapter small title={t("tools.jobsTitle")} meta={[activeJobs(jobs).length ? t("tools.jobsActive", { count: activeJobs(jobs).length }) : "", jobs.some((j) => j.status === "failed") ? t("tools.jobsFailed", { count: jobs.filter((j) => j.status === "failed").length }) : ""].filter(Boolean).join(" · ")} className="yt-jobs">
       <ul className="yt-list">
         {jobs.map((j) => (
           <li key={j.videoId} className={`yt-line${j.status === "failed" ? " yt-line--failed" : ""}`}>
@@ -228,10 +234,10 @@ function Jobs({ jobs, rows, onChanged, onError }: { jobs: VideoJob[]; rows: Vide
             <span className="yt-line__main">
               <span className="t-body yt-line__title">{j.title}</span>
               <span className="t-caption yt-line__sub">
-                {j.status === "failed" ? <span className="t-seal">안 됨 · {j.error}</span> : [j.channel, j.status === "queued" ? "차례 기다림" : j.step || "만드는 중", MODE_LABEL[j.mode]].filter(Boolean).join(" · ")}
+                {j.status === "failed" ? <span className="t-seal">{t("tools.failedPrefix")}{j.error}</span> : [j.channel, j.status === "queued" ? t("tools.queued") : j.step || t("tools.making"), MODE_LABEL[j.mode]].filter(Boolean).join(" · ")}
               </span>
             </span>
-            <span className="yt-line__act">{j.status === "failed" ? <WordLink label="다시" seal onClick={() => void retry(j)} /> : <span className="t-caption yt-line__state">{j.status === "running" ? "만드는 중" : "차례"}</span>}</span>
+            <span className="yt-line__act">{j.status === "failed" ? <WordLink label={t("tools.retry")} seal onClick={() => void retry(j)} /> : <span className="t-caption yt-line__state">{j.status === "running" ? t("tools.making") : t("tools.inLine")}</span>}</span>
           </li>
         ))}
       </ul>
@@ -245,7 +251,8 @@ function NewVideos({ data, failed, now, onChanged, onRetry, onError }: { data: V
   const [all, setAll] = useState(false);
   const [checking, setChecking] = useState(false);
   const [asked, setAsked] = useState<Set<string>>(new Set());
-  if (!data) return <Chapter small title="채널 새 영상">{failed ? <WordLinks items={[{ label: "다시 읽기", onClick: onRetry }]} /> : <p className="t-caption yt-wait">불러오는 중…</p>}</Chapter>;
+  const t = useT();
+  if (!data) return <Chapter small title={t("tools.newTitle")}>{failed ? <WordLinks items={[{ label: t("tools.reload"), onClick: onRetry }]} /> : <p className="t-caption yt-wait">{t("tools.loading")}</p>}</Chapter>;
   const fresh = newVideos(data.videos).filter((v) => rowState(v) !== "queued" && rowState(v) !== "running");
   const shown = all ? fresh : fresh.slice(0, NEW_SHOWN);
   const lastRun = data.channels.map((c) => c.lastRunAt).filter((x): x is string => !!x).sort().at(-1);
@@ -274,14 +281,14 @@ function NewVideos({ data, failed, now, onChanged, onRetry, onError }: { data: V
   return (
     <Chapter
       small
-      title="채널 새 영상"
-      meta={[`아직 글이 아닌 것 ${fresh.length}`, lastRun ? `마지막 확인 ${clock(lastRun)}` : ""].filter(Boolean).join(" · ")}
-      link={{ label: checking ? "확인하는 중…" : "지금 확인", onClick: () => void check(), disabled: checking || data.settings.channels.length === 0 }}
+      title={t("tools.newTitle")}
+      meta={[t("tools.notYetPosts", { count: fresh.length }), lastRun ? t("tools.lastChecked", { when: clock(lastRun) }) : ""].filter(Boolean).join(" · ")}
+      link={{ label: checking ? t("tools.checking") : t("tools.checkNow"), onClick: () => void check(), disabled: checking || data.settings.channels.length === 0 }}
       className="yt-new"
     >
-      {errors.length > 0 && <p className="t-caption t-seal yt-note">목록을 못 받은 채널 — {errors.map((e) => data.settings.channels.find((c) => c.id === e.id)?.name).join(", ")}. 다음 시각에 다시 받아요.</p>}
+      {errors.length > 0 && <p className="t-caption t-seal yt-note">{t("tools.fetchErrors", { names: errors.map((e) => data.settings.channels.find((c) => c.id === e.id)?.name).join(", ") })}</p>}
       {fresh.length === 0 ? (
-        <p className="t-caption yt-wait">{data.settings.channels.length ? "받아 둔 새 영상이 모두 글이 됐어요." : "채널을 더하면 새 영상이 여기에 쌓여요."}</p>
+        <p className="t-caption yt-wait">{data.settings.channels.length ? t("tools.allDone") : t("tools.addChannelsHint")}</p>
       ) : (
         <ul className="yt-list">
           {shown.map((v) => (
@@ -292,24 +299,24 @@ function NewVideos({ data, failed, now, onChanged, onRetry, onError }: { data: V
                   {v.title}
                 </a>
                 <span className="t-caption yt-line__sub">
-                  {rowState(v) === "failed" ? <span className="t-seal">안 됨 · {v.job?.error}</span> : [v.channel, durationText(v.duration), seenText(v.seen, now)].filter(Boolean).join(" · ")}
+                  {rowState(v) === "failed" ? <span className="t-seal">{t("tools.failedPrefix")}{v.job?.error}</span> : [v.channel, durationText(v.duration), seenText(v.seen, now)].filter(Boolean).join(" · ")}
                 </span>
               </span>
               <span className="yt-line__act">
                 {asked.has(v.id) ? (
                   <span className="t-caption yt-line__state">
                     <OttoDot state="thinking" size={8} label="" />
-                    맡김
+                    {t("tools.asked")}
                   </span>
                 ) : (
-                  <WordLink label={rowState(v) === "failed" ? "다시" : "글로 만들기"} seal={rowState(v) === "failed"} onClick={() => void write(v.id)} />
+                  <WordLink label={rowState(v) === "failed" ? t("tools.retry") : t("tools.makePost")} seal={rowState(v) === "failed"} onClick={() => void write(v.id)} />
                 )}
               </span>
             </li>
           ))}
         </ul>
       )}
-      {fresh.length > NEW_SHOWN && <WordLinks className="yt-more" items={[{ label: all ? "접기" : `${fresh.length - NEW_SHOWN}개 더 보기`, onClick: () => setAll(!all) }]} />}
+      {fresh.length > NEW_SHOWN && <WordLinks className="yt-more" items={[{ label: all ? t("tools.showLess") : t("tools.showMore", { count: fresh.length - NEW_SHOWN }), onClick: () => setAll(!all) }]} />}
     </Chapter>
   );
 }
@@ -323,28 +330,29 @@ export function Posts({ posts, failed, now, onRetry }: { posts: VideoPostMeta[] 
   const sorted = useMemo(() => [...(posts ?? [])].sort((a, b) => postDate(b).localeCompare(postDate(a)) || a.title.localeCompare(b.title, "ko")), [posts]);
   const hits = needle ? sorted.filter((p) => `${p.title} ${p.sourceTitle} ${p.summary} ${p.group}`.toLowerCase().includes(needle)) : sorted;
   const [from, to] = weekRange(now);
+  const t = useT();
   return (
-    <Chapter small title="쓴 글" meta={posts ? `모두 ${posts.length}편 · 이번 주 ${countBetween(posts, from, to)}편` : undefined} className="yt-posts">
+    <Chapter small title={t("tools.postsTitle")} meta={posts ? t("tools.postsMeta", { count: posts.length, week: countBetween(posts, from, to) }) : undefined} className="yt-posts">
       {!posts ? (
-        failed ? <WordLinks items={[{ label: "다시 읽기", onClick: onRetry }]} /> : <p className="t-caption yt-wait">불러오는 중…</p>
+        failed ? <WordLinks items={[{ label: t("tools.reload"), onClick: onRetry }]} /> : <p className="t-caption yt-wait">{t("tools.loading")}</p>
       ) : posts.length === 0 ? (
-        <EmptyLine sentence="아직 쓴 글이 없어요." sub="위에 유튜브 주소를 붙이면 첫 글을 써요." />
+        <EmptyLine sentence={t("tools.postsEmpty")} sub={t("tools.postsEmptySub")} />
       ) : (
         <>
-          {posts.length > POSTS_SHOWN && <Field label="글 찾기" hideLabel type="search" value={q} onChange={setQ} placeholder="글 찾기" />}
+          {posts.length > POSTS_SHOWN && <Field label={t("tools.findPosts")} hideLabel type="search" value={q} onChange={setQ} placeholder={t("tools.findPosts")} />}
           <ul className="yt-list">
             {hits.slice(0, n).map((p) => (
               <li key={`${p.folder}/${p.file}`} className="yt-line">
                 <Thumb id={p.videoId} href={videoPostHash(p.folder, p.file)} />
                 <a className="yt-line__main yt-line__link" href={videoPostHash(p.folder, p.file)}>
                   <span className="t-body yt-line__title yt-line__title--serif">{p.title}</span>
-                  <span className="t-caption yt-line__sub">{[p.group, dayText(postDate(p)), p.analysis === "video" ? "장면 포함" : ""].filter(Boolean).join(" · ")}</span>
+                  <span className="t-caption yt-line__sub">{[p.group, dayText(postDate(p)), p.analysis === "video" ? t("tools.withScenes") : ""].filter(Boolean).join(" · ")}</span>
                 </a>
               </li>
             ))}
           </ul>
-          {hits.length === 0 && <p className="t-caption yt-wait">「{q.trim()}」 — 맞는 글이 없어요.</p>}
-          {hits.length > n && <WordLinks className="yt-more" items={[{ label: `${Math.min(POSTS_SHOWN, hits.length - n)}편 더 보기`, onClick: () => setN(n + POSTS_SHOWN) }]} />}
+          {hits.length === 0 && <p className="t-caption yt-wait">{t("tools.noMatch", { q: q.trim() })}</p>}
+          {hits.length > n && <WordLinks className="yt-more" items={[{ label: t("tools.morePosts", { count: Math.min(POSTS_SHOWN, hits.length - n) }), onClick: () => setN(n + POSTS_SHOWN) }]} />}
         </>
       )}
     </Chapter>
@@ -377,16 +385,17 @@ function PostReader({ folder, file, meta, onError }: { folder: string; file: str
   const close = () => {
     location.hash = youtubeHash;
   };
+  const t = useT();
   return (
     <ReadingSurface
-      eyebrow={`유튜브 → 글${m?.group ? ` · ${m.group}` : ""}`}
-      title={m?.title ?? (missing ? "글을 찾지 못했어요" : "글 불러오는 중")}
-      meta={m ? [dayText(postDate(m)), m.duration ? `영상 ${durationText(m.duration)}` : "", m.sourceTitle && m.sourceTitle !== m.title ? `원본 「${m.sourceTitle}」` : ""].filter(Boolean).join(" · ") : ""}
+      eyebrow={`${t("tools.ytName")}${m?.group ? ` · ${m.group}` : ""}`}
+      title={m?.title ?? (missing ? t("tools.postMissing") : t("tools.postLoading"))}
+      meta={m ? [dayText(postDate(m)), m.duration ? t("tools.videoLength", { d: durationText(m.duration) }) : "", m.sourceTitle && m.sourceTitle !== m.title ? t("tools.sourceTitle", { title: m.sourceTitle }) : ""].filter(Boolean).join(" · ") : ""}
       md={body ? postBody(body.body) : ""}
-      back="유튜브 → 글"
+      back={t("tools.ytName")}
       imgSrc={(s) => assetSrc(folder, s)}
       onClose={close}
-      actions={m?.url ? <WordLink label="영상" href={m.url} newTab /> : undefined}
+      actions={m?.url ? <WordLink label={t("tools.videoLink")} href={m.url} newTab /> : undefined}
       {...(m?.videoId && thumbSrc(m.videoId) ? { figure: <Thumb id={m.videoId} size="cover" {...(m.url ? { href: m.url, newTab: true } : {})} /> } : {})}
     />
   );
@@ -402,6 +411,7 @@ function Channels({ data, onSaved, onChanged, onError }: { data: VideosData; onS
   const [findErr, setFindErr] = useState<string | null>(null);
   const status = new Map(data.channels.map((c) => [c.id, c]));
   const s = data.settings;
+  const t = useT();
   const save = async (next: VideoSettings, done?: string) => {
     try {
       const r = await api.videoSettings(next);
@@ -421,7 +431,7 @@ function Channels({ data, onSaved, onChanged, onError }: { data: VideosData; onS
     setFindErr(null);
     try {
       const r = await api.videoLookup(adding.trim());
-      if (s.channels.some((c) => c.id === r.channel.id || c.handle.toLowerCase() === r.channel.handle.toLowerCase())) setFindErr("이미 있는 채널이에요");
+      if (s.channels.some((c) => c.id === r.channel.id || c.handle.toLowerCase() === r.channel.handle.toLowerCase())) setFindErr(t("tools.alreadyChannel"));
       else setFound(r);
     } catch (e) {
       setFindErr(errText(e).replace(/\s*\(\d{3}\)$/, ""));
@@ -432,42 +442,42 @@ function Channels({ data, onSaved, onChanged, onError }: { data: VideosData; onS
   return (
     <Chapter
       small
-      title="채널"
-      meta={`${s.channels.length}개 · ${s.paused ? "목록 받기 멈춤" : "정한 시각에 새 영상 목록만 받아요(글은 누른 것만)"}`}
-      link={{ label: s.paused ? "다시 받기" : "멈추기", onClick: () => void save({ ...s, paused: !s.paused }) }}
+      title={t("tools.channelsTitle")}
+      meta={t("tools.channelsMeta", { count: s.channels.length, state: s.paused ? t("tools.channelsPaused") : t("tools.channelsRunning") })}
+      link={{ label: s.paused ? t("tools.resume") : t("tools.pause"), onClick: () => void save({ ...s, paused: !s.paused }) }}
       className="yt-chans"
     >
       <ul className="yt-list">
         {s.channels.map((c) => (
-          <ChannelRow key={c.id} c={c} st={status.get(c.id)} paused={s.paused} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} onSave={async (next) => (await save({ ...s, channels: s.channels.map((x) => (x.id === c.id ? next : x)) }, "채널을 고쳤어요")) && setOpen(null)} onRemove={async () => (await save({ ...s, channels: s.channels.filter((x) => x.id !== c.id) }, `「${c.name}」을 뺐어요`)) && setOpen(null)} />
+          <ChannelRow key={c.id} c={c} st={status.get(c.id)} paused={s.paused} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} onSave={async (next) => (await save({ ...s, channels: s.channels.map((x) => (x.id === c.id ? next : x)) }, t("tools.channelSaved"))) && setOpen(null)} onRemove={async () => (await save({ ...s, channels: s.channels.filter((x) => x.id !== c.id) }, t("tools.channelRemoved", { name: c.name }))) && setOpen(null)} />
         ))}
       </ul>
       <div className="yt-add">
-        <Field label="채널 더하기" hideLabel value={adding} onChange={setAdding} onSubmit={() => void find()} placeholder="채널 더하기 — @핸들 또는 채널 주소" note={findErr ? <span className="t-seal">{findErr}</span> : undefined} />
+        <Field label={t("tools.addChannel")} hideLabel value={adding} onChange={setAdding} onSubmit={() => void find()} placeholder={t("tools.addChannelPlaceholder")} note={findErr ? <span className="t-seal">{findErr}</span> : undefined} />
         {found ? (
           <p className="yt-add__found">
             <span className="t-body">{found.channel.name}</span>
-            <span className="t-caption yt-line__sub"> @{found.channel.handle}{found.latest ? ` · 최근 「${found.latest}」` : ""}</span>
+            <span className="t-caption yt-line__sub"> @{found.channel.handle}{found.latest ? t("tools.latest", { title: found.latest }) : ""}</span>
             <span className="yt-add__acts">
               <WordLinks
                 items={[
                   {
-                    label: "더하기",
+                    label: t("tools.add"),
                     seal: true,
                     onClick: () =>
-                      void save({ ...s, channels: [...s.channels, found.channel] }, `「${found.channel.name}」을 더했어요`).then((ok) => {
+                      void save({ ...s, channels: [...s.channels, found.channel] }, t("tools.channelAdded", { name: found.channel.name })).then((ok) => {
                         if (!ok) return;
                         setFound(null);
                         setAdding("");
                       }),
                   },
-                  { label: "그만", onClick: () => setFound(null) },
+                  { label: t("tools.cancel"), onClick: () => setFound(null) },
                 ]}
               />
             </span>
           </p>
         ) : (
-          adding.trim() && <WordLinks items={[{ label: finding ? "찾는 중…" : "찾기", onClick: () => void find(), disabled: finding }]} />
+          adding.trim() && <WordLinks items={[{ label: finding ? t("tools.finding") : t("tools.find"), onClick: () => void find(), disabled: finding }]} />
         )}
       </div>
     </Chapter>
@@ -475,14 +485,15 @@ function Channels({ data, onSaved, onChanged, onError }: { data: VideosData; onS
 }
 
 function ChannelRow({ c, st, paused, open, onToggle, onSave, onRemove }: { c: VideoChannel; st: VideoChannelStatus | undefined; paused: boolean; open: boolean; onToggle: () => void; onSave: (c: VideoChannel) => void; onRemove: () => void }) {
-  const sub = [c.enabled ? scheduleText(c) : "꺼짐", MODE_LABEL[c.mode], c.enabled && !paused && st?.next ? `다음 ${clock(st.next)}` : ""].filter(Boolean).join(" · ");
+  const t = useT();
+  const sub = [c.enabled ? scheduleText(c) : t("tools.off"), MODE_LABEL[c.mode], c.enabled && !paused && st?.next ? t("tools.nextRun", { when: clock(st.next) }) : ""].filter(Boolean).join(" · ");
   return (
     <li className={`yt-line yt-chan${c.enabled ? "" : " yt-chan--off"}${open ? " yt-chan--open" : ""}`}>
       <button type="button" className="yt-line__main yt-chan__head" aria-expanded={open} onClick={onToggle}>
         <span className="t-body yt-line__title">{c.name}</span>
         <span className="t-caption yt-line__sub">
           {sub}
-          {st?.error ? <span className="t-seal"> · 목록 못 받음</span> : null}
+          {st?.error ? <span className="t-seal">{t("tools.fetchFailed")}</span> : null}
         </span>
       </button>
       {open && <ChannelEdit c={c} st={st} onSave={onSave} onRemove={onRemove} onCancel={onToggle} />}
@@ -494,6 +505,7 @@ export function ChannelEdit({ c, st, onSave, onRemove, onCancel }: { c: VideoCha
   const [d, setD] = useState<VideoChannel>(c);
   const [times, setTimes] = useState(c.times.join(", "));
   const [asking, setAsking] = useState(false);
+  const t = useT();
   const parsed = parseTimes(times);
   const timesBad = !d.every && !(parsed && parsed.length);
   const patch = (p: Partial<VideoChannel>) => setD({ ...d, ...p });
@@ -501,26 +513,26 @@ export function ChannelEdit({ c, st, onSave, onRemove, onCancel }: { c: VideoCha
   return (
     <div className="yt-edit">
       <dl className="yt-edit__grid">
-        <dt className="t-label">받기</dt>
+        <dt className="t-label">{t("tools.fetchLabel")}</dt>
         <dd>
-          <WordLinks items={[{ label: "켬", current: d.enabled, onClick: () => patch({ enabled: true }) }, { label: "끔", current: !d.enabled, onClick: () => patch({ enabled: false }) }]} />
+          <WordLinks items={[{ label: t("tools.on"), current: d.enabled, onClick: () => patch({ enabled: true }) }, { label: t("tools.offShort"), current: !d.enabled, onClick: () => patch({ enabled: false }) }]} />
         </dd>
-        <dt className="t-label">쓰는 법</dt>
+        <dt className="t-label">{t("tools.modeGroup")}</dt>
         <dd>
           <WordLinks items={MODES.map((m) => ({ label: MODE_LABEL[m], current: d.mode === m, onClick: () => patch({ mode: m }) }))} />
           <p className="t-caption yt-edit__hint">{MODE_HINT[d.mode]}</p>
         </dd>
-        <dt className="t-label">얼마마다</dt>
+        <dt className="t-label">{t("tools.howOften")}</dt>
         <dd>
           <WordLinks items={EVERY.map((e) => ({ label: e.label, current: d.every === e.v, onClick: () => patch(e.v ? { every: e.v } : { every: null, times: d.times.length ? d.times : ["06:00"] }) }))} />
-          {!d.every && <Field label="확인 시각" hideLabel value={times} onChange={setTimes} placeholder="06:00, 18:00" note={timesBad ? <span className="t-seal">「06:00, 18:00」 꼴로 적어 주세요</span> : undefined} />}
+          {!d.every && <Field label={t("tools.checkTimes")} hideLabel value={times} onChange={setTimes} placeholder="06:00, 18:00" note={timesBad ? <span className="t-seal">{t("tools.timesFormat")}</span> : undefined} />}
         </dd>
-        <dt className="t-label">요일</dt>
+        <dt className="t-label">{t("tools.days")}</dt>
         <dd>
-          <span className="yt-edit__days" role="group" aria-label="요일">
-            {[...DAYS].map((w, i) => (
+          <span className="yt-edit__days" role="group" aria-label={t("tools.days")}>
+            {weekdayNames().map((w, i) => (
               <WordLink
-                key={w}
+                key={i}
                 label={w}
                 current={d.days.includes(i)}
                 onClick={() => {
@@ -532,15 +544,18 @@ export function ChannelEdit({ c, st, onSave, onRemove, onCancel }: { c: VideoCha
           </span>
         </dd>
       </dl>
-      {st?.lastRunAt && <p className="t-caption yt-edit__hint">마지막 확인 {clock(st.lastRunAt)}{st.error ? ` — ${st.error}` : ""}</p>}
+      {st?.lastRunAt && <p className="t-caption yt-edit__hint">
+          {t("tools.lastChecked", { when: clock(st.lastRunAt) })}
+          {st.error ? ` — ${st.error}` : ""}
+        </p>}
       {asking ? (
-        <WordLinks items={[{ label: `「${c.name}」 빼기`, seal: true, onClick: onRemove }, { label: "그만", onClick: () => setAsking(false) }]} />
+        <WordLinks items={[{ label: t("tools.removeNamed", { name: c.name }), seal: true, onClick: onRemove }, { label: t("tools.cancel"), onClick: () => setAsking(false) }]} />
       ) : (
         <WordLinks
           items={[
-            { label: "저장", seal: true, disabled: !dirty || timesBad, onClick: () => onSave({ ...d, times: d.every ? d.times : parsed! }) },
-            { label: "그만", onClick: onCancel },
-            { label: "빼기", onClick: () => setAsking(true) },
+            { label: t("tools.save"), seal: true, disabled: !dirty || timesBad, onClick: () => onSave({ ...d, times: d.every ? d.times : parsed! }) },
+            { label: t("tools.cancel"), onClick: onCancel },
+            { label: t("tools.remove"), onClick: () => setAsking(true) },
           ]}
         />
       )}

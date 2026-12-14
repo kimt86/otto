@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, call } from "../api.ts";
 import { Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
 import { HEARD_HASH } from "../nav.ts";
+import { t as tr, useT } from "../i18n.ts";
 
 export type MicKind = "glasses" | "phone" | "external";
 export interface MicView {
@@ -42,7 +43,12 @@ export const micsApi = {
 };
 export type MicsApi = typeof micsApi;
 
-export const KIND_LABEL: Record<MicKind, string> = { glasses: "안경", phone: "브라우저", external: "바깥 마이크" };
+// 읽을 때마다 지금 언어(getter)
+export const KIND_LABEL: Record<MicKind, string> = {
+  get glasses() { return tr("heard.micGlasses"); },
+  get phone() { return tr("heard.browser"); },
+  get external() { return tr("heard.micExternal"); },
+};
 
 import { thisMicId } from "../mic-id.ts";
 export { browserName, thisMicId } from "../mic-id.ts";
@@ -52,39 +58,39 @@ export { browserName, thisMicId } from "../mic-id.ts";
 const ago = (iso: string | null, now: number) => {
   if (!iso) return "";
   const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
-  return m < 1 ? "방금" : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
+  return m < 1 ? tr("heard.agoNow") : m < 60 ? tr("heard.agoMins", { n: m }) : m < 1440 ? tr("heard.agoHours", { n: Math.floor(m / 60) }) : tr("heard.agoDays", { n: Math.floor(m / 1440) });
 };
 
 /** 마이크 한 줄 아래 caption: 「안경 · 듣는 중 · 배터리 72%」 */
 export function micLine(m: MicView, now: number): string {
   const kind = KIND_LABEL[m.kind];
-  const bat = m.battery !== null ? `배터리 ${m.battery}%` : "";
+  const bat = m.battery !== null ? tr("heard.battery", { n: m.battery }) : "";
   const st =
     m.state === "heard"
-      ? "듣는 중"
+      ? tr("heard.listening")
       : m.state === "standby"
-        ? "연결됨 · 소리 옴"
+        ? tr("heard.micStandby")
         : m.state === "quiet"
-          ? "연결됨 · 소리 없음"
+          ? tr("heard.micQuiet")
           : m.state === "pending"
-            ? `번호 ${m.code ?? "—"} · 허용을 기다려요`
+            ? tr("heard.micPending", { code: m.code ?? "—" })
             : m.lastSeenAt
-              ? `꺼짐 · ${ago(m.lastSeenAt, now)}`
-              : "아직 연결한 적 없음";
+              ? tr("heard.micOffAgo", { ago: ago(m.lastSeenAt, now) })
+              : tr("heard.neverConnected");
   return [kind, st, bat].filter(Boolean).join(" · ");
 }
 
 /** 듣기 단추 아래 한 줄(쉬는 중) */
 export function micGuide(o: { data: MicsData | null; browserOk: boolean; thisId: string; preview?: boolean }): string {
-  if (o.preview) return "미리 보기예요. 누르면 지어낸 대화가 자막으로 흘러요.";
+  if (o.preview) return tr("heard.guidePreview");
   const ms = o.data?.mics ?? [];
   const pin = o.data?.selection.pinned ?? null;
   const pinned = pin ? ms.find((m) => m.id === pin) : undefined;
-  if (pinned && pinned.id !== o.thisId && !pinned.connected) return `${pinned.name}을(를) 골랐어요. 켜면 바로 그 소리를 들어요.`;
+  if (pinned && pinned.id !== o.thisId && !pinned.connected) return tr("heard.guidePinned", { name: pinned.name });
   const on = ms.find((m) => m.connected && m.id !== o.thisId);
-  if (on) return o.browserOk ? `${on.name}이(가) 연결돼 있어요. 소리가 오면 바로 들어요 — 단추는 이 브라우저 마이크로.` : `${on.name}이(가) 연결돼 있어요. 소리가 오면 바로 들어요.`;
-  if (o.browserOk) return "누르면 이 브라우저 마이크로 들어요. 안경·다른 마이크는 아래에서 이어요.";
-  return "이 브라우저에서는 마이크를 쓸 수 없어요. 아래 「마이크 연결하기」에서 다른 마이크를 이어 주세요.";
+  if (on) return o.browserOk ? tr("heard.guideOnBrowser", { name: on.name }) : tr("heard.guideOn", { name: on.name });
+  if (o.browserOk) return tr("heard.guideBrowser");
+  return tr("heard.guideNoMic");
 }
 
 /** 목록에 「이 브라우저」 줄을 더한다(아직 짝이 없으면 — 누르면 켬). 마이크를 못 쓰는 브라우저면 그대로 */
@@ -103,7 +109,7 @@ export function micSummary(data: MicsData | null, thisName: string, browserOk: b
   const ms = data?.mics ?? [];
   const by = (id: string | null | undefined) => (id ? ms.find((m) => m.id === id && m.state !== "pending") : undefined);
   const m = by(data?.selection.pinned) ?? by(data?.selection.heard) ?? ms.find((x) => x.connected);
-  return { name: m?.name ?? (browserOk ? thisName : "없음"), pending: ms.some((x) => x.state === "pending") };
+  return { name: m?.name ?? (browserOk ? thisName : tr("heard.none")), pending: ms.some((x) => x.state === "pending") };
 }
 
 // ───────── 마이크 줄 ─────────
@@ -132,16 +138,17 @@ export function MicList(p: MicListProps) {
   // 처음엔 한 줄로 접는다(폰에서 마이크 칸이 190pt 를 먹었다). 허용 기다림이 있으면 펼쳐 둔다. 누르면 사용자 뜻대로
   const [toggled, setToggled] = useState<boolean | null>(p.defaultOpen ?? null);
   const open = toggled ?? sum.pending;
+  useT();
   return (
-    <section className={`heard-mics${open ? " is-open" : ""}`} aria-label="마이크" data-block="mics">
+    <section className={`heard-mics${open ? " is-open" : ""}`} aria-label={tr("heard.mic")} data-block="mics">
       <h2 className="heard-mics__title">
         <button type="button" className="heard-mics__sum" aria-expanded={open} aria-controls="heard-mics-body" onClick={() => setToggled(!open)}>
-          <span className="t-label">마이크</span>
+          <span className="t-label">{tr("heard.mic")}</span>
           <span className="t-ui heard-mics__now">
             <span aria-hidden="true">· </span>
             {sum.name}
           </span>
-          {sum.pending && <span className="t-label t-seal heard-mics__wait">허용 기다림</span>}
+          {sum.pending && <span className="t-label t-seal heard-mics__wait">{tr("heard.awaitingApproval")}</span>}
           <span className="heard-mics__chev" aria-hidden="true">
             ›
           </span>
@@ -153,17 +160,17 @@ export function MicList(p: MicListProps) {
         <span className="t-caption heard-mics__mode">
           {pin ? (
             <>
-              고른 것만 듣는 중 · <WordLink label="자동으로" onClick={p.onAuto} />
+              {tr("heard.pinnedOnly")}<WordLink label={tr("heard.auto")} onClick={p.onAuto} />
             </>
           ) : (
-            "자동 · 가장 나중에 켠 마이크"
+            tr("heard.autoMode")
           )}
         </span>
       </div>
       {ms.length === 0 ? (
-        <p className="t-caption heard-mics__empty">아직 연결된 마이크가 없어요.</p>
+        <p className="t-caption heard-mics__empty">{tr("heard.micsEmpty")}</p>
       ) : (
-        <ul className="heard-mics__list" role="radiogroup" aria-label="들을 마이크">
+        <ul className="heard-mics__list" role="radiogroup" aria-label={tr("heard.micToHear")}>
           {ms.map((m) => {
             const mine = m.id === p.thisId;
             const checked = pin ? pin === m.id : heard === m.id;
@@ -175,7 +182,7 @@ export function MicList(p: MicListProps) {
                     <span className="t-ui heard-mic__name">{m.name}</span>
                     <span className="t-caption heard-mic__line">{micLine(m, p.now)}</span>
                   </span>
-                  <WordLink label="허용" seal disabled={p.busy === m.id} onClick={() => p.onApprove(m)} ariaLabel={`${m.name} 연결 허용`} />
+                  <WordLink label={tr("heard.approve")} seal disabled={p.busy === m.id} onClick={() => p.onApprove(m)} ariaLabel={tr("heard.approveName", { name: m.name })} />
                 </li>
               );
             return (
@@ -185,19 +192,19 @@ export function MicList(p: MicListProps) {
                   <span className="heard-mic__text">
                     <span className="t-ui heard-mic__name">
                       {m.name}
-                      {mine && <span className="t-caption heard-mic__mine"> · 이 브라우저</span>}
+                      {mine && <span className="t-caption heard-mic__mine">{tr("heard.thisBrowserTail")}</span>}
                     </span>
-                    <span className="t-caption heard-mic__line">{mine && !m.connected ? "브라우저 · 누르면 이 마이크로 들어요" : micLine(m, p.now)}</span>
+                    <span className="t-caption heard-mic__line">{mine && !m.connected ? tr("heard.browserTapToUse") : micLine(m, p.now)}</span>
                   </span>
                   {/* 듣는 줄은 인주 점과 caption 「듣는 중」으로 — 오른쪽 낱말은 고른 상태(자동 아님)일 때만 */}
-                  {pin === m.id && <span className="t-label heard-mic__chosen">고름</span>}
+                  {pin === m.id && <span className="t-label heard-mic__chosen">{tr("heard.chosen")}</span>}
                 </button>
               </li>
             );
           })}
         </ul>
       )}
-      <WordLinks className="heard-mics__foot" items={[{ label: "마이크 연결하기", onClick: p.onConnect }]} />
+      <WordLinks className="heard-mics__foot" items={[{ label: tr("heard.connectMic"), onClick: p.onConnect }]} />
       </div>
       )}
     </section>
@@ -257,68 +264,69 @@ export function ConnectBody(p: ConnectBodyProps) {
   const pending = ms.filter((m) => m.state === "pending");
   const paired = ms.filter((m) => m.state !== "pending");
   const url = `${p.origin}/${HEARD_HASH}`;
+  useT();
   return (
     <div className="heard-set heard-connect">
-      <p className="t-body heard-connect__lede">어떤 마이크든 연결하면 받아쓰기·대화 정리·힌트·기록은 똑같이 돌아요. 안경만 안경 화면(HUD)이 더 있어요.</p>
+      <p className="t-body heard-connect__lede">{tr("heard.connectLede")}</p>
 
       {pending.length > 0 && (
-        <section className="heard-set__part" aria-label="기다리는 연결" data-part="pending">
-          <h3 className="t-label heard-set__head">기다리는 연결</h3>
+        <section className="heard-set__part" aria-label={tr("heard.pendingConnections")} data-part="pending">
+          <h3 className="t-label heard-set__head">{tr("heard.pendingConnections")}</h3>
           {pending.map((m) => (
             <div key={m.id} className="heard-set__row heard-set__row--seal" data-pending={m.id}>
               <span className="heard-set__name">
                 <span className="t-body-strong">{m.name}</span>
                 <span className="t-caption">
-                  {KIND_LABEL[m.kind]} · 번호 {m.code} · {ago(m.requestedAt ?? null, p.now)}
+                  {KIND_LABEL[m.kind]} · {tr("heard.pairCode", { code: m.code ?? "", ago: ago(m.requestedAt ?? null, p.now) })}
                 </span>
               </span>
-              <WordLink label="허용" seal disabled={p.busy === m.id} onClick={() => p.onApprove(m)} ariaLabel={`${m.name} 연결 허용`} />
+              <WordLink label={tr("heard.approve")} seal disabled={p.busy === m.id} onClick={() => p.onApprove(m)} ariaLabel={tr("heard.approveName", { name: m.name })} />
             </div>
           ))}
-          <p className="t-caption heard-set__foot">기기에 뜬 번호와 같은지 보고 허용하세요. 알림의 「허용」 단추도 같은 일을 해요.</p>
+          <p className="t-caption heard-set__foot">{tr("heard.pendingFoot")}</p>
         </section>
       )}
 
-      <section className="heard-set__part" aria-label="연결하는 법" data-part="how">
-        <h3 className="t-label heard-set__head">연결하는 법</h3>
+      <section className="heard-set__part" aria-label={tr("heard.howToConnect")} data-part="how">
+        <h3 className="t-label heard-set__head">{tr("heard.howToConnect")}</h3>
         <ol className="heard-connect__ways">
           <li className="heard-connect__way" data-way="glasses">
-            <span className="t-body-strong">안경(Even G2)</span>
-            <span className="t-body">폰의 Even 앱에서 OTTO 를 설치하고 연다 → 안경에 네 자리 번호가 뜬다 → 위 「기다리는 연결」이나 알림에서 허용.</span>
-            <span className="t-caption">한 번 허용하면 다음부터는 OTTO 를 열기만 하면 이어져요.</span>
+            <span className="t-body-strong">{tr("heard.wayGlasses")}</span>
+            <span className="t-body">{tr("heard.wayGlassesSteps")}</span>
+            <span className="t-caption">{tr("heard.wayGlassesNote")}</span>
           </li>
           <li className="heard-connect__way" data-way="browser">
-            <span className="t-body-strong">폰 · 다른 컴퓨터의 브라우저</span>
-            <span className="t-body">그 기기에서 이 주소를 열고(로그인) 들은 것의 「듣기」를 누른 뒤 마이크를 허용.</span>
+            <span className="t-body-strong">{tr("heard.wayBrowser")}</span>
+            <span className="t-body">{tr("heard.wayBrowserSteps")}</span>
             <span className="heard-connect__copy">
               <code className="heard-connect__code">{url}</code>
-              <WordLink label="주소 복사" onClick={() => p.onCopy(url)} />
+              <WordLink label={tr("heard.copyUrl")} onClick={() => p.onCopy(url)} />
             </span>
-            <span className="t-caption">로그인이 곧 인증이라 번호가 없어요. 브라우저마다 따로 목록에 생겨요.</span>
+            <span className="t-caption">{tr("heard.wayBrowserNote")}</span>
           </li>
           <li className="heard-connect__way" data-way="external">
-            <span className="t-body-strong">바깥 마이크(컴퓨터에 꽂은 마이크·녹음 도구)</span>
-            <span className="t-body">저장소의 docs/external-mic/otto-mic.mjs 를 그 컴퓨터에서 실행 → 터미널에 네 자리 번호 → 여기서 허용.</span>
+            <span className="t-body-strong">{tr("heard.wayExternal")}</span>
+            <span className="t-body">{tr("heard.wayExternalSteps")}</span>
             <span className="heard-connect__copy">
               <code className="heard-connect__code">{EXT_COMMAND}</code>
-              <WordLink label="명령 복사" onClick={() => p.onCopy(EXT_COMMAND)} />
+              <WordLink label={tr("heard.copyCommand")} onClick={() => p.onCopy(EXT_COMMAND)} />
             </span>
           </li>
         </ol>
       </section>
 
-      <section className="heard-set__part" aria-label="연결된 마이크" data-part="paired">
-        <h3 className="t-label heard-set__head">연결된 마이크</h3>
-        {paired.length === 0 && <p className="t-caption heard-set__quiet">아직 없어요.</p>}
+      <section className="heard-set__part" aria-label={tr("heard.pairedMics")} data-part="paired">
+        <h3 className="t-label heard-set__head">{tr("heard.pairedMics")}</h3>
+        {paired.length === 0 && <p className="t-caption heard-set__quiet">{tr("heard.noneYet")}</p>}
         {paired.map((m) => (
           <div key={m.id} className="heard-set__row" data-paired={m.id}>
             {p.editing?.id === m.id ? (
               <span className="heard-connect__edit">
-                <Field label={`${m.name} 이름`} hideLabel value={p.editing.name} autoFocus onChange={(v) => p.onEdit({ id: m.id, name: v })} onSubmit={(v) => p.onRename(m.id, v)} />
+                <Field label={tr("heard.micNameLabel", { name: m.name })} hideLabel value={p.editing.name} autoFocus onChange={(v) => p.onEdit({ id: m.id, name: v })} onSubmit={(v) => p.onRename(m.id, v)} />
                 <WordLinks
                   items={[
-                    { label: "저장", seal: true, onClick: () => p.onRename(m.id, p.editing!.name) },
-                    { label: "그만", onClick: () => p.onEdit(null) },
+                    { label: tr("heard.save"), seal: true, onClick: () => p.onRename(m.id, p.editing!.name) },
+                    { label: tr("heard.never"), onClick: () => p.onEdit(null) },
                   ]}
                 />
               </span>
@@ -327,7 +335,7 @@ export function ConnectBody(p: ConnectBodyProps) {
                 <span className="heard-set__name">
                   <span className="t-body">
                     {m.name}
-                    {m.id === p.thisId ? " · 이 브라우저" : ""}
+                    {m.id === p.thisId ? tr("heard.thisBrowserTail") : ""}
                   </span>
                   <span className="t-caption">{micLine(m, p.now)}</span>
                 </span>
@@ -335,15 +343,15 @@ export function ConnectBody(p: ConnectBodyProps) {
                   {p.confirming === m.id ? (
                     <WordLinks
                       items={[
-                        { label: "끊기", seal: true, onClick: () => p.onRevoke(m) },
-                        { label: "그만", onClick: () => p.onAskRevoke(null) },
+                        { label: tr("heard.disconnect"), seal: true, onClick: () => p.onRevoke(m) },
+                        { label: tr("heard.never"), onClick: () => p.onAskRevoke(null) },
                       ]}
                     />
                   ) : (
                     <WordLinks
                       items={[
-                        { label: "이름", onClick: () => p.onEdit({ id: m.id, name: m.name }), ariaLabel: `${m.name} 이름 바꾸기` },
-                        { label: "끊기", onClick: () => p.onAskRevoke(m.id), ariaLabel: `${m.name} 끊기` },
+                        { label: tr("heard.rename"), onClick: () => p.onEdit({ id: m.id, name: m.name }), ariaLabel: tr("heard.renameName", { name: m.name }) },
+                        { label: tr("heard.disconnect"), onClick: () => p.onAskRevoke(m.id), ariaLabel: tr("heard.disconnectName", { name: m.name }) },
                       ]}
                     />
                   )}
@@ -352,7 +360,7 @@ export function ConnectBody(p: ConnectBodyProps) {
             )}
           </div>
         ))}
-        {paired.length > 0 && <p className="t-caption heard-set__foot">끊은 마이크는 다시 연결할 때 번호부터 새로 받아요(브라우저는 「듣기」를 누르면 다시 생겨요).</p>}
+        {paired.length > 0 && <p className="t-caption heard-set__foot">{tr("heard.pairedFoot")}</p>}
       </section>
     </div>
   );
@@ -364,6 +372,7 @@ export function MicConnect({ open, onClose, data, reload, onError }: { open: boo
   const [confirming, setConfirming] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  useT();
   const run = (id: string, f: () => Promise<unknown>) => {
     setBusy(id);
     void f()
@@ -372,7 +381,7 @@ export function MicConnect({ open, onClose, data, reload, onError }: { open: boo
       .finally(() => setBusy(null));
   };
   return (
-    <Sheet open={open} onClose={onClose} title="마이크 연결하기" detent="full">
+    <Sheet open={open} onClose={onClose} title={tr("heard.connectMic")} detent="full">
       <ConnectBody
         data={data}
         now={Date.now()}
@@ -401,7 +410,7 @@ export function MicConnect({ open, onClose, data, reload, onError }: { open: boo
       />
       {copied && (
         <p className="t-caption heard-connect__copied" role="status">
-          복사했어요.
+          {tr("heard.copied")}
         </p>
       )}
     </Sheet>

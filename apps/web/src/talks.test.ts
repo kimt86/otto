@@ -26,8 +26,8 @@ describe("날짜 글", () => {
     expect(dayShort("2027-01-24")).toBe("1/24(일)");
     expect(dayTitle("2026-10-26")).toBe("10월 26일 월요일");
     expect(dayTitle("2026-10-24")).toBe("10월 24일 토요일");
-    expect(dayRel("2026-10-24", NOW)).toBe("오늘");
-    expect(dayRel("2026-10-23", NOW)).toBe("어제");
+    expect(dayRel("2026-10-24", NOW)).toBe("today");
+    expect(dayRel("2026-10-23", NOW)).toBe("yesterday");
     expect(dayRel("2026-10-20", NOW)).toBeNull();
     expect(isDay("2026-10-26")).toBe(true);
     expect(isDay("2026-10")).toBe(false);
@@ -38,10 +38,10 @@ describe("날짜 글", () => {
 
 describe("첫 문장(talksSay — 코드가 만든다)", () => {
   it("오늘·어제·다른 날, 0개", () => {
-    expect(sayText(talksSay({ date: "2026-10-24", rel: "오늘", count: 5 }))).toBe("오늘 대화 5개를 들었습니다.");
-    expect(talksSay({ date: "2026-10-24", rel: "오늘", count: 5 })[1]).toEqual({ text: "5개", tone: "accent" });
-    expect(sayText(talksSay({ date: "2026-10-24", rel: "오늘", count: 0 }))).toBe("오늘은 아직 들은 대화가 없습니다.");
-    expect(sayText(talksSay({ date: "2026-10-23", rel: "어제", count: 1 }))).toBe("어제 대화 1개를 들었습니다.");
+    expect(sayText(talksSay({ date: "2026-10-24", rel: "today", count: 5 }))).toBe("오늘 대화 5개를 들었습니다.");
+    expect(talksSay({ date: "2026-10-24", rel: "today", count: 5 })[1]).toEqual({ text: "5개", tone: "accent" });
+    expect(sayText(talksSay({ date: "2026-10-24", rel: "today", count: 0 }))).toBe("오늘은 아직 들은 대화가 없습니다.");
+    expect(sayText(talksSay({ date: "2026-10-23", rel: "yesterday", count: 1 }))).toBe("어제 대화 1개를 들었습니다.");
     expect(sayText(talksSay({ date: "2026-10-20", rel: null, count: 2 }))).toBe("10월 20일 화요일에 대화 2개를 들었습니다.");
     expect(sayText(talksSay({ date: "2026-10-20", rel: null, count: 0 }))).toBe("10월 20일 화요일에는 들은 대화가 없습니다.");
   });

@@ -13,22 +13,25 @@ import { SessionsContext, STATE } from "./sessions.tsx";
 import { Button } from "./ui/button.tsx";
 import { Icon } from "./ui/icon.tsx";
 import { DictateButton } from "./dictate-button.tsx";
+import { useT } from "./i18n.ts";
 
-const HERO_CHIPS = ["오늘 일정", "메일 확인", "할 일 정리"].map((t) => SUGGESTIONS.find((s) => s.title === t)!);
+/** 홈 입력칸 아래 빠른 부탁: 오늘 일정·메일 확인·할 일 정리(SUGGESTIONS 의 0·3·2번 — 이름이 언어마다 달라 자리로 고른다) */
+const heroChips = () => [0, 3, 2].map((i) => SUGGESTIONS[i]!);
 
 const fullTime = (iso: string) => new Date(iso).toLocaleString("ko-KR");
 
 export function Suggestions({ onPick, onBriefing, className }: { onPick: (text: string) => void; onBriefing?: (() => void) | undefined; className?: string }) {
+  const t = useT();
   return (
-    <div className={`mo-suggest${className ? ` ${className}` : ""}`} role="group" aria-label="예시">
+    <div className={`mo-suggest${className ? ` ${className}` : ""}`} role="group" aria-label={t("otto.examples")}>
       {onBriefing && (
-        <button type="button" className="mo-suggest__chip" onClick={onBriefing} title="지금 브리핑 받기(일정·할 일·프로젝트·사용자 필요)">
+        <button type="button" className="mo-suggest__chip" onClick={onBriefing} title={t("otto.briefingNow")}>
           <Icon name={BRIEFING_CHIP.icon} size={15} />
           {BRIEFING_CHIP.title}
         </button>
       )}
       {SUGGESTIONS.map((s) => (
-        <button key={s.title} type="button" className="mo-suggest__chip" onClick={() => onPick(s.text)} title={`입력칸에 「${s.text}」`}>
+        <button key={s.title} type="button" className="mo-suggest__chip" onClick={() => onPick(s.text)} title={t("otto.fillInput", { text: s.text })}>
           <Icon name={s.icon} size={15} />
           {s.title}
         </button>
@@ -55,6 +58,7 @@ const isProject = (t: SendTarget | ProjectTarget): t is ProjectTarget => !("sess
 
 /** 사용자가 보낸 글: 글(있으면) + 붙인 파일(사진은 작은 그림 — 누르면 원본, 나머지는 이름 칩 — 누르면 내려받기) */
 export function UserMessage({ m }: { m: Message }) {
+  const t = useT();
   const files = sentAttachments(m);
   if (files.length === 0)
     return (
@@ -65,7 +69,7 @@ export function UserMessage({ m }: { m: Message }) {
   return (
     <MeBubble at={m.createdAt} title={fullTime(m.createdAt)} className="msg-me msg--files">
       {m.content && <p className="msg__text">{m.content}</p>}
-      <ul className="msg__atts" aria-label="붙인 파일">
+      <ul className="msg__atts" aria-label={t("otto.attached")}>
         {files.map((f) => (
           <li key={f.href}>
             {f.kind === "image" ? (
@@ -149,6 +153,7 @@ export function Composer({
   /** 입력칸 바로 위 띠(홈 「프로젝트에 시키기」 — 고른 세션·남은 초·후보) */
   banner?: ReactNode;
 }) {
+  const t = useT();
   const [text, setText] = useDraft(draftKey);
   const ref = useRef<HTMLTextAreaElement>(null);
   const sessions = useContext(SessionsContext);
@@ -164,9 +169,9 @@ export function Composer({
   const [target, setTargetState] = useState<SendTarget | null>(null);
   const [project, setProjectState] = useState<ProjectTarget | null>(null);
   /** 세션과 프로젝트는 하나만 — 하나를 고르면 다른 하나는 지운다 */
-  const setTarget = (t: SendTarget | null) => {
-    setTargetState(t);
-    if (t) setProjectState(null);
+  const setTarget = (x: SendTarget | null) => {
+    setTargetState(x);
+    if (x) setProjectState(null);
   };
   const setProject = (p: ProjectTarget | null) => {
     setProjectState(p);
@@ -183,7 +188,7 @@ export function Composer({
   const addFiles = async (files: File[]) => {
     if (!attach || files.length === 0) return;
     if (target || project) {
-      setError(target ? "세션에 바로 보낼 때는 첨부를 붙일 수 없습니다" : "프로젝트에 시킬 때는 첨부를 붙일 수 없습니다");
+      setError(target ? t("otto.noAttachSession") : t("otto.noAttachProject"));
       return;
     }
     const plan = planOttoAttach(files, attsRef.current);
@@ -200,8 +205,8 @@ export function Composer({
     }
     setReading(false);
   };
-  const fill = (t: string, to?: SendTarget | ProjectTarget) => {
-    setText(t);
+  const fill = (value: string, to?: SendTarget | ProjectTarget) => {
+    setText(value);
     setPick(null);
     if (to && (isProject(to) ? onSendProject : onSendTo)) {
       if (isProject(to)) setProject(to);
@@ -215,7 +220,7 @@ export function Composer({
     // 이미 초점이 있었으면 focus 이벤트가 안 온다 — 직접
     onFocus();
     // 커서는 글 끝에
-    requestAnimationFrame(() => el.setSelectionRange(t.length, t.length));
+    requestAnimationFrame(() => el.setSelectionRange(value.length, value.length));
   };
   handle.current = {
     fill,
@@ -291,47 +296,47 @@ export function Composer({
   };
 
   const submit = async () => {
-    const t = text.trim();
-    if (disabled && onSteer && t && !sending && !reading) {
-      onSteer(t);
+    const msg = text.trim();
+    if (disabled && onSteer && msg && !sending && !reading) {
+      onSteer(msg);
       setText("");
       setError(null);
       return;
     }
-    if ((!t && atts.length === 0) || disabled || sending || reading) return;
+    if ((!msg && atts.length === 0) || disabled || sending || reading) return;
     setPick(null);
     if (project && onSendProject) {
-      if (!t) return;
+      if (!msg) return;
       if (atts.length) {
-        setError("프로젝트에 시킬 때는 첨부를 붙일 수 없습니다 — 첨부를 빼거나 프로젝트를 지우세요");
+        setError(t("otto.noAttachProjectLong"));
         return;
       }
       // 세션 고르기·보내기는 받는 쪽(홈)이 — 취소·실패면 fill 로 글과 프로젝트를 돌려준다
       setText("");
       setError(null);
       setProject(null);
-      onSendProject(project, t);
+      onSendProject(project, msg);
       return;
     }
     if (target && onSendTo) {
-      if (!t) return;
+      if (!msg) return;
       if (atts.length) {
-        setError("세션에 바로 보낼 때는 첨부를 붙일 수 없습니다 — 첨부를 빼거나 보낼 세션을 지우세요");
+        setError(t("otto.noAttachSessionLong"));
         return;
       }
       setSending(true);
       setText("");
       setError(null);
-      const err = await onSendTo(target, t).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+      const err = await onSendTo(target, msg).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
       setSending(false);
       if (err) {
         // 보내지 못했으면 글을 돌려준다(다시 고쳐 보내게)
-        setText((now) => (now ? now : t));
+        setText((now) => (now ? now : msg));
         setError(err);
       } else setTarget(null);
       return;
     }
-    onSend(t, atts.map((a) => a.send));
+    onSend(msg, atts.map((a) => a.send));
     setText("");
     setAtts([]);
     setError(null);
@@ -339,13 +344,13 @@ export function Composer({
 
   const sendButton = disabled && onSteer ? (
     <>
-      <Button variant="secondary" icon="stop" title="멈추기" className="composer__btn" onClick={onStop} />
-      <Button type="submit" variant="primary" icon="up" title="끼어들어 말하기" className="composer__btn" disabled={!text.trim()} />
+      <Button variant="secondary" icon="stop" title={t("otto.stop")} className="composer__btn" onClick={onStop} />
+      <Button type="submit" variant="primary" icon="up" title={t("otto.steer")} className="composer__btn" disabled={!text.trim()} />
     </>
   ) : disabled ? (
-    <Button variant="secondary" icon="stop" title="멈추기" className="composer__btn" onClick={onStop} />
+    <Button variant="secondary" icon="stop" title={t("otto.stop")} className="composer__btn" onClick={onStop} />
   ) : (
-    <Button type="submit" variant="primary" icon="up" title={target ? `${target.name} 에 보내기` : project ? `${project.name} 프로젝트에 시키기` : "보내기"} className="composer__btn" disabled={(!text.trim() && atts.length === 0) || sending || reading} busy={sending || reading} />
+    <Button type="submit" variant="primary" icon="up" title={target ? t("otto.sendTo", { name: target.name }) : project ? t("otto.sendProject", { name: project.name }) : t("otto.send")} className="composer__btn" disabled={(!text.trim() && atts.length === 0) || sending || reading} busy={sending || reading} />
   );
 
   return (
@@ -369,9 +374,9 @@ export function Composer({
       {banner}
       {suggest && !text && !disabled && !target && !project && <Suggestions onPick={fill} onBriefing={onBriefing} className="mo-suggest--composer" />}
       {listOpen && pick?.kind === "#" && (
-        <div className="composer__pick" role="listbox" id="composer-pick" aria-label="시킬 프로젝트">
+        <div className="composer__pick" role="listbox" id="composer-pick" aria-label={t("otto.pickProject")}>
           {projChoices.length === 0 ? (
-            <p className="composer__pick-none">{pick.query ? `「${pick.query}」에 맞는 프로젝트가 없습니다` : "홈에 보이는 프로젝트가 없습니다"}</p>
+            <p className="composer__pick-none">{pick.query ? t("otto.noProjectMatch", { query: pick.query }) : t("otto.noProjects")}</p>
           ) : (
             projChoices.map((p, i) => (
               <button
@@ -386,16 +391,16 @@ export function Composer({
               >
                 <Icon name="folder" size={15} />
                 <span className="composer__opt-name">{p.name}</span>
-                <span className="composer__opt-state">프로젝트</span>
+                <span className="composer__opt-state">{t("otto.project")}</span>
               </button>
             ))
           )}
         </div>
       )}
       {listOpen && pick?.kind === "@" && (
-        <div className="composer__pick" role="listbox" id="composer-pick" aria-label="보낼 Claude Code 세션">
+        <div className="composer__pick" role="listbox" id="composer-pick" aria-label={t("otto.pickSession")}>
           {choices.length === 0 ? (
-            <p className="composer__pick-none">{pick!.query ? `「${pick!.query}」에 맞는 세션이 없습니다` : "보낼 수 있는 세션이 없습니다(살아 있고 herdr 안에서 도는 세션만)"}</p>
+            <p className="composer__pick-none">{pick!.query ? t("otto.noSessionMatch", { query: pick!.query }) : t("otto.noSessions")}</p>
           ) : (
             choices.map((s, i) => (
               <button
@@ -420,12 +425,12 @@ export function Composer({
       {project && (
         <div className="composer__target composer__target--project">
           <Icon name="folder" size={15} />
-          <span className="composer__target-name">{project.name} 프로젝트 — OTTO 가 세션을 고릅니다</span>
+          <span className="composer__target-name">{t("otto.projectTarget", { name: project.name })}</span>
           <Button
             variant="ghost"
             size="sm"
             icon="x"
-            title="프로젝트 지우기(OTTO 에게 말하기로)"
+            title={t("otto.clearProject")}
             className="composer__target-x"
             onClick={() => {
               setProject(null);
@@ -438,12 +443,12 @@ export function Composer({
       {target && (
         <div className="composer__target">
           <Icon name="terminal" size={15} />
-          <span className="composer__target-name">→ {target.name} 에 바로 보냄</span>
+          <span className="composer__target-name">{t("otto.sessionTarget", { name: target.name })}</span>
           <Button
             variant="ghost"
             size="sm"
             icon="x"
-            title="보낼 세션 지우기(OTTO 에게 말하기로)"
+            title={t("otto.clearSession")}
             className="composer__target-x"
             onClick={() => {
               setTarget(null);
@@ -460,7 +465,7 @@ export function Composer({
         </p>
       )}
       {atts.length > 0 && (
-        <ul className="composer__atts" aria-label="붙인 파일">
+        <ul className="composer__atts" aria-label={t("otto.attached")}>
           {atts.map((a) => (
             <li key={a.id} className={`composer__att${a.preview ? " composer__att--img" : ""}`}>
               {a.preview ? <img src={a.preview} alt="" /> : <span className="composer__att-ext">{a.send.kind === "pdf" ? "PDF" : extOf(a.send.name)}</span>}
@@ -468,7 +473,7 @@ export function Composer({
                 {middleEllipsis(a.send.name, 22)}
               </span>
               <span className="composer__att-size">{formatSize(a.bytes)}</span>
-              <button type="button" className="composer__att-x" onClick={() => setAtts((xs) => xs.filter((x) => x.id !== a.id))} aria-label={`${a.send.name} 빼기`} title="빼기">
+              <button type="button" className="composer__att-x" onClick={() => setAtts((xs) => xs.filter((x) => x.id !== a.id))} aria-label={t("otto.removeAttach", { name: a.send.name })} title={t("otto.remove")}>
                 <Icon name="x" size={14} />
               </button>
             </li>
@@ -478,7 +483,7 @@ export function Composer({
       <div className="composer__box">
         {attach && (
           <>
-            <button type="button" className="composer__clip" onClick={() => fileRef.current?.click()} disabled={disabled} aria-label="파일 붙이기(사진, PDF, 글 파일)" title="파일 붙이기(사진, PDF, 글 파일) — 붙여넣기·끌어다 놓기도 됩니다">
+            <button type="button" className="composer__clip" onClick={() => fileRef.current?.click()} disabled={disabled} aria-label={t("otto.attachFiles")} title={t("otto.attachFilesLong")}>
               <Icon name="paperclip" size={18} />
             </button>
             <input
@@ -498,7 +503,7 @@ export function Composer({
           ref={ref}
           rows={1}
           value={text}
-          placeholder={placeholder ?? (target ? `${target.name} 에 보낼 글` : project ? `${project.name} 프로젝트에 시킬 글` : onSendTo ? (home ? (canHash ? "OTTO 에게 말하기 — 「@세션」·「#프로젝트」에 시키기" : "OTTO 에게 말하기 — 「@세션」으로 세션에 바로 보내기") : "OTTO 에게 말하기, @ 로 세션에 보내기") : "OTTO 에게 말하기")}
+          placeholder={placeholder ?? (target ? t("otto.phSession", { name: target.name }) : project ? t("otto.phProject", { name: project.name }) : onSendTo ? (home ? (canHash ? t("otto.phHomeHash") : t("otto.phHomeAt")) : t("otto.phAt")) : t("otto.ph"))}
           onChange={(e) => {
             setText(e.target.value);
             if (error) setError(null);
@@ -560,14 +565,14 @@ export function Composer({
               void submit();
             }
           }}
-          aria-label="메시지"
+          aria-label={t("otto.message")}
           aria-autocomplete={onSendTo || canHash ? "list" : undefined}
           aria-expanded={onSendTo || canHash ? listOpen : undefined}
           aria-controls={listOpen ? "composer-pick" : undefined}
           aria-activedescendant={listOpen && count > at ? `composer-pick-${at}` : undefined}
         />
         {home && onSearch && keyLabel && !text && (
-          <button type="button" className="composer__kbd" onClick={onSearch} title={`찾아 가기 (${keyLabel})`} aria-label={`찾아 가기 (${keyLabel})`} aria-haspopup="dialog">
+          <button type="button" className="composer__kbd" onClick={onSearch} title={t("otto.findKey", { key: keyLabel })} aria-label={t("otto.findKey", { key: keyLabel })} aria-haspopup="dialog">
             {keyLabel}
           </button>
         )}
@@ -575,16 +580,16 @@ export function Composer({
         {sendButton}
       </div>
       {home ? (
-        <div className="composer__chips" role="group" aria-label="빠른 부탁">
-          {HERO_CHIPS.map((c) => (
-            <button key={c.title} type="button" className="composer__chip" onClick={() => fill(c.text)} title={`입력칸에 「${c.text}」`}>
+        <div className="composer__chips" role="group" aria-label={t("otto.quickAsks")}>
+          {heroChips().map((c) => (
+            <button key={c.title} type="button" className="composer__chip" onClick={() => fill(c.text)} title={t("otto.fillInput", { text: c.text })}>
               {c.title}
             </button>
           ))}
         </div>
       ) : (
         <p className="composer__hint" aria-hidden="true">
-          <kbd className="d-kbd">Enter</kbd> 보내기, <kbd className="d-kbd">Shift</kbd>+<kbd className="d-kbd">Enter</kbd> 줄바꿈{onSendTo ? <>, <kbd className="d-kbd">@</kbd> 세션에 보내기</> : null}
+          <kbd className="d-kbd">Enter</kbd> {t("otto.hintSend")}, <kbd className="d-kbd">Shift</kbd>+<kbd className="d-kbd">Enter</kbd> {t("otto.hintNewline")}{onSendTo ? <>, <kbd className="d-kbd">@</kbd> {t("otto.hintAt")}</> : null}
         </p>
       )}
     </form>

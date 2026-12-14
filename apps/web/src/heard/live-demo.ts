@@ -10,23 +10,26 @@ import type { Candidate } from "../candidates/candidates-api.ts";
 import type { LiveCaption, LiveDevice, LiveSnapshot, LiveState } from "../g2-live.ts";
 import type { CommandRunView } from "./commands.tsx";
 import type { HeardAction } from "./heard-home-model.ts";
+import { t as tr } from "../i18n.ts";
 
 export const DEMO_DEVICE = "demo-glasses";
 export const DEMO_GROUP = 990_001;
 
-/** 지어낸 회의 한 토막: [화자, 문장, 번역(외국어일 때)] */
-export const DEMO_LINES: [string, string][] = [
-  ["1", "그럼 이번 분기 목표부터 다시 볼까요."],
-  ["2", "들은 것 화면은 자막을 크게, 나머지는 아래로 내리는 쪽이 좋겠어요."],
-  ["1", "맞아요. 말하는 동안에는 글자만 보이면 돼요."],
-  ["3", "요점은 옆에 조용히 쌓이고, 끝나면 한 장으로 정리되고요."],
-  ["2", "명령은 영수증처럼 한 줄로 남기면 되돌리기도 쉽고요."],
-  ["1", "좋아요. 금요일까지 시안 하나 더 만들어 볼게요."],
-  ["3", "그 전에 목요일 오후에 한 번 짧게 맞춰 봐요."],
-  ["1", "목요일 세 시 괜찮아요. 회의실은 제가 잡을게요."],
-  ["2", "그럼 오늘 정한 건 메모로 남겨 둘게요."],
-  ["3", "고마워요. 다음엔 숫자 요약 칸도 같이 봐요."],
-];
+/** 지어낸 회의 한 토막: [화자, 문장] — 문장은 지금 언어(글 묶음 heard.demoLine1~10) */
+export function demoLines(): [string, string][] {
+  return [
+    ["1", tr("heard.demoLine1")],
+    ["2", tr("heard.demoLine2")],
+    ["1", tr("heard.demoLine3")],
+    ["3", tr("heard.demoLine4")],
+    ["2", tr("heard.demoLine5")],
+    ["1", tr("heard.demoLine6")],
+    ["3", tr("heard.demoLine7")],
+    ["1", tr("heard.demoLine8")],
+    ["2", tr("heard.demoLine9")],
+    ["3", tr("heard.demoLine10")],
+  ];
+}
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -34,14 +37,16 @@ const iso = (ms: number) => new Date(ms).toISOString();
 export const DEMO_TALK_MIN = 23;
 
 export function demoCaption(i: number, startMs: number): LiveCaption {
-  const [speaker, text] = DEMO_LINES[i % DEMO_LINES.length]!;
+  const lines = demoLines();
+  const [speaker, text] = lines[i % lines.length]!;
   const at = startMs + i * 4_000;
   return { id: 1_000 + i, at: iso(at), endAt: iso(at + 3_500), text, final: true, speaker, stream: 1, lang: "ko" };
 }
 
 /** 말하는 중 문장: i 번째 줄의 앞 절반 */
 export function demoInterim(i: number, now: number): LiveCaption {
-  const [speaker, text] = DEMO_LINES[i % DEMO_LINES.length]!;
+  const lines = demoLines();
+  const [speaker, text] = lines[i % lines.length]!;
   const words = text.split(" ");
   return { id: 1_000 + i, at: iso(now), text: words.slice(0, Math.max(2, Math.ceil(words.length / 2))).join(" "), final: false, speaker, stream: 1, lang: "ko" };
 }
@@ -68,8 +73,8 @@ export function demoSnapshot(now: number, shown = 6): LiveSnapshot {
         id: 77_001,
         scene: "commitment",
         kind: "task",
-        title: "금요일까지 들은 것 시안 하나 더",
-        quote: "금요일까지 시안 하나 더 만들어 볼게요.",
+        title: tr("heard.demoHint1Title"),
+        quote: tr("heard.demoHint1Quote"),
         due: null,
         dueTime: null,
         saidAt: iso(now - 9_000),
@@ -81,8 +86,8 @@ export function demoSnapshot(now: number, shown = 6): LiveSnapshot {
         id: 77_002,
         scene: "commitment",
         kind: "event",
-        title: "목요일 15:00 시안 맞춰 보기",
-        quote: "목요일 세 시 괜찮아요.",
+        title: tr("heard.demoHint2Title"),
+        quote: tr("heard.demoHint2Quote"),
         due: null,
         dueTime: "15:00",
         saidAt: iso(now - 3_000),
@@ -93,8 +98,8 @@ export function demoSnapshot(now: number, shown = 6): LiveSnapshot {
     ],
     interim: demoInterim(shown, now),
     interimKo: null,
-    recap: { lines: ["자막은 크게, 나머지는 아래로", "요점은 옆에 쌓이고 끝나면 한 장으로", "금요일까지 시안 하나 더"], at: iso(now - 30_000) },
-    situation: { text: "회의실 · 셋이 디자인 이야기", at: iso(now - 60_000) },
+    recap: { lines: [tr("heard.demoRecap1"), tr("heard.demoRecap2"), tr("heard.demoRecap3")], at: iso(now - 30_000) },
+    situation: { text: tr("heard.demoSituation"), at: iso(now - 60_000) },
     song: "",
     waits: [],
     notes: null,
@@ -104,8 +109,8 @@ export function demoSnapshot(now: number, shown = 6): LiveSnapshot {
 
 export function demoRuns(now: number): CommandRunView[] {
   return [
-    { id: 880_002, status: "done", action: "todo.add", notice: "목요일 15:00 시안 맞춰 보기를 일정에 넣었어요", reversible: true, via: "glass", createdAt: iso(now - 40_000) },
-    { id: 880_001, status: "done", action: "todo.add", notice: "할 일에 「회의실 잡기」를 넣었어요", reversible: true, via: "glass", createdAt: iso(now - 4 * 60_000) },
+    { id: 880_002, status: "done", action: "todo.add", notice: tr("heard.demoRun2"), reversible: true, via: "glass", createdAt: iso(now - 40_000) },
+    { id: 880_001, status: "done", action: "todo.add", notice: tr("heard.demoRun1"), reversible: true, via: "glass", createdAt: iso(now - 4 * 60_000) },
   ];
 }
 
@@ -154,8 +159,8 @@ export function demoTalk(now: number): DemoTalk {
     id: DEMO_TALK_ID,
     startedAt: iso(now - DEMO_TALK_MIN * 60_000),
     endedAt: iso(now),
-    title: "들은 것 화면 시안 맞추기",
-    summary: "자막을 크게 두고 나머지는 아래로 내리기로 했어요. 금요일까지 시안을 하나 더 만들고, 목요일 세 시에 짧게 맞춰 봐요.",
+    title: tr("heard.demoTalkTitle"),
+    summary: tr("heard.demoTalkSummary"),
     summaryState: "ready",
   };
 }
@@ -165,9 +170,9 @@ export function demoCandidates(now: number): Candidate[] {
   const day = (d: number) => new Date(Date.parse(`${localDay(now)}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
   const base = { talkRef: `talk:${DEMO_TALK_ID}`, talk: null, projectId: null, projectName: null, status: "pending" as const, todoId: null, recordLineId: null, createdAt: iso(now), decidedAt: null };
   return [
-    { ...base, id: -1, kind: "todo", text: "들은 것 시안 하나 더 만들기", dueDate: day(2), dueTime: null },
-    { ...base, id: -2, kind: "promise", text: "목요일 세 시에 시안 맞춰 보기", dueDate: day(1), dueTime: "15:00" },
-    { ...base, id: -3, kind: "todo", text: "숫자 요약 칸 같이 보기", dueDate: null, dueTime: null },
+    { ...base, id: -1, kind: "todo", text: tr("heard.demoCand1"), dueDate: day(2), dueTime: null },
+    { ...base, id: -2, kind: "promise", text: tr("heard.demoCand2"), dueDate: day(1), dueTime: "15:00" },
+    { ...base, id: -3, kind: "todo", text: tr("heard.demoCand3"), dueDate: null, dueTime: null },
   ];
 }
 

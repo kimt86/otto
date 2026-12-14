@@ -13,20 +13,21 @@ import { fillLine } from "../shell/line-events.ts";
 import { revealAfterNav } from "../shell/frame.tsx";
 import { APP_LENS } from "../records/book/base-lenses.ts";
 import { todayIso } from "../records/book/dates.ts";
+import { t, useT } from "../i18n.ts";
 import "./otto.css";
 
 // ── 기록 결과 ─────────────────────────────
 
 /** 기록 앱 → 렌즈 낱말과 삶의 결(§5.3). 여기 없는 앱(보관함 등)은 찾기에 넣지 않는다 */
 export const RECORD_LENS: Record<string, { word: string; grain: string }> = {
-  ledger: { word: "돈", grain: "money" },
-  workout: { word: "몸", grain: "body" },
-  meal: { word: "먹은 것", grain: "food" },
-  diary: { word: "글", grain: "words" },
-  memo: { word: "메모", grain: "words" },
-  reading: { word: "읽은 것", grain: "read" },
-  travel: { word: "다닌 곳", grain: "place" },
-  calendar: { word: "일정", grain: "" },
+  ledger: { get word() { return t("otto.lensMoney"); }, grain: "money" },
+  workout: { get word() { return t("otto.lensBody"); }, grain: "body" },
+  meal: { get word() { return t("otto.lensFood"); }, grain: "food" },
+  diary: { get word() { return t("otto.lensWords"); }, grain: "words" },
+  memo: { get word() { return t("otto.lensMemo"); }, grain: "words" },
+  reading: { get word() { return t("otto.lensRead"); }, grain: "read" },
+  travel: { get word() { return t("otto.lensPlace"); }, grain: "place" },
+  calendar: { get word() { return t("otto.lensCalendar"); }, grain: "" },
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -35,7 +36,7 @@ const firstLine = (s: string) => s.replace(/[#*_>`]/g, "").split("\n").map((x) =
 /** 「2026-12-08」 → 「12월 8일」 */
 export function shortDate(d: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
-  return m ? `${Number(m[2])}월 ${Number(m[3])}일` : "";
+  return m ? t("otto.shortDate", { month: t("otto.months").split(",")[Number(m[2]) - 1] ?? m[2]!, day: Number(m[3]) }) : "";
 }
 
 /** 기록 결과 → 기록장 그 날의 주소(순수). 오늘이거나 날짜를 모르면 기록장 첫 장(J4-6) */
@@ -63,7 +64,7 @@ export function recordItems(apps: Pick<RecordAppInfo, "app" | "label" | "titleFi
       const title = (str(a.titleField ? r[a.titleField] : "") || body || str(r.memo) || str(r.food) || str(r.category)).trim();
       if (!title) continue;
       const date = str(a.dateField ? r[a.dateField] : "") || r.createdAt.slice(0, 10);
-      const amount = a.app === "ledger" && typeof r.amount === "number" ? `${r.amount.toLocaleString("ko-KR")}원` : "";
+      const amount = a.app === "ledger" && typeof r.amount === "number" ? t("otto.amountWon", { amount: r.amount.toLocaleString("ko-KR") }) : "";
       out.push({
         id: `r:${a.app}/${r.id}`,
         kind: "record",
@@ -91,9 +92,10 @@ export async function loadRecordItems(now = Date.now(), a: Pick<typeof recordsAp
 // ── 지난 대화 이름 ─────────────────────────────
 
 /** 이름 없는 대화: 비었거나 「OTTO」(기본 대화)·「새 대화」 — 찾기 줄에 그대로 두면 어느 대화인지 모른다 */
-export const isBareConvTitle = (t: string): boolean => {
-  const x = t.trim();
-  return !x || x === "OTTO" || x === "새 대화";
+export const isBareConvTitle = (title: string): boolean => {
+  const x = title.trim();
+  // 「새 대화」는 core 가 저장하는 기본 이름(어느 언어로 저장했든 둘 다 이름 없음)
+  return !x || x === "OTTO" || x === "새 대화" || x === t("otto.newChat"); // i18n-ignore
 };
 
 export const CONV_LABEL_MAX = 24;
@@ -145,28 +147,28 @@ export async function loadConvLabels(items: PaletteItem[], load: ThreadLoader = 
 
 // ── 최근 줄의 caption ─────────────────────────────
 
-const TAB_HASHES = new Set(TABS.map((t) => t.hash));
+const TAB_HASHES = new Set(TABS.map((x) => x.hash));
 
 /** 최근 줄 오른쪽 caption: 무엇인지(자리 · 렌즈 · 프로젝트 · 세션 · 대화 · 작업실 · 나와 OTTO · 하기) */
 export function kindCaption(it: Pick<PaletteItem, "kind" | "href">): string {
   const h = it.href ?? "";
   switch (it.kind) {
     case "project":
-      return "프로젝트";
+      return t("otto.project");
     case "session":
-      return "세션";
+      return t("otto.session");
     case "conv":
-      return "대화";
+      return t("otto.capConv");
     case "record":
-      return "기록";
+      return t("otto.capRecord");
     case "action":
-      return "하기";
+      return t("otto.capAction");
     default:
-      if (TAB_HASHES.has(h) || h === WORKSHOP_LIST_HASH) return "자리";
-      if (/^#\/records\/[^/]+/.test(h)) return "렌즈";
-      if (h === WORKSHOP_USAGE_HASH || h === WORKSHOP_DRAFTS_HASH || h.startsWith("#/workshop/")) return "작업실";
-      if (h.startsWith("#/settings")) return "나와 OTTO";
-      return "화면";
+      if (TAB_HASHES.has(h) || h === WORKSHOP_LIST_HASH) return t("otto.capTab");
+      if (/^#\/records\/[^/]+/.test(h)) return t("otto.capLens");
+      if (h === WORKSHOP_USAGE_HASH || h === WORKSHOP_DRAFTS_HASH || h.startsWith("#/workshop/")) return t("otto.capWorkshop");
+      if (h.startsWith("#/settings")) return t("otto.meAndOtto");
+      return t("otto.capScreen");
   }
 }
 
@@ -189,6 +191,7 @@ export const findKeyLabel = (): string => (typeof navigator !== "undefined" && /
 // ── 창 ─────────────────────────────
 
 export function Find({ open, items, onClose, onAction }: { open: boolean; items: PaletteItem[]; onClose: () => void; onAction: (a: PaletteAction) => void }) {
+  const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -200,7 +203,7 @@ export function Find({ open, items, onClose, onAction }: { open: boolean; items:
     <dialog
       ref={ref}
       className="otto-find"
-      aria-label="찾기"
+      aria-label={t("otto.find")}
       onClose={() => open && onClose()}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -211,7 +214,8 @@ export function Find({ open, items, onClose, onAction }: { open: boolean; items:
   );
 }
 
-const RECENT_LABEL = "최근";
+/** 「최근」 묶음 이름(지금 언어) */
+const recentLabel = () => t("otto.recent");
 
 /** 결과 묶음(빈 글: 최근 + 지난 대화) — 순수 */
 export function findGroups(items: PaletteItem[], q: string, recent: string[], here = ""): { label: string; rows: PaletteItem[] }[] {
@@ -226,8 +230,8 @@ export function findGroups(items: PaletteItem[], q: string, recent: string[], he
   const seen = new Set(r.map((x) => x.id));
   const convs = items.filter((x) => x.kind === "conv" && !seen.has(x.id)).slice(0, RECENT_MAX);
   return [
-    { label: RECENT_LABEL, rows: r },
-    { label: "지난 대화", rows: convs },
+    { label: recentLabel(), rows: r },
+    { label: t("otto.pastChats"), rows: convs },
   ].filter((g) => g.rows.length > 0);
 }
 
@@ -245,6 +249,7 @@ export function FindBody({
   /** 이름 없는 대화의 이름(시험·미리 모은 값). 없으면 열 때 모은다 */
   initialConvLabels?: Record<string, string> | null;
 }) {
+  const t = useT();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [records, setRecords] = useState<PaletteItem[]>(initialRecords ?? []);
@@ -300,9 +305,9 @@ export function FindBody({
     }
   };
   const ask = () => {
-    const t = q.trim();
+    const text = q.trim();
     onClose();
-    fillLine(t);
+    fillLine(text);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
@@ -330,8 +335,8 @@ export function FindBody({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
-          placeholder="무엇이든 찾기"
-          aria-label="찾기"
+          placeholder={t("otto.findAnything")}
+          aria-label={t("otto.find")}
           role="combobox"
           aria-expanded="true"
           aria-controls={listId}
@@ -341,7 +346,7 @@ export function FindBody({
           spellCheck={false}
         />
         <button type="button" className="otto-find__close" onClick={onClose}>
-          닫기
+          {t("otto.close")}
         </button>
       </div>
       <div className="otto-find__list" id={listId} role="listbox" ref={listRef}>
@@ -352,7 +357,7 @@ export function FindBody({
               i += 1;
               const n = i;
               // 최근 줄: 오른쪽에 무엇인지(자리·렌즈·프로젝트…)를 caption 으로, 원래 끝 글(승인 기다림·시각)은 그 앞에
-              const what = g.label === RECENT_LABEL ? kindCaption(it) : "";
+              const what = g.label === recentLabel() ? kindCaption(it) : "";
               return (
                 <div
                   key={it.id}
@@ -366,7 +371,7 @@ export function FindBody({
                   onClick={() => go(it)}
                 >
                   <span className="otto-find__mark" aria-hidden="true">
-                    {it.kind === "record" ? <GrainDot grain={it.grain ?? ""} /> : it.kind === "conv" ? <span className="otto-find__otto" /> : it.hint === "승인 기다림" || it.tone === "waiting" ? <span className="otto-find__turn" /> : null}
+                    {it.kind === "record" ? <GrainDot grain={it.grain ?? ""} /> : it.kind === "conv" ? <span className="otto-find__otto" /> : it.hint === "승인 기다림" || it.tone === "waiting" ? <span className="otto-find__turn" /> : null /* i18n-ignore — palette 의 옛 hint 글, tone 이 같은 뜻 */}
                   </span>
                   <span className="otto-find__text">
                     <span className="otto-find__title">{it.title}</span>
@@ -386,9 +391,9 @@ export function FindBody({
         ))}
         {q.trim() && flat.length === 0 && (
           <div className="otto-find__none">
-            <p className="otto-find__none-text">「{q.trim()}」은 찾지 못했어요.</p>
+            <p className="otto-find__none-text">{t("otto.notFound", { q: q.trim() })}</p>
             <button type="button" className="d-word" onClick={ask}>
-              <span className="d-word__text">OTTO 에게 묻기</span>
+              <span className="d-word__text">{t("otto.askOtto")}</span>
             </button>
           </div>
         )}

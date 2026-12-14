@@ -9,12 +9,13 @@ import type { SourceLike } from "../events.ts";
 import { applyEvent, applyStates, fromSnapshot, G2_LIVE_URL, type LiveEvent, type LiveModel, type LiveSnapshot, type LiveState } from "../g2-live.ts";
 import { runOfEvent, upsertRun, type CommandRunView } from "./commands.tsx";
 import type { CoreEvent } from "./core-events.ts";
+import { t as tr } from "../i18n.ts";
 
 export type MicChoice = "glasses" | "phone" | "external";
 export const MIC_CHOICES: { id: MicChoice; label: string; icon: "glasses" | "phone" | "mic" }[] = [
-  { id: "glasses", label: "안경", icon: "glasses" },
-  { id: "phone", label: "폰", icon: "phone" },
-  { id: "external", label: "바깥 마이크", icon: "mic" },
+  { id: "glasses", get label() { return tr("heard.micGlasses"); }, icon: "glasses" },
+  { id: "phone", get label() { return tr("heard.micPhone"); }, icon: "phone" },
+  { id: "external", get label() { return tr("heard.micExternal"); }, icon: "mic" },
 ];
 
 /** 회의록 권함(버스 meeting.suggest — core heard/meeting.ts) */

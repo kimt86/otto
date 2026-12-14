@@ -8,43 +8,44 @@
 import { sessionDisplayName } from "@otto/shared/workspace";
 import type { CcSent, CcSession, MessageArtifact, MessageTool, OttoAttachment, TurnEvent } from "./api.ts";
 import type { IconName } from "./ui/icon.tsx";
+import { t } from "./i18n.ts";
 
 // ── 도구 줄 ─────────────────────────────
 
 /** 서비스 → 이름·아이콘(Google 도구 이름은 <서비스>_<동사>_…) */
 const SERVICE: Record<string, { where: string; icon: IconName }> = {
-  calendar: { where: "일정", icon: "calendar" },
-  tasks: { where: "할 일", icon: "check" },
-  gmail: { where: "메일", icon: "mail" },
+  calendar: { get where() { return t("otto.svcCalendar"); }, icon: "calendar" },
+  tasks: { get where() { return t("otto.svcTasks"); }, icon: "check" },
+  gmail: { get where() { return t("otto.svcGmail"); }, icon: "mail" },
   drive: { where: "Drive", icon: "file" },
-  sheets: { where: "시트", icon: "file" },
-  docs: { where: "문서", icon: "file" },
+  sheets: { get where() { return t("otto.svcSheets"); }, icon: "file" },
+  docs: { get where() { return t("otto.svcDocs"); }, icon: "file" },
 };
 
 /** OTTO 기억·Claude Code 도구(서버 이름을 뗀 짧은 이름) → [끝난 글, 하는 중 글, 아이콘] */
-const NAMED: Record<string, [string, string, IconName]> = {
-  memory_append: ["기억함", "기억하는 중", "pencil"],
-  memory_remember: ["기억함", "기억하는 중", "pencil"],
-  memory_write: ["기억 고침", "기억을 고치는 중", "pencil"],
-  memory_update_fact: ["기억 고침", "기억을 고치는 중", "pencil"],
-  memory_read: ["기억 찾아봄", "기억을 찾아보는 중", "search"],
-  memory_list: ["기억 찾아봄", "기억을 찾아보는 중", "search"],
-  memory_search: ["기억 찾아봄", "기억을 찾아보는 중", "search"],
-  memory_delete: ["기억 지움", "기억을 지우는 중", "trash"],
-  memory_close_fact: ["기억 닫음", "기억을 닫는 중", "pencil"],
-  memory_forget_fact: ["기억 지움", "기억을 지우는 중", "trash"],
-  history_on: ["지난 대화 찾아봄", "지난 대화를 찾아보는 중", "clock"],
-  cc_list_sessions: ["Claude Code 세션 살펴봄", "Claude Code 세션 살펴보는 중", "sessions"],
-  cc_read_session: ["Claude Code 세션 읽음", "Claude Code 세션 읽는 중", "sessions"],
-  cc_list_folders: ["Claude Code 폴더 살펴봄", "Claude Code 폴더 살펴보는 중", "folder"],
-  cc_send_prompt: ["Claude Code 승인 요청", "Claude Code 승인 요청 만드는 중", "terminal"],
-  cc_start_session: ["새 세션 승인 요청", "새 세션 승인 요청 만드는 중", "terminal"],
-  cc_rename_session: ["세션 이름 승인 요청", "세션 이름 승인 요청 만드는 중", "terminal"],
-  cc_projects: ["프로젝트 진행 살펴봄", "프로젝트 진행 살펴보는 중", "sessions"],
-  cc_read_status_doc: ["프로젝트 상태 문서 읽음", "프로젝트 상태 문서 읽는 중", "file"],
+const NAMED: Record<string, [() => string, () => string, IconName]> = {
+  memory_append: [() => t("otto.tool_memRemembered"), () => t("otto.tool_memRemembering"), "pencil"],
+  memory_remember: [() => t("otto.tool_memRemembered"), () => t("otto.tool_memRemembering"), "pencil"],
+  memory_write: [() => t("otto.tool_memEdited"), () => t("otto.tool_memEditing"), "pencil"],
+  memory_update_fact: [() => t("otto.tool_memEdited"), () => t("otto.tool_memEditing"), "pencil"],
+  memory_read: [() => t("otto.tool_memSearched"), () => t("otto.tool_memSearching"), "search"],
+  memory_list: [() => t("otto.tool_memSearched"), () => t("otto.tool_memSearching"), "search"],
+  memory_search: [() => t("otto.tool_memSearched"), () => t("otto.tool_memSearching"), "search"],
+  memory_delete: [() => t("otto.tool_memDeleted"), () => t("otto.tool_memDeleting"), "trash"],
+  memory_close_fact: [() => t("otto.tool_memClosed"), () => t("otto.tool_memClosing"), "pencil"],
+  memory_forget_fact: [() => t("otto.tool_memDeleted"), () => t("otto.tool_memDeleting"), "trash"],
+  history_on: [() => t("otto.tool_historySearched"), () => t("otto.tool_historySearching"), "clock"],
+  cc_list_sessions: [() => t("otto.tool_ccListed"), () => t("otto.tool_ccListing"), "sessions"],
+  cc_read_session: [() => t("otto.tool_ccRead"), () => t("otto.tool_ccReading"), "sessions"],
+  cc_list_folders: [() => t("otto.tool_ccFolders"), () => t("otto.tool_ccFoldersRunning"), "folder"],
+  cc_send_prompt: [() => t("otto.tool_ccSend"), () => t("otto.tool_ccSendRunning"), "terminal"],
+  cc_start_session: [() => t("otto.tool_ccStart"), () => t("otto.tool_ccStartRunning"), "terminal"],
+  cc_rename_session: [() => t("otto.tool_ccRename"), () => t("otto.tool_ccRenameRunning"), "terminal"],
+  cc_projects: [() => t("otto.tool_ccProjects"), () => t("otto.tool_ccProjectsRunning"), "sessions"],
+  cc_read_status_doc: [() => t("otto.tool_ccStatusDoc"), () => t("otto.tool_ccStatusDocRunning"), "file"],
   // 웹 읽기(11-10 — OTTO 내장 도구 둘, 승인 카드 없음)
-  WebSearch: ["웹 검색함", "웹 검색하는 중", "search"],
-  WebFetch: ["웹 페이지 읽음", "웹 페이지 읽는 중", "external"],
+  WebSearch: [() => t("otto.tool_webSearched"), () => t("otto.tool_webSearching"), "search"],
+  WebFetch: [() => t("otto.tool_webFetched"), () => t("otto.tool_webFetching"), "external"],
 };
 
 /** mcp__<서버>__<도구> → 도구 짧은 이름(서버가 없는 이름은 그대로) */
@@ -70,18 +71,18 @@ export interface ToolInfo {
 export function toolInfo(name: string): ToolInfo {
   const short = shortTool(name);
   const named = NAMED[short];
-  if (named) return { label: named[0], running: named[1], icon: named[2], raw: false, google: false };
+  if (named) return { label: named[0](), running: named[1](), icon: named[2], raw: false, google: false };
   const server = serverOf(name);
   const g = short.match(/^([a-z]+)_([a-z]+)/);
   const svc = g ? SERVICE[g[1]!] : undefined;
   if (svc && (server === "google" || server === "")) {
     const read = /^(list|search|read|get)/.test(g![2]!);
     return read
-      ? { label: `${svc.where} 살펴봄`, running: `${svc.where} 살펴보는 중`, icon: read && g![2] === "search" ? "search" : svc.icon, raw: false, google: true }
-      : { label: `${svc.where} 승인 요청`, running: `${svc.where} 승인 요청 만드는 중`, icon: svc.icon, raw: false, google: true };
+      ? { label: t("otto.svcRead", { where: svc.where }), running: t("otto.svcReading", { where: svc.where }), icon: read && g![2] === "search" ? "search" : svc.icon, raw: false, google: true }
+      : { label: t("otto.svcAsk", { where: svc.where }), running: t("otto.svcAsking", { where: svc.where }), icon: svc.icon, raw: false, google: true };
   }
-  if (server === "google") return { label: short, running: "Google 살펴보는 중", icon: "google", raw: true, google: true };
-  return { label: short, running: "작업 중", icon: "code", raw: true, google: false };
+  if (server === "google") return { label: short, running: t("otto.googleReading"), icon: "google", raw: true, google: true };
+  return { label: short, running: t("otto.working"), icon: "code", raw: true, google: false };
 }
 
 /** 답을 기다리는 동안 「…하는 중」 한 줄 */
@@ -90,11 +91,11 @@ export const toolRunning = (name: string) => toolInfo(name).running;
 // ── 결과물 카드 ─────────────────────────
 
 export const ARTIFACT: Record<MessageArtifact["kind"], { label: string; icon: IconName; open: string; note?: string }> = {
-  doc: { label: "문서", icon: "file", open: "Docs에서 열기" },
-  draft: { label: "메일 초안", icon: "mail", open: "Gmail에서 열기", note: "아직 보내지 않았습니다. Gmail에서 확인하고 보내세요." },
-  event: { label: "일정", icon: "calendar", open: "캘린더에서 열기" },
-  task: { label: "할 일", icon: "check", open: "열기" },
-  link: { label: "링크", icon: "link", open: "열기" },
+  doc: { get label() { return t("otto.artDoc"); }, icon: "file", get open() { return t("otto.openDocs"); } },
+  draft: { get label() { return t("otto.artDraft"); }, icon: "mail", get open() { return t("otto.openGmail"); }, get note() { return t("otto.draftNote"); } },
+  event: { get label() { return t("otto.artEvent"); }, icon: "calendar", get open() { return t("otto.openCalendar"); } },
+  task: { get label() { return t("otto.artTask"); }, icon: "check", get open() { return t("otto.open"); } },
+  link: { get label() { return t("otto.artLink"); }, icon: "link", get open() { return t("otto.open"); } },
 };
 
 /** 여는 버튼은 https 주소일 때만(javascript: 등은 버림) */
@@ -102,7 +103,7 @@ export const safeUrl = (url: string | undefined): string | null => (url && /^htt
 
 /** 서버가 준 칸을 믿기 전에 모양을 거른다(옛 답·모르는 종류는 뺀다) */
 export function toolsOf(m: { tools?: unknown }): MessageTool[] {
-  return Array.isArray(m.tools) ? (m.tools as MessageTool[]).filter((t) => t && typeof t.name === "string" && typeof t.ok === "boolean") : [];
+  return Array.isArray(m.tools) ? (m.tools as MessageTool[]).filter((x) => x && typeof x.name === "string" && typeof x.ok === "boolean") : [];
 }
 export function artifactsOf(m: { artifacts?: unknown }): MessageArtifact[] {
   return Array.isArray(m.artifacts) ? (m.artifacts as MessageArtifact[]).filter((a) => a && typeof a.title === "string" && a.kind in ARTIFACT) : [];
@@ -128,17 +129,17 @@ export function errorOf(m: { status: string; meta: Record<string, unknown> | nul
 
 /** OTTO 홈 입력칸 위 예시. 누르면 입력칸에 글을 채우고 대화로(보내지는 않는다) */
 export const SUGGESTIONS: { icon: IconName; title: string; text: string }[] = [
-  { icon: "calendar", title: "오늘 일정", text: "오늘 남은 일정 알려 줘" },
-  { icon: "plus", title: "일정 넣기", text: "내일 오후 3시에 일정 넣어 줘: " },
-  { icon: "check", title: "할 일 정리", text: "오늘까지 할 일 정리해 줘" },
-  { icon: "mail", title: "메일 확인", text: "답장해야 할 메일 있어?" },
+  { icon: "calendar", get title() { return t("otto.sugTodayTitle"); }, get text() { return t("otto.sugTodayText"); } },
+  { icon: "plus", get title() { return t("otto.sugAddTitle"); }, get text() { return t("otto.sugAddText"); } },
+  { icon: "check", get title() { return t("otto.sugTodoTitle"); }, get text() { return t("otto.sugTodoText"); } },
+  { icon: "mail", get title() { return t("otto.sugMailTitle"); }, get text() { return t("otto.sugMailText"); } },
 ];
 
 /** 대화 id → 그 대화(otto/conversation.tsx ThreadView)가 열리자마자 보낼 첫 글 — 홈 입력칸(home-view.tsx)이 대화를 만들며 넣는다 */
 export const pendingFirst = new Map<string, { text: string; attachments: OttoAttachment[] }>();
 
 /** 「브리핑」 칩: 다른 칩과 달리 입력칸에 채우지 않고 바로 브리핑을 부른다(POST /api/otto/briefing) */
-export const BRIEFING_CHIP = { icon: "megaphone" as IconName, title: "브리핑" };
+export const BRIEFING_CHIP = { icon: "megaphone" as IconName, get title() { return t("otto.briefing"); } };
 
 // ── @ 보내기 ─────────────────────────────
 
@@ -193,7 +194,7 @@ export function matchSessions<T extends Pick<CcSession, "workspace" | "cwd" | "n
 /** 대화의 「세션에 보냄」 줄: 모양이 맞을 때만(아니면 null — 보통 내 말로 그린다) */
 export function ccSentOf(meta: Record<string, unknown> | null | undefined): CcSent | null {
   const c = meta?.ccSent as Partial<CcSent> | undefined;
-  return c && typeof c.host === "string" && typeof c.sessionId === "string" ? { host: c.host, sessionId: c.sessionId, name: typeof c.name === "string" && c.name ? c.name : "세션" } : null;
+  return c && typeof c.host === "string" && typeof c.sessionId === "string" ? { host: c.host, sessionId: c.sessionId, name: typeof c.name === "string" && c.name ? c.name : t("otto.session") } : null;
 }
 
 // ── 답을 기다리는 동안 ─────────────────────

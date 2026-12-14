@@ -2636,6 +2636,15 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - (남음) 「맥북 키체인에만 저장돼요」(me.clientSay) — 다른 서버에서는 맞지 않는다. 한국어 글은 바이트 그대로 두라는 ②-2a 제약 때문에 그대로 뒀다(영어는 「this Mac's Keychain」). ③ Docker 때 함께 고친다.
 - (남음) core 지시문 답 언어는 시험으로 붙는 것만 봤다(가짜 모델). 실제 영어 주인으로 Claude·Grok 답이 영어로 오는지는 운영 영어 설치 때 확인(가설: 끝 단락 하나로 충분).
 
+## O-51 ②-2b 영어판 물결 — heard·otto·voice·tools (2026-12-14)
+- (끝남) 화면 글 줄 heard 334→0 · otto 193→0 · voice 71→0 · tools 94→0(`pnpm i18n:hangul --area …`).
+- (남음) 말로 조작의 말 명령 규칙(voice/parse.ts)은 한국어 말만 읽는다(i18n-ignore-file). 영어 주인의 말은 규칙에 안 걸려 core 모델 묻기(/api/voice/interpret)로만 간다 — 영어 규칙(go to·scroll down·press …)은 따로 짠다.
+- (정함, 추천값) 위험 단추 낱말(voice/act.ts DANGER)에 영어 단추 글을 더했다(sign out·reset·revoke·disconnect·cancel·stop·discard·restore·replace …). 영어 화면에서 확인 없이 눌리지 않게. 한국어 낱말은 그대로.
+- (정함, 추천값) 한 일 글의 조사는 ko 일 때만 붙인다(「기록」을 · 계획으로). en 은 “name”.
+- (남음) 영어 화면에 남은 한국어(캡처로 확인, 다른 자리): 힌트 점수 「잘했다·보통·못했다」·「안경에 띄움」·「제한 없음」(hints.ts — today 자리), 영수증 머리 낱말·영상 작업 단계 글(core coreAgent·coreWork), 목차 단 「Usage 확인 안 됨」·「확인 필요 3」(workshop·errands), 여백 단 제안 문장(shell/margin-column.tsx).
+- (남음) heard 목소리 이름 기본 낱말은 en 에서 「Me·Unknown」 — 영어로 고르면 서버에 영어 이름이 저장된다. g2-live.ts 시각은 아직 기기 시간대(②-2a 「웹 브라우저 Date 셈」).
+- (정함) 듣기 설정 시트 칸 줄이 폰(420)에서 넘쳐 en 「Raw transcript」를 「Transcript」로 줄였다(CSS 손대지 않음).
+
 ## O-52 힉스필드 크레딧 (2026-12-14)
 - (정함, 추천값) 적게 남았을 때 알림은 보내지 않는다 · 늘 보이는 사용량 줄에는 넣지 않는다.
 - (남음) 다음 충전 뒤 예상 시각이 맞았는지, 월·연 구독 가리기가 맞는지(31일 달을 지난 충전 때) 확인.

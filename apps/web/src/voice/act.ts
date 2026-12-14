@@ -13,6 +13,7 @@ import type { VoiceInterpreted } from "../api.ts";
 import { OVERLAY_SELECTOR } from "../shell/keys.ts";
 import { SESSION_HASH_PREFIX, tabHash } from "../nav.ts";
 import { calledOtto, compact, parseVoice, placeOf, type ScrollHow, type VoiceIntent } from "./parse.ts";
+import { language, t } from "../i18n.ts";
 
 /** 누를 것 하나 */
 export interface Target {
@@ -29,7 +30,7 @@ export interface Target {
  * 돌려주는 것은 남길 차례들.
  */
 export function dedupeTargets(items: Target[]): number[] {
-  const key = (t: Target) => compact(t.label).replace(/[—–]/g, "").replace(/누르면/g, "");
+  const key = (x: Target) => compact(x.label).replace(/[—–]/g, "").replace(/누르면/g, ""); // i18n-ignore — 단추 이름 견주기
   const kept: number[] = [];
   items.forEach((t, i) => {
     const k = key(t);
@@ -40,7 +41,8 @@ export function dedupeTargets(items: Target[]): number[] {
 }
 
 /** 위험 단추 — 잘못 들으면 되돌리기 어려운 것 */
-const DANGER = /(승인|허락|허용|보내|전송|발송|지우|지워|삭제|버리|폐기|결제|구매|주문|송금|이체|로그아웃|초기화|해지|해제|거절|중지|중단|멈추|종료|끝내|덮어쓰|되돌리|잊기|휴지통|대체|강제|제출|approve|allow|send|delete|remove|pay|reject|submit)/i;
+// 영어판(O-51 ②-2b): 영어 화면의 단추 글도 막는다(sign out·reset·discard …).
+const DANGER = /(승인|허락|허용|보내|전송|발송|지우|지워|삭제|버리|폐기|결제|구매|주문|송금|이체|로그아웃|초기화|해지|해제|거절|중지|중단|멈추|종료|끝내|덮어쓰|되돌리|잊기|휴지통|대체|강제|제출|approve|allow|send|delete|remove|pay|reject|submit|purchase|order|transfer|signout|logout|reset|revoke|disconnect|deny|decline|cancel|stop|discard|erase|forget|trash|overwrite|revert|restore|replace|force)/i; // i18n-ignore — 단추 글 낱말
 /**
  * 위험 단추인가: 짧은 이름(빈칸 빼고 16자 이하 — 단추 글)은 전체를, 긴 이름(카드·줄 — 상태 글이 섞인다)은 끝 8자만 본다.
  * 「OTTO 새 화면 · 승인 기다림 · 세션 3」 같은 프로젝트 카드가 「승인」 때문에 위험으로 잡히지 않게(미리 보기 목록에서 찾음).
@@ -128,50 +130,56 @@ export interface VoiceEnv {
   here(): string;
 }
 
-const SCROLL_DID: Record<ScrollHow, string> = { up: "위로 올림", down: "아래로 내림", top: "맨 위로", bottom: "맨 아래로" };
+const SCROLL_DID: Record<ScrollHow, () => string> = { up: () => t("voice.scrollUp"), down: () => t("voice.scrollDown"), top: () => t("voice.scrollTop"), bottom: () => t("voice.scrollBottom") };
+
+// 이름 조각: 한국어는 「이름」+조사(받침 따라), 영어는 “name”. 글 묶음의 {obj}·{subj}·{place} 자리에 넣는다.
+const quoted = (name: string) => (language() === "ko" ? `「${name}」` : `“${name}”`);
+const obj = (name: string) => (language() === "ko" ? `「${name}」${josa(name, "을", "를")}` : quoted(name)); // i18n-ignore — 조사
+const subj = (name: string) => (language() === "ko" ? `「${name}」${josa(name, "이", "가")}` : quoted(name)); // i18n-ignore — 조사
+const toward = (label: string) => (language() === "ko" ? `${label}${jong(label) && jong(label) !== 8 ? "으로" : "로"}` : label); // i18n-ignore — 조사
 
 /** 읽은 할 일을 한다. 돌려주는 글 = 쪽지의 「→ 한 일」 */
 export function runIntent(intent: VoiceIntent, env: VoiceEnv): string {
   switch (intent.kind) {
     case "stop":
       env.stop();
-      return "말로 조작 끔";
+      return t("voice.stopped");
     case "back":
-      return env.back() ? "뒤로 감" : "더 뒤로 갈 곳이 없어요";
+      return env.back() ? t("voice.wentBack") : t("voice.noBack");
     case "scroll":
-      return env.scroll(intent.how, intent.small) ? (intent.small ? `조금 ${SCROLL_DID[intent.how]}` : SCROLL_DID[intent.how]) : "움직일 곳이 없어요";
+      return env.scroll(intent.how, intent.small) ? (intent.small ? t("voice.scrollSmall", { did: SCROLL_DID[intent.how]() }) : SCROLL_DID[intent.how]()) : t("voice.noScroll");
     case "session":
       return goSession(env);
     case "go": {
       const hash = "tab" in intent.to ? tabHash(intent.to.tab) : intent.to.hash;
       env.go(hash, intent.label);
-      return `${intent.label}${jong(intent.label) && jong(intent.label) !== 8 ? "으로" : "로"} 감`;
+      return t("voice.went", { place: toward(intent.label) });
     }
     case "click": {
       const items = env.targets();
       const p = pickByName(items, intent.name);
       const name = short(intent.say);
-      if (p.kind === "none") return `「${name}」${josa(name, "을", "를")} 못 찾았어요`;
+      if (p.kind === "none") return t("voice.notFound", { obj: obj(name) });
       if (p.kind === "many") {
         env.number(p.indices.slice(0, NUMBER_MAX));
-        return `「${name}」${josa(name, "이", "가")} ${p.count}개예요 — 번호를 말해 주세요`;
+        return t("voice.manyMatches", { subj: subj(name), n: p.count });
       }
       return tap(items, p.index, env);
     }
     case "numbers": {
       const items = env.targets();
-      if (!items.length) return "누를 것이 없어요";
+      if (!items.length) return t("voice.nothingToPress");
       const idx = items.map((_, i) => i).slice(0, NUMBER_MAX);
       env.number(idx);
-      return `번호 ${idx.length}개 — 「2번」처럼 말해 주세요`;
+      return t("voice.numbersShown", { n: idx.length });
     }
     case "hideNumbers":
       env.clearNumbers();
-      return "번호 지움";
+      return t("voice.numbersCleared");
     case "pick": {
-      if (!env.hasNumbers()) return "번호가 없어요 — 「번호 보여 줘」라고 말해 주세요";
+      if (!env.hasNumbers()) return t("voice.noNumbers");
       const label = env.numbered(intent.n);
-      if (label === null) return `${intent.n}번은 없어요`;
+      if (label === null) return t("voice.noSuchNumber", { n: intent.n });
       const n = intent.n;
       const run = () => {
         env.clickNumbered(n);
@@ -179,26 +187,26 @@ export function runIntent(intent: VoiceIntent, env: VoiceEnv): string {
       };
       if (isDanger(label)) return hold(label, run, env);
       run();
-      return `${n}번 「${short(label)}」 누름`;
+      return t("voice.pressedNumbered", { n, label: short(label) });
     }
     case "yes":
-      return "확인할 것이 없어요";
+      return t("voice.nothingToConfirm");
     case "no":
-      if (!env.hasNumbers()) return "거둘 것이 없어요";
+      if (!env.hasNumbers()) return t("voice.nothingToDismiss");
       env.clearNumbers();
-      return "번호 지움";
+      return t("voice.numbersCleared");
     case "type": {
       const where = env.typeText(intent.text, intent.session);
-      if (!where) return intent.session ? "세션 화면에서 말해 주세요" : "칠 곳이 없어요";
-      return `${where === "session" ? "세션" : "OTTO 줄"}에 씀 — 「보내」 하면 보내요`;
+      if (!where) return intent.session ? t("voice.typeOnSession") : t("voice.nowhereToType");
+      return where === "session" ? t("voice.typedSession") : t("voice.typedLine");
     }
     case "send": {
       const where = env.sendTyped();
-      return where ? `${where === "session" ? "세션에게" : "OTTO 에게"} 보냄` : "보낼 글이 없어요";
+      return where ? (where === "session" ? t("voice.sentSession") : t("voice.sentOtto")) : t("voice.nothingToSend");
     }
     case "clearText": {
       const where = env.clearTyped();
-      return where ? `${where === "session" ? "세션 입력칸" : "OTTO 줄"} 비움` : "비울 글이 없어요";
+      return where ? (where === "session" ? t("voice.clearedSession") : t("voice.clearedLine")) : t("voice.nothingToClear");
     }
   }
 }
@@ -207,16 +215,16 @@ export function runIntent(intent: VoiceIntent, env: VoiceEnv): string {
 function hold(label: string, run: () => void, env: VoiceEnv): string {
   env.setPending({ label, run });
   const n = short(label);
-  return `「${n}」${josa(n, "을", "를")} 누를까요? — 「응」 하면 눌러요`;
+  return t("voice.confirmPress", { obj: obj(n) });
 }
 
 /** 목록의 그 차례를 누른다(위험이면 안 누름) */
 function tap(items: Target[], index: number, env: VoiceEnv): string {
   const label = items[index]?.label;
-  if (label === undefined) return "못 알아들었어요";
+  if (label === undefined) return t("voice.notUnderstood");
   if (isDanger(label)) return hold(label, () => env.click(index), env);
   env.click(index);
-  return `「${short(label)}」 누름`;
+  return t("voice.pressed", { label: short(label) });
 }
 
 /**
@@ -231,8 +239,8 @@ function goSession(env: VoiceEnv): string {
     const items = env.targets();
     const seen = new Set<string>();
     const is: number[] = [];
-    items.forEach((t, i) => {
-      const k = key(t.href ?? "");
+    items.forEach((x, i) => {
+      const k = key(x.href ?? "");
       if (!k || k === mine || seen.has(k)) return;
       seen.add(k);
       is.push(i);
@@ -244,15 +252,15 @@ function goSession(env: VoiceEnv): string {
   if (is.length > 1 && env.bring(is[0]!)) ({ items, is } = read());
   if (is.length === 1) {
     env.click(is[0]!);
-    return `「${short(items[is[0]!]!.label)}」 세션 엶`;
+    return t("voice.openedSession", { label: short(items[is[0]!]!.label) });
   }
   if (is.length > 1) {
     env.number(is);
-    return `세션 ${is.length}개 — 번호를 말해 주세요`;
+    return t("voice.sessionsMany", { n: is.length });
   }
-  if (mine) return "이미 세션 화면이에요";
-  env.go("#/workshop/sessions", "세션");
-  return "세션 목록으로 감";
+  if (mine) return t("voice.alreadySession");
+  env.go("#/workshop/sessions", t("voice.sessionsLabel"));
+  return t("voice.wentSessions");
 }
 
 /** 숫자 끝의 읽는 소리 받침(영·일·이·삼·사·오·육·칠·팔·구) */
@@ -280,32 +288,32 @@ export function handleUtterance(text: string, env: VoiceEnv): string | Promise<s
     env.setPending(null);
     if (intent?.kind === "yes") {
       held.run();
-      return `「${short(held.label)}」 누름`;
+      return t("voice.pressed", { label: short(held.label) });
     }
-    if (intent?.kind === "no" || intent?.kind === "stop") return `「${short(held.label)}」 안 누름`;
+    if (intent?.kind === "no" || intent?.kind === "stop") return t("voice.notPressed", { label: short(held.label) });
   }
   // 번호가 떠 있을 때 「그만」은 번호만 거둔다(한 번 더 말하면 끈다)
   if (intent?.kind === "stop" && env.hasNumbers()) {
     env.clearNumbers();
-    return "번호 지움";
+    return t("voice.numbersCleared");
   }
   if (!intent || (intent.kind !== "pick" && intent.kind !== "numbers" && intent.kind !== "no")) env.clearNumbers();
   if (!intent) {
     const asked = calledOtto(text);
     if (asked) {
       env.handoff(asked);
-      return "OTTO 에게 보냄";
+      return t("voice.sentOtto");
     }
     return askModel(text, env);
   }
   if (intent.kind === "click" && pickByName(env.targets(), intent.name).kind === "none") {
     const name = short(intent.say);
-    return askModel(text, env, `「${name}」${josa(name, "을", "를")} 못 찾았어요`);
+    return askModel(text, env, t("voice.notFound", { obj: obj(name) }));
   }
   return runIntent(intent, env);
 }
 
-async function askModel(text: string, env: VoiceEnv, miss = "못 알아들었어요"): Promise<string> {
+async function askModel(text: string, env: VoiceEnv, miss = t("voice.notUnderstood")): Promise<string> {
   const items = env.targets();
   const r = await env.interpret(text, items).catch(() => null);
   if (!r) return miss;
@@ -321,14 +329,14 @@ async function askModel(text: string, env: VoiceEnv, miss = "못 알아들었어
       if (is.length === 0) return miss;
       if (is.length === 1) return tap(items, is[0]!, env);
       env.number(is);
-      return `${is.length}개 가운데 어느 것인지 번호를 말해 주세요`;
+      return t("voice.chooseNumber", { n: is.length });
     }
     case "scroll":
       return runIntent({ kind: "scroll", how: r.how, small: false }, env);
     case "back":
       return runIntent({ kind: "back" }, env);
     case "none":
-      return r.why && miss === "못 알아들었어요" ? `못 알아들었어요(${r.why})` : miss;
+      return r.why && miss === t("voice.notUnderstood") ? t("voice.notUnderstoodWhy", { why: r.why }) : miss;
   }
 }
 

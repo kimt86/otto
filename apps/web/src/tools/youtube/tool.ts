@@ -4,12 +4,18 @@ import { lazy } from "react";
 import { api } from "../../api.ts";
 import type { ToolDef } from "../registry.ts";
 import { factLine, YOUTUBE_ID } from "./model.ts";
+import { t } from "../../i18n.ts";
 
 const youtube: ToolDef = {
   id: YOUTUBE_ID,
-  name: "유튜브 → 글",
-  description: "유튜브 영상을 읽고 글로 남겨 둡니다. 채널 새 영상도 받아 둡니다.",
-  keywords: "youtube 유튜브 영상 글 영상 글 블로그 video blog 자막 요약 채널 링크",
+  get name() {
+    return t("tools.ytName");
+  },
+  get description() {
+    return t("tools.ytDescription");
+  },
+  // ⌘K 찾기 낱말 — 두 말 다 받는다
+  keywords: "youtube 유튜브 영상 글 영상 글 블로그 video blog 자막 요약 채널 링크", // i18n-ignore — 찾기 낱말
   icon: "play",
   order: 10,
   async fact(now) {

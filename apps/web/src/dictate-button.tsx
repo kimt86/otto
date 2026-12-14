@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "
 import { applySaid, dictation, startSpot, type Spot } from "./dictate.ts";
 import { micSupported } from "./phone-mic.ts";
 import { btnClass, Icon, toast } from "./ui/index.ts";
+import { useT } from "./i18n.ts";
 import "./dictate.css";
 
 type Field = HTMLTextAreaElement | HTMLInputElement;
@@ -21,6 +22,7 @@ export function setFieldValue(el: Field, v: string): void {
 
 export function DictateButton({ target, className, size = "md", disabled = false }: { target: () => Field | null; className?: string; size?: "sm" | "md"; disabled?: boolean }) {
   const id = useId();
+  const t = useT();
   const s = useSyncExternalStore(dictation.subscribe, () => dictation.get(), () => dictation.get());
   const mine = s.kind !== "off" && s.owner === id;
   const spot = useRef<Spot | null>(null);
@@ -36,11 +38,11 @@ export function DictateButton({ target, className, size = "md", disabled = false
   // 받는 동안 입력창이 비면(보냈음) 바로 끈다
   useEffect(() => {
     if (!mine) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       const el = tgt.current();
       if (el && spot.current?.put && el.value === "") dictation.cancel();
     }, 300);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [mine]);
 
   if (!micSupported()) return null;
@@ -73,7 +75,7 @@ export function DictateButton({ target, className, size = "md", disabled = false
     });
   };
 
-  const label = !mine ? "말로 입력" : s.kind === "finishing" ? "받아쓴 글 마무리하는 중" : s.kind === "starting" ? "마이크 켜는 중 — 누르면 취소" : "받아쓰기 멈추기";
+  const label = !mine ? t("voice.dictate") : s.kind === "finishing" ? t("voice.dictateFinishing") : s.kind === "starting" ? t("voice.dictateStarting") : t("voice.dictateStop");
   return (
     <button
       type="button"

@@ -8,6 +8,7 @@ import type { Approval, Message, Thread } from "../api.ts";
 import { commandsApi, type CommandOutcome, type CommandRunView, type CommandsApi, isWakeText } from "../heard/commands.tsx";
 import { tabLabel, type TabId } from "../nav.ts";
 import { pendingFirst } from "../otto-chat.ts";
+import { t } from "../i18n.ts";
 import type { AskContext, ChatSheetOpen } from "../shell/line-events.ts";
 
 // ── 이어 쓸 대화 ─────────────────────────────
@@ -81,8 +82,7 @@ export async function resolveOpen(
 
 /** 맥락 눈썹 글: 「오늘을 보며」·「나와 OTTO를 보며」 */
 export function contextEyebrow(c: AskContext): string {
-  const name = c.tab === "settings" ? "나와 OTTO" : tabLabel(c.tab as TabId);
-  return `${name}${c.tab === "settings" ? "를" : "을"} 보며`;
+  return c.tab === "settings" ? t("otto.contextSettings") : t("otto.contextTab", { name: tabLabel(c.tab as TabId) });
 }
 
 /**
@@ -116,16 +116,16 @@ export interface ReceiptView {
 }
 
 /** 쓰기 종류 → 「~ 넣음」 낱말. 모르는 것은 「한 일」 */
-const ACTION_WORD: [RegExp, string][] = [
-  [/todo|tasks?_/, "할 일"],
-  [/calendar|event/, "일정"],
-  [/record|ledger|line/, "기록"],
-  [/memo|note/, "메모"],
-  [/memory/, "기억"],
-  [/mail|gmail|draft/, "메일 초안"],
+const ACTION_WORD: [RegExp, () => string][] = [
+  [/todo|tasks?_/, () => t("otto.wordTodo")],
+  [/calendar|event/, () => t("otto.wordEvent")],
+  [/record|ledger|line/, () => t("otto.wordRecord")],
+  [/memo|note/, () => t("otto.wordMemo")],
+  [/memory/, () => t("otto.wordMemory")],
+  [/mail|gmail|draft/, () => t("otto.wordDraft")],
 ];
 export function actionWord(action: string): string {
-  for (const [re, w] of ACTION_WORD) if (re.test(action)) return w;
+  for (const [re, w] of ACTION_WORD) if (re.test(action)) return w();
   return "";
 }
 
@@ -147,7 +147,12 @@ export function receiptOfRun(r: CommandRunView & { kind?: string; summary?: stri
   const state: ReceiptView["state"] = r.status === "undone" ? "undone" : r.status === "failed" ? "failed" : r.status === "asked" ? "asked" : "done";
   return {
     key: `run:${r.id}`,
-    what: state === "failed" ? `${word || "쓰기"} 못 함` : state === "asked" ? `${word || "쓰기"} 확인 기다림` : `${word || "한 일"} 넣음`,
+    what:
+      state === "failed"
+        ? word ? t("otto.rcFailed", { word }) : t("otto.rcFailedAny")
+        : state === "asked"
+          ? word ? t("otto.rcWaiting", { word }) : t("otto.rcWaitingAny")
+          : word ? t("otto.rcDone", { word }) : t("otto.rcDoneAny"),
     where,
     state,
     ...(r.reversible && state === "done" ? { runId: r.id } : {}),
@@ -158,11 +163,16 @@ export function receiptOfRun(r: CommandRunView & { kind?: string; summary?: stri
 export function receiptOfApproval(a: Approval): ReceiptView | null {
   if (a.status === "withdrawn" || a.status === "expired") return null;
   const [head, body] = splitSummary(a.summary);
-  const word = head.replace(/\s*(넣기|만들기|보내기)$/, "") || actionWord(a.action) || "쓰기";
+  const word = head.replace(/\s*(넣기|만들기|보내기)$/, "") || actionWord(a.action);
   const state: ReceiptView["state"] = a.status === "pending" ? "asked" : a.status === "denied" ? "denied" : "approved";
   return {
     key: `ap:${a.id}`,
-    what: state === "asked" ? `${word} 넣을까요` : state === "denied" ? `${word} 그만둠` : `${word} 넣음`,
+    what:
+      state === "asked"
+        ? word ? t("otto.rcAsk", { word }) : t("otto.rcAskAny")
+        : state === "denied"
+          ? word ? t("otto.rcDenied", { word }) : t("otto.rcDeniedAny")
+          : word ? t("otto.rcDone", { word }) : t("otto.rcApprovedAny"),
     where: body || a.summary,
     state,
     ...(state === "asked" ? { approvalId: a.id } : {}),
@@ -243,25 +253,25 @@ export function sentencesOf(text: string): string[] {
 
 /** 시각 「09:05」(주인 시간대) */
 export function hhmm(iso: string): string {
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? "" : localHm(t);
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? "" : localHm(ms);
 }
 
 /** 날 머리: 오늘이면 null, 어제면 「어제」, 그 밖은 「12월 7일 월」 */
 export function dayHead(iso: string, now: number): string | null {
   const day = (ms: number) => localDay(ms);
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return null;
-  if (day(t) === day(now)) return null;
-  if (day(t) === day(now - 86_400_000)) return "어제";
-  const d = wallClock(t);
-  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${"일월화수목금토"[d.getUTCDay()]}`;
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return null;
+  if (day(ms) === day(now)) return null;
+  if (day(ms) === day(now - 86_400_000)) return t("otto.yesterday");
+  const d = wallClock(ms);
+  return t("otto.dayHead", { month: t("otto.months").split(",")[d.getUTCMonth()]!, day: d.getUTCDate(), weekday: t("otto.weekdays").split(",")[d.getUTCDay()]! });
 }
 
 /** 같은 날 묶음의 첫 줄마다 날 머리 */
 export function dayKey(iso: string): string {
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? "" : localDay(t);
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? "" : localDay(ms);
 }
 
 // ── 답하지 못한 때(J1-6) ─────────────────────────────
@@ -274,9 +284,9 @@ const RAW_RE = /^API Error\b|\boverloaded(?:_error)?\b|credit balance is too low
 
 /** 답 글 전체가 영어 날 실패 글인가(한글이 있거나 300자를 넘으면 아님 — 대화 속 「rate limit」 같은 말은 그대로) */
 export function isRawFailureText(s: string): boolean {
-  const t = s.trim();
-  if (!t || t.length > 300 || /[가-힣]/.test(t)) return false;
-  return LOGIN_RE.test(t) || LIMIT_RE.test(t) || RAW_RE.test(t);
+  const x = s.trim();
+  if (!x || x.length > 300 || /[가-힣]/.test(x)) return false;
+  return LOGIN_RE.test(x) || LIMIT_RE.test(x) || RAW_RE.test(x);
 }
 
 export type FailureKind = "login" | "limit" | "google" | "cut";
@@ -289,10 +299,10 @@ export interface Failure {
 }
 
 export const FAILURE_TEXT: Record<FailureKind, string> = {
-  login: "구독 연결이 없어 답하지 못해요",
-  limit: "사용 한도에 닿아 지금은 답하지 못해요",
-  google: "Google 연결이 끊겨 끝까지 못 했어요",
-  cut: "답이 중간에 끊겼어요",
+  get login() { return t("otto.failLogin"); },
+  get limit() { return t("otto.failLimit"); },
+  get google() { return t("otto.failGoogle"); },
+  get cut() { return t("otto.failCut"); },
 };
 
 /**
@@ -305,7 +315,7 @@ export function failureOf(m: Pick<Message, "status" | "content" | "meta">, o: { 
   if (m.status !== "error" && !raw) return null;
   const err = typeof m.meta?.error === "string" ? m.meta.error : "";
   const all = `${err}\n${raw ? m.content : ""}`;
-  const hideBody = raw || m.content.trim() === "(응답 실패)";
+  const hideBody = raw || m.content.trim() === "(응답 실패)"; // i18n-ignore — core 가 저장하는 표지 글
   const kind: FailureKind = LOGIN_RE.test(all)
     ? "login"
     : LIMIT_RE.test(all)

@@ -9,6 +9,7 @@ import type { ComponentProps, ReactNode } from "react";
 import type { Components } from "react-markdown";
 import Markdown from "react-markdown";
 import { Icon } from "./ui/icon.tsx";
+import { language, t } from "./i18n.ts";
 import "./chat-parts.css";
 
 export interface TextSeg {
@@ -67,11 +68,12 @@ export function splitBlocks(md: string): TextSeg[] {
 
 /** 말풍선 옆 시각(오전 10:42). 시각을 모르면 빈 글 */
 export function bubbleTime(at: string): string {
-  const t = Date.parse(at);
-  if (!Number.isFinite(t)) return "";
-  const d = new Date(t);
+  const ms = Date.parse(at);
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms);
   const h = d.getHours();
-  return `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const p = { h: h % 12 === 0 ? 12 : h % 12, m: String(d.getMinutes()).padStart(2, "0") };
+  return h < 12 ? t("otto.bubbleAm", p) : t("otto.bubblePm", p);
 }
 
 /** 내 말풍선: 오른쪽, 옆에 보낸 시각(at 을 모르면 없음) */
@@ -138,8 +140,8 @@ export function ToolChip({ label, names, running = false, failed = false, aside,
 /** 목적격 조사: 한글 끝 글자에 받침이 있으면 「을」, 없으면 「를」. 한글이 아니면 띄우고 「를」(「Bash 를」) */
 function objectOf(name: string): string {
   const c = name.charCodeAt(name.length - 1);
-  if (c < 0xac00 || c > 0xd7a3) return `${name} 를`;
-  return `${name}${(c - 0xac00) % 28 ? "을" : "를"}`;
+  if (c < 0xac00 || c > 0xd7a3) return `${name} 를`; // i18n-ignore — 한국어 조사(ko 에서만 부름)
+  return `${name}${(c - 0xac00) % 28 ? "을" : "를"}`; // i18n-ignore
 }
 
 /**
@@ -147,15 +149,18 @@ function objectOf(name: string): string {
  * 하나뿐이면(one — 그 도구 이름) 수 대신 이름으로: 「Bash 를 썼습니다」 · 「Bash 를 쓰는 중」 · 「Bash 를 썼습니다, 실패」(12-04 6단위 — 하나도 칩으로 통일)
  */
 export function toolChipLabel(total: number, running: boolean, failed: number, one?: string): string {
-  if (total === 1 && one) return `${objectOf(one)} ${running ? "쓰는 중" : "썼습니다"}${failed ? ", 실패" : ""}`;
-  return `도구 ${total}개를 ${running ? "쓰는 중" : "썼습니다"}${failed ? `, 실패 ${failed}개` : ""}`;
+  if (total === 1 && one) {
+    const obj = language() === "ko" ? objectOf(one) : one;
+    return (running ? t("otto.toolOneRunning", { obj }) : t("otto.toolOneDone", { obj })) + (failed ? t("otto.toolFailed") : "");
+  }
+  return (running ? t("otto.toolsRunning", { count: total }) : t("otto.toolsDone", { count: total })) + (failed ? t("otto.toolsFailed", { count: failed }) : "");
 }
 
 /** 칩에 보일 도구 이름: 나온 차례, 겹치면 한 번, 셋까지 + 「외 n」. 도구가 하나뿐이면 이름이 칩 글에 있으므로 비운다 */
 export function toolChipNames(all: string[]): string {
   if (all.length === 1) return "";
   const names = [...new Set(all)];
-  return names.length > 3 ? `${names.slice(0, 3).join(", ")} 외 ${names.length - 3}` : names.join(", ");
+  return names.length > 3 ? t("otto.toolNamesMore", { names: names.slice(0, 3).join(", "), count: names.length - 3 }) : names.join(", ");
 }
 
 /** 입력창 바로 위 승인·질문 카드 자리(기록을 굴려도 그 자리). 카드가 없으면 그리지 않는다 */

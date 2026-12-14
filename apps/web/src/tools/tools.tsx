@@ -7,30 +7,32 @@ import { OttoDot } from "../design/otto-dot.tsx";
 import { EmptyLine, WordLink } from "../design/words.tsx";
 import { TOOLS_HASH, toolHash } from "../nav.ts";
 import { TOOLS, toolById, type ToolDef } from "./registry.ts";
+import { useT } from "../i18n.ts";
 import "./tools.css";
 
 type Fact = { text: string; busy?: boolean } | null;
 
 /** 도구 첫 화면 줄들(순수에 가깝게 — 사실은 위에서 받는다) */
 export function ToolsHome({ tools, facts }: { tools: ToolDef[]; facts: Record<string, Fact | undefined> }) {
+  const t = useT();
   return (
-    <Page eyebrow="OTTO" title="도구" className="tools">
-      <p className="t-lead tools-lead">OTTO 안에서 만든 작은 앱이에요.</p>
+    <Page eyebrow="OTTO" title={t("tools.title")} className="tools">
+      <p className="t-lead tools-lead">{t("tools.lead")}</p>
       {tools.length === 0 ? (
-        <EmptyLine sentence="아직 도구가 없어요." />
+        <EmptyLine sentence={t("tools.empty")} />
       ) : (
         <ul className="tools-list">
-          {tools.map((t) => {
-            const f = facts[t.id];
+          {tools.map((tool) => {
+            const f = facts[tool.id];
             return (
-              <li key={t.id} className="tools-row">
-                <a className="tools-row__in" href={toolHash(t.id)}>
-                  <span className="t-title tools-row__name">{t.name}</span>
-                  <span className="t-body tools-row__desc">{t.description}</span>
-                  {t.fact && (
+              <li key={tool.id} className="tools-row">
+                <a className="tools-row__in" href={toolHash(tool.id)}>
+                  <span className="t-title tools-row__name">{tool.name}</span>
+                  <span className="t-body tools-row__desc">{tool.description}</span>
+                  {tool.fact && (
                     <span className={`t-caption tools-row__fact${f === undefined ? " tools-row__fact--wait" : ""}`}>
-                      {f?.busy && <OttoDot state="thinking" size={8} label="일하는 중" />}
-                      {f === undefined ? "읽는 중…" : (f?.text ?? "지금은 못 읽었어요")}
+                      {f?.busy && <OttoDot state="thinking" size={8} label={t("tools.working")} />}
+                      {f === undefined ? t("tools.reading") : (f?.text ?? t("tools.factFailed"))}
                     </span>
                   )}
                 </a>
@@ -65,18 +67,19 @@ function useFacts(tools: ToolDef[], now: number): Record<string, Fact | undefine
 
 /** #/tools(/<id>(/…)) 자리 */
 export function ToolsScreen({ path, now, onError, tools = TOOLS }: { path: string[]; now: number; onError: (e: unknown) => void; tools?: ToolDef[] }) {
-  const tool = path.length ? (tools === TOOLS ? toolById(path[0]) : (tools.find((t) => t.id === path[0]) ?? null)) : null;
+  const tool = path.length ? (tools === TOOLS ? toolById(path[0]) : (tools.find((x) => x.id === path[0]) ?? null)) : null;
   const facts = useFacts(tool ? [] : tools, now);
+  const t = useT();
   if (path.length && !tool)
     return (
-      <Page eyebrow="도구" title="없는 도구예요" className="tools">
-        <EmptyLine sentence="그런 도구는 없어요." action={<WordLink label="도구 모두 보기" href={TOOLS_HASH} />} />
+      <Page eyebrow={t("tools.title")} title={t("tools.missingTitle")} className="tools">
+        <EmptyLine sentence={t("tools.missingSentence")} action={<WordLink label={t("tools.seeAll")} href={TOOLS_HASH} />} />
       </Page>
     );
   if (tool) {
     const Screen = tool.Screen;
     return (
-      <Suspense fallback={<p className="t-caption tools-wait">「{tool.name}」 여는 중…</p>}>
+      <Suspense fallback={<p className="t-caption tools-wait">{t("tools.opening", { name: tool.name })}</p>}>
         <Screen path={path.slice(1)} now={now} onError={onError} />
       </Suspense>
     );

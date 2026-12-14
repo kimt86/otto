@@ -3,8 +3,10 @@
 import { wallClock } from "@otto/shared/tz";
 import type { GlanceTalk } from "./api.ts";
 import { span, talkLine, type SayPart } from "./talk-lines.ts";
+import { t as tr } from "./i18n.ts";
 
-const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+/** 요일 이름(0 = 일요일) — 글 묶음의 빈칸으로 나눈 일곱 낱말 */
+const wd = (key: "heard.weekdaysShort" | "heard.weekdaysLong", i: number) => tr(key).split(" ")[i] ?? "";
 const kst = (ms: number) => wallClock(ms);
 /** 한국 날짜 YYYY-MM-DD */
 export const kstDay = (ms: number) => kst(ms).toISOString().slice(0, 10);
@@ -14,20 +16,21 @@ const hm = (ms: number) => kst(ms).toISOString().slice(11, 16);
 export function dayShort(ymd: string): string {
   const t = new Date(`${ymd}T00:00:00Z`);
   if (Number.isNaN(t.getTime())) return ymd;
-  return `${t.getUTCMonth() + 1}/${t.getUTCDate()}(${DAYS[t.getUTCDay()]})`;
+  return tr("heard.dayShort", { m: t.getUTCMonth() + 1, d: t.getUTCDate(), w: wd("heard.weekdaysShort", t.getUTCDay()) });
 }
 
 /** "2026-10-26" → "10월 26일 월요일" */
 export function dayTitle(ymd: string): string {
   const t = new Date(`${ymd}T00:00:00Z`);
   if (Number.isNaN(t.getTime())) return ymd;
-  return `${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 ${DAYS[t.getUTCDay()]}요일`;
+  return tr("heard.dayTitle", { mon: tr("heard.months").split(" ")[t.getUTCMonth()] ?? "", d: t.getUTCDate(), w: wd("heard.weekdaysLong", t.getUTCDay()) });
 }
-/** 오늘·어제면 그 글, 아니면 null */
-export function dayRel(ymd: string, now: number): "오늘" | "어제" | null {
+export type DayRel = "today" | "yesterday";
+/** 오늘·어제면 그 갈래, 아니면 null */
+export function dayRel(ymd: string, now: number): DayRel | null {
   const today = kstDay(now);
-  if (ymd === today) return "오늘";
-  return ymd === kstDay(Date.parse(`${today}T12:00:00Z`) - 86_400_000) ? "어제" : null;
+  if (ymd === today) return "today";
+  return ymd === kstDay(Date.parse(`${today}T12:00:00Z`) - 86_400_000) ? "yesterday" : null;
 }
 export const isDay = (s: string | null | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
@@ -35,10 +38,10 @@ export const isDay = (s: string | null | undefined): s is string => !!s && /^\d{
  * 들은 것 첫 문장(코드가 만든다). 「오늘 대화 5개를 들었습니다.」, 0개면 「오늘은 아직 들은 대화가 없습니다.」.
  * 오늘이 아닌 날은 「어제 …」·「10월 26일 월요일에 …」.
  */
-export function talksSay(o: { date: string; rel: "오늘" | "어제" | null; count: number }): SayPart[] {
-  const day = o.rel ?? `${dayTitle(o.date)}에`;
-  if (o.count <= 0) return [{ text: o.rel === "오늘" ? "오늘은 아직 들은 대화가 없습니다." : `${day}는 들은 대화가 없습니다.` }];
-  return [{ text: `${day} 대화 ` }, { text: `${o.count}개`, tone: "accent" }, { text: "를 들었습니다." }];
+export function talksSay(o: { date: string; rel: DayRel | null; count: number }): SayPart[] {
+  const day = o.rel === "today" ? tr("heard.relToday") : o.rel === "yesterday" ? tr("heard.relYesterday") : tr("heard.dayOn", { date: dayTitle(o.date) });
+  if (o.count <= 0) return [{ text: o.rel === "today" ? tr("heard.talksNoneToday") : tr("heard.talksNoneOn", { day }) }];
+  return [{ text: tr("heard.talksHeardPre", { day }) }, { text: tr("heard.talksHeardCount", { count: o.count }), tone: "accent" }, { text: tr("heard.talksHeardPost") }];
 }
 
 /** 하루 대화 기록의 한 줄 = 대화 묶음 하나 */
@@ -65,7 +68,7 @@ export function talkLines(talks: GlanceTalk[]): TalkLine[] {
     .map((t) => ({
       key: t.id,
       at: hm(Date.parse(t.startedAt)),
-      took: t.state === "live" ? "지금" : span(t.startedAt, t.endedAt),
+      took: t.state === "live" ? tr("heard.now") : span(t.startedAt, t.endedAt),
       text: talkLine(t).replace(/\s+/g, " ").trim(),
       dim: !t.summary,
       hints: t.counts?.hints ?? 0,

@@ -19,6 +19,7 @@ import { buildTurns, contextEyebrow, continueThreadId, dayHead, dayKey, readLast
 import { Receipts, type ReceiptActs, type ReceiptFail } from "./receipt-line.tsx";
 import { DraftLine, MeBrief, MeLine, OttoLine } from "./turn.tsx";
 import { MarginQuiet, Suggestions } from "./suggestions.tsx";
+import { t, useT } from "../i18n.ts";
 import "./otto.css";
 
 type RunRow = CommandRunView & { kind?: string; summary?: string };
@@ -76,12 +77,12 @@ export async function sendPendingFirst(
     busy: () => void;
   },
 ): Promise<"sent" | "busy" | "unloaded"> {
-  const t = await deps.load();
-  if (!t) {
+  const th = await deps.load();
+  if (!th) {
     deps.fill(first.text);
     return "unloaded";
   }
-  if (t.busy) {
+  if (th.busy) {
     deps.fill(first.text);
     deps.busy();
     return "busy";
@@ -93,8 +94,8 @@ export async function sendPendingFirst(
 /** 영수증 단추가 실패했을 때 그 줄 아래 caption 한 줄(내부 말 대신 쉬운 말) */
 export function receiptFailText(key: string, e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
-  if (key.startsWith("run:")) return /이미 되돌렸/.test(msg) ? "이미 되돌린 일이에요" : "이 일은 되돌릴 수 없어요";
-  return /이미|already/.test(msg) ? "이미 정해진 일이에요" : "지금은 넣지 못했어요. 잠시 뒤 다시 눌러 주세요";
+  if (key.startsWith("run:")) return /이미 되돌렸/.test(msg) ? t("otto.failAlreadyUndone") : t("otto.failCantUndo");
+  return /이미|already/.test(msg) ? t("otto.failAlreadyDecided") : t("otto.failCantAdd");
 }
 
 /**
@@ -162,6 +163,7 @@ export function TurnList({
   /** peek 에서 답이 넘칠 때 「더 보기」(half 로) */
   onMore?: () => void;
 }) {
+  const t = useT();
   const waiting = draft !== null || remoteBusy;
   // peek(답 하나): 마지막 OTTO 말과 그 앞 내 말(칩 한 줄) — 무엇에 대한 답인지 보인다. 기다리는 동안은 보낸 말 칩 + 생각 중 줄
   let shown = turns;
@@ -178,7 +180,7 @@ export function TurnList({
           break;
         }
       const lastOtto = at >= 0 ? turns[at]! : null;
-      const mine = lastOtto ? [...turns.slice(0, at)].reverse().find((t) => t.kind === "me") : turns.at(-1);
+      const mine = lastOtto ? [...turns.slice(0, at)].reverse().find((x) => x.kind === "me") : turns.at(-1);
       shown = lastOtto ? [lastOtto] : [];
       if (mine?.kind === "me") briefMe = mine.m.content;
     }
@@ -188,31 +190,31 @@ export function TurnList({
   // 「다시」: OTTO 말 바로 앞 내 말
   const retryOf = (i: number): (() => void) | undefined => {
     if (!onRetry || waiting) return undefined;
-    const me = [...shown.slice(0, i)].reverse().find((t) => t.kind === "me");
+    const me = [...shown.slice(0, i)].reverse().find((x) => x.kind === "me");
     const text = me?.kind === "me" ? me.m.content : briefMe;
     return text ? () => onRetry(text) : undefined;
   };
   const out: ReactNode[] = [];
   let peekReceipts: ReceiptView[] = [];
   let day = "";
-  shown.forEach((t, i) => {
-    const k = dayKey(t.at);
+  shown.forEach((x, i) => {
+    const k = dayKey(x.at);
     if (!compact && k && k !== day) {
       day = k;
-      const head = dayHead(t.at, now);
+      const head = dayHead(x.at, now);
       out.push(
         <p key={`d:${k}`} className="t-label otto-day">
-          {head ?? "오늘"}
+          {head ?? t("otto.today")}
         </p>,
       );
     }
-    if (t.kind === "me") out.push(<MeLine key={t.id} m={t.m} />);
-    else if (t.kind === "otto") {
+    if (x.kind === "me") out.push(<MeLine key={x.id} m={x.m} />);
+    else if (x.kind === "otto") {
       // peek: 영수증은 답 글과 떼어 시트 아래(OTTO 줄 바로 위)에 늘 보이게 — 답 글만 그 위에서 잘린다
-      if (compact) peekReceipts = t.receipts;
-      out.push(<OttoLine key={t.id} m={t.m} receipts={compact ? [] : t.receipts} googleBroken={googleBroken} fresh={t.id === freshId} onRetry={retryOf(i)} {...(acts ? { acts } : {})} />);
+      if (compact) peekReceipts = x.receipts;
+      out.push(<OttoLine key={x.id} m={x.m} receipts={compact ? [] : x.receipts} googleBroken={googleBroken} fresh={x.id === freshId} onRetry={retryOf(i)} {...(acts ? { acts } : {})} />);
     }
-    else out.push(<Receipts key={t.id} items={t.receipts} {...(acts ? { acts } : {})} />);
+    else out.push(<Receipts key={x.id} items={x.receipts} {...(acts ? { acts } : {})} />);
   });
   return (
     <div className="otto-turns" data-compact={compact ? "" : undefined}>
@@ -246,6 +248,7 @@ export function hiddenUnder(above: { bottom: number } | null | undefined, foot: 
  * 시트 본문(.d-sheet__body) 안에서 sticky 로 아래에 붙는다.
  */
 export function PeekFoot({ receipts, acts, onMore }: { receipts: ReceiptView[]; acts?: ReceiptActs; onMore?: () => void }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   useEffect(() => {
@@ -270,7 +273,7 @@ export function PeekFoot({ receipts, acts, onMore }: { receipts: ReceiptView[]; 
       {over && onMore && (
         <div className="otto-peek-foot__morerow">
           <button type="button" className="t-caption otto-peek-foot__more" onClick={onMore}>
-            더 보기
+            {t("otto.more")}
           </button>
         </div>
       )}
@@ -314,6 +317,7 @@ function ThreadView({
   /** 「더 보기」: 올릴 자리(half·full) */
   onMore?: (d: Detent) => void;
 }) {
+  const t = useT();
   const [messages, setMessages] = useState<Message[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [runs, setRuns] = useState<RunRow[]>([]);
@@ -395,7 +399,7 @@ function ThreadView({
       } else if (e instanceof BusyError) {
         setDraft(null);
         fillLine(text);
-        setNote("OTTO 가 아직 말하는 중이에요. 글은 줄에 돌려 두었어요.");
+        setNote(t("otto.stillTalking"));
         void load();
       } else if (draftRef.current?.text || draftRef.current?.phase === "waiting") {
         setDraft((d) => d && { ...d, phase: "lost" });
@@ -417,9 +421,9 @@ function ThreadView({
     pendingFirst.delete(id);
     void sendPendingFirst(first, {
       load: () => loadRef.current(),
-      send: (t, a) => sendRef.current(t, a),
+      send: (text, a) => sendRef.current(text, a),
       fill: fillLine,
-      busy: () => setNote("OTTO 가 아직 말하는 중이에요. 글은 줄에 돌려 두었어요."),
+      busy: () => setNote(t("otto.stillTalking")),
     });
   }, [id]);
 
@@ -478,9 +482,9 @@ function ThreadView({
           <span className="otto-says__dot">
             <OttoDot size={8} label="" />
           </span>
-          이 대화는 없어졌어요.
+          {t("otto.threadGone")}
         </p>
-        <WordLinks items={[{ label: "새 대화", onClick: onNew }]} />
+        <WordLinks items={[{ label: t("otto.newChat"), onClick: onNew }]} />
       </div>
     );
   if (!loaded && turns.length === 0 && !draft) return <div className="otto-turns" aria-busy="true" />;
@@ -496,7 +500,7 @@ function ThreadView({
         googleBroken={googleBroken}
         freshId={freshId}
         onStop={() => void api.interrupt(id).catch(onError)}
-        onRetry={(t) => void send(t)}
+        onRetry={(text) => void send(text)}
         {...(more ? { onMore: more } : {})}
       />
       {note && <p className="t-caption otto-conv__note">{note}</p>}
@@ -507,6 +511,7 @@ function ThreadView({
 
 /** 「오토야 …」 말 명령 결과: 내 말 · 영수증(되돌리기) 또는 OTTO 한 마디 · 「대화로 이어 가기」 */
 export function CommandResult({ v, acts, onChat }: { v: Extract<ConvView, { kind: "command" }>; acts?: ReceiptActs; onChat: () => void }) {
+  const t = useT();
   const o = v.outcome;
   const r = o?.run ? receiptOfRun(o.run as RunRow) : null;
   return (
@@ -529,7 +534,7 @@ export function CommandResult({ v, acts, onChat }: { v: Extract<ConvView, { kind
             </div>
           )}
           {r && <Receipts items={[r]} {...(acts ? { acts } : {})} />}
-          <WordLinks className="otto-conv__more" items={[{ label: "대화로 이어 가기", onClick: onChat }]} />
+          <WordLinks className="otto-conv__more" items={[{ label: t("otto.continueChat"), onClick: onChat }]} />
         </>
       )}
     </div>
@@ -567,6 +572,7 @@ export function OttoConversationHost({
   /** 「지난 대화」(찾기) */
   onHistory?: () => void;
 }) {
+  const t = useT();
   const [view, setView] = useState<ConvView | null>(null);
   const [detent, setDetent] = useState<Detent>("peek");
   const [detached, setDetached] = useState(false);
@@ -662,18 +668,18 @@ export function OttoConversationHost({
       className="otto-context"
       data-detached={detached ? "" : undefined}
       onClick={() => setDetached((x) => !x)}
-      title={detached ? "지금 화면을 맥락으로 다시 붙이기" : "맥락 떼기 — 화면과 상관없이 묻기"}
+      title={detached ? t("otto.attachContext") : t("otto.detachContext")}
     >
-      <span className="otto-context__text">{detached ? "맥락 없이" : ctx ? contextEyebrow(ctx) : "OTTO"}</span>
+      <span className="otto-context__text">{detached ? t("otto.noContext") : ctx ? contextEyebrow(ctx) : "OTTO"}</span>
     </button>
   );
   const words = (
     <WordLinks
       className="otto-conv__words"
       items={[
-        ...(onHistory ? [{ label: "지난 대화", onClick: onHistory }] : []),
+        ...(onHistory ? [{ label: t("otto.pastChats"), onClick: onHistory }] : []),
         {
-          label: "새 대화",
+          label: t("otto.newChat"),
           onClick: startNew,
           disabled: !view || view.kind === "new" || view.kind === "creating",
         },
@@ -683,9 +689,9 @@ export function OttoConversationHost({
   const compact = variant === "sheet" && detent === "peek";
   const missing = agentMissing && (
     <p className="t-caption otto-conv__note">
-      <span className="t-label">확인 필요</span> 구독 연결이 없어 OTTO 가 답하지 못해요 ·{" "}
+      <span className="t-label">{t("otto.needsCheck")}</span> {t("otto.noSubscription")} ·{" "}
       <a className="otto-says__fix" href="#/settings/account">
-        나와 OTTO
+        {t("otto.meAndOtto")}
       </a>
     </p>
   );
@@ -737,7 +743,7 @@ export function OttoConversationHost({
         <DraftLine draft={null} />
       ) : (
         <p className="otto-says__fail otto-conv__failed" role="alert">
-          <span className="t-label">확인 필요</span> 대화를 열지 못했어요 · 잠시 뒤 다시 보내 주세요
+          <span className="t-label">{t("otto.needsCheck")}</span> {t("otto.openFailed")}
         </p>
       )}
     </div>
@@ -745,7 +751,7 @@ export function OttoConversationHost({
 
   if (variant === "margin")
     return (
-      <section className="otto-margin" aria-label="OTTO 대화">
+      <section className="otto-margin" aria-label={t("otto.conversation")}>
         <header className="otto-conv__head">
           {label}
           {words}
