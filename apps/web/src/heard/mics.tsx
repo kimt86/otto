@@ -97,7 +97,16 @@ export function withThisBrowser(ms: readonly MicView[], thisId: string, name: st
   return out;
 }
 
-// ───────── 마이크 줄(상태 없음) ─────────
+/** 접힌 마이크 줄 한 줄 「마이크 · 안경」에 놓을 이름(O-48): 고른 것 → 듣는 것 → 연결된 것 → 이 브라우저 → 「없음」.
+ *  허용을 기다리는 연결이 있으면 pending — 줄을 펼쳐 둔다(「허용」을 놓치지 않게) */
+export function micSummary(data: MicsData | null, thisName: string, browserOk: boolean): { name: string; pending: boolean } {
+  const ms = data?.mics ?? [];
+  const by = (id: string | null | undefined) => (id ? ms.find((m) => m.id === id && m.state !== "pending") : undefined);
+  const m = by(data?.selection.pinned) ?? by(data?.selection.heard) ?? ms.find((x) => x.connected);
+  return { name: m?.name ?? (browserOk ? thisName : "없음"), pending: ms.some((x) => x.state === "pending") };
+}
+
+// ───────── 마이크 줄 ─────────
 
 export interface MicListProps {
   data: MicsData | null;
@@ -111,16 +120,36 @@ export interface MicListProps {
   onAuto: () => void;
   onApprove: (m: MicView) => void;
   onConnect: () => void;
+  /** 처음부터 펼침(시험·미리 보기). 없으면 접고, 허용 기다림이 있으면 펼친다 */
+  defaultOpen?: boolean;
 }
 
 export function MicList(p: MicListProps) {
   const ms = withThisBrowser(p.data?.mics ?? [], p.thisId, p.thisName, p.browserOk);
   const pin = p.data?.selection.pinned ?? null;
   const heard = p.data?.selection.heard ?? null;
+  const sum = micSummary(p.data, p.thisName, p.browserOk);
+  // 처음엔 한 줄로 접는다(폰에서 마이크 칸이 190pt 를 먹었다). 허용 기다림이 있으면 펼쳐 둔다. 누르면 사용자 뜻대로
+  const [toggled, setToggled] = useState<boolean | null>(p.defaultOpen ?? null);
+  const open = toggled ?? sum.pending;
   return (
-    <section className="heard-mics" aria-label="마이크" data-block="mics">
+    <section className={`heard-mics${open ? " is-open" : ""}`} aria-label="마이크" data-block="mics">
+      <h2 className="heard-mics__title">
+        <button type="button" className="heard-mics__sum" aria-expanded={open} aria-controls="heard-mics-body" onClick={() => setToggled(!open)}>
+          <span className="t-label">마이크</span>
+          <span className="t-ui heard-mics__now">
+            <span aria-hidden="true">· </span>
+            {sum.name}
+          </span>
+          {sum.pending && <span className="t-label t-seal heard-mics__wait">허용 기다림</span>}
+          <span className="heard-mics__chev" aria-hidden="true">
+            ›
+          </span>
+        </button>
+      </h2>
+      {open && (
+      <div className="heard-mics__body" id="heard-mics-body">
       <div className="heard-mics__head">
-        <h2 className="t-label">마이크</h2>
         <span className="t-caption heard-mics__mode">
           {pin ? (
             <>
@@ -169,6 +198,8 @@ export function MicList(p: MicListProps) {
         </ul>
       )}
       <WordLinks className="heard-mics__foot" items={[{ label: "마이크 연결하기", onClick: p.onConnect }]} />
+      </div>
+      )}
     </section>
   );
 }

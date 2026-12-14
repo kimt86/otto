@@ -177,14 +177,52 @@
 .heard-mics {
   margin-top: var(--s-6);
 }
+/* 접힌 한 줄(O-48): 「마이크 · 안경 ›」 — 2px 괘선 아래 44px 누름 줄. 펼치면 › 가 아래로 돈다 */
+.heard-mics__title {
+  margin: 0;
+  border-top: 2px solid var(--rule-strong);
+  font: inherit;
+}
+.heard-mics__sum {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: var(--hit);
+  padding: var(--s-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.heard-mics__now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.heard-mics__wait {
+  flex: none;
+}
+.heard-mics__chev {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 1.125rem;
+  line-height: 1;
+  transition: transform var(--m-quick);
+}
+.heard-mics.is-open .heard-mics__chev {
+  transform: rotate(90deg);
+}
 .heard-mics__head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--s-2) var(--s-4);
-  padding-top: var(--s-3);
-  border-top: 2px solid var(--rule-strong);
 }
 .heard-mics__mode {
   display: inline-flex;

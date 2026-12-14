@@ -10,7 +10,7 @@ import { heardScreen, parseHash } from "../nav.ts";
 import { DemoJustNow, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
 import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
 import { DeviceBody, HintsBody, SETTINGS_PARTS, secText } from "./listen-settings.tsx";
-import { browserName, ConnectBody, micGuide, MicList, micLine, withThisBrowser, type MicsData, type MicView } from "./mics.tsx";
+import { browserName, ConnectBody, micGuide, MicList, micLine, micSummary, withThisBrowser, type MicsData, type MicView } from "./mics.tsx";
 import { DEMO_GROUP, DEMO_LINES, DEMO_TALK_MIN, demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
 import { receiptText } from "./commands.tsx";
@@ -138,6 +138,26 @@ describe("쉬는 중", () => {
     expect(pinned).toMatch(/aria-checked="true"[^>]*>.*바깥 마이크 old0.*고름/);
     // 마이크를 못 쓰는 브라우저는 「이 브라우저」 줄이 없다
     expect(pinned).not.toContain("web-x0000000001");
+  });
+
+  it("마이크 칸 접기(O-48): 허용 기다림이 없으면 한 줄 「마이크 · 안경 ›」, 있으면 펼친 채 「허용 기다림」", () => {
+    const calm: MicsData = { ...MICS, mics: MICS.mics.filter((m) => m.state !== "pending") };
+    const folded = renderToStaticMarkup(<MicList data={calm} now={NOW} thisId="web-thisbrowser01" thisName="iPhone · Safari" browserOk onPick={noop} onAuto={noop} onApprove={noop} onConnect={noop} />);
+    expect(folded).toMatch(/<h2 class="heard-mics__title"><button type="button" class="heard-mics__sum" aria-expanded="false"/);
+    expect(folded).toContain("안경");
+    expect(folded).not.toContain("heard-mics__list");
+    expect(folded).not.toContain("마이크 연결하기");
+    const opened = renderToStaticMarkup(<MicList data={calm} now={NOW} thisId="web-thisbrowser01" thisName="iPhone · Safari" browserOk defaultOpen onPick={noop} onAuto={noop} onApprove={noop} onConnect={noop} />);
+    expect(opened).toContain('aria-expanded="true"');
+    expect(opened).toContain("heard-mics__list");
+    const waiting = renderToStaticMarkup(<MicList data={MICS} now={NOW} thisId="web-thisbrowser01" thisName="iPhone · Safari" browserOk onPick={noop} onAuto={noop} onApprove={noop} onConnect={noop} />);
+    expect(waiting).toContain('aria-expanded="true"');
+    expect(waiting).toContain("허용 기다림");
+    // 이름: 고른 것 → 듣는 것 → 연결된 것 → 이 브라우저 → 없음
+    expect(micSummary(MICS, "iPhone · Safari", true)).toEqual({ name: "안경", pending: true });
+    expect(micSummary({ ...calm, selection: { pinned: "web-mac000000001", heard: "g2-glasses-0001" } }, "x", true).name).toBe("Mac · Chrome");
+    expect(micSummary({ mics: [], selection: { pinned: null, heard: null } }, "iPhone · Safari", true).name).toBe("iPhone · Safari");
+    expect(micSummary(null, "iPhone · Safari", false).name).toBe("없음");
   });
 
   it("마이크 글: 상태 낱말·안내 한 줄·이 브라우저 이름", () => {
