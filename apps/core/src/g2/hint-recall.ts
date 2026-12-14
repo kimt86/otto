@@ -10,6 +10,7 @@
 //     한 줄의 숫자·영어 낱말이 고른 후보 글(+날짜·상대)에 없으면 버린다.
 //   - 같은 것 막기: key = 후보 출처(묶음 첫 대화 번호·칸·줄 번호 / 사실 번호) — 공통 장치가 30분 안 다시 안 띄운다.
 //   - 기록(ctx.log)에는 수·까닭만, 글은 넣지 않는다.
+import { localHms, wallClock } from "@otto/shared/tz";
 import type { Fact, ListenSegment, Repo } from "../db/repo.ts";
 import { GROUP_GAP_MS } from "../heard/day-view.ts";
 import { stem } from "../memory/facts.ts";
@@ -41,9 +42,8 @@ const WHO_MAX = 8;
 /** 지금 대화 글 상한(최근 것부터 남김) */
 const RECENT_MAX_CHARS = 2500;
 
-const KST = 9 * 3600_000;
 const md = (iso: string) => {
-  const d = new Date(Date.parse(iso) + KST);
+  const d = wallClock(Date.parse(iso));
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 };
 
@@ -212,7 +212,7 @@ export const recallSystem = (owner: string): string => [
   '고를 것이 없으면 {"pick": 0}.',
 ].join("\n");
 
-const hms = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(11, 19);
+const hms = (iso: string) => localHms(Date.parse(iso));
 
 /** 모델에 보내는 글: 최근 2분 자막(가림, 넘치면 앞을 버림) + 번호 붙인 후보 */
 export function recallPrompt(recent: Pick<ListenSegment, "startAt" | "text">[], cands: RecallCandidate[]): string {

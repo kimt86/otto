@@ -4,6 +4,7 @@
 // 세션이 한도 글로 멈춘 때(StopFailure, agent/model-failure.ts isLimitText)는 사용량을 바로 다시 읽어 같은 길로 알린다 —
 // 숫자가 아직 100% 가 아니면(읽기가 늦음) 그 글로 한 번 알린다(계정마다 한 시간에 한 번).
 // 7일이 찼고 바꿀 계정이 있으면 「바꿀까요」 카드도 따로 뜬다(11-03, main.ts offerAccountSwitch) — 이 알림은 카드와 별개로 늘 보낸다.
+import { localDayNumber, wallClock } from "@otto/shared/tz";
 import type { AccountView } from "./accounts.ts";
 
 export type LimitWindow = "session" | "weekly";
@@ -40,11 +41,10 @@ export function limitHits(v: Pick<AccountView, "id" | "usage">, now: number): Li
 
 /** 「15:00」(오늘) 또는 「11/16(월) 09:00」(다른 날) — 한국 시각 */
 export function kstWhen(iso: string, now: number): string {
-  const KST = 9 * 3600_000;
-  const d = new Date(Date.parse(iso) + KST);
+  const d = wallClock(Date.parse(iso));
   if (Number.isNaN(d.getTime())) return iso;
   const hm = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-  const sameDay = Math.floor((Date.parse(iso) + KST) / 86_400_000) === Math.floor((now + KST) / 86_400_000);
+  const sameDay = localDayNumber(Date.parse(iso)) === localDayNumber(now);
   return sameDay ? hm : `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${"일월화수목금토"[d.getUTCDay()]}) ${hm}`;
 }
 

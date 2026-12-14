@@ -8,6 +8,7 @@
 //     말한 지 FRESH_SAID_MS 안이면 그 단계는 건너뛴다(방금 요점으로 뜬 것을 바로 또 띄우지 않게).
 //   - 한 번만: 같은 일·같은 단계는 하루 한 번 — kv(DONE_KEY)에 남겨 core 를 다시 켜도 이어진다. 붙은 기기가 없으면 남기지 않고 다음 tick 에 다시 본다.
 //   - 띄우기: G2Service 를 거쳐 공통 장치 offer(force — 빈도·카드 간격 안 봄). 기록 글엔 시각·출처만.
+import { wallClock, zonedMs } from "@otto/shared/tz";
 import { kstDate } from "../calendar-pick.ts";
 import type { ListenSuggestion, Repo, TalkSummary } from "../db/repo.ts";
 import { readInsights } from "../talk-insights.ts";
@@ -27,13 +28,12 @@ export const DONE_KEY = "g2.deadline.done";
 /** kv 기록은 이만큼 지나면 지운다 */
 const DONE_KEEP_MS = 2 * 86_400_000;
 const QUOTE_MAX = 200;
-const KST = 9 * 3600_000;
 
 /** 오늘 자정(한국)의 ms */
-const dayStart = (day: string) => Date.parse(`${day}T00:00:00+09:00`);
+const dayStart = (day: string) => zonedMs(day);
 /** 한국 시각 분(0~1439) */
 const kstMinutes = (ms: number) => {
-  const d = new Date(ms + KST);
+  const d = wallClock(ms);
   return d.getUTCHours() * 60 + d.getUTCMinutes();
 };
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;

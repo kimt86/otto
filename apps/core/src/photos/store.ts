@@ -5,6 +5,7 @@
 // - 기록에 붙이기: record_kind(기록 앱 이름 — 레지스트리에 표가 있는 앱)·record_id(그 앱의 줄 id). 사진 하나는 기록 하나에.
 // - 파일 읽기는 resolveFile 한 곳으로만: 경로 조각마다 모양 검사(정규식) + 실제 경로가 photos 폴더 안인지(심볼릭 링크 포함) 확인.
 // - 감사 로그 photos.added·updated·deleted(해시 앞 12자·크기·붙은 기록 — 캡션 글은 남기지 않음), 이벤트 photos.changed.
+import { ownerTimeZone } from "@otto/shared/tz";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -108,7 +109,7 @@ export function photoSize(b: Uint8Array, ext: PhotoExt): { width: number; height
 
 /** 한국 시각 YYYY·MM */
 function kstYearMonth(d: Date): [string, string] {
-  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit" }).formatToParts(d);
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: ownerTimeZone(), year: "numeric", month: "2-digit" }).formatToParts(d);
   return [p.find((x) => x.type === "year")!.value, p.find((x) => x.type === "month")!.value];
 }
 

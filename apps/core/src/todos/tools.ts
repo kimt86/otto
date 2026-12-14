@@ -2,6 +2,7 @@
 // 쓰기 도구는 바로 실행하지 않고 승인 카드를 올린다. 실행 함수는 todoActions 를 승인 서비스에 등록한다(모듈 setup).
 // 「오토야」로 시작한 말 명령의 바로 실행(O-14)은 U29 가 이 행동 ID 를 command_runs 로 부른다 — 여기서는 정책을 거친다.
 // 셋 다 reversible + undo(만들기 → 지우기, 끝냄 → 다시 열기, 묶기 → 앞 묶음 — G1-5)라 「오토야」면 카드 없이 실행된다.
+import { isoOffset, zonedMs } from "@otto/shared/tz";
 import { z } from "zod";
 import type { Registered } from "../approvals/service.ts";
 import { ottoTool, text, type OttoTool } from "../agent/registry.ts";
@@ -119,7 +120,7 @@ export function todoTools(store: TodoStore, projects?: ProjectsService): OttoToo
         notes: z.string().max(2000).optional(),
         due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("마감 한국 날짜 YYYY-MM-DD"),
         due_time: z.string().regex(/^\d{2}:\d{2}$/).optional().describe("마감 시각 HH:MM(한국)"),
-        remind_at: z.string().optional().describe("알림 시각 ISO(시간대 포함, 예: 2026-12-08T09:00:00+09:00). 안 주면 마감 날짜·시각이 있을 때 그 시각 정각으로 잡힘"),
+        remind_at: z.string().optional().describe(`알림 시각 ISO(시간대 포함, 예: 2026-12-08T09:00:00${isoOffset(zonedMs("2026-12-08", "09:00"))}). 안 주면 마감 날짜·시각이 있을 때 그 시각 정각으로 잡힘`),
         repeat: z.string().max(200).optional(),
         goal_id: z.string().max(100).optional(),
         project: z.string().max(100).optional().describe("프로젝트 id 또는 이름(하나)"),

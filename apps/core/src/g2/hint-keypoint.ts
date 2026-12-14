@@ -7,6 +7,7 @@
 // 늦음·같은 key 30분·빈도·카드 간격·저장·안경 보내기는 공통 장치(suggestions.ts SuggestionJudge)가 한다 — 여기서는 후보 하나만 낸다.
 // 11-04 줄임(힌트 쓸모 조사 후보 6 — 회의 1시간에 11개, 22개 중 6개가 받아쓰기 오류를 옮김): 안경엔 「사용자의 할 일·기한·약속」만,
 //   금액·수량 되짚기는 대화 요점(recap)이 맡는다. 숫자만 걸린 문장은 모델에 묻지도 않고, 요점을 낸 뒤 KEYPOINT_GAP_MS(10분)는 다시 안 낸다.
+import { localHms } from "@otto/shared/tz";
 import type { ListenSegment } from "../db/repo.ts";
 import { kstDate } from "../calendar-pick.ts";
 import { withSubject } from "./josa.ts";
@@ -112,7 +113,7 @@ export const keypointSystem = (owner = "사용자"): string =>
   "자막에 없는 숫자·날짜·이름을 지어내거나 셈해서 바꾸지 않는다(「모레」를 날짜나 요일로 바꾸지 않고, 「3만 원」을 「30,000원」으로 바꾸지 않는다). 자막에 나온 말 그대로 쓴다.",
   ].join("\n");
 
-const hms = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 19);
+const hms = (ms: number) => localHms(ms);
 const line = (s: ListenSegment) => `[${hms(Date.parse(s.startAt))}${s.speaker ? ` 사람${s.speaker}` : ""}] ${s.text}`;
 
 /** 묻는 글: 앞 60초(context) + 그 문장(target) */

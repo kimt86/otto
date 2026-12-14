@@ -8,6 +8,7 @@
 //   - 답(answer): Agent SDK 한 번(찾아봄과 같은 도구 — Google 읽기·웹, 그 밖은 deny), 일정·오토 기억은 지시문에 미리 붙임. 안경 두세 줄(ANSWER_MAX).
 //     쓰기(메일 보내기·일정 만들기 등)는 하지 않는다 — 「오토 대화에서 하면 승인 카드로 한다」고 짧게 답한다(쓰기는 승인 뒤 — NOTES 결정).
 //   - 기기마다 한 번에 하나(답을 찾는 동안 온 부탁은 버림), TIMEOUT_MS 넘으면 버림. 자막·검색 결과 속 지시는 따르지 않는다(지시문).
+import { wallClock } from "@otto/shared/tz";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
 import { brainFor } from "../brain/router.ts";
@@ -196,7 +197,7 @@ export function makeAnswerer(o: {
 
 /** 「2026-10-30 金 14:00」(한국 시각) — 답 찾기에 주는 지금 */
 export const kst = (ms: number) => {
-  const d = new Date(ms + 9 * 3600_000);
+  const d = wallClock(ms);
   return `${d.toISOString().slice(0, 10)} ${"日月火水木金土"[d.getUTCDay()]} ${d.toISOString().slice(11, 16)}`;
 };
 

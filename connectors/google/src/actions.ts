@@ -2,6 +2,7 @@
 // - read: 바로 실행해 결과 텍스트를 돌려준다.
 // - write: prepare() 가 사람이 읽을 요약·상세와 실행용 payload 를 만든다. 실행(execute)은 승인 뒤 core 가 한다.
 //   prepare 는 Google 에서 읽기만 한다(수정 전 일정 내용 확인 등). payload 는 DB 에 저장되므로 JSON 이어야 한다.
+import { tzLabel } from "@otto/shared/tz";
 import { z } from "zod";
 import * as cal from "./calendar.ts";
 import * as docs from "./docs.ts";
@@ -63,7 +64,7 @@ export const policyId = (name: string) => `google.${name}`;
 const calendarId = z.string().optional().describe("캘린더 ID. 생략하면 기본 캘린더(primary)");
 const listId = z.string().optional().describe("할 일 목록 ID. 생략하면 기본 목록");
 const when = (what: string) =>
-  z.string().describe(`${what}. 'YYYY-MM-DD'(종일) 또는 'YYYY-MM-DDTHH:mm'(KST). 다른 시간대는 오프셋을 붙인다`);
+  z.string().describe(`${what}. 'YYYY-MM-DD'(종일) 또는 'YYYY-MM-DDTHH:mm'(${tzLabel()}). 다른 시간대는 오프셋을 붙인다`);
 
 const lines = (...xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join("\n");
 

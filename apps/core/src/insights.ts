@@ -3,6 +3,7 @@
 //   - 목록 범위는 자막 보관 기한(기본 30일) 안만 — 그보다 앞 묶음의 요약을 다시 만들지 않게.
 //   - 근거 발췌(1문장 60자)는 저장하지 않고 볼 때 원문(listen_segments)에서 읽는다. 힌트 기록(listen_suggestions)은 읽기만.
 //   - 할 일·약속은 여기서 어디로도 보내지 않는다. 정리가 저장되면 후보함 모듈(modules/candidates.ts)이 후보로 넣고, 넣기·버리기로만 OTTO 할 일이 된다(O-07·frame 「나오자마자 후보함」, F1-4).
+import { zonedMs } from "@otto/shared/tz";
 import type { ListenSegment, ListenSuggestion, Repo } from "./db/repo.ts";
 import { groupTalks, kstDate, TALK_WINDOW_MS, TALKS_SHOWN, type GlanceTalk, type SummaryState, type TalkGroup, type TalkSummarizer } from "./heard/day-view.ts";
 import { findLeaks, insightsText, type InsightItem, type QaItem, type TodoItem } from "./talk-insights.ts";
@@ -129,7 +130,7 @@ export interface InsightsSources {
 }
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
-const dayStart = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
+const dayStart = (d: string) => zonedMs(d);
 const isDay = (d: string | undefined): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(dayStart(d));
 const clip = (t: string, n = EXCERPT_CHARS) => {
   const s = t.replace(/\s+/g, " ").trim();

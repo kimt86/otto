@@ -7,9 +7,9 @@
 //    대화 정리(listen_talk_summaries)의 첫 줄. 없으면 정리 글에 제목이 든 가장 최근 것. 그래도 없으면 줄 없음.
 //  - 프로젝트 상황: 찾은 회의록 정리 줄의 프로젝트, 없으면 제목 낱말이 겹치는 (보관 안 한) 프로젝트 → 요약 또는 OTTO 한 줄(kv 캐시),
 //    없으면 「최근 활동 M/D」. 모델은 부르지 않는다.
+import { localHm, wallClock } from "@otto/shared/tz";
 import type { Repo } from "../db/repo.ts";
 import type { NotifyInput, NotifyResult } from "../notify/engine.ts";
-import { KST_MS } from "../notify/policy.ts";
 import { onelineKey } from "../projects/oneline.ts";
 import { suggestByWords } from "../todos/suggest.ts";
 
@@ -48,9 +48,9 @@ export interface Prep {
 }
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-const hhmm = (ms: number) => new Date(ms + KST_MS).toISOString().slice(11, 16);
+const hhmm = (ms: number) => localHm(ms);
 const md = (iso: string) => {
-  const d = new Date(Date.parse(iso) + KST_MS);
+  const d = wallClock(Date.parse(iso));
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 };
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);

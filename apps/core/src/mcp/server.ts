@@ -6,6 +6,7 @@
 //     힌트·안경 띄우기·설정 바꾸기는 열지 않는다.
 //   - OTTO 더함(U45): 읽기 도구 todo_list·records_read 는 deps.extra 로 받는다(모듈이 할 일·기록 저장소를 감싸 넘김). 쓰기 도구는 두지 않는다 — 바깥에서 쓰는 길은 열지 않음(open-items).
 //   - 감사 로그 mcp.call: 도구 이름·토큰 이름·결과 개수만(대화 글 없음). live_wait 는 25초마다 불리니 토큰마다 모아 AUDIT_FLUSH_MS 에 한 줄.
+import { DEFAULT_TIME_ZONE, localDay, ownerTimeZone } from "@otto/shared/tz";
 import type { Context, Hono } from "hono";
 import type { ListenConversation, ListenSegment } from "../db/repo.ts";
 import type { LiveFeed } from "../g2/live-feed.ts";
@@ -13,6 +14,9 @@ import type { LiveNotes } from "../g2/live-notes.ts";
 import type { LiveSnapshot } from "../g2/service.ts";
 import { McpLiveBuffer, type McpItem } from "./live-buffer.ts";
 import type { McpTokenStore } from "./tokens.ts";
+
+/** 도구 설명의 날짜 말 — 주인 시간대가 서울이면 옛 글 그대로(비서가 보는 글이 바뀌지 않게), 아니면 그 시간대 이름 */
+export const datesWord = (seoul: string, other: (tz: string) => string): string => (ownerTimeZone() === DEFAULT_TIME_ZONE ? seoul : other(ownerTimeZone()));
 
 export const MCP_PATH = "/mcp";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -74,7 +78,7 @@ class RpcError extends Error {
   }
 }
 
-const kstDay = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+const kstDay = (ms: number) => localDay(ms);
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -121,12 +125,19 @@ export const TOOLS = [
   },
   {
     name: "conversations_list",
-    description:
-      "Past listened conversations (the 「들은 것」 space), newest first: id, device, start/end, status, line and character counts, keep/discard decision, and a preview (first line). Dates are Korean dates (Asia/Seoul).",
+    // 게터: 주인 시간대를 부를 때마다 읽는다(목록을 내줄 때 JSON 으로 옮긴다)
+    get description() {
+      return `Past listened conversations (the 「들은 것」 space), newest first: id, device, start/end, status, line and character counts, keep/discard decision, and a preview (first line). Dates are ${datesWord("Korean dates (Asia/Seoul)", (tz) => `local dates in ${tz}`)}.`;
+    },
     inputSchema: {
       type: "object",
       properties: {
-        from: { type: "string", description: "First day, YYYY-MM-DD (Korean date). Default: today." },
+        from: {
+          type: "string",
+          get description() {
+            return `First day, YYYY-MM-DD (${datesWord("Korean date", (tz) => `local date in ${tz}`)}). Default: today.`;
+          },
+        },
         to: { type: "string", description: "Last day, YYYY-MM-DD, at most 31 days after from. Default: same as from." },
         limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
       },

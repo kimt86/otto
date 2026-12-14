@@ -1,4 +1,4 @@
-// 계획 층 기간 계산(U26): 연·월·주. 날짜는 모두 한국 날짜(YYYY-MM-DD, Asia/Seoul — 서머타임이 없어 +9시간 고정).
+// 계획 층 기간 계산(U26): 연·월·주. 날짜는 모두 주인 시간대 날짜(YYYY-MM-DD) — 여기 셈은 날짜 글만 다룬다.
 // 주는 월요일~일요일(운동 weekCount·영상 글 편수와 같은 규칙 — records/workout.ts weekRange).
 import { kstDate, weekRange } from "../records/workout.ts";
 

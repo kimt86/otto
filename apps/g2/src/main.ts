@@ -14,6 +14,7 @@
 //  - 앱이 다시 앞으로 나오면 마이크를 다시 켜고 연결을 다시 확인한다(문서: 멈췄다 돌아오면 마이크 스트림이 살아 있다고 보지 말 것).
 //  - 폰 화면(ui.ts): 자막·힌트(근거)·오늘·내일 일정·설정 시트(core settings ↔ settings.set)·진단. 화면 꺼짐은 되면 막는다(wake.ts).
 // 빌드 템플릿: even-realities/evenhub-templates asr (MIT).
+import { setOwnerTimeZone } from "@otto/shared/tz";
 import type { ShellInfo } from "./shell.ts";
 import { versionNote } from "./version-line.ts";
 import {
@@ -618,6 +619,8 @@ const momo = new MomoLink(
     },
     settings: (st) => {
       settings = st;
+      // 폰 화면 시각·일정 날짜를 주인 시간대로(안경 위쪽 시계는 폰 시계 그대로)
+      if (st.timeZone) setOwnerTimeZone(st.timeZone);
       refresh();
     },
     agenda: (items) => {

@@ -1,10 +1,11 @@
 // 기록 캘린더 화면에 얹을 Google 캘린더 일정(G1-2 — 모모 web nanalog lib calendar/calendar.ts fromGoogle 을 core 로 옮김). 읽기만.
 // GET /api/calendar/events?from&to(api/google.ts)가 기본 캘린더(primary — 오늘 탭·안경과 같은 곳)의 [from, to] 일정을 이 모양으로 준다.
-//   - 날짜·시각은 한국 시각(KST)으로 자른다(모모는 기기 시간대 — OTTO 는 오늘 탭·브리핑이 모두 한국 날짜라 맞춤).
+//   - 날짜·시각은 주인 시간대(기본 KST, @otto/shared/tz)로 자른다(모모는 기기 시간대 — OTTO 는 오늘 탭·브리핑이 모두 주인 시간대 날짜라 맞춤).
 //   - 종일 일정의 end.date 는 다음 날(그날 뺌)이라 하루 당긴다. 자정에 끝나는 시각 일정(23:00~00:00)은 다음 날로 넘기지 않는다.
 //   - 취소·내가 거절한 일정은 뺀다(calendar-pick dropped — 오늘 탭과 같은 거르기).
 // 받기 개수: Google 은 시작 순으로 주어 개수가 작으면 종일·긴 일정이 칸을 채워 뒤 날 일정이 빠진다(모모 NOTES 2026-10-20 · calendar-pick 머리 주석).
 //   그래서 한 번에 RANGE_FETCH_MAX(Google 상한 2500)까지 받고, 꽉 차면 truncated 로 알린다.
+import { localHm, zonedMs } from "@otto/shared/tz";
 import { addDays, dropped, kstDate, type CalItem } from "../calendar-pick.ts";
 
 /** 한 번에 받는 일정 수 — Google events.list maxResults 상한 */
@@ -27,11 +28,10 @@ export interface RangeEvent {
 
 export type GoogleRangeItem = CalItem & { location?: string; htmlLink?: string };
 
-const KST = 9 * 3600_000;
 /** dateTime(시간대 포함) → 한국 [날짜, HH:MM] */
 export function kstParts(dt: string): [string, string] {
   const ms = Date.parse(dt);
-  return [kstDate(ms), new Date(ms + KST).toISOString().slice(11, 16)];
+  return [kstDate(ms), localHm(ms)];
 }
 
 /** Google 일정 하나 → 달력 것(못 쓰는 것은 null) */
@@ -61,7 +61,7 @@ export function rangeOf(from: string | undefined, to: string | undefined): { tim
   if (!from || !to || !ISO.test(from) || !ISO.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return "from·to 는 YYYY-MM-DD";
   if (to < from) return "to 가 from 보다 빠릅니다";
   if ((Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > RANGE_MAX_DAYS) return `한 번에 ${RANGE_MAX_DAYS}일까지 볼 수 있습니다`;
-  return { timeMin: new Date(Date.parse(`${from}T00:00:00+09:00`)).toISOString(), timeMax: new Date(Date.parse(`${addDays(to, 1)}T00:00:00+09:00`)).toISOString() };
+  return { timeMin: new Date(zonedMs(from)).toISOString(), timeMax: new Date(zonedMs(addDays(to, 1))).toISOString() };
 }
 
 /** 받은 목록 → 달력 것들(못 쓰는 것 뺌) */

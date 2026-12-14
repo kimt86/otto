@@ -4,6 +4,7 @@
 //   - 바로 앞에 남긴 대화가 가까우면 간격만 알려 준다(내용은 넣지 않음) — 그 대화의 이어짐·대답·마무리뿐이면 버림.
 //   - 모델이 JSON 대신 `discard = True`·`{"discard": True}`로 답하는 일이 잦다 → 관대하게 읽는다. 아무 판단도 없으면 실패 → 남김.
 // 버림은 지우지 않고 표시만 한다(⑤ 정리가 건너뜀). 사용자가 웹에서 고른 label 과 비교해 맞춘다.
+import { localHms } from "@otto/shared/tz";
 import type { ListenConversation, ListenSegment, Repo } from "../db/repo.ts";
 import { ruleVerdict, RULES_VERSION, wordCount } from "./relevance-rules.ts";
 
@@ -18,7 +19,7 @@ export const DISCARD_SYSTEM = [
 ].join("\n");
 
 /** 한국 시각 HH:MM:SS */
-const hms = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 19);
+const hms = (iso: string) => localHms(Date.parse(iso));
 
 export function discardPrompt(conv: ListenConversation, segs: ListenSegment[], neighborGapMs: number | null): string {
   const durMs = Date.parse(conv.endedAt) - Date.parse(conv.startedAt);

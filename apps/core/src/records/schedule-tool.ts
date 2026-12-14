@@ -1,6 +1,7 @@
 // 비서 일정 읽기 도구(H4-3): 기록 캘린더(rec_calendar)의 반복·기간 일정을 날마다 펼쳐 시작 순으로 내준다.
 // 펼침 규칙은 records/calendar-items.ts recordItemsIn 한 곳 — 여기서 다시 쓰지 않는다. 읽기만(DB), 바깥 호출 없음.
 // 일정 질문은 Google 일정 도구(calendar_list_events)와 이 도구를 함께 본다(SCHEDULE_READ_GUIDE).
+import { localHm, zonedMs } from "@otto/shared/tz";
 import { z } from "zod";
 import { fail, ottoTool, text, type OttoTool } from "../agent/registry.ts";
 import { addDays, kstDate } from "../calendar-pick.ts";
@@ -14,7 +15,7 @@ export const SCHEDULE_READ_GUIDE =
   "일정 질문(오늘·내일·이번 주 일정)은 Google 일정 도구와 schedule_read 를 함께 봐요 — schedule_read 는 OTTO 기록 캘린더의 매주 반복·여러 날 일정을 날마다 펼쳐 줘요(from·to 는 YYYY-MM-DD, 최대 31일).";
 
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
-const hm = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(11, 16);
+const hm = (iso: string) => localHm(Date.parse(iso));
 
 function lineOf(it: RecordCalItem, day: string): string {
   const wd = "일월화수목금토"[new Date(`${day}T00:00:00Z`).getUTCDay()];
@@ -47,7 +48,7 @@ export function scheduleReadTool(services: Services): OttoTool {
       const lines: string[] = [];
       for (let i = 0; i < n; i++) {
         const day = addDays(from, i);
-        const ms = Date.parse(`${day}T12:00:00+09:00`);
+        const ms = zonedMs(day, "12:00");
         for (const it of byStart(recordItemsIn(services, ms, ms))) lines.push(lineOf(it, day));
       }
       return text(lines.length ? lines.join("\n") : "(해당 기간에 기록 일정 없음)");

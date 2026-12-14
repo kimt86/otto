@@ -365,7 +365,7 @@ export class PlanInterview {
     return new Date(this.now()).toISOString();
   }
 
-  /** 기본 해: 오늘(KST)의 해, 12월이면 다음 해(O-08 「2027 계획」) */
+  /** 기본 해: 오늘(주인 시간대)의 해, 12월이면 다음 해(O-08 「2027 계획」) */
   defaultYear(): number {
     const d = today(this.now());
     const y = Number(d.slice(0, 4));

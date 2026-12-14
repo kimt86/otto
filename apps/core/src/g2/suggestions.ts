@@ -20,6 +20,7 @@
 // 셋째 장면 일정 확인(schedule, 2026-10-24 — schedule.ts): 날짜·시각 말이 나오면 모델 없이 규칙으로, 받아 둔 일정에서 그날·그 시각을 찾아 바로 띄운다.
 //   위 두 장면과 따로 돈다(모델 줄을 기다리지 않음 — 확정 자막을 받은 그 자리에서 안경까지). 같은 날짜는 2분에 한 번, 빈도·늦음·안경 끔은 같이 본다.
 //   0.1.24 까지의 플러그인에는 보내지 않는다(accepts — 날짜를 두 번 쓰고 「누르면 담기」를 붙여 그린다).
+import { localDay, localHms, wallClock } from "@otto/shared/tz";
 import type { CalItem } from "../calendar-pick.ts";
 import type { HintMark, HintScore, HintShown, ListenSegment, ListenSuggestion, Repo } from "../db/repo.ts";
 import { CURIOUS_RULES_VERSION, curiousRule } from "./curious-rules.ts";
@@ -133,7 +134,7 @@ const zero = (): HintCounts => ({ total: 0, good: 0, ok: 0, bad: 0, unscored: 0,
 type Tally = Record<string, Record<string, HintCounts>>;
 
 /** 한국 날짜(YYYY-MM-DD) */
-export const kstDate = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+export const kstDate = (ms: number) => localDay(ms);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** 그 주 월요일 */
 const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
@@ -166,10 +167,10 @@ export const SUGGEST_SYSTEM = [
 
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 /** 한국 시각 HH:MM:SS */
-const hms = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 19);
+const hms = (ms: number) => localHms(ms);
 /** 한국 날짜와 요일 */
 const kstDay = (ms: number) => {
-  const d = new Date(ms + 9 * 3600_000);
+  const d = wallClock(ms);
   return `${d.toISOString().slice(0, 10)} (${WEEKDAY[d.getUTCDay()]})`;
 };
 const line = (s: ListenSegment) => `[${hms(Date.parse(s.startAt))}${s.speaker ? ` 사람${s.speaker}` : ""}] ${s.text}`;

@@ -8,6 +8,7 @@
 //     아니면 theirs.who·글에 호칭이 든 항목만. 할 일은 날짜가 없거나 지나지 않은 것. 여러 개면 가장 최근 정리의 처음 것. 못 찾으면 안 띄운다.
 //   - 같은 호칭은 하루 한 번(기기마다), 한 대화에서 처음 나온 문장만.
 //   - 모델(선택, 가벼운 모델 한 번): 「지금 문장의 호칭이 그 기록의 사람일 수 있나」만 묻는다 — 확실히 다른 사람이면 안 띄운다. 묻는 글은 가린다.
+import { wallClock } from "@otto/shared/tz";
 import type { ListenSegment, Repo } from "../db/repo.ts";
 import { kstDate } from "../calendar-pick.ts";
 import { maskForAi, readInsights } from "../talk-insights.ts";
@@ -99,9 +100,8 @@ export interface PersonPromise {
   at: number;
 }
 
-const KST = 9 * 3600_000;
 const md = (ms: number) => {
-  const d = new Date(ms + KST);
+  const d = wallClock(ms);
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 };
 const recordText = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? v.filter((x) => typeof x === "string").join(", ") : "");

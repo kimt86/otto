@@ -8,6 +8,7 @@
 //      direct(일반 지식으로 확실히 답할 수 있음 → 답 한 줄) / lookup(사용자의 일정·메일·문서·기억에서 찾아야 함).
 //   3. lookup 이면 읽기 도구로 찾는다(deps.lookup — main.ts 가 g2Answer 로). 못 찾으면 띄우지 않는다.
 // 틀린 답보다 없는 답이 낫다 — 확신이 낮으면 none. 같은 물음(key)은 30분 안 다시 안 띄운다(공통 장치 SuggestionJudge).
+import { localHms, wallClock } from "@otto/shared/tz";
 import type { ListenSegment } from "../db/repo.ts";
 import { curiousRule } from "./curious-rules.ts";
 import type { HintDraft, HintSource, SourceCtx } from "./suggestions.ts";
@@ -62,7 +63,7 @@ export const questionSystem = (owner = "사용자"): string =>
     "받아쓰기는 음성 인식이라 틀린 글자가 있을 수 있다. 틀린 답을 띄우는 것보다 아무것도 띄우지 않는 편이 낫다.",
   ].join("\n");
 
-const hms = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 19);
+const hms = (ms: number) => localHms(ms);
 const line = (s: ListenSegment) => `[${hms(Date.parse(s.startAt))}${s.speaker ? ` 사람${s.speaker}` : ""}] ${s.text}`;
 
 /** 묻는 글: 앞 90초(context) + 물음 문장(question) */
@@ -119,7 +120,7 @@ export function questionSource(deps: {
   const system = questionSystem(deps.ownerName);
   const askedAt = new Map<string, number>();
   const busy = new Set<string>();
-  const nowText = deps.nowText ?? ((ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " "));
+  const nowText = deps.nowText ?? ((ms: number) => wallClock(ms).toISOString().slice(0, 16).replace("T", " "));
   return {
     scene: QUESTION_SCENE,
     head: QUESTION_HEAD,

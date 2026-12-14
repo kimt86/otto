@@ -3,6 +3,7 @@
 // 날씨: Open-Meteo(키 없음, 비상업 무료, CC BY 4.0 — 위치만 보낸다). 15분마다. 위치는 설정(기본 부산).
 // 비 소식(플러그인 0.2.0~, 2026-10-27 사용자): 같은 응답의 시간별 강수확률(8일 치)에서 7일 안 50% 이상인 가장 가까운 시간대(pickRain).
 // 일정: 5분마다 7일 뒤 날 끝까지 받아 메모리에 둔다 — 상태 줄(다음 일정)과 일정 확인 힌트(schedule.ts, calendar())가 함께 쓴다.
+import { localDay, localIso, ownerTimeZone, zonedMs } from "@otto/shared/tz";
 import { SCHEDULE_DAYS, SCHEDULE_STALE_MS } from "./schedule.ts";
 
 export interface Weather {
@@ -47,9 +48,9 @@ export const RAIN_DAYS = 7;
 
 /** 가장 가까운 비 시간대: start 부터 end 앞까지(한 시간 단위), max = 그 안 가장 높은 강수확률 */
 export interface RainSpell {
-  /** 첫 시간 시작(ISO, +09:00) */
+  /** 첫 시간 시작(ISO, 주인 시간대 오프셋 — 서울 +09:00) */
   start: string;
-  /** 마지막 시간 끝(ISO, +09:00) — 이 시각 앞까지 */
+  /** 마지막 시간 끝(ISO, 주인 시간대 오프셋) — 이 시각 앞까지 */
   end: string;
   max: number;
   /** 그 시간대에 눈이 오는 시간이 있음(시간별 snowfall > 0) — 플러그인이 雨 대신 雪 */
@@ -57,7 +58,7 @@ export interface RainSpell {
 }
 
 /**
- * Open-Meteo 시간별 강수확률(hourly.time 은 Asia/Seoul 벽시계 「YYYY-MM-DDTHH:00」) → 지금 이후 7일 안 첫 50% 이상 연속 시간대.
+ * Open-Meteo 시간별 강수확률(hourly.time 은 주인 시간대 벽시계 「YYYY-MM-DDTHH:00」 — weatherUrl 이 timezone 으로 넘긴다) → 지금 이후 7일 안 첫 50% 이상 연속 시간대.
  * 지금 그 시간대 안이면 그 시간대(start 가 지금보다 앞일 수 있다). 비어 있는 값(null)은 50% 아래로 친다. 없거나 모양이 이상하면 null.
  */
 export function pickRain(j: unknown, now: number): RainSpell | null {
@@ -72,7 +73,8 @@ export function pickRain(j: unknown, now: number): RainSpell | null {
     const t = times[i];
     const p = probs[i];
     if (typeof t !== "string") return null;
-    const s = Date.parse(`${t}:00+09:00`);
+    const wall = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(t);
+    const s = wall ? zonedMs(wall[1]!, wall[2]!) : NaN;
     if (Number.isNaN(s)) return null;
     const e = s + 3_600_000;
     const wet = typeof p === "number" && Number.isFinite(p) && p >= RAIN_MIN_PROB;
@@ -85,7 +87,7 @@ export function pickRain(j: unknown, now: number): RainSpell | null {
     } else if (wet && e > now && s < until) spell = { s, e, max: Math.round(p as number), snow: sn };
   }
   if (!spell) return null;
-  const iso = (ms: number) => `${new Date(ms + KST).toISOString().slice(0, 16)}:00+09:00`;
+  const iso = (ms: number) => localIso(ms - (((ms % 60_000) + 60_000) % 60_000));
   return { start: iso(spell.s), end: iso(spell.e), max: spell.max, ...(spell.snow ? { snow: true } : {}) };
 }
 
@@ -120,7 +122,7 @@ export function weatherUrl(lat: number, lon: number): string {
     current: "temperature_2m,apparent_temperature,weather_code",
     daily: "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
     hourly: "precipitation_probability,snowfall",
-    timezone: "Asia/Seoul",
+    timezone: ownerTimeZone(),
     // 오늘 + 7일 — 비 소식(pickRain)이 지금부터 7일 뒤까지 본다
     forecast_days: String(RAIN_DAYS + 1),
   });
@@ -146,17 +148,16 @@ export type CalItem = {
   attendees?: { self?: boolean; responseStatus?: string }[];
 };
 
-const KST = 9 * 3600_000;
-/** 한국 날짜(YYYY-MM-DD) — 캘린더도 Asia/Seoul 로 받는다 */
-const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
+/** 주인 시간대 날짜(YYYY-MM-DD) — 캘린더도 주인 시간대로 받는다 */
+const kstDate = (ms: number) => localDay(ms);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** 상태 줄 일정은 내일 끝(한국 자정)까지에서 고른다 — 오늘 일정이 다 끝나면 내일 것을 보이고, 「외 N건」도 그날 끝까지 센다 */
-export const hudEventsUntil = (now: number) => Date.parse(`${addDays(kstDate(now), 2)}T00:00:00+09:00`);
+export const hudEventsUntil = (now: number) => zonedMs(addDays(kstDate(now), 2));
 /**
  * 받기는 일정 확인 힌트(schedule.ts — 오늘부터 7일 뒤 날까지)를 위해 7일 뒤 날 끝까지 한 번에 받는다(2026-10-24).
  * 상태 줄은 그중 hudEventsUntil 앞에 시작하는 것만 본다.
  */
-export const calendarEventsUntil = (now: number) => Date.parse(`${addDays(kstDate(now), SCHEDULE_DAYS + 1)}T00:00:00+09:00`);
+export const calendarEventsUntil = (now: number) => zonedMs(addDays(kstDate(now), SCHEDULE_DAYS + 1));
 /**
  * 받는 개수. 캘린더는 시작 순으로 주는데 종일·진행 중 일정이 앞에 서서, 10개만 받으면 종일 10개가 다 채워
  * 뒤 시간 일정(14시 회의)을 못 받았다(#37) — 넉넉히(8일 치라 Google 한 쪽 기본값 250).
@@ -164,7 +165,7 @@ export const calendarEventsUntil = (now: number) => Date.parse(`${addDays(kstDat
 export const HUD_MAX_EVENTS = 250;
 /** 시작이 그 시각 앞인 일정(종일은 그날 한국 0시) */
 const startsBefore = (until: number) => (it: CalItem) =>
-  it.start?.dateTime ? Date.parse(it.start.dateTime) < until : it.start?.date ? Date.parse(`${it.start.date}T00:00:00+09:00`) < until : false;
+  it.start?.dateTime ? Date.parse(it.start.dateTime) < until : it.start?.date ? zonedMs(it.start.date) < until : false;
 /** 이보다 긴 일정(9~18시 근무 등)은 진행 중이어도 오늘 곧 시작할 일정에 밀린다 */
 const LONG_MS = 3 * 3600_000;
 
@@ -198,8 +199,8 @@ export function pickNextEvent(items: CalItem[], now: number): NextEvent | null {
       const d = it.start.date;
       const end = it.end?.date ?? addDays(d, 1);
       if (end <= today) continue;
-      const s = Date.parse(`${d}T00:00:00+09:00`);
-      picks.push({ title, start: d, allDay: true, rank: d <= today ? 4 : 6, s, e: Date.parse(`${end}T00:00:00+09:00`), day: d <= today ? today : d, id });
+      const s = zonedMs(d);
+      picks.push({ title, start: d, allDay: true, rank: d <= today ? 4 : 6, s, e: zonedMs(end), day: d <= today ? today : d, id });
     }
   }
   if (!picks.length) return null;

@@ -3,7 +3,7 @@
 // 동기부여 자리(브리핑·돌아보기·주 중반 점검)에서만 솔직한 코치. 코치 지시는 시스템 지시가 아니라 그 턴 머리(<coach>)에 붙인다 —
 // 같은 세션에서 보통 대화와 코치 턴이 섞여도 시스템 지시(캐시·교대 해시)가 바뀌지 않게.
 // 도구 설명은 레지스트리에 등록된 묶음의 안내(guide)만 넣는다(없는 도구를 말하지 않게).
-import { ownerTimeZone } from "@otto/shared/tz";
+import { ownerTimeZone, tzLabel } from "@otto/shared/tz";
 
 /** 코치 자리(O-18). 턴 종류 → 화면 이름 */
 export const COACH_SEATS = { briefing: "브리핑", review: "돌아보기", midweek: "주 중반 점검" } as const;
@@ -39,7 +39,7 @@ export interface PromptOptions {
 export function buildSystemPrompt(memorySnapshot: string, o: PromptOptions = {}): string {
   const me = o.ownerName?.trim() || "사용자";
   const guides = (o.guides ?? []).filter((g) => g.guide.trim());
-  const tzWord = ownerTimeZone() === "Asia/Seoul" ? "KST" : ownerTimeZone();
+  const tzWord = tzLabel();
   return `너는 "OTTO(오토)", ${me} 한 사람만을 위한 개인 비서다. ${me}는 너를 「오토야」라고 부른다.
 
 # 말씨와 성격
@@ -108,7 +108,7 @@ export function contextHeader(at = new Date(), updates: ApprovalUpdate[] = [], v
   // 주인 시간대(O-51 ②-1). 서울이면 옛 글 그대로(「KST」) — 운영 지시 글자가 바뀌지 않게
   const tz = ownerTimeZone();
   const kst = at.toLocaleString("ko-KR", { timeZone: tz, dateStyle: "full", timeStyle: "short" });
-  const lines = [`<context>현재 시각(${tz === "Asia/Seoul" ? "KST" : tz}): ${kst}</context>`];
+  const lines = [`<context>현재 시각(${tzLabel(tz)}): ${kst}</context>`];
   const tab = view ? cleanView(view.tab, 40) : "";
   if (tab) {
     const screen = view?.screen ? cleanView(view.screen, 120) : "";

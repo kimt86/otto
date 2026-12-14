@@ -4,6 +4,7 @@
 // 모델 실패 가르기(모모 11-05 — 「한도면 다른 계정으로 힌트, 알리고 이유 남기기」): SDK 는 구독 토큰 401·사용 한도를
 // result success + is_error 로, 글은 result 에 담아 준다(NOTES 10-23, 11-04 회의 때 한도 648번 — 「답 모양이 틀림」으로만 보였다).
 // resultError 가 실패를 ModelError(글 포함)로 바꾸고, 한도 글이면 등록한 onModelLimit 에 알린다(main.ts 가 계정을 「한도」로 적음).
+import { localDay, zonedMs } from "@otto/shared/tz";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { brainFor } from "../brain/router.ts";
 import { isLimitText } from "./model-failure.ts";
@@ -96,7 +97,7 @@ export async function askOnce(o: AskOptions, system: string, prompt: string): Pr
   }
 }
 
-/** 한도 글의 「resets 6:30pm」(서울 시각)을 다음 그 시각으로. 못 읽으면 now + fallbackMs */
+/** 한도 글의 「resets 6:30pm」(주인 시간대 시각 — Claude CLI 는 이 맥 시간대로 쓴다)을 다음 그 시각으로. 못 읽으면 now + fallbackMs */
 export function limitResetAt(text: string, now: number, fallbackMs = 15 * 60_000): number {
   const m = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(text);
   if (!m) return now + fallbackMs;
@@ -106,9 +107,9 @@ export function limitResetAt(text: string, now: number, fallbackMs = 15 * 60_000
   if (ap === "pm" && h < 12) h += 12;
   if (ap === "am" && h === 12) h = 0;
   if (h > 23 || min > 59) return now + fallbackMs;
-  const KST = 9 * 3600_000;
-  const day = Math.floor((now + KST) / 86_400_000) * 86_400_000;
-  let at = day + (h * 60 + min) * 60_000 - KST;
-  if (at <= now) at += 86_400_000;
-  return at;
+  // 주인 시간대의 오늘 그 시각(지났으면 내일) — 서울이면 옛 +9시간 셈과 같은 값
+  const hhmm = `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+  const today = localDay(now);
+  const at = zonedMs(today, hhmm);
+  return at > now ? at : zonedMs(new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), hhmm);
 }

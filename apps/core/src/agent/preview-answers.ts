@@ -4,6 +4,7 @@
 //   - 화면의 제안 문장(shell/margin-column.tsx SUGGEST)에만 답한다. 숫자는 가짜 DB 에서 그 자리에서 센다(못 세면 지어낸 값).
 //   - 그 밖의 말은 열쇠 없는 진짜 SDK 와 같은 실패(「Not logged in · Please run /login」, API 오류로 끝난 턴)로 끝낸다 — 화면의 「확인 필요」 길을 그대로 보인다.
 //   - 쓰기가 붙은 답(할 일 넣기)은 말 명령 서비스(wakeWrite)로 진짜 넣어 영수증 줄의 「되돌리기」가 정말 된다.
+import { localDay } from "@otto/shared/tz";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -41,7 +42,7 @@ const won = (n: number): string => {
 };
 
 /** 한국 날짜(YYYY-MM-DD), 오늘에서 n 날 */
-export const kstDay = (now: number, n = 0): string => new Date(now + 9 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10);
+export const kstDay = (now: number, n = 0): string => new Date(Date.parse(`${localDay(now)}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** 가짜 DB 를 읽어 답에 넣을 숫자. 표가 없거나 읽기가 실패하면 null(답은 지어낸 값으로) */
 export class PreviewLook {

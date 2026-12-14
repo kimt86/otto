@@ -14,6 +14,7 @@
 //     코드가 인용이 실제 출처에 있는지 본다 — 웹은 ref 쪽을 직접 받아(fetchPage) 그 글에, 메일·드라이브는 도구가 돌려준 글에,
 //     기억·일정은 지시문 + 도구 글에. 그리고 한 줄 글의 숫자·영어 낱말이 인용(또는 자막)에 모두 있어야 한다.
 //     그 위에 가벼운 모델(check)이 인용이 한 줄 글을 다 뒷받침하는지 본다(측정 M2: 인용에 없는 비교를 덧붙임). 하나라도 아니면 버림.
+import { localHm } from "@otto/shared/tz";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { resultError } from "../agent/ask.ts";
 import { brainFor } from "../brain/router.ts";
@@ -152,7 +153,7 @@ export function infoTerms(text: string): string[] {
   return [...out];
 }
 
-const hm = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(11, 16);
+const hm = (ms: number) => localHm(ms);
 
 /** 모델에 넣을 자막 글: 「[14:05 2-1] 말」(연결-화자). 너무 길면 앞을 자른다 */
 export function transcriptText(segs: ListenSegment[]): string {

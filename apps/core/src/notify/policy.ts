@@ -1,10 +1,9 @@
 // 알림 정책 값(U30, docs/migration.md §3.8 · O-17·O-18): 브리핑·정리 시각, 조용 시간, 하루 권유 상한.
 // 값은 kv 에 열쇠 하나씩 둔다(설정 화면 리듬 칸·PUT /api/settings/rhythm 이 고친다). 없거나 틀린 값이면 기본값.
-// 시각은 모두 한국 시각(Asia/Seoul, 서머타임 없음 → +09:00 고정).
+// 시각은 모두 주인 시간대(@otto/shared/tz — 기본 Asia/Seoul 이면 옛 +09:00 고정 셈 그대로).
 import type { Repo } from "../db/repo.ts";
-import { localDay, wallClock, zonedMs } from "@otto/shared/tz";
+import { isoOffset, localDay, wallClock, zonedMs } from "@otto/shared/tz";
 
-export const KST_MS = 9 * 3600_000;
 const DAY_MS = 86_400_000;
 
 /** kv 열쇠(docs/open-items/U30.md) */
@@ -103,8 +102,8 @@ const kstMinutes = (ms: number) => {
 /** 그 날짜의 요일(0 일요일 ~ 6 토요일) */
 export const dowOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
-/** 한국 날짜 + HH:MM → ms */
-export const atKst = (day: string, hhmm: string) => (/^\d{2}:\d{2}$/.test(hhmm) ? zonedMs(day, hhmm) : Date.parse(`${day}T${hhmm}:00+09:00`));
+/** 주인 시간대 날짜 + HH:MM → ms(이름은 옛 그대로) */
+export const atKst = (day: string, hhmm: string) => (/^\d{2}:\d{2}$/.test(hhmm) ? zonedMs(day, hhmm) : Date.parse(`${day}T${hhmm}:00${isoOffset(zonedMs(day))}`));
 export const isWeekend = (day: string) => {
   const d = dowOf(day);
   return d === 0 || d === 6;

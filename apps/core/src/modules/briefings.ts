@@ -6,11 +6,11 @@
 // 일정은 Google + 기록 캘린더(rec_calendar) 오늘 번을 시작 순으로 합친다(G2-1 dayEventLines).
 // 글쓴이는 agent 서비스가 있으면 코치 턴(CoachTurnWriter), 없으면 규칙 글. 런타임은 처음 쓸 때 만든다(setup 에서 agent.core() 금지 — NOTES).
 // rhythm 모듈 뒤에 등록한다(setup 에서 rhythm 서비스에 제공자를 넣음).
+import { localHm, zonedMs } from "@otto/shared/tz";
 import { sessionDisplayName } from "@otto/shared";
 import { briefingRoutes } from "../api/briefings.ts";
 import type { OttoModule } from "../core.ts";
 import type { CalItem } from "../calendar-pick.ts";
-import { KST_MS } from "../notify/policy.ts";
 import { byStart, recordCalItems, recordEventRows, type RecordCalItem } from "../records/calendar-items.ts";
 import { BriefingService, type EventLine } from "../rhythm/briefing.ts";
 import { CoachTurnWriter } from "../rhythm/coach-writer.ts";
@@ -28,7 +28,7 @@ export function kstHhmm(t: { date?: string | null | undefined; dateTime?: string
   if (!t?.dateTime) return null;
   const ms = Date.parse(t.dateTime);
   if (Number.isNaN(ms)) return null;
-  return new Date(ms + KST_MS).toISOString().slice(11, 16);
+  return localHm(ms);
 }
 
 export function eventLines(items: CalItem[]): EventLine[] {
@@ -39,7 +39,7 @@ export function eventLines(items: CalItem[]): EventLine[] {
 
 /** 그날(한국) 0시~다음 날 0시 */
 const dayRange = (day: string) => {
-  const from = Date.parse(`${day}T00:00:00+09:00`);
+  const from = zonedMs(day);
   return { from: new Date(from).toISOString(), to: new Date(from + 86_400_000).toISOString() };
 };
 

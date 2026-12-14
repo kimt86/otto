@@ -1,9 +1,10 @@
 // 기록 캘린더(rec_calendar) 일정 → Google 일정 모양(CalItem) — 한 곳(G2-1).
 // 오늘 탭 「오늘 일정」(today/service.ts)·아침 브리핑 재료(modules/briefings.ts)·일정 전 준비(modules/reviews.ts)가 같은 셈을 쓴다.
 // 반복·기간 펼침은 @otto/shared/calendar-repeat(웹 기록 캘린더와 같은 셈) — 여기서 규칙을 다시 쓰지 않는다.
-//   - 시각 있음: 시작 = 번 시작일 + 시작 시각(+09:00), 끝 = 번 종료일 + 종료 시각(없거나 시작보다 이르면 끝 없음).
+//   - 시각 있음: 시작 = 번 시작일 + 시작 시각(주인 시간대 오프셋, 서울 +09:00), 끝 = 번 종료일 + 종료 시각(없거나 시작보다 이르면 끝 없음).
 //   - 종일: 시작 = 번 시작일, 끝 = 번 종료일 다음 날(Google 종일과 같은 「그날 뺌」).
 //   - id = record-<기록 번호>-<번 시작일>(반복 번마다 다름). Google 일정 id 는 base32hex 라 「-」가 없어 겹치지 않는다.
+import { zonedIso, zonedMs } from "@otto/shared/tz";
 import { spanOn, spansIn } from "@otto/shared/calendar-repeat";
 import { addDays, kstDate, type CalItem } from "../calendar-pick.ts";
 import type { Services } from "../core.ts";
@@ -29,9 +30,9 @@ function itemOf(r: RecordEventRow, span: { start: string; end: string }): Record
   const base = { id: `record-${r.id}-${span.start}`, summary: str(r.title).trim() || "(제목 없음)", source: "record" as const, recordId: r.id };
   const st = str(r.startTime);
   if (TIME.test(st)) {
-    const start = `${span.start}T${st}:00+09:00`;
+    const start = zonedIso(span.start, st);
     const et = str(r.endTime);
-    const end = TIME.test(et) ? `${span.end}T${et}:00+09:00` : null;
+    const end = TIME.test(et) ? zonedIso(span.end, et) : null;
     return { ...base, start: { dateTime: start }, ...(end && Date.parse(end) > Date.parse(start) ? { end: { dateTime: end } } : {}) };
   }
   return { ...base, start: { date: span.start }, end: { date: addDays(span.end, 1) } };
@@ -58,7 +59,7 @@ export function recordCalItemsBetween(rows: RecordEventRow[], from: string, to: 
 
 /** 시작 시각(ms) — 종일은 그날 한국 0시. 시작이 없으면 NaN */
 export const startMs = (it: CalItem) =>
-  it.start?.dateTime ? Date.parse(it.start.dateTime) : it.start?.date ? Date.parse(`${it.start.date}T00:00:00+09:00`) : NaN;
+  it.start?.dateTime ? Date.parse(it.start.dateTime) : it.start?.date ? zonedMs(it.start.date) : NaN;
 
 /** 시작 순으로 합치기(같으면 넣은 차례 그대로 — Google 먼저) */
 export const byStart = <T extends CalItem>(items: T[]): T[] => items.map((it, i) => ({ it, i, s: startMs(it) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.it);

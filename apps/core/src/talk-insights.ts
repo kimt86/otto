@@ -10,10 +10,10 @@
 //   - 거름(작업 #23): 묻는 글의 규칙 문장이 답에 섞이면("…는 주제만 남긴다") 요약에선 그 문장만, 항목은 통째로 버린다.
 //     항목은 확실한 것만 — 추측·가능성 할 일·결정("~할 것 같다", "~수도 있음"), 잠깐 쉬기 같은 진행 결정, 안부 질문은 버린다.
 //     같은 거름을 저장할 때와 읽을 때(옛 요약) 모두 쓴다.
+import { localHms } from "@otto/shared/tz";
 import { isModelFailureText } from "./agent/model-failure.ts";
 import type { ListenSegment } from "./db/repo.ts";
 
-const KST = 9 * 3600_000;
 
 /** 모델에 넣는 글(넘으면 앞 8천 + 뒤 4천) */
 export const MAX_PROMPT_CHARS = 12_000;
@@ -168,7 +168,7 @@ export function maskForAi(text: string): string {
     .replace(/(?<![\d-])\d[\d-]{7,}\d(?![\d-])/g, (m) => (m.replace(/-/g, "").length >= 9 ? "[번호]" : m));
 }
 
-const hms = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(11, 19);
+const hms = (iso: string) => localHms(Date.parse(iso));
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const weekday = (day: string) => WEEK[new Date(`${day}T00:00:00Z`).getUTCDay()];
 

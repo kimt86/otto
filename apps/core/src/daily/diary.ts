@@ -6,6 +6,7 @@
 //   버린 문장은 그 출처의 규칙 문장으로 바꾸거나 뺀다. 그래서 모델이 무엇을 쓰든 초안의 모든 문장은 재료로 거슬러 갈 수 있다.
 // - 인용(research §5.3): 남의 말은 하루 둘까지, 한 문장 이하. 남의 건강·돈·연애·가족 문제·험담·다툼 말은 후보에서 뺀다.
 // - 길이: 600자 안팎(research §5.2 — 기록이 많아도 늘어놓지 않음). 넘치면 기록·들은 대화 문장부터 뺀다.
+import { wallClock } from "@otto/shared/tz";
 import { stem } from "../memory/facts.ts";
 import { squash } from "../plan/interview-rules.ts";
 import { byId } from "./bank.ts";
@@ -120,7 +121,7 @@ export function recordSources(f: DayFacts): DiarySource[] {
 }
 
 const hm = (iso: string) => {
-  const d = new Date(Date.parse(iso) + 9 * 3600_000);
+  const d = wallClock(Date.parse(iso));
   return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 };
 
