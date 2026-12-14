@@ -695,3 +695,19 @@ describe("사다리 펼침이 데스크 뒤에 숨지 않는다(J4-1)", () => {
     expect(src).toContain(".shell-desk__card");
   });
 });
+
+describe("할 일 줄 누름 칸(O-48)", () => {
+  it("고리 44×44 · ⋯ 는 ink-2 불투명 44×44(흐림 0.7 없음)", () => {
+    const css = readFileSync(join(import.meta.dirname, "today.css"), "utf8");
+    const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
+    const ring = block(".today-ring");
+    expect(ring).toContain("width: var(--hit);");
+    expect(ring).toContain("height: var(--hit);");
+    const more = block(".today-todo__more");
+    expect(more).toContain("width: var(--hit);");
+    expect(more).toContain("color: var(--ink-2);");
+    expect(more).not.toContain("opacity");
+    expect(block(".today-todo__body")).toContain("min-height: var(--hit);");
+  });
+});
+

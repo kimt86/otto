@@ -631,13 +631,14 @@
 .today-todo__line > .today-time {
   padding-top: var(--s-1);
 }
+/* 고리 누름 칸 44×44(O-48 — 폭 32 였다). 고리 가운데 자리는 그대로(왼쪽 -14 = 예전 -8 + 반 폭 차이 6), 제목이 6px 오른쪽으로 */
 .today-ring {
   flex: none;
   display: grid;
   place-items: center;
-  width: 32px;
+  width: var(--hit);
   height: var(--hit);
-  margin: -5px 0 -5px -8px;
+  margin: -5px 0 -5px -14px;
   padding: 0;
   border: 0;
   background: none;
@@ -668,7 +669,10 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: var(--s-1) 0;
+  /* 누름 칸 44(O-48): 한 줄 할 일은 몸통이 34 였다 — 위아래 5px 를 넓히고 바깥 여백으로 되돌려 글 자리는 그대로 */
+  min-height: var(--hit);
+  margin: -5px 0;
+  padding: calc(var(--s-1) + 5px) 0;
   border: 0;
   background: none;
   color: inherit;
@@ -709,18 +713,17 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink-3);
+  /* 폰에서 흐려 안 보였다(ink-3 · 0.7) — 늘 ink-2 · 불투명(O-48) */
+  color: var(--ink-2);
   cursor: pointer;
-  opacity: 0.7;
-  transition: opacity var(--m-quick), color var(--m-quick);
+  transition: color var(--m-quick);
 }
 .today-todo__more:hover,
 .today-todo__more[aria-expanded="true"] {
-  opacity: 1;
   color: var(--ink);
 }
 .today-todo__detail {
-  padding: 0 0 var(--s-4) calc(var(--today-time-w) + 24px);
+  padding: 0 0 var(--s-4) calc(var(--today-time-w) + 30px);
   animation: d-fade var(--m-settle) both;
 }
 .today-todo__date {
