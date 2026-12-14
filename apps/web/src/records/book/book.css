@@ -164,6 +164,11 @@
   height: 0;
   z-index: 4;
 }
+/* 폰은 달 눈금을 숨긴다(O-48): 칸이 24×36 이라 누름 칸 44 를 못 지키고, 넓히면 줄 오른쪽 끝 누름 칸과 겹친다.
+   지난 달로 뛰기는 표제 옆 「달」 줌(달 한 장 → 날)이 같은 일을 한다 */
+.shell[data-layout="phone"] .book-flow__scale {
+  display: none;
+}
 .book-flow__back {
   margin: var(--s-4) 0 0;
 }

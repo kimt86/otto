@@ -528,3 +528,11 @@ describe("지운 것·화면 글", () => {
     expect(readdirSync(join(dir, "..", "calendar"))).not.toContain("calendar-app.tsx");
   });
 });
+
+describe("달 눈금 — 폰(O-48)", () => {
+  it("폰은 달 눈금을 숨긴다(24×36 칸은 누름 칸 44 를 못 지킨다 — 달로 뛰기는 「달」 줌)", () => {
+    const css = readFileSync(join(import.meta.dirname, "book.css"), "utf8");
+    expect(css).toMatch(/\.shell\[data-layout="phone"\] \.book-flow__scale \{\s*display: none;/);
+  });
+});
+
