@@ -2,6 +2,7 @@
 // 화면 밖 함수로 떼어 가짜 API 로 시험한다(apps/web 시험에는 DOM 이 없다 — 단추 일은 이 함수들을 바로 부른다).
 // 안전 규칙: 목록은 값 없이 오고(GET /api/vault), 값은 사용자가 「보기」를 누를 때만 POST /api/vault/:id/reveal 로 받는다(부를 때마다 감사 vault.read).
 //   찾기는 이름·태그만(값·계정·메모는 목록에 오지 않는다), 값은 주소·console·오류 글에 싣지 않는다.
+import { t } from "../../i18n.ts";
 import { VaultUnavailableError, vaultApi, type VaultApi, type VaultInputBody, type VaultKind, type VaultMeta, type VaultSecretItem } from "../extra-api.ts";
 
 export const MASK = "••••••••";
@@ -15,14 +16,14 @@ export type VaultLoad = { phase: "ready"; items: VaultMeta[] } | { phase: "unava
 export function unavailableGuide(reason: string): string {
   switch (reason) {
     case "no_key":
-      return "맥 터미널에서 `node scripts/vault-key.mjs` 로 열쇠를 만들거나, 이미 복구 문구가 있으면 `node scripts/vault-key.mjs --import` 로 되살리세요. 열쇠가 생기면 다시 열어 보세요.";
+      return t("records.vaultGuideNoKey");
     case "bad_key":
     case "wrong_key":
-      return "Keychain 의 보관함 열쇠가 처음 만든 열쇠와 달라요. 그 열쇠의 복구 문구로 `node scripts/vault-key.mjs --import` 를 해 주세요.";
+      return t("records.vaultGuideWrongKey");
     case "decrypt_failed":
-      return "저장된 값을 열지 못했어요. 열쇠가 바뀌었거나 보관함 파일이 상했을 수 있어요 — 복구 문구와 백업을 확인해 주세요.";
+      return t("records.vaultGuideDecrypt");
     default:
-      return "맥의 Keychain(otto-vault-key)에서 열쇠를 읽지 못했어요. 맥 잠금과 Keychain 접근을 확인한 뒤 다시 열어 보세요.";
+      return t("records.vaultGuideKeychain");
   }
 }
 
@@ -71,9 +72,9 @@ export function fieldsOf(item: VaultSecretItem | null, today: string): SecretFie
 /** 검사 — 까닭 글 목록(비면 통과). 새 비밀은 값도 꼭 */
 export function validateSecret(f: SecretFields, isNew: boolean): string[] {
   const errs: string[] = [];
-  if (!f.title.trim()) errs.push("이름(서비스)을 적어 주세요");
-  if (isNew && !f.value) errs.push("값을 적어 주세요");
-  if (f.date && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) errs.push("적은 날은 날짜로 적어 주세요");
+  if (!f.title.trim()) errs.push(t("records.vaultErrTitle"));
+  if (isNew && !f.value) errs.push(t("records.vaultErrValue"));
+  if (f.date && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) errs.push(t("records.vaultErrDate"));
   return errs;
 }
 

@@ -3,6 +3,7 @@ import { josa } from "../delete-queue.ts";
 import { koCount, mergeEntries, type DateRange, type Entry, type LensDef } from "../lens-types.ts";
 import { APP_LENS, entryId, isSpend } from "./base-lenses.ts";
 import { lineRaw, won } from "./line.tsx";
+import { language, t } from "../../i18n.ts";
 
 export interface Loaded {
   entries: Entry[];
@@ -70,10 +71,23 @@ export function pairEdges(es: Entry[], i: number): { up: boolean; down: boolean 
 }
 
 /** 기본 렌즈(lineRaw)·렌즈 폴더(Row — values.slot) 어느 꼴이든 끼니 낱말(「아침」). 끼니가 아니면 undefined */
-const SLOT_WORD: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
+export const SLOT_WORD: Record<string, string> = {
+  get breakfast() {
+    return t("records.slotBreakfast");
+  },
+  get lunch() {
+    return t("records.slotLunch");
+  },
+  get dinner() {
+    return t("records.slotDinner");
+  },
+  get snack() {
+    return t("records.slotSnack");
+  },
+};
 export function mealWord(e: Entry): string | undefined {
   const v = (e.raw as { values?: Record<string, unknown> } | null)?.values;
-  if (v && typeof v === "object" && typeof v["slot"] === "string") return SLOT_WORD[v["slot"]] ?? "간식";
+  if (v && typeof v === "object" && typeof v["slot"] === "string") return SLOT_WORD[v["slot"]] ?? SLOT_WORD.snack;
   return lineRaw(e).word;
 }
 
@@ -81,13 +95,14 @@ export function mealWord(e: Entry): string | undefined {
 function fallbackSummary(id: string, list: Entry[], lens: LensDef | undefined): string {
   if (id === "money") {
     const spend = list.filter(isSpend).reduce((a, e) => a + (e.amount ?? 0), 0);
-    return spend ? `지출 ${won(spend)}` : "돈";
+    return spend ? t("records.bookSpendAmount", { amount: won(spend) }) : t("records.lensMoney");
   }
   if (id === "food") {
-    const meals = new Set(list.map(mealWord).filter((w) => w === "아침" || w === "점심" || w === "저녁")).size;
-    return meals >= 2 ? `${koCount(meals)} 끼` : meals === 1 ? list.map(mealWord).find((w) => w !== "간식")! : "간식";
+    const main = [SLOT_WORD.breakfast, SLOT_WORD.lunch, SLOT_WORD.dinner];
+    const meals = new Set(list.map(mealWord).filter((w) => !!w && main.includes(w))).size;
+    return meals >= 2 ? t("records.bookMeals", { n: koCount(meals) }) : meals === 1 ? list.map(mealWord).find((w) => w !== SLOT_WORD.snack)! : SLOT_WORD.snack!;
   }
-  const words = [...new Set(list.map((e) => lineRaw(e).word ?? lens?.label ?? "기록"))];
+  const words = [...new Set(list.map((e) => lineRaw(e).word ?? lens?.label ?? t("records.bookRecord")))];
   return words.slice(0, 2).join(" · ");
 }
 
@@ -122,34 +137,35 @@ export interface Slot {
 export function todaySlots(todayEntries: Entry[], gaps: { app: string }[], hour: number): Slot[] {
   const have = new Set(todayEntries.filter((e) => e.lens === "food").map(mealWord));
   const out: Slot[] = [];
-  for (const [w, h] of [["아침", 9], ["점심", 13], ["저녁", 19]] as const) if (hour >= h && !have.has(w)) out.push({ label: w, fill: `${w} `, grain: "food" });
+  for (const [w, h] of [[SLOT_WORD.breakfast!, 9], [SLOT_WORD.lunch!, 13], [SLOT_WORD.dinner!, 19]] as const) if (hour >= h && !have.has(w)) out.push({ label: w, fill: `${w} `, grain: "food" });
   for (const g of gaps) {
-    if (g.app === "diary") out.push({ label: "일기", fill: "일기: ", grain: "words" });
-    else if (g.app === "ledger") out.push({ label: "지출", fill: "", grain: "money" });
+    if (g.app === "diary") out.push({ label: t("records.writingDiary"), fill: t("records.bookDiaryFill"), grain: "words" });
+    else if (g.app === "ledger") out.push({ label: t("records.bookSpend"), fill: "", grain: "money" });
   }
   return out;
 }
 
-/** 「A와 B가」 「A, B와 C가」 */
+/** 「A와 B가」 「A, B와 C가」 · en 「A and B」 「A, B and C」 */
 export function joinKo(words: string[]): string {
   if (!words.length) return "";
   if (words.length === 1) return words[0]!;
   const head = words.slice(0, -1).join(", ");
-  return `${head}${josa(head, "과", "와")} ${words.at(-1)!}`;
+  if (language() === "en") return `${head} and ${words.at(-1)!}`;
+  return `${head}${josa(head, "과", "와")} ${words.at(-1)!}`; // i18n-ignore — 한국어 조사
 }
 
 /** 빈 자리 중 묻는 것(지출은 「없을 수도 있는 날」이라 묻지 않는다) — 리드 문장과 목차 단 요약이 같이 쓴다 */
-export const askWords = (slots: Slot[]): string[] => slots.filter((s) => s.label !== "지출").map((s) => s.label);
+export const askWords = (slots: Slot[]): string[] => slots.filter((s) => s.grain !== "money").map((s) => s.label);
 
 /** 전부 렌즈 대표 자리의 OTTO 한 문장 */
 export function leadSentence(slots: Slot[], todayCount: number): string {
   const ask = askWords(slots);
   if (ask.length) {
     const j = joinKo(ask);
-    return `${j}${josa(j, "이", "가")} 아직이에요.`;
+    return t("records.bookLeadAsk", { what: `${j}${josa(j, "이", "가")}` }); // i18n-ignore — 한국어 조사(영어는 빈 글)
   }
-  if (!todayCount) return "오늘 첫 줄을 기다리고 있어요.";
-  return "오늘 장이 잘 채워지고 있어요.";
+  if (!todayCount) return t("records.bookLeadEmpty");
+  return t("records.bookLeadGood");
 }
 
 /** 줄 뒤의 core 기록 번호 — 기본 렌즈(raw.record.id)·렌즈 폴더 Row·다닌 곳(raw.id)·글 렌즈(raw.record.id) */

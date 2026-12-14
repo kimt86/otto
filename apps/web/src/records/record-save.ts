@@ -2,12 +2,13 @@
 // 고치기는 바뀐 칸만 쓴다(changedValues → PATCH /api/records/:app/:id).
 import type { Col, Value, Values } from "./model.ts";
 import { recordsApi } from "./records-api.ts";
+import { t } from "../i18n.ts";
 
 export const blank = (v: Value | undefined) => v == null || v === "" || (Array.isArray(v) && !v.length);
 
 /** 꼭 채울 칸이 비었는지 — 숨긴 칸·본문 칸은 묻지 않는다 */
 export function missing(cols: Col[], v: Values): string[] {
-  return cols.filter((c) => c.required && !c.hidden && c.kind !== "doc" && blank(v[c.key])).map((c) => `${c.header}을(를) 채워 주세요`);
+  return cols.filter((c) => c.required && !c.hidden && c.kind !== "doc" && blank(v[c.key])).map((c) => t("records.fillIn", { header: c.header }));
 }
 
 const same = (a: Value | undefined, b: Value | undefined) => (blank(a) && blank(b)) || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

@@ -2,6 +2,7 @@
 // 렌즈 하나 = records/lenses/<id>/lens.tsx 가 LensDef 를 export default 한다.
 // 등록은 import.meta.glob("./lenses/*/lens.tsx", { eager: true }) 로 해서 공유 등록 파일을 두지 않는다(단위끼리 겹치지 않게).
 import type { FC } from "react";
+import { language } from "../i18n.ts";
 
 /** 날짜 구간(양 끝 포함, YYYY-MM-DD) */
 export interface DateRange {
@@ -92,6 +93,6 @@ export function mergeEntries(byLens: { lens: LensDef; entries: Entry[] }[], all 
     .sort((a, b) => (a.date === b.date ? (b.time ?? "").localeCompare(a.time ?? "") : b.date.localeCompare(a.date)));
 }
 
-const KO_COUNT = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
-/** 세는 말 「세 끼」「다섯 번」의 앞 낱말(열 넘으면 숫자) */
-export const koCount = (n: number): string => KO_COUNT[n] ?? String(n);
+const KO_COUNT = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"]; // i18n-ignore — 한국어 셈 낱말(영어는 숫자)
+/** 세는 말 「세 끼」「다섯 번」의 앞 낱말(열 넘으면 숫자). 영어는 숫자 */
+export const koCount = (n: number): string => (language() === "en" ? String(n) : (KO_COUNT[n] ?? String(n)));

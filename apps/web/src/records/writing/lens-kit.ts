@@ -1,8 +1,9 @@
 // 기록 렌즈 B(D2-5 — 글·읽은 것·사진·다닌 곳·보관함·내가 만든 렌즈. 영상 글은 O-39 에 도구로 옮김)가 함께 쓰는 작은 셈.
 // 날짜 글(「12월 8일 월」)·구간·이 기기 시각·잠깐 담아 두기. 화면 밖 순수 함수라 시험한다.
 import type { DateRange } from "../lens-types.ts";
+import { language } from "../../i18n.ts";
 
-const DOW = "일월화수목금토";
+const DOW = "일월화수목금토"; // i18n-ignore — 한국어 요일 한 자(영어는 Intl)
 
 /** YYYY-MM-DD → 날짜(이 기기 자정) */
 export const dateOf = (iso: string) => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
@@ -25,10 +26,14 @@ export function addMonths(iso: string, n: number): string {
   return isoOf(d);
 }
 
-/** 2026-12-08 → 「12월 8일 화」 */
-export const dayLabel = (iso: string) => `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일 ${DOW[dateOf(iso).getDay()]}`;
-/** 2026-12-08 → 「12월 8일 화요일」 */
-export const longDayLabel = (iso: string) => `${dayLabel(iso)}요일`;
+/** 2026-12-08 → 「12월 8일 화」 · en 「Tue, Dec 8」 */
+export const dayLabel = (iso: string) =>
+  language() === "en"
+    ? dateOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+    : `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일 ${DOW[dateOf(iso).getDay()]}`; // i18n-ignore — 한국어 날짜 글
+/** 2026-12-08 → 「12월 8일 화요일」 · en 「Tuesday, December 8」 */
+export const longDayLabel = (iso: string) =>
+  language() === "en" ? dateOf(iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) : `${dayLabel(iso)}요일`; // i18n-ignore — 한국어 날짜 글
 /** 2026-12-08 → 「12.8」 */
 export const dotDay = (iso: string) => `${Number(iso.slice(5, 7))}.${Number(iso.slice(8, 10))}`;
 

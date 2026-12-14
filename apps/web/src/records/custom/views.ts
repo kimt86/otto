@@ -14,6 +14,7 @@
 // 줄은 화면 줄(model.ts Row — values 는 정의 칸 key) 그대로 받는다. 시트 줄 번호 대신 줄 id(늘어나는 번호)를 넣은 차례로 쓴다.
 import type { CustomColDef, CustomSpecInfo } from "../extra-api.ts";
 import { fmtDuration, type Row, type Value } from "../model.ts";
+import { language, t } from "../../i18n.ts";
 
 export const OPS = ["sum", "avg", "count", "min", "max", "last"] as const;
 export const PERS = ["day", "week", "month"] as const;
@@ -197,7 +198,9 @@ export const chartViewsOf = (spec: CustomSpecInfo): ChartView[] => customViewsOf
 
 // ---------- 기간(모모 aggregate 그대로) ----------
 
-const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+const week = (i: number) => t("records.customWeekdays").split(",")[i] ?? "";
+const monthName = (m: number) => t("records.customMonths").split(",")[m - 1] ?? String(m);
+const loc = () => (language() === "en" ? "en-US" : "ko-KR");
 const toDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const isoOf = (d: Date) => d.toISOString().slice(0, 10);
 export const addDays = (iso: string, n: number) => isoOf(new Date(toDate(iso).getTime() + n * 864e5));
@@ -225,9 +228,9 @@ export function lastBuckets(today: string, per: Per, n: number): string[] {
 
 /** 기간 열쇠 → 짧은 이름(차트 눈금). */
 export function bucketLabel(key: string, per: Per): string {
-  if (per === "month") return `${Number(key.slice(5, 7))}월`;
+  if (per === "month") return monthName(Number(key.slice(5, 7)));
   const md = `${Number(key.slice(5, 7))}.${Number(key.slice(8, 10))}`;
-  return per === "week" ? `${md}~` : `${md}(${WEEK[toDate(key).getUTCDay()]})`;
+  return per === "week" ? `${md}~` : t("records.customDayTick", { md, w: week(toDate(key).getUTCDay()) });
 }
 
 // ---------- 모으기 ----------
@@ -279,7 +282,7 @@ export function series(rows: Row[], m: Measure, dateKey: string, per: Per, keys:
 /** 줄의 나눌 값들 — 여러 값(list) 칸은 값마다 한 번씩, 체크는 예·아니요, 비면 [] */
 function splitValues(r: Row, col: CustomColDef): string[] {
   const v = r.values[col.key];
-  if (col.kind === "check") return [v === true ? "예" : "아니요"];
+  if (col.kind === "check") return [v === true ? t("records.customYes") : t("records.customNo")];
   if (Array.isArray(v)) return [...new Set(v.map((x) => String(x).trim()).filter(Boolean))];
   const s = v == null ? "" : String(v).trim();
   return s ? [s] : [];
@@ -289,11 +292,11 @@ function splitValues(r: Row, col: CustomColDef): string[] {
 export function splitRows(rows: Row[], col: CustomColDef): { label: string; rows: Row[] }[] {
   const seen: string[] = [];
   for (const r of rows) for (const v of splitValues(r, col)) if (!seen.includes(v)) seen.push(v);
-  const base = col.kind === "check" ? ["예", "아니요"] : (col.options ?? []);
+  const base = col.kind === "check" ? [t("records.customYes"), t("records.customNo")] : (col.options ?? []);
   const order = [...base, ...seen.filter((v) => !base.includes(v))];
   const out = order.map((label) => ({ label, rows: rows.filter((r) => splitValues(r, col).includes(label)) }));
   const none = rows.filter((r) => splitValues(r, col).length === 0);
-  return [...out, { label: "(비어 있음)", rows: none }].filter((g) => g.rows.length);
+  return [...out, { label: blankLane(), rows: none }].filter((g) => g.rows.length);
 }
 
 export interface Share {
@@ -326,17 +329,17 @@ export function measureValue(rows: Row[], m: Measure, dateKey?: string): number 
   const has = matching(rows, m).filter((r) => !blank(r.values[m.col!]));
   if (!has.length) return null;
   const v = has.reduce((a, b) => (dateOf(b, dateKey) >= dateOf(a, dateKey) ? b : a)).values[m.col!];
-  return typeof v === "number" ? v : Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? "예" : "아니요") : String(v);
+  return typeof v === "number" ? v : Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? t("records.customYes") : t("records.customNo")) : String(v);
 }
 
 /** 모은 값 → 글(단위 포함). 줄 수는 「개」, 시간 칸은 시:분:초, 숫자는 칸 단위. 없으면 – */
 export function measureText(v: number | string | null, m: Measure, cols: CustomColDef[]): string {
   if (v == null) return "–";
   if (typeof v === "string") return v;
-  if (m.op === "count") return `${v.toLocaleString("ko-KR")}개`;
+  if (m.op === "count") return t("records.customCount", { n: v.toLocaleString(loc()) });
   const c = cols.find((x) => x.key === m.col);
   if (c?.kind === "duration") return fmtDuration(Math.round(v));
-  const n = v.toLocaleString("ko-KR", { maximumFractionDigits: m.op === "avg" ? 1 : 2 });
+  const n = v.toLocaleString(loc(), { maximumFractionDigits: m.op === "avg" ? 1 : 2 });
   return c?.unit ? `${n}${c.unit}` : n;
 }
 
@@ -362,15 +365,19 @@ export function groupRows(rows: Row[], dateKey: string | undefined, per: Group):
   }
   return out;
 }
-export const NO_DATE = "날짜 없음";
+/** 날짜 없는 묶음의 열쇠(화면 글은 groupLabel 이 언어대로) */
+export const NO_DATE = "날짜 없음"; // i18n-ignore — 묶음 열쇠
 
 /** 기간 열쇠 → 긴 이름(목록 묶음 머리). */
 export function groupLabel(key: string, per: Group, today: string): string {
-  if (per === "none" || key === NO_DATE) return key;
-  if (per === "month") return `${key.slice(0, 4)}년 ${Number(key.slice(5, 7))}월`;
-  if (per === "week") return `${Number(key.slice(5, 7))}월 ${Number(key.slice(8, 10))}일 주`;
-  const rel = key === today ? "오늘 · " : key === addDays(today, -1) ? "어제 · " : "";
-  return `${rel}${Number(key.slice(5, 7))}월 ${Number(key.slice(8, 10))}일 ${WEEK[toDate(key).getUTCDay()]}요일`;
+  if (key === NO_DATE) return t("records.customNoDate");
+  if (per === "none") return key;
+  const month = monthName(Number(key.slice(5, 7)));
+  const d = Number(key.slice(8, 10));
+  if (per === "month") return t("records.customYearMonth", { y: key.slice(0, 4), month });
+  if (per === "week") return t("records.customWeekOf", { month, d });
+  const rel = key === today ? t("records.customRelToday") : key === addDays(today, -1) ? t("records.customRelYesterday") : "";
+  return t("records.customDayLong", { rel, month, d, w: week(toDate(key).getUTCDay()) });
 }
 
 // ---------- 잔디(habit — 모모 aggregate habit) ----------
@@ -412,8 +419,8 @@ export function checklistOrder(rows: Row[], check: string, dateKey?: string): { 
   return { open: sorted(rows.filter((r) => r.values[check] !== true), false), done: sorted(rows.filter((r) => r.values[check] === true), true) };
 }
 
-/** 빈 값 묶음 이름(splitRows 와 같은 글) */
-export const BLANK_LANE = "(비어 있음)";
+/** 빈 값 묶음 이름(splitRows 와 같은 글 — 지금 언어) */
+export const blankLane = () => t("records.customBlank");
 
 /** 칸반 열 — 고를 값 순서(빈 열도), 목록 밖 값·빈 값은 뒤에 */
 export function boardLanes(rows: Row[], col: CustomColDef): { label: string; rows: Row[] }[] {

@@ -3,9 +3,8 @@
 // 머리 「12월 · 기록한 날 9일 · 23줄」을 누르면 달 줌, 지난 날을 누르면 그날부터 흐름.
 import type { Entry } from "../lens-types.ts";
 import { dayValues, shade } from "./book-data.ts";
-import { monthGrid } from "./dates.ts";
-
-const WD = ["월", "화", "수", "목", "금", "토", "일"];
+import { dayNumText, monthGrid, monthName, weekHeads } from "./dates.ts";
+import { useT } from "../../i18n.ts";
 
 export function glanceSum(month: string, entries: Entry[]): { days: number; lines: number } {
   const mine = entries.filter((e) => e.date.startsWith(month));
@@ -19,15 +18,16 @@ export function MonthGlance({ month, entries, today, onPickMonth, onPickDay }: {
   );
   const max = Math.max(0, ...values.values());
   const { days, lines } = glanceSum(month, entries);
-  const m = Number(month.slice(5));
+  const t = useT();
+  const m = monthName(Number(month.slice(5)));
   return (
-    <section className="book-glance" aria-label={`${m}월 한눈`}>
+    <section className="book-glance" aria-label={t("records.glanceLabel", { month: m })}>
       <button type="button" className="book-glance__head" onClick={onPickMonth}>
-        <span className="t-label">{m}월</span>
-        <span className="t-caption book-glance__sum">{days ? `기록한 날 ${days}일 · ${lines}줄` : "아직 기록한 날이 없어요"}</span>
+        <span className="t-label">{m}</span>
+        <span className="t-caption book-glance__sum">{days ? t("records.glanceSum", { days, lines }) : t("records.glanceEmpty")}</span>
       </button>
       <ol className="book-glance__grid">
-        {WD.map((w) => (
+        {weekHeads().map((w) => (
           <li key={w} className="t-caption book-glance__wd" aria-hidden="true">
             {w}
           </li>
@@ -40,7 +40,7 @@ export function MonthGlance({ month, entries, today, onPickMonth, onPickDay }: {
           const dot = d === today ? " book-year__d--today" : future ? " book-year__d--future" : lvl ? ` book-year__d--${lvl}` : "";
           return (
             <li key={d}>
-              <button type="button" className={`book-glance__day${v ? " book-glance__day--has" : ""}${d === today ? " book-glance__day--today" : ""}`} disabled={future} onClick={() => onPickDay(d)} aria-label={`${Number(d.slice(8))}일${v ? ` · ${v}줄` : ""}`}>
+              <button type="button" className={`book-glance__day${v ? " book-glance__day--has" : ""}${d === today ? " book-glance__day--today" : ""}`} disabled={future} onClick={() => onPickDay(d)} aria-label={`${dayNumText(d)}${v ? ` · ${t("records.lines", { count: v })}` : ""}`}>
                 <span className="book-glance__n">{Number(d.slice(8))}</span>
                 <i className={`book-year__d${dot}`} aria-hidden="true" />
               </button>

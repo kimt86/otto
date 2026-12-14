@@ -3,18 +3,24 @@
 // 계정 표가 없다. 계정 잔액(G1-3)은 거래에서 센다 — 결제 수단·이체 범주에 나온 이름 = 계정(가져오기 convert.ts ledgerOf 가 복식 거래를 그렇게 바꿔 넣음).
 // 셈은 모두 이 파일의 순수 함수.
 import type { Row } from "../../model.ts";
+import { language, t } from "../../../i18n.ts";
 
 export type LedgerKind = "expense" | "income" | "transfer";
 
 /** 12,345원 · −3,000원 */
-export const won = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(Math.round(n)).toLocaleString("ko-KR")}원`;
+export const won = (n: number) => t("records.moneyWon", { sign: n < 0 ? "−" : "", n: Math.abs(Math.round(n)).toLocaleString("ko-KR") });
 
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
 export const num = (r: Row) => (typeof r.values.amount === "number" ? r.values.amount : 0);
 export const kindOf = (r: Row): LedgerKind => (r.values.kind === "income" || r.values.kind === "transfer" ? r.values.kind : "expense");
 
 /** 2026-12 → 2026년 12월 */
-export const monthLabel = (m: string) => `${m.slice(0, 4)}년 ${Number(m.slice(5, 7))}월`;
+export const monthLabel = (m: string) => t("records.moneyMonthLabel", { y: m.slice(0, 4), m: monthName(m) });
+/** 달 이름 — 한국어는 숫자(12), 영어는 짧은 이름(Dec) */
+export function monthName(m: string): string | number {
+  const n = Number(m.slice(5, 7));
+  return language() === "en" ? new Date(Date.UTC(2000, n - 1, 1)).toLocaleString("en-US", { month: "short", timeZone: "UTC" }) : n;
+}
 
 /** 달 넘기기 — 2026-12 + 1 → 2027-01 */
 export function shiftMonth(m: string, delta: number): string {
@@ -47,7 +53,7 @@ export function totals(rows: Row[]): { out: number; in: number; net: number } {
 /** 지출을 범주별로 — 큰 것부터. 범주 없으면 「범주 없음」 */
 export function spendByCategory(rows: Row[]): [string, number][] {
   const m = new Map<string, number>();
-  for (const r of rows) if (kindOf(r) === "expense") m.set(str(r, "category") || "범주 없음", (m.get(str(r, "category") || "범주 없음") ?? 0) + num(r));
+  for (const r of rows) if (kindOf(r) === "expense") m.set(str(r, "category") || t("records.moneyNoCategory"), (m.get(str(r, "category") || t("records.moneyNoCategory")) ?? 0) + num(r));
   return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"));
 }
 
@@ -68,7 +74,9 @@ export function dayTotal(rows: Row[]): { kind: "out" | "in"; sum: number } | nul
 }
 
 /** 줄의 제목 — 내용, 없으면 범주, 없으면 종류 */
-export const lineTitle = (r: Row) => str(r, "memo") || str(r, "category") || { expense: "지출", income: "수입", transfer: "이체" }[kindOf(r)];
+export const lineTitle = (r: Row) => str(r, "memo") || str(r, "category") || kindWord(kindOf(r));
+/** 종류 낱말 — 지출·수입·이체 */
+export const kindWord = (k: LedgerKind): string => t(k === "income" ? "records.moneyIncome" : k === "transfer" ? "records.moneyTransfer" : "records.moneyExpense");
 
 /** 줄의 금액 글 — 지출 −, 수입 +, 이체는 부호 없이 */
 export const signed = (r: Row) => (kindOf(r) === "expense" ? won(-num(r)) : kindOf(r) === "income" ? `+${won(num(r))}` : won(num(r)));
@@ -192,16 +200,23 @@ export function changeOver(vs: number[] | undefined, lastIdx: number, baseIdx: n
 }
 
 /** +508만 · −9,000원 · 변동 없음 */
-export const deltaText = (d: number, short: (n: number) => string = shortWon) => (Math.round(d) === 0 ? "변동 없음" : `${d > 0 ? "+" : "−"}${short(Math.abs(d))}`);
+export const deltaText = (d: number, short: (n: number) => string = shortWon) => (Math.round(d) === 0 ? t("records.moneyNoChange") : `${d > 0 ? "+" : "−"}${short(Math.abs(d))}`);
 
 /** 큰 돈을 짧게 — 7.19억 · 508만 · 9,000원. 그래프 눈금·작은 칸에 쓴다 */
 export function shortWon(n: number): string {
   const a = Math.abs(n);
   const sign = n < 0 ? "−" : "";
   const trim = (s: string) => (s.includes(".") ? s.replace(/\.?0+$/, "") : s);
-  if (a >= 1e8) return `${sign}${trim((a / 1e8).toFixed(a >= 1e10 ? 0 : a >= 1e9 ? 1 : 2))}억`;
-  if (a >= 1e4) return `${sign}${Math.round(a / 1e4).toLocaleString("ko-KR")}만`;
-  return `${sign}${Math.round(a).toLocaleString("ko-KR")}원`;
+  if (language() === "en") {
+    // 영어: ₩7.19B · ₩5.08M · ₩12K · ₩9,000
+    if (a >= 1e9) return `${sign}₩${trim((a / 1e9).toFixed(2))}B`;
+    if (a >= 1e6) return `${sign}₩${trim((a / 1e6).toFixed(2))}M`;
+    if (a >= 1e4) return `${sign}₩${Math.round(a / 1e3).toLocaleString("en-US")}K`;
+    return `${sign}₩${Math.round(a).toLocaleString("en-US")}`;
+  }
+  if (a >= 1e8) return `${sign}${trim((a / 1e8).toFixed(a >= 1e10 ? 0 : a >= 1e9 ? 1 : 2))}억`; // i18n-ignore — 한국어 돈 단위(영어는 위 갈래)
+  if (a >= 1e4) return `${sign}${Math.round(a / 1e4).toLocaleString("ko-KR")}만`; // i18n-ignore — 한국어 돈 단위
+  return `${sign}${Math.round(a).toLocaleString("ko-KR")}원`; // i18n-ignore — 한국어 돈 단위
 }
 
 // ── 달별 지출·수입 추이(G1-3 그래프) ──
@@ -237,7 +252,7 @@ export function niceTicks(lo: number, hi: number, n = 4): number[] {
 }
 
 /** 26.3(여러 해) · 3월(한 해) */
-export const monthTick = (m: string, years: boolean) => (years ? `${m.slice(2, 4)}.${Number(m.slice(5, 7))}` : `${Number(m.slice(5, 7))}월`);
+export const monthTick = (m: string, years: boolean) => (years ? `${m.slice(2, 4)}.${Number(m.slice(5, 7))}` : t("records.moneyMonth", { m: monthName(m) }));
 
 // ── 돈 렌즈 대표 자리(D2-4) ──
 
@@ -274,9 +289,9 @@ export function compareLine(rows: Row[], month: string, today: string): { text: 
   const b = spendThrough(rows, prev, Math.min(upTo, prevDays));
   if (!b && !totals(inMonth(rows, prev)).out) return null;
   const diff = a - b;
-  const who = current ? "지난달 이맘때" : `${Number(prev.slice(5, 7))}월`;
-  if (Math.abs(diff) < 10_000) return { text: `${who}와 비슷함`, diff };
-  return { text: `${who}보다 ${shortWon(Math.abs(diff))} ${diff < 0 ? "적음" : "많음"}`, diff };
+  const who = current ? t("records.moneyLastMonthSoFar") : t("records.moneyMonth", { m: monthName(prev) });
+  if (Math.abs(diff) < 10_000) return { text: t("records.moneySimilar", { who }), diff };
+  return { text: t(diff < 0 ? "records.moneyLessThan" : "records.moneyMoreThan", { who, amount: shortWon(Math.abs(diff)) }), diff };
 }
 
 /** 분류별 지출 위 count 개 + 나머지는 「그 밖」 하나로 */
@@ -284,7 +299,7 @@ export function topCategories(rows: Row[], count = 6): [string, number][] {
   const all = spendByCategory(rows);
   if (all.length <= count) return all;
   const rest = all.slice(count - 1).reduce((s, [, v]) => s + v, 0);
-  return [...all.slice(0, count - 1), ["그 밖", rest]];
+  return [...all.slice(0, count - 1), [t("records.moneyOther"), rest]];
 }
 
 /** 줄 오른쪽 금액 글(원 없이) — 지출 12,000 · 수입 +50,000 · 이체 100,000 */
@@ -295,7 +310,7 @@ export function moneySub(r: Row): string {
   if (kindOf(r) === "transfer") {
     const from = str(r, "method").trim();
     const to = str(r, "category").trim();
-    return ["이체", from || to ? `${from || "?"} → ${to || "?"}` : ""].filter(Boolean).join(" · ");
+    return [t("records.moneyTransfer"), from || to ? `${from || "?"} → ${to || "?"}` : ""].filter(Boolean).join(" · ");
   }
   return lineSub(r);
 }

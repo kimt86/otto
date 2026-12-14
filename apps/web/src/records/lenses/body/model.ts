@@ -2,16 +2,26 @@
 // 운동 한 번 = 기록 한 줄(kind: weight·run·body·other). 웨이트는 종목·세트(rec_workout_sets), 러닝은 거리(distanceM, m)·시간(durationS, 초)·페이스.
 import type { Row } from "../../model.ts";
 import type { WorkoutSetData } from "../../records-api.ts";
+import { t } from "../../../i18n.ts";
 
 export type WorkoutKind = "weight" | "run" | "body" | "other";
 /** 탭 순서 — 웨이트·러닝·몸·그 밖 */
+const kindTab = (id: WorkoutKind, label: "bodyTabWeight" | "bodyTabRun" | "bodyTabBody" | "bodyTabOther", add: "bodyAddWeight" | "bodyAddRun" | "bodyAddBody" | "bodyAddOther") => ({
+  id,
+  get label() {
+    return t(`records.${label}`);
+  },
+  get add() {
+    return t(`records.${add}`);
+  },
+});
 export const KIND_TABS: { id: WorkoutKind; label: string; add: string }[] = [
-  { id: "weight", label: "웨이트", add: "새 웨이트" },
-  { id: "run", label: "러닝", add: "새 러닝" },
-  { id: "body", label: "몸", add: "몸 재기" },
-  { id: "other", label: "그 밖", add: "새 운동" },
+  kindTab("weight", "bodyTabWeight", "bodyAddWeight"),
+  kindTab("run", "bodyTabRun", "bodyAddRun"),
+  kindTab("body", "bodyTabBody", "bodyAddBody"),
+  kindTab("other", "bodyTabOther", "bodyAddOther"),
 ];
-export const kindTabOf = (s: string | undefined): WorkoutKind => KIND_TABS.find((t) => t.id === s)?.id ?? "weight";
+export const kindTabOf = (s: string | undefined): WorkoutKind => KIND_TABS.find((x) => x.id === s)?.id ?? "weight";
 
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
 export const numOf = (r: Row, k: string): number | null => {
@@ -36,11 +46,11 @@ export const ofKind = (rows: Row[], kind: WorkoutKind) => rows.filter((r) => kin
 
 /** 시간 글 → 초. `1:02:05` · `45:30` · 분만(`45` = 45분) · 비면 [null, null], 못 읽으면 [null, 까닭] (core store.ts parseDuration 과 같은 뜻) */
 export function parseDurationText(text: string): [number | null, string | null] {
-  const t = text.trim();
-  if (!t) return [null, null];
-  if (/^\d+(\.\d+)?$/.test(t)) return [Math.round(Number(t) * 60), null];
-  const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})$/.exec(t);
-  if (!m || Number(m[2]) > 59 || Number(m[3]) > 59) return [null, "시간은 시:분:초 · 분:초 · 분으로 적어 주세요"];
+  const v = text.trim();
+  if (!v) return [null, null];
+  if (/^\d+(\.\d+)?$/.test(v)) return [Math.round(Number(v) * 60), null];
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})$/.exec(v);
+  if (!m || Number(m[2]) > 59 || Number(m[3]) > 59) return [null, t("records.bodyDurationFormat")];
   return [Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]), null];
 }
 
@@ -112,9 +122,9 @@ export const draftsOf = (sets: WorkoutSetData[]): SetDraft[] => sets.map((s) => 
 /** 웨이트 입력 검사 */
 export function weightErrors(date: string, sets: SetDraft[]): string[] {
   const errs: string[] = [];
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errs.push("날짜를 골라 주세요");
-  if (setsPayload(sets).length === 0) errs.push("세트를 하나 이상 적어 주세요(종목이 있어야 해요)");
-  if (sets.some((s) => !s.exercise.trim() && (s.weightKg != null || s.reps != null))) errs.push("무게·횟수만 적은 세트에 종목을 적어 주세요");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errs.push(t("records.bodyPickDate"));
+  if (setsPayload(sets).length === 0) errs.push(t("records.bodyNeedSet"));
+  if (sets.some((s) => !s.exercise.trim() && (s.weightKg != null || s.reps != null))) errs.push(t("records.bodySetNeedsExercise"));
   return errs;
 }
 
@@ -126,7 +136,7 @@ export function setsSummary(sets: WorkoutSetData[]): string[] {
     const cells = ss.map((s) => (s.weightKg != null || s.reps != null ? `${s.weightKg != null ? `${s.weightKg}kg` : ""}${s.reps != null ? `×${s.reps}` : ""}` : "")).filter(Boolean);
     const uniq = [...new Set(cells)];
     const shown = uniq.length > 2 ? `${uniq.slice(0, 2).join(", ")} …` : uniq.join(", ");
-    return `${name} ${ss.length}세트${shown ? ` ${shown}` : ""}`;
+    return `${t("records.bodySetsOf", { name, count: ss.length })}${shown ? ` ${shown}` : ""}`;
   });
 }
 
@@ -137,7 +147,11 @@ export const volumeKg = (sets: WorkoutSetData[]) => sets.reduce((a, s) => (s.wei
 
 /** 몸 재기 줄 한 줄 요약 — 「체중 71.2kg, 골격근 33kg, 체지방률 18%」 */
 export function bodyLine(r: Row): string {
-  const bits: [string, string, string][] = [["체중", "weightKg", "kg"], ["골격근", "muscleKg", "kg"], ["체지방률", "fatPct", "%"]];
+  const bits: [string, string, string][] = [
+    [t("records.bodyWeight"), "weightKg", "kg"],
+    [t("records.bodyMuscle"), "muscleKg", "kg"],
+    [t("records.bodyFatPct"), "fatPct", "%"],
+  ];
   return bits.flatMap(([n, k, u]) => (numOf(r, k) != null ? [`${n} ${numOf(r, k)}${u}`] : [])).join(", ");
 }
 /** 체중 변화 — 바로 앞(더 옛) 재기와의 차이(kg, 소수 첫째). 없으면 null */
@@ -181,17 +195,17 @@ export function runLine(r: Row): string {
   const m = numOf(r, "distanceM");
   const s = numOf(r, "durationS");
   const pace = primePace(paceOf(m == null ? null : m / 1000, s)) || runPace(r).replace(/'/g, "′").replace(/"/g, "″");
-  return [`달리기${m != null ? ` ${kmOne(m)}km` : ""}`, fmtDur(s), pace].filter(Boolean).join(" · ");
+  return [`${t("records.bodyRunWord")}${m != null ? ` ${kmOne(m)}km` : ""}`, fmtDur(s), pace].filter(Boolean).join(" · ");
 }
 
 /** 몸 렌즈 한 줄의 제목 */
 export function bodyTitle(r: Row): string {
   const k = kindOf(r);
   if (k === "run") return runLine(r);
-  if (k === "body") return bodyLine(r).replace(/, /g, " · ") || "몸 재기";
-  const t = str(r, "title").trim();
-  if (k === "weight") return t ? `웨이트 · ${t}` : "웨이트";
-  return t || "운동";
+  if (k === "body") return bodyLine(r).replace(/, /g, " · ") || t("records.bodyAddBody");
+  const title = str(r, "title").trim();
+  if (k === "weight") return title ? `${t("records.bodyTabWeight")} · ${title}` : t("records.bodyTabWeight");
+  return title || t("records.bodyWorkout");
 }
 
 const dayAfter = (from: string, i: number) => new Date(new Date(`${from}T00:00:00Z`).getTime() + i * 86_400_000).toISOString().slice(0, 10);

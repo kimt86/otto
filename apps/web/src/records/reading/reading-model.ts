@@ -1,6 +1,7 @@
 // 독서 화면의 작은 셈(U38 — 모모 lib reading/reading.ts 를 OTTO 칸에 맞춰 다시 씀). 줄 세우기·상태별 개수·올해 완독·찾기·기간.
 // OTTO 독서 상태는 영어 코드(reading·want·done·paused·dropped), 화면 글은 레지스트리 라벨.
 import type { Row } from "../model.ts";
+import { t } from "../../i18n.ts";
 
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
 export const numOf = (r: Row, k: string): number | null => {
@@ -9,7 +10,23 @@ export const numOf = (r: Row, k: string): number | null => {
 };
 
 export const STATUS_ORDER = ["reading", "want", "done", "paused", "dropped"];
-export const STATUS_LABEL: Record<string, string> = { reading: "읽는 중", want: "읽고 싶음", done: "완독", paused: "보류", dropped: "방출" };
+export const STATUS_LABEL: Record<string, string> = {
+  get reading() {
+    return t("records.readingStatusReading");
+  },
+  get want() {
+    return t("records.readingStatusWant");
+  },
+  get done() {
+    return t("records.readingStatusDone");
+  },
+  get paused() {
+    return t("records.readingStatusPaused");
+  },
+  get dropped() {
+    return t("records.readingStatusDropped");
+  },
+};
 
 /** 빈 날짜는 뒤로, 있으면 최근 먼저 */
 const dateDesc = (a: string, b: string) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? 1 : -1);

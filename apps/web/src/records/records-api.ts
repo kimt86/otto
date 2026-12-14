@@ -9,6 +9,7 @@
 //   GET    /api/custom-apps                   직접 만드는 앱 목록(U23 — 화면은 U39)
 //   POST   /api/photos (multipart file)       본문 사진 올리기(U24) → {photo:{id}, created}
 import { AuthError, call } from "../api.ts";
+import { t } from "../i18n.ts";
 
 export type FieldType = "text" | "longtext" | "markdown" | "date" | "time" | "number" | "int" | "rating" | "bool" | "select" | "list" | "url" | "ref" | "duration";
 
@@ -105,11 +106,11 @@ const q = (o: ListQuery) => {
 /** force: 물음 꼴이어도 넣는다(사람이 「적기」를 직접 고름) — 없으면 core 가 물음 꼴을 422 question 으로 돌려보낸다 */
 async function sendLine(text: string, via: "text" | "voice" = "text", o?: { force?: boolean }): Promise<LineSendResult> {
   const res = await fetch("/api/records/line", { method: "POST", redirect: "manual", headers: { "content-type": "application/json" }, body: JSON.stringify(o?.force ? { text, via, force: true } : { text, via }) });
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(t("records.apiLogin"));
   const body = (await res.json().catch(() => null)) as { error?: string; line?: LineInfo; made?: MadeRecord[]; notice?: string; message?: string } | null;
   if (res.status === 201 && body?.line) return { ok: true, line: body.line, made: body.made ?? [], notice: body.notice ?? "" };
-  if (res.status === 422) return { ok: false, line: body?.line ?? null, notice: body?.notice ?? "어디에 넣을지 못 알아들었어요", ...(body?.error === "question" ? { question: true } : {}) };
-  throw new Error(body?.message ? `${body.message} (${res.status})` : `한 줄을 넣지 못했어요 (${res.status})`);
+  if (res.status === 422) return { ok: false, line: body?.line ?? null, notice: body?.notice ?? t("records.apiLineNotUnderstood"), ...(body?.error === "question" ? { question: true } : {}) };
+  throw new Error(body?.message ? `${body.message} (${res.status})` : t("records.apiLineFailed", { status: res.status }));
 }
 
 /** 사진 올리기(multipart) — call 은 JSON 머리를 붙여서 따로 */
@@ -117,9 +118,9 @@ async function uploadPhoto(file: File): Promise<number> {
   const fd = new FormData();
   fd.set("file", file);
   const res = await fetch("/api/photos", { method: "POST", redirect: "manual", body: fd });
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(t("records.apiLogin"));
   const body = (await res.json().catch(() => null)) as { photo?: { id: number }; message?: string } | null;
-  if (!res.ok || !body?.photo) throw new Error(body?.message ? `${body.message} (${res.status})` : `사진을 올리지 못했어요 (${res.status})`);
+  if (!res.ok || !body?.photo) throw new Error(body?.message ? `${body.message} (${res.status})` : t("records.apiPhotoFailed", { status: res.status }));
   return body.photo.id;
 }
 

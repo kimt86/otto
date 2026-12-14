@@ -17,7 +17,9 @@ import {
   deltaText,
   inMonth,
   kindOf,
+  kindWord,
   lineTitle,
+  monthName,
   monthlyBalances,
   moneySub,
   netSeries,
@@ -30,13 +32,16 @@ import {
   totals,
   type LedgerKind,
 } from "./model.ts";
+import { t as tr, useT } from "../../../i18n.ts";
 import "./lens.css";
 
 const APP = "ledger";
 const LENS = "money";
 
 /** 12 → 12월 */
-const mLabel = (m: string) => `${Number(m.slice(5, 7))}월`;
+const mLabel = (m: string) => tr("records.moneyMonth", { m: monthName(m) });
+/** 12,345원 — 원 붙은 금액 글(부호 없음) */
+const wonText = (n: string) => tr("records.moneyWon", { sign: "", n });
 
 // ── 줄 ──
 
@@ -57,7 +62,7 @@ export function MoneyLine({ entry }: { entry: Entry }) {
       sub={moneySub(r)}
       num={amountText(r)}
       tone={k === "income" ? "pine" : k === "transfer" ? "quiet" : undefined}
-      label={`${lineTitle(r)} ${k === "income" ? "수입" : k === "transfer" ? "이체" : "지출"} ${plain(num(r))}원`}
+      label={`${lineTitle(r)} ${kindWord(k)} ${wonText(plain(num(r)))}`}
     />
   );
 }
@@ -65,12 +70,28 @@ export function MoneyLine({ entry }: { entry: Entry }) {
 // ── 고치기 ──
 
 const KINDS = [
-  { id: "expense", label: "지출" },
-  { id: "income", label: "수입" },
-  { id: "transfer", label: "이체" },
+  {
+    id: "expense",
+    get label() {
+      return tr("records.moneyExpense");
+    },
+  },
+  {
+    id: "income",
+    get label() {
+      return tr("records.moneyIncome");
+    },
+  },
+  {
+    id: "transfer",
+    get label() {
+      return tr("records.moneyTransfer");
+    },
+  },
 ] as const;
 
 export function MoneyEditor({ entry, onDone }: { entry: Entry; onDone(): void }) {
+  const t = useT();
   const r = rowOfEntry(entry);
   const [kind, setKind] = useState<LedgerKind>(kindOf(r));
   const [amount, setAmount] = useState(num(r) ? plain(num(r)) : "");
@@ -82,7 +103,7 @@ export function MoneyEditor({ entry, onDone }: { entry: Entry; onDone(): void })
   const dirty = JSON.stringify(after()) !== JSON.stringify({ kind: kindOf(r), amount: num(r) || null, category: str(r, "category"), method: str(r, "method"), memo: str(r, "memo"), note: str(r, "note") });
   const save = async () => {
     const v = after();
-    if (v.amount === null || Number.isNaN(v.amount) || v.amount <= 0) return "금액을 숫자로 적어 주세요";
+    if (v.amount === null || Number.isNaN(v.amount) || v.amount <= 0) return t("records.moneyAmountNeeded");
     await patchChanged(APP, r, v);
     return null;
   };
@@ -90,15 +111,15 @@ export function MoneyEditor({ entry, onDone }: { entry: Entry; onDone(): void })
   return (
     <LineEditor app={APP} row={r} title={lineTitle(r)} dirty={dirty} onSave={save} onDone={onDone}>
       <FieldPair>
-        <Field label="금액" value={amount} onChange={setAmount} inputMode="numeric" autoFocus />
-        <WordPick label="종류" items={KINDS} value={kind} onChange={setKind} />
+        <Field label={t("records.moneyAmount")} value={amount} onChange={setAmount} inputMode="numeric" autoFocus />
+        <WordPick label={t("records.moneyKind")} items={KINDS} value={kind} onChange={setKind} />
       </FieldPair>
       <FieldPair>
-        <Field label={transfer ? "받은 곳" : "분류"} value={category} onChange={setCategory} />
-        <Field label={transfer ? "보낸 곳" : "결제 수단"} value={method} onChange={setMethod} />
+        <Field label={transfer ? t("records.moneyTo") : t("records.moneyCategory")} value={category} onChange={setCategory} />
+        <Field label={transfer ? t("records.moneyFrom") : t("records.moneyMethod")} value={method} onChange={setMethod} />
       </FieldPair>
-      <Field label="내용" value={memo} onChange={setMemo} />
-      <Field label="메모" value={note} onChange={setNote} />
+      <Field label={t("records.moneyMemo")} value={memo} onChange={setMemo} />
+      <Field label={t("records.moneyNote")} value={note} onChange={setNote} />
     </LineEditor>
   );
 }
@@ -117,6 +138,7 @@ export function barCeiling(data: number[]): { ceil: number; cut: number[] } {
 
 /** 날짜별 막대 — 먹색, 오늘만 인주. 지나지 않은 날은 바닥 점. 잘린 날은 끝에 끊김 표시 + 아래 caption 으로 값 */
 export function MoneyBars({ data, today, label, height = 72 }: { data: number[]; today?: number | undefined; label: string; height?: number }) {
+  const t = useT();
   const { ceil, cut } = barCeiling(data);
   const n = data.length;
   const W = n * 12;
@@ -142,7 +164,7 @@ export function MoneyBars({ data, today, label, height = 72 }: { data: number[];
         <span>{n}</span>
         {today !== undefined && today >= 0 && today < n && (
           <span className="money-bars__today" style={{ left: `${((today + 0.5) / n) * 100}%` } as CSSProperties}>
-            오늘
+            {t("records.moneyToday")}
           </span>
         )}
       </figcaption>
@@ -152,7 +174,7 @@ export function MoneyBars({ data, today, label, height = 72 }: { data: number[];
 }
 
 /** 잘라 그린 막대 설명 — 「1일 710,550원은 줄여 그렸어요」 */
-export const cutNote = (cut: number[], data: number[]) => `${cut.map((i) => `${i + 1}일 ${plain(data[i]!)}원`).join(" · ")}은 줄여 그렸어요`;
+export const cutNote = (cut: number[], data: number[]) => tr("records.moneyCutNote", { days: cut.map((i) => tr("records.moneyCutDay", { d: i + 1, amount: wonText(plain(data[i]!)) })).join(" · ") });
 
 /** 큰 숫자의 폭(글자 크기 배수) — 명조 숫자는 한 자리 0.56em, 쉼표 0.26em, 부호 0.6em(390px 폰에서 잰 값).
  *  CSS 가 이 값으로 「읽는 폭 ÷ 폭」과 72px 중 작은 쪽을 고른다 — 1,767,150 은 약 56px, 13,176,878 은 약 50px 로 줄어 단위 「원」까지 화면 안에 든다 */
@@ -185,9 +207,10 @@ export function MoneyHeadBody({
   onMonth?: (m: string) => void;
   onView?: (v: View) => void;
 }) {
+  const t = useT();
   const nowMonth = today.slice(0, 7);
   const list = useMemo(() => inMonth(rows, month), [rows, month]);
-  const t = totals(list);
+  const tot = totals(list);
   const byDay = useMemo(() => spendByDay(rows, month), [rows, month]);
   const cats = topCategories(list);
   const cmp = compareLine(rows, month, today);
@@ -201,8 +224,8 @@ export function MoneyHeadBody({
     <WordLinks
       className="money-head__views"
       items={[
-        { label: "흐름", current: view === "flow", onClick: () => onView?.("flow") },
-        { label: "자산", current: view === "assets", onClick: () => onView?.("assets") },
+        { label: t("records.moneyFlow"), current: view === "flow", onClick: () => onView?.("flow") },
+        { label: t("records.moneyAssets"), current: view === "assets", onClick: () => onView?.("assets") },
       ]}
     />
   );
@@ -214,44 +237,44 @@ export function MoneyHeadBody({
       <div className="lens-head__top">
         <p className="t-label lens-head__eyebrow">
           {month.slice(0, 4) !== nowMonth.slice(0, 4) ? `${month.slice(0, 4)} · ` : ""}
-          {mLabel(month)} 지출
+          {t("records.moneySpendOf", { month: mLabel(month) })}
         </p>
         {toggle}
       </div>
-      <Figure text={plain(t.out)}>
-        <Numeral value={plain(t.out)} unit="원" label={`${mLabel(month)} 지출 ${plain(t.out)}원`} />
+      <Figure text={plain(tot.out)}>
+        <Numeral value={plain(tot.out)} unit={t("records.moneyWonUnit")} label={`${t("records.moneySpendOf", { month: mLabel(month) })} ${wonText(plain(tot.out))}`} />
       </Figure>
       {cmp && <p className={`t-body lens-head__note${cmp.diff < 0 ? " money-head__note--less" : ""}`}>{cmp.text}</p>}
-      {(t.in > 0 || transfers > 0) && (
+      {(tot.in > 0 || transfers > 0) && (
         <p className="t-caption money-head__in">
-          {t.in > 0 && (
+          {tot.in > 0 && (
             <>
-              들어온 돈 <span className="t-pine money-head__in-n">+{plain(t.in)}</span>
+              {t("records.moneyIn")} <span className="t-pine money-head__in-n">+{plain(tot.in)}</span>
             </>
           )}
-          {t.in > 0 && transfers > 0 && " · "}
-          {transfers > 0 && `이체 ${transfers}건은 셈에서 뺐어요`}
+          {tot.in > 0 && transfers > 0 && " · "}
+          {transfers > 0 && t("records.moneyTransfersLeftOut", { count: transfers })}
         </p>
       )}
-      <MoneyBars data={byDay} today={todayAt} label={`${mLabel(month)} 날짜별 지출`} />
+      <MoneyBars data={byDay} today={todayAt} label={t("records.moneyByDayLabel", { month: mLabel(month) })} />
       <WordLinks
         className="money-head__months"
         items={[
-          { label: `← ${mLabel(prev)}`, onClick: () => onMonth?.(prev), ariaLabel: `${mLabel(prev)} 보기` },
-          { label: `${mLabel(next)} →`, onClick: () => onMonth?.(next), disabled: next > nowMonth, ariaLabel: `${mLabel(next)} 보기` },
+          { label: `← ${mLabel(prev)}`, onClick: () => onMonth?.(prev), ariaLabel: t("records.moneySeeMonth", { month: mLabel(prev) }) },
+          { label: `${mLabel(next)} →`, onClick: () => onMonth?.(next), disabled: next > nowMonth, ariaLabel: t("records.moneySeeMonth", { month: mLabel(next) }) },
         ]}
       />
       {cats.length > 0 && (
-        <section className="lens-head__section" aria-label="분류별 지출">
+        <section className="lens-head__section" aria-label={t("records.moneyByCategoryLabel")}>
           <div className="lens-head__section-title">
-            <h3 className="t-label">분류별</h3>
-            <span className="t-caption">{cats.length}가지</span>
+            <h3 className="t-label">{t("records.moneyByCategory")}</h3>
+            <span className="t-caption">{t("records.moneyKinds", { count: cats.length })}</span>
           </div>
           <ul className="money-cats">
             {cats.map(([name, sum], i) => (
               <li key={name} className="money-cats__row" style={{ "--i": i } as CSSProperties}>
                 <span className="t-body money-cats__name">{name}</span>
-                <Progress value={sum} max={t.out} count={false} label={`${name} ${plain(sum)}원, 지출의 ${t.out ? Math.round((sum / t.out) * 100) : 0}%`} />
+                <Progress value={sum} max={tot.out} count={false} label={t("records.moneyCatLabel", { name, amount: wonText(plain(sum)), pct: tot.out ? Math.round((sum / tot.out) * 100) : 0 })} />
                 <span className="money-cats__n">{plain(sum)}</span>
               </li>
             ))}
@@ -264,6 +287,7 @@ export function MoneyHeadBody({
 
 /** 자산 보기 — 순자산 큰 숫자 + 지난달 대비 + 달 끝 순자산 선 + 계정 표(괘선만) */
 function AssetsBody({ rows, today, toggle }: { rows: Row[]; today: string; toggle: React.ReactNode }) {
+  const t = useT();
   const split = splitBySign(accountBalances(rows));
   const mb = monthlyBalances(rows, today.slice(0, 7));
   const series = netSeries(mb).slice(-12);
@@ -273,27 +297,27 @@ function AssetsBody({ rows, today, toggle }: { rows: Row[]; today: string; toggl
   return (
     <>
       <div className="lens-head__top">
-        <p className="t-label lens-head__eyebrow">순자산</p>
+        <p className="t-label lens-head__eyebrow">{t("records.moneyNetWorth")}</p>
         {toggle}
       </div>
       <Figure text={netText}>
-        <Numeral value={netText} unit="원" label={`순자산 ${split.net < 0 ? "마이너스 " : ""}${plain(split.net)}원`} />
+        <Numeral value={netText} unit={t("records.moneyWonUnit")} label={`${t("records.moneyNetWorth")} ${split.net < 0 ? t("records.moneyMinus") : ""}${wonText(plain(split.net))}`} />
       </Figure>
-      {last >= 1 && <p className="t-body lens-head__note">지난달 끝보다 {deltaText(delta)}</p>}
+      {last >= 1 && <p className="t-body lens-head__note">{t("records.moneySinceLastMonth", { delta: deltaText(delta) })}</p>}
       {series.length > 1 && (
         <div className="money-head__spark">
-          <Spark kind="line" data={series} highlight={last} height={56} label="달 끝 순자산" />
+          <Spark kind="line" data={series} highlight={last} height={56} label={t("records.moneyNetSpark")} />
           <div className="money-head__axis t-caption" aria-hidden="true">
             <span>{mLabel(mb.months[mb.months.length - series.length]!)}</span>
             <span>{mLabel(mb.months[mb.months.length - 1]!)}</span>
           </div>
         </div>
       )}
-      <section className="lens-head__section" aria-label="계정">
+      <section className="lens-head__section" aria-label={t("records.moneyAccounts")}>
         <table className="lens-table money-accounts">
           <thead>
             <tr>
-              <th scope="col">가진 것</th>
+              <th scope="col">{t("records.moneyHave")}</th>
               <th scope="col" className="lens-table__num">
                 {plain(split.assetSum)}
               </th>
@@ -312,7 +336,7 @@ function AssetsBody({ rows, today, toggle }: { rows: Row[]; today: string; toggl
           <table className="lens-table money-accounts money-accounts--debt">
             <thead>
               <tr>
-                <th scope="col">갚을 것</th>
+                <th scope="col">{t("records.moneyOwe")}</th>
                 <th scope="col" className="lens-table__num">
                   {plain(split.debtSum)}
                 </th>
@@ -328,7 +352,7 @@ function AssetsBody({ rows, today, toggle }: { rows: Row[]; today: string; toggl
             </tbody>
           </table>
         )}
-        <p className="t-caption money-accounts__note">거래에서 센 잔액이에요.</p>
+        <p className="t-caption money-accounts__note">{t("records.moneyBalanceNote")}</p>
       </section>
     </>
   );
@@ -374,6 +398,7 @@ export function monthSwipe(read: () => SwipeState, setX: (x: number) => void) {
 }
 
 export function MoneyHead({ range, entries }: { range: DateRange; entries: Entry[] }) {
+  const t = useT();
   const today = todayStr();
   const { rows, error } = useLedger(entries);
   const [month, setMonth] = useState<string | null>(null);
@@ -395,7 +420,7 @@ export function MoneyHead({ range, entries }: { range: DateRange; entries: Entry
     <section
       ref={box}
       className={`lens-head money-head${x ? " money-head--drag" : ""}`}
-      aria-label="돈"
+      aria-label={t("records.moneyLens")}
       style={x ? ({ "--drag-x": `${x}px` } as CSSProperties) : undefined}
       onPointerDown={drag.onPointerDown}
       onPointerMove={drag.onPointerMove}
@@ -405,10 +430,10 @@ export function MoneyHead({ range, entries }: { range: DateRange; entries: Entry
       {rows ? (
         <MoneyHeadBody rows={rows} month={shown} today={today} view={view} onMonth={go} onView={setView} />
       ) : error ? (
-        <p className="t-caption lens-head__error">돈 기록을 아직 못 읽었어요 · {error}</p>
+        <p className="t-caption lens-head__error">{t("records.moneyReadFailed", { error })}</p>
       ) : (
         <div className="lens-head__top">
-          <p className="t-label lens-head__eyebrow">{mLabel(shown)} 지출</p>
+          <p className="t-label lens-head__eyebrow">{t("records.moneySpendOf", { month: mLabel(shown) })}</p>
         </div>
       )}
     </section>
@@ -423,13 +448,15 @@ export function moneyDayValue(entries: Entry[]): number {
 /** 날 머리 요약 — 「지출 34,500」(지출이 없으면 「수입」「이체」) */
 export function moneySummary(entries: Entry[]): string {
   const spend = moneyDayValue(entries);
-  if (spend) return `지출 ${plain(spend)}`;
-  return entries.some((e) => kindOf(rowOfEntry(e)) === "income") ? "수입" : entries.length ? "이체" : "";
+  if (spend) return `${tr("records.moneyExpense")} ${plain(spend)}`;
+  return entries.some((e) => kindOf(rowOfEntry(e)) === "income") ? tr("records.moneyIncome") : entries.length ? tr("records.moneyTransfer") : "";
 }
 
 const lens: LensDef = {
   id: LENS,
-  label: "돈",
+  get label() {
+    return tr("records.moneyLens");
+  },
   grain: "--grain-money",
   order: 10,
   load: loadMoney,

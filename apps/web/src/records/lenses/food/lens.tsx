@@ -11,15 +11,19 @@ import { FieldPair, LineEditor, WordPick } from "../kit/editor.tsx";
 import { LensLine } from "../kit/line.tsx";
 import { weekRange } from "../body/model.ts";
 import { daySlots, dayTotals, fmtNum, MAIN_SLOTS, mealSub, monthStats, SLOT_LABEL, weekMeals } from "./model.ts";
+import { t as tr, useT } from "../../../i18n.ts";
+import { monthName } from "../money/model.ts";
 import "./lens.css";
 
 const APP = "meal";
 const LENS = "food";
-const WEEK = ["월", "화", "수", "목", "금", "토", "일"];
-const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+/** 요일 이름 — 일요일부터(Date.getUTCDay 차례) */
+const dow = () => tr("records.foodDow").split(" ");
+/** 월요일부터 */
+const week = () => [...dow().slice(1), dow()[0]!];
 
-const slotLabel = (r: Row) => SLOT_LABEL[str(r, "slot")] ?? (str(r, "slot") || "간식");
-const foodOf = (r: Row) => str(r, "food").trim() || "무엇을 먹었는지 안 적음";
+const slotLabel = (r: Row) => SLOT_LABEL[str(r, "slot")] ?? (str(r, "slot") || tr("records.foodSnack"));
+const foodOf = (r: Row) => str(r, "food").trim() || tr("records.foodNoMenu");
 
 // ── 줄 ──
 
@@ -38,15 +42,17 @@ export function FoodLine({ entry }: { entry: Entry }) {
 
 // ── 고치기 ──
 
-const SLOTS = [
-  { id: "breakfast", label: "아침" },
-  { id: "lunch", label: "점심" },
-  { id: "dinner", label: "저녁" },
-  { id: "snack", label: "간식" },
-] as const;
+const slotItem = <I extends string>(id: I) => ({
+  id,
+  get label() {
+    return SLOT_LABEL[id]!;
+  },
+});
+const SLOTS = [slotItem("breakfast"), slotItem("lunch"), slotItem("dinner"), slotItem("snack")] as const;
 type Slot = (typeof SLOTS)[number]["id"];
 
 export function FoodEditor({ entry, onDone }: { entry: Entry; onDone(): void }) {
+  const t = useT();
   const r = rowOfEntry(entry);
   const s0 = (SLOTS.find((s) => s.id === str(r, "slot"))?.id ?? "snack") as Slot;
   const n = (k: string) => (numOf(r, k) == null ? "" : String(numOf(r, k)));
@@ -60,21 +66,21 @@ export function FoodEditor({ entry, onDone }: { entry: Entry; onDone(): void }) 
   const save = async () => {
     const k = numText(kcal);
     const p = numText(protein);
-    if ((k !== null && Number.isNaN(k)) || (p !== null && Number.isNaN(p))) return "칼로리·단백질은 숫자로 적어 주세요";
+    if ((k !== null && Number.isNaN(k)) || (p !== null && Number.isNaN(p))) return t("records.foodNumbersNeeded");
     await patchChanged(APP, r, { slot, food: food.trim(), kcal: k, proteinG: p, place: place.trim(), note: note.trim() });
     return null;
   };
   return (
     <LineEditor app={APP} row={r} title={`${slotLabel(r)} ${foodOf(r)}`} dirty={dirty} onSave={save} onDone={onDone}>
-      <WordPick label="끼니" items={SLOTS} value={slot} onChange={setSlot} />
-      <Field label="메뉴" value={food} onChange={setFood} autoFocus />
+      <WordPick label={t("records.foodSlot")} items={SLOTS} value={slot} onChange={setSlot} />
+      <Field label={t("records.foodMenu")} value={food} onChange={setFood} autoFocus />
       <FieldPair>
-        <Field label="칼로리 · kcal" value={kcal} onChange={setKcal} inputMode="numeric" />
-        <Field label="단백질 · g" value={protein} onChange={setProtein} inputMode="numeric" />
+        <Field label={t("records.foodKcalLabel")} value={kcal} onChange={setKcal} inputMode="numeric" />
+        <Field label={t("records.foodProteinLabel")} value={protein} onChange={setProtein} inputMode="numeric" />
       </FieldPair>
       <FieldPair>
-        <Field label="곳" value={place} onChange={setPlace} />
-        <Field label="메모" value={note} onChange={setNote} />
+        <Field label={t("records.foodPlace")} value={place} onChange={setPlace} />
+        <Field label={t("records.foodNote")} value={note} onChange={setNote} />
       </FieldPair>
     </LineEditor>
   );
@@ -84,17 +90,18 @@ export function FoodEditor({ entry, onDone }: { entry: Entry; onDone(): void }) 
 
 const dayTitle = (date: string, today: string) => {
   const d = new Date(`${date}T00:00:00Z`);
-  const md = `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${DOW[d.getUTCDay()]}`;
-  return date === today ? `오늘 · ${md}` : md;
+  const md = tr("records.foodDayTitle", { m: monthName(date), d: d.getUTCDate(), dow: dow()[d.getUTCDay()]! });
+  return date === today ? `${tr("records.foodToday")} · ${md}` : md;
 };
 
 /** 대표 자리의 몸(상태 없음 — 시험이 그대로 그린다) */
 export function FoodHeadBody({ rows, date, today, onFill = fillLine }: { rows: Row[]; date: string; today: string; onFill?: (text: string) => void }) {
+  const t = useT();
   const slots = daySlots(rows, date);
   const tot = dayTotals(rows, date);
   const monday = weekRange(date).from;
-  const week = weekMeals(rows, monday);
-  const todayAt = week.findIndex((_, i) => addDays(monday, i) === today);
+  const meals = weekMeals(rows, monday);
+  const todayAt = meals.findIndex((_, i) => addDays(monday, i) === today);
   const stats = monthStats(rows, date.slice(0, 7));
   const eaten = slots.filter((s) => s.meals.length).length;
   return (
@@ -102,10 +109,10 @@ export function FoodHeadBody({ rows, date, today, onFill = fillLine }: { rows: R
       <div className="lens-head__top">
         <p className="t-label lens-head__eyebrow">{dayTitle(date, today)}</p>
         {(tot.kcal != null || tot.protein != null) && (
-          <p className="t-caption food-head__sum">{[tot.kcal != null ? `${fmtNum(tot.kcal, 0)}kcal` : "", tot.protein != null ? `단백질 ${fmtNum(tot.protein, 0)}g` : ""].filter(Boolean).join(" · ")}</p>
+          <p className="t-caption food-head__sum">{[tot.kcal != null ? `${fmtNum(tot.kcal, 0)}kcal` : "", tot.protein != null ? t("records.foodProteinG", { g: fmtNum(tot.protein, 0) }) : ""].filter(Boolean).join(" · ")}</p>
         )}
       </div>
-      <ol className="food-slots" aria-label={`끼니 ${MAIN_SLOTS.length}개 중 ${Math.min(eaten, MAIN_SLOTS.length)}개 적음`}>
+      <ol className="food-slots" aria-label={t("records.foodSlotsLabel", { total: MAIN_SLOTS.length, n: Math.min(eaten, MAIN_SLOTS.length) })}>
         {slots.map((s, i) =>
           s.meals.length ? (
             <li key={s.slot} className="food-slot" style={{ "--i": i } as CSSProperties}>
@@ -121,33 +128,33 @@ export function FoodHeadBody({ rows, date, today, onFill = fillLine }: { rows: R
             </li>
           ) : (
             <li key={s.slot} className="food-slot food-slot--empty" style={{ "--i": i } as CSSProperties}>
-              <SlotLine label={s.label} hint={date === today ? "아직" : "안 적음"} onFill={onFill} />
+              <SlotLine label={s.label} hint={date === today ? t("records.foodNotYet") : t("records.foodNotLogged")} onFill={onFill} />
             </li>
           ),
         )}
       </ol>
 
-      <section className="lens-head__section food-week" aria-label="이번 주 끼니">
+      <section className="lens-head__section food-week" aria-label={t("records.foodWeekLabel")}>
         <div className="lens-head__section-title">
-          <h3 className="t-label">이번 주</h3>
-          <span className="t-caption">아침 · 점심 · 저녁</span>
+          <h3 className="t-label">{t("records.foodThisWeek")}</h3>
+          <span className="t-caption">{t("records.foodThreeMeals")}</span>
         </div>
         <div className="food-week__body">
-        <div className="food-week__grid" role="img" aria-label={`이번 주 ${week.flat().filter(Boolean).length}끼 적음`}>
-          {week.map((day, i) => (
+        <div className="food-week__grid" role="img" aria-label={t("records.foodWeekGridLabel", { count: meals.flat().filter(Boolean).length })}>
+          {meals.map((day, i) => (
             <div key={i} className={`food-week__day${i === todayAt ? " food-week__day--today" : ""}${addDays(monday, i) > today ? " food-week__day--ahead" : ""}`}>
               {day.map((on, j) => (
                 <span key={j} className={`food-week__dot${on ? " food-week__dot--on" : ""}`} />
               ))}
-              <span className="t-caption food-week__name">{WEEK[i]}</span>
+              <span className="t-caption food-week__name">{week()[i]}</span>
             </div>
           ))}
         </div>
         {stats.days > 0 && (
           <p className="t-caption food-week__month">
-            {Number(date.slice(5, 7))}월에 {stats.days}일 적음
-            {stats.avgKcal != null && ` · 하루 평균 ${fmtNum(stats.avgKcal, 0)}kcal`}
-            {stats.avgProtein != null && ` · 단백질 ${fmtNum(stats.avgProtein, 0)}g`}
+            {t("records.foodMonthDays", { month: t("records.moneyMonth", { m: monthName(date) }), count: stats.days })}
+            {stats.avgKcal != null && ` · ${t("records.foodAvgKcal", { kcal: fmtNum(stats.avgKcal, 0) })}`}
+            {stats.avgProtein != null && ` · ${t("records.foodProteinG", { g: fmtNum(stats.avgProtein, 0) })}`}
           </p>
         )}
         </div>
@@ -174,15 +181,16 @@ function useMeals(dep: unknown, date: string) {
 }
 
 export function FoodHead({ range, entries }: { range: DateRange; entries: Entry[] }) {
+  const t = useT();
   const today = todayStr();
   const date = range.to < today ? range.to : today;
   const { rows, error } = useMeals(entries, date);
   return (
-    <section className="lens-head food-head" aria-label="먹은 것">
+    <section className="lens-head food-head" aria-label={t("records.foodLens")}>
       {rows ? (
         <FoodHeadBody rows={rows} date={date} today={today} />
       ) : error ? (
-        <p className="t-caption lens-head__error">끼니 기록을 아직 못 읽었어요 · {error}</p>
+        <p className="t-caption lens-head__error">{t("records.foodReadFailed", { error })}</p>
       ) : (
         <div className="lens-head__top">
           <p className="t-label lens-head__eyebrow">{dayTitle(date, today)}</p>
@@ -198,14 +206,16 @@ export const foodDayValue = (entries: Entry[]) => entries.length;
 /** 날 머리 요약 — 끼니(아침·점심·저녁)가 둘 넘으면 「세 끼」, 하나면 그 끼니, 없으면 「간식」 */
 export function foodSummary(entries: Entry[]): string {
   const main = [...new Set(entries.map((e) => str(rowOfEntry(e), "slot")).filter((s) => (MAIN_SLOTS as readonly string[]).includes(s)))];
-  if (main.length >= 2) return `${koCount(main.length)} 끼`;
+  if (main.length >= 2) return tr("records.foodMeals", { n: koCount(main.length) });
   if (main.length === 1) return SLOT_LABEL[main[0]!]!;
-  return entries.length ? "간식" : "";
+  return entries.length ? tr("records.foodSnack") : "";
 }
 
 const lens: LensDef = {
   id: LENS,
-  label: "먹은 것",
+  get label() {
+    return tr("records.foodLens");
+  },
   grain: "--grain-food",
   order: 30,
   load: loadFood,

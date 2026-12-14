@@ -9,9 +9,17 @@ import { WordLink } from "../../design/words.tsx";
 import { fromMarkdown, type Block } from "../doc-blocks.ts";
 import { dayLabel, longDayLabel } from "./lens-kit.ts";
 import { charCount, saveWriting, type WritingDoc } from "./writing-model.ts";
+import { language, t as tr, useT } from "../../i18n.ts";
 import "./writing.css";
 
-const NOUN: Record<WritingDoc["app"], string> = { diary: "일기", memo: "메모" };
+const NOUN: Record<WritingDoc["app"], string> = {
+  get diary() {
+    return tr("records.writingDiary");
+  },
+  get memo() {
+    return tr("records.writingMemo");
+  },
+};
 const SAVE_WAIT = 900;
 
 type SaveState = "saved" | "dirty" | "saving" | "failed";
@@ -80,9 +88,11 @@ function Surface({ label, top, children, onClose }: { label: string; top: ReactN
   return typeof document === "undefined" ? node : createPortal(node, document.body);
 }
 
-function TopBack({ onClose, back = "기록" }: { onClose: () => void; back?: string }) {
+function TopBack({ onClose, back: given }: { onClose: () => void; back?: string }) {
+  const t = useT();
+  const back = given ?? t("records.writingBack");
   return (
-    <button type="button" className="writing-top__back" onClick={onClose} aria-label="닫기">
+    <button type="button" className="writing-top__back" onClick={onClose} aria-label={t("records.writingClose")}>
       <Icon name="back" size={20} />
       <span className="t-ui">{back}</span>
     </button>
@@ -131,6 +141,7 @@ export function WritingSurface({
   onDelete?: (d: WritingDoc) => Promise<void> | void;
   save?: typeof saveWriting;
 }) {
+  const t = useT();
   const [mode, setMode] = useState<"read" | "write">(doc.id === null ? "write" : start);
   const [draft, setDraft] = useState(doc);
   const [state, setState] = useState<SaveState>("saved");
@@ -195,14 +206,14 @@ export function WritingSurface({
     else setMode("read");
   };
   const noun = NOUN[doc.app];
-  const stateText = state === "saving" ? "저장 중" : state === "dirty" ? "적는 중" : state === "failed" ? "저장 못 함" : draft.id === null ? "" : "저장됨";
+  const stateText = state === "saving" ? t("records.writingSaving") : state === "dirty" ? t("records.writingDirty") : state === "failed" ? t("records.writingFailed") : draft.id === null ? "" : t("records.writingSaved");
 
   const top = asking ? (
     <>
-      <span className="writing-top__ask t-ui">이 {noun}를 지울까요?</span>
+      <span className="writing-top__ask t-ui">{t("records.writingDeleteAsk", { noun })}</span>
       <span className="writing-top__acts">
         <WordLink
-          label="지우기"
+          label={t("records.writingDelete")}
           seal
           onClick={async () => {
             await onDelete?.(latest.current);
@@ -212,7 +223,7 @@ export function WritingSurface({
         <span className="d-words__sep" aria-hidden="true">
           ·
         </span>
-        <WordLink label="그만" onClick={() => setAsking(false)} />
+        <WordLink label={t("records.writingCancel")} onClick={() => setAsking(false)} />
       </span>
     </>
   ) : (
@@ -222,13 +233,13 @@ export function WritingSurface({
       <span className="writing-top__acts">
         {mode === "read" ? (
           <>
-            {onDelete && draft.id !== null && <WordLink label="지우기" onClick={() => setAsking(true)} />}
+            {onDelete && draft.id !== null && <WordLink label={t("records.writingDelete")} onClick={() => setAsking(true)} />}
             {onDelete && draft.id !== null && (
               <span className="d-words__sep" aria-hidden="true">
                 ·
               </span>
             )}
-            <WordLink label="고치기" onClick={() => setMode("write")} />
+            <WordLink label={t("records.writingEdit")} onClick={() => setMode("write")} />
           </>
         ) : (
           <>
@@ -240,10 +251,10 @@ export function WritingSurface({
                   </span>
                 )}
                 {stateText && draft.body.trim() ? " · " : ""}
-                {draft.body.trim() && <span className="writing-top__count">{charCount(draft.body).toLocaleString("ko-KR")}자</span>}
+                {draft.body.trim() && <span className="writing-top__count">{t("records.writingChars", { count: charCount(draft.body).toLocaleString(language() === "en" ? "en-US" : "ko-KR") })}</span>}
               </span>
             )}
-            <WordLink label="다 썼어요" onClick={() => void done()} />
+            <WordLink label={t("records.writingDone")} onClick={() => void done()} />
           </>
         )}
       </span>
@@ -260,24 +271,24 @@ export function WritingSurface({
           </p>
           {draft.title && <h1 className="t-display writing-title">{draft.title}</h1>}
           {doc.meta && <p className="t-caption writing-meta">{doc.meta}</p>}
-          {draft.body.trim() ? <DocBody md={draft.body} /> : <p className="t-lead t-ink-3">아직 본문이 없어요.</p>}
+          {draft.body.trim() ? <DocBody md={draft.body} /> : <p className="t-lead t-ink-3">{t("records.writingNoBody")}</p>}
         </article>
       ) : (
         <div className="writing-write">
-          <p className="t-label writing-eyebrow">{draft.id === null ? `새 ${noun}` : noun}</p>
+          <p className="t-label writing-eyebrow">{draft.id === null ? t("records.writingNew", { noun }) : noun}</p>
           <input
             className="t-title writing-write__title"
             value={draft.title}
-            placeholder="제목"
-            aria-label="제목"
+            placeholder={t("records.writingTitle")}
+            aria-label={t("records.writingTitle")}
             onChange={(e) => change({ title: e.target.value })}
           />
           <textarea
             ref={body}
             className="t-lead writing-write__body"
             value={draft.body}
-            placeholder={doc.app === "diary" ? "오늘은 어땠나요" : "적어 둘 것"}
-            aria-label="본문"
+            placeholder={doc.app === "diary" ? t("records.writingDiaryHint") : t("records.writingMemoHint")}
+            aria-label={t("records.cellDoc")}
             autoFocus={doc.id === null || start === "write"}
             onChange={(e) => change({ body: e.target.value })}
           />

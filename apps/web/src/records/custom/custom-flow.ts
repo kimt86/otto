@@ -6,20 +6,45 @@
 import { changedValues, missing, tidy } from "../record-save.ts";
 import { customApi, type CustomApi, type CustomAppFull, type CustomColDef, type CustomData, type CustomKind, type CustomRowData, type CustomSpecInfo } from "../extra-api.ts";
 import { localToday, type Col, type ColKind, type Row, type Values } from "../model.ts";
+import { t } from "../../i18n.ts";
 
 export const KIND_LABELS: Record<CustomKind, string> = {
-  text: "글",
-  longtext: "긴 글",
-  number: "숫자",
-  date: "날짜",
-  time: "시각",
-  duration: "시간(분·초)",
-  select: "고르기",
-  list: "여러 값(태그)",
-  rating: "별점",
-  check: "예·아니오",
-  url: "주소",
-  doc: "본문(마크다운)",
+  get text() {
+    return t("records.customKindText");
+  },
+  get longtext() {
+    return t("records.customKindLongtext");
+  },
+  get number() {
+    return t("records.customKindNumber");
+  },
+  get date() {
+    return t("records.customKindDate");
+  },
+  get time() {
+    return t("records.customKindTime");
+  },
+  get duration() {
+    return t("records.customKindDuration");
+  },
+  get select() {
+    return t("records.customKindSelect");
+  },
+  get list() {
+    return t("records.customKindList");
+  },
+  get rating() {
+    return t("records.customKindRating");
+  },
+  get check() {
+    return t("records.customKindCheck");
+  },
+  get url() {
+    return t("records.customKindUrl");
+  },
+  get doc() {
+    return t("records.customKindDoc");
+  },
 };
 export const KIND_ORDER = Object.keys(KIND_LABELS) as CustomKind[];
 export const MAX_COLS = 20;
@@ -57,7 +82,7 @@ export function rowText(spec: CustomSpecInfo, r: Row): string {
     const v = r.values[c.key];
     if (v == null || v === "") return "";
     if (Array.isArray(v)) return v.join(", ");
-    if (typeof v === "boolean") return v ? "예" : "아니오";
+    if (typeof v === "boolean") return v ? t("records.customYes") : t("records.customNoO");
     return c.unit ? `${v}${c.unit}` : String(v);
   };
   // 틀이 단위를 이미 적었으면(「{amount}ml」) 값에 단위를 또 붙이지 않는다
@@ -65,17 +90,17 @@ export function rowText(spec: CustomSpecInfo, r: Row): string {
     tpl
       .replace(/\{([^{}]*)\}/g, (m: string, k: string, off: number) => {
         const c = cols.find((x) => x.key === k) ?? ({ key: k, header: k, kind: "text" } as Col);
-        const t = show(c);
-        return c.unit && t.endsWith(c.unit) && tpl.startsWith(c.unit, off + m.length) ? t.slice(0, -c.unit.length) : t;
+        const s = show(c);
+        return c.unit && s.endsWith(c.unit) && tpl.startsWith(c.unit, off + m.length) ? s.slice(0, -c.unit.length) : s;
       })
       .replace(/\s+/g, " ")
       .trim();
   if (spec.record?.title) {
-    const t = fill(spec.record.title);
-    if (t) return t;
+    const s = fill(spec.record.title);
+    if (s) return s;
   }
   const first = cols.filter((c) => !c.hidden && c.kind !== "doc").map(show).filter(Boolean);
-  return first.slice(0, 3).join(" · ") || "(빈 줄)";
+  return first.slice(0, 3).join(" · ") || t("records.customEmptyRow");
 }
 
 /** 줄 덧글 — spec.record.sub 의 `{칸}` 을 값으로(빈 칸을 지운 뒤 남은 구분점은 정리), 없으면 빈 글 */
@@ -88,7 +113,7 @@ export function rowSub(spec: CustomSpecInfo, r: Row): string {
     const v = r.values[k];
     if (!c || v == null || v === "") return "";
     if (Array.isArray(v)) return v.join(", ");
-    if (typeof v === "boolean") return v ? "예" : "";
+    if (typeof v === "boolean") return v ? t("records.customYes") : "";
     return c.unit && !tpl.startsWith(c.unit, off + m.length) ? `${v}${c.unit}` : String(v);
   });
   return out
@@ -167,12 +192,12 @@ export function buildSpec(base: CustomSpecInfo | null, drafts: ColDraft[]): { sp
     const key = d.key ?? nextKey(used);
     if (!d.key) used.push(key);
     const header = d.header.trim();
-    const at = `칸 ${i + 1}`;
-    if (!header) errors.push(`${at}: 이름을 적어 주세요`);
+    const at = t("records.customColAt", { n: i + 1 });
+    if (!header) errors.push(t("records.customErrName", { at }));
     const c: CustomColDef = { key, header, kind: d.kind };
     if (d.kind === "select") {
       const options = splitOptions(d.optionsText);
-      if (!options.length) errors.push(`${at}(${header || "이름 없음"}): 고를 값을 쉼표로 적어 주세요`);
+      if (!options.length) errors.push(t("records.customErrOptions", { at, header: header || t("records.customNoName") }));
       c.options = options;
     }
     if (d.kind === "rating" && d.max) c.max = d.max;
@@ -181,12 +206,12 @@ export function buildSpec(base: CustomSpecInfo | null, drafts: ColDraft[]): { sp
     else if (d.required) c.required = true;
     return c;
   });
-  if (!cols.length) errors.push("칸이 하나는 있어야 해요");
-  if (cols.length > MAX_COLS) errors.push(`칸은 ${MAX_COLS}개까지예요`);
+  if (!cols.length) errors.push(t("records.customErrNoCols"));
+  if (cols.length > MAX_COLS) errors.push(t("records.customErrMaxCols", { max: MAX_COLS }));
   const heads = cols.map((c) => c.header);
-  for (const h of new Set(heads.filter((x, j) => x && heads.indexOf(x) !== j))) errors.push(`이름 「${h}」 이 겹쳐요`);
-  if (cols.length && cols.every((c) => c.hidden)) errors.push("보이는 칸이 하나는 있어야 해요");
-  if (cols.filter((c) => c.kind === "doc").length > 1) errors.push("본문 칸은 하나까지예요");
+  for (const h of new Set(heads.filter((x, j) => x && heads.indexOf(x) !== j))) errors.push(t("records.customErrDupName", { name: h }));
+  if (cols.length && cols.every((c) => c.hidden)) errors.push(t("records.customErrNoVisible"));
+  if (cols.filter((c) => c.kind === "doc").length > 1) errors.push(t("records.customErrOneDoc"));
   // date·record 는 있던 칸을 가리킬 때만 남긴다(칸 정의 편집이 그 칸을 지우지는 않는다)
   const { format: _f, cols: _c, ...rest } = base ?? { format: 1, cols: [] };
   return { spec: { ...rest, format: 1, cols }, errors };
@@ -196,8 +221,8 @@ export function buildSpec(base: CustomSpecInfo | null, drafts: ColDraft[]): { sp
 export async function createCustomApp(name: string, drafts: ColDraft[], api: Pick<CustomApi, "create"> = customApi): Promise<{ errors: string[]; app?: CustomAppFull }> {
   const n = name.trim();
   const { spec, errors } = buildSpec(null, drafts);
-  if (!n) errors.unshift("앱 이름을 적어 주세요");
-  else if (n.length > 20) errors.unshift("앱 이름은 20자까지예요");
+  if (!n) errors.unshift(t("records.customErrAppName"));
+  else if (n.length > 20) errors.unshift(t("records.customErrAppNameLen"));
   if (errors.length) return { errors };
   return { errors: [], app: (await api.create(n, spec)).app };
 }
@@ -208,8 +233,8 @@ export async function saveCustomSpec(app: CustomAppFull, name: string, drafts: C
   const dropped = app.spec.cols.filter((c) => !kept.has(c.key)).map((c) => ({ ...draftOf(c), hidden: true, required: false }));
   const { spec, errors } = buildSpec(app.spec, [...drafts, ...dropped]);
   const n = name.trim();
-  if (!n) errors.unshift("앱 이름을 적어 주세요");
-  else if (n.length > 20) errors.unshift("앱 이름은 20자까지예요");
+  if (!n) errors.unshift(t("records.customErrAppName"));
+  else if (n.length > 20) errors.unshift(t("records.customErrAppNameLen"));
   if (errors.length) return { errors };
   return { errors: [], app: (await api.update(app.id, { ...(n !== app.name ? { name: n } : {}), spec })).app };
 }

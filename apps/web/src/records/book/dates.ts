@@ -1,4 +1,23 @@
 // 기록장의 날짜 셈(순수). 날짜는 모두 이 기기 날짜 YYYY-MM-DD.
+// 날짜 글: 한국어는 「12월 8일 화」 꼴 그대로(i18n-ignore — 한국어 날짜 글), 영어는 Intl en-US(O-51 ②-2b).
+import { language } from "../../i18n.ts";
+
+const isEn = () => language() === "en";
+const enFmt = (iso: string, o: Intl.DateTimeFormatOptions) => {
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  return new Date(y, m - 1, d || 1).toLocaleDateString("en-US", o);
+};
+/** 달 이름: 「12월」 · en 「December」(short 면 「Dec」) */
+export const monthName = (n: number, short = false) => (isEn() ? new Date(2000, n - 1, 1).toLocaleDateString("en-US", { month: short ? "short" : "long" }) : `${n}월`); // i18n-ignore — 한국어 날짜 글
+/** 「2026년 12월」 · en 「December 2026」 */
+export const yearMonthText = (month: string) => (isEn() ? enFmt(`${month}-01`, { month: "long", year: "numeric" }) : `${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`); // i18n-ignore — 한국어 날짜 글
+/** 「2026년」 · en 「2026」 */
+export const yearText = (year: string | number) => (isEn() ? String(year) : `${year}년`); // i18n-ignore — 한국어 날짜 글
+/** 「12월 8일」 · en 「Dec 8」 */
+export const monthDayText = (iso: string) => (isEn() ? enFmt(iso, { month: "short", day: "numeric" }) : `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일`); // i18n-ignore — 한국어 날짜 글
+/** 「8일」 · en 「8」 */
+export const dayNumText = (iso: string) => (isEn() ? String(Number(iso.slice(8, 10))) : `${Number(iso.slice(8, 10))}일`); // i18n-ignore — 한국어 날짜 글
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -19,9 +38,12 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((t(b) - t(a)) / 86_400_000);
 }
 
-const WD = ["일", "월", "화", "수", "목", "금", "토"];
-/** 요일 한 글자 */
+const WD = ["일", "월", "화", "수", "목", "금", "토"]; // i18n-ignore — 한국어 요일 한 글자
+/** 달 격자 머리(월요일 시작) — en 은 두 글자(칸이 좁다, 열쇠가 겹치지 않게) */
+export const weekHeads = (): string[] => (isEn() ? ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] : ["월", "화", "수", "목", "금", "토", "일"]); // i18n-ignore — 한국어 요일 한 글자
+/** 요일 한 글자(en 「Tue」) */
 export const weekdayKo = (iso: string) => {
+  if (isEn()) return enFmt(iso, { weekday: "short" });
   const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
   return WD[new Date(y, m - 1, d).getDay()]!;
 };
@@ -32,7 +54,7 @@ export const mondayIndex = (iso: string) => {
 };
 
 /** 날 머리 글: 「12월 8일 화」 */
-export const dayHeadText = (iso: string) => `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일 ${weekdayKo(iso)}`;
+export const dayHeadText = (iso: string) => (isEn() ? enFmt(iso, { weekday: "short", month: "short", day: "numeric" }) : `${monthDayText(iso)} ${weekdayKo(iso)}`);
 
 /** 「2026-12」 */
 export const monthOf = (iso: string) => iso.slice(0, 7);
@@ -44,7 +66,7 @@ export function shiftMonth(month: string, n: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 /** 「12월」 · 해가 다르면 「2025 · 12월」 */
-export const monthWord = (month: string, thisYear?: string) => (thisYear && month.slice(0, 4) !== thisYear ? `${month.slice(0, 4)} · ${Number(month.slice(5, 7))}월` : `${Number(month.slice(5, 7))}월`);
+export const monthWord = (month: string, thisYear?: string) => (thisYear && month.slice(0, 4) !== thisYear ? `${month.slice(0, 4)} · ${monthName(Number(month.slice(5, 7)))}` : monthName(Number(month.slice(5, 7))));
 
 /** 달 한 장의 칸(월요일 시작, 앞뒤 빈 칸은 null) */
 export function monthGrid(month: string): (string | null)[] {

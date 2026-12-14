@@ -9,6 +9,7 @@ import { recordsApi, type RecordData } from "../../records-api.ts";
 import { rangeLabel } from "../../travel/travel-model.ts";
 import { cached, dateOf, lensChanged, todayIso } from "../../writing/lens-kit.ts";
 import { useLoad } from "../../writing/use-load.ts";
+import { t as tr, useT } from "../../../i18n.ts";
 import "./lens.css";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -44,6 +45,7 @@ function Line({ entry }: { entry: Entry }) {
 }
 
 function Editor({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onDelete?(): void }) {
+  const t = useT();
   const r = entry.raw as RecordData;
   const [v, setV] = useState({ title: str(r.title), place: str(r.place), startDate: str(r.startDate), endDate: str(r.endDate), note: str(r.note) });
   const [err, setErr] = useState<string | null>(null);
@@ -56,24 +58,24 @@ function Editor({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onD
       lensChanged("place");
       onDone();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "저장하지 못했어요");
+      setErr(e instanceof Error ? e.message : t("records.placeSaveFailed"));
     }
   };
   return (
     <div className="place-edit">
-      <Field label="여행" value={v.title} onChange={set("title")} />
-      <Field label="곳" value={v.place} onChange={set("place")} />
+      <Field label={t("records.placeTrip")} value={v.title} onChange={set("title")} />
+      <Field label={t("records.placePlace")} value={v.place} onChange={set("place")} />
       <div className="place-edit__dates">
-        <Field label="떠난 날" type="date" value={v.startDate} onChange={set("startDate")} />
-        <Field label="돌아온 날" type="date" value={v.endDate} onChange={set("endDate")} />
+        <Field label={t("records.placeLeft")} type="date" value={v.startDate} onChange={set("startDate")} />
+        <Field label={t("records.placeBack")} type="date" value={v.endDate} onChange={set("endDate")} />
       </div>
-      <Field label="메모" value={v.note} onChange={set("note")} />
-      {err && <p className="t-caption t-seal">확인 필요 · {err}</p>}
+      <Field label={t("records.placeNote")} value={v.note} onChange={set("note")} />
+      {err && <p className="t-caption t-seal">{t("records.placeCheck", { err })}</p>}
       <WordLinks
         items={[
-          { label: "저장", seal: true, onClick: () => void save() },
+          { label: t("records.placeSave"), seal: true, onClick: () => void save() },
           {
-            label: "지우기",
+            label: t("records.photoDelete"),
             onClick: async () => {
               if (onDelete) return onDelete();
               await recordsApi.remove("travel", r.id);
@@ -81,7 +83,7 @@ function Editor({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onD
               onDone();
             },
           },
-          { label: "그만", onClick: onDone },
+          { label: t("records.placeCancel"), onClick: onDone },
         ]}
       />
     </div>
@@ -106,6 +108,7 @@ export function tripGroups(rows: RecordData[], today: string) {
 }
 
 function Head() {
+  const t = useT();
   const today = todayIso();
   const trips = useLoad(() => all(), []);
   if (!trips.data) return <section className="place-head" aria-busy="true" />;
@@ -117,21 +120,21 @@ function Head() {
   if (!trips.data.records.length)
     return (
       <section className="place-head">
-        <p className="t-lead place-head__empty">다녀온 곳을 적으면 여행마다 묶여요.</p>
+        <p className="t-lead place-head__empty">{t("records.placeEmpty")}</p>
       </section>
     );
   return (
-    <section className="place-head" aria-label="다닌 곳">
+    <section className="place-head" aria-label={t("records.placeLens")}>
       {g.now[0] ? (
         <div className="place-next">
-          <p className="t-label t-seal lens-eyebrow place-next__eyebrow">지금 가 있는 곳</p>
+          <p className="t-label t-seal lens-eyebrow place-next__eyebrow">{t("records.placeNow")}</p>
           <p className="t-display place-next__name">{str(g.now[0].title)}</p>
           <p className="t-caption place-next__when">{rangeLabel(str(g.now[0].startDate), str(g.now[0].endDate) || null)}</p>
         </div>
       ) : next ? (
         <div className="place-next">
-          <p className="t-label lens-eyebrow place-next__eyebrow">다가오는 여행</p>
-          <p className="place-next__d" aria-label={`${daysUntil(str(next.startDate), today)}일 남음`}>
+          <p className="t-label lens-eyebrow place-next__eyebrow">{t("records.placeUpcoming")}</p>
+          <p className="place-next__d" aria-label={t("records.placeDaysLeft", { count: daysUntil(str(next.startDate), today) })}>
             <span className="place-next__dl">D</span>−{daysUntil(str(next.startDate), today)}
           </p>
           <p className="t-title place-next__name">{str(next.title)}</p>
@@ -142,9 +145,9 @@ function Head() {
         </div>
       ) : null}
       <p className="t-caption place-head__year">
-        {today.slice(0, 4)}년에 다녀온 곳 {yearCount}
-        {lastTrip ? ` · 마지막 ${str(lastTrip.title)}` : ""}
-        {g.upcoming.length > 1 ? ` · 앞으로 ${g.upcoming.length}` : ""}
+        {t("records.placeYear", { y: today.slice(0, 4), count: yearCount })}
+        {lastTrip ? t("records.placeLastTrip", { title: str(lastTrip.title) }) : ""}
+        {g.upcoming.length > 1 ? t("records.placeAhead", { count: g.upcoming.length }) : ""}
       </p>
     </section>
   );
@@ -152,7 +155,9 @@ function Head() {
 
 const place: LensDef = {
   id: "place",
-  label: "다닌 곳",
+  get label() {
+    return tr("records.placeLens");
+  },
   grain: "--grain-place",
   order: 70,
   load,

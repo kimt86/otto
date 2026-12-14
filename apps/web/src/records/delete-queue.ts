@@ -3,6 +3,7 @@
 // 지우기 대기열(순수 — 화면도 서버도 모른다). 지운 기록은 바로 지우지 않고 몇 초 숨겨 두었다가(되돌리기 기간) 그때 DB 에서 지운다(DELETE /api/records/:app/:id).
 // 되돌리면 숨김만 풀린다 — DB 는 건드린 적이 없으니 그대로다. 다른 것을 또 지우거나 화면을 떠나면 기다리던 것을 바로 지운다.
 // 지우기는 하나씩 차례로, 끝나면 성공·실패 모두 목록을 다시 읽고서 숨김을 푼다(목록 = DB).
+import { language } from "../i18n.ts";
 
 export interface Batch<T> {
   id: number;
@@ -123,11 +124,14 @@ export class DeleteQueue<T> {
   }
 }
 
-/** 받침이 있으면 a(을), 없으면 b(를). 숫자·영문은 읽는 소리로 보지 않고 b. */
+/** 받침이 있으면 a(을), 없으면 b(를). 숫자·영문은 읽는 소리로 보지 않고 b. 영어판에는 조사가 없어 빈 글 */
+// i18n-ignore — 한국어 조사 셈(영어는 빈 글)
 export const josa = (word: string, a = '을', b = '를') => {
+  if (language() === "en") return "";
   const c = word.trim().slice(-1).charCodeAt(0) - 0xac00;
   return c >= 0 && c < 11172 && c % 28 ? a : b;
 };
 
-/** "메모 3개를 지웠어요" */
-export const deletedText = (noun: string, n: number, unit = '개') => `${noun} ${n}${unit}${josa(unit)} 지웠어요`;
+/** "메모 3개를 지웠어요"(한국어 단위·조사 셈 — 쓰는 곳은 시험뿐) */
+// i18n-ignore — 한국어 단위·조사
+export const deletedText = (noun: string, n: number, unit = '개') => `${noun} ${n}${unit}${josa(unit)} 지웠어요`; // i18n-ignore

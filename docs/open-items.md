@@ -2670,6 +2670,14 @@ J2-4 폰 세션 화면 — 승인 지면 접기:
 - (남음) 이미 저장된 글(대화 오류·캐시된 규칙 브리프·영상 작업 단계·보관 이름 일부)은 쓸 때의 언어로 남는다. en 이면 영상 기본 채널 폴더 이름이 「YouTube」.
 - (남음) en 에서 기록 줄 갈라 넣기 모델에 영어 칸·보기 이름이 간다(값·열쇠는 같음 — 해 없음 가설). 지출 범주·결제 수단 제안은 en 에서도 한국어.
 
+## O-51 ②-2b 영어판 물결 — records·errands (2026-12-14)
+- (끝남) 화면 글 줄 records 605→0 · errands 135→0(`pnpm i18n:hangul --area …`).
+- (정함, 추천값 · records·errands) 한국어 날짜 글(「12월 8일 화」·「2026년 12월」)은 코드에 두고 `// i18n-ignore`, 영어는 Intl en-US(records/book/dates.ts·writing/lens-kit.ts·model.ts fullDay). 조사 josa() 는 영어에서 빈 글, koCount() 는 숫자. 돈은 기록 값이 원이라 영어도 ₩·KRW 로 보인다(주인마다 통화를 고르는 일은 하지 않음).
+- (남음, records) 직접 만드는 렌즈 초안(lenses/custom/draft.ts)의 문장 읽기는 한국어 전용(단위 「번·회·시간」, 칸 이름) — 영어 주인이 영어로 적으면 한국어 단위·칸 이름의 약한 초안이 나온다. 영어 읽기를 따로 짜야 한다.
+- (남음, records) 데이터와 맞대는 한국어는 그대로: 묶음 열쇠 「날짜 없음」(custom/views·diary-model·travel-model — 보이는 글은 지금 언어), 읽은 것 메모의 쪽 꼴 「…/320쪽」(PAGES 정규식이 다시 읽음).
+- (남음, errands) web `ASIDE_GONE`(tasks-view.tsx)은 core tasks/service.ts 오류 글과 맞대는 열쇠라 한국어 그대로 — core 쪽(coreWork)이 이 글을 영어로 바꾸면 웹 isGoneChat 도 함께 고쳐야 한다(지금은 `session not found` 대체 길만 남음).
+- (남음) 기록·심부름 영어 화면에 남은 다른 자리 글(캡처 en 420·1280으로 확인): 「56분 전」(ago — workshop 자리 sessions.tsx), 몸 렌즈 요일 점 「월 화 수…」(design/marks.tsx — common), EmptyLine 「예시」(common), 「찾기」 aria(shell). 씨앗 데이터(기록 제목·카테고리)는 한국어 그대로가 맞다.
+
 ## O-52 힉스필드 크레딧 (2026-12-14)
 - (정함, 추천값) 적게 남았을 때 알림은 보내지 않는다 · 늘 보이는 사용량 줄에는 넣지 않는다.
 - (남음) 다음 충전 뒤 예상 시각이 맞았는지, 월·연 구독 가리기가 맞는지(31일 달을 지난 충전 때) 확인.

@@ -1,6 +1,7 @@
 // 여행 화면의 작은 셈(U38 — 모모 lib travel/travel.ts 를 OTTO 칸에 맞춰 다시 씀). 박·일·기간 글·연도 묶기·찾기·태그·검사.
 // OTTO 여행 칸: 여행(title)·시작일(startDate)·종료일(endDate)·장소·태그·비고(note)·본문(bodyMd 마크다운).
 import type { Row, Values } from "../model.ts";
+import { t } from "../../i18n.ts";
 
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
 export const list = (r: Row, k: string) => (r.values[k] as string[] | null) ?? [];
@@ -21,14 +22,14 @@ export function nights(start: string, end: string | null): number | null {
 /** 4박 5일 / 당일 — 끝이 시작보다 앞이면 null */
 export function durationLabel(start: string, end: string | null): string | null {
   const n = nights(start, end);
-  return n == null ? null : n === 0 ? "당일" : `${n}박 ${n + 1}일`;
+  return n == null ? null : n === 0 ? t("records.travelDayTrip") : t("records.travelNights", { count: n, days: n + 1 });
 }
 
 /** 2025.5.21 – 5.25 · 4박 5일 / 2025.5.21 · 당일 / 해를 넘기면 끝에도 연도 */
 export function rangeLabel(start: string | null, end: string | null): string {
-  if (!start) return end ? `~ ${ymd(end)}` : "날짜 없음";
+  if (!start) return end ? `~ ${ymd(end)}` : t("records.customNoDate");
   const d = durationLabel(start, end);
-  if (d === "당일") return `${ymd(start)} · 당일`;
+  if (d === t("records.travelDayTrip")) return `${ymd(start)} · ${d}`;
   if (!end) return ymd(start);
   const to = end.slice(0, 4) === start.slice(0, 4) ? md(end) : ymd(end);
   return `${ymd(start)} – ${to}${d ? ` · ${d}` : ""}`;
@@ -47,9 +48,10 @@ export function newestFirst(a: Row, b: Row): number {
 export function groupByYear(rows: Row[]): [string, Row[]][] {
   const m = new Map<string, Row[]>();
   for (const r of [...rows].sort(newestFirst)) {
-    const y = str(r, "startDate").slice(0, 4) || "날짜 없음";
+    const y = str(r, "startDate").slice(0, 4) || "날짜 없음"; // i18n-ignore — 묶음 열쇠
     m.set(y, [...(m.get(y) ?? []), r]);
   }
+  // i18n-ignore — 묶음 열쇠
   return [...m].sort(([a], [b]) => (a === "날짜 없음" ? 1 : b === "날짜 없음" ? -1 : a < b ? 1 : a > b ? -1 : 0));
 }
 
@@ -70,9 +72,9 @@ export function validateTrip(v: Values): string[] {
   const errs: string[] = [];
   const start = String(v.startDate ?? "");
   const end = String(v.endDate ?? "");
-  if (!String(v.title ?? "").trim()) errs.push("어디로 다녀왔는지 적어 주세요");
-  if (!isIsoDate(start)) errs.push("시작일을 골라 주세요");
-  if (end && !isIsoDate(end)) errs.push("종료일을 다시 골라 주세요");
-  else if (end && isIsoDate(start) && end < start) errs.push("종료일이 시작일보다 앞이에요");
+  if (!String(v.title ?? "").trim()) errs.push(t("records.travelErrTitle"));
+  if (!isIsoDate(start)) errs.push(t("records.travelErrStart"));
+  if (end && !isIsoDate(end)) errs.push(t("records.travelErrEnd"));
+  else if (end && isIsoDate(start) && end < start) errs.push(t("records.travelErrOrder"));
   return errs;
 }

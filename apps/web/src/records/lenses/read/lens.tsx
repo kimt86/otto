@@ -11,6 +11,7 @@ import { recordsApi, type RecordData } from "../../records-api.ts";
 import { loadYearGoal } from "../../writing/goal.ts";
 import { cached, dateOf, inRange, lensChanged, localStamp, todayIso } from "../../writing/lens-kit.ts";
 import { useLoad } from "../../writing/use-load.ts";
+import { t as tr, useT } from "../../../i18n.ts";
 import "./lens.css";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -31,7 +32,7 @@ export const noteText = (note: string) => note.replace(PAGES, "").trim();
 export function withPages(note: string, page: number | null, total: number | null): string {
   const text = noteText(note);
   if (!total || total <= 0) return text;
-  const tail = `${Math.max(0, Math.min(page ?? 0, total))}/${total}쪽`;
+  const tail = `${Math.max(0, Math.min(page ?? 0, total))}/${total}쪽`; // i18n-ignore — 한 줄 평에 적는 쪽수 꼴(PAGES 가 읽음)
   return text ? `${text} ${tail}` : tail;
 }
 
@@ -68,10 +69,11 @@ async function load(range: DateRange): Promise<Entry[]> {
 const stars = (n: unknown) => (typeof n === "number" && n > 0 ? "★".repeat(Math.min(5, n)) : "");
 
 function Line({ entry }: { entry: Entry }) {
+  const t = useT();
   const { record, event } = entry.raw as ReadRaw;
   const p = pagesOf(str(record.note));
   const sub =
-    event === "done" ? ["다 읽음", stars(record.rating)].filter(Boolean).join(" · ") : event === "start" ? ["읽기 시작", str(record.author)].filter(Boolean).join(" · ") : p ? `${p.page}쪽까지 · ${Math.round((p.page / p.total) * 100)}%` : "읽는 중";
+    event === "done" ? [t("records.readDone"), stars(record.rating)].filter(Boolean).join(" · ") : event === "start" ? [t("records.readStarted"), str(record.author)].filter(Boolean).join(" · ") : p ? t("records.readUpTo", { page: p.page, pct: Math.round((p.page / p.total) * 100) }) : t("records.readReading");
   return (
     <span className="read-line">
       <span className="read-line__title">{str(record.title)}</span>
@@ -80,15 +82,16 @@ function Line({ entry }: { entry: Entry }) {
   );
 }
 
-const STATUS: [string, string][] = [
-  ["reading", "읽는 중"],
-  ["done", "다 읽음"],
-  ["paused", "쉬는 중"],
-  ["want", "읽고 싶음"],
+const statusChoices = (): [string, string][] => [
+  ["reading", tr("records.readReading")],
+  ["done", tr("records.readDone")],
+  ["paused", tr("records.readPaused")],
+  ["want", tr("records.readWant")],
 ];
 
 /** 펼친 칸: 읽은 쪽 / 전체 쪽 · 상태 · 한 줄 평 */
 export function BookEditor({ record, onDone, onDelete }: { record: RecordData; onDone(): void; onDelete?(): void }) {
+  const t = useT();
   const p = pagesOf(str(record.note));
   const [page, setPage] = useState(p ? String(p.page) : "");
   const [total, setTotal] = useState(p ? String(p.total) : "");
@@ -112,7 +115,7 @@ export function BookEditor({ record, onDone, onDelete }: { record: RecordData; o
       lensChanged("read");
       onDone();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "저장하지 못했어요");
+      setErr(e instanceof Error ? e.message : t("records.readSaveFailed"));
     } finally {
       setBusy(false);
     }
@@ -120,20 +123,20 @@ export function BookEditor({ record, onDone, onDelete }: { record: RecordData; o
   return (
     <div className="read-edit">
       <div className="read-edit__pages">
-        <Field label="읽은 쪽" value={page} onChange={setPage} type="number" inputMode="numeric" />
+        <Field label={t("records.readPage")} value={page} onChange={setPage} type="number" inputMode="numeric" />
         <span className="read-edit__slash" aria-hidden="true">
           /
         </span>
-        <Field label="전체 쪽" value={total} onChange={setTotal} type="number" inputMode="numeric" />
+        <Field label={t("records.readTotal")} value={total} onChange={setTotal} type="number" inputMode="numeric" />
       </div>
-      <div className="read-edit__status" role="radiogroup" aria-label="상태">
-        {STATUS.map(([v, label]) => (
+      <div className="read-edit__status" role="radiogroup" aria-label={t("records.readStatus")}>
+        {statusChoices().map(([v, label]) => (
           <WordLink key={v} label={label} current={status === v} seal={status === v} onClick={() => setStatus(v)} />
         ))}
       </div>
-      <Field label="한 줄 평" value={note} onChange={setNote} serif />
-      {err && <p className="t-caption t-seal">확인 필요 · {err}</p>}
-      <WordLinks items={[{ label: busy ? "저장 중" : "저장", seal: true, disabled: busy, onClick: () => void save() }, ...(onDelete ? [{ label: "지우기", onClick: onDelete }] : []), { label: "접기", onClick: onDone }]} />
+      <Field label={t("records.readNote")} value={note} onChange={setNote} serif />
+      {err && <p className="t-caption t-seal">{t("records.readCheck", { err })}</p>}
+      <WordLinks items={[{ label: busy ? t("records.readSavingShort") : t("records.readSave"), seal: true, disabled: busy, onClick: () => void save() }, ...(onDelete ? [{ label: t("records.readDelete"), onClick: onDelete }] : []), { label: t("records.readClose"), onClick: onDone }]} />
     </div>
   );
 }
@@ -146,18 +149,19 @@ function Editor({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onD
 export const daysSince = (from: string, today: string) => Math.max(1, Math.round((dateOf(today).getTime() - dateOf(from).getTime()) / 86_400_000) + 1);
 
 export function Book({ r, today }: { r: RecordData; today: string }) {
+  const t = useT();
   const [edit, setEdit] = useState(false);
   const p = pagesOf(str(r.note));
   return (
     <div className="read-book">
       <h3 className="t-title read-book__title">{str(r.title)}</h3>
-      <p className="t-caption read-book__by">{[str(r.author), str(r.started) ? `${daysSince(str(r.started), today)}일째` : ""].filter(Boolean).join(" · ")}</p>
+      <p className="t-caption read-book__by">{[str(r.author), str(r.started) ? t("records.readDays", { n: daysSince(str(r.started), today) }) : ""].filter(Boolean).join(" · ")}</p>
       {p ? (
-        <button type="button" className="read-book__progress" onClick={() => setEdit((x) => !x)} aria-label={`${str(r.title)} ${p.total}쪽 가운데 ${p.page}쪽 — 고치기`}>
-          <Progress value={p.page} max={p.total} label={`${p.total}쪽 가운데 ${p.page}쪽`} />
+        <button type="button" className="read-book__progress" onClick={() => setEdit((x) => !x)} aria-label={t("records.readProgressEdit", { title: str(r.title), total: p.total, page: p.page })}>
+          <Progress value={p.page} max={p.total} label={t("records.readProgressLabel", { total: p.total, page: p.page })} />
         </button>
       ) : (
-        !edit && <WordLinks className="read-book__none" items={[{ label: "읽은 쪽 적기", onClick: () => setEdit(true) }]} />
+        !edit && <WordLinks className="read-book__none" items={[{ label: t("records.readLogPages"), onClick: () => setEdit(true) }]} />
       )}
       {edit && <BookEditor record={r} onDone={() => setEdit(false)} />}
     </div>
@@ -169,6 +173,7 @@ export function Book({ r, today }: { r: RecordData; today: string }) {
  * 읽는 책이 여럿이면 접힌 줄을 눌러 나머지를 편다.
  */
 function Head() {
+  const t = useT();
   const today = todayIso();
   const books = useLoad(() => all(), []);
   const goal = useLoad(() => loadYearGoal("reading"), []);
@@ -182,22 +187,22 @@ function Head() {
   if (books.data && !rows.length)
     return (
       <section className="read-head">
-        <p className="t-lead read-head__empty">읽는 책을 적으면 여기서 쪽수가 쌓여요.</p>
+        <p className="t-lead read-head__empty">{t("records.readEmpty")}</p>
       </section>
     );
   const [first, ...rest] = reading;
   return (
-    <section className="read-head" aria-label="읽은 것">
+    <section className="read-head" aria-label={t("records.readLabel")}>
       {first && (
         <>
-          <p className="t-label lens-eyebrow read-head__eyebrow">읽는 중</p>
+          <p className="t-label lens-eyebrow read-head__eyebrow">{t("records.readReading")}</p>
           <Book r={first} today={today} />
           {rest.length > 0 &&
             (more ? (
               rest.map((r) => <Book key={r.id} r={r} today={today} />)
             ) : (
               <button type="button" className="read-more" onClick={() => setMore(true)} aria-expanded={false}>
-                <span className="t-ui read-more__n">외 {rest.length}권</span>
+                <span className="t-ui read-more__n">{t("records.readMore", { count: rest.length })}</span>
                 <span className="t-caption read-more__titles">{rest.map((r) => str(r.title)).join(", ")}</span>
               </button>
             ))}
@@ -206,16 +211,16 @@ function Head() {
       {books.data && (
         <div className="read-year">
           <p className="read-year__line">
-            <span className="t-label read-year__label">{year} 다 읽은 책</span>
+            <span className="t-label read-year__label">{t("records.readYearDone", { year })}</span>
             <span className="read-year__num">
               <span className="read-year__n">{doneYear}</span>
-              <span className="read-year__of">{target ? ` / ${target}권` : "권"}</span>
+              <span className="read-year__of">{target ? t("records.readOfTarget", { target }) : t("records.readBooksUnit")}</span>
             </span>
           </p>
-          {target ? <Progress value={doneYear} max={target} count={false} label={`올해 목표 ${target}권 가운데 ${doneYear}권`} /> : null}
+          {target ? <Progress value={doneYear} max={target} count={false} label={t("records.readGoalLabel", { target, done: doneYear })} /> : null}
           {want.length > 0 && (
             <p className="t-caption read-year__want">
-              읽고 싶은 책 {want.length} · {want.slice(0, 3).map((r) => str(r.title)).join(", ")}
+              {t("records.readWantLine", { count: want.length, titles: want.slice(0, 3).map((r) => str(r.title)).join(", ") })}
             </p>
           )}
         </div>
@@ -226,7 +231,9 @@ function Head() {
 
 const read: LensDef = {
   id: "read",
-  label: "읽은 것",
+  get label() {
+    return tr("records.readLabel");
+  },
   grain: "--grain-read",
   order: 50,
   load,

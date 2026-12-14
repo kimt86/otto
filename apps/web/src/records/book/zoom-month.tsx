@@ -9,7 +9,8 @@
 import type { CSSProperties } from "react";
 import type { Entry, LensDef } from "../lens-types.ts";
 import { dayValues, grainsOfDay, shade } from "./book-data.ts";
-import { monthGrid, weekdayKo } from "./dates.ts";
+import { monthDayText, monthGrid, monthName, weekdayKo, weekHeads } from "./dates.ts";
+import { useT } from "../../i18n.ts";
 import { grainName } from "./lens-registry.ts";
 import { grainVar } from "../../design/index.ts";
 import "./zoom-month.css";
@@ -19,8 +20,6 @@ export interface CalEvent {
   title: string;
   time?: string;
 }
-
-const WEEK = ["월", "화", "수", "목", "금", "토", "일"];
 
 /** 값 → 점 지름(px): 제곱근 눈금, 4~14 */
 export const magSize = (v: number, max: number) => (v > 0 && max > 0 ? Math.round((4 + 10 * Math.sqrt(Math.min(v, max) / max)) * 2) / 2 : 0);
@@ -59,6 +58,7 @@ export function quietWeeks(cells: (string | null)[], busy: (d: string) => boolea
 }
 
 export function ZoomMonth({ month, entries, events, lens, lenses, today, onPickDay }: { month: string; entries: Entry[]; events: CalEvent[]; lens: LensDef | null; lenses: LensDef[]; today: string; onPickDay: (date: string) => void }) {
+  const t = useT();
   const cells = monthGrid(month);
   const byDay = new Map<string, Entry[]>();
   for (const e of entries) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
@@ -70,9 +70,9 @@ export function ZoomMonth({ month, entries, events, lens, lenses, today, onPickD
   for (const x of events) evByDay.set(x.date, [...(evByDay.get(x.date) ?? []), x]);
   const quiet = quietWeeks(cells, (d) => byDay.has(d) || evByDay.has(d));
   return (
-    <section className="book-month" aria-label={`${Number(month.slice(5, 7))}월`}>
+    <section className="book-month" aria-label={monthName(Number(month.slice(5, 7)))}>
       <div className="book-month__week" aria-hidden="true">
-        {WEEK.map((w, i) => (
+        {weekHeads().map((w, i) => (
           <span key={w} className={`t-label${i >= 5 ? " book-month__weekend" : ""}`}>
             {w}
           </span>
@@ -92,7 +92,7 @@ export function ZoomMonth({ month, entries, events, lens, lenses, today, onPickD
               type="button"
               role="gridcell"
               className={`book-month__cell${q}${d === today ? " book-month__cell--today" : ""}${future ? " book-month__cell--future" : ""}${es.length ? " book-month__cell--on" : ""}`}
-              aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일${es.length ? ` · ${es.length}줄` : ""}${ev.length ? ` · 일정 ${ev.map((x) => x.title).join(", ")}` : ""}`}
+              aria-label={`${monthDayText(d)}${es.length ? ` · ${t("records.lines", { count: es.length })}` : ""}${ev.length ? ` · ${t("records.eventsList", { list: ev.map((x) => x.title).join(", ") })}` : ""}`}
               onClick={() => onPickDay(d)}
             >
               <span className="book-month__num">{Number(d.slice(8))}</span>
@@ -122,8 +122,8 @@ export function ZoomMonth({ month, entries, events, lens, lenses, today, onPickD
       </div>
       {events.some((x) => x.date.startsWith(month)) && <MonthAgenda month={month} events={events} today={today} onPickDay={onPickDay} />}
       <p className="book-month__foot t-caption">
-        {days ? `기록한 날 ${days}일 · ${entries.filter((e) => e.date.startsWith(month)).length}줄` : "이 달은 아직 비어 있어요."}
-        {events.length > 0 && ` · 일정 ${events.length}`}
+        {days ? t("records.glanceSum", { days, lines: entries.filter((e) => e.date.startsWith(month)).length }) : t("records.monthEmpty")}
+        {events.length > 0 && ` · ${t("records.eventsN", { count: events.length })}`}
       </p>
     </section>
   );
@@ -131,15 +131,16 @@ export function ZoomMonth({ month, entries, events, lens, lenses, today, onPickD
 
 /** 「이 달 일정」 줄 목록(폰에서만 보인다 — zoom-month.css). 날짜 순, 한 날 안은 종일 먼저·시각 순. 날짜는 그날 첫 줄에만. */
 export function MonthAgenda({ month, events, today, onPickDay }: { month: string; events: CalEvent[]; today: string; onPickDay: (date: string) => void }) {
+  const t = useT();
   const byDay = new Map<string, CalEvent[]>();
   for (const x of [...events].filter((x) => x.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date))) byDay.set(x.date, [...(byDay.get(x.date) ?? []), x]);
   return (
-    <section className="book-month__agenda" aria-label="이 달 일정">
-      <h3 className="book-month__agenda-head t-label">이 달 일정</h3>
+    <section className="book-month__agenda" aria-label={t("records.monthAgenda")}>
+      <h3 className="book-month__agenda-head t-label">{t("records.monthAgenda")}</h3>
       <ul className="book-month__agenda-list">
         {[...byDay].map(([d, es]) => (
           <li key={d} className={`book-month__aday${d === today ? " book-month__aday--today" : ""}${d < today ? " book-month__aday--past" : ""}`}>
-            <button type="button" className="book-month__aday-btn" aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일 ${weekdayKo(d)} · 일정 ${es.length}`} onClick={() => onPickDay(d)}>
+            <button type="button" className="book-month__aday-btn" aria-label={`${monthDayText(d)} ${weekdayKo(d)} · ${t("records.eventsN", { count: es.length })}`} onClick={() => onPickDay(d)}>
               <span className="book-month__adate" aria-hidden="true">
                 <span className="book-month__adate-n">{Number(d.slice(8))}</span>
                 <span className="book-month__adate-w">{weekdayKo(d)}</span>
@@ -148,7 +149,7 @@ export function MonthAgenda({ month, events, today, onPickDay }: { month: string
                 {sortEvents(es).map((x, i) => (
                   <span key={i} className="book-month__aev">
                     <span className="book-month__aev-t">{x.title}</span>
-                    <span className="book-month__aev-time">{x.time ?? "종일"}</span>
+                    <span className="book-month__aev-time">{x.time ?? t("records.calAllDay")}</span>
                   </span>
                 ))}
               </span>

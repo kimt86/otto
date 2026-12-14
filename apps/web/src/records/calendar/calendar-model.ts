@@ -6,6 +6,7 @@
 // 모모와 다른 점: 할 일 마감은 얹지 않는다(OTTO 할 일은 오늘 탭 — 기록 앱이 아님), Google 은 기본 캘린더 하나(캘린더마다 켜고 끄기 없음 — open-items G1-2).
 import { spanOn, spansIn } from "@otto/shared/calendar-repeat";
 import { tabPathHash } from "../../nav.ts";
+import { language, t } from "../../i18n.ts";
 import type { Row } from "../model.ts";
 
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
@@ -20,10 +21,15 @@ export const weekdayOf = (s: string) => {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 };
 
-export const monthLabel = (m: string) => `${m.slice(0, 4)}년 ${Number(m.slice(5, 7))}월`;
+/** 「2026년 12월」 · en 「December 2026」 */
+export const monthLabel = (m: string) =>
+  t("records.calMonth", {
+    y: m.slice(0, 4),
+    m: language() === "en" ? new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(Date.UTC(2000, Number(m.slice(5, 7)) - 1, 1)) : Number(m.slice(5, 7)),
+  });
 export function shiftMonth(m: string, delta: number): string {
-  const t = Number(m.slice(0, 4)) * 12 + (Number(m.slice(5, 7)) - 1) + delta;
-  return `${Math.floor(t / 12)}-${pad((t % 12) + 1)}`;
+  const n = Number(m.slice(0, 4)) * 12 + (Number(m.slice(5, 7)) - 1) + delta;
+  return `${Math.floor(n / 12)}-${pad((n % 12) + 1)}`;
 }
 export const daysIn = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
 
@@ -89,14 +95,30 @@ export interface CalItem {
 }
 
 export const SOURCE_LABEL: Record<Source, string> = {
-  event: "일정",
-  gcal: "Google 캘린더",
-  diary: "일기",
-  workout: "운동",
-  meal: "식사",
-  travel: "여행",
-  reading: "독서",
-  custom: "만든 앱",
+  get event() {
+    return t("records.calSrcEvent");
+  },
+  get gcal() {
+    return t("records.calSrcGcal");
+  },
+  get diary() {
+    return t("records.calSrcDiary");
+  },
+  get workout() {
+    return t("records.calSrcWorkout");
+  },
+  get meal() {
+    return t("records.calSrcMeal");
+  },
+  get travel() {
+    return t("records.calSrcTravel");
+  },
+  get reading() {
+    return t("records.calSrcReading");
+  },
+  get custom() {
+    return t("records.calSrcCustom");
+  },
 };
 export const SOURCE_HUE: Record<Source, string> = {
   event: "var(--hue-calendar)",
@@ -122,7 +144,7 @@ export function fromEvents(rows: Row[], from: string, to: string): CalItem[] {
   for (const r of rows) {
     const base = {
       source: "event" as const,
-      title: str(r, "title") || "제목 없는 일정",
+      title: str(r, "title") || t("records.calUntitledEvent"),
       ...(str(r, "startTime") ? { time: str(r, "startTime") } : {}),
       ...(str(r, "endTime") ? { endTime: str(r, "endTime") } : {}),
       ...(str(r, "place") ? { place: str(r, "place") } : {}),
@@ -143,7 +165,7 @@ export function fromRecords(src: Overlay, from: string, to: string): CalItem[] {
   const inRange = (d: string) => !!d && d >= from && d <= to;
   for (const r of src.diary ?? []) {
     const d = str(r, "date");
-    if (inRange(d)) out.push(one("diary", `diary-${r.id}`, d, str(r, "title") || "일기", href("diary", r.id)));
+    if (inRange(d)) out.push(one("diary", `diary-${r.id}`, d, str(r, "title") || t("records.calSrcDiary"), href("diary", r.id)));
   }
   for (const r of src.workout ?? []) {
     const d = str(r, "date");
@@ -154,13 +176,13 @@ export function fromRecords(src: Overlay, from: string, to: string): CalItem[] {
     const title =
       kind === "run"
         ? km !== null
-          ? `러닝 ${round2(km / 1000)}km`
-          : "러닝"
+          ? t("records.calRunKm", { km: round2(km / 1000) })
+          : t("records.calRun")
         : kind === "body"
           ? kg !== null
-            ? `체중 ${kg}kg`
-            : "체성분"
-          : str(r, "title") || (kind === "weight" ? "웨이트" : "운동");
+            ? t("records.calWeightKg", { kg })
+            : t("records.calBody")
+          : str(r, "title") || (kind === "weight" ? t("records.calWeights") : t("records.calSrcWorkout"));
     out.push(one("workout", `workout-${r.id}`, d, title, href("workout"), str(r, "startTime") ? { time: str(r, "startTime") } : {}));
   }
   const meals = new Map<string, { count: number; kcal: number }>();
@@ -172,15 +194,15 @@ export function fromRecords(src: Overlay, from: string, to: string): CalItem[] {
     m.kcal += num(r, "kcal") ?? 0;
     meals.set(d, m);
   }
-  for (const [d, m] of meals) out.push(one("meal", `meal-${d}`, d, `식사 ${m.count}번${m.kcal ? ` · ${Math.round(m.kcal).toLocaleString("ko-KR")}kcal` : ""}`, href("meal")));
+  for (const [d, m] of meals) out.push(one("meal", `meal-${d}`, d, t("records.calMeals", { count: m.count }) + (m.kcal ? ` · ${Math.round(m.kcal).toLocaleString(language() === "en" ? "en-US" : "ko-KR")}kcal` : ""), href("meal")));
   for (const r of src.travel ?? []) {
     const start = str(r, "startDate");
     const end = str(r, "endDate") && str(r, "endDate") >= start ? str(r, "endDate") : start;
-    if (start && start <= to && end >= from) out.push({ key: `travel-${r.id}`, source: "travel", title: str(r, "title") || "여행", start, end, href: href("travel", r.id) });
+    if (start && start <= to && end >= from) out.push({ key: `travel-${r.id}`, source: "travel", title: str(r, "title") || t("records.calSrcTravel"), start, end, href: href("travel", r.id) });
   }
   for (const r of src.reading ?? []) {
     const d = str(r, "finished");
-    if (inRange(d)) out.push(one("reading", `reading-${r.id}`, d, `완독 · ${str(r, "title") || "책"}`, href("reading")));
+    if (inRange(d)) out.push(one("reading", `reading-${r.id}`, d, t("records.calFinished", { title: str(r, "title") || t("records.calBook") }), href("reading")));
   }
   return out;
 }
@@ -199,7 +221,7 @@ export function customItems(parts: CustomPart[], from: string, to: string): CalI
   for (const p of parts) {
     const by = new Map<string, number>();
     for (const d of p.dates) if (d && d >= from && d <= to) by.set(d, (by.get(d) ?? 0) + 1);
-    for (const [d, n] of by) out.push(one("custom", `custom-${p.id}-${d}`, d, n === 1 ? p.name : `${p.name} ${n}개`, tabPathHash("records", `u-${p.id}`), { color: p.color }));
+    for (const [d, n] of by) out.push(one("custom", `custom-${p.id}-${d}`, d, n === 1 ? p.name : t("records.calCustomN", { name: p.name, count: n }), tabPathHash("records", `u-${p.id}`), { color: p.color }));
   }
   return out;
 }
@@ -221,7 +243,7 @@ export const fromGoogle = (events: OutsideEvent[]): CalItem[] =>
   events.map((e) => ({
     key: `gcal-${e.id}`,
     source: "gcal" as const,
-    title: e.title || "(제목 없음)",
+    title: e.title || t("records.calNoTitle"),
     start: e.start,
     end: e.end >= e.start ? e.end : e.start,
     ...(e.time ? { time: e.time } : {}),
@@ -256,7 +278,7 @@ export function itemsOn(items: CalItem[], day: string): CalItem[] {
 export function timeLabel(it: CalItem): string {
   const md = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
   if (it.start !== it.end) return `${md(it.start)}${it.time ? ` ${it.time}` : ""} ~ ${md(it.end)}${it.endTime ? ` ${it.endTime}` : ""}`;
-  if (!it.time) return "종일";
+  if (!it.time) return t("records.calAllDay");
   return it.endTime && it.endTime !== it.time ? `${it.time}~${it.endTime}` : it.time;
 }
 

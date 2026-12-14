@@ -9,17 +9,25 @@ import { dayValues } from "./book-data.ts";
 import { addDays, monthOf } from "./dates.ts";
 import { grainName } from "./lens-registry.ts";
 import { won } from "./line.tsx";
+import { language, t as tr, useT } from "../../i18n.ts";
+import { monthDayText, monthName, yearText } from "./dates.ts";
 
 /** 지난달 이맘때와 견주는 한 줄(「지난달 이맘때보다 8만 적음」) */
 export function compareText(now: number, before: number, unit: "won" | "count"): string {
   const d = now - before;
   if (!before && !now) return "";
-  if (Math.abs(d) < (unit === "won" ? 1000 : 1)) return "지난달 이맘때와 비슷해요";
-  const mag = unit === "won" ? (Math.abs(d) >= 10_000 ? `${Math.round(Math.abs(d) / 10_000)}만` : `${won(Math.abs(d))}원`) : `${Math.abs(d)}줄`;
-  return `지난달 이맘때보다 ${mag} ${d > 0 ? "많음" : "적음"}`;
+  if (Math.abs(d) < (unit === "won" ? 1000 : 1)) return tr("records.cmpSame");
+  const mag =
+    unit === "won"
+      ? Math.abs(d) >= 10_000 && language() !== "en"
+        ? `${Math.round(Math.abs(d) / 10_000)}만` // i18n-ignore — 한국어 만 단위(영어는 원 단위 그대로)
+        : tr("records.wonAmount", { amount: won(Math.abs(d)) })
+      : tr("records.lines", { count: Math.abs(d) });
+  return d > 0 ? tr("records.cmpMore", { mag }) : tr("records.cmpLess", { mag });
 }
 
 export function FallbackHead({ lens, entries, today }: { lens: LensDef; range: DateRange; entries: Entry[]; today: string }) {
+  const t = useT();
   const month = monthOf(today);
   const day = Number(today.slice(8));
   const prevMonth = monthOf(addDays(`${month}-01`, -1));
@@ -33,17 +41,18 @@ export function FallbackHead({ lens, entries, today }: { lens: LensDef; range: D
   return (
     <div className="book-lenshead">
       <p className="t-label book-lenshead__eyebrow">
-        {lens.label} · {Number(month.slice(5))}월{money ? " 지출" : ""}
+        {lens.label} · {monthName(Number(month.slice(5)))}
+        {money ? ` ${t("records.bookSpend")}` : ""}
       </p>
       <p className="book-lenshead__num">
-        <Numeral value={money ? won(big) : String(big)} unit={money ? "원" : "줄"} />
+        <Numeral value={money ? won(big) : String(big)} unit={money ? t("records.unitWon") : t("records.unitLines")} />
       </p>
       <p className="t-caption book-lenshead__cmp">{compareText(big, value(lastSame), money ? "won" : "count")}</p>
       <div className="book-lenshead__spark">
-        <Spark data={days.map((d) => vals.get(d) ?? 0)} highlight={13} grain={grainName(lens.grain)} label={`최근 14일 ${lens.label}`} height={48} />
+        <Spark data={days.map((d) => vals.get(d) ?? 0)} highlight={13} grain={grainName(lens.grain)} label={t("records.last14", { label: lens.label })} height={48} />
         <span className="book-lenshead__axis t-caption" aria-hidden="true">
           <span>{Number(days[0]!.slice(5, 7))}.{Number(days[0]!.slice(8))}</span>
-          <span>오늘</span>
+          <span>{t("records.today")}</span>
         </span>
       </div>
     </div>
@@ -55,33 +64,47 @@ export const hasFallbackBody = (lens: LensDef, entries: Entry[]) => !lens.hidden
 
 /** 렌즈마다 예시 한 줄(누르면 OTTO 줄에 채움) */
 const EXAMPLE: Record<string, string> = {
-  money: "점심 김치찌개 12,000원",
-  body: "5km 32분 달렸어",
-  food: "아침 토스트와 커피",
-  words: "일기: 오래 미뤄 둔 책상 정리를 했다",
-  read: "『바다의 책』 120쪽까지 읽었어",
-  place: "제주 3박 4일 다녀왔어",
+  get money() {
+    return tr("records.exMoney");
+  },
+  get body() {
+    return tr("records.exBody");
+  },
+  get food() {
+    return tr("records.exFood");
+  },
+  get words() {
+    return tr("records.exWords");
+  },
+  get read() {
+    return tr("records.exRead");
+  },
+  get place() {
+    return tr("records.exPlace");
+  },
 };
 
 /** 구간에 줄이 없을 때 머리 한 문장 — 지난 줄이 있으면 「요즘 5주에는 돈 줄이 없어요 · 마지막 10월 26일」, 없으면 「돈 줄이 아직 없어요.」 */
 export function emptySentence(label: string, last: string | null | undefined, range: DateRange | null | undefined): string {
-  if (!last || !range) return `${label} 줄이 아직 없어요.`;
+  if (!last || !range) return tr("records.lensNoLines", { label });
   const days = Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86_400_000) + 1;
   const weeks = Math.max(1, Math.floor(days / 7));
-  const year = last.slice(0, 4) !== range.to.slice(0, 4) ? `${last.slice(0, 4)}년 ` : "";
-  return `요즘 ${weeks}주에는 ${label} 줄이 없어요 · 마지막 ${year}${Number(last.slice(5, 7))}월 ${Number(last.slice(8, 10))}일`;
+  const year = last.slice(0, 4) !== range.to.slice(0, 4) ? `${yearText(last.slice(0, 4))}${language() === "en" ? ", " : " "}` : "";
+  const when = language() === "en" && year ? `${monthDayText(last)}, ${last.slice(0, 4)}` : `${year}${monthDayText(last)}`;
+  return tr("records.lensQuiet", { weeks, label, when });
 }
 
 /** 줄이 없는 렌즈의 대표 자리: 한 문장 + 예시 줄 하나. 지난 줄이 있으면(last) 「아직 없어요」 대신 마지막 날을 말하고 예시는 뺀다 */
 export function LensEmpty({ lens, onFill = fillLine, last, range }: { lens: LensDef; onFill?: (text: string) => void; last?: string | null | undefined; range?: DateRange | null | undefined }) {
-  if (lens.hidden) return <div className="book-lensempty"><EmptyLine sentence={`${lens.label}${josa(lens.label, "은", "는")} 잠겨 있어요.`} sub="흐름과 찾기에는 섞이지 않아요." /></div>;
+  // i18n-ignore — josa 는 한국어 조사(영어는 빈 글)
+  if (lens.hidden) return <div className="book-lensempty"><EmptyLine sentence={tr("records.lensLocked", { name: `${lens.label}${josa(lens.label, "은", "는")}` })} sub={tr("records.lockedSub")} /></div>;
   const ex = EXAMPLE[lens.id] ?? `${lens.label} `;
   const past = !!last && !!range;
   return (
     <div className="book-lensempty">
       <EmptyLine
         sentence={emptySentence(lens.label, last, range)}
-        sub="OTTO 줄에 한 줄 적으면 여기에 쌓여요."
+        sub={tr("records.lensEmptySub")}
         {...(past ? {} : { examples: [ex.trim()], onExample: () => onFill(ex) })}
       />
     </div>

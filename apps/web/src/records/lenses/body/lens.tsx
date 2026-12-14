@@ -37,6 +37,7 @@ import {
   type LiftTop,
   type SetDraft,
 } from "./model.ts";
+import { t as tr, useT } from "../../../i18n.ts";
 import "./lens.css";
 
 const APP = "workout";
@@ -62,12 +63,12 @@ export function bodySub(r: Row): string {
   if (k === "run" && str(r, "title").trim()) bits.push(str(r, "title").trim());
   if (k === "weight" || k === "other") {
     const d = numOf(r, "durationS");
-    if (d) bits.push(`${Math.round(d / 60)}분`);
+    if (d) bits.push(tr("records.bodyMinutes", { n: Math.round(d / 60) }));
     const tags = Array.isArray(r.values.tags) ? (r.values.tags as string[]) : [];
     if (tags.length && k === "other") bits.push(tags.join(" · "));
   }
   if (k === "body" && str(r, "device")) bits.push(str(r, "device"));
-  if (fromWatch(r)) bits.push("워치에서");
+  if (fromWatch(r)) bits.push(tr("records.bodyFromWatch"));
   return bits.join(" · ");
 }
 
@@ -92,6 +93,7 @@ export async function saveWeightEdit(row: Row, input: { title: string; note: str
 
 /** 세트 표 — 괘선만. 칸은 글자처럼 보이다가 누르면 인주 밑줄(고치기) */
 export function SetsTable({ sets, onChange }: { sets: SetDraft[]; onChange?: (s: SetDraft[]) => void }) {
+  const t = useT();
   const ro = !onChange;
   const cell = (i: number, key: "exercise" | "weightKg" | "reps", label: string) => {
     const s = sets[i]!;
@@ -100,14 +102,14 @@ export function SetsTable({ sets, onChange }: { sets: SetDraft[]; onChange?: (s:
     return (
       <input
         className="lens-table__cell"
-        aria-label={`${i + 1}세트 ${label}`}
+        aria-label={t("records.bodySetCell", { n: i + 1, label })}
         value={v}
         inputMode={key === "exercise" ? "text" : "decimal"}
         onChange={(e) => {
-          const t = e.target.value;
-          if (key === "exercise") onChange(patchSet(sets, i, { exercise: t }));
+          const typed = e.target.value;
+          if (key === "exercise") onChange(patchSet(sets, i, { exercise: typed }));
           else {
-            const n = numText(t);
+            const n = numText(typed);
             onChange(patchSet(sets, i, { [key]: n === null || Number.isNaN(n) ? null : n }));
           }
         }}
@@ -119,18 +121,18 @@ export function SetsTable({ sets, onChange }: { sets: SetDraft[]; onChange?: (s:
       <thead>
         <tr>
           <th scope="col" className="body-sets__no">
-            세트
+            {t("records.bodySet")}
           </th>
-          <th scope="col">종목</th>
+          <th scope="col">{t("records.bodyExercise")}</th>
           <th scope="col" className="lens-table__num">
             kg
           </th>
           <th scope="col" className="lens-table__num">
-            회
+            {t("records.bodyRepsUnit")}
           </th>
           {!ro && (
             <th scope="col" className="body-sets__drop">
-              <span className="d-sr">빼기</span>
+              <span className="d-sr">{t("records.bodyRemove")}</span>
             </th>
           )}
         </tr>
@@ -139,13 +141,13 @@ export function SetsTable({ sets, onChange }: { sets: SetDraft[]; onChange?: (s:
         {sets.map((s, i) => (
           <tr key={i}>
             <td className="t-caption body-sets__no">{i + 1}</td>
-            <td className="t-body">{cell(i, "exercise", "종목")}</td>
-            <td className="lens-table__num">{cell(i, "weightKg", "무게")}</td>
-            <td className="lens-table__num">{cell(i, "reps", "횟수")}</td>
+            <td className="t-body">{cell(i, "exercise", t("records.bodyExercise"))}</td>
+            <td className="lens-table__num">{cell(i, "weightKg", t("records.bodyWeightCell"))}</td>
+            <td className="lens-table__num">{cell(i, "reps", t("records.bodyRepsCell"))}</td>
             {!ro && (
               <td className="body-sets__drop">
-                <button type="button" className="t-caption body-sets__x" aria-label={`${i + 1}세트 빼기`} onClick={() => onChange(dropSet(sets, i))}>
-                  빼기
+                <button type="button" className="t-caption body-sets__x" aria-label={t("records.bodyRemoveSet", { n: i + 1 })} onClick={() => onChange(dropSet(sets, i))}>
+                  {t("records.bodyRemove")}
                 </button>
               </td>
             )}
@@ -157,6 +159,7 @@ export function SetsTable({ sets, onChange }: { sets: SetDraft[]; onChange?: (s:
 }
 
 function WeightEditor({ r, onDone, api = workoutApi }: { r: Row; onDone(): void; api?: Sets }) {
+  const t = useT();
   const [original, setOriginal] = useState<WorkoutSetData[] | null>(null);
   const [sets, setSets] = useState<SetDraft[]>([]);
   const [title, setTitle] = useState(str(r, "title"));
@@ -180,22 +183,23 @@ function WeightEditor({ r, onDone, api = workoutApi }: { r: Row; onDone(): void;
   return (
     <LineEditor app={APP} row={r} title={bodyTitle(r)} dirty={dirty} onSave={() => saveWeightEdit(r, { title, note, sets, original: original ?? [] }, { sets: api })} onDone={onDone}>
       {original === null ? (
-        <p className="t-caption">{err ? `세트를 못 읽었어요 · ${err}` : " "}</p>
+        <p className="t-caption">{err ? t("records.bodySetsReadFailed", { err }) : " "}</p>
       ) : (
         <>
           <SetsTable sets={sets} onChange={setSets} />
-          <WordLinks items={[{ label: "+ 세트", onClick: () => setSets(sets.length ? addSet(sets) : [blankSet()]) }]} className="body-sets__add" />
+          <WordLinks items={[{ label: t("records.bodyAddSet"), onClick: () => setSets(sets.length ? addSet(sets) : [blankSet()]) }]} className="body-sets__add" />
         </>
       )}
       <FieldPair>
-        <Field label="제목" value={title} onChange={setTitle} />
-        <Field label="메모" value={note} onChange={setNote} />
+        <Field label={t("records.bodyTitle")} value={title} onChange={setTitle} />
+        <Field label={t("records.bodyNote")} value={note} onChange={setNote} />
       </FieldPair>
     </LineEditor>
   );
 }
 
 function RunEditor({ r, onDone }: { r: Row; onDone(): void }) {
+  const t = useT();
   const m = numOf(r, "distanceM");
   const [km, setKm] = useState(m == null ? "" : String(Number((m / 1000).toFixed(2))));
   const [time, setTime] = useState(fmtDur(numOf(r, "durationS")));
@@ -204,7 +208,7 @@ function RunEditor({ r, onDone }: { r: Row; onDone(): void }) {
   const dirty = km !== (m == null ? "" : String(Number((m / 1000).toFixed(2)))) || time !== fmtDur(numOf(r, "durationS")) || title !== str(r, "title") || note !== str(r, "note");
   const save = async () => {
     const k = numText(km);
-    if (k !== null && (Number.isNaN(k) || k < 0)) return "거리를 km 숫자로 적어 주세요";
+    if (k !== null && (Number.isNaN(k) || k < 0)) return t("records.bodyKmNeeded");
     const [sec, why] = parseDurationText(time);
     if (why) return why;
     await patchChanged(APP, r, { distanceM: k === null ? null : Math.round(k * 1000), durationS: sec, title: title.trim(), note: note.trim() });
@@ -213,22 +217,23 @@ function RunEditor({ r, onDone }: { r: Row; onDone(): void }) {
   return (
     <LineEditor app={APP} row={r} title={bodyTitle(r)} dirty={dirty} onSave={save} onDone={onDone}>
       <FieldPair>
-        <Field label="거리 · km" value={km} onChange={setKm} inputMode="decimal" autoFocus />
-        <Field label="시간" value={time} onChange={setTime} note="분:초 또는 시:분:초" />
+        <Field label={t("records.bodyDistanceKm")} value={km} onChange={setKm} inputMode="decimal" autoFocus />
+        <Field label={t("records.bodyTime")} value={time} onChange={setTime} note={t("records.bodyTimeNote")} />
       </FieldPair>
       <FieldPair>
-        <Field label="제목" value={title} onChange={setTitle} />
-        <Field label="메모" value={note} onChange={setNote} />
+        <Field label={t("records.bodyTitle")} value={title} onChange={setTitle} />
+        <Field label={t("records.bodyNote")} value={note} onChange={setNote} />
       </FieldPair>
     </LineEditor>
   );
 }
 
 function MeasureEditor({ r, onDone }: { r: Row; onDone(): void }) {
+  const t = useT();
   const keys = [
-    ["weightKg", "체중 · kg"],
-    ["muscleKg", "골격근 · kg"],
-    ["fatPct", "체지방률 · %"],
+    ["weightKg", t("records.bodyWeight"), "kg"],
+    ["muscleKg", t("records.bodyMuscle"), "kg"],
+    ["fatPct", t("records.bodyFatPct"), "%"],
   ] as const;
   const init = Object.fromEntries(keys.map(([k]) => [k, numOf(r, k) == null ? "" : String(numOf(r, k))])) as Record<(typeof keys)[number][0], string>;
   const [v, setV] = useState(init);
@@ -236,9 +241,9 @@ function MeasureEditor({ r, onDone }: { r: Row; onDone(): void }) {
   const dirty = JSON.stringify(v) !== JSON.stringify(init) || note !== str(r, "note");
   const save = async () => {
     const out: Record<string, number | null> = {};
-    for (const [k, label] of keys) {
+    for (const [k, name] of keys) {
       const n = numText(v[k]);
-      if (n !== null && Number.isNaN(n)) return `${label.split(" ")[0]}을 숫자로 적어 주세요`;
+      if (n !== null && Number.isNaN(n)) return t("records.bodyNumberNeeded", { name });
       out[k] = n;
     }
     await patchChanged(APP, r, { ...out, note: note.trim() });
@@ -247,16 +252,17 @@ function MeasureEditor({ r, onDone }: { r: Row; onDone(): void }) {
   return (
     <LineEditor app={APP} row={r} title={bodyTitle(r)} dirty={dirty} onSave={save} onDone={onDone}>
       <div className="body-measure">
-        {keys.map(([k, label]) => (
-          <Field key={k} label={label} value={v[k]} onChange={(t) => setV({ ...v, [k]: t })} inputMode="decimal" />
+        {keys.map(([k, name, unit]) => (
+          <Field key={k} label={`${name} · ${unit}`} value={v[k]} onChange={(typed) => setV({ ...v, [k]: typed })} inputMode="decimal" />
         ))}
       </div>
-      <Field label="메모" value={note} onChange={setNote} />
+      <Field label={t("records.bodyNote")} value={note} onChange={setNote} />
     </LineEditor>
   );
 }
 
 function OtherEditor({ r, onDone }: { r: Row; onDone(): void }) {
+  const t = useT();
   const [title, setTitle] = useState(str(r, "title"));
   const [time, setTime] = useState(fmtDur(numOf(r, "durationS")));
   const [note, setNote] = useState(str(r, "note"));
@@ -270,10 +276,10 @@ function OtherEditor({ r, onDone }: { r: Row; onDone(): void }) {
   return (
     <LineEditor app={APP} row={r} title={bodyTitle(r)} dirty={dirty} onSave={save} onDone={onDone}>
       <FieldPair>
-        <Field label="무엇을" value={title} onChange={setTitle} autoFocus />
-        <Field label="시간" value={time} onChange={setTime} />
+        <Field label={t("records.bodyWhat")} value={title} onChange={setTitle} autoFocus />
+        <Field label={t("records.bodyTime")} value={time} onChange={setTime} />
       </FieldPair>
-      <Field label="메모" value={note} onChange={setNote} />
+      <Field label={t("records.bodyNote")} value={note} onChange={setNote} />
     </LineEditor>
   );
 }
@@ -299,6 +305,7 @@ const one = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 
 /** 대표 자리의 몸(상태 없음 — 시험이 그대로 그린다) */
 export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today: string; goal: Goal | null; lifts: LiftTop[] | null }) {
+  const t = useT();
   const wr = weekRange(today);
   const moved = weekDots(rows, today);
   const count = weekCount(rows, today);
@@ -308,7 +315,7 @@ export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today:
   const dots = filter ? weekDots(rows, today, matchesFilter(filter)) : moved;
   const soft = moved.map((m, i) => m && !dots[i]);
   const movedDays = moved.filter(Boolean).length;
-  const goalWord = filter?.kind ? (KIND_TABS.find((t) => t.id === filter.kind)?.label ?? filter.kind) : "목표";
+  const goalWord = filter?.kind ? (KIND_TABS.find((x) => x.id === filter.kind)?.label ?? filter.kind) : t("records.bodyGoal");
   const runs = runSeries(rows, 12);
   const weights = weightSeries(rows).slice(-12);
   const lastRun = runs.at(-1);
@@ -316,24 +323,24 @@ export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today:
   const lastW = weights.at(-1);
   const firstW = weights[0];
   const cur = prog ? (prog.current ?? count) : count;
-  const movedNote = filter && soft.some(Boolean) ? `움직인 날 ${movedDays} · ${goalWord} ${Math.round(cur)}번` : null;
+  const movedNote = filter && soft.some(Boolean) ? t("records.bodyMovedNote", { days: movedDays, goal: goalWord, n: Math.round(cur) }) : null;
   return (
     <>
       <div className="lens-head__top">
         <p className="t-label lens-head__eyebrow">
-          이번 주 · {shortDate(wr.from)} – {shortDate(wr.to)}
+          {t("records.bodyThisWeek")} · {shortDate(wr.from)} – {shortDate(wr.to)}
         </p>
       </div>
       <div className="lens-head__figure body-head__figure">
         {prog ? (
-          <Numeral value={`${Math.round(cur)}/${prog.target}`} label={`이번 주 목표 ${prog.target}번 중 ${Math.round(cur)}번`} {...(prog.achieved ? { tone: "pine" as const } : {})} />
+          <Numeral value={`${Math.round(cur)}/${prog.target}`} label={t("records.bodyGoalLabel", { target: prog.target, n: Math.round(cur) })} {...(prog.achieved ? { tone: "pine" as const } : {})} />
         ) : (
-          <Numeral value={count} unit="번" label={`이번 주 운동 ${count}번`} />
+          <Numeral value={count} unit={t("records.bodyTimesUnit")} label={t("records.bodyWeekCountLabel", { count })} />
         )}
       </div>
-      <p className="t-lead lens-head__note body-head__goal">{goal ? goal.text : "이번 주 운동"}</p>
+      <p className="t-lead lens-head__note body-head__goal">{goal ? goal.text : t("records.bodyWeekWorkouts")}</p>
       <div className="body-head__week">
-        <DotRow week filled={dots} soft={soft} today={weekIndex(today)} label={`이번 주 7일 중 ${movedDays}일 운동${filter ? `, 그중 ${goalWord} ${dots.filter(Boolean).length}일` : ""}`} />
+        <DotRow week filled={dots} soft={soft} today={weekIndex(today)} label={`${t("records.bodyWeekDotsLabel", { days: movedDays })}${filter ? t("records.bodyWeekDotsOf", { goal: goalWord, days: dots.filter(Boolean).length }) : ""}`} />
         {movedNote && <p className="t-caption body-head__moved">{movedNote}</p>}
       </div>
 
@@ -342,30 +349,30 @@ export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today:
           {runs.length > 1 && (
             <figure className="body-chart">
               <figcaption className="body-chart__cap">
-                <span className="t-label">달린 거리</span>
+                <span className="t-label">{t("records.bodyRunDistance")}</span>
                 <span className="body-chart__n">
                   {one(lastRun!.km)}
                   <span className="body-chart__u">km</span>
                 </span>
               </figcaption>
-              <Spark kind="line" data={runs.map((r) => r.km)} highlight={runs.length - 1} grain="body" height={56} label={`최근 ${runs.length}번 달린 거리, 마지막 ${one(lastRun!.km)}km`} />
+              <Spark kind="line" data={runs.map((r) => r.km)} highlight={runs.length - 1} grain="body" height={56} label={t("records.bodyRunSparkLabel", { count: runs.length, km: one(lastRun!.km) })} />
               <p className="t-caption body-chart__foot">
-                최근 {runs.length}번 · 평균 {one(avgRun)}km
+                {t("records.bodyRunFoot", { count: runs.length, km: one(avgRun) })}
               </p>
             </figure>
           )}
           {weights.length > 1 && (
             <figure className="body-chart">
               <figcaption className="body-chart__cap">
-                <span className="t-label">체중</span>
+                <span className="t-label">{t("records.bodyWeight")}</span>
                 <span className="body-chart__n">
                   {one(lastW!.kg)}
                   <span className="body-chart__u">kg</span>
                 </span>
               </figcaption>
-              <Spark kind="line" data={weights.map((w) => w.kg)} highlight={weights.length - 1} grain="body" height={56} label={`체중 ${weights.length}번 잰 값, 마지막 ${one(lastW!.kg)}kg`} />
+              <Spark kind="line" data={weights.map((w) => w.kg)} highlight={weights.length - 1} grain="body" height={56} label={t("records.bodyWeightSparkLabel", { count: weights.length, kg: one(lastW!.kg) })} />
               <p className="t-caption body-chart__foot">
-                {shortDate(firstW!.date)}보다 {lastW!.kg - firstW!.kg <= 0 ? "−" : "+"}
+                {t("records.bodySince", { date: shortDate(firstW!.date) })} {lastW!.kg - firstW!.kg <= 0 ? "−" : "+"}
                 {one(Math.abs(lastW!.kg - firstW!.kg))}kg
               </p>
             </figure>
@@ -374,16 +381,16 @@ export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today:
       )}
 
       {lifts && lifts.length > 0 && (
-        <section className="lens-head__section" aria-label="웨이트 종목별 최근 무게">
+        <section className="lens-head__section" aria-label={t("records.bodyLiftsLabel")}>
           <table className="lens-table body-lifts">
             <thead>
               <tr>
-                <th scope="col">웨이트</th>
+                <th scope="col">{t("records.bodyTabWeight")}</th>
                 <th scope="col" className="lens-table__num">
-                  최근
+                  {t("records.bodyLatest")}
                 </th>
                 <th scope="col" className="lens-table__num">
-                  앞 번
+                  {t("records.bodyPrevious")}
                 </th>
               </tr>
             </thead>
@@ -399,7 +406,7 @@ export function BodyHeadBody({ rows, today, goal, lifts }: { rows: Row[]; today:
                     <span className="body-chart__u">kg</span>
                     {l.reps != null && <span className="body-lifts__reps"> ×{l.reps}</span>}
                   </td>
-                  <td className={`lens-table__num body-lifts__delta${l.delta && l.delta > 0 ? " t-pine" : ""}`}>{l.delta == null ? "" : l.delta === 0 ? "같음" : `${l.delta > 0 ? "+" : "−"}${Math.abs(l.delta)}`}</td>
+                  <td className={`lens-table__num body-lifts__delta${l.delta && l.delta > 0 ? " t-pine" : ""}`}>{l.delta == null ? "" : l.delta === 0 ? t("records.bodySame") : `${l.delta > 0 ? "+" : "−"}${Math.abs(l.delta)}`}</td>
                 </tr>
               ))}
             </tbody>
@@ -443,17 +450,18 @@ function useBodyHead(dep: unknown, today: string) {
 }
 
 export function BodyHead({ entries }: { range: DateRange; entries: Entry[] }) {
+  const t = useT();
   const today = todayStr();
   const { rows, goal, lifts, error } = useBodyHead(entries, today);
   return (
-    <section className="lens-head body-head" aria-label="몸">
+    <section className="lens-head body-head" aria-label={t("records.bodyTabBody")}>
       {rows ? (
         <BodyHeadBody rows={rows} today={today} goal={goal} lifts={lifts} />
       ) : error ? (
-        <p className="t-caption lens-head__error">운동 기록을 아직 못 읽었어요 · {error}</p>
+        <p className="t-caption lens-head__error">{t("records.bodyReadFailed", { error })}</p>
       ) : (
         <div className="lens-head__top">
-          <p className="t-label lens-head__eyebrow">이번 주</p>
+          <p className="t-label lens-head__eyebrow">{t("records.bodyThisWeek")}</p>
         </div>
       )}
     </section>
@@ -472,18 +480,20 @@ export function bodySummary(entries: Entry[]): string {
   const runs = rows.filter((r) => kindOf(r) === "run");
   if (runs.length) {
     const m = runs.reduce((a, r) => a + (numOf(r, "distanceM") ?? 0), 0);
-    out.push(m ? `달리기 ${kmOne(m)}km` : "달리기");
+    out.push(m ? `${tr("records.bodyRunWord")} ${kmOne(m)}km` : tr("records.bodyRunWord"));
   }
-  if (rows.some((r) => kindOf(r) === "weight")) out.push("웨이트");
+  if (rows.some((r) => kindOf(r) === "weight")) out.push(tr("records.bodyTabWeight"));
   const other = rows.find((r) => kindOf(r) === "other");
-  if (other) out.push(str(other, "title").trim() || "운동");
-  if (!out.length && rows.length) out.push("체중");
+  if (other) out.push(str(other, "title").trim() || tr("records.bodyWorkout"));
+  if (!out.length && rows.length) out.push(tr("records.bodyWeight"));
   return out.slice(0, 2).join(" · ");
 }
 
 const lens: LensDef = {
   id: LENS,
-  label: "몸",
+  get label() {
+    return tr("records.bodyTabBody");
+  },
   grain: "--grain-body",
   order: 20,
   load: loadBody,

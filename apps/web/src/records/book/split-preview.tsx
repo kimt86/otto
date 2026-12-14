@@ -9,12 +9,14 @@ import type { CSSProperties } from "react";
 import { GrainDot } from "../../design/index.ts";
 import { previewBranches } from "../../shell/route-line.ts";
 import "./book.css";
+import { useT } from "../../i18n.ts";
 
 export function SplitPreview({ text }: { text: string }) {
+  const t = useT();
   const bs = previewBranches(text);
   if (!bs.length) return null;
   return (
-    <div className="book-split" aria-label="어디에 들어가나" data-count={bs.length}>
+    <div className="book-split" aria-label={t("records.splitLabel")} data-count={bs.length}>
       <ol className="book-split__pieces">
         {bs.map((b, i) => (
           <li key={b.grain} className="book-split__piece" style={{ "--i": i } as CSSProperties}>

@@ -9,6 +9,7 @@ import { colsOf, errText, optLabel, optValue, rowOf, type Col, type Value, type 
 import { recordsApi, type RecordAppInfo, type RecordData } from "../records-api.ts";
 import { saveChanged } from "../record-save.ts";
 import { lineRaw } from "./line.tsx";
+import { useT } from "../../i18n.ts";
 
 let registry: Promise<RecordAppInfo[]> | null = null;
 /** 레지스트리(칸 정의) — 한 번 읽어 둔다 */
@@ -63,6 +64,7 @@ function ColEdit({ col, value, onChange }: { col: Col; value: Value | undefined;
 
 export function RowExpand({ entry, lens, onClose, onDelete, onSaved }: { entry: Entry; lens: LensDef | undefined; onClose: () => void; onDelete: () => void; onSaved: () => void }) {
   const raw = lineRaw(entry);
+  const t = useT();
   const [apps, setApps] = useState<RecordAppInfo[] | null>(null);
   const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -96,7 +98,7 @@ export function RowExpand({ entry, lens, onClose, onDelete, onSaved }: { entry: 
       onSaved();
       onClose();
     } catch (e) {
-      setNote(`고치지 못했어요 · ${errText(e)}`);
+      setNote(t("records.editFailed", { why: errText(e) }));
     } finally {
       setBusy(false);
     }
@@ -120,17 +122,17 @@ export function RowExpand({ entry, lens, onClose, onDelete, onSaved }: { entry: 
       )}
       {moving && info?.dateField && (
         <div className="book-expand__fields">
-          <Field label="날짜" type="date" value={date} autoFocus onChange={(t) => setAfter((a) => ({ ...a, [info.dateField!]: t }))} />
+          <Field label={t("records.date")} type="date" value={date} autoFocus onChange={(v) => setAfter((a) => ({ ...a, [info.dateField!]: v }))} />
         </div>
       )}
       {note && <p className="t-caption t-seal book-expand__note">{note}</p>}
       <div className="book-expand__acts">
-        {(dirty || (moving && date !== asText(before[info?.dateField ?? ""]))) && <WordLink label={busy ? "고치는 중" : "고치기"} seal disabled={busy} onClick={() => void save()} />}
+        {(dirty || (moving && date !== asText(before[info?.dateField ?? ""]))) && <WordLink label={busy ? t("records.editing") : t("records.writingEdit")} seal disabled={busy} onClick={() => void save()} />}
         <WordLinks
           items={[
-            { label: "지우기", onClick: onDelete },
-            ...(info?.dateField && !moving ? [{ label: "날짜 옮기기", onClick: () => setMoving(true) }] : []),
-            { label: "접기", onClick: onClose },
+            { label: t("records.writingDelete"), onClick: onDelete },
+            ...(info?.dateField && !moving ? [{ label: t("records.moveDate"), onClick: () => setMoving(true) }] : []),
+            { label: t("records.collapse"), onClick: onClose },
           ]}
         />
       </div>

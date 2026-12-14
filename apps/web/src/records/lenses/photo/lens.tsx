@@ -9,6 +9,8 @@ import { photoFileUrl, photosApi, type PhotoInfo } from "../../extra-api.ts";
 import type { DateRange, Entry, LensDef } from "../../lens-types.ts";
 import { cached, dayLabel, inRange, lensChanged, localStamp, todayIso } from "../../writing/lens-kit.ts";
 import { useLoad } from "../../writing/use-load.ts";
+import { monthName } from "../money/model.ts";
+import { t as tr, useT } from "../../../i18n.ts";
 import "./lens.css";
 
 /** HEIC 는 브라우저가 못 그린다 */
@@ -33,7 +35,7 @@ export function photoDays(photos: PhotoInfo[], range: DateRange): Entry[] {
   return [...byDay].map(([date, d]) => {
     const sorted = [...d.photos].sort((a, b) => (photoStamp(b)?.time ?? "").localeCompare(photoStamp(a)?.time ?? ""));
     const cap = sorted.find((p) => p.caption)?.caption;
-    return { id: `photo-${date}`, lens: "photo", date, time: d.time, title: cap ? `${cap}${sorted.length > 1 ? ` 외 ${sorted.length - 1}장` : ""}` : `사진 ${sorted.length}장`, raw: sorted };
+    return { id: `photo-${date}`, lens: "photo", date, time: d.time, title: cap ? `${cap}${sorted.length > 1 ? tr("records.photoAndMore", { count: sorted.length - 1 }) : ""}` : tr("records.photoCount", { count: sorted.length }), raw: sorted };
   });
 }
 
@@ -42,8 +44,9 @@ async function load(range: DateRange): Promise<Entry[]> {
 }
 
 function Thumb({ p, className }: { p: PhotoInfo; className?: string }) {
+  const t = useT();
   return canPreview(p) ? (
-    <img className={className} src={photoFileUrl(p.id)} alt={p.caption || "사진"} loading="lazy" decoding="async" />
+    <img className={className} src={photoFileUrl(p.id)} alt={p.caption || t("records.photoLens")} loading="lazy" decoding="async" />
   ) : (
     <span className={`${className ?? ""} photo-thumb--none t-caption`}>{p.ext.toUpperCase()}</span>
   );
@@ -65,6 +68,7 @@ function Line({ entry }: { entry: Entry }) {
 }
 
 function PhotoEdit({ p }: { p: PhotoInfo }) {
+  const t = useT();
   const [cap, setCap] = useState(p.caption);
   const [gone, setGone] = useState(false);
   if (gone) return null;
@@ -73,10 +77,10 @@ function PhotoEdit({ p }: { p: PhotoInfo }) {
       <Thumb p={p} className="photo-edit__img" />
       <figcaption className="photo-edit__cap">
         <Field
-          label="설명"
+          label={t("records.photoCaption")}
           hideLabel
           value={cap}
-          placeholder="설명"
+          placeholder={t("records.photoCaption")}
           onChange={setCap}
           onSubmit={async (v) => {
             await photosApi.patch(p.id, { caption: v });
@@ -86,7 +90,7 @@ function PhotoEdit({ p }: { p: PhotoInfo }) {
         <WordLinks
           items={[
             {
-              label: "설명 저장",
+              label: t("records.photoSaveCaption"),
               disabled: cap === p.caption,
               onClick: async () => {
                 await photosApi.patch(p.id, { caption: cap });
@@ -94,7 +98,7 @@ function PhotoEdit({ p }: { p: PhotoInfo }) {
               },
             },
             {
-              label: "지우기",
+              label: t("records.photoDelete"),
               onClick: async () => {
                 await photosApi.remove(p.id);
                 setGone(true);
@@ -109,12 +113,13 @@ function PhotoEdit({ p }: { p: PhotoInfo }) {
 }
 
 function Editor({ entry, onDone }: { entry: Entry; onDone(): void }) {
+  const t = useT();
   return (
     <div className="photo-editor">
       {(entry.raw as PhotoInfo[]).map((p) => (
         <PhotoEdit key={p.id} p={p} />
       ))}
-      <WordLink label="접기" onClick={onDone} />
+      <WordLink label={t("records.photoFold")} onClick={onDone} />
     </div>
   );
 }
@@ -131,6 +136,7 @@ export const HEAD_TILES = 5;
 
 /** 사진 크게 보기 지면: 좌우로 밀어 넘기고, 아래 날짜·설명. Esc·닫기로 닫는다 */
 export function Stage({ photos, at, onClose }: { photos: PhotoInfo[]; at: number; onClose: () => void }) {
+  const t = useT();
   const [i, setI] = useState(at);
   const start = useRef<number | null>(null);
   const p = photos[i];
@@ -152,7 +158,7 @@ export function Stage({ photos, at, onClose }: { photos: PhotoInfo[]; at: number
       className="photo-stage"
       role="dialog"
       aria-modal="true"
-      aria-label="사진 크게 보기"
+      aria-label={t("records.photoStage")}
       onPointerDown={(e: RPointerEvent) => (start.current = e.clientX)}
       onPointerUp={(e: RPointerEvent) => {
         const dx = start.current === null ? 0 : e.clientX - start.current;
@@ -162,7 +168,7 @@ export function Stage({ photos, at, onClose }: { photos: PhotoInfo[]; at: number
     >
       <div className="photo-stage__top">
         <button type="button" className="photo-stage__close t-ui" onClick={onClose}>
-          닫기
+          {t("records.photoClose")}
         </button>
         <span className="t-caption photo-stage__n">
           {i + 1} / {photos.length}
@@ -170,11 +176,11 @@ export function Stage({ photos, at, onClose }: { photos: PhotoInfo[]; at: number
       </div>
       <div className="photo-stage__frame">
         <Thumb p={p} className="photo-stage__img" />
-        {i > 0 && <button type="button" className="photo-stage__prev" aria-label="앞 사진" onClick={() => go(-1)} />}
-        {i < photos.length - 1 && <button type="button" className="photo-stage__next" aria-label="다음 사진" onClick={() => go(1)} />}
+        {i > 0 && <button type="button" className="photo-stage__prev" aria-label={t("records.photoPrev")} onClick={() => go(-1)} />}
+        {i < photos.length - 1 && <button type="button" className="photo-stage__next" aria-label={t("records.photoNext")} onClick={() => go(1)} />}
       </div>
       <div className="photo-stage__cap">
-        {s && <p className="t-label photo-stage__date">{`${s.date.slice(0, 4)}년 ${dayLabel(s.date)} · ${s.time}`}</p>}
+        {s && <p className="t-label photo-stage__date">{t("records.photoStageDate", { y: s.date.slice(0, 4), day: dayLabel(s.date), time: s.time })}</p>}
         {p.caption && <p className="t-lead photo-stage__text">{p.caption}</p>}
       </div>
     </div>
@@ -183,6 +189,7 @@ export function Stage({ photos, at, onClose }: { photos: PhotoInfo[]; at: number
 }
 
 function Head() {
+  const t = useT();
   const today = todayIso();
   const photos = useLoad(() => all(), []);
   const [busy, setBusy] = useState(false);
@@ -208,16 +215,17 @@ function Head() {
     }
   };
   return (
-    <section className="photo-head" aria-label="사진">
+    <section className="photo-head" aria-label={t("records.photoLens")}>
       <p className="t-label lens-eyebrow photo-head__eyebrow">
-        {Number(today.slice(5, 7))}월 · 사진{last ? ` · 마지막 ${dayLabel(last.date)}` : ""}
+        {t("records.photoEyebrow", { month: t("records.moneyMonth", { m: monthName(today) }) })}
+        {last ? t("records.photoLast", { day: dayLabel(last.date) }) : ""}
       </p>
       <div className="photo-head__row">
         <p className="photo-head__count">
           <span className="photo-head__n">{photos.data ? month : "–"}</span>
-          <span className="photo-head__unit">장</span>
+          <span className="photo-head__unit">{t("records.photoUnit")}</span>
         </p>
-        <WordLinks className="photo-head__acts" items={[{ label: busy ? "올리는 중" : "사진 넣기", seal: true, disabled: busy, onClick: () => file.current?.click() }]} />
+        <WordLinks className="photo-head__acts" items={[{ label: busy ? t("records.photoUploading") : t("records.photoAdd"), seal: true, disabled: busy, onClick: () => file.current?.click() }]} />
       </div>
       {shown.length > 0 ? (
         <div className="photo-mosaic-wrap">
@@ -229,7 +237,7 @@ function Head() {
                 className={`photo-mosaic__tile is-${all15 ? tileOf(p, i) : i === 0 ? "big" : "one"}`}
                 style={{ "--i": i } as CSSProperties}
                 onClick={() => setStage(i)}
-                aria-label={`${p.caption || "사진"} — 크게 보기`}
+                aria-label={t("records.photoView", { name: p.caption || t("records.photoLens") })}
               >
                 <Thumb p={p} className="photo-mosaic__img" />
               </button>
@@ -237,10 +245,10 @@ function Head() {
           </div>
         </div>
       ) : (
-        photos.data && <p className="t-lead photo-head__empty">찍은 사진을 넣으면 날짜 자리에 놓여요.</p>
+        photos.data && <p className="t-lead photo-head__empty">{t("records.photoEmpty")}</p>
       )}
       {list.length > HEAD_TILES && (
-        <WordLinks className="photo-head__more" items={[{ label: all15 ? "접기" : `모두 보기 · ${list.length}장`, onClick: () => setAll15((x) => !x) }]} />
+        <WordLinks className="photo-head__more" items={[{ label: all15 ? t("records.photoFold") : t("records.photoSeeAll", { count: list.length }), onClick: () => setAll15((x) => !x) }]} />
       )}
       <input ref={file} className="d-sr" type="file" accept="image/*" multiple onChange={(e) => void upload(e.currentTarget.files)} tabIndex={-1} aria-hidden="true" />
       {stage !== null && <Stage photos={list} at={stage} onClose={() => setStage(null)} />}
@@ -250,7 +258,9 @@ function Head() {
 
 const photo: LensDef = {
   id: "photo",
-  label: "사진",
+  get label() {
+    return tr("records.photoLens");
+  },
   grain: "--grain-place",
   order: 60,
   load,
@@ -258,7 +268,7 @@ const photo: LensDef = {
   Line,
   Editor,
   dayValue: (entries) => entries.reduce((n, e) => n + (e.raw as PhotoInfo[]).length, 0),
-  summary: (entries) => `사진 ${entries.reduce((n, e) => n + (e.raw as PhotoInfo[]).length, 0)}장`,
+  summary: (entries) => tr("records.photoCount", { count: entries.reduce((n, e) => n + (e.raw as PhotoInfo[]).length, 0) }),
 };
 
 export default photo;

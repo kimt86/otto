@@ -3,6 +3,7 @@
 // 문단 하나 = 블록 하나: 글 문단(제목 #·##·###, 목록 줄 「- 」), 사진 한 장짜리 줄(![](주소)), 앱이 고치지 않는 것(표 「| … |」·코드 「```」)은 잠긴 블록으로 원문 그대로 둔다.
 // 다시 마크다운으로: 문단 사이 빈 줄 하나, 이어진 목록 줄은 줄바꿈 하나, 빈 문단은 버린다, 잠긴 블록은 원문 그대로.
 // 함정(가설 — 써 보며 확인): 문단 글이 「# 」·「- 」로 시작하면 다시 읽을 때 제목·목록이 된다(마크다운 규칙 그대로라 고치지 않음).
+import { t } from "../i18n.ts";
 
 export const NORMAL = "NORMAL_TEXT";
 /** 제목 단계 → 문단 서식 이름(나날로그 블록과 같은 이름 — 편집기·보기 CSS 가 쓴다) */
@@ -57,7 +58,7 @@ export function fromMarkdown(md: string | null | undefined): Block[] {
       while (i < lines.length && !lines[i]!.trim().startsWith(fence[1]!)) i++;
       const end = Math.min(i, lines.length - 1);
       const raw = lines.slice(start, end + 1).join("\n");
-      out.push({ kind: "locked", label: "코드", raw, preview: lines.slice(start + 1, i).join("\n") });
+      out.push({ kind: "locked", label: t("records.docCode"), raw, preview: lines.slice(start + 1, i).join("\n") });
       i = end + 1;
       continue;
     }
@@ -69,7 +70,7 @@ export function fromMarkdown(md: string | null | undefined): Block[] {
         .slice(start, i)
         .map(tableRow)
         .filter((r) => !isRule(r));
-      out.push({ kind: "locked", label: "표", raw, rows, preview: rows.map((r) => r.join(" | ")).join(" / ") });
+      out.push({ kind: "locked", label: t("records.docTable"), raw, rows, preview: rows.map((r) => r.join(" | ")).join(" / ") });
       continue;
     }
     const img = IMAGE.exec(l);

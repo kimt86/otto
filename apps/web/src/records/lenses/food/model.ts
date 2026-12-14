@@ -1,6 +1,8 @@
 // 먹은 것 렌즈의 셈(U38 식사 셈을 D2-4 에서 렌즈 폴더로 옮김 — 화면부는 버리고 셈만). 하루로 묶기·달 통계·끼니 짐작·끼니 칸.
 // OTTO 식사 칸: 날짜·끼니(slot 영어 코드)·메뉴(food)·칼로리(kcal)·단백질(proteinG)·영양 정보(nutri)·장소·만족도·메모. 사진 칸은 없다(U39 사진 화면).
 import type { Row } from "../../model.ts";
+import { t } from "../../../i18n.ts";
+import { monthName } from "../money/model.ts";
 
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
 export const numOf = (r: Row, k: string): number | null => {
@@ -10,7 +12,20 @@ export const numOf = (r: Row, k: string): number | null => {
 
 /** 끼니 순서(아침→간식), 목록 밖 값은 뒤로 */
 export const SLOT_ORDER = ["breakfast", "lunch", "dinner", "snack"];
-export const SLOT_LABEL: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
+export const SLOT_LABEL: Record<string, string> = {
+  get breakfast() {
+    return t("records.foodBreakfast");
+  },
+  get lunch() {
+    return t("records.foodLunch");
+  },
+  get dinner() {
+    return t("records.foodDinner");
+  },
+  get snack() {
+    return t("records.foodSnack");
+  },
+};
 const slotRank = (r: Row) => {
   const i = SLOT_ORDER.indexOf(str(r, "slot"));
   return i < 0 ? SLOT_ORDER.length : i;
@@ -80,7 +95,7 @@ export function guessSlot(hour: number): string {
 }
 
 /** 2026-12 → 2026년 12월 · 달 넘기기 */
-export const monthLabel = (m: string) => `${m.slice(0, 4)}년 ${Number(m.slice(5, 7))}월`;
+export const monthLabel = (m: string) => t("records.moneyMonthLabel", { y: m.slice(0, 4), m: monthName(m) });
 export function shiftMonth(m: string, delta: number): string {
   const t = Number(m.slice(0, 4)) * 12 + (Number(m.slice(5, 7)) - 1) + delta;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
@@ -121,5 +136,5 @@ export function dayTotals(rows: Row[], date: string): { kcal: number | null; pro
 export function mealSub(r: Row): string {
   const k = numOf(r, "kcal");
   const p = numOf(r, "proteinG");
-  return [k != null ? `${fmtNum(k, 0)}kcal` : "", p != null ? `단백질 ${fmtNum(p, 0)}g` : "", str(r, "place")].filter(Boolean).join(" · ");
+  return [k != null ? `${fmtNum(k, 0)}kcal` : "", p != null ? t("records.foodProteinG", { g: fmtNum(p, 0) }) : "", str(r, "place")].filter(Boolean).join(" · ");
 }

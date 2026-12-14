@@ -15,6 +15,7 @@ import { recordsApi, type CustomAppInfo } from "../../records-api.ts";
 import { addDays, cached, inRange, lensChanged, localStamp, num, openLens, todayIso } from "../../writing/lens-kit.ts";
 import { useLoad } from "../../writing/use-load.ts";
 import { draftLens, type LensDraft } from "./draft.ts";
+import { t as tr, useT } from "../../../i18n.ts";
 import "./lens.css";
 
 export const customLensId = (appId: number) => `c-${appId}`;
@@ -70,7 +71,7 @@ const rowsOf = (appId: number) => cached(`custom:${appId}:rows`, 15_000, () => c
 export function customLens(app: { id: number; name: string; spec: CustomSpecInfo }, index = 0): LensDef {
   const { id: appId, name, spec } = app;
   const m = mainCol(spec);
-  const unit = m?.kind === "rating" ? "점" : (m?.unit ?? (m ? "" : "번"));
+  const unit = m?.kind === "rating" ? tr("records.customUnitPoint") : (m?.unit ?? (m ? "" : tr("records.customUnitTimes")));
 
   const load = async (range: DateRange): Promise<Entry[]> => {
     const { rows } = await rowsOf(appId);
@@ -102,6 +103,7 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
   const Editor = ({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onDelete?(): void }) => <RowForm appId={appId} spec={spec} row={(entry.raw as CustomRaw).row} onDone={onDone} {...(onDelete ? { onDelete } : {})} />;
 
   const Head = () => {
+    const t = useT();
     const today = todayIso();
     const data = useLoad(() => rowsOf(appId), []);
     const [adding, setAdding] = useState(false);
@@ -113,24 +115,24 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
     const avg = week.reduce((a, b) => a + b, 0) / 7;
     return (
       <section className="mine-head" aria-label={name}>
-        <p className="t-label lens-eyebrow mine-head__eyebrow">{name} · 오늘</p>
+        <p className="t-label lens-eyebrow mine-head__eyebrow">{t("records.customHeadToday", { name })}</p>
         <div className="mine-head__count">
-          <Numeral value={data.data ? num(todayValue) : "–"} unit={unit} label={`오늘 ${name} ${num(todayValue)}${unit}`} />
+          <Numeral value={data.data ? num(todayValue) : "–"} unit={unit} label={t("records.customTodayLabel", { name, value: `${num(todayValue)}${unit}` })} />
         </div>
         <p className="t-caption mine-head__avg">
-          지난 7일 하루 평균 {num(avg >= 100 ? Math.round(avg) : avg)}
+          {t("records.customAvg7", { n: num(avg >= 100 ? Math.round(avg) : avg) })}
           {unit}
           {typeof spec.desc === "string" && spec.desc ? ` · ${spec.desc}` : ""}
         </p>
-        <Spark data={byDay} highlight={13} height={56} label={`${name} 14일, 오늘 ${num(todayValue)}${unit}`} />
+        <Spark data={byDay} highlight={13} height={56} label={t("records.customSparkLabel", { name, value: `${num(todayValue)}${unit}` })} />
         <div className="mine-head__days t-caption" aria-hidden="true">
           <span>{Number(days[0]!.slice(5, 7))}.{Number(days[0]!.slice(8, 10))}</span>
-          <span>오늘</span>
+          <span>{t("records.customTodayWord")}</span>
         </div>
         {adding ? (
           <RowForm appId={appId} spec={spec} row={null} onDone={() => setAdding(false)} />
         ) : (
-          <WordLinks className="mine-head__acts" items={[{ label: `${name} 적기`, onClick: () => setAdding(true) }]} />
+          <WordLinks className="mine-head__acts" items={[{ label: t("records.customAdd", { name }), onClick: () => setAdding(true) }]} />
         )}
       </section>
     );
@@ -149,12 +151,13 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
     /** 「물 마시기 1,600ml」(세는 칸이 숫자일 때) */
     summary: (entries) => (counted ? `${name} ${num(total(entries))}${unit}` : name),
     /** 한 줄짜리가 셋 이상이면 「물 마시기 다섯 번 · 1,600ml」 한 줄로 */
-    fold: (entries) => (entries.length >= 3 && entries.every((e) => !subOf(e) && e.title.length <= 20) ? `${name} ${koCount(entries.length)} 번${counted ? ` · ${num(total(entries))}${unit}` : ""}` : null),
+    fold: (entries) => (entries.length >= 3 && entries.every((e) => !subOf(e) && e.title.length <= 20) ? `${tr("records.customFold", { name, count: koCount(entries.length) })}${counted ? ` · ${num(total(entries))}${unit}` : ""}` : null),
   };
 }
 
 /** 칸 하나 입력(종류마다) */
 function ColInput({ c, value, onChange }: { c: CustomColDef; value: Value | undefined; onChange: (v: Value) => void }) {
+  const t = useT();
   const s = value == null ? "" : Array.isArray(value) ? value.join(", ") : String(value);
   if (c.kind === "select" && c.options?.length)
     return (
@@ -171,7 +174,7 @@ function ColInput({ c, value, onChange }: { c: CustomColDef; value: Value | unde
       <div className="mine-form__pick" role="radiogroup" aria-label={c.header}>
         <span className="t-label mine-form__label">{c.header}</span>
         {Array.from({ length: c.max ?? 5 }, (_, i) => (
-          <button key={i} type="button" className={`mine-dot${i < n ? " is-on" : ""}`} aria-label={`${i + 1}점`} aria-pressed={i + 1 === n} onClick={() => onChange(i + 1 === n ? null : i + 1)}>
+          <button key={i} type="button" className={`mine-dot${i < n ? " is-on" : ""}`} aria-label={t("records.customScoreN", { n: i + 1 })} aria-pressed={i + 1 === n} onClick={() => onChange(i + 1 === n ? null : i + 1)}>
             <span />
           </button>
         ))}
@@ -182,7 +185,7 @@ function ColInput({ c, value, onChange }: { c: CustomColDef; value: Value | unde
     return (
       <div className="mine-form__pick">
         <span className="t-label mine-form__label">{c.header}</span>
-        <WordLink label={value === true ? "예" : "아니오"} seal={value === true} onClick={() => onChange(value !== true)} />
+        <WordLink label={value === true ? t("records.customYes") : t("records.customNoO")} seal={value === true} onClick={() => onChange(value !== true)} />
       </div>
     );
   const type = c.kind === "date" ? "date" : c.kind === "time" ? "time" : c.kind === "number" || c.kind === "duration" ? "number" : "text";
@@ -199,6 +202,7 @@ function ColInput({ c, value, onChange }: { c: CustomColDef; value: Value | unde
 
 /** 줄 칸 고치기·새 줄 — 다 쓰면 저장(바뀐 칸만) */
 function RowForm({ appId, spec, row, onDone, onDelete }: { appId: number; spec: CustomSpecInfo; row: CustomRowData | null; onDone(): void; onDelete?(): void }) {
+  const t = useT();
   const today = todayIso();
   const now = new Date();
   const init: Values = row ? rowOfCustom(spec, row).values : { ...(spec.date ? { [spec.date]: today } : {}) };
@@ -214,7 +218,7 @@ function RowForm({ appId, spec, row, onDone, onDelete }: { appId: number; spec: 
       lensChanged(customLensId(appId));
       onDone();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "저장하지 못했어요");
+      setErr(e instanceof Error ? e.message : t("records.customSaveFailed"));
     }
   };
   return (
@@ -222,14 +226,14 @@ function RowForm({ appId, spec, row, onDone, onDelete }: { appId: number; spec: 
       {cols.map((c) => (
         <ColInput key={c.key} c={c} value={v[c.key]} onChange={(x) => setV((o) => ({ ...o, [c.key]: x }))} />
       ))}
-      {err && <p className="t-caption t-seal">확인 필요 · {err}</p>}
+      {err && <p className="t-caption t-seal">{t("records.customNeedsCheck", { err })}</p>}
       <WordLinks
         items={[
-          { label: "저장", seal: true, onClick: () => void save() },
+          { label: t("records.customSave"), seal: true, onClick: () => void save() },
           ...(row
             ? [
                 {
-                  label: "지우기",
+                  label: t("records.customDelete"),
                   onClick: async () => {
                     if (onDelete) return onDelete();
                     await customApi.removeRow(appId, row.id);
@@ -239,26 +243,43 @@ function RowForm({ appId, spec, row, onDone, onDelete }: { appId: number; spec: 
                 },
               ]
             : []),
-          { label: "그만", onClick: onDone },
+          { label: t("records.customCancel"), onClick: onDone },
         ]}
       />
     </div>
   );
 }
 
-const KIND_WORD: Record<string, string> = { date: "날짜", time: "시각", number: "숫자", rating: "다섯 점", text: "글" };
-const EXAMPLES = ["커피 잔 수를 기록하고 싶어", "물 마신 양", "명상한 시간", "하루 기분"];
+const KIND_WORD: Record<string, string> = {
+  get date() {
+    return tr("records.customKindDate");
+  },
+  get time() {
+    return tr("records.customKindTime");
+  },
+  get number() {
+    return tr("records.customKindNumber");
+  },
+  get rating() {
+    return tr("records.customKindFive");
+  },
+  get text() {
+    return tr("records.customKindText");
+  },
+};
+const examples = () => [tr("records.customEx1"), tr("records.customEx2"), tr("records.customEx3"), tr("records.customEx4")];
 
 /** 「+」 지면: 한 문장 → OTTO 초안 → 확인 */
 function NewLens() {
+  const t = useT();
   const [text, setText] = useState("");
   const [draft, setDraft] = useState<LensDraft | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const propose = (t: string) => {
-    const d = draftLens(t);
-    setText(t);
+  const propose = (said: string) => {
+    const d = draftLens(said);
+    setText(said);
     setDraft(d);
     setName(d?.name ?? "");
     setErr(null);
@@ -273,42 +294,42 @@ function NewLens() {
       lensChanged(customLensId(app.id));
       openLens(customLensId(app.id));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "만들지 못했어요");
+      setErr(e instanceof Error ? e.message : t("records.customCreateFailed"));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <section className="mine-new" aria-label="새 렌즈">
-      <p className="t-label lens-eyebrow mine-new__eyebrow">새 렌즈</p>
-      <h2 className="t-display mine-new__q">무엇을 세고 싶으세요?</h2>
+    <section className="mine-new" aria-label={t("records.customNewLens")}>
+      <p className="t-label lens-eyebrow mine-new__eyebrow">{t("records.customNewLens")}</p>
+      <h2 className="t-display mine-new__q">{t("records.customNewQ")}</h2>
       <div className="mine-new__ask">
-        <Field label="세고 싶은 것" hideLabel serif value={text} placeholder="커피 잔 수를 기록하고 싶어" onChange={setText} onSubmit={propose} />
-        <WordLink label="OTTO 에게 보이기" seal={!!text.trim() && !draft} disabled={!text.trim()} onClick={() => propose(text)} />
+        <Field label={t("records.customNewField")} hideLabel serif value={text} placeholder={t("records.customEx1")} onChange={setText} onSubmit={propose} />
+        <WordLink label={t("records.customShowOtto")} seal={!!text.trim() && !draft} disabled={!text.trim()} onClick={() => propose(text)} />
       </div>
-      {!draft && <EmptyLine sentence="이렇게 말해도 돼요." examples={EXAMPLES} onExample={propose} />}
+      {!draft && <EmptyLine sentence={t("records.customSayLike")} examples={examples()} onExample={propose} />}
       {draft && (
         <div className="mine-draft">
           <Lead>{draft.say}</Lead>
-          <Field label="렌즈 이름" value={name} onChange={setName} />
-          <ol className="mine-draft__cols" aria-label="칸 초안">
+          <Field label={t("records.customLensName")} value={name} onChange={setName} />
+          <ol className="mine-draft__cols" aria-label={t("records.customDraftCols")}>
             {draft.spec.cols.map((c) => (
               <li key={c.key} className="mine-draft__col">
                 <span className="t-body">{c.header}</span>
                 <span className="t-caption mine-draft__kind">
                   {KIND_WORD[c.kind] ?? c.kind}
                   {c.unit ? ` · ${c.unit}` : ""}
-                  {c.required ? " · 꼭" : ""}
+                  {c.required ? t("records.customRequired") : ""}
                 </span>
               </li>
             ))}
           </ol>
-          {err && <p className="t-caption t-seal">확인 필요 · {err}</p>}
+          {err && <p className="t-caption t-seal">{t("records.customNeedsCheck", { err })}</p>}
           <div className="mine-draft__acts">
             <Button busy={busy} onClick={() => void create()}>
-              이대로 만들기
+              {t("records.customCreate")}
             </Button>
-            <WordLink label="다시 말하기" onClick={() => setDraft(null)} />
+            <WordLink label={t("records.customRetry")} onClick={() => setDraft(null)} />
           </div>
         </div>
       )}

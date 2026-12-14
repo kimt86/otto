@@ -32,6 +32,8 @@ import { landPieces } from "./split-land.ts";
 import { ZoomMonth, type CalEvent } from "./zoom-month.tsx";
 import { ZoomYear } from "./zoom-year.tsx";
 import "./book.css";
+import { language, t as tr, useT } from "../../i18n.ts";
+import { monthName } from "./dates.ts";
 
 export type Zoom = "day" | "month" | "year";
 export interface BookPlace {
@@ -238,7 +240,7 @@ async function removeEntry(e: Entry): Promise<void> {
   const c = customRow(e);
   if (c) return void (await customApi.removeRow(c.appId, c.rowId));
   const src = sourceOf(e);
-  if (!src) throw new Error("이 줄은 여기서 지울 수 없어요");
+  if (!src) throw new Error(tr("records.cantDeleteHere"));
   if (src.app.startsWith("custom-")) return void (await customApi.removeRow(Number(src.app.slice(7)), Number(src.id)));
   if (src.app === "photos") return void (await photosApi.remove(Number(src.id)));
   await recordsApi.remove(src.app, src.id);
@@ -258,26 +260,27 @@ export function useFreshFade(fresh: ReadonlySet<string>, setFresh: (s: ReadonlyS
 }
 
 function BookRow({ entry, lens, up, down, fresh, open, index, onToggle, onDelete, onSaved }: { entry: Entry; lens: LensDef | undefined; up: boolean; down: boolean; fresh: boolean; open: boolean; index: number; onToggle: () => void; onDelete: () => void; onSaved: () => void }) {
+  const t = useT();
   const Line = lens?.Line;
   const li = useRef<HTMLLIElement>(null);
   // 펼친 줄이 데스크 뒤로 잘리지 않게 — 데스크 높이만큼 아래 여백을 두고 보이는 데로(CSS scroll-margin-bottom)
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(() => li.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 60);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => li.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 60);
+    return () => clearTimeout(timer);
   }, [open]);
   const line = (
     <button type="button" className="book-row__line" aria-expanded={open} onClick={onToggle}>
       <span className="book-row__time">{entry.time ?? ""}</span>
       <span className="book-row__dot">
-        <GrainDot grain={grainName(lens?.grain ?? "--ink-3")} label={lens?.label ?? "기록"} />
+        <GrainDot grain={grainName(lens?.grain ?? "--ink-3")} label={lens?.label ?? t("records.bookRecord")} />
       </span>
       <span className="book-row__body">{Line ? <Line entry={entry} /> : entry.title}</span>
     </button>
   );
   return (
     <li ref={li} className={`book-row${fresh ? " d-fresh book-row--fresh" : ""}${open ? " book-row--open" : ""}${up ? " book-row--tie-up" : ""}${down ? " book-row--tie-down" : ""}`} data-entry={entry.id} style={{ "--i": index } as CSSProperties}>
-      {deletable(entry) ? <SwipeRow left={{ label: "지우기", onAct: onDelete }}>{line}</SwipeRow> : line}
+      {deletable(entry) ? <SwipeRow left={{ label: t("records.writingDelete"), onAct: onDelete }}>{line}</SwipeRow> : line}
       {open && <RowExpand entry={entry} lens={lens} onClose={onToggle} onDelete={onDelete} onSaved={onSaved} />}
     </li>
   );
@@ -286,9 +289,10 @@ function BookRow({ entry, lens, up, down, fresh, open, index, onToggle, onDelete
 /** 렌즈 줄 「+」가 여는 만들기 지면(lenses/custom 의 기본 렌즈 id) */
 const NEW_LENS = "new";
 
-const EXAMPLES = ["점심 김치찌개 12,000원", "5km 32분 달렸어", "일기: 오래 미뤄 둔 책상 정리를 했다"];
+const examples = () => [tr("records.exMoney"), tr("records.exBody"), tr("records.exWords")];
 
 export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { path: string[]; now?: number; onError?: (e: unknown) => void }) {
+  const t = useT();
   const lenses = useLenses();
   const place = parseBookPath(path);
   const today = todayIso(now);
@@ -305,8 +309,8 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   const [justClosed, setJustClosed] = useState(() => !!closedDay && Date.now() - closedDay.at < JUST_CLOSED_MS);
   useEffect(() => {
     if (!justClosed) return;
-    const t = setTimeout(() => setJustClosed(false), 4000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setJustClosed(false), 4000);
+    return () => clearTimeout(timer);
   }, [justClosed]);
   const toggleFold = (key: string) =>
     setUnfolded((u) => {
@@ -384,8 +388,8 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     const l = lenses.find((x) => x.id === e.lens);
     queue.remove([e]);
     setOpen(null);
-    const w = l?.label ?? "기록";
-    say(`${w} 한 줄을 지웠어요`);
+    const w = l?.label ?? t("records.bookRecord");
+    say(t("records.deletedLine", { what: w }));
   };
 
   const flow = useFlow(lenses, lensId, until, rev, onError, place.zoom === "day");
@@ -481,7 +485,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   const events = useEvents(monthKey, rev);
 
   const rail: RailItem<string>[] = [
-    { id: "all", label: "전부" },
+    { id: "all", label: t("records.all") },
     ...lenses.filter((l) => !l.hidden).map((l) => ({ id: l.id, label: l.label })),
     { id: "+", label: "+" },
     ...lenses.filter((l) => l.hidden && l.id !== NEW_LENS).map((l) => ({ id: l.id, label: l.label })),
@@ -489,7 +493,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   const hasNew = lenses.some((l) => l.id === NEW_LENS);
   const pickLens = (id: string) => {
     if (id === "+" && hasNew) id = NEW_LENS;
-    else if (id === "+") return fillLine("새로 기록하고 싶은 것: ");
+    else if (id === "+") return fillLine(t("records.newLensFill"));
     setOpen(null);
     go({ lens: id, zoom: place.zoom, ...(place.zoom !== "day" && place.at ? { at: place.at } : {}) });
   };
@@ -508,12 +512,12 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
 
   // ── 머리 ─────────────────────────────
   const zoomWords = (
-    <p className="d-words book-zoom" role="group" aria-label="줌">
+    <p className="d-words book-zoom" role="group" aria-label={t("records.zoom")}>
       {(["day", "month", "year"] as const).map((z, i) => (
         <span key={z}>
           {i > 0 && <span className="d-words__sep" aria-hidden="true"> · </span>}
           <button type="button" className="d-word" aria-pressed={place.zoom === z} onClick={() => zoomTo(z)}>
-            <span className="d-word__text">{z === "day" ? "날" : z === "month" ? "달" : "해"}</span>
+            <span className="d-word__text">{z === "day" ? t("records.zoomDay") : z === "month" ? t("records.zoomMonth") : t("records.zoomYear")}</span>
           </button>
         </span>
       ))}
@@ -533,19 +537,25 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
             {lens ? ` · ${lens.label}` : ""}
           </p>
           <h1 className="t-display book-title__big">
-            <span className="book-title__num">{Number(monthKey.slice(5))}</span>월
+            {language() === "en" ? (
+              <span className="book-title__num">{monthName(Number(monthKey.slice(5)))}</span>
+            ) : (
+              <>
+                <span className="book-title__num">{Number(monthKey.slice(5))}</span>월{/* i18n-ignore — 한국어 「12월」 큰 숫자 + 월 */}
+              </>
+            )}
           </h1>
         </div>
         <p className="d-words book-title__nav">
-          <WordLink label={`← ${Number(prev.slice(5))}월`} onClick={() => go({ lens: lensId, zoom: "month", at: prev })} />
+          <WordLink label={`← ${monthName(Number(prev.slice(5)), true)}`} onClick={() => go({ lens: lensId, zoom: "month", at: prev })} />
           {next <= monthOf(today) && (
             <>
               <span className="d-words__sep" aria-hidden="true"> · </span>
-              <WordLink label={`${Number(next.slice(5))}월 →`} onClick={() => go({ lens: lensId, zoom: "month", at: next })} />
+              <WordLink label={`${monthName(Number(next.slice(5)), true)} →`} onClick={() => go({ lens: lensId, zoom: "month", at: next })} />
             </>
           )}
         </p>
-        <span className="d-sr">기록한 날 {days}일</span>
+        <span className="d-sr">{t("records.daysLogged", { count: days })}</span>
       </div>
     );
   } else if (place.zoom === "year" && yearKey) {
@@ -555,7 +565,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
         <div>
           <p className="t-label book-title__eyebrow">
             {lens ? `${lens.label} · ` : ""}
-            {zoomData ? `기록한 날 ${n}일` : "한 해"}
+            {zoomData ? t("records.daysLogged", { count: n }) : t("records.wholeYear")}
           </p>
           <h1 className="t-display book-title__big">
             <span className="book-title__num">{yearKey}</span>
@@ -578,9 +588,9 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
       <div className="book-title book-title--past">
         <p className="t-label book-title__eyebrow">
           {lens ? `${lens.label} · ` : ""}
-          {dayHeadText(until)}부터
+          {t("records.fromDay", { day: dayHeadText(until) })}
         </p>
-        <WordLink label="↑ 오늘로" onClick={() => go({ lens: lensId, zoom: "day" })} />
+        <WordLink label={t("records.backToToday")} onClick={() => go({ lens: lensId, zoom: "day" })} />
       </div>
     );
   } else if (lens?.hidden && !lens.Head) {
@@ -597,7 +607,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     const n = todayEntries.length;
     title = (
       <div className="book-title">
-        <h1 className="t-display book-title__big">{n ? `오늘 ${n}줄` : "오늘은 아직 빈 장"}</h1>
+        <h1 className="t-display book-title__big">{n ? t("records.todayLines", { count: n }) : t("records.todayEmpty")}</h1>
         {flow.loaded && <Lead>{leadSentence(slots, n)}</Lead>}
         {glanceData && <MonthGlance month={monthOf(today)} entries={glanceData.entries} today={today} onPickMonth={() => go({ lens: "all", zoom: "month", at: monthOf(today) })} onPickDay={(d) => go({ lens: "all", zoom: "day", ...(d === today ? {} : { at: d }) })} />}
       </div>
@@ -609,15 +619,15 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
 
   if (emptyBook && lensId === "all" && place.zoom === "day") {
     return (
-      <main className="d-page book book--empty" aria-label="기록">
+      <main className="d-page book book--empty" aria-label={t("records.pageLabel")}>
         <header className="book-head">
           <div className="book-head__top">
-            <p className="t-label">기록장</p>
+            <p className="t-label">{t("records.bookName")}</p>
           </div>
         </header>
-        <EmptyLine big sentence="첫 줄을 적어 보세요." sub="한 줄이면 돈·먹은 것·몸으로 저절로 갈라져 들어가요." />
-        <ul className="book-examples" aria-label="예시">
-          {EXAMPLES.map((x) => (
+        <EmptyLine big sentence={t("records.firstLine")} sub={t("records.firstLineSub")} />
+        <ul className="book-examples" aria-label={t("records.examples")}>
+          {examples().map((x) => (
             <li key={x}>
               <button type="button" className="book-example" onClick={() => fillLine(x)}>
                 <span className="book-row__time" aria-hidden="true" />
@@ -634,20 +644,20 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   }
 
   return (
-    <main className={`d-page book book--${place.zoom}`} aria-label="기록" data-load-ms={flow.ms ?? undefined} data-zoom-ms={zoomData?.ms ?? undefined}>
+    <main className={`d-page book book--${place.zoom}`} aria-label={t("records.pageLabel")} data-load-ms={flow.ms ?? undefined} data-zoom-ms={zoomData?.ms ?? undefined}>
       <header className="book-head">
         <div className="book-head__top">
-          <p className="t-label">기록장</p>
+          <p className="t-label">{t("records.bookName")}</p>
           {zoomWords}
         </div>
       </header>
       <div className="book-lenses">
-        <LensRail items={rail} value={lensId === NEW_LENS ? "+" : lensId} onChange={pickLens} label="렌즈" />
+        <LensRail items={rail} value={lensId === NEW_LENS ? "+" : lensId} onChange={pickLens} label={t("records.lenses")} />
       </div>
       {title && <div className={`book-top book-top--${place.zoom}${place.zoom === "day" && until !== today ? " book-top--past" : ""}`}>{title}</div>}
 
       {lens?.hidden && lens.Head && place.zoom === "day" ? null : lens?.hidden && !lens.Head && place.zoom === "day" ? (
-        <EmptyLine sentence="보관함은 잠겨 있어요." sub="흐름과 찾기에는 섞이지 않아요." />
+        <EmptyLine sentence={t("records.bookVaultLocked")} sub={t("records.lockedSub")} />
       ) : place.zoom === "month" && monthKey ? (
         zoomData ? (
           <ZoomMonth month={monthKey} entries={zoomData.entries} events={events} lens={lens} lenses={lenses} today={today} onPickDay={(d) => go({ lens: lensId, zoom: "day", at: d })} />
@@ -665,8 +675,8 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
           )}
           {flow.failed.length > 0 && (
             <p className="t-caption book-flow__fail">
-              {flow.failed.join("·")}
-              {josa(flow.failed.at(-1)!, "을", "를")} 아직 못 읽었어요 · <WordLink label="다시" onClick={() => setRev((r) => r + 1)} />
+              {/* i18n-ignore — josa 는 한국어 조사(영어는 빈 글) */}
+              {t("records.failedRead", { what: `${flow.failed.join("·")}${josa(flow.failed.at(-1)!, "을", "를")}` })} · <WordLink label={t("records.retry")} onClick={() => setRev((r) => r + 1)} />
             </p>
           )}
           {days.map((d) => (
@@ -674,7 +684,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
               <DayHead date={d.date} today={d.date === today} summary={daySummary(d.entries, lenses)} />
               {lensId === "all" && closedDay?.date === d.date && (
                 <p className={`book-day__closed${justClosed ? " book-day__closed--fresh" : ""}`} data-part="closed-day">
-                  <span className="t-label">닫은 하루</span>
+                  <span className="t-label">{t("records.closedDay")}</span>
                   <span className="t-ui">{closedDay.line.replace(/\.$/, "")}</span>
                 </p>
               )}
@@ -687,11 +697,11 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
                         <button type="button" className="book-row__line" aria-expanded={p.open} onClick={() => toggleFold(p.key)}>
                           <span className="book-row__time">{p.entries[0]?.time ?? ""}</span>
                           <span className="book-row__dot">
-                            <GrainDot grain={grainName(l?.grain ?? "--ink-3")} label={l?.label ?? "기록"} />
+                            <GrainDot grain={grainName(l?.grain ?? "--ink-3")} label={l?.label ?? t("records.bookRecord")} />
                           </span>
                           <span className="book-row__body book-fold">
                             <span className="book-fold__text t-body">{p.text}</span>
-                            <span className="book-fold__hint t-caption">{p.open ? "접기" : "펴기"}</span>
+                            <span className="book-fold__hint t-caption">{p.open ? t("records.collapse") : t("records.expand")}</span>
                           </span>
                         </button>
                       </li>
@@ -723,7 +733,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
               {d.date === today && <SlotLines slots={slots} />}
             </section>
           ))}
-          {flow.loaded && !flow.entries.length && lens && !lens.hidden && headData && (lens.Head ? !(lens.quietWhenEmpty && !headData.entries.length) : hasFallbackBody(lens, headData.entries)) && <p className="t-caption book-flow__quiet">지난 2주에는 {lens?.label ?? "이 렌즈"} 줄이 없어요.</p>}
+          {flow.loaded && !flow.entries.length && lens && !lens.hidden && headData && (lens.Head ? !(lens.quietWhenEmpty && !headData.entries.length) : hasFallbackBody(lens, headData.entries)) && <p className="t-caption book-flow__quiet">{t("records.quiet2w", { label: lens?.label ?? t("records.thisLens") })}</p>}
           <div ref={sentinel} className="book-flow__end" aria-hidden="true">
             {flow.done ? "" : flow.loaded ? <span className="book-flow__more" /> : null}
           </div>

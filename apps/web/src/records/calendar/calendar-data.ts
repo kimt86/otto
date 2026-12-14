@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { AuthError, call, NotFoundError } from "../../api.ts";
 import { errText } from "../model.ts";
+import { t } from "../../i18n.ts";
 import { rowOf } from "../model.ts";
 import { recordsApi, type CustomAppInfo, type RecordAppInfo } from "../records-api.ts";
 import { OVERLAY_APPS, type CustomPart, type Overlay, type OutsideEvent } from "./calendar-model.ts";
@@ -64,12 +65,12 @@ export async function loadOverlays(registry: RecordAppInfo[], customs: CustomApp
   recs.forEach((r, i) => {
     const info = infos[i]!;
     if (r.status === "fulfilled") res.src[info.app as keyof Overlay] = r.value.records.map((d) => rowOf(info, d));
-    else res.notes.push(`${info.label} 기록을 못 읽었어요 — ${errText(r.reason)}`);
+    else res.notes.push(t("records.calReadFailed", { name: info.label, why: errText(r.reason) }));
   });
   cus.forEach((r, i) => {
     const c = dated[i]!;
     if (r.status === "fulfilled") res.custom.push({ id: c.id, name: c.name, color: customColor(c), dates: r.value.rows.map((x) => x.date) });
-    else res.notes.push(`${c.name} 기록을 못 읽었어요 — ${errText(r.reason)}`);
+    else res.notes.push(t("records.calReadFailed", { name: c.name, why: errText(r.reason) }));
   });
   if (out.ok) {
     if (!out.v.connected) res.outside = { state: "off" };
@@ -85,9 +86,9 @@ export async function loadOverlays(registry: RecordAppInfo[], customs: CustomApp
 
 /** Google 칸 안내 한 줄(없으면 null) */
 export function outsideNote(o: OutsideState): string | null {
-  if (o.state === "off") return "Google 캘린더가 연결되지 않아 기록만 보여요 — 설정에서 연결하면 Google 일정도 함께 보여요.";
-  if (o.state === "error") return `Google 일정을 못 읽어 기록만 보여요 — ${o.message}`;
-  return o.truncated ? "Google 일정이 많아 이 달 뒤쪽 일부가 빠졌을 수 있어요." : null;
+  if (o.state === "off") return t("records.calGoogleOff");
+  if (o.state === "error") return t("records.calGoogleError", { why: o.message });
+  return o.truncated ? t("records.calGoogleTruncated") : null;
 }
 
 /** 보이는 범위가 바뀌거나 nonce 가 오르면 다시 읽는다. 읽기 전·실패 때는 빈 것(일정 기록만 보임) */
@@ -104,7 +105,7 @@ export function useOverlays(registry: RecordAppInfo[], customs: CustomAppInfo[],
       .catch((e: unknown) => {
         if (!alive) return;
         if (e instanceof AuthError) onError(e);
-        setV({ ...EMPTY_OVERLAYS, notes: [`다른 기록을 못 읽었어요 — ${errText(e)}`] });
+        setV({ ...EMPTY_OVERLAYS, notes: [t("records.calOthersFailed", { why: errText(e) })] });
       })
       .finally(() => alive && setLoading(false));
     return () => {

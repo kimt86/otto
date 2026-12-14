@@ -8,6 +8,7 @@ import type { Row } from "../../model.ts";
 import { recordsApi } from "../../records-api.ts";
 import { lensChanged } from "../../writing/lens-kit.ts";
 import { str } from "./data.ts";
+import { t as tr, useT } from "../../../i18n.ts";
 import "./kit.css";
 
 /** 지우기 되돌리기 시간(design §5.3 「영수증 되돌리기 4초」) */
@@ -17,7 +18,7 @@ export type EditorApi = Pick<typeof recordsApi, "patch" | "remove">;
 
 /** 날짜 옮기기 — 같은 날이면 서버에 가지 않는다. 틀린 날짜는 까닭 글 */
 export async function moveDate(app: string, row: Row, to: string, api: Pick<EditorApi, "patch"> = recordsApi): Promise<string | null> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(to)) return "날짜를 골라 주세요";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(to)) return tr("records.kitPickDate");
   if (to === str(row, "date")) return null;
   await api.patch(app, row.id, { date: to });
   return null;
@@ -70,6 +71,7 @@ export function LineEditor({
   api?: EditorApi;
   className?: string;
 }) {
+  const t = useT();
   const [mode, setMode] = useState<"edit" | "move" | "gone">("edit");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -149,7 +151,7 @@ export function LineEditor({
     return (
       <div className="lens-edit lens-edit--gone">
         <Receipt
-          what={`지웠어요 · ${title}`}
+          what={t("records.kitDeleted", { title })}
           onUndo={() => {
             pending.current?.cancel();
             pending.current = null;
@@ -164,15 +166,15 @@ export function LineEditor({
     <div className={`lens-edit${className ? ` ${className}` : ""}`} aria-busy={busy || undefined}>
       {mode === "move" ? (
         <div className="lens-edit__fields">
-          <Field label="옮길 날짜" type="date" value={date} onChange={setDate} autoFocus onSubmit={() => void run(() => moveDate(app, row, date, api), true)} />
+          <Field label={t("records.kitMoveTo")} type="date" value={date} onChange={setDate} autoFocus onSubmit={() => void run(() => moveDate(app, row, date, api), true)} />
         </div>
       ) : (
         <div
           className="lens-edit__fields"
           onKeyDown={(e) => {
             // Enter = 접기(고친 것이 있으면 저장하고). 여러 줄 칸·한글 조합 중은 빼고
-            const t = e.target as HTMLElement;
-            if (e.key !== "Enter" || e.nativeEvent.isComposing || t.tagName !== "INPUT") return;
+            const el = e.target as HTMLElement;
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || el.tagName !== "INPUT") return;
             e.preventDefault();
             fold();
           }}
@@ -185,15 +187,15 @@ export function LineEditor({
         {mode === "move" ? (
           <WordLinks
             items={[
-              { label: "옮기기", seal: true, disabled: busy, onClick: () => void run(() => moveDate(app, row, date, api), true) },
-              { label: "그만", onClick: () => setMode("edit") },
+              { label: t("records.kitMove"), seal: true, disabled: busy, onClick: () => void run(() => moveDate(app, row, date, api), true) },
+              { label: t("records.kitCancel"), onClick: () => setMode("edit") },
             ]}
           />
         ) : (
           <WordLinks
             items={[
-              { label: "지우기", onClick: remove, disabled: busy },
-              { label: "날짜 옮기기", onClick: () => setMode("move"), disabled: busy },
+              { label: t("records.kitDelete"), onClick: remove, disabled: busy },
+              { label: t("records.kitMoveDate"), onClick: () => setMode("move"), disabled: busy },
             ]}
           />
         )}
@@ -201,12 +203,12 @@ export function LineEditor({
           <WordLinks
             className="lens-edit__close"
             items={[
-              { label: "그만", onClick: discard, disabled: busy, ariaLabel: "고친 것 버리고 접기" },
-              { label: busy ? "저장하는 중" : "저장", seal: true, onClick: fold, disabled: busy, ariaLabel: "저장하고 접기" },
+              { label: t("records.kitCancel"), onClick: discard, disabled: busy, ariaLabel: t("records.kitDiscard") },
+              { label: busy ? t("records.kitSaving") : t("records.kitSave"), seal: true, onClick: fold, disabled: busy, ariaLabel: t("records.kitSaveClose") },
             ]}
           />
         ) : (
-          <WordLinks items={[{ label: "접기", onClick: fold }]} className="lens-edit__close" />
+          <WordLinks items={[{ label: t("records.kitClose"), onClick: fold }]} className="lens-edit__close" />
         )}
       </div>
     </div>

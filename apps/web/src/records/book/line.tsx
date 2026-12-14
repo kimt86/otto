@@ -4,6 +4,7 @@
 // DefaultLine 은 렌즈가 Line 을 주지 않았거나 렌즈 폴더가 아직 없을 때(lens-registry.ts 의 기본 렌즈) 쓰는 줄.
 import type { ReactNode } from "react";
 import type { Entry } from "../lens-types.ts";
+import { useT } from "../../i18n.ts";
 
 /** 기본 렌즈가 Entry.raw 에 싣는 조판 정보(렌즈 폴더가 생기면 그 렌즈가 제 꼴로 바꾼다) */
 export interface LineRaw {
@@ -35,6 +36,7 @@ export const won = (n: number) => Math.round(n).toLocaleString("ko-KR");
 
 /** 렌즈가 쓰는 조판 한 벌 */
 export function LineBody({ kicker, main, sub, trail, tone, serif, preview, photos }: { kicker?: ReactNode; main: ReactNode; sub?: ReactNode; trail?: ReactNode; tone?: "in" | undefined; serif?: boolean | undefined; preview?: string | undefined; photos?: string[] | undefined }) {
+  const t = useT();
   return (
     <span className="book-line">
       <span className="book-line__main">
@@ -45,7 +47,7 @@ export function LineBody({ kicker, main, sub, trail, tone, serif, preview, photo
         {preview && <span className="book-line__preview t-lead">{preview}</span>}
         {sub !== undefined && sub !== "" && <span className="book-line__sub t-caption">{sub}</span>}
         {photos && photos.length > 0 && (
-          <span className="book-line__photos" aria-label={`사진 ${photos.length}장`}>
+          <span className="book-line__photos" aria-label={t("records.photosCount", { count: photos.length })}>
             {photos.slice(0, 6).map((src) => (
               <img key={src} src={src} alt="" loading="lazy" />
             ))}

@@ -11,6 +11,8 @@ import { addMonths, cached, dayLabel, forget, lensChanged, localStamp, monthDays
 import { useLoad } from "../../writing/use-load.ts";
 import { WritingSurface } from "../../writing/writing.tsx";
 import { blankDoc, docOf, previewText, type WritingApp, type WritingDoc } from "../../writing/writing-model.ts";
+import { t as tr, useT } from "../../../i18n.ts";
+import { monthName } from "../money/model.ts";
 import "./lens.css";
 
 export interface WordsRaw {
@@ -25,7 +27,7 @@ export function wordsEntry(app: WritingApp, r: RecordData): Entry | null {
   const stamp = localStamp(r.createdAt);
   const date = str(r.date) || stamp?.date;
   if (!date) return null;
-  const title = str(r.title) || previewText({ title: "", body: str(r.bodyMd) }, 40) || (app === "diary" ? "일기" : "메모");
+  const title = str(r.title) || previewText({ title: "", body: str(r.bodyMd) }, 40) || (app === "diary" ? tr("records.wordsDiary") : tr("records.wordsMemo"));
   return { id: `${app}-${r.id}`, lens: "words", date, ...(stamp && stamp.date === date ? { time: stamp.time } : {}), title, raw: { app, record: r } satisfies WordsRaw };
 }
 
@@ -38,14 +40,15 @@ async function load(range: DateRange): Promise<Entry[]> {
 
 /** 일기 줄: 명조 두 줄 미리 보기 + 제목·기분. 메모 줄: 제목 + 첫 줄 */
 function Line({ entry }: { entry: Entry }) {
+  const t = useT();
   const { app, record } = entry.raw as WordsRaw;
   const doc = docOf(app, record);
   const preview = previewText(doc);
   if (app === "diary")
     return (
       <span className="words-line">
-        <span className="t-lead words-line__preview">{preview || doc.title || "제목 없는 일기"}</span>
-        <span className="t-caption words-line__meta">{["일기", doc.title, str(record.mood)].filter(Boolean).join(" · ")}</span>
+        <span className="t-lead words-line__preview">{preview || doc.title || t("records.wordsUntitledDiary")}</span>
+        <span className="t-caption words-line__meta">{[t("records.wordsDiary"), doc.title, str(record.mood)].filter(Boolean).join(" · ")}</span>
       </span>
     );
   return (
@@ -54,7 +57,7 @@ function Line({ entry }: { entry: Entry }) {
         {doc.title && <span className="t-body-strong">{doc.title} </span>}
         <span className="words-line__memo-body">{doc.title ? previewText({ title: "", body: doc.body }, 90) : preview}</span>
       </span>
-      <span className="t-caption words-line__meta">{["메모", doc.meta, record.pinned === true ? "고정" : ""].filter(Boolean).join(" · ")}</span>
+      <span className="t-caption words-line__meta">{[t("records.wordsMemo"), doc.meta, record.pinned === true ? t("records.wordsPinned") : ""].filter(Boolean).join(" · ")}</span>
     </span>
   );
 }
@@ -88,10 +91,10 @@ export function monthMarks(today: string, dates: string[]): MonthMarks {
 /** 「지난해 오늘」 — 한 해·반년·석 달·한 달 전 같은 날 일기 중 가장 먼 것 */
 export function agoPick(today: string, diaries: RecordData[]): { label: string; record: RecordData } | null {
   const steps: [number, string][] = [
-    [12, "지난해 오늘"],
-    [6, "반년 전 오늘"],
-    [3, "석 달 전 오늘"],
-    [1, "한 달 전 오늘"],
+    [12, tr("records.wordsAgo12")],
+    [6, tr("records.wordsAgo6")],
+    [3, tr("records.wordsAgo3")],
+    [1, tr("records.wordsAgo1")],
   ];
   for (const [m, label] of steps) {
     const day = addMonths(today, -m);
@@ -125,6 +128,7 @@ export const wordsSurface = {
 };
 
 function Head() {
+  const t = useT();
   const today = todayIso();
   const open = useSyncExternalStore(wordsSurface.subscribe, wordsSurface.get, wordsSurface.get);
   const setOpen = wordsSurface.set;
@@ -137,15 +141,15 @@ function Head() {
   // 매일 질문 밤 일기 초안(O-29) — 확정 전 초안이 있으면 가장 최근 것 한 줄(못 읽으면 조용히 없음)
   const drafts = useLoad(() => dailyApi.drafts().catch(() => []), [today]);
   const draft = drafts.data?.[0] ?? null;
-  const m = Number(today.slice(5, 7));
+  const m = t("records.moneyMonth", { m: monthName(today) });
   return (
-    <section className="words-head" aria-label="글">
-      <p className="t-label lens-eyebrow words-head__eyebrow">{m}월 · 일기 쓴 날</p>
+    <section className="words-head" aria-label={t("records.wordsLens")}>
+      <p className="t-label lens-eyebrow words-head__eyebrow">{t("records.wordsEyebrow", { month: m })}</p>
       <div className="words-head__count">
-        <Numeral value={month.data ? marks.written : "–"} unit="일" label={`${m}월에 일기를 ${marks.written}일 썼어요`} />
-        <span className="t-caption words-head__of">지난 {marks.passed}일 가운데</span>
+        <Numeral value={month.data ? marks.written : "–"} unit={t("records.wordsDayUnit")} label={t("records.wordsWrittenLabel", { month: m, count: marks.written })} />
+        <span className="t-caption words-head__of">{t("records.wordsOfPassed", { count: marks.passed })}</span>
       </div>
-      <div className="words-strip" role="img" aria-label={`${m}월 ${marks.days.length}일 가운데 쓴 날 ${marks.written}일`} style={{ "--n": marks.days.length } as CSSProperties}>
+      <div className="words-strip" role="img" aria-label={t("records.wordsStripLabel", { month: m, days: marks.days.length, count: marks.written })} style={{ "--n": marks.days.length } as CSSProperties}>
         {marks.days.map((d) => (
           <span key={d.date} className={`words-strip__day${d.on ? " is-on" : ""}${d.today ? " is-today" : ""}${d.future ? " is-future" : ""}`} title={dayLabel(d.date)} />
         ))}
@@ -163,7 +167,7 @@ function Head() {
           <span className="t-label words-ago__label">{past.label}</span>
           <span className="t-lead words-ago__text">{previewText(docOf("diary", past.record), 90)}</span>
           <span className="t-caption words-ago__date">
-            {str(past.record.date).slice(0, 4)}년 {dayLabel(str(past.record.date))}
+            {t("records.wordsAgoDate", { y: str(past.record.date).slice(0, 4), day: dayLabel(str(past.record.date)) })}
             {str(past.record.title) ? ` · ${str(past.record.title)}` : ""}
           </span>
         </button>
@@ -173,10 +177,10 @@ function Head() {
         className="words-head__acts"
         items={[
           mine
-            ? { label: "오늘 일기 이어 쓰기", onClick: () => setOpen({ doc: docOf("diary", mine), start: "write" }) }
-            : { label: "오늘 일기 쓰기", seal: true, onClick: () => setOpen({ doc: blankDoc("diary", today), start: "write" }) },
-          { label: "메모 쓰기", onClick: () => setOpen({ doc: blankDoc("memo", today), start: "write" }) },
-          ...(draft ? [{ label: `${dayKo(draft.day)} 일기 초안 고치기`, href: `#/today/diary/${draft.day}`, dot: true }] : []),
+            ? { label: t("records.wordsContinueToday"), onClick: () => setOpen({ doc: docOf("diary", mine), start: "write" }) }
+            : { label: t("records.wordsWriteToday"), seal: true, onClick: () => setOpen({ doc: blankDoc("diary", today), start: "write" }) },
+          { label: t("records.wordsWriteMemo"), onClick: () => setOpen({ doc: blankDoc("memo", today), start: "write" }) },
+          ...(draft ? [{ label: t("records.wordsEditDraft", { day: dayKo(draft.day) }), href: `#/today/diary/${draft.day}`, dot: true }] : []),
         ]}
       />
       {open && (
@@ -199,12 +203,14 @@ function Head() {
 /** 날 머리 요약 — 「일기」「메모 2」 */
 export function wordsSummary(entries: Entry[]): string {
   const memo = entries.filter((e) => (e.raw as WordsRaw).app === "memo").length;
-  return [entries.some((e) => (e.raw as WordsRaw).app === "diary") ? "일기" : "", memo ? (memo > 1 ? `메모 ${memo}` : "메모") : ""].filter(Boolean).join(" · ");
+  return [entries.some((e) => (e.raw as WordsRaw).app === "diary") ? tr("records.wordsDiary") : "", memo ? (memo > 1 ? `${tr("records.wordsMemo")} ${memo}` : tr("records.wordsMemo")) : ""].filter(Boolean).join(" · ");
 }
 
 const words: LensDef = {
   id: "words",
-  label: "글",
+  get label() {
+    return tr("records.wordsLens");
+  },
   grain: "--grain-words",
   order: 40,
   load,

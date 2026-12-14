@@ -4,6 +4,7 @@
 //   /api/custom-apps  GET /:id · POST · PATCH /:id{name?,spec?} · POST /:id/archive · DELETE /:id · rows GET·POST·PATCH·DELETE
 // 보관함은 열쇠가 없으면 모든 경로가 503 {error:"vault_unavailable", reason, message} — call() 은 503 을 「서버에 안 닿음」으로 뭉개므로 여기서 따로 읽는다.
 import { AuthError, call } from "../api.ts";
+import { t } from "../i18n.ts";
 import type { CustomAppInfo } from "./records-api.ts";
 
 const enc = encodeURIComponent;
@@ -11,14 +12,21 @@ const enc = encodeURIComponent;
 // ── 비밀 보관함 ─────────────────────────────
 
 export type VaultKind = "password" | "pin" | "card" | "bank" | "key" | "note" | "other";
+type KindKey = "records.secretKindPassword" | "records.secretKindCard" | "records.secretKindBank" | "records.secretKindKey" | "records.secretKindNote" | "records.secretKindOther";
+const kind = (value: VaultKind, key: KindKey) => ({
+  value,
+  get label() {
+    return t(key);
+  },
+});
 export const VAULT_KINDS: { value: VaultKind; label: string }[] = [
-  { value: "password", label: "비밀번호" },
+  kind("password", "records.secretKindPassword"),
   { value: "pin", label: "PIN" },
-  { value: "card", label: "카드" },
-  { value: "bank", label: "계좌" },
-  { value: "key", label: "열쇠·토큰" },
-  { value: "note", label: "비밀 메모" },
-  { value: "other", label: "그 밖" },
+  kind("card", "records.secretKindCard"),
+  kind("bank", "records.secretKindBank"),
+  kind("key", "records.secretKindKey"),
+  kind("note", "records.secretKindNote"),
+  kind("other", "records.secretKindOther"),
 ];
 
 /** 목록 한 줄(값 없음) */
@@ -58,10 +66,10 @@ export class VaultUnavailableError extends Error {
 
 async function vaultCall<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, redirect: "manual", headers: { "content-type": "application/json", ...init?.headers } });
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(t("records.apiLogin"));
   const body = (await res.json().catch(() => null)) as { error?: string; reason?: VaultReason; message?: string } | null;
-  if (res.status === 503 && body?.error === "vault_unavailable") throw new VaultUnavailableError(body.reason ?? "unknown", body.message ?? "보관함을 쓸 수 없어요");
-  if (!res.ok) throw new Error(body?.message ? `${body.message} (${res.status})` : `보관함 요청 실패 (${res.status})`);
+  if (res.status === 503 && body?.error === "vault_unavailable") throw new VaultUnavailableError(body.reason ?? "unknown", body.message ?? t("records.apiVaultUnavailable"));
+  if (!res.ok) throw new Error(body?.message ? `${body.message} (${res.status})` : t("records.apiVaultFailed", { status: res.status }));
   return body as T;
 }
 
@@ -102,9 +110,9 @@ async function postPhoto(file: File): Promise<{ photo: PhotoInfo; created: boole
   const fd = new FormData();
   fd.set("file", file);
   const res = await fetch("/api/photos", { method: "POST", redirect: "manual", body: fd });
-  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError("로그인이 필요합니다");
+  if (res.type === "opaqueredirect" || res.status === 401) throw new AuthError(t("records.apiLogin"));
   const body = (await res.json().catch(() => null)) as { photo?: PhotoInfo; message?: string } | null;
-  if (!res.ok || !body?.photo) throw new Error(body?.message ? `${body.message} (${res.status})` : `사진을 올리지 못했어요 (${res.status})`);
+  if (!res.ok || !body?.photo) throw new Error(body?.message ? `${body.message} (${res.status})` : t("records.apiPhotoFailed", { status: res.status }));
   return { photo: body.photo, created: res.status === 201 };
 }
 

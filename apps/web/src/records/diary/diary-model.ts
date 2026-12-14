@@ -1,12 +1,13 @@
 // 일기 피드의 작은 셈(U37b — 모모 diary/feed.ts·lib diary/diary.ts 의 화면 쪽 셈을 OTTO 칸에 맞춰 다시 씀). 화면에서 떼어 시험한다.
 // 일기 칸: 날짜·제목·기분·날씨·장소·사람·태그·본문(bodyMd 마크다운). 본문 찾기는 목록 응답의 마크다운을 바로 본다(모모는 드라이브 전문 검색을 따로 불렀다).
 import type { Row } from "../model.ts";
+import { t } from "../../i18n.ts";
 
 export const str = (r: Row, k: string) => String(r.values[k] ?? "");
 export const list = (r: Row, k: string) => (r.values[k] as string[] | null) ?? [];
 
 /** 2026-11 → 2026년 11월 */
-export const monthLabel = (m: string) => `${m.slice(0, 4)}년 ${Number(m.slice(5, 7))}월`;
+export const monthLabel = (m: string) => t("records.customYearMonth", { y: m.slice(0, 4), month: t("records.customMonths").split(",")[Number(m.slice(5, 7)) - 1] ?? String(Number(m.slice(5, 7))) });
 
 /** 최신 먼저 — 날짜, 같으면 나중에 만든 것(번호 큰 것). 날짜 없는 일기는 맨 뒤 */
 export function newestFirst(a: Row, b: Row): number {
@@ -19,7 +20,7 @@ export function newestFirst(a: Row, b: Row): number {
 export function byMonth(rows: Row[]): [string, Row[]][] {
   const m = new Map<string, Row[]>();
   for (const r of rows) {
-    const k = str(r, "date").slice(0, 7) || "날짜 없음";
+    const k = str(r, "date").slice(0, 7) || "날짜 없음"; // i18n-ignore — 묶음 열쇠
     m.set(k, [...(m.get(k) ?? []), r]);
   }
   return [...m];
@@ -52,6 +53,7 @@ export function filterEntries(rows: Row[], month: string | null, q: string): Row
 }
 
 /** 달마다 편수(최신 달 먼저) */
+// i18n-ignore — 「날짜 없음」은 묶음 열쇠
 export const monthCounts = (rows: Row[]): [string, number][] => byMonth([...rows].sort(newestFirst)).filter(([k]) => k !== "날짜 없음").map(([k, rs]) => [k, rs.length]);
 
 /** 자주 쓴 태그 n개 — 많이 쓴 것 먼저, 같으면 이름순 */

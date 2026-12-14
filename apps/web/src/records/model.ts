@@ -3,6 +3,7 @@
 // 바뀐 것: 줄 Row 에 시트 행 번호가 없고 id 는 DB 번호(글자로), select 칸은 값(영어 코드)과 화면 글(label) 짝, 문서 칸(doc)은 구글 문서 id 대신 마크다운 본문.
 // 사진 칸(files)은 없다(사진은 rec_photos 에 따로 — U24·U39). 비밀 값(secret)은 보관함 화면(U39)이 쓸 칸 종류로만 남긴다.
 import type { FieldInfo, RecordAppInfo, RecordData } from "./records-api.ts";
+import { language, t } from "../i18n.ts";
 
 export type ColKind =
   | "date" // YYYY-MM-DD
@@ -128,19 +129,23 @@ export const fmtDuration = (sec: number | null) => {
 
 /** 시간 글(1:30:00 · 30:00) → 초. 비었으면 [null, null], 못 읽으면 [null, 까닭] — 나날로그 readCell(duration) 과 같은 규칙 */
 export function parseDuration(header: string, text: string): [number | null, string | null] {
-  const t = text.trim();
-  if (!t) return [null, null];
-  const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})$/.exec(t);
-  return m ? [Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]), null] : [null, `${header}: 시간(시:분:초)을 읽을 수 없어요`];
+  const v = text.trim();
+  if (!v) return [null, null];
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})$/.exec(v);
+  return m ? [Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]), null] : [null, t("records.durationUnreadable", { header })];
 }
 
 /** 오류 → 글 */
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-const WEEK_KO = ["일", "월", "화", "수", "목", "금", "토"];
-/** 2026년 11월 9일 월요일 — 날짜가 아니면 null */
+const WEEK_KO = ["일", "월", "화", "수", "목", "금", "토"]; // i18n-ignore — 한국어 요일(영어는 Intl)
+/** 2026년 11월 9일 월요일 · en 「Monday, November 9, 2026」 — 날짜가 아니면 null */
 export const fullDay = (d: unknown) =>
-  typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) ? `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 ${WEEK_KO[new Date(`${d}T00:00:00`).getDay()]}요일` : null;
+  typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d)
+    ? language() === "en"
+      ? new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })
+      : `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 ${WEEK_KO[new Date(`${d}T00:00:00`).getDay()]}요일` // i18n-ignore — 한국어 날짜 글
+    : null;
 
 /** 칸 값 → 보일 글(빈 값이면 null). 비밀 값은 가린다(낡은 record-list.tsx 에서 옮김 — 화면부는 지웠다) */
 export function cellText(c: Col, v: Value | undefined): string | null {
@@ -155,13 +160,13 @@ export function cellText(c: Col, v: Value | undefined): string | null {
     case "list":
       return Array.isArray(v) ? v.join(", ") : String(v);
     case "number":
-      return typeof v === "number" ? `${v.toLocaleString("ko-KR")}${c.unit ? ` ${c.unit}` : ""}` : String(v);
+      return typeof v === "number" ? `${v.toLocaleString(language() === "en" ? "en-US" : "ko-KR")}${c.unit ? ` ${c.unit}` : ""}` : String(v);
     case "select":
       return selectLabel(c, String(v));
     case "doc":
-      return "본문";
+      return t("records.cellDoc");
     case "ref":
-      return `${String(v)}번`;
+      return t("records.cellRef", { n: String(v) });
     case "secret":
       return "••••••••";
     default:

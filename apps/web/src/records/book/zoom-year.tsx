@@ -3,18 +3,20 @@
 import type { CSSProperties } from "react";
 import type { Entry, LensDef } from "../lens-types.ts";
 import { dayValues, shade } from "./book-data.ts";
-import { daysInMonth } from "./dates.ts";
+import { daysInMonth, monthName, yearText } from "./dates.ts";
+import { useT } from "../../i18n.ts";
 import { grainName } from "./lens-registry.ts";
 import { grainVar } from "../../design/index.ts";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function ZoomYear({ year, entries, lens, today, onPickMonth }: { year: string; entries: Entry[]; lens: LensDef | null; today: string; onPickMonth: (month: string) => void }) {
+  const t = useT();
   const values = dayValues(entries, lens);
   const max = Math.max(0, ...values.values());
   const style = (lens ? { "--g": grainVar(grainName(lens.grain)) } : undefined) as CSSProperties | undefined;
   return (
-    <section className={`book-year${lens ? " book-year--lens" : ""}`} aria-label={`${year}년`} style={style}>
+    <section className={`book-year${lens ? " book-year--lens" : ""}`} aria-label={yearText(year)} style={style}>
       <div className="book-year__ruler" aria-hidden="true">
         {[1, 5, 10, 15, 20, 25, 30].map((d) => (
           <span key={d} style={{ gridColumn: d }}>
@@ -28,7 +30,7 @@ export function ZoomYear({ year, entries, lens, today, onPickMonth }: { year: st
         const count = [...values.keys()].filter((d) => d.startsWith(month)).length;
         const isNow = today.startsWith(month);
         return (
-          <button key={month} type="button" className={`book-year__row${isNow ? " book-year__row--now" : ""}`} onClick={() => onPickMonth(month)} aria-label={`${i + 1}월 · 기록한 날 ${count}일`}>
+          <button key={month} type="button" className={`book-year__row${isNow ? " book-year__row--now" : ""}`} onClick={() => onPickMonth(month)} aria-label={`${monthName(i + 1)} · ${t("records.daysLogged", { count })}`}>
             <span className="book-year__m">{i + 1}</span>
             <span className="book-year__dots" aria-hidden="true">
               {Array.from({ length: 31 }, (_, k) => {

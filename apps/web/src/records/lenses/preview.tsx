@@ -6,10 +6,10 @@ import { useEffect, useMemo, useState } from "react";
 import { GrainDot, LensRail, Page, Row } from "../../design/index.ts";
 import { lensList, type DateRange, type Entry, type LensModule } from "../lens-types.ts";
 import { addDays, todayStr } from "./kit/data.ts";
+import { language, t as tr, useT } from "../../i18n.ts";
 
 const MODS = import.meta.glob<LensModule>("./*/lens.tsx", { eager: true });
 const MINE = ["money", "body", "food"];
-const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 
 const parse = () => {
   const p = location.hash.replace(/^#\/design\/lens\/?/, "").split("/").map(decodeURIComponent);
@@ -19,11 +19,12 @@ const parse = () => {
 
 function dayHead(date: string, today: string) {
   const d = new Date(`${date}T00:00:00Z`);
-  const t = `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${DOW[d.getUTCDay()]}`;
-  return date === today ? `오늘 · ${t}` : t;
+  const day = tr("records.previewDay", { month: tr("records.customMonths").split(",")[d.getUTCMonth()] ?? "", d: d.getUTCDate(), w: tr("records.customWeekdays").split(",")[d.getUTCDay()] ?? "" });
+  return date === today ? tr("records.previewToday", { day }) : day;
 }
 
 export function LensPreview() {
+  const t = useT();
   const lenses = useMemo(() => lensList(MODS).filter((l) => MINE.includes(l.id)), []);
   const [{ id, open, day }, setRoute] = useState(parse);
   const lens = lenses.find((l) => l.id === id) ?? lenses[0]!;
@@ -57,10 +58,10 @@ export function LensPreview() {
   }, [entries]);
   const { Head, Line, Editor } = lens;
   return (
-    <Page className="lens-preview" label={`기록장 · ${lens.label}`}>
+    <Page className="lens-preview" label={t("records.previewPageLabel", { lens: lens.label })}>
       <header className="lens-preview__mast">
-        <p className="t-label">기록장 · 렌즈 견본</p>
-        <h1 className="t-display">기록</h1>
+        <p className="t-label">{t("records.previewEyebrow")}</p>
+        <h1 className="t-display">{t("records.previewTitle")}</h1>
       </header>
       <LensRail
         items={lenses.map((l) => ({ id: l.id, label: l.label }))}
@@ -69,14 +70,14 @@ export function LensPreview() {
           location.hash = `#/design/lens/${v}`;
           setOpened(null);
         }}
-        label="렌즈"
+        label={t("records.previewLens")}
       />
       {Head && <Head range={range} entries={entries} />}
       {days.map(([date, es]) => (
         <section key={date} className="lens-preview__day" aria-label={dayHead(date, today)}>
           <div className="lens-preview__dayhead">
             <h2 className="lens-preview__date">{dayHead(date, today)}</h2>
-            {lens.dayValue && <span className="t-caption">{lens.id === "money" ? `지출 ${lens.dayValue(es).toLocaleString("ko-KR")}` : `${es.length}줄`}</span>}
+            {lens.dayValue && <span className="t-caption">{lens.id === "money" ? t("records.previewSpent", { n: lens.dayValue(es).toLocaleString(language() === "en" ? "en-US" : "ko-KR") }) : t("records.previewLines", { count: es.length })}</span>}
           </div>
           <ul className="lens-preview__rows d-enter">
             {es.map((e, i) => (
