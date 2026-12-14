@@ -270,7 +270,7 @@
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 0;
   margin: var(--s-7) calc(-1 * var(--gutter)) 0;
   padding: 0 var(--gutter);
   background: var(--paper);
@@ -282,8 +282,25 @@
 .ws-index::-webkit-scrollbar {
   display: none;
 }
+.ws-index__item {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
 .ws-index__sep {
   color: var(--ink-3);
+}
+/* 두 글자 낱말(세션·문서)도 누름 칸 44(O-47) — 좌우 안쪽 여백으로 넓히고, 줄의 틈은 그만큼 줄였다 */
+.ws-index .d-word {
+  min-width: var(--hit);
+  justify-content: center;
+  padding: 0 var(--s-2);
+}
+.ws-index .ws-index__item:first-child .d-word {
+  margin-left: calc(-1 * var(--s-2));
+}
+.ws-index .d-word--dot::after {
+  right: 0;
 }
 .ws-index .d-word__text {
   text-decoration-color: transparent;
@@ -627,4 +644,237 @@ a.ws-line__in:hover .ws-line__title {
 }
 .ws-line--ask .ws-line__last--words {
   color: var(--seal);
+}
+
+/* ── 폰 첫 화면 밀도(O-47, 2026-12-14) ──
+   세션 목록 첫 줄이 y 433(기준선)이었다 — 제호 「Claude Code / 세션」 두 줄과 장 제목(명조 24)이 첫 화면을 먹었다.
+   폰에서는 눈썹을 빼고 표제와 장마다 수를 한 줄로, 장 제목은 label 크기로. */
+.shell[data-layout="phone"] .ws-sessions__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--s-3);
+  padding-top: var(--s-4);
+}
+.shell[data-layout="phone"] .ws-sessions__eyebrow {
+  display: none;
+}
+.shell[data-layout="phone"] .ws-sessions__title {
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+}
+.shell[data-layout="phone"] .ws-sessions__sum {
+  margin: 0;
+}
+.shell[data-layout="phone"] .ws-sessions__tools {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+.shell[data-layout="phone"] .ws-sessions__chapters {
+  margin-top: var(--s-5);
+}
+.shell[data-layout="phone"] .ws-sessions__ch + .ws-sessions__ch {
+  margin-top: var(--s-6);
+}
+.shell[data-layout="phone"] .ws-sessions__ch {
+  padding-top: var(--s-3);
+}
+.shell[data-layout="phone"] .ws-sessions__ch .d-chapter__head {
+  margin-bottom: var(--s-1);
+}
+.shell[data-layout="phone"] .ws-sessions__ch .d-chapter__title {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* 프로젝트 방(폰): 머리 → 띠 목차 → 세션 띠 → 「지금 상황」 → 나머지 띠(O-47).
+   기준선은 요약 4문단·원문 링크·목차 뒤에야 세션 띠가 와서 첫 세션 줄(y 702)이 데스크(744)에 걸렸다.
+   빈 띠(「맡긴 일 · 아직 비어 있어요」)와 그 목차 낱말은 폰에서 숨긴다 — 세션 띠는 비어도 남긴다(「+ 새 세션」 자리). */
+.shell[data-layout="phone"] .ws-page--room {
+  padding-top: var(--s-3);
+}
+.shell[data-layout="phone"] .ws-room {
+  display: flex;
+  flex-direction: column;
+}
+.shell[data-layout="phone"] .ws-room__head {
+  padding-top: var(--s-2);
+}
+.shell[data-layout="phone"] .ws-room__bands {
+  display: contents;
+}
+.shell[data-layout="phone"] .ws-index {
+  order: 1;
+  margin-top: var(--s-4);
+}
+.shell[data-layout="phone"] .ws-band--sessions {
+  order: 2;
+  margin-top: var(--s-4);
+}
+.shell[data-layout="phone"] .ws-brief {
+  order: 3;
+  margin-top: var(--s-5);
+}
+.shell[data-layout="phone"] .ws-brief .ws-quote {
+  margin-top: 0;
+}
+.shell[data-layout="phone"] .ws-band:not(.ws-band--sessions) {
+  order: 4;
+}
+.shell[data-layout="phone"] .ws-upkeep {
+  order: 5;
+}
+.shell[data-layout="phone"] .ws-band[data-empty]:not(.ws-band--sessions),
+.shell[data-layout="phone"] .ws-index__item[data-empty] {
+  display: none;
+}
+/* 띠 사이: 세션 띠 뒤에 요약이 끼므로 「+ 띠」 형제 규칙 대신 띠마다 위 여백 */
+.shell[data-layout="phone"] .ws-band:not(.ws-band--sessions) {
+  margin-top: var(--s-5);
+}
+/* 방 손질 낱말(보관)도 누름 칸 44 */
+.ws-upkeep .d-word {
+  min-width: var(--hit);
+}
+
+/* 작업실 머리 오른쪽 낱말 「모든 세션 · + 새 프로젝트」 */
+.ws-list__acts {
+  flex: none;
+  justify-content: flex-end;
+}
+
+/* 승인 기다림 한 줄(O-47, ask-row.tsx): 프로젝트 줄 아래, 누름 칸 44 이상, 인주 물이 줄 바탕과 이어진다 */
+.ws-ask-row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--hit);
+  padding: var(--s-1) 0;
+  border-top: 1px solid var(--rule);
+  color: var(--ink);
+  text-decoration: none;
+  transition: opacity var(--m-quick);
+}
+.ws-ask-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--gutter));
+  z-index: -1;
+  background: var(--seal-wash);
+}
+.ws-ask-row:active {
+  opacity: 0.6;
+}
+.ws-ask-row__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--seal);
+}
+.ws-ask-row__word {
+  flex: none;
+  color: var(--seal);
+}
+.ws-ask-row__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.ws-ask-row:hover .ws-ask-row__title {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.ws-ask-row__more {
+  color: var(--ink-2);
+}
+.ws-ask-row__go {
+  flex: none;
+  color: var(--seal);
+  font-weight: 600;
+}
+
+/* 작업실 목록(폰): 프로젝트 한 줄 167 → 줄 위아래·글 사이를 좁힌다(기준선 첫 화면 3줄) */
+.shell[data-layout="phone"] .ws-list__head {
+  margin-bottom: var(--s-5);
+}
+.shell[data-layout="phone"] .ws-list__top {
+  margin-bottom: var(--s-1);
+}
+.shell[data-layout="phone"] .ws-proj__in {
+  gap: 2px;
+  padding: var(--s-4) 0 var(--s-3);
+}
+.shell[data-layout="phone"] .ws-proj__name {
+  font-size: 1.3125rem;
+  line-height: 1.75rem;
+}
+.shell[data-layout="phone"] .ws-proj__line {
+  margin-top: 0;
+}
+.shell[data-layout="phone"] .ws-proj__meta {
+  margin-top: var(--s-1);
+}
+.shell[data-layout="phone"] .ws-proj__line.t-body {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+/* 오늘 작업실 장: 줄 전체가 이미 인주 물(today.css .today-ws__proj--ask) — 한 줄은 바탕을 다시 깔지 않는다 */
+.today-ws__proj .ws-ask-row {
+  border-top-color: var(--rule);
+}
+.today-ws__proj .ws-ask-row::before {
+  display: none;
+}
+/* 「지금 상황」 접기: 넓은 화면은 늘 펼침(낱말 없음), 폰은 첫 문장만 + 「더 보기」 */
+.ws-brief__more {
+  display: none;
+}
+.shell[data-layout="phone"] .ws-brief__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0 var(--s-1);
+}
+.shell[data-layout="phone"] .ws-brief:not([data-open]) .ws-brief__line {
+  display: none;
+}
+/* 방 띠(폰): 띠 이름은 label 크기, 줄 위아래 12 — 세션 목록과 같은 꼴 */
+.shell[data-layout="phone"] .ws-band {
+  padding-top: var(--s-3);
+}
+.shell[data-layout="phone"] .ws-band__head {
+  align-items: center;
+  padding-bottom: var(--s-1);
+}
+.shell[data-layout="phone"] .ws-band__title {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.shell[data-layout="phone"] .ws-line__in {
+  min-height: var(--hit);
+  padding: var(--s-3) 0;
+}
+.shell[data-layout="phone"] .ws-upkeep {
+  margin-top: var(--s-7);
+}
+/* 접힌 동안은 「더 보기」 하나만 — 기준 시각·다시 쓰기·원문은 펼치면 */
+.shell[data-layout="phone"] .ws-brief:not([data-open]) .ws-brief__foot:has(.ws-brief__more) > :not(.ws-brief__more),
+.shell[data-layout="phone"] .ws-brief:not([data-open]) .ws-brief__more > [aria-hidden] {
+  display: none;
+}
+/* 작업실 지면의 낱말 링크는 짧아도 누름 칸 44 */
+.ws-page .d-word {
+  min-width: var(--hit);
 }

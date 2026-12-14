@@ -347,3 +347,12 @@
 - 함정: Aside 가 2.26.1210 에서 세션 기록 파일 messages.jsonl 을 남기지 않는다(2026-12-14 u0 세션 폴더 81개 중 0개). tasks/transcript.ts 로 읽던 「놓친 대화 가져오기」는 새 대화의 제목·때만 들이고 말은 비게 될 것(가설 — 이 뒤로 들어온 대화가 아직 없어 확인 전).
 - 함정: 루틴 표는 Aside 안쪽 꼴이라 새 판에서 바뀔 수 있다. 바뀌면 그 계정만 failed 로 빠지고 화면에는 루틴 장이 안 보인다.
 - 미리 보기: 시험 core 28840 + puppeteer 가 /api/aside* 를 가짜로 가로챔(scratchpad/err45/run.mjs). 1440·390 에서 가로 넘침 0, ⋯ 44×44.
+
+## 2026-12-14 모바일 편의성 W2(O-47 — 폰 밀도 · 방 세션 먼저 · 승인 2탭)
+- 기준값(390×844, seed.ts, measure 스크립트는 .shell-main scrollHeight 와 첫 줄 getBoundingClientRect): 세션 목록 1302→926 · 첫 줄 433→261, 방 2331→1700 · 첫 세션 줄 702→323, 설정 2558→1874. 데스크 카드 윗변 y 744.
+- 함정: 폰 토큰은 `.shell[data-layout="phone"]` 에 걸었다 — Sheet 는 createPortal 로 .shell 밖이라 넓은 값이 남는다(의도). 폰 전용 값은 tokens.css·각 화면 css 에 이 선택자로(shell.css 아님).
+- 함정: 방을 폰에서 flex column + order 로 바꿀 때 `.ws-room__bands` 는 display:contents 여야 띠마다 order 가 먹는다. 「.ws-band + .ws-band」 형제 여백 규칙은 사이에 「지금 상황」이 끼면 안 맞아 띠마다 margin-top 으로 덮었다.
+- 함정: 빈 띠 숨김은 「읽는 중」·「읽지 못했어요」를 빼야 한다(실패가 폰에서 조용히 사라짐). bandEmpty() 가 그 판단.
+- 함정: 방 목차 낱말 사이 틈(gap 8)을 그대로 두고 낱말을 44 로 넓히면 줄이 벌어진다 → 틈 0 + 낱말 좌우 안쪽 8, 첫 낱말은 왼쪽 -8 로 줄 머리에 맞춤. 인주 점(::after right -8)은 right 0.
+- 남은 것(가설): 「말로 조작」 알약(W1 몫)이 방 붙은 목차와 작업실 머리 오른쪽을 덮는다 — W1 이 알약을 옮기면 사라진다.
+

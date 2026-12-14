@@ -6,7 +6,7 @@
 // 띠 줄 = 제목 + 상태 낱말(「승인 기다림」 인주 / 「도는 중」 + 숨쉬는 점 / 「오류」 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono).
 // 띠 안은 받은 차례(최근 것 먼저). 「내 차례」 판단은 없다(O-30) — 상태는 세션이 실제로 있는 상태만 낱말로.
 // 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
-import { Fragment, useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
 import type { CcHost, CcSession } from "../api.ts";
 import { Button, EmptyLine, Field, WordLink, WordLinks } from "../design/index.ts";
@@ -130,9 +130,20 @@ export function sessionStartOf(room: Pick<ProjectView, "repos">, hosts: Pick<CcH
   return r ? { host: r.host, path: r.path } : null;
 }
 
+/** 빈 띠(읽었는데 줄이 없음 — 읽는 중·실패는 아님). 폰은 세션 띠 말고는 이런 띠와 그 목차 낱말을 숨긴다(O-47) */
+export function bandEmpty(band: Pick<Band, "note">, faces: LineFace[]): boolean {
+  return !faces.length && band.note !== "읽는 중" && band.note !== "읽지 못했어요";
+}
+
 function BandChapter({ band, faces, action }: { band: Band; faces: LineFace[]; action?: { label: string; onClick: () => void } }) {
   return (
-    <section className={`ws-band ws-band--${band.key}`} id={`ws-band-${band.key}`} data-band={band.key} aria-labelledby={`ws-band-${band.key}-h`}>
+    <section
+      className={`ws-band ws-band--${band.key}`}
+      id={`ws-band-${band.key}`}
+      data-band={band.key}
+      data-empty={bandEmpty(band, faces) ? "" : undefined}
+      aria-labelledby={`ws-band-${band.key}-h`}
+    >
       <div className="ws-band__head">
         <h2 className="t-title ws-band__title" id={`ws-band-${band.key}-h`}>
           {band.label}
@@ -164,14 +175,14 @@ function BandIndex({ bands, faces }: { bands: Band[]; faces: Record<string, Line
   return (
     <nav className="ws-index" aria-label="띠">
       {bands.map((b, i) => (
-        <Fragment key={b.key}>
+        <span key={b.key} className="ws-index__item" data-empty={b.key !== "sessions" && bandEmpty(b, faces[b.key] ?? []) ? "" : undefined}>
           {i > 0 && (
             <span className="ws-index__sep" aria-hidden="true">
               ·
             </span>
           )}
           <WordLink label={b.label} onClick={() => jump(b.key)} dot={(faces[b.key] ?? []).some((f) => f.ask)} />
-        </Fragment>
+        </span>
       ))}
     </nav>
   );
@@ -259,11 +270,13 @@ export function briefStamp(at: number): string {
  */
 export function BriefBlock({ brief, busy = false, onRewrite }: { brief: ProjectBrief | null; busy?: boolean; onRewrite?: () => void }) {
   const [raw, setRaw] = useState(false);
+  // 폰은 첫 문장만 보이고 나머지는 「더 보기」(O-47 — 넓은 화면은 낱말을 숨겨 늘 펼침, workshop.css)
+  const [open, setOpen] = useState(false);
   if (!brief || !brief.sentences.length) return null;
   const [first, ...rest] = brief.sentences;
   const writing = busy || brief.refreshing;
   return (
-    <section className="ws-brief" aria-label="지금 상황" data-from={brief.from}>
+    <section className="ws-brief" aria-label="지금 상황" data-from={brief.from} data-open={open ? "" : undefined}>
       <blockquote className="ws-quote ws-brief__quote">
         <p className="t-lead ws-quote__line">{first}</p>
         {rest.map((l, i) => (
@@ -273,6 +286,12 @@ export function BriefBlock({ brief, busy = false, onRewrite }: { brief: ProjectB
         ))}
       </blockquote>
       <p className="t-caption ws-brief__foot">
+        {rest.length > 0 && (
+          <span className="ws-brief__more">
+            <WordLink label={open ? "접기" : "더 보기"} onClick={() => setOpen((v) => !v)} />
+            <span aria-hidden="true"> · </span>
+          </span>
+        )}
         <span>
           {briefStamp(brief.at)} 기준{brief.from === "rule" ? " · 사실만 모음" : ""}
         </span>
@@ -406,8 +425,9 @@ export function ProjectRoomView({ room, brief, onRewrite, rewriting, goals, band
             {when && <span>{when} 움직임</span>}
           </p>
         )}
-        <BriefBlock brief={brief} busy={!!rewriting} {...(onRewrite ? { onRewrite } : {})} />
       </header>
+      {/* 「지금 상황」은 머리 밖 — 폰은 세션 띠 뒤로 내린다(O-47, workshop.css 의 order) */}
+      <BriefBlock brief={brief} busy={!!rewriting} {...(onRewrite ? { onRewrite } : {})} />
       {bands.length > 0 && <BandIndex bands={bands} faces={faces} />}
       <div className="ws-room__bands">
         {bands.map((b) => (

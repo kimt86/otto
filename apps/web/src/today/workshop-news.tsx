@@ -1,10 +1,11 @@
 // 작업실 소식 — docs/design.md §5.1-6. 장 「작업실」. 「그 밖」 한 줄이 맨 위, 프로젝트마다 이름(명조) + 요약 한 문장 + 세션 줄.
-// 차례는 core 그대로(최근 활동). 승인·질문 카드를 기다리는 세션이 있으면 이름 앞 인주 점 + 줄 끝 「승인 기다림」, 누르면 그 세션이 바로 열린다
-// (사실만 — O-30 「내 차례」 판단 없음).
+// 차례는 core 그대로(최근 활동). 승인·질문 카드를 기다리는 세션이 있으면 이름 앞 인주 점 + 줄 아래 「승인 기다림 · 세션 이름 →」(O-47, 누르면 그 세션),
+// 줄 몸통은 프로젝트 방(사실만 — O-30 「내 차례」 판단 없음).
 // 24시간 조용한 것은 「조용한 프로젝트 4」 한 줄(누르면 이름만 펼친다). 프로젝트가 하나도 없으면 장을 그리지 않는다.
 import { Chapter } from "../design/index.ts";
+import { AskRow, askRowFace, useSessionTitle } from "../projects/ask-row.tsx";
 import type { BoardProject, TodayBoard } from "./today-api.ts";
-import { boardOrder, boardSessionHash, othersHash, projectHash } from "./today-model.ts";
+import { boardOrder, othersHash, projectHash } from "./today-model.ts";
 
 /** 「그 밖」 한 줄 글: 「맡긴 일 2 · 하는 중 1 · 확인 카드 1」 */
 export function othersWords(o: NonNullable<TodayBoard["others"]>): string {
@@ -31,29 +32,25 @@ export function sessionWords(p: BoardProject): string {
   return parts.join(" · ");
 }
 
-/** 승인을 기다리는 세션이 있으면 그 세션 주소, 아니면 프로젝트 방 */
-export const projectTarget = (p: BoardProject): string => {
-  const s = p.approvals ? p.sessions.find((x) => x.state === "needs_attention") : undefined;
-  return s ? boardSessionHash(s) : projectHash(p.id);
-};
-
 function ProjectLine({ p }: { p: BoardProject }) {
   const mine = p.approvals > 0;
+  const titleOf = useSessionTitle();
+  const ask = mine ? askRowFace(p.sessions, titleOf) : null;
   const line = p.doing ?? p.summary;
   const sess = sessionWords(p);
   return (
     <li className={`today-ws__proj${mine ? " today-ws__proj--ask" : ""}`} data-project={p.id}>
-      <a className="today-ws__link" href={projectTarget(p)}>
+      <a className="today-ws__link" href={projectHash(p.id)}>
         <span className="today-ws__head">
           <span className="today-ws__name">
             {mine && <span className="today-ws__dot" aria-hidden="true" />}
             {p.name}
           </span>
-          {mine && <span className="t-label t-seal today-ws__turn">승인 기다림</span>}
         </span>
         {line && <span className="t-body today-ws__summary">{line}</span>}
         {sess && <span className="t-caption today-ws__sessions">{sess}</span>}
       </a>
+      <AskRow face={ask} />
     </li>
   );
 }

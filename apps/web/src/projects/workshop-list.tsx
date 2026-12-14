@@ -2,12 +2,14 @@
 // 지면 한 장: display 「작업실」 → 움직이는 것(최근 순) → 조용한 것(이름만, ink-3). 「내 차례」 묶음은 없앴다(O-30 — 판단이 헷갈림).
 // 승인·질문 카드를 기다리는 세션이 있는 줄만 이름 앞 인주 점 + caption 「승인 기다림 N」(사실만).
 // 프로젝트 줄 = 이름(title 명조) + 한 문장(「지금 상황」 첫 문장 → 진행 한 줄 → 요약 첫 줄, body ink-2, 두 줄 자름) + caption 「세션 2 · 도는 중 1 · 2시간 전」 + caption 목표 태그(「↑ 글 24편」).
-// 머리 첫 줄 오른쪽에 낱말 「+ 새 프로젝트」(2026-12-10 — 맨 아래에만 있어 사용자가 못 찾았다). 맨 아래 낱말 링크 「모든 세션 · 맡긴 일 · 보관함 · + 프로젝트」. 보관함은 그 자리에서 펼친다(다른 화면으로 가지 않는다).
+// 머리 첫 줄 오른쪽에 낱말 「모든 세션 · + 새 프로젝트」(2026-12-10 · O-47 — 맨 아래에만 있어 사용자가 못 찾았다). 맨 아래 낱말 링크 「심부름 · 보관함 · + 프로젝트」.
+// 승인 기다리는 세션이 있는 줄 아래 「승인 기다림 · 세션 이름 →」 한 줄(O-47, ask-row.tsx) — 누르면 그 세션. 보관함은 그 자리에서 펼친다(다른 화면으로 가지 않는다).
 // 상자·알약·아이콘 없음. 자료 읽기는 ProjectList(훅), 그리기는 ProjectListView(시험이 그대로 그림).
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRovingList } from "../shell/key-layer.tsx";
 import { api, type CcHost } from "../api.ts";
 import { shortPath } from "../sessions.tsx";
+import { AskRow, askRowFace, useSessionTitle } from "./ask-row.tsx";
 import { Button, EmptyLine, Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
 import { fillLine } from "../shell/line-events.ts";
 import { projectsApi, type GoalBrief, type ProjectBoard, type ProjectView } from "./projects-api.ts";
@@ -64,6 +66,8 @@ export function goalLine(p: ProjectView, goals: GoalBrief[] | null): string {
 }
 
 function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; goals: GoalBrief[] | null; current: boolean }) {
+  const titleOf = useSessionTitle();
+  const ask = p.approvals > 0 ? askRowFace(p.sessions, titleOf) : null;
   const line = projectLine(p);
   const meta = projectMeta(p, now);
   const goal = goalLine(p, goals);
@@ -78,6 +82,7 @@ function ProjectLine({ p, now, goals, current }: { p: ProjectView; now: number; 
         {meta && <span className="ws-proj__meta t-caption">{meta}</span>}
         {goal && <span className="ws-proj__goal t-caption">{goal}</span>}
       </a>
+      <AskRow face={ask} />
     </li>
   );
 }
@@ -115,7 +120,6 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
     <WordLinks
       className="ws-list__foot"
       items={[
-        { label: "모든 세션", href: "#/workshop/sessions" },
         { label: "심부름", href: "#/errands" },
         ...(archived.length ? [{ label: vault ? "보관함 접기" : `보관함 ${archived.length}`, onClick: () => setVault((v) => !v), ...(vault ? { current: true } : {}) }] : []),
         ...(onCreate ? [{ label: "+ 프로젝트", onClick: onCreate }] : []),
@@ -127,7 +131,8 @@ export function ProjectListView({ board, now, goals = null, current = null, onCr
       <header className="ws-list__head">
         <div className="ws-list__top">
           <p className="t-label ws-list__eyebrow">{board && total ? `프로젝트 ${total}` : "프로젝트"}</p>
-          {onCreate && <WordLink label="+ 새 프로젝트" onClick={onCreate} />}
+          {/* 「모든 세션」은 머리로(O-47 — 맨 아래에만 있어 폰에서 스크롤 끝까지 가야 했다) */}
+          <WordLinks className="ws-list__acts" items={[{ label: "모든 세션", href: "#/workshop/sessions" }, ...(onCreate ? [{ label: "+ 새 프로젝트", onClick: onCreate }] : [])]} />
         </div>
         <h1 className="t-display ws-list__title">작업실</h1>
       </header>

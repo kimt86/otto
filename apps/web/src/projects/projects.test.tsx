@@ -14,7 +14,8 @@ import { workshopPane } from "../workshop.tsx";
 import { DISPATCH_COUNTDOWN_S, DispatchFlow, isDispatchText, splitDispatch, type DispatchState } from "./dispatch-model.ts";
 import { DispatchCountdown, startDispatch } from "./dispatch-countdown.tsx";
 import type { DispatchReply, DispatchResult, ProjectBoard, ProjectBrief, ProjectNote, ProjectView, TodoBrief } from "./projects-api.ts";
-import { BriefBlock, ProjectRoomView, roomActions, type RoomActions } from "./room.tsx";
+import { BriefBlock, bandEmpty, ProjectRoomView, roomActions, type RoomActions } from "./room.tsx";
+import { askRowFace } from "./ask-row.tsx";
 import { groupProjects, ProjectListView, projectLine } from "./workshop-list.tsx";
 import { BANDS, projectHash, roomBands } from "./room-model.ts";
 
@@ -113,11 +114,11 @@ describe("프로젝트 방 띠", () => {
     expect([...h.matchAll(/data-band="([a-z]+)"/g)].map((m) => m[1])).toEqual(["sessions", "aside", "notes", "docs", "todos"]);
     expect(BANDS.map((b) => b.label)).toEqual(["세션", "맡긴 일", "회의록", "문서", "할 일"]);
   });
-  it("띠 안은 받은 차례 그대로다 — 「내 차례」로 끌어올리지 않는다(O-30), 인주 물은 승인 기다리는 세션 줄에만", () => {
+  it("띠 안은 받은 차례 그대로다 — 「내 차례」 판단은 없다(O-30). 세션 띠만 승인 기다림이 맨 위(O-47), 인주 물은 그 줄에만", () => {
     const h = roomHtml();
     const bands = h.split('<section class="ws-band ').slice(1);
     expect(bands).toHaveLength(5);
-    expect(bands[0]).toMatch(/main[^]*data-ask="1"[^]*리뷰/);
+    expect(bands[0]).toMatch(/data-ask="1"[^]*리뷰[^]*data-ask="0"[^]*main/);
     expect(bands[1]).toMatch(/가짜 조사[^]*가짜 예약/);
     expect(bands[2]).toMatch(/지난 회의[^]*결정 회의/);
     expect(bands[4]).toMatch(/나중 일[^]*오늘 일/);
@@ -519,5 +520,41 @@ describe("방에서 새 세션 · 목록에서 새 프로젝트(2026-12-10 — �
     expect(actionList(true, true).map((a) => a.title)).toEqual(["새 Claude Code 세션", "새 프로젝트"]);
     const hit = searchPalette(actionList(false, true), "프로젝트 만들");
     expect(hit[0]?.action).toEqual({ type: "newProject" });
+  });
+});
+
+describe("폰 밀도 · 승인까지 2탭(O-47)", () => {
+  const S = (id: string, state: string, name = id) => ({ host: "mbp", sessionId: id, name, state, cwd: null });
+  it("askRowFace: 승인 기다리는 첫 세션 이름(저장소 앞머리 뗌) · 주소 · 외 N, 없으면 null", () => {
+    expect(askRowFace([S("a", "working"), S("b", "needs_attention", "otto-ui · 기록 화면 시안"), S("c", "needs_attention")])).toEqual({ title: "기록 화면 시안", href: "#/workshop/session/mbp/b", more: 1 });
+    expect(askRowFace([S("a", "working")])).toBeNull();
+    expect(askRowFace([S("b", "needs_attention", "옛 이름")], () => "바꾼 이름")?.title).toBe("바꾼 이름");
+  });
+  it("작업실 목록: 승인 기다리는 줄 아래 「승인 기다림 · 세션 →」 한 줄, 「모든 세션」은 머리에", () => {
+    const board: ProjectBoard = { now: NOW, projects: [proj("p1", "otto", { approvals: 1, sessions: [S("s1", "working", "main"), S("s2", "needs_attention", "리뷰")] }), proj("p2", "조용")], quietOver30d: [] };
+    const h = renderToStaticMarkup(<ProjectListView board={board} now={NOW} onCreate={() => {}} />);
+    expect(h).toMatch(/<a class="ws-ask-row" href="#\/workshop\/session\/mbp\/s2"[^>]*>[^]*승인 기다림[^]*리뷰[^]*→/);
+    expect(h.match(/ws-ask-row"/g)).toHaveLength(1);
+    const head = h.slice(h.indexOf("ws-list__head"), h.indexOf("</header>"));
+    expect(head).toContain(">모든 세션<");
+    expect(h.slice(h.indexOf("ws-list__foot"))).not.toContain("모든 세션");
+  });
+  it("빈 띠 표시: 읽었는데 비면 data-empty(폰이 숨김), 읽는 중·실패는 아님. 세션 띠 목차 낱말은 늘 보인다", () => {
+    expect(bandEmpty({}, [])).toBe(true);
+    expect(bandEmpty({ note: "읽는 중" }, [])).toBe(false);
+    expect(bandEmpty({ note: "읽지 못했어요" }, [])).toBe(false);
+    const h = renderToStaticMarkup(<ProjectRoomView room={proj("p1", "otto")} brief={null} goals={[]} bands={roomBands({ sessions: [], aside: [], now: NOW })} hosts={[]} act={noopAct} />);
+    expect(h).toMatch(/data-band="aside" data-empty=""/);
+    expect(h).toMatch(/<span class="ws-index__item"><a|<span class="ws-index__item"><button/);
+    expect(h).toMatch(/ws-index__item" data-empty="">/);
+  });
+  it("「지금 상황」은 머리 밖(폰은 세션 띠 뒤로), 문장이 둘 이상이면 「더 보기」 낱말(넓은 화면은 CSS 로 숨김)", () => {
+    const h = renderToStaticMarkup(<BriefBlock brief={BRIEF} />);
+    expect(h).toContain("ws-brief__more");
+    expect(h).toContain(">더 보기<");
+    const one = renderToStaticMarkup(<BriefBlock brief={{ ...BRIEF, sentences: ["한 문장."] }} />);
+    expect(one).not.toContain("ws-brief__more");
+    const room = roomHtml();
+    expect(room.indexOf("</header>")).toBeLessThan(room.indexOf('class="ws-brief"'));
   });
 });

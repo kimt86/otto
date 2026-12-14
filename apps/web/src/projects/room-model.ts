@@ -63,8 +63,9 @@ const shortWhen = (iso: string) => {
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 };
 
+/** 세션 띠 줄: 승인을 기다리는 줄이 맨 위(O-47 — 폰 첫 화면에서 바로 누르게), 나머지는 받은 차례(최근 순) 그대로 */
 export const sessionLines = (xs: ProjectSessionLine[]): BandLine[] =>
-  xs.map((s) => ({
+  [...xs.filter((s) => s.state === "needs_attention"), ...xs.filter((s) => s.state !== "needs_attention")].map((s) => ({
     id: `s:${s.host}/${s.sessionId}`,
     title: s.name,
     sub: [SESSION_STATE[s.state] ?? s.state, s.host].join(", "),
@@ -127,7 +128,7 @@ export interface BandInput {
   now: number;
 }
 
-/** 방 띠 다섯(순서 고정, 띠 안은 받은 차례) */
+/** 방 띠 다섯(순서 고정, 띠 안은 받은 차례 — 세션 띠만 승인 기다림이 먼저) */
 export function roomBands(i: BandInput): Band[] {
   const pend = <T>(v: T | null | undefined, f: (x: T) => BandLine[]): { lines: BandLine[]; note?: string } =>
     v === undefined ? { lines: [], note: "읽는 중" } : v === null ? { lines: [], note: "읽지 못했어요" } : { lines: f(v) };

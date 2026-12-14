@@ -208,7 +208,9 @@ describe("작업실 소식", () => {
     expect(ws).toContain("today-ws__proj--ask");
     expect(ws).toContain("승인 기다림");
     expect(ws).not.toContain("내 차례");
-    expect(ws).toContain("#/workshop/session/mbp/s-mine");
+    // O-47: 줄 몸통은 프로젝트 방, 승인 기다리는 세션은 줄 아래 한 줄이 연다
+    expect(ws).toMatch(/<a class="ws-ask-row" href="#\/workshop\/session\/mbp\/s-mine"[^>]*>[^]*화면 고치기/);
+    expect(ws).toContain('class="today-ws__link" href="#/workshop/projects/p-mine"');
     expect(ws).toContain("조용한 프로젝트");
     expect(ws).not.toContain("조용한일");
     expect(ws.indexOf("그 밖")).toBeLessThan(ws.indexOf("가짜앱"));
