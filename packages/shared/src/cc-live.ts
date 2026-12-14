@@ -360,6 +360,21 @@ export function parseLive(ansi: string): LiveState {
   return LiveState.safeParse(r).success ? r : { ...EMPTY_LIVE, tips: [] };
 }
 
+/** 입력 상자가 보이고 사람이 쓰던 글이 없다(흐린 추천 글은 빈 것으로 본다). 질문·선택 창이 떠 있거나 모양을 모르면 false */
+export function inputEmpty(ansi: string): boolean {
+  const lines = ansiCells(ansi);
+  while (lines.length && !textOf(lines.at(-1)!).trim()) lines.pop();
+  const borders = lines.flatMap((l, i) => (isBorder(textOf(l)) ? [i] : []));
+  if (borders.length < 2) return false;
+  const [top, bottom] = [borders.at(-2)!, borders.at(-1)!];
+  // 입력 상자 아래는 상태 줄 몇 줄뿐이다 — 더 길면 상자가 아니라 지난 화면의 줄이다
+  if (lines.length - 1 - bottom > 6) return false;
+  const box = lines.slice(top + 1, bottom);
+  if (!box.length || !isPromptLine(textOf(box[0]!))) return false;
+  const at = box[0]!.findIndex((x) => x.ch === "❯");
+  return [...box[0]!.slice(at + 1), ...box.slice(1).flat()].every((x) => x.dim || x.ch.trim() === "");
+}
+
 // ── 질문·권한 창 바로 위 답 글(2026-10-30, 사용자 「질문 카드 직전 내용이 세션창에 안 떠」) ──
 // Claude Code(2.1.312·2.1.314 실측)는 AskUserQuestion·권한 창을 띄운 채 hook 답을 기다리는 동안 그 차례의 답 글을 기록 파일에 쓰지 않는다
 // (다른 일이 생길 때 몰아서 씀). 그래서 relay 가 화면(최근 줄, 글만)에서 창 바로 위 답 글만 풀어 보낸다 — 화면 원문은 보내지 않는다.

@@ -442,7 +442,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       ),
       row("claude", t("me.rowClaude"), accounts && current >= 0 ? `${String.fromCharCode(65 + current)} · ${accounts.accounts[current]!.email.split("@")[0]}` : "", <AccountsPanel onError={onError} />),
       row("usage", t("me.rowUsage"), usageValue(usage), <UsagePanel usage={usage} />),
-      ...(gemini ? [row("gemini", t("me.rowGemini"), gemini.low ? { word: gemini.value, tone: "seal" as const } : gemini.value, <UsagePanel usage={gemini.ring} breakdown={false} />, t("me.rowGeminiNote"))] : []),
+      ...(gemini ? [row("gemini", t("me.rowGemini"), gemini.low ? { word: gemini.value, tone: "seal" as const } : gemini.value, <UsagePanel usage={gemini.ring} breakdown={false} />, gemini.reset || t("me.rowGeminiNote"))] : []),
       ...(higgs ? [row("higgs", t("me.rowHiggs"), higgs.low ? { word: higgs.value, tone: "seal" as const } : higgs.value, <HiggsDetail m={higgs} />, t("me.rowHiggsNote"))] : []),
     ],
     more: [

@@ -210,7 +210,10 @@ export function MeRows({
         {gemini && (
           <li className={open === "gemini" ? "shell-me__open" : undefined}>
             <button type="button" className="shell-me__row" aria-expanded={open === "gemini"} onClick={() => onToggle(open === "gemini" ? null : "gemini")}>
-              <span className="shell-me__name t-body">{t("shell.gemini")}</span>
+              <span className="shell-me__name t-body">
+                {t("shell.gemini")}
+                {gemini.reset && open !== "gemini" && <span className="t-caption shell-me__sub">{gemini.reset}</span>}
+              </span>
               <span className={`shell-me__value${gemini.low ? " shell-me__value--seal" : ""}`}>{gemini.value}</span>
             </button>
             {open === "gemini" && (

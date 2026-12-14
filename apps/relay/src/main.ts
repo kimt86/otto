@@ -33,6 +33,7 @@ import { listCommands } from "./commands.ts";
 import { answerDocs } from "./docs.ts";
 import { answerFiles } from "./files.ts";
 import { answerMemo } from "./memo.ts";
+import { readSessions, RemoteControlKeeper } from "./remote-control.ts";
 import { UsageWatcher } from "./usage.ts";
 import { CORE_CAP_TOKENS, TokenSender } from "./tokens.ts";
 import { bootLanguage, t as tr } from "./i18n.ts";
@@ -80,6 +81,14 @@ const tokens = new TokenSender({
   home: os.homedir(),
   canSend: () => link.hasCoreCap(CORE_CAP_TOKENS),
   send: (m) => link.send(m),
+  log,
+});
+// Remote Control 켜 두기(O-54): 정한 프로젝트의 세션에서 꺼지면 다시 켠다
+const remoteControl = new RemoteControlKeeper({
+  herdr,
+  projects: cfg.remoteControlProjects ?? [],
+  home: os.homedir(),
+  sessions: () => readSessions(path.join(os.homedir(), ".claude", "sessions")),
   log,
 });
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -464,6 +473,7 @@ link.start();
 usage.start();
 setInterval(() => void sendInstall(), 6 * 3600_000).unref();
 tokens.start();
+remoteControl.start();
 
 function shutdown(sig: string) {
   log(`${sig} — 종료`);
@@ -471,6 +481,7 @@ function shutdown(sig: string) {
   clearTimeout(workspaceTimer);
   usage.stop();
   tokens.stop();
+  remoteControl.stop();
   shells.killAll();
   stopHerdr();
   hooks.close();

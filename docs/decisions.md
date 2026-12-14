@@ -579,3 +579,12 @@
 - 빼 둔 것: API 키(AI Studio)로 부른 제미나이 — 이 구독 한도와 따로다. Antigravity 안의 Claude·GPT 묶음 한도.
 - CLI 가 없는 서버에는 보이지 않는다. OTTO_AGY_BIN 으로 경로, off 면 끔.
 - 되돌리기: revert. kv `gemini.usage` 는 남아도 쓰이지 않는다.
+
+## O-54 Remote Control 켜 두기 (2026-12-15 사용자)
+- 계기: 「…프로젝트에 속한 모든 세션에 remote-control 켜줘. 주기적으로 꺼지던데 그럴 때 바로 다시 켜지게 해줘」.
+- 정한 것 1 — 자리: relay(`remote-control.ts`). 늘 떠 있고 herdr 칸에 글을 넣는 길이 이미 있다. 프로젝트 목록은 `~/.otto-relay/config.json` 의 `remoteControlProjects`(~/Projects 폴더 이름, 저장소에는 없음). 비우면 아무것도 안 한다.
+- 정한 것 2 — 10초마다 `~/.claude/sessions/<pid>.json` 의 `bridgeSessionId` 를 보고, 없으면 그 칸에 `/remote-control` 을 친다. 사람이 연 세션(entrypoint cli)만 — 자동 실행(sdk-*)은 뺀다.
+- 정한 것 3 — 입력칸에 쓰던 글이 있거나 질문·선택 창이 떠 있으면 치지 않고 다음에 다시 본다. 안 켜지면 1·5·15·30분으로 벌린다.
+- 알아 둘 것: 사용자가 일부러 끊어도 다시 켜진다. 끄려면 목록에서 그 프로젝트를 빼고 relay 를 다시 켠다.
+- 되돌리기: config 에서 `remoteControlProjects` 를 지우고 relay 재시작, 또는 revert.
+- 제미나이 사용량(O-53)의 초기화 때를 펼치지 않아도 보이게 했다(세 자리 모두, 「초기화 12:01 · 일 7:00」).

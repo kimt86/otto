@@ -1431,6 +1431,11 @@ div.shell-me__row {
   color: var(--ink-2);
   font-size: 0.9375rem;
 }
+.shell-me__sub {
+  display: block;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
 .shell-me__value--ink {
   color: var(--ink);
 }

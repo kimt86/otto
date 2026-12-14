@@ -9,6 +9,8 @@ export interface GeminiModel {
   ring: RingModel;
   /** 「5시간 2% · 7일 1%」 */
   value: string;
+  /** 「초기화 12:01 · 일 7:00」(창 차례대로). 한쪽만 알면 「초기화 7일 일 7:00」. 모르면 "" */
+  reset: string;
   /** 한 칸이라도 80% 이상 */
   low: boolean;
 }
@@ -18,10 +20,13 @@ export function geminiModel(s: GeminiStatus | null, now: number): GeminiModel | 
   if (!s?.available) return null;
   // 이번에 못 읽었어도 앞 값은 그대로 두고 기준 시각으로 알린다
   const r = usageRing({ fiveHour: s.fiveHour, noFiveHour: s.noFiveHour, sevenDay: s.sevenDay, at: s.at }, { now, failed: false });
+  const clocks = r.windows.filter((w) => w.short);
+  const all = clocks.length === r.windows.length;
   const known = r.windows.some((w) => w.percent !== null);
   return {
     ring: s.failed ? { ...r, time: [r.time, tt("workshop.geminiFailed")].filter(Boolean).join(" · ") } : r,
     value: known ? r.windows.map((w) => `${w.label} ${w.text}`).join(" · ") : s.refreshing ? tt("workshop.geminiReading") : tt("workshop.higgsNotYet"),
+    reset: clocks.length ? tt("workshop.usageResetsList", { clocks: clocks.map((w) => (all ? w.short! : `${w.label} ${w.short}`)).join(" · ") }) : "",
     low: r.windows.some((w) => w.stage === "warn" || w.stage === "stop"),
   };
 }
@@ -65,6 +70,7 @@ export function GeminiLine({ m }: { m: GeminiModel }) {
     <p className="t-caption higgs-line" title={[...resets, m.ring.time].filter(Boolean).join(" · ")}>
       <span className="t-label higgs-line__name">{t("workshop.geminiName")}</span>
       <span className={m.low ? "t-seal" : undefined}>{m.value}</span>
+      {m.reset && <span>{m.reset}</span>}
     </p>
   );
 }

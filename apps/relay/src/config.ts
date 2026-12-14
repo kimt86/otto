@@ -19,6 +19,8 @@ export const RelayConfig = z.object({
   hookPort: z.number().int().min(1024).max(65535),
   /** 권한 요청을 붙잡아 두는 시간(초). PermissionRequest hook timeout 보다 짧아야 한다. */
   holdSeconds: z.number().int().min(10).max(7 * 24 * 3600),
+  /** Remote Control 을 늘 켜 둘 ~/Projects 폴더 이름(O-54, remote-control.ts). 없으면 아무것도 안 한다 */
+  remoteControlProjects: z.array(z.string().min(1).max(100)).max(50).optional(),
 });
 export type RelayConfig = z.infer<typeof RelayConfig>;
 

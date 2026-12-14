@@ -1,0 +1,170 @@
+// Remote Control 켜 두기(O-54): config.json 의 remoteControlProjects 에 든 프로젝트의 사람이 연 세션에서
+// Remote Control 이 꺼져 있으면 `/remote-control` 을 쳐서 다시 켠다.
+//  - 켜짐: ~/.claude/sessions/<pid>.json 의 bridgeSessionId(실측 2.1.346 — 켜면 값이 생기고 끊으면 null).
+//    잠깐 끊긴 것은 Claude Code 가 스스로 다시 잇고, 오래(약 30분) 못 닿거나 거절되면 꺼진 채로 남는다(공식 문서) — 그때만 우리가 친다.
+//  - 자동 실행(claude -p·SDK)은 entrypoint 가 sdk-* 라 빠진다. herdr 칸이 없는 세션도 칠 자리가 없어 빠진다.
+//  - 일하는 중이어도 바로 켜지고 하던 일은 이어진다(실측). 입력칸에 쓰던 글이 있거나 다른 창이 떠 있으면 치지 않고 다음에 본다.
+//  - 이미 켜진 세션에 치면 「Disconnect this session」 이 든 창이 뜬다 → Esc 로 닫는다.
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { inputEmpty, type HerdrPane } from "@otto/shared";
+
+export interface RcSession {
+  pid: number;
+  sessionId: string;
+  cwd: string;
+  name: string;
+  on: boolean;
+}
+
+export interface RcHerdr {
+  list(): Promise<HerdrPane[]>;
+  prompt(pane: string, text: string): Promise<void>;
+  sendKeys(pane: string, keys: string[]): Promise<void>;
+  readVisibleAnsi(pane: string): Promise<string>;
+  readVisible(pane: string): Promise<string>;
+}
+
+const CHECK_MS = 10_000;
+const WAIT_MS = 20_000;
+/** 켜지지 않거나 금방 또 꺼지면 이만큼씩 쉬었다 다시(1·5·15·30분) */
+const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
+/** 이만큼 켜져 있었으면 다음에 꺼졌을 때 곧바로 켠다 */
+const STABLE_MS = 5 * 60_000;
+
+/** ~/Projects/<이름>(아래 폴더·<이름>-wt-… worktree 포함) 이 목록에 드는가 */
+export function inProjects(cwd: string, home: string, projects: readonly string[]): boolean {
+  const root = `${path.join(home, "Projects")}/`;
+  if (!cwd.startsWith(root)) return false;
+  const top = cwd.slice(root.length).split("/")[0]!;
+  return projects.some((p) => top === p || top.startsWith(`${p}-wt-`));
+}
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** 사람이 연(entrypoint cli) 살아 있는 세션 */
+export function readSessions(dir: string, isAlive: (pid: number) => boolean = alive): RcSession[] {
+  let files: string[];
+  try {
+    files = readdirSync(dir).filter((f) => /^\d+\.json$/.test(f));
+  } catch {
+    return [];
+  }
+  return files.flatMap((f) => {
+    try {
+      const d = JSON.parse(readFileSync(path.join(dir, f), "utf8")) as Record<string, unknown>;
+      if (d.kind !== "interactive" || d.entrypoint !== "cli" || typeof d.pid !== "number" || typeof d.sessionId !== "string" || typeof d.cwd !== "string" || !isAlive(d.pid)) return [];
+      return [{ pid: d.pid, sessionId: d.sessionId, cwd: d.cwd, name: typeof d.name === "string" ? d.name : d.sessionId.slice(0, 8), on: typeof d.bridgeSessionId === "string" && d.bridgeSessionId !== "" }];
+    } catch {
+      return []; // 쓰는 중이면 다음에
+    }
+  });
+}
+
+/** 이미 켜진 세션에 쳤을 때의 창 */
+const isPanel = (screen: string) => /Disconnect this session/.test(screen) && /esc to close/i.test(screen);
+
+export interface RcDeps {
+  herdr: RcHerdr;
+  projects: readonly string[];
+  home: string;
+  sessions: () => RcSession[];
+  log: (m: string) => void;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export class RemoteControlKeeper {
+  private readonly d: RcDeps;
+  private readonly now: () => number;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly state = new Map<number, { tries: number; next: number; onSince: number | null; waiting: string | null }>();
+  private timer: NodeJS.Timeout | undefined;
+  private busy = false;
+
+  constructor(d: RcDeps) {
+    this.d = d;
+    this.now = d.now ?? Date.now;
+    this.sleep = d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  start(): void {
+    if (!this.d.projects.length) return;
+    this.d.log(`Remote Control 켜 두기: ${this.d.projects.join(", ")}`);
+    this.timer = setInterval(() => void this.check(), CHECK_MS);
+    void this.check();
+  }
+
+  stop(): void {
+    clearInterval(this.timer);
+  }
+
+  async check(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const all = this.d.sessions().filter((s) => inProjects(s.cwd, this.d.home, this.d.projects));
+      const pids = new Set(all.map((s) => s.pid));
+      for (const pid of this.state.keys()) if (!pids.has(pid)) this.state.delete(pid);
+      const off: RcSession[] = [];
+      for (const s of all) {
+        const st = this.state.get(s.pid) ?? { tries: 0, next: 0, onSince: null, waiting: null };
+        this.state.set(s.pid, st);
+        if (s.on) {
+          st.onSince ??= this.now();
+          if (this.now() - st.onSince >= STABLE_MS) st.tries = 0;
+          continue;
+        }
+        if (st.onSince !== null) {
+          this.d.log(`Remote Control 꺼짐: ${s.name}`);
+          st.onSince = null;
+        }
+        if (this.now() >= st.next) off.push(s);
+      }
+      if (!off.length) return;
+      const panes = await this.d.herdr.list();
+      for (const s of off) {
+        const pane = panes.find((p) => p.sessionId === s.sessionId)?.pane;
+        if (pane) await this.turnOn(s, pane);
+      }
+    } catch (e) {
+      this.d.log(`Remote Control 확인 실패: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async turnOn(s: RcSession, pane: string): Promise<void> {
+    const st = this.state.get(s.pid)!;
+    if (!inputEmpty(await this.d.herdr.readVisibleAnsi(pane))) {
+      // 같은 까닭은 한 번만 적는다
+      if (!st.waiting) this.d.log(`Remote Control 기다림: ${s.name} — 입력칸에 글이 있거나 다른 창이 떠 있음`);
+      st.waiting = "input";
+      return;
+    }
+    st.waiting = null;
+    st.next = this.now() + BACKOFF_MS[Math.min(st.tries, BACKOFF_MS.length - 1)]!;
+    st.tries++;
+    await this.d.herdr.prompt(pane, "/remote-control");
+    const isOn = () => this.d.sessions().some((x) => x.pid === s.pid && x.on);
+    const end = this.now() + WAIT_MS;
+    while (this.now() < end) {
+      await this.sleep(1000);
+      // 그사이 스스로 이어졌으면 창이 뜬다 — 닫는다
+      if (isPanel(await this.d.herdr.readVisible(pane))) await this.d.herdr.sendKeys(pane, ["esc"]);
+      if (isOn()) {
+        st.onSince = this.now();
+        this.d.log(`Remote Control 켬: ${s.name}`);
+        return;
+      }
+    }
+    this.d.log(`Remote Control 못 켬: ${s.name} (${st.tries}번째) — ${Math.round((st.next - this.now()) / 60_000)}분 뒤 다시`);
+  }
+}

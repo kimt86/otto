@@ -16,7 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 import { CoreToRelay, HostName, RELAY_PROTOCOL } from "@otto/shared";
-import { DEFAULTS, PERMISSION_HOOK_TIMEOUT_S, type RelayConfig } from "./config.ts";
+import { DEFAULTS, PERMISSION_HOOK_TIMEOUT_S, RelayConfig } from "./config.ts";
 import { addRelayHooks, hookUrl, removeRelayHooks, type Settings } from "./settings-hooks.ts";
 import { addStatusTee, removeStatusTee, teeCommand, teeScript, type StatusLine } from "./statusline-tee.ts";
 import { bootLanguage, t as tr } from "./i18n.ts";
@@ -156,6 +156,16 @@ export function applyLaunchd(ctx: InstallCtx, action: "load" | "unload", plist: 
 }
 // launchctl 허용 끝
 
+/** 다시 설치해도 남길 값: Remote Control 을 켜 둘 프로젝트(O-54) */
+function keptProjects(file: string): Pick<RelayConfig, "remoteControlProjects"> {
+  try {
+    const v = RelayConfig.pick({ remoteControlProjects: true }).parse(JSON.parse(readFileSync(file, "utf8")));
+    return v.remoteControlProjects ? { remoteControlProjects: v.remoteControlProjects } : {};
+  } catch {
+    return {};
+  }
+}
+
 export type InstallOptions = { host: string; token: string; load: boolean; verify?: (url: string, host: string, token: string) => Promise<void> };
 
 export async function install(ctx: InstallCtx, o: InstallOptions): Promise<void> {
@@ -165,7 +175,7 @@ export async function install(ctx: InstallCtx, o: InstallOptions): Promise<void>
   if (!/^[A-Za-z0-9_-]+$/.test(o.token)) throw new InstallError(tr("relay.cliTokenShape"));
   const p = pathsFor(ctx);
 
-  const cfg: RelayConfig = { host: o.host, coreUrl: DEFAULTS.coreUrl, hookPort: DEFAULTS.hookPort, holdSeconds: DEFAULTS.holdSeconds };
+  const cfg: RelayConfig = { host: o.host, coreUrl: DEFAULTS.coreUrl, hookPort: DEFAULTS.hookPort, holdSeconds: DEFAULTS.holdSeconds, ...keptProjects(p.config) };
   ctx.log(`1/4 토큰 확인 (${cfg.coreUrl})`);
   await (o.verify ?? verify)(cfg.coreUrl, o.host, o.token).catch((e: Error) => {
     throw new InstallError(e.message);
