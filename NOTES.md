@@ -372,5 +372,6 @@
 - 함정(미리 보기): 자판 흉내는 초점 뒤 `Emulation.setDeviceMetricsOverride` 390×508. 이 흉내에서는 innerHeight·100dvh 도 같이 줄어서 --app-h 를 안 써도 맞게 보인다 — iOS 의 「100dvh 는 자판에 안 줄어듦」은 흉내로 못 잡는다(실기기에서 볼 것).
 - 함정: `background-clip` 을 쓰고 아래에 `background:` 줄임꼴을 쓰면 clip 이 초기화된다(보내기 원이 44 로 커짐). `background: var(--rule) content-box` 한 줄로, 켜짐은 background-color 로.
 - 함정: 「글자 크게」(html 18px)에서 px 컨테이너 질의(@container max-width 359px)는 안 걸려 뜻 칩 줄 「+ 사진」이 잘렸다 → rem 으로(컨테이너 질의의 rem 은 뿌리 글자 크기를 따른다).
-- 기준값(390×844 시드): 데스크 장 366×92, OTTO 점 단추 44×48 @x18, 말로 조작 44×44 @x286, 마이크 44×44 @x330. 세션 머리 89px, 이름 칸 226px. 보내기 누름 칸 44(원 36). 세션 작성기 상자 위변은 창 아래에서 104px — 말로 조작 쪽지(.shell[data-session] bottom 116px)와 안 겹친다.
+- 기준값(390×844 시드): 데스크 장 366×92, OTTO 점 단추 44×48 @x18, 말로 조작 44×44 @x286, 마이크 44×44 @x330. 세션 머리 93px, 이름 칸 226px. 보내기 누름 칸 44(원 36). 세션 작성기 상자 위변은 창 아래에서 104px — 말로 조작 쪽지(.shell[data-session] bottom 116px)와 안 겹친다.
+- 함정: 누름 칸을 44 로 키우면 이웃 칸과 겹치기 쉽다 — 세션 머리 이름 단추(44)와 둘째 줄을 -8px 겹치자 모델 낱말과 4×8 겹침, ⋯ 와 상태 점은 원래 4px 겹쳐 있었다. getBoundingClientRect 쌍 겹침 검사로 0 을 확인할 것.
 - 미리 보기: 웹 28910·CDP 28919, scratchpad w1/probe.mjs(누름 칸·뷰포트·초점 글자 크기 측정), w1/final/.

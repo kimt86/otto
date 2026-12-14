@@ -2403,9 +2403,9 @@ a.ccs-tl__mono.ccs-pathlink:hover {
 /* ═══ 폰(<900px) ═══════════════════════════════════════════════════ */
 
 @media (max-width: 899px) {
-  /* 머리 오른쪽에 틀의 상태 점(44px) 자리 */
+  /* 머리 오른쪽에 틀의 상태 점(44px, 오른쪽 8px 띄움) 자리 — ⋯ 누름 칸이 상태 점과 겹치지 않게 44 + 8(O-46: 전 44 + 4 는 4px 겹침) */
   .ccs-head {
-    padding-right: calc(var(--hit) + var(--s-1));
+    padding-right: calc(var(--hit) + var(--s-2));
   }
   /* 세션 화면 상태 점: 머리 첫 줄(44px)과 같은 높이 — 머리 위 여백 4px */
   .shell[data-session] .shell-main__status {
@@ -2416,14 +2416,14 @@ a.ccs-tl__mono.ccs-pathlink:hover {
     margin: 0 0 0 calc(var(--hit) - var(--s-3));
     line-height: 1.375rem;
   }
-  /* 누름 칸 44(O-46): 이름 단추는 첫 줄 높이 그대로 44, 둘째 줄 모델 낱말도 44 — 둘째 줄을 첫 줄 아래 빈 8px 에 겹쳐 머리는 7px 만 자란다
-     (이름 단추는 첫 줄 가운데 28px 글줄이라 겹치는 띠에 누름 칸이 없다) */
+  /* 누름 칸 44(O-46): 이름 단추는 첫 줄 높이 그대로 44, 둘째 줄 모델 낱말도 44. 두 줄의 누름 칸이 겹치지 않게 둘째 줄은 첫 줄 바로 아래에서
+     시작하고, 대신 머리 아래 안 여백(4px)을 뺀다(낱말이 44 칸 가운데라 괘선까지 11px 가 남는다) — 머리 81 → 93px */
+  .ccs-head--two {
+    padding-bottom: 0;
+  }
   .ccs-head--two .ccs-head__switch {
     align-items: center;
     min-height: var(--hit);
-  }
-  .ccs-head--two .ccs-head__meta {
-    margin-top: calc(-1 * var(--s-2));
   }
   .ccs-head--two .ccs-head__meta .ccs-head__set,
   .ccs-head--two .ccs-head__meta .ccs-head__model {
