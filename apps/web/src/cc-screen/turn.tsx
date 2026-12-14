@@ -10,7 +10,7 @@ import Markdown, { type Components } from "react-markdown";
 import { MD_PLUGINS } from "../markdown-links.ts";
 import { CodeBlock } from "../code-block.tsx";
 import { LinkText } from "../link-text.tsx";
-import { PathLink, pathLinkClick, pathTarget, remarkSessionPaths, SessionPathContext, type PathCtx } from "./path-links.tsx";
+import { PathLink, pathLinkClick, pathTarget, remarkSessionPaths, scratchTarget, SessionPathContext, type PathCtx } from "./path-links.tsx";
 import { filesRawUrl } from "./files-api.ts";
 import { extOf } from "@otto/shared/files";
 import { promptSourceLabel, promptView } from "@otto/shared/cc-prompt";
@@ -91,19 +91,24 @@ function Table({ node: _n, ...t }: ComponentPropsWithoutRef<"table"> & { node?: 
 }
 
 const IMG_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"]);
+const SCRATCH_IMG_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"]);
 
 /**
  * 답 글 속 그림 주소 → 화면이 받을 주소(2026-12-14 사용자 「세션에서 그림 깨져 보여」).
  * Claude 는 맥의 로컬 경로(/Users/…/x.png, /tmp/…/x.jpg)로 그림을 적는다 — 브라우저가 그대로 받으면 깨진다.
- * 세션 폴더 안 그림은 파일 탭 원본 길(…/files/raw)로, http(s) 는 그대로, 그 밖(세션 폴더 밖·data:·모르는 꼴)은 null(글로 알림).
+ * 세션 폴더 안 그림과 Claude Code 스크래치 폴더(/tmp/claude-<uid>/, O-50) 그림은 파일 탭 원본 길(…/files/raw)로, http(s) 는 그대로,
+ * 그 밖(세션 폴더 밖·data:·모르는 꼴)은 null(글로 알림).
  */
 export function replyImageSrc(src: string, ctx: PathCtx | null): string | null {
   const s = src.trim();
   if (/^https?:\/\//i.test(s)) return s;
   if (!ctx) return null;
   const rel = pathTarget(s, ctx.cwd);
-  if (!rel || !IMG_EXT.has(extOf(rel))) return null;
-  return filesRawUrl(ctx.host, ctx.sessionId, rel);
+  if (rel) return IMG_EXT.has(extOf(rel)) ? filesRawUrl(ctx.host, ctx.sessionId, rel) : null;
+  // Claude Code 스크래치 폴더 그림(O-50): 원본 길이 절대 경로를 받는다. svg 는 원본 길이 그림 형식으로 주지 않아 뺀다
+  const abs = scratchTarget(s);
+  if (abs && SCRATCH_IMG_EXT.has(extOf(abs))) return filesRawUrl(ctx.host, ctx.sessionId, abs);
+  return null;
 }
 
 /** 답 글 그림: 받을 수 있으면 그림(누르면 새 탭 원본), 못 받으면 「그림 · 이름 — 세션 폴더 밖 파일이라 여기서 못 열어요」 한 줄 */
@@ -116,7 +121,7 @@ function ReplyImage({ node: _n, src, alt }: ComponentPropsWithoutRef<"img"> & { 
   if (!url || broken)
     return (
       <span className="ccs-prose__noimg t-caption" title={raw}>
-        그림 · {name} — {url ? "받지 못했어요" : "세션 폴더 밖 파일이라 여기서 못 열어요"}
+        그림 · {name} — {!url ? "세션 폴더 밖 파일이라 여기서 못 열어요" : scratchTarget(raw) ? "여기서 못 열어요(지워졌거나 장비 relay 가 옛 판)" : "받지 못했어요"}
       </span>
     );
   return (

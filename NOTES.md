@@ -396,3 +396,12 @@
 - 사용자 제보(폰 세션 화면): `![2화 새 그림 미리보기](/tmp/claude-501/s/…/scratchpad/deep7-v2.jpg)` 가 깨진 그림 아이콘. 답 글 마크다운(turn.tsx REPLY_MD)에 img 처리가 없어 맥의 로컬 경로를 브라우저가 그대로 받으려 했다.
 - 고침: replyImageSrc — 세션 폴더(cwd) 안 그림은 파일 탭 원본 길(…/files/raw?path=), http(s) 는 그대로, 그 밖은 「그림 · 이름 — 세션 폴더 밖 파일이라 여기서 못 열어요」 한 줄. 받다 실패하면 「받지 못했어요」.
 - 남은 것: 세션 폴더 밖(스크래치패드 /tmp/claude-<uid>/…) 그림은 여전히 못 본다. 파일 API 는 레포 안만 열게 돼 있다(보안 경계) — 넓히려면 사용자 결정.
+
+## 2026-12-14 세션 스크래치 파일 보기(O-50)
+- 정한 범위·까닭은 decisions O-50. 위 「세션 답 글 그림이 깨져 보임」의 남은 것을 사용자 결정(「넓혀」)으로 닫았다.
+- 함정: RELAY_CAPS 가 `files.scratch` 로 20개 — 옛 core 의 hello caps 상한(z.array().max(20))에 닿았다. 다음 relay 기능은 caps 를 늘리지 말고 묶거나, core 상한을 먼저 올려 배포한 뒤에 늘린다(상한을 넘기면 옛 core 가 hello 를 통째로 거절한다).
+- 함정: 옛 relay 는 FilesOp 스키마에 없는 op 가 든 files 명령을 통째로 버린다(답 없음 → core 가 DOCS_WAIT_MS 기다림). 그래서 hub.files 가 caps 를 먼저 본다 — 새 op 를 더할 때마다 caps 확인이 필요하다.
+- 함정: /tmp/claude-501 에는 scratchpad 말고도 Claude Code 가 쓰는 폴더(`-private-tmp-…`·`-private-var-folders-…` 작업 출력)가 있다 — 범위는 사용자 결정대로 /tmp/claude-<uid>/ 전체. 비밀 이름 막기가 유일한 내용 거름이다.
+- 함정: 스크래치 그림은 files/raw 로 받는다(바로 보기 files/view 는 스크래치를 안 받음). raw 는 svg 를 octet-stream 으로 주므로 답 글 그림에서 svg 는 뺐다(레포 svg 그림도 같은 까닭으로 원본 길에서는 안 그려질 것 — 가설, 확인 안 함).
+- 파일 탭 주소의 절대 경로는 `…/files//tmp/claude-501/…`(빈 첫 조각)로 오가고 parseHash 가 그대로 되돌린다(files-tab.test). 이 꼴의 주소는 FilesTab 이 ScratchPane(트리 없음)으로 그린다.
+- 측정: 이 맥 실제 /tmp/claude-501 에서 relay answerFiles 를 직접 불러 봤다 — `/tmp/…`·`/private/tmp/…` 꼴 모두 ok, 같은 폴더 `.env` denied, `/tmp/claude-502/…` denied, 없는 파일 missing(시험 파일은 지움). 운영 relay·core 는 건드리지 않았다.

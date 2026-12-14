@@ -1,6 +1,6 @@
 // 파일 탭 마크다운·뷰어의 순수 계산(옛 docs-model.ts 에서 옮겨 다듬음 — O-24).
 // 주소 바꾸기는 레포 안 상대 경로만(relPathShape), `.git` 안·비밀 이름 파일은 링크로 만들지 않는다.
-import { extOf, FILES_CSV_COLS, FILES_CSV_ROWS, inGitDir, isSecretFile, relPathShape } from "@otto/shared/files";
+import { extOf, FILES_CSV_COLS, FILES_CSV_ROWS, inGitDir, isSecretFile, relPathShape, scratchPathShape, scratchSecret } from "@otto/shared/files";
 
 export const baseOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
@@ -26,9 +26,16 @@ export function resolveRelative(src: string, docPath: string): string | null {
   return out.length ? out.join("/") : null;
 }
 
-/** 파일 탭으로 열어도 되는 레포 경로(모양·.git 밖·비밀 이름 아님) */
+/**
+ * 파일 탭으로 열어도 되는 레포 경로(모양·.git 밖·비밀 이름 아님).
+ * 스크래치 문서(/tmp/claude-<uid>/…, O-50) 안 상대 주소는 절대 경로로 풀리므로 같은 스크래치 폴더 안이고 비밀 이름이 아니면 그대로 받는다.
+ */
 export function repoTarget(p: string | null): string | null {
   if (!p) return null;
+  if (p.startsWith("/")) {
+    const sc = scratchPathShape(p);
+    return sc.ok && !scratchSecret(sc.parts) ? p : null;
+  }
   const sh = relPathShape(p);
   if (!sh.ok || inGitDir(sh.parts) || isSecretFile(p)) return null;
   return p;

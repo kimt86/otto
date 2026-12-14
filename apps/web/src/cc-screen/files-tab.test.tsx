@@ -117,3 +117,30 @@ describe("파일 탭 첫 그림", () => {
     expect(html).toContain('aria-label="목록 새로 읽기"');
   });
 });
+
+describe("스크래치 파일(O-50)", () => {
+  const SC = "/tmp/claude-501/s/156517034720/scratchpad";
+  const raw = (p: string, dl = false) => `/api/cc/sessions/mbp/s1/files/raw?path=${encodeURIComponent(p)}${dl ? "&amp;download=1" : ""}`;
+  it("트리 없이 그 파일 하나: 그림은 원본 길(절대 경로), 머리 줄 「스크래치(읽기만)」, 새 창 없음", () => {
+    const html = renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/deep7-v2.jpg`} />);
+    expect(html).not.toContain('aria-label="파일 이름 찾기"');
+    expect(html).toContain("레포 목록");
+    expect(html).toContain(`src="${raw(`${SC}/deep7-v2.jpg`)}"`);
+    expect(html).toContain("스크래치(읽기만) · 그림");
+    expect(html).not.toContain(">새 창<");
+  });
+  it("HTML·SVG 는 원문(글), 소리·영상은 내려받기만, PDF 는 새 탭·내려받기", () => {
+    expect(renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/a.html`} />)).toContain("스크래치(읽기만) · 글");
+    expect(renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/a.html`} />)).not.toContain("<iframe");
+    const mp4 = renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/a.mp4`} />);
+    expect(mp4).toContain("스크래치(읽기만) · 이진");
+    expect(mp4).not.toContain("<video");
+    expect(mp4).toContain(raw(`${SC}/a.mp4`, true));
+    expect(renderToStaticMarkup(<FilesTab host="mbp" sessionId="s1" path={`${SC}/r.pdf`} />)).toContain("새 탭에서 열기");
+  });
+  it("주소: …/files//tmp/claude-501/… 이 절대 경로로 돌아온다", async () => {
+    const { parseHash, filesHash } = await import("../nav.ts");
+    const h = filesHash("mbp", "s1", `${SC}/report.md`, 4);
+    expect(parseHash(h)).toEqual({ route: { view: "session", host: "mbp", sessionId: "s1", file: `${SC}/report.md`, line: 4 }, canonical: null });
+  });
+});

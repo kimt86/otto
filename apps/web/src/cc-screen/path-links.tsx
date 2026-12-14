@@ -4,10 +4,11 @@
 // 비밀 이름 파일(.env·키 등 — 자동 흐름 규칙, 명세 4.3)은 링크로 만들지 않는다.
 // 누르면 relay 에 「이 경로가 레포의 어느 파일인가」를 묻는다(POST …/files/resolve — 레포 뿌리 기준·비밀 이름·git 밖 제외). 웹은 레포 뿌리를 모르기 때문.
 // 못 풀면(오프라인·옛 relay) 세션 폴더 기준 추정 주소(href)로 그대로 간다.
+// Claude Code 스크래치 폴더(/tmp/claude-<uid>/…, O-50) 파일도 링크다: 묻지 않고 파일 탭 주소에 절대 경로 그대로(…/files//tmp/claude-501/…) — 파일 탭이 읽기만 하는 보기로 연다.
 // 답 글은 remark 플러그인으로(코드 블록·이미 링크인 것은 건드리지 않고, 인라인 코드는 글 전체가 경로일 때만), 도구 줄은 PathLink 로.
 import { createContext, useContext, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { isSecretName } from "@otto/shared/cc-docs";
-import { isSecretFile } from "@otto/shared/files";
+import { isSecretFile, scratchPathShape, scratchSecret } from "@otto/shared/files";
 import { filesHash } from "../nav.ts";
 import { toast } from "../ui/index.ts";
 import { filesApi } from "./files-api.ts";
@@ -57,6 +58,16 @@ export function pathTarget(raw: string, cwd: string | null): string | null {
   return parts.join("/");
 }
 
+/** 경로 글 → 스크래치 파일 절대 경로(O-50). 스크래치 꼴이 아니거나 비밀 이름이면 null */
+export function scratchTarget(raw: string): string | null {
+  const p = raw.trim().replace(LINE_TAIL, "");
+  if (/\s/.test(p)) return null;
+  const shape = scratchPathShape(p);
+  if (!shape.ok || scratchSecret(shape.parts)) return null;
+  if (!/\.[A-Za-z0-9]+$/.test(shape.parts.at(-1)!)) return null;
+  return p;
+}
+
 /** 끝의 줄 번호(`:12`·`:12:3`·`#L12`) */
 export function lineOf(raw: string): number | undefined {
   const m = /(?::(\d+)(?::\d+)?|#L(\d+)(?:-L?\d+)?)$/.exec(raw.trim());
@@ -66,12 +77,14 @@ export function lineOf(raw: string): number | undefined {
 
 /** 경로 글 → 파일 탭 주소(추정 — 세션 폴더 기준). 링크로 못 바꾸면 null */
 export function pathHref(ctx: PathCtx, raw: string): string | null {
-  const rel = pathTarget(raw, ctx.cwd);
+  const rel = pathTarget(raw, ctx.cwd) ?? scratchTarget(raw);
   return rel === null ? null : filesHash(ctx.host, ctx.sessionId, rel, lineOf(raw));
 }
 
 /** 링크 누름: relay 에 레포 파일을 물어 그 주소로. 못 물으면 추정 주소(href) 그대로 */
 export function openPathLink(e: ReactMouseEvent | MouseEvent, ctx: PathCtx, raw: string): void {
+  // 스크래치 파일은 relay 에 묻지 않고 href(절대 경로 파일 탭 주소) 그대로 간다
+  if (pathTarget(raw, ctx.cwd) === null && scratchTarget(raw) !== null) return;
   const rel = pathTarget(raw, ctx.cwd);
   if (rel === null || !ctx.cwd || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
@@ -138,17 +151,17 @@ export function remarkSessionPaths(ctx: PathCtx) {
   return () => (tree: MdNode) => walk(tree);
 }
 
-/** 도구 줄의 경로(Read·Write·Edit 요약): 세션 폴더 안이면 파일 탭 링크, 아니면 글 그대로 */
+/** 도구 줄의 경로(Read·Write·Edit 요약): 세션 폴더 안·스크래치 파일이면 파일 탭 링크, 아니면 글 그대로 */
 export function PathLink({ path, className, children }: { path: string; className?: string; children?: ReactNode }) {
   const ctx = useContext(SessionPathContext);
-  const rel = ctx ? pathTarget(path, ctx.cwd) : null;
+  const rel = ctx ? (pathTarget(path, ctx.cwd) ?? scratchTarget(path)) : null;
   const href = ctx ? pathHref(ctx, path) : null;
   if (!ctx || rel === null || href === null) return <span className={className}>{children ?? path}</span>;
   return (
     <a
       className={`${className ?? ""} ccs-pathlink`}
       href={href}
-      title={`파일 탭에서 열기 — ${rel}`}
+      title={rel.startsWith("/") ? `스크래치 파일 보기(읽기만) — ${rel}` : `파일 탭에서 열기 — ${rel}`}
       onClick={(e) => {
         e.stopPropagation();
         openPathLink(e, ctx, path);

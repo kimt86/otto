@@ -1,6 +1,9 @@
 // 파일 탭의 Hub 몫(O-24, 명세 docs/ref/teo-files-tab.md 2·4·5·6절): 경로 모양 검사 → relay(files 명령) → 모양 다시 검사 → 감사·스트리밍.
 // 세션 폴더는 core 가 아는 cwd(웹 값 아님). relay 는 같은 모양 검사와 실제 경로 검사를 한 번 더 한다(두 곳 검사 — 10절).
 // 비밀 이름 파일(isSecretFile): 사람이 파일 탭에서 직접 열면 열리되 응답은 no-store, 감사 files.secret.read(경로만). 자동 흐름(열쇠 보기·대화 글 경로)에서는 막는다.
+// 스크래치 파일(O-50): Claude Code 스크래치 폴더(/tmp/claude-<uid>/)의 절대 경로는 file()·open({ scratch: true })(원본 길)에서만 받는다 — 읽기만.
+//   모양(scratchPathShape)·비밀 이름(사람이 열어도 막음)을 여기서 보고 relay(scratch.read·scratch.raw, caps files.scratch)가 uid·실제 경로를 다시 본다.
+//   자동 흐름(열쇠 보기)·바로 보기·편집·목록·찾기·경로 풀기에는 스크래치가 없다. 감사 files.scratch.read(경로만 — 같은 경로·길은 10분에 한 줄).
 // HTML 글자 편집: 글 조각 표(html-text.ts — relay 와 같은 함수)로 받은 old 를 맞춰 보고 소스 범위 편집으로 바꿔 relay 에 보낸다. 저장되면 감사 file.edited(경로·바뀐 곳 수·크기만).
 import { createHash } from "node:crypto";
 import {
@@ -13,6 +16,8 @@ import {
   isSecretFile,
   queryShape,
   relPathShape,
+  scratchPathShape,
+  scratchSecret,
   type FilesOp,
   type FilesResult,
 } from "@otto/shared";
@@ -37,6 +42,10 @@ export type FilesFail =
 type Ok<T> = { ok: true; v: T };
 type Out<T> = Ok<T> | ({ ok: false } & FilesFail);
 const fail = (f: FilesFail): { ok: false } & FilesFail => ({ ok: false, ...f });
+
+/** 같은 스크래치 경로·길의 감사를 다시 남기지 않는 시간(답 글 그림이 화면을 다시 그릴 때마다 한 줄씩 쌓이지 않게) */
+export const SCRATCH_AUDIT_QUIET_MS = 10 * 60_000;
+const SCRATCH_AUDIT_KEEP = 500;
 
 export const TOO_LARGE_MESSAGE = "20MB가 넘는 파일은 OTTO에서 받을 수 없습니다. 장비에서 여세요.";
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -73,6 +82,27 @@ export class FilesService {
     const p = (FilesResultOf[op.op] as unknown as { safeParse(x: unknown): { success: boolean; data?: unknown } }).safeParse(r.r);
     if (!p.success) return fail({ fail: "error", message: "장비의 답 모양이 맞지 않습니다" });
     return { ok: true, v: p.data as FilesResult<K> };
+  }
+
+  private readonly scratchSeen = new Map<string, number>();
+  /** 스크래치 읽기 감사(경로만, 내용은 남기지 않는다) */
+  private scratchRead(host: string, sessionId: string, path: string, via: "file" | "raw" | "download"): void {
+    const k = `${host}/${sessionId}\n${via}\n${path}`;
+    const now = Date.now();
+    const at = this.scratchSeen.get(k);
+    if (at !== undefined && now - at < SCRATCH_AUDIT_QUIET_MS) return;
+    this.scratchSeen.delete(k);
+    this.scratchSeen.set(k, now);
+    while (this.scratchSeen.size > SCRATCH_AUDIT_KEEP) this.scratchSeen.delete(this.scratchSeen.keys().next().value!);
+    this.o.repo.audit("me", "files.scratch.read", `${host}/${sessionId}`, { path, via });
+  }
+
+  /** 스크래치 경로 검사(모양·비밀 이름). 스크래치 꼴이 아니면 null */
+  private scratchShape(path: string): FilesFail | null {
+    const shape = scratchPathShape(path);
+    if (!shape.ok) return { fail: "bad", message: shape.reason };
+    if (scratchSecret(shape.parts)) return { fail: "forbidden", message: "비밀값이 들 수 있는 이름이라 스크래치 폴더에서는 열지 않습니다" };
+    return null;
   }
 
   private secretRead(host: string, sessionId: string, path: string, via: string): void {
@@ -114,6 +144,7 @@ export class FilesService {
   }
 
   async file(host: string, sessionId: string, path: string) {
+    if (path.startsWith("/")) return this.scratchFile(host, sessionId, path);
     const bad = this.fileShape(path);
     if (bad) return fail(bad);
     const c = this.cwd(host, sessionId);
@@ -127,19 +158,38 @@ export class FilesService {
     return { ok: true as const, v: { path, text: r.v.text, size: r.v.size, mtime: r.v.mtime, truncated: r.v.truncated }, secret };
   }
 
+  /** 스크래치 파일 글 읽기(O-50) */
+  private async scratchFile(host: string, sessionId: string, path: string) {
+    const bad = this.scratchShape(path);
+    if (bad) return fail(bad);
+    const c = this.cwd(host, sessionId);
+    if (!c.ok) return c;
+    const r = await this.ask(host, c.v, { op: "scratch.read", path });
+    if (!r.ok) return r;
+    if (r.v.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다 — 스크래치 폴더는 지워질 수 있습니다" });
+    if (r.v.status === "denied") return fail({ fail: "forbidden", message: r.v.reason });
+    this.scratchRead(host, sessionId, path, "file");
+    return { ok: true as const, v: { path, text: r.v.text, size: r.v.size, mtime: r.v.mtime, truncated: r.v.truncated }, secret: false };
+  }
+
   /**
    * 원본 바이트 조각을 차례로 받는다(start 부터 end 까지, end 포함). 첫 조각을 받은 뒤에 크기·시각을 알려 주고, 나머지는 pull 로.
    * auto: 자동 흐름(열쇠 보기) — relay 가 비밀 이름·git 밖 파일을 막는다. 크기·시각이 조각 사이에 바뀌면 끊는다.
+   * scratch: 원본 길(files/raw)만 — 스크래치 절대 경로(O-50)를 받는다. auto 와 함께는 받지 않는다. 감사는 부르는 쪽(noteScratch).
    */
-  async open(host: string, sessionId: string, path: string, o: { auto?: boolean; start?: number; max?: number } = {}) {
-    const bad = this.fileShape(path);
+  async open(host: string, sessionId: string, path: string, o: { auto?: boolean; start?: number; max?: number; scratch?: boolean } = {}) {
+    const scratch = !!o.scratch && !o.auto && path.startsWith("/");
+    const bad = scratch ? this.scratchShape(path) : this.fileShape(path);
     if (bad) return fail(bad);
     if (o.auto && isSecretFile(path)) return fail({ fail: "forbidden", message: "비밀값이 들 수 있는 파일이라 이 길로는 열지 않습니다" });
     const c = this.cwd(host, sessionId);
     if (!c.ok) return c;
     const cwd = c.v;
     const start = o.start ?? 0;
-    const first = await this.ask(host, cwd, { op: "raw", path, offset: start, ...(o.auto ? { auto: true } : {}) });
+    type RawK = "raw" | "scratch.raw";
+    const rawOp = (offset: number): Extract<FilesOp, { op: RawK }> =>
+      scratch ? { op: "scratch.raw", path, offset } : { op: "raw", path, offset, ...(o.auto ? { auto: true } : {}) };
+    const first = await this.ask<RawK>(host, cwd, rawOp(start));
     if (!first.ok) return first;
     const f = first.v;
     if (f.status === "missing") return fail({ fail: "missing", message: "파일을 찾을 수 없습니다 — 지워졌거나 옮겨졌을 수 있습니다" });
@@ -155,7 +205,7 @@ export class FilesService {
       let at = start + firstChunk.length;
       let done = firstDone;
       while (!done) {
-        const r = await ask(host, cwd, { op: "raw", path, offset: at, ...(o.auto ? { auto: true } : {}) });
+        const r = await ask<RawK>(host, cwd, rawOp(at));
         if (!r.ok || r.v.status !== "ok") throw new Error("다음 조각을 받지 못함");
         if (r.v.size !== size || r.v.mtime !== mtime) throw new Error("받는 도중 파일이 바뀜");
         const b = Buffer.from(r.v.chunk, "base64");
@@ -166,8 +216,8 @@ export class FilesService {
       }
       if (at !== size) throw new Error("크기가 맞지 않음");
     }
-    const secret = isSecretFile(path);
-    return { ok: true as const, v: { size, mtime, chunks, secret } };
+    const secret = !scratch && isSecretFile(path);
+    return { ok: true as const, v: { size, mtime, chunks, secret, scratch } };
   }
 
   /** 파일 전체(편집용 — 5MB 까지) */
@@ -228,6 +278,11 @@ export class FilesService {
     const r = await this.ask(host, c.v, { op: "resolve", paths });
     if (!r.ok) return r;
     return { ok: true as const, v: { files: r.v.files.filter((f) => !isSecretFile(f.path)) } };
+  }
+
+  /** 스크래치 원본을 받았을 때(감사만 — 경로만) */
+  noteScratch(host: string, sessionId: string, path: string, via: "raw" | "download"): void {
+    this.scratchRead(host, sessionId, path, via);
   }
 
   /** 비밀 파일 원본·보기를 사람이 열었을 때(감사만) */

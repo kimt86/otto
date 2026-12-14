@@ -5,6 +5,7 @@
 //   GET  …/files/find?q=              이름 찾기                            400
 //   GET  …/files/file?path=           글 읽기(앞 256KB)                     404 · 403
 //   GET  …/files/raw?path=&download=1 원본 바이트(20MB)                     413 · 404 · 403
+//     file·raw 의 path 는 Claude Code 스크래치 절대 경로(/tmp/claude-<uid>/…)도 받는다(O-50 — 읽기만, 비밀 이름 403, 옛 relay 409 old_relay)
 //   GET  …/files/view/<경로>          바로 보기(스크립트 없음, Range)       415 · 416 · 413
 //   POST …/files/view-token           보기 열쇠                            404
 //   GET  /v/<열쇠>/<경로>[?otto-edit=1] 열쇠 보기 / 편집 모드               404(열쇠 문제 모두)
@@ -258,9 +259,11 @@ export function filesRoutes(d: FilesRouteDeps): Hono {
     if (!t) return c.json({ error: "bad_request" }, 400);
     const path = c.req.query("path") ?? "";
     const download = c.req.query("download") === "1";
-    const r = await files.open(t.host, t.sessionId, path);
+    // 원본 길만 스크래치 절대 경로(O-50)를 받는다 — 바로 보기·열쇠 보기는 받지 않는다
+    const r = await files.open(t.host, t.sessionId, path, { scratch: true });
     if (!r.ok) return out(c, r);
     if (r.v.secret) files.noteSecret(t.host, t.sessionId, path, download ? "download" : "raw");
+    if (r.v.scratch) files.noteScratch(t.host, t.sessionId, path, download ? "download" : "raw");
     return new Response(bodyOf(r.v, r.v.size, d.log), {
       status: 200,
       headers: {

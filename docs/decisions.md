@@ -485,3 +485,16 @@
 - 남긴 것: 세션 글 안의 인라인 링크(경로 「docs/record-drafts.md」 등, 높이 14~19)는 글줄 안 링크라 44 기준에서 뺀다(WCAG 2.5.8 의 inline 예외와 같은 판단). 심부름 줄과 그 ⋯(.errand__more)가 32×44 겹치는 것은 O-45 를 만든 세션에 알렸다.
 - 근거: scratchpad measure.mjs(보이는 누름 칸 처음·중간·끝 세 위치, 같은 층 안 쌍 겹침, 가로 넘침) 390×844·375×812 — 오늘·계획·기록·작업실·방·모든 세션·세션·들은 것·설정·알림함·도구에서 44 미만 0·겹침 0·가로 넘침 0(세션 인라인 링크 2개 뺌). 심부름은 겹침 6(위).
 - 되돌리기: 이 커밋 revert(데이터·주소 바뀜 없음).
+
+## O-50 세션 스크래치 파일 보기 — Claude Code 스크래치 폴더를 읽기만 연다 (2026-12-14 사용자)
+- 계기: 세션 답 글이 맥의 스크래치 경로(`/tmp/claude-501/s/…/scratchpad/deep7-v2.jpg`·`…/report.md`)를 자주 적는데, 파일 API 는 세션 레포 안만 열어 「그림 · … — 세션 폴더 밖 파일이라 여기서 못 열어요」였다. 사용자 질문 카드 답: 「넓혀, 다른 문서 파일도 볼수있게 해」.
+- 정한 것 1 — 범위: 레포 밖은 Claude Code 스크래치 폴더 하나 — 세션 장비의 `/tmp/claude-<uid>/`(맥 실제 경로 `/private/tmp/claude-<uid>/`), uid 는 relay 프로세스 자신의 uid. 그 밖(다른 uid·`/tmp/other`·홈)은 그대로 막는다.
+- 정한 것 2 — 읽기만: 글 읽기(files/file, 앞 256KB)와 원본(files/raw, 20MB·내려받기)만 절대 경로를 받는다. 목록·찾기·편집·경로 풀기·바로 보기(files/view)·열쇠 보기(/v/)는 받지 않는다(추천 기본값 — 스크래치 폴더 목록은 열지 않음. HTML 은 스크립트 칸 없이 원문 글로만, SVG 도 원문, 소리·영상은 내려받기만).
+- 정한 것 3 — 비밀 이름은 사람이 직접 열어도 막는다(레포보다 엄격): 마지막 이름 isSecretFile + 조각 어디든 isSecretName, relay 는 링크를 푼 실제 경로 조각으로 한 번 더.
+- 정한 것 4 — 두 곳 검사: core 는 모양(scratchPathShape — 접두 `/tmp|/private/tmp` + `claude-<숫자>` + 파일 조각, 빈 조각·`.`·`..`·역슬래시·제어 글자 없음)과 비밀 이름. relay(checkScratch)는 모양 → uid = 내 uid → 비밀 이름 → 뿌리(`/tmp/claude-<uid>` realpath)가 내 소유·폴더·그룹/남 쓰기 없음 → 파일 realpath 가 뿌리 안·보통 파일(밖을 가리키는 링크·폴더 링크는 거절) → 실제 경로 비밀 이름 → O_NOFOLLOW 로 연다. 세션 폴더(filesRoot)와 상관없이 답한다(홈 세션도 스크래치는 열림).
+- 정한 것 5 — 프로토콜: files 명령에 op `scratch.read`·`scratch.raw`(답 모양은 read·raw 와 같다), relay caps `files.scratch`. core 는 caps 가 없는 relay 에 보내지 않고 409 old_relay(옛 relay 는 모르는 op 가 든 명령을 통째로 버려 기다리다 끝나므로). 웹은 그림이면 「여기서 못 열어요(지워졌거나 장비 relay 가 옛 판)」, 파일 보기면 「relay 를 업데이트해야 합니다」.
+- 정한 것 6 — 감사: files.scratch.read {path, via: file|raw|download}(경로만, 내용 없음). 같은 세션·경로·길은 10분에 한 줄(답 글 그림이 화면을 다시 그릴 때마다 줄이 쌓이지 않게 — 추천 기본값).
+- 정한 것 7 — 웹(폰): 답 글 그림은 원본 길(`…/files/raw?path=/tmp/claude-501/…`)로 그리고, 누르면 지금처럼 새 탭 원본. 답 글·도구 줄의 스크래치 경로는 파일 탭 주소에 절대 경로 그대로(`…/files//tmp/claude-501/…`) — 파일 탭이 트리 없이 그 파일 하나를 기존 뷰어(그림·마크다운·표·JSON·글·PDF 새 탭)로 연다. 새 탭이 아니라 앱 안이라 iPhone PWA 에서 Access 쿠키·뒤로 가기가 그대로다. 스크래치 마크다운 안 상대 그림·링크는 같은 스크래치 폴더 안이면 따라간다.
+- 자리: packages/shared/src/files.ts(scratchPathShape·scratchSecret)·relay.ts(FilesOp·CAP_FILES_SCRATCH) · apps/relay/src/files.ts(checkScratch) · apps/core/src/cc/files.ts(scratchFile·open scratch·감사)·hub.ts(caps) · apps/core/src/api/files.ts(raw 만 scratch 허용) · apps/web/src/cc-screen/path-links.tsx·turn.tsx·files-tab.tsx·files-md-model.ts.
+- 함정: RELAY_CAPS 가 이것으로 20개(옛 core hello caps 상한)에 닿았다(NOTES).
+- 되돌리기: 커밋 revert(데이터·DB 바뀜 없음). core·relay·웹을 같이 되돌린다 — relay 만 옛 판이면 core 가 409 로 막고, core 만 옛 판이면 절대 경로가 400 이라 둘 다 「못 열어요」로 돌아간다.

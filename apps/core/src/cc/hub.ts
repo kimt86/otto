@@ -27,6 +27,7 @@ import {
   CAP_REPO_ROOT,
   CAP_SHELL_BIN,
   CAP_FILES_TAB,
+  CAP_FILES_SCRATCH,
   CORE_CAPS,
   isPdfFile,
   PDF_MIME,
@@ -351,6 +352,9 @@ export class RelayHub {
    */
   files(host: string, cwd: string, op: FilesOp): Promise<FilesReply> {
     if (this.conns.has(host) && !this.hasCap(host, CAP_FILES_TAB)) return Promise.resolve({ ok: false, oldRelay: true, error: `relay 를 업데이트해야 합니다(${host} relay 가 옛 버전이라 파일 탭을 모릅니다)` });
+    // 스크래치 파일(O-50): 옛 relay 는 모르는 op 가 든 files 명령을 통째로 버린다 — 보내지 않고 oldRelay
+    if ((op.op === "scratch.read" || op.op === "scratch.raw") && this.conns.has(host) && !this.hasCap(host, CAP_FILES_SCRATCH))
+      return Promise.resolve({ ok: false, oldRelay: true, error: `relay 를 업데이트해야 합니다(${host} relay 가 옛 버전이라 스크래치 파일을 모릅니다)` });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(host, `files:${cmdId}`, { t: "files", cmdId, cwd, op }, op.op === "edit" ? 30_000 : DOCS_WAIT_MS);
   }

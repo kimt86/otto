@@ -4,6 +4,9 @@ import {
   FILES_CHUNK,
   FILES_CHUNK_B64_MAX,
   candidateRel,
+  isScratchPath,
+  scratchPathShape,
+  scratchSecret,
   dirShape,
   directViewType,
   fileKindOf,
@@ -120,5 +123,22 @@ describe("relay files 메시지 모양", () => {
     expect(list({ name: "a", path: "a", type: "file", kind: "text" })).toBe(true);
     expect(list({ name: "a", path: "../a", type: "file" })).toBe(false);
     expect(list({ name: "a", path: "a", type: "link" })).toBe(false);
+  });
+});
+
+describe("스크래치 경로(O-50)", () => {
+  it("scratchPathShape: /tmp·/private/tmp 의 claude-<uid> 아래 파일만", () => {
+    expect(scratchPathShape("/tmp/claude-501/s/156517034720/scratchpad/deep7-v2.jpg")).toEqual({ ok: true, uid: 501, parts: ["s", "156517034720", "scratchpad", "deep7-v2.jpg"] });
+    expect(scratchPathShape("/private/tmp/claude-502/a.md")).toMatchObject({ ok: true, uid: 502 });
+    for (const p of ["/tmp/other/a.md", "/tmp/claude-/a.md", "/tmp/claude-abc/a.md", "/tmp/claude-501", "/tmp/claude-501/", "tmp/claude-501/a.md", "/var/tmp/claude-501/a.md", "/tmp/claude-501/../x", "/tmp/claude-501/a/./b", "/tmp/claude-501//a", "/tmp/claude-501/a\\b", "/tmp/claude-501/a\u0000b", `/tmp/claude-501/${"a".repeat(1000)}`, 3])
+      expect(scratchPathShape(p).ok, String(p)).toBe(false);
+    expect(isScratchPath("/tmp/claude-501/a.png")).toBe(true);
+  });
+  it("scratchSecret: 마지막 이름 isSecretFile + 조각 어디든 isSecretName", () => {
+    expect(scratchSecret(["s", ".env"])).toBe(true);
+    expect(scratchSecret(["s", "id_ed25519"])).toBe(true);
+    expect(scratchSecret([".netrc"])).toBe(true);
+    expect(scratchSecret(["credentials.json"])).toBe(true);
+    expect(scratchSecret(["s", "report.md"])).toBe(false);
   });
 });

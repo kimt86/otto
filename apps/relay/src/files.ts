@@ -9,6 +9,9 @@
 // 자동 흐름(auto — 열쇠 보기·대화 글 경로, 4.3): 비밀 이름 파일을 막고, git 레포면 git 이 보는 파일만(ls-files --cached --others --exclude-standard).
 // 편집(6.6): html·htm·일반 파일·5MB·UTF-8 → sha256 이 base 와 다르면 changed → 글 조각 표(html-text.ts, core 와 같은 함수)로 다시 검사 →
 //   같은 폴더에 임시 파일 O_EXCL + fsync → 권한·소유 맞춤 → 직전 sha256 한 번 더 → rename. 실패하면 임시 파일만 지운다. 하드 링크는 막지 않는다(rename).
+// 스크래치(O-50): scratch.read·scratch.raw 는 Claude Code 스크래치 폴더(/tmp/claude-<이 relay 의 uid>/)의 파일 하나를 읽기만 한다 — checkScratch.
+//   모양(scratchPathShape) → uid 가 이 프로세스 것 → 비밀 이름(사람이 열어도 막음) → 뿌리가 내 소유·남이 못 쓰는 폴더 → realpath 가 뿌리 안·보통 파일 → 실제 경로 비밀 이름 다시.
+//   세션 폴더(filesRoot)와 상관없이 답한다(세션 폴더가 홈이라 파일 탭이 닫힌 세션도 스크래치는 열린다). 목록·찾기·편집은 없다.
 // 기록(log)에는 내용·경로를 남기지 않는다(종류·길이만).
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -38,6 +41,8 @@ import {
   isSecretFile,
   isSecretName,
   relPathShape,
+  scratchPathShape,
+  scratchSecret,
   type FileEntry,
   type FileKind,
   type FilesList,
@@ -63,6 +68,10 @@ export interface FilesOptions {
   home?: string;
   /** 시험: rename 직전에 부름(충돌 흉내) */
   beforeRename?: () => Promise<void>;
+  /** 시험: 스크래치 뿌리의 부모(기본 /tmp — 「/tmp/claude-<uid>/x」 를 「<tmpDir>/claude-<uid>/x」 로 읽는다) */
+  tmpDir?: string;
+  /** 시험: 이 relay 의 uid(기본 process.getuid()) */
+  uid?: number;
 }
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
@@ -438,7 +447,12 @@ export async function findFiles(root: string, git: boolean, q: string, fresh: bo
 export async function readFileText(root: string, rel: string, o: FilesOptions = {}): Promise<FilesResult<"read">> {
   const c = await checkFile(root, rel);
   if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
-  const f = await openPlain(c.real);
+  return readTextAt(c.real, o);
+}
+
+/** 검사를 마친 실제 경로 → 앞 256KB 글 */
+async function readTextAt(real: string, o: FilesOptions): Promise<FilesResult<"read">> {
+  const f = await openPlain(real);
   if (!f.ok) return f.status === "missing" ? { status: "missing" } : { status: "denied", reason: f.reason };
   try {
     const max = o.readMax ?? FILES_READ_MAX;
@@ -454,7 +468,7 @@ export async function readFileText(root: string, rel: string, o: FilesOptions = 
       if (end - i < need) end = i;
     }
     // 형식 판정은 자른 끝(글자 경계)까지로 — 앞부분만 보던 판정이 잘린 글자를 깨진 UTF-8 로 보지 않게
-    const kind: FileKind = fileKindOf(path.basename(c.real), buf.subarray(0, Math.min(end, FILES_SNIFF_BYTES)));
+    const kind: FileKind = fileKindOf(path.basename(real), buf.subarray(0, Math.min(end, FILES_SNIFF_BYTES)));
     if (kind !== "text") return { status: "denied", reason: "글 파일이 아닙니다" };
     let text: string;
     try {
@@ -476,7 +490,12 @@ export async function readFileRaw(root: string, git: boolean, rel: string, offse
     const why = await autoBlocked(root, git, rel, toRel(root, c.real), o);
     if (why) return { status: "denied", reason: why };
   }
-  const f = await openPlain(c.real);
+  return readRawAt(c.real, offset, o);
+}
+
+/** 검사를 마친 실제 경로 → offset 부터 조각 하나 */
+async function readRawAt(real: string, offset: number, o: FilesOptions): Promise<FilesResult<"raw">> {
+  const f = await openPlain(real);
   if (!f.ok) return f.status === "missing" ? { status: "missing" } : { status: "denied", reason: f.reason };
   try {
     if (f.size > (o.rawMax ?? FILES_RAW_MAX)) return { status: "too-large", size: f.size };
@@ -486,6 +505,60 @@ export async function readFileRaw(root: string, git: boolean, rel: string, offse
   } finally {
     await f.fh.close().catch(() => {});
   }
+}
+
+// ── 스크래치 파일(O-50) ──
+const SCRATCH_SECRET = "비밀값이 들 수 있는 이름이라 스크래치 폴더에서는 열지 않습니다";
+
+/**
+ * 스크래치 파일 절대 경로 → 실제 파일(읽기만). 거절은 모두 denied(까닭만 — 경로는 남기지 않는다).
+ * 뿌리: <tmpDir>/claude-<uid> 의 realpath(맥은 /private/tmp/claude-<uid>). 내 소유·폴더·그룹과 남이 쓸 수 없어야 한다(남이 먼저 만든 폴더면 열지 않음).
+ * 파일: realpath 가 뿌리 안·보통 파일이어야 한다(링크는 뿌리 안을 가리키면 따라가고, 밖이면 거절). 실제 경로 조각의 비밀 이름도 본다.
+ */
+export async function checkScratch(abs: string, o: FilesOptions = {}): Promise<Checked> {
+  const shape = scratchPathShape(abs);
+  if (!shape.ok) return { ok: false, status: "denied", reason: shape.reason };
+  const uid = o.uid ?? process.getuid?.() ?? -1;
+  if (shape.uid !== uid) return { ok: false, status: "denied", reason: "이 장비 사용자의 스크래치 폴더가 아닙니다" };
+  if (scratchSecret(shape.parts)) return { ok: false, status: "denied", reason: SCRATCH_SECRET };
+  let root: string;
+  try {
+    root = await realpath(path.join(o.tmpDir ?? "/tmp", `claude-${uid}`));
+    const st = await lstat(root);
+    if (!st.isDirectory() || st.uid !== uid || (st.mode & 0o022) !== 0) return { ok: false, status: "denied", reason: "스크래치 폴더의 소유·권한이 맞지 않아 열지 않습니다" };
+  } catch (e) {
+    return code(e) === "ENOENT" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: "스크래치 폴더를 읽지 못했습니다" };
+  }
+  const want = path.join(root, ...shape.parts);
+  let real: string;
+  try {
+    real = await realpath(want);
+  } catch (e) {
+    const c = code(e);
+    return c === "ENOENT" || c === "ENOTDIR" ? { ok: false, status: "missing" } : { ok: false, status: "denied", reason: "파일을 읽지 못했습니다" };
+  }
+  if (real === root || !inside(real, root)) return { ok: false, status: "denied", reason: "스크래치 폴더 밖을 가리키는 링크라 열지 않습니다" };
+  const realParts = path.relative(root, real).split(path.sep);
+  if (scratchSecret(realParts)) return { ok: false, status: "denied", reason: SCRATCH_SECRET };
+  try {
+    const st = await stat(real);
+    if (!st.isFile()) return { ok: false, status: "denied", reason: st.isDirectory() ? "폴더입니다" : "보통 파일이 아닙니다" };
+  } catch {
+    return { ok: false, status: "missing" };
+  }
+  return { ok: true, real, abs: want, parts: shape.parts };
+}
+
+export async function readScratchText(abs: string, o: FilesOptions = {}): Promise<FilesResult<"scratch.read">> {
+  const c = await checkScratch(abs, o);
+  if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
+  return readTextAt(c.real, o);
+}
+
+export async function readScratchRaw(abs: string, offset: number, o: FilesOptions = {}): Promise<FilesResult<"scratch.raw">> {
+  const c = await checkScratch(abs, o);
+  if (!c.ok) return c.status === "missing" ? { status: "missing" } : { status: "denied", reason: c.reason };
+  return readRawAt(c.real, offset, o);
 }
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -579,6 +652,9 @@ export type FilesReply = { t: "files.result"; cmdId: string; ok: boolean; r?: un
 export async function answerFiles(m: FilesCommand, log: (s: string) => void = () => {}, o: FilesOptions = {}): Promise<FilesReply> {
   const ok = (r: unknown): FilesReply => ({ t: "files.result", cmdId: m.cmdId, ok: true, r });
   try {
+    // 스크래치(O-50)는 세션 폴더와 상관없이 그 파일 하나만 본다
+    if (m.op.op === "scratch.read") return ok(await readScratchText(m.op.path, o));
+    if (m.op.op === "scratch.raw") return ok(await readScratchRaw(m.op.path, m.op.offset, o));
     const root = await filesRoot(m.cwd, o);
     if (!root.ok) {
       if ("denied" in root) return ok(m.op.op === "resolve" ? { status: "ok", files: [] } : { status: "denied", reason: root.denied });
@@ -602,6 +678,8 @@ export async function answerFiles(m: FilesCommand, log: (s: string) => void = ()
       }
       case "resolve":
         return ok(await resolvePaths(root.root, root.git, op.paths, o));
+      default:
+        return { t: "files.result", cmdId: m.cmdId, ok: false, error: "모르는 파일 명령입니다" };
     }
   } catch (e) {
     const why = (e instanceof Error ? e.message : String(e)).slice(0, 200);

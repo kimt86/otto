@@ -171,6 +171,80 @@ describe("원본(raw)", () => {
   });
 });
 
+describe("스크래치 파일(O-50)", () => {
+  const SC = "/tmp/claude-501/s/156517034720/scratchpad";
+  const CAPS2 = [...CAPS, "files.scratch"];
+  const q = (p: string) => encodeURIComponent(p);
+
+  it("글 읽기·원본: scratch.read·scratch.raw 로 묻고, 감사 files.scratch.read(경로만, 같은 경로·길은 한 줄)", async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const got = await relay((op) => {
+      if (op.op === "scratch.read") return { status: "ok", text: "# 보고", size: 8, mtime: MT, truncated: false, kind: "text" };
+      if (op.op === "scratch.raw") return { status: "ok", chunk: png.subarray(op.offset).toString("base64"), size: png.length, mtime: MT, done: true };
+      return undefined;
+    }, CAPS2);
+    const f = await app().request(`${B}/file?path=${q(`${SC}/report.md`)}`);
+    expect(f.status).toBe(200);
+    expect(await f.json()).toMatchObject({ path: `${SC}/report.md`, text: "# 보고" });
+    for (let i = 0; i < 2; i++) {
+      const r = await app().request(`${B}/raw?path=${q(`${SC}/deep7-v2.png`)}`);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe("image/png");
+      expect(Buffer.from(await r.arrayBuffer()).equals(png)).toBe(true);
+    }
+    expect(got.map((m) => m.op)).toEqual([
+      { op: "scratch.read", path: `${SC}/report.md` },
+      { op: "scratch.raw", path: `${SC}/deep7-v2.png`, offset: 0 },
+      { op: "scratch.raw", path: `${SC}/deep7-v2.png`, offset: 0 },
+    ]);
+    const rows = repo.db.prepare("SELECT action, detail FROM audit_log WHERE action != 'relay.connected'").all() as { action: string; detail: string }[];
+    expect(rows).toEqual([
+      { action: "files.scratch.read", detail: JSON.stringify({ path: `${SC}/report.md`, via: "file" }) },
+      { action: "files.scratch.read", detail: JSON.stringify({ path: `${SC}/deep7-v2.png`, via: "raw" }) },
+    ]);
+  });
+
+  it("모양·비밀 이름은 relay 에 묻지 않고 거절: 스크래치 밖·.. 400, 비밀 이름 403(사람이 열어도)", async () => {
+    const got = await relay(() => ({ status: "missing" }), CAPS2);
+    for (const p of ["/tmp/other/a.md", "/etc/passwd", `/tmp/claude-501/../x.md`, `${SC}/../../a.md`, "/tmp/claude-501/", "/tmp/claude-abc/a.md", `${SC}//a.md`]) {
+      expect((await app().request(`${B}/file?path=${q(p)}`)).status, p).toBe(400);
+      expect((await app().request(`${B}/raw?path=${q(p)}`)).status, p).toBe(400);
+    }
+    for (const p of [`${SC}/.env`, `${SC}/id_rsa`, `${SC}/server.pem`, `${SC}/credentials.json`, `${SC}/.aws/config.txt`.replace(".aws", ".netrc")]) {
+      expect((await app().request(`${B}/file?path=${q(p)}`)).status, p).toBe(403);
+      expect((await app().request(`${B}/raw?path=${q(p)}&download=1`)).status, p).toBe(403);
+    }
+    expect(got).toHaveLength(0);
+  });
+
+  it("바로 보기·열쇠 보기·편집·목록은 스크래치를 받지 않는다", async () => {
+    const got = await relay(() => ({ status: "missing" }), CAPS2);
+    expect((await app().request(`${B}/view//tmp/claude-501/s/1/a.png`)).status).toBe(400);
+    expect((await app().request(`${B}?dir=${q(SC)}`)).status).toBe(400);
+    expect((await app().request(`${B}/edit-map?path=${q(`${SC}/a.html`)}`)).status).toBe(400);
+    expect(got).toHaveLength(0);
+  });
+
+  it("옛 relay(files.scratch 없음): 묻지 않고 409 old_relay — 웹은 「못 열어요」 줄", async () => {
+    const got = await relay(() => ({ status: "missing" }));
+    const res = await app().request(`${B}/raw?path=${q(`${SC}/a.png`)}`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "old_relay" });
+    expect((await app().request(`${B}/file?path=${q(`${SC}/a.md`)}`)).status).toBe(409);
+    expect(got).toHaveLength(0);
+  });
+
+  it("relay 의 거절·없음은 403·404", async () => {
+    await relay((op) => (op.op === "scratch.read" ? { status: "denied", reason: "스크래치 폴더 밖을 가리키는 링크라 열지 않습니다" } : op.op === "scratch.raw" ? { status: "missing" } : undefined), CAPS2);
+    const d = await app().request(`${B}/file?path=${q(`${SC}/link.md`)}`);
+    expect(d.status).toBe(403);
+    expect(await d.json()).toMatchObject({ message: "스크래치 폴더 밖을 가리키는 링크라 열지 않습니다" });
+    expect((await app().request(`${B}/raw?path=${q(`${SC}/gone.png`)}`)).status).toBe(404);
+    const rows = repo.db.prepare("SELECT action FROM audit_log WHERE action = 'files.scratch.read'").all();
+    expect(rows).toHaveLength(0);
+  });
+});
+
 describe("바로 보기(files/view)", () => {
   it("CSP(스크립트 없음·그 세션 view 아래만)·공통 머리·Range 206·416", async () => {
     const data = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'></svg>");

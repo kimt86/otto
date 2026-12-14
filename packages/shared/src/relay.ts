@@ -17,6 +17,7 @@
 //   core → commands → relay → commands.result     : 세션 폴더 기준 장비의 슬래시 명령·스킬 목록(CmdItem, cc-commands.ts). 이름·설명·인자 안내만 — 본문은 보내지 않는다(relay caps cc.commands 일 때만)
 //   core → docs.dir / docs.read → relay → *.result : OTTO 도구 cc_list_files·cc_read_file 의 레포 읽기(git 이 보는 파일만·비밀 이름 뺌, cc-docs.ts). 옛 문서 탭의 docs.list·docs.raw·docs.write 는 O-24 에서 지웠다
 //   core → files → relay → files.result : 세션 화면 파일 탭(O-24, files.ts) — list·find·read·raw·edit·resolve(relay caps files.tab 일 때만)
+//     + scratch.read·scratch.raw(O-50 — Claude Code 스크래치 폴더 파일 읽기만, relay caps files.scratch 일 때만)
 //   session.start 에서 신뢰 질문이 뜨면(relay caps cc.trust) relay 는 탭을 둔 채 session.start.result(ok=false + trust)로 알린다(cc-trust.ts).
 //   core → model.set → relay → model.result : 코드 세션 모델을 그 세션만 바꾼다(/model 선택 창에서 고르고 s — cc-model.ts, relay caps cc.model 일 때만, 11-10)
 //   core → effort.set → relay → effort.result : 코드 세션 effort 를 그 세션만 바꾼다(/effort 슬라이더에서 고르고 s — cc-effort.ts, relay caps cc.effort 일 때만, 11-12)
@@ -41,7 +42,7 @@ import type { TokenRecord } from "./cc-tokens.ts";
 import { TRUST_COUNT_MAX, TRUST_ID_RE, TRUST_OUTCOMES, TRUST_SETTINGS_FILES, type TrustAsk, type TrustSpot } from "./cc-trust.ts";
 import { MEMO_LIST_MAX, MEMO_MAX, MemoItemSchema, MemoName } from "./cc-memo.ts";
 import { DOC_PATH_MAX, DOC_READ_MAX, FILE_DIR_MAX, FILE_NAME_MAX, type DirEntry } from "./cc-docs.ts";
-import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_RAW_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, relPathShape, type FileEntry } from "./files.ts";
+import { EDIT_MAX, EDIT_TEXT_MAX, FILES_CHUNK_B64_MAX, FILES_DIR_MAX, FILES_FIND_MAX, FILES_NAME_MAX, FILES_PATH_MAX, FILES_QUERY_MAX, FILES_RAW_MAX, FILES_READ_MAX, RESOLVE_MAX, RESOLVE_PATH_MAX, relPathShape, scratchPathShape, type FileEntry } from "./files.ts";
 
 export const RELAY_PROTOCOL = 1;
 
@@ -243,6 +244,12 @@ export const CAP_TRUST = "cc.trust";
  */
 export const CAP_FILES_TAB = "files.tab";
 /**
+ * 스크래치 파일 읽기(O-50, 2026-12-14): files 명령의 scratch.read·scratch.raw(Claude Code 스크래치 폴더 /tmp/claude-<uid>/ 의 파일, 읽기만)를 아는 relay.
+ * core 는 이 caps 가 없으면 보내지 않는다(옛 relay 는 모르는 op 가 든 files 명령을 통째로 버려 기다리다 끝난다) — 웹은 「못 열어요」 줄.
+ * 이것으로 RELAY_CAPS 가 옛 core 의 hello caps 상한 20 에 닿았다 — 다음 기능은 caps 를 늘리지 말고 묶거나 core 상한부터 올린다(NOTES).
+ */
+export const CAP_FILES_SCRATCH = "files.scratch";
+/**
  * 프로젝트 대표 이미지 찾기(docs.icon → docs.icon.result, 2026-12-03 리디자인 7 — 규칙은 cc-icon.ts)를 아는 relay.
  * core 는 이 caps 가 있을 때만 docs.icon 을 보낸다(없으면 웹은 이미지 없이 그린다).
  */
@@ -324,6 +331,8 @@ void dirEntrySame;
 // ── 파일 탭(O-24, files.ts) ──
 /** 레포 상대 경로(모양 검사 — 장비 답도 같은 규칙으로 다시 본다) */
 const FileRel = z.string().min(1).max(FILES_PATH_MAX).refine((p) => relPathShape(p).ok);
+/** 스크래치 파일 절대 경로(O-50 — 모양만, uid·실제 경로는 relay 가 본다) */
+const ScratchAbs = z.string().min(1).max(FILES_PATH_MAX).refine((p) => scratchPathShape(p).ok);
 const Iso = z.string().max(40);
 const B64 = z.string().max(FILES_CHUNK_B64_MAX).regex(/^[A-Za-z0-9+/]*={0,2}$/);
 /** core → relay 파일 명령 하나. fresh: 색인 캐시를 비우고 다시 훑기. auto: 사람이 직접 누른 것이 아닌 자동 흐름(열쇠 보기 — 비밀 이름 막기 + git 이 보는 파일만) */
@@ -339,6 +348,9 @@ export const FilesOp = z.discriminatedUnion("op", [
     baseSha256: Sha256,
     edits: z.array(z.object({ start: z.number().int().nonnegative(), end: z.number().int().nonnegative(), text: z.string().max(EDIT_TEXT_MAX * 8) })).min(1).max(EDIT_MAX),
   }),
+  /** 스크래치 파일 글 읽기·원본(O-50, relay caps files.scratch 일 때만). 답 모양은 read·raw 와 같다 */
+  z.object({ op: z.literal("scratch.read"), path: ScratchAbs }),
+  z.object({ op: z.literal("scratch.raw"), path: ScratchAbs, offset: z.number().int().nonnegative().max(FILES_RAW_MAX) }),
   /** 대화 글 경로 후보 → 레포 파일(자동 흐름 규칙) */
   z.object({ op: z.literal("resolve"), paths: z.array(z.string().min(1).max(RESOLVE_PATH_MAX)).max(RESOLVE_MAX) }),
 ]);
@@ -397,6 +409,17 @@ export const FilesResultOf = {
     Denied,
     TooLarge,
   ]),
+  "scratch.read": z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), text: z.string().max(FILES_READ_MAX), size: z.number().int().nonnegative(), mtime: Iso, truncated: z.boolean(), kind: z.enum(["text", "pdf", "image", "binary"]) }),
+    Missing,
+    Denied,
+  ]),
+  "scratch.raw": z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), chunk: B64, size: z.number().int().nonnegative(), mtime: Iso, done: z.boolean() }),
+    Missing,
+    Denied,
+    TooLarge,
+  ]),
   resolve: z.object({ status: z.literal("ok"), files: z.array(z.object({ input: z.string().max(RESOLVE_PATH_MAX), path: FileRel })).max(RESOLVE_MAX) }),
 } as const;
 export type FilesResult<K extends keyof typeof FilesResultOf> = z.infer<(typeof FilesResultOf)[K]>;
@@ -430,7 +453,7 @@ const trustAskSame: Same<z.infer<typeof TrustAskSchema>, TrustAsk> = true;
 void trustSpotSame;
 void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
-export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN];
+export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
 export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN];
 export const PDF_MIME = "application/pdf";

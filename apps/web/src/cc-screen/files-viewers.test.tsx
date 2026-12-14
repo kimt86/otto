@@ -53,6 +53,11 @@ describe("MarkdownView", () => {
     expect(imageTarget("a.svg", "x.md")).toBeNull();
     expect(linkTarget("id_rsa", "x.md")).toBeNull();
     expect(linkTarget("src/main.ts", "x.md")).toBe("src/main.ts");
+    // 스크래치 문서(O-50) 안 상대 주소는 같은 스크래치 폴더 안 절대 경로로, 밖·비밀 이름은 null
+    expect(imageTarget("deep7.jpg", "/tmp/claude-501/s/1/report.md")).toBe("/tmp/claude-501/s/1/deep7.jpg");
+    expect(linkTarget("../b.md", "/tmp/claude-501/s/1/report.md")).toBe("/tmp/claude-501/s/b.md");
+    expect(linkTarget("../../../x.md", "/tmp/claude-501/s/1/report.md")).toBeNull();
+    expect(linkTarget(".env", "/tmp/claude-501/s/1/report.md")).toBeNull();
   });
 });
 

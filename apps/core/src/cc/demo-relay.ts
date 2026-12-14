@@ -199,6 +199,10 @@ function demoFiles(d: DemoRepo | undefined, op: FilesOp, now: () => number): Rep
       const b = Buffer.from(f.text);
       return { ok: true, r: { status: "ok", chunk: b.subarray(op.offset).toString("base64"), size: b.length, mtime: f.mtime, done: true } };
     }
+    case "scratch.read":
+    case "scratch.raw":
+      // 시연 장비에는 스크래치 폴더가 없다(O-50)
+      return { ok: true, r: { status: "missing" } };
     case "edit": {
       const f = d.files.get(op.path);
       if (!f) return { ok: true, r: { status: "missing" } };

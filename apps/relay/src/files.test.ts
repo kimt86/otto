@@ -201,3 +201,69 @@ describe("HTML 글자 편집 저장", () => {
     expect(FilesResultOf.find.safeParse(ok.r).success).toBe(true);
   });
 });
+
+describe("스크래치 파일(O-50)", () => {
+  // 「/tmp/claude-<uid>/…」 를 시험 폴더 <tmp>/claude-<uid>/… 로 읽는다(tmpDir). uid 는 이 프로세스 것
+  const uid = process.getuid!();
+  const S = `/tmp/claude-${uid}/s/1/scratchpad`;
+  let o: { tmpDir: string; uid: number };
+  let sroot: string;
+  beforeEach(() => {
+    o = { tmpDir: tmp, uid };
+    sroot = path.join(tmp, `claude-${uid}`);
+    mkdirSync(path.join(sroot, "s/1/scratchpad"), { recursive: true, mode: 0o700 });
+    chmodSync(sroot, 0o700);
+    put(path.join(sroot, "s/1/scratchpad/report.md"), "# 보고\n");
+    put(path.join(sroot, "s/1/scratchpad/deep7-v2.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0, 1, 2]));
+    put(path.join(sroot, "s/1/scratchpad/.env"), "K=v");
+    put(path.join(sroot, "s/1/scratchpad/server.pem"), "k");
+    put(path.join(sroot, ".aws/note.txt"), "x");
+    symlinkSync(path.join(tmp, "outside.txt"), path.join(sroot, "s/1/scratchpad/out.txt"));
+    symlinkSync(path.join(sroot, "s/1/scratchpad/report.md"), path.join(sroot, "s/1/scratchpad/in.md"));
+    symlinkSync(tmp, path.join(sroot, "s/1/scratchpad/updir"));
+    symlinkSync(path.join(sroot, "s/1/scratchpad/.env"), path.join(sroot, "s/1/scratchpad/plain.txt"));
+  });
+  const ask = (op: { op: "scratch.read"; path: string } | { op: "scratch.raw"; path: string; offset: number }, more: object = {}) =>
+    answerFiles({ t: "files", cmdId: "c", cwd: repo, op }, () => {}, { ...o, ...more });
+
+  it("스크래치 파일을 읽고(글·원본), 답은 core 스키마를 지난다. 세션 폴더가 홈이어도 열린다", async () => {
+    const r = await ask({ op: "scratch.read", path: `${S}/report.md` }, { home: repo });
+    expect(r).toMatchObject({ ok: true, r: { status: "ok", text: "# 보고\n", truncated: false } });
+    expect(FilesResultOf["scratch.read"].safeParse(r.r).success).toBe(true);
+    const raw = await ask({ op: "scratch.raw", path: `${S}/deep7-v2.jpg`, offset: 0 });
+    expect(FilesResultOf["scratch.raw"].safeParse(raw.r).success).toBe(true);
+    expect(Buffer.from((raw.r as { chunk: string }).chunk, "base64")).toEqual(Buffer.from([0xff, 0xd8, 0xff, 0, 1, 2]));
+    // /private/tmp 꼴도 같은 뿌리
+    expect((await ask({ op: "scratch.read", path: `/private${S}/report.md` })).r).toMatchObject({ status: "ok" });
+    // 뿌리 안을 가리키는 링크는 따라간다
+    expect((await ask({ op: "scratch.read", path: `${S}/in.md` })).r).toMatchObject({ status: "ok", text: "# 보고\n" });
+  });
+
+  it("거절: 다른 uid·스크래치 밖·..·밖을 가리키는 링크(파일·폴더)·비밀 이름(실제 경로 포함)·폴더", async () => {
+    const denied = async (p: string) => ((await ask({ op: "scratch.read", path: p })).r as { status: string }).status;
+    expect(await denied(`/tmp/claude-${uid + 1}/s/1/scratchpad/report.md`)).toBe("denied");
+    expect(await denied("/tmp/other/report.md")).toBe("denied");
+    expect(await denied(`${S}/../../../../repo/README.md`)).toBe("denied");
+    expect(await denied(`${S}/out.txt`)).toBe("denied");
+    expect(await denied(`${S}/updir/outside.txt`)).toBe("denied");
+    expect(await denied(`${S}/.env`)).toBe("denied");
+    expect(await denied(`${S}/server.pem`)).toBe("denied");
+    expect(await denied(`/tmp/claude-${uid}/.aws/note.txt`)).toBe("denied");
+    expect(await denied(`${S}/plain.txt`)).toBe("denied");
+    expect(await denied(S)).toBe("denied");
+    expect(await denied(`${S}/없음.md`)).toBe("missing");
+    expect(((await ask({ op: "scratch.raw", path: `${S}/server.pem`, offset: 0 })).r as { status: string }).status).toBe("denied");
+  });
+
+  it("뿌리가 남이 쓸 수 있는 폴더면 열지 않는다, 뿌리가 없으면 missing", async () => {
+    chmodSync(sroot, 0o777);
+    expect((await ask({ op: "scratch.read", path: `${S}/report.md` })).r).toMatchObject({ status: "denied" });
+    chmodSync(sroot, 0o700);
+    expect((await ask({ op: "scratch.read", path: `${S}/report.md` }, { tmpDir: path.join(tmp, "none") })).r).toMatchObject({ status: "missing" });
+  });
+
+  it("상한은 저장소와 같다: 원본 20MB 넘음 too-large, 글은 앞부분만", async () => {
+    expect((await ask({ op: "scratch.raw", path: `${S}/deep7-v2.jpg`, offset: 0 }, { rawMax: 3 })).r).toMatchObject({ status: "too-large", size: 6 });
+    expect((await ask({ op: "scratch.read", path: `${S}/report.md` }, { readMax: 2 })).r).toMatchObject({ status: "ok", text: "# ", truncated: true });
+  });
+});

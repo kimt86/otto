@@ -5,8 +5,10 @@
 // 배치: 칸 폭 > 560px 면 좌우(트리 접기는 이 브라우저에 기억), 그 아래면 위아래(파일을 고르면 목록을 접는다).
 // 명세는 860px 이지만 OTTO 파일 탭은 옆 판(폭 상한 860px) 안에 있어 860 이면 늘 위아래가 된다 — 옛 문서 탭과 같은 560 으로(open-items).
 // 파일 글은 React 글 노드로만 넣는다(HTML 로 해석하지 않음). 마크다운 렌더러는 원시 HTML 을 요소로 만들지 않는다.
+// 스크래치 파일(O-50): 경로가 Claude Code 스크래치 절대 경로(/tmp/claude-<uid>/…)면 트리 없이 그 파일 하나만 읽기로 보인다(ScratchPane).
+//   목록을 받지 않으므로 종류는 확장자로 정하고(그림·PDF·그 밖은 글), HTML·SVG 는 원문, 소리·영상은 내려받기만(바로 보기·열쇠 보기 길이 스크래치를 받지 않는다).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { FILES_NARROW_PX, FILES_RAW_MAX, FULL_VIEWS, TEXT_VIEWS, extOf, isHtmlPath, isSecretFile, sizeText, viewKindOf, type FileEntry, type FilesList, type ViewKind } from "@otto/shared/files";
+import { FILES_NARROW_PX, FILES_RAW_MAX, FULL_VIEWS, TEXT_VIEWS, extOf, isHtmlPath, isScratchPath, isSecretFile, sizeText, viewKindOf, type FileEntry, type FilesList, type ViewKind } from "@otto/shared/files";
 import { filesHash } from "../nav.ts";
 import { WordLink } from "../design/index.ts";
 import { toast } from "../ui/index.ts";
@@ -163,10 +165,27 @@ function useBytes(host: string, sessionId: string, path: string, want: boolean, 
   return st;
 }
 
-/** 고른 파일의 목록 항목(목록 기억에서, 없으면 부모 폴더를 받아서) */
+const SCRATCH_IMG = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"]);
+/** 스크래치 파일 항목(목록 없이 확장자로) */
+export function scratchEntry(path: string): FileEntry {
+  const x = extOf(path);
+  return { name: path.slice(path.lastIndexOf("/") + 1), path, type: "file", kind: SCRATCH_IMG.has(x) ? "image" : x === "pdf" ? "pdf" : "text" };
+}
+/** 스크래치 파일의 보기 종류: 스크립트·바로 보기가 드는 종류는 원문이나 내려받기로 */
+export function scratchViewKind(k: ViewKind): ViewKind {
+  if (k === "html" || k === "svg") return "text";
+  if (k === "audio" || k === "video") return "binary";
+  return k;
+}
+
+/** 고른 파일의 목록 항목(목록 기억에서, 없으면 부모 폴더를 받아서). 스크래치 파일은 목록 없이 확장자로 */
 function useEntry(host: string, sessionId: string, path: string, nonce: number): { entry: FileEntry } | { fail: FailView } | null {
-  const [st, setSt] = useState<{ entry: FileEntry } | { fail: FailView } | null>(null);
+  const [st, setSt] = useState<{ entry: FileEntry } | { fail: FailView } | null>(() => (isScratchPath(path) ? { entry: scratchEntry(path) } : null));
   useEffect(() => {
+    if (isScratchPath(path)) {
+      setSt({ entry: scratchEntry(path) });
+      return;
+    }
     let alive = true;
     const dir = parentOf(path);
     const pick = (l: FilesList) => {
@@ -199,7 +218,8 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
   const [nonce, setNonce] = useState(0);
   const got = useEntry(host, sessionId, path, nonce);
   const entry = got && "entry" in got ? got.entry : null;
-  const kind = entry ? viewKindOf(entry) : null;
+  const scratch = isScratchPath(path);
+  const kind = entry ? (scratch ? scratchViewKind(viewKindOf(entry)) : viewKindOf(entry)) : null;
   // 줄을 가리키면 마크다운도 원문(줄 띠)으로
   const [mode, setMode] = useState<"view" | "code">(line && kind === "markdown" ? "code" : "view");
   useEffect(() => setMode(line ? "code" : "view"), [path, line]);
@@ -345,7 +365,8 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
         break;
     }
 
-  const meta = [KIND_LABEL[k], entry?.size !== undefined ? sizeText(entry.size) : null, lines !== null && TEXT_VIEWS.has(k) ? `${lines.toLocaleString()}줄` : null, agoText(entry?.mtime, now)].filter(Boolean);
+  const size = entry?.size ?? (loaded ? loaded.size : undefined);
+  const meta = [scratch ? "스크래치(읽기만)" : null, KIND_LABEL[k], size !== undefined ? sizeText(size) : null, lines !== null && TEXT_VIEWS.has(k) ? `${lines.toLocaleString()}줄` : null, agoText(entry?.mtime ?? loaded?.mtime, now)].filter(Boolean);
   return (
     <article className="files-file" aria-label={`파일 ${path}`}>
       <header className="files-file__head">
@@ -370,7 +391,7 @@ export function FileView({ host, sessionId, path, line, standalone = false, onRe
           )}
           <span aria-hidden="true"> · </span>
           <WordLink label="새로 읽기" onClick={refresh} />
-          {!standalone && (
+          {!standalone && !scratch && (
             <>
               <span aria-hidden="true"> · </span>
               <WordLink label="새 창" onClick={openWindow} />
@@ -407,7 +428,27 @@ function Overview({ host, sessionId, root }: { host: string; sessionId: string; 
 const mark = (e: FileEntry, open: boolean) => (e.type === "dir" ? (open ? "▾" : "▸") : e.locked ? "🔒" : "·");
 const skippedWhy = (e: FileEntry) => (e.locked ? "열 수 없는 링크입니다" : e.nested ? "따로 된 레포라 훑지 않음" : "너무 커서 훑지 않음");
 
-export function FilesTab({ host, sessionId, path, line }: { host: string; sessionId: string; path: string; line?: number | undefined }) {
+/** 파일 탭: 스크래치 파일(O-50)이면 그 파일 하나만, 아니면 레포 트리 + 보기 */
+export function FilesTab(p: { host: string; sessionId: string; path: string; line?: number | undefined }) {
+  return isScratchPath(p.path) ? <ScratchPane {...p} /> : <RepoFilesTab {...p} />;
+}
+
+/** 스크래치 파일 하나(트리 없음 — 스크래치 폴더 목록은 열지 않는다) */
+function ScratchPane({ host, sessionId, path, line }: { host: string; sessionId: string; path: string; line?: number | undefined }) {
+  return (
+    <div className="files-tab files-tab--stack files-tab--notree">
+      <p className="files-tab__reopen">
+        <WordLink label="레포 목록" onClick={() => (location.hash = filesHash(host, sessionId))} />
+      </p>
+      <div className="files-view">
+        <FileView key={path} host={host} sessionId={sessionId} path={path} line={line} />
+      </div>
+    </div>
+  );
+}
+
+/** 레포 트리 + 보기 */
+function RepoFilesTab({ host, sessionId, path, line }: { host: string; sessionId: string; path: string; line?: number | undefined }) {
   const box = useRef<HTMLDivElement>(null);
   const side = useWide(box, SIDE_BY_SIDE_PX);
   const [nonce, setNonce] = useState(0);

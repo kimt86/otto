@@ -4,6 +4,9 @@
 //
 // 경로는 늘 세션 폴더(git 맨 위 폴더, 없으면 cwd) 기준 상대 경로이고 `/` 로 잇는다.
 // 절대 경로·`..`·`.`·빈 조각·역슬래시·제어 글자는 받지 않는다. 길이 1~1000자(명세 2절).
+// 예외 하나(O-50, 2026-12-14): Claude Code 스크래치 폴더(/tmp/claude-<uid>/… — 맥 실제 경로 /private/tmp/claude-<uid>/…)의 파일은
+// 절대 경로로 읽기만 한다(scratchPathShape — 글 읽기·원본만, 목록·찾기·편집·보기 주소 없음, 비밀 이름은 사람이 열어도 막음).
+import { isSecretName } from "./cc-docs.ts";
 
 // ── 상한(명세 3.2·4.2·5.2·6.8) ──
 /** 훑는 항목 수(폴더 포함) — 넘으면 멈추고 partial */
@@ -124,6 +127,34 @@ export function relPathShape(p: unknown): PathShape {
   if (parts.some((x) => x === "." || x === "..")) return { ok: false, reason: "경로에 . 이나 .. 를 쓸 수 없습니다" };
   return { ok: true, parts };
 }
+
+// ── 스크래치 폴더(O-50) ──
+/** Claude Code 스크래치 폴더 뿌리 꼴: /tmp/claude-<uid> 또는 /private/tmp/claude-<uid>(uid 는 숫자 1~10자리) */
+const SCRATCH_RE = /^\/(?:private\/)?tmp\/claude-(\d{1,10})\/(.+)$/;
+export type ScratchShape = { ok: true; uid: number; parts: string[] } | { ok: false; reason: string };
+
+/**
+ * 스크래치 파일 절대 경로 모양 검사(core·relay·web 이 같은 함수로). parts 는 claude-<uid> 아래 조각들(파일까지).
+ * 모양만 본다: uid 가 relay 자신의 uid 인지와 실제 경로(링크 풀기)는 relay 가 본다(apps/relay/src/files.ts checkScratch).
+ * 비밀 이름(마지막 이름 isSecretFile, 조각 어디든 isSecretName)은 scratchSecret 으로 따로.
+ */
+export function scratchPathShape(p: unknown): ScratchShape {
+  if (typeof p !== "string" || p.length === 0) return { ok: false, reason: "경로가 없습니다" };
+  if (p.length > FILES_PATH_MAX) return { ok: false, reason: "경로가 너무 깁니다" };
+  if (p.includes("\\")) return { ok: false, reason: "경로에 역슬래시를 쓸 수 없습니다" };
+  if (CONTROL_RE.test(p)) return { ok: false, reason: "경로에 제어 문자를 쓸 수 없습니다" };
+  if (LONE_SURROGATE_RE.test(p)) return { ok: false, reason: "경로가 올바른 유니코드가 아닙니다" };
+  const m = SCRATCH_RE.exec(p);
+  if (!m) return { ok: false, reason: "Claude Code 스크래치 폴더(/tmp/claude-<uid>/) 밖 경로입니다" };
+  const parts = m[2]!.split("/");
+  if (parts.some((x) => x === "")) return { ok: false, reason: "경로에 빈 조각이 있습니다" };
+  if (parts.some((x) => x === "." || x === "..")) return { ok: false, reason: "경로에 . 이나 .. 를 쓸 수 없습니다" };
+  return { ok: true, uid: Number(m[1]), parts };
+}
+/** 스크래치 파일 모양인가(web 이 링크·그림 주소를 정할 때) */
+export const isScratchPath = (p: string) => scratchPathShape(p).ok;
+/** 스크래치 파일의 비밀 이름 검사 — 저장소보다 엄격하다: 사람이 직접 열어도 막는다(마지막 이름 isSecretFile + 조각 어디든 isSecretName) */
+export const scratchSecret = (parts: readonly string[]) => (parts.length > 0 && isSecretFile(parts[parts.length - 1]!)) || parts.some(isSecretName);
 
 /** 폴더 경로: "" 는 뿌리, 그 밖은 relPathShape */
 export function dirShape(p: unknown): PathShape {

@@ -65,17 +65,52 @@ describe("세션 답 글 그림(2026-12-14 「세션에서 그림 깨져 보여�
     expect(replyImageSrc("docs/a b/x.jpg".replace(" ", "_"), ctx)).toBe("/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fa_b%2Fx.jpg");
     expect(replyImageSrc("https://a.com/x.png", null)).toBe("https://a.com/x.png");
   });
-  it("세션 폴더 밖(/tmp 스크래치)·그림 아닌 파일·data:·자리 모름은 null", () => {
-    expect(replyImageSrc("/tmp/claude-501/s/1/scratchpad/deep7-v2.jpg", ctx)).toBeNull();
+  it("세션 폴더 밖·그림 아닌 파일·data:·자리 모름은 null", () => {
+    expect(replyImageSrc("/tmp/other/deep7-v2.jpg", ctx)).toBeNull();
+    expect(replyImageSrc("/Users/a/Pictures/x.png", ctx)).toBeNull();
     expect(replyImageSrc(`${CWD}/NOTES.md`, ctx)).toBeNull();
     expect(replyImageSrc("data:image/png;base64,AAAA", ctx)).toBeNull();
     expect(replyImageSrc(`${CWD}/x.png`, null)).toBeNull();
   });
+  it("Claude Code 스크래치 폴더 그림(O-50)은 원본 길에 절대 경로로. svg·비밀 이름·다른 꼴은 null", () => {
+    const sc = "/tmp/claude-501/s/156517034720/scratchpad/deep7-v2.jpg";
+    expect(replyImageSrc(sc, ctx)).toBe(`/api/cc/sessions/mbp/s1/files/raw?path=${encodeURIComponent(sc)}`);
+    expect(replyImageSrc(`/private${sc}`, ctx)).toBe(`/api/cc/sessions/mbp/s1/files/raw?path=${encodeURIComponent(`/private${sc}`)}`);
+    expect(replyImageSrc("/tmp/claude-501/s/1/a.svg", ctx)).toBeNull();
+    expect(replyImageSrc("/tmp/claude-501/../x.png", ctx)).toBeNull();
+    expect(replyImageSrc("/tmp/claude-501/s/server.pem", ctx)).toBeNull();
+    expect(replyImageSrc(sc, null)).toBeNull();
+  });
   it("못 여는 그림은 깨진 그림 대신 이름 한 줄, 여는 그림은 새 탭 원본 링크 속 img", () => {
-    const out = reply("![2화 새 그림 미리보기](/tmp/claude-501/s/1/scratchpad/deep7-v2.jpg)");
+    const out = reply("![2화 새 그림 미리보기](/tmp/other/deep7-v2.jpg)");
     expect(out).not.toContain("<img");
     expect(out).toContain("그림 · 2화 새 그림 미리보기 — 세션 폴더 밖 파일이라 여기서 못 열어요");
+    const sc = reply("![2화 새 그림 미리보기](/tmp/claude-501/s/156517034720/scratchpad/deep7-v2.jpg)");
+    expect(sc).toContain(`<img src="/api/cc/sessions/mbp/s1/files/raw?path=${encodeURIComponent("/tmp/claude-501/s/156517034720/scratchpad/deep7-v2.jpg")}"`);
     const ok = reply(`![시안](${CWD}/docs/shot.png)`);
     expect(ok).toContain('<a class="ccs-prose__img" href="/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png" target="_blank" rel="noreferrer"><img src="/api/cc/sessions/mbp/s1/files/raw?path=docs%2Fshot.png" alt="시안"');
+  });
+});
+
+describe("스크래치 파일 링크(O-50)", () => {
+  const SC = "/tmp/claude-501/s/156517034720/scratchpad";
+  const sh = (abs: string, line?: number) => `#/workshop/session/mbp/s1/files/${abs.split("/").map(encodeURIComponent).join("/")}${line ? `?l=${line}` : ""}`;
+  it("답 글의 스크래치 경로는 파일 탭 주소(절대 경로 그대로)로, 비밀 이름·스크래치 밖 /tmp 는 글 그대로", () => {
+    const h = reply(`보고서는 ${SC}/report.md 에, 표는 \`${SC}/t.csv:3\` 에. 키 ${SC}/.env 와 /tmp/other/x.md 는 그대로.`);
+    expect(h).toContain(`<a href="${sh(`${SC}/report.md`)}" data-otto-path="${SC}/report.md" class="ccs-pathlink">`);
+    expect(h).toContain(`href="${sh(`${SC}/t.csv`, 3)}"`);
+    expect(h).not.toContain(".env</a>");
+    expect(h).not.toContain("/tmp/other/x.md</a>");
+    expect(sh(`${SC}/report.md`)).toBe(`#/workshop/session/mbp/s1/files//tmp/claude-501/s/156517034720/scratchpad/report.md`);
+  });
+  it("도구 줄(Write)의 스크래치 경로도 링크", () => {
+    const step = { id: "t", name: "Write", summary: `${SC}/report.md`, input: "", result: "", status: "ok" } as unknown as ToolStep;
+    const h = renderToStaticMarkup(
+      <SessionPathContext.Provider value={ctx}>
+        <ToolRow step={step} />
+      </SessionPathContext.Provider>,
+    );
+    expect(h).toContain(`href="${sh(`${SC}/report.md`)}"`);
+    expect(h).toContain("스크래치 파일 보기(읽기만)");
   });
 });
