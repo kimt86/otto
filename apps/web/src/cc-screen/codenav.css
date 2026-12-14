@@ -21,6 +21,8 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--hit);
+  /* 두 글자 낱말(세션)도 누름 칸 44 — 글은 왼쪽 그대로, 칸만 오른쪽 틈으로 넓힌다(O-47) */
+  min-width: var(--hit);
   padding-right: 2px;
   color: var(--ink-3);
   text-decoration: none;

@@ -862,3 +862,26 @@
 .me-policy__item + .me-policy__item::before {
   content: "· ";
 }
+
+/* 폰 밀도(O-47, 2026-12-14): 설정 지면이 2558px(390×844 기준선)이었다 — 줄 위아래 16 → 10, 장 사이 72 → 24(장 머리 괘선이 이미 나눈다).
+   누름 칸은 줄 전체(높이 44 이상)라 44 를 지킨다. */
+.shell[data-layout="phone"] .me-row__line {
+  min-height: var(--hit);
+  padding: 10px 0;
+  gap: var(--s-1);
+}
+.shell[data-layout="phone"] .me-lead {
+  margin-bottom: var(--s-5);
+}
+.shell[data-layout="phone"] .me-chapter {
+  margin-top: var(--s-5);
+}
+.shell[data-layout="phone"] .me-foot {
+  margin-top: var(--s-6);
+}
+.shell[data-layout="phone"] .me-chapter .d-chapter__head {
+  margin-bottom: 0;
+}
+.shell[data-layout="phone"] .me-chapter.d-chapter {
+  padding-top: var(--s-2);
+}

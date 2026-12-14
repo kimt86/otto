@@ -88,6 +88,10 @@ describe("색 토큰(§2.1)", () => {
   });
   it("간격·모서리·깊이·글꼴 변수가 있다", () => {
     expect(["--s-1", "--s-2", "--s-3", "--s-4", "--s-5", "--s-6", "--s-7", "--s-8", "--s-9"].map((k) => light.get(k))).toEqual(["4px", "8px", "12px", "16px", "24px", "32px", "48px", "72px", "96px"]);
+    // 폰은 큰 간격 셋만 한 단 내림(O-47)
+    const phone = vars(blockAfter(tokens, '.shell[data-layout="phone"] {'));
+    expect(["--s-7", "--s-8", "--s-9"].map((k) => phone.get(k))).toEqual(["32px", "48px", "64px"]);
+    expect([...phone.keys()]).toEqual(["--s-7", "--s-8", "--s-9"]);
     expect([light.get("--r-1"), light.get("--r-2"), light.get("--r-3")]).toEqual(["4px", "14px", "24px"]);
     expect(light.get("--lift-desk")).toMatch(/0 6px 24px/);
     expect(light.get("--font-serif")).toBe('"Newsreader Variable", "Noto Serif KR Variable", serif');
