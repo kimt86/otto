@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import { Icon } from "../../design/icon.tsx";
 import { WordLink } from "../../design/words.tsx";
+import { ReadingMarkdown } from "./reading-md.tsx";
 import { fromMarkdown, type Block } from "../doc-blocks.ts";
 import { dayLabel, longDayLabel } from "./lens-kit.ts";
 import { charCount, saveWriting, type WritingDoc } from "./writing-model.ts";
@@ -117,7 +118,7 @@ export function ReadingSurface({ eyebrow, title, meta, md, imgSrc, onClose, acti
       <h1 className="t-display writing-title">{title}</h1>
       {meta && <p className="t-caption writing-meta">{meta}</p>}
       {figure}
-      <DocBody md={md} {...(imgSrc ? { imgSrc } : {})} />
+      <ReadingMarkdown md={md} {...(imgSrc ? { imgSrc } : {})} />
     </Surface>
   );
 }

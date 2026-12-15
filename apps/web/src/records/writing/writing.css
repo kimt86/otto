@@ -191,3 +191,161 @@
     padding-top: var(--s-8);
   }
 }
+
+/* 읽기 지면의 마크다운 본문(reading-md.tsx — 도구 「유튜브 → 글」). 명조 본문, 제목은 단계마다 한 칸씩 작게 */
+.writing-sheet > .reading-md {
+  margin-top: 30px;
+}
+.reading-md {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.9375rem;
+  color: var(--ink);
+}
+.reading-md > :first-child {
+  margin-top: 0;
+}
+.reading-md > :last-child {
+  margin-bottom: 0;
+}
+.reading-md p {
+  margin: 0 0 0.9em;
+  text-wrap: pretty;
+}
+.reading-md h1,
+.reading-md h2,
+.reading-md h3,
+.reading-md h4 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  color: var(--ink);
+}
+.reading-md h1 {
+  font-size: 1.625rem;
+  line-height: 2.125rem;
+  margin: var(--s-8) 0 var(--s-4);
+}
+.reading-md h2 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  margin: var(--s-8) 0 var(--s-4);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--rule-strong);
+}
+.reading-md h3 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  margin: var(--s-7) 0 var(--s-3);
+}
+.reading-md h4 {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  margin: var(--s-6) 0 var(--s-2);
+}
+.reading-md strong {
+  font-weight: 700;
+}
+.reading-md a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 0.2em;
+}
+.reading-md a:hover {
+  text-decoration-color: var(--seal);
+}
+.reading-md ul,
+.reading-md ol {
+  margin: 0 0 1.1em;
+  padding-left: 1.2em;
+}
+.reading-md li {
+  margin-bottom: 0.4em;
+}
+.reading-md li > p {
+  margin: 0 0 0.4em;
+}
+.reading-md li::marker {
+  color: var(--ink-3);
+}
+.reading-md blockquote {
+  margin: 0 0 1.1em;
+  padding: 0 0 0 var(--s-4);
+  border-left: 2px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+.reading-md hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: var(--s-7) 0;
+}
+.reading-md code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--paper-sunk);
+  padding: 0.1em 0.3em;
+  border-radius: var(--r-0);
+}
+.reading-md pre {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.4rem;
+  background: var(--paper-sunk);
+  padding: var(--s-4);
+  border-radius: var(--r-1);
+  overflow-x: auto;
+  margin: 0 0 1.1em;
+}
+.reading-md pre code {
+  background: none;
+  padding: 0;
+}
+.reading-md img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: var(--s-6) 0;
+  border-radius: var(--r-1);
+}
+/* 표: 산세리프 작은 글, 머리 줄 굵은 괘선, 줄마다 가는 괘선. 넓으면 이 칸 안에서 옆으로 */
+.reading-md__table {
+  overflow-x: auto;
+  margin: var(--s-5) 0 var(--s-6);
+  -webkit-overflow-scrolling: touch;
+}
+.reading-md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.45rem;
+}
+.reading-md th,
+.reading-md td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--rule);
+}
+.reading-md th:first-child,
+.reading-md td:first-child {
+  padding-left: 0;
+}
+.reading-md th {
+  font-weight: 600;
+  color: var(--ink-2);
+  border-bottom: 1.5px solid var(--ink);
+  white-space: nowrap;
+}
+.reading-md td:first-child {
+  font-weight: 600;
+  min-width: 6.5em;
+}
+/* 칸이 너무 좁아지지 않게만 — 2~3칸 표는 폭에 맞고, 칸이 많으면 위 칸 안에서 옆으로 민다 */
+.reading-md td {
+  min-width: 7em;
+}
