@@ -522,3 +522,13 @@
 - 함정(사용자 보고 — gagyebu README): 집중 모드로 가려지거나 「예약된 요약」에 묶인 알림, 저전력 모드, 잠김 때 일부 실패. 빠진 알림은 원문 줄도 없다 — 하루 합을 카드사 명세와 맞춰 볼 것.
 - 토큰 표지는 otto_n_(운동은 otto_h_). 몸 꼴·답은 docs/notify-ingest.md.
 - 사용자 확인(12-15): 토스뱅크에서 내가 직접 한 송금·타행 출금은 알림 설정을 다 켜도 푸시가 오지 않는다. 알림으로는 카드 결제·입금만 잡힌다 — 내가 보낸 돈은 다른 길(한 줄 적기·거래내역 가져오기)이 필요하다.
+
+## 들은 것 재개편(O-59, 2026-12-15)
+- 지면 몸은 heard/paper.tsx(PaperBody·StatusLine·DayList·PicksSection), 스타일은 paper.css(hp-*). heard.tsx 는 상태·훅만.
+- 대화 묶음 출처: omi-wearable → omi, web-* → phone, ext-*·theo-* → external, 나머지 → glasses(core insights.ts). 막대·꼬리표는 색이 아니라 잉크 무늬.
+- 고를 것: due 된 later 후보는 picks.items 에 status "later" 그대로 온다(돌아온 것 구분). later 에서도 넣기·버리기 가능, 다시 later 면 later_until 만 다음 날로.
+- 묻기: 범위 안 대화가 없거나 빈 질문이면 두뇌를 부르지 않는다. 찾기는 repo.findSegments(버린 대화 뺌) — searchSegments 는 대화마다 한 문장만 줘서 못 씀.
+- 함정: 스크린샷용 크롬 프로필을 다시 쓰면 서비스 워커가 옛 빌드를 낸다(「새 버전이 있어요」) — 찍을 때마다 새 userDataDir.
+- 함정: 시험 core 는 OTTO_DB_FILE 에 절대 경로를 주면 못 연다 — OTTO_DATA_DIR 만 주고 파일 이름은 기본값.
+- 폰 첫 화면(390×844, 데스크 막대 아래 744px): 머리기사가 있으면 대화 줄 1개 온전히 + 둘째 일부. 그래서 폰은 제호·머리기사 글을 줄이고 요약을 두 줄에서 자른다.
+- 시험: core heard/o59.test.ts(가짜 두뇌), web heard/o59.test.tsx · heard.test.tsx 「하루 지면(O-59)」.

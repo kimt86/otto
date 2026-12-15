@@ -590,7 +590,7 @@ describe("대화 지면", () => {
     const h = renderToStaticMarkup(
       <JustNowBody t={detail()} cands={[]} act={act} projects={[{ id: "p1", name: "OTTO 새 화면" }]} attached={undefined} onAttach={noop} onOther={noop} onClose={noop} />,
     );
-    expect(h).toMatch(/heard-justnow__project".*d-word--seal.*OTTO 새 화면에 붙이기.*다른 곳.*붙이지 않기.*회의록 읽기/);
+    expect(h).toMatch(/heard-justnow__project".*d-word--seal.*OTTO 새 화면에 붙이기.*다른 곳.*붙이지 않기/);
   });
   it("지난 대화: 날마다 장, 하루 주소면 앞뒤 날 링크", () => {
     const h = renderToStaticMarkup(<PastTalksBody days={[{ date: "2026-12-08", talks: TALKS, prev: "2026-12-07", next: "2026-12-09" }]} date="2026-12-08" more={false} />);

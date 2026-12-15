@@ -759,7 +759,8 @@ export function JustNowBody({
                 { label: tr("heard.dontAttach"), onClick: () => onAttach(null) },
               ]
             : []),
-          { label: (t as Partial<InsightDetail>).kind === "meeting" ? tr("heard.readMinutes") : tr("heard.readTalk"), href: talkHash(t.id) },
+          // 붙일 곳을 묻는 동안은 제목이 곧 링크 — 낱말 줄을 한 줄로 둔다(폰 첫 화면에 대화 줄이 들어오게)
+          ...(attached === undefined && first ? [] : [{ label: (t as Partial<InsightDetail>).kind === "meeting" ? tr("heard.readMinutes") : tr("heard.readTalk"), href: talkHash(t.id) }]),
         ]}
       />
       {pending.length > 0 && (

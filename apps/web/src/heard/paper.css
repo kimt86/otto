@@ -1077,3 +1077,42 @@
 .hp-micsheet__foot {
   margin-top: var(--s-4);
 }
+
+/* 머리기사 낱말은 한 줄로 흐른다(옛 「방금 대화」 장의 세로 줄 대신) — 폰 첫 화면에 대화 줄이 들어오게 */
+.hp-lead.heard-justnow {
+  margin-top: var(--s-5);
+}
+.hp-lead .heard-justnow__project {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: var(--s-2);
+}
+.hp-lead .heard-justnow__project .d-word {
+  margin-block: 0;
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .hp-lead__ai {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* 폰: 제호·머리기사를 조금 줄여 첫 화면에 대화 줄 둘이 들어오게(390×844 에서 잼) */
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .hp-folio {
+  margin-top: var(--s-4);
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .hp-folio__date {
+  margin-top: var(--s-3) !important;
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .hp-lead.heard-justnow {
+  margin-top: var(--s-4);
+}
+.shell:not([data-layout="mid"]):not([data-layout="wide"]) .hp-lead__title {
+  font-size: 1.375rem;
+  line-height: 1.875rem;
+}
+.hp-lead .heard-justnow__project .d-word {
+  font-size: 0.9375rem;
+}
