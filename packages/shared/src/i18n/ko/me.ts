@@ -316,6 +316,8 @@ export default {
   shareStep2: "동작 「URL 콘텐츠 가져오기」: 주소에 「공유 주소 복사」 값, 방법 POST, 헤더 Authorization = iPhone 알림 토큰(Bearer 붙은 값).",
   shareStep3: "요청 본문 JSON: text = 단축어 입력. 칸은 이것 하나면 돼요.",
   shareStep4: "다른 앱에서 공유 › OTTO 에 보내기. 잠시 뒤 OTTO 푸시를 누르면 그 대화가 열려요.",
+  copyVideoShareAddress: "영상 → 글 주소 복사",
+  shareStep5: "영상은 같은 방법으로 단축어 「OTTO 영상 → 글」을 하나 더 만들고 주소만 「영상 → 글 주소」로 바꿔요. 공유하면 OTTO 가 바로 글로 만들고, 다 되면 푸시가 와요.",
   rowMcp: "외부 도구(MCP)",
   mcpMissing: "이 서버에는 MCP 입구가 없어요.",
   rowPush: "푸시 알림",

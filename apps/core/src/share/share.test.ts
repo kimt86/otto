@@ -4,8 +4,10 @@ import { openDb } from "../db/db.ts";
 import { Repo, type Thread } from "../db/repo.ts";
 import { EventBus } from "../events/bus.ts";
 import { NotifyToken } from "../phone-notify/store.ts";
+import type { AsideChat } from "../tasks/service.ts";
+import { asideReadTools } from "./aside-read.ts";
 import { reachText, reachTools } from "./reach.ts";
-import { shareIngestRoutes } from "./routes.ts";
+import { shareIngestRoutes, type VideoRequester } from "./routes.ts";
 import { parseShare, ShareService, sharePrompt, shareTitle } from "./service.ts";
 
 function setup(withRuntime = true) {
@@ -92,5 +94,64 @@ describe("reach_read", () => {
     expect(calls).toEqual([["read", "https://example.com/p"]]);
     expect(r.content[0]!.text.length).toBeLessThan(12_100);
     expect(r.content[0]!.text).toContain("(잘림)");
+  });
+});
+
+describe("aside_read", () => {
+  const chat = (status: AsideChat["status"]): AsideChat => ({ id: "c1", asideId: null, account: null, source: "otto", title: "t", status, error: status === "failed" ? "막힘" : null, progress: null, projectId: null, turnAt: null, pinnedAt: null, createdAt: "", updatedAt: "" });
+  const run = (t: unknown, url: string) => (t as { run: (a: { url: string }) => Promise<{ content: { text: string }[]; isError?: boolean }> }).run({ url });
+
+  it("맡기고 조용히 두고, 끝나면 Aside 마지막 답을 돌려준다(읽기만 지시)", async () => {
+    const said: string[] = [];
+    const quiet: string[] = [];
+    let polls = 0;
+    const reader = {
+      available: true,
+      start: (text: string) => (said.push(text), chat("running")),
+      chat: () => (++polls >= 2 ? chat("done") : chat("running")),
+      messages: () => [
+        { id: 1, chatId: "c1", role: "me" as const, kind: "say" as never, text: "x", createdAt: "" },
+        { id: 2, chatId: "c1", role: "aside" as const, kind: "say" as never, text: "가짜 게시물 요약", createdAt: "" },
+      ],
+      quiet: (id: string) => quiet.push(id),
+    };
+    const [t] = asideReadTools(() => reader, { pollMs: 1 });
+    const r = await run(t, "https://example.com/p/1");
+    expect(r.isError).toBeUndefined();
+    expect(r.content[0]!.text).toContain("가짜 게시물 요약");
+    expect(quiet).toEqual(["c1"]);
+    expect(said[0]).toContain("https://example.com/p/1");
+    expect(said[0]).toContain("읽기만");
+  });
+
+  it("Aside 가 없거나 실패·시간 넘김이면 오류", async () => {
+    const [none] = asideReadTools(() => null);
+    expect((await run(none, "https://example.com")).isError).toBe(true);
+    const failing = { available: true, start: () => chat("running"), chat: () => chat("failed"), messages: () => [], quiet: () => {} };
+    const [f] = asideReadTools(() => failing, { pollMs: 1 });
+    expect((await run(f, "https://example.com")).content[0]!.text).toContain("막힘");
+    const slow = { ...failing, chat: () => chat("running") };
+    const [s] = asideReadTools(() => slow, { pollMs: 1, waitMs: 5 });
+    expect((await run(s, "https://example.com")).isError).toBe(true);
+  });
+});
+
+describe("영상 공유 입구", () => {
+  it("토큰 확인 → 글에서 링크를 찾아 requestUrl(auto, phone), 결과별 상태 코드", async () => {
+    const repo = new Repo(openDb(":memory:"));
+    const token = new NotifyToken(repo);
+    const tok = token.issue();
+    const calls: unknown[][] = [];
+    let answer: ReturnType<VideoRequester["requestUrl"]> = { ok: true, job: { title: "가짜 영상" } };
+    const svc = new ShareService(repo, new EventBus(repo), () => null);
+    const app = shareIngestRoutes(svc, token, () => {}, () => ({ requestUrl: (...a: unknown[]) => (calls.push(a), answer) }) as VideoRequester);
+    const send = (body: unknown, t?: string) => app.request("/ingest/video", { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(body) });
+    expect((await send({ text: "https://example.com/v/1" })).status).toBe(401);
+    const r = await send({ text: "봐 https://example.com/v/1" }, tok);
+    expect(r.status).toBe(202);
+    expect(calls[0]).toEqual(["https://example.com/v/1", "auto", "phone"]);
+    expect((await send({ text: "링크 없음" }, tok)).status).toBe(400);
+    answer = { ok: false, error: "has_post" };
+    expect((await send({ text: "https://example.com/v/1" }, tok)).status).toBe(409);
   });
 });

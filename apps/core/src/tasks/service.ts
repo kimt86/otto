@@ -227,6 +227,8 @@ export class TaskService {
   private readonly runResults = new Map<string, { updatedAt: number; result: string | null }>();
   private syncTimer: NodeJS.Timeout | null = null;
   private finishedHooks: ((c: AsideChat) => void)[] = [];
+  /** 끝나도 심부름 알림을 내지 않을 대화(O-60 — OTTO 가 공유 링크를 읽으려 맡긴 것: 답은 OTTO 대화가 알린다). 메모리에만 */
+  private readonly quietChats = new Set<string>();
 
   constructor(deps: TaskDeps) {
     this.db = deps.db;
@@ -739,6 +741,15 @@ export class TaskService {
   }
 
   /** 대화 한 차례가 끝날 때(심부름 알림이 쓴다) */
+  /** 이 대화가 끝나도 심부름 알림을 내지 않는다 */
+  quiet(chatId: string): void {
+    this.quietChats.add(chatId);
+  }
+
+  isQuiet(chatId: string): boolean {
+    return this.quietChats.has(chatId);
+  }
+
   onChatFinished(h: (c: AsideChat) => void): void {
     this.finishedHooks.push(h);
   }

@@ -523,7 +523,12 @@ export function PhoneNotifyPanel({ s, reload, onError }: { s: PhoneNotifyState; 
       <div className="me-notify-share" data-part="share">
         <p className="t-label">{t("me.shareTitle")}</p>
         <p className="t-caption">{t("me.shareSay")}</p>
-        <WordLinks items={[{ label: t("me.copyShareAddress"), onClick: () => copy(phoneNotifyUrl("/ingest/share"), t("me.whatAddress")) }]} />
+        <WordLinks
+          items={[
+            { label: t("me.copyShareAddress"), onClick: () => copy(phoneNotifyUrl("/ingest/share"), t("me.whatAddress")) },
+            { label: t("me.copyVideoShareAddress"), onClick: () => copy(phoneNotifyUrl("/ingest/video"), t("me.whatAddress")) },
+          ]}
+        />
         {steps && (
           <ol className="me-steps">
             {SHARE_STEPS.map((step, i) => (

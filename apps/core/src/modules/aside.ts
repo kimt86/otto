@@ -61,6 +61,7 @@ export function createAsideModule(o: AsideModuleOptions = {}): OttoModule {
       // 심부름 알림(O-31): OTTO 에서 맡긴 심부름이 한 차례를 마치면 한 번(확인 필요는 live, 끝남은 조용 시간을 따름). 이 길 말고 Aside 대화를 푸시하는 곳은 없다
       const svc = tasks;
       tasks.onChatFinished((c) => {
+        if (svc.isQuiet(c.id)) return;
         const e = svc.errand(c.id);
         const n = e ? errandNotice(e) : null;
         if (n) void ctx.notify.notify(n).catch((err: unknown) => log(`심부름 알림 실패: ${err instanceof Error ? err.message : String(err)}`));

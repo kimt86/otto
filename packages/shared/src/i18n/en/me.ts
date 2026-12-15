@@ -316,6 +316,8 @@ export default {
   shareStep2: "Add “Get Contents of URL”: the copied share address, method POST, header Authorization = the iPhone notification token (with Bearer).",
   shareStep3: "Request body JSON: text = Shortcut Input. That one field is enough.",
   shareStep4: "In any app, Share › Send to OTTO. Tap the OTTO push a moment later to open that conversation.",
+  copyVideoShareAddress: "Copy video → text address",
+  shareStep5: "For videos, make one more shortcut “OTTO video → text” the same way with the video → text address. OTTO writes it up right away and pushes when it is done.",
   rowMcp: "External tools (MCP)",
   mcpMissing: "This server has no MCP endpoint.",
   rowPush: "Push notifications",

@@ -694,6 +694,8 @@
 - 정한 것 1 — 길: iOS 는 홈 화면 웹앱을 공유 시트 대상(Web Share Target)으로 받지 않는다(가설 — Apple 문서에 지원 기록 없음). 그래서 공유 시트에 뜨는 단축어 「OTTO 에 보내기」가 machine `POST /ingest/share` 로 보낸다. 토큰은 iPhone 알림 입구와 같은 것 하나(같은 폰·같은 단축어 앱 — 사용자가 토큰을 둘 다룰 까닭이 없다, 추천값).
 - 정한 것 2 — 공유마다 새 대화(「공유 · 도메인」)를 열고 공유한 글을 사용자 말로 남긴 뒤 OTTO 보고 턴으로 답한다. 답이 끝나면 푸시, 누르면 그 대화(otto.report openThread → /#/today?thread=<id>).
 - 정한 것 3 — 읽는 도구: WebFetch 먼저(이미 있음), 못 읽으면 새 도구 묶음 reach 의 reach_read(agent-reach read — 읽기 한 동작만, 맥에 깔려 있을 때만 붙음). 유튜브는 「도구 › 유튜브 → 글」 제안. Aside(심부름)는 자동으로 부르지 않고 로그인 벽일 때 「심부름으로 볼까요?」만 묻는다(Aside 는 사용자 로그인 브라우저를 움직이므로 묻고 씀 — 추천값).
+- 바꿈(같은 날 사용자 「aside 자동으로 불러도 돼」): 로그인 벽이면 묻지 않고 도구 aside_read 로 Aside 에게 읽힌다(읽기만 지시 · 최대 6분 기다림 · 심부름 목록에는 남고 끝 알림은 안 냄 — 답은 OTTO 대화가 알림).
+- 더함(O-61 과 함께): 공유 단축어 「OTTO 영상 → 글」 → machine `POST /ingest/video`(같은 토큰) → 영상 글 requestUrl(auto) 차례에 바로. 대화는 열지 않는다.
 - 정한 것 4 — 답 꼴: 첫 줄 무엇인지, 핵심 2~4줄, 쓸 데(할 일·일정·기록·메모) 하나를 제안만(바로 넣지 않음). 본 주소를 붙인다.
 - 주의: agent-reach 의 web 길은 바깥 읽기 서비스(jina)를 거칠 수 있다 — 그래서 WebFetch 먼저.
 - 자세히: apps/core/src/share/, docs/notify-ingest.md 「공유」.

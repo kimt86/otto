@@ -1,7 +1,7 @@
 // 폰에서 OTTO 로 공유(O-60). iPhone 공유 시트의 단축어 「OTTO 에 보내기」가 링크·글을 POST /ingest/share(machine, Bearer —
 // iPhone 알림 입구와 같은 토큰)로 보낸다. 공유마다 새 대화를 열어 사용자 말로 남기고, OTTO 가 열어 본 뒤 답한다(보고 턴 —
 // 답이 끝나면 푸시, 누르면 그 대화). iOS 는 홈 화면 웹앱의 공유 대상(Web Share Target)을 받지 않아 단축어로 간다.
-// 읽기 도구: WebFetch(먼저) · reach_read(agent-reach — SNS·자막) · 유튜브는 「영상 글」 제안. 로그인 벽이면 심부름(Aside) 제안만.
+// 읽기 도구: WebFetch(먼저) · reach_read(agent-reach — SNS·자막) · aside_read(로그인 벽 — Aside, 묻지 않고). 영상은 「영상 → 글」 제안.
 import type { Thread } from "../db/repo.ts";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
@@ -51,8 +51,8 @@ export function sharePrompt(i: ShareInput): string {
     "사용자가 폰에서 보다가 이것을 OTTO 에게 공유했다. 무엇인지 직접 열어 보고 짧게 알려 줘.",
     what,
     "",
-    "- 링크는 WebFetch 로 먼저 연다. 막히거나 본문이 없으면(X·인스타그램·레딧·앱 전용 쪽) reach_read 로 읽는다. 둘 다 못 읽으면 읽지 못했다고 말하고, 로그인이 필요해 보이면 「심부름으로 볼까요?」라고 묻는다.",
-    "- 유튜브 영상이면 보이는 제목·설명으로 무엇인지 말하고, 자세한 글이 필요하면 「도구 › 유튜브 → 글」로 만들 수 있다고 한 줄 덧붙인다.",
+    "- 링크는 WebFetch 로 먼저 연다. 막히거나 본문이 없으면(X·인스타그램·레딧·앱 전용 쪽) reach_read 로 읽는다. 그래도 로그인 벽이면 aside_read 로 Aside 에게 읽힌다(묻지 않고). 다 못 읽으면 읽지 못했다고 말한다.",
+    "- 영상이면 보이는 제목·설명으로 무엇인지 말하고, 자세한 글이 필요하면 「OTTO 영상 → 글」 공유나 「도구 › 영상 → 글」로 만들 수 있다고 한 줄 덧붙인다.",
     "- 답: 첫 줄에 무엇인지 한 문장. 그다음 핵심 2~4줄. 마지막에 사용자에게 쓸 데가 보이면(할 일·일정·기록·메모로 남길 것) 하나만 제안한다 — 바로 넣지 말고 물어본다.",
     "- 읽은 것만 말한다. 못 본 부분은 추측하지 않는다. 끝에 본 주소를 붙인다.",
     "- 이 턴에는 SILENT 로 답하지 않는다.",

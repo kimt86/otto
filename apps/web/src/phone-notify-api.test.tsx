@@ -17,7 +17,8 @@ describe("iPhone 알림 줄", () => {
     expect(phoneNotifyUrl()).toBe("https://otto-api.akadia.app/ingest/notify");
     expect(PHONE_NOTIFY_STEPS).toHaveLength(5);
     expect(PHONE_NOTIFY_STEPS[1]).toContain("즉시 실행");
-    expect(SHARE_STEPS).toHaveLength(4);
+    expect(SHARE_STEPS).toHaveLength(5);
+    expect(SHARE_STEPS[4]).toContain("영상 → 글");
   });
 
   it("패널: 토큰 없으면 만들기·단계, 있으면 최근 받은 알림", () => {

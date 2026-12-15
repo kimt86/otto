@@ -1,8 +1,9 @@
 // 폰 공유 모듈(O-60): machine POST /ingest/share(iPhone 알림 입구 토큰) → 새 대화 + OTTO 보고 턴(답 끝나면 푸시 → 그 대화).
-// 비서 도구 묶음 reach(agent-reach read — 맥에 깔려 있을 때만)를 등록한다. phone-notify 모듈 뒤(토큰을 쓴다), agent 뒤(도구·런타임).
+// 비서 도구 묶음 reach(agent-reach read — 맥에 깔려 있을 때만)·asideread(Aside 로 로그인 벽 읽기)를 등록한다(aside 는 부를 때 찾음). phone-notify 모듈 뒤(토큰을 쓴다), agent 뒤(도구·런타임).
 import type { OttoModule } from "../core.ts";
+import { ASIDE_READ_GUIDE, asideReadTools } from "../share/aside-read.ts";
 import { REACH_GROUP, REACH_GUIDE, reachBin, reachTools } from "../share/reach.ts";
-import { shareIngestRoutes } from "../share/routes.ts";
+import { shareIngestRoutes, type VideoRequester } from "../share/routes.ts";
 import { ShareService } from "../share/service.ts";
 
 declare module "../core.ts" {
@@ -20,10 +21,12 @@ export const shareModule: OttoModule = {
     const bin = reachBin();
     if (agent && bin) agent.tools.registerTools(REACH_GROUP, reachTools(bin), { guide: REACH_GUIDE });
     else ctx.log("[otto-core] agent-reach 없음 — 비서 도구 reach_read 를 붙이지 않음(WebFetch 만)");
+    // 로그인 벽 읽기(Aside): aside 모듈은 이 뒤에 붙으므로 부를 때 찾는다(없거나 꺼져 있으면 도구가 「지금 쓸 수 없다」)
+    if (agent) agent.tools.registerTools("asideread", asideReadTools(() => ctx.services.get("aside") ?? null), { guide: ASIDE_READ_GUIDE });
   },
   routes: {
     machine(ctx) {
-      return shareIngestRoutes(ctx.services.get("share")!, ctx.services.get("phone_notify.token")!, (m) => ctx.log(m));
+      return shareIngestRoutes(ctx.services.get("share")!, ctx.services.get("phone_notify.token")!, (m) => ctx.log(m), () => (ctx.services.get("videos") as unknown as VideoRequester | undefined) ?? null);
     },
   },
 };
