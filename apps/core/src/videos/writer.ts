@@ -39,7 +39,7 @@ export const videoAddendum = (embed: number) => `
 - Read 외의 도구는 없다. 최종 응답에는 위 형식의 마크다운 글만 출력한다.
 `;
 
-export const AUTO_PROMPT = `너는 유튜브 영상을 블로그 글로 옮기는 파이프라인에서, 영상마다 분석 방식을 고른다.
+export const AUTO_PROMPT = `너는 영상을 블로그 글로 옮기는 파이프라인에서, 영상마다 분석 방식을 고른다.
 
 - video: 화면을 봐야 내용을 제대로 옮길 수 있는 영상. 코드, 슬라이드, 차트나 표의 수치, 앱·게임·제품 데모, 실습·튜토리얼처럼 화면에 정보가 많거나, 말 중에 "여기 보시면", "이 그래프", "화면에" 처럼 화면을 가리키는 표현이 많은 경우.
 - subtitle: 말만으로 내용이 충분히 전달되는 영상. 토크, 인터뷰, 뉴스·시사 해설, 강연, 브이로그, 생각 정리.
@@ -56,6 +56,8 @@ export interface Material {
   group: string;
   title: string;
   url: string;
+  /** 머리말 source — 유튜브 "youtube"(기본), 그 밖 영상 "video"(O-61, meta.site 에 사이트 이름) */
+  source?: "youtube" | "video";
   /** YYYY-MM-DD */
   published: string;
   /** 자막(또는 타임스탬프 자막) */
@@ -151,7 +153,7 @@ export function savePost(m: Material, title: string, body: string, outDir: strin
   const finalBody = attachFrames(m, body, folder);
   const front = {
     title,
-    source: "youtube",
+    source: m.source ?? "youtube",
     id: m.videoId,
     group: m.group,
     source_title: m.title,

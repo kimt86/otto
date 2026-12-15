@@ -19,6 +19,12 @@ export interface PostMeta {
   summary: string;
   analysis: string | null;
   duration: number | null;
+  /** 머리말 source(youtube·video — O-61). 옛 글은 youtube */
+  source: string;
+  /** 유튜브 밖 영상의 사이트 이름(Instagram·TikTok…) */
+  site: string | null;
+  /** 썸네일 주소(머리말 그대로 — 링크 영상 썸네일 받기에 쓴다) */
+  thumbnail: string | null;
 }
 
 /** 머리말(--- … ---)과 본문을 가른다 */
@@ -53,6 +59,9 @@ function metaOf(folder: string, file: string, text: string): PostMeta {
     summary: str(f.summary),
     analysis: f.analysis ? str(f.analysis) : null,
     duration: typeof f.duration === "number" ? f.duration : null,
+    source: str(f.source) || "youtube",
+    site: f.site ? str(f.site) : null,
+    thumbnail: f.thumbnail ? str(f.thumbnail) : null,
   };
 }
 

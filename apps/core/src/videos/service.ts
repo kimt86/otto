@@ -12,7 +12,27 @@ import { countPostsBetween } from "./count.ts";
 import { PostLibrary, type PostMeta } from "./library.ts";
 import { VideoError, watchVideo, type WatchOptions, type WatchResult } from "./watch.ts";
 import { AUTO_PROMPT, SYSTEM_PROMPT, autoPrompt, parseAuto, parsePost, savePost, userPrompt, videoAddendum, WriteError, type Material } from "./writer.ts";
-import { chooseSubtitle, downloadSubtitle, fetchInfo, listChannel, lookupChannel, NOT_YET, PERMANENT_ERRORS, YtDlpError, type Run, type VideoInfo } from "./youtube.ts";
+import {
+  chooseSubtitle,
+  chooseSubtitleAny,
+  downloadAudio,
+  downloadSubtitle,
+  fetchInfo,
+  isLinkKey,
+  listChannel,
+  lookupChannel,
+  NOT_YET,
+  parseVideoLink,
+  PERMANENT_ERRORS,
+  YtDlpError,
+  type Run,
+  type VideoInfo,
+} from "./youtube.ts";
+
+/** 받아쓰기 상한(Soniox 파일 받아쓰기 한도 300분) */
+const MAX_TRANSCRIBE_SEC = 300 * 60;
+/** 받아쓰기·유튜브 밖 자막 글이 이보다 짧으면 글로 쓰지 않는다(릴스처럼 짧은 영상도 받게 유튜브 자막 기준 200자보다 낮다) */
+const MIN_TRANSCRIPT = 30;
 
 export const LATEST_N = 15;
 const RETRY_AFTER_MS = 15 * 60_000;
@@ -54,6 +74,29 @@ export interface Job {
   post: { folder: string; file: string } | null;
   /** auto 가 고른 것·영상 분석 실패로 자막만 쓴 것 등 */
   note: string | null;
+  /** 링크로 맡긴 원래 주소(O-61 — 유튜브 밖 영상은 이것으로 받는다) */
+  url?: string;
+  /** 유튜브 밖 영상의 썸네일 주소(영상 정보에서 — 썸네일 길이 받아 둔다) */
+  thumb?: string | null;
+  /** 링크로 맡긴 일(도구 「영상 → 글」·폰 공유) — 끝나면 푸시(videos.post_ready·videos.post_failed) */
+  link?: boolean;
+}
+
+/** 링크로 맡긴 일이 끝났을 때 버스에 내는 이벤트(알림 엔진 inputFor 가 푸시로) */
+export const VIDEO_POST_READY = "videos.post_ready";
+export const VIDEO_POST_FAILED = "videos.post_failed";
+export interface VideoPostReadyEvent {
+  videoId: string;
+  title: string;
+  folder: string;
+  file: string;
+  finishedAt: string;
+}
+export interface VideoPostFailedEvent {
+  videoId: string;
+  title: string;
+  error: string;
+  finishedAt: string;
 }
 
 export interface VideoRow extends LatestVideo {
@@ -77,6 +120,10 @@ export interface VideoBlogDeps {
   /** 화면에 알림(videos.updated) */
   notify: (data: unknown) => void;
   watch?: (url: string, workRoot: string, o?: WatchOptions) => Promise<WatchResult>;
+  /** 소리 파일 → 받아쓴 글(O-61 Soniox 파일 받아쓰기). 없으면 자막 없는 영상은 실패 */
+  transcribe?: (file: string, onStep?: (step: "upload" | "wait") => void) => Promise<string>;
+  /** 버스 이벤트(링크로 맡긴 일 끝 — videos.post_ready·videos.post_failed) */
+  publish?: (type: string, data: unknown) => void;
   log?: (m: string) => void;
   now?: () => Date;
 }
@@ -347,10 +394,38 @@ export class VideoBlog {
     const row = this.videos().find((v) => v.id === videoId);
     if (row?.post || this.library.byVideo().has(videoId)) return { ok: false, error: "has_post" };
     const ch = row ? this.settings().channels.find((c) => c.id === row.channelId) : undefined;
-    return this.enqueue({ videoId, title: row?.title ?? tr("coreWork.workVideoDefaultTitle", { id: videoId }), channelId: ch?.id ?? "", channel: ch?.name ?? "", mode }, actor);
+    return this.enqueue({ videoId, title: row?.title ?? tr("coreWork.workVideoDefaultTitle", { id: videoId }), channelId: ch?.id ?? "", channel: ch?.name ?? "", mode, link: true }, actor);
   }
 
-  private enqueue(o: Pick<Job, "videoId" | "title" | "channelId" | "channel" | "mode">, actor: string): { ok: true; job: Job } | { ok: false; error: "busy"; job: Job } {
+  /**
+   * 「영상 → 글」(O-61): 아무 영상 링크(유튜브·인스타 릴스·틱톡·X·Vimeo… yt-dlp 가 받는 곳) 하나 → 글. 앞뒤에 말이 붙은 공유 글도 받는다.
+   * 유튜브는 예전 requestLink 그대로(ID 로 글 중복 확인), 다른 곳은 주소에서 만든 열쇠(u-…)로. 「다시」 누름처럼 열쇠만 오면 그 일의 주소로.
+   */
+  requestUrl(text: string, mode: VideoMode = "auto", actor = "me"): { ok: true; job: Job } | { ok: false; error: "bad_url" | "has_post" | "busy"; job?: Job } {
+    const t = text.trim();
+    const known = isLinkKey(t) ? this.jobs.find((j) => j.videoId === t && j.url) : undefined;
+    const link = parseVideoLink(known?.url ?? t);
+    if (!link) return { ok: false, error: "bad_url" };
+    if (link.kind === "youtube") return this.requestLink(link.id, mode, actor);
+    const posts = this.library.byVideo();
+    if (posts.has(link.id) || this.library.list().some((p) => p.url === link.url)) return { ok: false, error: "has_post" };
+    let host = "";
+    try {
+      host = new URL(link.url).hostname.replace(/^www\./, "");
+    } catch {
+      /* parseVideoLink 가 이미 확인 */
+    }
+    return this.enqueue({ videoId: link.id, title: tr("coreWork.workVideoLinkTitle", { host }), channelId: "", channel: "", mode, url: link.url, link: true }, actor);
+  }
+
+  /** 썸네일 받을 주소: 유튜브는 i.ytimg.com, 링크 영상(u-…)은 영상 정보에서 받아 둔 주소(일·글 머리말). 모르면 null */
+  thumbUrl(id: string): string | null {
+    if (!isLinkKey(id)) return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+    const u = this.jobs.find((j) => j.videoId === id)?.thumb ?? this.library.byVideo().get(id)?.thumbnail ?? null;
+    return u && /^https:\/\//i.test(u) ? u : null;
+  }
+
+  private enqueue(o: Pick<Job, "videoId" | "title" | "channelId" | "channel" | "mode"> & Partial<Pick<Job, "url" | "link">>, actor: string): { ok: true; job: Job } | { ok: false; error: "busy"; job: Job } {
     const { videoId } = o;
     const prev = this.jobs.find((j) => j.videoId === videoId);
     if (prev && (prev.status === "queued" || prev.status === "running")) return { ok: false, error: "busy", job: prev };
@@ -367,7 +442,7 @@ export class VideoBlog {
     };
     this.jobs = [job, ...this.jobs.filter((j) => j.videoId !== videoId)].slice(0, 200);
     this.saveJobs();
-    this.d.audit(actor, "videos.write", videoId, { title: o.title, channel: o.channel || null, mode: o.mode, ...(o.channelId ? {} : { link: true }) });
+    this.d.audit(actor, "videos.write", videoId, { title: o.title, channel: o.channel || null, mode: o.mode, ...(o.channelId ? {} : { link: true }), ...(o.url && isLinkKey(videoId) ? { url: o.url } : {}) });
     this.d.notify({ kind: "job", videoId, status: job.status });
     void this.pump();
     return { ok: true, job };
@@ -397,11 +472,13 @@ export class VideoBlog {
           this.update(job, { status: "done", step: "", finishedAt: new Date().toISOString(), post: out });
           this.d.audit("otto", "videos.write.done", job.videoId, { title: job.title, file: `${out.folder}/${out.file}`, note: job.note });
           this.log(`[videos] 글 만듦: ${job.channel} · ${job.title}`);
+          if (job.link) this.d.publish?.(VIDEO_POST_READY, { videoId: job.videoId, title: job.title, folder: out.folder, file: out.file, finishedAt: job.finishedAt! } satisfies VideoPostReadyEvent);
         } catch (e) {
           const msg = (e instanceof Error ? e.message : String(e)).slice(0, 600);
           this.update(job, { status: "failed", step: "", error: msg, finishedAt: new Date().toISOString() });
           this.d.audit("otto", "videos.write.failed", job.videoId, { title: job.title, error: msg.slice(0, 300) });
           this.log(`[videos] 글 만들기 실패: ${job.title} — ${msg.slice(0, 200)}`);
+          if (job.link) this.d.publish?.(VIDEO_POST_FAILED, { videoId: job.videoId, title: job.title, error: msg.slice(0, 300), finishedAt: job.finishedAt! } satisfies VideoPostFailedEvent);
         }
       }
     } finally {
@@ -412,10 +489,13 @@ export class VideoBlog {
   /** 아카디브 _fetch → generate → save 를 한 영상에 */
   private async make(job: Job): Promise<{ folder: string; file: string }> {
     const run = this.d.run;
-    const url = `https://www.youtube.com/watch?v=${job.videoId}`;
+    // 링크 영상(u-…, O-61)은 맡길 때 둔 주소로, 유튜브는 ID 로(예전 그대로)
+    const other = isLinkKey(job.videoId);
+    if (other && !job.url) throw new Error(tr("coreWork.workVideoNoUrl"));
+    const url = other ? job.url! : `https://www.youtube.com/watch?v=${job.videoId}`;
     let info: VideoInfo, raw: string;
     try {
-      ({ info, raw } = await fetchInfo(run, job.videoId));
+      ({ info, raw } = await fetchInfo(run, other ? url : job.videoId));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (NOT_YET.some((s) => msg.includes(s))) throw new Error(tr("coreWork.workVideoNotYet"));
@@ -424,22 +504,33 @@ export class VideoBlog {
     }
     if (info.live_status === "is_upcoming" || info.live_status === "is_live" || info.live_status === "post_live")
       throw new Error(tr("coreWork.workVideoLive"));
-    // 링크로 맡긴 영상: 채널 이름(글 폴더)·제목을 영상 정보에서
-    if (!job.channelId) this.update(job, { channel: (info.channel ?? "").trim().slice(0, 40) || tr("coreWork.workVideoDefaultChannel"), title: info.title || job.title });
+    // 링크로 맡긴 영상: 채널 이름(글 폴더)·제목을 영상 정보에서. 유튜브 밖은 올린 사람 → 사이트 이름
+    const site = other ? siteOf(info, url) : "";
+    if (!job.channelId) {
+      const who = (other ? (info.channel || info.uploader || info.uploader_id || site) : info.channel) ?? "";
+      this.update(job, {
+        channel: who.trim().slice(0, 40) || tr("coreWork.workVideoDefaultChannel"),
+        title: titleOf(info) || job.title,
+        ...(other ? { thumb: info.thumbnail ?? null } : {}),
+      });
+    }
     const ud = info.upload_date ?? "";
     const published = /^\d{8}$/.test(ud) ? `${ud.slice(0, 4)}-${ud.slice(4, 6)}-${ud.slice(6, 8)}` : minuteIso(this.now()).slice(0, 10);
     const base: Material = {
       videoId: job.videoId,
       group: job.channel,
-      title: info.title || job.title,
+      title: titleOf(info) || job.title,
       url,
+      ...(other ? { source: "video" as const } : {}),
       published,
       content: "",
       contentKind: "",
       context: (info.description ?? "").slice(0, 2000),
       frames: [],
       framesDir: null,
-      meta: { channel: job.channel, duration: info.duration ?? null, thumbnail: `https://i.ytimg.com/vi/${job.videoId}/hqdefault.jpg` },
+      meta: other
+        ? { channel: job.channel, site, duration: info.duration ?? null, thumbnail: info.thumbnail ?? null }
+        : { channel: job.channel, duration: info.duration ?? null, thumbnail: `https://i.ytimg.com/vi/${job.videoId}/hqdefault.jpg` },
     };
 
     let mode: VideoMode = job.mode;
@@ -449,7 +540,7 @@ export class VideoBlog {
     try {
       if (mode === "auto") {
         this.update(job, { step: tr("coreWork.workVideoStepSubtitle") });
-        const sub = await this.withSubtitle(base, info, raw).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+        const sub = await this.withSubtitle(base, info, raw, job).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
         this.update(job, { step: tr("coreWork.workVideoStepChoosing") });
         const [m, reason] = await this.decide(base, sub instanceof Error ? "" : sub.content);
         const choice = { mode_choice: "auto", auto_reason: reason };
@@ -467,10 +558,21 @@ export class VideoBlog {
         this.update(job, { step: tr("coreWork.workVideoStepFrames") });
         try {
           watched = await (this.d.watch ?? watchVideo)(url, this.workDir);
+          // 장면은 뽑았는데 말 글이 없으면 자막·받아쓰기로 채운다(O-61). 그것도 안 되면(말 없는 영상) 화면만으로
+          let speech: Material | null = null;
+          if (!watched.transcript) {
+            if (fallback && !(fallback instanceof Error)) speech = fallback;
+            else if (!fallback)
+              speech = await this.withSubtitle(base, info, raw, job).catch((e: unknown) => {
+                this.log(`[videos] ${job.title} 말 글 없음, 화면만으로: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`);
+                return null;
+              });
+          }
+          if (speech) base.meta = { ...base.meta, ...speech.meta };
           material = {
             ...base,
-            content: watched.transcript || "(자막 없음 — 화면만으로 작성)", // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
-            contentKind: "유튜브 영상의 타임스탬프 자막과 장면 프레임 이미지", // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
+            content: watched.transcript || speech?.content || "(자막 없음 — 화면만으로 작성)", // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
+            contentKind: speech ? `${speech.contentKind}과 장면 프레임 이미지` : `${other ? "영상" : "유튜브 영상"}의 타임스탬프 자막과 장면 프레임 이미지`, // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
             frames: watched.frames,
             framesDir: watched.framesDir,
             meta: { ...base.meta, analysis: "video", frames: watched.frames.length },
@@ -484,14 +586,14 @@ export class VideoBlog {
           if (fallback) material = { ...fallback, meta: { ...fallback.meta, analysis_note: note } };
           else {
             this.update(job, { step: tr("coreWork.workVideoStepSubtitle") });
-            const sub = await this.withSubtitle({ ...base, meta: { ...base.meta, analysis_note: note } }, info, raw);
+            const sub = await this.withSubtitle({ ...base, meta: { ...base.meta, analysis_note: note } }, info, raw, job);
             material = sub;
           }
         }
       }
       if (!material) {
         this.update(job, { step: tr("coreWork.workVideoStepSubtitle") });
-        material = await this.withSubtitle(base, info, raw);
+        material = await this.withSubtitle(base, info, raw, job);
       }
 
       this.update(job, { step: material.frames.length ? tr("coreWork.workVideoStepWritingFrames", { count: material.frames.length }) : tr("coreWork.workVideoStepWriting") });
@@ -511,23 +613,64 @@ export class VideoBlog {
     }
   }
 
-  private async withSubtitle(base: Material, info: VideoInfo, raw: string): Promise<Material> {
-    const choice = chooseSubtitle(info);
-    // 업로드 직후엔 자동 자막이 아직 없을 수 있다
-    if (!choice) throw new WriteError(tr("coreWork.workVideoNoSubtitle"));
-    const [kind, lang] = choice;
+  /**
+   * 글 재료(말): 자막이 있으면 자막(유튜브 json3 — 예전 그대로, 다른 곳 vtt/srt), 없으면 소리를 받아 Soniox 로 받아쓰기(O-61).
+   * 유튜브 밖 영상은 자막 받기가 실패해도 받아쓰기로 넘어간다.
+   */
+  private async withSubtitle(base: Material, info: VideoInfo, raw: string, job: Job): Promise<Material> {
+    const other = isLinkKey(base.videoId);
+    const choice = other ? chooseSubtitleAny(info) : chooseSubtitle(info);
+    if (choice) {
+      const [kind, lang] = choice;
+      let text: string | null = null;
+      try {
+        text = await downloadSubtitle(this.d.run, raw, kind, lang, other ? "vtt" : "json3");
+      } catch (e) {
+        if (!other) throw new YtDlpError(tr("coreWork.workVideoSubtitleFailed", { detail: (e instanceof Error ? e.message : String(e)).slice(-300) }));
+        this.log(`[videos] ${base.title} 자막 받기 실패, 받아쓰기로: ${(e instanceof Error ? e.message : String(e)).slice(-200)}`);
+      }
+      if (text !== null) {
+        if (text.length < (other ? MIN_TRANSCRIPT : 200)) throw new WriteError(tr("coreWork.workVideoSubtitleShort", { n: text.length }));
+        return {
+          ...base,
+          content: text,
+          contentKind: (other ? "영상 자막" : "유튜브 영상 자막") + (kind === "auto" ? " (자동 생성, 오인식이 있을 수 있음)" : ""), // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
+          meta: { ...base.meta, analysis: "subtitle", subtitle: `${kind}:${lang}` },
+        };
+      }
+    }
+    return this.withTranscript(base, info, raw, job);
+  }
+
+  /** 자막 없는 영상: 소리 받기 → Soniox 파일 받아쓰기 → 임시 파일 지우기 */
+  private async withTranscript(base: Material, info: VideoInfo, raw: string, job: Job): Promise<Material> {
+    // 받아쓰기가 없으면 예전처럼 「자막이 없습니다」(업로드 직후엔 자동 자막이 아직 없을 수 있다)
+    if (!this.d.transcribe) throw new WriteError(tr("coreWork.workVideoNoSubtitle"));
+    if ((info.duration ?? 0) > MAX_TRANSCRIBE_SEC) throw new WriteError(tr("coreWork.workVideoTooLongAudio", { min: Math.round((info.duration ?? 0) / 60) }));
+    this.update(job, { step: tr("coreWork.workVideoStepAudio") });
+    fs.mkdirSync(this.workDir, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(this.workDir, "audio-"));
     let text: string;
     try {
-      text = await downloadSubtitle(this.d.run, raw, kind, lang);
-    } catch (e) {
-      throw new YtDlpError(tr("coreWork.workVideoSubtitleFailed", { detail: (e instanceof Error ? e.message : String(e)).slice(-300) }));
+      let file: string;
+      try {
+        file = await downloadAudio(this.d.run, raw, dir);
+      } catch (e) {
+        throw new YtDlpError(tr("coreWork.workVideoAudioFailed", { detail: (e instanceof Error ? e.message : String(e)).slice(-300) }));
+      }
+      this.update(job, { step: tr("coreWork.workVideoStepTranscribe") });
+      text = await this.d.transcribe(file, (s) => {
+        if (s === "wait") this.update(job, { step: tr("coreWork.workVideoStepTranscribeWait") });
+      });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
-    if (text.length < 200) throw new WriteError(tr("coreWork.workVideoSubtitleShort", { n: text.length }));
+    if (text.trim().length < MIN_TRANSCRIPT) throw new WriteError(tr("coreWork.workVideoTranscriptShort", { n: text.trim().length }));
     return {
       ...base,
-      content: text,
-      contentKind: "유튜브 영상 자막" + (kind === "auto" ? " (자동 생성, 오인식이 있을 수 있음)" : ""), // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
-      meta: { ...base.meta, analysis: "subtitle", subtitle: `${kind}:${lang}` },
+      content: text.trim(),
+      contentKind: "영상 음성 자동 받아쓰기 (Soniox — 오인식이 있을 수 있음, [화자 N] 은 화자 구분)", // i18n-ignore — 모델 재료 글(userPrompt 에 들어감)
+      meta: { ...base.meta, analysis: "transcript", transcript: "soniox" },
     };
   }
 
@@ -544,4 +687,23 @@ export class VideoBlog {
     }
     return ["subtitle", tr("coreWork.workVideoAutoFailed")];
   }
+}
+
+/** 유튜브 밖 영상의 사이트 이름: 추출기(Instagram·TikTok…) → 주소 호스트 */
+function siteOf(info: VideoInfo, url: string): string {
+  const k = (info.extractor_key ?? info.extractor ?? "").split(":")[0]!.trim();
+  if (k && k.toLowerCase() !== "generic") return k;
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+/** 영상 제목(인스타·X 처럼 제목이 없거나 「Video by …」 꼴이면 설명 첫 줄 앞 80자) */
+function titleOf(info: VideoInfo): string {
+  const t = (info.title ?? "").trim();
+  const d = (info.description ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  if ((!t || /^(Video by|Post by|.+ on (X|Twitter)|.+ on TikTok)\b/i.test(t)) && d) return [...d].slice(0, 80).join("");
+  return t;
 }

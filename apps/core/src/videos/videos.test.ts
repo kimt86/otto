@@ -7,7 +7,7 @@ import { PostLibrary, splitFront } from "./library.ts";
 import { VideoBlog } from "./service.ts";
 import { parseWatch, VideoError } from "./watch.ts";
 import { parseAuto, parsePost, safeFilename, savePost, summaryOf, userPrompt, type Material } from "./writer.ts";
-import { chooseSubtitle, handleOf, json3ToText, channelUrl, videoIdOf, type Run } from "./youtube.ts";
+import { chooseSubtitle, chooseSubtitleAny, handleOf, json3ToText, channelUrl, isLinkKey, linkKeyOf, normalizeVideoUrl, parseVideoLink, videoIdOf, vttToText, type Run } from "./youtube.ts";
 
 let tmp: string;
 beforeEach(() => {
@@ -79,6 +79,40 @@ describe("youtube", () => {
     expect(videoIdOf("https://example.com/watch?v=abcDEF12345")).toBeNull();
     expect(videoIdOf("https://www.youtube.com/@channel")).toBeNull();
     expect(videoIdOf("그냥 글")).toBeNull();
+  });
+});
+
+describe("영상 → 글 링크(O-61)", () => {
+  it("유튜브는 ID 그대로, 다른 곳은 u- 열쇠(추적 값·# 는 빼고 같은 열쇠), 로컬 주소·글은 null", () => {
+    expect(parseVideoLink("https://youtu.be/abcDEF12345?si=x")).toEqual({ kind: "youtube", id: "abcDEF12345", url: "https://www.youtube.com/watch?v=abcDEF12345" });
+    expect(parseVideoLink("abcDEF12345")?.kind).toBe("youtube");
+    const a = parseVideoLink("https://www.instagram.com/reel/FAKE123abc/?igsh=zzz&utm_source=ig_web")!;
+    const b = parseVideoLink("이거 봐 https://www.instagram.com/reel/FAKE123abc#x 재밌어")!;
+    expect(a).toEqual({ kind: "url", id: b.id, url: "https://www.instagram.com/reel/FAKE123abc" });
+    expect(a.id).toMatch(/^[\w-]{11}$/);
+    expect(isLinkKey(a.id)).toBe(true);
+    expect(a.id).toBe(linkKeyOf("https://www.instagram.com/reel/FAKE123abc"));
+    expect(parseVideoLink("https://vimeo.com/123456")?.id).not.toBe(a.id);
+    expect(normalizeVideoUrl("https://www.tiktok.com/@someone/video/123?is_from_webapp=1")).toBe("https://www.tiktok.com/@someone/video/123?is_from_webapp=1");
+    expect(normalizeVideoUrl("http://localhost:8790/x")).toBeNull();
+    expect(normalizeVideoUrl("http://192.168.0.2/v.mp4")).toBeNull();
+    expect(normalizeVideoUrl("ftp://example.com/v")).toBeNull();
+    expect(parseVideoLink("그냥 글")).toBeNull();
+    expect(isLinkKey("abcDEF12345")).toBe(false);
+  });
+
+  it("vtt·srt → 줄(머리·번호·시각·태그 빼고 겹친 줄 하나로)", () => {
+    const vtt = "WEBVTT\nKind: captions\n\nNOTE 메모\n\n00:00:00.000 --> 00:00:02.000 align:start\n<c>안녕</c>하세요 &amp; 반가워요\n\n00:00:02.000 --> 00:00:04.000\n안녕하세요 & 반가워요\n\n00:00:04.000 --> 00:00:06.000\n다음 말\n";
+    expect(vttToText(vtt)).toBe("안녕하세요 & 반가워요\n다음 말");
+    const srt = "1\r\n00:00:00,000 --> 00:00:01,000\r\n<i>첫 줄</i>\r\n\r\n2\r\n00:00:01,000 --> 00:00:02,000\r\n둘째 줄\r\n";
+    expect(vttToText(srt)).toBe("첫 줄\n둘째 줄");
+  });
+
+  it("유튜브 밖 자막 고르기: -orig 없는 자동 자막도 받는다(한국어 → 원어 → 첫 것)", () => {
+    expect(chooseSubtitleAny({ subtitles: {}, automatic_captions: { en: [], ko: [] }, language: "en" })).toEqual(["auto", "ko"]);
+    expect(chooseSubtitleAny({ subtitles: {}, automatic_captions: { "en-US": [] }, language: "en" })).toEqual(["auto", "en-US"]);
+    expect(chooseSubtitleAny({ subtitles: {}, automatic_captions: {} })).toBeNull();
+    expect(chooseSubtitleAny({ subtitles: { fr: [] } })).toEqual(["manual", "fr"]);
   });
 });
 
@@ -194,7 +228,17 @@ function fakeRun(over: Partial<Record<string, string | Error>> = {}): Run & { ca
     if (args.includes("--load-info-json")) {
       const o = args[args.indexOf("-o") + 1]!;
       const dir = path.dirname(o);
+      if (args.includes("-f")) {
+        // 소리 받기(O-61)
+        if (over.audio instanceof Error) throw over.audio;
+        fs.writeFileSync(path.join(dir, "audio.m4a"), "m4a");
+        return "";
+      }
       const lang = args[args.indexOf("--sub-langs") + 1];
+      if (args[args.indexOf("--sub-format") + 1] !== "json3") {
+        if (typeof over.vtt === "string") fs.writeFileSync(path.join(dir, `sub.${lang}.vtt`), over.vtt);
+        return "";
+      }
       fs.writeFileSync(path.join(dir, `sub.${lang}.json3`), JSON.stringify({ events: Array.from({ length: 40 }, (_, i) => ({ segs: [{ utf8: `자막 줄 ${i} 입니다` }] })) }));
       return "";
     }
@@ -209,7 +253,8 @@ function fakeRun(over: Partial<Record<string, string | Error>> = {}): Run & { ca
   return run;
 }
 
-function setup(o: { run?: Run; answer?: string; decide?: string; watch?: ConstructorParameters<typeof VideoBlog>[0]["watch"] } = {}) {
+type Deps = ConstructorParameters<typeof VideoBlog>[0];
+function setup(o: { run?: Run; answer?: string; decide?: string; watch?: Deps["watch"]; transcribe?: Deps["transcribe"] } = {}) {
   const data = path.join(tmp, "data");
   const posts = path.join(tmp, "posts");
   const akadiv = path.join(tmp, "akadiv");
@@ -222,6 +267,7 @@ function setup(o: { run?: Run; answer?: string; decide?: string; watch?: Constru
   const audits: [string, string, string][] = [];
   const notes: unknown[] = [];
   const asks: { model: string; system: string; prompt: string; frames?: string }[] = [];
+  const events: [string, unknown][] = [];
   const vb = new VideoBlog({
     dataDir: data,
     postsDir: posts,
@@ -241,9 +287,11 @@ function setup(o: { run?: Run; answer?: string; decide?: string; watch?: Constru
     audit: (a, act, t) => audits.push([a, act, t]),
     notify: (d) => notes.push(d),
     ...(o.watch ? { watch: o.watch } : {}),
+    ...(o.transcribe ? { transcribe: o.transcribe } : {}),
+    publish: (type, d) => events.push([type, d]),
     now: () => new Date(2026, 10, 10, 10, 30),
   });
-  return { vb, audits, notes, asks, posts, data };
+  return { vb, audits, notes, asks, posts, data, events };
 }
 
 const until = async (f: () => boolean) => {
@@ -385,5 +433,129 @@ describe("VideoBlog", () => {
     fs.writeFileSync(path.join(data, "videos", "jobs.json"), JSON.stringify([{ videoId: "vid00000001", title: "t", channelId: "youtube:nomadcoders", channel: "노마드 코더", mode: "subtitle", status: "running", step: "글 쓰는 중", error: null, requestedAt: "", startedAt: "", finishedAt: null, post: null, note: null }]));
     vb.init();
     expect(vb.jobList()[0]).toMatchObject({ status: "failed", error: expect.stringMatching(/다시 켜져/) });
+  });
+});
+
+describe("영상 → 글: 아무 영상 링크(O-61)", () => {
+  const REEL = "https://www.instagram.com/reel/FAKE123abc/?igsh=zzz";
+  const reelInfo = (o: Record<string, unknown> = {}) =>
+    JSON.stringify({ id: "FAKE123abc", title: "Video by fake.user", description: "가짜 릴스 설명 첫 줄\n둘째 줄", uploader: "fake.user", extractor_key: "Instagram", thumbnail: "https://cdn.example.test/thumb.jpg", duration: 45, upload_date: "20261210", ...o });
+  const SPEECH = "[화자 1] 오늘은 가짜 영상으로 받아쓰기 시험을 합니다. 이 말은 글 재료가 됩니다.\n[화자 2] 네 그렇습니다.";
+
+  it("자막 없는 릴스: 소리 받기 → 받아쓰기 → source video·site 로 저장, 임시 폴더 지움, 끝나면 videos.post_ready", async () => {
+    const run = fakeRun({ info: reelInfo() });
+    const files: string[] = [];
+    const { vb, asks, posts, events, data } = setup({
+      run,
+      transcribe: async (file) => {
+        files.push(file);
+        expect(fs.existsSync(file)).toBe(true);
+        return SPEECH;
+      },
+    });
+    vb.init();
+    const r = vb.requestUrl(REEL, "auto", "phone");
+    expect(r).toMatchObject({ ok: true, job: { channelId: "", link: true, url: "https://www.instagram.com/reel/FAKE123abc", title: "instagram.com 영상" } });
+    const key = r.ok ? r.job.videoId : "";
+    expect(isLinkKey(key)).toBe(true);
+    expect(vb.requestUrl(REEL)).toMatchObject({ ok: false, error: "busy" });
+    await until(() => vb.jobList()[0]?.status === "done");
+    const job = vb.jobList()[0]!;
+    expect(job).toMatchObject({ channel: "fake.user", title: "가짜 릴스 설명 첫 줄", thumb: "https://cdn.example.test/thumb.jpg", post: { folder: "fake.user", file: "2026-12-10_가짜 릴스 설명 첫 줄.md" } });
+    // auto 판단(받아쓴 글을 보고 자막을 고름) → 받아쓰기 재료로 글
+    expect(asks.map((a) => a.model)).toEqual(["haiku", "opus"]);
+    expect(asks[1]!.prompt).toContain("재료 종류: 영상 음성 자동 받아쓰기");
+    expect(asks[1]!.prompt).toContain("[화자 2] 네 그렇습니다.");
+    expect(run.calls.some((c) => c.includes("-J") && c.includes("https://www.instagram.com/reel/FAKE123abc"))).toBe(true);
+    // 임시 소리 파일은 지워졌다
+    expect(files).toHaveLength(1);
+    expect(fs.existsSync(path.dirname(files[0]!))).toBe(false);
+    expect(fs.readdirSync(path.join(data, "videos", "work"))).toEqual([]);
+    const { front } = splitFront(fs.readFileSync(path.join(posts, "fake.user", job.post!.file), "utf8"));
+    expect(front).toMatchObject({ source: "video", id: key, site: "Instagram", url: "https://www.instagram.com/reel/FAKE123abc", analysis: "transcript", transcript: "soniox", thumbnail: "https://cdn.example.test/thumb.jpg" });
+    expect(vb.posts()[0]).toMatchObject({ source: "video", site: "Instagram", videoId: key });
+    expect(events).toEqual([["videos.post_ready", { videoId: key, title: "가짜 릴스 설명 첫 줄", folder: "fake.user", file: job.post!.file, finishedAt: job.finishedAt }]]);
+    expect(vb.thumbUrl(key)).toBe("https://cdn.example.test/thumb.jpg");
+    expect(vb.thumbUrl("abcDEF12345")).toBe("https://i.ytimg.com/vi/abcDEF12345/mqdefault.jpg");
+    // 같은 영상(추적 값만 다름)·열쇠만 다시 → has_post
+    expect(vb.requestUrl("https://www.instagram.com/reel/FAKE123abc")).toEqual({ ok: false, error: "has_post" });
+    expect(vb.requestUrl(key)).toEqual({ ok: false, error: "has_post" });
+    expect(vb.requestUrl("주소 아님")).toEqual({ ok: false, error: "bad_url" });
+  });
+
+  it("유튜브 밖 영상도 장면을 본다: 원래 주소로 watch, 말 글이 비면 받아쓰기(한 번만)로 채우고, 말이 없으면 화면만으로", async () => {
+    const frames = path.join(tmp, "frames");
+    fs.mkdirSync(frames);
+    const watchedUrls: string[] = [];
+    const watch = async (url: string) => {
+      watchedUrls.push(url);
+      return { frames: [["frame_0001.jpg", "00:00"], ["frame_0002.jpg", "00:10"], ["frame_0003.jpg", "00:20"]] as [string, string][], framesDir: frames, transcript: "", workdir: null };
+    };
+    let called = 0;
+    const { vb, asks, posts } = setup({ run: fakeRun({ info: reelInfo() }), decide: '{"mode":"video","reason":"화면 위주"}', watch, transcribe: async () => (called++, called === 1 ? SPEECH : "") });
+    vb.init();
+    vb.requestUrl(REEL, "auto");
+    await until(() => vb.jobList()[0]?.status === "done");
+    expect(watchedUrls).toEqual(["https://www.instagram.com/reel/FAKE123abc"]);
+    expect(called).toBe(1);
+    expect(asks.at(-1)).toMatchObject({ frames });
+    expect(asks.at(-1)!.prompt).toContain("[화자 2] 네 그렇습니다.");
+    const { front } = splitFront(fs.readFileSync(path.join(posts, "fake.user", vb.jobList()[0]!.post!.file), "utf8"));
+    expect(front).toMatchObject({ source: "video", analysis: "video", transcript: "soniox", frames: 3 });
+    // 말이 거의 없는 영상(받아쓴 글이 빔) — video 로 맡기면 화면만으로
+    vb.requestUrl("https://www.instagram.com/reel/FAKE999xyz", "video");
+    await until(() => vb.jobList()[0]?.status === "done");
+    expect(called).toBe(2);
+    expect(asks.at(-1)!.prompt).toContain("화면만으로 작성");
+  });
+
+  it("vtt 자막이 있으면 받아쓰기 없이 자막으로", async () => {
+    const vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:05.000\n가짜 자막 첫 줄은 충분히 길게 씁니다\n\n00:00:05.000 --> 00:00:09.000\n둘째 줄도 있습니다\n";
+    const run = fakeRun({ info: reelInfo({ extractor_key: "Vimeo", uploader: "가짜 채널", title: "가짜 비메오 영상", subtitles: { en: [] }, language: "en" }), vtt });
+    let called = 0;
+    const { vb, asks, events } = setup({ run, transcribe: async () => (called++, SPEECH) });
+    vb.init();
+    vb.requestUrl("https://vimeo.com/123456789", "subtitle");
+    await until(() => vb.jobList()[0]?.status === "done");
+    expect(called).toBe(0);
+    expect(asks[0]!.prompt).toContain("재료 종류: 영상 자막\n");
+    expect(asks[0]!.prompt).toContain("가짜 자막 첫 줄은 충분히 길게 씁니다\n둘째 줄도 있습니다");
+    expect(run.calls.find((c) => c.includes("--sub-format"))).toContain("vtt/srt/best");
+    expect(vb.jobList()[0]).toMatchObject({ channel: "가짜 채널", title: "가짜 비메오 영상" });
+    expect(events.map((e) => e[0])).toEqual(["videos.post_ready"]);
+  });
+
+  it("받아쓰기 실패(키 없음 등)는 실패로 남고 videos.post_failed — 채널 목록에서 누른 일은 이벤트 없음", async () => {
+    const run = fakeRun({ info: reelInfo() });
+    const { vb, events } = setup({
+      run,
+      transcribe: async () => {
+        throw new Error("Soniox 키가 없습니다");
+      },
+    });
+    vb.init();
+    vb.requestUrl(REEL);
+    await until(() => vb.jobList()[0]?.status === "failed");
+    expect(vb.jobList()[0]!.error).toMatch(/Soniox 키/);
+    expect(events).toEqual([["videos.post_failed", expect.objectContaining({ title: "가짜 릴스 설명 첫 줄", error: expect.stringMatching(/Soniox 키/) })]]);
+    expect(fs.readdirSync(path.join(tmp, "data", "videos", "work"))).toEqual([]);
+  });
+
+  it("유튜브도 자막이 없으면 받아쓰기로(전엔 「자막이 없습니다」), 받아쓰기가 없으면 예전 그대로", async () => {
+    const noSubs = JSON.stringify({ id: "vid00000001", title: "첫 영상(정보)", description: "", duration: 600, upload_date: "20261109", language: "ko", automatic_captions: {} });
+    const a = setup({ run: fakeRun({ info: noSubs }), transcribe: async () => SPEECH });
+    a.vb.init();
+    a.vb.request("vid00000001");
+    await until(() => a.vb.jobList()[0]?.status === "done");
+    expect(a.asks.at(-1)!.prompt).toContain("영상 음성 자동 받아쓰기");
+    expect(a.events).toEqual([]); // 채널 목록에서 누른 일 — 푸시 없음
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp);
+    const b = setup({ run: fakeRun({ info: noSubs }) });
+    b.vb.init();
+    b.vb.requestLink("vid00000001", "subtitle");
+    await until(() => b.vb.jobList()[0]?.status === "failed");
+    expect(b.vb.jobList()[0]!.error).toMatch(/자막이 없습니다/);
+    expect(b.events.map((e) => e[0])).toEqual(["videos.post_failed"]);
   });
 });

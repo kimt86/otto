@@ -71,6 +71,8 @@ export default {
   pushMicAllow: "Allow",
   pushCcDone: "Claude Code done · {name}",
   pushCcDoneBody: "Finished its turn",
+  videoReadyTitle: "Your post is ready",
+  videoFailedTitle: "Couldn't turn the video into a post",
   // 리듬 기본 초안(notify/drafts.ts)·묶음 푸시(notify/engine.ts)
   draftTodayCount: { one: "You have {count} to-do today.", other: "You have {count} to-dos today." },
   draftTodayNone: "No to-dos set for today.",

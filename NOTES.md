@@ -545,7 +545,6 @@
 - 보고 턴(kind report)을 공유 답에 썼다 — 저장·푸시 길이 이미 있다. SILENT 로 답하면 저장 안 되므로 지시문에 「SILENT 금지」.
 
 ## 2026-12-15 영상 → 글(O-61)
-- 함정: video 모드가 부르는 vendor/claude-video/scripts/watch.py 는 저장소에 없다(커밋된 적 없음) — video 모드는 늘 VideoError → 자막으로 물러선다. 그래서 유튜브 밖 영상은 처음부터 자막·받아쓰기 길만 쓴다(service.ts make() other).
 - 함정: yt-dlp 2026.08.19 로 vimeo.com/<id> 는 「The web client only works when logged-in」 오류(로그인 쿠키 필요). Dailymotion 은 받는다 — 시험 실행: uploader·extractor_key Dailymotion·thumbnail·subtitles en(vtt 528자)·소리 형식 없어 mp4(약 8.9MB, 87초) 받음.
 - 소리 받기는 -x(ffmpeg 다시 담기)를 쓰지 않는다: launchd PATH 에 ffmpeg 가 없을 수 있고 Soniox 가 m4a·mp4·webm 을 그대로 받는다. 형식 고르기 `bestaudio[ext=m4a]/bestaudio/best[height<=480]/best`.
 - Soniox 파일 받아쓰기는 끝난(completed·error) 받아쓰기만 지울 수 있다 — 30분 시간 초과로 멈추면 Soniox 에 파일·받아쓰기가 남는다(보관 기한 뒤 Soniox 가 지움 — 가설, 문서 확인 안 함).

@@ -189,6 +189,17 @@ describe("알림 엔진", () => {
     expect(s.engine.inputFor(ev("otto.report", { preview: "돌아보기", coach: "review" }))).toMatchObject({ kind: "review" });
     expect(s.engine.inputFor(ev("otto.report", { preview: "조용히", push: false }))).toBeNull();
     expect(s.engine.inputFor(ev("approval.created", { approvalId: "x" }))).toMatchObject({ kind: "my_turn", live: true, title: "OTTO 승인 요청" });
+    // 영상 → 글(O-61): 링크로 맡긴 글이 끝나면 그 글로, 실패면 까닭과 도구로(조용 시간이면 모아 둠 — live 아님)
+    expect(s.engine.inputFor(ev("videos.post_ready", { videoId: "u-0123456ab", title: "가짜 글", folder: "fake user", file: "2026-12-10_가짜.md", finishedAt: "t1" }))).toEqual({
+      kind: "my_turn",
+      title: "글 다 됐어요",
+      body: "가짜 글",
+      url: "/#/tools/youtube/p/fake%20user/2026-12-10_%EA%B0%80%EC%A7%9C.md",
+      tag: "otto-video-u-0123456ab",
+      ref: "video:u-0123456ab:t1",
+    });
+    expect(s.engine.inputFor(ev("videos.post_failed", { videoId: "u-0123456ab", title: "가짜 글", error: "Soniox 키가 없습니다" }))).toMatchObject({ kind: "my_turn", title: "영상을 글로 못 만들었어요", body: "가짜 글 — Soniox 키가 없습니다", url: "/#/tools/youtube" });
+    expect(s.engine.inputFor(ev("videos.post_failed", {}))).toBeNull();
 
     s.engine.attach(s.bus);
     s.bus.publish("otto.report", { preview: "밤 보고", messageId: "m2" });

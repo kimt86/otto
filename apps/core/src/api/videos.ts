@@ -1,12 +1,11 @@
 // 「영상 글」 API(2026-11-10): 받아 둔 새 영상·글 만들기·글 읽기·채널 설정. 사용자가 직접 하는 일이라 승인 카드 없이, 쓰기는 감사 로그(videos.*).
-// 썸네일은 OTTO CSP(img-src 'self')라 core 가 i.ytimg.com 에서 받아 data/videos/thumbs 에 두고 내준다.
+// 썸네일은 OTTO CSP(img-src 'self')라 core 가 i.ytimg.com(링크 영상 u-… 은 영상 정보의 썸네일 주소 — O-61)에서 받아 data/videos/thumbs 에 두고 내준다.
 import fs from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { Channel, ChannelFile } from "../videos/channels.ts";
 import type { VideoBlog } from "../videos/service.ts";
-import { videoIdOf } from "../videos/youtube.ts";
 import { t } from "../i18n.ts";
 
 const VIDEO_ID = /^[\w-]{11}$/;
@@ -58,14 +57,15 @@ export function videoRoutes(vb: VideoBlog, thumbFetch: ThumbFetch = fetchThumb):
     return c.json(r, 202);
   });
 
-  /** 「링크로 글 만들기」(O-39): 유튜브 주소·영상 ID 하나 → 받아 둔 목록 밖이어도 글로. 누름 = 승인 */
+  /** 「링크로 글 만들기」(O-39 → O-61 영상 → 글): 아무 영상 주소(유튜브는 ID 도) 하나 → 받아 둔 목록 밖이어도 글로. 누름 = 승인 */
   app.post("/videos/link", async (c) => {
     const b = LinkBody.safeParse(await c.req.json().catch(() => null));
     if (!b.success) return c.json({ error: "bad_request", message: t("coreApi.videoNeedUrl") }, 400);
-    const id = videoIdOf(b.data.text);
-    if (!id) return c.json({ error: "bad_request", message: t("coreApi.videoBadUrl") }, 400);
-    const r = vb.requestLink(id, b.data.mode ?? "auto");
-    if (!r.ok) return c.json({ ...r, message: r.error === "has_post" ? t("coreApi.videoHasPost") : t("coreApi.videoBusy") }, 409);
+    const r = vb.requestUrl(b.data.text, b.data.mode ?? "auto");
+    if (!r.ok) {
+      if (r.error === "bad_url") return c.json({ error: "bad_request", message: t("coreApi.videoBadUrl") }, 400);
+      return c.json({ ...r, message: r.error === "has_post" ? t("coreApi.videoHasPost") : t("coreApi.videoBusy") }, 409);
+    }
     return c.json(r, 202);
   });
 
@@ -77,7 +77,8 @@ export function videoRoutes(vb: VideoBlog, thumbFetch: ThumbFetch = fetchThumb):
     try {
       bytes = fs.readFileSync(file);
     } catch {
-      bytes = await thumbFetch(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`).catch(() => null);
+      const src = vb.thumbUrl(id);
+      bytes = src ? await thumbFetch(src).catch(() => null) : null;
       if (bytes) {
         fs.mkdirSync(vb.thumbDir, { recursive: true });
         fs.writeFileSync(file, bytes);
@@ -85,7 +86,7 @@ export function videoRoutes(vb: VideoBlog, thumbFetch: ThumbFetch = fetchThumb):
     }
     if (!bytes) return c.body(null, 404);
     // 미리 보기 가짜 데이터는 PNG 를 같은 이름으로 둔다(scripts/preview/build.ts) — 앞 바이트로 가린다
-    const type = bytes[0] === 0x89 && bytes[1] === 0x50 ? "image/png" : "image/jpeg";
+    const type = bytes[0] === 0x89 && bytes[1] === 0x50 ? "image/png" : bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50 ? "image/webp" : "image/jpeg";
     return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": type, "Cache-Control": "private, max-age=604800" });
   });
 

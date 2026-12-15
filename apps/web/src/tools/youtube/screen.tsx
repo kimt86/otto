@@ -1,4 +1,4 @@
-// 도구 「유튜브 → 글」 화면(O-39, docs/design.md §5.10) — 한 장에 일 전부: 링크 붙여 만들기 · 만드는 중 · 채널 새 영상 · 쓴 글 · 채널.
+// 도구 「영상 → 글」 화면(O-39·O-61, docs/design.md §5.10) — 한 장에 일 전부: 링크 붙여 만들기 · 만드는 중 · 채널 새 영상 · 쓴 글 · 채널.
 // 글 읽기는 #/tools/youtube/p/<채널>/<파일> — 같은 장 위에 전체 화면 읽기 지면(ReadingSurface, 일기와 같은 지면)을 덮는다.
 // 옛 자리: 기록 「영상 글」 렌즈(대표 자리 「올해 N편 / 목표」·새 영상 줄·글 읽기)와 그 앞의 기록 안 앱(채널 설정·글 목록).
 // 데이터는 core /api/videos(U25) 그대로. 글로 만들기·지금 확인·채널 저장은 사용자가 누른 것만 한다(누름 = 승인).
@@ -214,7 +214,7 @@ function Jobs({ jobs, rows, onChanged, onError }: { jobs: VideoJob[]; rows: Vide
     try {
       // 받아 둔 목록에 있으면 그 채널로, 링크로 맡긴 것은 링크 길로 다시
       if (rows.some((r) => r.id === j.videoId)) await api.videoWrite(j.videoId);
-      else await api.videoLink(j.videoId, j.mode);
+      else await api.videoLink(j.url ?? j.videoId, j.mode);
     } catch (e) {
       onError(e);
     } finally {

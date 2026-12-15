@@ -1,5 +1,5 @@
 // 자리 「tools」(web) 한국어 글 — 원본. 열쇠는 영어 camelCase, 값은 화면에 보이는 글 그대로. 규칙: packages/shared/src/i18n/index.ts·areas.ts, docs/decisions.md O-51 ②-2a.
-// ②-2b: 도구 첫 화면(tools.tsx)·「유튜브 → 글」(youtube/tool.ts·model.ts·screen.tsx).
+// ②-2b: 도구 첫 화면(tools.tsx)·「영상 → 글」(O-61, 옛 「유튜브 → 글」)(youtube/tool.ts·model.ts·screen.tsx).
 export default {
   // 도구 첫 화면
   title: "도구",
@@ -13,13 +13,13 @@ export default {
   seeAll: "도구 모두 보기",
   opening: "「{name}」 여는 중…",
   // 유튜브 → 글 — 도구 줄
-  ytName: "유튜브 → 글",
-  ytDescription: "유튜브 영상을 읽고 글로 남겨 둡니다. 채널 새 영상도 받아 둡니다.",
+  ytName: "영상 → 글",
+  ytDescription: "영상 링크(유튜브·인스타 릴스·틱톡·X 등) 하나를 읽고 글로 남겨 둡니다. 유튜브 채널 새 영상도 받아 둡니다.",
   // 쓰는 법
   modeSubtitle: "자막",
   modeVideo: "영상",
   modeAuto: "자동",
-  hintSubtitle: "자막만 읽고 씀 — 빠르고 가벼움(말 위주 영상)",
+  hintSubtitle: "자막만 읽고 씀(자막이 없으면 소리를 받아써서) — 빠르고 가벼움(말 위주 영상)",
   hintVideo: "영상을 받아 장면까지 보고 씀 — 대표 장면 그림이 들어감, 몇 배 오래 걸림",
   hintAuto: "영상마다 자막·영상 중 하나를 고름(애매하면 자막)",
   // 때 글(model.ts)
@@ -58,8 +58,8 @@ export default {
   goalProgress: "목표 {target}편 가운데 {shown}편",
   // 링크로 만들기
   linkTitle: "링크로 만들기",
-  linkField: "유튜브 주소",
-  linkPlaceholder: "유튜브 주소 붙이기",
+  linkField: "영상 주소",
+  linkPlaceholder: "영상 링크 붙이기 — 유튜브·인스타·틱톡·X…",
   modeGroup: "쓰는 법",
   makePost: "글로 만들기",
   madeNote: "맡겼어요 — 「{title}」. 아래 「만드는 중」에 보여요.",
@@ -90,7 +90,7 @@ export default {
   postsTitle: "쓴 글",
   postsMeta: "모두 {count}편 · 이번 주 {week}편",
   postsEmpty: "아직 쓴 글이 없어요.",
-  postsEmptySub: "위에 유튜브 주소를 붙이면 첫 글을 써요.",
+  postsEmptySub: "위에 영상 링크를 붙이면 첫 글을 써요.",
   findPosts: "글 찾기",
   withScenes: "장면 포함",
   noMatch: "「{q}」 — 맞는 글이 없어요.",

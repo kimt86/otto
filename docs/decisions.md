@@ -699,3 +699,15 @@
 - 정한 것 4 — 답 꼴: 첫 줄 무엇인지, 핵심 2~4줄, 쓸 데(할 일·일정·기록·메모) 하나를 제안만(바로 넣지 않음). 본 주소를 붙인다.
 - 주의: agent-reach 의 web 길은 바깥 읽기 서비스(jina)를 거칠 수 있다 — 그래서 WebFetch 먼저.
 - 자세히: apps/core/src/share/, docs/notify-ingest.md 「공유」.
+
+## O-61 영상 → 글 — 모든 영상 링크 (2026-12-15 사용자)
+- 계기: 「도구 유튜브 -> 글을 영상 -> 글로 업그레이드하자 어떤 영상이든 링크 주면 글로 바꿀수있게」
+- 정한 것 1 — 이름만 바꾸고 자리는 그대로: 도구 이름 「영상 → 글」 / "Video → Post". 도구 id·주소(#/tools/youtube)·글 폴더(~/video-blog)·API(/api/videos/*)는 그대로(주소 옮겨 적기 없음).
+- 정한 것 2 — 열쇠: 유튜브(주소·ID)는 예전처럼 11자 ID(글 중복 확인도 ID). 그 밖 http(s) 주소(yt-dlp 가 받는 곳 아무거나)는 추적 값(utm_*·igsh·si·fbclid…)·#·끝 / 를 뺀 주소의 sha256 앞 9자 → 「u-xxxxxxxxx」. 11자라 썸네일·글 경로·VIDEO_ID 꼴이 그대로 받는다. 원래 주소는 Job.url 에 둔다. 로컬·사설 주소(localhost·10.*·192.168.* 등)는 받지 않는다(yt-dlp 가 맥 안쪽을 부르지 않게).
+- 정한 것 3 — 말 재료 순서: ① 자막(유튜브 json3 그대로, 다른 곳 vtt/srt) ② 자막이 없으면 소리를 받아(yt-dlp, ffmpeg 없이 소리 형식 → 없으면 480p 이하 영상) Soniox 파일 받아쓰기(stt-async-v6, ko·en 힌트, 화자 구분) → 임시 파일·Soniox 파일 지움. 유튜브도 자막이 없으면 ②(전엔 「자막이 없습니다」로 실패). 300분 넘으면 받아쓰지 않는다. 모델에는 「영상 음성 자동 받아쓰기(오인식 가능, [화자 N])」로 알린다.
+- 정한 것 4 — 쓰는 법(자동·자막·영상)은 모든 영상에 같다. 「영상」은 vendor/claude-video watch.py 로 장면을 본다(yt-dlp 가 받는 주소 아무거나). 장면은 나왔는데 말 글이 비면 정한 것 3 의 자막·받아쓰기로 채우고, 말이 없는 영상이면 화면만으로 쓴다. 장면 뽑기가 실패하면 자막·받아쓰기만으로 쓴다.
+- 정한 것 5 — 글 머리말: 유튜브 source youtube(그대로), 그 밖 source video + site(yt-dlp extractor_key, 없으면 호스트). 글 폴더 = 채널 → 올린 사람(uploader) → 사이트. 제목이 「Video by …」 꼴이면 설명 첫 줄.
+- 정한 것 6 — 알림: 링크로 맡긴 일(도구 링크 칸·폰 공유 /ingest/video)만 끝나면 버스 videos.post_ready {videoId,title,folder,file,finishedAt} / videos.post_failed {videoId,title,error,finishedAt} → 알림 엔진 my_turn(조용 시간이면 모아 둠). 누르면 그 글(/#/tools/youtube/p/<폴더>/<파일>), 실패는 도구 첫 화면. 채널 목록에서 누른 일은 화면에 있으니 알리지 않는다.
+- 정한 것 7 — 입구 하나: VideoBlog.requestUrl(text, mode="auto", actor="me") → {ok:true,job} | {ok:false,error:"bad_url"|"has_post"|"busy",job?}. /videos/link 와 폰 공유가 같이 쓴다. 공유 글처럼 앞뒤에 말이 붙어도 첫 주소를 꺼낸다.
+- 썸네일: u- 열쇠는 영상 정보의 thumbnail 주소(Job.thumb → 글 머리말 thumbnail)를 core 가 받아 둔다(CSP img-src 'self' 그대로). 모르면 404(화면은 빈 상자).
+- 자세히: apps/core/src/videos/{youtube,service,soniox-file}.ts, apps/core/src/notify/engine.ts, NOTES.md 「영상 → 글」.

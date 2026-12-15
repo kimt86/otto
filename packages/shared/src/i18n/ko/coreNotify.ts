@@ -69,6 +69,9 @@ export default {
   pushMicAllow: "허용",
   pushCcDone: "Claude Code 완료 · {name}",
   pushCcDoneBody: "턴을 마쳤습니다",
+  // 영상 → 글(O-61): 링크로 맡긴 글이 끝남
+  videoReadyTitle: "글 다 됐어요",
+  videoFailedTitle: "영상을 글로 못 만들었어요",
   // 리듬 기본 초안(notify/drafts.ts)·묶음 푸시(notify/engine.ts)
   draftTodayCount: "오늘 할 일 {count}개예요.",
   draftTodayNone: "오늘 정한 할 일이 없어요.",

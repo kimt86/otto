@@ -81,11 +81,23 @@ describe("videos API", () => {
     const { app, audits } = make();
     const post = (body: unknown) => app.request("/videos/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     expect((await post({ text: "그냥 글" })).status).toBe(400);
-    expect((await post({ text: "https://example.com/watch?v=abcDEF12345" })).status).toBe(400);
+    expect((await post({ text: "http://localhost:8790/v.mp4" })).status).toBe(400);
     expect((await post({ text: "https://youtu.be/AAAAAAAAAAA" })).status).toBe(409); // 이미 글이 있는 영상
     const ok = await post({ text: "https://www.youtube.com/watch?v=abcDEF12345", mode: "subtitle" });
     expect(ok.status).toBe(202);
     expect(((await ok.json()) as { job: { videoId: string; mode: string } }).job).toMatchObject({ videoId: "abcDEF12345", mode: "subtitle" });
     expect(audits).toContain("videos.write");
+  });
+
+  it("영상 → 글(O-61): 유튜브 밖 주소도 202(u- 열쇠·주소), 썸네일은 받아 둔 주소가 없으면 404", async () => {
+    const { app, vb, fetched } = make();
+    const post = (body: unknown) => app.request("/videos/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const ok = await post({ text: "https://www.tiktok.com/@fake.user/video/1234567890?is_from_webapp=1&_r=1" });
+    expect(ok.status).toBe(202);
+    const job = ((await ok.json()) as { job: { videoId: string; url: string; link: boolean } }).job;
+    expect(job).toMatchObject({ videoId: expect.stringMatching(/^u-[0-9a-f]{9}$/), url: "https://www.tiktok.com/@fake.user/video/1234567890?is_from_webapp=1", link: true });
+    expect(vb.thumbUrl(job.videoId)).toBeNull();
+    expect((await app.request(`/videos/thumb/${job.videoId}`)).status).toBe(404);
+    expect(fetched()).toBe(0);
   });
 });

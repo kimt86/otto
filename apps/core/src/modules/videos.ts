@@ -12,6 +12,7 @@ import type { OttoModule } from "../core.ts";
 import type { RecordAppDef } from "../records/registry.ts";
 import { sdkVideoModel } from "../videos/claude.ts";
 import { VideoBlog } from "../videos/service.ts";
+import { transcribeFile } from "../videos/soniox-file.ts";
 import { runYtDlp } from "../videos/youtube.ts";
 import { t as tr } from "../i18n.ts";
 
@@ -92,6 +93,10 @@ export function createVideosModule(env: NodeJS.ProcessEnv = process.env): OttoMo
         models: { write: cfg.models.heavy, decide: cfg.models.light },
         audit: (actor, action, target, detail) => ctx.repo.audit(actor, action, target, detail),
         notify: (data) => ctx.bus.publish("videos.updated", data),
+        // 자막 없는 영상 받아쓰기(O-61): 키는 부를 때마다 읽는다(앱에서 넣은 키도 바로 — owner/app-secrets.ts)
+        transcribe: (file, onStep) => transcribeFile(file, { apiKey: () => cfg.listen.sonioxApiKey }, { ...(onStep ? { onStep } : {}) }),
+        // 링크로 맡긴 일이 끝나면 푸시(알림 엔진 inputFor: videos.post_ready·videos.post_failed)
+        publish: (type, data) => ctx.bus.publish(type, data),
         log: ctx.log,
       });
       ctx.services.provide("videos", vb);

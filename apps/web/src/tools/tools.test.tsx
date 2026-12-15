@@ -33,9 +33,9 @@ describe("도구 모음 약속(registry)", () => {
     const list = toolList({ "./b/tool.ts": { default: def("b", 20) }, "./a/tool.ts": { default: def("a", 10) }, "./x/tool.ts": { default: def("Bad Id", 1) }, "./c/tool.ts": { default: def("a", 5) }, "./d/tool.ts": {} });
     expect(list.map((t) => t.id)).toEqual(["a", "b"]);
   });
-  it("도구 1 은 「유튜브 → 글」(#/tools/youtube)", () => {
+  it("도구 1 은 「영상 → 글」(#/tools/youtube — O-61 옛 「유튜브 → 글」)", () => {
     expect(TOOLS.map((t) => t.id)).toContain("youtube");
-    expect(toolById("youtube")).toMatchObject({ name: "유튜브 → 글", icon: "play" });
+    expect(toolById("youtube")).toMatchObject({ name: "영상 → 글", icon: "play" });
     expect(toolById("nope")).toBeNull();
     expect(toolHash("youtube")).toBe(youtubeHash);
   });
@@ -76,12 +76,12 @@ describe("들어가는 길(아래 자리 줄에는 없음)", () => {
     const on = renderToStaticMarkup(<ContentsColumn current="settings" currentProject={null} lines={lines} alerts={placeAlerts(none)} projects={[]} hashOf={() => "#/today"} onMe={() => {}} alert={false} toolsOn />);
     expect(on).toMatch(/shell-contents__link shell-contents__link--on" href="#\/tools" aria-current="page"[^>]*>도구/);
   });
-  it("나와 OTTO 시트: 알림함 아래 「도구 · 유튜브 → 글」 줄", () => {
+  it("나와 OTTO 시트: 알림함 아래 「도구 · 영상 → 글」 줄", () => {
     const h = renderToStaticMarkup(
       <MeRows conn="open" usage={usageRing(null, { now: NOW, failed: false })} accounts={null} accountValue={null} keyLabel={null} newBuild={false} googleReconnect={false} open={null} onToggle={() => {}} onSearch={() => {}} onHistory={() => {}} onSettings={() => {}} onUpdate={() => {}} />,
     );
     const t = text(h);
-    expect(t).toContain("도구 유튜브 → 글");
+    expect(t).toContain("도구 영상 → 글");
     expect(t.indexOf("알림함")).toBeLessThan(t.indexOf("도구"));
     expect(t.indexOf("도구")).toBeLessThan(t.indexOf("자료실"));
   });
@@ -89,7 +89,7 @@ describe("들어가는 길(아래 자리 줄에는 없음)", () => {
     const items = screenItems();
     expect(items.find((i) => i.href === "#/tools")).toMatchObject({ title: "도구" });
     const yt = items.find((i) => i.href === "#/tools/youtube")!;
-    expect(yt).toMatchObject({ title: "유튜브 → 글", sub: "도구" });
+    expect(yt).toMatchObject({ title: "영상 → 글", sub: "도구" });
     expect(yt.keywords).toContain("영상 글");
     expect(paletteIdOf(parseHash("#/tools").route)).toBe("v:#/tools");
     expect(paletteIdOf(parseHash("#/tools/youtube").route)).toBe("v:#/tools/youtube");
@@ -101,7 +101,7 @@ describe("도구 첫 화면", () => {
   it("줄 = 이름 · 한 줄 설명 · 사실 한 줄(일하는 중이면 OTTO 점), 누르면 그 도구", () => {
     const h = renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{ youtube: { text: "만드는 중 1 · 채널 9개 · 이번 주 글 3편", busy: true } }} />);
     expect(h).toContain('href="#/tools/youtube"');
-    expect(text(h)).toContain("유튜브 → 글 유튜브 영상을 읽고 글로 남겨 둡니다.");
+    expect(text(h)).toContain("영상 → 글 영상 링크(유튜브·인스타 릴스·틱톡·X 등) 하나를 읽고 글로 남겨 둡니다.");
     expect(text(h)).toContain("만드는 중 1 · 채널 9개 · 이번 주 글 3편");
     expect(h).toContain("d-otto");
     expect(text(renderToStaticMarkup(<ToolsHome tools={[youtube]} facts={{}} />))).toContain("읽는 중…");
@@ -143,7 +143,7 @@ describe("유튜브 → 글", () => {
   it("링크로 만들기: 주소 칸 · 쓰는 법 자동/자막/영상 · 주 단추 「글로 만들기」(빈 칸이면 꺼짐)", () => {
     const h = renderToStaticMarkup(<LinkMaker onMade={() => {}} />);
     expect(text(h)).toContain("링크로 만들기");
-    expect(h).toContain('placeholder="유튜브 주소 붙이기"');
+    expect(h).toContain('placeholder="영상 링크 붙이기 — 유튜브·인스타·틱톡·X…"');
     expect(text(h)).toContain("자동 · 자막 · 영상");
     expect(h).toMatch(/class="d-button"[^>]*disabled=""/);
   });
@@ -186,7 +186,7 @@ describe("영어판(O-51 ②-2b) — 한국어는 그대로, en 이면 영어", 
     expect(scheduleText(chan({ every: 120, days: [0, 2] }))).toBe("월·수 2시간마다");
     expect(scheduleText(chan({ every: null, times: ["06:00", "18:00"], days: [0, 1, 2, 3, 4] }))).toBe("평일 06:00, 18:00");
     expect(seenText(new Date(NOW - 3 * 3600_000).toISOString(), NOW)).toBe("3시간 전");
-    expect(youtube.name).toBe("유튜브 → 글");
+    expect(youtube.name).toBe("영상 → 글");
     const h = text(renderToStaticMarkup(<ToolsHome tools={[]} facts={{}} />));
     expect(h).toContain("OTTO 안에서 만든 작은 앱이에요.");
     expect(h).toContain("아직 도구가 없어요.");
@@ -197,7 +197,7 @@ describe("영어판(O-51 ②-2b) — 한국어는 그대로, en 이면 영어", 
     expect(seenText(new Date(NOW - 3600_000).toISOString(), NOW)).toBe("1 hour ago");
     expect(factLine({ jobs: [], settings: { paused: false, channels: [chan()] } as never }, [], NOW)).toEqual({ text: "1 channel · 0 posts this week", busy: false });
     expect(dayText("2026-12-10")).toBe("12/10");
-    expect(youtube.name).toBe("YouTube → Post");
+    expect(youtube.name).toBe("Video → Post");
     const h = text(renderToStaticMarkup(<LinkMaker onMade={() => {}} />));
     expect(h).toContain("Make from a link");
     expect(h).toContain("Write post");

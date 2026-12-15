@@ -355,9 +355,35 @@ export class NotificationEngine {
       const url = d.openThread === true && typeof d.threadId === "string" ? `${TODAY_URL}?thread=${encodeURIComponent(d.threadId)}` : TODAY_URL;
       return { kind, title: "OTTO", body: cut(d.preview, 180), url, tag: "otto-report", ...(typeof d.messageId === "string" ? { ref: `msg:${d.messageId}` } : {}) };
     }
+    // 「영상 → 글」 링크로 맡긴 글이 끝남(O-61 — 폰 공유로 맡기고 잊어도 알게). 조용 시간이면 모아 둔다
+    if (e.type === "videos.post_ready" && typeof d.videoId === "string" && typeof d.folder === "string" && typeof d.file === "string") {
+      return {
+        kind: "my_turn",
+        title: t("coreNotify.videoReadyTitle"),
+        body: cut(typeof d.title === "string" && d.title ? d.title : d.file.replace(/\.md$/, ""), 180),
+        url: videoPostUrl(d.folder, d.file),
+        tag: `otto-video-${d.videoId}`,
+        ref: `video:${d.videoId}:${String(d.finishedAt ?? "")}`,
+      };
+    }
+    if (e.type === "videos.post_failed" && typeof d.videoId === "string") {
+      const title = typeof d.title === "string" ? d.title : "";
+      return {
+        kind: "my_turn",
+        title: t("coreNotify.videoFailedTitle"),
+        body: cut([title, typeof d.error === "string" ? d.error : ""].filter(Boolean).join(" — "), 180),
+        url: VIDEO_TOOL_URL,
+        tag: `otto-video-${d.videoId}`,
+        ref: `video-failed:${d.videoId}:${String(d.finishedAt ?? "")}`,
+      };
+    }
     const m = this.push.messageFor(e);
     return m ? { kind: "my_turn", live: true, ...m } : null;
   }
 }
+
+/** 웹 도구 「영상 → 글」(tools/youtube — 웹 videoPostHash 와 같은 꼴: 조각마다 encodeURIComponent) */
+const VIDEO_TOOL_URL = "/#/tools/youtube";
+const videoPostUrl = (folder: string, file: string) => `${VIDEO_TOOL_URL}/p/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`;
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);

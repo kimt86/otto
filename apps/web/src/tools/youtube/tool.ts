@@ -1,4 +1,4 @@
-// 도구 1 「유튜브 → 글」(O-39) — 유튜브 영상을 글로 남긴다(core api/videos.ts · videos/service.ts, 글 폴더 ~/video-blog).
+// 도구 1 「영상 → 글」(O-39 「유튜브 → 글」 → O-61 아무 영상 링크) — 영상을 글로 남긴다(core api/videos.ts · videos/service.ts, 글 폴더 ~/video-blog).
 // 옛 자리: 기록 「영상 글」 렌즈(records/lenses/seen)와 그 앞의 기록 안 앱(#/records/videos). 약속은 tools/registry.ts.
 import { lazy } from "react";
 import { api } from "../../api.ts";
@@ -15,7 +15,7 @@ const youtube: ToolDef = {
     return t("tools.ytDescription");
   },
   // ⌘K 찾기 낱말 — 두 말 다 받는다
-  keywords: "youtube 유튜브 영상 글 영상 글 블로그 video blog 자막 요약 채널 링크", // i18n-ignore — 찾기 낱말
+  keywords: "youtube 유튜브 영상 글 영상 글 블로그 video blog 자막 요약 채널 링크 인스타 릴스 instagram reels tiktok 틱톡 받아쓰기", // i18n-ignore — 찾기 낱말
   icon: "play",
   order: 10,
   async fact(now) {
