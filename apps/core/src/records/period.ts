@@ -1,4 +1,4 @@
-// 기록을 날짜로 보기(O-62) — 하루·주·달·해 구간, 그 구간에 있었던 일(기록·직접 만드는 앱·들은 대화·끝낸 할 일·사진),
+// 기록을 날짜로 보기(O-64) — 하루·주·달·해 구간, 그 구간에 있었던 일(기록·직접 만드는 앱·들은 대화·끝낸 할 일·사진),
 // 주·달·해 요약(큰 일 위주 — 모델 한 번, 구간마다 받아 둠, 재료가 바뀌면 다시 씀, 두뇌가 없으면 규칙 목록).
 // i18n-ignore-file — 모델 지시문·재료 글(한국어 원문, 답 언어는 askOnce 의 withAnswerLanguage). 화면에 나가는 규칙 글은 t()
 //
@@ -550,8 +550,8 @@ export class PeriodService {
       void this.write(r, items, mat, fp, c);
       return { ...base, items: [], days, summary: shape(c && c.from === "otto" ? c : ruleSummary(range, items, fp, now)), refreshing: true };
     }
-    // 두뇌가 없으면 규칙 목록을 늘 새로(받아 두지 않음 — 싸다)
-    if (!this.d.ask) return { ...base, items: [], days, summary: shape(ruleSummary(range, items, fp, now)), refreshing: false };
+    // 두뇌가 없으면 규칙 목록을 늘 새로(받아 두지 않음 — 싸다). 재료가 같은 OTTO 요약을 받아 둔 것이 있으면 그것(두뇌를 뺀 뒤에도 쓴 글은 맞다)
+    if (!this.d.ask) return { ...base, items: [], days, summary: shape(c && c.from === "otto" && c.fp === fp ? c : ruleSummary(range, items, fp, now)), refreshing: false };
     return { ...base, items: [], days, summary: shape(c ?? ruleSummary(range, items, fp, now)), refreshing: this.inflight.has(`${kind}.${range.key}`) };
   }
 

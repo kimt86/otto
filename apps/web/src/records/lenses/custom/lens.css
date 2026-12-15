@@ -117,3 +117,85 @@
   align-items: center;
   gap: var(--s-5);
 }
+
+/* 회의록 한 장(O-64 — meeting.tsx). 상자 없이 label + 본문, 액션 아이템은 할 일 줄(누름 칸 44) */
+.meet {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-2) 0 var(--s-3);
+}
+.meet__meta {
+  margin: 0;
+  color: var(--ink-2);
+}
+.meet__part {
+  display: grid;
+  gap: var(--s-1);
+}
+.meet__label {
+  margin: 0;
+  color: var(--ink-3);
+}
+.meet__text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.meet__doc {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+}
+.meet__acts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.meet__act {
+  border-bottom: 1px solid var(--rule);
+}
+.meet__act:last-child {
+  border-bottom: 0;
+}
+.meet__act--plain {
+  padding: var(--s-2) 0;
+}
+.meet__check {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  width: 100%;
+  min-height: var(--hit, 44px);
+  padding: var(--s-2) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.meet__box {
+  width: 14px;
+  height: 14px;
+  margin-top: 6px;
+  border: 1px solid var(--ink-2);
+  border-radius: var(--r-1);
+}
+.meet__act--done .meet__box {
+  border-color: var(--pine);
+  background: var(--pine);
+}
+.meet__act-body {
+  display: grid;
+}
+.meet__act-text {
+  color: var(--ink);
+}
+.meet__act--done .meet__act-text {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.meet__act-sub {
+  color: var(--ink-3);
+}

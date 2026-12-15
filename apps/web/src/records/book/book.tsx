@@ -6,6 +6,9 @@
 //   적기는 OTTO 줄 하나(데스크). 보낸 줄이 갈라져 들어오면(core records.line 이벤트 made) 오늘 맨 위에 seal-wash 로 앉는다(split-land.ts).
 //   고치기는 줄을 눌러 그 자리에서 펼침(row-expand.tsx). 왼쪽 밀기 = 지우기(영수증 되돌리기 4초).
 // 주소: #/records(/<렌즈>(/day|month|year(/<날|달|해>))) — 렌즈는 all 또는 렌즈 id. 예) #/records/money/month/2026-12
+// 날짜로 보기(O-64): 「전부」는 날·주·달·해 지면이다 — #/records = 오늘 하루, #/records/all/day/<날>(그날 있었던 일 모두: 기록·들은 대화·끝낸 할 일),
+//   #/records/all/week/<월요일>(큰 일 요약 + 이레 줄), #/records/all/month/<달>(요약 + 달 한 장), #/records/all/year/<해>(요약 + 해 격자 + 열두 달 줄).
+//   예전 「전부」 끝없는 흐름은 #/records/all/flow(/<날>) 로 남는다(하루 지면 끝 「흐름으로 보기」). 렌즈를 고르면 예전처럼 렌즈 흐름·달·해.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { EmptyLine, GrainDot, Lead, LensRail, Receipt, SwipeRow, WordLink, type RailItem } from "../../design/index.ts";
 import { onData } from "../../live-data.ts";
@@ -17,8 +20,8 @@ import { customApi, photosApi } from "../extra-api.ts";
 import type { DateRange, Entry, LensDef } from "../lens-types.ts";
 import { errText } from "../model.ts";
 import { recordsApi } from "../records-api.ts";
-import { daySummary, foldDay, freshIds, groupByDay, leadSentence, loadEntries, pairEdges, sourceOf, todaySlots } from "./book-data.ts";
-import { addDays, dayHeadText, monthEnd, monthOf, monthStart, shiftMonth, todayIso } from "./dates.ts";
+import { daySummary, dayThings, foldDay, freshIds, groupByDay, leadSentence, loadEntries, pairEdges, sourceOf, todaySlots } from "./book-data.ts";
+import { addDays, dayHeadText, mondayIndex, monthEnd, monthOf, monthStart, shiftMonth, todayIso } from "./dates.ts";
 import { DayHead } from "./day-head.tsx";
 import { JUST_CLOSED_MS, readClosedDay } from "../../today/day-fold.tsx";
 import { FallbackHead, hasFallbackBody, LensEmpty } from "./lens-head.tsx";
@@ -32,16 +35,23 @@ import { landPieces } from "./split-land.ts";
 import { ZoomMonth, type CalEvent } from "./zoom-month.tsx";
 import { ZoomYear } from "./zoom-year.tsx";
 import "./book.css";
+import { ExtraRow, PeriodSummary, PeriodTitle, WeekDays, YearMonths } from "../period/period-view.tsx";
+import { isDayExtra, usePeriod, type PeriodKind } from "../period/period-api.ts";
 import { language, t as tr, useT } from "../../i18n.ts";
 import { monthName } from "./dates.ts";
 
-export type Zoom = "day" | "month" | "year";
+export type Zoom = "day" | "week" | "month" | "year";
 export interface BookPlace {
   lens: string;
   zoom: Zoom;
-  /** 날 줌: 흐름 맨 위 날 · 달 줌: 「2026-12」 · 해 줌: 「2026」 */
+  /** 날 줌: 그날(전부) 또는 흐름 맨 위 날(렌즈·흐름) · 주: 그 주 월요일 · 달 줌: 「2026-12」 · 해 줌: 「2026」 */
   at?: string;
+  /** 「전부」의 예전 끝없는 흐름(#/records/all/flow) */
+  flow?: boolean;
 }
+
+/** 그 주 월요일 */
+export const weekStartOf = (iso: string) => addDays(iso, -mondayIndex(iso));
 
 /** 주소 조각 → 자리(순수) */
 /** 옛 기록 주소(#/records/diary 등) → 렌즈 */
@@ -49,14 +59,17 @@ export const LENS_ALIAS: Record<string, string> = { diary: "words", memo: "words
 
 export function parseBookPath(path: string[]): BookPlace {
   const lens = path[0] && /^[a-z0-9-]+$/.test(path[0]) ? (LENS_ALIAS[path[0]] ?? path[0]) : "all";
-  const zoom: Zoom = path[1] === "month" || path[1] === "year" ? path[1] : "day";
+  const flow = lens === "all" && path[1] === "flow";
+  // 주는 「전부」에만 — 렌즈 주소에 week 가 오면 그 렌즈의 날
+  const zoom: Zoom = path[1] === "month" || path[1] === "year" ? path[1] : path[1] === "week" && lens === "all" ? "week" : "day";
   const at = path[2];
-  const ok = at && (zoom === "day" ? /^\d{4}-\d\d-\d\d$/ : zoom === "month" ? /^\d{4}-\d\d$/ : /^\d{4}$/).test(at);
-  return { lens, zoom, ...(ok ? { at } : {}) };
+  const ok = at && (zoom === "day" || zoom === "week" ? /^\d{4}-\d\d-\d\d$/ : zoom === "month" ? /^\d{4}-\d\d$/ : /^\d{4}$/).test(at);
+  return { lens, zoom, ...(ok ? { at: zoom === "week" ? weekStartOf(at) : at } : {}), ...(flow ? { flow } : {}) };
 }
 
 /** 자리 → 주소(순수) */
 export function bookHash(p: BookPlace): string {
+  if (p.flow && p.lens === "all") return tabPathHash("records", "all", "flow", ...(p.at ? [p.at] : []));
   if (p.zoom === "day" && !p.at) return p.lens === "all" ? tabPathHash("records") : tabPathHash("records", p.lens);
   return tabPathHash("records", p.lens, p.zoom, ...(p.at ? [p.at] : []));
 }
@@ -321,6 +334,10 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     });
   const [receipt, setReceipt] = useState<{ key: number; what: string; fail?: boolean } | null>(null);
   const until = place.zoom === "day" && place.at && place.at < today ? place.at : today;
+  // 날짜로 보기(O-64): 「전부」는 날·주·달·해 지면(흐름 주소가 아니면)
+  const byDate = lensId === "all" && !place.flow;
+  const dayMode = byDate && place.zoom === "day";
+  const dayAt = dayMode ? (place.at && place.at <= today ? place.at : today) : today;
 
   // 바뀜 이벤트: 기록이 바뀌면 다시 읽고, 한 줄이 갈라져 들어왔으면 그 줄들을 방금 넣은 줄로
   useEffect(() => {
@@ -392,26 +409,33 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     say(t("records.deletedLine", { what: w }));
   };
 
-  const flow = useFlow(lenses, lensId, until, rev, onError, place.zoom === "day");
+  const flow = useFlow(lenses, lensId, until, rev, onError, place.zoom === "day" && !dayMode);
+  const dayRange: DateRange | null = dayMode ? { from: dayAt, to: dayAt } : null;
+  const dayData = useRange(lenses, "all", dayRange, rev);
+  const shown = dayMode ? { entries: dayData?.entries ?? [], loaded: !!dayData } : { entries: flow.entries, loaded: flow.loaded };
   const gaps = useGaps(today, rev);
-  const todayEntries = flow.entries.filter((e) => e.date === today && !queue.isHidden(e.id));
-  const slots = lensId === "all" && until === today ? todaySlots(todayEntries, gaps, new Date(now).getHours()) : [];
+  const todayEntries = shown.entries.filter((e) => e.date === today && !queue.isHidden(e.id));
+  const slots = lensId === "all" && (dayMode ? dayAt === today : until === today) ? todaySlots(todayEntries, gaps, new Date(now).getHours()) : [];
+  // 구간 보기(core /api/records/period) — 하루는 들은 대화·끝낸 할 일, 주·달·해는 요약·날 줄
+  const periodKind: PeriodKind | null = byDate ? place.zoom : null;
+  const periodAt = !byDate ? "" : place.zoom === "day" ? dayAt : place.zoom === "week" ? weekStartOf(place.at ?? today) : place.zoom === "month" ? (place.at ?? monthOf(today)) : (place.at ?? today.slice(0, 4));
+  const period = usePeriod(periodKind, periodAt, rev);
 
   // 방금 넣은 줄 찾기 → seal-wash + 날아와 앉기
   useEffect(() => {
-    if (!made || !flow.loaded) return;
-    const ids = freshIds(made, flow.entries);
+    if (!made || !shown.loaded) return;
+    const ids = freshIds(made, shown.entries);
     if (!ids.size) return;
     setMade(null);
     setFresh(ids);
-  }, [made, flow.entries, flow.loaded]);
+  }, [made, shown.entries, shown.loaded]);
   useFreshFade(fresh, setFresh);
   useLayoutEffect(() => {
     if (!fresh.size) return;
     const pieces = [...fresh]
       .map((id) => {
         const el = document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`);
-        const e = flow.entries.find((x) => x.id === id);
+        const e = shown.entries.find((x) => x.id === id);
         const l = lenses.find((x) => x.id === e?.lens);
         if (!el || !e) return null;
         const r = el.getBoundingClientRect();
@@ -425,8 +449,8 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   // 빈 장부: 첫 14일이 비었으면 한 해를 더 보고 정한다
   const [emptyBook, setEmptyBook] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!flow.loaded || lensId !== "all") return;
-    if (flow.entries.length) return setEmptyBook(false);
+    if (!shown.loaded || lensId !== "all" || (dayMode && dayAt !== today)) return;
+    if (shown.entries.length) return setEmptyBook(false);
     let live = true;
     loadEntries(lenses, { from: addDays(today, -365), to: today })
       .then((l) => live && setEmptyBook(l.entries.length === 0))
@@ -434,7 +458,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     return () => {
       live = false;
     };
-  }, [flow.loaded, flow.entries.length, lensId, lenses, today]);
+  }, [shown.loaded, shown.entries.length, lensId, lenses, today, dayMode, dayAt]);
 
   // 더 읽기: 흐름 끝이 보이면
   const sentinel = useRef<HTMLDivElement>(null);
@@ -495,9 +519,34 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
     if (id === "+" && hasNew) id = NEW_LENS;
     else if (id === "+") return fillLine(t("records.newLensFill"));
     setOpen(null);
-    go({ lens: id, zoom: place.zoom, ...(place.zoom !== "day" && place.at ? { at: place.at } : {}) });
+    // 주는 「전부」에만 — 렌즈로 옮기면 그 렌즈의 날(흐름)
+    const zoom: Zoom = id !== "all" && place.zoom === "week" ? "day" : place.zoom;
+    go({ lens: id, zoom, ...((zoom === "month" || zoom === "year") && place.at ? { at: place.at } : {}) });
   };
-  const zoomTo = (z: Zoom) => go({ lens: lensId, zoom: z, ...(z === "month" ? { at: monthOf(place.zoom === "day" ? seenMonth + "-01" : today) } : {}) });
+  /** 날짜로 보기에서 지금 보는 구간의 한 날(줌을 바꿀 때 그 날을 품은 구간으로) — 지금 구간이면 오늘 */
+  const anchor = (): string => {
+    if (!byDate) return today;
+    if (place.zoom === "day") return dayAt;
+    const start = periodAt.length === 4 ? `${periodAt}-01-01` : periodAt.length === 7 ? `${periodAt}-01` : periodAt;
+    const end = period.view?.end ?? start;
+    return today >= start && today <= end ? today : start;
+  };
+  const zoomTo = (z: Zoom) => {
+    if (lensId === "all") {
+      const d = place.flow ? until : anchor();
+      const at = z === "day" ? d : z === "week" ? weekStartOf(d) : z === "month" ? monthOf(d) : d.slice(0, 4);
+      const isNow = z === "day" ? at === today : z === "week" ? at === weekStartOf(today) : z === "month" ? at === monthOf(today) : at === today.slice(0, 4);
+      return go({ lens: "all", zoom: z, ...(isNow ? {} : { at }) });
+    }
+    go({ lens: lensId, zoom: z, ...(z === "month" ? { at: monthOf(place.zoom === "day" ? seenMonth + "-01" : today) } : {}) });
+  };
+  /** 흐름(렌즈 흐름 · 「전부」 예전 흐름)의 그날 자리 */
+  const flowPlace = (at?: string): BookPlace => ({ lens: lensId, zoom: "day", ...(at ? { at } : {}), ...(lensId === "all" ? { flow: true } : {}) });
+  /** 구간 지면으로(kind, 열쇠 — 없으면 지금 구간) */
+  const goPeriod = (k: PeriodKind, key?: string) => {
+    const at = key === undefined ? undefined : k === "week" ? weekStartOf(key) : k === "month" ? key.slice(0, 7) : k === "year" ? key.slice(0, 4) : key;
+    go({ lens: "all", zoom: k, ...(at ? { at } : {}) });
+  };
 
   const days = groupByDay(
     flow.entries.filter((e) => !queue.isHidden(e.id)),
@@ -513,11 +562,11 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   // ── 머리 ─────────────────────────────
   const zoomWords = (
     <p className="d-words book-zoom" role="group" aria-label={t("records.zoom")}>
-      {(["day", "month", "year"] as const).map((z, i) => (
+      {(lensId === "all" ? (["day", "week", "month", "year"] as const) : (["day", "month", "year"] as const)).map((z, i) => (
         <span key={z}>
           {i > 0 && <span className="d-words__sep" aria-hidden="true"> · </span>}
           <button type="button" className="d-word" aria-pressed={place.zoom === z} onClick={() => zoomTo(z)}>
-            <span className="d-word__text">{z === "day" ? t("records.zoomDay") : z === "month" ? t("records.zoomMonth") : t("records.zoomYear")}</span>
+            <span className="d-word__text">{z === "day" ? t("records.zoomDay") : z === "week" ? t("records.zoomWeek") : z === "month" ? t("records.zoomMonth") : t("records.zoomYear")}</span>
           </button>
         </span>
       ))}
@@ -525,7 +574,10 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
   );
 
   let title: React.ReactNode;
-  if (place.zoom === "month" && monthKey) {
+  if (byDate) {
+    const r = place.zoom === "day" ? { start: dayAt, end: dayAt } : { start: period.view?.start ?? (place.zoom === "week" ? periodAt : place.zoom === "month" ? monthStart(periodAt) : `${periodAt}-01-01`), end: period.view?.end ?? (place.zoom === "week" ? addDays(periodAt, 6) : place.zoom === "month" ? monthEnd(periodAt) : `${periodAt}-12-31`) };
+    title = <PeriodTitle kind={place.zoom} at={periodAt} start={r.start} end={r.end} today={today} view={period.view} go={goPeriod} en={language() === "en"} />;
+  } else if (place.zoom === "month" && monthKey) {
     const prev = shiftMonth(monthKey, -1);
     const next = shiftMonth(monthKey, 1);
     const days = zoomData ? new Set(zoomData.entries.filter((e) => e.date.startsWith(monthKey)).map((e) => e.date)).size : 0;
@@ -590,7 +642,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
           {lens ? `${lens.label} · ` : ""}
           {t("records.fromDay", { day: dayHeadText(until) })}
         </p>
-        <WordLink label={t("records.backToToday")} onClick={() => go({ lens: lensId, zoom: "day" })} />
+        <WordLink label={t("records.backToToday")} onClick={() => go(flowPlace())} />
       </div>
     );
   } else if (lens?.hidden && !lens.Head) {
@@ -656,7 +708,73 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
       </div>
       {title && <div className={`book-top book-top--${place.zoom}${place.zoom === "day" && until !== today ? " book-top--past" : ""}`}>{title}</div>}
 
-      {lens?.hidden && lens.Head && place.zoom === "day" ? null : lens?.hidden && !lens.Head && place.zoom === "day" ? (
+      {byDate ? (
+        place.zoom === "day" ? (
+          <div className="book-flow period-body period-body--day">
+            {dayAt === today && shown.loaded && (
+              <div className="period-lead">
+                <Lead>{leadSentence(slots, todayEntries.length)}</Lead>
+              </div>
+            )}
+            {closedDay?.date === dayAt && (
+              <p className={`book-day__closed${justClosed ? " book-day__closed--fresh" : ""}`} data-part="closed-day">
+                <span className="t-label">{t("records.closedDay")}</span>
+                <span className="t-ui">{closedDay.line.replace(/\.$/, "")}</span>
+              </p>
+            )}
+            <ol className="book-rows period-dayrows d-enter" aria-label={dayHeadText(dayAt)}>
+              {dayThings(
+                shown.entries.filter((e) => !queue.isHidden(e.id)),
+                (period.view?.kind === "day" && period.view.key === dayAt ? period.view.items : []).filter(isDayExtra),
+                fresh,
+              ).map((th, i) =>
+                th.kind === "extra" ? (
+                  <ExtraRow key={th.item.ref} item={th.item} index={i} />
+                ) : (
+                  <BookRow
+                    key={th.entry.id}
+                    entry={th.entry}
+                    lens={lenses.find((l) => l.id === th.entry.lens)}
+                    up={false}
+                    down={false}
+                    fresh={fresh.has(th.entry.id)}
+                    open={open === th.entry.id}
+                    index={i}
+                    onToggle={() => setOpen((o) => (o === th.entry.id ? null : th.entry.id))}
+                    onDelete={() => del(th.entry)}
+                    onSaved={() => setRev((r) => r + 1)}
+                  />
+                ),
+              )}
+            </ol>
+            {dayAt === today && <SlotLines slots={slots} />}
+            {shown.loaded && period.loaded && !shown.entries.length && !(period.view?.items ?? []).some(isDayExtra) && dayAt !== today && (
+              <p className="t-caption period-empty">{t("records.periodQuietDayLong")}</p>
+            )}
+            <p className="d-words period-more">
+              <WordLink label={t("records.periodSeeWeek")} onClick={() => goPeriod("week", dayAt)} />
+              <span className="d-words__sep" aria-hidden="true"> · </span>
+              <WordLink label={t("records.periodSeeMonth")} onClick={() => goPeriod("month", dayAt)} />
+              <span className="d-words__sep" aria-hidden="true"> · </span>
+              <WordLink label={t("records.periodSeeFlow")} onClick={() => go({ lens: "all", zoom: "day", flow: true, ...(dayAt === today ? {} : { at: dayAt }) })} />
+            </p>
+          </div>
+        ) : (
+          <div className="period-body">
+            <PeriodSummary view={period.view} onPickDay={(d) => goPeriod("day", d)} onRefresh={() => void period.refresh()} busy={period.busy} />
+            {place.zoom === "week" ? (
+              <WeekDays start={periodAt} days={period.view?.days ?? []} today={today} onPickDay={(d) => goPeriod("day", d)} />
+            ) : place.zoom === "month" && monthKey ? (
+              <div className="period-grid">{zoomData ? <ZoomMonth month={monthKey} entries={zoomData.entries} events={events} lens={null} lenses={lenses} today={today} onPickDay={(d) => goPeriod("day", d)} /> : <div className="book-month book-month--wait" />}</div>
+            ) : yearKey ? (
+              <>
+                <div className="period-grid">{zoomData ? <ZoomYear year={yearKey} entries={zoomData.entries} lens={null} today={today} onPickMonth={(m) => goPeriod("month", m)} /> : <div className="book-year book-year--wait" />}</div>
+                <YearMonths year={yearKey} days={period.view?.days ?? []} today={today} onPickMonth={(m) => goPeriod("month", m)} />
+              </>
+            ) : null}
+          </div>
+        )
+      ) : lens?.hidden && lens.Head && place.zoom === "day" ? null : lens?.hidden && !lens.Head && place.zoom === "day" ? (
         <EmptyLine sentence={t("records.bookVaultLocked")} sub={t("records.lockedSub")} />
       ) : place.zoom === "month" && monthKey ? (
         zoomData ? (
@@ -670,7 +788,7 @@ export function RecordsBook({ path, now = Date.now(), onError = () => {} }: { pa
         <div className="book-flow">
           {(lensId === "all" || flow.entries.length > 0) && (
           <div className="book-flow__scale">
-            <MonthScale months={scaleMonths} current={seenMonth} thisYear={thisYear} onPick={(m) => go({ lens: lensId, zoom: "day", ...(m === monthOf(today) ? {} : { at: monthEnd(m) }) })} />
+            <MonthScale months={scaleMonths} current={seenMonth} thisYear={thisYear} onPick={(m) => go(flowPlace(m === monthOf(today) ? undefined : monthEnd(m)))} />
           </div>
           )}
           {flow.failed.length > 0 && (

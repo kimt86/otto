@@ -52,7 +52,7 @@ describe("App → otto:data(가짜 SSE)", () => {
   });
 
   it("받는 이름: 할 일·계획·기록·한 줄·명령·후보함", () => {
-    expect([...DATA_TYPES]).toEqual(["todos.changed", "plan.changed", "records.changed", "records.line", "command.run", "candidates.changed"]);
+    expect([...DATA_TYPES]).toEqual(["todos.changed", "plan.changed", "records.changed", "records.line", "command.run", "candidates.changed", "records.summary"]);
   });
 
   it("joinHandlers: 같은 이름은 둘 다 부른다(들은 것 command.run·candidates.changed 를 지키며 더함)", () => {

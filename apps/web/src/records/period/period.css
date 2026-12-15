@@ -1,0 +1,198 @@
+/* 기록을 날짜로 보기(O-64) — 날·주·달·해 지면. 상자 없이 여백·괘선만(docs/design.md §1), 토큰만 쓴다. */
+
+/* 표제: 눈썹 · display · 사실 한 줄 · 앞뒤 낱말 */
+.period-title__big {
+  margin: 0;
+}
+.period-title__facts {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.period-title__nav {
+  margin: var(--s-2) 0 0;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.period-pick {
+  position: relative;
+  display: inline-flex;
+}
+.period-pick__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
+
+/* 요약: OTTO 머리 문장 + 큰 일 줄 */
+.period-sum {
+  margin: var(--s-6) 0 0;
+}
+.period-sum--wait {
+  min-height: 120px;
+}
+.period-sum__eyebrow {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.period-sum__head {
+  margin: 0;
+  color: var(--ink);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.period-sum__note {
+  margin: var(--s-2) 0 0 22px;
+  color: var(--ink-3);
+}
+.period-hl {
+  list-style: none;
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.period-hl__row {
+  border-bottom: 1px solid var(--rule);
+}
+.period-hl__line {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: baseline;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s-3) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity var(--m-quick);
+}
+.period-hl__line:active {
+  opacity: 0.6;
+}
+.period-hl__date {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.period-hl__text {
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.period-sum__acts {
+  margin: var(--s-2) 0 0;
+}
+
+/* 주의 날 줄 · 해의 달 줄 */
+.period-days {
+  margin: var(--s-7) 0 0;
+}
+.period-days__head {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-3);
+}
+.period-days__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid var(--rule-strong);
+}
+.period-day {
+  border-bottom: 1px solid var(--rule);
+}
+.period-day__line {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 var(--s-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--s-3) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.period-day__line:disabled {
+  cursor: default;
+}
+.period-day__date {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-1);
+}
+.period-day__num {
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.625rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.period-day__wd {
+  color: var(--ink-3);
+}
+.period-day__top {
+  min-width: 0;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.period-day__n {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.period-day--quiet .period-day__top {
+  color: var(--ink-3);
+}
+.period-day--quiet .period-day__num {
+  color: var(--ink-3);
+}
+.period-day--today .period-day__num {
+  color: var(--seal);
+}
+
+/* 하루 지면 */
+.period-dayrows {
+  margin-top: var(--s-5);
+  border-top: 2px solid var(--rule-strong);
+}
+.period-extra .book-row__line {
+  text-decoration: none;
+}
+.book-row__line--static {
+  cursor: default;
+}
+.book-row__line--static:active {
+  opacity: 1;
+}
+.period-extra--done {
+  color: var(--ink-2);
+}
+.period-more {
+  margin: var(--s-5) 0 0;
+}
+.period-empty {
+  margin-top: var(--s-5);
+}
+
+/* 달·해 지면: 요약 아래 달 한 장·해 격자 */
+.period-grid {
+  margin-top: var(--s-7);
+}
+
+@media (min-width: 1100px) {
+  .period-hl__line,
+  .period-day__line {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+  }
+}

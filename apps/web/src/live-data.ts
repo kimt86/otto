@@ -10,8 +10,8 @@ import type { EventHandlers } from "./events.ts";
 
 export const DATA_EVENT = "otto:data";
 
-/** 받는 이벤트 이름 — core todos/store.ts·plan/store.ts·records/store.ts·records/line.ts·command/service.ts·candidates/store.ts 가 낸다 */
-export const DATA_TYPES = ["todos.changed", "plan.changed", "records.changed", "records.line", "command.run", "candidates.changed"] as const;
+/** 받는 이벤트 이름 — core todos/store.ts·plan/store.ts·records/store.ts·records/line.ts·command/service.ts·candidates/store.ts·modules/records-period.ts(요약을 다 씀, O-64) 가 낸다 */
+export const DATA_TYPES = ["todos.changed", "plan.changed", "records.changed", "records.line", "command.run", "candidates.changed", "records.summary"] as const;
 export type DataType = (typeof DATA_TYPES)[number];
 export interface DataEvent {
   type: DataType;

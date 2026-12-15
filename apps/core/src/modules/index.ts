@@ -87,7 +87,7 @@ export const MODULES: OttoModule[] = [
   vaultModule,
   // 기록 core 3(U24) — 사진 data/photos·rec_photos·/api/photos. 기록에 붙이기가 records 서비스를 쓰므로 records 뒤
   photosModule,
-  // 기록을 날짜로 보기(O-62) — 하루·주·달·해 구간과 요약, /api/records/period. records·custom-apps·todos·photos·들은 것 표를 읽기만 하므로 그 뒤
+  // 기록을 날짜로 보기(O-64) — 하루·주·달·해 구간과 요약, /api/records/period. records·custom-apps·todos·photos·들은 것 표를 읽기만 하므로 그 뒤
   recordsPeriodModule,
   // 영상 글(U25) — 기록 레지스트리에 「영상 글」 앱을 더하므로 records 뒤. 영상 감시는 background(OTTO_BACKGROUND=off 면 안 돎)
   videosModule,

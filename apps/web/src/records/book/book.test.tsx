@@ -47,6 +47,16 @@ describe("주소 — 렌즈·줌은 같은 지면의 주소", () => {
     expect(parseBookPath(["all", "day", "2026-12-03"])).toEqual({ lens: "all", zoom: "day", at: "2026-12-03" });
     expect(parseBookPath(["all", "month", "엉터리"])).toEqual({ lens: "all", zoom: "month" });
   });
+  it("날짜로 보기(O-64): 주는 전부에만(월요일로 맞춤), 예전 전부 흐름은 all/flow", () => {
+    expect(parseBookPath(["all", "week", "2026-12-17"])).toEqual({ lens: "all", zoom: "week", at: "2026-12-14" });
+    expect(parseBookPath(["money", "week", "2026-12-17"])).toEqual({ lens: "money", zoom: "day", at: "2026-12-17" });
+    expect(parseBookPath(["all", "flow"])).toEqual({ lens: "all", zoom: "day", flow: true });
+    expect(parseBookPath(["all", "flow", "2026-12-03"])).toEqual({ lens: "all", zoom: "day", at: "2026-12-03", flow: true });
+    for (const p of [{ lens: "all", zoom: "week", at: "2026-12-14" }, { lens: "all", zoom: "day", flow: true }, { lens: "all", zoom: "day", at: "2026-12-03", flow: true }] as const) {
+      expect(parseBookPath(bookHash(p).replace("#/records", "").split("/").filter(Boolean))).toEqual(p);
+    }
+    expect(bookHash({ lens: "all", zoom: "day", flow: true })).toBe("#/records/all/flow");
+  });
   it("자리 → 주소가 되돌아온다", () => {
     for (const p of [{ lens: "all", zoom: "day" }, { lens: "money", zoom: "day" }, { lens: "all", zoom: "month", at: "2026-12" }, { lens: "food", zoom: "year", at: "2026" }] as const) {
       const h = bookHash(p);
@@ -250,16 +260,49 @@ describe("렌즈 모음", () => {
 });
 
 describe("그림", () => {
-  it("장부 첫 그림: 앱 격자 없이 「기록장」 + 「날 · 달 · 해」 + 낱말 렌즈 줄(전부·돈·…·+·보관함)", () => {
+  it("장부 첫 그림: 앱 격자 없이 「기록장」 + 「날 · 주 · 달 · 해」(전부 — O-64) + 낱말 렌즈 줄(전부·돈·…·+·보관함), 첫 지면은 오늘 하루", () => {
     const h = renderToStaticMarkup(<RecordsBook path={[]} now={Date.parse("2026-12-09T10:00:00")} />);
     const t = text(h);
     expect(t).toContain("기록장");
-    expect(t).toMatch(/날 · 달 · 해/);
+    expect(t).toMatch(/날 · 주 · 달 · 해/);
+    expect(h).toContain('data-period="day"');
+    expect(t).toContain("12월 9일 수");
+    expect(t).toContain("2026 · 오늘");
+    expect(t).toContain("← 8일 화");
+    expect(t).toContain("날짜 고르기");
+    expect(t).not.toContain("오늘로");
+    expect(t).toContain("흐름으로 보기");
     const rail = [...h.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
     expect(rail.slice(0, 3)).toEqual(["전부", "돈", "몸"]);
     expect(rail.slice(-2)).toEqual(["+", "보관함"]);
     expect(t).not.toContain("앱");
     expect(h).not.toContain("d-card");
+  });
+  it("렌즈를 고르면 예전 그대로 「날 · 달 · 해」 + 렌즈 흐름, 전부 흐름 주소는 예전 「오늘 n줄」 표제", () => {
+    const money = text(renderToStaticMarkup(<RecordsBook path={["money"]} now={Date.parse("2026-12-09T10:00:00")} />));
+    expect(money).toMatch(/날 · 달 · 해/);
+    expect(money).not.toMatch(/날 · 주/);
+    const flow = renderToStaticMarkup(<RecordsBook path={["all", "flow"]} now={Date.parse("2026-12-09T10:00:00")} />);
+    expect(flow).not.toContain('data-period="day"');
+    expect(text(flow)).toMatch(/날 · 주 · 달 · 해/);
+  });
+  it("주·달·해 지면 표제: 「12월 7일 – 13일」·「12월」·「2026」 + 앞뒤 낱말, 앞날로는 가지 않는다", () => {
+    const now = Date.parse("2026-12-09T10:00:00");
+    const w = text(renderToStaticMarkup(<RecordsBook path={["all", "week"]} now={now} />));
+    expect(w).toContain("12월 7일 – 13일");
+    expect(w).toContain("2026 · 이번 주");
+    expect(w).toContain("← 지난주");
+    expect(w).not.toContain("다음 주 →");
+    const past = text(renderToStaticMarkup(<RecordsBook path={["all", "week", "2026-11-25"]} now={now} />));
+    expect(past).toContain("11월 23일 – 29일");
+    expect(past).toContain("다음 주 →");
+    expect(past).toContain("이번 주로");
+    const m = text(renderToStaticMarkup(<RecordsBook path={["all", "month", "2026-11"]} now={now} />));
+    expect(m).toContain("← 10월");
+    expect(m).toContain("12월 →");
+    const y = renderToStaticMarkup(<RecordsBook path={["all", "year"]} now={now} />);
+    expect(y).toContain('data-period="year"');
+    expect(text(y)).toContain("올해");
   });
   it("날 머리: 명조 「12월 8일 화」 + 오른쪽 요약, 오늘은 인주 점", () => {
     const h = renderToStaticMarkup(<DayHead date="2026-12-08" today summary="지출 34,500 · 달리기" />);

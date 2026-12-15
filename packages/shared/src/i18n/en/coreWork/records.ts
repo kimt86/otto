@@ -281,7 +281,7 @@ export default {
   recordsPhotoErrPathShape: "Photo paths look like YYYY/MM/<sha256>.<ext>",
   recordsPhotoErrOutside: "Outside the photo folder",
   recordsPhotoErrNoFile: "The photo file doesn't exist",
-  // records/period.ts — records by date (O-62)
+  // records/period.ts — records by date (O-64)
   periodReadDone: "finished",
   periodReadStart: "started reading",
   periodActions: "{open} action items open · {done} done",

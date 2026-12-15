@@ -278,7 +278,7 @@ export default {
   recordsPhotoErrPathShape: "사진 경로는 YYYY/MM/<sha256>.<ext> 예요",
   recordsPhotoErrOutside: "사진 폴더 밖이에요",
   recordsPhotoErrNoFile: "사진 파일이 없어요",
-  // records/period.ts — 기록을 날짜로 보기(O-62)
+  // records/period.ts — 기록을 날짜로 보기(O-64)
   periodReadDone: "다 읽음",
   periodReadStart: "읽기 시작",
   periodActions: "액션 아이템 {open}개 남음 · {done}개 끝남",

@@ -15,6 +15,7 @@ import { recordsApi, type CustomAppInfo } from "../../records-api.ts";
 import { addDays, cached, inRange, lensChanged, localStamp, num, openLens, todayIso } from "../../writing/lens-kit.ts";
 import { useLoad } from "../../writing/use-load.ts";
 import { draftLens, type LensDraft } from "./draft.ts";
+import { actionCount, isMeetingSpec, MeetingRecord } from "./meeting.tsx";
 import { t as tr, useT } from "../../../i18n.ts";
 import "./lens.css";
 
@@ -83,9 +84,17 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
   };
 
   /** 줄 아래 caption — 시각은 줄 앞에 이미 있다(같은 말이면 두 번 쓰지 않는다) */
+  // 회의록(O-64 — 회의 하나에 액션 아이템): 줄 아래 「액션 아이템 2개 남음」, 펼치면 회의록 한 장
+  const meeting = isMeetingSpec(spec);
+  const actionsWord = (row: CustomRowData) => {
+    const c = actionCount(typeof row.data.actions === "string" ? row.data.actions : "");
+    return c.open ? tr("records.meetingActionsLeft", { open: c.open }) : c.done ? tr("records.meetingActionsAllDone", { n: c.done }) : "";
+  };
   const subOf = (entry: Entry) => {
-    const raw = unitsOnce(rowSub(spec, rowOfCustom(spec, (entry.raw as CustomRaw).row)), spec);
-    return raw === entry.time ? "" : raw;
+    const row = (entry.raw as CustomRaw).row;
+    const raw0 = unitsOnce(rowSub(spec, rowOfCustom(spec, row)), spec);
+    const raw = raw0 === entry.time ? "" : raw0;
+    return meeting ? [raw, actionsWord(row)].filter(Boolean).join(" · ") : raw;
   };
   const total = (entries: Entry[]) => dayTotal(spec, entries.map((e) => (e.raw as CustomRaw).row));
   const counted = !!m && m.kind !== "rating";
@@ -100,7 +109,12 @@ export function customLens(app: { id: number; name: string; spec: CustomSpecInfo
     );
   };
 
-  const Editor = ({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onDelete?(): void }) => <RowForm appId={appId} spec={spec} row={(entry.raw as CustomRaw).row} onDone={onDone} {...(onDelete ? { onDelete } : {})} />;
+  const Editor = ({ entry, onDone, onDelete }: { entry: Entry; onDone(): void; onDelete?(): void }) =>
+    meeting ? (
+      <MeetingRecord appId={appId} spec={spec} row={(entry.raw as CustomRaw).row} onDone={onDone} {...(onDelete ? { onDelete } : {})} form={(close) => <RowForm appId={appId} spec={spec} row={(entry.raw as CustomRaw).row} onDone={close} {...(onDelete ? { onDelete } : {})} />} />
+    ) : (
+      <RowForm appId={appId} spec={spec} row={(entry.raw as CustomRaw).row} onDone={onDone} {...(onDelete ? { onDelete } : {})} />
+    );
 
   const Head = () => {
     const t = useT();
@@ -194,6 +208,7 @@ function ColInput({ c, value, onChange }: { c: CustomColDef; value: Value | unde
       label={c.unit ? `${c.header} (${c.unit})` : c.header}
       value={s}
       type={type}
+      multiline={c.kind === "longtext"}
       {...(type === "number" ? { inputMode: "decimal" as const } : {})}
       onChange={(v) => onChange(type === "number" ? (v === "" ? null : Number(v)) : c.kind === "list" ? v.split(",").map((x) => x.trim()).filter(Boolean) : v)}
     />

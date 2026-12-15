@@ -4,6 +4,7 @@ import { koCount, mergeEntries, type DateRange, type Entry, type LensDef } from 
 import { APP_LENS, entryId, isSpend } from "./base-lenses.ts";
 import { lineRaw, won } from "./line.tsx";
 import { language, t } from "../../i18n.ts";
+import type { PeriodItem } from "../period/period-api.ts";
 
 export interface Loaded {
   entries: Entry[];
@@ -260,4 +261,27 @@ export function grainsOfDay(es: Entry[], lenses: LensDef[], n = 4): string[] {
     .sort((a, b) => a.order - b.order)
     .slice(0, n)
     .map((l) => l.grain);
+}
+
+/** 하루 지면의 한 줄 — 기록 줄(렌즈) 또는 core 가 준 들은 대화·끝낸 할 일 */
+export type DayThing = { kind: "entry"; entry: Entry; time: string } | { kind: "extra"; item: PeriodItem; time: string };
+
+/**
+ * 하루 지면 차례(O-64): 방금 넣은 줄이 맨 위, 그다음 시각 이른 것부터(하루를 아침 → 밤으로 읽는다), 시각 없는 줄은 끝.
+ * 한 입력에서 갈린 줄(pairId)은 붙여 둔다.
+ */
+export function dayThings(entries: Entry[], extras: PeriodItem[], fresh: ReadonlySet<string> = new Set()): DayThing[] {
+  const all: DayThing[] = [...entries.map((e): DayThing => ({ kind: "entry", entry: e, time: e.time ?? "" })), ...extras.map((x): DayThing => ({ kind: "extra", item: x, time: x.time ?? "" }))];
+  const isFresh = (d: DayThing) => (d.kind === "entry" && fresh.has(d.entry.id) ? 1 : 0);
+  const sorted = all.sort((a, b) => isFresh(b) - isFresh(a) || (a.time ? 0 : 1) - (b.time ? 0 : 1) || a.time.localeCompare(b.time));
+  const out: DayThing[] = [];
+  const used = new Set<DayThing>();
+  for (const d of sorted) {
+    if (used.has(d)) continue;
+    out.push(d);
+    used.add(d);
+    const pair = d.kind === "entry" ? d.entry.pairId : undefined;
+    if (pair) for (const p of sorted) if (!used.has(p) && p.kind === "entry" && p.entry.pairId === pair) (out.push(p), used.add(p));
+  }
+  return out;
 }

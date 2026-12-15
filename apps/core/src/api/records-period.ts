@@ -1,4 +1,4 @@
-// 기록을 날짜로 보기 API(O-62) — web 리스너 /api/records/period 아래(Access 뒤). 읽기만(요약을 받아 두는 kv 쓰기만 있음).
+// 기록을 날짜로 보기 API(O-64) — web 리스너 /api/records/period 아래(Access 뒤). 읽기만(요약을 받아 두는 kv 쓰기만 있음).
 //   GET  /records/period/:kind/:at           하루·주·달·해 구간 보기(kind = day|week|month|year, at = YYYY-MM-DD 또는 YYYY-MM·YYYY)
 //                                            하루는 그날 모든 일(items), 주·달·해는 날(해는 달) 줄 + 요약(받아 둔 것 · 없으면 규칙 목록, refreshing 이면 뒤에서 쓰는 중)
 //   POST /records/period/:kind/:at/refresh   요약을 지금 다시 써서 기다린다(「다시 정리」)

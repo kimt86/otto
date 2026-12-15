@@ -1,4 +1,4 @@
-// 기록을 날짜로 보기(O-62) 시험 — 구간 셈, DB 출처(기록·직접 만드는 앱·들은 대화·끝낸 할 일·사진), 요약 받아 두기·다시 쓰기·가드. 자료는 모두 가짜.
+// 기록을 날짜로 보기(O-64) 시험 — 구간 셈, DB 출처(기록·직접 만드는 앱·들은 대화·끝낸 할 일·사진), 요약 받아 두기·다시 쓰기·가드. 자료는 모두 가짜.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

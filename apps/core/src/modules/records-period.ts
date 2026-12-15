@@ -1,4 +1,4 @@
-// 기록을 날짜로 보기 모듈(O-62) — 하루·주·달·해 구간 보기와 주·달·해 요약(records/period.ts), /api/records/period.
+// 기록을 날짜로 보기 모듈(O-64) — 하루·주·달·해 구간 보기와 주·달·해 요약(records/period.ts), /api/records/period.
 // 재료: 기록 앱(records)·직접 만드는 앱(custom-apps)·들은 대화 정리·끝낸 할 일·사진(DB 를 읽기만). 그래서 그 모듈들 뒤에 둔다.
 // 모델: chat 등급 한 번(models.ts period). 두뇌가 없으면(hasBrain light 아님) 규칙 목록만. 읽기 요청이 올 때만 부른다(뒤 작업 없음).
 import { askOnce } from "../agent/ask.ts";
