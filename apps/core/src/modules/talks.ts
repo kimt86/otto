@@ -51,6 +51,8 @@ export class TalksService {
       repo,
       summarizer: this.summarizer,
       transcriptDays: cfg.retention.transcriptDays,
+      // g2 모듈이 뒤에 붙는다 — 부를 때 찾는다
+      voices: () => ctx.services.get("g2")?.voiceBook ?? null,
     });
     this.ask = ask;
     this.heardAsk = new HeardAsk({ repo, insights: this.insights, ask, now: ctx.now, log: ctx.log });

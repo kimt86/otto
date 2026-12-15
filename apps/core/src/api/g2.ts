@@ -1,6 +1,6 @@
 // G2 플러그인 연결·상태 API (web 리스너 /api/*, Access 뒤). 소리 받기는 machine 리스너의 WebSocket(g2/service.ts).
 import { localDay } from "@otto/shared/tz";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { HintScore } from "../db/repo.ts";
@@ -101,7 +101,23 @@ export function g2Routes(g2: G2Service): Hono {
     g2.approve(c.req.param("code"), "me") ? c.json({ ok: true }) : c.json({ message: t("coreApi.pairCodeGone") }, 409),
   );
   /** 목소리 이름 붙이기(2026-10-30, g2/voices.ts): 샘플 목록·붙인 이름 */
-  app.get("/g2/voices", (c) => c.json(g2.voices.view()));
+  app.get("/g2/voices", (c) => {
+    const v = g2.voices.view();
+    return c.json({ ...v, names: [...new Set([...v.names, ...g2.voiceBook.names()])], unknown: g2.voiceBook.unknown() });
+  });
+  /** 들은 것에서 자주 들린, 이름 없는 목소리(O-63): 소리 · 이름 붙이기 {name: 글 | null}(「모름」이면 다시 묻지 않음) */
+  app.get("/g2/voices/heard/:id/audio", (c) => {
+    const id = Number(c.req.param("id"));
+    const f = Number.isInteger(id) && g2.voiceBook.get(id) ? g2.voiceBook.clipPath(id) : null;
+    if (!f || !existsSync(f)) return c.json({ error: "not_found" }, 404);
+    const buf = readFileSync(f);
+    return new Response(buf, { status: 200, headers: { "content-type": "audio/wav", "content-length": String(buf.length), "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+  });
+  app.put("/g2/voices/heard/:id", async (c) => {
+    const b = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
+    if (!b || (b.name !== null && typeof b.name !== "string")) return c.json({ error: "bad_request" }, 400);
+    return g2.voiceBook.setName(Number(c.req.param("id")), (b.name as string | null)?.slice(0, 20) ?? null) ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  });
   /** 샘플 소리(wav) — data 안 파일만, 번호 모양이 아니거나 없으면 404 */
   app.get("/g2/voices/:id/audio", (c) => {
     const f = g2.voices.audioPath(c.req.param("id"));
@@ -113,7 +129,9 @@ export function g2Routes(g2: G2Service): Hono {
   app.put("/g2/voices/:id", async (c) => {
     const b = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
     if (!b || (b.name !== null && typeof b.name !== "string")) return c.json({ error: "bad_request" }, 400);
-    return g2.voices.setName(c.req.param("id"), b.name as string | null) ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+    if (!g2.voices.setName(c.req.param("id"), b.name as string | null)) return c.json({ error: "not_found" }, 404);
+    void g2.seedVoices();
+    return c.json({ ok: true });
   });
   /** 소리 흐름(소리 상황 1단계): ?day=YYYY-MM-DD(한국 날짜, 없으면 오늘) — 1분 요약과 이어진 토막 */
   app.get("/g2/sounds", (c) => {

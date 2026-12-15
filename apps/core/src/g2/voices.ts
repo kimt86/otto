@@ -74,6 +74,17 @@ export class VoiceSamples {
     return existsSync(f) && this.samples().some((s) => s.id === id) ? f : null;
   }
 
+  /** 이름표 붙은 조각: 이름 → 조각 번호들과 길이(목소리 알아보기의 정답, voice-id.ts) */
+  named(): Map<string, { id: string; dur: number }[]> {
+    const labels = this.labels();
+    const out = new Map<string, { id: string; dur: number }[]>();
+    for (const s of this.samples()) {
+      const n = labels[s.id];
+      if (n) out.set(n, [...(out.get(n) ?? []), { id: s.id, dur: s.dur }]);
+    }
+    return out;
+  }
+
   /** 이름 붙이기(null·빈 글이면 지움). 없는 번호면 false */
   setName(id: string, name: string | null): boolean {
     if (!ID.test(id) || !this.samples().some((s) => s.id === id)) return false;

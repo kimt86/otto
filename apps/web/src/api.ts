@@ -825,6 +825,8 @@ export interface G2VoiceSample {
 export interface G2Voices {
   samples: G2VoiceSample[];
   names: string[];
+  /** 들은 것에서 자주 들린, 이름 없는 목소리(O-63 — 옛 core 는 없음) */
+  unknown?: { id: number; turns: number; secs: number; text: string; lastAt: string }[];
 }
 
 export interface G2SoundDay {
@@ -1674,6 +1676,7 @@ export const api = {
   g2Settings: (s: { translate?: boolean; screenSec?: number; screenAlways?: boolean; liveNotes?: boolean }) => call<{ ok: true }>("/api/g2/settings", { method: "POST", body: JSON.stringify(s) }),
   g2Places: (day: string) => call<G2PlaceDay>(`/api/g2/places?day=${day}`),
   g2Voices: () => call<G2Voices>("/api/g2/voices"),
+  g2HeardVoiceName: (id: number, name: string | null) => call<{ ok: true }>(`/api/g2/voices/heard/${id}`, { method: "PUT", body: JSON.stringify({ name }) }),
   g2VoiceName: (id: string, name: string | null) => call<{ ok: true }>(`/api/g2/voices/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ name }) }),
   g2Sounds: (day: string) => call<G2SoundDay>(`/api/g2/sounds?day=${day}`),
   g2Conversations: (day?: string) => call<{ day: string; conversations: ListenConversation[] }>(`/api/g2/conversations${day ? `?day=${day}` : ""}`),

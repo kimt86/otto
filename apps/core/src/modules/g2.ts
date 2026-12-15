@@ -37,6 +37,7 @@ import { G2OttoBridge } from "../g2/otto-bridge.ts";
 import { OmiBridge } from "../g2/omi.ts";
 import { G2Service, WEB_MIC_PATH } from "../g2/service.ts";
 import { SileroModel, SileroStream, type Region } from "../g2/silero.ts";
+import { VoiceModel } from "../g2/voiceprint.ts";
 import { SongFinder } from "../g2/song.ts";
 import { SonioxStream } from "../g2/soniox.ts";
 import type { SttCallbacks } from "../g2/sonioxline.ts";
@@ -301,7 +302,13 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       const svc = g2!;
       const env = process.env;
       const log = (m: string) => ctx.log(m);
+      let stopped = false;
       svc.start();
+      // 목소리 알아보기(O-63): 끄기 OTTO_G2_VOICE=off. 모델이 없으면 화자 번호만
+      if (!off(env.OTTO_G2_VOICE))
+        void VoiceModel.load(path.join(ctx.cfg.dataDir, "models", "wespeaker_en_voxceleb_resnet34_LM.onnx"), log).then((m) => {
+          if (m && !stopped) svc.startVoices(m);
+        });
       const timers: NodeJS.Timeout[] = [];
       const every = (fn: () => void, ms: number) => {
         const t = setInterval(fn, ms);
@@ -333,6 +340,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         every(() => leaves.tick(), G2_TICK_MS);
       }
       return () => {
+        stopped = true;
         for (const t of timers) clearInterval(t);
         if (hooked) sounds?.setWindowHook(null);
         songs = null;

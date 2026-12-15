@@ -119,7 +119,7 @@ export function AskBody({ q, scope, a, loading, editing, onEdit }: { q: string; 
                 <span className="hp-source__n">{s.n}</span>
                 <a className="hp-source__main" href={talkSegHash(s.talkId, s.segId)}>
                   <span className="hp-source__q">「{s.text}」</span>
-                  <span className="t-caption">{[s.speaker ? tr("heard.speaker", { n: s.speaker }) : "", localDay(Date.parse(s.at)) === today ? hm(s.at) : `${dayShort(s.at)} ${hm(s.at)}`, s.talkTitle ?? ""].filter(Boolean).join(" · ")}</span>
+                  <span className="t-caption">{[s.voice ?? (s.speaker ? tr("heard.speaker", { n: s.speaker }) : ""), localDay(Date.parse(s.at)) === today ? hm(s.at) : `${dayShort(s.at)} ${hm(s.at)}`, s.talkTitle ?? ""].filter(Boolean).join(" · ")}</span>
                 </a>
               </li>
             ))}

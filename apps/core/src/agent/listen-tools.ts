@@ -128,7 +128,7 @@ export class ListenReader {
     let i = start;
     for (; i < total; i++) {
       const s = segs[i]!;
-      const who = s.speaker ? ` 사람${s.speaker}${s.stream !== null ? `/${s.stream}` : ""}` : "";
+      const who = s.voice ? ` ${s.voice}` : s.speaker ? ` 사람${s.speaker}${s.stream !== null ? `/${s.stream}` : ""}` : "";
       const line = `[${i + 1} ${hms(s.startAt)}${who}${s.lang ? ` ${s.lang}` : ""}] ${oneLine(s.text)}`;
       if (out.length && chars + line.length > READ_CHARS) break;
       out.push(line);
@@ -136,7 +136,7 @@ export class ListenReader {
     }
     const head = `${title} · 자막 ${total}줄 중 ${start + 1}~${i}줄`;
     const tail = i < total ? `(이어 읽기: offset=${i})` : "(끝)";
-    return { ok: true, text: `${UNTRUSTED_NOTE}\n${head}\n줄 머리: [줄 시각 사람번호/연결번호 언어] — 화자 번호는 연결마다 새로 매겨져, 연결이 다르면 같은 번호도 다른 사람일 수 있다.\n${out.join("\n")}\n${tail}` };
+    return { ok: true, text: `${UNTRUSTED_NOTE}\n${head}\n줄 머리: [줄 시각 사람번호/연결번호 언어] — 화자 번호는 연결마다 새로 매겨져, 연결이 다르면 같은 번호도 다른 사람일 수 있다. 번호 대신 이름이 적힌 줄은 목소리로 알아본 사람이다.\n${out.join("\n")}\n${tail}` };
   }
 
   /** 정리(요약·종류별 칸·핵심·결정·할 일·질문과 답·일정 후보·상대 몫). 근거는 문장 시각 */

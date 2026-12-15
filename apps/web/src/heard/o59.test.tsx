@@ -6,6 +6,8 @@ import type { LiveDevice } from "../g2-live.ts";
 import { heardAskHash, HEARD_PICKS_HASH, talkSegHash } from "../nav.ts";
 import { AskBody, marked, parseScope } from "./ask.tsx";
 import type { HeardAnswer, Picks, WeekData } from "./heard-api.ts";
+import { VoicesBody } from "./listen-settings.tsx";
+import { speakerName, speakerOrder } from "./talk-page.tsx";
 import { pickActions, PicksPageBody } from "./picks.tsx";
 import { LeafMinutes } from "./side-leaf.tsx";
 import { bandBox, WeekBody } from "./week.tsx";
@@ -116,5 +118,24 @@ describe("듣는 중 곁 지면 「회의록」", () => {
     const h = renderToStaticMarkup(<LeafMinutes device={device} />);
     expect(h).toMatch(/포스터.*두 안 중 하나.*정한 것.*노란 안.*할 일.*인쇄소 연락 · 나 · 금.*예산\?/s);
     expect(renderToStaticMarkup(<LeafMinutes device={null} />)).toContain("회의록을 쓰기로 하면");
+  });
+});
+
+describe("알아본 목소리(O-63)", () => {
+  it("이름이 있으면 이름, 없으면 「모르는 목소리 n」. 차례는 이름 → 화자 번호 → 모르는 목소리", () => {
+    const names = { v3: "가짜갑" };
+    expect(speakerName("v3", names)).toBe("가짜갑");
+    expect(speakerName("v12", names)).toBe("모르는 목소리 12");
+    expect(speakerName("1", names)).toBe("화자 1");
+    expect(speakerOrder(["v12", "2", "v3", "1"], names)).toEqual(["v3", "1", "2", "v12"]);
+  });
+  it("목소리 칸 맨 위에 「누구인가요?」 — 소리와 이름 고르기. 없으면 안 보인다", () => {
+    const data = { samples: [], names: ["가짜갑"], unknown: [{ id: 12, turns: 5, secs: 130, text: "가짜 말", lastAt: "2026-12-15T01:00:00Z" }] };
+    const h = renderToStaticMarkup(<VoicesBody data={data} onName={noop} onHeard={noop} />);
+    expect(h).toContain("누구인가요?");
+    expect(h).toContain("목소리 12 · 5번 · 약 2분");
+    expect(h).toContain("/api/g2/voices/heard/12/audio");
+    expect(h).toContain("가짜갑");
+    expect(renderToStaticMarkup(<VoicesBody data={{ ...data, unknown: [] }} onName={noop} />)).not.toContain("누구인가요?");
   });
 });

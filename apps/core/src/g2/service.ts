@@ -13,6 +13,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import type { ListenConversation, ListenSegment, ListenSong, ListenSuggestion, Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
+import { AudioRing } from "./rolling.ts";
 import { Captions, toInt16, type Caption, type Engines } from "./captions.ts";
 import { ConversationTracker } from "./conversations.ts";
 import { RelevanceJudge } from "./relevance.ts";
@@ -22,6 +23,8 @@ import { maskForAi } from "../talk-insights.ts";
 import { MAX_TALK_CHARS as RECAP_TALK_CHARS, RECENT_MS as RECAP_RECENT_MS, RecapTeller, type RecapInput } from "./recap.ts";
 import { glassPhrase, PHRASE_GLASS_MAX, PHRASE_SCENE, PHRASES_CONTEXT_MS, ReplyPhraseTeller } from "./reply-phrases.ts";
 import { LiveNotesTeller, MAX_NEW_CHARS as NOTES_NEW_CHARS, type LiveNotes, type NotesInput } from "./live-notes.ts";
+import { seedBook, VoiceBook, VoiceTracker } from "./voice-id.ts";
+import type { VoiceEmbedder } from "./voiceprint.ts";
 import { VoiceSamples } from "./voices.ts";
 /** 지금 나오는 곡이 바뀌었나 보는 간격(음악이 끝나면 nowPlaying 이 1분 뒤 null — 그 뒤 이만큼 안에 지움) */
 export const SONG_TICK_MS = 5_000;
@@ -349,6 +352,12 @@ export class G2Service {
   private readonly situation: SituationTeller | null;
   /** 목소리 이름 붙이기 샘플(웹 G2 → 목소리, g2/voices.ts) */
   readonly voices: VoiceSamples;
+  /** 목소리 장부·알아보기(O-63, voice-id.ts) — 모델이 없으면 tracker 없이 장부만 */
+  readonly voiceBook: VoiceBook;
+  private voiceModel: VoiceEmbedder | null = null;
+  private voiceTracker: VoiceTracker | null = null;
+  private voiceTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly voiceRings = new Map<string, AudioRing>();
   private readonly nowPlaying: ((deviceId: string) => { artist: string; title: string } | null) | null;
   private situationTimer: NodeJS.Timeout | undefined;
   private readonly recap: RecapTeller | null;
@@ -477,6 +486,7 @@ export class G2Service {
     this.bus = deps.bus;
     this.dir = path.join(deps.dataDir, "g2");
     this.voices = new VoiceSamples(deps.dataDir);
+    this.voiceBook = new VoiceBook(deps.repo.db, deps.dataDir, () => this.now());
     this.now = deps.now ?? Date.now;
     this.liveFeed = new LiveFeed({ now: this.now });
     this.loadToday();
@@ -758,6 +768,9 @@ export class G2Service {
     clearInterval(this.notesTimer);
     clearInterval(this.songTimer);
     this.suggestions.close();
+    clearInterval(this.voiceTimer);
+    this.voiceTracker?.close();
+    this.voiceTracker = null;
     this.liveFeed.close();
     if (this.ownsSounds) this.sounds?.close();
     for (const d of [...this.tallies.keys()]) this.flushTally(d);
@@ -1841,6 +1854,11 @@ export class G2Service {
     l.lastFrameAt = this.now();
     this.write(l, f.at, f.pcm);
     const pcm = toInt16(f.pcm);
+    if (this.voiceTracker) {
+      let ring = this.voiceRings.get(deviceId);
+      if (!ring) this.voiceRings.set(deviceId, (ring = new AudioRing()));
+      ring.push(pcm, f.at);
+    }
     this.captions?.push(deviceId, pcm, f.at);
     this.sounds?.push(deviceId, pcm, f.at);
   }
@@ -2008,6 +2026,8 @@ export class G2Service {
     try {
       const seg = this.conversations.add(deviceId, c);
       if (seg) {
+        const ring = this.voiceRings.get(deviceId);
+        if (ring && this.voiceTracker) this.voiceTracker.add(deviceId, seg, ring.extract(Date.parse(seg.startAt) - 100, Date.parse(seg.endAt) + 100));
         this.suggestions
           .handle(deviceId, seg, this.now())
           .catch((e: unknown) => console.warn(`[otto-core] 들은 제안 실패: ${e instanceof Error ? e.message : String(e)}`));
@@ -2059,6 +2079,36 @@ export class G2Service {
       console.warn(`[otto-core] g2 번역 기록 실패: ${err instanceof Error ? err.message : String(err)}`);
     }
     this.bus.publish("g2.caption", { deviceId, at: t.at });
+  }
+
+  /** 목소리 알아보기를 켠다(모델을 올린 뒤 — modules/g2.ts background) */
+  startVoices(model: VoiceEmbedder): void {
+    if (this.voiceTracker) return;
+    this.voiceModel = model;
+    this.voiceTracker = new VoiceTracker(this.voiceBook, model, {
+      now: this.now,
+      log: (m) => console.warn(`[otto-core] ${m}`),
+    });
+    let n = 0;
+    this.voiceTimer = setInterval(() => {
+      this.voiceTracker?.tick();
+      if (++n % 1200 === 0) this.voiceBook.sweep();
+    }, 3000);
+    this.voiceTimer.unref();
+    this.voiceBook.sweep();
+    void this.seedVoices();
+  }
+
+  private seeding: Promise<void> = Promise.resolve();
+  /** 이름표 붙인 조각으로 사람마다 목소리를 만든다(이름표가 바뀌었을 때만) */
+  seedVoices(): Promise<void> {
+    this.seeding = this.seeding
+      .then(async () => {
+        const n = this.voiceModel && (await seedBook(this.repo, this.voices, this.voiceBook, this.voiceModel, () => !!this.voiceTracker));
+        if (n) console.log(`[otto-core] 목소리 ${n}명을 이름표 조각으로 준비`);
+      })
+      .catch((e: unknown) => console.warn(`[otto-core] 목소리 준비 실패: ${e instanceof Error ? e.message : String(e)}`));
+    return this.seeding;
   }
 
   private dayCov(deviceId: string, at: number): Coverage {

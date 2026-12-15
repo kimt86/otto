@@ -189,3 +189,16 @@ it("v44: 후보 종류·「나중에」·근거 문장 칸을 더하고 옛 줄�
   migrateTo(db, 44);
   expect(version(db)).toBe(44);
 });
+
+it("v45: 목소리 장부를 더한다 — 문장이 지워지면 붙은 목소리도 지워지고, 되돌리기는 44 로", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  migrateTo(db, 45);
+  db.exec("INSERT INTO listen_conversations (device_id, started_at, ended_at, status) VALUES ('d', 'a', 'b', 'open'); INSERT INTO listen_segments (conversation_id, start_at, end_at, text) VALUES (1, 'a', 'b', '가짜')");
+  db.prepare("INSERT INTO voices (source, vec, created_at, last_at) VALUES ('heard', ?, 'a', 'a')").run(Buffer.alloc(4));
+  db.exec("INSERT INTO voice_segments (segment_id, voice_id) VALUES (1, 1)");
+  db.exec("DELETE FROM listen_segments");
+  expect(db.prepare("SELECT COUNT(*) AS n FROM voice_segments").get()).toEqual({ n: 0 });
+  db.exec("DROP TABLE voice_segments; DROP TABLE voices; PRAGMA user_version = 44;");
+  expect(version(db)).toBe(44);
+});

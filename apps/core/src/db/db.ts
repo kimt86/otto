@@ -1397,6 +1397,31 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (group_id, speaker)
   );
   `,
+  // 45 — 목소리 알아보기(O-63, g2/voice-id.ts).
+  //   voices: 목소리 하나(이름이 없으면 모르는 목소리 무리). vec 은 특징 벡터 합(Float32 × 256), source samples = 이름표 붙인 옛 조각에서, heard = 들은 것에서.
+  //   voice_segments: 문장 → 목소리. vec 은 그 판단에 쓴 특징(짧은 뒷말은 NULL). 문장이 지워지면 함께 지워진다.
+  // 되돌리기: DROP TABLE voice_segments; DROP TABLE voices; PRAGMA user_version = 44; (data/voice/heard 폴더도 지운다 — 자동 이름만 사라짐)
+  `
+  CREATE TABLE voices (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT,
+    source     TEXT NOT NULL CHECK (source IN ('samples', 'heard')),
+    vec        BLOB NOT NULL,
+    turns      INTEGER NOT NULL DEFAULT 0,
+    secs       REAL NOT NULL DEFAULT 0,
+    text       TEXT NOT NULL DEFAULT '',
+    dismissed  INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    last_at    TEXT NOT NULL
+  );
+  CREATE TABLE voice_segments (
+    segment_id INTEGER PRIMARY KEY REFERENCES listen_segments(id) ON DELETE CASCADE,
+    voice_id   INTEGER NOT NULL REFERENCES voices(id) ON DELETE CASCADE,
+    score      REAL,
+    vec        BLOB
+  );
+  CREATE INDEX voice_segments_voice ON voice_segments(voice_id);
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

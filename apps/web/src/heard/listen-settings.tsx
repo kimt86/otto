@@ -308,7 +308,7 @@ export function secText(sec: number): string {
   return tr("heard.secs", { n: Number((Math.round(sec * 10) / 10).toFixed(1)) });
 }
 
-export function VoicesBody({ data, onName }: { data: G2Voices; onName: (ids: string[], n: string | null) => void }) {
+export function VoicesBody({ data, onName, onHeard }: { data: G2Voices; onName: (ids: string[], n: string | null) => void; onHeard?: (id: number, n: string | null) => void }) {
   useT();
   const groups: [string, G2Voices["samples"]][] = [];
   for (const s of data.samples) {
@@ -318,12 +318,33 @@ export function VoicesBody({ data, onName }: { data: G2Voices; onName: (ids: str
   }
   const names = [...new Set([...baseNames(), ...data.names])];
   const done = data.samples.filter((s) => s.name).length;
-  if (!data.samples.length) return <Quiet>{tr("heard.voicesEmpty")}</Quiet>;
+  const unknown = data.unknown ?? [];
+  if (!data.samples.length && !unknown.length) return <Quiet>{tr("heard.voicesEmpty")}</Quiet>;
   return (
     <>
-      <p className="t-caption heard-set__lede">
-        {tr("heard.voicesLede", { done, total: data.samples.length })}
-      </p>
+      {unknown.length > 0 && (
+        <div className="heard-set__group" data-block="unknown-voices">
+          <p className="t-label heard-set__sub">{tr("heard.unknownVoices")}</p>
+          <p className="t-caption heard-set__lede">{tr("heard.unknownVoicesLede")}</p>
+          <ul className="heard-set__list">
+            {unknown.map((v) => (
+              <li key={v.id} className="heard-set__row heard-set__row--stack">
+                <span className="heard-set__name">
+                  {v.text && <span className="t-body">「{v.text}」</span>}
+                  <span className="t-caption">{tr("heard.unknownVoiceMeta", { id: v.id, n: v.turns, min: Math.max(1, Math.round(v.secs / 60)) })}</span>
+                </span>
+                <audio className="heard-set__audio" controls preload="none" src={`/api/g2/voices/heard/${v.id}/audio`} />
+                <NameWords names={names} value={null} onPick={(n) => onHeard?.(v.id, n)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {data.samples.length > 0 && (
+        <p className="t-caption heard-set__lede">
+          {tr("heard.voicesLede", { done, total: data.samples.length })}
+        </p>
+      )}
       {groups.map(([g, ss]) => (
         <div key={g} className="heard-set__group">
           <p className="t-label heard-set__sub">{groupLabel(g, ss[0]!.groupSize)}</p>
@@ -356,8 +377,12 @@ function VoicesPart({ onError }: { onError: (e: unknown) => void }) {
     <VoicesBody
       data={v}
       onName={(ids, name) => {
-        setLocal({ samples: v.samples.map((s) => (ids.includes(s.id) ? { ...s, name } : s)), names: name && !v.names.includes(name) ? [...v.names, name] : v.names });
+        setLocal({ ...v, samples: v.samples.map((s) => (ids.includes(s.id) ? { ...s, name } : s)), names: name && !v.names.includes(name) ? [...v.names, name] : v.names });
         Promise.all(ids.map((id) => api.g2VoiceName(id, name))).catch(onError);
+      }}
+      onHeard={(id, name) => {
+        setLocal({ ...v, unknown: (v.unknown ?? []).filter((x) => x.id !== id), names: name && !v.names.includes(name) ? [...v.names, name] : v.names });
+        api.g2HeardVoiceName(id, name).catch(onError);
       }}
     />
   );

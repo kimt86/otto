@@ -1,6 +1,9 @@
 // 들은 것 재개편(O-59) core 시험: 정리 sections·facts 읽기, 상세(출처·구간·알게 된 것·화자 이름·앞뒤 대화)·버린 소리 수,
 // 주간 막대, 오늘 고를 것(하루 상한·차례·늦게 넣기·나중에), 묻기(가짜 두뇌 — 근거 번호 거름·다시 매김·확인 못 함·두뇌 없음·실패).
 // 시각 고정: 2026-12-15(화) 18:00 한국 시각. 시험 자료는 모두 지어낸 것. 모델·CLI 는 부르지 않는다(가짜 ask).
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { candidateRoutes } from "../api/candidates.ts";
 import { heardRoutes } from "../api/heard.ts";
@@ -10,6 +13,7 @@ import { Repo } from "../db/repo.ts";
 import { InsightsService, sourceOf, type InsightList, type WeekView } from "../insights.ts";
 import { insightsText, parseInsights, type TalkInsights } from "../talk-insights.ts";
 import { TodoStore } from "../todos/store.ts";
+import { VoiceBook } from "../g2/voice-id.ts";
 import { askWords, HeardAsk, parseAskAnswer, type AskResult } from "./ask.ts";
 import { MeetingWatcher } from "./meeting.ts";
 import { TalkSummarizer } from "./day-view.ts";
@@ -144,6 +148,31 @@ describe("상세·목록(O-59)", () => {
     const audit = repo.listAudit().filter((a) => a.action.startsWith("heard.speaker"));
     expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(["heard.speaker_named", "heard.speaker_cleared"]));
     expect(JSON.stringify(audit)).not.toContain("정비사");
+  });
+});
+
+describe("알아본 목소리(O-63)", () => {
+  it("상세의 화자: 대화에서 번호에 붙인 이름 → 알아본 목소리(v번호) → 번호. v번호에 이름을 붙이면 목소리 장부로 간다", async () => {
+    const book = new VoiceBook(repo.db, mkdtempSync(path.join(tmpdir(), "otto-o62-")), () => NOW);
+    const b = talk("2026-12-15T11:00:00", [LONG("가"), LONG("나"), LONG("다"), LONG("라")], { insights: () => ins() });
+    const vec = new Float32Array(256);
+    vec[3] = 1;
+    const v = book.assign({ vec, secs: 5, segmentIds: [b.segIds[0]!, b.segIds[1]!], pcm: new Int16Array(16), text: "가", at: kst("2026-12-15T11:00:00") })!;
+    const svc = new InsightsService({ repo, summarizer, now: () => NOW, transcriptDays: 30, voices: () => book });
+    const who = () => svc.detail(b.id)!.items.flatMap((x) => x.segments.map((s) => s.speaker));
+    expect(who()).toEqual([`v${v}`, `v${v}`, "1", "2"]);
+    expect(svc.detail(b.id)!.speakers).toEqual({});
+    const app = heardRoutes({ insights: svc, ask: new HeardAsk({ repo, insights: svc, ask: null, now: () => NOW }) });
+    const put = (speaker: string, name: string) => app.request(`/heard/talks/${b.id}/speakers`, { method: "PUT", body: JSON.stringify({ speaker, name }), headers: { "content-type": "application/json" } });
+    expect(await (await put(`v${v}`, "가짜 정비사")).json()).toEqual({ speakers: { [`v${v}`]: "가짜 정비사" } });
+    expect(svc.detail(b.id)!.speakers).toEqual({ [`v${v}`]: "가짜 정비사" });
+    expect((await put("v999", "가")).status).toBe(404);
+    expect(JSON.stringify(repo.listAudit())).not.toContain("정비사");
+    // 정리·묻기·도구가 읽는 문장에도 이름이 실린다
+    expect(repo.listSegments(b.id).map((s) => s.voice)).toEqual(["가짜 정비사", "가짜 정비사", undefined, undefined]);
+    expect(repo.segmentsByIds([b.segIds[0]!])[0]!.voice).toBe("가짜 정비사");
+    svc.setSpeaker(b.id, "2", "가짜 손님");
+    expect(who()).toEqual([`v${v}`, "2", "1", "2"]);
   });
 });
 

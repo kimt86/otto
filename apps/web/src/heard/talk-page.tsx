@@ -314,8 +314,15 @@ export function sectionSegs(segs: readonly Seg[], sections: readonly TalkSection
   return segs.filter((s) => s.startAt >= from && s.startAt < to);
 }
 
-/** 화자 이름: 붙인 이름 → 「화자 n」 */
-export const speakerName = (speaker: string | null, names: Record<string, string> | undefined): string => (speaker ? (names?.[speaker] ?? tr("heard.speaker", { n: speaker })) : "");
+/** 이름 없는 화자: 알아본 목소리(「v12」, O-63)면 「모르는 목소리 12」, 아니면 「화자 n」 */
+const numberName = (speaker: string): string => (speaker.startsWith("v") ? tr("heard.unknownVoice", { n: speaker.slice(1) }) : tr("heard.speaker", { n: speaker }));
+/** 화자 이름: 붙인 이름 → 번호 */
+export const speakerName = (speaker: string | null, names: Record<string, string> | undefined): string => (speaker ? (names?.[speaker] ?? numberName(speaker)) : "");
+/** 함께한 사람 차례: 알아본 이름 → 번호 → 모르는 목소리 */
+export function speakerOrder(speakers: string[], names: Record<string, string>): string[] {
+  const rank = (s: string) => (names[s] ? 0 : s.startsWith("v") ? 2 : 1);
+  return [...speakers].sort((a, b) => rank(a) - rank(b) || Number(a.replace("v", "")) - Number(b.replace("v", "")));
+}
 
 /** 받아쓴 글 줄(근거 문장은 인주 괘선 + 「근거」) */
 export function SegLines({ segs, refs, names, focus }: { segs: readonly Seg[]; refs?: ReadonlySet<number>; names?: Record<string, string> | undefined; focus?: number | null }) {
@@ -365,12 +372,12 @@ export function Byline({ speakers, names, naming, onToggle, onName }: { speakers
         <ul className="hp-byline__form">
           {speakers.map((sp) => (
             <li key={sp}>
-              <span className="t-caption">{tr("heard.speaker", { n: sp })}</span>
+              <span className="t-caption">{sp.startsWith("v") ? speakerName(sp, names) : numberName(sp)}</span>
               <input
                 className="d-field__input hp-byline__input"
                 value={draft[sp] ?? names[sp] ?? ""}
                 maxLength={20}
-                aria-label={tr("heard.speakerNameOf", { n: sp })}
+                aria-label={tr("heard.speakerNameOf", { n: sp.replace("v", "") })}
                 onChange={(e) => setDraft((d) => ({ ...d, [sp]: e.target.value }))}
               />
               <WordLink label={tr("heard.save")} disabled={(draft[sp] ?? names[sp] ?? "") === (names[sp] ?? "")} onClick={() => onName?.(sp, (draft[sp] ?? "").trim())} />
@@ -431,7 +438,7 @@ export function TalkPageBody({
   const sections = talkSections(t);
   const segs = t.items.flatMap((x) => x.segments);
   const names = t.speakers ?? {};
-  const speakers = [...new Set(segs.map((s) => s.speaker).filter((x): x is string => !!x))].sort((a, b) => Number(a) - Number(b));
+  const speakers = speakerOrder([...new Set(segs.map((s) => s.speaker).filter((x): x is string => !!x))], names);
   const pending = cands?.filter((c) => c.status === "pending").length ?? 0;
   const tentative = new Set((cands ?? []).filter((c) => c.tentative).map((c) => c.text));
   const focusSection = focus === null ? -1 : sections.findIndex((_, i) => sectionSegs(segs, sections, i).some((s) => s.id === focus));
@@ -670,7 +677,8 @@ export function TalkPage({ id, focus = null, onError }: { id: number; focus?: nu
   const name = (speaker: string, n: string) =>
     void heardApi2
       .nameSpeaker(id, speaker, n)
-      .then((r) => set((x) => (x ? { ...x, speakers: r.speakers } : x)))
+      // 목소리(v번호)를 고치면 문장에 붙은 번호도 바뀐다 — 다시 읽는다
+      .then((r) => (speaker.startsWith("v") ? api.insightTalk(id).then((x) => set(x)) : set((x) => (x ? { ...x, speakers: r.speakers } : x))))
       .catch(onError);
   const retry = () => {
     setRetrying(true);

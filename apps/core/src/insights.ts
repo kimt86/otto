@@ -7,6 +7,7 @@
 //   - 할 일·약속은 여기서 어디로도 보내지 않는다. 정리가 저장되면 후보함 모듈(modules/candidates.ts)이 후보로 넣고, 넣기·버리기로만 OTTO 할 일이 된다(O-07·frame 「나오자마자 후보함」, F1-4).
 import { zonedMs } from "@otto/shared/tz";
 import type { ListenSegment, ListenSuggestion, Repo } from "./db/repo.ts";
+import type { VoiceBook } from "./g2/voice-id.ts";
 import { groupTalks, kstDate, TALK_WINDOW_MS, TALKS_SHOWN, type GlanceTalk, type SummaryState, type TalkGroup, type TalkSummarizer } from "./heard/day-view.ts";
 import { findLeaks, insightsText, type InsightItem, type QaItem, type TodoItem } from "./talk-insights.ts";
 
@@ -20,7 +21,8 @@ export function sourceOf(deviceId: string): TalkSource {
 }
 /** 화자 이름 길이·화자 번호 꼴(음성 인식이 붙인 「사람n」의 n) */
 export const MAX_SPEAKER_NAME = 20;
-export const SPEAKER_RE = /^\d{1,3}$/;
+/** 화자 번호 「1」 또는 목소리 「v12」(O-63 — g2/voice-id.ts 가 알아본 목소리) */
+export const SPEAKER_RE = /^(\d{1,3}|v\d{1,9})$/;
 /** 주간 찾기 걸림 수 */
 export const MAX_WEEK_HITS = 200;
 
@@ -193,6 +195,8 @@ export interface InsightsSources {
   summarizer: TalkSummarizer;
   /** 자막 보관 기한(기본 30일) — 목록 범위 */
   transcriptDays?: number;
+  /** 알아본 목소리(O-63, g2/voice-id.ts) — 없으면 화자 번호만 */
+  voices?: () => VoiceBook | null;
   now?: () => number;
 }
 
@@ -313,6 +317,13 @@ export class InsightsService {
     const v = this.s.summarizer.view(g);
     const convs = new Map(this.s.repo.listConversations(new Date(Date.parse(g.startedAt) - DAY_MS).toISOString(), new Date(Date.parse(g.endedAt) + DAY_MS).toISOString(), MAX_CONVERSATIONS).map((x) => [x.id, x]));
     const segsByConv = g.conversationIds.map((cid) => ({ cid, segs: this.s.repo.listSegments(cid) }));
+    // 화자: 주인이 이 대화에서 번호에 붙인 이름이 먼저, 아니면 알아본 목소리(v번호), 아니면 번호
+    const heard = this.s.voices?.()?.ofSegments(g.conversationIds);
+    const speakers = this.voiceNames(g);
+    const who = (s: ListenSegment): string | null => {
+      const v = heard?.get(s.id);
+      return v && !(s.speaker && speakers[s.speaker]) ? `v${v.id}` : s.speaker;
+    };
     const segs = new Map<number, ListenSegment>(segsByConv.flatMap((x) => x.segs.map((s) => [s.id, s] as const)));
     const ref = (ids: number[]): InsightRef[] =>
       ids.flatMap((sid) => {
@@ -342,7 +353,7 @@ export class InsightsService {
         }),
         facts: (ins.facts ?? []).map((x) => ({ text: x.text, refs: ref(x.refs) })),
       },
-      speakers: this.speakers(g.id),
+      speakers,
       prev: at >= 0 ? near(all[at + 1]) : null,
       next: at > 0 ? near(all[at - 1]) : null,
       record: ins?.record ?? null,
@@ -366,7 +377,7 @@ export class InsightsService {
           id: cid,
           startedAt: cv?.startedAt ?? ss[0]?.startAt ?? g.startedAt,
           endedAt: cv?.endedAt ?? ss.at(-1)?.endAt ?? g.endedAt,
-          segments: ss.map((s) => ({ id: s.id, startAt: s.startAt, speaker: s.speaker, text: s.text })),
+          segments: ss.map((s) => ({ id: s.id, startAt: s.startAt, speaker: who(s), text: s.text })),
         };
       }),
     };
@@ -435,6 +446,13 @@ export class InsightsService {
     return this.s.repo.countDiscarded(new Date(fromMs).toISOString(), new Date(toMs).toISOString());
   }
 
+  /** 화자 번호에 붙인 이름 + 알아본 목소리(「v번호」)의 이름 */
+  private voiceNames(g: TalkGroup): Record<string, string> {
+    const out = this.speakers(g.id);
+    for (const v of this.s.voices?.()?.ofSegments(g.conversationIds).values() ?? []) if (v.name) out[`v${v.id}`] = v.name;
+    return out;
+  }
+
   /** 묶음 안 화자 번호 → 이름 */
   speakers(groupId: number): Record<string, string> {
     const rows = this.s.repo.db.prepare("SELECT speaker, name FROM listen_speaker_names WHERE group_id = ? ORDER BY speaker").all(groupId) as { speaker: string; name: string }[];
@@ -448,6 +466,11 @@ export class InsightsService {
   setSpeaker(groupId: number, speaker: string, name: string, actor = "me"): Record<string, string> | null {
     const g = this.group(groupId);
     if (!g) return null;
+    if (speaker.startsWith("v")) {
+      if (!this.s.voices?.()?.correct(Number(speaker.slice(1)), g.conversationIds, name.slice(0, MAX_SPEAKER_NAME))) return null;
+      this.s.repo.audit(actor, name.trim() ? "heard.voice_named" : "heard.voice_cleared", `talk:${g.id}`, { speaker });
+      return this.voiceNames(g);
+    }
     const n = name.replace(/\s+/g, " ").trim().slice(0, MAX_SPEAKER_NAME);
     if (n) {
       this.s.repo.db

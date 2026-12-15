@@ -151,6 +151,8 @@ export interface ListenSegment {
   /** Soniox 연결 번호(화자 번호는 연결마다 새로 매겨진다) */
   stream: number | null;
   lang: string | null;
+  /** 목소리로 알아본 사람 이름(O-63) — 알아봤을 때만. segmentsByIds·listSegments·segmentsBetween·findSegments 가 싣는다 */
+  voice?: string;
 }
 
 /** 한눈에 대화 묶음 요약 캐시(docs/glance.md §5.2) */
@@ -1288,13 +1290,13 @@ export class Repo {
     const uniq = [...new Set(ids)].filter((x) => Number.isInteger(x));
     for (let i = 0; i < uniq.length; i += 500) {
       const part = uniq.slice(i, i + 500);
-      out.push(...(this.db.prepare(`SELECT * FROM listen_segments WHERE id IN (${part.map(() => "?").join(",")})`).all(...part) as Row[]).map(toSegment));
+      out.push(...(this.db.prepare(`SELECT s.*, ${VOICE_NAME} FROM listen_segments s WHERE s.id IN (${part.map(() => "?").join(",")})`).all(...part) as Row[]).map(toSegment));
     }
     return out.sort((a, b) => (a.startAt < b.startAt ? -1 : a.startAt > b.startAt ? 1 : a.id - b.id));
   }
 
   listSegments(conversationId: number): ListenSegment[] {
-    return (this.db.prepare("SELECT * FROM listen_segments WHERE conversation_id = ? ORDER BY start_at, id").all(conversationId) as Row[]).map(toSegment);
+    return (this.db.prepare(`SELECT s.*, ${VOICE_NAME} FROM listen_segments s WHERE s.conversation_id = ? ORDER BY s.start_at, s.id`).all(conversationId) as Row[]).map(toSegment);
   }
 
   /** from ≤ 문장 시작 < to 인 문장(버림 판단된 대화는 뺀다) — 모모 transcripts_read 시각 범위. 시각순 */
@@ -1302,7 +1304,7 @@ export class Repo {
     return (
       this.db
         .prepare(
-          `SELECT s.* FROM listen_segments s JOIN listen_conversations c ON c.id = s.conversation_id
+          `SELECT s.*, ${VOICE_NAME} FROM listen_segments s JOIN listen_conversations c ON c.id = s.conversation_id
            WHERE s.start_at >= ? AND s.start_at < ? AND (c.decision IS NULL OR c.decision <> 'discard') ORDER BY s.start_at, s.id LIMIT ?`,
         )
         .all(from, to, limit) as Row[]
@@ -1591,7 +1593,7 @@ export class Repo {
     return (
       this.db
         .prepare(
-          `SELECT s.* FROM listen_segments s JOIN listen_conversations c ON c.id = s.conversation_id
+          `SELECT s.*, ${VOICE_NAME} FROM listen_segments s JOIN listen_conversations c ON c.id = s.conversation_id
            WHERE c.started_at >= ? AND c.started_at < ? AND (c.decision IS NULL OR c.decision <> 'discard') AND s.text LIKE ? ESCAPE '\\'
            ORDER BY s.start_at, s.id LIMIT ?`,
         )
@@ -1700,6 +1702,9 @@ function toTalkSummary(r: Row): TalkSummary {
   };
 }
 
+/** 문장(s)에 붙은 목소리의 이름(voices — g2/voice-id.ts) */
+const VOICE_NAME = "(SELECT v.name FROM voice_segments x JOIN voices v ON v.id = x.voice_id WHERE x.segment_id = s.id) AS voice";
+
 function toSegment(r: Row): ListenSegment {
   return {
     id: r.id as number,
@@ -1710,6 +1715,7 @@ function toSegment(r: Row): ListenSegment {
     speaker: (r.speaker as string | null) ?? null,
     stream: (r.stream as number | null) ?? null,
     lang: (r.lang as string | null) ?? null,
+    ...(r.voice ? { voice: r.voice as string } : {}),
   };
 }
 

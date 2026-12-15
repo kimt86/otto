@@ -28,6 +28,8 @@ export interface AskLine {
   segId: number;
   at: string;
   speaker: string | null;
+  /** 목소리로 알아본 이름(O-63) */
+  voice?: string;
   text: string;
 }
 export interface AskMatch {
