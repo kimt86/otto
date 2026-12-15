@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { TRUST_ACCEPT_KEY, trustScreenPath, type TrustAsk } from "@otto/shared";
-import { agentName, folderChoices, isTrusted, SessionStarter, startScreen, trustedRoots, trustWaitMessage, type StartHerdr, type StartOutcome } from "./new-session.ts";
+import { agentAsks, agentName, folderChoices, isTrusted, SessionStarter, startScreen, trustedRoots, trustWaitMessage, type StartHerdr, type StartOutcome } from "./new-session.ts";
 
 const INPUT_BOX = "Claude Code\n───────────────────────\n❯ \n───────────────────────\n  ⏵⏵ auto mode on";
 /** 실제 Claude Code 2.1.310 신뢰 화면 견본(읽기 전용으로 띄워 잡음 — 사용자 이름·세션 ID 는 가림) */
@@ -383,7 +383,7 @@ describe("새 세션: 다른 회사 에이전트(O-55)", () => {
   const root = mkdtempSync(path.join(tmpdir(), "otto-start-agent-"));
   const work = path.join(root, "work");
   mkdirSync(work);
-  const fast = { readyTimeoutMs: 300, pollMs: 5 };
+  const fast = { readyTimeoutMs: 300, pollMs: 5, settleMs: 20 };
   const noTrust = () => ({ projects: {} });
   class AgentHerdr extends FakeHerdr {
     status = "idle";
@@ -391,8 +391,10 @@ describe("새 세션: 다른 회사 에이전트(O-55)", () => {
     async startAgent(pane: string, name: string, kind: string) {
       this.calls.push(`agent ${kind} ${pane} ${name}`);
     }
-    async paneInfo() {
-      return { agent: "agy", status: this.status };
+    /** 몇 번째 물음부터 herdr 가 에이전트를 알아보나(실측: 바로는 agent null) */
+    seenAfter = 2;
+    async agentState() {
+      return this.seenAfter-- > 0 ? { agent: null, ready: false, status: "unknown" } : { agent: "agy", ready: true, status: this.status };
     }
     async prompt(pane: string, text: string) {
       this.prompts.push(`${pane} ${text}`);
@@ -418,6 +420,23 @@ describe("새 세션: 다른 회사 에이전트(O-55)", () => {
     expect(h.keys).toEqual([]);
     const r2 = await new SessionStarter(h, { send: async () => {} }, noTrust, fast).start(work, undefined, undefined, undefined, "agy");
     expect(r2).toMatchObject({ note: expect.any(String) });
+  });
+
+  it("준비된 뒤 상태는 idle 이어도 화면이 고르기 창이면 묻는 것으로", async () => {
+    const h = new AgentHerdr(["Do you trust the contents of this project?\n> Yes, I trust this folder\n  No, exit\n  ↑/↓ Navigate · enter Confirm"]);
+    const r = await new SessionStarter(h, { send: async () => {} }, noTrust, fast).start(work, "hi", undefined, undefined, "agy");
+    expect(r).toMatchObject({ note: expect.any(String) });
+    expect(h.prompts).toEqual([]);
+    expect(agentAsks("> Ready for input")).toBe(false);
+  });
+
+  it("herdr 가 끝내 알아보지 못하면 첫 요청을 보내지 않고 메모(탭은 둔다)", async () => {
+    const h = new AgentHerdr([]);
+    h.seenAfter = 1e9;
+    const r = await new SessionStarter(h, { send: async () => {} }, noTrust, { readyTimeoutMs: 40, pollMs: 5 }).start(work, "x", undefined, undefined, "agy");
+    expect(r).toMatchObject({ pane: "w1:p9", note: expect.any(String) });
+    expect(h.prompts).toEqual([]);
+    expect(h.calls.some((c) => c.startsWith("close"))).toBe(false);
   });
 
   it("띄우기 실패면 탭을 닫고 실패로", async () => {

@@ -309,6 +309,16 @@ export class HerdrClient {
     await this.request("pane.close", { pane_id: pane });
   }
 
+  /**
+   * 그 칸의 에이전트 상태(O-55). agent.start 는 바로(launch_pending) 돌아오고 에이전트를 알아보는 데 조금 걸린다
+   * (2026-12-15 실측: agy 를 띄우고 0.5초 뒤 pane.get 의 agent 가 아직 null, 조금 뒤 agent "agy" · interactive_ready · blocked).
+   */
+  async agentState(pane: string): Promise<{ agent: string | null; ready: boolean; status: string }> {
+    const r = await this.request<{ agent?: { agent?: string | null; launch_pending?: boolean; interactive_ready?: boolean; agent_status?: string } }>("agent.get", { target: pane });
+    const a = r.agent;
+    return { agent: a?.agent ?? null, ready: a?.launch_pending !== true && a?.interactive_ready === true, status: a?.agent_status ?? "unknown" };
+  }
+
   async agentReady(pane: string): Promise<boolean> {
     const r = await this.request<{ agent?: { agent?: string | null; launch_pending?: boolean; interactive_ready?: boolean } }>("agent.get", { target: pane });
     const a = r.agent;

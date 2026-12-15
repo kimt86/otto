@@ -120,6 +120,14 @@ export function excludeWorktrees(repo: string): void {
   }
 }
 
+/**
+ * 다른 에이전트 화면이 고르기·확인 창인가(O-55 — 첫 요청을 그 창에 넣지 않으려고). 넓게 잡는다: 놓치면 글이 창으로 가고, 잘못 잡으면 첫 요청을
+ * 안 보내고 메모만 남길 뿐이다. agy 신뢰 창 「Do you trust the contents of this project? … ↑/↓ Navigate · enter Confirm」(2026-12-15 실측).
+ */
+export function agentAsks(screen: string): boolean {
+  return /Do you trust|↑\/↓|\(y\/n\)|\[y\/n\]|enter (to )?confirm|Press enter to continue/i.test(screen);
+}
+
 export type StartScreen = "trust" | "ready" | "starting";
 
 /** 막 띄운 Claude Code 화면: 신뢰 질문 / 입력칸이 뜸 / 아직 */
@@ -134,8 +142,8 @@ export interface StartHerdr {
   startClaude(pane: string, name: string): Promise<void>;
   /** Claude 가 아닌 에이전트(O-55) — herdr 가 준비될 때까지 기다렸다 돌아온다 */
   startAgent?(pane: string, name: string, kind: string): Promise<void>;
-  /** 칸의 agent·상태(O-55 — 다른 에이전트가 질문 창을 띄웠나) */
-  paneInfo?(pane: string): Promise<{ agent: string | null; status: string } | null>;
+  /** 칸의 에이전트·준비·상태(O-55 — herdr agent.get) */
+  agentState?(pane: string): Promise<{ agent: string | null; ready: boolean; status: string }>;
   /** herdr agent.prompt(글 + Enter, O-55) */
   prompt?(pane: string, text: string): Promise<void>;
   closeTab(tabId: string): Promise<void>;
@@ -155,6 +163,8 @@ export interface StartTiming {
   pollMs: number;
   /** 신뢰 질문에 사용자의 답을 기다리는 시간(넘으면 탭을 닫는다). 기본 10분 */
   trustWaitMs?: number;
+  /** 다른 에이전트가 준비된 뒤 묻는 창이 뜨는지 더 지켜보는 시간(O-55, 기본 1.5초) */
+  settleMs?: number;
 }
 
 /** 띄운 결과: pane(과 메모·worktree) 또는 신뢰 질문 대기 */
@@ -283,8 +293,31 @@ export class SessionStarter {
       throw new StartError(tr("relay.startFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
     this.log(`새 ${kind} 세션 ${pane}`);
-    const info = await this.herdr.paneInfo?.(pane).catch(() => null);
-    const asking = info?.status === "blocked";
+    // herdr 가 그 에이전트를 알아보고 입력을 받을 준비가 될 때까지(최대 readyTimeoutMs). 늦으면 첫 요청은 보내지 않고 메모
+    const until = Date.now() + this.timing.readyTimeoutMs;
+    let info: { agent: string | null; ready: boolean; status: string } | null = null;
+    for (;;) {
+      info = (await this.herdr.agentState?.(pane).catch(() => null)) ?? null;
+      if ((info?.agent === kind && info.ready) || Date.now() >= until) break;
+      await sleep(this.timing.pollMs);
+    }
+    const ready = info?.agent === kind && info.ready;
+    // 준비된 직후엔 idle 이었다가 곧 묻는 창(blocked)으로 바뀌었다(2026-12-15 agy 실측) — 잠깐 더 보고, 화면에 고르기 창 꼴이 있어도 묻는 것으로 친다
+    let asking = false;
+    if (ready) {
+      const settle = Date.now() + (this.timing.settleMs ?? 1500);
+      for (;;) {
+        const st = (await this.herdr.agentState?.(pane).catch(() => null)) ?? info;
+        const screen = await this.herdr.readVisible(pane).catch(() => "");
+        if (st?.status === "blocked" || agentAsks(screen)) {
+          asking = true;
+          break;
+        }
+        if (Date.now() >= settle) break;
+        await sleep(this.timing.pollMs);
+      }
+    }
+    if (!ready) return { pane, ...opened.extra, ...(prompt?.trim() ? { note: tr("relay.latePrompt") } : {}) };
     if (!prompt?.trim()) return { pane, ...opened.extra, ...(asking ? { note: tr("relay.agentAsking") } : {}) };
     if (asking || !this.herdr.prompt) return { pane, ...opened.extra, note: tr("relay.agentAskingPrompt") };
     try {
