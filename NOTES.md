@@ -553,4 +553,4 @@
 
 ## 2026-12-15 영상 글 「영상」 쓰는 법이 늘 자막으로 넘어가던 까닭
 - U25 때 apps/core/src/videos 만 옮기고 vendor/claude-video(watch.py — 장면 그림·타임스탬프 자막)를 빠뜨렸다. WATCH_PY 가 없는 파일을 가리켜 video 모드는 매번 VideoError → 자막 쓰기로 넘어감(감사 로그에 note 가 「영상 분석 실패」로 남는 꼴).
-- 고침: 모모 vendor/claude-video 를 그대로 옮김(MIT, 표준 라이브러리만, 바깥 도구 yt-dlp·ffmpeg·ffprobe). 실측: 19초 영상 1개 watchVideo → 그림 19장·자막 265자, 3.8초.
+- 고침: 모모 vendor/claude-video 를 그대로 옮김(MIT, 표준 라이브러리만, 바깥 도구 yt-dlp·ffmpeg·ffprobe). 실측: 19초 영상 1개 watchVideo → 그림 19장·자막 265자, 3.8초. 글까지 끝까지(임시 폴더, video 모드, 2026-12-15 15:23 KST): 같은 영상 39초, 본문에 그림 3장, videos.post_ready 1건.
