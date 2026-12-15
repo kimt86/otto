@@ -201,6 +201,10 @@ a.tasks-line__in:hover .tasks-line__title {
 .tasks-pick {
   margin-top: var(--s-7);
 }
+/* 시트 안에서는 그리드 간격이 이미 띄운다 — 위 여백이 겹치면 80px 빈자리가 생겼다(O-55 새 세션 시트) */
+.tasks-sheet > .tasks-pick {
+  margin-top: 0;
+}
 .tasks-pick__name {
   margin: 0 0 var(--s-1);
   color: var(--ink-3);

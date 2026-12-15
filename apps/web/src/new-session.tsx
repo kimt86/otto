@@ -137,7 +137,7 @@ export function NewSessionSheet({
       }
     >
       <div className="tasks-sheet">
-        <p className="t-body tasks-sheet__lead">{t("workshop.newSessionLead")}</p>
+        <p className="t-body tasks-sheet__lead">{t("workshop.newSessionLead", { agent: choices.find((c) => c.spec.id === agentNow)?.spec.name ?? "Claude Code" })}</p>
         {hosts.length > 1 && (
           <section className="tasks-pick" aria-labelledby="newsession-host">
             <h3 className="t-label tasks-pick__name" id="newsession-host">
@@ -178,7 +178,7 @@ export function NewSessionSheet({
             }}
             type="search"
             placeholder={t("workshop.newSessionSearch")}
-            note={t("workshop.newSessionFolderNote")}
+            note={agentNow === "claude" ? t("workshop.newSessionFolderNote") : t("workshop.newSessionFolderNoteOther")}
           />
           <ul className="tasks-folders" aria-label={t("workshop.newSessionFolders")} aria-busy={folders === null || undefined}>
             {preset && !q && (
