@@ -5,7 +5,8 @@
 //
 // 규약(Omi 앱 소스 app/lib/services/sockets/pure_streaming_stt.dart 와 docs.omi.me custom-stt, 2026-12-15 읽음):
 //   - 주소: 사용자가 넣은 URL + ?language=<말>(앱이 붙임). sample_rate 는 붙지 않는다 → 기본 16000, 사용자가 params 에 sample_rate 를 넣으면 따른다.
-//   - 인증: 앱이 따로 넣지 않는다 — 사용자가 머리(headers)에 Authorization: Bearer <토큰> 을 넣는다. 머리 칸이 없을 때를 위해 ?token= 도 받는다.
+//   - 인증: 앱이 따로 넣지 않는다. 2026-12-15 앱 화면에는 머리(headers) 칸이 없다(고급 › 요청 구성 JSON 에만) — 그래서 토큰을 경로에 넣는다:
+//     wss://…/omi/stt/<토큰>(기본). 앱이 주소의 쿼리를 language 로 바꿔 쓸 수 있어(Uri.replace) ?token= 은 기댈 수 없다. 머리 Authorization·?token= 도 받는다.
 //   - 앱 → 서버: 바이너리 = 소리, 글 = {"type":"CloseStream"}(끝).
 //   - 서버 → 앱: 글 프레임만(바이너리는 버림). start·end 는 연결 처음부터 초. 중간 자막은 보내지 않는다(앱이 고침 없이 그대로 받음).
 // 시험: g2/omi.test.ts. 문서: docs/plan-omi-notify.md.
@@ -29,12 +30,20 @@ export interface OmiTarget {
   acceptVirtual(ws: WebSocket): void;
 }
 
-/** 요청에서 토큰: Authorization: Bearer <토큰> 먼저, 없으면 ?token= */
+/** 내 경로인가: /omi/stt 또는 /omi/stt/<토큰> */
+export function isOmiPath(pathname: string): boolean {
+  return pathname === OMI_PATH || /^\/omi\/stt\/[A-Za-z0-9_-]{1,200}$/.test(pathname);
+}
+
+/** 요청에서 토큰: Authorization: Bearer <토큰> → 경로 /omi/stt/<토큰> → ?token= */
 export function omiToken(req: Pick<IncomingMessage, "headers" | "url">): string | null {
   const h = req.headers.authorization;
   const m = typeof h === "string" ? /^Bearer\s+(\S+)\s*$/i.exec(h) : null;
   if (m) return m[1]!;
-  const q = new URL(req.url ?? "/", "http://x").searchParams.get("token");
+  const u = new URL(req.url ?? "/", "http://x");
+  const pm = /^\/omi\/stt\/([A-Za-z0-9_-]{1,200})$/.exec(u.pathname);
+  if (pm) return pm[1]!;
+  const q = u.searchParams.get("token");
   return q && q.length <= 200 ? q : null;
 }
 
@@ -139,7 +148,7 @@ export class OmiBridge {
   /** machine 리스너 업그레이드 중 OMI_PATH 만 받는다. 내 경로가 아니면 false. 토큰이 틀리면 401 로 끊는다(까닭 같게) */
   upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): boolean {
     const url = new URL(req.url ?? "/", "http://x");
-    if (url.pathname !== OMI_PATH) return false;
+    if (!isOmiPath(url.pathname)) return false;
     const token = omiToken(req);
     if (!token || !this.target.tokenOk(OMI_MIC_ID, token)) {
       socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");

@@ -99,6 +99,24 @@ describe("Omi 다리 — 실제 G2Service", () => {
     expect(await open({ token })).toEqual({ status: 401 });
   });
 
+  it("앱 화면에 머리 칸이 없어 경로에 넣은 토큰(/omi/stt/<토큰>)으로 붙는다", async () => {
+    const { token } = g2.omiToken("me");
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${OMI_PATH}/${token}?language=ko`);
+    ws.on("error", () => {});
+    socks.push(ws);
+    await new Promise<void>((r, j) => {
+      ws.on("open", () => r());
+      ws.on("unexpected-response", (_q, res) => j(new Error(String(res.statusCode))));
+    });
+    ws.send(tone(300));
+    await waitFor(() => g2.status().live.some((l) => l.deviceId === OMI_MIC_ID));
+    const bad = new WebSocket(`ws://127.0.0.1:${port}${OMI_PATH}/nope`);
+    bad.on("error", () => {});
+    socks.push(bad);
+    const code = await new Promise<number>((r) => bad.on("unexpected-response", (_q, res) => r(res.statusCode ?? 0)));
+    expect(code).toBe(401);
+  });
+
   it("모르는 표본율은 400, 8000 은 16000 으로 늘려 넣는다", async () => {
     const { token } = g2.omiToken("me");
     expect(await open({ token, query: "&sample_rate=44100" })).toEqual({ status: 400 });
@@ -151,8 +169,9 @@ describe("Omi 다리 — 실제 G2Service", () => {
 });
 
 describe("Omi 다리 — 작은 함수", () => {
-  it("omiToken: Bearer 먼저, 없으면 ?token=", () => {
+  it("omiToken: Bearer → 경로 → ?token=", () => {
     expect(omiToken({ headers: { authorization: "Bearer abc" }, url: "/omi/stt?token=zzz" })).toBe("abc");
+    expect(omiToken({ headers: {}, url: "/omi/stt/pathtok?language=ko&token=zzz" })).toBe("pathtok");
     expect(omiToken({ headers: {}, url: "/omi/stt?token=zzz" })).toBe("zzz");
     expect(omiToken({ headers: {}, url: "/omi/stt" })).toBeNull();
   });

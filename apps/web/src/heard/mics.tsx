@@ -329,12 +329,8 @@ export function ConnectBody(p: ConnectBodyProps) {
               {p.omi ? (
                 <>
                   <span className="heard-connect__copy">
-                    <code className="heard-connect__code">{p.omi.url}</code>
-                    <WordLink label={tr("heard.copyUrl")} onClick={() => p.onCopy(p.omi!.url)} />
-                  </span>
-                  <span className="heard-connect__copy">
-                    <code className="heard-connect__code">{`Authorization: Bearer ${p.omi.token}`}</code>
-                    <WordLink label={tr("heard.omiCopyToken")} onClick={() => p.onCopy(`Bearer ${p.omi!.token}`)} />
+                    <code className="heard-connect__code">{`${p.omi.url}/${p.omi.token}`}</code>
+                    <WordLink label={tr("heard.copyUrl")} onClick={() => p.onCopy(`${p.omi!.url}/${p.omi!.token}`)} />
                   </span>
                   <span className="t-caption">{tr("heard.omiOnce")}</span>
                 </>

@@ -505,4 +505,5 @@
 - Omi 앱 Custom STT 규약은 문서보다 앱 소스(BasedHardware/omi app/lib/services/sockets/pure_streaming_stt.dart·composite_transcription_socket.dart, models/custom_stt_config.dart)가 정확하다. 사용자에게 보이는 「Custom」은 customLive(WebSocket). sample_rate 는 주소에 안 붙음, KeepAlive 안 보냄(deepgram 만), 답은 글 프레임만(바이너리 버림), type 이 있고 "Results" 가 아니면 버림, 맨 배열은 실패.
 - 함정: 웹훅(Realtime audio bytes)은 Omi 서버가 보낸다 — 앱 설정 「x초」 기본 5(backend utils/webhooks.py get_audio_bytes_webhook_seconds). 지연이 커서 쓰지 않음.
 - 다리는 G2Service.acceptVirtual 에 EventEmitter 가상 소켓을 넣는다 — service 는 on("message")·once("otto:ready")·send·close·readyState·OPEN 만 쓴다. service 가 이 꼴 밖의 ws 메서드를 쓰기 시작하면 omi.test 가 깨진다.
+- 함정: 문서의 「Settings → Developer Settings → Transcription」은 옛 길. 지금 앱(main)은 설정 › 녹음 및 음성 변환 › 음성 변환 › 클라우드 제공자 › 제공업체 Custom › WebSocket URL(wss:// 만). 머리(headers) 칸은 화면에 없고 고급 › 요청 구성 JSON 에만 → 토큰을 경로에 넣는다(/omi/stt/<토큰>). 앱이 Uri.replace(queryParameters) 로 language 를 붙여 ?token= 이 지워질 수 있다(가설).
 - 실기기 지연: 아직 안 잼(N0).
