@@ -532,3 +532,6 @@
 - 함정: 시험 core 는 OTTO_DB_FILE 에 절대 경로를 주면 못 연다 — OTTO_DATA_DIR 만 주고 파일 이름은 기본값.
 - 폰 첫 화면(390×844, 데스크 막대 아래 744px): 머리기사가 있으면 대화 줄 1개 온전히 + 둘째 일부. 그래서 폰은 제호·머리기사 글을 줄이고 요약을 두 줄에서 자른다.
 - 시험: core heard/o59.test.ts(가짜 두뇌), web heard/o59.test.tsx · heard.test.tsx 「하루 지면(O-59)」.
+- 「지금」 칸(2026-12-15): 판은 듣는 중이라는 것만으로 열지 않는다(heard.tsx stageOpenOf). 말하는 중 판정은 실시간 자료의 마지막 자막(말하는 중 문장 · 확정 문장 endAt) 60초 — 자막이 비면(대화가 닫힘) 오늘 마지막 대화 endedAt 으로 「마지막 말 n분 전」.
+- 함정: 스크린샷에서 「조용함」·Omi 상태를 보려면 /api/g2/live 를 가로채 SSE 스냅숏 한 번(event: snapshot)을 주면 된다 — 연결이 끝나면 EventSource 가 다시 붙어 같은 스냅숏을 받는다. ?demo 는 늘 말이 흐르는 가짜라 조용한 상태를 못 보인다.
+- 함정: 시험 core 를 OTTO_ACCESS=off 로 띄우려면 OTTO_TEST_MODE=1 도 줘야 한다(아니면 시작 때 던진다).

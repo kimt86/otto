@@ -1,6 +1,7 @@
 // 들은 것 #/heard — O-59 하루 지면(paper.tsx). docs/design.md §5.5, docs/decisions.md O-59.
 //   첫 화면: 조용한 상태 줄(누르면 「마이크」 시트) → 찾기·묻기 칸 → 제호 → 방금(머리기사) → 줄 목록(대화·말 명령 단신·접힌 조각) → 오늘 고를 것 → 지난 날 · 마이크 · 듣기 설정.
-//   듣는 중:  화면 전체 종이 판(live-stage.tsx). 접으면 지면으로 돌아오고 상태 줄이 「듣는 중 · 펴기」가 된다(회의록 권함도 상태 줄에).
+//   듣는 중:  지면은 그대로, 맨 위 상태 줄이 「지금」 칸이 된다(paper.tsx NowLines — 말이 흐르면 자막 끝 세 줄·요점, 조용하면 한 줄).
+//            칸이나 「크게 보기」를 누르면 화면 전체 종이 판(live-stage.tsx), 판의 「접기」는 지면으로. #/heard/live(·?demo)는 곧장 판.
 //   대화 지면 #/heard/talks/<번호>(talk-page.tsx, ?seg=<문장>) · 그날 지면 #/heard/talks/day/<날짜> · 모든 날 #/heard/talks · 고를 것 #/heard/picks ·
 //   묻기 답 #/heard/ask?q=&scope= · 지난 날(일주일 막대) #/heard/week · 듣기 설정 시트(#/heard/device 등 예전 주소는 시트를 그 갈래에) · 마이크 연결하기 #/heard/mics.
 // 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(PaperBody)은 상태가 없어 시험이 그대로 그린다.
@@ -32,9 +33,10 @@ import {
   type MeetingRow,
 } from "./heard-home-model.ts";
 import { ListenSettings, type SettingsPart } from "./listen-settings.tsx";
-import { LiveStage } from "./live-stage.tsx";
+import { LiveStage, stageLines } from "./live-stage.tsx";
 import { demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { setDemoListening } from "../shell/summaries.ts";
+import type { LiveDevice } from "../g2-live.ts";
 import { dayLabel, JustNow, JustNowBody, rangeText, TalkPage } from "./talk-page.tsx";
 import { t as tr, useT } from "../i18n.ts";
 import "./heard.css";
@@ -95,7 +97,7 @@ export function PhoneMicNote({ s, onTakeover, onCancel, onRetry }: { s: PhoneMic
 }
 
 export { talkStatus, TalkRow, type TalkTags } from "./paper.tsx";
-import { EmptyDay, PaperBody, StatusLine, TalkRow, type TalkTags } from "./paper.tsx";
+import { EmptyDay, NOW_LINES, PaperBody, StatusLine, TalkRow, type NowLive, type TalkTags } from "./paper.tsx";
 
 // ───────── 지난 대화 ─────────
 
@@ -270,6 +272,21 @@ export function talkTags(talks: readonly GlanceTalk[], meetings: readonly Meetin
   return m;
 }
 
+/** 판(전체 화면 자막)이 열렸나 — 듣는 중이라는 것만으로는 열지 않는다. 「지금」 칸·「크게 보기」(big, 듣는 동안만) · #/heard/live · 그만 듣기 뒤 접히는 중 */
+export function stageOpenOf(o: { big: boolean; listening: boolean; forceLive: boolean; closing: boolean }): boolean {
+  return (o.big && o.listening) || o.forceLive || o.closing;
+}
+
+/** 실시간 자료의 마지막 말 시각(말하는 중 문장 · 확정 문장 끝). 없으면 null */
+export function lastSaidAt(d: Pick<LiveDevice, "captions" | "interim"> | null): number | null {
+  if (!d) return null;
+  if (d.interim?.text.trim()) return Date.parse(d.interim.at);
+  const c = d.captions[d.captions.length - 1];
+  if (!c) return null;
+  const t = Date.parse(c.endAt ?? c.at);
+  return Number.isFinite(t) ? t : null;
+}
+
 /** 오늘 대화 가운데 방금 끝난 것(끝난 지 JUST_MS 안) */
 export function recentTalk(talks: readonly GlanceTalk[] | null, now: number): GlanceTalk | null {
   return (talks ?? []).find((t) => t.state === "done" && now - Date.parse(t.endedAt) < JUST_MS && now >= Date.parse(t.endedAt)) ?? null;
@@ -298,7 +315,8 @@ export function HeardHome({
   const [busy, setBusy] = useState<string | null>(null);
   const [undoBusy, setUndoBusy] = useState<number | null>(null);
   const [tick, setTick] = useState(now);
-  const [folded, setFolded] = useState(false);
+  /** 「지금」 칸·「크게 보기」로 판을 열었다 */
+  const [big, setBig] = useState(false);
   const [settings, setSettings] = useState<SettingsPart | "open" | null>(null);
   const [stopNote, setStopNote] = useState<string | null>(null);
   const [meetings, setMeetings] = useState<MeetingRow[]>([]);
@@ -414,13 +432,6 @@ export function HeardHome({
   const at = Math.max(now, tick);
   const listening = isListening(s.live, g2, phoneOn, at);
 
-  // 새로 듣기 시작하면 판을 다시 편다
-  const was = useRef(listening);
-  useEffect(() => {
-    if (listening && !was.current) setFolded(false);
-    was.current = listening;
-  }, [listening]);
-
   const micOf = (id: string | null): MicView | undefined => (id ? mics?.mics.find((m) => m.id === id) : undefined);
   const heardMic = micOf(heardId);
   const tags = useMemo(() => talkTags(s.talks ?? [], meetings, pending, (id) => projects.get(id) ?? null), [s.talks, meetings, pending, projects]);
@@ -429,9 +440,10 @@ export function HeardHome({
   const justId = demo === "ended" ? null : (ended?.groupId ?? (recent && recent.id !== justClosed ? recent.id : null));
   const demoProjects = useMemo(() => [...projects.entries()].slice(0, 2).map(([id, name]) => ({ id, name })), [projects]);
 
-  const stageOpen = (listening || forceLive || demo === "live" || closing) && !folded;
+  // 듣는 중이어도 들은 것은 늘 지면으로 연다(사용자 결정 2026-12-15) — 판은 「지금」 칸·「크게 보기」·#/heard/live 로만
+  const stageOpen = stageOpenOf({ big, listening, forceLive, closing });
   const fold = useCallback(() => {
-    setFolded(true);
+    setBig(false);
     setStopNote(null);
     // 미리 보기는 접어도 ?demo 를 지킨다(쉬는 지면이 「듣는 중」으로 보이게)
     if (location.hash.startsWith(G2_LIVE_HASH)) location.hash = demoMode(location.hash) === "live" ? `${HEARD_HASH}?demo` : HEARD_HASH;
@@ -448,7 +460,7 @@ export function HeardHome({
       setTimeout(() => {
         for (const a of demoStop(Date.now())) dispatch(a);
         setClosing(false);
-        setFolded(false);
+        setBig(false);
         setDemo("ended");
         location.hash = `${HEARD_HASH}?demo=ended`;
       }, 520);
@@ -468,12 +480,11 @@ export function HeardHome({
   };
   const listen = () => {
     if (listening) {
-      setFolded(false);
+      setBig(true);
       return;
     }
     if (preview) {
       // 미리 보기: 안경·마이크 없이 지어낸 대화가 자막으로 흐르는 판
-      setFolded(false);
       location.hash = `${G2_LIVE_HASH}?demo`;
       return;
     }
@@ -516,6 +527,12 @@ export function HeardHome({
   const settingsOpen = (part !== null && part !== "mics") || settings !== null;
 
   const pendingMics = (mics?.mics ?? []).filter((m) => m.state === "pending");
+  // 「지금」 칸: 자막 끝 세 줄 · 요점 · 마지막 말 시각(자막이 없으면 오늘 마지막 대화가 끝난 때)
+  const lastTalkEnd = (s.talks ?? []).reduce<number | null>((a, t) => {
+    const e = Date.parse(t.endedAt);
+    return Number.isFinite(e) && e <= at && (a === null || e > a) ? e : a;
+  }, null);
+  const nowLive: NowLive | null = listening ? { lines: stageLines(d, NOW_LINES), points: d?.recap?.lines ?? [], lastAt: lastSaidAt(d) ?? lastTalkEnd, onOpen: () => setBig(true) } : null;
   const status = (
     <StatusLine
       now={at}
@@ -528,6 +545,7 @@ export function HeardHome({
       pending={pendingMics}
       asks={stageOpen ? [] : s.asks}
       busy={busy ?? micBusy}
+      live={nowLive}
       note={<PhoneMicNote s={phone} onTakeover={() => phoneMic.takeover()} onCancel={() => phoneMic.stop()} onRetry={() => void phoneMic.start()} />}
       onMics={() => setMicsOpen(true)}
       onListen={listen}

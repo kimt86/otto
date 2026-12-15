@@ -16,6 +16,8 @@ import { canUndo, receiptText, type CommandRunView } from "./commands.tsx";
 import type { MeetingAsk } from "./heard-home-model.ts";
 import type { AskScope, Picks, TalkSource } from "./heard-api.ts";
 import type { MicView } from "./mics.tsx";
+import { isForeign } from "../g2-live.ts";
+import type { StageLine } from "./live-stage.tsx";
 import "./paper.css";
 
 const hm = (iso: string) => localHm(Date.parse(iso));
@@ -33,6 +35,75 @@ export function sourceWord(s: TalkSource | undefined | null): string {
 /** 길이 낱말 「42분」·「2시간 34분」 */
 export function minutesText(m: number): string {
   return m < 60 ? tr("heard.mins", { n: m }) : m % 60 ? tr("heard.hoursMins", { h: Math.floor(m / 60), m: m % 60 }) : tr("heard.hours", { h: m / 60 });
+}
+
+// ───────── 지금 칸(듣는 중) ─────────
+
+/** 마지막 말이 이만큼 안이면 「말이 흐르는 중」 — 자막 몇 줄·요점을 펴고, 넘으면 한 줄로 줄인다 */
+export const NOW_TALK_MS = 60_000;
+/** 지금 칸에 남기는 자막 줄 수(늘 이만큼 자리를 잡아 자막마다 지면이 들썩이지 않는다) */
+export const NOW_LINES = 3;
+/** 지금 칸에 보이는 요점 줄 수(마지막 것부터) */
+export const NOW_POINTS = 3;
+
+/** 듣는 중 지면 맨 위 「지금」 칸 자료(heard.tsx 가 실시간 자료에서 만든다) */
+export interface NowLive {
+  /** 마지막 자막 줄(stageLines(d, NOW_LINES) — 말하는 중 문장 포함) */
+  lines: StageLine[];
+  /** 지금 대화의 요점(recap) */
+  points: string[];
+  /** 마지막 말 시각(ms) — 자막이 없으면 오늘 마지막 대화가 끝난 때, 그것도 없으면 null */
+  lastAt: number | null;
+  /** 판(전체 화면 자막) 열기 */
+  onOpen: () => void;
+}
+
+/** 말이 흐르는 중(talking) · 조용함(quiet) · 아직 말 없음(none) — 순수 */
+export function nowMode(live: Pick<NowLive, "lines" | "lastAt">, now: number): "talking" | "quiet" | "none" {
+  if (live.lines.some((l) => l.interim)) return "talking";
+  if (live.lastAt === null) return "none";
+  return now - live.lastAt < NOW_TALK_MS ? "talking" : "quiet";
+}
+
+/** 「마지막 말 12분 전」 */
+export function lastSaidText(lastAt: number, now: number): string {
+  const m = Math.floor(Math.max(0, now - lastAt) / 60_000);
+  if (m < 1) return tr("heard.nowLastJust");
+  if (m < 60) return tr("heard.nowLastMins", { n: m });
+  return tr("heard.nowLastHours", { n: Math.floor(m / 60) });
+}
+
+/** 말이 흐를 때의 몸: 자막 끝 몇 줄(가장 새 줄을 진하게) + 요점. 누르면 판을 연다 */
+export function NowLines({ live }: { live: NowLive }) {
+  useT();
+  const lines = live.lines.slice(-NOW_LINES);
+  const points = live.points.slice(-NOW_POINTS);
+  return (
+    // 누르면 판 — 키보드는 같은 줄 「크게 보기」 낱말로 간다
+    <div className="hp-now" data-block="now" onClick={live.onOpen}>
+      <ol className="hp-now__lines" aria-live="polite" data-block="now-captions">
+        {lines.map((l, i) => (
+          <li key={l.key} className={`hp-now__line${l.age === 0 ? " is-last" : ""}${l.interim ? " is-interim" : ""}`} data-caption={l.interim ? "interim" : l.c.id}>
+            {(l.turn || i === 0) && l.c.speaker && <span className="t-label hp-now__who">{tr("heard.speaker", { n: l.c.speaker })}</span>}
+            <span className="hp-now__text">
+              {l.c.text}
+              {l.c.ko && isForeign(l.c) && <span className="hp-now__ko"> — {l.c.ko}</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {points.length > 0 && (
+        <div className="hp-now__points" data-block="now-points">
+          <span className="t-label">{tr("heard.leafPoints")}</span>
+          <ol>
+            {points.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ───────── 상태 줄 ─────────
@@ -61,32 +132,52 @@ export interface StatusLineProps {
   onApprove: (m: MicView) => void;
   onAcceptMeeting: (groupId: number) => void;
   onDismissMeeting: (groupId: number) => void;
+  /** 듣는 중이면 「지금」 칸 자료 — 있으면 둘째 줄(마지막 문장) 대신 자막 몇 줄·요점(조용하면 한 줄), 누르면 판 */
+  live?: NowLive | null;
 }
 
 /** 조용한 상태 줄: 「● 듣는 중 · Omi  17:58부터 7분 — 펴기」. 사람이 할 일이 있을 때만 인주 둘째 줄 */
 export function StatusLine(p: StatusLineProps) {
   useT();
-  const what = p.state === "listening" ? tr("heard.listening") : p.state === "starting" ? tr("heard.starting") : tr("heard.resting");
-  const since = p.state === "listening" && p.since !== null ? tr("heard.sinceFor", { time: localHm(p.since), took: minutesText(Math.max(0, Math.round((p.now - p.since) / 60_000))) }) : "";
+  const live = p.state === "listening" ? (p.live ?? null) : null;
+  const mode = live ? nowMode(live, p.now) : null;
+  const what = mode === "quiet" ? tr("heard.nowQuiet") : p.state === "listening" ? tr("heard.listening") : p.state === "starting" ? tr("heard.starting") : tr("heard.resting");
+  const since = p.state === "listening" && p.since !== null && mode !== "quiet" && mode !== "none" ? tr("heard.sinceFor", { time: localHm(p.since), took: minutesText(Math.max(0, Math.round((p.now - p.since) / 60_000))) }) : "";
+  // 조용하면 「조용함 · 마지막 말 12분 전 · Omi」, 아직 말이 없으면 「듣는 중 · 아직 말 없음 · Omi」
+  const quiet = mode === "quiet" && live?.lastAt != null ? lastSaidText(live.lastAt, p.now) : mode === "none" ? tr("heard.nowNoSpeech") : "";
   const ask = p.asks[p.asks.length - 1];
   return (
-    <section className="hp-status" data-block="status" data-state={p.state} aria-label={tr("heard.statusLabel")}>
+    <section className="hp-status" data-block="status" data-state={p.state} data-now={mode ?? undefined} aria-label={live ? tr("heard.nowLabel") : tr("heard.statusLabel")}>
       <div className="hp-status__row">
-        <button type="button" className="hp-status__main" onClick={p.onMics} aria-label={tr("heard.openMics")} data-open="mics">
-          <span className={`hp-status__dot hp-status__dot--${p.state}`} aria-hidden="true" />
-          <span className="hp-status__what">{what}</span>
-          {p.src && <span className="hp-status__src">· {p.src}</span>}
-          {since && <span className="hp-status__since">{since}</span>}
-        </button>
+        {live ? (
+          <button type="button" className="hp-status__main" onClick={live.onOpen} aria-label={tr("heard.nowOpen")} data-open="stage">
+            <span className={`hp-status__dot hp-status__dot--${mode === "talking" ? "listening" : "quiet"}`} aria-hidden="true" />
+            <span className="hp-status__what">{what}</span>
+            {quiet && <span className="hp-status__src">· {quiet}</span>}
+            {p.src && <span className="hp-status__src">· {p.src}</span>}
+            {since && <span className="hp-status__since">{since}</span>}
+          </button>
+        ) : (
+          <button type="button" className="hp-status__main" onClick={p.onMics} aria-label={tr("heard.openMics")} data-open="mics">
+            <span className={`hp-status__dot hp-status__dot--${p.state}`} aria-hidden="true" />
+            <span className="hp-status__what">{what}</span>
+            {p.src && <span className="hp-status__src">· {p.src}</span>}
+            {since && <span className="hp-status__since">{since}</span>}
+          </button>
+        )}
         <span className="hp-status__end">
-          {p.state === "listening" ? (
+          {live ? (
+            <WordLink label={tr("heard.nowBig")} onClick={live.onOpen} />
+          ) : p.state === "listening" ? (
             p.folded && <WordLink label={tr("heard.unfold")} onClick={p.onListen} />
           ) : (
             <WordLink label={p.state === "starting" ? tr("heard.starting") : tr("heard.listen")} seal disabled={p.state === "starting"} onClick={p.onListen} />
           )}
         </span>
       </div>
-      {p.state === "listening" ? (
+      {live ? (
+        mode === "talking" && <NowLines live={live} />
+      ) : p.state === "listening" ? (
         <p className="hp-status__said">{p.last ? `「${p.last}」` : tr("heard.listeningNow")}</p>
       ) : (
         p.guide && <p className="hp-status__guide">{p.guide}</p>

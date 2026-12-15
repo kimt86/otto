@@ -7,8 +7,8 @@ import type { G2Status, GlanceTalk, InsightDetail } from "../api.ts";
 import { TabScreen } from "../App.tsx";
 import type { Candidate } from "../candidates/candidates-api.ts";
 import { heardScreen, parseHash } from "../nav.ts";
-import { DemoJustNow, JUST_MS, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow } from "./heard.tsx";
-import { dayItems, EmptyDay, PaperBody, pickQuestion, StatusLine, type PaperProps, type StatusLineProps } from "./paper.tsx";
+import { DemoJustNow, JUST_MS, lastSaidAt, PastTalksBody, recentTalk, stageOpenOf, TalkRow, talkStatus, talkTags, todayEyebrow } from "./heard.tsx";
+import { dayItems, EmptyDay, lastSaidText, NOW_LINES, nowMode, PaperBody, pickQuestion, StatusLine, type NowLive, type PaperProps, type StatusLineProps } from "./paper.tsx";
 import type { Picks } from "./heard-api.ts";
 import type { CommandRunView } from "./commands.tsx";
 import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
@@ -351,6 +351,83 @@ describe("하루 지면(O-59)", () => {
     expect(t.get(31)).toEqual({ project: "이사", candidates: 1, minutes: false });
     expect(recentTalk(TALKS, Date.parse(TALKS[0]!.endedAt) + JUST_MS - 1)?.id).toBe(31);
     expect(recentTalk(TALKS, Date.parse(TALKS[0]!.endedAt) + JUST_MS + 1)).toBeNull();
+  });
+});
+
+describe("지면 맨 위 「지금」 칸(듣는 중 — 2026-12-15 사용자 결정)", () => {
+  let st = initialHeard();
+  for (const a of demoStart(NOW)) st = heardReduce(st, a);
+  const d = st.live!.device!;
+  const live = (o: Partial<NowLive> = {}): NowLive => ({ lines: stageLines(d, NOW_LINES), points: d.recap?.lines ?? [], lastAt: lastSaidAt(d), onOpen: noop, ...o });
+  const listening = (o: Partial<StatusLineProps> = {}) => statusProps({ state: "listening", src: "Omi", since: NOW - 23 * 60_000, guide: "", folded: true, ...o });
+
+  it("듣는 중이어도 들은 것은 지면으로 연다 — 판은 칸·「크게 보기」(듣는 동안)·#/heard/live·접히는 중에만", () => {
+    expect(stageOpenOf({ big: false, listening: true, forceLive: false, closing: false })).toBe(false);
+    expect(stageOpenOf({ big: true, listening: true, forceLive: false, closing: false })).toBe(true);
+    expect(stageOpenOf({ big: true, listening: false, forceLive: false, closing: false })).toBe(false);
+    expect(stageOpenOf({ big: false, listening: false, forceLive: true, closing: false })).toBe(true);
+    expect(stageOpenOf({ big: false, listening: false, forceLive: false, closing: true })).toBe(true);
+  });
+
+  it("말이 흐르면: 머리 「듣는 중 · Omi · …부터」 + 자막 끝 세 줄(가장 새 줄 진하게, 화자 label) + 요점 + 회의록 권함, 누르면 판", () => {
+    const h = renderToStaticMarkup(<StatusLine {...listening({ live: live(), asks: st.asks, last: "옛 둘째 줄" })} />);
+    expect(h).toContain('data-now="talking"');
+    expect(h).toContain('data-open="stage"');
+    expect(h).toContain('aria-label="듣는 화면 크게 보기"');
+    expect(h).toContain(">크게 보기<");
+    expect(h).not.toContain(">펴기<");
+    expect(h).toContain("· Omi");
+    expect(h).toMatch(/\d\d:\d\d부터 23분/);
+    // 둘째 줄(마지막 문장 한 줄)은 칸이 대신한다 — 같은 말이 두 번 보이지 않게
+    expect(h).not.toContain("hp-status__said");
+    expect(h).not.toContain("옛 둘째 줄");
+    expect(h.match(/class="hp-now__line[ "]/g)).toHaveLength(3);
+    expect(h).toMatch(/hp-now__line is-last is-interim" data-caption="interim"/);
+    expect(h).toContain(`<span class="t-label hp-now__who">화자 ${d.interim!.speaker}</span>`);
+    expect(h).toMatch(/data-block="now-points".*요점/s);
+    for (const x of d.recap!.lines) expect(h).toContain(x);
+    expect(h).toContain("회의록 쓸까요?");
+    expect(h).toMatch(/>쓰기<.*>괜찮아요</s);
+  });
+
+  it("조용하면 한 줄 「조용함 · 마지막 말 12분 전 · Omi」 — 자막·요점은 접고, 지면은 그 아래 그대로", () => {
+    const lastAt = NOW - 12 * 60_000;
+    const quiet = live({ lines: stageLines({ captions: d.captions, interim: null }, NOW_LINES), lastAt });
+    expect(nowMode(quiet, NOW)).toBe("quiet");
+    const h = renderToStaticMarkup(<StatusLine {...listening({ live: quiet })} />);
+    expect(h).toContain('data-now="quiet"');
+    expect(h).toMatch(/조용함<\/span><span class="hp-status__src">· 마지막 말 12분 전<\/span><span class="hp-status__src">· Omi/);
+    expect(h).toContain("hp-status__dot--quiet");
+    expect(h).not.toContain("hp-now__line");
+    expect(h).not.toContain("부터");
+    expect(h).toContain(">크게 보기<");
+    const page = renderToStaticMarkup(<PaperBody {...paperProps(TALKS, { status: <StatusLine {...listening({ live: quiet })} /> })} />);
+    expect(page).toMatch(/data-now="quiet".*data-block="folio".*data-talk="31"/s);
+  });
+
+  it("아직 말이 없으면 「듣는 중 · 아직 말 없음 · Omi」 · 마지막 말 낱말 · 1분 안은 말하는 중", () => {
+    const none = live({ lines: [], lastAt: null });
+    expect(nowMode(none, NOW)).toBe("none");
+    const h = renderToStaticMarkup(<StatusLine {...listening({ live: none })} />);
+    expect(h).toMatch(/듣는 중<\/span><span class="hp-status__src">· 아직 말 없음<\/span><span class="hp-status__src">· Omi/);
+    expect(nowMode(live({ lines: [], lastAt: NOW - 59_000 }), NOW)).toBe("talking");
+    expect(nowMode(live({ lines: [], lastAt: NOW - 61_000 }), NOW)).toBe("quiet");
+    expect(lastSaidText(NOW - 20_000, NOW)).toBe("마지막 말 방금");
+    expect(lastSaidText(NOW - 3 * 3_600_000, NOW)).toBe("마지막 말 3시간 전");
+    expect(lastSaidAt({ captions: [], interim: null })).toBeNull();
+    expect(lastSaidAt(d)).toBe(Date.parse(d.interim!.at));
+  });
+
+  it("허용 기다림·폰 마이크 쪽지는 칸이 있어도 그대로 둘째 줄", () => {
+    const h = renderToStaticMarkup(<StatusLine {...listening({ live: live({ lastAt: NOW - 30 * 60_000, lines: [] }), pending: [MICS.mics[2]!], note: <p className="heard-micnote">쪽지</p> })} />);
+    expect(h).toContain("작업실 맥이(가) 연결을 기다려요 · 번호 4821");
+    expect(h).toContain("쪽지");
+  });
+
+  it("쉬는 중이면 칸이 와도 그리지 않는다(상태 줄 그대로 — 누르면 마이크 시트)", () => {
+    const h = renderToStaticMarkup(<StatusLine {...statusProps({ live: live() })} />);
+    expect(h).toContain('data-open="mics"');
+    expect(h).not.toContain("data-now");
   });
 });
 

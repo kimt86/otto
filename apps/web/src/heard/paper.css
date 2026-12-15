@@ -56,6 +56,11 @@
   background: var(--seal);
   animation: d-breathe var(--m-breathe) infinite;
 }
+/* 듣는 중인데 조용함: 인주 점은 두되 숨쉬지 않는다 */
+.hp-status__dot--quiet {
+  background: var(--seal);
+  opacity: 0.55;
+}
 .hp-status__dot--starting {
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--seal);
@@ -126,6 +131,101 @@
 }
 .hp-status .heard-micnote {
   margin: var(--s-1) 0 0 16px;
+}
+
+/* ── 지금 칸(듣는 중, 말이 흐를 때): 자막 끝 세 줄 + 요점 ── */
+/* 말이 흐르면 칸이 키가 커서 붙박지 않는다(폰 첫 화면을 다 먹지 않게). 조용한 한 줄은 그대로 붙박는다 */
+.hp-status[data-now="talking"] {
+  position: relative;
+}
+.hp-now {
+  margin: var(--s-1) 0 var(--s-2) 16px;
+  cursor: pointer;
+}
+/* 자리를 늘 같게(옛 줄 한 줄씩 + 새 줄 두 줄까지) — 자막이 올 때마다 지면이 들썩이지 않는다. 새 줄이 한 줄이면 남는 자리는 그 아래 */
+.hp-now__lines {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2px;
+  height: calc(2 * 1.375rem + 2 * 1.625rem + 2 * 2px);
+  overflow: hidden;
+}
+.hp-now__line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  color: var(--ink-3);
+}
+.hp-now__line.is-last {
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+  color: var(--ink);
+}
+.hp-now__who {
+  flex: none;
+  color: var(--ink-3);
+}
+.hp-now__text {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+.hp-now__line.is-last .hp-now__text {
+  -webkit-line-clamp: 2;
+}
+.hp-now__line.is-interim .hp-now__text::after {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.125em;
+  background: var(--seal);
+}
+.hp-now__ko {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hp-now__line.is-last {
+    animation: d-fade var(--m-quick-d, 160ms) ease-out both;
+  }
+}
+/* 요점: OTTO 가 정리한 말이라 회색 */
+.hp-now__points {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px dotted var(--rule);
+}
+.hp-now__points > .t-label {
+  flex: none;
+  color: var(--ink-3);
+}
+.hp-now__points ol {
+  list-style: none;
+  padding: 0;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--ink-2);
+}
+.hp-now__points li {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* ── 찾기·묻기 칸 ─────────────────────────────────── */
