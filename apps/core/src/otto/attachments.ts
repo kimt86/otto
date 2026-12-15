@@ -17,6 +17,14 @@ export const MAX_TEXTS = 3;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 export const MAX_TEXT_CHARS = 200_000;
+/** 한 번에 받는 수(폰 공유는 따로 — share/files.ts SHARE_LIMITS) */
+export interface AttachLimits {
+  total: number;
+  images: number;
+  pdfs: number;
+  texts: number;
+}
+const CHAT_LIMITS: AttachLimits = { total: MAX_ATTACH, images: MAX_IMAGES, pdfs: MAX_PDFS, texts: MAX_TEXTS };
 
 const IMAGE_MIMES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 const Name = z.string().trim().min(1).max(200);
@@ -64,12 +72,12 @@ export interface Prepared {
 /**
  * 받은 첨부를 살펴 파일로 저장하고, 모델에 넘길 블록·글과 메시지 meta 를 만든다. 한도·형식이 어긋나면 AttachError(아무것도 저장 안 함).
  */
-export function prepareAttachments(dir: string, threadId: string, list: AttachmentIn[]): Prepared {
-  if (list.length > MAX_ATTACH) throw new AttachError(t("coreAgent.attachMax", { max: MAX_ATTACH }));
+export function prepareAttachments(dir: string, threadId: string, list: AttachmentIn[], limits: AttachLimits = CHAT_LIMITS): Prepared {
+  if (list.length > limits.total) throw new AttachError(t("coreAgent.attachMax", { max: limits.total }));
   const count = (k: AttachmentIn["kind"]) => list.filter((a) => a.kind === k).length;
-  if (count("image") > MAX_IMAGES) throw new AttachError(t("coreAgent.attachMaxImages", { max: MAX_IMAGES }));
-  if (count("pdf") > MAX_PDFS) throw new AttachError(t("coreAgent.attachMaxPdfs", { max: MAX_PDFS }));
-  if (count("text") > MAX_TEXTS) throw new AttachError(t("coreAgent.attachMaxTexts", { max: MAX_TEXTS }));
+  if (count("image") > limits.images) throw new AttachError(t("coreAgent.attachMaxImages", { max: limits.images }));
+  if (count("pdf") > limits.pdfs) throw new AttachError(t("coreAgent.attachMaxPdfs", { max: limits.pdfs }));
+  if (count("text") > limits.texts) throw new AttachError(t("coreAgent.attachMaxTexts", { max: limits.texts }));
 
   const files: { name: string; body: Buffer }[] = [];
   const items: AttachmentMeta["items"] = [];

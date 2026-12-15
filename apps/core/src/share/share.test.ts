@@ -1,4 +1,8 @@
 // 폰 공유(O-60): 몸 읽기·대화 열기·보고 턴·토큰, 보고 푸시가 그 대화를 연다, reach_read 출력 읽기. 시험 링크는 가짜.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../db/db.ts";
 import { Repo, type Thread } from "../db/repo.ts";
@@ -6,6 +10,7 @@ import { EventBus } from "../events/bus.ts";
 import { NotifyToken } from "../phone-notify/store.ts";
 import type { AsideChat } from "../tasks/service.ts";
 import { asideReadTools } from "./aside-read.ts";
+import { readSharedFiles, sheetText } from "./files.ts";
 import { reachText, reachTools } from "./reach.ts";
 import { shareIngestRoutes, type VideoRequester } from "./routes.ts";
 import { parseShare, ShareService, sharePrompt, shareTitle } from "./service.ts";
@@ -153,5 +158,108 @@ describe("영상 공유 입구", () => {
     expect((await send({ text: "링크 없음" }, tok)).status).toBe(400);
     answer = { ok: false, error: "has_post" };
     expect((await send({ text: "https://example.com/v/1" }, tok)).status).toBe(409);
+  });
+});
+
+describe("사진·파일 공유", () => {
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const PDF = Buffer.from("%PDF-1.4\n%%EOF\n");
+  const dir = () => mkdtempSync(path.join(tmpdir(), "otto-share-test-"));
+  function fileSetup() {
+    const uploads = dir();
+    const repo = new Repo(openDb(":memory:"));
+    const sent: { prompt: string; o: { blocks?: { type: string }[] } }[] = [];
+    const svc = new ShareService(repo, new EventBus(repo), () => ({ send: (_t, prompt, o) => sent.push({ prompt, o }) }), uploads);
+    const token = new NotifyToken(repo);
+    const tok = token.issue();
+    const app = shareIngestRoutes(svc, token);
+    const send = (body: BodyInit, headers: Record<string, string> = {}) => app.request("/ingest/share", { method: "POST", headers: { authorization: `Bearer ${tok}`, ...headers }, body });
+    return { uploads, repo, sent, send, app };
+  }
+  const file = (b: Buffer | string, name: string) => new File([typeof b === "string" ? b : new Uint8Array(b)], name);
+
+  it("양식의 사진·PDF → 새 대화 첨부 + 내용 블록, 메시지에는 목록만", async () => {
+    const s = fileSetup();
+    const f = new FormData();
+    f.append("text", "영수증");
+    f.append("file", file(PNG, "a.png"));
+    f.append("file", file(PDF, "b.pdf"));
+    const r = await s.send(f);
+    expect(r.status).toBe(201);
+    const j = (await r.json()) as { threadId: string; files: number };
+    expect(j.files).toBe(2);
+    expect(s.repo.getThread(j.threadId)?.title).toBe("공유 · a.png 외 1");
+    const m = s.repo.listMessages(j.threadId)[0]!;
+    expect(m.content).toBe("영수증");
+    const meta = m.meta as { attachments: { group: string; items: { kind: string }[] } };
+    expect(meta.attachments.items.map((x) => x.kind)).toEqual(["image", "pdf"]);
+    expect(readdirSync(path.join(s.uploads, j.threadId, meta.attachments.group))).toHaveLength(2);
+    expect(JSON.stringify(m.meta)).not.toContain(PNG.toString("base64"));
+    expect(s.sent[0]!.o).toMatchObject({ kind: "report", openThread: true });
+    expect(s.sent[0]!.o.blocks!.map((b) => b.type)).toEqual(["image", "document"]);
+    expect(s.sent[0]!.prompt).toContain("사진이나 파일을 OTTO 에게 공유했다");
+  });
+
+  it("바이트 그대로 보낸 사진도 받고, 토큰이 없으면 401, 깨진 JSON 은 400", async () => {
+    const s = fileSetup();
+    expect((await s.send(new Uint8Array(PNG), { "content-type": "image/png" })).status).toBe(201);
+    expect(s.sent[0]!.o.blocks).toHaveLength(1);
+    expect((await s.app.request("/ingest/share", { method: "POST", body: new Uint8Array(PNG) })).status).toBe(401);
+    expect((await s.send("{깨짐", { "content-type": "application/json" })).status).toBe(400);
+  });
+
+  it("링크를 공유했을 때 파일 칸에 딸려 온 주소·HTML 은 버리고 링크로 본다", async () => {
+    for (const [text, body] of [["https://example.com/a", "<!DOCTYPE html><p>x</p>"], ["https://example.com/a", "https://example.com/a"], [null, "https://example.com/a"]] as const) {
+      const s = fileSetup();
+      const f = new FormData();
+      if (text) f.append("text", text);
+      f.append("file", file(body, "a.html"));
+      const r = await s.send(f);
+      expect(r.status).toBe(201);
+      expect(s.sent[0]!.prompt).toContain("링크: https://example.com/a");
+      expect(s.sent[0]!.o.blocks).toBeUndefined();
+    }
+  });
+
+  it("못 읽는 파일만 오면 415 이고 대화를 열지 않는다. 섞여 오면 읽은 것만 넘기고 못 읽은 것을 알린다", async () => {
+    const s = fileSetup();
+    const zip = Buffer.from([0, 1, 2, 3, 0, 9]);
+    const only = new FormData();
+    only.append("file", file(zip, "x.bin"));
+    expect((await s.send(only)).status).toBe(415);
+    expect(s.repo.listThreads()).toHaveLength(0);
+    only.append("file", file(PNG, "a.png"));
+    expect((await s.send(only)).status).toBe(201);
+    expect(s.sent[0]!.prompt).toContain("못 읽은 파일: x.bin(읽을 수 없는 형식)");
+  });
+
+  it("글 파일은 UTF-8·EUC-KR, 사진은 한도를 넘으면 뒤의 것을 남긴다", async () => {
+    const r = await readSharedFiles([{ name: "a.txt", bytes: Buffer.from("가나다") }, { name: "b.txt", bytes: Buffer.from([0xb0, 0xa1, 0xb3, 0xaa]) }]);
+    expect(r.attachments.map((a) => a.kind === "text" && a.text)).toEqual(["가나다", "가나"]);
+    const many = await readSharedFiles(Array.from({ length: 12 }, (_, i) => ({ name: `${i}.png`, bytes: PNG })));
+    expect(many.attachments).toHaveLength(10);
+    expect(many.skipped).toHaveLength(2);
+  });
+
+  it("엑셀 시트 XML → 탭으로 나눈 줄", () => {
+    expect(sheetText('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"/><c r="C1"><v>12</v></c></row><row r="2"><c t="inlineStr"><is><t>나 &amp; 다</t></is></c></row>', ["가"])).toBe("가\t\t12\n나 & 다");
+  });
+
+  it.runIf(process.platform === "darwin")("맥 변환기: HEIC → JPEG, docx → 글, xlsx → 글", async () => {
+    const d = dir();
+    writeFileSync(path.join(d, "a.png"), PNG);
+    execFileSync("/usr/bin/sips", ["-Z", "64", "-s", "format", "heic", path.join(d, "a.png"), "--out", path.join(d, "a.heic")], { stdio: "ignore" });
+    writeFileSync(path.join(d, "t.txt"), "가짜 안내문");
+    execFileSync("/usr/bin/textutil", ["-convert", "docx", "-inputencoding", "UTF-8", path.join(d, "t.txt"), "-output", path.join(d, "t.docx")]);
+    execFileSync("/bin/mkdir", ["-p", path.join(d, "xl/worksheets")]);
+    writeFileSync(path.join(d, "xl/workbook.xml"), "<workbook/>");
+    writeFileSync(path.join(d, "xl/worksheets/sheet1.xml"), '<row><c t="inlineStr"><is><t>가짜 품목</t></is></c><c><v>3</v></c></row>');
+    execFileSync("/usr/bin/zip", ["-qr", "t.xlsx", "xl"], { cwd: d });
+    expect(existsSync(path.join(d, "a.heic"))).toBe(true);
+    const r = await readSharedFiles(["a.heic", "t.docx", "t.xlsx"].map((n) => ({ name: n, bytes: readFileSync(path.join(d, n)) })));
+    expect(r.skipped).toEqual([]);
+    expect(r.attachments[0]).toMatchObject({ kind: "image", name: "a.jpg", mime: "image/jpeg" });
+    expect(r.attachments[1]).toMatchObject({ kind: "text", text: expect.stringContaining("가짜 안내문") });
+    expect(r.attachments[2]).toMatchObject({ kind: "text", text: expect.stringContaining("가짜 품목\t3") });
   });
 });

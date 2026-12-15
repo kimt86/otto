@@ -48,7 +48,10 @@
 ## 공유 — `POST /ingest/share`(O-60)
 - 같은 토큰. 몸 `{ "text": "<단축어 입력>" }` 또는 `{ "url": "…", "text": "…", "title": "…" }`. url 이 없으면 text 에서 첫 http(s) 주소를 찾는다. 둘 다 비면 400.
 - 답 201 `{ threadId, started }` — 새 대화 「공유 · 도메인」에 공유한 글이 사용자 말로 남고, OTTO 가 열어 본 답을 뒤에서 쓴다(답이 끝나면 푸시 → 그 대화).
-- 단축어: 새 단축어 「OTTO 에 보내기」 › ⓘ › 공유 시트에 표시(URL·텍스트) › URL 콘텐츠 가져오기(주소 `https://otto-api.akadia.app/ingest/share`, POST, 헤더 Authorization, 본문 JSON text = 단축어 입력).
+- 단축어: 새 단축어 「OTTO 에 보내기」 › ⓘ › 공유 시트에 표시(이미지·파일·PDF·텍스트·서식 있는 텍스트·URL) › URL 콘텐츠 가져오기(주소 `https://otto-api.akadia.app/ingest/share`, POST, 헤더 Authorization, 본문 양식: 텍스트 칸 text·파일 칸 file = 둘 다 단축어 입력).
+- 사진·파일: 양식(multipart, 파일 칸 이름·개수 자유)이나 파일 바이트 그대로. 몸 60MB, 사진 10장·PDF 2개·글 3개, 모두 10개까지. HEIC·큰 사진은 JPEG 로 줄이고 doc·docx·rtf·odt·xlsx·pptx·hwpx 는 글로 푼다(share/files.ts).
+- 링크가 있으면 파일 칸에 딸려 온 같은 글·HTML 은 버린다. 못 읽는 것(영상·소리·hwp·압축)만 오면 415, 섞여 오면 201 의 `skipped` 와 OTTO 답에서 알린다.
+- 파일은 대화 첨부와 같은 폴더에 두고 대화를 지우면 함께 지운다.
 
 ## 영상 → 글 — `POST /ingest/video`(O-61)
 - 같은 토큰, 같은 몸(`{ "text": "<단축어 입력>" }`). 글에서 첫 링크를 찾아 영상 → 글 차례에 넣는다. 답 202 `{ ok, title }` · 링크 없음 400 · 이미 글 있음/만드는 중 409 `{ error: has_post | busy }`.
