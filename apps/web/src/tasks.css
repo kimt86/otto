@@ -735,3 +735,26 @@ a.tasks-line__in:hover .tasks-line__title {
     transition: none;
   }
 }
+
+/* 새 세션 고르기: 못 고르는 에이전트(흐림) + 설치 안내 */
+.tasks-agents__off {
+  list-style: none;
+  margin: var(--s-1) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.tasks-agents__off li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--s-2);
+  min-height: 44px;
+  align-content: center;
+}
+.tasks-agents__name {
+  color: var(--ink-3);
+}
+.tasks-agents__why {
+  color: var(--ink-3);
+}

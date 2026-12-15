@@ -50,6 +50,9 @@ import { RowSay, SettingRow } from "./setting-row.tsx";
 import { CountDial, TimeDial } from "./time-dial.tsx";
 import { setupRowValue, SetupRowPanel } from "../setup/account-panel.tsx";
 import { setupApi, type SetupStatus } from "../setup/setup-api.ts";
+import { AGENTS } from "@otto/shared/agents";
+import { agentRowValue, useAgentHosts } from "../workshop-agents.ts";
+import { AgentGuide } from "./agent-row.tsx";
 import "./me.css";
 
 /** 사용량 줄 값: 「5시간 46% · 7일 71%」, 아직 못 읽었으면 그렇게 */
@@ -58,6 +61,9 @@ export const usageValue = (u: { windows: { label: string; text: string; percent:
 
 /** 옛 주소의 펼칠 줄 */
 export function rowFromQuery(q: URLSearchParams): MeRowId | null {
+  // 「설치 안내」(새 세션 고르기)가 여는 에이전트 줄: ?row=agent-<id>
+  const r = q.get("row");
+  if (r && /^agent-[a-z][a-z0-9-]{0,31}$/.test(r) && AGENTS.some((a) => `agent-${a.id}` === r)) return r as MeRowId;
   const s = q.get("section") as SettingsGroup | null;
   if (!s) return q.has("fact") ? "facts" : null;
   return SECTION_ROW[s] ?? null;
@@ -109,6 +115,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
   const { status: usageStatus, failed: usageFailed } = useUsageStatus(refreshKey);
   const { state: accounts } = useAccounts(onError);
   const gemini = geminiModel(useGemini(), Date.now());
+  const agentHosts = useAgentHosts();
   const higgs = higgsModel(useHiggsfield(), Date.now());
   const quiet = useCallback(() => {}, []);
 
@@ -260,6 +267,42 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
       </SettingRow>
     );
   };
+
+  // 에이전트·계정(O-55): 에이전트마다 한 줄. Claude Code 는 계정·사용량을, Antigravity 는 Google 구독 한도를 품는다
+  const claudeAccount = accounts && current >= 0 ? `${String.fromCharCode(65 + current)} · ${accounts.accounts[current]!.email.split("@")[0]}` : "";
+  const agentRows = AGENTS.map((spec) => {
+    const id: MeRowId = `agent-${spec.id}`;
+    const v = agentRowValue(spec.id, agentHosts.hosts);
+    let value: string | LinkWord | { word: string; tone: "plain" } = v.tone === "plain" ? v.word : { word: v.word, tone: v.tone === "ink" ? "ink" : v.tone === "seal" ? "seal" : "dim" };
+    let note: ReactNode = spec.vendor;
+    let extra: ReactNode = null;
+    if (spec.id === "claude") {
+      value = [claudeAccount, usageValue(usage)].filter(Boolean).join(" · ") || value;
+      extra = (
+        <>
+          <section className="me-agent__step">
+            <h3 className="me-agent__title t-caption">{t("me.agentClaudeAccounts")}</h3>
+            <AccountsPanel onError={onError} />
+          </section>
+          <section className="me-agent__step">
+            <h3 className="me-agent__title t-caption">{t("me.agentClaudeUsage")}</h3>
+            <UsagePanel usage={usage} />
+          </section>
+        </>
+      );
+    }
+    if (spec.id === "agy" && gemini) {
+      if (v.tone !== "dim" && v.tone !== "seal") value = gemini.low ? { word: gemini.value, tone: "seal" as const } : gemini.value;
+      note = gemini.reset || t("me.rowGeminiNote");
+      extra = (
+        <section className="me-agent__step">
+          <h3 className="me-agent__title t-caption">{t("me.agentAgyUsage")}</h3>
+          <UsagePanel usage={gemini.ring} breakdown={false} />
+        </section>
+      );
+    }
+    return row(id, spec.name, value, open === id ? <AgentGuide spec={spec} hosts={agentHosts.hosts} onHosts={agentHosts.setHosts} extra={extra} /> : <span />, note);
+  });
 
   const groups: Record<MeGroup, ReactNode[]> = {
     know: [
@@ -431,6 +474,9 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
         </div>,
       ),
     ],
+    agents: [<li key="agents-say" className="me-agents-say">
+        <RowSay>{t("me.agentsSay")}</RowSay>
+      </li>, ...agentRows],
     account: [
       ...(setup ? [row("setup", t("me.rowSetup"), setupRowValue(setup), <SetupRowPanel status={setup} reload={loadSetup} />, t("me.rowSetupNote"))] : []),
       row(
@@ -440,9 +486,6 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
         brain ? <BrainPanel status={brain} reload={loadBrain} onError={onError} /> : <RowSay>{t("me.brainMissing")}</RowSay>,
         t("me.rowBrainNote"),
       ),
-      row("claude", t("me.rowClaude"), accounts && current >= 0 ? `${String.fromCharCode(65 + current)} · ${accounts.accounts[current]!.email.split("@")[0]}` : "", <AccountsPanel onError={onError} />),
-      row("usage", t("me.rowUsage"), usageValue(usage), <UsagePanel usage={usage} />),
-      ...(gemini ? [row("gemini", t("me.rowGemini"), gemini.low ? { word: gemini.value, tone: "seal" as const } : gemini.value, <UsagePanel usage={gemini.ring} breakdown={false} />, gemini.reset || t("me.rowGeminiNote"))] : []),
       ...(higgs ? [row("higgs", t("me.rowHiggs"), higgs.low ? { word: higgs.value, tone: "seal" as const } : higgs.value, <HiggsDetail m={higgs} />, t("me.rowHiggsNote"))] : []),
     ],
     more: [

@@ -5,12 +5,13 @@ import { language, t } from "../i18n.ts";
 import type { BrainSelection, BrainStatus, CcHost, GoogleStatus, MemoryData, PushState, RhythmSettings, Settings } from "../api.ts";
 import type { SettingsGroup } from "../nav.ts";
 
-/** 묶음 여섯(§5.7). 순서 그대로 그린다 */
+/** 묶음 일곱(§5.7 + O-55 에이전트·계정). 순서 그대로 그린다 */
 export const ME_GROUPS = [
   { id: "know", get label() { return t("me.groupKnow"); } },
   { id: "rhythm", get label() { return t("me.groupRhythm"); } },
   { id: "links", get label() { return t("me.groupLinks"); } },
   { id: "look", get label() { return t("me.groupLook"); } },
+  { id: "agents", get label() { return t("me.groupAgents"); } },
   { id: "account", get label() { return t("me.groupAccount"); } },
   { id: "more", get label() { return t("me.groupMore"); } },
 ] as const;
@@ -38,10 +39,8 @@ export type MeRowId =
   | "text"
   | "setup"
   | "brain"
-  | "claude"
-  | "usage"
   | "higgs"
-  | "gemini"
+  | `agent-${string}`
   | "policy"
   | "audit"
   | "version";
@@ -49,8 +48,9 @@ export type MeRowId =
 /** 옛 설정 주소(#/settings/<묶음>)가 여는 줄 — Google 동의에서 돌아오는 #/settings/connect?google=… 와 기억 칩 #/settings/memory?fact=3 이 그대로 산다 */
 export const SECTION_ROW: Record<SettingsGroup, MeRowId> = {
   connect: "google",
-  account: "claude",
-  usage: "usage",
+  // Claude 계정·사용량은 「에이전트·계정」의 Claude Code 줄 안으로 옮겼다(O-55)
+  account: "agent-claude",
+  usage: "agent-claude",
   memory: "facts",
   news: "briefing",
   otto: "policy",

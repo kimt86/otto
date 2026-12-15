@@ -20,6 +20,9 @@ import { collapsedLine } from "../approvals.tsx";
 import { FaceLine, type LineFace, type LineState } from "./room.tsx";
 import { agoWord } from "./workshop-list.tsx";
 import { t as tt, useT } from "../i18n.ts";
+import { shortPath } from "../sessions.tsx";
+import type { AgentPaneView } from "../api.ts";
+import { agentPaneHash, paneState, paneTitle, useAgentPanes } from "../workshop-agents.ts";
 import "./workshop.css";
 
 /** 승인 기다림 줄의 둘째 줄: 무엇을 기다리나(사람 말) · 언제 — 명령은 줄을 눌러 들어가서 본다 */
@@ -51,6 +54,19 @@ export function sessionFace(r: CcRow, now: number, cards: Approval[] = []): Line
   };
 }
 
+/** 다른 회사 에이전트 칸 → 줄(O-55): 이름 「Antigravity CLI · 폴더」, 마지막 줄에 회사 · 맥 · 폴더 */
+export function agentFace(p: AgentPaneView, showHost: boolean): LineFace {
+  const state = paneState(p.status);
+  return {
+    id: `agent:${p.host}/${p.pane}`,
+    title: paneTitle(p),
+    href: agentPaneHash(p.host, p.pane),
+    state,
+    last: [p.vendor, showHost ? p.host : "", p.cwd ? shortPath(p.cwd) : ""].filter(Boolean).join(" · "),
+    ask: state === "ask",
+  };
+}
+
 /** 끝난 세션 → 줄 */
 function endedFace(s: CcSession, now: number): LineFace {
   const ws = workspaceName(s);
@@ -58,6 +74,8 @@ function endedFace(s: CcSession, now: number): LineFace {
 }
 
 export interface SessionsPageProps {
+  /** 다른 회사 에이전트 칸(시험·미리 보기용 — 없으면 스스로 읽는다) */
+  agentPanes?: AgentPaneView[];
   sessions: CcSession[];
   hosts: CcHost[];
   pending: Approval[];
@@ -71,8 +89,10 @@ export interface SessionsPageProps {
 }
 
 /** 모든 세션(그리기 — 자료는 App 이 읽어 둔 것) */
-export function SessionsPage({ sessions, hosts, pending, pendingBySession, loaded, now, onNewSession, onRefresh, onReload, onError }: SessionsPageProps) {
+export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending, pendingBySession, loaded, now, onNewSession, onRefresh, onReload, onError }: SessionsPageProps) {
   const t = useT();
+  const readPanes = useAgentPanes();
+  const agentPanes = givenPanes ?? readPanes;
   const [hide, setHide] = useState<CcSession[] | null>(null);
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -85,6 +105,7 @@ export function SessionsPage({ sessions, hosts, pending, pendingBySession, loade
   const chapters: { key: string; title: string; faces: LineFace[]; link?: WordLinkProps }[] = [
     { key: "ask", title: t("workshop.sessionsPageAsk"), faces: rows.waiting.map((r) => sessionFace(r, now, ccPending)) },
     { key: "running", title: t("workshop.sessionsPageRunning"), faces: rows.working.map((r) => sessionFace(r, now)) },
+    { key: "agents", title: t("workshop.sessionsPageAgents"), faces: agentPanes.map((p) => agentFace(p, hosts.length > 1)) },
     { key: "rest", title: t("workshop.sessionsPageIdle"), faces: rows.idle.map((r) => sessionFace(r, now)) },
     {
       key: "done",

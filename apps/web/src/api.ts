@@ -1021,6 +1021,29 @@ export interface CcHost {
   claude?: { installed: string | null; latest: string | null; way: "npm-global" | null; at: string } | null;
 }
 
+/** 한 호스트에서 살핀 코드 에이전트(GET /api/agents, O-55). ready=false 면 relay 가 다른 에이전트를 모르는 판 */
+export interface AgentHost {
+  host: string;
+  connected: boolean;
+  ready: boolean;
+  at: string | null;
+  agents: { id: string; installed: boolean; version: string | null; login: "yes" | "no" | "unknown" }[];
+}
+
+/** Claude 가 아닌 에이전트 칸(GET /api/agents/panes, O-55) */
+export interface AgentPaneView {
+  host: string;
+  pane: string;
+  tabId: string | null;
+  agent: string;
+  name: string;
+  vendor: string;
+  status: "idle" | "working" | "blocked" | "done" | "unknown";
+  cwd: string | null;
+  title: string;
+  workspace?: string;
+}
+
 export interface PushState {
   publicKey: string;
   sessionDone: boolean;
@@ -1399,12 +1422,23 @@ export const api = {
   /** 새 세션을 띄울 수 있는 폴더(Claude Code 가 이미 신뢰한 곳). recent: 최근 세션 폴더 */
   ccFolders: (host: string) => call<{ folders: { path: string; recent: boolean }[] }>(`/api/cc/hosts/${encodeURIComponent(host)}/folders`),
   /** herdr 새 탭에 Claude Code 를 띄운다. sessionId 는 세션이 목록에 늦게 나타나면 null */
-  ccStartSession: (host: string, cwd: string, prompt?: string, name?: string) =>
+  ccStartSession: (host: string, cwd: string, prompt?: string, name?: string, agent?: string) =>
     // trust: 처음 여는 폴더라 신뢰 질문이 떠서 승인함 카드(approvalId)로 감(세션은 아직 없음 — 옛 core 는 이 칸이 없다)
-    call<{ ok: true; pane: string; sessionId: string | null; note?: string; trust?: { approvalId: string; expiresAt: string } }>(`/api/cc/hosts/${encodeURIComponent(host)}/sessions`, {
+    // agent(O-55): Claude 가 아니면 답의 agent 가 있고 sessionId 는 늘 null(화면 보기 #/workshop/agent/<호스트>/<칸>)
+    call<{ ok: true; pane: string; sessionId: string | null; note?: string; agent?: string; trust?: { approvalId: string; expiresAt: string } }>(`/api/cc/hosts/${encodeURIComponent(host)}/sessions`, {
       method: "POST",
-      body: JSON.stringify({ cwd, ...(prompt ? { prompt } : {}), ...(name ? { name } : {}) }),
+      body: JSON.stringify({ cwd, ...(prompt ? { prompt } : {}), ...(name ? { name } : {}), ...(agent && agent !== "claude" ? { agent } : {}) }),
     }),
+  /** 호스트마다 살핀 코드 에이전트(O-55) */
+  agents: () => call<{ hosts: AgentHost[] }>("/api/agents"),
+  agentsRefresh: (host: string) => call<{ ok: true; hosts: AgentHost[] }>(`/api/agents/${encodeURIComponent(host)}/refresh`, { method: "POST" }),
+  agentPanes: () => call<{ panes: AgentPaneView[] }>("/api/agents/panes"),
+  agentScreen: (host: string, pane: string) => call<{ ok: true; screen: string; status?: string }>(`/api/agents/panes/${encodeURIComponent(host)}/${encodeURIComponent(pane)}/screen`),
+  agentKeys: (host: string, pane: string, keys: string[]) =>
+    call<{ ok: true }>(`/api/agents/panes/${encodeURIComponent(host)}/${encodeURIComponent(pane)}/keys`, { method: "POST", body: JSON.stringify({ keys }) }),
+  agentText: (host: string, pane: string, text: string) =>
+    call<{ ok: true }>(`/api/agents/panes/${encodeURIComponent(host)}/${encodeURIComponent(pane)}/text`, { method: "POST", body: JSON.stringify({ text }) }),
+  agentClose: (host: string, pane: string) => call<{ ok: true }>(`/api/agents/panes/${encodeURIComponent(host)}/${encodeURIComponent(pane)}/close`, { method: "POST" }),
   ccPrompt: (host: string, sessionId: string, text: string, images: PromptImage[] = [], files: PromptFile[] = []) =>
     call<{ ok: boolean }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/prompt`, {
       method: "POST",

@@ -1,0 +1,88 @@
+/* 다른 회사 에이전트 화면 보기(O-55) — 종이 지면 위 터미널 화면 한 장. 상자 대신 화면만 paper-sunk 면, 단추는 44px 누름 칸 */
+.agent-pane {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+  padding-bottom: var(--s-8);
+}
+.agent-pane__head {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.agent-pane__eyebrow {
+  margin: var(--s-3) 0 0;
+  color: var(--ink-3);
+}
+.agent-pane__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.agent-pane__sub {
+  margin: 0;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.agent-pane__ask,
+.agent-pane__gone {
+  margin: 0;
+}
+.agent-screen {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  height: min(60vh, 560px);
+  overflow: auto;
+  padding: var(--s-3);
+  border-radius: var(--r-2, 8px);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  white-space: pre;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.agent-screen__line {
+  display: inline;
+}
+.agent-pane__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.agent-pane__key {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.agent-pane__key:active {
+  background: var(--paper-sunk);
+}
+.agent-pane__key:disabled {
+  opacity: 0.5;
+}
+.agent-pane__input {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.agent-pane__send {
+  display: flex;
+  justify-content: flex-end;
+}
+.agent-pane__foot {
+  display: flex;
+  justify-content: flex-start;
+}
+.agent-pane__confirm {
+  display: grid;
+  gap: var(--s-2);
+}
+.agent-pane__confirm p {
+  margin: 0;
+}
+

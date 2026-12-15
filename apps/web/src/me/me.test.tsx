@@ -138,10 +138,10 @@ describe("줄 — 이름 + 지금 값, 그 자리에서 펼침", () => {
   it("「나와 OTTO」 첫 그리기: display 표제, 묶음 여섯(label 장), 줄마다 값 자리. 붉은 상자·색 점·카드 없음", () => {
     const h = renderToStaticMarkup(<MeView query={new URLSearchParams()} onError={() => {}} />);
     expect(h).toMatch(/<h1 class="t-display d-page__title">나와 OTTO<\/h1>/);
-    expect(ME_GROUPS.map((g) => g.label)).toEqual(["OTTO 가 아는 나", "리듬", "연결", "모양", "계정·사용량", "고급"]);
+    expect(ME_GROUPS.map((g) => g.label)).toEqual(["OTTO 가 아는 나", "리듬", "연결", "모양", "에이전트·계정", "계정·사용량", "고급"]);
     for (const g of ME_GROUPS) expect(h).toContain(`>${g.label}</h2>`);
-    expect(h.match(/d-chapter--small/g)).toHaveLength(6);
-    for (const n of ["기억", "아침 브리핑", "저녁 정리", "조용한 시간", "Google 캘린더", "Claude Code", "Aside", "안경 · 마이크", "건강 가져오기", "외부 도구(MCP)", "푸시 알림", "테마", "글자 크기", "Claude 계정", "사용량", "버전"])
+    expect(h.match(/d-chapter--small/g)).toHaveLength(7);
+    for (const n of ["기억", "아침 브리핑", "저녁 정리", "조용한 시간", "Google 캘린더", "Claude Code", "Aside", "안경 · 마이크", "건강 가져오기", "외부 도구(MCP)", "푸시 알림", "테마", "글자 크기", "Antigravity CLI", "Codex CLI", "버전"])
       expect(h).toContain(`>${n}</span>`);
     expect(h).toMatch(/테마<\/span><\/span><span class="me-row__value t-ui me-row__value--plain"><span class="me-row__value-text">시간 따라/);
     expect(h).not.toMatch(/ui-card|mo-dot|tone-red|ui-badge|ui-tabs|<select/);

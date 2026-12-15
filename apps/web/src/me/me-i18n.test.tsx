@@ -16,7 +16,7 @@ const now = Date.parse("2026-12-14T12:00:00");
 
 describe("한국어는 바이트 같음", () => {
   it("묶음·리듬·사용량·알림함·Google 글", () => {
-    expect(ME_GROUPS.map((g) => g.label)).toEqual(["OTTO 가 아는 나", "리듬", "연결", "모양", "계정·사용량", "고급"]);
+    expect(ME_GROUPS.map((g) => g.label)).toEqual(["OTTO 가 아는 나", "리듬", "연결", "모양", "에이전트·계정", "계정·사용량", "고급"]);
     expect(pairValue("07:30", "09:00")).toBe("평일 07:30 · 주말 09:00");
     expect(THEME_WORD.time).toBe("시간 따라");
     expect(accountUsageLine({ fiveHour: { percent: 1 }, sevenDay: { percent: 47 }, credits: null, at }, Date.parse(at) + 50 * 60_000)).toBe("5시간 1%, 7일 47%, 50분 전");
@@ -32,7 +32,7 @@ describe("한국어는 바이트 같음", () => {
 describe("주인 언어가 en 이면 영어", () => {
   it("같은 표·함수가 영어", () => {
     setLanguage("en");
-    expect(ME_GROUPS.map((g) => g.label)).toEqual(["What OTTO knows", "Rhythm", "Connections", "Appearance", "Accounts & usage", "Advanced"]);
+    expect(ME_GROUPS.map((g) => g.label)).toEqual(["What OTTO knows", "Rhythm", "Connections", "Appearance", "Agents & accounts", "Accounts & usage", "Advanced"]);
     expect(pairValue("07:30", "09:00")).toBe("Weekdays 07:30 · Weekends 09:00");
     expect(accountUsageLine({ fiveHour: { percent: 1 }, sevenDay: { percent: 47 }, credits: null, at }, Date.parse(at) + 50 * 60_000)).toBe("5h 1%, 7d 47%, 50m ago");
     expect(kindWord({ kind: "midweek", tag: null, url: null, title: "" }).word).toBe("Check-in");

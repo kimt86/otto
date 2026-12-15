@@ -885,3 +885,65 @@
 .shell[data-layout="phone"] .me-chapter.d-chapter {
   padding-top: var(--s-2);
 }
+
+/* ── 에이전트·계정(O-55) ── 상자 없이 단계 제목(caption) + 명령 줄. 명령은 줄바꿈해 390 폭에서도 넘치지 않는다 */
+.me-agents-say {
+  list-style: none;
+  padding: var(--s-2) 0 var(--s-3);
+}
+.me-agent {
+  display: grid;
+  gap: var(--s-5);
+  min-width: 0;
+}
+.me-agent__hosts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-1);
+}
+.me-agent__host {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.me-agent__host > span:first-child {
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.me-agent__step {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.me-agent__title {
+  margin: 0;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.me-agent__step p {
+  margin: 0;
+}
+.me-agent__cmd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.me-agent__cmd .me-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.me-agent__or {
+  color: var(--ink-3);
+  margin: var(--s-1) 0 !important;
+}
+.me-agent__actions {
+  display: flex;
+  gap: var(--s-3);
+}

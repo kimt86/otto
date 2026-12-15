@@ -17,6 +17,7 @@ import { ProjectList } from "./projects/workshop-list.tsx";
 import { ProjectRoom } from "./projects/room.tsx";
 import { SessionsPage } from "./projects/sessions-page.tsx";
 import { Stage } from "./design/index.ts";
+import { AgentPaneScreen } from "./cc-screen/agent-pane.tsx";
 import { t } from "./i18n.ts";
 import "./cc-screen/cc-screen.css";
 import "./workshop-list.css";
@@ -31,6 +32,8 @@ export type WorkshopPane =
   | { kind: "usage" }
   | { kind: "drafts"; draft: string | null }
   | { kind: "session"; host: string; sessionId: string; file?: string; line?: number }
+  /** 다른 회사 에이전트 칸의 화면 보기(O-55) — #/workshop/agent/<호스트>/<칸> */
+  | { kind: "agent"; host: string; pane: string }
   /** 모르는 하위 주소 — 프로젝트 목록 자리로 그린다 */
   | { kind: "unknown" };
 
@@ -45,6 +48,7 @@ export function workshopPane(r: Route): WorkshopPane | null {
   if (a === "sessions" && one) return { kind: "sessions" };
   if (a === "approvals" && one) return { kind: "approvals" };
   if (a === "usage" && one) return { kind: "usage" };
+  if (a === "agent" && r.path.length === 3 && b && r.path[2]) return { kind: "agent", host: b, pane: r.path[2] };
   if (a === "drafts" && (one || (r.path.length === 2 && /^[a-z0-9]{6,32}$/.test(b!)))) return { kind: "drafts", draft: one ? null : b! };
   return { kind: "unknown" };
 }
@@ -55,7 +59,7 @@ const CC_PANES = new Set<WorkshopPane["kind"]>(["sessions", "approvals", "usage"
 /** 앱 머리줄(「작업실」 ‹ 뒤로)을 그리지 않는 칸: 세션 화면은 제 머리(‹ 뒤로 · 이름)가 있고, 넓은 화면 코드 칸은 세션 머리가 맨 위(모모 12-01) */
 export function workshopBare(p: WorkshopPane | null, wide: boolean): boolean {
   if (!p) return false;
-  if (p.kind === "session") return true;
+  if (p.kind === "session" || p.kind === "agent") return true;
   return wide && CC_PANES.has(p.kind);
 }
 
@@ -99,7 +103,7 @@ export interface WorkshopActions {
 export function WorkshopList({ pane, data, now, page = false, act }: { pane: WorkshopPane | null; data: WorkshopData; now: number; page?: boolean; act: WorkshopActions }) {
   const ccPending = data.pending.filter((a) => a.source === "cc" && a.status === "pending");
   const current = pane?.kind === "session" ? `${pane.host}/${pane.sessionId}` : null;
-  const listPane = pane && pane.kind !== "session" && pane.kind !== "sessions" && pane.kind !== "projects" && pane.kind !== "project" && pane.kind !== "unknown" ? pane.kind : null;
+  const listPane = pane && pane.kind !== "session" && pane.kind !== "agent" && pane.kind !== "sessions" && pane.kind !== "projects" && pane.kind !== "project" && pane.kind !== "unknown" ? pane.kind : null;
   return (
     <CcList
       sessions={data.sessions}
@@ -191,6 +195,15 @@ export function WorkshopScreen({
           onError={act.onError}
         />
       </WsPage>
+    );
+  // 다른 회사 에이전트 칸: Claude 전용 탭(대화·승인·모델) 없이 화면 보기만, 세션 화면과 같은 종이 판
+  if (pane.kind === "agent")
+    return (
+      <Stage tone="paper" className="ws-stage" label={t("workshop.workshopStageLabel")}>
+        <WsPage>
+          <AgentPaneScreen key={`${pane.host}/${pane.pane}`} host={pane.host} pane={pane.pane} onBack={onBack} onError={act.onError} />
+        </WsPage>
+      </Stage>
     );
   const ccPane = pane.kind === "session" ? "sessions" : pane.kind;
   const screen = (

@@ -2,10 +2,13 @@
 // 꼴은 docs/design.md §3 Sheet(아래에서 오르는 시트, full) + Field(밑줄 입력) + 낱말 고르기 + 주 단추 하나(J1-1, 2026-12-09 새로 짬).
 // 목록에는 Claude Code 가 이미 신뢰한 폴더가 보이고, 처음 여는 폴더는 경로를 직접 쓴다. 신뢰 질문이 뜨면 승인함에 카드로 온다 —
 // 사용자가 「신뢰하고 열기」를 누르면 그때 세션이 열린다(OTTO 는 신뢰 질문에 답하지 않음). 사용자가 직접 누르는 것이라 승인 없이 바로 가고, 감사 로그에 남는다.
+// 에이전트 고르기(O-55): 그 맥에 설치되고 로그인 「필요」가 아닌 에이전트만 고를 수 있다(기본 Claude Code). 못 고르는 것은 흐리게 + 「설치 안내」(설정 줄).
+// Claude 가 아닌 에이전트는 띄운 뒤 화면 보기(#/workshop/agent/…)로 간다. relay 가 다른 에이전트를 모르는 판이면 고르는 줄 자체가 없다(지금과 같음).
 import { useEffect, useMemo, useState } from "react";
 import { api, AuthError, type CcHost } from "./api.ts";
 import { shortPath } from "./sessions.tsx";
-import { Button, Field, Sheet, WordLinks } from "./design/index.ts";
+import { Button, Field, Sheet, WordLink, WordLinks } from "./design/index.ts";
+import { agentChoices, agentGuideHash, agentPaneHash, useAgentHosts } from "./workshop-agents.ts";
 import { toast } from "./ui/index.ts";
 import { Dictate } from "./dictate-button.tsx";
 import { t as tt, useT } from "./i18n.ts";
@@ -54,6 +57,13 @@ export function NewSessionSheet({
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [agent, setAgent] = useState("claude");
+  const { hosts: agentHosts } = useAgentHosts();
+  const choices = agentChoices(agentHosts?.find((h) => h.host === host));
+  const okChoices = choices.filter((c) => c.ok);
+  const offChoices = choices.filter((c) => !c.ok);
+  // 고른 에이전트를 이 맥에서 못 쓰면 Claude 로 돌린다
+  const agentNow = okChoices.some((c) => c.spec.id === agent) ? agent : "claude";
 
   useEffect(() => {
     if (!host) return;
@@ -86,7 +96,13 @@ export function NewSessionSheet({
     setBusy(true);
     setProblem(null);
     try {
-      const r = await api.ccStartSession(host, target, prompt.trim() || undefined, name.trim() || undefined);
+      const r = await api.ccStartSession(host, target, prompt.trim() || undefined, name.trim() || undefined, agentNow);
+      if (agentNow !== "claude") {
+        toast(tt("workshop.newSessionStarted"), { tone: r.note ? "warn" : "success", body: r.note ?? shortPath(target), timeout: 3500 });
+        onStarted(host, null, r.note);
+        location.hash = agentPaneHash(host, r.pane);
+        return;
+      }
       if (r.trust) {
         // 신뢰 질문 → 승인함 카드. 세션은 사용자가 「신뢰하고 열기」를 누른 뒤에 열린다
         toast(tt("workshop.newSessionTrustToast"), { tone: "warn", body: tt("workshop.newSessionTrustBody", { path: shortPath(target) }), timeout: 6000 });
@@ -128,6 +144,27 @@ export function NewSessionSheet({
               {t("workshop.newSessionWhichMac")}
             </h3>
             <WordLinks className="tasks-pick__words" items={hosts.map((h) => ({ label: h.name, current: host === h.name, disabled: busy, onClick: () => setHost(h.name) }))} />
+          </section>
+        )}
+
+        {choices.length > 1 && (
+          <section className="tasks-pick" aria-labelledby="newsession-agent">
+            <h3 className="t-label tasks-pick__name" id="newsession-agent">
+              {t("workshop.newSessionWhichAgent")}
+            </h3>
+            <WordLinks className="tasks-pick__words" items={okChoices.map((c) => ({ label: c.spec.name, current: agentNow === c.spec.id, disabled: busy, onClick: () => setAgent(c.spec.id) }))} />
+            {agentNow !== "claude" && <p className="t-caption tasks-agents__note">{t("workshop.newSessionAgentNote")}</p>}
+            {offChoices.length > 0 && (
+              <ul className="tasks-agents__off">
+                {offChoices.map((c) => (
+                  <li key={c.spec.id} data-agent={c.spec.id}>
+                    <span className="t-ui tasks-agents__name">{c.spec.name}</span>
+                    <span className="t-caption tasks-agents__why">{c.why === "needsLogin" ? t("workshop.newSessionAgentNeedsLogin") : t("workshop.newSessionAgentNotInstalled")}</span>
+                    <WordLink label={c.why === "needsLogin" ? t("workshop.newSessionAgentLoginGuide") : t("workshop.newSessionAgentGuide")} href={agentGuideHash(c.spec.id)} onClick={onClose} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
 
