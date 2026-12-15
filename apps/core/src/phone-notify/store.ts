@@ -118,7 +118,10 @@ export class PhoneNotifyStore {
       const title = str(o.title, MAX_TEXT);
       const subtitle = str(o.subtitle, MAX_TEXT);
       const text = str(o.body ?? o.message, MAX_TEXT);
-      if (app === null || title === null || subtitle === null || text === null) return void r.failed.push({ index, problem: "app·title·subtitle·body 는 글이어야 한다" }); // i18n-ignore
+      if (app === null || title === null || subtitle === null || text === null) {
+        const bad = (["app", "title", "subtitle", "body"] as const).filter((k, i) => [app, title, subtitle, text][i] === null).map((k) => `${k}:${Array.isArray(o[k === "body" ? (o.body !== undefined ? "body" : "message") : k]) ? "array" : typeof o[k === "body" ? (o.body !== undefined ? "body" : "message") : k]}`);
+        return void r.failed.push({ index, problem: `글이 아닌 칸 ${bad.join(",")}` }); // i18n-ignore
+      }
       if (!title && !subtitle && !text) return void r.failed.push({ index, problem: "제목·부제·본문이 모두 비었다" }); // i18n-ignore
       let at = nowIso;
       if (o.at !== undefined && o.at !== null && o.at !== "") {

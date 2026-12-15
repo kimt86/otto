@@ -41,7 +41,8 @@ export function phoneNotifyIngestRoutes(store: PhoneNotifyStore, token: NotifyTo
     }
     try {
       const r = store.ingest(body);
-      log(`[otto-core] iPhone 알림 입구 받음 ${r.received} · 저장 ${r.stored} · 같음 ${r.duplicate} · 거름 ${r.skipped} · 실패 ${r.failed.length}`);
+      const why = [...new Set(r.failed.map((f) => f.problem))].join(" / ");
+      log(`[otto-core] iPhone 알림 입구 받음 ${r.received} · 저장 ${r.stored} · 같음 ${r.duplicate} · 거름 ${r.skipped} · 실패 ${r.failed.length}${why ? ` (${why})` : ""}`);
       return c.json(r);
     } catch (e) {
       if (e instanceof NotifyInputError) {
