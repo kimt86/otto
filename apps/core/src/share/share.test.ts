@@ -11,6 +11,7 @@ import { NotifyToken } from "../phone-notify/store.ts";
 import type { AsideChat } from "../tasks/service.ts";
 import { asideReadTools } from "./aside-read.ts";
 import { readSharedFiles, sheetText } from "./files.ts";
+import { ShareMedia } from "./media.ts";
 import { reachText, reachTools } from "./reach.ts";
 import { shareIngestRoutes, type VideoRequester } from "./routes.ts";
 import { parseShare, ShareService, sharePrompt, shareTitle } from "./service.ts";
@@ -156,6 +157,11 @@ describe("영상 공유 입구", () => {
     expect(r.status).toBe(202);
     expect(calls[0]).toEqual(["https://example.com/v/1", "auto", "phone"]);
     expect((await send({ text: "링크 없음" }, tok)).status).toBe(400);
+    const form = new FormData();
+    form.append("text", "https://example.com/v/2");
+    form.append("file", new File(["https://example.com/v/2"], "a.txt"));
+    expect((await app.request("/ingest/video", { method: "POST", headers: { authorization: `Bearer ${tok}` }, body: form })).status).toBe(202);
+    expect(calls.at(-1)![0]).toBe("https://example.com/v/2");
     answer = { ok: false, error: "has_post" };
     expect((await send({ text: "https://example.com/v/1" }, tok)).status).toBe(409);
   });
@@ -261,5 +267,84 @@ describe("사진·파일 공유", () => {
     expect(r.attachments[0]).toMatchObject({ kind: "image", name: "a.jpg", mime: "image/jpeg" });
     expect(r.attachments[1]).toMatchObject({ kind: "text", text: expect.stringContaining("가짜 안내문") });
     expect(r.attachments[2]).toMatchObject({ kind: "text", text: expect.stringContaining("가짜 품목\t3") });
+  });
+});
+
+describe("폴더·영상·소리 공유", () => {
+  const FFMPEG = "/opt/homebrew/bin/ffmpeg";
+  const tmp = () => mkdtempSync(path.join(tmpdir(), "otto-share-test-"));
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(ok()).toBe(true);
+  };
+
+  it("폴더(zip) → 안의 파일을 하나씩, 숨김 파일은 빼고 못 읽는 것은 알린다", async () => {
+    const d = tmp();
+    execFileSync("/bin/mkdir", ["-p", path.join(d, "여행/사진"), path.join(d, "여행/__MACOSX")]);
+    writeFileSync(path.join(d, "여행/일정.txt"), "가짜 일정");
+    writeFileSync(path.join(d, "여행/사진/b.bin"), Buffer.from([0, 1, 2]));
+    writeFileSync(path.join(d, "여행/.DS_Store"), "x");
+    writeFileSync(path.join(d, "여행/__MACOSX/x.txt"), "x");
+    execFileSync("/usr/bin/zip", ["-qr", "a.zip", "여행"], { cwd: d });
+    const r = await readSharedFiles([{ name: "여행.zip", bytes: readFileSync(path.join(d, "a.zip")) }]);
+    expect(r.attachments).toEqual([{ kind: "text", name: "여행/일정.txt", text: "가짜 일정" }]);
+    expect(r.skipped).toEqual(["여행/사진/b.bin(읽을 수 없는 형식)"]);
+  });
+
+  it("깨진 zip 은 못 읽는 파일로", async () => {
+    const r = await readSharedFiles([{ name: "a.zip", bytes: Buffer.from("PK\x03\x04 깨짐") }]);
+    expect(r.attachments).toEqual([]);
+    expect(r.skipped).toHaveLength(1);
+  });
+
+  function mediaSetup(transcribe: (f: string) => Promise<string>) {
+    const d = tmp();
+    const repo = new Repo(openDb(":memory:"));
+    const sent: { prompt: string; blocks: number }[] = [];
+    const mediaDir = path.join(d, "share-media");
+    const make = () => new ShareService(repo, new EventBus(repo), () => ({ send: (_t, prompt, o) => sent.push({ prompt, blocks: o.blocks?.length ?? 0 }) }), path.join(d, "up"), new ShareMedia({ dir: mediaDir, transcribe }));
+    const token = new NotifyToken(repo);
+    const tok = token.issue();
+    const app = shareIngestRoutes(make(), token);
+    const send = (b: Buffer, name: string) => {
+      const f = new FormData();
+      f.append("text", "");
+      f.append("file", new File([new Uint8Array(b)], name));
+      return app.request("/ingest/share", { method: "POST", headers: { authorization: `Bearer ${tok}` }, body: f });
+    };
+    return { d, repo, sent, mediaDir, make, send };
+  }
+  const clip = (d: string) => {
+    execFileSync(FFMPEG, ["-v", "error", "-f", "lavfi", "-i", "testsrc=d=2:s=320x240:r=10", "-f", "lavfi", "-i", "sine=d=2", "-shortest", "-pix_fmt", "yuv420p", path.join(d, "v.mov")]);
+    return readFileSync(path.join(d, "v.mov"));
+  };
+
+  it.skipIf(!existsSync(FFMPEG))("영상 → 바로 201, 뒤에서 장면 8장·받아쓴 글이 첨부로 붙고 보고 턴, 원본은 지운다", async () => {
+    const s = mediaSetup(async (f) => (existsSync(f) ? "가짜 말소리" : "없음"));
+    const r = await s.send(clip(s.d), "IMG_1.MOV");
+    expect(r.status).toBe(201);
+    const j = (await r.json()) as { threadId: string; media: number };
+    expect(j.media).toBe(1);
+    await until(() => s.sent.length === 1);
+    expect(s.sent[0]!.blocks).toBe(8);
+    expect(s.sent[0]!.prompt).toContain("가짜 말소리");
+    expect(s.sent[0]!.prompt).toContain("IMG_1.MOV: 영상 0:02");
+    const msgs = s.repo.listMessages(j.threadId);
+    expect(msgs[0]!.content).toContain("IMG_1.MOV");
+    expect((msgs[1]!.meta as { attachments: { items: unknown[] } }).attachments.items).toHaveLength(9);
+    await until(() => readdirSync(s.mediaDir).length === 0);
+  });
+
+  it.skipIf(!existsSync(FFMPEG))("받아쓰기가 실패해도 장면으로 답하고 실패를 알린다. 하다 만 일은 다시 켤 때 이어서", async () => {
+    const s = mediaSetup(async () => Promise.reject(new Error("키 없음")));
+    await s.send(clip(s.d), "a.mov");
+    await until(() => s.sent.length === 1);
+    expect(s.sent[0]!.prompt).toContain("소리를 받아쓰지 못함");
+    await until(() => readdirSync(s.mediaDir).length === 0);
+    const t = s.repo.createThread("공유");
+    await new ShareMedia({ dir: s.mediaDir, transcribe: async () => "" }).add({ threadId: t.id, text: "", url: null, attachments: [], skipped: [] }, [{ name: "b.mov", bytes: readFileSync(path.join(s.d, "v.mov")) }]);
+    expect(await s.make().resume()).toBe(1);
+    await until(() => s.sent.length === 2);
+    expect(s.sent[1]!.prompt).toContain("b.mov: 영상");
   });
 });

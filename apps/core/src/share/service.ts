@@ -7,6 +7,7 @@ import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { prepareAttachments, type AttachBlock, type Prepared } from "../otto/attachments.ts";
 import { SHARE_LIMITS, type SharedFiles } from "./files.ts";
+import type { MediaJob, MediaResult, ShareMedia } from "./media.ts";
 
 export const SHARE_PATH = "/ingest/share";
 export const MAX_SHARE_TEXT = 20_000;
@@ -42,24 +43,26 @@ export function shareTitle(i: ShareInput, files?: SharedFiles): string {
       /* 아래로 */
     }
   }
-  const first = files?.attachments[0];
+  const all = files ? [...files.media, ...files.attachments] : [];
+  const first = all[0];
   if (first) {
-    const n = files!.attachments.length;
-    if (files!.attachments.every((a) => a.kind === "image")) return `공유 · 사진 ${n}장`; // i18n-ignore
+    const n = all.length;
+    if (!files!.media.length && files!.attachments.every((a) => a.kind === "image")) return `공유 · 사진 ${n}장`; // i18n-ignore
     return `공유 · ${first.name.slice(0, 28)}${n > 1 ? ` 외 ${n - 1}` : ""}`; // i18n-ignore
   }
   return `공유 · ${i.text.replace(/\s+/g, " ").slice(0, 30)}`; // i18n-ignore
 }
 
 /** OTTO 에게 줄 지시(사용자 메시지와 따로 — 사용자에게는 공유한 글만 보인다) */
-export function sharePrompt(i: ShareInput, files?: SharedFiles, tail = ""): string {
+export function sharePrompt(i: ShareInput, files?: Pick<SharedFiles, "attachments" | "skipped">, tail = "", notes: string[] = []): string {
   // i18n-ignore-start — 모델 지시문(지시문 정책)
   const what = i.url ? `링크: ${i.url}${i.text && i.text !== i.url ? `\n함께 온 글: ${i.text}` : ""}` : `글:\n${i.text}`;
-  if (files?.attachments.length)
+  if (files)
     return [
       "사용자가 폰에서 사진이나 파일을 OTTO 에게 공유했다. 붙은 것을 직접 보고 무엇인지 짧게 알려 줘.",
       ...(i.url || i.text ? [what] : []),
       ...(files.skipped.length ? [`못 읽은 파일: ${files.skipped.join(", ")} — 이것은 읽지 못했다고 한 줄로 말한다.`] : []),
+      ...(notes.length ? [`영상·소리 파일: ${notes.join(" / ")}`, "- 영상·소리는 파일 그대로가 아니라 「받아쓴 글」과 뽑은 장면 사진(이름에 시각)으로 붙어 있다. 받아쓴 글은 틀릴 수 있고 장면 사이는 보지 못했다. 처리하지 못한 것이 있으면 한 줄로 말한다."] : []),
       "",
       "- 답: 첫 줄에 무엇인지 한 문장. 그다음 핵심 2~4줄(영수증이면 가게·금액·날짜, 안내문이면 날짜·장소·준비물, 문서면 요점).",
       "- 마지막에 쓸 데가 보이면(가계부·할 일·일정·기록·메모) 하나만 제안한다 — 바로 넣지 말고 물어본다.",
@@ -91,28 +94,54 @@ export class ShareService {
   private readonly runtime: () => ShareRuntime | null;
   /** 첨부를 두는 폴더(대화 첨부와 같은 곳 — 대화를 지우면 함께 지워진다) */
   private readonly uploadsDir: string | null;
-  constructor(repo: Repo, bus: EventBus, runtime: () => ShareRuntime | null, uploadsDir: string | null = null) {
+  private readonly media: ShareMedia | null;
+  constructor(repo: Repo, bus: EventBus, runtime: () => ShareRuntime | null, uploadsDir: string | null = null, media: ShareMedia | null = null) {
     this.repo = repo;
     this.bus = bus;
     this.runtime = runtime;
     this.uploadsDir = uploadsDir;
+    this.media = media;
   }
 
   /** 공유 하나 → 새 대화 + 사용자 말 + OTTO 보고 턴. 대화 id */
-  share(body: unknown, files?: SharedFiles): { threadId: string; started: boolean } {
-    const has = !!files?.attachments.length && !!this.uploadsDir;
-    const input = parseShare(body, has);
+  async share(body: unknown, files?: SharedFiles): Promise<{ threadId: string; started: boolean }> {
+    const media = this.media && this.uploadsDir && files?.media.length ? files.media : null;
+    const has = !media && !!files?.attachments.length && !!this.uploadsDir;
+    const input = parseShare(body, has || !!media);
     const t = this.repo.createThread(shareTitle(input, files));
     // 사진·파일은 대화 첨부와 같은 길(파일로 두고 메시지에는 목록만)
     const prepared: Prepared | null = has ? prepareAttachments(this.uploadsDir!, t.id, files!.attachments, SHARE_LIMITS) : null;
-    const content = input.url && input.text && !input.text.includes(input.url) ? `${input.text}\n${input.url}` : input.text || input.url || "";
+    const said = input.url && input.text && !input.text.includes(input.url) ? `${input.text}\n${input.url}` : input.text || input.url || "";
+    const content = media ? [said, `공유한 파일: ${[...media, ...files!.attachments].map((f) => f.name).join(", ")}`].filter(Boolean).join("\n") : said; // i18n-ignore — 주인 말 자리
     this.repo.addMessage({ threadId: t.id, role: "user", content, status: "complete", model: null, meta: { ...(prepared ? { attachments: prepared.meta } : {}), shared: { via: "ios-shortcut", ...(input.url ? { url: input.url } : {}) } } });
-    this.repo.audit("phone", "share.received", t.id, { url: !!input.url, chars: input.text.length, ...(prepared ? { files: prepared.meta.items.map((x) => ({ kind: x.kind, bytes: x.bytes })) } : {}), ...(files?.skipped.length ? { skipped: files.skipped.length } : {}) });
+    this.repo.audit("phone", "share.received", t.id, { url: !!input.url, chars: input.text.length, ...(prepared ? { files: prepared.meta.items.map((x) => ({ kind: x.kind, bytes: x.bytes })) } : {}), ...(media ? { media: media.map((f) => f.bytes.length) } : {}), ...(files?.skipped.length ? { skipped: files.skipped.length } : {}) });
     this.bus.publish("chat.thread_created", { threadId: t.id });
+    if (media) {
+      await this.media!.add({ threadId: t.id, text: input.text, url: input.url, attachments: files!.attachments, skipped: files!.skipped }, media);
+      void this.media!.start(t.id, this.mediaDone);
+      return { threadId: t.id, started: !!this.runtime() };
+    }
     const rt = this.runtime();
     const thread = this.repo.getThread(t.id);
     if (!rt || !thread) return { threadId: t.id, started: false };
     rt.send(thread, sharePrompt(input, prepared ? files : undefined, prepared?.promptTail), { kind: "report", openThread: true, ...(prepared?.blocks.length ? { blocks: prepared.blocks } : {}) });
     return { threadId: t.id, started: true };
   }
+
+  /** core 를 켤 때: 하다 만 영상·소리를 이어서 */
+  async resume(): Promise<number> {
+    return (await this.media?.resume(this.mediaDone)) ?? 0;
+  }
+
+  /** 영상·소리 처리가 끝남 → 받아쓴 글·장면을 사용자 말 첨부로 남기고 OTTO 보고 턴 */
+  private readonly mediaDone = (job: MediaJob, r: MediaResult): void => {
+    const thread = this.repo.getThread(job.threadId);
+    if (!thread || thread.archived) return; // 그새 지운 대화
+    const attachments = [...job.attachments, ...r.attachments];
+    const prepared = attachments.length ? prepareAttachments(this.uploadsDir!, thread.id, attachments, SHARE_LIMITS) : null;
+    if (prepared) this.repo.addMessage({ threadId: thread.id, role: "user", content: "", status: "complete", model: null, meta: { attachments: prepared.meta, shared: { via: "ios-shortcut" } } });
+    this.repo.audit("phone", "share.media_ready", thread.id, { attachments: attachments.length });
+    const prompt = sharePrompt({ url: job.url, text: job.text }, { attachments, skipped: job.skipped }, prepared?.promptTail, r.notes);
+    this.runtime()?.send(thread, prompt, { kind: "report", openThread: true, ...(prepared?.blocks.length ? { blocks: prepared.blocks } : {}) });
+  };
 }

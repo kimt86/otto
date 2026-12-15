@@ -19,7 +19,7 @@ const TYPE_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "pn
 // i18n-ignore-start — 기계 입구 답
 async function readBody(req: Request): Promise<ShareBody> {
   const ct = (req.headers.get("content-type") ?? "").toLowerCase();
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_SHARE_BYTES) return { error: "60MB 를 넘음", status: 413 };
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_SHARE_BYTES) return { error: "100MB 를 넘음", status: 413 };
   if (ct.startsWith("multipart/form-data")) {
     const form = await req.formData().catch(() => null);
     if (!form) return { error: "양식을 읽을 수 없음", status: 400 };
@@ -30,14 +30,14 @@ async function readBody(req: Request): Promise<ShareBody> {
       if (typeof v === "string") body[k] = v;
       else {
         total += v.size;
-        if (total > MAX_SHARE_BYTES) return { error: "60MB 를 넘음", status: 413 };
+        if (total > MAX_SHARE_BYTES) return { error: "100MB 를 넘음", status: 413 };
         files.push({ name: v.name, bytes: Buffer.from(await v.arrayBuffer()) });
       }
     }
     return linkFile(body, files);
   }
   const bytes = Buffer.from(await req.arrayBuffer());
-  if (bytes.length > MAX_SHARE_BYTES) return { error: "60MB 를 넘음", status: 413 };
+  if (bytes.length > MAX_SHARE_BYTES) return { error: "100MB 를 넘음", status: 413 };
   if (bytes.length <= MAX_SHARE_TEXT * 4) {
     try {
       const j = JSON.parse(bytes.toString("utf8")) as unknown;
@@ -76,8 +76,9 @@ export function shareIngestRoutes(svc: ShareService, token: NotifyToken, log: (m
       return c.json({ error: "unauthorized" }, 401);
     }
     let url: string | null;
+    const got = await readBody(c.req.raw);
     try {
-      url = parseShare(await c.req.json().catch(() => null)).url;
+      url = "error" in got ? null : parseShare(got.body).url;
     } catch (e) {
       if (!(e instanceof ShareInputError)) throw e;
       url = null;
@@ -102,14 +103,14 @@ export function shareIngestRoutes(svc: ShareService, token: NotifyToken, log: (m
     }
     const files = got.files.length ? await readSharedFiles(got.files) : undefined;
     const hasLink = !!(got.body.url || got.body.text);
-    if (files && !files.attachments.length && !hasLink) {
+    if (files && !files.attachments.length && !files.media.length && !hasLink) {
       log(`[otto-core] 공유 입구 415 — 파일 ${files.skipped.length}개 모두 읽을 수 없음`);
       return c.json({ error: "unsupported", message: `읽을 수 없는 파일: ${files.skipped.join(", ")}` }, 415); // i18n-ignore — 기계 입구 답
     }
     try {
-      const r = svc.share(got.body, files);
-      log(`[otto-core] 공유 받음 → 대화 ${r.threadId}${files ? ` · 파일 ${files.attachments.length}개${files.skipped.length ? `(못 읽음 ${files.skipped.length})` : ""}` : ""}${r.started ? "" : "(OTTO 꺼짐 — 답 없음)"}`);
-      return c.json({ ...r, ...(files ? { files: files.attachments.length, skipped: files.skipped } : {}) }, 201);
+      const r = await svc.share(got.body, files);
+      log(`[otto-core] 공유 받음 → 대화 ${r.threadId}${files ? ` · 파일 ${files.attachments.length}개·영상/소리 ${files.media.length}개${files.skipped.length ? `(못 읽음 ${files.skipped.length})` : ""}` : ""}${r.started ? "" : "(OTTO 꺼짐 — 답 없음)"}`);
+      return c.json({ ...r, ...(files ? { files: files.attachments.length, media: files.media.length, skipped: files.skipped } : {}) }, 201);
     } catch (e) {
       if (e instanceof ShareInputError) {
         log(`[otto-core] 공유 입구 400 — ${e.message}`);

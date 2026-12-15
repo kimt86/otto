@@ -6,7 +6,9 @@ import { UPLOADS_DIR } from "./agent.ts";
 import { ASIDE_READ_GUIDE, asideReadTools } from "../share/aside-read.ts";
 import { REACH_GROUP, REACH_GUIDE, reachBin, reachTools } from "../share/reach.ts";
 import { shareIngestRoutes, type VideoRequester } from "../share/routes.ts";
+import { ShareMedia } from "../share/media.ts";
 import { ShareService } from "../share/service.ts";
+import { transcribeFile } from "../videos/soniox-file.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -18,13 +20,22 @@ export const shareModule: OttoModule = {
   name: "share",
   setup(ctx) {
     const agent = ctx.services.get("agent");
+    const media = new ShareMedia({
+      dir: path.join(ctx.cfg.dataDir, "share-media"),
+      transcribe: (file) => transcribeFile(file, { apiKey: () => ctx.cfg.listen.sonioxApiKey }),
+      log: (m) => ctx.log(m),
+    });
     // 런타임은 처음 공유가 올 때 만든다(setup 에서 agent.core() 를 부르지 않는다 — NOTES 함정)
-    ctx.services.provide("share", new ShareService(ctx.repo, ctx.bus, () => (agent ? agent.core().runtime : null), path.join(ctx.cfg.dataDir, UPLOADS_DIR)));
+    ctx.services.provide("share", new ShareService(ctx.repo, ctx.bus, () => (agent ? agent.core().runtime : null), path.join(ctx.cfg.dataDir, UPLOADS_DIR), media));
     const bin = reachBin();
     if (agent && bin) agent.tools.registerTools(REACH_GROUP, reachTools(bin), { guide: REACH_GUIDE });
     else ctx.log("[otto-core] agent-reach 없음 — 비서 도구 reach_read 를 붙이지 않음(WebFetch 만)");
     // 로그인 벽 읽기(Aside): aside 모듈은 이 뒤에 붙으므로 부를 때 찾는다(없거나 꺼져 있으면 도구가 「지금 쓸 수 없다」)
     if (agent) agent.tools.registerTools("asideread", asideReadTools(() => ctx.services.get("aside") ?? null), { guide: ASIDE_READ_GUIDE });
+  },
+  async background(ctx) {
+    const n = (await ctx.services.get("share")?.resume()) ?? 0;
+    if (n) ctx.log(`[otto-core] 공유 영상·소리 ${n}개를 이어서 처리`);
   },
   routes: {
     machine(ctx) {
