@@ -33,6 +33,7 @@ export type MeRowId =
   | "aside"
   | "glasses"
   | "health"
+  | "phone-notify"
   | "mcp"
   | "push"
   | "theme"

@@ -3,6 +3,7 @@
 // 토큰 값은 만든 그 순간 이 컴포넌트 상태에만 둔다(저장소·로그 없음).
 import { useEffect, useState } from "react";
 import { api, AuthError, type CcHost, type McpTokens, type PushState, type Settings } from "../api.ts";
+import { notificationLine, PHONE_NOTIFY_STEPS, phoneNotifyApi, phoneNotifyUrl, type PhoneNotifyState } from "../phone-notify-api.ts";
 import { closeHealthIngest, HEALTH_STEPS, healthIngestApi, healthIngestUrl, makeHealthToken, type HealthIngestState } from "../health-ingest-api.ts";
 import { cannotDo, googlePhase, scopeLabels, startWaiting, WAIT_LIMIT_MS, WAIT_POLL_MS, WAIT_TOAST, waitOutcome, type Waiting } from "../settings-google.ts";
 import { Field } from "../design/field.tsx";
@@ -431,6 +432,109 @@ export function HealthPanel({ s, reload, onError }: { s: HealthIngestState; relo
             </li>
           ))}
         </ol>
+      )}
+    </div>
+  );
+}
+
+// ── iPhone 알림(O-57) ────────────────────────────
+
+export function PhoneNotifyPanel({ s, reload, onError }: { s: PhoneNotifyState; reload: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<"remake" | "close" | null>(null);
+  const [issued, setIssued] = useState<string | null>(null);
+  const [steps, setSteps] = useState(!s.configured);
+  const url = phoneNotifyUrl(s.path);
+  const make = async (confirmed: boolean) => {
+    if (s.configured && !confirmed) return setAsking("remake");
+    setBusy(true);
+    try {
+      const r = await phoneNotifyApi.issue();
+      setIssued(r.token);
+      setAsking(null);
+      ok(t("me.tokenMade"), t("me.shownOnce"));
+      reload();
+    } catch (e) {
+      if (e instanceof AuthError) onError(e);
+      else fail(t("me.tokenMakeFailed"), e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const close = async () => {
+    setBusy(true);
+    try {
+      await phoneNotifyApi.revoke();
+      setIssued(null);
+      setAsking(null);
+      ok(t("me.phoneNotifyClosed"), t("me.phoneNotifyClosedBody"));
+      reload();
+    } catch (e) {
+      fail(t("me.closeFailed"), e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="me-link">
+      <RowSay>{t("me.phoneNotifySay")}</RowSay>
+      {issued && (
+        <OnceValue
+          label={t("me.phoneNotifyToken")}
+          value={issued}
+          actions={
+            <WordLinks
+              items={[
+                { label: t("me.copyToken"), seal: true, onClick: () => copy(`Bearer ${issued}`, t("me.whatToken")) },
+                { label: t("me.copyAddress"), onClick: () => copy(url, t("me.whatAddress")) },
+                { label: t("me.done"), onClick: () => setIssued(null) },
+              ]}
+            />
+          }
+        />
+      )}
+      {asking === "remake" ? (
+        <Confirm text={t("me.remakeAsk")} act={t("me.remake")} busy={busy} onAct={() => void make(true)} onCancel={() => setAsking(null)} />
+      ) : asking === "close" ? (
+        <Confirm text={t("me.phoneNotifyCloseAsk")} act={t("me.close")} busy={busy} onAct={() => void close()} onCancel={() => setAsking(null)} />
+      ) : (
+        !issued && (
+          <WordLinks
+            items={[
+              { label: s.configured ? t("me.remakeToken") : t("me.wordMakeToken"), seal: !s.configured, onClick: () => void make(false), disabled: busy },
+              { label: t("me.copyAddress"), onClick: () => copy(url, t("me.whatAddress")) },
+              { label: steps ? t("me.stepsHide") : t("me.stepsShow"), onClick: () => setSteps(!steps) },
+              ...(s.configured ? [{ label: t("me.close"), onClick: () => setAsking("close") }] : []),
+            ]}
+          />
+        )
+      )}
+      {steps && (
+        <ol className="me-steps">
+          {PHONE_NOTIFY_STEPS.map((step, i) => (
+            <li key={step} className="t-caption">
+              <span className="me-steps__n">{i + 1}</span>
+              {step}
+            </li>
+          ))}
+        </ol>
+      )}
+      {s.configured && (
+        <div className="me-notify-recent" data-part="recent">
+          <p className="t-label">{t("me.phoneNotifyRecent")}</p>
+          {s.recent.length === 0 ? (
+            <p className="t-caption">{t("me.phoneNotifyNone")}</p>
+          ) : (
+            <ul className="me-notify-recent__list">
+              {s.recent.slice(0, 10).map((n) => (
+                <li key={n.id} className="t-caption">
+                  {notificationLine(n)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );

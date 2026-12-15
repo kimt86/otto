@@ -1,0 +1,46 @@
+# iPhone 알림 입구 — `POST /ingest/notify`
+
+> O-57 N5(docs/plan-omi-notify.md). iOS 27 단축어 「알림」 자동화가 고른 앱(토스·현대카드 …)의 알림을 OTTO 로 보낸다.
+> 코드: `apps/core/src/phone-notify/store.ts`(저장·토큰·인증번호 거르기), `routes.ts`(경로), 표 `phone_notifications`(v43). 시험 `phone-notify/store.test.ts`.
+
+## 길
+- machine 리스너(운영 127.0.0.1:8801 → `https://otto-api.akadia.app`, Access 없음)의 `POST /ingest/notify` 한 곳.
+- 어느 앱 알림을 보낼지는 단축어 자동화에서 앱을 골라 정한다(앱마다 자동화 하나). 서버에는 허용 목록이 없다.
+- 2026-12-15 사용자 시험: 「미리 알림」 알림으로 자동화가 묻지 않고 바로 돌고 본문이 단축어 입력으로 넘어왔다.
+
+## 토큰
+- `Authorization: Bearer <토큰>`. 없거나 틀리면 401(까닭 같게). kv `phone_notify.token_sha256` 에 해시만.
+- 만들기 `POST /api/phone-notify/token`(값은 한 번만) · 닫기 `DELETE` · 상태 `GET /api/phone-notify` → `{configured, path, recent}`(최근 20).
+- 감사 로그: `phone_notify.token.issued`·`revoked`, 받을 때마다 `phone_notify.ingest`(앱 이름·수만 — 본문 없음).
+
+## 몸
+```json
+{ "app": "토스", "title": "결제 완료", "subtitle": "", "body": "○○에서 12,300원 결제했어요" }
+```
+또는 `{ "items": [ … ] }`(50개까지, 몸 200KB 까지).
+
+| 칸 | 뜻 |
+|---|---|
+| `app` | 앱 이름(단축어에 글로 적음). 없으면 `?` |
+| `title`·`subtitle`·`body` | 단축어 입력의 제목·부제·본문. `body` 대신 `message` 도 받음. 셋 다 비면 실패 |
+| `at` | 받은 시각 ISO(없으면 서버가 받은 때) |
+
+- 같은 앱·제목·부제·본문·받은 분이면 한 줄(`duplicate`).
+- 인증번호·OTP 꼴은 저장하지 않는다(`skipped`).
+- 원문은 30일 뒤 지운다.
+
+## 답
+```json
+{ "received": 1, "stored": 1, "duplicate": 0, "skipped": 0, "failed": [] }
+```
+- JSON 아님·`items` 가 목록 아님·몸이 객체 아님 → 400. 알림 하나가 틀리면 200 + `failed`.
+
+## 단축어 만들기(사용자)
+1. OTTO 설정 › 연결 › 「iPhone 알림」에서 토큰을 만들고 복사(Bearer 붙은 값).
+2. 단축어 › 자동화 › + › 알림 › 앱(예: 토스) › 즉시 실행.
+3. 동작 「URL 내용 가져오기」: 주소 `https://otto-api.akadia.app/ingest/notify`, 방법 POST, 머리 `Authorization` = 복사한 값.
+4. 요청 본문 JSON: `app` = 「토스」(글), `title`·`subtitle`·`body` = 단축어 입력의 제목·부제·본문(칸을 고를 수 없으면 `body` = 단축어 입력 전체).
+5. 현대카드 등 다른 앱도 자동화를 하나씩.
+
+## 다음(N6~)
+- 버스 「phone_notify.received」를 들어 앱별 규칙으로 금액·가맹점을 읽어 가계부에 넣는다(결과는 `result` 칸).

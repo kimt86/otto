@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type AuditEntry, type MemoryData, type OttoShift, type OttoWorking, type PushState, type RhythmState, type Settings } from "../api.ts";
 import { healthIngestApi, type HealthIngestState } from "../health-ingest-api.ts";
+import { phoneNotifyApi, type PhoneNotifyState } from "../phone-notify-api.ts";
 import { recentFacts } from "../memory.ts";
 import type { SettingsGroup } from "../nav.ts";
 import { fieldValue, nextLine, saveRhythmField, type RhythmField } from "../rhythm.ts";
@@ -20,7 +21,7 @@ import { t, useT } from "../i18n.ts";
 import { readTextSize, readTheme, setTextSize, setTheme, THEME_CHOICES, type TextSize, type ThemeChoice } from "../ui/theme.ts";
 import { AccountsPanel, useAccounts } from "./account-list.tsx";
 import { BrainPanel } from "./brain-panel.tsx";
-import { GooglePanel, HealthPanel, HostsPanel, McpPanel, PushPanel, pushSupported, useMyPush } from "./links.tsx";
+import { GooglePanel, HealthPanel, PhoneNotifyPanel, HostsPanel, McpPanel, PushPanel, pushSupported, useMyPush } from "./links.tsx";
 import { CorePanel, FactsPanel, TidyPanel, WorkingPanel } from "./memory-list.tsx";
 import {
   asideWord,
@@ -102,6 +103,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
   const [aside, setAside] = useState<boolean | null>(null);
   const [g2, setG2] = useState<Awaited<ReturnType<typeof api.g2>> | null>(null);
   const [health, setHealth] = useState<HealthIngestState | null | undefined>(undefined);
+  const [phoneNotify, setPhoneNotify] = useState<PhoneNotifyState | null | undefined>(undefined);
   const [mcp, setMcp] = useState<Awaited<ReturnType<typeof api.mcpTokens>> | null | undefined>(undefined);
   const [brain, setBrain] = useState<Awaited<ReturnType<typeof api.brain>> | null | undefined>(undefined);
   const [push, setPush] = useState<PushState | null>(null);
@@ -141,6 +143,14 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
         .catch(() => setHealth(null)),
     [],
   );
+  const loadPhoneNotify = useCallback(
+    () =>
+      void phoneNotifyApi
+        .status()
+        .then(setPhoneNotify)
+        .catch(() => setPhoneNotify(null)),
+    [],
+  );
   const loadMcp = useCallback(() => void api.mcpTokens().then(setMcp).catch(() => setMcp(null)), []);
   const loadBrain = useCallback(() => void api.brain().then(setBrain).catch(() => setBrain(null)), []);
   const loadPush = useCallback(() => void api.push().then(setPush).catch(quiet), [quiet]);
@@ -153,6 +163,7 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
     loadMind();
     loadHosts();
     loadHealth();
+    loadPhoneNotify();
     loadMcp();
     loadBrain();
     loadPush();
@@ -431,6 +442,13 @@ export function MeView({ query, refreshKey = 0, newBuild = false, onError }: { q
         </div>,
       ),
       row("health", t("me.rowHealth"), healthWord(health), health ? <HealthPanel s={health} reload={loadHealth} onError={onError} /> : <RowSay>{t("me.healthMissing")}</RowSay>, t("me.rowHealthNote")),
+      row(
+        "phone-notify",
+        t("me.rowPhoneNotify"),
+        healthWord(phoneNotify),
+        phoneNotify ? <PhoneNotifyPanel s={phoneNotify} reload={loadPhoneNotify} onError={onError} /> : <RowSay>{t("me.phoneNotifyMissing")}</RowSay>,
+        t("me.rowPhoneNotifyNote"),
+      ),
       row("mcp", t("me.rowMcp"), mcpWord(mcp), mcp ? <McpPanel m={mcp} reload={loadMcp} onError={onError} /> : <RowSay>{t("me.mcpMissing")}</RowSay>),
       row(
         "push",

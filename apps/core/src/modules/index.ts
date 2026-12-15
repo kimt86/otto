@@ -36,6 +36,7 @@ import { vaultModule } from "./vault.ts";
 import { videosModule } from "./videos.ts";
 import { voiceModule } from "./voice.ts";
 import { workoutModule } from "./workout.ts";
+import { phoneNotifyModule } from "./phone-notify.ts";
 
 export const MODULES: OttoModule[] = [
   baseModule,
@@ -72,6 +73,8 @@ export const MODULES: OttoModule[] = [
   candidatesModule,
   // 기록 core 2(U23) — 운동(레지스트리에 더함·세트·주 횟수·/ingest/health)과 직접 만드는 앱. records 서비스를 쓰므로 그 뒤
   workoutModule,
+  // iPhone 알림 입구(O-57 N5) — /ingest/notify·/api/phone-notify. 가계부 읽기(N6)가 records 를 쓰므로 records 뒤
+  phoneNotifyModule,
   customAppsModule,
   // 한 줄 갈라 넣기(U28) — records·workout·custom-apps(되돌리기)·candidates(kind=record 넣기)·agent(도구 묶음 records) 뒤.
   // 경로는 records 모듈이 /records/:app 앞에 붙인다(routes 는 모든 setup 뒤라 서비스가 이미 있음)

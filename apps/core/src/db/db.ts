@@ -1326,6 +1326,24 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX acp_items_ord ON acp_items(host, session_id, ord);
   CREATE INDEX acp_items_rev ON acp_items(host, session_id, rev);
   `,
+  // 43 — iPhone 알림 입구(O-57 N5, phone-notify/store.ts): 단축어 「알림」 자동화가 보낸 알림 원문. 30일 뒤 지운다(prune).
+  //      hash = sha256(앱·제목·부제·본문·받은 분) UNIQUE — 단축어가 같은 알림을 두 번 보내도 한 줄. result: 가계부 읽기(N6~) 결과 한 마디.
+  // 되돌리기: DROP TABLE phone_notifications; PRAGMA user_version = 42; (옛 core 는 이 표를 모른다 — 받은 알림 원문만 사라짐)
+  `
+  CREATE TABLE phone_notifications (
+    id          INTEGER PRIMARY KEY,
+    app         TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    subtitle    TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    source      TEXT NOT NULL,
+    hash        TEXT NOT NULL UNIQUE,
+    result      TEXT,
+    created_at  TEXT NOT NULL
+  );
+  CREATE INDEX phone_notifications_at ON phone_notifications(received_at);
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */
