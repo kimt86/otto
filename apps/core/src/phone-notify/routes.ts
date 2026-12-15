@@ -36,6 +36,7 @@ export function phoneNotifyIngestRoutes(store: PhoneNotifyStore, token: NotifyTo
     try {
       body = JSON.parse(text);
     } catch {
+      log(`[otto-core] iPhone 알림 입구 400 — JSON 아님(content-type ${c.req.header("content-type") ?? "없음"}, ${Buffer.byteLength(text)}바이트)`);
       return c.json({ error: "invalid", message: "not json" }, 400);
     }
     try {
@@ -43,7 +44,10 @@ export function phoneNotifyIngestRoutes(store: PhoneNotifyStore, token: NotifyTo
       log(`[otto-core] iPhone 알림 입구 받음 ${r.received} · 저장 ${r.stored} · 같음 ${r.duplicate} · 거름 ${r.skipped} · 실패 ${r.failed.length}`);
       return c.json(r);
     } catch (e) {
-      if (e instanceof NotifyInputError) return c.json({ error: "invalid", message: e.message }, 400);
+      if (e instanceof NotifyInputError) {
+        log(`[otto-core] iPhone 알림 입구 400 — ${e.message}`);
+        return c.json({ error: "invalid", message: e.message }, 400);
+      }
       throw e;
     }
   });
