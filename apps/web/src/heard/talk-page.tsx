@@ -4,7 +4,7 @@
 // 자료: GET /api/insights/talks/:id(정리·원문) · GET /api/talks/:id/candidates(후보) · POST /api/candidates/:id/accept·drop · POST /api/talks/:id/project.
 // 후보는 넣기를 눌러야만 할 일·기록이 된다(O-07). 정리가 없으면(짧은 대화·실패) 받아쓴 글만.
 import { localDay, localHm, wallClock } from "@otto/shared/tz";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { api, AuthError, type InsightDetail, type Project } from "../api.ts";
 import { candidatesApi, type Candidate } from "../candidates/candidates-api.ts";
 import { Chapter, Lead, Page, WordLink, WordLinks } from "../design/index.ts";
@@ -12,6 +12,8 @@ import { talkHash } from "../nav.ts";
 import { span } from "../talk-lines.ts";
 import { onCore } from "./core-events.ts";
 import { heardApi } from "./heard-home-model.ts";
+import { heardApi2 } from "./heard-api.ts";
+import { sourceWord } from "./paper.tsx";
 import { t as tr, useT } from "../i18n.ts";
 
 const hm = (iso: string) => localHm(Date.parse(iso));
@@ -54,11 +56,14 @@ const KIND_KO: Record<Candidate["kind"], string> = {
   get todo() { return tr("heard.lensTodo"); },
   get promise() { return tr("heard.candPromise"); },
   get record() { return tr("heard.notesOther"); },
+  get decision() { return tr("heard.notesDecisions"); },
+  get fact() { return tr("heard.kindFact"); },
+  get question() { return tr("heard.kindQuestion"); },
 };
 /** 후보 한 줄 아래 글: 「할 일 · 12월 11일 11:00」 */
 export function candidateMeta(c: Pick<Candidate, "kind" | "dueDate" | "dueTime" | "projectName">): string {
   const due = c.dueDate ? `${tr("heard.dueDate", { mo: Number(c.dueDate.slice(5, 7)), da: Number(c.dueDate.slice(8, 10)) })}${c.dueTime ? ` ${c.dueTime}` : ""}` : c.dueTime ?? "";
-  return [KIND_KO[c.kind], due, c.projectName ?? ""].filter(Boolean).join(" · ");
+  return [KIND_KO[c.kind], due, (c as Partial<Candidate>).tentative ? tr("heard.tentative") : "", c.projectName ?? ""].filter(Boolean).join(" · ");
 }
 
 // ───────── 후보 ─────────
@@ -88,7 +93,7 @@ export function CandidateRows({ items, busy, act }: { items: Candidate[]; busy: 
               ]}
             />
           ) : (
-            <span className="t-label heard-cand__done">{c.status === "accepted" ? tr("heard.accepted") : tr("heard.dropped")}</span>
+            <span className="t-label heard-cand__done">{c.status === "accepted" ? tr("heard.accepted") : c.status === "later" ? tr("heard.laterTail") : tr("heard.dropped")}</span>
           )}
         </li>
       ))}
@@ -253,7 +258,7 @@ function ProjectPick({
 
 // ───────── 대화 지면 ─────────
 
-export function useTalkDetail(id: number | null, onError: (e: unknown) => void): { t: InsightDetail | null; problem: string | null } {
+export function useTalkDetail(id: number | null, onError: (e: unknown) => void): { t: InsightDetail | null; problem: string | null; set: Dispatch<SetStateAction<InsightDetail | null>> } {
   const [t, setT] = useState<InsightDetail | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const err = useRef(onError);
@@ -278,10 +283,107 @@ export function useTalkDetail(id: number | null, onError: (e: unknown) => void):
       clearInterval(timer);
     };
   }, [id, waiting]);
-  return { t, problem };
+  return { t, problem, set: setT };
 }
 
-/** 상태 없는 몸(시험이 그대로 그린다) */
+/** 구간 하나(O-59): 여백 시각 · 명조 소제목 · 회색 정리 · 근거 문장 번호들. 새 정리는 sections, 옛 정리는 points 로 */
+export interface TalkSection {
+  at: string;
+  title: string;
+  summary: string;
+  refs: number[];
+}
+
+/** 구간 목록(순수): sections 가 있으면 그것, 없으면 points(근거 시각 차례). 시각을 모르는 줄은 대화 시작 시각 */
+export function talkSections(t: Pick<InsightDetail, "insights" | "startedAt">): TalkSection[] {
+  const ins = t.insights;
+  if (!ins) return [];
+  const xs: TalkSection[] = ins.sections?.length
+    ? ins.sections.map((x) => ({ at: x.at ?? x.refs[0]?.at ?? t.startedAt, title: x.title, summary: x.summary, refs: x.refs.map((r) => r.id) }))
+    : ins.points.map((p) => ({ at: p.refs[0]?.at ?? t.startedAt, title: "", summary: p.text, refs: p.refs.map((r) => r.id) }));
+  return xs.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
+type Seg = InsightDetail["items"][number]["segments"][number];
+
+/** 그 구간의 받아쓴 글: 이 구간 시각부터 다음 구간 시각 앞까지 */
+export function sectionSegs(segs: readonly Seg[], sections: readonly TalkSection[], i: number): Seg[] {
+  const from = i === 0 ? "" : sections[i]!.at;
+  const to = sections[i + 1]?.at ?? "￿";
+  return segs.filter((s) => s.startAt >= from && s.startAt < to);
+}
+
+/** 화자 이름: 붙인 이름 → 「화자 n」 */
+export const speakerName = (speaker: string | null, names: Record<string, string> | undefined): string => (speaker ? (names?.[speaker] ?? tr("heard.speaker", { n: speaker })) : "");
+
+/** 받아쓴 글 줄(근거 문장은 인주 괘선 + 「근거」) */
+export function SegLines({ segs, refs, names, focus }: { segs: readonly Seg[]; refs?: ReadonlySet<number>; names?: Record<string, string> | undefined; focus?: number | null }) {
+  useT();
+  if (!segs.length) return <p className="t-caption">{tr("heard.transcriptEmpty")}</p>;
+  return (
+    <ol className="hp-raw">
+      {segs.map((s, i) => {
+        const turn = i === 0 || segs[i - 1]!.speaker !== s.speaker;
+        const ref = refs?.has(s.id) || focus === s.id;
+        return (
+          <li key={s.id} id={`seg-${s.id}`} className={`hp-raw__line${ref ? " is-ref" : ""}${focus === s.id ? " is-focus" : ""}`} data-seg={s.id}>
+            <span className="hp-raw__at">
+              {hm(s.startAt)}
+              {turn && s.speaker && <em>{speakerName(s.speaker, names)}</em>}
+            </span>
+            <span className="hp-raw__text">
+              {s.text}
+              {ref && <span className="hp-raw__ref">{tr("heard.refMark")}</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** 「함께: 나 · 민서 · 화자 3 — 이름 붙이기」 + 펼치면 화자마다 이름 칸 */
+export function Byline({ speakers, names, naming, onToggle, onName }: { speakers: string[]; names: Record<string, string>; naming: boolean; onToggle: () => void; onName?: ((speaker: string, name: string) => void) | undefined }) {
+  useT();
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  if (!speakers.length) return null;
+  return (
+    <div className="hp-byline" data-block="speakers">
+      <p className="hp-byline__line">
+        <span>{tr("heard.together")}</span>{" "}
+        {speakers.map((sp, i) => (
+          <span key={sp} className={names[sp] ? "hp-byline__name" : "hp-byline__num"}>
+            {i > 0 && " · "}
+            {speakerName(sp, names)}
+          </span>
+        ))}
+        <span aria-hidden="true"> — </span>
+        <WordLink label={naming ? tr("heard.namingDone") : tr("heard.nameSpeakers")} onClick={onToggle} />
+      </p>
+      {naming && (
+        <ul className="hp-byline__form">
+          {speakers.map((sp) => (
+            <li key={sp}>
+              <span className="t-caption">{tr("heard.speaker", { n: sp })}</span>
+              <input
+                className="d-field__input hp-byline__input"
+                value={draft[sp] ?? names[sp] ?? ""}
+                maxLength={20}
+                aria-label={tr("heard.speakerNameOf", { n: sp })}
+                onChange={(e) => setDraft((d) => ({ ...d, [sp]: e.target.value }))}
+              />
+              <WordLink label={tr("heard.save")} disabled={(draft[sp] ?? names[sp] ?? "") === (names[sp] ?? "")} onClick={() => onName?.(sp, (draft[sp] ?? "").trim())} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const whoWord = (who: string) => (who === "me" ? tr("heard.nameMe") : who === "other" ? tr("heard.whoOther") : "");
+
+/** 상태 없는 몸(시험이 그대로 그린다) — d1 「한 대화」 */
 export function TalkPageBody({
   t,
   cands,
@@ -293,6 +395,12 @@ export function TalkPageBody({
   pickSlot,
   fullTranscript = false,
   onMore,
+  focus = null,
+  naming = false,
+  onNaming,
+  onName,
+  retrying = false,
+  onRetry,
 }: {
   t: InsightDetail;
   cands: Candidate[] | null;
@@ -304,22 +412,37 @@ export function TalkPageBody({
   pickSlot?: ReactNode;
   fullTranscript?: boolean;
   onMore?: () => void;
+  /** ?seg=<번호> — 그 문장이 든 구간을 펼치고 표시 */
+  focus?: number | null;
+  naming?: boolean;
+  onNaming?: () => void;
+  onName?: (speaker: string, name: string) => void;
+  retrying?: boolean;
+  onRetry?: () => void;
 }) {
-  const ins = t.insights;
-  const rows = recordRows(t.record);
-  const decisions = ins?.decisions ?? [];
-  const points = ins?.points ?? [];
-  const pending = cands?.filter((c) => c.status === "pending").length ?? 0;
-  const segs = t.items.reduce((n, x) => n + x.segments.length, 0);
-  const LIMIT = 12;
   useT();
+  const ins = t.insights;
+  const rows = recordRows(t.record).filter((r) => r.key !== "points" && !(r.key === "decided" && (ins?.decisions.length ?? 0) > 0));
+  const decisions = ins?.decisions ?? [];
+  const todos = ins?.todos ?? [];
+  const questions = ins?.questions ?? [];
+  const facts = ins?.facts ?? [];
+  const sections = talkSections(t);
+  const segs = t.items.flatMap((x) => x.segments);
+  const names = t.speakers ?? {};
+  const speakers = [...new Set(segs.map((s) => s.speaker).filter((x): x is string => !!x))].sort((a, b) => Number(a) - Number(b));
+  const pending = cands?.filter((c) => c.status === "pending").length ?? 0;
+  const tentative = new Set((cands ?? []).filter((c) => c.tentative).map((c) => c.text));
+  const focusSection = focus === null ? -1 : sections.findIndex((_, i) => sectionSegs(segs, sections, i).some((s) => s.id === focus));
+  const [open, setOpen] = useState<Set<number>>(() => new Set(focusSection >= 0 ? [focusSection] : []));
+  const toggle = (i: number) => setOpen((o) => (o.has(i) ? new Set([...o].filter((x) => x !== i)) : new Set([...o, i])));
+  const src = t.source ? sourceWord(t.source) : "";
+  const eyebrow = [`${dayLabel(t.startedAt)} · ${rangeText(t)}`, src, t.kind === "meeting" ? tr("heard.notesMeeting") : ""].filter(Boolean).join(" · ");
+  const LIMIT = 12;
+  const showTranscript = fullTranscript || sections.length === 0 || (focus !== null && focusSection < 0);
   return (
-    <Page
-      className="heard-talkpage"
-      eyebrow={`${dayLabel(t.startedAt)} · ${rangeText(t)}`}
-      title={t.title || (t.summary ? t.summary.slice(0, 24) : tr("heard.talk"))}
-      label={tr("heard.talk")}
-    >
+    <Page className="hp heard-talkpage" eyebrow={eyebrow} title={t.title || (t.summary ? t.summary.slice(0, 24) : tr("heard.talk"))} label={tr("heard.talk")}>
+      <Byline speakers={speakers} names={names} naming={naming} onToggle={() => onNaming?.()} onName={onName} />
       <div className="heard-talkpage__attach">
         {picking ? (
           <p className="t-label heard-talkpage__picking">{tr("heard.projectToAttach")}</p>
@@ -335,59 +458,183 @@ export function TalkPageBody({
       </div>
       {picking && pickSlot}
 
+      <p className="hp-legend hp-legend--talk" aria-hidden="true">
+        <span>
+          <i className="hp-k1">{tr("heard.legendBlack")}</i> {tr("heard.legendHeard")}
+        </span>
+        <span>
+          <i className="hp-k2">{tr("heard.legendGray")}</i> {tr("heard.legendOtto")}
+        </span>
+      </p>
+
       <section className="heard-talkpage__lead" aria-label={tr("heard.leafPoints")}>
-        {t.summary ? <Lead>{t.summary}</Lead> : <p className="t-lead heard-quiet">{t.summaryState === "short" ? tr("heard.shortNoPoints") : tr("heard.stillSummarizing")}</p>}
-        {t.scene && <p className="t-caption heard-talkpage__scene">{t.scene}</p>}
-        {points.length > 0 && (
-          <ul className="heard-talkpage__points">
-            {points.map((p, i) => (
-              <li key={i} className="t-body">
-                {p.text}
-              </li>
-            ))}
-          </ul>
+        {t.summary ? (
+          <p className="hp-talk-ai">{t.summary}</p>
+        ) : (
+          <p className="t-lead heard-quiet">{retrying ? tr("heard.stillSummarizing") : t.summaryState === "short" ? tr("heard.shortNoPoints") : tr("heard.stillSummarizing")}</p>
         )}
+        {t.scene && <p className="t-caption heard-talkpage__scene">{t.scene}</p>}
       </section>
 
-      {(rows.length > 0 || decisions.length > 0) && (
-        <Chapter title={t.kind === "meeting" ? tr("heard.notesMeeting") : tr("heard.summary")} id="heard-minutes">
-          <dl className="heard-minutes">
-            {rows.map((r) => (
-              <div key={r.key} className="heard-minutes__row">
-                <dt className="t-label">{r.label}</dt>
-                <dd className="t-body">{r.values.length > 1 ? r.values.join(" · ") : r.values[0]}</dd>
-              </div>
-            ))}
-            {decisions.length > 0 && !rows.some((r) => r.key === "decided") && (
-              <div className="heard-minutes__row">
-                <dt className="t-label">{tr("heard.notesDecisions")}</dt>
-                <dd className="t-body">{decisions.map((d) => d.text).join(" · ")}</dd>
-              </div>
-            )}
-          </dl>
-        </Chapter>
+      {(decisions.length > 0 || todos.length > 0 || questions.length > 0 || facts.length > 0 || rows.length > 0) && (
+        <dl className="hp-box" data-block="box-score" id="heard-minutes">
+          {rows.map((r) => (
+            <Fragment key={r.key}>
+              <dt>{r.label}</dt>
+              <dd>{r.values.length > 1 ? r.values.join(" · ") : r.values[0]}</dd>
+            </Fragment>
+          ))}
+          {decisions.length > 0 && (
+            <>
+              <dt>{tr("heard.notesDecisions")}</dt>
+              <dd>
+                {decisions.map((d, i) => (
+                  <span key={i} className="hp-box__line">
+                    {d.text}
+                  </span>
+                ))}
+              </dd>
+            </>
+          )}
+          {todos.length > 0 && (
+            <>
+              <dt>{tr("heard.notesTodos")}</dt>
+              <dd>
+                {todos.map((d, i) => (
+                  <span key={i} className="hp-box__line">
+                    <span className="hp-box__mine">{d.text}</span>
+                    {tentative.has(d.text) && <span className="hp-box__tent">{tr("heard.tentative")}</span>}
+                    <span className="hp-box__who">{[whoWord(d.who), d.due ? tr("heard.dueDate", { mo: Number(d.due.slice(5, 7)), da: Number(d.due.slice(8, 10)) }) : ""].filter(Boolean).join(" · ")}</span>
+                  </span>
+                ))}
+              </dd>
+            </>
+          )}
+          {questions.length > 0 && (
+            <>
+              <dt>{tr("heard.qa")}</dt>
+              <dd>
+                {questions.map((q, i) => (
+                  <span key={i} className="hp-box__line">
+                    {q.text} → {q.answer ?? tr("heard.noAnswer")}
+                  </span>
+                ))}
+              </dd>
+            </>
+          )}
+          {facts.length > 0 && (
+            <>
+              <dt>{tr("heard.kindFact")}</dt>
+              <dd>
+                {facts.map((f, i) => (
+                  <span key={i} className="hp-box__line">
+                    {f.text}
+                  </span>
+                ))}
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+
+      {sections.length > 0 && (
+        <section className="hp-sect" data-block="sections" aria-label={tr("heard.sectionsTitle")}>
+          <div className="hp-sect__head">
+            <h2 className="hp-sect__title">{tr("heard.sectionsN", { n: sections.length })}</h2>
+            <span className="t-caption">{tr("heard.transcriptN", { n: segs.length })}</span>
+          </div>
+          {sections.map((x, i) => {
+            const mine = sectionSegs(segs, sections, i);
+            const hints = t.hints.filter((h) => mine.some((s) => s.id === h.segmentId) || (h.saidAt >= x.at && h.saidAt < (sections[i + 1]?.at ?? "￿") && !h.segmentId));
+            const isOpen = open.has(i);
+            return (
+              <article key={i} className="hp-part" data-section={i}>
+                <span className="hp-part__time">{hm(x.at)}</span>
+                <div className="hp-part__body">
+                  {x.title && <h3 className="hp-part__head">{x.title}</h3>}
+                  <p className="hp-part__ai">
+                    {x.summary}
+                    {mine.length > 0 && (
+                      <button type="button" className={`hp-src${isOpen ? " is-on" : ""}`} aria-expanded={isOpen} onClick={() => toggle(i)}>
+                        {isOpen ? tr("heard.rawClose") : tr("heard.raw")}
+                      </button>
+                    )}
+                  </p>
+                  {hints.map((h) => (
+                    <p key={h.id} className="hp-glass" data-hint={h.id}>
+                      <b>{tr("heard.glassMark")}</b>
+                      <span>{tr("heard.glassShown", { time: hm(h.saidAt), title: h.title })}</span>
+                    </p>
+                  ))}
+                  {isOpen && <SegLines segs={mine} refs={new Set(x.refs)} names={names} focus={focus} />}
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      {sections.length === 0 && t.hints.length > 0 && (
+        <section className="hp-sect" data-block="hints">
+          {t.hints.map((h) => (
+            <p key={h.id} className="hp-glass" data-hint={h.id}>
+              <b>{tr("heard.glassMark")}</b>
+              <span>{tr("heard.glassShown", { time: hm(h.saidAt), title: h.title })}</span>
+            </p>
+          ))}
+        </section>
       )}
 
       {cands && cands.length > 0 && (
-        <Chapter title={tr("heard.candidatesFound")} meta={pending ? tr("heard.waitingN", { n: pending }) : tr("heard.allChosen")} id="heard-cands">
+        <Chapter title={tr("heard.harvested")} meta={pending ? tr("heard.waitingN", { n: pending }) : tr("heard.allChosen")} id="heard-cands">
           <CandidateRows items={cands} busy={candBusy} act={act} />
         </Chapter>
       )}
 
-      <Chapter title={tr("heard.transcript")} meta={tr("heard.sentences", { n: segs })} id="heard-transcript">
-        <Transcript t={t} limit={fullTranscript ? undefined : LIMIT} />
-        {!fullTranscript && segs > LIMIT && <WordLinks className="heard-more" items={[{ label: tr("heard.restSentences", { n: segs - LIMIT }), onClick: () => onMore?.() }]} />}
-      </Chapter>
+      {showTranscript && (
+        <Chapter title={tr("heard.transcript")} meta={tr("heard.sentences", { n: segs.length })} id="heard-transcript">
+          <SegLines segs={fullTranscript || focus !== null ? segs : segs.slice(0, LIMIT)} names={names} focus={focus} />
+          {!fullTranscript && focus === null && segs.length > LIMIT && <WordLinks className="heard-more" items={[{ label: tr("heard.restSentences", { n: segs.length - LIMIT }), onClick: () => onMore?.() }]} />}
+        </Chapter>
+      )}
+
+      <WordLinks
+        className="hp-end"
+        items={[
+          ...(t.canRetry && !retrying ? [{ label: tr("heard.retrySummary"), onClick: () => onRetry?.() }] : []),
+          ...(!showTranscript ? [{ label: tr("heard.transcriptAll"), onClick: () => onMore?.() }] : []),
+        ]}
+      />
+      {(t.prev || t.next) && (
+        <nav className="hp-nextprev" aria-label={tr("heard.talks")}>
+          {t.prev ? (
+            <a href={talkHash(t.prev.id)} data-prev={t.prev.id}>
+              {tr("heard.prevTalk", { time: hm(t.prev.startedAt) })}
+              <b>{t.prev.title ?? tr("heard.talk")}</b>
+            </a>
+          ) : (
+            <span />
+          )}
+          {t.next && (
+            <a href={talkHash(t.next.id)} data-next={t.next.id}>
+              {tr("heard.nextTalk", { time: hm(t.next.startedAt) })}
+              <b>{t.next.title ?? tr("heard.talk")}</b>
+            </a>
+          )}
+        </nav>
+      )}
     </Page>
   );
 }
 
-export function TalkPage({ id, onError }: { id: number; now?: number; onBack?: () => void; onError: (e: unknown) => void }) {
-  const { t, problem } = useTalkDetail(id, onError);
+export function TalkPage({ id, focus = null, onError }: { id: number; focus?: number | null; now?: number; onBack?: () => void; onError: (e: unknown) => void }) {
+  const { t, problem, set } = useTalkDetail(id, onError);
   const c = useTalkCandidates(id, onError);
   const [picking, setPicking] = useState(false);
   const [attached, setAttached] = useState<{ id: string; name: string } | null>(null);
   const [full, setFull] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   useT();
   // 지금 붙은 프로젝트(회의 기록의 projectId → 이름)
   useEffect(() => {
@@ -403,12 +650,30 @@ export function TalkPage({ id, onError }: { id: number; now?: number; onBack?: (
       live = false;
     };
   }, [id]);
+  // ?seg= 로 왔으면 그 문장으로 굴린다
+  useEffect(() => {
+    if (!t || focus === null) return;
+    const el = document.getElementById(`seg-${focus}`);
+    el?.scrollIntoView({ block: "center" });
+  }, [t, focus]);
   if (!t)
     return (
       <Page className="heard-talkpage" eyebrow={tr("heard.talk")} title={problem ? tr("heard.talkLoadFailed") : " "} label={tr("heard.talk")}>
         {problem && <p className="t-caption">{problem}</p>}
       </Page>
     );
+  const name = (speaker: string, n: string) =>
+    void heardApi2
+      .nameSpeaker(id, speaker, n)
+      .then((r) => set((x) => (x ? { ...x, speakers: r.speakers } : x)))
+      .catch(onError);
+  const retry = () => {
+    setRetrying(true);
+    void heardApi2.retry(id).catch((e: unknown) => {
+      setRetrying(false);
+      onError(e);
+    });
+  };
   return (
     <TalkPageBody
       t={t}
@@ -432,6 +697,12 @@ export function TalkPage({ id, onError }: { id: number; now?: number; onBack?: (
       }
       fullTranscript={full}
       onMore={() => setFull(true)}
+      focus={focus}
+      naming={naming}
+      onNaming={() => setNaming((v) => !v)}
+      onName={name}
+      retrying={retrying}
+      onRetry={retry}
     />
   );
 }
@@ -450,7 +721,7 @@ export function JustNowBody({
   onOther,
   onClose,
 }: {
-  t: Pick<InsightDetail, "id" | "startedAt" | "endedAt" | "title" | "summary" | "summaryState">;
+  t: Pick<InsightDetail, "id" | "startedAt" | "endedAt" | "title" | "summary" | "summaryState"> & Partial<Pick<InsightDetail, "source" | "kind">>;
   cands: Candidate[] | null;
   candBusy?: number | null;
   act: CandidateCalls;
@@ -464,35 +735,33 @@ export function JustNowBody({
   const pending = cands?.filter((c) => c.status === "pending") ?? [];
   const first = projects[0];
   useT();
+  const kicker = [tr("heard.justShort"), rangeText(t), sourceWord((t as Partial<InsightDetail>).source), (t as Partial<InsightDetail>).kind === "meeting" ? tr("heard.kindMeeting") : ""].filter(Boolean).join(" · ");
   return (
-    <section className="heard-justnow" aria-label={tr("heard.justNow")} data-block="just-now">
-      <div className="heard-justnow__head">
-        <p className="t-label heard-justnow__eyebrow">
-          <span className="heard-justnow__dot" aria-hidden="true" />
-          {tr("heard.justNowRange", { range: rangeText(t) })}
-        </p>
+    <section className="hp-lead heard-justnow" aria-label={tr("heard.justNow")} data-block="just-now">
+      <div className="hp-lead__head">
+        <p className="hp-kicker hp-kicker--seal">{kicker}</p>
         <WordLink label={tr("heard.close")} onClick={onClose} />
       </div>
-      <a className="heard-justnow__title t-title" href={talkHash(t.id)}>
+      <a className="hp-lead__title heard-justnow__title" href={talkHash(t.id)}>
         {t.title || tr("heard.justEnded")}
       </a>
-      {t.summary ? <Lead>{t.summary}</Lead> : <p className="t-lead heard-quiet">{tr("heard.summarizingPoints")}</p>}
+      {t.summary ? <p className="hp-lead__ai">{t.summary}</p> : <p className="hp-lead__ai heard-quiet">{tr("heard.summarizingPoints")}</p>}
       {attached !== undefined ? (
         <p className="t-caption heard-justnow__attached">{attached ? tr("heard.attachedDone", { name: attached }) : tr("heard.notAttached")}</p>
-      ) : (
-        first && (
-          <div className="heard-justnow__project" role="group" aria-label={tr("heard.attachToProject")}>
-            <WordLink label={tr("heard.attachToName", { name: first.name })} seal onClick={() => onAttach(first)} />
-            <WordLinks
-              className="heard-justnow__other"
-              items={[
+      ) : null}
+      <WordLinks
+        className="heard-justnow__project"
+        items={[
+          ...(attached === undefined && first
+            ? [
+                { label: tr("heard.attachToName", { name: first.name }), seal: true, onClick: () => onAttach(first) },
                 { label: tr("heard.elsewhere"), onClick: onOther },
                 { label: tr("heard.dontAttach"), onClick: () => onAttach(null) },
-              ]}
-            />
-          </div>
-        )
-      )}
+              ]
+            : []),
+          { label: (t as Partial<InsightDetail>).kind === "meeting" ? tr("heard.readMinutes") : tr("heard.readTalk"), href: talkHash(t.id) },
+        ]}
+      />
       {pending.length > 0 && (
         <div className="heard-justnow__cands">
           <p className="t-label">{tr("heard.candidatesN", { n: pending.length })}</p>
@@ -506,7 +775,6 @@ export function JustNowBody({
 /** 방금 대화(훅): 정리·후보를 읽고 프로젝트 권함을 처리한다 */
 export function JustNow({ talkId, projects, onError, onClose }: { talkId: number; projects: { id: string; name: string }[]; onError: (e: unknown) => void; onClose: () => void }) {
   const { t } = useTalkDetail(talkId, onError);
-  const c = useTalkCandidates(talkId, onError);
   const [attached, setAttached] = useState<string | null | undefined>(undefined);
   if (!t) return null;
   const attach = async (p: { id: string; name: string } | null) => {
@@ -520,9 +788,8 @@ export function JustNow({ talkId, projects, onError, onClose }: { talkId: number
   return (
     <JustNowBody
       t={t}
-      cands={c.items}
-      candBusy={c.busy}
-      act={c.act}
+      cands={null}
+      act={NO_CANDS}
       projects={projects}
       attached={attached}
       onAttach={(p) => void attach(p)}
@@ -531,5 +798,8 @@ export function JustNow({ talkId, projects, onError, onClose }: { talkId: number
     />
   );
 }
+
+/** 방금 대화의 후보는 지면 끝 「오늘 고를 것」에서 고른다(O-59 — 한 곳에서만) */
+const NO_CANDS: CandidateCalls = { accept: async () => {}, drop: async () => {} };
 
 export { ymd as kstYmd };

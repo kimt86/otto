@@ -54,12 +54,24 @@ export const TALKS_HASH = `${HEARD_HASH}/talks`;
 export const G2_LIVE_HASH = `${HEARD_HASH}/live`;
 export const talkDayHash = (date: string) => `${TALKS_HASH}/day/${date}`;
 export const talkHash = (id: number) => `${TALKS_HASH}/${id}`;
+/** 그 대화의 그 문장(근거 번호를 누르면 — O-59) */
+export const talkSegHash = (id: number, segId: number) => `${talkHash(id)}?seg=${segId}`;
+/** 오늘 고를 것 전부(O-59 — 「다 보기」·오늘 화면 「들은 것에서 고를 것 n」) */
+export const HEARD_PICKS_HASH = `${HEARD_HASH}/picks`;
+/** 찾기·묻기 답(O-59) */
+export const HEARD_ASK_HASH = `${HEARD_HASH}/ask`;
+export const heardAskHash = (q: string, scope: string) => `${HEARD_ASK_HASH}?q=${encodeURIComponent(q)}&scope=${encodeURIComponent(scope)}`;
+/** 지난 날 — 일주일 막대(O-59) */
+export const HEARD_WEEK_HASH = `${HEARD_HASH}/week`;
 
 /** 들은 것 탭 안 화면(path 조각 → 무엇을 그릴까). 모르는 조각은 첫 화면 */
 export type HeardScreen =
   | { kind: "day"; date: string | null }
   | { kind: "all" }
   | { kind: "talk"; id: number }
+  | { kind: "picks" }
+  | { kind: "ask" }
+  | { kind: "week" }
   | { kind: "pane"; pane: "raw" | "hints" | "sounds" | "voices" | "device" | "live" | "mics" };
 export function heardScreen(path: string[]): HeardScreen {
   const [a, b, c] = path;
@@ -70,6 +82,7 @@ export function heardScreen(path: string[]): HeardScreen {
     if (b && /^\d+$/.test(b) && path.length === 2) return { kind: "talk", id: Number(b) };
     return { kind: "day", date: null };
   }
+  if (path.length === 1 && (a === "picks" || a === "ask" || a === "week")) return { kind: a };
   // mics: 마이크 연결하기 시트(O-25 — 연결 요청 푸시·「녹음 끊김」 푸시가 연다)
   if (path.length === 1 && (a === "hints" || a === "sounds" || a === "voices" || a === "device" || a === "live" || a === "mics")) return { kind: "pane", pane: a };
   return { kind: "day", date: null };
@@ -83,7 +96,7 @@ export function legacyG2Hash(path: string): string | null {
   const rest = m[1]!;
   if (rest === "talks") return HEARD_HASH;
   if (/^talks\/(day\/\d{4}-\d{2}-\d{2}|\d+|raw)$/.test(rest)) return `${TALKS_HASH}${rest.slice("talks".length)}`;
-  if (/^(hints|sounds|voices|device|live|mics)$/.test(rest)) return `${HEARD_HASH}/${rest}`;
+  if (/^(hints|sounds|voices|device|live|mics|picks|ask|week)$/.test(rest)) return `${HEARD_HASH}/${rest}`;
   return HEARD_HASH;
 }
 /** 작업실 목록(프로젝트 목록 — U42b, 방은 #/workshop/projects/<id>). 작업실 탭을 다시 누르면 여기로 */

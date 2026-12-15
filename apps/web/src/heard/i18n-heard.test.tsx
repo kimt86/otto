@@ -43,7 +43,7 @@ describe("한국어는 옮기기 전 글 그대로", () => {
   });
   it("방금 대화 한 장", () => {
     const html = renderToStaticMarkup(<JustNowBody t={talk} cands={[]} act={act} projects={[]} attached={null} onAttach={noop} onOther={noop} onClose={noop} />);
-    expect(text(html)).toContain("방금 대화 · ");
+    expect(text(html)).toContain("방금 · ");
     expect(text(html)).toContain("방금 끝난 대화");
     expect(text(html)).toContain("요점을 정리하는 중이에요.");
     expect(text(html)).toContain("프로젝트에 붙이지 않았어요.");

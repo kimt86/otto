@@ -2,7 +2,8 @@
 import { mulawDecode } from "@otto/shared/mulaw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ListenButton, PhoneMicNote } from "./heard/heard.tsx";
+import { PhoneMicNote } from "./heard/heard.tsx";
+import { StatusLine, type StatusLineProps } from "./heard/paper.tsx";
 import { AutoGain, encodeMicFrame, floatToPcm16, FrameQueue, FRAME_MS, MAX_QUEUE_MS, GAIN_MAX, GAIN_TARGET, micElapsed, micErrorText, MIC_RATE, Resampler, rms } from "./phone-mic.ts";
 
 describe("프레임(core g2/stream.ts decodeFrame 이 읽는 모양)", () => {
@@ -118,10 +119,14 @@ describe("글", () => {
 
 describe("듣기 단추와 폰 마이크 알림(heard/heard.tsx)", () => {
   const note = (st: Parameters<typeof PhoneMicNote>[0]["s"]) => renderToStaticMarkup(<PhoneMicNote s={st} onTakeover={() => {}} onCancel={() => {}} onRetry={() => {}} />);
-  it("단추: 쉬는 중 「듣기」, 켜는 중엔 못 누름, 듣는 중 「듣는 중」", () => {
-    expect(renderToStaticMarkup(<ListenButton state="idle" onPress={() => {}} />)).toContain(">듣기</span>");
-    expect(renderToStaticMarkup(<ListenButton state="starting" onPress={() => {}} />)).toMatch(/disabled=""[^>]*>.*켜는 중/);
-    expect(renderToStaticMarkup(<ListenButton state="listening" onPress={() => {}} />)).toContain("듣는 중");
+  it("상태 줄 낱말(O-59 — 듣기 단추를 대신): 쉬는 중 「듣기」, 켜는 중엔 못 누름, 듣는 중 「듣는 중」", () => {
+    const line = (state: StatusLineProps["state"]) =>
+      renderToStaticMarkup(
+        <StatusLine now={0} state={state} src="" since={null} last="" guide="" folded pending={[]} asks={[]} onMics={() => {}} onListen={() => {}} onApprove={() => {}} onAcceptMeeting={() => {}} onDismissMeeting={() => {}} />,
+      );
+    expect(line("idle")).toContain(">듣기</span>");
+    expect(line("starting")).toMatch(/disabled=""[^>]*><span class="d-word__text">켜는 중/);
+    expect(line("listening")).toContain("듣는 중");
   });
   it("오류는 「확인 필요」 + 까닭 + 다시(role alert), 꺼짐·켜짐에는 알림 없음", () => {
     const bad = note({ kind: "error", message: "마이크 쓰기를 허락하지 않았습니다." });

@@ -702,6 +702,9 @@ export interface GlanceTalk {
   kind?: string | null;
   /** 요약·제목이 아직 없을 때 받아쓴 첫 문장(옛 core 는 없음) */
   first?: string | null;
+  /** 들은 마이크 갈래(O-59 — 옛 core 는 없음) */
+  source?: "glasses" | "omi" | "phone" | "external";
+  deviceId?: string;
 }
 export interface Glance {
   now: string;
@@ -767,12 +770,21 @@ export interface InsightDetail extends GlanceTalk {
     todos: InsightTodo[];
     questions: { text: string; answer: string | null; refs: InsightRef[]; answerRefs: InsightRef[] }[];
     truncated: boolean;
+    /** 구간 소제목(O-59 새 정리부터 — 옛 정리·옛 core 는 없음 → 화면이 points 로 그린다) */
+    sections?: { title: string; summary: string; at: string | null; refs: InsightRef[] }[];
+    /** 알게 된 것(O-59 새 정리부터) */
+    facts?: { text: string; refs: InsightRef[] }[];
   } | null;
   hints: InsightHint[];
   /** 종류별 칸(회의면 주제·사람·정한 것·다음) — 옛 core 는 없음 */
   record?: Record<string, string | string[]> | null;
   scene?: string | null;
   items: { id: number; startedAt: string; endedAt: string; segments: { id: number; startAt: string; speaker: string | null; text: string }[] }[];
+  /** 화자 번호 → 붙인 이름(O-59, 옛 core 는 없음) */
+  speakers?: Record<string, string>;
+  /** 앞뒤 대화(O-59, 옛 core 는 없음) */
+  prev?: { id: number; title: string | null; startedAt: string } | null;
+  next?: { id: number; title: string | null; startedAt: string } | null;
 }
 
 /** 소리 흐름 토막(core g2/sound.ts SoundRun) — main 은 갈래(talk·music·vehicle·kitchen·home·outdoor·noise·other) */

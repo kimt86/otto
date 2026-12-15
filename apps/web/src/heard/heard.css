@@ -839,6 +839,7 @@
   font-variant-numeric: tabular-nums lining-nums;
   color: var(--ink);
 }
+.heard-stage__since,
 .heard-stage__source {
   grid-column: 2;
   font-size: 0.6875rem;
@@ -1334,4 +1335,18 @@
   .heard-leaf {
     transition: none;
   }
+}
+
+/* 곁 지면 「회의록」(O-59): 주제마다 명조 제목 + 회색 줄 */
+.heard-leaf__minutes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.heard-leaf__topic h3 {
+  margin: 0 0 var(--s-1);
+}
+.heard-leaf__ai {
+  color: var(--ink-2);
+  font-family: var(--font-serif);
 }

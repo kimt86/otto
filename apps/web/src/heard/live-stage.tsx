@@ -1,3 +1,4 @@
+import { localHm } from "@otto/shared/tz";
 // 듣는 중 — docs/design.md §5.5. 화면 전체 종이 판(Stage tone="paper" — 테마를 따른다, O-25). 자막이 주인공이다.
 //   가장 새 문장이 판 아래 1/3 에 명조 28/40, 앞 문장은 위로 밀리며 ink-2 → ink-3 → 사라진다. 번역은 원문 아래 caption, 화자는 줄 앞 label.
 //   위: 왼쪽 숨쉬는 인주 점 + 경과 시간(명조, 같은 줄) · 그 아래 출처 caption, 오른쪽 「접기」 「그만 듣기」. 그 아래 회의록 권함 한 줄(자막을 가리지 않는다).
@@ -131,6 +132,7 @@ export function LiveStageBody(p: LiveStageProps & { pull?: number; drag?: DragHa
           <div className="heard-stage__clock" role="status" aria-label={elapsed ? tr("heard.listeningFor", { elapsed }) : tr("heard.listening")}>
             <span className="heard-stage__dot" aria-hidden="true" />
             <span className="heard-stage__time">{elapsed ?? tr("heard.listening")}</span>
+            {p.since !== null && <span className="t-caption heard-stage__since">{tr("heard.sinceAt", { time: localHm(p.since) })}</span>}
             {p.source && <span className="t-caption heard-stage__source">{p.source}</span>}
           </div>
           <div className="heard-stage__acts">

@@ -11,6 +11,7 @@ import { candidateActions, type CandidateActions } from "../candidates/candidate
 import { candidatesApi, type Candidate, type CandidatesApi } from "../candidates/candidates-api.ts";
 import { Button, Lead, Masthead, OttoDot, Receipt, SlotLine, WordLinks, MOTION, prefersReducedMotion } from "../design/index.ts";
 import { language, t as tr, useT } from "../i18n.ts";
+import { HEARD_PICKS_HASH } from "../nav.ts";
 import { liveRefresh, TODAY_LIVE, type LiveOptions, type LiveRefresh } from "../live-data.ts";
 import { fillLine, showDeskReceipt, type DeskReceiptOpen } from "../shell/line-events.ts";
 import { DailyCard } from "./daily-card.tsx";
@@ -570,35 +571,16 @@ export const foldLine = (view: TodayView, doneCount: number): string => {
   return `${parts.join(" · ")}.`;
 };
 
-function Candidates({ n, ui, act }: { n: number; ui: TodayUi; act: TodayActions }) {
+/** 대화에서 나온 후보: 한 줄 「들은 것에서 고를 것 n」 + 링크(O-59 — 고르기는 들은 것 「오늘 고를 것」 한 곳에서, 중복 없앰) */
+function Candidates({ n }: { n: number; ui?: TodayUi; act?: TodayActions }) {
   const t = useT();
   if (n <= 0) return null;
-  const hm = (iso: string) => localHm(Date.parse(iso));
   return (
     <section className="today-cands" data-part="candidates">
-      <button type="button" className="today-cands__head" aria-expanded={ui.candOpen} onClick={act.cands}>
-        <span className="t-ui">{t("today.candFromTalks")}</span>
+      <a className="today-cands__head" href={HEARD_PICKS_HASH}>
+        <span className="t-ui">{t("today.candHeardPick")}</span>
         <span className="today-cands__n">{n}</span>
-      </button>
-      {ui.candOpen && ui.cands && (
-        <ul className="today-cands__list">
-          {ui.cands.map((c) => (
-            <li key={c.id} className="today-cand" data-candidate={c.id}>
-              <p className="t-body today-cand__text">{c.text}</p>
-              <p className="t-caption today-cand__from">
-                {c.talk ? t("today.candFrom", { time: hm(c.talk.startedAt), title: c.talk.title ?? t("today.talk") }) : t("today.candByHand")}
-                {c.dueDate ? ` · ${Number(c.dueDate.slice(5, 7))}.${Number(c.dueDate.slice(8, 10))}${c.dueTime ? ` ${c.dueTime}` : ""}` : ""}
-              </p>
-              <WordLinks
-                items={[
-                  { label: t("today.candAdd"), seal: true, onClick: () => void act.cand.accept(c.id), disabled: ui.candBusy === c.id },
-                  { label: t("today.candDrop"), onClick: () => void act.cand.drop(c.id), disabled: ui.candBusy === c.id },
-                ]}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+      </a>
     </section>
   );
 }

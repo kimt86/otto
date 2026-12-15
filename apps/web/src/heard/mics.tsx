@@ -54,6 +54,9 @@ export const KIND_LABEL: Record<MicKind, string> = {
   get external() { return tr("heard.micExternal"); },
 };
 
+/** 마이크 갈래 낱말 — Omi 는 「Omi」(O-59: 목에 거는 기기를 「바깥 마이크」라 부르지 않는다) */
+export const kindLabel = (m: Pick<MicView, "id" | "kind">): string => (m.id === OMI_ID ? "Omi" : KIND_LABEL[m.kind]);
+
 import { thisMicId } from "../mic-id.ts";
 export { browserName, thisMicId } from "../mic-id.ts";
 
@@ -67,7 +70,7 @@ const ago = (iso: string | null, now: number) => {
 
 /** 마이크 한 줄 아래 caption: 「안경 · 듣는 중 · 배터리 72%」 */
 export function micLine(m: MicView, now: number): string {
-  const kind = KIND_LABEL[m.kind];
+  const kind = kindLabel(m);
   const bat = m.battery !== null ? tr("heard.battery", { n: m.battery }) : "";
   const st =
     m.state === "heard"
@@ -287,7 +290,7 @@ export function ConnectBody(p: ConnectBodyProps) {
               <span className="heard-set__name">
                 <span className="t-body-strong">{m.name}</span>
                 <span className="t-caption">
-                  {KIND_LABEL[m.kind]} · {tr("heard.pairCode", { code: m.code ?? "", ago: ago(m.requestedAt ?? null, p.now) })}
+                  {kindLabel(m)} · {tr("heard.pairCode", { code: m.code ?? "", ago: ago(m.requestedAt ?? null, p.now) })}
                 </span>
               </span>
               <WordLink label={tr("heard.approve")} seal disabled={p.busy === m.id} onClick={() => p.onApprove(m)} ariaLabel={tr("heard.approveName", { name: m.name })} />

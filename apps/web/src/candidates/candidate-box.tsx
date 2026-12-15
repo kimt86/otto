@@ -20,6 +20,15 @@ const KIND_KO: Record<Candidate["kind"], string> = {
   get record() {
     return t("today.kindRecord");
   },
+  get decision() {
+    return t("today.kindDecision");
+  },
+  get fact() {
+    return t("today.kindFact");
+  },
+  get question() {
+    return t("today.kindQuestion");
+  },
 };
 export const candidateKindText = (k: Candidate["kind"]) => KIND_KO[k] ?? k;
 
@@ -92,6 +101,9 @@ const STATUS_KO: Record<Candidate["status"], string> = {
   },
   get dropped() {
     return t("today.candDropped");
+  },
+  get later() {
+    return t("today.candLater");
   },
 };
 

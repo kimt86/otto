@@ -192,7 +192,7 @@ export const heardApi = {
   acceptMeeting: (groupId: number) => call<{ meeting: MeetingRow }>(`/api/heard/meetings/${groupId}/accept`, post()),
   dismissMeeting: (groupId: number) => call<{ meeting: MeetingRow }>(`/api/heard/meetings/${groupId}/dismiss`, post()),
   pickProject: (groupId: number, projectId: string | null) => call<unknown>(`/api/talks/${groupId}/project`, post({ projectId })),
-  todayTalks: (day: string) => call<{ talks: GlanceTalk[] }>(`/api/insights/talks?from=${day}&to=${day}`),
+  todayTalks: (day: string) => call<{ talks: GlanceTalk[]; discarded?: number }>(`/api/insights/talks?from=${day}&to=${day}`),
 };
 export type HeardApi = typeof heardApi;
 

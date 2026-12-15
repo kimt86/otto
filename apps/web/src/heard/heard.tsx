@@ -1,16 +1,20 @@
-// 들은 것 #/heard — docs/design.md §5.5 「들은 것」. 모모·나날로그의 화면을 옮기지 않고 새로 짰다.
-//   쉬는 중:  표제 「들은 것」 → 듣기 단추(지름 96 인주 점, 숨쉼) → 안내 한 줄 → 「마이크」 줄(mics.tsx — 연결된 마이크·고르기·허용·「마이크 연결하기」, O-25)
-//            → 「방금 대화」(끝난 직후) → 오늘 대화 줄 → 「지난 대화 · 듣기 설정」.
-//   듣는 중:  화면 전체 종이 판(live-stage.tsx — 테마를 따름, O-25). 접으면 쉬는 중 지면으로 돌아오고 듣기 단추가 「듣는 중」이 된다(누르면 다시 판).
-//   대화 지면 #/heard/talks/<번호>(talk-page.tsx) · 지난 대화 #/heard/talks(/day/<날짜>) · 듣기 설정 시트(listen-settings.tsx — #/heard/device 등 예전 주소는 시트를 그 갈래에 연다).
-// 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(HeardRestBody)은 상태가 없어 시험이 그대로 그린다.
+// 들은 것 #/heard — O-59 하루 지면(paper.tsx). docs/design.md §5.5, docs/decisions.md O-59.
+//   첫 화면: 조용한 상태 줄(누르면 「마이크」 시트) → 찾기·묻기 칸 → 제호 → 방금(머리기사) → 줄 목록(대화·말 명령 단신·접힌 조각) → 오늘 고를 것 → 지난 날 · 마이크 · 듣기 설정.
+//   듣는 중:  화면 전체 종이 판(live-stage.tsx). 접으면 지면으로 돌아오고 상태 줄이 「듣는 중 · 펴기」가 된다(회의록 권함도 상태 줄에).
+//   대화 지면 #/heard/talks/<번호>(talk-page.tsx, ?seg=<문장>) · 그날 지면 #/heard/talks/day/<날짜> · 모든 날 #/heard/talks · 고를 것 #/heard/picks ·
+//   묻기 답 #/heard/ask?q=&scope= · 지난 날(일주일 막대) #/heard/week · 듣기 설정 시트(#/heard/device 등 예전 주소는 시트를 그 갈래에) · 마이크 연결하기 #/heard/mics.
+// 상태·단추 일은 heard-home-model.ts(heardReduce) 그대로. 몸(PaperBody)은 상태가 없어 시험이 그대로 그린다.
 import { wallClock } from "@otto/shared/tz";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { api, call, type GlanceTalk, type TalkDay, type TalkDayData, type Today } from "../api.ts";
 import { candidatesApi, type Candidate } from "../candidates/candidates-api.ts";
 import { Chapter, Lead, Page, WordLink, WordLinks } from "../design/index.ts";
 import { G2_LIVE_HASH, HEARD_HASH, heardScreen, talkDayHash, talkHash, TALKS_HASH } from "../nav.ts";
-import { browserName, micGuide, MicConnect, MicList, micsApi, thisMicId, useMics, type MicView } from "./mics.tsx";
+import { browserName, micGuide, MicConnect, micsApi, micSummary, thisMicId, useMics, type MicView } from "./mics.tsx";
+import { MicSheet } from "./mic-sheet.tsx";
+import { PicksPage, usePicks } from "./picks.tsx";
+import { AskPage } from "./ask.tsx";
+import { WeekPage } from "./week.tsx";
 import { busyTitle, micSupported, phoneMic, type PhoneMicState } from "../phone-mic.ts";
 import { useLayout } from "../shell/frame.tsx";
 import { commandActions, commandsApi } from "./commands.tsx";
@@ -57,21 +61,6 @@ export const JUST_MS = 20 * 60_000;
 
 // ───────── 조각 ─────────
 
-/** 듣기 단추: 지름 96 인주 점. 쉬는 중 「듣기」(숨쉼), 듣는 중(판을 접었을 때) 「듣는 중 — 펴기」(파문), 켜는 중 「켜는 중」 */
-export function ListenButton({ state, onPress }: { state: "idle" | "starting" | "listening"; onPress: () => void }) {
-  useT();
-  const text = state === "listening" ? tr("heard.listening") : state === "starting" ? tr("heard.starting") : tr("heard.listen");
-  return (
-    <button type="button" className="heard-listen__button" data-state={state} onClick={onPress} disabled={state === "starting"} aria-label={state === "listening" ? tr("heard.listeningShowCaptions") : text} data-heard-start="">
-      <span className="heard-listen__ring" aria-hidden="true" />
-      <span className="heard-listen__face">
-        <span className="heard-listen__word">{text}</span>
-        {state === "listening" && <span className="heard-listen__sub">{tr("heard.unfold")}</span>}
-      </span>
-    </button>
-  );
-}
-
 /** 폰 마이크 알림 한 줄: 다른 기기가 듣는 중(대체 · 취소) · 오류(확인 필요 · 다시) · 꺼진 까닭 */
 export function PhoneMicNote({ s, onTakeover, onCancel, onRetry }: { s: PhoneMicState; onTakeover: () => void; onCancel: () => void; onRetry: () => void }) {
   useT();
@@ -105,146 +94,8 @@ export function PhoneMicNote({ s, onTakeover, onCancel, onRetry }: { s: PhoneMic
   return null;
 }
 
-/** 대화 한 줄의 label: 프로젝트 이름 · 「후보 N」 · 「회의록」 */
-export interface TalkTags {
-  project?: string | null;
-  candidates?: number;
-  minutes?: boolean;
-}
-
-/** 요점이 아직 없는 대화의 label 낱말(해요체). 요점이 있으면 null */
-export function talkStatus(t: Pick<GlanceTalk, "state" | "summary" | "summaryState" | "segments">): string | null {
-  if (t.summary) return null;
-  if (t.state === "live") return tr("heard.statusLive");
-  if (t.state === "settling" || t.summaryState === "pending" || t.summaryState === "none") return tr("heard.statusSettling");
-  if (t.summaryState === "short") return tr("heard.statusShort", { n: t.segments });
-  if (t.summaryState === "retry") return tr("heard.statusRetry");
-  return tr("heard.statusFailed");
-}
-
-/** 대화 줄: 시각 범위(caption) · OTTO 가 붙인 제목(명조 19) · 요점 한 문장(ink-2) · label.
- *  요점·제목이 아직 없으면 제목 자리에 받아쓴 첫 문장(ink-2)을 두고 「정리 중」은 label 줄로 내린다 */
-export function TalkRow({ t, tags = {}, index = 0 }: { t: GlanceTalk; tags?: TalkTags | undefined; index?: number }) {
-  useT();
-  const title = t.title?.trim() || null;
-  const status = talkStatus(t);
-  const head = title ?? t.summary ?? (t.first?.trim() ? `「${t.first.trim()}」` : null);
-  const pending = !title && !t.summary;
-  const sum = title ? (t.summary ?? null) : null;
-  const words: ReactNode[] = [
-    status ? <span key="st">{status}</span> : null,
-    tags.project ? <span key="p">{tags.project}</span> : null,
-    tags.candidates ? (
-      <span key="c" className="heard-seal">
-        {tr("heard.candidatesN", { n: tags.candidates })}
-      </span>
-    ) : null,
-    tags.minutes ? <span key="m">{tr("heard.notesMeeting")}</span> : null,
-  ].filter(Boolean);
-  return (
-    <li className={`heard-talk${pending ? " heard-talk--pending" : ""}`} style={{ "--i": index } as CSSProperties}>
-      <a className="heard-talk__link" href={talkHash(t.id)} data-talk={t.id}>
-        <span className="t-caption heard-talk__when">{rangeText(t)}</span>
-        {head && <span className="heard-talk__title">{head}</span>}
-        {sum && <span className="t-body heard-talk__sum">{sum}</span>}
-        {words.length > 0 && (
-          <span className="t-label heard-talk__tags">
-            {words.flatMap((x, i) => (i ? [<span key={`s${i}`} aria-hidden="true" className="heard-talk__sep">·</span>, x] : [x]))}
-          </span>
-        )}
-      </a>
-    </li>
-  );
-}
-
-// ───────── 쉬는 중 지면(상태 없음) ─────────
-
-export interface HeardRestProps {
-  now: number;
-  s: HeardHomeState;
-  listening: boolean;
-  phone: PhoneMicState;
-  /** 듣기 단추 아래 안내 한 줄(mics.tsx micGuide) */
-  guide: string;
-  /** 「마이크」 줄(mics.tsx MicList) */
-  micSlot?: ReactNode;
-  /** 대화 번호 → label */
-  tags: Map<number, TalkTags>;
-  /** 「방금 대화」로 따로 보이는 대화(오늘 줄에서 뺀다) */
-  justId: number | null;
-  justSlot?: ReactNode;
-  talksError?: boolean;
-  /** 미리 보기 core(듣기 단추가 지어낸 대화로 간다) */
-  preview?: boolean;
-  onListen: () => void;
-  onSettings: () => void;
-  onTakeover: () => void;
-  onCancelMic: () => void;
-  onRetryMic: () => void;
-  onReloadTalks?: () => void;
-}
-
-export function HeardRestBody(p: HeardRestProps) {
-  const talks = (p.s.talks ?? []).filter((t) => t.id !== p.justId);
-  const caps = p.s.live?.device?.captions ?? [];
-  const last = p.s.live?.device?.interim?.text || caps[caps.length - 1]?.text || "";
-  const btn = p.listening ? "listening" : p.phone.kind === "starting" ? "starting" : "idle";
-  const total = (p.s.talks ?? []).reduce((n, t) => n + Math.max(0, Date.parse(t.endedAt) - Date.parse(t.startedAt)), 0);
-  const totalMin = Math.round(total / 60_000);
-  useT();
-  return (
-    <Page className="heard" eyebrow={todayEyebrow(p.now)} title={tr("heard.title")} label={tr("heard.title")}>
-      <section className="heard-listen" data-block="heard-start" data-listening={p.listening ? "1" : "0"} aria-label={tr("heard.listen")}>
-        <ListenButton state={btn} onPress={p.onListen} />
-        {p.listening ? (
-          <p className="heard-listen__last">{last ? `「${last}」` : tr("heard.listeningNow")}</p>
-        ) : (
-          <p className="t-caption heard-listen__guide">{p.guide}</p>
-        )}
-        <PhoneMicNote s={p.phone} onTakeover={p.onTakeover} onCancel={p.onCancelMic} onRetry={p.onRetryMic} />
-      </section>
-
-      {p.micSlot}
-
-      {p.justSlot}
-
-      {!(p.justId !== null && talks.length === 0 && !p.talksError) && (
-      <section className="heard-today" aria-label={tr("heard.todayHeard")} data-block="today-talks">
-        <div className="heard-today__head">
-          <h2 className="t-label">{tr("heard.today")}</h2>
-          {talks.length > 0 && (
-            <span className="t-caption">
-              {tr("heard.talksN", { n: (p.s.talks ?? []).length })}
-              {totalMin > 0 ? ` · ${totalMin < 60 ? tr("heard.mins", { n: totalMin }) : tr("heard.hoursMins", { h: Math.floor(totalMin / 60), m: totalMin % 60 })}` : ""}
-            </span>
-          )}
-        </div>
-        {p.talksError ? (
-          <p className="t-caption heard-today__error">
-            {tr("heard.todayLoadFailed")}<WordLink label={tr("heard.retry")} onClick={() => p.onReloadTalks?.()} />
-          </p>
-        ) : p.s.talks === null ? null : talks.length ? (
-          <ol className="heard-talks d-enter">
-            {talks.map((t, i) => (
-              <TalkRow key={t.id} t={t} tags={p.tags.get(t.id)} index={i} />
-            ))}
-          </ol>
-        ) : (
-          <p className="t-lead heard-quiet heard-today__empty">{tr("heard.todayEmpty")}</p>
-        )}
-      </section>
-      )}
-
-      <WordLinks
-        className="heard-foot"
-        items={[
-          { label: tr("heard.pastTalks"), href: TALKS_HASH },
-          { label: tr("heard.listenSettings"), onClick: p.onSettings },
-        ]}
-      />
-    </Page>
-  );
-}
+export { talkStatus, TalkRow, type TalkTags } from "./paper.tsx";
+import { EmptyDay, PaperBody, StatusLine, TalkRow, type TalkTags } from "./paper.tsx";
 
 // ───────── 지난 대화 ─────────
 
@@ -312,6 +163,59 @@ export function PastTalks({ date, talkKey, onError }: { date: string | null; tal
   }, [date, n, talkKey]);
   if (!days) return <Page className="heard heard-past" eyebrow={tr("heard.pastTalks")} title=" " label={tr("heard.pastTalks")} />;
   return <PastTalksBody days={days} date={date} more={!date && list.length > n} onMore={() => setN((x) => x + DAYS_FIRST)} />;
+}
+
+// ───────── 그날 지면(지난 날) ─────────
+
+/** #/heard/talks/day/<날짜>: 그날을 같은 지면 문법으로(상태 줄 없이) — 대화 줄 · 그날 고를 것 · 앞뒤 날 */
+export function DayPaper({ date, now, talkKey, onError }: { date: string; now: number; talkKey: number; onError: (e: unknown) => void }) {
+  const [d, setD] = useState<TalkDayData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  const err = useRef(onError);
+  err.current = onError;
+  const picks = usePicks(date, false, onError, talkKey);
+  const [settings, setSettings] = useState(false);
+  useEffect(() => {
+    let live = true;
+    loadTalkDay(date)
+      .then((x) => live && (setD(x), setFailed(false)))
+      .catch((e: unknown) => {
+        if (!live) return;
+        setFailed(true);
+        err.current(e);
+      });
+    return () => {
+      live = false;
+    };
+  }, [date, talkKey, reload]);
+  const tags = useMemo(() => talkTags(d?.talks ?? [], [], picks.picks?.items ?? [], () => null), [d, picks.picks]);
+  return (
+    <>
+      <PaperBody
+        now={now}
+        date={date}
+        past={date !== kstToday(now)}
+        talks={d ? d.talks : failed ? [] : null}
+        runs={[]}
+        tags={tags}
+        discarded={0}
+        justId={null}
+        picks={picks.picks}
+        pickBusy={picks.busy}
+        pickAct={picks.act}
+        undoBusy={null}
+        onUndo={() => {}}
+        talksError={failed}
+        onReload={() => setReload((k) => k + 1)}
+        onMics={() => void (location.hash = `${HEARD_HASH}/mics`)}
+        onSettings={() => setSettings(true)}
+        prev={d?.prev ?? null}
+        next={d?.next ?? null}
+      />
+      <ListenSettings open={settings} part={null} onError={onError} onClose={() => setSettings(false)} />
+    </>
+  );
 }
 
 // ───────── 미리 보기 「방금 대화」 ─────────
@@ -401,6 +305,8 @@ export function HeardHome({
   const [pending, setPending] = useState<Candidate[]>([]);
   const [projects, setProjects] = useState<Map<string, string>>(new Map());
   const [talksError, setTalksError] = useState(false);
+  const [micsOpen, setMicsOpen] = useState(false);
+  const [discarded, setDiscarded] = useState(0);
   const [reload, setReload] = useState(0);
   const [justClosed, setJustClosed] = useState<number | null>(null);
   /** 그만 듣기 → 판이 접히는 중(자막이 아래로 접히는 turn 전환) */
@@ -475,6 +381,7 @@ export function HeardHome({
       .catch(() => {});
   }, [talkKey]);
   const day = kstToday(now);
+  const picks = usePicks(day, false, err, talkKey);
   useEffect(() => {
     let live = true;
     heardApi
@@ -482,6 +389,7 @@ export function HeardHome({
       .then((r) => {
         if (!live) return;
         setTalksError(false);
+        setDiscarded(typeof r.discarded === "number" ? r.discarded : 0);
         dispatch({ t: "talks", talks: Array.isArray(r.talks) ? r.talks : [] });
       })
       .catch((e: unknown) => {
@@ -607,29 +515,38 @@ export function HeardHome({
   const settingsPart: SettingsPart | null = (part !== "mics" ? part : null) ?? (settings && settings !== "open" ? settings : null);
   const settingsOpen = (part !== null && part !== "mics") || settings !== null;
 
+  const pendingMics = (mics?.mics ?? []).filter((m) => m.state === "pending");
+  const status = (
+    <StatusLine
+      now={at}
+      state={listening ? "listening" : phone.kind === "starting" ? "starting" : "idle"}
+      src={srcName || micSummary(mics, thisName, browserOk).name}
+      since={since}
+      last={d?.interim?.text || d?.captions[d.captions.length - 1]?.text || ""}
+      guide={listening ? "" : micGuide({ data: mics, browserOk, thisId, preview })}
+      folded={!stageOpen}
+      pending={pendingMics}
+      asks={stageOpen ? [] : s.asks}
+      busy={busy ?? micBusy}
+      note={<PhoneMicNote s={phone} onTakeover={() => phoneMic.takeover()} onCancel={() => phoneMic.stop()} onRetry={() => void phoneMic.start()} />}
+      onMics={() => setMicsOpen(true)}
+      onListen={listen}
+      onApprove={approve}
+      onAcceptMeeting={(id) => void act.acceptMeeting(id)}
+      onDismissMeeting={(id) => void act.dismissMeeting(id)}
+    />
+  );
+  const runs = todayRuns(s.runs, at);
   return (
     <>
-      <HeardRestBody
+      <PaperBody
         now={at}
-        s={s}
-        listening={listening}
-        phone={phone}
-        guide={micGuide({ data: mics, browserOk, thisId, preview })}
-        micSlot={
-          <MicList
-            data={mics}
-            now={at}
-            thisId={thisId}
-            thisName={thisName}
-            browserOk={browserOk}
-            busy={micBusy}
-            onPick={pick}
-            onAuto={auto}
-            onApprove={approve}
-            onConnect={() => setConnectOpen(true)}
-          />
-        }
+        date={day}
+        status={status}
+        talks={s.talks}
+        runs={runs}
         tags={tags}
+        discarded={discarded}
         justId={justId}
         justSlot={
           demo === "ended" ? (
@@ -645,14 +562,37 @@ export function HeardHome({
             <JustNow key={justId} talkId={justId} projects={ended?.projects ?? []} onError={err} onClose={() => setJustClosed(justId)} />
           ) : null
         }
+        picks={picks.picks}
+        pickBusy={picks.busy}
+        pickAct={picks.act}
+        undoBusy={undoBusy}
+        onUndo={(id) => void cmd.undo(id)}
         talksError={talksError}
-        preview={preview}
-        onListen={listen}
+        onReload={() => setReload((k) => k + 1)}
+        empty={<EmptyDay browserOk={browserOk || preview} onListen={listen} onConnect={() => setConnectOpen(true)} />}
+        onMics={() => setMicsOpen(true)}
         onSettings={() => setSettings("open")}
-        onTakeover={() => phoneMic.takeover()}
-        onCancelMic={() => phoneMic.stop()}
-        onRetryMic={() => void phoneMic.start()}
-        onReloadTalks={() => setReload((k) => k + 1)}
+      />
+      <MicSheet
+        open={micsOpen}
+        onClose={() => setMicsOpen(false)}
+        data={mics}
+        now={at}
+        thisId={thisId}
+        thisName={thisName}
+        browserOk={browserOk}
+        busy={micBusy}
+        onPick={pick}
+        onAuto={auto}
+        onApprove={approve}
+        onConnect={() => {
+          setMicsOpen(false);
+          setConnectOpen(true);
+        }}
+        onSettings={() => {
+          setMicsOpen(false);
+          setSettings("open");
+        }}
       />
       {stageOpen && (
         <LiveStage
@@ -729,12 +669,17 @@ export function HeardScreen({ path, now, onError }: { path: string[]; now: numbe
     };
   }, [talkKey]);
 
+  const hash = typeof location === "undefined" ? "" : location.hash;
   if (screen.kind === "talk") {
-    // 대화 지면이 바뀌면(다른 번호) 처음부터
-    return <TalkPage key={screen.id} id={screen.id} onError={onError} />;
+    // 대화 지면이 바뀌면(다른 번호) 처음부터. ?seg=<문장> 이면 그 문장이 든 구간을 펼친다(근거 번호·찾은 곳에서)
+    const seg = Number(new URLSearchParams(hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "").get("seg") ?? "");
+    return <TalkPage key={`${screen.id}:${seg}`} id={screen.id} focus={Number.isInteger(seg) && seg > 0 ? seg : null} onError={onError} />;
   }
   if (screen.kind === "all") return <PastTalks date={null} talkKey={talkKey} onError={onError} />;
-  if (screen.kind === "day" && screen.date) return <PastTalks key={screen.date} date={screen.date} talkKey={talkKey} onError={onError} />;
+  if (screen.kind === "day" && screen.date) return <DayPaper key={screen.date} date={screen.date} now={now} talkKey={talkKey} onError={onError} />;
+  if (screen.kind === "picks") return <PicksPage day={kstToday(now)} onError={onError} />;
+  if (screen.kind === "ask") return <AskPage key={hash} hash={hash} onError={onError} />;
+  if (screen.kind === "week") return <WeekPage key={hash} hash={hash} onError={onError} />;
   const pane = screen.kind === "pane" ? screen.pane : null;
   return <HeardHome now={now} g2={g2} talkKey={talkKey} forceLive={pane === "live"} part={pane && pane !== "live" ? pane : null} onError={onError} />;
 }
