@@ -89,6 +89,19 @@ describe("videos API", () => {
     expect(audits).toContain("videos.write");
   });
 
+  it("안 된 일 「취소」: 목록에서 빠지고(감사 로그), 다시 지우면 404", async () => {
+    const { app, audits, vb } = make();
+    const ok = await app.request("/videos/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "https://www.youtube.com/watch?v=abcDEF12345" }) });
+    expect(ok.status).toBe(202);
+    for (let i = 0; i < 100 && vb.jobList().find((j) => j.videoId === "abcDEF12345")?.status !== "failed"; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(vb.jobList().find((j) => j.videoId === "abcDEF12345")?.status).toBe("failed");
+    const del = await app.request("/videos/jobs/abcDEF12345", { method: "DELETE" });
+    expect(del.status).toBe(200);
+    expect(vb.jobList().some((j) => j.videoId === "abcDEF12345")).toBe(false);
+    expect(audits).toContain("videos.write.dismissed");
+    expect((await app.request("/videos/jobs/abcDEF12345", { method: "DELETE" })).status).toBe(404);
+  });
+
   it("영상 → 글(O-61): 유튜브 밖 주소도 202(u- 열쇠·주소), 썸네일은 받아 둔 주소가 없으면 404", async () => {
     const { app, vb, fetched } = make();
     const post = (body: unknown) => app.request("/videos/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

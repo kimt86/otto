@@ -221,6 +221,15 @@ function Jobs({ jobs, rows, onChanged, onError }: { jobs: VideoJob[]; rows: Vide
       onChanged();
     }
   };
+  const dismiss = async (j: VideoJob) => {
+    try {
+      await api.videoDismiss(j.videoId);
+    } catch (e) {
+      onError(e);
+    } finally {
+      onChanged();
+    }
+  };
   const t = useT();
   return (
     <Chapter small title={t("tools.jobsTitle")} meta={[activeJobs(jobs).length ? t("tools.jobsActive", { count: activeJobs(jobs).length }) : "", jobs.some((j) => j.status === "failed") ? t("tools.jobsFailed", { count: jobs.filter((j) => j.status === "failed").length }) : ""].filter(Boolean).join(" · ")} className="yt-jobs">
@@ -237,7 +246,7 @@ function Jobs({ jobs, rows, onChanged, onError }: { jobs: VideoJob[]; rows: Vide
                 {j.status === "failed" ? <span className="t-seal">{t("tools.failedPrefix")}{j.error}</span> : [j.channel, j.status === "queued" ? t("tools.queued") : j.step || t("tools.making"), MODE_LABEL[j.mode]].filter(Boolean).join(" · ")}
               </span>
             </span>
-            <span className="yt-line__act">{j.status === "failed" ? <WordLink label={t("tools.retry")} seal onClick={() => void retry(j)} /> : <span className="t-caption yt-line__state">{j.status === "running" ? t("tools.making") : t("tools.inLine")}</span>}</span>
+            <span className="yt-line__act">{j.status === "failed" ? <WordLinks items={[{ label: t("tools.retry"), seal: true, onClick: () => void retry(j) }, { label: t("tools.dismiss"), onClick: () => void dismiss(j) }]} /> : <span className="t-caption yt-line__state">{j.status === "running" ? t("tools.making") : t("tools.inLine")}</span>}</span>
           </li>
         ))}
       </ul>

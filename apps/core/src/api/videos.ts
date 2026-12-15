@@ -57,6 +57,15 @@ export function videoRoutes(vb: VideoBlog, thumbFetch: ThumbFetch = fetchThumb):
     return c.json(r, 202);
   });
 
+  /** 「취소」: 안 된 일·차례인 일을 목록에서 뺀다(만드는 중이면 409) */
+  app.delete("/videos/jobs/:id", (c) => {
+    const id = c.req.param("id");
+    if (!id || id.length > 300) return c.json({ error: "bad_request" }, 400);
+    const r = vb.dismiss(id);
+    if (!r.ok) return c.json({ ...r, message: r.error === "running" ? t("coreApi.videoBusy") : t("coreApi.videoNotListed") }, r.error === "running" ? 409 : 404);
+    return c.json(r);
+  });
+
   /** 「링크로 글 만들기」(O-39 → O-61 영상 → 글): 아무 영상 주소(유튜브는 ID 도) 하나 → 받아 둔 목록 밖이어도 글로. 누름 = 승인 */
   app.post("/videos/link", async (c) => {
     const b = LinkBody.safeParse(await c.req.json().catch(() => null));

@@ -64,6 +64,7 @@ export default {
   queued: "Waiting in line",
   making: "Writing",
   inLine: "Queued",
+  dismiss: "Cancel",
   retry: "Retry",
   newTitle: "New from channels",
   reload: "Reload",

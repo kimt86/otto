@@ -1402,6 +1402,7 @@ export const api = {
   memory: () => call<MemoryData>("/api/memory"),
   videos: () => call<VideosData>("/api/videos"),
   videosRefresh: (channel?: string) => call<{ ok: true; channels: VideoChannelStatus[] }>(`/api/videos/refresh${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`, { method: "POST" }),
+  videoDismiss: (id: string) => call<{ ok: true }>(`/api/videos/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   videoWrite: (id: string) => call<{ ok: true; job: VideoJob }>(`/api/videos/${encodeURIComponent(id)}/write`, { method: "POST" }),
   /** 링크로 글 만들기(O-39 → O-61): 아무 영상 주소 하나 → 받아 둔 목록 밖이어도 글로 */
   videoLink: (text: string, mode?: VideoMode) => call<{ ok: true; job: VideoJob }>("/api/videos/link", { method: "POST", body: JSON.stringify({ text, ...(mode ? { mode } : {}) }) }),

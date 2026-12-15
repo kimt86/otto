@@ -448,6 +448,18 @@ export class VideoBlog {
     return { ok: true, job };
   }
 
+  /** 「취소」: 안 된 일·아직 차례인 일을 목록에서 뺀다(만드는 중인 일은 못 뺀다). 받아 둔 채널 영상이면 다시 「새 영상」에 나온다 */
+  dismiss(videoId: string, actor = "user"): { ok: true } | { ok: false; error: "not_found" | "running" } {
+    const job = this.jobs.find((j) => j.videoId === videoId);
+    if (!job) return { ok: false, error: "not_found" };
+    if (job.status === "running") return { ok: false, error: "running" };
+    this.jobs = this.jobs.filter((j) => j !== job);
+    this.saveJobs();
+    this.d.audit(actor, "videos.write.dismissed", videoId, { title: job.title, status: job.status });
+    this.d.notify({ kind: "job", videoId, status: "dismissed" });
+    return { ok: true };
+  }
+
   private saveJobs(): void {
     writeJson(this.jobsFile, this.jobs);
   }

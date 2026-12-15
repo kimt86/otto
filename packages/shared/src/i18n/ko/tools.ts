@@ -71,6 +71,7 @@ export default {
   queued: "차례 기다림",
   making: "만드는 중",
   inLine: "차례",
+  dismiss: "취소",
   retry: "다시",
   // 채널 새 영상
   newTitle: "채널 새 영상",
