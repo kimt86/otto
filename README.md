@@ -32,7 +32,7 @@ All screenshots show the English UI on a test instance filled with generated dem
 | **Today** | One screen with the plan ladder (year/month/week goals as one-line rows, today's todos expanded). It also shows a project board, today's calendar and a morning-briefing / evening-wrap-up strip that changes with the time of day. |
 | **Plan** | OTTO interviews you to draft a life plan, then year → month → week goals. Progress counts itself from records when it can be counted (spending, income, workouts, reading, meals, todos) and falls back to a checkbox when it cannot. Weekly and monthly reviews are conversations. |
 | **Records** | Diary, ledger, meals, workouts, body, reading, travel, notes, photos and user-defined record apps, all in a local SQLite database. |
-| **Workshop** | Remote control for Claude Code sessions on any of my machines: live terminal (xterm.js), approvals, model/effort switching, new sessions, file viewer. You can also hand a task to a project from the phone. |
+| **Workshop** | Remote control for Claude Code sessions on any of my machines: live terminal (xterm.js), approvals, model/effort switching, new sessions, file viewer. You can also hand a task to a project from the phone. Other coding agents (Antigravity, Gemini, Codex, OpenCode, Grok, Cursor) start from the same sheet and are driven through a screen view; see the [agent setup guide](docs/guides/agents.md). |
 | **Heard** | Any microphone (phone, laptop browser, external mic, or smart glasses) becomes one "mic source". OTTO gives live captions, live translation, conversation summaries, meeting notes, live hints and spoken commands that it detects and runs. |
 | **Glasses** | A plugin for Even Realities G2 smart glasses shows a heads-up display with captions, hints, the next calendar item and command results. |
 | **Assistant** | A chat agent that has tools over all of the above: todos, plan, records, calendar, Gmail/Drive, projects and code sessions. Write actions show a confirmation card and can be undone. It also exposes an MCP server, so other agents can use OTTO's tools. |
@@ -121,11 +121,11 @@ OTTO is turning from a one-person app into something anyone can self-host. The p
 1. **Pluggable brain.** Done: Claude, OpenAI-compatible APIs (Grok and others), and CLI agents.
 2. **In-app setup and English UI.** Done: a first-run wizard with language choice and built-in login (passkey or password), so you configure everything in the app instead of in config files. English and Korean are both supported: the UI and OTTO's own messages follow the chosen language, and OTTO answers in that language. Still Korean: the prompts sent to the model (an instruction to answer in English is appended), the voice-command grammar (spoken commands are parsed as Korean), the daily-question bank, and the public legal pages.
 3. **One-line install.** A Docker image plus `docker compose up`, on a Mac, a Linux server or a NAS.
-4. **Any coding agent in the Workshop.** Adapters for Codex, Gemini, Grok and other CLIs on top of the existing PTY relay.
+4. **Any coding agent in the Workshop.** Started: pick Antigravity, Gemini, Codex, OpenCode, Grok or Cursor when you open a new session, and drive it through a screen view ([guide](docs/guides/agents.md)). Next: conversation view and approval cards for those agents.
 
 ## Running it
 
-OTTO is wired to one person's machines and accounts. It is meant to be read, not installed as is. To run the tests:
+OTTO is wired to one person's machines and accounts. It is meant to be read, not installed as is. To set up coding agents (Claude Code, Antigravity, Codex and others) on a Mac running the relay, see [docs/guides/agents.md](docs/guides/agents.md). To run the tests:
 
 ```sh
 pnpm install

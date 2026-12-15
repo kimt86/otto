@@ -492,3 +492,11 @@
 - 처음 켤 때 Claude 가 이 컴퓨터를 계정의 신뢰 기기로 등록하고 메일을 보낸다.
 - 함정: 11-12 에 띄운 2.1.322 세션 셋은 `/remote-control requires a claude.ai subscription. Run /login` 으로 거절했다(11-14 이후에 띄운 2.1.325+ 는 켜짐). 까닭은 옛 로그인 정보로 본다(가설). 감시는 거절을 보면 그 프로세스에는 더 치지 않는다.
 - 확인: 세 세션을 2.1.347 로 다시 띄우니(/exit → claude --resume) 모두 켜졌다.
+
+## 2026-12-15 다른 회사 에이전트(O-55)
+- relay hello caps 는 20 에서 멈춘다(옛 core 가 21 이상이면 hello 를 거절). 새 기능은 core welcome caps(`agents`) + relay 가 보내는 첫 소식(`agents.report`)으로 표지를 붙인다. 새 core 는 40 까지 받는다.
+- herdr `agent.start` 는 바로(launch_pending) 돌아온다. 0.46초 뒤 pane.get 의 agent 는 null, 3.6초 뒤 「agy」로 잡혔다 — 첫 요청 전에 `agent.get` 의 agent=kind·interactive_ready 를 기다린다.
+- agy 신뢰 창이 떠 있어도 herdr agent_status 가 idle 일 때가 있었다(2번 중 1번, 다른 한 번은 blocked). 상태만 믿지 말고 화면 꼴(`agentAsks`)도 본다.
+- agy 신뢰 창: 「> Yes, I trust this folder / No, exit」, down·enter 로 No → agy 가 끝나고 칸이 셸로 돌아온다. 새 워크스페이스로 열렸으면 그 워크스페이스만 닫는다.
+- 함정: 화면 보기가 `shell-view.tsx` 의 termTheme 을 가져오자 xterm 이 첫 묶음에 들어가 2.53MB 가 되어 PWA 미리 받기(2MiB)에서 빠졌다(build.test 실패). 색판을 `term-palette.ts` 로 뗐다.
+- 살피기 시험은 HOME 을 꼭 넘긴다 — PATH 만 넘기면 claude·agy 가 로그인 안 된 것으로 읽혔다(설정 파일을 못 찾음).

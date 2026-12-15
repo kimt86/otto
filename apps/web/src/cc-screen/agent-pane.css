@@ -86,3 +86,9 @@
   margin: 0;
 }
 
+/* 폰: 화면을 줄여 키 단추가 첫 화면 가까이 오게(아래 책상 자리에 가리지 않게) */
+@media (max-width: 599px) {
+  .agent-screen {
+    height: 44vh;
+  }
+}

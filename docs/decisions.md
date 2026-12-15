@@ -588,3 +588,23 @@
 - 알아 둘 것: 사용자가 일부러 끊어도 다시 켜진다. 끄려면 목록에서 그 프로젝트를 빼고 relay 를 다시 켠다.
 - 되돌리기: config 에서 `remoteControlProjects` 를 지우고 relay 재시작, 또는 revert.
 - 제미나이 사용량(O-53)의 초기화 때를 펼치지 않아도 보이게 했다(세 자리 모두, 「초기화 12:01 · 일 7:00」).
+
+## O-55 다른 회사 코딩 에이전트 · 설정 「에이전트·계정」 (2026-12-15 사용자)
+- 계기: 「우리 설정에 계정 관리 기능 넣어줘. 클로드, 제미나이,.. 등등 세팅하는 가이드도 넣어줘. 레포가 공개되어있으니 다른 사람도 쉽게 쓸수있게 배려하자. 그리고 세션을 내가 원하는 회사껄로 띄울수있게해줘. 예를들어 난 어떤 프로젝트에서 안티그래비티 세션을 띄우고싶어.」 O-51 정한 것 3·4 의 첫 구현.
+- 정한 것 1 — 에이전트 표 하나(`packages/shared/src/agents.ts`): Claude Code·Antigravity CLI·Gemini CLI·Codex CLI·OpenCode·Grok Build·Cursor Agent. 칸: herdr kind·실행 파일·판 인자·로그인 확인·설치/로그인/확인 명령·API 키 변수·공식 문서·OTTO 에서 되는 것. 명령은 공식 문서(또는 이 맥 `--help`)로 확인한 것만, 출처는 주석. 확인 못 한 칸은 null → 앱은 「공식 문서 보기」만.
+- 정한 것 2 — 살피기는 relay(켤 때·6시간마다·설정의 「다시 살피기」). PATH + `~/.local/bin` + `/opt/homebrew/bin`. 셸 없이 execFile, stdin 닫음, 시간 제한 15·20초.
+- 정한 것 3 — Claude 길은 그대로. 다른 에이전트는 따로: herdr 칸 소식은 `agents.panes`(HerdrPane 에 칸을 더하지 않음 — Claude 세션 논리가 다른 칸을 보지 않게), 새 세션은 `session.start.agent`(없거나 claude 면 바이트 그대로), 화면 보기는 `agent.screen/keys/text/close`.
+- 정한 것 4 — 판 맞춤: relay hello caps 는 늘리지 않는다(옛 core 상한 20, 이미 20). core 가 welcome 에 `agents` 를 알리면 relay 가 `agents.report` 를 보내고, core 는 그 연결에 가상 표지(CAP_AGENTS)를 붙여 그때만 agent 명령을 보낸다. 새 core 는 hello caps 를 40 까지 받는다(다음 relay 가 caps 를 늘릴 때를 위해).
+- 정한 것 5 — 웹: 설정 「에이전트·계정」 묶음(계정·사용량 앞), 에이전트마다 한 줄. Claude Code 줄이 계정·사용량을, Antigravity 줄이 Google 구독 한도(O-53)를 품는다(옛 「Claude 계정」「사용량」「제미나이」 줄은 거기로 옮김, 옛 주소 #/settings/account·usage 는 Claude Code 줄을 연다). 새 세션 시트에 에이전트 고르기, 화면 보기 #/workshop/agent/<맥>/<칸>, 세션 목록에 「다른 에이전트」 장.
+- 기본값으로 정한 것(스펙이 열어 둔 것):
+  - 로그인 확인: claude = `claude auth status --json` 의 loggedIn 만(메일은 읽지 않고 보내지 않음), agy = `agy login --status` 끝 코드(스펙의 `agy usage --json` 대신 — 로그인 전용이고 가볍다), codex = `codex login status` 끝 코드, 나머지 = 「모름」(판만 보이고 고를 수 있음).
+  - 고를 수 있는 것: 설치됨 + 로그인이 「필요」 아님(「모름」은 허용). core 도 같은 규칙으로 막는다.
+  - 첫 요청: herdr 가 에이전트를 알아보고(agent.get agent=kind·interactive_ready) 1.5초 더 보아 묶인 상태(blocked)거나 화면이 고르기 창 꼴(「Do you trust」「↑/↓」「(y/n)」…)이면 보내지 않고 메모. 끝내 알아보지 못해도 보내지 않는다(탭은 둔다).
+  - 묶인 상태(blocked)에서는 글 보내기를 거절(키만) — 글이 고르기 창에 들어가지 않게.
+  - 키 허용 목록: enter·esc·up·down·left·right·tab·backspace(send_keys), 0~9·y·n·space(send_text). 한 번에 8개까지, 글 2만 자까지.
+  - 닫기: 탭에 칸이 하나면 탭을, 아니면 그 칸만. Claude 칸은 이 길로 닫지 않는다(relay 가 거절).
+  - 칸 목록은 core 메모리에만(DB 아님), 살핀 값은 kv `agents.probe:<맥>`.
+  - Grok 이름은 「Grok Build」(xAI 공식 이름). Cursor 는 설치·로그인 명령을 null(문서가 docs.grok.com 으로 넘어가 확인 못 함).
+  - 터미널 색판을 `term-palette.ts` 로 뗌(화면 보기가 xterm 묶음을 끌어오면 첫 묶음이 PWA 한도 2MiB 를 넘음).
+- Remote Control(O-54)은 Claude 만 그대로. agy `--remote-control` 은 남은 일.
+- 되돌리기: revert 세 커밋. 저장 자료는 kv `agents.probe:*` 뿐이고 옛 코드는 읽지 않는다. relay·core 어느 쪽만 되돌려도 서로 깨지지 않는다(caps 로 감쌈).
