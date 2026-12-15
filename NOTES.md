@@ -506,7 +506,7 @@
 - 함정: 웹훅(Realtime audio bytes)은 Omi 서버가 보낸다 — 앱 설정 「x초」 기본 5(backend utils/webhooks.py get_audio_bytes_webhook_seconds). 지연이 커서 쓰지 않음.
 - 다리는 G2Service.acceptVirtual 에 EventEmitter 가상 소켓을 넣는다 — service 는 on("message")·once("otto:ready")·send·close·readyState·OPEN 만 쓴다. service 가 이 꼴 밖의 ws 메서드를 쓰기 시작하면 omi.test 가 깨진다.
 - 함정: 문서의 「Settings → Developer Settings → Transcription」은 옛 길. 지금 앱(main)은 설정 › 녹음 및 음성 변환 › 음성 변환 › 클라우드 제공자 › 제공업체 Custom › WebSocket URL(wss:// 만). 머리(headers) 칸은 화면에 없고 고급 › 요청 구성 JSON 에만 → 토큰을 경로에 넣는다(/omi/stt/<토큰>). 앱이 Uri.replace(queryParameters) 로 language 를 붙여 ?token= 이 지워질 수 있다(가설).
-- 실기기 지연: 아직 안 잼(N0).
+- 실기기 첫 연결(2026-12-15 11:19 KST, data/g2/log.jsonl omi-wearable): 연결·Soniox·대화(356)·요점(notes)·recap·situation 까지 돌았다. 확정 자막 13줄, lagMs(OTTO 가 소리를 받은 때 → 자막) 중앙값 851ms·최소 77·최대 1322. 기기 → 앱 → OTTO 구간은 이 값에 없다(앱이 녹음 시각을 보내지 않음 — 다리가 받은 시각으로 매김). 프레임은 20ms(61초에 3050개). 소리 끊김 4번(17.3·3.8·11.2·28.1초) — 가설: 앱이 조용할 때 안 보내거나 BLE 끊김. 「녹음 끊김」 알림은 없었다.
 ## 2026-12-15 ACP 에이전트(O-58)
 - agy 1.5.30 `agy acp` 실측(빈 폴더, 요청 2번 + session/load 1번): initialize 에 load·resume·close·list, session/new 가 모델 20개·모드 넷(default·accept-edits·auto·plan)·configOptions 를 준다. 정리한 모양은 `apps/relay/src/fixtures/acp-agy.fixture.ts`.
 - agy 는 살아 있는 차례에 `user_message_chunk` 를 돌려주지 않는다(load 때만). 내 요청 칸은 relay 가 보낼 때 직접 만든다.
