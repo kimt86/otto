@@ -32,6 +32,18 @@ export const LOUD_MIN = envNum("OTTO_G2_LOUD_MIN", LOUD_MIN_DEFAULT);
 /** 큰 소리가 이보다 짧은 덩어리는 버린다(헛기침·잡음) — OTTO_G2_MIN_LOUD_MS */
 export const MIN_LOUD_MS = envNum("OTTO_G2_MIN_LOUD_MS", MIN_LOUD_MS_DEFAULT);
 
+/** 기준을 기기마다 다르게(없는 칸은 기본값). floor: 켤 때의 주변 소음 짐작 */
+export interface GateOptions {
+  loudRatio?: number;
+  loudMin?: number;
+  floor?: number;
+}
+/**
+ * Omi: 안경보다 소리가 훨씬 작다(2026-12-15 하루 녹음 86분 실측 — 조용할 때 60~75, 작은 말은 500 을 잘 못 넘음).
+ * 같은 녹음을 다시 돌려 Silero 말 구간(73초)과 맞대 보니 500·1.6배는 13.3초를 놓치고 250·1.8배는 0.8초. 보내는 소리는 37.7 → 45.3분.
+ */
+export const OMI_GATE: GateOptions = { loudMin: 250, loudRatio: 1.8, floor: 100 };
+
 export interface Chunk {
   /** 덩어리 번호(같은 덩어리의 partial·final 은 같은 번호) */
   id: number;
@@ -57,15 +69,16 @@ export class Segmenter {
   private readonly minLoudMs: number;
 
   /** 기본은 위의 HANG_MS·MAX_MS·LOUD_RATIO·LOUD_MIN·MIN_LOUD_MS. 설정 비교(되돌려 듣기)용으로 바꿀 수 있다. */
-  constructor(o: { hangMs?: number; maxMs?: number; loudRatio?: number; loudMin?: number; minLoudMs?: number } = {}) {
+  constructor(o: { hangMs?: number; maxMs?: number; loudRatio?: number; loudMin?: number; minLoudMs?: number; floor?: number } = {}) {
     this.hangMs = o.hangMs ?? HANG_MS;
     this.maxMs = o.maxMs ?? MAX_MS;
     this.loudRatio = o.loudRatio ?? LOUD_RATIO;
     this.loudMin = o.loudMin ?? LOUD_MIN;
     this.minLoudMs = o.minLoudMs ?? MIN_LOUD_MS;
+    this.floor = o.floor ?? 500;
   }
 
-  private floor = 500;
+  private floor: number;
   private carry: Int16Array = new Int16Array(0);
   private carryAt = 0;
   private buf: Int16Array[] = [];

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanText, LOUD_MIN, LOUD_RATIO, MIN_LOUD_MS, normalize, RATE, Segmenter, wav } from "./segmenter.ts";
+import { cleanText, LOUD_MIN, LOUD_RATIO, MIN_LOUD_MS, normalize, OMI_GATE, RATE, Segmenter, wav } from "./segmenter.ts";
 
 const T0 = Date.parse("2026-10-19T04:00:00.000Z");
 /** ms 길이, 크기 amp 의 소리(사인파) */
@@ -24,6 +24,13 @@ describe("말 덩어리 나누기", () => {
     expect(finals[0]!.pcm.length / RATE).toBeCloseTo(3.4, 1);
     expect(finals[0]!.loudMs).toBe(3200);
     expect(s.push(tone(10, 400), T0 + 6700)).toEqual([]);
+  });
+
+  it("Omi 기준: 조용한 곳(70)의 작은 말(350)을 말로 본다 — 안경 기본 기준은 버린다", () => {
+    const feed = (s: Segmenter) => [...s.push(tone(1000, 70), T0), ...s.push(tone(800, 350), T0 + 1000), ...s.push(tone(1500, 70), T0 + 1800)].filter((c) => c.final);
+    expect(feed(new Segmenter(OMI_GATE))).toHaveLength(1);
+    expect(feed(new Segmenter())).toHaveLength(0);
+    expect(new Segmenter(OMI_GATE).push(tone(3000, 70), T0)).toEqual([]);
   });
 
   it("15초가 넘으면 끊어서 확정하고, 너무 짧은 소리는 버린다", () => {

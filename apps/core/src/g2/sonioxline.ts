@@ -16,7 +16,7 @@
 import type { Caption } from "./captions.ts";
 import { HighPass } from "./filter.ts";
 import { AudioRing } from "./rolling.ts";
-import { RATE, Segmenter } from "./segmenter.ts";
+import { RATE, Segmenter, type GateOptions } from "./segmenter.ts";
 import type { Region } from "./silero.ts";
 import { isTranslationToken, mainSpeaker, speakerText, TokenAssembler, tokensText, type Sentence, type SonioxError, type SonioxToken } from "./soniox.ts";
 import { VadShadow, type ShadowEvent } from "./vadshadow.ts";
@@ -119,7 +119,7 @@ export interface LineLike {
 }
 
 export class SonioxLine {
-  private readonly seg = new Segmenter();
+  private readonly seg: Segmenter;
   private readonly hp = new HighPass(150);
   private readonly ring = new AudioRing();
   /**
@@ -150,7 +150,8 @@ export class SonioxLine {
   private readonly vadActive: boolean;
   private readonly shadow: VadShadow | null;
 
-  constructor(factory: SttFactory, fallback: LineLike | null, hooks: SonioxLineHooks, opts: { now?: () => number; vad?: VadOptions } = {}) {
+  constructor(factory: SttFactory, fallback: LineLike | null, hooks: SonioxLineHooks, opts: { now?: () => number; vad?: VadOptions; gate?: GateOptions } = {}) {
+    this.seg = new Segmenter(opts.gate);
     this.factory = factory;
     this.fallback = fallback;
     this.hooks = hooks;

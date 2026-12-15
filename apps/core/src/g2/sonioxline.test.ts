@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Caption } from "./captions.ts";
+import { OMI_GATE } from "./segmenter.ts";
 import type { Region } from "./silero.ts";
 import { SonioxLine, type SttCallbacks, type SttStream, type VadStream } from "./sonioxline.ts";
 import type { ShadowEvent } from "./vadshadow.ts";
@@ -42,6 +43,16 @@ async function feed(line: SonioxLine, t: { at: number }, pcm: Int16Array) {
 }
 
 describe("Soniox 자막 줄(말할 때만 연결)", () => {
+  it("기기별 기준(gate): 작은 말은 Omi 기준에서만 연결을 연다", async () => {
+    const soft = Int16Array.from({ length: RATE }, (_, i) => Math.round(500 * Math.sin(i / 3)));
+    for (const [gate, opened] of [[undefined, 0], [OMI_GATE, 1]] as const) {
+      const streams: FakeStream[] = [];
+      const line = new SonioxLine((cb) => (streams.push(new FakeStream(cb)), streams.at(-1)!), null, { emit: () => {} }, gate ? { gate } : {});
+      await feed(line, { at: 1_000_000 }, soft);
+      expect(streams).toHaveLength(opened);
+    }
+  });
+
   it("조용하면 연결하지 않는다", async () => {
     const streams: FakeStream[] = [];
     const line = new SonioxLine((cb) => (streams.push(new FakeStream(cb)), streams.at(-1)!), null, { emit: () => {} });

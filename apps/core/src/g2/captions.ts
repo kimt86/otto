@@ -12,7 +12,7 @@ import { HighPass } from "./filter.ts";
 import { RollingLine } from "./rolling.ts";
 import { SonioxLine, type SonioxDraft, type SttFactory, type VadOptions } from "./sonioxline.ts";
 import type { ShadowEvent } from "./vadshadow.ts";
-import { cleanText, normalize, RATE, Segmenter, wav, type Chunk } from "./segmenter.ts";
+import { cleanText, normalize, RATE, Segmenter, wav, type Chunk, type GateOptions } from "./segmenter.ts";
 
 export interface Caption {
   /** 같은 말 덩어리의 중간·확정 자막은 같은 번호 */
@@ -285,6 +285,8 @@ export interface CaptionsOptions {
   log?: (m: string) => void;
   /** Silero 말소리 판별(sonioxline.ts) — 없으면 소리 크기로만 */
   vad?: VadOptions;
+  /** 「말인지」 기준을 기기마다 다르게(segmenter.ts) — 없으면 기본 */
+  gate?: (deviceId: string) => GateOptions | undefined;
   /** 판단만 기록하는 모드의 결과 */
   shadow?: (deviceId: string, e: ShadowEvent) => void;
   /** Soniox 번역문(번역을 켠 연결) */
@@ -312,6 +314,7 @@ export class Captions {
       const emit = (c: Caption) => this.emit(deviceId, c);
       const local = rolling ? new RollingLine(rolling, emit) : new Line(this.engines, emit);
       const { usage, shadow, vad, translation } = this.opts;
+      const gate = this.opts.gate?.(deviceId);
       l = this.engines.soniox
         ? new SonioxLine(
             this.engines.soniox,
@@ -323,7 +326,7 @@ export class Captions {
               ...(shadow ? { shadow: (e: ShadowEvent) => shadow(deviceId, e) } : {}),
               ...(translation ? { translation: (d: SonioxDraft) => translation(deviceId, d) } : {}),
             },
-            vad ? { vad } : {},
+            { ...(vad ? { vad } : {}), ...(gate ? { gate } : {}) },
           )
         : local;
       this.lines.set(deviceId, l);

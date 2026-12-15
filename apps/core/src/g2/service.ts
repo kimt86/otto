@@ -30,6 +30,7 @@ import { GROUP_LABEL, groupOf, mergeMinutes, soundRuns, type SoundGroup, type So
 import { ACC_MAX_M, distM, KEEP_MS as LOC_KEEP_MS, parseLoc, placeKey, stays, type LocPoint } from "./places.ts";
 import type { KakaoLocal, PlaceName } from "./kakao.ts";
 import { pluginShows } from "./schedule.ts";
+import { OMI_GATE } from "./segmenter.ts";
 import type { SonioxDraft, VadOptions } from "./sonioxline.ts";
 import type { ShadowEvent } from "./vadshadow.ts";
 import { AudioTally, Coverage, decodeFrame, pairCode, pcmMs, type Gap } from "./stream.ts";
@@ -456,6 +457,8 @@ export class G2Service {
             this.todayDirty = true;
           },
           log: (m) => console.log(`[otto-core] ${m}`),
+          // Omi 는 소리가 작아 기준을 낮춘다(segmenter.ts OMI_GATE)
+          gate: (d) => (d === OMI_MIC_ID ? OMI_GATE : undefined),
           ...(deps.vad ? { vad: deps.vad, shadow: (d: string, e: ShadowEvent) => this.shadow(d, e) } : {}),
           // Soniox 번역문(번역을 켠 연결) — 자막과 따로 온다
           translation: (d: string, t: SonioxDraft) => {
