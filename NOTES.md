@@ -543,3 +543,15 @@
 - 비서는 이미 WebSearch·WebFetch 를 쓴다(agent/tool-gate.ts WEB_TOOLS). 새로 붙인 것은 reach 묶음(reach_read = `agent-reach read <링크>`, ~/.local/bin/agent-reach 1.6.1). agent-reach 출력은 JSON 한 줄(ok·items[title,url,author,published_at,text]·error{code,hint}), 실패해도 표준 출력에 JSON 이 온다(끝 코드 ≠ 0).
 - 함정: 도구 묶음을 더하면 OttoLine promptHash 가 바뀐다(소식 줄 교대가 한 번 날 수 있음).
 - 보고 턴(kind report)을 공유 답에 썼다 — 저장·푸시 길이 이미 있다. SILENT 로 답하면 저장 안 되므로 지시문에 「SILENT 금지」.
+
+## 2026-12-15 영상 → 글(O-61)
+- 함정: video 모드가 부르는 vendor/claude-video/scripts/watch.py 는 저장소에 없다(커밋된 적 없음) — video 모드는 늘 VideoError → 자막으로 물러선다. 그래서 유튜브 밖 영상은 처음부터 자막·받아쓰기 길만 쓴다(service.ts make() other).
+- 함정: yt-dlp 2026.08.19 로 vimeo.com/<id> 는 「The web client only works when logged-in」 오류(로그인 쿠키 필요). Dailymotion 은 받는다 — 시험 실행: uploader·extractor_key Dailymotion·thumbnail·subtitles en(vtt 528자)·소리 형식 없어 mp4(약 8.9MB, 87초) 받음.
+- 소리 받기는 -x(ffmpeg 다시 담기)를 쓰지 않는다: launchd PATH 에 ffmpeg 가 없을 수 있고 Soniox 가 m4a·mp4·webm 을 그대로 받는다. 형식 고르기 `bestaudio[ext=m4a]/bestaudio/best[height<=480]/best`.
+- Soniox 파일 받아쓰기는 끝난(completed·error) 받아쓰기만 지울 수 있다 — 30분 시간 초과로 멈추면 Soniox 에 파일·받아쓰기가 남는다(보관 기한 뒤 Soniox 가 지움 — 가설, 문서 확인 안 함).
+- 키는 cfg.listen.sonioxApiKey 를 부를 때마다 읽는다(앱에서 넣은 키도 바로). HTTP 오류 글에서 키 값을 *** 로 가린다.
+- 열쇠 u-<sha256 9자> 는 유튜브 ID 와 같은 꼴(11자) — 유튜브 ID 가 우연히 「u-」+16진 9자이면 링크 영상으로 오인(확률 무시). 판정은 isLinkKey 한 곳.
+
+## 2026-12-15 영상 글 「영상」 쓰는 법이 늘 자막으로 넘어가던 까닭
+- U25 때 apps/core/src/videos 만 옮기고 vendor/claude-video(watch.py — 장면 그림·타임스탬프 자막)를 빠뜨렸다. WATCH_PY 가 없는 파일을 가리켜 video 모드는 매번 VideoError → 자막 쓰기로 넘어감(감사 로그에 note 가 「영상 분석 실패」로 남는 꼴).
+- 고침: 모모 vendor/claude-video 를 그대로 옮김(MIT, 표준 라이브러리만, 바깥 도구 yt-dlp·ffmpeg·ffprobe). 실측: 19초 영상 1개 watchVideo → 그림 19장·자막 265자, 3.8초.
