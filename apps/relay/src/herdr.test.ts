@@ -335,3 +335,15 @@ describe("herdr 워크스페이스 이름 (가짜 herdr, 실제 응답 모양)",
     expect(got[0]!.kind).toBe("pane");
   });
 });
+
+describe("다른 에이전트 칸(O-55)", () => {
+  it("toAgentPane 은 Claude 가 아닌 에이전트만, toPane 은 Claude 만 — 한 칸을 둘이 함께 내지 않는다", async () => {
+    const { toAgentPane } = await import("./herdr.ts");
+    const agy = { agent: "agy", agent_status: "blocked", cwd: "/tmp/x", pane_id: "w2:p1", tab_id: "w2:t1", terminal_title: "◐ agy", workspace_id: "w2" };
+    expect(toAgentPane(agy, new Map([["w2", "scratch"]]))).toEqual({ pane: "w2:p1", tabId: "w2:t1", agent: "agy", status: "blocked", cwd: "/tmp/x", title: "agy", workspace: "scratch" });
+    expect(toPane(agy)).toBeNull();
+    expect(toAgentPane(AGENTS[0]!)).toBeNull();
+    expect(toAgentPane({ agent: null, pane_id: "w2:p2" })).toBeNull();
+    expect(toAgentPane({ agent: "Weird Name", pane_id: "w2:p3" })).toBeNull();
+  });
+});

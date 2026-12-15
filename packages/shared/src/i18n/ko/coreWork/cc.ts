@@ -221,4 +221,12 @@ export default {
   // demo-relay.ts — 미리 보기 가짜 relay
   ccDemoCannot: "미리 보기에서는 할 수 없어요",
   ccDemoReply: "미리 보기라 세션이 실제로 돌지는 않아요. 보낸 말은 여기까지 닿았어요.",
+  // 다른 회사 에이전트(O-55)
+  ccOwAgents: "Claude 가 아닌 에이전트(새 세션·화면 보기)를 다루지 못합니다",
+  ccAgentScreenFailed: "에이전트 화면을 읽지 못했습니다",
+  ccAgentUnknown: "모르는 에이전트입니다: {agent}",
+  ccAgentNotInstalled: "{host} 에 {agent} 가 설치돼 있지 않아요 — 설정 「에이전트·계정」의 설치 안내를 보세요",
+  ccAgentNeedsLogin: "{host} 의 {agent} 에 로그인이 필요해요 — 그 맥의 터미널에서 로그인해 주세요",
+  ccAgentNotStartable: "OTTO 는 아직 {agent} 세션을 띄우지 못해요",
+  ccAgentPaneUnknown: "그 에이전트 칸을 모릅니다(닫혔거나 아직 목록에 없어요)",
 } as const;

@@ -2,11 +2,12 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { EFFORT_LEVELS, MEMO_MAX, MemoName, DOC_PATH_MAX, DOC_RAW_MAX, DOC_READ_MAX, docRawType, Sha256, HostName, isPdfData, isPdfFile, MAX_PROMPT_CHARS, MAX_PROMPT_IMAGES, MAX_SHELL_INPUT, MODEL_FAMILIES, PromptFiles, SETTABLE_MODES, PromptImage, SESSION_ID_RE, SessionName, ShellId, StartCwd } from "@otto/shared";
+import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_TEXT_MAX, EFFORT_LEVELS, MEMO_MAX, MemoName, DOC_PATH_MAX, DOC_RAW_MAX, DOC_READ_MAX, docRawType, Sha256, HostName, isPdfData, isPdfFile, MAX_PROMPT_CHARS, MAX_PROMPT_IMAGES, MAX_SHELL_INPUT, MODEL_FAMILIES, PromptFiles, SETTABLE_MODES, PromptImage, SESSION_ID_RE, SessionName, ShellId, StartCwd } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import { hashToken, newRelayToken, type RelayHub } from "../cc/hub.ts";
 import type { CcService } from "../cc/service.ts";
+import type { AgentService } from "../cc/agents.ts";
 import type { CcSummarizer } from "../cc/summary.ts";
 import type { ShellEvent, ShellService } from "../cc/shell.ts";
 import { SHELL_WS_PATH } from "@otto/shared/shell-wire";
@@ -61,7 +62,10 @@ export function contentDisposition(name: string, download: boolean): string {
 const offset = z.coerce.number().int().nonnegative().optional();
 const TranscriptQuery = z.object({ before: offset, after: offset, limit: z.coerce.number().int().min(1).max(500).default(80) });
 const HostBody = z.object({ name: HostName });
-const StartBody = z.object({ cwd: StartCwd, prompt: z.string().trim().max(MAX_PROMPT_CHARS).optional(), name: z.union([SessionName, z.literal("")]).optional() });
+/** agent(O-55): 없거나 claude 면 원래 Claude 길 그대로 */
+const StartBody = z.object({ cwd: StartCwd, prompt: z.string().trim().max(MAX_PROMPT_CHARS).optional(), name: z.union([SessionName, z.literal("")]).optional(), agent: z.string().regex(AGENT_ID_PATTERN).optional() });
+const AgentKeysBody = z.object({ keys: z.array(z.enum(AGENT_KEYS)).min(1).max(AGENT_KEYS_MAX) });
+const AgentTextBody = z.object({ text: z.string().trim().min(1).max(AGENT_TEXT_MAX) });
 /** label(11-12): 그 종류 중 이 판(「Fable 5.2」). 없으면 그 종류의 첫 줄 */
 const ModelBody = z.object({ family: z.enum(MODEL_FAMILIES), label: z.string().trim().min(1).max(40).optional() });
 /** effort 바꾸기 본문(11-12) */
@@ -79,8 +83,10 @@ export function ccRoutes(deps: {
   hub: RelayHub;
   shells?: ShellService;
   summarizer?: CcSummarizer;
+  /** 다른 회사 에이전트(O-55) */
+  agents?: AgentService;
 }): Hono {
-  const { repo, bus, cc, hub, shells, summarizer } = deps;
+  const { repo, bus, cc, hub, shells, summarizer, agents } = deps;
   const app = new Hono();
 
   // ── OTTO 전용 셸 ── 사용자가 웹에서 맥 zsh 에 직접 명령을 친다(cc/shell.ts)
@@ -526,11 +532,49 @@ export function ccRoutes(deps: {
   app.post("/cc/hosts/:host/sessions", async (c) => {
     const parsed = StartBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "bad_request" }, 400);
+    // 다른 회사 에이전트(O-55): 허용 목록·그 호스트에 설치되고 로그인 필요가 아닌 것만(AgentService.start). Claude 는 아래 원래 길
+    const agent = parsed.data.agent;
+    if (agent && agent !== "claude") {
+      if (!agents) return c.json({ ok: false, message: tr("coreWork.ccAgentUnknown", { agent }) }, 400);
+      const a = await agents.start(c.req.param("host"), parsed.data.cwd, agent, { prompt: parsed.data.prompt || undefined, name: parsed.data.name || undefined }, "me");
+      return a.ok ? c.json({ ok: true, pane: a.pane, sessionId: null, agent: a.agent, ...(a.note ? { note: a.note } : {}) }) : c.json({ ok: false, message: a.error }, a.status);
+    }
     const r = await cc.startSession(c.req.param("host"), parsed.data.cwd, { prompt: parsed.data.prompt || undefined, name: parsed.data.name || undefined }, "me");
     return r.ok ? c.json(r) : c.json({ ok: false, message: r.error }, 409);
   });
 
   app.get("/cc/hosts", (c) => c.json(cc.hosts()));
+
+  // ── 다른 회사 에이전트(O-55) ── 설정 「에이전트·계정」과 작업실의 다른 에이전트 칸. 쓰기는 새 세션과 같은 규칙(사용자가 앱에서 직접, 감사 로그)
+  if (agents) {
+    app.get("/agents", (c) => c.json({ hosts: agents.view(cc.hosts()) }));
+    app.post("/agents/:host/refresh", async (c) => {
+      const r = await agents.refresh(c.req.param("host"));
+      return r.ok ? c.json({ ok: true, hosts: agents.view(cc.hosts()) }) : c.json({ ok: false, message: r.error }, 409);
+    });
+    app.get("/agents/panes", (c) => c.json({ panes: agents.paneList() }));
+    app.get("/agents/panes/:host/:pane/screen", async (c) => {
+      const r = await agents.screen(c.req.param("host"), c.req.param("pane"));
+      if (r.ok) return c.json(r);
+      return c.json({ ok: false, message: r.error }, "status" in r ? r.status : 409);
+    });
+    app.post("/agents/panes/:host/:pane/keys", async (c) => {
+      const parsed = AgentKeysBody.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.json({ error: "bad_request" }, 400);
+      const r = await agents.keys(c.req.param("host"), c.req.param("pane"), parsed.data.keys, "me");
+      return r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.error }, "status" in r ? r.status : 409);
+    });
+    app.post("/agents/panes/:host/:pane/text", async (c) => {
+      const parsed = AgentTextBody.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.json({ error: "bad_request" }, 400);
+      const r = await agents.text(c.req.param("host"), c.req.param("pane"), parsed.data.text, "me");
+      return r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.error }, "status" in r ? r.status : 409);
+    });
+    app.post("/agents/panes/:host/:pane/close", async (c) => {
+      const r = await agents.close(c.req.param("host"), c.req.param("pane"), "me");
+      return r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.error }, "status" in r ? r.status : 409);
+    });
+  }
 
   /** 호스트 추가: 토큰은 이 응답에서 한 번만 보인다(DB 에는 해시만) */
   app.post("/cc/hosts", async (c) => {

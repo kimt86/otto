@@ -378,3 +378,61 @@ describe("새 세션 띄우기", () => {
     await expect(s.start(path.join(root, "nope"))).rejects.toThrow("그 폴더가 없습니다");
   });
 });
+
+describe("새 세션: 다른 회사 에이전트(O-55)", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "otto-start-agent-"));
+  const work = path.join(root, "work");
+  mkdirSync(work);
+  const fast = { readyTimeoutMs: 300, pollMs: 5 };
+  const noTrust = () => ({ projects: {} });
+  class AgentHerdr extends FakeHerdr {
+    status = "idle";
+    prompts: string[] = [];
+    async startAgent(pane: string, name: string, kind: string) {
+      this.calls.push(`agent ${kind} ${pane} ${name}`);
+    }
+    async paneInfo() {
+      return { agent: "agy", status: this.status };
+    }
+    async prompt(pane: string, text: string) {
+      this.prompts.push(`${pane} ${text}`);
+    }
+  }
+
+  it("agy: 새 탭 → herdr agent.start --kind agy → 첫 요청은 agent.prompt. Claude 단계(/rename·화면 기다림)는 없다", async () => {
+    const h = new AgentHerdr([]);
+    const sent: string[] = [];
+    const s = new SessionStarter(h, { send: async (_p, text) => void sent.push(text) }, noTrust, fast);
+    await expect(s.start(work, "README 읽어 줘", "My Notes", undefined, "agy")).resolves.toEqual({ pane: "w1:p9" });
+    expect(h.calls.filter((c) => !c.startsWith("tab"))).toEqual(["agent agy w1:p9 my-notes"]);
+    expect(h.prompts).toEqual(["w1:p9 README 읽어 줘"]);
+    expect(sent).toEqual([]);
+  });
+
+  it("에이전트가 묻는 창(blocked)이면 첫 요청을 보내지 않고 메모, 아무 키도 누르지 않는다", async () => {
+    const h = new AgentHerdr([]);
+    h.status = "blocked";
+    const r = await new SessionStarter(h, { send: async () => {} }, noTrust, fast).start(work, "안녕", undefined, undefined, "agy");
+    expect(r).toMatchObject({ pane: "w1:p9", note: expect.any(String) });
+    expect(h.prompts).toEqual([]);
+    expect(h.keys).toEqual([]);
+    const r2 = await new SessionStarter(h, { send: async () => {} }, noTrust, fast).start(work, undefined, undefined, undefined, "agy");
+    expect(r2).toMatchObject({ note: expect.any(String) });
+  });
+
+  it("띄우기 실패면 탭을 닫고 실패로", async () => {
+    const h = new AgentHerdr([]);
+    h.startAgent = async () => {
+      throw new Error("agent_start_failed: timeout");
+    };
+    await expect(new SessionStarter(h, { send: async () => {} }, noTrust, fast).start(work, undefined, undefined, undefined, "codex")).rejects.toThrow(/timeout/);
+    expect(h.calls.some((c) => c.startsWith("close"))).toBe(true);
+  });
+
+  it("agent 가 claude 거나 없으면 원래 흐름 그대로", async () => {
+    const h = new AgentHerdr([INPUT_BOX]);
+    const trust = () => ({ projects: { [work]: { hasTrustDialogAccepted: true } } });
+    await expect(new SessionStarter(h, { send: async () => {} }, trust, fast).start(work, undefined, undefined, undefined, "claude")).resolves.toEqual({ pane: "w1:p9" });
+    expect(h.calls[1]).toBe("claude w1:p9 work");
+  });
+});

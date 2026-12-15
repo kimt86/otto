@@ -46,3 +46,4 @@ export * from "./cc-mode.ts";
 export * from "./cc-tokens.ts";
 export * from "./redact.ts";
 export * from "./workspace.ts";
+export * from "./agents.ts";

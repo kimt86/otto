@@ -5,7 +5,7 @@
 import os from "node:os";
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import { CORE_CAP_SHELL_BIN, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
+import { CORE_CAP_AGENTS, CORE_CAP_SHELL_BIN, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
 import { encodeRelayShell } from "@otto/shared/shell-wire";
 import { withAgentMeta } from "./agent-meta.ts";
 import { EventBuffer } from "./buffer.ts";
@@ -37,6 +37,8 @@ import { readSessions, RemoteControlKeeper } from "./remote-control.ts";
 import { UsageWatcher } from "./usage.ts";
 import { CORE_CAP_TOKENS, TokenSender } from "./tokens.ts";
 import { bootLanguage, t as tr } from "./i18n.ts";
+import { probeAll, realProbeDeps } from "./agent-probe.ts";
+import { AgentPaneError, closeAgentPane, readAgentScreen, sendAgentKeys, sendAgentText } from "./agent-screen.ts";
 
 const log = (m: string) => console.log(`[otto-relay] ${new Date().toISOString()} ${m}`);
 const version = (JSON.parse(readFileSync(path.join(import.meta.dirname, "../package.json"), "utf8")) as { version: string }).version;
@@ -95,6 +97,34 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const send = (m: RelayToCore) => link.send(m);
 
+// 다른 회사 코딩 에이전트(O-55): 설치·판·로그인 살피기와 Claude 가 아닌 herdr 칸. core 가 caps agents 를 알린 때만 보낸다(옛 core 는 모르는 메시지)
+const agentPanes = new Map<string, AgentPane>();
+let agentPanesTimer: NodeJS.Timeout | undefined;
+let probing: Promise<AgentProbe[]> | null = null;
+const agentsOk = () => link.hasCoreCap(CORE_CAP_AGENTS);
+const sendAgentPanes = () => {
+  if (agentsOk()) send({ t: "agents.panes", at: now(), available: true, panes: [...agentPanes.values()].slice(0, 100) });
+};
+const queueAgentPanes = () => {
+  clearTimeout(agentPanesTimer);
+  agentPanesTimer = setTimeout(sendAgentPanes, 300);
+};
+const sendAgentsReport = async (cmdId?: string): Promise<void> => {
+  if (!agentsOk()) return;
+  // 겹쳐 부르면 한 번만 살피고(명령이 여럿 — 판·로그인 확인), 기다린 쪽마다 제 답(cmdId)을 보낸다
+  const mine = !probing;
+  probing ??= probeAll(realProbeDeps()).finally(() => {
+    probing = null;
+  });
+  try {
+    const agents = await probing;
+    send({ t: "agents.report", at: now(), ...(cmdId ? { cmdId } : {}), agents });
+    if (mine) log(`에이전트 살핌: ${agents.filter((a) => a.installed).map((a) => `${a.id} ${a.version ?? "?"}/${a.login}`).join(", ") || "없음"}`);
+  } catch (e) {
+    log(`에이전트 살피기 실패: ${errText(e)}`);
+  }
+};
+
 // OTTO 전용 셸: 웹에서 명령 칠 때 쓰는 zsh. core 가 끊겨도 셸은 남는다(다시 붙으면 이어짐).
 // 출력은 core 가 caps shell.bin 을 알렸으면 이진 프레임(JSON 으로 감싸지 않음 — shell-wire.ts), 아니면 옛 JSON
 const shells = new ShellHost(nodePtySpawn(), {
@@ -148,12 +178,16 @@ function watchName(p: HerdrPane): void {
 async function sendSnapshot(): Promise<void> {
   if (!link.isReady) return;
   try {
-    const panes = await herdr.list();
+    const { claude: panes, agents } = await herdr.listAll();
     latest.clear();
     send({ t: "snapshot", at: now(), available: true, panes: panes.map(withName) });
     panes.forEach(watchName);
+    agentPanes.clear();
+    for (const a of agents) agentPanes.set(a.pane, a);
+    sendAgentPanes();
   } catch (e) {
     send({ t: "snapshot", at: now(), available: false, panes: [] });
+    if (agentsOk()) send({ t: "agents.panes", at: now(), available: false, panes: [] });
     log(`herdr 목록 실패: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
@@ -205,6 +239,7 @@ const link: CoreLink = new CoreLink({
       usage.resend();
       tokens.onReady();
       void sendInstall();
+      void sendAgentsReport();
     },
     onTokensAck: (batch) => tokens.onAck(batch),
     onDown: (reason) => {
@@ -430,6 +465,44 @@ const link: CoreLink = new CoreLink({
     onMemo: (m) => {
       void answerMemo(m, log).then(send);
     },
+    // 다른 회사 에이전트(O-55): 기록에는 종류·칸만(화면·글은 남기지 않는다)
+    onAgent: (m) => {
+      const fail = (e: unknown) => (e instanceof AgentPaneError ? e.message : errText(e)).slice(0, 400);
+      const done = (cmdId: string, p: Promise<unknown>) =>
+        p.then(
+          () => send({ t: "prompt.result", cmdId, ok: true }),
+          (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: fail(e) }),
+        );
+      switch (m.t) {
+        case "agents.probe":
+          void sendAgentsReport(m.cmdId);
+          return;
+        case "agent.screen":
+          readAgentScreen(herdr, m.pane).then(
+            (r) => send({ t: "agent.screen.result", cmdId: m.cmdId, ok: true, screen: r.screen, status: r.status }),
+            (e: unknown) => send({ t: "agent.screen.result", cmdId: m.cmdId, ok: false, error: fail(e) }),
+          );
+          return;
+        case "agent.keys":
+          log(`에이전트 키 ${m.keys.join(" ")} ${m.pane}`);
+          void done(m.cmdId, sendAgentKeys(herdr, m.pane, m.keys));
+          return;
+        case "agent.text":
+          log(`에이전트에 글 보냄 ${m.pane} (${m.text.length}자)`);
+          void done(m.cmdId, sendAgentText(herdr, m.pane, m.text));
+          return;
+        case "agent.close":
+          log(`에이전트 칸 닫기 ${m.pane}`);
+          void done(
+            m.cmdId,
+            closeAgentPane(herdr, m.pane).then(() => {
+              agentPanes.delete(m.pane);
+              queueAgentPanes();
+            }),
+          );
+          return;
+      }
+    },
     onTranscript: (cmdId, sessionId, opts) => {
       const file = transcripts.find(sessionId);
       if (!file) {
@@ -457,6 +530,12 @@ const stopHerdr = herdr.subscribe({
     } else if (u.kind === "closed") {
       latest.delete(u.pane);
       send({ t: "herdr.closed", at: now(), pane: u.pane });
+      if (agentPanes.delete(u.pane)) queueAgentPanes();
+    } else if (u.kind === "agent") {
+      agentPanes.set(u.pane.pane, u.pane);
+      queueAgentPanes();
+    } else if (u.kind === "plain") {
+      if (agentPanes.delete(u.pane)) queueAgentPanes();
     } else {
       // 워크스페이스 이름이 바뀜(또는 생김·닫힘) → 목록과 이름을 새로 읽어 전체를 다시 보낸다(몰려 오면 한 번만)
       clearTimeout(workspaceTimer);
@@ -472,6 +551,7 @@ log(`시작 v${version} — 호스트 ${cfg.host}, hooks http://127.0.0.1:${port
 link.start();
 usage.start();
 setInterval(() => void sendInstall(), 6 * 3600_000).unref();
+setInterval(() => void sendAgentsReport(), 6 * 3600_000).unref();
 tokens.start();
 remoteControl.start();
 
@@ -479,6 +559,7 @@ function shutdown(sig: string) {
   log(`${sig} — 종료`);
   clearInterval(snapTimer);
   clearTimeout(workspaceTimer);
+  clearTimeout(agentPanesTimer);
   usage.stop();
   tokens.stop();
   remoteControl.stop();

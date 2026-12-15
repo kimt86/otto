@@ -224,4 +224,12 @@ export default {
   // demo-relay.ts — 미리 보기 가짜 relay
   ccDemoCannot: "Not available in the preview",
   ccDemoReply: "This is a preview, so the session isn't actually running. Your message got this far.",
+  // Other vendors' agents (O-55)
+  ccOwAgents: "it can't handle agents other than Claude (new sessions, screen view)",
+  ccAgentScreenFailed: "Couldn't read the agent's screen",
+  ccAgentUnknown: "Unknown agent: {agent}",
+  ccAgentNotInstalled: "{agent} isn't installed on {host} — see the install guide under Settings › Agents & accounts",
+  ccAgentNeedsLogin: "{agent} on {host} needs you to log in — log in from a terminal on that Mac",
+  ccAgentNotStartable: "OTTO can't start {agent} sessions yet",
+  ccAgentPaneUnknown: "That agent pane isn't known (it was closed or isn't listed yet)",
 } satisfies Shape<typeof ko>;

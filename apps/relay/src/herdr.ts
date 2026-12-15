@@ -12,7 +12,7 @@
 import { realpathSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { cleanHerdrTitle, HerdrStatus, type HerdrPane } from "@otto/shared";
+import { AGENT_ID_PATTERN, cleanHerdrTitle, HerdrStatus, type AgentPane, type HerdrPane } from "@otto/shared";
 import { t as tr } from "./i18n.ts";
 
 interface RawAgent {
@@ -122,6 +122,25 @@ export function toPane(a: RawAgent, labels?: ReadonlyMap<string, string>): Herdr
   };
 }
 
+/**
+ * herdr 의 agent/pane 정보 → Claude 가 아닌 에이전트 칸(O-55). Claude 칸·셸만 있는 칸·이름 모양이 이상한 칸은 null.
+ * Claude 칸은 toPane 이 맡는다 — 둘이 같은 칸을 동시에 내지 않는다.
+ */
+export function toAgentPane(a: RawAgent, labels?: ReadonlyMap<string, string>): AgentPane | null {
+  if (!a.agent || a.agent === "claude" || !a.pane_id || !AGENT_ID_PATTERN.test(a.agent)) return null;
+  const status = HerdrStatus.safeParse(a.agent_status);
+  const workspace = a.workspace_id ? labels?.get(a.workspace_id) : undefined;
+  return {
+    pane: a.pane_id,
+    tabId: a.tab_id ?? null,
+    agent: a.agent,
+    status: status.success ? status.data : "unknown",
+    cwd: a.cwd ?? null,
+    title: cleanHerdrTitle(a.terminal_title_stripped ?? a.terminal_title ?? "").slice(0, 300),
+    ...(workspace ? { workspace } : {}),
+  };
+}
+
 export class HerdrError extends Error {}
 
 /** pane.get 에서 필요한 것: 그 pane 의 agent(없으면 null — 셸만 있음)·상태·탭·작업공간 */
@@ -132,8 +151,11 @@ export interface PaneInfo {
   workspaceId: string | null;
 }
 
-/** workspaces: 워크스페이스가 생기거나 바뀌거나 닫힘 — 목록을 다시 읽어 보내면 된다 */
-export type HerdrUpdate = { kind: "pane"; pane: HerdrPane } | { kind: "closed"; pane: string } | { kind: "workspaces" };
+/**
+ * workspaces: 워크스페이스가 생기거나 바뀌거나 닫힘 — 목록을 다시 읽어 보내면 된다.
+ * agent: Claude 가 아닌 에이전트 칸(O-55) / plain: 에이전트가 없는 칸(에이전트가 끝났을 수 있음). 둘은 Claude 칸 소식(pane)과 따로 온다.
+ */
+export type HerdrUpdate = { kind: "pane"; pane: HerdrPane } | { kind: "closed"; pane: string } | { kind: "workspaces" } | { kind: "agent"; pane: AgentPane } | { kind: "plain"; pane: string };
 
 export class HerdrClient {
   private readonly socketPath: string;
@@ -186,8 +208,17 @@ export class HerdrClient {
 
   /** Claude Code pane 목록. 워크스페이스 이름도 새로 읽어 붙인다(못 읽으면 전에 읽은 이름). */
   async list(): Promise<HerdrPane[]> {
+    return (await this.listAll()).claude;
+  }
+
+  /** agent.list 한 번으로 Claude 칸과 다른 에이전트 칸(O-55)을 함께 */
+  async listAll(): Promise<{ claude: HerdrPane[]; agents: AgentPane[] }> {
     const [r] = await Promise.all([this.request<{ agents?: RawAgent[] }>("agent.list", {}), this.refreshLabels()]);
-    return (r.agents ?? []).map((a) => toPane(a, this.labels)).filter((p): p is HerdrPane => p !== null);
+    const raw = r.agents ?? [];
+    return {
+      claude: raw.map((a) => toPane(a, this.labels)).filter((p): p is HerdrPane => p !== null),
+      agents: raw.map((a) => toAgentPane(a, this.labels)).filter((p): p is AgentPane => p !== null),
+    };
   }
 
   /** workspace.list 를 다시 읽는다. 실패하면 전에 읽은 이름을 그대로 둔다. */
@@ -266,6 +297,16 @@ export class HerdrClient {
   /** 그 pane(셸 프롬프트 상태)에서 Claude Code 를 띄운다 */
   async startClaude(pane: string, name: string, args?: string[]): Promise<void> {
     await this.request("agent.start", { name, kind: "claude", pane_id: pane, timeout_ms: 30_000, ...(args?.length ? { args } : {}) }, 40_000);
+  }
+
+  /** 그 pane(셸 프롬프트 상태)에서 Claude 가 아닌 에이전트를 띄운다(O-55). herdr 는 준비될 때까지 기다렸다가 돌아온다 */
+  async startAgent(pane: string, name: string, kind: string): Promise<void> {
+    await this.request("agent.start", { name, kind, pane_id: pane, timeout_ms: 30_000 }, 40_000);
+  }
+
+  /** 칸 하나를 닫는다(안의 프로세스도 끝남 — O-55 다른 에이전트 칸 닫기에만) */
+  async closePane(pane: string): Promise<void> {
+    await this.request("pane.close", { pane_id: pane });
   }
 
   async agentReady(pane: string): Promise<boolean> {
@@ -404,8 +445,19 @@ export class HerdrClient {
           }
           if (!started || !msg.data) continue;
           if (msg.event === "pane_updated") {
-            const p = toPane((msg.data.pane ?? {}) as RawAgent, this.labels);
-            if (!p) continue;
+            const raw = (msg.data.pane ?? {}) as RawAgent;
+            const p = toPane(raw, this.labels);
+            if (!p) {
+              // Claude 가 아닌 칸(O-55): 에이전트 칸이면 agent, 에이전트가 없으면 plain(끝났을 수 있음). 같은 값이면 넘기지 않는다
+              const ap = toAgentPane(raw, this.labels);
+              const id = ap?.pane ?? (typeof raw.pane_id === "string" && !raw.agent ? raw.pane_id : null);
+              if (!id) continue;
+              const sig = ap ? JSON.stringify(ap) : "plain";
+              if (last.get(id) === sig) continue;
+              last.set(id, sig);
+              handlers.onUpdate(ap ? { kind: "agent", pane: ap } : { kind: "plain", pane: id });
+              continue;
+            }
             const sig = JSON.stringify(p);
             if (last.get(p.pane) === sig) continue;
             last.set(p.pane, sig);

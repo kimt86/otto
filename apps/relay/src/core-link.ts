@@ -46,6 +46,8 @@ export interface LinkHandlers {
   onFiles?(m: Extract<CoreToRelay, { t: "files" }>): void;
   /** 세션 메모 파일(caps cc.memo) */
   onMemo?(m: Extract<CoreToRelay, { t: "memo" }>): void;
+  /** 다른 회사 에이전트(O-55): 다시 살피기 · 화면 읽기 · 키 · 글 · 닫기 */
+  onAgent?(m: Extract<CoreToRelay, { t: "agents.probe" | "agent.screen" | "agent.keys" | "agent.text" | "agent.close" }>): void;
 }
 
 /** 이 core 가 받을 수 있는 hook 이벤트인가(옛 core 는 SubagentStart·SubagentStop 이름을 몰라 메시지를 통째로 버린다) */
@@ -270,6 +272,15 @@ export class CoreLink {
         return;
       case "memo":
         this.o.handlers.onMemo?.(m);
+        return;
+      case "agents.probe":
+      case "agent.screen":
+      case "agent.keys":
+      case "agent.text":
+      case "agent.close":
+        if (this.o.handlers.onAgent) this.o.handlers.onAgent(m);
+        else if (m.t === "agent.screen") this.ws?.send(JSON.stringify({ t: "agent.screen.result", cmdId: m.cmdId, ok: false, error: "agents" } satisfies RelayToCore));
+        else if (m.t !== "agents.probe") this.ws?.send(JSON.stringify({ t: "prompt.result", cmdId: m.cmdId, ok: false, error: "agents" } satisfies RelayToCore));
         return;
     }
   }

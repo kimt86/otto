@@ -25,6 +25,12 @@
 //   relay → cc.install : 호스트에 설치된 Claude Code 판·npm 최신판(시작 때·6시간마다·설치 뒤). core → cc.install.update → relay → cc.install.update.result : 설치 판 올리기(npm -g, 11-12)
 //   core → mode.set → relay → mode.result : 코드 세션 권한 모드 바꾸기(Shift+Tab 을 상태 줄이 그 모드가 될 때까지 — cc-mode.ts, relay caps cc.mode 일 때만, 11-10)
 //   core → session.trust → relay → session.trust.result : 사용자가 카드로 고른 답(수락이면 수락 키 하나, 거절이면 탭 닫기)
+//   다른 회사 코딩 에이전트(O-55 — agents.ts). relay caps 를 늘리지 않는다(옛 core 의 hello caps 상한 20 에 이미 닿음 — NOTES):
+//     core 가 welcome caps 에 agents 를 알린 때만 relay 가 agents.report(설치·판·로그인)와 agents.panes(Claude 가 아닌 herdr 칸)를 보낸다.
+//     core 는 그 relay 에서 agents.report 를 한 번이라도 받은 때만(CAP_AGENTS — hub 가 붙이는 표지) 아래 명령과 session.start 의 agent 를 보낸다.
+//   core → agents.probe → relay → agents.report(cmdId)       : 지금 다시 살핌
+//   core → agent.screen → relay → agent.screen.result         : Claude 가 아닌 칸의 보이는 화면(ANSI) — Claude 칸은 거절(기존 길을 쓴다)
+//   core → agent.keys / agent.text / agent.close → relay → prompt.result : 허용 목록 키 · 글(herdr agent.prompt) · 칸 닫기
 //
 // 섞여 도는 옛/새 버전(2026-10-21 NOTES: zod 는 모르는 필드를 조용히 버리고, 모르는 메시지 종류는 통째로 버린다):
 //   relay → tokens(batch, records) → core 가 저장 → tokens.ack(batch) : 세션 기록 토큰 사용량(core caps cc.tokens 일 때만, 2026-10-31)
@@ -33,6 +39,7 @@
 //   - 선택 필드(branch 등)는 옛 쪽이 버려도 그 기능만 빠질 뿐이라 caps 없이 보낸다.
 //   - repoRoot(F2-4)는 relay 가 hello caps cc.repoRoot 로 알리고, core 는 그 caps 가 없는 relay 의 repoRoot 를 떼고 받는다.
 import { z } from "zod";
+import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_SCREEN_MAX, AGENT_TEXT_MAX } from "./agents.ts";
 import { AGENT_ID_RE, LIVE_SUBAGENTS_MAX, LiveState } from "./cc-live.ts";
 import { CMD_DESC_MAX, CMD_HINT_MAX, CMD_NAME_MAX, CMD_NAME_RE, MAX_CMD_ITEMS, type CmdItem } from "./cc-commands.ts";
 import { MODEL_FAMILIES } from "./cc-model.ts";
@@ -113,6 +120,32 @@ export const HerdrPane = z.object({
   repoRoot: RepoRoot.optional(),
 });
 export type HerdrPane = z.infer<typeof HerdrPane>;
+
+/** 에이전트 id 모양(agents.ts AGENT_ID_PATTERN) — 모르는 id 도 받고, 표에 없는 것은 core·웹이 쓰지 않는다 */
+export const AgentIdShape = z.string().regex(AGENT_ID_PATTERN);
+/**
+ * Claude 가 아닌 herdr 에이전트 칸 하나(O-55). HerdrPane 과 따로 둔 까닭: 옛 core 의 Claude 세션 논리(snapshot 에 없으면 끝남 등)에
+ * 섞이지 않게 메시지부터 나눴다. agent 는 herdr 의 agent 이름(= kind, 실측 agy).
+ */
+export const AgentPaneSchema = z.object({
+  pane: z.string().min(1).max(100),
+  tabId: z.string().max(100).nullable(),
+  agent: AgentIdShape,
+  status: HerdrStatus,
+  cwd: z.string().max(1000).nullable(),
+  title: z.string().max(300),
+  workspace: z.string().max(100).optional(),
+});
+export type AgentPane = z.infer<typeof AgentPaneSchema>;
+/** 한 호스트에서 살핀 에이전트(agents.ts AgentProbe) */
+export const AgentProbeSchema = z.object({
+  id: AgentIdShape,
+  installed: z.boolean(),
+  version: z.string().max(40).nullable(),
+  login: z.enum(["yes", "no", "unknown"]),
+});
+/** 한 번에 오가는 에이전트 칸 수 */
+export const AGENT_PANES_MAX = 100;
 
 /** relay 가 모으는 hook 이벤트. PermissionRequest 는 별도 메시지(perm.request)로 간다. */
 /**
@@ -285,6 +318,13 @@ export const CORE_CAP_SUBAGENT_HOOKS = "hooks.subagent";
  * 옛 core 는 tokens 메시지를 모르므로 relay 는 이 caps 가 있을 때만 보낸다. core 는 받으면 tokens.ack(batch)로 답하고, relay 는 그때 읽은 위치를 저장한다.
  */
 export const CORE_CAP_TOKENS = "cc.tokens";
+/** 다른 회사 에이전트(O-55)를 아는 core — relay 는 이 caps 가 있을 때만 agents.report·agents.panes 를 보낸다 */
+export const CORE_CAP_AGENTS = "agents";
+/**
+ * relay 가 agents.report 를 보낸 뒤 hub 가 그 연결에 붙이는 표지(hello caps 에는 없다 — 옛 core 의 상한 20 때문). core 는 이 표지가 있을 때만
+ * agents.probe·agent.*·session.start 의 agent 를 보낸다(옛 relay 는 모르는 메시지를 버리고, agent 칸은 버린 채 Claude 를 띄운다).
+ */
+export const CAP_AGENTS = "agents";
 /** 토큰 기록 한 묶음 상한 */
 export const TOKENS_BATCH_MAX = 2000;
 /** 토큰 기록 한 줄(cc-tokens.ts TokenRecord) 검사 */
@@ -455,7 +495,7 @@ void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
 export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
-export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN];
+export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS];
 export const PDF_MIME = "application/pdf";
 
 /** base64 글이 디코드되면 몇 바이트인지(끝의 = 를 뺀다) */
@@ -570,8 +610,11 @@ export const RelayToCore = z.discriminatedUnion("t", [
     version: z.string().max(40),
     /** relay 버퍼를 새로 만들 때마다 바뀌는 값. 바뀌면 core 는 seq 를 처음부터 다시 센다. */
     epoch: z.string().min(8).max(64),
-    /** 이 relay 가 아는 기능(예: prompt.files). 옛 relay 는 보내지 않고, 옛 core 는 이 필드를 버린다. */
-    caps: z.array(z.string().max(40)).max(20).optional(),
+    /**
+     * 이 relay 가 아는 기능(예: prompt.files). 옛 relay 는 보내지 않고, 옛 core 는 이 필드를 버린다.
+     * 상한: 이 판부터 core 는 40 까지 받는다(O-55). relay 는 모든 core 가 이 판 이상이 될 때까지 20 을 넘기지 않는다(옛 core 는 21 이면 hello 를 통째로 거절).
+     */
+    caps: z.array(z.string().max(40)).max(40).optional(),
   }),
   z.object({ t: z.literal("event"), seq: z.number().int().positive(), at: z.iso.datetime(), ev: HookEvent }),
   z.object({ t: z.literal("herdr"), at: z.iso.datetime(), pane: HerdrPane }),
@@ -631,6 +674,12 @@ export const RelayToCore = z.discriminatedUnion("t", [
   /** 설치 판 올리기 결과: installed 는 올린 뒤 `claude --version` */
   z.object({ t: z.literal("cc.install.update.result"), cmdId: z.string(), ok: z.boolean(), installed: z.string().max(40).optional(), error: z.string().max(500).optional() }),
   z.object({ t: z.literal("session.folders.result"), cmdId: z.string(), folders: z.array(SessionFolder).max(MAX_FOLDERS) }),
+  /** 에이전트 살핌(O-55, core caps agents 일 때만): 시작 때·6시간마다·agents.probe 답(cmdId) */
+  z.object({ t: z.literal("agents.report"), at: z.iso.datetime(), cmdId: z.string().max(64).optional(), agents: z.array(AgentProbeSchema).max(40) }),
+  /** Claude 가 아닌 herdr 에이전트 칸 전부(O-55, core caps agents 일 때만). available=false 면 herdr 에 못 붙음(목록을 지우지 않는다) */
+  z.object({ t: z.literal("agents.panes"), at: z.iso.datetime(), available: z.boolean(), panes: z.array(AgentPaneSchema).max(AGENT_PANES_MAX) }),
+  /** 에이전트 칸 화면(ANSI 그대로, AGENT_SCREEN_MAX 넘으면 앞을 자름). ok=false 면 error(Claude 칸·없는 칸·herdr 실패) */
+  z.object({ t: z.literal("agent.screen.result"), cmdId: z.string(), ok: z.boolean(), screen: z.string().max(AGENT_SCREEN_MAX).optional(), status: HerdrStatus.optional(), error: z.string().max(500).optional() }),
   /** 세션 기록의 토큰 사용량 한 묶음(core caps cc.tokens 일 때만). batch: 이 묶음 이름 — core 가 tokens.ack 로 돌려준다 */
   z.object({ t: z.literal("tokens"), batch: z.string().min(1).max(60), records: z.array(TokenRecordSchema).max(TOKENS_BATCH_MAX) }),
   z.object({
@@ -827,7 +876,19 @@ export const CoreToRelay = z.discriminatedUnion("t", [
     prompt: z.string().max(MAX_PROMPT_CHARS).optional(),
     name: SessionName.optional(),
     worktree: z.object({ branch: WorktreeBranch, base: WorktreeBranch.optional() }).optional(),
+    /** 띄울 에이전트(O-55, 없으면 claude). core 는 relay 표지 CAP_AGENTS 가 있을 때만 claude 밖의 값을 싣는다 — 옛 relay 는 이 칸을 버리고 Claude 를 띄우므로 */
+    agent: AgentIdShape.optional(),
   }),
+  /** 에이전트 다시 살피기(O-55, CAP_AGENTS). 답은 agents.report(cmdId) */
+  z.object({ t: z.literal("agents.probe"), cmdId: z.string() }),
+  /** Claude 가 아닌 에이전트 칸의 보이는 화면 읽기(CAP_AGENTS). 답은 agent.screen.result */
+  z.object({ t: z.literal("agent.screen"), cmdId: z.string(), pane: z.string().min(1).max(100) }),
+  /** 허용 목록 키(agents.ts AGENT_KEYS). 답은 prompt.result */
+  z.object({ t: z.literal("agent.keys"), cmdId: z.string(), pane: z.string().min(1).max(100), keys: z.array(z.enum(AGENT_KEYS)).min(1).max(AGENT_KEYS_MAX) }),
+  /** 글 보내기(herdr agent.prompt — 글 + Enter). 답은 prompt.result */
+  z.object({ t: z.literal("agent.text"), cmdId: z.string(), pane: z.string().min(1).max(100), text: z.string().min(1).max(AGENT_TEXT_MAX) }),
+  /** 칸 닫기(탭에 그 칸뿐이면 탭, 아니면 칸 — 안의 에이전트도 끝난다). Claude 칸은 거절(session.exit 를 쓴다). 답은 prompt.result */
+  z.object({ t: z.literal("agent.close"), cmdId: z.string(), pane: z.string().min(1).max(100) }),
   /**
    * 신뢰 질문에 사용자가 카드로 고른 답(relay caps cc.trust 일 때만). accept: 그 pane 화면이 아직 같은 폴더의 신뢰 질문이면 수락 키 하나를 보내고
    * 원래 흐름(이름·첫 요청)을 잇는다. 아니면(거절·만료) 키 없이 탭을 닫는다. 답은 session.trust.result

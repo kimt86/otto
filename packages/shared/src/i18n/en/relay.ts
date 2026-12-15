@@ -191,4 +191,12 @@ export default {
   cliTokenPrompt: "Paste the host token from the web app's settings and press Enter (it won't be shown):",
   cliUsage: "Usage: pnpm relay:install <host name> [--home DIR] [--load] | pnpm relay:hooks [--home DIR] | pnpm relay:uninstall [--home DIR] [--load]",
   cliMacOnly: "Installing is only supported on macOS for now",
+  // Other vendors' agent panes (O-55)
+  agentPaneGone: "That pane is no longer in herdr (it may have been closed)",
+  agentPaneIsClaude: "Claude Code panes are handled in the session screen",
+  agentPaneNoAgent: "The agent in that pane has exited",
+  agentKeyNotAllowed: "That key can't be sent: {key}",
+  agentBlocked: "The agent is showing a question — answer it with the keys on the screen first",
+  agentAsking: "The agent is asking something — answer it on the screen",
+  agentAskingPrompt: "The agent is asking something, so the first request wasn't sent — answer on the screen, then send it",
 } satisfies Shape<typeof ko>;

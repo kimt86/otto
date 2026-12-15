@@ -130,7 +130,7 @@ describe("relay 연결", () => {
 
   it("이벤트는 seq 로 중복을 버리고, 다시 붙으면 마지막 seq 를 알려 준다. epoch 가 바뀌면 처음부터", async () => {
     const r = await relay();
-    expect(await r.next((m) => m.t === "welcome")).toEqual({ t: "welcome", lastSeq: 0, caps: ["hooks.subagent", "cc.tokens", "shell.bin"], lang: "ko" });
+    expect(await r.next((m) => m.t === "welcome")).toEqual({ t: "welcome", lastSeq: 0, caps: ["hooks.subagent", "cc.tokens", "shell.bin", "agents"], lang: "ko" });
     const ev = { hook: "UserPromptSubmit" as const, sessionId: "s1", pane: "w1:p1", cwd: "/p/momo", prompt: "테스트" };
     r.send({ t: "event", seq: 1, at: T(1), ev });
     r.send({ t: "event", seq: 2, at: T(2), ev: { ...ev, hook: "Stop", lastMessage: "통과" } });
@@ -141,11 +141,11 @@ describe("relay 연결", () => {
     r.ws.close();
     await sleep();
     const again = await relay();
-    expect(await again.next((m) => m.t === "welcome")).toEqual({ t: "welcome", lastSeq: 2, caps: ["hooks.subagent", "cc.tokens", "shell.bin"], lang: "ko" });
+    expect(await again.next((m) => m.t === "welcome")).toEqual({ t: "welcome", lastSeq: 2, caps: ["hooks.subagent", "cc.tokens", "shell.bin", "agents"], lang: "ko" });
     again.ws.close();
     await sleep();
     const fresh = await relay({ epoch: "epoch-bbbb" });
-    expect(await fresh.next((m) => m.t === "welcome")).toEqual({ t: "welcome", lastSeq: 0, caps: ["hooks.subagent", "cc.tokens", "shell.bin"], lang: "ko" });
+    expect(await fresh.next((m) => m.t === "welcome")).toEqual({ t: "welcome", lastSeq: 0, caps: ["hooks.subagent", "cc.tokens", "shell.bin", "agents"], lang: "ko" });
   });
 
   it("repoRoot(F2-4)는 hello caps cc.repoRoot 를 알린 relay 것만 세션에 싣는다 — 옛 relay 면 칸을 떼고 예전 그대로", async () => {

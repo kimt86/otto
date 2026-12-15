@@ -24,6 +24,7 @@
     "./cc-effort": "./src/cc-effort.ts",
     "./cc-version": "./src/cc-version.ts",
     "./cc-mode": "./src/cc-mode.ts",
+    "./agents": "./src/agents.ts",
     "./cc-tokens": "./src/cc-tokens.ts",
     "./cc-tokens-scan": "./src/cc-tokens-scan.ts",
     "./calendar-repeat": "./src/calendar-repeat.ts",

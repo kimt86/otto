@@ -132,6 +132,12 @@ export interface StartHerdr {
   /** 그 폴더의 워크스페이스에 새 탭. 맞는 워크스페이스가 없어 새로 열었으면 newWorkspace */
   createTab(cwd: string, label: string): Promise<{ tabId: string; pane: string; newWorkspace?: string }>;
   startClaude(pane: string, name: string): Promise<void>;
+  /** Claude 가 아닌 에이전트(O-55) — herdr 가 준비될 때까지 기다렸다 돌아온다 */
+  startAgent?(pane: string, name: string, kind: string): Promise<void>;
+  /** 칸의 agent·상태(O-55 — 다른 에이전트가 질문 창을 띄웠나) */
+  paneInfo?(pane: string): Promise<{ agent: string | null; status: string } | null>;
+  /** herdr agent.prompt(글 + Enter, O-55) */
+  prompt?(pane: string, text: string): Promise<void>;
   closeTab(tabId: string): Promise<void>;
   closeWorkspace(workspaceId: string): Promise<void>;
   createWorktree(repo: string, branch: string, base: string | undefined, path: string, label: string): Promise<{ workspace: string; pane: string }>;
@@ -217,7 +223,7 @@ export class SessionStarter {
    * 미리 신뢰 기록(~/.claude.json)으로 거절하지 않는다(2026-10-26 신뢰카드). 신뢰 질문이 뜨면 아무 키도 누르지 않고 탭을 둔 채
    * { trust } 를 돌려준다 — 사용자가 카드로 답하면 answerTrust 가 잇는다. trustWaitMs 안에 답이 없으면 탭을 닫는다.
    */
-  async start(cwd: string, prompt?: string, name?: string, worktree?: { branch: string; base?: string | undefined }): Promise<StartOutcome> {
+  async start(cwd: string, prompt?: string, name?: string, worktree?: { branch: string; base?: string | undefined }, agent?: string): Promise<StartOutcome> {
     const written = cwd;
     if (cwd === "~" || cwd.startsWith("~/")) cwd = path.join(os.homedir(), cwd.slice(1));
     let dir: string;
@@ -247,6 +253,8 @@ export class SessionStarter {
       opened = { pane: t.pane, close, extra: {}, runDir: dir };
     }
     const { pane } = opened;
+    // Claude 가 아닌 에이전트(O-55): Claude 전용 단계(신뢰 카드·/rename·입력칸 기다림)는 건너뛴다
+    if (agent && agent !== "claude") return this.startOther(opened, agent, name?.trim() || label, prompt);
     try {
       await this.startUnique(pane, agentName(name?.trim() || label));
       const screen = await this.waitScreen(pane);
@@ -257,6 +265,33 @@ export class SessionStarter {
       // 띄우다 실패하면 빈 탭·작업 폴더를 남기지 않는다
       await opened.close().catch(() => {});
       throw new StartError(tr("relay.startFailed", { error: e instanceof Error ? e.message : String(e) }));
+    }
+  }
+
+  /**
+   * 다른 에이전트 띄우기(O-55): herdr agent.start --kind → (첫 요청이 있고 질문 창이 아니면) agent.prompt.
+   * 처음 여는 폴더에서 에이전트가 묻는 창(agy 의 「Do you trust …」 등 — herdr 상태 blocked)은 OTTO 가 답하지 않는다: 첫 요청을 보내지 않고
+   * 메모로 알려, 사용자가 화면 보기에서 키로 답한다. 띄우다 실패하면 탭을 닫는다.
+   */
+  private async startOther(opened: { pane: string; close: () => Promise<void>; extra: { workspace?: string; worktreePath?: string } }, kind: string, label: string, prompt: string | undefined): Promise<StartOutcome> {
+    const { pane } = opened;
+    if (!this.herdr.startAgent) throw new StartError(tr("relay.startFailed", { error: "startAgent" }));
+    try {
+      await this.startUnique(pane, agentName(label), kind);
+    } catch (e) {
+      await opened.close().catch(() => {});
+      throw new StartError(tr("relay.startFailed", { error: e instanceof Error ? e.message : String(e) }));
+    }
+    this.log(`새 ${kind} 세션 ${pane}`);
+    const info = await this.herdr.paneInfo?.(pane).catch(() => null);
+    const asking = info?.status === "blocked";
+    if (!prompt?.trim()) return { pane, ...opened.extra, ...(asking ? { note: tr("relay.agentAsking") } : {}) };
+    if (asking || !this.herdr.prompt) return { pane, ...opened.extra, note: tr("relay.agentAskingPrompt") };
+    try {
+      await this.herdr.prompt(pane, prompt);
+      return { pane, ...opened.extra };
+    } catch {
+      return { pane, ...opened.extra, note: tr("relay.latePrompt") };
     }
   }
 
@@ -351,11 +386,12 @@ export class SessionStarter {
   /**
    * herdr agent 이름은 겹치면 안 된다(agent_name_taken — 2026-10-20 같은 폴더에 두 번째 세션이 실패). 겹치면 -2, -3 … 을 붙여 다시.
    */
-  private async startUnique(pane: string, base: string): Promise<void> {
+  private async startUnique(pane: string, base: string, kind = "claude"): Promise<void> {
     for (let i = 1; ; i++) {
       const n = i === 1 ? base : `${base.slice(0, 32 - String(i).length - 1)}-${i}`;
       try {
-        await this.herdr.startClaude(pane, n);
+        if (kind === "claude") await this.herdr.startClaude(pane, n);
+        else await this.herdr.startAgent!(pane, n, kind);
         return;
       } catch (e) {
         if (i >= 9 || !/agent_name_taken/.test(e instanceof Error ? e.message : String(e))) throw e;
@@ -397,7 +433,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  */
 export async function startReply(starter: Pick<SessionStarter, "start">, m: Extract<CoreToRelay, { t: "session.start" }>): Promise<Extract<RelayToCore, { t: "session.start.result" }>> {
   try {
-    const r = await starter.start(m.cwd, m.prompt, m.name, m.worktree);
+    const r = await starter.start(m.cwd, m.prompt, m.name, m.worktree, m.agent);
     if ("trust" in r) return { t: "session.start.result", cmdId: m.cmdId, ok: false, error: trustWaitMessage(), pane: r.trust.pane, trust: r.trust };
     return {
       t: "session.start.result",

@@ -188,4 +188,12 @@ export default {
   cliTokenPrompt: "웹앱 설정 화면에서 받은 호스트 토큰을 붙여 넣고 Enter (화면에 보이지 않음): ",
   cliUsage: "사용법: pnpm relay:install <호스트 이름> [--home DIR] [--load] | pnpm relay:hooks [--home DIR] | pnpm relay:uninstall [--home DIR] [--load]",
   cliMacOnly: "지금은 맥에서만 설치합니다",
+  // 다른 회사 에이전트 칸(O-55)
+  agentPaneGone: "그 칸이 herdr 에 없습니다(닫혔을 수 있어요)",
+  agentPaneIsClaude: "Claude Code 칸은 세션 화면에서 다룹니다",
+  agentPaneNoAgent: "그 칸에서 에이전트가 끝났습니다",
+  agentKeyNotAllowed: "보낼 수 없는 키입니다: {key}",
+  agentBlocked: "에이전트가 질문 창을 띄우고 있어요 — 먼저 화면에서 키로 답해 주세요",
+  agentAsking: "에이전트가 묻는 것이 있어요 — 화면에서 답해 주세요",
+  agentAskingPrompt: "에이전트가 묻는 것이 있어 첫 요청은 보내지 않았어요 — 화면에서 답한 뒤 보내 주세요",
 } as const;

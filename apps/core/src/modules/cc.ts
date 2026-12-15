@@ -19,6 +19,7 @@ import { DECIDE_LLM_SYSTEM, decideLlmPrompt, parseLlmDecisions } from "../cc/dec
 import { DEMO_CAPS, demoAnswer, demoPermRequest, readDemoFixture } from "../cc/demo-relay.ts";
 import { RelayHub } from "../cc/hub.ts";
 import { CcService } from "../cc/service.ts";
+import { AgentService } from "../cc/agents.ts";
 import { FilesService } from "../cc/files.ts";
 import { filesRoutes, keyViewRoutes } from "../api/files.ts";
 import { ShellService } from "../cc/shell.ts";
@@ -54,6 +55,7 @@ interface Built {
   summarizer: CcSummarizer;
   tokens: TokenStore;
   files: FilesService;
+  agents: AgentService;
 }
 
 export function createCcModule(): OttoModule {
@@ -97,13 +99,15 @@ export function createCcModule(): OttoModule {
       services.provide("cc.summarizer", summarizer);
       // 세션 화면 파일 탭(O-24): relay files 명령 + 보기 열쇠(메모리)
       const files = new FilesService({ cc, hub, repo });
-      b = { hub, cc, shells, summarizer, tokens, files };
+      // 다른 회사 에이전트(O-55): 살핀 값·Claude 가 아닌 칸 — Claude 세션(cc)과 따로
+      const agents = new AgentService({ repo, bus, hub });
+      b = { hub, cc, shells, summarizer, tokens, files, agents };
     },
     routes: {
       web(ctx) {
         const { hub, cc, shells, summarizer } = b!;
         const app = new Hono();
-        app.route("/", ccRoutes({ repo: ctx.repo, bus: ctx.bus, cc, hub, shells, summarizer }));
+        app.route("/", ccRoutes({ repo: ctx.repo, bus: ctx.bus, cc, hub, shells, summarizer, agents: b!.agents }));
         app.route("/", ccNoteRoutes({ repo: ctx.repo, bus: ctx.bus, cc }));
         app.route("/", filesRoutes({ files: b!.files, cfg: ctx.cfg, identify: ctx.identify, log: ctx.log }));
         return app;

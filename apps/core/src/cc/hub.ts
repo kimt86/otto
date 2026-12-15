@@ -28,7 +28,9 @@ import {
   CAP_SHELL_BIN,
   CAP_FILES_TAB,
   CAP_FILES_SCRATCH,
+  CAP_AGENTS,
   CORE_CAPS,
+  type AgentKey,
   isPdfFile,
   PDF_MIME,
   type AskAnswers,
@@ -80,6 +82,13 @@ export interface RelaySink {
   usage(host: string, m: Extract<RelayToCore, { t: "usage" }>): void;
   /** 호스트의 Claude Code 설치 판(relay cc.install, 11-12) */
   install(host: string, m: Extract<RelayToCore, { t: "cc.install" }>): void;
+}
+
+/** 다른 회사 에이전트(O-55) 소식을 받는 쪽(AgentService) — Claude 세션 논리(RelaySink)와 따로 */
+export interface AgentSink {
+  report(host: string, m: Extract<RelayToCore, { t: "agents.report" }>): void;
+  panes(host: string, m: Extract<RelayToCore, { t: "agents.panes" }>): void;
+  hostDown(host: string): void;
 }
 
 /** OTTO 전용 셸 쪽(ShellService)으로 넘기는 것 */
@@ -145,7 +154,10 @@ export type DocDirReply =
 export type DocIconReply = { ok: true; path: string | null } | { ok: false; oldRelay?: boolean; error: string };
 /** 파일 탭 답(O-24): r 은 relay 가 보낸 그대로(모양 검사는 FilesService 가 op 마다 FilesResultOf 로). oldRelay: relay 가 files.tab 을 모름 */
 export type FilesReply = { ok: true; r: unknown } | { ok: false; oldRelay?: boolean; error: string };
-export type Reply = Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
+/** 에이전트 칸 화면 답(O-55). oldRelay: relay 가 다른 에이전트를 모름 */
+export type AgentScreenReply = { ok: true; screen: string; status?: string } | { ok: false; oldRelay?: boolean; error: string };
+export type AgentsProbeReply = { ok: true } | { ok: false; oldRelay?: boolean; error: string };
+export type Reply = AgentScreenReply | Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
 /** relay 가 화면 진행 상태를 읽어 답하기를 기다리는 시간(원문 3.3절) */
 export const LIVE_WAIT_MS = 5000;
 /** relay 가 명령·스킬 목록을 읽어 답하기를 기다리는 시간 */
@@ -170,6 +182,7 @@ export class RelayHub {
   private readonly repo: Repo;
   private sink: RelaySink | undefined;
   private shellSink: ShellSink | undefined;
+  private agentSink: AgentSink | undefined;
   /** 토큰 사용량 기록을 받아 두는 곳(cc/tokens.ts TokenStore) */
   private tokenSink: { add(host: string, records: readonly TokenRecord[]): number } | undefined;
   private readonly conns = new Map<string, WebSocket>();
@@ -194,6 +207,10 @@ export class RelayHub {
 
   setShellSink(sink: ShellSink): void {
     this.shellSink = sink;
+  }
+
+  setAgentSink(sink: AgentSink): void {
+    this.agentSink = sink;
   }
 
   setTokenSink(sink: { add(host: string, records: readonly TokenRecord[]): number }): void {
@@ -434,15 +451,61 @@ export class RelayHub {
     return this.request(host, `fo:${cmdId}`, { t: "session.folders", cmdId, recent }, 10_000);
   }
 
-  /** herdr 새 탭에 Claude Code 를 띄운다. 신뢰 질문이 뜨면 새 relay 는 탭을 둔 채 trust 를 실어 돌려준다(옛 relay 는 닫고 실패로). */
-  startSession(host: string, cwd: string, prompt?: string, name?: string, worktree?: { branch: string; base?: string }): Promise<StartReply> {
+  /**
+   * herdr 새 탭에 Claude Code 를 띄운다. 신뢰 질문이 뜨면 새 relay 는 탭을 둔 채 trust 를 실어 돌려준다(옛 relay 는 닫고 실패로).
+   * agent(O-55): claude 가 아니면 relay 표지 CAP_AGENTS 가 있을 때만 싣는다 — 옛 relay 는 agent 칸을 버리고 Claude 를 띄우므로 보내지 않고 실패로.
+   */
+  startSession(host: string, cwd: string, prompt?: string, name?: string, worktree?: { branch: string; base?: string }, agent?: string): Promise<StartReply> {
+    const other = agent && agent !== "claude" ? agent : undefined;
+    if (other && !this.hasCap(host, CAP_AGENTS)) return Promise.resolve({ ok: false, error: oldRelay(host, t("coreWork.ccOwAgents")) });
     const cmdId = randomBytes(12).toString("base64url");
     return this.request(
       host,
       `st:${cmdId}`,
-      { t: "session.start", cmdId, cwd, ...(prompt ? { prompt } : {}), ...(name ? { name } : {}), ...(worktree ? { worktree } : {}) },
+      { t: "session.start", cmdId, cwd, ...(prompt ? { prompt } : {}), ...(name ? { name } : {}), ...(worktree ? { worktree } : {}), ...(other ? { agent: other } : {}) },
       worktree ? 90_000 : 60_000,
     );
+  }
+
+  // ── 다른 회사 에이전트(O-55) — relay 가 agents.report 를 보낸 연결(CAP_AGENTS)에만 ──
+  private agentsGate(host: string): { ok: false; oldRelay: true; error: string } | null {
+    return this.hasCap(host, CAP_AGENTS) ? null : { ok: false, oldRelay: true, error: oldRelay(host, t("coreWork.ccOwAgents")) };
+  }
+
+  /** 다시 살피기(설치·판·로그인). 답은 agents.report — 받은 값은 AgentSink 로 간다 */
+  probeAgents(host: string): Promise<AgentsProbeReply> {
+    const gate = this.agentsGate(host);
+    if (gate) return Promise.resolve(gate);
+    const cmdId = randomBytes(12).toString("base64url");
+    return this.request(host, `agents:${cmdId}`, { t: "agents.probe", cmdId }, 60_000);
+  }
+
+  agentScreen(host: string, pane: string): Promise<AgentScreenReply> {
+    const gate = this.agentsGate(host);
+    if (gate) return Promise.resolve(gate);
+    const cmdId = randomBytes(12).toString("base64url");
+    return this.request(host, `ascr:${cmdId}`, { t: "agent.screen", cmdId, pane }, 8_000);
+  }
+
+  agentKeys(host: string, pane: string, keys: AgentKey[]): Promise<Delivery> {
+    const gate = this.agentsGate(host);
+    if (gate) return Promise.resolve(gate);
+    const cmdId = randomBytes(12).toString("base64url");
+    return this.request(host, `cmd:${cmdId}`, { t: "agent.keys", cmdId, pane, keys }, 15_000);
+  }
+
+  agentText(host: string, pane: string, text: string): Promise<Delivery> {
+    const gate = this.agentsGate(host);
+    if (gate) return Promise.resolve(gate);
+    const cmdId = randomBytes(12).toString("base64url");
+    return this.request(host, `cmd:${cmdId}`, { t: "agent.text", cmdId, pane, text }, 30_000);
+  }
+
+  agentClose(host: string, pane: string): Promise<Delivery> {
+    const gate = this.agentsGate(host);
+    if (gate) return Promise.resolve(gate);
+    const cmdId = randomBytes(12).toString("base64url");
+    return this.request(host, `cmd:${cmdId}`, { t: "agent.close", cmdId, pane }, 15_000);
   }
 
   /**
@@ -585,6 +648,7 @@ export class RelayHub {
       this.log(`relay 끊김: ${host}`);
       this.sink?.hostDown(host);
       this.shellSink?.hostDown(host);
+      this.agentSink?.hostDown(host);
     });
     ws.on("error", () => {
       // close 가 뒤따라 온다
@@ -738,6 +802,18 @@ export class RelayHub {
         return;
       case "cc.install":
         this.sink?.install(host, m);
+        return;
+      case "agents.report":
+        // 이 연결의 relay 는 다른 에이전트 명령을 안다(hello caps 를 늘리지 않으려고 이 소식으로 표지를 붙인다 — relay.ts CAP_AGENTS)
+        this.caps.get(host)?.add(CAP_AGENTS);
+        this.agentSink?.report(host, m);
+        if (m.cmdId) this.settle(`agents:${m.cmdId}`, { ok: true });
+        return;
+      case "agents.panes":
+        this.agentSink?.panes(host, m);
+        return;
+      case "agent.screen.result":
+        this.settle(`ascr:${m.cmdId}`, m.ok && m.screen !== undefined ? { ok: true, screen: m.screen, ...(m.status ? { status: m.status } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccAgentScreenFailed") });
         return;
       case "session.exit.result":
         this.settle(`ex:${m.cmdId}`, m.ok ? { ok: true, tabClosed: m.tabClosed ?? false, ...(m.note ? { note: m.note } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccExitFailed") });
