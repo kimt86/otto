@@ -117,7 +117,7 @@ export default {
   talkNoRecord: "정리도 회의 기록도 없는 대화: {id}",
   // 실시간 기록 붙여 넣기 글(live-notes.ts notesMarkdown)
   notesMeeting: "회의록",
-  notesTalk: "대화록",
+  notesTalk: "대화 요약",
   notesDecisions: "정한 것",
   notesTodos: "할 일",
   notesQuestions: "남은 물음",

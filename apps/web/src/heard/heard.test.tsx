@@ -187,8 +187,8 @@ describe("하루 지면(O-59)", () => {
     expect(busy).toContain("「그럼 포스터는 내가 맡길게.」");
     expect(busy).toContain("작업실 맥이(가) 연결을 기다려요 · 번호 4821");
     expect(busy).toMatch(/d-word--seal"[^>]*aria-label="작업실 맥 연결 허용"/);
-    expect(busy).toContain("회의 같아요 · 23분째 · 3명. 회의록 쓸까요?");
-    expect(busy).toMatch(/>쓰기<.*>괜찮아요</s);
+    expect(busy).toContain("회의 같아요 · 23분째 · 3명<");
+    expect(busy).toMatch(/>회의록 쓰기<.*>괜찮아요</s);
     expect(busy).toContain(">펴기<");
   });
 
@@ -386,8 +386,8 @@ describe("지면 맨 위 「지금」 칸(듣는 중 — 2026-12-15 사용자 �
     expect(h).toContain(`<span class="t-label hp-now__who">화자 ${d.interim!.speaker}</span>`);
     expect(h).toMatch(/data-block="now-points".*요점/s);
     for (const x of d.recap!.lines) expect(h).toContain(x);
-    expect(h).toContain("회의록 쓸까요?");
-    expect(h).toMatch(/>쓰기<.*>괜찮아요</s);
+    expect(h).toContain("회의 같아요 · 23분째");
+    expect(h).toMatch(/>회의록 쓰기<.*>괜찮아요</s);
   });
 
   it("조용하면 한 줄 「조용함 · 마지막 말 12분 전 · Omi」 — 자막·요점은 접고, 지면은 그 아래 그대로", () => {
@@ -474,8 +474,8 @@ describe("듣는 중 판(시험용 자막)", () => {
     expect(h).toContain(">접기<");
     expect(h).toContain(">그만 듣기<");
     expect(h).toContain("23:00");
-    expect(h).toContain("회의록 쓸까요?");
-    expect(h).toContain(">쓰기<");
+    expect(h).toContain("회의 같아요 · 23분째");
+    expect(h).toContain(">회의록 쓰기<");
     expect(h).toContain(`data-meeting="${DEMO_GROUP}"`);
     expect(h).toContain('data-age="0" data-caption="interim"');
     expect(h).toContain("heard-cap__caret");

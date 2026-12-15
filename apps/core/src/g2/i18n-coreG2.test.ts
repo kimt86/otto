@@ -46,7 +46,7 @@ describe("coreG2 글 — en", () => {
     expect(threadTitle()).toBe("Glasses chat");
     expect(LISTEN_LANGS[1]!.name).toBe("English");
     expect(JSON.parse(JSON.stringify(LISTEN_LANGS))[0]).toEqual({ code: "ko", name: "Korean" });
-    expect(notesMarkdown(notes)).toBe("# Meeting notes\n\n## Decisions\n- A\n\n## To-dos\n- B\n\n## Open questions\n- C");
+    expect(notesMarkdown(notes)).toBe("# Minutes\n\n## Decisions\n- A\n\n## To-dos\n- B\n\n## Open questions\n- C");
     const free = scheduleLine({ ok: true, date: "2026-11-06", time: "15:00", part: null, at: 0, rule: "" }, [], Date.parse("2026-11-05T00:00:00Z"));
     expect(free.title).toBe("Fri 11/6 15:00 is free.");
     const pm = scheduleLine({ ok: true, date: "2026-11-06", time: null, part: "오후", at: 0, rule: "" }, [], Date.parse("2026-11-05T00:00:00Z"));

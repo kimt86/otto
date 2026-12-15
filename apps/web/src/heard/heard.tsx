@@ -36,7 +36,7 @@ import { ListenSettings, type SettingsPart } from "./listen-settings.tsx";
 import { LiveStage, stageLines } from "./live-stage.tsx";
 import { demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { setDemoListening } from "../shell/summaries.ts";
-import type { LiveDevice } from "../g2-live.ts";
+import { liveCues, type LiveDevice } from "../g2-live.ts";
 import { dayLabel, JustNow, JustNowBody, rangeText, TalkPage } from "./talk-page.tsx";
 import { t as tr, useT } from "../i18n.ts";
 import "./heard.css";
@@ -532,7 +532,7 @@ export function HeardHome({
     const e = Date.parse(t.endedAt);
     return Number.isFinite(e) && e <= at && (a === null || e > a) ? e : a;
   }, null);
-  const nowLive: NowLive | null = listening ? { lines: stageLines(d, NOW_LINES), points: d?.recap?.lines ?? [], lastAt: lastSaidAt(d) ?? lastTalkEnd, onOpen: () => setBig(true) } : null;
+  const nowLive: NowLive | null = listening ? { lines: stageLines(d, NOW_LINES), points: d?.recap?.lines ?? [], cues: liveCues(d, at), lastAt: lastSaidAt(d) ?? lastTalkEnd, onOpen: () => setBig(true) } : null;
   const status = (
     <StatusLine
       now={at}

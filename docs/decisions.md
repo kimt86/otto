@@ -713,3 +713,14 @@
 - 정한 것 7 — 입구 하나: VideoBlog.requestUrl(text, mode="auto", actor="me") → {ok:true,job} | {ok:false,error:"bad_url"|"has_post"|"busy",job?}. /videos/link 와 폰 공유가 같이 쓴다. 공유 글처럼 앞뒤에 말이 붙어도 첫 주소를 꺼낸다.
 - 썸네일: u- 열쇠는 영상 정보의 thumbnail 주소(Job.thumb → 글 머리말 thumbnail)를 core 가 받아 둔다(CSP img-src 'self' 그대로). 모르면 404(화면은 빈 상자).
 - 자세히: apps/core/src/videos/{youtube,service,soniox-file}.ts, apps/core/src/notify/engine.ts, NOTES.md 「영상 → 글」.
+
+## O-62 듣는 판 칸 나누기 · 정리 이름 「회의록」/「대화 요약」 (2026-12-15 사용자)
+- 사용자: 「들은 것 화면이 안경 화면처럼 실시간 자막 영역.. 힌트 영역.. 내가 예전에 외국인이랑 대화 시 내가 어떻게 말할지도 힌트 주고 머 이런 거 만들었었는데 모모에서. … 그리고 대화 내용을 보고 회의인 경우에 회의록 작성이고 그냥 대화면 대화 요약이라고 해야지.」
+- 자료는 이미 core 에 있었다(새 core 기능 없음): /api/g2/live 의 phrases(영어 답 표현 — g2/reply-phrases.ts, 마이크 종류와 상관없이 확정 자막마다), hints·waits(안경 카드), situation(지금 상황), song, recap(요점), notes(실시간 회의록 — kind meeting|talk). 웹은 phrases·waits·song 을 받아 접기만 하고 그리지 않았다(모모는 g2-live-view 「영어 답 표현」 칸에 그렸다).
+- 정한 것 1 — 듣는 판: 자막 칸 아래 「지금 돕는 말」 칸(영어 답 표현 · 힌트+상황+노래). 순수 함수 liveCues(g2-live.ts)가 고른다: 답 표현은 지금 대화 것이고 3분 안, 힌트는 장면 phrase(답 표현이 맡음)를 빼고 3분 안 가장 새 것(차례를 기다리는 카드가 더 새로우면 그것 + 「안경 차례를 기다리는 중」), 상황은 6분 안. 아무것도 없으면 칸이 없다(O-59 「조용할 때 빈 칸 없음」). 회의록 권함 줄은 흐름 안으로 옮겨 시계 덩어리와 겹치지 않게 했다(폰에서 겹쳐 있었다).
+- 정한 것 2 — 지금 상황은 곁 지면 「요점」에서 돕는 말 칸으로 옮겼다(같은 말 두 번 없음). 곁 지면 「안경」 갈래는 대화 내내 쌓인 카드 목록이라 그대로 둔다(돕는 말 칸은 지금 한 장).
+- 정한 것 3 — 이름: 정리는 회의면 「회의록」, 아니면 「대화 요약」(옛 「대화록」·en "Talk notes"/"Meeting notes" → "Conversation summary"/"Minutes"). 회의 권함의 단추는 「회의록 쓰기」(en "Write minutes"), 꼬리 「. 회의록 쓸까요?」는 단추와 겹쳐 뺐다. 대화 지면은 정리 위에 머리 「회의록」/「대화 요약」, 눈썹 갈래 낱말은 「회의」. 방금 대화 링크 「회의록 읽기」/「대화 요약 읽기」. 하루 지면 줄은 회의에만 꼬리표 「회의록」(그냥 대화 줄에 「대화 요약」 꼬리표를 달면 모든 줄에 같은 낱말 — 기본값으로 달지 않음). core 마크다운 머리(coreG2.notesTalk)도 같은 이름.
+- 기본값으로 정한 것: 신선함 3분·6분, 지면 「지금」 칸은 답 틀 둘까지(판은 셋), 폰 판은 영어 물음 대신 물음 뜻(물음은 바로 위 자막에 있다), 보기 문장은 넓은 화면만.
+- 확인 못 한 것: 실제 안경·Omi 로 영어 대화를 해 답 표현이 3분 안에 오는지(시험은 가짜 SSE 만).
+- 자세히: apps/web/src/g2-live.ts(liveCues·summaryName)·heard/live-stage.tsx(CuesZone)·paper.tsx(NowLines)·side-leaf.tsx(leafLabel)·talk-page.tsx, 시험 heard/live-zones.test.tsx.
+

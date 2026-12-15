@@ -315,6 +315,6 @@ describe("글", () => {
     expect(notesMarkdown(body())).toBe(
       ["# 주간 회의 — 납품 일정", "", "납품을 다음 주 화요일로 미루기로 했다.", "", "## 납품 일정", "- 화요일로 미룸", "- 견적 320만 원 유지", "", "## 정한 것", "- 납품 다음 주 화요일", "", "## 할 일", "- 나: 거래처에 메일 (내일까지)", "", "## 남은 물음", "- 검수는 누가 하나"].join("\n"),
     );
-    expect(notesMarkdown({ kind: "talk", title: "", summary: "", topics: [], decisions: [], todos: [], questions: [] })).toBe("# 대화록");
+    expect(notesMarkdown({ kind: "talk", title: "", summary: "", topics: [], decisions: [], todos: [], questions: [] })).toBe("# 대화 요약");
   });
 });

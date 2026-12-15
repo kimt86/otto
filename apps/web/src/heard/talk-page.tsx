@@ -14,6 +14,7 @@ import { onCore } from "./core-events.ts";
 import { heardApi } from "./heard-home-model.ts";
 import { heardApi2 } from "./heard-api.ts";
 import { sourceWord } from "./paper.tsx";
+import { summaryName } from "../g2-live.ts";
 import { t as tr, useT } from "../i18n.ts";
 
 const hm = (iso: string) => localHm(Date.parse(iso));
@@ -437,7 +438,10 @@ export function TalkPageBody({
   const [open, setOpen] = useState<Set<number>>(() => new Set(focusSection >= 0 ? [focusSection] : []));
   const toggle = (i: number) => setOpen((o) => (o.has(i) ? new Set([...o].filter((x) => x !== i)) : new Set([...o, i])));
   const src = t.source ? sourceWord(t.source) : "";
-  const eyebrow = [`${dayLabel(t.startedAt)} · ${rangeText(t)}`, src, t.kind === "meeting" ? tr("heard.notesMeeting") : ""].filter(Boolean).join(" · ");
+  const meeting = t.kind === "meeting";
+  // 정리 이름: 회의면 「회의록」, 아니면 「대화 요약」(2026-12-15 사용자). 눈썹은 갈래 낱말 「회의」만
+  const sumName = summaryName(meeting);
+  const eyebrow = [`${dayLabel(t.startedAt)} · ${rangeText(t)}`, src, meeting ? tr("heard.kindMeeting") : ""].filter(Boolean).join(" · ");
   const LIMIT = 12;
   const showTranscript = fullTranscript || sections.length === 0 || (focus !== null && focusSection < 0);
   return (
@@ -467,7 +471,8 @@ export function TalkPageBody({
         </span>
       </p>
 
-      <section className="heard-talkpage__lead" aria-label={tr("heard.leafPoints")}>
+      <section className="heard-talkpage__lead" aria-label={sumName} data-summary={meeting ? "minutes" : "talk"}>
+        <h2 className="t-label heard-talkpage__sumname">{sumName}</h2>
         {t.summary ? (
           <p className="hp-talk-ai">{t.summary}</p>
         ) : (

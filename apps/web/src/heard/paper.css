@@ -228,6 +228,61 @@
   text-overflow: ellipsis;
 }
 
+/* 지금 돕는 말(영어 답 표현·힌트·상황) — 있을 때만 한 칸씩, 요점과 같은 꼴(label + 몸) */
+.hp-now__cue {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px dotted var(--rule);
+}
+.hp-now__cue > .t-label {
+  flex: none;
+  color: var(--ink-3);
+}
+.hp-now__cue--reply > .t-label {
+  color: var(--seal);
+}
+.hp-now__cuebody {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--ink-2);
+}
+.hp-now__q {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+.hp-now__phrases {
+  list-style: none;
+  padding: 0;
+  margin: 2px 0 0;
+}
+.hp-now__phrases li {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.hp-now__phrases b,
+.hp-now__hint b {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  color: var(--ink);
+}
+.hp-now__hint {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 /* ── 찾기·묻기 칸 ─────────────────────────────────── */
 .hp-ask {
   display: flex;

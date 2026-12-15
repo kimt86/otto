@@ -81,8 +81,11 @@ export interface LiveNotes {
   ended: boolean;
 }
 
-/** 칸 이름: 회의면 「회의록」, 그 밖의 대화면 「대화록」 */
+/** 칸 이름: 회의면 「회의록」, 그 밖의 대화면 「대화 요약」(2026-12-15 사용자 — 옛 「대화록」) */
 export const notesName = (kind: LiveNotes["kind"] | null | undefined): string => (kind === "meeting" ? tr("heard.notesMeeting") : kind === "talk" ? tr("heard.notesTalk") : tr("heard.notesOther"));
+
+/** 대화 정리의 이름 — 회의면 「회의록」, 아니면 「대화 요약」. 대화 지면·하루 지면 줄·듣는 판이 모두 이것을 쓴다 */
+export const summaryName = (meeting: boolean): string => (meeting ? tr("heard.notesMeeting") : tr("heard.notesTalk"));
 
 /** 기록 → 붙여 넣을 글(마크다운) — core notesMarkdown 과 같은 모양 */
 export function notesMarkdown(n: Pick<LiveNotes, "kind" | "title" | "summary" | "topics" | "decisions" | "todos" | "questions">): string {
@@ -325,3 +328,44 @@ export function statusParts(d: LiveDevice, now: number): string[] {
     d.translate ? tr("heard.translateOn") : "",
   ].filter(Boolean);
 }
+
+// ───────── 듣는 판의 「지금 돕는 말」 칸(2026-12-15 사용자 「안경 화면처럼 실시간 자막 영역·힌트 영역·답 힌트」) ─────────
+
+/** 답 표현·힌트·상황이 「지금」으로 보이는 시간 — 넘으면 칸을 접는다(조용할 때 빈 칸이 남지 않게, O-59) */
+export const CUE_FRESH_MS = 3 * 60_000;
+/** 상황 한 줄은 조금 더 오래(core 가 몇 분마다 새로 쓴다) */
+export const SITUATION_FRESH_MS = 6 * 60_000;
+
+export interface LiveCues {
+  /** 영어 물음에 쓸 답 틀(지금 대화의 마지막 물음) */
+  reply: ReplyPhrases | null;
+  /** 가장 새 힌트(안경 카드 — 장면 phrase 는 reply 가 맡는다) 또는 안경 차례를 기다리는 힌트 */
+  hint: { scene: string; head: string; title: string; quote: string; due: string | null; dueTime: string | null; saidAt: string; waiting: boolean } | null;
+  situation: string | null;
+  song: string | null;
+}
+
+const fresh = (iso: string | null | undefined, now: number, ms: number) => !!iso && now - Date.parse(iso) < ms;
+
+/** 지금 보일 돕는 말(순수) — 오래된 것은 뺀다. 아무것도 없으면 모두 null(칸을 그리지 않는다) */
+export function liveCues(d: Pick<LiveDevice, "phrases" | "hints" | "waits" | "situation" | "song" | "conversation"> | null, now: number): LiveCues {
+  if (!d) return { reply: null, hint: null, situation: null, song: null };
+  const p = d.phrases ?? null;
+  const reply = p && p.phrases.length > 0 && fresh(p.at, now, CUE_FRESH_MS) && (!d.conversation || p.conversationId === d.conversation.id) ? p : null;
+  const h = listedHints(d.hints)
+    .filter((x) => fresh(x.saidAt, now, CUE_FRESH_MS))
+    .reduce<LiveHint | null>((a, x) => (!a || x.saidAt > a.saidAt ? x : a), null);
+  const w = listedHints(d.waits)
+    .filter((x) => fresh(x.saidAt, now, CUE_FRESH_MS))
+    .reduce<LiveWait | null>((a, x) => (!a || x.saidAt > a.saidAt ? x : a), null);
+  const hint =
+    w && (!h || w.saidAt > h.saidAt)
+      ? { scene: w.scene, head: w.head ?? "", title: w.title, quote: w.quote, due: null, dueTime: null, saidAt: w.saidAt, waiting: true }
+      : h
+        ? { scene: h.scene, head: h.head ?? "", title: h.title, quote: h.quote, due: h.due, dueTime: h.dueTime, saidAt: h.saidAt, waiting: false }
+        : null;
+  const situation = d.situation && d.situation.text.trim() && fresh(d.situation.at, now, SITUATION_FRESH_MS) ? d.situation.text.trim() : null;
+  return { reply, hint, situation, song: d.song?.trim() || null };
+}
+
+export const hasCues = (c: LiveCues): boolean => !!(c.reply || c.hint || c.situation || c.song);
