@@ -20,10 +20,15 @@ export function phoneNotifyRoutes(store: PhoneNotifyStore, token: NotifyToken): 
 }
 
 /** machine: 토큰이 없거나 틀리면 401(까닭 같게) */
-export function phoneNotifyIngestRoutes(store: PhoneNotifyStore, token: NotifyToken): Hono {
+export function phoneNotifyIngestRoutes(store: PhoneNotifyStore, token: NotifyToken, log: (m: string) => void = () => {}): Hono {
   const app = new Hono();
   app.post(NOTIFY_PATH, async (c) => {
-    if (!token.check(c.req.header("authorization"))) return c.json({ error: "unauthorized" }, 401);
+    const auth = c.req.header("authorization");
+    if (!token.check(auth)) {
+      // 연결 확인용(단축어가 보내는데 토큰이 틀린지, 아예 안 오는지) — 토큰 값·본문은 남기지 않고 꼴만
+      log(`[otto-core] iPhone 알림 입구 401 — 머리 ${!auth ? "없음" : /^Bearer\s+otto_n_\S+$/i.test(auth) ? "Bearer otto_n_(틀린 토큰)" : /^Bearer\s/i.test(auth) ? "Bearer(다른 꼴)" : "Bearer 없음(값만)"}`);
+      return c.json({ error: "unauthorized" }, 401);
+    }
     if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) return c.json({ error: "too_large" }, 413);
     const text = await c.req.text();
     if (Buffer.byteLength(text) > MAX_BODY_BYTES) return c.json({ error: "too_large" }, 413);
@@ -34,7 +39,9 @@ export function phoneNotifyIngestRoutes(store: PhoneNotifyStore, token: NotifyTo
       return c.json({ error: "invalid", message: "not json" }, 400);
     }
     try {
-      return c.json(store.ingest(body));
+      const r = store.ingest(body);
+      log(`[otto-core] iPhone 알림 입구 받음 ${r.received} · 저장 ${r.stored} · 같음 ${r.duplicate} · 거름 ${r.skipped} · 실패 ${r.failed.length}`);
+      return c.json(r);
     } catch (e) {
       if (e instanceof NotifyInputError) return c.json({ error: "invalid", message: e.message }, 400);
       throw e;

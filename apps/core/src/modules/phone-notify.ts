@@ -23,7 +23,7 @@ export const phoneNotifyModule: OttoModule = {
       return phoneNotifyRoutes(ctx.services.get("phone_notify")!, ctx.services.get("phone_notify.token")!);
     },
     machine(ctx) {
-      return phoneNotifyIngestRoutes(ctx.services.get("phone_notify")!, ctx.services.get("phone_notify.token")!);
+      return phoneNotifyIngestRoutes(ctx.services.get("phone_notify")!, ctx.services.get("phone_notify.token")!, (m) => ctx.log(m));
     },
   },
 };

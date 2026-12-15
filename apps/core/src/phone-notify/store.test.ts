@@ -44,6 +44,21 @@ describe("iPhone 알림 입구", () => {
     expect((await post(s.machine, PAY, tok)).status).toBe(401);
   });
 
+  it("401 은 머리 꼴만 기록하고 토큰 값은 남기지 않는다", async () => {
+    const s = setup();
+    const logs: string[] = [];
+    const m = phoneNotifyIngestRoutes(s.store, s.token, (x) => logs.push(x));
+    const tok = s.token.issue();
+    await post(m, PAY, "otto_n_wrongvalue");
+    await m.request("/ingest/notify", { method: "POST", headers: { authorization: tok }, body: "{}" });
+    await post(m, PAY, tok);
+    expect(logs[0]).toContain("틀린 토큰");
+    expect(logs[1]).toContain("Bearer 없음");
+    expect(logs[2]).toContain("저장 1");
+    expect(logs.join("\n")).not.toContain("wrongvalue");
+    expect(logs.join("\n")).not.toContain(tok);
+  });
+
   it("같은 알림을 같은 분에 두 번 보내면 한 줄, 다음 분이면 새 줄", () => {
     const s = setup();
     expect(s.store.ingest(PAY).stored).toBe(1);
