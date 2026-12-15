@@ -351,7 +351,9 @@ export class NotificationEngine {
       // push:false 인 보고는 오늘 띠·대화에만
       if (d.push === false || typeof d.preview !== "string") return null;
       const kind: NotifyKind = d.coach === "briefing" ? "briefing" : d.coach === "review" ? "review" : d.coach === "midweek" ? "midweek" : "my_turn";
-      return { kind, title: "OTTO", body: cut(d.preview, 180), url: TODAY_URL, tag: "otto-report", ...(typeof d.messageId === "string" ? { ref: `msg:${d.messageId}` } : {}) };
+      // 공유(O-60)처럼 따로 연 대화의 보고는 누르면 그 대화로(웹 chatThreadHash 와 같은 꼴)
+      const url = d.openThread === true && typeof d.threadId === "string" ? `${TODAY_URL}?thread=${encodeURIComponent(d.threadId)}` : TODAY_URL;
+      return { kind, title: "OTTO", body: cut(d.preview, 180), url, tag: "otto-report", ...(typeof d.messageId === "string" ? { ref: `msg:${d.messageId}` } : {}) };
     }
     const m = this.push.messageFor(e);
     return m ? { kind: "my_turn", live: true, ...m } : null;

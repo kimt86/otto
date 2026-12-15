@@ -42,3 +42,11 @@ export const PHONE_NOTIFY_STEPS: readonly string[] = (() => {
   steps.forEach((get, i) => Object.defineProperty(out, i, { get, enumerable: true }));
   return out;
 })();
+
+/** 공유 단축어(O-60) 단계 글 — 읽을 때마다 지금 언어 */
+export const SHARE_STEPS: readonly string[] = (() => {
+  const steps = [1, 2, 3, 4].map((n) => () => t(`me.shareStep${n}` as "me.shareStep1"));
+  const out: string[] = [];
+  steps.forEach((get, i) => Object.defineProperty(out, i, { get, enumerable: true }));
+  return out;
+})();

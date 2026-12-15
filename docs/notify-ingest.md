@@ -44,3 +44,8 @@
 
 ## 다음(N6~)
 - 버스 「phone_notify.received」를 들어 앱별 규칙으로 금액·가맹점을 읽어 가계부에 넣는다(결과는 `result` 칸).
+
+## 공유 — `POST /ingest/share`(O-60)
+- 같은 토큰. 몸 `{ "text": "<단축어 입력>" }` 또는 `{ "url": "…", "text": "…", "title": "…" }`. url 이 없으면 text 에서 첫 http(s) 주소를 찾는다. 둘 다 비면 400.
+- 답 201 `{ threadId, started }` — 새 대화 「공유 · 도메인」에 공유한 글이 사용자 말로 남고, OTTO 가 열어 본 답을 뒤에서 쓴다(답이 끝나면 푸시 → 그 대화).
+- 단축어: 새 단축어 「OTTO 에 보내기」 › ⓘ › 공유 시트에 표시(URL·텍스트) › URL 콘텐츠 가져오기(주소 `https://otto-api.akadia.app/ingest/share`, POST, 헤더 Authorization, 본문 JSON text = 단축어 입력).

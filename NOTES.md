@@ -538,3 +538,8 @@
 - 「지금」 칸(2026-12-15): 판은 듣는 중이라는 것만으로 열지 않는다(heard.tsx stageOpenOf). 말하는 중 판정은 실시간 자료의 마지막 자막(말하는 중 문장 · 확정 문장 endAt) 60초 — 자막이 비면(대화가 닫힘) 오늘 마지막 대화 endedAt 으로 「마지막 말 n분 전」.
 - 함정: 스크린샷에서 「조용함」·Omi 상태를 보려면 /api/g2/live 를 가로채 SSE 스냅숏 한 번(event: snapshot)을 주면 된다 — 연결이 끝나면 EventSource 가 다시 붙어 같은 스냅숏을 받는다. ?demo 는 늘 말이 흐르는 가짜라 조용한 상태를 못 보인다.
 - 함정: 시험 core 를 OTTO_ACCESS=off 로 띄우려면 OTTO_TEST_MODE=1 도 줘야 한다(아니면 시작 때 던진다).
+
+## 2026-12-15 폰 공유(O-60)
+- 비서는 이미 WebSearch·WebFetch 를 쓴다(agent/tool-gate.ts WEB_TOOLS). 새로 붙인 것은 reach 묶음(reach_read = `agent-reach read <링크>`, ~/.local/bin/agent-reach 1.6.1). agent-reach 출력은 JSON 한 줄(ok·items[title,url,author,published_at,text]·error{code,hint}), 실패해도 표준 출력에 JSON 이 온다(끝 코드 ≠ 0).
+- 함정: 도구 묶음을 더하면 OttoLine promptHash 가 바뀐다(소식 줄 교대가 한 번 날 수 있음).
+- 보고 턴(kind report)을 공유 답에 썼다 — 저장·푸시 길이 이미 있다. SILENT 로 답하면 저장 안 되므로 지시문에 「SILENT 금지」.

@@ -3,7 +3,7 @@
 // 토큰 값은 만든 그 순간 이 컴포넌트 상태에만 둔다(저장소·로그 없음).
 import { useEffect, useState } from "react";
 import { api, AuthError, type CcHost, type McpTokens, type PushState, type Settings } from "../api.ts";
-import { notificationLine, PHONE_NOTIFY_STEPS, phoneNotifyApi, phoneNotifyUrl, type PhoneNotifyState } from "../phone-notify-api.ts";
+import { notificationLine, PHONE_NOTIFY_STEPS, SHARE_STEPS, phoneNotifyApi, phoneNotifyUrl, type PhoneNotifyState } from "../phone-notify-api.ts";
 import { closeHealthIngest, HEALTH_STEPS, healthIngestApi, healthIngestUrl, makeHealthToken, type HealthIngestState } from "../health-ingest-api.ts";
 import { cannotDo, googlePhase, scopeLabels, startWaiting, WAIT_LIMIT_MS, WAIT_POLL_MS, WAIT_TOAST, waitOutcome, type Waiting } from "../settings-google.ts";
 import { Field } from "../design/field.tsx";
@@ -520,6 +520,21 @@ export function PhoneNotifyPanel({ s, reload, onError }: { s: PhoneNotifyState; 
           ))}
         </ol>
       )}
+      <div className="me-notify-share" data-part="share">
+        <p className="t-label">{t("me.shareTitle")}</p>
+        <p className="t-caption">{t("me.shareSay")}</p>
+        <WordLinks items={[{ label: t("me.copyShareAddress"), onClick: () => copy(phoneNotifyUrl("/ingest/share"), t("me.whatAddress")) }]} />
+        {steps && (
+          <ol className="me-steps">
+            {SHARE_STEPS.map((step, i) => (
+              <li key={step} className="t-caption">
+                <span className="me-steps__n">{i + 1}</span>
+                {step}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
       {s.configured && (
         <div className="me-notify-recent" data-part="recent">
           <p className="t-label">{t("me.phoneNotifyRecent")}</p>

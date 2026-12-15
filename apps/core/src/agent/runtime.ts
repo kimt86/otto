@@ -70,6 +70,8 @@ export interface SendOptions {
   push?: boolean;
   /** 「오토야」로 시작한 말(U29 — O-14): 이 턴의 쓰기 도구는 되돌릴 수 있으면 바로 실행, 아니면 확인 카드 */
   wake?: WakeContext;
+  /** 보고 푸시를 누르면 오늘 화면 대신 이 대화를 연다(O-60 공유 — 공유마다 따로 연 대화) */
+  openThread?: boolean;
 }
 
 /** 하위 프로세스(Claude Code) 환경. `env` 옵션은 process.env 를 통째로 대체하므로 필요한 것만 명시한다. */
@@ -252,6 +254,7 @@ export class AgentRuntime {
           ...(seat === "briefing" ? { briefing: true } : {}),
           ...(seat ? { coach: seat } : {}),
           ...(opts.push === false ? { push: false } : {}),
+          ...(opts.openThread ? { openThread: true } : {}),
         });
     });
     return turn;

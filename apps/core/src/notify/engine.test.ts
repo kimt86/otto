@@ -184,6 +184,8 @@ describe("알림 엔진", () => {
     const ev = (type: string, data: unknown): StoredEvent => ({ id: 0, ts: "", type, data });
     expect(s.engine.inputFor(ev("otto.report", { preview: "작업 #5 끝냈어요", messageId: "m1" }))).toMatchObject({ kind: "my_turn", title: "OTTO", body: "작업 #5 끝냈어요", ref: "msg:m1", url: "/#/today" });
     expect(s.engine.inputFor(ev("otto.report", { preview: "브리핑", coach: "briefing" }))).toMatchObject({ kind: "briefing" });
+    // 공유(O-60): openThread 면 누를 때 그 대화
+    expect(s.engine.inputFor(ev("otto.report", { preview: "이건 …", threadId: "t 1", openThread: true }))).toMatchObject({ url: "/#/today?thread=t%201" });
     expect(s.engine.inputFor(ev("otto.report", { preview: "돌아보기", coach: "review" }))).toMatchObject({ kind: "review" });
     expect(s.engine.inputFor(ev("otto.report", { preview: "조용히", push: false }))).toBeNull();
     expect(s.engine.inputFor(ev("approval.created", { approvalId: "x" }))).toMatchObject({ kind: "my_turn", live: true, title: "OTTO 승인 요청" });

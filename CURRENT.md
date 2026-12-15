@@ -1,6 +1,7 @@
 # CURRENT
 
 ## 요약
+2026-12-15 폰에서 OTTO 로 공유(O-60)를 만들었다: 공유 시트 단축어 「OTTO 에 보내기」 → /ingest/share → 새 대화에서 OTTO 가 링크를 열어 보고(WebFetch·agent-reach) 답, 푸시로 알림. 설정 › 연결 › iPhone 알림에 만드는 법. 사용자가 할 것: 공유 단축어 만들기.
 2026-12-15 들은 것 탭 재개편(O-59, 하루 지면 · 고를 것 · 묻기 답 · 이레 막대 · 대화 구간)을 만들어 14:31 운영에 배포했다(85e68f1, DB v44 — 백업 ~/otto-cutover/otto-before-v44-20261215-1431.db, 웹 빌드·core 재시작). 사용자가 볼 것: 폰에서 새 들은 것 화면, 실제 모델의 묻기 답·대화 구간.
 2026-12-15 12:50 iPhone 알림 입구(O-57 N5, POST /ingest/notify·설정 › 연결 「iPhone 알림」)를 운영에 배포했다(07e2067, DB v43 — 백업 data/otto.db.backup-before-v43-20261215-1250, 공개 입구가 토큰 없이 401 확인). 사용자가 할 것: 토큰 만들기 → 토스 단축어 자동화 → 결제 한 건.
 2026-12-15 Omi 를 OTTO 마이크로 붙이는 다리(O-56, Omi 앱 Custom STT → wss://otto-api…/omi/stt)를 만들어 11:03 운영에 배포했다(e7dcd2a, 웹 빌드·core 재시작, 공개 주소가 토큰 없으면 401 인 것 확인). iPhone 알림 → 가계부(O-57)는 계획(docs/plan-omi-notify.md)만 있다. 11:19 실기기 연결 성공 — 자막·대화·요점까지 돌고 자막 지연 중앙값 0.85초(OTTO 안 구간). 사용자가 답할 것은 없다.
@@ -37,6 +38,10 @@
 - 자세히: docs/open-items.md 「디자인 개편」 칸(J5-1~J5-5), 합침 커밋 e58cb13
 
 ## 진행 중
+### 폰 공유 O-60 · 구현
+- 지금: /ingest/share·대화 열기·보고 턴·reach_read 도구·설정 안내, 시험·typecheck 통과
+- 다음: 운영 배포 → 사용자 단축어 만들기 → 실제 링크 몇 개(유튜브·인스타·기사)로 답 확인
+- 자세히: docs/decisions.md O-60, docs/notify-ingest.md 「공유」
 ### Omi 마이크 O-56 · iPhone 알림 O-57 · O-56 구현
 - 지금: Omi 다리(Custom STT)·토큰 API·마이크 시트 Omi 칸 구현, 시험·typecheck 통과
 - 다음: 실제 알림 몇 시간 모으기(카톡·문자·Chat·메일·카드) → 꼴 보고 N6 결제 읽기·N13 메시지 후보 · Omi 소리 끊김 까닭 보기
