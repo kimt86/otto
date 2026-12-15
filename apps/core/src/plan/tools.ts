@@ -241,8 +241,9 @@ export function reviewTools(reviews: ReviewService): OttoTool[] {
 
 // ── 후보함 ─────────────────────────────
 
-// 후보 종류 낱말(t 는 부를 때)
-const kindWord = (k: Candidate["kind"]): string => (k === "todo" ? t("coreWork.planDataKindTodo") : k === "promise" ? t("coreWork.planDataKindPromise") : t("coreWork.planDataKindRecord"));
+// 후보 종류 낱말(t 는 부를 때). O-59 의 결정·알게 된 것·질문은 아직 글 묶음 자리가 없어 종류 이름 그대로(모델이 읽는 글)
+const kindWord = (k: Candidate["kind"]): string =>
+  k === "todo" ? t("coreWork.planDataKindTodo") : k === "promise" ? t("coreWork.planDataKindPromise") : k === "record" ? t("coreWork.planDataKindRecord") : k;
 
 function candidateLine(c: Candidate): string {
   const when = [c.dueDate, c.dueTime].filter(Boolean).join(" ");
@@ -251,7 +252,7 @@ function candidateLine(c: Candidate): string {
     when,
     c.projectName ? t("coreWork.planDataCandProject", { name: c.projectName }) : "",
     c.talk?.title ? t("coreWork.planDataCandTalk", { title: c.talk.title }) : "",
-    c.status !== "pending" ? (c.status === "accepted" ? t("coreWork.planDataCandAccepted") : t("coreWork.planDataCandDropped")) : "",
+    c.status === "accepted" ? t("coreWork.planDataCandAccepted") : c.status === "dropped" ? t("coreWork.planDataCandDropped") : c.status === "later" ? "later" : "",
   ].filter(Boolean);
   return `- [${c.id}] ${c.text} — ${bits.join(" · ")}`;
 }
@@ -265,7 +266,7 @@ export function candidateTools(store: CandidateStore): OttoTool[] {
   const pending = (id: number) => {
     const c = store.get(id);
     if (!c) throw new Error(t("coreWork.planDataErrNoCand", { id }));
-    if (c.status !== "pending") throw new Error(t(c.status === "accepted" ? "coreWork.planDataErrCandAccepted" : "coreWork.planDataErrCandDropped", { text: c.text }));
+    if (c.status === "accepted" || c.status === "dropped") throw new Error(t(c.status === "accepted" ? "coreWork.planDataErrCandAccepted" : "coreWork.planDataErrCandDropped", { text: c.text }));
     return c;
   };
   return [
@@ -288,12 +289,12 @@ export function candidateTools(store: CandidateStore): OttoTool[] {
       name: "candidate_accept",
       action: ACTION_CANDIDATE_ACCEPT,
       // i18n-ignore — 도구 설명(모델이 읽는 글)
-      description: "후보를 넣는다(승인 카드). 할 일·약속 후보는 할 일이 되고, 기록 후보는 한 줄 갈라 넣기로 기록에 들어간다.",
+      description: "후보를 넣는다(승인 카드). 할 일·약속·질문 후보는 할 일이 되고, 기록·결정·알게 된 것 후보는 한 줄 갈라 넣기로 기록에 들어간다.",
       input: { id: z.number().int().positive() },
       propose: ({ id }) => {
         const c = pending(id);
         const payload: CandidatePayload = { id, text: c.text };
-        return { summary: t("coreWork.planDataCandAcceptSummary", { kind: kindWord(c.kind), text: c.text }), detail: c.kind === "record" ? t("coreWork.planDataCandAcceptRecord") : t("coreWork.planDataCandAcceptTodo"), payload };
+        return { summary: t("coreWork.planDataCandAcceptSummary", { kind: kindWord(c.kind), text: c.text }), detail: c.kind === "record" || c.kind === "decision" || c.kind === "fact" ? t("coreWork.planDataCandAcceptRecord") : t("coreWork.planDataCandAcceptTodo"), payload };
       },
     }),
     ottoTool({

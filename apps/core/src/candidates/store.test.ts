@@ -65,8 +65,8 @@ describe("대화 정리 → 후보함", () => {
       }),
     );
     expect(out).toEqual([
-      { kind: "promise", text: "치과 예약", dueDate: "2026-12-12", dueTime: "15:00" },
-      { kind: "record", text: "점심 김치찌개 먹었어", dueDate: null, dueTime: null },
+      { kind: "promise", text: "치과 예약", dueDate: "2026-12-12", dueTime: "15:00", quoteSegId: 1, tentative: false },
+      { kind: "record", text: "점심 김치찌개 먹었어", dueDate: null, dueTime: null, quoteSegId: 1, tentative: false },
     ]);
   });
 });
@@ -174,5 +174,104 @@ describe("whenFromText", () => {
     expect(whenFromText("오늘 보내기", NOW)).toEqual({ date: "2026-12-08", time: null });
     expect(whenFromText("자료 보내기", NOW)).toBeNull();
     expect(whenFromText("어제 보낸 것", NOW)).toBeNull();
+  });
+});
+
+describe("O-59 결정·알게 된 것·질문·나중에", () => {
+  /** 가짜 묶음: 문장 둘(근거로 쓸 id) */
+  function talkWithSegs(o: Partial<TalkInsights> & { segs?: string[] } = {}): { g: number; segIds: number[] } {
+    const at = "2026-12-08T00:30:00.000Z";
+    const c = repo.createConversation("dev-test0001", at);
+    const segIds = (o.segs ?? ["가짜 첫 문장", "주차는 두 시간까지 무료래요 정말 긴 문장이 이어지는데 여든 글자를 넘으면 잘라서 보여 줘야 하니까 이렇게 길게 늘여 쓴 가짜 문장입니다 하나 둘 셋"]).map(
+      (text) => repo.addSegment(c.id, { startAt: at, endAt: at, text, speaker: "2", stream: 1, lang: "ko" }).id,
+    );
+    repo.closeConversation(c.id, at);
+    const { segs: _s, ...rest } = o;
+    const insights = ins(rest);
+    repo.saveTalkSummary({ firstConversationId: c.id, lastConversationId: c.id, startedAt: at, endedAt: at, summary: "가짜 요약", model: "fake", insights: JSON.stringify(insights) }, at);
+    return { g: c.id, segIds };
+  }
+
+  it("정리의 결정·알게 된 것·질문도 후보가 되고, 근거 문장·잠정이 붙는다(할 일·약속·기록은 그대로)", () => {
+    const { g, segIds } = talkWithSegs();
+    const [s1, s2] = segIds as [number, number];
+    repo.saveTalkSummary(
+      {
+        firstConversationId: g,
+        lastConversationId: g,
+        startedAt: "2026-12-08T00:30:00.000Z",
+        endedAt: "2026-12-08T00:30:00.000Z",
+        summary: "가짜 요약",
+        model: "fake",
+        insights: JSON.stringify(
+          ins({
+            todos: [{ text: "견적서 보내기", who: "me", due: "2026-12-12", estimated: true, refs: [s1] }],
+            events: [{ text: "가짜 점검 예약", date: "2026-12-20", time: null, estimated: false, refs: [s2, s1] }],
+            decisions: [{ text: "다음 회의는 화요일", refs: [s1] }],
+            facts: [{ text: "주차 두 시간 무료", refs: [s2] }],
+            questions: [
+              { text: "자료는 누가 보내나?", answer: null, refs: [s1], answerRefs: [] },
+              { text: "비용은?", answer: "가짜 3만 원", refs: [s1], answerRefs: [s2] },
+            ],
+          }),
+        ),
+      },
+      "2026-12-08T00:31:00.000Z",
+    );
+    const made = store.ingestTalk(g);
+    expect(made.map((c) => [c.kind, c.text, c.tentative, c.quote?.segId])).toEqual([
+      ["todo", "견적서 보내기", true, s1],
+      ["promise", "가짜 점검 예약", false, s2],
+      ["decision", "다음 회의는 화요일", false, s1],
+      ["fact", "주차 두 시간 무료", false, s2],
+      ["question", "자료는 누가 보내나?", false, s1],
+      ["question", "비용은? → 가짜 3만 원", false, s1],
+    ]);
+    const fact = made.find((c) => c.kind === "fact")!;
+    expect(fact.quote).toMatchObject({ segId: s2, speaker: "2", at: "2026-12-08T00:30:00.000Z" });
+    expect(fact.quote!.text.length).toBeLessThanOrEqual(80);
+    expect(fact.quote!.text.endsWith("…")).toBe(true);
+    expect(made[0]!.laterUntil).toBeNull();
+    // 다시 넣어도 늘지 않는다
+    expect(store.ingestTalk(g)).toHaveLength(0);
+    // 근거 문장이 지워지면(보관 기한) quote 는 null
+    repo.db.prepare("DELETE FROM listen_segments WHERE id = ?").run(s2);
+    expect(store.get(fact.id)!.quote).toBeNull();
+  });
+
+  it("결정·알게 된 것 넣기는 기록 길(없으면 unavailable), 질문 넣기는 기한 없는 할 일", async () => {
+    const d = store.add({ kind: "decision", text: "가짜 결정" }).candidate;
+    await expect(store.accept(d.id)).rejects.toMatchObject({ code: "unavailable" });
+    const got: string[] = [];
+    store.setRecordSink((text) => (got.push(text), { lineId: 5 }));
+    expect((await store.accept(d.id)).recordLineId).toBe(5);
+    const f = store.add({ kind: "fact", text: "가짜 사실" }).candidate;
+    expect((await store.accept(f.id)).candidate).toMatchObject({ status: "accepted", recordLineId: 5 });
+    expect(got).toEqual(["가짜 결정", "가짜 사실"]);
+    const q = store.add({ kind: "question", text: "금요일에 뭐 가져가지?" }).candidate;
+    const r = await store.accept(q.id);
+    expect(r.todo).toMatchObject({ title: "금요일에 뭐 가져가지?", dueDate: null, dueTime: null, source: "candidate" });
+    // 기록 줄 되돌리기가 없으면 결정 넣기도 되돌릴 수 없다
+    expect(store.canUnaccept(d.id)).toBe(false);
+    expect(store.canUnaccept(q.id)).toBe(true);
+  });
+
+  it("나중에: pending → later(다음 날 07:00), 되돌리면 pending, 나중에서도 넣기·버리기", async () => {
+    const c = store.add({ kind: "todo", text: "나중에 볼 할 일" }).candidate;
+    const l = store.later(c.id);
+    expect(l).toMatchObject({ status: "later", laterUntil: new Date("2026-12-09T07:00:00+09:00").toISOString(), decidedAt: new Date(NOW).toISOString() });
+    expect(store.pendingCount()).toBe(0);
+    expect(store.listLater().map((x) => x.id)).toEqual([c.id]);
+    expect(store.decidedBetween("2026-12-08T00:00:00.000Z", "2026-12-09T00:00:00.000Z")).toBe(1);
+    await expect(store.reopen(c.id, "dropped")).rejects.toMatchObject({ code: "conflict" });
+    const back = await store.reopen(c.id, "later");
+    expect(back).toMatchObject({ status: "pending", laterUntil: null, decidedAt: null });
+    store.later(c.id);
+    expect((await store.accept(c.id)).candidate).toMatchObject({ status: "accepted", laterUntil: null });
+    expect(() => store.later(c.id)).toThrow(CandidateError);
+    const d = store.add({ kind: "fact", text: "버릴 사실" }).candidate;
+    store.later(d.id);
+    expect(store.drop(d.id)).toMatchObject({ status: "dropped", laterUntil: null });
+    expect(JSON.stringify(repo.listAudit().filter((a) => a.action === "candidates.later"))).not.toContain("나중에 볼");
   });
 });

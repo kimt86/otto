@@ -1,4 +1,5 @@
 // 후보함 + 들은 것 개편 모듈(U27): 후보함(CandidateStore, "candidates")과 회의록 권함(MeetingWatcher, "meetings")을 내주고 /api/candidates·/api/heard/* 를 붙인다.
+// O-59: 오늘 고를 것(GET /api/heard/picks — heard/picks.ts)도 여기. 결정·알게 된 것·질문 후보, 「나중에」·되돌리기 경로.
 // - 대화 정리가 저장되면(버스 g2.talk_summarized — 화면 요청·저절로 정리·다시 정리 모두) 그 묶음의 할 일·약속·기록 후보를 바로 후보함에 넣는다.
 //   버스 구독은 setup 에서(모델·타이머를 부르지 않고 저장된 정리만 읽는다 — OTTO_BACKGROUND=off 여도 화면이 부른 정리는 후보가 된다).
 // - 회의 알아채기(자막 g2.caption)·회의 끝(g2.conversation_closed)은 background 에서만 붙인다(OTTO_BACKGROUND=off 면 권하지 않음 — 시험은 check() 를 직접).
@@ -9,6 +10,7 @@ import type { CoreCtx, OttoModule } from "../core.ts";
 import { candidateRoutes } from "../api/candidates.ts";
 import { CandidateStore } from "../candidates/store.ts";
 import { MeetingWatcher, type LiveNotesSwitch } from "../heard/meeting.ts";
+import { HeardPicks } from "../heard/picks.ts";
 import { candidateActions, candidateTools, CANDIDATES_GROUP, CANDIDATES_GUIDE } from "../plan/tools.ts";
 
 declare module "../core.ts" {
@@ -72,7 +74,11 @@ export function createCandidatesModule(): OttoModule {
     },
     routes: {
       web(ctx) {
-        return candidateRoutes(ctx.services.get("candidates")!, ctx.services.get("meetings")!);
+        // 오늘 고를 것(O-59)은 대화 묶음(talks — 이 모듈보다 앞)과 후보함을 함께 읽는다. routes 는 모든 setup 뒤라 talks 가 이미 있다
+        const store = ctx.services.get("candidates")!;
+        const talks = ctx.services.get("talks");
+        const picks = talks ? new HeardPicks({ store, insights: talks.insights, now: ctx.now }) : null;
+        return candidateRoutes(store, ctx.services.get("meetings")!, picks);
       },
     },
     background(ctx) {

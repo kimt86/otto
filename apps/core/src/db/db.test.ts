@@ -130,3 +130,62 @@ it("v42: ACP 대화 칸 표(acp_items) — 같은 칸은 바꿔 끼우고, 되�
   migrateTo(db, 42);
   expect(db.prepare("SELECT COUNT(*) AS n FROM acp_items").get()).toEqual({ n: 0 });
 });
+
+it("v44: 후보 종류·「나중에」·근거 문장 칸을 더하고 옛 줄은 그대로, 되돌리기(주석 그대로)는 옛 표로 돌린다", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  migrateTo(db, 43);
+  db.exec("INSERT INTO todos (id, title, created_at, updated_at) VALUES (7, '가짜 할 일', 'now', 'now')");
+  const old = db.prepare("INSERT INTO candidates (kind, text, talk_ref, status, todo_id, created_at, decided_at) VALUES (?, ?, ?, ?, ?, 'now', ?)");
+  old.run("todo", "가짜 할 일", "talk:1", "accepted", 7, "then");
+  old.run("record", "가짜 기록", "talk:1", "pending", null, null);
+  migrateTo(db, 44);
+  expect(db.prepare("SELECT id, kind, text, status, todo_id, quote_seg_id, tentative, later_until FROM candidates ORDER BY id").all().map((r) => ({ ...r }))).toEqual([
+    { id: 1, kind: "todo", text: "가짜 할 일", status: "accepted", todo_id: 7, quote_seg_id: null, tentative: 0, later_until: null },
+    { id: 2, kind: "record", text: "가짜 기록", status: "pending", todo_id: null, quote_seg_id: null, tentative: 0, later_until: null },
+  ]);
+  const add = db.prepare("INSERT INTO candidates (kind, text, talk_ref, status, created_at, quote_seg_id, tentative, later_until) VALUES (?, ?, 'talk:1', ?, 'now', 5, 1, ?)");
+  for (const k of ["decision", "fact", "question"]) add.run(k, `가짜 ${k}`, "pending", null);
+  add.run("todo", "나중에 볼 것", "later", "2026-12-16T07:00:00+09:00");
+  expect(() => add.run("todo", "가짜 할 일", "pending", null)).toThrow(); // 부분 UNIQUE 는 그대로
+  expect(() => add.run("bogus", "x", "pending", null)).toThrow();
+  expect(() => add.run("todo", "y", "bogus", null)).toThrow();
+  const idx = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'candidates' AND sql IS NOT NULL ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+  expect(idx).toEqual(["candidates_status", "candidates_talk", "candidates_talk_item"]);
+  db.exec("INSERT INTO listen_speaker_names (group_id, speaker, name, updated_at) VALUES (1, '1', '가짜 이름', 'now')");
+  expect(() => db.exec("INSERT INTO listen_speaker_names (group_id, speaker, name, updated_at) VALUES (1, '1', '또', 'now')")).toThrow();
+  // 할 일을 지우면 todo_id 는 비운다(FK 그대로)
+  db.exec("DELETE FROM todos WHERE id = 7");
+  expect(db.prepare("SELECT todo_id FROM candidates WHERE id = 1").get()).toEqual({ todo_id: null });
+
+  // 되돌리기(db.ts v44 주석 그대로)
+  db.exec(`
+    DELETE FROM candidates WHERE kind NOT IN ('todo', 'promise', 'record');
+    UPDATE candidates SET status = 'pending', decided_at = NULL WHERE status = 'later';
+    CREATE TABLE candidates_v33 (id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('todo', 'promise', 'record')), text TEXT NOT NULL,
+      due_date TEXT, due_time TEXT, talk_ref TEXT, project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'dropped')),
+      todo_id INTEGER REFERENCES todos(id) ON DELETE SET NULL, record_line_id INTEGER, created_at TEXT NOT NULL, decided_at TEXT);
+    INSERT INTO candidates_v33 (id, kind, text, due_date, due_time, talk_ref, project_id, status, todo_id, record_line_id, created_at, decided_at)
+      SELECT id, kind, text, due_date, due_time, talk_ref, project_id, status, todo_id, record_line_id, created_at, decided_at FROM candidates;
+    DROP TABLE candidates; ALTER TABLE candidates_v33 RENAME TO candidates;
+    CREATE INDEX candidates_status ON candidates(status, created_at); CREATE INDEX candidates_talk ON candidates(talk_ref);
+    CREATE UNIQUE INDEX candidates_talk_item ON candidates(talk_ref, kind, text) WHERE talk_ref IS NOT NULL;
+    DROP TABLE listen_speaker_names; PRAGMA user_version = 43;
+  `);
+  expect(version(db)).toBe(43);
+  expect(db.prepare("SELECT id, kind, status FROM candidates ORDER BY id").all().map((r) => ({ ...r }))).toEqual([
+    { id: 1, kind: "todo", status: "accepted" },
+    { id: 2, kind: "record", status: "pending" },
+    { id: 6, kind: "todo", status: "pending" },
+  ]);
+  // 옛 v33 구조와 같다(빈 DB 를 43 까지 올린 것과 비교)
+  const fresh = new DatabaseSync(":memory:");
+  migrateTo(fresh, 43);
+  const cand = (d: DatabaseSync) => (d.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'candidates' AND sql IS NOT NULL ORDER BY name").all() as { sql: string }[]).map((r) => r.sql.replace(/\s+/g, " ").replace(/"/g, ""));
+  expect(cand(db).slice(1)).toEqual(cand(fresh).slice(1)); // 색인 셋
+  expect(() => db.exec("INSERT INTO candidates (kind, text, created_at) VALUES ('fact', 'x', 'now')")).toThrow();
+  // 다시 올려도 된다
+  migrateTo(db, 44);
+  expect(version(db)).toBe(44);
+});

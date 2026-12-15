@@ -1582,6 +1582,28 @@ export class Repo {
     ).map(toSegment);
   }
 
+  /**
+   * from ≤ 대화 시작 < to 인 대화들의 문장 중 글에 낱말이 든 것 전부(버림 판단된 대화는 뺀다, 시각순, limit 개까지) — 들은 것 묻기·주간 찾기(O-59).
+   * searchSegments 와 달리 대화마다 하나가 아니다. 대소문자 무시(영문)
+   */
+  findSegments(from: string, to: string, word: string, limit = 500): ListenSegment[] {
+    const like = `%${word.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    return (
+      this.db
+        .prepare(
+          `SELECT s.* FROM listen_segments s JOIN listen_conversations c ON c.id = s.conversation_id
+           WHERE c.started_at >= ? AND c.started_at < ? AND (c.decision IS NULL OR c.decision <> 'discard') AND s.text LIKE ? ESCAPE '\\'
+           ORDER BY s.start_at, s.id LIMIT ?`,
+        )
+        .all(from, to, like, limit) as Row[]
+    ).map(toSegment);
+  }
+
+  /** from ≤ 시작 < to 인 대화 중 버림 판단된 것의 수(들은 것 「버린 소리 n」) */
+  countDiscarded(from: string, to: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM listen_conversations WHERE decision = 'discard' AND started_at >= ? AND started_at < ?").get(from, to) as { n: number }).n;
+  }
+
   /** 이 대화들에서 나온 힌트 기록(오래된 것부터) */
   suggestionsForConversations(ids: number[]): ListenSuggestion[] {
     if (ids.length === 0) return [];

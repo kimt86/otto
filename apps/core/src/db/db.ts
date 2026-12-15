@@ -1344,6 +1344,59 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX phone_notifications_at ON phone_notifications(received_at);
   `,
+  // 44 — 들은 것 재개편(O-59, candidates/store.ts·heard/picks.ts·insights.ts).
+  //   candidates: 종류에 결정(decision)·알게 된 것(fact)·질문(question)을, 상태에 「나중에」(later)를 더한다 — CHECK 를 바꾸려고 표를 다시 만든다(줄·번호 그대로 옮김).
+  //     quote_seg_id: 근거 문장(listen_segments.id — 느슨한 참조, 자막 보관 기한이 지나면 없을 수 있음).
+  //     tentative 1: 정리가 날짜·시각을 어림한 할 일·약속(잠정). later_until: 「나중에」를 누른 후보가 다시 고를 것에 오는 때(다음 날 07:00, 주인 시간대).
+  //   listen_speaker_names: 대화 묶음(첫 대화 번호) 안 화자 번호(음성 인식이 붙인 「사람n」)에 주인이 붙인 이름.
+  // 되돌리기(새 종류·나중에 줄은 지우거나 pending 으로 — 옛 CHECK 에 안 맞음):
+  //   DELETE FROM candidates WHERE kind NOT IN ('todo', 'promise', 'record');
+  //   UPDATE candidates SET status = 'pending', decided_at = NULL WHERE status = 'later';
+  //   CREATE TABLE candidates_v33 (id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('todo', 'promise', 'record')), text TEXT NOT NULL,
+  //     due_date TEXT, due_time TEXT, talk_ref TEXT, project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  //     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'dropped')),
+  //     todo_id INTEGER REFERENCES todos(id) ON DELETE SET NULL, record_line_id INTEGER, created_at TEXT NOT NULL, decided_at TEXT);
+  //   INSERT INTO candidates_v33 (id, kind, text, due_date, due_time, talk_ref, project_id, status, todo_id, record_line_id, created_at, decided_at)
+  //     SELECT id, kind, text, due_date, due_time, talk_ref, project_id, status, todo_id, record_line_id, created_at, decided_at FROM candidates;
+  //   DROP TABLE candidates; ALTER TABLE candidates_v33 RENAME TO candidates;
+  //   CREATE INDEX candidates_status ON candidates(status, created_at); CREATE INDEX candidates_talk ON candidates(talk_ref);
+  //   CREATE UNIQUE INDEX candidates_talk_item ON candidates(talk_ref, kind, text) WHERE talk_ref IS NOT NULL;
+  //   DROP TABLE listen_speaker_names; PRAGMA user_version = 43;
+  //   (옛 core 는 그대로 돈다 — 결정·알게 된 것·질문 후보와 화자 이름만 사라짐. 넣기로 만든 할 일·기록 줄은 남는다)
+  `
+  CREATE TABLE candidates_v44 (
+    id             INTEGER PRIMARY KEY,
+    kind           TEXT NOT NULL CHECK (kind IN ('todo', 'promise', 'record', 'decision', 'fact', 'question')),
+    text           TEXT NOT NULL,
+    due_date       TEXT,
+    due_time       TEXT,
+    talk_ref       TEXT,
+    project_id     TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'dropped', 'later')),
+    todo_id        INTEGER REFERENCES todos(id) ON DELETE SET NULL,
+    record_line_id INTEGER,
+    created_at     TEXT NOT NULL,
+    decided_at     TEXT,
+    quote_seg_id   INTEGER,
+    tentative      INTEGER NOT NULL DEFAULT 0,
+    later_until    TEXT
+  );
+  INSERT INTO candidates_v44 (id, kind, text, due_date, due_time, talk_ref, project_id, status, todo_id, record_line_id, created_at, decided_at)
+    SELECT id, kind, text, due_date, due_time, talk_ref, project_id, status, todo_id, record_line_id, created_at, decided_at FROM candidates;
+  DROP TABLE candidates;
+  ALTER TABLE candidates_v44 RENAME TO candidates;
+  CREATE INDEX candidates_status ON candidates(status, created_at);
+  CREATE INDEX candidates_talk ON candidates(talk_ref);
+  CREATE UNIQUE INDEX candidates_talk_item ON candidates(talk_ref, kind, text) WHERE talk_ref IS NOT NULL;
+
+  CREATE TABLE listen_speaker_names (
+    group_id   INTEGER NOT NULL,
+    speaker    TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (group_id, speaker)
+  );
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

@@ -2,14 +2,17 @@
 // 저절로 정리(TalkAutoSummary)는 모델을 부르므로 background(OTTO_BACKGROUND=off 면 안 돎). Claude 토큰이 없으면 요약기는 모델 없음(보기만).
 // 대화 상세의 할 일·약속은 Google 로 보내지 않는다 — 후보함 모듈(U27 candidates)이 후보로 넣고 넣기·버리기로만 OTTO 할 일이 된다(F1-4).
 // 안경 둘레 글(소리·머문 곳·노래)은 안경 서비스(U14b)가 setSurroundings 로 달아 준다. talk-cards 는 옮기지 않았다 — 정리가 저장되면(g2.talk_summarized) 후보함 모듈(U27 modules/candidates.ts)이 할 일·약속·기록 후보를 넣는다.
+// O-59: /api/heard/ask(묻기 — 정리와 같은 ask)·/api/heard/week(주간 막대)·PUT /api/heard/talks/:id/speakers(화자 이름)도 여기서 붙인다.
 // 요약 보관 기한 지우기(모모 glance.sweep)는 glance 를 다시 짜는 U35a 에서 붙인다.
 import { Hono } from "hono";
 import { askOnce } from "../agent/ask.ts";
 import { LISTEN_GROUP, LISTEN_GUIDE, ListenReader, listenTools } from "../agent/listen-tools.ts";
 import { modelFor } from "../agent/models.ts";
 import { agentDirs, childEnv } from "../agent/runtime.ts";
+import { heardRoutes } from "../api/heard.ts";
 import { insightsRoutes } from "../api/insights.ts";
 import type { CoreCtx, OttoModule } from "../core.ts";
+import { HeardAsk } from "../heard/ask.ts";
 import { TalkSummarizer } from "../heard/day-view.ts";
 import { InsightsService } from "../insights.ts";
 import { TalkAutoSummary } from "../talk-auto.ts";
@@ -26,6 +29,9 @@ export class TalksService {
   readonly reader: ListenReader;
   readonly summarizer: TalkSummarizer;
   readonly insights: InsightsService;
+  /** 대화 정리와 같은 한 번 묻기(모델 없으면 null) — 들은 것 묻기(heard/ask.ts)도 쓴다 */
+  readonly ask: ((system: string, prompt: string) => Promise<string>) | null;
+  readonly heardAsk: HeardAsk;
   private surroundings: ((from: string, to: string) => string | null) | null = null;
 
   constructor(ctx: CoreCtx, ask: ((system: string, prompt: string) => Promise<string>) | null, model: string) {
@@ -46,6 +52,8 @@ export class TalksService {
       summarizer: this.summarizer,
       transcriptDays: cfg.retention.transcriptDays,
     });
+    this.ask = ask;
+    this.heardAsk = new HeardAsk({ repo, insights: this.insights, ask, now: ctx.now, log: ctx.log });
   }
 
   /** 안경 서비스(U14b)가 「어디서·어떤 상황」 둘레 글 만드는 함수를 단다 */
@@ -74,7 +82,10 @@ export const talksModule: OttoModule = {
   routes: {
     web(ctx) {
       const app = new Hono();
-      app.route("/", insightsRoutes(ctx.services.get("talks")!.insights));
+      const talks = ctx.services.get("talks")!;
+      app.route("/", insightsRoutes(talks.insights));
+      // 들은 것 재개편(O-59): 묻기·주간 막대·화자 이름
+      app.route("/", heardRoutes({ insights: talks.insights, ask: talks.heardAsk }));
       return app;
     },
   },

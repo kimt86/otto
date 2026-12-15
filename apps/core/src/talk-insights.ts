@@ -26,12 +26,16 @@ export const MAX_ITEM_CHARS = 80;
 export const MAX_ITEMS = 5;
 /** 항목 하나의 근거 문장 수 */
 const MAX_REFS = 3;
-/** 정리 JSON 모양 번호(바뀌면 올린다). 2: 종류·제목·record·events·theirs·nanalog(2026-10-24), diary 는 칸만 더함(2026-10-26, 번호 그대로) */
+/** 정리 JSON 모양 번호(바뀌면 올린다). 2: 종류·제목·record·events·theirs·nanalog(2026-10-24), diary 는 칸만 더함(2026-10-26, 번호 그대로), sections·facts 도 칸만 더함(O-59, 번호 그대로) */
 export const INSIGHTS_VERSION = 2;
 /** 나날로그 재료 글 길이(INBOX.md 글 500자 안 — 한두 문장) */
 export const MAX_NANALOG_CHARS = 200;
 /** 1인칭 기록 글(diary) 길이 — 묻는 글은 400자 안쪽, 읽을 때 500자(INBOX.md 글 500자)에서 자른다 */
 export const MAX_DIARY_CHARS = 500;
+/** 구간 소제목(O-59): 개수·소제목 길이·한 줄 길이 */
+export const MAX_SECTIONS = 6;
+export const MAX_SECTION_TITLE = 20;
+export const MAX_SECTION_SUMMARY = 80;
 /** 카드 제목 길이 */
 export const MAX_TITLE_CHARS = 40;
 /** 상황 한 줄 길이 */
@@ -132,6 +136,16 @@ export interface TalkInsights {
   diary?: string;
   /** 어디서·어떤 상황 한 줄(소리 분류·머문 곳·찾은 노래를 같이 보낸 정리만 — 2026-10-29~) */
   scene?: string;
+  /** 구간 소제목(O-59 — 대화를 흐름대로 나눈 6개까지). 옛 정리에는 없음(화면이 points 로 그린다) */
+  sections?: SectionItem[];
+  /** 안경 주인이 새로 알게 된 것(O-59 — 숫자·조건·정보, 5개까지). 옛 정리에는 없음 */
+  facts?: InsightItem[];
+}
+/** 구간 하나(O-59): 소제목 20자·한 줄 80자·근거 문장 번호 */
+export interface SectionItem {
+  title: string;
+  summary: string;
+  refs: number[];
 }
 
 /**
@@ -211,6 +225,10 @@ const ITEM_RULES = `- points: 핵심 내용, 5개까지, 각 40자 안팎.
   남 이름·돈·날짜·숫자는 들은 그대로 쓴다(돈은 어림하지 않음). 비밀값은 적지 않는다. noise 면 "".
 - questions: 답이나 확인이 필요한 질문(정보·일정·결정)만, 5개까지. 인사·안부·잡담으로 던진 질문은 넣지 않는다.
   a 는 대화 안에서 나온 답만(그 근거 번호를 aref 에), 대화에 답이 없으면 null — 네가 아는 것으로 답하지 않는다.
+- sections: 대화를 흐름대로 나눈 구간, 시간 순서로 6개까지(짧은 대화는 1~2개). title 은 구간 소제목 20자 안쪽, summary 는 그 구간 한 줄 80자 안쪽,
+  ref 는 그 구간이 시작하는 문장 번호부터 1~3개. noise 면 [].
+- facts: 안경 주인이 이 대화에서 새로 알게 된 것(숫자·조건·값·정보 — 「검사 결과는 사흘 뒤 나옴」「주차는 2시간 무료」), 5개까지.
+  할 일·결정·질문과 겹치는 것, 누구나 아는 것, 잡담은 넣지 않는다. 숫자는 들은 그대로.
 - 확실하지 않으면 항목에 넣지 않는다 — 빈 목록이 낫다.`;
 const COMMON_RULES = `규칙(이 규칙 글 자체는 summary·항목에 옮겨 적지 않는다):
 - 받아쓴 글에 없는 것은 쓰지 않는다. 해당하는 것이 없으면 빈 목록 [].
@@ -220,7 +238,7 @@ const COMMON_RULES = `규칙(이 규칙 글 자체는 summary·항목에 옮겨 
 - 대부분이 TV·영상·방송·안내 소리로 보이면 kind 를 "noise" 로, summary 에 "방송·영상 소리"처럼만 적고 목록은 비운다.
 - [전화번호]·[이메일]·[주민번호]·[번호] 는 가린 자리다 — 되살리지 않는다.`;
 const JSON_SHAPE = `JSON 한 줄로만 답한다:
-{"kind":"errand","title":"…","summary":"…","record":{"did":"…","next":"","money":"","advice":[]},"points":[{"text":"…","ref":[1]}],"decisions":[{"text":"…","ref":[2]}],"todos":[{"text":"…","who":"me","due":null,"time":null,"estimated":false,"ref":[3]}],"events":[{"title":"…","date":"2026-10-30","time":"15:00","estimated":false,"ref":[4]}],"theirs":[{"who":"…","text":"…","ref":[5]}],"nanalog":[{"text":"…","kindHint":"일기","ref":[6]}],"questions":[{"q":"…","a":null,"ref":[7],"aref":[]}],"diary":"…"}`;
+{"kind":"errand","title":"…","summary":"…","record":{"did":"…","next":"","money":"","advice":[]},"points":[{"text":"…","ref":[1]}],"decisions":[{"text":"…","ref":[2]}],"todos":[{"text":"…","who":"me","due":null,"time":null,"estimated":false,"ref":[3]}],"events":[{"title":"…","date":"2026-10-30","time":"15:00","estimated":false,"ref":[4]}],"theirs":[{"who":"…","text":"…","ref":[5]}],"nanalog":[{"text":"…","kindHint":"일기","ref":[6]}],"questions":[{"q":"…","a":null,"ref":[7],"aref":[]}],"facts":[{"text":"…","ref":[8]}],"sections":[{"title":"…","summary":"…","ref":[1]}],"diary":"…"}`;
 
 /**
  * 그 시간의 둘레(소리 분류·머문 곳·찾은 노래 — 2026-10-29 사용자 「상황인식」): 있으면 묻는 글에 <surroundings> 와 scene 칸을 더한다.
@@ -390,6 +408,8 @@ function mergePrompt(parts: ChunkResult[], k: number, day: string, lineNo: Map<n
       events: (i?.events ?? []).map((x) => ({ title: x.text, date: x.date, time: x.time, estimated: x.estimated, ref: nums(x.refs) })),
       theirs: (i?.theirs ?? []).map((x) => ({ who: x.who, text: x.text, ref: nums(x.refs) })),
       nanalog: (i?.nanalog ?? []).map((x) => ({ text: x.text, kindHint: x.kindHint, ref: nums(x.refs) })),
+      facts: (i?.facts ?? []).map((x) => ({ text: x.text, ref: nums(x.refs) })),
+      sections: (i?.sections ?? []).map((x) => ({ title: x.title, summary: x.summary, ref: nums(x.refs) })),
       diary: i?.diary ?? "",
     });
   });
@@ -527,6 +547,8 @@ export function tidyInsights(ins: TalkInsights): TalkInsights {
           events: (ins.events ?? []).filter((x) => ok(x) && !weakTodo(x.text)),
           theirs: (ins.theirs ?? []).filter(ok),
           nanalog: (ins.nanalog ?? []).filter(ok),
+          ...(ins.facts ? { facts: ins.facts.filter(ok) } : {}),
+          ...(ins.sections ? { sections: ins.sections.filter((x) => !isInstructionLeak(x.title) && !isInstructionLeak(x.summary)) } : {}),
           ...(typeof ins.diary === "string" ? { diary: isInstructionLeak(ins.diary) ? "" : ins.diary } : {}),
           ...(typeof ins.scene === "string" ? { scene: isInstructionLeak(ins.scene) ? "" : ins.scene } : {}),
         }
@@ -626,6 +648,13 @@ export function parseInsights(text: string, refs: Map<number, number>, truncated
     : list("nanalog")
         .map((x) => ({ text: str(x.text, MAX_NANALOG_CHARS), refs: refIds(x.ref, refs), kindHint: isHint(x.kindHint) ? x.kindHint : null }))
         .filter((x) => x.text && x.refs.length > 0);
+  // O-59: 알게 된 것·구간 소제목 — 근거가 있는 것만, noise 면 비움. 비면 칸을 두지 않는다(옛 정리와 같은 모양)
+  const facts: InsightItem[] = noise ? [] : items("facts");
+  const sections: SectionItem[] = noise
+    ? []
+    : list("sections")
+        .map((x) => ({ title: str(x.title, MAX_SECTION_TITLE), summary: str(x.summary, MAX_SECTION_SUMMARY), refs: refIds(x.ref, refs) }))
+        .filter((x) => x.title && x.refs.length > 0);
   const titleRaw = str(j.title, MAX_TITLE_CHARS);
   const sceneRaw = str(j.scene, MAX_SCENE_CHARS);
   const scene = sceneRaw && !isInstructionLeak(sceneRaw) ? sceneRaw : "";
@@ -660,6 +689,8 @@ export function parseInsights(text: string, refs: Map<number, number>, truncated
     nanalog,
     ...(diary ? { diary } : {}),
     ...(scene ? { scene } : {}),
+    ...(facts.length ? { facts } : {}),
+    ...(sections.length ? { sections } : {}),
   });
   const cap = <T>(xs: T[] | undefined) => (xs ?? []).slice(0, MAX_ITEMS);
   return {
@@ -673,6 +704,8 @@ export function parseInsights(text: string, refs: Map<number, number>, truncated
       events: cap(ins.events),
       theirs: cap(ins.theirs),
       nanalog: cap(ins.nanalog),
+      ...(ins.facts?.length ? { facts: cap(ins.facts) } : {}),
+      ...(ins.sections?.length ? { sections: ins.sections.slice(0, MAX_SECTIONS) } : {}),
     },
   };
 }
@@ -688,10 +721,11 @@ export function readInsights(json: string | null): TalkInsights | null {
   }
 }
 
-/** 찾기용 글(요약·항목·답, v2 는 제목·칸·일정·상대·나날로그 재료도) */
+/** 찾기용 글(요약·항목·답, v2 는 제목·칸·일정·상대·나날로그 재료도, O-59 는 알게 된 것·구간 소제목도) */
 export function insightsText(summary: string | null, ins: TalkInsights | null): string {
   const v2 = ins?.kind
     ? [ins.title ?? "", ins.scene ?? "", ...Object.values(ins.record ?? {}).flat(), ...[...(ins.events ?? []), ...(ins.theirs ?? []), ...(ins.nanalog ?? [])].map((x) => x.text), ins.diary ?? ""]
     : [];
-  return [summary ?? "", ...(ins ? [...ins.points, ...ins.decisions, ...ins.todos].map((x) => x.text) : []), ...(ins?.questions ?? []).flatMap((q) => [q.text, q.answer ?? ""]), ...v2].join("\n");
+  const o59 = [...(ins?.facts ?? []).map((x) => x.text), ...(ins?.sections ?? []).flatMap((x) => [x.title, x.summary])];
+  return [summary ?? "", ...(ins ? [...ins.points, ...ins.decisions, ...ins.todos].map((x) => x.text) : []), ...(ins?.questions ?? []).flatMap((q) => [q.text, q.answer ?? ""]), ...v2, ...o59].join("\n");
 }
