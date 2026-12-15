@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, call } from "../api.ts";
 import { Field, Sheet, WordLink, WordLinks } from "../design/index.ts";
+import { HEALTH_INGEST_ORIGIN } from "../health-ingest-api.ts";
 import { HEARD_HASH } from "../nav.ts";
 import { t as tr, useT } from "../i18n.ts";
 
@@ -40,8 +41,11 @@ export const micsApi = {
   approve: (id: string) => call<{ ok: true }>(`/api/g2/mics/${encodeURIComponent(id)}/approve`, post()),
   rename: (id: string, name: string) => call<{ ok: true }>(`/api/g2/mics/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ name }) }),
   revoke: (id: string) => api.g2Revoke(id),
+  omi: () => call<{ deviceId: string; token: string; path: string }>("/api/g2/omi", post()),
 };
 export type MicsApi = typeof micsApi;
+/** Omi 기기 ID(core OMI_MIC_ID) */
+export const OMI_ID = "omi-wearable";
 
 // 읽을 때마다 지금 언어(getter)
 export const KIND_LABEL: Record<MicKind, string> = {
@@ -253,7 +257,13 @@ export interface ConnectBodyProps {
   onEdit: (e: { id: string; name: string } | null) => void;
   onRename: (id: string, name: string) => void;
   onCopy: (text: string) => void;
+  /** Omi(O-56): 막 만든 주소·토큰(한 번만 보임). 없으면 만들기 단추 */
+  omi?: { url: string; token: string } | null;
+  onOmi?: () => void;
 }
+
+/** Omi 앱 Custom STT 에 넣을 주소(machine 리스너 — core g2/omi.ts OMI_PATH) */
+export const omiUrl = (path = "/omi/stt"): string => `${HEALTH_INGEST_ORIGIN.replace(/^https:/, "wss:")}${path}`;
 
 /** 「바깥 마이크」 실행 줄(맥 — ffmpeg) */
 export const EXT_COMMAND = 'ffmpeg -loglevel error -f avfoundation -i ":0" -ac 1 -ar 16000 -f s16le - | node otto-mic.mjs';
@@ -312,6 +322,32 @@ export function ConnectBody(p: ConnectBodyProps) {
               <WordLink label={tr("heard.copyCommand")} onClick={() => p.onCopy(EXT_COMMAND)} />
             </span>
           </li>
+          {p.onOmi && (
+            <li className="heard-connect__way" data-way="omi">
+              <span className="t-body-strong">{tr("heard.wayOmi")}</span>
+              <span className="t-body">{tr("heard.wayOmiSteps")}</span>
+              {p.omi ? (
+                <>
+                  <span className="heard-connect__copy">
+                    <code className="heard-connect__code">{p.omi.url}</code>
+                    <WordLink label={tr("heard.copyUrl")} onClick={() => p.onCopy(p.omi!.url)} />
+                  </span>
+                  <span className="heard-connect__copy">
+                    <code className="heard-connect__code">{`Authorization: Bearer ${p.omi.token}`}</code>
+                    <WordLink label={tr("heard.omiCopyToken")} onClick={() => p.onCopy(`Bearer ${p.omi!.token}`)} />
+                  </span>
+                  <span className="t-caption">{tr("heard.omiOnce")}</span>
+                </>
+              ) : (
+                <WordLink
+                  label={p.data?.mics.some((m) => m.id === OMI_ID) ? tr("heard.omiRemake") : tr("heard.omiMake")}
+                  disabled={p.busy === OMI_ID}
+                  onClick={p.onOmi}
+                />
+              )}
+              <span className="t-caption">{tr("heard.wayOmiNote")}</span>
+            </li>
+          )}
         </ol>
       </section>
 
@@ -372,6 +408,7 @@ export function MicConnect({ open, onClose, data, reload, onError }: { open: boo
   const [confirming, setConfirming] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [omi, setOmi] = useState<{ url: string; token: string } | null>(null);
   useT();
   const run = (id: string, f: () => Promise<unknown>) => {
     setBusy(id);
@@ -401,6 +438,13 @@ export function MicConnect({ open, onClose, data, reload, onError }: { open: boo
           setEditing(null);
           run(id, () => micsApi.rename(id, name));
         }}
+        omi={omi}
+        onOmi={() =>
+          run(OMI_ID, async () => {
+            const r = await micsApi.omi();
+            setOmi({ url: omiUrl(r.path), token: r.token });
+          })
+        }
         onCopy={(t) => {
           void navigator.clipboard?.writeText(t).then(() => {
             setCopied(true);

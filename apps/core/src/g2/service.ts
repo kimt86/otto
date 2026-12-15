@@ -82,6 +82,9 @@ const DEVICE_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 export const WEB_MIC_ID = "web-phone-mic";
 /** 웹 앱 폰 마이크가 소리를 보내는 경로 — 웹 리스너(같은 출처, Access 뒤)의 WebSocket. 이 길로는 WEB_MIC_ID 만 붙을 수 있다 */
 export const WEB_MIC_PATH = "/api/g2/web-mic/stream";
+/** Omi 웨어러블(O-56) 기기 ID·기본 이름 — 하나만 */
+export const OMI_MIC_ID = "omi-wearable";
+export const OMI_MIC_NAME = "Omi";
 
 /**
  * 마이크 출처(O-25, 2026-12-10 사용자 「안경이든 어떤 기기든 마이크가 연결이 되면 그 이후 화면이나 기능은 동일」).
@@ -1431,6 +1434,28 @@ export class G2Service {
     this.repo.audit(actor, "g2.web_mic_token", id, {});
     this.changed();
     return { deviceId: id, token };
+  }
+
+  /**
+   * Omi 웨어러블(O-56)용 기기 토큰을 새로 만든다(부를 때마다 바뀐다 — DB 에는 해시만). Omi 앱 Custom STT 의 머리 Authorization 에 넣는다.
+   * 기기는 하나(OMI_MIC_ID), 종류는 바깥 도구(external), 이름 「Omi」(앱에서 바꿀 수 있다). 옛 토큰으로 붙은 연결은 다음에 다시 붙을 때 끝난다.
+   */
+  omiToken(actor: string): { deviceId: string; token: string } {
+    const id = OMI_MIC_ID;
+    const token = randomBytes(32).toString("base64url");
+    const list = this.devices();
+    const prev = list.find((d) => d.id === id);
+    const rest = list.filter((d) => d.id !== id);
+    rest.push({ id, tokenHash: hash(token), createdAt: prev?.createdAt ?? new Date(this.now()).toISOString(), lastSeenAt: prev?.lastSeenAt ?? null, kind: "external", name: prev?.name ?? OMI_MIC_NAME });
+    this.saveDevices(rest);
+    this.repo.audit(actor, "g2.omi_token", id, {});
+    this.changed();
+    return { deviceId: id, token };
+  }
+
+  /** WebSocket 꼴 연결(g2/omi.ts 다리)을 machine 길과 같게 들인다 — hello·소리 프레임 규약 그대로 */
+  acceptVirtual(ws: WebSocket): void {
+    this.accept(ws);
   }
 
   revoke(deviceId: string, actor: string): boolean {

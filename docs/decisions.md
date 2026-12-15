@@ -608,3 +608,12 @@
   - 터미널 색판을 `term-palette.ts` 로 뗌(화면 보기가 xterm 묶음을 끌어오면 첫 묶음이 PWA 한도 2MiB 를 넘음).
 - Remote Control(O-54)은 Claude 만 그대로. agy `--remote-control` 은 남은 일.
 - 되돌리기: revert 세 커밋. 저장 자료는 kv `agents.probe:*` 뿐이고 옛 코드는 읽지 않는다. relay·core 어느 쪽만 되돌려도 서로 깨지지 않는다(caps 로 감쌈).
+
+## O-56 Omi 웨어러블을 마이크로 — Custom STT 다리 (2026-12-15 사용자)
+- 계기: 「omi 기기를 구매했어. 이제 omi를 otto랑 연결할거야(안경과 같이 들은 것에 들은 내용이 쌓이고 정리됨).」
+- 정한 것 1 — 길: Omi 앱 Custom STT(앱 → OTTO WebSocket). 처음 계획한 Realtime audio bytes 웹훅은 Omi 서버가 「x초마다」(코드 기본 5초) 모아 보내 늦어서 버렸다(사용자 「늦게 오는게 최대 단점」).
+- 정한 것 2 — Omi 는 마이크 하나(`omi-wearable`, 종류 external, 이름 Omi). 안경과 같이 켜면 O-25 그대로 하나만 듣는다(사용자).
+- 정한 것 3 — 다리는 G2Service 에 WebSocket 꼴 가상 연결로 hello·v1 소리 프레임을 넣는다(service 규약을 바꾸지 않음). 녹음 시각은 이어 붙이고 1.5초 넘게 뒤처지면 지금으로 맞춘다. 고른 마이크일 때 확정 자막만 `{segments}` 로 Omi 앱에 돌려준다.
+- 정한 것 4 — 인증: 앱이 넣는 인증이 없어 사용자가 머리 Authorization: Bearer <토큰> 을 넣는다. 머리 칸이 없을 때를 위해 ?token= 도 받는다(주소에 토큰이 남는 단점은 다시 만들기로 끊는다). 표본율 8000·16000 만(8000 은 두 배로 늘림).
+- 정한 것 5 — Omi 앱 기록 보관은 켜 둔다(사용자). 앱은 OTTO 가 돌려준 글을 Omi 서버로도 보낸다(앱 소스 composite socket).
+- 자세히: docs/plan-omi-notify.md, apps/core/src/g2/omi.ts, NOTES.md 「Omi 다리」.

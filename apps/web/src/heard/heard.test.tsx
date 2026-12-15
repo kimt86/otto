@@ -10,7 +10,7 @@ import { heardScreen, parseHash } from "../nav.ts";
 import { DemoJustNow, HeardRestBody, JUST_MS, ListenButton, PastTalksBody, recentTalk, TalkRow, talkStatus, talkTags, todayEyebrow, type HeardRestProps } from "./heard.tsx";
 import { heardReduce, initialHeard, type HeardHomeState, type MeetingRow } from "./heard-home-model.ts";
 import { DeviceBody, HintsBody, SETTINGS_PARTS, secText } from "./listen-settings.tsx";
-import { browserName, ConnectBody, micGuide, MicList, micLine, micSummary, withThisBrowser, type MicsData, type MicView } from "./mics.tsx";
+import { browserName, ConnectBody, micGuide, OMI_ID, omiUrl, MicList, micLine, micSummary, withThisBrowser, type MicsData, type MicView } from "./mics.tsx";
 import { DEMO_GROUP, demoLines, DEMO_TALK_MIN, demoCandidates, demoMode, demoStart, demoStep, demoStop, demoTalk, isPreviewCore } from "./live-demo.ts";
 import { LiveStageBody, stageLines, type LiveStageProps } from "./live-stage.tsx";
 import { receiptText } from "./commands.tsx";
@@ -186,6 +186,19 @@ describe("쉬는 중", () => {
     );
     expect(confirm).toMatch(/data-paired="g2-glasses-0001".*d-word--seal.*끊기.*그만/s);
     expect(confirm).toContain('value="책상 맥"');
+  });
+
+  it("마이크 연결하기 시트 Omi 칸(O-56): 만들기 단추 → 만든 뒤 wss 주소와 Authorization 머리, 한 번만 보임", () => {
+    const base = { data: MICS, now: NOW, origin: "", thisId: "", busy: null, confirming: null, editing: null, onApprove: noop, onAskRevoke: noop, onRevoke: noop, onEdit: noop, onRename: noop, onCopy: noop };
+    expect(renderToStaticMarkup(<ConnectBody {...base} />)).not.toContain('data-way="omi"');
+    const before = renderToStaticMarkup(<ConnectBody {...base} onOmi={noop} />);
+    expect(before).toMatch(/data-way="external".*data-way="omi".*Omi\(목에 거는 마이크\).*주소·토큰 만들기/s);
+    const after = renderToStaticMarkup(<ConnectBody {...base} onOmi={noop} omi={{ url: omiUrl(), token: "tok123" }} />);
+    expect(after).toContain("wss://otto-api.akadia.app/omi/stt");
+    expect(after).toContain("Authorization: Bearer tok123");
+    expect(after).toContain("한 번만");
+    const again = renderToStaticMarkup(<ConnectBody {...base} data={{ ...MICS, mics: [...MICS.mics, { ...MICS.mics[0]!, id: OMI_ID, name: "Omi" }] }} onOmi={noop} />);
+    expect(again).toContain("토큰 다시 만들기");
   });
 
   it("정리 중인 대화: 제목 자리는 받아쓴 첫 문장(ink-2), 「정리 중」은 label 줄로", () => {

@@ -500,3 +500,9 @@
 - agy 신뢰 창: 「> Yes, I trust this folder / No, exit」, down·enter 로 No → agy 가 끝나고 칸이 셸로 돌아온다. 새 워크스페이스로 열렸으면 그 워크스페이스만 닫는다.
 - 함정: 화면 보기가 `shell-view.tsx` 의 termTheme 을 가져오자 xterm 이 첫 묶음에 들어가 2.53MB 가 되어 PWA 미리 받기(2MiB)에서 빠졌다(build.test 실패). 색판을 `term-palette.ts` 로 뗐다.
 - 살피기 시험은 HOME 을 꼭 넘긴다 — PATH 만 넘기면 claude·agy 가 로그인 안 된 것으로 읽혔다(설정 파일을 못 찾음).
+
+## 2026-12-15 Omi 다리(O-56)
+- Omi 앱 Custom STT 규약은 문서보다 앱 소스(BasedHardware/omi app/lib/services/sockets/pure_streaming_stt.dart·composite_transcription_socket.dart, models/custom_stt_config.dart)가 정확하다. 사용자에게 보이는 「Custom」은 customLive(WebSocket). sample_rate 는 주소에 안 붙음, KeepAlive 안 보냄(deepgram 만), 답은 글 프레임만(바이너리 버림), type 이 있고 "Results" 가 아니면 버림, 맨 배열은 실패.
+- 함정: 웹훅(Realtime audio bytes)은 Omi 서버가 보낸다 — 앱 설정 「x초」 기본 5(backend utils/webhooks.py get_audio_bytes_webhook_seconds). 지연이 커서 쓰지 않음.
+- 다리는 G2Service.acceptVirtual 에 EventEmitter 가상 소켓을 넣는다 — service 는 on("message")·once("otto:ready")·send·close·readyState·OPEN 만 쓴다. service 가 이 꼴 밖의 ws 메서드를 쓰기 시작하면 omi.test 가 깨진다.
+- 실기기 지연: 아직 안 잼(N0).

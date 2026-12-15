@@ -6,6 +6,7 @@ import { streamSSE } from "hono/streaming";
 import type { HintScore } from "../db/repo.ts";
 import type { LiveEvent } from "../g2/live-feed.ts";
 import { LAYOUT_SLOTS, SCREEN_SEC_RANGE, WEB_MIC_PATH, type G2Service } from "../g2/service.ts";
+import { OMI_PATH } from "../g2/omi.ts";
 import { INTERVAL_RANGE, KEEP_MS, KEEP_SCORED_MS, SHOW_SEC_RANGE } from "../g2/suggestions.ts";
 import { t } from "../i18n.ts";
 
@@ -28,6 +29,11 @@ export function g2Routes(g2: G2Service): Hono {
     const b = (await c.req.json().catch(() => null)) as { deviceId?: unknown; name?: unknown } | null;
     return c.json({ ...g2.webMicToken("me", { deviceId: b?.deviceId, name: b?.name }), path: WEB_MIC_PATH });
   });
+  /**
+   * Omi 웨어러블(O-56): 새 기기 토큰과 Omi 앱 Custom STT 에 넣을 경로. 토큰은 이 응답에만(DB 엔 해시) — 다시 만들면 옛 토큰은 다음 연결부터 못 쓴다.
+   * 주소는 machine 리스너(otto-api) 의 OMI_PATH, 머리 Authorization: Bearer <토큰>.
+   */
+  app.post("/g2/omi", (c) => c.json({ ...g2.omiToken("me"), path: OMI_PATH }, 201));
   /**
    * 마이크 출처 하나로(O-25): 연결된 마이크 목록(안경·브라우저·바깥 마이크 — 이름·종류·상태·마지막 소리)과 고르기.
    * 고른 마이크만 듣는다(받아쓰기·대화·힌트·기록). pinned null = 자동(소리를 보내는 것 가운데 가장 나중에 켠 것).

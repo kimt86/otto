@@ -34,6 +34,7 @@ import { hudEventsSource } from "../g2/hud-events.ts";
 import { KakaoLocal } from "../g2/kakao.ts";
 import { LEAVE_SCENE, LeaveWatcher } from "../g2/leave.ts";
 import { G2OttoBridge } from "../g2/otto-bridge.ts";
+import { OmiBridge } from "../g2/omi.ts";
 import { G2Service, WEB_MIC_PATH } from "../g2/service.ts";
 import { SileroModel, SileroStream, type Region } from "../g2/silero.ts";
 import { SongFinder } from "../g2/song.ts";
@@ -77,6 +78,7 @@ export const eventLines = (items: CalItem[], now: number) =>
 
 export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
   let g2: G2Service | null = null;
+  let omi: OmiBridge | null = null;
   let songs: SongFinder | null = null;
   let translator: ClaudeTranslator | null = null;
 
@@ -276,11 +278,15 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
         return app;
       },
     },
-    attach(servers) {
+    attach(servers, ctx) {
       const svc = g2!;
+      // Omi 웨어러블(O-56): Omi 앱 Custom STT 가 OMI_PATH 로 소리를 보낸다(기기 토큰 — 머리 Authorization)
+      omi = new OmiBridge(svc, { log: (m) => ctx.log(m) });
+      const bridge = omi;
       // 안경 플러그인·바깥 도구 소리는 machine 리스너로만(otto-api, Access 없음 — 기기 토큰으로 확인)
       servers.machine.on("upgrade", (req, socket, head) => {
         if (svc.upgradeMachine(req, socket, head)) return;
+        if (bridge.upgrade(req, socket, head)) return;
         if (servers.machine.listenerCount("upgrade") <= 1) socket.destroy();
       });
       // 웹 리스너는 폰 마이크(WEB_MIC_PATH) 만. 입력창 받아쓰기(DICTATE_PATH)는 asr 모듈이 받는다 — 그 밖은 끊는다(/g2/stream 포함)
@@ -333,6 +339,7 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       };
     },
     close() {
+      omi?.close();
       g2?.close();
       translator?.close();
     },
