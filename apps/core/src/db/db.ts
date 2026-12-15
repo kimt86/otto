@@ -1422,7 +1422,108 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX voice_segments_voice ON voice_segments(voice_id);
   `,
+  // 46 — 기록 「회의록」 하나로 합침(O-64). 나날로그 가져오기(U47)가 탭마다 앱 하나로 만든 「회의록 · 회의록」과 「회의록 · 액션 아이템」을
+  //   한 앱 「회의록」(회의 하나 = 줄 하나, 그 안에 액션 아이템)으로 합친다. 줄은 지우지 않는다:
+  //   - 회의록 앱: 이름 「회의록」, 칸 끝에 {key: actions, header: 액션 아이템, kind: longtext}, spec.meeting = true,
+  //     spec.merged = {v: 46, from: 옛 이름, actionsApp: 액션 앱 번호}(되돌리기가 읽음).
+  //   - 액션 아이템 줄 하나 → 마크다운 할 일 한 줄 「- [ ] 할 일 (담당 가, 마감 2030-01-08, 상태 하는 중)」. 완료(check) 칸이 참이면 [x].
+  //     할 일 낱말 칸 = 머리 「할 일」인 칸, 없으면 처음 글 칸. 날짜·할 일·완료 밖의 칸은 값이 있으면 「머리 값」으로 괄호 안에(숨긴 칸 포함 — 잃지 않게).
+  //   - 같은 날(줄 date, 없으면 만든 날)의 액션 아이템을 그날 첫 회의(번호가 가장 작은 줄)의 actions 에 줄 차례대로 넣는다.
+  //     그날 회의가 없으면 회의록 줄을 새로 만든다(제목 「액션 아이템」, ext_id 'merge-v46:<날>').
+  //   - 액션 아이템 앱은 보관(archived_at)한다 — 줄은 그대로 남아 되돌리기가 그대로 살린다.
+  //   하지 않는 때(아무것도 바꾸지 않음): 둘 중 하나가 없음, 보관 안 한 「회의록」 앱이 이미 있음, 회의록 앱에 actions 칸·「액션 아이템」 머리가 이미 있음,
+  //   칸이 이미 20개, 날짜 칸(spec.date)이나 제목 칸이 없음.
+  // 되돌리기: 아래 V46_UNDO(시험이 그대로 돌림). 합친 뒤 회의록에서 고친 액션 아이템은 옛 액션 앱 줄에 돌아가지 않는다(옛 줄은 합치기 전 그대로).
+  `
+  CREATE TEMP TABLE m46 AS
+  SELECT m.id AS mid, a.id AS aid, a.spec_json AS aspec,
+    json_extract(m.spec_json, '$.date') AS mdate,
+    (SELECT json_extract(c.value, '$.key') FROM json_each(m.spec_json, '$.cols') c
+      WHERE json_extract(c.value, '$.kind') IN ('text', 'longtext')
+      ORDER BY CASE WHEN json_extract(c.value, '$.header') = '제목' THEN 0 ELSE 1 END, c.key LIMIT 1) AS mtitle,
+    json_extract(a.spec_json, '$.date') AS adate,
+    (SELECT json_extract(c.value, '$.key') FROM json_each(a.spec_json, '$.cols') c
+      WHERE json_extract(c.value, '$.kind') IN ('text', 'longtext')
+      ORDER BY CASE WHEN json_extract(c.value, '$.header') = '할 일' THEN 0 ELSE 1 END, c.key LIMIT 1) AS aitem,
+    (SELECT json_extract(c.value, '$.key') FROM json_each(a.spec_json, '$.cols') c
+      WHERE json_extract(c.value, '$.kind') = 'check'
+      ORDER BY CASE WHEN json_extract(c.value, '$.header') = '완료' THEN 0 ELSE 1 END, c.key LIMIT 1) AS adone
+  FROM custom_apps m, custom_apps a
+  WHERE m.name = '회의록 · 회의록' AND m.archived_at IS NULL
+    AND a.name = '회의록 · 액션 아이템' AND a.archived_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM custom_apps x WHERE x.name = '회의록' AND x.archived_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM json_each(m.spec_json, '$.cols') c WHERE json_extract(c.value, '$.key') = 'actions' OR json_extract(c.value, '$.header') = '액션 아이템')
+    AND json_array_length(m.spec_json, '$.cols') < 20;
+  DELETE FROM m46 WHERE mdate IS NULL OR mtitle IS NULL;
+
+  CREATE TEMP TABLE a46 AS
+  SELECT r.id AS rid, COALESCE(r.date, substr(r.created_at, 1, 10)) AS day, r.created_at AS created_at,
+    '- [' || CASE WHEN k.adone IS NOT NULL AND json_type(r.data_json, '$.' || k.adone) = 'true' THEN 'x' ELSE ' ' END || '] ' ||
+    COALESCE(NULLIF(trim(CAST(json_extract(r.data_json, '$.' || k.aitem) AS TEXT)), ''), '(할 일 없음)') ||
+    COALESCE(' (' || (
+      SELECT group_concat(json_extract(c.value, '$.header') || ' ' ||
+          CASE json_type(r.data_json, '$.' || json_extract(c.value, '$.key'))
+            WHEN 'array' THEN (SELECT group_concat(e.value, ', ') FROM json_each(r.data_json, '$.' || json_extract(c.value, '$.key')) e)
+            WHEN 'true' THEN '예'
+            ELSE CAST(json_extract(r.data_json, '$.' || json_extract(c.value, '$.key')) AS TEXT)
+          END, ', ' ORDER BY c.key)
+      FROM json_each(k.aspec, '$.cols') c
+      WHERE json_extract(c.value, '$.key') NOT IN (COALESCE(k.aitem, ''), COALESCE(k.adone, ''), COALESCE(k.adate, ''))
+        AND json_type(r.data_json, '$.' || json_extract(c.value, '$.key')) NOT IN ('null', 'false')
+        AND trim(CAST(json_extract(r.data_json, '$.' || json_extract(c.value, '$.key')) AS TEXT)) NOT IN ('', '[]')
+    ) || ')', '') AS line
+  FROM custom_rows r JOIN m46 k ON r.app_id = k.aid;
+
+  CREATE TEMP TABLE t46 AS
+  SELECT day,
+    (SELECT min(x.id) FROM custom_rows x WHERE x.app_id = (SELECT mid FROM m46) AND x.date = a46.day) AS target,
+    group_concat(line, char(10) ORDER BY rid) AS lines,
+    min(created_at) AS created_at
+  FROM a46 GROUP BY day;
+
+  UPDATE custom_rows SET data_json = json_set(data_json, '$.actions', (SELECT lines FROM t46 WHERE t46.target = custom_rows.id))
+  WHERE id IN (SELECT target FROM t46 WHERE target IS NOT NULL);
+
+  INSERT INTO custom_rows (app_id, date, data_json, ext_id, created_at, updated_at)
+  SELECT k.mid, t.day,
+    json_set(json_set(json_object('actions', t.lines), '$.' || k.mdate, t.day), '$.' || k.mtitle, '액션 아이템'),
+    'merge-v46:' || t.day, t.created_at, t.created_at
+  FROM t46 t, m46 k WHERE t.target IS NULL;
+
+  UPDATE custom_apps SET name = '회의록',
+    spec_json = json_set(
+      json_insert(spec_json, '$.cols[#]', json_object('key', 'actions', 'header', '액션 아이템', 'kind', 'longtext')),
+      '$.meeting', json('true'),
+      '$.merged', json_object('v', 46, 'from', name, 'actionsApp', (SELECT aid FROM m46))),
+    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE id = (SELECT mid FROM m46);
+  UPDATE custom_apps SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE id = (SELECT aid FROM m46);
+
+  DROP TABLE t46;
+  DROP TABLE a46;
+  DROP TABLE m46;
+  `,
 ];
+
+/**
+ * v46 되돌리기(O-64) — 액션 앱을 되살리고, 합치며 만든 줄을 지우고, 회의록 줄의 actions 값·칸·표시를 걷고 옛 이름으로.
+ * 회의록 앱이 합친 뒤 고친 다른 칸은 그대로 남는다(옛 core 도 그 칸들을 안다).
+ */
+export const V46_UNDO = `
+  UPDATE custom_apps SET archived_at = NULL
+    WHERE id IN (SELECT json_extract(spec_json, '$.merged.actionsApp') FROM custom_apps WHERE json_extract(spec_json, '$.merged.v') = 46);
+  DELETE FROM custom_rows WHERE ext_id LIKE 'merge-v46:%'
+    AND app_id IN (SELECT id FROM custom_apps WHERE json_extract(spec_json, '$.merged.v') = 46);
+  UPDATE custom_rows SET data_json = json_remove(data_json, '$.actions')
+    WHERE app_id IN (SELECT id FROM custom_apps WHERE json_extract(spec_json, '$.merged.v') = 46);
+  UPDATE custom_apps SET name = json_extract(spec_json, '$.merged.from'),
+    spec_json = json_remove(
+      json_set(spec_json, '$.cols', json((SELECT json_group_array(json(c.value) ORDER BY c.key) FROM json_each(custom_apps.spec_json, '$.cols') c WHERE json_extract(c.value, '$.key') <> 'actions'))),
+      '$.merged', '$.meeting')
+    WHERE json_extract(spec_json, '$.merged.v') = 46;
+  PRAGMA user_version = 45;
+`;
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */
 export const MOMO_MIGRATIONS = 26;

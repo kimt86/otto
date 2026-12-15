@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo } from "./db.ts";
+import { MIGRATIONS, MOMO_MIGRATIONS, migrate, migrateTo, V46_UNDO } from "./db.ts";
 
 const FIXTURE = new URL("./fixtures/momo-schema-v26.sql", import.meta.url);
 
@@ -201,4 +201,119 @@ it("v45: 목소리 장부를 더한다 — 문장이 지워지면 붙은 목소�
   expect(db.prepare("SELECT COUNT(*) AS n FROM voice_segments").get()).toEqual({ n: 0 });
   db.exec("DROP TABLE voice_segments; DROP TABLE voices; PRAGMA user_version = 44;");
   expect(version(db)).toBe(44);
+});
+
+describe("v46: 기록 「회의록」 하나로 합침(O-64)", () => {
+  const MEET = {
+    format: 1,
+    date: "date",
+    record: { title: "{title}" },
+    cols: [
+      { key: "date", header: "날짜", kind: "date", required: true },
+      { key: "title", header: "제목", kind: "text", required: true },
+      { key: "attendees", header: "참석자", kind: "list" },
+      { key: "decision", header: "결정사항", kind: "longtext" },
+      { key: "minutes", header: "회의 전문", kind: "doc" },
+    ],
+    views: [{ tab: 0, kind: "table" }],
+  };
+  const ACT = {
+    format: 1,
+    date: "date",
+    cols: [
+      { key: "date", header: "날짜", kind: "date", required: true },
+      { key: "item", header: "할 일", kind: "text", required: true },
+      { key: "owner", header: "담당", kind: "text" },
+      { key: "due", header: "마감", kind: "date" },
+      { key: "status", header: "상태", kind: "select", options: ["할 일", "하는 중", "끝"] },
+      { key: "done", header: "완료", kind: "check" },
+      { key: "tags", header: "꼬리표", kind: "list", hidden: true },
+    ],
+  };
+  function seed(db: DatabaseSync) {
+    const app = db.prepare("INSERT INTO custom_apps (name, spec_json, ext_id, created_at, updated_at) VALUES (?, ?, ?, 't0', 't0')");
+    app.run("회의록 · 회의록", JSON.stringify(MEET), "nanalog:app:x:0");
+    app.run("회의록 · 액션 아이템", JSON.stringify(ACT), "nanalog:app:x:1");
+    app.run("물 마시기", JSON.stringify({ format: 1, cols: [{ key: "ml", header: "양", kind: "number" }] }), null);
+    const row = db.prepare("INSERT INTO custom_rows (app_id, date, data_json, ext_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)");
+    row.run(1, "2030-01-04", JSON.stringify({ date: "2030-01-04", title: "가짜 주간 회의", attendees: ["가", "나"], minutes: "가짜 전문" }), "m1", "2030-01-04T01:00:00.000Z", "2030-01-04T01:00:00.000Z");
+    row.run(1, "2030-01-04", JSON.stringify({ date: "2030-01-04", title: "가짜 오후 회의" }), "m2", "2030-01-04T05:00:00.000Z", "2030-01-04T05:00:00.000Z");
+    row.run(1, "2030-01-05", JSON.stringify({ date: "2030-01-05", title: "가짜 점검" }), "m3", "2030-01-05T01:00:00.000Z", "2030-01-05T01:00:00.000Z");
+    row.run(2, "2030-01-04", JSON.stringify({ date: "2030-01-04", item: "가짜 자료 보내기", owner: "가", due: "2030-01-08", status: "하는 중", done: false }), "a1", "2030-01-04T02:00:00.000Z", "2030-01-04T02:00:00.000Z");
+    row.run(2, "2030-01-04", JSON.stringify({ date: "2030-01-04", item: "가짜 끝난 일", done: true, tags: ["급함", "밖"] }), "a2", "2030-01-04T03:00:00.000Z", "2030-01-04T03:00:00.000Z");
+    row.run(2, "2030-01-06", JSON.stringify({ date: "2030-01-06", item: "회의 없는 날 할 일" }), "a3", "2030-01-06T09:00:00.000Z", "2030-01-06T09:00:00.000Z");
+    row.run(3, null, JSON.stringify({ ml: 250 }), null, "2030-01-04T00:00:00.000Z", "2030-01-04T00:00:00.000Z");
+  }
+  const apps = (db: DatabaseSync) => db.prepare("SELECT id, name, archived_at IS NOT NULL AS archived, spec_json FROM custom_apps ORDER BY id").all() as { id: number; name: string; archived: number; spec_json: string }[];
+  const rows = (db: DatabaseSync, app: number) =>
+    (db.prepare("SELECT id, date, data_json, ext_id, created_at FROM custom_rows WHERE app_id = ? ORDER BY id").all(app) as { id: number; date: string; data_json: string; ext_id: string; created_at: string }[]).map((r) => ({ ...r, data: JSON.parse(r.data_json) as Record<string, unknown> }));
+
+  it("두 앱을 「회의록」 하나로 — 액션 아이템은 그날 첫 회의 안 할 일 목록, 회의 없는 날은 새 줄, 액션 앱은 보관(줄은 그대로)", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateTo(db, 45);
+    seed(db);
+    const before = JSON.stringify(rows(db, 2));
+    migrateTo(db, 46);
+    const a = apps(db);
+    expect(a.map((x) => [x.name, x.archived])).toEqual([
+      ["회의록", 0],
+      ["회의록 · 액션 아이템", 1],
+      ["물 마시기", 0],
+    ]);
+    const spec = JSON.parse(a[0]!.spec_json);
+    expect(spec.cols.at(-1)).toEqual({ key: "actions", header: "액션 아이템", kind: "longtext" });
+    expect(spec.cols).toHaveLength(6);
+    expect(spec.meeting).toBe(true);
+    expect(spec.merged).toEqual({ v: 46, from: "회의록 · 회의록", actionsApp: 2 });
+    expect(spec.views).toEqual(MEET.views);
+    const m = rows(db, 1);
+    expect(m.map((r) => [r.date, r.data.title, r.data.actions ?? null, r.ext_id])).toEqual([
+      ["2030-01-04", "가짜 주간 회의", "- [ ] 가짜 자료 보내기 (담당 가, 마감 2030-01-08, 상태 하는 중)\n- [x] 가짜 끝난 일 (꼬리표 급함, 밖)", "m1"],
+      ["2030-01-04", "가짜 오후 회의", null, "m2"],
+      ["2030-01-05", "가짜 점검", null, "m3"],
+      ["2030-01-06", "액션 아이템", "- [ ] 회의 없는 날 할 일", "merge-v46:2030-01-06"],
+    ]);
+    expect(m[0]!.data.attendees).toEqual(["가", "나"]);
+    expect(m[0]!.data.minutes).toBe("가짜 전문");
+    expect(m[3]!.data.date).toBe("2030-01-06");
+    expect(m[3]!.created_at).toBe("2030-01-06T09:00:00.000Z");
+    expect(JSON.stringify(rows(db, 2))).toBe(before);
+    expect(rows(db, 3)).toHaveLength(1);
+
+    // 되돌리기(V46_UNDO 그대로)
+    db.exec(V46_UNDO);
+    expect(version(db)).toBe(45);
+    const b = apps(db);
+    expect(b.map((x) => [x.name, x.archived])).toEqual([
+      ["회의록 · 회의록", 0],
+      ["회의록 · 액션 아이템", 0],
+      ["물 마시기", 0],
+    ]);
+    expect(JSON.parse(b[0]!.spec_json)).toEqual(MEET);
+    expect(rows(db, 1).map((r) => r.data)).toEqual([
+      { date: "2030-01-04", title: "가짜 주간 회의", attendees: ["가", "나"], minutes: "가짜 전문" },
+      { date: "2030-01-04", title: "가짜 오후 회의" },
+      { date: "2030-01-05", title: "가짜 점검" },
+    ]);
+    expect(JSON.stringify(rows(db, 2))).toBe(before);
+    // 다시 올리면 같은 결과
+    migrateTo(db, 46);
+    expect(rows(db, 1).map((r) => r.data.actions ?? null)).toEqual(["- [ ] 가짜 자료 보내기 (담당 가, 마감 2030-01-08, 상태 하는 중)\n- [x] 가짜 끝난 일 (꼬리표 급함, 밖)", null, null, "- [ ] 회의 없는 날 할 일"]);
+  });
+
+  it("합칠 것이 없거나 「회의록」 이름이 이미 있으면 아무것도 바꾸지 않는다", () => {
+    const empty = new DatabaseSync(":memory:");
+    migrateTo(empty, 46);
+    expect(version(empty)).toBe(46);
+    expect(apps(empty)).toEqual([]);
+
+    const db = new DatabaseSync(":memory:");
+    migrateTo(db, 45);
+    seed(db);
+    db.prepare("INSERT INTO custom_apps (name, spec_json, created_at, updated_at) VALUES ('회의록', ?, 't0', 't0')").run(JSON.stringify(MEET));
+    const before = JSON.stringify([apps(db), rows(db, 1), rows(db, 2)]);
+    migrateTo(db, 46);
+    expect(version(db)).toBe(46);
+    expect(JSON.stringify([apps(db), rows(db, 1), rows(db, 2)])).toBe(before);
+  });
 });
