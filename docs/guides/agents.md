@@ -2,7 +2,7 @@
 
 [한국어](agents.ko.md)
 
-OTTO's Workshop can start a coding agent on any of your Macs and let you watch and drive it from the phone. Claude Code gets the full experience (conversation view, approval cards, model switching, usage, account switching). Other agents start in a herdr tab, and you drive them through a **screen view**: the agent's terminal with colors, arrow/Enter/Esc/number keys, a text box, and a close button.
+OTTO's Workshop can start a coding agent on any of your Macs and let you watch and drive it from the phone. Claude Code gets the full experience (conversation view, approval cards, model switching, usage, account switching). Agents that speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) — Antigravity (`agy acp`) and OpenCode (`opencode acp`) — open as a **conversation** in OTTO, just like Claude Code: the same session list, conversation view, approval cards, model and mode sheets. Other agents start in a herdr tab, and you drive them through a **screen view**: the agent's terminal with colors, arrow/Enter/Esc/number keys, a text box, and a close button.
 
 Everything here happens on the Mac that runs the OTTO relay. **You install and log in yourself, in a terminal on that Mac.** OTTO never asks for passwords, tokens or API keys for these agents.
 
@@ -37,13 +37,22 @@ Notes:
 
 ## What OTTO can do with each agent
 
-| | Claude Code | Other agents |
-|---|---|---|
-| Start a new session from the phone | yes | yes |
-| Screen view (colors, keys, text, close) | through the terminal tab | yes |
-| Conversation view, approval cards | yes | not yet |
-| Model / effort switching, usage, accounts | yes | Antigravity shows Google subscription limits |
-| Remote Control (keep-alive) | yes | not yet |
+| | Claude Code | ACP agents (Antigravity, OpenCode) | Other agents |
+|---|---|---|---|
+| Start a new session from the phone | yes | yes | yes |
+| Same session list, project list, service tag on each row | yes | yes | session list only ("Other agents") |
+| Conversation view (messages, thoughts, tool rows, plan) | yes | yes | no |
+| Approval cards | yes | yes (Allow / Always allow / Deny, as the agent offers them) | no |
+| Send, stop, rename, end | yes | yes | screen view |
+| Model switching | yes | the agent's own model list | no |
+| Mode switching | permission modes | the agent's own modes (e.g. Default, Plan) | no |
+| Effort, rewind, subagents, update/restart | yes | no | no |
+| Visible in the Mac terminal | yes (herdr tab) | **no** — the agent runs inside the relay | yes (herdr tab) |
+| Screen view (colors, keys, text, close) | through the terminal tab | no | yes |
+| Usage, accounts | yes | Antigravity shows Google subscription limits | — |
+| Remote Control (keep-alive) | yes | no | no |
+
+ACP sessions survive a relay restart: the relay remembers them and reopens the conversation (`session/load`) the next time you open or message it. Attaching files other than images is not available in ACP sessions yet.
 
 ## Step by step
 

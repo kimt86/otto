@@ -30,7 +30,7 @@ export function toMemoName(title: string): { ok: true; name: string } | { ok: fa
  * 메모 글을 이 세션에 보낼 수 없는 까닭(보낼 수 있으면 null). 입력창(send-rules sendBlock — composer 와 같이 씀)과 같은 판단 —
  * 끝난 세션 · herdr 밖 · relay 끊김 — 에 더해, 지금 질문·권한 창이 떠 있으면 막는다(창에 글을 보내면 답으로 들어가 버린다).
  */
-export function memoSendBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected" | "host">, waitingCards: number): string | null {
+export function memoSendBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected" | "host"> & { agent?: string | undefined }, waitingCards: number): string | null {
   const b = sendBlock(s);
   if (b) return b;
   if (waitingCards > 0 || s.state === "needs_attention") return tr("session.memoModelSendBlockedCard");

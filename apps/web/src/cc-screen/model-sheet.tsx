@@ -20,9 +20,9 @@ const FAMILY_HINT: Record<ModelFamily, string> = {
 };
 
 /** 지금 못 바꾸는 까닭(바꿀 수 있으면 null) — core setModel 과 같은 규칙 + relay 끊김 */
-export function modelBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected">): string | null {
+export function modelBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected"> & { agent?: string | undefined }): string | null {
   if (s.state === "ended") return t("session.modelSheetBlockEnded");
-  if (!s.viaHerdr) return t("session.modelSheetBlockHerdr");
+  if (!s.viaHerdr && !s.agent) return t("session.modelSheetBlockHerdr");
   if (!s.hostConnected) return t("session.modelSheetBlockRelay");
   if (s.state === "needs_attention") return t("session.modelSheetBlockAttention");
   if (s.state === "working") return t("session.modelSheetBlockWorking");

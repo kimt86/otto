@@ -48,7 +48,12 @@ export interface LinkHandlers {
   onMemo?(m: Extract<CoreToRelay, { t: "memo" }>): void;
   /** 다른 회사 에이전트(O-55): 다시 살피기 · 화면 읽기 · 키 · 글 · 닫기 */
   onAgent?(m: Extract<CoreToRelay, { t: "agents.probe" | "agent.screen" | "agent.keys" | "agent.text" | "agent.close" }>): void;
+  /** ACP 세션(O-58): 띄우기 · 보내기 · 멈추기 · 바꾸기 · 승인 답 · 닫기 · 판 맞추기 */
+  onAcp?(m: AcpCommandMsg): void;
 }
+
+/** core → relay ACP 명령(O-58) */
+export type AcpCommandMsg = Extract<CoreToRelay, { t: "acp.start" | "acp.prompt" | "acp.cancel" | "acp.set" | "acp.perm.answer" | "acp.close" | "acp.sync" }>;
 
 /** 이 core 가 받을 수 있는 hook 이벤트인가(옛 core 는 SubagentStart·SubagentStop 이름을 몰라 메시지를 통째로 버린다) */
 export function coreAccepts(ev: HookEvent, coreCaps: ReadonlySet<string>): boolean {
@@ -281,6 +286,17 @@ export class CoreLink {
         if (this.o.handlers.onAgent) this.o.handlers.onAgent(m);
         else if (m.t === "agent.screen") this.ws?.send(JSON.stringify({ t: "agent.screen.result", cmdId: m.cmdId, ok: false, error: "agents" } satisfies RelayToCore));
         else if (m.t !== "agents.probe") this.ws?.send(JSON.stringify({ t: "prompt.result", cmdId: m.cmdId, ok: false, error: "agents" } satisfies RelayToCore));
+        return;
+      case "acp.start":
+      case "acp.prompt":
+      case "acp.cancel":
+      case "acp.set":
+      case "acp.perm.answer":
+      case "acp.close":
+      case "acp.sync":
+        if (this.o.handlers.onAcp) this.o.handlers.onAcp(m);
+        else if (m.t === "acp.start") this.ws?.send(JSON.stringify({ t: "acp.start.result", cmdId: m.cmdId, ok: false, error: "acp" } satisfies RelayToCore));
+        else if (m.t !== "acp.sync") this.ws?.send(JSON.stringify({ t: "prompt.result", cmdId: m.cmdId, ok: false, error: "acp" } satisfies RelayToCore));
         return;
     }
   }

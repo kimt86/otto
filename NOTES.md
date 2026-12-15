@@ -507,3 +507,11 @@
 - 다리는 G2Service.acceptVirtual 에 EventEmitter 가상 소켓을 넣는다 — service 는 on("message")·once("otto:ready")·send·close·readyState·OPEN 만 쓴다. service 가 이 꼴 밖의 ws 메서드를 쓰기 시작하면 omi.test 가 깨진다.
 - 함정: 문서의 「Settings → Developer Settings → Transcription」은 옛 길. 지금 앱(main)은 설정 › 녹음 및 음성 변환 › 음성 변환 › 클라우드 제공자 › 제공업체 Custom › WebSocket URL(wss:// 만). 머리(headers) 칸은 화면에 없고 고급 › 요청 구성 JSON 에만 → 토큰을 경로에 넣는다(/omi/stt/<토큰>). 앱이 Uri.replace(queryParameters) 로 language 를 붙여 ?token= 이 지워질 수 있다(가설).
 - 실기기 지연: 아직 안 잼(N0).
+## 2026-12-15 ACP 에이전트(O-58)
+- agy 1.5.30 `agy acp` 실측(빈 폴더, 요청 2번 + session/load 1번): initialize 에 load·resume·close·list, session/new 가 모델 20개·모드 넷(default·accept-edits·auto·plan)·configOptions 를 준다. 정리한 모양은 `apps/relay/src/fixtures/acp-agy.fixture.ts`.
+- agy 는 살아 있는 차례에 `user_message_chunk` 를 돌려주지 않는다(load 때만). 내 요청 칸은 relay 가 보낼 때 직접 만든다.
+- `session/request_permission` 의 id 가 문자열일 수 있다. 답은 `{outcome:{outcome:"selected",optionId}}` 또는 `{outcome:{outcome:"cancelled"}}`. reject_once 로 답하면 도구가 「user denied permission」으로 실패하고 파일은 안 생겼다.
+- relay hello caps 는 여전히 20 상한(O-55) — ACP 도 core welcome `acp` + 첫 소식 `acp.sessions` 로 가상 표지를 붙인다.
+- 기록 판: relay 의 rev 는 판(epoch) 안에서만 뜻이 있다. session/load 로 되살리면 칸 id 가 달라지므로 판을 새로 만들고 core 는 reset 으로 통째 바꾼다. epoch 가 다른 소식(reset 아님)은 버린다.
+- 함정: 시험에서 user 칸에 `images: []` 를 빠뜨리면 relay 소식 스키마에서 떨어져 기록이 비어 보인다(core 시험이 한참 헤맸다).
+- 함정: 미리 보기 영어판(seed.test)은 가짜 데이터의 한국어 글을 `scripts/preview/en-dict.ts` 사전에서 찾는다 — 가짜 세션 글을 더하면 사전에도 더한다.

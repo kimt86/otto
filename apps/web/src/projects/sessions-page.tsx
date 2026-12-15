@@ -4,6 +4,7 @@
 // 한 세션은 한 번만 나온다(옛 「진행 중」 상자 + 저장소 묶음의 겹침을 없앰). 「답하기」 알약 대신 인주 장 이름 「승인 기다림」(카드가 있거나 needs_attention — 사실만, O-30).
 // 맨 위 코드 칸 낱말 줄(CcNav — 세션이 켜짐, 승인함 수는 인주 숫자) → 눈썹 · 표제 · 장마다 수 한 줄 · 새 세션 · 새로 고침(J1-4).
 // 맥이 없으면 한 문장 + 「설정에서 잇기」.
+import { serviceShort } from "@otto/shared/agents";
 import { useState } from "react";
 import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
 import type { Approval, CcHost, CcSession } from "../api.ts";
@@ -51,6 +52,7 @@ export function sessionFace(r: CcRow, now: number, cards: Approval[] = []): Line
     state,
     last: r.group === "waiting" ? waitLine(r, cards, now) : [ws, text, r.group === "working" ? "" : when].filter(Boolean).join(" · "),
     ask: r.group === "waiting",
+    ...(s ? { svc: serviceShort(s.agent) } : {}),
   };
 }
 
@@ -64,13 +66,14 @@ export function agentFace(p: AgentPaneView, showHost: boolean): LineFace {
     state,
     last: [p.vendor, showHost ? p.host : "", p.cwd ? shortPath(p.cwd) : ""].filter(Boolean).join(" · "),
     ask: state === "ask",
+    svc: serviceShort(p.agent),
   };
 }
 
 /** 끝난 세션 → 줄 */
 function endedFace(s: CcSession, now: number): LineFace {
   const ws = workspaceName(s);
-  return { id: `${s.host}/${s.sessionId}`, title: sessionOwnTitle(s), href: sessionHash(s), state: "done", last: [ws, agoWord(Date.parse(s.endedAt ?? s.updatedAt), now)].filter(Boolean).join(" · "), ask: false };
+  return { id: `${s.host}/${s.sessionId}`, title: sessionOwnTitle(s), href: sessionHash(s), state: "done", last: [ws, agoWord(Date.parse(s.endedAt ?? s.updatedAt), now)].filter(Boolean).join(" · "), ask: false, svc: serviceShort(s.agent) };
 }
 
 export interface SessionsPageProps {
@@ -127,7 +130,7 @@ export function SessionsPage({ agentPanes: givenPanes, sessions, hosts, pending,
     <article className="ws-sessions" aria-label={t("workshop.sessionsPageAria")}>
       <CcNav pane="sessions" approvals={ccPending.length} />
       <header className="ws-sessions__head">
-        <p className="t-label ws-sessions__eyebrow">Claude Code</p>
+        <p className="t-label ws-sessions__eyebrow">{t("session.acpSessionsEyebrow")}</p>
         <h1 className="t-display ws-sessions__title">{t("workshop.sessionsPageTitle")}</h1>
         {chapters.length > 0 && <p className="t-caption ws-sessions__sum">{chapters.map((c) => `${c.title} ${c.faces.length}`).join(" · ")}</p>}
         <WordLinks

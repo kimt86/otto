@@ -180,8 +180,8 @@ export function dropAt(text: string, start: number, caret: number): { text: stri
 }
 
 /** @ 로 보낼 수 있는 세션: 살아 있고(끝나지 않음) herdr 안에서 돌며 호스트가 붙어 있는 것. 최근 움직인 차례 */
-export function sendableSessions<T extends Pick<CcSession, "state" | "viaHerdr" | "hostConnected" | "updatedAt">>(sessions: T[]): T[] {
-  return sessions.filter((s) => s.state !== "ended" && s.viaHerdr && s.hostConnected).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+export function sendableSessions<T extends Pick<CcSession, "state" | "viaHerdr" | "hostConnected" | "updatedAt"> & { agent?: string | undefined }>(sessions: T[]): T[] {
+  return sessions.filter((s) => s.state !== "ended" && (s.viaHerdr || !!s.agent) && s.hostConnected).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
 }
 
 /** @ 뒤 글로 거르기: 「워크스페이스 · 이름」·폴더에 들어 있으면(대소문자 무시) */

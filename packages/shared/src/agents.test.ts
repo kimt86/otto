@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_ID_PATTERN, AGENT_IDS, AGENTS, agentByHerdr, agentSpec, canStartAgent, isAgentKey } from "./agents.ts";
+import { acpArgs, AGENT_ID_PATTERN, AGENT_IDS, AGENTS, agentByHerdr, agentSpec, canStartAgent, isAgentKey } from "./agents.ts";
 import { CoreToRelay, CORE_CAPS, RelayToCore, RELAY_CAPS } from "./relay.ts";
 
 describe("에이전트 목록(O-55)", () => {
@@ -21,12 +21,16 @@ describe("에이전트 목록(O-55)", () => {
     }
   });
 
-  it("Claude 만 대화·승인·계정을 하고, 다른 에이전트는 화면 보기로 다룬다", () => {
+  it("Claude 와 ACP 에이전트만 대화·승인을 하고, 나머지는 화면 보기로 다룬다(O-58)", () => {
     expect(agentSpec("claude")!.features).toEqual(expect.arrayContaining(["chat", "approvals", "accounts"]));
     for (const a of AGENTS.filter((x) => x.id !== "claude")) {
       expect(a.features).toContain("screen");
-      expect(a.features).not.toContain("chat");
+      if (a.acp) expect(a.features).toEqual(expect.arrayContaining(["chat", "approvals"]));
+      else expect(a.features).not.toContain("chat");
     }
+    expect(acpArgs("agy")).toEqual(["acp"]);
+    expect(acpArgs("claude")).toBeNull();
+    expect(acpArgs("gemini")).toBeNull();
   });
 
   it("herdr 이름으로 찾고, 모르는 이름은 null", () => {

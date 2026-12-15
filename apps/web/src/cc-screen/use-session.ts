@@ -11,6 +11,14 @@ function merge(a: TranscriptItem[], b: TranscriptItem[]): TranscriptItem[] {
   return [...a, ...b.filter((i) => !seen.has(i.id))];
 }
 
+/** ACP 세션(O-58): 칸이 그 자리에서 바뀐다(글 조각이 이어 붙고 도구가 끝남) — 같은 id 는 새 것으로 바꾸고 없던 것은 뒤에 */
+export function mergeReplace(a: TranscriptItem[], b: TranscriptItem[]): TranscriptItem[] {
+  const next = new Map(b.map((i) => [i.id, i]));
+  const out = a.map((i) => next.get(i.id) ?? i);
+  const had = new Set(a.map((i) => i.id));
+  return [...out, ...b.filter((i) => !had.has(i.id))];
+}
+
 export interface SessionData {
   /** undefined: 불러오는 중, null: 없는 세션 */
   session: CcSession | null | undefined;
@@ -146,8 +154,14 @@ export function useSession(
     try {
       const n = await api.ccTranscript(host, sessionId, { after: p.end });
       setProblem(null);
+      // ACP 세션(O-58): 칸 판이 바뀌었으면(relay 가 세션을 되살려 칸을 새로 만듦) 처음부터 다시 읽는다
+      if (p.epoch !== undefined && n.epoch !== p.epoch) {
+        setAgain((k) => k + 1);
+        return;
+      }
       if (n.items.length === 0 && n.end === p.end) return;
-      setPage((cur) => (cur && cur.end === p.end ? { ...cur, items: merge(cur.items, n.items), end: n.end } : cur));
+      const join = p.epoch !== undefined ? mergeReplace : merge;
+      setPage((cur) => (cur && cur.end === p.end ? { ...cur, items: join(cur.items, n.items), end: n.end } : cur));
     } catch (e) {
       fail(e);
     }

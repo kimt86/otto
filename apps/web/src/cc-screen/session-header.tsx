@@ -19,6 +19,7 @@ import { UpdateChip } from "./update.tsx";
 import { EFFORT_LABEL } from "@otto/shared/cc-effort";
 import type { PermissionMode } from "@otto/shared/cc-mode";
 import { workspaceName } from "@otto/shared/workspace";
+import { serviceMark } from "@otto/shared/agents";
 import { t, useT } from "../i18n.ts";
 
 /** 요약 한 줄의 조각: strong = 굵게(모델·effort·모드 값), warn = 노랑(auto 꺼짐·연결 끊김).
@@ -37,7 +38,7 @@ export interface SumPart {
  * narrow 는 effort 를 값만(「medium」). 브랜치는 폰에서도 보인다(묶음이 따로라 좁으면 git 쪽이 먼저 「…」로 줄어든다).
  */
 export function headSummary(
-  s: Pick<CcSession, "host" | "hostConnected" | "workspace" | "cwd" | "branch" | "model" | "effort" | "state">,
+  s: Pick<CcSession, "host" | "hostConnected" | "workspace" | "cwd" | "branch" | "model" | "effort" | "state"> & Partial<Pick<CcSession, "agent" | "acp">>,
   mode: PermissionMode | null,
   o: { showHost: boolean; narrow: boolean; noWorkspace?: boolean },
 ): SumPart[] {
@@ -50,7 +51,11 @@ export function headSummary(
   if (s.state === "ended") return out;
   if (s.model) out.push({ group: "model", key: "model", text: s.model, strong: true });
   if (s.effort) out.push({ group: "model", key: "effort", text: o.narrow ? EFFORT_LABEL[s.effort] : `effort ${EFFORT_LABEL[s.effort]}`, strong: true });
-  if (mode) out.push({ group: "model", key: "mode", text: modeChipText(mode), strong: true, ...(mode === "auto" ? {} : { warn: true }) });
+  // ACP 세션(O-58): 모드는 그 에이전트의 모드 이름(Claude 의 auto 경고 규칙은 쓰지 않는다)
+  if (s.agent) {
+    const m = s.acp?.modeId ? (s.acp.modes.find((x) => x.id === s.acp?.modeId)?.name ?? s.acp.modeId) : null;
+    if (m) out.push({ group: "model", key: "mode", text: m, strong: true });
+  } else if (mode) out.push({ group: "model", key: "mode", text: modeChipText(mode), strong: true, ...(mode === "auto" ? {} : { warn: true }) });
   return out;
 }
 
@@ -162,7 +167,13 @@ export function SessionHeader({
   const git = sum.filter((p) => p.group === "git");
   const cfg = sum.filter((p) => p.group === "model");
   // 머리 줄이기(O-32): 넓은 화면은 「프로젝트 / 이름 ⌄ · 상태 · 메타 … ‹ › ⋯」 한 줄, 폰은 「← 이름 ⌄ … ⋯」 + 아래 caption 한 줄(프로젝트 · 상태 · 메타)
-  const hasMeta = !!session && !!d && (narrow || git.length > 0 || cfg.length > 0 || (!!update && !ended) || !!ctx);
+  const vendor = session?.agent ? serviceMark(session.agent) : null;
+  const vendorTag = vendor && (
+    <span className="ccs-head__vendor svc-tag" aria-label={t("session.acpVendorAria", { mark: vendor })}>
+      {vendor}
+    </span>
+  );
+  const hasMeta = !!session && !!d && (narrow || !!vendor || git.length > 0 || cfg.length > 0 || (!!update && !ended) || !!ctx);
   return (
     <header className={`ccs-head${narrow ? " ccs-head--two" : " ccs-head--one"}`}>
       <div className="ccs-head__line">
@@ -259,6 +270,8 @@ export function SessionHeader({
         <p className="ccs-head__meta">
           {narrow && proj && <span className="ccs-head__projm">{proj}</span>}
           {narrow && d && <StateWordCc state={d} />}
+          {/* 서비스 표지(O-58): Claude 가 아닌 세션만 머리에 「Google · Antigravity」. 폰은 누를 모델·모드가 먼저 보이게 뒤에 */}
+          {vendor && !narrow && vendorTag}
           {git.length > 0 && (
             <span className="ccs-head__git" title={[session.host, session.cwd, session.branch].filter(Boolean).join(", ")}>
               {git.map((p, i) => (
@@ -291,6 +304,7 @@ export function SessionHeader({
               )}
             </span>
           )}
+          {vendor && narrow && vendorTag}
           {update && !ended && <UpdateChip s={session} installed={update.installed} outdated={update.outdated} onOpen={update.onOpen} />}
           {ctx && <span className={`ctx ctx--${level(ctx.percent)}`}>{ctxText(ctx)}</span>}
         </p>

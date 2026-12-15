@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { AcpPerm, AcpSessionInfo } from "@otto/shared";
 import { CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_MEMO, CAP_STATUS_DOC, baseName, fileKindOf, isSecretFile, type CoreToRelay, type DocItem, type FileEntry, type FilesOp, type PermRequest, type TranscriptItem } from "@otto/shared";
 import { applySourceEdits } from "@otto/shared/html-text";
 import { t } from "../i18n.ts";
@@ -38,6 +39,8 @@ export interface DemoRelayFixture {
    * (고치기 → 저장 → 「디스크가 바뀜」 → 다시 불러오기 흐름을 미리 보기에서 보이게). 두 번째 저장부터는 그대로 받는다
    */
   liveEdits?: Record<string, Record<string, string>>;
+  /** ACP 세션(O-58 — Antigravity 등): 세션 값·대화 칸·기다리는 승인. core 가 relay 의 acp.sessions·acp.items 를 받은 것처럼 넣는다 */
+  acp?: { sessions: AcpSessionInfo[]; items: Record<string, TranscriptItem[]>; perms: AcpPerm[] };
 }
 
 /** 미리 보기에서 할 수 없는 일의 답 */

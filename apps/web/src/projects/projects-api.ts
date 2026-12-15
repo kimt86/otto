@@ -37,6 +37,8 @@ export interface ProjectSessionLine {
   name: string;
   state: string;
   cwd: string | null;
+  /** ACP 세션(O-58)의 에이전트 id — Claude 세션은 없다(서비스 표지) */
+  agent?: string;
 }
 
 /** core projects/service.ts ProjectView */

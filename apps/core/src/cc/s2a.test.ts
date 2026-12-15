@@ -83,7 +83,7 @@ const ev = (r: Awaited<ReturnType<typeof relay>>, at: string, e: Record<string, 
 describe("계약 1·2 브랜치·서브 에이전트", () => {
   it("welcome 에 core 기능(hooks.subagent)을 알린다", async () => {
     const r = await relay();
-    expect(r.got.find((m) => m.t === "welcome")).toMatchObject({ caps: ["hooks.subagent", "cc.tokens", "shell.bin", "agents"] });
+    expect(r.got.find((m) => m.t === "welcome")).toMatchObject({ caps: ["hooks.subagent", "cc.tokens", "shell.bin", "agents", "acp"] });
   });
 
   it("hook·herdr 의 branch 와 SubagentStart·Stop 이 세션 목록에 실리고, 바뀔 때마다 cc.session_updated", async () => {

@@ -20,6 +20,7 @@ import type { ProposalText } from "../agent/registry.ts";
 import { t } from "../i18n.ts";
 import { decisionQuestions, decisionReply, digestOf, findDecisions, mayAskUser, type Decision, type DecideQuestion } from "./decisions.ts";
 import { docSummaryLines, fallbackSituation, fallbackTaskLine, fallbackTimeline, SITUATION_HISTORY, skipPrompt, type CcAssistant, type CcContext, type SituationLines, type StatusSummary, type TimelineItem } from "./assist.ts";
+import { ACTION_ACP_PERMISSION, acpCommands, acpLive, type AcpService } from "./acp.ts";
 import type { EffortReply, InstallUpdateReply, RestartReply, CommandsReply, Delivery, DocDirReply, DocIconReply, DocReadReply, ExitReply, MemoCmd, MemoReply, FoldersReply, LiveReply, ModeReply, ModelReply, RelayHub, RelaySink, StatusDocReply, TranscriptReply } from "./hub.ts";
 
 /** 같은 세션 화면을 이 시간 안에 다시 물으면 지난 값을 준다(여러 탭·기기가 같은 세션을 볼 때 relay 에 겹쳐 묻지 않게, 원문 3.3절) */
@@ -230,6 +231,23 @@ export class CcService implements RelaySink {
   private readonly situationDelayMs: number;
   /** 결정 칸 머리에 받을 주인 이름 */
   private readonly ownerName: string;
+  /** ACP 세션(O-58 — agent 칸이 있는 세션)을 맡는 쪽. 없으면 agent 세션도 Claude 길로 가 「herdr 밖」으로 막힌다 */
+  private acp: AcpService | undefined;
+
+  setAcp(a: AcpService): void {
+    this.acp = a;
+  }
+
+  /** ACP 세션이면 그 세션(맡는 쪽이 있을 때만) */
+  private acpOf(host: string, sessionId: string): AcpService | undefined {
+    return this.acp && this.repo.getCcSession(host, sessionId)?.agent ? this.acp : undefined;
+  }
+
+  /** 목록 한 줄의 모델: Claude 는 마지막 답의 모델, ACP 는 그 에이전트가 알린 지금 모델 이름 */
+  private modelFor(s: CcSession, last: Map<string, { model: string; at: string }>): string | null {
+    if (s.agent) return s.acp?.models.find((m) => m.id === s.acp?.modelId)?.name ?? s.acp?.modelId ?? null;
+    return this.modelOf(s.host, s.sessionId, last);
+  }
 
   constructor(deps: {
     repo: Repo;
@@ -388,13 +406,13 @@ export class CcService implements RelaySink {
     const last = this.models();
     return this.repo
       .listCcSessions(new Date(now - ENDED_VISIBLE_MS).toISOString())
-      .map((s) => ({ ...s, hostConnected: this.hub.isConnected(s.host), workspace: this.workspaceOf(s.host, s.sessionId), model: this.modelOf(s.host, s.sessionId, last), effort: this.effortOf(s.host, s.sessionId), version: this.versionOf(s.host, s.sessionId) }));
+      .map((s) => ({ ...s, hostConnected: this.hub.isConnected(s.host), workspace: this.workspaceOf(s.host, s.sessionId), model: this.modelFor(s, last), effort: this.effortOf(s.host, s.sessionId), version: this.versionOf(s.host, s.sessionId) }));
   }
 
   /** 세션 하나(끝난 지 오래된 것도 — DB 에 있는 대로). 읽기만. */
   session(host: string, sessionId: string): (CcSession & { workspace: string | null; model: string | null; effort: EffortLevel | null; version: string | null }) | undefined {
     const s = this.repo.getCcSession(host, sessionId);
-    return s && { ...s, workspace: this.workspaceOf(host, sessionId), model: this.modelOf(host, sessionId, this.models()), effort: this.effortOf(host, sessionId), version: this.versionOf(host, sessionId) };
+    return s && { ...s, workspace: this.workspaceOf(host, sessionId), model: this.modelFor(s, this.models()), effort: this.effortOf(host, sessionId), version: this.versionOf(host, sessionId) };
   }
 
   /**
@@ -407,7 +425,7 @@ export class CcService implements RelaySink {
     const last = this.models();
     return this.repo
       .findCcSessions({ since: new Date(now - o.days * 86_400_000).toISOString(), limit: o.limit, ...(q ? { q, keys } : {}) })
-      .map((s) => ({ ...s, hostConnected: this.hub.isConnected(s.host), workspace: this.workspaceOf(s.host, s.sessionId), model: this.modelOf(s.host, s.sessionId, last), effort: this.effortOf(s.host, s.sessionId), version: this.versionOf(s.host, s.sessionId) }));
+      .map((s) => ({ ...s, hostConnected: this.hub.isConnected(s.host), workspace: this.workspaceOf(s.host, s.sessionId), model: this.modelFor(s, last), effort: this.effortOf(s.host, s.sessionId), version: this.versionOf(s.host, s.sessionId) }));
   }
 
   /**
@@ -438,6 +456,18 @@ export class CcService implements RelaySink {
     } finally {
       this.switching.delete(key);
     }
+  }
+
+  /** ACP 세션(O-58)의 모델 바꾸기(그 에이전트가 알린 목록에서) */
+  setAcpModel(host: string, sessionId: string, modelId: string, actor: "me"): Promise<{ ok: true; model: string; changed: boolean } | { ok: false; error: string }> {
+    const acp = this.acpOf(host, sessionId);
+    return acp ? acp.setModel(host, sessionId, modelId, actor) : Promise.resolve({ ok: false, error: t("coreWork.ccAcpNotAcp") });
+  }
+
+  /** ACP 세션(O-58)의 모드 바꾸기 */
+  setAcpMode(host: string, sessionId: string, modeId: string, actor: "me"): Promise<{ ok: true; mode: string; changed: boolean } | { ok: false; error: string }> {
+    const acp = this.acpOf(host, sessionId);
+    return acp ? acp.setMode(host, sessionId, modeId, actor) : Promise.resolve({ ok: false, error: t("coreWork.ccAcpNotAcp") });
   }
 
   // ── 모델(11-10 사용자 「코드 세션에서 모델 변경」 — 그 세션만, @otto/shared cc-model.ts) ──
@@ -749,6 +779,8 @@ export class CcService implements RelaySink {
    * 감사 로그에는 사진 장수, PDF 이름·크기(바이트)만 남긴다(내용은 남기지 않음).
    */
   async sendPrompt(host: string, sessionId: string, text: string, actor: CcActor, images: PromptImage[] = [], files: PromptFile[] = []): Promise<Delivery> {
+    const acp = this.acpOf(host, sessionId);
+    if (acp) return acp.sendPrompt(host, sessionId, text, actor, images, files.length);
     const s = this.repo.getCcSession(host, sessionId);
     const attached = {
       ...(images.length ? { images: images.length } : {}),
@@ -775,6 +807,8 @@ export class CcService implements RelaySink {
    * 상태는 herdr 가 쉬는 중으로 알려 오면 바뀐다.
    */
   async interruptSession(host: string, sessionId: string, actor: "me"): Promise<Delivery> {
+    const acp = this.acpOf(host, sessionId);
+    if (acp) return acp.interrupt(host, sessionId, actor);
     const s = this.repo.getCcSession(host, sessionId);
     const fail = (error: string): Delivery => {
       this.repo.audit(actor, "cc.interrupt.failed", `${host}/${sessionId}`, { error });
@@ -791,6 +825,8 @@ export class CcService implements RelaySink {
 
   /** 닫으면 안 되는 까닭(없으면 null). 웹에서 확인 대화를 띄우기 전에도 쓴다. */
   closeCheck(host: string, sessionId: string): string | null {
+    const acp = this.acpOf(host, sessionId);
+    if (acp) return acp.closeCheck(host, sessionId);
     const s = this.repo.getCcSession(host, sessionId);
     if (!s) return t("coreWork.ccSessionNotFound");
     if (s.state === "ended") return t("coreWork.ccAlreadyEnded");
@@ -805,6 +841,8 @@ export class CcService implements RelaySink {
    * 끝나면 목록에서 바로 "끝남"으로(SessionEnd hook 도 곧 온다).
    */
   async closeSession(host: string, sessionId: string, actor: "me"): Promise<ExitReply> {
+    const acp = this.acpOf(host, sessionId);
+    if (acp) return acp.close(host, sessionId, actor);
     const s = this.repo.getCcSession(host, sessionId);
     const fail = (error: string): ExitReply => {
       this.repo.audit(actor, "cc.session.close_failed", `${host}/${sessionId}`, { error });
@@ -889,6 +927,8 @@ export class CcService implements RelaySink {
     const s = this.repo.getCcSession(host, sessionId);
     if (!s) return Promise.resolve({ ok: false, notFound: true, error: t("coreWork.ccSessionNotFound") });
     if (s.state === "ended") return Promise.resolve({ ok: false, notFound: true, error: t("coreWork.ccSessionEnded") });
+    // ACP 세션(O-58): 화면이 없으니 relay 가 알린 세션 값으로
+    if (s.agent && this.acp) return Promise.resolve({ ok: true, live: acpLive(s, now) });
     if (!s.viaHerdr || !s.pane) return Promise.resolve({ ok: false, notFound: true, error: t("coreWork.ccOutsideHerdrLive") });
     // 실행 중 서브 에이전트의 지금 도구도 relay 가 읽게(G7 — 옛 relay 는 이 칸을 버린다)
     // relay 스키마에 맞지 않는 id 가 하나라도 있으면 명령 전체가 버려지므로 모양을 먼저 거른다
@@ -915,6 +955,8 @@ export class CcService implements RelaySink {
     const s = this.repo.getCcSession(host, sessionId);
     if (!s) return { ok: false, notFound: true, error: t("coreWork.ccSessionNotFound") };
     if (s.state === "ended") return { ok: false, notFound: true, error: t("coreWork.ccSessionEnded") };
+    // ACP 세션(O-58): 에이전트가 알린 명령만(Claude 내장 명령은 그 에이전트에 없다)
+    if (s.agent && this.acp) return { ok: true, items: acpCommands(s) };
     if (!s.cwd || !s.cwd.startsWith("/")) return { ok: false, noCwd: true, error: t("coreWork.ccNoCwd") };
     const key = `${host}\n${s.cwd}`;
     const hit = this.commandsCache.get(key);
@@ -1182,6 +1224,8 @@ export class CcService implements RelaySink {
 
   /** 세션 대화 기록 한 쪽(읽기만 — 감사 로그에 남기지 않는다). 끝난 세션·보기 전용 세션도 읽을 수 있다. */
   async transcript(host: string, sessionId: string, opts: { before?: number; after?: number; limit: number }): Promise<TranscriptReply> {
+    const acp = this.acpOf(host, sessionId);
+    if (acp) return acp.transcript(host, sessionId, opts);
     if (!this.repo.getCcSession(host, sessionId)) return { ok: false, error: t("coreWork.ccSessionNotFound") };
     return this.hub.transcript(host, sessionId, opts);
   }
@@ -1199,6 +1243,7 @@ export class CcService implements RelaySink {
     };
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? t("coreWork.ccNameInvalid"));
     if (!s) return fail(t("coreWork.ccSessionNotFound"));
+    if (s.agent && this.acp) return this.acp.rename(host, sessionId, parsed.data, actor);
     if (s.state === "ended") return fail(t("coreWork.ccSessionEnded"));
     if (!s.viaHerdr || !s.pane) return fail(t("coreWork.ccOutsideHerdrChange"));
     // 권한·질문 대화상자가 떠 있으면 넣은 글이 그 대화상자의 답으로 읽힐 수 있다
@@ -1284,7 +1329,8 @@ export class CcService implements RelaySink {
 
   hostDown(host: string): void {
     // 신뢰 카드는 남긴다: relay 가 잠깐 끊겼다 붙어도 그 대기는 relay 에 살아 있고, 아니면 답할 때 실패·만료로 정리된다
-    for (const a of this.repo.listPendingCc(host)) if (a.action !== ACTION_TRUST && a.action !== ACTION_DECIDE) this.approvals.close(a.id, "withdrawn", "core", t("coreWork.ccCloseRelayDown"));
+    // ACP 승인(O-58)도 남긴다: relay 의 ACP 세션은 끊김을 견디고 다시 붙으면 acp.sessions 로 맞춘다
+    for (const a of this.repo.listPendingCc(host)) if (a.action !== ACTION_TRUST && a.action !== ACTION_DECIDE && a.action !== ACTION_ACP_PERMISSION) this.approvals.close(a.id, "withdrawn", "core", t("coreWork.ccCloseRelayDown"));
     this.bus.publish("cc.host_updated", { host, connected: false });
   }
 

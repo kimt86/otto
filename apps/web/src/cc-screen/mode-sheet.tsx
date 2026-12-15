@@ -26,9 +26,9 @@ export function modeChipText(mode: PermissionMode): string {
 }
 
 /** 지금 못 바꾸는 까닭(바꿀 수 있으면 null) — core setMode 와 같은 규칙(일하는 중에는 된다) + relay 끊김 */
-export function modeBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected">): string | null {
+export function modeBlock(s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected"> & { agent?: string | undefined }): string | null {
   if (s.state === "ended") return t("session.modeSheetBlockEnded");
-  if (!s.viaHerdr) return t("session.modeSheetBlockHerdr");
+  if (!s.viaHerdr && !s.agent) return t("session.modeSheetBlockHerdr");
   if (!s.hostConnected) return t("session.modeSheetBlockRelay");
   if (s.state === "needs_attention") return t("session.modeSheetBlockAttention");
   return null;

@@ -223,6 +223,7 @@ export function PendingReply({ text }: { text: string }) {
 function Part({ p, askCard }: { p: Exclude<ReplyPart, { kind: "tool" }>; askCard: boolean }) {
   if (p.kind === "text") return <ReplyText text={p.text} />;
   if (p.kind === "notice") return <p className="ccs-cc__notice t-caption">{p.text}</p>;
+  if (p.kind === "thought") return <ThoughtPart text={p.text} />;
   return <AskPart p={p} askCard={askCard} />;
 }
 
@@ -292,5 +293,20 @@ function AskPart({ p, askCard }: { p: Extract<ReplyPart, { kind: "ask" }>; askCa
       ))}
       {!p.done && !askCard && <p className="ccs-q__wait t-caption">{noAskCard()}</p>}
     </div>
+  );
+}
+
+/** 에이전트의 생각(ACP — O-58): 접힌 한 줄 「생각 · 첫 줄…」, 누르면 그 자리에서 펼친다(도구 줄과 같은 details) */
+function ThoughtPart({ text }: { text: string }) {
+  const tr = useT();
+  const first = text.replace(/\s+/g, " ").trim();
+  return (
+    <details className="ccs-thought">
+      <summary className="ccs-thought__line" aria-label={tr("session.acpThoughtAria")}>
+        <span className="t-label ccs-thought__label">{tr("session.acpThought")}</span>
+        <span className="ccs-thought__first">{first}</span>
+      </summary>
+      <p className="ccs-thought__body t-caption">{text}</p>
+    </details>
   );
 }

@@ -4,8 +4,8 @@
 //   core 의 결정·프롬프트 ←──────┘
 import os from "node:os";
 import path from "node:path";
-import { readFileSync } from "node:fs";
-import { CORE_CAP_AGENTS, CORE_CAP_SHELL_BIN, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
+import { readFileSync, statSync } from "node:fs";
+import { agentSpec, CORE_CAP_ACP, CORE_CAP_AGENTS, CORE_CAP_SHELL_BIN, type AgentPane, type AgentProbe, type HerdrPane, type HookEvent, type RelayToCore } from "@otto/shared";
 import { encodeRelayShell } from "@otto/shared/shell-wire";
 import { withAgentMeta } from "./agent-meta.ts";
 import { EventBuffer } from "./buffer.ts";
@@ -37,7 +37,8 @@ import { readSessions, RemoteControlKeeper } from "./remote-control.ts";
 import { UsageWatcher } from "./usage.ts";
 import { CORE_CAP_TOKENS, TokenSender } from "./tokens.ts";
 import { bootLanguage, t as tr } from "./i18n.ts";
-import { probeAll, realProbeDeps } from "./agent-probe.ts";
+import { findBin, probeAll, realProbeDeps, searchDirs } from "./agent-probe.ts";
+import { AcpError, AcpHost } from "./acp-host.ts";
 import { AgentPaneError, closeAgentPane, readAgentScreen, sendAgentKeys, sendAgentText } from "./agent-screen.ts";
 
 const log = (m: string) => console.log(`[otto-relay] ${new Date().toISOString()} ${m}`);
@@ -127,6 +128,33 @@ const sendAgentsReport = async (cmdId?: string): Promise<void> => {
 
 // OTTO 전용 셸: 웹에서 명령 칠 때 쓰는 zsh. core 가 끊겨도 셸은 남는다(다시 붙으면 이어짐).
 // 출력은 core 가 caps shell.bin 을 알렸으면 이진 프레임(JSON 으로 감싸지 않음 — shell-wire.ts), 아니면 옛 JSON
+// ACP 세션(O-58 — acp-host.ts): 에이전트를 세션마다 자식 프로세스로. core 가 acp 를 알 때만 소식을 보낸다
+const acpDirs = searchDirs(process.env.PATH, os.homedir());
+const acp = new AcpHost({
+  dir: cfg.dir,
+  send: (m) => link.send(m),
+  ready: () => link.hasCoreCap(CORE_CAP_ACP),
+  binOf: (agent) => {
+    const spec = agentSpec(agent);
+    if (!spec) return null;
+    for (const b of spec.bins) {
+      const f = findBin(b, acpDirs, (p) => {
+        try {
+          return statSync(p).isFile() && (statSync(p).mode & 0o111) !== 0;
+        } catch {
+          return false;
+        }
+      });
+      if (f) return f;
+    }
+    return null;
+  },
+  home: os.homedir(),
+  version,
+  log,
+});
+const acpFail = (e: unknown) => (e instanceof AcpError ? e.message : errText(e)).slice(0, 400);
+
 const shells = new ShellHost(nodePtySpawn(), {
   output: (shellId, data, replay) => {
     if (link.hasCoreCap(CORE_CAP_SHELL_BIN)) link.sendBinary(encodeRelayShell(shellId, Buffer.from(data, "utf8"), replay));
@@ -240,6 +268,7 @@ const link: CoreLink = new CoreLink({
       tokens.onReady();
       void sendInstall();
       void sendAgentsReport();
+      acp.onReady();
     },
     onTokensAck: (batch) => tokens.onAck(batch),
     onDown: (reason) => {
@@ -503,6 +532,48 @@ const link: CoreLink = new CoreLink({
           return;
       }
     },
+    // ACP 세션(O-58): 기록에는 종류·세션 앞 8자만(글은 남기지 않는다)
+    onAcp: (m) => {
+      const done = (cmdId: string, p: Promise<unknown>) =>
+        p.then(
+          () => send({ t: "prompt.result", cmdId, ok: true }),
+          (e: unknown) => send({ t: "prompt.result", cmdId, ok: false, error: acpFail(e) }),
+        );
+      switch (m.t) {
+        case "acp.sync":
+          acp.sync(m.sessionId, m.epoch, m.rev);
+          return;
+        case "acp.start":
+          log(`ACP 새 세션 ${m.agent} ${m.cwd}${m.name ? ` 이름 ${m.name}` : ""}${m.prompt ? " (첫 요청 있음)" : ""}`);
+          acp.start({ agent: m.agent, cwd: m.cwd, prompt: m.prompt, name: m.name }).then(
+            (r) => send({ t: "acp.start.result", cmdId: m.cmdId, ok: true, sessionId: r.sessionId, ...(r.note ? { note: r.note } : {}) }),
+            (e: unknown) => {
+              log(`ACP 새 세션 실패: ${acpFail(e)}`);
+              send({ t: "acp.start.result", cmdId: m.cmdId, ok: false, error: acpFail(e) });
+            },
+          );
+          return;
+        case "acp.prompt":
+          log(`ACP 보냄 ${m.sessionId.slice(0, 8)} (${m.text.length}자${m.images.length ? `, 사진 ${m.images.length}` : ""})`);
+          void done(m.cmdId, acp.prompt(m.sessionId, m.text, m.images));
+          return;
+        case "acp.cancel":
+          log(`ACP 멈추기 ${m.sessionId.slice(0, 8)}`);
+          void done(m.cmdId, Promise.resolve().then(() => acp.cancel(m.sessionId)));
+          return;
+        case "acp.set":
+          log(`ACP 바꾸기 ${m.sessionId.slice(0, 8)}${m.modelId ? ` 모델 ${m.modelId}` : ""}${m.modeId ? ` 모드 ${m.modeId}` : ""}${m.name ? " 이름" : ""}`);
+          void done(m.cmdId, acp.set(m.sessionId, { modelId: m.modelId, modeId: m.modeId, name: m.name }));
+          return;
+        case "acp.perm.answer":
+          log(`ACP 승인 답 ${m.reqId.slice(0, 12)} ${m.optionId ?? "cancelled"}`);
+          void done(m.cmdId, Promise.resolve().then(() => acp.answer(m.reqId, m.optionId)));
+          return;
+        case "acp.close":
+          void done(m.cmdId, acp.close(m.sessionId));
+          return;
+      }
+    },
     onTranscript: (cmdId, sessionId, opts) => {
       const file = transcripts.find(sessionId);
       if (!file) {
@@ -564,6 +635,7 @@ function shutdown(sig: string) {
   tokens.stop();
   remoteControl.stop();
   shells.killAll();
+  acp.stopAll();
   stopHerdr();
   hooks.close();
   link.stop();

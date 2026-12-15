@@ -112,3 +112,21 @@ it("v41: 실행마다 갈라진 자동 기록 이름만 모은다(토큰 수 그
     { project: "kit-app (자동)", n: 1, t: 10 },
   ]);
 });
+
+it("v42: ACP 대화 칸 표(acp_items) — 같은 칸은 바꿔 끼우고, 되돌리기는 표를 지운다", () => {
+  const db = new DatabaseSync(":memory:");
+  migrateTo(db, 42);
+  const put = db.prepare("INSERT INTO acp_items (host, session_id, item_id, ord, rev, at, data) VALUES ('h', 's', ?, ?, ?, 'now', '{}') ON CONFLICT(host, session_id, item_id) DO UPDATE SET rev = excluded.rev");
+  put.run("a1", 0, 1);
+  put.run("a1", 0, 2);
+  put.run("t:x", 1, 3);
+  expect(db.prepare("SELECT item_id, rev FROM acp_items ORDER BY ord").all().map((r) => ({ ...r }))).toEqual([
+    { item_id: "a1", rev: 2 },
+    { item_id: "t:x", rev: 3 },
+  ]);
+  // 되돌리기(주석 그대로)
+  db.exec("DROP TABLE acp_items; PRAGMA user_version = 41;");
+  expect((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(41);
+  migrateTo(db, 42);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM acp_items").get()).toEqual({ n: 0 });
+});

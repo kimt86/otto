@@ -25,7 +25,9 @@ export type ReplyPart =
   | { kind: "tool"; id: string; step: ToolStep }
   /** Claude 의 질문(AskUserQuestion). answers: 고른 답, 아직 답이 없으면 null */
   | { kind: "ask"; id: string; summary: string; questions: AskQuestion[]; answers: Record<string, string> | null; done: boolean }
-  | { kind: "notice"; id: string; text: string };
+  | { kind: "notice"; id: string; text: string }
+  /** 에이전트의 생각(ACP — O-58). 접어 두고 누르면 펼친다 */
+  | { kind: "thought"; id: string; text: string };
 
 export interface Turn {
   id: string;
@@ -71,6 +73,9 @@ export function toTurns(items: TranscriptItem[]): Turn[] {
     if (it.kind === "assistant") {
       if (it.text.trim()) reply.push({ kind: "text", id: it.id, text: it.text });
     } else if (it.kind === "notice") reply.push({ kind: "notice", id: it.id, text: it.text });
+    else if (it.kind === "thought") {
+      if (it.text.trim()) reply.push({ kind: "thought", id: it.id, text: it.text });
+    }
     else if (it.name === "AskUserQuestion") {
       const r = results.get(it.toolUseId);
       reply.push({ kind: "ask", id: it.id, summary: it.summary, questions: questionsOf(it.input), answers: r?.answers ?? null, done: !!r });

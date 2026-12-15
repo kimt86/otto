@@ -1064,6 +1064,48 @@ export class Repo {
       .run(s.host, s.sessionId, s.pane, s.state, s.updatedAt, JSON.stringify(data));
   }
 
+  // ── ACP 세션 대화 칸(O-58, v42 acp_items) ──
+  /** relay 가 보낸 칸을 넣거나 바꾼다. reset 이면 그 세션 칸을 먼저 다 지운다(relay 가 처음부터 다시 보냄) */
+  putAcpItems(host: string, sessionId: string, items: readonly { ord: number; rev: number; item: { id: string; at: string } }[], reset: boolean): void {
+    this.db.exec("BEGIN");
+    try {
+      if (reset) this.db.prepare("DELETE FROM acp_items WHERE host = ? AND session_id = ?").run(host, sessionId);
+      const put = this.db.prepare(
+        `INSERT INTO acp_items (host, session_id, item_id, ord, rev, at, data) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(host, session_id, item_id) DO UPDATE SET ord = excluded.ord, rev = excluded.rev, at = excluded.at, data = excluded.data`,
+      );
+      for (const x of items) put.run(host, sessionId, x.item.id, x.ord, x.rev, x.item.at, JSON.stringify(x.item));
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /**
+   * ACP 칸 한 쪽. before: 그 ord 앞의 마지막 limit 개(없으면 끝에서 limit 개). after: rev 가 그보다 큰 칸 전부(바뀐 것 — 차례대로, 많아도 limit*4 까지).
+   * 돌려준 칸은 ord 차례.
+   */
+  acpItems(host: string, sessionId: string, o: { before?: number; after?: number; limit: number }): { ord: number; rev: number; data: string }[] {
+    let rows: Row[];
+    if (o.after !== undefined) {
+      rows = this.db.prepare("SELECT ord, rev, data FROM acp_items WHERE host = ? AND session_id = ? AND rev > ? ORDER BY ord LIMIT ?").all(host, sessionId, o.after, o.limit * 4) as Row[];
+    } else {
+      rows = (
+        this.db
+          .prepare(`SELECT ord, rev, data FROM acp_items WHERE host = ? AND session_id = ?${o.before !== undefined ? " AND ord < ?" : ""} ORDER BY ord DESC LIMIT ?`)
+          .all(...(o.before !== undefined ? [host, sessionId, o.before, o.limit] : [host, sessionId, o.limit])) as Row[]
+      ).reverse();
+    }
+    return rows.map((r) => ({ ord: Number(r.ord), rev: Number(r.rev), data: String(r.data) }));
+  }
+
+  /** ACP 세션 칸 판: 가장 큰 rev 와 칸 수 */
+  acpItemsStat(host: string, sessionId: string): { maxRev: number; count: number } {
+    const r = this.db.prepare("SELECT COALESCE(MAX(rev), 0) AS m, COUNT(*) AS n FROM acp_items WHERE host = ? AND session_id = ?").get(host, sessionId) as Row;
+    return { maxRev: Number(r.m), count: Number(r.n) };
+  }
+
   /** 끝나지 않은 세션 전부 + since 이후에 바뀐 세션(목록에서 지운 세션은 빼고) */
   listCcSessions(since: string): CcSession[] {
     return (

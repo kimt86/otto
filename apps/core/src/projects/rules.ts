@@ -81,7 +81,8 @@ export function activityAt(s: Pick<CcSession, "stateAt" | "lastPromptAt" | "last
  * 프로젝트에 넣는 세션인가. herdr 밖에서 돌다 끝난 세션(done·ended)은 뺀다(모모 2026-10-23 결정 — 헤드리스 `claude -p` 자동 실행이
  * 하루 수백 개 쌓여 한 묶음을 부풀림). herdr 밖이라도 살아 있는 세션은 그대로 센다.
  */
-export const inProjects = (s: Pick<CcSession, "viaHerdr" | "state">): boolean => s.viaHerdr || (s.state !== "done" && s.state !== "ended");
+// ACP 세션(O-58 — agent 칸)은 herdr 밖이지만 사용자가 띄운 대화형 세션이라 끝나도 프로젝트에 넣는다(헤드리스 자동 실행이 아니다)
+export const inProjects = (s: Pick<CcSession, "viaHerdr" | "state"> & { agent?: string | undefined }): boolean => s.viaHerdr || !!s.agent || (s.state !== "done" && s.state !== "ended");
 
 const clip = (s: string) => {
   const one = s.replace(/\s+/g, " ").trim();

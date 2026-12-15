@@ -165,7 +165,7 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
     expect(html).toMatch(/<section class="snav__grp snav__grp--active" aria-label="진행 중 2"><h3 class="snav__grph">진행 중<span class="visually-hidden">답을 기다림 1<\/span><\/h3>/);
     const act = html.slice(html.indexOf("snav__grp--active"), html.indexOf('aria-label="atelier'));
     expect([...act.matchAll(/<span class="snav__liname">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(["otto · 리뷰", "otto · main"]);
-    expect(act).toMatch(/hr__dot--warn"[^>]*><\/i><span class="snav__liname">otto · 리뷰<\/span><small class="snav__badge">답하기<\/small>/);
+    expect(act).toMatch(/hr__dot--warn"[^>]*><\/i><span class="snav__liname">otto · 리뷰<\/span><span class="snav__svc svc-tag" data-svc="Claude">Claude<\/span><small class="snav__badge">답하기<\/small>/);
     expect(act).toContain("hr__dot--spin");
     expect(act).not.toContain("atelier");
     expect(act).not.toContain("soom");
@@ -180,7 +180,7 @@ describe("왼쪽 세션 목록(모모 NOTES 23행 — 맨 위 「진행 중」 �
   });
   it("프로젝트별 묶음(이름 순) — 줄은 이름 줄 + 아래 한 줄(물음 · 지금 하는 일 · 세션이 한 일)", () => {
     expect(html).toMatch(
-      /<a class="snav__li snav__li--two" href="#\/workshop\/session\/mbp\/a2"[^>]*><span class="snav__lirow"><i class="hr__dot hr__dot--warn"[^>]*><\/i><span class="snav__liname">리뷰<\/span><small class="snav__badge">답하기<\/small><\/span><span class="snav__lisub">승인을 기다려요<\/span><\/a>/,
+      /<a class="snav__li snav__li--two" href="#\/workshop\/session\/mbp\/a2"[^>]*><span class="snav__lirow"><i class="hr__dot hr__dot--warn"[^>]*><\/i><span class="snav__liname">리뷰<\/span><span class="snav__svc svc-tag" data-svc="Claude">Claude<\/span><small class="snav__badge">답하기<\/small><\/span><span class="snav__lisub">승인을 기다려요<\/span><\/a>/,
     );
     const h = list({
       data: {

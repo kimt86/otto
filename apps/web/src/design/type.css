@@ -100,3 +100,14 @@
 .t-ink-3 { color: var(--ink-3); }
 .t-seal { color: var(--seal); }
 .t-pine { color: var(--pine); }
+
+/* 세션 줄의 서비스 표지(O-58 — 「Claude」·「Antigravity」): 작은 대문자 없는 mono 낱말, 줄지 않음. 상자·색 없이 ink-3(낱말이 곧 표지) */
+.svc-tag {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 500;
+  color: var(--ink-3);
+  white-space: nowrap;
+}

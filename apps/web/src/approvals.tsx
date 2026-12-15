@@ -47,7 +47,13 @@ const isCc = (a: Approval) => a.source === "cc";
  * Claude Code 권한 카드인지. core 는 "claude_code.permission"(apps/core/src/cc/service.ts ACTION_PERMISSION)을 쓴다.
  * 옛 웹·가짜 데이터가 쓰던 "cc.permission" 도 받는다(운영 DB 에는 0개 — 받아도 해가 없다).
  */
-export const CC_PERMISSION_ACTIONS: readonly string[] = ["claude_code.permission", "cc.permission"];
+export const CC_PERMISSION_ACTIONS: readonly string[] = ["claude_code.permission", "cc.permission", "claude_code.acp_permission"];
+/** ACP 에이전트(O-58 — Antigravity 등) 권한 카드(core cc/acp.ts ACTION_ACP_PERMISSION). 줄 모양은 Claude 권한 카드와 같고, 선택지(options)가 실린다 */
+export const CC_ACP_PERMISSION_ACTION = "claude_code.acp_permission";
+type AcpOptionLite = { optionId: string; name: string; kind: string };
+/** ACP 카드의 「늘 허락」 선택지(있으면) */
+export const acpAlwaysOption = (a: Approval): AcpOptionLite | null =>
+  a.action === CC_ACP_PERMISSION_ACTION ? (((a.payload as { options?: AcpOptionLite[] } | undefined)?.options ?? []).find((o) => o.kind === "allow_always") ?? null) : null;
 export const isCcPermission = (a: Approval) => isCc(a) && CC_PERMISSION_ACTIONS.includes(a.action);
 type CcPayload = { host?: string; sessionId?: string; toolName?: string; danger?: boolean; questions?: AskQuestion[]; context?: unknown };
 /** 새 세션 폴더 신뢰 질문 카드(core cc/service.ts ACTION_TRUST). 사용자 손으로만 답한다 */
@@ -502,11 +508,11 @@ export function ApprovalCard({
   }, [pending]);
 
   const questions = questionsOf(a);
-  const act = async (kind: "approve" | "deny", answers?: Record<string, string>) => {
+  const act = async (kind: "approve" | "deny", answers?: Record<string, string>, optionId?: string) => {
     setBusy(kind);
     setError(null);
     try {
-      onChange(await decideApproval(a.id, kind, answers));
+      onChange(await (optionId ? api.approveOption(a.id, optionId) : decideApproval(a.id, kind, answers)));
       drafts.set(askDraftKey(a.id), "");
     } catch (e) {
       if (e instanceof ConflictError && e.approval) onChange(e.approval);
@@ -531,7 +537,10 @@ export function ApprovalCard({
   const href = p.host && p.sessionId ? sessionHash({ host: p.host, sessionId: p.sessionId }) : null;
   // i18n-ignore — core detail 머리 줄 이름
   const folder = trust ? null : (fields["폴더"] ?? null);
-  const hint = compact ? null : trust ? t("workshop.approvalsHintTrust") : isCc(a) ? t("workshop.approvalsHintTerminal") : null;
+  const always = acpAlwaysOption(a);
+  // ACP 카드(O-58)는 터미널이 없어 「터미널에서도 답할 수 있다」 안내를 빼고, 「늘 허락」 낱말을 둔다
+  const hint = compact ? null : trust ? t("workshop.approvalsHintTrust") : a.action === CC_ACP_PERMISSION_ACTION ? null : isCc(a) ? t("workshop.approvalsHintTerminal") : null;
+  const alwaysLinks: WordLinkProps[] = always ? [{ label: t("session.acpAllowAlways"), ariaLabel: t("session.acpAllowAlwaysTitle", { name: always.name }), onClick: () => void act("approve", undefined, always.optionId), disabled: busy !== null }] : [];
   const later = onLater ?? (() => setFolded(true));
   const approve = () => {
     if (confirmDanger && danger && !armed) setArmed(true);
@@ -619,7 +628,7 @@ export function ApprovalCard({
             armed={armed}
             approveLabel={trust ? t("workshop.approvalsTrustOpen") : isCc(a) ? t("workshop.approvalsAllow") : t("workshop.approvalsAllowRun")}
             denyLabel={trust ? t("workshop.approvalsDontOpen") : t("workshop.approvalsDeny")}
-            links={[...laterLinks, moreLink]}
+            links={[...alwaysLinks, ...laterLinks, moreLink]}
             onApprove={trust ? () => void act("approve") : approve}
             onDeny={() => void act("deny")}
           />

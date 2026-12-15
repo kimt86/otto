@@ -28,6 +28,7 @@ import { SessionHeader } from "./session-header.tsx";
 import { ModeSheet } from "./mode-sheet.tsx";
 import { ModelSheet } from "./model-sheet.tsx";
 import { EffortSheet } from "./effort-sheet.tsx";
+import { AcpModelSheet, AcpModeSheet } from "./acp-sheets.tsx";
 import { installedOf, sessionOutdated, sessionRestartable, UpdateSheet } from "./update.tsx";
 import { CloseSheet, MoreSheet, RenameSheet, type SheetKind } from "./session-sheets.tsx";
 import { sessionSteps, useStepSwipe } from "./session-strip.tsx";
@@ -38,6 +39,9 @@ import { CurrentCard, FlowCard, InfoCard, NowCard, SubagentsCard, useTimeline } 
 import { MemoTab } from "./memo-tab.tsx";
 import { ArtifactsTab } from "./artifacts-tab.tsx";
 import { MAIN_TABS, PANEL_TABS, type PanelTab, type SessionTab } from "./panel-tabs.ts";
+
+/** 이 세션의 패널 탭 — ACP 세션(O-58)은 터미널 탭 없음 */
+const panelTabsOf = (s: { agent?: string | undefined } | null | undefined) => (s?.agent ? PANEL_TABS.filter((x) => x.id !== "term") : PANEL_TABS);
 import { FilesTab } from "./files-tab.tsx";
 import { confirmLeaveFiles } from "./files-html.tsx";
 import { filesHash, sessionHash } from "../nav.ts";
@@ -107,8 +111,10 @@ export function SessionView({
   // 파일 탭으로 오면 마지막 파일로
   const [plainMain, setPlainMain] = useState<Exclude<SessionTab, "files">>("chat");
   const [plainPanel, setPlainPanel] = useState<Exclude<PanelTab, "files">>("info");
-  const tab: SessionTab = wide ? "chat" : filePath !== undefined ? "files" : plainMain;
-  const panelTab: PanelTab = filePath !== undefined ? "files" : plainPanel;
+  // ACP 세션(O-58)은 relay 안 자식 프로세스라 herdr 터미널이 없다 — 터미널 탭을 뺀다(주소·상태에 남아 있으면 정보 탭으로)
+  const noTerm = !!session?.agent;
+  const tab: SessionTab = wide ? "chat" : filePath !== undefined ? "files" : !!session?.agent && plainMain === "term" ? "chat" : plainMain;
+  const panelTab: PanelTab = filePath !== undefined ? "files" : noTerm && plainPanel === "term" ? "info" : plainPanel;
   /** 지금 보이는 패널 탭(넓은 화면은 오른쪽, 좁은 화면은 위 탭이 대화가 아닐 때) */
   const shownPanel: PanelTab | null = wide ? panelTab : tab === "chat" ? null : tab;
   const lastFile = useRef("");
@@ -278,7 +284,7 @@ export function SessionView({
     );
   // 넓은 화면 옆 판의 낱말 줄(LensRail — 켜진 낱말 ink + 아래 인주 점).
   // 늘 한 줄 — 판이 좁으면 간격을 줄이고 가로로 밀며 끝이 흐려진다(cc-screen.css .ccs-sidetabs)
-  const panelWords = PANEL_TABS.map(({ id, label }) => ({ id, label }));
+  const panelWords = panelTabsOf(session).map(({ id, label }) => ({ id, label }));
   const panelBar = (
     <div className="ccs-sidetabs">
       <LensRail<PanelTab> label={tr("session.sessionViewSideRail")} items={panelWords} value={panelTab} onChange={setTab} />
@@ -399,12 +405,22 @@ export function SessionView({
             onPick={(k) => setSheet(k)}
             onInterrupt={() => void interrupt()}
             onPopOut={() => onPopOutShell("new")}
-            {...(narrow ? { views: { now: tab, items: MAIN_TABS.map(({ id, label }) => ({ id, label })), onPick: (t: SessionTab) => setTab(t) } } : {})}
+            {...(narrow ? { views: { now: tab, items: MAIN_TABS.filter((x) => x.id === "chat" || panelTabsOf(session).some((p) => p.id === x.id)).map(({ id, label }) => ({ id, label })), onPick: (t: SessionTab) => setTab(t) } } : {})}
             onClose={() => setSheet(null)}
           />
           <RenameSheet open={sheet === "rename"} s={session} onClose={() => setSheet(null)} onError={onError} />
-          <ModeSheet open={modeOpen} s={session} mode={liveMode} onClose={() => setModeOpen(false)} onChanged={() => live.refresh()} onError={onError} />
-          <ModelSheet open={modelOpen} s={session} onClose={() => setModelOpen(false)} onChanged={onReload} onError={onError} />
+          {/* ACP 세션(O-58)은 그 에이전트가 알린 모델·모드 목록 시트 — Claude 시트는 그대로 */}
+          {session.agent ? (
+            <>
+              <AcpModeSheet open={modeOpen} s={session} onClose={() => setModeOpen(false)} onChanged={onReload} onError={onError} />
+              <AcpModelSheet open={modelOpen} s={session} onClose={() => setModelOpen(false)} onChanged={onReload} onError={onError} />
+            </>
+          ) : (
+            <>
+              <ModeSheet open={modeOpen} s={session} mode={liveMode} onClose={() => setModeOpen(false)} onChanged={() => live.refresh()} onError={onError} />
+              <ModelSheet open={modelOpen} s={session} onClose={() => setModelOpen(false)} onChanged={onReload} onError={onError} />
+            </>
+          )}
           <EffortSheet open={effortOpen} s={session} onClose={() => setEffortOpen(false)} onChanged={onReload} onError={onError} />
           <UpdateSheet open={updateOpen} s={session} installed={installedOf(session, hosts)} onClose={() => setUpdateOpen(false)} onChanged={onReload} onError={onError} />
           <CloseSheet

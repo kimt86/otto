@@ -29,6 +29,8 @@ import {
   CAP_FILES_TAB,
   CAP_FILES_SCRATCH,
   CAP_AGENTS,
+  CAP_ACP,
+  type AcpPerm,
   CORE_CAPS,
   type AgentKey,
   isPdfFile,
@@ -88,6 +90,16 @@ export interface RelaySink {
 export interface AgentSink {
   report(host: string, m: Extract<RelayToCore, { t: "agents.report" }>): void;
   panes(host: string, m: Extract<RelayToCore, { t: "agents.panes" }>): void;
+  hostDown(host: string): void;
+}
+
+/** ACP 세션(O-58) 소식을 받는 쪽(AcpService). sessions 는 core 가 가진 칸 판을 돌려준다(hub 가 acp.sync 로 relay 에 알림) */
+export interface AcpSink {
+  sessions(host: string, m: Extract<RelayToCore, { t: "acp.sessions" }>): { sessionId: string; epoch: string | null; rev: number }[];
+  session(host: string, m: Extract<RelayToCore, { t: "acp.session" }>): void;
+  items(host: string, m: Extract<RelayToCore, { t: "acp.items" }>): void;
+  perm(host: string, perm: AcpPerm): void;
+  permClosed(host: string, reqId: string, reason: "answered" | "cancelled" | "ended"): void;
   hostDown(host: string): void;
 }
 
@@ -157,7 +169,9 @@ export type FilesReply = { ok: true; r: unknown } | { ok: false; oldRelay?: bool
 /** 에이전트 칸 화면 답(O-55). oldRelay: relay 가 다른 에이전트를 모름 */
 export type AgentScreenReply = { ok: true; screen: string; status?: string } | { ok: false; oldRelay?: boolean; error: string };
 export type AgentsProbeReply = { ok: true } | { ok: false; oldRelay?: boolean; error: string };
-export type Reply = AgentScreenReply | Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
+/** ACP 새 세션 답(O-58) */
+export type AcpStartReply = { ok: true; sessionId: string; note?: string } | { ok: false; error: string };
+export type Reply = AcpStartReply | AgentScreenReply | Delivery | TranscriptReply | ShellListReply | FoldersReply | StartReply | TrustReply | ExitReply | StatusDocReply | LiveReply | CommandsReply | DocReadReply | DocDirReply | DocIconReply | FilesReply | MemoReply | ModelReply | EffortReply | RestartReply | InstallUpdateReply | ModeReply;
 /** relay 가 화면 진행 상태를 읽어 답하기를 기다리는 시간(원문 3.3절) */
 export const LIVE_WAIT_MS = 5000;
 /** relay 가 명령·스킬 목록을 읽어 답하기를 기다리는 시간 */
@@ -183,6 +197,7 @@ export class RelayHub {
   private sink: RelaySink | undefined;
   private shellSink: ShellSink | undefined;
   private agentSink: AgentSink | undefined;
+  private acpSink: AcpSink | undefined;
   /** 토큰 사용량 기록을 받아 두는 곳(cc/tokens.ts TokenStore) */
   private tokenSink: { add(host: string, records: readonly TokenRecord[]): number } | undefined;
   private readonly conns = new Map<string, WebSocket>();
@@ -211,6 +226,10 @@ export class RelayHub {
 
   setAgentSink(sink: AgentSink): void {
     this.agentSink = sink;
+  }
+
+  setAcpSink(sink: AcpSink): void {
+    this.acpSink = sink;
   }
 
   setTokenSink(sink: { add(host: string, records: readonly TokenRecord[]): number }): void {
@@ -467,6 +486,46 @@ export class RelayHub {
     );
   }
 
+  // ── ACP 세션(O-58) — relay 가 acp.sessions 를 보낸 연결(CAP_ACP)에만. 답은 prompt.result(새 세션만 acp.start.result) ──
+  /** relay 가 ACP 세션을 아는가(못 하면 옛 relay 안내) */
+  private acpBlock(host: string): Delivery | null {
+    return this.hasCap(host, CAP_ACP) ? null : { ok: false, error: oldRelay(host, t("coreWork.ccOwAcp")) };
+  }
+
+  acpStart(host: string, agent: string, cwd: string, prompt?: string, name?: string): Promise<AcpStartReply> {
+    const no = this.acpBlock(host);
+    if (no) return Promise.resolve(no as AcpStartReply);
+    const cmdId = randomBytes(12).toString("base64url");
+    return this.request(host, `acpst:${cmdId}`, { t: "acp.start", cmdId, agent, cwd, ...(prompt ? { prompt } : {}), ...(name ? { name } : {}) }, 90_000);
+  }
+
+  private acpCmd(host: string, m: Extract<CoreToRelay, { t: "acp.prompt" | "acp.cancel" | "acp.set" | "acp.perm.answer" | "acp.close" }>, timeoutMs = 30_000): Promise<Delivery> {
+    const no = this.acpBlock(host);
+    if (no) return Promise.resolve(no);
+    return this.request(host, `cmd:${m.cmdId}`, m, timeoutMs);
+  }
+
+  acpPrompt(host: string, sessionId: string, text: string, images: PromptImage[] = []): Promise<Delivery> {
+    // 쉬는 세션이면 relay 가 session/load 로 되살린 뒤 보낸다 — 넉넉히
+    return this.acpCmd(host, { t: "acp.prompt", cmdId: randomBytes(12).toString("base64url"), sessionId, text, images }, 90_000);
+  }
+
+  acpCancel(host: string, sessionId: string): Promise<Delivery> {
+    return this.acpCmd(host, { t: "acp.cancel", cmdId: randomBytes(12).toString("base64url"), sessionId });
+  }
+
+  acpSet(host: string, sessionId: string, o: { modelId?: string; modeId?: string; name?: string }): Promise<Delivery> {
+    return this.acpCmd(host, { t: "acp.set", cmdId: randomBytes(12).toString("base64url"), sessionId, ...o }, 90_000);
+  }
+
+  acpAnswer(host: string, reqId: string, optionId: string | null): Promise<Delivery> {
+    return this.acpCmd(host, { t: "acp.perm.answer", cmdId: randomBytes(12).toString("base64url"), reqId, optionId }, 10_000);
+  }
+
+  acpClose(host: string, sessionId: string): Promise<Delivery> {
+    return this.acpCmd(host, { t: "acp.close", cmdId: randomBytes(12).toString("base64url"), sessionId }, 15_000);
+  }
+
   // ── 다른 회사 에이전트(O-55) — relay 가 agents.report 를 보낸 연결(CAP_AGENTS)에만 ──
   private agentsGate(host: string): { ok: false; oldRelay: true; error: string } | null {
     return this.hasCap(host, CAP_AGENTS) ? null : { ok: false, oldRelay: true, error: oldRelay(host, t("coreWork.ccOwAgents")) };
@@ -649,6 +708,7 @@ export class RelayHub {
       this.sink?.hostDown(host);
       this.shellSink?.hostDown(host);
       this.agentSink?.hostDown(host);
+      this.acpSink?.hostDown(host);
     });
     ws.on("error", () => {
       // close 가 뒤따라 온다
@@ -811,6 +871,28 @@ export class RelayHub {
         return;
       case "agents.panes":
         this.agentSink?.panes(host, m);
+        return;
+      // ACP 세션(O-58): acp.sessions 를 보낸 relay 는 ACP 명령을 안다(hello caps 를 늘리지 않는 표지 — relay.ts CAP_ACP)
+      case "acp.sessions": {
+        this.caps.get(host)?.add(CAP_ACP);
+        const have = this.acpSink?.sessions(host, m) ?? [];
+        for (const h of have) send({ t: "acp.sync", sessionId: h.sessionId, epoch: h.epoch, rev: h.rev });
+        return;
+      }
+      case "acp.session":
+        this.acpSink?.session(host, m);
+        return;
+      case "acp.items":
+        this.acpSink?.items(host, m);
+        return;
+      case "acp.perm":
+        this.acpSink?.perm(host, m.perm);
+        return;
+      case "acp.perm.closed":
+        this.acpSink?.permClosed(host, m.reqId, m.reason);
+        return;
+      case "acp.start.result":
+        this.settle(`acpst:${m.cmdId}`, m.ok && m.sessionId ? { ok: true, sessionId: m.sessionId, ...(m.note ? { note: m.note } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccStartFailed") });
         return;
       case "agent.screen.result":
         this.settle(`ascr:${m.cmdId}`, m.ok && m.screen !== undefined ? { ok: true, screen: m.screen, ...(m.status ? { status: m.status } : {}) } : { ok: false, error: m.error ?? t("coreWork.ccAgentScreenFailed") });

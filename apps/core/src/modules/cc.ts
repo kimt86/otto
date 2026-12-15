@@ -7,6 +7,8 @@
 //   웹 리스너에는 셸 화면 WebSocket(SHELL_WS_PATH — 한 번 쓰는 표로 확인, cc/shell-ws.ts)을 붙인다.
 // - background(OTTO_BACKGROUND 가 켜졌을 때만): OTTO 에이전트 토큰 기록 읽기·토큰 기록 지우기.
 // 세션이 멈춘 글(onStopFailure — 로그인 복구·한도 알림)은 accounts 모듈(U10)이 ctx.services 의 "accounts" 로 받는다.
+import { CAP_ACP } from "@otto/shared";
+import { AcpService } from "../cc/acp.ts";
 import path from "node:path";
 import { Hono } from "hono";
 import { CcPolicyFile } from "@otto/connector-claude-code";
@@ -56,6 +58,7 @@ interface Built {
   tokens: TokenStore;
   files: FilesService;
   agents: AgentService;
+  acp: AcpService;
 }
 
 export function createCcModule(): OttoModule {
@@ -75,6 +78,9 @@ export function createCcModule(): OttoModule {
       const cc = new CcService({ repo, bus, hub, approvals, policy, ownerName: cfg.ownerName, onStopFailure: (error) => services.get("accounts")?.onStopFailure(error) });
       // 코드 세션 머리의 지금 모델: 마지막 답의 모델(cc_tokens) — 앱에서 바꾼 것이 더 늦으면 그것
       cc.setModelSource(() => tokens.lastModels(), () => tokens.recentModelIds());
+      // ACP 세션(O-58 — Antigravity 등): 같은 세션 표·승인 카드에, 보내기·멈추기·모델·모드는 cc 가 agent 칸을 보고 넘긴다
+      const acp = new AcpService({ repo, bus, hub, approvals });
+      cc.setAcp(acp);
       const shells = new ShellService({ repo, hub, bus });
       // 가벼운 모델(light) 한 번 묻기 — 열쇠가 없으면 붙이지 않는다(대신 글만)
       const dirs = agentDirs(cfg);
@@ -101,7 +107,7 @@ export function createCcModule(): OttoModule {
       const files = new FilesService({ cc, hub, repo });
       // 다른 회사 에이전트(O-55): 살핀 값·Claude 가 아닌 칸 — Claude 세션(cc)과 따로
       const agents = new AgentService({ repo, bus, hub });
-      b = { hub, cc, shells, summarizer, tokens, files, agents };
+      b = { hub, cc, shells, summarizer, tokens, files, agents, acp };
     },
     routes: {
       web(ctx) {
@@ -134,7 +140,16 @@ export function createCcModule(): OttoModule {
         ctx.log(`미리 보기 가짜 relay 파일을 읽지 못함: ${e instanceof Error ? e.message : String(e)}`);
       }
       if (demo) {
-        b!.hub.attachLocal(demo.host, DEMO_CAPS, demoAnswer(demo));
+        b!.hub.attachLocal(demo.host, demo.acp ? [...DEMO_CAPS, CAP_ACP] : DEMO_CAPS, demoAnswer(demo));
+        // ACP 세션(O-58) 미리 보기: relay 가 다시 붙어 세션·칸·승인을 보낸 것처럼
+        if (demo.acp) {
+          const at = new Date().toISOString();
+          b!.acp.sessions(demo.host, { t: "acp.sessions", at, sessions: demo.acp.sessions, perms: demo.acp.perms });
+          for (const s of demo.acp.sessions) {
+            const items = demo.acp.items[s.sessionId] ?? [];
+            b!.acp.items(demo.host, { t: "acp.items", sessionId: s.sessionId, epoch: s.epoch, reset: true, rev: items.length, items: items.map((item, i) => ({ ord: i, rev: i + 1, item })) });
+          }
+        }
         const now = Date.now();
         for (const p of demo.perms ?? []) if (!ctx.repo.findPendingCcByReq(p.reqId)) b!.cc.permRequest(demo.host, demoPermRequest(p, now));
         ctx.log(`미리 보기 가짜 relay: ${demo.host}`);

@@ -3,6 +3,7 @@
 // 화면 이름(탭·탭 안 자리·설정 묶음) · 하기 · 기록(otto/find.tsx 가 기록 API 로 모은다 — 보관함은 넣지 않는다).
 // 지난 대화는 주소가 아니라 대화 시트로 연다(action thread — App 이 시트 열림 이벤트로 넘긴다, docs/frame.md 「지난 대화는 ⌘K」).
 // 빈 글이면 최근에 간 곳 5개 — 이 기기 localStorage(otto.recentGo, 막힌 브라우저면 이번 실행 동안만).
+import { serviceShort } from "@otto/shared/agents";
 import { localDay, localHm, wallClock } from "@otto/shared/tz";
 import type { CcSession, TaskChat, Thread } from "./api.ts";
 import { taskChatHash } from "./tasks-nav.ts";
@@ -76,7 +77,8 @@ export function sessionItems(sessions: CcSession[], pendingBySession: Map<string
         id: `s:${sessionKey(s)}`,
         kind: "session" as const,
         title: sessionDisplayName(s),
-        sub: [ws && !sessionDisplayName(s).startsWith(ws) ? ws : "", line ?? ""].filter(Boolean).join(", ") || undefined,
+        // 서비스 표지(O-58 — 「Claude」·「Antigravity」)를 앞에
+        sub: [serviceShort(s.agent), ws && !sessionDisplayName(s).startsWith(ws) ? ws : "", line ?? ""].filter(Boolean).join(", ") || undefined,
         hint: waiting ? tr("shell.awaitingReply") : (STATE_TEXT[s.state] ?? ""),
         icon: "sessions" as const,
         tone: waiting ? ("waiting" as const) : s.state === "working" ? ("working" as const) : s.state === "error" ? ("error" as const) : ("idle" as const),

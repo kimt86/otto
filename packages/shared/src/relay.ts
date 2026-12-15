@@ -31,6 +31,11 @@
 //   core → agents.probe → relay → agents.report(cmdId)       : 지금 다시 살핌
 //   core → agent.screen → relay → agent.screen.result         : Claude 가 아닌 칸의 보이는 화면(ANSI) — Claude 칸은 거절(기존 길을 쓴다)
 //   core → agent.keys / agent.text / agent.close → relay → prompt.result : 허용 목록 키 · 글(herdr agent.prompt) · 칸 닫기
+//   ACP 세션(O-58 — acp.ts). core 가 welcome caps 에 acp 를 알린 때만 relay 가 acp.sessions(전부 — 붙을 때마다)·acp.session·acp.items·acp.perm·acp.perm.closed 를 보낸다.
+//     core 는 그 연결에서 acp.sessions 를 받은 때만(CAP_ACP — hub 가 붙이는 표지) acp.start·acp.prompt·acp.cancel·acp.set·acp.perm.answer·acp.close·acp.sync 를 보낸다.
+//   core → acp.start → relay → acp.start.result : 에이전트를 세션마다 자식 프로세스로 띄워 session/new(이름·첫 요청이 있으면 이어서)
+//   core → acp.prompt / acp.cancel / acp.set / acp.perm.answer / acp.close → relay → prompt.result
+//   core → acp.sync(sessionId, epoch, rev) : core 가 가진 대화 칸 판 — relay 는 그 뒤에 바뀐 칸만(판이 다르면 처음부터) acp.items 로 보낸다
 //
 // 섞여 도는 옛/새 버전(2026-10-21 NOTES: zod 는 모르는 필드를 조용히 버리고, 모르는 메시지 종류는 통째로 버린다):
 //   relay → tokens(batch, records) → core 가 저장 → tokens.ack(batch) : 세션 기록 토큰 사용량(core caps cc.tokens 일 때만, 2026-10-31)
@@ -39,6 +44,7 @@
 //   - 선택 필드(branch 등)는 옛 쪽이 버려도 그 기능만 빠질 뿐이라 caps 없이 보낸다.
 //   - repoRoot(F2-4)는 relay 가 hello caps cc.repoRoot 로 알리고, core 는 그 caps 가 없는 relay 의 repoRoot 를 떼고 받는다.
 import { z } from "zod";
+import { AcpPermSchema, AcpSessionId, AcpSessionInfoSchema, ACP_ITEMS_BATCH } from "./acp.ts";
 import { AGENT_ID_PATTERN, AGENT_KEYS, AGENT_KEYS_MAX, AGENT_SCREEN_MAX, AGENT_TEXT_MAX } from "./agents.ts";
 import { AGENT_ID_RE, LIVE_SUBAGENTS_MAX, LiveState } from "./cc-live.ts";
 import { CMD_DESC_MAX, CMD_HINT_MAX, CMD_NAME_MAX, CMD_NAME_RE, MAX_CMD_ITEMS, type CmdItem } from "./cc-commands.ts";
@@ -320,6 +326,10 @@ export const CORE_CAP_SUBAGENT_HOOKS = "hooks.subagent";
 export const CORE_CAP_TOKENS = "cc.tokens";
 /** 다른 회사 에이전트(O-55)를 아는 core — relay 는 이 caps 가 있을 때만 agents.report·agents.panes 를 보낸다 */
 export const CORE_CAP_AGENTS = "agents";
+/** ACP 세션(O-58)을 아는 core — relay 는 이 caps 가 있을 때만 acp.* 를 보낸다 */
+export const CORE_CAP_ACP = "acp";
+/** relay 가 acp.sessions 를 보낸 뒤 hub 가 그 연결에 붙이는 표지(hello caps 에는 없다 — CAP_AGENTS 와 같은 까닭). core 는 이때만 acp.* 명령을 보낸다 */
+export const CAP_ACP = "acp";
 /**
  * relay 가 agents.report 를 보낸 뒤 hub 가 그 연결에 붙이는 표지(hello caps 에는 없다 — 옛 core 의 상한 20 때문). core 는 이 표지가 있을 때만
  * agents.probe·agent.*·session.start 의 agent 를 보낸다(옛 relay 는 모르는 메시지를 버리고, agent 칸은 버린 채 Claude 를 띄운다).
@@ -495,7 +505,7 @@ void trustAskSame;
 /** 이 relay 가 hello 로 알리는 기능 전부 */
 export const RELAY_CAPS: string[] = [CAP_PROMPT_FILES, CAP_PROMPT_ANY_FILE, CAP_STATUS_DOC, CAP_REFRESH, CAP_LIVE, CAP_COMMANDS, CAP_DOCS, CAP_FILES, CAP_FILES_TAB, CAP_TRUST, CAP_MODEL, CAP_MODE, CAP_EFFORT, CAP_RESTART, CAP_MODEL_LABEL, CAP_MEMO, CAP_ICON, CAP_REPO_ROOT, CAP_SHELL_BIN, CAP_FILES_SCRATCH];
 /** 이 core 가 welcome 으로 알리는 기능 전부 */
-export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS];
+export const CORE_CAPS: string[] = [CORE_CAP_SUBAGENT_HOOKS, CORE_CAP_TOKENS, CORE_CAP_SHELL_BIN, CORE_CAP_AGENTS, CORE_CAP_ACP];
 export const PDF_MIME = "application/pdf";
 
 /** base64 글이 디코드되면 몇 바이트인지(끝의 = 를 뺀다) */
@@ -578,8 +588,14 @@ export const TranscriptItem = z.discriminatedUnion("kind", [
   }),
   /** 중단·대화 요약(compact) 같은 표시 */
   z.object({ kind: z.literal("notice"), id: z.string(), at: z.string(), text: z.string() }),
+  /** 생각(ACP agent_thought_chunk — O-58). Claude 기록은 생각을 남기지 않아 relay 의 Claude 기록 읽기는 이 칸을 만들지 않는다 */
+  z.object({ kind: z.literal("thought"), id: z.string(), at: z.string(), text: z.string() }),
 ]);
 export type TranscriptItem = z.infer<typeof TranscriptItem>;
+
+/** ACP 대화 칸 하나(O-58): ord 기록 안 차례(0 부터) · rev 그 칸이 마지막으로 바뀐 번호(같은 id 로 다시 오면 바꿔 끼운다) */
+export const AcpItemSchema = z.object({ ord: z.number().int().nonnegative(), rev: z.number().int().positive(), item: TranscriptItem });
+export type AcpItem = z.infer<typeof AcpItemSchema>;
 
 export const TranscriptPage = z.object({
   items: z.array(TranscriptItem),
@@ -680,6 +696,15 @@ export const RelayToCore = z.discriminatedUnion("t", [
   z.object({ t: z.literal("agents.panes"), at: z.iso.datetime(), available: z.boolean(), panes: z.array(AgentPaneSchema).max(AGENT_PANES_MAX) }),
   /** 에이전트 칸 화면(ANSI 그대로, AGENT_SCREEN_MAX 넘으면 앞을 자름). ok=false 면 error(Claude 칸·없는 칸·herdr 실패) */
   z.object({ t: z.literal("agent.screen.result"), cmdId: z.string(), ok: z.boolean(), screen: z.string().max(AGENT_SCREEN_MAX).optional(), status: HerdrStatus.optional(), error: z.string().max(500).optional() }),
+  /** ACP 세션 전부(O-58, core caps acp 일 때만) — 붙을 때마다. perms: 답을 기다리는 승인 전부. core 는 이 소식으로 CAP_ACP 표지를 붙인다 */
+  z.object({ t: z.literal("acp.sessions"), at: z.iso.datetime(), sessions: z.array(AcpSessionInfoSchema).max(500), perms: z.array(AcpPermSchema).max(100) }),
+  z.object({ t: z.literal("acp.session"), at: z.iso.datetime(), session: AcpSessionInfoSchema }),
+  /** 대화 칸(바뀐 것만). reset: core 는 그 세션의 칸을 지우고 이것부터(판 epoch 가 바뀜). rev: 이 묶음까지의 마지막 판 */
+  z.object({ t: z.literal("acp.items"), sessionId: AcpSessionId, epoch: z.string().min(1).max(40), reset: z.boolean(), rev: z.number().int().nonnegative(), items: z.array(AcpItemSchema).max(ACP_ITEMS_BATCH) }),
+  z.object({ t: z.literal("acp.perm"), perm: AcpPermSchema }),
+  /** 승인이 답 없이 끝남(cancelled: 멈추기 · ended: 프로세스가 끝남 · answered: 답함) */
+  z.object({ t: z.literal("acp.perm.closed"), reqId: z.string().min(8).max(64), reason: z.enum(["answered", "cancelled", "ended"]) }),
+  z.object({ t: z.literal("acp.start.result"), cmdId: z.string(), ok: z.boolean(), sessionId: AcpSessionId.optional(), note: z.string().max(300).optional(), error: z.string().max(500).optional() }),
   /** 세션 기록의 토큰 사용량 한 묶음(core caps cc.tokens 일 때만). batch: 이 묶음 이름 — core 가 tokens.ack 로 돌려준다 */
   z.object({ t: z.literal("tokens"), batch: z.string().min(1).max(60), records: z.array(TokenRecordSchema).max(TOKENS_BATCH_MAX) }),
   z.object({
@@ -879,6 +904,20 @@ export const CoreToRelay = z.discriminatedUnion("t", [
     /** 띄울 에이전트(O-55, 없으면 claude). core 는 relay 표지 CAP_AGENTS 가 있을 때만 claude 밖의 값을 싣는다 — 옛 relay 는 이 칸을 버리고 Claude 를 띄우므로 */
     agent: AgentIdShape.optional(),
   }),
+  /** ACP 세션 띄우기(O-58, CAP_ACP). 답은 acp.start.result */
+  z.object({ t: z.literal("acp.start"), cmdId: z.string(), agent: AgentIdShape, cwd: StartCwd, prompt: z.string().max(MAX_PROMPT_CHARS).optional(), name: SessionName.optional() }),
+  /** 글·사진 보내기(session/prompt). 턴이 끝나기를 기다리지 않고 보냈으면 답한다. 답은 prompt.result */
+  z.object({ t: z.literal("acp.prompt"), cmdId: z.string(), sessionId: AcpSessionId, text: z.string().max(MAX_PROMPT_CHARS), images: z.array(PromptImage).max(MAX_PROMPT_IMAGES).default([]) }),
+  /** 멈추기(session/cancel — 기다리던 승인은 cancelled 로 답한다). 답은 prompt.result */
+  z.object({ t: z.literal("acp.cancel"), cmdId: z.string(), sessionId: AcpSessionId }),
+  /** 모델·모드·이름 바꾸기(session/set_model · session/set_mode · relay 이름표). 답은 prompt.result */
+  z.object({ t: z.literal("acp.set"), cmdId: z.string(), sessionId: AcpSessionId, modelId: z.string().min(1).max(200).optional(), modeId: z.string().min(1).max(200).optional(), name: SessionName.optional() }),
+  /** 승인 답: 고른 선택지(null 이면 cancelled). 답은 prompt.result */
+  z.object({ t: z.literal("acp.perm.answer"), cmdId: z.string(), reqId: z.string().min(8).max(64), optionId: z.string().min(1).max(200).nullable() }),
+  /** 세션 닫기(session/close 를 알면 그것, 그다음 프로세스를 끝냄). 답은 prompt.result */
+  z.object({ t: z.literal("acp.close"), cmdId: z.string(), sessionId: AcpSessionId }),
+  /** core 가 가진 대화 칸 판(epoch 가 없거나 다르면 처음부터) */
+  z.object({ t: z.literal("acp.sync"), sessionId: AcpSessionId, epoch: z.string().max(40).nullable(), rev: z.number().int().nonnegative() }),
   /** 에이전트 다시 살피기(O-55, CAP_AGENTS). 답은 agents.report(cmdId) */
   z.object({ t: z.literal("agents.probe"), cmdId: z.string() }),
   /** Claude 가 아닌 에이전트 칸의 보이는 화면 읽기(CAP_AGENTS). 답은 agent.screen.result */

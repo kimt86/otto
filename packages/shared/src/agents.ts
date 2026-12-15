@@ -40,6 +40,8 @@ export interface AgentSpec {
   name: string;
   /** 만든 회사·프로젝트(고유명사) */
   vendor: string;
+  /** 세션 줄의 짧은 서비스 표지(고유명사 — 「Claude」·「Antigravity」, O-58). 폰 한 줄에 들어가게 짧게 */
+  short: string;
   /** herdr agent start --kind 값 */
   herdrKind: string;
   /** PATH 에서 찾을 실행 파일 이름(앞에서부터 처음 찾은 것) */
@@ -58,6 +60,11 @@ export interface AgentSpec {
   /** 공식 문서 주소 */
   docs: string;
   features: readonly AgentFeature[];
+  /**
+   * ACP(Agent Client Protocol) 서버로 띄우는 인자(O-58). 있으면 새 세션을 herdr 탭이 아니라 relay 의 ACP 세션으로 띄워
+   * Claude 세션과 같은 세션 화면(대화·승인·모델·모드)으로 그린다. 이 맥 `--help` 로 확인한 것만 적는다.
+   */
+  acp?: { args: readonly string[] };
 }
 
 export const AGENTS: readonly AgentSpec[] = [
@@ -66,6 +73,7 @@ export const AGENTS: readonly AgentSpec[] = [
     id: "claude",
     name: "Claude Code",
     vendor: "Anthropic",
+    short: "Claude",
     herdrKind: "claude",
     bins: ["claude"],
     versionArgs: ["--version"],
@@ -84,6 +92,7 @@ export const AGENTS: readonly AgentSpec[] = [
     id: "agy",
     name: "Antigravity CLI",
     vendor: "Google",
+    short: "Antigravity",
     herdrKind: "agy",
     bins: ["agy"],
     versionArgs: ["--version"],
@@ -93,7 +102,9 @@ export const AGENTS: readonly AgentSpec[] = [
     statusCommand: "agy login --status",
     apiKeyEnv: null,
     docs: "https://antigravity.google/docs/getting-started",
-    features: ["start", "screen", "usage"],
+    features: ["start", "screen", "chat", "approvals", "model", "usage"],
+    // agy 1.5.30 `agy acp --help`(「Start the Agent Client Protocol (ACP) stdio server」), 2026-12-15 initialize·session/new·prompt 실측(O-58)
+    acp: { args: ["acp"] },
   },
   {
     // 설치·판: https://github.com/google-gemini/gemini-cli README, https://geminicli.com/docs/cli/cli-reference
@@ -102,6 +113,7 @@ export const AGENTS: readonly AgentSpec[] = [
     id: "gemini",
     name: "Gemini CLI",
     vendor: "Google",
+    short: "Gemini",
     herdrKind: "gemini",
     bins: ["gemini"],
     versionArgs: ["--version"],
@@ -120,6 +132,7 @@ export const AGENTS: readonly AgentSpec[] = [
     id: "codex",
     name: "Codex CLI",
     vendor: "OpenAI",
+    short: "Codex",
     herdrKind: "codex",
     bins: ["codex"],
     versionArgs: ["--version"],
@@ -136,6 +149,7 @@ export const AGENTS: readonly AgentSpec[] = [
     id: "opencode",
     name: "OpenCode",
     vendor: "OpenCode",
+    short: "OpenCode",
     herdrKind: "opencode",
     bins: ["opencode"],
     versionArgs: ["--version"],
@@ -146,7 +160,9 @@ export const AGENTS: readonly AgentSpec[] = [
     statusCommand: "opencode auth list",
     apiKeyEnv: null,
     docs: "https://opencode.ai/docs",
-    features: ["start", "screen"],
+    features: ["start", "screen", "chat", "approvals", "model"],
+    // opencode 2.2.5 `opencode acp --help`(「Start an Agent Client Protocol server」). 실제 대화 모양은 재지 않았다(O-58 남은 일)
+    acp: { args: ["acp"] },
   },
   {
     // xAI 공식 Grok Build(2026-05-25 발표 https://x.ai/news/grok-build-cli). 설치·로그인: https://docs.grok.com/build/overview ·
@@ -155,6 +171,7 @@ export const AGENTS: readonly AgentSpec[] = [
     id: "grok",
     name: "Grok Build",
     vendor: "xAI",
+    short: "Grok",
     herdrKind: "grok",
     bins: ["grok"],
     versionArgs: ["version"],
@@ -170,6 +187,7 @@ export const AGENTS: readonly AgentSpec[] = [
     id: "cursor",
     name: "Cursor Agent",
     vendor: "Cursor",
+    short: "Cursor",
     herdrKind: "cursor",
     bins: ["cursor-agent"],
     versionArgs: ["--version"],
@@ -187,6 +205,22 @@ export const AGENTS: readonly AgentSpec[] = [
 
 export function agentSpec(id: string | null | undefined): AgentSpec | null {
   return AGENTS.find((a) => a.id === id) ?? null;
+}
+
+/** 세션 줄의 서비스 표지(O-58): agent 칸이 없으면 Claude Code 세션 */
+export function serviceShort(agent: string | null | undefined): string {
+  return agentSpec(agent ?? "claude")?.short ?? agent ?? "Claude";
+}
+
+/** 세션 머리의 서비스 표지(「Google · Antigravity」) */
+export function serviceMark(agent: string | null | undefined): string {
+  const a = agentSpec(agent ?? "claude");
+  return a ? `${a.vendor} · ${a.short}` : (agent ?? "");
+}
+
+/** ACP 로 띄우는 에이전트인가(O-58) */
+export function acpArgs(id: string | null | undefined): readonly string[] | null {
+  return agentSpec(id)?.acp?.args ?? null;
 }
 
 /** herdr agent 이름(pane 의 agent 칸) → 표 항목. herdr 는 kind 이름을 그대로 싣는다(실측: agy 를 띄우면 "agy") */

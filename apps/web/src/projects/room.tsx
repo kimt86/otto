@@ -6,6 +6,7 @@
 // 띠 줄 = 제목 + 상태 낱말(「승인 기다림」 인주 / 「도는 중」 + 숨쉬는 점 / 「오류」 / 「끝남」 ink-3) + 마지막 한 줄(caption, mono).
 // 띠 안은 받은 차례(최근 것 먼저). 「내 차례」 판단은 없다(O-30) — 상태는 세션이 실제로 있는 상태만 낱말로.
 // 시키기 입력칸은 방에 따로 두지 않는다 — 방에 들어오면 데스크 OTTO 줄이 「#이름 에 시키기」가 되고 뜻 칩이 「시키기」다(shell/use-line.ts roomOf·withRoomToken).
+import { serviceShort } from "@otto/shared/agents";
 import { wallClock } from "@otto/shared/tz";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useKeyAction, useRovingList } from "../shell/key-layer.tsx";
@@ -44,6 +45,8 @@ export interface LineFace {
   last?: string;
   /** 승인·질문 카드를 기다리는 세션 줄(인주 물) */
   ask: boolean;
+  /** 세션 줄의 서비스 표지(「Claude」·「Antigravity」 — O-58). 세션이 아닌 줄은 없다 */
+  svc?: string;
 }
 
 const SESSION_WORD: Record<string, LineState> = {
@@ -84,7 +87,8 @@ export function lineFaces(key: BandKey, lines: BandLine[], o: { sessions?: Proje
       const last = (cc?.taskLine ?? cc?.lastMessage ?? cc?.lastPrompt ?? "").replace(/\s+/g, " ").trim();
       // 방이 이미 그 프로젝트라 「otto-ui · 」 저장소 앞머리는 뗀다 — 세션 이름만
       const title = cc ? sessionOwnTitle(cc) : l.title.replace(/^[^·]+ · /, "");
-      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), ask: l.ask };
+      const svc = raw || cc ? serviceShort(raw?.agent ?? cc?.agent) : undefined;
+      return { id: l.id, title, ...(l.href ? { href: l.href } : {}), state, ...(last ? { last } : raw ? { last: raw.host } : {}), ask: l.ask, ...(svc ? { svc } : {}) };
     }
     const { state, rest } = fromSub(l);
     return { id: l.id, title: l.title, ...(l.href ? { href: l.href } : {}), state, ...(rest ? { last: rest } : {}), ask: l.ask };
@@ -110,6 +114,7 @@ export function FaceLine({ f }: { f: LineFace }) {
     <>
       <span className="ws-line__top">
         <span className="ws-line__title t-body-strong">{f.title}</span>
+        {f.svc && <span className="ws-line__svc svc-tag" data-svc={f.svc}>{f.svc}</span>}
         <StateWord state={f.state} />
       </span>
       {f.last && <span className={`ws-line__last${HANGUL.test(f.last) ? " ws-line__last--words t-caption" : ""}`}>{f.last}</span>}

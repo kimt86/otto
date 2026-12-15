@@ -163,7 +163,7 @@ export function buildList(sessions: CcSession[], filter: ChipFilter, query: stri
 }
 
 /** 지시를 보낼 수 있는 세션인가(끝나지 않음 · herdr 안 · relay 연결) — 여러 세션에 같은 지시의 대상 */
-export const canSend = (s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected" | "pane">) => s.state !== "ended" && s.viaHerdr && s.hostConnected;
+export const canSend = (s: Pick<CcSession, "state" | "viaHerdr" | "hostConnected" | "pane"> & { agent?: string | undefined }) => s.state !== "ended" && (s.viaHerdr || !!s.agent) && s.hostConnected;
 
 /** 실행 중인 서브 에이전트 수(계약 2 — 값이 없으면 0) */
 export const runningSubagents = (s: Pick<CcSession, "subagents">) => (s.subagents ?? []).filter((a) => a.state === "running").length;

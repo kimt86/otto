@@ -71,6 +71,9 @@ const ModelBody = z.object({ family: z.enum(MODEL_FAMILIES), label: z.string().t
 /** effort 바꾸기 본문(11-12) */
 const EffortBody = z.object({ level: z.enum(EFFORT_LEVELS) });
 const ModeBody = z.object({ mode: z.enum(SETTABLE_MODES) });
+/** ACP 세션(O-58)의 모델·모드: 그 에이전트가 알린 id 그대로(core 가 세션 목록과 맞춰 본다) */
+const AcpModelBody = z.object({ modelId: z.string().min(1).max(200) });
+const AcpModeBody = z.object({ modeId: z.string().min(1).max(200) });
 const RenameBody = z.object({ name: SessionName });
 const ShellInput = z.object({ data: z.string().min(1).max(MAX_SHELL_INPUT) });
 const ShellSize = z.object({ cols: z.coerce.number().int().min(10).max(500), rows: z.coerce.number().int().min(4).max(200) });
@@ -287,7 +290,14 @@ export function ccRoutes(deps: {
   app.get("/cc/models", (c) => c.json({ labels: cc.modelVersions(), rows: cc.modelRows(), pickable: cc.modelRowsPickable() }));
 
   app.post("/cc/sessions/:host/:sessionId/model", async (c) => {
-    const parsed = ModelBody.safeParse(await c.req.json().catch(() => null));
+    const body: unknown = await c.req.json().catch(() => null);
+    // ACP 세션(O-58): { modelId } — 그 에이전트의 모델 목록에서. Claude 세션은 아래 그대로
+    const acp = AcpModelBody.safeParse(body);
+    if (acp.success) {
+      const r = await cc.setAcpModel(c.req.param("host"), c.req.param("sessionId"), acp.data.modelId, "me");
+      return r.ok ? c.json({ ok: true, model: r.model, changed: r.changed }) : c.json({ ok: false, message: r.error }, 409);
+    }
+    const parsed = ModelBody.safeParse(body);
     if (!parsed.success) return c.json({ ok: false, message: tr("coreApi.badModel") }, 400);
     const r = await cc.setModel(c.req.param("host"), c.req.param("sessionId"), parsed.data.family, "me", parsed.data.label);
     return r.ok ? c.json({ ok: true, model: r.model, changed: r.changed }) : c.json({ ok: false, message: r.error }, 409);
@@ -326,7 +336,13 @@ export function ccRoutes(deps: {
    * 답: { ok, mode, changed }. 못 하면 409 + 까닭(지금 모드를 알면 mode).
    */
   app.post("/cc/sessions/:host/:sessionId/mode", async (c) => {
-    const parsed = ModeBody.safeParse(await c.req.json().catch(() => null));
+    const body: unknown = await c.req.json().catch(() => null);
+    const acp = AcpModeBody.safeParse(body);
+    if (acp.success) {
+      const r = await cc.setAcpMode(c.req.param("host"), c.req.param("sessionId"), acp.data.modeId, "me");
+      return r.ok ? c.json({ ok: true, mode: r.mode, changed: r.changed }) : c.json({ ok: false, message: r.error }, 409);
+    }
+    const parsed = ModeBody.safeParse(body);
     if (!parsed.success) return c.json({ ok: false, message: tr("coreApi.badMode") }, 400);
     const r = await cc.setMode(c.req.param("host"), c.req.param("sessionId"), parsed.data.mode, "me");
     return r.ok ? c.json({ ok: true, mode: r.mode, changed: r.changed }) : c.json({ ok: false, message: r.error, ...(r.mode ? { mode: r.mode } : {}) }, 409);
@@ -537,6 +553,8 @@ export function ccRoutes(deps: {
     if (agent && agent !== "claude") {
       if (!agents) return c.json({ ok: false, message: tr("coreWork.ccAgentUnknown", { agent }) }, 400);
       const a = await agents.start(c.req.param("host"), parsed.data.cwd, agent, { prompt: parsed.data.prompt || undefined, name: parsed.data.name || undefined }, "me");
+      // ACP 로 띄웠으면(O-58) pane 없이 세션 id — 웹은 그 세션 화면으로 간다
+      if (a.ok && "sessionId" in a) return c.json({ ok: true, pane: null, sessionId: a.sessionId, agent: a.agent, acp: true, ...(a.note ? { note: a.note } : {}) });
       return a.ok ? c.json({ ok: true, pane: a.pane, sessionId: null, agent: a.agent, ...(a.note ? { note: a.note } : {}) }) : c.json({ ok: false, message: a.error }, a.status);
     }
     const r = await cc.startSession(c.req.param("host"), parsed.data.cwd, { prompt: parsed.data.prompt || undefined, name: parsed.data.name || undefined }, "me");

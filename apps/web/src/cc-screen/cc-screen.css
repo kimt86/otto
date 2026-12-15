@@ -2527,3 +2527,62 @@ a.ccs-tl__mono.ccs-pathlink:hover {
     align-items: center;
   }
 }
+
+/* ACP 세션(O-58) — 에이전트의 생각: 도구 줄처럼 접힌 한 줄(ink-3), 누르면 그 자리에서 펼친 글. 상자·배경 없이 왼쪽 실선 하나 */
+.ccs-thought {
+  margin: 0;
+  min-width: 0;
+}
+.ccs-thought__line {
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 0;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.ccs-thought__line::-webkit-details-marker,
+.ccs-thought__line::marker {
+  display: none;
+  content: "";
+}
+.ccs-thought__label {
+  flex: none;
+}
+.ccs-thought__first {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+.ccs-thought[open] .ccs-thought__first {
+  visibility: hidden;
+}
+.ccs-thought__body {
+  margin: 0 0 var(--s-3);
+  padding-left: var(--s-4);
+  border-left: 1px solid var(--rule);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* 세션 머리의 서비스 표지(「Google · Antigravity」) */
+.ccs-head__vendor {
+  color: var(--ink-2);
+}
+/* 왼쪽 세션 목록의 서비스 표지: 이름 다음, 오른쪽 작은 글 앞 */
+.snav__svc {
+  margin-left: auto;
+}
+.snav__svc + small {
+  margin-left: 0;
+}
+.ws-line__svc {
+  align-self: baseline;
+}

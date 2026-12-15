@@ -2,7 +2,7 @@
 // Claude 세션(CcService)과 섞지 않는다 — 칸은 DB 에 넣지 않고 메모리에만(relay 가 1분마다·바뀔 때마다 전체를 다시 보낸다).
 // 살핀 값은 kv(agents.probe:<호스트>)에 남겨 core 를 다시 켜도 설정 화면이 비지 않는다.
 // 쓰기(띄우기·키·글·닫기)는 사용자가 앱에서 직접 누른 것만 — 기존 세션 API 와 같은 길(웹 리스너, 같은 인증)이고 감사 로그에 남는다(글 본문은 앞부분만).
-import { agentSpec, canStartAgent, isAgentId, type AgentKey, type AgentPane, type AgentProbe, type RelayToCore } from "@otto/shared";
+import { agentSpec, CAP_ACP, canStartAgent, isAgentId, type AgentKey, type AgentPane, type AgentProbe, type RelayToCore } from "@otto/shared";
 import type { Repo } from "../db/repo.ts";
 import type { EventBus } from "../events/bus.ts";
 import type { AgentSink, AgentScreenReply, Delivery, RelayHub } from "./hub.ts";
@@ -24,9 +24,10 @@ export interface HostAgents {
 /** 목록에 보이는 다른 에이전트 칸 하나 */
 export type AgentPaneView = AgentPane & { host: string; name: string; vendor: string };
 
-export type AgentStartReply = { ok: true; pane: string; agent: string; note?: string } | { ok: false; status: 400 | 409; error: string };
+/** ACP 로 띄우면(O-58) pane 대신 sessionId */
+export type AgentStartReply = { ok: true; pane: string; agent: string; note?: string } | { ok: true; sessionId: string; agent: string; note?: string } | { ok: false; status: 400 | 409; error: string };
 
-type HubPart = Pick<RelayHub, "isConnected" | "hasCap" | "startSession" | "probeAgents" | "agentScreen" | "agentKeys" | "agentText" | "agentClose" | "setAgentSink">;
+type HubPart = Pick<RelayHub, "isConnected" | "hasCap" | "startSession" | "acpStart" | "probeAgents" | "agentScreen" | "agentKeys" | "agentText" | "agentClose" | "setAgentSink">;
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -119,8 +120,18 @@ export class AgentService implements AgentSink {
     const probe = this.probeOf(host)?.agents.find((a) => a.id === spec.id);
     if (!probe?.installed) return { ok: false, status: 409, error: t("coreWork.ccAgentNotInstalled", { host, agent: spec.name }) };
     if (!canStartAgent(probe)) return { ok: false, status: 409, error: t("coreWork.ccAgentNeedsLogin", { host, agent: spec.name }) };
-    const r = await this.hub.startSession(host, cwd, o.prompt, o.name, undefined, spec.id);
     const detail = { cwd, agent: spec.id, ...(o.name ? { name: o.name } : {}), ...(o.prompt ? { prompt: cut(o.prompt, 2000) } : {}) };
+    // ACP 를 하는 에이전트이고 relay 가 ACP 세션을 알면(O-58) herdr 탭이 아니라 ACP 세션으로 — Claude 세션과 같은 세션 화면에 나온다
+    if (spec.acp && this.hub.hasCap(host, CAP_ACP)) {
+      const a = await this.hub.acpStart(host, spec.id, cwd, o.prompt, o.name);
+      if (!a.ok) {
+        this.repo.audit(actor, "cc.agent.start_failed", host, { ...detail, acp: true, error: a.error });
+        return { ok: false, status: 409, error: a.error };
+      }
+      this.repo.audit(actor, "cc.agent.started", `${host}/${a.sessionId}`, { ...detail, acp: true });
+      return { ok: true, sessionId: a.sessionId, agent: spec.id, ...(a.note ? { note: a.note } : {}) };
+    }
+    const r = await this.hub.startSession(host, cwd, o.prompt, o.name, undefined, spec.id);
     if (!r.ok) {
       this.repo.audit(actor, "cc.agent.start_failed", host, { ...detail, error: r.error });
       return { ok: false, status: 409, error: r.error };

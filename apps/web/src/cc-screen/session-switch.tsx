@@ -5,6 +5,7 @@
 //   차례: 내 답이 필요한 세션(기다리는 승인·질문, 승인 대기, 오류) 먼저, 그다음 최근에 움직인 것부터.
 //   자료: 찾기 글자가 없으면 GET /api/cc/sessions/recent(끝나지 않은 것 + 7일 안에 바뀐 것, 최근 50) + App 의 목록,
 //   글자가 있으면 같은 API 의 ?q= 로 전체(2,224개 — 숨긴 것·오래된 것 포함)에서 찾는다(250ms 쉬고 묻는다).
+import { serviceShort } from "@otto/shared/agents";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { api, AuthError, type CcSession } from "../api.ts";
@@ -33,6 +34,8 @@ export interface SwitchRow {
   href: string;
   title: string;
   project: string;
+  /** 서비스 표지(「Claude」·「Antigravity」 — O-58) */
+  svc: string;
   last: string;
   when: string;
   mark: SwitchMark;
@@ -68,6 +71,7 @@ export function switchRows(listed: CcSession[], found: CcSession[] | null, pendi
     href: sessionHash(s),
     title: sessionOwnTitle(s),
     project: workspaceName(s),
+    svc: serviceShort(s.agent),
     last: lastLineOf(s),
     when: shortAgo(s.updatedAt ?? s.stateAt, now),
     mark,
@@ -230,6 +234,8 @@ export function SessionSwitch({
               <span className="ccs-switch__title">{r.title}</span>
               <span className="ccs-switch__when">{r.current ? t("session.sessionSwitchNow") : r.when}</span>
               <span className="ccs-switch__last">
+                <span className="svc-tag">{r.svc}</span>
+                {" · "}
                 {r.project && <span className="ccs-switch__proj">{r.project}</span>}
                 {r.project && " · "}
                 {r.last}

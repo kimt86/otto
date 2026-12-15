@@ -3,6 +3,18 @@
 // 만든 법: seed.ts --lang en 이 알리는 「사전에 없어 한글이 남은 글」을 번역해 더한다. build.ts 글을 바꾸면 여기도 더한다.
 // i18n-ignore-file: 가짜 데이터 사전(화면 글 아님)
 export const EN: Record<string, string> = {
+  // O-58 ACP(Antigravity) 미리 보기 세션
+  "오늘 화면 등장 움직임 점검": "Today screen entrance motion check",
+  "오늘 화면 카드 등장 움직임을 rise 한 가지로 맞춰 줘": "Make the Today screen card entrance motion a single rise",
+  "모임 일정 표 정리": "Meetup schedule table",
+  "다음 달 모임 일정을 표로 정리해 줘": "Put next month's meetup schedule in a table",
+  "다음 달 모임 네 번을 표로 정리했어요. docs/schedule.md 에 있어요.": "I put next month's four meetups in a table. It's in docs/schedule.md.",
+  "카드마다 다른 keyframes 가 섞여 있다. 먼저 어디서 쓰는지 찾고, 한 가지(rise)로 모은 뒤 지연만 30ms 씩 둔다.": "Each card mixes different keyframes. First find where they're used, merge them into one (rise), then keep only a 30ms stagger.",
+  "{\"todos\":[{\"content\":\"등장 움직임을 쓰는 곳 찾기\",\"status\":\"completed\"},{\"content\":\"rise 하나로 모으기\",\"status\":\"in_progress\"},{\"content\":\"시험 돌리기\",\"status\":\"pending\"}]}": "{\"todos\":[{\"content\":\"Find where entrance motion is used\",\"status\":\"completed\"},{\"content\":\"Merge into a single rise\",\"status\":\"in_progress\"},{\"content\":\"Run the tests\",\"status\":\"pending\"}]}",
+  "등장 움직임이 세 가지(**slideUp**·**rise**·**fadeIn**)로 갈려 있어요. `rise` 하나로 모으고 카드 사이 지연을 30ms 로 두겠습니다.": "Entrance motion is split three ways (**slideUp**, **rise**, **fadeIn**). I'll merge them into `rise` and set a 30ms delay between cards.",
+  "docs 폴더에 일정 글이 있는지 먼저 본다.": "First check whether the docs folder has a schedule note.",
+  "# 모임\n- 1/4 토 한강\n- 1/11 토 남산\n- 1/18 일 올림픽공원\n- 1/25 토 서울숲": "# Meetups\n- 1/4 Sat the river\n- 1/11 Sat the hill park\n- 1/18 Sun Olympic Park\n- 1/25 Sat the forest park",
+  "다음 달 모임 네 번을 표로 정리했어요.\n\n| 날짜 | 곳 |\n|---|---|\n| 1/4 토 | 한강 |\n| 1/11 토 | 남산 |\n| 1/18 일 | 올림픽공원 |\n| 1/25 토 | 서울숲 |\n\n`docs/schedule.md` 에 있어요.": "I put next month's four meetups in a table.\n\n| Date | Place |\n|---|---|\n| 1/4 Sat | the river |\n| 1/11 Sat | the hill park |\n| 1/18 Sun | Olympic Park |\n| 1/25 Sat | the forest park |\n\nIt's in `docs/schedule.md`.",
   "이번 달 러닝 얼마나 뛰었어?": "How far have I run this month?",
   "이번 달은 지금까지 **18.4km** 예요. 목표 80km 까지 61.6km 남았고, 남은 날로 나누면 하루 2.9km 쯤이에요. 주말 장거리를 한 번 넣으면 넉넉해요.": "So far this month you're at **18.4km**. You have 61.6km left to hit your 80km goal — about 2.9km a day for the rest of the month. One long weekend run would give you plenty of room.",
   "내일 아침 7시에 러닝 알림 넣어 줘": "Set a run reminder for 7 a.m. tomorrow",

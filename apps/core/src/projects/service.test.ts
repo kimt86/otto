@@ -90,6 +90,8 @@ describe("규칙(모모 projects.ts 그대로)", () => {
   it("herdr 밖에서 끝난 세션(done·ended)만 빠진다", () => {
     expect(["working", "waiting_input", "needs_attention", "error", "unknown"].every((state) => inProjects({ viaHerdr: false, state: state as never }))).toBe(true);
     expect(inProjects({ viaHerdr: false, state: "done" }) || inProjects({ viaHerdr: false, state: "ended" })).toBe(false);
+    // ACP 세션(O-58)은 herdr 밖이어도 끝난 뒤까지 프로젝트에 남는다
+    expect(inProjects({ viaHerdr: false, state: "done", agent: "agy" })).toBe(true);
     expect(inProjects({ viaHerdr: true, state: "ended" })).toBe(true);
   });
 

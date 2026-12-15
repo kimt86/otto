@@ -69,6 +69,8 @@ export interface ProjectSessionLine {
   name: string;
   state: string;
   cwd: string | null;
+  /** ACP 세션(O-58)의 에이전트 id — Claude 세션은 없다(웹 서비스 표지) */
+  agent?: string;
 }
 
 export interface ProjectSummary {
@@ -714,7 +716,7 @@ export class ProjectsService {
       brief: this.peekBrief(p.id),
       counts,
       approvals,
-      sessions: byActivity.map((s) => ({ host: s.host, sessionId: s.sessionId, name: this.name(s), state: s.state, cwd: s.cwd })),
+      sessions: byActivity.map((s) => ({ host: s.host, sessionId: s.sessionId, name: this.name(s), state: s.state, cwd: s.cwd, ...(s.agent ? { agent: s.agent } : {}) })),
       folded,
       rep,
       members: byActivity,

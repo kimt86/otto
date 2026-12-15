@@ -19,6 +19,24 @@ export interface CcSubagent {
 /** 세션마다 남기는 서브 에이전트 수(오래된 끝난 것부터 버린다) */
 export const MAX_SUBAGENTS = 50;
 
+/** ACP 세션(O-58)의 세션 값(relay acp.session 에서 — @otto/shared AcpSessionInfo 의 일부) */
+export interface CcAcpExtra {
+  models: { id: string; name: string }[];
+  modelId: string | null;
+  modes: { id: string; name: string; description?: string | undefined }[];
+  modeId: string | null;
+  commands: { name: string; description?: string | undefined; hint?: string | undefined }[];
+  usage?: { used: number; size: number };
+  /** relay 에 프로세스가 떠 있음(false 면 쉬는 세션 — 다음 명령 때 되살림) */
+  running: boolean;
+  turnStartedAt: string | null;
+  activity: string | null;
+  lastTurn: { durationSec: number; at: string; stopReason: string } | null;
+  /** core 가 가진 칸 판(acp_items) */
+  epoch: string | null;
+  rev: number;
+}
+
 export interface CcSession {
   host: string;
   sessionId: string;
@@ -64,6 +82,13 @@ export interface CcSession {
    * DB 행 칸(cc_sessions.situation, v23)에 JSON 으로 두고 읽을 때 붙인다. 아직 없으면 칸이 없다.
    */
   situation?: CcSituation | null;
+  /**
+   * ACP 세션(O-58)의 에이전트 id(agents.ts — "agy" 등). 있으면 Claude Code 세션이 아니다: pane 이 없고(herdr 밖),
+   * 보내기·멈추기·모델·모드는 relay 의 ACP 호스트로 간다(apps/core/src/cc/acp.ts). Claude 세션에는 이 칸이 없다.
+   */
+  agent?: string;
+  /** ACP 세션 값(모델·모드 목록, 칸 판 epoch·rev, 진행) — agent 가 있을 때만 */
+  acp?: CcAcpExtra;
   startedAt: string;
   updatedAt: string;
   endedAt: string | null;
@@ -333,7 +358,8 @@ function herdrForHooked(cur: CcSessionState, status: Exclude<HerdrStatus, "unkno
 export const OFF_HERDR_STALE_MS = 6 * 3600_000;
 
 export function isStaleOffHerdr(s: CcSession, now: string): boolean {
-  return !s.viaHerdr && s.state !== "ended" && Date.parse(now) - Date.parse(s.updatedAt) > OFF_HERDR_STALE_MS;
+  // ACP 세션(O-58)은 herdr 밖이지만 relay 가 살아 있는 동안 남는다 — 오래 조용해도 끝내지 않는다
+  return !s.viaHerdr && !s.agent && s.state !== "ended" && Date.parse(now) - Date.parse(s.updatedAt) > OFF_HERDR_STALE_MS;
 }
 
 /** pane 이 닫혔거나 같은 pane 에 다른 세션이 들어옴(/clear 등) */

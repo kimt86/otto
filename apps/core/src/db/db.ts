@@ -1307,6 +1307,25 @@ export const MIGRATIONS: string[] = [
   UPDATE cc_tokens SET project = 'akadia-studio (자동)'
    WHERE project GLOB 'kit-[0-9]* (자동)' OR project GLOB 'call-???????? (자동)';
   `,
+  // 42 — ACP 세션(O-58 — Antigravity 등)의 대화 칸. relay 가 보낸 칸(acp.items)을 세션마다 쌓는다(Claude 세션은 relay 가 jsonl 을 읽어
+  //      답하므로 이 표를 쓰지 않는다). ord: 칸 차례(같은 칸이 바뀌면 그대로), rev: 바뀐 차례(웹의 「이 뒤로 바뀐 것」). data: TranscriptItem JSON.
+  //      relay 가 칸을 처음부터 다시 보내면(session/load — epoch 가 바뀜) 그 세션 줄을 지우고 다시 쌓는다.
+  // 되돌리기: DROP TABLE acp_items; PRAGMA user_version = 41; (옛 core 는 이 표를 모른다. ACP 세션 줄은 cc_sessions 에 agent 칸과 함께
+  //          남아 옛 core 목록에 「herdr 밖」 세션으로 보이고 6시간 뒤 끝남으로 정리된다)
+  `
+  CREATE TABLE acp_items (
+    host       TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    item_id    TEXT NOT NULL,
+    ord        INTEGER NOT NULL,
+    rev        INTEGER NOT NULL,
+    at         TEXT NOT NULL,
+    data       TEXT NOT NULL,
+    PRIMARY KEY (host, session_id, item_id)
+  );
+  CREATE INDEX acp_items_ord ON acp_items(host, session_id, ord);
+  CREATE INDEX acp_items_rev ON acp_items(host, session_id, rev);
+  `,
 ];
 
 /** 모모에서 글자 그대로 옮긴 마이그레이션 수(1~26). OTTO 표는 그 뒤에 이어 붙는다 */

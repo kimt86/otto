@@ -1,6 +1,7 @@
 // 입력창(Composer)과 내 말(UserMessage) — 맡긴 일(tasks-view.tsx)이 쓴다. OTTO 대화는 otto/ 로 새로 짰고(D2-8),
 // 옛 대화(Conversation)·답(OttoMessage)·답 초안은 D2-9 에서 지웠다.
 // 입력창: 위에 예시 칩(suggest), `@` 로 세션을 고르면 그 세션에 바로 보냄, `#` 로 프로젝트에 시키기(home), 첨부(attach), 받아쓰기 단추.
+import { serviceShort } from "@otto/shared/agents";
 import { sessionDisplayName } from "@otto/shared/workspace";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { CcSession, Message, OttoAttachment } from "./api.ts";
@@ -416,6 +417,7 @@ export function Composer({
               >
                 <span className={`composer__opt-dot composer__opt-dot--${STATE[s.state].tone}`} aria-hidden="true" />
                 <span className="composer__opt-name">{sessionDisplayName(s)}</span>
+                <span className="svc-tag">{serviceShort(s.agent)}</span>
                 <span className="composer__opt-state">{STATE[s.state].label}</span>
               </button>
             ))

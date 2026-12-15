@@ -7,6 +7,7 @@
 //   「다음 할 일」을 지우고 맨 위 「진행 중」 강조 묶음(답을 기다림 — 승인·질문 카드, 응답 필요 → 일하는 중)을 되살렸다.
 //   진행 중 세션도 프로젝트 묶음의 제자리에 그대로 둔다(11-14 「지우고 다시 그리지는 마」).
 //   예전 코드 첫 화면(cc-home.tsx)에만 있던 것(끝난 세션 · 터미널 · Claude Code 새 판 띠 · 여러 세션에 보내기)을 여기로 옮겼다.
+import { serviceShort } from "@otto/shared/agents";
 import { useState } from "react";
 import type { CcHost, CcSession, Approval } from "../api.ts";
 import { sessionDisplayName } from "@otto/shared/workspace";
@@ -58,6 +59,7 @@ function ProjectGroup({ label, rows, current, waiting, icon = true, active = fal
           <span className="snav__lirow">
             <i className={`hr__dot${r.dot ? ` hr__dot--${r.dot}` : ""}`} aria-hidden="true" />
             <span className="snav__liname">{r.listName}</span>
+            {r.s && <span className="snav__svc svc-tag" data-svc={serviceShort(r.s.agent)}>{serviceShort(r.s.agent)}</span>}
             {r.small && <small className={r.group === "waiting" ? "snav__badge" : r.dot === "bad" ? "snav__bad" : undefined}>{r.small}</small>}
           </span>
           {r.text && <span className="snav__lisub">{r.text}</span>}

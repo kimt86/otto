@@ -81,7 +81,7 @@ const nameOf = (s: CcSession) => {
 function subOf(s: CcSession, name: string, showHost: boolean): string {
   const ws = workspaceName(s);
   const bots = runningSubagents(s);
-  return [ws && ws !== name ? ws : "", showHost ? s.host : "", bots > 0 ? t("session.ccHomeModelSubagents", { count: bots }) : "", !s.viaHerdr ? t("session.ccHomeModelViewOnly") : "", !s.hostConnected ? t("session.ccHomeModelRelayDown") : ""].filter(Boolean).join(", ");
+  return [ws && ws !== name ? ws : "", showHost ? s.host : "", bots > 0 ? t("session.ccHomeModelSubagents", { count: bots }) : "", !s.viaHerdr && !s.agent ? t("session.ccHomeModelViewOnly") : "", !s.hostConnected ? t("session.ccHomeModelRelayDown") : ""].filter(Boolean).join(", ");
 }
 
 const byPlace = (a: CcSession, b: CcSession) =>

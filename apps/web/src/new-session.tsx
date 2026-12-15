@@ -64,6 +64,8 @@ export function NewSessionSheet({
   const offChoices = choices.filter((c) => !c.ok);
   // 고른 에이전트를 이 맥에서 못 쓰면 Claude 로 돌린다
   const agentNow = okChoices.some((c) => c.spec.id === agent) ? agent : "claude";
+  // ACP 로 띄우는 에이전트(O-58): 맥 터미널에 보이지 않는다는 한 줄 · 신뢰 질문 안내 없음
+  const acpNow = agentNow !== "claude" ? (choices.find((c) => c.spec.id === agentNow && c.spec.acp)?.spec.short ?? null) : null;
 
   useEffect(() => {
     if (!host) return;
@@ -97,6 +99,12 @@ export function NewSessionSheet({
     setProblem(null);
     try {
       const r = await api.ccStartSession(host, target, prompt.trim() || undefined, name.trim() || undefined, agentNow);
+      // ACP 로 띄웠으면(O-58 — relay 가 ACP 세션을 앎) Claude 세션처럼 그 세션 화면으로
+      if (agentNow !== "claude" && r.acp && r.sessionId) {
+        toast(tt("workshop.newSessionStarted"), { tone: r.note ? "warn" : "success", body: r.note ?? shortPath(target), timeout: 3500 });
+        onStarted(host, r.sessionId, r.note);
+        return;
+      }
       if (agentNow !== "claude") {
         toast(tt("workshop.newSessionStarted"), { tone: r.note ? "warn" : "success", body: r.note ?? shortPath(target), timeout: 3500 });
         onStarted(host, null, r.note);
@@ -137,7 +145,7 @@ export function NewSessionSheet({
       }
     >
       <div className="tasks-sheet">
-        <p className="t-body tasks-sheet__lead">{t("workshop.newSessionLead", { agent: choices.find((c) => c.spec.id === agentNow)?.spec.name ?? "Claude Code" })}</p>
+        <p className="t-body tasks-sheet__lead">{acpNow ? t("session.acpLead", { agent: choices.find((c) => c.spec.id === agentNow)?.spec.name ?? acpNow }) : t("workshop.newSessionLead", { agent: choices.find((c) => c.spec.id === agentNow)?.spec.name ?? "Claude Code" })}</p>
         {hosts.length > 1 && (
           <section className="tasks-pick" aria-labelledby="newsession-host">
             <h3 className="t-label tasks-pick__name" id="newsession-host">
@@ -153,7 +161,7 @@ export function NewSessionSheet({
               {t("workshop.newSessionWhichAgent")}
             </h3>
             <WordLinks className="tasks-pick__words" items={okChoices.map((c) => ({ label: c.spec.name, current: agentNow === c.spec.id, disabled: busy, onClick: () => setAgent(c.spec.id) }))} />
-            {agentNow !== "claude" && <p className="t-caption tasks-agents__note">{t("workshop.newSessionAgentNote")}</p>}
+            {agentNow !== "claude" && <p className="t-caption tasks-agents__note">{acpNow ? t("session.acpNotOnMac", { agent: acpNow }) : t("workshop.newSessionAgentNote")}</p>}
             {offChoices.length > 0 && (
               <ul className="tasks-agents__off">
                 {offChoices.map((c) => (
@@ -178,7 +186,7 @@ export function NewSessionSheet({
             }}
             type="search"
             placeholder={t("workshop.newSessionSearch")}
-            note={agentNow === "claude" ? t("workshop.newSessionFolderNote") : t("workshop.newSessionFolderNoteOther")}
+            note={agentNow === "claude" ? t("workshop.newSessionFolderNote") : acpNow ? t("session.acpFolderNote") : t("workshop.newSessionFolderNoteOther")}
           />
           <ul className="tasks-folders" aria-label={t("workshop.newSessionFolders")} aria-busy={folders === null || undefined}>
             {preset && !q && (

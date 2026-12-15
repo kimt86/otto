@@ -146,9 +146,35 @@ export interface CcSession {
   updatedAt: string;
   endedAt: string | null;
   hostConnected: boolean;
+  /**
+   * ACP 세션(O-58 — Antigravity 등)의 에이전트 id(@otto/shared agents.ts). 있으면 Claude Code 세션이 아니다: herdr 밖이지만 보내기·멈추기·모델·모드가 된다.
+   * Claude 세션·옛 core 는 없다.
+   */
+  agent?: string;
+  /** ACP 세션 값(모델·모드 목록 등) — agent 가 있을 때만 */
+  acp?: CcAcpInfo;
   /** 안 끝낸 메모 수(세션 메모장, 2026-11-02). 0 이거나 옛 core 면 없다 */
   openNotes?: number;
 }
+
+/** ACP 세션 값(core connectors/claude-code CcAcpExtra 와 같은 모양, O-58) */
+export interface CcAcpInfo {
+  models: { id: string; name: string }[];
+  modelId: string | null;
+  modes: { id: string; name: string; description?: string }[];
+  modeId: string | null;
+  commands: { name: string; description?: string; hint?: string }[];
+  usage?: { used: number; size: number };
+  running: boolean;
+  turnStartedAt: string | null;
+  activity: string | null;
+  lastTurn: { durationSec: number; at: string; stopReason: string } | null;
+  epoch: string | null;
+  rev: number;
+}
+
+/** 앱에서 다룰 수 있는 세션인가: herdr 안 Claude 세션이거나 ACP 세션(O-58) */
+export const drivable = (s: Pick<CcSession, "viaHerdr"> & { agent?: string | undefined }): boolean => s.viaHerdr || !!s.agent;
 
 /** 세션 상황(core connectors/claude-code CcSituation 과 같은 모양) */
 export interface CcSituation {
@@ -375,12 +401,16 @@ export type TranscriptItem =
   | { kind: "assistant"; id: string; at: string; text: string }
   | { kind: "tool"; id: string; at: string; toolUseId: string; name: string; summary: string; input: string }
   | { kind: "result"; id: string; at: string; toolUseId: string; text: string; isError: boolean; truncated?: number; answers?: Record<string, string> }
-  | { kind: "notice"; id: string; at: string; text: string };
+  | { kind: "notice"; id: string; at: string; text: string }
+  /** 에이전트의 생각(ACP agent_thought_chunk — O-58). Claude 세션 기록에는 없다 */
+  | { kind: "thought"; id: string; at: string; text: string };
 
 export interface TranscriptPage {
   items: TranscriptItem[];
   start: number;
   end: number;
+  /** ACP 세션(O-58)의 칸 판 — 바뀌면(relay 가 세션을 되살림) 처음부터 다시 읽는다. Claude 세션은 없다 */
+  epoch?: string | null;
 }
 
 export interface PromptImage {
@@ -597,7 +627,7 @@ export interface Project {
   /** working 작업 중 · waiting 입력 대기 · needsYou 응답 필요·권한 대기·오류 · done 24시간 안 끝남 */
   counts: { working: number; waiting: number; needsYou: number; done: number };
   lastAt: number | null;
-  sessions: { host: string; sessionId: string; name: string; state: string }[];
+  sessions: { host: string; sessionId: string; name: string; state: string; agent?: string }[];
 }
 
 /** 프로젝트에 시키기에서 고를 세션 하나 */
@@ -1391,6 +1421,8 @@ export const api = {
   /** answers: Claude 질문 카드의 답(질문 글 → 고른 보기 또는 직접 쓴 글) */
   approve: (id: string, answers?: Record<string, string>) =>
     call<Approval>(`/api/approvals/${id}/approve`, { method: "POST", ...(answers ? { body: JSON.stringify({ answers }) } : {}) }),
+  /** ACP 승인 카드(O-58)의 다른 선택지(「늘 허락」 — optionId) */
+  approveOption: (id: string, optionId: string) => call<Approval>(`/api/approvals/${id}/approve`, { method: "POST", body: JSON.stringify({ optionId }) }),
   deny: (id: string) => call<Approval>(`/api/approvals/${id}/deny`, { method: "POST" }),
   settings: () => call<Settings>("/api/settings"),
   audit: (limit = 100) => call<AuditEntry[]>(`/api/audit?limit=${limit}`),
@@ -1425,7 +1457,8 @@ export const api = {
   ccStartSession: (host: string, cwd: string, prompt?: string, name?: string, agent?: string) =>
     // trust: 처음 여는 폴더라 신뢰 질문이 떠서 승인함 카드(approvalId)로 감(세션은 아직 없음 — 옛 core 는 이 칸이 없다)
     // agent(O-55): Claude 가 아니면 답의 agent 가 있고 sessionId 는 늘 null(화면 보기 #/workshop/agent/<호스트>/<칸>)
-    call<{ ok: true; pane: string; sessionId: string | null; note?: string; agent?: string; trust?: { approvalId: string; expiresAt: string } }>(`/api/cc/hosts/${encodeURIComponent(host)}/sessions`, {
+    // acp(O-58): ACP 로 띄움 — pane 없이 sessionId(세션 화면)
+    call<{ ok: true; pane: string; sessionId: string | null; note?: string; agent?: string; acp?: boolean; trust?: { approvalId: string; expiresAt: string } }>(`/api/cc/hosts/${encodeURIComponent(host)}/sessions`, {
       method: "POST",
       body: JSON.stringify({ cwd, ...(prompt ? { prompt } : {}), ...(name ? { name } : {}), ...(agent && agent !== "claude" ? { agent } : {}) }),
     }),
@@ -1453,6 +1486,11 @@ export const api = {
       `/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/mode`,
       { method: "POST", body: JSON.stringify({ mode }) },
     ),
+  /** ACP 세션(O-58) 모델·모드 바꾸기 — 그 에이전트가 알린 id 그대로. 못 하면 409 + 까닭 */
+  ccAcpModel: (host: string, sessionId: string, modelId: string) =>
+    call<{ ok: boolean; model: string; changed: boolean }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/model`, { method: "POST", body: JSON.stringify({ modelId }) }),
+  ccAcpMode: (host: string, sessionId: string, modeId: string) =>
+    call<{ ok: boolean; mode: string; changed: boolean }>(`/api/cc/sessions/${encodeURIComponent(host)}/${encodeURIComponent(sessionId)}/mode`, { method: "POST", body: JSON.stringify({ modeId }) }),
   /** 세션 모델 바꾸기 — 그 세션만(11-10). 못 하면 409 + 까닭 */
   /** 모델 바꾸기 시트의 종류별 이름(「Opus 5.5」) — 모르는 종류는 빠짐. 옛 core 면 404 → 부르는 쪽이 이름만 */
   /** rows: 선택 창의 판 줄 전부(「Fable 5.2」·「Fable 5.1」… 창 순서 — 앱에서 한 번 바꾼 뒤부터), pickable: relay 가 판 이름으로 고를 수 있음(11-12). 옛 core 는 둘 다 없음 */

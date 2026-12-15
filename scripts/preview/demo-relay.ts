@@ -17,6 +17,100 @@ const S = {
   crew2: "0d7e5c1a-6b2f-4c8e-9a11-0000000b0002",
 };
 
+/** ACP 세션(O-58 — Antigravity) 미리 보기 id */
+export const ACP_SESS = {
+  otto: "0d7e5c1a-6b2f-4c8e-9a11-0000000c0001",
+  crew: "0d7e5c1a-6b2f-4c8e-9a11-0000000c0002",
+};
+
+/** agy 1.5.30 이 알린 모양(acp-agy.fixture.ts)을 줄인 모델·모드 목록 */
+const AGY_MODELS = [
+  { id: "gemini-4-neon-high", name: "Gemini 4 Neon (High)" },
+  { id: "gemini-4-neon-low", name: "Gemini 4 Neon (Low)" },
+  { id: "gemini-4-flash", name: "Gemini 4 Flash" },
+  { id: "claude-sonnet-5-5-high", name: "Claude Sonnet 5.5 (High)" },
+  { id: "gpt-oss-120b", name: "GPT-OSS 120B" },
+];
+const AGY_MODES = [
+  { id: "default", name: "Default", description: "Ask before edits and commands" },
+  { id: "accept-edits", name: "Accept Edits", description: "Edit files without asking" },
+  { id: "auto", name: "Auto", description: "Run without asking" },
+  { id: "plan", name: "Plan", description: "Plan only, no changes" },
+];
+
+/** Antigravity 세션 둘 — 승인 기다림(생각·도구·계획·승인 카드) · 끝난 것 */
+function acpDemo(base: number): NonNullable<DemoRelayFixture["acp"]> {
+  const at = (min: number) => new Date(base - min * 60_000).toISOString();
+  const info = (o: { id: string; cwd: string; state: "waiting" | "done"; title: string; min: number; prompt: string; message: string | null; modelId: string }) => ({
+    sessionId: o.id,
+    agent: "agy",
+    cwd: o.cwd,
+    repoRoot: o.cwd,
+    title: o.title,
+    state: o.state,
+    stateAt: at(o.min),
+    startedAt: at(o.min + 30),
+    running: o.state !== "done",
+    models: AGY_MODELS,
+    modelId: o.modelId,
+    modes: AGY_MODES,
+    modeId: "default",
+    commands: [{ name: "plan", description: "Make a plan before changing files" }, { name: "review", description: "Review the current changes" }],
+    usage: { used: 48_200, size: 1_048_576 },
+    lastPrompt: o.prompt,
+    lastPromptAt: at(o.min + 3),
+    lastMessage: o.message,
+    lastMessageAt: o.message ? at(o.min) : null,
+    error: null,
+    turnStartedAt: o.state === "waiting" ? at(o.min + 3) : null,
+    activity: o.state === "waiting" ? "File apps/web/src/today/rise.css" : null,
+    lastTurn: o.state === "done" ? { durationSec: 74, at: at(o.min), stopReason: "end_turn" } : null,
+    epoch: "demo01",
+    rev: 0,
+  });
+  const k = "ag";
+  return {
+    sessions: [
+      info({ id: ACP_SESS.otto, cwd: OTTO_REPO, state: "waiting", title: "오늘 화면 등장 움직임 점검", min: 1, prompt: "오늘 화면 카드 등장 움직임을 rise 한 가지로 맞춰 줘", message: null, modelId: "gemini-4-neon-high" }),
+      info({ id: ACP_SESS.crew, cwd: CREW_REPO, state: "done", title: "모임 일정 표 정리", min: 55, prompt: "다음 달 모임 일정을 표로 정리해 줘", message: "다음 달 모임 네 번을 표로 정리했어요. docs/schedule.md 에 있어요.", modelId: "gemini-4-flash" }),
+    ],
+    items: {
+      [ACP_SESS.otto]: [
+        { kind: "user", id: `${k}-u1`, at: at(4), text: "오늘 화면 카드 등장 움직임을 rise 한 가지로 맞춰 줘", images: [] },
+        { kind: "thought", id: `${k}-h1`, at: at(4), text: "카드마다 다른 keyframes 가 섞여 있다. 먼저 어디서 쓰는지 찾고, 한 가지(rise)로 모은 뒤 지연만 30ms 씩 둔다." },
+        { kind: "tool", id: `t:${k}-p1`, at: at(4), toolUseId: `${k}-p1`, name: "TodoWrite", summary: "plan", input: JSON.stringify({ todos: [{ content: "등장 움직임을 쓰는 곳 찾기", status: "completed" }, { content: "rise 하나로 모으기", status: "in_progress" }, { content: "시험 돌리기", status: "pending" }] }) },
+        { kind: "result", id: `r:${k}-p1`, at: at(4), toolUseId: `${k}-p1`, text: "", isError: false },
+        { kind: "tool", id: `t:${k}-g1`, at: at(3), toolUseId: `${k}-g1`, name: "grep_search", summary: "Search keyframes in apps/web/src/today", input: JSON.stringify({ Query: "@keyframes", SearchPath: "apps/web/src/today" }, null, 2) },
+        { kind: "result", id: `r:${k}-g1`, at: at(3), toolUseId: `${k}-g1`, text: "apps/web/src/today/card.css:12  @keyframes slideUp\napps/web/src/today/rise.css:3  @keyframes rise\napps/web/src/today/brief.css:40  @keyframes fadeIn", isError: false },
+        { kind: "assistant", id: `${k}-a1`, at: at(2), text: "등장 움직임이 세 가지(**slideUp**·**rise**·**fadeIn**)로 갈려 있어요. `rise` 하나로 모으고 카드 사이 지연을 30ms 로 두겠습니다." },
+        { kind: "tool", id: `t:${k}-w1`, at: at(1), toolUseId: `${k}-w1`, name: "write_file", summary: "File apps/web/src/today/rise.css", input: JSON.stringify({ Path: "apps/web/src/today/rise.css" }, null, 2) },
+      ],
+      [ACP_SESS.crew]: [
+        { kind: "user", id: `${k}-c-u1`, at: at(58), text: "다음 달 모임 일정을 표로 정리해 줘", images: [] },
+        { kind: "thought", id: `${k}-c-h1`, at: at(58), text: "docs 폴더에 일정 글이 있는지 먼저 본다." },
+        { kind: "tool", id: `t:${k}-c-r1`, at: at(57), toolUseId: `${k}-c-r1`, name: "view_file", summary: "File docs/meetups.md", input: JSON.stringify({ AbsolutePath: `${CREW_REPO}/docs/meetups.md` }, null, 2) },
+        { kind: "result", id: `r:${k}-c-r1`, at: at(57), toolUseId: `${k}-c-r1`, text: "# 모임\n- 1/4 토 한강\n- 1/11 토 남산\n- 1/18 일 올림픽공원\n- 1/25 토 서울숲", isError: false },
+        { kind: "assistant", id: `${k}-c-a1`, at: at(55), text: "다음 달 모임 네 번을 표로 정리했어요.\n\n| 날짜 | 곳 |\n|---|---|\n| 1/4 토 | 한강 |\n| 1/11 토 | 남산 |\n| 1/18 일 | 올림픽공원 |\n| 1/25 토 | 서울숲 |\n\n`docs/schedule.md` 에 있어요." },
+      ],
+    },
+    perms: [
+      {
+        reqId: "acp-demo-perm-0001",
+        sessionId: ACP_SESS.otto,
+        at: at(1),
+        title: "File apps/web/src/today/rise.css",
+        tool: "edit",
+        what: "apps/web/src/today/rise.css\n\n@keyframes rise {\n  from { opacity: 0; transform: translateY(6px); }\n  to { opacity: 1; transform: none; }\n}",
+        options: [
+          { optionId: "allow", name: "Allow", kind: "allow_once" },
+          { optionId: "allow_always", name: "Always allow", kind: "allow_always" },
+          { optionId: "deny", name: "Deny", kind: "reject_once" },
+        ],
+      },
+    ],
+  };
+}
+
 type Line = ["me" | "cc" | "note", string] | ["tool", string, string, string, string];
 
 /** 짧은 줄 목록 → 대화 기록(minsAgo 부터 1분씩) */
@@ -279,6 +373,7 @@ export function demoRelay(base: number, tz: string = DEFAULT_TIME_ZONE): DemoRel
     dirs: { [OTTO_REPO]: dirsOf(ottoTexts) },
     liveEdits: { [OTTO_REPO]: { [`worklog/${today}.md`]: "- (세션이 방금 덧붙임) 저녁판 대비를 다시 쟀다\n" } },
     statusDocs: { [OTTO_REPO]: CURRENT_MD, [CREW_REPO]: crewDocs[0]![1] },
+    acp: acpDemo(base),
     perms: [
       {
         reqId: "demo-perm-0001",

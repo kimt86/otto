@@ -617,3 +617,18 @@
 - 정한 것 4 — 인증: 앱 화면에 머리 칸이 없어(사용자 12-15 「transcription 메뉴를 못찾겠어」 뒤 앱 소스로 확인) 토큰을 주소 경로에 넣는다 — wss://otto-api…/omi/stt/<토큰>. 머리 Authorization·?token= 도 받는다. 주소에 토큰이 남는 단점은 다시 만들기로 끊는다. 표본율 8000·16000 만(8000 은 두 배로 늘림).
 - 정한 것 5 — Omi 앱 기록 보관은 켜 둔다(사용자). 앱은 OTTO 가 돌려준 글을 Omi 서버로도 보낸다(앱 소스 composite socket).
 - 자세히: docs/plan-omi-notify.md, apps/core/src/g2/omi.ts, NOTES.md 「Omi 다리」.
+## O-58 ACP 에이전트를 Claude Code 세션처럼 (2026-12-15 사용자)
+- 계기: Antigravity 세션도 Claude Code 세션과 같은 세션 목록·같은 세션 화면(대화·도구 줄·승인 카드·모델/모드 시트)으로 다루고 싶다. 이어서 「안티그래비티 세션이 프로젝트 세션 목록에 안 뜬다」, 「세션 목록에 이게 어느 서비스 건지 표시할 것」.
+- 정한 것 1 — 길은 ACP(Agent Client Protocol, `agy acp`): 공개 규약(JSON-RPC 2.0, stdio 한 줄에 JSON 하나)이라 대화 조각·도구·권한 질문·모델·모드를 구조로 받는다. 다른 길(agy 의 protobuf 대화 파일 읽기 + herdr 화면)은 형식이 공개되지 않아 판마다 깨질 수 있고, 권한 답을 키 누르기로 흉내 내야 한다. 값: ACP 세션은 relay 안의 자식 프로세스라 **맥 터미널 탭에 보이지 않는다**(새 세션 시트에 한 줄로 알림). OpenCode 도 `opencode acp` 로 같은 길(모양 실측은 안 함).
+- 정한 것 2 — 같은 세션 모델: core 의 CcSession 에 `agent`(agy·opencode)와 `acp`(모델·모드·명령·사용량·판 epoch/rev)만 더한다. Claude 세션 길(hook·기록 파일·herdr)은 바이트 그대로 — agent 가 없으면 지금과 같다. 웹은 같은 부품에 agent 로 갈림(보내기·모델·모드 막힘 규칙, 머리 서비스 표지, 모델·모드 시트만 ACP 판).
+- 정한 것 3 — 판 맞춤: core welcome caps 에 `acp`, relay 가 `acp.sessions` 를 보내면 그 연결에 가상 표지 CAP_ACP(O-55 와 같은 방식, relay hello caps 는 늘리지 않음). 옛 relay 면 새 세션이 O-55 화면 보기 길로 간다.
+- 정한 것 4 — 기록: relay 가 칸마다 ord(차례)·rev(바뀐 번호)를 매기고, core 는 `acp_items` 표(DB v42)에 둔다. 다시 이어지면 core 가 가진 rev 를 알리고 relay 는 그 뒤만 보낸다. relay 가 세션을 되살리면(session/load) 판(epoch)이 바뀌어 처음부터 다시 받는다. 웹 기록 쪽도 epoch 가 바뀌면 처음부터 다시 읽고, 같은 id 의 칸은 그 자리에서 바꾼다(글 조각이 이어 붙고 도구가 끝나므로).
+- 정한 것 5 — 서비스 표지: 모든 세션 줄(작업실 세션 목록·옆 목록·프로젝트 세션 목록·세션 바꾸기·검색·「나와 OTTO」 세션 고르기)에 짧은 표지(Claude·Antigravity…), Claude 세션도 표시. 세션 머리에는 Claude 가 아닌 세션만 「Google · Antigravity」. 표지 글은 `agents.ts` 의 `short`(제품 이름이라 ko·en 같음).
+- 정한 것 6 — 프로젝트 묶음: ACP 세션도 Claude 세션과 같은 규칙(cwd·repoRoot)으로 프로젝트에 묶는다. relay 가 ACP 세션의 repoRoot 를 git 에서 읽어 보낸다. `inProjects` 는 agent 세션을 넣는다.
+- 기본값으로 정한 것(스펙이 열어 둔 것):
+  - 권한 질문은 모두 승인 카드로(cc-policy 의 자동 허락을 ACP 에는 쓰지 않음). 카드는 7일 뒤 사라짐. 「허락」= allow_once, 「거절」= reject_once(없으면 cancelled), 「늘 허락」은 에이전트가 allow_always 를 줄 때만.
+  - 되살리기는 게으르게: relay 를 다시 켜면 세션은 잠든 채로 목록에 있고, 열거나 보낼 때 session/load(없으면 session/resume).
+  - 마지막 답 글(lastMessage)은 차례가 끝날 때만 바꾼다(조각마다 바꾸면 세션 목록 소식이 넘침).
+  - 명령(/…)은 에이전트가 알린 것만. 파일 붙이기는 안 됨(그림만).
+  - Claude 전용(노력·되감기·서브에이전트·업데이트/재시작·터미널 탭)은 ACP 세션에서 숨긴다.
+- 되돌리기: revert 이 커밋. DB 는 `DROP TABLE acp_items; PRAGMA user_version = 41;`(옛 core 는 표를 읽지 않으니 남겨도 해가 없다). relay 의 `<dir>/acp-sessions.json` 은 지워도 된다(ACP 세션 목록 기억뿐).
