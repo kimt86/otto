@@ -38,7 +38,7 @@ describe("한국어는 옮기기 전 글 그대로", () => {
   });
   it("영수증 낱말과 명령 줄 메타", () => {
     expect(receiptText({ notice: "가계부(지출 12,000원 식비 김치찌개) · 식사(점심 김치찌개)에 넣었어요", action: "record.add", status: "undone" })).toEqual({ what: "김치찌개 12,000", where: "돈·먹은 것 · 되돌림" });
-    expect(runMeta({ id: 1, status: "asked", action: "x", notice: "", reversible: false, via: "glass" } as never)).toBe("안경, 확인 카드");
+    expect(runMeta({ id: 1, status: "asked", action: "x", notice: "", reversible: false, via: "glass" } as never)).toBe("듣는 기기, 확인 카드");
   });
   it("방금 대화 한 장", () => {
     const html = renderToStaticMarkup(<JustNowBody t={talk} cands={[]} act={act} projects={[]} attached={null} onAttach={noop} onOther={noop} onClose={noop} />);
@@ -59,7 +59,7 @@ describe("주인 언어가 en 이면 영어", () => {
     expect(statusParts({ battery: 72, connectedAt: "2026-12-09T04:00:00Z", conversation: null, glasses: "disconnected", percent: null, translate: true } as unknown as LiveDevice, NOW)).toEqual([
       expect.stringMatching(/^Connected /),
       "Battery 72%",
-      "Glasses↔phone disconnected",
+      "G2 glasses↔phone disconnected",
       "Translation on",
     ]);
     const html = renderToStaticMarkup(<JustNowBody t={talk} cands={[]} act={act} projects={[]} attached={null} onAttach={noop} onOther={noop} onClose={noop} />);

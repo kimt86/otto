@@ -276,7 +276,7 @@ describe("하루 지면(O-59)", () => {
 
   it("마이크 글: 상태 낱말·안내 한 줄·이 브라우저 이름", () => {
     expect(micLine(MICS.mics[3]!, NOW)).toBe("바깥 마이크 · 꺼짐 · 2일 전");
-    expect(micLine(mic({ id: "g", kind: "glasses", name: "안경", state: "quiet" }), NOW)).toBe("안경 · 연결됨 · 소리 없음");
+    expect(micLine(mic({ id: "g", kind: "glasses", name: "안경", state: "quiet" }), NOW)).toBe("G2 안경 · 연결됨 · 소리 없음");
     expect(micGuide({ data: null, browserOk: true, thisId: "web-a", preview: true })).toContain("지어낸 대화");
     expect(micGuide({ data: { mics: [], selection: { pinned: null, heard: null } }, browserOk: false, thisId: "web-a" })).toContain("마이크 연결하기");
     expect(micGuide({ data: { ...MICS, selection: { pinned: "ext-old000000001", heard: null } }, browserOk: true, thisId: "web-a" })).toBe("바깥 마이크 old0을(를) 골랐어요. 켜면 바로 그 소리를 들어요.");

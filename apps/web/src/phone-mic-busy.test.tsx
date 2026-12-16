@@ -129,7 +129,7 @@ describe("폰 마이크 — 한 번에 하나", () => {
       ws.msg({ t: "ready" });
       ws.msg({ t: "replaced", by: "glasses", deviceId: "g2-glasses-0001" });
       ws.drop(REPLACED_CODE);
-      expect(phoneMic.get()).toEqual({ kind: "off", note: "안경(으)로 넘어가 폰 마이크를 멈췄습니다." });
+      expect(phoneMic.get()).toEqual({ kind: "off", note: "G2 안경으로 넘어가 폰 마이크를 멈췄습니다." });
       expect(track.stop).toHaveBeenCalled();
       expect(release).toHaveBeenCalled();
       const n = FakeWs.all.length;
@@ -153,7 +153,7 @@ describe("폰 마이크 알림 — busy·넘어감(heard/heard.tsx PhoneMicNote)
   });
   it("꺼짐 + 까닭: 안내 한 줄(role status)", () => {
     const html = view({ kind: "off", note: replacedText("glasses") });
-    expect(html).toContain("안경(으)로 넘어가 폰 마이크를 멈췄습니다.");
+    expect(html).toContain("G2 안경으로 넘어가 폰 마이크를 멈췄습니다.");
     expect(html).toContain('role="status"');
     expect(replacedText(null)).toBe("다른 기기로 넘어가 폰 마이크를 멈췄습니다.");
   });

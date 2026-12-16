@@ -52,7 +52,7 @@ describe("한국어는 지금 글 그대로", () => {
   it("쪽지·폰 마이크 글", () => {
     expect(slipLine(state).text).toBe("말해 보세요");
     expect(renderToStaticMarkup(<VoiceSlipView state={state} onStop={() => {}} />)).toContain('aria-label="말로 조작 끄기" title="끄기"');
-    expect(busyTitle({ kind: "glasses", deviceId: "g", since: "" })).toBe("안경이 이미 듣는 중입니다");
+    expect(busyTitle({ kind: "glasses", deviceId: "g", since: "" })).toBe("G2 안경이 이미 듣는 중입니다");
     expect(replacedText("phone")).toBe("다른 곳의 폰 마이크(으)로 넘어가 폰 마이크를 멈췄습니다.");
     expect(micErrorText({ name: "NotFoundError" })).toBe("쓸 수 있는 마이크를 찾지 못했습니다.");
   });

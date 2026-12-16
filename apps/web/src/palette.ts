@@ -161,7 +161,7 @@ export function screenItems(): PaletteItem[] {
     records: "records 기록 가계부 일기 메모 나날로그", // i18n-ignore
     errands: "errands 심부름 aside 맡긴 일 시키기 웹 대신 에이전트", // i18n-ignore
     workshop: "workshop 프로젝트 코드 세션 claude code", // i18n-ignore
-    heard: "heard 들은 것 대화 자막 회의록 g2 안경", // i18n-ignore
+    heard: "heard 들은 것 대화 자막 회의록 g2 안경 기기 마이크", // i18n-ignore
   };
   return [
     ...TABS.map((t) => v(t.tab === "workshop" ? WORKSHOP_LIST_HASH : t.hash, t.label, TAB_ICON[t.tab], undefined, KEYWORDS[t.tab])),

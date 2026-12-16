@@ -248,7 +248,7 @@ export default {
   cmdFailed: "못 했어요 — {why}",
   lineNotice: "{notice}(한 줄 {id}번)",
   noGoogle: "Google 연결 없음",
-  noGlasses: "안경 서비스 없음",
+  noGlasses: "듣기 서비스 없음",
   noModelKey: "모델 열쇠가 없습니다",
   voiceSlow: "답이 늦음",
   voiceNoAnswer: "모델이 답하지 못함",

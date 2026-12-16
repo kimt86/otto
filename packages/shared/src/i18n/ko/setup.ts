@@ -61,7 +61,7 @@ export default {
   googleReadFailed: "Google 상태를 읽지 못했어요.",
   // 5. 받아쓰기
   speechTitle: "받아쓰기 키를 넣어요(없어도 돼요).",
-  speechSub: "Soniox 키가 있으면 입력칸 마이크와 안경 받아쓰기가 실시간으로 돼요. soniox.com 에서 받아요.",
+  speechSub: "Soniox 키가 있으면 입력칸 마이크와 듣는 기기 받아쓰기가 실시간으로 돼요. soniox.com 에서 받아요.",
   sonioxKey: "Soniox 키",
   secretPutFailed: "{label}를 넣지 못했어요",
   secretPut: "{label}를 넣었어요",

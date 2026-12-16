@@ -245,7 +245,7 @@ export default {
   cmdFailed: "Couldn't do it — {why}",
   lineNotice: "{notice} (line {id})",
   noGoogle: "Google isn't connected",
-  noGlasses: "Glasses service unavailable",
+  noGlasses: "Listening service unavailable",
   noModelKey: "No model key",
   voiceSlow: "The answer was slow",
   voiceNoAnswer: "The model couldn't answer",

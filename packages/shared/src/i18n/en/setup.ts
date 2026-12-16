@@ -56,7 +56,7 @@ export default {
   googleSubAfter: " as an authorized redirect URI. Paste the client ID and secret below and press Connect to go to Google's consent screen. You can also do this later.",
   googleReadFailed: "Couldn't read the Google status.",
   speechTitle: "Add a dictation key (optional).",
-  speechSub: "With a Soniox key, the input mic and glasses dictation work in real time. Get one at soniox.com.",
+  speechSub: "With a Soniox key, the input mic and listening-device dictation work in real time. Get one at soniox.com.",
   sonioxKey: "Soniox key",
   secretPutFailed: "Couldn't save the {label}",
   secretPut: "Saved the {label}",

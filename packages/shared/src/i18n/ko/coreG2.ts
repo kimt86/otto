@@ -32,7 +32,7 @@ export default {
   langAr: "아랍어",
   langHi: "힌디어",
   // 마이크 이름(service.ts — 들은 것 기기 목록)
-  micGlasses: "안경",
+  micGlasses: "G2 안경",
   micBrowser: "브라우저",
   micExternal: "바깥 마이크",
   micAppPhone: "이 앱의 폰 마이크",
@@ -55,7 +55,7 @@ export default {
   meetingNotFound: "없는 회의: {id}",
   meetingEnded: "이미 끝난 회의예요",
   talkEnded: "이미 끝난 대화예요",
-  notesUnavailable: "회의록 쓰기를 할 수 없어요(모델·안경 서비스 없음)",
+  notesUnavailable: "회의록 쓰기를 할 수 없어요(모델·듣기 서비스 없음)",
   notesAlreadyOn: "이미 회의록을 켠 회의예요",
   offerDeclined: "이미 거절한 권함이에요",
   projectNotFound: "없는 프로젝트: {id}",
