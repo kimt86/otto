@@ -400,10 +400,10 @@ describe("McpServer /mcp", () => {
       k.advance(4 * 60_000);
       await tool("live_status");
     }
-    feed.emit(cap(3, "later"));
+    feed.emit(cap(3, "later, card 4567 1234 5678 9012"));
     const w3 = await tool("live_wait", { cursor, wait_sec: 0 });
     expect(w3.data.reset).toBe("expired");
-    expect((w3.data.captions as { text: string }[]).map((c) => c.text)).toEqual(["later"]);
+    expect((w3.data.captions as { text: string }[]).map((c) => c.text)).toEqual(["later, card [번호]"]);
   });
 
   it("구독: 실시간 도구를 부르면 걸리고, 5분 안 부르면 풀림. 지난 대화 도구만으로는 안 걸림", async () => {

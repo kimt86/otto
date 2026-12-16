@@ -36,6 +36,7 @@ import { ClaudeTranslator, claudeEngines } from "../g2/translate.ts";
 import { commandLike, WakeRouter } from "../g2/wake.ts";
 import { hasBrain } from "../brain/router.ts";
 import { t as tr } from "../i18n.ts";
+import { maskNumbers } from "../mask.ts";
 
 declare module "../core.ts" {
   interface ServiceMap {
@@ -80,7 +81,8 @@ export function createG2Module(o: G2ModuleOptions = {}): OttoModule {
       // 안경 쪽 모델 호출은 한도 아닌 계정 열쇠로(accounts.realtimeToken — 모모 g2Env), 한도면 다른 계정으로 한 번 더
       const g2Env = childEnv(cfg, dirs.configDir, () => accounts?.service.realtimeToken());
       const light = modelFor(cfg, "light");
-      const askWith = async (more: { effort?: "low" }, system: string, prompt: string): Promise<string> => {
+      const askWith = async (more: { effort?: "low" }, system: string, raw: string): Promise<string> => {
+        const prompt = maskNumbers(raw); // 자막을 그대로 싣는 물음(남길지 판단)도 여기서 카드번호·주민번호를 가린다
         const opts = { model: light, cwd: dirs.workDir, env: g2Env, ...more };
         const before = accounts?.service.realtimeAccount() ?? null;
         try {

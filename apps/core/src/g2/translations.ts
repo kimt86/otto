@@ -11,6 +11,7 @@
 import type { Caption } from "./captions.ts";
 import type { SonioxDraft } from "./sonioxline.ts";
 import { checkTranslation, translatePrompt, type GuardReason } from "./translate.ts";
+import { maskNumbers } from "../mask.ts";
 
 /** 번역 켬/끔 설정 열쇠(kv). 값 "off" 만 끔 — 없으면 켬(frame 들은 것 회의 2: 번역은 항상 켬이 기본) */
 export const TRANSLATE_KEY = "g2.translate";
@@ -98,7 +99,8 @@ class Line {
   /** 다듬기: 검사를 지나면 다듬은 것, 아니면 Soniox 번역을 마지막으로 */
   private async polish(id: number, at: string, text: string, draft: string): Promise<void> {
     let last = draft;
-    if (this.engines.ask) {
+    // 카드번호·주민번호가 든 문장은 모델에 다듬기를 맡기지 않는다(화면의 번역은 Soniox 것 그대로)
+    if (this.engines.ask && maskNumbers(text) === text && maskNumbers(draft) === draft) {
       const raw = await this.engines.ask(translatePrompt(text, draft)).catch(() => "");
       const r = checkTranslation(raw, text, draft);
       if (r.ok) last = r.ko;
@@ -108,8 +110,9 @@ class Line {
   }
 
   /** 대신 번역(haiku 직접): 검사를 지나야만 띄운다 */
-  private async direct(id: number, at: string, text: string): Promise<void> {
+  private async direct(id: number, at: string, raw0: string): Promise<void> {
     if (!this.engines.ask) return;
+    const text = maskNumbers(raw0);
     const raw = await this.engines.ask(translatePrompt(text)).catch(() => "");
     const r = checkTranslation(raw, text);
     if (r.ok) this.emit({ id, at, ko: r.ko, stage: "polished" });

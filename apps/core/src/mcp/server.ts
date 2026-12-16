@@ -15,6 +15,7 @@ import type { LiveSnapshot } from "../g2/service.ts";
 import { t } from "../i18n.ts";
 import { McpLiveBuffer, type McpItem } from "./live-buffer.ts";
 import type { McpTokenStore } from "./tokens.ts";
+import { maskNumbers } from "../mask.ts";
 
 /** 도구 설명의 날짜 말 — 주인 시간대가 서울이면 옛 글 그대로(비서가 보는 글이 바뀌지 않게), 아니면 그 시간대 이름 */
 export const datesWord = (seoul: string, other: (tz: string) => string): string => (ownerTimeZone() === DEFAULT_TIME_ZONE ? seoul : other(ownerTimeZone()));
@@ -530,7 +531,7 @@ export class McpServer {
       data: {
         conversation: { id: c.id, deviceId: c.deviceId, startedAt: c.startedAt, endedAt: c.endedAt, status: c.status, lines: r.segments.length, decision: c.label ?? c.decision },
         offset,
-        lines: segs.map((s) => ({ at: s.startAt, ...(s.speaker ? { speaker: s.speaker } : {}), ...(s.lang ? { lang: s.lang } : {}), text: s.text })),
+        lines: segs.map((s) => ({ at: s.startAt, ...(s.speaker ? { speaker: s.speaker } : {}), ...(s.lang ? { lang: s.lang } : {}), text: maskNumbers(s.text) })),
         ...(offset + segs.length < r.segments.length ? { next_offset: offset + segs.length } : {}),
       },
       count: segs.length,
@@ -543,8 +544,8 @@ export class McpServer {
       at: s.at,
       ...(s.speaker ? { speaker: s.speaker } : {}),
       ...(s.lang ? { lang: s.lang } : {}),
-      text: s.text,
-      ...(s.translation ? { translation: s.translation } : {}),
+      text: maskNumbers(s.text),
+      ...(s.translation ? { translation: maskNumbers(s.translation) } : {}),
     }));
   }
 }
@@ -567,7 +568,7 @@ function int(v: unknown, min: number, max: number, def: number): number {
 
 function line(c: { at: string; text: string; speaker?: string; lang?: string; ko?: string; translation?: string }): Record<string, Json> {
   const tr = c.translation ?? c.ko;
-  return { at: c.at, ...(c.speaker ? { speaker: c.speaker } : {}), ...(c.lang ? { lang: c.lang } : {}), text: c.text, ...(tr ? { translation: tr } : {}) };
+  return { at: c.at, ...(c.speaker ? { speaker: c.speaker } : {}), ...(c.lang ? { lang: c.lang } : {}), text: maskNumbers(c.text), ...(tr ? { translation: maskNumbers(tr) } : {}) };
 }
 
 function notesJson(n: LiveNotes): Record<string, Json> {

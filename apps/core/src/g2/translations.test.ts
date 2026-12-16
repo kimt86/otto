@@ -37,6 +37,18 @@ describe("자막 번역(Soniox 초벌 + haiku 다듬기)", () => {
     expect(isEnglish("我们可以推迟")).toBe(false);
   });
 
+  it("카드번호가 든 문장은 haiku 에 보내지 않고 Soniox 번역을 그대로, Soniox 번역이 없으면 가려서 묻는다", async () => {
+    const { t, got, prompts } = setup(async () => json("제 카드는 [번호]입니다."));
+    t.soniox("d1", draft(1, "My card is 4567 1234 5678 9012.", "제 카드는 4567 1234 5678 9012입니다."));
+    await wait(10);
+    expect(prompts).toEqual([]);
+    expect(got.at(-1)).toMatchObject({ stage: "polished", ko: "제 카드는 4567 1234 5678 9012입니다." });
+    t.handle("d1", cap(2, "My card number is 4567 1234 5678 9012.", true));
+    await wait(10);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).not.toContain("5678");
+  });
+
   it("Soniox: 말하는 중 → partial, 확정 → quick(Soniox 번역) 먼저, 검사를 지난 다듬기 → polished", async () => {
     const { t, got, prompts } = setup(async () => (await wait(20), json("릴리스를 다음 주 화요일로 미룰 수 있을까요?")));
     t.soniox("d1", draft(1, "Can we push the release", "릴리스를", false));

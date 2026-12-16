@@ -11,6 +11,7 @@ import { z } from "zod";
 import { resultError } from "../agent/ask.ts";
 import { brainFor } from "../brain/router.ts";
 import { jsonFromText } from "../records/line-model.ts";
+import { maskNumbers } from "../mask.ts";
 
 export interface PickInput {
   day: string;
@@ -142,7 +143,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** Agent SDK 로 매일 질문 모델(도구 없음, outputFormat json_schema). 운영에서만 — 시험은 가짜 DailyModel */
 export function sdkDailyModel(o: SdkDailyOptions): DailyModel {
   const q0 = o.queryFn ?? query;
-  const ask = async (model: string, system0: string, prompt: string, schema: Record<string, unknown>, timeoutMs: number): Promise<unknown> => {
+  const ask = async (model: string, system0: string, raw: string, schema: Record<string, unknown>, timeoutMs: number): Promise<unknown> => {
+    const prompt = maskNumbers(raw);
     const system = withAnswerLanguage(system0);
     // 두뇌 light 역할(O-51 ①) — 시험이 queryFn 을 넣었으면 그것(가짜 SDK)을 쓴다
     const alt = o.queryFn ? null : brainFor("light");
