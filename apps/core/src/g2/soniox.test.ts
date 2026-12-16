@@ -91,7 +91,18 @@ describe("Soniox 연결 설정", () => {
     expect(off.translation).toBeUndefined();
     const { translation: _t, ...rest } = on;
     expect(rest).toEqual(off);
-    expect(off).toMatchObject({ model: "stt-rt-v5", language_hints: ["ko", "en"], enable_endpoint_detection: true });
+    expect(off).toMatchObject({ model: "stt-rt-v6", language_hints: ["ko", "en"], enable_endpoint_detection: true });
+  });
+
+  it("키는 연결할 때 헤더로만 보내고 첫 메시지에는 넣지 않는다(첫 메시지 키는 2027-01-15 부터 401)", async () => {
+    const sent: string[] = [];
+    const calls: [string, Record<string, string>][] = [];
+    const s = new SonioxStream({ apiKey: "fake-key", onTokens: () => {}, onError: () => {}, onClose: () => {}, makeWs: (u, h) => (calls.push([u, h]), fakeWs(sent)) });
+    await s.open();
+    expect(calls).toEqual([["wss://stt-rt.soniox.com/transcribe-websocket", { Authorization: "Bearer fake-key" }]]);
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0]!)).not.toHaveProperty("api_key");
+    expect(sent[0]).not.toContain("fake-key");
   });
 
   it("들릴 수 있는 언어(11-06 플러그인 설정)를 language_hints 로", async () => {

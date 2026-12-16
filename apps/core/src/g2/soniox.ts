@@ -1,5 +1,5 @@
 // Soniox 실시간 받아쓰기(클라우드) — 상시 청취의 전사 1순위(사용자 2026-10-19, Omi 참고 설계 ②). 사양은 Soniox 공식 문서로 확인:
-//   wss://stt-rt.soniox.com/transcribe-websocket, 연결 때 "Authorization: Bearer <키>"(설정 메시지의 api_key 는 비권장),
+//   wss://stt-rt.soniox.com/transcribe-websocket, 연결 때 "Authorization: Bearer <키>"(설정 메시지의 api_key 는 2027-01-15 부터 401 — 넣지 않는다),
 //   첫 메시지 = 설정 JSON, 그 뒤 소리(바이너리, pcm_s16le 16kHz 모노), 끝은 빈 프레임(""), {"type":"keepalive"} 는 20초 안에 한 번,
 //   {"type":"finalize"} → <fin> 토큰. 말끝 알아채기(enable_endpoint_detection) → <end> 토큰. 응답 = {tokens:[{text,start_ms,end_ms,is_final,
 //   speaker,language,confidence}], finished, error_code, error_message}.
@@ -11,6 +11,8 @@
 import { WebSocket } from "ws";
 
 export const SONIOX_URL = "wss://stt-rt.soniox.com/transcribe-websocket";
+/** 실시간 모델(2026-12-16 v5 → v6: v5 는 2027-02-01 종료, 설정·응답 모양은 같다) */
+export const SONIOX_RT_MODEL = "stt-rt-v6";
 
 export interface SonioxToken {
   text: string;
@@ -72,7 +74,7 @@ export class SonioxStream {
         clearTimeout(t);
         ws.send(
           JSON.stringify({
-            model: this.o.model ?? "stt-rt-v5",
+            model: this.o.model ?? SONIOX_RT_MODEL,
             audio_format: "pcm_s16le",
             sample_rate: 16_000,
             num_channels: 1,

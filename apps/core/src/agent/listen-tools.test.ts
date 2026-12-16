@@ -108,11 +108,12 @@ describe("들은 대화 읽기 도구(listen)", () => {
     const { conv, reader } = setup();
     // 가짜 키는 실행할 때 조립(check-secrets 가 글자 그대로를 잡음)
     const fake = ["sk", "ant", "api03", "abcdefghijklmnop"].join("-");
-    const c = conv("12:00", 1, { text: () => `키는 ${fake} 이고 주민번호 900101-1234567, 전화 010-1234-5678` });
+    const c = conv("12:00", 1, { text: () => `키는 ${fake} 이고 주민번호 900101-1234567, 붙여 쓰면 9001011234567, 전화 010-1234-5678` });
     const t = reader.read({ talkId: c.id }).text;
     expect(t).not.toContain("abcdefghijklmnop");
     expect(t).not.toContain("1234567,");
     expect(t).toContain("[주민번호]");
+    expect(t).not.toContain("1234567");
     expect(t).toContain("010-1234-5678");
   });
 

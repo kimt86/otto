@@ -759,3 +759,11 @@
 - 주의: scripts/cutover/momo-drafts 는 앱 이름 「회의록 · 회의록」으로 찾으므로 합친 뒤 다시 돌리면 no-app 으로 건너뛴다.
 - 자세히: apps/core/src/db/db.ts v46·V46_UNDO, apps/core/src/records/period.ts, apps/web/src/records/period/, apps/web/src/records/lenses/custom/meeting.tsx.
 - 되돌리기: 웹은 revert. DB 는 db.ts 의 V46_UNDO SQL 을 먼저 돌린 뒤(이름·칸·보관 복구, merge-v46 행 지움, user_version 45) core 를 revert. 합친 뒤 할 일 줄을 눌러 바꾼 끝남 표시는 액션 아이템 앱 행에 돌아가지 않는다.
+
+## Soniox 실시간 모델 v6 (2026-12-16 사용자)
+- 계기: Soniox 공지 — 첫 메시지 api_key 는 2027-01-15 부터 401, v5 모델은 2027-02-01 종료(그 뒤 v5 이름은 v6 로 넘어감).
+- 인증: 이미 연결 때 Authorization: Bearer 헤더다(g2/soniox.ts, 처음부터). 브라우저는 Soniox 에 직접 붙지 않는다(core 가 중계) — subprotocol 은 쓸 곳이 없다. 첫 메시지에 키가 들어가지 않는지 시험을 더했다.
+- 모델: 실시간 stt-rt-v5 → stt-rt-v6(SONIOX_RT_MODEL). 파일 받아쓰기는 이미 stt-async-v6.
+- 실제 연결로 잰 것: 지어낸 한·영 대화에서 문장 끊기·화자·언어·번역·finalize·받아쓰기 설정이 v5 와 같게 동작. 어제 Omi 소리 4분은 문장 42 → 56개, 확정까지 걸린 시간 중앙값 4.4초 → 2.9초, 글 일치도 0.82(v5 를 두 번 돌리면 0.95). 정답 글이 없어 어느 쪽이 더 맞는지는 모른다.
+- 바뀐 글 꼴: 말한 대로 적는다($15.20 → 15 dollars and 20 cents, 1,200,000원 → 120만 원). 하이픈도 줄어 주민번호가 붙어 나올 수 있다 → 가림 규칙(talk-insights.ts·agent/listen-tools.ts)이 하이픈 없는 것도 가린다.
+- 남음: 네 자리씩 띄어 적은 카드번호(4567 1234 …)는 v5 때부터 가려지지 않는다.

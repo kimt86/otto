@@ -29,7 +29,7 @@ const hms = (iso: string) => kst(iso).slice(11, 19);
 const mdhm = (iso: string) => `${kst(iso).slice(5, 10)} ${hm(iso)}`;
 const minutes = (a: string, b: string) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60_000));
 /** 개인 번호(주민번호)와 비밀값 모양만 가린다 — 전화번호 등은 회의록에 쓸 수 있게 둔다 */
-const clean = (t: string) => redactSecrets(t).replace(/(?<!\d)\d{6}\s?-\s?[1-4]\d{6}(?!\d)/g, "[주민번호]");
+const clean = (t: string) => redactSecrets(t).replace(/(?<!\d)\d{6}\s?-?\s?[1-4]\d{6}(?!\d)/g, "[주민번호]");
 const oneLine = (t: string) => clean(t).replace(/\s+/g, " ").trim();
 
 /** "YYYY-MM-DD HH:MM"(주인 시간대 시각) 또는 시간대가 붙은 ISO → ms. 못 읽으면 NaN */

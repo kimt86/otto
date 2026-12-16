@@ -173,12 +173,13 @@ export const SUMMARY_SYSTEM = summarySystem();
 
 /**
  * 바깥(AI)에 보내기 전 가림: 이메일·주민번호·전화번호·9자리 넘는 번호(계좌·카드). 시각·날짜(2026-10-20)·작은 숫자는 그대로.
+ * 주민번호는 하이픈이 없어도 가린다 — Soniox v6 는 「다시」라고 말하지 않으면 붙여 쓴다(2026-12-16 실측).
  * 띄어 읽은 번호("공일공 …")는 못 가린다(docs/insights.md §9).
  */
 export function maskForAi(text: string): string {
   return text
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[이메일]")
-    .replace(/(?<!\d)\d{6}\s?-\s?[1-4]\d{6}(?!\d)/g, "[주민번호]")
+    .replace(/(?<!\d)\d{6}\s?-?\s?[1-4]\d{6}(?!\d)/g, "[주민번호]")
     .replace(/(?<![\d-])(?:\+?82[-\s.]?)?0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}(?![\d-])/g, "[전화번호]")
     .replace(/(?<![\d-])\d[\d-]{7,}\d(?![\d-])/g, (m) => (m.replace(/-/g, "").length >= 9 ? "[번호]" : m));
 }
